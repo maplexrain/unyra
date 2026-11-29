@@ -614,6 +614,12 @@ export interface WorkSession {
   messages: ConversationMessage[]
   /** 当前 task；submitted 后保留，作为最近一次任务记录 */
   task?: WorkTask
+  /**
+   * 当前 run 内**已完成请求**的累计账（只在跑动中有值）。
+   * 每次请求完成就更新，右栏不必等整个 loop 收口才能看到上下文占用；
+   * 收口时清空，最终账随 assistant 消息一起落库。
+   */
+  runUsage?: MessageUsage
   lastDelivery?: string
   /** 最近一次 host.send({ delivery }) 的结构化交付账；role 转发时原样带走 */
   delivery?: DeliveryRecord

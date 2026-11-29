@@ -113,7 +113,7 @@ export function installLearn(api: Record<string, unknown>, opts: SandboxOptions,
     wrapApi(api, 'workflow.list', () => ({ ok: true, workflows: wf.list() }), log)
     wrapApi(api, 'workflow.get', (args) => {
       const id = asText(args[0]).trim()
-      if (!id) return { ok: false, error: 'workflow.get 需要工作流 id，例如 workflow.get("outline")' }
+      if (!id) return { ok: false, error: 'workflow.get 需要工作流 id，例如 workflow.get("learning-path")' }
       const def = wf.get(id)
       return def ? { ok: true, workflow: def } : { ok: false, error: '没有注册工作流「' + id + '」' }
     }, log)

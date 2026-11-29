@@ -301,6 +301,10 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
           }
           deps.onEvent?.(work.id, handle.runId, e)
         },
+        // 每完成一次请求就更新 live 账，右栏不用等整个 loop 收口
+        onUsage: (usage) => {
+          patch(work.id, (w) => ({ ...w, runUsage: usage, lastActiveAt: Date.now() }))
+        },
         injections: {
           pull: () => {
             const item = handle.injections.shift()
@@ -359,6 +363,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       runs: nextRuns,
       runningSince: undefined,
       runtimeMs: nextRuntimeMs,
+      runUsage: undefined,
       ...(outcome.delivery && !handle.delivered ? { lastDelivery: outcome.delivery } : {}),
       ...(issue ? { lastIssue: issue } : {}),
     }))

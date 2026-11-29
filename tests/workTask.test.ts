@@ -162,8 +162,8 @@ describe('task API', () => {
 
 describe('workflow 注册表', () => {
   it('按 agent 隔离，profile 自定义只进自己', () => {
-    expect(workflowsForAgent('tutor').some((w) => w.id === 'outline')).toBe(true)
-    expect(workflowsForAgent('examiner').some((w) => w.id === 'outline')).toBe(false)
+    expect(workflowsForAgent('tutor').some((w) => w.id === 'learning-path')).toBe(true)
+    expect(workflowsForAgent('examiner').some((w) => w.id === 'learning-path')).toBe(false)
     const custom: WorkflowDefinition = {
       id: 'tutor-only',
       name: '导师专属',
@@ -173,7 +173,28 @@ describe('workflow 注册表', () => {
     }
     expect(workflowsForAgent('tutor', [custom]).some((w) => w.id === 'tutor-only')).toBe(true)
     expect(findWorkflowForAgent('examiner', 'tutor-only')).toBeNull()
-    expect(findWorkflowForAgent('tutor', 'outline')?.todoList.length).toBeGreaterThan(0)
+    expect(findWorkflowForAgent('tutor', 'learning-path')?.todoList.length).toBeGreaterThan(0)
+  })
+
+  it('导师的学习路线规划带使用前提与 6 条 todo', () => {
+    const def = findWorkflowForAgent('tutor', 'learning-path')!
+    expect(def.name).toBe('学习路线规划')
+    expect(def.description).toContain('具体知识点')
+    expect(def.description).toContain('系统学')
+    expect(def.description).toContain('单题问答')
+    expect(def.params).toEqual([{ name: 'topic', description: expect.stringContaining('具体知识点') }])
+    expect(def.todoList).toHaveLength(6)
+    expect(def.todoList[0]).toBe('读取拓扑图情况&查看文档组件')
+    expect(def.todoList).toEqual(
+      expect.arrayContaining([
+        '读取拓扑图情况&查看文档组件',
+        '发起 ask，对用户进行摸底',
+        '通过 web search 和 fetch 进行系统性调研',
+        '创建该知识的教学文档根节点并编写内容&增加大纲节点挂载教学文档根节点身上',
+        '根据调研结果在大纲节点上列出大纲列表（学习路线）',
+        '确认本次任务中创建了 教学文档节点*1 大纲节点*1 & 交付教学文档和参考来源',
+      ]),
+    )
   })
 })
 

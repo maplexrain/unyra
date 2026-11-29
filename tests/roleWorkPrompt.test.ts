@@ -55,6 +55,36 @@ describe('role / work 对外一体与汇报纪律', () => {
     }
   })
 
+  it('role 接到用户任务委派必须立即回执，先回再执行', () => {
+    const text = buildTeacherSystem()
+    expect(text).toContain('接单即回执（硬闸门）')
+    expect(text).toContain('本轮第一个动作必须是 `api.chat.send`')
+    expect(text).toContain('禁止先静默执行')
+    expect(text).toContain('也禁止等做完才回复')
+  })
+
+  it('role 基座主动判断工作流：可整段委派才用，未命中和单步任务走普通派活', () => {
+    const text = buildTeacherSystem()
+    expect(text).toContain('工作流主动判断')
+    expect(text).toContain('可整段委派的多步外部任务')
+    expect(text).toContain('api.workflow.list()')
+    expect(text).toContain('api.work.send({ id, workflow: { id, params } })')
+    expect(text).toContain('未命中')
+    expect(text).toContain('不要硬套工作流')
+    expect(text).toContain('api.workflow.get(id)')
+    expect(text).toContain('绝不提工作流、task、todo')
+  })
+
+  it('导师只在对具体知识点产生系统性学习意图时触发学习路线规划', () => {
+    const text = buildTeacherSystem()
+    expect(text).toContain('学习路线规划（learning-path）')
+    expect(text).toContain('具体知识点')
+    expect(text).toContain('系统学')
+    expect(text).toContain('单题问答')
+    expect(text).toContain('一律不触发')
+    expect(text).toContain('`topic` 必须写用户提出的具体知识点')
+  })
+
   it('work 交付文案不把 role/work 分层写给用户看', () => {
     expect(buildWorkSystem('tutor')).toContain('对外由 role 统一成「我」')
     expect(buildWorkSystem('tutor')).not.toContain('role 只拿到附件元信息')
@@ -76,6 +106,17 @@ describe('role / work 对外一体与汇报纪律', () => {
     expect(text).toContain('只补上下文、不要执行新任务')
     expect(text).toContain('等待时先回用户')
     expect(text).toContain('我去确认一下，稍等')
+  })
+
+  it('work 基座开工先查 task，外部声明 task 不重造，完成一条立刻回填', () => {
+    const text = buildWorkSystem('tutor')
+    expect(text).toContain('<task_rules>')
+    expect(text).toContain('每轮开始先 `api.task.list()`')
+    expect(text).toContain('未提交 task')
+    expect(text).toContain('禁止再 `task.create` 覆盖或另建一条同任务')
+    expect(text).toContain('每做完一个 todo 立即 `api.task.update({ index, flag: true')
+    expect(text).toContain('交付前再 `api.task.list()`')
+    expect(text).toContain('`api.task.submit()`')
   })
 
   it('work 主动用 ask，并知道调研缺口要交回 role', () => {

@@ -894,8 +894,8 @@ describe('AgentSettingsView 智能体独立设置页', () => {
       )
     })
 
-    // 内置 outline 与自定义定义都来自 workflowsForAgent，不是旧的 instruction workflow 列表
-    expect(host.textContent).toContain('文档大纲生成')
+    // 内置 learning-path 与自定义定义都来自 workflowsForAgent，不是旧的 instruction workflow 列表
+    expect(host.textContent).toContain('学习路线规划')
     expect(host.textContent).toContain('课前摸底')
     expect(host.textContent).not.toContain('工作层的工作流')
     expect(host.querySelector('[data-wf-add]')).toBeNull()

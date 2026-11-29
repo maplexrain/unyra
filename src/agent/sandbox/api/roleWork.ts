@@ -101,12 +101,21 @@ export function installRoleWork(api: Record<string, unknown>, opts: SandboxOptio
       const id = asText(a.id).trim()
       const text = asText(a.text).trim()
       const messageId = asText(a.messageId).trim()
+      const workflowRaw = asRecord(a.workflow)
+      const workflowId = asText(workflowRaw.id).trim()
+      const workflowParams: Record<string, string | number> = {}
+      for (const [key, value] of Object.entries(asRecord(workflowRaw.params))) {
+        if (typeof value === 'string' || typeof value === 'number') workflowParams[key] = value
+      }
+      const workflow = workflowId ? { id: workflowId, ...(Object.keys(workflowParams).length ? { params: workflowParams } : {}) } : undefined
       if (!id) return { ok: false, error: 'work.send 需要 id（用 work.list() 取，不要用显示名）' }
-      if (!text && !messageId) return { ok: false, error: 'work.send 需要 text 或 messageId' }
+      // workflow 本身就是任务声明：允许不带 text / messageId，由 work 自动建 task
+      if (!text && !messageId && !workflow) return { ok: false, error: 'work.send 需要 text、messageId 或 workflow' }
       const input: WorkSendInput = {
         id,
         ...(text ? { text } : {}),
         ...(messageId ? { messageId } : {}),
+        ...(workflow ? { workflow } : {}),
       }
       try {
         return await work.send(input)
