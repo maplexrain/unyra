@@ -258,6 +258,55 @@ describe('未提交 task 强制唤醒', () => {
   })
 })
 
+describe('角色内置工作流', () => {
+  it('导师有单篇教学文档与学习路线，教学文档不建大纲', () => {
+    expect(workflowsForAgent('tutor').map((w) => w.id)).toEqual(['learning-path', 'teach-doc'])
+    const def = findWorkflowForAgent('tutor', 'teach-doc')!
+    expect(def.name).toBe('生成教学文档')
+    expect(def.params.find((p) => p.name === 'topic')).toBeTruthy()
+    expect(def.params.find((p) => p.name === 'docId')).toMatchObject({ default: expect.stringContaining('new') })
+    expect(def.todoList).toHaveLength(5)
+    expect(def.todoList.join('')).toContain('不建 outline')
+    expect(def.todoList.join('')).toContain('data.teaching')
+
+    const built = taskFromWorkflow(def, { topic: '导数' }, 'task-tutor')
+    expect(built.ok).toBe(true)
+    if (!built.ok) throw new Error(built.error)
+    expect(built.task.params?.topic).toBe('导数')
+    expect(built.task.todos).toHaveLength(5)
+  })
+
+  it('设计龟有互动课堂与超级文档，课堂包含契约、体检与导演脚本', () => {
+    expect(workflowsForAgent('designer').map((w) => w.id)).toEqual(['classroom', 'superdoc'])
+    const classroom = findWorkflowForAgent('designer', 'classroom')!
+    expect(classroom.name).toBe('生成互动课堂')
+    expect(classroom.todoList.join('')).toContain('classroom.schema()')
+    expect(classroom.todoList.join('')).toContain('classroom.check')
+    expect(classroom.todoList.join('')).toContain('每幕只留 1 个焦点')
+
+    const superdoc = findWorkflowForAgent('designer', 'superdoc')!
+    expect(superdoc.name).toBe('生成超级文档')
+    expect(superdoc.todoList.join('')).toContain('120000')
+    expect(superdoc.todoList.join('')).toContain('method.create')
+  })
+
+  it('做题龟有出卷与阅卷，阅卷必须锁 attemptId', () => {
+    expect(workflowsForAgent('examiner').map((w) => w.id)).toEqual(['exam-paper', 'exam-grade'])
+    const paper = findWorkflowForAgent('examiner', 'exam-paper')!
+    expect(paper.params.find((p) => p.name === 'count')).toMatchObject({ default: 10 })
+    expect(paper.params.find((p) => p.name === 'minutes')).toMatchObject({ default: 'auto' })
+    expect(paper.todoList.join('')).toContain('一次落卷')
+    expect(paper.todoList.join('')).toContain('题量')
+
+    const grade = findWorkflowForAgent('examiner', 'exam-grade')!
+    expect(grade.name).toBe('阅卷')
+    expect(grade.params[0]).toMatchObject({ name: 'attemptId' })
+    expect(grade.description).toContain('绝不漂回最新')
+    expect(grade.todoList.join('')).toContain('exam.grade')
+    expect(grade.todoList.join('')).toContain('exam.explain')
+  })
+})
+
 describe('task 完成后不再唤醒', () => {
   it('task.create → update → submit 后正常收口', async () => {
     const { requests, stream } = scriptedStream([
