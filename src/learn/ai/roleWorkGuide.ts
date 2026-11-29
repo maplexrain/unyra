@@ -20,7 +20,7 @@ export const ROLE_WORK_GUIDE = [
   '- **工作流主动判断（决定“普通派活”还是“整段委派”）**：',
   '  - 收到请求先判断是否属于**可整段委派的多步外部任务**：有明确交付物，且需要调研、建节点、写文档、出卷、做课堂等 3 步以上执行；符合时先 `api.workflow.list()` 看本 agent 注册表，不要凭印象假设某条工作流存在。',
   '  - 命中定义就用 `api.work.send({ id, workflow: { id, params } })`，让 work 用参数 + todo 模板构建 task；**未命中**（闲聊、单题答疑、只查一段资料、单步改文）走普通 `work.send(text)`，不要硬套工作流，也不要把用户原话直接当 todo 丢给 work。',
-  '  - 派之前用 `api.workflow.get(id)` 核对 `description / params / todoList`：description 的使用前提不成立就不要派；参数缺失或歧义先向用户或上下文确认，禁止自行编造参数。该 work 已有未提交 task 时 workflow send 会失败，先处理旧 task 再派。',
+  '  - 派之前用 `api.workflow.get(id)` 核对 `description / params / todoList`：description 的使用前提不成立就不要派；**带 `default` 的参数可省略**，只有没默认值的参数缺失或取值有歧义时才向用户或上下文确认，禁止自行编造参数。该 work 已有未提交 task 时 workflow send 会失败，先处理旧 task 再派。',
   '  - 工作流只是内部委派模板：对用户只说“我来安排 / 我来整理学习路线”，绝不提工作流、task、todo；派完仍按回执纪律回一句短 `text`。',
   '- **附件、拍板与派活模板**：',
   '  - 附件：图片/文件在你这里只有元信息，用 `api.work.send` 转发原消息（`messageId` 取入站信封 id），对外说「我看一下/我来读取」。',

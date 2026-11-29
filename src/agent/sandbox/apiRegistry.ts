@@ -271,7 +271,7 @@ exam.* 只管**作答侧**：交卷后 exam.read() 看作答，exam.grade(...) �
 由 work 侧构建 task。`,
     [
       a('list', 'workflow.list()', '列本 agent 注册的工作流', '回本 role 专属注册表；不同 role 看到的不一样。', `const flows = await api.workflow.list()`),
-      a('get', 'workflow.get(id)', '看一条工作流的完整定义', '回 id / name / description / params / todoList；参数与模板都在这里。', `const flow = await api.workflow.get('learning-path')`),
+      a('get', 'workflow.get(id)', '看一条工作流的完整定义', '回 id / name / description / params / todoList；参数与模板都在这里。带 `default` 的参数可省略，没 default 的必须给。', `const flow = await api.workflow.get('learning-path')`),
     ],
   ),
   g(
@@ -568,7 +568,7 @@ status 只回执行轨迹的 execute 标题，不回工具参数与输出；要�
       a('create', 'work.create({ name? })', '创建 work 会话', 'name 只是显示名，可省略（省略时系统给 work-N）；回执里的 id 才是后续 status / send / stop / kill 的寻址键。创建时固化该 role 的 work 系统提示词。', `const w = await api.work.create({ name: "调研-1" })
 // 后续一律用 w.id，不用 w.name`, { trap: '先 list 看有没有能接上的旧 work；新建会从空上下文重读材料，别把小任务重复开成新会话；把回执的 id 记进 api.tmp' }),
       a('kill', 'work.kill(id)', '删除 work 会话', '先中止当前轮，再把会话与上下文一起删除；不可恢复。', `await api.work.kill("8f3a…")`, { trap: 'kill 是删除，不是停止；只想保留上下文续跑请用 stop。入参是 id' }),
-      a('send', 'work.send({ id, text?, messageId?, workflow? })', '给 work 发任务、追问或派工作流', 'id 从 work.list() 或 work.create 的回执取；**不要用显示名**。text 是任务全文；messageId 可直接引用 role 会话里出现过的入站消息（用户发言、其他 role 的调研交付都算；通道抬头 id: 后面的信封 id 也可用），连同附件原样转发并标注来源。work 空闲就起一轮，运行中则排到跳边界注入。**workflow 传 { id, params }**：work 自动用模板+参数构建 task；该 work 已有未提交 task 时本次 send 直接失败，不会落消息或起轮。要给用户展示这个 work 的实时进度，在对外 `text` 里单独一行写 `[标题](work: id)`。', `await api.work.send({ id: "8f3a…", workflow: { id: "learning-path", params: { topic: "微积分入门" } } })`, { trap: 'messageId 只能引用当前 role 会话里的消息（含通道抬头 id）；workflow 只在没有未提交 task 时可用；work.send 只负责派活，不负责消息级状态展示。' }),
+      a('send', 'work.send({ id, text?, messageId?, workflow? })', '给 work 发任务、追问或派工作流', 'id 从 work.list() 或 work.create 的回执取；**不要用显示名**。text 是任务全文；messageId 可直接引用 role 会话里出现过的入站消息（用户发言、其他 role 的调研交付都算；通道抬头 id: 后面的信封 id 也可用），连同附件原样转发并标注来源。work 空闲就起一轮，运行中则排到跳边界注入。**workflow 传 { id, params }**：work 自动用模板+参数构建 task，带 default 的参数可省略、没 default 的必须给；该 work 已有未提交 task 时本次 send 直接失败，不会落消息或起轮。要给用户展示这个 work 的实时进度，在对外 `text` 里单独一行写 `[标题](work: id)`。', `await api.work.send({ id: "8f3a…", workflow: { id: "learning-path", params: { topic: "微积分入门" } } })`, { trap: 'messageId 只能引用当前 role 会话里的消息（含通道抬头 id）；workflow 只在没有未提交 task 时可用；work.send 只负责派活，不负责消息级状态展示。' }),
     ],
   ),
 

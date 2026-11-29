@@ -176,25 +176,38 @@ describe('workflow 注册表', () => {
     expect(findWorkflowForAgent('tutor', 'learning-path')?.todoList.length).toBeGreaterThan(0)
   })
 
-  it('导师的学习路线规划带使用前提与 6 条 todo', () => {
+  it('导师的学习路线规划带使用前提、默认参数与 5 条精简 todo', () => {
     const def = findWorkflowForAgent('tutor', 'learning-path')!
     expect(def.name).toBe('学习路线规划')
     expect(def.description).toContain('具体知识点')
     expect(def.description).toContain('系统学')
     expect(def.description).toContain('单题问答')
-    expect(def.params).toEqual([{ name: 'topic', description: expect.stringContaining('具体知识点') }])
-    expect(def.todoList).toHaveLength(6)
-    expect(def.todoList[0]).toBe('读取拓扑图情况&查看文档组件')
-    expect(def.todoList).toEqual(
-      expect.arrayContaining([
-        '读取拓扑图情况&查看文档组件',
-        '发起 ask，对用户进行摸底',
-        '通过 web search 和 fetch 进行系统性调研',
-        '创建该知识的教学文档根节点并编写内容&增加大纲节点挂载教学文档根节点身上',
-        '根据调研结果在大纲节点上列出大纲列表（学习路线）',
-        '确认本次任务中创建了 教学文档节点*1 大纲节点*1 & 交付教学文档和参考来源',
-      ]),
-    )
+    expect(def.params).toHaveLength(5)
+    expect(def.params[0]).toEqual({ name: 'topic', description: expect.stringContaining('具体知识点') })
+    expect(def.params.find((p) => p.name === 'language')).toMatchObject({ default: '中文（zh-CN）' })
+    expect(def.params.find((p) => p.name === 'dailyMinutes')).toMatchObject({ default: 30 })
+    expect(def.todoList).toHaveLength(5)
+    expect(def.todoList[0]).toContain('一次装载')
+    expect(def.todoList[1]).toContain('摸底与调研')
+    expect(def.todoList[2]).toContain('一次提交')
+    expect(def.todoList[3]).toContain('data.slots')
+    expect(def.todoList[4]).toContain('收口与交付')
+
+    const built = taskFromWorkflow(def, { topic: '英语语法' }, 'task-1')
+    expect(built.ok).toBe(true)
+    if (!built.ok) throw new Error(built.error)
+    expect(built.task.params).toMatchObject({
+      topic: '英语语法',
+      language: '中文（zh-CN）',
+      dailyMinutes: 30,
+      deliverableScope: expect.stringContaining('outline-only'),
+    })
+    expect(built.task.todos[2]?.title).toContain('英语语法')
+
+    const customized = taskFromWorkflow(def, { topic: '英语语法', dailyMinutes: 45 }, 'task-2')
+    expect(customized.ok).toBe(true)
+    if (!customized.ok) throw new Error(customized.error)
+    expect(customized.task.params?.dailyMinutes).toBe(45)
   })
 })
 

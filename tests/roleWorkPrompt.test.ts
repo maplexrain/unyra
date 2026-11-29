@@ -72,6 +72,7 @@ describe('role / work 对外一体与汇报纪律', () => {
     expect(text).toContain('未命中')
     expect(text).toContain('不要硬套工作流')
     expect(text).toContain('api.workflow.get(id)')
+    expect(text).toContain('带 `default` 的参数可省略')
     expect(text).toContain('绝不提工作流、task、todo')
   })
 
@@ -117,6 +118,14 @@ describe('role / work 对外一体与汇报纪律', () => {
     expect(text).toContain('每做完一个 todo 立即 `api.task.update({ index, flag: true')
     expect(text).toContain('交付前再 `api.task.list()`')
     expect(text).toContain('`api.task.submit()`')
+  })
+
+  it('work 基座要求一次装载、正确读节点字段并禁止建完回读', () => {
+    const text = buildWorkSystem('tutor')
+    expect(text).toContain('一次装载与批量读')
+    expect(text).toContain('data.teaching')
+    expect(text).toContain('data.slots')
+    expect(text).toContain('禁止建完再回读同一节点')
   })
 
   it('work 主动用 ask，并知道调研缺口要交回 role', () => {
