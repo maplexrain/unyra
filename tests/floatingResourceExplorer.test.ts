@@ -50,6 +50,7 @@ function renderPanel(store: LearnStore, props: Record<string, unknown> = {}) {
         onCollapse: () => {},
         onClose: () => {},
         onNewGoal: () => {},
+        onDeleteGoal: () => {},
         onOpenGoal: () => {},
         onOpenTab: () => {},
         ...props,
@@ -139,6 +140,31 @@ describe('全局浮动资源管理器', () => {
       [...document.querySelectorAll<HTMLButtonElement>('[role="menu"] button')].find((b) => b.textContent?.includes('删除'))?.click()
     })
     expect(onDeleteGoal).toHaveBeenCalledWith('g1')
+
+    act(() => root.unmount())
+    host.remove()
+  })
+
+  it('目标项带删除按钮：点击只发出删除请求，由宿主二次确认', () => {
+    const store = {
+      goals: [{ id: 'g1', title: '英语语法', question: '语法', rootNodeId: null, createdAt: 1, updatedAt: 1 }],
+      nodes: {},
+      edges: {},
+      resources: {},
+      activeGoalId: 'g1',
+    } as unknown as LearnStore
+    const onDeleteGoal = vi.fn()
+    const onOpenGoal = vi.fn()
+    const { host, root } = renderPanel(store, { onDeleteGoal, onOpenGoal })
+
+    const del = host.querySelector<HTMLButtonElement>('button[data-goal-delete="g1"]')
+    expect(del).not.toBeNull()
+    expect(del?.getAttribute('title')).toContain('删除学习目标')
+    act(() => {
+      del?.click()
+    })
+    expect(onDeleteGoal).toHaveBeenCalledWith('g1')
+    expect(onOpenGoal).not.toHaveBeenCalled()
 
     act(() => root.unmount())
     host.remove()
@@ -238,7 +264,7 @@ describe('全局浮动资源管理器', () => {
     const root = createRoot(host)
 
     act(() => {
-      root.render(createElement(GlobalResourceExplorer, { store, onOpenTab: () => {}, onNewGoal: () => {} }))
+      root.render(createElement(GlobalResourceExplorer, { store, onOpenTab: () => {}, onNewGoal: () => {}, onDeleteGoal: () => {} }))
     })
     expect(host.querySelector('[data-resource-explorer]')).toBeNull()
 

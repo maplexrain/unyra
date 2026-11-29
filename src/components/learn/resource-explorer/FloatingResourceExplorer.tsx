@@ -12,7 +12,7 @@
  * 宽度 300~400、默认 400；高度 30~70vh、默认 60vh（见 lib/appearance）；
  * 收起时朝最近的一侧滑出并淡出，不再留窄轨。
  */
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { createPortal } from 'react-dom'
 import {
   BookOpen,
@@ -29,6 +29,7 @@ import {
   NotebookPen,
   Plus,
   Presentation,
+  Trash2,
   Video,
   X,
 } from 'lucide-react'
@@ -155,6 +156,69 @@ function RowButton({
       </span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
     </button>
+  )
+}
+
+/* ---------- 目标行：打开 + 删除 ---------- */
+
+/**
+ * 目标项比普通资源多一个删除入口。
+ *
+ * 删除按钮不能嵌在 RowButton 里面（button 不能套 button），所以这里把「打开」
+ * 与「删除」拆成同一行的两个并列按钮；删除只负责发出请求，真正的二次确认
+ * 由宿主的 DeleteConfirms 完成。
+ */
+function GoalRow({
+  goalId,
+  label,
+  hint,
+  active,
+  onOpen,
+  onDelete,
+  onContextMenu,
+}: {
+  goalId: string
+  label: string
+  hint: string
+  active: boolean
+  onOpen: () => void
+  onDelete: () => void
+  onContextMenu?: (e: ReactMouseEvent<HTMLButtonElement>) => void
+}) {
+  return (
+    <div
+      className={
+        'flex w-full items-center rounded-md transition ' +
+        (active ? 'bg-line/65' : 'hover:bg-line/40')
+      }
+    >
+      <button
+        type="button"
+        title={hint}
+        onClick={onOpen}
+        onContextMenu={onContextMenu}
+        style={{ paddingLeft: 8 }}
+        className={
+          'flex min-w-0 flex-1 items-center gap-1.5 rounded-md py-[5px] pr-1 text-left text-[12px] transition ' +
+          (active ? 'font-medium text-ink-strong' : 'text-ink-soft hover:text-ink')
+        }
+      >
+        <span className="flex h-4 w-4 shrink-0 items-center justify-center text-seal/80">
+          <Folder size={13} />
+        </span>
+        <span className="min-w-0 flex-1 truncate">{label}</span>
+      </button>
+      <button
+        type="button"
+        title={t('删除学习目标「{0}」', label)}
+        aria-label={t('删除学习目标「{0}」', label)}
+        data-goal-delete={goalId}
+        onClick={onDelete}
+        className="mr-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-ink-faint transition hover:bg-seal/10 hover:text-rose-500"
+      >
+        <Trash2 size={12} />
+      </button>
+    </div>
   )
 }
 
@@ -363,11 +427,11 @@ export interface FloatingResourceExplorerProps {
   onCollapse: () => void
   onClose: () => void
   onNewGoal: () => void
-  onOpenGoal: (goalId: string) => void
   /** 学习目标右键菜单：就地重命名（空标题会被忽略） */
   onRenameGoal?: (goalId: string, title: string) => void
-  /** 学习目标右键菜单：删除（由上层弹二次确认，不在这里动手） */
+  /** 学习目标删除（右键或行内删除按钮）：由上层弹二次确认，不在这里动手 */
   onDeleteGoal?: (goalId: string) => void
+  onOpenGoal: (goalId: string) => void
   onOpenTab: (ref: TabRef) => void
   /** 活动页签入口（预览）：资源管理器单击时用，落成可被下一枚预览顶掉的页签 */
   onPreviewTab?: (ref: TabRef) => void
@@ -609,14 +673,14 @@ export default function FloatingResourceExplorer({
                   />
                 </div>
               ) : (
-                <RowButton
+                <GoalRow
                   key={goal.id}
-                  icon={<Folder size={13} />}
-                  iconClass="text-seal/80"
+                  goalId={goal.id}
                   label={goalLabel(goal)}
                   hint={t('切换到「{0}」（右键：重命名 / 删除）', goalLabel(goal))}
                   active={goal.id === currentGoalId}
-                  onClick={() => onOpenGoal(goal.id)}
+                  onOpen={() => onOpenGoal(goal.id)}
+                  onDelete={() => onDeleteGoal?.(goal.id)}
                   onContextMenu={(e) => {
                     e.preventDefault()
                     setGoalMenu({ x: e.clientX, y: e.clientY, goalId: goal.id })

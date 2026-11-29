@@ -28,7 +28,7 @@ export interface GlobalResourceExplorerProps {
   onNewGoal: () => void
   /** 学习目标右键菜单：重命名落盘后把新 store 交回宿主 */
   onStoreChange?: (store: LearnStore) => void
-  /** 学习目标右键菜单：删除由上层走确认流 */
+  /** 学习目标右键菜单或行内删除按钮：删除由上层走确认流 */
   onDeleteGoal?: (goalId: string) => void
   onToast?: (msg: string) => void
 }
