@@ -9,8 +9,9 @@ import type { ChannelExtra, ChannelKind, MessageFile, MessageImage, WorkSession,
 
 export type { ChannelKind, ChannelMessage, ChannelPeer, ChannelStamp, WorkExecuteTrace, WorkSession, WorkStatus, WorkBucket } from '../types'
 
-/** role 能看到的 work 摘要（list 回执） */
+/** role 能看到的 work 摘要（list 回执）：id 是唯一寻址键，name 只用于界面显示 */
 export interface WorkSummary {
+  id: string
   name: string
   status: WorkStatus
   runs: number
@@ -26,34 +27,49 @@ export interface WorkStatusResult extends WorkSummary {
 }
 
 export interface WorkCreateInput {
+  /** 仅作显示名；会话的唯一寻址键是创建回执里的 id */
   name?: string
 }
 
+export interface WorkSendWorkflowInput {
+  /** 本 agent 注册表里的工作流 id */
+  id: string
+  /** 工作流声明的参数；按 params 名称逐个给 */
+  params?: Record<string, string | number>
+}
+
 export interface WorkSendInput {
-  name: string
+  /** work 会话 id（不是显示名） */
+  id: string
   text?: string
   /** 引用 role 会话里的用户消息 id，连同附件转发 */
   messageId?: string
   /** 随任务一起带过去的附件（chat.send 到 work 通道时用） */
   images?: MessageImage[]
   files?: MessageFile[]
+  /**
+   * 附带工作流：发送后由 work 侧用参数把模板拼成 task。
+   * 若该 work 已有未提交 task，本次 send 直接失败，不会落消息、不会起轮。
+   */
+  workflow?: WorkSendWorkflowInput
 }
 
 export interface WorkCallResult {
   ok: boolean
+  id?: string
   name?: string
   status?: WorkStatus
   mode?: 'started' | 'queued'
   error?: string
 }
 
-/** role 的 work 调用面 */
+/** role 的 work 调用面：一律按 id 寻址，name 只在回执里作显示 */
 export interface WorkSandboxApi {
   list: () => WorkSummary[] | Promise<WorkSummary[]>
-  status: (name: string) => WorkStatusResult | { error: string } | Promise<WorkStatusResult | { error: string }>
-  stop: (name: string) => WorkCallResult | Promise<WorkCallResult>
+  status: (id: string) => WorkStatusResult | { error: string } | Promise<WorkStatusResult | { error: string }>
+  stop: (id: string) => WorkCallResult | Promise<WorkCallResult>
   create: (input?: WorkCreateInput) => WorkCallResult | Promise<WorkCallResult>
-  kill: (name: string) => WorkCallResult | Promise<WorkCallResult>
+  kill: (id: string) => WorkCallResult | Promise<WorkCallResult>
   send: (input: WorkSendInput) => WorkCallResult | Promise<WorkCallResult>
 }
 
@@ -70,7 +86,7 @@ export interface ChatAttachmentInput {
 
 export interface ChatSendInput {
   channel: ChannelKind
-  /** agent 通道 = role id；work 通道 = work 名；group 通道 = 被点名的 role id（可省略在群里回复用户） */
+  /** agent 通道 = role id；work 通道 = work 会话 id；group 通道 = 被点名的 role id（可省略在群里回复用户） */
   to?: string
   /** 抄送对象：正文必须出现 `@名字 `；只同步上下文，不激活、不跑新一轮，可多位 */
   cc?: string[]
@@ -85,6 +101,11 @@ export interface ChatSendInput {
    * 渲染层默认只显示分隔线前的内容，用户可切换查看详细段；普通对话不要用该分隔。
    */
   text: string
+  /**
+   * 卡头标题：给这一条消息起个短名，≤10 个字符。
+   * 同一 agent 连续发多条时，界面把它们叠成卡牌，展开的卡头优先显示它；不填就用序号。
+   */
+  title?: string
   /** 引用当前 role 会话里的用户消息（转发并标注来源） */
   messageId?: string
   /**
@@ -129,6 +150,8 @@ export interface HostSendInput {
   text: string
   /** 引用 role 发来的任务消息 id */
   messageId?: string
+  /** 本次回复的交付账（files / sources）；由 host 侧归一化后随信封一起交给 role */
+  delivery?: unknown
   /** 长结果 / 原始数据走附加字段，不刷聊天列表 */
   extra?: ChannelExtra
 }
@@ -136,6 +159,8 @@ export interface HostSendInput {
 export interface HostCallResult {
   ok: boolean
   delivered?: boolean
+  files?: number
+  sources?: number
   error?: string
 }
 

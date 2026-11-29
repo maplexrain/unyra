@@ -7,7 +7,7 @@
 import type { LearningGoal, LearnTab, TabRef } from '../types'
 import { makeTab, reorderTabs, tabKey } from '../tabs'
 import { groupOf, settle, withGroup } from './core'
-import { claimTab, withOwners, withParked } from './goals'
+import { claimTab, withOwners } from './goals'
 import { allTabs } from './tabs'
 import type { DocWorkspace } from './types'
 
@@ -18,8 +18,8 @@ export function goalAgentTeamRef(goalId: string): TabRef & { kind: 'agentTeam'; 
 /** 查找某个目标在当前工作区对应的锚点大纲页签所在分组（找不到时返回 null） */
 export function outlineGroupForGoal(docs: DocWorkspace, goal: LearningGoal): string | null {
   const candidates = [
-    ...(goal.rootNodeId ? [tabKey({ kind: 'outline', nodeId: goal.rootNodeId, goalId: goal.id })] : []),
     tabKey({ kind: 'outline', nodeId: goal.id, goalId: goal.id }),
+    ...(goal.rootNodeId ? [tabKey({ kind: 'outline', nodeId: goal.rootNodeId, goalId: goal.id })] : []),
   ]
   for (const id of candidates) {
     const found = docs.groups.find((g) => g.tabs.some((t) => t.id === id))
@@ -85,7 +85,7 @@ export function ensureGoalAgentTeamTab(
 /**
  * 读盘/状态同步（纯迁移与清理）：
  * 1. 将历史全局单例 `team:all` 迁移至 `activeGoalId` 对应的独立智能体团队页签；
- * 2. 已删除目标残留的 agentTeam 页签（groups 与 parkedTabs）一并清掉；
+ * 2. 已删除目标残留的 agentTeam 页签一并清掉；
  * 3. 对已有目标不主动凭空造新页签（避免污染序列化往返结构），仅升级并校验既有 agentTeam 页签。
  */
 export function syncGoalAgentTeamTabs(
@@ -143,26 +143,6 @@ export function syncGoalAgentTeamTabs(
   })
 
   let out: DocWorkspace = changed ? settle({ ...docs, groups }) : docs
-
-  if (out.parkedTabs) {
-    let parkedChanged = false
-    const nextParked: Record<string, LearnTab[]> = {}
-    for (const [gid, tabs] of Object.entries(out.parkedTabs)) {
-      if (!validGoalIds.has(gid)) {
-        parkedChanged = true
-        continue
-      }
-      const filtered = tabs.filter((t) => {
-        if (t.ref.kind !== 'agentTeam') return true
-        return Boolean(t.ref.goalId && validGoalIds.has(t.ref.goalId))
-      })
-      if (filtered.length !== tabs.length) parkedChanged = true
-      if (filtered.length > 0) nextParked[gid] = filtered
-    }
-    if (parkedChanged) {
-      out = withParked(out, Object.keys(nextParked).length ? nextParked : undefined)
-    }
-  }
 
   return out
 }

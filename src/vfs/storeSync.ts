@@ -1,158 +1,154 @@
 /**
- * 响应式 VFS 到 LearnStore 的双向同步引擎 (Reactive VFS Store Synchronizer)。
+ * 响应式 VFS → LearnStore 同步（Phase 3B-2b：全部经 V4 selectors / storeOps）。
  *
- * 核心机制：
- * 1. 订阅 VFS 总线（vfsBus）的所有文件变更事件（包括 files.write / files.edit 以及底层的 watcher 变动）；
- * 2. 依据声明式路径规则自动定位对应的业务实体与知识点节点；
- * 3. 0ms 乐观把物理文件变更直接反哺到 LearnStore（内存状态）；
- * 4. 驱动 React 视图实时刷新（如超级文档立即在 SuperDocView 渲染、试卷立即在 ExamCopyView / ExamWindow 渲染）；
- * 5. 消除应用内存层与物理磁盘层之间的认知鸿沟，防止旧数据或 0 字节覆盖写入。
+ * 物理文件变化按「节点 uuid + 类型」反哺内存图：超级文档 / 笔记 / 试卷都各自是一等节点，
+ * 不再写回任何嵌套数组。旧 `docs/...` 路径继续识别（迁移期磁盘仍是旧布局）。
  */
-import type { KnowledgeNode, LearnStore, SuperDocFile } from '../learn/types'
+import type { LearnStore } from '../learn/types'
 import { vfsBus } from './bus'
 import type { FileChangeEvent } from './types'
 import { normalizeRelativePath } from './registry'
-import { nodeLayout } from '../learn/layout'
-import { normalizeOutline } from '../learn/outline'
-import { parseJson } from '../learn/files/meta'
-import type { Exam } from '../learn/exam'
+import { getAllNodes, getChildren, getNodeOfKind, getParent } from '../learn/v4/selectors'
+import {
+  createNodeInStore,
+  deleteNodeInStore,
+  patchNodeDataInStore,
+  updateNodeInStore,
+} from '../learn/v4/storeOps'
+import type { NodeRecord } from '../learn/v4/types'
+import { applyGraph, graphOf } from '../learn/v4/storeGraph'
 
 export type StoreSyncListener = (updater: (prev: LearnStore) => LearnStore) => void
 
 let activeStoreListener: StoreSyncListener | null = null
 
-/** 注册当前活跃的 LearnStore 更新器 */
 export function registerStoreSyncListener(listener: StoreSyncListener | null): () => void {
   activeStoreListener = listener
   return () => {
-    if (activeStoreListener === listener) {
-      activeStoreListener = null
-    }
+    if (activeStoreListener === listener) activeStoreListener = null
   }
 }
 
-/** 触发 Store 变更 */
 export function dispatchStoreUpdate(updater: (prev: LearnStore) => LearnStore): void {
-  if (activeStoreListener) {
-    activeStoreListener(updater)
-  }
+  activeStoreListener?.(updater)
 }
 
-/**
- * 将文件变动事件同步应用到 LearnStore
- */
+const parse = <T>(raw: string): T | null => {
+  try { return JSON.parse(raw) as T } catch { return null }
+}
+
+/** 把文件事件同步进图；识别不了的一律原样返回。 */
 export function syncVfsEventToStore(event: FileChangeEvent, store: LearnStore): LearnStore {
   const norm = normalizeRelativePath(event.relativePath || event.path)
   if (!norm || norm.endsWith('chat.json')) return store
 
   // 1. 超级文档：docs/.../superdocs/:name.html
-  const sdocMatch = norm.match(/(?:^|\/)docs\/(.+)\/superdocs\/([^/]+)\.html$/i)
-  if (sdocMatch) {
-    const dirPart = sdocMatch[1]
-    const rawName = sdocMatch[2]
-    const targetNode = findNodeByPathOrDir(store, dirPart)
-    if (!targetNode) return store
-
-    const sdocName = decodeURIComponent(rawName)
-    const list = targetNode.superdocs ?? []
+  const sdoc = norm.match(/(?:^|\/)docs\/(.+)\/superdocs\/([^/]+)\.html$/i)
+  if (sdoc) {
+    const host = findNodeByPathOrDir(store, sdoc[1])
+    if (!host) return store
+    const name = decodeURIComponent(sdoc[2])
+    const existing = getChildren(store, host.id, 'superdoc').find((d) => d.title.toLowerCase() === name.toLowerCase())
     if (event.action === 'delete') {
-      const nextList = list.filter((d) => d.name.toLowerCase() !== sdocName.toLowerCase())
-      return updateNodeInStore(store, targetNode.id, { superdocs: nextList })
+      if (!existing) return store
+      const r = deleteNodeInStore(store, existing.id)
+      return r.ok ? r.store : store
     }
-
-    const content = typeof event.content === 'string' ? event.content : ''
-    const existing = list.find((d) => d.name.toLowerCase() === sdocName.toLowerCase())
-    const now = Date.now()
-    const updated: SuperDocFile = {
-      id: existing ? existing.id : crypto.randomUUID(),
-      name: existing ? existing.name : sdocName,
-      html: content,
-      createdAt: existing ? existing.createdAt : now,
-      updatedAt: now,
+    const html = typeof event.content === 'string' ? event.content : ''
+    if (existing) {
+      const r = updateNodeInStore(store, existing.id, { data: { html } })
+      return r.ok ? r.store : store
     }
-    const nextList = existing
-      ? list.map((d) => (d === existing ? updated : d))
-      : [...list, updated]
-    return updateNodeInStore(store, targetNode.id, { superdocs: nextList })
+    const made = createNodeInStore(store, { kind: 'superdoc', goalId: host.goalId, parentId: host.id, title: name, data: { html } })
+    return made.ok ? made.store : store
   }
 
-  // 2. 试卷：docs/.../exams/:examId.json 或 exams/:examId.json
-  const nodeExamMatch = norm.match(/(?:^|\/)docs\/(.+)\/exams\/([^/]+)\.json$/i)
-  const rootExamMatch = !nodeExamMatch ? norm.match(/^exams\/([^/]+)\.json$/i) : null
-  if (nodeExamMatch || rootExamMatch) {
-    const examId = (nodeExamMatch ? nodeExamMatch[2] : rootExamMatch![1]).replace(/\.json$/i, '')
+  // 2. 试卷：docs/.../exams/:examId.json 或 exams/:id.json
+  const nodeExam = norm.match(/(?:^|\/)docs\/(.+)\/exams\/([^/]+)\.json$/i)
+  const rootExam = !nodeExam ? norm.match(/^exams\/([^/]+)\.json$/i) : null
+  if (nodeExam || rootExam) {
+    const examId = (nodeExam ? nodeExam[2] : rootExam![1]).replace(/\.json$/i, '')
     if (event.action === 'delete') {
-      return { ...store, exams: store.exams.filter((e) => e.id !== examId) }
+      const r = deleteNodeInStore(store, examId)
+      return r.ok ? r.store : store
     }
-
-    const rawJson = typeof event.content === 'string' ? event.content : JSON.stringify(event.data)
-    const parsed = parseJson<Partial<Exam>>(rawJson)
-    if (!parsed || typeof parsed !== 'object') return store
-
-    const dirPart = nodeExamMatch ? nodeExamMatch[1] : undefined
-    const targetNode = dirPart ? findNodeByPathOrDir(store, dirPart) : undefined
-
-    const examObj: Exam = {
-      id: parsed.id || examId,
-      nodeId: parsed.nodeId || targetNode?.id || (store.activeNodeId ?? ''),
-      goalId: parsed.goalId || targetNode?.goalId || (store.activeGoalId ?? ''),
-      title: parsed.title || '试卷',
-      kind: parsed.kind || 'quiz',
-      level: parsed.level || 'easy',
+    const parsed = parse<Record<string, unknown>>(typeof event.content === 'string' ? event.content : JSON.stringify(event.data))
+    if (!parsed) return store
+    const host = nodeExam ? findNodeByPathOrDir(store, nodeExam[1]) : undefined
+    const data = {
+      examKind: (parsed.kind as never) ?? 'quiz',
+      level: (parsed.level as never) ?? 'easy',
       minutes: typeof parsed.minutes === 'number' ? parsed.minutes : 15,
-      createdAt: typeof parsed.createdAt === 'number' ? parsed.createdAt : Date.now(),
       questions: Array.isArray(parsed.questions) ? parsed.questions : [],
       attempts: Array.isArray(parsed.attempts) ? parsed.attempts : [],
     }
-
-    const exists = store.exams.some((e) => e.id === examObj.id)
-    const nextExams = exists
-      ? store.exams.map((e) => (e.id === examObj.id ? examObj : e))
-      : [...store.exams, examObj]
-    return { ...store, exams: nextExams }
+    const existing = getNodeOfKind(store, (parsed.id as string) || examId, 'exam')
+    if (existing) {
+      const r = patchNodeDataInStore(store, existing.id, 'exam', { ...existing.data, ...data })
+      return r.ok ? r.store : store
+    }
+    const made = createNodeInStore(store, {
+      kind: 'exam',
+      id: examId,
+      goalId: (parsed.goalId as string) || host?.goalId || (store.activeGoalId ?? ''),
+      title: (parsed.title as string) || '试卷',
+      createdAt: typeof parsed.createdAt === 'number' ? parsed.createdAt : Date.now(),
+      ...(host ? { parentId: host.id } : {}),
+      data,
+    })
+    if (made.ok) return made.store
+    // 旧盘试卷可能缺 options 等新校验要求的字段：VFS 是数据回灌，不拦历史格式，
+    // 直接按原样落进 V4 图，由读取侧容错。
+    const base = graphOf(store)
+    const goalId = (parsed.goalId as string) || host?.goalId || (store.activeGoalId ?? '')
+    const at = typeof parsed.createdAt === 'number' ? parsed.createdAt : Date.now()
+    const rec: NodeRecord<'exam'> = {
+      id: examId,
+      goalId,
+      kind: 'exam',
+      title: (parsed.title as string) || '试卷',
+      createdAt: at,
+      updatedAt: at,
+      data,
+    }
+    return applyGraph(store, {
+      ...base,
+      nodes: { ...base.nodes, [examId]: rec },
+      edges: host ? [...base.edges, { from: host.id, to: examId, createdAt: at }] : base.edges,
+    })
   }
 
   // 3. 笔记：docs/.../:title.notes/:name.md
-  const noteMatch = norm.match(/(?:^|\/)docs\/(.+)\.notes\/([^/]+)\.md$/i)
-  if (noteMatch) {
-    const dirPart = noteMatch[1]
-    const noteName = decodeURIComponent(noteMatch[2])
-    const targetNode = findNodeByPathOrDir(store, dirPart)
-    if (!targetNode) return store
-
-    const notes = targetNode.notes ?? []
+  const note = norm.match(/(?:^|\/)docs\/(.+)\.notes\/([^/]+)\.md$/i)
+  if (note) {
+    const host = findNodeByPathOrDir(store, note[1])
+    if (!host) return store
+    const name = decodeURIComponent(note[2])
+    const existing = getChildren(store, host.id, 'note').find((n) => n.title.toLowerCase() === name.toLowerCase())
     if (event.action === 'delete') {
-      const nextNotes = notes.filter((n) => n.name.toLowerCase() !== noteName.toLowerCase())
-      return updateNodeInStore(store, targetNode.id, { notes: nextNotes })
+      if (!existing) return store
+      const r = deleteNodeInStore(store, existing.id)
+      return r.ok ? r.store : store
     }
-
     const content = typeof event.content === 'string' ? event.content : ''
-    const existing = notes.find((n) => n.name.toLowerCase() === noteName.toLowerCase())
-    const now = Date.now()
-    const updated = {
-      id: existing ? existing.id : crypto.randomUUID(),
-      name: existing ? existing.name : noteName,
-      content,
-      createdAt: existing ? existing.createdAt : now,
-      updatedAt: now,
+    if (existing) {
+      const r = updateNodeInStore(store, existing.id, { data: { ...existing.data, content } })
+      return r.ok ? r.store : store
     }
-    const nextNotes = existing
-      ? notes.map((n) => (n === existing ? updated : n))
-      : [...notes, updated]
-    return updateNodeInStore(store, targetNode.id, { notes: nextNotes })
+    const made = createNodeInStore(store, { kind: 'note', goalId: host.goalId, parentId: host.id, title: name, data: { content } })
+    return made.ok ? made.store : store
   }
 
   // 4. 教学文档：docs/.../:title.md
-  const docMatch = norm.match(/(?:^|\/)docs\/(.+)\/([^/]+)\.md$/i) || norm.match(/^docs\/([^/]+)\.md$/i)
-  if (docMatch) {
-    const fullDocPath = norm.slice('docs/'.length, -3) // 去掉 docs/ 和 .md
-    if (!fullDocPath.endsWith('.outline') && !fullDocPath.includes('.notes')) {
-      const targetNode = findNodeByPathOrDir(store, fullDocPath)
-      if (targetNode) {
+  const doc = norm.match(/(?:^|\/)docs\/(.+)\/([^/]+)\.md$/i) || norm.match(/^docs\/([^/]+)\.md$/i)
+  if (doc) {
+    const rel = norm.slice('docs/'.length, -3)
+    if (!rel.endsWith('.outline') && !rel.includes('.notes')) {
+      const target = findNodeByPathOrDir(store, rel)
+      if (target?.kind === 'doc') {
         const content = typeof event.content === 'string' ? event.content : ''
-        return updateNodeInStore(store, targetNode.id, {
-          docs: { ...targetNode.docs, teaching: content },
-        })
+        const r = updateNodeInStore(store, target.id, { data: { ...target.data, teaching: content } })
+        return r.ok ? r.store : store
       }
     }
   }
@@ -160,47 +156,36 @@ export function syncVfsEventToStore(event: FileChangeEvent, store: LearnStore): 
   // 5. 大纲：docs/.../:title.outline.json
   const outlineMatch = norm.match(/(?:^|\/)docs\/(.+)\.outline\.json$/i)
   if (outlineMatch) {
-    const dirPart = outlineMatch[1]
-    const targetNode = findNodeByPathOrDir(store, dirPart)
-    if (targetNode) {
-      const content = typeof event.content === 'string' ? event.content : JSON.stringify(event.data)
-      const parsed = parseJson(content)
-      if (parsed && typeof parsed === 'object') {
-        /*
-         * 不能直接把 parsed 塞进 node.outline：磁盘这份是 Agent 用 files.write 写的，
-         * 条目只有 { title, summary }（workflows 里就是这么教的——key 由标题生成，
-         * 模型不用也不能自己编）。少了归一这一道，store 里的条目就带着 undefined 的 key：
-         * 大纲里的条目永远对不上已创建的节点（全变成「还没创建」），
-         * 思维导图上同一层的占位节点还会塌成同一个 id，React 报 duplicate key。
-         *
-         * children 缺失时补一个空数组：normalizeOutline 见不到数组就当「没有大纲」，
-         * 而这里明摆着写了一个文件（哪怕只写了 intro），该同步的就得同步进去。
-         */
-        const raw = parsed as Record<string, unknown>
-        const outline = normalizeOutline({
-          ...raw,
-          children: Array.isArray(raw.children) ? raw.children : [],
-        })
-        if (outline) return updateNodeInStore(store, targetNode.id, { outline })
+    const target = findNodeByPathOrDir(store, outlineMatch[1])
+    if (target?.kind === 'doc') {
+      const raw = parse<Record<string, unknown>>(typeof event.content === 'string' ? event.content : JSON.stringify(event.data))
+      if (raw) {
+        const existing = getChildren(store, target.id, 'outline')[0]
+        const data = { intro: raw.intro ?? '', children: Array.isArray(raw.children) ? raw.children : [], ...(typeof raw.guide === 'string' ? { guide: raw.guide } : {}) }
+        if (existing) {
+          const r = updateNodeInStore(store, existing.id, { data })
+          return r.ok ? r.store : store
+        }
+        const made = createNodeInStore(store, { kind: 'outline', goalId: target.goalId, parentId: target.id, title: '大纲', data })
+        return made.ok ? made.store : store
       }
     }
   }
 
   // 6. 元数据：docs/.../:title.meta.json
-  const metaMatch = norm.match(/(?:^|\/)docs\/(.+)\.meta\.json$/i)
-  if (metaMatch) {
-    const dirPart = metaMatch[1]
-    const targetNode = findNodeByPathOrDir(store, dirPart)
-    if (targetNode) {
-      const content = typeof event.content === 'string' ? event.content : JSON.stringify(event.data)
-      const parsed = parseJson<Record<string, unknown>>(content)
-      if (parsed && typeof parsed === 'object') {
-        const patch: Partial<KnowledgeNode> = {}
-        if (typeof parsed.description === 'string') patch.description = parsed.description
-        if (typeof parsed.status === 'string') patch.status = parsed.status as any
-        if (Object.keys(patch).length > 0) {
-          return updateNodeInStore(store, targetNode.id, patch)
+  const meta = norm.match(/(?:^|\/)docs\/(.+)\.meta\.json$/i)
+  if (meta) {
+    const target = findNodeByPathOrDir(store, meta[1])
+    if (target?.kind === 'doc') {
+      const parsed = parse<Record<string, unknown>>(typeof event.content === 'string' ? event.content : JSON.stringify(event.data))
+      if (parsed) {
+        const patch = {
+          ...target.data,
+          ...(typeof parsed.description === 'string' ? { description: parsed.description } : {}),
+          ...(parsed.status === 'mastered' || parsed.status === 'learning' ? { status: parsed.status as 'mastered' | 'learning' } : {}),
         }
+        const r = patchNodeDataInStore(store, target.id, 'doc', patch)
+        return r.ok ? r.store : store
       }
     }
   }
@@ -208,45 +193,25 @@ export function syncVfsEventToStore(event: FileChangeEvent, store: LearnStore): 
   return store
 }
 
-/** 辅助：根据路径、目录或标题查找节点 */
-export function findNodeByPathOrDir(store: LearnStore, pathOrDir: string): KnowledgeNode | undefined {
+/** 按 uuid、V4 路径或标题末段查找文档节点（同步事件定位用）。 */
+export function findNodeByPathOrDir(store: LearnStore, pathOrDir: string): NodeRecord<'doc'> | undefined {
   const clean = pathOrDir.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '').trim()
   if (!clean) return undefined
-
-  // 1. 直接按 ID 查找
-  const byId = store.nodes.find((n) => n.id === clean)
+  const byId = getNodeOfKind(store, clean, 'doc')
   if (byId) return byId
-
-  // 2. 按 nodeLayout 的 dir 查找
-  const layout = nodeLayout(store)
-  for (const [id, info] of layout) {
-    const dirStr = info.dir.join('/')
-    if (dirStr === clean || dirStr.endsWith('/' + clean) || clean.endsWith('/' + dirStr)) {
-      return store.nodes.find((n) => n.id === id)
-    }
+  for (const n of getAllNodes(store)) {
+    if (n.kind !== 'doc') continue
+    const nodeRel = `${n.goalId}/nodes/${n.id}`
+    const wsRel = `${n.goalId}/workspaces/${n.id}`
+    if (clean.includes(nodeRel) || clean.includes(wsRel)) return n as NodeRecord<'doc'>
   }
-
-  // 3. 按节点标题查找（最后一段）
-  const lastSeg = clean.split('/').pop()?.trim().toLowerCase()
-  if (lastSeg) {
-    const byTitle = store.nodes.find((n) => n.title.toLowerCase() === lastSeg)
-    if (byTitle) return byTitle
-  }
-
-  return undefined
+  const last = clean.split('/').pop()?.trim().toLowerCase()
+  return last ? getAllNodes(store).find((n): n is NodeRecord<'doc'> => n.kind === 'doc' && n.title.toLowerCase() === last) : undefined
 }
 
-/** 辅助：更新 Store 中的特定节点 */
-function updateNodeInStore(
-  store: LearnStore,
-  nodeId: string,
-  patch: Partial<KnowledgeNode>,
-): LearnStore {
-  const now = Date.now()
-  return {
-    ...store,
-    nodes: store.nodes.map((n) => (n.id === nodeId ? { ...n, ...patch, updatedAt: now } : n)),
-  }
+/** 宿主被删后可判断一个超级文档是否仍挂得上。 */
+export function hostOf(store: LearnStore, id: string): NodeRecord | undefined {
+  return getParent(store, id)
 }
 
 let syncInitialized = false
@@ -259,13 +224,7 @@ export interface VfsSyncStats {
   lastBatchMs: number
 }
 
-const vfsStats: VfsSyncStats = {
-  totalEvents: 0,
-  totalBatches: 0,
-  coalescedCount: 0,
-  lastBatchSize: 0,
-  lastBatchMs: 0,
-}
+const vfsStats: VfsSyncStats = { totalEvents: 0, totalBatches: 0, coalescedCount: 0, lastBatchSize: 0, lastBatchMs: 0 }
 
 export function getVfsSyncStats(): Readonly<VfsSyncStats> {
   return vfsStats
@@ -278,60 +237,38 @@ let batchTimerId: ReturnType<typeof setTimeout> | null = null
 function flushPendingVfsEvents(): void {
   batchRafId = null
   batchTimerId = null
-  if (pendingEvents.length === 0) return
-
+  if (!pendingEvents.length) return
   const events = pendingEvents
   pendingEvents = []
-
   const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now()
-  const count = events.length
-  vfsStats.totalEvents += count
+  vfsStats.totalEvents += events.length
   vfsStats.totalBatches += 1
-  vfsStats.lastBatchSize = count
-  if (count > 1) {
-    vfsStats.coalescedCount += count - 1
-  }
-
+  vfsStats.lastBatchSize = events.length
+  if (events.length > 1) vfsStats.coalescedCount += events.length - 1
   dispatchStoreUpdate((prev) => {
     let curr = prev
-    for (const evt of events) {
-      curr = syncVfsEventToStore(evt, curr)
-    }
+    for (const evt of events) curr = syncVfsEventToStore(evt, curr)
     return curr
   })
-
   const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now()
   vfsStats.lastBatchMs = t1 - t0
 }
 
-/** 立即同步处理当前积压的所有 VFS 事件（测试或关键同步点调用） */
 export function flushVfsStoreSync(): void {
-  if (batchRafId !== null && typeof cancelAnimationFrame !== 'undefined') {
-    cancelAnimationFrame(batchRafId)
-  }
-  if (batchTimerId !== null) {
-    clearTimeout(batchTimerId)
-  }
+  if (batchRafId !== null && typeof cancelAnimationFrame !== 'undefined') cancelAnimationFrame(batchRafId)
+  if (batchTimerId !== null) clearTimeout(batchTimerId)
   flushPendingVfsEvents()
 }
 
-/** 将 VFS 事件加入 1 帧微批处理调度队列，削平瞬时密集文件写入引发的渲染风暴 */
 export function queueVfsStoreEvent(event: FileChangeEvent): void {
   pendingEvents.push(event)
   if (batchRafId !== null || batchTimerId !== null) return
-
-  if (typeof requestAnimationFrame !== 'undefined') {
-    batchRafId = requestAnimationFrame(flushPendingVfsEvents)
-  } else {
-    batchTimerId = setTimeout(flushPendingVfsEvents, 16)
-  }
+  if (typeof requestAnimationFrame !== 'undefined') batchRafId = requestAnimationFrame(flushPendingVfsEvents)
+  else batchTimerId = setTimeout(flushPendingVfsEvents, 16)
 }
 
-/** 初始化 VFS 全局 Store 同步监听（采用帧级微批处理聚合） */
 export function initVfsStoreSync(): () => void {
   if (syncInitialized) return () => {}
   syncInitialized = true
-  return vfsBus.subscribeAll((event) => {
-    queueVfsStoreEvent(event)
-  })
+  return vfsBus.subscribeAll((event) => queueVfsStoreEvent(event))
 }

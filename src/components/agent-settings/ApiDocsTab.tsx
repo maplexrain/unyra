@@ -302,11 +302,6 @@ export function ApiDocsTab() {
                   <span className="text-[10.5px] tabular-nums text-ink-faint">
                     {t('{0} 条', String(apis.length))}
                   </span>
-                  {group.legacy ? (
-                    <span className="rounded-sm bg-warn/10 px-1.5 py-0.5 text-[10px] font-medium text-warn">
-                      {t('旧写法')}
-                    </span>
-                  ) : null}
                 </div>
                 <p className="mt-1.5 whitespace-pre-wrap text-[11.5px] leading-relaxed text-ink-soft">{group.intro}</p>
                 {group.usage ? (
@@ -318,9 +313,6 @@ export function ApiDocsTab() {
                       {group.usage}
                     </div>
                   </details>
-                ) : null}
-                {group.legacyNote ? (
-                  <p className="mt-1.5 text-[10.5px] leading-relaxed text-warn/90">{group.legacyNote}</p>
                 ) : null}
               </div>
               <div className="space-y-3 p-3 md:p-4">

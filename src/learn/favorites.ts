@@ -18,9 +18,9 @@ import { t } from '../i18n'
 /** 一条收藏的身份（前缀与 tabKey 对齐；网页是 u: + 网址） */
 export function favoriteKey(ref: FavoriteRef): string {
   if (ref.kind === 'teach') return 't:' + ref.nodeId
-  if (ref.kind === 'note') return 'n:' + ref.nodeId + ':' + ref.note
-  if (ref.kind === 'super') return 's:' + ref.nodeId + ':' + ref.name
-  if (ref.kind === 'exam') return 'e:' + ref.examId + ':' + ref.attemptId
+  if (ref.kind === 'note') return 'n:' + ref.nodeId
+  if (ref.kind === 'super') return 's:' + ref.nodeId
+  if (ref.kind === 'exam') return 'e:' + ref.nodeId + ':' + (ref.attemptId ?? '')
   if (ref.kind === 'outline') return 'o:' + ref.nodeId
   if (ref.kind === 'local') return 'l:' + ref.path
   return 'u:' + ref.url
@@ -163,12 +163,12 @@ export function chipPayloadOfFavorite(ref: FavoriteRef): ChipPayload | null {
     case 'teach':
       return { type: 'doc', nodeId: ref.nodeId }
     case 'note':
-      return { type: 'note', nodeId: ref.nodeId, note: ref.note }
+      return { type: 'note', nodeId: ref.nodeId }
     case 'super':
-      return { type: 'super', nodeId: ref.nodeId, name: ref.name }
+      return { type: 'super', nodeId: ref.nodeId }
     case 'exam':
       // 收藏里只有「某一次的副本」：与页签同一口径，落 attempt 型（opener 开副本页签）
-      return { type: 'attempt', nodeId: ref.nodeId, examId: ref.examId, attemptId: ref.attemptId }
+      return { type: 'attempt', nodeId: ref.nodeId, examId: ref.nodeId, attemptId: ref.attemptId ?? '' }
     case 'outline':
       return { type: 'outline', nodeId: ref.nodeId }
     case 'local':
@@ -198,9 +198,9 @@ export function favoriteTitle(
   examTitle?: (examId: string, attemptId: string) => string | undefined,
 ): string {
   if (ref.kind === 'teach') return nodeTitle(ref.nodeId) ?? t('已删除的节点')
-  if (ref.kind === 'note') return ref.note
-  if (ref.kind === 'super') return ref.name
-  if (ref.kind === 'exam') return examTitle?.(ref.examId, ref.attemptId) ?? t('试卷副本')
+  if (ref.kind === 'note') return nodeTitle(ref.nodeId) ?? t('已删除的笔记')
+  if (ref.kind === 'super') return nodeTitle(ref.nodeId) ?? t('已删除的超级文档')
+  if (ref.kind === 'exam') return examTitle?.(ref.nodeId, ref.attemptId ?? '') ?? t('试卷副本')
   if (ref.kind === 'outline') return (nodeTitle(ref.nodeId) ?? t('已删除的节点')) + t(' · 大纲')
   if (ref.kind === 'web') {
     // 收藏那一刻记下的页面标题优先；没记下（当时页面还没加载完）退回域名

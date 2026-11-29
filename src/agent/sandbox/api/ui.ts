@@ -46,7 +46,7 @@ export function installUi(api: Record<string, unknown>, opts: SandboxOptions, lo
         const r = docRef(path)
         if ('error' in r) return { error: r.error }
         const ref = r.ref
-        const content = opts.docOps.read(ref.id, ref.kind, ref.note)
+        const content = opts.nodes?.readDoc(ref.id, ref.kind, ref.note) ?? ''
         // 行号 → 定位文字 + 比例兜底：这一套规则与文档跳转语法（moji:doc/…#L12）共用，
         // 见 lib/docDom 的 needleForDoc
         const byLine = needleForDoc(content, { line: asIndex(obj.line) })
@@ -112,13 +112,14 @@ export function installUi(api: Record<string, unknown>, opts: SandboxOptions, lo
         // **单参直开**：path 给的是超级文档节点自己的 uuid（不带 name）——解析出宿主与名字，
         // 免去调用方反向拼「宿主 uuid + 创建时的 name」。游离态（没绑宿主）如实说明。
         if (!name) {
-          const node = opts.nodes?.service()?.get(r.ref.id)
+          if (!opts.nodes) return { error: '这一轮没有节点能力（宿主未注入节点通道）' }
+          const node = opts.nodes.getNode(r.ref.id)
           if (node?.kind !== 'superdoc') {
             return { error: '要给出超级文档的名字：ui.superdoc(宿主文档uuid, name)；或直接 ui.superdoc(超级文档uuid)' }
           }
-          const up = node.relations.find((x) => x.type === 'up')
+          const up = opts.nodes.parentIds(r.ref.id)[0]
           if (!up) return { error: '这份超级文档还是游离的（没绑到文档）：拖线绑到文档后才能作为页签打开' }
-          const res = await openSuper({ nodeId: up.id, name: node.title })
+          const res = await openSuper({ nodeId: up, name: node.title })
           return {
             ok: true,
             opened: res.opened,

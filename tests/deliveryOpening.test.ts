@@ -2,46 +2,60 @@
 import { describe, expect, it, vi } from 'vitest'
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import type { KnowledgeNode, LearnStore } from '../src/learn/types'
-import { normalizeKey } from '../src/learn/graph'
+import type { LearnStore } from '../src/learn/types'
+import type { NodeRecord } from '../src/learn/v4/types'
+import { emptyLearnStore } from '../src/learn/store/empty'
 import { wsChipUserRel, tabRefFromChip } from '../src/learn/chipRef'
 import { wsRefOfRel } from '../src/learn/workspace'
 import { setChipOpener } from '../src/lib/docChip'
 import { DeliveryBlock } from '../src/components/agent/panel/DeliveryBlock'
-import type { DeliveryRecord } from '../src/agent/delivery'
+import { renderDeliveryManifest, stripDeliveryManifest, type DeliveryRecord } from '../src/agent/delivery'
 import { setLiveLearnStore } from '../src/learn/store/live'
 
 ;(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true
 
 function fixtureStore(): LearnStore {
-  const node = (id: string, title: string, goalId: string): KnowledgeNode =>
-    ({ id, title, key: normalizeKey(title), goalId } as unknown as KnowledgeNode)
+  const now = 0
+  const doc = (id: string, title: string, goalId: string): NodeRecord<'doc'> => ({
+    id, title, goalId, kind: 'doc', createdAt: now, updatedAt: now,
+    data: { teaching: '', description: '', status: 'learning', annotations: [], origin: 'user' },
+  })
+  const nodes: Record<string, NodeRecord> = {}
+  for (const n of [doc('rootA', '高等数学', 'gA'), doc('childA', '极限', 'gA'), doc('rootB', '鹈鹕骑自行车 · 3D 动画工程', 'gB'), doc('childB', '骨骼系统', 'gB')]) nodes[n.id] = n
   return {
-    nodes: [
-      node('rootA', '高等数学', 'gA'),
-      node('childA', '极限', 'gA'),
-      node('rootB', '鹈鹕骑自行车 · 3D 动画工程', 'gB'),
-      node('childB', '骨骼系统', 'gB'),
-    ],
+    ...emptyLearnStore(),
+    nodes,
     edges: [
       { from: 'rootA', to: 'childA', createdAt: 0 },
       { from: 'rootB', to: 'childB', createdAt: 0 },
     ],
     goals: [
-      { id: 'gA', rootNodeId: 'rootA', question: '高等数学', createdAt: 0, updatedAt: 0 },
-      { id: 'gB', rootNodeId: 'rootB', question: '鹈鹕骑自行车 · 3D 动画工程', createdAt: 0, updatedAt: 0 },
+      { id: 'gA', title: '高等数学', rootNodeId: 'rootA', question: '高等数学', createdAt: 0, updatedAt: 0 },
+      { id: 'gB', title: '鹈鹕骑自行车 · 3D 动画工程', rootNodeId: 'rootB', question: '鹈鹕骑自行车 · 3D 动画工程', createdAt: 0, updatedAt: 0 },
     ],
     activeGoalId: 'gB',
-  } as unknown as LearnStore
+  }
 }
-
 describe('交付组件与工作区文件引用打开 (Delivery & Workspace Opening)', () => {
   const store = fixtureStore()
+
+  it('交付清单可拼进正文，也能从界面正文里裁掉', () => {
+    const delivery: DeliveryRecord = {
+      files: [{ path: 'docs/brief.md', action: 'created', note: '简报' }],
+      sources: [{ title: '官方文档', url: 'https://example.com/spec' }],
+    }
+    const body = '调研完成。\n\n' + renderDeliveryManifest(delivery)
+    expect(body).toContain('【交付清单】')
+    expect(body).toContain('docs/brief.md（新增）— 简报')
+    expect(body).toContain('deliveryFrom')
+    expect(stripDeliveryManifest(body)).toBe('调研完成。')
+    expect(stripDeliveryManifest('普通回复')).toBe('普通回复')
+  })
 
   it('1. 解决用户真实反馈：workspace/... 开头的路径能够正确解析到目标根节点的工作区', () => {
     // 针对目标 gB（鹈鹕骑自行车 · 3D 动画工程）
     const rel1 = wsChipUserRel(store, 'workspace/pelican-bike-3d/src/rig/pose.ts', 'gB')
-    expect(rel1).toBe('docs/鹈鹕骑自行车 · 3D 动画工程/workspace/pelican-bike-3d/src/rig/pose.ts')
+    expect(rel1).toBe('goals/gB/workspaces/rootB/pelican-bike-3d/src/rig/pose.ts')
 
     const tabRef1 = wsRefOfRel(store, rel1!)
     expect(tabRef1).toEqual({
@@ -51,7 +65,7 @@ describe('交付组件与工作区文件引用打开 (Delivery & Workspace Openi
     })
 
     const rel2 = wsChipUserRel(store, 'workspace/pelican-bike-3d/src/validation/rigValidation.ts', 'gB')
-    expect(rel2).toBe('docs/鹈鹕骑自行车 · 3D 动画工程/workspace/pelican-bike-3d/src/validation/rigValidation.ts')
+    expect(rel2).toBe('goals/gB/workspaces/rootB/pelican-bike-3d/src/validation/rigValidation.ts')
 
     const tabRef2 = wsRefOfRel(store, rel2!)
     expect(tabRef2).toEqual({
@@ -63,7 +77,7 @@ describe('交付组件与工作区文件引用打开 (Delivery & Workspace Openi
 
   it('2. 支持带根标题的手写工作区路径，彻底乱拼的路径拒绝', () => {
     const rel = wsChipUserRel(store, '鹈鹕骑自行车 · 3D 动画工程/pelican-bike-3d/src/lib/ik.ts', 'gB')
-    expect(rel).toBe('docs/鹈鹕骑自行车 · 3D 动画工程/workspace/pelican-bike-3d/src/lib/ik.ts')
+    expect(rel).toBe('goals/gB/workspaces/rootB/pelican-bike-3d/src/lib/ik.ts')
 
     const tabRef = wsRefOfRel(store, rel!)
     expect(tabRef).toEqual({
@@ -78,7 +92,7 @@ describe('交付组件与工作区文件引用打开 (Delivery & Workspace Openi
 
   it('3. 支持工作区中的 Markdown 文件（如 workspace/pelican-bike-3d/README.md）作为内部工作区文件解析', () => {
     const rel = wsChipUserRel(store, 'workspace/pelican-bike-3d/README.md', 'gB')
-    expect(rel).toBe('docs/鹈鹕骑自行车 · 3D 动画工程/workspace/pelican-bike-3d/README.md')
+    expect(rel).toBe('goals/gB/workspaces/rootB/pelican-bike-3d/README.md')
 
     const tabRef = wsRefOfRel(store, rel!)
     expect(tabRef).toEqual({
@@ -91,7 +105,7 @@ describe('交付组件与工作区文件引用打开 (Delivery & Workspace Openi
   it('4. 多目标隔离：指定不同 goalId 时，workspace 路径准确锚定各自目标，绝不混淆', () => {
     // 目标 A（高等数学）
     const relA = wsChipUserRel(store, 'workspace/calc.py', 'gA')
-    expect(relA).toBe('docs/高等数学/workspace/calc.py')
+    expect(relA).toBe('goals/gA/workspaces/rootA/calc.py')
     expect(wsRefOfRel(store, relA!)).toEqual({
       kind: 'ws',
       nodeId: 'rootA',
@@ -100,7 +114,7 @@ describe('交付组件与工作区文件引用打开 (Delivery & Workspace Openi
 
     // 目标 B（鹈鹕骑自行车）
     const relB = wsChipUserRel(store, 'workspace/calc.py', 'gB')
-    expect(relB).toBe('docs/鹈鹕骑自行车 · 3D 动画工程/workspace/calc.py')
+    expect(relB).toBe('goals/gB/workspaces/rootB/calc.py')
     expect(wsRefOfRel(store, relB!)).toEqual({
       kind: 'ws',
       nodeId: 'rootB',
@@ -124,7 +138,7 @@ describe('交付组件与工作区文件引用打开 (Delivery & Workspace Openi
 
   it('6. 子节点工作区：在子节点下的工作区文件能够精准识别到子节点本身', () => {
     const rel = wsChipUserRel(store, '骨骼系统/ik.ts', 'gB')
-    expect(rel).toBe('docs/鹈鹕骑自行车 · 3D 动画工程/骨骼系统/workspace/ik.ts')
+    expect(rel).toBe('goals/gB/workspaces/childB/ik.ts')
 
     const tabRef = wsRefOfRel(store, rel!)
     expect(tabRef).toEqual({
@@ -214,9 +228,11 @@ describe('交付组件与工作区文件引用打开 (Delivery & Workspace Openi
   it('8. 超级文档 uuid 反查成标题，点击直接打开对应超级文档（不再落成普通文档 / 显示 uuid）', async () => {
     const local = fixtureStore()
     const sdocId = '10460ed4-4b28-42fb-8e4e-b640a1059fb9'
-    local.nodes[1]!.superdocs = [
-      { id: sdocId, name: '单摆周期与能量实验', html: '<html><body>实验</body></html>', createdAt: 0, updatedAt: 0 },
-    ]
+    local.nodes[sdocId] = {
+      id: sdocId, goalId: 'gA', kind: 'superdoc', title: '单摆周期与能量实验', createdAt: 0, updatedAt: 0,
+      data: { html: '<html><body>实验</body></html>' },
+    }
+    local.edges = [...local.edges, { from: 'childA', to: sdocId, createdAt: 0 }]
     setLiveLearnStore(local)
 
     const chipOpenerMock = vi.fn()
@@ -253,3 +269,5 @@ describe('交付组件与工作区文件引用打开 (Delivery & Workspace Openi
     })
   })
 })
+
+

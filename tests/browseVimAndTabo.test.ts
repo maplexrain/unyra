@@ -24,7 +24,7 @@ describe('tab 打开与排序规则', () => {
     const tabOutline = makeTab({ kind: 'outline', nodeId: 'n1' }, 0)
     const tabAgentTeam = makeTab({ kind: 'agentTeam', goalId: 'g1' }, 0)
     const tabTeach = makeTab({ kind: 'teach', nodeId: 'n2' }, 1)
-    const tabNote = makeTab({ kind: 'note', nodeId: 'n3', note: '随笔' }, 2)
+    const tabNote = makeTab({ kind: 'note', nodeId: 'note-n3' }, 2)
 
     expect(isTabPinned(tabOutline)).toBe(true)
     expect(isTabPinned(tabAgentTeam)).toBe(true)
@@ -40,17 +40,17 @@ describe('tab 打开与排序规则', () => {
     // 依次打开结构、教学文档、笔记
     docs = openInGroup(docs, 'g1', { kind: 'outline', nodeId: 'n1' }, 0)
     docs = openInGroup(docs, 'g1', { kind: 'teach', nodeId: 'n2' }, 1)
-    docs = openInGroup(docs, 'g1', { kind: 'note', nodeId: 'n3', note: '随笔' }, 2)
+    docs = openInGroup(docs, 'g1', { kind: 'note', nodeId: 'note-n3' }, 2)
 
     const tabIds = docs.groups[0].tabs.map((t) => t.id)
-    expect(tabIds).toEqual(['o:n1', 't:n2', 'n:n3:随笔'])
+    expect(tabIds).toEqual(['o:n1', 't:n2', 'n:note-n3'])
 
     // 再打开一个外部文件与新的教学文档
     docs = openInGroup(docs, 'g1', { kind: 'local', path: '/workspace/test.ts' }, 3)
     docs = openInGroup(docs, 'g1', { kind: 'teach', nodeId: 'n4' }, 4)
 
     const finalTabIds = docs.groups[0].tabs.map((t) => t.id)
-    expect(finalTabIds).toEqual(['o:n1', 't:n2', 'n:n3:随笔', 'l:/workspace/test.ts', 't:n4'])
+    expect(finalTabIds).toEqual(['o:n1', 't:n2', 'n:note-n3', 'l:/workspace/test.ts', 't:n4'])
   })
 })
 
@@ -102,7 +102,7 @@ describe(':tabo 命令在外部文件与全局环境下的调度', () => {
     const tabOutline = makeTab({ kind: 'outline', nodeId: 'n1' }, 0)
     const tabTeach1 = makeTab({ kind: 'teach', nodeId: 'n2' }, 1)
     const tabTeach2 = makeTab({ kind: 'teach', nodeId: 'n3' }, 2)
-    const tabNote = makeTab({ kind: 'note', nodeId: 'n4', note: '随笔' }, 3)
+    const tabNote = makeTab({ kind: 'note', nodeId: 'note-n4' }, 3)
 
     const tabs = [tabOutline, tabTeach1, tabTeach2, tabNote]
 
@@ -120,7 +120,7 @@ describe(':tabo 命令在外部文件与全局环境下的调度', () => {
   it('在拓扑图页签自身执行 :tabo 时，拓扑图保留，其他普通文档页签全部关闭', () => {
     const tabOutline = makeTab({ kind: 'outline', nodeId: 'n1' }, 0)
     const tabTeach1 = makeTab({ kind: 'teach', nodeId: 'n2' }, 1)
-    const tabNote = makeTab({ kind: 'note', nodeId: 'n3', note: '随笔' }, 2)
+    const tabNote = makeTab({ kind: 'note', nodeId: 'note-n3' }, 2)
 
     const tabs = [tabOutline, tabTeach1, tabNote]
 

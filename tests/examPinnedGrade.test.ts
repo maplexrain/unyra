@@ -11,6 +11,8 @@
 import { describe, expect, it } from 'vitest'
 import type { Exam, ExamAttempt } from '../src/learn/exam'
 import type { LearnStore } from '../src/learn/types'
+import { examByIdInStore } from '../src/learn/v4/examOps'
+import { emptyLearnStore } from '../src/learn/store/empty'
 import { makeExamDeps } from '../src/components/learn/workspace/examTools'
 
 const T0 = 1_700_000_000_000
@@ -44,16 +46,20 @@ const paper = (id: string, createdAt: number, attempts: ExamAttempt[]): Exam => 
 
 /** A 卷先交（正在阅），B 卷后交（判分进行中学习者又开又交的另一场） */
 function makeStore(): LearnStore {
+  const exam = (e: Exam) => ({
+    id: e.id, goalId: 'g1', kind: 'exam' as const, title: e.title, createdAt: e.createdAt, updatedAt: T0,
+    data: { examKind: e.kind, level: e.level, minutes: e.minutes, questions: e.questions, attempts: e.attempts },
+  })
   return {
-    exams: [
-      paper('eA', T0, [attempt('aA', 'submitted', T0 + 60_000)]),
-      paper('eB', T0 + 1000, [attempt('aB', 'submitted', T0 + 120_000)]),
-    ],
-    nodes: [{ id: 'n1', goalId: 'g1', title: '极限', status: 'learning' }],
-    edges: [],
-  } as unknown as LearnStore
+    ...emptyLearnStore(),
+    nodes: {
+      n1: { id: 'n1', goalId: 'g1', kind: 'doc', title: '极限', createdAt: T0, updatedAt: T0, data: { teaching: '', description: '', status: 'learning', annotations: [], origin: 'user' } },
+      eA: exam(paper('eA', T0, [attempt('aA', 'submitted', T0 + 60_000)])),
+      eB: exam(paper('eB', T0 + 1000, [attempt('aB', 'submitted', T0 + 120_000)])),
+    },
+    edges: [{ from: 'n1', to: 'eA', createdAt: T0 }, { from: 'n1', to: 'eB', createdAt: T0 }],
+  }
 }
-
 function makeHost(store: LearnStore) {
   const state: { store: LearnStore } = { store }
   return {
@@ -78,8 +84,8 @@ describe('阅卷对象钉住（PinnedExam）', () => {
     const res = deps.gradeExam({ passed: false, summary: '本次未完全掌握' })
     expect(res.ok).toBe(true)
 
-    const eA = state.store.exams.find((e) => e.id === 'eA')!
-    const eB = state.store.exams.find((e) => e.id === 'eB')!
+    const eA = examByIdInStore(state.store, 'eA')!
+    const eB = examByIdInStore(state.store, 'eB')!
     expect(eA.attempts[0].status).toBe('graded')
     expect(eA.attempts[0].passed).toBe(false)
     // B 卷纹丝不动：它的阅卷轮还没开始
@@ -105,7 +111,7 @@ describe('阅卷对象钉住（PinnedExam）', () => {
 
     const res = deps.gradeExam({ passed: true, summary: '完全掌握' })
     expect(res.ok).toBe(true)
-    const eA = state.store.exams.find((e) => e.id === 'eA')!
+    const eA = examByIdInStore(state.store, 'eA')!
     expect(eA.attempts[0].status).toBe('graded')
   })
 
@@ -118,8 +124,8 @@ describe('阅卷对象钉住（PinnedExam）', () => {
     expect(res.ok).toBe(false)
 
     // 两份卷子都原样
-    expect(state.store.exams.find((e) => e.id === 'eA')!.attempts[0].status).toBe('submitted')
-    expect(state.store.exams.find((e) => e.id === 'eB')!.attempts[0].status).toBe('submitted')
+    expect(examByIdInStore(state.store, 'eA')!.attempts[0].status).toBe('submitted')
+    expect(examByIdInStore(state.store, 'eB')!.attempts[0].status).toBe('submitted')
   })
 
   it('不钉时保持原口径：最新待判分优先（examNeedingWork）', () => {
@@ -129,7 +135,10 @@ describe('阅卷对象钉住（PinnedExam）', () => {
     expect(deps.stage()).toBe('grading')
     const res = deps.gradeExam({ passed: true, summary: '旧口径：判最新' })
     expect(res.ok).toBe(true)
-    const eB = state.store.exams.find((e) => e.id === 'eB')!
+    const eB = examByIdInStore(state.store, 'eB')!
     expect(eB.attempts[0].status).toBe('graded')
   })
 })
+
+
+

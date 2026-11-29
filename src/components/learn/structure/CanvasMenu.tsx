@@ -7,7 +7,7 @@
 
 import type { Dispatch, SetStateAction } from 'react'
 import type { FileNodeKind } from '../../../learn/types'
-import { inferPathKind } from '../../../learn/projects'
+import { inferPathKind } from '../../../learn/v4/projectView'
 import { native } from '../../../lib/native'
 import { t } from '../../../i18n'
 import type { ChannelResult, MenuState } from './canvasTypes'
@@ -41,6 +41,8 @@ export interface CanvasMenuProps {
   onSetProjectPath?: (nodeUuid: string, path: string) => ChannelResult | Promise<ChannelResult>
   /** 换路径 = 旧的目录树缓存整体作废（见 useProjectTrees） */
   clearProjCache: (uuid: string) => void
+  /** 教学文档右键：以这份文档为根打开二级大纲树 */
+  onOpenDocOutlineTree?: (docUuid: string) => void
   saveNote: (uuid: string, card: CardView, text: string) => void
   saveRename: (card: CardView, to: string) => void
   onToast?: (msg: string) => void
@@ -70,6 +72,7 @@ export function CanvasMenu({
   clearProjCache,
   saveNote,
   saveRename,
+  onOpenDocOutlineTree,
   onToast,
 }: CanvasMenuProps) {
   return (
@@ -154,17 +157,29 @@ export function CanvasMenu({
             </>
           )}
           {menuCard.kind === 'doc' && (
-            <button
-              type="button"
-              className="flex w-full items-center rounded px-2 py-1.5 text-left hover:bg-line/60"
-              onClick={() => {
-                // 生成大纲：读这份文档，规划子层级目标项
-                onGenerateOutline?.(menuCard.uuid)
-                setMenu(null)
-              }}
-            >
-              {t('生成大纲')}
-            </button>
+            <>
+              <button
+                type="button"
+                className="flex w-full items-center rounded px-2 py-1.5 text-left hover:bg-line/60"
+                onClick={() => {
+                  onOpenDocOutlineTree?.(menuCard.uuid)
+                  setMenu(null)
+                }}
+              >
+                {t('以该文档为根看大纲树')}
+              </button>
+              <button
+                type="button"
+                className="flex w-full items-center rounded px-2 py-1.5 text-left hover:bg-line/60"
+                onClick={() => {
+                  // 生成大纲：读这份文档，规划子层级目标项
+                  onGenerateOutline?.(menuCard.uuid)
+                  setMenu(null)
+                }}
+              >
+                {t('生成大纲')}
+              </button>
+            </>
           )}
           {menuCard.kind === 'video' && (
             <>

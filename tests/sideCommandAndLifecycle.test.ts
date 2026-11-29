@@ -26,7 +26,7 @@ import {
   withTabSidePortal,
 } from '../src/learn/groups'
 import { normalizeLearnStore } from '../src/learn/store/normalize'
-import { buildState } from '../src/learn/files/state'
+import { buildState } from '../src/learn/store/stateFile'
 import { makeGoal } from '../src/learn/store/factories'
 import type { LearnStore, TabRef } from '../src/learn/types'
 import {
@@ -46,32 +46,21 @@ function makeBaseStore(): LearnStore {
   const nodeA = {
     id: 'nA',
     goalId: 'gA',
+    kind: 'doc' as const,
     title: '极限与连续',
-    key: '极限与连续',
-    description: '',
-    docs: { teaching: { content: '# 极限', updatedAt: 100 } },
-    notes: [],
-    annotations: [],
-    status: 'learning' as const,
-    origin: 'user' as const,
     createdAt: 100,
     updatedAt: 100,
+    data: { teaching: '# 极限', description: '', status: 'learning' as const, annotations: [], origin: 'user' as const },
   }
   const nodeB = {
     id: 'nB',
     goalId: 'gB',
+    kind: 'doc' as const,
     title: '矩阵与特征值',
-    key: '矩阵与特征值',
-    description: '',
-    docs: { teaching: { content: '# 矩阵', updatedAt: 200 } },
-    notes: [],
-    annotations: [],
-    status: 'learning' as const,
-    origin: 'user' as const,
     createdAt: 200,
     updatedAt: 200,
+    data: { teaching: '# 矩阵', description: '', status: 'learning' as const, annotations: [], origin: 'user' as const },
   }
-
   let docs = emptyDocs()
   docs = openAnchorOutline(docs, FIRST_GROUP, { kind: 'outline', nodeId: 'nA', goalId: 'gA' }, (id) => (id === 'nA' ? 'gA' : null), 100)
   docs = ensureGoalAgentTeamTab(docs, 'gA', 101, { targetGroupId: FIRST_GROUP })
@@ -80,7 +69,7 @@ function makeBaseStore(): LearnStore {
 
   return {
     version: 2,
-    nodes: [nodeA, nodeB],
+    nodes: { nA: nodeA, nB: nodeB },
     edges: [],
     goals: [goalA, goalB],
     conversations: [],
@@ -120,7 +109,7 @@ describe('结构与智能体团队页签始终固定（不可取消固定）', (
   })
 })
 
-describe('每个学习目标独立拥有智能体团队页签并随结构页签同步停靠恢复', () => {
+describe('每个学习目标独立拥有智能体团队页签并随结构页签关闭', () => {
   it('ensureGoalAgentTeamTab activate:true 把智能体团队置前并激活（打开 tab 组的默认落点）', () => {
     const store = makeBaseStore()
     const activated = ensureGoalAgentTeamTab(store.docArea, 'gA', 200, { activate: true })
@@ -133,7 +122,7 @@ describe('每个学习目标独立拥有智能体团队页签并随结构页签�
     ])
   })
 
-  it('ensureGoalAgentTeamTab 不抢占当前结构页签焦点，关闭结构后两者一同停靠，再次打开结构一并归队', () => {
+  it('ensureGoalAgentTeamTab 不抢占当前结构页签焦点，关闭结构后两者一同关闭，重开只加载结构', () => {
     const store = makeBaseStore()
     const goalOfNode = (id: string) => (id === 'nA' ? 'gA' : id === 'nB' ? 'gB' : null)
     const rootOf = (gid: string) => (gid === 'gA' ? 'nA' : gid === 'gB' ? 'nB' : null)
@@ -143,7 +132,7 @@ describe('每个学习目标独立拥有智能体团队页签并随结构页签�
     expect(tIds).toContain('team:gA')
     expect(tIds).toContain('t:nA')
 
-    // 关闭锚点结构页签 -> 整个 gA tab 组（含结构、智能体团队、教学文档）一并停靠进 parkedTabs
+    // 关闭锚点结构页签 -> 整个 gA tab 组（含结构、智能体团队、教学文档）一并关闭
     const before = allTabs(store.docArea)
     const closedDocs = unloadAnchoredGroups(
       {
@@ -160,9 +149,8 @@ describe('每个学习目标独立拥有智能体团队页签并随结构页签�
     )
 
     expect(allTabs(closedDocs).filter((t) => t.ref.kind !== 'blank')).toHaveLength(0)
-    expect(closedDocs.parkedTabs?.gA?.map((t) => t.id)).toContain('team:gA')
 
-    // 再次打开结构页签 -> 智能体团队连同整个停靠组自动归队
+    // 再次打开结构页签 -> 只重新加载大纲，旧的智能体团队与文档不复活
     const restored = openAnchorOutline(
       closedDocs,
       FIRST_GROUP,
@@ -170,8 +158,9 @@ describe('每个学习目标独立拥有智能体团队页签并随结构页签�
       goalOfNode,
       500,
     )
-    expect(allTabs(restored).map((t) => t.id)).toContain('team:gA')
-    expect(allTabs(restored).map((t) => t.id)).toContain('t:nA')
+    expect(allTabs(restored).map((t) => t.id)).toContain('o:nA')
+    expect(allTabs(restored).map((t) => t.id)).not.toContain('team:gA')
+    expect(allTabs(restored).map((t) => t.id)).not.toContain('t:nA')
   })
 
   it('syncGoalAgentTeamTabs 对旧存档里「结构在前、智能体在后」的顺序也会纠正', () => {

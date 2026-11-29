@@ -17,6 +17,7 @@
 import type { ReasoningEffort } from '../ai/types'
 import { resolveGlobal, type AiSettings } from '../ai/settings'
 import type { ResolvedProvider } from '../ai/client'
+import type { WorkflowDefinition } from './workflow/types'
 import { loadAgentSettings, saveAgentSettings, type AgentSettings } from './settings'
 
 /**
@@ -72,6 +73,8 @@ export interface AgentProfile {
   bio?: string
   /** 允许触发的工作流 id 清单（只管登记的全局 / 目标级，内置规程面由团队分工固定）；undefined = 全部可用（仅导师） */
   workflows?: string[]
+  /** 增加给这位 agent 的工作流定义；与内置注册表合并，不会给别的 role 看到 */
+  workflowDefs?: WorkflowDefinition[]
   /** 提供商覆盖（providers 的 id）；缺省 = 跟随全局默认 */
   providerId?: string
   /** 模型覆盖（必须属于生效的提供商，否则回落该提供商默认模型） */
@@ -145,11 +148,11 @@ export function bioOf(profile: AgentProfile | undefined, agentId: AgentProfileId
 /**
  * **work 层的领域能力面**：role 只负责沟通、调度与固定联网，其他领域执行能力下沉到 work。
  * 这里保留原有分工表，作为 `workPlaneOfRole` 的输入；role 自己的 `AGENT_API_PLANES`
- * 不再读取它（role 固定 tmp/web/work/chat/agent/delivery + see/ask/fetch/compact）。
+ * 不再读取它（role 固定 node 只读 + tmp/web/work/chat/agent/delivery + see/ask/fetch/compact）。
  *
  * 分配原则：
- * - **see / ask / delivery 是全员固定基础能力**（role 与 work 都有）：看图、结构化收集答案、
- *   登记交付账不按职责裁剪；
+ * - **see / ask 是全员固定基础能力**（role 与 work 都有）：看图、结构化收集答案不按职责裁剪；
+ *   delivery 只给 role，work 的交付账随 `host.send({ delivery })` 回传；
  * - 领域组只给对应的 work（exam → 出卷、classroom → 设计、browser → 调研、
  *   mcp / permission → 只有导师派出的 work）——职责拆分就是能力面拆分；
  * - **web（search / fetch）与 fetch 顶层是全员固定联网面**：每位 role 自己的 work
@@ -171,7 +174,7 @@ const CORE_TOP_LEVEL_WEB = [...CORE_TOP_LEVEL_ALL, 'fetch', 'see'] as const
 export const WORK_DOMAIN_PLANES: Record<AgentVoice, AgentApiPlane> = {
   tutor: {
     groups: [
-      'node', 'memory', 'schedule', 'tmp', 'workspace', 'userInfo', 'method', 'wf',
+      'node', 'memory', 'schedule', 'tmp', 'workspace', 'userInfo', 'method',
       'chip', 'delivery', 'mcp', 'ui', 'permission',
       'files', 'process', 'skill', 'video', 'project', 'work', 'chat', 'design', 'web',
     ],
@@ -186,7 +189,7 @@ export const WORK_DOMAIN_PLANES: Record<AgentVoice, AgentApiPlane> = {
   },
   examiner: {
     groups: [
-      'node', 'exam', 'tmp', 'workspace', 'userInfo', 'wf', 'chip',
+      'node', 'exam', 'tmp', 'workspace', 'userInfo', 'chip',
       'delivery', 'web', 'ui', 'files', 'project', 'work', 'chat', 'design',
     ],
     topLevel: CORE_TOP_LEVEL_WEB,
@@ -208,14 +211,18 @@ export const WORK_DOMAIN_PLANES: Record<AgentVoice, AgentApiPlane> = {
 
 /**
  * role 层能力面：所有内置 role 只保留「对外沟通 + 对内调度 + 固定联网」所需的固定面。
- * 除固定 web 组外，领域组（node / exam / classroom / browser / files …）全部只在 work 面出现；
+ * 除固定 web 组外，领域组（exam / classroom / browser / files …）全部只在 work 面出现；
+ * node 只以只读的 list / get 进 role 固定面（看树、读节点，写操作仍在 work）。
  * **see / ask / delivery / web 是全员固定基础能力**：role 也能看图、能收结构化答案、能登记交付账、
  * 能直接联网查资料；但「需要用户明确回答」时必须委派 work 走 ask 表单（见 ROLE_WORK_GUIDE），
  * role 不把当前 loop 挂在表单上。`help` 恒在场，渲染时单独补；`agent` 只提供只读名录。
  */
-export const ROLE_FIXED_GROUPS = ['tmp', 'web', 'work', 'chat', 'agent', 'delivery'] as const
+export const ROLE_FIXED_GROUPS = ['node', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'workflow'] as const
 /** role 固定顶层：上下文压缩交接 + 全员基础能力 see / ask / fetch */
 export const ROLE_FIXED_TOP_LEVEL = ['see', 'ask', 'compact', 'fetch'] as const
+
+/** role 的 node 组只读：能看树、看单节点，不能改结构或正文 */
+export const ROLE_NODE_READONLY_METHODS = ['list', 'get'] as const
 
 const ROLE_API_PLANE: AgentApiPlane = {
   groups: ROLE_FIXED_GROUPS,
@@ -239,6 +246,13 @@ export function agentRuntimeApiAllow(voice: AgentVoice): string[] {
   return [...AGENT_API_PLANES[voice].groups.filter((g) => g !== 'core'), ...AGENT_API_PLANES[voice].topLevel]
 }
 
+/** role 的组内方法白名单：目前只有 node 只读 */
+export function agentRuntimeApiMethods(voice: AgentVoice): Record<string, string[]> {
+  const allow: Record<string, string[]> = {}
+  if (AGENT_API_PLANES[voice].groups.includes('node')) allow.node = [...ROLE_NODE_READONLY_METHODS]
+  return allow
+}
+
 /**
  * work 层的领域面：从 role 的领域分组派生，去掉 role 专属/人机交互/审批类，
  * 补上 work 唯一的对外通道 host。
@@ -246,15 +260,16 @@ export function agentRuntimeApiAllow(voice: AgentVoice): string[] {
  * work 不直接面对用户：ask 会借用所属 role 的身份落进对应通道的气泡；它用 host.send 交回 role，
  * 由 role 决定怎么对用户说。
  */
-const WORK_EXCLUDED_GROUPS: ReadonlySet<string> = new Set(['work', 'chat', 'permission', 'ui'])
+const WORK_EXCLUDED_GROUPS: ReadonlySet<string> = new Set(['work', 'chat', 'permission', 'ui', 'delivery'])
 const WORK_EXCLUDED_TOP_LEVEL: ReadonlySet<string> = new Set(['tiktok'])
 
 export function workPlaneOfRole(voice: AgentVoice): AgentApiPlane {
   const role = WORK_DOMAIN_PLANES[voice]
   const groups = role.groups.filter((g) => !WORK_EXCLUDED_GROUPS.has(g))
   if (!groups.includes('tmp')) groups.unshift('tmp')
-  // 每个 work 都能登记结构化交付：host.send 带回 role 时，交付账随消息一起走。
-  if (!groups.includes('delivery')) groups.push('delivery')
+  // task 是 work 的固定执行面：每个 work 都能建清单、记 todo、提交
+  if (!groups.includes('task')) groups.unshift('task')
+  // work 不再单独登记交付：交付随 host.send 一起带回 role。
   if (!groups.includes('host')) groups.push('host')
   // 固定联网面：web / fetch 全员持有，不随 role 分工裁剪。
   if (!groups.includes('web')) groups.unshift('web')
@@ -269,7 +284,7 @@ export function workPlaneOfRole(voice: AgentVoice): AgentApiPlane {
 /** 无目标自由对话的 work 面：能查网、排日程，交回自由对话；没有文档/节点面 */
 export function freeWorkPlane(): AgentApiPlane {
   return {
-    groups: ['tmp', 'web', 'schedule', 'delivery', 'host'],
+    groups: ['tmp', 'web', 'schedule', 'task', 'host'],
     topLevel: ['wait', 'ask', 'see', 'compact', 'fetch'],
   }
 }
@@ -284,9 +299,9 @@ export const WORK_API_PLANES: Record<AgentProfileId, AgentApiPlane> = {
   fixer: workPlaneOfRole('fixer'),
 }
 
-/** work 层固定组：临时变量 + 固定联网 + 交付账 + 回传 role 的唯一通道 */
+/** work 层固定组：临时变量 + 固定联网 + 回传 role 的唯一通道（交付随 host.send 一起走） */
 export const WORK_FIXED_PLANE: AgentApiPlane = {
-  groups: ['tmp', 'web', 'delivery', 'host'],
+  groups: ['tmp', 'web', 'task', 'host'],
   topLevel: ['wait', 'ask', 'see', 'compact', 'fetch'],
 }
 

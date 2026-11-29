@@ -4,13 +4,12 @@
  * 以及「事件目标是不是文本输入位」。从 structureView.ts 拆出（纯搬运，逻辑与注释原样）。
  */
 
-import type { GNodeKind } from '../../../../learn/nodeKinds'
+import type { NodeKind } from '../../../../learn/v4/types'
 import { OUTLINE_HEAD, SLOT_ROW } from './cardMetrics'
 
 /* ---------- 色板（七种节点） ---------- */
 
-export const KIND_TONE: Record<GNodeKind, string> = {
-  entry: 'border-rose-500/35 bg-rose-500/[0.06]',
+const KIND_TONE: Partial<Record<NodeKind, string>> = {
   outline: 'border-seal/35 bg-seal/[0.06]',
   doc: 'border-sky-500/30 bg-sky-500/[0.06]',
   note: 'border-emerald-500/30 bg-emerald-500/[0.06]',
@@ -22,8 +21,7 @@ export const KIND_TONE: Record<GNodeKind, string> = {
   classroom: 'border-sky-500/35 bg-sky-500/[0.06]',
 }
 
-export const KIND_BADGE: Record<GNodeKind, string> = {
-  entry: 'bg-rose-500/15 text-rose-700 dark:text-rose-300',
+const KIND_BADGE: Partial<Record<NodeKind, string>> = {
   outline: 'bg-seal/15 text-seal-deep',
   doc: 'bg-sky-500/15 text-sky-700 dark:text-sky-300',
   note: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
@@ -36,6 +34,18 @@ export const KIND_BADGE: Record<GNodeKind, string> = {
 }
 
 /** 目标项圆点与它的连线只用这一个颜色：颜色在图上只承载一个含义「来自某条目标项」 */
+const DEFAULT_TONE = 'border-slate-500/30 bg-slate-500/[0.06]'
+const DEFAULT_BADGE = 'bg-slate-500/15 text-slate-700 dark:text-slate-300'
+
+/** 新节点类型未单独配色时的兜底，避免加一种 kind 就逼着改这张表 */
+export function toneOf(kind: NodeKind): string {
+  return KIND_TONE[kind] ?? DEFAULT_TONE
+}
+
+export function badgeOf(kind: NodeKind): string {
+  return KIND_BADGE[kind] ?? DEFAULT_BADGE
+}
+
 export const SLOT_ACCENT = 'var(--color-seal, #a8432f)'
 
 /** 连线从卡片**顶部往下多少**出线（固定值：线落在一条齐平的横带上） */
@@ -54,3 +64,4 @@ export function isTextEntryTarget(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null
   return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable === true)
 }
+

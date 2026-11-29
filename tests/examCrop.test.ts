@@ -7,11 +7,12 @@ import {
   attachHandwrittenImages,
   updateHandwrittenImage,
   applyGradeResult,
-  submitAttempt,
-  upsertAttempt,
-} from '../src/learn/graph/exams'
+  upsertExam,
+} from '../src/learn/v4/examView'
+import { examByIdInStore, submitExamAttemptInStore } from '../src/learn/v4/examOps'
 import type { Exam, ExamAttempt } from '../src/learn/exam/types'
 import type { LearnStore } from '../src/learn/types'
+import { emptyLearnStore } from '../src/learn/store/empty'
 
 const T0 = 1_700_000_000_000
 
@@ -49,38 +50,29 @@ const mockExam: Exam = {
 }
 
 function makeInitialStore(): LearnStore {
-  const node = {
-    id: 'node_1',
-    goalId: 'goal_1',
-    title: '微积分',
-    key: '微积分',
-    description: '',
-    docs: { teaching: '微积分正文' },
-    notes: [],
-    annotations: [],
-    status: 'learning',
-    origin: 'user',
-    createdAt: T0,
-    updatedAt: T0,
-  }
   return {
-    version: 2,
-    nodes: [node],
-    edges: [],
-    goals: [
-      {
-        id: 'goal_1',
-        rootNodeId: 'node_1',
-        question: '学微积分',
-        createdAt: T0,
-        updatedAt: T0,
+    ...emptyLearnStore(),
+    nodes: {
+      node_1: {
+        id: 'node_1', goalId: 'goal_1', kind: 'doc', title: '微积分', createdAt: T0, updatedAt: T0,
+        data: { teaching: '微积分正文', description: '', status: 'learning', annotations: [], origin: 'user' },
       },
-    ],
-    exams: [mockExam],
+      [mockExam.id]: {
+        id: mockExam.id, goalId: 'goal_1', kind: 'exam', title: mockExam.title, createdAt: T0, updatedAt: T0,
+        data: { examKind: mockExam.kind, level: mockExam.level, minutes: mockExam.minutes, questions: mockExam.questions, attempts: [] },
+      },
+    },
+    edges: [{ from: 'node_1', to: mockExam.id, createdAt: T0 }],
+    goals: [{ id: 'goal_1', title: '微积分', rootNodeId: 'node_1', question: '学微积分', createdAt: T0, updatedAt: T0 }],
     conversations: [],
-  } as unknown as LearnStore
+  }
 }
 
+function upsertAttempt(store: LearnStore, examId: string, attempt: ExamAttempt): LearnStore {
+  const exam = examByIdInStore(store, examId)
+  if (!exam) return store
+  return upsertExam(store, { ...exam, attempts: [...exam.attempts.filter((a) => a.id !== attempt.id), attempt] })
+}
 describe('手写答案坐标换算与归一化 (normalizeCropRect)', () => {
   it('大模型标准 0~1000 范围 [ymin, xmin, ymax, xmax] 自适应换算', () => {
     const imgWidth = 2000
@@ -186,8 +178,8 @@ describe('手写答卷非机械化判题与 Agent 亲自介入 (submitAttempt & 
       handwrittenImages: ['sheet_1.png'],
     }
     store = upsertAttempt(store, mockExam.id, attempt)
-    const nextStore = submitAttempt(store, mockExam.id, 'att_sub_1', T0 + 10000)
-    const settled = nextStore.exams[0].attempts[0]
+    const nextStore = submitExamAttemptInStore(store, mockExam.id, 'att_sub_1', T0 + 10000)
+    const settled = examByIdInStore(nextStore, mockExam.id)!.attempts[0]
     expect(settled.status).toBe('submitted')
     // 因为有手写图片，绝不进行机械判断！
     expect(settled.results).toBeUndefined()
@@ -223,7 +215,7 @@ describe('手写答卷非机械化判题与 Agent 亲自介入 (submitAttempt & 
       ],
     })
 
-    const graded = res.store.exams[0].attempts[0]
+    const graded = examByIdInStore(res.store, mockExam.id)!.attempts[0]
     expect(graded.status).toBe('graded')
     const q3Result = graded.results?.find((r) => r.questionId === 'q3')
     expect(q3Result?.by).toBe('agent')
@@ -262,7 +254,7 @@ describe('Agent 裁切工具与试卷回看贴题关联 (attachCroppedAnswerImag
     const croppedPath = 'C:/Users/test/exam-crops/crop_q1_math.png'
     const nextStore = attachCroppedAnswerImage(store, mockExam.id, 'att_crop_1', 'q1', croppedPath)
 
-    const updatedAttempt = nextStore.exams[0].attempts[0]
+    const updatedAttempt = examByIdInStore(nextStore, mockExam.id)!.attempts[0]
     expect(updatedAttempt.results?.[0].croppedAnswerImage).toBe(croppedPath)
     expect(updatedAttempt.answers[0].image).toBe(croppedPath)
   })
@@ -283,7 +275,7 @@ describe('Agent 裁切工具与试卷回看贴题关联 (attachCroppedAnswerImag
     store = upsertAttempt(store, mockExam.id, attempt)
 
     const nextStore = attachHandwrittenImages(store, mockExam.id, 'att_handwritten_1', ['img_b.png', 'img_a.png', 'img_c.png'])
-    const updated = nextStore.exams[0].attempts[0]
+    const updated = examByIdInStore(nextStore, mockExam.id)!.attempts[0]
 
     expect(updated.handwrittenImages).toEqual(['img_a.png', 'img_b.png', 'img_c.png'])
   })
@@ -318,7 +310,7 @@ describe('Agent 裁切工具与试卷回看贴题关联 (attachCroppedAnswerImag
     })
 
     expect(res.ok).toBe(true)
-    const graded = res.store.exams[0].attempts[0]
+    const graded = examByIdInStore(res.store, mockExam.id)!.attempts[0]
     expect(graded.status).toBe('graded')
     expect(graded.results?.[0].croppedAnswerImage).toBe(croppedAnswerImage)
   })
@@ -379,7 +371,7 @@ describe('Agent 裁切工具与试卷回看贴题关联 (attachCroppedAnswerImag
     })
 
     expect(res.ok).toBe(true)
-    const graded = res.store.exams[0].attempts[0]
+    const graded = examByIdInStore(res.store, mockExam.id)!.attempts[0]
     expect(graded.results?.[0].croppedAnswerImage).toBe('C:/crops/q1.png')
   })
 
@@ -468,7 +460,7 @@ describe('Agent 裁切工具与试卷回看贴题关联 (attachCroppedAnswerImag
       'C:/photos/rotated_sheet1.png',
     )
 
-    const att = updated.exams[0].attempts.find((a) => a.id === 'att_rotate_test')!
+    const att = examByIdInStore(updated, mockExam.id)!.attempts.find((a) => a.id === 'att_rotate_test')!
     expect(att.handwrittenImages).toEqual(['C:/photos/rotated_sheet1.png', 'C:/photos/sheet2.jpg'])
     // 题目 q1 的 rawImage 应该同步更新为旋转后的新图
     expect(att.answers[0].rawImage).toBe('C:/photos/rotated_sheet1.png')
@@ -476,3 +468,7 @@ describe('Agent 裁切工具与试卷回看贴题关联 (attachCroppedAnswerImag
     expect(att.answers[1].rawImage).toBe('C:/photos/sheet2.jpg')
   })
 })
+
+
+
+

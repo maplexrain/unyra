@@ -16,16 +16,21 @@ import type { AgentEvent, AgentPart, ChannelExtra, ConversationMessage, MessageU
 import type { AgentProfileId } from '../agentProfile'
 import { createExecuteTools } from '../sandbox/execute'
 import type { AskFormPayload } from '../tools'
-import { emptyDelivery, mergeDelivery, normalizeDelivery, type DeliveryRecord } from '../delivery'
+import type { MemoryOps } from '../sandbox/types'
+import { emptyDelivery, hasDelivery, mergeDelivery, normalizeDelivery, renderDeliveryManifest, type DeliveryRecord } from '../delivery'
 import type { HostSendInput, WorkCallResult, WorkCreateInput, WorkSendInput, WorkStatusResult, WorkSummary, WorkSandboxApi } from '../roleWork/types'
 import { defaultWorkName } from '../roleWork/types'
 import { apiBriefForGroups } from './groups'
 import { workRuntimeApiAllow } from '../agentProfile'
 import { runWorkTask, type WorkRunOutcome } from './runner'
+import { createTaskOps, taskBriefOf, taskFromWorkflow, taskIsOpen, taskWakeReminder } from './task'
+import type { WorkflowDefinition } from '../workflow/types'
 import { loadImagesFor } from '../../learn/images'
 import { loadAttachTexts } from '../../learn/agent/transfer'
 
 const NAME_PATTERN = /^[^\s/\\:*?"<>|]{1,32}$/
+/** 一个未提交 task 最多把 work 强制唤醒几次 */
+const MAX_TASK_FORCE_WAKES = 5
 
 export interface WorkTurnConfig {
   sandbox: Parameters<typeof createExecuteTools>[0]
@@ -38,6 +43,8 @@ export interface WorkTurnConfig {
    * 由宿主注入；没有就退回沙箱基座里 role 自己的 ask（通常更短命，不推荐）。
    */
   ask?: (workId: string, form: AskFormPayload, signal: AbortSignal) => Promise<unknown>
+  /** 这一轮 work 自己的记忆（按 work id 隔离）；由宿主注入 */
+  memory?: (workId: string) => MemoryOps
 }
 
 export interface WorkManagerDeps {
@@ -56,6 +63,8 @@ export interface WorkManagerDeps {
   appendOutbound: (work: WorkSession, text: string, meta: { quoteMessageId?: string; auto?: boolean; extra?: ChannelExtra; delivery?: DeliveryRecord }) => void
   /** host.send / 自动兜底：把交付写回 role（宿主负责写通道 + 注入/起轮） */
   deliverToRole: (work: WorkSession, text: string, meta: { quoteMessageId?: string; auto?: boolean; extra?: ChannelExtra; delivery?: DeliveryRecord }) => void
+  /** 按该 role 的注册表解析工作流；不注入时带 workflow 的 send 失败 */
+  resolveWorkflow?: (id: string) => WorkflowDefinition | null
   onEvent?: (workId: string, runId: string, e: AgentEvent) => void
   onRunEnd?: (workId: string, runId: string) => void
   stream?: StreamFn
@@ -70,7 +79,7 @@ export interface WorkManager {
    * UI 专用：带终止声明的停止。先关闭当前 loop，再把声明作为 Work 通道消息
    * 发给 role 并激活它；没有声明时调用方应走 api.stop（强制终止，不通知 role）。
    */
-  stopWithStatement(name: string, statement: string): WorkCallResult
+  stopWithStatement(id: string, statement: string): WorkCallResult
 }
 
 interface PendingInjection {
@@ -102,9 +111,10 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
     deps.setWorks((prev) => (prev.some((w) => w.id === next.id) ? prev.map((w) => (w.id === next.id ? next : w)) : [...prev, next]))
   }
 
+  /** work 只按 id 寻址；name 仅用于显示与回执，不参与查找 */
   const find = (raw: string): WorkSession | null => {
-    const name = raw.trim()
-    return deps.getWorks().find((w) => w.name === name || w.id === name) ?? null
+    const id = raw.trim()
+    return deps.getWorks().find((w) => w.id === id) ?? null
   }
 
   const patch = (id: string, fn: (w: WorkSession) => WorkSession): void => {
@@ -133,36 +143,41 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       if (!work) return { ok: false, error: '这个 work 已经被删除了' }
       const text = input.text.trim()
       if (!text) return { ok: false, error: 'host.send 需要 text' }
+
+      // 交付并入回传：本次带的账先与本 work 的累计账合并，再随同一条消息交给 role。
+      // 正文末尾追加清单，role 才知道这条消息可以用 chat.send({ deliveryFrom }) 转发。
+      let merged = work.delivery
+      if (input.delivery !== undefined && input.delivery !== null) {
+        const rec = normalizeDelivery(input.delivery)
+        if (!rec) return { ok: false, error: 'host.send 的 delivery 需要至少一个 files / sources 项' }
+        merged = mergeDelivery(
+          merged ? { files: [...merged.files], sources: [...merged.sources] } : emptyDelivery(),
+          rec,
+        )
+      }
+      const body = merged && hasDelivery(merged) ? text + '\n\n' + renderDeliveryManifest(merged) : text
+
       const handle = running.get(workId)
       if (handle) handle.delivered = true
-      patch(workId, (w) => ({ ...w, lastDelivery: text }))
-      deps.deliverToRole(work, text, {
+      patch(workId, (w) => ({
+        ...w,
+        lastDelivery: text,
+        lastActiveAt: Date.now(),
+        ...(merged ? { delivery: merged } : {}),
+      }))
+      deps.deliverToRole(work, body, {
         ...(input.messageId ? { quoteMessageId: input.messageId } : {}),
         ...(input.extra ? { extra: input.extra } : {}),
-        ...(work.delivery ? { delivery: work.delivery } : {}),
+        ...(merged ? { delivery: merged } : {}),
       })
-      return { ok: true, delivered: true }
+      return {
+        ok: true,
+        delivered: true,
+        files: merged?.files.length ?? 0,
+        sources: merged?.sources.length ?? 0,
+      }
     },
   })
-
-  /**
-   * work 的交付账：和 role 的 turnDelivery 分开记，避免 work 跑完把文件清单写到 role
-   * 当时那一轮的气泡上。同一轮多次 submit 合并去重；host.send 与自动兜底都带这份账。
-   */
-  const submitDelivery = (workId: string, input: unknown): { ok: boolean; files: DeliveryRecord['files']; sources: DeliveryRecord['sources']; error?: string } => {
-    const rec = normalizeDelivery(input)
-    if (!rec) return { ok: false, files: [], sources: [], error: 'delivery.submit 需要至少一个 files / sources 项' }
-    const current = deps.getWorks().find((w) => w.id === workId)
-    if (!current) return { ok: false, files: [], sources: [], error: '这个 work 已经被删除了' }
-    const merged = mergeDelivery(
-      current.delivery
-        ? { files: [...current.delivery.files], sources: [...current.delivery.sources] }
-        : emptyDelivery(),
-      rec,
-    )
-    patch(workId, (w) => ({ ...w, delivery: merged, lastActiveAt: Date.now() }))
-    return { ok: true, files: merged.files, sources: merged.sources }
-  }
 
   const workSandbox = (cfg: WorkTurnConfig, workId: string) => ({
     ...cfg.sandbox,
@@ -171,8 +186,14 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
     work: undefined,
     chat: undefined,
     permission: undefined,
-    delivery: { submit: (input: unknown) => submitDelivery(workId, input) },
+    delivery: undefined,
+    memory: cfg.memory?.(workId),
     host: hostApi(workId),
+    task: createTaskOps(
+      () => deps.getWorks().find((w) => w.id === workId)?.task,
+      (task) => patch(workId, (w) => ({ ...w, task, lastActiveAt: Date.now() })),
+      () => crypto.randomUUID(),
+    ),
     ...(cfg.ask ? { ask: (form: AskFormPayload) => cfg.ask!(workId, form, running.get(workId)?.ctrl.signal ?? new AbortController().signal) } : {}),
     // wait 与 ask 一样用 work 自己的 run 信号：role 轮早已结束，不能拿 role 的 ctrl 当命。
     wait: (ms: number) =>
@@ -198,6 +219,8 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       }),
     apiAllow: workRuntimeApiAllow(deps.roleId),
     apiBrief: apiBriefForGroups(workRuntimeApiAllow(deps.roleId)),
+    // role 的 node 只读白名单不能漏进 work：work 要按自己的领域面继续可写
+    apiMethods: undefined,
   })
 
   /**
@@ -347,6 +370,44 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
     for (const pending of handle.injections.splice(0)) appendMessage(work.id, pending.message)
     deps.onRunEnd?.(work.id, handle.runId)
 
+    /*
+     * 未提交 task 的强制唤醒：模型正常收口 / 输出不完整时，只要 task 还 open，
+     * 就把提醒作为一条新的 user 消息落进历史并再跑一轮。一个 task 最多 5 次；
+     * 第 6 次收口仍没提交时按异常上报，不再无限循环。主动停止 / 级联中断不唤醒。
+     */
+    const latestAfterRun = deps.getWorks().find((w) => w.id === work.id) ?? work
+    const openTask = latestAfterRun.task?.status === 'open' ? latestAfterRun.task : null
+    const canWake =
+      !handle.stopRequested &&
+      !handle.hostAborted &&
+      (outcome.status === 'complete' || outcome.status === 'incomplete')
+    if (openTask && canWake) {
+      if (openTask.forceWakes < MAX_TASK_FORCE_WAKES) {
+        const attempt = openTask.forceWakes + 1
+        patch(work.id, (w) =>
+          w.task && w.task.status === 'open'
+            ? { ...w, task: { ...w.task, forceWakes: attempt }, lastActiveAt: Date.now() }
+            : w,
+        )
+        appendMessage(work.id, {
+          id: crypto.randomUUID(),
+          role: 'user',
+          parts: [{ type: 'text', text: taskWakeReminder(openTask, attempt, MAX_TASK_FORCE_WAKES) }],
+          ts: Date.now(),
+        })
+        const latest = deps.getWorks().find((w) => w.id === work.id)
+        if (latest) startLoop(latest)
+        return
+      }
+      patch(work.id, (w) => ({
+        ...w,
+        status: 'error',
+        lastIssue: 'task 连续 ' + MAX_TASK_FORCE_WAKES + ' 次强制唤醒仍未提交',
+      }))
+      reportAbnormal(latestAfterRun, 'task 连续 ' + MAX_TASK_FORCE_WAKES + ' 次强制唤醒仍未提交', 'incomplete')
+      return
+    }
+
     // host.send 是主路径；漏了就把最后一段正文自动回传（标记 auto），role 仍能收口。
     if (!handle.delivered && !handle.stopRequested && outcome.delivery && outcome.status !== 'interrupted' && outcome.status !== 'error') {
       const latest = deps.getWorks().find((w) => w.id === work.id) ?? work
@@ -379,6 +440,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
   const api = {
     list: (): WorkSummary[] =>
       deps.getWorks().map((w) => ({
+        id: w.id,
         name: w.name,
         status: w.status,
         runs: w.runs,
@@ -386,10 +448,11 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
         lastActiveAt: w.lastActiveAt,
       })),
 
-    status: (name: string): WorkStatusResult | { error: string } => {
-      const w = find(name)
-      if (!w) return { error: '没有叫「' + name + '」的 work；先 work.list() 看有哪些。' }
+    status: (id: string): WorkStatusResult | { error: string } => {
+      const w = find(id)
+      if (!w) return { error: '没有 id 为「' + id + '」的 work；先 work.list() 看 id 与显示名。' }
       return {
+        id: w.id,
         name: w.name,
         status: w.status,
         runs: w.runs,
@@ -401,14 +464,14 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       }
     },
 
-    stop: (name: string): WorkCallResult => {
-      const w = find(name)
-      if (!w) return { ok: false, error: '没有叫「' + name + '」的 work' }
+    stop: (id: string): WorkCallResult => {
+      const w = find(id)
+      if (!w) return { ok: false, error: '没有 id 为「' + id + '」的 work' }
       const handle = running.get(w.id)
       if (!handle) return { ok: false, error: '「' + w.name + '」当前没有在跑' }
       handle.stopRequested = true
       handle.ctrl.abort()
-      return { ok: true, name: w.name, status: 'stopped' }
+      return { ok: true, id: w.id, name: w.name, status: 'stopped' }
     },
 
     create: (input?: WorkCreateInput): WorkCallResult => {
@@ -436,12 +499,12 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
         execTrace: [],
       }
       save(work)
-      return { ok: true, name }
+      return { ok: true, id: work.id, name: work.name }
     },
 
-    kill: (name: string): WorkCallResult => {
-      const w = find(name)
-      if (!w) return { ok: false, error: '没有叫「' + name + '」的 work' }
+    kill: (id: string): WorkCallResult => {
+      const w = find(id)
+      if (!w) return { ok: false, error: '没有 id 为「' + id + '」的 work' }
       const handle = running.get(w.id)
       if (handle) {
         handle.stopRequested = true
@@ -449,24 +512,46 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       }
       deps.setWorks((prev) => prev.filter((x) => x.id !== w.id))
       running.delete(w.id)
-      return { ok: true, name: w.name, status: 'stopped' }
+      return { ok: true, id: w.id, name: w.name, status: 'stopped' }
     },
 
     send: (input: WorkSendInput): WorkCallResult => {
-      const w = find(input.name)
-      if (!w) return { ok: false, error: '没有叫「' + input.name + '」的 work；先 work.list()。' }
+      const w = find(input.id)
+      if (!w) return { ok: false, error: '没有 id 为「' + input.id + '」的 work；先 work.list() 看 id 与显示名。' }
       const text = (input.text ?? '').trim()
       const messageId = (input.messageId ?? '').trim()
-      if (!text && !messageId) return { ok: false, error: 'work.send 需要 text 或 messageId' }
+      if (!text && !messageId && !input.workflow) return { ok: false, error: 'work.send 需要 text、messageId 或 workflow' }
       let quoted: ConversationMessage | null = null
       if (messageId) {
         quoted = deps.roleMessage(messageId)
         if (!quoted) return { ok: false, error: '当前 role 会话里找不到消息「' + messageId + '」' }
       }
+
+      let workflowTask: WorkSession['task']
+      if (input.workflow) {
+        const workflowId = input.workflow.id.trim()
+        if (!workflowId) return { ok: false, error: 'work.send 的 workflow 需要 id' }
+        if (taskIsOpen(w.task)) {
+          return {
+            ok: false,
+            error: 'work「' + w.name + '」还有未提交的 task「' + w.task!.title + '」；先完成并 task.submit，再派新工作流。',
+          }
+        }
+        const def = deps.resolveWorkflow?.(workflowId) ?? null
+        if (!def) return { ok: false, error: '当前 agent 没有注册工作流「' + workflowId + '」' }
+        const built = taskFromWorkflow(def, input.workflow.params, crypto.randomUUID())
+        if (!built.ok) return { ok: false, error: built.error }
+        workflowTask = built.task
+        // 先落 task 再落消息：消息一进入 history，模型就能看到对应清单
+        patch(w.id, (cur) => ({ ...cur, task: built.task, lastActiveAt: Date.now() }))
+      }
+
       const quoteNote = quoted
         ? '【引用 role 会话消息 ' + quoted.id + ' · ' + stampOf(quoted.ts) + '】\n' + plainText(quoted)
         : ''
-      const body = [text, quoteNote].filter(Boolean).join('\n\n')
+      const fallbackText = workflowTask ? '执行工作流「' + workflowTask.title + '」。' : ''
+      const taskNote = workflowTask ? taskBriefOf(workflowTask) : ''
+      const body = [text || fallbackText, taskNote, quoteNote].filter(Boolean).join('\n\n')
       const task: ConversationMessage = {
         id: crypto.randomUUID(),
         role: 'user',
@@ -491,12 +576,12 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
         // 否则本次已实发的 assistant 消息会被新任务挤到后面，下次重建历史时前缀从中间分叉。
         handle.injections.push({ text: body, message: task })
         patch(w.id, (cur) => ({ ...cur, lastActiveAt: Date.now() }))
-        return { ok: true, name: w.name, mode: 'queued' }
+        return { ok: true, id: w.id, name: w.name, mode: 'queued' }
       }
       appendMessage(w.id, task)
       const latest = deps.getWorks().find((cur) => cur.id === w.id)
       startLoop(latest ?? { ...w, messages: [...w.messages, task] })
-      return { ok: true, name: w.name, mode: 'started' }
+      return { ok: true, id: w.id, name: w.name, mode: 'started' }
     },
   }
 
@@ -512,9 +597,9 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       }
     },
     hasRunning: () => running.size > 0,
-    stopWithStatement: (name: string, statement: string): WorkCallResult => {
-      const w = find(name)
-      if (!w) return { ok: false, error: '没有叫「' + name + '」的 work' }
+    stopWithStatement: (id: string, statement: string): WorkCallResult => {
+      const w = find(id)
+      if (!w) return { ok: false, error: '没有 id 为「' + id + '」的 work' }
       const text = statement.trim()
       if (!text) return { ok: false, error: '终止声明不能为空；不写声明只能强制终止' }
       const handle = running.get(w.id)
@@ -542,7 +627,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
         ].join('\n'),
         {},
       )
-      return { ok: true, name: w.name, status: 'stopped' }
+      return { ok: true, id: w.id, name: w.name, status: 'stopped' }
     },
   }
 }

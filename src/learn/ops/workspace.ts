@@ -11,9 +11,10 @@
  */
 
 import type { KnowledgeNode } from '../types'
-import { nodeById, normalizeKey, prereqIds } from '../graph'
+import { nodeById, normalizeKey, prereqIds } from '../v4/view'
+import { getAllNodes, getNode } from '../v4/selectors'
 import { nodePathOf } from '../paths'
-import { WORKSPACE_DIR } from '../layout'
+import { WORKSPACE_DIR } from '../v4/paths'
 import { wsJoin, wsRelOf } from '../workspace'
 import type { AgentOpsDeps, WorkspaceIo } from './deps'
 
@@ -49,9 +50,9 @@ export function createWorkspaceOps(deps: AgentOpsDeps, io: WorkspaceIo) {
     if (!segments.length) {
       const cur = currentOf()
       if (!cur) {
-        const hasNodes = store0().nodes.some((n) => n.goalId === deps.goalId())
+        const hasNodes = getAllNodes(store0()).some((n) => n.goalId === deps.goalId())
         if (!hasNodes) {
-          return { error: '当前目标尚未创建任何文档节点，工作区挂在节点之下。请先调用 api.node.create({ kind: "doc", title: "...", root: true }) 创建根节点。' }
+          return { error: '当前目标还没有文档节点，工作区暂时没有可挂载的节点目录。先 api.node.create({ kind: "doc", title: "..." }) 建一份文档，再写工作区。' }
         }
         return { error: '没有指定路径，此刻也没有打开的节点；写明路径（如 极限/要点.md）或先 api.node.list()' }
       }
@@ -61,7 +62,8 @@ export function createWorkspaceOps(deps: AgentOpsDeps, io: WorkspaceIo) {
     let i = 0
     const first = segments[0]
     if (first.startsWith('#')) {
-      const found = store0().nodes.find((n) => n.id === first.slice(1).trim())
+      const foundRec = getNode(store0(), first.slice(1).trim())
+      const found = foundRec ? nodeById(store0(), foundRec.id) : undefined
       if (!found) return { error: '「' + first + '」没有对上任何节点 id（id 在 api.node.list 里）' }
       cursor = found
       i = 1
@@ -72,18 +74,23 @@ export function createWorkspaceOps(deps: AgentOpsDeps, io: WorkspaceIo) {
       i = 1
     } else {
       const goal = store0().goals.find((g) => g.id === deps.goalId())
-      let root = goal && goal.rootNodeId ? nodeById(store0(), goal.rootNodeId) : undefined
-      if (!root) {
-        root = currentOf() ?? store0().nodes.find((n) => n.goalId === deps.goalId())
-      }
+      // 目标没有“根文档”了，但仍需要一个人人可预期的默认入口：目标里最早的节点。
+      // 「当前节点」只通过 `当前/...` 别名显式指定，不再抢默认路径的锚。
+      const root =
+        nodeById(store0(), goal?.rootNodeId ?? null) ??
+        nodeById(store0(), getAllNodes(store0()).find((n) => n.goalId === goal?.id)?.id ?? null)
       if (!root) {
         return {
           error:
-            '当前目标尚未创建任何文档节点（目标刚创建时 nodes 为空），工作区挂在节点之下。请先调用 api.node.create({ kind: "doc", title: "...", root: true }) 创建根节点，工作区即会自动就位。',
+            '当前目标还没有文档节点（目标本身就是工作区容器，节点只是文档入口）。先 api.node.create({ kind: "doc", title: "..." }) 建一份文档，工作区即可挂载。',
         }
       }
-      // 第一段若就是目标根自己的标题，当作从这里出发的写法吃掉（「微积分/极限/数据.csv」才走得通）
-      if (normalizeKey(first) === root.key || first === root.id) {
+      // 第一段若就是目标标题 / 默认入口标题，当作从这里出发的写法吃掉（「微积分/极限/数据.csv」才走得通）
+      if (
+        normalizeKey(first) === root.key ||
+        first === root.id ||
+        (!!goal && normalizeKey(first) === normalizeKey(goal.title))
+      ) {
         cursor = root
         i = 1
       } else {
@@ -410,3 +417,4 @@ async grep(input: Record<string, unknown> | string) {
     },
   }
 }
+

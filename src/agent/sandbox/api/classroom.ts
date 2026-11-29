@@ -219,18 +219,17 @@ export function installClassroom(api: Record<string, unknown>, opts: SandboxOpti
     api,
     'classroom.check',
     (args): Record<string, unknown> => {
-      const service = opts.nodes?.service()
-      if (!service) return { error: '这一轮没有节点能力（宿主未注入 NodeService）' }
+      if (!opts.nodes) return { error: '这一轮没有节点能力（宿主未注入节点通道）' }
       const o = asRecord(args[0])
       const uuid = asText(o.target).trim()
       if (!uuid) return { error: 'classroom.check 要给课堂节点 uuid：{ target: 课堂uuid }' }
-      const node = service.get(uuid)
+      const node = opts.nodes.getNode(uuid)
       if (!node) return { error: '没有 uuid 为「' + uuid + '」的节点；先 api.node.list() 查清楚' }
       if (node.kind !== 'classroom') return { error: '「' + uuid + '」是 ' + node.kind + ' 节点，不是课堂节点' }
-      const content = (node as unknown as { content: { course?: LessonCourse } }).content
+      const content = node.data as { course?: LessonCourse }
       const audit = auditCourse(content?.course)
       const summary = audit.errors.length
-        ? audit.errors.length + ' 个错误，' + audit.warnings.length + ' 条提醒（错误要修复：editContent 修好后重交）'
+        ? audit.errors.length + ' 个错误，' + audit.warnings.length + ' 条提醒（错误要修复：用 api.node.update 改好 course 后重交）'
         : audit.warnings.length
           ? '结构通过，' + audit.warnings.length + ' 条提醒'
           : '体检通过'

@@ -6,8 +6,8 @@
  */
 import type { AgentToolResult } from '../../types'
 import type { TmpEntry } from '../../../learn/types'
-import type { ResolvedNodeRef, ResolvedDocRef, SandboxDocKind } from '../refs'
-import type { NodeOps } from '../nodeObject'
+import type { ResolvedNodeRef, ResolvedDocRef } from '../refs'
+import type { V4NodeHost } from '../../../learn/v4/nodeHost'
 import type { SandboxRequest, SandboxReply } from './core'
 import type { PermissionOps } from './permission'
 import type { AskFormPayload } from './ask'
@@ -21,6 +21,8 @@ import type { ChipOps } from './chip'
 import type { DeliveryOps } from './delivery'
 import type { MethodOps } from './method'
 import type { WorkflowOps } from './workflow'
+import type { TaskOps } from '../../work/task'
+import type { WorkflowReadOps } from '../../workflow/types'
 import type { WorkSandboxApi, ChatSandboxApi, HostSandboxApi } from '../../roleWork/types'
 import type { AgentListOps } from './agent'
 import type { UserInfoOps } from './userInfo'
@@ -44,17 +46,12 @@ export interface SandboxOptions {
   resolveNode: (path: string) => ResolvedNodeRef
   /** path → 节点 + 文档（ui.point / files 镜像同步还在用 path 这套寻址） */
   resolveDoc: (path: string) => ResolvedDocRef
-  /** 文档读写的最小面（ui.point 的定位文本与 files.* 的磁盘镜像同步用） */
-  docOps: {
-    read: (nodeId: string, kind: SandboxDocKind, note?: string) => string
-    write: (nodeId: string, kind: SandboxDocKind, note: string | undefined, content: string) => AgentToolResult
-  }
   /**
-   * 节点宇宙（api.node）：create / get / list / delete 四条传输 + 对象成员代调用。
-   * 行为在 learn/nodeKinds 的类型子类里（多态），通道见 sandbox/nodeObject。
+   * 节点宇宙（api.node）：8 条扁平值通道 + 文档正文的读写面（ui.point / files 镜像用）。
+   * 实现全部落在 `learn/v4/{ops,graph,registry}` 上（宿主见 learn/v4/bridge）。
    * 不注入就没有这一组。
    */
-  nodes?: NodeOps
+  nodes?: V4NodeHost
   /** 节点在数据根下的磁盘路径（files.* 空路径兜底与镜像对账用）；不注入就退回按标题拼 */
   docPath?: (nodeId: string) => string | null
   /** 临时变量：拿最新的一份，写入时回调给 store 落盘。作用域是当前节点；不注入就没有 tmp 这一组 */
@@ -101,6 +98,10 @@ export interface SandboxOptions {
   methods?: MethodOps
   /** 工作流登记表（wf.*，见 learn/workflows）；未注入就没有 wf 这一组 */
   workflows?: WorkflowOps
+  /** 新的只读工作流面（workflow.list / workflow.get）；role 专用，work 不注入 */
+  workflow?: WorkflowReadOps
+  /** work 的 task 清单（task.*）；绑定到当前 WorkSession，role 不注入 */
+  task?: TaskOps
   /**
    * 学习者画像（userInfo.*，见 user/fields 与 learn/agentOps）；未注入就没有这一组。
    *
@@ -166,6 +167,11 @@ export interface SandboxOptions {
    */
   apiAllow?: string[]
   /**
+   * 组内方法白名单：给出时只允许这些方法（如 role 的 `{ node: ['list', 'get'] }`），
+   * 同组其它方法在 execute 通道口被当场拒绝。用于「只读开放一个域」。
+   */
+  apiMethods?: Record<string, string[]>
+  /**
    * execute 参数说明里的 api 清单（子代理专用）：给了就替换默认的那份全量说明，
    * 让子代理只看到它真有的 api（清单从 apiCatalog 按组生成，见 subagent/groups）。
    */
@@ -197,4 +203,5 @@ export interface SandboxOptions {
    */
   host?: HostSandboxApi
 }
+
 

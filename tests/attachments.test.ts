@@ -11,7 +11,8 @@ import { describe, expect, it } from 'vitest'
 import type { MessageFile } from '../src/agent/types'
 import { ATTACH_MAX_CHARS, MAX_FILES, attachHead, fileBlock, isTextName } from '../src/learn/attachments'
 import { transferPendingFiles, transferFreePendingFiles, transferFreePendingImages } from '../src/learn/agent/transfer'
-import { updateNode } from '../src/learn/graph/nodes'
+import { updateNodeInStore } from '../src/learn/v4/storeOps'
+import { docNode, goalRecord, makeV4Store } from './v4/storeFixture'
 import { normalizeLearnStore } from '../src/learn/store/normalize'
 import { emptyLearnStore } from '../src/learn/store/empty'
 import type { LearnStore } from '../src/learn/types'
@@ -105,31 +106,8 @@ describe('transferPendingFiles 附件转存与目录解析', () => {
     setUserScope('u1')
 
     try {
-      let store: LearnStore = {
-        ...emptyLearnStore(),
-        nodes: [
-          {
-            id: 'n1',
-            title: '微积分',
-            key: '微积分',
-            description: '',
-            docs: { teaching: '' },
-            notes: [],
-            annotations: [],
-            status: 'learning',
-            origin: 'user',
-            goalId: 'g1',
-            createdAt: 0,
-            updatedAt: 0,
-          },
-        ],
-        goals: [{ id: 'g1', rootNodeId: 'n1', question: '微积分', createdAt: 0, updatedAt: 0 }],
-        edges: [],
-        conversations: [],
-        activeGoalId: 'g1',
-        activeNodeId: 'n1',
-        activeConversationId: null,
-      }
+      let store = makeV4Store([docNode('n1', '微积分')], [goalRecord('g1', '微积分', 'n1')])
+      store = { ...store, activeGoalId: 'g1', activeNodeId: 'n1', activeConversationId: null }
       const res = await transferPendingFiles(
         () => store,
         (next) => {
@@ -142,7 +120,7 @@ describe('transferPendingFiles 附件转存与目录解析', () => {
       expect(res.files.length).toBe(1)
       expect(res.files[0].name).toBe('guide.md')
       expect(res.files[0].uuid).toBeDefined()
-      expect(res.files[0].rel).toContain('docs/微积分/static/')
+      expect(res.files[0].rel).toContain('goals/g1/static/')
       // store 中的 resources 也有了这条记录
       expect(store.resources?.['g1']?.length).toBe(1)
     } finally {
@@ -186,32 +164,10 @@ describe('transferPendingFiles 附件转存与目录解析', () => {
 
 describe('附件与图片在目标改名/重载时的持久化与自愈', () => {
   it('updateNode 修改根节点标题时，自动将会话中图片与附件的 rel 自愈为新目标目录', () => {
-    const rootNode = {
-      id: 'root-1',
-      title: '如何学习微积分',
-      key: '如何学习微积分',
-      description: '',
-      docs: { teaching: '' },
-      notes: [],
-      annotations: [],
-      status: 'learning' as const,
-      origin: 'user' as const,
-      goalId: 'g1',
-      createdAt: 1000,
-      updatedAt: 1000,
-    }
-    const goal = {
-      id: 'g1',
-      rootNodeId: 'root-1',
-      question: '如何学习微积分',
-      createdAt: 1000,
-      updatedAt: 1000,
-    }
+    const rootNode = docNode('root-1', '如何学习微积分')
+    const goal = goalRecord('g1', '如何学习微积分', 'root-1')
     const initialStore: LearnStore = {
-      ...emptyLearnStore(),
-      nodes: [rootNode],
-      goals: [goal],
-      edges: [],
+      ...makeV4Store([rootNode], [goal]),
       conversations: [
         {
           id: 'c1',
@@ -277,34 +233,35 @@ describe('附件与图片在目标改名/重载时的持久化与自愈', () => 
       activeConversationId: 'c1',
     }
 
-    const nextStore = updateNode(initialStore, 'root-1', { title: '微积分核心概念' })
+    const updated = updateNodeInStore(initialStore, 'root-1', { title: '微积分核心概念' })
+    expect(updated.ok).toBe(true)
+    if (!updated.ok) return
+    const nextStore = updated.store
     const msg = nextStore.conversations[0].messages[0]
-    expect(msg.images?.[0].rel).toBe('docs/微积分核心概念/static/img-uuid.png')
-    expect(msg.files?.[0].rel).toBe('docs/微积分核心概念/static/notes.txt')
+    expect(msg.images?.[0].rel).toBe('goals/g1/static/img-uuid.png')
+    expect(msg.files?.[0].rel).toBe('goals/g1/static/notes.txt')
     expect(msg.files?.[0].path).toBe('D:/source/notes.txt')
 
     const toolMsg = nextStore.conversations[0].messages[1]
     const toolPart = toolMsg.parts[0]
     if (toolPart.type === 'tool') {
-      expect(toolPart.images?.[0].rel).toBe('docs/微积分核心概念/static/tool-img.png')
+      expect(toolPart.images?.[0].rel).toBe('goals/g1/static/tool-img.png')
     }
   })
 
   it('normalizeLearnStore 反序列化时自动保留 file.path 并自愈旧路径', () => {
     const raw = {
       version: 2,
-      nodes: [
-        {
-          id: 'root-1',
-          title: '量子力学',
-          goalId: 'g2',
-          createdAt: 1000,
-          updatedAt: 1000,
+      nodes: {
+        'root-1': {
+          id: 'root-1', goalId: 'g2', kind: 'doc', title: '量子力学', createdAt: 1000, updatedAt: 1000,
+          data: { teaching: '', description: '', status: 'learning', annotations: [], origin: 'user' },
         },
-      ],
+      },
       goals: [
         {
           id: 'g2',
+          title: '量子力学',
           rootNodeId: 'root-1',
           question: '量子力学入门',
           createdAt: 1000,
@@ -347,7 +304,7 @@ describe('附件与图片在目标改名/重载时的持久化与自愈', () => 
     expect(normalized).not.toBeNull()
     const msg = normalized!.conversations[0].messages[0]
     // 根节点标题是「量子力学」，旧路径「docs/量子力学入门/static/...」被自愈为「docs/量子力学/static/...」
-    expect(msg.images?.[0].rel).toBe('docs/量子力学/static/diagram.png')
+    expect(msg.images?.[0].rel).toBe('goals/g2/static/diagram.png')
     // file.path 必须被保留
     expect(msg.files?.[0].path).toBe('C:/Users/test/Desktop/sample.pdf')
   })
@@ -466,3 +423,4 @@ describe('固定聊天（自由会话）附件转存 (transferFreePendingFiles &
     }
   })
 })
+

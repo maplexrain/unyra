@@ -7,10 +7,9 @@ import { WORK_ROLE_BRIEF } from './workGuide'
 import { SHARED_TYPOGRAPHY_GUIDE } from './typographyGuide'
 import { workApiPromptPartsFor } from './apiPromptSections'
 import { voiceCopyOf } from './voiceCopy'
-import { compactWorkflowSection, workflowGuideFor } from './workflowsGuide'
 import { FREE_CHAT_SEARCH_SECTION } from './freeChatCopy'
 import { promptBlock } from './promptFrames'
-import { AGENT_WORKFLOW_PLANES, type AgentProfileId } from '../../agent/agentProfile'
+import type { AgentProfileId } from '../../agent/agentProfile'
 
 const CONTENT_ROLES: readonly AgentProfileId[] = ['tutor', 'examiner', 'designer']
 
@@ -35,25 +34,14 @@ export function workSystemSections(role: AgentProfileId): WorkSystemSections {
   const api = workApiPromptPartsFor(role)
   const copy = role === 'free' ? null : voiceCopyOf(role as Exclude<AgentProfileId, 'free'>)
   const typography = CONTENT_ROLES.includes(role) ? SHARED_TYPOGRAPHY_GUIDE : ''
-  const workflowIds =
-    role === 'free'
-      ? []
-      : AGENT_WORKFLOW_PLANES[role as Exclude<AgentProfileId, 'free'>].filter((id) => id !== 'compact')
-  const workflow = [
-    workflowGuideFor(new Set(workflowIds)).trim(),
-    compactWorkflowSection().trim(),
-    role === 'free' ? FREE_CHAT_SEARCH_SECTION.trim() : '',
-  ]
-    .filter(Boolean)
-    .join('\n\n')
+  const extraSearch = role === 'free' ? FREE_CHAT_SEARCH_SECTION.trim() : ''
   const base = [WORK_BASE_GUIDE, promptBlock('tool_capabilities', api.fixed)].filter(Boolean).join('\n\n')
   const capabilities = [
     promptBlock('work_role', WORK_ROLE_BRIEF[role]),
     promptBlock('content_layout', typography),
     promptBlock('tool_capabilities', api.variable),
     promptBlock('content_syntax', copy?.syntax.join('\n\n') ?? ''),
-    promptBlock('workflow_procedures', workflow),
-    promptBlock('work_discipline', copy?.discipline.join('\n') ?? ''),
+    promptBlock('work_discipline', [...(copy?.discipline ?? []), extraSearch].filter(Boolean).join('\n')),
   ]
     .filter((part) => part.trim())
     .join('\n\n')

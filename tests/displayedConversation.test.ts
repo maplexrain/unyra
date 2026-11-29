@@ -4,7 +4,7 @@ import {
   ensureConversation,
   latestConversation,
   resolveDisplayedConversation,
-} from '../src/learn/graph/conversations'
+} from '../src/learn/v4/viewSessions'
 
 function makeMockStore(over: Partial<LearnStore> = {}): LearnStore {
   return {

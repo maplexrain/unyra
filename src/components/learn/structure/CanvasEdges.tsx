@@ -4,7 +4,7 @@
  * 路由点列来自宿主的 routeOf（绕行/曲线由派生层与主组件算好传入）。
  */
 
-import type { GNodeKind } from '../../../learn/nodeKinds'
+import type { NodeKind } from '../../../learn/v4/types'
 import type { EdgeStyle } from '../../../learn/structure'
 import { CARD_H, cardWidthOf } from '../../../learn/structure'
 import { EDGE_CULL_PAD } from './canvasTypes'
@@ -25,7 +25,7 @@ export interface CanvasEdgesProps {
   bounds: { x: number; y: number; width: number; height: number } | null
   edges: CanvasEdge[]
   byId: Map<string, CardView>
-  height: (c: { uuid: string; kind: GNodeKind }) => number
+  height: (c: { uuid: string; kind: NodeKind }) => number
   routeOf: (edge: CanvasEdge) => Point[] | undefined
   edgeStyle: EdgeStyle
   viewportBox: { left: number; top: number; right: number; bottom: number } | null

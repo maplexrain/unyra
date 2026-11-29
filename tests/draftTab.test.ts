@@ -8,7 +8,7 @@
  * 2. **没有类型**：标题是「未命名」、没有后缀、视图永远进编辑、不能预览、不能收藏、
  *    拖不出引用。它保存之后才由后缀定下类型（见 useDocSaveFlow 的 draft 分支）。
  * 3. **保存那一刻的换身**：draft → local，暂存撤掉、进本地文件清单。这一段是纯函数的
- *    组合（renameTabRef + dropDraft + addLocalFile），在这里钉住它的形状。
+ *    组合（retargetTabRef + dropDraft + addLocalFile），在这里钉住它的形状。
  */
 import { describe, expect, it } from 'vitest'
 
@@ -27,7 +27,7 @@ import {
   tabTrail,
   viewOf,
 } from '../src/learn/tabs'
-import { FIRST_GROUP, emptyDocs, openInGroup, renameTabRef } from '../src/learn/groups'
+import { FIRST_GROUP, emptyDocs, openInGroup, retargetTabRef } from '../src/learn/groups'
 import { dropDraft, draftOf, putDraft, stageDraft } from '../src/learn/drafts'
 import { addLocalFile } from '../src/learn/localfiles'
 
@@ -118,7 +118,7 @@ describe('新建文件页签：保存那一刻换身（draft → local）', () =
     expect(before.createdAt).toBe(42)
 
     const localRef: TabRef = { kind: 'local', path: '/tmp/我的笔记.md' }
-    docs = renameTabRef(docs, draftRef, localRef)
+    docs = retargetTabRef(docs, draftRef, localRef)
 
     const after = docs.groups[0].tabs[0]
     expect(after.id).toBe(tabKey(localRef))

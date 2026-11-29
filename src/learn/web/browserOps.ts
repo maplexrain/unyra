@@ -253,7 +253,7 @@ export function makeBrowserOps(deps: BrowserDeps, _goalId?: string, owner?: Agen
         for (const t of g.tabs) {
           if (t.ref.kind !== 'web') continue
           const fileNodeId = t.ref.fileNodeId
-          const fileNode = fileNodeId ? (s.fileNodes ?? []).find((fn) => fn.id === fileNodeId) : undefined
+          const fileNode = fileNodeId ? s.nodes[fileNodeId] : undefined
           out.push({
             tabId: t.id,
             url: t.ref.url,

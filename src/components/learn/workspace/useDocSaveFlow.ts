@@ -21,7 +21,7 @@ import {
   type Dispatch,
   type SetStateAction,
 } from 'react'
-import { notesOf, type LearnStore, type LearnTab, type TabRef } from '../../../learn/types'
+import { type LearnStore, type LearnTab, type TabRef } from '../../../learn/types'
 import { draftOf, dropDraft, dropDrafts, putDraft, stageDraft } from '../../../learn/drafts'
 import { formatSourceOnSave } from '../../../lib/formatSource'
 import {
@@ -48,16 +48,15 @@ import {
   isTabVisibleForGoal,
   pruneStaleSidePortals,
   reconcileOwners,
-  renameTabRef,
+  retargetTabRef,
   servesGoal,
   unloadAnchoredGroups,
   withDocs,
   withOwners,
 } from '../../../learn/groups'
-import { findNoteEntity } from '../../../learn/detached'
-import { nodeById, updateDoc, writeNote } from '../../../learn/graph'
-import { findNote } from '../../../learn/notes'
-import { readSuperDoc, writeSuperDoc } from '../../../learn/superdocs'
+import { nodeById } from '../../../learn/v4/view'
+import { getNode } from '../../../learn/v4/selectors'
+import { updateNodeInStore } from '../../../learn/v4/storeOps'
 import { addLocalFile } from '../../../learn/localfiles'
 import { writeLocalFile } from '../../../lib/localFiles'
 import { diskPathKey, userAbsPath, writeUserText } from '../../../lib/storage'
@@ -213,7 +212,10 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
       const beforeTabs = allTabs(s.docArea)
       const goalOfNode = (nodeId: string) => nodeById(s, nodeId)?.goalId ?? (s.goals.some((g) => g.id === nodeId) ? nodeId : null)
       /** 「目标 → 根节点」：组锚判据的第二跳（见 groups/tabs 的 isAnchorOutline） */
-      const rootOf = (goalId: string) => s.goals.find((g) => g.id === goalId)?.rootNodeId ?? null
+      const rootOf = (goalId: string) => {
+        const g = s.goals.find((x) => x.id === goalId)
+        return g ? g.rootNodeId || g.id : null
+      }
       const goalOfTab = (tab: LearnTab): string | null => {
         if (tab.ref.kind === 'mind' || tab.ref.kind === 'agentTeam') return tab.ref.goalId ?? null
         if (tab.ref.kind === 'outline') {
@@ -228,7 +230,7 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
       }
       /*
        * 反向同步有两种触发：
-       * - 关闭目标根大纲（组锚）：即使 mode 是 self，整组也会进入 parkedTabs，导师页签应关闭；
+       * - 关闭目标根大纲（组锚）：即使 mode 是 self，整组也会关闭，导师页签应关闭；
        * - 文档区「全部关闭」：只关闭那些在其它活动组也没有文档的目标。
        * 阶段大纲不算组锚，关闭它不能误删整个目标导师。
        */
@@ -269,19 +271,19 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
         isTabVisibleForGoal(owners, tab.id, s.activeGoalId)
       const docArea0 = closeIn(s.docArea, group, id, mode, closingIds, preferVisible)
       /*
-       * 组锚卸载（见 groups/tabs 的 unloadAnchoredGroups）：这一批里被关掉的若是
-       * **目标根节点的大纲**（组锚），该目标名下还开着的页签一并收进停靠场，等锚再开时
-       * 归队。被关掉的若是**阶段大纲**（某个子节点的大纲入口），这里什么都不做——
+       * 组锚关闭（见 groups/tabs 的 unloadAnchoredGroups）：这一批里被关掉的若是
+       * **目标根节点的大纲**（组锚），该目标名下还开着的页签一并关闭，不保留缓存。
+       * 被关掉的若是**阶段大纲**（某个子节点的大纲入口），这里什么都不做——
        * 它只是一枚普通页签。「从别处打开文档 → 关掉另一枚大纲 → 那份文档被弹走」
        * 正是旧判据（凡是 outline 都算锚）的事故现场。目标已经不在了（连树一起删的）
-       * 也不停靠：那组页签本来就该陪葬。
+       * 也不处理：那组页签本来就该陪葬。
        */
       let docArea1 = unloadAnchoredGroups(docArea0, beforeTabs, goalOfNode, rootOf)
       /*
        * 归属表跟着页签一起收：页签关掉了，它在这一格（以及任何一格）的条目都不该留着。
        * 不主动收也不会出错（reconcileOwners 会在下次读盘时扫掉），但那样 state.json 里
        * 会攒下一串指向空处的 id，切到那个目标时才发现——不如关的这一下就顺手清掉。
-       * （停靠进停靠场的那几枚由 unloadAnchoredGroups 里面收，不在这里。）
+       * （随组锚一并关掉的页签由 unloadAnchoredGroups 处理，不在这里。）
        */
       const live = new Set(allTabs(docArea0).map((t) => t.id))
       const goneIds = beforeTabs.filter((t) => !live.has(t.id)).map((t) => t.id)
@@ -558,7 +560,7 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
         const ref: TabRef = { kind: 'local', path }
         set({
           ...s,
-          docArea: renameTabRef(s.docArea, tab.ref, ref),
+          docArea: retargetTabRef(s.docArea, tab.ref, ref),
           drafts: dropDraft(s.drafts, tab.id),
           // 新建的文件就是一份外部文件：进「本地文件」清单，之后还能从那儿再打开它
           localFiles: addLocalFile(s.localFiles, path, Date.now()),
@@ -627,45 +629,27 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
           setDocSaving(false)
           return { ok: false, error: t('这个页签没有可保存的内容') }
         }
-        // 笔记页签的实体两处住（绑定 = 宿主记录；游离 = 池子，nodeId 就是笔记自己的 id）——
-        // 游离那份直接改池子，其余照旧走宿主
-        const freeNoteEntity =
-          tab.ref.kind === 'note' && !nodeById(s, tab.ref.nodeId)
-            ? findNoteEntity(s, tab.ref.nodeId)
-            : null
-        const node = nodeById(s, tab.ref.nodeId)
+        const rec = getNode(s, tab.ref.nodeId)
         const gone =
-          !node && !freeNoteEntity ||
-          (tab.ref.kind === 'note' && !freeNoteEntity && (!node || !findNote(notesOf(node), tab.ref.note))) ||
-          // 超级文档被 Agent 删掉后不靠保存「复活」它：那份 HTML 已经没有了
-          (tab.ref.kind === 'super' && !readSuperDoc(s, tab.ref.nodeId, tab.ref.name))
+          !rec ||
+          (tab.ref.kind === 'note' && rec.kind !== 'note') ||
+          (tab.ref.kind === 'super' && rec.kind !== 'superdoc') ||
+          (tab.ref.kind === 'teach' && rec.kind !== 'doc')
         if (gone) {
           setDocSaving(false)
           return { ok: false, error: t('「{0}」已经不在了，没能保存', title) }
         }
-        const next =
-          tab.ref.kind === 'note'
-            ? freeNoteEntity
-              ? (() => {
-                  const pool = s.detached?.[freeNoteEntity.goalId]
-                  if (!pool) return null
-                  return {
-                    ...s,
-                    detached: {
-                      ...s.detached,
-                      [freeNoteEntity.goalId]: {
-                        ...pool,
-                        notes: pool.notes.map((n) =>
-                          n.id === freeNoteEntity.note.id ? { ...n, content: text, updatedAt: Date.now() } : n,
-                        ),
-                      },
-                    },
-                  }
-                })()
-              : writeNote(s, tab.ref.nodeId, tab.ref.note, text)
-            : tab.ref.kind === 'super'
-              ? writeSuperDoc(s, tab.ref.nodeId, tab.ref.name, text)
-              : updateDoc(s, tab.ref.nodeId, text)
+        let next: LearnStore | null = null
+        if (rec.kind === 'note') {
+          const r = updateNodeInStore(s, rec.id, { data: { ...rec.data, content: text } })
+          next = r.ok ? r.store : null
+        } else if (rec.kind === 'superdoc') {
+          const r = updateNodeInStore(s, rec.id, { data: { ...rec.data, html: text } })
+          next = r.ok ? r.store : null
+        } else if (rec.kind === 'doc') {
+          const r = updateNodeInStore(s, rec.id, { data: { ...rec.data, teaching: text } })
+          next = r.ok ? r.store : null
+        }
         // 超级文档那条路在节点消失时会返回 null（上面 gone 查过一拍，异步入口仍要兜底）
         if (!next) {
           setDocSaving(false)

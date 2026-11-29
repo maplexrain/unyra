@@ -684,7 +684,7 @@ export function AgentRosterSidebar({
                   <span className="flex items-center gap-1 shrink-0">
                     {pinnedAgents.has(item.id) && (
                       <span
-                        title={isPinLocked(item.id) ? t('默认置顶') : t('已置顶')}
+                        title={t('已置顶')}
                         className="text-seal/80 shrink-0"
                       >
                         <Pin size={10} className="fill-seal/20 -rotate-45" />

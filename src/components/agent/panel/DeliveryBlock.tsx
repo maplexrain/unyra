@@ -16,9 +16,10 @@ import { FilePenLine, FilePlus2, FileX2, Link2, PackageCheck } from 'lucide-reac
 import { hasDelivery, type DeliveryAction, type DeliveryFile, type DeliveryRecord } from '../../../agent/delivery'
 import { openChipRef } from '../../../lib/docChip'
 import { openWebLink } from '../../../lib/externalLink'
-import { findSuperDocEntity } from '../../../learn/detached'
+import { getNodeOfKind, getParent } from '../../../learn/v4/selectors'
 import { liveLearnStore } from '../../../learn/store/live'
 import { t, useLocale } from '../../../i18n'
+import { renderInline } from '../../../lib/markdown'
 
 /** 行首的小图标：一眼分清新增 / 修改 / 删除 */
 function ActionIcon({ action }: { action: DeliveryAction }) {
@@ -37,7 +38,7 @@ function superDocOf(path: string) {
   const p = path.replace(/\\/g, '/').trim()
   if (!UUID_RE.test(p)) return null
   const store = liveLearnStore()
-  return store ? findSuperDocEntity(store, p) : null
+  return store ? getNodeOfKind(store, p, 'superdoc') ?? null : null
 }
 
 /**
@@ -46,7 +47,7 @@ function superDocOf(path: string) {
  */
 function labelOf(file: DeliveryFile): string {
   const doc = superDocOf(file.path)
-  if (doc) return doc.doc.name
+  if (doc) return doc.title
   const base = file.path.replace(/\\/g, '/').trim().split('/').pop() ?? file.path
   return UUID_RE.test(base) && file.note ? file.note : file.path
 }
@@ -90,11 +91,13 @@ function openDelivered(
   */
   const superDoc = superDocOf(p)
   if (superDoc) {
-    if (!superDoc.hostId) return
+    const store = liveLearnStore()
+    const host = store ? getParent(store, superDoc.id) : undefined
+    if (!store || !host) return
     openChipRef({
       type: 'super',
-      nodeId: superDoc.hostId,
-      name: superDoc.doc.name,
+      nodeId: host.id,
+      name: superDoc.title,
       goalId: superDoc.goalId || goalId,
     })
     return
@@ -187,9 +190,11 @@ export const DeliveryBlock = memo(function DeliveryBlock({
                     <ActionIcon action={f.action} />
                     <span className="min-w-0 flex-1 truncate">{label}</span>
                     {f.note && f.note !== label && (
-                      <span className="max-w-[45%] min-w-0 shrink-0 truncate text-ink-faint" title={f.note}>
-                        {f.note}
-                      </span>
+                      <span
+                        className="max-w-[45%] min-w-0 shrink-0 truncate text-ink-faint [&_strong]:font-semibold [&_strong]:text-ink-soft"
+                        title={f.note}
+                        dangerouslySetInnerHTML={{ __html: renderInline(f.note) }}
+                      />
                     )}
                   </button>
                 </li>

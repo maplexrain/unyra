@@ -2,7 +2,7 @@ import { memo, useState, useEffect, useRef } from 'react'
 import type { DocView, LearnStore, LearnTab, TabRef } from '../../../learn/types'
 import { newDraftKey } from '../../../learn/tabs'
 import { draftOf } from '../../../learn/drafts'
-import { readSuperDoc } from '../../../learn/superdocs'
+import { getNode, getNodeOfKind } from '../../../learn/v4/selectors'
 import { nodeRevealKey } from '../../../lib/docReveal'
 import SourceEditor from '../SourceEditor'
 import LiveSplitPreview from '../editor/LiveSplitPreview'
@@ -77,7 +77,9 @@ export function EditorTabLayer({
 
         /** 教学文档与笔记的正文（暂存区里那份优先）；超级文档单独取 */
         const pane = tab.ref.kind === 'teach' || tab.ref.kind === 'note' ? paneOf(store, tab) : null
-        const superDoc = tab.ref.kind === 'super' ? readSuperDoc(store, tab.ref.nodeId, tab.ref.name) : null
+        const tabNode = getNode(store, tab.ref.kind === 'teach' || tab.ref.kind === 'note' || tab.ref.kind === 'super' ? tab.ref.nodeId : null)
+        const superNode = tab.ref.kind === 'super' ? getNodeOfKind(store, tab.ref.nodeId, 'superdoc') : undefined
+        const superDoc = superNode ? { id: superNode.id, name: superNode.title, html: superNode.data.html, createdAt: superNode.createdAt, updatedAt: superNode.updatedAt } : null
         if (!pane && !superDoc) {
           if (tab.id !== activeSourceTabId) return null
           return (
@@ -100,9 +102,9 @@ export function EditorTabLayer({
         const ext = isSuper ? '.html' : noteExt
         const label =
           tab.ref.kind === 'super'
-            ? tab.ref.name
+            ? tabNode?.title ?? ''
             : tab.ref.kind === 'note'
-              ? tab.ref.note
+              ? tabNode?.title ?? ''
               : pane!.node.title
         const revealKey = pane ? nodeRevealKey(pane.node.id, pane.source.kind, pane.source.note) : undefined
         return (

@@ -4,7 +4,7 @@
  * 常量；渲染件自用的常量（图标笔画、缩略图窗口尺寸）跟着渲染件走。
  */
 
-import type { GNodeKind } from '../../../learn/nodeKinds'
+import type { NodeKind } from '../../../learn/v4/types'
 
 /** 统一通道的回执形状（与 NodeResult 同构；拒绝必须带一句人话） */
 export type ChannelResult = { ok: true; note?: string } | { error: string }
@@ -14,7 +14,7 @@ export type ChannelResult = { ok: true; note?: string } | { error: string }
  * 卡从落位那刻起就由 store 派生。入口、文档与大纲不在列表里——入口由目标绑定
  * 派生，子文档点大纲目标项，前置知识大纲走文档卡右键菜单。
  */
-export const PALETTE: GNodeKind[] = ['doc', 'outline', 'note', 'exam', 'superdoc', 'classroom', 'video', 'project', 'file']
+export const PALETTE: NodeKind[] = ['doc', 'outline', 'note', 'exam', 'superdoc', 'classroom', 'video', 'project', 'file']
 
 /** 网格背景的点距（世界坐标 px）：平移/缩放时按相机换算，见画布根的 backgroundImage */
 export const GRID_PX = 28
@@ -47,10 +47,10 @@ export type Gesture =
       /** 多选整组拖：这批卡按下时的原位置（含按下的这张）；单选拖没有它 */
       group?: Array<{ id: string; x: number; y: number }>
     }
-  | { mode: 'link'; from: string; fromKind: GNodeKind; slotKey?: string; moved?: boolean }
+  | { mode: 'link'; from: string; fromKind: NodeKind; slotKey?: string; moved?: boolean }
   | {
       mode: 'palette'
-      kind: GNodeKind
+      kind: NodeKind
       /** 指针是否离开过列表：没离开过就松手 = 把它放回去了，不建节点 */
       leftList?: boolean
     }

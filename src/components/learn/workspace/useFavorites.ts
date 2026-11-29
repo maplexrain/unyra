@@ -14,7 +14,7 @@ import {
   tabRefOfFavorite,
   toggleFavorite as toggleInFavorites,
 } from '../../../learn/favorites'
-import { nodeById } from '../../../learn/graph'
+import { nodeById } from '../../../learn/v4/view'
 
 /** 收藏域需要的宿主能力与数据 */
 export interface FavoritesDeps {

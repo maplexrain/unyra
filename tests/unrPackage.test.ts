@@ -11,182 +11,61 @@ import {
 } from '../src/learn/export/unrPackage'
 
 function createSampleStore(): LearnStore {
-  const base = emptyLearnStore()
   const goalId = 'g-calc-101'
   const rootNodeId = 'n-limits'
   const subNodeId = 'n-squeeze'
   const outlineId = 'out-calc'
   const examId = 'ex-limits-1'
-
+  const now = 1000
   return {
-    ...base,
-    goals: [
-      {
-        id: goalId,
-        title: '微积分导论',
-        rootNodeId,
-        question: '如何理解极限与微积分？',
-        createdAt: 1000,
-        updatedAt: 2000,
-      },
-    ],
-    nodes: [
-      {
-        id: rootNodeId,
-        goalId,
-        title: '极限概念',
-        key: 'limits',
-        description: '极限是微积分的基础',
-        docs: { teaching: '# 极限概念\n\n极限思想是一切微积分的基石。' },
-        notes: [
-          {
-            id: 'note-1',
-            name: '重点笔记',
-            content: 'ε-δ 定义要重点理解。',
-            createdAt: 1010,
-            updatedAt: 1020,
-          },
-        ],
-        superdocs: [
-          {
-            id: 'sd-1',
-            name: '极限可视化',
-            html: '<canvas id="plot"></canvas>',
-            createdAt: 1030,
-            updatedAt: 1040,
-          },
-        ],
-        outline: {
-          intro: '第一部分 极限',
-          children: [{ key: 'squeeze', title: '夹逼准则', summary: '求极限重要定理' }],
-          updatedAt: 1050,
+    ...emptyLearnStore(),
+    goals: [{ id: goalId, title: '微积分导论', rootNodeId, question: '如何理解极限与微积分？', createdAt: now, updatedAt: 2000 }],
+    nodes: {
+      [rootNodeId]: {
+        id: rootNodeId, goalId, kind: 'doc', title: '极限概念', createdAt: now, updatedAt: 2000,
+        data: {
+          teaching: '# 极限概念\n\n极限思想是一切微积分的基石。', description: '极限是微积分的基础', status: 'mastered',
+          annotations: [{ term: 'ε-δ', body: '柯西对极限的严格化定义', kind: 'understand' }], origin: 'ai',
         },
-        annotations: [
-          { term: 'ε-δ', body: '柯西对极限的严格化定义', kind: 'understand' },
-        ],
-        status: 'mastered',
-        lastStudiedAt: 999999, // 个人隐私打卡
-        origin: 'ai',
-        createdAt: 1000,
-        updatedAt: 2000,
       },
-      {
-        id: subNodeId,
-        goalId,
-        title: '夹逼准则',
-        key: 'squeeze',
-        description: '夹逼定理',
-        docs: { teaching: '两边夹住...' },
-        notes: [],
-        annotations: [],
-        status: 'learning',
-        origin: 'user',
-        createdAt: 1100,
-        updatedAt: 2100,
+      [subNodeId]: { id: subNodeId, goalId, kind: 'doc', title: '夹逼准则', createdAt: 1100, updatedAt: 2100, data: { teaching: '两边夹住...', description: '夹逼定理', status: 'learning', annotations: [], origin: 'user' } },
+      'note-1': { id: 'note-1', goalId, kind: 'note', title: '重点笔记', createdAt: 1010, updatedAt: 1020, data: { content: 'ε-δ 定义要重点理解。' } },
+      'sd-1': { id: 'sd-1', goalId, kind: 'superdoc', title: '极限可视化', createdAt: 1030, updatedAt: 1040, data: { html: '<canvas id="plot"></canvas>' } },
+      [outlineId]: { id: outlineId, goalId, kind: 'outline', title: '基础知识大纲', createdAt: now, updatedAt: now, data: { intro: '第一部分 极限', children: [{ key: 'squeeze', title: '夹逼准则', summary: '求极限重要定理' }] } },
+      [examId]: {
+        id: examId, goalId, kind: 'exam', title: '极限阶段测验', createdAt: 1500, updatedAt: 1500,
+        data: {
+          examKind: 'quiz', level: 'medium', minutes: 15,
+          questions: [{ id: 'q1', type: 'single' as const, stem: 'sin(x)/x 在 x->0 时的极限是？', options: [{ id: 'opt1', text: '0' }, { id: 'opt2', text: '1' }], answer: ['opt2'], points: 10 }],
+          attempts: [{
+            id: 'att-1', startedAt: 1600, endedAt: 1700, status: 'graded' as const, answers: [{ questionId: 'q1', value: ['opt2'] }],
+            inputs: [{ questionId: 'q1', value: ['opt2'], at: 1650 }], dwell: { q1: 50000 }, blurs: [{ start: 1620, ms: 3000 }], forceSubmit: false,
+            passed: true, summary: '完全答对', explanation: '做得很好',
+          }],
+        },
       },
-    ],
+      'det-note-1': { id: 'det-note-1', goalId, kind: 'note', title: '草稿', createdAt: 100, updatedAt: 200, data: { content: '待归档' } },
+    },
     edges: [
       { from: rootNodeId, to: subNodeId, createdAt: 1200 },
-      { from: rootNodeId, to: `o:${outlineId}`, createdAt: 1250 },
-    ],
-    outlines: [
-      {
-        id: outlineId,
-        goalId,
-        title: '基础知识大纲',
-        intro: '准备工作',
-        children: [{ key: 'basics', title: '初等函数', summary: '复习' }],
-        createdAt: 1000,
-        updatedAt: 1000,
-      },
-    ],
-    exams: [
-      {
-        id: examId,
-        nodeId: rootNodeId,
-        goalId,
-        title: '极限阶段测验',
-        kind: 'quiz',
-        level: 'medium',
-        minutes: 15,
-        questions: [
-          {
-            id: 'q1',
-            type: 'single',
-            stem: 'sin(x)/x 在 x->0 时的极限是？',
-            options: [
-              { id: 'opt1', text: '0' },
-              { id: 'opt2', text: '1' },
-            ],
-            answer: ['opt2'],
-            points: 10,
-          },
-        ],
-        createdAt: 1500,
-        // 敏感作答隐私
-        attempts: [
-          {
-            id: 'att-1',
-            startedAt: 1600,
-            endedAt: 1700,
-            status: 'graded',
-            answers: [{ questionId: 'q1', value: ['opt2'] }],
-            inputs: [{ questionId: 'q1', value: ['opt2'], at: 1650 }],
-            dwell: { q1: 50000 },
-            blurs: [{ start: 1620, ms: 3000 }],
-            forceSubmit: false,
-            passed: true,
-            summary: '完全答对',
-            explanation: '做得很好',
-          },
-        ],
-      },
+      { from: rootNodeId, to: outlineId, createdAt: 1250 },
+      { from: rootNodeId, to: 'note-1', createdAt: 1260 },
+      { from: rootNodeId, to: 'sd-1', createdAt: 1270 },
+      { from: rootNodeId, to: examId, createdAt: 1280 },
     ],
     structure: {
       [goalId]: {
         version: 2,
-        positions: {
-          [rootNodeId]: { x: 100, y: 150, note: '核心' },
-          [subNodeId]: { x: 300, y: 150 },
-          [`o:${outlineId}`]: { x: 100, y: 350 },
-          [`e:${examId}`]: { x: 500, y: 150 },
-        },
+        positions: { [rootNodeId]: { x: 100, y: 150, note: '核心' }, [subNodeId]: { x: 300, y: 150 }, [outlineId]: { x: 100, y: 350 }, [examId]: { x: 500, y: 150 } },
       },
     },
-    detached: {
-      [goalId]: {
-        notes: [{ id: 'det-note-1', name: '草稿', content: '待归档', createdAt: 100, updatedAt: 200 }],
-        superdocs: [],
-      },
-    },
-    // 绝不可导出的隐私字段：
-    conversations: [
-      {
-        id: 'c-secret',
-        goalId,
-        title: '私密提问',
-        createdAt: 1000,
-        updatedAt: 2000,
-        messages: [
-          {
-            id: 'm1',
-            role: 'user',
-            parts: [{ type: 'text', text: '这是我的个人隐私提问，绝对不能泄露' }],
-            ts: 1000,
-          },
-        ],
-      },
-    ],
-    activeGoalId: goalId,
-    activeNodeId: rootNodeId,
-    activeConversationId: 'c-secret',
+    conversations: [{ id: 'c-secret', goalId, title: '私密提问', createdAt: now, updatedAt: 2000, messages: [{ id: 'm1', role: 'user', parts: [{ type: 'text', text: '这是我的个人隐私提问，绝对不能泄露' }], ts: now }] }],
+    activeGoalId: goalId, activeNodeId: rootNodeId, activeConversationId: 'c-secret',
     tmp: { [rootNodeId]: { draft: { value: 'tmp-data', expiresAt: 9999, createdAt: 100 } } },
     drafts: { [rootNodeId]: 'draft text' },
-    docScroll: {},
     localFiles: [{ path: 'C:\\Users\\alice\\Documents\\personal.txt', name: 'personal.txt', openedAt: 100 }],
   }
 }
-
 describe('.unr 目标包导出与脱敏规范', () => {
   it('导出的包严格剥除隐私字段（对话历史、作答记录、阅读打卡）', () => {
     const store = createSampleStore()
@@ -224,7 +103,7 @@ describe('.unr 目标包导出与脱敏规范', () => {
 
     // 画布坐标保留
     expect(pkg.structure?.positions['n-limits']).toEqual({ x: 100, y: 150, note: '核心' })
-    expect(pkg.structure?.positions['e:ex-limits-1']).toEqual({ x: 500, y: 150 })
+    expect(pkg.structure?.positions['ex-limits-1']).toEqual({ x: 500, y: 150 })
   })
 
   it('二进制序列化打包与解包完整 Round-trip', async () => {
@@ -281,26 +160,26 @@ describe('目标导入与 ID 重映射机制', () => {
 
     // 根节点 ID 重映射且对应
     expect(importedGoal.rootNodeId).not.toBe('n-limits')
-    const importedRootNode = nextStore.nodes.find((n) => n.id === importedGoal.rootNodeId)
+    const importedRootNode = nextStore.nodes[importedGoal.rootNodeId!]
     expect(importedRootNode).toBeDefined()
     expect(importedRootNode?.goalId).toBe(importedGoal.id)
-    expect(importedRootNode?.docs.teaching).toContain('极限思想')
+    expect((importedRootNode?.data as { teaching?: string }).teaching).toContain('极限思想')
 
     // 关系边正确更新两端 ID
     const importedEdges = nextStore.edges.filter((e) => e.from === importedGoal.rootNodeId)
     expect(importedEdges).toHaveLength(2)
 
     // 试卷与大纲也已挂载至新目标
-    const importedExams = nextStore.exams.filter((e) => e.goalId === importedGoal.id)
+    const importedExams = Object.values(nextStore.nodes).filter((n) => n.kind === 'exam' && n.goalId === importedGoal.id)
     expect(importedExams).toHaveLength(1)
-    expect(importedExams[0].nodeId).toBe(importedGoal.rootNodeId)
-    expect(importedExams[0].attempts).toEqual([])
+    expect(importedExams[0].id).not.toBe(importedGoal.rootNodeId)
+    expect((importedExams[0].data as { attempts?: unknown[] }).attempts).toEqual([])
 
     // 结构图坐标也使用重映射后的键
     const newStructure = nextStore.structure?.[importedGoal.id]
     expect(newStructure).toBeDefined()
-    expect(newStructure?.positions[importedGoal.rootNodeId]).toEqual({ x: 100, y: 150, note: '核心' })
-    expect(newStructure?.positions[`e:${importedExams[0].id}`]).toEqual({ x: 500, y: 150 })
+    expect(newStructure?.positions[importedGoal.rootNodeId!]).toEqual({ x: 100, y: 150, note: '核心' })
+    expect(newStructure?.positions[importedExams[0].id]).toEqual({ x: 500, y: 150 })
   })
 
   it('全新目标导入时完整融入 store 且不冲突', async () => {
@@ -312,7 +191,12 @@ describe('目标导入与 ID 重映射机制', () => {
     const { store: nextStore, goal } = importGoalFromPackage(store, pkg)
     expect(nextStore.goals).toHaveLength(1)
     expect(nextStore.activeGoalId).toBe(goal.id)
-    expect(nextStore.nodes).toHaveLength(2)
-    expect(nextStore.exams).toHaveLength(1)
+    expect(Object.keys(nextStore.nodes)).toHaveLength(7)
+    expect(Object.values(nextStore.nodes).filter((n) => n.kind === 'exam')).toHaveLength(1)
   })
 })
+
+
+
+
+

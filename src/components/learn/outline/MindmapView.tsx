@@ -55,7 +55,7 @@ export { buildMindmapTree } from './mindmapLayout'
 function sameMindmapView(prev: MindmapViewProps, next: MindmapViewProps): boolean {
   if (prev.node !== next.node) return false
   if (prev.readOnly !== next.readOnly) return false
-  if (prev.store.nodes !== next.store.nodes || prev.store.edges !== next.store.edges || prev.store.exams !== next.store.exams) return false
+  if (prev.store !== next.store) return false
   if (prev.focusTarget !== next.focusTarget) return false
   if (prev.onToggleViewMode !== next.onToggleViewMode) return false
   return true
@@ -150,7 +150,7 @@ export default memo(function MindmapView({
   // 构建思维导图并计算几何布局（纯算法在 ./mindmapLayout）
   const { nodes, edges, totalWidth, totalHeight, rawTree } = useMemo(
     () => layoutMindmap(store, node, activePreview, collapsedIds),
-    [store.nodes, node, collapsedIds, activePreview],
+    [store, node, collapsedIds, activePreview],
   )
 
   /**

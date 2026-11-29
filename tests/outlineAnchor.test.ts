@@ -67,51 +67,45 @@ describe('组锚判据（isAnchorOutline）', () => {
 })
 
 describe('关侧的组锚卸载（unloadAnchoredGroups）', () => {
-  it('关掉阶段大纲：只关它自己，文档与根大纲原地不动、没有停靠', () => {
+  it('关掉阶段大纲：只关它自己，文档与根大纲原地不动、没有缓存', () => {
     const docs = goalAWorkspace()
     const before = allTabs(docs)
     const closed = closeIn(docs, FIRST_GROUP, tabKey(outline('childA')), 'self')
     const settled = unloadAnchoredGroups(closed, before, goalOfNode, rootOf)
-    expect(settled.parkedTabs).toBeUndefined()
+    expect(allStoredTabs(settled)).toHaveLength(allTabs(settled).length)
     expect(allTabs(settled).map((t) => t.id).sort()).toEqual(['o:rootA', 't:childA'].sort())
     expect(settled.tabOwners?.goalA).toContain('t:childA')
   })
 
-  it('关掉根大纲（组锚）：整组收进停靠场、归属撤掉、锚自己不算停靠成员', () => {
+  it('关掉根大纲（组锚）：同组其它页签一并关闭，不保留任何页签缓存', () => {
     const docs = goalAWorkspace()
     const before = allTabs(docs)
     const closed = closeIn(docs, FIRST_GROUP, tabKey(outline('rootA')), 'self')
     const settled = unloadAnchoredGroups(closed, before, goalOfNode, rootOf)
-    expect(settled.parkedTabs?.goalA?.map((t) => t.id).sort()).toEqual(['o:childA', 't:childA'].sort())
-    expect(allTabs(settled).some((t) => t.ref.kind === 'teach' || t.id === 'o:childA')).toBe(false)
-    // 停靠的页签归属已撤（归队时再登记回去）；锚自己被关掉的那一条留给调用方
-    // 的 goneIds 清理（applyClose 里那一句 dropTabs——本函数只管「卸载」这一半）
-    expect(settled.tabOwners?.goalA).toEqual(['o:rootA'])
+    expect(allTabs(settled).filter((t) => t.ref.kind !== 'blank')).toHaveLength(0)
+    expect(allStoredTabs(settled).filter((t) => t.ref.kind !== 'blank')).toHaveLength(0)
   })
 
-  it('重开锚：整组原样归队，落点回到大纲', () => {
+  it('重开锚：只重新加载大纲，旧组页签不会复活', () => {
     const docs = goalAWorkspace()
     const before = allTabs(docs)
     const closed = closeIn(docs, FIRST_GROUP, tabKey(outline('rootA')), 'self')
     const settled = unloadAnchoredGroups(closed, before, goalOfNode, rootOf)
     const reopened = openAnchorOutline(settled, settled.focus, outline('rootA'), goalOfNode, 5)
-    expect(allTabs(reopened).map((t) => t.id).sort()).toEqual(['o:childA', 'o:rootA', 't:childA'].sort())
-    expect(reopened.parkedTabs).toBeUndefined()
+    expect(allTabs(reopened).map((t) => t.id)).toEqual(['o:rootA'])
     expect(focusedTab(reopened)?.id).toBe('o:rootA')
-    expect(reopened.tabOwners?.goalA).toContain('t:childA')
   })
 })
 
 describe('开侧的分派（openOutlineTab 普通开 / openAnchorOutline 锚开）', () => {
-  it('停靠着的组：开阶段大纲不会把它拽回来', () => {
+  it('组关掉后开阶段大纲，只开这一枚大纲，旧的文档不回来', () => {
     const docs = goalAWorkspace()
     const before = allTabs(docs)
     const closed = closeIn(docs, FIRST_GROUP, tabKey(outline('rootA')), 'self')
     const settled = unloadAnchoredGroups(closed, before, goalOfNode, rootOf)
-    expect(settled.parkedTabs?.goalA).toHaveLength(2)
     const after = openOutlineTab(settled, settled.focus, outline('childA'), goalOfNode, 6)
-    expect(after.parkedTabs?.goalA).toHaveLength(2) // 停靠场原样，没有被拽回来
     expect(allTabs(after).some((t) => t.id === 't:childA')).toBe(false)
+    expect(allTabs(after).map((t) => t.id)).toEqual(['o:childA'])
   })
 
   it('需求复现：从别处打开文档 → 打开另一枚大纲 → 关掉它，文档还在', () => {
@@ -123,18 +117,17 @@ describe('开侧的分派（openOutlineTab 普通开 / openAnchorOutline 锚开�
     const before = allTabs(docs)
     const closed = closeIn(docs, FIRST_GROUP, tabKey(outline('childA')), 'self')
     const settled = unloadAnchoredGroups(closed, before, goalOfNode, rootOf)
-    // 文档与根大纲都还在，停靠场是空的——「那份文档被弹走」不再发生
+    // 文档与根大纲都还在——「那份文档被弹走」不再发生
     expect(allTabs(settled).map((t) => t.id).sort()).toEqual(['o:rootA', 't:childA'].sort())
-    expect(settled.parkedTabs).toBeUndefined()
     expect(focusedTab(settled)?.id).toBe('t:childA')
   })
 })
 
 describe('节点文档组的兜底与强制关闭落点', () => {
   it('笔记等节点文档也先经过根大纲组，不再成为孤儿页签', () => {
-    const note: TabRef & { nodeId: string } = { kind: 'note', nodeId: 'childA', note: '课堂笔记' }
+    const note: TabRef & { nodeId: string } = { kind: 'note', nodeId: 'childA' }
     const docs = openGroupedDoc(emptyDocs(), note, 'rootA', goalOfNode, 1)
-    expect(allTabs(docs).map((t) => t.id).sort()).toEqual(['o:rootA', 'n:childA:课堂笔记'].sort())
+    expect(allTabs(docs).map((t) => t.id).sort()).toEqual(['o:rootA', 'n:childA'].sort())
   })
 
   it('修复旧状态中的节点文档孤儿，并保留强制关闭后的空白落点', () => {
@@ -147,13 +140,11 @@ describe('节点文档组的兜底与强制关闭落点', () => {
     expect(allTabs(closed).some((t) => t.id === 'o:rootA')).toBe(true)
   })
 
-  it('批量关闭也会清掉停靠场里的页签，不会重开大纲时复活', () => {
+  it('批量关闭后所有页签都从工作区消失，没有可复活的缓存', () => {
     let docs = goalAWorkspace()
     const before = allTabs(docs)
     docs = unloadAnchoredGroups(closeIn(docs, FIRST_GROUP, tabKey(outline('rootA')), 'self'), before, goalOfNode, rootOf)
-    const parkedIds = docs.parkedTabs?.goalA?.map((t) => t.id) ?? []
-    expect(parkedIds.length).toBeGreaterThan(0)
-    const closed = closeIds(docs, parkedIds)
-    expect(allStoredTabs(closed).some((t) => parkedIds.includes(t.id))).toBe(false)
+    const closed = closeIds(docs, allStoredTabs(docs).map((t) => t.id))
+    expect(allStoredTabs(closed).filter((t) => t.ref.kind !== 'blank')).toHaveLength(0)
   })
 })

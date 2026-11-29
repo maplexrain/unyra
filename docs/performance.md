@@ -221,14 +221,12 @@ useEffect(() => {
 
 ## 六、这一轮改了什么
 
-按上面量到的数字挑了四处动手，每处都带回归测试。
+按上面量到的数字挑了两处动手，每处都带回归测试。
 
 | # | 改的地方 | 原状（日志里的数） | 改法 |
 | --- | --- | --- | --- |
-| 1 | `components/learn/SystemAudioWave.tsx` | 205 帧纯合成帧 / 5.14s（≈40fps），主线程 20% | canvas **滚出视口**（`IntersectionObserver`）、**页面切到后台**（`visibilitychange`）时 `cancelAnimationFrame`，回来自动续上；主题色改由 `MutationObserver` 盯着 `data-theme`/`style`，不再每 90 帧轮询一次 `getComputedStyle`（那是一次强制样式结算） |
-| 2 | `components/learn/workspace/chrome.tsx` 的 `NodeTrail` | `get scrollWidth` 49.9ms | 「滚到最右端」改成给 `scrollTo` 一个远超任何面包屑宽度的值，浏览器自己会夹到最大滚动位置——同样滚到最右端，但不读几何 |
-| 3 | `learn/files/diff.ts` 的 `assetMoves` | `parseJson` 6.04ms | 「节点 id → 它所在的目录」这份索引按文件表缓存（`WeakMap`）：`prev` 就是上一次保存写出去的快照，同一个对象会被反复传进来 |
-| 4 | `learn/files/build.ts` + `learn/store/persist.ts` | 一次 **98.77ms** 的同步阻塞 | `buildDocs` 改成**生成器**（同步版与分片版共用同一段逻辑，不会漂）；新增 `buildDocsChunked`：每片最多连跑 6ms，片间 `yieldToMain()`。异步落盘走分片版，关窗前的同步版保持一次算完 |
+| 1 | `learn/files/diff.ts` 的 `assetMoves` | `parseJson` 6.04ms | 「节点 id → 它所在的目录」这份索引按文件表缓存（`WeakMap`）：`prev` 就是上一次保存写出去的快照，同一个对象会被反复传进来 |
+| 2 | `learn/files/build.ts` + `learn/store/persist.ts` | 一次 **98.77ms** 的同步阻塞 | `buildDocs` 改成**生成器**（同步版与分片版共用同一段逻辑，不会漂）；新增 `buildDocsChunked`：每片最多连跑 6ms，片间 `yieldToMain()`。异步落盘走分片版，关窗前的同步版保持一次算完 |
 
 **第 4 条的取舍值得单独说**：防抖（320ms）**只是把成本推后，没有把它挪出主线程**——
 回调里全是同步代码。切成 6ms 一片之后总时长不变，但主线程在片与片之间能处理输入、能画一帧。
@@ -265,10 +263,8 @@ npm run perf:lab:check  # 构建 + 在 happy-dom 里自检（点页签能不能�
 | 开关 | 复刻的东西 |
 | --- | --- |
 | 并发渲染 | 关掉 = `flushSync` 同步渲染（等价 `performSyncWorkOnRoot`） |
-| 侧栏 canvas 律动 | `SystemAudioWave` 的 rAF 循环 |
 | 320ms 防抖落盘 | `scheduleCommit` → `buildDocs` + `diffDocs` + `assetMoves` |
 | 1 秒心跳 | `heartbeat.ts` 的 `beat()` + 一次强制布局读 + 一次同步渲染 |
-| 面包屑 scrollWidth 读 | `NodeTrail` 的 effect |
 | 页签栏 scrollWidth 读 | `TabBar` 的 `readScrollWidth` |
 
 指标只看三个用户能感觉到的东西：**点击 → 首帧**（p50 / p95 / max）、

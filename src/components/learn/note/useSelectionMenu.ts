@@ -72,7 +72,7 @@ export function useSelectionMenu({ bodyRef, content, html }: Opts) {
           setMenuOpen(false)
           return
         }
-        // 短词条给「学习/了解」；长选区（整段、含句读）只给「询问」
+        // 短词条多给一项「了解」；长选区（整段、含句读）只给「注解 / 询问 / 标记」
         const concept = text.length <= 40 && !/[\n。！？；]/.test(text)
         // 立刻在渲染 DOM 上把选区映射回源文偏移（公式/跨行也能正确定位）
         const loc = mapRangeToSource(body, range, content)
@@ -86,9 +86,10 @@ export function useSelectionMenu({ bodyRef, content, html }: Opts) {
         )
         const rect = range.getBoundingClientRect()
         setMenu({
-          x: rect.left + rect.width / 2,
           anchorTop: rect.top,
           anchorBottom: rect.bottom,
+          caretX: e.clientX,
+          caretY: e.clientY,
           text,
           term,
           occurrence,
@@ -140,20 +141,36 @@ export function useSelectionMenu({ bodyRef, content, html }: Opts) {
     // setMenuOpen 是 usePresence 里 useCallback 出来的稳定引用，不会反复重挂
   }, [setMenuOpen])
 
-  // 菜单用 fixed 定位并夹取到视口内：放在滚动容器里做 absolute，
-  // 选区靠近容器边缘时会被 overflow 裁掉、flex 内容还会被压窄。
-  // menuMounted 进依赖：进场动画那一帧才真正挂上节点，得再量一次尺寸。
+  /*
+   * 竖向菜单摆到**文档列外侧**：落点靠近文档左沿就放左边，靠近右沿就放右边。
+   * 文档列（.doc-measure）之外留白由排版层保证（最大宽度 = 容器 100% - 400px），
+   * 这 400px 就是菜单的落脚处。竖直方向与选区顶对齐，再夹进视口。
+   */
   useLayoutEffect(() => {
     const el = menuRef.current
     if (!el || !menu) return
-    const half = el.offsetWidth / 2
-    const left = Math.min(Math.max(menu.x, half + 8), window.innerWidth - half - 8)
-    const below = menu.anchorBottom + 8
-    const above = menu.anchorTop - el.offsetHeight - 8
-    const top = below + el.offsetHeight <= window.innerHeight - 8 ? below : Math.max(8, above)
+    const body = bodyRef.current
+    const doc = body?.closest('.doc-measure') as HTMLElement | null
+    const docRect = doc?.getBoundingClientRect()
+    const menuW = el.offsetWidth
+    const menuH = el.offsetHeight
+    const vw = window.innerWidth
+    const vh = window.innerHeight
+    let left: number
+    if (docRect) {
+      const closerToLeft = Math.abs(menu.caretX - docRect.left) <= Math.abs(docRect.right - menu.caretX)
+      left = closerToLeft ? docRect.left - menuW - 10 : docRect.right + 10
+    } else {
+      left = menu.caretX < vw / 2 ? menu.caretX - menuW - 10 : menu.caretX + 10
+    }
+    // 越界时只做最小位移，绝不把菜单压扁或裁掉
+    left = Math.min(Math.max(8, left), Math.max(8, vw - menuW - 8))
+    let top = menu.anchorTop
+    if (top + menuH > vh - 8) top = vh - menuH - 8
+    top = Math.max(8, top)
     el.style.left = `${left}px`
     el.style.top = `${top}px`
-  }, [menu, asking, menuMounted])
+  }, [menu, asking, menuMounted, bodyRef])
 
   useEffect(() => {
     // preventScroll：聚焦若触发滚动，会被「滚动即收起」的逻辑立刻关掉菜单

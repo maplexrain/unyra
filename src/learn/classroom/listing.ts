@@ -4,7 +4,8 @@
  * 课堂不在文档树里（store.classrooms 单独存放），导航图单独给一段；upstream 从树边
  * 反查——工作流「分析上游教学文档」直接用它，不用猜。
  */
-import { nodeById } from '../graph'
+import { nodeById } from '../v4/view'
+import { getNodesByKind, getParent } from '../v4/selectors'
 import type { LearnStore } from '../types'
 
 export interface ClassroomListRow {
@@ -14,11 +15,11 @@ export interface ClassroomListRow {
 }
 
 export function classroomListRows(store: LearnStore, goalId: string): ClassroomListRow[] {
-  return (store.classrooms ?? [])
+  return getNodesByKind(store, 'classroom')
     .filter((cl) => cl.goalId === goalId)
     .map((cl) => {
-      const upEdge = store.edges.find((e) => e.to === cl.id)
-      const upDoc = upEdge ? nodeById(store, upEdge.from) : undefined
+      const upRec = getParent(store, cl.id)
+      const upDoc = upRec ? nodeById(store, upRec.id) : undefined
       return {
         uuid: cl.id,
         title: cl.title,

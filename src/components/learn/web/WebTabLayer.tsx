@@ -1,7 +1,8 @@
 import { useMemo, useState, useEffect } from 'react'
 import type { WebviewTag } from 'electron'
 import { Loader2 } from 'lucide-react'
-import type { FileNodeEntity, LearnTab, TabRef, WebTabMeta } from '../../../learn/types'
+import type { LearnTab, TabRef, WebTabMeta } from '../../../learn/types'
+import type { NodeRecord } from '../../../learn/v4/types'
 import { buildApplyPureModeScript } from '../../../learn/web/guestPureMode'
 import { buildInspectElementPickerScript } from '../../../learn/web/guestInspectPicker'
 import { t } from '../../../i18n'
@@ -47,7 +48,7 @@ interface Props {
   favoriteOf?: (url: string) => boolean
   /** 星标点击：收藏 / 取消收藏当前地址；extra 是这一页的活标题与站点图标（一并记进收藏） */
   onToggleFavoriteUrl?: (url: string, extra?: { title?: string; icon?: string }) => void
-  fileNodes?: FileNodeEntity[]
+  fileNodes?: NodeRecord<'file'>[]
   onUpdateFileNode?: (
     nodeId: string,
     patch: { domFilter?: string; whitelist?: string[]; blacklist?: string[]; pureMode?: boolean; cachedContent?: string; cachedAt?: number },
@@ -81,18 +82,18 @@ export default function WebTabLayer({
 
   const active = tabs.find((x) => x.id === activeId) ?? null
   const activeFileNode = active?.ref.fileNodeId && fileNodes ? fileNodes.find((f) => f.id === active.ref.fileNodeId) : undefined
-  const activePureMode = activeFileNode ? (activeFileNode.pureMode !== false) : (active ? (meta[active.id]?.pureMode ?? false) : false)
-  const activeDomFilter = activeFileNode?.domFilter ?? (active ? (meta[active.id]?.domFilter ?? '') : '')
+  const activePureMode = activeFileNode ? (activeFileNode.data.pureMode !== false) : (active ? (meta[active.id]?.pureMode ?? false) : false)
+  const activeDomFilter = activeFileNode?.data.domFilter ?? (active ? (meta[active.id]?.domFilter ?? '') : '')
   const activeWhitelist = useMemo(() => {
-    if (activeFileNode?.whitelist && activeFileNode.whitelist.length > 0) return activeFileNode.whitelist
+    if (activeFileNode?.data.whitelist && activeFileNode.data.whitelist.length > 0) return activeFileNode.data.whitelist
     if (active && meta[active.id]?.whitelist && meta[active.id]!.whitelist!.length > 0) return meta[active.id]!.whitelist!
     return activeDomFilter ? [activeDomFilter] : []
-  }, [activeFileNode?.whitelist, active, meta, activeDomFilter])
+  }, [activeFileNode?.data.whitelist, active, meta, activeDomFilter])
   const activeBlacklist = useMemo(() => {
-    if (activeFileNode?.blacklist) return activeFileNode.blacklist
+    if (activeFileNode?.data.blacklist) return activeFileNode.data.blacklist
     if (active && meta[active.id]?.blacklist) return meta[active.id]!.blacklist!
     return []
-  }, [activeFileNode?.blacklist, active, meta])
+  }, [activeFileNode?.data.blacklist, active, meta])
 
   const handleTogglePure = () => {
     if (!active) return

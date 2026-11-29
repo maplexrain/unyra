@@ -4,21 +4,22 @@ import type { LearnStore, LearnTab } from '../src/learn/types'
 
 describe('computeTabRelation', () => {
   const mockStore = {
-    nodes: [
-      { id: 'node-root', title: '根概念' },
-      { id: 'node-mid', title: '中间概念' },
-      { id: 'node-leaf', title: '子概念' },
-      { id: 'node-subleaf', title: '孙概念' },
-      { id: 'node-deep', title: '玄孙概念' },
-    ],
+    nodes: {
+      'node-root': { id: 'node-root', goalId: 'g1', kind: 'doc', title: '根概念', createdAt: 1, updatedAt: 1, data: { teaching: '', description: '', status: 'learning', annotations: [], origin: 'user' } },
+      'node-mid': { id: 'node-mid', goalId: 'g1', kind: 'doc', title: '中间概念', createdAt: 1, updatedAt: 1, data: { teaching: '', description: '', status: 'learning', annotations: [], origin: 'user' } },
+      'node-leaf': { id: 'node-leaf', goalId: 'g1', kind: 'doc', title: '子概念', createdAt: 1, updatedAt: 1, data: { teaching: '', description: '', status: 'learning', annotations: [], origin: 'user' } },
+      'node-subleaf': { id: 'node-subleaf', goalId: 'g1', kind: 'doc', title: '孙概念', createdAt: 1, updatedAt: 1, data: { teaching: '', description: '', status: 'learning', annotations: [], origin: 'user' } },
+      'node-deep': { id: 'node-deep', goalId: 'g1', kind: 'doc', title: '玄孙概念', createdAt: 1, updatedAt: 1, data: { teaching: '', description: '', status: 'learning', annotations: [], origin: 'user' } },
+    },
     edges: [
-      { from: 'node-root', to: 'node-mid' },
-      { from: 'node-mid', to: 'node-leaf' },
-      { from: 'node-leaf', to: 'node-subleaf' },
-      { from: 'node-subleaf', to: 'node-deep' },
+      { from: 'node-root', to: 'node-mid', createdAt: 1 },
+      { from: 'node-mid', to: 'node-leaf', createdAt: 1 },
+      { from: 'node-leaf', to: 'node-subleaf', createdAt: 1 },
+      { from: 'node-subleaf', to: 'node-deep', createdAt: 1 },
     ],
+    goals: [{ id: 'g1', title: 'g', rootNodeId: 'node-root', question: 'g', createdAt: 1, updatedAt: 1 }],
+    conversations: [], tmp: {}, resources: {}, drafts: {}, docScroll: {}, localFiles: [],
   } as unknown as LearnStore
-
   const makeTab = (id: string, ref: any): LearnTab => ({
     id,
     ref,
@@ -92,3 +93,4 @@ describe('computeTabRelation', () => {
     expect(computeTabRelation(tabRootNote, tabLeafDoc, mockStore)).toEqual({ kind: 'none', depth: 0 })
   })
 })
+

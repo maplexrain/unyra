@@ -24,6 +24,21 @@ function makeNode(partial: Partial<KnowledgeNode> & { id: string; title: string 
   }
 }
 
+function legacyNodes(list: KnowledgeNode[]): LearnStore['nodes'] {
+  const out: LearnStore['nodes'] = {}
+  for (const n of list) {
+    out[n.id] = {
+      id: n.id, goalId: n.goalId ?? 'g1', kind: 'doc', title: n.title, createdAt: n.createdAt, updatedAt: n.updatedAt,
+      data: { teaching: n.docs.teaching, description: n.description, status: n.status, annotations: n.annotations as never, origin: n.origin },
+    }
+    if (n.outline?.children?.length) {
+      out['o:' + n.id] = { id: 'o:' + n.id, goalId: n.goalId ?? 'g1', kind: 'outline', title: n.title + '大纲', createdAt: NOW, updatedAt: NOW, data: { intro: n.outline.intro, children: n.outline.children } }
+    }
+    for (const note of n.notes ?? []) out[note.id] = { id: note.id, goalId: n.goalId ?? 'g1', kind: 'note', title: note.name, createdAt: note.createdAt, updatedAt: note.updatedAt, data: { content: note.content, format: note.format } }
+    for (const s of n.superdocs ?? []) out[s.id] = { id: s.id, goalId: n.goalId ?? 'g1', kind: 'superdoc', title: s.name, createdAt: s.createdAt, updatedAt: s.updatedAt, data: { html: s.html } }
+  }
+  return out
+}
 describe('大纲思维导图构建 (Mindmap Tree)', () => {
   it('思维导图以当前节点为根，且仅包含本身和子孙节点，绝不渲染父节点', () => {
     // 构造一棵三层结构：祖父节点 (parent) -> 当前节点 (current) -> 子节点 (child) -> 孙节点 (grandchild)
@@ -77,10 +92,10 @@ describe('大纲思维导图构建 (Mindmap Tree)', () => {
 
     const store: LearnStore = {
       ...emptyLearnStore(),
-      goals: [{ id: 'g1', rootNodeId: 'n_parent', question: '高数', createdAt: NOW, updatedAt: NOW }],
+      goals: [{ id: 'g1', title: '高数', rootNodeId: 'n_parent', question: '高数', createdAt: NOW, updatedAt: NOW }],
       activeNodeId: 'n_current',
       activeGoalId: 'g1',
-      nodes: [parent, current, child, grandchild],
+      nodes: legacyNodes([parent, current, child, grandchild]),
       edges: [
         { from: 'n_parent', to: 'n_current', createdAt: NOW },
         { from: 'n_current', to: 'n_child', createdAt: NOW },
@@ -174,7 +189,7 @@ describe('缺 key 的大纲条目在导图上的样子', () => {
       },
     })
 
-    const tree = buildMindmapTree({ ...emptyLearnStore(), nodes: [root] }, root)
+    const tree = buildMindmapTree({ ...emptyLearnStore(), nodes: legacyNodes([root]) }, root)
     const { nodeIds, edgeIds } = collectIds(tree)
 
     expect(tree.children).toHaveLength(3)
@@ -211,7 +226,7 @@ describe('缺 key 的大纲条目在导图上的样子', () => {
     const store: LearnStore = {
       ...emptyLearnStore(),
       activeNodeId: 'n_root',
-      nodes: [root, real],
+      nodes: legacyNodes([root, real]),
       edges: [{ from: 'n_root', to: 'n_defined', createdAt: NOW }],
     }
 
@@ -320,7 +335,7 @@ describe('文档预览节点 (Preview Node)', () => {
     })
     const store: LearnStore = {
       ...emptyLearnStore(),
-      nodes: [root],
+      nodes: legacyNodes([root]),
     }
 
     const treeWithPreview = buildMindmapTree(store, root, {
@@ -346,3 +361,5 @@ describe('文档预览节点 (Preview Node)', () => {
     expect(pan.y).toBe(-50)
   })
 })
+
+

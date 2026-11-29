@@ -9,7 +9,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import type { HeightOf } from '../../../learn/structure'
 import { boundsOf, cardWidthOf, centerPan, clampZoom, fitZoom } from '../../../learn/structure'
-import { outlineUuid } from '../../../learn/nodeKinds'
+import { outlineUuid } from '../../../learn/outlineId'
 import { FOCUS_VERTICAL, FOCUS_ZOOM } from './canvasTypes'
 import type { CardView } from './structureView'
 

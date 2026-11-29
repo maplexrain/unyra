@@ -5,7 +5,7 @@ import { runAnimeAnimation, mountComponentAnimations } from '../src/learn/classr
 import { BUILTIN_COMPONENTS, BUILTIN_ANIMATIONS } from '../src/learn/classroom/registry'
 import { VISUAL_VERB_WHITELIST, WAKING_VERBS, ANIME_ACTION_VERBS } from '../src/learn/classroom/verbs'
 import { auditCourse } from '../src/learn/classroom/audit'
-import { createDemoLessonCourse } from '../src/learn/classroom/store'
+import { CLASSROOM_COURSE_EXAMPLE } from '../src/learn/classroom/contract'
 import { listSfx, SFX_RECIPES } from '../src/learn/classroom/sfx/sfxLibrary'
 import * as sfxEngine from '../src/learn/classroom/sfx/sfxEngine'
 import { ActionCompiler } from '../src/learn/classroom/ActionCompiler'
@@ -237,7 +237,7 @@ describe('互动课堂全面重做：组件、动效、音效库与审美工作�
     })
 
     it('auditCourse 校验 sfx 合法性，createDemoLessonCourse 通过静态体检零错误零警告', () => {
-      const demo = createDemoLessonCourse()
+      const demo = JSON.parse(JSON.stringify(CLASSROOM_COURSE_EXAMPLE))
       const rDemo = auditCourse(demo)
       expect(rDemo.errors).toEqual([])
       expect(rDemo.warnings).toEqual([])
@@ -261,3 +261,4 @@ describe('互动课堂全面重做：组件、动效、音效库与审美工作�
     })
   })
 })
+

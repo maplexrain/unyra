@@ -10,8 +10,8 @@
 import { useEffect } from 'react'
 import type { LearnStore, TabRef } from '../../../learn/types'
 import { docOf, notesOf } from '../../../learn/types'
-import { nodeById } from '../../../learn/graph'
-import { readSuperDoc } from '../../../learn/superdocs'
+import { nodeById } from '../../../learn/v4/view'
+import { getAllNodes, getChildren, getNodeOfKind } from '../../../learn/v4/selectors'
 import { focusedTab } from '../../../learn/groups'
 import { wsRefOfRel, wsRelOfTab } from '../../../learn/workspace'
 import { needleForDoc, locateNeedle } from '../../../lib/docDom'
@@ -77,7 +77,7 @@ export function useLinkHandlers({ getLatest, openTab, createNodeNote, onToast }:
       }
       const first = notesOf(node)[0]
       if (first) {
-        openTab({ kind: 'note', nodeId: target, note: first.name })
+        openTab({ kind: 'note', nodeId: first.id })
         jumpTo(first.content)
         return
       }
@@ -104,11 +104,17 @@ export function useLinkHandlers({ getLatest, openTab, createNodeNote, onToast }:
         onToast(t('链接要落在某个知识点上，先打开一个节点'))
         return
       }
-      if (!readSuperDoc(s, owner, name)) {
+      // 新链接先按 nodeId 找；老链接里写的是「宿主 + 名字」，按同 goal 的 superdoc 标题兜底
+      const byId = nodeId ? getNodeOfKind(s, nodeId, 'superdoc') : undefined
+      const byName = byId
+        ? undefined
+        : getChildren(s, owner, 'superdoc').find((sd) => sd.title === name)
+      const superId = byId?.id ?? byName?.id
+      if (!superId) {
         onToast(t('没有叫「{0}」的超级文档', name))
         return
       }
-      openTab({ kind: 'super', nodeId: owner, name })
+      openTab({ kind: 'super', nodeId: superId })
     })
     return () => setSuperLinkHandler(null)
   }, [getLatest, openTab, onToast])
@@ -141,9 +147,9 @@ export function useLinkHandlers({ getLatest, openTab, createNodeNote, onToast }:
         }
       }
       const name = raw.split(/[\\/]/).pop()?.trim() ?? ''
-      const hit = s.nodes.find((n) => notesOf(n).some((note) => note.name === name))
+      const hit = getAllNodes(s).find((n) => n.kind === 'note' && n.title === name)
       if (hit) {
-        openTab({ kind: 'note', nodeId: hit.id, note: name })
+        openTab({ kind: 'note', nodeId: hit.id })
         return
       }
       onToast(t('没有找到「{0}」这份 Markdown 文件', name))

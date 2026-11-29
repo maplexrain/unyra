@@ -1,7 +1,7 @@
 /** 这个文件负责什么：引用扫描——`moji:static/<uuid>` 的写法解析，以及「这条资源被谁引用了」。 */
 
 import type { LearnStore } from '../types'
-import { notesOf } from '../notes'
+import { notesOf, nodesOf } from '../v4/view'
 import { nodePathOf } from '../paths'
 import { resourcesOf } from './ops'
 import type { ResourceRef } from './types'
@@ -43,7 +43,7 @@ export function uuidsIn(text: string): Map<string, number> {
 export function scanRefs(store: LearnStore, uuid: string): ResourceRef[] {
   const out: ResourceRef[] = []
   const ownerGoal = store.goals.find((g) => resourcesOf(store, g.id).some((r) => r.uuid === uuid))?.id ?? null
-  for (const node of store.nodes) {
+  for (const node of nodesOf(store)) {
     // 教学文档 + 这个节点的每一份笔记：笔记是一份一个文件的，引用可能落在任何一份里
     const entries: Array<{ kind: 'teaching' | 'note'; note?: string; text: string }> = [
       { kind: 'teaching', text: node.docs?.teaching ?? '' },

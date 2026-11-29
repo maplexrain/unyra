@@ -4,7 +4,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { LearnStore } from '../../../learn/types'
-import { ancestors } from '../../../learn/graph'
+import { ancestors } from '../../../learn/v4/view'
 import { subscribeReveal } from './reveal'
 
 export function useTreeExpand(store: LearnStore, activeNodeId: string | null) {

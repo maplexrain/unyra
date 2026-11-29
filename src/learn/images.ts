@@ -17,7 +17,8 @@
 
 import type { ConversationMessage, MessageImage, PendingImage } from '../agent/types'
 import type { LearnStore } from './types'
-import { DOCS_DIR, IMAGES_DIR, nodeLayout } from './layout'
+import { IMAGES_DIR } from './v4/paths'
+import { goalDir } from './v4/paths'
 import { listUserDir, readUserImage, removeUserPath } from '../lib/storage'
 import { t } from '../i18n'
 
@@ -51,13 +52,9 @@ export const MIME_EXT: Record<string, string> = {
 /** 重新编码统一用 webp：同画质下比 jpeg 小、比 png 小得多，三家协议都收 */
 const REENCODE_MIME = 'image/webp'
 
-/** 一个目标里的图片目录；目标目录就是根节点的目录（见 files.ts 的 nodeLayout） */
+/** 一个目标里的图片目录：`goals/{goalId}/images`（V4 UUID 路径，与标题无关） */
 export function goalImagesDir(store: LearnStore, goalId: string): string | null {
-  const rootId = store.goals.find((g) => g.id === goalId)?.rootNodeId
-  if (!rootId) return null
-  const layout = nodeLayout(store).get(rootId)
-  if (!layout) return null
-  return `${DOCS_DIR}/${layout.dir.join('/')}/${IMAGES_DIR}`
+  return store.goals.some((g) => g.id === goalId) ? `${goalDir(goalId)}/${IMAGES_DIR}` : null
 }
 
 export interface Loaded {

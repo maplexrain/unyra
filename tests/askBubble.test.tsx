@@ -50,7 +50,7 @@ describe('AskBubble', () => {
     expect(host.querySelector('[aria-label="剩余时间"]')).not.toBeNull()
   })
 
-  it('超时后只保留失效态，不再渲染可交互表单', () => {
+  it('超时后仍渲染只读表单，并整层灰度、提示已失效', () => {
     const host = document.createElement('div')
     document.body.appendChild(host)
     const root = createRoot(host)
@@ -58,7 +58,11 @@ describe('AskBubble', () => {
     act(() => {
       root.render(createElement(AskBubble, { ask: ask('expired', Date.now() - 1), actorName: '导师龟' }))
     })
-    expect(host.textContent).toContain('表单已失效')
+    const card = host.querySelector('[data-ask-form-expired="true"]')
+    expect(card).not.toBeNull()
+    expect(card!.className).toContain('grayscale')
+    expect(host.textContent).toContain('已失效 · 仅可翻看')
+    expect(host.textContent).toContain('基础')
     expect(host.querySelector('textarea')).toBeNull()
   })
 

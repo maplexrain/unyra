@@ -24,7 +24,7 @@ import { MAX_TOOL_IMAGES, TOOL_IMAGE_NOTE, type ConversationMessage } from '../.
 import { goalImagesDir } from '../../src/learn/images'
 import { toChatHistory } from '../../src/learn/useAgent'
 import { supportsImage, type AiSettings, type InputModality } from '../../src/ai/settings'
-import { assetMoves, buildDocs, diffDocs, parseDocs } from '../../src/learn/files'
+import { normalizeLearnStore } from '../../src/learn/store/normalize'
 import {
   baseNameOf,
   extOf,
@@ -118,33 +118,21 @@ export function imageTests() {
   const usage = estimateUsage(h1, undefined, '')
   ok(!usage.estimated || usage.input < 5000, '估算用量不把图片 base64 当文字算', usage.input)
 
-  // 存储往返：图片引用跟着 chat.json 走
+  // 存储往返：图片引用跟着状态归一化走（V4 单节点表 + 会话字段）
   const st = baseStore()
   st.conversations[0] = { ...st.conversations[0], messages }
-  const files = buildDocs(st)
-  const chat = JSON.parse(files.get('docs/微积分/chat.json') as string) as {
-    conversations: Array<{ messages: Array<{ images?: Array<{ rel?: string }> }> }>
-  }
-  ok(
-    chat.conversations[0].messages[0].images?.[0]?.rel === 'docs/微积分/images/i1.png',
-    '图片引用写进 chat.json（字节不进去）',
-    chat.conversations[0].messages[0].images,
-  )
-  const back = parseDocs(files, {})
+  const back = normalizeLearnStore(JSON.parse(JSON.stringify(st)))
   ok(back?.conversations[0].messages[0].images?.[0]?.id === 'i1', '图片引用能读回来')
+  ok(back?.conversations[0].messages[0].images?.[0]?.rel?.includes('i1.png') === true, '图片引用带路径（字节不进去）', back?.conversations[0].messages[0].images)
 
   // 半条记录（缺 rel）宁可丢掉：留着只会在发请求时变成一张读不到的空图
-  const broken = JSON.parse(JSON.stringify(chat)) as {
-    conversations: Array<{ messages: Array<{ images?: unknown[] }> }>
-  }
-  broken.conversations[0].messages[0].images?.push({ id: 'x' })
-  const files2 = new Map(files)
-  files2.set('docs/微积分/chat.json', JSON.stringify(broken) + '\n')
-  const back2 = parseDocs(files2, {})
+  const broken = JSON.parse(JSON.stringify(st)) as LearnStore
+  const brokenImages = broken.conversations[0].messages[0].images as unknown[]
+  brokenImages.push({ id: 'x' })
+  const back2 = normalizeLearnStore(broken)
   ok(back2?.conversations[0].messages[0].images?.length === 1, '缺 rel 的半条图片记录被丢掉')
-
   // 图片目录跟着目标目录走（改标题＝改目录，图片也跟着搬）
-  ok(goalImagesDir(st, goalId) === 'docs/微积分/images', '图片目录就在目标目录下', goalImagesDir(st, goalId))
+  ok(goalImagesDir(st, goalId) === 'goals/g1/images', '图片目录就在目标目录下', goalImagesDir(st, goalId))
   ok(goalImagesDir(st, '不存在的目标') === null, '目标不存在时没有图片目录')
 
   // 视觉能力门禁
@@ -169,29 +157,17 @@ export function imageTests() {
 /* ---------- 6. 资源库（static）与工具附图的通道：清单往返、改名搬迁、引用扫描（分节标题与 fixture 见 ./harness） ---------- */
 export function staticTests() {
   const s = staticStore()
-  ok(goalStaticDir(s, goalId) === 'docs/微积分/static', '资源目录在目标根目录下', goalStaticDir(s, goalId))
+  ok(goalStaticDir(s, goalId) === 'goals/g1/static', '资源目录在目标根目录下', goalStaticDir(s, goalId))
   ok(resourceRel(s, goalId, findResource(s, goalId, PNG_UUID)!) === PNG_REL, '资源文件名 = uuid + 原后缀', resourceRel(s, goalId, findResource(s, goalId, PNG_UUID)!))
   ok(findResource(s, goalId, PNG_UUID)!.type === 'binary' && findResource(s, goalId, MD_UUID)!.type === 'text', '类型由后缀判定')
   ok(extOf('题图.PNG') === 'png' && extOf('没有后缀') === '' && baseNameOf('题图.PNG') === '题图', '后缀与展示名的解析')
   ok(uuidFromHref('moji:static/' + PNG_UUID) === PNG_UUID && uuidFromHref('moji:node/x') === null, '从文档链接里取出 uuid')
 
-  // 清单往返：元数据跟着文档一起落盘、一起读回来
-  const files = buildDocs(s)
-  const manifest = files.get('docs/微积分/static/manifest.json')
-  ok(!!manifest, '清单写在 static/ 里', [...files.keys()].filter((k) => k.includes('static')))
-  ok(!!manifest && manifest.includes('"题图"') && manifest.includes('第二题的插图'), '清单里有名称与描述', manifest?.slice(0, 140))
-  const round = parseDocs(files, {})?.resources?.[goalId] ?? []
-  ok(round.length === 2 && round[0].uuid === PNG_UUID && round[0].bytes === 2048, '清单逐字往返', round)
+  // 清单往返：元数据跟着状态归一化一起读回来
+  const round = normalizeLearnStore(JSON.parse(JSON.stringify(s)))?.resources?.[goalId] ?? []
+  ok(round.length === 2 && round[0].uuid === PNG_UUID && round[0].bytes === 2048, '资源清单逐字往返', round)
   ok(round[0].createdAt === NOW && round[0].updatedAt === NOW, '日期字段往返', round[0])
-  ok(!buildDocs(baseStore()).has('docs/微积分/static/manifest.json'), '没有资源时不写空清单')
-  ok(parseDocs(buildDocs(s), {})?.resources?.['不存在的目标'] === undefined, '清单按目标归属')
-
-  // 目录改名：diff 会删掉整个旧目录，所以必须先有搬迁计划（否则资源跟着一起没）
-  const renamed: LearnStore = { ...s, nodes: s.nodes.map((n) => (n.id === rootId ? { ...n, title: '微积分（正式）' } : n)) }
-  const moves = assetMoves(buildDocs(s), buildDocs(renamed))
-  ok(moves.some((m) => m.from === 'docs/微积分' && m.to === 'docs/微积分（正式）'), '改名后资源目录有搬迁计划', moves)
-  ok(diffDocs(buildDocs(s), buildDocs(renamed)).removes.includes('docs/微积分'), 'diff 仍会删旧目录（因此必须靠 move 先搬走）')
-
+  ok((normalizeLearnStore(JSON.parse(JSON.stringify(baseStore())))?.resources?.[goalId] ?? []).length === 0, '没有资源时不凭空造清单')
   /**
    * 路径约定：资源模块里的路径是「相对当前用户」的（docs/…），
    * 落盘时由 storage 补 users/{uid}/ 前缀。这条曾经漏掉，结果文件写到数据根下的
@@ -205,7 +181,7 @@ export function staticTests() {
   // 引用扫描
   const quoted: LearnStore = {
     ...s,
-    nodes: s.nodes.map((n) => (n.id === childId ? { ...n, docs: { ...n.docs, teaching: '看图：![题图](moji:static/' + PNG_UUID + ')' } } : n)),
+    nodes: { ...s.nodes, [childId]: { ...s.nodes[childId], data: { ...s.nodes[childId].data, teaching: '看图：![题图](moji:static/' + PNG_UUID + ')' } } },
   }
   const refs = scanRefs(quoted, PNG_UUID)
   ok(refs.length === 1 && refs[0].nodeId === childId && refs[0].count === 1 && !refs[0].foreign, '引用扫描能找到引用它的文档', refs)
@@ -266,3 +242,5 @@ export function budgetAndAttachTests() {
   ok(noBytes.length === 2 && noBytes.every((m) => m.role !== 'user'), '字节读不到时不挂那条消息，也不炸整轮请求', noBytes.map((m) => m.role))
   ok(MAX_TOOL_IMAGES >= 1, '一次最多挂几张图有上限')
 }
+
+

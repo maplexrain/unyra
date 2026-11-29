@@ -33,7 +33,7 @@ import { freeConversationById, getFreeConversations, mutateFreeConversation } fr
 import { type AgentVoice } from '../../agent/agentProfile'
 import { setEffortContextProbe } from '../effortGuard'
 import type { LearnStore } from '../types'
-import { conversationById, nodeById } from '../graph'
+import { conversationById, nodeById } from '../v4/view'
 import type { BrowserDeps } from '../web/browserOps'
 import { TURN_FLUSH_MS, upsertAssistantInFlight } from '../agent/inflight'
 import { transferPendingFiles, transferPendingImages } from '../agent/transfer'
@@ -120,6 +120,7 @@ export function useAgent(opts: {
     pendingAsk,
     setPendingAsk,
     askWaitersRef,
+    askExpandedRef,
     tps,
     setTps,
     liveUsage,
@@ -245,10 +246,18 @@ export function useAgent(opts: {
    * 气泡悬停：暂停 / 恢复宿主侧的 ask 到期定时器。
    * 只控制计时，不改变 ask 状态；真正的到期仍由 toolRig 的 settle 收口。
    */
-  const setAskHover = useCallback((askId: string, hovering: boolean) => {
-    if (hovering) pauseAskTimer(askId)
-    else resumeAskTimer(askId)
-  }, [])
+  const setAskHover = useCallback(
+    (askId: string, hovering: boolean) => {
+      if (hovering) {
+        // 悬停看题 = 这张表被打开过；取消回执里要带上这个事实
+        askExpandedRef.current.add(askId)
+        pauseAskTimer(askId)
+      } else {
+        resumeAskTimer(askId)
+      }
+    },
+    [askExpandedRef],
+  )
 
   /**
    * runTurn 的本体，不做并发控制（守卫与排队在 runTurn 里）。
@@ -393,6 +402,7 @@ export function useAgent(opts: {
         wfChainRef,
         pendingWfRef,
         askWaitersRef,
+        askExpandedRef,
         setPendingAsk,
         onNoticeRef,
         workManager: getOrCreateWorkManager(target.conversationId),
@@ -718,7 +728,7 @@ export function useAgent(opts: {
         .conversations.find((c) => c.id === id)
         ?.works?.sessions.find((w) => w.id === workId)
       if (!work) return
-      workManagersRef.current.get(id)?.api.stop(work.name)
+      workManagersRef.current.get(id)?.api.stop(work.id)
     },
     [conversationId, getLatest, workManagersRef],
   )
@@ -735,7 +745,7 @@ export function useAgent(opts: {
         .conversations.find((c) => c.id === id)
         ?.works?.sessions.find((w) => w.id === workId)
       if (!work) return
-      workManagersRef.current.get(id)?.stopWithStatement(work.name, statement)
+      workManagersRef.current.get(id)?.stopWithStatement(work.id, statement)
     },
     [conversationId, getLatest, workManagersRef],
   )
@@ -749,7 +759,7 @@ export function useAgent(opts: {
         .conversations.find((c) => c.id === id)
         ?.works?.sessions.find((w) => w.id === workId)
       if (!work) return
-      workManagersRef.current.get(id)?.api.kill(work.name)
+      workManagersRef.current.get(id)?.api.kill(work.id)
     },
     [conversationId, getLatest, workManagersRef],
   )

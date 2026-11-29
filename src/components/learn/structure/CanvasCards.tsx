@@ -12,10 +12,11 @@ import { ChevronDown, ChevronRight, ExternalLink, Folder, FolderOpen, Pencil, X 
 import { FileIcon as FileSymbolIcon } from '@react-symbols/icons/utils'
 import type { FileNodeKind, LearnStore } from '../../../learn/types'
 import type { HeightOf } from '../../../learn/structure'
-import { GRAPH_KIND_LABEL, cardWidthOf } from '../../../learn/structure'
+import { cardWidthOf } from '../../../learn/structure'
+import { kindLabel } from '../../../learn/v4/registry'
 import type { ExamActions, NodeDocActions } from '../explorer/types'
-import { outlineUuid } from '../../../learn/nodeKinds'
-import { nodeById } from '../../../learn/graph'
+import { outlineUuid } from '../../../learn/outlineId'
+import { findUpstreamDoc, getNodeOfKind } from '../../../learn/v4/selectors'
 import { t } from '../../../i18n'
 import type { ChannelResult, MenuState } from './canvasTypes'
 import { NOTE_SUMMARY_CARD_H } from './structureView/cardMetrics'
@@ -25,8 +26,8 @@ import {
   DOC_LINES,
   DOC_LINE_H,
   EDGE_ANCHOR_Y,
-  KIND_BADGE,
-  KIND_TONE,
+  badgeOf,
+  toneOf,  
   OUTLINE_HEAD,
   SLOT_ACCENT,
   SLOT_ROW,
@@ -203,7 +204,7 @@ export function CanvasCards({
                   ? isWebCard
                     ? 'border-indigo-500/30 bg-indigo-500/[0.06]'
                     : 'border-blue-500/30 bg-blue-500/[0.06]'
-                  : KIND_TONE[card.kind]
+                  : toneOf(card.kind)
               } ${
                 card.blank || unassigned ? 'border-dashed' : ''
               } ${unassigned ? 'opacity-70' : ''} ${
@@ -238,14 +239,14 @@ export function CanvasCards({
                       ? isWebCard
                         ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300'
                         : 'bg-blue-500/15 text-blue-700 dark:text-blue-300'
-                      : KIND_BADGE[card.kind]
+                      : badgeOf(card.kind)
                   }`}
                 >
                   {card.kind === 'file'
                     ? isWebCard
                       ? t('网页')
                       : t('文件')
-                    : t(GRAPH_KIND_LABEL[card.kind])}
+                    : t(kindLabel(card.kind))}
                 </span>
                 <span
                   {...(openable ? { 'data-open-title': card.uuid } : {})}
@@ -563,7 +564,7 @@ export function CanvasCards({
                       const slotTitle = upstreamCard?.slots?.find((s) => s.childId === face)?.title
                       const hint =
                         upstreamCard && slotTitle
-                          ? `【本轮是空文档填充】文档节点已就位（uuid ${card.uuid}）：教学文档直接写进它（api.node.get 后 editContent），不要创建任何新节点、不要拆下一层大纲。它的定位：大纲「${upstreamCard.title}」里「${slotTitle}」这条目标项的落地文档——正文围绕这条目标项展开，范围与同纲其他目标项错开。`
+                          ? `【本轮是空文档填充】文档节点已就位（uuid ${card.uuid}）：教学文档直接写进它（api.node.get 后用 api.node.update 写 data.teaching），不要创建任何新节点、不要拆下一层大纲。它的定位：大纲「${upstreamCard.title}」里「${slotTitle}」这条目标项的落地文档——正文围绕这条目标项展开，范围与同纲其他目标项错开。`
                           : undefined
                       onGenerateDoc?.(card.uuid, hint)
                     }}
@@ -598,12 +599,13 @@ export function CanvasCards({
                       type="button"
                       title={t('开始考试（打开独立考试窗口）')}
                       onClick={() => {
-                        const exam = store.exams.find((e) => e.id === card.uuid)
-                        if (exam && !nodeById(store, exam.nodeId)) {
+                        const exam = getNodeOfKind(store, card.uuid, 'exam')
+                        const host = exam ? findUpstreamDoc(store, exam.id) : undefined
+                        if (exam && !host) {
                           onToast?.(t('这份试卷还没绑到文档上：拖线连到某张文档卡之后就能开考'))
                           return
                         }
-                        if (exam) exams.onStart(exam.nodeId, exam.id)
+                        if (exam && host) exams.onStart(host.id, exam.id)
                       }}
                       className="rounded bg-seal/15 px-2 py-0.5 text-[10.5px] font-semibold text-seal-deep hover:bg-seal/25 transition cursor-pointer"
                     >
@@ -616,8 +618,9 @@ export function CanvasCards({
                       type="button"
                       title={t('打开这一次考试的记录（卷子 + 作答 + 判分 + 错题讲解）')}
                       onClick={() => {
-                        const exam = store.exams.find((e) => e.id === card.uuid)
-                        if (exam) exams.onOpenRecord(exam.nodeId, exam.id, row.attemptId)
+                        const exam = getNodeOfKind(store, card.uuid, 'exam')
+                        const host = exam ? findUpstreamDoc(store, exam.id) : undefined
+                        if (exam && host) exams.onOpenRecord(host.id, exam.id, row.attemptId)
                       }}
                       className="flex w-full cursor-pointer items-center gap-1.5 px-3 text-left text-[11px] text-ink-soft hover:bg-seal/[0.08]"
                       style={{ height: SLOT_ROW }}
@@ -638,12 +641,13 @@ export function CanvasCards({
                     title={t('开始考试（打开独立考试窗口）')}
                     className="shrink-0 rounded bg-seal/15 px-2.5 py-0.5 text-[11px] font-semibold text-seal-deep hover:bg-seal/25 transition cursor-pointer"
                     onClick={() => {
-                      const exam = store.exams.find((e) => e.id === card.uuid)
-                      if (exam && !nodeById(store, exam.nodeId)) {
+                      const exam = getNodeOfKind(store, card.uuid, 'exam')
+                      const host = exam ? findUpstreamDoc(store, exam.id) : undefined
+                      if (exam && !host) {
                         onToast?.(t('这份试卷还没绑到文档上：拖线连到某张文档卡之后就能开考'))
                         return
                       }
-                      if (exam) exams.onStart(exam.nodeId, exam.id)
+                      if (exam && host) exams.onStart(host.id, exam.id)
                     }}
                   >
                     {t('开始考试')}
@@ -865,13 +869,11 @@ export function CanvasCards({
                   style={{ top: EDGE_ANCHOR_Y }}
                 />
               )}
-              {/* 进线接口（左）：实心、不透明。视频卡为顶层资源无上游，不该有进线点 */}
-              {card.kind !== 'entry' && (
-                <div
-                  className="pointer-events-none absolute -left-[7.5px] h-3.5 w-3.5 -translate-y-1/2 rounded-full border-2 border-card bg-seal"
-                  style={{ top: EDGE_ANCHOR_Y }}
-                />
-              )}
+              {/* 进线接口（左）：实心、不透明 */}
+              <div
+                className="pointer-events-none absolute -left-[7.5px] h-3.5 w-3.5 -translate-y-1/2 rounded-full border-2 border-card bg-seal"
+                style={{ top: EDGE_ANCHOR_Y }}
+              />
                 </>
               ) : (
                 <div title={card.title} className="flex h-full w-full items-center justify-center text-[11px] text-ink-faint/45 select-none font-medium px-2 line-clamp-2 break-words text-center">
@@ -899,3 +901,4 @@ export function CanvasCards({
     </>
   )
 }
+

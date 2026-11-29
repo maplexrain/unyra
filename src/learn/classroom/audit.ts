@@ -99,6 +99,9 @@ export function auditCourse(course: unknown): CourseAudit {
         return
       }
       const a = rawA as Record<string, unknown>
+      // 音效可能挂在任意动作的 params 上（不只是 visual），统一先体检一次
+      const anyParams = a.params && typeof a.params === 'object' ? (a.params as Record<string, unknown>) : null
+      if (anyParams?.sfx !== undefined) checkSfxName(anyParams.sfx, at2 + '.params.sfx', warnings)
       switch (a.type) {
         case 'speak': {
           speaks++
@@ -169,3 +172,4 @@ export function auditCourse(course: unknown): CourseAudit {
 
   return { errors, warnings, stats }
 }
+

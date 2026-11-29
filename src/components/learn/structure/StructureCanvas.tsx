@@ -35,7 +35,7 @@ export function getCanvasPerfStats(): Readonly<CanvasPerfStats> {
  * - **卡片就是节点**：deriveCanvas 从 store 派生 `{ cards, edges, heightOf }`，
  *   卡片 uuid 直接对上实体；连线全部派生（树边 / 归属 / 目标绑定），不存一条线；
  * - 画布自有状态只有**坐标与便条**（structure.json 的 positions 表）：拖动、注释
- *   走 onChange 写坐标表；建 / 删 / 连 / 改名走宿主的统一通道（NodeService），
+ *   走 onChange 写坐标表；建 / 删 / 连 / 改名走宿主的统一通道（V4 算子），
  *   与 agent 的 api.node 是同一条路——画布上不再有任何「只存在于图里」的状态；
  * - 删除卡片 = 删除实体（连坐规则在服务层），墓碑随之退役：没有派生补卡，
  *   「删了又冒出来」从根上不存在。
@@ -55,7 +55,8 @@ import { CanvasEdges } from './CanvasEdges'
 import { CanvasMenu } from './CanvasMenu'
 import { CanvasMinimap } from './CanvasMinimap'
 import type { ExamActions, NodeDocActions } from '../explorer/types'
-import { locateUuid, type GNodeKind } from '../../../learn/nodeKinds'
+import type { NodeKind } from '../../../learn/v4/types'
+import { findUpstreamDoc, getV4Graph } from '../../../learn/v4/selectors'
 import { useCanvasActions } from './canvasActions'
 import { useCanvasPointer } from './canvasPointer'
 import { useCanvasCamera } from './canvasCamera'
@@ -137,7 +138,7 @@ export interface StructureCanvasProps {
   exams: ExamActions
   /** 节点落地（统一通道）：under 给了 = 创建即绑；null + at = 独立实体落在空白处 */
   onCreateNode?: (
-    kind: GNodeKind,
+    kind: NodeKind,
     under: string | null,
     at?: { x: number; y: number },
     extra?: Record<string, unknown>,
@@ -193,6 +194,8 @@ export interface StructureCanvasProps {
   onFocusHandled?: () => void
   /** 切换视图模式回调 */
   onToggleViewMode?: () => void
+  /** 右键教学文档：以该节点为根打开二级大纲树 */
+  onOpenDocOutlineTree?: (nodeUuid: string) => void
 }
 
 
@@ -230,7 +233,7 @@ export const StructureCanvas = memo(function StructureCanvas({
   onToast,
   focusTarget,
   onFocusHandled,
-  onToggleViewMode,
+  onOpenDocOutlineTree,
 }: StructureCanvasProps) {
   /**
    * 图是**算出来的**（deriveCanvas）：卡片就是节点、连线全部派生、
@@ -255,7 +258,7 @@ export const StructureCanvas = memo(function StructureCanvas({
    * 展开状态是组件运行时状态（projExpanded），派生层不知道它。
    */
   const height = useCallback(
-    (c: { uuid: string; kind: GNodeKind }) => {
+    (c: { uuid: string; kind: NodeKind }) => {
       const projPath = (c as CardView).project?.path ?? cards.find((it) => it.uuid === c.uuid)?.project?.path
       if (c.kind === 'project' && projPath) {
         const rows = projTreeRows(c.uuid)
@@ -392,7 +395,7 @@ export const StructureCanvas = memo(function StructureCanvas({
     [cards, dotY],
   )
   /** 连线画法：默认直线（见 learn/structure 的 EDGE_STYLES） */
-  const edgeStyle: EdgeStyle = saved?.edgeStyle ?? 'straight'
+  const edgeStyle: EdgeStyle = saved?.edgeStyle ?? 'curved'
 
   /** 拖动中的那一张（整组拖时是整组）用 draft 的位置：连线跟着动，而不是松手才跳过去 */
   const displayCards = useMemo(() => {
@@ -418,8 +421,7 @@ export const StructureCanvas = memo(function StructureCanvas({
     const map = new Map<string, string | null>()
     for (const c of displayCards) {
       if (c.kind === 'exam' || c.kind === 'superdoc') {
-        const loc = locateUuid(store, c.uuid)
-        map.set(c.uuid, loc?.kind === 'exam' || loc?.kind === 'superdoc' ? loc.docId : null)
+        map.set(c.uuid, findUpstreamDoc(store, c.uuid)?.id ?? null)
       }
     }
     return map
@@ -623,13 +625,13 @@ export const StructureCanvas = memo(function StructureCanvas({
     autoTourCheckedRef.current = true
 
     // 门禁检查：已标记看过、或已有卡片/已有节点（非全新白板用户），直接视为已看过并阻断自动弹出
-    if (isStructureTourSeen() || realCanvas.cards.length > 0 || (store.nodes && Object.keys(store.nodes).length > 0)) {
+    if (isStructureTourSeen() || realCanvas.cards.length > 0 || getV4Graph(store).nodes && Object.keys(getV4Graph(store).nodes).length > 0) {
       markStructureTourSeen()
       return
     }
 
     handleOpenTour()
-  }, [view.width, view.height, handleOpenTour, realCanvas.cards.length, store.nodes])
+  }, [view.width, view.height, handleOpenTour, realCanvas.cards.length, store])
 
   /* ---------- 渲染 ---------- */
 
@@ -832,7 +834,6 @@ export const StructureCanvas = memo(function StructureCanvas({
         undo={undo}
         fit={fit}
         autoArrange={autoArrange}
-        onToggleViewMode={onToggleViewMode}
         onOpenTour={handleOpenTour}
       />
 
@@ -859,6 +860,7 @@ export const StructureCanvas = memo(function StructureCanvas({
           onGenerateOutlineGuide={onGenerateOutlineGuide}
           onOpenOutlineGuide={onOpenOutlineGuide}
           onGenerateNoteSummary={onGenerateNoteSummary}
+          onOpenDocOutlineTree={onOpenDocOutlineTree}
           onOpenVideoNode={onOpenVideoNode}
           onOpenVideo={onOpenVideo}
           onOpenFileNode={onOpenFileNode}

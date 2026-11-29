@@ -12,7 +12,8 @@
 import type { ProjectFsOp, ProjectFsRequest, ProjectFsResult } from '../../../shared/ipc'
 import type { ProjectOps } from '../../agent/sandbox/types'
 import type { AgentOpsDeps } from './deps'
-import { projectNodeById, resolveProjectRoot } from '../projects'
+import { projectNodeById, resolveProjectRoot } from '../v4/projectView'
+import { getNodesByKind } from '../v4/selectors'
 import type { LearnStore, ProjectNodeEntity } from '../types'
 
 /** project:fs 的桥（由界面层注入；见 learn/agent/sandboxOps——Node 裸跑时换成假实现） */
@@ -58,14 +59,14 @@ export function createProjectOps(deps: Pick<AgentOpsDeps, 'getLatest' | 'goalId'
     list: async () => {
       const store = deps.getLatest()
       const goalId = deps.goalId()
-      return (store.projects ?? [])
+      return getNodesByKind(store, 'project')
         .filter((p) => p.goalId === goalId)
         .map((p) => ({
           uuid: p.id,
           title: p.title,
-          path: p.path,
-          pathKind: p.pathKind,
-          resolved: resolveProjectRoot(store, p),
+          path: p.data.path,
+          pathKind: p.data.pathKind,
+          resolved: resolveProjectRoot(store, projectNodeById(store, p.id) as ProjectNodeEntity),
         }))
     },
 

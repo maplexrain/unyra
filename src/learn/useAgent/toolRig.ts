@@ -11,8 +11,10 @@
 import type { Dispatch, SetStateAction } from 'react'
 import { createExecuteTools, type AskAnswers, type AskFormPayload, type ExamToolDeps } from '../../agent/tools'
 import { ASK_BUBBLE_TTL_MS } from '../../agent/sandbox/limits'
+import { cancelledAskReceipt } from '../../agent/sandbox/askReceipt'
 import { type AiSettings, globalContextWindow } from '../../ai/settings'
-import { agentRuntimeApiAllow, agentWfGrant, profileOf, resolveAgentGlobal, type AgentVoice } from '../../agent/agentProfile'
+import { agentRuntimeApiAllow, agentRuntimeApiMethods, profileOf, resolveAgentGlobal, type AgentVoice } from '../../agent/agentProfile'
+import { createWorkflowReadOps } from '../../agent/workflow/read'
 import { applyAskToProfile, learnSandboxOps, type AgentRunTarget, type AgentUiDeps } from '../agent/sandboxOps'
 import { makeMcpOps } from '../../agent/mcp/ops'
 import { makePermissionOps } from '../../agent/permissions'
@@ -36,19 +38,11 @@ import { appendGroupMessage, patchGroupMessage } from '../groupChat'
 import { replyThreadIdOf, planGroupThread } from '../roleWork/groupThread'
 import { emptyDelivery, mergeDelivery, normalizeDelivery } from '../../agent/delivery'
 import { native } from '../../lib/native'
-import { nodeById } from '../graph'
+import { nodeById } from '../v4/view'
+import { getAllNodes, getNodesByKind } from '../v4/selectors'
 import { nodePathOf, resolveNode } from '../paths'
 import type { LearnStore } from '../types'
 import type { AgentSettings } from '../../agent/settings'
-
-/**
- * wf.invoke 允许连着的触发次数（见 pendingWfRef 那一段）。
- *
- * 链本身是合法的编排：开讲 → 出卷 → 阅卷，一条跟着一条走。要防的是**无限的链**——
- * 一条指令里写着「做完再触发它自己」的工作流，会一轮接一轮地烧下去，而每一轮都要真花钱。
- * 三次之后再调就当场拒掉，并把话说给模型听（它该收尾了，而不是再排一条）。
- */
-const MAX_WF_CHAIN = 3
 
 /**
  * 装配这一轮的工具（与沙箱基座、ask 表单通道、交付账）。返回：
@@ -87,6 +81,7 @@ export function rigTurnTools(io: {
   wfChainRef: { current: Map<string, number> }
   pendingWfRef: { current: Map<string, Array<{ id: string; params?: Record<string, string | number> }>> }
   askWaitersRef: { current: Map<string, (value: unknown) => void> }
+  askExpandedRef: { current: Set<string> }
   setPendingAsk: Dispatch<SetStateAction<Record<string, { id: string; form: AskFormPayload }>>>
   /** 转存失败之类的话要能说出来（ui.toast 缺席时的回落通道，见 hook 里 onNoticeRef 的说明） */
   onNoticeRef: { current: ((message: string) => void) | undefined }
@@ -99,7 +94,7 @@ export function rigTurnTools(io: {
   /** 当前 role 对话的 work 管理器（一段对话一个、跨轮存活） */
   workManager: WorkManager
 }) {
-  const { getLatest, set, target, settings, agentSettings, wfParams, examDeps, afterNodeEdit, uiRef, browserFnRef, wfChainRef, pendingWfRef, askWaitersRef, setPendingAsk, onNoticeRef, workManager } = io
+  const { getLatest, set, target, settings, agentSettings, wfParams, examDeps, afterNodeEdit, uiRef, browserFnRef, askWaitersRef, askExpandedRef, setPendingAsk, onNoticeRef, workManager } = io
   const voice = io.voice ?? 'tutor'
   /** MCP / 权限放行仍是导师层的机制（其它 role 的分工面里没有这两组） */
   const isTutor = voice === 'tutor'
@@ -136,38 +131,11 @@ export function rigTurnTools(io: {
     // 这一轮冲着来的节点是沙箱里的「当前节点」——不是界面上此刻选中的那个
     nodeId: () => target.nodeId,
     goalId: () => target.goalId,
-    workflowGrant: agentWfGrant(agentSettings, voice),
     apiAllow: agentRuntimeApiAllow(voice),
+    apiMethods: agentRuntimeApiMethods(voice),
+    // 新工作流只读面按 role 注册，role 之间不共享
+    workflow: createWorkflowReadOps(voice as AgentProfileId, agentSettings.profiles?.[voice as AgentProfileId]?.workflowDefs),
     ...(afterNodeEdit ? { afterNodeEdit } : {}),
-    /**
-     * wf.invoke 的落点（见 WorkflowOps.invoke）：**只排队，不当场跑**。
-     * 这一轮还在跑，工作流的指令要作为一条新的 user 消息进上下文，只能等收口（见下面 finally）。
-     *
-     * 两条克制：一次编排最多排一条（工作流是独占一轮的流程，排两条等于让模型自己编排两轮
-     * 对话）；同一条不重复排（它在同一轮里被调两次，意图只有一个）。上限见 MAX_WF_CHAIN。
-     */
-    invokeWorkflow: (id, wfOpts) => {
-      const depth = wfChainRef.current.get(target.conversationId) ?? 0
-      if (depth >= MAX_WF_CHAIN) {
-        return {
-          error:
-            '这条链上已经连着触发了 ' + MAX_WF_CHAIN + ' 条工作流，不能再排了。请就此打住：' +
-            '把已经做完的事、看到的结论与下一步交给用户。',
-        }
-      }
-      const q = pendingWfRef.current.get(target.conversationId) ?? []
-      if (q.some((x) => x.id === id)) return { ok: true }
-      if (q.length) {
-        return {
-          error:
-            '这一轮已经排了一条工作流（它本轮收口后就跑）。不要一次交两件活——' +
-            '真要连着做，就把第二件写进你这一轮的收尾，让用户决定。',
-        }
-      }
-      q.push({ id, ...(wfOpts.params ? { params: wfOpts.params } : {}) })
-      pendingWfRef.current.set(target.conversationId, q)
-      return { ok: true }
-    },
   })
   /*
    * work 的 ask 要用**它自己的 run 信号**，不能用 role 本轮的中止器：
@@ -221,6 +189,8 @@ export function rigTurnTools(io: {
     ask: (workId, form, signal) =>
       workAskRef.current?.(workId, form, signal) ??
       Promise.resolve({ ok: false, content: '当前宿主没有接上 work 的 ask 通道。' }),
+    memory: (workId) =>
+      createMemoryOps({ getLatest, set, goalId: () => target.goalId, agentId: () => workId }),
   })
   sandboxBase.work = workManager.api
   // role 共用名录：只读；workSandboxBase 已在上方拍过快照，因此 work 不会拿到这一组
@@ -280,17 +250,17 @@ export function rigTurnTools(io: {
         set,
         ...(target.goalId ? { goalId: target.goalId } : {}),
       }),
-    sendToWork: async (name, text, messageId, attachments) => {
+    sendToWork: async (id, text, messageId, attachments) => {
       const r = await workManager.api.send({
-        name,
+        id,
         text,
         ...(messageId ? { messageId } : {}),
         ...(attachments?.images?.length ? { images: attachments.images } : {}),
         ...(attachments?.files?.length ? { files: attachments.files } : {}),
       })
-      return { ok: r.ok, channel: 'work', to: name, ...(r.error ? { error: r.error } : {}) }
+      return { ok: r.ok, channel: 'work', to: id, ...(r.error ? { error: r.error } : {}) }
     },
-    sendToGroup: async ({ text, cc, mention, messageId, attachments, extra, delivery, silent }) => {
+    sendToGroup: async ({ text, title, cc, mention, messageId, attachments, extra, delivery, silent }) => {
       const goalId = target.goalId
       if (!goalId) return { ok: false, error: '当前 role 会话不挂在目标上，无法进入群聊' }
       const mentionRoles: MentionRole[] = AGENT_ROLE_IDS.filter((id) => id !== 'free').map((id) => ({
@@ -385,6 +355,7 @@ export function rigTurnTools(io: {
         to: groupPeer(),
         id: groupMsgId,
         text,
+        ...(title ? { title } : {}),
         ...(messageId ? { quoteMessageId: messageId } : {}),
         ...(attachments ? { attachments } : {}),
         ...(mentionPeers.length ? { cc: mentionPeers } : {}),
@@ -410,6 +381,7 @@ export function rigTurnTools(io: {
           text,
           id: groupMsg.id,
           ts: groupMsg.ts,
+          ...(title ? { title } : {}),
           ...(attachments ? { attachments } : {}),
           ...(extra ? { extra } : {}),
           ...(delivery ? { delivery } : {}),
@@ -472,7 +444,8 @@ export function rigTurnTools(io: {
   ): Promise<unknown> =>
     new Promise<unknown>((resolve) => {
       const askId = crypto.randomUUID()
-      const expiresAt = Date.now() + ASK_BUBBLE_TTL_MS
+      const openedAt = Date.now()
+      const expiresAt = openedAt + ASK_BUBBLE_TTL_MS
       const conv = getLatest().conversations.find((c) => c.id === target.conversationId)
       const lastInbound = [...(conv?.channels ?? [])]
         .reverse()
@@ -495,7 +468,7 @@ export function rigTurnTools(io: {
         text: form.title || '需要你确认一下',
         ...(target.goalId && channel === 'group' ? { goalId: target.goalId } : {}),
         ...(askThreadId ? { threadId: askThreadId } : {}),
-        ask: { id: askId, form, expiresAt, status: 'pending' },
+        ask: { id: askId, form, expiresAt, openedAt, expanded: false, status: 'pending' },
       })
       appendChannel(target.conversationId, askMessage)
       if (channel === 'group') appendGroupMessage(askMessage)
@@ -540,10 +513,16 @@ export function rigTurnTools(io: {
         const cur = state.conversations.find((c) => c.id === target.conversationId)
         const currentAsk = cur?.channels?.find((m) => m.id === askMessage.id)?.ask ?? askMessage.ask!
         const answers = status === 'answered' ? answersOf(value) : undefined
+        const settledAt = Date.now()
+        const settledOpenedAt = currentAsk.openedAt ?? openedAt
+        const expanded = askExpandedRef.current.has(askId)
+        askExpandedRef.current.delete(askId)
         const settled = {
           ...currentAsk,
           status,
-          settledAt: Date.now(),
+          settledAt,
+          openedAt: settledOpenedAt,
+          expanded,
           ...(answers ? { answers } : {}),
         }
         if (cur) {
@@ -559,7 +538,21 @@ export function rigTurnTools(io: {
           set({ ...state, conversations })
         }
         if (channel === 'group') patchGroupMessage(askMessage.id, { ask: settled })
-        void applyAskToProfile(form, value).then(resolve, () => resolve(value))
+        /*
+         * 取消回执不能只有一句「用户取消了」：模型需要知道表单挂了多久、用户有没有
+         * 真去看 / 动过、问了几道题——是「刚弹出来就被关掉」还是「看了很久还是决定不答」，
+         * 它接下来该说的话完全不同。
+         */
+        const receipt =
+          status === 'cancelled'
+            ? cancelledAskReceipt(value, {
+                openedAt: settledOpenedAt,
+                settledAt,
+                expanded,
+                questions: form.questions.map((q) => q.prompt),
+              })
+            : value
+        void applyAskToProfile(form, receipt).then(resolve, () => resolve(receipt))
       }
       /** 悬停暂停会延长有效期：把新的截止时间同时写回会话流水与群聊，刷新后仍是同一份剩余。 */
       const writeAskExpiry = (expiresAt: number): void => {
@@ -671,7 +664,7 @@ export function rigTurnTools(io: {
               if (!f.nodeId) {
                 // 课堂节点（不在 nodes 里）：uuid / #uuid / 「课堂/标题」都认——不然生成
                 // 课堂的工作流没有任何合法 path 可填，交付账上永远缺席
-                const classroom = (st.classrooms ?? []).find(
+                const classroom = getNodesByKind(st, 'classroom').find(
                   (cl) => cl.id === f.path || (f.path.startsWith('#') && cl.id === f.path.slice(1)) || f.path === '课堂/' + cl.title,
                 )
                 if (classroom) {
@@ -679,7 +672,7 @@ export function rigTurnTools(io: {
                   f.path = '课堂/' + classroom.title
                   continue
                 }
-                const byId = st.nodes.find((n) => n.id === f.path || (f.path.startsWith('#') && n.id === f.path.slice(1)))
+                const byId = getAllNodes(st).find((n) => n.id === f.path || (f.path.startsWith('#') && n.id === f.path.slice(1)))
                 if (byId) {
                   f.nodeId = byId.id
                   continue
@@ -698,7 +691,7 @@ export function rigTurnTools(io: {
                   }
                 }
                 // 兼容 .node.json 磁盘路径或文件名匹配
-                const diskMatch = st.nodes.find((n) => {
+                const diskMatch = getAllNodes(st).find((n) => {
                   if (n.goalId !== target.goalId) return false
                   const base = n.title
                   return f.path.endsWith(`/${base}.node.json`) || f.path.endsWith(`/${base}.teaching.md`) || f.path === `${base}.node.json` || f.path === `${base}.teaching.md`
@@ -731,7 +724,7 @@ export function rigTurnTools(io: {
       // 用户点「停止」时，正在等用户的 ask 与正在睡的 wait 要能立刻退场
       signal,
       /** 记忆：长期跨目标、工作按目标；绝不自动拼进上下文，agent 需要时主动读写 */
-      memory: createMemoryOps({ getLatest, set, goalId: () => target.goalId }),
+      memory: createMemoryOps({ getLatest, set, goalId: () => target.goalId, agentId: () => voice }),
       wait: (ms) =>
         new Promise<void>((resolve, reject) => {
           const t = setTimeout(() => {

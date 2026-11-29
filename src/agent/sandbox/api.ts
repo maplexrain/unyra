@@ -4,15 +4,15 @@
  * see / ui / res / delegate / files / process / skill / project），这里只做三件事——
  * 1) 建临时变量仓库 tmp 并注册 tmp.*（tmp 实例随 buildApi 返回，注册留在这里）；
  * 2) 按拆分前的顺序调用各组的 install*（调用顺序即注册顺序）；
- * 3) 收尾的节点宇宙：registerNodeApi（**敏感口径**：__node 门面克隆必炸→折成
- *    uuid/kind/title/relations 快照）+ node.finish 收尾仪式 + api.help/__help。
+ * 3) 收尾的节点宇宙：registerV4NodeApi（**扁平值通道**：回执是纯 JSON，不包对象门面）
+ *    与 api.help/__help。
  * 每个 api 都是调用时才读 opts，不持有快照。
  */
 import { TmpVars, type TmpInfo } from '../../lib/tmpStore'
 import { MAX_RESULT_CHARS } from './limits'
 import { asRecord, asText } from './refs'
 import { renderRootHelp } from './apiRegistry'
-import { attachNodeFacade, registerNodeApi } from './nodeObject'
+import { registerV4NodeApi } from './api/node'
 import { wrapApi, imagesOf } from './wrap'
 import type { SandboxCall, SandboxOptions } from './types'
 import { installLearn } from './api/learn'
@@ -52,18 +52,7 @@ export { imagesOf }
  * 全部按 path 寻址（见 SandboxOptions 的说明）：解析失败不抛异常，而是把「找不到 +
  * 候选清单」当成正常返回值交回去——模型读到就能自己改对，抛异常只会得到一句栈。
  */
-export function buildApi(
-  opts: SandboxOptions,
-  log: SandboxCall[] = [],
-  /**
-   * nodeFacade：要不要把 api.node.get 包成「进程内节点对象门面」。**默认关**——
-   * 门面对象带吐 Promise 的 getter 与函数成员，只能活在进程内；真 Worker 通道的
-   * 回执要过结构化克隆，api.node.get 必须回纯 manifest（Worker 侧自己包成门面，
-   * 见 sandboxRuntime 的 wrapManifest）。进程内直调（编排测试 / 探针的 fakeRunner /
-   * 超级文档桥）才开。
-   */
-  addons?: { nodeFacade?: boolean },
-): BuiltApi {
+export function buildApi(opts: SandboxOptions, log: SandboxCall[] = []): BuiltApi {
   const api: Record<string, unknown> = {}
   const tmpView = opts.tmp?.()
   const tmp = tmpView ? new TmpVars(tmpView) : null
@@ -126,70 +115,14 @@ export function buildApi(
   installDesign(api, opts, log)
 
   /*
-   * 节点宇宙（api.node）：create / get / list / delete 四条传输 + 对象门面。
-   * 行为在 learn/nodeKinds 的类型子类里（多态），这里只透传（见 sandbox/nodeObject）。
-   * 放最后：门面要读已注册的 node.get / node.invoke。
+   * 节点宇宙（api.node）：8 条扁平值通道（list / get / create / update / delete /
+   * link / unlink / help）。全部落在 learn/v4 的算子上（见 sandbox/api/node 与
+   * learn/v4/bridge 的宿主）。放最后：与其它组无依赖，位置只影响调用顺序记录。
    */
-  registerNodeApi(api, opts.nodes, log)
-
-  /**
-   * 收尾仪式一次做完（node.finish）：content / state / memory / delivery / open 五件事
-   * 一个调用，省掉五连发里任一参数写错整批回退的开销。**content 先落**——它失败就
-   * 直接回（后面全部不做，不会出现「文档没写、账都记了」的倒挂）；其余步骤逐个
-   * 落、逐个如实报告（哪一步没落上看 steps，单独补一次就行）。
-   */
-  if (opts.nodes) {
-    wrapApi(api, 'node.finish', async (args) => {
-      const service = opts.nodes?.service()
-      if (!service) return { error: '这一轮没有节点能力（宿主未注入 NodeService）' }
-      const uuid = asText(args[0]).trim()
-      const plan = args[1] && typeof args[1] === 'object' ? (args[1] as Record<string, unknown>) : {}
-      const node = service.get(uuid)
-      if (!node) return { error: '没有 uuid 为「' + uuid + '」的节点；先 api.node.list() 查清楚' }
-      const steps: Record<string, unknown> = {}
-
-      if (plan.content !== undefined) {
-        const reason = opts.nodes?.guard?.('edit', node.kind, plan.content)
-        if (reason) return { error: reason }
-        const r = node.editContent(plan.content)
-        if ('error' in r) return { error: 'content：' + r.error }
-        steps.content = 'written'
-        opts.nodes?.afterEdit?.(node.uuid, node.kind)
-      }
-
-      const stepOf = (r: unknown, name: string, done: string): void => {
-        steps[name] = r && typeof r === 'object' && typeof (r as { error?: unknown }).error !== 'undefined' ? (r as { error: unknown }).error : done
-      }
-      if (plan.memory && typeof plan.memory === 'object' && opts.memory) {
-        stepOf(opts.memory.create(plan.memory as Record<string, unknown>), 'memory', 'written')
-      }
-      if (plan.delivery && typeof plan.delivery === 'object' && opts.delivery) {
-        stepOf(opts.delivery.submit(plan.delivery as Record<string, unknown>), 'delivery', 'written')
-      }
-      // 镜头最后切：账都落好了才把用户看到的东西指给他
-      if (plan.open === true) {
-        const listed = service.list() as { nodes?: Array<{ uuid?: string; path?: string }> }
-        const path = listed.nodes?.find((n) => n.uuid === uuid)?.path || uuid
-        const point = path ? (api as { ui?: { point?: (t: unknown) => Promise<unknown> } }).ui?.point : undefined
-        if (typeof point === 'function') {
-          await point(path)
-          steps.open = 'done'
-        } else {
-          steps.open = 'skipped（这一轮没有 ui.point）'
-        }
-      }
-
-      const allGood = Object.values(steps).every((v) => v === 'written' || v === 'done' || (typeof v === 'string' && v.startsWith('skipped')))
-      return allGood
-        ? { ok: true, steps, note: '收尾五件事一次落完。注意：正文已安全持久化在节点中，无需也不要在 execute 的返回值中二次 return 正文。' }
-        : { ok: true, steps, note: 'content 已写入；有一步没落上（看 steps 里的说明），单独补一次即可' }
-    }, log)
-  }
+  registerV4NodeApi(api, opts.nodes, log)
 
   // 项目与视频节点域：project.* / video.*
   installProject(api, opts, log)
-
-  if (addons?.nodeFacade) attachNodeFacade(api)
 
   // 根 help：顶层函数与各组的总览。真沙箱由 sandboxRuntime 再挂一次（同步、不花宿主往返）
   ;(api as unknown as { __help: () => string }).__help = () => renderRootHelp()

@@ -21,9 +21,6 @@ function resolveTabFileName(tab: TabRef): string | null {
   if (tab.kind === 'ws') {
     return fileNameOf(tab.seg)
   }
-  if (tab.kind === 'note' && tab.note && extOf(tab.note)) {
-    return tab.note
-  }
   return null
 }
 

@@ -3,7 +3,8 @@ import type { StageViewport } from '../../../learn/classroom/StageViewport'
 import { ActionCompiler } from '../../../learn/classroom/ActionCompiler'
 import { LessonScheduler } from '../../../learn/classroom/LessonScheduler'
 import { defaultClassroomTTS } from '../../../learn/classroom/ttsAdapter'
-import { loadClassroomEntity, saveClassroomEntity } from '../../../learn/classroom/store'
+import { createDefaultLessonCourse } from '../../../learn/classroom/defaults'
+import { getEdges, getNodeOfKind } from '../../../learn/v4/selectors'
 import type {
   ClassroomEntity,
   LessonCourse,
@@ -37,7 +38,18 @@ export default function ClassroomView({
   onUpdateClassroom,
 }: ClassroomViewProps) {
   const rootRef = useRef<HTMLDivElement | null>(null)
-  const entity = useMemo(() => loadClassroomEntity(classroomId, '新课堂', store), [classroomId, store])
+  const entity = useMemo<ClassroomEntity>(() => {
+    const rec = getNodeOfKind(store, classroomId, 'classroom')
+    const course = rec?.data.course ?? createDefaultLessonCourse('新课堂')
+    return {
+      id: classroomId,
+      title: rec?.title ?? '新课堂',
+      createdAt: rec?.createdAt ?? 0,
+      updatedAt: rec?.updatedAt ?? 0,
+      course,
+      childNodeIds: getEdges(store).filter((e) => e.from === classroomId).map((e) => e.to),
+    }
+  }, [classroomId, store])
   const [course, setCourse] = useState<LessonCourse>(() => entity.course)
 
   useEffect(() => {
@@ -101,10 +113,10 @@ export default function ClassroomView({
   const [isEditorOpen, setIsEditorOpen] = useState(false)
   const [isFullscreen, setIsFullscreen] = useState(false)
 
-  // 获得挂载的子节点列表（从 store.edges 查找 downstream）
+  // 获得挂载的子节点列表（从 V4 图中查找 downstream）
   const childNodeIds = useMemo(() => {
-    return store.edges.filter((e) => e.from === classroomId).map((e) => e.to)
-  }, [store.edges, classroomId])
+    return getEdges(store).filter((e) => e.from === classroomId).map((e) => e.to)
+  }, [store, classroomId])
 
   // 当 StageViewport 准备就绪时初始化调度器
   const handleViewportReady = useCallback((vp: StageViewport) => {
@@ -195,7 +207,6 @@ export default function ClassroomView({
       title: nextCourse.title || entity.title,
       course: nextCourse,
     }
-    saveClassroomEntity(nextEntity)
     onUpdateClassroom?.(nextEntity)
 
     if (schedulerRef.current) {

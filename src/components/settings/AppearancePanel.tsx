@@ -8,7 +8,14 @@
 
 import { useEffect, useRef, useState, type ChangeEvent, type CSSProperties } from 'react'
 import { Check, Palette } from 'lucide-react'
-import { type Appearance } from '../../lib/appearance'
+import {
+  CARD_STACK_DEPTH_DEFAULT,
+  CARD_STACK_FEEL_DEFAULT,
+  CARD_STACK_MOTION_DEFAULT,
+  type Appearance,
+  type CardStackFeel,
+  type CardStackMotion,
+} from '../../lib/appearance'
 import {
   DEFAULT_CUSTOM_BACKGROUND,
   PRESET_GROUPS,
@@ -23,6 +30,7 @@ import { t, useLocale } from '../../i18n'
 import { pane } from '../Pane'
 import { AppearanceThemeSection } from './AppearanceThemeSection'
 import { AppearanceBackgroundSection } from './AppearanceBackgroundSection'
+import { AppearanceCardsSection } from './AppearanceCardsSection'
 import { AppearanceTypographySection } from './AppearanceTypographySection'
 import { AppearanceLocaleSection } from './AppearanceLocaleSection'
 import { AppearanceFeaturesSection } from './AppearanceFeaturesSection'
@@ -325,6 +333,18 @@ export function AppearancePanel({
           onImageUrlInputChange={setImageUrlInput}
           onAddUrlSubmit={handleAddUrlSubmit}
           onToast={onToast}
+        />
+      )}
+
+      {/* 消息气泡牌堆的 3D 手感 */}
+      {(!activeSubTab || activeSubTab === 'cards') && (
+        <AppearanceCardsSection
+          depth={appearance.cardStackDepth ?? CARD_STACK_DEPTH_DEFAULT}
+          feel={(appearance.cardStackFeel ?? CARD_STACK_FEEL_DEFAULT) as CardStackFeel}
+          motion={(appearance.cardStackMotion ?? CARD_STACK_MOTION_DEFAULT) as CardStackMotion}
+          onChange={onChange}
+          highlighted={isHighlighted('cards')}
+          highlightKey={getHighlightKey('cards')}
         />
       )}
 

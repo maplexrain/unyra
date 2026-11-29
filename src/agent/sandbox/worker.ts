@@ -1,61 +1,14 @@
+
 /**
- * 这个文件负责什么：真正跑沙箱的那一侧——起 Worker、把 api 调用转发回宿主、超时与心跳，
- * 外加 ui.dom 的宿主门面（Worker 通道与进程内直调共用同一份方法表）。
+ * 沙箱执行器（E5）：默认走 Worker + blob URL，api 调用原样转回宿主。
+ *
+ * 三种通道共用同一份 `sandboxRuntime` 源码：真 Worker（这里）、进程内直调（execute 的
+ * 兜底分支）、独立脚本（standalone）。`ui.dom` 的宿主门面也在这份文件里——
+ * 方法表只有一套，别在别处再抄一份。
  */
 import { domOp } from '../../lib/docDom'
 import { SANDBOX_SOURCE } from '../sandboxWorker'
 import type { SandboxReply, SandboxRequest } from './types'
-
-/**
- * 旧 api 名 → 新写法。
- *
- * 模型照抄历史里的旧名字时会撞上「没有这个 api」，只给这一句它不知道下一步该写什么；
- * 这里把「叫什么」直接翻成「现在怎么写」。**条目必须是当前真不存在的名字**——
- * 还在的兼容 api 轮不到这张表，写了也只是死条目。
- */
-export const RENAMED_API_HINT: Record<string, string> = {
-  'graph.list': 'api.node.list()',
-  'graph.read': 'api.node.get(uuid)（uuid 从 api.node.list() 查）',
-  'graph.paths': 'api.node.list()（回执每项带 path，只作显示）',
-  'graph.title': 'api.node.get(uuid).title',
-  'graph.update': 'const n = await api.node.get(uuid); const c = await n.content; 改字段后 await n.editContent(c)',
-  'graph.rename': 'const n = await api.node.get(uuid); const c = await n.content; c.title = 新标题; await n.editContent(c)',
-  'graph.annotate': 'const c = await api.node.get(uuid).content; c.annotations 加一条 { term, body }; await n.editContent(c)',
-  'graph.create': 'api.node.create({ kind: "doc", title, under: 父文档或其大纲的 uuid })',
-  'graph.createTree': '循环调 api.node.create({ kind: "doc", ... }) 逐个建',
-  'graph.delete': 'api.node.delete(uuid)',
-  'graph.move': '旧大纲.disconnect(文档对象) 再 新大纲.connect(文档对象, "down")',
-  'graph.relations': 'const n = await api.node.get(uuid); n.relations（上游 / 下游一目了然）',
-  'doc.read': 'await api.node.get(uuid).content（teaching 字段就是正文）',
-  'doc.readRange': 'const c = await api.node.get(uuid).content; c.teaching.slice(start, end)',
-  'doc.find': 'const c = await api.node.get(uuid).content; c.teaching.indexOf("要找的")',
-  'doc.write': 'const n = await api.node.get(uuid); const c = await n.content; c.teaching = 新正文; await n.editContent(c)',
-  'doc.append': 'const n = await api.node.get(uuid); const c = await n.content; c.teaching += 追加内容; await n.editContent(c)',
-  'doc.replace': 'const c = await api.node.get(uuid).content; c.teaching = c.teaching.slice(0, start) + 新内容 + c.teaching.slice(end); await n.editContent(c)',
-  'note.read': 'await api.node.get(笔记uuid).content',
-  'note.write': 'await api.node.get(笔记uuid).editContent({ text })',
-  read_note: 'await api.node.get(笔记uuid).content',
-  update_note: 'await api.node.get(笔记uuid).editContent({ text })',
-  set_title: 'const n = await api.node.get(uuid); const c = await n.content; c.title = 新标题; await n.editContent(c)',
-  rename_node: '同 set_title：editContent 整份写回（title 在 content 里）',
-  create_node: 'api.node.create({ kind: "doc", title, under: 父的 uuid })',
-  delete_node: 'api.node.delete(uuid)',
-  list_nodes: 'api.node.list()',
-  'content.read': 'await api.node.get(uuid).content',
-  'content.write': 'await api.node.get(uuid).editContent(...)',
-  'content.append': 'const c = await api.node.get(uuid).content; 拼接后 editContent 整份写回',
-  'content.readRange': 'const c = await api.node.get(uuid).content; 按字段自行 slice',
-  'content.find': 'const c = await api.node.get(uuid).content; 在对应字段里 indexOf',
-  'content.replace': 'const c = await api.node.get(uuid).content; 改完 editContent 整份写回',
-  'content.list': 'api.node.list()（每份文档的挂件清单都在回执里）',
-  'content.remove': 'api.node.delete(超级文档uuid)',
-  'outline.read': 'await api.node.get("o:" + 文档uuid).content',
-  'outline.write': 'await api.node.get("o:" + 文档uuid).editContent({ intro, children })',
-  'sdoc.list': 'api.node.list()（回执的 superdocs 数组带每份的 uuid）',
-  'sdoc.read': 'await api.node.get(超级文档uuid).content（html 字段）',
-  'sdoc.write': 'await api.node.get(超级文档uuid).editContent({ html })；新建用 api.node.create({ kind: "superdoc", under, title })',
-  'sdoc.delete': 'api.node.delete(超级文档uuid)',
-}
 
 /* ---------- 真正跑沙箱 ---------- */
 

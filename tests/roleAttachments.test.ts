@@ -97,7 +97,7 @@ describe('role chat.send URL 图片附件', () => {
     if (!('error' in result)) {
       expect(result.images?.[0]).toMatchObject({
         id: 'img-1',
-        rel: 'docs/高数/static/img-1.webp',
+        rel: 'goals/g1/static/img-1.webp',
         name: '人民网截图',
         mime: 'image/webp',
         bytes: 639694,

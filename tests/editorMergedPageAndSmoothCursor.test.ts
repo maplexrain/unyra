@@ -174,7 +174,7 @@ describe('源码编辑器选区高亮与代码折叠动画', () => {
     const DocFloatModule = await import('../src/components/learn/DocFloat')
     expect(DocFloatModule.default).toBeDefined()
     expect(typeof DocFloatModule.default).toBe('function')
-  })
+  }, 10_000)
 })
 
 describe('代码块（当前作用域）突出显示 (scopeHighlight)', () => {

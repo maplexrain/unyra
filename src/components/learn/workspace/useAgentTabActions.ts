@@ -12,8 +12,9 @@ import {
   ensureConversation,
   nodeById,
   resolveDisplayedConversation,
-} from '../../../learn/graph'
+} from '../../../learn/v4/view'
 import { pruneImages } from '../../../learn/images'
+import { getNodesByGoal } from '../../../learn/v4/selectors'
 import { resetPrefixGate } from '../../../agent/prefixGate'
 import { goalConvByGoal, goalFocusByGoal } from './goalFocus'
 import { sortConversationsByTimeDesc } from '../agent-team/conversationList'
@@ -185,7 +186,7 @@ export function useAgentTabActions({
       const focusId =
         goalFocusByGoal.get(goalId) ??
         goal.rootNodeId ??
-        ensured.store.nodes.find((n) => n.goalId === goalId)?.id ??
+        getNodesByGoal(ensured.store, goalId)[0]?.id ??
         ensured.store.activeNodeId
       const t0 = upsertAgentTab(
         ensured.store.agentTabs ?? [],

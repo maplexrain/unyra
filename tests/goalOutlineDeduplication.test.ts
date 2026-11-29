@@ -127,15 +127,15 @@ describe('目标结构（大纲）页签唯一性与去重', () => {
       goalId,
       title: '机器学习',
       kind: 'doc' as const,
-      depth: 0,
       createdAt: 100,
       updatedAt: 100,
+      data: { teaching: '', description: '', status: 'learning', annotations: [], origin: 'user' },
     }
 
     const legacyRaw = {
       goals: [goal],
-      nodes: [rootNode],
-      conversations: [],
+      nodes: { [rootNodeId]: rootNode },
+      edges: [],
       docArea: {
         layout: { kind: 'group', group: 'g1' },
         focus: 'g1',

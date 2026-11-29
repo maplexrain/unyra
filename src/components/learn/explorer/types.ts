@@ -99,8 +99,8 @@ export type MenuTarget =
   | { kind: 'teach'; node: KnowledgeNode }
   | { kind: 'outline'; node: KnowledgeNode }
   | { kind: 'folder'; node: KnowledgeNode; folder: 'docs' }
-  | { kind: 'note'; node: KnowledgeNode; name: string }
-  | { kind: 'super'; node: KnowledgeNode; name: string }
+  | { kind: 'note'; node: KnowledgeNode; noteId: string; name: string }
+  | { kind: 'super'; node: KnowledgeNode; superId: string; name: string }
   | { kind: 'exam'; node: KnowledgeNode; exam: Exam }
   | { kind: 'attempt'; node: KnowledgeNode; exam: Exam; attempt: ExamAttempt }
   | { kind: 'local'; file: LocalFile }

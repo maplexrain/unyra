@@ -11,19 +11,21 @@
  *   个人排程 (schedule) 以及阅读打卡足迹 (lastStudiedAt)。
  */
 
+import type { NodeEdge, NodeRecord } from '../v4/types'
 import type {
-  DependencyEdge,
-  DetachedPool,
   KnowledgeNode,
   LearningGoal,
   LearnStore,
   MethodEntry,
-  OutlineEntity,
 } from '../types'
+import type { DependencyEdge, DetachedPool, OutlineEntity } from './unrTypes'
 import type { Exam } from '../exam'
 import type { CardPos, StructureMap } from '../structure'
 import { fileBaseName } from '../../lib/exportDoc'
 import { isElectron, native } from '../../lib/native'
+import { nodesOf } from '../v4/view'
+import { getNode, getNodesByKind, getParent } from '../v4/selectors'
+import { toExam } from '../v4/examOps'
 
 /** .unr 二进制文件魔数头：ASCII "UNR1" */
 export const UNR_MAGIC = new Uint8Array([0x55, 0x4e, 0x52, 0x31])
@@ -79,7 +81,7 @@ export function sanitizeGoalForExport(store: LearnStore, goalId: string): UnrGoa
   }
 
   // 1. 净化该目标下的所有知识节点
-  const nodes = store.nodes.filter((n) => n.goalId === goalId)
+  const nodes = nodesOf(store).filter((n) => n.goalId === goalId && getNode(store, n.id)?.kind === 'doc')
   const sanitizedNodes: KnowledgeNode[] = nodes.map((n) => ({
     id: n.id,
     title: n.title,
@@ -128,25 +130,53 @@ export function sanitizeGoalForExport(store: LearnStore, goalId: string): UnrGoa
     updatedAt: n.updatedAt,
   }))
 
-  // 2. 游离大纲
-  const outlines = (store.outlines ?? []).filter((o) => o.goalId === goalId)
-
-  // 3. 依赖边（仅包含该目标成员之间的连线）
-  const memberIds = new Set<string>([
-    ...nodes.map((n) => n.id),
-    ...outlines.map((o) => 'o:' + o.id),
-  ])
-  const edges = store.edges
-    .filter((e) => memberIds.has(e.from) && memberIds.has(e.to))
-    .map((e) => ({
-      from: e.from,
-      to: e.to,
-      createdAt: e.createdAt,
-      portKey: e.portKey,
+  // 2. 游离大纲（没有宿主文档的大纲节点）
+  const outlines: OutlineEntity[] = getNodesByKind(store, 'outline')
+    .filter((o) => o.goalId === goalId)
+    .filter((o) => {
+      const host = getParent(store, o.id)
+      return !host || o.id !== `o:${host.id}`
+    })
+    .map((o) => ({
+      id: o.id.startsWith('o:') ? o.id.slice(2) : o.id,
+      goalId: o.goalId,
+      title: o.title,
+      intro: o.data.intro,
+      children: o.data.children.map((c) => ({ key: c.key, title: c.title, summary: c.summary })),
+      ...(o.data.guide ? { guide: o.data.guide } : {}),
+      createdAt: o.createdAt,
+      updatedAt: o.updatedAt,
     }))
 
+  // 3. 依赖边（旧包语义：文档之间直连、游离大纲挂在最近的文档祖先上）
+  const docAncestorOf = (id: string): string | null => {
+    let cur = getParent(store, id)
+    while (cur) {
+      if (cur.kind === 'doc') return cur.id
+      cur = getParent(store, cur.id)
+    }
+    return null
+  }
+  const rootDoc = store.goals.find((g) => g.id === goalId)?.rootNodeId ?? null
+  const nodeEdges = nodes
+    .filter((n) => n.id !== rootDoc)
+    .map((n) => ({
+      from: docAncestorOf(n.id) ?? rootDoc ?? n.id,
+      to: n.id,
+      createdAt: n.createdAt,
+      portKey: undefined,
+    }))
+  const outlineEdges = outlines.map((o) => ({
+    from: docAncestorOf('o:' + o.id) ?? rootDoc ?? '',
+    to: 'o:' + o.id,
+    createdAt: o.createdAt,
+    portKey: undefined,
+  }))
+  const edges = [...nodeEdges, ...outlineEdges].filter((e) => !!e.from)
+
   // 4. 试卷：保留题目、考查范围与时限，但强制剔除 attempts 作答记录以保护隐私
-  const exams = store.exams
+  const exams = getNodesByKind(store, 'exam')
+    .map((r) => toExam(store, r))
     .filter((e) => e.goalId === goalId || nodes.some((n) => n.id === e.nodeId))
     .map((e) => ({
       id: e.id,
@@ -174,28 +204,35 @@ export function sanitizeGoalForExport(store: LearnStore, goalId: string): UnrGoa
   const rawStructure = store.structure?.[goalId]
   let structure: StructureMap | undefined
   if (rawStructure) {
-    const validKeys = new Set<string>([
-      ...nodes.map((n) => n.id),
-      ...outlines.map((o) => 'o:' + o.id),
-      ...exams.map((e) => 'e:' + e.id),
-      goal.rootNodeId,
-    ])
+    const validKeys = new Set<string>(Object.values(store.nodes).filter((n) => n.goalId === goalId).map((n) => n.id))
     const positions: Record<string, CardPos> = {}
     for (const [k, pos] of Object.entries(rawStructure.positions ?? {})) {
-      if (validKeys.has(k)) {
+      const id = k.replace(/^[oe]:/, '')
+      if (validKeys.has(id)) {
         const card = pos as CardPos
-        positions[k] = { x: card.x, y: card.y, note: card.note }
+        positions[id] = { x: card.x, y: card.y, note: card.note }
       }
-    }
-    structure = {
+    }    structure = {
       version: 2,
       positions,
       edgeStyle: rawStructure.edgeStyle,
     }
   }
 
-  // 6. 游离挂件池
-  const detached = store.detached?.[goalId]
+  // 6. 游离挂件池（无宿主的笔记 / 超级文档）
+  const freeNotes = getNodesByKind(store, 'note')
+    .filter((n) => n.goalId === goalId && !getParent(store, n.id))
+    .map((n) => ({
+      id: n.id,
+      name: n.title,
+      content: n.data.content,
+      createdAt: n.createdAt,
+      updatedAt: n.updatedAt,
+    }))
+  const freeSupers = getNodesByKind(store, 'superdoc')
+    .filter((n) => n.goalId === goalId && !getParent(store, n.id))
+    .map((n) => ({ id: n.id, name: n.title, html: n.data.html, createdAt: n.createdAt, updatedAt: n.updatedAt }))
+  const detached = freeNotes.length || freeSupers.length ? { notes: freeNotes, superdocs: freeSupers } : undefined
   // 7. 目标级持久化方法
   const methods = store.methods?.[goalId]
 
@@ -301,158 +338,125 @@ export function importGoalFromPackage(
   store: LearnStore,
   pkg: UnrGoalPackage,
 ): { store: LearnStore; goal: LearningGoal } {
-  // 检查是否存在冲突（目标 ID 或任何节点、大纲、试卷 ID 重合）
-  const hasGoalIdCollision = store.goals.some((g) => g.id === pkg.goal.id)
-  const hasNodeIdCollision = (pkg.nodes ?? []).some((pn) => store.nodes.some((sn) => sn.id === pn.id))
-  const hasOutlineIdCollision = (pkg.outlines ?? []).some((po) =>
-    (store.outlines ?? []).some((so) => so.id === po.id),
-  )
-  const hasExamIdCollision = (pkg.exams ?? []).some((pe) => store.exams.some((se) => se.id === pe.id))
+  const ids = new Set(Object.keys(store.nodes))
+  const needsRemap =
+    store.goals.some((g) => g.id === pkg.goal.id) ||
+    (pkg.nodes ?? []).some((n) => ids.has(n.id)) ||
+    (pkg.outlines ?? []).some((o) => ids.has(o.id)) ||
+    (pkg.exams ?? []).some((e) => ids.has(e.id))
 
-  const shouldRemap = hasGoalIdCollision || hasNodeIdCollision || hasOutlineIdCollision || hasExamIdCollision
-
-  const idMap = new Map<string, string>()
-  const newGoalId = shouldRemap ? crypto.randomUUID() : pkg.goal.id
-  idMap.set(pkg.goal.id, newGoalId)
-
-  // 为每个节点分配新 ID
+  const map = new Map<string, string>()
+  const newId = (old: string) => {
+    const hit = map.get(old)
+    if (hit) return hit
+    const id = needsRemap ? crypto.randomUUID() : old
+    map.set(old, id)
+    return id
+  }
+  const newGoalId = newId(pkg.goal.id)
   for (const n of pkg.nodes ?? []) {
-    const nid = shouldRemap ? crypto.randomUUID() : n.id
-    idMap.set(n.id, nid)
-    for (const note of n.notes ?? []) {
-      idMap.set(note.id, shouldRemap ? crypto.randomUUID() : note.id)
-    }
-    for (const s of n.superdocs ?? []) {
-      idMap.set(s.id, shouldRemap ? crypto.randomUUID() : s.id)
-    }
+    newId(n.id)
+    for (const note of n.notes ?? []) newId(note.id)
+    for (const s of n.superdocs ?? []) newId(s.id)
   }
+  for (const o of pkg.outlines ?? []) newId(o.id)
+  for (const e of pkg.exams ?? []) newId(e.id)
+  for (const note of pkg.detached?.notes ?? []) newId(note.id)
+  for (const s of pkg.detached?.superdocs ?? []) newId(s.id)
 
-  // 为每个大纲分配新 ID
-  for (const o of pkg.outlines ?? []) {
-    const oid = shouldRemap ? crypto.randomUUID() : o.id
-    idMap.set(o.id, oid)
-    idMap.set('o:' + o.id, 'o:' + oid)
-  }
-
-  // 为每个试卷分配新 ID
-  for (const e of pkg.exams ?? []) {
-    const eid = shouldRemap ? crypto.randomUUID() : e.id
-    idMap.set(e.id, eid)
-    idMap.set('e:' + e.id, 'e:' + eid)
-  }
-
-  // 游离挂件池
-  if (pkg.detached) {
-    for (const note of pkg.detached.notes ?? []) {
-      idMap.set(note.id, shouldRemap ? crypto.randomUUID() : note.id)
-    }
-    for (const s of pkg.detached.superdocs ?? []) {
-      idMap.set(s.id, shouldRemap ? crypto.randomUUID() : s.id)
-    }
-  }
-
+  const now = Date.now()
   const newGoal: LearningGoal = {
     id: newGoalId,
     title: uniqueGoalTitle(store, pkg.goal.title || '学习目标'),
-    rootNodeId: idMap.get(pkg.goal.rootNodeId) ?? pkg.goal.rootNodeId,
+    rootNodeId: pkg.goal.rootNodeId ? newId(pkg.goal.rootNodeId) : null,
     question: pkg.goal.question ?? '',
-    createdAt: Date.now(),
-    updatedAt: Date.now(),
+    createdAt: now,
+    updatedAt: now,
   }
 
-  const newNodes: KnowledgeNode[] = (pkg.nodes ?? []).map((n) => ({
-    ...n,
-    id: idMap.get(n.id) ?? n.id,
-    goalId: newGoalId,
-    status: 'learning',
-    lastStudiedAt: undefined,
-    notes: (n.notes ?? []).map((note) => ({
-      ...note,
-      id: idMap.get(note.id) ?? note.id,
-    })),
-    superdocs: (n.superdocs ?? []).map((s) => ({
-      ...s,
-      id: idMap.get(s.id) ?? s.id,
-    })),
-  }))
-
-  const newEdges: DependencyEdge[] = (pkg.edges ?? []).map((e) => ({
-    ...e,
-    from: idMap.get(e.from) ?? e.from,
-    to: idMap.get(e.to) ?? e.to,
-  }))
-
-  const newOutlines: OutlineEntity[] = (pkg.outlines ?? []).map((o) => ({
-    ...o,
-    id: idMap.get(o.id) ?? o.id,
-    goalId: newGoalId,
-  }))
-
-  const newExams: Exam[] = (pkg.exams ?? []).map((e) => ({
-    ...e,
-    id: idMap.get(e.id) ?? e.id,
-    nodeId: idMap.get(e.nodeId) ?? e.nodeId,
-    goalId: newGoalId,
-    attempts: [],
-  }))
-
-  let newStructure: StructureMap | undefined
-  if (pkg.structure) {
-    const newPositions: Record<string, CardPos> = {}
-    for (const [k, pos] of Object.entries(pkg.structure.positions ?? {})) {
-      let mappedKey = idMap.get(k)
-      if (!mappedKey) {
-        if (k.startsWith('o:')) {
-          const sub = k.slice(2)
-          mappedKey = 'o:' + (idMap.get(sub) ?? sub)
-        } else if (k.startsWith('e:')) {
-          const sub = k.slice(2)
-          mappedKey = 'e:' + (idMap.get(sub) ?? sub)
-        } else {
-          mappedKey = k
-        }
-      }
-      const card = pos as CardPos
-      newPositions[mappedKey] = { x: card.x, y: card.y, note: card.note }
+  const nodes: NodeRecord[] = []
+  for (const n of pkg.nodes ?? []) {
+    nodes.push({
+      id: newId(n.id), goalId: newGoalId, kind: 'doc', title: n.title,
+      createdAt: n.createdAt ?? now, updatedAt: n.updatedAt ?? now,
+      legacyKey: n.key,
+      data: {
+        teaching: n.docs?.teaching ?? '', description: n.description ?? '',
+        status: 'learning', annotations: n.annotations ?? [],
+        notepads: n.notepads, aiqaChats: n.aiqaChats, origin: 'ai',
+      },
+    } as NodeRecord)
+    for (const note of n.notes ?? []) {
+      nodes.push({
+        id: newId(note.id), goalId: newGoalId, kind: 'note', title: note.name,
+        createdAt: now, updatedAt: now,
+        data: { content: note.content, format: note.format, summary: note.summary },
+      })
     }
-    newStructure = {
-      version: 2,
-      positions: newPositions,
-      edgeStyle: pkg.structure.edgeStyle,
+    for (const s of n.superdocs ?? []) {
+      nodes.push({
+        id: newId(s.id), goalId: newGoalId, kind: 'superdoc', title: s.name,
+        createdAt: s.createdAt ?? now, updatedAt: s.updatedAt ?? now, data: { html: s.html },
+      })
     }
   }
-
-  let newDetached: DetachedPool | undefined
-  if (pkg.detached) {
-    newDetached = {
-      notes: (pkg.detached.notes ?? []).map((note) => ({
-        ...note,
-        id: idMap.get(note.id) ?? note.id,
-      })),
-      superdocs: (pkg.detached.superdocs ?? []).map((s) => ({
-        ...s,
-        id: idMap.get(s.id) ?? s.id,
-      })),
-    }
+  for (const o of pkg.outlines ?? []) {
+    nodes.push({
+      id: newId(o.id), goalId: newGoalId, kind: 'outline', title: o.title,
+      createdAt: o.createdAt ?? now, updatedAt: o.updatedAt ?? now,
+      data: { intro: o.intro ?? '', children: o.children ?? [], guide: o.guide },
+    })
+  }
+  for (const e of pkg.exams ?? []) {
+    nodes.push({
+      id: newId(e.id), goalId: newGoalId, kind: 'exam', title: e.title,
+      createdAt: e.createdAt ?? now, updatedAt: now,
+      data: { examKind: e.kind, level: e.level, minutes: e.minutes, questions: e.questions, attempts: [] },
+    })
+  }
+  for (const note of pkg.detached?.notes ?? []) {
+    nodes.push({
+      id: newId(note.id), goalId: newGoalId, kind: 'note', title: note.name,
+      createdAt: now, updatedAt: now,
+      data: { content: note.content, format: note.format, summary: note.summary },
+    })
+  }
+  for (const s of pkg.detached?.superdocs ?? []) {
+    nodes.push({
+      id: newId(s.id), goalId: newGoalId, kind: 'superdoc', title: s.name,
+      createdAt: s.createdAt ?? now, updatedAt: s.updatedAt ?? now, data: { html: s.html },
+    })
   }
 
+  const edges: NodeEdge[] = (pkg.edges ?? []).map((e) => ({
+    from: newId(e.from.replace(/^[oe]:/, '')),
+    to: newId(e.to.replace(/^[oe]:/, '')),
+    slot: e.portKey,
+    createdAt: e.createdAt ?? now,
+  }))
+
+  const positions: Record<string, CardPos> = {}
+  for (const [k, pos] of Object.entries(pkg.structure?.positions ?? {})) {
+    const card = pos as CardPos
+    positions[newId(k.replace(/^[oe]:/, ''))] = { x: card.x, y: card.y, note: card.note }
+  }
+  const newStructure: StructureMap = {
+    version: 2, positions, edgeStyle: pkg.structure?.edgeStyle,
+  }
+
+  const mapNodes = new Map(nodes.map((n) => [n.id, n]))
   const nextStore: LearnStore = {
     ...store,
     goals: [...store.goals, newGoal],
-    nodes: [...store.nodes, ...newNodes],
-    edges: [...store.edges, ...newEdges],
-    outlines: newOutlines.length ? [...(store.outlines ?? []), ...newOutlines] : store.outlines,
-    exams: newExams.length ? [...store.exams, ...newExams] : store.exams,
-    structure: newStructure ? { ...(store.structure ?? {}), [newGoalId]: newStructure } : store.structure,
-    detached: newDetached ? { ...(store.detached ?? {}), [newGoalId]: newDetached } : store.detached,
+    nodes: { ...store.nodes, ...Object.fromEntries(mapNodes) },
+    edges: [...store.edges, ...edges],
+    structure: { ...(store.structure ?? {}), [newGoalId]: newStructure },
     methods: pkg.methods ? { ...(store.methods ?? {}), [newGoalId]: pkg.methods } : store.methods,
     activeGoalId: newGoalId,
     activeNodeId: newGoal.rootNodeId,
   }
-
   return { store: nextStore, goal: newGoal }
 }
-
 /** 保存 .unr 文件：在 Electron 桌面端弹出原生对话框，在 Web 环境下自动触发二进制下载 */
 export async function saveUnrFile(
   bytes: Uint8Array,
@@ -528,3 +532,8 @@ export function pickUnrFile(): Promise<File | null> {
     input.click()
   })
 }
+
+
+
+
+

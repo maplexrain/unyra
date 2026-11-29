@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { makeV4Store } from './v4/storeFixture'
 import { describe, it, expect, beforeEach } from 'vitest'
 import {
   executeVimCommand,
@@ -380,20 +381,26 @@ describe('扩展 Vim 命令与纯净阅读模式测试 (vimExtendedCommands)', (
     })
 
     it('buildOpenTargets 从 LearnStore 正确采集各类目标', () => {
+      const node = (id: string, kind: any, title: string, data: Record<string, unknown>): any => ({
+        id, goalId: 'g1', kind, title, createdAt: 1, updatedAt: 1, data,
+      })
       const dummyStore: any = {
-        activeGoalId: 'g1',
-        nodes: [
-          {
-            id: 'n1',
-            goalId: 'g1',
-            title: '英语核心词',
-            notes: [{ name: '核心笔记' }],
-            superdocs: [{ name: '语法大辞典' }],
-          },
-        ],
-        fileNodes: [{ id: 'fn-1', goalId: 'g1', title: '参考资料', url: '/docs/ref.pdf' }],
-        exams: [{ id: 'e1', goalId: 'g1', nodeId: 'n1', title: '阶段测试', attempts: [{ id: 'att-1', score: 95 }] }],
-        videoNodes: [{ id: 'vn-1', goalId: 'g1', title: '生动讲解视频' }],
+        ...makeV4Store(
+          [
+            node('n1', 'doc', '英语核心词', { teaching: '', description: '', status: 'learning', annotations: [], origin: 'user' }),
+            node('note-1', 'note', '核心笔记', { content: '' }),
+            node('super-1', 'superdoc', '语法大辞典', { html: '<p>x</p>' }),
+            node('e1', 'exam', '阶段测试', { examKind: 'quiz', level: 'easy', minutes: 0, questions: [], attempts: [{ id: 'att-1', score: 95 }] }),
+            node('fn-1', 'file', '参考资料', { url: '/docs/ref.pdf' }),
+            node('vn-1', 'video', '生动讲解视频', {}),
+          ],
+          [{ id: 'g1', title: '英语', question: '英语', rootNodeId: 'n1', createdAt: 1, updatedAt: 1 }],
+          [
+            { from: 'n1', to: 'note-1', createdAt: 1 },
+            { from: 'n1', to: 'super-1', createdAt: 1 },
+            { from: 'n1', to: 'e1', createdAt: 1 },
+          ],
+        ),
         docArea: {
           groups: [
             {
@@ -403,7 +410,6 @@ describe('扩展 Vim 命令与纯净阅读模式测试 (vimExtendedCommands)', (
           ],
         },
       }
-
       let openedKind = ''
       const targets = buildOpenTargets({
         store: dummyStore,
@@ -437,3 +443,6 @@ describe('扩展 Vim 命令与纯净阅读模式测试 (vimExtendedCommands)', (
     })
   })
 })
+
+
+

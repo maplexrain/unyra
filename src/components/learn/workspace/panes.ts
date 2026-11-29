@@ -15,14 +15,14 @@ import type {
   NoteFile,
   SuperDocFile,
 } from '../../../learn/types'
-import { docOf, emptyDocs, notesOf } from '../../../learn/types'
+import { docOf, emptyDocs } from '../../../learn/types'
 import { draftOf } from '../../../learn/drafts'
-import { findNote } from '../../../learn/notes'
-import { nodeById } from '../../../learn/graph'
 import { isPreviewable, tabNodeId, tabTitle, viewOf } from '../../../learn/tabs'
 import { groupOf, type DocGroup, type DocWorkspace } from '../../../learn/groups'
-import { readSuperDoc } from '../../../learn/superdocs'
+import { nodeById } from '../../../learn/v4/view'
 import type { Exam, ExamAttempt } from '../../../learn/exam'
+import { getNodeOfKind, getNodesByGoal, getParent } from '../../../learn/v4/selectors'
+import type { NoteFormat } from '../../../learn/noteFormat'
 import type { DocSource } from '../NodeNote'
 
 /**
@@ -35,7 +35,6 @@ import type { DocSource } from '../NodeNote'
 export function sourceOf(store: LearnStore, tab: LearnTab, node: KnowledgeNode): DocSource | null {
   const staged = draftOf(store.drafts, tab.id)
   if (tab.ref.kind === 'note') {
-    // 笔记实体两处住：绑定的在宿主记录里，游离的在池子里（nodeId 对不上节点 = 游离）
     const found = noteEntityOf(store, tab.ref)
     if (!found) return null
     return { kind: 'note', note: found.note.name, format: found.note.format, content: staged ?? found.note.content }
@@ -44,23 +43,25 @@ export function sourceOf(store: LearnStore, tab: LearnTab, node: KnowledgeNode):
 }
 
 /**
- * 笔记页签的实体解析：nodeId 对得上节点走宿主记录；对不上、却对得上**游离池里那份
- * 笔记自己的 id** 的 = 游离笔记（页签与绑定页签同一套用法，差别只是没有那条关系线）。
+ * 笔记页签的实体解析：nodeId 是笔记节点 UUID，宿主文档由父边派生。
  */
 export function noteEntityOf(
   store: LearnStore,
-  ref: { kind: 'note'; nodeId: string; note: string },
+  ref: { kind: 'note'; nodeId: string },
 ): { note: NoteFile; host: KnowledgeNode | null; goalId: string } | null {
-  const node = nodeById(store, ref.nodeId)
-  if (node) {
-    const note = findNote(notesOf(node), ref.note)
-    return note ? { note, host: node, goalId: node.goalId } : null
+  const rec = getNodeOfKind(store, ref.nodeId, 'note')
+  if (!rec) return null
+  const hostRec = getParent(store, rec.id)
+  const note: NoteFile = {
+    id: rec.id,
+    name: rec.title,
+    format: (rec.data.format ?? 'markdown') as NoteFormat,
+    content: rec.data.content,
+    createdAt: rec.createdAt,
+    updatedAt: rec.updatedAt,
+    ...(rec.data.summary ? { summary: rec.data.summary } : {}),
   }
-  for (const [goalId, pool] of Object.entries(store.detached ?? {})) {
-    const note = pool.notes.find((n) => n.id === ref.nodeId && n.name === ref.note)
-    if (note) return { note, host: null, goalId }
-  }
-  return null
+  return { note, host: hostRec ? (nodeById(store, hostRec.id) ?? null) : null, goalId: rec.goalId }
 }
 
 /**
@@ -157,12 +158,23 @@ export function paneInfo(
       ? sourceOf(store, tab, node)
       : null
   const empty = emptyNote(store, tab)
+  const superRec = tab?.ref.kind === 'super' ? getNodeOfKind(store, tab.ref.nodeId, 'superdoc') : undefined
+  const superDoc =
+    superRec
+      ? ({
+          id: superRec.id,
+          name: superRec.title,
+          html: superRec.data.html,
+          createdAt: superRec.createdAt,
+          updatedAt: superRec.updatedAt,
+        } as SuperDocFile)
+      : null
   return {
     group,
     tab,
     node,
     source,
-    superDoc: tab && tab.ref.kind === 'super' ? readSuperDoc(store, tab.ref.nodeId, tab.ref.name) : null,
+    superDoc,
     view: tab ? viewOf(tab, empty) : 'preview',
     draft: draftOf(store.drafts, tab?.id ?? null),
     title: tab ? tabTitle(tab.ref, (id) => nodeById(store, id)?.title, examTitle) : '',
@@ -188,9 +200,23 @@ export function examCopyOf(
   tab: LearnTab | null,
 ): { exam: Exam | null; attempt: ExamAttempt | null } {
   if (!tab || tab.ref.kind !== 'exam') return { exam: null, attempt: null }
-  const { examId, attemptId } = tab.ref
-  const exam = store.exams.find((e) => e.id === examId) ?? null
-  return { exam, attempt: exam?.attempts.find((a) => a.id === attemptId) ?? null }
+  const rec = getNodeOfKind(store, tab.ref.nodeId, 'exam')
+  if (!rec) return { exam: null, attempt: null }
+  const attemptId = tab.ref.attemptId
+  const host = getParent(store, rec.id)
+  const exam: Exam = {
+    id: rec.id,
+    nodeId: host?.id ?? '',
+    goalId: rec.goalId,
+    title: rec.title,
+    kind: rec.data.examKind,
+    level: rec.data.level,
+    minutes: rec.data.minutes,
+    questions: rec.data.questions,
+    attempts: rec.data.attempts,
+    createdAt: rec.createdAt,
+  }
+  return { exam, attempt: rec.data.attempts.find((a) => a.id === attemptId) ?? null }
 }
 
 /** 一片页签要渲染的节点与正文；不是 markdown 正文（教/笔记）就没有可常驻的东西 */
@@ -213,15 +239,16 @@ const conceptKeysCache = new WeakMap<KnowledgeNode[], Map<string, Set<string>>>(
 
 /** 同一目标下已存在的节点 key：正文里的学习链接据此分「已创建 / 未创建」 */
 export function conceptKeysOf(store: LearnStore, node: KnowledgeNode): Set<string> {
-  const nodes = store.nodes
-  let goalMap = conceptKeysCache.get(nodes)
+  const goalNodes = getNodesByGoal(store, node.goalId)
+  const nodesKey = goalNodes as unknown as KnowledgeNode[]
+  let goalMap = conceptKeysCache.get(nodesKey)
   if (!goalMap) {
     goalMap = new Map<string, Set<string>>()
-    conceptKeysCache.set(nodes, goalMap)
+    conceptKeysCache.set(nodesKey, goalMap)
   }
   let cached = goalMap.get(node.goalId)
   if (!cached) {
-    cached = new Set(nodes.filter((n) => n.goalId === node.goalId).map((n) => n.key))
+    cached = new Set(goalNodes.map((n) => n.title.trim().toLowerCase()))
     goalMap.set(node.goalId, cached)
   }
   return cached

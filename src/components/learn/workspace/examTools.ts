@@ -30,13 +30,12 @@ import {
   examsOfNode,
   findAttempt,
   latestExam,
-  nodeById,
-  prereqIds,
   removeExam,
   shellExamOf,
   upsertExam,
-  type GradePayload,
-} from '../../../learn/graph'
+} from '../../../learn/v4/examView'
+import { nodeById, prereqIds } from '../../../learn/v4/view'
+import type { GradePayload } from '../../../learn/v4/examOps'
 import type { CreateExamPayload, ExamToolDeps } from '../../../agent/tools'
 import type { MessageImage } from '../../../agent/types'
 import { rememberImage } from '../../../learn/images'
@@ -580,7 +579,7 @@ export function makeExamDeps(host: ExamToolHost, nodeId: string, pinned?: Pinned
        * 走 openTabRef（而不是直接调 openTab）：这一份 deps 是调用时才现造的，
        * 而页签入口是渲染期定的——ref 拿到的永远是当次那一份。
        */
-      openTabRef.current({ kind: 'exam', nodeId, examId: found.exam.id, attemptId: found.attempt.id })
+      openTabRef.current({ kind: 'exam', nodeId: found.exam.id, attemptId: found.attempt.id })
       onToast(t('已写入错题讲解，试卷副本已经打开'))
       return { ok: true, message: r.message }
     },

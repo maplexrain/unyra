@@ -116,7 +116,7 @@ export const MessageRow = memo(function MessageRow({
           else msgRefs.current.delete(m.id)
         }}
         className={
-          'group flex gap-1.5 ' +
+          'moji-message-in group flex gap-1.5 ' +
           (mind ? 'mb-1 items-start justify-start' : 'mb-3 items-end justify-end') +
           fadedCls
         }
@@ -173,7 +173,7 @@ export const MessageRow = memo(function MessageRow({
         if (el) msgRefs.current.set(m.id, el)
         else msgRefs.current.delete(m.id)
       }}
-      className={'group relative ' + (mind ? 'mb-1' : 'mb-4') + fadedCls}
+      className={'moji-message-in group relative ' + (mind ? 'mb-1' : 'mb-4') + fadedCls}
     >
       <Parts parts={m.parts} prelude={prelude} onResumeNotice={onResumeNotice} streaming={streaming} />
       {m.delivery && <DeliveryBlock delivery={m.delivery} onOpenFile={onOpenFile} goalId={goalId} />}
@@ -209,7 +209,7 @@ function QuoteChip({ quote }: { quote: MessageQuote }) {
         onClick={jump}
         title={t('点击回到文档，高亮这段文字')}
         onMouseDown={(e) => e.preventDefault()}
-        className={`group/quote flex max-w-full items-start gap-1.5 rounded-lg border px-2 py-1 text-left text-[12.5px] leading-snug transition ${
+        className={`group/quote flex max-w-full items-start gap-1.5 rounded-none border px-2 py-1 text-left text-[12.5px] leading-snug transition ${
           missed
             ? 'border-warn/50 bg-warn/10 text-warn-deep'
             : 'border-seal/30 bg-seal/5 text-seal-deep hover:border-seal/55 hover:bg-seal/10'

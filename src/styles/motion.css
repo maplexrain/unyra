@@ -43,6 +43,63 @@
   }
 }
 
+/*
+ * 全局资源管理器：不占布局的浮窗，进退场都朝「离窗口中心最近的那一侧」滑。
+ * 方向由 React 侧按当前位置算好，塞进 --explorer-exit-x（正值从右进 / 向左出）。
+ * 出场比进场快一档：收起是用户已经按下决定，别让他等。
+ */
+@keyframes moji-explorer-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--explorer-exit-x, 0px)) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+@keyframes moji-explorer-out {
+  from {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(var(--explorer-exit-x, 0px)) scale(0.98);
+  }
+}
+
+/*
+ * 节点宇宙浮层（StructOverlay）：整窗出场 / 退场。
+ * 遮罩只管透明度；面板从略小、略低的位置浮起来（240ms），收起时落回去（140ms）。
+ */
+@keyframes moji-struct-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.965);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes moji-struct-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(8px) scale(0.975);
+  }
+}
+.moji-struct-in {
+  animation: moji-struct-in 240ms cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+.moji-struct-out {
+  animation: moji-struct-out 140ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
 .moji-in-down {
   animation: moji-in-down 0.16s cubic-bezier(0.2, 0.9, 0.3, 1) both;
 }
@@ -203,6 +260,36 @@
 }
 .moji-bloom-up-out {
   animation: moji-bloom-up-out 0.16s ease-in both;
+}
+
+/* 消息气泡出场：轻微上浮 + 淡入，避免新消息像闪屏一样硬切出来 */
+@keyframes moji-message-in {
+  from {
+    opacity: 0;
+    transform: translateY(7px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+.moji-message-in {
+  animation: moji-message-in 0.24s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+}
+
+/* 查看详细 / 收起详细：正文换段时交叉淡入，容器高度由 JS 补间（见 BubbleBody） */
+@keyframes moji-bubble-swap {
+  from {
+    opacity: 0.35;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.moji-bubble-swap {
+  animation: moji-bubble-swap 0.18s ease-out both;
 }
 
 /*
@@ -611,9 +698,12 @@
   .moji-in-down,
   .moji-in-soft,
   .moji-dialog-in,
+  .moji-struct-in,
   .moji-fade-in,
   .moji-wipe-corner-in,
   .moji-bloom-up-in,
+  .moji-message-in,
+  .moji-bubble-swap,
   .moji-sheet-in,
   .moji-skeleton,
   .animate-soft-pulse,
@@ -632,6 +722,7 @@
   }
   .moji-out,
   .moji-dialog-out,
+  .moji-struct-out,
   .moji-fade-out,
   .moji-wipe-corner-out,
   .moji-bloom-up-out,

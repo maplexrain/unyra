@@ -1,7 +1,7 @@
 import type { KnowledgeNode, LearnStore, DocKind } from './types'
 import { isDocKind } from './types'
-import { nodeById, normalizeKey, pathToRoot, prereqIds } from './graph'
-import { notesOf } from './notes'
+import { nodeById, normalizeKey, prereqIds } from './v4/view'
+import { notesOf, nodesOf } from './v4/view'
 import { sanitizeSegment } from './segments'
 
 /**
@@ -98,13 +98,22 @@ export function splitDocPath(path: string | undefined): SplitDocPath {
 }
 
 function goalRoot(store: LearnStore, goalId: string): KnowledgeNode | undefined {
-  const goal = store.goals.find((g) => g.id === goalId)
-  if (!goal) return undefined
-  if (goal.rootNodeId) {
-    const root = nodeById(store, goal.rootNodeId)
-    if (root) return root
+  // 目标不再有“根文档”：相对路径的默认入口取目标内第一个节点即可。
+  return nodesOf(store).find((n) => n.goalId === goalId)
+}
+
+/** 从任意节点往上走到最顶层（兼容无根森林；多父时取第一条入边） */
+function ancestorsToTop(store: LearnStore, nodeId: string): string[] {
+  const chain: string[] = []
+  const seen = new Set<string>()
+  let cur: string | null = nodeId
+  while (cur && !seen.has(cur)) {
+    seen.add(cur)
+    chain.unshift(cur)
+    const parent = store.edges.find((e) => e.to === cur)
+    cur = parent?.from ?? null
   }
-  return store.nodes.find((n) => n.goalId === goalId)
+  return chain
 }
 
 /** 按「id（# 前缀）」或「标题（目标内唯一）」找节点，兼容长标题截断名与前缀模糊匹配 */
@@ -113,23 +122,23 @@ export function findNodeByRef(store: LearnStore, goalId: string, ref: string): K
   if (!r) return undefined
   if (r.startsWith('#')) {
     const id = r.slice(1).trim()
-    return store.nodes.find((n) => n.id === id)
+    return nodesOf(store).find((n) => n.id === id)
   }
-  const byId = store.nodes.find((n) => n.id === r && (!goalId || n.goalId === goalId))
+  const byId = nodesOf(store).find((n) => n.id === r && (!goalId || n.goalId === goalId))
   if (byId) return byId
   const key = normalizeKey(r)
-  const exact = store.nodes.find((n) => n.goalId === goalId && n.key === key)
+  const exact = nodesOf(store).find((n) => n.goalId === goalId && n.key === key)
   if (exact) return exact
 
   // 兜底 1: 比较标题的 sanitizeSegment（长标题截断为 48 字/拼音/空格下划线兼容）
   const segR = sanitizeSegment(r).toLowerCase()
-  const bySanitize = store.nodes.find(
+  const bySanitize = nodesOf(store).find(
     (n) => n.goalId === goalId && sanitizeSegment(n.title).toLowerCase() === segR,
   )
   if (bySanitize) return bySanitize
 
   // 兜底 2: 如果 r 是前缀截断，前缀匹配长标题（解决长标题截断导致的寻址错位）
-  const byPrefix = store.nodes.find(
+  const byPrefix = nodesOf(store).find(
     (n) =>
       n.goalId === goalId &&
       (n.title.startsWith(r) ||
@@ -142,14 +151,19 @@ export function findNodeByRef(store: LearnStore, goalId: string, ref: string): K
   return undefined
 }
 
-/** 该节点在本目标里的标题路径，如「极限/夹逼定理」；找不到根时退回标题 */
+/** 从最顶层到该节点的 id 链（含自己）：无根森林也能画面包屑 */
+export function nodeAncestry(store: LearnStore, nodeId: string): string[] {
+  return ancestorsToTop(store, nodeId)
+}
+
+/** 该节点在本目标里的标题路径，如「极限/夹逼定理」；无根森林也一样从最顶层往下拼 */
 export function nodePathOf(store: LearnStore, goalId: string, nodeId: string): string {
   const goal = store.goals.find((g) => g.id === goalId)
   const node = nodeById(store, nodeId)
   if (!goal || !node) return node?.title ?? nodeId
-  const chain = pathToRoot(store, goal.rootNodeId, nodeId)
-  if (!chain) return node.title
-  return chain.map((id) => nodeById(store, id)?.title ?? id).join('/')
+  return ancestorsToTop(store, nodeId)
+    .map((id) => nodeById(store, id)?.title ?? id)
+    .join('/')
 }
 
 /** 文档的完整路径，用于回给模型确认「改的是哪一份」（笔记带上名字，否则它不知道改的是哪份） */
@@ -174,7 +188,7 @@ function candidatesText(store: LearnStore, goalId: string, from: KnowledgeNode |
         .filter((n): n is KnowledgeNode => !!n)
     : []
   if (!children.length) {
-    const all = store.nodes.filter((n) => n.goalId === goalId)
+    const all = nodesOf(store).filter((n) => n.goalId === goalId)
     if (!all.length) return own + '下还没有任何节点。'
     return (
       own + '下没有子节点。本目标的全部节点：' + all.slice(0, 20).map((n) => n.title).join('、')

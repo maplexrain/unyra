@@ -376,7 +376,7 @@ export function RowMenu({
           <button
             type="button"
             role="menuitem"
-            onClick={run(() => docs.onExport({ kind: 'note', nodeId: target.node.id, note: target.name }))}
+            onClick={run(() => docs.onExport({ kind: 'note', nodeId: target.noteId }))}
             className={MENU_ITEM + ' text-ink hover:bg-line/60'}
           >
             <Download size={13} className="shrink-0 text-ink-soft" />
@@ -401,7 +401,7 @@ export function RowMenu({
           <button
             type="button"
             role="menuitem"
-            onClick={run(() => docs.onExport({ kind: 'super', nodeId: target.node.id, name: target.name }))}
+            onClick={run(() => docs.onExport({ kind: 'super', nodeId: target.superId }))}
             className={MENU_ITEM + ' text-ink hover:bg-line/60'}
           >
             <Download size={13} className="shrink-0 text-ink-soft" />

@@ -20,7 +20,14 @@ import { native } from '../lib/native'
 import type { Exam, ExamAnswer, ExamAttempt, ExamKind, ExamLevel, ExamQuestion } from './exam'
 import { examTotalPoints } from './exam'
 import { newAttempt, recordBlurEnd, recordBlurStart, recordInput } from './examRecords'
-import { abandonAttempt, findAttempt, ongoingAttempt, submitAttempt, upsertAttempt } from './graph'
+import {
+  abandonExamAttemptInStore,
+  findExamAttemptInStore,
+  ongoingAttemptInStore,
+  submitExamAttemptInStore,
+  upsertExamAttemptInStore,
+} from './v4/storeOps'
+import { examByIdInStore } from './v4/examOps'
 import type { LearnStore } from './types'
 import { t } from '../i18n'
 
@@ -139,9 +146,9 @@ export function useExamBridge(opts: {
     if (reaped) return
     reaped = true
     const s = optsRef.current.getLatest()
-    const orphan = ongoingAttempt(s)
+    const orphan = ongoingAttemptInStore(s)
     if (!orphan) return
-    optsRef.current.set(abandonAttempt(s, orphan.exam.id, orphan.attempt.id, Date.now()))
+    optsRef.current.set(abandonExamAttemptInStore(s, orphan.exam.id, orphan.attempt.id, Date.now()))
   }, [])
 
   useEffect(() => {
@@ -160,7 +167,7 @@ export function useExamBridge(opts: {
       const examId = liveRef.current?.examId ?? pendingRef.current
       if (!ev || !examId) return
       const store = getLatest()
-      const exam = store.exams.find((e) => e.id === examId)
+      const exam = examByIdInStore(store, examId)
       if (!exam) return
 
       switch (ev.type) {
@@ -181,7 +188,7 @@ export function useExamBridge(opts: {
           if (exam.attempts.some((a) => a.status === 'ongoing')) return
           const attemptId = crypto.randomUUID()
           const attempt = newAttempt(attemptId, ev.at, ev.forceSubmit)
-          set(upsertAttempt(store, examId, attempt))
+          set(upsertExamAttemptInStore(store, examId, attempt))
           const next = { examId, attemptId, nodeId: exam.nodeId }
           liveRef.current = next
           setLive(next)
@@ -192,10 +199,10 @@ export function useExamBridge(opts: {
         case 'input': {
           const attemptId = liveRef.current?.attemptId
           if (!attemptId) return
-          const attempt = findAttempt(store, examId, attemptId)
+          const attempt = findExamAttemptInStore(store, examId, attemptId)
           if (!attempt || attempt.status !== 'ongoing') return
           set(
-            upsertAttempt(
+            upsertExamAttemptInStore(
               store,
               examId,
               recordInput(attempt, exam, {
@@ -215,27 +222,27 @@ export function useExamBridge(opts: {
         case 'blurEnd': {
           const attemptId = liveRef.current?.attemptId
           if (!attemptId) return
-          const attempt = findAttempt(store, examId, attemptId)
+          const attempt = findExamAttemptInStore(store, examId, attemptId)
           if (!attempt || attempt.status !== 'ongoing') return
           const next =
             ev.type === 'blurStart' ? recordBlurStart(attempt, ev.at) : recordBlurEnd(attempt, ev.at)
-          set(upsertAttempt(store, examId, next))
+          set(upsertExamAttemptInStore(store, examId, next))
           return
         }
 
         case 'setHandwritten': {
           const attemptId = liveRef.current?.attemptId
           if (!attemptId) return
-          const attempt = findAttempt(store, examId, attemptId)
+          const attempt = findExamAttemptInStore(store, examId, attemptId)
           if (!attempt || attempt.status !== 'ongoing') return
-          set(upsertAttempt(store, examId, { ...attempt, handwrittenImages: ev.images }))
+          set(upsertExamAttemptInStore(store, examId, { ...attempt, handwrittenImages: ev.images }))
           return
         }
 
         case 'submit': {
           const attemptId = liveRef.current?.attemptId
           if (!attemptId) return
-          set(submitAttempt(store, examId, attemptId, ev.at))
+          set(submitExamAttemptInStore(store, examId, attemptId, ev.at))
           liveRef.current = null
           setLive(null)
           push({ ...shapeState(exam, undefined), phase: 'settled', notice: t('已交卷，导师正在判分与讲解…') })
@@ -248,7 +255,7 @@ export function useExamBridge(opts: {
         case 'abandon': {
           const attemptId = liveRef.current?.attemptId
           if (!attemptId) return
-          set(abandonAttempt(store, examId, attemptId, ev.at))
+          set(abandonExamAttemptInStore(store, examId, attemptId, ev.at))
           liveRef.current = null
           setLive(null)
           push({ ...shapeState(exam, undefined), phase: 'settled', notice: t('已放弃这次考试（记 0 分）。') })
@@ -267,9 +274,9 @@ export function useExamBridge(opts: {
       if (!current) return
       const { getLatest, set } = optsRef.current
       const store = getLatest()
-      const attempt = findAttempt(store, current.examId, current.attemptId)
+      const attempt = findExamAttemptInStore(store, current.examId, current.attemptId)
       if (attempt && attempt.status === 'ongoing') {
-        set(abandonAttempt(store, current.examId, current.attemptId, Date.now()))
+        set(abandonExamAttemptInStore(store, current.examId, current.attemptId, Date.now()))
       }
     })
     return () => {
@@ -281,7 +288,7 @@ export function useExamBridge(opts: {
   const openExam = useCallback(
     (examId: string) => {
       const store = optsRef.current.getLatest()
-      const running = ongoingAttempt(store)
+      const running = ongoingAttemptInStore(store)
       // 已经有一场在考：只把窗口叫回前台，不再开第二次（单例窗口）
       if (running) {
         pendingRef.current = running.exam.id
@@ -294,7 +301,7 @@ export function useExamBridge(opts: {
         }
         return
       }
-      const exam = store.exams.find((e) => e.id === examId)
+      const exam = examByIdInStore(store, examId)
       if (!exam) return
       pendingRef.current = examId
       try {
@@ -311,7 +318,7 @@ export function useExamBridge(opts: {
     try {
       if (!current) return
       const store = optsRef.current.getLatest()
-      const exam = store.exams.find((e) => e.id === current.examId)
+      const exam = examByIdInStore(store, current.examId)
       const running = exam?.attempts.find((a) => a.id === current.attemptId)
       const state = exam ? shapeState(exam, running) : { examId: current.examId, nodeId: current.nodeId }
       native().examHost.open(state)

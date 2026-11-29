@@ -28,7 +28,7 @@ import {
   moveTab,
   normalizeDocs,
   openInGroup,
-  renameTabRef,
+  retargetTabRef,
   reorderIn,
   resizePair,
   setFocus,
@@ -46,11 +46,11 @@ const tab = (ref: TabRef): LearnTab => ({
     ref.kind === 'teach'
       ? 't:' + ref.nodeId
       : ref.kind === 'note'
-        ? 'n:' + ref.nodeId + ':' + ref.note
+        ? 'n:' + ref.nodeId
         : ref.kind === 'super'
-          ? 's:' + ref.nodeId + ':' + ref.name
+          ? 's:' + ref.nodeId
           : ref.kind === 'exam'
-            ? 'e:' + ref.examId + ':' + ref.attemptId
+            ? 'e:' + ref.nodeId + ':' + (ref.attemptId ?? '')
             : ref.kind === 'outline'
             ? 'o:' + ref.nodeId
             : ref.kind === 'web'
@@ -296,12 +296,12 @@ describe('移动与重排', () => {
   })
 })
 
-describe('改名（renameTabRef）', () => {
-  it('把页签本身与它所在那一格的激活项一起改名', () => {
-    const docs = withTabs({ kind: 'note', nodeId: 'n1', note: '旧' })
-    const next = renameTabRef(docs, { kind: 'note', nodeId: 'n1', note: '旧' }, { kind: 'note', nodeId: 'n1', note: '新' })
-    expect(groupOf(next, FIRST_GROUP)?.tabs.map((t) => t.id)).toEqual(['n:n1:新'])
-    expect(groupOf(next, FIRST_GROUP)?.active).toBe('n:n1:新')
+describe('换形（retargetTabRef）', () => {
+  it('把页签本身与它所在那一格的激活项一起换形（新建文件 → 本地文件）', () => {
+    const docs = withTabs({ kind: 'draft', key: 'k1' })
+    const next = retargetTabRef(docs, { kind: 'draft', key: 'k1' }, { kind: 'local', path: 'C:\\a.md' })
+    expect(groupOf(next, FIRST_GROUP)?.tabs.map((t) => t.id)).toEqual(['l:C:\\a.md'])
+    expect(groupOf(next, FIRST_GROUP)?.active).toBe('l:C:\\a.md')
   })
 })
 

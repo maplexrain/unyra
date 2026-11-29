@@ -5,7 +5,7 @@ import {
   upsertAgentTab,
   removeAgentTab,
 } from '../src/learn/agentTabs'
-import { addConversation, resolveDisplayedConversation } from '../src/learn/graph/conversations'
+import { addConversation, resolveDisplayedConversation } from '../src/learn/v4/viewSessions'
 import { closeGoalTabGroupStore } from '../src/learn/groups'
 
 describe('目标页签组与 Agent 多对话 Tab 联动测试', () => {
@@ -45,9 +45,6 @@ describe('目标页签组与 Agent 多对话 Tab 联动测试', () => {
       ],
       tabOwners: {
         g1: ['tab-doc-1'],
-      },
-      parkedTabs: {
-        g1: [{ id: 'tab-parked-1', ref: { kind: 'teach', nodeId: 'n1' }, createdAt: 90 }],
       },
     },
   } as unknown as LearnStore
@@ -124,7 +121,7 @@ describe('目标页签组与 Agent 多对话 Tab 联动测试', () => {
     expect(storeWithTwoTabs.docArea.tabOwners?.g1).toEqual(['tab-doc-1'])
   })
 
-  it('关闭最后一个对话 tab：联动关闭整个目标页签组（文档区 tabs、停靠场、以及 agent tabs）', () => {
+  it('关闭最后一个对话 tab：联动关闭整个目标页签组（文档区 tabs 与 agent tabs）', () => {
     // 仅剩一个 g1 对话 tab
     const storeWithOneTab: LearnStore = {
       ...mockStore,
@@ -141,18 +138,15 @@ describe('目标页签组与 Agent 多对话 Tab 联动测试', () => {
     // 1. g1 的 agent tabs 被完全清理
     expect(closed.agentTabs?.filter((t) => t.kind === 'goal' && t.goalId === 'g1')).toHaveLength(0)
 
-    // 2. 停靠场缓存被清理
-    expect(closed.docArea.parkedTabs?.g1).toBeUndefined()
-
-    // 3. 归属表中的 g1 被清理
+    // 2. 归属表中的 g1 被清理
     expect(closed.docArea.tabOwners?.g1).toBeUndefined()
 
-    // 4. 文档区 tab-doc-1 被关闭，主区置为空白占位
+    // 3. 文档区 tab-doc-1 被关闭，主区置为空白占位
     const activeDocTabId = closed.docArea.groups[0]?.active
     const activeDocTab = closed.docArea.groups[0]?.tabs.find((t) => t.id === activeDocTabId)
     expect(activeDocTab?.ref.kind).toBe('blank')
 
-    // 5. activeGoalId 清空
+    // 4. activeGoalId 清空
     expect(closed.activeGoalId).toBeNull()
     expect(closed.activeConversationId).toBeNull()
   })

@@ -1,21 +1,21 @@
 /** 空库的形状：新用户（或清空之后）打开时看到的那一份，见 emptyLearnStore。 */
 
 import type { LearnStore } from '../types'
+import { emptyMemoryStore } from '../memory'
 import { emptyDocs } from '../groups'
 import { emptySchedule } from '../schedule'
 
 export function emptyLearnStore(): LearnStore {
   return {
     version: 2,
-    nodes: [],
+    nodes: {},
     edges: [],
     goals: [],
     conversations: [],
-    exams: [],
     tmp: {},
     resources: {},
     // 记忆库：长期跨目标、工作按目标（见 learn/memory）；空库就是两边都空
-    memory: { long: [], work: {} },
+    memory: emptyMemoryStore(),
     activeGoalId: null,
     activeNodeId: null,
     activeConversationId: null,

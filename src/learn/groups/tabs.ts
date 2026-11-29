@@ -4,7 +4,7 @@ import type { DocView, LearnTab, TabRef } from '../types'
 import { closeTabs, isBlankTab, makeBlankTab, makeTab, reorderTabs, tabKey, type TabCloseMode } from '../tabs'
 import { groupOf, settle, withDocs, withGroup } from './core'
 import { findTab, focusedGroup, groupIdOfTab } from './focus'
-import { claimTab, dropTabs, goalTabsOf, ownerOfTab, refOwner, withOwners, withParked } from './goals'
+import { claimTab, goalTabsOf, ownerOfTab, refOwner, withOwners } from './goals'
 import { groupIdsOf, insertBeside, newId, replaceLeaf } from './layout'
 import type { DocGroup, DocLayout, DocWorkspace, SplitDir } from './types'
 
@@ -24,14 +24,13 @@ export function allTabs(docs: DocWorkspace): LearnTab[] {
 }
 
 /**
- * 工作区里所有仍被状态持有的页签：活动组 + 停靠场。
+ * 工作区里所有仍被状态持有的页签。
  *
- * `allTabs` 只代表当前布局里看得见/可恢复的实体；目标根大纲关闭后，关联页签会暂存在
- * `parkedTabs`。删除目标或强制关闭导师时必须两边一起清，否则这些页签会在以后重新打开大纲时
- * 被恢复出来，变成没有来源的文档。
+ * 页签组不再保留「关掉后缓存」的页签：组锚关闭时同组其它页签一并关闭，
+ * 下次打开从大纲 / 智能体入口重新加载。因此这里等同于当前布局里的页签。
  */
 export function allStoredTabs(docs: DocWorkspace): LearnTab[] {
-  return [allTabs(docs), ...Object.values(docs.parkedTabs ?? {})].flat()
+  return allTabs(docs)
 }
 
 /**
@@ -58,8 +57,8 @@ export function patchTab(docs: DocWorkspace, tabId: string, patch: Partial<Learn
   return hit ? settle(withDocs(docs, { groups })) : docs
 }
 
-/** 换掉某个页签指向的东西（笔记改名走它），连它在组里的激活项一起改名 */
-export function renameTabRef(docs: DocWorkspace, from: TabRef, to: TabRef): DocWorkspace {
+/** 把某个页签从一种 ref 换成另一种（新建文件保存成 local 这类真实形态变化；改名不走它） */
+export function retargetTabRef(docs: DocWorkspace, from: TabRef, to: TabRef): DocWorkspace {
   const fromId = tabKey(from)
   const toId = tabKey(to)
   if (fromId === toId) return docs
@@ -74,23 +73,13 @@ export function renameTabRef(docs: DocWorkspace, from: TabRef, to: TabRef): DocW
     }
   })
   if (!hit) return docs
-  /*
-   * 目标归属跟着页签 id 一起搬（见 goals）：笔记改名换的是页签身份，
-   * 但它服务的还是同一个目标——不搬的话它会变成「没登记过的页签」，
-   * 虽然 reconcileOwners 兜得回来（按 nodeId 现算），但那一刻它已经在栏上闪一下位置了。
-   */
   const owners = docs.tabOwners
   const tabOwners = owners
     ? Object.fromEntries(
-        Object.entries(owners).map(([owner, ids]) => [
-          owner,
-          ids.map((id) => (id === fromId ? toId : id)),
-        ]),
+        Object.entries(owners).map(([owner, ids]) => [owner, ids.map((id) => (id === fromId ? toId : id))]),
       )
     : undefined
-  return settle(
-    withDocs(docs, { groups, ...(tabOwners ? { tabOwners } : {}) }),
-  )
+  return settle(withDocs(docs, { groups, ...(tabOwners ? { tabOwners } : {}) }))
 }
 
 /**
@@ -295,16 +284,8 @@ export function closeIds(
     return { ...g, tabs, active }
   })
 
-  let parkedChanged = false
-  const parked: Record<string, LearnTab[]> = {}
-  for (const [goalId, tabs] of Object.entries(docs.parkedTabs ?? {})) {
-    const kept = tabs.filter((t) => !doomed.has(t.id))
-    if (kept.length !== tabs.length) parkedChanged = true
-    if (kept.length > 0) parked[goalId] = kept
-  }
-  if (!hit && !parkedChanged) return docs
-  const next = withDocs(docs, { groups })
-  return withParked(settle(next), Object.keys(parked).length > 0 ? parked : undefined)
+  if (!hit) return docs
+  return settle(withDocs(docs, { groups }))
 }
 
 /**
@@ -415,35 +396,7 @@ export function splitWith(
   )
 }
 
-/* ---------- 大纲页 = 组锚：卸载停靠与归队 ---------- */
-
-/**
- * 让某个目标**停靠中**的页签原样归队（见 DocWorkspace.parkedTabs）。
- *
- * 归队做的事：按停靠时的顺序逐枚开进焦点格（openInGroup 认得「已在别格开着」的，
- * 不会开出第二枚；空白页签会被第一枚真文档顶掉，见 openInGroup 的 shouldReplaceBlank）、
- * 归属重新登记回本目标名下、停靠场里的这一份清掉。**不动激活项**——落点回大纲
- * 是 openOutlineTab 的事（那边才知道大纲开在哪一格）。
- *
- * 没有停靠（组本来就没卸载）时原样返回同一个对象。
- */
-export function restoreParkedTabs(
-  docs: DocWorkspace,
-  goalId: string,
-  goalOfNode?: (nodeId: string) => string | null,
-): DocWorkspace {
-  const parked = docs.parkedTabs?.[goalId]
-  if (!parked || parked.length === 0) return docs
-  let next = docs
-  let owners = docs.tabOwners
-  for (const t of parked) {
-    next = openInGroup(next, next.focus, t.ref, t.createdAt, t.view, goalOfNode)
-    owners = claimTab(owners, goalId, tabKey(t.ref))
-  }
-  const rest = { ...(next.parkedTabs ?? {}) }
-  delete rest[goalId]
-  return withParked(withOwners(next, owners), Object.keys(rest).length > 0 ? rest : undefined)
-}
+/* ---------- 大纲页 = 组锚 ---------- */
 
 /**
  * 这枚大纲是不是**组锚**——它所属目标**根节点**的那一份。
@@ -451,13 +404,13 @@ export function restoreParkedTabs(
  * 「大纲是目标级的，一个目标只有一份」（根节点那一份，见 docs/learning.md），
  * 但侧栏每个节点都挂着大纲入口，打开的是那一支的「阶段大纲」——两种大纲页签都合法存在，
  * 只有**锚**的开关牵动整组：
- * - 开锚 = 整组归队（openAnchorOutline）；
- * - 关锚 = 整组卸载进停靠场（unloadAnchoredGroups）；
+ * - 开锚 = 只重新加载这份大纲，旧组页签按需再开（openAnchorOutline）；
+ * - 关锚 = 整组关闭，不留缓存（unloadAnchoredGroups）；
  * - 阶段大纲只是一枚普通页签，开关都不影响任何一组。
  *
  * 这条判据是被一串混乱倒逼出来的：「从别处打开文档 → 再打开其他大纲 → 关掉大纲，
  * 那份文档被弹走」——从前「凡是 outline 都算锚」，于是关掉**任何一个**节点的大纲，
- * 都会把该目标名下还开着的页签整组卷进停靠场，连刚打开的文档一起弹走。
+ * 都会把该目标名下还开着的页签整组卷走，连刚打开的文档一起弹走。
  *
  * 判据是「节点 → 目标」与「目标 → 根节点」两跳查表，两个查表函数都由调用方传进来
  * （纯函数层不认识 store）。
@@ -479,7 +432,7 @@ export function isAnchorOutline(
 
 /**
  * 开一枚**大纲页**（普通开法）：落进指定那一格、置前，并把它的归属当场登记
- * （查不到目标就不登记——节点刚被删的那个瞬间）。**不碰停靠场**：
+ * （查不到目标就不登记——节点刚被删的那个瞬间）。**不碰其它页签**：
  * 只有组锚才牵动整组，见 openAnchorOutline 与 isAnchorOutline。
  */
 export function openOutlineTab(
@@ -496,11 +449,8 @@ export function openOutlineTab(
 }
 
 /**
- * 开**组锚**（目标根节点的大纲页）：普通开法之上，把该目标名下沉睡在停靠场里的整组页签
- * 原样归队，落点回到大纲——「打开大纲时恢复」说的就是这一下。
- *
- * 只该拿目标根节点的大纲来调（见 isAnchorOutline）；阶段大纲走 openOutlineTab，
- * 开它不该把停靠的组拽回来。
+ * 开**组锚**（目标根节点的大纲页）。组关闭后不再保留其它页签缓存，
+ * 所以这里与普通大纲同一条开法：只把大纲本身打开，其它资源按需重新加载。
  */
 export function openAnchorOutline(
   docs: DocWorkspace,
@@ -509,25 +459,16 @@ export function openAnchorOutline(
   goalOfNode: (nodeId: string) => string | null,
   at: number,
 ): DocWorkspace {
-  const opened = openOutlineTab(docs, groupId, ref, goalOfNode, at)
-  const gid = (ref as { goalId?: string }).goalId ?? goalOfNode(ref.nodeId)
-  if (!gid) return opened
-  const restored = restoreParkedTabs(opened, gid, goalOfNode)
-  if (restored === opened) return opened
-  const home = groupIdOfTab(restored, tabKey(ref))
-  return home ? activateIn(restored, home, tabKey(ref)) : restored
+  return openOutlineTab(docs, groupId, ref, goalOfNode, at)
 }
 
 /**
  * 关页签之后的**组锚卸载**结算：这一批关掉的每一枚**锚**（isAnchorOutline），
- * 把该目标名下还活着的页签一并收进停靠场（页签对象原样保存，视图与创建时间都在），
- * 页签实体从格子里摘掉、归属从表里撤掉；等锚再开时原样归队
- * （openAnchorOutline → restoreParkedTabs）。
+ * 把该目标名下还开着的页签一并关闭——不留页签组缓存。下次再开大纲 / 智能体，
+ * 页面按需重新加载。
  *
  * `docs` 是**已经关完**的工作区（closeIn 之后的那一份），`beforeTabs` 是关之前布局顺序的
- * 全部页签——拿它找「这一批里被关掉的那几枚锚」。被关掉的若是阶段大纲，这里什么都不做：
- * 它只是普通页签。「关掉一枚别的大纲，别处的文档被弹走」正是旧判据（凡是 outline 都算锚）
- * 的事故现场。
+ * 全部页签——拿它找「这一批里被关掉的那几枚锚」。被关掉的若是阶段大纲，这里什么都不做。
  */
 export function unloadAnchoredGroups(
   docs: DocWorkspace,
@@ -537,25 +478,14 @@ export function unloadAnchoredGroups(
 ): DocWorkspace {
   const live = new Set(allTabs(docs).map((t) => t.id))
   let next = docs
-  let parkedNext: Record<string, LearnTab[]> | null = null
-  const parkedIds: string[] = []
   for (const dead of beforeTabs) {
     if (live.has(dead.id) || dead.ref.kind !== 'outline' || !isAnchorOutline(dead.ref, goalOfNode, rootOf)) continue
     const deadGoal = (dead.ref as { goalId?: string }).goalId ?? goalOfNode(dead.ref.nodeId)
     if (!deadGoal) continue
     const victims = goalTabsOf(next.tabOwners, allTabs(next), goalOfNode, deadGoal)
-    // 即使 victims 为空（该目标名下除根大纲外没有打开其他文档），也保留 dead 作为停靠场占位，
-    // 从而保证关掉大纲后，该目标依然留在 parkedTabs 缓存中，不会从 topbar 目标页签组列表中消失。
-    const toPark = victims.length > 0 ? victims : [dead]
-    parkedNext = { ...(parkedNext ?? docs.parkedTabs ?? {}), [deadGoal]: toPark }
-    for (const v of victims) parkedIds.push(v.id)
-    if (victims.length > 0) {
-      next = closeIds(next, victims.map((v) => v.id))
-    }
+    if (victims.length > 0) next = closeIds(next, victims.map((v) => v.id))
   }
-  if (!parkedIds.length && !parkedNext) return next
-  const owners = parkedIds.length > 0 ? dropTabs(next.tabOwners, parkedIds) : next.tabOwners
-  return withParked(withOwners(next, owners), parkedNext ?? undefined)
+  return next
 }
 
 /**
@@ -563,18 +493,17 @@ export function unloadAnchoredGroups(
  * 先把它对应的「组」立起来，文档再进门。
  *
  * 需求原文（教学文档）：「优化文档打开，如果教学文档不是从大纲打开的，那么打开时需要查看
- * 缓存中的 tab 组是否存在该教学文档对应的大纲。如果存在就将该 tab 组打开。如果不存在就
- * 先打开一个大纲创建 tab 组，然后再打开文档。」
+ * 是否已有该教学文档对应的大纲。如果存在就直接进门。如果不存在就先打开一个大纲创建 tab 组，
+ * 然后再打开文档。」
  * 需求原文（工作区内部文件）：「项目中的任何文件都是内部文件……只要打开其中一个文件
  * 就会打开关联的 tab 组。」——两者是同一条规矩，所以共用一个入口。
  *
  * 「对应的大纲」= 目标根节点那一份（大纲是目标级的，一个目标只有一份，见 docs/learning.md），
- * 「缓存中的 tab 组」由停靠场（DocWorkspace.parkedTabs）与本栏的组锚共同表达：
+ * 页签组关闭后不再保留缓存，所以只认**本栏此刻有没有这份大纲**：
  * - 大纲开着（任何一格）：组就在眼前——文档落进**它所在的那一格**并置前，
  *   「把该 tab 组打开」就是这一下（焦点跟着过去；那一格在分屏的另一半时也一样）；
- * - 大纲没开着：先 openAnchorOutline 把它开出来——那一下同时让停靠场里这一组页签归队
- *   （关锚 = 整组卸载，见 groups/types 的 parkedTabs），组因此是「原来那副样子」，
- *   然后文档再进门。
+ * - 大纲没开着：先 openAnchorOutline 把它开出来，再让文档进门；旧组里的其它页签
+ *   按需重新加载，不会随大纲一起复活。
  *
  * 从大纲里点进来（OutlineView 的 onOpenNode）也走这里：大纲就在焦点格、恒等落回原处，
  * 与改前一致——所以不必分辨来路，「不是从大纲打开的」那几条路（侧栏节点、面包屑、
@@ -660,7 +589,7 @@ export function openGroupedDoc(
  * 校验并同步所有目标的结构（outline）页签：
  * 1. 一个目标全局至多存在 1 枚大纲页签；若因历史遗留或并发开出多枚（例如根节点更新前后的两枚），强制去重保留 1 枚。
  * 2. 将保留的页签身份与 nodeId 对齐到当前最新的根节点（rootNodeId || goalId）。
- * 3. 关联的激活态（group.active）、tabOwners 以及 parkedTabs 同步迁移或清理。
+ * 3. 关联的激活态（group.active）与 tabOwners 同步迁移或清理；组缓存已取消。
  */
 export function syncGoalOutlineTabs(
   docs: DocWorkspace,
@@ -695,50 +624,7 @@ export function syncGoalOutlineTabs(
     }
 
     if (matches.length === 0) {
-      if (next.parkedTabs?.[goalId]) {
-        const parked = next.parkedTabs[goalId]
-        const parkedOutlines = parked.filter(
-          (t) =>
-            t.ref.kind === 'outline' &&
-            (t.ref.nodeId === goalId || (goal.rootNodeId ? t.ref.nodeId === goal.rootNodeId : false)),
-        )
-        if (parkedOutlines.length > 1) {
-          let kept = false
-          const cleanedParked = parked
-            .filter((t) => {
-              const isTargetOutline =
-                t.ref.kind === 'outline' &&
-                (t.ref.nodeId === goalId || (goal.rootNodeId ? t.ref.nodeId === goal.rootNodeId : false))
-              if (!isTargetOutline) return true
-              if (!kept) {
-                kept = true
-                return true
-              }
-              return false
-            })
-            .map((t) =>
-              t.ref.kind === 'outline' &&
-              (t.ref.nodeId === goalId || (goal.rootNodeId ? t.ref.nodeId === goal.rootNodeId : false))
-                ? { ...t, id: canonicalId, ref: canonicalRef }
-                : t,
-            )
-          next = withParked(next, { ...next.parkedTabs, [goalId]: cleanedParked })
-          changed = true
-        } else if (
-          parkedOutlines.length === 1 &&
-          (parkedOutlines[0].id !== canonicalId ||
-            (parkedOutlines[0].ref as { nodeId?: string }).nodeId !== canonicalNodeId)
-        ) {
-          const cleanedParked = parked.map((t) =>
-            t.ref.kind === 'outline' &&
-            (t.ref.nodeId === goalId || (goal.rootNodeId ? t.ref.nodeId === goal.rootNodeId : false))
-              ? { ...t, id: canonicalId, ref: canonicalRef }
-              : t,
-          )
-          next = withParked(next, { ...next.parkedTabs, [goalId]: cleanedParked })
-          changed = true
-        }
-      }
+      // 组关闭后不再保留页签缓存，锚不在场就没有可迁移的东西
       continue
     }
 
@@ -793,23 +679,7 @@ export function syncGoalOutlineTabs(
         }
       }
 
-      let nextParked = next.parkedTabs
-      if (nextParked?.[goalId]) {
-        let kept = false
-        const cleanedParked = nextParked[goalId]
-          .filter((t) => {
-            if (t.ref.kind !== 'outline') return true
-            if (!kept) {
-              kept = true
-              return true
-            }
-            return false
-          })
-          .map((t) => (t.ref.kind === 'outline' ? { ...t, id: canonicalId, ref: canonicalRef } : t))
-        nextParked = { ...nextParked, [goalId]: cleanedParked }
-      }
-
-      next = withOwners(withParked({ ...next, groups: nextGroups }, nextParked), nextOwners)
+      next = withOwners({ ...next, groups: nextGroups }, nextOwners)
     }
   }
 

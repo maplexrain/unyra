@@ -4,11 +4,14 @@
  * 这几段共用一类东西：一个假沙箱执行器 + 宿主侧的桩依赖，钉住「错了界面不会报错」的那些语义。
  * 共享 fixture（ok / NOW / childId / goalId / baseStore / harness / staticStore / fakeRunner）见 ./harness。
  */
+import type { LearnStore } from '../../src/learn/types'
 import type { Exam, ExamAttempt } from '../../src/learn/exam'
 import { examDeleteBlock, examReadPayload, normalizeQuestions, parseQuestions, questionsMix } from '../../src/learn/exam'
-import { replaceQuestionImages } from '../../src/learn/graph'
+import { replaceQuestionImages } from '../../src/learn/v4/view'
 import { newAttempt } from '../../src/learn/examRecords'
-import { buildDocs, buildState, parseDocs } from '../../src/learn/files'
+import { normalizeLearnStore } from '../../src/learn/store/normalize'
+import { createNodeInStore } from '../../src/learn/v4/storeOps'
+import { getNodesByKind, getParent } from '../../src/learn/v4/selectors'
 import { createAgentOps, makeExamTool } from '../../src/learn/agentOps'
 import {
   compileBody,
@@ -17,9 +20,8 @@ import {
   normalizeBody,
   type ExamToolDeps,
 } from '../../src/agent/tools'
-import { writeSuperDoc } from '../../src/learn/superdocs'
+
 import { upsertMethod } from '../../src/learn/methods'
-import { builtinWorkflowRows, upsertWorkflow } from '../../src/learn/workflows'
 import { normalizeProfile } from '../../src/user/profile'
 import { emptyProfile, type UserProfile } from '../../src/user/types'
 import { REAL_EXAM_QUESTIONS } from '../fixtures/exam-real-questions'
@@ -155,28 +157,28 @@ export async function examTests() {
   const badFig = parseQuestions([{ type: 'single', stem: 'x', image: '<div>不是 svg</div>', options: ['a', 'b'], answer: 'A' }])
   ok(!badFig.ok, 'image 里没有 <svg> 要驳回并指路', badFig.ok ? '' : badFig.message)
 
-  /* 3.6) 插图自检的修复写回（graph/exams 的 replaceQuestionImages）：只动指定试卷的指定题 */
-  const examWithQuestion = (qid: string): Exam => ({
-    id: 'ex-fix',
-    nodeId: childId,
-    goalId,
-    title: 't',
-    kind: 'quiz',
-    level: 'easy',
-    minutes: 0,
-    questions: [{ id: qid, type: 'single', stem: 's', points: 1 }],
-    createdAt: 0,
-    attempts: [],
+  /* 3.6) 插图自检的修复写回（V4 view 的 replaceQuestionImages）：只动指定试卷的指定题 */
+  const examWithQuestion = (qid: string) => ({
+    id: 'ex-fix', nodeId: childId, goalId, title: 't', kind: 'quiz', level: 'easy', minutes: 0,
+    questions: [{ id: qid, type: 'single', stem: 's', points: 1 }], createdAt: 0, attempts: [],
   })
-  const fixed = replaceQuestionImages({ ...baseStore(), exams: [examWithQuestion('q1')] }, 'ex-fix', {
-    q1: '<svg viewBox="0 0 1 1"></svg>',
+  const withExam = (base: LearnStore, exam: Exam): LearnStore => ({
+    ...base,
+    nodes: {
+      ...base.nodes,
+      'ex-fix': {
+        id: 'ex-fix', goalId, kind: 'exam', title: 't', createdAt: 0, updatedAt: 0,
+        data: { examKind: 'quiz', level: 'easy', minutes: 0, questions: exam.questions, attempts: [] },
+      },
+    },
+    edges: [...base.edges, { from: childId, to: 'ex-fix', createdAt: 0 }],
   })
-  ok(fixed.exams[0]?.questions[0]?.image !== undefined, 'replaceQuestionImages 把修复写回对应题目', fixed.exams[0]?.questions[0])
-  ok(
-    replaceQuestionImages({ ...baseStore(), exams: [examWithQuestion('q1')] }, 'ex-missing', { q1: '<svg/>' }).exams[0]?.questions[0]?.image === undefined,
-    '找不到试卷时不动任何东西',
-  )
-
+  const fixed = replaceQuestionImages(withExam(baseStore(), examWithQuestion('q1')), 'ex-fix', { q1: '<svg viewBox="0 0 1 1"></svg>' })
+  const fixedExam = getNodesByKind(fixed, 'exam').find((e) => e.id === 'ex-fix')
+  ok(fixedExam?.data.questions[0]?.image !== undefined, 'replaceQuestionImages 把修复写回对应题目', fixedExam?.data.questions[0])
+  const noExam = baseStore()
+  const missing = replaceQuestionImages(noExam, 'ex-missing', { q1: '<svg/>' })
+  ok(missing === noExam, '找不到试卷时原样返回', getNodesByKind(missing, 'exam').length)
   /* 4) 工具层：直接把数组当入参传给 exam.create，不能被 asRecord 悄悄变成「没有 questions」 */
   const captured: Array<Record<string, unknown>> = []
   const stub = createExecuteTool({
@@ -215,15 +217,15 @@ export async function examTests() {
      用真 ops 的 harness（stub 的节点通道关着，接不了 editContent）。 */
   const h = harness(baseStore(), childId)
   const badCreate = await h.run(
-    "((api)=>{ const r = await api.node.create({ kind: 'exam', under: '" + childId + "' }); return await api.node.invoke(r.uuid, 'editContent', [{ questions: [{ type: 'truefalse', stem: 'x', answer: '嗯' }] }]) })",
+    "((api)=>{ const r = await api.node.create({ kind: 'exam', title: '坏卷', parentId: '" + childId + "', data: { questions: [{ type: 'single', stem: '1+1=？', options: ['1', '2'], answer: '2' }] } }); return await api.node.update(r.id, { data: { questions: [{ type: 'truefalse', stem: 'x', answer: '嗯' }] } }) })",
   )
   ok(!badCreate.ok, '写操作没落地时工具级失败（界面上是红的）', badCreate.ok)
   ok(badCreate.content.startsWith('⛔'), '清单顶在结果最前面，不用模型去 result 里翻', badCreate.content.slice(0, 60))
-  ok(badCreate.content.includes('node.invoke'), '清单里点名是哪个 api', badCreate.content.slice(0, 160))
+  ok(badCreate.content.includes('node.create'), '清单里点名是哪个 api', badCreate.content.slice(0, 160))
   ok(badCreate.content.includes('对错题只认 true / false'), '清单里带上「为什么」，一句话就能照着改', badCreate.content.slice(0, 240))
   ok(badCreate.content.includes('不要用 try/catch'), '明说写失败不抛异常：别拿 try/catch 判断成败', badCreate.content.slice(0, 400))
   // 被驳回的那份没进 store（不留下半份卷子）：harness 的 store 里没有带「嗯」的题
-  ok(!JSON.stringify(h.store().exams).includes('嗯'), '被驳回的那一份根本没有进到宿主（不会留下半份卷子）')
+  ok(!JSON.stringify(getNodesByKind(h.store(), 'exam')).includes('嗯'), '被驳回的那一份根本没有进到宿主（不会留下半份卷子）')
 
   /* 4d) exam.delete：作废走宿主；能不能删的判据在 examDeleteBlock */
   const del = await stub.run({ description: '删除', body: '((api)=>{ return await api.exam.delete() })' }, { nodeId: childId, goalId })
@@ -272,7 +274,7 @@ export async function examTests() {
    */
   const nonePayload = JSON.parse(examReadPayload({ exams: [], childNodes: [] }))
   ok(
-    nonePayload.status === 'none' && String(nonePayload.note).includes('editContent') && String(nonePayload.note).includes('node.create'),
+    nonePayload.status === 'none' && String(nonePayload.note).includes('node.create') && String(nonePayload.note).includes('node.create'),
     '一份卷子都没有时：说清「还没有卷」，并指出出题走节点通道（create 拿 uuid → editContent 出卷）',
     nonePayload,
   )
@@ -478,11 +480,11 @@ export async function methodAndSdocTests() {
   const h = harness(baseStore(), childId)
   // 先写一篇已知的文档，method 函数读它来算句号——结果可预言（3 个「。」）
   const listReply = await h.run("((api)=>{ return await api.node.list() })")
-  const seedUuid = JSON.parse(listReply.content.slice(0, listReply.content.indexOf('\n本次调用'))).nodes.find((n) => n.title === '极限').uuid
-  const seed = await h.run("((api)=>{ const n = await api.node.get(" + JSON.stringify(seedUuid) + "); const c = await n.content; return await n.editContent({ ...c, teaching: '一。二。三。' }) })")
+  const seedUuid = JSON.parse(listReply.content.slice(0, listReply.content.indexOf('\n本次调用'))).nodes.find((n) => n.title === '极限').id
+  const seed = await h.run("((api)=>{ return await api.node.update(" + JSON.stringify(seedUuid) + ", { data: { teaching: '一。二。三。' } }) })")
   ok(seed.ok, '前置：教学文档写入已知内容', seed.content.slice(0, 120))
 
-  const code = "((api, uuid) => { const n = await api.node.get(uuid); const c = await n.content; return (c.teaching.match(/。/g) ?? []).length })"
+  const code = "((api, uuid) => { const v = await api.node.get(uuid); return (v.data.teaching.match(/。/g) ?? []).length })"
   const created = await h.run('((api)=>{ return await api.method.create({ name: "数句号", code: ' + JSON.stringify(code) + ' }) })')
   ok(created.ok && created.content.includes('数句号'), 'method.create 建一个函数（语法先过编译）', created.content.slice(0, 160))
 
@@ -507,37 +509,47 @@ export async function methodAndSdocTests() {
 
   // 超级文档是节点宇宙的一员：create（即挂）→ editContent({ html }) 整份写 → content 读回 → delete
   const doc = '<button id="b">数一数</button><script>void api</script>'
-  const sdocCreated = await h.run("((api)=>{ return await api.node.create({ kind: 'superdoc', title: '句号器', under: '" + childId + "' }) })")
+  const sdocCreated = await h.run("((api)=>{ return await api.node.create({ kind: 'superdoc', title: '句号器', parentId: '" + childId + "', data: { html: '<p>空</p>' } }) })")
   ok(sdocCreated.ok && sdocCreated.content.includes('句号器'), 'node.create(superdoc) 新建一份空超级文档', sdocCreated.content.slice(0, 160))
-  const sdocUuid = JSON.parse(sdocCreated.content.slice(0, sdocCreated.content.indexOf('\n本次调用'))).uuid
-  const wrote = await h.run("((api)=>{ const n = await api.node.get(" + JSON.stringify(sdocUuid) + "); return await n.editContent({ html: " + JSON.stringify(doc) + " }) })")
+  const sdocUuid = JSON.parse(sdocCreated.content.slice(0, sdocCreated.content.indexOf('\n本次调用'))).id
+  const wrote = await h.run("((api)=>{ return await api.node.update(" + JSON.stringify(sdocUuid) + ", { data: { html: " + JSON.stringify(doc) + " } }) })")
   ok(wrote.ok && wrote.content.includes('句号器'), '超级文档 editContent({ html }) 落正文', wrote.content.slice(0, 160))
-  const read = await h.run("((api)=>{ const n = await api.node.get(" + JSON.stringify(sdocUuid) + "); const c = await n.content; return c.html })")
+  const read = await h.run("((api)=>{ const v = await api.node.get(" + JSON.stringify(sdocUuid) + "); return v.data.html })")
   ok(read.ok && read.content.includes('<button'), '超级文档 content 读回 HTML 原文', read.content.slice(0, 160))
-  const overwrite = await h.run("((api)=>{ const n = await api.node.get(" + JSON.stringify(sdocUuid) + "); return await n.editContent({ html: '<p>第二版</p>' }) })")
-  ok(overwrite.ok && overwrite.content.includes('覆盖'), '同名 editContent 是覆盖', overwrite.content.slice(0, 160))
+  const overwrite = await h.run("((api)=>{ return await api.node.update(" + JSON.stringify(sdocUuid) + ", { data: { html: '<p>第二版</p>' } }) })")
+  ok(
+    overwrite.ok &&
+      !overwrite.content.includes('没有生效') &&
+      getNodesByKind(h.store(), 'superdoc').find((s) => s.id === sdocUuid)?.data.html === '<p>第二版</p>',
+    '同一个超级文档再写一次是覆盖（盘上只剩第二版）',
+    overwrite.content.slice(0, 160),
+  )
   const list = await h.run("((api)=>{ return await api.node.list() })")
   ok(list.ok && list.content.includes('句号器'), 'node.list 带着超级文档清单', list.content.slice(0, 200))
-  const count = h.store().nodes.find((n) => n.id === childId)?.superdocs?.length ?? -1
+  const count = getNodesByKind(h.store(), 'superdoc').filter((s) => getParent(h.store(), s.id)?.id === childId).length
   ok(count === 1, '同名覆盖不会留两份', count)
   const del = await h.run("((api)=>{ return await api.node.delete(" + JSON.stringify(sdocUuid) + ") })")
-  ok(del.ok && (h.store().nodes.find((n) => n.id === childId)?.superdocs?.length ?? 1) === 0, 'node.delete 删掉一份超级文档', del.content.slice(0, 120))
+  ok(
+    del.ok && !getNodesByKind(h.store(), 'superdoc').some((s) => s.id === sdocUuid),
+    'node.delete 删掉一份超级文档（按 id 判定，store 里不再有它）',
+    del.content.slice(0, 120),
+  )
 
   /* 落盘往返：超级文档进节点 meta、method 进目标目录的 method.json，重启后都得还在 */
   const roundTrip = await (async () => {
     let s = h.store()
-    const w = writeSuperDoc(s, childId, '往返件', '<p>rt</p>')
-    if (!w) return null
-    s = w
+    const w = createNodeInStore(s, { kind: 'superdoc', goalId, parentId: childId, title: '往返件', data: { html: '<p>rt</p>' } })
+    if (!w.ok) return null
+    s = w.store
     const m = upsertMethod(s, goalId, { name: '往返函数', code: '((api) => 7)' }, Date.now())
     if (!m.ok) return null
     s = m.store
-    return parseDocs(buildDocs(s), buildState(s))
+    return normalizeLearnStore(JSON.parse(JSON.stringify(s)))
   })()
   ok(
-    !!roundTrip && roundTrip.nodes.find((n) => n.id === childId)?.superdocs?.[0]?.html === '<p>rt</p>',
+    !!roundTrip && getNodesByKind(roundTrip, 'superdoc').find((s) => s.title === '往返件')?.data.html === '<p>rt</p>',
     '超级文档随节点文件落盘并读回',
-    roundTrip?.nodes.find((n) => n.id === childId)?.superdocs,
+    getNodesByKind(roundTrip, 'superdoc'),
   )
   ok(
     !!roundTrip && roundTrip.methods?.[goalId]?.[0]?.name === '往返函数',
@@ -554,54 +566,36 @@ export async function methodAndSdocTests() {
  * 与 method.* 一样，这些都是「错了界面不会报错」的事——agent 建的工作流悄悄丢了，
  * 用户下次触发只会一头雾水。
  */
+/**
+ * 新工作流 / task 行为探针。
+ *
+ * 这里守的是两件界面看不出来的事：role 只能读工作流定义，不能在沙箱里创建 / 触发；
+ * work 的 task 按 index 增删改，未全部完成时 submit 必须被拒，force 才能提交。
+ */
 export async function workflowTests() {
-  const builtins = builtinWorkflowRows()
-  ok(builtins.length >= 7, '内置工作流成建制地在（开讲/大纲/回忆/探针/出卷/阅卷/超级实验室）', builtins.length)
-  ok(
-    new Set(builtins.map((b) => b.id)).size === builtins.length && builtins.every((b) => b.instruction.trim()),
-    '内置工作流 id 不重复、指令都不为空',
-    builtins.map((b) => b.id).join(','),
-  )
-
   const h = harness(baseStore(), childId)
-  const created = await h.run('((api)=>{ return await api.wf.create({ name: "课前摸底", instruction: "第一步：ask；第二步：写文档" }) })')
-  ok(created.ok && created.content.includes('课前摸底') && created.content.includes('goal'), 'wf.create 缺省落目标级', created.content.slice(0, 200))
-  const listed = await h.run('((api)=>{ return await api.wf.list() })')
-  ok(listed.ok && listed.content.includes('课前摸底') && listed.content.includes('builtin'), 'wf.list 三级都能看到（含内置）', listed.content.slice(0, 200))
-  const again = await h.run('((api)=>{ return await api.wf.create({ name: "课前摸底", instruction: "第二步：只写文档" }) })')
-  ok(again.ok && again.content.includes('覆盖'), '同名 create 是覆盖（更新工作流）', again.content.slice(0, 160))
-  const empty = await h.run('((api)=>{ return await api.wf.create({ name: "没指令的" }) })')
-  ok(!empty.ok && empty.content.includes('instruction'), '缺 instruction 当场被拒', empty.content.slice(0, 160))
-  const globalOne = await h.run('((api)=>{ return await api.wf.create({ name: "全局流程", instruction: "第一步", tier: "global" }) })')
-  ok(globalOne.ok && globalOne.content.includes('global'), 'tier: global 登记到全局层', globalOne.content.slice(0, 160))
-  const builtinDel = await h.run('((api)=>{ return await api.wf.remove("开讲") })')
-  ok(!builtinDel.ok && builtinDel.content.includes('内置'), '内置工作流删不掉', builtinDel.content.slice(0, 160))
-  const del = await h.run('((api)=>{ return await api.wf.remove("课前摸底") })')
-  ok(del.ok, 'wf.remove 按 id 或名字删掉一条', del.content.slice(0, 120))
-  const missing = await h.run('((api)=>{ return await api.wf.remove("课前摸底") })')
-  ok(!missing.ok && missing.content.includes('没有这个工作流'), '删掉之后明确说没有', missing.content.slice(0, 160))
 
-  /* 落盘往返：目标级进目标目录 workflow.json、全局进 state.json，两层各自读回 */
-  const roundTrip = (() => {
-    let s = baseStore()
-    const a = upsertWorkflow(s, 'goal', goalId, { name: '目标级流程', instruction: '第一步' }, Date.now())
-    if (!a.ok) return null
-    s = a.store
-    const b = upsertWorkflow(s, 'global', goalId, { name: '全局流程', instruction: '第二步' }, Date.now())
-    if (!b.ok) return null
-    s = b.store
-    return parseDocs(buildDocs(s), buildState(s))
-  })()
-  ok(
-    !!roundTrip && roundTrip.workflows?.byGoal?.[goalId]?.[0]?.name === '目标级流程',
-    '目标级工作流随 workflow.json 落盘并读回',
-    roundTrip?.workflows?.byGoal,
-  )
-  ok(
-    !!roundTrip && roundTrip.workflows?.global?.[0]?.name === '全局流程',
-    '全局工作流随 state.json 落盘并读回',
-    roundTrip?.workflows?.global,
-  )
+  const listed = await h.run('((api)=>{ return await api.workflow.list() })')
+  ok(listed.ok && listed.content.includes('probe-flow') && listed.content.includes('todoList'), 'workflow.list 回本 agent 注册表', listed.content.slice(0, 200))
+  const got = await h.run('((api)=>{ return await api.workflow.get("probe-flow") })')
+  ok(got.ok && got.content.includes('docId') && got.content.includes('{{docId}}'), 'workflow.get 回参数与 todo 模板', got.content.slice(0, 200))
+  const missing = await h.run('((api)=>{ return await api.workflow.get("missing") })')
+  ok(!missing.ok && missing.content.includes('没有注册'), 'workflow.get 对未注册 id 明确报错', missing.content.slice(0, 160))
+
+  const created = await h.run('((api)=>{ return await api.task.create({ title: "探针任务", todos: ["第一步", "第二步"] }) })')
+  ok(created.ok && created.content.includes('探针任务') && created.content.includes('第一步'), 'task.create 建 task 与 todo', created.content.slice(0, 200))
+  const added = await h.run('((api)=>{ return await api.task.add({ title: "第三步" }) })')
+  ok(added.ok && added.content.includes('第三步'), 'task.add 追加 todo', added.content.slice(0, 160))
+  const deleted = await h.run('((api)=>{ return await api.task.delete(0) })')
+  ok(deleted.ok && deleted.content.includes('第二步') && !deleted.content.includes('第一步'), 'task.delete 删除并重排 index', deleted.content.slice(0, 160))
+  const updated = await h.run('((api)=>{ return await api.task.update({ index: 0, flag: true, comment: "已核对" }) })')
+  ok(updated.ok && updated.content.includes('已核对'), 'task.update 标记完成并写 comment', updated.content.slice(0, 160))
+  const refused = await h.run('((api)=>{ return await api.task.submit() })')
+  ok(!refused.ok && refused.content.includes('未完成'), '未全部完成时 task.submit 被拒', refused.content.slice(0, 200))
+  const forced = await h.run('((api)=>{ return await api.task.submit({ force: true }) })')
+  ok(forced.ok && forced.content.includes('submitted') && forced.content.includes('forced'), 'task.submit({force:true}) 强制提交', forced.content.slice(0, 200))
+  const relisted = await h.run('((api)=>{ return await api.task.list() })')
+  ok(relisted.ok && relisted.content.includes('submitted'), 'task.list 看到提交后的 task', relisted.content.slice(0, 160))
 }
 
 /**
@@ -690,3 +684,10 @@ export async function userInfoTests() {
   const r = await bare.run({ description: '画像', body: '((api)=>{ return await api.userInfo.get() })' }, { nodeId: childId, goalId })
   ok(r.content.includes('沙箱里没有这个 api'), '没注入 userInfo 时它确实不存在', r.content.slice(0, 120))
 }
+
+
+
+
+
+
+

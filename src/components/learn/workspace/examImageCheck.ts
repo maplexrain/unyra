@@ -12,7 +12,7 @@ import { chatCompleteWith } from '../../../ai/client'
 import { resolveGlobal, supportsImage } from '../../../ai/settings'
 import type { ChatContentPart, ChatMessage } from '../../../ai/types'
 import { sanitizeExamSvg, type ExamQuestion } from '../../../learn/exam'
-import { replaceQuestionImages } from '../../../learn/graph'
+import { replaceQuestionImages } from '../../../learn/v4/view'
 import { t } from '../../../i18n'
 import type { ExamToolHost } from './examTools'
 

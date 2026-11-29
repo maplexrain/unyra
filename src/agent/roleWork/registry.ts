@@ -10,6 +10,7 @@ import type { AgentProfileId } from '../agentProfile'
 import type { ChannelAsk, ChannelMessage, ChannelPeer, Conversation, ConversationMessage, WorkSession, WorkStatus } from '../types'
 import { normalizeAskForm } from '../sandbox/askForm'
 import { normalizeDelivery } from '../delivery'
+import { normalizeWorkTask } from '../work/task'
 import { splitChatText } from '../../lib/chatText'
 
 /** 旧 subagent 数据（只在迁移时读，旧结构已从类型面移除） */
@@ -130,6 +131,7 @@ export function normalizeWork(raw: unknown, roleId: AgentProfileId, conversation
   const messages = Array.isArray(w.messages) ? w.messages.map(normalizeMessage).filter((m): m is ConversationMessage => !!m) : []
   const status = STATUSES.includes(w.status as WorkStatus) ? (w.status as WorkStatus) : 'idle'
   const delivery = normalizeDelivery(w.delivery)
+  const task = normalizeWorkTask(w.task)
   return {
     id: w.id,
     name,
@@ -142,6 +144,7 @@ export function normalizeWork(raw: unknown, roleId: AgentProfileId, conversation
     runtimeMs: typeof w.runtimeMs === 'number' ? w.runtimeMs : 0,
     systemPrompt: typeof w.systemPrompt === 'string' ? w.systemPrompt : '',
     messages,
+    ...(task ? { task } : {}),
     ...(w.lastDelivery ? { lastDelivery: w.lastDelivery } : {}),
     ...(delivery ? { delivery } : {}),
     ...(w.lastIssue ? { lastIssue: w.lastIssue } : {}),

@@ -4,6 +4,7 @@
  */
 import { Palette } from 'lucide-react'
 import type { LearnStore } from '../../../learn/types'
+import { nodeById } from '../../../learn/v4/view'
 import { t } from '../../../i18n'
 import { TINT_PALETTE, type TintSwatch } from './mindmapTint'
 
@@ -25,7 +26,7 @@ export function TintMenu({
   onSet: (nodeId: string, tint: string | null) => void
   onClose: () => void
 }) {
-  const node = store.nodes.find((n) => n.id === state.id)
+  const node = nodeById(store, state.id)
   const current = node?.tint ?? 'default'
   // 菜单尺寸（夹到视口里用）：宽 8 格 + 内边距
   const W = 208

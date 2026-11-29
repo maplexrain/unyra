@@ -168,11 +168,9 @@ describe('真 Worker 协议：编排回执不得含不可克隆值', () => {
       '(async (api) => {' +
         ' const listing = await api.node.list();' +
         ' const first = (listing.nodes || [])[0];' +
-        ' const n = await api.node.get(first.uuid);' +
-        ' const content = await n.content;' +
-        ' const help = await n.help();' +
-        ' const ports = await n.getPortData();' +
-        ' return { listing, node: n, content, help, ports }' +
+        ' const view = await api.node.get(first.id);' +
+        ' const help = await api.node.help(first.kind);' +
+        ' return { listing, view, help }' +
         '})',
     )
     if (proto.leaks.length) console.log('[leak]', JSON.stringify(proto.leaks, null, 1))
@@ -216,5 +214,36 @@ describe('真 Worker 协议：编排回执不得含不可克隆值', () => {
     const done = await proto.run('(async (api) => { const x = await api.node.list(); return x.nodes.length })')
     expect(done.ok).toBe(true)
     expect(done.value).toBeGreaterThan(0)
+  })
+})
+
+describe('role 工作流只读面的真实装配', () => {
+  it('createAgentOps 会把 workflow 透传到 buildApi，而不是只在 execute 的 options 里存在', async () => {
+    let s = baseStore() as LearnStore
+    const first = s.nodes[0]
+    const def = {
+      id: 'probe-flow',
+      name: '探针工作流',
+      description: '只读面接线',
+      params: [{ name: 'docId', description: '文档 id' }],
+      todoList: ['读取 {{docId}}'],
+    }
+    const ops = createAgentOps({
+      getLatest: () => s,
+      set: (n: LearnStore) => {
+        s = n
+      },
+      nodeId: () => first.id,
+      goalId: () => s.goals[0].id,
+      workflow: {
+        list: () => [def],
+        get: (id: string) => (id === def.id ? def : null),
+      },
+    })
+    const { api } = buildApi(ops as unknown as SandboxOptions)
+    const workflow = api.workflow as { list: () => unknown; get: (id: string) => unknown }
+    expect(workflow, 'workflow 组没装进沙箱').toBeTruthy()
+    expect(await workflow.list()).toEqual({ ok: true, workflows: [def] })
+    expect(await workflow.get(def.id)).toEqual({ ok: true, workflow: def })
   })
 })

@@ -61,19 +61,19 @@ export function isMediaFile(name: string): boolean {
  */
 export function tabKey(ref: TabRef): string {
   if (ref.kind === 'teach') return 't:' + ref.nodeId
-  if (ref.kind === 'note') return 'n:' + ref.nodeId + ':' + ref.note
-  if (ref.kind === 'super') return 's:' + ref.nodeId + ':' + ref.name
-  if (ref.kind === 'exam') return 'e:' + ref.examId + ':' + ref.attemptId
+  if (ref.kind === 'note') return 'n:' + ref.nodeId
+  if (ref.kind === 'super') return 's:' + ref.nodeId
+  if (ref.kind === 'exam') return 'e:' + ref.nodeId + ':' + (ref.attemptId ?? '')
   if (ref.kind === 'outline') return 'o:' + ref.nodeId
-  // 大纲导读：认大纲成员（附身 = 宿主文档 id，游离 = 实体 id）——同一份大纲只有一枚导读页签
-  if (ref.kind === 'guide') return 'g:' + ref.outlineId
+  // 大纲导读：认大纲节点——同一份大纲只有一枚导读页签
+  if (ref.kind === 'guide') return 'g:' + ref.nodeId
   // 工作区内部文件：节点 + 「相对工作区目录」的路径段（目录改名不影响它，见 types 的 ws 分支）
   if (ref.kind === 'ws') return 'ws:' + ref.nodeId + ':' + ref.seg
   // 网页按**开签那一刻生成的 key**（而不是网址）认身份：同一个网址可以开两枚，起始页也不冲突
   if (ref.kind === 'web') return ref.fileNodeId ? 'w:fn:' + ref.fileNodeId : 'w:' + ref.key
   // 视频学习（实验）同样全局只有一份：顶栏那颗按钮点多少次都是切回同一枚，
   // 上一次解析到哪个视频还留在页签里
-  if (ref.kind === 'video') return ref.videoNodeId ? 'vn:' + ref.videoNodeId : ref.videoId ? 'v:' + ref.videoId : 'v:new'
+  if (ref.kind === 'video') return ref.nodeId ? 'vn:' + ref.nodeId : ref.videoId ? 'v:' + ref.videoId : 'v:new'
   // 插件文档全局一份：设置里的入口点多少次都是切回同一页
   if (ref.kind === 'pluginDoc') return 'p:plugin-doc'
   if (ref.kind === 'sponsors') return 'p:sponsors'
@@ -83,7 +83,7 @@ export function tabKey(ref: TabRef): string {
   if (ref.kind === 'settings') return 'set:settings'
   if (ref.kind === 'user') return 'usr:user'
   if (ref.kind === 'terminal') return ref.termId ? 'term:' + ref.termId : 'term:terminal'
-  if (ref.kind === 'classroom') return 'c:' + ref.classroomId
+  if (ref.kind === 'classroom') return 'c:' + ref.nodeId
   if (ref.kind === 'usage') return 'u:usage'
   // 日程表全局只有一份：从顶栏 tip、提醒弹层还是设置里打开，都是切到同一枚页签
   if (ref.kind === 'schedule') return 'sc:schedule'
@@ -177,17 +177,19 @@ export function isBlankTab(tab: LearnTab): boolean {
 
 /** 页签挂在哪个节点上；本地文件、网页、守卫、报告、设置与用量页都不属于任何节点（工作区内部文件挂在它的节点上） */
 export function tabNodeId(ref: TabRef): string | null {
-  // 大纲导读：附身（没带 goalId）认宿主文档，跟着文档的目标组走；游离大纲的导读是公共页签
-  if (ref.kind === 'guide') return ref.goalId ? null : ref.outlineId
+  // 大纲导读跟着大纲节点走；游离大纲的导读也认这个节点
+  if (ref.kind === 'guide' || ref.kind === 'outline') return ref.nodeId
+  // 视频节点页签跟着节点走；只带 videoId 的视频库资源不挂节点
+  if (ref.kind === 'video') return ref.nodeId ?? null
+  // 课堂页签跟着课堂节点走
+  if (ref.kind === 'classroom') return ref.nodeId
   return ref.kind === 'local' ||
     ref.kind === 'web' ||
-    ref.kind === 'video' ||
     ref.kind === 'pluginDoc' ||
     ref.kind === 'sponsors' ||
     ref.kind === 'vim' ||
     ref.kind === 'settings' ||
     ref.kind === 'user' ||
-    ref.kind === 'classroom' ||
     ref.kind === 'terminal' ||
     ref.kind === 'usage' ||
     ref.kind === 'schedule' ||
@@ -216,6 +218,7 @@ export function tabIdNodeId(id: string): string | null {
     !id.startsWith('n:') &&
     !id.startsWith('s:') &&
     !id.startsWith('o:') &&
+    !id.startsWith('g:') &&
     !id.startsWith('ws:')
   )
     return null
@@ -243,12 +246,12 @@ function rawTabTitle(
   goalTitle?: (goalId: string) => string | undefined,
 ): string {
   if (ref.kind === 'teach') return nodeTitle(ref.nodeId) ?? t('已删除的节点')
-  if (ref.kind === 'note') return ref.note
-  if (ref.kind === 'super') return ref.name
-  if (ref.kind === 'exam') return examTitle?.(ref.examId, ref.attemptId) ?? t('试卷副本')
+  if (ref.kind === 'note') return nodeTitle(ref.nodeId) ?? t('已删除的笔记')
+  if (ref.kind === 'super') return nodeTitle(ref.nodeId) ?? t('已删除的超级文档')
+  if (ref.kind === 'exam') return examTitle?.(ref.nodeId, ref.attemptId ?? '') ?? t('试卷副本')
   if (ref.kind === 'outline') return (nodeTitle(ref.nodeId) ?? goalTitle?.(ref.nodeId) ?? t('已删除的节点')) + t(' · 结构')
   // 大纲导读：附身大纲用宿主文档的标题；游离大纲（或文档已不在）就只叫「大纲导读」
-  if (ref.kind === 'guide') return (nodeTitle(ref.outlineId) ?? t('大纲导读')) + t(' · 导读')
+  if (ref.kind === 'guide') return (nodeTitle(ref.nodeId) ?? t('大纲导读')) + t(' · 导读')
   if (ref.kind === 'web') {
     // 页面的真标题是活信息（见 types 的 WebTabMeta），这里只能兜底出域名；起始页没有域名
     if (!ref.url) return t('新网页页签')
@@ -260,8 +263,8 @@ function rawTabTitle(
   }
   // 视频学习（实验）页签：解析到的视频标题活在页签内容里，栏上统一叫这一个名字
   if (ref.kind === 'video') {
-    if (ref.videoNodeId && videoTitle) {
-      const tVal = videoTitle(ref.videoNodeId)
+    if (ref.nodeId && videoTitle) {
+      const tVal = videoTitle(ref.nodeId)
       if (tVal) return tVal
     }
     return ref.videoId ? (videoTitle?.(ref.videoId) ?? t('视频学习')) : t('视频学习')

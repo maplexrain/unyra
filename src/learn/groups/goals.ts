@@ -52,14 +52,14 @@ export function refOwner(ref: TabRef, goalOfNode: (nodeId: string) => string | n
     // 页签组」时导读孤零零挂着不跟组关）。游离大纲自带 goalId（没挂目标的兜回公共）；
     // 附身大纲的 outlineId 是宿主文档（节点）id，按节点的目标归组
     case 'guide':
-      return ref.goalId || goalOfNode(ref.outlineId) || PUBLIC_OWNER
+      return ref.goalId || goalOfNode(ref.nodeId) || PUBLIC_OWNER
     // 记忆页签本身就是「一枚目标一份」的（见 tabs 的 `m:` + goalId），归属直接照抄
     case 'mind':
       return ref.goalId
     case 'agentTeam':
       return ref.goalId ?? PUBLIC_OWNER
     // 绑定到目标的视频页签（视频节点建立的绑定，ref.goalId 在打开时解析写入）：
-    // 跟着那个目标的组走——切走收起、锚大纲关闭时整组（含它）进停靠场。
+    // 跟着那个目标的组走——切走收起、锚大纲关闭时整组（含它）一起关闭。
     // 没绑定的视频是公共页签（不挂任何目标）
     case 'video':
     case 'web':
@@ -299,11 +299,11 @@ export function withOwners(docs: DocWorkspace, owners: TabOwners | undefined): D
 }
 
 /**
- * 目标名下**还开着**的页签（卸载一组时收拢用）。
+ * 目标名下**还开着**的页签（关闭整组时收拢用）。
  *
  * 判据与 refOwner 同源：登记在本目标名下的照表收，没登记过但按页签现算得出是它的
  * 也收（某个入口绕过了 claimTab 时，卸载不该把它漏在格子里）。
- * 传进来的 `tabs` 已是布局顺序（见 allTabs），收出来的顺序就是它——归队时按原顺序开回。
+ * 传进来的 `tabs` 已是布局顺序（见 allTabs），收出来的顺序就是它。
  */
 export function goalTabsOf(
   owners: TabOwners | undefined,
@@ -317,22 +317,4 @@ export function goalTabsOf(
     if (known === goalId || (known === null && refOwner(tab.ref, goalOfNode) === goalId)) out.push(tab)
   }
   return out
-}
-
-/**
- * 工作区上带着**停靠场**的新一份（不可变更新，`DocWorkspace.parkedTabs` 是可选字段）。
- *
- * 显式传 `undefined` 时把字段抹掉（回到「没有这张表」的旧形态）——
- * 与 withOwners 同一条规矩：归一化时不希望一个空对象被写进 state.json。
- */
-export function withParked(
-  docs: DocWorkspace,
-  parked: Record<string, LearnTab[]> | undefined,
-): DocWorkspace {
-  if (!parked || Object.keys(parked).length === 0) {
-    if (docs.parkedTabs === undefined) return docs
-    const { parkedTabs: _drop, ...rest } = docs
-    return rest
-  }
-  return { ...docs, parkedTabs: parked }
 }

@@ -1,17 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useZenMode } from '../../../learn/zen'
 import { t } from '../../../i18n'
 
 /**
- * 纯净阅读模式下挂载在正文直接容器（.doc-measure）内部的可拖拽虚线边框。
+ * 正文直接容器（.doc-measure）内部的可拖拽虚线边框：纯净阅读与非纯净模式都可用。
  *
  * 位于满宽溢出滚动容器（overflow-y-auto）内部，边框跟随正文列自适应延伸；
  * 左右两边均可拖拽并镜像对称调整正文列宽度。
- * 拖拽过程直接修改 CSS 变量 `--zen-width` 并更新悬浮指示 HUD，不触发 React 重渲染，保证 60fps 丝滑跟手。
+ * 宽度上限是**容器宽的 100% - 400px**：两侧各留约 200px，给文档外那列竖排划词菜单落脚，
+ * 否则菜单会压到正文上。拖拽时直接改 CSS 变量 `--zen-width` 并更新 HUD，不触发 React 重渲染。
  */
 export default function ZenResizeHandles() {
-  const isZen = useZenMode()
   const [dragging, setDragging] = useState(false)
   const [hudWidth, setHudWidth] = useState(1000)
   const hudRef = useRef<HTMLSpanElement | null>(null)
@@ -20,29 +19,35 @@ export default function ZenResizeHandles() {
     startX: number
     startWidth: number
     currentWidth: number
+    maxWidth: number
+    minWidth: number
   } | null>(null)
 
   const onPointerDown = useCallback((e: React.PointerEvent, side: 'left' | 'right') => {
     e.preventDefault()
     e.stopPropagation()
 
-    const rawVal = getComputedStyle(document.documentElement).getPropertyValue('--zen-width')
-    let currentW = parseInt(rawVal, 10)
-    if (!Number.isFinite(currentW) || currentW < 480) {
-      try {
-        const saved = localStorage.getItem('moji:zen-width')
-        if (saved) currentW = parseInt(saved, 10)
-      } catch {}
-    }
-    if (!Number.isFinite(currentW) || currentW < 480) currentW = 1000
+    const measure = (e.currentTarget as HTMLElement).parentElement
+    const container = measure?.parentElement
+    if (!measure || !container) return
+
+    // 以正文列的实际渲染宽度为起点：非纯净模式下它可能还停在默认的 1000px 上限，
+    // 而不是上次拖出来的 --zen-width。
+    const startWidth = Math.round(measure.getBoundingClientRect().width)
+    const maxWidth = Math.max(1, container.clientWidth - 400)
+    const minWidth = Math.min(480, maxWidth)
+    // 第一次拖动才让“用户定过的宽度”接管排版；在那之前非纯净模式保持默认最大宽度。
+    document.documentElement.dataset.docResized = 'true'
 
     dragRef.current = {
       side,
       startX: e.clientX,
-      startWidth: currentW,
-      currentWidth: currentW,
+      startWidth,
+      currentWidth: startWidth,
+      maxWidth,
+      minWidth,
     }
-    setHudWidth(currentW)
+    setHudWidth(startWidth)
     setDragging(true)
   }, [])
 
@@ -64,8 +69,10 @@ export default function ZenResizeHandles() {
 
       const delta = e.clientX - state.startX
       const mult = state.side === 'right' ? 2 : -2
-      const maxW = Math.max(480, window.innerWidth - 32)
-      pendingWidth = Math.min(maxW, Math.max(480, Math.round(state.startWidth + delta * mult)))
+      pendingWidth = Math.min(
+        state.maxWidth,
+        Math.max(state.minWidth, Math.round(state.startWidth + delta * mult)),
+      )
       state.currentWidth = pendingWidth
 
       // HUD 实时更新文本，无需等待
@@ -118,8 +125,6 @@ export default function ZenResizeHandles() {
     }
   }, [dragging])
 
-  if (!isZen) return null
-
   return (
     <>
       {/* 左侧可拖拽虚线手柄 */}
@@ -154,7 +159,7 @@ export default function ZenResizeHandles() {
           <>
             <div className="fixed inset-0 z-[99] cursor-ew-resize select-none" />
             <div className="pointer-events-none fixed bottom-10 left-1/2 -translate-x-1/2 z-[100] flex items-center gap-2 rounded-lg border border-line-strong bg-card/95 px-3 py-1.5 shadow-[0_8px_24px_rgba(31,27,23,0.18)] text-[12px] tabular-nums text-ink-strong backdrop-blur-xs">
-              <span className="text-ink-faint">{t('纯净阅读宽度')}</span>
+              <span className="text-ink-faint">{t('阅读宽度')}</span>
               <span ref={hudRef} className="font-semibold text-seal">
                 {hudWidth}px
               </span>

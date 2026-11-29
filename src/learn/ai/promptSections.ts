@@ -8,7 +8,7 @@
  * 2. **这里是挂目标角色与自由对话系统提示词的唯一装配来源**：运行期的 buildFreeChatSystem /
  *    buildTeacherSystem / buildVoiceSystem 都把这里的分段按 '\n\n' 拼回去，设置页的预览
  *    直接展示同一份分段——预览与真正发出的提示词不会再各说各话。
- * 3. role 的顺序（用户定稿）：执行基座（共同前缀 + 固定组 API）→ 角色分工（身份、
+ * 3. role 的顺序（用户定稿）：执行基座（共同前缀 + 固定工具速查）→ 角色分工（身份、
  *    专属分工、可委派 work 能力）→ 附加提示词。role 只拿「沟通 + 调度」信息；排版、
  *    领域语法、工作流规程、领域纪律都归 work，由 `workSystem` 装配。
  */
@@ -16,7 +16,7 @@
 import { type AgentVoice } from '../../agent/agentProfile'
 import { AGENT_COMMON_GUIDE } from './agentCommonGuide'
 import { ALL_AGENTS_COMMON_PREFIX, SHARED_AGENT_PREFIX } from './agentSharedPrefix'
-import { apiPromptPartsFor, workDelegationSectionFor } from './apiPromptSections'
+import { ROLE_TOOL_CAPABILITIES_GUIDE, workDelegationSectionFor } from './apiPromptSections'
 import { FREE_CHAT_API_SECTION, FREE_CHAT_BOUNDARY, FREE_CHAT_IDENTITY } from './freeChatCopy'
 import { ROLE_COMPACTION_GUIDE, ROLE_CHANNEL_GUIDE, ROLE_WORK_GUIDE } from './roleWorkGuide'
 import { voiceCopyOf } from './voiceCopy'
@@ -107,13 +107,10 @@ export function joinPromptSections(sections: PromptSection[]): string {
   return sections.map((s) => s.content).join('\n\n')
 }
 
-/** role 层的两段：执行基座（共同前缀 + 固定 API）与角色分工（定位 / 分工 / 可委派能力） */
+/** role 层的两段：执行基座（共同前缀 + 固定工具速查）与角色分工（定位 / 分工 / 可委派能力） */
 function roleSections(voice: AgentVoice): PromptSection[] {
-  const parts = apiPromptPartsFor(voice)
   const copy = voiceCopyOf(voice)
-  const base = [SHARED_AGENT_PREFIX, parts.fixed ? promptBlock('tool_capabilities', parts.fixed) : '']
-    .filter(Boolean)
-    .join('\n\n')
+  const base = [SHARED_AGENT_PREFIX, promptBlock('tool_capabilities', ROLE_TOOL_CAPABILITIES_GUIDE)].join('\n\n')
   return [
     {
       id: `${voice}-base`,

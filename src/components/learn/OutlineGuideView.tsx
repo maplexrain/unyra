@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react'
 import type { LearnStore } from '../../learn/types'
-import { outlineByMember } from '../../learn/outline'
+import { outlineByMember } from '../../learn/v4/view'
 import { renderNoteGfm } from '../../lib/markdown'
 import MarkdownView from '../MarkdownView'
 import { t } from '../../i18n'

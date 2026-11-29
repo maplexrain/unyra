@@ -24,9 +24,12 @@ import { AskBubble } from './AskBubble'
 import { ChannelAttachments, ChannelExtraBlock } from './ChannelExtras'
 import { ChannelQuoteChip, quoteInfoOf, stripChannelQuoteBlock } from './ChannelQuoteChip'
 import { DeliveryBlock } from './DeliveryBlock'
+import { stripDeliveryManifest } from '../../../agent/delivery'
 import { MessageMediaGrid } from './MessageMedia'
 import { isVideoFile } from './messageMediaLayout'
 import { useRecentWindow } from './useRecentWindow'
+import { groupAgentMessages } from './messageStack'
+import { MessageCardStack } from './MessageCardStack'
 import { latestWorkAnchors, type WorkInlineSource } from '../../../lib/workInline'
 import type { AgentTeamMode } from '../../learn/agent-team/conversationList'
 
@@ -215,6 +218,118 @@ export function RoleChatView({
     return peerName(m.to, t('群聊'))
   }
 
+  const renderMessageRow = (m: ChannelMessage, stacked = false) => {
+    const mine = m.kind === 'user' && m.direction === 'in'
+    const bubbleBg = mine ? 'bg-bubble-user text-ink-strong' : 'bg-bubble-agent text-ink ring-1 ring-line/50'
+    const hasMedia = Boolean(
+      m.attachments?.images?.length || (m.attachments?.files ?? []).some((f) => isVideoFile(f)),
+    )
+    const bubbleVisible = Boolean(m.text.trim() || hasMedia || m.delivery || m.quoteMessageId)
+    const bubble = m.ask ? (
+      <AskBubble
+        ask={m.ask}
+        actorName={nameOf(m)}
+        onSubmit={onAskSubmit ? (answers) => onAskSubmit(m.ask!.id, answers) : undefined}
+        onCancel={onAskCancel ? () => onAskCancel(m.ask!.id) : undefined}
+        onExpire={onAskExpire ? () => onAskExpire(m.ask!.id) : undefined}
+        onHover={onAskHover ? (hovering) => onAskHover(m.ask!.id, hovering) : undefined}
+      />
+    ) : bubbleVisible ? (
+      <div
+        data-role-bubble
+        className={
+          (stacked
+            ? 'relative max-w-full break-words text-[13px] leading-relaxed '
+            : 'relative max-w-full break-words rounded-lg px-3.5 py-2.5 text-[13px] leading-relaxed ' +
+              bubbleBg +
+              (mine ? ' rounded-tr-sm' : ' rounded-tl-sm')) +
+          (quoteFlashId === m.id ? ' moji-msg-flash' : '')
+        }
+      >
+        {stacked ? null : (
+          <span
+            aria-hidden="true"
+            className={
+              'absolute top-2.5 h-2.5 w-2.5 rotate-45 ' +
+              (mine ? 'bg-bubble-user -right-1' : 'bg-bubble-agent -left-1')
+            }
+          />
+        )}
+        {m.quoteMessageId ? (
+          <ChannelQuoteChip
+            quoteId={m.quoteMessageId}
+            info={(() => {
+              const quoted = channelById.get(m.quoteMessageId!)
+              return quoted ? quoteInfoOf(quoted) : undefined
+            })()}
+            onJump={jumpToQuote}
+          />
+        ) : null}
+        <BubbleBody
+          text={m.delivery ? stripDeliveryManifest(m.quoteMessageId ? stripChannelQuoteBlock(m.text) : m.text) : m.quoteMessageId ? stripChannelQuoteBlock(m.text) : m.text}
+          names={mentionNames}
+          labels={{ 用户: userName }}
+          tone={mine ? 'user' : 'agent'}
+          work={work}
+          messageId={m.id}
+          workAnchorByKey={workAnchors}
+        />
+        <MessageMediaGrid images={m.attachments?.images} files={m.attachments?.files} />
+        {m.delivery ? <DeliveryBlock delivery={m.delivery} onOpenFile={onOpenFile} goalId={m.goalId} /> : null}
+      </div>
+    ) : null
+
+    if (stacked) {
+      return (
+        <div key={m.id} data-message-id={m.id} className="min-w-0">
+          {bubble}
+          <ChannelAttachments message={m} onOpenFile={onOpenFile} />
+          <ChannelExtraBlock extra={m.extra} names={mentionNames} />
+        </div>
+      )
+    }
+
+    return (
+      <div
+        key={m.id}
+        data-message-id={m.id}
+        className={'flex items-start gap-2.5 ' + (mine ? 'flex-row-reverse' : '')}
+      >
+        {avatarOf(m)}
+        <div className={'min-w-0 max-w-[450px] ' + (mine ? 'flex flex-col items-end' : 'flex flex-col items-start')}>
+          <div className="mb-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 px-1 text-[10.5px]">
+            <span className={'font-semibold ' + nameClassOf(m)}>{nameOf(m)}</span>
+            {!mine && typeof agentRunning === 'boolean' ? (
+              <span
+                data-agent-status={agentRunning ? 'running' : 'idle'}
+                className={'inline-flex items-center gap-1 ' + (agentRunning ? 'text-seal' : 'text-ink-faint')}
+              >
+                <span
+                  aria-hidden="true"
+                  className={
+                    'h-1.5 w-1.5 rounded-full ' +
+                    (agentRunning ? 'animate-pulse bg-seal' : 'bg-ink-faint/45')
+                  }
+                />
+                {agentRunning ? t('工作中') : t('空闲')}
+              </span>
+            ) : null}
+            <span className="text-ink-faint">
+              {new Date(m.ts).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}
+            </span>
+            <span className="text-ink-faint/80" title={t('收件人')}>
+              {'>'} {recipientOf(m)}
+            </span>
+            {m.auto ? <span className="text-amber-600">{t('自动')}</span> : null}
+          </div>
+          {bubble}
+          <ChannelAttachments message={m} onOpenFile={onOpenFile} />
+          <ChannelExtraBlock extra={m.extra} names={mentionNames} />
+        </div>
+      </div>
+    )
+  }
+
   if (!visible.length) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-ink-faint">
@@ -236,24 +351,26 @@ export function RoleChatView({
             </div>
           ) : null}
           <div ref={sentinelRef} aria-hidden="true" className="h-px w-full" />
-          {visible.map((m) => {
-            const mine = m.kind === 'user' && m.direction === 'in'
-            const bubbleBg = mine ? 'bg-bubble-user text-ink-strong' : 'bg-bubble-agent text-ink ring-1 ring-line/50'
-            const hasMedia = Boolean(
-              m.attachments?.images?.length || (m.attachments?.files ?? []).some((f) => isVideoFile(f)),
-            )
-            const bubbleVisible = Boolean(m.text.trim() || hasMedia || m.delivery || m.quoteMessageId)
+          {groupAgentMessages(visible).map((group) => {
+            if (group.kind === 'single') return renderMessageRow(group.message)
+            const first = group.messages[0]
+            const firstTime = new Date(first.ts).toLocaleTimeString('zh-CN', {
+              hour: '2-digit',
+              minute: '2-digit',
+            })
+            const lastTime = new Date(group.messages[group.messages.length - 1].ts).toLocaleTimeString('zh-CN', {
+              hour: '2-digit',
+              minute: '2-digit',
+            })
             return (
-              <div
-                key={m.id}
-                data-message-id={m.id}
-                className={'flex items-start gap-2.5 ' + (mine ? 'flex-row-reverse' : '')}
-              >
-                {avatarOf(m)}
-                <div className={'min-w-0 max-w-[450px] ' + (mine ? 'flex flex-col items-end' : 'flex flex-col items-start')}>
-                  <div className="mb-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 px-1 text-[10.5px]">
-                    <span className={'font-semibold ' + nameClassOf(m)}>{nameOf(m)}</span>
-                    {!mine && typeof agentRunning === 'boolean' ? (
+              <MessageCardStack
+                key={group.key}
+                focusId={quoteFlashId}
+                leading={avatarOf(first)}
+                heading={
+                  <div className="mb-2 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 px-1 text-[10.5px]">
+                    <span className={'font-semibold ' + nameClassOf(first)}>{nameOf(first)}</span>
+                    {typeof agentRunning === 'boolean' ? (
                       <span
                         data-agent-status={agentRunning ? 'running' : 'idle'}
                         className={'inline-flex items-center gap-1 ' + (agentRunning ? 'text-seal' : 'text-ink-faint')}
@@ -261,80 +378,25 @@ export function RoleChatView({
                         <span
                           aria-hidden="true"
                           className={
-                            'h-1.5 w-1.5 rounded-full ' + (agentRunning ? 'animate-pulse bg-seal' : 'bg-ink-faint/45')
+                            'h-1.5 w-1.5 rounded-full ' +
+                            (agentRunning ? 'animate-pulse bg-seal' : 'bg-ink-faint/45')
                           }
                         />
                         {agentRunning ? t('工作中') : t('空闲')}
                       </span>
                     ) : null}
-                    <span className="text-ink-faint">
-                      {new Date(m.ts).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}
+                    <span className="tabular-nums text-ink-faint">
+                      {firstTime === lastTime ? firstTime : `${firstTime}–${lastTime}`}
                     </span>
-                    <span className="text-ink-faint/80" title={t('收件人')}>
-                      {'>'} {recipientOf(m)}
-                    </span>
-                    {m.auto ? <span className="text-amber-600">{t('自动')}</span> : null}
                   </div>
-                  {m.ask ? (
-                    <AskBubble
-                      ask={m.ask}
-                      actorName={nameOf(m)}
-                      onSubmit={onAskSubmit ? (answers) => onAskSubmit(m.ask!.id, answers) : undefined}
-                      onCancel={onAskCancel ? () => onAskCancel(m.ask!.id) : undefined}
-                      onExpire={onAskExpire ? () => onAskExpire(m.ask!.id) : undefined}
-                      onHover={onAskHover ? (hovering) => onAskHover(m.ask!.id, hovering) : undefined}
-                    />
-                  ) : bubbleVisible ? (
-                    <div
-                      data-role-bubble
-                      className={
-                        'relative max-w-full break-words rounded-lg px-3.5 py-2.5 text-[13px] leading-relaxed ' +
-                        bubbleBg +
-                        (mine ? ' rounded-tr-sm' : ' rounded-tl-sm') +
-                        (quoteFlashId === m.id ? ' moji-msg-flash' : '')
-                      }
-                    >
-                      <span
-                        aria-hidden="true"
-                        className={
-                          'absolute top-2.5 h-2.5 w-2.5 rotate-45 ' +
-                          (mine ? 'bg-bubble-user -right-1' : 'bg-bubble-agent -left-1')
-                        }
-                      />
-                      {m.quoteMessageId ? (
-                        <ChannelQuoteChip
-                          quoteId={m.quoteMessageId}
-                          info={(() => {
-                            const quoted = channelById.get(m.quoteMessageId!)
-                            return quoted ? quoteInfoOf(quoted) : undefined
-                          })()}
-                          onJump={jumpToQuote}
-                        />
-                      ) : null}
-                      <BubbleBody
-                        text={m.quoteMessageId ? stripChannelQuoteBlock(m.text) : m.text}
-                        names={mentionNames}
-                        labels={{ 用户: userName }}
-                        tone={mine ? 'user' : 'agent'}
-                        work={work}
-                        messageId={m.id}
-                        workAnchorByKey={workAnchors}
-                      />
-                      {/* 图片 / 视频嵌在气泡内侧底部；其余文件挂在气泡外底侧 */}
-                      <MessageMediaGrid
-                        images={m.attachments?.images}
-                        files={m.attachments?.files}
-                      />
-                      {/* 交付账嵌在气泡内侧底部，不再单独长成一个“交付气泡” */}
-                      {m.delivery ? (
-                        <DeliveryBlock delivery={m.delivery} onOpenFile={onOpenFile} goalId={m.goalId} />
-                      ) : null}
-                    </div>
-                  ) : null}
-                  <ChannelAttachments message={m} onOpenFile={onOpenFile} />
-                  <ChannelExtraBlock extra={m.extra} names={mentionNames} />
-                </div>
-              </div>
+                }
+                items={group.messages.map((m) => ({
+                  id: m.id,
+                  title: m.title,
+                  timeLabel: new Date(m.ts).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }),
+                  node: renderMessageRow(m, true),
+                }))}
+              />
             )
           })}
         </>

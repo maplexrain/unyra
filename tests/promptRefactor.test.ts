@@ -91,7 +91,7 @@ describe('协作文案不重复工具参数签名', () => {
 
 describe('work 提示词语义分区', () => {
   for (const role of VOICES) {
-    it(role + ' work 按基座 / 角色 / 工具 / 流程 / 纪律分区', () => {
+    it(role + ' work 按基座 / 角色 / 工具 / 纪律分区（不再注入工作流规程）', () => {
       const text = buildWorkSystem(role)
       for (const tag of [
         'role',
@@ -100,11 +100,11 @@ describe('work 提示词语义分区', () => {
         'delivery_rules',
         'work_role',
         'tool_capabilities',
-        'workflow_procedures',
       ]) {
         expect(text).toContain('<' + tag + '>')
         expect(text).toContain('</' + tag + '>')
       }
+      expect(text).not.toContain('<workflow_procedures>')
     })
   }
 })

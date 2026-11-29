@@ -9,7 +9,8 @@
 
 import { useCallback, useState } from 'react'
 import type { LearnStore } from '../../../learn/types'
-import { resolveProjectRoot, sortProjectEntries } from '../../../learn/projects'
+import { resolveProjectRoot, sortProjectEntries } from '../../../learn/v4/projectView'
+import { getNodeOfKind } from '../../../learn/v4/selectors'
 import { native } from '../../../lib/native'
 import { t } from '../../../i18n'
 import { SLOT_ROW } from './structureView'
@@ -78,9 +79,10 @@ export function useProjectTrees({ store }: ProjectTreesDeps) {
   /** 读一个目录进缓存（roots 只随本次调用走：授权边界 = 这枚节点此刻声明的根） */
   const loadProjDir = useCallback(
     async (uuid: string, dirPath: string) => {
-      const entity = (store.projects ?? []).find((p) => p.id === uuid)
-      if (!entity) return
-      const root = resolveProjectRoot(store, entity)
+      const rec = getNodeOfKind(store, uuid, 'project')
+      if (!rec) return
+      const entity = { ...rec.data, id: rec.id, title: rec.title, goalId: rec.goalId }
+      const root = resolveProjectRoot(store, entity as never)
       setProjTrees((m) => {
         const cur = m[uuid]?.[dirPath]
         return { ...m, [uuid]: { ...m[uuid], [dirPath]: cur?.entries ? { ...cur, loading: true } : { loading: true, entries: [] } } }

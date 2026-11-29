@@ -8,7 +8,8 @@ import PinyinModule from 'pinyin-match'
 import type { LearnStore, TabRef } from '../learn/types'
 import { focusedGroup, focusedTab, visibleTabs } from '../learn/groups'
 import { isBlankTab, tabTitle, tabTrail } from '../learn/tabs'
-import { nodeById } from '../learn/graph'
+import { nodeById } from '../learn/v4/view'
+import { getNode } from '../learn/v4/selectors'
 import { t } from '../i18n'
 
 const PinyinMatch: { match: (input: string, keys: string) => [number, number] | false } =
@@ -111,8 +112,10 @@ export function buildSideTargets(params: BuildSideTargetsParams): VimSideTarget[
   const nodeLabelOf = (id: string) => nodeById(store, id)?.title ?? ''
   const titleOfNode = (id: string) => nodeById(store, id)?.title
   const goalLabelOf = (gid: string) => goalTitleMap.get(gid) ?? ''
-  const videoTitleOf = (vid: string) =>
-    store.videoNodes?.find((vn) => vn.id === vid)?.title ?? store.videos?.find((v) => v.id === vid)?.title
+  const videoTitleOf = (vid: string) => {
+    const rec = getNode(store, vid)
+    return rec?.kind === 'video' ? rec.title : store.videos?.find((v) => v.id === vid)?.title
+  }
 
   for (const group of store.docArea.groups) {
     for (const tab of group.tabs) {
@@ -295,8 +298,10 @@ export function buildFixSideTargets(params: BuildFixSideTargetsParams): VimSideT
   const nodeLabelOf = (id: string) => nodeById(store, id)?.title ?? ''
   const titleOfNode = (id: string) => nodeById(store, id)?.title
   const goalLabelOf = (gid: string) => goalTitleMap.get(gid) ?? ''
-  const videoTitleOf = (vid: string) =>
-    store.videoNodes?.find((vn) => vn.id === vid)?.title ?? store.videos?.find((v) => v.id === vid)?.title
+  const videoTitleOf = (vid: string) => {
+    const rec = getNode(store, vid)
+    return rec?.kind === 'video' ? rec.title : store.videos?.find((v) => v.id === vid)?.title
+  }
 
   for (const group of store.docArea.groups) {
     const groupVisible = visibleTabs(group.tabs, store.docArea.tabOwners, store.activeGoalId)

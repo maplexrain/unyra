@@ -12,14 +12,14 @@ import {
   clampZoom,
   CARD_H,
   EDGE_STYLES,
-  GRAPH_KIND_LABEL,
   cardWidthOf,
   type EdgeStyle,
 } from '../../../learn/structure'
-import type { GNodeKind } from '../../../learn/nodeKinds'
+import type { NodeKind } from '../../../learn/v4/types'
+import { kindLabel } from '../../../learn/v4/registry'
 import { t } from '../../../i18n'
 import { ICON_STROKE, PALETTE } from './canvasTypes'
-import { KIND_BADGE } from './structureView'
+import { badgeOf } from './structureView'
 
 /**
  * palette 行的图标：全部 24×24、描边 2、圆角端点——与 lucide 同一套笔画语言
@@ -27,7 +27,7 @@ import { KIND_BADGE } from './structureView'
  * 文档=带折角与行线的纸、大纲=圆点列表、笔记=折角便签、试卷=带勾的夹板、
  * 超级文档=闪光。
  */
-export function KindIcon({ kind, size = 16 }: { kind: GNodeKind; size?: number }) {
+export function KindIcon({ kind, size = 16 }: { kind: NodeKind; size?: number }) {
   const common = {
     width: size,
     height: size,
@@ -181,8 +181,8 @@ export function CanvasControls({
   camera: { x: number; y: number; zoom: number }
   cameraRef: RefObject<{ x: number; y: number; zoom: number }>
   setCameraSync: (next: { x: number; y: number; zoom: number }) => void
-  cards: Array<{ uuid: string; kind: GNodeKind; x: number; y: number }>
-  height: (c: { uuid: string; kind: GNodeKind }) => number
+  cards: Array<{ uuid: string; kind: NodeKind; x: number; y: number }>
+  height: (c: { uuid: string; kind: NodeKind }) => number
   view: { width: number; height: number }
   edgeStyle: EdgeStyle
   saved: StructureMap | undefined
@@ -300,13 +300,13 @@ export function CanvasPalette({ paletteRef }: { paletteRef: RefObject<HTMLDivEle
           className="group/palette-item relative flex h-10 w-10 cursor-grab items-center justify-center rounded-xl border border-line/70 bg-paper/70 transition-all hover:scale-105 hover:border-seal/40 hover:bg-seal/[0.06] active:cursor-grabbing shadow-2xs"
         >
           {/* 色签用卡片徽章的同一套配色：只显示图标 */}
-          <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${KIND_BADGE[kind]}`}>
+          <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${badgeOf(kind)}`}>
             <KindIcon kind={kind} size={18} />
           </span>
 
           {/* 仅在鼠标经过节点项时向下弹出 tip 显示节点类型 */}
           <span className="pointer-events-none absolute left-1/2 top-full z-30 mt-2.5 -translate-x-1/2 whitespace-nowrap rounded-lg border border-line bg-card px-2.5 py-1 text-[11.5px] font-medium text-ink shadow-md opacity-0 transition-opacity duration-150 group-hover/palette-item:opacity-100">
-            {t(GRAPH_KIND_LABEL[kind])}
+            {t(kindLabel(kind))}
           </span>
         </div>
       ))}
@@ -336,16 +336,17 @@ export function CanvasTrash({ trashRef, overTrash }: { trashRef: RefObject<HTMLD
 }
 
 /** 从列表拖出来时跟着指针的那张卡（宽度跟着落地后的种类走：项目卡本来就宽一截） */
-export function CanvasPaletteGhost({ paletteKind, paletteAt }: { paletteKind: GNodeKind; paletteAt: { x: number; y: number } }) {
+export function CanvasPaletteGhost({ paletteKind, paletteAt }: { paletteKind: NodeKind; paletteAt: { x: number; y: number } }) {
   return (
     <div
       className="pointer-events-none fixed z-50 flex items-center gap-1.5 rounded-xl border border-seal/40 bg-card/95 px-3 py-2 text-[12px] text-ink shadow-lg"
       style={{ left: paletteAt.x - cardWidthOf(paletteKind) / 2, top: paletteAt.y - CARD_H / 2, width: cardWidthOf(paletteKind), height: CARD_H }}
     >
-      <span className={`rounded px-1.5 py-[1px] text-[10px] font-semibold ${KIND_BADGE[paletteKind]}`}>
-        {t(GRAPH_KIND_LABEL[paletteKind])}
+      <span className={`rounded px-1.5 py-[1px] text-[10px] font-semibold ${badgeOf(paletteKind)}`}>
+        {t(kindLabel(paletteKind))}
       </span>
       <span className="text-ink-soft">{t('松手放下')}</span>
     </div>
   )
 }
+

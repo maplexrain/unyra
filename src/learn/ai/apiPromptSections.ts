@@ -9,9 +9,9 @@
  */
 
 import { SANDBOX_API_CATALOG } from '../../agent/apiCatalog'
-import { AGENT_API_PLANES, FIXED_API_PLANE, WORK_API_PLANES, WORK_FIXED_PLANE, type AgentProfileId, type AgentVoice } from '../../agent/agentProfile'
+import { WORK_API_PLANES, WORK_FIXED_PLANE, type AgentProfileId } from '../../agent/agentProfile'
 import { renderSplitApiDocumentation } from '../../agent/sandbox/apiPromptDoc'
-import { apiDocKeysFor, workApiDocKeysFor, NODE_PATH_NOTE } from './agentSharedPrefix'
+import { workApiDocKeysFor, NODE_PATH_NOTE } from './agentSharedPrefix'
 import { CHIP_DELIVERY_GUIDE, DELIVERY_LEDGER_GUIDE } from './guides'
 
 export interface ApiPromptParts {
@@ -21,21 +21,29 @@ export interface ApiPromptParts {
   variable: string
 }
 
-/** 按 role 的固定面拼出 api 提示词（领域面不再进 role prompt） */
-export function apiPromptPartsFor(voice: AgentVoice): ApiPromptParts {
-  const allow = apiDocKeysFor(voice)
-  const doc = renderSplitApiDocumentation(allow, FIXED_API_PLANE, { variableConcise: true })
-  const holds = (group: string): boolean => AGENT_API_PLANES[voice].groups.includes(group)
-
-  const tail: string[] = []
-  if (holds('node')) tail.push(NODE_PATH_NOTE)
-  if (holds('chip')) tail.push(CHIP_DELIVERY_GUIDE)
-  else if (holds('delivery')) tail.push('交付登记纪律：\n' + DELIVERY_LEDGER_GUIDE)
-
-  const tailText = tail.join('\n\n')
-  if (doc.variable) return { fixed: doc.fixed, variable: doc.variable + (tailText ? '\n\n' + tailText : '') }
-  return { fixed: tailText ? doc.fixed + '\n\n' + tailText : doc.fixed, variable: '' }
-}
+/** role 层固定工具速查：所有 role 的 API 面一致，参数细节一律 __help 现查 */
+export const ROLE_TOOL_CAPABILITIES_GUIDE = [
+  '### 沙箱 API 速查（完整参数用 `api.<组>.<api>.__help()` 现查）',
+  '- **顶层控制（`api.<name>`）**：',
+  '  - `help()`：API 总览',
+  '  - `ask({ title?, questions })`：弹结构化表单并阻塞至用户作答',
+  '  - `compact({ summary, tasks? })`：提交上下文交接摘要',
+  '  - `fetch(url | { url } | urls[], { maxChars? })`：抓网页转 Markdown（`web.fetch` 别名）',
+  '  - `see(url | "moji:static/<uuid>" | 本地路径 | base64 | { url?, base64?, mime?, name? } | { pdf?, page?, name? })`：看图或 PDF 指定页（附入下一步）',
+  '- **`api.tmp`（节点临时变量）**：`set({ key, value, ttlMs? })` / `get(key)` / `has(key)` / `del(key)` / `list()` / `clear()`',
+  '- **`api.delivery`（交付登记）**：`submit({ files?, sources? })`',
+  '- **`api.web`（联网）**：`fetch(url | { url })`（抓网页转 Markdown）；`search({ query, count?, need_content? } | query, opts?)`（联网搜索）',
+  '- **`api.agent`（名录）**：`list()`（列已注册智能体）',
+  '- **`api.workflow`（只读工作流）**：`list()` / `get(id)`（只看本 agent 注册的参数与 todo 模板，不能执行）',
+  '- **`api.node`（数据树，**本会话只读**）**：`list()`（看当前目标的结构）/ `get(id | path)`（读节点与内容）；创建 / 修改 / 删除节点不对 role 开放，需要改树就派给 work',
+  '- **`api.work`（工作会话）**：`list()` / `status(id)` / `create({ name? })` / `send({ id, text?, messageId?, workflow? })` / `stop(id)` / `kill(id)`；id 才是寻址键，name 只用于显示',
+  '- **`api.chat`（通道对话）**：`send({ channel, to?, cc?, mention?, text, title?, messageId?, deliveryFrom?, attachments?, extra?, silent? })`',
+  '',
+  '### 交付登记纪律',
+  '- **必填项**：新增/修改/删除的文件逐条进 `files`，实际引用来源逐条进 `sources`（`title` + `http(s)` URL）；只登文件不登来源视为未交付，无交付物勿调。界面底部按条展示，`text` 不必复述。',
+  '- **路径格式**：`files[].path` 写**数据树节点路径原样**（如 `微积分/极限`）或**带扩展名的工作区路径**，严禁自拼 `/教学` `/讲义` 后缀（拼错无法打开）。',
+  '- **账的粒度**：role 账按当前一轮；work 的交付随 `host.send({ delivery })` 一并回传，转发 `deliveryFrom` 拿到的是整份累计快照。',
+].join('\n')
 
 /** work 层的 api 两段：固定组 host/tmp/web + 按 role 派生的非固定组 */
 export function workApiPromptPartsFor(role: AgentProfileId): ApiPromptParts {
@@ -78,7 +86,7 @@ export function workDelegationSectionFor(role: AgentProfileId): string {
     .join('\n')
 
   return [
-    '### work 能做什么（只能委派，role 自己调不到）',
+    '### work 能做什么（除 `node.list / node.get` 外只能委派，role 自己调不到）',
     '',
     '你的 work 沙箱按分工持有：',
     '',
@@ -86,7 +94,7 @@ export function workDelegationSectionFor(role: AgentProfileId): string {
     '',
     '方法由 work 用 `api.<组>.__help()` 现查；你只判断该不该派、派给哪个 work。',
     '',
-    '**这些领域 api 不在 role 的沙箱里**：role 只有 `tmp / web / work / chat / agent / delivery` + 顶层 `see / fetch / ask / compact` + `help`；固定联网走 `api.web.*` / `api.fetch`，其他领域**直接调用领域方法会被判「没有这个 api」**，只能 `api.work.create` / `api.work.send` 派，不能直接调。work 再用 `api.host.send` 交回。',
+    '**这些领域 api 不在 role 的沙箱里**：role 只有 `tmp / web / work / chat / agent / delivery` + `node.list / node.get`（只读）+ 顶层 `see / fetch / ask / compact` + `help`；固定联网走 `api.web.*` / `api.fetch`，其他领域**直接调用领域方法会被判「没有这个 api」**，只能 `api.work.create` / `api.work.send` 派，不能直接调。work 再用 `api.host.send` 交回。',
   ]
     .filter((part) => part !== '')
     .join('\n')

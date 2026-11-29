@@ -59,10 +59,14 @@ export interface Appearance {
   /** 全局 UI 字体大小系数，1 = 原大小 */
   uiFontScale?: number
   /**
-   * **左侧资源管理器**的宽度（px），默认 280（见 EXPLORER_WIDTH_DEFAULT）。
-   * 与右侧那一栏同一个做法：拉它的右边线改，松手写进设置；窄屏下不生效（那时它是抽屉）。
+   * **全局浮动资源管理器**的宽度（px），默认 400（见 EXPLORER_WIDTH_DEFAULT）。
+   * 它不占布局，是一个可拖动、可缩放的浮窗；拉右边缘改宽，松手写进设置。
    */
   explorerWidth: number
+  /** 浮动资源管理器的高度，单位 vh：30 ~ 70，默认 60（见 EXPLORER_HEIGHT_*） */
+  explorerHeight: number
+  /** 浮动资源管理器上次拖动后的左上角（px）；空 = 默认贴右侧 */
+  explorerPos?: { x: number; y: number } | null
   /**
    * 右侧那一栏的宽度（px），默认 600（见 AGENT_WIDTH_DEFAULT）。可以拉着把手改
    * （见 LearnWorkspace 的拖拽把手），所以跟主题、字号一样属于用户级设置。
@@ -114,7 +118,16 @@ export interface Appearance {
   textStrokeColor?: string
   /** 文字描边厚度（px，范围 0.0 - 1.0） */
   textStrokeWidth?: number
+  /** 消息气泡牌堆的 3D 纵深强度（0.4 - 1.6×） */
+  cardStackDepth?: number
+  /** 翻牌弹性手感 */
+  cardStackFeel?: CardStackFeel
+  /** 翻牌轨迹：弧线插底 / 纵深掀翻 / 扇形叠牌 */
+  cardStackMotion?: CardStackMotion
 }
+
+export type CardStackFeel = 'soft' | 'crisp' | 'bouncy'
+export type CardStackMotion = 'arc' | 'peel' | 'fan'
 
 /** 全部主题取值，顺序即设置页的展示顺序：跟随系统、基础两套、浅色扩展、深色扩展 */
 export const THEME_MODES: ThemeMode[] = [
@@ -201,18 +214,28 @@ export const AGENT_WIDTH_MAX = 800
 export const AGENT_WIDTH_DEFAULT = 600
 
 /**
- * 左侧资源管理器的宽度范围：再窄连「错题本」这种三字标题都放不下（还要给图标与缩进留位置），
- * 再宽就喧宾夺主了——它是找东西的地方，不是读东西的地方。
- * 默认 280：够放一个中文标题加一颗状态点，也够看清缩进出来的两三层。
+ * 全局浮动资源管理器的尺寸范围。
+ *
+ * 宽度 300 ~ 400：再窄放不下中文标题与缩进，再宽就会挡住正文太多；默认 400。
+ * 高度 30vh ~ 70vh：默认 60vh，上不遮顶栏、下不压到底，留出拖动的余地。
  */
-export const EXPLORER_WIDTH_MIN = 200
+export const EXPLORER_WIDTH_MIN = 300
 export const EXPLORER_WIDTH_MAX = 400
-export const EXPLORER_WIDTH_DEFAULT = 280
+export const EXPLORER_WIDTH_DEFAULT = 400
+export const EXPLORER_HEIGHT_MIN = 30
+export const EXPLORER_HEIGHT_MAX = 70
+export const EXPLORER_HEIGHT_DEFAULT = 60
 
 /** 夹到范围内并取整（与 clampAgentWidth 同一条：拖拽给的是连续像素，存整数） */
 export function clampExplorerWidth(v: number): number {
   if (!Number.isFinite(v)) return EXPLORER_WIDTH_DEFAULT
   return Math.round(Math.min(EXPLORER_WIDTH_MAX, Math.max(EXPLORER_WIDTH_MIN, v)))
+}
+
+/** 高度按 vh 存；取整到 1vh，拖动时不会把设置写成带一串小数的百分比 */
+export function clampExplorerHeight(v: number): number {
+  if (!Number.isFinite(v)) return EXPLORER_HEIGHT_DEFAULT
+  return Math.round(Math.min(EXPLORER_HEIGHT_MAX, Math.max(EXPLORER_HEIGHT_MIN, v)))
 }
 
 /** 夹到范围内并取整：拖拽给的是连续像素，存整数免得设置文件里拖出一串小数 */
@@ -224,6 +247,18 @@ export function clampAgentWidth(v: number): number {
 export const UI_FONT_SCALE_MIN = 0.8
 export const UI_FONT_SCALE_MAX = 1.4
 export const UI_FONT_SCALE_DEFAULT = 1.0
+
+/** 消息气泡牌堆：纵深 1.0×，清脆翻牌，弧线插底 */
+export const CARD_STACK_DEPTH_MIN = 0.4
+export const CARD_STACK_DEPTH_MAX = 1.6
+export const CARD_STACK_DEPTH_DEFAULT = 1.0
+export const CARD_STACK_FEEL_DEFAULT: CardStackFeel = 'crisp'
+export const CARD_STACK_MOTION_DEFAULT: CardStackMotion = 'arc'
+
+export function clampCardStackDepth(v: number): number {
+  if (!Number.isFinite(v)) return CARD_STACK_DEPTH_DEFAULT
+  return Math.round(Math.min(CARD_STACK_DEPTH_MAX, Math.max(CARD_STACK_DEPTH_MIN, v)) * 100) / 100
+}
 
 /** 全局 UI 字体大小系数 */
 export function clampUiFontScale(v: number): number {
@@ -239,6 +274,8 @@ export const DEFAULT_APPEARANCE: Appearance = {
   uiFontScale: 1.0,
   agentWidth: AGENT_WIDTH_DEFAULT,
   explorerWidth: EXPLORER_WIDTH_DEFAULT,
+  explorerHeight: EXPLORER_HEIGHT_DEFAULT,
+  explorerPos: null,
   // 默认文档在左（主位）、对话在右（见 agentLeft 的说明）
   agentLeft: false,
   // 默认两栏都展开：收起是「这一会儿想多看点正文」时的手动动作
@@ -250,6 +287,9 @@ export const DEFAULT_APPEARANCE: Appearance = {
   textStrokeEnabled: false,
   textStrokeColor: '#1f1b17',
   textStrokeWidth: 1.0,
+  cardStackDepth: CARD_STACK_DEPTH_DEFAULT,
+  cardStackFeel: CARD_STACK_FEEL_DEFAULT,
+  cardStackMotion: CARD_STACK_MOTION_DEFAULT,
 }
 
 const DEFAULT = DEFAULT_APPEARANCE
@@ -291,10 +331,19 @@ export function normalizeAppearance(raw: unknown): Appearance {
     editorScale: clampEditorScale(typeof r.editorScale === 'number' ? r.editorScale : (typeof r.docScale === 'number' ? r.docScale : DEFAULT.editorScale)),
     uiFontScale: clampUiFontScale(typeof r.uiFontScale === 'number' ? r.uiFontScale : DEFAULT.uiFontScale ?? 1.0),
     agentWidth: clampAgentWidth(typeof r.agentWidth === 'number' ? r.agentWidth : DEFAULT.agentWidth),
-    // 老设置文件里没有这一项：按默认宽度走（原来写死的 w-72 = 288，视觉上几乎没变）
+    // 老设置文件里没有这一项：按默认宽度走
     explorerWidth: clampExplorerWidth(
       typeof r.explorerWidth === 'number' ? r.explorerWidth : DEFAULT.explorerWidth,
     ),
+    explorerHeight: clampExplorerHeight(
+      typeof r.explorerHeight === 'number' ? r.explorerHeight : DEFAULT.explorerHeight,
+    ),
+    explorerPos: (() => {
+      const p = r.explorerPos as { x?: unknown; y?: unknown } | null
+      if (!p || typeof p !== 'object' || typeof p.x !== 'number' || typeof p.y !== 'number') return null
+      if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) return null
+      return { x: Math.round(p.x), y: Math.round(p.y) }
+    })(),
     // 默认文档在主位（false）；明确存过 true 的才把对话放主位
     agentLeft: r.agentLeft === true,
     // 同一条纪律：老设置文件里没有就按「展开」走
@@ -310,6 +359,17 @@ export function normalizeAppearance(raw: unknown): Appearance {
       typeof r.textStrokeWidth === 'number' && Number.isFinite(r.textStrokeWidth)
         ? Math.round(Math.min(1.0, Math.max(0.0, r.textStrokeWidth)) * 100) / 100
         : DEFAULT.textStrokeWidth,
+    cardStackDepth: clampCardStackDepth(
+      typeof r.cardStackDepth === 'number' ? r.cardStackDepth : DEFAULT.cardStackDepth ?? CARD_STACK_DEPTH_DEFAULT,
+    ),
+    cardStackFeel:
+      r.cardStackFeel === 'soft' || r.cardStackFeel === 'crisp' || r.cardStackFeel === 'bouncy'
+        ? r.cardStackFeel
+        : CARD_STACK_FEEL_DEFAULT,
+    cardStackMotion:
+      r.cardStackMotion === 'arc' || r.cardStackMotion === 'peel' || r.cardStackMotion === 'fan'
+        ? r.cardStackMotion
+        : CARD_STACK_MOTION_DEFAULT,
   }
 }
 

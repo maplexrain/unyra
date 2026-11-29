@@ -13,7 +13,6 @@ export function subsetSandbox(base: SandboxOptions, groups: string[]): SandboxOp
     nodeId: base.nodeId,
     resolveNode: base.resolveNode,
     resolveDoc: base.resolveDoc,
-    docOps: base.docOps,
     ...(base.nodes ? { nodes: base.nodes } : {}),
     ...(base.docPath ? { docPath: base.docPath } : {}),
     ...(has('tmp') && base.tmp ? { tmp: base.tmp } : {}),

@@ -9,70 +9,36 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import type { KnowledgeNode, LearnStore } from '../src/learn/types'
+import type { LearnStore } from '../src/learn/types'
+import { docNode, makeV4Store } from './v4/storeFixture'
 import { createChipOps } from '../src/learn/ops/chip'
 import { wsRelOf } from '../src/learn/workspace'
-import { nodeDocPath } from '../src/learn/files/build'
+import { nodeDocPath } from '../src/learn/store/assets'
 import { parseChipToken } from '../src/lib/chipSyntax'
 import { tabRefFromChip } from '../src/learn/chipRef'
 
 const NOW = 1700000000000
 
-function makeNode(partial: Partial<KnowledgeNode> & { id: string; title: string }): KnowledgeNode {
+function fixture(): LearnStore {
+  const note1 = { id: 'n1', goalId: 'g1', kind: 'note' as const, title: '错题本', createdAt: NOW, updatedAt: NOW, data: { content: '错题' } }
+  const note2 = { id: 'n2', goalId: 'g1', kind: 'note' as const, title: '摘录', createdAt: NOW, updatedAt: NOW, data: { content: '摘录' } }
+  const superdoc = { id: 's1', goalId: 'g1', kind: 'superdoc' as const, title: '句号计数器', createdAt: NOW, updatedAt: NOW, data: { html: '<p>x</p>' } }
+  const exam = { id: 'ex1', goalId: 'g1', kind: 'exam' as const, title: '极限小测', createdAt: NOW, updatedAt: NOW, data: { examKind: 'quiz' as const, level: 'easy' as const, minutes: 0, questions: [], attempts: [{ id: 'at1' }] } }
   return {
-    key: partial.title,
-    description: '',
-    docs: { teaching: partial.title + ' 的正文' },
-    notes: [],
-    annotations: [],
-    status: 'learning',
-    origin: 'user',
-    goalId: 'g1',
-    createdAt: NOW,
-    updatedAt: NOW,
-    ...partial,
+    ...makeV4Store(
+      [docNode('r1', '微积分', 'g1', '微积分的正文'), docNode('c1', '极限', 'g1', '极限的正文'), note1, note2, superdoc, exam] as any[],
+      [{ id: 'g1', title: '微积分', question: '弄懂微积分', rootNodeId: 'r1', createdAt: NOW, updatedAt: NOW }],
+      [
+        { from: 'r1', to: 'c1', createdAt: NOW },
+        { from: 'c1', to: 'n1', createdAt: NOW },
+        { from: 'c1', to: 'n2', createdAt: NOW },
+        { from: 'c1', to: 's1', createdAt: NOW },
+        { from: 'c1', to: 'ex1', createdAt: NOW },
+      ],
+    ),
+    activeNodeId: 'c1',
   }
 }
-
-function fixture(): LearnStore {
-  return {
-    version: 2,
-    nodes: [
-      makeNode({ id: 'r1', title: '微积分' }),
-      makeNode({
-        id: 'c1',
-        title: '极限',
-        notes: [
-          { id: 'n-' + crypto.randomUUID(), name: '错题本', content: '错题', createdAt: NOW, updatedAt: NOW },
-          { id: 'n-' + crypto.randomUUID(), name: '摘录', content: '摘录', createdAt: NOW, updatedAt: NOW },
-        ],
-        superdocs: [{ id: 's-' + crypto.randomUUID(), name: '句号计数器', html: '<p>x</p>', createdAt: NOW, updatedAt: NOW }] as KnowledgeNode['superdocs'],
-      }),
-    ],
-    edges: [{ from: 'r1', to: 'c1', createdAt: NOW }],
-    goals: [{ id: 'g1', rootNodeId: 'r1', question: '弄懂微积分', createdAt: NOW, updatedAt: NOW }],
-    conversations: [],
-    exams: [
-      {
-        id: 'ex1',
-        nodeId: 'c1',
-        goalId: 'g1',
-        title: '极限小测',
-        kind: 'quiz',
-        level: 'easy',
-        minutes: 0,
-        questions: [],
-        createdAt: NOW,
-        attempts: [{ id: 'at1' } as never],
-      },
-    ],
-    tmp: {},
-    resources: {},
-    activeGoalId: 'g1',
-    activeNodeId: 'c1',
-  } as unknown as LearnStore
-}
-
 function chipWith(store = fixture()) {
   const deps = { getLatest: () => store, set: () => {}, nodeId: () => 'c1', goalId: () => 'g1' }
   return createChipOps(deps as Parameters<typeof createChipOps>[0])
@@ -218,8 +184,7 @@ describe('chip 点击打开：attempt 型还原成考试副本页签', () => {
     const store = fixture()
     expect(tabRefFromChip(store, { type: 'attempt', nodeId: 'c1', examId: 'ex1', attemptId: 'at1' })).toEqual({
       kind: 'exam',
-      nodeId: 'c1',
-      examId: 'ex1',
+      nodeId: 'ex1',
       attemptId: 'at1',
     })
     expect(
@@ -236,29 +201,25 @@ describe('chip 点击打开：attempt 型还原成考试副本页签', () => {
     // 1. 仅传 attemptId，能全局反查出 exam
     expect(tabRefFromChip(store, { type: 'attempt', attemptId: 'at1' })).toEqual({
       kind: 'exam',
-      nodeId: 'c1',
-      examId: 'ex1',
+      nodeId: 'ex1',
       attemptId: 'at1',
     })
     // 2. 仅传 examId，未传 attemptId，默认取最新一次考试
     expect(tabRefFromChip(store, { type: 'attempt', examId: 'ex1' })).toEqual({
       kind: 'exam',
-      nodeId: 'c1',
-      examId: 'ex1',
+      nodeId: 'ex1',
       attemptId: 'at1',
     })
     // 3. 仅传 nodeId，能找到该节点试卷并取最新一次考试
     expect(tabRefFromChip(store, { type: 'attempt', nodeId: 'c1' })).toEqual({
       kind: 'exam',
-      nodeId: 'c1',
-      examId: 'ex1',
+      nodeId: 'ex1',
       attemptId: 'at1',
     })
     // 4. 仅传 path（如 极限 或 极限/试卷），能找到试卷并取最新一次考试
     expect(tabRefFromChip(store, { type: 'attempt', path: '微积分/极限/试卷' })).toEqual({
       kind: 'exam',
-      nodeId: 'c1',
-      examId: 'ex1',
+      nodeId: 'ex1',
       attemptId: 'at1',
     })
   })
@@ -280,3 +241,6 @@ describe('chip 点击打开：attempt 型还原成考试副本页签', () => {
     expect(res2.chip).toContain('"attemptId":"at1"')
   })
 })
+
+
+

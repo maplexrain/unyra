@@ -11,7 +11,6 @@ import {
 import type { MigrationContext, MigrationScript } from '../src/lib/migration/types'
 import { flattenGoalNodes } from '../src/lib/migration/flattenGoalNodes'
 import type { StorageEntry } from '../src/lib/native'
-import { parseDocsV3 } from '../src/learn/files/parse'
 
 describe('Migration System', () => {
   describe('compareVersions', () => {
@@ -49,14 +48,15 @@ describe('Migration System', () => {
       expect(RELEASED_SCHEMA_STEP).toBeGreaterThanOrEqual(0)
     })
 
-    it('真脚本在册：1 大纲树→结构图、2 拓扑重建、3 节点文件合并、4 目标节点同级平铺存储', () => {
+    it('真脚本在册：1 大纲树→结构图、2 拓扑重建、3 节点文件合并、4 目标节点同级平铺、5 V4 扁平全图', () => {
       expect(MIGRATION_SCRIPTS.map((s) => s.id)).toEqual([
         'm1-outline-to-structure',
         'm2-structure-topology',
         'm3-node-single-file',
         'm4-flatten-goal-nodes',
+        'm5-v4-flat-graph',
       ])
-      expect(MIGRATION_SCRIPTS.map((s) => s.step)).toEqual([1, 2, 3, 4])
+      expect(MIGRATION_SCRIPTS.map((s) => s.step)).toEqual([1, 2, 3, 4, 5])
     })
 
     it('同一序号或同一 id 不能注册两次（否则执行顺序没有意义）', () => {
@@ -321,16 +321,11 @@ describe('Migration System', () => {
       expect(files['users/u1/docs/微积分/极限/导数/导数.node.json']).toBeUndefined()
       expect(files['users/u1/docs/微积分/极限/导数/workspace/calc.py']).toBeUndefined()
 
-      // 验证自查与 parseDocsV3 解析无误
-      const docsMap = new Map<string, string>()
-      for (const [k, v] of Object.entries(files)) {
-        if (k.startsWith('users/u1/')) docsMap.set(k.slice('users/u1/'.length), v)
-      }
-      const storeBack = parseDocsV3(docsMap, {})
-      expect(storeBack).not.toBeNull()
-      expect(storeBack!.nodes.length).toBe(3)
-      expect(storeBack!.nodes.map((n) => n.title).sort()).toEqual(['导数', '微积分', '极限'])
-
+      // 验证迁移后的节点文件自洽
+      const nodeFiles = Object.entries(files).filter(([k]) => k.startsWith('users/u1/docs/微积分/') && k.endsWith('.node.json'))
+      const parsed = nodeFiles.map(([, v]) => JSON.parse(v) as { title: string })
+      expect(parsed.length).toBe(3)
+      expect(parsed.map((n) => n.title).sort()).toEqual(['导数', '微积分', '极限'])
       // 验证幂等性：再次执行直接跳过
       const rerun = await flattenGoalNodes.migrate(ctx)
       expect(rerun.ok).toBe(true)
@@ -338,3 +333,4 @@ describe('Migration System', () => {
     })
   })
 })
+

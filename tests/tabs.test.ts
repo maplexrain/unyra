@@ -38,14 +38,14 @@ const tab = (ref: TabRef, extra: Partial<LearnTab> = {}): LearnTab => ({
 })
 
 const teach = (nodeId: string): TabRef => ({ kind: 'teach', nodeId })
-const note = (nodeId: string, name: string): TabRef => ({ kind: 'note', nodeId, note: name })
+const note = (nodeId: string, _name?: string): TabRef => ({ kind: 'note', nodeId })
 const local = (path: string): TabRef => ({ kind: 'local', path })
 
 describe('页签的身份', () => {
   it('三种来源各有一个前缀，互不撞车', () => {
     // 前缀把三个命名空间分开：节点 id 与磁盘路径都不可能偶然变成对方
     expect(tabKey(teach('n1'))).toBe('t:n1')
-    expect(tabKey(note('n1', '错题本'))).toBe('n:n1:错题本')
+    expect(tabKey(note('n1', '错题本'))).toBe('n:n1')
     expect(tabKey(local('C:/a/b.md'))).toBe('l:C:/a/b.md')
   })
 
@@ -88,7 +88,7 @@ describe('页签的身份', () => {
     // 文件名在盘根上：没有目录可说，给空串（上层据此不显示后缀）
     expect(tabTrail(local('notes.md'), path)).toBe('')
     // 试卷副本的名字里已经带着考试时间，再加路径只是噪声
-    expect(tabTrail({ kind: 'exam', nodeId: 'n1', examId: 'e1', attemptId: 'a1' }, path)).toBe('')
+    expect(tabTrail({ kind: 'exam', nodeId: 'e1', attemptId: 'a1' }, path)).toBe('')
   })
 
   it('本地文件页签标题优先使用自定义 title，缺省退回文件名', () => {
@@ -243,18 +243,18 @@ describe('关闭页签', () => {
   })
 })
 
-describe('笔记改名要连页签一起改', () => {
-  it('身份换成新名字，视图与创建时间留着', () => {
-    const before = [tab(note('n1', '笔记'), { view: 'source' })]
-    const after = replaceTabRef(before, note('n1', '笔记'), note('n1', '错题本'))
-    expect(after[0].id).toBe(tabKey(note('n1', '错题本')))
+describe('页签换形（真正换一种 ref）', () => {
+  it('身份换成新形状，视图与创建时间留着', () => {
+    const before = [tab({ kind: 'draft', key: 'k1' }, { view: 'source' })]
+    const after = replaceTabRef(before, { kind: 'draft', key: 'k1' }, local('C:/x.md'))
+    expect(after[0].id).toBe(tabKey(local('C:/x.md')))
     expect(after[0].view).toBe('source')
     expect(after[0].createdAt).toBe(before[0].createdAt)
   })
 
-  it('没开过那份笔记时原样返回（不凭空造一个页签）', () => {
+  it('没开过那枚页签时原样返回（不凭空造一个页签）', () => {
     const before = [tab(teach('n1'))]
-    expect(replaceTabRef(before, note('n1', '笔记'), note('n1', '错题本'))).toBe(before)
+    expect(replaceTabRef(before, note('note1'), local('C:/x.md'))).toBe(before)
   })
 })
 
@@ -268,8 +268,8 @@ describe('页签标题', () => {
     expect(tabTitle(teach('没了'), () => undefined)).toBe('已删除的节点')
   })
 
-  it('笔记用笔记名，本地文件用文件名', () => {
-    expect(tabTitle(note('n1', '错题本'), () => '节点')).toBe('错题本')
+  it('笔记用笔记节点的名字，本地文件用文件名', () => {
+    expect(tabTitle(note('note1'), (id) => (id === 'note1' ? '错题本' : undefined))).toBe('错题本')
     expect(tabTitle(local('C:/a/b/笔记.md'), () => undefined)).toBe('笔记.md')
     expect(fileNameOf('C:\\a\\b\\笔记.md')).toBe('笔记.md')
   })

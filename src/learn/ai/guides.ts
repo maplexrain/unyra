@@ -27,7 +27,7 @@ export const CHIP_QUOTE_GUIDE = `- 回复中引用具体文件 / 交付物一律
 
 /** 交付账登记（持有 api.delivery 的声部渲染；口径与拆分前逐字一致） */
 export const DELIVERY_LEDGER_GUIDE = `- **交付账必须含 \`files\` + \`sources\`**：新增 / 修改 / 删除的文件逐条进 \`files\`，交付内容里真正引用到的来源逐条进 \`sources\`（\`title\` + \`http(s)\` URL）——只登文件、不登来源视为未交付；没有交付物就不要调。界面在消息底部按「一行一条」展示，\`text\` 不必复述。\`files[].path\` 写**数据树里的节点路径原样**（如「微积分/极限」）或**带扩展名的工作区文件路径**；不要自己拼 \`/教学\` \`/讲义\` 这类后缀——界面按这两种形态分别打开文档与文件，拼错就点不开。
-- **账的粒度**：role 账按当前一轮；work 账按该 work 会话累计，分几次 \`api.delivery.submit\` 会合并去重，回执与后续转发拿到的都是**整份累计快照**，不是本次增量。`
+- **账的粒度**：role 账按当前一轮；work 的交付随 \`host.send({ delivery })\` 一并回传，多次调用合并去重，转发 \`deliveryFrom\` 拿到的是**整份累计快照**，不是本次增量。`
 
 /** 导师 / 出卷师的合并段（同时持有 chip 与 delivery）：标题 + 两段，与拆分前逐字一致 */
 export const CHIP_DELIVERY_GUIDE = '引用与交付登记纪律：\n' + CHIP_QUOTE_GUIDE + '\n' + DELIVERY_LEDGER_GUIDE
@@ -39,7 +39,9 @@ export const GOAL_OUTLINE_GUIDE = `**学习目标（根节点）教学文档规�
 - 根节点文档应作为总目标的系统性大纲与学习路径，而非单一知识点讲解。
 - 必须包含：目标与边界、知识地图（依赖关系与分层概念）、阶段学习路径、以及 1~3 个首推的起点前置概念。
 - 大纲条目写成「点击学习」交互入口（见下）。
-- **文档与结构化大纲双落盘（铁律）**：首次为目标创建根文档（或为复杂主题新建父级教学文档）时，绝不能只写正文而留空大纲——同一轮把结构化大纲写进 'o:' + 文档uuid（const o = await api.node.get('o:' + uuid)；o.editContent({ intro, children, guide })，规程见「生成大纲」），让画布大纲树的 children 与正文里的 [概念名](moji:learn) 入口对齐；拿不准就 api.wf.invoke('outline', { params: { target: 文档uuid } }) 让下一轮补齐——正文与大纲都空着是大错。`
+- **文档与结构化大纲双落盘（铁律）**：首次为目标创建根文档（或为复杂主题新建父级教学文档）时，绝不能只写正文而留空大纲——同一轮用 api.node.create({ kind: 'outline', title: '大纲', parentId: 文档uuid }) 建出大纲节点，再 await api.node.update(大纲uuid, { data: { intro, children, guide } }) 写入，让画布大纲树的 children 与正文里的 [概念名](moji:learn) 入口对齐；正文与大纲都空着是大错。
+- **两段边建树铁律（章节必须认领大纲槽位）**：大纲写成后，每个章节文档用 api.node.create({ kind: 'doc', title: child.title, parentId: 大纲uuid, slot: child.key }) 直接挂到大纲节点下；严禁把这些已列入大纲的章节再挂到根文档/父文档下。父文档下只需要那一个 outline，章节与根文档并列就是漏了 slot。
+- **同级顺序不是边**：大纲 data.children 的排列顺序就是学习顺序；禁止用 api.node.link 把同级章节首尾串联（第0章 → 第1章 → …），只有跨分支、跨大纲的真实前置依赖才允许额外连边。`
 
 /**
  * 「点击学习」链接的语法说明。

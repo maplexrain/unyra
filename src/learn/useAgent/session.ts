@@ -8,10 +8,11 @@ import { useCallback, useRef, type Dispatch, type SetStateAction } from 'react'
 import type { AgentEvent, AgentPart, Conversation } from '../../agent/types'
 import { agentNameOf, profileOf } from '../../agent/agentProfile'
 import { loadAgentSettings } from '../../agent/settings'
+import { findWorkflowForAgent } from '../../agent/workflow/registry'
 import { applyEvent } from '../agent/events'
 import { createWorkManager, type WorkManager } from '../../agent/work/manager'
 import { buildPromptFileSystem } from '../ai/promptFiles'
-import { conversationById } from '../graph'
+import { conversationById } from '../v4/view'
 import { generateConversationTitle, namingSource } from '../title'
 import type { LearnStore } from '../types'
 import { conversationMessageById, inboundEnvelope, outboundEnvelope, peerOf } from '../roleWork/channels'
@@ -91,6 +92,10 @@ export function useAgentSession(deps: {
             persist({ ...cur, works: sessions.length ? { sessions } : undefined })
           },
           buildSystem: (role) => buildPromptFileSystem(role, 'work', loadAgentSettings().promptFiles),
+          resolveWorkflow: (id) => {
+            const s = loadAgentSettings()
+            return findWorkflowForAgent(roleId, id, s.profiles?.[roleId]?.workflowDefs)
+          },
           roleMessage: (messageId) =>
             conversationMessageById(conversationById(getLatest(), conversationId)?.messages ?? [], messageId),
           appendOutbound: (work, text, meta) => {
@@ -183,6 +188,10 @@ export function useAgentSession(deps: {
             }))
           },
           buildSystem: (role) => buildPromptFileSystem(role, 'work', loadAgentSettings().promptFiles),
+          resolveWorkflow: (id) => {
+            const s = loadAgentSettings()
+            return findWorkflowForAgent('free', id, s.profiles?.free?.workflowDefs)
+          },
           roleMessage: (messageId) => conversationMessageById(conv()?.messages ?? [], messageId),
           appendOutbound: (work, text, meta) => {
             mutateFreeConversation(conversationId, (c) => {

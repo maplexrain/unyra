@@ -113,6 +113,15 @@ marked.use({
       )
     },
     /**
+     * 单波浪线不当删除线：marked 的 GFM 扩展会把 `~文字~` 也解析成 del，
+     * 但中文写作里单 `~` 常是范围或语气符号。按 raw 里实际用了几个波浪线判断，
+     * 只有一个时原样补回 `~…~`；`~~文字~~` 仍按标准删除线渲染。
+     */
+    del(token) {
+      const inner = this.parser.parseInline(token.tokens)
+      return token.raw.startsWith('~~') ? '<del>' + inner + '</del>' : '~' + inner + '~'
+    },
+    /**
      * 手写 HTML 块里的公式（见上面「HTML 块里的公式」）：没有 $ 时原样返回，
      * 与 marked 的默认渲染逐字相同——绝大多数 HTML 块在这条路上零开销。
      */

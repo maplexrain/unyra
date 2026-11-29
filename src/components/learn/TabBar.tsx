@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { LearnStore, LearnTab, TabRef, WebTabMeta } from '../../learn/types'
 import { isBlankTab, isTabPinned, orderSystemPinnedTabs, tabNodeId, type TabCloseMode } from '../../learn/tabs'
@@ -125,6 +125,8 @@ interface Props {
   onNewTab?: () => void
   /** 全局 store：用于计算标签页之间的父级/子级/同概念关联 */
   store?: LearnStore
+  /** 页签栏右侧固定动作区（纯净阅读开关等；不跟页签一起滚动） */
+  rightActions?: ReactNode
 }
 
 export default function TabBar({
@@ -150,6 +152,7 @@ export default function TabBar({
   onNewTab,
   focused: _focused = false,
   store,
+  rightActions,
 }: Props) {
   const activeTab = useMemo(
     () => (activeId ? tabs.find((t) => t.id === activeId) ?? null : null),
@@ -322,6 +325,13 @@ export default function TabBar({
         onTabMove={onTabMove}
         onEndDrag={endDrag}
       />
+
+      {/* 右侧固定动作区：不参与页签滚动，纯净阅读开关长在这里 */}
+      {rightActions && (
+        <div className="flex shrink-0 items-center gap-1 pr-2">
+          {rightActions}
+        </div>
+      )}
 
       {/* 标签过多时的健康提示胶囊 */}
       {tabs.length >= 25 && (

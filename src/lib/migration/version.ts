@@ -25,7 +25,7 @@
  * 永远不迁移，数据形状一直停在旧的那一套。
  */
 
-import { DOCS_DIR } from '../../learn/layout'
+import { DOCS_DIR } from './_legacy/layout'
 import { listDir, readJson, userRel, writeJson } from '../storage'
 import { LATEST_SCHEMA_STEP } from './scripts'
 import type { SchemaMeta } from './types'

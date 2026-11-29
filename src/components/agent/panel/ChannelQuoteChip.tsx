@@ -55,7 +55,7 @@ export function ChannelQuoteChip({
       onClick={() => onJump?.(quoteId)}
       title={info ? `${info.fromName}：${info.text}` : t('原消息不在当前列表，尝试定位')}
       data-quote-message-id={quoteId}
-      className="group mb-1.5 flex w-full max-w-full items-center gap-1.5 rounded-md border-l-2 border-seal/45 bg-line/25 px-2 py-1 text-left text-[11px] text-ink-soft transition hover:bg-line/40 hover:text-ink"
+      className="group mb-1.5 flex w-full max-w-full items-center gap-1.5 rounded-none border-l-2 border-seal/45 bg-line/25 px-2 py-1 text-left text-[11px] text-ink-soft transition hover:bg-line/40 hover:text-ink"
     >
       <Quote size={11} className="shrink-0 text-seal/70" aria-hidden="true" />
       <span className="shrink-0 font-medium text-ink-soft">{info?.fromName ?? t('原消息')}</span>

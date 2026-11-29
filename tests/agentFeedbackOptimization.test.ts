@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { createAgentOps } from '../src/learn/agentOps'
-import { NodeService } from '../src/learn/nodeKinds'
 import { emptyLearnStore } from '../src/learn/store/empty'
 import { buildApi } from '../src/agent/sandbox/api'
+import { createV4NodeHost } from '../src/learn/v4/nodeHost'
 import { resolveDoc } from '../src/learn/paths'
-import type { KnowledgeNode, LearnStore } from '../src/learn/types'
+import type { LearnStore } from '../src/learn/types'
+import type { NodeRecord } from '../src/learn/v4/types'
 import type { SandboxOptions } from '../src/agent/sandbox/types'
 
-function makeGoal(store: LearnStore, id: string, title: string, rootNodeId = ''): LearnStore {
+function makeGoal(store: LearnStore, id: string, title: string, rootNodeId: string | null = null): LearnStore {
   return {
     ...store,
     activeGoalId: id,
@@ -15,79 +16,30 @@ function makeGoal(store: LearnStore, id: string, title: string, rootNodeId = '')
   }
 }
 
-function makeNode(id: string, title: string, goalId: string): KnowledgeNode {
+function makeNode(id: string, title: string, goalId: string): NodeRecord<'doc'> {
   return {
-    id,
-    title,
-    key: title.trim().toLowerCase(),
-    description: '',
-    docs: { teaching: '# ' + title },
-    notes: [],
-    annotations: [],
-    status: 'learning',
-    origin: 'user',
-    goalId,
-    createdAt: 1,
-    updatedAt: 1,
+    id, goalId, kind: 'doc', title, createdAt: 1, updatedAt: 1,
+    data: { teaching: '# ' + title, description: '', status: 'learning', annotations: [], origin: 'user' },
   }
 }
 
 describe('Agent 反馈优化与摩擦点消除测试', () => {
-  it('1. 目标无根节点时，node.list() 的 entry 与 root 为 null，创建首个 doc 自动成根', () => {
+  it('1. 目标不再绑定根文档：首个 doc 也不会自动成为目标入口', () => {
     let store = makeGoal(emptyLearnStore(), 'g1', '新课题目标')
-    const goalId = 'g1'
+    const host = createV4NodeHost({ getLatest: () => store, set: (n) => { store = n }, goalId: () => 'g1' })
+    const api = buildApi({ nodes: host } as unknown as SandboxOptions, []).api as unknown as { node: { list: () => any; create: (i: unknown) => any } }
 
-    const svc = new NodeService({
-      getLatest: () => store,
-      set: (next) => {
-        store = next
-      },
-      goalId: () => goalId,
-    })
-
-    // 初始状态：无根节点
-    const listBefore = svc.list() as { goal: { root: string | null; entry: string | null; rootNote?: string }; nodes: unknown[] }
-    expect(listBefore.goal.root).toBeNull()
-    expect(listBefore.goal.entry).toBeNull()
-    expect(listBefore.goal.rootNote).toContain('当前目标尚未指定根文档节点')
-
-    // 创建首个文档节点，自动成为目标的根文档
-    const createRes = svc.create({ kind: 'doc', title: '主讲义' }) as { ok: boolean; uuid: string; isRoot?: boolean }
-    expect(createRes.ok).toBe(true)
-    expect(createRes.isRoot).toBe(true)
-
-    const listAfter = svc.list() as { goal: { root: string | null; entry: string | null } }
-    expect(listAfter.goal.root).toBe(createRes.uuid)
-    expect(listAfter.goal.entry).toBe('entry:' + createRes.uuid)
+    expect(api.node.list().count).toBe(0)
+    const r = api.node.create({ kind: 'doc', title: '主讲义' })
+    expect(r.ok).toBe(true)
+    expect(api.node.list().nodes[0].isRoot).toBe(false)
+    expect(store.goals[0].rootNodeId ?? null).toBeNull()
   })
 
-  it('2. api.node.setRoot 可以显式指定根文档', () => {
-    let store = makeGoal(emptyLearnStore(), 'g2', '数学')
-    const goalId = 'g2'
-
-    const svc = new NodeService({
-      getLatest: () => store,
-      set: (next) => {
-        store = next
-      },
-      goalId: () => goalId,
-    })
-
-    svc.create({ kind: 'doc', title: '文档1' })
-    const doc2 = svc.create({ kind: 'doc', title: '文档2' }) as { ok: boolean; uuid: string }
-
-    const setRes = svc.setRoot(doc2.uuid) as { ok: boolean; root: string }
-    expect(setRes.ok).toBe(true)
-    expect(setRes.root).toBe(doc2.uuid)
-
-    const list = svc.list() as { goal: { root: string | null } }
-    expect(list.goal.root).toBe(doc2.uuid)
-  })
-
-  it('3. node.get 遇到不存在节点时返回安全错误门面，.help() 与 .content 不会抛 TypeError', async () => {
+  it('3. node.get 遇到不存在节点时回结构化错误（不再有对象门面，也没有 .help() / .content）', () => {
     let store = makeGoal(emptyLearnStore(), 'g3', '测试目标')
 
-    const svc = new NodeService({
+    const host = createV4NodeHost({
       getLatest: () => store,
       set: (next) => {
         store = next
@@ -96,34 +48,27 @@ describe('Agent 反馈优化与摩擦点消除测试', () => {
     })
 
     const opts: Partial<SandboxOptions> = {
-      nodes: { service: () => svc },
-      docOps: { read: () => '', write: () => ({ ok: true, content: '' }) },
+      nodes: host,
       resolveDoc: (p) => ({ ok: true as const, ref: { id: p || 'x', kind: 'teaching' as const, label: 'x', docLabel: 'x', title: 'x' } }),
       resolveNode: (p) => ({ ok: true as const, ref: { id: p || 'x', label: 'x', title: 'x' } }),
     }
-    const { api } = buildApi(opts as SandboxOptions, [], { nodeFacade: true })
+    const { api } = buildApi(opts as SandboxOptions, [])
 
-    const nodeApi = api.node as { get: (id: string) => Promise<any> }
-    const res = await nodeApi.get('entry:')
+    const nodeApi = api.node as { get: (id: string) => Record<string, unknown> }
+    const res = nodeApi.get('entry:')
     expect(res).toBeTruthy()
     expect(res.ok).toBe(false)
-    expect(res.error).toContain('没有 uuid 为「entry:」的节点')
-
-    // 关键点：调用 .help() 不再抛 TypeError: e.help is not a function
-    const helpRes = await res.help()
-    expect(helpRes.ok).toBe(false)
-    expect(helpRes.error).toContain('没有 uuid 为「entry:」的节点')
-
-    // await .content 不抛异常
-    const contentRes = await res.content
-    expect(contentRes.ok).toBe(false)
+    expect(String(res.error)).toContain('没有 id 为「entry:」的节点')
+    // 值通道：回执是纯 JSON，没有可调用的成员
+    expect((res as { help?: unknown }).help).toBeUndefined()
+    expect((res as { content?: unknown }).content).toBeUndefined()
   })
 
   it('4. ui.point 接收字符串参数（UUID、标题）时不丢失路径', async () => {
     const doc = makeNode('doc-1', '勾股定理', 'g4')
-    let store = {
+    let store: LearnStore = {
       ...makeGoal(emptyLearnStore(), 'g4', '几何', 'doc-1'),
-      nodes: [doc],
+      nodes: { [doc.id]: doc },
     }
     const goalId = 'g4'
     const docId = 'doc-1'
@@ -170,13 +115,14 @@ describe('Agent 反馈优化与摩擦点消除测试', () => {
   })
 
   it('5. resolveDoc 与 chip.build 支持处理形如 "文档/笔记" 的寻址路径，且返回 deliveryPath 与 nodeId', () => {
-    const node = {
-      ...makeNode('doc-2', '力学基础', 'g5'),
-      notes: [{ id: 'n-1', name: '牛顿三定律笔记', content: '加速度与力成正比', createdAt: 1, updatedAt: 1 }],
-    }
-    const store = {
+    const node = makeNode('doc-2', '力学基础', 'g5')
+    const store: LearnStore = {
       ...makeGoal(emptyLearnStore(), 'g5', '物理', 'doc-2'),
-      nodes: [node],
+      nodes: {
+        [node.id]: node,
+        'n-1': { id: 'n-1', goalId: 'g5', kind: 'note', title: '牛顿三定律笔记', createdAt: 1, updatedAt: 1, data: { content: '加速度与力成正比' } },
+      },
+      edges: [{ from: node.id, to: 'n-1', createdAt: 1 }],
     }
     const goalId = 'g5'
 
@@ -215,3 +161,8 @@ describe('Agent 反馈优化与摩擦点消除测试', () => {
     expect(builtDoc.nodeId).toBe(node.id)
   })
 })
+
+
+
+
+

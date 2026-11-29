@@ -19,14 +19,16 @@ import {
   removeAnnotation,
   resolveDisplayedConversation,
   updateDoc,
-} from '../../../learn/graph'
+} from '../../../learn/v4/view'
+import { getNodesByGoal, getNoteNodesOfDoc } from '../../../learn/v4/selectors'
 import { claimTab, openGroupedDoc, withOwners } from '../../../learn/groups'
 import { tabKey } from '../../../learn/tabs'
-import { plainSnippet, offsetToLineCol } from '../../../learn/text'
+import { offsetToLineCol } from '../../../learn/text'
 import { replaceTermWithLink, setLearnLinkHandler } from '../../../lib/nodeLink'
 import type { DocSource } from '../NodeNote'
 import type { useAgent } from '../../../learn/useAgent'
 import { alignLearnToOutline } from './learnConceptAlign'
+import { generateShortAnnotation } from '../../../learn/ai'
 import { t } from '../../../i18n'
 
 type AgentApi = ReturnType<typeof useAgent>
@@ -79,11 +81,11 @@ export function useConceptActions(deps: ConceptActionsDeps) {
     let atMissed: string | null = null
     const at = opts?.at?.trim()
     if (at) {
-      const found = latest.nodes.find((n) => n.goalId === parent.goalId && n.key === normalizeKey(at))
-      if (found) host = found
+      const found = getNodesByGoal(latest, parent.goalId).find((n) => (n.data as { key?: string }).key === normalizeKey(at))
+      if (found) host = nodeById(latest, found.id) ?? host
       else atMissed = at
     }
-    const r = alignLearnToOutline(latest, host, trimmed, hint)
+    const r = alignLearnToOutline(latest, host.id, trimmed, hint)
     if ('error' in r) {
       onToast(r.error)
       return
@@ -104,10 +106,11 @@ export function useConceptActions(deps: ConceptActionsDeps) {
       const linkedContent = replaceTermWithLink(parentDoc, trimmed, r.nodeId)
       if (linkedContent !== parentDoc) store = updateDoc(store, parentId, linkedContent)
     }
+    const goal = store.goals.find((g) => g.id === parent.goalId)
     const opened = openGroupedDoc(
       store.docArea,
       childRef,
-      store.goals.find((g) => g.id === parent.goalId)?.rootNodeId ?? null,
+      goal ? goal.rootNodeId || goal.id : null,
       goalOf,
       Date.now(),
     )
@@ -156,42 +159,31 @@ export function useConceptActions(deps: ConceptActionsDeps) {
   })
 
   /**
-   * 「了解」：不建节点，只在这个词旁边挂一条两三句的注解。
+   * 「了解」：不建节点、不跑 agent，一次没有工具的一次性请求把这个词解释清楚。
    *
-   * 交付物由**内置工作流「了解」**跑出来（见 learn/workflows 的 EXPLAIN_INSTRUCTION）：
-   * 从前这里是一次性就地调用（generateShortAnnotation → 直接写注解），现在与开讲 /
-   * 出卷同一条路——导师在对话里写解释，再由它自己调 api.node.get 后 editContent 的 annotations 划到正文上。
-   * 换过来的好处**在上下文**：导师已经知道这个目标讲过什么、他哪里卡过，
-   * 写出来的释义与对话是连贯的；一次性那条路每次都是一段陌生的文档 + 一个陌生的词。
-   *
-   * prep 是 'show'：只响一声铃——交付物就画在用户盯着的那段文字旁边，别的不必做。
+   * 从前这里走内置工作流（导师要读目标上下文、自己调 node.get / node.update 写注解），
+   * 为了一个词付一整轮会话的 token。现在只发一段「词 + 选段上下文」，拿回一两句话，
+   * 直接挂成这条文档上的 understand 注解——悬停即可看到，token 消耗与延迟都降一个量级。
    */
   const understandConcept = (nodeId: string, term: string, occurrence?: number, snippet?: string) => {
     const s = getLatest()
     const node = nodeById(s, nodeId)
     if (!node) return
-    const goalId = node.goalId
-    const knowledgeList = s.knowledge?.[goalId] ?? []
-    if (knowledgeList.some((k) => k.term === term)) {
-      onToast(t('「{0}」已在目标知识库中', term))
-      return
-    }
     if (!hasKey) {
       onToast(t('生成释义需要 AI，请先在设置中填写「{0}」的 API Key', providerName))
       onOpenSettings()
       return
     }
-    agent.runWorkflow('explain', {
-      nodeId,
-      params: {
-        target: nodeId,
-        goalId,
-        term,
-        occurrence: occurrence ?? 0,
-        snippet: plainSnippet(snippet ?? '', 400),
-      },
-    })
-    onToast(t('已请导师解释「{0}」，将存入目标知识库并在全文标注', term))
+    onToast(t('正在了解「{0}」…', term))
+    void generateShortAnnotation({ term, context: snippet ? snippet.slice(0, 400) : '' })
+      .then((body) => {
+        if (!nodeById(getLatest(), nodeId)) return
+        set(addAnnotation(getLatest(), nodeId, term, body, 'understand', undefined, occurrence))
+        onToast(t('已了解「{0}」', term))
+      })
+      .catch((err: unknown) => {
+        onToast(err instanceof Error ? err.message : t('了解失败，请重试'))
+      })
   }
 
   /* ---------- 选中文字 → 写自己的注解（支持 Markdown，可改可删） ---------- */
@@ -245,7 +237,7 @@ export function useConceptActions(deps: ConceptActionsDeps) {
     const noteName = docSource?.note
     const docText = docSource?.content ?? ''
     const docName = kind === 'note' ? (noteName ? '笔记「' + noteName + '」' : '笔记') : '教学文档'
-    const targetUuid = kind === 'note' && noteName ? node.notes.find((x) => x.name === noteName)?.id : nodeId
+    const targetUuid = kind === 'note' && noteName ? getNoteNodesOfDoc(getLatest(), nodeId).find((x) => x.title === noteName)?.id : nodeId
     const located = typeof start === 'number' && typeof end === 'number' && end > start
     // quote 存进消息：气泡里作为引文展示，点击可回到文档高亮这段文字
     const quote = located ? { text: text.slice(0, 300), start, end } : { text: text.slice(0, 300) }
@@ -256,7 +248,7 @@ export function useConceptActions(deps: ConceptActionsDeps) {
         `【选段位置】我在${docName}里选中了一段文字，它在源文中的字符区间是 ` +
         `[${start}, ${end})（左闭右开，约第 ${line} 行，共 ${end - start} 字）。` +
         `用 api.node.get('${targetUuid}') 取节点、await n.content 读全文，按行号与下面的引文定位这一段；` +
-        `如需修改，读改后 n.editContent 整份写回（先 await n.help() 看这份节点的写法）。` +
+        `如需修改，读改后用 api.node.update(uuid, { data }) 整份写回（先 await api.node.help(kind) 看这份节点的写法）。` +
         `请针对这段内容回答我的疑问。`
     } else {
       context =

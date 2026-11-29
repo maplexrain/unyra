@@ -63,7 +63,7 @@
 最大程度兼容的写法（`$…$` / `$$…$$` 定界、核心子集命令、不用 Unicode 字符近似数学），
 保证每处公式在渲染器（KaTeX）与主流 Markdown 编辑器里都能原样显示。
 
-写入链路上还有一道**公式损坏闸门**（`learn/nodeKinds/latexGuard.ts`，issue #198）：Agent 在 execute
+写入链路上还有一道**公式损坏闸门**（`learn/latexGuard.ts`，issue #198）：Agent 在 execute
 脚本里常用普通模板字符串装正文，LaTeX 只写单反斜杠时 JavaScript 会先按转义表吃一遍（`\t` → 制表符、
 `\f` → 换页符、`\a`/`\m` 直接丢反斜杠）；而 KaTeX 对裸命令（`approx`、`mathbf`）不报错、静默按字母
 相乘渲染，坏公式会毫无提示地落盘。`doc.editContent` 因此在提交前扫一遍正文：控制字符、公式内的
@@ -236,17 +236,20 @@
 
 ## 记忆（`api.memory.*`）
 
-导师跨对话留下的东西，分两类，**作用域不同**（见 `src/learn/memory.ts`）：
+每个 agent 有**自己的**记忆，另外还有一层所有 agent 共享的公共记忆（见 `src/learn/memory.ts`）：
 
-| | 工作记忆 `type:'work'` | 长期记忆 `type:'long'` |
-| --- | --- | --- |
-| 记什么 | 这个目标里发生了什么 / 要做什么 / 怎么做 / 过程 / 结果 | 对用户的印象、作息、重要约定 |
-| 谁读得到 | 只有本目标的会话 | 任何目标的会话 |
-| 存在哪 | `docs/{目标}/mind.json`（目标级数据，与 chat.json 同层） | `state.json`（跟用户走，不属于任何目标） |
-| 删除 | agent 觉得是负担就删 | **必须 `{ confirm: true }`**——它是所有目标的共同底账 |
+| | 公共记忆 `type:'public'` | 个人长期记忆 `type:'long'` | 个人工作记忆 `type:'work'` |
+| --- | --- | --- | --- |
+| 归谁 | 不归任何 agent，同用户下共享 | 单个 agent（role id 或 work 会话 id） | 单个 agent |
+| 记什么 | 跨 agent 共享的用户偏好、长期事实 | 这个 agent 对用户的印象、作息、约定 | 这个 agent 在当前目标的过程 / 待办 |
+| 谁读得到 | 所有 role 与 work，跨目标 | 只有这个 agent，且它的所有目标 | 只有这个 agent，且只在当前目标 |
+| 存在哪 | `state.json` | `state.json` 的 `memory.personal[agentId].long` | 目标级 `mind.json` 的 `memory.personal[agentId].work[goalId]` |
+| 删除 | **必须 `{ confirm: true }`** | **必须 `{ confirm: true }`** | agent 觉得是负担就删 |
 
-一条记忆的字段：`uuid`（身份，update / delete 认它）、`keys`（关键词）、`title`、
-`content`、`createAt`、`updateAt`、`type`。
+- `agentId`：role 用 role id（tutor / dispatcher / examiner / designer / researcher / fixer），
+  work 用自己的 work 会话 id；MCP 宿主用 `mcp`。
+- 一条记忆的字段：`uuid`（身份，update / delete 认它）、`keys`（关键词）、`title`、
+  `content`、`createAt`、`updateAt`、`type`。
 
 两条不能让步的边界：
 
@@ -254,10 +257,10 @@
   `api.memory.list()` / `get()`。理由是前缀缓存（系统提示词一字不变才命中）与主动权
   （记忆该由它自己决定何时取用）。界面上的「记忆管理」（设置页分页 / 文档区页签，
   同一份实现见 `components/agent/MemoryManager`）只是给人看的入口，不是注入通道。
-- **长期记忆不能随手删**：跨目标共享的东西，一次对话顺手删掉，别的目标就跟着失忆。
+- **公共 / 长期记忆不能随手删**：跨 agent、跨目标共享的东西，一次对话顺手删掉，别处也跟着失忆。
 
-上一版的 `mind.*`（按目标的长期记忆）整组退役：磁盘上的 `mind.json` 按老形状读回、
-折成这个目标的工作记忆（见 `learn/files/parse` 与 `normalizeMemoryStore`），一条都不丢。
+旧数据里没有 agent 维度：上一版 `mind.json` 的裸数组归到导师（tutor）的个人工作记忆，
+`state.json` 里旧的全局 `long` 归到公共记忆（见 `normalizeMemoryStore`），一条都不丢。
 
 ## 相关路径
 

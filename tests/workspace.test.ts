@@ -11,45 +11,26 @@
  * 与 static/images 同一套 assetMoves / assetMoveItems（tests/persistCommit.test.ts 钉着）。
  */
 import { describe, expect, it } from 'vitest'
-import { emptyDocs } from '../src/learn/groups'
+import { emptyLearnStore } from '../src/learn/store/empty'
 import { wsChipUserRel } from '../src/learn/chipRef'
 import { wsAllocateName, wsJoin, wsNameOk, wsRelOf } from '../src/learn/workspace'
-import type { KnowledgeNode, LearnStore } from '../src/learn/types'
+import type { LearnStore } from '../src/learn/types'
+import type { NodeRecord } from '../src/learn/v4/types'
 
-const makeNode = (id: string, patch: Partial<KnowledgeNode> = {}): KnowledgeNode => ({
-  id,
-  title: id,
-  key: id,
-  description: '',
-  docs: { teaching: id + ' 的正文' },
-  notes: [],
-  annotations: [],
-  status: 'learning',
-  origin: 'user',
-  goalId: 'g1',
-  createdAt: 0,
-  updatedAt: 0,
+const makeNode = (id: string, patch: Partial<NodeRecord<'doc'>> = {}): NodeRecord<'doc'> => ({
+  id, title: id, goalId: 'g1', kind: 'doc', createdAt: 0, updatedAt: 0,
+  data: { teaching: id + ' 的正文', description: '', status: 'learning', annotations: [], origin: 'user' },
   ...patch,
 })
 
-const makeStore = (nodes: KnowledgeNode[], edges: LearnStore['edges'] = []): LearnStore => ({
-  version: 2,
-  nodes,
+const makeStore = (nodes: NodeRecord<'doc'>[], edges: LearnStore['edges'] = []): LearnStore => ({
+  ...emptyLearnStore(),
+  nodes: Object.fromEntries(nodes.map((n) => [n.id, n])),
   edges,
-  goals: [{ id: 'g1', rootNodeId: nodes[0].id, question: 'q', createdAt: 0, updatedAt: 0 }],
-  conversations: [],
-  exams: [],
-  tmp: {},
-  resources: {},
-  docArea: emptyDocs(),
-  drafts: {},
-  docScroll: {},
-  localFiles: [],
+  goals: [{ id: 'g1', title: 'q', rootNodeId: nodes[0].id, question: 'q', createdAt: 0, updatedAt: 0 }],
   activeGoalId: 'g1',
   activeNodeId: nodes[0].id,
-  activeConversationId: '',
 })
-
 const NOW = 1_750_000_000_000
 
 describe('工作区目录的映射', () => {
@@ -58,18 +39,18 @@ describe('工作区目录的映射', () => {
     const child = makeNode('n2', { title: '极限' })
     const s = makeStore([root, child], [{ from: 'n1', to: 'n2', createdAt: NOW }])
     // 目标根节点的工作区就是 docs/<目标>/workspace/
-    expect(wsRelOf(s, 'n1')).toBe('docs/微积分/workspace')
-    expect(wsRelOf(s, 'n2')).toBe('docs/微积分/极限/workspace')
+    expect(wsRelOf(s, 'n1')).toBe('goals/g1/workspaces/n1')
+    expect(wsRelOf(s, 'n2')).toBe('goals/g1/workspaces/n2')
     expect(wsRelOf(s, 'ghost')).toBeNull()
   })
 
   it('wsJoin 挡掉空段、点、两点与斜杠', () => {
-    expect(wsJoin('docs/微积分/workspace', ['数据', '实验.csv'])).toBe('docs/微积分/workspace/数据/实验.csv')
-    expect(wsJoin('docs/微积分/workspace', ['..'])).toBeNull()
-    expect(wsJoin('docs/微积分/workspace', ['.'])).toBeNull()
-    expect(wsJoin('docs/微积分/workspace', [''])).toBeNull()
-    expect(wsJoin('docs/微积分/workspace', ['a/b'])).toBeNull()
-    expect(wsJoin('docs/微积分/workspace', ['a\\b'])).toBeNull()
+    expect(wsJoin('goals/g1/workspaces/n1', ['数据', '实验.csv'])).toBe('goals/g1/workspaces/n1/数据/实验.csv')
+    expect(wsJoin('goals/g1/workspaces/n1', ['..'])).toBeNull()
+    expect(wsJoin('goals/g1/workspaces/n1', ['.'])).toBeNull()
+    expect(wsJoin('goals/g1/workspaces/n1', [''])).toBeNull()
+    expect(wsJoin('goals/g1/workspaces/n1', ['a/b'])).toBeNull()
+    expect(wsJoin('goals/g1/workspaces/n1', ['a\\b'])).toBeNull()
   })
 
   it('wsNameOk 挡掉空名、点、两点与斜杠；普通名字放行', () => {
@@ -93,31 +74,31 @@ describe('工作区目录的映射', () => {
 
 describe('ws chip 的定位（learn/chipRef 的两种写法）', () => {
   /** 真实 store 里 key 是标题的归一化（graph 的 normalizeKey），夹具对齐这一点 */
-  const root = makeNode('n1', { title: '微积分', key: '微积分' })
-  const child = makeNode('n2', { title: '极限', key: '极限' })
+  const root = makeNode('n1', { title: '微积分' })
+  const child = makeNode('n2', { title: '极限' })
   const s = makeStore([root, child], [{ from: 'n1', to: 'n2', createdAt: NOW }])
 
   it('宿主拖出来的磁盘路径（docs/ 开头）原样通过', () => {
-    expect(wsChipUserRel(s, 'docs/微积分/极限/workspace/报告.md')).toBe('docs/微积分/极限/workspace/报告.md')
-    expect(wsChipUserRel(s, '.\\docs/微积分/极限/workspace/报告.md')).toBe('docs/微积分/极限/workspace/报告.md')
+    expect(wsChipUserRel(s, 'goals/g1/workspaces/n2/报告.md')).toBe('goals/g1/workspaces/n2/报告.md')
+    expect(wsChipUserRel(s, '.\\goals/g1/workspaces/n2/报告.md')).toBe('goals/g1/workspaces/n2/报告.md')
   })
 
   it('导师写的「节点路径 + 文件段」现查数据树（workspace api 回执的口径）', () => {
-    expect(wsChipUserRel(s, '极限/报告.md')).toBe('docs/微积分/极限/workspace/报告.md')
+    expect(wsChipUserRel(s, '极限/报告.md')).toBe('goals/g1/workspaces/n2/报告.md')
     // 目标根标题的前缀、#id 的写法，殊途同归
-    expect(wsChipUserRel(s, '微积分/极限/报告.md')).toBe('docs/微积分/极限/workspace/报告.md')
-    expect(wsChipUserRel(s, '#n2/报告.md')).toBe('docs/微积分/极限/workspace/报告.md')
+    expect(wsChipUserRel(s, '微积分/极限/报告.md')).toBe('goals/g1/workspaces/n2/报告.md')
+    expect(wsChipUserRel(s, '#n2/报告.md')).toBe('goals/g1/workspaces/n2/报告.md')
     // 文件段里可以有真实子目录；目录本身（不带文件段）也定位得到
-    expect(wsChipUserRel(s, '极限/数据/实验.csv')).toBe('docs/微积分/极限/workspace/数据/实验.csv')
-    expect(wsChipUserRel(s, '极限')).toBe('docs/微积分/极限/workspace')
+    expect(wsChipUserRel(s, '极限/数据/实验.csv')).toBe('goals/g1/workspaces/n2/数据/实验.csv')
+    expect(wsChipUserRel(s, '极限')).toBe('goals/g1/workspaces/n2')
   })
 
   it('「节点/workspace/文件」把工作区目录写全的格式也认：workspace 段与目录本身重复，只吃一段', () => {
-    expect(wsChipUserRel(s, '极限/workspace/报告.md')).toBe('docs/微积分/极限/workspace/报告.md')
-    expect(wsChipUserRel(s, '微积分/workspace/数据/实验.csv')).toBe('docs/微积分/workspace/数据/实验.csv')
-    expect(wsChipUserRel(s, '#n2/workspace/报告.md')).toBe('docs/微积分/极限/workspace/报告.md')
+    expect(wsChipUserRel(s, '极限/workspace/报告.md')).toBe('goals/g1/workspaces/n2/报告.md')
+    expect(wsChipUserRel(s, '微积分/workspace/数据/实验.csv')).toBe('goals/g1/workspaces/n1/数据/实验.csv')
+    expect(wsChipUserRel(s, '#n2/workspace/报告.md')).toBe('goals/g1/workspaces/n2/报告.md')
     // 真在 workspace 里又套了一层 workspace 的：写两层照样到
-    expect(wsChipUserRel(s, '极限/workspace/workspace/x.md')).toBe('docs/微积分/极限/workspace/workspace/x.md')
+    expect(wsChipUserRel(s, '极限/workspace/workspace/x.md')).toBe('goals/g1/workspaces/n2/workspace/x.md')
   })
 
   it('第一段对不上任何节点 → null：没有「当前节点」可锚，chip 必须自包含', () => {
@@ -126,3 +107,4 @@ describe('ws chip 的定位（learn/chipRef 的两种写法）', () => {
     expect(wsChipUserRel(s, '')).toBeNull()
   })
 })
+

@@ -26,8 +26,8 @@ const emptyGoalStore = (rootNodeId: string): LearnStore =>
 describe('静态资源目录', () => {
   it('空目标（rootNodeId 为空）按目标名退回目标目录，不再判定为没有目录', () => {
     const store = emptyGoalStore('')
-    expect(goalDirOf(store, 'g1')).toBe('docs/高等数学')
-    expect(goalStaticDir(store, 'g1')).toBe('docs/高等数学/static')
+    expect(goalDirOf(store, 'g1')).toBe('goals/g1')
+    expect(goalStaticDir(store, 'g1')).toBe('goals/g1/static')
   })
 
   it('目标不存在时仍返回 null', () => {

@@ -1,22 +1,23 @@
 import { useCallback, useMemo, useRef } from 'react'
 import type { DocView, FileNodeKind, KnowledgeNode, LearnStore, TabRef } from '../../../learn/types'
-import { addConversation, nodeById, normalizeKey, removeEdge, resolveDisplayedConversation } from '../../../learn/graph'
-import { NodeService, docIdOfOutlineUuid, type GNodeKind } from '../../../learn/nodeKinds'
-import { outlineByMember } from '../../../learn/outline'
-import { noteById, writeNoteSummary } from '../../../learn/notes'
+import { addConversation, nodeById, normalizeKey, resolveDisplayedConversation, outlineByMember, noteById, writeNoteSummary } from '../../../learn/v4/view'
+import { outlineUuid as outlineUuidOf } from '../../../learn/outlineId'
+import { getNodeOfKind, getParent } from '../../../learn/v4/selectors'
+import type { NodeKind } from '../../../learn/v4/types'
 import { generateNoteSummary } from '../../../learn/noteSummary'
 import type { StructureMap } from '../../../learn/structure'
-import { resolveProjectRoot } from '../../../learn/projects'
+import { resolveProjectRoot } from '../../../learn/v4/projectView'
 import { examAttempted, type Exam } from '../../../learn/exam'
 import { captureCanvasDelete, type ExplorerUndo } from '../../../learn/undo'
 import { goalDirOf } from '../../../learn/static/location'
-import { FILES_DIR } from '../../../learn/layout'
+import { FILES_DIR } from '../../../learn/v4/paths'
 import { userAbsPath } from '../../../lib/storage'
 import { native } from '../../../lib/native'
 import type { useAgent } from '../../../learn/useAgent'
 import type { useWorkflowStarters } from './useWorkflowStarters'
 import type { ExamBridgeApi } from '../../../learn/useExamBridge'
 import { t } from '../../../i18n'
+import { canvasNodeOps } from './canvasNodeOps'
 
 type AgentApi = ReturnType<typeof useAgent>
 type StartersApi = ReturnType<typeof useWorkflowStarters>
@@ -52,7 +53,7 @@ export interface CanvasChannelDeps {
   pushUndo: (entry: ExplorerUndo) => void
 }
 
-/* ---------- 结构画布通道（建 / 删 / 连 / 改名，与 agent 的 api.node 同一条 NodeService 路） ---------- */
+/* ---------- 结构画布通道（建 / 删 / 连 / 改名，与 agent 的 api.node 同一条 V4 算子路） ---------- */
 export function useCanvasChannel({
   store,
   getLatest,
@@ -132,14 +133,11 @@ export function useCanvasChannel({
    * 想写的时候点标题再打开。笔记不需要上下文，所以这一步是纯本地的、同步的。
    */
   /*
-   * 节点服务（统一通道）：画布的建 / 删 / 连 / 改名与 agent 的 api.node 走的是
-   * **同一个 NodeService**——画布上不再有任何「只存在于图里」的状态。目标的坐标
-   * 由派生自动铺排，删除时顺手把坐标表里那条清掉（别留死键）。
+   * 画布通道（V4）：建 / 删 / 连 / 改名与 agent 的 api.node 走同一条
+   * `learn/v4` 算子路（经 bridge 投影回 LearnStore）。画布上不再有任何
+   * 「只存在于图里」的状态；删除时顺手把坐标表里那条清掉（别留死键）。
    */
-  const makeNodeService = useCallback(
-    () => new NodeService({ getLatest, set, goalId: () => getLatest().activeGoalId ?? '' }),
-    [getLatest, set],
-  )
+  const ops = useMemo(() => canvasNodeOps({ getLatest, set }), [getLatest, set])
 
   const dropPositionOf = useCallback(
     (uuid: string) => {
@@ -159,9 +157,9 @@ export function useCanvasChannel({
   )
 
   const canvasCreateNode = useCallback(
-    (kind: GNodeKind, under: string | null, _pos?: { x: number; y: number }, extra?: Record<string, unknown>) =>
-      makeNodeService().create({ kind, ...(under ? { under } : {}), ...(extra ?? {}) }),
-    [makeNodeService],
+    (kind: NodeKind, under: string | null, _pos?: { x: number; y: number }, extra?: Record<string, unknown>) =>
+      ops.create(kind, under, extra),
+    [ops],
   )
 
   /**
@@ -172,7 +170,10 @@ export function useCanvasChannel({
    */
   const canvasDeleteNode = useCallback(
     (uuid: string) => {
-      const target = getLatest().exams.find((e) => e.id === uuid)
+      const rec = getNodeOfKind(getLatest(), uuid, 'exam')
+      const target = rec
+        ? ({ id: rec.id, nodeId: getParent(getLatest(), rec.id)?.id ?? '', goalId: rec.goalId, title: rec.title, ...rec.data, createdAt: rec.createdAt } as never)
+        : null
       if (target) {
         if (exam.live && exam.live.examId === uuid) {
           onToast(t('有一场考试正在进行，先把它考完或放弃'))
@@ -182,159 +183,77 @@ export function useCanvasChannel({
         setExamDeleteStage(examAttempted(target) ? 'warn' : 'final')
         return { ok: true as const }
       }
-      // 只有显式目标 id 才删整个目标；rootNodeId 已不是“根”，删那份文档只删节点
-      const goal = getLatest().goals.find((g) => g.id === uuid)
+      // 节点优先：id 撞上目标时也不能把「删这张卡」升级成「删整门课」
+      const goal = getLatest().nodes[uuid] ? undefined : getLatest().goals.find((g) => g.id === uuid)
       if (goal) {
         const node = goal.rootNodeId ? nodeById(getLatest(), goal.rootNodeId) : null
         const title = goal.title || goal.question || node?.title || uuid
         setPendingDelete({ nodeId: goal.id, title, kind: 'goal', count: goalSubtreeSize(goal.id) })
         return { ok: true as const }
       }
-      // 先按删除前那一刻备货；服务真的删成功后才入栈，避免“删失败但撤回栈里多一条”
+      // 先按删除前那一刻备货；算子真的删成功后才入栈，避免「删失败但撤回栈里多一条」
       const entry = captureCanvasDelete(getLatest(), uuid)
-      const r = makeNodeService().delete(uuid)
+      const r = ops.delete(uuid)
       if ('ok' in r && r.ok) {
         if (entry) pushUndo(entry)
         dropPositionOf(uuid)
       }
       return r
     },
-    [getLatest, makeNodeService, dropPositionOf, onToast, exam.live, setPendingExamDelete, setExamDeleteStage, setPendingDelete, goalSubtreeSize, pushUndo],
+    [getLatest, ops, dropPositionOf, onToast, exam.live, setPendingExamDelete, setExamDeleteStage, setPendingDelete, goalSubtreeSize, pushUndo],
   )
 
   const canvasConnect = useCallback(
-    (fromUuid: string, toUuid: string, portKey?: string) => {
-      const svc = makeNodeService()
-      const from = svc.get(fromUuid)
-      const to = svc.get(toUuid)
-      if (!from || !to) return { error: '有一个节点刚刚不在了（可能被删除）' }
-      return from.connect(to, 'down', portKey)
-    },
-    [makeNodeService],
+    (fromUuid: string, toUuid: string, portKey?: string) => ops.connect(fromUuid, toUuid, portKey),
+    [ops],
   )
 
   const canvasDisconnect = useCallback(
-    (fromUuid: string, toUuid: string) => {
-      const svc = makeNodeService()
-      const from = svc.get(fromUuid)
-      const to = svc.get(toUuid)
-      if (!from || !to) return { error: '有一个节点刚刚不在了（可能被删除）' }
-      return from.disconnect(to)
-    },
-    [makeNodeService],
+    (fromUuid: string, toUuid: string) => ops.disconnect(fromUuid, toUuid),
+    [ops],
   )
 
   const canvasRenameNote = useCallback(
-    (noteUuid: string, to: string) => {
-      const svc = makeNodeService()
-      const node = svc.get(noteUuid)
-      if (!node || node.kind !== 'note') return { error: '这份笔记已经不在了' }
-      const c = node.content as { text?: string }
-      return node.editContent({ title: to, text: typeof c.text === 'string' ? c.text : '' })
-    },
-    [makeNodeService],
+    (noteUuid: string, to: string) => ops.renameNote(noteUuid, to),
+    [ops],
   )
 
   const canvasAddOutlineEntry = useCallback(
     (outlineUuid: string, title: string) => {
-      const svc = makeNodeService()
-      const outline = svc.get(outlineUuid)
-      if (!outline || outline.kind !== 'outline') return
-      const current = (outline.content as { intro?: string; children?: Array<{ title: string; summary: string }> } | null) ?? null
-      const r = outline.editContent({
-        intro: current?.intro ?? '',
-        children: [...(current?.children ?? []), { title, summary: '' }],
-      })
+      const r = ops.addOutlineEntry(outlineUuid, title)
       if ('error' in r) onToast(r.error)
       else onToast(t('已添加目标项「{0}」', title))
     },
-    [makeNodeService, onToast],
+    [ops, onToast],
   )
 
-    const canvasRenameOutlineEntry = useCallback(
+  const canvasRenameOutlineEntry = useCallback(
     (outlineUuid: string, slotKey: string, nextTitle: string) => {
       const trimmed = nextTitle.trim()
       if (!trimmed) return
-      const svc = makeNodeService()
-      const outline = svc.get(outlineUuid)
-      if (!outline || outline.kind !== 'outline') return
-      const current = (outline.content as { intro?: string; children?: Array<{ key?: string; title: string; summary?: string }> } | null) ?? null
-      const children = current?.children ?? []
-      const targetEntry = children.find((c) => c.key === slotKey || normalizeKey(c.title) === slotKey || c.title === slotKey)
-      if (!targetEntry) return
-      if (targetEntry.title === trimmed) return
-
-      const oldKey = targetEntry.key ?? normalizeKey(targetEntry.title)
-      const newKey = normalizeKey(trimmed)
-
-      const nextChildren = children.map((c) => (c === targetEntry ? { ...c, title: trimmed, key: newKey } : c))
-      const r = outline.editContent({
-        intro: current?.intro ?? '',
-        children: nextChildren,
-        allowEmpty: true,
-      })
+      const r = ops.renameOutlineEntry(outlineUuid, slotKey, trimmed)
       if ('error' in r) {
         onToast(r.error)
         return
       }
-
-      // 如果有依赖边认领了这个旧 slotKey，同步更新边上的 portKey 保持连线关系不丢
-      if (oldKey !== newKey) {
-        const s = getLatest()
-        const docId = docIdOfOutlineUuid(outlineUuid)
-        const matchingEdges = s.edges.filter(
-          (e) => (e.from === outlineUuid || (docId && e.from === docId)) && (e.portKey === slotKey || e.portKey === oldKey),
-        )
-        if (matchingEdges.length > 0) {
-          const nextEdges = s.edges.map((e) =>
-            (e.from === outlineUuid || (docId && e.from === docId)) && (e.portKey === slotKey || e.portKey === oldKey)
-              ? { ...e, portKey: newKey }
-              : e,
-          )
-          set({ ...s, edges: nextEdges })
-        }
-      }
       onToast(t('已将目标项重命名为「{0}」', trimmed))
     },
-    [makeNodeService, onToast, getLatest, set],
+    [ops, onToast],
   )
 
   const canvasDeleteOutlineEntry = useCallback(
     (outlineUuid: string, slotKey: string) => {
-      const svc = makeNodeService()
-      const outline = svc.get(outlineUuid)
-      if (!outline || outline.kind !== 'outline') return
-      const current = (outline.content as { intro?: string; children?: Array<{ key?: string; title: string; summary?: string }> } | null) ?? null
-      const children = current?.children ?? []
-      const targetEntry = children.find((c) => c.key === slotKey || normalizeKey(c.title) === slotKey || c.title === slotKey)
-      if (!targetEntry) return
-
-      const nextChildren = children.filter((c) => c !== targetEntry)
-      const r = outline.editContent({
-        intro: current?.intro ?? '',
-        children: nextChildren,
-        allowEmpty: true,
-      })
+      const entry = nodeById(getLatest(), outlineUuid.slice(2))?.outline?.children.find(
+        (c) => c.key === slotKey || normalizeKey(c.title) === slotKey || c.title === slotKey,
+      )
+      const r = ops.deleteOutlineEntry(outlineUuid, slotKey)
       if ('error' in r) {
         onToast(r.error)
         return
       }
-
-      const s = getLatest()
-      const docId = docIdOfOutlineUuid(outlineUuid)
-      const matchingEdges = s.edges.filter(
-        (e) => (e.from === outlineUuid || (docId && e.from === docId)) && (e.portKey === slotKey || (targetEntry.key && e.portKey === targetEntry.key)),
-      )
-      if (matchingEdges.length > 0) {
-        let nextStore = getLatest()
-        for (const edge of matchingEdges) {
-          nextStore = removeEdge(nextStore, edge.from, edge.to)
-        }
-        set(nextStore)
-      }
-      onToast(t('已删除目标项「{0}」', targetEntry.title))
+      onToast(t('已删除目标项「{0}」', entry?.title ?? slotKey))
     },
-    [makeNodeService, onToast, getLatest, set],
+    [ops, getLatest, onToast],
   )
 
   /**
@@ -342,11 +261,9 @@ export function useCanvasChannel({
    * 永远指向同一份实体；只建实体不写正文——正文由「生成文档」交给 AI。
    */
   const createChildDoc = useCallback(
-    (ownerNodeId: string, title: string, portKey?: string): string | null => {
-      const r = makeNodeService().create({ kind: 'doc', title, under: ownerNodeId, ...(portKey ? { portKey } : {}) })
-      return 'uuid' in r ? r.uuid : null
-    },
-    [makeNodeService],
+    (ownerNodeId: string, title: string, portKey?: string): string | null =>
+      ops.createChildDoc(ownerNodeId, title, portKey),
+    [ops],
   )
 
   /** 空文档卡上的「生成文档」：复用正文区那颗按钮同一条路径；hint 为画布侧的意图 */
@@ -395,8 +312,8 @@ export function useCanvasChannel({
       })
       openTab(
         found.kind === 'attached'
-          ? { kind: 'guide', outlineId: found.docId }
-          : { kind: 'guide', outlineId: found.entity.id, goalId: found.entity.goalId },
+          ? { kind: 'guide', nodeId: outlineUuidOf(found.docId) }
+          : { kind: 'guide', nodeId: found.entity.id, goalId: found.entity.goalId },
       )
       onToast(t('已请导师撰写「{0}」的大纲导读', title))
     },
@@ -418,8 +335,8 @@ export function useCanvasChannel({
       }
       openTab(
         found.kind === 'attached'
-          ? { kind: 'guide', outlineId: found.docId }
-          : { kind: 'guide', outlineId: found.entity.id, goalId: found.entity.goalId },
+          ? { kind: 'guide', nodeId: outlineUuidOf(found.docId) }
+          : { kind: 'guide', nodeId: found.entity.id, goalId: found.entity.goalId },
       )
     },
     [getLatest, onToast, openTab],
@@ -482,22 +399,17 @@ export function useCanvasChannel({
       onOpenOutlineGuide: openOutlineGuide,
       onGenerateNoteSummary: startNoteSummary,
       // 视频卡的绑定 / 打开：绑定走节点的 editContent（与 agent 动手是同一条路），打开走 openTab 的组联动
-      onBindVideo: (nodeUuid: string, videoId: string | null) => {
-        const node = makeNodeService().get(nodeUuid)
-        if (!node || node.kind !== 'video') return { error: '这个视频节点已经不在了' }
-        return node.editContent({ videoId })
-      },
+      onBindVideo: (nodeUuid: string, videoId: string | null) => ops.bindVideo(nodeUuid, videoId),
       // 项目卡的路径声明：同样走节点对象的 editContent（与 agent 同一条路），拼法由路径
       // 自己说（盘符 / / 开头 = 绝对）。保存成功后把**还不存在的目录**建出来——相对路径
       // 第一次用最常见的场景就是新建一个项目目录；解析不出根（如数据根未就绪）时跳过，
       // 第一次读写时主进程会把原因讲清楚。
       onSetProjectPath: async (nodeUuid: string, path: string) => {
-        const node = makeNodeService().get(nodeUuid)
-        if (!node || node.kind !== 'project') return { error: '这个项目节点已经不在了' }
-        const r = node.editContent({ path })
+        const r = ops.setProjectPath(nodeUuid, path)
         if ('error' in r) return r
-        const entity = getLatest().projects?.find((p) => p.id === nodeUuid)
-        const root = entity ? resolveProjectRoot(getLatest(), entity) : null
+        const rec = getNodeOfKind(getLatest(), nodeUuid, 'project')
+        const entity = rec ? { ...rec.data, id: rec.id, title: rec.title, goalId: rec.goalId } : null
+        const root = entity ? resolveProjectRoot(getLatest(), entity as never) : null
         if (root) {
           try {
             await native().projectFs({ op: 'mkdir', roots: [root], path: root })
@@ -512,25 +424,22 @@ export function useCanvasChannel({
         const name = absPath.split(/[\\/]/).pop() || absPath
         openTab({ kind: 'local', path: absPath, title: name })
       },
-      onBindFile: (nodeUuid: string, patch: { fileKind?: FileNodeKind; url?: string; title?: string }) => {
-        const node = makeNodeService().get(nodeUuid)
-        if (!node || node.kind !== 'file') return { error: '这个文件节点已经不在了' }
-        return node.editContent(patch)
-      },
+      onBindFile: (nodeUuid: string, patch: { fileKind?: FileNodeKind; url?: string; title?: string }) =>
+        ops.bindFile(nodeUuid, patch),
       onOpenFileNode: (nodeUuid: string) => {
-        const fileEntity = store.fileNodes?.find((f) => f.id === nodeUuid)
+        const fileEntity = getNodeOfKind(store, nodeUuid, 'file')
         if (!fileEntity) {
           onToast(t('这个文件节点已经不在了'))
           return
         }
-        if (!fileEntity.url) {
+        if (!fileEntity.data.url) {
           onToast(t('该文件节点尚未绑定文件或网址'))
           return
         }
-        if (fileEntity.fileKind === 'web') {
+        if (fileEntity.data.fileKind === 'web') {
           openTab({
             kind: 'web',
-            url: fileEntity.url,
+            url: fileEntity.data.url,
             key: 'fn_' + fileEntity.id,
             fileNodeId: fileEntity.id,
             goalId: fileEntity.goalId,
@@ -542,7 +451,7 @@ export function useCanvasChannel({
           onToast(t('找不到该文件节点所属的目标目录'))
           return
         }
-        const fileName = fileEntity.url.replace(/^files\//, '')
+        const fileName = fileEntity.data.url.replace(/^files\//, '')
         const relPath = `${goalDir}/${FILES_DIR}/${fileName}`
         const absPath = userAbsPath(relPath) ?? relPath
         openTab({ kind: 'local', path: absPath, title: fileEntity.title || fileName })
@@ -551,31 +460,28 @@ export function useCanvasChannel({
       onOpenClassroom: (classroomId: string) => {
         openTab({
           kind: 'classroom',
-          classroomId,
+          nodeId: classroomId,
           goalId: store.activeGoalId ?? undefined,
         })
       },
       onOpenVideoNode: (videoNodeUuid: string) => {
-        const vNode = store.videoNodes?.find((vn) => vn.id === videoNodeUuid)
+        const vNode = getNodeOfKind(store, videoNodeUuid, 'video')
         if (!vNode) {
           onToast(t('这个视频节点已经不在了'))
           return
         }
         openTab({
           kind: 'video',
-          videoNodeId: vNode.id,
-          videoId: vNode.videoId ?? undefined,
+          nodeId: vNode.id,
+          videoId: vNode.data.videoId ?? undefined,
           goalId: vNode.goalId,
         })
       },
-      onUpdateVideoNode: (nodeUuid: string, patch: { input?: string; title?: string; titleCustomized?: boolean }) => {
-        const node = makeNodeService().get(nodeUuid)
-        if (!node || node.kind !== 'video') return { error: '这个视频节点已经不在了' }
-        return node.editContent(patch)
-      },
+      onUpdateVideoNode: (nodeUuid: string, patch: { input?: string; title?: string; titleCustomized?: boolean }) =>
+        ops.updateVideoNode(nodeUuid, patch),
       onGenerateClassroom: (classroomUuid: string) => startGenerateClassroom(classroomUuid),
     }),
-    [canvasCreateNode, canvasDeleteNode, canvasConnect, canvasDisconnect, createChildDoc, canvasRenameNote, canvasAddOutlineEntry, canvasRenameOutlineEntry, canvasDeleteOutlineEntry, generateDocForNode, startPrereqOutline, startGenerateClassroom, startOutlineGuide, openOutlineGuide, startNoteSummary, makeNodeService, openTab, getLatest, set, store, onToast],
+    [canvasCreateNode, canvasDeleteNode, canvasConnect, canvasDisconnect, createChildDoc, canvasRenameNote, canvasAddOutlineEntry, canvasRenameOutlineEntry, canvasDeleteOutlineEntry, generateDocForNode, startPrereqOutline, startGenerateClassroom, startOutlineGuide, openOutlineGuide, startNoteSummary, ops, openTab, getLatest, set, store, onToast],
   )
 
   return { requestGenerateDoc, updateStructure, canvasChannel }

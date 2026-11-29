@@ -302,7 +302,7 @@ export function ExamList({
                       revealKey={`row:doc:attempt:${node.id}:${exam.id}:${attempt.id}`}
                       active={
                         activeTab?.kind === 'exam' &&
-                        activeTab.examId === exam.id &&
+                        activeTab.nodeId === exam.id &&
                         activeTab.attemptId === attempt.id
                       }
                       // 拖出去 = 这一次考试的副本：页签栏上开成 e: 页签，输入框里是一枚引用

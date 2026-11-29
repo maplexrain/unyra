@@ -28,10 +28,10 @@
 
 import type { MigrationContext, MigrationScript, MigrationStepResult } from './types'
 import { isAssetBinary } from '../../learn/store/assets'
-import { DOCS_DIR, WORKSPACE_DIR, nodeLayout } from '../../learn/layout'
-import { buildDocs } from '../../learn/files/build'
-import { parseDocsV3 } from '../../learn/files/parse'
-import { parseJson } from '../../learn/files/meta'
+import { DOCS_DIR, WORKSPACE_DIR, nodeLayout } from './_legacy/layout'
+import { buildDocs } from './_legacy/files/build'
+import { parseDocsV3 } from './_legacy/files/parse'
+import { parseJson } from './_legacy/files/meta'
 
 async function listFiles(ctx: MigrationContext, dir: string): Promise<string[]> {
   const out: string[] = []

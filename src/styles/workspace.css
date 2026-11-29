@@ -46,14 +46,16 @@
 }
 
 /*
- * 浏览模式下的 Vim 平滑虚拟光标、位移拖尾与高能速度线
+ * 浏览模式下的 Vim 虚拟光标 / 拖尾 / 速度线在编辑器外一律不出现。
+ *
+ * 编辑器自己的方块光标由 CodeMirror 的 cmSmoothCursor 画（只活在 .cm-editor 里）；
+ * 这几个浏览层元素会跟着全局选区飘到正文、侧栏、设置页上，看着像是「Vim 光标
+ * 漏得到处都是」。这里统一隐藏，浏览模式的键盘动作照旧由选区承担，不再依赖
+ * 这条装饰性光标。
  */
-body:has([data-agent-team-page]) .moji-browse-virtual-cursor,
-body:has([data-agent-team-page]) .moji-browse-cursor-trail,
-body:has([data-agent-team-page]) .moji-browse-speed-line,
-[data-agent-team-page] .moji-browse-virtual-cursor,
-[data-agent-team-page] .moji-browse-cursor-trail,
-[data-agent-team-page] .moji-browse-speed-line {
+.moji-browse-virtual-cursor,
+.moji-browse-cursor-trail,
+.moji-browse-speed-line {
   display: none !important;
   opacity: 0 !important;
   visibility: hidden !important;

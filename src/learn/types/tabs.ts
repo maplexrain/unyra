@@ -21,27 +21,25 @@ export type ShellKind = 'powershell' | 'cmd' | 'bash'
 export type TabRef =
   /** 某个节点的教学文档 */
   | { kind: 'teach'; nodeId: string }
-  /** 某个节点的某一份笔记（note 是笔记名，见 NoteFile） */
-  | { kind: 'note'; nodeId: string; note: string }
-  /** 某个节点的某一份超级文档（name 是它的名字，见 SuperDocFile） */
-  | { kind: 'super'; nodeId: string; name: string }
+  /** 笔记页签：nodeId 是笔记节点自身 UUID（名字从节点标题实时取，不再存 note） */
+  | { kind: 'note'; nodeId: string }
+  /** 超级文档页签：nodeId 是超级文档节点自身 UUID（名字从节点标题实时取，不再存 name） */
+  | { kind: 'super'; nodeId: string }
   /**
-   * 某一次考试的只读副本：卷子原件 + 那次作答 + 判分 + 错题讲解。
-   * 认的是**考试**（attemptId），不是试卷——同一份卷子考两次，副本各是各的。
+   * 某一次考试的只读副本：nodeId 是试卷节点 UUID，attemptId 指定那份作答；
+   * 宿主文档由 `getParent(store, nodeId)` 派生。
    */
-  | { kind: 'exam'; nodeId: string; examId: string; attemptId: string }
+  | { kind: 'exam'; nodeId: string; attemptId?: string }
   /**
    * 某个目标的大纲页（交互页面，见 OutlineDoc）。它不是源码/预览那种文档视图——
    * 渲染层见到它就走大纲自己的组件，不进 DocPane。
    */
   | { kind: 'outline'; nodeId: string; goalId?: string }
   /**
-   * 大纲导读页签（**只读**）：一份大纲的「导读」讲解（OutlineDoc.guide / OutlineEntity.guide，
-   * 见 learn/types/node）。outlineId 是大纲成员 id——附身大纲 = 宿主文档 id（页签跟着
-   * 那份文档的目标组走，tabNodeId 认它）；游离大纲 = 实体 id（goalId 带着目标归属）。
-   * 内容全部从大纲数据派生，页签自己没有状态。
+   * 大纲导读页签（**只读**）：nodeId 是大纲节点 UUID（附身大纲为 `o:{文档 id}`，
+   * 游离大纲为 `o:{实体 id}`）。内容全部从大纲数据派生，页签自己没有状态。
    */
-  | { kind: 'guide'; outlineId: string; goalId?: string }
+  | { kind: 'guide'; nodeId: string; goalId?: string }
   /** 磁盘上的外部文件（绝对路径） */
   | { kind: 'local'; path: string; title?: string }
   /**
@@ -63,17 +61,12 @@ export type TabRef =
   | { kind: 'web'; url: string; key: string; fileNodeId?: string; goalId?: string }
   /**
    * 视频页签（见 components/video/VideoStudyTab）。两种形态：
-   * - 带 videoId：**绑定**到一个视频资源（描述在 learn/types 的 VideoResource），
-   *   页里没有输入组件，打开即自动解析；
-   * - 不带 videoId：**创建**态（全局一份），只有输入框 + 插件匹配 + 创建按钮。
-   * 页签持久化；解析结果不落盘（流地址带签名会过期，重开再解析）。
-   *
-   * goalId（可选）：这份视频被某个**视频节点**绑到那个目标名下时，页签跟着归进
-   * 那个目标的页签组（见 groups/goals 的 refOwner）——打开它 = 打开那个组，
-   * 组被收起（锚大纲关闭进停靠场）时它一起收。身份仍是 videoId（tabKey 不看 goalId），
-   * 绑定关系变了重开一次页签就对齐。
+   * - 带 nodeId：**绑定**到一个视频节点（节点 UUID），页里没有输入组件，打开即自动解析；
+   * - 只带 videoId：打开视频库里尚未绑定的资源（创建态）。
+   * goalId（可选）：这份视频被某个视频节点绑到那个目标名下时，页签跟着归进
+   * 那个目标的页签组（见 groups/goals 的 refOwner）。
    */
-  | { kind: 'video'; videoId?: string; videoNodeId?: string; goalId?: string }
+  | { kind: 'video'; nodeId?: string; videoId?: string; goalId?: string }
   /**
    * 插件开发文档页签：介绍插件契约与配置面板（见 components/plugins/PluginDoc）。
    * 跟着页签持久化（normalize 认它），内容全是静态文档，没有要落盘的状态。
@@ -98,9 +91,9 @@ export type TabRef =
    */
   | { kind: 'terminal'; termId?: string; shell?: ShellKind; title?: string }
   /**
-   * 课堂页签：16:9 画布互动教学课堂（画面 + 动作 + 节拍时间轴）
+   * 课堂页签：nodeId 是课堂节点 UUID；不再区分 classroomId 与 nodeId。
    */
-  | { kind: 'classroom'; classroomId: string; nodeId?: string; goalId?: string }
+  | { kind: 'classroom'; nodeId: string; goalId?: string }
   /**
    * 用量统计页：同样全局一枚页签（入口在顶栏用户菜单）。它读的是「台账」
    * （ai/usageLog）而不是配置，所以不从设置里走；页面自己订阅台账重渲染。
@@ -294,12 +287,12 @@ export interface LocalFile {
 export type FavoriteRef =
   /** 某个节点的教学文档 */
   | { kind: 'teach'; nodeId: string }
-  /** 某个节点的某一份笔记（名字就是身份，见 NoteFile） */
-  | { kind: 'note'; nodeId: string; note: string }
-  /** 某个节点的某一份超级文档（名字就是身份，见 SuperDocFile） */
-  | { kind: 'super'; nodeId: string; name: string }
-  /** 某一次考试的只读副本（认考试，与页签同一口径） */
-  | { kind: 'exam'; nodeId: string; examId: string; attemptId: string }
+  /** 笔记节点（nodeId 是笔记自身 UUID，标题实时取） */
+  | { kind: 'note'; nodeId: string }
+  /** 超级文档节点（nodeId 是超级文档自身 UUID，标题实时取） */
+  | { kind: 'super'; nodeId: string }
+  /** 试卷节点 + 某次作答（nodeId 是试卷 UUID） */
+  | { kind: 'exam'; nodeId: string; attemptId?: string }
   /** 某个目标的大纲页 */
   | { kind: 'outline'; nodeId: string; goalId?: string }
   /** 磁盘上的外部文件（绝对路径） */

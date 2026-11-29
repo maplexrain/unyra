@@ -9,14 +9,15 @@
  */
 
 import type { ChipPayload } from '../lib/chipSyntax'
-import { nodeDocPath } from './files/build'
+
+import { nodeFilePath, DOCS_DIR, WORKSPACE_DIR, GOALS_DIR } from './v4/paths'
 import { nodePathOf } from './paths'
-import { DOCS_DIR, WORKSPACE_DIR } from './layout'
-import { nodeById } from './graph/lookup'
-import { normalizeKey, prereqIds } from './graph'
+import { nodeById, nodesOf, normalizeKey, prereqIds, notesOf, superDocsOf } from './v4/view'
+import { getNodesByKind } from './v4/selectors'
+import { toExam } from './v4/examOps'
 import { newWebKey } from './tabs'
 import { wsJoin, wsRefOfRel, wsRelOf } from './workspace'
-import { notesOf, type KnowledgeNode, type LearnStore, type TabRef } from './types'
+import type { KnowledgeNode, LearnStore, TabRef } from './types'
 import type { Exam, ExamAttempt } from './exam'
 
 /** 规整外来路径：反斜杠 → 斜杠、去掉开头的 ./（导师与文件管理器给的写法不统一） */
@@ -33,7 +34,7 @@ function normPath(p: string): string {
 export function wsChipUserRel(store: LearnStore, raw: string, goalId?: string): string | null {
   const p = normPath(raw)
   if (!p) return null
-  if (p.startsWith(DOCS_DIR + '/')) return p
+  if (p.startsWith(DOCS_DIR + '/') || p.startsWith(GOALS_DIR + '/')) return p
   return wsChipRel(store, p, goalId)
 }
 
@@ -55,12 +56,12 @@ function wsChipRel(store: LearnStore, raw: string, goalId?: string): string | nu
 
   const targetGoal = (goalId ? store.goals.find((g) => g.id === goalId) : null)
     ?? (store.activeGoalId ? store.goals.find((g) => g.id === store.activeGoalId) : null)
-  const defaultRoot = targetGoal?.rootNodeId
-    ? nodeById(store, targetGoal.rootNodeId)
-    : store.goals.map((g) => nodeById(store, g.rootNodeId)).find((n): n is KnowledgeNode => !!n)
+  const defaultRoot = targetGoal
+    ? nodesOf(store).find((n) => n.goalId === targetGoal.id)
+    : nodesOf(store)[0]
 
   if (first.startsWith('#')) {
-    cursor = store.nodes.find((n) => n.id === first.slice(1).trim())
+    cursor = nodesOf(store).find((n) => n.id === first.slice(1).trim())
     i = 1
   } else if (first === WORKSPACE_DIR) {
     // 兼容以 workspace/... 开头的手写路径：锚在目标的根节点
@@ -71,7 +72,7 @@ function wsChipRel(store: LearnStore, raw: string, goalId?: string): string | nu
     const matchedRoot = (defaultRoot && (defaultRoot.key === normalizeKey(first) || defaultRoot.id === first))
       ? defaultRoot
       : store.goals.map((g) => nodeById(store, g.rootNodeId)).find((n): n is KnowledgeNode => !!n && (n.key === normalizeKey(first) || n.id === first))
-    cursor = matchedRoot ?? store.nodes.find((n) => n.key === normalizeKey(first) || n.id === first)
+    cursor = matchedRoot ?? nodesOf(store).find((n) => n.key === normalizeKey(first) || n.id === first)
     if (cursor) i = 1
   }
   if (!cursor) return null
@@ -96,16 +97,17 @@ function wsChipRel(store: LearnStore, raw: string, goalId?: string): string | nu
 }
 
 export function findExamFromChip(store: LearnStore, p: ChipPayload): Exam | undefined {
+  const exams = getNodesByKind(store, 'exam').map((r) => toExam(store, r))
   if (p.examId) {
-    const found = store.exams.find((e) => e.id === p.examId)
+    const found = exams.find((e) => e.id === p.examId)
     if (found) return found
   }
   if (p.attemptId) {
-    const found = store.exams.find((e) => e.attempts.some((a: ExamAttempt) => a.id === p.attemptId))
+    const found = exams.find((e) => e.attempts.some((a: ExamAttempt) => a.id === p.attemptId))
     if (found) return found
   }
   if (p.nodeId) {
-    const found = store.exams.filter((e) => e.nodeId === p.nodeId).sort((a, b) => b.createdAt - a.createdAt)[0]
+    const found = exams.filter((e) => e.nodeId === p.nodeId).sort((a, b) => b.createdAt - a.createdAt)[0]
     if (found) return found
   }
   if (p.path) {
@@ -113,16 +115,16 @@ export function findExamFromChip(store: LearnStore, p: ChipPayload): Exam | unde
     const targetGoalId = p.goalId || store.activeGoalId
     const candidateNodes = targetGoalId
       ? [
-          ...store.nodes.filter((n) => n.goalId === targetGoalId),
-          ...store.nodes.filter((n) => n.goalId !== targetGoalId),
+          ...nodesOf(store).filter((n) => n.goalId === targetGoalId),
+          ...nodesOf(store).filter((n) => n.goalId !== targetGoalId),
         ]
-      : store.nodes
+      : nodesOf(store)
     const targetNode =
       candidateNodes.find((n) => !!n.goalId && nodePathOf(store, n.goalId, n.id).toLowerCase() === wanted.toLowerCase()) ??
       candidateNodes.find((n) => n.title.toLowerCase() === wanted.toLowerCase() || n.key === normalizeKey(wanted)) ??
       candidateNodes.find((n) => wanted.toLowerCase().endsWith(n.title.toLowerCase()))
     if (targetNode) {
-      const found = store.exams.filter((e) => e.nodeId === targetNode.id).sort((a, b) => b.createdAt - a.createdAt)[0]
+      const found = exams.filter((e) => e.nodeId === targetNode.id).sort((a, b) => b.createdAt - a.createdAt)[0]
       if (found) return found
     }
   }
@@ -154,10 +156,9 @@ export function tabRefFromChip(store: LearnStore, p: ChipPayload): TabRef | null
     if (!exam.attempts.some((a) => a.id === attemptId)) return null
     return {
       kind: 'exam',
-      nodeId: exam.nodeId,
-      examId: exam.id,
+      nodeId: exam.id,
       attemptId,
-      }
+    }
   }
 
   const want = p.path ? normPath(p.path) : null
@@ -175,14 +176,12 @@ export function tabRefFromChip(store: LearnStore, p: ChipPayload): TabRef | null
     if (p.type === 'doc') return { kind: 'teach', nodeId: node.id }
     if (p.type === 'outline') return { kind: 'outline', nodeId: node.id }
     if (p.type === 'note' && p.note) {
-      return notesOf(node).some((n) => n.name === p.note)
-        ? { kind: 'note', nodeId: node.id, note: p.note }
-        : null
+      const note = notesOf(node).find((n) => n.name === p.note)
+      return note ? { kind: 'note', nodeId: note.id } : null
     }
     if (p.type === 'super' && p.name) {
-      return (node.superdocs ?? []).some((s) => s.name === p.name)
-        ? { kind: 'super', nodeId: node.id, name: p.name }
-        : null
+      const superdoc = superDocsOf(node).find((s) => s.name === p.name)
+      return superdoc ? { kind: 'super', nodeId: superdoc.id } : null
     }
   }
 
@@ -191,20 +190,22 @@ export function tabRefFromChip(store: LearnStore, p: ChipPayload): TabRef | null
     const targetGoalId = p.goalId || store.activeGoalId
     const orderedNodes = targetGoalId
       ? [
-          ...store.nodes.filter((n) => n.goalId === targetGoalId),
-          ...store.nodes.filter((n) => n.goalId !== targetGoalId),
+          ...nodesOf(store).filter((n) => n.goalId === targetGoalId),
+          ...nodesOf(store).filter((n) => n.goalId !== targetGoalId),
         ]
-      : store.nodes
+      : nodesOf(store)
     for (const n of orderedNodes) {
-      const rel = nodeDocPath(store, n.id, { kind: 'teaching' })
-      if (!rel || normPath(rel) !== want) continue
+      const rels = [nodeFilePath(n.goalId, n.id), nodeFilePath(n.goalId, n.id)]
+      if (!rels.some((rel) => rel && normPath(rel) === want)) continue
       if (p.type === 'doc') return { kind: 'teach', nodeId: n.id }
       if (p.type === 'outline') return { kind: 'outline', nodeId: n.id }
       if (p.type === 'note' && p.note) {
-        if (notesOf(n).some((x) => x.name === p.note)) return { kind: 'note', nodeId: n.id, note: p.note }
+        const note = notesOf(n).find((x) => x.name === p.note)
+        if (note) return { kind: 'note', nodeId: note.id }
       }
       if (p.type === 'super' && p.name) {
-        if ((n.superdocs ?? []).some((s) => s.name === p.name)) return { kind: 'super', nodeId: n.id, name: p.name }
+        const superdoc = superDocsOf(n).find((s) => s.name === p.name)
+        if (superdoc) return { kind: 'super', nodeId: superdoc.id }
       }
     }
   }

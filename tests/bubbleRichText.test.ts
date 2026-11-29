@@ -4,6 +4,20 @@ import { bubbleMarkdownSource } from '../src/lib/bubbleMarkdown'
 import { renderNote } from '../src/lib/markdown'
 
 describe('聊天气泡富文本', () => {
+  it('单波浪线按字面渲染，不成删除线；双波浪线仍可删除', () => {
+    const single = renderNote('范围 ~1 到 5~ 与语气~')
+    expect(single).not.toContain('<del>')
+    expect(single).toContain('~1 到 5~')
+
+    const double = renderNote('~~这段作废~~，这段保留')
+    expect(double).toContain('<del>这段作废</del>')
+  })
+
+  it('交付 note 里的 **缺口** 走 Markdown 粗体，而非原样星号', () => {
+    const html = renderNote('**缺口**：还缺一节练习课')
+    expect(html).toContain('<strong>缺口</strong>')
+    expect(html).not.toContain('**缺口**')
+  })
   it('解析 markdown、@角色与裸 URL', () => {
     const source = bubbleMarkdownSource('**收到**，请 @导师龟 看 https://example.com/a', ['导师龟'])
     const html = renderNote(source)

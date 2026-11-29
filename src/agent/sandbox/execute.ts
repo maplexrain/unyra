@@ -13,7 +13,7 @@ import { foldNodes } from './fold'
 import { asText } from './refs'
 import { DEFAULT_SANDBOX_TIMEOUT_MS, MAX_LOGGED_CALLS } from './limits'
 import type { ExecuteTool, SandboxCall, SandboxOptions } from './types'
-import { makeDomFacade, RENAMED_API_HINT, runInWorker } from './worker'
+import { makeDomFacade, runInWorker } from './worker'
 import { createRexecuteTool, type ExecutionState } from './rexecute'
 
 /* ---------- 工具本体 ---------- */
@@ -35,8 +35,8 @@ const EXECUTE_PARAMETERS = {
         '**写操作的失败不抛异常**：回 { ok:false, content:"哪一步没做成、该怎么改" }，并汇总在结果最前面' +
         '那份「没有生效」清单里——判断成败看清单，不要用 try/catch，也不要追加读接口确认。' +
         '**先查再用**：每个组、每条 api 都挂着 __help()——await api.<组>.__help() 看这一组有哪些 api，' +
-        'await api.<组>.<api>.__help() 看这一条的参数、返回与示例；节点对象先 const n = await api.node.get(uuid)，' +
-        '再 await n.help() 看它自己的内容格式与连接规则——**每个节点的 help 是动态的，别凭记忆写**。' +
+        'await api.<组>.<api>.__help() 看这一条的参数、返回与示例；动节点前先 api.node.help(kind) 查该类型的字段与连接规则，' +
+        '再 const v = await api.node.get(uuid) 看它的 data 与上下游——**字段随类型不同，别凭记忆写**。' +
         '应用数据一律走对应 api 组（节点与内容 = api.node.*，试卷判分 = api.exam.*…）；' +
         'api.files.* 只用于 workspace/、static/、skills/ 与外部文件，碰应用数据会被拒绝并提示该用哪一组。' +
         '调试用 api.log(...)，输出随结果一起回给你。' +
@@ -109,7 +109,7 @@ export function createExecuteTool(opts: SandboxOptions): ExecuteTool {
     // 进程内 runner（测试探针 / 超级文档桥的直调）才有节点对象门面；真 Worker
     // 通道的回执要过结构化克隆，api.node.get 必须回纯 manifest（见 buildApi 的
     // nodeFacade 说明）。
-    const { api } = buildApi(opts, log, { nodeFacade: !!opts.runSandbox })
+    const { api } = buildApi(opts, log)
     /**
      * 本次编排里 api 附带的图片（看图 / 读图类 api 会带）。它们不能进 content
      * （文本通道会把 base64 截成乱码），随工具结果的 images 交回运行时，
@@ -153,6 +153,15 @@ export function createExecuteTool(opts: SandboxOptions): ExecuteTool {
           throw new Error(
             '沙箱里没有这个 api：' + name + '。本次会话只开放了这些 api 组：' + opts.apiAllow.join('、'),
           )
+        }
+        const methodAllow = opts.apiMethods?.[name.split('.')[0]]
+        if (methodAllow && name.includes('.')) {
+          const method = name.split('.')[1]
+          if (!methodAllow.includes(method)) {
+            throw new Error(
+              '沙箱里没有这个 api：' + name + '。这一组在本会话只读开放：' + methodAllow.join(' / ') + '。',
+            )
+          }
         }
         if (name === 'log') {
           logLine(...callArgs)
@@ -202,8 +211,7 @@ export function createExecuteTool(opts: SandboxOptions): ExecuteTool {
         }
         const fn = typeof targetObj === 'function' ? (targetObj as (...a: unknown[]) => unknown) : undefined
         if (!fn) {
-          const hint = RENAMED_API_HINT[name]
-          throw new Error('沙箱里没有这个 api：' + name + (hint ? '。它已改名，现在写作 ' + hint : ''))
+          throw new Error('沙箱里没有这个 api：' + name + '（先 await api.__help() 看当前有哪些 api；旧名如 graph.list / doc.read 已随 V4 扁平通道退役，现在只有 api.node.*）')
         }
         let value: unknown
         try {
@@ -319,8 +327,8 @@ export function createExecuteTool(opts: SandboxOptions): ExecuteTool {
         '若执行报错或需局部修正，后续可直接调用伴生的 rexecute 工具进行局部正则替换重试，避免重发完整长代码。'
       : '执行一段 JS/TS 来操作学习数据——**核心执行工具**。节点与内容的读写全走节点宇宙：' +
         'api.node.list() 查全图（带 uuid）→ const n = await api.node.get(uuid) → await n.help() 看这个节点的内容格式与连接规则（**动态的，别凭记忆写**）→ ' +
-        'await n.content 读、n.editContent(...) 整份写回、a.connect(b, "down") 连线。' +
-        '其余：试卷判分与讲解（api.exam.*）、工作流（api.wf.*）、人机协作与界面操作各自的组。' +
+        'await api.node.get(uuid) 读内容、api.node.update(uuid, { data }) 写回、api.node.link(a, b, slot?) 连线。' +
+        '其余：试卷判分与讲解（api.exam.*）、任务清单（api.task.*）、人机协作与界面操作各自的组。' +
         '多步、批量、需要判断或循环的活用代码一次做完，不要把中间结果写进对话。' +
         '**每个组、每条 api 都有 __help()**：先查再用。应用数据不走 api.files.*——它只用于工作区、静态资源、技能与外部文件。' +
         '若执行报错或需局部修正，后续可直接调用伴生的 rexecute 工具进行局部正则替换重试，避免重发完整长代码。',

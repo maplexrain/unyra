@@ -10,7 +10,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import type { HeightOf } from '../../../learn/structure'
 import { STRUCT_MIN_ZOOM_FACTOR, clampZoom, cardWidthOf, type EdgeStyle } from '../../../learn/structure'
-import type { GNodeKind } from '../../../learn/nodeKinds'
+import type { NodeKind } from '../../../learn/v4/types'
 import {
   DOC_LINE_H,
   OUTLINE_HEAD,
@@ -29,8 +29,7 @@ const MINI_H = 160
  * 缩略图上各类型的填充色（与卡片色板同族）。
  * canvas 只吃具体色值：写死的 hex 直接用，`var(--…)` 会在 drawMini 里按当前主题解析。
  */
-const MINI_FILL: Record<GNodeKind, string> = {
-  entry: '#f43f5e',
+const MINI_FILL: Partial<Record<NodeKind, string>> = {
   outline: 'var(--color-seal, #a8432f)',
   doc: '#0ea5e9',
   note: '#10b981',
@@ -246,8 +245,8 @@ export function CanvasMinimap({
     const seal = cs.getPropertyValue('--color-seal').trim() || '#a8432f'
     sealColorRef.current = seal
     const inkFaint = cs.getPropertyValue('--color-ink-faint').trim() || '#98928a'
-    const fillOf = (kind: GNodeKind): string => {
-      const raw = MINI_FILL[kind]
+    const fillOf = (kind: NodeKind): string => {
+      const raw = MINI_FILL[kind] ?? '#64748b'
       if (!raw.startsWith('var(')) return raw
       const name = /var\(\s*(--[\w-]+)/.exec(raw)?.[1]
       return (name && cs.getPropertyValue(name).trim()) || seal
@@ -439,3 +438,4 @@ export function CanvasMinimap({
 
   )
 }
+

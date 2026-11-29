@@ -1,6 +1,7 @@
 import type { SandboxOptions, VideoInfoResult } from '../../agent/sandbox/types'
 import { resolveVideoSource } from '../../lib/videoPlugins'
 import type { AgentOpsDeps } from './deps'
+import { getNode } from '../v4/selectors'
 
 /**
  * 视频资源与选集信息操作（video.*）：
@@ -20,8 +21,8 @@ export function createVideoOps(deps: AgentOpsDeps): SandboxOptions['video'] {
       const store = deps.getLatest()
       const raw = (target ?? '').trim()
       // 若 target 是视频节点 uuid，优先取其绑定的 videoId
-      const vNode = (store.videoNodes ?? []).find((vn) => vn.id === raw)
-      const videoId = vNode?.videoId ?? raw
+      const vNode = getNode(store, raw)
+      const videoId = vNode?.kind === 'video' ? (vNode as import('../v4/types').NodeRecord<'video'>).data.videoId : raw
       const video = (store.videos ?? []).find((v) => v.id === videoId)
       if (!video) {
         return {

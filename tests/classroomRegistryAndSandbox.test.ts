@@ -201,7 +201,7 @@ describe('Classroom Component & Animation Registry', () => {
     expect(verbsRes.state.some((v: { verb: string }) => v.verb === 'appear')).toBe(true)
     expect(verbsRes.anime.some((v: { verb: string }) => v.verb === 'slideInTop')).toBe(true)
 
-    // check 在没有 NodeService 注入时给「没有」回执而不是抛错
+    // check 在没有节点宿主注入时给「没有」回执而不是抛错
     const checkRes = await classroomApi.check({})
     expect(checkRes.error).toContain('节点能力')
 

@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, ExternalLink, FileText, FlaskConical, Plus, X } from 'lucide-react'
 import type { KnowledgeNode, LearnStore, TabRef } from '../../../learn/types'
 import { notesOf, superDocsOf } from '../../../learn/types'
-import { examsOfNode } from '../../../learn/graph'
+import { examsOfNode } from '../../../learn/v4/view'
 import { DocTypeIcon } from '../docTypes'
 import type { ExamActions, NodeDocActions } from '../explorer/types'
 import { t } from '../../../i18n'
@@ -60,8 +60,8 @@ export function NodeDocTip({
     if (activePreview?.kind === 'exam' && activePreview.examId) {
       initial.add(activePreview.examId)
     }
-    if (activeTab?.kind === 'exam' && activeTab.examId) {
-      initial.add(activeTab.examId)
+    if (activeTab?.kind === 'exam' && activeTab.nodeId) {
+      initial.add(activeTab.nodeId)
     }
     return initial
   })
@@ -189,7 +189,7 @@ export function NodeDocTip({
               name={note.name}
               readOnly={readOnly}
               active={
-                activeTab?.kind === 'note' && activeTab.nodeId === node.id && activeTab.note === note.name
+                activeTab?.kind === 'note' && activeTab.nodeId === note.id
               }
               docs={docs}
               onPreview={() => {
@@ -216,7 +216,7 @@ export function NodeDocTip({
               hint={readOnly ? t('打开《{0}》', sd.name) : t('预览《{0}》', sd.name)}
               readOnly={readOnly}
               active={
-                activeTab?.kind === 'super' && activeTab.nodeId === node.id && activeTab.name === sd.name
+                activeTab?.kind === 'super' && activeTab.nodeId === sd.id
               }
               onOpen={() => {
                 if (readOnly) {
@@ -301,7 +301,7 @@ export function NodeDocTip({
                           activePreview.examId === exam.id &&
                           activePreview.attemptId === att.id) ||
                         (activeTab?.kind === 'exam' &&
-                          activeTab.examId === exam.id &&
+                          activeTab.nodeId === exam.id &&
                           activeTab.attemptId === att.id)
                       return (
                         <div

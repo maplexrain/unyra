@@ -113,7 +113,7 @@ export function installMcpServeHost(io: {
     goalId,
   })
   // memory 组由一轮宿主注入（createAgentOps 不管它）：与 toolRig 同款装配
-  base.memory = createMemoryOps({ getLatest: io.getLatest, set: io.set, goalId })
+  base.memory = createMemoryOps({ getLatest: io.getLatest, set: io.set, goalId, agentId: () => 'mcp' })
   // 与 work 同一把裁剪刀：名单外的东西根本不注入，通道口还有 apiAllow 硬闸
   const [execute] = createExecuteTools(subsetSandbox(base as SandboxOptions, [...MCP_ALLOWED_GROUPS]))
 

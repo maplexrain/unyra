@@ -8,9 +8,8 @@ import {
   openGroupedDoc,
   splitWith,
   withOwners,
-  withParked,
 } from '../src/learn/groups'
-import { makeTab, tabKey } from '../src/learn/tabs'
+import { tabKey } from '../src/learn/tabs'
 import type { TabRef } from '../src/learn/types'
 
 /**
@@ -18,8 +17,8 @@ import type { TabRef } from '../src/learn/types'
  * 查看缓存中的 tab 组是否存在该教学文档对应的大纲：存在就把该 tab 组打开，
  * 不存在就先打开一个大纲创建 tab 组，然后再打开文档」）。
  *
- * 「对应的大纲」= 目标根节点那一份；「缓存中的 tab 组」= 停靠场和栏上开着的那一份
- * （见 groups/tabs 的 openGroupedDoc 文档串）。纯函数层可以钉住的就这四组情形。
+ * 「对应的大纲」= 目标根节点那一份；页签组关闭后不再保留缓存，因此每次打开文档
+ * 都从「栏上是否已有这份大纲」现判断（见 groups/tabs 的 openGroupedDoc 文档串）。
  */
 const goalOf = (id: string): string | null => {
   if (id === 'rootA') return 'gA'
@@ -59,18 +58,11 @@ describe('教学文档打开的组联动（openGroupedDoc）', () => {
     expect(docs.focus).toBe(home)
   })
 
-  it('组停靠在缓存里（关过大纲）：先开大纲时整组归队，再开文档', () => {
-    // 上一次在这个目标里开着的一份笔记，随大纲一起停靠着
-    const parked = [makeTab({ kind: 'note', nodeId: 'a1', note: '我的笔记' }, 0)]
-    let docs = withParked(emptyDocs(), { gA: parked })
-    docs = openGroupedDoc(docs, teach('a2'), 'rootA', goalOf, 3)
+  it('组关掉后重新打开文档：只补大纲与新文档，不恢复旧组里的其它页签', () => {
+    const docs = openGroupedDoc(emptyDocs(), teach('a2'), 'rootA', goalOf, 3)
     const kinds = docs.groups[0].tabs.map((t) => t.ref.kind)
-    expect(kinds).toContain('outline')
-    expect(kinds).toContain('note')
-    expect(kinds).toContain('teach')
-    // 最终激活的是新开的教学文档；停靠场已清空
+    expect(kinds).toEqual(['outline', 'teach'])
     expect(docs.groups[0].active).toBe(tabKey(teach('a2')))
-    expect(docs.parkedTabs?.gA).toBeUndefined()
   })
 
   it('拿不到根节点时不扣下文档：退回普通开法', () => {

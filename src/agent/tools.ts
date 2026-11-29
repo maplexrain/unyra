@@ -71,6 +71,6 @@ export { buildApi, clip, imagesOf } from './sandbox/api'
 export { buildStandaloneApi } from './sandbox/standalone'
 
 /* ---------- 执行器（sandbox/worker、sandbox/execute、sandbox/rexecute） ---------- */
-export { makeDomFacade, RENAMED_API_HINT, runInWorker } from './sandbox/worker'
+export { makeDomFacade, runInWorker } from './sandbox/worker'
 export { createExecuteTool, createExecuteTools } from './sandbox/execute'
 export { createRexecuteTool } from './sandbox/rexecute'

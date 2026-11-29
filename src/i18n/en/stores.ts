@@ -7,7 +7,7 @@
  */
 const dict: Record<string, string> = {
   // ---------- useAgent：过程提示 ----------
-  '没有叫「{0}」的工作流（列表见超级导师设置，或让导师 api.wf.list()）': 'No workflow named "{0}" (see the list in Super Tutor settings, or ask the tutor for api.wf.list())',
+  '没有叫「{0}」的工作流（列表见超级导师设置）': 'No workflow named "{0}" (see the list in Super Tutor settings)',
   '导师正在回答，等这一轮结束再压缩': 'The tutor is still answering; wait for this turn to finish before compacting',
   '这一段对话还很短，现在压缩省不下什么': 'This conversation is still short; compacting now would not save much',
   '上下文已用到 {0}%，正在压缩前面的对话…': 'Context is {0}% used; compacting the earlier conversation...',

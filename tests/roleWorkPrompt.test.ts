@@ -19,18 +19,28 @@ describe('role / work 对外一体与汇报纪律', () => {
 
   it('有 work 在跑必须写内嵌状态行；要用户拍板必须委派 work 发 ask', () => {
     const text = buildTeacherSystem()
-    expect(text).toContain('每个运行中 work 的独立一行 `[标题](work: work 名)`')
+    expect(text).toContain('每个运行中 work 附独立一行 `[标题](work: id)`')
     expect(text).toContain('必须委派 work 用 `api.ask` 发起结构化表单')
     expect(text).toContain('禁止长时间静默')
   })
 
+  it('role 收到 user 入站先发一条安抚式短回复；对用户默认一两句话', () => {
+    const text = buildTeacherSystem()
+    expect(text).toContain('收到后的第一动作')
+    expect(text).toContain('安抚式短回复')
+    expect(text).toContain('只对 `channel:user` 入站触发')
+    expect(text).toContain('给用户的 `text` 默认 1~2 句话')
+    expect(text).toContain('只有用户明确要细节或要交付物时')
+  })
+
   it('role 对外内容只走 chat.send 的 text，并带结束闸门与工具诚实纪律', () => {
     const text = buildTeacherSystem()
-    expect(text).toContain('面向用户的内容不得写入回复文本，只能作为 `api.chat.send` 的 `text` 参数')
+    expect(text).toContain('所有对外内容必须走 `api.chat.send` 的 `text`')
+    expect(text).toContain('不得直接写在回复文本中')
     expect(text).toContain('每轮结束前核对回执')
-    expect(text).toContain('本轮若有对外结论而无 `api.chat.send` 的 `ok:true` 回执')
-    expect(text).toContain('不得声称调用过本轮回执清单里没有的工具')
-    expect(text).toContain('工具回执后不要再输出与 `text` 内容重复的文本')
+    expect(text).toContain('有对外结论却无 `api.chat.send` 的 `ok:true` 回执时必须补发')
+    expect(text).toContain('严禁虚报本轮回执清单里没有的工具调用')
+    expect(text).toContain('工具回执后禁止再输出与 `text` 重复的文本')
   })
 
   it('导师 / 设计提示词不再介绍调研龟，联网改用全员固定 web api', () => {
@@ -40,7 +50,8 @@ describe('role / work 对外一体与汇报纪律', () => {
       expect(text).toContain('api.web.search')
       expect(text).toContain('api.fetch')
       expect(text).toContain('role 不参与内容生产')
-      expect(text).toContain('不要只凭自身知识把事实写成结论')
+      expect(text).toContain('查资料、核事实')
+      expect(text).toContain('只取摘要与来源清单')
     }
   })
 
@@ -50,20 +61,20 @@ describe('role / work 对外一体与汇报纪律', () => {
   })
 
   it('role 对用户汇报要求短句，交付物细节用 --- 分隔', () => {
-    expect(buildTeacherSystem()).toContain('汇报必须短')
+    expect(buildTeacherSystem()).toContain('简短汇报')
     expect(buildTeacherSystem()).toContain('单独一行 `---`')
     expect(buildFreeChatSystem()).toContain('单独一行 `---`')
   })
 
   it('role 遇到超出职责的问题先跨 role/work 对齐上下文，不凭当前记忆硬答', () => {
     const text = buildTeacherSystem()
-    expect(text).toContain('对齐上下文，严禁硬答')
-    expect(text).toContain('严禁编造')
+    expect(text).toContain('对齐上下文与转交')
+    expect(text).toContain('严禁硬答')
     expect(text).toContain('仅用户私聊来源的跨 role 协作才走')
     expect(text).toContain('群聊')
     expect(text).toContain('api.work.status')
     expect(text).toContain('只补上下文、不要执行新任务')
-    expect(text).toContain('等待回复时先回用户')
+    expect(text).toContain('等待时先回用户')
     expect(text).toContain('我去确认一下，稍等')
   })
 
@@ -87,26 +98,27 @@ describe('role / work 对外一体与汇报纪律', () => {
     }
   })
 
-  it('role 提示词写入汇报/抄送、群聊三态、交付账与波浪线转义', () => {
+  it('role 提示词写入汇报/抄送、群聊三态与交付账，波浪线规则已撤', () => {
     const text = buildTeacherSystem()
-    expect(text).toContain('汇报与抄送是两件事')
+    expect(text).toContain('汇报与抄送分离')
     expect(text).toContain('直接向用户汇报')
     expect(text).toContain('cc:["委派方roleId"]')
     expect(text).toContain('只汇报用户')
     expect(text).toContain('汇报 + 抄送委派方')
     expect(text).toContain('纯抄送')
-    expect(text).toContain('主楼与评论串')
-    expect(text).toContain('交付账必须含 `files` + `sources`')
+    expect(text).toContain('楼层自动路由')
+    expect(text).toContain('交付账随 `host.send({ delivery })` 一并回传')
     expect(text).toContain('整份交付账快照')
-    expect(text).toContain('\\~')
+    expect(text).not.toContain('波浪线转义')
+    expect(text).not.toContain('\\~')
   })
 
   it('role 看得到 work 的能力面，但明确自己调不到、只能委派', () => {
     const tutor = buildTeacherSystem()
-    expect(tutor).toContain('### work 能做什么（只能委派，role 自己调不到）')
+    expect(tutor).toContain('### work 能做什么（除 `node.list / node.get` 外只能委派，role 自己调不到）')
     expect(tutor).toContain('`node`（节点宇宙）')
     expect(tutor).toContain('**这些领域 api 不在 role 的沙箱里**')
-    expect(tutor).toContain('只有 `tmp / web / work / chat / agent / delivery` + 顶层 `see / fetch / ask / compact`')
+    expect(tutor).toContain('只有 `tmp / web / work / chat / agent / delivery` + `node.list / node.get`（只读）')
     expect(tutor).toContain('api.work.create')
     expect(tutor).toContain('api.work.send')
     expect(tutor).toContain('api.host.send')
