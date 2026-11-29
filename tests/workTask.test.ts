@@ -162,8 +162,8 @@ describe('task API', () => {
 
 describe('workflow 注册表', () => {
   it('按 agent 隔离，profile 自定义只进自己', () => {
-    expect(workflowsForAgent('tutor').some((w) => w.id === 'outline')).toBe(true)
-    expect(workflowsForAgent('examiner').some((w) => w.id === 'outline')).toBe(false)
+    expect(workflowsForAgent('tutor').some((w) => w.id === 'learning-path')).toBe(true)
+    expect(workflowsForAgent('examiner').some((w) => w.id === 'learning-path')).toBe(false)
     const custom: WorkflowDefinition = {
       id: 'tutor-only',
       name: '导师专属',
@@ -173,7 +173,41 @@ describe('workflow 注册表', () => {
     }
     expect(workflowsForAgent('tutor', [custom]).some((w) => w.id === 'tutor-only')).toBe(true)
     expect(findWorkflowForAgent('examiner', 'tutor-only')).toBeNull()
-    expect(findWorkflowForAgent('tutor', 'outline')?.todoList.length).toBeGreaterThan(0)
+    expect(findWorkflowForAgent('tutor', 'learning-path')?.todoList.length).toBeGreaterThan(0)
+  })
+
+  it('导师的学习路线规划带使用前提、默认参数与 5 条精简 todo', () => {
+    const def = findWorkflowForAgent('tutor', 'learning-path')!
+    expect(def.name).toBe('学习路线规划')
+    expect(def.description).toContain('具体知识点')
+    expect(def.description).toContain('系统学')
+    expect(def.description).toContain('单题问答')
+    expect(def.params).toHaveLength(5)
+    expect(def.params[0]).toEqual({ name: 'topic', description: expect.stringContaining('具体知识点') })
+    expect(def.params.find((p) => p.name === 'language')).toMatchObject({ default: '中文（zh-CN）' })
+    expect(def.params.find((p) => p.name === 'dailyMinutes')).toMatchObject({ default: 30 })
+    expect(def.todoList).toHaveLength(5)
+    expect(def.todoList[0]).toContain('一次装载')
+    expect(def.todoList[1]).toContain('摸底与调研')
+    expect(def.todoList[2]).toContain('一次提交')
+    expect(def.todoList[3]).toContain('data.slots')
+    expect(def.todoList[4]).toContain('收口与交付')
+
+    const built = taskFromWorkflow(def, { topic: '英语语法' }, 'task-1')
+    expect(built.ok).toBe(true)
+    if (!built.ok) throw new Error(built.error)
+    expect(built.task.params).toMatchObject({
+      topic: '英语语法',
+      language: '中文（zh-CN）',
+      dailyMinutes: 30,
+      deliverableScope: expect.stringContaining('outline-only'),
+    })
+    expect(built.task.todos[2]?.title).toContain('英语语法')
+
+    const customized = taskFromWorkflow(def, { topic: '英语语法', dailyMinutes: 45 }, 'task-2')
+    expect(customized.ok).toBe(true)
+    if (!customized.ok) throw new Error(customized.error)
+    expect(customized.task.params?.dailyMinutes).toBe(45)
   })
 })
 
@@ -221,6 +255,55 @@ describe('未提交 task 强制唤醒', () => {
     expect(works()[0]?.task?.forceWakes).toBe(5)
     expect(works()[0]?.status).toBe('error')
     expect(deliveries.some((text) => text.includes('连续 5 次强制唤醒'))).toBe(true)
+  })
+})
+
+describe('角色内置工作流', () => {
+  it('导师有单篇教学文档与学习路线，教学文档不建大纲', () => {
+    expect(workflowsForAgent('tutor').map((w) => w.id)).toEqual(['learning-path', 'teach-doc'])
+    const def = findWorkflowForAgent('tutor', 'teach-doc')!
+    expect(def.name).toBe('生成教学文档')
+    expect(def.params.find((p) => p.name === 'topic')).toBeTruthy()
+    expect(def.params.find((p) => p.name === 'docId')).toMatchObject({ default: expect.stringContaining('new') })
+    expect(def.todoList).toHaveLength(5)
+    expect(def.todoList.join('')).toContain('不建 outline')
+    expect(def.todoList.join('')).toContain('data.teaching')
+
+    const built = taskFromWorkflow(def, { topic: '导数' }, 'task-tutor')
+    expect(built.ok).toBe(true)
+    if (!built.ok) throw new Error(built.error)
+    expect(built.task.params?.topic).toBe('导数')
+    expect(built.task.todos).toHaveLength(5)
+  })
+
+  it('设计龟有互动课堂与超级文档，课堂包含契约、体检与导演脚本', () => {
+    expect(workflowsForAgent('designer').map((w) => w.id)).toEqual(['classroom', 'superdoc'])
+    const classroom = findWorkflowForAgent('designer', 'classroom')!
+    expect(classroom.name).toBe('生成互动课堂')
+    expect(classroom.todoList.join('')).toContain('classroom.schema()')
+    expect(classroom.todoList.join('')).toContain('classroom.check')
+    expect(classroom.todoList.join('')).toContain('每幕只留 1 个焦点')
+
+    const superdoc = findWorkflowForAgent('designer', 'superdoc')!
+    expect(superdoc.name).toBe('生成超级文档')
+    expect(superdoc.todoList.join('')).toContain('120000')
+    expect(superdoc.todoList.join('')).toContain('method.create')
+  })
+
+  it('做题龟有出卷与阅卷，阅卷必须锁 attemptId', () => {
+    expect(workflowsForAgent('examiner').map((w) => w.id)).toEqual(['exam-paper', 'exam-grade'])
+    const paper = findWorkflowForAgent('examiner', 'exam-paper')!
+    expect(paper.params.find((p) => p.name === 'count')).toMatchObject({ default: 10 })
+    expect(paper.params.find((p) => p.name === 'minutes')).toMatchObject({ default: 'auto' })
+    expect(paper.todoList.join('')).toContain('一次落卷')
+    expect(paper.todoList.join('')).toContain('题量')
+
+    const grade = findWorkflowForAgent('examiner', 'exam-grade')!
+    expect(grade.name).toBe('阅卷')
+    expect(grade.params[0]).toMatchObject({ name: 'attemptId' })
+    expect(grade.description).toContain('绝不漂回最新')
+    expect(grade.todoList.join('')).toContain('exam.grade')
+    expect(grade.todoList.join('')).toContain('exam.explain')
   })
 })
 

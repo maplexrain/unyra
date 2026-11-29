@@ -17,7 +17,10 @@ import ConfirmDialog from '../../ConfirmDialog'
 import { WorkStopDialog } from './WorkStopDialog'
 
 function usagesOf(work: WorkSession): MessageUsage[] {
-  return work.messages.flatMap((m) => (m.role === 'assistant' && m.usage ? [m.usage] : []))
+  const done = work.messages.flatMap((m) => (m.role === 'assistant' && m.usage ? [m.usage] : []))
+  // 跑动中最后一笔请求已完成、但 assistant 消息还没收口：用 runUsage 补上，
+  // 右栏才能在每次请求结束时实时前进，而不是等整个 loop 结束。
+  return work.runUsage ? [...done, work.runUsage] : done
 }
 
 function statusOf(work: WorkSession): { text: string; tone: string; dot: string } {
@@ -96,6 +99,11 @@ export function WorkDispatchList({
           const ratio = totals ? contextRatio(totals) : null
           const preview = (work.lastDelivery || work.lastIssue || '').replace(/\s+/g, ' ').trim()
           const canStop = work.status === 'running' && Boolean(onStopWork)
+          const task = work.task
+          const taskTotal = task?.todos.length ?? 0
+          const taskDone = task ? task.todos.filter((todo) => todo.flag).length : 0
+          const nextTodo = task?.todos.find((todo) => !todo.flag)
+          const taskPercent = task?.status === 'submitted' ? 100 : taskTotal ? Math.round((taskDone / taskTotal) * 100) : 0
           return (
             <div
               key={work.id}
@@ -141,6 +149,24 @@ export function WorkDispatchList({
                     </span>
                   )}
                 </span>
+                {task && taskTotal > 0 && (
+                  <span className="mt-0.5 flex min-w-0 items-center gap-1.5 pl-3" title={task.title}>
+                    <span className="shrink-0 text-[10px] tabular-nums text-ink-soft">
+                      {task.status === 'submitted' ? t('任务已完成 · {0} 项', taskTotal) : t('任务 {0}/{1}', taskDone, taskTotal)}
+                    </span>
+                    <span className="h-1 min-w-8 flex-1 overflow-hidden rounded-full bg-line/55">
+                      <span
+                        className={'block h-full rounded-full ' + (task.status === 'submitted' ? 'bg-emerald-500/70' : 'bg-seal/70')}
+                        style={{ width: taskPercent + '%' }}
+                      />
+                    </span>
+                    {task.status !== 'submitted' && (
+                      <span className="min-w-0 max-w-[130px] truncate text-[10px] text-ink-faint">
+                        {nextTodo?.title || t('待提交')}
+                      </span>
+                    )}
+                  </span>
+                )}
               </button>
               {(canStop || onDeleteWork) && (
                 <div className="flex shrink-0 items-center gap-0.5 pr-1">

@@ -9,6 +9,11 @@
 export interface WorkflowParam {
   name: string
   description: string
+  /**
+   * 可选默认值：role 没传这个参数时用它补齐。
+   * 有默认值的参数不阻塞派单；没有默认值的仍然必须给全。
+   */
+  default?: string | number
 }
 
 export interface WorkflowDefinition {
@@ -48,9 +53,17 @@ export function normalizeWorkflowDefinition(raw: unknown): WorkflowDefinition | 
       const p = item as Partial<WorkflowParam>
       const pname = typeof p.name === 'string' ? p.name.trim() : ''
       if (!PARAM_PATTERN.test(pname) || params.some((x) => x.name === pname)) continue
+      const rawDefault = p.default
+      const fallback =
+        typeof rawDefault === 'string'
+          ? rawDefault.trim()
+          : typeof rawDefault === 'number' && Number.isFinite(rawDefault)
+            ? rawDefault
+            : undefined
       params.push({
         name: pname,
         description: typeof p.description === 'string' ? p.description.trim() : '',
+        ...(fallback !== undefined && String(fallback).trim() ? { default: fallback } : {}),
       })
     }
   }
@@ -92,14 +105,18 @@ export function renderWorkflowTemplate(
   return { ok: true, text: text.trim() }
 }
 
-/** 校验调用参数：声明的参数必须全部非空；未声明的参数不写入 task。 */
+/** 校验调用参数：有默认值的缺失项自动补齐；既没传也没默认值的才报错。 */
 export function normalizeWorkflowParams(
   def: WorkflowDefinition,
   raw: WorkflowParams | undefined,
 ): { ok: true; params: WorkflowParams } | { ok: false; error: string } {
   const params: WorkflowParams = {}
   for (const param of def.params) {
-    const value = raw?.[param.name]
+    const given = raw?.[param.name]
+    const value =
+      given !== undefined && given !== null && String(given).trim() !== ''
+        ? given
+        : param.default
     if (value === undefined || value === null || String(value).trim() === '') {
       return { ok: false, error: '工作流「' + def.name + '」缺少参数：' + param.name }
     }

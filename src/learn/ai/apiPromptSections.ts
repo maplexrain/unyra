@@ -34,7 +34,7 @@ export const ROLE_TOOL_CAPABILITIES_GUIDE = [
   '- **`api.delivery`（交付登记）**：`submit({ files?, sources? })`',
   '- **`api.web`（联网）**：`fetch(url | { url })`（抓网页转 Markdown）；`search({ query, count?, need_content? } | query, opts?)`（联网搜索）',
   '- **`api.agent`（名录）**：`list()`（列已注册智能体）',
-  '- **`api.workflow`（只读工作流）**：`list()` / `get(id)`（只看本 agent 注册的参数与 todo 模板，不能执行）',
+  '- **`api.workflow`（只读工作流）**：`list()` / `get(id)`（只看本 agent 注册的参数与 todo 模板，不能执行；带 `default` 的参数可省略；命中且任务可整段委派时，用 `api.work.send({ workflow })` 派给 work）',
   '- **`api.node`（数据树，**本会话只读**）**：`list()`（看当前目标的结构）/ `get(id | path)`（读节点与内容）；创建 / 修改 / 删除节点不对 role 开放，需要改树就派给 work',
   '- **`api.work`（工作会话）**：`list()` / `status(id)` / `create({ name? })` / `send({ id, text?, messageId?, workflow? })` / `stop(id)` / `kill(id)`；id 才是寻址键，name 只用于显示',
   '- **`api.chat`（通道对话）**：`send({ channel, to?, cc?, mention?, text, title?, messageId?, deliveryFrom?, attachments?, extra?, silent? })`',

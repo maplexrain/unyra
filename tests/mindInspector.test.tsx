@@ -71,6 +71,42 @@ describe('MindInspector', () => {
     host.remove()
   })
 
+  it('work 列表显示当前 task 进度，并用 runUsage 实时更新上下文占用', () => {
+    const withTask: WorkSession = {
+      ...work,
+      runUsage: { ...usage, contextTokens: 4000, totalTokens: 4200, outputTokens: 200 },
+      task: {
+        id: 't1',
+        title: '学习路线规划',
+        description: '',
+        status: 'open',
+        createdAt: 1_700_000_000_000,
+        source: 'workflow',
+        workflowId: 'learning-path',
+        forceWakes: 0,
+        todos: [
+          { index: 0, title: '读取拓扑图情况&查看文档组件', description: '', flag: true, comment: '' },
+          { index: 1, title: '发起 ask，对用户进行摸底', description: '', flag: false, comment: '' },
+          { index: 2, title: '通过 web search 和 fetch 进行系统性调研', description: '', flag: false, comment: '' },
+        ],
+      },
+    }
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    act(() => {
+      root.render(createElement(MindInspector, { usages: [], works: [withTask] }))
+    })
+    expect(host.textContent).toContain('任务 1/3')
+    expect(host.textContent).toContain('发起 ask，对用户进行摸底')
+    // messages 的旧账 1.2k + 当前 run 的最后一笔 4k：上下文取最后一笔 = 50%
+    expect(host.textContent).toContain('上下文 50%')
+    act(() => {
+      root.unmount()
+    })
+    host.remove()
+  })
+
   it('没有 work 与 context 账时显示空态', () => {
     const host = document.createElement('div')
     document.body.appendChild(host)

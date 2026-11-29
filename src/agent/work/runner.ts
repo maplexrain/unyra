@@ -50,6 +50,8 @@ export interface WorkRunOptions {
   contextWindow: number
   signal?: AbortSignal
   onEvent?: (e: AgentEvent) => void
+  /** 每次**单次请求**完成就回一份当前 run 的累计账，供右侧 work 列表实时显示 */
+  onUsage?: (usage: MessageUsage) => void
   /** role 在 work 跑动中补的指令：在「当前消息完整」的边界插入 */
   injections?: {
     pull: () => WorkRunInjection | null
@@ -80,6 +82,20 @@ export async function runWorkTask(opts: WorkRunOptions): Promise<WorkRunOutcome>
   let sawNotice = false
   let errorMessage: string | undefined
 
+  const usageSnapshot = (): MessageUsage | null =>
+    tally.total
+      ? {
+          contextTokens: tally.context,
+          contextWindow: opts.contextWindow,
+          totalTokens: tally.total,
+          outputTokens: tally.output,
+          cacheReadTokens: tally.read,
+          cacheMissTokens: tally.miss,
+          estimated: tally.estimated,
+          ...(tally.tps ? { tps: tally.tps } : {}),
+        }
+      : null
+
   const tallyUsage = (e: AgentEvent): void => {
     if (e.type !== 'usage') return
     tally.context = e.usage.input
@@ -89,6 +105,9 @@ export async function runWorkTask(opts: WorkRunOptions): Promise<WorkRunOutcome>
     tally.miss += Math.max(0, e.usage.input - e.usage.cacheRead)
     tally.estimated = tally.estimated || e.usage.estimated === true
     if (e.usage.tps) tally.tps = e.usage.tps
+    // 请求一完成就推一份账；不要等整个 loop 收口才让界面看到上下文占用
+    const live = usageSnapshot()
+    if (live) opts.onUsage?.(live)
   }
 
   const lastTask = opts.messages[opts.messages.length - 1]
@@ -198,18 +217,7 @@ export async function runWorkTask(opts: WorkRunOptions): Promise<WorkRunOutcome>
       : sawNotice
         ? 'incomplete'
         : 'complete'
-  const usage: MessageUsage | null = tally.total
-    ? {
-        contextTokens: tally.context,
-        contextWindow: opts.contextWindow,
-        totalTokens: tally.total,
-        outputTokens: tally.output,
-        cacheReadTokens: tally.read,
-        cacheMissTokens: tally.miss,
-        estimated: tally.estimated,
-        ...(tally.tps ? { tps: tally.tps } : {}),
-      }
-    : null
+  const usage: MessageUsage | null = usageSnapshot()
   return {
     status,
     delivery: status === 'interrupted' ? null : deliveryOf(parts),
