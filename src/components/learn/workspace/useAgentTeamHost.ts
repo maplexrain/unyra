@@ -9,7 +9,7 @@
 
 import { useCallback, useEffect, useRef } from 'react'
 import type { LearnStore, TabRef } from '../../../learn/types'
-import { conversationById, resolveDisplayedConversation } from '../../../learn/graph'
+import { conversationById, resolveDisplayedConversation } from '../../../learn/v4/view'
 import { freeConversationById } from '../../../learn/freeChat'
 import { upsertAgentTab, withAgentTabs } from '../../../learn/agentTabs'
 import { findTab, focusedTab } from '../../../learn/groups'

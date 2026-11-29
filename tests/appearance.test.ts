@@ -6,6 +6,9 @@ import {
   UI_FONT_SCALE_MIN,
   UI_FONT_SCALE_MAX,
   UI_FONT_SCALE_DEFAULT,
+  CARD_STACK_DEPTH_DEFAULT,
+  CARD_STACK_FEEL_DEFAULT,
+  CARD_STACK_MOTION_DEFAULT,
 } from '../src/lib/appearance'
 
 describe('appearance agentLeft default', () => {
@@ -78,5 +81,24 @@ describe('appearance agentLeft default', () => {
 
     // 非法数字回退默认
     expect(clampUiFontScale(NaN)).toBe(1.0)
+  })
+
+  it('消息卡牌参数有默认值，并在归一化时夹取 / 拒绝非法值', () => {
+    expect(DEFAULT_APPEARANCE.cardStackDepth).toBe(CARD_STACK_DEPTH_DEFAULT)
+    expect(DEFAULT_APPEARANCE.cardStackFeel).toBe(CARD_STACK_FEEL_DEFAULT)
+    expect(DEFAULT_APPEARANCE.cardStackMotion).toBe(CARD_STACK_MOTION_DEFAULT)
+
+    const normalized = normalizeAppearance({
+      cardStackDepth: 0.1,
+      cardStackFeel: 'bouncy',
+      cardStackMotion: 'fan',
+    })
+    expect(normalized.cardStackDepth).toBe(0.4)
+    expect(normalized.cardStackFeel).toBe('bouncy')
+    expect(normalized.cardStackMotion).toBe('fan')
+
+    const invalid = normalizeAppearance({ cardStackFeel: 'wild', cardStackMotion: 'spin' } as never)
+    expect(invalid.cardStackFeel).toBe(CARD_STACK_FEEL_DEFAULT)
+    expect(invalid.cardStackMotion).toBe(CARD_STACK_MOTION_DEFAULT)
   })
 })

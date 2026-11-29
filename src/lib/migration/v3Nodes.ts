@@ -27,9 +27,9 @@
 
 import type { MigrationContext, MigrationScript, MigrationStepResult } from './types'
 import { isAssetBinary } from '../../learn/store/assets'
-import { DOCS_DIR } from '../../learn/layout'
-import { buildDocs } from '../../learn/files/build'
-import { parseDocsV2, parseDocsV3 } from '../../learn/files/parse'
+import { DOCS_DIR } from './_legacy/layout'
+import { buildDocs } from './_legacy/files/build'
+import { parseDocsV2, parseDocsV3 } from './_legacy/files/parse'
 
 /** 递归列出某个目录下的全部文件（相对用户目录），目录本身不返回 */
 async function listFiles(ctx: MigrationContext, dir: string): Promise<string[]> {

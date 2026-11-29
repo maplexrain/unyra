@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { gradeObjective, normalizeOptionToken } from '../src/learn/exam/grade'
-import { applyGradeResult, upsertAttempt } from '../src/learn/graph/exams'
+import { applyGradeResult, upsertExam } from '../src/learn/v4/examView'
+import { examByIdInStore } from '../src/learn/v4/examOps'
 import type { Exam, ExamAttempt, ExamQuestion } from '../src/learn/exam/types'
 import type { LearnStore } from '../src/learn/types'
+import { emptyLearnStore } from '../src/learn/store/empty'
 
 const T0 = 1_700_000_000_000
 
@@ -109,51 +111,30 @@ describe('非手写机考时 applyGradeResult 防污染与判分一致性', () =
   }
 
   function makeStore(): LearnStore {
-    const node = {
-      id: 'node_test',
-      goalId: 'goal_test',
-      title: '语法',
-      key: '语法',
-      description: '',
-      docs: { teaching: '' },
-      notes: [],
-      annotations: [],
-      status: 'learning' as const,
-      createdAt: T0,
-      updatedAt: T0,
-    }
     return {
-      version: 1,
-      goals: [{ id: 'goal_test', title: '英语', createdAt: T0, active: true }],
-      activeGoalId: 'goal_test',
-      nodes: [node],
-      activeNodeId: 'node_test',
-      exams: [onlineExam],
-      conversations: {},
-      readingRecaps: {},
-      nodeRelations: [],
-      tags: [],
-      resources: [],
-      favorites: [],
-      favGroups: [],
-      localFiles: [],
-      recentFiles: [],
-      openTabs: [],
-      activeTabId: null,
-      workspaceSplit: 0.5,
-      docScroll: {},
-      drafts: {},
-      readingTicks: {},
-      readingTickMeta: {},
-      structure: {},
-      schedule: { events: [], recurrence: [] },
-      tmp: {},
-      agentTabs: {},
-      agentActiveTab: {},
-      workflows: {},
-    } as unknown as LearnStore
+      ...emptyLearnStore(),
+      goals: [{ id: 'goal_test', title: '英语', question: '英语', rootNodeId: 'node_test', createdAt: T0, updatedAt: T0 }],
+      activeGoalId: 'goal_test', activeNodeId: 'node_test',
+      nodes: {
+        node_test: {
+          id: 'node_test', goalId: 'goal_test', kind: 'doc', title: '语法', createdAt: T0, updatedAt: T0,
+          data: { teaching: '', description: '', status: 'learning', annotations: [], origin: 'user' },
+        },
+        [onlineExam.id]: {
+          id: onlineExam.id, goalId: 'goal_test', kind: 'exam', title: onlineExam.title, createdAt: T0, updatedAt: T0,
+          data: { examKind: onlineExam.kind, level: onlineExam.level, minutes: onlineExam.minutes, questions: onlineExam.questions, attempts: [] },
+        },
+      },
+      edges: [{ from: 'node_test', to: onlineExam.id, createdAt: T0 }],
+      conversations: [],
+    }
   }
 
+  function upsertAttempt(store: LearnStore, examId: string, attempt: ExamAttempt): LearnStore {
+    const exam = examByIdInStore(store, examId)
+    if (!exam) return store
+    return upsertExam(store, { ...exam, attempts: [...exam.attempts.filter((a) => a.id !== attempt.id), attempt] })
+  }
   it('普通机考中，Agent 即使返回带文字的 userAnswer，也不得篡改原始 answers，且系统判分保持正确', () => {
     let store = makeStore()
     const attempt: ExamAttempt = {
@@ -186,7 +167,7 @@ describe('非手写机考时 applyGradeResult 防污染与判分一致性', () =
     })
 
     expect(res.ok).toBe(true)
-    const graded = res.store.exams[0].attempts[0]
+    const graded = examByIdInStore(res.store, onlineExam.id)!.attempts[0]
     expect(graded.status).toBe('graded')
 
     // 核心断言 1：用户的原始作答未被污染覆写
@@ -200,3 +181,7 @@ describe('非手写机考时 applyGradeResult 防污染与判分一致性', () =
     expect(graded.results?.[1].score).toBe(1)
   })
 })
+
+
+
+

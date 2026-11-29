@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { emptyDocs, type KnowledgeNode, type LearnStore } from '../src/learn/types'
+import type { LearnStore } from '../src/learn/types'
 import { makeTab, tabKey } from '../src/learn/tabs'
-import { nodeById, updateDoc } from '../src/learn/graph/nodes'
+import { getNode } from '../src/learn/v4/selectors'
+import { updateDoc } from '../src/learn/v4/viewSessions'
+import { docNode } from './v4/storeFixture'
 
 function computeDocAreaSig(store: LearnStore) {
   const docs = store.docArea
@@ -15,12 +17,13 @@ function computeDocAreaSig(store: LearnStore) {
   for (const t of allTabs) {
     const ref = t.ref
     if (ref.kind === 'teach') {
-      const node = nodeById(store, ref.nodeId)
-      contentParts.push(`${t.id}:teach:${node?.docs?.teaching?.length ?? 0}:${node?.updatedAt ?? 0}`)
+      const node = getNode(store, ref.nodeId)
+      const len = node && node.kind === 'doc' ? (node.data as { teaching: string }).teaching.length : 0
+      contentParts.push(`${t.id}:teach:${len}:${node?.updatedAt ?? 0}`)
     } else if (ref.kind === 'note') {
-      const node = nodeById(store, ref.nodeId)
-      const n = node?.notes.find((item) => item.name === ref.note)
-      contentParts.push(`${t.id}:note:${n?.content?.length ?? 0}:${n?.updatedAt ?? 0}`)
+      const node = getNode(store, ref.nodeId)
+      const len = node && node.kind === 'note' ? (node.data as { content: string }).content.length : 0
+      contentParts.push(`${t.id}:note:${len}:${node?.updatedAt ?? 0}`)
     }
   }
   return { tabSig, contentSig: contentParts.join(';') }
@@ -40,28 +43,14 @@ function shouldExpandSide(
 }
 
 describe('文档区在右侧栏收起时的自动弹出机制', () => {
-  const mockNode: KnowledgeNode = {
-    id: 'n1',
-    goalId: 'g1',
-    key: 'n1',
-    title: '知识点 1',
-    description: '',
-    docs: emptyDocs(),
-    notes: [],
-    annotations: [],
-    origin: 'user',
-    status: 'learning',
-    createdAt: 1000,
-    updatedAt: 1000,
-  }
+  const mockNode = docNode('n1', '知识点 1')
 
   const initialStore: LearnStore = {
     version: 2,
-    nodes: [mockNode],
+    nodes: { n1: mockNode },
     edges: [],
     goals: [],
     conversations: [],
-    exams: [],
     tmp: {},
     resources: {},
     activeGoalId: 'g1',
@@ -116,9 +105,9 @@ describe('文档区在右侧栏收起时的自动弹出机制', () => {
             id: 'main',
             tabs: [
               ...initialStore.docArea.groups[0].tabs,
-              makeTab({ kind: 'note', nodeId: 'n1', note: '随堂笔记' }, 2000),
+              makeTab({ kind: 'note', nodeId: 'note1' }, 2000),
             ],
-            active: 'n:n1:随堂笔记',
+            active: 'n:note1',
           },
         ],
       },
@@ -148,3 +137,7 @@ describe('文档区在右侧栏收起时的自动弹出机制', () => {
     expect(should).toBe(false)
   })
 })
+
+
+
+

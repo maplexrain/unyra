@@ -11,14 +11,11 @@ import type { LearnTab, TabRef } from '../src/learn/types'
 import {
   allTabs,
   emptyDocs,
-  focusedTab,
   goalTabsOf,
   normalizeDocs,
   openAnchorOutline,
   openInGroup,
-  renameTabRef,
-  restoreParkedTabs,
-  withParked,
+  retargetTabRef,
 } from '../src/learn/groups'
 import { closeTabs } from '../src/learn/tabs'
 import {
@@ -27,6 +24,7 @@ import {
   dropTab,
   dropTabs,
   focusTabsInGroup,
+  isTabVisibleForGoal,
   ownerOfTab,
   reconcileOwners,
   refOwner,
@@ -51,11 +49,11 @@ function idOf(ref: TabRef): string {
     case 'outline':
       return 'o:' + ref.nodeId
     case 'note':
-      return 'n:' + ref.nodeId + ':' + ref.note
+      return 'n:' + ref.nodeId
     case 'super':
-      return 's:' + ref.nodeId + ':' + ref.name
+      return 's:' + ref.nodeId
     case 'exam':
-      return 'e:' + ref.examId + ':' + ref.attemptId
+      return 'e:' + ref.nodeId + ':' + (ref.attemptId ?? '')
     case 'mind':
       return 'm:' + ref.goalId
     case 'settings':
@@ -73,7 +71,7 @@ function idOf(ref: TabRef): string {
 
 /* goalA 的树：rootA -> childA；goalB 的树：rootB */
 const goalOfNode = (nodeId: string): string | null => {
-  if (nodeId === 'rootA' || nodeId === 'childA') return 'goalA'
+  if (nodeId === 'rootA' || nodeId === 'childA' || nodeId === 'e') return 'goalA'
   if (nodeId === 'rootB') return 'goalB'
   return null
 }
@@ -83,9 +81,9 @@ const goalOfNode = (nodeId: string): string | null => {
 describe('refOwner', () => {
   it('节点类的页签跟着节点所属的目标走（含任意层级）', () => {
     expect(refOwner({ kind: 'teach', nodeId: 'childA' }, goalOfNode)).toBe('goalA')
-    expect(refOwner({ kind: 'note', nodeId: 'childA', note: 'x' }, goalOfNode)).toBe('goalA')
-    expect(refOwner({ kind: 'super', nodeId: 'childA', name: 'x' }, goalOfNode)).toBe('goalA')
-    expect(refOwner({ kind: 'exam', nodeId: 'childA', examId: 'e', attemptId: 'a' }, goalOfNode)).toBe('goalA')
+    expect(refOwner({ kind: 'note', nodeId: 'childA' }, goalOfNode)).toBe('goalA')
+    expect(refOwner({ kind: 'super', nodeId: 'childA' }, goalOfNode)).toBe('goalA')
+    expect(refOwner({ kind: 'exam', nodeId: 'e', attemptId: 'a' }, goalOfNode)).toBe('goalA')
     expect(refOwner({ kind: 'outline', nodeId: 'rootB' }, goalOfNode)).toBe('goalB')
   })
 
@@ -351,24 +349,24 @@ describe('withOwners', () => {
   })
 })
 
-/* ---------- 改名后归属跟着走 ---------- */
+/* ---------- 页签真实换形后归属跟着走（新建文件 → 本地文件） ---------- */
 
-describe('改名（renameTabRef）与归属', () => {
-  it('笔记改名换的是页签 id，归属跟着搬（不丢）', () => {
-    const from: TabRef = { kind: 'note', nodeId: 'childA', note: '旧名' }
-    const to: TabRef = { kind: 'note', nodeId: 'childA', note: '新名' }
+describe('换形（retargetTabRef）与归属', () => {
+  it('草稿落成本地文件后换的是页签 id，归属跟着搬（不丢）', () => {
+    const from: TabRef = { kind: 'draft', key: 'k1' }
+    const to: TabRef = { kind: 'local', path: 'C:\\a.md' }
     const opened = openInGroup(emptyDocs(), 'g0', from, 0)
-    const docs = withOwners(opened, { goalA: ['n:childA:旧名'] })
-    const after = renameTabRef(docs, from, to)
-    expect(after.tabOwners).toEqual({ goalA: ['n:childA:新名'] })
+    const docs = withOwners(opened, { goalA: ['d:k1'] })
+    const after = retargetTabRef(docs, from, to)
+    expect(after.tabOwners).toEqual({ goalA: ['l:C:\\a.md'] })
   })
 
-  it('改名后按新 id 仍能过滤出这一枚页签', () => {
-    const from: TabRef = { kind: 'note', nodeId: 'childA', note: '旧名' }
-    const to: TabRef = { kind: 'note', nodeId: 'childA', note: '新名' }
-    const docs = renameTabRef(withOwners(openInGroup(emptyDocs(), 'g0', from, 0), { goalA: ['n:childA:旧名'] }), from, to)
+  it('换形后按新 id 仍能过滤出这一枚页签', () => {
+    const from: TabRef = { kind: 'draft', key: 'k1' }
+    const to: TabRef = { kind: 'local', path: 'C:\\a.md' }
+    const docs = retargetTabRef(withOwners(openInGroup(emptyDocs(), 'g0', from, 0), { goalA: ['d:k1'] }), from, to)
     const tabs = allTabs(docs)
-    expect(visibleTabs(tabs, docs.tabOwners, 'goalA').map((t) => t.id)).toEqual(['n:childA:新名'])
+    expect(visibleTabs(tabs, docs.tabOwners, 'goalA').map((t) => t.id)).toEqual(['l:C:\\a.md'])
   })
 })
 
@@ -378,7 +376,7 @@ describe('servesGoal（落点跟随的门禁）', () => {
   it('当前目标自己的页签才跟', () => {
     expect(servesGoal({ kind: 'teach', nodeId: 'childA' }, goalOfNode, 'goalA')).toBe(true)
     expect(servesGoal({ kind: 'outline', nodeId: 'rootA' }, goalOfNode, 'goalA')).toBe(true)
-    expect(servesGoal({ kind: 'note', nodeId: 'childA', note: 'x' }, goalOfNode, 'goalA')).toBe(true)
+    expect(servesGoal({ kind: 'note', nodeId: 'childA' }, goalOfNode, 'goalA')).toBe(true)
   })
 
   it('公共页签与别目标的页签都不跟', () => {
@@ -420,7 +418,7 @@ const preferVisibleOf = (owners: TabOwners, gid: string) => (t: LearnTab): boole
 describe('closeTabs 的可见优先落点', () => {
   // goalA 正在看：a1 / a2 是它自己的页签；bh 是 goalB 的（在栏上被藏起来）；f 是公共的本地文件
   const a1 = tab({ kind: 'teach', nodeId: 'childA' })
-  const a2 = tab({ kind: 'note', nodeId: 'childA', note: 'n' })
+  const a2 = tab({ kind: 'note', nodeId: 'childA' })
   const bh = tab({ kind: 'teach', nodeId: 'rootB' })
   const bh2 = tab({ kind: 'teach', nodeId: 'rootB2' }, 't:rootB2')
   const f = tab({ kind: 'local', path: 'b.txt' })
@@ -481,6 +479,22 @@ describe('closeTabs 的可见优先落点', () => {
     const r = closeTabs([a1, f, bh], f.id, 'self', f.id)
     expect(r.active).toBe(bh.id)
   })
+
+  it('归属表没登记的另一目标页签：先按 refOwner 补全，再判可见，不能把它顶到眼前', () => {
+    /*
+     * 存档里的归属表只登记了当前目标这一枚；物理右邻那枚其实属于 goalB，
+     * 只是 reconcileOwners 还没把它补进去。渲染层拿到的是补全后的表（它会把
+     * 这枚归到 goalB 并藏起来），落点若拿原表按「没登记 = 看得见」处理，
+     * 关掉当前页签就会当场打开一枚栏上没有的 goalB 文档。
+     */
+    const owners: TabOwners = { goalA: [a1.id] }
+    const reconciled = reconcileOwners(owners, [a1, bh], (nodeId) => (nodeId === 'rootB' ? 'goalB' : 'goalA'), 'goalA')
+    const prefer = (t: LearnTab) => isTabVisibleForGoal(reconciled, t.id, 'goalA')
+    expect(visibleTabs([a1, bh], reconciled, 'goalA').map((t) => t.id)).toEqual([a1.id])
+    const r = closeTabs([a1, bh], a1.id, 'self', a1.id, undefined, prefer)
+    expect(r.active).not.toBe(bh.id)
+    expect(r.tabs.some((t) => t.id === r.active && t.ref.kind === 'blank')).toBe(true)
+  })
 })
 
 /* ---------- 大纲页 = 组锚：卸载停靠与归队 ---------- */
@@ -497,97 +511,44 @@ describe('goalTabsOf（卸载一组时收拢它名下的页签）', () => {
   })
 
   it('没登记过但按页签算得出来是它的也收（漏登记的不丢在格子里）', () => {
-    const tabs = [tab({ kind: 'note', nodeId: 'childA', note: 'n' })]
+    const tabs = [tab({ kind: 'note', nodeId: 'childA' })]
     expect(goalTabsOf(undefined, tabs, goalOfNode, 'goalA')).toHaveLength(1)
     expect(goalTabsOf(undefined, tabs, goalOfNode, 'goalB')).toHaveLength(0)
   })
 })
 
-describe('withParked（停靠场）', () => {
-  const docs = { layout: { kind: 'group' as const, group: 'g0' }, groups: [], focus: 'g0' }
-
-  it('有内容挂上；空表与 undefined 抹掉（不给 state.json 留空壳）', () => {
-    expect(withParked(docs, { goalA: [tab({ kind: 'teach', nodeId: 'childA' })] }).parkedTabs).toBeDefined()
-    expect(withParked(docs, {}).parkedTabs).toBeUndefined()
-    expect(withParked(docs, undefined).parkedTabs).toBeUndefined()
-  })
-})
-
-describe('大纲页 = 组锚（restoreParkedTabs / openAnchorOutline）', () => {
-  it('归队：停靠的页签按原顺序开回、归属重登记、停靠场清空', () => {
-    const doc = tab({ kind: 'teach', nodeId: 'childA' })
-    const parked = withParked(emptyDocs(), { goalA: [doc] })
-    const restored = restoreParkedTabs(parked, 'goalA')
-    expect(allTabs(restored).map((t) => t.id)).toEqual([doc.id])
-    expect(restored.tabOwners?.goalA).toContain(doc.id)
-    expect(restored.parkedTabs).toBeUndefined()
+describe('组关闭后不保留页签缓存', () => {
+  it('读盘时忽略历史 parkedTabs，不再把关闭的组缓存回来', () => {
+    const tabOf = (raw: unknown): LearnTab | null => {
+      const t = raw as LearnTab | null
+      return t && typeof t === 'object' && typeof t.id === 'string' ? t : null
+    }
+    const rawDocs = {
+      layout: { kind: 'group', group: 'g0' },
+      groups: [{ id: 'g0', tabs: [], active: null }],
+      focus: 'g0',
+      parkedTabs: { goalA: [{ id: 't:childA', ref: { kind: 'teach', nodeId: 'childA' }, createdAt: 0 }] },
+    }
+    const docs = normalizeDocs(rawDocs, {}, tabOf)
+    expect(allTabs(docs).some((t) => t.id === 't:childA')).toBe(false)
   })
 
-  it('视图选择跟着页签一起归队', () => {
-    const doc: LearnTab = { ...tab({ kind: 'teach', nodeId: 'childA' }), view: 'source' }
-    const restored = restoreParkedTabs(withParked(emptyDocs(), { goalA: [doc] }), 'goalA')
-    expect(allTabs(restored)[0]?.view).toBe('source')
-  })
-
-  it('没有停靠时归队是空操作（原对象原样返回）', () => {
-    const docs = emptyDocs()
-    expect(restoreParkedTabs(docs, 'goalA')).toBe(docs)
-  })
-
-  it('openAnchorOutline：开组锚的同时让停靠的组归队，落点回到大纲', () => {
-    const doc = tab({ kind: 'teach', nodeId: 'childA' })
-    const parked = withParked(emptyDocs(), { goalA: [doc] })
-    const opened = openAnchorOutline(parked, parked.focus, { kind: 'outline', nodeId: 'rootA' }, goalOfNode, 0)
-    expect(allTabs(opened).map((t) => t.id)).toEqual(['o:rootA', doc.id])
-    expect(opened.tabOwners?.goalA).toContain(doc.id)
-    expect(opened.parkedTabs).toBeUndefined()
-    expect(focusedTab(opened)?.id).toBe('o:rootA')
-  })
-
-  it('openAnchorOutline：没有停靠时就只是开大纲（归属照同一行登记上）', () => {
+  it('openAnchorOutline 只打开大纲本身，不恢复任何旧组页签', () => {
     const docs = emptyDocs()
     const opened = openAnchorOutline(docs, docs.focus, { kind: 'outline', nodeId: 'rootA' }, goalOfNode, 0)
     expect(allTabs(opened).map((t) => t.id)).toEqual(['o:rootA'])
-    expect(opened.parkedTabs).toBeUndefined()
     expect(opened.tabOwners?.goalA).toContain('o:rootA')
-  })
-})
-
-describe('normalizeDocs 认回停靠场', () => {
-  const tabOf = (raw: unknown): LearnTab | null => {
-    const t = raw as LearnTab | null
-    return t && typeof t === 'object' && typeof t.id === 'string' ? t : null
-  }
-  const rawDocs = {
-    layout: { kind: 'group', group: 'g0' },
-    groups: [{ id: 'g0', tabs: [], active: null }],
-    focus: 'g0',
-  }
-
-  it('形状对的照单认回', () => {
-    const docs = normalizeDocs(
-      { ...rawDocs, parkedTabs: { goalA: [{ id: 't:childA', ref: { kind: 'teach', nodeId: 'childA' }, createdAt: 0 }] } },
-      {},
-      tabOf,
-    )
-    expect(docs.parkedTabs?.goalA).toHaveLength(1)
-    expect(docs.parkedTabs?.goalA?.[0]?.id).toBe('t:childA')
-  })
-
-  it('形状不对整个字段丢掉（宁可当它没有）', () => {
-    const docs = normalizeDocs({ ...rawDocs, parkedTabs: '垃圾' }, {}, tabOf)
-    expect(docs.parkedTabs).toBeUndefined()
   })
 })
 
 describe('大纲导读页签的归属（guide）', () => {
   const goalOfNode = (nodeId: string) => (nodeId === 'hostNode' ? 'goalA' : null)
   /** 附身大纲的导读：outlineId 是宿主文档（节点）id */
-  const attachedGuide = tab({ kind: 'guide', outlineId: 'hostNode' }, 'g:hostNode')
+  const attachedGuide = tab({ kind: 'guide', nodeId: 'hostNode' }, 'g:hostNode')
   /** 游离大纲的导读：打开时自带 goalId */
-  const freeGuide = tab({ kind: 'guide', outlineId: 'o-uuid', goalId: 'goalB' }, 'g:o-uuid')
+  const freeGuide = tab({ kind: 'guide', nodeId: 'o-uuid', goalId: 'goalB' }, 'g:o-uuid')
   /** 游离大纲没挂目标（游离池里的孤儿）：兜公共 */
-  const detachedGuide = tab({ kind: 'guide', outlineId: 'o-lost' }, 'g:o-lost')
+  const detachedGuide = tab({ kind: 'guide', nodeId: 'o-lost' }, 'g:o-lost')
 
   it('refOwner：附身导读按宿主节点的目标归组，游离导读照抄 goalId，没挂目标归公共', () => {
     expect(refOwner(attachedGuide.ref, goalOfNode)).toBe('goalA')

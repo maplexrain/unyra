@@ -9,6 +9,7 @@
 import type { ChatUsage, ServerToolCall, ServerToolStep } from '../ai/types'
 import type { AgentProfileId, AgentVoice } from './agentProfile'
 import type { DeliveryRecord } from './delivery'
+import type { WorkflowParams } from './workflow/types'
 import type { AskAnswers, AskFormPayload } from './sandbox/types/ask'
 
 /** 会话里一条消息的组成片段：思考过程、正文回复、一次工具调用、一条运行时提示 */
@@ -144,6 +145,10 @@ export interface ChannelAsk {
   form: AskFormPayload
   expiresAt: number
   status: ChannelAskStatus
+  /** 气泡挂出的时间；取消时据此算打开时长 */
+  openedAt?: number
+  /** 用户是否展开 / 操作过表单（只悬停看过也算打开） */
+  expanded?: boolean
   /** 用户提交 / 取消 / 超时的时间 */
   settledAt?: number
   /** 提交成功时的答案快照：表单不消失，只读回看就靠它 */
@@ -162,6 +167,8 @@ export interface ChannelMessage {
    * 后面是详细改动、索引名、标识符与专业说明；聊天层默认只显示短汇报。
    */
   text: string
+  /** role 手写的一小段标题（≤10 字），同一 agent 连续消息卡牌堆叠时作卡头；空串/缺省用序号 */
+  title?: string
   ts: number
   attachments?: { images?: MessageImage[]; files?: MessageFile[] }
   /** 正文之外的额外数据（可折叠）；Agent 之间的大段结果优先放这里 */
@@ -552,6 +559,39 @@ export interface WorkExecuteTrace {
   title: string
 }
 
+/** task 中一条 todo；flag=true 表示已完成，comment 是执行备注。index 从 0 开始。 */
+export interface TodoItem {
+  index: number
+  title: string
+  description: string
+  flag: boolean
+  comment: string
+}
+
+export type WorkTaskStatus = 'open' | 'submitted'
+
+/**
+ * 绑定在某个 WorkSession 上的任务清单。由 work 自己 task.create 创建，或由 role
+ * 通过 work.send({ workflow }) 用「工作流模板 + 参数」投递。未提交的 task 会阻塞
+ * 新的 task.create / workflow send，并在 work 提前收口时触发强制唤醒。
+ */
+export interface WorkTask {
+  id: string
+  title: string
+  description: string
+  status: WorkTaskStatus
+  todos: TodoItem[]
+  createdAt: number
+  source: 'agent' | 'workflow' | 'external'
+  workflowId?: string
+  params?: WorkflowParams
+  /** 已强制唤醒次数；一个 task 最多 5 次 */
+  forceWakes: number
+  submittedAt?: number
+  /** submit 时仍有未完成 todo（强制提交） */
+  forced?: boolean
+}
+
 export interface WorkSession {
   id: string
   /** role 内唯一、可命名的地址 */
@@ -572,8 +612,10 @@ export interface WorkSession {
   systemPrompt: string
   /** 自己独立的上下文：role 下发的任务是一条 user 消息，每次任务是 assistant 回复 */
   messages: ConversationMessage[]
+  /** 当前 task；submitted 后保留，作为最近一次任务记录 */
+  task?: WorkTask
   lastDelivery?: string
-  /** 最近一次 `api.delivery.submit` 的结构化交付账；role 转发时原样带走 */
+  /** 最近一次 host.send({ delivery }) 的结构化交付账；role 转发时原样带走 */
   delivery?: DeliveryRecord
   lastIssue?: string
   execTrace: WorkExecuteTrace[]

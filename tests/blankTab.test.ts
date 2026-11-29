@@ -61,11 +61,11 @@ describe('空白页签（Blank Tab）与保底机制', () => {
   it('在仅有一枚空白页签的组中打开非空白页签，自动就地替换', () => {
     let docs = emptyDocs()
     const blankId = docs.groups[0].tabs[0].id
-    const noteRef: TabRef = { kind: 'note', nodeId: 'n1', note: '我的笔记' }
+    const noteRef: TabRef = { kind: 'note', nodeId: 'note1' }
     docs = openInGroup(docs, FIRST_GROUP, noteRef, Date.now())
     expect(docs.groups[0].tabs).toHaveLength(1)
     expect(docs.groups[0].tabs[0].ref.kind).toBe('note')
-    expect(docs.groups[0].tabs[0].id).toBe('n:n1:我的笔记')
+    expect(docs.groups[0].tabs[0].id).toBe('n:note1')
     expect(docs.groups[0].tabs[0].id).not.toBe(blankId)
   })
 

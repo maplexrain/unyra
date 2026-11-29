@@ -16,10 +16,8 @@ export type {
   NoteFile,
   NoteFormat,
   SuperDocFile,
-  DetachedPool,
   OutlineEntry,
   OutlineDoc,
-  OutlineEntity,
   MethodEntry,
   MethodStore,
   AnnotationKind,
@@ -28,10 +26,9 @@ export type {
   DocNotepadItem,
   AiqaChatMessage,
   AiqaChatSession,
-  KnowledgeNode,
-  DependencyEdge,
   LearningGoal,
 } from './types/node'
+export type { KnowledgeNode } from './v4/viewTypes'
 export {
   DOC_KINDS,
   DOC_LABEL,
@@ -68,7 +65,7 @@ export type {
 } from './types/media'
 
 /* ---------- 记忆（types/memory） ---------- */
-export type { MemoryType, MemoryItem, MemoryStore } from './types/memory'
+export type { MemoryType, MemoryItem, MemoryStore, PersonalMemory } from './types/memory'
 
 /* ---------- 工作流（types/workflow） ---------- */
 export type { WorkflowEntry, WorkflowBook } from './types/workflow'
@@ -81,3 +78,5 @@ export type { GoalKnowledgeItem } from './types/knowledge'
 export { notesOf, docOf, superDocsOf, outlineOf } from './types/utils'
 
 export type { Conversation } from '../agent/types'
+
+

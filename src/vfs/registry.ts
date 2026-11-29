@@ -254,7 +254,7 @@ export const FILE_ENTITIES: FileEntityDef[] = [
     category: 'data',
     format: 'json',
     title: '工作流规程配置与任务指令',
-    description: '三级任务模板定义，触发时通过 wf.invoke(name, params) 入队启动。',
+    description: '旧版工作流登记文件（只读兼容）；新工作流按 agent 注册，不再从这里触发。',
     typeDefinition: `{
   id: string,
   name: string,

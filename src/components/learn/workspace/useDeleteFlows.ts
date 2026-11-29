@@ -1,7 +1,9 @@
 import { useState, type Dispatch, type SetStateAction } from 'react'
 import type { LearnStore } from '../../../learn/types'
 import { captureExamDelete, captureNodeDelete } from '../../../learn/undo'
-import { deleteGoal, deleteNode, nodeById, removeExam } from '../../../learn/graph'
+import { nodeById } from '../../../learn/v4/view'
+import { deleteNodeInStore } from '../../../learn/v4/storeOps'
+import { deleteGoalInStore } from '../../../learn/v4/goalOps'
 import type { Exam } from '../../../learn/exam'
 import type { PendingNodeDelete } from './useCanvasChannel'
 import { t } from '../../../i18n'
@@ -61,21 +63,18 @@ export function useDeleteFlows({
     // 先备货再动手：撤回项捕获的是删除前那一刻的旧引用（见 learn/undo）
     const entry = captureExamDelete(getLatest(), exam.id)
     if (entry) pushUndo(entry)
-    set(removeExam(getLatest(), exam.id))
+    const del = deleteNodeInStore(getLatest(), exam.id)
+    set(del.ok ? del.store : getLatest())
     onToast(t('已删除《{0}》，可按 Ctrl+Z 撤回', exam.title))
   }
 
   /** 删除前先弹确认框，避免误删：看一眼「删的是哪个、连带删掉多少」再点头 */
   const requestRemoveNode = (nodeId: string) => {
     const s = getLatest()
-    // 只有显式目标是目标（资源管理器目标行传 goal.id）；文档节点即便曾是旧根，也只是节点
-    const goal = s.goals.find((g) => g.id === nodeId)
+    // 节点优先：同 id 同时是节点与目标时，删的是这个节点，不是整门课
+    const goal = s.nodes[nodeId] ? undefined : s.goals.find((g) => g.id === nodeId)
     if (goal) {
-      const goalTitle =
-        goal.title ||
-        goal.question ||
-        (goal.rootNodeId ? nodeById(s, goal.rootNodeId)?.title : '') ||
-        t('未命名目标')
+      const goalTitle = goal.title || goal.question || t('未命名目标')
       setPendingDelete({ nodeId: goal.id, title: goalTitle, kind: 'goal', count: goalSubtreeSize(goal.id) })
       return
     }
@@ -94,8 +93,11 @@ export function useDeleteFlows({
     if (entry) pushUndo(entry)
     // 目标级删除走 deleteGoal，普通节点走 deleteNode
     const nextStore = pending.kind === 'goal'
-      ? deleteGoal(getLatest(), pending.nodeId)
-      : deleteNode(getLatest(), pending.nodeId)
+      ? deleteGoalInStore(getLatest(), pending.nodeId)
+      : (() => {
+          const del = deleteNodeInStore(getLatest(), pending.nodeId)
+          return del.ok ? del.store : getLatest()
+        })()
     set(fixAgentTabsAfter(nextStore))
     onToast(pending.kind === 'goal' ? t('已删除该学习目标，可按 Ctrl+Z 撤回') : t('已删除该节点，可按 Ctrl+Z 撤回'))
   }

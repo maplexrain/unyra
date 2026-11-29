@@ -39,6 +39,7 @@ import { capsOcrOn, subscribeCapabilities } from '../../../lib/capabilities'
 import { bumpDocOcrEpoch, docOcrEpoch } from '../../../lib/capsCache'
 import { PdfContextMenu, type PdfMenuState } from './PdfContextMenu'
 import { OcrDebugOverlay } from './OcrDebugOverlay'
+import { usePdfExplain, type PdfExplanation } from './PdfExplain'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { loadPdfjs } from '../../../learn/pdfRender'
 import { PdfPageMetrics, type PdfPageSize } from '../../../learn/pdfOffsets'
@@ -68,6 +69,10 @@ interface PageItemProps {
   ocrEpoch: number
   /** 挂贴文字显隐（对齐调试态） */
   showOcrText: boolean
+  /** 本页上已有的框选解释（百分比坐标，zoom 无关） */
+  explanations?: PdfExplanation[]
+  /** 悬停到解释热区：把解释文本与鼠标位置交给外层浮窗 */
+  onExplainHover?: (text: string | null, x: number, y: number) => void
 }
 
 interface PlaceholderProps {
@@ -125,6 +130,8 @@ const PdfPageItem = memo(function PdfPageItem({
   initialBase,
   ocrEpoch,
   showOcrText,
+  explanations,
+  onExplainHover,
 }: PageItemProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -338,6 +345,21 @@ const PdfPageItem = memo(function PdfPageItem({
       }}
     >
       <canvas ref={canvasRef} className="block select-none bg-white w-full h-full" />
+      {/* 「了解」留下的透明热区：不挡阅读，鼠标经过时由外层浮窗给出解释 */}
+      {explanations?.map((it) => (
+        <div
+          key={it.id}
+          className="absolute z-[11] cursor-help bg-transparent transition-colors hover:bg-seal/5 hover:shadow-[0_0_0_1px_rgba(180,60,40,0.35)_inset]"
+          style={{
+            left: `${it.left}%`,
+            top: `${it.top}%`,
+            width: `${it.width}%`,
+            height: `${it.height}%`,
+          }}
+          onMouseEnter={(e) => onExplainHover?.(it.text, e.clientX, e.clientY)}
+          onMouseLeave={() => onExplainHover?.(null, 0, 0)}
+        />
+      ))}
       {/* 文字层字号按显示高度折算（坐标是 0~1 百分比，zoom 无关） */}
       {/* debug 矩形层：直接按服务端 box 四值（x,y,w,h 归一化）画框——零中间变换，
           矩形贴原文 = 坐标正确，矩形歪 = 坐标/解析问题（与蓝字层的偏差互相对照） */}
@@ -379,6 +401,8 @@ export const PdfDocView = memo(function PdfDocView({ path, scale: baseScale = 1.
 
   const rootRef = useRef<HTMLDivElement | null>(null)
   const scrollRef = useRef<HTMLDivElement | null>(null)
+  const { toolbar: explainToolbar, layer: explainLayer, explanationsFor, onExplainHover } =
+    usePdfExplain({ scrollRef })
   /** 页高换算表（ref 持有，方法本身不触发渲染；变化经 dimsVersion 广播） */
   const pageMetrics = useRef(new PdfPageMetrics())
   const name = fileNameOf(path)
@@ -612,6 +636,8 @@ export const PdfDocView = memo(function PdfDocView({ path, scale: baseScale = 1.
                   onDimensions={handleDimensions}
                   ocrEpoch={ocrEpoch}
                   showOcrText={showOcrText}
+                  explanations={explanationsFor(pageNum)}
+                  onExplainHover={onExplainHover}
                 />
               )
             }
@@ -626,7 +652,7 @@ export const PdfDocView = memo(function PdfDocView({ path, scale: baseScale = 1.
             )
           })
         : [],
-    [numPages, winStart, winEnd, zoom, path, pdfDoc, dimsVersion, handleDimensions, handleRequireOcr, ocrEpoch, showOcrText],
+    [numPages, winStart, winEnd, zoom, path, pdfDoc, dimsVersion, handleDimensions, handleRequireOcr, ocrEpoch, showOcrText, explanationsFor, onExplainHover],
   )
 
   if (loading) {
@@ -663,6 +689,8 @@ export const PdfDocView = memo(function PdfDocView({ path, scale: baseScale = 1.
 
         {/* 翻页、模式切换与缩放控制器 */}
         <div className="flex items-center gap-1.5 text-[12px] text-ink-soft">
+          {explainToolbar}
+          <span aria-hidden="true" className="mx-1 h-3.5 w-px bg-line" />
           {/* 上一页 */}
           <button
             type="button"
@@ -782,6 +810,8 @@ export const PdfDocView = memo(function PdfDocView({ path, scale: baseScale = 1.
         >
           {scrollPages}
         </div>
+
+      {explainLayer}
 
       <PdfContextMenu
         menu={contextMenu}

@@ -11,7 +11,7 @@ import {
   tintColor,
   tintSwatch,
 } from '../src/components/learn/outline/mindmapTint'
-import { normalizeNode } from '../src/learn/store/normalize/node'
+import { docKind } from '../src/learn/v4/kinds/doc'
 
 describe('思维导图节点颜色 (tint)', () => {
   it('认调色板里的色名', () => {
@@ -70,11 +70,13 @@ describe('思维导图节点颜色 (tint)', () => {
 
   it('读盘：认识的颜色留一个 tint 键，不认识 / 空的不留', () => {
     const base = { id: 'n1', title: '导数', goalId: 'g1' }
-    expect(normalizeNode({ ...base, tint: '松石' })?.tint).toBe('松石')
-    expect(normalizeNode({ ...base, tint: '' })).not.toHaveProperty('tint')
-    expect(normalizeNode({ ...base, tint: 'default' })).not.toHaveProperty('tint')
-    expect(normalizeNode({ ...base, tint: '瞎写的' })).not.toHaveProperty('tint')
+    expect((docKind.createData({ ...base, tint: '松石' }) as { data: { tint?: string } }).data.tint).toBe('松石')
+    expect(docKind.createData({ ...base, tint: '' }).data).not.toHaveProperty('tint')
+    expect(docKind.createData({ ...base, tint: 'default' }).data).not.toHaveProperty('tint')
+    expect(docKind.createData({ ...base, tint: '瞎写的' }).data).not.toHaveProperty('tint')
     // 老数据没有这一项：一样是没有，而不是空
-    expect(normalizeNode(base)).not.toHaveProperty('tint')
+    expect(docKind.createData(base).data).not.toHaveProperty('tint')
   })
 })
+
+

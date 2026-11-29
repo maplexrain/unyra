@@ -6,10 +6,10 @@
  * 从 learn/useAgent 拆出（见 docs/refactor-plan.md 3.8）。
  */
 
-import type { AskAnswers, AskFormPayload, UiPointRequest, UiScrollRequest } from '../../agent/tools'
+import type { AskAnswers, AskFormPayload, SandboxOptions, UiPointRequest, UiScrollRequest } from '../../agent/tools'
 import type { AgentVoice, AgentWfGrant } from '../../agent/agentProfile'
 import { createAgentOps, type AgentOps } from '../agentOps'
-import { examsOfNode } from '../graph'
+import { examsOfNode } from '../v4/view'
 import type { LearnStore } from '../types'
 import { userPath } from '../../lib/storage'
 import { native } from '../../lib/native'
@@ -67,12 +67,16 @@ export function learnSandboxOps(deps: {
   nodeId: () => string | null
   /** 会话与 path 的基准目标 */
   goalId: () => string
-  /** wf.invoke 的落点（见 AgentOpsDeps.invokeWorkflow）：不注入时 wf.invoke 明说这里触发不了 */
+  /** 新只读工作流面（workflow.list/get）；只注入给 role */
+  workflow?: SandboxOptions['workflow']
+  /** 旧 wf 触发面（已从沙箱移除；保留兼容字段，避免旧调用方类型中断） */
   invokeWorkflow?: (ref: string, opts: { params?: Record<string, string | number> }) => unknown
   /** wf.* 的授权面（按 role 分工，见 AgentOpsDeps.workflowGrant）：缺省 = 不设限 */
   workflowGrant?: AgentWfGrant
   /** execute 通道的 api 组放行面（见 AgentOpsDeps.apiAllow）：不给 = 不设限 */
   apiAllow?: readonly string[]
+  /** 组内方法白名单（只读开放：node 只给 list / get） */
+  apiMethods?: Record<string, string[]>
   /** 节点编辑成功后的宿主动作（出卷后的视觉自检等），由界面层注入 */
   afterNodeEdit?: (uuid: string, kind: string) => void
 }): AgentOps {
@@ -82,8 +86,10 @@ export function learnSandboxOps(deps: {
     nodeId: deps.nodeId,
     goalId: deps.goalId,
     ...(deps.invokeWorkflow ? { invokeWorkflow: deps.invokeWorkflow } : {}),
+    ...(deps.workflow ? { workflow: deps.workflow } : {}),
     ...(deps.workflowGrant ? { workflowGrant: deps.workflowGrant } : {}),
     ...(deps.apiAllow ? { apiAllow: deps.apiAllow } : {}),
+    ...(deps.apiMethods ? { apiMethods: deps.apiMethods } : {}),
     ...(deps.afterNodeEdit ? { afterNodeEdit: deps.afterNodeEdit } : {}),
     /*
      * 出题阶段闸门（节点通道的业务守卫）：当前节点有一次考试等着收尾（待判分、或

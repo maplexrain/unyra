@@ -17,6 +17,8 @@
  *   调用），直查 `api.<组>.__help()` 也照常——只是不再向模型推荐。
  */
 
+import { nodeApiGroupSpec } from './apiNodeDoc'
+
 export interface ApiDoc {
   /** 组内方法名，如 `read` */
   name: string
@@ -52,10 +54,6 @@ export interface ApiGroupDoc {
   usage: string
   /** 组级示例（可选） */
   example?: string
-  /** 旧写法兼容组：不再进系统提示词组索引与根 help（见文件头纪律） */
-  legacy?: boolean
-  /** legacy 组的替换写法说明（renderGroupHelp 的旧写法提示；不给则指向 content.*） */
-  legacyNote?: string
   apis: ApiDoc[]
 }
 
@@ -82,14 +80,12 @@ const g = (
   usage: string,
   apis: ApiSeed[],
   example?: string,
-  extra: Partial<Pick<ApiGroupDoc, 'legacy' | 'legacyNote'>> = {},
 ): ApiGroupDoc => ({
   key,
   label,
   intro,
   usage,
   ...(example ? { example } : {}),
-  ...extra,
   apis: apis.map((x) => ({
     ...x,
     full: x.full ?? (key === 'core' ? x.name : `${key}.${x.name}`),
@@ -100,6 +96,8 @@ const g = (
  * 全部 api 集。顺序就是系统提示词与设置页里的展示顺序：
  * 先学习数据（最常用），再工具，再运行时设施。
  */
+const nodeGroup = nodeApiGroupSpec()
+
 export const API_GROUPS: ApiGroupDoc[] = [
   /* ---------- 执行控制（顶层函数） ---------- */
   g(
@@ -145,45 +143,7 @@ const p = await api.see({ pdf: 'moji:static/<uuid>', page: [1, 3] })`,
   ),
 
   /* ---------- 学习数据 ---------- */
-  g(
-    'node',
-    '节点宇宙',
-    'api.node.list() 查全图（带 uuid）→ get(uuid) 取节点对象 → help() 现查写法 → content 读 / editContent 写 / connect 连线。',
-    `节点是学习数据的全部骨架：**文档**（讲义）、**大纲**（计划）、**笔记**、**试卷**、**超级文档**、**项目**（真实路径的授权声明）、**课堂**（16:9 互动课件，course 契约动手前现查）、**入口**——每一种都是节点，uuid 是唯一身份（api.node.list() 的回执里全带）。读写内容、建删节点、连线全部经由节点对象：
-
-    const list = await api.node.list()            // 全图清单（uuid / 标题 / path / 挂件）
-    const n = await api.node.get(list.nodes[0].uuid)
-    const h = await n.help()                      // 这个节点自己的内容格式与连接规则
-    const c = await n.content                     // 当下内容（整份快照）
-    await n.editContent({ ...c, teaching: 新正文 })  // 整份写回（先读后写）
-    const o = await api.node.get('o:' + 文档uuid)   // 大纲；入口是 'entry:' + 根文档uuid
-    await o.connect(子文档对象, 'down')             // 把子文档挂到这一层（唯一可手工建立的连接）
-
-对象成员**全类型同构**：content / editContent / help / connect / disconnect。规矩：
-- editContent 是**整份替换**：先 await n.content 读现状，改字段，再整份写回——不要凭记忆默写；
-- help() 随节点状态与上游**动态变化**（空卷讲出题格式、空文档讲写作纪律）——动手前必看；
-- 挂件（笔记 / 试卷 / 超级文档）创建即挂：api.node.create({ kind, title, under: 文档uuid })，不能改挂；
-- 连接里只有「大纲 → 文档」是手工的：connect(文档, 'down') 挂上、disconnect 摘下；
-- 编排代码可以直接写 TypeScript。`,
-    [
-      a('list', 'node.list()', '目标的全图清单', '回 goal（含入口 uuid）与 nodes：每份文档带 uuid / 标题 / path / 状态 / 上游 / 大纲（目标项数）/ 笔记 / 试卷 / 超级文档（各带 uuid）；另有 freeOutlines / videos / classrooms（课堂节点 uuid / 标题——课堂不在 nodes 里）/ projects / detached 段。导航、找落点、核对存在性全靠它。', 'const list = await api.node.list()'),
-      a('get', 'node.get(uuid)', '取一个节点对象', '回执在门面里被包成真对象（content / editContent / help / connect / disconnect）。uuid 全部来自 list()，不要手拼——大纲与入口的前缀规则 help() 里会讲。', "const n = await api.node.get(list.nodes[0].uuid)"),
-      a('create', 'node.create({ kind, title?, under? , ...? })', '建节点（画布与 agent 同一条通道）', 'kind: doc / outline / note / exam / superdoc / video / project / classroom（16:9 课堂，course 契约动手前现查）。doc 支持 root: true 设为目标根节点（目标尚无根节点时首个 doc 自动成根）。under 给了 = 创建即绑（挂件挂到那份文档、文档挂进大纲或视频节点之下，同目标同名文档复用不另建）；under 不给 = **独立游离实体**（笔记/超级文档进游离池、试卷宿主悬空、文档无父无纲），之后拖线 / connect 绑定。outline 配宿主文档一起成形：不给 under 就建「新文档+空大纲」，给了 under 就给那份文档补空卷大纲。试卷遇空壳复用原位。video 绑视频：不给 under 建，建好 editContent({ videoId }) 绑一个现有视频（清单在 list() 的 videos.all）。project 声明真实路径：{ kind: "project", path, under?: 文档uuid }——path 必给，拼法由路径自己说（盘符或 / 开头 = 绝对，其余相对目标根目录），声明之后 api.project.* 就能读写它下面的所有文件（清单在 list() 的 projects 段）。', `await api.node.create({ kind: 'note', title: '错题本', under: 文档uuid })`, { trap: 'doc 用 root: true 设目标根（root 为 null 时先建根文档）；outline 与宿主文档伴生：under 给文档 uuid = 给它补空大纲，不给 = 建「新文档+空大纲」；under 给了 = 创建即绑；project 声明真实路径即授权' }),
-      a('delete', 'node.delete(uuid)', '删节点（删谁只删谁）', '删文档只删它自己：相连的线摘掉、下游文档断线成游离（不删除）、名下的笔记/试卷/超级文档随它走；删大纲 = 清空那份计划（文档与树边不动）；删挂件只删它自己。删试卷走 api.exam.delete（要先确认没有待判分的考试）。', `await api.node.delete(笔记uuid)`, { trap: '删文档只删它自己：下游断线成游离（不删除）；删试卷走 api.exam.delete' }),
-      a('invoke', 'node.invoke(uuid, 成员名, 参数数组)', '调节点对象的成员', '门面自动走它（n.editContent(...) 最终就是一次 node.invoke）；connect / disconnect 的对象参数会被折成 uuid。直接调时参数是数组形状。', `await api.node.invoke(文档uuid, 'editContent', [{ title: '极限', description: '', teaching: '# 极限', status: 'learning' }])`),
-      a('brief', 'node.brief(uuid)', '文档的一页纸简报（写正文之前先看它）', '一次给齐：self（标题/描述/状态/字数）、port（认领的目标项——范围与边界以它为准）、siblings（同层其他目标项）、taught（全图各文档已讲过的小节标题——出现过的概念别重讲）。省掉 list 全图 + 逐个读。', `const brief = await api.node.brief(文档uuid)`),
-      a('finish', 'node.finish(uuid, { content?, memory?, delivery?, open? })', '收尾仪式一次做完', '写完文档的四件事（editContent / memory.create / delivery.submit / 指给用户看）一个调用。content 先落：它失败就直接回、其余全不做；其余步骤逐个落、逐个如实报告（steps 里哪步没落上就单独补一次）。', `await api.node.finish(uuid, { content, memory: { type: 'work', title: '本轮进度', content: '讲完夹逼定理' }, delivery: { sources }, open: true })`, { trap: 'content 先落：失败直接回、其余全不做；steps 里哪步没落上就单独补一次' }),
-      a('setRoot', 'node.setRoot(docUuid)', '指定目标的根文档节点', '将指定的文档节点设为当前目标的根文档，建立目标入口指针 entry 与默认工作区/UI 挂载基准。当 node.list() 中 root 为 null 时调用。', 'await api.node.setRoot(doc.uuid)'),
-    ],
-    `const list = await api.node.list()
-const doc = list.nodes.find((n) => n.title === '极限')
-if (doc) {
-  const n = await api.node.get(doc.uuid)
-  await n.help()                       // 先看这个节点自己怎么说
-  const c = await n.content
-  await n.editContent({ ...c, teaching: c.teaching + '\\n\\n## 补充' })
-}`,
-  ),
+  g('node', '节点宇宙', nodeGroup.intro, nodeGroup.usage, nodeGroup.apis, nodeGroup.example),
   g(
     'memory',
     '记忆',
@@ -249,8 +209,8 @@ if (!today.items.some((x) => x.title.includes('复习'))) {
   g(
     'exam',
     '考试（作答侧）',
-    '读卷、判分、写错题讲解、删卷——出题走节点宇宙（api.node.create + editContent）。',
-    `试卷是节点宇宙的一员：出题 = api.node.create({ kind: "exam", under: 文档uuid }) 建卷（或复用画布上的空壳）→ const n = await api.node.get(卷uuid) → await n.help() 看题目格式 → n.editContent({ questions }) 落卷。
+    '读卷、判分、写错题讲解、删卷——出题走节点通道（api.node.create + api.node.update）。',
+    `试卷是节点宇宙的一员：出题 = api.node.create({ kind: "exam", title: 卷名, parentId: 文档uuid }) 建卷（或复用画布上的空壳）→ api.node.help('exam') 看题目格式 → api.node.update(卷uuid, { data: { questions } }) 落卷。
 exam.* 只管**作答侧**：交卷后 exam.read() 看作答，exam.grade(...) 判分，exam.explain(...) 写讲解。
 读任何时候都能调；判分与讲解受阶段约束（有卷待收尾时不能删）。用户作答事实（answers/inputs/dwell/blurs）严禁改写。`,
     [
@@ -266,11 +226,8 @@ exam.* 只管**作答侧**：交卷后 exam.read() 看作答，exam.grade(...) �
   g(
     'workspace',
     '工作区',
-    '当前节点 workspace/ 目录：列、读文本、写文本。',
-    `工作区是用户交付物的落点（代码、报告、数据）。只收文本；路径写法与 doc 同构：
-'极限/实验/数据.csv' 指该节点工作区下的文件，省略 path 是当前节点。
-list() 回执的 rel 字段是**真实磁盘路径**：process.* 的 cwd 等需要真实路径的地方用它，别传 '极限/实验' 这类节点虚拟路径。
-目标 root 为 null（目标刚建、还没有根文档）时先建根文档（api.node.create({ kind: 'doc', root: true })），工作区与受控进程基准方可就位。`,
+    '当前目标/节点的 workspace/ 目录：列、读文本、写文本。',
+    `工作区是用户交付物的落点（代码、报告、数据）。目标本身是工作区容器，不再有“根文档”概念；省略 path 写当前节点的工作区，目标还没有节点时先建一份文档再写。只收文本；路径写法与 doc 同构：'极限/实验/数据.csv' 指该节点工作区下的文件。`,
     [
       a('list', 'workspace.list(path?)', '列工作区目录', '目录不存在时回空清单，不是错误。', `const files = await api.workspace.list('极限')`),
       a('read', 'workspace.read(path?)', '读工作区文本文件', '太长会截断并带 totalChars。', `const code = await api.workspace.read('极限/实验/main.py')`),
@@ -306,17 +263,32 @@ list() 回执的 rel 字段是**真实磁盘路径**：process.* 的 cwd 等需�
     ],
   ),
   g(
-    'wf',
-    '工作流',
-    '内置/全局/目标级工作流：列表、详情、登记、删除、触发。',
-    `工作流存的是指令文本，不是可执行代码。wf.invoke 只排队：本轮收口后
-宿主另起一轮，instruction 才作为 user 消息进入上下文。不要在 invoke 之后自己照着流程先做一遍。`,
+    'workflow',
+    '工作流（只读）',
+    '查看本 agent 已注册的工作流定义：参数声明 + todo 模板。不能创建、删除或触发。',
+    `工作流不是提示词，也不会自动执行。role 只能 \`list\` / \`get\`，让模型知道有哪些
+可派的任务模板；真正执行要调用 \`api.work.send({ id, workflow: { id, params } })\`，
+由 work 侧构建 task。`,
     [
-      a('list', 'wf.list({ full?, brief? }?)', '列可用工作流', '默认简略（只给 id/name/tier/description/chars）；full:true 带完整指令。', `const flows = await api.wf.list()`),
-      a('get', 'wf.get(idOrName)', '看一条工作流的完整定义', '回 instruction、params 与说明；不含 prompt 规程正文（它在触发时注入）。', `const flow = await api.wf.get('开讲')`),
-      a('create', 'wf.create({ name, instruction, description?, prompt?, tier? })', '登记/覆盖工作流', 'instruction 必填；prompt 是可选规程（同上下文只注一次）；tier 省略=目标级，global=跨目标。同名同级覆盖。', `await api.wf.create({ name: '课前摸底', instruction: '第一步：用 api.ask 摸底；第二步：按盲点把讲义写进节点（n.editContent）。' })`),
-      a('remove', 'wf.remove(idOrName)', '删除一条登记工作流', '内置工作流删不掉；删除后设置里的工作流列表同步消失。', `await api.wf.remove('课前摸底')`),
-      a('invoke', 'wf.invoke(idOrName, { params? })', '触发一条工作流', '不对：它只排队。回执说「已排队」就不要再调、也不要自己做。一次编排最多排一条，链上最多连三条。', `await api.wf.invoke('出卷', { params: { node: '极限' } })`, { trap: '它只排队：本轮收口后宿主另起一轮；回执说「已排队」就不要再调、也不要自己做' }),
+      a('list', 'workflow.list()', '列本 agent 注册的工作流', '回本 role 专属注册表；不同 role 看到的不一样。', `const flows = await api.workflow.list()`),
+      a('get', 'workflow.get(id)', '看一条工作流的完整定义', '回 id / name / description / params / todoList；参数与模板都在这里。', `const flow = await api.workflow.get('outline')`),
+    ],
+  ),
+  g(
+    'task',
+    '任务清单',
+    'work 专属：创建 / 查看 / 增删改 todo，完成后提交 task。',
+    `task 属于当前 work 会话；未提交的 task 会阻塞新的 task.create 与工作流派发，
+并在 work 提前收口时触发系统强制唤醒（最多 5 次）。
+todo 字段：index（从 0 开始）、title、description、flag（true=已完成）、comment。
+task.submit 默认要求全部 todo 完成；\`force:true\` 可强制提交。`,
+    [
+      a('create', 'task.create({ title?, description?, todos? })', '创建当前 task', 'todos 可为字符串或 { title, description?, flag?, comment? }；已存在未提交 task 时失败。', `await api.task.create({ title: '整理大纲', todos: ['读文档', '写大纲'] })`),
+      a('list', 'task.list()', '列当前 task 的 todo', '回 { ok, task, todos }；没有 task 时 task=null。', `const t = await api.task.list()`),
+      a('add', 'task.add(todo)', '追加一个 todo', 'todo 至少要有 title；index 自动追加到末尾。', `await api.task.add({ title: '自检遗漏' })`),
+      a('delete', 'task.delete(index)', '删除一个 todo', '删除后剩余 todo 自动重排 index。', `await api.task.delete(1)`),
+      a('update', 'task.update({ index, title?, description?, flag?, comment? })', '更新 todo 或标记完成', 'flag:true 即标记完成；只改传入字段。', `await api.task.update({ index: 0, flag: true, comment: '已核对' })`),
+      a('submit', 'task.submit({ force? })', '提交当前 task', '默认要求全部 todo 完成；force:true 强制提交。提交后 task 不再阻塞 work。', `await api.task.submit()`),
     ],
   ),
   g(
@@ -333,15 +305,15 @@ list() 回执的 rel 字段是**真实磁盘路径**：process.* 的 cwd 等需�
   g(
     'delivery',
     '交付登记',
-    '把这一轮的文件变动与参考引证登记到消息底部（一行一条，溢出省略）。',
+    '把这一轮的文件变动与参考引证登记到消息底部（一行一条，溢出省略）。role 专用；work 的交付随 host.send 一起回传。',
     `只在**确实交付了东西**时调：写完或改完文档、讲义、大纲、试卷、工作区文件之后登记一次。
 **文档类任务必须同时登记 \`files\` + \`sources\`**：文件逐条进 \`files\`，交付内容里实际引用的来源逐条进 \`sources\`（title + http(s) URL）；只登文件、不登来源视为未交付。
 没有交付物就不要调——空记录不显示，乱登记只会给用户添噪音。
-同一份账分几次登记会合并去重（路径 / URL 各自唯一）：role 按当前一轮，work 按该 work 会话累计；回执与后续转发拿到的都是整份累计快照。
+role 账按当前一轮；多次登记会合并去重（路径 / URL 各自唯一）。work 不调本 API，它在 \`host.send({ delivery })\` 里一并交回。
 这是给**界面**看的账，不是给 \`text\` 复述用的：\`text\` 里不必再抄一遍文件清单与参考来源。`,
     [
       a('submit', 'delivery.submit({ files?, sources? })', '登记本轮交付',
-        'files: [{ path, action?: created|updated|deleted, note? }]；sources: [{ title, url }]（只收 http/https）。**文档类任务两个字段都必须有**：files 逐条登记文件，sources 按交付内容里实际引用逐条登记，只登文件视为未交付。**path 要写数据树里的节点路径原样**（如「微积分/极限」，不要自己拼 /教学、/讲义 之类后缀），或工作区文件的相对路径（带扩展名）——界面点它时按这两种形态分别打开文档与文件。返回 { ok, files, sources, error? }；work 账按会话累计，返回整份快照。',
+        'files: [{ path, action?: created|updated|deleted, note? }]；sources: [{ title, url }]（只收 http/https）。**文档类任务两个字段都必须有**：files 逐条登记文件，sources 按交付内容里实际引用逐条登记，只登文件视为未交付。**path 要写数据树里的节点路径原样**（如「微积分/极限」，不要自己拼 /教学、/讲义 之类后缀），或工作区文件的相对路径（带扩展名）——界面点它时按这两种形态分别打开文档与文件。返回 { ok, files, sources, error? }；role 账按当前一轮。',
         `await api.delivery.submit({ files: [{ path: '微积分/极限', action: 'updated', note: '补了夹逼定理一节' }], sources: [{ title: '同济高等数学第七版', url: 'https://example.com/book' }] })`, { trap: '没有交付物就不要调；path 写数据树节点路径原样（如「微积分/极限」）或带扩展名的工作区相对路径' }),
     ],
   ),
@@ -415,7 +387,7 @@ tabId 可省略，默认操作当前 agent 的活动会话；目标支持索引�
       a('point', 'ui.point(path?, tab?)', '打开并定位文档', '把教学文档/笔记在文档区打开并定位；交付后指引用户看这里。', `await api.ui.point('极限')`),
       a('scroll', 'ui.scroll({ to?, by? })', '滚文档区', 'to: top/bottom；by: 像素。滚的是文档区，不是网页。', `await api.ui.scroll({ to: 'top' })`),
       a('screenshot', 'ui.screenshot()', '截文档区', '截图进资源库并挂到下一跳；只在视觉必须亲眼看时用。', `await api.ui.screenshot()`),
-      a('superdoc', 'ui.superdoc(超级文档uuid) 或 ui.superdoc(宿主文档uuid, name)', '打开超级文档页签', '写完节点对象的 editContent({ html }) 后用它让用户看到。**推荐单参**：直接给超级文档节点自己的 uuid（编辑回执里带的那个），不用反向拼宿主与名字。', `await api.ui.superdoc('b77079f4-…')`),
+      a('superdoc', 'ui.superdoc(超级文档uuid) 或 ui.superdoc(宿主文档uuid, name)', '打开超级文档页签', '用 api.node.update(超级文档uuid, { data: { html } }) 写完正文后，用它让用户看到。**推荐单参**：直接给超级文档节点自己的 uuid（更新回执里带的那个），不用反向拼宿主与名字。', `await api.ui.superdoc('b77079f4-…')`),
       a('dom', 'ui.dom(async (root) => { ... })', '受控 DOM 读写', 'root 提供 exists/count/query/text/attr/html/rect/click 等；只用于文档区。', `await api.ui.dom(async (root) => { return await root.text('h1') })`, { trap: '作用域只有文档区——浏览器页签里的网页不在内' }),
     ],
   ),
@@ -453,7 +425,7 @@ files.* 碰到它们会被拒绝，并提示该用哪一组。`,
       a('stat', 'files.stat(path)', '查文件或目录的属性', '回大小、类型与时间戳；只查非应用数据。', `const st = await api.files.stat('docs/目标/节点/workspace/main.py')`),
       a('mkdir', 'files.mkdir(path)', '创建一个目录', '父级自动递归；只建非应用数据目录（workspace/、static/、skills/、外部）。', `await api.files.mkdir('docs/目标/节点/workspace/output')`),
       a('copy', 'files.copy(from, to, { overwrite? }?)', '复制文件或目录', '两端都必须是非应用数据；目标存在时按 overwrite 决定是否覆盖。', `await api.files.copy('docs/目标/节点/workspace/a.txt', 'docs/目标/节点/workspace/b.txt')`),
-      a('move', 'files.move(from, to)', '移动/重命名', '两端都必须是非应用数据；应用数据改名走节点对象的 editContent。', `await api.files.move('docs/目标/节点/workspace/a.txt', 'docs/目标/节点/workspace/b.txt')`),
+      a('move', 'files.move(from, to)', '移动/重命名', '两端都必须是非应用数据；应用数据改名走节点通道（api.node.update）。', `await api.files.move('docs/目标/节点/workspace/a.txt', 'docs/目标/节点/workspace/b.txt')`),
       a('delete', 'files.delete(path)', '删除文件/目录', '只删非应用数据；不可逆，先确认。', `await api.files.delete('docs/目标/节点/workspace/tmp.txt')`),
       a('download', 'files.download(url, path?)', '下载文件', '从网络下载远程图片、PDF或二进制数据直接保存至指定文件。', `await api.files.download('https://example.com/figure.png', 'docs/目标/节点/workspace/figure.png')`),
     ],
@@ -515,7 +487,7 @@ files.* 碰到它们会被拒绝，并提示该用哪一组。`,
 - data-anim="名"：换幕挂载时播一次的入场动效，不受时间轴控制，清单 classroom.animations()；
 - 音效库 classroom.sounds()：内置 WebAudio 合成音效 + doc-design/classroom-sound--*.tsx 外部音效，可在 visual.params.sfx、scene.sfx 或 checkpoint.sfx 中按需点缀；
 - 把 data-anim 的名想当然填进 verb 曾经是最高频的静默失败——schema() 里的最小完整示例是唯一标准，
-  editContent 写入时做结构校验（错误拒存并回原因），交付前可 classroom.check() 复查；
+  api.node.update(课堂uuid, { data: { course } }) 写入时做结构校验（错误拒存并回原因），交付前可 classroom.check() 复查；
 - 组件、动效或音效表达不了的场景，registerComponent / registerAnimation / registerSound 会写外部 TSX 模板文件。`,
     [
       a('schema', 'classroom.schema()', 'course 结构契约一次给齐（写课件前必看）', 'LessonCourse / LessonScene / 四类 action（speak / visual / wait / checkpoint）的完整字段与阻塞默认值、1920×1080 布局常量与预置舞台类、受控元素 id / data-hidden 语义、一份最小完整 course 示例。动作列表字段名是 actions，不是 beats。', "const s = await api.classroom.schema()", { trap: '动作列表字段名是 actions，不是 beats；节奏动效只能用 action.verb（verbs()），data-anim 是另一套入场表' }),
@@ -523,7 +495,7 @@ files.* 碰到它们会被拒绝，并提示该用哪一组。`,
       a('components', 'classroom.components({ source?, query? }?)', '查询可用教学组件', '返回全部可用教学组件（31 种内置 ui-* 与外部注册）及其标签、说明与语法示例。', 'const r = await api.classroom.components()'),
       a('animations', 'classroom.animations({ source?, query? }?)', '查询 data-anim 入场动效表', '返回全部可用 data-anim 动效（换幕挂载时播一次，不受时间轴控制）及其名称、分类、推荐音效与挂载示例。注意：这不是 action.verb 白名单（那是 verbs()）。', 'const r = await api.classroom.animations()'),
       a('sounds', 'classroom.sounds({ category?, query? }?)', '查询课堂音效库（内置 + 外部 TSX 音效）', '返回实时合成音效的名称、标签、分类（transition|accent|rhythm|feedback）、听感描述与推荐用法；外部音效来自 doc-design/classroom-sound--*.tsx。可在 visual.params.sfx、scene.sfx、checkpoint.sfx 中引用，传 none 可关闭自带音。', "const s = await api.classroom.sounds()"),
-      a('check', 'classroom.check({ target })', '对已存课件做静态体检（不渲染画面）', '查动词白名单、target 与元素 id 对号、字幕句号、每句字数、data-hidden 死锁、音效名合法性与无动效画面；editContent 之后或自检时调，errors 要修、warnings 建议修。', 'const r = await api.classroom.check({ target: 课堂uuid })'),
+      a('check', 'classroom.check({ target })', '对已存课件做静态体检（不渲染画面）', '查动词白名单、target 与元素 id 对号、字幕句号、每句字数、data-hidden 死锁、音效名合法性与无动效画面；api.node.update 之后或自检时调，errors 要修、warnings 建议修。', 'const r = await api.classroom.check({ target: 课堂uuid })'),
       a('registerComponent', 'classroom.registerComponent({ tag, name, description, source?, defaultProps?, example? })', '注册自定义教学组件（写外部 TSX 文件）', 'tag 必须以 ui- 或 x- 开头；会新建 users/{uid}/doc-design/classroom-component--{tag}.tsx 模板并热更新。默认模板直接生成 JSX component；要写完整 React 组件时传 source（TSX，export default { kind:\'classroom-component\', ..., component(props) { return <div>...</div> } }）。', `await api.classroom.registerComponent({ tag: 'ui-experiment', name: '实验展示卡', description: '展示实验器材与反应', source: '...' })`),
       a('registerAnimation', 'classroom.registerAnimation({ verb, name, description, keyframes?, duration?, easing?, source? })', '注册自定义动效（写外部 TSX 文件）', 'verb 为动效动词；会新建 doc-design/classroom-animation--<verb>.tsx 模板。keyframes 为 anime.js 关键帧对象或数组；传 source 可直接给完整 TSX。', `await api.classroom.registerAnimation({ verb: 'spiralZoom', name: '螺旋聚焦', description: '带轻微旋转的快速放大聚焦', keyframes: { scale: [0.3, 1], rotate: [-45, 0], opacity: [0, 1] }, duration: 600 })`),
       a('registerSound', 'classroom.registerSound({ name, label, description, category?, mood?, use?, source?, defaultDuration? })', '注册自定义音效（写外部 TSX 文件）', '会新建 doc-design/classroom-sound--<name>.tsx 模板。音效文件用 play(v, kit) 写 WebAudio：kit.tone({ f, d, peak, type, at, f2, wet }) / kit.noise({ filter, f, d, peak, at, f2, wet })，保存后热更新。', `await api.classroom.registerSound({ name: 'wood-chime', label: '木鱼清响', description: '木质短促的肯定反馈', category: 'feedback', use: '选择题答对' })`),
@@ -590,12 +562,13 @@ role 收到 Work 通道消息后再决定怎么对用户/其他 agent 说。
 新建 work 会从空上下文重新读材料、重新固化提示词；能接上的任务先用 list 找已有 work 续用，别重复开新会话。
 status 只回执行轨迹的 execute 标题，不回工具参数与输出；要给 work 补上下文用 send，不要靠翻 status 拼过程。`,
     [
-      a('list', 'work.list()', '列出本 role 的 work 会话', '回 { works: [{ name, status, runs, runtimeMs, lastActiveAt }] }；只列当前 role 自己的 work。', `const { works } = await api.work.list()`),
-      a('status', 'work.status(name)', '查看指定 work 的状态与最近轨迹', '回 { name, status, runs, runtimeMs, lastActiveAt, recentExecutes: [{ at, title }], lastDelivery?, lastIssue? }。recentExecutes 只含 execute 调用的标题（description），不含参数与输出。', `const s = await api.work.status("调研-1")`, { trap: 'status 不是对话记录：看不到 work 的中间输出，只能看状态、轮次、时长与 execute 标题' }),
-      a('stop', 'work.stop(name)', '强制停止当前 work 轮次', '中止正在跑的那一轮，保留 work 的上下文；之后可以再 work.send 续跑。', `await api.work.stop("调研-1")`),
-      a('create', 'work.create({ name? })', '创建 work 会话', 'name 可命名，省略时系统给 work-N；同一 role 内重名会被拒绝。创建时固化该 role 的 work 系统提示词。', `const w = await api.work.create({ name: "调研-1" })`, { trap: '先 list 看有没有能接上的旧 work；新建会从空上下文重读材料，别把小任务重复开成新会话' }),
-      a('kill', 'work.kill(name)', '删除 work 会话', '先中止当前轮，再把会话与上下文一起删除；不可恢复。', `await api.work.kill("调研-1")`, { trap: 'kill 是删除，不是停止；只想保留上下文续跑请用 stop' }),
-      a('send', 'work.send({ name, text?, messageId? })', '给 work 发任务或追问', 'text 是任务全文；messageId 可直接引用 role 会话里出现过的入站消息（用户发言、其他 role 的调研交付都算；通道抬头 id: 后面的信封 id 也可用），连同附件原样转发并标注来源。work 空闲就起一轮，运行中则排到跳边界注入。要给用户展示这个 work 的实时进度，在对外 `text` 里单独一行写 `[标题](work: work 名)`，不要试图把状态挂到某条消息上。', `await api.work.send({ name: "调研-1", messageId: "m_123" })`, { trap: 'messageId 只能引用当前 role 会话里的消息（含通道抬头 id）；调研交付全文不在 role 层展开，用这个字段原样转给 work。work.send 只负责派活，不负责消息级状态展示。' }),
+      a('list', 'work.list()', '列出本 role 的 work 会话', '回 { works: [{ id, name, status, runs, runtimeMs, lastActiveAt }] }；只列当前 role 自己的 work。id 是唯一寻址键，name 只用于显示。', `const { works } = await api.work.list()`),
+      a('status', 'work.status(id)', '查看指定 work 的状态与最近轨迹', '回 { id, name, status, runs, runtimeMs, lastActiveAt, recentExecutes: [{ at, title }], lastDelivery?, lastIssue? }。recentExecutes 只含 execute 调用的标题（description），不含参数与输出。', `const s = await api.work.status("8f3a…")`, { trap: 'status 不是对话记录：看不到 work 的中间输出，只能看状态、轮次、时长与 execute 标题；入参是 id，不是显示名' }),
+      a('stop', 'work.stop(id)', '强制停止当前 work 轮次', '中止正在跑的那一轮，保留 work 的上下文；之后可以再 work.send 续跑。', `await api.work.stop("8f3a…")`),
+      a('create', 'work.create({ name? })', '创建 work 会话', 'name 只是显示名，可省略（省略时系统给 work-N）；回执里的 id 才是后续 status / send / stop / kill 的寻址键。创建时固化该 role 的 work 系统提示词。', `const w = await api.work.create({ name: "调研-1" })
+// 后续一律用 w.id，不用 w.name`, { trap: '先 list 看有没有能接上的旧 work；新建会从空上下文重读材料，别把小任务重复开成新会话；把回执的 id 记进 api.tmp' }),
+      a('kill', 'work.kill(id)', '删除 work 会话', '先中止当前轮，再把会话与上下文一起删除；不可恢复。', `await api.work.kill("8f3a…")`, { trap: 'kill 是删除，不是停止；只想保留上下文续跑请用 stop。入参是 id' }),
+      a('send', 'work.send({ id, text?, messageId?, workflow? })', '给 work 发任务、追问或派工作流', 'id 从 work.list() 或 work.create 的回执取；**不要用显示名**。text 是任务全文；messageId 可直接引用 role 会话里出现过的入站消息（用户发言、其他 role 的调研交付都算；通道抬头 id: 后面的信封 id 也可用），连同附件原样转发并标注来源。work 空闲就起一轮，运行中则排到跳边界注入。**workflow 传 { id, params }**：work 自动用模板+参数构建 task；该 work 已有未提交 task 时本次 send 直接失败，不会落消息或起轮。要给用户展示这个 work 的实时进度，在对外 `text` 里单独一行写 `[标题](work: id)`。', `await api.work.send({ id: "8f3a…", workflow: { id: "outline", params: { docId: "node-uuid" } } })`, { trap: 'messageId 只能引用当前 role 会话里的消息（含通道抬头 id）；workflow 只在没有未提交 task 时可用；work.send 只负责派活，不负责消息级状态展示。' }),
     ],
   ),
 
@@ -614,7 +587,7 @@ status 只回执行轨迹的 execute 标题，不回工具参数与输出；要�
 2. **汇报 + 抄送委派方**：\`text\` 同时写 \`@用户 \` 与 \`@委派方 \`，填 \`cc:["委派方roleId"]\`，**不填 \`mention\`** → @用户 决定落一级主楼，委派方只同步上下文。
 3. **纯抄送（不面向用户）**：\`text\` 写 \`@委派方 \`，填 \`cc:["委派方roleId"]\`，不写 \`@用户\`、不填 \`mention\` → 跟随当前有效评论串，没有则一级主楼。
 **要激活某位 role，必须传唯一的 \`mention: "<role id>"\`**，而且目标必须同时被 \`text\` 里的 \`@名字 \` 点到；一条消息只能有一个 mention，被 mention 的 agent 会启动一轮。带 mention 的派活开新任务串或续当前任务串；楼层没有显式字段，由 @用户 / mention / 当前串自动路由。用户消息的首个 @ 由宿主自动解析成 mention；agent 发群消息时不要指望 @ 本身能叫醒谁。旧 \`to\` 在 group 里兼容为 mention，新代码请显式写 mention。
-**内嵌 work 状态**：\`text\` 单独一行写 \`[标题](work: work 名)\`，聊天界面会渲染成两行：标题 / work 名 / 运行状态 / 耗时，以及当前最后一步（思考、execute 标题或输出 \`text\`，单行省略）。后一步会覆盖前一步；同一条消息里重复写多个引用会各占一个块，通常只写一个。
+**内嵌 work 状态**：\`text\` 单独一行写 \`[标题](work: work id)\`，聊天界面会渲染成两行：标题 / work id / 运行状态 / 耗时，以及当前最后一步（思考、execute 标题或输出 \`text\`，单行省略）。后一步会覆盖前一步；同一条消息里重复写多个引用会各占一个块，通常只写一个。
 chat.send 到 work 通道等价于 work.send；到 user 通道不写 to。
 **私聊来源的汇报 + 抄送（仅当任务由其他 role 委派）**：先 user 通道汇报用户；同一结论另发 agent 通道 \`to="委派方roleId"\` + \`silent:true\` 抄送（不写 @用户、不填 mention），不要让委派方替你转达。
 **silent:true 用于进度汇报**：只允许 agent / group 通道，且必须有明确目标 role；消息会落进对方的通道流水与上下文，但**不启动对方一轮**。普通回复不要静默，否则对方不会回应；silent 不能与 mention 同用。
@@ -622,7 +595,7 @@ chat.send 到 work 通道等价于 work.send；到 user 通道不写 to。
 chat.send 成功会回 \`{ ok:true, channel, id, to?, mention? }\`；看到 ok:true 后**禁止重复发送同一条消息**，失败才按 error 修正。
 大段结果（调研原文、日志、JSON）放 \`extra:{title,text}\`，不要塞进 \`text\` 刷屏；用户可点开查看。`,
     [
-      a('send', 'chat.send({ channel, to?, cc?, mention?, text, messageId?, deliveryFrom?, attachments?, extra?, silent? })', '把对话发到指定通道', 'channel 取 user / agent / work / group；agent 要 to=role id，work 要 to=work 名；group 里 to 兼容为唯一 mention；cc 是抄送名单（string[]，可多位，`text` 必须逐个写 \`@名字 \`，不激活、不跑新一轮）；真正激活某位 role 只用唯一 mention="role id"（只能一个，且 `text` 必须 @ 同一个名字）。**群聊三态**：①只汇报用户=`text` 写 \`@用户 \`，不填 to/cc/mention，落一级主楼；②汇报+抄送委派方=`text` 写 @用户 与 @委派方、填 cc、不填 mention，落一级主楼，委派方只入上下文；③纯抄送=`text` 写 @委派方、填 cc，不写 @用户、不填 mention，跟随当前有效评论串，无串则一级主楼。silent:true 只允许 agent / group，只入上下文、不激活目标，不能带 mention；私聊来源先 user 通道汇报用户，再 agent 通道 to="委派方roleId" + silent:true 抄送；text 是唯一对外内容字段，交付物完成通知可用单独一行 `---` 分隔：前面一句话口语化完成通知，后面放具体改动 / 索引名 / 标识符 / 专业细节，界面默认只显示短句、用户可展开；普通对话不要用该分隔；attachments 可带图/文件：直接传字符串（moji:static 引用、workspace 路径或 http(s) 图片 URL）也接受，或传 `{ image|file, name? }` 对象；外链图片会先下载转存，最多 4 个。messageId 可引用当前 role 会话里出现过的用户消息（通道抬头 id: 后面的信封 id 也算）；界面会在消息上方显示引用条，点击可跳回原消息；deliveryFrom 按消息 id 转发来源消息上**整份交付账快照**（files + sources，不是增量）：work 账按 work 会话累计，role 账按当前一轮。extra={title?,text,format?} 放 `text` 之外的日志 / 原始结果 / 长 JSON，界面折叠展示。返回值至少含 ok；成功时含 channel 与消息 id，to 是实际投递的 role，mention 是实际激活的目标。', `await api.chat.send({ channel: "group", mention: "researcher", text: "@调研龟 三条来源已经核过。\\n---\\n1. 官网原文支持……\\n2. 第二条来源与官方口径冲突……\\n3. 引用位置：……", extra: { title: "待查来源", text: sourceList } })`, { trap: '群聊来源的任务不要走私聊委派；只有用户私聊发起的任务才走 agent 通道。@ / cc 只是抄送、不会启动对方，要激活必须带唯一 mention。silent 不是「不发送」：它只入上下文、不激活目标，普通回复别用。`---` 只用于交付物完成通知，不要把普通回答的结论藏进详细段。' }),
+      a('send', 'chat.send({ channel, to?, cc?, mention?, text, title?, messageId?, deliveryFrom?, attachments?, extra?, silent? })', '把对话发到指定通道', 'channel 取 user / agent / work / group；agent 要 to=role id，work 要 to=work 会话 id（不是显示名）；group 里 to 兼容为唯一 mention；cc 是抄送名单（string[]，可多位，`text` 必须逐个写 \`@名字 \`，不激活、不跑新一轮）；真正激活某位 role 只用唯一 mention="role id"（只能一个，且 `text` 必须 @ 同一个名字）。**群聊三态**：①只汇报用户=`text` 写 \`@用户 \`，不填 to/cc/mention，落一级主楼；②汇报+抄送委派方=`text` 写 @用户 与 @委派方、填 cc、不填 mention，落一级主楼，委派方只入上下文；③纯抄送=`text` 写 @委派方、填 cc，不写 @用户、不填 mention，跟随当前有效评论串，无串则一级主楼。silent:true 只允许 agent / group，只入上下文、不激活目标，不能带 mention；私聊来源先 user 通道汇报用户，再 agent 通道 to="委派方roleId" + silent:true 抄送；**title 是卡头短标题，非必填，硬上限 10 个字符（超出截断）**：同一 agent 连续发多条时界面会把它们叠成卡牌，卡头优先显示 title，缺省用 01 / 02 序号；它只做索引，不替代正文。text 是唯一对外内容字段，交付物完成通知可用单独一行 `---` 分隔：前面一句话口语化完成通知，后面放具体改动 / 索引名 / 标识符 / 专业细节，界面默认只显示短句、用户可展开；普通对话不要用该分隔；attachments 可带图/文件：直接传字符串（moji:static 引用、workspace 路径或 http(s) 图片 URL）也接受，或传 `{ image|file, name? }` 对象；外链图片会先下载转存，最多 4 个。messageId 可引用当前 role 会话里出现过的用户消息（通道抬头 id: 后面的信封 id 也算）；界面会在消息上方显示引用条，点击可跳回原消息；deliveryFrom 按消息 id 转发来源消息上**整份交付账快照**（files + sources，不是增量）：work 账按 work 会话累计，role 账按当前一轮。extra={title?,text,format?} 放 `text` 之外的日志 / 原始结果 / 长 JSON，界面折叠展示。返回值至少含 ok；成功时含 channel 与消息 id，to 是实际投递的 role，mention 是实际激活的目标。', `await api.chat.send({ channel: "group", mention: "researcher", title: "核对来源", text: "@调研龟 三条来源已经核过。\\n---\\n1. 官网原文支持……\\n2. 第二条来源与官方口径冲突……\\n3. 引用位置：……", extra: { title: "待查来源", text: sourceList } })`, { trap: '群聊来源的任务不要走私聊委派；只有用户私聊发起的任务才走 agent 通道。@ / cc 只是抄送、不会启动对方，要激活必须带唯一 mention。silent 不是「不发送」：它只入上下文、不激活目标，普通回复别用。`---` 只用于交付物完成通知，不要把普通回答的结论藏进详细段。' }),
     ],
   ),
 
@@ -632,9 +605,10 @@ chat.send 成功会回 \`{ ok:true, channel, id, to?, mention? }\`；看到 ok:t
     'work 专属：host.send 把任务结果交回所属 role。',
     `work 不直接面对用户，也没有资格给别的 role 发消息；它只有这一条回传通道。
 交付写清结论、产物位置、没做成的部分；role 收到后才会对外说。
+交付物与正文一体：有文件 / 来源就放在同一次 \`host.send\` 的 \`delivery\` 里，host 会把账挂到消息上，并在正文末尾追加「【交付清单】」告诉 role 这条消息可以用 \`deliveryFrom\` 转发。不要再单独登记交付。
 一轮结束前没调用 host.send 时，宿主会把最后一段正文自动回传并标记 auto，便于 role 兜底。`,
     [
-      a('send', 'host.send({ text, messageId?, extra? })', '把交付发回所属 role', 'text 是给 role 看的结论正文；messageId 可引用 role 发来的任务消息，标明这次回的是哪一条；extra={title?,text,format?} 放原始数据 / 长日志，避免刷屏。接收方固定为创建这个 work 的 role，模型不能改。', `await api.host.send({ text: "调研完成：3 条来源，结论写在 docs/brief.md。", extra: { title: "原始来源", text: rawNotes } })`, { trap: '只发结论与产物位置，把中间日志 / 原文放 extra，不要抄进正文' }),
+      a('send', 'host.send({ text, delivery?, messageId?, extra? })', '把交付发回所属 role（可带交付账）', 'text 是给 role 看的结论正文；delivery 传 { files?: [{ path, action?, note? }], sources?: [{ title, url }] }，与正文一并回传，work 会话内多次调用会累计去重；messageId 可引用 role 发来的任务消息；extra={title?,text,format?} 放原始数据 / 长日志。接收方固定为创建这个 work 的 role。', `await api.host.send({ text: "调研完成：3 条来源，结论写在 docs/brief.md。", delivery: { files: [{ path: "docs/brief.md", action: "created" }], sources: [{ title: "官方文档", url: "https://example.com/spec" }] }, extra: { title: "原始来源", text: rawNotes } })`, { trap: '交付账和正文同一次发；只发结论与产物位置，把中间日志 / 原文放 extra，不要抄进正文' }),
     ],
   ),
 
@@ -665,17 +639,12 @@ export function apiGroupOf(full: string): ApiGroupDoc | null {
   return GROUP_OF_FULL.get(full) ?? null
 }
 
-/** 对外可见的组（在注册表里登记过、能被调用的全部组，含 legacy 兼容组） */
+/** 对外可见的组（= 登记过的全部组） */
 export function exposedGroups(): ApiGroupDoc[] {
   return API_GROUPS
 }
 
-/** 被宣传的组：系统提示词组索引与根 help 只列这些（legacy 旧写法组除外，见文件头纪律） */
-export function promotedGroups(): ApiGroupDoc[] {
-  return API_GROUPS.filter((group) => !group.legacy)
-}
-
-/** Worker 的 API_NAMES：从注册表派生，不再手抄（legacy 组也在——老对话还要调它） */
+/** Worker 的 API_NAMES：从注册表派生，不再手抄 */
 export function exposedApiNames(): string[] {
   return API_GROUPS.flatMap((group) => group.apis.map((api) => api.full))
 }
@@ -685,7 +654,7 @@ export function exposedApiNames(): string[] {
 /** `api.__help()` 的正文 */
 export function renderRootHelp(): string {
   const lines = ['execute 沙箱 api 集（先查组，再查单条 api）：', '']
-  for (const group of promotedGroups()) {
+  for (const group of API_GROUPS) {
     lines.push(
       group.key === 'core'
         ? '- 顶层函数 — ' + group.label + '：' + group.intro
@@ -711,16 +680,7 @@ export function renderGroupHelp(key: string): string {
   const items = group.apis
   if (!items.length) return 'api.' + key + ' 这一组在当前版本没有可用的 api。'
   const title = key === 'core' ? '顶层函数（api.<name>）' : 'api.' + key + ' — ' + group.label
-  const lines = [
-    title +
-      (group.legacy
-        ? '（旧写法：' + (group.legacyNote ?? '旧写法，等价入口见系统提示词的组索引') + '）'
-        : ''),
-    '',
-    group.usage,
-    '',
-    '可用 api：',
-  ]
+  const lines = [title, '', group.usage, '', '可用 api：']
   for (const api of items) {
     lines.push('- ' + apiDisplaySignature(api) + ' — ' + api.summary)
   }
@@ -779,12 +739,12 @@ export function buildSandboxHelp(): SandboxHelp {
 }
 
 /**
- * 系统提示词里的 api 集索引：只给组名与一句说明，不给具体签名（legacy 组不宣传）。
+ * 系统提示词里的 api 集索引：只给组名与一句说明，不给具体签名。
  * allow 给定时只列放行的组（智能体团队分工的提示词侧对账，见 agent/agentProfile 的
  * AGENT_API_PLANES）；不给 = 全量（子代理 brief 等老口径）。
  */
 export function groupIndexForSystemPrompt(allow?: ReadonlySet<string>): string {
-  return promotedGroups()
+  return API_GROUPS
     .filter((group) => !allow || allow.has(group.key))
     .map((group) =>
       group.key === 'core'
@@ -812,7 +772,7 @@ export function renderCompactApiHeader(): string {
  */
 export function renderCompactApiGroupBlocks(allow?: ReadonlySet<string>): string {
   const lines: string[] = []
-  for (const group of promotedGroups()) {
+  for (const group of API_GROUPS) {
     if (allow && group.key === 'core') {
       const apis = group.apis.filter((api) => api.name === 'help' || allow.has(api.name))
       if (apis.length <= 1) continue
@@ -871,3 +831,4 @@ export function catalogGroups(): Array<{
     })),
   }))
 }
+

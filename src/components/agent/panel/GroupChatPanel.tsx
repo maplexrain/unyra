@@ -14,7 +14,7 @@ import {
   type CSSProperties,
   type MouseEvent as ReactMouseEvent,
 } from 'react'
-import { ArrowLeft, AtSign, Copy, MessageSquare, Paperclip, Send, UserRound, Users } from 'lucide-react'
+import { ArrowLeft, AtSign, Copy, MessageSquare, Paperclip, Send, Users } from 'lucide-react'
 import type { ChannelMessage, PendingFile, PendingImage } from '../../../agent/types'
 import type { AskAnswers } from '../../../agent/tools'
 import type { VoiceSink } from '../../../lib/voice/session'
@@ -22,22 +22,17 @@ import { AGENT_ROLE_IDS, DEFAULT_AGENT_NAME } from '../../../agent/agentProfile'
 import { t } from '../../../i18n'
 import { displayName } from '../../../user/profile'
 import { activeUser } from '../../../user/store'
-import UserAvatar from '../../user/UserAvatar'
-import { AgentAvatarGlyph } from '../../learn/agent-team/AgentAvatarGlyph'
 import type { AgentTeamMode } from '../../learn/agent-team/conversationList'
 import { AGENT_ROSTER_META } from '../../learn/agent-team/agentRoster'
+import { AgentAvatarGlyph } from '../../learn/agent-team/AgentAvatarGlyph'
 import { groupThreadIdOf } from '../../../learn/groupChat'
 import { fadeMask, useScrollEdges } from '../../../lib/scrollFade'
-import { BubbleBody } from './BubbleBody'
-import { AskBubble } from './AskBubble'
-import { ChannelAttachments, ChannelExtraBlock } from './ChannelExtras'
-import { ChannelQuoteChip, quoteInfoOf, stripChannelQuoteBlock } from './ChannelQuoteChip'
-import { DeliveryBlock } from './DeliveryBlock'
 import { latestWorkAnchors, type WorkInlineSource } from '../../../lib/workInline'
 import { FollowLatestButton } from './MessageBubble'
 import { MessageContextMenu, type MessageMenuItem } from './MessageContextMenu'
-import { MessageMediaGrid } from './MessageMedia'
-import { isVideoFile } from './messageMediaLayout'
+import { groupAgentMessages } from './messageStack'
+import { MessageCardStack } from './MessageCardStack'
+import { GroupChatMessageRow } from './GroupChatMessageRow'
 import { PendingLightbox } from './Images'
 import { GroupComposerAttachments } from './GroupComposerAttachments'
 import { GroupComposerTools } from './GroupComposerTools'
@@ -46,6 +41,7 @@ import { useRecentWindow } from './useRecentWindow'
 import { useChatReadIndex } from './messageReadIndex'
 import { useScrollFollow } from './useScrollFollow'
 import { mentionedAgentsOf } from './groupMentions'
+import { agentMatchesMentionQuery, isMentionAcceptKey } from './agentMentionMatch'
 import { WorkingAgentStack } from './WorkingAgentStack'
 import { GroupTriageFallbackDialog } from './GroupTriageFallbackDialog'
 import { GroupChatTitle } from './GroupChatTitle'
@@ -355,7 +351,7 @@ export function GroupChatPanel({
   const pickerOpen = (Boolean(mention) || forcePicker) && !suppressPicker
   const mentionQuery = mention?.query.trim().toLowerCase() ?? ''
   const filteredAgents = useMemo(
-    () => agents.filter((a) => !mentionQuery || a.name.toLowerCase().includes(mentionQuery) || (a.aliases ?? []).some((x) => x.toLowerCase().includes(mentionQuery))),
+    () => agents.filter((a) => agentMatchesMentionQuery(a, mentionQuery)),
     [agents, mentionQuery],
   )
   const pickIndex = Math.min(activePick, Math.max(0, filteredAgents.length - 1))
@@ -378,7 +374,8 @@ export function GroupChatPanel({
       while (tokenEnd < text.length && !/\s/.test(text[tokenEnd])) tokenEnd += 1
       const before = text.slice(0, m.start)
       const after = text.slice(tokenEnd)
-      next = before + token + after.replace(/^\s*/, ' ')
+      // token 本身已经带一个分隔空格，尾部不能再补一个；去掉 after 开头原有的空白即可。
+      next = before + token + after.replace(/^\s+/, '')
       nextCaret = before.length + token.length
     } else {
       const trimmedEnd = text.replace(/\s+$/, '')
@@ -567,6 +564,39 @@ export function GroupChatPanel({
       ]
     : []
 
+  const renderMessageRow = (m: ChannelMessage, stacked = false) => (
+    <GroupChatMessageRow
+      key={m.id}
+      m={m}
+      stacked={stacked}
+      agents={agents}
+      userName={userName}
+      user={user}
+      flashId={flashId}
+      mentionNames={mentionNames}
+      work={work}
+      workAnchors={workAnchors}
+      groupQuotedById={groupQuotedById}
+      isThreadRoot={threadRoot?.id === m.id}
+      commentCount={messages.filter((x) => x.threadRootId === m.id).length}
+      canComment={canCommentOf(m)}
+      onAskSubmit={onAskSubmit}
+      onAskCancel={onAskCancel}
+      onAskExpire={onAskExpire}
+      onAskHover={onAskHover}
+      onOpenFile={onOpenFile}
+      onContextMenu={openMessageMenu}
+      onJumpQuote={jumpToQuote}
+      onComment={(id) => {
+        setThreadRootId(id)
+        setError('')
+      }}
+      onNodeRef={(id, el) => {
+        if (el) scrollMsgRefs.current.set(id, el)
+        else scrollMsgRefs.current.delete(id)
+      }}
+    />
+  )
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div
@@ -634,96 +664,55 @@ export function GroupChatPanel({
               </div>
             ) : null}
             <div ref={sentinelRef} aria-hidden="true" className="h-px w-full" />
-            {rendered.map((m) => {
-              const fromRole = m.from.kind === 'role'
-              const roleId = fromRole ? (m.from.id as AgentTeamMode) : undefined
+            {groupAgentMessages(rendered).map((group) => {
+              if (group.kind === 'single') return renderMessageRow(group.message)
+              const first = group.messages[0]
+              const roleId = first.from.kind === 'role' ? (first.from.id as AgentTeamMode) : undefined
               const meta = roleId ? AGENT_ROSTER_META[roleId] : undefined
               const senderAgent = roleId ? agents.find((a) => a.id === roleId) : undefined
-              const avatarId = senderAgent?.avatarId
-              const mine = m.from.kind === 'user'
-              const isThreadRoot = threadRoot?.id === m.id
-              const commentCount = messages.filter((x) => x.threadRootId === m.id).length
-              const canComment = canCommentOf(m)
-              // 没有评论就不显示入口：开新串走右键菜单的「评论」，不占气泡底部一行
-              const commentEntry = canComment && commentCount > 0 ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setThreadRootId(m.id)
-                    setError('')
-                  }}
-                  title={m.goalId ? groupThreadIdOf(m.goalId, m.id) : undefined}
-                  className="flex w-full items-center gap-1 rounded-md px-1.5 py-0.5 text-left text-[10.5px] text-ink-faint transition-colors hover:bg-line/25 hover:text-ink-soft"
-                >
-                  <MessageSquare size={11} />
-                  {t('评论 {0}', commentCount)}
-                </button>
-              ) : null
-              /** 纯文件消息不画空气泡：文件 chip 本身就挂在气泡外底侧 */
-              const hasMedia = Boolean(
-                m.attachments?.images?.length || (m.attachments?.files ?? []).some((f) => isVideoFile(f)),
-              )
-              const bubbleVisible = Boolean(m.text.trim() || hasMedia || m.delivery || commentEntry || m.quoteMessageId)
-              const ccNames = Array.from(
-                new Set([
-                  ...(m.cc?.map((p) => agents.find((a) => a.id === p.id)?.name || p.name) ?? []),
-                  ...(m.mention ? [agents.find((a) => a.id === m.mention?.id)?.name || m.mention.name] : []),
-                ]),
-              ).filter(Boolean)
+              const senderName =
+                first.from.kind === 'role'
+                  ? first.from.name?.trim() || first.from.id
+                  : first.from.kind === 'user'
+                    ? userName
+                    : first.from.name?.trim() || first.from.id
+              const firstTime = new Date(first.ts).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+              const lastTime = new Date(group.messages[group.messages.length - 1].ts).toLocaleTimeString('zh-CN', {
+                hour: '2-digit',
+                minute: '2-digit',
+              })
               return (
-                <div
-                  key={m.id}
-                  data-message-id={m.id}
-                  ref={(el) => {
-                    if (el) scrollMsgRefs.current.set(m.id, el)
-                    else scrollMsgRefs.current.delete(m.id)
+                <MessageCardStack
+                  key={group.key}
+                  focusId={quoteFocusId ?? focusMessageId}
+                  onCardRef={(id, el) => {
+                    if (el) scrollMsgRefs.current.set(id, el)
+                    else scrollMsgRefs.current.delete(id)
                   }}
-                  className={'flex items-start gap-2.5 ' + (mine ? 'flex-row-reverse' : '')}
-                >
-                  {mine ? (
-                    user ? (
-                      <UserAvatar
-                        profile={user.profile}
-                        size={46}
-                        seed={user.id}
-                        className="mt-1.5 ring-1 ring-line/70"
-                      />
-                    ) : (
-                      <span className="mt-1.5 flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-full bg-line/70 text-ink-faint">
-                        <UserRound size={20} />
-                      </span>
-                    )
-                  ) : (
+                  leading={
                     <span
                       className={
-                        'mt-1.5 flex h-[46px] w-[46px] shrink-0 items-center justify-center overflow-hidden rounded-full border ' +
+                        'mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border ' +
                         (meta?.avatarClass ?? 'border-line/70 bg-line/45 text-ink-soft')
                       }
                     >
                       <AgentAvatarGlyph
-                        avatarId={avatarId}
+                        avatarId={senderAgent?.avatarId}
                         fallback={meta?.fallbackIcon ?? MessageSquare}
-                        size={21}
-                        imgSize={46}
-                        imgClassName="h-[46px] w-[46px] rounded-full"
+                        size={18}
+                        imgSize={40}
+                        imgClassName="h-10 w-10 rounded-full"
                       />
                     </span>
-                  )}
-                  <div className={'min-w-0 max-w-[450px] ' + (mine ? 'flex flex-col items-end' : 'flex flex-col items-start')}>
-                    <div
-                      data-message-meta="true"
-                      onContextMenu={(e) => openMessageMenu(e, m)}
-                      className="mb-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 px-1 text-[10.5px]"
-                    >
-                      <span className={'font-semibold ' + (mine ? 'text-ink-strong' : (meta?.nameClass ?? 'text-ink-strong'))}>
-                        {mine ? userName : nameOfPeer(m)}
-                      </span>
-                      {!mine && senderAgent ? (
+                  }
+                  heading={
+                    <div className="mb-2 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 px-1 text-[10.5px]">
+                      <span className={'font-semibold ' + (meta?.nameClass ?? 'text-ink-strong')}>{senderName}</span>
+                      {senderAgent ? (
                         <span
                           data-agent-status={senderAgent.running ? 'running' : 'idle'}
                           className={
-                            'inline-flex items-center gap-1 ' +
-                            (senderAgent.running ? 'text-seal' : 'text-ink-faint')
+                            'inline-flex items-center gap-1 ' + (senderAgent.running ? 'text-seal' : 'text-ink-faint')
                           }
                         >
                           <span
@@ -736,83 +725,18 @@ export function GroupChatPanel({
                           {senderAgent.running ? t('工作中') : t('空闲')}
                         </span>
                       ) : null}
-                      <span className="text-ink-faint">
-                        {new Date(m.ts).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}
+                      <span className="tabular-nums text-ink-faint">
+                        {firstTime === lastTime ? firstTime : `${firstTime}–${lastTime}`}
                       </span>
-                      <span className="text-ink-faint/80">
-                        {ccNames.length ? ccNames.map((name) => '@' + name).join('、') : t('群聊')}
-                      </span>
-                      {isThreadRoot ? (
-                        <span className="rounded-full bg-seal/12 px-1.5 py-0.5 text-[9.5px] font-medium text-seal">
-                          {t('原消息')}
-                        </span>
-                      ) : null}
                     </div>
-                    {m.ask ? (
-                      <AskBubble
-                        ask={m.ask}
-                        actorName={nameOfPeer(m)}
-                        onSubmit={onAskSubmit ? (answers) => onAskSubmit(m.ask!.id, answers) : undefined}
-                        onCancel={onAskCancel ? () => onAskCancel(m.ask!.id) : undefined}
-                        onExpire={onAskExpire ? () => onAskExpire(m.ask!.id) : undefined}
-                        onHover={onAskHover ? (hovering) => onAskHover(m.ask!.id, hovering) : undefined}
-                      />
-                    ) : bubbleVisible ? (
-                      <div
-                        onContextMenu={(e) => openMessageMenu(e, m)}
-                        className={
-                          'relative max-w-full break-words rounded-lg px-3.5 py-2.5 text-[13px] leading-relaxed ' +
-                          (mine
-                            ? 'bg-bubble-user text-ink-strong rounded-tr-sm'
-                            : 'bg-bubble-agent text-ink rounded-tl-sm ring-1 ring-line/50') +
-                          (flashId === m.id ? ' moji-msg-flash' : '')
-                        }
-                      >
-                        <span
-                          aria-hidden="true"
-                          className={
-                            'absolute top-2.5 h-2.5 w-2.5 rotate-45 ' +
-                            (mine ? 'bg-bubble-user -right-1' : 'bg-bubble-agent -left-1')
-                          }
-                        />
-                        {m.quoteMessageId ? (
-                          <ChannelQuoteChip
-                            quoteId={m.quoteMessageId}
-                            info={(() => {
-                              const quoted = groupQuotedById.get(m.quoteMessageId!)
-                              return quoted ? quoteInfoOf(quoted) : undefined
-                            })()}
-                            onJump={jumpToQuote}
-                          />
-                        ) : null}
-                        <BubbleBody
-                          text={m.quoteMessageId ? stripChannelQuoteBlock(m.text) : m.text}
-                          names={mentionNames}
-                          labels={{ 用户: userName }}
-                          tone={mine ? 'user' : 'agent'}
-                          work={work}
-                          messageId={m.id}
-                          workAnchorByKey={workAnchors}
-                        />
-                        {/* 图片 / 视频嵌在气泡内侧底部；其余文件挂在气泡外底侧 */}
-                        <MessageMediaGrid
-                          images={m.attachments?.images}
-                          files={m.attachments?.files}
-                        />
-                        {/* 交付账嵌在气泡内侧底部，不再单独长成一个“交付气泡” */}
-                        {m.delivery ? (
-                          <DeliveryBlock delivery={m.delivery} onOpenFile={onOpenFile} goalId={m.goalId} />
-                        ) : null}
-                        {commentEntry ? (
-                          <div className="mt-2 border-t border-line/40 pt-1.5">{commentEntry}</div>
-                        ) : null}
-                      </div>
-                    ) : null}
-                    <ChannelAttachments message={m} onOpenFile={onOpenFile} />
-                    <ChannelExtraBlock extra={m.extra} names={mentionNames} />
-                    {m.ask && commentEntry ? <div className="mt-1.5 w-fit">{commentEntry}</div> : null}
-                  </div>
-                </div>
+                  }
+                  items={group.messages.map((m) => ({
+                    id: m.id,
+                    title: m.title,
+                    timeLabel: new Date(m.ts).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }),
+                    node: renderMessageRow(m, true),
+                  }))}
+                />
               )
             })}
           </div>
@@ -901,7 +825,8 @@ export function GroupChatPanel({
                     setActivePick((i) => Math.max(0, i - 1))
                     return
                   }
-                  if (e.key === 'Enter' && !e.shiftKey) {
+                  // Enter / Tab 都采用当前高亮候选；Shift+Tab 留给焦点前后移动，不吞掉。
+                  if (isMentionAcceptKey(e)) {
                     e.preventDefault()
                     insertMention(filteredAgents[pickIndex])
                     return

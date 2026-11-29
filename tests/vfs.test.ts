@@ -14,7 +14,8 @@ import {
 } from '../src/vfs'
 import type { LearnStore } from '../src/learn/types'
 import { emptyLearnStore } from '../src/learn/store/empty'
-import { normalizeKey } from '../src/learn/graph'
+import { normalizeKey } from '../src/learn/v4/view'
+import { getAllNodes } from '../src/learn/v4/selectors'
 
 describe('VFS 声明式实体注册与路由匹配', () => {
   it('注册表实体定义自洽且非空', () => {
@@ -210,26 +211,14 @@ describe('VFS 到 LearnStore 的响应式双向同步 (storeSync)', () => {
     ...emptyLearnStore(),
     activeGoalId: 'goal_1',
     activeNodeId: 'node_1',
-    nodes: [
-      {
-        id: 'node_1',
-        key: '导数',
-        origin: 'ai',
-        goalId: 'goal_1',
-        title: '导数',
-        description: '导数基础',
-        status: 'learning',
-        docs: { teaching: '旧教学内容' },
-        notes: [],
-        annotations: [],
-        superdocs: [],
-        createdAt: 1000,
-        updatedAt: 1000,
-      },
-    ],
-    goals: [{ id: 'goal_1', name: '微积分', createdAt: 1000, updatedAt: 1000 } as any],
+    nodes: {
+      node_1: { id: 'node_1', goalId: 'goal_1', kind: 'doc', title: '导数', createdAt: 1000, updatedAt: 1000, legacyKey: '导数', data: { teaching: '旧教学内容', description: '导数基础', status: 'learning', annotations: [], origin: 'ai' } },
+    },
+    edges: [],
+    goals: [{ id: 'goal_1', title: '微积分', rootNodeId: 'node_1', question: '微积分', createdAt: 1000, updatedAt: 1000 }],
   })
 
+  const nodesOf = (s: LearnStore) => getAllNodes(s)
   it('超级文档写入实时同步到 node.superdocs', () => {
     const store = createMockStore()
     const htmlContent = '<h1>极限动态演化</h1><p>演示</p>'
@@ -244,10 +233,10 @@ describe('VFS 到 LearnStore 的响应式双向同步 (storeSync)', () => {
       store,
     )
 
-    const node = next.nodes.find((n) => n.id === 'node_1')
-    expect(node?.superdocs).toHaveLength(1)
-    expect(node?.superdocs?.[0]?.name).toBe('极限动态演化')
-    expect(node?.superdocs?.[0]?.html).toBe(htmlContent)
+    const node = nodesOf(next).filter((n) => n.kind === 'superdoc')
+    expect(node).toHaveLength(1)
+    expect(node[0]?.title).toBe('极限动态演化')
+    expect((node[0]?.data as { html?: string })?.html).toBe(htmlContent)
   })
 
   it('试卷写入实时同步到 store.exams', () => {
@@ -275,10 +264,10 @@ describe('VFS 到 LearnStore 的响应式双向同步 (storeSync)', () => {
       store,
     )
 
-    expect(next.exams).toHaveLength(1)
-    expect(next.exams[0].id).toBe('ex_123')
-    expect(next.exams[0].title).toBe('导数随堂测试')
-    expect(next.exams[0].minutes).toBe(10)
+    expect(nodesOf(next).filter((n) => n.kind === 'exam')).toHaveLength(1)
+    expect(nodesOf(next).find((n) => n.kind === 'exam')?.id).toBe('ex_123')
+    expect((nodesOf(next).find((n) => n.kind === 'exam')?.data as { exam?: unknown; title?: string })?.title ?? nodesOf(next).find((n) => n.kind === 'exam')?.title).toBe('导数随堂测试')
+    expect((nodesOf(next).find((n) => n.kind === 'exam')?.data as { minutes?: number })?.minutes).toBe(10)
   })
 
   it('教学文档与笔记写入实时同步', () => {
@@ -293,7 +282,7 @@ describe('VFS 到 LearnStore 的响应式双向同步 (storeSync)', () => {
       },
       store,
     )
-    expect(nextDoc.nodes[0].docs.teaching).toBe('# 新教学正文')
+    expect((nextDoc.nodes.node_1?.data as { teaching?: string }).teaching).toBe('# 新教学正文')
 
     const nextNote = syncVfsEventToStore(
       {
@@ -305,9 +294,9 @@ describe('VFS 到 LearnStore 的响应式双向同步 (storeSync)', () => {
       },
       store,
     )
-    expect(nextNote.nodes[0].notes).toHaveLength(1)
-    expect(nextNote.nodes[0].notes?.[0]?.name).toBe('错题')
-    expect(nextNote.nodes[0].notes?.[0]?.content).toBe('错题记录')
+    expect(getAllNodes(nextNote).filter((n) => n.kind === 'note')).toHaveLength(1)
+    expect(getAllNodes(nextNote).find((n) => n.kind === 'note')?.title).toBe('错题')
+    expect((getAllNodes(nextNote).find((n) => n.kind === 'note')?.data as { content?: string })?.content).toBe('错题记录')
   })
 
   it('元数据 .meta.json 实时同步描述与掌握状态', () => {
@@ -322,8 +311,8 @@ describe('VFS 到 LearnStore 的响应式双向同步 (storeSync)', () => {
       },
       store,
     )
-    expect(next.nodes[0].description).toBe('新描述')
-    expect(next.nodes[0].status).toBe('mastered')
+    expect((next.nodes.node_1?.data as { description?: string }).description).toBe('新描述')
+    expect((next.nodes.node_1?.data as { status?: string }).status).toBe('mastered')
   })
 
   /**
@@ -353,15 +342,15 @@ describe('VFS 到 LearnStore 的响应式双向同步 (storeSync)', () => {
       store,
     )
 
-    const outline = next.nodes[0].outline
+    const outline = (next.nodes[Object.keys(next.nodes).find((id) => next.nodes[id].kind === 'outline') ?? '']?.data as { intro?: string; children?: { title: string; key: string }[] })
     expect(outline?.intro).toBe('导数这一层怎么走')
-    expect(outline?.children.map((c) => c.title)).toEqual(['导数的定义', '四则运算法则'])
+    expect((outline?.children ?? []).map((c) => c.title)).toEqual(['导数的定义', '四则运算法则'])
     // 关键：每条都得有 key
     for (const c of outline?.children ?? []) {
       expect(typeof c.key).toBe('string')
       expect(c.key.length).toBeGreaterThan(0)
     }
-    expect(outline?.children[0].key).toBe(normalizeKey('导数的定义'))
+    expect((outline?.children ?? [])[0].key).toBe(normalizeKey('导数的定义'))
   })
 
   it('只写了 intro 的大纲文件也照样同步进去（children 缺失时按空清单处理）', () => {
@@ -376,8 +365,14 @@ describe('VFS 到 LearnStore 的响应式双向同步 (storeSync)', () => {
       },
       store,
     )
-    expect(next.nodes[0].outline?.intro).toBe('只写了导语')
-    expect(next.nodes[0].outline?.children).toEqual([])
+    const rec = next.nodes[Object.keys(next.nodes).find((id) => next.nodes[id].kind === 'outline') ?? '']
+    expect((rec?.data as { intro?: string }).intro).toBe('只写了导语')
+    expect((rec?.data as { children?: unknown[] }).children ?? []).toEqual([])
   })
 })
+
+
+
+
+
 

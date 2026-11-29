@@ -30,34 +30,20 @@ describe('Agent Feedback Round 2 Optimizations', () => {
     })
   })
 
-  describe('B5: node.create isomorphic return', () => {
-    it('returns both top-level uuid/id/kind and compatible node object', async () => {
-      const mockNodeService = {
-        create: vi.fn().mockReturnValue({
-          ok: true,
-          uuid: 'node-uuid-123',
-          title: '新建测试文档',
-          created: true,
-          note: '节点创建成功',
-        }),
-        get: vi.fn(),
-        setRoot: vi.fn(),
-        list: vi.fn(),
-        brief: vi.fn(),
-        delete: vi.fn(),
-      }
-      const { api } = buildApi({ nodes: { service: () => mockNodeService as any } } as unknown as SandboxOptions, [])
-      const res = (await (api as any).node.create({ kind: 'doc', title: '新建测试文档' })) as any
+  describe('B5: node.create 回执是纯值（id + node，没有历史别名）', () => {
+    it('回 { ok, id, node }，且节点立刻出现在 list 里', async () => {
+      const { emptyLearnStore } = await import('../src/learn/store/empty')
+      const { createV4NodeHost } = await import('../src/learn/v4/nodeHost')
+      let store = { ...emptyLearnStore(), goals: [{ id: 'g1', title: '目标1', question: '目标1', rootNodeId: '', createdAt: 1, updatedAt: 1 }], activeGoalId: 'g1' } as LearnStore
+      const host = createV4NodeHost({ getLatest: () => store, set: (n) => { store = n }, goalId: () => 'g1' })
+      const { api } = buildApi({ nodes: host } as unknown as SandboxOptions, [])
+      const res = (api as any).node.create({ kind: 'doc', title: '新建测试文档' })
 
       expect(res.ok).toBe(true)
-      expect(res.uuid).toBe('node-uuid-123')
-      expect(res.id).toBe('node-uuid-123')
-      expect(res.kind).toBe('doc')
-      expect(res.node).toBeDefined()
-      expect(res.node.uuid).toBe('node-uuid-123')
-      expect(res.node.id).toBe('node-uuid-123')
+      expect(typeof res.id).toBe('string')
       expect(res.node.kind).toBe('doc')
       expect(res.node.title).toBe('新建测试文档')
+      expect((api as any).node.list().count).toBe(1)
     })
   })
 
@@ -74,18 +60,17 @@ describe('Agent Feedback Round 2 Optimizations', () => {
 
       const dummyStore = {
         goals: [{ id: 'g1', title: '目标1', question: '目标1', rootNodeId: 'n1', createdAt: 1, updatedAt: 1 }],
-        nodes: [
-          {
+        nodes: {
+          n1: {
             id: 'n1',
-            key: 'root',
             goalId: 'g1',
+            kind: 'doc',
+            title: '极限',
             createdAt: 1,
             updatedAt: 1,
-            docs: { teaching: '教学' },
-            annotations: [],
-          } as unknown as KnowledgeNode,
-        ],
-        edges: [],
+            data: { teaching: '教学', description: '', status: 'learning', annotations: [], origin: 'user' },
+          },
+        },        edges: [],
         exams: [],
         docArea: { groups: [{ id: 'main', tabs: [], active: '' }] },
       } as unknown as LearnStore
@@ -124,18 +109,17 @@ describe('Agent Feedback Round 2 Optimizations', () => {
     it('supports bare filename and workspace/ prefix for workspace chips', () => {
       const dummyStore = {
         goals: [{ id: 'g1', title: '微积分', question: '微积分', rootNodeId: 'n1', createdAt: 1, updatedAt: 1 }],
-        nodes: [
-          {
+        nodes: {
+          n1: {
             id: 'n1',
-            key: '微积分',
             goalId: 'g1',
+            kind: 'doc',
+            title: '微积分',
             createdAt: 1,
             updatedAt: 1,
-            docs: { teaching: '教学' },
-            annotations: [],
-          } as unknown as KnowledgeNode,
-        ],
-        edges: [],
+            data: { teaching: '教学', description: '', status: 'learning', annotations: [], origin: 'user' },
+          },
+        },        edges: [],
         exams: [],
         docArea: { groups: [{ id: 'main', tabs: [], active: '' }] },
       } as unknown as LearnStore
@@ -150,13 +134,13 @@ describe('Agent Feedback Round 2 Optimizations', () => {
       const chipRes = chipOps.build({ type: 'ws', path: 'article.md' })
       expect(chipRes.ok).toBe(true)
       if ('chip' in chipRes) {
-        expect(chipRes.chip).toContain('workspace/article.md')
-        expect(chipRes.path).toContain('workspace/article.md')
+        expect(chipRes.chip).toContain('workspaces/n1/article.md')
+        expect(chipRes.path).toContain('workspaces/n1/article.md')
       }
 
-      // 2. workspace/ 前缀兼容
+      // 2. workspace/ 前缀兼容（V4 锚到当前节点工作区）
       const rel2 = wsChipUserRel(dummyStore, 'workspace/article.md')
-      expect(rel2).toContain('workspace/article.md')
+      expect(rel2).toContain('workspaces/n1/article.md')
 
       // 3. docs/... 磁盘路径透传
       const rel3 = wsChipUserRel(dummyStore, 'docs/微积分/workspace/article.md')
@@ -198,18 +182,17 @@ describe('Agent Feedback Round 2 Optimizations', () => {
     it('marks source as fileNode when opened from file node and user otherwise', () => {
       const dummyStore = {
         goals: [{ id: 'g1', title: '目标1', question: '目标1', rootNodeId: 'n1', createdAt: 1, updatedAt: 1 }],
-        nodes: [],
-        fileNodes: [
-          {
+        nodes: {
+          'fn-web-1': {
             id: 'fn-web-1',
             goalId: 'g1',
+            kind: 'file',
             title: 'B 站视频页面',
-            fileKind: 'web',
-            url: 'https://bilibili.com/video',
             createdAt: 1,
             updatedAt: 1,
+            data: { fileKind: 'web', url: 'https://bilibili.com/video' },
           },
-        ],
+        },
         edges: [],
         exams: [],
         docArea: {
@@ -307,3 +290,7 @@ describe('Agent Feedback Round 2 Optimizations', () => {
     })
   })
 })
+
+
+
+

@@ -11,8 +11,8 @@
  * 导师层面的机制）是两回事：这里是按 role 逐个配的「它自己是谁、用什么跑」。
  */
 
-import { useSyncExternalStore } from 'react'
-import { ArrowLeft, GraduationCap, MessageSquare, RotateCcw } from 'lucide-react'
+import { useState, useSyncExternalStore } from 'react'
+import { ArrowLeft, ChevronDown, ChevronUp, GraduationCap, MessageSquare, RotateCcw } from 'lucide-react'
 import { REASONING_LABEL, type ReasoningEffort } from '../../../ai/types'
 import EffortSlider from '../../agent/EffortSlider'
 import {
@@ -27,7 +27,6 @@ import {
 import { SANDBOX_API_CATALOG } from '../../../agent/apiCatalog'
 import {
   AGENT_AVATARS,
-  AGENT_WORKFLOW_PLANES,
   DEFAULT_AGENT_BIO,
   DEFAULT_AGENT_NAME,
   FIXED_API_PLANE,
@@ -37,11 +36,10 @@ import {
   variableWorkTopLevelOf,
   type AgentProfile,
   type AgentProfileId,
-  type AgentVoice,
 } from '../../../agent/agentProfile'
 import { DEFAULT_PROMPT_FILE_SETTINGS, type PromptFileSettings } from '../../../agent/promptFiles'
 import { t, useLocale } from '../../../i18n'
-import { builtinWorkflowRows, type WorkflowRow } from '../../../learn/workflows'
+import { workflowsForAgent } from '../../../agent/workflow/registry'
 import { AgentAvatarGlyph } from './AgentAvatarGlyph'
 import { PromptFilesView } from './PromptFilesView'
 import type { PromptFileItem } from '../../../learn/ai/promptFiles'
@@ -57,8 +55,6 @@ export interface AgentSettingsViewProps {
   onReset: () => void
   /** 关闭设置页，回到对话流 */
   onClose: () => void
-  /** 工作流清单（导师 = 当前目标作用域的内置 + 全局 + 目标级） */
-  flowRows: WorkflowRow[]
   /** 提示词文件库与顺序（全局设置，不在 profile 覆盖里） */
   promptFiles?: PromptFileSettings
   onPromptFilesChange?: (next: PromptFileSettings) => void
@@ -71,128 +67,6 @@ function SectionHead({ title }: { title: string; hint?: string }) {
   return (
     <div className="mb-2.5">
       <h3 className="text-[13px] font-semibold text-ink-strong">{title}</h3>
-    </div>
-  )
-}
-
-/**
- * 白名单编辑器（「添加可选项到列表实现启用」，工作流节专用）：
- * - **内置项**（item.builtin）恒开放、只读锁死：始终渲染在列表顶部（「内置 · 恒开放」
- *   徽标），没有移除按钮、也不进添加下拉——不允许卸载；
- * - profile 没写清单（undefined）= 默认全开（除内置项外），只显示口径说明与添加下拉；
- * - 从默认态第一次添加起，**列表即启用白名单**——只有列出的项可用，未列出的关闭；
- *   行上的 × 逐项移除，全移除 = 白名单为空（除内置项外全关）；
- * - 「恢复全部可用」整条清掉清单，回到 undefined 的默认态。
- * （execute api 节曾是它的第二个使用方；能力面定稿为架构固定后，api 节改为纯只读清单。）
- */
-function AllowListEditor(props: {
-  items: ReadonlyArray<{ key: string; label: string; tag?: string; builtin?: boolean }>
-  selected: readonly string[] | undefined
-  onChange: (list: string[] | undefined) => void
-  addLabel: string
-  /** 添加下拉的测试钩子：'api' → data-api-add；'wf' → data-wf-add */
-  addHook: 'api' | 'wf'
-  emptyNote: string
-  clearedNote: string
-  clearLabel: string
-}) {
-  const builtinItems = props.items.filter((i) => i.builtin)
-  const userItems = props.items.filter((i) => !i.builtin)
-  const isDefault = props.selected === undefined
-  // 用户清单里混进的内置 id 视为冗余（内置恒开），不显示为可移除行
-  const userList = (props.selected ?? []).filter((k) => !builtinItems.some((i) => i.key === k))
-  const remaining = userItems.filter((i) => !userList.includes(i.key))
-  return (
-    <div className="flex flex-col gap-2">
-      {/* 内置项：恒开放、只读（不允许卸载） */}
-      {builtinItems.length > 0 && (
-        <ul className="flex flex-col divide-y divide-line/50 rounded-lg border border-line/70 bg-paper-deep/30">
-          {builtinItems.map((item) => (
-            <li key={item.key} className="flex items-center gap-2 px-3 py-1.5">
-              <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-ink-strong">
-                {t(item.label)}
-              </span>
-              {item.tag && (
-                <span className="shrink-0 rounded bg-line/60 px-1.5 py-px text-[10px] text-ink-faint">
-                  {t(item.tag)}
-                </span>
-              )}
-              <span className="shrink-0 rounded bg-emerald-500/10 px-1.5 py-px text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
-                {t('内置 · 恒开放')}
-              </span>
-              <code className="shrink-0 text-[10px] text-ink-faint">{item.key}</code>
-            </li>
-          ))}
-        </ul>
-      )}
-      {isDefault ? (
-        <p className="rounded-lg border border-line/70 bg-paper-deep/40 px-3 py-2 text-[11.5px] leading-relaxed text-ink-faint">
-          {t(props.emptyNote)}
-        </p>
-      ) : userList.length === 0 ? (
-        <p className="rounded-lg border border-line/70 bg-paper-deep/40 px-3 py-2 text-[11.5px] leading-relaxed text-ink-faint">
-          {t(props.clearedNote)}
-        </p>
-      ) : (
-        <ul className="flex flex-col divide-y divide-line/50 rounded-lg border border-line/70">
-          {userList.map((key) => {
-            const item = props.items.find((i) => i.key === key)
-            return (
-              <li key={key} className="flex items-center gap-2 px-3 py-1.5">
-                <span className="min-w-0 flex-1 truncate text-[12px] text-ink-strong">
-                  {item ? t(item.label) : key}
-                </span>
-                {item?.tag && (
-                  <span className="shrink-0 rounded bg-line/60 px-1.5 py-px text-[10px] text-ink-faint">
-                    {t(item.tag)}
-                  </span>
-                )}
-                <code className="shrink-0 text-[10px] text-ink-faint">{key}</code>
-                <button
-                  type="button"
-                  aria-label={`${t('移除')} ${key}`}
-                  title={t('移除')}
-                  onClick={() => props.onChange(userList.filter((k) => k !== key))}
-                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-ink-faint transition hover:bg-seal/15 hover:text-seal-deep"
-                >
-                  ×
-                </button>
-              </li>
-            )
-          })}
-        </ul>
-      )}
-      <div className="flex items-center gap-2">
-        {remaining.length > 0 && (
-          <select
-            {...(props.addHook === 'api' ? { 'data-api-add': 'true' } : { 'data-wf-add': 'true' })}
-            aria-label={props.addLabel}
-            value=""
-            onChange={(e) => {
-              const v = e.target.value
-              if (v) props.onChange([...(props.selected ?? []).filter((k) => !builtinItems.some((i) => i.key === k)), v])
-            }}
-            className={selectClass + ' max-w-[340px]'}
-          >
-            <option value="">{t('添加…')}</option>
-            {remaining.map((i) => (
-              <option key={i.key} value={i.key}>
-                {t(i.label)}
-                {i.tag ? `（${t(i.tag)}）` : ''}
-              </option>
-            ))}
-          </select>
-        )}
-        {!isDefault && (
-          <button
-            type="button"
-            onClick={() => props.onChange(undefined)}
-            className="rounded-lg px-2 py-1 text-[11px] text-ink-faint transition hover:bg-line/50 hover:text-ink"
-          >
-            {t(props.clearLabel)}
-          </button>
-        )}
-      </div>
     </div>
   )
 }
@@ -235,7 +109,6 @@ export function AgentSettingsView({
   onChange,
   onReset,
   onClose,
-  flowRows,
   promptFiles = DEFAULT_PROMPT_FILE_SETTINGS,
   onPromptFilesChange = () => {},
   onOpenPromptFile,
@@ -243,8 +116,6 @@ export function AgentSettingsView({
   useLocale()
   const isTutor = agentId === 'tutor'
   const isFree = agentId === 'free'
-  /** 承接 role（出卷师 / 设计师 / 调研员 / 维修员）：api 与工作流面都是架构分工固定的只读清单 */
-  const isSpecialist = !isTutor && !isFree
   const ai = useSyncExternalStore(subscribeAiSettings, loadAiSettings)
 
   /* ---------- 身份 ---------- */
@@ -269,8 +140,8 @@ export function AgentSettingsView({
 
   /* ---------- execute api（role 固定编排面 + 固定联网面；其他领域能力在 work 设置节展示） ---------- */
   /**
-   * role 层能力面由架构固定：help / compact / fetch + tmp / web / work / chat / agent。
-   * web 是全员固定联网面；其余领域组（node / exam / classroom / browser …）下沉到 work，在下方「工作层（work）」只读展示。
+   * role 层能力面由架构固定：help / compact / fetch + node 只读 / tmp / web / work / chat / agent。
+   * node 只开放 list / get（看树、读节点）；其余领域组（exam / classroom / browser …）下沉到 work，在下方「工作层（work）」只读展示。
    */
   const coreCatalog = SANDBOX_API_CATALOG.find((g) => g.key === 'core')
   const fixedRows: ApiRow[] = []
@@ -285,24 +156,11 @@ export function AgentSettingsView({
   }
   for (const key of FIXED_API_PLANE.groups) {
     const group = SANDBOX_API_CATALOG.find((g) => g.key === key)
-    if (group) fixedRows.push({ key, label: t(group.label), code: 'api.' + key })
+    if (group) fixedRows.push({ key, label: key === 'node' ? t(group.label) + ' · 只读 list / get' : t(group.label), code: 'api.' + key })
   }
-  /* ---------- 工作流（导师可配白名单；承接 role = 分工固定的只读面） ---------- */
-  const wfPlane = new Set(AGENT_WORKFLOW_PLANES[agentId as AgentVoice])
-  // 内置行的锁死口径 = 本 role 的分工面：不在面上的内置规程它触发不了，干脆不展示
-  //（免得进了「添加」下拉、加了又被通道口拒绝）
-  const wfItems = flowRows
-    .filter((r) => r.tier !== 'builtin' || wfPlane.has(r.id))
-    .map((r) => ({
-      key: r.id,
-      label: r.name,
-      tag: r.tier === 'builtin' ? '内置' : r.tier === 'global' ? '全局' : '目标级',
-      builtin: r.tier === 'builtin',
-    }))
-  /** 承接 role 的固定工作流面（只有内置规程，没有登记条目） */
-  const specialistWfItems = builtinWorkflowRows()
-    .filter((r) => wfPlane.has(r.id))
-    .map((r) => ({ key: r.id, label: r.name, tag: '内置' as const, builtin: true }))
+  /* ---------- 工作流（与 role 的 workflow.list/get 同一个注册表） ---------- */
+  const workflowDefs = workflowsForAgent(agentId as AgentProfileId, profile.workflowDefs)
+  const [expandedWorkflow, setExpandedWorkflow] = useState<string | null>(null)
 
   /* ---------- 系统提示词文件（只列项，不展开正文） ---------- */
 
@@ -552,47 +410,82 @@ export function AgentSettingsView({
             </div>
           </section>
 
-          {/* ---------- 工作层的工作流（由 work 执行，role 只路由） ---------- */}
+          {/* ---------- 工作流（展示 role 实际注册的定义，可展开看声明） ---------- */}
           <section className="border-b border-line/60 py-4">
             <SectionHead
-              title={t('工作层的工作流')}
+              title={t('工作流')}
               hint={
                 isFree
-                  ? t('自由对话的 work 没有工作流通道（wf.*），此设置不生效；需要开讲、出卷这类流程请找导师。')
-                  : isTutor
-                    ? t('工作流由导师的 work 执行，role 只负责路由与汇报。内置规程按架构分工恒开放、只读；白名单只管登记的全局 / 目标级工作流——work 的 wf.list 只列出的，越权触发当场拒绝。')
-                    : t('工作流由这位 role 派出的 work 执行，role 本身不触发；内置规程由架构分工固定、只读（不可增删）。登记的全局 / 目标级工作流只有导师的 work 能触发。')
+                  ? t('自由对话没有注册工作流。')
+                  : t('下面是该智能体实际注册的工作流；role 只能 list/get，执行时由 work 用参数把 todo 模板构建成 task。点击条目查看参数与模板。')
               }
             />
-            {isTutor ? (
-              <AllowListEditor
-                items={wfItems}
-                selected={profile.workflows}
-                onChange={(list) => onChange({ workflows: list })}
-                addLabel={t('添加工作流')}
-                addHook="wf"
-                emptyNote="未添加任何项：登记的工作流全部可用（本 role 的内置规程面恒开放）。"
-                clearedNote="列表为空：分工面内的内置规程恒可用，登记的全局 / 目标级工作流全部关闭。"
-                clearLabel="恢复全部可用"
-              />
-            ) : isSpecialist ? (
-              <ul className="flex flex-col divide-y divide-line/50 rounded-lg border border-line/70 bg-paper-deep/30">
-                {specialistWfItems.map((item) => (
-                  <li key={item.key} className="flex items-center gap-2 px-3 py-1.5">
-                    <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-ink-strong">
-                      {t(item.label)}
-                    </span>
-                    <span className="shrink-0 rounded bg-emerald-500/10 px-1.5 py-px text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
-                      {t('内置 · 恒开放')}
-                    </span>
-                    <code className="shrink-0 text-[10px] text-ink-faint">{item.key}</code>
-                  </li>
-                ))}
-              </ul>
-            ) : (
+            {workflowDefs.length === 0 ? (
               <p className="rounded-lg border border-line/70 bg-paper-deep/40 px-3 py-2 text-[11.5px] leading-relaxed text-ink-faint">
-                {t('自由聊天没有接工作流通道；需要出卷、开讲这类流程时，请用「导师」。')}
+                {isFree ? t('自由对话没有注册工作流。') : t('这位智能体没有注册工作流。')}
               </p>
+            ) : (
+              <ul className="flex flex-col divide-y divide-line/50 overflow-hidden rounded-lg border border-line/70 bg-paper-deep/30">
+                {workflowDefs.map((wf) => {
+                  const open = expandedWorkflow === wf.id
+                  return (
+                    <li key={wf.id}>
+                      <button
+                        type="button"
+                        onClick={() => setExpandedWorkflow(open ? null : wf.id)}
+                        aria-expanded={open}
+                        className="flex w-full items-center gap-2 px-3 py-2 text-left transition hover:bg-paper/60"
+                      >
+                        {open ? (
+                          <ChevronUp size={13} className="shrink-0 text-ink-faint" />
+                        ) : (
+                          <ChevronDown size={13} className="shrink-0 text-ink-faint" />
+                        )}
+                        <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-ink-strong">
+                          {wf.name}
+                        </span>
+                        <span className="shrink-0 text-[10px] text-ink-faint">
+                          {t(wf.params.length ? '{0} 个参数 · {1} 个 todo' : '无参数 · {1} 个 todo', wf.params.length, wf.todoList.length)}
+                        </span>
+                        <code className="shrink-0 text-[10px] text-ink-faint">{wf.id}</code>
+                      </button>
+                      {open && (
+                        <div className="flex flex-col gap-3 border-t border-line/50 bg-paper/50 px-4 py-3">
+                          {wf.description && (
+                            <p className="text-[11.5px] leading-relaxed text-ink-soft">{wf.description}</p>
+                          )}
+                          <div className="flex flex-col gap-1">
+                            <span className="text-[10.5px] font-semibold text-ink-faint">{t('参数')}</span>
+                            {wf.params.length === 0 ? (
+                              <span className="text-[11px] text-ink-faint">{t('无参数')}</span>
+                            ) : (
+                              <ul className="flex flex-col gap-1">
+                                {wf.params.map((p) => (
+                                  <li key={p.name} className="flex items-baseline gap-2">
+                                    <code className="shrink-0 rounded bg-line/60 px-1.5 py-px text-[10.5px] text-ink-strong">{`{{${p.name}}}`}</code>
+                                    <span className="text-[11px] leading-relaxed text-ink-soft">{p.description}</span>
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                          </div>
+                          <div className="flex flex-col gap-1">
+                            <span className="text-[10.5px] font-semibold text-ink-faint">{t('todo 模板')}</span>
+                            <ol className="flex flex-col gap-1">
+                              {wf.todoList.map((line, index) => (
+                                <li key={index} className="flex items-baseline gap-2">
+                                  <span className="shrink-0 text-[10px] text-ink-faint">{index + 1}.</span>
+                                  <code className="text-[11px] leading-relaxed text-ink-soft">{line}</code>
+                                </li>
+                              ))}
+                            </ol>
+                          </div>
+                        </div>
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
             )}
           </section>
 

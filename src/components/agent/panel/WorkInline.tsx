@@ -155,9 +155,34 @@ export function WorkInline({
 
   return (
     <div
-      className="my-1.5 flex min-w-0 flex-col gap-1 text-[11.5px] leading-[17px]"
+      className={
+        'my-1.5 flex min-w-0 flex-col gap-1 text-[11.5px] leading-[17px] ' +
+        (session ? 'cursor-pointer rounded-sm outline-none transition opacity-95 hover:opacity-100 focus-visible:opacity-100' : '')
+      }
       data-work-inline={session?.id ?? workRef}
       data-work-inline-name={session?.name ?? workRef}
+      role={session ? 'button' : undefined}
+      tabIndex={session ? 0 : undefined}
+      title={session ? t('打开 {0} 的思维消息列表', session.name) : undefined}
+      onClick={() => {
+        if (!session) return
+        // 交给当前 AgentSlot：切到对应 role 的 mind 列表，并选中这条 work。
+        window.dispatchEvent(
+          new CustomEvent('moji:open-work-mind', {
+            detail: {
+              workId: session.id,
+              roleId: session.roleId,
+              conversationId: session.roleConversationId,
+            },
+          }),
+        )
+      }}
+      onKeyDown={(e) => {
+        if (!session) return
+        if (e.key !== 'Enter' && e.key !== ' ') return
+        e.preventDefault()
+        e.currentTarget.click()
+      }}
     >
       <div className="flex min-w-0 items-center gap-1.5 text-[10.5px] leading-4">
         <GitBranch size={11} className="shrink-0 text-ink-faint" aria-hidden="true" />

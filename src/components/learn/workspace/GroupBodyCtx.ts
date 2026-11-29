@@ -21,7 +21,7 @@ import type WebTabLayer from '../web/WebTabLayer'
 import type { EmptyDoc } from './chrome'
 import type { DocPane } from './DocPane'
 import type SuperDocView from '../SuperDocView'
-import type { NodeDocActions, ExamActions } from '../ExplorerSidebar'
+import type { NodeDocActions, ExamActions } from '../explorer/types'
 import type { CanvasChannelProps } from '../OutlineView'
 
 type AgentApi = ReturnType<typeof useAgent>

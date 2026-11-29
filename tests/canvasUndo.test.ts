@@ -1,119 +1,100 @@
-/**
- * 画布删除的撤回备货：NodeService.delete 的每一种落点都要能被 captureCanvasDelete 认出来，
- * 并且原样接回（挂件、自由实体、树边、目标锚点都在这一层对账）。
- */
+/** 画布删除撤回：V4 单节点表下，节点 / 边 / 坐标 / 根锚点都能完整接回。 */
 import { describe, expect, it } from 'vitest'
-import type { KnowledgeNode, LearnStore } from '../src/learn/types'
-import { emptyOutline } from '../src/learn/types'
+import type { LearnStore } from '../src/learn/types'
+import type { NodeRecord } from '../src/learn/v4/types'
+import type { NodeEdge } from '../src/learn/v4/types'
 import { emptyDocs } from '../src/learn/groups'
 import { applyUndo, captureCanvasDelete } from '../src/learn/undo'
 
 const NOW = 1700000000000
 
-function node(id: string, title: string, goalId = 'g1'): KnowledgeNode {
+function doc(id: string, title: string): NodeRecord<'doc'> {
   return {
-    id,
-    key: title,
-    title,
-    description: '',
-    docs: { teaching: title + ' 正文' },
-    notes: [],
-    annotations: [],
-    status: 'learning',
-    origin: 'user',
-    goalId,
-    outline: { ...emptyOutline(), updatedAt: NOW },
-    createdAt: NOW,
-    updatedAt: NOW,
+    id, goalId: 'g1', kind: 'doc', title, createdAt: NOW, updatedAt: NOW,
+    data: { teaching: title + ' 正文', description: '', status: 'learning', annotations: [], origin: 'user' },
   }
 }
 
 function base(): LearnStore {
   return {
     version: 2,
-    nodes: [node('d1', '微积分')],
+    nodes: { d1: doc('d1', '微积分') },
     edges: [],
-    goals: [{ id: 'g1', rootNodeId: 'd1', question: '微积分', createdAt: NOW, updatedAt: NOW }],
-    conversations: [],
-    exams: [],
-    tmp: {},
-    resources: {},
-    activeGoalId: 'g1',
-    activeNodeId: 'd1',
-    activeConversationId: null,
-    docArea: emptyDocs(),
-    drafts: {},
-    docScroll: {},
-    localFiles: [],
+    goals: [{ id: 'g1', title: '微积分', rootNodeId: 'd1', question: '微积分', createdAt: NOW, updatedAt: NOW }],
+    conversations: [], tmp: {}, resources: {},
+    activeGoalId: 'g1', activeNodeId: 'd1', activeConversationId: null,
+    docArea: emptyDocs(), drafts: {}, docScroll: {}, localFiles: [],
   }
 }
 
-describe('captureCanvasDelete：画布删除的每一类节点都能撤回', () => {
-  it('游离笔记：连同正文接回池子', () => {
-    const s = base()
-    s.detached = { g1: { notes: [{ id: 'n1', name: '随手记', content: '正文', createdAt: NOW, updatedAt: NOW }], superdocs: [] } }
+function without(s: LearnStore, id: string): LearnStore {
+  const nodes = { ...s.nodes }
+  delete nodes[id]
+  return {
+    ...s,
+    nodes,
+    edges: s.edges.filter((e: NodeEdge) => e.to !== id && e.from !== id),
+    goals: s.goals.map((g) => (g.rootNodeId === id ? { ...g, rootNodeId: null } : g)),
+  }
+}
+
+function addNode(s: LearnStore, node: NodeRecord, parent = 'd1'): LearnStore {
+  return {
+    ...s,
+    nodes: { ...s.nodes, [node.id]: node },
+    edges: [...s.edges, { from: parent, to: node.id, createdAt: NOW }],
+  }
+}
+
+describe('captureCanvasDelete：V4 画布删除的每一类节点都能撤回', () => {
+  it('游离笔记：连同正文接回节点表', () => {
+    const note: NodeRecord<'note'> = { id: 'n1', goalId: 'g1', kind: 'note', title: '随手记', createdAt: NOW, updatedAt: NOW, data: { content: '正文' } }
+    const s = addNode(base(), note)
     const entry = captureCanvasDelete(s, 'n1')
-    expect(entry).toMatchObject({ kind: 'detached-note', goalId: 'g1' })
-    const deleted: LearnStore = { ...s, detached: { g1: { notes: [], superdocs: [] } } }
-    const r = applyUndo(deleted, entry!)
-    expect(r.ok).toBe(true)
-    expect(r.store.detached?.g1?.notes.map((n) => n.id)).toEqual(['n1'])
+    expect(entry).toMatchObject({ kind: 'node', label: '随手记' })
+    if (entry?.kind !== 'node') return
+    expect(entry.snapshot.nodes.map((n) => n.id)).toEqual(['n1'])
+    expect(applyUndo(without(s, 'n1'), entry).store.nodes.n1).toMatchObject({ id: 'n1', kind: 'note' })
   })
 
-  it('游离超级文档：连同 HTML 接回池子', () => {
-    const s = base()
-    s.detached = { g1: { notes: [], superdocs: [{ id: 's1', name: '总结', html: '<p>正文</p>', createdAt: NOW, updatedAt: NOW }] } }
+  it('游离超级文档：连同 HTML 接回节点表', () => {
+    const sdoc: NodeRecord<'superdoc'> = { id: 's1', goalId: 'g1', kind: 'superdoc', title: '总结', createdAt: NOW, updatedAt: NOW, data: { html: '<p>正文</p>' } }
+    const s = addNode(base(), sdoc)
     const entry = captureCanvasDelete(s, 's1')
-    expect(entry).toMatchObject({ kind: 'detached-super', goalId: 'g1' })
-    const deleted: LearnStore = { ...s, detached: { g1: { notes: [], superdocs: [] } } }
-    expect(applyUndo(deleted, entry!).store.detached?.g1?.superdocs.map((d) => d.id)).toEqual(['s1'])
+    if (entry?.kind !== 'node') throw new Error('应捕获为节点快照')
+    expect(applyUndo(without(s, 's1'), entry).store.nodes.s1).toMatchObject({ data: { html: '<p>正文</p>' } })
   })
 
-  it('文件节点：实体与两端的树边一起回来', () => {
-    const s = base()
-    s.fileNodes = [{ id: 'f1', goalId: 'g1', title: '课件网页', fileKind: 'web', url: 'https://example.com', createdAt: NOW, updatedAt: NOW }]
-    s.edges = [{ from: 'd1', to: 'f1', createdAt: NOW }]
+  it('文件节点：实体与两端树边一起回来', () => {
+    const file: NodeRecord<'file'> = { id: 'f1', goalId: 'g1', kind: 'file', title: '课件网页', createdAt: NOW, updatedAt: NOW, data: { fileKind: 'web', url: 'https://example.com' } }
+    const s = addNode(base(), file)
     const entry = captureCanvasDelete(s, 'f1')
-    expect(entry).toMatchObject({ kind: 'file' })
-    const deleted: LearnStore = { ...s, fileNodes: [], edges: [] }
-    const r = applyUndo(deleted, entry!)
-    expect(r.ok).toBe(true)
-    expect(r.store.fileNodes?.map((f) => f.id)).toEqual(['f1'])
-    expect(r.store.edges.some((e) => e.from === 'd1' && e.to === 'f1')).toBe(true)
+    if (entry?.kind !== 'node') throw new Error('应捕获为节点快照')
+    const r = applyUndo(without(s, 'f1'), entry)
+    expect(r.store.nodes.f1).toBeTruthy()
+    expect(r.store.edges.some((e: NodeEdge) => e.from === 'd1' && e.to === 'f1')).toBe(true)
   })
 
-  it('附身大纲：文档上的 outline 原样回来', () => {
-    const s = base()
-    const outline = { intro: '导语', children: [], guide: '导读', updatedAt: NOW }
-    s.nodes[0]!.outline = outline
+  it('附身大纲：节点与配对边原样回来', () => {
+    const outline: NodeRecord<'outline'> = { id: 'o:d1', goalId: 'g1', kind: 'outline', title: '大纲', createdAt: NOW, updatedAt: NOW, data: { intro: '导语', children: [], guide: '导读' } }
+    const s = addNode(base(), outline)
     const entry = captureCanvasDelete(s, 'o:d1')
-    expect(entry).toMatchObject({ kind: 'outline' })
-    const deleted: LearnStore = { ...s, nodes: [{ ...s.nodes[0]!, outline: undefined }] }
-    const r = applyUndo(deleted, entry!)
-    expect(r.ok).toBe(true)
-    expect(r.store.nodes[0]?.outline).toEqual(outline)
+    if (entry?.kind !== 'node') throw new Error('应捕获为节点快照')
+    expect(applyUndo(without(s, 'o:d1'), entry).store.nodes['o:d1']).toMatchObject({ id: 'o:d1', kind: 'outline' })
   })
 
-  it('项目 / 视频 / 课堂节点：实体与树边都能接回', () => {
-    const s = base()
-    s.projects = [{ id: 'p1', goalId: 'g1', title: '源码', path: 'src', pathKind: 'relative', createdAt: NOW, updatedAt: NOW }]
-    s.videoNodes = [{ id: 'v1', goalId: 'g1', videoId: null, createdAt: NOW, updatedAt: NOW }]
-    s.edges = [
-      { from: 'd1', to: 'p1', createdAt: NOW },
-      { from: 'd1', to: 'v1', createdAt: NOW },
-    ]
+  it('项目 / 视频节点：实体与树边都能接回', () => {
+    const project: NodeRecord<'project'> = { id: 'p1', goalId: 'g1', kind: 'project', title: '源码', createdAt: NOW, updatedAt: NOW, data: { path: 'src', pathKind: 'relative' } }
+    const video: NodeRecord<'video'> = { id: 'v1', goalId: 'g1', kind: 'video', title: '视频', createdAt: NOW, updatedAt: NOW, data: { videoId: null, input: '' } }
+    let s = addNode(addNode(base(), project), video)
     for (const id of ['p1', 'v1']) {
       const entry = captureCanvasDelete(s, id)
       expect(entry).not.toBeNull()
-      const deleted: LearnStore = {
-        ...s,
-        projects: (s.projects ?? []).filter((p) => p.id !== id),
-        videoNodes: (s.videoNodes ?? []).filter((v) => v.id !== id),
-        edges: s.edges.filter((e) => e.to !== id),
-      }
-      const r = applyUndo(deleted, entry!)
+      const r = applyUndo(without(s, id), entry!)
       expect(r.ok).toBe(true)
-      expect(r.store.edges.some((e) => e.to === id)).toBe(true)
+      expect(r.store.nodes[id]).toBeTruthy()
+      expect(r.store.edges.some((e: NodeEdge) => e.to === id)).toBe(true)
     }
   })
 })
+

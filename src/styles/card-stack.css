@@ -1,0 +1,49 @@
+/*
+ * 消息实体牌堆：卡面与动态光影。
+ *
+ * 位移 / 倾角 / 纵深由 useCardDeckSpring 每帧写到 `.moji-card-slot`；
+ * 这里只负责卡面本身的静态质感，以及随倾角变化的镜面高光，
+ * 避免两套 transform 互相覆盖。
+ */
+
+.moji-card-slot {
+  backface-visibility: hidden;
+  transition: top 260ms cubic-bezier(0.22, 0.8, 0.3, 1);
+}
+
+/* 展开全部：卡片位置由 MessageCardStack 做 FLIP 平移，这里只提示合成层 */
+.moji-expanded-stack > .moji-card-slot {
+  will-change: transform;
+}
+
+.moji-card-face {
+  box-shadow: var(--moji-card-shadow, 0 2px 6px -2px rgba(31, 27, 23, 0.12));
+}
+
+/* 转动时的一层薄高光：静止时透明，翻牌时让卡面有一点纸面反射 */
+.moji-card-sheen {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: var(--moji-card-sheen, 0);
+  background: radial-gradient(
+    circle 240px at var(--moji-card-sheen-x, 50%) var(--moji-card-sheen-y, 34%),
+    rgba(255, 255, 255, 0.55) 0%,
+    rgba(255, 252, 245, 0.16) 40%,
+    transparent 72%
+  );
+  mix-blend-mode: overlay;
+  transition: opacity 90ms linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .moji-card-slot {
+    transition: none;
+  }
+
+  .moji-card-sheen {
+    display: none;
+  }
+}

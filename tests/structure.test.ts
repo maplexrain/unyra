@@ -17,10 +17,10 @@ import {
   minZoomOf,
   normalizeStructure,
   normalizeStructureBook,
-  type GNodeKind,
+  type NodeKind,
 } from '../src/learn/structure'
 
-function card(uuid: string, kind: GNodeKind, x = 0, y = 0): { uuid: string; kind: GNodeKind; x: number; y: number } {
+function card(uuid: string, kind: NodeKind, x = 0, y = 0): { uuid: string; kind: NodeKind; x: number; y: number } {
   return { uuid, kind, x, y }
 }
 

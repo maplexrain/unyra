@@ -43,7 +43,7 @@ export function normalizeFixSideState(raw: unknown, docs: DocWorkspace): FixSide
   }
 }
 
-/** 查找 `:fixside` 指向的页签实体（支持活动组与停靠场中存在的已打开页签） */
+/** 查找 `:fixside` 指向的页签实体（仅活动布局中的已打开页签；关闭即无缓存） */
 export function findFixSideTargetTab(
   docs: DocWorkspace,
   fixSide?: FixSideState | null,
@@ -109,24 +109,8 @@ function mapAllTabs(
     changed = true
     return { ...g, tabs }
   })
-  let parkedTabs = docs.parkedTabs
-  if (parkedTabs) {
-    let pChanged = false
-    const nextParked: Record<string, LearnTab[]> = {}
-    for (const [gid, tabs] of Object.entries(parkedTabs)) {
-      const nextList = tabs.map((t) => {
-        const next = mapper(t)
-        if (next !== t) pChanged = true
-        return next
-      })
-      nextParked[gid] = nextList
-    }
-    if (pChanged) {
-      changed = true
-      parkedTabs = nextParked
-    }
-  }
-  return changed ? settle({ ...docs, groups, ...(parkedTabs ? { parkedTabs } : {}) }) : docs
+  if (!changed) return docs
+  return settle({ ...docs, groups })
 }
 
 /** 为指定页签开启、更新或关闭 `:side` 传送通道 */

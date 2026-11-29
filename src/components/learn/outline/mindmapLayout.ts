@@ -6,7 +6,8 @@
  * 每一块都原样搬自 MindmapView.tsx，注释一并带走。
  */
 import type { KnowledgeNode, LearnStore, OutlineEntry } from '../../../learn/types'
-import { outlineChildNodeOf, outlineEntryKey } from '../../../learn/outline'
+import { outlineChildNodeOf, outlineEntryKey, nodeById } from '../../../learn/v4/view'
+import { getEdges } from '../../../learn/v4/selectors'
 import type { ActivePreviewInfo, MindmapEdge, MindmapNodeData } from './mindmapTypes'
 import { BRANCH_PALETTES, CARD_H, CARD_W, GAP_X, GAP_Y, PADDING, PREVIEW_CARD_H, PREVIEW_CARD_W } from './mindmapTypes'
 
@@ -68,11 +69,11 @@ export function buildMindmapTree(
           ? rawEntry
           : { ...rawEntry, key: outlineEntryKey(rawEntry) }
         const assignedBranch = depth === 0 ? i % BRANCH_PALETTES.length : branchIndex
-        const claimEdge = store.edges.find(
-          (e) => (e.from === curNode.id || e.from === 'o:' + curNode.id) && e.portKey === childEntry.key,
+        const claimEdge = getEdges(store).find(
+          (e) => (e.from === curNode.id || e.from === 'o:' + curNode.id) && e.slot === childEntry.key,
         )
         const claimedNode = claimEdge
-          ? store.nodes.find((n) => n.id === (claimEdge.to.startsWith('o:') ? claimEdge.to.slice(2) : claimEdge.to))
+          ? nodeById(store, claimEdge.to.startsWith('o:') ? claimEdge.to.slice(2) : claimEdge.to)
           : null
         const childNode = claimedNode || outlineChildNodeOf(store, curNode, childEntry)
         if (childNode && !visited.has(childNode.id)) {
@@ -109,7 +110,7 @@ export function buildMindmapTree(
     }
 
     // 检查 store.edges 中从当前节点引出的其他下游节点（未通过大纲条目包含的）
-    const downstreamEdges = store.edges.filter((e) => {
+    const downstreamEdges = getEdges(store).filter((e) => {
       const fromId = e.from.startsWith('o:') ? e.from.slice(2) : e.from
       return fromId === curNode.id
     })
@@ -117,7 +118,7 @@ export function buildMindmapTree(
       const targetId = edge.to.startsWith('o:') ? edge.to.slice(2) : edge.to
       if (visited.has(targetId)) continue
       if (children.some((c) => c.realNode?.id === targetId || c.id === targetId)) continue
-      const targetNode = store.nodes.find((n) => n.id === targetId)
+      const targetNode = nodeById(store, targetId)
       if (targetNode) {
         const assignedBranch = depth === 0 ? children.length % BRANCH_PALETTES.length : branchIndex
         children.push(buildNode(targetNode, null, curNode, depth + 1, assignedBranch))

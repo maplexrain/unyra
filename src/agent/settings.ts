@@ -19,6 +19,7 @@ import { DEFAULT_MCP_SETTINGS, DEFAULT_MCP_SERVE_SETTINGS, type McpServeSettings
 import { REASONING_EFFORTS, type ReasoningEffort } from '../ai/types'
 import { AGENT_ROLE_IDS, type AgentProfile, type AgentProfileId } from './agentProfile'
 import { DEFAULT_PROMPT_FILE_SETTINGS, normalizePromptFileSettings, type PromptFileSettings } from './promptFiles'
+import { normalizeWorkflowDefinitions } from './workflow/types'
 
 export interface CompactSettings {
   /** 到阈值自动压缩；关掉之后只有手动「压缩上下文」会压 */
@@ -205,6 +206,8 @@ export function normalizeAgentSettings(raw: unknown): AgentSettings {
       // apiGroups 刻意不在白名单里：execute 能力面已定稿为架构固定（按声部的团队分工面，
       // 见 agent/agentProfile 的 AGENT_API_PLANES），旧版本存下的清单在这里被静默作废——不透传即弃
       if (Array.isArray(rec.workflows)) next.workflows = rec.workflows.map(String).filter((w) => w.trim())
+      const defs = normalizeWorkflowDefinitions(rec.workflowDefs)
+      if (defs.length) next.workflowDefs = defs
       if (typeof rec.providerId === 'string' && rec.providerId.trim()) next.providerId = rec.providerId
       if (typeof rec.model === 'string' && rec.model.trim()) next.model = rec.model
       if (typeof rec.effort === 'string' && REASONING_EFFORTS.includes(rec.effort as ReasoningEffort)) {

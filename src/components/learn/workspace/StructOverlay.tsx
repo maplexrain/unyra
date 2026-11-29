@@ -8,9 +8,10 @@
  * 遮罩颜色跟主题走：深色主题蒙黑、浅色主题蒙白——bg-ink 在深色主题里是亮色，
  * 蒙出来会发白，所以不用它。
  *
- * 层次纪律：遮罩与面板祖先都**不带 backdrop-blur / transform**——StructureCanvas 里有
- * fixed 定位的浮层（画布右键菜单、拖拽影子），带这些属性的祖先会把它们劫持成
- * 相对自己定位。入场动画只动 opacity。面板比例按用户给的参考（约 91vw × 76vh，居中）。
+ * 层次纪律：遮罩与面板祖先都**不带 backdrop-blur**——StructureCanvas 里有 fixed 定位的
+ * 浮层（画布右键菜单、拖拽影子），带这些属性的祖先会把它们劫持成相对自己定位。
+ * 入场 / 退场用 moji-fade 与 moji-struct 两套关键帧：遮罩淡入淡出，面板浮起再落下。
+ * 面板比例按用户给的参考（约 91vw × 76vh，居中）。
  */
 import type { LearnStore } from '../../../learn/types'
 import type { StructureMap } from '../../../learn/structure'
@@ -29,9 +30,11 @@ export interface StructOverlayProps {
   channel: CanvasChannelProps
   onToast: (msg: string) => void
   onClose: () => void
+  /** 正在收起：先播退场动画，宿主等动画结束再卸载 */
+  closing?: boolean
 }
 
-export default function StructOverlay({ goalId, store, onChangeStructure, docs, exams, channel, onToast, onClose }: StructOverlayProps) {
+export default function StructOverlay({ goalId, store, onChangeStructure, docs, exams, channel, onToast, onClose, closing = false }: StructOverlayProps) {
   // 点浮层外的暗处 / Esc 收回（滚动、缩放不收——浮层是驻留的工作面，画布滚轮缩放不该把它收走）；
   // 面板内点按 stopPropagation，不会被自己关掉
   useDismissOn({ onClose, scroll: false, resize: false })
@@ -39,15 +42,20 @@ export default function StructOverlay({ goalId, store, onChangeStructure, docs, 
 
   return (
     <div
+      aria-hidden={closing}
       className={
         (dark ? 'bg-black/40' : 'bg-white/40') +
-        ' fixed inset-0 z-[80] flex items-center justify-center animate-in fade-in duration-150'
+        ' fixed inset-0 z-[80] flex items-center justify-center ' +
+        (closing ? 'moji-fade-out pointer-events-none' : 'moji-fade-in')
       }
     >
       <div
         onMouseDown={(e) => e.stopPropagation()}
         onContextMenu={(e) => e.stopPropagation()}
-        className="relative flex h-[76vh] w-[91vw] overflow-hidden bg-paper shadow-[0_24px_80px_rgba(31,27,23,0.35)] dark:bg-card moji-dialog-in"
+        className={
+          'relative flex h-[76vh] w-[91vw] overflow-hidden bg-paper shadow-[0_24px_80px_rgba(31,27,23,0.35)] dark:bg-card ' +
+          (closing ? 'moji-struct-out' : 'moji-struct-in')
+        }
       >
         <div className="relative min-h-0 flex-1">
           <OutlineView

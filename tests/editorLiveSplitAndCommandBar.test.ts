@@ -189,7 +189,7 @@ describe('双栏实时对照预览 (LiveSplitPreview) 与 Vim :preview 命令', 
   })
 
   it('笔记 (kind: note) 默认打开编辑页面 (view: source)', () => {
-    const noteTab = makeTab({ kind: 'note', nodeId: 'node-1', note: '我的笔记' }, 100)
+    const noteTab = makeTab({ kind: 'note', nodeId: 'note-1' }, 100)
     expect(viewOf(noteTab)).toBe('source')
   })
 

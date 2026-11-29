@@ -1,7 +1,5 @@
 import { describe, it, expect } from 'vitest'
 import { auditCourse } from '../src/learn/classroom/audit'
-import { normalizeClassrooms } from '../src/learn/classroom/store'
-import { buildTimelineBeats } from '../src/learn/classroom/timeline'
 import { VISUAL_VERB_WHITELIST } from '../src/learn/classroom/verbs'
 import { BUILTIN_ANIMATIONS } from '../src/learn/classroom/registry'
 import { CLASSROOM_COURSE_EXAMPLE, CLASSROOM_LAYOUT } from '../src/learn/classroom/contract'
@@ -146,50 +144,5 @@ describe('classroom course audit（写入校验 + 静态体检）', () => {
   })
 })
 
-describe('读盘自愈（normalizeClassrooms 兜旧 agent 的 beats 形状坏数据）', () => {
-  it('缺 actions 的 scene 采纳 beats、缺字段补默认、垃圾条目丢弃，时间轴不再炸', () => {
-    const broken = [
-      {
-        id: 'classroom_test_1',
-        title: '坏数据课堂',
-        createdAt: 1,
-        updatedAt: 1,
-        course: {
-          courseId: 'c1',
-          title: '坏课件',
-          scenes: [
-            { id: 's1', title: '痛点', html: '<div id="a" data-hidden>x</div>', beats: [{ type: 'speak', text: '先看问题' }] },
-            { id: 's2', title: '拆解' },
-            '垃圾条目',
-          ],
-        },
-      },
-    ]
-    const list = normalizeClassrooms(broken)
-    expect(list.length).toBe(1)
-    const scenes = list[0].course.scenes
-    expect(scenes.length).toBe(2)
-    expect(scenes[0].actions).toEqual([{ type: 'speak', text: '先看问题' }])
-    expect(scenes[1].html).toBe('')
-    expect(scenes[1].actions).toEqual([])
-    // 修复后的 course 能跑时间轴（此前这一步直接 TypeError 掀翻页签）；空 html 幕交给 audit 提示
-    expect(() => buildTimelineBeats(list[0].course)).not.toThrow()
-    expect(buildTimelineBeats(list[0].course).length).toBe(1)
-    expect(auditCourse(list[0].course).errors.some((e) => e.includes('.html'))).toBe(true)
-  })
 
-  it('正常数据读盘原样（不重排不清洗）', () => {
-    const good = [
-      {
-        id: 'classroom_test_2',
-        title: '好课堂',
-        createdAt: 1,
-        updatedAt: 1,
-        course: JSON.parse(JSON.stringify(CLASSROOM_COURSE_EXAMPLE)),
-      },
-    ]
-    const list = normalizeClassrooms(good)
-    expect(list[0].course.scenes[0].actions.length).toBe(6)
-    expect(list[0].course.scenes[0].actions).toEqual(CLASSROOM_COURSE_EXAMPLE.scenes[0].actions)
-  })
-})
+

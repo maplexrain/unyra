@@ -3,7 +3,7 @@
  * （writePos/writePositions）、统一通道回执→吐司（report）、删除节点（removeNode）、
  * 连线（tryConnect）、点目标项建文档（onSlotClick）、打开内容（openNode）、自动排列
  * （autoArrange）、便条与改名（saveNote/saveRename）、外部文件拖入落图（onCanvasDrop）。
- * 画布自有状态只有坐标与便条；建/删/连/改名一律走宿主的统一通道（NodeService）。
+ * 画布自有状态只有坐标与便条；建/删/连/改名一律走宿主的统一通道（V4 算子）。
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -11,13 +11,13 @@ import type { Dispatch, RefObject, SetStateAction } from 'react'
 import type { FileNodeKind, LearnStore } from '../../../learn/types'
 import type { StructureMap } from '../../../learn/structure'
 import { deriveCanvas } from './structureView'
-import { FILES_DIR } from '../../../learn/layout'
-import { sanitizeFileName } from '../../../learn/fileNodes'
+import { FILES_DIR } from '../../../learn/v4/paths'
+import { sanitizeFileName } from '../../../learn/v4/fileOps'
 import { goalDirOf } from '../../../learn/static/location'
 import { writeUserBinary } from '../../../lib/storage'
 import type { ExamActions, NodeDocActions } from '../explorer/types'
-import { locateUuid, type GNodeKind } from '../../../learn/nodeKinds'
-import { nodeById } from '../../../learn/graph'
+import type { NodeKind } from '../../../learn/v4/types'
+import { findUpstreamDoc, getNode, getNodeOfKind, getParent } from '../../../learn/v4/selectors'
 import { t } from '../../../i18n'
 import type { ChannelResult, MenuState } from './canvasTypes'
 import type { CardView, CanvasEdge } from './structureView'
@@ -37,7 +37,7 @@ export interface CanvasActionsDeps {
   onConnect?: (fromUuid: string, toUuid: string, portKey?: string) => ChannelResult
   /** 节点落地（统一通道） */
   onCreateNode?: (
-    kind: GNodeKind,
+    kind: NodeKind,
     under: string | null,
     at?: { x: number; y: number },
     extra?: Record<string, unknown>,
@@ -251,35 +251,37 @@ export function useCanvasActions({
         if (onOpenClassroom) onOpenClassroom(card.uuid)
         return
       }
-      const loc = locateUuid(store, card.uuid)
+      const rec = getNode(store, card.uuid)
+      const host = getParent(store, card.uuid) ?? null
+      // 打开页签要的是「真文档」：直连或经大纲两跳都要追到最近文档，不能把大纲当宿主
+      const docHost = findUpstreamDoc(store, card.uuid) ?? (host?.kind === 'doc' ? host : null)
       // 游离笔记与绑定的笔记**用起来没有任何区别**：同样开笔记页签（页签的实体解析
       // 认得出游离的，编辑保存走池子）。其余游离实体（超级文档 / 试卷）的页签形态
       // 依赖宿主，先给一句指路。
-      if (card.kind === 'note' && loc?.kind === 'note' && !loc.docId) {
+      if (card.kind === 'note' && rec && !host) {
         docs.onOpenNote(card.uuid, card.title)
         return
       }
-      if (loc && (loc.kind === 'superdoc' || loc.kind === 'exam') && !loc.docId) {
+      if (rec && (rec.kind === 'superdoc' || rec.kind === 'exam') && !docHost) {
         onToast?.(t('这份{0}还没绑到文档上：拖线连到某张文档卡（或把它拖到文档卡上）之后就能打开', card.kind === 'exam' ? t('试卷') : t('超级文档')))
         return
       }
-      if (card.kind === 'note' && loc?.kind === 'note') {
-        const note = store.nodes.find((n) => n.id === loc.docId)?.notes.find((n) => n.id === loc.noteId)
-        if (note) docs.onOpenNote(loc.docId, note.name)
+      if (card.kind === 'note' && rec) {
+        docs.onOpenNote(docHost?.id ?? card.uuid, rec.title)
         return
       }
-      if (card.kind === 'superdoc' && loc?.kind === 'superdoc') {
-        const sdoc = store.nodes.find((n) => n.id === loc.docId)?.superdocs?.find((d) => d.id === loc.sdocId)
-        if (sdoc) docs.onOpenSuperDoc(loc.docId, sdoc.name)
+      if (card.kind === 'superdoc' && rec && docHost) {
+        docs.onOpenSuperDoc(docHost.id, rec.title)
         return
       }
       if (card.kind === 'exam') {
-        const exam = store.exams.find((e) => e.id === card.uuid)
-        if (exam && !nodeById(store, exam.nodeId)) {
+        const exam = getNodeOfKind(store, card.uuid, 'exam')
+        const examHost = exam ? docHost : undefined
+        if (exam && !examHost) {
           onToast?.(t('这份试卷还没绑到文档上：拖线连到某张文档卡之后就能开考'))
           return
         }
-        if (exam) exams.onStart(exam.nodeId, exam.id)
+        if (exam && examHost) exams.onStart(examHost.id, exam.id)
         return
       }
       if (card.kind === 'video') {
@@ -287,7 +289,7 @@ export function useCanvasActions({
           onOpenVideoNode(card.uuid)
           return
         }
-        const bound = store.videoNodes?.find((v) => v.id === card.uuid)?.videoId ?? null
+        const bound = getNodeOfKind(store, card.uuid, 'video')?.data.videoId ?? null
         if (bound && onOpenVideo) onOpenVideo(bound)
         else onToast?.(t('这张视频卡还没有绑定视频'))
         return

@@ -12,8 +12,9 @@
 import { useState, useEffect, memo } from 'react'
 import { ChevronRight, ListTree, Loader2 } from 'lucide-react'
 import type { KnowledgeNode, LearnStore, TabRef } from '../../../learn/types'
-import { superDocsOf } from '../../../learn/types'
-import { examsOfNode, nodeById, prereqIds } from '../../../learn/graph'
+import { nodeById, prereqIds } from '../../../learn/v4/view'
+import type { Exam } from '../../../learn/exam'
+import { getExamsOfNode, getNoteNodesOfDoc, getSuperdocsOfDoc } from '../../../learn/v4/selectors'
 import { STATUS_META } from '../mastery'
 import StatusBranch from '../StatusBranch'
 import { Collapse, Indent } from './Folder'
@@ -22,7 +23,7 @@ import { DocRow, ExamList, NoteRenameRow } from './DocRow'
 import { WorkspaceFlat, WorkspaceRow } from './WorkspaceRow'
 import type { ExamActions, MenuTarget, NodeDocActions, WsActions } from './types'
 import { chipJson, type ChipPayload } from '../../../lib/chipSyntax'
-import { nodeDocPath } from '../../../learn/files'
+import { nodeDocPath } from '../../../learn/store/assets'
 import { listUserDir } from '../../../lib/storage'
 import { wsRelOf } from '../../../learn/workspace'
 import { subscribeWsChanged } from './wsChanges'
@@ -115,9 +116,19 @@ function NodeRowComponent({
   const goalActive = isRoot && !!activeGoalId && activeGoalId === node.goalId
   const meta = STATUS_META[node.status]
   const generating = busyNodeId === node.id
-  const notes = node.notes ?? []
-  const nodeExams = examsOfNode(store, node.id)
-  const superdocs = superDocsOf(node)
+  const notes = getNoteNodesOfDoc(store, node.id)
+  const nodeExams = getExamsOfNode(store, node.id).map(
+    (e) =>
+      ({
+        id: e.id,
+        nodeId: node.id,
+        goalId: e.goalId,
+        title: e.title,
+        ...e.data,
+        createdAt: e.createdAt,
+      }) as unknown as Exam,
+  )
+  const superdocs = getSuperdocsOfDoc(store, node.id)
   /** 三样文档合起来的份数：若为 0 则不渲染文档区域，避免空文档目录 */
   const docTotal = notes.length + nodeExams.length + superdocs.length
   /** 展开着历次考试的那一份试卷 id；null = 都收着 */
@@ -384,28 +395,28 @@ function NodeRowComponent({
             {docTotal > 0 && (
               <Indent>
                 {notes.map((n) =>
-                  renamingNote === n.name ? (
+                  renamingNote === n.title ? (
                     <NoteRenameRow
-                      key={'note:' + n.name}
-                      initial={n.name}
+                      key={'note:' + n.title}
+                      initial={n.title}
                       onCancel={onEndRename}
                       onCommit={(next) => {
                         onEndRename()
                         const name = next.trim()
-                        if (name && name !== n.name) docs.onRenameNote(node.id, n.name, name)
+                        if (name && name !== n.title) docs.onRenameNote(node.id, n.title, name)
                       }}
                     />
                   ) : (
                     <DocRow
-                      key={'note:' + n.name}
+                      key={'note:' + n.title}
                       kind="note"
-                      label={n.name}
-                      hint={t('打开笔记「{0}」（右键：改名 / 在资源管理器中打开 / 删除）', n.name)}
-                      active={activeTab?.kind === 'note' && activeTab.nodeId === node.id && activeTab.note === n.name}
-                      revealKey={`row:doc:note:${node.id}:${n.name}`}
-                      dragChip={() => noteChip(n.name)}
-                      onClick={() => docs.onOpenNote(node.id, n.name)}
-                      onMenu={(x, y) => onOpenMenu(x, y, { kind: 'note', node, name: n.name })}
+                      label={n.title}
+                      hint={t('打开笔记「{0}」（右键：改名 / 在资源管理器中打开 / 删除）', n.title)}
+                      active={activeTab?.kind === 'note' && activeTab.nodeId === n.id}
+                      revealKey={`row:doc:note:${node.id}:${n.title}`}
+                      dragChip={() => noteChip(n.title)}
+                      onClick={() => docs.onOpenNote(node.id, n.title)}
+                      onMenu={(x, y) => onOpenMenu(x, y, { kind: 'note', node, noteId: n.id, name: n.title })}
                     />
                   ),
                 )}
@@ -421,15 +432,15 @@ function NodeRowComponent({
                 />
                 {superdocs.map((d) => (
                   <DocRow
-                    key={'super:' + d.name}
+                    key={'super:' + d.title}
                     kind="super"
-                    label={d.name}
-                    hint={t('打开超级文档「{0}」（右键：在资源管理器中打开 / 删除）', d.name)}
-                    active={activeTab?.kind === 'super' && activeTab.nodeId === node.id && activeTab.name === d.name}
-                    revealKey={`row:doc:super:${node.id}:${d.name}`}
-                    dragChip={() => superChip(d.name)}
-                    onClick={() => docs.onOpenSuperDoc(node.id, d.name)}
-                    onMenu={(x, y) => onOpenMenu(x, y, { kind: 'super', node, name: d.name })}
+                    label={d.title}
+                    hint={t('打开超级文档「{0}」（右键：在资源管理器中打开 / 删除）', d.title)}
+                    active={activeTab?.kind === 'super' && activeTab.nodeId === d.id}
+                    revealKey={`row:doc:super:${node.id}:${d.title}`}
+                    dragChip={() => superChip(d.title)}
+                    onClick={() => docs.onOpenSuperDoc(node.id, d.title)}
+                    onMenu={(x, y) => onOpenMenu(x, y, { kind: 'super', node, superId: d.id, name: d.title })}
                   />
                 ))}
               </Indent>

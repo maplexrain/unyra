@@ -151,7 +151,7 @@ describe('导师 Agent 反馈修复与防护套件', () => {
       const res = await ws.write({ path: 'test.py', content: 'print(1)' })
       expect('error' in res).toBe(true)
       if ('error' in res) {
-        expect(res.error).toContain('当前目标尚未创建任何文档节点')
+        expect(res.error).toContain('当前目标还没有文档节点')
         expect(res.error).toContain('api.node.create')
       }
     })

@@ -12,9 +12,7 @@
 
 export { emptyLearnStore } from './store/empty'
 export { makeConversation, makeGoal, mergeLearnStore } from './store/factories'
-export { normalizeLearnStore, parseLearnStore } from './store/normalize'
-export { normalizeExam } from './store/normalize/exam'
-export { normalizeTab } from './store/normalize/tabs'
+export { normalizeLearnStore } from './store/normalize'
 export {
   flushLearnStore,
   hydrateLearnStore,

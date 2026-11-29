@@ -49,10 +49,7 @@ interface Props {
   onGenerateDoc?: (node: KnowledgeNode) => void
   /** 手动写教学文档（进入源码编辑或填充初始标题） */
   onManualWrite?: () => void
-  /** 选中词条 → 展开一个下级节点（深入学习） */
-  onLearnConcept: (term: string) => void
-  /** 选中词条 → 只在原文挂一段短释义（了解），不改动知识树 */
-  /** 「了解」：把词条、出现序号与选中的原文交给上层（它去跑工作流，见 LearnWorkspace） */
+  /** 「了解」：把词条、出现序号与选中的原文交给上层（它走一次性轻量模型，不启动 agent） */
   onUnderstand: (term: string, occurrence: number, snippet?: string) => void
   /** 选中一段文字 → 就该段向 AI 提问（带源文位置，便于 Agent 精确定位） */
   onAsk: (payload: {
@@ -122,7 +119,7 @@ interface Props {
  *
  * 用解析库（marked + KaTeX + DOMPurify）把源文渲染成静态 HTML，
  * 因此不存在「点击後回落源码」这回事，也没有任何编辑入口。仍支持选中文字：
- * 学习（建下级节点）、了解（AI 释义）、注解（自己写批注）、询问（提问）。
+ * 了解（一次性轻量释义）、注解（自己写批注）、询问（提问）、标记（高亮）。
  */
 export default memo(function NodeNote({
   node,
@@ -131,7 +128,6 @@ export default memo(function NodeNote({
   agentRunning = false,
   onGenerateDoc,
   onManualWrite,
-  onLearnConcept,
   onUnderstand,
   onAsk,
   onSaveAnnotation,
@@ -329,13 +325,6 @@ export default memo(function NodeNote({
     suspended: agentRunning === true,
   })
 
-  const doLearn = () => {
-    if (!menu) return
-    const term = menu.text
-    dismiss()
-    onLearnConcept(term)
-  }
-
   const doUnderstand = () => {
     if (!menu) return
     const term = menu.term
@@ -364,7 +353,6 @@ export default memo(function NodeNote({
    * 也会让「渲染」与「做事」两份东西各走各的。
    */
   const runAction = (key: MenuAction['key']): void => {
-    if (key === 'learn') return doLearn()
     if (key === 'understand') return doUnderstand()
     if (key === 'ask') return setAsking(true)
     if (key === 'mark') {
@@ -417,8 +405,9 @@ export default memo(function NodeNote({
     // 好几回时要标的是用户划的那一处
     const term = menu?.term ?? ''
     const at = menu?.occurrence ?? 0
+    const anchor = menu ? { x: menu.caretX, y: menu.caretY } : undefined
     dismiss()
-    openNote(term, at)
+    openNote(term, at, anchor)
   }
 
   // 聚合目标级知识库（整门目标全局共享并在全文引用）与节点私有笔记/标记

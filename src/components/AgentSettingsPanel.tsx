@@ -3,7 +3,6 @@ import TabButton from './TabButton'
 import {
   BookOpen,
   Brain,
-  Bot,
   Compass,
   Cpu,
   FolderCheck,
@@ -11,7 +10,6 @@ import {
   Radio,
   Sparkles,
   Terminal,
-  Workflow,
   Wrench,
 } from 'lucide-react'
 import {
@@ -21,7 +19,6 @@ import {
   type AgentSettings,
 } from '../agent/settings'
 import { isDevUnlocked } from '../lib/devMode'
-import { type WorkflowRow, type WorkflowTier } from '../learn/workflows'
 import { getActiveSkills } from '../agent/skill/registry'
 import type { LearningGoal, MemoryStore } from '../learn/types'
 import type { MemoryInput, MemoryPatch } from '../learn/memory'
@@ -32,9 +29,7 @@ import { ServeTab } from './agent-settings/ServeTab'
 import { ToolsTab } from './agent-settings/ToolsTab'
 import { PermissionsTab } from './agent-settings/PermissionsTab'
 import { MemoryTab } from './agent-settings/MemoryTab'
-import { ExternalAgentsPanel } from './agent-settings/ExternalAgentsPanel'
 import { ApiDocsTab } from './agent-settings/ApiDocsTab'
-import ConfirmDialog from './ConfirmDialog'
 import DevUnlock from './DevUnlock'
 import { pane } from './Pane'
 import Switch from './Switch'
@@ -51,7 +46,6 @@ import { t } from '../i18n'
  * - 「MCP 服务」：Model Context Protocol 开放工具与远端/本地上下文服务。
  * - 「工具」：沙箱与原生 API (进程监控、上下文健康度、API 目录)。
  * - 「权限」：真实文件系统访问白名单与安全沙箱边界授权。
- * - 「工作流」：导师代跑的任务模板（出卷、超级实验室等）。
  * - 「开发者」：三击标题解锁，底层调试口令与诊断开关。
  */
 
@@ -65,12 +59,6 @@ interface Props {
   onOpenContextDebugger: () => void
   /** 打开上下文轨迹（同一悬浮窗体系，见 LearnWorkspace） */
   onOpenContextTrace: () => void
-  /** 工作流列表（内置 + 全局 + 当前目标，见 learn/workflows）；不传就整个分页不显示 */
-  flowRows?: WorkflowRow[]
-  /** 从列表直接跑一条（占位参数由工作区按当前节点补齐） */
-  onRunWorkflow?: (row: WorkflowRow) => void
-  /** 删除一条登记的工作流（内置的到不了这里） */
-  onRemoveWorkflow?: (row: WorkflowRow) => void
   /** 学习目标清单（记忆管理页用） */
   goals?: LearningGoal[]
   /** 记忆库：长期跨目标 + 工作按目标（见 learn/memory） */
@@ -86,7 +74,7 @@ interface Props {
   sectionSwitch?: ReactNode
 }
 
-type TabKey = 'chat' | 'strategy' | 'memory' | 'skills' | 'mcp' | 'serve' | 'external' | 'tools' | 'api-docs' | 'permissions' | 'flow' | 'dev'
+type TabKey = 'chat' | 'strategy' | 'memory' | 'skills' | 'mcp' | 'serve' | 'tools' | 'api-docs' | 'permissions' | 'dev'
 
 const TAB_KEY = 'moji:agent-settings:tab'
 
@@ -97,11 +85,9 @@ const TABS: Array<{ key: TabKey; label: string; icon: typeof Sparkles }> = [
   { key: 'skills', label: '专业技能', icon: GraduationCap },
   { key: 'mcp', label: 'MCP 服务', icon: Cpu },
   { key: 'serve', label: '对外 MCP 服务', icon: Radio },
-  { key: 'external', label: '外部智能体', icon: Bot },
   { key: 'tools', label: '工具与上下文', icon: Wrench },
   { key: 'api-docs', label: 'Execute API', icon: BookOpen },
   { key: 'permissions', label: '权限设置', icon: FolderCheck },
-  { key: 'flow', label: '工作流', icon: Workflow },
 ]
 const DEV_TAB: { key: TabKey; label: string; icon: typeof Sparkles } = {
   key: 'dev',
@@ -120,11 +106,9 @@ const savedTab = (): TabKey => {
       v === 'skills' ||
       v === 'mcp' ||
       v === 'serve' ||
-      v === 'external' ||
       v === 'tools' ||
       v === 'api-docs' ||
-      v === 'permissions' ||
-      v === 'flow'
+      v === 'permissions'
     )
       return v
   } catch {
@@ -148,11 +132,8 @@ export default function AgentSettingsPanel({
   onChange,
   onOpenContextDebugger,
   onOpenContextTrace,
-  flowRows,
-  onRunWorkflow,
-  onRemoveWorkflow,
   goals = [],
-  memory = { long: [], work: {} },
+  memory = { public: [], personal: {} },
   activeGoalId = null,
   onMemoryCreate = () => {},
   onMemoryUpdate = () => {},
@@ -170,8 +151,7 @@ export default function AgentSettingsPanel({
     return s
   })
 
-  const baseTabs = flowRows ? TABS : TABS.filter((tb) => tb.key !== 'flow')
-  const tabs = devVisible ? [...baseTabs, DEV_TAB] : baseTabs
+  const tabs = devVisible ? [...TABS, DEV_TAB] : TABS
 
   const select = (key: TabKey): void => {
     setTab(key)
@@ -198,10 +178,14 @@ export default function AgentSettingsPanel({
   // 统计各模块的活跃徽标数
   const activeSkillsCount = getActiveSkills(settings.skills).length
   const activeMcpCount = (settings.mcp?.servers || []).filter((s) => s.enabled).length
-  /** 记忆分页的徽标：长期 + 各目标的工作记忆 */
+  /** 记忆分页的徽标：公共 + 每个 agent 的长期与工作记忆 */
   const totalMemoryCount =
-    (memory.long?.length ?? 0) +
-    Object.values(memory.work ?? {}).reduce((acc: number, items) => acc + (Array.isArray(items) ? items.length : 0), 0)
+    (memory.public?.length ?? 0) +
+    Object.values(memory.personal ?? {}).reduce(
+      (acc: number, p) =>
+        acc + (p.long?.length ?? 0) + Object.values(p.work ?? {}).reduce((n, items) => n + items.length, 0),
+      0,
+    )
   const allowedDirsCount = (settings.permissions?.allowedDirs || []).length
 
   return (
@@ -215,7 +199,6 @@ export default function AgentSettingsPanel({
             let badgeText: string | number | undefined
             if (tb.key === 'skills' && activeSkillsCount > 0) badgeText = activeSkillsCount
             else if (tb.key === 'mcp' && activeMcpCount > 0) badgeText = activeMcpCount
-            else if (tb.key === 'flow' && flowRows) badgeText = flowRows.length
             else if (tb.key === 'memory' && totalMemoryCount > 0) badgeText = totalMemoryCount
             else if (tb.key === 'permissions' && allowedDirsCount > 0) badgeText = allowedDirsCount
 
@@ -274,13 +257,9 @@ export default function AgentSettingsPanel({
                 ? t('开发者模式')
                 : tab === 'strategy'
                   ? t('导师人格与策略定制')
-                  : tab === 'flow'
-                    ? t('工作流模板')
-                    : tab === 'external'
-                      ? t('外部智能体')
-                    : tab === 'skills'
-                      ? t('专业技能扩展 (Skills)')
-                        : tab === 'mcp'
+                  : tab === 'skills'
+                    ? t('专业技能扩展 (Skills)')
+                    : tab === 'mcp'
                           ? t('Model Context Protocol (MCP)')
                           : tab === 'serve'
                             ? t('对外 MCP 服务')
@@ -316,8 +295,6 @@ export default function AgentSettingsPanel({
               onClearWork={onMemoryClearWork}
               onToast={onToast}
             />
-          ) : tab === 'external' ? (
-            <ExternalAgentsPanel onToast={onToast} />
           ) : tab === 'skills' ? (
             <SkillsTab
               settings={settings.skills}
@@ -344,8 +321,6 @@ export default function AgentSettingsPanel({
               settings={settings}
               onChange={onChange}
             />
-          ) : tab === 'flow' && flowRows && onRunWorkflow && onRemoveWorkflow ? (
-            <FlowTab rows={flowRows} onRun={onRunWorkflow} onRemove={onRemoveWorkflow} />
           ) : (
             <DevTab onSelectTab={select} />
           )}
@@ -478,106 +453,6 @@ function DevTab({ onSelectTab }: { onSelectTab?: (tab: TabKey) => void }) {
           </div>
         )}
       </section>
-    </div>
-  )
-}
-
-/* ---------- 工作流分页 ---------- */
-
-const FLOW_TIERS: Array<{ tier: WorkflowTier; label: string; hint: string; badge: string }> = [
-  { tier: 'builtin', label: '内置', hint: '随应用提供，触发入口在对话与文档区里，不可删除', badge: 'bg-line/60 text-ink-soft' },
-  { tier: 'global', label: '全局', hint: '每个学习目标的导师都能用', badge: 'bg-seal/10 text-seal-deep' },
-  { tier: 'goal', label: '目标级', hint: '只在当前学习目标里可用', badge: 'bg-ink/10 text-ink-soft' },
-]
-
-function FlowTab({
-  rows,
-  onRun,
-  onRemove,
-}: {
-  rows: WorkflowRow[]
-  onRun: (row: WorkflowRow) => void
-  onRemove: (row: WorkflowRow) => void
-}) {
-  const [pending, setPending] = useState<WorkflowRow | null>(null)
-  return (
-    <div className={pane(4)}>
-      <p className="text-[11.5px] leading-relaxed text-ink-faint">
-        {t('工作流是「不由一条消息直接驱动」的任务模板：开讲、出卷、超级实验室…… 它们不进系统提示词——被触发时，指令才以一条 user 消息整段进入上下文（对话里是一条分界条）。 想登记新的工作流，在对话里让超级导师用')}
-        <code className="mx-1 rounded bg-paper-deep px-1.5 py-0.5 font-mono text-[10.5px] text-seal-deep">api.wf.create</code>
-        {t('完成，这里会立刻看到。')}
-      </p>
-
-      {FLOW_TIERS.map(({ tier, label, hint, badge }) => {
-        const items = rows.filter((r) => r.tier === tier)
-        return (
-          <section key={tier} className="shrink-0 overflow-hidden rounded-xl border border-line bg-card shadow-sm">
-            <div className="border-b border-line bg-paper-deep/60 px-3.5 py-2.5">
-              <span className="text-[12.5px] font-semibold text-ink-strong">{t(label)}</span>
-              <span className="ml-2 text-[10.5px] text-ink-faint">{t('{0} 条 · {1}', items.length, t(hint))}</span>
-            </div>
-            {items.length ? (
-              <ul className="divide-y divide-line/60">
-                {items.map((row) => (
-                  <li key={row.id} className="flex items-start gap-2.5 px-3.5 py-2.5 hover:bg-paper/40 transition">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-[12.5px] font-semibold text-ink-strong">{t(row.name)}</span>
-                        <span className={'rounded px-1.5 py-px text-[10px] ' + badge}>{t(label)}</span>
-                        {row.params && row.params.length > 0 && (
-                          <span className="rounded bg-line/60 px-1.5 py-px text-[10px] text-ink-soft">
-                            {t('触发要参数：{0}', row.params.join(' / '))}
-                          </span>
-                        )}
-                      </div>
-                      {row.description && (
-                        <p className="mt-0.5 text-[11px] leading-relaxed text-ink-soft">{t(row.description)}</p>
-                      )}
-                      <p className="mt-0.5 text-[10.5px] text-ink-faint">{t('指令 {0} 字', row.instruction.length)}</p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1.5 pt-0.5">
-                      {row.runnable && (
-                        <button
-                          type="button"
-                          onClick={() => onRun(row)}
-                          className="rounded-lg border border-line bg-card px-2.5 py-1 text-[11.5px] text-ink-soft transition hover:border-seal/50 hover:text-seal"
-                        >
-                          {t('运行')}
-                        </button>
-                      )}
-                      {tier !== 'builtin' && (
-                        <button
-                          type="button"
-                          onClick={() => setPending(row)}
-                          className="rounded-lg px-2 py-1 text-[11.5px] text-ink-faint transition hover:bg-line/60 hover:text-seal-deep"
-                        >
-                          {t('删除')}
-                        </button>
-                      )}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="px-3.5 py-3 text-[11px] text-ink-faint">{t('（还没有登记的工作流）')}</p>
-            )}
-          </section>
-        )
-      })}
-
-      {pending && (
-        <ConfirmDialog
-          title={t('删除工作流「{0}」？', pending.name)}
-          message={t('删除后这个触发入口就没了，指令文本也无法恢复；需要时可以让超级导师重新登记一份。')}
-          confirmLabel={t('删除')}
-          onConfirm={() => {
-            const row = pending
-            setPending(null)
-            onRemove(row)
-          }}
-          onCancel={() => setPending(null)}
-        />
-      )}
     </div>
   )
 }

@@ -1,7 +1,7 @@
 /** 这个文件负责什么：读文件——文本资源的内容、图片字节（与聊天气泡共用同一份缓存），以及资源目录里有没有游离文件。 */
 
 import type { LearnStore } from '../types'
-import { MANIFEST_FILE } from '../layout'
+import { MANIFEST_FILE } from '../v4/paths'
 import { listUserDir, readUserImage, readUserText } from '../../lib/storage'
 import { loadedImage, rememberImage, subscribeImages, type Loaded } from '../images'
 import { goalStaticDir, resourceRel } from './location'

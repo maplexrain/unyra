@@ -9,7 +9,8 @@
 import { useState, useEffect } from 'react'
 import { MonitorPlay } from 'lucide-react'
 import { t } from '../../i18n'
-import type { LearnStore, LearnTab, TabRef, VideoNodeEntity, VideoRecap, VideoResource } from '../../learn/types'
+import type { LearnStore, LearnTab, TabRef, VideoRecap, VideoResource } from '../../learn/types'
+import type { NodeRecord } from '../../learn/v4/types'
 import VideoStudyTab, { type VideoCreateDraft } from './VideoStudyTab'
 
 export type VideoTab = LearnTab & { ref: Extract<TabRef, { kind: 'video' }> }
@@ -25,8 +26,8 @@ interface Props {
   onCommitStore?: (next: LearnStore) => void
   /** 视频资源表（store.videos） */
   videos?: VideoResource[]
-  /** 视频节点表（store.videoNodes） */
-  videoNodes?: VideoNodeEntity[]
+  /** 视频节点表 */
+  videoNodes?: NodeRecord<'video'>[]
   /** 创建/确定：由工作区落库、开绑定页签、关掉创建页签 */
   onCreate: (tabId: string, draft: VideoCreateDraft, videoNodeId?: string) => void
   /** 解析成功回写标题 */
@@ -72,10 +73,10 @@ export default function VideoTabLayer({
 
         const videoNode =
           (videoNodes ?? []).find(
-            (vn) => (tab.ref.videoNodeId && vn.id === tab.ref.videoNodeId) || (tab.ref.videoId && vn.videoId === tab.ref.videoId)
+            (vn) => (tab.ref.nodeId && vn.id === tab.ref.nodeId) || (tab.ref.videoId && vn.data.videoId === tab.ref.videoId)
           ) ?? null
-        const videoId = tab.ref.videoId || videoNode?.videoId || null
-        const resolvedVideoNodeId = tab.ref.videoNodeId || videoNode?.id
+        const videoId = tab.ref.videoId || videoNode?.data.videoId || null
+        const resolvedVideoNodeId = tab.ref.nodeId || videoNode?.id
         const resource = videoId ? (videos ?? []).find((v) => v.id === videoId) ?? null : null
         return (
           <div
@@ -99,7 +100,7 @@ export default function VideoTabLayer({
                 videoNodeId={resolvedVideoNodeId}
                 store={store}
                 onCommitStore={onCommitStore}
-                initialInput={videoNode?.input ?? ''}
+                initialInput={videoNode?.data.input ?? ''}
                 onCreate={resource ? undefined : (draft) => onCreate(tab.id, draft, resolvedVideoNodeId)}
                 onResolved={(title) => {
                   if (videoId) onResolved(videoId, title, resolvedVideoNodeId)

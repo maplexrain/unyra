@@ -136,31 +136,29 @@ describe('work 系统提示词（紧凑静态注入；role 不再背执行细节
     expect(system).not.toContain('#### api.classroom')
     expect(system).not.toContain('#### api.browser')
     // 具体签名在场（完整用法边界与 trap 走 __help，不首屏铺开）
-    expect(system).toContain('node.list()')
-    expect(system).toContain('node.get(uuid)')
+    expect(system).toContain('node.list(')
+    expect(system).toContain('node.get(')
     expect(system).toContain('workspace.write')
-    expect(system).toContain('只在压缩轮调用')
+    expect(system).toContain('api.task.submit')
     expect(system).toContain('先读后写')
     // 全量手册（示例围栏堆砌）已退役——瘦身验收线
     expect(system).not.toContain('沙箱全部 API 完整参考手册与示例')
     expect(system).not.toContain('示例代码：')
   })
 
-  it('工作流规程按声部分工拼进系统提示词（教学主线在导师、课件实验分给设计师）', () => {
-    expect(system).toContain('教学文档生成')
-    expect(system).toContain('大纲编写与规划')
-    expect(system).toContain('长会话交接摘要')
-    // 分出去的域：导师 work 的规程节里不再出现
-    expect(system).not.toContain('【出卷】试卷命题（exam）')
-    expect(system).not.toContain('【超级实验室】可交互超级文档（superlab）')
-    expect(system).toContain('api.node.finish')
+  it('工作流规程不再拼进系统提示词；work 固定持有 task', () => {
+    expect(system).not.toContain('<workflow_procedures>')
+    expect(system).not.toContain('【教学文档生成】')
+    expect(system).not.toContain('api.wf.')
+    expect(system).toContain('api.task')
+    expect(system).toContain('api.host.send')
+    expect(system).not.toContain('api.delivery.submit')
     const examiner = buildWorkSystem('examiner')
-    expect(examiner).toContain('试卷命题')
     expect(examiner).toContain('api.exam.grade')
-    expect(examiner).not.toContain('api.classroom.schema')
+    expect(examiner).not.toContain('api.classroom')
     const designer = buildWorkSystem('designer')
-    expect(designer).toContain('超级实验室')
-    expect(designer).toContain('api.classroom.schema')
+    expect(designer).toContain('api.classroom')
+    expect(designer).not.toContain('api.exam.grade')
   })
 
   it('排版配方与语法指南在场（component 围栏与动态 api 版）', () => {
@@ -176,11 +174,12 @@ describe('work 系统提示词（紧凑静态注入；role 不再背执行细节
     expect(system).toContain('```videos')
   })
 
-  it('引用与交付登记的 SSOT 段在场：chip 生成 / 文档引证 / delivery 账各说一遍', () => {
+  it('引用与交付登记的 SSOT 段在场：chip 生成 / 文档引证 / host.send 交付账各说一遍', () => {
     expect(system).toContain('引用与交付登记纪律')
     expect(system).toContain('api.chip.build')
     expect(system).toContain('## 📚 参考资料与权威来源')
-    expect(system).toContain('api.delivery.submit')
+    expect(system).toContain('host.send')
+    expect(system).not.toContain('api.delivery.submit')
   })
 
   it('每轮必用的核心纪律与原则完整在场', () => {

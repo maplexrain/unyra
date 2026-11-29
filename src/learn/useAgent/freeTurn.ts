@@ -142,18 +142,6 @@ export async function runFreeTurn(io: {
   const ctrl = new AbortController()
   abortMapRef.current.set(convKey, ctrl)
 
-  /*
-   * 聊天沙箱只开放 web / fetch / schedule（apiAllow），文档与节点两组永远到不了——
-   * 但 buildApi 无条件装配它们，所以要给一份占位。用 Proxy 而不是手写方法表：
-   * 接口再加方法也不会漂（早先手写的那份就已经和真实接口对不上了）。
-   */
-  const unreachableOps = <T extends object>(label: string): T =>
-    new Proxy({} as T, {
-      get: () => () => {
-        throw new Error('自由聊天沙箱没有' + label + '能力')
-      },
-    })
-
   const appendChannel = (envelope: ReturnType<typeof outboundEnvelope>): void => {
     mutateFreeConversation(conversationId, (c) => ({
       ...c,
@@ -191,12 +179,12 @@ export async function runFreeTurn(io: {
       return { ok: true, channel: 'user' }
     }
     if (input.channel === 'work') {
-      if (!input.to) return { ok: false, channel: 'work', error: 'work 通道需要 to（work 名）' }
+      if (!input.to) return { ok: false, channel: 'work', error: 'work 通道需要 to（work 会话 id）' }
       if (!workManager) return { ok: false, channel: 'work', error: '当前没有可用的 work 管理器' }
       const to = peerOf('work', input.to, input.to)
       const stamp = { channel: 'agent' as const, from: peerOf('agent', 'free', 'free'), to, ts: Date.now(), envelopeId: crypto.randomUUID() }
       const r = await workManager.api.send({
-        name: input.to,
+        id: input.to,
         text: channelTextOf(stamp, text),
         ...(attachments?.images?.length ? { images: attachments.images } : {}),
         ...(attachments?.files?.length ? { files: attachments.files } : {}),
@@ -251,8 +239,6 @@ export async function runFreeTurn(io: {
     nodeId: () => null,
     resolveNode: () => ({ ok: false, message: '自由聊天不挂在知识节点上' }),
     resolveDoc: () => ({ ok: false, message: '自由聊天不挂载教学文档上' }),
-    docOps: unreachableOps<SandboxOptions['docOps']>('文档'),
-    nodes: { service: () => null },
     web: {
       fetch: fetchForAgent,
       search: searchForAgent,
@@ -278,8 +264,8 @@ export async function runFreeTurn(io: {
     // role 的固定面：tmp / web / work / chat / agent + compact / fetch
     apiAllow: [...FREE_AGENT_GROUPS, ...FREE_AGENT_TOP_LEVEL],
     apiBrief:
-      'api.work.list() / api.work.create({ name? }) / api.work.status(name)：管理自己的 work；\n' +
-      'api.work.send({ name, text })：把任务交给 work，调用立即返回；\n' +
+      'api.work.list() / api.work.create({ name? }) / api.work.status(id)：管理自己的 work（id 从 list/create 回执取，不用显示名）；\n' +
+      'api.work.send({ id, text })：把任务交给 work，调用立即返回；\n' +
       'api.agent.list()：查看已注册 agent 的 id / 名称 / 简介；\n' +
       'api.web.search(query) / api.fetch(url)：联网检索与读网页原文；\n' +
       'api.chat.send({ channel: \'user\'|\'agent\'|\'work\', to?, text })：对外发消息。\n' +

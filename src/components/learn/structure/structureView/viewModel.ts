@@ -5,7 +5,7 @@
  */
 
 import type { FileNodeKind, ProjectPathKind } from '../../../../learn/types'
-import type { GNodeKind } from '../../../../learn/nodeKinds'
+import type { NodeKind } from '../../../../learn/v4/types'
 import type { HeightOf } from '../../../../learn/structure'
 
 /* ---------- 卡片与目标项 ---------- */
@@ -23,7 +23,7 @@ export interface OutlineSlotView {
 /** 一张卡的视图模型（组件只认它，不碰 store） */
 export interface CardView {
   uuid: string
-  kind: GNodeKind
+  kind: NodeKind
   title: string
   subtitle: string
   /** 文档卡的两行正文摘要 */

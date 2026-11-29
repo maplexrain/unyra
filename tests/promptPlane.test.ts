@@ -28,7 +28,7 @@ const build = (v: AgentVoice): string =>
             : buildFixerSystem()
 
 const ROLE_DOMAIN_GROUPS = [
-  'node', 'memory', 'schedule', 'workspace', 'userInfo', 'method', 'wf', 'chip',
+  'node', 'memory', 'schedule', 'workspace', 'userInfo', 'method', 'task', 'chip',
   'browser', 'mcp', 'ui', 'host', 'permission', 'files', 'process', 'skill', 'video',
   'project', 'exam', 'classroom', 'design',
 ]
@@ -38,9 +38,9 @@ describe('role 层：只暴露沟通与调度面', () => {
     it(voice + ': 只有固定组与固定联网面，没有其他领域组', () => {
       const text = build(voice)
       const held = AGENT_API_PLANES[voice].groups
-      expect(held).toEqual(['tmp', 'web', 'work', 'chat', 'agent', 'delivery'])
+      expect(held).toEqual(['node', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'workflow'])
       expect(AGENT_API_PLANES[voice].topLevel).toEqual(['see', 'ask', 'compact', 'fetch'])
-      for (const g of held) expect(text).toContain('#### api.' + g + ' —')
+      for (const g of held) expect(text).toContain('api.' + g)
       for (const g of ROLE_DOMAIN_GROUPS) {
         expect(text, voice + ' 不该出现 ' + g).not.toContain('#### api.' + g + ' —')
       }
@@ -59,14 +59,16 @@ describe('role 层：只暴露沟通与调度面', () => {
   }
 
   it('researcher / fixer 的 role 也固定持有交付登记（不再只在 work 面）', () => {
-    expect(buildResearcherSystem()).toContain('#### api.delivery —')
-    expect(buildFixerSystem()).toContain('#### api.delivery —')
-    expect(buildResearcherSystem()).toContain('api.delivery.submit')
-    expect(buildFixerSystem()).toContain('api.delivery.submit')
+    expect(buildResearcherSystem()).toContain('`api.delivery`（交付登记）')
+    expect(buildFixerSystem()).toContain('`api.delivery`（交付登记）')
+    expect(buildResearcherSystem()).toContain('submit({ files?, sources? })')
+    expect(buildFixerSystem()).toContain('submit({ files?, sources? })')
+    expect(buildResearcherSystem()).toContain('交付登记纪律')
+    expect(buildFixerSystem()).toContain('交付登记纪律')
   })
 
-  it('role 固定面是所有挂目标 role 的交集：tmp / web / work / chat / agent / delivery + see / ask / fetch / compact', () => {
-    expect(FIXED_API_PLANE.groups).toEqual(['tmp', 'web', 'work', 'chat', 'agent', 'delivery'])
+  it('role 固定面是所有挂目标 role 的交集：tmp / web / work / chat / agent / delivery / workflow + see / ask / fetch / compact', () => {
+    expect(FIXED_API_PLANE.groups).toEqual(['node', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'workflow'])
     expect(FIXED_API_PLANE.topLevel).toEqual(['see', 'ask', 'compact', 'fetch'])
   })
 })
@@ -100,24 +102,28 @@ describe('work 层：领域能力、语法与规程都在这里', () => {
     }
   })
 
-  it('每个 work 都固定持有 see / ask / delivery（不只领域组）', () => {
+  it('每个 work 都固定持有 see / ask / host；交付并入 host.send，不再有独立 delivery 组', () => {
     for (const role of ['tutor', 'dispatcher', 'examiner', 'designer', 'researcher', 'fixer'] as AgentProfileId[]) {
       const text = buildWorkSystem(role)
-      expect(text).toContain('#### api.delivery —')
+      expect(text, role).not.toContain('#### api.delivery —')
+      expect(text, role).toContain('#### api.host —')
+      expect(text, role).toContain('host.send({ text, delivery?')
       expect(text).toContain('see(url |')
       expect(text).toContain('ask({ title?, questions })')
       expect(text).toContain('借用所属 role 的身份')
     }
   })
 
-  it('工作流规程只在 work：fixer 有修复节，设计师有课堂与实验', () => {
-    expect(buildWorkSystem('fixer')).toContain('【修复函数图像】')
-    expect(buildWorkSystem('fixer')).not.toContain('【阅卷】')
-    expect(buildWorkSystem('designer')).toContain('【生成课堂】')
-    expect(buildWorkSystem('designer')).toContain('【超级实验室】')
-    expect(buildWorkSystem('designer')).not.toContain('【阅卷】')
-    expect(buildWorkSystem('examiner')).toContain('【阅卷】')
-    expect(buildWorkSystem('examiner')).not.toContain('【生成课堂】')
+  it('每个 work 固定持有 task；工作流规程不再进系统提示词', () => {
+    for (const role of ['tutor', 'dispatcher', 'examiner', 'designer', 'researcher', 'fixer'] as AgentProfileId[]) {
+      const text = buildWorkSystem(role)
+      expect(text, role).toContain('#### api.task —')
+      expect(text, role).toContain('task.submit')
+      expect(text, role).not.toContain('【修复函数图像】')
+      expect(text, role).not.toContain('【生成课堂】')
+      expect(text, role).not.toContain('【阅卷】')
+      expect(text, role).not.toContain('<workflow_procedures>')
+    }
   })
 
   it('排版配方与围栏语法只在内容类 work', () => {

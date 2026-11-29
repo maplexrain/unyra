@@ -6,9 +6,13 @@
  *
  * 共享 fixture（ok / baseStore / harness / fakeRunner / staticStore 与 uuid 常量）在 ./harness。
  */
+import { getChildren, getNode } from '../../src/learn/v4/selectors'
 import { createAgentOps } from '../../src/learn/agentOps'
 import { loadAgentSettings, saveAgentSettings } from '../../src/agent/settings'
 import { createExecuteTool, plainLineOf } from '../../src/agent/tools'
+import { createTaskOps } from '../../src/agent/work/task'
+import type { WorkTask } from '../../src/agent/types'
+import type { WorkflowDefinition } from '../../src/agent/workflow/types'
 import { makePermissionOps } from '../../src/agent/permissions'
 import { createMemory, createMemoryOps } from '../../src/learn/memory'
 import { emptySchedule } from '../../src/learn/schedule'
@@ -31,175 +35,75 @@ import {
 export async function toolTests() {
   const h = harness(baseStore(), childId)
 
-  /*
-   * 节点宇宙（v2）：api.node 四函数 + 对象门面。行为主线——
-   * list 查全图 → get 取对象 → help() 现查 → content 读 / editContent 整份写回 → connect 连线。
-   */
-  /** 探针回执 = 结果 JSON + 「本次调用」尾巴：只取 JSON 段 */
+  /* 节点宇宙（V4 扁平通道）：list → get → help → create → update → link/unlink → delete */
   const jsonOf = (r: { content: string }): unknown => JSON.parse(r.content.slice(0, r.content.indexOf('\n本次调用')))
-  const rList = await h.run("((api)=>{ const l = await api.node.list(); return { entry: l.goal.entry, docUuid: l.nodes.find((n)=>n.title==='极限').uuid, noteCount: l.nodes.find((n)=>n.title==='极限').notes.length } })")
-  ok(rList.ok && rList.content.includes('"docUuid"') && rList.content.includes('entry:n1'), 'node.list 列出全图（带 uuid 与挂件清单）', rList.content.slice(0, 240))
-  const listJson = jsonOf(rList) as { docUuid: string }
-  const docUuid = listJson.docUuid
-  const outlineUuidOf = 'o:' + docUuid
 
-  const rGet = await h.run("((api)=>{ const n = await api.node.get(" + JSON.stringify(docUuid) + "); return { kind: n.kind, title: n.title, ups: n.relations.filter((r)=>r.type==='up').length } })")
-  ok(rGet.ok && rGet.content.includes('"kind":"doc"') && rGet.content.includes('极限'), 'node.get 取到节点对象（身份 + 关系快照）', rGet.content.slice(0, 200))
+  const rList = await h.run("((api)=>{ const l = await api.node.list(); return { count: l.count, doc: l.nodes.find((n)=>n.title==='极限'), rootIsRoot: l.nodes.find((n)=>n.title==='微积分').isRoot } })")
+  ok(rList.ok && rList.content.includes('"count":3'), 'node.list 列出全图（文档 + 附身大纲 + 笔记）', rList.content.slice(0, 260))
+  const listJson = jsonOf(rList) as { doc: { id: string; parentIds: string[]; childIds: string[] } }
+  const docId = listJson.doc.id
+  ok(listJson.doc.parentIds[0] === rootId && listJson.doc.childIds.length === 1, 'list 每项带上下游（不返回 entry 伪节点）', listJson.doc)
 
-  const rHelp = await h.run("((api)=>{ const n = await api.node.get(" + JSON.stringify(docUuid) + "); const h = await n.help(); return { desc: h.description.slice(0, 6), hasEdit: !!h.edit, hasConn: !!h.connection } })")
-  ok(rHelp.ok && rHelp.content.includes('hasEdit":true') && rHelp.content.includes('hasConn":true'), '对象上的 help() 回三段自述（description/edit/connection）', rHelp.content.slice(0, 200))
+  const rGet = await h.run("((api)=>{ const v = await api.node.get(" + JSON.stringify(docId) + "); return { kind: v.kind, title: v.title, teaching: v.data.teaching, kids: v.children.length } })")
+  ok(rGet.ok && rGet.content.includes('"kind":"doc"') && rGet.content.includes('极限的正文'), 'node.get 一次拿全：身份 + data + 上下游', rGet.content.slice(0, 240))
 
-  const rContent = await h.run("((api)=>{ const n = await api.node.get(" + JSON.stringify(docUuid) + "); const c = await n.content; return { title: c.title, chars: c.teaching.length, status: c.status } })")
-  ok(rContent.ok && rContent.content.includes('极限') && rContent.content.includes('"chars"'), 'await n.content 读到整份快照（含正文与状态）', rContent.content.slice(0, 200))
+  const rHelp = await h.run("((api)=>{ const h = await api.node.help('doc'); return { kids: h.allowedChildren.length, upd: h.updateFields.length } })")
+  ok(rHelp.ok && rHelp.content.includes('"kids"'), 'node.help(kind) 现查字段与拓扑（从注册表派生）', rHelp.content.slice(0, 240))
 
-  const keepTeaching = h.store().nodes.find((n) => n.id === childId)?.docs.teaching ?? ''
-  const newTeaching = '# 极限（节点宇宙版）\n\n先从数列极限讲起。'
-  const rEdit = await h.run("((api)=>{ const n = await api.node.get(" + JSON.stringify(docUuid) + "); const c = await n.content; return await n.editContent({ ...c, teaching: " + JSON.stringify(newTeaching) + " }) })")
-  ok(rEdit.ok && h.store().nodes.find((n) => n.id === childId)?.docs.teaching === newTeaching, 'editContent 整份写回（先读后写、落进 store）', rEdit.content.slice(0, 160))
+  const rBadGet = await h.run("((api)=>{ return await api.node.get('entry:') })")
+  ok(rBadGet.content.includes('"ok":false') && rBadGet.content.includes('没有 id 为「entry:」'), '不存在的 id 回结构化错误（无对象门面）', rBadGet.content.slice(0, 200))
 
-  const rEditMissing = await h.run("((api)=>{ const n = await api.node.get(" + JSON.stringify(docUuid) + "); return await n.editContent({ title: '极限' }) })")
-  ok(!rEditMissing.ok && rEditMissing.content.includes('description'), '缺字段被拦（整份替换，缺了等于清空）', rEditMissing.content.slice(0, 160))
+  const rCreate = await h.run("((api)=>{ return await api.node.create({ kind: 'doc', title: '夹逼定理', parentId: " + JSON.stringify(docId) + " }) })")
+  const madeId = (jsonOf(rCreate) as { id?: string }).id ?? ''
+  ok(rCreate.ok && !!madeId && h.store().edges.some((e) => e.from === docId && e.to === madeId), 'node.create 带 parentId 即建边', rCreate.content.slice(0, 200))
 
-  // 排版提醒挂在整篇写入教学文档的回执上（节点 editContent 与 files.* 的镜像同步共用同一判定）：
-  // 整篇写入教学文档且毫无排版痕迹时，回执点一句
-  const plainDoc = '这一段讲解只有最朴素的段落。'.repeat(40)
-  const rPlain = await h.run("((api)=>{ const n = await api.node.get(" + JSON.stringify(docUuid) + "); const c = await n.content; return await n.editContent({ title: c.title, description: c.description, status: c.status, teaching: " + JSON.stringify(plainDoc) + " }) })")
-  ok(rPlain.ok && rPlain.content.includes('排版痕迹'), '整篇写入的教学文档没有排版痕迹时，回执点一句排版提醒', rPlain.content.slice(0, 200))
+  const rUpdate = await h.run("((api)=>{ return await api.node.update(" + JSON.stringify(madeId) + ", { title: '夹逼定理（正式）', data: { teaching: '## 夹逼' } }) })")
+  ok(rUpdate.ok && h.store().nodes[madeId]?.title === '夹逼定理（正式）', 'node.update 改标题 + 正文（字段级 patch）', rUpdate.content.slice(0, 200))
+  ok(h.store().nodes[madeId]?.data.teaching === '## 夹逼', '正文逐字落进 store')
 
-  // 写回共享 fixture（后面的用例还要在它上面找东西）
-  const keepDesc = h.store().nodes.find((n) => n.id === childId)?.description ?? ''
-  await h.run("((api)=>{ const n = await api.node.get(" + JSON.stringify(docUuid) + "); const c = await n.content; return await n.editContent({ title: '极限', description: " + JSON.stringify(keepDesc) + ", teaching: " + JSON.stringify(keepTeaching) + ", status: c.status }) })")
-  ok(h.store().nodes.find((n) => n.id === childId)?.docs.teaching === keepTeaching, '共享 fixture 的教学文档已原样写回', undefined)
+  const rNote = await h.run("((api)=>{ return await api.node.create({ kind: 'note', title: '错题本', data: { content: '第一道错题' }, parentId: " + JSON.stringify(docId) + " }) })")
+  const noteId = (jsonOf(rNote) as { id?: string }).id ?? ''
+  ok(rNote.ok && getNode(h.store(), noteId)?.kind === 'note' && (getNode(h.store(), noteId)?.data as { content?: string }).content === '第一道错题', '笔记是独立节点，内容随实体', rNote.content.slice(0, 200))
 
-  // 笔记节点：建（create 即挂）→ 读 → 写
-  const rNote = await h.run("((api)=>{ const r = await api.node.create({ kind: 'note', title: '错题本', under: " + JSON.stringify(docUuid) + " }); const n = await api.node.get(r.uuid); await n.editContent({ text: '第一道错题' }); const c = await n.content; return { uuid: r.uuid, text: c.text } })")
+  // 大纲槽位：在子文档下建大纲，再让新文档认领 slot
+  const rOutline = await h.run("((api)=>{ return await api.node.create({ kind: 'outline', title: '极限大纲', parentId: " + JSON.stringify(docId) + ", data: { intro: '路线', children: [{ key: 'kou', title: '口', summary: '' }] } }) })")
+  const outlineId = (jsonOf(rOutline) as { id?: string }).id ?? ''
+  ok(rOutline.ok && getChildren(h.store(), docId, 'outline').some((o) => (o.data as { children?: { key: string }[] }).children?.[0]?.key === 'kou'), '建大纲 = 独立大纲节点挂到宿主下', rOutline.content.slice(0, 200))
+
+  const rLink = await h.run("((api)=>{ const r = await api.node.create({ kind: 'doc', title: '散文档' }); const l = await api.node.link(" + JSON.stringify(rootId) + ", r.id); return { ...l, made: r.id } })")
+  const linkedId = (jsonOf(rLink) as { made?: string }).made ?? ''
+  ok(rLink.ok && h.store().edges.some((e) => e.from === rootId && e.to === linkedId), 'node.link 建边（游离 → 有主）', rLink.content.slice(0, 200))
+  const rUnlink = await h.run("((api)=>{ return await api.node.unlink(" + JSON.stringify(rootId) + ", " + JSON.stringify(linkedId) + ") })")
+  ok(rUnlink.ok && !h.store().edges.some((e) => e.to === linkedId), 'node.unlink 断边（节点不删）', rUnlink.content.slice(0, 160))
+
+  const rDelNote = await h.run("((api)=>{ return await api.node.delete(" + JSON.stringify(noteId) + ") })")
+  ok(rDelNote.ok && !h.store().nodes[noteId], 'node.delete 删笔记只删它自己', rDelNote.content.slice(0, 160))
+
+  const rDelDoc = await h.run("((api)=>{ return await api.node.delete(" + JSON.stringify(docId) + ") })")
   ok(
-    rNote.ok &&
-      rNote.content.includes('第一道错题') &&
-      h.store().nodes.find((n) => n.id === childId)?.notes.some((n) => n.name === '错题本'),
-    'create 挂件即挂上（under=文档 uuid），editContent 落正文',
-    rNote.content.slice(0, 160),
+    rDelDoc.ok && !h.store().nodes[docId] && !!h.store().nodes[madeId],
+    '删文档不连坐子节点：下游还在（只是断线成游离）',
+    rDelDoc.content.slice(0, 240),
   )
-  const noteUuid = (jsonOf(rNote) as { uuid: string }).uuid
-
-  // 大纲节点：get("o:"+uuid) → editContent 整份写 → content 读回
-  const rOutline = await h.run("((api)=>{ const o = await api.node.get(" + JSON.stringify(outlineUuidOf) + "); const w = await o.editContent({ intro: '探针路线', children: [{ title: '子甲', summary: '先学' }] }); const rd = await o.content; return { wrote: w.ok, count: rd.children.length, key: rd.children[0].key } })")
-  ok(rOutline.ok && rOutline.content.includes('"count":1') && rOutline.content.includes('子甲'), '大纲对象：editContent 整份落盘、content 读回对象', rOutline.content.slice(0, 200))
-
-  // 连接：唯一可手工组合「大纲 → 文档」——建子文档挂上去，重复连与挂件连都被拒
-  const rCreateDoc = await h.run("((api)=>{ const r = await api.node.create({ kind: 'doc', title: '夹逼定理', under: " + JSON.stringify(outlineUuidOf) + " }); return r })")
-  ok(rCreateDoc.ok && rCreateDoc.content.includes('夹逼定理'), 'node.create 建文档挂在大纲之下', rCreateDoc.content.slice(0, 160))
-  const subUuid = (jsonOf(rCreateDoc) as { uuid: string }).uuid
-  ok(h.store().edges.some((e) => e.from === childId && e.to === subUuid), '新文档的树边真的落了')
-  const rConnect = await h.run("((api)=>{ const o = await api.node.get(" + JSON.stringify(outlineUuidOf) + "); const d = await api.node.get(" + JSON.stringify(docUuid) + "); return await o.connect(d, 'down') })")
-  ok(!rConnect.ok && rConnect.content.includes('已经连着'), '重复连接被拒（带人话）', rConnect.content.slice(0, 160))
-  const rBadConnect = await h.run("((api)=>{ const o = await api.node.get(" + JSON.stringify(outlineUuidOf) + "); const n = await api.node.get(" + JSON.stringify(noteUuid) + "); return await o.connect(n, 'down') })")
-  ok(!rBadConnect.ok && rBadConnect.content.includes('笔记'), '挂件不能手工连（归属自动生成）', rBadConnect.content.slice(0, 160))
-
-  // 固定接口：创建带 portKey = 创建即认领（点目标项建文档的同一条路）；getPortData 拉回整条
-  const rClaimCreate = await h.run("((api)=>{ const o = await api.node.get(" + JSON.stringify(outlineUuidOf) + "); const c = await o.content; return await api.node.create({ kind: 'doc', title: '认领甲', under: " + JSON.stringify(outlineUuidOf) + ", portKey: c.children[0].key }) })")
-  ok(rClaimCreate.ok && rClaimCreate.content.includes('认领了目标项'), 'node.create 带 portKey 创建即认领', rClaimCreate.content.slice(0, 200))
-  const claimUuid = (jsonOf(rClaimCreate) as { uuid: string }).uuid
-  ok(h.store().edges.some((e) => e.from === childId && e.to === claimUuid && !!e.portKey), '认领落在树边上（下游侧有效）')
-  const rPorts = await h.run("((api)=>{ const d = await api.node.get(" + JSON.stringify(claimUuid) + "); const data = await d.getPortData(); const up = d.relations.find((r) => r.type === 'up'); return { data, portKey: up && up.portKey } })")
-  ok(rPorts.ok && rPorts.content.includes('子甲') && rPorts.content.includes('先学') && rPorts.content.includes('"portKey"'), 'getPortData 拉到整条（key/label/data），manifest 关系带 portKey', rPorts.content.slice(0, 240))
-  const rPortTaken = await h.run("((api)=>{ const o = await api.node.get(" + JSON.stringify(outlineUuidOf) + "); const c = await o.content; const made = await api.node.create({ kind: 'doc', title: '抢口乙' }); const d2 = await api.node.get(made.uuid); return await d2.connect(o, 'up', c.children[0].key) })")
-  ok(!rPortTaken.ok && rPortTaken.content.includes('一个接口只认领一个下游'), '一个接口只认领一个下游（人话拒绝）', rPortTaken.content.slice(0, 200))
-  const rPortFree = await h.run("((api)=>{ const o = await api.node.get(" + JSON.stringify(outlineUuidOf) + "); const d = await api.node.get(" + JSON.stringify(claimUuid) + "); const un = await d.disconnect(o); const c = await o.content; const made = await api.node.create({ kind: 'doc', title: '补位丙' }); const d2 = await api.node.get(made.uuid); const re = await d2.connect(o, 'up', c.children[0].key); const gone = await d.getPortData(); return { un: un.ok, re: re.ok, gone } })")
-  ok(rPortFree.ok && rPortFree.content.includes('"re":true') && rPortFree.content.includes('"gone":[]'), '剪线解除认领：接口空出来可被别人认领，原文档 getPortData 归零', rPortFree.content.slice(0, 240))
-  const rBadPort = await h.run("((api)=>{ const o = await api.node.get(" + JSON.stringify(outlineUuidOf) + "); const made = await api.node.create({ kind: 'doc', title: '问口丁' }); const d = await api.node.get(made.uuid); return await d.connect(o, 'up', '没有这个口') })")
-  ok(!rBadPort.ok && rBadPort.content.includes('可认领的'), '不存在的接口报出可认领清单', rBadPort.content.slice(0, 200))
-
-  const rRename = await h.run("((api)=>{ const n = await api.node.get(" + JSON.stringify(subUuid) + "); const c = await n.content; return await n.editContent({ ...c, title: '夹逼定理（正式）' }) })")
-  ok(rRename.ok && h.store().nodes.some((n) => n.title === '夹逼定理（正式）'), '改名走 editContent（title 在 content 里）', rRename.content.slice(0, 160))
-  const rDupName = await h.run("((api)=>{ const n = await api.node.get(" + JSON.stringify(subUuid) + "); const c = await n.content; return await n.editContent({ ...c, title: '极限' }) })")
-  ok(!rDupName.ok && rDupName.content.includes('已经有'), '同名改名被拒绝', rDupName.content.slice(0, 160))
-
-  const rDel = await h.run("((api)=>{ return await api.node.delete(" + JSON.stringify(subUuid) + ") })")
-  ok(rDel.ok && !h.store().nodes.some((n) => n.title === '夹逼定理（正式）'), 'node.delete 删掉文档（删谁只删谁，行为在服务层）', rDel.content.slice(0, 160))
-  const rDelNote = await h.run("((api)=>{ return await api.node.delete(" + JSON.stringify(noteUuid) + ") })")
-  ok(rDelNote.ok && !(h.store().nodes.find((n) => n.id === childId)?.notes ?? []).some((n) => n.name === '错题本'), 'node.delete 删掉挂件只删它自己', rDelNote.content.slice(0, 160))
-
-  const rUnknown = await h.run("((api)=>{ return await api.node.invoke(" + JSON.stringify(docUuid) + ", '没有这个成员', []) })")
-  ok(!rUnknown.ok && rUnknown.content.includes('content / editContent'), '未知成员被拒并列出五件套清单', rUnknown.content.slice(0, 200))
+  ok(h.store().nodes[madeId]?.data.teaching !== undefined, '断线节点的正文仍完整')
 
   const rOldGraph = await h.run('((api)=>{ return await api.graph.list() })')
-  ok(!rOldGraph.ok && rOldGraph.content.includes('api.node.list()'), '旧 api 名给出新写法（graph.list → node.list）', rOldGraph.content.slice(0, 200))
-
-  // 删谁只删谁（用户定的）：删大纲 = 清空计划（文档与树边不动）；删文档只删自己，下游断线成游离
-  const rDelOutline = await h.run("((api)=>{ return await api.node.delete(" + JSON.stringify(outlineUuidOf) + ") })")
-  ok(rDelOutline.ok && !h.store().nodes.find((n) => n.id === childId)?.outline, 'node.delete 删大纲 = 清空计划（文档还在、树边不动）', rDelOutline.content.slice(0, 200))
-  const rMid = await h.run("((api)=>{ return await api.node.create({ kind: 'doc', title: '中游', under: " + JSON.stringify(docUuid) + " }) })")
-  const midUuid = rMid.ok ? (jsonOf(rMid) as { uuid?: string }).uuid : undefined
-  ok(!!midUuid && h.store().nodes.some((n) => n.id === midUuid), '中游文档建出来', rMid.content.slice(0, 120))
-  const rLeaf = await h.run("((api)=>{ return await api.node.create({ kind: 'doc', title: '下游', under: 'o:" + midUuid + "' }) })")
-  const leafUuid = rLeaf.ok ? (jsonOf(rLeaf) as { uuid?: string }).uuid : undefined
-  ok(!!leafUuid, '下游挂在「中游」的大纲之下（under 认 o: 前缀）', rLeaf.content.slice(0, 160))
-  const rDelMid = await h.run("((api)=>{ return await api.node.delete(" + JSON.stringify(midUuid ?? '') + ") })")
-  ok(
-    rDelMid.ok && !h.store().nodes.some((n) => n.id === midUuid) &&
-      h.store().nodes.some((n) => n.id === leafUuid) &&
-      !h.store().edges.some((e) => e.from === midUuid),
-    '删「中游」只删它自己：「下游」断线成游离、不删除', rDelMid.content.slice(0, 240),
-  )
-
-  // 独立实体与换绑（用户定的）：不给 under = 游离；剪线 = 解绑不删内容；connect = 绑回
-  const rFree = await h.run("((api)=>{ return await api.node.create({ kind: 'note', title: '散记' }) })")
-  const freeUuid = rFree.ok ? (jsonOf(rFree) as { uuid?: string }).uuid : undefined
-  ok(
-    !!freeUuid && !(h.store().nodes.some((n) => (n.notes ?? []).some((x) => x.id === freeUuid))) &&
-      !!h.store().detached?.g1?.notes.some((n) => n.id === freeUuid),
-    '不给 under 建的是游离笔记（独立实体，在池子里不在任何文档名下）', rFree.content.slice(0, 200),
-  )
-  const rWrite = await h.run("((api)=>{ return await api.node.invoke(" + JSON.stringify(freeUuid) + ", 'editContent', [{ text: '剪线也不删我' }]) })")
-  ok(rWrite.ok, '游离笔记照样能写（内容跟实体走，跟绑定无关）', rWrite.content.slice(0, 160))
-  const rBindBack = await h.run("((api)=>{ return await api.node.invoke(" + JSON.stringify(docUuid) + ", 'connect', [" + JSON.stringify(freeUuid) + ", 'down']) })")
-  ok(
-    rBindBack.ok && (h.store().nodes.find((n) => n.id === childId)?.notes ?? []).some((n) => n.id === freeUuid) &&
-      !(h.store().detached?.g1?.notes ?? []).some((n) => n.id === freeUuid),
-    'connect 绑回文档之下（从池子里挪进宿主，id 不变）', rBindBack.content.slice(0, 200),
-  )
-  const rUnbind = await h.run("((api)=>{ return await api.node.invoke(" + JSON.stringify(docUuid) + ", 'disconnect', [" + JSON.stringify(freeUuid) + "]) })")
-  const unbound = rUnbind.ok && (h.store().detached?.g1?.notes ?? []).find((n) => n.id === freeUuid)
-  ok(
-    !!unbound && unbound.content === '剪线也不删我' && !(h.store().nodes.find((n) => n.id === childId)?.notes ?? []).some((n) => n.id === freeUuid),
-    'disconnect 剪线 = 解绑：实体进池子、内容原样（什么都不删）', rUnbind.content.slice(0, 200),
-  )
-  const rOldDoc = await h.run('((api)=>{ return await api.doc.read("") })')
-  ok(!rOldDoc.ok && rOldDoc.content.includes('api.node.get'), '旧 api 名给出新写法（doc.read → 节点对象）', rOldDoc.content.slice(0, 200))
-
-  /*
-   * TypeScript 沙箱：body 可以直接写 TS——类型标注、接口在进 Worker 前被剥掉。
-   * 这条同时证明转译发生在宿主侧（探针的 fakeRunner 也走同一条 compileBody）。
-   */
-  const rTs = await h.run("((api: { node: { get(uuid: string): Promise<{ content: unknown; help(): { edit: string } }> } }) => { interface P { uuid: string } const p: P = { uuid: " + JSON.stringify(docUuid) + " }; const n = await api.node.get(p.uuid); const h = await n.help(); return { editHead: h.edit.slice(0, 2) } })")
-  ok(rTs.ok && rTs.content.includes('editHead'), 'execute 的 body 可以直接写 TypeScript（类型/接口被剥掉后执行）', rTs.content.slice(0, 200))
-
-  const r18 = await h.run('((api)=>{ return await api.node.get("根本没有的uuid") })')
-  ok(!r18.ok && r18.content.includes('没有'), 'uuid 找不到时给出可读原因', r18.content.slice(0, 160))
+  ok(!rOldGraph.ok && rOldGraph.content.includes('api.__help()'), '旧 api 名不再给改名提示，统一指向 api.__help()', rOldGraph.content.slice(0, 200))
 }
 
-/* ---------- 4. api 名单与实现必须一致 ---------- */
-
-/**
- * 沙箱里的 api 名单（sandboxWorker 注入给运行时的那份）必须与 buildApi 真的注册了的对上：
- * 名单里有、实现里没有 → 模型调了只会得到「沙箱里没有这个 api」，
- * 而提示词却写着它可用。这正是上一次沙箱翻车的形态，所以专门测一遍。
- */
 export async function apiNameTests() {
   const calls: Record<string, string> = {
-    // 节点对象通道：多态内容读写的入口（行为用例见 toolTests 的「节点对象」一节）
-    // 节点宇宙：四条传输 + invoke 代调用（行为用例见 toolTests 的「节点宇宙」一节）
+    // 节点通道：V4 扁平八条（读 / 建 / 改 / 连 / 断 / 删 / 查字段 / 自查）
+    // 行为用例见 toolTests 的「节点通道」与「节点宇宙」两节；这里只问「名字真的注册了吗」
     'node.list': '',
     'node.get': "'微积分'",
-    'node.create': "{ kind: 'note', title: '探针笔记', under: '微积分' }",
+    'node.create': "{ kind: 'note', title: '探针笔记' }",
     'node.delete': "'探针笔记'",  // 删上一行建出来的那份笔记（找不到也回执，同样证明 api 在）
-    'node.invoke': "'微积分', 'help', []",
-    // 写正文前的一页纸与收尾仪式（行为用例在 tests/agentApiLoopSave.test.ts；
-    // finish 不带 content/state/memory/delivery = 各步跳过，只证明注册与守卫路径在）
-    'node.brief': "'微积分'",
-    'node.finish': "'微积分', { open: false }",
-    'node.setRoot': "'微积分'",
+    // 改 / 连 / 断都用不存在的 id：只证明通道在、错误能被结构化回执（行为断言在 toolTests 里）
+    'node.update': "'no-such-node', { data: { teaching: 'x' } }",
+    'node.link': "'no-such-parent', 'no-such-child'",
+    'node.unlink': "'no-such-parent', 'no-such-child'",
+    'node.help': "'doc'",
     // 持久化函数（创建/列表/删除/调用）
     'method.list': '',
     'method.create': "{ name: '探针函数', code: '((api)=>{ return 1 })' }",
@@ -207,10 +111,15 @@ export async function apiNameTests() {
     'method.call': "'探针函数', 21",
     // 自描述能力索引
     'help': '',
-    // 工作流触发：只排队（真起那一轮的是宿主，探针里就是下面那个桩）
-    'wf.invoke': "'compact'",
-    'wf.list': '',
-    'wf.get': "'recall'",
+    // 新工作流只读面 + work task 清单
+    'workflow.list': '',
+    'workflow.get': "'probe-flow'",
+    'task.create': "{ title: '探针任务', todos: ['第一步'] }",
+    'task.list': '',
+    'task.add': "{ title: '第二步' }",
+    'task.delete': '0',
+    'task.update': "{ index: 0, flag: true }",
+    'task.submit': '{}',
     'code.silent': "{ key: '0123456789abcdef', reason: '探针：只有定义' }",
     // 人机协作与界面：宿主能力是桩（见下面 createExecuteTool 的注入）
     'wait': '0',
@@ -247,7 +156,7 @@ export async function apiNameTests() {
     // 交付账：只查「名字真的注册了吗」，登记与落库由宿主管（见 useAgent 的 turnDelivery）
     'delivery.submit': "{ files: [{ path: '探针/文档', action: 'updated' }], sources: [{ title: '示例规范', url: 'https://example.com/spec' }] }",
     // 互动课堂：schema/verbs 是课堂契约自省，components/animations 查组件与入场动效库；
-    // check 走节点服务（探针环境没有注入 NodeService，回「没有节点能力」同样证明注册在）；
+    // check 走节点服务（探针环境没有注入节点宿主，回「没有节点能力」同样证明注册在）；
     // register* 在 Node 探针里写内存 fallback（window 未定义），无副作用
     'classroom.schema': '',
     'classroom.verbs': '',
@@ -367,8 +276,6 @@ export async function apiNameTests() {
     'reading.day': "''",
     'attention.get': "''",
     'focus.status': '',
-    'wf.create': "{ name: '探针流程', instruction: '第一步' }",
-    'wf.remove': "'探针流程'",
     'web.fetch': "{ url: 'https://example.com/a' }",
     // 记忆：名单检查按注册表顺序跑（list / get 排在 create 之前），所以 store 里先种了一条
     // uuid 固定的工作记忆（见下面的 seedMemory）；这里只问「这五条真的注册了吗」
@@ -427,8 +334,6 @@ export async function apiNameTests() {
   }
   let tmpStore: Record<string, unknown> = {}
   let sawTmpWrite = false
-  /** wf.invoke 的落点：真宿主是 useAgent 的队列（本轮收口后另起一轮），这里只记下交给它的是哪一条 */
-  let sawInvoke = ''
   const ops = createAgentOps({
     getLatest: () => s,
     set: (n) => { s = n },
@@ -469,8 +374,6 @@ export async function apiNameTests() {
       update: async (patch) => ({ ...emptyProfile(), nickname: '探针用户', ...patch }),
     },
     tmp: () => ({ nodeId: childId, entries: tmpStore as never, onChange: (next) => { tmpStore = next; if (Object.keys(next).length) sawTmpWrite = true } }),
-    // wf.invoke：接受排队就是成功（真起那一轮的是宿主）
-    invokeWorkflow: (id) => { sawInvoke = id; return { ok: true } },
     // team.* 的发起方身份（探针 = 导师声部的一段会话）：名单检查只问「这五个 api 在不在」，
     // 无派发器时 delegate / status 的优雅拒绝与空状态本身就是断言对象
     teamFrom: () => ({ conversationId: 'probe-conv', agent: 'tutor', goalId }),
@@ -515,8 +418,25 @@ export async function apiNameTests() {
   // mcp 桩：同样只问「这三个 api 在不在」，行为断言看下面的 sawMcpCall
   let sawMcpCall = ''
   const stubRoot = { querySelectorAll: () => [] } as unknown as Element
+  let probeTask: WorkTask | undefined
+  const probeWorkflow: WorkflowDefinition = {
+    id: 'probe-flow',
+    name: '探针工作流',
+    description: '只给探针用',
+    params: [{ name: 'docId', description: '文档 id' }],
+    todoList: ['读取 {{docId}}', '写 {{docId}} 的大纲'],
+  }
   const tool = createExecuteTool({
     ...ops,
+    task: createTaskOps(
+      () => probeTask,
+      (task) => { probeTask = task },
+      () => 'probe-task',
+    ),
+    workflow: {
+      list: () => [probeWorkflow],
+      get: (id: string) => (id === probeWorkflow.id ? probeWorkflow : null),
+    },
     runSandbox: fakeRunner,
     memory: createMemoryOps({ getLatest: () => s, set: (n) => { s = n }, goalId: () => goalId }),
     wait: async () => {},
@@ -609,7 +529,6 @@ export async function apiNameTests() {
 
   // 新 api 的行为抽两条钉住：ui.dom 的门面真的可用
   ok(sawToast === '你好' && !!sawScroll, 'ui.toast / ui.scroll 都到了宿主')
-  ok(sawInvoke === 'compact', 'wf.invoke 把要触发的那一条交给了宿主（按 id 交出去）', sawInvoke)
   ok(sawOpenSuper === '探针文档', 'ui.superdoc 把要开的文档名递给了宿主', sawOpenSuper)
   // __help 三级：组 / 单条 / 根。假沙箱把它们当普通调用转回宿主，execute 的 callApi 兜底渲染
   const groupHelp = await tool.run({ description: '组 help', body: '((api)=>{ return await api.node.__help() })' }, { nodeId: childId, goalId })
@@ -666,7 +585,7 @@ export async function apiNameTests() {
   // 这里钉的是新契约：plot 围栏写入本身照常生效（内容嗅探没了，写入语义不变）。
   const modTool = createExecuteTool({ ...ops, runSandbox: fakeRunner })
   const plotWrite = await modTool.run(
-    { description: '内容写入', body: "((api)=>{ return await api.node.invoke('n2', 'editContent', [{ title: '极限', description: '', teaching: '看图：\\n\\n```plot\\n{ \"data\": [] }\\n```' }]) })" },
+    { description: '内容写入', body: "((api)=>{ return await api.node.update('n2', { data: { description: '', teaching: '看图：\\n\\n```plot\\n{ \"data\": [] }\\n```' } }) })" },
     { nodeId: childId, goalId },
   )
   ok(plotWrite.ok === true, '写入 plot 围栏照常落盘（触发注入已退役）', plotWrite.content.slice(0, 120))
@@ -683,3 +602,4 @@ export async function apiNameTests() {
   )
   ok(chipCk.ok && chipCk.content.includes('"invalid":1'), 'chip.check 把定位不到的 chip 点出来', chipCk.content.slice(0, 220))
 }
+

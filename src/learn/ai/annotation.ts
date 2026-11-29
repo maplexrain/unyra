@@ -3,6 +3,7 @@
  * 一次没有工具、没法自己取画像的请求，所以画像只能由调用方递进来。
  */
 import { AiRequestError, chatCompleteWith } from '../../ai/client'
+import { imagePart } from '../../ai/content'
 import { activeLabel, hasApiKey, loadAiSettings, resolveGlobal } from '../../ai/settings'
 import { profilePromptBlock } from '../../user/profile'
 import type { UserProfile } from '../../user/types'
@@ -30,7 +31,6 @@ export async function generateShortAnnotation(opts: {
     '涉及数学时可用行内 LaTeX（$...$）。'
   // 这一处仍然由调用方把画像递进来：释义是**没有工具的一次性请求**，用不了 api.userInfo.get，
   // 而它唯一要画像的地方是「用什么语言解释」——取不到就只能猜语言（全文突然变成英文）。
-  // 注意它目前没有调用方：真正在跑的「了解」走的是别的路，这里留着是为了那句话不落空。
   const profile = profilePromptBlock(opts.profile)
   const { provider, model, effort } = resolveGlobal(settings)
 
@@ -48,4 +48,48 @@ export async function generateShortAnnotation(opts: {
   const text2 = text.trim()
   if (!text2) throw new AiRequestError('AI 未能生成释义，请重试')
   return text2
+}
+
+/**
+ * PDF 框选解释：把选中的那块页面图交给一次轻量模型请求。
+ *
+ * 仍然不走 agent：没有工具、没有多轮，输入一张图 + 一句要求，输出一段短解释。
+ * dataUrl 是 PDF 画布裁出来的 JPEG/PNG，调用方已负责缩放与压缩。
+ */
+export async function explainImageRegion(dataUrl: string): Promise<string> {
+  const settings = loadAiSettings()
+  if (!hasApiKey(settings)) {
+    throw new AiRequestError(`尚未配置「${activeLabel(settings)}」的 API Key，请在设置中填写`)
+  }
+  const comma = dataUrl.indexOf(',')
+  const meta = dataUrl.slice(5, comma)
+  const mime = meta.startsWith('image/png') ? 'image/png' : 'image/jpeg'
+  const data = dataUrl.slice(comma + 1)
+  if (!data) throw new AiRequestError('选取的图片为空，请重新框选')
+
+  const { provider, model, effort } = resolveGlobal(settings)
+  const text = await chatCompleteWith(provider, model, {
+    messages: [
+      {
+        role: 'system',
+        content:
+          '你是一位讲义旁注助手。用户从 PDF 里框选了一块内容，请用中文解释它讲了什么：' +
+          '有公式就说清每个符号的含义与结论，有术语就先给一句话定义，有图表就说明它在表达什么。' +
+          '控制在一百字以内，直接输出解释，不要复述“这张图片显示了”之类的开场白。',
+      },
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: '请解释这块框选内容。' },
+          imagePart(mime, data),
+        ],
+      },
+    ],
+    reasoningEffort: effort === 'max' ? 'low' : effort,
+    temperature: 0.4,
+    purpose: 'annotate',
+  })
+  const answer = text.trim()
+  if (!answer) throw new AiRequestError('AI 未能生成解释，请重试')
+  return answer
 }

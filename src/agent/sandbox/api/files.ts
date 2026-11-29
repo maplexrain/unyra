@@ -16,7 +16,14 @@ import { vfsBus } from '../../../vfs'
 import { userAbsPath, userAbsPrefix, storageAbsPath } from '../../../lib/storage'
 import { loadSkillsFromDisk } from '../../skill/fs'
 import { getNativeFiles } from './native'
+import { updateNode } from '../../../learn/v4/ops'
 import type { SandboxCall, SandboxOptions } from '../types'
+
+/** v2 时代的「笔记/」「notes/」快捷路径已在 Phase 2 退役（正文只走 api.node.*） */
+const legacyNotePrefix = (raw: string): boolean => /^(?:笔记|notes)\//.test(raw.trim().replace(/\\/g, '/'))
+
+const LEGACY_NOTE_HINT =
+  '「笔记/…」「notes/…」快捷路径已废弃：正文改用 api.node.get(笔记 id) 读、api.node.update 写；文件读写请给 docs/… 或绝对路径'
 
 /** 真实文件系统域：files.read/write/edit/list/stat/mkdir/copy/move/delete（+ files.download 在 workspace 组） */
 export function installFiles(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {
@@ -30,16 +37,6 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
     let p = raw.trim().replace(/\\/g, '/')
     if (!p || p === '.') {
       return userAbsPrefix()?.replace(/\\/g, '/') ?? p
-    }
-
-    // 快捷形式支持：若以 笔记/ 或 notes/ 开头，自动解析至当前打开节点的笔记目录
-    if (p.startsWith('笔记/') || p.startsWith('notes/')) {
-      const noteName = p.replace(/^(?:笔记|notes)\//, '').replace(/\.md$/, '')
-      const curDoc = opts.resolveDoc('')
-      if (curDoc.ok) {
-        const label = curDoc.ref.label.replace(/\\/g, '/')
-        p = `docs/${label}.notes/${noteName}.md`
-      }
     }
 
     // 绝对路径（Windows 盘符如 C:/ 或 POSIX 绝对路径）原样放行，供白名单校验
@@ -61,8 +58,10 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
   }
 
   /**
-   * 将写入磁盘的教学正文或大纲双向同步至当前内存 Store 及快照。
-   * 彻底根治 A2（正文写入被 UI 空 Store 覆盖清空为 0 字节的问题）。
+   * 落盘成功后把正文同步回内存 store（根治 A2：正文被 UI 空 Store 覆盖清空）。
+   *
+   * Phase 2 起不再有 docOps：正文写回一律落 `learn/v4` 的节点算子——
+   * 教学文档 / 笔记走 `nodes.writeDoc`，大纲走 `updateNode('o:{文档 id}')`。
    */
   const syncFileToStore = (filePath: string, content?: string) => {
     if (typeof content !== 'string') return
@@ -70,38 +69,37 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
       const norm = filePath.replace(/\\/g, '/')
       const matchDoc = norm.match(/(?:^|\/)docs\/(.+)$/)
       if (!matchDoc) return
-      const relDoc = matchDoc[1] // 例如 '微积分/极限/极限.md' 或 '微积分/极限/极限.outline.json' 或 '微积分/极限.notes/错题本.md'
+      const relDoc = matchDoc[1]
       const isOutline = relDoc.endsWith('.outline.json')
       const isMd = relDoc.endsWith('.md')
       if (!isOutline && !isMd) return
 
-      // 处理笔记模式: *.notes/*.md
       const noteMatch = relDoc.match(/(?:^|\/)([^/]+)\.notes\/([^/]+)\.md$/)
       if (noteMatch) {
         const nodeTarget = noteMatch[1]
         const noteName = noteMatch[2]
         const resolved = opts.resolveDoc(nodeTarget)
-        if (resolved.ok && opts.docOps?.write) {
-          opts.docOps.write(resolved.ref.id, 'note', noteName, content)
-        }
+        if (resolved.ok) opts.nodes?.writeDoc(resolved.ref.id, 'note', noteName, content)
         return
       }
 
-      const cleanTarget = relDoc
-        .replace(/\.outline\.json$/, '')
-        .replace(/\.md$/, '')
+      const cleanTarget = relDoc.replace(/\.outline\.json$/, '').replace(/\.md$/, '')
       const resolved = opts.resolveDoc(cleanTarget)
       if (!resolved.ok) return
       const nodeId = resolved.ref.id
 
-      if (isMd && opts.docOps?.write) {
+      if (isMd) {
         const kind = resolved.ref.kind === 'note' ? 'note' : 'teaching'
-        opts.docOps.write(nodeId, kind, resolved.ref.note, content)
-      } else if (isOutline) {
-        // 大纲镜像：解析成对象交给大纲节点的 editContent（节点宇宙的正规写入口）
+        opts.nodes?.writeDoc(nodeId, kind, resolved.ref.note, content)
+      } else if (isOutline && opts.nodes) {
         try {
-          const parsed = JSON.parse(content)
-          opts.nodes?.service()?.get('o:' + nodeId)?.editContent(parsed)
+          const parsed = JSON.parse(content) as Record<string, unknown>
+          const outlineId = 'o:' + nodeId
+          const slice = opts.nodes.slice()
+          if (slice.nodes[outlineId]) {
+            const r = updateNode(slice, outlineId, { data: parsed })
+            if (r.ok) opts.nodes.commit(r.state)
+          }
         } catch {
           // 忽略非标准 json
         }
@@ -136,6 +134,7 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
 
   wrapApi(api, 'files.read', async (args) => {
     const rawP = asText(args[0])
+    if (legacyNotePrefix(rawP)) return { ok: false, error: LEGACY_NOTE_HINT }
     const resolved = resolveSandboxedDocPath(rawP)
     if (!resolved.ok) return { ok: false, error: resolved.error }
     const p = resolved.path
@@ -154,6 +153,7 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
 
   wrapApi(api, 'files.write', async (args) => {
     const rawP = asText(args[0])
+    if (legacyNotePrefix(rawP)) return { ok: false, error: LEGACY_NOTE_HINT }
     const resolved = resolveSandboxedDocPath(rawP)
     if (!resolved.ok) return { ok: false, error: resolved.error }
     const p = resolved.path
@@ -194,6 +194,7 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
 
   wrapApi(api, 'files.edit', async (args) => {
     const rawP = asText(args[0])
+    if (legacyNotePrefix(rawP)) return { ok: false, error: LEGACY_NOTE_HINT }
     const resolved = resolveSandboxedDocPath(rawP)
     if (!resolved.ok) return { ok: false, error: resolved.error }
     const p = resolved.path

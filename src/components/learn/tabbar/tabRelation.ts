@@ -7,8 +7,10 @@
  * 两次 BFS 的结果按 edges + 基准节点缓存（WeakMap），菜单与栏共用一份。
  */
 
-import type { DependencyEdge, LearnStore, LearnTab, TabRef } from '../../../learn/types'
+import type { LearnStore, LearnTab, TabRef } from '../../../learn/types'
 import { tabNodeId } from '../../../learn/tabs'
+import type { NodeEdge } from '../../../learn/v4/types'
+import { getEdges } from '../../../learn/v4/selectors'
 
 /**
  * 沿 store.edges 的有向边计算从 fromNodeId 到 toNodeId 的最短拓扑距离。
@@ -21,11 +23,12 @@ export function directedDistance(
   toNodeId: string,
 ): number | null {
   if (fromNodeId === toNodeId) return 0
-  if (!store.edges || !store.edges.length) return null
+  const edges = getEdges(store)
+  if (!edges.length) return null
 
   // 建立邻接表索引，避免在 BFS 的每一步线性扫描全图边集
   const adj = new Map<string, string[]>()
-  for (const edge of store.edges) {
+  for (const edge of edges) {
     let list = adj.get(edge.from)
     if (!list) {
       list = []
@@ -71,12 +74,12 @@ export function isTeachDocTab(ref: TabRef): boolean {
  * 使用正向和反向邻接表各执行一次单源 BFS，时间复杂度 O(V + E)，避免对 N 个页签重复进行 2*N 次全图遍历。
  */
 const distanceMapsCache = new WeakMap<
-  readonly DependencyEdge[],
+  readonly NodeEdge[],
   Map<string, { ancestorDistMap: Map<string, number>; descendantDistMap: Map<string, number> }>
 >()
 
 export function buildDirectedDistanceMaps(
-  edges: readonly DependencyEdge[] | null | undefined,
+  edges: readonly NodeEdge[] | null | undefined,
   baseNodeId: string | null | undefined,
 ): { ancestorDistMap: Map<string, number>; descendantDistMap: Map<string, number> } {
   const empty = { ancestorDistMap: new Map<string, number>(), descendantDistMap: new Map<string, number>() }

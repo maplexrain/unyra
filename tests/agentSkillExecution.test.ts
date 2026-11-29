@@ -47,11 +47,6 @@ describe('Agent Skill 渐进式开示与执行机制测试', () => {
       nodeId: () => 'node-1',
       resolveNode: () => ({ ok: true, ref: { id: 'node-1', title: '节点1', path: 'docs/test' } as any }),
       resolveDoc: () => ({ ok: true, ref: { id: 'node-1', kind: 'teaching', docLabel: 'docs/test/test.md' } as any }),
-      docOps: {
-        read: () => '',
-        write: () => ({ ok: true, content: '' }),
-            },
-      nodes: { service: () => null },
     }
 
     const { api } = buildApi(mockOpts, log)
@@ -84,3 +79,5 @@ describe('Agent Skill 渐进式开示与执行机制测试', () => {
     expect(runRes.output).toContain('[mock]')
   })
 })
+
+

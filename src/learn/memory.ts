@@ -1,80 +1,94 @@
 /**
- * 记忆（沙箱里的 memory.*）：导师跨对话留下来的东西，分**工作**与**长期**两类。
+ * 记忆（沙箱里的 memory.*）：公共记忆 + 每个 agent 自己的个人记忆。
  *
- * 边界写在最前面（需求明确的约束）：记忆**绝不**被拼进系统提示词或任何消息。
- * 系统提示词一字不变是前缀缓存命中的前提（见 learn/ai 的说明），把一份会增长的
- * 记忆塞进去，等于让上下文每一轮都漂移；更根本的是，记忆该由 agent 自己决定
- * 何时取用——它得先想起「我有记忆」这件事，教学才有连续性。
+ * 三条作用域（需求明确的约束）：
+ * - `public`：公共记忆，同一用户下所有 role / work 都能读，跨目标；
+ * - `work`：个人工作记忆，只属于某个 agent，并且只在它当前目标里可见；
+ * - `long`：个人长期记忆，只属于某个 agent，但对这个 agent 的所有目标可见。
  *
- * 因此这里只提供读写，并把「什么时候该看一眼记忆」写进提示词（learn/ai 的
- * EXECUTE_GUIDE），数据本身永远不出现在 agent 没有主动请求的上下文里。
+ * 记忆**绝不**被拼进系统提示词或任何消息。系统提示词一字不变是前缀缓存命中的前提；
+ * 更根本的是，记忆该由 agent 自己决定何时取用——它得先想起「我有记忆」这件事。
+ * 这里只提供读写，并把「什么时候该看一眼记忆」写进提示词。
  *
- * 两类记忆的作用域不同，这决定了它们存在哪儿、能不能随手删：
- *
- * | | 工作（work） | 长期（long） |
- * | --- | --- | --- |
- * | 作用域 | 目标级：只有这个目标的会话读得到 | 跨目标：任何会话都读得到 |
- * | 记什么 | 发生了什么 / 要做什么 / 怎么做 / 过程 / 结果 | 对用户的印象、作息、重要约定 |
- * | 存哪儿 | `docs/{目标}/mind.json` | `state.json`（跟用户走，不属于任何目标） |
- * | 删除 | agent 觉得是信息负担就可以删 | **必须显式确认**（`{ confirm: true }`） |
- *
- * 表格最后一行是这次重构唯一一条「业务上不让步」的规矩：长期记忆是跨目标的共同底账，
- * 某一次对话顺手删掉，别的目标就跟着失忆了。
+ * 个人记忆按 agent id 分：role 用 role id（tutor / dispatcher …），work 用 work 会话 id。
+ * 这样每个 agent 的工作记忆与长期记忆互不串味；公共记忆是唯一共享层。
  */
-import type { LearnStore, MemoryItem, MemoryStore, MemoryType } from './types'
+import type { LearnStore, MemoryItem, MemoryStore, MemoryType, PersonalMemory } from './types'
 import type { MemoryOps } from '../agent/sandbox/types'
 
 /* ---------- 上限 ---------- */
 
-/** 单条正文上限：一条记忆说一件事，写不下的拆成几条 */
 export const MEMORY_CONTENT_MAX = 4_000
-/** 标题上限：一行话，够认出这条是什么 */
 export const MEMORY_TITLE_MAX = 120
-/** 关键词条数与单条长度：关键词是检索用的，不是正文 */
 export const MEMORY_KEYS_MAX = 12
 export const MEMORY_KEY_MAX = 32
-/** 一个目标的工作记忆上限：超过时挤掉最旧的——记忆是判断，不是日志 */
+/** 一个 agent 在一个目标里的工作记忆上限 */
 export const MEMORY_WORK_MAX = 200
-/** 长期记忆上限（跨目标，所以给得比单个目标宽一点） */
+/** 一个 agent 的长期记忆上限 */
 export const MEMORY_LONG_MAX = 300
+/** 公共记忆上限 */
+export const MEMORY_PUBLIC_MAX = 300
+
+/** 旧数据没有 agent 维度：历史上的工作记忆先归到导师，不丢条目 */
+export const LEGACY_MEMORY_AGENT = 'tutor'
+/** UI 新建个人记忆时的缺省 agent（用户此刻面对的主讲） */
+export const DEFAULT_MEMORY_AGENT = 'tutor'
 
 /* ---------- 读 ---------- */
 
-/** 空记忆库（旧数据没有 memory 字段，读侧一律走它兜底） */
-export const emptyMemoryStore = (): MemoryStore => ({ long: [], work: {} })
+export const emptyPersonalMemory = (): PersonalMemory => ({ long: [], work: {} })
+export const emptyMemoryStore = (): MemoryStore => ({ public: [], personal: {} })
 
 export const memoryStoreOf = (store: LearnStore): MemoryStore => store.memory ?? emptyMemoryStore()
 
-export const longMemories = (store: LearnStore): MemoryItem[] => memoryStoreOf(store).long
+/** 某个 agent 的个人记忆；没有就回空壳，不写回 store */
+export const personalMemoryOf = (store: LearnStore, agentId: string): PersonalMemory =>
+  memoryStoreOf(store).personal[agentId] ?? emptyPersonalMemory()
 
-export const workMemories = (store: LearnStore, goalId: string): MemoryItem[] =>
-  memoryStoreOf(store).work[goalId] ?? []
+export const publicMemories = (store: LearnStore): MemoryItem[] => memoryStoreOf(store).public
+
+export const longMemories = (store: LearnStore, agentId: string = DEFAULT_MEMORY_AGENT): MemoryItem[] =>
+  personalMemoryOf(store, agentId).long
+
+export const workMemories = (
+  store: LearnStore,
+  goalId: string,
+  agentId: string = DEFAULT_MEMORY_AGENT,
+): MemoryItem[] => personalMemoryOf(store, agentId).work[goalId] ?? []
 
 /** 某个作用域的全部条目（列表页与 api.list 共用） */
-export function memoriesOf(store: LearnStore, type: MemoryType, goalId?: string | null): MemoryItem[] {
-  return type === 'long' ? longMemories(store) : goalId ? workMemories(store, goalId) : []
+export function memoriesOf(
+  store: LearnStore,
+  type: MemoryType,
+  goalId?: string | null,
+  agentId: string = DEFAULT_MEMORY_AGENT,
+): MemoryItem[] {
+  if (type === 'public') return publicMemories(store)
+  if (type === 'long') return longMemories(store, agentId)
+  return goalId ? workMemories(store, goalId, agentId) : []
 }
 
-/**
- * 按 uuid 找一条，连同它属于哪个作用域（工作记忆要回它的目标 id）。
- *
- * 跨目标查是**故意**的：长期记忆本来就没有目标，工作记忆的 uuid 也只在
- * 「这轮会话能不能看见它」那一层被拦（见 createMemoryOps 的 visible）。
- */
-export function findMemory(store: LearnStore, uuid: string): { item: MemoryItem; goalId: string | null } | null {
+/** 按 uuid 找一条，连同它的作用域与归属 */
+export function findMemory(
+  store: LearnStore,
+  uuid: string,
+): { item: MemoryItem; agentId: string | null; goalId: string | null } | null {
   const m = memoryStoreOf(store)
-  const long = m.long.find((x) => x.uuid === uuid)
-  if (long) return { item: long, goalId: null }
-  for (const [goalId, list] of Object.entries(m.work)) {
-    const hit = list.find((x) => x.uuid === uuid)
-    if (hit) return { item: hit, goalId }
+  const pub = m.public.find((x) => x.uuid === uuid)
+  if (pub) return { item: pub, agentId: null, goalId: null }
+  for (const [agentId, personal] of Object.entries(m.personal)) {
+    const long = personal.long.find((x) => x.uuid === uuid)
+    if (long) return { item: long, agentId, goalId: null }
+    for (const [goalId, list] of Object.entries(personal.work)) {
+      const hit = list.find((x) => x.uuid === uuid)
+      if (hit) return { item: hit, agentId, goalId }
+    }
   }
   return null
 }
 
 /* ---------- 规整 ---------- */
 
-/** 关键词：去空、去重、截断；顺序保持用户写的那个顺序 */
 export function normalizeKeys(raw: unknown): string[] {
   const list = Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(/[,，、;；\n]/) : []
   const out: string[] = []
@@ -88,7 +102,6 @@ export function normalizeKeys(raw: unknown): string[] {
   return out
 }
 
-/** 标题：抹平空白、截断；空标题退回正文首行（记忆总要有个名字） */
 export function normalizeTitle(raw: unknown, content: string): string {
   const title = typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim().slice(0, MEMORY_TITLE_MAX) : ''
   if (title) return title
@@ -96,17 +109,9 @@ export function normalizeTitle(raw: unknown, content: string): string {
   return firstLine.trim().slice(0, MEMORY_TITLE_MAX) || '未命名记忆'
 }
 
-/** 正文：去首尾空白 + 截断 */
 export const normalizeContent = (raw: unknown): string =>
   typeof raw === 'string' ? raw.trim().slice(0, MEMORY_CONTENT_MAX) : ''
 
-/**
- * 一条记忆的归一化（读盘与写入共用）。
- *
- * 读盘时它要宽容：磁盘上的东西可能被人手改过，也可能来自上一版（那时叫 MindEntry：
- * `{ id, key?, text, createdAt, updatedAt }`）——这里把老形状折成新形状，
- * 迁移就发生在读的这一遍里，不需要单独的迁移脚本。
- */
 export function normalizeMemoryItem(raw: unknown, fallbackType: MemoryType): MemoryItem | null {
   if (!raw || typeof raw !== 'object') return null
   const r = raw as Record<string, unknown>
@@ -115,7 +120,7 @@ export function normalizeMemoryItem(raw: unknown, fallbackType: MemoryType): Mem
   if (!content) return null
   const uuid = typeof r.uuid === 'string' && r.uuid ? r.uuid : typeof r.id === 'string' && r.id ? r.id : ''
   if (!uuid) return null
-  const type = r.type === 'long' || r.type === 'work' ? r.type : fallbackType
+  const type = r.type === 'public' || r.type === 'long' || r.type === 'work' ? r.type : fallbackType
   const keys = normalizeKeys(legacy && typeof r.key === 'string' ? [r.key] : r.keys)
   const createAt =
     typeof r.createAt === 'number' ? r.createAt : typeof r.createdAt === 'number' ? r.createdAt : Date.now()
@@ -132,7 +137,6 @@ export function normalizeMemoryItem(raw: unknown, fallbackType: MemoryType): Mem
   }
 }
 
-/** 一个作用域的清单归一化：去重（uuid）、按更新时间倒序、裁剪到上限 */
 export function normalizeMemoryList(raw: unknown, fallbackType: MemoryType, limit: number): MemoryItem[] {
   if (!Array.isArray(raw)) return []
   const seen = new Set<string>()
@@ -148,10 +152,12 @@ export function normalizeMemoryList(raw: unknown, fallbackType: MemoryType, limi
 }
 
 /**
- * 整库归一化：目标没了的工作记忆跟着丢（与 resources / methods 同一条纪律）。
+ * 整库归一化：目标没了的工作记忆跟着丢。
  *
- * `raw` 既认新形状（`{ long, work }`），也认上一版的 `minds`（目标 id → MindEntry[]）——
- * 老用户的记忆因此原样变成「这个目标的工作记忆」，一条都不丢。
+ * 兼容三种旧形状：
+ * - `{ long, work }`（上一版）：long → 公共记忆，work → 导师的个人工作记忆；
+ * - `{ public, personal }`（本版）；
+ * - 上一版的 `minds`（目标 id → MindEntry[]）→ 导师的个人工作记忆。
  */
 export function normalizeMemoryStore(
   raw: unknown,
@@ -160,20 +166,40 @@ export function normalizeMemoryStore(
 ): MemoryStore {
   const out: MemoryStore = emptyMemoryStore()
   const src = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
-  out.long = normalizeMemoryList(src.long, 'long', MEMORY_LONG_MAX)
-  const rawWork = (src.work && typeof src.work === 'object' ? src.work : {}) as Record<string, unknown>
-  for (const [goalId, list] of Object.entries(rawWork)) {
-    if (!goalIds.has(goalId)) continue
-    const items = normalizeMemoryList(list, 'work', MEMORY_WORK_MAX)
-    if (items.length) out.work[goalId] = items
+
+  out.public = normalizeMemoryList(src.public, 'public', MEMORY_PUBLIC_MAX)
+  if (!out.public.length && Array.isArray(src.long)) out.public = normalizeMemoryList(src.long, 'public', MEMORY_PUBLIC_MAX)
+
+  const rawPersonal = (src.personal && typeof src.personal === 'object' ? src.personal : {}) as Record<string, unknown>
+  for (const [agentId, value] of Object.entries(rawPersonal)) {
+    if (!agentId || !value || typeof value !== 'object') continue
+    const p = value as Record<string, unknown>
+    const personal = emptyPersonalMemory()
+    personal.long = normalizeMemoryList(p.long, 'long', MEMORY_LONG_MAX)
+    const rawWork = (p.work && typeof p.work === 'object' ? p.work : {}) as Record<string, unknown>
+    for (const [goalId, list] of Object.entries(rawWork)) {
+      if (!goalIds.has(goalId)) continue
+      const items = normalizeMemoryList(list, 'work', MEMORY_WORK_MAX)
+      if (items.length) personal.work[goalId] = items
+    }
+    if (personal.long.length || Object.keys(personal.work).length) out.personal[agentId] = personal
   }
-  // 上一版：minds（按目标的长期记忆）→ 这个目标的工作记忆
+
+  // 旧形状：work（目标 → 条目）归到导师名下
+  const legacyWork = (src.work && typeof src.work === 'object' ? src.work : {}) as Record<string, unknown>
   const legacy = (legacyMinds && typeof legacyMinds === 'object' ? legacyMinds : {}) as Record<string, unknown>
-  for (const [goalId, list] of Object.entries(legacy)) {
-    if (!goalIds.has(goalId) || out.work[goalId]) continue
+  const tutor = out.personal[LEGACY_MEMORY_AGENT] ?? emptyPersonalMemory()
+  for (const [goalId, list] of Object.entries(legacyWork)) {
+    if (!goalIds.has(goalId) || tutor.work[goalId]) continue
     const items = normalizeMemoryList(list, 'work', MEMORY_WORK_MAX)
-    if (items.length) out.work[goalId] = items
+    if (items.length) tutor.work[goalId] = items
   }
+  for (const [goalId, list] of Object.entries(legacy)) {
+    if (!goalIds.has(goalId) || tutor.work[goalId]) continue
+    const items = normalizeMemoryList(list, 'work', MEMORY_WORK_MAX)
+    if (items.length) tutor.work[goalId] = items
+  }
+  if (tutor.long.length || Object.keys(tutor.work).length) out.personal[LEGACY_MEMORY_AGENT] = tutor
   return out
 }
 
@@ -181,7 +207,9 @@ export function normalizeMemoryStore(
 
 export interface MemoryInput {
   type: MemoryType
-  /** 工作记忆的归属目标；长期记忆忽略它 */
+  /** 个人记忆的归属 agent；公共记忆忽略 */
+  agentId?: string | null
+  /** 工作记忆的归属目标；公共 / 长期忽略 */
   goalId?: string | null
   title?: string
   keys?: unknown
@@ -190,6 +218,8 @@ export interface MemoryInput {
 
 export interface MemoryPatch {
   type?: MemoryType
+  /** 改成个人记忆时的归属 agent；不写保留原归属 */
+  agentId?: string | null
   /** 改成工作记忆时的归属目标 */
   goalId?: string | null
   title?: string
@@ -197,42 +227,51 @@ export interface MemoryPatch {
   content?: string
 }
 
-/** 写入后的 store 里那份清单（内部用：把一条放到它该在的地方） */
-function withItem(store: LearnStore, item: MemoryItem, goalId: string | null): LearnStore {
+function withPersonal(store: LearnStore, agentId: string, next: PersonalMemory): LearnStore {
   const m = memoryStoreOf(store)
-  if (item.type === 'long') {
-    const next = [item, ...m.long.filter((x) => x.uuid !== item.uuid)].slice(0, MEMORY_LONG_MAX)
-    return { ...store, memory: { ...m, long: next } }
-  }
-  const gid = goalId ?? ''
-  if (!gid) return store
-  const list = [item, ...(m.work[gid] ?? []).filter((x) => x.uuid !== item.uuid)].slice(0, MEMORY_WORK_MAX)
-  return { ...store, memory: { ...m, work: { ...m.work, [gid]: list } } }
+  return { ...store, memory: { ...m, personal: { ...m.personal, [agentId]: next } } }
 }
 
-/** 把一条从它原来待的地方摘掉（改类型 / 改归属时用） */
 function withoutItem(store: LearnStore, uuid: string): LearnStore {
   const m = memoryStoreOf(store)
-  const long = m.long.filter((x) => x.uuid !== uuid)
-  const work: Record<string, MemoryItem[]> = {}
-  for (const [goalId, list] of Object.entries(m.work)) {
-    const kept = list.filter((x) => x.uuid !== uuid)
-    if (kept.length) work[goalId] = kept
+  const publicList = m.public.filter((x) => x.uuid !== uuid)
+  const personal: Record<string, PersonalMemory> = {}
+  for (const [agentId, p] of Object.entries(m.personal)) {
+    const long = p.long.filter((x) => x.uuid !== uuid)
+    const work: Record<string, MemoryItem[]> = {}
+    for (const [goalId, list] of Object.entries(p.work)) {
+      const kept = list.filter((x) => x.uuid !== uuid)
+      if (kept.length) work[goalId] = kept
+    }
+    if (long.length || Object.keys(work).length) personal[agentId] = { long, work }
   }
-  return { ...store, memory: { long, work } }
+  return { ...store, memory: { public: publicList, personal } }
 }
 
-/**
- * 新建一条记忆。
- *
- * uuid 由宿主生成（`crypto.randomUUID`）：模型不该也不能指定身份，否则
- * 「update 哪一条」就变成了靠猜。正文为空直接返回原 store（不写空记忆）。
- */
+function withItem(store: LearnStore, item: MemoryItem, agentId: string, goalId: string | null): LearnStore {
+  const m = memoryStoreOf(store)
+  if (item.type === 'public') {
+    const next = [item, ...m.public.filter((x) => x.uuid !== item.uuid)].slice(0, MEMORY_PUBLIC_MAX)
+    return { ...store, memory: { ...m, public: next } }
+  }
+  const personal = m.personal[agentId] ?? emptyPersonalMemory()
+  if (item.type === 'long') {
+    const long = [item, ...personal.long.filter((x) => x.uuid !== item.uuid)].slice(0, MEMORY_LONG_MAX)
+    return withPersonal(store, agentId, { ...personal, long })
+  }
+  if (!goalId) return store
+  const list = [item, ...(personal.work[goalId] ?? []).filter((x) => x.uuid !== item.uuid)].slice(0, MEMORY_WORK_MAX)
+  return withPersonal(store, agentId, { ...personal, work: { ...personal.work, [goalId]: list } })
+}
+
 export function createMemory(store: LearnStore, input: MemoryInput, uuid?: string): LearnStore {
   const content = normalizeContent(input.content)
   if (!content) return store
+  const type = input.type
+  const agentId = (input.agentId || '').trim()
   const goalId = input.goalId ?? null
-  if (input.type === 'work' && !goalId) return store
+  if (type !== 'public' && !agentId) return store
+  if (type === 'work' && !goalId) return store
   const now = Date.now()
   const item: MemoryItem = {
     uuid: uuid || crypto.randomUUID(),
@@ -241,17 +280,11 @@ export function createMemory(store: LearnStore, input: MemoryInput, uuid?: strin
     content,
     createAt: now,
     updateAt: now,
-    type: input.type,
+    type,
   }
-  return withItem(store, item, goalId)
+  return withItem(store, item, agentId, goalId)
 }
 
-/**
- * 更新一条：只改给了的字段，身份（uuid / createAt）不动。
- *
- * 改 `type` 是**搬家**：工作 → 长期会让所有目标都看到它，长期 → 工作则要落到
- * `goalId` 指定的目标（没给就落回它原来那个目标，再没有就拒绝）。
- */
 export function updateMemory(store: LearnStore, uuid: string, patch: MemoryPatch): LearnStore {
   const hit = findMemory(store, uuid)
   if (!hit) return store
@@ -259,7 +292,9 @@ export function updateMemory(store: LearnStore, uuid: string, patch: MemoryPatch
   const type = patch.type ?? prev.type
   const content = patch.content === undefined ? prev.content : normalizeContent(patch.content)
   if (!content) return store
+  const agentId = (patch.agentId || hit.agentId || '').trim()
   const goalId = type === 'work' ? (patch.goalId ?? hit.goalId) : null
+  if (type !== 'public' && !agentId) return store
   if (type === 'work' && !goalId) return store
   const next: MemoryItem = {
     ...prev,
@@ -269,38 +304,41 @@ export function updateMemory(store: LearnStore, uuid: string, patch: MemoryPatch
     content,
     updateAt: Date.now(),
   }
-  return withItem(withoutItem(store, uuid), next, goalId)
+  return withItem(withoutItem(store, uuid), next, agentId, goalId)
 }
 
-/** 删除一条。业务上的「长期记忆不能随手删」由 api 层拦（见 createMemoryOps），这里是纯删除 */
 export function deleteMemory(store: LearnStore, uuid: string): LearnStore {
   if (!findMemory(store, uuid)) return store
   return withoutItem(store, uuid)
 }
 
-/** 清空一个目标的工作记忆（记忆管理页的「清空」；长期记忆不在此列） */
-export function clearWorkMemories(store: LearnStore, goalId: string): LearnStore {
+/** 清空一个目标的工作记忆；给 agentId 只清那一个 agent，不给清所有 agent */
+export function clearWorkMemories(store: LearnStore, goalId: string, agentId?: string): LearnStore {
   const m = memoryStoreOf(store)
-  if (!(m.work[goalId] ?? []).length) return store
-  const work = { ...m.work }
-  delete work[goalId]
-  return { ...store, memory: { ...m, work } }
+  const personal: Record<string, PersonalMemory> = {}
+  let changed = false
+  for (const [aid, p] of Object.entries(m.personal)) {
+    if (agentId && aid !== agentId) {
+      personal[aid] = p
+      continue
+    }
+    if (!(p.work[goalId] ?? []).length) {
+      personal[aid] = p
+      continue
+    }
+    const work = { ...p.work }
+    delete work[goalId]
+    personal[aid] = { ...p, work }
+    changed = true
+  }
+  return changed ? { ...store, memory: { ...m, personal } } : store
 }
 
 /* ---------- 给模型看的形状 ---------- */
 
-/** 给模型看的时间：到分钟为止，够认出先后即可 */
 const stamp = (ts: number): string => new Date(ts).toISOString().slice(0, 16).replace('T', ' ')
-
-/** 摘要长度：列表里一条一行，够认出是哪件事 */
 const EXCERPT = 120
 
-/**
- * 一条记忆翻成回执。`full` 时带全文（get 用），否则只带摘要（list 用）。
- *
- * 字段名与数据模型一致（uuid / keys / title / content / type…）：模型看到的名字
- * 与它调 api 时写的名字必须是同一个，少一层翻译就少一类「它记错了参数名」。
- */
 export function memoryView(m: MemoryItem, full: boolean): Record<string, unknown> {
   return {
     uuid: m.uuid,
@@ -321,57 +359,53 @@ export function memoryView(m: MemoryItem, full: boolean): Record<string, unknown
 export interface MemoryDeps {
   getLatest: () => LearnStore
   set: (store: LearnStore) => void
-  /** 这一轮会话的目标：工作记忆的读写都按它划界 */
+  /** 这一轮会话的目标：个人工作记忆的读写都按它划界 */
   goalId: () => string
+  /** 这一轮是哪个 agent：role id 或 work 会话 id；个人记忆按它隔离 */
+  agentId: () => string
 }
 
-/**
- * 装配出沙箱要的 `api.memory`（见 SandboxOptions.memory）。
- *
- * 可见性是这里唯一的硬约束：
- * - 长期记忆任何目标都能读写；
- * - 工作记忆只有**当前目标**那一份能读，别的一律当「没有这条」——
- *   不是报「无权访问」，那会让模型以为换个写法就能绕过去；
- * - 长期记忆的删除要 `{ confirm: true }`，没有就回一句说明为什么。
- *
- * 失败一律回 `{ error }`（与 res.* 同一约定），成功回普通对象。
- */
 export function createMemoryOps(deps: MemoryDeps): MemoryOps {
   const goal = (): string => deps.goalId()
+  const agent = (): string => deps.agentId()
 
-  /** 这条记忆在当前会话里看不看得见 */
-  const visible = (uuid: string): MemoryItem | null => {
+  const visible = (uuid: string): { item: MemoryItem; goalId: string | null } | null => {
     const hit = findMemory(deps.getLatest(), uuid)
     if (!hit) return null
-    if (hit.item.type === 'long') return hit.item
-    return hit.goalId === goal() ? hit.item : null
+    if (hit.item.type === 'public') return { item: hit.item, goalId: null }
+    if (hit.agentId !== agent()) return null
+    if (hit.item.type === 'long') return { item: hit.item, goalId: null }
+    return hit.goalId === goal() ? { item: hit.item, goalId: hit.goalId } : null
   }
 
   return {
     list: (query) => {
       const q = (query ?? {}) as Record<string, unknown>
-      const type = q.type === 'long' || q.type === 'work' ? q.type : undefined
+      const type = q.type === 'public' || q.type === 'long' || q.type === 'work' ? q.type : undefined
       const store = deps.getLatest()
-      const long = type === 'work' ? [] : longMemories(store)
-      const work = type === 'long' ? [] : workMemories(store, goal())
-      const items = [...long, ...work].sort((a, b) => b.updateAt - a.updateAt)
+      const pub = type && type !== 'public' ? [] : publicMemories(store)
+      const long = type && type !== 'long' ? [] : longMemories(store, agent())
+      const work = type && type !== 'work' ? [] : workMemories(store, goal(), agent())
+      const items = [...pub, ...long, ...work].sort((a, b) => b.updateAt - a.updateAt)
       return {
         count: items.length,
+        public: pub.length,
         long: long.length,
         work: work.length,
+        agentId: agent(),
         note:
           items.length === 0
-            ? '还没有记忆。值得跨对话记住的东西（用户的印象与作息 → type:"long"；这个目标发生了什么、要做什么 → type:"work"）用 api.memory.create 存下来。'
-            : '记忆不会自动出现在上下文里：需要时用 api.memory.get(uuid) 读全文。',
+            ? '还没有记忆。跨 agent 共享的知识用 type:"public"；这个 agent 自己的跨目标记忆用 type:"long"；当前目标的过程与待办用 type:"work"。'
+            : '记忆不会自动出现在上下文里；需要时用 api.memory.get(uuid) 读全文。公共记忆所有 agent 可见，个人记忆只有本 agent 可见。',
         items: items.map((m) => memoryView(m, false)),
       }
     },
 
     get: (uuid) => {
       if (!uuid) return { error: '要给出 uuid；先用 api.memory.list() 看有哪些记忆' }
-      const m = visible(uuid)
-      if (!m) return { error: '没有这条记忆（uuid 对不上，或者它属于别的目标）：' + uuid + '。用 api.memory.list() 核对。' }
-      return memoryView(m, true)
+      const hit = visible(uuid)
+      if (!hit) return { error: '没有这条记忆（uuid 对不上，或者它属于别的 agent / 目标）：' + uuid + '。用 api.memory.list() 核对。' }
+      return memoryView(hit.item, true)
     },
 
     create: (payload) => {
@@ -380,29 +414,44 @@ export function createMemoryOps(deps: MemoryDeps): MemoryOps {
       if (!content) {
         return {
           error:
-            'api.memory.create 需要 content（要记住的内容）。写成 api.memory.create({ type, title, keys?, content })。' +
-            'type 只能是 "work"（本目标的工作记忆）或 "long"（跨目标的长期记忆）。',
+            'api.memory.create 需要 content。写成 api.memory.create({ type, title, keys?, content })。' +
+            'type 只能是 "public"（所有 agent 共享）、"long"（本 agent 跨目标）或 "work"（本 agent 当前目标）。',
         }
       }
-      const type: MemoryType = p.type === 'long' ? 'long' : 'work'
+      const type: MemoryType = p.type === 'public' ? 'public' : p.type === 'long' ? 'long' : 'work'
       const goalId = goal()
-      if (type === 'work' && !goalId) return { error: '当前会话没有所属目标，工作记忆无处可放；要跨目标记住请用 type:"long"' }
+      if (type === 'work' && !goalId) return { error: '当前会话没有所属目标，工作记忆无处可放；跨目标请用 type:"long" 或公共记忆 type:"public"' }
       const store = createMemory(
         deps.getLatest(),
-        { type, goalId, title: typeof p.title === 'string' ? p.title : undefined, keys: p.keys, content },
+        {
+          type,
+          agentId: agent(),
+          goalId,
+          title: typeof p.title === 'string' ? p.title : undefined,
+          keys: p.keys,
+          content,
+        },
         typeof p.uuid === 'string' && p.uuid ? p.uuid : undefined,
       )
       deps.set(store)
-      const hit = deps.getLatest().memory
-      const count = type === 'long' ? (hit?.long.length ?? 0) : (hit?.work[goalId]?.length ?? 0)
+      const m = memoryStoreOf(deps.getLatest())
+      const count =
+        type === 'public'
+          ? m.public.length
+          : type === 'long'
+            ? (m.personal[agent()]?.long.length ?? 0)
+            : (m.personal[agent()]?.work[goalId]?.length ?? 0)
       return {
         ok: true,
         type,
+        agentId: agent(),
         count,
         note:
-          type === 'long'
-            ? '已记为长期记忆（跨目标可见，删除要显式确认）。共 ' + count + ' 条。'
-            : '已记为这个目标的工作记忆（只有本目标读得到）。共 ' + count + ' 条。',
+          type === 'public'
+            ? '已记为公共记忆（所有 agent 可见，删除要显式确认）。共 ' + count + ' 条。'
+            : type === 'long'
+              ? '已记为本 agent 的长期记忆（本 agent 所有目标可见，删除要显式确认）。共 ' + count + ' 条。'
+              : '已记为这个 agent 在当前目标的工作记忆（只有本 agent 在当前目标读得到）。共 ' + count + ' 条。',
       }
     },
 
@@ -410,12 +459,13 @@ export function createMemoryOps(deps: MemoryDeps): MemoryOps {
       if (!uuid) return { error: '要给出要更新的 uuid' }
       if (!visible(uuid)) return { error: '没有这条记忆：' + uuid + '。用 api.memory.list() 核对。' }
       const p = (patch ?? {}) as Record<string, unknown>
-      const type = p.type === 'long' || p.type === 'work' ? p.type : undefined
+      const type = p.type === 'public' || p.type === 'long' || p.type === 'work' ? p.type : undefined
       const next = updateMemory(deps.getLatest(), uuid, {
         ...(type ? { type } : {}),
         ...(typeof p.title === 'string' ? { title: p.title } : {}),
         ...(p.keys !== undefined ? { keys: p.keys } : {}),
         ...(typeof p.content === 'string' ? { content: p.content } : {}),
+        agentId: agent(),
         goalId: goal(),
       })
       if (next === deps.getLatest()) return { error: '没有可更新的内容（正文不能为空）' }
@@ -426,18 +476,22 @@ export function createMemoryOps(deps: MemoryDeps): MemoryOps {
     remove: (uuid, opts) => {
       if (!uuid) return { error: '要给出要删除的 uuid' }
       const hit = findMemory(deps.getLatest(), uuid)
-      if (!hit || (hit.item.type === 'work' && hit.goalId !== goal())) {
+      const allowed =
+        hit &&
+        (hit.item.type === 'public' ||
+          (hit.agentId === agent() && (hit.item.type === 'long' || hit.goalId === goal())))
+      if (!hit || !allowed) {
         return { error: '没有这条记忆：' + uuid + '。用 api.memory.list() 核对。' }
       }
-      if (hit.item.type === 'long' && !(opts && opts.confirm === true)) {
+      if (hit.item.type !== 'work' && !(opts && opts.confirm === true)) {
         return {
           error:
-            '长期记忆是跨目标的共同底账，不能随手删。确认要删就再调一次：' +
+            '公共记忆 / 长期记忆是跨对话的底账，不能随手删。确认要删就再调一次：' +
             'api.memory.delete(' + JSON.stringify(uuid) + ', { confirm: true })',
         }
       }
       deps.set(deleteMemory(deps.getLatest(), uuid))
-      return { ok: true, deleted: uuid, type: hit.item.type }
+      return { ok: true, deleted: uuid, type: hit.item.type, agentId: hit.agentId }
     },
   }
 }

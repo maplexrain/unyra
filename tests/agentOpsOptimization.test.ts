@@ -3,13 +3,10 @@ import { analyzeFetchContent } from '../src/learn/webSearch'
 import { makeResource } from '../src/learn/static'
 import { createWorkspaceOps } from '../src/learn/ops/workspace'
 import { buildApi } from '../src/agent/sandbox/api'
-import { DocGNode } from '../src/learn/nodeKinds/doc'
-import { FileGNode } from '../src/learn/nodeKinds/file'
 import { parseWebLinkWithSelector } from '../src/lib/externalLink'
 import { tabKey } from '../src/learn/tabs'
 import { refOwner } from '../src/learn/groups/goals'
 import type { DocNotepadItem } from '../src/learn/types'
-import type { LearnStore } from '../src/learn/types'
 
 describe('Agent 交互与数据抓取优化测试', () => {
   it('1. analyzeFetchContent 能准确提取公式、图片并捕获丢图与断句悬空诊断', () => {
@@ -54,23 +51,17 @@ describe('Agent 交互与数据抓取优化测试', () => {
     const store: any = {
       version: 2,
       goals: [{ id: 'g1', title: '测试目标', question: '问题', rootNodeId: 'n1', createdAt: 1, updatedAt: 1 }],
-      nodes: [
-        {
+      nodes: {
+        n1: {
           id: 'n1',
           goalId: 'g1',
+          kind: 'doc',
           title: '根文档',
-          key: 'gendowen',
-          description: '',
-          docs: { teaching: '' },
-          notes: [],
-          annotations: [],
-          origin: 'ai',
           createdAt: 1,
           updatedAt: 1,
-          status: 'learning',
+          data: { teaching: '', description: '', status: 'learning', annotations: [], origin: 'ai' },
         },
-      ],
-      edges: [],
+      },      edges: [],
       conversations: [],
       exams: [],
     }
@@ -163,78 +154,6 @@ describe('Agent 交互与数据抓取优化测试', () => {
     expect(savedContent).toContain('return document.title')
   })
 
-  it('5. DocGNode.editContent 对 moji:static 资源和 quote 语法进行严格校验并返回 diagnostics', () => {
-    let currentStore: any = {
-      version: 2,
-      goals: [{ id: 'g1', title: '测试目标', question: '问题', rootNodeId: 'n1', createdAt: 1, updatedAt: 1 }],
-      nodes: [
-        {
-          id: 'n1',
-          goalId: 'g1',
-          title: '测试文档',
-          key: 'ceshiwendang',
-          description: '',
-          docs: { teaching: '' },
-          notes: [],
-          annotations: [],
-          origin: 'ai',
-          createdAt: 1,
-          updatedAt: 1,
-          status: 'learning',
-        },
-      ],
-      resources: {
-        g1: [
-          makeResource({
-            uuid: 'res-1111',
-            name: '有效图片',
-            ext: 'png',
-            bytes: 100,
-          }),
-        ],
-      },
-      edges: [],
-      conversations: [],
-      exams: [],
-    }
-
-    const ctx = {
-      store: () => currentStore,
-      commit: (next: LearnStore) => {
-        currentStore = next
-      },
-    }
-
-    const docNode = new DocGNode(ctx as any, 'n1')
-
-    // 写入包含有效与无效静态资源、正常与异常 quote 区间的正文
-    const writeRes = docNode.editContent({
-      title: '测试文档',
-      description: '描述',
-      teaching: `
-# 标题
-这里引用有效资源：![图](moji:static/res-1111)
-这里引用不存在的资源：![丢图](moji:static/res-ghost)
-
-\`\`\`quote
-正常引用
-@workspace/main.py(10-25)
-异常引用（行号倒挂）
-@workspace/main.py(50-20)
-\`\`\`
-`,
-    })
-
-    expect((writeRes as any).ok).toBe(true)
-    expect((writeRes as any).diagnostics).toBeDefined()
-    const diag = (writeRes as any).diagnostics
-    expect(diag.staticResources.valid).toContain('res-1111')
-    expect(diag.staticResources.missing).toContain('res-ghost')
-    expect(diag.quotes.valid).toHaveLength(1)
-    expect(diag.quotes.invalid).toHaveLength(1)
-    expect(diag.warnings.length).toBeGreaterThan(0)
-    expect((writeRes as any).note).toContain('引用校验提示')
-  })
   it('6. parseWebLinkWithSelector 准确解析常规网页、指定元素选择器及特殊选择器前缀', () => {
     // 常规网址无选择器
     const r1 = parseWebLinkWithSelector('https://example.com/article')
@@ -314,64 +233,6 @@ describe('Agent 交互与数据抓取优化测试', () => {
     expect(finalNode.docs.teaching).not.toContain('np-')
   })
 
-  it('8. FileGNode 完整支持 domFilter, pureMode, cachedContent, cachedAt 的读写', () => {
-    let currentStore: any = {
-      version: 2,
-      goals: [{ id: 'g1', title: '测试目标' }],
-      nodes: [],
-      fileNodes: [
-        {
-          id: 'fn-web-1',
-          goalId: 'g1',
-          title: 'MDN 规范',
-          fileKind: 'web',
-          url: 'https://developer.mozilla.org/zh-CN/docs/Web/API',
-          createdAt: 1000,
-          updatedAt: 1000,
-        },
-      ],
-      edges: [],
-    }
-
-    const ctx = {
-      store: () => currentStore,
-      commit: (next: LearnStore) => {
-        currentStore = next
-      },
-    }
-
-    const fileNode = new FileGNode(ctx as any, 'fn-web-1')
-    expect(fileNode.exists()).toBe(true)
-
-    // 初始 content
-    const c0 = fileNode.content as any
-    expect(c0.title).toBe('MDN 规范')
-    expect(c0.fileKind).toBe('web')
-    expect(c0.pureMode).toBe(true)
-    expect(c0.domFilter).toBeUndefined()
-
-    // agent 通过 editContent 设置纯净阅读过滤、缓存
-    const editRes = fileNode.editContent({
-      domFilter: 'article.main-page-content',
-      pureMode: true,
-      cachedContent: 'Web API 是可在浏览器中使用的各种接口...',
-      cachedAt: 5000,
-    })
-    expect((editRes as any).ok).toBe(true)
-
-    // 读取更新后的 content
-    const c1 = fileNode.content as any
-    expect(c1.domFilter).toBe('article.main-page-content')
-    expect(c1.pureMode).toBe(true)
-    expect(c1.cachedContent).toContain('Web API 是可在浏览器中使用的各种接口')
-    expect(c1.cachedAt).toBe(5000)
-
-    // 关闭纯净阅读
-    fileNode.editContent({ pureMode: false })
-    const c2 = fileNode.content as any
-    expect(c2.pureMode).toBe(false)
-  })
-
   it('9. 网页文件节点单例 tabKey 格式与跟随目标组挂载卸载 refOwner 验证', () => {
     // 网页文件节点的 tabKey 必须以 w:fn: 为前缀并绑定文件节点 id，保证单例
     const webRef = {
@@ -438,3 +299,4 @@ describe('Agent 交互与数据抓取优化测试', () => {
     expect(savedContent).toBe(mockMarkdownResult)
   })
 })
+

@@ -1,5 +1,5 @@
 import type { KnowledgeNode, LearnStore, MasteryStatus } from './types'
-import { nodeById, pathToRoot } from './graph'
+import { nodeById, nodesOf } from './v4/view'
 
 /**
  * 「最近打开」：把**跨类型**的最近动作并成一条列表（左侧栏那个区用它）。
@@ -48,7 +48,7 @@ export function recentOpens(store: LearnStore, limit = RECENT_LIMIT): RecentOpen
    * 于是「先排后补」与「先补后排」逐字段相同，少的只是那些根本显示不到的节点的计算。
    */
   const pending: Array<{ open: RecentOpen; node: KnowledgeNode | null }> = []
-  for (const node of store.nodes) {
+  for (const node of nodesOf(store)) {
     const at = node.lastStudiedAt ?? 0
     // 没打开过的（只有 AI 建出来的那种）不进这个列表：它回答的是「我最近在学什么」
     if (!at) continue
@@ -82,14 +82,18 @@ export function recentOpens(store: LearnStore, limit = RECENT_LIMIT): RecentOpen
   return top.map(({ open }) => open)
 }
 
-/** 从根到本节点的标题链（含自己）：列表里那一行悬停时给人看 */
+/** 从最顶层到本节点的标题链（含自己）：列表里那一行悬停时给人看 */
 function trail(store: LearnStore, node: KnowledgeNode, title: string): string {
-  const goal = store.goals.find((g) => g.id === node.goalId)
-  const chain = goal ? pathToRoot(store, goal.rootNodeId, node.id) : null
-  const titles = (chain ?? [])
-    .slice(0, -1)
-    .map((id) => nodeById(store, id)?.title)
-    .filter((t): t is string => !!t)
+  const chain: string[] = []
+  const seen = new Set<string>()
+  let cur: KnowledgeNode | undefined = node
+  while (cur && !seen.has(cur.id)) {
+    seen.add(cur.id)
+    chain.unshift(cur.title)
+    const parentId = store.edges.find((e) => e.to === cur!.id)?.from
+    cur = parentId ? nodeById(store, parentId) : undefined
+  }
+  const titles = chain.slice(0, -1)
   return [...titles, title].join(' / ')
 }
 

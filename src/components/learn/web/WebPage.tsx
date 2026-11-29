@@ -6,7 +6,8 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import type { WebviewTag } from 'electron'
-import type { FileNodeEntity, WebTabMeta } from '../../../learn/types'
+import type { WebTabMeta } from '../../../learn/types'
+import type { NodeRecord } from '../../../learn/v4/types'
 import type { WebTab } from './WebTabLayer'
 import { buildApplyPureModeScript } from '../../../learn/web/guestPureMode'
 import { buildJumpToElementScript } from '../../../learn/web/guestJump'
@@ -39,7 +40,7 @@ export default function WebPage({
   m: WebTabMeta | undefined
   onMeta: (tabId: string, patch: Partial<WebTabMeta>) => void
   onCommitUrl: (tabId: string, url: string) => void
-  fileNode?: FileNodeEntity
+  fileNode?: NodeRecord<'file'>
   onAutoCache?: (
     nodeId: string,
     patch: { domFilter?: string; whitelist?: string[]; blacklist?: string[]; pureMode?: boolean; cachedContent?: string; cachedAt?: number; title?: string },
@@ -71,9 +72,9 @@ export default function WebPage({
       onMeta(id, { loading: false, ...navState() })
 
       // 1. 纯净模式与 DOM 过滤（黑白名单）
-      const pureEnabled = fileNode ? (fileNode.pureMode !== false) : (m?.pureMode ?? false)
-      const whitelist = fileNode?.whitelist ?? m?.whitelist ?? (fileNode?.domFilter ? [fileNode.domFilter] : (m?.domFilter ? [m.domFilter] : []))
-      const blacklist = fileNode?.blacklist ?? m?.blacklist ?? []
+      const pureEnabled = fileNode ? (fileNode.data.pureMode !== false) : (m?.pureMode ?? false)
+      const whitelist = fileNode?.data.whitelist ?? m?.whitelist ?? (fileNode?.data.domFilter ? [fileNode.data.domFilter] : (m?.domFilter ? [m.domFilter] : []))
+      const blacklist = fileNode?.data.blacklist ?? m?.blacklist ?? []
       if (pureEnabled) {
         void wv.executeJavaScript(buildApplyPureModeScript({ whitelist, blacklist }, true))
       }
@@ -117,7 +118,7 @@ export default function WebPage({
         onMeta(id, { title })
         const currentUrl = m?.url || tab.ref.url
         if (currentUrl) updateWebHistoryMeta(currentUrl, { title })
-        if (fileNode && !fileNode.titleCustomized) {
+        if (fileNode && !fileNode.data.titleCustomized) {
           onAutoCache?.(fileNode.id, { title })
         }
       }

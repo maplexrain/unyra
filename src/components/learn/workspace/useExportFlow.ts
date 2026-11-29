@@ -65,7 +65,7 @@ export function useExportFlow(deps: ExportFlowDeps) {
       if (rel) lines.push(rel)
     } else if (docNode) lines.push(nodePathOf(store, docNode.goalId, docNode.id))
     if (activeTab?.ref.kind === 'super') {
-      lines.push(t('超级文档「{0}」', activeTab.ref.name))
+      lines.push(t('超级文档「{0}」', superDoc?.name ?? ''))
       if (superDoc?.html.length) lines.push(t('{0} 字符', superDoc.html.length))
     } else if (docSource) {
       lines.push(docSource.kind === 'note' ? t('笔记「{0}」', docSource.note ?? '') : t('教学文档'))

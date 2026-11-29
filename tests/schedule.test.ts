@@ -11,7 +11,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { emptyLearnStore } from '../src/learn/store/empty'
-import { buildState } from '../src/learn/files/state'
+import { buildState } from '../src/learn/store/stateFile'
 import { normalizeLearnStore } from '../src/learn/store/normalize'
 import {
   SCHEDULE_DUE_GRACE_MS,
@@ -267,7 +267,7 @@ describe('持久化：整块跟着 state.json 走', () => {
     const { store: s1 } = seed(NOW + 30 * MIN)
     const state = buildState(s1) as { schedule?: unknown }
     expect(state.schedule).toBeTruthy()
-    const back = normalizeLearnStore({ ...emptyLearnStore(), ...state, nodes: [] })
+    const back = normalizeLearnStore({ ...emptyLearnStore(), ...state, nodes: {} })
     expect(back?.schedule?.items).toHaveLength(1)
     expect(back?.schedule?.items[0].title).toBe('复习夹逼定理')
   })
@@ -384,3 +384,4 @@ describe('空库形状', () => {
     expect(dayStartOf(dayKeyOf(NOW))).toBeLessThanOrEqual(NOW)
   })
 })
+

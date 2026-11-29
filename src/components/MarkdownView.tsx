@@ -27,7 +27,7 @@ import { headingJumpTarget, headingSlug, headingsOf } from '../lib/outline'
 import { smoothScrollTo } from '../lib/smoothScroll'
 import { hydrateRenderPlugins } from '../lib/renderPlugins'
 import { hydrateStaticFiles } from '../lib/staticView'
-import { normalizeKey } from '../learn/graph'
+import { normalizeKey } from '../learn/v4/view'
 
 interface Props {
   /** renderNote / renderInline 产出的 HTML */

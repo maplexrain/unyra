@@ -19,10 +19,10 @@ export const EXECUTE_BASE_GUIDE = `核心执行工具是 execute(description, bo
 - 长中文 / 多行 / README 用模板字符串或 String.raw；含 LaTeX 的正文必须 String.raw，禁止用引号数组拼行。
 - 不要把大段正文或完整源码 return；先写工作区或 api.tmp，再按行号引用。`
 
-/** 先查再用（help 三级 + 节点对象 help + 冒烟调用） */
+/** 先查再用（help 三级 + 节点类型 help + 冒烟调用） */
 export const SEEK_HELP_GUIDE = `**先查再用**
 - 速查只给签名与一句话作用；参数、返回或示例拿不准时先查：api.<组>.__help() → api.<组>.<api>.__help() → api.__help()。
-- 持有 api.node 时，n.help() 随节点状态动态变化，动手前必看。
+- 节点只有 8 条扁平通道：api.node.get 拿内容前、api.node.update 写内容前，先用 api.node.help(kind) 看该类型的字段与拓扑（允许的子类型、上级上限都在里面）。
 - 不臆造 api 名或参数；拿不准先发一个极小冒烟调用，别让参数错中断整批。`
 
 /**

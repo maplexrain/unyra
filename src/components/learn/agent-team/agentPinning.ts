@@ -2,8 +2,8 @@
  * 智能体置顶管理与按最近回复时间排序逻辑（agentPinning）
  *
  * 核心规则：
- * 1. 经理龟（dispatcher）为团队任务入口，【默认置顶且不可撤销】。
- * 2. 用户可自由置顶 / 取消置顶其他声部（导师、出卷、设计、调研、维修）。
+ * 1. 不预设默认置顶：任何声部（包括经理龟）都只在用户手动置顶后进入置顶区。
+ * 2. 用户可自由置顶 / 取消置顶所有声部。
  * 3. 排序策略：
  *    - 置顶项始终在非置顶项之前；
  *    - 置顶区内部与非置顶区内部，均按【最近回复/更新时间戳降序】排列（最近活跃在前）；
@@ -13,19 +13,20 @@
 import { AGENT_ROSTER_ORDER } from './agentRoster'
 import type { AgentTeamMode } from './conversationList'
 
-const PINNED_STORAGE_KEY = 'moji:agent-team:pinned'
+// v2：旧键里带着「经理龟默认置顶」的历史值，换键后不再把它当成用户偏好继承。
+const PINNED_STORAGE_KEY = 'moji:agent-team:pinned:v2'
 
-/** 默认置顶且不可撤销的声部 */
-export const LOCKED_PINNED_AGENTS: readonly AgentTeamMode[] = ['dispatcher']
+/** 历史接口保留：当前没有任何「不可撤销置顶」的声部 */
+export const LOCKED_PINNED_AGENTS: readonly AgentTeamMode[] = []
 
-/** 检查某个声部是否为不可撤销置顶 */
-export function isPinLocked(agentId: AgentTeamMode): boolean {
-  return LOCKED_PINNED_AGENTS.includes(agentId)
+/** 检查某个声部是否为不可撤销置顶（当前恒为 false） */
+export function isPinLocked(_agentId: AgentTeamMode): boolean {
+  return false
 }
 
-/** 从持久化存储读取当前置顶声部集合（锁定项恒在场） */
+/** 从持久化存储读取当前置顶声部集合（默认空，全部由用户决定） */
 export function loadPinnedAgents(): Set<AgentTeamMode> {
-  const set = new Set<AgentTeamMode>(LOCKED_PINNED_AGENTS)
+  const set = new Set<AgentTeamMode>()
   try {
     const raw = localStorage.getItem(PINNED_STORAGE_KEY)
     if (raw) {
@@ -54,13 +55,11 @@ export function savePinnedAgents(pinned: Set<AgentTeamMode>): void {
   }
 }
 
-/** 切换某个声部的置顶状态（如果为锁定声部则不作任何改变） */
+/** 切换某个声部的置顶状态 */
 export function toggleAgentPin(
   current: Set<AgentTeamMode>,
   agentId: AgentTeamMode,
 ): Set<AgentTeamMode> {
-  if (isPinLocked(agentId)) return current
-
   const next = new Set<AgentTeamMode>(current)
   if (next.has(agentId)) {
     next.delete(agentId)

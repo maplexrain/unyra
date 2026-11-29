@@ -30,8 +30,8 @@ export async function workspaceTests(): Promise<void> {
       w.content.slice(0, 260),
     )
     ok(
-      [...h.ws.keys()].join() === 'docs/微积分/极限/workspace/数据/实验.csv',
-      '文件真的落在节点目录的 workspace/ 下（docs/<目标>/<节点>/workspace/）',
+      [...h.ws.keys()].join() === 'goals/g1/workspaces/n2/数据/实验.csv',
+      '文件真的落在节点工作区（goals/<goalId>/workspaces/<nodeId>/）',
       [...h.ws.keys()],
     )
 
@@ -133,12 +133,12 @@ export async function workspaceTests(): Promise<void> {
   {
     const h = harness(baseStore(), childId)
     await h.run("((api)=>{ return await api.workspace.write({ path: '待删.txt', content: 'hello' }) })")
-    ok(h.ws.has('docs/微积分/极限/workspace/待删.txt'), '准备删除文件已写入')
+    ok(h.ws.has('goals/g1/workspaces/n2/待删.txt'), '准备删除文件已写入')
     const delRes = await h.run("((api)=>{ return await api.workspace.delete('待删.txt') })")
     ok(delRes.ok && !h.ws.has('docs/微积分/极限/workspace/待删.txt'), 'workspace.delete 成功删除文件')
 
     await h.run("((api)=>{ return await api.workspace.write({ path: '原名.txt', content: 'abc' }) })")
     const moveRes = await h.run("((api)=>{ return await api.workspace.move('原名.txt', '新名.txt') })")
-    ok(moveRes.ok && h.ws.has('docs/微积分/极限/workspace/新名.txt') && !h.ws.has('docs/微积分/极限/workspace/原名.txt'), 'workspace.move 成功重命名文件')
+    ok(moveRes.ok && h.ws.has('goals/g1/workspaces/n2/新名.txt') && !h.ws.has('goals/g1/workspaces/n2/原名.txt'), 'workspace.move 成功重命名文件')
   }
 }

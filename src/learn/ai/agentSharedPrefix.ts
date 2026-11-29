@@ -50,7 +50,7 @@ export const ALL_AGENTS_COMMON_PREFIX = promptBlock('agent_common', AGENT_COMMON
 /**
  * 角色层共同前缀全文（P0）：所有 role 的系统提示词都以它开头（逐字节一致）。
  * 块序：全员通用前缀 → 对外协作 → 通道 → compact 会话压缩规程。
- * P0 之后只紧跟**固定组 API 速查**（所有 role 逐字节一致），再往后是身份定位与分工；
+ * P0 之后只紧跟**固定工具速查**（所有 role 逐字节一致），再往后是身份定位与分工；
  * 领域 API、排版、语法、工作流规程只进 work 提示词，不再进 role（固定联网面 web / fetch 除外）。
  */
 export const SHARED_AGENT_PREFIX = [

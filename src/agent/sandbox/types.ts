@@ -10,7 +10,7 @@
  * `export { ... } from`——调用方从 './sandbox/types' 引用名字的写法一行都不用改。
  */
 export type { SandboxDocKind } from './refs'
-export type { NodeOps } from './nodeObject'
+export type { V4NodeHost, DocSlotKind } from '../../learn/v4/nodeHost'
 
 /* ---------- 传输核心（SandboxCall / SandboxRequest / SandboxReply / ExecuteTool） ---------- */
 export type { SandboxCall, SandboxRequest, SandboxReply, ExecuteTool } from './types/core'
@@ -113,3 +113,4 @@ export type {
 export type { McpOps } from './types/mcp'
 export type { VideoEpisodeInfo, VideoInfoResult, VideoOps } from './types/video'
 export type { ProjectTreeEntry, ProjectOps } from './types/project'
+

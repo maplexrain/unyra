@@ -31,20 +31,22 @@ describe('agentPinning 置顶与排序机制', () => {
     localStorage.clear()
   })
 
-  it('经理龟默认置顶且不可撤销；聊天龟已从名册移除', () => {
+  it('经理龟不再默认置顶，任何声部都可由用户自由置顶/取消；聊天龟已从名册移除', () => {
     expect(isPinLocked('free')).toBe(false)
-    expect(isPinLocked('dispatcher')).toBe(true)
+    expect(isPinLocked('dispatcher')).toBe(false)
     expect(isPinLocked('tutor')).toBe(false)
     expect(isPinLocked('examiner')).toBe(false)
 
-    // 初始加载只包含默认锁定的经理龟
+    // 初始加载没有任何预设置顶
     const initial = loadPinnedAgents()
     expect(initial.has('free')).toBe(false)
-    expect(initial.has('dispatcher')).toBe(true)
+    expect(initial.has('dispatcher')).toBe(false)
 
-    // 尝试取消置顶 dispatcher，集合保持不变
-    const afterDispatcher = toggleAgentPin(initial, 'dispatcher')
-    expect(afterDispatcher.has('dispatcher')).toBe(true)
+    // 经理龟也可以像其他声部一样被置顶 / 取消
+    const pinned = toggleAgentPin(initial, 'dispatcher')
+    expect(pinned.has('dispatcher')).toBe(true)
+    const unpinned = toggleAgentPin(pinned, 'dispatcher')
+    expect(unpinned.has('dispatcher')).toBe(false)
   })
 
   it('其他声部可以自由置顶与取消置顶，并持久化', () => {
@@ -59,7 +61,7 @@ describe('agentPinning 置顶与排序机制', () => {
     const reloaded = loadPinnedAgents()
     expect(reloaded.has('tutor')).toBe(true)
     expect(reloaded.has('free')).toBe(false)
-    expect(reloaded.has('dispatcher')).toBe(true)
+    expect(reloaded.has('dispatcher')).toBe(false)
 
     // 取消置顶 tutor
     pinned = toggleAgentPin(pinned, 'tutor')
@@ -117,7 +119,7 @@ describe('提示词分段与共同提示词独立性', () => {
   it('角色段只写自己的身份，不复述团队排行或名册', () => {
     expect(buildDispatcherSystem()).not.toContain('龟门')
     expect(buildTeacherSystem()).not.toContain('导师龟是二弟/老二')
-    expect(buildTeacherSystem()).toContain('silent: true')
+    expect(buildTeacherSystem()).toContain('silent:true')
     expect(buildTeacherSystem()).toContain('api.agent.list()')
   })
 

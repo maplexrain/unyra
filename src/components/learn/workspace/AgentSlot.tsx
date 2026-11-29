@@ -8,8 +8,11 @@ import {
   ensureFreeConversation,
   freeConversationById,
 } from '../../../learn/freeChat'
-import { conversationById, deleteMessage, nodeById, resolveDisplayedConversation, updateMessageText } from '../../../learn/graph'
+import { conversationById, deleteMessage, nodeById, resolveDisplayedConversation, updateMessageText } from '../../../learn/v4/view'
+import { getNodesByGoal } from '../../../learn/v4/selectors'
 import { resetPrefixGate } from '../../../agent/prefixGate'
+import { setAgentViewMode } from '../../agent/agentViewMode'
+import { useOpenWorkMindTarget } from './useOpenWorkMind'
 import { saveAgentSettings } from '../../../agent/settings'
 import {
   agentTeamTabIdOf,
@@ -55,9 +58,9 @@ import { setGroupName } from '../../../learn/groupChat'
 import { useGroupChatBridge } from './useGroupChatBridge'
 import { groupAgentsOf, groupPreviewOf } from './groupAgentRoster'
 import { useGroupMentionOpen } from './useGroupMentionOpen'
+import { latestAgentVoiceActivity } from './agentVoiceActivity'
 import { AGENT_ROSTER_META, AGENT_ROSTER_ORDER, type AgentVoiceStats } from '../agent-team/agentRoster'
 import { AgentAvatarGlyph } from '../agent-team/AgentAvatarGlyph'
-import { listWorkflowRows, type WorkflowRow } from '../../../learn/workflows'
 import {
   conversationTimeOf,
   lastMessagePreview,
@@ -70,7 +73,6 @@ import { t } from '../../../i18n'
 export type { AgentSlotDeps } from './agentSlotDeps'
 
 const EMPTY_CONVERSATIONS: Conversation[] = []
-const EMPTY_WF_ROWS: WorkflowRow[] = []
 const EMPTY_WORK_RUNS: Array<{ conversationId: string; workId: string; runId: string; ts: number; parts: AgentPart[] }> = []
 
 /**
@@ -159,6 +161,8 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
   const [groupOpen, setGroupOpen] = useGroupDefaultOpen(activeAgentTab, activeAgentTabId)
   /** 全局 @ 推送带过来的消息 id：群聊页打开后滚到这一条并闪一下 */
   const [groupFocusMessageId, setGroupFocusMessageId] = useState<string | null>(null)
+  /** 从聊天气泡里点 work 状态块后，要落到哪段会话的哪条 work（mind 列表用） */
+  const [mindFocus, setMindFocus] = useState<{ workId: string; conversationId: string } | null>(null)
 
   const tutorGoalId = useMemo(() => {
     if (tabGoalId) return tabGoalId
@@ -169,10 +173,7 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
     return store.activeGoalId ?? null
   }, [tabGoalId, activeAgentTab, store])
 
-  /**
-   * 群聊正文里 `[标题](work: id)` 的解析源：一个目标下所有 role 的 work 会话
-   * 与它们的实时轮次都在这里汇合（群消息可能引用任意一位成员的 work）。
-   */
+  /** 群聊正文里 `[标题](work: id)` 的解析源：目标下所有 role 的 work 与实时轮次都在这里汇合。 */
   const groupWorkSource = useMemo(
     () => workInlineSourceOf(store.conversations, workRunsAll, tutorGoalId),
     [tutorGoalId, store.conversations, workRunsAll],
@@ -182,7 +183,7 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
   const goalTitleOf = (goalId: string): string => {
     const goal = store.goals.find((g) => g.id === goalId)
     if (!goal) return ''
-    return nodeById(store, goal.rootNodeId)?.title || goal.title || goal.question || t('未命名目标')
+    return goal.title || goal.question || nodeById(store, goal.rootNodeId)?.title || t('未命名目标')
   }
 
   const activeGoalTitle = tutorGoalId ? goalTitleOf(tutorGoalId) : null
@@ -249,18 +250,12 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
     return null
   }, [activeAgentTab, store, sortedGoalChats, tabGoalId])
 
-  /**
-   * 眼前这段对话属于哪位声部（mode 的 goal 侧取值）：goal 页签指向的会话本身就是身份
-   * （Conversation.voice）。子代理页签的 activeTutorConvId 是父会话（导师），天然正确。
-   */
+  /** 眼前这段对话属于哪位声部（goal 页签指向的会话本身就是身份）。 */
   const activeVoice: AgentTeamMode = roleOfConversation(
     conversationById(store, activeTutorConvId ?? ''),
   ) as AgentTeamMode
 
-  /**
-   * 选中了还没有会话的声部（空白页态）：只在它真的还没有会话时生效——工作流 / 委托
-   * 给它落的会话一出现，这里就自然让位回正常派生（渲染期自证清白，见 emptyVoiceMode）。
-   */
+  /** 选中了还没有会话的声部（空白页态）：工作流 / 委托落会话后自动让位。 */
   const emptyVoiceActive: AgentTeamMode | null =
     emptyVoiceMode && tutorGoalId && voiceChatsOf(emptyVoiceMode).length === 0 ? emptyVoiceMode : null
 
@@ -289,10 +284,7 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
     }
   }, [activeAgentTab, store, tabGoalId])
 
-  /**
-   * 各 role 的近况统计（左栏联系人卡片的运行点 / 表单点 / 预览 / 时间 / 未读数）。
-   * 作用域与旧的 tutor 口径一致：固定目标页签只看该目标；全局看 store 全部（按 role 过滤）。
-   */
+  /** 各 role 的近况统计：固定目标只看该目标，全局看按 role 过滤后的全部。 */
   const readRevision = useChatReadRevision()
   const voiceStats = useMemo(() => {
     const out: Partial<Record<AgentTeamMode, AgentVoiceStats>> = {}
@@ -301,6 +293,13 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
         ? (goalConversationsByGoal.get(tabGoalId)?.[voice] ?? EMPTY_CONVERSATIONS)
         : store.conversations.filter((c) => roleOfConversation(c) === voice)
       const latest = list[0]
+      const activity = latestAgentVoiceActivity({
+        conversations: list,
+        workRuns: workRunsAll,
+        streams: agent.streams,
+        running: agent.runningByConversation,
+      })
+      const latestTime = latest ? conversationTimeOf(latest) : 0
       const unread = list.reduce((n, c) => {
         const messages = (c.channels ?? []).filter((m) => m.kind === 'user')
         return n + unreadAgentRepliesAfter(messages, chatReadMark(`role:${c.id}:chat`))
@@ -313,14 +312,15 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
         ),
         hasAsk: list.some((c) => Boolean(agent.pendingAskByConv[c.id])),
         preview: lastMessagePreview(latest),
-        lastTime: latest ? conversationTimeOf(latest) : 0,
+        activity: activity ?? undefined,
+        lastTime: Math.max(latestTime, activity?.at ?? 0),
         count: list.length,
         unread,
       }
     }
     return out
     // agent.* 的三张表是状态槽（引用随运行变化），一并列进来
-  }, [tabGoalId, store.conversations, agent.runningByConversation, agent.pendingAskByConv, workRunsAll, goalConversationsByGoal, readRevision])
+  }, [tabGoalId, store.conversations, agent.runningByConversation, agent.pendingAskByConv, agent.streams, workRunsAll, goalConversationsByGoal, readRevision])
 
   const scheduleFocus = () => {
     window.setTimeout(() => focusAgentInput(), 30)
@@ -422,6 +422,22 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
     handleSelectMode(agentId)
     scheduleFocus()
   }
+
+  /** 聊天气泡里的 work 状态块 → 对应 role 的 mind 列表（只由活动 AgentSlot 接住）。 */
+  useOpenWorkMindTarget(tabActive, (target) => {
+    const conv = conversationById(store, target.conversationId)
+    if (!conv?.goalId) return
+    if (tabGoalId && conv.goalId !== tabGoalId) return
+    setGroupOpen(false)
+    setSettingsAgent(null)
+    setEmptyVoiceMode(null)
+    setEmptyTutorMode(false)
+    if (tutorGoalId !== conv.goalId) selectTutorGoal(conv.goalId)
+    selectConversationIn({ kind: 'goal', goalId: conv.goalId, conversationId: conv.id }, conv.id)
+    setMindFocus({ workId: target.workId, conversationId: conv.id })
+    setAgentViewMode('mind')
+    scheduleFocus()
+  })
 
   /** 各声部的显示名（profile 覆盖后的）：roster 卡片与空态标题共用这一份 */
   const agentNames = useMemo(
@@ -551,7 +567,7 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
     const nodeId = goalId
       ? (goalFocusByGoal.get(goalId) ??
           (store.goals.find((g) => g.id === goalId)?.rootNodeId ||
-            store.nodes.find((n) => n.goalId === goalId)?.id ||
+            getNodesByGoal(store, goalId)[0]?.id ||
             null))
       : null
     const conv = isWork ? workConv : convId ? (conversationById(store, convId) ?? null) : null
@@ -674,7 +690,7 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
           .filter((r) => r.conversationId === convId)
           .map(({ workId, runId, ts, parts }) => ({ workId, runId, ts, parts })),
       },
-      viewWorkId: work?.id ?? null,
+      viewWorkId: work?.id ?? (mindFocus && mindFocus.conversationId === conv?.id ? mindFocus.workId : null),
       onStopWork: (wid: string) => {
         if (convId) agent.stopWork(wid, convId)
       },
@@ -789,7 +805,6 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
               onToast(t('已恢复默认设置'))
             }}
             onClose={() => setSettingsAgent(null)}
-            flowRows={settingsAgent === 'tutor' ? listWorkflowRows(store, tutorGoalId) : EMPTY_WF_ROWS}
             promptFiles={agentSettings.promptFiles}
             onPromptFilesChange={(next) => saveAgentSettings({ ...agentSettings, promptFiles: next })}
             onOpenPromptFile={(file) => openPromptFileTab(openTab, onToast, settingsAgent, file)}

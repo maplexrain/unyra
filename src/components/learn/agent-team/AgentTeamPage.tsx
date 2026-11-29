@@ -1,7 +1,7 @@
 /**
  * 智能体团队页签（AgentPanel 的 Tab 页宿主）
  *
- * 直接承载原版 AgentSlot（页签条 + 保活 AgentTabPane），替代原本的右侧栏，
+ * 直接承载原版 AgentSlot（页签条 + 保活 AgentTabPane），
  * 所有工作流、快速提问与单导师对话统一收口于此。
  */
 

@@ -167,51 +167,8 @@ function makeApi() {
     api.design.componet = api.design.component
   }
   api.ui = attachGroupHelp(api.ui || {}, 'ui')
-  /**
-   * api.node.get(uuid)：节点对象门面。get 回 manifest（身份 + 关系快照），这里包成真对象：
-   * content 是异步 getter（await n.content 每次取最新）；editContent / help / connect /
-   * disconnect 走 node.invoke 通道（宿主记账、失败进清单）；connect / disconnect 的
-   * 节点对象参数在发送前折成 uuid。与进程内门面（sandbox/nodeObject 的 attachNodeFacade）
-   * 行为必须一致。
-   */
-  if (api.node && typeof api.node.get === 'function' && typeof api.node.invoke === 'function') {
-    const channel = api.node
-    // 先把宿主侧原始 get 摘下来再替换：channel 就是 api.node 本体，替换之后
-    // channel.get 解析到的是包装器自己——每次 node.get 都无限递归（栈溢出）。
-    // 与进程内门面（sandbox/nodeObject 的 attachNodeFacade）同一个坑，同一份教训。
-    const rawGet = channel.get.bind(channel)
-    const toWire = (args) =>
-      args.map((a) => (a && typeof a === 'object' && typeof a.uuid === 'string' && a.__node === true ? a.uuid : a))
-    const wrapManifest = (m) => {
-      const obj = { uuid: m.uuid, kind: m.kind, title: m.title, relations: m.relations, __node: true }
-      Object.defineProperty(obj, 'content', {
-        get: () => channel.invoke(m.uuid, 'content', []),
-        enumerable: true,
-      })
-      for (const name of ['editContent', 'help', 'connect', 'disconnect', 'getPortData']) {
-        obj[name] = (...args) =>
-          channel.invoke(m.uuid, name, toWire(args)).then((v) => (v && v.object === true ? wrapManifest(v) : v))
-      }
-      return obj
-    }
-    const wrapError = (errObj) => {
-      const err = errObj && errObj.error ? String(errObj.error) : '获取节点失败'
-      return {
-        ok: false,
-        error: err,
-        __node: true,
-        get content() {
-          return Promise.resolve({ ok: false, error: err })
-        },
-        editContent: async () => ({ ok: false, error: err }),
-        help: async () => ({ ok: false, error: err }),
-        connect: async () => ({ ok: false, error: err }),
-        disconnect: async () => ({ ok: false, error: err }),
-        getPortData: async () => ({ ok: false, error: err }),
-      }
-    }
-    api.node.get = (uuid) => Promise.resolve(rawGet(uuid)).then((v) => (v && v.object === true ? wrapManifest(v) : wrapError(v)))
-  }
+  /* api.node 已改为 8 条扁平值通道（list/get/create/update/delete/link/unlink/help）：
+     回执是纯 JSON，不需要也不允许再包一层对象门面（wrapManifest / node.invoke 已删除）。 */
   /**
    * api.ui.dom(fn)：宿主先建一个「会话」，回调拿到的是一层**门面**（facade）——
    * 它的每个方法都回到宿主去操作文档区根元素。只暴露选择器级别的读写与点击，
@@ -258,13 +215,13 @@ function makeApi() {
  * 只会把模型的纠错路径也带偏（api.memory 是正式 api，绝不能出现在这张表里）。
  */
 const DEPRECATED_HINTS = {
-  docs: '没有 api.docs 这一组：读写内容先 api.node.get(uuid) 取节点对象，await n.content 读、n.editContent(...) 写（先 await n.help() 看这个节点怎么说）。',
-  description: 'api.description 已退役：改描述走节点对象 const c = await n.content; c.description = 新描述; await n.editContent(c)。',
-  review: '没有 api.review：复习计划写进大纲节点（api.node.get("o:"+文档uuid) 后 editContent），学习状态用 api.state.*。',
+  docs: '没有 api.docs 这一组：读正文用 api.node.get(uuid) 的 data.teaching，写用 api.node.update(uuid, { data: { teaching } })。',
+  description: 'api.description 已退役：改描述用 api.node.update(uuid, { data: { description } })。',
+  review: '没有 api.review：复习计划写进大纲节点（api.node.list({ kind: \'outline\' }) 找 id 后 api.node.update），学习状态用 api.state.*。',
   retrieval: '没有 api.retrieval：联网检索请用 api.web.search。',
-  note: '没有 api.note 这一组：笔记是节点——api.node.list() 查 uuid，api.node.get(uuid) 后 editContent({ text })。',
+  note: '没有 api.note 这一组：笔记是节点——api.node.list({ kind: \'note\' }) 查 id，api.node.create / update 读写 content。',
   stats: 'api.stats 不存在：阅读事实用 api.reading.*，注意力用 api.attention.get。',
-  mind: 'api.mind 不存在：知识结构用 api.node.list() / api.node.get(uuid)，记忆用 api.memory.*。',
+  mind: 'api.mind 不存在：知识结构用 api.node.list({ kind: \'outline\' }) / api.node.get(id)，记忆用 api.memory.*。',
   checkin: 'api.checkin 不存在：没有打卡数据这一组。',
   plot: 'api.plot 不存在：图像请写进教学文档（```plot 围栏），静态素材用 api.res.*。',
   methods: 'api.methods 不存在：方法调用请用 api.method.call(name, ...args)。',

@@ -17,7 +17,8 @@ describe('路径分类', () => {
     expect(classifyDataPath('docs/微积分/极限/exams/ex_1.json')).toMatchObject({ kind: 'app-data', api: 'node' })
     expect(classifyDataPath('docs/微积分/极限/superdocs/夹逼.html')).toMatchObject({ kind: 'app-data', api: 'node' })
     expect(classifyDataPath('docs/微积分/tmp.json')).toMatchObject({ kind: 'app-data', api: 'tmp' })
-    expect(classifyDataPath('docs/微积分/workflow.json')).toMatchObject({ kind: 'app-data', api: 'wf' })
+    expect(classifyDataPath('docs/微积分/workflow.json')).toMatchObject({ kind: 'app-data' })
+    expect(classifyDataPath('docs/微积分/workflow.json')).not.toHaveProperty('api')
     expect(classifyDataPath('docs/微积分/method.json')).toMatchObject({ kind: 'app-data', api: 'method' })
     expect(classifyDataPath('docs/微积分/reading.json')).toMatchObject({ kind: 'app-data' })
   })
@@ -25,8 +26,20 @@ describe('路径分类', () => {
   it('workspace / static / skills 是 files 的自留地', () => {
     expect(classifyDataPath('docs/微积分/极限/workspace/main.py')).toMatchObject({ kind: 'workspace' })
     expect(classifyDataPath('docs/微积分/极限/workspace')).toMatchObject({ kind: 'workspace' })
+    expect(classifyDataPath('goals/g1/workspaces/n1/main.py')).toMatchObject({ kind: 'workspace' })
+    expect(classifyDataPath('goals/g1/workspaces/n1')).toMatchObject({ kind: 'workspace' })
     expect(classifyDataPath('docs/微积分/static/a1b2.png')).toMatchObject({ kind: 'static' })
     expect(classifyDataPath('skills/pdf/scripts/extract.py')).toMatchObject({ kind: 'skills' })
+  })
+
+  it('goals/ 的节点文件、清单与目标附属文件都是应用数据', () => {
+    expect(classifyDataPath('goals/g1/nodes/n1.json')).toMatchObject({ kind: 'app-data', api: 'node' })
+    expect(classifyDataPath('goals/g1/manifest.json')).toMatchObject({ kind: 'app-data', api: 'node' })
+    expect(classifyDataPath('goals/g1/chat.json')).toMatchObject({ kind: 'app-data' })
+    expect(classifyDataPath('goals/g1/tmp.json')).toMatchObject({ kind: 'app-data', api: 'tmp' })
+    expect(classifyDataPath('goals/g1/workflow.json')).toMatchObject({ kind: 'app-data' })
+    expect(classifyDataPath('goals/g1/workflow.json')).not.toHaveProperty('api')
+    expect(classifyDataPath('goals/g1/images/a.png')).toMatchObject({ kind: 'static' })
   })
 
   it('用户配置与界面状态是应用数据，且多数没有 api 出口', () => {
@@ -59,8 +72,11 @@ describe('files.* 准入', () => {
 
   it('workspace / static / skills / 外部路径放行', () => {
     expect(filesAccessError('docs/微积分/极限/workspace/main.py', 'write')).toBeNull()
+    expect(filesAccessError('goals/g1/workspaces/n1/main.py', 'write')).toBeNull()
+    expect(filesAccessError('goals/g1/static/a1b2.png', 'read')).toBeNull()
     expect(filesAccessError('docs/微积分/static/a1b2.png', 'read')).toBeNull()
     expect(filesAccessError('skills/pdf/SKILL.md', 'read')).toBeNull()
     expect(filesAccessError('D:/datasets/train.csv', 'read')).toBeNull()
+    expect(filesAccessError('goals/g1/nodes/n1.json', 'write')!.error).toContain('api.node.*')
   })
 })

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Bold, Italic, Strikethrough, StickyNote, Trash2, Underline, X } from 'lucide-react'
 import type { AnnotationStyle } from '../../learn/types'
 import { ANNO_COLORS, annotationCss } from '../../lib/annotationStyle'
@@ -23,6 +23,8 @@ interface Props {
   onDelete?: () => void
   /** 样式一变就回调：正文里那段文字立刻按新样式渲染（就地预览，见 lib/annotation） */
   onStylePreview?: (style: AnnotationStyle) => void
+  /** 选区松开时的光标落点（视口坐标）；弹窗从这里右下角弹出并做边缘避让 */
+  anchor?: { x: number; y: number }
 }
 
 const EXIT_MS = 180
@@ -41,11 +43,37 @@ export default function NoteDialog({
   onCancel,
   onDelete,
   onStylePreview,
+  anchor,
 }: Props) {
   const { leaving, close, leaveThen } = useLeaving(onCancel, EXIT_MS)
   const [value, setValue] = useState(initial)
   const [style, setStyle] = useState<AnnotationStyle>(initialStyle ?? {})
   const areaRef = useRef<HTMLTextAreaElement | null>(null)
+  const popRef = useRef<HTMLDivElement | null>(null)
+
+  /*
+   * 弹窗贴着落点右下角出现；右边/下边放不下就整体往左/往上推，保证不裁切、
+   * 不被视口边缘压变形。没有落点（如悬浮注解的「修改」、Vim 命令打开）时
+   * 退回视口右下角，仍然是「从右下角弹出」而不是从文档底部顶出来。
+   */
+  useLayoutEffect(() => {
+    const el = popRef.current
+    if (!el) return
+    const vw = window.innerWidth
+    const vh = window.innerHeight
+    const w = el.offsetWidth
+    const h = el.offsetHeight
+    const ax = anchor?.x ?? vw - 24
+    const ay = anchor?.y ?? vh - 24
+    let left = ax + 8
+    let top = ay + 8
+    if (left + w > vw - 12) left = vw - w - 12
+    if (top + h > vh - 12) top = vh - h - 12
+    left = Math.max(12, left)
+    top = Math.max(12, top)
+    el.style.left = `${left}px`
+    el.style.top = `${top}px`
+  }, [anchor?.x, anchor?.y])
 
   const previewCss = useMemo(() => annotationCss(style), [style])
 
@@ -96,14 +124,16 @@ export default function NoteDialog({
 
   return (
     <div
-      className={`no-print shrink-0 w-full px-4 pb-4 pt-2 transition-all duration-200 ease-out flex justify-center ${
-        leaving ? 'opacity-0 translate-y-3 pointer-events-none' : 'opacity-100 translate-y-0'
+      ref={popRef}
+      style={{ left: -9999, top: -9999 }}
+      className={`no-print fixed z-40 w-[min(560px,calc(100vw-24px))] transition-all duration-200 ease-out ${
+        leaving ? 'opacity-0 translate-y-2 pointer-events-none' : 'opacity-100 translate-y-0'
       }`}
     >
       <div
         role="dialog"
         aria-label={t('注解：{0}', term)}
-        className="relative flex w-[min(740px,100%)] flex-col rounded-2xl border border-line-strong/60 bg-[color-mix(in_srgb,var(--color-card,#1a1b26)_95%,transparent)] backdrop-blur-2xl shadow-[0_20px_50px_rgba(0,0,0,0.32),0_0_0_1px_rgba(255,255,255,0.06)] overflow-hidden transition-all duration-150"
+        className="relative flex max-h-[calc(100vh-24px)] w-full flex-col overflow-y-auto rounded-2xl border border-line-strong/60 bg-[color-mix(in_srgb,var(--color-card,#1a1b26)_95%,transparent)] backdrop-blur-2xl shadow-[0_20px_50px_rgba(0,0,0,0.32),0_0_0_1px_rgba(255,255,255,0.06)] transition-all duration-150"
       >
         {/* 顶部标题行与操作区 */}
         <div className="flex items-center justify-between gap-3 px-4.5 pt-3.5 pb-2.5 border-b border-line/40">

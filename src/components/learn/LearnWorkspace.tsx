@@ -52,7 +52,6 @@ import {
   claimTab, closeIds, ensureGoalAgentTeamTab,
   findTab,
   focusedTab,
-  goalTabsOf,
   groupIdOfTab,
   groupOf,
   openAnchorOutline,
@@ -66,7 +65,7 @@ import {
   withOwners,
   type DocLayout,
 } from '../../learn/groups'
-import { isAlwaysPinnedRef, isTabPinned, reorderTabs, tabKey, tabNodeId, tabTitle, tabTrail, fileNameOf as localFileNameOf } from '../../learn/tabs'
+import { isAlwaysPinnedRef, isTabPinned, reorderTabs, tabKey, tabTitle, tabTrail, fileNameOf as localFileNameOf } from '../../learn/tabs'
 import { setZenActive } from '../../learn/zen'
 import type { BrowserDeps } from '../../learn/web/browserOps'
 import { webviewOf } from '../../learn/web/webviewRegistry'
@@ -76,7 +75,7 @@ import {
   latestConversation,
   resolveDisplayedConversation,
   nodeById,
-} from '../../learn/graph'
+} from '../../learn/v4/view'
 import {
   agentTabKey,
   upsertAgentTab,
@@ -97,12 +96,12 @@ import StructOverlay from './workspace/StructOverlay'
 import { useVimGlobalTabOps } from './workspace/useVimGlobalTabOps'
 import { queueOf, shouldEnqueue } from '../../learn/agentQueue'
 import { nodePathOf } from '../../learn/paths'
-import { nodeDocPath } from '../../learn/files'
+import { nodeDocPath } from '../../learn/store/assets'
 import { createNodeDocImageResolver, type LocalImageResolver } from '../../lib/docImages'
 import { revealLocalFile, revealPath } from '../../lib/storage'
 import { useAppearance } from '../../lib/appearance'
+import GlobalResourceExplorer, { TOGGLE_EXPLORER_EVENT } from './resource-explorer/GlobalResourceExplorer'
 import { useLearnStore } from '../../learn/useLearnStore'
-import { useShortcut } from '../../lib/useShortcut'
 
 import { syncProxyHosts } from '../../ai/http'
 import {
@@ -116,18 +115,13 @@ import {
 } from '../../ai/settings'
 import { REASONING_LABEL, type ReasoningEffort } from '../../ai/types'
 import { useAgent } from '../../learn/useAgent'
-import ExplorerSidebar, {
-  type ExamActions,
-  type NodeDocActions,
-} from './ExplorerSidebar'
 import { focusWebAddress } from './web/addressFocus'
-import { readSuperDoc } from '../../learn/superdocs'
-import { superDocsOf } from '../../learn/types'
+import { getNode, getNodeOfKind, getNodesByGoal, getNoteNodesOfDoc, getParent, getSuperdocsOfDoc } from '../../learn/v4/selectors'
+import { updateNodeInStore } from '../../learn/v4/storeOps'
 import { findMethod, runMethodEntry } from '../../learn/methods'
 import { learnSandboxOps } from '../../learn/useAgent'
 import { buildStandaloneApi } from '../../agent/tools'
 import { isWeb, native } from '../../lib/native'
-import { useDoubleCtrl } from '../../lib/useDoubleCtrl'
 import type { DocSource } from './NodeNote'
 import ConfirmDialog from '../ConfirmDialog'
 import ContextDebugger from '../agent/ContextDebugger'
@@ -166,12 +160,14 @@ import { useCanvasChannel } from './workspace/useCanvasChannel'
 import { useAgentTabActions } from './workspace/useAgentTabActions'
 import { useDeleteFlows } from './workspace/useDeleteFlows'
 import { DeleteConfirms } from './workspace/DeleteConfirms'
+import type { ExamActions, NodeDocActions } from './explorer/types'
 import type { AgentSlotDeps } from './workspace/AgentSlot'
 import { sortConversationsByTimeDesc } from './agent-team/conversationList'
 import { useHostWiring } from './workspace/useHostWiring'
 import { FixSideLayout } from './workspace/FixSideLayout'
 import { renderGroupBody } from './workspace/GroupBody'
 import { useTabOpening } from './workspace/useTabOpening'
+import { useStructOverlay } from './workspace/useStructOverlay'
 import { useChipOpening } from './workspace/useChipOpening'
 import { useMouseNavTabs } from './workspace/useMouseNavTabs'
 import { useWorkspaceShortcuts } from './workspace/useWorkspaceShortcuts'
@@ -244,7 +240,8 @@ export default function LearnWorkspace({
    */
   const paneActiveIds = useMemo(() => new Set(activeIdsOf(docs)), [docs])
   const shownTabs = useMemo(
-    () => visibleTabs(tabs, tabOwners, tabGoalId, paneActiveIds),
+    // 结构页已移除：outline 只作为目标组的内部锚，不再出现在页签栏里
+    () => visibleTabs(tabs, tabOwners, tabGoalId, paneActiveIds).filter((t) => t.ref.kind !== 'outline'),
     [tabs, tabOwners, tabGoalId, paneActiveIds],
   )
   const shownTabIds = useMemo(() => new Set(shownTabs.map((t) => t.id)), [shownTabs])
@@ -256,7 +253,7 @@ export default function LearnWorkspace({
    * 在独立窗口里改了之后宿主这边的快照要能跟着变——订阅是唯一能拿到那次通知的口子。
    */
   const agentSettings = useSyncExternalStore(subscribeAgentSettings, loadAgentSettings)
-  const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [, setSidebarOpen] = useState(false)
 
   /*
    * 学习状态与试卷**都没有应用内的窗口**：两块都是文档区右上角悬浮组里的一块 tip
@@ -319,46 +316,19 @@ export default function LearnWorkspace({
   const activeGoalId = activeGoal?.id ?? null
 
   /*
-   * 节点宇宙浮层（快捷键 learn.structPopout，默认 F1，浮层本体见 workspace/StructOverlay）：
+   * 节点宇宙浮层的开 / 关状态（进出场、双击 Ctrl、快捷键、顶栏按钮共用一套）。
    * 当前页签不是大纲时，按键把这个目标的宇宙弹成文档区上方的浮层；再按一次或 Esc 收回。
-   * 目标从当前页签绑定的节点现查，查不到落回当前目标；连目标都没有就 toast 指路。
    */
-  const [structOverlayGoal, setStructOverlayGoal] = useState<string | null>(null)
-  const toggleStructOverlay = useCallback(() => {
-    if (structOverlayGoal) {
-      setStructOverlayGoal(null)
-      return
-    }
-    const ref = activeTab?.ref
-    if (ref && ref.kind === 'outline') return
-    const nid = ref ? tabNodeId(ref) : null
-    const tabNode = nid ? nodeById(store, nid) : null
-    const gid = tabNode?.goalId ?? activeGoalId
-    if (!gid) {
-      onToast(t('先建一个学习目标，才有节点宇宙可看'))
-      return
-    }
-    setStructOverlayGoal(gid)
-  }, [structOverlayGoal, activeTab, store, activeGoalId, onToast])
-  // 双击 Ctrl 或快捷键（默认 F2）：唤出 / 收起节点宇宙浮层
-  useDoubleCtrl(toggleStructOverlay)
-  useShortcut('learn.structPopout', { down: toggleStructOverlay })
+  const {
+    goalId: structOverlayGoal,
+    closing: structOverlayClosing,
+    openGoal: openStructOverlayForGoal,
+    close: closeStructOverlay,
+    toggle: toggleStructOverlay,
+  } = useStructOverlay({ activeTab, store, activeGoalId, onToast })
 
   /* ---------- 实用工具箱：屏幕截图（见 workspace/useScreenshotTool） ---------- */
   const { screenshotImage, setScreenshotImage, handleStartScreenshot } = useScreenshotTool({ onToast })
-
-  /**
-   * 顶栏标题只在文档区确实存在目标根大纲时显示。activeNodeId 是导师上下文，关闭文档后
-   * 可能仍然保留；如果不加这道门，文档区已经空了，Topbar 却会继续显示旧目标标题。
-   */
-  const hasTargetTabs = useMemo(() => {
-    if (!activeGoal) return false
-    const owners = store.docArea.tabOwners
-    const goalOfNode = (nodeId: string) =>
-      nodeById(store, nodeId)?.goalId ?? (store.goals.some((g) => g.id === nodeId) ? nodeId : null)
-    return goalTabsOf(owners, tabs, goalOfNode, activeGoal.id).length > 0
-  }, [activeGoal, store, tabs])
-  const topbarGoalQuestion = hasTargetTabs ? (activeGoal?.title || activeGoal?.question || '') : ''
 
   /*
    * 记忆的写入口（见 workspace/useMemoryActions）：目标由调用方给——工作记忆落进哪个
@@ -438,7 +408,6 @@ export default function LearnWorkspace({
         workId: activeAgentTab.workId as string | null,
       }
     }
-    const goal = store.goals.find((g) => g.id === activeAgentTab.goalId) ?? null
     // 页签里记的会话丢了（被删过会话）就回落到该目标当前显示或最近的一段
     const convId =
       activeAgentTab.conversationId &&
@@ -446,9 +415,7 @@ export default function LearnWorkspace({
         ? activeAgentTab.conversationId
         : (resolveDisplayedConversation(store, activeAgentTab.goalId) ?? null)
     const fallbackFocusId =
-      goal?.rootNodeId ||
-      store.nodes.find((n) => n.goalId === activeAgentTab.goalId)?.id ||
-      null
+      getNodesByGoal(store, activeAgentTab.goalId)[0]?.id ?? null
     const focusId = goalFocusByGoal.get(activeAgentTab.goalId) ?? fallbackFocusId
     return {
       tab: activeAgentTab,
@@ -479,7 +446,6 @@ export default function LearnWorkspace({
    * 侧栏里该高亮哪一个节点。**它跟着页签走**，不是「上次点过的节点」——
    * 关掉某个节点的教学文档页签，那个节点就不再是选中样式（这正是需求要的行为）。
    */
-  const selectedNodeId = activeTab ? tabNodeId(activeTab.ref) : null
   /** 有未保存改动的页签 id（页签栏据此把关闭键画成一颗圆点） */
   const unsavedIds = useMemo(() => new Set(Object.keys(store.drafts)), [store.drafts])
 
@@ -489,7 +455,8 @@ export default function LearnWorkspace({
    */
   const examTabTitle = useCallback(
     (examId: string, attemptId: string): string | undefined => {
-      const exam = store.exams.find((e) => e.id === examId)
+      const rec = getNodeOfKind(store, examId, 'exam')
+      const exam = rec ? ({ id: rec.id, nodeId: '', goalId: rec.goalId, title: rec.title, ...rec.data, createdAt: rec.createdAt } as unknown as import('../../learn/exam').Exam) : null
       const attempt = exam?.attempts.find((a) => a.id === attemptId)
       if (!exam || !attempt) return undefined
       const when = new Date(attempt.startedAt)
@@ -497,7 +464,7 @@ export default function LearnWorkspace({
       const score = brief.score === null ? '' : ' · ' + brief.score + '/' + examTotalPoints(exam)
       return exam.title + ' ' + (when.getMonth() + 1) + '/' + when.getDate() + score
     },
-    [store.exams],
+    [store],
   )
 
   /**
@@ -519,7 +486,7 @@ export default function LearnWorkspace({
    */
   const tabTrails = useMemo(() => {
     const names = tabs.map((t) =>
-      tabTitle(t.ref, (id) => nodeById(store, id)?.title, examTabTitle, (vid) => store.videoNodes?.find((vn) => vn.id === vid)?.title ?? store.videos?.find((v) => v.id === vid)?.title),
+      tabTitle(t.ref, (id) => nodeById(store, id)?.title, examTabTitle, (id) => getNode(store, id)?.title ?? store.videos?.find((v) => v.id === id)?.title),
     )
     const count = new Map<string, number>()
     for (const n of names) count.set(n, (count.get(n) ?? 0) + 1)
@@ -537,7 +504,7 @@ export default function LearnWorkspace({
       )
     })
     return out
-  }, [tabs, store.nodes, store.goals, examTabTitle])
+  }, [tabs, store, examTabTitle])
 
   /**
    * 焦点格那一份文档的全部派生值（节点、正文、视图、标题、暂存…）。
@@ -760,10 +727,8 @@ export default function LearnWorkspace({
       // 出卷后的视觉自检：带图题渲染成位图交给模型看，坏图自动重画（见 examImageCheck）
       if (kind !== 'exam') return
       const s0 = getLatest()
-      const exam = s0.exams.find((e) => e.id === uuid)
-      if (exam && hasExamFigures(exam.questions)) {
-        void selfCheckExamFigures({ getLatest, set, onToast }, exam.id, exam.questions)
-      }
+      const exam = getNodeOfKind(s0, uuid, 'exam')
+      if (exam && hasExamFigures(exam.data.questions)) void selfCheckExamFigures({ getLatest, set, onToast }, exam.id, exam.data.questions)
     },
     store,
     set,
@@ -791,8 +756,8 @@ export default function LearnWorkspace({
       toast: onToast,
       // ui.superdoc：打开/切到某节点的超级文档页签；删掉的那份打不开（不静默开空页签）
       openSuper: ({ nodeId, name }) => {
-        if (!readSuperDoc(getLatest(), nodeId, name)) return { opened: false }
-        openTabRef.current({ kind: 'super', nodeId, name })
+        const target = getSuperdocsOfDoc(getLatest(), nodeId).find((d) => d.title === name); if (!target) return { opened: false }
+        openTabRef.current({ kind: 'super', nodeId: target.id })
         return { opened: true }
       },
     },
@@ -878,8 +843,7 @@ export default function LearnWorkspace({
         // 先提一笔再判：属性收窄穿不进内层回调，直接用 t.ref.name 会丢掉 super 这一支
         const ref = t.ref
         if (ref.kind !== 'super') return false
-        const node = nodeById(store, ref.nodeId)
-        return !node || !superDocsOf(node).some((d) => d.name.toLowerCase() === ref.name.toLowerCase())
+        return !getNodeOfKind(store, ref.nodeId, 'superdoc')
       })
       .map((t) => t.id)
     if (!doomed.length) return
@@ -907,9 +871,6 @@ export default function LearnWorkspace({
   const {
     retargetNode,
     openTab,
-    aliveGoalTabGroups,
-    switchGoalGroup,
-    openGoalGroup,
     activateTab,
     webMeta,
     patchWebMeta,
@@ -918,8 +879,15 @@ export default function LearnWorkspace({
     openBlankTab,
     commitWebUrl,
     closeAgentTabsForGoals,
-    dropGoalCache,
-  } = useTabOpening({ store, getLatest, set, setSidebarOpen, setOutlineFocus, openTabRef, openSettingsRef })
+  } = useTabOpening({
+    getLatest,
+    set,
+    setSidebarOpen,
+    setOutlineFocus,
+    openTabRef,
+    openSettingsRef,
+    onOpenTopology: openStructOverlayForGoal,
+  })
   /**
    * 用量统计页签的入口（顶栏用户菜单）。只在 Topbar 一处用到（声明在 openTab 之后），
    * 不需要晚绑定把手——直接依赖 openTab 即可。
@@ -942,7 +910,8 @@ export default function LearnWorkspace({
       if (req.kind === 'note') {
         // 一份笔记都没有时退回教学文档：point 是「给用户看」的动作，不该顺手建文件
         const name = req.note ?? notesOf(node)[0]?.name
-        ref = name ? { kind: 'note', nodeId: node.id, note: name } : { kind: 'teach', nodeId: node.id }
+        const note = name ? getNoteNodesOfDoc(getLatest(), node.id).find((n) => n.title === name) : undefined
+        ref = note ? { kind: 'note', nodeId: note.id } : { kind: 'teach', nodeId: node.id }
       } else {
         ref = { kind: 'teach', nodeId: node.id }
       }
@@ -964,12 +933,6 @@ export default function LearnWorkspace({
     toggleTabFavorite,
     toggleUrlFavorite,
     openFavorite,
-    dropFavorite,
-    setFavGroup,
-    createFavGroup,
-    renameFavGroup,
-    removeFavGroup,
-    renameFavTitle,
     favoriteTitleOf,
   } = useFavorites({ store, getLatest, set, webMeta, examTabTitle, openTab })
 
@@ -1129,12 +1092,10 @@ export default function LearnWorkspace({
     commitRemoveSuperDoc,
     revealNoteFile,
     openLocalFile,
-    dropLocalFile,
-    pickLocal,
   } = useLibraryActions({ getLatest, set, flush, onToast, openTab, pushUndo })
 
   /* ---------- .unr 目标分享包（导出 / 导入 / 全屏拖拽遮罩）：见 workspace/useUnrTransfer ---------- */
-  const { handleExportGoal, handleImportGoal, isDraggingFile } = useUnrTransfer({ getLatest, set, flush, openTab, onToast })
+  const { handleExportGoal, isDraggingFile } = useUnrTransfer({ getLatest, set, flush, openTab, onToast })
 
   /*
    * moji:node / doc / super 三种链接的跳转注册在 useLinkHandlers（workspace/）。
@@ -1183,7 +1144,7 @@ export default function LearnWorkspace({
         id: goalId,
         title: trimmed,
         question: trimmed,
-        rootNodeId: '',
+        rootNodeId: null,
         createdAt: now,
         updatedAt: now,
       }
@@ -1287,10 +1248,10 @@ export default function LearnWorkspace({
         return
       }
       const st = getLatest()
-      const ex = st.exams.find((e) => e.id === examId)
+      const ex = getNodeOfKind(st, examId, 'exam'); const host = ex ? getParent(st, ex.id) : undefined
       agent.runWorkflow('exam-grade', {
-        nodeId: ex?.nodeId,
-        params: { target: ex?.nodeId ?? '', examId, attemptId }, voice: 'dispatcher',
+        nodeId: host?.id,
+        params: { target: host?.id ?? '', examId, attemptId }, voice: 'dispatcher',
       })
     },
   })
@@ -1393,8 +1354,8 @@ export default function LearnWorkspace({
   /* ---------- 其余操作 ---------- */
 
   /** 打开某一次考试的只读副本页签（试卷 + 作答 + 判分 + 错题讲解） */
-  const openExamCopy = (nodeId: string, examId: string, attemptId: string) => {
-    openTab({ kind: 'exam', nodeId, examId, attemptId })
+  const openExamCopy = (_nodeId: string, examId: string, attemptId: string) => {
+    openTab({ kind: 'exam', nodeId: examId, attemptId })
   }
   /* ---------- chip 引用与就地打开（拖放落点/引用点击/空白页就地按钮）：见 workspace/useChipOpening ---------- */
   const {
@@ -1455,7 +1416,7 @@ export default function LearnWorkspace({
   }
 
   /* ---------- 工作区文件（定位 / 打开 / 新建改名 / 项目）：见 workspace/useWsActions ---------- */
-  const { revealWsFile, openWsFile, wsActions, newProject, goalSubtreeSize } = useWsActions({ getLatest, flush, openTab, onToast })
+  const { openWsFile, newProject, goalSubtreeSize } = useWsActions({ getLatest, flush, openTab, onToast })
 
   /* ---------- 删除确认流（删目标/节点、删试卷两档、删笔记、删超级文档）：见 workspace/useDeleteFlows ---------- */
   const {
@@ -1470,11 +1431,10 @@ export default function LearnWorkspace({
     pendingSuperDelete,
     setPendingSuperDelete,
     commitRemoveExam,
-    requestRemoveNode,
     commitRemoveNode,
   } = useDeleteFlows({ getLatest, set, onToast, pushUndo, goalSubtreeSize, fixAgentTabsAfter })
 
-  /* ---------- 结构画布通道（建 / 删 / 连 / 改名，与 agent 的 api.node 同一条 NodeService 路）：见 workspace/useCanvasChannel ---------- */
+  /* ---------- 结构画布通道：见 workspace/useCanvasChannel ---------- */
   const { requestGenerateDoc, updateStructure, canvasChannel } = useCanvasChannel({
     store,
     getLatest,
@@ -1512,7 +1472,6 @@ export default function LearnWorkspace({
       let actions = noteActionsCache.current.get(key)
       if (!actions) {
         actions = {
-          onLearnConcept: (term) => void openConcept(node.id, term),
           resolveLocalImage: nodeImageResolver(node.id, source.kind, source.note),
           onUnderstand: (term, occurrence, snippet) => understandConcept(node.id, term, occurrence, snippet),
           onSaveAnnotation: (term, body, style, occurrence) =>
@@ -1531,9 +1490,8 @@ export default function LearnWorkspace({
             setTabView(tabId, 'source')
           },
           onUpdateNotepads: (notepads) => {
-            const s = getLatest()
-            const nextNodes = s.nodes.map((n) => (n.id === node.id ? { ...n, notepads } : n))
-            set({ ...s, nodes: nextNodes })
+            const s = getLatest(); const rec = getNode(s, node.id); if (!rec) return
+            const r = updateNodeInStore(s, node.id, { data: { ...rec.data, notepads } }); if (r.ok) set(r.store)
           },
         }
         noteActionsCache.current.set(key, actions)
@@ -1704,10 +1662,10 @@ export default function LearnWorkspace({
       onNewExam: (nodeId) => newExam(nodeId),
       // 壳名必须带到：画布空壳卡上的「生成」说的是「就写这一份」，丢了它导师会另建一份（两份超级文档的元凶）
       onNewSuperDoc: (nodeId, shellName) => startSuperLab(nodeId, shellName),
-      onOpenNote: (nodeId, name) => openTab({ kind: 'note', nodeId, note: name }),
+      onOpenNote: (nodeId, name) => { const note = getNoteNodesOfDoc(store, nodeId).find((n) => n.title === name); if (note) openTab({ kind: 'note', nodeId: note.id }) },
       onRenameNote: (nodeId, from, to) => renameNodeNote(nodeId, from, to),
       onDeleteNote: (nodeId, name) => setPendingNoteDelete({ nodeId, name }),
-      onOpenSuperDoc: (nodeId, name) => openTab({ kind: 'super', nodeId, name }),
+      onOpenSuperDoc: (nodeId, name) => { const superdoc = getSuperdocsOfDoc(store, nodeId).find((s) => s.title === name); if (superdoc) openTab({ kind: 'super', nodeId: superdoc.id }) },
       onDeleteSuperDoc: (nodeId, name) => setPendingSuperDelete({ nodeId, name }),
       onOpenAttempt: (nodeId, examId, attemptId) => openExamCopy(nodeId, examId, attemptId),
       onReveal: (nodeId, what) => {
@@ -1768,54 +1726,6 @@ export default function LearnWorkspace({
 
   return (
     <div className="print-flat flex h-full overflow-hidden">
-      <ExplorerSidebar
-        store={store}
-        // 高亮跟着**激活的页签**走：关掉某个节点的教学文档页签，它就不再是选中样式
-        activeNodeId={selectedNodeId}
-        // 文档行也一样：焦点格开着哪份笔记 / 试卷副本 / 超级文档 / 学习文档，那一行就亮
-        activeTab={activeTab?.ref ?? null}
-        // 忙的是「正在跑的那位导师冲着的节点」——页签化之后它与眼前选中的节点是两回事
-        busyNodeId={
-          agentView && agentView.conversationId && agent.runningByConversation[agentView.conversationId]
-            ? agentView.nodeId
-            : null
-        }
-        open={sidebarOpen}
-        // 纯净阅读：资源管理器整栏向左让位（靠负外边距真让位，见 ExplorerSidebar）
-        pure={pure}
-        onClose={() => setSidebarOpen(false)}
-        onSelectNode={selectNode}
-        // 点目标节点的文字 = 切到它的目标页签组（不再直接开教学文档）
-        onSelectGoal={openGoalGroup}
-        // 目标行的高亮：当前正在看的那个目标
-        activeGoalId={tabGoalId}
-        onNewGoal={startCreatingGoal}
-        onImportGoal={() => void handleImportGoal()}
-        onDeleteNode={requestRemoveNode} onDeleteGoal={requestRemoveNode}
-        onRevealNode={(nodeId) => void revealNodeFile(nodeId)}
-        onRevealWs={(rel) => void revealWsFile(rel)}
-        onOpenWs={openWsFile}
-        ws={wsActions}
-        onOpenLocal={openLocalFile}
-        onRemoveLocal={dropLocalFile}
-        onRevealLocal={(path) => void revealLocalFile(path)}
-        onPickLocal={() => void pickLocal()}
-        // 收藏区（学习目标与本地文件之间）：打开 / 移除 / 现查标题
-        onOpenFavorite={openFavorite}
-        onRemoveFavorite={dropFavorite}
-        onSetFavoriteGroup={setFavGroup}
-        onRenameFavoriteGroup={renameFavGroup}
-        onRemoveFavoriteGroup={removeFavGroup}
-        onRenameFavoriteTitle={renameFavTitle}
-        onCreateFavoriteGroup={createFavGroup}
-        favoriteTitleOf={favoriteTitleOf}
-        docs={explorerDocs}
-        exams={explorerExams}
-        onOpenSchedule={() => openTab({ kind: 'schedule' })}
-        onOpenSettings={() => openTab({ kind: 'settings' })}
-        onOpenFind={() => setFindMode('find')}
-      />
-
       <div className="print-flat flex min-w-0 flex-1 flex-col">
         {/*
           顶栏：纯净阅读时收起来（高度补间到 0，顶栏自己从下往上被裁掉）。
@@ -1841,22 +1751,7 @@ export default function LearnWorkspace({
           }
         >
           <Topbar
-            /*
-             * 顶栏里那个「我在哪」说的是**眼前这一屏**，所以它跟的是页签，不是 activeNodeId：
-             * activeNodeId 是「导师此刻认哪个节点」（关掉页签之后它仍然是上一处落点，
-             * 否则关掉全部页签就会把对话也一起废掉）。两者分开正是为了这件事——
-             * 把页签全关掉之后，顶栏该显示「没有打开的文档」，而不是一个已经关掉的节点。
-             */
-            activeNode={docNode}
-            onSelectNode={selectNode}
-            goalQuestion={topbarGoalQuestion}
-            // 目标名点开的下拉菜单：存活的 tab 组（点一行切过去，见 switchGoalGroup）
-            tabGroups={aliveGoalTabGroups}
-            onSwitchGoalGroup={switchGoalGroup}
-            onDropGoalCache={dropGoalCache}
-            store={store}
             user={user}
-            onOpenSidebar={() => setSidebarOpen(true)}
             onOpenUser={() => (onOpenUserProp ? onOpenUserProp() : openTab({ kind: 'user' }))}
             onSignOut={onSignOut}
             onOpenSettings={onOpenSettings}
@@ -1878,6 +1773,9 @@ export default function LearnWorkspace({
               />
             }
             scheduleRinging={!!scheduleRinging}
+            onToggleExplorer={() => window.dispatchEvent(new Event(TOGGLE_EXPLORER_EVENT))}
+            hasActiveGoal={Boolean(activeGoalId)}
+            onToggleTopology={toggleStructOverlay}
           />
         </div>
 
@@ -2010,7 +1908,8 @@ export default function LearnWorkspace({
           exams={explorerExams}
           channel={canvasChannel}
           onToast={onToast}
-          onClose={() => setStructOverlayGoal(null)}
+          onClose={closeStructOverlay}
+          closing={structOverlayClosing}
         />
       )}
 
@@ -2035,6 +1934,8 @@ export default function LearnWorkspace({
           onToast={onToast}
         />
       )}
+      {/* 全局浮动资源管理器：不占布局，顶栏按钮与 Alt+1 开关 */}
+      <GlobalResourceExplorer store={store} onOpenTab={openTab} onNewGoal={startCreatingGoal} onToast={onToast} />
       {isDraggingFile && (
         <div className="pointer-events-none fixed inset-0 z-[100] flex flex-col items-center justify-center bg-paper/85 backdrop-blur-sm border-2 border-dashed border-seal/60 m-4 rounded-2xl shadow-2xl transition-all">
           <div className="flex flex-col items-center gap-3 p-8 rounded-xl bg-card border border-line-strong shadow-xl">

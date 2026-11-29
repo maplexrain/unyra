@@ -14,7 +14,7 @@
  * 和组块各渲染一遍。
  */
 
-import { promotedGroups, renderCompactApiHeader, type ApiGroupDoc } from './apiRegistry'
+import { exposedGroups, renderCompactApiHeader, type ApiGroupDoc } from './apiRegistry'
 
 /** 固定能力面的切分口径（来自 agent/agentProfile 的 FIXED_API_PLANE） */
 export interface ApiPlaneSplit {
@@ -43,7 +43,7 @@ export function renderSplitApiDocumentation(
   split: ApiPlaneSplit,
   options: { variableConcise?: boolean } = {},
 ): SplitApiDoc {
-  const groups = promotedGroups()
+  const groups = exposedGroups()
   const core = groups.find((g) => g.key === 'core')
 
   /* ---------- 固定组 ---------- */
@@ -114,3 +114,4 @@ function promptSummary(summary: string): string {
   const short = summary.split(/[；。]/)[0]?.trim() || summary.trim()
   return short.length > 120 ? short.slice(0, 120).trimEnd() + '…' : short
 }
+

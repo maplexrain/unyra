@@ -6,9 +6,9 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { FileText, FlaskConical, X } from 'lucide-react'
 import type { LearnStore } from '../../../learn/types'
-import { notesOf } from '../../../learn/types'
-import { findNote } from '../../../learn/notes'
-import { readSuperDoc } from '../../../learn/superdocs'
+import type { Exam } from '../../../learn/exam'
+import { nodeById } from '../../../learn/v4/view'
+import { getChildren, getNodeOfKind } from '../../../learn/v4/selectors'
 import type { ExamActions, NodeDocActions } from '../explorer/types'
 import { t } from '../../../i18n'
 import MarkdownView from '../../MarkdownView'
@@ -51,7 +51,7 @@ export function PreviewNodeCard({
   isClosing?: boolean
 }) {
   const theme = PREVIEW_TYPE_THEME[activePreview.kind]
-  const parentNode = store.nodes.find((n) => n.id === activePreview.parentNodeId)
+  const parentNode = nodeById(store, activePreview.parentNodeId)
   const scrollRef = useRef<HTMLDivElement | null>(null)
 
   // 保证卡片内滚动不被外层画布的 wheel 监听器拦截或触发画布平移
@@ -99,12 +99,12 @@ export function PreviewNodeCard({
     if (activePreview.kind === 'doc') {
       return parentNode?.docs?.teaching ?? ''
     }
-    if (activePreview.kind === 'note' && parentNode && activePreview.noteName) {
-      const n = findNote(notesOf(parentNode), activePreview.noteName)
-      return n?.content ?? ''
+    if (activePreview.kind === 'note' && activePreview.noteName) {
+      const note = getChildren(store, activePreview.parentNodeId, 'note').find((n) => n.title === activePreview.noteName)
+      return note?.data.content ?? ''
     }
     return ''
-  }, [activePreview, parentNode])
+  }, [activePreview, store])
 
   const docHtml = useMemo(() => {
     if (activePreview.kind === 'doc' || activePreview.kind === 'note') {
@@ -115,13 +115,15 @@ export function PreviewNodeCard({
 
   const superDoc = useMemo(() => {
     if (activePreview.kind !== 'super' || !activePreview.superName) return null
-    return readSuperDoc(store, activePreview.parentNodeId, activePreview.superName)
+    const rec = getChildren(store, activePreview.parentNodeId, 'superdoc').find((n) => n.title === activePreview.superName)
+    return rec ? { id: rec.id, name: rec.title, html: rec.data.html, createdAt: rec.createdAt, updatedAt: rec.updatedAt } : null
   }, [activePreview, store])
 
   const exam = useMemo(() => {
     if (activePreview.kind !== 'exam' || !activePreview.examId) return null
-    return store.exams.find((e) => e.id === activePreview.examId)
-  }, [activePreview, store.exams])
+    const rec = getNodeOfKind(store, activePreview.examId, 'exam')
+    return rec ? ({ id: rec.id, nodeId: activePreview.parentNodeId, title: rec.title, ...rec.data, createdAt: rec.createdAt } as unknown as Exam) : null
+  }, [activePreview, store])
 
   const attempt = useMemo(() => {
     if (!exam || !activePreview.attemptId) return null

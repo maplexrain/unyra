@@ -9,10 +9,9 @@
 import type { Exam } from '../../../learn/exam'
 import { examMetaLine } from '../../../learn/exam'
 import type { LearnStore, TabRef } from '../../../learn/types'
-import { docOf, notesOf } from '../../../learn/types'
-import { findNote } from '../../../learn/notes'
-import { nodeById } from '../../../learn/graph'
-import { readSuperDoc } from '../../../learn/superdocs'
+import { docOf } from '../../../learn/types'
+import { getNodeOfKind } from '../../../learn/v4/selectors'
+import { nodeById } from '../../../learn/v4/view'
 import { t } from '../../../i18n'
 
 /**
@@ -75,9 +74,15 @@ export function savedTextOf(store: LearnStore, ref: TabRef): string {
     ref.kind === 'draft'
   )
     return ''
+  if (ref.kind === 'note') {
+    const note = getNodeOfKind(store, ref.nodeId, 'note')
+    return note ? note.data.content : ''
+  }
+  if (ref.kind === 'super') {
+    const superdoc = getNodeOfKind(store, ref.nodeId, 'superdoc')
+    return superdoc?.kind === 'superdoc' ? superdoc.data.html : ''
+  }
   const node = nodeById(store, ref.nodeId)
   if (!node) return ''
-  if (ref.kind === 'note') return findNote(notesOf(node), ref.note)?.content ?? ''
-  if (ref.kind === 'super') return readSuperDoc(store, ref.nodeId, ref.name)?.html ?? ''
   return docOf(node, 'teaching')
 }

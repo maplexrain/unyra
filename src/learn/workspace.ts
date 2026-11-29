@@ -16,13 +16,14 @@
  */
 
 import type { LearnStore } from './types'
-import { DOCS_DIR, WORKSPACE_DIR, nodeLayout } from './layout'
+import { nodeWorkspaceDir } from './v4/paths'
+import { getNode, getAllNodes } from './v4/selectors'
 
-/** 一个节点的工作区目录（相对当前用户，如 docs/微积分/极限/workspace）；节点没进任何目标目录时 null */
+/** 一个节点的工作区目录（相对当前用户，如 goals/{goalId}/workspaces/{nodeId}）；节点不在任何目标时 null */
 export function wsRelOf(store: LearnStore, nodeId: string): string | null {
-  const layout = nodeLayout(store).get(nodeId)
-  if (!layout) return null
-  return [DOCS_DIR, ...layout.dir, WORKSPACE_DIR].join('/')
+  const node = getNode(store, nodeId)
+  if (!node || !store.goals.some((g) => g.id === node.goalId)) return null
+  return nodeWorkspaceDir(node.goalId, nodeId)
 }
 
 /**
@@ -49,11 +50,9 @@ export function wsRefOfRel(
 ): { kind: 'ws'; nodeId: string; seg: string } | null {
   const norm = rel.replace(/\\/g, '/').replace(/^\.\//, '')
   if (!norm) return null
-  const layouts = nodeLayout(store)
-  for (const n of store.nodes) {
-    const layout = layouts.get(n.id)
-    if (!layout) continue
-    const base = [DOCS_DIR, ...layout.dir, WORKSPACE_DIR].join('/')
+  for (const n of getAllNodes(store)) {
+    if (!store.goals.some((g) => g.id === n.goalId)) continue
+    const base = nodeWorkspaceDir(n.goalId, n.id)
     if (norm.startsWith(base + '/')) return { kind: 'ws', nodeId: n.id, seg: norm.slice(base.length + 1) }
   }
   return null
@@ -80,11 +79,9 @@ export function wsRevealOfAbs(
   const norm = abs.replace(/\\/g, '/')
   if (!norm.startsWith(prefix + '/')) return null
   const rest = norm.slice(prefix.length + 1)
-  const layouts = nodeLayout(store)
-  for (const n of store.nodes) {
-    const layout = layouts.get(n.id)
-    if (!layout) continue
-    const base = [DOCS_DIR, ...layout.dir, WORKSPACE_DIR].join('/')
+  for (const n of getAllNodes(store)) {
+    if (!store.goals.some((g) => g.id === n.goalId)) continue
+    const base = nodeWorkspaceDir(n.goalId, n.id)
     if (rest.startsWith(base + '/')) return { nodeId: n.id, rel: rest }
   }
   return null

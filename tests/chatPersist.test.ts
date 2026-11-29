@@ -15,7 +15,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { emptyDocs } from '../src/learn/groups'
-import { buildDocs, buildState, parseDocs } from '../src/learn/files'
+import { normalizeLearnStore } from '../src/learn/store/normalize'
 import { activeMessages } from '../src/learn/compact'
 import { upsertAssistantInFlight } from '../src/learn/agent/inflight'
 import type { Conversation, ConversationMessage, ContextSummary } from '../src/agent/types'
@@ -43,43 +43,24 @@ const convWith = (messages: ConversationMessage[], summary?: ContextSummary): Co
 function storeWith(conv: Conversation): LearnStore {
   return {
     version: 2,
-    nodes: [
-      {
-        id: 'n1',
-        title: '导数',
-        key: '导数',
-        description: '',
-        docs: { teaching: '# 导数' },
-        notes: [],
-        annotations: [],
-        status: 'learning',
-        origin: 'ai',
-        goalId: 'g1',
-        createdAt: now,
-        updatedAt: now,
+    nodes: {
+      n1: {
+        id: 'n1', goalId: 'g1', kind: 'doc', title: '导数', createdAt: now, updatedAt: now,
+        data: { teaching: '# 导数', description: '', status: 'learning', annotations: [], origin: 'ai' },
       },
-    ],
+    },
     edges: [],
-    goals: [{ id: 'g1', rootNodeId: 'n1', question: '我想学导数', createdAt: now, updatedAt: now }],
+    goals: [{ id: 'g1', title: '导数', rootNodeId: 'n1', question: '我想学导数', createdAt: now, updatedAt: now }],
     conversations: [conv],
-    exams: [],
-    tmp: {},
-    resources: {},
-    activeGoalId: 'g1',
-    activeNodeId: 'n1',
-    activeConversationId: conv.id,
-    // 文档区：一组、没有页签（分割与分组见 learn/groups）
-    docArea: emptyDocs(),
-    drafts: {},
-    docScroll: {},
-    localFiles: [],
+    tmp: {}, resources: {},
+    activeGoalId: 'g1', activeNodeId: 'n1', activeConversationId: conv.id,
+    docArea: emptyDocs(), drafts: {}, docScroll: {}, localFiles: [],
   }
 }
-
 /** 走一遍真正的落盘路径：buildDocs 写文件 → parseDocs 读回来 */
 function roundTrip(conv: Conversation): Conversation {
   const store = storeWith(conv)
-  const back = parseDocs(buildDocs(store), buildState(store))
+  const back = normalizeLearnStore(JSON.parse(JSON.stringify(store)))
   return (back?.conversations ?? [])[0] as Conversation
 }
 
@@ -171,23 +152,23 @@ describe('对话写盘 → 读回', () => {
         {
           ...msg('u1', 'user', '看看这份笔记'),
           files: [
-            { name: '笔记.md', bytes: 1200, uuid: 'r1', rel: 'docs/导数/static/r1.md', chars: 800, truncated: true },
+            { name: '笔记.md', bytes: 1200, uuid: 'r1', rel: 'goals/g1/static/r1.md', chars: 800, truncated: true },
             { name: 'setup.exe', bytes: 20480, binary: true },
           ],
         },
       ]),
     )
     expect(back.messages[0].files).toEqual([
-      { name: '笔记.md', bytes: 1200, uuid: 'r1', rel: 'docs/导数/static/r1.md', chars: 800, truncated: true },
+      { name: '笔记.md', bytes: 1200, uuid: 'r1', rel: 'goals/g1/static/r1.md', chars: 800, truncated: true },
       { name: 'setup.exe', bytes: 20480, binary: true },
     ])
   })
 
   it('图片活着回来：消息自己的那张与工具附带回的那张', () => {
-    const shot = { id: 'img1', rel: 'docs/导数/images/img1.png', name: '截图.png', mime: 'image/png', bytes: 4096, width: 800, height: 600 }
+    const shot = { id: 'img1', rel: 'goals/g1/images/img1.png', name: '截图.png', mime: 'image/png', bytes: 4096, width: 800, height: 600 }
     const back = roundTrip(
       convWith([
-        { ...msg('u1', 'user', '这张图里是什么'), images: [{ ...shot, id: 'img0', rel: 'docs/导数/images/img0.png' }] },
+        { ...msg('u1', 'user', '这张图里是什么'), images: [{ ...shot, id: 'img0', rel: 'goals/g1/images/img0.png' }] },
         {
           ...msg('a1', 'assistant', '我看一眼'),
           parts: [
@@ -197,7 +178,7 @@ describe('对话写盘 → 读回', () => {
         },
       ]),
     )
-    expect(back.messages[0].images?.[0]).toMatchObject({ id: 'img0', rel: 'docs/导数/images/img0.png' })
+    expect(back.messages[0].images?.[0]).toMatchObject({ id: 'img0', rel: 'goals/g1/images/img0.png' })
     const part = back.messages[1].parts.find((p) => p.type === 'tool')
     expect(part && part.type === 'tool' ? part.images : null).toEqual([shot])
   })
@@ -319,6 +300,58 @@ describe('对话写盘 → 读回', () => {
     expect(back.messages[0].images).toBeUndefined()
     expect(back.messages[1].mark).toBeUndefined()
   })
+
+  it('moji:static 裸 uuid 读回来后按资源清单补成真实路径（否则重启后永远读不到）', () => {
+    const store = storeWith(
+      {
+        ...convWith([
+          {
+            ...msg('u1', 'user', '看这张截图'),
+            images: [{ id: 'img-1', rel: 'img-1', name: 'img-1', mime: 'image/png', bytes: 0 }],
+          },
+        ]),
+        channels: [
+          {
+            id: 'g-1',
+            kind: 'user',
+            direction: 'out',
+            from: { kind: 'role', id: 'researcher' },
+            to: { kind: 'user', id: 'u1' },
+            text: '截图',
+            ts: now,
+            attachments: {
+              images: [{ id: 'img-1', rel: 'img-1', name: 'img-1', mime: 'image/png', bytes: 0 }],
+            },
+          },
+        ],
+      } as Conversation,
+    )
+    store.resources = {
+      g1: [
+        {
+          uuid: 'img-1',
+          name: '人民网截图',
+          ext: 'webp',
+          type: 'binary',
+          description: '',
+          createdAt: now,
+          updatedAt: now,
+          bytes: 639694,
+          hash: '',
+        },
+      ],
+    }
+    const back = ((normalizeLearnStore(JSON.parse(JSON.stringify(store)))?.conversations ?? [])[0]) as Conversation
+    const expected = 'goals/g1/static/img-1.webp'
+    expect(back.messages[0].images?.[0]).toMatchObject({
+      id: 'img-1',
+      rel: expected,
+      name: '人民网截图',
+      mime: 'image/webp',
+      bytes: 639694,
+    })
+    expect(back.channels?.[0].attachments?.images?.[0]).toMatchObject({ rel: expected })
+  })
 })
 
 describe('在途轮次：增量落库的形状与中断恢复（见 learn/agent/inflight）', () => {
@@ -388,3 +421,4 @@ describe('在途轮次：增量落库的形状与中断恢复（见 learn/agent/
     expect(second.inflight).toBeUndefined()
   })
 })
+

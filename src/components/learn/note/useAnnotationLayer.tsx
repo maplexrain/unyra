@@ -23,20 +23,20 @@ interface Opts {
   onDeleteAnnotation?: (term: string) => void
 }
 
-type NoteOpener = (term: string, occurrence: number) => void
+type NoteOpener = (term: string, occurrence: number, anchor?: { x: number; y: number }) => void
 let noteOpener: NoteOpener | null = null
 
 export function setNoteOpener(opener: NoteOpener | null): void {
   noteOpener = opener
 }
 
-export function openGlobalNoteDialog(term: string, occurrence: number): void {
-  noteOpener?.(term, occurrence)
+export function openGlobalNoteDialog(term: string, occurrence: number, anchor?: { x: number; y: number }): void {
+  noteOpener?.(term, occurrence, anchor)
 }
 
 /**
- * 注解输入区的状态与接线。返回的 dialog 直接摆进文档列底部（它是占位的输入区，
- * 由那一列的 flex 决定位置）；openNote 给选词菜单的「注解」那一项用。
+ * 注解输入区的状态与接线。返回的 dialog 是一个 fixed 浮层（见 NoteDialog），
+ * 由选区落点决定位置；openNote 给选词菜单的「注解」那一项用。
  */
 export function useAnnotationLayer({
   annotations,
@@ -51,6 +51,7 @@ export function useAnnotationLayer({
     /** 词条在正文里第几次出现（从 0 起）：存注解与实时预览都按同一处 */
     occurrence: number
     editing: boolean
+    anchor?: { x: number; y: number }
   } | null>(null)
 
   /** 该词条上已有的注解（了解，或用户自己写的） */
@@ -66,10 +67,15 @@ export function useAnnotationLayer({
    * 出现序号优先取这条注解自己记着的那个（改注解＝改原来那处），
    * 新建时用这次选区算出来的序号。
    */
-  const openNote = (term: string, occurrence: number) => {
+  const openNote = (term: string, occurrence: number, anchor?: { x: number; y: number }) => {
     if (cannotAnnotate(term)) return
     const existing = annotationOf(term)
-    setNoteDialog({ term, occurrence: existing?.occurrence ?? occurrence, editing: !!existing })
+    setNoteDialog({
+      term,
+      occurrence: existing?.occurrence ?? occurrence,
+      editing: !!existing,
+      anchor,
+    })
   }
 
   useEffect(() => {
@@ -130,6 +136,7 @@ export function useAnnotationLayer({
       onSubmit={(body, style) => saveNote(noteDialog.term, body, style)}
       onCancel={() => setNoteDialog(null)}
       onDelete={() => deleteNote(noteDialog.term)}
+      anchor={noteDialog.anchor}
       onStylePreview={(style) => {
         const body = bodyRef.current
         if (body) previewAnnotationStyle(body, noteDialog.term, noteDialog.occurrence, style)

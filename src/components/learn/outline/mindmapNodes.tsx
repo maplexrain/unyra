@@ -9,7 +9,7 @@
 import { ChevronDown, ExternalLink, Minus, Plus, Sparkles } from 'lucide-react'
 import type { KnowledgeNode, LearnStore, OutlineEntry, TabRef } from '../../../learn/types'
 import { notesOf, superDocsOf } from '../../../learn/types'
-import { examsOfNode } from '../../../learn/graph'
+import { examsOfNode } from '../../../learn/v4/view'
 import { DocTypeIcon } from '../docTypes'
 import type { ExamActions, NodeDocActions } from '../explorer/types'
 import { t } from '../../../i18n'

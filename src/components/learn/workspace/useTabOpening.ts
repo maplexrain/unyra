@@ -1,17 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react'
+import { useCallback, useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import type { DocView, LearnStore, TabRef, WebTabMeta } from '../../../learn/types'
 import {
   PUBLIC_OWNER,
   activateIn,
-  allStoredTabs,
   allTabs,
   claimTab,
-  closeIds,
   ensureGoalAgentTeamTab,
   findTab,
-  focusedGroup,
   focusedTab,
-  goalTabsOf,
   groupIdOfTab,
   isAnchorOutline,
   openAnchorOutline,
@@ -23,13 +19,11 @@ import {
   refOwner,
   setFocus,
   syncGoalOutlineTabs,
-  withGroup,
   withOwners,
-  withParked,
   type TabOwners,
 } from '../../../learn/groups'
-import { tabKey, tabNodeId, newWebKey, newBlankKey, makeTab, makeBlankTab } from '../../../learn/tabs'
-import { nodeById, touchNode, ensureConversation, resolveDisplayedConversation } from '../../../learn/graph'
+import { tabKey, tabNodeId, newWebKey, newBlankKey, makeTab } from '../../../learn/tabs'
+import { nodeById, touchNode, ensureConversation, resolveDisplayedConversation } from '../../../learn/v4/view'
 import { upsertAgentTab, withAgentTabs, removeAgentTabsOfGoals } from '../../../learn/agentTabs'
 import { normalizeWebInput } from '../../../learn/webUrl'
 import { webviewOf } from '../../../learn/web/webviewRegistry'
@@ -40,12 +34,12 @@ import { isElectron, isWeb, native } from '../../../lib/native'
 import { openExternalLink } from '../../../lib/externalLink'
 import { requestReveal } from '../explorer/reveal'
 import { emptyNote, noteEntityOf } from './panes'
+import { getNodesByKind } from '../../../learn/v4/selectors'
 import { goalConvByGoal, goalFocusByGoal } from './goalFocus'
 import { setVimPageOpener } from '../../../lib/vimPage'
 
 /** 打开与跳转需要的宿主能力（晚绑定把手由宿主先声明、这里回填，见各自说明） */
 export interface TabOpeningDeps {
-  store: LearnStore
   getLatest: () => LearnStore
   set: (s: LearnStore) => void
   setSidebarOpen: Dispatch<SetStateAction<boolean>>
@@ -53,6 +47,8 @@ export interface TabOpeningDeps {
   /** useAgent / examTools 在本 hook 之前就要拿到的打开器把手（见宿主的声明位） */
   openTabRef: RefObject<(ref: TabRef, preferredView?: DocView) => void>
   openSettingsRef: RefObject<() => void>
+  /** 结构页已移除：用户再点「大纲 / 结构」时改为弹节点宇宙浮层 */
+  onOpenTopology?: (goalId: string) => void
 }
 
 /**
@@ -77,13 +73,13 @@ function ownerOfTabId(s: LearnStore, tabId: string, owners: TabOwners): string {
  * - 目标页签组的整组切换（顶栏菜单 / 侧栏）与它的缓存清理。
  */
 export function useTabOpening({
-  store,
   getLatest,
   set,
   setSidebarOpen,
   setOutlineFocus,
   openTabRef,
   openSettingsRef,
+  onOpenTopology,
 }: TabOpeningDeps) {
   /**
    * 目标页签组：**切到某个目标**时把文档区挪到那个目标的那一套页签上。
@@ -115,7 +111,6 @@ export function useTabOpening({
       const owners = s.docArea.tabOwners ?? {}
       let docArea = syncGoalOutlineTabs(s.docArea, s.goals)
       const home = groupIdOfTab(docArea, rootId)
-      const hadParked = Boolean(s.docArea.parkedTabs?.[goalId]?.length)
       const goalOf = (id: string) => nodeById(s, id)?.goalId ?? (s.goals.some((g) => g.id === id) ? id : null)
       docArea = home
         ? docArea
@@ -125,7 +120,7 @@ export function useTabOpening({
        * 打开组时无论团队页签是否已经存在，都过一遍 ensure：它会把系统固定页签重排成
        * 「智能体在结构之前」。旧存档里顺序相反时，靠这一下纠正，而不是只在新建时排。
        */
-      if (!hadParked && (!home || opts.preferAgent)) {
+      if (!home || opts.preferAgent) {
         docArea = ensureGoalAgentTeamTab(docArea, goalId, Date.now(), {
           targetGroupId: anchorGroup,
           ...(opts.preferAgent ? { activate: true } : {}),
@@ -296,6 +291,25 @@ export function useTabOpening({
       }
       const s = getLatest()
       let ref = targetRef
+      /*
+       * 结构页已经删掉：所有「打开大纲 / 结构」的旧入口都改成弹节点宇宙浮层。
+       * 组锚的那枚 outline 仍由分组的纯函数在后台维护，但用户不再看得到它。
+       */
+      if (ref.kind === 'outline' && onOpenTopology) {
+        const outlineRef = ref
+        const owningGoal = s.goals.find(
+          (g) =>
+            g.id === outlineRef.goalId ||
+            g.id === outlineRef.nodeId ||
+            g.rootNodeId === outlineRef.nodeId,
+        )
+        const gid =
+          owningGoal?.id ?? outlineRef.goalId ?? nodeById(s, outlineRef.nodeId)?.goalId ?? s.activeGoalId
+        if (gid) {
+          onOpenTopology(gid)
+          return
+        }
+      }
       if (ref.kind === 'agentTeam' && !ref.goalId && s.activeGoalId) {
         ref = { kind: 'agentTeam', goalId: s.activeGoalId }
       }
@@ -344,16 +358,19 @@ export function useTabOpening({
             ? retargetGoal(s, ref.goalId)
             : s
       /*
-       * 绑定的视频页签：打开它 = 把它所属目标的页签组一并打开（goalTabGroup 会开组锚、
-       * 让停靠的整组归队），视频页签落进焦点格并登记在该目标名下，目标随之切过去——
-       * 「打开学习视频会一并打开学习目标对应的 tab 组」。组锚关闭（整组进停靠场）时
-       * 它随组一起收起。没绑定的、或绑定目标已不在的，走下面的普通开法（公共页签）。
+       * 绑定的视频页签：打开它 = 把它所属目标的页签组一并打开（goalTabGroup 会开组锚），
+       * 视频页签落进焦点格并登记在该目标名下，目标随之切过去——
+       * 「打开学习视频会一并打开学习目标对应的 tab 组」。组锚关闭（整组关闭）时
+       * 它随组一起消失，下次打开按需重开。没绑定的、或绑定目标已不在的，走下面的普通开法（公共页签）。
        */
       if (ref.kind === 'web' && ref.fileNodeId && ref.goalId) {
         const boundGoal = base.goals.find((g) => g.id === ref.goalId)
         if (boundGoal) {
           const remembered = goalFocusByGoal.get(boundGoal.id)
-          const focusId = remembered && nodeById(base, remembered) ? remembered : boundGoal.rootNodeId
+          const focusId =
+            (remembered && nodeById(base, remembered) ? remembered : null) ??
+            Object.values(base.nodes).find((n) => n.goalId === boundGoal.id)?.id ??
+            null
           const retargeted = focusId ? retargetNode(base, focusId) : retargetGoal(base, boundGoal.id)
           const grouped = goalTabGroup(retargeted, boundGoal.id)
           const openedW = openInGroup(
@@ -374,30 +391,34 @@ export function useTabOpening({
         }
       }
       if (ref.kind === 'video') {
-        const matchingVNode = ref.videoNodeId
-          ? (base.videoNodes ?? []).find((v) => v.id === ref.videoNodeId)
-          : (base.videoNodes ?? []).find((v) => ref.videoId && v.videoId === ref.videoId)
-        const vNodeId = ref.videoNodeId || matchingVNode?.id
-        const vId = ref.videoId || matchingVNode?.videoId || undefined
+        const videos = getNodesByKind(base, 'video')
+        const matchingVNode = ref.nodeId
+          ? videos.find((v) => v.id === ref.nodeId)
+          : videos.find((v) => ref.videoId && v.data.videoId === ref.videoId)
+        const vNodeId = ref.nodeId || matchingVNode?.id
+        const vId = ref.videoId || matchingVNode?.data.videoId || undefined
         const gid = ref.goalId ?? matchingVNode?.goalId ?? null
         const boundGoal = gid ? base.goals.find((g) => g.id === gid) : undefined
         if (boundGoal) {
           const vRef: TabRef = {
             kind: 'video',
-            ...(vNodeId ? { videoNodeId: vNodeId } : {}),
+            ...(vNodeId ? { nodeId: vNodeId } : {}),
             ...(vId ? { videoId: vId } : {}),
             goalId: boundGoal.id,
           }
           /*
            * 「真正打开 tab 组」= 与打开这个目标的一份文档**同一套语义**（retargetNode）：
            * 当前节点/目标落到这个目标（顶栏的目标名读的是 activeNode 的目标——只写
-           * activeGoalId 不写 activeNodeId，顶栏会一直停在「请选择页签组」）、目标级
+           * activeGoalId 不写 activeNodeId，目标名会一直空着）、目标级
            * 导师页签开好置前。落点节点用「这个目标最近被看到的节点」，没有才是根。
            * 之后再补一次组锚开关：目标本来就活动着时 retargetNode 不切组，
-           * 锚关着（整组在停靠场）的话这里把整组拽回来。视频不是知识节点，不碰 touchNode。
+           * 锚关着（组已关闭）的话这里只重新把大纲开出来。视频不是知识节点，不碰 touchNode。
            */
           const remembered = goalFocusByGoal.get(boundGoal.id)
-          const focusId = remembered && nodeById(base, remembered) ? remembered : boundGoal.rootNodeId
+          const focusId =
+            (remembered && nodeById(base, remembered) ? remembered : null) ??
+            Object.values(base.nodes).find((n) => n.goalId === boundGoal.id)?.id ??
+            null
           const retargeted = focusId ? retargetNode(base, focusId) : retargetGoal(base, boundGoal.id)
           const grouped = goalTabGroup(retargeted, boundGoal.id)
           const openedV = openInGroup(
@@ -425,7 +446,10 @@ export function useTabOpening({
         preferredView ?? (ref.kind === 'note' && emptyNote(s, makeTab(ref, 0)) ? 'source' : undefined)
       const goalOf = (id: string) => nodeById(base, id)?.goalId ?? (base.goals.some((g) => g.id === id) ? id : null)
       /** 「目标 → 根节点」：组锚判据的第二跳（见 groups/tabs 的 isAnchorOutline） */
-      const rootOf = (goalId: string) => base.goals.find((g) => g.id === goalId)?.rootNodeId ?? null
+      const rootOf = (goalId: string) => {
+        const g = base.goals.find((x) => x.id === goalId)
+        return g ? g.rootNodeId || g.id : null
+      }
       /*
        * 三种页签三条路（判据与规矩全在 groups/tabs，这里只做分派）：
        * - 组锚（目标根节点的大纲）：带着停靠的整组一起归队（openAnchorOutline）；
@@ -456,9 +480,7 @@ export function useTabOpening({
       let finalDocs = withOwners(opened, claimTab(opened.tabOwners, owner, tabKey(ref)))
       if (owner !== PUBLIC_OWNER && base.goals.some((g) => g.id === owner)) {
         const hadTeamAlready =
-          allTabs(base.docArea).some((t) => t.id === `team:${owner}`) ||
-          Boolean(base.docArea.parkedTabs?.[owner]?.some((t) => t.id === `team:${owner}`)) ||
-          Boolean(base.docArea.parkedTabs?.[owner]?.length)
+          allTabs(base.docArea).some((t) => t.id === `team:${owner}`)
         if (!hadTeamAlready && allTabs(finalDocs).every((t) => t.id !== `team:${owner}`)) {
           const teamGroup = groupIdOfTab(finalDocs, tabKey(ref)) ?? finalDocs.focus
           finalDocs = ensureGoalAgentTeamTab(finalDocs, owner, Date.now(), { targetGroupId: teamGroup })
@@ -528,46 +550,6 @@ export function useTabOpening({
         openTab({ kind: 'agentTeam', goalId: req.goalId })
       }),
     [openTab],
-  )
-
-  /**
-   * 存活的 tab 组（顶栏目标名的下拉菜单，见 Topbar 的 tabGroups）：某个目标名下还有
-   * 实体页签留在文档区里（看得见 + 切走收起来的都算），它就活着一行；空组不出现——
-   * 那种目标从侧栏切就行。数字给那一组的页签数，当前组带勾。
-   */
-  const aliveGoalTabGroups = useMemo(() => {
-    const owners = store.docArea.tabOwners
-    const all = allStoredTabs(store.docArea)
-    const goalOfNode = (nodeId: string) => nodeById(store, nodeId)?.goalId ?? (store.goals.some((g) => g.id === nodeId) ? nodeId : null)
-    return store.goals
-      .map((g) => ({
-        goalId: g.id,
-        title: g.title || g.question,
-        count: goalTabsOf(owners, all, goalOfNode, g.id).length,
-        current: g.id === store.activeGoalId,
-      }))
-      .filter((x) => x.count > 0)
-  }, [store])
-
-  /**
-   * 顶栏目标名菜单：切到某个目标的页签组。
-   *
-   * 与 openGoalGroup 的差别只在入口来源（顶栏菜单 vs 侧栏目标名）；两边打开组后
-   * 都默认激活该组的「智能体」页签（见 goalTabGroup 的 preferAgent）——第一眼
-   * 应该是智能体，而不是上一次停在的某份文档。
-   */
-  const switchGoalGroup = useCallback(
-    (goalId: string) => {
-      const s = getLatest()
-      const goal = s.goals.find((g) => g.id === goalId)
-      if (!goal) return
-      const node = goal.rootNodeId ? nodeById(s, goal.rootNodeId) : null
-      const base = node ? touchNode(retargetNode(s, node.id), node.id) : retargetGoal(s, goalId)
-      const next = goalTabGroup(base, goalId, { preferAgent: true })
-      set(next)
-      if (focusedTab(s.docArea)?.id === focusedTab(next.docArea)?.id) requestReveal()
-    },
-    [getLatest, retargetNode, retargetGoal, goalTabGroup, set],
   )
 
   /**
@@ -774,63 +756,11 @@ export function useTabOpening({
     )
   }, [])
 
-  /**
-   * 顶栏目标名菜单：清空某个目标的页签组缓存。
-   */
-  const dropGoalCache = useCallback(
-    (goalId: string) => {
-      const s = getLatest()
-      const goalOfNode = (nodeId: string) => nodeById(s, nodeId)?.goalId ?? null
-      // 1. 从停靠场里清理该目标缓存
-      const nextParked = { ...(s.docArea.parkedTabs ?? {}) }
-      delete nextParked[goalId]
-
-      // 2. 找到当前活动页签中属于该目标的页签并关闭
-      const all = allTabs(s.docArea)
-      const victims = goalTabsOf(s.docArea.tabOwners, all, goalOfNode, goalId)
-      let docArea = s.docArea
-      if (victims.length > 0) {
-        docArea = closeIds(docArea, victims.map((v) => v.id), { preserveActiveAsBlank: true })
-      }
-
-      // 3. 从归属表中移除该目标
-      const nextOwners = { ...(docArea.tabOwners ?? {}) }
-      delete nextOwners[goalId]
-      docArea = withOwners(withParked(docArea, Object.keys(nextParked).length > 0 ? nextParked : undefined), nextOwners)
-
-      // 4. 清理导师页签中属于该目标的页签
-      let nextStore = closeAgentTabsForGoals({ ...s, docArea }, [goalId])
-
-      // 5. 如果当前激活的目标就是它，清空激活目标与节点，文档区置空白
-      if (nextStore.activeGoalId === goalId) {
-        const fg = focusedGroup(docArea)
-        if (fg) {
-          const blank = makeBlankTab()
-          docArea = withGroup(docArea, fg.id, (g) => ({
-            ...g,
-            tabs: [blank],
-            active: blank.id,
-          }))
-        }
-        nextStore = {
-          ...nextStore,
-          docArea,
-          activeGoalId: null,
-          activeNodeId: null,
-        }
-      }
-      set(nextStore)
-    },
-    [getLatest, set, closeAgentTabsForGoals],
-  )
-
   return {
     goalTabGroup,
     retargetGoal,
     retargetNode,
     openTab,
-    aliveGoalTabGroups,
-    switchGoalGroup,
     openGoalGroup,
     activateTab,
     webMeta,
@@ -840,6 +770,5 @@ export function useTabOpening({
     openBlankTab,
     commitWebUrl,
     closeAgentTabsForGoals,
-    dropGoalCache,
   }
 }

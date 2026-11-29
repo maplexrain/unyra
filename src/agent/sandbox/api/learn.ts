@@ -13,7 +13,7 @@ import type { SandboxCall, SandboxOptions } from '../types'
 export function installLearn(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {
   if (opts.exam) {
     const exam = opts.exam
-    // 出题走节点宇宙（api.node.create + editContent，阶段闸门在 NodeOps.guard）；
+    // 出题走节点通道（api.node.create + api.node.update，阶段闸门在 NodeOps.guard）；
     // exam.* 只留作答侧：读卷、判分、讲解与删卷
     wrapApi(api, 'exam.read', (args) => exam.read(asText(args[0]).trim() || undefined), log)
     wrapApi(api, 'exam.grade', (args) => exam.grade(asRecord(args[0])), log)
@@ -108,27 +108,25 @@ export function installLearn(api: Record<string, unknown>, opts: SandboxOptions,
     }, log)
   }
 
-  if (opts.workflows) {
-    const wfs = opts.workflows
-    wrapApi(api, 'wf.list', (args) => {
-      const opt = asRecord(args[0])
-      return wfs.list(opt)
+  if (opts.workflow) {
+    const wf = opts.workflow
+    wrapApi(api, 'workflow.list', () => ({ ok: true, workflows: wf.list() }), log)
+    wrapApi(api, 'workflow.get', (args) => {
+      const id = asText(args[0]).trim()
+      if (!id) return { ok: false, error: 'workflow.get 需要工作流 id，例如 workflow.get("outline")' }
+      const def = wf.get(id)
+      return def ? { ok: true, workflow: def } : { ok: false, error: '没有注册工作流「' + id + '」' }
     }, log)
-    if (wfs.get) {
-      wrapApi(api, 'wf.get', (args) => {
-        const ref = asText(args[0]).trim()
-        if (!ref) return { ok: false, error: 'wf.get 需要工作流 ID 或名称，例如 wf.get("recall")' }
-        return wfs.get!(ref)
-      }, log)
-    }
-    wrapApi(api, 'wf.create', (args) => wfs.create(asRecord(args[0])), log)
-    wrapApi(api, 'wf.remove', (args) => wfs.remove(asText(args[0]).trim()), log)
-    /*
-     * 触发（wf.invoke）：把这件事交给某条流程。它**不当场跑**那个流程——工作流的指令要
-     * 作为一条新的 user 消息进上下文，而当前这一轮还在跑（在正在跑的循环底下插一条
-     * 用户消息是不行的），只能等本轮收口后由宿主另起一轮。所以这里只把意图递上去排队。
-     */
-    wrapApi(api, 'wf.invoke', (args) => wfs.invoke(asText(args[0]).trim(), asRecord(args[1])), log)
+  }
+
+  if (opts.task) {
+    const task = opts.task
+    wrapApi(api, 'task.create', (args) => task.create(args[0] && typeof args[0] === 'object' ? (args[0] as never) : undefined), log)
+    wrapApi(api, 'task.list', () => task.list(), log)
+    wrapApi(api, 'task.add', (args) => task.add(args[0] as never), log)
+    wrapApi(api, 'task.delete', (args) => task.delete(Number(args[0])), log)
+    wrapApi(api, 'task.update', (args) => task.update(args[0] as never), log)
+    wrapApi(api, 'task.submit', (args) => task.submit(args[0] && typeof args[0] === 'object' ? (args[0] as never) : undefined), log)
   }
 
   // 工作区目录：节点的真实系统目录（见 learn/workspace），支持读写文本、检索、删除、移动与文件下载

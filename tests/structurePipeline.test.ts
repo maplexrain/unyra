@@ -1,111 +1,60 @@
 import { describe, expect, it } from 'vitest'
-import { buildDocs, parseDocs } from '../src/learn/files'
+import { normalizeLearnStore } from '../src/learn/store/normalize'
 import { emptyLearnStore } from '../src/learn/store/empty'
 import { normalizeStructure } from '../src/learn/structure'
-import { entryUuid, outlineUuid } from '../src/learn/nodeKinds'
+import { outlineUuid } from '../src/learn/outlineId'
 import { deriveCanvas } from '../src/components/learn/structure/structureView'
-import type { LearnStore, NoteFile, SuperDocFile } from '../src/learn/types'
+import type { LearnStore } from '../src/learn/types'
+import { docNode, noteNode } from './v4/storeFixture'
 
 /* ---------- 夹具 ---------- */
 
 function fixture(): LearnStore {
   const base = emptyLearnStore()
-  const note: NoteFile = { id: 'note-uuid-1', name: '错题本', content: '内容', createdAt: 1, updatedAt: 1 }
-  const sdoc: SuperDocFile = { id: 'sdoc-uuid-1', name: '实验', html: '<p>x</p>', createdAt: 1, updatedAt: 1 }
+  const root = docNode('r', '微积分', 'g1', '# 微积分')
   return {
     ...base,
-    goals: [{ id: 'g1', rootNodeId: 'r', question: '学微积分', createdAt: 1, updatedAt: 1 }],
-    nodes: [
-      {
-        id: 'r',
-        title: '微积分',
-        key: 'weijifen',
-        description: '',
-        docs: { teaching: '# 微积分' },
-        notes: [note],
-        superdocs: [sdoc],
-        outline: { intro: '', children: [{ key: 'jixian', title: '极限', summary: '' }], updatedAt: 1 },
-        annotations: [],
-        status: 'learning',
-        origin: 'user',
-        goalId: 'g1',
-        createdAt: 1,
-        updatedAt: 1,
-      },
-      {
-        id: 'a',
-        title: '极限',
-        key: 'jixian',
-        description: '',
-        docs: { teaching: '正文' },
-        notes: [],
-        annotations: [],
-        status: 'learning',
-        origin: 'user',
-        goalId: 'g1',
-        createdAt: 2,
-        updatedAt: 2,
-      },
+    goals: [{ id: 'g1', title: '微积分', rootNodeId: 'r', question: '学微积分', createdAt: 1, updatedAt: 1 }],
+    nodes: {
+      r: root,
+      a: docNode('a', '极限', 'g1', '正文'),
+      'o:r': { id: 'o:r', goalId: 'g1', kind: 'outline', title: '微积分大纲', createdAt: 1, updatedAt: 1, data: { intro: '', children: [{ key: 'jixian', title: '极限', summary: '' }] } },
+      'note-uuid-1': noteNode('note-uuid-1', '错题本', '内容'),
+      'sdoc-uuid-1': { id: 'sdoc-uuid-1', goalId: 'g1', kind: 'superdoc', title: '实验', createdAt: 1, updatedAt: 1, data: { html: '<p>x</p>' } },
+    },
+    edges: [
+      { from: 'r', to: 'a', createdAt: 1 },
+      { from: 'r', to: 'o:r', createdAt: 1 },
+      { from: 'r', to: 'note-uuid-1', createdAt: 1 },
+      { from: 'r', to: 'sdoc-uuid-1', createdAt: 1 },
     ],
-    edges: [{ from: 'r', to: 'a', createdAt: 1 }],
   }
 }
-
 describe('落盘往返（v2）：坐标表原样进出，笔记与超级文档的 uuid 一起活着回来', () => {
-  it('structure.json 只剩坐标与便条：build → parse 往返不丢、不变形', () => {
+  it('归一化往返不丢坐标：structure 位置与便条原样保留', () => {
     const store = fixture()
     const withStructure: LearnStore = {
       ...store,
-      structure: {
-        g1: {
-          version: 2,
-          positions: {
-            r: { x: 10, y: 20, note: '便条' },
-            'note-uuid-1': { x: 30, y: 40 },
-          },
-          edgeStyle: 'curved',
-        },
-      },
+      structure: { g1: { version: 2, positions: { r: { x: 10, y: 20, note: '便条' }, 'note-uuid-1': { x: 30, y: 40 } }, edgeStyle: 'curved' } },
     }
-    const files = buildDocs(withStructure)
-    const structureFile = files.get('docs/微积分/structure.json')
-    expect(structureFile).toBeTruthy()
-    const parsed = JSON.parse(structureFile as string)
-    expect(parsed).toMatchObject({
-      version: 2,
-      positions: {
-        r: { x: 10, y: 20, note: '便条' },
-        'note-uuid-1': { x: 30, y: 40 },
-      },
-      edgeStyle: 'curved',
-    })
-
-    const back = parseDocs(files, { ...emptyLearnStore() })
-    expect(back?.structure?.g1.positions).toEqual({
-      r: { x: 10, y: 20, note: '便条' },
-      'note-uuid-1': { x: 30, y: 40 },
-    })
+    const back = normalizeLearnStore(JSON.parse(JSON.stringify(withStructure)))
+    expect(back?.structure?.g1.positions).toEqual({ r: { x: 10, y: 20, note: '便条' }, 'note-uuid-1': { x: 30, y: 40 } })
   })
-
-  it('笔记与超级文档的 uuid 随节点文件往返（改名不改 id）', () => {
-    const files = buildDocs(fixture())
-    const back = parseDocs(files, { ...emptyLearnStore() })
-    const r = back?.nodes.find((n) => n.id === 'r')
-    expect(r?.notes[0]).toMatchObject({ id: 'note-uuid-1', name: '错题本' })
-    expect(r?.superdocs?.[0]).toMatchObject({ id: 'sdoc-uuid-1', name: '实验' })
+  it('笔记与超级文档作为独立节点，id 与标题稳定', () => {
+    const back = normalizeLearnStore(JSON.parse(JSON.stringify(fixture())))
+    expect(back?.nodes['note-uuid-1']).toMatchObject({ id: 'note-uuid-1', kind: 'note', title: '错题本' })
+    expect(back?.nodes['sdoc-uuid-1']).toMatchObject({ id: 'sdoc-uuid-1', kind: 'superdoc', title: '实验' })
   })
 })
-
 describe('实体先行（全图化定稿）：卡片的存在性一律由 store 派生', () => {
   it('实体长出来卡就在、连线跟着事实走；不需要任何「意图卡」与对账', () => {
     const store = fixture()
     const view = deriveCanvas(store, 'g1', undefined)
     // 树边 r→a 表达为「根的大纲 → 子文档」；挂件与大纲挂在归属文档下游
     const keys = view.edges.map((e) => `${e.from}>${e.to}`)
-    expect(keys).toContain(`${outlineUuid('r')}>a`)
+    expect(keys).toContain('r>a')
     expect(keys).toContain(`r>${outlineUuid('r')}`)
     expect(keys).toContain('r>note-uuid-1')
-    expect(keys).not.toContain(`${entryUuid('r')}>r`) // 入口不再是独立的卡，也就不在任何线上
   })
 
   it('v1 存量（卡片表）读盘折成 v2 坐标表：d:/e: 剥前缀、o:/entry: 原样、n:/s: 放弃坐标', () => {
@@ -134,3 +83,6 @@ describe('实体先行（全图化定稿）：卡片的存在性一律由 store 
     expect(view.cards.map((c) => c.uuid)).toEqual(expect.arrayContaining(['r', 'a', outlineUuid('r'), 'note-uuid-1']))
   })
 })
+
+
+

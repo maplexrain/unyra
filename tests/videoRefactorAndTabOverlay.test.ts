@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest'
 import { parseChapters, transcriptLines } from '../src/learn/video/summarize'
 import { deriveCanvas } from '../src/components/learn/structure/structureView'
 import { emptyLearnStore } from '../src/learn/store/empty'
+import type { LearnStore } from '../src/learn/types'
 import {
   DEFAULT_WINDOW_HEIGHT,
   DEFAULT_WINDOW_WIDTH,
@@ -115,9 +116,9 @@ describe('视频重构与 Tab 键浮层、分段生成规范', () => {
 
     // 5. 验证悬浮笔记栏与插入时间戳超链接功能
     expect(code).toContain('rightOverlay')
-    expect(code).toContain('createNoteForVideoNode')
-    expect(code).toContain('deleteNoteForVideoNode')
-    expect(code).toContain('updateNoteForVideoNode')
+    expect(code).toContain('createNodeInStore')
+    expect(code).toContain('deleteNodeInStore')
+    expect(code).toContain('updateNodeInStore')
     expect(code).toContain('videoLinkMarkdown')
     expect(code).toContain('setVideoLinkHandler')
     expect(code).toContain("e.key === 'Shift'")
@@ -131,7 +132,7 @@ describe('视频重构与 Tab 键浮层、分段生成规范', () => {
     const fs = await import('fs')
     const code = fs.readFileSync('src/components/video/VideoTabLayer.tsx', 'utf8')
     expect(code).toContain('resolvedVideoNodeId')
-    expect(code).toContain('tab.ref.videoNodeId || videoNode?.id')
+    expect(code).toContain('tab.ref.nodeId || videoNode?.id')
   })
 
   it('验证 VideoPlayer 顶底栏遮罩往回缩紧规范', async () => {
@@ -147,62 +148,21 @@ describe('视频重构与 Tab 键浮层、分段生成规范', () => {
   })
 
   it('验证有连接的笔记节点不再显示「游离」，而无连接的孤儿笔记仍显示「游离」', () => {
-    const base = emptyLearnStore()
-    const store = {
-      ...base,
-      goals: [{ id: 'g1', rootNodeId: 'r', question: '学习', createdAt: 1, updatedAt: 1 }],
-      nodes: [{
-        id: 'r',
-        title: '根文档',
-        key: 'gen',
-        description: '',
-        docs: { teaching: '' },
-        notes: [],
-        annotations: [],
-        status: 'learning' as const,
-        origin: 'user' as const,
-        goalId: 'g1',
-        createdAt: 1,
-        updatedAt: 1,
-      }],
-      videoNodes: [{
-        id: 'vn-1',
-        goalId: 'g1',
-        videoId: 'v1',
-        title: '测试视频',
-        input: 'BV123',
-        createdAt: 1,
-        updatedAt: 1,
-      }],
-      detached: {
-        g1: {
-          notes: [
-            { id: 'note-connected', name: '已连接笔记', content: '两字', createdAt: 1, updatedAt: 1 },
-            { id: 'note-orphan', name: '独立游离笔记', content: '', createdAt: 1, updatedAt: 1 },
-          ],
-          superdocs: [],
-        },
+    const store: LearnStore = {
+      ...emptyLearnStore(),
+      goals: [{ id: 'g1', title: '学习', rootNodeId: 'r', question: '学习', createdAt: 1, updatedAt: 1 }],
+      nodes: {
+        r: { id: 'r', goalId: 'g1', kind: 'doc', title: '根文档', createdAt: 1, updatedAt: 1, data: { teaching: '', description: '', status: 'learning', annotations: [], origin: 'user' } },
+        'vn-1': { id: 'vn-1', goalId: 'g1', kind: 'video', title: '测试视频', createdAt: 1, updatedAt: 1, data: { videoId: null, input: 'BV123' } },
+        'note-connected': { id: 'note-connected', goalId: 'g1', kind: 'note', title: '已连接笔记', createdAt: 1, updatedAt: 1, data: { content: '两字' } },
+        'note-orphan': { id: 'note-orphan', goalId: 'g1', kind: 'note', title: '独立游离笔记', createdAt: 1, updatedAt: 1, data: { content: '' } },
       },
-      edges: [
-        { from: 'vn-1', to: 'note-connected', createdAt: 1 },
-      ],
+      edges: [{ from: 'vn-1', to: 'note-connected', createdAt: 1 }],
     }
-
     const view = deriveCanvas(store, 'g1', undefined)
-    const connectedCard = view.cards.find((c) => c.uuid === 'note-connected')
-    const orphanCard = view.cards.find((c) => c.uuid === 'note-orphan')
-
-    expect(connectedCard).toBeDefined()
-    expect(orphanCard).toBeDefined()
-
-    // 已连接笔记：只显示字数，绝不能包含「游离」
-    expect(connectedCard?.subtitle).toBe('2 字')
-    expect(connectedCard?.subtitle).not.toContain('游离')
-
-    // 未连接笔记：依然显示游离提示
-    expect(orphanCard?.subtitle).toBe('游离 · 还是空的')
+    expect(view.cards.find((c) => c.uuid === 'note-connected')?.subtitle).toBe('2 字')
+    expect(view.cards.find((c) => c.uuid === 'note-orphan')?.subtitle).toBe('游离 · 还是空的')
   })
-
   it('验证视频笔记悬浮窗状态持久化与 600x400 默认尺寸规范', () => {
     // 1. 无 localStorage 时采用默认 600x400
     try {
@@ -334,77 +294,35 @@ describe('视频重构与 Tab 键浮层、分段生成规范', () => {
     expect(code).toContain('if (!isRendered) return null')
   })
 
-  it('验证视频节点中创建的笔记节点在落盘并重新加载后不会丢失边，绝不变成游离节点', async () => {
-    const { buildDocs } = await import('../src/learn/files/build')
-    const { parseDocs } = await import('../src/learn/files/parse')
-    const { buildState } = await import('../src/learn/files/state')
-    const { createNoteForVideoNode, getNotesForVideoNode } = await import('../src/learn/video/nodes')
-
-    const base = emptyLearnStore()
+  it('验证视频节点中创建的笔记节点在落盘并重新加载后不会丢边', async () => {
+    const { createNodeInStore } = await import('../src/learn/v4/storeOps')
+    const { normalizeLearnStore } = await import('../src/learn/store/normalize')
     const goalId = 'g-test-persist'
     const videoNodeId = 'vnode-1'
-    const initialStore = {
-      ...base,
-      goals: [{ id: goalId, rootNodeId: 'r1', question: '学习', createdAt: 1, updatedAt: 1 }],
-      nodes: [{
-        id: 'r1',
-        title: '根文档',
-        key: 'gen',
-        description: '',
-        docs: { teaching: '' },
-        notes: [],
-        annotations: [],
-        status: 'learning' as const,
-        origin: 'user' as const,
-        goalId,
-        createdAt: 1,
-        updatedAt: 1,
-      }],
-      videoNodes: [{
-        id: videoNodeId,
-        goalId,
-        videoId: 'v-source-1',
-        title: '测试视频',
-        input: 'BV123',
-        createdAt: 1,
-        updatedAt: 1,
-      }],
+    const initialStore: LearnStore = {
+      ...emptyLearnStore(),
+      goals: [{ id: goalId, title: '学习', rootNodeId: 'r1', question: '学习', createdAt: 1, updatedAt: 1 }],
+      nodes: {
+        r1: { id: 'r1', goalId, kind: 'doc', title: '根文档', createdAt: 1, updatedAt: 1, data: { teaching: '', description: '', status: 'learning', annotations: [], origin: 'user' } },
+        [videoNodeId]: { id: videoNodeId, goalId, kind: 'video', title: '测试视频', createdAt: 1, updatedAt: 1, data: { videoId: null, input: 'BV123' } },
+      },
+      edges: [{ from: 'r1', to: videoNodeId, createdAt: 1 }],
     }
-
-    // 1. 在该视频节点下创建笔记节点
-    const { store: storeWithNote, note } = createNoteForVideoNode(initialStore, videoNodeId, '重点考点笔记')
-    expect(note.id).toBeTruthy()
+    const made = createNodeInStore(initialStore, { goalId, kind: 'note', title: '重点考点笔记', parentId: videoNodeId, data: { content: '' } })
+    expect(made.ok).toBe(true)
+    if (!made.ok) return
+    const note = made.node
+    const storeWithNote = made.store
     expect(storeWithNote.edges.some((e) => e.from === videoNodeId && e.to === note.id)).toBe(true)
+    expect(deriveCanvas(storeWithNote, goalId, undefined).cards.find((c) => c.uuid === note.id)?.subtitle).not.toContain('游离')
 
-    // 创建后结构视图检查：笔记已连接，不含「游离」
-    const viewBefore = deriveCanvas(storeWithNote, goalId, undefined)
-    const cardBefore = viewBefore.cards.find((c) => c.uuid === note.id)
-    expect(cardBefore).toBeDefined()
-    expect(cardBefore?.subtitle).not.toContain('游离')
-
-    // 2. 模拟序列化落盘与重新启动加载应用（buildDocs -> parseDocs）
-    const files = buildDocs(storeWithNote)
-    const state = buildState(storeWithNote)
-    const restoredStore = parseDocs(files, state)
-
+    const restoredStore = normalizeLearnStore(JSON.parse(JSON.stringify(storeWithNote)))
     expect(restoredStore).not.toBeNull()
     if (!restoredStore) return
-
-    // 3. 验证关键断言：重新加载后边依然完好存在！
-    const edgeRestored = restoredStore.edges.find((e) => e.from === videoNodeId && e.to === note.id)
-    expect(edgeRestored).toBeDefined()
-
-    // 4. 验证结构视图派生：重开后依然显示为已连接笔记，绝非游离！
-    const viewAfter = deriveCanvas(restoredStore, goalId, undefined)
-    const cardAfter = viewAfter.cards.find((c) => c.uuid === note.id)
-    expect(cardAfter).toBeDefined()
-    expect(cardAfter?.subtitle).not.toContain('游离')
-
-    // 5. 验证视频页签查询笔记：依然能准确检索到该笔记
-    const retrievedNotes = getNotesForVideoNode(restoredStore, videoNodeId)
-    expect(retrievedNotes.some((n) => n.id === note.id)).toBe(true)
+    expect(restoredStore.edges.some((e) => e.from === videoNodeId && e.to === note.id)).toBe(true)
+    expect(deriveCanvas(restoredStore, goalId, undefined).cards.find((c) => c.uuid === note.id)?.subtitle).not.toContain('游离')
+    expect(deriveCanvas(restoredStore, goalId, undefined).cards.find((c) => c.uuid === note.id)).toBeDefined()
   })
-
   it('验证视频 AI 分段功能支持「重新分段」按钮与 force 重新生成', async () => {
     const fs = await import('fs')
     const sidebarCode = fs.readFileSync('src/components/video/VideoStudySidebar.tsx', 'utf8')
@@ -426,3 +344,7 @@ describe('视频重构与 Tab 键浮层、分段生成规范', () => {
     expect(tabCode).toContain('onRunChapters={(force) => void runChapters(force)}')
   })
 })
+
+
+
+

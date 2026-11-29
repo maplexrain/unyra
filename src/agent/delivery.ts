@@ -142,3 +142,39 @@ export function mergeDelivery(into: DeliveryRecord, next: DeliveryRecord): Deliv
   }
   return into
 }
+
+/** 交付清单在正文里的起始标记；role 侧界面据此裁掉清单，只留气泡与交付块 */
+export const DELIVERY_MANIFEST_HEAD = '【交付清单】'
+
+const ACTION_LABEL: Record<DeliveryAction, string> = {
+  created: '新增',
+  updated: '更新',
+  deleted: '删除',
+}
+
+/**
+ * work 通过 host.send 回传时追加在正文末尾的清单：既告诉 role「这条消息带交付物」，
+ * 也把 deliveryFrom 的用法写清楚。结构化账同时挂在信封上，清单只是给模型看的索引。
+ */
+export function renderDeliveryManifest(delivery: DeliveryRecord): string {
+  const lines = [
+    DELIVERY_MANIFEST_HEAD + `本次回复带有结构化交付物：文件 ${delivery.files.length} 项，来源 ${delivery.sources.length} 项。`,
+  ]
+  for (const f of delivery.files) {
+    lines.push(`- 文件：${f.path}（${ACTION_LABEL[f.action]}）${f.note ? '— ' + f.note : ''}`)
+  }
+  for (const s of delivery.sources) {
+    lines.push(`- 来源：${s.title} — ${s.url}`)
+  }
+  lines.push(
+    '转发给用户时请用 api.chat.send({ deliveryFrom: "本条消息 id" }) 挂载这份交付账，不要重抄文件与来源；本条消息 id 见入站元信息。',
+  )
+  return lines.join('\n')
+}
+
+/** 从正文裁掉交付清单：界面已有 DeliveryBlock，不再把同一份账以纯文本展示一遍 */
+export function stripDeliveryManifest(text: string): string {
+  const at = text.lastIndexOf('\n\n' + DELIVERY_MANIFEST_HEAD)
+  if (at < 0) return text
+  return text.slice(0, at).trimEnd()
+}

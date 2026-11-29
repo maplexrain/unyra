@@ -82,6 +82,7 @@ export function AskFormCard({
   onCancel,
   hideTitle = false,
   readOnly = false,
+  expired = false,
   submittedAnswers,
 }: {
   form: AskFormPayload
@@ -91,6 +92,8 @@ export function AskFormCard({
   hideTitle?: boolean
   /** 已提交后的只读回看：控件不可改，只保留翻题与已填内容 */
   readOnly?: boolean
+  /** 已过期：整层灰度，除上一题 / 下一题外一律不可操作 */
+  expired?: boolean
   /** 提交时的答案快照；只读模式用它回填 */
   submittedAnswers?: AskAnswers
 }) {
@@ -134,7 +137,7 @@ export function AskFormCard({
   const visible = form.questions.filter(visibleOf)
 
   const toggle = (q: AskQuestion, id: string) => {
-    if (readOnly) return
+    if (readOnly || expired) return
     const cur = draftOf(q.id)
     if (q.type === 'single') {
       patch(q.id, { picked: cur.picked.includes(id) ? [] : [id] })
@@ -156,7 +159,7 @@ export function AskFormCard({
 
   /** 单选题：选中就自动翻下一题（留一拍让人看见选中态）；最后一题停住等提交 */
   const scheduleAdvance = () => {
-    if (readOnly) return
+    if (readOnly || expired) return
     if (advanceTimer.current !== null) window.clearTimeout(advanceTimer.current)
     if (!q || last) return
     const target = idx + 1
@@ -168,7 +171,7 @@ export function AskFormCard({
   }
 
   const handleFiles = async (fileList: FileList | File[]) => {
-    if (readOnly || !q || q.type !== 'upload') return
+    if (readOnly || expired || !q || q.type !== 'upload') return
     const newFiles: AskFileAttachment[] = []
     const maxBytes = (q.maxSizeMb ?? 32) * 1024 * 1024
     for (let i = 0; i < fileList.length; i++) {
@@ -199,7 +202,7 @@ export function AskFormCard({
   }
 
   const submit = () => {
-    if (readOnly) return
+    if (readOnly || expired) return
     const answers: AskAnswers = visible.map((q0) => {
       const d = draftOf(q0.id)
       const pickedIds = d.picked.filter((x) => x !== OTHER_ID)
@@ -232,10 +235,15 @@ export function AskFormCard({
   return (
     <div
       className={
-        'moji-bloom-up-in mb-2 rounded-xl border bg-card shadow-[0_8px_28px_rgba(31,27,23,0.14)] ' +
-        (readOnly ? 'border-line-strong/70' : 'border-seal/40')
+        'moji-bloom-up-in mb-2 ' +
+        (hideTitle
+          ? 'border-0 bg-transparent shadow-none '
+          : 'rounded-xl border bg-card shadow-[0_8px_28px_rgba(31,27,23,0.14)] ' +
+            (readOnly ? 'border-line-strong/70' : 'border-seal/40')) +
+        (expired ? ' pointer-events-none grayscale' : '')
       }
       data-ask-form-readonly={readOnly ? 'true' : undefined}
+      data-ask-form-expired={expired ? 'true' : undefined}
     >
       <div className="flex items-center gap-1.5 border-b border-line px-3 py-2">
         {!hideTitle && (
@@ -590,7 +598,7 @@ export function AskFormCard({
         </div>
       )}
 
-      <div className="flex items-center gap-2 border-t border-line px-3 py-2">
+      <div className="pointer-events-auto flex items-center gap-2 border-t border-line px-3 py-2">
         <button
           type="button"
           onClick={() => go(idx - 1)}
@@ -602,11 +610,13 @@ export function AskFormCard({
           {t('上一题')}
         </button>
         <span className="min-w-0 flex-1 truncate text-[10.5px] text-ink-faint">
-          {readOnly
-            ? t('已提交 · 只读回看，答案都留在表单里')
-            : t('想答的答，懒得答的留空直接提交也可以；一分钟没有任何操作会自动收起')}
+          {expired
+            ? t('已失效 · 仅可翻看，不能再作答')
+            : readOnly
+              ? t('已提交 · 只读回看，答案都留在表单里')
+              : t('想答的答，懒得答的留空直接提交也可以；一分钟没有任何操作会自动收起')}
         </span>
-        {!readOnly && (
+        {!readOnly && !expired && (
           <button
             type="button"
             onClick={onCancel}
@@ -615,7 +625,23 @@ export function AskFormCard({
             {t('不回答了')}
           </button>
         )}
-        {readOnly ? (
+        {expired ? (
+          last || !q ? (
+            <span className="shrink-0 px-2.5 py-1 text-[11px] text-ink-faint">
+              {t('已失效')}
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => go(idx + 1)}
+              title={t('下一题（答案都留着）')}
+              className="flex shrink-0 items-center gap-0.5 rounded-lg px-3 py-1.5 text-[11.5px] font-medium text-ink-soft transition hover:text-ink"
+            >
+              {t('下一题')}
+              <ChevronRight size={12} />
+            </button>
+          )
+        ) : readOnly ? (
           last || !q ? (
             <span className="shrink-0 rounded-lg bg-line/35 px-2.5 py-1 text-[11px] text-ink-faint">
               {t('已提交')}
@@ -625,7 +651,7 @@ export function AskFormCard({
               type="button"
               onClick={() => go(idx + 1)}
               title={t('下一题（答案都留着）')}
-              className="flex shrink-0 items-center gap-0.5 rounded-lg bg-ink px-3 py-1.5 text-[11.5px] font-medium text-paper transition hover:bg-ink-strong"
+              className="flex shrink-0 items-center gap-0.5 rounded-lg px-3 py-1.5 text-[11.5px] font-medium text-ink-soft transition hover:text-ink"
             >
               {t('下一题')}
               <ChevronRight size={12} />
@@ -645,7 +671,7 @@ export function AskFormCard({
             type="button"
             onClick={() => go(idx + 1)}
             title={t('下一题（答案都留着）')}
-            className="flex shrink-0 items-center gap-0.5 rounded-lg bg-ink px-3 py-1.5 text-[11.5px] font-medium text-paper transition hover:bg-ink-strong"
+            className="flex shrink-0 items-center gap-0.5 rounded-lg px-3 py-1.5 text-[11.5px] font-medium text-ink-soft transition hover:text-ink"
           >
             {t('下一题')}
             <ChevronRight size={12} />

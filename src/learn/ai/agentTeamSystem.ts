@@ -3,7 +3,7 @@
  * 导师的提示词在 teacherSystem（buildTeacherSystem）。
  *
  * 结构纪律与导师同源：**共同前缀（SHARED_AGENT_PREFIX，P0）→ 共用排版与视觉规范（仅内容
- * role）→ 固定组 API 速查（全员共用）→ 非固定组 API 速查（本 role 专属）→ 角色定位 → 你的
+ * role）→ 固定工具速查（全员共用）→ 角色定位 → 你的
  * 分工 → 专用语法 → 内置工作流规程（compact 在共同前缀）→ role 专属纪律 → 学习者附加提示词**。
  * 全部文案与分段由 promptSections（voiceCopy + typographyGuide + apiPromptSections）统一装配，
  * 这里只按 role 取分段拼回去——设置页预览与运行期逐字节一致。承接会话的首轮照常固化进

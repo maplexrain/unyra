@@ -8,8 +8,8 @@ describe('浏览模式 Vim 光标与搜索功能增强', () => {
   describe('1. canTabSwitchToEdit: 仅对允许切换为编辑模式的页签开放', () => {
     it('教学文档、笔记、超级文档、新建草稿均允许切换为编辑模式', () => {
       const teachTab = makeTab({ kind: 'teach', nodeId: 'node-1' }, 0)
-      const noteTab = makeTab({ kind: 'note', nodeId: 'node-1', note: '笔记1' }, 0)
-      const superTab = makeTab({ kind: 'super', nodeId: 'node-1', name: '超级文档' }, 0)
+      const noteTab = makeTab({ kind: 'note', nodeId: 'note-1' }, 0)
+      const superTab = makeTab({ kind: 'super', nodeId: 'super-1' }, 0)
       const draftTab = makeTab({ kind: 'draft', key: 'draft-1' }, 0)
 
       expect(canTabSwitchToEdit(teachTab)).toBe(true)

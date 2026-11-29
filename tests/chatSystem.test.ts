@@ -26,8 +26,8 @@ describe('自由对话系统提示词 (buildFreeChatSystem)', () => {
   it('固定组文档列出 work / chat / see / ask / delivery 调用面', () => {
     const prompt = buildFreeChatSystem()
     expect(prompt).toContain('api.work.list()')
-    expect(prompt).toContain('api.work.status(name)')
-    expect(prompt).toContain('api.work.kill(name)')
+    expect(prompt).toContain('api.work.status(id)')
+    expect(prompt).toContain('api.work.kill(id)')
     expect(prompt).toContain('api.chat.send({ channel')
     expect(prompt).toContain('to?, cc?, mention?, text')
     expect(prompt).toContain('api.delivery.submit')

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { DependencyEdge, KnowledgeNode, LearnStore } from '../src/learn/types'
+import type { KnowledgeNode, LearnStore } from '../src/learn/types'
+import type { NodeEdge } from '../src/learn/v4/types'
 import { conceptKeysOf } from '../src/components/learn/workspace/panes'
 import { countVisibleWordsFromHtml } from '../src/lib/wordCount'
 import { buildDirectedDistanceMaps } from '../src/components/learn/TabBar'
@@ -21,7 +22,7 @@ describe('文档区 Tab 切换性能基准测试与瓶颈验证', () => {
       notes: [],
       annotations: [],
     })) as unknown as KnowledgeNode[]
-    const mockStore = { nodes } as unknown as LearnStore
+    const mockStore = { nodes: Object.fromEntries(nodes.map((n) => [n.id, { ...n, kind: 'doc', data: { teaching: '', description: '', status: 'learning', annotations: [], origin: 'user' } }])), edges: [], goals: [] } as unknown as LearnStore
     const testNode = nodes[0]
 
     const runs = 1000
@@ -100,7 +101,7 @@ describe('文档区 Tab 切换性能基准测试与瓶颈验证', () => {
 
   it('测试瓶颈 4: buildDirectedDistanceMaps 重复计算拓扑图', () => {
     // 构造一个包含 200 个节点的有向依赖图
-    const edges: DependencyEdge[] = []
+    const edges: NodeEdge[] = []
     for (let i = 0; i < 199; i++) {
       edges.push({ from: `node-${i}`, to: `node-${i + 1}`, createdAt: Date.now() })
       if (i % 5 === 0 && i + 10 < 200) {
@@ -118,3 +119,4 @@ describe('文档区 Tab 切换性能基准测试与瓶颈验证', () => {
     console.log(`\n[buildDirectedDistanceMaps 200次执行耗时]: ${elapsed.toFixed(2)} ms`)
   })
 })
+

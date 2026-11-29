@@ -9,7 +9,7 @@ import {
 } from 'lucide-react'
 import { t } from '../../../i18n'
 import type { LearnStore } from '../../../learn/types'
-import { nodeById } from '../../../learn/graph'
+import { getNode } from '../../../learn/v4/selectors'
 
 export interface ClassroomResourceDockProps {
   store: LearnStore
@@ -29,21 +29,11 @@ export default function ClassroomResourceDock({
   // 解析下游子节点实体
   const childItems = useMemo(() => {
     return childNodeIds.map((id) => {
-      // 检查是否为文档/笔记
-      const doc = nodeById(store, id)
-      if (doc) {
-        return { id, title: doc.title, kind: 'doc' as const, desc: '关联文档' }
-      }
-      // 检查考试
-      const exam = store.exams.find((e) => e.id === id)
-      if (exam) {
-        return { id, title: exam.title || '随堂考试', kind: 'exam' as const, desc: '随堂测验' }
-      }
-      // 检查文件节点
-      const file = (store.fileNodes ?? []).find((f) => f.id === id)
-      if (file) {
-        return { id, title: file.title || '课件附件', kind: 'file' as const, desc: '配套文件' }
-      }
+      const node = getNode(store, id)
+      if (node?.kind === 'exam') return { id, title: node.title || '随堂考试', kind: 'exam' as const, desc: '随堂测验' }
+      if (node?.kind === 'file') return { id, title: node.title || '课件附件', kind: 'file' as const, desc: '配套文件' }
+      // 文档 / 笔记 / 其它挂件都按标题显示
+      if (node) return { id, title: node.title, kind: 'doc' as const, desc: '关联文档' }
       return { id, title: id, kind: 'unknown' as const, desc: '关联节点' }
     })
   }, [store, childNodeIds])

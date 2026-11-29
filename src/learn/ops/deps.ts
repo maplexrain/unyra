@@ -7,6 +7,7 @@
 
 import type { SandboxOptions, WebOps } from '../../agent/tools'
 import type { AgentWfGrant } from '../../agent/agentProfile'
+import type { WorkflowReadOps } from '../../agent/workflow/types'
 import type { LearnStore, TmpEntry } from '../types'
 import type { UserProfile } from '../../user/types'
 import type { ProjectIo } from './project'
@@ -19,7 +20,7 @@ export interface AgentOpsDeps {
   /** 这一轮所属的目标（会话与 path 的基准） */
   goalId: () => string
   /**
-   * 节点通道的业务守卫（可省）：create / editContent 之前问一句（回拒绝原因或 null 放行）。
+   * 节点通道的业务守卫（可省）：create / update 之前问一句（回拒绝原因或 null 放行）。
    * 当前唯一的守卫是出题阶段闸门——有考试等着判分时不许再出新卷（见 workspace 的接线）。
    */
   nodeGuard?: (action: 'create' | 'edit', kind: string, payload: unknown) => string | null
@@ -62,6 +63,8 @@ export interface AgentOpsDeps {
    * 不注入时 wf.invoke 回一句「这个执行环境触发不了」（超级文档的桥那一侧就是如此）。
    */
   invokeWorkflow?: (ref: string, opts: { params?: Record<string, string | number> }) => unknown
+  /** 新只读工作流面（workflow.list/get）；role 注入，work 不注入 */
+  workflow?: WorkflowReadOps
   /**
    * wf.* 的授权面（智能体团队分工，见 agent/agentProfile 的 AgentWfGrant）：
    * builtin = 这位声部固定可触发的内置规程；registered = 登记条目的白名单
@@ -89,6 +92,8 @@ export interface AgentOpsDeps {
    * （子代理 / 超级文档桥的老口径；导师之外的声音部都给）。
    */
   apiAllow?: readonly string[]
+  /** 组内方法白名单（与 apiAllow 同用；role 的 node 只读靠它硬拦） */
+  apiMethods?: Record<string, string[]>
 }
 
 /**

@@ -10,11 +10,6 @@ describe('Agent Skill 路径感知与读写权限测试', () => {
     nodeId: () => 'node-1',
     resolveNode: () => ({ ok: false, message: 'none' }),
     resolveDoc: () => ({ ok: false, message: 'none' }),
-    docOps: {
-      read: () => '',
-      write: () => ({ ok: true, content: '' }),
-    },
-    nodes: { service: () => null },
   }
 
   it('api.skill.paths 支持获取技能根目录与各层级物理绝对路径', async () => {
@@ -184,4 +179,6 @@ describe('Agent Skill 路径感知与读写权限测试', () => {
     expect(needsSkillsAnnounce([msg1, msg2], digest2)).toBe(false)
   })
 })
+
+
 

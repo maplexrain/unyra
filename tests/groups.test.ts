@@ -23,11 +23,12 @@ import {
   groupIdOfTab,
   groupIdsOf,
   groupOf,
+  isTabVisibleForGoal,
   landingAfter,
   moveTab,
   normalizeDocs,
   openInGroup,
-  renameTabRef,
+  retargetTabRef,
   reorderIn,
   resizePair,
   setFocus,
@@ -45,11 +46,11 @@ const tab = (ref: TabRef): LearnTab => ({
     ref.kind === 'teach'
       ? 't:' + ref.nodeId
       : ref.kind === 'note'
-        ? 'n:' + ref.nodeId + ':' + ref.note
+        ? 'n:' + ref.nodeId
         : ref.kind === 'super'
-          ? 's:' + ref.nodeId + ':' + ref.name
+          ? 's:' + ref.nodeId
           : ref.kind === 'exam'
-            ? 'e:' + ref.examId + ':' + ref.attemptId
+            ? 'e:' + ref.nodeId + ':' + (ref.attemptId ?? '')
             : ref.kind === 'outline'
             ? 'o:' + ref.nodeId
             : ref.kind === 'web'
@@ -222,6 +223,20 @@ describe('关页签（closeIn / closeIds）', () => {
     expect(groupIdsOf(docs.layout)).toEqual([FIRST_GROUP])
     expect(groupOf(docs, FIRST_GROUP)?.tabs.map((t) => t.id)).toEqual(['t:a'])
   })
+
+  it('关页签落点与页签栏同口径：补全后的归属表里查不到的页签不算可见', () => {
+    /*
+     * applyClose 先把存档里的归属表过一遍 reconcileOwners 再调这里，所以「查不到」
+     * 只会出现在补全也救不了的破数据上；此时宁可当它不可见，也不能把落点送过去。
+     */
+    const owners = { g1: ['t:a'] }
+    expect(isTabVisibleForGoal(owners, 't:a', 'g1')).toBe(true)
+    expect(isTabVisibleForGoal(owners, 't:b', 'g1')).toBe(false)
+    expect(isTabVisibleForGoal(owners, 't:b', null)).toBe(false)
+    // 公共页签始终可见；没有归属表的旧存档保持「全部可见」
+    expect(isTabVisibleForGoal({ '': ['s:settings'] }, 's:settings', 'g1')).toBe(true)
+    expect(isTabVisibleForGoal(undefined, 't:b', 'g1')).toBe(true)
+  })
 })
 
 describe('落点接管（landingAfter）', () => {
@@ -281,12 +296,12 @@ describe('移动与重排', () => {
   })
 })
 
-describe('改名（renameTabRef）', () => {
-  it('把页签本身与它所在那一格的激活项一起改名', () => {
-    const docs = withTabs({ kind: 'note', nodeId: 'n1', note: '旧' })
-    const next = renameTabRef(docs, { kind: 'note', nodeId: 'n1', note: '旧' }, { kind: 'note', nodeId: 'n1', note: '新' })
-    expect(groupOf(next, FIRST_GROUP)?.tabs.map((t) => t.id)).toEqual(['n:n1:新'])
-    expect(groupOf(next, FIRST_GROUP)?.active).toBe('n:n1:新')
+describe('换形（retargetTabRef）', () => {
+  it('把页签本身与它所在那一格的激活项一起换形（新建文件 → 本地文件）', () => {
+    const docs = withTabs({ kind: 'draft', key: 'k1' })
+    const next = retargetTabRef(docs, { kind: 'draft', key: 'k1' }, { kind: 'local', path: 'C:\\a.md' })
+    expect(groupOf(next, FIRST_GROUP)?.tabs.map((t) => t.id)).toEqual(['l:C:\\a.md'])
+    expect(groupOf(next, FIRST_GROUP)?.active).toBe('l:C:\\a.md')
   })
 })
 

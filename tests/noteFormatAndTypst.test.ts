@@ -6,27 +6,10 @@ import {
   normalizeNoteFormat,
 } from '../src/learn/noteFormat'
 import { renderTypst, convertTypstMathToLatex } from '../src/lib/typst/render'
-import { addNoteTo } from '../src/learn/notes'
-import { setNoteFormat } from '../src/learn/graph/notes'
+import { setNoteFormat } from '../src/learn/v4/view'
+import { docNode, noteNode } from './v4/storeFixture'
 import { emptyLearnStore } from '../src/learn/store/empty'
-import type { KnowledgeNode, LearnStore } from '../src/learn/types'
-
-function makeNode(id: string, title: string, goalId = 'g1'): KnowledgeNode {
-  return {
-    id,
-    title,
-    key: title.trim().toLowerCase(),
-    description: '',
-    docs: { teaching: '' },
-    notes: [],
-    annotations: [],
-    status: 'learning',
-    origin: 'user',
-    goalId,
-    createdAt: 1000,
-    updatedAt: 1000,
-  }
-}
+import type { LearnStore } from '../src/learn/types'
 
 describe('笔记源码类型与默认设置 (noteFormat)', () => {
   beforeEach(() => {
@@ -64,41 +47,16 @@ describe('笔记源码类型与默认设置 (noteFormat)', () => {
     expect(normalizeNoteFormat('unknown')).toBe('markdown')
   })
 
-  it('创建笔记时自动应用当前默认格式', () => {
-    setDefaultNoteFormat('typst')
-    const node = makeNode('node-1', '测试节点')
-
-    const { node: updatedNode } = addNoteTo(node, '我的Typst笔记', 1000)
-    expect(updatedNode.notes?.[0].format).toBe('typst')
-
-    setDefaultNoteFormat('text')
-    const { node: updatedNode2 } = addNoteTo(node, '纯文本笔记', 1000)
-    expect(updatedNode2.notes?.[0].format).toBe('text')
-  })
-
   it('支持通过 setNoteFormat 切换笔记源码类型', () => {
-    const node: KnowledgeNode = {
-      ...makeNode('node-1', '测试节点'),
-      notes: [
-        {
-          id: 'note-1',
-          name: '算法笔记',
-          content: '= 快速排序',
-          format: 'markdown',
-          createdAt: 1000,
-          updatedAt: 1000,
-        },
-      ],
-    }
-
     const store: LearnStore = {
       ...emptyLearnStore(),
-      nodes: [node],
+      nodes: { 'node-1': docNode('node-1', '测试节点'), 'note-1': noteNode('note-1', '算法笔记', '= 快速排序') },
+      edges: [{ from: 'node-1', to: 'note-1', createdAt: 1000 }],
     }
 
     const nextStore = setNoteFormat(store, 'node-1', '算法笔记', 'typst')
-    const updated = nextStore.nodes[0].notes?.[0]
-    expect(updated?.format).toBe('typst')
+    const updated = Object.values(nextStore.nodes).find((n) => n.id === 'note-1') as { data: { format?: string } } | undefined
+    expect(updated?.data.format).toBe('typst')
   })
 })
 
@@ -262,3 +220,7 @@ _My *work* is hard._ (名词) 与 _I *work* every day._ (动词)。
     expect(html).toContain('man, door, water')
   })
 })
+
+
+
+

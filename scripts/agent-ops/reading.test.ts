@@ -5,33 +5,8 @@
  *
  * 共享 fixture（ok / NOW / baseStore / childId / rootId / harness）见 ./harness。
  */
-import type { Exam } from '../../src/learn/exam'
-import { buildDocs, parseDocs } from '../../src/learn/files'
-import {
-  clampMastery,
-  learningLine,
-  normalizeLearning,
-  parseCheck,
-  selfReportOf,
-  withMistake,
-  withVisit,
-} from '../../src/learn/learning'
-import {
-  abandonAttempt,
-  addCheck,
-  applyExplanation,
-  applyGradeResult,
-  knowledgeDepth,
-  noteMistake,
-  startAttempt,
-  submitAttempt,
-  updateLearning,
-  upsertExam,
-} from '../../src/learn/graph'
-import { recordInput } from '../../src/learn/examRecords'
-import { MAX_CHECKS, MAX_MISTAKES } from '../../src/learn/types'
 import { bottomGap, isAtBottom, isNearBottomForNewMessage, isUserScrollUp, shouldDetachByWheel, wheelPixels } from '../../src/lib/scrollFollow'
-import { NOW, baseStore, childId, goalId, harness, ok, rootId } from './harness'
+import { ok } from './harness'
 
 /**
  * 5. 跟随最新 / 脱离自动滚动的判据。
@@ -73,3 +48,5 @@ export function scrollTests() {
   ok(!isUserScrollUp(500, 400, 5000), '往下走不算')
   ok(!isUserScrollUp(500, 501, 5000), '1px 的抖动不算')
 }
+
+

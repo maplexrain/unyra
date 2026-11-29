@@ -15,10 +15,12 @@
 import { chipToken, splitChips, type ChipPayload } from '../../lib/chipSyntax'
 import { docsInfoOf, nodePathOf, resolveNode, splitDocPath } from '../paths'
 import { chipResolveProblem } from '../chipRef'
-import { nodeDocPath } from '../files/build'
+import { nodeFilePath as nodeDocPath } from '../v4/paths'
+import { getNode, getNodesByKind } from '../v4/selectors'
+import { examByIdInStore, toExam } from '../v4/examOps'
 import { superDocsOf, type KnowledgeNode, type LearnStore } from '../types'
 import { wsRelOf } from '../workspace'
-import { ancestors, nodeById } from '../graph'
+import { ancestors, nodeById, nodesOf } from '../v4/view'
 import type { AgentOpsDeps } from './deps'
 
 const BUILD_TYPES = ['doc', 'note', 'outline', 'super', 'exam', 'attempt', 'ws', 'web', 'local'] as const
@@ -41,8 +43,12 @@ export function createChipOps(deps: AgentOpsDeps) {
       .filter(Boolean)
 
   /** 节点的教学文档磁盘路径；拿不到（节点不在数据目录里）给一句人话 */
+  const docPathOfNode = (store: LearnStore, nodeId: string): string | null => {
+    const rec = getNode(store, nodeId)
+    return rec ? nodeDocPath(rec.goalId, rec.id) : null
+  }
   const teachingRelOf = (node: KnowledgeNode): { ok: true; rel: string } | { ok: false; problem: string } => {
-    const rel = nodeDocPath(store0(), node.id, { kind: 'teaching' })
+    const rel = docPathOfNode(store0(), node.id)
     return rel ? { ok: true, rel } : { ok: false, problem: '这个节点的文档不在数据目录里，引用不了' }
   }
 
@@ -103,9 +109,9 @@ export function createChipOps(deps: AgentOpsDeps) {
           const s = scope()
           const curId = s.currentNodeId
           const gId = s.goalId
-          const rootNodeId = gId ? store.goals.find((g) => g.id === gId)?.rootNodeId : undefined
-          const targetNode = (curId ? nodeById(store, curId) : undefined) ??
-                             (rootNodeId ? nodeById(store, rootNodeId) : undefined)
+          const targetNode =
+            (curId ? nodeById(store, curId) : undefined) ??
+            (gId ? nodesOf(store).find((n) => n.goalId === gId) : undefined)
           if (targetNode) {
             const base = wsRelOf(store, targetNode.id)
             if (base) {
@@ -126,15 +132,16 @@ export function createChipOps(deps: AgentOpsDeps) {
       if (type === 'exam' || type === 'attempt') {
         const examId = str('examId')
         const attemptId = str('attemptId')
-        let exam = examId ? store.exams.find((e) => e.id === examId) : undefined
+        const exams = getNodesByKind(store, 'exam').map((r) => toExam(store, r))
+        let exam = examId ? examByIdInStore(store, examId) : undefined
         if (!exam && attemptId) {
-          exam = store.exams.find((e) => e.attempts.some((a) => a.id === attemptId))
+          exam = exams.find((e) => e.attempts.some((a) => a.id === attemptId))
         }
         if (!exam && !examId) {
           // 没指名试卷：当前节点最新的一份（出卷 / 阅卷都作用在当前节点上，同一条口径）
           const current = deps.nodeId()
           exam = current
-            ? store.exams.filter((e) => e.nodeId === current).sort((a, b) => b.createdAt - a.createdAt)[0]
+            ? exams.filter((e) => e.nodeId === current).sort((a, b) => b.createdAt - a.createdAt)[0]
             : undefined
           if (!exam) return { ok: false, problem: '当前节点还没有试卷；要引用别处的试卷就带 examId 或 attemptId' }
         }
@@ -197,7 +204,7 @@ export function createChipOps(deps: AgentOpsDeps) {
         if (!names.includes(note)) {
           return { ok: false, problem: '这个节点上没有叫「' + note + '」的笔记（现有：' + (names.join('、') || '还没有任何笔记') + '）' }
         }
-        const rel = nodeDocPath(store, node.id, { kind: 'note', note })
+        const rel = docPathOfNode(store, node.id)
         if (!rel) return { ok: false, problem: '这份笔记不在数据目录里，引用不了' }
         return finish({ type: 'note', path: rel, note, nodeId: node.id, ...(title ? { title } : { title: note }) })
       }
@@ -205,7 +212,7 @@ export function createChipOps(deps: AgentOpsDeps) {
       const teach = teachingRelOf(node)
       if (!teach.ok) return teach
       const rel =
-        type === 'outline' ? nodeDocPath(store, node.id, { kind: 'outline' }) : teach.rel
+        type === 'outline' ? docPathOfNode(store, node.id) : teach.rel
       if (!rel) return { ok: false, problem: '这份大纲不在数据目录里，引用不了' }
       return finish({ type: kind, path: rel, nodeId: node.id, ...(title ? { title } : { title: node.title }) })
     },
@@ -276,10 +283,12 @@ function baseName(p: string): string {
 function ownerNodeOfWs(store: LearnStore, goalId: string, rel: string): KnowledgeNode | undefined {
   const goal = store.goals.find((g) => g.id === goalId)
   if (!goal) return undefined
-  for (const n of store.nodes) {
+  for (const n of nodesOf(store)) {
     const base = wsRelOf(store, n.id)
     if (!base || !(rel === base || rel.startsWith(base + '/'))) continue
-    if (n.id === goal.rootNodeId || ancestors(store, n.id).includes(goal.rootNodeId)) return n
+    if (goal.rootNodeId !== null && (n.id === goal.rootNodeId || ancestors(store, n.id).includes(goal.rootNodeId))) return n
   }
   return undefined
 }
+
+

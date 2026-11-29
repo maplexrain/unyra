@@ -6,9 +6,9 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import { emptyDocs } from '../src/learn/groups'
 import { WORKFLOWS_GUIDE } from '../src/learn/ai/workflowsGuide'
-import { buildState } from '../src/learn/files'
+import { buildState } from '../src/learn/store/stateFile'
+import { emptyLearnStore } from '../src/learn/store/empty'
 import type { LearnStore } from '../src/learn/types'
 import {
   builtinWorkflowRows,
@@ -26,22 +26,7 @@ import {
 const AT = 1700000000000
 
 const store = (workflows?: LearnStore['workflows']): LearnStore => ({
-  version: 2,
-  nodes: [],
-  edges: [],
-  goals: [],
-  conversations: [],
-  exams: [],
-  tmp: {},
-  resources: {},
-  activeGoalId: null,
-  activeNodeId: null,
-  activeConversationId: null,
-  // 文档区：一组、没有页签（分割与分组见 learn/groups）
-  docArea: emptyDocs(),
-  drafts: {},
-  docScroll: {},
-  localFiles: [],
+  ...emptyLearnStore(),
   ...(workflows ? { workflows } : {}),
 })
 
@@ -77,7 +62,7 @@ describe('内置工作流', () => {
 
     // 内置规程随全量静态提示词在场（不再走模块注入）：大纲的落盘形状与层级规矩必须可见
     expect(WORKFLOWS_GUIDE).toContain('大纲编写与规划')
-    expect(WORKFLOWS_GUIDE).toContain('editContent({ intro, children, guide })')
+    expect(WORKFLOWS_GUIDE).toContain('api.node.update(outlineId, { data: { intro, children, guide } })')
     expect(WORKFLOWS_GUIDE).toContain('直接子层级')
   })
 
@@ -146,8 +131,8 @@ describe('内置工作流', () => {
     expect(text).toContain('- 选中原文: 用夹逼定理可以求这个极限')
     // 占位符一个都不许剩下：剩下的会被模型当成正文抄进注解里
     expect(text).not.toContain('{{')
-    // 交货动作在规程里：注解走文档节点 content 的 annotations 字段（editContent 写回）
-    expect(WORKFLOWS_GUIDE).toContain('c.annotations')
+    // 交货动作在规程里：注解走文档节点的 data.annotations（api.node.update 写回）
+    expect(WORKFLOWS_GUIDE).toContain('data.annotations')
     // 解释要挂在用户盯着的那段文字旁边，别把视线拽到对话栏（同伪编译）
     expect(text).not.toContain('switchMain')
   })
@@ -276,6 +261,19 @@ describe('读回校验 normalizeWorkflowEntries', () => {
   })
 })
 
+describe('导师冷启动：模糊请求 + 空拓扑', () => {
+  it('大纲规程先 ask、再 search、再主文档 + 大纲，且禁止废话', () => {
+    const guide = WORKFLOWS_GUIDE
+    expect(guide).toContain('冷启动分支（优先判断，命中就整条走完）')
+    expect(guide).toContain('没有任何 `kind:\'doc\'` 教学文档节点')
+    expect(guide).toContain('先 `api.ask`')
+    expect(guide).toContain('再 `api.web.search`')
+    expect(guide).toContain('建**一篇主教学文档**')
+    expect(guide).toContain('在这篇主文档下建**一个大纲节点**')
+    expect(guide).toContain('禁止废话、禁止钻牛角尖、速度优先')
+  })
+})
+
 describe('思考档位唯一性（三态配置已删）', () => {
   it('工作流行不再带档位字段；state.json 也不再写 efforts（旧键读回即弃、下次落盘消失）', () => {
     for (const r of builtinWorkflowRows()) expect('effort' in r).toBe(false)
@@ -294,3 +292,4 @@ describe('思考档位唯一性（三态配置已删）', () => {
     expect(withPrompt.map((m) => m.key)).toEqual(['wf:wf1'])
   })
 })
+

@@ -52,7 +52,7 @@ export function useUnrTransfer({ getLatest, set, flush, openTab, onToast }: UnrT
       const { store: nextStore, goal } = importGoalFromPackage(getLatest(), pkg)
       set(nextStore)
       await flush()
-      openTab({ kind: 'outline', nodeId: goal.rootNodeId, goalId: goal.id })
+      openTab({ kind: 'outline', nodeId: goal.rootNodeId || goal.id, goalId: goal.id })
       onToast(t('已成功导入目标「{0}」', goal.title || ''))
     } catch (err) {
       onToast(t('导入目标失败: {0}', err instanceof Error ? err.message : String(err)))

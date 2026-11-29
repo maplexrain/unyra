@@ -14,7 +14,8 @@
  *    重试（展开动画与逐层列目录都需要时间），超过就算了。
  */
 import type { LearnStore, TabRef } from '../../../learn/types'
-import { ancestors } from '../../../learn/graph'
+import { ancestors } from '../../../learn/v4/view'
+import { getNode, getParent } from '../../../learn/v4/selectors'
 import { wsRelOfTab, wsRevealOfAbs } from '../../../learn/workspace'
 
 /** 一次定位请求：目标行 + 沿路要展开的东西（全是「打开」，绝不顺手收起） */
@@ -141,33 +142,44 @@ export function revealOfTab(
         favGroup: null,
         section: 'nodes',
       }
-    case 'note':
+    case 'note': {
+      const host = getParent(store, tab.nodeId)
+      const title = getNode(store, tab.nodeId)?.title ?? ''
+      if (!host) return null
       return {
-        keys: [`row:doc:note:${tab.nodeId}:${tab.note}`],
-        nodes: chain(tab.nodeId),
-        docs: [tab.nodeId],
+        keys: [`row:doc:note:${host.id}:${title}`],
+        nodes: chain(host.id),
+        docs: [host.id],
         exams: [],
         favGroup: null,
         section: 'nodes',
       }
-    case 'super':
+    }
+    case 'super': {
+      const host = getParent(store, tab.nodeId)
+      const title = getNode(store, tab.nodeId)?.title ?? ''
+      if (!host) return null
       return {
-        keys: [`row:doc:super:${tab.nodeId}:${tab.name}`],
-        nodes: chain(tab.nodeId),
-        docs: [tab.nodeId],
+        keys: [`row:doc:super:${host.id}:${title}`],
+        nodes: chain(host.id),
+        docs: [host.id],
         exams: [],
         favGroup: null,
         section: 'nodes',
       }
-    case 'exam':
+    }
+    case 'exam': {
+      const host = getParent(store, tab.nodeId)
+      if (!host) return null
       return {
-        keys: [`row:doc:attempt:${tab.nodeId}:${tab.examId}:${tab.attemptId}`],
-        nodes: chain(tab.nodeId),
-        docs: [tab.nodeId],
-        exams: [{ nodeId: tab.nodeId, examId: tab.examId }],
+        keys: [`row:doc:attempt:${host.id}:${tab.nodeId}:${tab.attemptId ?? ''}`],
+        nodes: chain(host.id),
+        docs: [host.id],
+        exams: [{ nodeId: host.id, examId: tab.nodeId }],
         favGroup: null,
         section: 'nodes',
       }
+    }
     case 'web': {
       // 起始页（还没有网址）没有可定位的东西；收藏过的网页按分组展开
       if (!tab.url) return null

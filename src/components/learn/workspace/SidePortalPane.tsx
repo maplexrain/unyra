@@ -8,13 +8,13 @@ import { ArrowLeftRight, ExternalLink, Globe, Link2, Video, X } from 'lucide-rea
 import type { LearnTab } from '../../../learn/types'
 import { tabKey, tabTitle, viewOf } from '../../../learn/tabs'
 import { draftOf } from '../../../learn/drafts'
-import { readSuperDoc } from '../../../learn/superdocs'
 import { wsRelOfTab } from '../../../learn/workspace'
 import { userAbsPath } from '../../../lib/storage'
 import { getOutlineSlot } from '../../../lib/outline'
 import { parseSuperHref, handleSuperLink } from '../../../lib/nodeLink'
 import { requestSourceReveal, localRevealKey, nodeRevealKey } from '../../../lib/docReveal'
-import { nodeById } from '../../../learn/graph'
+import { getNode, getNodeOfKind, getParent } from '../../../learn/v4/selectors'
+import { patchNodeDataInStore } from '../../../learn/v4/storeOps'
 import { isWeb } from '../../../lib/native'
 import { t } from '../../../i18n'
 import { TabTypeIcon } from '../tabbar/TabIcons'
@@ -122,9 +122,9 @@ export function SidePortalPane({
 
   const title = tabTitle(
     targetTab.ref,
-    (id) => nodeById(store, id)?.title,
+    (id) => getNode(store, id)?.title,
     examTabTitle,
-    (vid) => store.videoNodes?.find((vn) => vn.id === vid)?.title ?? store.videos?.find((v) => v.id === vid)?.title,
+    (vid) => getNode(store, vid)?.title ?? store.videos?.find((v) => v.id === vid)?.title,
   )
 
   const renderContent = () => {
@@ -158,7 +158,7 @@ export function SidePortalPane({
               value={pane.source.content ?? ''}
               ext={noteExt}
               state={docSaving ? 'saving' : draft === undefined ? 'saved' : 'dirty'}
-              label={ref.kind === 'note' ? ref.note : pane.node.title}
+              label={ref.kind === 'note' ? (getNode(store, ref.nodeId)?.title ?? '') : pane.node.title}
               historyKey={scopePrefix + targetTab.id}
               scale={editorScale}
               revealKey={revealKey}
@@ -196,7 +196,7 @@ export function SidePortalPane({
 
     if (ref.kind === 'outline') {
       const goal = store.goals.find((g) => g.id === ref.nodeId || g.rootNodeId === ref.nodeId || g.id === ref.goalId)
-      const oNode = nodeById(store, ref.nodeId)
+      const oNode = getNode(store, ref.nodeId)
       if (!oNode && !goal) {
         return (
           <div className="flex min-h-0 flex-1 items-center justify-center text-[12.5px] text-ink-faint">
@@ -209,7 +209,7 @@ export function SidePortalPane({
           tabId={scopePrefix + targetTab.id}
           active
           store={store}
-          node={oNode ?? undefined}
+          node={oNode as unknown as import('../../../learn/types').KnowledgeNode | undefined}
           goalId={goal?.id ?? oNode?.goalId ?? ''}
           onChangeStructure={updateStructure}
           docs={explorerDocs}
@@ -221,12 +221,14 @@ export function SidePortalPane({
     }
 
     if (ref.kind === 'guide') {
-      return <OutlineGuideView store={store} outlineId={ref.outlineId} scale={docScale} />
+      return <OutlineGuideView store={store} outlineId={ref.nodeId} scale={docScale} />
     }
 
     if (ref.kind === 'super') {
-      const superDoc = readSuperDoc(store, ref.nodeId, ref.name)
-      const node = nodeById(store, ref.nodeId)
+      const superNode = getNodeOfKind(store, ref.nodeId, 'superdoc')
+      const host = getParent(store, ref.nodeId)
+      const superDoc = superNode ? { html: superNode.data.html, title: superNode.title } : null
+      const node = host
       if (!superDoc || !node) {
         return (
           <div className="flex min-h-0 flex-1 items-center justify-center text-[12.5px] text-ink-faint">
@@ -243,7 +245,7 @@ export function SidePortalPane({
               value={draft ?? superDoc.html}
               ext=".html"
               state={docSaving ? 'saving' : draft === undefined ? 'saved' : 'dirty'}
-              label={ref.name}
+              label={superDoc.title}
               historyKey={'side:' + targetTab.id}
               scale={editorScale}
               onChange={(text) => editDocSource(targetTab.id, text)}
@@ -253,7 +255,7 @@ export function SidePortalPane({
       }
       return (
         <SuperDocView
-          key={'side:' + node.id + ':super:' + ref.name}
+          key={'side:' + ref.nodeId}
           html={superDoc.html}
           onMethodCall={runSuperMethod}
           onSuperLink={(href) => {
@@ -356,7 +358,7 @@ export function SidePortalPane({
         <MindPanel
           goalId={ref.goalId}
           goals={store.goals}
-          memory={store.memory ?? { long: [], work: {} }}
+          memory={store.memory ?? { public: [], personal: {} }}
           onCreate={memoryCreate}
           onUpdate={memoryUpdate}
           onDelete={memoryDelete}
@@ -400,15 +402,13 @@ export function SidePortalPane({
     if (ref.kind === 'classroom') {
       return (
         <ClassroomView
-          key={'side:' + ref.classroomId}
-          classroomId={ref.classroomId}
+          key={'side:' + ref.nodeId}
+          classroomId={ref.nodeId}
           store={store}
           onUpdateClassroom={(nextEntity) => {
             const latest = getLatest()
-            const list = latest.classrooms ?? []
-            const idx = list.findIndex((c) => c.id === nextEntity.id)
-            const nextList = idx >= 0 ? list.map((c, i) => (i === idx ? nextEntity : c)) : [...list, nextEntity]
-            set({ ...latest, classrooms: nextList })
+            const r = patchNodeDataInStore(latest, ref.nodeId, 'classroom', { course: nextEntity.course ?? null })
+            if (r.ok) set(r.store)
           }}
           onOpenTab={(kind, targetId) => {
             if (kind === 'doc') openTab({ kind: 'teach', nodeId: targetId })

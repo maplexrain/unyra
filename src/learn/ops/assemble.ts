@@ -3,21 +3,20 @@
  *
  * 从 learn/agentOps 拆出来（见 docs/refactor-plan.md 3.5）：agentOps.ts 退成 barrel 之后，
  * 「每个 api 怎么落到 store 上」的接线留在这里；模块总说明仍留在 barrel 顶部。
+ *
+ * Phase 2 起**不再有 NodeService / docOps**：节点通道（api.node）由 `createV4NodeHost`
+ * 接到 `learn/v4/{ops,graph,registry}` 上——画布（Phase 3 才切）与 Agent 走同一套算子。
  */
 
-import type { DocRef, NodeRef, ResolvedDocRef, ResolvedNodeRef, SandboxDocKind } from '../../agent/tools'
-import { loadAgentSettings } from '../../agent/settings'
-import { layoutHintOf } from '../../agent/docFormat'
+import type { ResolvedDocRef, ResolvedNodeRef, SandboxDocKind } from '../../agent/sandbox/refs'
+import type { NodeRef, DocRef } from '../../agent/tools'
 import type { AgentOps, AgentOpsDeps } from './deps'
-import { docOf, type KnowledgeNode, type NoteFile } from '../types'
-import { findNote, notesOf } from '../notes'
-import { createNote, nodeById, updateDoc, writeNote } from '../graph'
-import { nodePathOf, docPathOf, resolveDoc, resolveNode, type PathScope } from '../paths'
-import { nodeLayout } from '../layout'
-import { NODE_FILE_SUFFIX } from '../files/nodeFile'
-import { NodeService } from '../nodeKinds'
+import { resolveDoc, resolveNode, type PathScope } from '../paths'
+import { docPathOf, nodePathOf } from '../paths'
+import { nodeFilePath } from '../v4/paths'
+import { getNode } from '../v4/selectors'
+import { createV4NodeHost } from '../v4/nodeHost'
 import { createMethodOps } from './method'
-import { createWorkflowOps } from './workflow'
 import { createUserInfoOps } from './userinfo'
 import { createCompactOps } from './process'
 import { createWorkspaceOps } from './workspace'
@@ -26,75 +25,16 @@ import { createChipOps } from './chip'
 import { createScheduleOps } from '../schedule'
 import { createVideoOps } from './video'
 
-/**
- * 排版提醒（layoutHintOf，见 agent/docFormat）：挂在整篇写入教学文档的回执上——
- * 节点宇宙里走 docOps.write 的镜像同步，也走节点的 editContent（两处共用同一判定）。
- */
 export function createAgentOps(deps: AgentOpsDeps): AgentOps {
   const store0 = () => deps.getLatest()
   const scope = (): PathScope => ({ goalId: deps.goalId(), currentNodeId: deps.nodeId() })
-  /**
-   * 一份笔记的定位：给了名字按名字找（大小写不敏感），没给名字取第一份。
-   *
-   * 一个节点可以有多份笔记（见 learn/notes），所以「笔记」这个词本身是不够的——
-   * 不带名字时用第一份，是为了兼容更早的单一笔记时代，
-   * 现在它仍然指向「最前面那份」，模型的旧习惯不至于当场失灵。
-   */
-  const findNoteOf = (node: KnowledgeNode, name?: string): NoteFile | undefined => {
-    const list = notesOf(node)
-    return name ? findNote(list, name) : list[0]
-  }
 
-  /** 文档在回执里的称呼：笔记带上名字，模型才知道刚才动的是哪一份 */
-  const docLabel = (kind: SandboxDocKind, note?: string): string =>
-    kind === 'teaching' ? '教学文档' : note ? '笔记「' + note + '」' : '笔记'
-
-  const docText = (nodeId: string, kind: SandboxDocKind, note?: string): string => {
-    const n = nodeById(store0(), nodeId)
-    if (!n) return ''
-    if (kind === 'teaching') return docOf(n, 'teaching')
-    return findNoteOf(n, note)?.content ?? ''
-  }
-
-  /**
-   * 写入某份文档的正文。
-   *
-   * 笔记**不存在就新建一份**（名字用它给的那个）：write 的语义是「让它变成这个内容」，
-   * 而模型说「写进笔记」时想要的是「这段东西被记下来了」，不是「请告诉我没有这份笔记」。
-   * 名字没给又一份笔记都没有时，按默认名建一份（见 learn/notes 的 NOTE_DEFAULT_NAME）。
-   *
-   * 返回最终落到哪份笔记的名字（教学文档为 null）——回执里要写它，
-   * 否则模型下一轮再引用「笔记」时不知道指的是不是同一份。
-   */
-  const writeDocText = (
-    nodeId: string,
-    kind: SandboxDocKind,
-    note: string | undefined,
-    content: string,
-  ): { ok: boolean; note: string | null } => {
-    const s = store0()
-    const node = nodeById(s, nodeId)
-    if (!node) return { ok: false, note: null }
-    if (kind === 'teaching') {
-      deps.set(updateDoc(s, nodeId, content))
-      return { ok: true, note: null }
-    }
-    const existing = findNoteOf(node, note)
-    if (existing) {
-      deps.set(writeNote(s, nodeId, existing.name, content))
-      return { ok: true, note: existing.name }
-    }
-    const created = createNote(s, nodeId, note)
-    if (!created.name) return { ok: false, note: null }
-    deps.set(writeNote(created.store, nodeId, created.name, content))
-    return { ok: true, note: created.name }
-  }
-  const toNodeRef = (node: KnowledgeNode): NodeRef => ({
+  const toNodeRef = (node: { id: string; title: string }): NodeRef => ({
     id: node.id,
     title: node.title,
     label: nodePathOf(store0(), deps.goalId(), node.id),
   })
-  const toDocRef = (node: KnowledgeNode, kind: SandboxDocKind, note?: string): DocRef => {
+  const toDocRef = (node: { id: string; title: string }, kind: SandboxDocKind, note?: string): DocRef => {
     const base = toNodeRef(node)
     return {
       ...base,
@@ -112,48 +52,40 @@ export function createAgentOps(deps: AgentOpsDeps): AgentOps {
     return r.ok ? { ok: true, ref: toDocRef(r.value.node, r.value.kind, r.value.note) } : { ok: false, message: r.message }
   }
 
-  /** 单个节点在数据根下的磁盘落点（files.* 空路径兜底用；一个节点一个文件，见 files/build） */
+  /** 单个节点在数据根下的磁盘落点（files.* 空路径兜底用；V4 一个节点一个 UUID 文件） */
   const nodeDiskPath = (nodeId: string): string | null => {
-    const layout = nodeLayout(store0()).get(nodeId)
-    if (!layout) return null
-    return 'docs/' + layout.dir.join('/') + '/' + layout.base + NODE_FILE_SUFFIX
+    const node = getNode(store0(), nodeId)
+    return node ? nodeFilePath(node.goalId, nodeId) : null
   }
 
   /*
-   * 节点宇宙（api.node）：行为在 learn/nodeKinds 的类型子类里，这里只把 NodeService
-   * 接上 store 通道；出题阶段闸门与出卷后的视觉自检由界面层经 deps 注入（纯模型之外的事）。
+   * 节点宇宙（api.node）：8 条扁平值通道，全部落在 learn/v4 的算子上。
+   * 出题阶段闸门与出卷后的视觉自检由界面层经 deps 注入（纯模型之外的事）。
    */
-  const nodeService = () =>
-    new NodeService({ getLatest: deps.getLatest, set: deps.set, goalId: deps.goalId })
+  const nodes = createV4NodeHost({
+    getLatest: deps.getLatest,
+    set: deps.set,
+    goalId: deps.goalId,
+    nodeId: deps.nodeId,
+    // 旧闸门的动作词只有 create / edit；delete 不在它的语义里（Phase 3 随 UI 一起补）
+    guard: (action, kind, payload) => (action === 'delete' ? null : (deps.nodeGuard?.(action === 'update' ? 'edit' : 'create', kind, payload) ?? null)),
+    ...(deps.afterNodeEdit ? { afterEdit: deps.afterNodeEdit } : {}),
+    knownResourceIds: () => {
+      const goalId = deps.goalId()
+      const list = store0().resources?.[goalId] ?? []
+      return new Set(list.map((r) => r.uuid))
+    },
+  })
 
   return {
     nodeId: deps.nodeId,
     resolveNode: resolveNodeRef,
     resolveDoc: resolveDocRef,
-    docOps: {
-      read: (nodeId, kind, note) => docText(nodeId, kind, note),
-      write: (nodeId, kind, note, content) => {
-        if (!content.trim()) return { ok: false, content: '内容为空，未做修改' }
-        const r = writeDocText(nodeId, kind, note, content)
-        if (!r.ok) return { ok: false, content: '写入失败：这个节点已经不在了' }
-        return {
-          ok: true,
-          content:
-            docLabel(kind, r.note ?? note) + '已整体写入（' + content.length + ' 字）' +
-            layoutHintOf(kind, content, loadAgentSettings().docFormat),
-        }
-      },
-    },
-    nodes: {
-      service: nodeService,
-      ...(deps.nodeGuard ? { guard: deps.nodeGuard } : {}),
-      ...(deps.afterNodeEdit ? { afterEdit: deps.afterNodeEdit } : {}),
-    },
+    nodes,
     docPath: nodeDiskPath,
 
-    // 目标级持久化函数与工作流：纯 store 逻辑，总是可用（见 learn/methods、learn/workflows）
+    // 目标级持久化函数：纯 store 逻辑，总是可用（见 learn/methods）
     methods: createMethodOps(deps),
-    workflows: createWorkflowOps(deps),
     // 日程：用户级的提醒清单（见 learn/schedule）——agent 能排、能改，响铃在宿主那边
     schedule: createScheduleOps({ getLatest: deps.getLatest, set: deps.set, goalId: deps.goalId }),
     ...(deps.userInfo ? { userInfo: createUserInfoOps(deps.userInfo) } : {}),
@@ -177,8 +109,12 @@ export function createAgentOps(deps: AgentOpsDeps): AgentOps {
     ...(deps.web ? { web: deps.web } : {}),
     // 看图（顶层 api.see）：实现由界面层给（见 learn/see），这里只接线
     ...(deps.see ? { see: deps.see } : {}),
+    // role 的工作流只读面：必须原样透传给 execute，否则 apiAllow 有 workflow 组、
+    // 沙箱里却装不出 workflow.list/get（模型会报「没有开放 workflow api」）
+    ...(deps.workflow ? { workflow: deps.workflow } : {}),
     // execute 通道的 api 组放行面（智能体团队分工，见 agent/agentProfile）：
     // 不给 = 不设限（子代理 / 超级文档桥的老口径）
     ...(deps.apiAllow ? { apiAllow: [...deps.apiAllow] } : {}),
+    ...(deps.apiMethods ? { apiMethods: deps.apiMethods } : {}),
   }
 }

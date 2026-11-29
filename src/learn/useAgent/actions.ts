@@ -14,7 +14,8 @@ import type { AgentVoice } from '../../agent/agentProfile'
 import { DEFAULT_AGENT_NAME } from '../../agent/agentProfile'
 import type { AgentRunTarget } from '../agent/sandboxOps'
 import type { PromptModule } from '../ai/promptModules'
-import { addConversation, conversationById, nodeById, resolveDisplayedConversation } from '../graph'
+import { addConversation, conversationById, nodeById, resolveDisplayedConversation } from '../v4/view'
+import { getAllNodes } from '../v4/selectors'
 import { resolveRoleConversation, roleConversationId, roleOfConversation, ensureRoleConversation } from '../roleWork/roles'
 import { findWorkflow, renderWorkflowInstruction, workflowModules, workflowPrep } from '../workflows'
 import { appendGroupMessage } from '../groupChat'
@@ -90,7 +91,7 @@ export function useAgentActions(deps: {
               : null) ?? resolveDisplayedConversation(s, effectiveGoalId)
           const effectiveNodeId =
             (nodeId && nodeById(s, nodeId)?.goalId === effectiveGoalId ? nodeId : null) ??
-            (s.goals.find((g) => g.id === effectiveGoalId)?.rootNodeId || s.nodes.find((n) => n.goalId === effectiveGoalId)?.id || null)
+            (s.goals.find((g) => g.id === effectiveGoalId)?.rootNodeId || getAllNodes(s).find((n) => n.goalId === effectiveGoalId)?.id || null)
 
           if (effectiveConvId) {
             // 声部随会话走（agent team 分工）：当前显示的可能是承接声部的工作会话
@@ -179,7 +180,7 @@ export function useAgentActions(deps: {
         const nid =
           (targetNode && targetNode.goalId === targetGoalId ? targetNode.id : null) ??
           (nodeId && nodeById(s, nodeId)?.goalId === targetGoalId ? nodeId : null) ??
-          (s.goals.find((g) => g.id === targetGoalId)?.rootNodeId || s.nodes.find((n) => n.goalId === targetGoalId)?.id || null)
+          (s.goals.find((g) => g.id === targetGoalId)?.rootNodeId || getAllNodes(s).find((n) => n.goalId === targetGoalId)?.id || null)
 
         if (targetGoalId && opts?.voice && opts.voice !== 'tutor') {
           // 系统侧分诊（工作流统一经调度员路由）：落调度员的会话，由它委托给对应声部
@@ -208,7 +209,7 @@ export function useAgentActions(deps: {
       const baseTarget = target
       const found = findWorkflow(getLatest(), baseTarget.goalId, ref)
       if (!found) {
-        onNoticeRef.current?.(t('没有叫「{0}」的工作流（列表见超级导师设置，或让导师 api.wf.list()）', ref))
+        onNoticeRef.current?.(t('没有叫「{0}」的工作流（列表见超级导师设置）', ref))
         return
       }
       // 响铃：workflowPrep 说该响就响一声（提醒用户「导师要问你东西了」）

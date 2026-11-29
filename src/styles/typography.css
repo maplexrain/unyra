@@ -24,7 +24,12 @@
  */
 .doc-measure {
   width: 100%;
-  max-width: 1000px;
+  /*
+   * 容器两侧**各留 200px**（合计 400px），不再叠一个 1000px 的行宽上限：
+   * 之前 min(1000px, 100% - 400px) 在大屏上会只取 1000px，左右空白加起来远超 400。
+   * 这 400px 是竖向划词菜单的落脚处，宽度必须真的让出来。
+   */
+  max-width: calc(100% - 400px);
   margin-inline: auto;
   transition: width 300ms cubic-bezier(0.16, 1, 0.3, 1), max-width 300ms cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -35,8 +40,15 @@
 
 /* 纯净阅读模式下内容宽度可拖拽调节，并在满宽溢出滚动容器内居中 */
 :root[data-zen='true'] .doc-measure {
-  width: var(--zen-width, 1000px) !important;
-  max-width: 100% !important;
+  width: var(--zen-width, 100%) !important;
+  max-width: calc(100% - 400px) !important;
+  margin-inline: auto !important;
+}
+
+/* 非纯净模式也支持拖拽：第一次拖过之后由 --zen-width 接管宽度（上限同样是容器 100% - 400px） */
+:root[data-doc-resized='true'] .doc-measure {
+  width: var(--zen-width, 100%) !important;
+  max-width: calc(100% - 400px) !important;
   margin-inline: auto !important;
 }
 

@@ -13,6 +13,7 @@ import { Clock3, HelpCircle, XCircle } from 'lucide-react'
 import type { AskAnswers } from '../../../agent/tools'
 import type { ChannelAsk } from '../../../agent/types'
 import { ASK_BUBBLE_TTL_MS } from '../../../agent/sandbox/limits'
+import { t } from '../../../i18n'
 import { AskFormCard } from './AskFormCard'
 
 export function AskBubble({
@@ -164,10 +165,19 @@ export function AskBubble({
             onSubmit={() => {}}
             onCancel={() => {}}
           />
+        ) : ask.status === 'expired' || stalePending ? (
+          <AskFormCard
+            form={ask.form}
+            hideTitle
+            readOnly
+            expired
+            onSubmit={() => {}}
+            onCancel={() => {}}
+          />
         ) : (
           <div className="flex items-center gap-1.5 rounded-lg bg-line/20 px-2.5 py-2 text-[11.5px] text-ink-soft">
             <XCircle size={13} className="text-ink-faint" />
-            <span>{ask.status === 'expired' || stalePending ? '等待超时，表单已失效。' : '表单已取消。'}</span>
+            <span>{t('表单已取消。')}</span>
           </div>
         )}
         {pending ? (

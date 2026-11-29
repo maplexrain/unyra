@@ -8,7 +8,7 @@
  *   笔记 / 试卷 / 超级文档 / 入口），不再有卡片自己的 id、ref、slot 与连线表；
  * - **连线全部派生**：树边（store.edges）画成「大纲 → 文档」，挂件归属画成
  *   「文档 → 挂件」，目标绑定画成「入口 → 根文档」——图上没有任何一条存出来的线；
- * - **删除卡片 = 删除实体**（统一走 NodeService.delete）：墓碑（hidden）随之退役——
+ * - **删除卡片 = 删除实体**（统一走 V4 的 api.node.delete）：墓碑（hidden）随之退役——
  *   卡片不是派生补出来的，「删了又冒出来」这类对账问题从根上不存在了；
  * - **没有坐标的卡片自动铺排**（structureView 的 deriveCanvas）：按关系深度落列，
  *   拖过之后以存下的坐标为准。
@@ -23,10 +23,12 @@
  * 「适应画布」全用这一份，两处各写一个数就会出现「算包围盒时按 200 宽、画的时候是 240」。
  */
 
-import type { GNodeKind } from './nodeKinds'
+import type { NodeKind } from './v4/types'
+import { getKindSpec } from './v4/registry'
+import { CARD_W, CARD_H, PROJ_CARD_W, OUTLINE_CARD_W, NOTE_CARD_W } from './v4/canvasMetrics'
 
-export type { GNodeKind }
-export { isGraphKind, GRAPH_KIND_LABEL, KIND_RANK, NODE_KINDS } from './nodeKinds'
+export type { NodeKind }
+export { CARD_W, CARD_H, PROJ_CARD_W, OUTLINE_CARD_W, NOTE_CARD_W }
 
 /* ---------- 落盘形状 ---------- */
 
@@ -152,21 +154,9 @@ export function normalizeStructureBook(raw: unknown, goalIds: ReadonlySet<string
 
 /* ---------- 卡片尺寸与包围盒（v1 口径原样保留） ---------- */
 
-export const CARD_W = 208
-export const CARD_H = 76
-/** 项目卡是普通卡的 1.5 倍宽：要装下路径行与可展开的目录树（其余卡统一 208） */
-export const PROJ_CARD_W = Math.round(CARD_W * 1.5)
-/** 大纲卡加宽至 268px（比普通卡宽约 30%）：容纳目标项标题与删除操作，避免标题截断 */
-export const OUTLINE_CARD_W = 268
-/** 笔记卡：与大纲卡同宽——它现在要装得下完整可滚动的总结 */
-export const NOTE_CARD_W = 268
-
-/** 一类卡多宽（project、outline 独宽，其余同宽）：几何、命中、铺排、渲染共用这一份，别处再写一个数就会对不上 */
-export function cardWidthOf(kind: GNodeKind): number {
-  if (kind === 'project') return PROJ_CARD_W
-  if (kind === 'outline') return OUTLINE_CARD_W
-  if (kind === 'note') return NOTE_CARD_W
-  return CARD_W
+/** 一类卡多宽（project、outline、note 独宽，其余同宽）：几何、命中、铺排、渲染共用这一份 */
+export function cardWidthOf(kind: NodeKind): number {
+  return getKindSpec(kind).canvas.width
 }
 
 export interface Rect {
@@ -177,16 +167,16 @@ export interface Rect {
 }
 
 /** 一张卡有多高（内容算出来的，不进数据；大纲卡按目标项条数长高） */
-export type HeightOf = (node: { uuid: string; kind: GNodeKind }) => number
+export type HeightOf = (node: { uuid: string; kind: NodeKind }) => number
 
 export const defaultHeight: HeightOf = () => CARD_H
 
-export function rectOf(node: { uuid: string; kind: GNodeKind; x: number; y: number }, heightOf: HeightOf = defaultHeight): Rect {
+export function rectOf(node: { uuid: string; kind: NodeKind; x: number; y: number }, heightOf: HeightOf = defaultHeight): Rect {
   return { x: node.x, y: node.y, width: cardWidthOf(node.kind), height: heightOf(node) }
 }
 
 /** 全部卡片的包围盒；一张都没有时返回 null（调用方据此不做「适应画布」） */
-export function boundsOf(nodes: readonly { uuid: string; kind: GNodeKind; x: number; y: number }[], heightOf: HeightOf = defaultHeight): Rect | null {
+export function boundsOf(nodes: readonly { uuid: string; kind: NodeKind; x: number; y: number }[], heightOf: HeightOf = defaultHeight): Rect | null {
   if (!nodes.length) return null
   let minX = Infinity
   let minY = Infinity
@@ -208,7 +198,7 @@ export function boundsOf(nodes: readonly { uuid: string; kind: GNodeKind; x: num
  * 四周各留 12px 的呼吸空隙，贴着算重叠。
  */
 export function freeSpotNear(
-  nodes: readonly { uuid: string; kind: GNodeKind; x: number; y: number }[],
+  nodes: readonly { uuid: string; kind: NodeKind; x: number; y: number }[],
   anchor: { x: number; y: number },
   size: { width: number; height: number },
   heightOf: HeightOf = defaultHeight,

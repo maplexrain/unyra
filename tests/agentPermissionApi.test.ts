@@ -14,11 +14,6 @@ const dummyOpts: SandboxOptions = {
   nodeId: () => 'node-1',
   resolveNode: () => ({ ok: false, message: 'none' }),
   resolveDoc: () => ({ ok: false, message: 'none' }),
-  docOps: {
-    read: () => '',
-    write: () => ({ ok: true, content: '' }),
-  },
-  nodes: { service: () => null },
 }
 
 type AskStub = (form: unknown) => Promise<unknown>
@@ -137,3 +132,5 @@ describe('permission api：路径放行', () => {
     expect(approvalVerdict(null)).toBe('failed')
   })
 })
+
+

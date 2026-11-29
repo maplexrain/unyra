@@ -41,12 +41,9 @@ export interface VideoResource {
    */
   progress?: { source?: string; positionMs: number; updatedAt: number }
   /**
-   * **被哪些视频节点引用着**（见 store.videoNodes 的 VideoNodeEntity）：绑定是双向的——
-   * 节点记 videoId，资源这边记引用它的节点 id。这一份是**镜像**（读盘归一时从
-   * videoNodes 重建），引用判定的唯一事实源仍是 store.videoNodes；写操作
-   * （bind / 解绑 / 删节点）两边同一次提交一起动。
+   * 绑定关系不再维护镜像：视频节点 `data.videoId` 是唯一事实源，
+   * 需要反查时用 `getBoundVideoNodes(store, videoId)` 现算。
    */
-  boundTo?: string[]
   /**
    * 视频总结（一个动作生成的内容总结 + 语义分段，见 learn/video/summarize）：
    * **按选集 source** 存（合集 / 分 P 每一项的字幕各不相同），一项一份。

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { KnowledgeNode, LearnStore, TabRef } from '../src/learn/types'
+import type { LearnStore, TabRef } from '../src/learn/types'
+import { docNode, makeV4Store } from './v4/storeFixture'
 import {
   allTabs,
   emptyDocs,
@@ -7,7 +8,7 @@ import {
   refOwner,
 } from '../src/learn/groups'
 import { isDocumentTab, tabIdNodeId, tabKey, tabNodeId, tabTitle, tabTrail, viewOf, makeTab } from '../src/learn/tabs'
-import { normalizeTab } from '../src/learn/store'
+import { normalizeTab } from '../src/learn/store/normalize/tabs'
 import { wsRefOfRel, wsRelOfTab } from '../src/learn/workspace'
 import { diskPathKey } from '../src/lib/storage'
 import { favoriteKeyOfTab, favoriteRefOfTab } from '../src/learn/favorites'
@@ -21,18 +22,15 @@ const ws = (nodeId: string, seg: string): TabRef & { kind: 'ws' } => ({ kind: 'w
 
 /** 最小数据树：goalA（rootA -> childA）、goalB（rootB）——够 nodeLayout 推出目录 */
 function fixtureStore(): LearnStore {
-  const node = (id: string, title: string, goalId: string): KnowledgeNode =>
-    ({ id, title, key: title, goalId } as unknown as KnowledgeNode)
-  return {
-    nodes: [node('rootA', '微积分', 'gA'), node('childA', '极限', 'gA'), node('rootB', '物理', 'gB')],
-    edges: [{ from: 'rootA', to: 'childA', createdAt: 0 }],
-    goals: [
-      { id: 'gA', rootNodeId: 'rootA', question: '微积分', createdAt: 0, updatedAt: 0 },
-      { id: 'gB', rootNodeId: 'rootB', question: '物理', createdAt: 0, updatedAt: 0 },
+  return makeV4Store(
+    [docNode('rootA', '微积分', 'gA'), docNode('childA', '极限', 'gA'), docNode('rootB', '物理', 'gB')],
+    [
+      { id: 'gA', title: '微积分', question: '微积分', rootNodeId: 'rootA', createdAt: 0, updatedAt: 0 },
+      { id: 'gB', title: '物理', question: '物理', rootNodeId: 'rootB', createdAt: 0, updatedAt: 0 },
     ],
-  } as unknown as LearnStore
+    [{ from: 'rootA', to: 'childA', createdAt: 0 }],
+  )
 }
-
 const goalOfNode = (nodeId: string): string | null => {
   if (nodeId === 'rootA' || nodeId === 'childA') return 'gA'
   if (nodeId === 'rootB') return 'gB'
@@ -85,13 +83,13 @@ describe('ws 身份与磁盘路径的互推（learn/workspace）', () => {
   const store = fixtureStore()
 
   it('wsRelOfTab：相对段拼上节点的工作区目录（docs/目标/…/workspace）', () => {
-    expect(wsRelOfTab(store, ws('rootA', '项目A/a.md'))).toBe('docs/微积分/workspace/项目A/a.md')
-    expect(wsRelOfTab(store, ws('childA', 'b.md'))).toBe('docs/微积分/极限/workspace/b.md')
+    expect(wsRelOfTab(store, ws('rootA', '项目A/a.md'))).toBe('goals/gA/workspaces/rootA/项目A/a.md')
+    expect(wsRelOfTab(store, ws('childA', 'b.md'))).toBe('goals/gA/workspaces/childA/b.md')
   })
 
   it('wsRefOfRel：反查到节点与相对段；不在任何工作区里返回 null', () => {
-    expect(wsRefOfRel(store, 'docs/微积分/workspace/项目A/a.md')).toEqual(ws('rootA', '项目A/a.md'))
-    expect(wsRefOfRel(store, 'docs/微积分/极限/workspace/b.md')).toEqual(ws('childA', 'b.md'))
+    expect(wsRefOfRel(store, 'goals/gA/workspaces/rootA/项目A/a.md')).toEqual(ws('rootA', '项目A/a.md'))
+    expect(wsRefOfRel(store, 'goals/gA/workspaces/childA/b.md')).toEqual(ws('childA', 'b.md'))
     expect(wsRefOfRel(store, 'docs/微积分/教学文档.md')).toBeNull()
     expect(wsRefOfRel(store, 'random/outside.md')).toBeNull()
   })
@@ -105,7 +103,7 @@ describe('ws 身份与磁盘路径的互推（learn/workspace）', () => {
 })
 
 describe('ws 页签的读盘归一（normalizeTab）', () => {
-  const byId = new Map([['childA', { id: 'childA', notes: [], superdocs: [] } as unknown as KnowledgeNode]])
+  const byId = new Map([['childA', { id: 'childA', notes: [], superdocs: [] } as any]])
 
   it('节点在、seg 形状对：收下（文件在不在磁盘不查——与本地文件同一条纪律）', () => {
     const t = normalizeTab({ ref: { kind: 'ws', nodeId: 'childA', seg: '项目A/a.md' }, createdAt: 1 }, byId)
@@ -127,11 +125,11 @@ describe('磁盘路径比较键（diskPathKey）：外部变化的路径要能�
      * path.join 的原生形（Windows 全反斜杠）——同一份文件的两种写法，直接相等永远对不上。
      * 少这一步，就是「外部删掉 / 改了文件，页签没反应」（见 useDocSaveFlow 的 handleLocalChange）。
      */
-    expect(diskPathKey('C:\\root/users/1/docs/微积分/workspace/项目A/a.md')).toBe(
-      'C:/root/users/1/docs/微积分/workspace/项目A/a.md',
+    expect(diskPathKey('C:\\root/users/1/goals/gA/workspaces/rootA/项目A/a.md')).toBe(
+      'C:/root/users/1/goals/gA/workspaces/rootA/项目A/a.md',
     )
-    expect(diskPathKey('C:\\root\\users\\1\\docs\\微积分\\workspace\\项目A\\a.md')).toBe(
-      'C:/root/users/1/docs/微积分/workspace/项目A/a.md',
+    expect(diskPathKey('C:\\root\\users\\1\\goals\\gA\\workspaces\\rootA\\项目A\\a.md')).toBe(
+      'C:/root/users/1/goals/gA/workspaces/rootA/项目A/a.md',
     )
   })
 })
@@ -150,3 +148,6 @@ describe('打开内部文件 = 打开关联的 tab 组（openGroupedDoc 接 ws �
     expect(docs.groups[0].active).toBe('ws:childA:项目A/b.md')
   })
 })
+
+
+

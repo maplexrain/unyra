@@ -2,7 +2,7 @@
  * 智能体卡片右键菜单（AgentContextMenu）
  *
  * 功能选项：
- * 1. 置顶 / 取消置顶（经理龟默认置顶且不可撤销）
+ * 1. 置顶 / 取消置顶（所有声部一视同仁，没有默认置顶）
  * 2. 打开设置
  */
 
@@ -57,13 +57,13 @@ export function AgentContextMenu({
           type="button"
           role="menuitem"
           disabled
-          title={t('经理龟是团队任务入口，默认置顶不可撤销')}
+          title={t('已置顶')}
           className={ROW}
         >
           <span className={ICON}>
             <Pin size={13} className="text-ink-faint" />
           </span>
-          <span className="flex-1">{t('已置顶（默认）')}</span>
+          <span className="flex-1">{t('已置顶')}</span>
         </button>
       ) : isPinned ? (
         <button

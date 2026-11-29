@@ -2,9 +2,10 @@ import { ExternalLink, Globe, Maximize2, Minimize2 } from 'lucide-react'
 import type { LearnTab } from '../../../learn/types'
 import { tabTitle, tabKey, isPdfFile } from '../../../learn/tabs'
 import { setFocus, focusTabsInGroup, findSideTargetTab } from '../../../learn/groups'
-import { nodeById, resolveDisplayedConversation, setNoteFormat } from '../../../learn/graph'
+import { resolveDisplayedConversation, setNoteFormat, updateFileNode } from '../../../learn/v4/view'
+import { getNode, getNodeOfKind, getNodesByKind, getParent } from '../../../learn/v4/selectors'
+import { patchNodeDataInStore } from '../../../learn/v4/storeOps'
 import type { NoteFormat } from '../../../learn/noteFormat'
-import { updateFileNode } from '../../../learn/fileNodes'
 import { wsRelOfTab } from '../../../learn/workspace'
 import { userAbsPath } from '../../../lib/storage'
 import { getOutlineSlot } from '../../../lib/outline'
@@ -312,7 +313,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
               paneTotal={g.group?.tabs.length}
               activeId={g.group?.active ?? null}
               titleOf={(ref) =>
-                tabTitle(ref, (id) => nodeById(store, id)?.title, examTabTitle, (vid) => store.videoNodes?.find((vn) => vn.id === vid)?.title ?? store.videos?.find((v) => v.id === vid)?.title)
+                tabTitle(ref, (id) => getNode(store, id)?.title, examTabTitle, (vid) => getNode(store, vid)?.title ?? store.videos?.find((v) => v.id === vid)?.title)
               }
               trailOf={(ref) => tabTrails[tabKey(ref)] ?? ''}
               onActivate={activateTab}
@@ -342,6 +343,23 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
               // 「新页签」就长在最后一枚页签后面（原先在顶栏，见 TabBar 的 onNewTab）
               onNewTab={() => openBlankTab()}
               store={store}
+              // 纯净阅读开关固定在页签栏右端：跟这一格文档区绑定，不再挂左侧工具条
+              rightActions={
+                <button
+                  type="button"
+                  title={pure ? t('退出纯净阅读（F11 / Esc）') : t('进入纯净阅读：收起两侧栏，只留正文（F11）')}
+                  aria-pressed={pure}
+                  onClick={toggleZen}
+                  className={
+                    'flex h-7 w-7 items-center justify-center rounded-none border transition ' +
+                    (pure
+                      ? 'border-seal/50 bg-seal/15 text-seal'
+                      : 'border-transparent text-ink-soft hover:bg-line/50 hover:text-ink')
+                  }
+                >
+                  {pure ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+                </button>
+              }
             />
           </div>
         </div>
@@ -507,29 +525,31 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
               互动课堂：16:9 画布互动教学课堂（画面 + 动作 + 节拍时间轴）。
             */
             <ClassroomView
-              key={gTab.ref.classroomId}
-              classroomId={gTab.ref.classroomId}
+              key={gTab.ref.nodeId}
+              classroomId={gTab.ref.nodeId}
               store={store}
               onUpdateClassroom={(nextEntity) => {
                 const latest = getLatest()
-                const list = latest.classrooms ?? []
-                const idx = list.findIndex((c) => c.id === nextEntity.id)
-                const nextList = idx >= 0 ? list.map((c, i) => (i === idx ? nextEntity : c)) : [...list, nextEntity]
-                set({ ...latest, classrooms: nextList })
+                const classroomId = gTab.ref.kind === 'classroom' ? gTab.ref.nodeId : ''
+                if (!classroomId) return
+                const r = patchNodeDataInStore(latest, classroomId, 'classroom', {
+                  course: nextEntity.course ?? null,
+                })
+                if (r.ok) set(r.store)
               }}
               onOpenTab={(kind, targetId) => {
                 if (kind === 'doc') {
                   openTab({ kind: 'teach', nodeId: targetId })
                 } else if (kind === 'exam') {
-                  const exam = store.exams.find((e) => e.id === targetId)
+                  const exam = getNodeOfKind(store, targetId, 'exam')
                   if (exam) {
-                    openTab({ kind: 'exam', nodeId: exam.nodeId || targetId, examId: exam.id, attemptId: exam.attempts[0]?.id ?? '' })
+                    openTab({ kind: 'exam', nodeId: exam.id, ...(exam.data.attempts[0] ? { attemptId: exam.data.attempts[0].id } : {}) })
                   }
                 } else if (kind === 'file') {
-                  const fn = (store.fileNodes ?? []).find((f) => f.id === targetId)
+                  const fn = getNodeOfKind(store, targetId, 'file')
                   if (fn) {
-                    if (fn.fileKind === 'web') openTab({ kind: 'web', url: fn.url, key: 'fn_' + fn.id, fileNodeId: fn.id })
-                    else openTab({ kind: 'local', path: fn.url, title: fn.title })
+                    if (fn.data.fileKind === 'web') openTab({ kind: 'web', url: fn.data.url, key: 'fn_' + fn.id, fileNodeId: fn.id })
+                    else openTab({ kind: 'local', path: fn.data.url, title: fn.title })
                   } else {
                     openTab({ kind: 'local', path: targetId })
                   }
@@ -574,7 +594,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
             <MindPanel
               goalId={gTab.ref.goalId}
               goals={store.goals}
-              memory={store.memory ?? { long: [], work: {} }}
+              memory={store.memory ?? { public: [], personal: {} }}
               onCreate={memoryCreate}
               onUpdate={memoryUpdate}
               onDelete={memoryDelete}
@@ -629,7 +649,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
               内容从大纲数据现派生（页签没有状态）——「生成大纲导读」工作流写完 guide 的那一刻
               这里就是成稿；大纲没了或还没写导读时给一句指路。
             */
-            <OutlineGuideView store={store} outlineId={gTab.ref.outlineId} scale={docScale} />
+            <OutlineGuideView store={store} outlineId={gTab.ref.nodeId} scale={docScale} />
           ) : gTab?.ref.kind === 'super' && dg.node && dg.superDoc ? (
             /*
               超级文档：一份完整的可交互 HTML，阅读态跑在沙箱化的 iframe 里（见 SuperDocView）。
@@ -639,7 +659,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
             */
             dg.view === 'source' ? null : (
               <SuperDocView
-                key={dg.node.id + ':super:' + gTab.ref.name}
+                key={dg.node.id + ':super:' + (getNode(store, gTab.ref.nodeId)?.title ?? '')}
                 html={dg.superDoc.html}
                 onMethodCall={runSuperMethod}
                 // 文档里的 moji:super 链接：BRIDGE 拦截后转回来，走上面注册的同一个处理器
@@ -715,17 +735,25 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
             切去其它页签时仅藏不卸，切回时零延迟复原导图相机与选中状态。
           */}
           {gOutlineTabs.map((tab) => {
-            const goal = store.goals.find((g) => g.id === tab.ref.nodeId || g.rootNodeId === tab.ref.nodeId)
-            const oNode = tab.ref.kind === 'outline' ? nodeById(store, tab.ref.nodeId) : null
+            /*
+             * 结构页签的 ref 上就带着 goalId：节点被删、或根文档换锚之后，
+             * 不能再只靠“node 还在 / 它还是 goal.rootNodeId”认出这一页。
+             * 少了这一条，删掉根文档时这里会 `return null`，整块结构页直接消失。
+             */
+            const goalIdHint = tab.ref.kind === 'outline' || tab.ref.kind === 'guide' ? tab.ref.goalId : undefined
+            const goal = store.goals.find(
+              (g) => g.id === goalIdHint || g.id === tab.ref.nodeId || g.rootNodeId === tab.ref.nodeId,
+            )
+            const oNode = tab.ref.kind === 'outline' ? getNode(store, tab.ref.nodeId) : null
             if (!oNode && !goal) return null
-            const isActive = gTab?.id === tab.id
+            const isActive = gTab?.id === tab.id && gTab?.ref.kind !== 'outline' // 结构页已移除：outline 只留作组锚
             return (
               <OutlinePane
                 key={tab.id}
                 tabId={tab.id}
                 active={isActive}
                 store={store}
-                node={oNode ?? undefined}
+                node={oNode as unknown as import('../../../learn/types').KnowledgeNode | undefined}
                 goalId={goal?.id ?? oNode?.goalId ?? ''}
                 onChangeStructure={updateStructure}
                 docs={explorerDocs}
@@ -796,7 +824,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
             store={store}
             onCommitStore={set}
             videos={store.videos}
-            videoNodes={store.videoNodes}
+            videoNodes={getNodesByKind(store, 'video')}
             {...videoBridge}
           />
         )}
@@ -843,7 +871,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
             // 地址栏的收藏星标（收藏认网址，见 learn/favorites）
             favoriteOf={isUrlFavorite}
             onToggleFavoriteUrl={toggleUrlFavorite}
-            fileNodes={store.fileNodes}
+            fileNodes={getNodesByKind(store, 'file')}
             onUpdateFileNode={(nodeId, patch) => {
               const r = updateFileNode(getLatest(), nodeId, patch)
               if (!('error' in r)) set(r.store)
@@ -921,7 +949,10 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
                     const ref = gTab.ref
                     if (ref.kind !== 'note') return
                     const s = getLatest()
-                    const nextStore = setNoteFormat(s, ref.nodeId, ref.note, fmt)
+                    const host = getParent(s, ref.nodeId)
+                    const title = getNode(s, ref.nodeId)?.title
+                    if (!host || !title) return
+                    const nextStore = setNoteFormat(s, host.id, title, fmt)
                     set(nextStore)
                   }
                 : undefined
@@ -932,27 +963,10 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
                 ? memoryDocKey(dg.node.id, dg.source.kind, dg.source.note)
                 : undefined
             }
-            pure={pure}
-            onToggleZen={toggleZen}
           />
         )}
 
-        {/*
-          画布页签（大纲页）右上角的纯净阅读入口：悬浮组不画 outline（它不是文档），
-          这颗补位。画布内的双击归画布自己（适应画布 / 聚焦节点），进纯净阅读
-          只走这颗按钮与 F11——两套双击手势不再打架。
-        */}
-        {gTab?.ref.kind === 'outline' && (
-          <button
-            type="button"
-            title={pure ? t('退出纯净阅读（F11 / Esc）') : t('纯净阅读：收起两侧栏、页签栏与顶栏，只留正文（F11）')}
-            aria-pressed={pure}
-            onClick={toggleZen}
-            className="absolute right-4 top-4 z-20 flex h-8 w-8 items-center justify-center border-0 bg-transparent text-ink-soft transition hover:text-ink hover:scale-105 active:scale-95"
-          >
-            {pure ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-          </button>
-        )}
+        {/* 纯净阅读入口统一在页签栏右侧固定区（见上方 TabBar.rightActions），画布页不再单独补位 */}
             </>
           }
         />

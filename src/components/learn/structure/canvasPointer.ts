@@ -12,7 +12,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import type { HeightOf } from '../../../learn/structure'
 import { cardWidthOf, type EdgeStyle } from '../../../learn/structure'
-import { docIdOfOutlineUuid, type GNodeKind } from '../../../learn/nodeKinds'
+import { docIdOfOutlineUuid } from '../../../learn/outlineId'
+import type { NodeKind } from '../../../learn/v4/types'
 import { t } from '../../../i18n'
 import { PALETTE, type ChannelResult, type Gesture, type MenuState } from './canvasTypes'
 import {
@@ -76,7 +77,7 @@ export interface CanvasPointerDeps {
   onDisconnect?: (fromUuid: string, toUuid: string) => ChannelResult
   /** 节点落地（统一通道）：palette 拖出落地时建实体 */
   onCreateNode?: (
-    kind: GNodeKind,
+    kind: NodeKind,
     under: string | null,
     at?: { x: number; y: number },
     extra?: Record<string, unknown>,
@@ -147,7 +148,7 @@ export function useCanvasPointer({
   const [linkSlot, setLinkSlot] = useState<string | null>(null)
   /** 从列表拖出来的那一下：指针的屏幕坐标 */
   const [paletteAt, setPaletteAt] = useState<{ x: number; y: number } | null>(null)
-  const [paletteKind, setPaletteKind] = useState<GNodeKind | null>(null)
+  const [paletteKind, setPaletteKind] = useState<NodeKind | null>(null)
   /** 正拖着一个节点在垃圾桶上方 */
   const [overTrash, setOverTrash] = useState(false)
   /** 空格按住时左键也能拖画布（见 onPointerDown） */
@@ -169,7 +170,7 @@ export function useCanvasPointer({
    */
   const candidateIds = useMemo(() => {
     if (paletteKind) {
-      const wants: GNodeKind[] =
+      const wants: NodeKind[] =
         paletteKind === 'doc'
           ? ['outline', 'video', 'file']
           : paletteKind === 'outline'
@@ -187,7 +188,7 @@ export function useCanvasPointer({
     if (g?.mode === 'link') {
       // fromKind 收进局部量再比较：ref 只读一次（同一访问模式的警告少一条是一条）
       const fk = g.fromKind
-      const wants: GNodeKind[] | null =
+      const wants: NodeKind[] | null =
         fk === 'outline'
           ? ['doc', 'outline']
           : fk === 'video'
@@ -289,7 +290,7 @@ export function useCanvasPointer({
 
       const paletteEl = target.closest<HTMLElement>('[data-palette-kind]')
       if (paletteEl) {
-        const kind = paletteEl.dataset.paletteKind as GNodeKind
+        const kind = paletteEl.dataset.paletteKind as NodeKind
         gestureRef.current = { mode: 'palette', kind }
         setPaletteKind(kind)
         setPaletteAt({ x: e.clientX, y: e.clientY })
@@ -552,7 +553,7 @@ export function useCanvasPointer({
           const fromCard = cards.find((c) => c.uuid === g.from)
           const toCard = target
           const kinds = [fromCard?.kind, toCard.kind]
-          const isPair = (a: GNodeKind, b: GNodeKind) => kinds.includes(a) && kinds.includes(b)
+          const isPair = (a: NodeKind, b: NodeKind) => kinds.includes(a) && kinds.includes(b)
           if (isPair('outline', 'doc')) {
             const outline = fromCard?.kind === 'outline' ? g.from : target.uuid
             const doc = fromCard?.kind === 'doc' ? g.from : target.uuid
@@ -702,7 +703,7 @@ export function useCanvasPointer({
             } else if (g.kind === 'classroom') {
               under = target.kind === 'doc' || target.kind === 'superdoc' ? target.uuid : null
             } else if (g.kind === 'outline') {
-              // 大纲拖到文档上 = 给它补一份大纲（附身，node.outline）
+              // 大纲拖到文档上 = 给它补一份附身大纲
               under = target.kind === 'doc' ? target.uuid : null
             } else if (g.kind === 'file') {
               under = ['doc', 'note', 'superdoc', 'exam', 'classroom'].includes(target.kind) ? target.uuid : null

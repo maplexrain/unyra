@@ -50,6 +50,11 @@ export function useAgentSlots() {
   const [pendingAsk, setPendingAsk] = useState<Record<string, { id: string; form: AskFormPayload }>>({})
   const askWaitersRef = useRef(new Map<string, (value: unknown) => void>())
   /**
+   * 用户是否展开 / 操作过某张 ask。悬停看题就算「打开过」——取消回执要告诉模型
+   * 它是「看都没看就关了」还是「看过之后才取消」，这两种情形该说的话不一样。
+   */
+  const askExpandedRef = useRef(new Set<string>())
+  /**
    * 最近一跳实测的输出速度（tok/s，见 ChatUsage.tps）。轮次开始时清零，
    * 每跳 usage 带着它来就更新——输入区的状态条读它（跑完之后回退到消息里的存量）。
    */
@@ -80,6 +85,7 @@ export function useAgentSlots() {
     pendingAsk,
     setPendingAsk,
     askWaitersRef,
+    askExpandedRef,
     tps,
     setTps,
     liveUsage,

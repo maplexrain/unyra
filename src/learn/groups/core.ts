@@ -58,14 +58,28 @@ export function settle(docs: DocWorkspace): DocWorkspace {
         }),
       }
     : docs
-  const repaired = deduped.groups.some((g) => g.tabs.length > 0 && (!g.active || !g.tabs.some((t) => t.id === g.active)))
+  /*
+   * 「结构页」已经不是用户能看到的页面：outline 页签只作为目标组的内部锚留在数据里。
+   * 因此任何一格的 active 都不能落在一枚 outline 上——否则页签栏不画它，正文却会
+   * 渲染结构页。优先落到智能体，其次任意非 outline 页签；整格只有锚时补一枚空白。
+   */
+  const needsActiveRepair = deduped.groups.some((g) => {
+    if (!g.tabs.length) return false
+    if (!g.active || !g.tabs.some((t) => t.id === g.active)) return true
+    return g.tabs.some((t) => t.id === g.active && t.ref.kind === 'outline')
+  })
+  const repaired = needsActiveRepair
     ? {
         ...deduped,
-        groups: deduped.groups.map((g) =>
-          g.tabs.length && (!g.active || !g.tabs.some((t) => t.id === g.active))
-            ? { ...g, active: g.tabs[g.tabs.length - 1].id }
-            : g,
-        ),
+        groups: deduped.groups.map((g) => {
+          if (!g.tabs.length) return g
+          if (g.active && g.tabs.some((t) => t.id === g.active && t.ref.kind !== 'outline')) return g
+          const pick =
+            g.tabs.find((t) => t.ref.kind === 'agentTeam') ??
+            g.tabs.find((t) => t.ref.kind !== 'outline')
+          // 只有锚、还没有别的页签时先保持原样：打开文档的中间态会紧接着落一枚真实页签
+          return pick ? { ...g, active: pick.id } : g
+        }),
       }
     : deduped
   /*

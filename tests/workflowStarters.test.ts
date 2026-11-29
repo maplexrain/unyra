@@ -5,7 +5,7 @@ import { createRoot } from 'react-dom/client'
 import { useWorkflowStarters } from '../src/components/learn/workspace/useWorkflowStarters'
 import { emptyLearnStore } from '../src/learn/store/empty'
 import type { LearnStore } from '../src/learn/types'
-import { outlineUuid } from '../src/learn/nodeKinds'
+import { outlineUuid } from '../src/learn/outlineId'
 
 ;(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -27,58 +27,14 @@ describe('useWorkflowStarters: startGenerateOutline', () => {
   it('大纲挂在大纲 port 下点击生成总览：无论目标是否有 rootNodeId，都能成功启动大纲工作流并附带拆分 hint', () => {
     const baseStore: LearnStore = {
       ...emptyLearnStore(),
-      goals: [
-        {
-          id: 'g1',
-          question: '学习高等数学',
-          rootNodeId: '', // 空字符串，模拟无有效根节点场景
-          createdAt: 1,
-          updatedAt: 1,
-        },
-      ],
-      nodes: [
-        {
-          id: 'n1',
-          title: '高等数学导论',
-          key: 'gaoshu',
-          description: '',
-          docs: { teaching: '' },
-          notes: [],
-          annotations: [],
-          status: 'learning',
-          origin: 'user',
-          goalId: 'g1',
-          createdAt: 1,
-          updatedAt: 1,
-          outline: {
-            intro: '总览',
-            children: [{ key: 'weijifen', title: '微积分分支', summary: '' }],
-            updatedAt: 1,
-          },
-        },
-      ],
-      outlines: [
-        {
-          id: 'sub-outline-1',
-          goalId: 'g1',
-          title: '微积分细化拆分',
-          intro: '',
-          children: [],
-          createdAt: 1,
-          updatedAt: 1,
-        },
-      ],
-      edges: [
-        // 父大纲 n1 的 'weijifen' 端口连接到子大纲 o:sub-outline-1
-        {
-          from: 'n1',
-          to: outlineUuid('sub-outline-1'),
-          portKey: 'weijifen',
-          createdAt: 1,
-        },
-      ],
+      goals: [{ id: 'g1', title: '学习高等数学', question: '学习高等数学', rootNodeId: null, createdAt: 1, updatedAt: 1 }],
+      nodes: {
+        n1: { id: 'n1', goalId: 'g1', kind: 'doc', title: '高等数学导论', createdAt: 1, updatedAt: 1, data: { teaching: '', description: '', status: 'learning', annotations: [], origin: 'user' } },
+        'o:n1': { id: 'o:n1', goalId: 'g1', kind: 'outline', title: '高等数学导论大纲', createdAt: 1, updatedAt: 1, data: { intro: '总览', children: [{ key: 'weijifen', title: '微积分分支', summary: '' }] } },
+        'sub-outline-1': { id: 'sub-outline-1', goalId: 'g1', kind: 'outline', title: '微积分细化拆分', createdAt: 1, updatedAt: 1, data: { intro: '', children: [] } },
+      },
+      edges: [{ from: 'n1', to: 'sub-outline-1', slot: 'weijifen', createdAt: 1 }],
     }
-
     const runWorkflow = vi.fn()
     const onToast = vi.fn()
     const onOpenSettings = vi.fn()
@@ -148,3 +104,4 @@ describe('useWorkflowStarters: startGenerateOutline', () => {
     expect(onToast).toHaveBeenCalledWith(expect.stringContaining('API Key'))
   })
 })
+

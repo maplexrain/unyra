@@ -58,6 +58,28 @@ describe('WorkInline', () => {
     host.remove()
   })
 
+  it('点击状态块派发跳转事件，带上 work / 会话 / role', () => {
+    const { host, root } = render(
+      createElement(WorkInline, {
+        title: '机器学习入门',
+        workRef: 'ml-onboarding',
+        source: { sessions: [session()], live: [] },
+      }),
+    )
+    let detail: unknown = null
+    const onOpen = (e: Event) => {
+      detail = (e as CustomEvent).detail
+    }
+    window.addEventListener('moji:open-work-mind', onOpen)
+    act(() => {
+      ;(host.querySelector('[data-work-inline]') as HTMLElement).click()
+    })
+    window.removeEventListener('moji:open-work-mind', onOpen)
+    expect(detail).toEqual({ workId: 'w-1', roleId: 'tutor', conversationId: 'c-1' })
+    act(() => root.unmount())
+    host.remove()
+  })
+
   it('引用不存在时保留标题与原始 work 名，并给出可读的未找到状态', () => {
     const { host, root } = render(
       createElement(WorkInline, { title: '调研进度', workRef: 'missing', source: { sessions: [], live: [] } }),

@@ -7,16 +7,17 @@
  * 两份东西各走各的。
  */
 import { Fragment, type ReactNode, type RefObject } from 'react'
-import { BookOpen, Highlighter, Send, StickyNote, TextSearch } from 'lucide-react'
+import { Highlighter, Send, StickyNote, TextSearch } from 'lucide-react'
 import { NO_AUTOFILL } from '../../../lib/autofill'
 import { t } from '../../../i18n'
 
 export interface SelectionMenu {
-  /** 选区中心的视口 x（菜单以自身中心对齐此处） */
-  x: number
-  /** 选区上下边界（视口坐标），用于在下方空间不足时翻到上方 */
+  /** 选区上下边界（视口坐标），用于竖向摆放时与选区顶对齐 */
   anchorTop: number
   anchorBottom: number
+  /** 鼠标松开时的落点（视口坐标）：决定菜单摆哪一侧，也用来给注解弹窗定位 */
+  caretX: number
+  caretY: number
   /** 选中的渲染态文字（原样的选区文字，给节点标题与 AI 看） */
   text: string
   /**
@@ -40,7 +41,7 @@ export interface SelectionMenu {
 
 /** 选中文字菜单的一项。数组顺序 = 显示顺序 = 数字键 1..n（见组件里的 actions） */
 export interface MenuAction {
-  key: 'learn' | 'understand' | 'note' | 'ask' | 'mark'
+  key: 'understand' | 'note' | 'ask' | 'mark'
   hotkey?: number
   label: string
   icon: ReactNode
@@ -91,8 +92,8 @@ export function SelectionMenuPopup({
    * 分成两处写的话，加一项就会漏一处：要么屏幕上多一行按不动，要么按了数字没反应。
    * 数组顺序就是显示顺序，也就是 1..n。
    *
-   * 「学习 / 了解」只对词条开放：它们要围绕一个概念建节点、写释义，选中整段话时
-   * 这两个动作没有意义；「注解」与「询问」对任何选区都出现——尤其是「注解」：
+   * 「了解」只对词条开放：它要围绕一个概念写一条短释义，选中整段话时
+   * 这个动作没有意义；「注解」与「询问」对任何选区都出现——尤其是「注解」：
    * 用户选中一段话往往正是想为它记点什么。
    */
   const actions: MenuAction[] = menu
@@ -100,16 +101,10 @@ export function SelectionMenuPopup({
         ...(menu.concept
           ? ([
               {
-                key: 'learn',
-                label: t('学习'),
-                icon: <BookOpen size={13} />,
-                title: t('深入学习「{0}」：创建一个下级节点并展开讲解', menu.text),
-              },
-              {
                 key: 'understand',
                 label: t('了解'),
                 icon: <TextSearch size={13} />,
-                title: t('了解「{0}」：让导师在正文上划一条注解，不新建节点', menu.text),
+                title: t('了解「{0}」：用轻量模型就地解释，不启动 agent', menu.text),
                 // 这份文档还在等导师写：此刻让它解释一个词，读到的是半篇
                 disabled: pending,
               },
@@ -132,9 +127,9 @@ export function SelectionMenuPopup({
           label: menu.hasMark ? t('取消标记') : t('标记'),
           icon: <Highlighter size={12} />,
           title: menu.hasMark
-            ? t('取消选区内已有的标记（快捷键 5）')
-            : t('标记选中文本（高亮马克笔标记，无需输入文字，快捷键 5）'),
-          hotkey: 5,
+            ? t('取消选区内已有的标记（快捷键 4）')
+            : t('标记选中文本（高亮马克笔标记，无需输入文字，快捷键 4）'),
+          hotkey: 4,
         },
       ]
     : []
@@ -145,20 +140,22 @@ export function SelectionMenuPopup({
   return (
     <div
       ref={menuRef}
-      style={{ left: menu.x, top: menu.anchorBottom + 8, transform: 'translateX(-50%)' }}
+      // 位置由 useSelectionMenu 量完文档列与自身尺寸后写进 style；初值先移出视口，
+      // 避免进场那一帧从屏幕左上角跳过来。
+      style={{ left: -9999, top: -9999 }}
       className="fixed z-30"
     >
       {/*
-        动画放在内层：外层用内联 transform 做水平居中，而动画的 fill-mode
-        会把 transform 定格成 none，套在外层就把居中吃掉了。
+        动画放在内层：外层用内联 left / top 定位，动画的 fill-mode
+        会把 transform 定格成 none，套在外层会吃掉进场位移。
       */}
       <div
-        className={`flex items-center gap-0.5 rounded-lg border border-line-strong bg-card p-0.5 shadow-[0_8px_28px_rgba(31,27,23,0.16)] ${
+        className={`flex flex-col items-stretch gap-0.5 rounded-lg border border-line-strong bg-card p-1 shadow-[0_8px_28px_rgba(31,27,23,0.16)] ${
           menuClosing ? 'moji-out' : 'moji-in-soft'
         }`}
       >
         {asking ? (
-          <div className="flex w-[300px] max-w-[calc(100vw-24px)] items-center gap-1 px-0.5">
+          <div className="flex w-[280px] max-w-[calc(100vw-24px)] items-center gap-1 px-0.5">
             <input
               ref={inputRef}
               value={question}
@@ -194,26 +191,26 @@ export function SelectionMenuPopup({
             {actions.map((it, i) => {
               const hk = it.hotkey ?? (i + 1)
               return (
-              <Fragment key={it.key}>
-                {i > 0 && <span className="mx-0.5 h-4 w-px bg-line" />}
-                <button
-                  type="button"
-                  // data-hotkey：数字键按它找按钮（见上面那个监听），屏幕上第几项就是几
-                  data-hotkey={hk}
-                  {...(!menu.concept && it.key === 'mark' ? { 'data-hotkey-alt': 3 } : {})}
-                  title={t('{0}（按 {1}）', it.title, hk)}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => runAction(it.key)}
-                  disabled={it.disabled}
-                  className="flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[12px] font-medium text-ink transition hover:bg-seal/10 hover:text-seal-deep disabled:pointer-events-none disabled:opacity-50"
-                >
-                  {it.icon}
-                  {it.label}
-                  <span className="ml-0.5 text-[10px] font-normal tabular-nums text-ink-faint">
-                    {hk}
-                  </span>
-                </button>
-              </Fragment>
+                <Fragment key={it.key}>
+                  {i > 0 && <span className="h-px w-full bg-line/70" />}
+                  <button
+                    type="button"
+                    // data-hotkey：数字键按它找按钮（见上面那个监听），屏幕上第几项就是几
+                    data-hotkey={hk}
+                    {...(!menu.concept && it.key === 'mark' ? { 'data-hotkey-alt': 3 } : {})}
+                    title={t('{0}（按 {1}）', it.title, hk)}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => runAction(it.key)}
+                    disabled={it.disabled}
+                    className="flex w-full items-center justify-start gap-2 rounded-md px-2.5 py-1.5 text-left text-[12px] font-medium text-ink transition hover:bg-seal/10 hover:text-seal-deep disabled:pointer-events-none disabled:opacity-50"
+                  >
+                    {it.icon}
+                    <span className="flex-1">{it.label}</span>
+                    <span className="text-[10px] font-normal tabular-nums text-ink-faint">
+                      {hk}
+                    </span>
+                  </button>
+                </Fragment>
               )
             })}
           </>

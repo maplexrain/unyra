@@ -10,6 +10,7 @@ import {
   type AgentVoice,
   agentAvatarIdOf,
   agentRuntimeApiAllow,
+  agentRuntimeApiMethods,
   workRuntimeApiAllow,
   CONTENT_VOICES,
   DEFAULT_AGENT_NAME,
@@ -224,9 +225,11 @@ describe('agentWfGrant（工作流授权面：内置规程面按分工固定 + �
   it('运行时 apiAllow：role 固定面 + 固定联网面，领域能力仍在 work', () => {
     for (const voice of AGENT_VOICES) {
       const allow = agentRuntimeApiAllow(voice)
-      expect(allow).toEqual(['tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'see', 'ask', 'compact', 'fetch'])
+      expect(allow).toEqual(['node', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'workflow', 'see', 'ask', 'compact', 'fetch'])
       expect(allow).not.toContain('core')
-      expect(allow).not.toContain('node')
+      expect(allow).toContain('node')
+      // node 组只放 list / get 两道只读口，写操作仍然只在 work 手里
+      expect(agentRuntimeApiMethods(voice)).toEqual({ node: ['list', 'get'] })
       expect(allow).not.toContain('exam')
       expect(allow).not.toContain('browser')
       expect(allow).not.toContain('classroom')
@@ -247,6 +250,7 @@ describe('agentWfGrant（工作流授权面：内置规程面按分工固定 + �
       const allow = workRuntimeApiAllow(voice)
       expect(allow, voice).toContain('web')
       expect(allow, voice).toContain('fetch')
+      expect(allow, voice).toContain('task')
     }
   })
 
@@ -287,8 +291,8 @@ describe('profiles 声部 id 契约', () => {
     }
     // 所有 role 一样：沟通 + 调度固定面，外加 see / ask / delivery / 固定联网
     const dispatcher = agentRuntimeApiAllow('dispatcher')
-    expect(dispatcher).toEqual(['tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'see', 'ask', 'compact', 'fetch'])
-    expect(dispatcher).not.toContain('node')
+    expect(dispatcher).toEqual(['node', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'workflow', 'see', 'ask', 'compact', 'fetch'])
+    expect(dispatcher).toContain('node')
     expect(dispatcher).toContain('web')
     expect(dispatcher).toContain('delivery')
     expect(dispatcher).toContain('ask')

@@ -43,11 +43,11 @@ describe('页签文件图标扩展名映射测试 (TabTypeIcon)', () => {
     const teachHtml = renderToStaticMarkup(React.createElement(TabTypeIcon, { tab: teachTab }))
     expect(teachHtml).toContain('style="color:#4a8fd4"') // 教学文档蓝
 
-    const superTab: TabRef = { kind: 'super', nodeId: 'node-1', name: '超级图表' }
+    const superTab: TabRef = { kind: 'super', nodeId: 'super-1' }
     const superHtml = renderToStaticMarkup(React.createElement(TabTypeIcon, { tab: superTab }))
     expect(superHtml).toContain('style="color:#a066d6"') // 超级文档紫
 
-    const examTab: TabRef = { kind: 'exam', nodeId: 'node-1', examId: 'e-1', attemptId: 'a-1' }
+    const examTab: TabRef = { kind: 'exam', nodeId: 'e-1', attemptId: 'a-1' }
     const examHtml = renderToStaticMarkup(React.createElement(TabTypeIcon, { tab: examTab }))
     expect(examHtml).toContain('style="color:#c0563a"') // 试卷朱红
   })

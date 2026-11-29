@@ -11,8 +11,8 @@
 
 import { useCallback, useMemo } from 'react'
 import type { KnowledgeNode, LearnStore } from '../../../learn/types'
-import { nodeById } from '../../../learn/graph'
-import { outlineByMember } from '../../../learn/outline'
+import { nodeById, outlineByMember } from '../../../learn/v4/view'
+import { getNodeOfKind, getNodesByGoal, getSuperdocsOfDoc, findUpstreamDoc } from '../../../learn/v4/selectors'
 import { listWorkflowRows, removeWorkflow, type WorkflowRow } from '../../../learn/workflows'
 import { voiceForWorkflow } from '../../../agent/agentProfile'
 import { examNeedingWork } from './examTools'
@@ -143,10 +143,10 @@ export function useWorkflowStarters(deps: WorkflowStartersDeps) {
     // 指令从节点派生就要带上节点信息：填内容是**在这份超级文档上填**，不是再建一份。
     // 壳的来源两条：画布空壳卡指名道姓（shellName）；文档菜单没指名时，目标下已有的
     // 那份空壳自动顶上（有内容的绝不顶——那是要覆盖交付物的意思）。
-    const superdocs = nodeById(getLatest(), target.id)?.superdocs ?? []
+    const superdocs = getSuperdocsOfDoc(getLatest(), target.id)
     const shellUuid = shellName
-      ? superdocs.find((d) => d.name === shellName)?.id
-      : (superdocs.find((d) => !d.html.trim())?.id ?? undefined)
+      ? superdocs.find((d) => d.title === shellName)?.id
+      : (superdocs.find((d) => !d.data.html.trim())?.id ?? undefined)
     agent.runWorkflow('superlab', {
       nodeId: target.id,
       params: { target: target.id, ...(shellUuid ? { shell: shellUuid } : {}) },
@@ -190,22 +190,25 @@ export function useWorkflowStarters(deps: WorkflowStartersDeps) {
     let targetDocId: string | undefined
     let targetGoalId: string | undefined
 
-    if (outlineTarget && outlineTarget.startsWith('o:')) {
+    if (outlineTarget) {
+      // 卡片传的是 V4 节点 id（大纲卡 = outline 节点、文档卡 = doc）：
+      // 先按成员解析，天然覆盖 `o:{docId}` 的附身大纲与独立大纲
       const found = outlineByMember(currentStore, outlineTarget)
       if (found?.kind === 'free') {
         targetGoalId = found.entity.goalId
         const goal = currentStore.goals.find((g) => g.id === targetGoalId)
-        targetDocId = goal?.rootNodeId || currentStore.nodes.find((n) => n.goalId === targetGoalId)?.id || activeNode?.id
+        targetDocId = goal?.rootNodeId || getNodesByGoal(currentStore, targetGoalId)[0]?.id || activeNode?.id
       } else if (found?.kind === 'attached') {
         targetDocId = found.docId
         targetGoalId = found.doc.goalId
-      }
-    } else if (outlineTarget) {
-      const doc = nodeById(currentStore, outlineTarget)
-      if (doc) {
-        targetDocId = doc.id
-        targetGoalId = doc.goalId
-        outlineTarget = 'o:' + doc.id
+        outlineTarget = found.uuid
+      } else {
+        const doc = nodeById(currentStore, outlineTarget)
+        if (doc) {
+          targetDocId = doc.id
+          targetGoalId = doc.goalId
+          outlineTarget = 'o:' + doc.id
+        }
       }
     } else if (activeNode) {
       targetDocId = activeNode.id
@@ -231,7 +234,7 @@ export function useWorkflowStarters(deps: WorkflowStartersDeps) {
     const finalNodeId =
       targetDocId ||
       currentStore.goals.find((g) => g.id === targetGoalId)?.rootNodeId ||
-      currentStore.nodes.find((n) => n.goalId === targetGoalId)?.id ||
+      getNodesByGoal(currentStore, targetGoalId)[0]?.id ||
       activeNodeId ||
       undefined
 
@@ -248,7 +251,7 @@ export function useWorkflowStarters(deps: WorkflowStartersDeps) {
     let hint: string | undefined
     if (finalOutlineTarget) {
       const rawTarget = finalOutlineTarget.startsWith('o:') ? finalOutlineTarget.slice(2) : finalOutlineTarget
-      const claimEdge = currentStore.edges.find((e) => (e.to === finalOutlineTarget || e.to === rawTarget || e.to === 'o:' + rawTarget) && e.portKey)
+      const claimEdge = currentStore.edges.find((e) => (e.to === finalOutlineTarget || e.to === rawTarget || e.to === 'o:' + rawTarget) && e.slot)
       if (claimEdge) {
         const upOutline = outlineByMember(currentStore, claimEdge.from.startsWith('o:') ? claimEdge.from : 'o:' + claimEdge.from)
         const entries =
@@ -257,7 +260,7 @@ export function useWorkflowStarters(deps: WorkflowStartersDeps) {
             : upOutline?.kind === 'free'
             ? upOutline.entity.children
             : []
-        const slot = entries.find((c) => c.key === claimEdge.portKey)
+        const slot = entries.find((c) => c.key === claimEdge.slot)
         const parentTitle =
           upOutline?.kind === 'free'
             ? upOutline.entity.title
@@ -290,9 +293,18 @@ export function useWorkflowStarters(deps: WorkflowStartersDeps) {
       return
     }
     const store = getLatest()
-    const classroom = (store.classrooms ?? []).find((c) => c.id === classroomNodeUuid)
-    const goal = classroom ? store.goals.find((g) => g.id === classroom.goalId) : null
-    const rootId = goal?.rootNodeId ?? classroomNodeUuid ?? activeNode?.id
+    const classroom = getNodeOfKind(store, classroomNodeUuid, 'classroom')
+    if (!classroom) {
+      onToast(t('未找到关联节点，无法生成互动课堂'))
+      return
+    }
+    // 宿主优先按边追溯最近的真文档（支持 doc → outline → classroom 两跳）；
+    // 没有边才退回目标根 / 当前节点。classroom 自己的 uuid 不能当文档上下文。
+    const goal = store.goals.find((g) => g.id === classroom.goalId)
+    const rootId =
+      findUpstreamDoc(store, classroom.id)?.id ||
+      goal?.rootNodeId ||
+      activeNode?.id
     if (!rootId) {
       onToast(t('未找到关联节点，无法生成互动课堂'))
       return

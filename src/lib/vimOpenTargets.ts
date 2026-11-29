@@ -6,6 +6,9 @@
 
 import PinyinModule from 'pinyin-match'
 import type { LearnStore, TabRef } from '../learn/types'
+import { nodeById, nodesOf, superDocsOf } from '../learn/v4/view'
+import { getNodesByKind, getParent } from '../learn/v4/selectors'
+import { toExam } from '../learn/v4/examOps'
 
 const PinyinMatch: { match: (input: string, keys: string) => [number, number] | false } =
   (PinyinModule as any)?.default || PinyinModule
@@ -50,7 +53,7 @@ export function buildOpenTargets(params: BuildOpenTargetsParams): VimOpenTarget[
   const { store, openTab, openExam, openExamCopy, newExam, openWsFile, openLocalFile } = params
   const targets: VimOpenTarget[] = []
   const activeGoalId = store.activeGoalId
-  const goalNodes = store.nodes.filter((n) => !activeGoalId || n.goalId === activeGoalId)
+  const goalNodes = nodesOf(store).filter((n) => !activeGoalId || n.goalId === activeGoalId)
 
   // 1. 教学文档
   for (const node of goalNodes) {
@@ -80,40 +83,41 @@ export function buildOpenTargets(params: BuildOpenTargetsParams): VimOpenTarget[
       subtitle: `大纲导读讲解`,
       badge: '大纲导读',
       kind: 'guide',
-      action: () => openTab({ kind: 'guide', outlineId: node.id, goalId: activeGoalId ?? undefined }),
+      action: () => openTab({ kind: 'guide', nodeId: node.id, goalId: activeGoalId ?? undefined }),
     })
   }
 
   // 3. 笔记（绑定的 + 游离的）
-  for (const node of goalNodes) {
-    for (const note of node.notes || []) {
+  for (const rec of getNodesByKind(store, 'note')) {
+    if (activeGoalId && rec.goalId !== activeGoalId) continue
+    const host = getParent(store, rec.id)
+    if (host) {
       targets.push({
-        id: `note:${node.id}:${note.name}`,
-        title: note.name,
-        subtitle: `笔记 · ${node.title}`,
+        id: `note:${host.id}:${rec.title}`,
+        title: rec.title,
+        subtitle: `笔记 · ${host.title}`,
         badge: '笔记',
         kind: 'note',
-        action: () => openTab({ kind: 'note', nodeId: node.id, note: note.name }),
+        action: () => openTab({ kind: 'note', nodeId: rec.id }),
       })
+      continue
     }
-  }
-  if (activeGoalId && store.detached?.[activeGoalId]?.notes) {
-    for (const note of store.detached[activeGoalId].notes) {
-      targets.push({
-        id: `note:detached:${note.id}`,
-        title: note.name,
-        subtitle: `游离笔记`,
-        badge: '笔记',
-        kind: 'note',
-        action: () => openTab({ kind: 'note', nodeId: note.id, note: note.name }),
-      })
-    }
+    targets.push({
+      id: `note:detached:${rec.id}`,
+      title: rec.title,
+      subtitle: `游离笔记`,
+      badge: '笔记',
+      kind: 'note',
+      action: () => openTab({ kind: 'note', nodeId: rec.id }),
+    })
   }
 
   // 4. 考试记录 (Exam attempts)
-  const goalExams = (store.exams || []).filter((ex) => !activeGoalId || ex.goalId === activeGoalId)
+  const goalExams = getNodesByKind(store, 'exam')
+    .filter((ex) => !activeGoalId || ex.goalId === activeGoalId)
+    .map((ex) => toExam(store, ex))
   for (const ex of goalExams) {
-    const parentNode = store.nodes.find((n) => n.id === ex.nodeId)
+    const parentNode = nodeById(store, ex.nodeId)
     const nodeTitle = parentNode?.title || ''
     for (const att of ex.attempts || []) {
       const when = new Date(att.startedAt)
@@ -131,32 +135,31 @@ export function buildOpenTargets(params: BuildOpenTargetsParams): VimOpenTarget[
 
   // 5. 超级文档
   for (const node of goalNodes) {
-    for (const sd of node.superdocs || []) {
+    for (const sd of superDocsOf(node)) {
       targets.push({
         id: `super:${node.id}:${sd.name}`,
         title: sd.name,
         subtitle: `超级文档 · ${node.title}`,
         badge: '超级文档',
         kind: 'superdoc',
-        action: () => openTab({ kind: 'super', nodeId: node.id, name: sd.name }),
+        action: () => openTab({ kind: 'super', nodeId: sd.id }),
       })
     }
   }
-  if (activeGoalId && store.detached?.[activeGoalId]?.superdocs) {
-    for (const sd of store.detached[activeGoalId].superdocs) {
-      targets.push({
-        id: `super:detached:${sd.name}`,
-        title: sd.name,
-        subtitle: `游离超级文档`,
-        badge: '超级文档',
-        kind: 'superdoc',
-        action: () => openTab({ kind: 'super', nodeId: '', name: sd.name }),
-      })
-    }
+  for (const rec of getNodesByKind(store, 'superdoc')) {
+    if (getParent(store, rec.id) || (activeGoalId && rec.goalId !== activeGoalId)) continue
+    targets.push({
+      id: `super:detached:${rec.title}`,
+      title: rec.title,
+      subtitle: `游离超级文档`,
+      badge: '超级文档',
+      kind: 'superdoc',
+      action: () => openTab({ kind: 'super', nodeId: rec.id }),
+    })
   }
 
   // 6. 视频
-  const vList = (store.videoNodes || []).filter((vn) => !activeGoalId || vn.goalId === activeGoalId)
+  const vList = getNodesByKind(store, 'video').filter((vn) => !activeGoalId || vn.goalId === activeGoalId)
   for (const vn of vList) {
     targets.push({
       id: `video:${vn.id}`,
@@ -177,15 +180,15 @@ export function buildOpenTargets(params: BuildOpenTargetsParams): VimOpenTarget[
   })
 
   // 7. 文件（文件节点 / 本地文件）
-  const goalFileNodes = (store.fileNodes || []).filter((fn) => !activeGoalId || fn.goalId === activeGoalId)
+  const goalFileNodes = getNodesByKind(store, 'file').filter((fn) => !activeGoalId || fn.goalId === activeGoalId)
   for (const fn of goalFileNodes) {
     targets.push({
       id: `filenode:${fn.id}`,
       title: fn.title,
-      subtitle: `文件 · ${fn.url}`,
+      subtitle: `文件 · ${fn.data.url}`,
       badge: '文件',
       kind: 'file',
-      action: () => openTab({ kind: 'local', path: fn.url, title: fn.title }),
+      action: () => openTab({ kind: 'local', path: fn.data.url, title: fn.title }),
     })
   }
   for (const lf of store.localFiles || []) {
@@ -264,7 +267,7 @@ export function buildOpenTargets(params: BuildOpenTargetsParams): VimOpenTarget[
 
   // 11. 考试窗口
   for (const ex of goalExams) {
-    const parentNode = store.nodes.find((n) => n.id === ex.nodeId)
+    const parentNode = nodeById(store, ex.nodeId)
     const nodeTitle = parentNode?.title || ''
     targets.push({
       id: `exam-window:${ex.id}`,

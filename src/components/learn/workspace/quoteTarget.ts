@@ -1,9 +1,10 @@
 import type { LearnStore, ProjectNodeEntity, TabRef } from '../../../learn/types'
-import { notesOf } from '../../../learn/types'
+import { notesOf, nodeById } from '../../../learn/v4/view'
 import { focusedTab } from '../../../learn/groups'
 import { tabNodeId, fileNameOf as localFileNameOf } from '../../../learn/tabs'
 import { wsRevealOfAbs, wsRefOfRel, wsRelOf } from '../../../learn/workspace'
-import { resolveProjectRoot } from '../../../learn/projects'
+import { resolveProjectRoot } from '../../../learn/v4/projectView'
+import { getAllNodes, getNodesByKind } from '../../../learn/v4/selectors'
 import { readLocalFile } from '../../../lib/localFiles'
 import { readUserText, userAbsPrefix } from '../../../lib/storage'
 import { isElectron, native } from '../../../lib/native'
@@ -32,6 +33,9 @@ export async function resolveQuoteTarget(
     }
   } catch {}
 
+  const projects: ProjectNodeEntity[] = getNodesByKind(s, 'project').map(
+    (rec) => ({ ...rec.data, id: rec.id, title: rec.title, goalId: rec.goalId }) as ProjectNodeEntity,
+  )
   const uPrefix = userAbsPrefix()?.replace(/\\/g, '/')
   const isAbs = (p: string) => /^[a-zA-Z]:[\/]/.test(p) || p.startsWith('/') || p.startsWith('\\\\')
 
@@ -60,7 +64,7 @@ export async function resolveQuoteTarget(
     // 1.3 projectFs 读取
     if (content === null && isElectron()) {
       try {
-        const allRoots = (s.projects ?? [])
+        const allRoots = projects
           .map((pr) => resolveProjectRoot(s, pr))
           .filter((r): r is string => Boolean(r))
         if (allRoots.length > 0) {
@@ -108,7 +112,7 @@ export async function resolveQuoteTarget(
   if (currentViewingId) relevantNodeIds.add(currentViewingId)
   if (s.activeNodeId) relevantNodeIds.add(s.activeNodeId)
   if (activeGoal?.rootNodeId) relevantNodeIds.add(activeGoal.rootNodeId)
-  for (const n of s.nodes ?? []) {
+  for (const n of getAllNodes(s)) {
     if (n.goalId === s.activeGoalId) relevantNodeIds.add(n.id)
   }
 
@@ -119,14 +123,14 @@ export async function resolveQuoteTarget(
     // 2. 检查是否为笔记挂件
     const noteTarget = variant.replace(/^(?:note|notes|笔记)[\/:]/i, '').replace(/\.md$/i, '').trim()
     for (const nid of relevantNodeIds) {
-      const n = s.nodes.find((item) => item.id === nid)
+      const n = nodeById(s, nid)
       if (!n) continue
       const notes = notesOf(n)
       const foundNote = notes.find((nt) => nt.name === noteTarget || nt.name === variant)
       if (foundNote && typeof foundNote.content === 'string') {
         return {
           content: foundNote.content,
-          tabRef: { kind: 'note', nodeId: n.id, note: foundNote.name },
+          tabRef: { kind: 'note', nodeId: foundNote.id },
         }
       }
     }
@@ -164,18 +168,18 @@ export async function resolveQuoteTarget(
     if (s.activeNodeId) {
       const downEdges = s.edges.filter((e) => e.from === s.activeNodeId)
       for (const e of downEdges) {
-        const p = (s.projects ?? []).find((pr) => pr.id === e.to)
+        const p = projects.find((pr) => pr.id === e.to)
         if (p) candidateProjects.push(p)
       }
     }
     if (s.activeGoalId) {
-      for (const pr of s.projects ?? []) {
+      for (const pr of projects) {
         if (pr.goalId === s.activeGoalId && !candidateProjects.some((cp) => cp.id === pr.id)) {
           candidateProjects.push(pr)
         }
       }
     }
-    for (const pr of s.projects ?? []) {
+    for (const pr of projects) {
       if (!candidateProjects.some((cp) => cp.id === pr.id)) {
         candidateProjects.push(pr)
       }

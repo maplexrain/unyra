@@ -7,6 +7,7 @@ import { asRecord, asText } from '../refs'
 import { wrapApi } from '../wrap'
 import type { SandboxCall, SandboxOptions } from '../types'
 import type { ChatAttachmentInput, ChatSendInput, WorkSendInput } from '../../roleWork/types'
+import { normalizeMessageTitle } from '../../roleWork/messageTitle'
 
 function cleanMentions(raw: unknown): string[] {
   if (!Array.isArray(raw)) return []
@@ -61,19 +62,19 @@ export function installRoleWork(api: Record<string, unknown>, opts: SandboxOptio
       }
     }, log)
     wrapApi(api, 'work.status', async (args) => {
-      const name = asText(args[0]).trim()
-      if (!name) return { error: 'work.status 需要 name' }
+      const id = asText(args[0]).trim()
+      if (!id) return { error: 'work.status 需要 id（用 work.list() 取，不要用显示名）' }
       try {
-        return await work.status(name)
+        return await work.status(id)
       } catch (e) {
         return { error: e instanceof Error ? e.message : String(e) }
       }
     }, log)
     wrapApi(api, 'work.stop', async (args) => {
-      const name = asText(args[0]).trim()
-      if (!name) return { ok: false, error: 'work.stop 需要 name' }
+      const id = asText(args[0]).trim()
+      if (!id) return { ok: false, error: 'work.stop 需要 id（用 work.list() 取，不要用显示名）' }
       try {
-        return await work.stop(name)
+        return await work.stop(id)
       } catch (e) {
         return { ok: false, error: e instanceof Error ? e.message : String(e) }
       }
@@ -87,23 +88,23 @@ export function installRoleWork(api: Record<string, unknown>, opts: SandboxOptio
       }
     }, log)
     wrapApi(api, 'work.kill', async (args) => {
-      const name = asText(args[0]).trim()
-      if (!name) return { ok: false, error: 'work.kill 需要 name' }
+      const id = asText(args[0]).trim()
+      if (!id) return { ok: false, error: 'work.kill 需要 id（用 work.list() 取，不要用显示名）' }
       try {
-        return await work.kill(name)
+        return await work.kill(id)
       } catch (e) {
         return { ok: false, error: e instanceof Error ? e.message : String(e) }
       }
     }, log)
     wrapApi(api, 'work.send', async (args) => {
       const a = asRecord(args[0])
-      const name = asText(a.name).trim()
+      const id = asText(a.id).trim()
       const text = asText(a.text).trim()
       const messageId = asText(a.messageId).trim()
-      if (!name) return { ok: false, error: 'work.send 需要 name' }
+      if (!id) return { ok: false, error: 'work.send 需要 id（用 work.list() 取，不要用显示名）' }
       if (!text && !messageId) return { ok: false, error: 'work.send 需要 text 或 messageId' }
       const input: WorkSendInput = {
-        name,
+        id,
         ...(text ? { text } : {}),
         ...(messageId ? { messageId } : {}),
       }
@@ -127,6 +128,7 @@ export function installRoleWork(api: Record<string, unknown>, opts: SandboxOptio
       const to = asText(a.to).trim()
       const messageId = asText(a.messageId).trim()
       const deliveryFrom = asText(a.deliveryFrom).trim()
+      const title = normalizeMessageTitle(a.title)
       const cc = cleanMentions(a.cc)
       const mention = asText(a.mention).trim()
       const silent = a.silent === true
@@ -138,12 +140,13 @@ export function installRoleWork(api: Record<string, unknown>, opts: SandboxOptio
       }
       if (!text && !messageId) return { ok: false, error: 'chat.send 需要 text 或 messageId' }
       if (channel === 'agent' && !to) return { ok: false, error: 'chat.send 到 agent 通道需要 to（目标 role id）' }
-      if (channel === 'work' && !to) return { ok: false, error: 'chat.send 到 work 通道需要 to（work 名）' }
+      if (channel === 'work' && !to) return { ok: false, error: 'chat.send 到 work 通道需要 to（work 会话 id，不是显示名）' }
       if (mention && channel !== 'group') return { ok: false, error: 'chat.send 的 mention 只用于 group 通道（唯一激活目标）' }
       const attachments = cleanAttachments(a.attachments)
       const input: ChatSendInput = {
         channel,
         text,
+        ...(title ? { title } : {}),
         ...(to ? { to } : {}),
         ...(cc.length ? { cc } : {}),
         ...(mention ? { mention } : {}),
@@ -166,9 +169,10 @@ export function installRoleWork(api: Record<string, unknown>, opts: SandboxOptio
       const a = asRecord(args[0])
       const text = asText(a.text).trim()
       const messageId = asText(a.messageId).trim()
+      const delivery = a.delivery && typeof a.delivery === 'object' ? a.delivery : undefined
       if (!text) return { ok: false, error: 'host.send 需要 text（交付全文）' }
       try {
-        return await host.send({ text, ...(messageId ? { messageId } : {}) })
+        return await host.send({ text, ...(messageId ? { messageId } : {}), ...(delivery ? { delivery } : {}) })
       } catch (e) {
         return { ok: false, error: e instanceof Error ? e.message : String(e) }
       }

@@ -1,5 +1,6 @@
 import type { DocView, LearnStore, TabRef, VideoRecap, VideoResource } from '../../../learn/types'
-import { confirmVideoNode } from '../../../learn/video/nodes'
+import { getNodeOfKind } from '../../../learn/v4/selectors'
+import { confirmVideoNodeInStore, updateNodeInStore } from '../../../learn/v4/storeOps'
 import type { TabCloseMode } from '../../../learn/tabs'
 import type { VideoCreateDraft } from '../../video/VideoStudyTab'
 import { t } from '../../../i18n'
@@ -40,25 +41,16 @@ export function createVideoTabBridge({ getLatest, set, openTab, activeGoalId, on
       const latest = getLatest()
       let nextStore: LearnStore = { ...latest, videos: [...(latest.videos ?? []), record] }
       if (videoNodeId) {
-        const r = confirmVideoNode(
-          nextStore,
-          videoNodeId,
-          {
-            input: draft.input,
-            title: draft.input.slice(0, 60),
-            pluginId: draft.pluginId,
-            pluginName: draft.pluginName,
-            fields: draft.fields,
-          },
-          now,
-        )
-        if (!('error' in r)) {
-          nextStore = r.store
-        }
+        const r = confirmVideoNodeInStore(nextStore, videoNodeId, {
+          videoId: id,
+          input: draft.input,
+          title: draft.input.slice(0, 60),
+        })
+        if (r.ok) nextStore = r.store
       }
       set(nextStore)
       if (videoNodeId) {
-        openTab({ kind: 'video', videoNodeId, videoId: id, goalId: activeGoalId ?? undefined })
+        openTab({ kind: 'video', nodeId: videoNodeId, videoId: id, goalId: activeGoalId ?? undefined })
       } else {
         openTab({ kind: 'video', videoId: id })
         closeTab(groupId, tabId, 'self')
@@ -68,23 +60,17 @@ export function createVideoTabBridge({ getLatest, set, openTab, activeGoalId, on
       const latest = getLatest()
       const list = latest.videos ?? []
       const cur = list.find((v) => v.id === videoId)
-      const vNode = videoNodeId ? (latest.videoNodes ?? []).find((vn) => vn.id === videoNodeId) : null
+      const vNode = videoNodeId ? getNodeOfKind(latest, videoNodeId, 'video') : undefined
       let touched = false
       let nextVideos = list
-      let nextVideoNodes = latest.videoNodes ?? []
       if (cur && cur.title !== title) {
         nextVideos = list.map((v) => (v.id === videoId ? { ...v, title, updatedAt: Date.now() } : v))
         touched = true
       }
-      if (vNode && !vNode.titleCustomized && vNode.title !== title) {
-        nextVideoNodes = nextVideoNodes.map((vn) =>
-          vn.id === videoNodeId ? { ...vn, title, updatedAt: Date.now() } : vn,
-        )
-        touched = true
-      }
-      if (touched) {
-        set({ ...latest, videos: nextVideos, videoNodes: nextVideoNodes })
-      }
+      const canRename = vNode && !vNode.data.titleCustomized && vNode.title !== title
+      const renamed = canRename ? updateNodeInStore(latest, videoNodeId as string, { title }) : null
+      const nextStore = renamed?.ok ? renamed.store : latest
+      if (touched || renamed?.ok) set(touched ? { ...nextStore, videos: nextVideos } : nextStore)
     },
     onProgress: (videoId: string, positionMs: number, source?: string) => {
       const latest = getLatest()

@@ -14,7 +14,7 @@ import {
   catalogGroups,
   exposedApiNames,
   groupIndexForSystemPrompt,
-  promotedGroups,
+  exposedGroups,
   renderApiHelp,
   renderGroupHelp,
   renderRootHelp,
@@ -53,11 +53,12 @@ describe('注册表形状', () => {
   it('暴露名单包含全部数据面 api（files 退役后它们是唯一入口）', () => {
     const names = exposedApiNames()
     for (const name of [
-      'node.list', 'node.get', 'node.create', 'node.delete', 'node.invoke',
+      'node.list', 'node.get', 'node.create', 'node.update', 'node.delete', 'node.link', 'node.unlink', 'node.help',
       'exam.read', 'exam.grade', 'exam.explain',
       'workspace.write',
       'userInfo.get', 'tmp.set',
-      'wf.list', 'wf.get', 'wf.create', 'wf.remove', 'wf.invoke',
+      'workflow.list', 'workflow.get',
+      'task.create', 'task.list', 'task.add', 'task.delete', 'task.update', 'task.submit',
       // 记忆：五条全进名单（工作 / 长期两类都靠它读写）
       'memory.list', 'memory.get', 'memory.create', 'memory.update', 'memory.delete',
       // 日程：agent 能排、能改、能标完成（响铃与确认在宿主，见 learn/schedule）
@@ -75,6 +76,8 @@ describe('注册表形状', () => {
     expect(names.some((n) => n.startsWith('outline.'))).toBe(false)
     expect(names.some((n) => n.startsWith('sdoc.'))).toBe(false)
     expect(names).not.toContain('exam.create')
+    // 旧 wf 执行面整组退役；只保留新的只读 workflow + work task
+    expect(names.some((n) => n.startsWith('wf.'))).toBe(false)
   })
 
   it('退役的组整组移除：description / mind 都不在了', () => {
@@ -98,7 +101,7 @@ describe('注册表形状', () => {
 describe('__help() 渲染', () => {
   it('根 help 列出被宣传的组并给出三级用法；legacy 旧写法组不再上目录', () => {
     const text = renderRootHelp()
-    for (const group of promotedGroups()) {
+    for (const group of exposedGroups()) {
       if (group.key === 'core') continue
       expect(text, group.key).toContain('api.' + group.key)
     }
@@ -144,3 +147,4 @@ describe('__help() 渲染', () => {
     expect(Object.keys(help.apis).length).toBe(exposedApiNames().length)
   })
 })
+

@@ -66,11 +66,8 @@ export function SettingsPage({
               }}
               onOpenContextDebugger={() => ctx.debugWin.setOpen(true)}
               onOpenContextTrace={ctx.openContextTrace}
-              flowRows={ctx.workflowRows}
-              onRunWorkflow={ctx.runWorkflowRow}
-              onRemoveWorkflow={ctx.removeWorkflowRow}
               goals={ctx.store.goals}
-              memory={ctx.store.memory ?? { long: [], work: {} }}
+              memory={ctx.store.memory ?? { public: [], personal: {} }}
               activeGoalId={ctx.activeGoalId}
               onMemoryCreate={ctx.memoryCreate}
               onMemoryUpdate={ctx.memoryUpdate}
