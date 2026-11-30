@@ -9,7 +9,8 @@
 import { describe, expect, it } from 'vitest'
 import { createWorkManager, type WorkManagerDeps } from '../src/agent/work/manager'
 import { createTaskOps, normalizeWorkTask, taskFromWorkflow } from '../src/agent/work/task'
-import { workflowsForAgent, findWorkflowForAgent } from '../src/agent/workflow/registry'
+import { workflowsOfAgent, findWorkflowOfAgent } from '../src/agent/workflow/registry'
+import { normalizeAgentSettings } from '../src/agent/settings'
 import type { SandboxOptions, SandboxReply, SandboxRequest } from '../src/agent/sandbox/types'
 import type { WorkSession, WorkTask } from '../src/agent/types'
 import type { WorkflowDefinition } from '../src/agent/workflow/types'
@@ -162,8 +163,9 @@ describe('task API', () => {
 
 describe('workflow 注册表', () => {
   it('按 agent 隔离，profile 自定义只进自己', () => {
-    expect(workflowsForAgent('tutor').some((w) => w.id === 'learning-path')).toBe(true)
-    expect(workflowsForAgent('examiner').some((w) => w.id === 'learning-path')).toBe(false)
+    const s = normalizeAgentSettings({})
+    expect(workflowsOfAgent(s, 'tutor').some((w) => w.id === 'learning-path')).toBe(true)
+    expect(workflowsOfAgent(s, 'examiner').some((w) => w.id === 'learning-path')).toBe(false)
     const custom: WorkflowDefinition = {
       id: 'tutor-only',
       name: '导师专属',
@@ -171,13 +173,15 @@ describe('workflow 注册表', () => {
       params: [],
       todoList: ['只做一步'],
     }
-    expect(workflowsForAgent('tutor', [custom]).some((w) => w.id === 'tutor-only')).toBe(true)
-    expect(findWorkflowForAgent('examiner', 'tutor-only')).toBeNull()
-    expect(findWorkflowForAgent('tutor', 'learning-path')?.todoList.length).toBeGreaterThan(0)
+    const customSettings = normalizeAgentSettings({ profiles: { tutor: { workflowDefs: [custom] } } })
+    expect(workflowsOfAgent(customSettings, 'tutor').some((w) => w.id === 'tutor-only')).toBe(true)
+    expect(findWorkflowOfAgent(customSettings, 'examiner', 'tutor-only')).toBeNull()
+    expect(findWorkflowOfAgent(s, 'tutor', 'learning-path')?.todoList.length).toBeGreaterThan(0)
   })
 
   it('导师的学习路线规划带使用前提、默认参数与 5 条精简 todo', () => {
-    const def = findWorkflowForAgent('tutor', 'learning-path')!
+    const s = normalizeAgentSettings({})
+    const def = findWorkflowOfAgent(s, 'tutor', 'learning-path')!
     expect(def.name).toBe('学习路线规划')
     expect(def.description).toContain('具体知识点')
     expect(def.description).toContain('系统学')
@@ -221,6 +225,10 @@ describe('work.send workflow', () => {
     const task = works()[0]?.task
     expect(task?.status).toBe('open')
     expect(task?.todos.map((t) => t.title)).toEqual(['读取 doc-1', '为 doc-1 写大纲'])
+    const status = manager.api.status(created.id!) as { task?: WorkTask }
+    expect(status.task?.id).toBe(task?.id)
+    expect(status.task?.status).toBe('open')
+    expect(status.task?.todos.map((t) => t.title)).toEqual(['读取 doc-1', '为 doc-1 写大纲'])
     const second = await manager.api.send({ id: created.id!, workflow: { id: 'outline', params: { docId: 'doc-2' } } })
     expect(second.ok).toBe(false)
     expect(second.error).toContain('未提交')
@@ -260,8 +268,9 @@ describe('未提交 task 强制唤醒', () => {
 
 describe('角色内置工作流', () => {
   it('导师有单篇教学文档与学习路线，教学文档不建大纲', () => {
-    expect(workflowsForAgent('tutor').map((w) => w.id)).toEqual(['learning-path', 'teach-doc'])
-    const def = findWorkflowForAgent('tutor', 'teach-doc')!
+    const s = normalizeAgentSettings({})
+    expect(workflowsOfAgent(s, 'tutor').map((w) => w.id)).toEqual(['learning-path', 'teach-doc'])
+    const def = findWorkflowOfAgent(s, 'tutor', 'teach-doc')!
     expect(def.name).toBe('生成教学文档')
     expect(def.params.find((p) => p.name === 'topic')).toBeTruthy()
     expect(def.params.find((p) => p.name === 'docId')).toMatchObject({ default: expect.stringContaining('new') })
@@ -277,28 +286,30 @@ describe('角色内置工作流', () => {
   })
 
   it('设计龟有互动课堂与超级文档，课堂包含契约、体检与导演脚本', () => {
-    expect(workflowsForAgent('designer').map((w) => w.id)).toEqual(['classroom', 'superdoc'])
-    const classroom = findWorkflowForAgent('designer', 'classroom')!
+    const s = normalizeAgentSettings({})
+    expect(workflowsOfAgent(s, 'designer').map((w) => w.id)).toEqual(['classroom', 'superdoc'])
+    const classroom = findWorkflowOfAgent(s, 'designer', 'classroom')!
     expect(classroom.name).toBe('生成互动课堂')
     expect(classroom.todoList.join('')).toContain('classroom.schema()')
     expect(classroom.todoList.join('')).toContain('classroom.check')
     expect(classroom.todoList.join('')).toContain('每幕只留 1 个焦点')
 
-    const superdoc = findWorkflowForAgent('designer', 'superdoc')!
+    const superdoc = findWorkflowOfAgent(s, 'designer', 'superdoc')!
     expect(superdoc.name).toBe('生成超级文档')
     expect(superdoc.todoList.join('')).toContain('120000')
     expect(superdoc.todoList.join('')).toContain('method.create')
   })
 
   it('做题龟有出卷与阅卷，阅卷必须锁 attemptId', () => {
-    expect(workflowsForAgent('examiner').map((w) => w.id)).toEqual(['exam-paper', 'exam-grade'])
-    const paper = findWorkflowForAgent('examiner', 'exam-paper')!
+    const s = normalizeAgentSettings({})
+    expect(workflowsOfAgent(s, 'examiner').map((w) => w.id)).toEqual(['exam-paper', 'exam-grade'])
+    const paper = findWorkflowOfAgent(s, 'examiner', 'exam-paper')!
     expect(paper.params.find((p) => p.name === 'count')).toMatchObject({ default: 10 })
     expect(paper.params.find((p) => p.name === 'minutes')).toMatchObject({ default: 'auto' })
     expect(paper.todoList.join('')).toContain('一次落卷')
     expect(paper.todoList.join('')).toContain('题量')
 
-    const grade = findWorkflowForAgent('examiner', 'exam-grade')!
+    const grade = findWorkflowOfAgent(s, 'examiner', 'exam-grade')!
     expect(grade.name).toBe('阅卷')
     expect(grade.params[0]).toMatchObject({ name: 'attemptId' })
     expect(grade.description).toContain('绝不漂回最新')
@@ -346,3 +357,5 @@ describe('task 完成后不再唤醒', () => {
     expect(works()[0]?.status).toBe('idle')
   })
 })
+
+

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildTeacherSystem } from '../src/learn/ai/teacherSystem'
 import { buildWorkSystem } from '../src/learn/ai/workSystem'
-import { buildFreeChatSystem } from '../src/learn/ai/chatSystem'
 import { buildDesignerSystem, buildExaminerSystem, buildResearcherSystem } from '../src/learn/ai/agentTeamSystem'
 import { workDelegationSectionFor } from '../src/learn/ai/apiPromptSections'
 
@@ -94,7 +93,6 @@ describe('role / work 对外一体与汇报纪律', () => {
   it('role 对用户汇报要求短句，交付物细节用 --- 分隔', () => {
     expect(buildTeacherSystem()).toContain('简短汇报')
     expect(buildTeacherSystem()).toContain('单独一行 `---`')
-    expect(buildFreeChatSystem()).toContain('单独一行 `---`')
   })
 
   it('role 遇到超出职责的问题先跨 role/work 对齐上下文，不凭当前记忆硬答', () => {
@@ -168,7 +166,7 @@ describe('role / work 对外一体与汇报纪律', () => {
     expect(tutor).toContain('### work 能做什么（除 `node.list / node.get` 外只能委派，role 自己调不到）')
     expect(tutor).toContain('`node`（节点宇宙）')
     expect(tutor).toContain('**这些领域 api 不在 role 的沙箱里**')
-    expect(tutor).toContain('只有 `tmp / web / work / chat / agent / delivery` + `node.list / node.get`（只读）')
+    expect(tutor).toContain('`node.list / node.get`（只读）、`memory / tmp / web / work / chat / agent / delivery / workflow`')
     expect(tutor).toContain('api.work.create')
     expect(tutor).toContain('api.work.send')
     expect(tutor).toContain('api.host.send')

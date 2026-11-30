@@ -36,10 +36,10 @@ export default function WindowControls() {
   const w = native().window
 
   const btn =
-    'no-drag flex h-8 w-8 items-center justify-center rounded-md text-ink-soft transition hover:bg-line/70 hover:text-ink'
+    'no-drag flex h-7 w-8 items-center justify-center rounded-md text-ink-soft transition hover:bg-line/70 hover:text-ink'
 
   return (
-    <div className="no-drag ml-1 flex shrink-0 items-center gap-0.5">
+    <div className="no-drag ml-0.5 flex shrink-0 items-center gap-0.5">
       <button type="button" title={t('最小化')} onClick={() => w.minimize()} className={btn}>
         <Minus size={14} />
       </button>
@@ -55,7 +55,7 @@ export default function WindowControls() {
         type="button"
         title={t('关闭')}
         onClick={() => w.close()}
-        className="no-drag flex h-8 w-8 items-center justify-center rounded-md text-ink-soft transition hover:bg-seal hover:text-paper"
+        className="no-drag flex h-7 w-8 items-center justify-center rounded-md text-ink-soft transition hover:bg-seal hover:text-paper"
       >
         <X size={15} />
       </button>

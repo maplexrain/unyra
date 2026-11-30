@@ -63,6 +63,10 @@ export interface ExternalDocComponentDef {
   category?: string
   slots?: Array<{ name: string; description: string; required?: boolean }>
   attrs?: Array<{ name: string; description: string; type?: string; default?: string }>
+  /** 显式声明哪些插槽 / 属性的文字按 Markdown 解析；未声明的一律纯文本 */
+  markdown?: string[]
+  /** 显式声明哪些插槽 / 属性的文字按数学公式渲染 */
+  math?: string[]
   example?: string
   /** 推荐：真正的 React 组件 */
   component: (props: ExternalComponentProps) => ReactNode

@@ -150,4 +150,28 @@ describe('目标页签组与 Agent 多对话 Tab 联动测试', () => {
     expect(closed.activeGoalId).toBeNull()
     expect(closed.activeConversationId).toBeNull()
   })
+
+  it('关闭目标页签组时保留不属于任何组的设置页签', () => {
+    const settingsTab = { id: 'set:settings', ref: { kind: 'settings' }, createdAt: 200 }
+    const storeWithSettings = {
+      ...mockStore,
+      docArea: {
+        ...mockStore.docArea,
+        groups: [
+          {
+            ...mockStore.docArea.groups[0],
+            tabs: [...mockStore.docArea.groups[0].tabs, settingsTab],
+          },
+        ],
+      },
+    } as LearnStore
+
+    const closed = closeGoalTabGroupStore(storeWithSettings, 'g1')
+    const tabs = closed.docArea.groups[0].tabs
+
+    expect(tabs.some((x) => x.ref.kind === 'settings')).toBe(true)
+    expect(tabs.some((x) => x.ref.kind === 'teach')).toBe(false)
+    expect(tabs.some((x) => x.ref.kind === 'blank')).toBe(false)
+    expect(closed.docArea.groups[0].active).toBe('set:settings')
+  })
 })

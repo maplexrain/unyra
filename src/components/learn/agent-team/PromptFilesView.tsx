@@ -1,16 +1,17 @@
 /**
- * 提示词文件编排：agent 设置页只列「已加入当前 agent 的文件项」，正文在文档页签里看/改。
+ * 提示词编排：agent 设置页只列「已加入当前 agent 的公共提示词文件项」，
+ * 以及直接挂在 Agent 实体上的专属提示词。公共文件正文在文档页签里看/改；
+ * 专属提示词在设置页内直接编辑，不落成文件。
  *
- * - role / work 两层切换；每层各有自己的顺序与启停；
+ * - role / work 两层切换；每层各有自己的文件顺序与启停；
  * - 内置文件只读，始终在本层里；可调顺序、可停用，点开是只读提示词页签；
- * - 外置文件是候选库：共用文件在 `users/{uid}/prompts/`，专属文件在
- *   `users/{uid}/agents/{agent-id}/prompts/`。只有点「添加」显式加入当前层后才注入；
- * - 新建文件分「共用 / 专属」两种落盘位置；两者建完都不自动加入任何 agent，需在候选库里显式添加；
+ * - 公共提示词是候选库（`users/{uid}/prompts/`）：只有点「从公共提示词添加」显式加入当前层后才注入；
+ * - 新建只建公共提示词；专属提示词挂在 Agent 实体上，可随时新建 / 编辑 / 删除；
  * - 点开外置文件走普通本地页签，保存后下一轮立即生效。
  */
 import { useState, useSyncExternalStore, type KeyboardEvent } from 'react'
 import { ArrowDown, ArrowUp, FilePlus2, FileText, FolderOpen, Lock, Plus, Trash2, X, Eye, EyeOff } from 'lucide-react'
-import type { AgentProfileId } from '../../../agent/agentProfile'
+import type { AgentProfileId, AgentPrompt } from '../../../agent/agentProfile'
 import { type PromptFileLayer, type PromptFileSettings } from '../../../agent/promptFiles'
 import {
   createPromptFile,
@@ -21,6 +22,7 @@ import {
 } from '../../../agent/promptFileStore'
 import { buildPromptFileSystem, listPromptFiles, type PromptFileItem } from '../../../learn/ai/promptFiles'
 import { t } from '../../../i18n'
+import { AgentPromptsSection } from './agentSettings/AgentPromptsSection'
 
 function withLayerOrder(
   settings: PromptFileSettings,
@@ -53,38 +55,45 @@ function withDisabled(
 }
 
 function scopeBadge(scope: PromptFileScope | undefined): string {
-  return scope === 'agent' ? t('专属') : t('共用')
+  return scope === 'agent' ? t('旧专属') : t('公共')
 }
 
 export function PromptFilesView({
   agentId,
+  builtinAgent = agentId,
   settings,
   onChange,
   onOpenFile,
+  agentPrompts = [],
+  onAgentPromptsChange = () => {},
 }: {
   agentId: AgentProfileId
+  /** 外部智能体复用的内置 role；内置 agent 省略即等于 agentId */
+  builtinAgent?: AgentProfileId
   settings: PromptFileSettings
   onChange: (next: PromptFileSettings) => void
   onOpenFile?: (file: PromptFileItem) => void
+  /** 挂在 Agent 实体上的专属提示词 */
+  agentPrompts?: AgentPrompt[]
+  onAgentPromptsChange?: (next: AgentPrompt[]) => void
 }) {
   const [layer, setLayer] = useState<PromptFileLayer>('role')
   const [creating, setCreating] = useState(false)
   const [picking, setPicking] = useState(false)
   const [draftName, setDraftName] = useState('')
-  const [draftScope, setDraftScope] = useState<PromptFileScope>('common')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  // prompts/ 与 agents/<id>/prompts/ 由 store 持有；文件被保存/删除/外部改名后列表随之刷新
+  // prompts/ 由 store 持有；文件被保存/删除/外部改名后列表随之刷新
   const external = useSyncExternalStore(subscribePromptFiles, getExternalPromptFiles, getExternalPromptFiles)
 
-  const files = listPromptFiles(agentId, layer, settings)
+  const allFiles = listPromptFiles(agentId, layer, settings, agentPrompts, builtinAgent)
+  // 专属提示词在独立区块里编辑，不混进文件顺序表
+  const files = allFiles.filter((file) => !file.inline)
   const disabled = settings.disabled?.[agentId]?.[layer] ?? []
   const selectedIds = new Set(files.map((file) => file.id))
-  const preview = buildPromptFileSystem(agentId, layer, settings)
+  const preview = buildPromptFileSystem(agentId, layer, settings, agentPrompts, builtinAgent)
   const available = external.filter(
-    (file) =>
-      (file.scope === 'common' || file.agentId === agentId) &&
-      !selectedIds.has(file.id),
+    (file) => file.scope === 'common' && !selectedIds.has(file.id),
   )
 
   const commitOrder = (next: PromptFileItem[]) => {
@@ -130,11 +139,10 @@ export function PromptFilesView({
     if (!name || busy) return
     setBusy(true)
     setError('')
-    const scope = draftScope
-    const created = await createPromptFile(name, { scope, agentId })
+    const created = await createPromptFile(name, { scope: 'common' })
     setBusy(false)
     if (!created) {
-      setError(t('新建提示词文件失败，请重试'))
+      setError(t('新建公共提示词失败，请重试'))
       return
     }
     setDraftName('')
@@ -152,7 +160,7 @@ export function PromptFilesView({
       enabled: true,
       content: created.content,
     }
-    // 只落盘并打开文件；要注入当前 agent，仍需在「添加文件」里显式选择
+    // 只落盘并打开文件；要注入当前 agent，仍需在「从公共提示词添加」里显式选择
     onOpenFile?.(item)
   }
 
@@ -188,7 +196,7 @@ export function PromptFilesView({
           className="ml-auto inline-flex items-center gap-1 rounded-md border border-line/70 px-2 py-1 text-[12px] text-ink-soft hover:bg-line/35"
         >
           <FolderOpen size={13} />
-          {t('添加文件')}
+          {t('从公共提示词添加')}
         </button>
         <button
           type="button"
@@ -200,20 +208,27 @@ export function PromptFilesView({
           className="inline-flex items-center gap-1 rounded-md border border-line/70 px-2 py-1 text-[12px] text-ink-soft hover:bg-line/35"
         >
           <FilePlus2 size={13} />
-          {t('新建文件')}
+          {t('新建公共提示词')}
         </button>
       </div>
+
+      <AgentPromptsSection
+        key={layer}
+        layer={layer}
+        prompts={agentPrompts}
+        onChange={onAgentPromptsChange}
+      />
 
       {picking && (
         <div className="flex flex-col gap-1.5 rounded-lg border border-line/70 bg-paper-deep/30 p-2.5">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold text-ink-soft">{t('可用的提示词文件')}</span>
+            <span className="text-[11px] font-semibold text-ink-soft">{t('公共提示词')}</span>
             <button type="button" onClick={() => setPicking(false)} className="rounded p-0.5 text-ink-faint hover:bg-line/35">
               <X size={13} />
             </button>
           </div>
           {available.length === 0 ? (
-            <p className="px-1 py-1.5 text-[11.5px] text-ink-faint">{t('没有可添加的文件')}</p>
+            <p className="px-1 py-1.5 text-[11.5px] text-ink-faint">{t('没有可添加的公共提示词')}</p>
           ) : (
             <ul className="flex flex-col gap-1">
               {available.map((file) => (
@@ -229,7 +244,6 @@ export function PromptFilesView({
                         fileName: file.fileName,
                         relPath: file.relPath,
                         scope: file.scope,
-                        ...(file.agentId ? { agentId: file.agentId } : {}),
                         order: files.length + 1,
                         enabled: true,
                         content: file.content,
@@ -253,29 +267,13 @@ export function PromptFilesView({
 
       {creating && (
         <div className="flex flex-col gap-2 rounded-lg border border-line/70 bg-paper-deep/30 p-2.5">
-          <div className="flex items-center gap-1">
-            {(['common', 'agent'] as const).map((scope) => (
-              <button
-                key={scope}
-                type="button"
-                aria-pressed={draftScope === scope}
-                onClick={() => setDraftScope(scope)}
-                className={`rounded-md px-2 py-0.5 text-[11px] transition ${
-                  draftScope === scope
-                    ? 'bg-card font-semibold text-ink-strong shadow-2xs ring-1 ring-line/70'
-                    : 'text-ink-soft hover:bg-line/30'
-                }`}
-              >
-                {scope === 'common' ? t('共用') : t('专属')}
-              </button>
-            ))}
-          </div>
+          <span className="text-[11px] font-semibold text-ink-soft">{t('新建公共提示词')}</span>
           <input
             autoFocus
             value={draftName}
             onChange={(e) => setDraftName(e.target.value)}
             onKeyDown={createWithKeyboard}
-            placeholder={t('文件名')}
+            placeholder={t('提示词名称，例如「审题检查清单」')}
             className="rounded-md border border-line/70 bg-paper px-2 py-1.5 text-[12px] text-ink-strong outline-none focus:border-line-strong"
           />
           {error && <p className="text-[11px] text-rose-500">{error}</p>}
@@ -299,6 +297,10 @@ export function PromptFilesView({
         </div>
       )}
 
+      <div className="flex items-center gap-2">
+        <span className="text-[11.5px] font-semibold text-ink-strong">{t('公共提示词文件')}</span>
+        <span className="text-[10.5px] text-ink-faint">{t('按顺序注入当前层')}</span>
+      </div>
       <ul className="flex flex-col divide-y divide-line/50 rounded-lg border border-line/70 bg-paper-deep/30">
         {files.map((file, idx) => (
           <li
@@ -422,7 +424,7 @@ export function PromptFilesView({
           </span>
         </div>
         <pre className="mt-2 max-h-[420px] overflow-auto whitespace-pre-wrap break-words rounded-md bg-paper px-3 py-2.5 font-mono text-[11px] leading-relaxed text-ink-soft">
-          {preview.trim() ? preview : t('这一层还没有启用的提示词文件。')}
+          {preview.trim() ? preview : t('这一层还没有启用的提示词。')}
         </pre>
       </div>
     </div>

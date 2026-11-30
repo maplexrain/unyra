@@ -12,7 +12,7 @@ import type { TabPresence } from '../../../lib/tabPresence'
 import type { ChipPayload } from '../../../lib/docChip'
 import { CHIP_MIME, parseChipJson } from '../../../lib/chipSyntax'
 import type { LearnTab, TabRef, WebTabMeta } from '../../../learn/types'
-import { isBlankTab, type TabCloseMode } from '../../../learn/tabs'
+import { isAlwaysPinnedRef, isBlankTab, type TabCloseMode } from '../../../learn/tabs'
 import { t } from '../../../i18n'
 import { tabShift, type DragState } from './barGeometry'
 import { isTeachDocTab, type TabRelation } from './tabRelation'
@@ -38,6 +38,7 @@ export function TabItem({
   webMetaOf,
   justDragged,
   onActivate,
+  onPromoteActivity,
   onClose,
   onMenuOpen,
   onTabDown,
@@ -66,6 +67,8 @@ export function TabItem({
   /** 刚刚拖完的那一下不算点击（见 useTabBarDnd 的 justDragged） */
   justDragged: RefObject<boolean>
   onActivate: (id: string) => void
+  /** 活动页签转正（双击页签或其标题）：上层把 activity 清掉 */
+  onPromoteActivity?: (id: string) => void
   onClose: (id: string, mode: TabCloseMode, opts?: { closingIds?: string[] }) => void
   /** 右键某一枚页签：交给门面开它的菜单 */
   onMenuOpen: (id: string, x: number, y: number) => void
@@ -77,8 +80,10 @@ export function TabItem({
   const on = tab.id === activeId
   const wmeta = webMetaOf?.(tab)
   const struct = tab.ref.kind === 'outline'
-  /** 智能体页是常驻主页面：栏上不给关闭键，也不允许被关闭。 */
-  const closable = tab.ref.kind !== 'agentTeam'
+  /** 系统固定页签（设置 / 智能体 / 结构）本来就是固定的：不画「已固定」图钉。 */
+  const alwaysPinned = isAlwaysPinnedRef(tab.ref)
+  /** 智能体页与设置页是常驻系统页：栏上不给关闭键，也不允许被关闭。 */
+  const closable = tab.ref.kind !== 'agentTeam' && tab.ref.kind !== 'settings'
   const realTitle = titleOf(tab.ref)
   const termMeta = tab.ref.kind === 'terminal' ? getTerminalMeta((tab.ref as any).termId || tab.id) : null
   const termTitle =
@@ -103,11 +108,11 @@ export function TabItem({
   const relation = relationMap.get(tab.id) ?? { kind: 'none', depth: 0 }
   const relationCls =
     relation.kind === 'same-node'
-      ? 'border-transparent bg-sky-500/[0.04] hover:bg-sky-500/[0.08] dark:bg-sky-400/[0.03] dark:hover:bg-sky-400/[0.06] text-ink-soft hover:text-ink '
+      ? 'bg-sky-500/[0.04] hover:bg-sky-500/[0.08] dark:bg-sky-400/[0.03] dark:hover:bg-sky-400/[0.06] text-ink-soft hover:text-ink '
       : relation.kind === 'parent'
-        ? 'border-transparent bg-amber-500/[0.04] hover:bg-amber-500/[0.08] dark:bg-amber-400/[0.03] dark:hover:bg-amber-400/[0.06] text-ink-soft hover:text-ink '
+        ? 'bg-amber-500/[0.04] hover:bg-amber-500/[0.08] dark:bg-amber-400/[0.03] dark:hover:bg-amber-400/[0.06] text-ink-soft hover:text-ink '
         : relation.kind === 'child'
-          ? 'border-transparent bg-emerald-500/[0.04] hover:bg-emerald-500/[0.08] dark:bg-emerald-400/[0.03] dark:hover:bg-emerald-400/[0.06] text-ink-soft hover:text-ink '
+          ? 'bg-emerald-500/[0.04] hover:bg-emerald-500/[0.08] dark:bg-emerald-400/[0.03] dark:hover:bg-emerald-400/[0.06] text-ink-soft hover:text-ink '
           : ''
 
   const relationTooltip =
@@ -132,23 +137,24 @@ export function TabItem({
           : ''
 
   const cls =
-    'moji-tab group relative flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-t-md border border-b-0 px-2.5 text-[12px] moji-press ' +
+    'moji-tab group relative flex h-full shrink-0 cursor-pointer items-center gap-1.5 px-2.5 text-[12px] moji-press ' +
     (struct ? 'min-w-0 ' : isPinned ? 'min-w-0 max-w-[180px] ' : 'min-w-[120px] max-w-[220px] ') +
-    (on ? 'moji-tab-flare z-10 font-medium ' : '') +
+    (on ? 'z-10 font-medium ' : '') +
     (dragging || settling
-      ? 'z-10 cursor-grabbing border-line-strong bg-card text-ink-strong shadow-md'
+      ? 'z-10 cursor-grabbing bg-card text-ink-strong shadow-md'
       : struct
         ? on
-          ? 'border-line-strong bg-card moji-tab-struct'
-          : 'border-transparent moji-tab-struct hover:bg-line/50'
+          ? 'bg-card moji-tab-struct'
+          : 'moji-tab-struct hover:bg-line/50'
         : (relationCls ||
             (on
-              ? 'border-line-strong bg-card text-ink-strong'
-              : 'border-transparent text-ink-soft hover:bg-line/50 hover:text-ink'))) +
+              ? 'bg-card text-ink-strong'
+              : 'text-ink-soft hover:bg-line/50 hover:text-ink'))) +
     (lifted ? ' opacity-40' : '') +
     (entering ? ' moji-tab-in' : '') +
     (exiting ? ' moji-tab-out' : '') +
-    (idleBlank ? ' moji-tab-attn' : '')
+    (idleBlank ? ' moji-tab-attn' : '') +
+    (tab.activity ? ' moji-tab-activity' : '')
 
   return (
     <div
@@ -161,6 +167,7 @@ export function TabItem({
         (isPinned ? t('（已固定）') : '') +
         relationTooltip +
         (blank ? t('（空白页签：还没有打开任何文档）') : '') +
+        (tab.activity ? t('（预览页签：双击或在文档里操作后转为普通页签）') : '') +
         (dirty ? t('（有未保存的改动，Ctrl+S 保存）') : '')
       }
       onClick={(e) => {
@@ -170,6 +177,10 @@ export function TabItem({
       }}
       onKeyDown={(e) => {
         if (e.key === 'Enter') onActivate(tab.id)
+      }}
+      onDoubleClick={(e) => {
+        e.stopPropagation()
+        onPromoteActivity?.(tab.id)
       }}
       onPointerDown={(e) => onTabDown(e, tab.id, index, isPinned)}
       onPointerMove={(e) => onTabMove(e, tab.id)}
@@ -182,6 +193,7 @@ export function TabItem({
       style={{ transform: offset ? 'translateX(' + offset + 'px)' : undefined }}
       className={cls}
     >
+      {/* 当前页签的顶部高亮由整条栏共用的 glider 负责（见 useActiveTabGlider），这里不再逐枚画 */}
       {isTeachDocTab(tab.ref) && relation.kind === 'parent' ? (
         <div
           className="flex h-4 w-4 shrink-0 items-center justify-center text-amber-500/80 dark:text-amber-400/80"
@@ -234,7 +246,7 @@ export function TabItem({
       {tab.ref.kind === 'video' && <VideoAudioButton tabId={tab.id} />}
       {tab.ref.kind === 'terminal' && <TerminalRunningBadge termId={(tab.ref as any).termId || tab.id} />}
       <span className="relative flex h-4 w-4 shrink-0 items-center justify-center">
-        {isPinned && !dirty && (
+        {isPinned && !alwaysPinned && !dirty && (
           <span
             aria-hidden="true"
             title={t('已固定')}
@@ -291,6 +303,7 @@ export function TabStrip({
   webMetaOf,
   justDragged,
   onActivate,
+  onPromoteActivity,
   onClose,
   onMenuOpen,
   onTabDown,
@@ -325,6 +338,7 @@ export function TabStrip({
   webMetaOf?: (tab: LearnTab) => WebTabMeta | undefined
   justDragged: RefObject<boolean>
   onActivate: (id: string) => void
+  onPromoteActivity?: (id: string) => void
   onClose: (id: string, mode: TabCloseMode, opts?: { closingIds?: string[] }) => void
   onMenuOpen: (id: string, x: number, y: number) => void
   onTabDown: (e: React.PointerEvent<HTMLDivElement>, id: string, from: number, isPinned: boolean) => void
@@ -348,6 +362,7 @@ export function TabStrip({
     webMetaOf,
     justDragged,
     onActivate,
+    onPromoteActivity,
     onClose,
     onMenuOpen,
     onTabDown,
@@ -366,7 +381,7 @@ export function TabStrip({
             e.preventDefault()
             onBarMenu(e.clientX, e.clientY)
           }}
-          className="flex shrink-0 items-end gap-[3px] pl-2"
+          className="flex shrink-0 items-stretch gap-[3px] pl-2"
         >
           {pinnedPresence.map((p, i) => (
             <TabItem key={p.item.id} {...tabItemProps(p, i, true)} />
@@ -376,7 +391,7 @@ export function TabStrip({
 
       {/* 固定页签与普通滚动页签之间的轻质分隔线 */}
       {pinnedPresence.length > 0 && (
-        <div className="flex shrink-0 items-center px-0.5 pb-1 self-stretch">
+        <div className="flex shrink-0 items-center px-0.5 self-stretch">
           <span aria-hidden="true" className="h-4 w-px bg-line-strong/60" />
         </div>
       )}
@@ -402,13 +417,13 @@ export function TabStrip({
           onBarMenu(e.clientX, e.clientY)
         }}
         style={{ maskImage: tabMask, WebkitMaskImage: tabMask }}
-        className="moji-tab-strip flex min-w-0 flex-1 items-end gap-[3px] overflow-x-auto px-2"
+        className="moji-tab-strip flex min-w-0 flex-1 items-stretch gap-[3px] overflow-x-auto px-2"
       >
         {normalPresence.map((p, i) => (
           <TabItem key={p.item.id} {...tabItemProps(p, i, false)} />
         ))}
         {!tabs.length && (
-          <div className="flex items-center gap-1.5 px-3 pb-1 text-[11.5px] text-ink-faint select-none">
+          <div className="flex items-center gap-1.5 px-3 text-[11.5px] text-ink-faint select-none">
             <BookOpen size={12} className="opacity-50" />
             <span>{t('暂无打开的页签')}</span>
           </div>
@@ -418,7 +433,7 @@ export function TabStrip({
             type="button"
             title={t('新页签')}
             onClick={onNewTab}
-            className="group/newtab flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-ink-faint transition moji-press hover:bg-line/50 hover:text-seal"
+            className="group/newtab flex h-full w-8 shrink-0 items-center justify-center rounded-md text-ink-faint transition moji-press hover:bg-line/50 hover:text-seal"
           >
             <Plus size={14} />
           </button>

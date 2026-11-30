@@ -326,6 +326,13 @@ export function normalizeConversation(
     messages,
     createdAt: typeof r.createdAt === 'number' ? r.createdAt : now,
     updatedAt: typeof r.updatedAt === 'number' ? r.updatedAt : now,
+    /*
+     * 身份字段必须原样带回来：外部智能体复用 `voice: tutor`，真正区分它的是 agentId。
+     * 之前这里只读了 `voice` 却没有写回 Conversation，重启后所有外部会话都退化成导师，
+     * 名册里点外部智能体自然「选不中」。
+     */
+    ...(voice !== 'tutor' ? { voice } : {}),
+    ...(typeof r.agentId === 'string' && r.agentId.trim() ? { agentId: r.agentId } : {}),
     // 标题：模型起的名字，读回来照旧；没有就不写这个字段（界面退回「对话 N」）
     ...(title ? { title } : {}),
     ...(summary ? { summary } : {}),

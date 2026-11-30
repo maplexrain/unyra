@@ -34,7 +34,6 @@ export interface AgentTabActionsDeps {
  * 删会话 / 清空会话之后收拾 agent 页签（纯函数，便于单测）：
  * - 已死目标 / 已死子代理会话的页签丢掉；
  * - 指向被删会话的目标级页签重映射到同目标按时间降序的最新一段；
- * - 若当前处于固定聊天 `'free'`，原地保留 `'free'`；
  * - 若删的正是激活中的目标会话或其子代理，激活权留在同目标降序回落会话上，不跳去别家目标。
  */
 export function repairAgentTabsAfterDelete(
@@ -79,9 +78,6 @@ export function repairAgentTabsAfterDelete(
   }
 
   let active = s.agentActiveTab ?? null
-  if (active === 'free') {
-    return withAgentTabs(s, fixed, 'free')
-  }
 
   if (active && fixed.some((t) => agentTabKey(t) === active)) {
     return withAgentTabs(s, fixed, active)
@@ -122,39 +118,37 @@ export function useAgentTabActions({
     [getLatest, set],
   )
 
-  /** 激活指定 key（'free' / 'ga:...' / 'sa:...'） */
+  /** 激活指定 key（'ga:...' / 'sa:...'） */
   const activateAgentTab = useCallback(
     (key: string) => {
       const s = getLatest()
       if (s.agentActiveTab === key) return
-      if (key !== 'free' && !(s.agentTabs ?? []).some((t) => agentTabKey(t) === key)) return
+      if (!(s.agentTabs ?? []).some((t) => agentTabKey(t) === key)) return
 
       let next: LearnStore = s
-      if (key !== 'free') {
-        const targetTab = (s.agentTabs ?? []).find((t) => agentTabKey(t) === key)
-        if (targetTab && targetTab.kind === 'goal') {
-          const focusId =
-            goalFocusByGoal.get(targetTab.goalId) ??
-            s.goals.find((g) => g.id === targetTab.goalId)?.rootNodeId ??
-            s.activeNodeId
-          const convId =
-            targetTab.conversationId ?? resolveDisplayedConversation(s, targetTab.goalId) ?? null
-          if (convId) goalConvByGoal.set(targetTab.goalId, convId)
+      const targetTab = (s.agentTabs ?? []).find((t) => agentTabKey(t) === key)
+      if (targetTab && targetTab.kind === 'goal') {
+        const focusId =
+          goalFocusByGoal.get(targetTab.goalId) ??
+          s.goals.find((g) => g.id === targetTab.goalId)?.rootNodeId ??
+          s.activeNodeId
+        const convId =
+          targetTab.conversationId ?? resolveDisplayedConversation(s, targetTab.goalId) ?? null
+        if (convId) goalConvByGoal.set(targetTab.goalId, convId)
+        next = {
+          ...s,
+          activeGoalId: targetTab.goalId,
+          activeNodeId: focusId,
+          activeConversationId: convId,
+        }
+      } else if (targetTab && targetTab.kind === 'work') {
+        const conv = conversationById(s, targetTab.conversationId)
+        if (conv) {
+          goalConvByGoal.set(conv.goalId, targetTab.conversationId)
           next = {
             ...s,
-            activeGoalId: targetTab.goalId,
-            activeNodeId: focusId,
-            activeConversationId: convId,
-          }
-        } else if (targetTab && targetTab.kind === 'work') {
-          const conv = conversationById(s, targetTab.conversationId)
-          if (conv) {
-            goalConvByGoal.set(conv.goalId, targetTab.conversationId)
-            next = {
-              ...s,
-              activeGoalId: conv.goalId,
-              activeConversationId: targetTab.conversationId,
-            }
+            activeGoalId: conv.goalId,
+            activeConversationId: targetTab.conversationId,
           }
         }
       }

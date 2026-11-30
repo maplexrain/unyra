@@ -14,7 +14,7 @@ import type { GoalKnowledgeItem } from '../../types/knowledge'
 import { ALL_NODE_KINDS, getKindSpec } from '../../v4/registry'
 import type { NodeEdge, NodeKind, NodeRecord } from '../../v4/types'
 import { emptyLearnStore } from '../empty'
-import { emptyDocs } from '../../groups'
+import { emptyDocs, ensureSettingsTab } from '../../groups'
 import { normalizeConversation } from './conversation'
 import { fixStaticRefs } from './staticRefs'
 import { normalizeAgentTabs } from '../../agentTabs'
@@ -245,7 +245,7 @@ export function normalizeLearnStore(data: unknown): LearnStore | null {
       activeGoalId,
       activeNodeId,
       activeConversationId,
-      docArea: normalizeDocArea(data.docArea, ids),
+      docArea: ensureSettingsTab(normalizeDocArea(data.docArea, ids)),
       drafts: normalizeDrafts(data.drafts, ids),
       docScroll: normalizeDocScroll(data.docScroll),
       localFiles: normalizeLocalFiles(data.localFiles),
@@ -253,7 +253,6 @@ export function normalizeLearnStore(data: unknown): LearnStore | null {
       favGroups: normalizeFavGroups(data.favGroups),
       agentTabs: agent.tabs,
       agentActiveTab: agent.active,
-      ...(isObject(data.fixSide) ? { fixSide: data.fixSide as never } : {}),
     }
     return fixStaticRefs(built)
   } catch {

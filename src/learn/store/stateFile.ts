@@ -2,9 +2,9 @@
 
 import type { Drafts } from '../drafts'
 import { DEFAULT_SCHEDULE_SOUND } from '../schedule'
-import type { DocKind, DocScroll, FavoriteItem, FixSideState, LearnStore, LearnTab, LocalFile, MemoryItem, WorkflowEntry } from '../types'
+import type { DocKind, DocScroll, FavoriteItem, LearnStore, LearnTab, LocalFile, MemoryItem, WorkflowEntry } from '../types'
 
-/** state.json 只存公共记忆与个人长期记忆；个人工作记忆按目标进 mind.json */
+/** state.json 只存各 Agent 实体的长期记忆；工作记忆按目标进 mind.json */
 function memoryForState(store: LearnStore): Record<string, unknown> | null {
   const m = store.memory
   if (!m) return null
@@ -12,11 +12,8 @@ function memoryForState(store: LearnStore): Record<string, unknown> | null {
   for (const [agentId, p] of Object.entries(m.personal)) {
     if (p.long.length) personal[agentId] = { long: p.long }
   }
-  if (!m.public.length && !Object.keys(personal).length) return null
-  return {
-    ...(m.public.length ? { public: m.public } : {}),
-    ...(Object.keys(personal).length ? { personal } : {}),
-  }
+  if (!Object.keys(personal).length) return null
+  return { personal }
 }
 
 /**
@@ -56,12 +53,13 @@ export interface LearnState {
    */
   workflows?: { global?: WorkflowEntry[] }
   /**
-   * 记忆库里的**长期**那一半（见 learn/memory）。
+   * 记忆库里的**长期**那一半（见 learn/memory），按 Agent 实体分开存。
    *
    * 长期记忆跨目标、跟着用户走，不属于任何一个目标的目录，所以和全局工作流一样存在这里；
-   * 工作记忆按目标落在各自目录的 mind.json（见 buildDocs）。
+   * 工作记忆按目标落在各自目录的 mind.json（见 buildDocs）。旧文件的顶层 `long` 仍会被
+   * normalizeMemoryStore 并进 tutor 的长期记忆。
    */
-  memory?: { long?: MemoryItem[] }
+  memory?: { personal?: Record<string, { long?: MemoryItem[] }>; long?: MemoryItem[] }
   /**
    * 视频资源（见 learn/types 的 VideoResource）：用户级，整块存在这里。
    * 新字段进 state.json 要同时改三处：buildState（写）/ parseDocs（搬）/ normalize（读），
@@ -79,8 +77,6 @@ export interface LearnState {
   agentTabs?: unknown
   /** agent 栏当前激活的页签（agentTabKey 的结果） */
   agentActiveTab?: unknown
-  /** Vim `:fixside` 固定外侧栏状态（原样落盘，校验交给 normalizeLearnStore） */
-  fixSide?: FixSideState
 }
 
 export function buildState(store: LearnStore): Record<string, unknown> {
@@ -121,7 +117,6 @@ export function buildState(store: LearnStore): Record<string, unknown> {
      */
     ...(store.agentTabs?.length ? { agentTabs: store.agentTabs } : {}),
     ...(store.agentActiveTab ? { agentActiveTab: store.agentActiveTab } : {}),
-    ...(store.fixSide ? { fixSide: store.fixSide } : {}),
     // 随笔窗口的位置与大小：拖过一次才写（没拖过就是默认值，不占字段）
   }
 }

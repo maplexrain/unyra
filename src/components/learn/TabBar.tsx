@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { LearnStore, LearnTab, TabRef, WebTabMeta } from '../../learn/types'
 import { isBlankTab, isTabPinned, orderSystemPinnedTabs, tabNodeId, type TabCloseMode } from '../../learn/tabs'
@@ -8,6 +8,7 @@ import { useHorizontalScrollEdges, horizontalFadeMask } from '../../lib/scrollFa
 import { buildDirectedDistanceMaps, computeTabRelationWithMaps, type TabRelation } from './tabbar/tabRelation'
 import { tabIdOf } from './tabbar/barGeometry'
 import { TabStrip } from './tabbar/TabStrip'
+import { useActiveTabGlider } from './tabbar/useActiveTabGlider'
 import { BarMenu, TabMenu } from './tabbar/TabBarMenu'
 import { useTabBarDnd } from './tabbar/useTabBarDnd'
 import { t } from '../../i18n'
@@ -55,6 +56,8 @@ interface Props {
    */
   trailOf?: (ref: TabRef) => string
   onActivate: (id: string) => void
+  /** 双击活动页签（或其标题）：转为普通页签。不给就只靠文档内交互转正 */
+  onPromoteActivity?: (id: string) => void
   onClose: (id: string, mode: TabCloseMode, opts?: { closingIds?: string[] }) => void
   /** 拖动结束后给出的新顺序（页签 id 列表，只在栏内排序时用得上） */
   onReorder: (ids: string[]) => void
@@ -125,8 +128,6 @@ interface Props {
   onNewTab?: () => void
   /** 全局 store：用于计算标签页之间的父级/子级/同概念关联 */
   store?: LearnStore
-  /** 页签栏右侧固定动作区（纯净阅读开关等；不跟页签一起滚动） */
-  rightActions?: ReactNode
 }
 
 export default function TabBar({
@@ -136,6 +137,7 @@ export default function TabBar({
   titleOf,
   trailOf,
   onActivate,
+  onPromoteActivity,
   onClose,
   onReorder,
   unsaved,
@@ -152,7 +154,6 @@ export default function TabBar({
   onNewTab,
   focused: _focused = false,
   store,
-  rightActions,
 }: Props) {
   const activeTab = useMemo(
     () => (activeId ? tabs.find((t) => t.id === activeId) ?? null : null),
@@ -192,6 +193,8 @@ export default function TabBar({
   const hasBlankTab = useMemo(() => tabs.some(isBlankTab), [tabs])
   const rootRef = useRef<HTMLDivElement | null>(null)
   const stripRef = useRef<HTMLDivElement | null>(null)
+  /** 整条栏共用一条顶部高亮，跟着当前页签滑动并补间宽度（见 tabbar/useActiveTabGlider） */
+  const gliderRef = useActiveTabGlider(rootRef, activeId, presence)
   /**
    * 把滚动那条页签条的元素登记进来：本栏的滚动 effect 要用，上层（onStripHost）
    * 也要靠它认「指针是不是落在这一格的页签栏上」。
@@ -290,11 +293,12 @@ export default function TabBar({
     <div
       ref={rootRef}
       className={
-        'no-print relative flex shrink-0 items-stretch gap-2 pt-1.5 pb-0 ' +
-        (presence.length ? 'bg-paper/40' : '') +
+        'no-print relative flex h-full shrink-0 items-stretch gap-2 py-0 ' +
         (snap ? ' moji-tab-snap' : '')
       }
     >
+      {/* 当前页签的顶部高亮：单个元素横滑，宽度跟着目标页签补间 */}
+      <span ref={gliderRef} aria-hidden="true" className="moji-tab-glider" />
       {/* 固定页签区 + 轻质分隔线 + 横向滚动的页签条（见 tabbar/TabStrip） */}
       <TabStrip
         pinnedPresence={pinnedPresence}
@@ -319,19 +323,13 @@ export default function TabBar({
         webMetaOf={webMetaOf}
         justDragged={justDragged}
         onActivate={onActivate}
+        onPromoteActivity={onPromoteActivity}
         onClose={onClose}
         onMenuOpen={(id, x, y) => setMenu({ x, y, id })}
         onTabDown={onTabDown}
         onTabMove={onTabMove}
         onEndDrag={endDrag}
       />
-
-      {/* 右侧固定动作区：不参与页签滚动，纯净阅读开关长在这里 */}
-      {rightActions && (
-        <div className="flex shrink-0 items-center gap-1 pr-2">
-          {rightActions}
-        </div>
-      )}
 
       {/* 标签过多时的健康提示胶囊 */}
       {tabs.length >= 25 && (
@@ -344,10 +342,7 @@ export default function TabBar({
         </div>
       )}
 
-      {!!tabs.length && (
-        <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-line-strong" />
-      )}
-
+      {/* 栏底不再画分隔线：顶栏里这条栏是悬空的，任何底边都会变成一条亮线 */}
       {barMenu && onOpenWebTab && typeof document !== 'undefined' &&
         createPortal(
           <BarMenu

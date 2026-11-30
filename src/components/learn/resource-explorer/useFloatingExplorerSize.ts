@@ -34,10 +34,9 @@ function viewport(): { w: number; h: number } {
   return { w: window.innerWidth, h: window.innerHeight }
 }
 
-/** 默认落点：贴右侧、顶栏下方留一点空 */
-function defaultPos(width: number): { x: number; y: number } {
-  const vp = viewport()
-  return { x: Math.max(8, vp.w - width - 24), y: 72 }
+/** 默认落点：贴左侧、顶栏下方留一点空（用户可拖动，位置会持久化） */
+function defaultPos(): { x: number; y: number } {
+  return { x: 24, y: 72 }
 }
 
 function clampPos(x: number, y: number): { x: number; y: number } {
@@ -53,7 +52,7 @@ export function useFloatingExplorerSize() {
   const [width, setWidth] = useState(() => appearance.explorerWidth || EXPLORER_WIDTH_DEFAULT)
   const [height, setHeight] = useState(() => appearance.explorerHeight || EXPLORER_HEIGHT_DEFAULT)
   const [pos, setPos] = useState(() =>
-    appearance.explorerPos ? clampPos(appearance.explorerPos.x, appearance.explorerPos.y) : defaultPos(width),
+    appearance.explorerPos ? clampPos(appearance.explorerPos.x, appearance.explorerPos.y) : defaultPos(),
   )
   const [active, setActive] = useState<DragMode | null>(null)
   const panelRef = useRef<HTMLElement | null>(null)

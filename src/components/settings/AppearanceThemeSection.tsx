@@ -85,7 +85,7 @@ export function AppearanceThemeSection({
             <div className="flex items-center gap-2 text-[11.5px] text-ink-soft">
               <span className="font-medium text-ink">{t(group.name)}</span>
             </div>
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4">
+            <div className="flex flex-wrap items-start gap-2.5">
               {group.modes.map((m) => {
                 const swatch = THEME_SWATCH[m]
                 const isSelected = theme === m
@@ -96,7 +96,7 @@ export function AppearanceThemeSection({
                     key={m}
                     type="button"
                     onClick={() => handleThemeChange(m)}
-                    className={`group relative flex flex-col rounded-xl border p-2 text-left transition-all duration-200 outline-none focus-visible:ring-2 focus-visible:ring-seal/50 ${
+                    className={`group relative flex h-[100px] min-w-[180px] max-w-[300px] flex-1 flex-col rounded-lg border p-2 text-left transition-all duration-200 outline-none focus-visible:ring-2 focus-visible:ring-seal/50 ${
                       isSelected
                         ? 'border-seal bg-seal/[0.04] shadow-sm ring-1 ring-seal/20'
                         : 'border-line bg-card hover:border-line-strong hover:bg-card/90 hover:shadow-xs'
@@ -104,7 +104,7 @@ export function AppearanceThemeSection({
                   >
                     {/* 迷你微缩视觉预览框 */}
                     {m === 'system' ? (
-                      <div className="relative mb-2 flex h-12 w-full overflow-hidden rounded-lg border border-line-strong/30 shadow-inner">
+                      <div className="relative mb-2 flex min-h-0 flex-1 overflow-hidden rounded-lg border border-line-strong/30 shadow-inner">
                         <div
                           className="absolute inset-0"
                           style={{
@@ -122,7 +122,7 @@ export function AppearanceThemeSection({
                       </div>
                     ) : (
                       <div
-                        className="relative mb-2 flex h-12 w-full flex-col justify-between overflow-hidden rounded-lg border border-black/10 p-1.5 shadow-inner dark:border-white/10"
+                        className="relative mb-2 flex min-h-0 flex-1 flex-col justify-between overflow-hidden rounded-lg border border-black/10 p-1.5 shadow-inner dark:border-white/10"
                         style={{ backgroundColor: swatch.paper }}
                       >
                         <div className="flex items-center justify-between">
@@ -149,7 +149,7 @@ export function AppearanceThemeSection({
                     )}
 
                     {/* 卡片底部名称与选中态指示 */}
-                    <div className="flex items-center justify-between px-0.5">
+                    <div className="flex shrink-0 items-center justify-between px-0.5">
                       <span
                         className={`text-[12px] ${
                           isSelected ? 'font-semibold text-seal-deep' : 'font-medium text-ink'

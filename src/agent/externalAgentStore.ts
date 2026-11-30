@@ -5,7 +5,7 @@
  * `prompts/` 存该 agent 的专属提示词，`assets/` 存头像等静态资源。
  * 本模块只负责目录与配置的建、读、改；运行时接入（名册/会话/提示词装配）另行处理。
  */
-import { listUserDir, mkdirUserPath, onUserTextWritten, readUserText, userAbsPath, writeUserText } from '../lib/storage'
+import { listUserDir, mkdirUserPath, onUserTextWritten, readUserText, removeUserPath, userAbsPath, writeUserText } from '../lib/storage'
 import { onLocalFileWritten } from '../lib/localFiles'
 import {
   AGENTS_DIR,
@@ -28,7 +28,7 @@ export interface ExternalAgentConfig {
   updatedAt?: number
 }
 
-const RESERVED_IDS = new Set(['free', 'tutor', 'dispatcher', 'examiner', 'designer', 'researcher', 'fixer'])
+const RESERVED_IDS = new Set(['tutor', 'dispatcher', 'examiner', 'designer', 'researcher', 'fixer', 'nvwa'])
 
 let agents: ExternalAgentConfig[] = []
 const listeners = new Set<() => void>()
@@ -48,10 +48,16 @@ export function getExternalAgents(): ExternalAgentConfig[] {
 }
 
 export function externalAgentAvatarPath(id: string, avatar: string | undefined): string | null {
+  const rel = externalAgentAvatarRel(id, avatar)
+  return rel ? userAbsPath(rel) : null
+}
+
+/** 头像在用户数据根下的相对路径：`agents/<id>/assets/...`（AgentAvatarGlyph 直接读这个） */
+export function externalAgentAvatarRel(id: string, avatar: string | undefined): string | null {
   if (!avatar?.trim() || !isSafeAgentId(id)) return null
   const rel = avatar.trim().replace(/^\/+/, '')
   if (rel.includes('..')) return null
-  return userAbsPath(rel.startsWith(`${AGENTS_DIR}/`) ? rel : `${agentDirOf(id)}/${rel}`)
+  return rel.startsWith(`${AGENTS_DIR}/`) ? rel : `${agentDirOf(id)}/${rel}`
 }
 
 async function readConfig(id: string): Promise<ExternalAgentConfig | null> {
@@ -78,7 +84,11 @@ async function scanExternalAgents(): Promise<ExternalAgentConfig[]> {
   const loaded = await Promise.all(entries.map((entry) => readConfig(entry.name)))
   return loaded
     .filter((agent): agent is ExternalAgentConfig => Boolean(agent))
-    .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0) || a.name.localeCompare(b.name, 'zh-Hans-CN'))
+    .sort(
+      (a, b) =>
+        (a.createdAt ?? 0) - (b.createdAt ?? 0) ||
+        a.id.localeCompare(b.id, 'zh-Hans-CN'),
+    )
 }
 
 export async function refreshExternalAgents(): Promise<void> {
@@ -97,7 +107,7 @@ export async function hydrateExternalAgents(uid: string | null): Promise<void> {
   await refreshExternalAgents()
 }
 
-export async function createExternalAgent(rawName: string): Promise<ExternalAgentConfig | null> {
+async function createExternalAgentOnce(rawName: string): Promise<ExternalAgentConfig | null> {
   await mkdirUserPath(AGENTS_DIR)
   const base = safeAgentDirName(rawName)
   const existing = new Set((await listUserDir(AGENTS_DIR)).filter((e) => e.dir).map((e) => e.name.toLowerCase()))
@@ -118,6 +128,34 @@ export async function createExternalAgent(rawName: string): Promise<ExternalAgen
   if (!(await writeUserText(agentConfigPathOf(id), `${JSON.stringify(body, null, 2)}\n`))) return null
   await refreshExternalAgents()
   return agents.find((agent) => agent.id === id) ?? null
+}
+
+/**
+ * 创建串行化：同一拍里如果有两次创建（双击 / 菜单重复触发），
+ * 后一次必须等前一次把目录与 id 占位落盘后再扫描，
+ * 否则两次都会看到「id 还没被占用」，抢到同一个目录名。
+ */
+let createTail: Promise<void> = Promise.resolve()
+
+export function createExternalAgent(rawName: string): Promise<ExternalAgentConfig | null> {
+  const run = createTail.then(() => createExternalAgentOnce(rawName))
+  createTail = run.then(
+    () => undefined,
+    () => undefined,
+  )
+  return run
+}
+
+/**
+ * 删除一位外部智能体：整目录移除（agent.json / prompts/ / assets/ 一并清掉），
+ * 然后重扫名册。内置 id 与不合法 id 一律拒绝，避免误删 users/ 下的其它目录。
+ */
+export async function deleteExternalAgent(id: string): Promise<boolean> {
+  if (!isSafeAgentId(id) || RESERVED_IDS.has(id)) return false
+  const removed = await removeUserPath(agentDirOf(id))
+  if (!removed) return false
+  await refreshExternalAgents()
+  return true
 }
 
 export async function updateExternalAgent(

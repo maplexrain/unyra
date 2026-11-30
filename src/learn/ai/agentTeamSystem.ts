@@ -23,7 +23,7 @@ function buildVoice(voice: AgentVoice, opts: VoiceSystemOpts): string {
   return joinPromptSections(getAgentPromptSections(voice, opts))
 }
 
-/** 调度员（dispatcher）：接收需求 → 用 chat.send / work 派单 → 跟踪 → 交付（工作流统一经它路由） */
+/** 调度员（dispatcher）：只接需求 / 分派 / 跟踪 / 交付，不亲自执行；外部工作流由分发器按认领关系直派 */
 export function buildDispatcherSystem(opts: VoiceSystemOpts = {}): string {
   return buildVoice('dispatcher', opts)
 }
@@ -48,6 +48,11 @@ export function buildFixerSystem(opts: VoiceSystemOpts = {}): string {
   return buildVoice('fixer', opts)
 }
 
+/** 造物角色（nvwa）：按用户指令创建 / 修改 / 删除外部智能体 */
+export function buildNvwaSystem(opts: VoiceSystemOpts = {}): string {
+  return buildVoice('nvwa', opts)
+}
+
 /* ---------- 按声部的统一入口 ---------- */
 
 /** 一位声部新对话将收到的系统提示词（导师走 buildTeacherSystem，承接声部在这里） */
@@ -68,5 +73,7 @@ export function buildVoiceSystem(
       return buildResearcherSystem(opts)
     case 'fixer':
       return buildFixerSystem(opts)
+    case 'nvwa':
+      return buildNvwaSystem(opts)
   }
 }

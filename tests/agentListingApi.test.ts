@@ -21,12 +21,12 @@ function bareOptions() {
 }
 
 describe('api.agent.list', () => {
-  it('返回内置六位 + 自由对话的 id / 名称 / 简介', () => {
+  it('返回全部内置声部的 id / 名称 / 简介', () => {
     const { api } = buildApi(bareOptions() as never)
     const group = api.agent as { list: () => { agents: Array<{ id: string; name: string; bio: string }>; count: number } }
     const result = group.list()
-    expect(result.count).toBe(AGENT_ROLE_IDS.length + 1)
-    expect(result.agents.map((a) => a.id)).toEqual([...AGENT_ROLE_IDS, 'free'])
+    expect(result.count).toBe(AGENT_ROLE_IDS.length)
+    expect(result.agents.map((a) => a.id)).toEqual([...AGENT_ROLE_IDS])
     for (const agent of result.agents) {
       expect(agent.name.length).toBeGreaterThan(0)
       expect(agent.bio.length).toBeGreaterThan(0)

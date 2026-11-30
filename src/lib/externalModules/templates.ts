@@ -72,6 +72,8 @@ export function docComponentTemplate(def: {
   category?: string
   slots?: DocumentComponentDef['slots']
   attrs?: DocumentComponentDef['attrs']
+  markdown?: string[]
+  math?: string[]
   example?: string
 }): string {
   const example =
@@ -93,6 +95,9 @@ export default {
   category: ${q(def.category || 'custom')},
   slots: ${indentBlock(slots)},
   attrs: ${indentBlock(def.attrs ?? [])},
+  // 只有这里列出的字段会按 Markdown 解析；其余文字保持纯文本。
+  markdown: ${indentBlock(def.markdown ?? ['describe'])},
+  math: ${indentBlock(def.math ?? [])},
   // example 是文档里的使用示例（DSL 字符串）；组件结构见下面的 component。
   example: ${multiline(example)},
 

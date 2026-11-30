@@ -41,7 +41,7 @@ export function RoleChatView({
   channels,
   agentName,
   agentAvatarId,
-  agentVoice = 'free',
+  agentVoice = 'tutor',
   /** 当前 role 是否正在工作；私聊气泡的名字后展示「工作中 / 空闲」 */
   agentRunning,
   agentNames,

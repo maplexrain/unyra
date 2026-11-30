@@ -9,9 +9,10 @@ import { AgentAvatarGlyph } from '../../learn/agent-team/AgentAvatarGlyph'
 import { AGENT_ROSTER_META } from '../../learn/agent-team/agentRoster'
 import { t } from '../../../i18n'
 import type { AgentTeamMode } from '../../learn/agent-team/conversationList'
+import type { AgentProfileId } from '../../../agent/agentProfile'
 
 export interface MentionAgent {
-  id: AgentTeamMode
+  id: AgentProfileId
   name: string
   running?: boolean
   avatarId?: string
@@ -33,7 +34,7 @@ export function MentionPicker({
     <div className="moji-bloom-up-in absolute bottom-full left-0 right-0 z-30 mb-2 max-h-[240px] overflow-y-auto rounded-2xl border border-line-strong bg-card/95 p-1.5 shadow-[0_16px_48px_rgba(0,0,0,0.18)] backdrop-blur-xl">
       {agents.length ? (
         agents.map((agent, i) => {
-          const meta = AGENT_ROSTER_META[agent.id]
+          const meta = AGENT_ROSTER_META[agent.id as AgentTeamMode]
           const active = mentionedIds.includes(agent.id)
           return (
             <button

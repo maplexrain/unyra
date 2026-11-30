@@ -222,37 +222,7 @@ describe('扩展 Vim 命令与纯净阅读模式测试 (vimExtendedCommands)', (
     })
   })
 
-  describe(':fullscreen / :exitfullscreen 控制纯净阅读模式', () => {
-    it(':fullscreen 进入纯净阅读模式', () => {
-      pureState = false
-      const res = executeVimCommand(':fullscreen')
-      expect(res.success).toBe(true)
-      expect(res.message).toContain('进入纯净阅读模式')
-      expect(pureState).toBe(true)
-    })
-
-    it(':fs 别名同样能进入纯净阅读模式', () => {
-      pureState = false
-      const res = executeVimCommand(':fs')
-      expect(res.success).toBe(true)
-      expect(pureState).toBe(true)
-    })
-
-    it(':exitfullscreen 退出纯净阅读模式', () => {
-      pureState = true
-      const res = executeVimCommand(':exitfullscreen')
-      expect(res.success).toBe(true)
-      expect(res.message).toContain('退出纯净阅读模式')
-      expect(pureState).toBe(false)
-    })
-
-    it(':unfs 别名同样能退出纯净阅读模式', () => {
-      pureState = true
-      const res = executeVimCommand(':unfs')
-      expect(res.success).toBe(true)
-      expect(pureState).toBe(false)
-    })
-
+  describe(':term / :terminal 打开终端控制台页签', () => {
     it(':term 与 :terminal 打开终端控制台页签', () => {
       let openedRef: any = null
       setGlobalTabOperations({

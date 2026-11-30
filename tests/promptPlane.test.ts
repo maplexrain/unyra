@@ -9,7 +9,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildTeacherSystem } from '../src/learn/ai/teacherSystem'
 import { buildDispatcherSystem, buildExaminerSystem, buildDesignerSystem, buildResearcherSystem, buildFixerSystem } from '../src/learn/ai/agentTeamSystem'
-import { buildFreeChatSystem } from '../src/learn/ai/chatSystem'
 import { buildWorkSystem } from '../src/learn/ai/workSystem'
 import { SHARED_AGENT_PREFIX } from '../src/learn/ai/agentSharedPrefix'
 import { AGENT_API_PLANES, FIXED_API_PLANE, type AgentProfileId, type AgentVoice } from '../src/agent/agentProfile'
@@ -28,7 +27,7 @@ const build = (v: AgentVoice): string =>
             : buildFixerSystem()
 
 const ROLE_DOMAIN_GROUPS = [
-  'node', 'memory', 'schedule', 'workspace', 'userInfo', 'method', 'task', 'chip',
+  'node', 'schedule', 'workspace', 'userInfo', 'method', 'task', 'chip',
   'browser', 'mcp', 'ui', 'host', 'permission', 'files', 'process', 'skill', 'video',
   'project', 'exam', 'classroom', 'design',
 ]
@@ -38,7 +37,7 @@ describe('role 层：只暴露沟通与调度面', () => {
     it(voice + ': 只有固定组与固定联网面，没有其他领域组', () => {
       const text = build(voice)
       const held = AGENT_API_PLANES[voice].groups
-      expect(held).toEqual(['node', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'workflow'])
+      expect(held).toEqual(['node', 'memory', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'workflow'])
       expect(AGENT_API_PLANES[voice].topLevel).toEqual(['see', 'ask', 'compact', 'fetch'])
       for (const g of held) expect(text).toContain('api.' + g)
       for (const g of ROLE_DOMAIN_GROUPS) {
@@ -67,8 +66,8 @@ describe('role 层：只暴露沟通与调度面', () => {
     expect(buildFixerSystem()).toContain('交付登记纪律')
   })
 
-  it('role 固定面是所有挂目标 role 的交集：tmp / web / work / chat / agent / delivery / workflow + see / ask / fetch / compact', () => {
-    expect(FIXED_API_PLANE.groups).toEqual(['node', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'workflow'])
+  it('role 固定面是所有挂目标 role 的交集：node / memory / tmp / web / work / chat / agent / delivery / workflow + see / ask / fetch / compact', () => {
+    expect(FIXED_API_PLANE.groups).toEqual(['node', 'memory', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'workflow'])
     expect(FIXED_API_PLANE.topLevel).toEqual(['see', 'ask', 'compact', 'fetch'])
   })
 })
@@ -149,8 +148,6 @@ describe('装配顺序与缓存前缀', () => {
       expect(roleAt).toBeGreaterThan(fixedAt)
       expect(text).not.toContain('### 非固定组（本 role 专属）')
     }
-    const free = buildFreeChatSystem()
-    expect(free.indexOf('【工具与沙箱能力】')).toBeLessThan(free.indexOf('你是「归一 Unyra」的自由对话助手'))
   })
 
   it('固定组段六位 role 逐字节一致', () => {

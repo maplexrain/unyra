@@ -9,7 +9,6 @@
  * 放在独立模块是为了让 AgentSlot 保持「读 props → 组织布局」的薄壳，不把通道细节堆回去。
  */
 import { useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import type { AgentVoice } from '../../../agent/agentProfile'
 import type { ChannelMessage, PendingFile, PendingImage } from '../../../agent/types'
 import type { LearnStore } from '../../../learn/types'
 import { transferPendingFiles, transferPendingImages } from '../../../learn/agent/transfer'
@@ -101,7 +100,7 @@ export function useGroupChatBridge({
   ): void => {
     const targetGoalId = message.goalId
     if (!targetGoalId) return
-    const ensured = ensureRoleConversation(getLatest(), target.id as AgentVoice, targetGoalId)
+    const ensured = ensureRoleConversation(getLatest(), target.id, targetGoalId)
     if (ensured.store !== getLatest()) set(ensured.store)
     const to = peerOf('agent', target.id, target.name)
     const activePeer = activate ? peerOf('agent', target.id, target.name) : undefined
@@ -124,7 +123,7 @@ export function useGroupChatBridge({
     deliverInbound(
       {
         conversationId: ensured.conversationId,
-        role: target.id as AgentVoice,
+        role: target.id,
         goalId: targetGoalId,
         text: message.text,
         stamp: {
@@ -254,14 +253,12 @@ export function useGroupChatBridge({
       return true
     }
 
-    // 当前群成员（不含 free）——职责一句话来自 AgentSlot 传入的 duty。
-    const triageAgents = agents
-      .filter((agent) => agent.id !== 'free')
-      .map((agent) => ({
-        id: agent.id as AgentVoice,
-        name: agent.name,
-        duty: agent.duty?.trim() || agent.name,
-      }))
+    // 当前群成员——职责一句话来自 AgentSlot 传入的 duty。
+    const triageAgents = agents.map((agent) => ({
+      id: agent.id,
+      name: agent.name,
+      duty: agent.duty?.trim() || agent.name,
+    }))
     if (!triageAgents.length) return true
     const triageText = plan.body || '（用户发来了附件）'
     const messageId = message.id

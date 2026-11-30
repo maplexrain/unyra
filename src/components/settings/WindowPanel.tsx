@@ -136,27 +136,18 @@ export function WindowPanel({ onToast }: { onToast: (msg: string) => void }) {
             </div>
             <div>
               <div className="text-[13px] font-medium text-ink-strong">{t('系统托盘控制')}</div>
-              <p className="mt-0.5 text-[11px] leading-relaxed text-ink-faint">
-                {t('将窗口立即收进系统右下角托盘，应用将继续在后台运行。单击托盘图标即可随时唤醒展开，右键可选择完全退出。')}
-              </p>
             </div>
           </div>
           <button
             type="button"
             onClick={hideToTray}
-            className="flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-line bg-card px-3 py-1.5 text-[12px] font-medium text-ink transition hover:border-line-strong hover:bg-card/80"
+            className="flex shrink-0 items-center justify-center gap-1.5 px-1 py-1 text-[12px] font-medium text-ink transition hover:text-seal"
           >
             <Minimize2 size={13} className="text-seal" />
             <span>{t('收进托盘')}</span>
           </button>
         </div>
       </section>
-
-      {/* 底部自动保存说明 */}
-      <div className="flex items-center gap-1.5 rounded-lg border border-line bg-card/50 px-3 py-2 text-[11px] text-ink-soft">
-        <Check size={12} className="text-ok-deep stroke-[2.5]" />
-        <span>{t('关窗行为改动即时生效并保存在这台机器上，重启应用设置依然保留。')}</span>
-      </div>
     </div>
   )
 }

@@ -38,9 +38,11 @@ export function PromptFileView({
   onBack?: () => void
 }) {
   const settings = useSyncExternalStore(subscribeAgentSettings, loadAgentSettings, loadAgentSettings)
+  // 内置 Agent 用自身 id 的内置面；外部 Agent 用同一 id 走“只有共享执行基座”的空白面
+  const builtinAgent = agentId
   const file = useMemo(
-    () => listPromptFiles(agentId, layer, settings.promptFiles).find((item) => item.id === fileId),
-    [agentId, layer, settings.promptFiles, fileId],
+    () => listPromptFiles(agentId, layer, settings.promptFiles, [], builtinAgent).find((item) => item.id === fileId),
+    [agentId, builtinAgent, layer, settings.promptFiles, fileId],
   )
   const [mode, setMode] = useState<'preview' | 'source'>('preview')
   const [copied, setCopied] = useState(false)
@@ -57,7 +59,10 @@ export function PromptFileView({
     )
   }
 
-  const agentName = settings.profiles?.[agentId]?.name?.trim() || DEFAULT_AGENT_NAME[agentId]
+  const agentName =
+    settings.profiles?.[agentId]?.name?.trim() ||
+    (DEFAULT_AGENT_NAME as Record<string, string>)[agentId] ||
+    agentId
   const charCount = file.content.length
   const active = Math.min(activeBlock, Math.max(0, blocks.length - 1))
 

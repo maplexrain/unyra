@@ -65,7 +65,7 @@ export interface Appearance {
   explorerWidth: number
   /** 浮动资源管理器的高度，单位 vh：30 ~ 70，默认 60（见 EXPLORER_HEIGHT_*） */
   explorerHeight: number
-  /** 浮动资源管理器上次拖动后的左上角（px）；空 = 默认贴右侧 */
+  /** 浮动资源管理器上次拖动后的左上角（px）；空 = 默认贴左侧 */
   explorerPos?: { x: number; y: number } | null
   /**
    * 右侧那一栏的宽度（px），默认 600（见 AGENT_WIDTH_DEFAULT）。可以拉着把手改
@@ -96,12 +96,6 @@ export interface Appearance {
    * 内容 overflow-hidden，看着是滑出屏幕而不是被压扁）。
    */
   sideCollapsed: boolean
-  /**
-   * 教学模式：打开后在左下角常驻一个按键浮层（见 components/KeyCast）。
-   * 它是给录屏讲课用的——观众看得见你按了什么，而不是只看结果在变。
-   * 与主题、字号一样跟着用户走。
-   */
-  teachingMode: boolean
   /**
    * 对话区（超级导师那一栏的消息列表）文字大小系数，1 = 原大小。
    * 与 docScale 各存各的：两处的可读宽度差得远，一起缩反而别扭。
@@ -280,7 +274,6 @@ export const DEFAULT_APPEARANCE: Appearance = {
   agentLeft: false,
   // 默认两栏都展开：收起是「这一会儿想多看点正文」时的手动动作
   sideCollapsed: false,
-  teachingMode: false,
   chatScale: 1,
   customBg: DEFAULT_CUSTOM_BACKGROUND,
   fontFamily: '',
@@ -348,8 +341,6 @@ export function normalizeAppearance(raw: unknown): Appearance {
     agentLeft: r.agentLeft === true,
     // 同一条纪律：老设置文件里没有就按「展开」走
     sideCollapsed: r.sideCollapsed === true,
-    // 教学模式默认关：它是录屏时才需要的东西，平时留着只挡画面
-    teachingMode: r.teachingMode === true,
     chatScale: clampChatScale(typeof r.chatScale === 'number' ? r.chatScale : DEFAULT.chatScale),
     customBg: normalizeCustomBackground(r.customBg),
     fontFamily: typeof r.fontFamily === 'string' ? r.fontFamily : DEFAULT.fontFamily,
@@ -463,7 +454,7 @@ export function saveAppearance(a: Appearance): void {
 
 /*
  * 订阅：外观是模块级状态（不走 React），关心它的组件要自己订一下。
- * 只有「改完要立刻反映到界面上」的少数几处需要它（教学模式的按键浮层就是），
+ * 只有「改完要立刻反映到界面上」的少数几处需要它，
  * 别的组件读一次性快照就够。
  */
 const listeners = new Set<() => void>()

@@ -45,18 +45,22 @@ export interface WorkTurnConfig {
   ask?: (workId: string, form: AskFormPayload, signal: AbortSignal) => Promise<unknown>
   /** 这一轮 work 自己的记忆（按 work id 隔离）；由宿主注入 */
   memory?: (workId: string) => MemoryOps
+  /** 实体在 work 固有面之外追加的 API 组（见 AgentProfile.apiAdditions） */
+  apiAdditions?: readonly string[]
 }
 
 export interface WorkManagerDeps {
   roleId: AgentProfileId
+  /** 外部智能体的 work 只保留固有 API 面；额外能力走 apiAdditions */
+  external?: boolean
   /** role 的显示名：写进 Work 通道的元信息，避免模型/界面只看到 role id */
   roleName?: string
   roleConversationId: string
   goalId?: string
   getWorks: () => WorkSession[]
   setWorks: (update: (prev: WorkSession[]) => WorkSession[]) => void
-  /** 每轮取当前提示词文件顺序现拼的系统提示词（无任何人设） */
-  buildSystem: (roleId: AgentProfileId) => string
+  /** 每轮取当前提示词文件顺序现拼的系统提示词（无任何人设）；第二参为实体追加 API 组 */
+  buildSystem: (roleId: AgentProfileId, apiAdditions?: readonly string[]) => string
   /** role 会话里按 messageId 找一条用户消息（转发用） */
   roleMessage: (messageId: string) => ConversationMessage | null
   /** 把一条 outbound work 通道消息记到 role 的通道流水 */
@@ -217,8 +221,8 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
         }
         signal?.addEventListener('abort', onAbort, { once: true })
       }),
-    apiAllow: workRuntimeApiAllow(deps.roleId),
-    apiBrief: apiBriefForGroups(workRuntimeApiAllow(deps.roleId)),
+    apiAllow: workRuntimeApiAllow(deps.roleId, cfg.apiAdditions, { sharedOnly: deps.external }),
+    apiBrief: apiBriefForGroups(workRuntimeApiAllow(deps.roleId, cfg.apiAdditions, { sharedOnly: deps.external })),
     // role 的 node 只读白名单不能漏进 work：work 要按自己的领域面继续可写
     apiMethods: undefined,
   })
@@ -280,7 +284,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
         loadAttachTexts(work.messages),
       ])
       outcome = await runWorkTask({
-        system: deps.buildSystem(work.roleId),
+        system: deps.buildSystem(work.roleId, cfg.apiAdditions),
         workId: work.id,
         messages: work.messages,
         images,
@@ -464,6 +468,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
         runtimeMs: w.runtimeMs + (w.runningSince ? Math.max(0, Date.now() - w.runningSince) : 0),
         lastActiveAt: w.lastActiveAt,
         recentExecutes: w.execTrace.slice(-20),
+        ...(w.task ? { task: w.task } : {}),
         ...(w.lastDelivery ? { lastDelivery: w.lastDelivery } : {}),
         ...(w.lastIssue ? { lastIssue: w.lastIssue } : {}),
       }
@@ -499,7 +504,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
         createdAt: now,
         lastActiveAt: now,
         runtimeMs: 0,
-        systemPrompt: deps.buildSystem(deps.roleId),
+        systemPrompt: deps.buildSystem(deps.roleId, turn?.apiAdditions),
         messages: [],
         execTrace: [],
       }
@@ -543,7 +548,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
           }
         }
         const def = deps.resolveWorkflow?.(workflowId) ?? null
-        if (!def) return { ok: false, error: '当前 agent 没有注册工作流「' + workflowId + '」' }
+        if (!def) return { ok: false, error: '当前 Agent 没有引用工作流「' + workflowId + '」' }
         const built = taskFromWorkflow(def, input.workflow.params, crypto.randomUUID())
         if (!built.ok) return { ok: false, error: built.error }
         workflowTask = built.task
@@ -659,3 +664,5 @@ function stampOf(ts: number): string {
   const d = new Date(ts)
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`
 }
+
+

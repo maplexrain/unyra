@@ -5,9 +5,9 @@
  * 角色层互相 import 形成环；这里只放「调用面」与回执，供 sandbox ops / 宿主实现共用。
  */
 import type { AgentProfileId, AgentVoice } from '../agentProfile'
-import type { ChannelExtra, ChannelKind, MessageFile, MessageImage, WorkSession, WorkStatus } from '../types'
+import type { ChannelExtra, ChannelKind, MessageFile, MessageImage, WorkSession, WorkStatus, WorkTask } from '../types'
 
-export type { ChannelKind, ChannelMessage, ChannelPeer, ChannelStamp, WorkExecuteTrace, WorkSession, WorkStatus, WorkBucket } from '../types'
+export type { ChannelKind, ChannelMessage, ChannelPeer, ChannelStamp, WorkExecuteTrace, WorkSession, WorkStatus, WorkTask, WorkBucket } from '../types'
 
 /** role 能看到的 work 摘要（list 回执）：id 是唯一寻址键，name 只用于界面显示 */
 export interface WorkSummary {
@@ -19,9 +19,11 @@ export interface WorkSummary {
   lastActiveAt: number
 }
 
-/** role.status 回执：只有状态与 execute 标题，不返回正文/参数 */
+/** role.status 回执：状态、execute 标题与当前 task 清单；不返回正文/参数 */
 export interface WorkStatusResult extends WorkSummary {
   recentExecutes: Array<{ at: number; title: string }>
+  /** 当前绑定在这个 work 上的 task（未创建 task 时缺省）；todos 即完成情况 */
+  task?: WorkTask
   lastDelivery?: string
   lastIssue?: string
 }
@@ -32,7 +34,7 @@ export interface WorkCreateInput {
 }
 
 export interface WorkSendWorkflowInput {
-  /** 本 agent 注册表里的工作流 id */
+  /** 当前 Agent 实体认领的工作流 id */
   id: string
   /** 工作流声明的参数；按 params 名称逐个给 */
   params?: Record<string, string | number>

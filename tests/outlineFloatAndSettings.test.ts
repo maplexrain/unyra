@@ -50,19 +50,19 @@ describe('大纲悬浮窗动画、设置插件页默认状态与顶栏技巧组�
     expect(pdfCode).toContain('PdfOcrBanner')
   })
 
-  it('顶栏小技巧组件及其外观配置已彻底清理', () => {
+  it('顶栏小技巧组件与辅助提示设置已彻底清理', () => {
     const chromeCode = fs.readFileSync('src/components/learn/workspace/chrome.tsx', 'utf8')
     const appearanceCode = fs.readFileSync('src/lib/appearance.ts', 'utf8')
-    const featuresCode = fs.readFileSync('src/components/settings/AppearanceFeaturesSection.tsx', 'utf8')
 
     // 1. TopBarTipCarousel 已不存在于 workspace
     expect(fs.existsSync('src/components/learn/workspace/TopBarTipCarousel.tsx')).toBe(false)
     expect(chromeCode).not.toContain('TopBarTipCarousel')
     expect(chromeCode).not.toContain('showTips')
 
-    // 2. appearance 设置不再包含 showTips
+    // 2. appearance 设置不再包含 showTips / teachingMode，辅助与提示页已整页移除
     expect(appearanceCode).not.toContain('showTips')
-    expect(featuresCode).not.toContain('showTips')
-    expect(featuresCode).not.toContain('顶栏技巧提示')
+    expect(appearanceCode).not.toContain('teachingMode')
+    expect(fs.existsSync('src/components/settings/AppearanceFeaturesSection.tsx')).toBe(false)
+    expect(fs.existsSync('src/components/KeyCast.tsx')).toBe(false)
   })
 })

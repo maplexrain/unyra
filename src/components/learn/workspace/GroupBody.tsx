@@ -1,7 +1,8 @@
-import { ExternalLink, Globe, Maximize2, Minimize2 } from 'lucide-react'
+import { ExternalLink, Globe } from 'lucide-react'
+import { createPortal } from 'react-dom'
 import type { LearnTab } from '../../../learn/types'
 import { tabTitle, tabKey, isPdfFile } from '../../../learn/tabs'
-import { setFocus, focusTabsInGroup, findSideTargetTab } from '../../../learn/groups'
+import { setFocus, focusTabsInGroup, promoteActivityTab } from '../../../learn/groups'
 import { resolveDisplayedConversation, setNoteFormat, updateFileNode } from '../../../learn/v4/view'
 import { getNode, getNodeOfKind, getNodesByKind, getParent } from '../../../learn/v4/selectors'
 import { patchNodeDataInStore } from '../../../learn/v4/storeOps'
@@ -41,8 +42,6 @@ import { DocPane } from './DocPane'
 import { OutlinePane } from './OutlinePane'
 import { FileTabLayer } from './FileTabLayer'
 import { EditorTabLayer } from './EditorTabLayer'
-import { SideSplitLayout } from './SideSplitLayout'
-import { FixSideWebNotice } from './FixSideWebNotice'
 import { paneInfo, examCopyOf, conceptKeysOf } from './panes'
 import { createVideoTabBridge } from './videoTabBridge'
 import { returnToAgentPage } from './agentSlotTabs'
@@ -54,7 +53,7 @@ import type { GroupBodyCtx } from './GroupBodyCtx'
 /**
 /**
  * 一格正文的完整渲染：页签栏（含收起补间）、页签类型分派、常驻正文/大纲/视频/网页层、
- * 查找条、悬浮组、纯净阅读按钮与拖页签落点高亮。
+ * 查找条、悬浮组与拖页签落点高亮。
  *
  * 从 LearnWorkspace.renderGroup 原样搬入：格内派生在这里现算，宿主能力全部走 ctx。
  */
@@ -88,9 +87,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
     patchWebMeta,
     outlineFocus,
     handleOutlineFocusHandled,
-    pure,
-    pureMoving: _pureMoving,
-    toggleZen,
+    topTabsSlot,
     findMode,
     findTick,
     setFindMode,
@@ -194,7 +191,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
     gTab.ref.kind !== 'terminal' &&
     // Vim 学习页不画：它是学习与参考手册
     gTab.ref.kind !== 'vim' &&
-    // PDF 浏览页不画：严格只读（纯净阅读仍可用 F11）
+    // PDF 浏览页不画：严格只读
     !(gTab.ref.kind === 'local' && isPdfFile(gTab.ref.path)) &&
     !(gTab.ref.kind === 'ws' && isPdfFile(gTab.ref.seg))
   )
@@ -212,18 +209,10 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
     tabOwners,
     activeGoalId,
   )
-  /** Vim :side 页签内传送目标（若当前页签未启用或目标已关闭则为 null） */
-  const gSideTarget = findSideTargetTab(docs, gTab)
-  /** 固定外侧栏的目标页签：它由外侧栏唯一挂载，主画布不再挂第二枚 guest */
-  const fixSideTargetId = store.fixSide?.targetTabId
-  const fixSideOwnsTab = Boolean(gTab && fixSideTargetId && gTab.id === fixSideTargetId)
   /**
    * 这一格挂着的网页页签：WebTabLayer 常驻层只挂一份，切页签只藏不卸（见下）。
-   * side / fixside 的目标页签由各自的外侧栏唯一挂载，主画布不再挂第二枚 guest。
    */
-  const gWebTabs = gVisibleTabs
-    .filter((x): x is WebTab => x.ref.kind === 'web')
-    .filter((x) => x.id !== gSideTarget?.id && x.id !== fixSideTargetId)
+  const gWebTabs = gVisibleTabs.filter((x): x is WebTab => x.ref.kind === 'web')
   /** 这一格挂着的视频页签（含创建态）：VideoTabLayer 常驻，切页签只藏不卸（用户定的 keepalive） */
   const gVideoTabs = (g.group?.tabs ?? []).filter((x): x is VideoTab => x.ref.kind === 'video')
   /** 视频页签的五个写库回调（按格现造：onCreate 要关掉本格的草稿页签），见 workspace/videoTabBridge */
@@ -261,6 +250,50 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
   const gNodeId = dg.node?.id ?? (gTab?.ref && 'nodeId' in gTab.ref ? (gTab.ref as { nodeId: string }).nodeId : undefined)
   const relations = gNodeId ? computeRelations(store, gNodeId, gTab?.ref) : undefined
 
+  /** 这一格的页签栏：焦点格把它 portal 进顶栏中段，其余格留在格内（分屏时仍各自可操作） */
+  const renderTabBar = () => (
+    <TabBar
+      tabs={gVisibleTabs}
+      paneTotal={g.group?.tabs.length}
+      activeId={g.group?.active ?? null}
+      titleOf={(ref) =>
+        tabTitle(ref, (id) => getNode(store, id)?.title, examTabTitle, (vid) => getNode(store, vid)?.title ?? store.videos?.find((v) => v.id === vid)?.title)
+      }
+      trailOf={(ref) => tabTrails[tabKey(ref)] ?? ''}
+      onActivate={activateTab}
+      onPromoteActivity={(id) => {
+        const latest = getLatest()
+        set({ ...latest, docArea: promoteActivityTab(latest.docArea, id) })
+      }}
+      onClose={(id, mode, opts) => closeTab(groupId, id, mode, opts)}
+      onReorder={(ids) => reorderTabList(groupId, ids)}
+      unsaved={unsavedIds}
+      onDragMove={onTabDragMove}
+      onStripHost={(el) => {
+        if (el) stripHosts.current.set(groupId, el)
+        else stripHosts.current.delete(groupId)
+      }}
+      // 上层只认坐标（它知道别的格在哪），TabBar 交出落点那一刻的指针位置
+      onDrop={(tabId, _ids, x, y, commit) => onTabDrop(tabId, x, y, commit)}
+      // 页签拖进对话输入框时交给它的那份信息（路径信息在这里算，TabBar 不认得 store）
+      docPayloadOf={tabDocPayload}
+      // web 页签的活标题/站点图标（加载完才有，见 WebTabMeta）
+      webMetaOf={(tab) => (tab.ref.kind === 'web' ? webMeta[tab.id] : undefined)}
+      // 右键菜单的收藏/取消收藏（见 learn/favorites）
+      favoriteOf={isTabFavorite}
+      onToggleFavorite={toggleTabFavorite}
+      onTogglePin={(tab) => toggleTabPin(groupId, tab)}
+      // 资源管理器/外部拖进来的引用落在这一格的页签栏上：还原成页签开在这一格里
+      onDropChip={openChipInGroup(groupId)}
+      focused={isFocused}
+      // 栏上空白处的右键菜单要开新网页页签（见 TabBar 的 BarMenu）；WebUI 模式下不提供
+      onOpenWebTab={isWeb() ? undefined : () => openWebTab('')}
+      // 「新页签」就长在最后一枚页签后面（原先在顶栏，见 TabBar 的 onNewTab）
+      onNewTab={() => openBlankTab()}
+      store={store}
+    />
+  )
+
   /** 这一格的正文层：切页签的过场、查找条与数据属性都挂在它身上 */
   const boxProps = {
     'data-doc-area': groupId,
@@ -289,94 +322,24 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
        */
       className="flex min-h-0 min-w-0 flex-1 flex-col bg-paper"
     >
-      {/*
-        页签栏：纯净阅读时整条收起。
-
-        手法是「格子高度闭合 + 整条向上滑出去」两件事同时做：
-        - 高度交给 grid-template-rows 的 1fr → 0fr 补间（Chrome 107 起可补间），
-          这样不必去量页签栏此刻多高——它是随页签内容变的；
-        - 内容自己 translateY(-100%) 从顶边滑出去，于是看着是「收上去」而不是「被压扁」。
-
-        裁溢出（用的是 overflow-clip，理由见下）**只在收起与补间期间**加：平时必须放开，
-        页签顶上那颗棱形（见 TabBar 的 measureMark）是探出栏外的，裁了就没了。
-        棱形在补间里确实会被裁掉——它本来就在最上沿，是第一个滑出去的，看不见也不突兀。
-      */}
-      {/*
-        页签栏：纯净阅读（全屏）模式下保留页签栏和页面正文，两侧栏与顶栏收起让位。
-        列轨必须锁成 minmax(0,1fr)，避免页签撑出列宽。
-      */}
-      <div className="grid shrink-0 grid-cols-[minmax(0,1fr)] grid-rows-[1fr]">
-        <div className="min-h-0">
-          <div>
-            <TabBar
-              tabs={gVisibleTabs}
-              paneTotal={g.group?.tabs.length}
-              activeId={g.group?.active ?? null}
-              titleOf={(ref) =>
-                tabTitle(ref, (id) => getNode(store, id)?.title, examTabTitle, (vid) => getNode(store, vid)?.title ?? store.videos?.find((v) => v.id === vid)?.title)
-              }
-              trailOf={(ref) => tabTrails[tabKey(ref)] ?? ''}
-              onActivate={activateTab}
-              onClose={(id, mode, opts) => closeTab(groupId, id, mode, opts)}
-              onReorder={(ids) => reorderTabList(groupId, ids)}
-              unsaved={unsavedIds}
-              onDragMove={onTabDragMove}
-              onStripHost={(el) => {
-                if (el) stripHosts.current.set(groupId, el)
-                else stripHosts.current.delete(groupId)
-              }}
-              // 上层只认坐标（它知道别的格在哪），TabBar 交出落点那一刻的指针位置
-              onDrop={(tabId, _ids, x, y, commit) => onTabDrop(tabId, x, y, commit)}
-              // 页签拖进对话输入框时交给它的那份信息（路径信息在这里算，TabBar 不认得 store）
-              docPayloadOf={tabDocPayload}
-              // web 页签的活标题/站点图标（加载完才有，见 WebTabMeta）
-              webMetaOf={(tab) => (tab.ref.kind === 'web' ? webMeta[tab.id] : undefined)}
-              // 右键菜单的收藏/取消收藏（见 learn/favorites）
-              favoriteOf={isTabFavorite}
-              onToggleFavorite={toggleTabFavorite}
-              onTogglePin={(tab) => toggleTabPin(groupId, tab)}
-              // 资源管理器/外部拖进来的引用落在这一格的页签栏上：还原成页签开在这一格里
-              onDropChip={openChipInGroup(groupId)}
-              focused={isFocused}
-              // 栏上空白处的右键菜单要开新网页页签（见 TabBar 的 BarMenu）；WebUI 模式下不提供
-              onOpenWebTab={isWeb() ? undefined : () => openWebTab('')}
-              // 「新页签」就长在最后一枚页签后面（原先在顶栏，见 TabBar 的 onNewTab）
-              onNewTab={() => openBlankTab()}
-              store={store}
-              // 纯净阅读开关固定在页签栏右端：跟这一格文档区绑定，不再挂左侧工具条
-              rightActions={
-                <button
-                  type="button"
-                  title={pure ? t('退出纯净阅读（F11 / Esc）') : t('进入纯净阅读：收起两侧栏，只留正文（F11）')}
-                  aria-pressed={pure}
-                  onClick={toggleZen}
-                  className={
-                    'flex h-7 w-7 items-center justify-center rounded-none border transition ' +
-                    (pure
-                      ? 'border-seal/50 bg-seal/15 text-seal'
-                      : 'border-transparent text-ink-soft hover:bg-line/50 hover:text-ink')
-                  }
-                >
-                  {pure ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
-                </button>
-              }
-            />
+      {/* 页签栏：焦点格 portal 到顶栏中段；其余分屏格仍画在格内。
+          用户切到哪一格，顶栏那一条就换成哪一格。 */}
+      {isFocused && topTabsSlot ? (
+        createPortal(renderTabBar(), topTabsSlot)
+      ) : (
+        <div className="grid shrink-0 grid-cols-[minmax(0,1fr)] grid-rows-[1fr]">
+          <div className="min-h-0">
+            <div>{renderTabBar()}</div>
           </div>
         </div>
-      </div>
+      )}
 
       {/*
         文档内容 + 左侧工具条 + 右上角悬浮组。悬浮组是绝对定位的，所以这一层必须
         relative，并且它是**唯一**能被悬浮组盖住的地方——它不会跑到页签栏或对话栏上去。
       */}
       <div className="relative flex min-h-0 flex-1 flex-col bg-card">
-        <SideSplitLayout
-          ctx={ctx}
-          sourceTab={gTab}
-          targetTab={gSideTarget}
-          primary={
-            <>
-              <div
+        <div
             ref={isFocused ? docBox : undefined}
             {...boxProps}
             className={
@@ -389,6 +352,12 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
                */
               (hasDocFloat ? ' pl-[50px]' : '')
             }
+            onPointerDownCapture={() => {
+              const tab = gTab
+              if (!tab?.activity) return
+              const latest = getLatest()
+              set({ ...latest, docArea: promoteActivityTab(latest.docArea, tab.id) })
+            }}
             onDragOver={(e) => {
             // 整个正文区都是 chip 的落点：资源管理器 / 收藏里拖来的引用，拖到这里
             // 直接开成本格的页签（不必再瞄准上面那条窄页签栏）。系统文件拖入
@@ -429,16 +398,6 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
                   </button>
                 )}
               </div>
-            ) : fixSideOwnsTab ? (
-              <FixSideWebNotice
-                pure={pure}
-                onExitZen={toggleZen}
-                onReveal={() => {
-                  const latest = getLatest()
-                  if (!latest.fixSide) return
-                  set({ ...latest, fixSide: { ...latest.fixSide, collapsed: false } })
-                }}
-              />
             ) : null
           ) : gTab?.ref.kind === 'blank' ? (
             /*
@@ -594,7 +553,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
             <MindPanel
               goalId={gTab.ref.goalId}
               goals={store.goals}
-              memory={store.memory ?? { public: [], personal: {} }}
+              memory={store.memory ?? { personal: {} }}
               onCreate={memoryCreate}
               onUpdate={memoryUpdate}
               onDelete={memoryDelete}
@@ -966,10 +925,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
           />
         )}
 
-        {/* 纯净阅读入口统一在页签栏右侧固定区（见上方 TabBar.rightActions），画布页不再单独补位 */}
-            </>
-          }
-        />
+        {/* 画布页不额外补位：页签栏已经统一在顶栏中段 */}
 
         {/*
           拖页签的落点高亮：指针停在某一格的边上时，把那半边画出来——

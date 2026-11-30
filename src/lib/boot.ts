@@ -15,10 +15,9 @@
 import { refreshAppearance } from './appearance'
 import { loadUiLocale } from './uiLocale'
 import { refreshShortcuts } from './shortcuts'
-import { flushCommits, flushCommitsSync, setRoot } from './storage'
+import { flushCommits, flushCommitsSync, setRoot, setUserScope } from './storage'
 import { hydrateUserSettings } from './userSettings'
 import { hydrateUsageLog } from '../ai/usageLog'
-import { hydrateFreeChat } from '../learn/freeChat'
 import { hydrateGroupChat } from '../learn/groupChat'
 import { hydratePromptFiles } from '../agent/promptFileStore'
 import { hydrateExternalAgents } from '../agent/externalAgentStore'
@@ -46,13 +45,18 @@ export interface BootResult {
  */
 export async function enterUserScope(uid: string | null): Promise<void> {
   startupMark('r:scope-start')
+  /*
+   * 所有“相对当前用户”的读写（prompts/、agents/、assets/…）都依赖 scopeUid。
+   * 它原先在 hydrateLearnStore 里才设置，而提示词文件库与外部 agent 目录都比
+   * learn store 更早载入——启动阶段 listUserDir() 于是拿到空数组，表现为
+   * “创建成功、重启后全部消失”。先把作用域定下来，再按顺序 hydrate。
+   */
+  setUserScope(uid)
   await hydrateUserSettings(uid)
   startupMark('r:settings-done')
   // 用量台账跟着用户走（users/{uid}/usage.json）：与设置同一时刻换作用域。
   // 待写的尾巴在这里先落掉（旧目录的数据不动），然后才清缓存读新的
   await hydrateUsageLog(uid)
-  // 自由聊天的会话同样跟着用户走（users/{uid}/free-chat.json，learn/freeChat）
-  await hydrateFreeChat(uid)
   // 群聊流水同样跟着用户走（users/{uid}/group-chat.json，learn/groupChat）
   await hydrateGroupChat(uid)
   // 共用提示词文件库（users/{uid}/prompts/*.xml，兼容旧 .md）也要在页面首帧前就位

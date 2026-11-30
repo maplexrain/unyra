@@ -2,7 +2,7 @@
 
 import { FIRST_GROUP, attachMissing, emptyDocs, groupIdsOf, mapSplit, normalizeSizes, removeLeaf } from './layout'
 import type { DocGroup, DocLayout, DocWorkspace } from './types'
-import { isBlankTab, makeBlankTab } from '../tabs'
+import { isBlankTab, makeBlankTab, makeTab, reorderTabs, tabKey } from '../tabs'
 
 export function groupOf(docs: DocWorkspace, id: string): DocGroup | undefined {
   return docs.groups.find((g) => g.id === id)
@@ -35,6 +35,26 @@ export function withGroup(docs: DocWorkspace, id: string, fn: (g: DocGroup) => D
  * 因为所有操作都过这一道，「页签还在、格子却空了」这种状态在数据层就构造不出来。
  */
 export function settle(docs: DocWorkspace): DocWorkspace {
+  return settleInner(docs)
+}
+
+/**
+ * 设置页是全局常驻页签：不参与目标页签组的生命周期。
+ * 读盘 / 应用启动完成后调用一次，补回焦点格（不抢当前选中的页签）。
+ */
+export function ensureSettingsTab(docs: DocWorkspace): DocWorkspace {
+  const id = tabKey({ kind: 'settings' })
+  if (docs.groups.some((g) => g.tabs.some((t) => t.id === id))) return docs
+  const target = groupOf(docs, docs.focus) ?? docs.groups[0]
+  if (!target) return docs
+  const setting = makeTab({ kind: 'settings' }, Date.now())
+  const tabs = reorderTabs([...target.tabs, setting], [...target.tabs.map((t) => t.id), setting.id])
+  return withDocs(docs, {
+    groups: docs.groups.map((g) => (g.id === target.id ? { ...g, tabs } : g)),
+  })
+}
+
+function settleInner(docs: DocWorkspace): DocWorkspace {
   if (!docs.groups.length) return emptyDocs()
   /*
    * 「一个页签栏有且只有一枚新页签」——在 settle 这一道拦下来，数据层就构造不出

@@ -30,9 +30,10 @@ export function parseAttributes(attrStr: string): { attrs: Record<string, string
     return { attrs, slotName }
   }
 
-  // 匹配 #slotName 或 key="val" / key='val' / key=val / 裸 key
+  // 匹配 #slotName 或 key="val" / key='val' / key=val / 裸 key。
+  // 引号必须成对：双引号里允许出现单引号（LaTeX 的 f'(x) 不能把属性截断）。
   const attrRegex =
-    /(?:#(?:([a-zA-Z0-9_-]+)(?:=["']([^"']*)["']|=([^\s>]+))?))|(?:([a-zA-Z0-9_-]+)(?:=["']([^"']*)["']|=([^\s>]+))?)/g
+    /(?:#([a-zA-Z0-9_-]+)(?:=(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?)|(?:([a-zA-Z0-9_-]+)(?:=(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?)/g
 
   let match: RegExpExecArray | null
   while ((match = attrRegex.exec(attrStr)) !== null) {
@@ -40,13 +41,13 @@ export function parseAttributes(attrStr: string): { attrs: Record<string, string
       // 命中 #slotName
       const name = match[1]
       slotName = name
-      const val = match[2] ?? match[3] ?? 'true'
+      const val = match[2] ?? match[3] ?? match[4] ?? 'true'
       attrs[`#${name}`] = val
       attrs[name] = val
-    } else if (match[4]) {
+    } else if (match[5]) {
       // 普通属性 key="value"
-      const key = match[4]
-      const val = match[5] ?? match[6] ?? 'true'
+      const key = match[5]
+      const val = match[6] ?? match[7] ?? match[8] ?? 'true'
       attrs[key] = val
     }
   }

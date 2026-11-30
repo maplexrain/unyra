@@ -1,0 +1,142 @@
+/**
+ * 交付账 → chip payload 的映射。
+ *
+ * 单独成文件：交付组件只负责画 UI，映射本身要能被副栏与测试直接复用；
+ * 放在组件文件里会触发 Fast Refresh 的「组件文件不要导纯函数」规则。
+ */
+import type { DeliveryFile } from '../../../agent/delivery'
+import type { ChipPayload } from '../../../lib/chipSyntax'
+import type { LearnStore } from '../../../learn/types'
+import type { NodeRecord } from '../../../learn/v4/types'
+import { nodePathOf } from '../../../learn/paths'
+import { getNodeOfKind, getParent } from '../../../learn/v4/selectors'
+import { liveLearnStore } from '../../../learn/store/live'
+
+const DOC_KIND_SUFFIX = /\/(教学|讲义|笔记|大纲|试卷|考试|试卷记录|作答记录)$/
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+function superDocOf(path: string) {
+  const p = path.replace(/\\/g, '/').trim()
+  if (!UUID_RE.test(p)) return null
+  const store = liveLearnStore()
+  return store ? getNodeOfKind(store, p, 'superdoc') ?? null : null
+}
+
+function normPath(path: string): string {
+  return path.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '')
+}
+
+/**
+ * 交付账里的「数据树路径」→ 真实节点。
+ *
+ * 交付账不保证带 nodeId，path 通常是 `nodePathOf` 产出的标题链（如「目标/节点/大纲」）。
+ * 先按完整标题路径精确匹配，再走类型后缀兜底；不能一上来就砍掉 `/大纲`——节点本身
+ * 就可能叫「大纲」，砍掉会把大纲错开成上级文档。
+ */
+function nodeByTitlePath(store: LearnStore, path: string, goalId?: string): NodeRecord | null {
+  const want = normPath(path)
+  if (!want) return null
+  const all = Object.values(store.nodes)
+  const ordered = goalId
+    ? [...all.filter((n) => n.goalId === goalId), ...all.filter((n) => n.goalId !== goalId)]
+    : all
+  let suffixMatch: { node: NodeRecord; full: string } | null = null
+  for (const node of ordered) {
+    if (!node.goalId) continue
+    const full = normPath(nodePathOf(store, node.goalId, node.id))
+    if (full === want) return node
+    // 交付账可能省略目标根与中间层（如「大纲/第0阶段/…」）；按标题路径后缀兜底
+    if (full.endsWith('/' + want) && (!suffixMatch || full.length < suffixMatch.full.length)) {
+      suffixMatch = { node, full }
+    }
+  }
+  return suffixMatch?.node ?? null
+}
+
+/**
+ * 把一条交付账还原成可打开的 chip payload。
+ *
+ * 副栏与页签两条路共用这一份映射：有聊天副栏时点开进副栏，没有副栏宿主
+ * （例如独立文档工作区）仍按原来的页签 / 本地文件打开器走。
+ */
+export function deliveryChipOf(file: DeliveryFile, fallbackGoalId?: string): ChipPayload | null {
+  const p = file.path.replace(/\\/g, '/').trim()
+  if (!p) return null
+  const goalId = file.goalId || fallbackGoalId
+
+  // 超级文档：交付账里存的是实验 uuid，按 uuid 反查宿主节点与标题
+  const superDoc = superDocOf(p)
+  if (superDoc) {
+    const store = liveLearnStore()
+    const host = store ? getParent(store, superDoc.id) : undefined
+    if (!store || !host) return null
+    return {
+      type: 'super',
+      nodeId: host.id,
+      name: superDoc.title,
+      goalId: superDoc.goalId || goalId,
+    }
+  }
+
+  // 1. 磁盘绝对路径：副栏读文件；没有副栏时仍交本地文件打开器
+  const isAbs = /^[a-zA-Z]:[/\\]|^[/\\]{2}|^\//.test(p)
+  if (isAbs) {
+    return { type: 'local', path: p, title: file.note || p.split('/').pop() }
+  }
+
+  // 2. 数据树节点：交付账里常只记标题链（不带 nodeId），先按真实节点解析，
+  //    这样「大纲」不会被当成类型后缀砍掉，超级文档也能找到宿主。
+  const store = liveLearnStore()
+  const node = store ? nodeByTitlePath(store, p, goalId) : null
+  if (node) {
+    if (node.kind === 'doc') return { type: 'doc', nodeId: node.id, path: p, goalId: node.goalId || goalId }
+    if (node.kind === 'outline') {
+      return { type: 'outline', nodeId: node.id, path: p, goalId: node.goalId || goalId }
+    }
+    if (node.kind === 'note') {
+      return {
+        type: 'note',
+        nodeId: node.id,
+        note: node.title,
+        path: p,
+        goalId: node.goalId || goalId,
+      }
+    }
+    if (node.kind === 'superdoc') {
+      const host = store ? getParent(store, node.id) : undefined
+      if (!host) return null
+      return { type: 'super', nodeId: host.id, name: node.title, goalId: node.goalId || goalId }
+    }
+    if (node.kind === 'exam') return { type: 'attempt', path: p, goalId: node.goalId || goalId }
+  }
+
+  // 3. 试卷/考试记录
+  const isExam = /\/(试卷|考试|试卷记录|作答记录)$/.test(p)
+  if (isExam) {
+    return { type: 'attempt', path: p.replace(DOC_KIND_SUFFIX, ''), goalId }
+  }
+
+  // 4. 工作区文件（代码工程、资源、配置文件等）
+  const last = p.split('/').pop() ?? ''
+  const extMatch = last.match(/\.([a-z0-9]{1,8})$/i)
+  const ext = extMatch ? extMatch[1].toLowerCase() : ''
+  const isWorkspace = /(^|\/)workspace(\/|$)/i.test(p) || (ext !== '' && ext !== 'md')
+
+  if (isWorkspace) {
+    return {
+      type: 'ws',
+      path: p,
+      goalId,
+      nodeId: file.nodeId,
+      title: file.note || last,
+    }
+  }
+
+  // 5. 普通节点文档：剥除可能由模型附加的 .md 后缀或 /教学 等类型词
+  if (file.nodeId) {
+    return { type: 'doc', nodeId: file.nodeId, path: p, goalId }
+  }
+
+  const cleanDocPath = p.replace(/\.md$/i, '').replace(DOC_KIND_SUFFIX, '').trim()
+  return { type: 'doc', path: cleanDocPath, goalId }
+}

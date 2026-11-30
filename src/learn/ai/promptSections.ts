@@ -5,19 +5,18 @@
  * 1. 将系统提示词拆解为相互独立的结构化段落（索引、标题、类别徽标、颜色主题、内容），
  *    同时将「全员/执行声部共用的基础提示词」（身份总纲、团队协作、沙箱执行约束、压缩规程）
  *    明确独立出来，供 UI 展示与独立复用。
- * 2. **这里是挂目标角色与自由对话系统提示词的唯一装配来源**：运行期的 buildFreeChatSystem /
- *    buildTeacherSystem / buildVoiceSystem 都把这里的分段按 '\n\n' 拼回去，设置页的预览
+ * 2. **这里是挂目标角色系统提示词的唯一装配来源**：运行期的 buildTeacherSystem /
+ *    buildVoiceSystem 都把这里的分段按 '\n\n' 拼回去，设置页的预览
  *    直接展示同一份分段——预览与真正发出的提示词不会再各说各话。
  * 3. role 的顺序（用户定稿）：执行基座（共同前缀 + 固定工具速查）→ 角色分工（身份、
  *    专属分工、可委派 work 能力）→ 附加提示词。role 只拿「沟通 + 调度」信息；排版、
  *    领域语法、工作流规程、领域纪律都归 work，由 `workSystem` 装配。
  */
 
-import { type AgentVoice } from '../../agent/agentProfile'
+import { AGENT_VOICES, type AgentVoice } from '../../agent/agentProfile'
 import { AGENT_COMMON_GUIDE } from './agentCommonGuide'
 import { ALL_AGENTS_COMMON_PREFIX, SHARED_AGENT_PREFIX } from './agentSharedPrefix'
 import { ROLE_TOOL_CAPABILITIES_GUIDE, workDelegationSectionFor } from './apiPromptSections'
-import { FREE_CHAT_API_SECTION, FREE_CHAT_BOUNDARY, FREE_CHAT_IDENTITY } from './freeChatCopy'
 import { ROLE_COMPACTION_GUIDE, ROLE_CHANNEL_GUIDE, ROLE_WORK_GUIDE } from './roleWorkGuide'
 import { voiceCopyOf } from './voiceCopy'
 import { promptBlock } from './promptFrames'
@@ -143,39 +142,30 @@ function roleSections(voice: AgentVoice): PromptSection[] {
  * 各声部分段构建器
  * ========================================================================= */
 
-/** 拆解 Free Chat（自由对话）的提示词分段 */
-function getFreeChatSections(opts: BuildSectionsOpts = {}): PromptSection[] {
+/** 拆解执行声部的提示词分段（导师与五位承接声部共用同一骨架） */
+function getVoiceSections(voice: AgentVoice, opts: BuildSectionsOpts = {}): PromptSection[] {
+  return numbered([...roleSections(voice), ...extraSection(`${voice}-extra`, opts)])
+}
+
+/**
+ * 外部智能体的 role 层：只保留所有 Agent 共用的执行基座，不带任何内置角色分工。
+ * 名称 / 描述 / 能力都靠 profile 与追加配置，新建后就是一张白纸。
+ */
+function externalAgentSections(agentId: string, opts: BuildSectionsOpts = {}): PromptSection[] {
+  const base = [SHARED_AGENT_PREFIX, promptBlock('tool_capabilities', ROLE_TOOL_CAPABILITIES_GUIDE)].join('\n\n')
   return numbered([
     {
-      id: 'free-base',
+      id: `${agentId}-base`,
       index: 0,
       title: '执行基座',
       badge: '基座',
       color: 'indigo',
       isCommon: true,
       pinned: true,
-      content: [ALL_AGENTS_COMMON_PREFIX, FREE_CHAT_API_SECTION].filter(Boolean).join('\n\n'),
+      content: base,
     },
-    {
-      id: 'free-role',
-      index: 0,
-      title: '角色边界',
-      badge: '角色',
-      color: 'rose',
-      content: [
-        promptBlock('identity', FREE_CHAT_IDENTITY),
-        promptBlock('boundaries', FREE_CHAT_BOUNDARY),
-      ]
-        .filter(Boolean)
-        .join('\n\n'),
-    },
-    ...extraSection('free-extra', opts),
+    ...extraSection(`${agentId}-extra`, opts),
   ])
-}
-
-/** 拆解执行声部的提示词分段（导师与五位承接声部共用同一骨架） */
-function getVoiceSections(voice: AgentVoice, opts: BuildSectionsOpts = {}): PromptSection[] {
-  return numbered([...roleSections(voice), ...extraSection(`${voice}-extra`, opts)])
 }
 
 /**
@@ -185,6 +175,12 @@ export function getAgentPromptSections(
   agentId: AgentProfileId,
   opts: BuildSectionsOpts = {},
 ): PromptSection[] {
-  if (agentId === 'free') return getFreeChatSections(opts)
+  /*
+   * 外部智能体没有角色分工：只拿全员共用的执行基座。未知 id 不再回落 tutor，
+   * 避免“新建智能体自动继承导师人设”的旧语义。
+   */
+  if (!(AGENT_VOICES as readonly string[]).includes(agentId)) {
+    return externalAgentSections(agentId, opts)
+  }
   return getVoiceSections(agentId as AgentVoice, opts)
 }

@@ -5,11 +5,10 @@
 import { WORK_BASE_GUIDE } from './workBase'
 import { WORK_ROLE_BRIEF } from './workGuide'
 import { SHARED_TYPOGRAPHY_GUIDE } from './typographyGuide'
-import { workApiPromptPartsFor } from './apiPromptSections'
+import { sharedWorkApiPrompt, workApiPromptPartsFor } from './apiPromptSections'
 import { voiceCopyOf } from './voiceCopy'
-import { FREE_CHAT_SEARCH_SECTION } from './freeChatCopy'
 import { promptBlock } from './promptFrames'
-import type { AgentProfileId } from '../../agent/agentProfile'
+import { AGENT_VOICES, type AgentProfileId, type AgentVoice } from '../../agent/agentProfile'
 
 const CONTENT_ROLES: readonly AgentProfileId[] = ['tutor', 'examiner', 'designer']
 
@@ -31,17 +30,28 @@ export const WORK_SYSTEM_SECTION_TITLES: Record<WorkSystemSectionId, string> = {
 }
 
 export function workSystemSections(role: AgentProfileId): WorkSystemSections {
-  const api = workApiPromptPartsFor(role)
-  const copy = role === 'free' ? null : voiceCopyOf(role as Exclude<AgentProfileId, 'free'>)
-  const typography = CONTENT_ROLES.includes(role) ? SHARED_TYPOGRAPHY_GUIDE : ''
-  const extraSearch = role === 'free' ? FREE_CHAT_SEARCH_SECTION.trim() : ''
+  /*
+   * 外部智能体的 work 层只有共享执行基座：没有内置 role 的领域能力、排版、语法
+   * 与工作流规程；追加能力从 profile 的 apiAdditions 和设备配置装载。
+   */
+  if (!(AGENT_VOICES as readonly string[]).includes(role)) {
+    const base = [WORK_BASE_GUIDE, promptBlock('tool_capabilities', sharedWorkApiPrompt())]
+      .filter(Boolean)
+      .join('\n\n')
+    return { base, capabilities: '' }
+  }
+
+  const voice = role as AgentVoice
+  const api = workApiPromptPartsFor(voice)
+  const copy = voiceCopyOf(voice)
+  const typography = CONTENT_ROLES.includes(voice) ? SHARED_TYPOGRAPHY_GUIDE : ''
   const base = [WORK_BASE_GUIDE, promptBlock('tool_capabilities', api.fixed)].filter(Boolean).join('\n\n')
   const capabilities = [
-    promptBlock('work_role', WORK_ROLE_BRIEF[role]),
+    promptBlock('work_role', WORK_ROLE_BRIEF[voice]),
     promptBlock('content_layout', typography),
     promptBlock('tool_capabilities', api.variable),
     promptBlock('content_syntax', copy?.syntax.join('\n\n') ?? ''),
-    promptBlock('work_discipline', [...(copy?.discipline ?? []), extraSearch].filter(Boolean).join('\n')),
+    promptBlock('work_discipline', (copy?.discipline ?? []).join('\n')),
   ]
     .filter((part) => part.trim())
     .join('\n\n')

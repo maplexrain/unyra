@@ -6,9 +6,10 @@
  */
 import { useCallback, useRef, type Dispatch, type SetStateAction } from 'react'
 import type { AgentEvent, AgentPart, Conversation } from '../../agent/types'
-import { agentNameOf, profileOf } from '../../agent/agentProfile'
+import { agentNameOf, baseVoiceOfAgent, profileOf, type AgentProfileId } from '../../agent/agentProfile'
 import { loadAgentSettings } from '../../agent/settings'
-import { findWorkflowForAgent } from '../../agent/workflow/registry'
+import { agentEntityOf } from '../../agent/entity'
+import { personalMemoryOf } from '../memory'
 import { applyEvent } from '../agent/events'
 import { createWorkManager, type WorkManager } from '../../agent/work/manager'
 import { buildPromptFileSystem } from '../ai/promptFiles'
@@ -16,9 +17,8 @@ import { conversationById } from '../v4/view'
 import { generateConversationTitle, namingSource } from '../title'
 import type { LearnStore } from '../types'
 import { conversationMessageById, inboundEnvelope, outboundEnvelope, peerOf } from '../roleWork/channels'
-import { deliverInbound, hasRoleWorkDispatcher } from '../roleWork/dispatch'
+import { deliverInbound } from '../roleWork/dispatch'
 import { roleOfConversation } from '../roleWork/roles'
-import { freeConversationById, mutateFreeConversation } from '../freeChat'
 
 export interface WorkRunSlot {
   conversationId: string
@@ -77,10 +77,17 @@ export function useAgentSession(deps: {
       let m = workManagersRef.current.get(conversationId)
       if (!m) {
         const stored = conversationById(getLatest(), conversationId)
-        const roleId = roleOfConversation(stored)
-        const roleName = agentNameOf(profileOf(loadAgentSettings(), roleId), roleId)
+        const convAgent = roleOfConversation(stored)
+        /** 外部智能体的会话 voice 仍是 tutor，但 profile / 实体 / 工作流按自己的 id */
+        const externalId = stored?.agentId
+        const roleId = baseVoiceOfAgent(externalId ?? convAgent, profileOf(loadAgentSettings(), externalId ?? convAgent))
+        const roleName = agentNameOf(
+          profileOf(loadAgentSettings(), externalId ?? convAgent),
+          externalId ?? roleId,
+        )
         m = createWorkManager({
           roleId,
+          external: !!externalId,
           roleName,
           roleConversationId: conversationId,
           goalId: stored?.goalId,
@@ -91,10 +98,19 @@ export function useAgentSession(deps: {
             const sessions = update(cur.works?.sessions ?? [])
             persist({ ...cur, works: sessions.length ? { sessions } : undefined })
           },
-          buildSystem: (role) => buildPromptFileSystem(role, 'work', loadAgentSettings().promptFiles),
+          buildSystem: (role) => {
+            const s = loadAgentSettings()
+            const entityId = (externalId ?? role) as AgentProfileId
+            return buildPromptFileSystem(entityId, 'work', s.promptFiles, profileOf(s, entityId).prompts ?? [])
+          },
           resolveWorkflow: (id) => {
             const s = loadAgentSettings()
-            return findWorkflowForAgent(roleId, id, s.profiles?.[roleId]?.workflowDefs)
+            const entity = agentEntityOf(
+              s,
+              externalId ?? roleId,
+              personalMemoryOf(getLatest(), externalId ?? roleId),
+            )
+            return entity.workflows.find((w) => w.id === id) ?? null
           },
           roleMessage: (messageId) =>
             conversationMessageById(conversationById(getLatest(), conversationId)?.messages ?? [], messageId),
@@ -160,118 +176,7 @@ export function useAgentSession(deps: {
     [getLatest, persist, workManagersRef, setWorkRuns],
   )
 
-  /**
-   * 自由聊天（自由对话）的 work 管理器：会话账本住 free-chat.json，不进 LearnStore。
-   * 交付没有可注入的 role 轮次（free 的轮由 sendFree 串行发起），因此宿主把
-   * Work 通道信封落进 channels，并追加一条 channel-message 助手消息；下一轮
-   * 自由对话重建历史时，它会被还原成一条用户侧消息，自由对话据此接活。
-   */
-  const getOrCreateFreeWorkManager = useCallback(
-    (conversationId: string): WorkManager => {
-      let m = workManagersRef.current.get(conversationId)
-      if (!m) {
-        const conv = () => freeConversationById(conversationId)
-        const roleName = agentNameOf(profileOf(loadAgentSettings(), 'free'), 'free')
-        m = createWorkManager({
-          roleId: 'free',
-          roleName,
-          roleConversationId: conversationId,
-          getWorks: () => conv()?.works?.sessions ?? [],
-          setWorks: (update) => {
-            const cur = conv()
-            if (!cur) return
-            const sessions = update(cur.works?.sessions ?? [])
-            mutateFreeConversation(conversationId, (c) => ({
-              ...c,
-              works: sessions.length ? { sessions } : undefined,
-              updatedAt: Date.now(),
-            }))
-          },
-          buildSystem: (role) => buildPromptFileSystem(role, 'work', loadAgentSettings().promptFiles),
-          resolveWorkflow: (id) => {
-            const s = loadAgentSettings()
-            return findWorkflowForAgent('free', id, s.profiles?.free?.workflowDefs)
-          },
-          roleMessage: (messageId) => conversationMessageById(conv()?.messages ?? [], messageId),
-          appendOutbound: (work, text, meta) => {
-            mutateFreeConversation(conversationId, (c) => {
-              const envelope = outboundEnvelope({
-                channel: 'work',
-                from: peerOf('agent', 'free', roleName),
-                to: peerOf('work', work.id, work.name),
-                text,
-                ...(meta.quoteMessageId ? { quoteMessageId: meta.quoteMessageId } : {}),
-                ...(meta.auto ? { auto: true } : {}),
-              })
-              return { ...c, channels: [...(c.channels ?? []), envelope].slice(-200), updatedAt: Date.now() }
-            })
-          },
-          deliverToRole: (work, text, meta) => {
-            const from = peerOf('work', work.id, work.name)
-            const to = peerOf('agent', 'free', roleName)
-            const envelope = inboundEnvelope({
-              channel: 'work',
-              from,
-              to,
-              text,
-              ...(meta.auto ? { auto: true } : {}),
-              ...(meta.delivery ? { delivery: meta.delivery } : {}),
-            })
-            // 与目标 role 同一条路径：通道落账 + 空闲立即起轮 / 运行中跳边界注入。
-            // dispatcher 尚未注册（极端初始化阶段）才走旧的「留到下一轮」兜底；
-            // 运行中返回 false 是「已排队」，不能再落一遍账。
-            if (hasRoleWorkDispatcher()) {
-              deliverInbound(
-                {
-                  conversationId,
-                  role: 'free',
-                  text,
-                  stamp: {
-                  channel: 'work',
-                  from,
-                  to,
-                  ts: envelope.ts,
-                  envelopeId: envelope.id,
-                  ...(meta.delivery ? { delivery: meta.delivery } : {}),
-                },
-                  envelopeId: envelope.id,
-                  ...(meta.delivery ? { delivery: meta.delivery } : {}),
-                },
-                envelope,
-              )
-              return
-            }
-            mutateFreeConversation(conversationId, (c) => ({
-              ...c,
-              channels: [...(c.channels ?? []), envelope].slice(-200),
-              messages: [
-                ...c.messages,
-                {
-                  id: crypto.randomUUID(),
-                  role: 'assistant',
-                  parts: [{ type: 'channel-message', channelId: envelope.id, text }],
-                  ts: Date.now(),
-                  ...(meta.delivery ? { delivery: meta.delivery } : {}),
-                },
-              ],
-              updatedAt: Date.now(),
-            }))
-          },
-          onEvent: (workId, runId, e) => {
-            setWorkRuns((prev) => workEventSlot(prev, conversationId, workId, runId, e))
-          },
-          onRunEnd: (_workId, runId) => {
-            setWorkRuns((prev) => prev.filter((r) => r.runId !== runId))
-          },
-        })
-        workManagersRef.current.set(conversationId, m)
-      }
-      return m
-    },
-    [workManagersRef, setWorkRuns],
-  )
-
-  return { persist, namingRef, nameConversation, getOrCreateWorkManager, getOrCreateFreeWorkManager }
+  return { persist, nameConversation, getOrCreateWorkManager }
 }
 
 /** 给 work 的实时事件补一条（宿主用来在页签上渲染） */

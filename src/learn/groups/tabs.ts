@@ -100,16 +100,19 @@ export function openInGroup(
   at: number,
   view?: DocView,
   goalOfNode?: (nodeId: string) => string | null,
+  activity = false,
 ): DocWorkspace {
   const id = tabKey(ref)
   const home = groupIdOfTab(docs, id)
   if (home) {
-    if (view || (ref.kind === 'local' && ref.title)) {
+    const promoteExisting = !activity && Boolean(findTab(docs, id)?.activity)
+    if (view || (ref.kind === 'local' && ref.title) || promoteExisting) {
       const updated = withGroup(docs, home, (g) => ({
         ...g,
         tabs: g.tabs.map((t) => {
           if (t.id !== id) return t
           let next = t
+          if (promoteExisting) next = { ...next, activity: undefined }
           if (view) next = { ...next, view }
           if (ref.kind === 'local' && ref.title && next.ref.kind === 'local' && next.ref.title !== ref.title) {
             next = { ...next, ref: { ...next.ref, title: ref.title } }
@@ -163,19 +166,48 @@ export function openInGroup(
     const existing = groupOf(docs, target)?.tabs.find(isBlankTab)
     if (existing) return activateIn(docs, target, existing.id)
   }
-  const newTab = makeTab(ref, at, view)
+  const newTab = { ...makeTab(ref, at, view), ...(activity ? { activity: true } : {}) }
   const next = withGroup(docs, target, (g) => {
     const baseTabs = blankYieldsTo(docs, g, ref, goalOfNode)
       ? // 空白占位让位：清掉这一格的全部占位，新页签顶上（其余页签原地不动）
         [...g.tabs.filter((t) => t.ref.kind !== 'blank'), newTab]
       : [...g.tabs, newTab]
+    // 活动页签只留一枚：新预览顶掉同格里的旧预览；普通打开不碰它
+    const kept = activity ? baseTabs.filter((t) => !t.activity || t.id === newTab.id) : baseTabs
     return {
       ...g,
-      tabs: reorderTabs(baseTabs, baseTabs.map((t) => t.id)),
+      tabs: reorderTabs(kept, kept.map((t) => t.id)),
       active: id,
     }
   })
   return settle(withDocs(next, { focus: target }))
+}
+
+/**
+ * 活动页签转正：双击页签标题、或用户与文档内容发生交互时调用。
+ * 已经是普通页签就原样返回（保持引用相等，避免无意义的重渲染）。
+ */
+export function promoteActivityTab(docs: DocWorkspace, tabId: string): DocWorkspace {
+  const tab = findTab(docs, tabId)
+  const home = groupIdOfTab(docs, tabId)
+  if (!tab?.activity || !home) return docs
+  return withGroup(docs, home, (g) => ({
+    ...g,
+    tabs: g.tabs.map((t) => (t.id === tabId ? { ...t, activity: undefined } : t)),
+  }))
+}
+
+/** 将刚打开的页签标成活动页签：同一格里的旧活动页签被顶掉（活动页签始终只有一枚） */
+export function markActivityTab(docs: DocWorkspace, tabId: string): DocWorkspace {
+  const tab = findTab(docs, tabId)
+  const home = groupIdOfTab(docs, tabId)
+  if (!tab || !home || tab.activity) return docs
+  return withGroup(docs, home, (g) => ({
+    ...g,
+    tabs: g.tabs.map((t) =>
+      t.id === tabId ? { ...t, activity: true } : t.activity ? { ...t, activity: undefined } : t,
+    ),
+  }))
 }
 
 /**

@@ -4,10 +4,9 @@ import { createRoot } from 'react-dom/client'
 import { describe, expect, it, beforeEach, vi } from 'vitest'
 import { tabKey, tabTitle, tabTrail, tabNodeId } from '../src/learn/tabs'
 import { normalizeTab } from '../src/learn/store/normalize/tabs'
-import type { AgentTabRef, LearnStore } from '../src/learn/types'
+import type { LearnStore } from '../src/learn/types'
 import type { Conversation } from '../src/agent/types'
 import { agentTabKey } from '../src/learn/agentTabs'
-import { hydrateFreeChat } from '../src/learn/freeChat'
 import { deleteConversation } from '../src/learn/v4/viewSessions'
 import { repairAgentTabsAfterDelete, useAgentTabActions } from '../src/components/learn/workspace/useAgentTabActions'
 import { AgentSlot, type AgentSlotDeps } from '../src/components/learn/workspace/AgentSlot'
@@ -21,6 +20,7 @@ import {
 } from '../src/components/learn/agent-team/conversationList'
 import { AgentRosterSidebar } from '../src/components/learn/agent-team/AgentRosterSidebar'
 import { AgentSettingsView } from '../src/components/learn/agent-team/AgentSettingsView'
+import { normalizeAgentSettings } from '../src/agent/settings'
 import type { AgentProfile } from '../src/agent/agentProfile'
 import type { AgentTeamMode } from '../src/components/learn/agent-team/conversationList'
 import {
@@ -156,9 +156,9 @@ describe('useAgentTeamHost 纯函数编排', () => {
     expect(next.activeConversationId).toBe('c1')
   })
 
-  it('syncAgentTabForConversation 对非目标会话（自由聊天）切到 free 页签', () => {
+  it('syncAgentTabForConversation 找不到会话时保持当前页签不变，不再回落到自由聊天', () => {
     const next = syncAgentTabForConversation(baseStore, 'free-conv-1')
-    expect(next.agentActiveTab).toBe('free')
+    expect(next.agentActiveTab).toBe(baseStore.agentActiveTab)
     expect(next.activeGoalId).toBe('g1')
   })
 })
@@ -340,11 +340,11 @@ describe('deleteConversation 与 repairAgentTabsAfterDelete 边界处理', () =>
     })
     expect(repaired.agentActiveTab).toBe('ga:g1:c1')
 
-    const freePreserved = repairAgentTabsAfterDelete(
+    const legacyFreeActive = repairAgentTabsAfterDelete(
       { ...store, agentActiveTab: 'free' },
       { deletedConvId: 'c2', deletedGoalId: 'g1', fallbackConvId: 'c1' },
     )
-    expect(freePreserved.agentActiveTab).toBe('free')
+    expect(legacyFreeActive.agentActiveTab).toBe('ga:g1:c1')
   })
 })
 
@@ -354,7 +354,7 @@ describe('AgentRosterSidebar 交互渲染（竖栏 / 顶部栏 / 嵌套子对话
     localStorage.clear()
   })
 
-  it('AgentRosterSidebar 渲染团队六位角色并支持切换（聊天龟已移除）', () => {
+  it('AgentRosterSidebar 渲染团队七位角色并支持切换（聊天龟已移除）', () => {
     const host = document.createElement('div')
     document.body.appendChild(host)
     const root = createRoot(host)
@@ -372,9 +372,9 @@ describe('AgentRosterSidebar 交互渲染（竖栏 / 顶部栏 / 嵌套子对话
     })
 
     const tabs = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
-    expect(tabs).toHaveLength(6)
-    // 经理龟不再默认置顶，排序按最近时间走，所以只断言六位都在、不再断言固定位次
-    for (const name of ['经理龟', '导师龟', '做题龟', '设计龟', '调研龟', '维修龟']) {
+    expect(tabs).toHaveLength(7)
+    // 经理龟不再默认置顶，排序按最近时间走，所以只断言七位都在、不再断言固定位次
+    for (const name of ['经理龟', '导师龟', '做题龟', '设计龟', '调研龟', '维修龟', '女娲龟']) {
       expect(tabs.some((tab) => tab.textContent?.includes(name))).toBe(true)
     }
     expect(host.textContent).not.toContain('聊天龟')
@@ -484,7 +484,7 @@ describe('AgentRosterSidebar 交互渲染（竖栏 / 顶部栏 / 嵌套子对话
     expect(bar?.getAttribute('data-roster-collapsed')).toBeNull()
 
     const tabs = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
-    expect(tabs).toHaveLength(6)
+    expect(tabs).toHaveLength(7)
     const dispatcherTab = tabs.find((tab) => tab.textContent?.includes('经理龟'))!
     const tutorTab = tabs.find((tab) => tab.textContent?.includes('导师龟'))!
     expect(dispatcherTab.getAttribute('aria-selected')).toBe('true')
@@ -506,7 +506,7 @@ describe('AgentRosterSidebar 交互渲染（竖栏 / 顶部栏 / 嵌套子对话
   })
 
   it('AgentRosterSidebar 不再把 work 列表挂在名册下方', () => {
-    const propsFor = (mode: 'free' | 'tutor') =>
+    const propsFor = (mode: 'tutor') =>
       createElement(AgentRosterSidebar, {
         mode,
         onSelectMode: () => {},
@@ -521,7 +521,7 @@ describe('AgentRosterSidebar 交互渲染（竖栏 / 顶部栏 / 嵌套子对话
     document.body.appendChild(host)
     const root = createRoot(host)
     act(() => {
-      root.render(propsFor('free'))
+      root.render(propsFor('tutor'))
     })
     expect(host.querySelector('[data-roster-work]')).toBeNull()
     expect(host.querySelector('[data-roster-work-list]')).toBeNull()
@@ -706,9 +706,9 @@ describe('AgentRosterSidebar 智能体设置按钮与名称覆盖', () => {
       )
     })
 
-    // 名册卡头像即设置入口：团队 6 位各一枚；历史块不再有齿轮
+    // 名册卡头像即设置入口：团队 7 位各一枚；历史块不再有齿轮
     const avatars = [...host.querySelectorAll<HTMLButtonElement>('[data-agent-avatar]')]
-    expect(avatars).toHaveLength(6)
+    expect(avatars).toHaveLength(7)
     expect(host.querySelectorAll('[data-agent-settings]')).toHaveLength(0)
     expect(host.textContent).toContain('小导师')
 
@@ -775,7 +775,15 @@ describe('AgentSettingsView 智能体独立设置页', () => {
   const buttonByText = (host: HTMLElement, text: string): HTMLButtonElement | null =>
     [...host.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === text) ?? null
 
-  it('渲染六节内容；内置名称 / 简介 / 头像只读，思考档位仍可改', () => {
+  const openTab = (host: HTMLElement, label: string): void => {
+    const btn = buttonByText(host, label)
+    expect(btn).toBeTruthy()
+    act(() => {
+      btn!.click()
+    })
+  }
+
+  it('六个 tab 可切换；内置名称 / 简介 / 头像只读，思考档位仍可改', () => {
     const host = document.createElement('div')
     document.body.appendChild(host)
     const root = createRoot(host)
@@ -792,22 +800,34 @@ describe('AgentSettingsView 智能体独立设置页', () => {
       )
     })
 
-    for (const title of ['基本信息', '提供商 · 模型', '思考强度', 'execute 开放的 api', '工作流', '系统提示词']) {
-      expect(host.textContent).toContain(title)
+    for (const label of ['信息', '模型', '记忆', 'Execute API', '工作流', '提示词']) {
+      expect(buttonByText(host, label)).toBeTruthy()
     }
-    // 系统提示词列文件项，并在下方显示运行时拼接后的预览
-    expect(host.querySelectorAll('pre')).toHaveLength(1)
-    expect(host.textContent).toContain('拼接后的提示词预览')
-    expect(host.textContent).toContain('执行基座')
-    expect(host.textContent).toContain('角色分工')
-
+    expect(host.textContent).toContain('基本信息')
     // 内置身份固定：没有名称 / 简介文本框，也没有头像选择按钮
     expect(host.querySelector('input[type="text"]')).toBeNull()
     expect(host.querySelector('textarea')).toBeNull()
     expect(host.querySelector('button[title="机器人"]')).toBeNull()
     expect(host.textContent).toContain('内置智能体的身份固定')
+    openTab(host, '模型')
+    expect(host.textContent).toContain('提供商 · 模型')
+    expect(host.textContent).toContain('思考强度')
+    openTab(host, 'Execute API')
+    expect(host.textContent).toContain('role 层')
+    expect(host.textContent).toContain('work 层')
+    openTab(host, '提示词')
+    // 系统提示词列文件项，并在下方显示运行时拼接后的预览
+    expect(host.querySelectorAll('pre')).toHaveLength(1)
+    expect(host.textContent).toContain('拼接后的提示词预览')
+    expect(host.textContent).toContain('执行基座')
+    expect(host.textContent).toContain('角色分工')
+    // 提示词页：专属提示词挂实体，公共提示词走文件库，两条入口分开
+    expect(buttonByText(host, '新建专属提示词')).toBeTruthy()
+    expect(buttonByText(host, '新建公共提示词')).toBeTruthy()
+    expect(buttonByText(host, '从公共提示词添加')).toBeTruthy()
 
     // 选思考档位仍然可改
+    openTab(host, '模型')
     const low = host.querySelector<HTMLButtonElement>('button[title="快，短问答与批注"]')!
     expect(low).toBeTruthy()
     act(() => {
@@ -821,7 +841,7 @@ describe('AgentSettingsView 智能体独立设置页', () => {
     host.remove()
   })
 
-  it('api 节是纯只读能力清单：全部恒开放、无增删入口、旧设置被无视', () => {
+  it('api 节展示固有面，并允许追加全局非固有 API', () => {
     const host = document.createElement('div')
     document.body.appendChild(host)
     const root = createRoot(host)
@@ -839,26 +859,36 @@ describe('AgentSettingsView 智能体独立设置页', () => {
       )
     })
 
-    // 固定组 / 非固定组分开列，全部恒开放；没有任何移除按钮、没有添加下拉
-    expect(host.textContent).toContain('固定 · 恒开放')
-    expect(host.textContent).toContain('固定组')
-    expect(host.textContent).toContain('非固定组')
-    expect(host.textContent).toContain('role 层不直接持有其他领域能力')
+    // 固定组 / 非固定组全部来自架构能力面；没有任何移除按钮、没有添加下拉
+    openTab(host, 'Execute API')
+    expect(host.textContent).toContain('role 层')
+    expect(host.textContent).toContain('work 层')
+    expect(host.textContent).toContain('顶层函数')
+    expect(host.textContent).toContain('api.work')
+    expect(host.textContent).toContain('api.node')
+    // 固有面没有移除按钮；追加 API 有独立入口
     expect([...host.querySelectorAll<HTMLButtonElement>('button[aria-label^="移除"]')]).toHaveLength(0)
-    expect(host.querySelector('[data-api-add]')).toBeNull()
-    // role 的固定面是 node（只读 list/get）+ tmp / web / work / chat / agent / delivery + see / ask / fetch / compact，其他领域组一律不在
-    const codeKeys = [...host.querySelectorAll('[data-api-section] code')].map((c) => c.textContent)
-    for (const key of ['api.node', 'api.tmp', 'api.web', 'api.fetch', 'api.work', 'api.chat', 'api.compact', 'api.help']) {
-      expect(codeKeys.filter((k) => k === key)).toHaveLength(1)
-    }
-    for (const key of ['api.wait', 'api.exam', 'api.classroom', 'api.browser']) {
-      expect(codeKeys.some((k) => k === key)).toBe(false)
-    }
-    // 工作层只读：固定面与按 role 派生面都直接来自架构，没有任何增删入口
-    const workLayer = host.querySelector('[data-work-layer]')
-    expect(workLayer?.textContent).toContain('工作层（work）')
-    expect(workLayer?.textContent).toContain('api.host')
-    expect([...workLayer!.querySelectorAll('button')]).toHaveLength(0)
+    expect(host.querySelector('[data-api-add]')).toBeTruthy()
+    // api 名称在前：点 api 展开方法，点方法再看签名与说明
+    const apiWork = host.querySelector<HTMLElement>('[data-api-entry="api.work"] button')
+    expect(apiWork).toBeTruthy()
+    act(() => apiWork!.click())
+    expect(host.textContent).toContain('api.work.list')
+    const method = [...host.querySelectorAll<HTMLButtonElement>('[data-api-entry="api.work"] button')].find((b) =>
+      b.textContent?.includes('api.work.status'),
+    )
+    expect(method).toBeTruthy()
+    act(() => method!.click())
+    expect(host.querySelector('[data-api-method-detail]')?.textContent).toContain('api.work.status(id)')
+    expect(host.querySelector('[data-api-method-detail]')?.textContent).toContain('签名')
+    // 切到 work 层：同一个 tab 内换成 work 的执行面
+    const workTab = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((b) =>
+      b.textContent?.includes('work 层'),
+    )
+    act(() => workTab!.click())
+    expect(host.textContent).toContain('api.task')
+    expect(host.textContent).toContain('api.host')
+    expect(host.textContent).not.toContain('api.chat')
     // 旧设置被无视：不触发任何 onChange
     expect(onChange).not.toHaveBeenCalled()
 
@@ -894,7 +924,8 @@ describe('AgentSettingsView 智能体独立设置页', () => {
       )
     })
 
-    // 内置 learning-path 与自定义定义都来自 workflowsForAgent，不是旧的 instruction workflow 列表
+    // 内置 learning-path 与自定义定义都来自全局注册表，不是旧的 instruction workflow 列表
+    openTab(host, '工作流')
     expect(host.textContent).toContain('学习路线规划')
     expect(host.textContent).toContain('课前摸底')
     expect(host.textContent).not.toContain('工作层的工作流')
@@ -909,6 +940,57 @@ describe('AgentSettingsView 智能体独立设置页', () => {
     expect(host.textContent).toContain('{{docId}}')
     expect(host.textContent).toContain('读取 {{docId}}')
     expect(host.textContent).toContain('生成 {{docId}} 的摸底题')
+
+    act(() => {
+      root.unmount()
+    })
+    host.remove()
+  })
+
+  it('工作流 tab 列当前 Agent 的内置与自定义工作流，并能删除自定义项', () => {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    const onChange = vi.fn()
+    const def = {
+      id: 'custom-brief',
+      name: '课前摸底',
+      description: '先摸底再决定讲什么',
+      params: [],
+      todoList: ['先摸底'],
+    }
+    const settings = normalizeAgentSettings({ profiles: { tutor: { workflowDefs: [def] } } })
+    act(() => {
+      root.render(
+        createElement(AgentSettingsView, {
+          agentId: 'tutor',
+          profile: { workflowDefs: [def] },
+          settings,
+          onChange,
+          onReset: () => {},
+          onClose: () => {},
+        }),
+      )
+    })
+    openTab(host, '工作流')
+    expect(host.textContent).toContain('课前摸底')
+    expect(host.textContent).not.toContain('全局注册')
+    expect(host.textContent).toContain('创建工作流')
+    const remove = [...host.querySelectorAll<HTMLButtonElement>('button[title="删除工作流"]')].find((b) =>
+      b.closest('li')?.textContent?.includes('课前摸底'),
+    )
+    expect(remove).toBeTruthy()
+    act(() => {
+      remove!.click()
+    })
+    const confirm = [...host.querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => b.textContent?.trim() === '删除',
+    )
+    expect(confirm).toBeTruthy()
+    act(() => {
+      confirm!.click()
+    })
+    expect(onChange).toHaveBeenCalledWith({ workflowDefs: undefined })
 
     act(() => {
       root.unmount()
@@ -932,6 +1014,9 @@ describe('AgentSettingsView 智能体独立设置页', () => {
           }),
         )
       })
+      const text0 = host.textContent ?? ''
+      expect(text0).toContain('基本信息')
+      openTab(host, '提示词')
       const text = host.textContent ?? ''
       const preCount = host.querySelectorAll('pre').length
       act(() => {
@@ -951,14 +1036,67 @@ describe('AgentSettingsView 智能体独立设置页', () => {
     const examiner = render({}, 'examiner')
     expect(examiner.preCount).toBe(1)
     expect(examiner.text).toContain('角色分工')
-
-    const free = render({}, 'free')
-    expect(free.preCount).toBe(1)
-    expect(free.text).toContain('执行基座')
-    expect(free.text).toContain('角色边界')
   })
 
-  it('返回对话与恢复默认两个出口', () => {
+  it('外部智能体创建即空白：信息页就地编辑，Execute API 只列固有面', () => {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    act(() => {
+      root.render(
+        createElement(AgentSettingsView, {
+          agentId: '新智能体' as AgentTeamMode,
+          profile: { external: true },
+          onChange: () => {},
+          onReset: () => {},
+          onClose: () => {},
+        }),
+      )
+    })
+    // 信息页不再有上方独立表单：名称 / 描述默认只读，铅笔进入就地编辑
+    expect(host.querySelector('input[type="text"]')).toBeNull()
+    expect(host.querySelector('textarea')).toBeNull()
+    const avatar = host.querySelector<HTMLButtonElement>('button[title="点击更换头像"]')
+    expect(avatar).toBeTruthy()
+    act(() => {
+      host.querySelector<HTMLButtonElement>('button[title="编辑名称"]')!.click()
+    })
+    expect(host.querySelector<HTMLInputElement>('input[type="text"]')).toBeTruthy()
+    act(() => {
+      host.querySelector<HTMLButtonElement>('button[title="编辑描述"]')!.click()
+    })
+    expect(host.querySelector('textarea')).toBeTruthy()
+    act(() => {
+      const textarea = host.querySelector('textarea')!
+      textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+
+    openTab(host, '工作流')
+    expect(host.textContent).toContain('当前 Agent 还没有工作流')
+    openTab(host, '提示词')
+    expect(host.textContent).toContain('执行基座')
+    expect(host.textContent).not.toContain('角色分工')
+
+    openTab(host, 'Execute API')
+    expect(host.textContent).toContain('api.work')
+    expect(host.textContent).toContain('role 面由架构固定')
+    act(() => {
+      const work = [...host.querySelectorAll<HTMLButtonElement>('button[role="tab"]')].find((b) =>
+        b.textContent?.includes('work 层'),
+      )
+      work!.click()
+    })
+    expect(host.textContent).toContain('api.host')
+    expect(host.textContent).not.toContain('api.node')
+    expect(host.textContent).toContain('不共享 role 对话')
+
+    act(() => {
+      root.unmount()
+    })
+    host.remove()
+  })
+
+  it('收起副栏与恢复默认两个出口', () => {
     const host = document.createElement('div')
     document.body.appendChild(host)
     const root = createRoot(host)
@@ -977,7 +1115,7 @@ describe('AgentSettingsView 智能体独立设置页', () => {
     })
 
     act(() => {
-      buttonByText(host, '返回对话')!.click()
+      buttonByText(host, '收起副栏')!.click()
     })
     expect(onClose).toHaveBeenCalledTimes(1)
     act(() => {
@@ -991,36 +1129,6 @@ describe('AgentSettingsView 智能体独立设置页', () => {
     host.remove()
   })
 
-  it('仅聊天：api 固定面含联网，工作流节显示通道缺失说明', () => {
-    const host = document.createElement('div')
-    document.body.appendChild(host)
-    const root = createRoot(host)
-    act(() => {
-      root.render(
-        createElement(AgentSettingsView, {
-          agentId: 'free',
-          profile: {},
-          onChange: () => {},
-          onReset: () => {},
-          onClose: () => {},
-        }),
-      )
-    })
-
-    // 仅聊天：能力面由架构固定——两行内置恒开放、没有可添加项；工作流节是通道缺失说明
-    expect(host.textContent).toContain('固定组自由对话的固定执行基座')
-    expect(host.querySelector('[data-api-add]')).toBeNull()
-    expect(host.querySelector('button[aria-label="移除 web"]')).toBeNull()
-    expect(host.textContent).toContain('自由对话没有注册工作流')
-    // 自由聊天的系统提示词也显示拼接预览；内容按 free 角色文件生成
-    expect(host.querySelector('pre')).not.toBeNull()
-    expect(host.textContent).toContain('拼接后的提示词预览')
-
-    act(() => {
-      root.unmount()
-    })
-    host.remove()
-  })
 })
 
 describe('AgentSlot 对话历史切换回归', () => {
@@ -1028,7 +1136,6 @@ describe('AgentSlot 对话历史切换回归', () => {
     ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
     localStorage.clear()
     goalConvByGoal.clear()
-    await hydrateFreeChat(null)
   })
 
   it('点导师：当前停在声部会话（经理龟）时，必须打开导师自己的会话而不是留在声部会话上', () => {
@@ -1129,7 +1236,7 @@ describe('AgentSlot 对话历史切换回归', () => {
       const agentPanes = useMemo(() => [...(agentTabs ?? [])], [agentTabs])
       const activeAgentTab = useMemo(() => {
         const tabs = agentTabs ?? []
-        return tabs.find((t) => agentTabKey(t) === store.agentActiveTab) ?? tabs[0] ?? freeTabStub
+        return tabs.find((t) => agentTabKey(t) === store.agentActiveTab) ?? tabs[0] ?? null
       }, [store.agentActiveTab, agentTabs])
 
       const deps: AgentSlotDeps = {
@@ -1146,9 +1253,6 @@ describe('AgentSlot 对话历史切换回归', () => {
           compactingConvId: null,
           subRunsAll: [],
         } as unknown as AgentSlotDeps['agent'],
-        freeChats: [],
-        currentFreeConvId: null,
-        setFreeConvId: () => {},
         onToast: () => {},
         openTab: () => {},
         effort: 'medium',
@@ -1178,7 +1282,6 @@ describe('AgentSlot 对话历史切换回归', () => {
       return createElement(AgentSlot, { deps })
     }
 
-    const freeTabStub = { kind: 'free' } as AgentTabRef
     const host = document.createElement('div')
     document.body.appendChild(host)
     const root = createRoot(host)

@@ -96,12 +96,12 @@ describe('快捷键改键后旧组合失效', () => {
     let fired = 0
     const unsubscribe = subscribeShortcut('doc.find', { down: () => (fired += 1) })
     try {
-      expect(setShortcut('agent.focus', 'Ctrl+Shift+Q').ok).toBe(true)
+      expect(setShortcut('doc.replace', 'Ctrl+Shift+Q').ok).toBe(true)
       press({ key: 'f', ctrl: true })
       expect(fired).toBe(1)
     } finally {
       unsubscribe()
-      resetShortcut('agent.focus')
+      resetShortcut('doc.replace')
     }
   })
 })

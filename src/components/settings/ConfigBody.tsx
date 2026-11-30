@@ -7,7 +7,6 @@
 import { useState } from 'react'
 import {
   AlertTriangle,
-  Check,
   CheckCircle2,
   ExternalLink,
   Loader2,
@@ -263,7 +262,7 @@ export function ConfigBody({
 
   return (
     <div className="flex flex-col gap-4">
-      {/* 头部 Hero 区域：官方 Logo、提供商名称、协议徽标、自动保存标识与快捷操作 */}
+      {/* 头部 Hero 区域：官方 Logo、提供商名称、协议徽标与快捷操作 */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-card/70 p-4 shadow-2xs">
         <div className="flex items-center gap-3.5">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-line/80 bg-paper shadow-2xs">
@@ -275,14 +274,7 @@ export function ConfigBody({
               <span className="rounded-full bg-line/60 px-2 py-0.5 text-[10.5px] font-medium text-ink-soft">
                 {t(compatLabel(protocol))}
               </span>
-              <span className="flex items-center gap-1 text-[10.5px] text-ok-deep" title={t('改动会实时自动保存')}>
-                <Check size={11} className="stroke-[2.5]" />
-                {t('已自动保存')}
-              </span>
             </div>
-            <p className="mt-0.5 line-clamp-1 text-[11.5px] text-ink-faint">
-              {t(preset?.note ?? meta.note)}
-            </p>
           </div>
         </div>
 

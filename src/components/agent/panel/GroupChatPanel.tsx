@@ -18,7 +18,7 @@ import { ArrowLeft, AtSign, Copy, MessageSquare, Paperclip, Send, Users } from '
 import type { ChannelMessage, PendingFile, PendingImage } from '../../../agent/types'
 import type { AskAnswers } from '../../../agent/tools'
 import type { VoiceSink } from '../../../lib/voice/session'
-import { AGENT_ROLE_IDS, DEFAULT_AGENT_NAME } from '../../../agent/agentProfile'
+import { AGENT_ROLE_IDS, DEFAULT_AGENT_NAME, type AgentProfileId } from '../../../agent/agentProfile'
 import { t } from '../../../i18n'
 import { displayName } from '../../../user/profile'
 import { activeUser } from '../../../user/store'
@@ -48,7 +48,7 @@ import { GroupChatTitle } from './GroupChatTitle'
 import { MentionPicker, MentionedAgentChips } from './GroupMentionMenu'
 
 export interface GroupChatAgent {
-  id: AgentTeamMode
+  id: AgentProfileId
   name: string
   /** 群消息调度 agent 判断时看到的职责一句话 */
   duty?: string
@@ -124,7 +124,7 @@ export function GroupChatPanel({
   /** 返回 false 表示发送失败（输入区保留内容）；threadId 非空时发到对应评论串；带附件时异步转存后返回 */
   onSend: (
     text: string,
-    targetIds: AgentTeamMode[],
+    targetIds: AgentProfileId[],
     threadId?: string,
     attachments?: { images?: PendingImage[]; files?: PendingFile[] },
   ) => boolean | Promise<boolean>
@@ -138,7 +138,7 @@ export function GroupChatPanel({
   onOpenFile?: (pathOrRel: string, title?: string) => void
   /** 无 @ 调度自动重试仍失败：弹出候选让用户指定接手人 */
   triageFallback?: { message: ChannelMessage; agents: GroupChatAgent[] } | null
-  onAssignTriageFallback?: (agentId: AgentTeamMode) => void
+  onAssignTriageFallback?: (agentId: AgentProfileId) => void
   onDismissTriageFallback?: () => void
   /** 输入框写作策略菜单里的「智能体设置」入口 */
   onOpenAgentSettings?: () => void
@@ -409,7 +409,7 @@ export function GroupChatPanel({
     // `@导师龟 ` 会被自己吃掉分隔符，变成一次失败的艾特。
     const body = /[ \u3000]$/.test(text) ? trimmed + ' ' : trimmed
     // 没有 @ 时不指定任何目标：交给幕后的群消息调度 agent 判断；评论串也一样。
-    const targets: AgentTeamMode[] = mentioned.length ? mentioned.map((a) => a.id) : []
+    const targets: AgentProfileId[] = mentioned.length ? mentioned.map((a) => a.id) : []
     if (!targets.length && !agents.length) {
       setError(t('当前群聊里没有可调度的 agent'))
       return
@@ -653,9 +653,9 @@ export function GroupChatPanel({
           data-message-scroll
           onWheel={onWheel}
           onScroll={onScroll}
-          className="h-full overflow-y-auto bg-transparent"
+          className="h-full overflow-y-auto"
         >
-        <div ref={contentRef} className="flex min-h-full flex-col px-4 py-4">
+        <div ref={contentRef} className="moji-chat-column flex min-h-full flex-col py-4">
         {rendered.length ? (
           <div className="flex flex-col gap-3">
             {hasOlder ? (
@@ -667,8 +667,8 @@ export function GroupChatPanel({
             {groupAgentMessages(rendered).map((group) => {
               if (group.kind === 'single') return renderMessageRow(group.message)
               const first = group.messages[0]
-              const roleId = first.from.kind === 'role' ? (first.from.id as AgentTeamMode) : undefined
-              const meta = roleId ? AGENT_ROSTER_META[roleId] : undefined
+              const roleId = first.from.kind === 'role' ? (first.from.id as AgentProfileId) : undefined
+              const meta = roleId ? AGENT_ROSTER_META[roleId as AgentTeamMode] : undefined
               const senderAgent = roleId ? agents.find((a) => a.id === roleId) : undefined
               const senderName =
                 first.from.kind === 'role'
@@ -764,7 +764,7 @@ export function GroupChatPanel({
         ) : null}
       </div>
 
-      <div className="shrink-0 px-3 pb-3">
+      <div className="moji-chat-column shrink-0 pb-3">
         {disabledReason ? (
           <div className="mb-2 rounded-lg bg-line/25 px-2.5 py-1.5 text-[11px] text-ink-faint">{disabledReason}</div>
         ) : null}

@@ -4,7 +4,7 @@
  * agent/agentProfile；这里只管「左栏怎么画」。
  */
 
-import { Compass, GraduationCap, MessageSquare, NotebookPen, Palette, Route, Wrench, type LucideIcon } from 'lucide-react'
+import { Compass, GraduationCap, NotebookPen, Palette, Route, Sparkles, Wrench, type LucideIcon } from 'lucide-react'
 import type { AgentTeamMode } from './conversationList'
 
 /** 名册副标题上的最近动态：思维 / work / 私聊消息三者按时间取最新 */
@@ -47,14 +47,6 @@ export interface AgentRosterMeta {
 
 /** 左栏顺序：调度员（任务入口） / 导师 / 四位承接 role（展示顺序，与运行时名单顺序无关） */
 export const AGENT_ROSTER_META: Record<AgentTeamMode, AgentRosterMeta> = {
-  free: {
-    blurb: '自由对话运行态（不在团队名册）',
-    emptyHint: '暂无对话历史',
-    fallbackIcon: MessageSquare,
-    avatarClass: 'bg-line/75 text-ink-strong border-line-strong/40',
-    ringClass: 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400',
-    nameClass: 'text-ink-strong',
-  },
   tutor: {
     blurb: '主讲与协调 · 角色分诊',
     emptyHint: '还没有对话：直接说需求，或从工作流发起',
@@ -103,7 +95,15 @@ export const AGENT_ROSTER_META: Record<AgentTeamMode, AgentRosterMeta> = {
     ringClass: 'bg-rose-500/15 text-rose-600 dark:text-rose-300',
     nameClass: 'text-ink-strong',
   },
+  nvwa: {
+    blurb: '造物 · 外部 agent 增删改查',
+    emptyHint: '还没有会话：告诉我想造一个什么样的智能体，或要改哪一位',
+    fallbackIcon: Sparkles,
+    avatarClass: 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-500/25',
+    ringClass: 'bg-cyan-500/15 text-cyan-600 dark:text-cyan-300',
+    nameClass: 'text-ink-strong',
+  },
 }
 
-/** 左栏的展示顺序（导师 / 调度员 / 四位承接 role；自由对话不在团队名册） */
-export const AGENT_ROSTER_ORDER: readonly AgentTeamMode[] = ['tutor', 'dispatcher', 'examiner', 'designer', 'researcher', 'fixer']
+/** 左栏的展示顺序（导师 / 调度员 / 五位承接 role；自由对话不在团队名册） */
+export const AGENT_ROSTER_ORDER: readonly AgentTeamMode[] = ['tutor', 'dispatcher', 'examiner', 'designer', 'researcher', 'fixer', 'nvwa']

@@ -4,9 +4,17 @@
  * 龟龟图片画 <img>（imgSize/imgClassName 定尺寸与圆角），图标头像画 lucide 图标。
  */
 
-import { createElement } from 'react'
+import { createElement, useEffect, useState } from 'react'
 import type { LucideIcon } from 'lucide-react'
+import { readUserImage } from '../../../lib/storage'
 import { agentAvatarIcon, agentAvatarImage } from './agentAvatars'
+
+/** 外部智能体的头像存在用户数据目录里，读出来是 data URL；同一条路径只读一次 */
+const USER_AVATAR_CACHE = new Map<string, string | null>()
+
+function isUserAvatarPath(value: string | undefined): value is string {
+  return !!value && value.startsWith('agents/')
+}
 
 export function AgentAvatarGlyph({
   avatarId,
@@ -27,7 +35,32 @@ export function AgentAvatarGlyph({
   /** 图标的透传样式 */
   iconClassName?: string
 }) {
-  const src = agentAvatarImage(avatarId)
+  const [userSrc, setUserSrc] = useState<string | null>(() =>
+    isUserAvatarPath(avatarId) ? (USER_AVATAR_CACHE.get(avatarId) ?? null) : null,
+  )
+
+  useEffect(() => {
+    if (!isUserAvatarPath(avatarId)) {
+      setUserSrc(null)
+      return
+    }
+    const cached = USER_AVATAR_CACHE.get(avatarId)
+    if (cached !== undefined) {
+      setUserSrc(cached)
+      return
+    }
+    let alive = true
+    void readUserImage(avatarId).then((url) => {
+      if (!alive) return
+      USER_AVATAR_CACHE.set(avatarId, url)
+      setUserSrc(url)
+    })
+    return () => {
+      alive = false
+    }
+  }, [avatarId])
+
+  const src = agentAvatarImage(avatarId) ?? userSrc
   if (src) {
     const px = imgSize ?? size
     return (

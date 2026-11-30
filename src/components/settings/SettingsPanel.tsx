@@ -7,7 +7,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowLeft, Check } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 import {
   allProviderBaseUrls,
   isConfigured,
@@ -291,7 +291,7 @@ export default function SettingsPanel({
   const globalModelName = gp ? draft.global.model || modelsOf(gp)[0] || '' : ''
 
   return (
-    <div className="flex h-full min-h-0 w-full min-w-0 bg-paper">
+    <div className="settings-flat flex h-full min-h-0 w-full min-w-0 bg-paper">
       <nav className="flex w-[196px] shrink-0 flex-col gap-1 border-r border-line bg-paper-deep px-3 py-3.5 overflow-y-auto select-none">
         {sectionSwitch ? <div className="mb-1.5 shrink-0">{sectionSwitch}</div> : null}
         {tabs.map((tb) => (
@@ -452,10 +452,6 @@ export default function SettingsPanel({
                 {t('默认：')}{gp ? labelOf(gp) : t('未创建')} · {globalModelName || t('未选模型')} ·{' '}
                 {t(REASONING_LABEL[draft.global.effort])}
               </p>
-              <span className="flex shrink-0 items-center gap-1 text-[11px] text-ok-deep">
-                <Check size={11} className="stroke-[2.5]" />
-                {t('改动已自动保存')}
-              </span>
             </div>
           </div>
         ) : tab === 'appearance' ? (

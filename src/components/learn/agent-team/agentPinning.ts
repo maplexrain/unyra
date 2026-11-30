@@ -1,13 +1,14 @@
 /**
- * 智能体置顶管理与按最近回复时间排序逻辑（agentPinning）
+ * 智能体置顶管理与固定顺序（agentPinning）
  *
  * 核心规则：
  * 1. 不预设默认置顶：任何声部（包括经理龟）都只在用户手动置顶后进入置顶区。
- * 2. 用户可自由置顶 / 取消置顶所有声部。
+ * 2. 用户可自由置顶 / 取消置顶所有声部（含外部智能体）。
  * 3. 排序策略：
  *    - 置顶项始终在非置顶项之前；
- *    - 置顶区内部与非置顶区内部，均按【最近回复/更新时间戳降序】排列（最近活跃在前）；
- *    - 时间戳相同（或均为 0）时，按系统默认顺序稳定兜底。
+ *    - 其余不再看消息时间，按固定顺序：内置声部按 AGENT_ROSTER_ORDER，
+ *      外部智能体排在内置之后、保持创建顺序；
+ *    - 因此外部智能体只要不置顶，就永远在内置声部之下。
  */
 
 import { AGENT_ROSTER_ORDER } from './agentRoster'
@@ -33,7 +34,8 @@ export function loadPinnedAgents(): Set<AgentTeamMode> {
       const arr = JSON.parse(raw) as string[]
       if (Array.isArray(arr)) {
         for (const item of arr) {
-          if (AGENT_ROSTER_ORDER.includes(item as AgentTeamMode)) {
+          // 外部智能体的 id 不在内置名单里，但同样允许置顶；只排除空串
+          if (typeof item === 'string' && item.trim()) {
             set.add(item as AgentTeamMode)
           }
         }
@@ -71,16 +73,17 @@ export function toggleAgentPin(
 }
 
 /**
- * 对声部名册按【置顶优先 + 最近回复时间降序】进行排序
+ * 对声部名册按【置顶优先 + 固定顺序】排序。
  *
- * @param agentIds 待排序声部列表
+ * 不再读取任何消息时间：内置声部按 AGENT_ROSTER_ORDER，外部智能体保持传入顺序
+ * （名册侧已按 createdAt 排好），且未置顶的外部永远排在内置之后。
+ *
+ * @param items 待排序声部列表（内置在前、外部按创建顺序在后）
  * @param pinnedSet 当前置顶声部集合
- * @param getTimeOf 获取该声部最近回复时间戳的回调函数
  */
-export function sortAgentsByPinAndTime<T extends { id: AgentTeamMode }>(
+export function sortAgentsByPinAndOrder<T extends { id: AgentTeamMode }>(
   items: T[],
   pinnedSet: Set<AgentTeamMode>,
-  getTimeOf: (id: AgentTeamMode) => number,
 ): T[] {
   return [...items].sort((a, b) => {
     const pinA = pinnedSet.has(a.id)
@@ -90,16 +93,15 @@ export function sortAgentsByPinAndTime<T extends { id: AgentTeamMode }>(
     if (pinA && !pinB) return -1
     if (!pinA && pinB) return 1
 
-    // 2. 同在置顶区或同在非置顶区：按最近回复时间降序排列
-    const timeA = getTimeOf(a.id) || 0
-    const timeB = getTimeOf(b.id) || 0
-    if (timeB !== timeA) {
-      return timeB - timeA
-    }
-
-    // 3. 时间相同时，按系统默认顺序稳定排列
+    // 2. 同区内部固定顺序：内置先于外部，内置按注册表顺序
     const idxA = AGENT_ROSTER_ORDER.indexOf(a.id)
     const idxB = AGENT_ROSTER_ORDER.indexOf(b.id)
-    return idxA - idxB
+    const builtinA = idxA >= 0
+    const builtinB = idxB >= 0
+    if (builtinA !== builtinB) return builtinA ? -1 : 1
+    if (builtinA) return idxA - idxB
+
+    // 3. 外部智能体之间保持传入顺序（稳定排序，创建早的在上）
+    return 0
   })
 }

@@ -8,7 +8,8 @@
  *
  * 为什么是 800：一行太长，眼睛回行要横扫；太短则频繁换行，读起来碎。800 配
  * 15.81px 的正文（见下面 .note-preview 的 --doc-scale）一行约 47 个汉字，
- * 是长文里舒服的一档；再宽就该分双栏了，那是另一件事。
+ * 是长文里舒服的一档；再宽就该分双栏了，那是另一件事。这也是**阅读列的最小宽度**：
+ * 见 `.doc-measure.doc-reader`，窗口不够宽时宁可横向滚动，也不把正文压到 800 以下。
  *
  * **这个数是与导师之间的约定**：正文可能内嵌 HTML + Tailwind 工具类（见
  * lib/docTailwind），导师排版时要按「内容宽度 745px」下尺寸——800 减掉预览的
@@ -38,18 +39,42 @@
   transition: none !important;
 }
 
-/* 纯净阅读模式下内容宽度可拖拽调节，并在满宽溢出滚动容器内居中 */
-:root[data-zen='true'] .doc-measure {
+/* 内容宽度可拖拽调节：第一次拖过之后由 --zen-width 接管宽度（上限是容器 100% - 400px） */
+:root[data-doc-resized='true'] .doc-measure {
   width: var(--zen-width, 100%) !important;
   max-width: calc(100% - 400px) !important;
   margin-inline: auto !important;
 }
 
-/* 非纯净模式也支持拖拽：第一次拖过之后由 --zen-width 接管宽度（上限同样是容器 100% - 400px） */
-:root[data-doc-resized='true'] .doc-measure {
-  width: var(--zen-width, 100%) !important;
-  max-width: calc(100% - 400px) !important;
-  margin-inline: auto !important;
+/*
+ * 教学文档阅读列：最小宽度 800 且压过 max-width。
+ * 容器不够 1200 时 max-width 会算出 <800，但 CSS 规范里 min-width 恒赢，
+ * 所以正文列仍保 800，由外层滚动容器横向滚动，不再被压窄。
+ */
+.doc-measure.doc-reader {
+  min-width: 800px;
+}
+
+/* 阅读区自己当容器：窄于 1020 时不看窗口，只看这块正文区实际拿到多少宽度 */
+.doc-reader-scroll {
+  container-type: inline-size;
+  container-name: doc-reader;
+}
+
+/*
+ * 阅读容器 < 1020px：文档满宽，取消 800 下限与「容器 100% - 400」上限；
+ * 已拖过的 --zen-width 也一并作废，并隐藏两侧拖拽手柄——此时没有可调的宽度。
+ */
+@container doc-reader (max-width: 1019.98px) {
+  .doc-reader-scroll .doc-measure.doc-reader {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    margin-inline: 0 !important;
+  }
+  .zen-resize-handle {
+    display: none !important;
+  }
 }
 
 /* ---------- 预览排版 ---------- */

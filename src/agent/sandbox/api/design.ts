@@ -90,6 +90,8 @@ export function installDesign(
 
     const slots = Array.isArray(o.slots) ? (o.slots as DocumentComponentDef['slots']) : undefined
     const attrs = Array.isArray(o.attrs) ? (o.attrs as DocumentComponentDef['attrs']) : undefined
+    const markdown = Array.isArray(o.markdown) ? o.markdown.map(String) : undefined
+    const math = Array.isArray(o.math) ? o.math.map(String) : undefined
     const source = typeof o.source === 'string' ? o.source : undefined
 
     return registerDocumentComponent({
@@ -101,6 +103,8 @@ export function installDesign(
       example,
       slots,
       attrs,
+      markdown,
+      math,
       source,
     })
   }
@@ -124,6 +128,8 @@ export function installDesign(
     if (typeof o.category === 'string') patch.category = o.category as DocumentComponentDef['category']
     if (Array.isArray(o.slots)) patch.slots = o.slots as DocumentComponentDef['slots']
     if (Array.isArray(o.attrs)) patch.attrs = o.attrs as DocumentComponentDef['attrs']
+    if (Array.isArray(o.markdown)) patch.markdown = o.markdown.map(String)
+    if (Array.isArray(o.math)) patch.math = o.math.map(String)
 
     return updateDocumentComponent(id, patch)
   }

@@ -11,10 +11,10 @@ import { useEffect, useRef, useState } from 'react'
 import type { AgentTabRef } from '../../../learn/types'
 
 export function useGroupDefaultOpen(
-  activeAgentTab: AgentTabRef,
+  activeAgentTab: AgentTabRef | null,
   activeAgentTabId: string | null,
 ): [boolean, (open: boolean) => void] {
-  const [groupOpen, setGroupOpen] = useState(() => activeAgentTab.kind !== 'work')
+  const [groupOpen, setGroupOpen] = useState(() => activeAgentTab?.kind !== 'work')
   const lastAgentTabIdRef = useRef(activeAgentTabId)
   useEffect(() => {
     if (lastAgentTabIdRef.current === activeAgentTabId) return

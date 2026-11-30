@@ -3,7 +3,7 @@
  *
  * 入口有两个：
  * - 顶栏按钮派发 `moji:toggle-explorer`；
- * - `Alt+1`（capture 阶段接，避免被输入框 / Vim 命令先吞）。
+ * - 快捷键 `view.explorer`（默认 Alt+R，设置 → 输入里可改键）。
  *
  * 浮窗本身自由拖动，尺寸和位置由 FloatingResourceExplorer 持久化。
  * 进退场都由 CSS 关键帧完成，方向是「离窗口中心最近的那一侧」；收起动画结束后才从 DOM 摘掉。
@@ -11,6 +11,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { LearnStore } from '../../../learn/types'
 import type { TabRef } from '../../../learn/types'
+import { useShortcut } from '../../../lib/useShortcut'
+import { renameGoalInStore } from '../../../learn/v4/goalOps'
 import FloatingResourceExplorer from './FloatingResourceExplorer'
 
 export const TOGGLE_EXPLORER_EVENT = 'moji:toggle-explorer'
@@ -21,20 +23,36 @@ const CLOSE_MS = 220
 export interface GlobalResourceExplorerProps {
   store: LearnStore
   onOpenTab: (ref: TabRef) => void
+  /** 活动页签（预览）入口；不给就退回普通打开 */
+  onPreviewTab?: (ref: TabRef) => void
   onNewGoal: () => void
+  /** 学习目标右键菜单：重命名落盘后把新 store 交回宿主 */
+  onStoreChange?: (store: LearnStore) => void
+  /** 学习目标右键菜单：删除由上层走确认流 */
+  onDeleteGoal?: (goalId: string) => void
   onToast?: (msg: string) => void
 }
 
 export default function GlobalResourceExplorer({
   store,
   onOpenTab,
+  onPreviewTab,
   onNewGoal,
+  onStoreChange,
+  onDeleteGoal,
   onToast,
 }: GlobalResourceExplorerProps) {
   const [open, setOpen] = useState(false)
   const [closing, setClosing] = useState(false)
   const hideTimer = useRef<number | null>(null)
   const toggleRef = useRef<() => void>(() => {})
+
+  // 目标行内重命名：store 落盘与 toast 都在这里收口，宿主只负责把新 store 接回去
+  const renameGoal = useCallback((goalId: string, title: string) => {
+    const r = renameGoalInStore(store, goalId, title)
+    if (r.ok) onStoreChange?.(r.store)
+    else onToast?.(r.error)
+  }, [store, onStoreChange, onToast])
 
   const clearHide = useCallback(() => {
     if (hideTimer.current !== null) {
@@ -73,20 +91,14 @@ export default function GlobalResourceExplorer({
     toggleRef.current = toggle
   }, [toggle])
 
+  // 全局快捷键统一走 lib/shortcuts 注册表：默认 Alt+R，用户可在「设置 → 输入」改键
+  useShortcut('view.explorer', { down: () => toggleRef.current() })
+
   useEffect(() => {
     const onToggle = () => toggleRef.current()
-    const onKey = (e: KeyboardEvent) => {
-      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
-      if (e.code !== 'Digit1' && e.key !== '1') return
-      e.preventDefault()
-      e.stopPropagation()
-      toggleRef.current()
-    }
     window.addEventListener(TOGGLE_EXPLORER_EVENT, onToggle)
-    window.addEventListener('keydown', onKey, true)
     return () => {
       window.removeEventListener(TOGGLE_EXPLORER_EVENT, onToggle)
-      window.removeEventListener('keydown', onKey, true)
       clearHide()
     }
   }, [clearHide])
@@ -99,8 +111,11 @@ export default function GlobalResourceExplorer({
       onCollapse={close}
       onClose={close}
       onNewGoal={onNewGoal}
+      onRenameGoal={renameGoal}
+      onDeleteGoal={onDeleteGoal}
       onOpenGoal={(gid) => onOpenTab({ kind: 'agentTeam', goalId: gid })}
       onOpenTab={onOpenTab}
+      onPreviewTab={onPreviewTab}
       onToast={onToast}
     />
   )

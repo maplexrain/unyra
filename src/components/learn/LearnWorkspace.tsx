@@ -66,7 +66,6 @@ import {
   type DocLayout,
 } from '../../learn/groups'
 import { isAlwaysPinnedRef, isTabPinned, reorderTabs, tabKey, tabTitle, tabTrail, fileNameOf as localFileNameOf } from '../../learn/tabs'
-import { setZenActive } from '../../learn/zen'
 import type { BrowserDeps } from '../../learn/web/browserOps'
 import { webviewOf } from '../../learn/web/webviewRegistry'
 import {
@@ -82,13 +81,11 @@ import {
   visibleAgentTabs,
   withAgentTabs,
 } from '../../learn/agentTabs'
-import type { AgentTabRef } from '../../learn/types'
 import { attemptBrief, examAttempted, examTotalPoints } from '../../learn/exam'
 import { useExamBridge } from '../../learn/useExamBridge'
 import { makeConversation, nodeDocRel } from '../../learn/store'
 import { loadAgentSettings, subscribeAgentSettings } from '../../agent/settings'
 import { subscribeDrops } from '../../agent/contextDebug'
-import { freeConversationById, getFreeConversations, subscribeFreeChat } from '../../learn/freeChat'
 import ExportDialog from './ExportDialog'
 import FloatWindow from '../FloatWindow'
 import { usePresence } from '../../lib/presence'
@@ -136,7 +133,6 @@ import { DocPane } from './workspace/DocPane'
 import { ToolsDock } from './workspace/docks'
 import ScreenshotModal from '../tools/ScreenshotModal'
 import { Topbar } from './workspace/chrome'
-import { useZenMode } from './workspace/useZenMode'
 import { useAgentTeamHost } from './workspace/useAgentTeamHost'
 import { useDocSaveFlow } from './workspace/useDocSaveFlow'
 import { useExportFlow } from './workspace/useExportFlow'
@@ -162,16 +158,13 @@ import { useDeleteFlows } from './workspace/useDeleteFlows'
 import { DeleteConfirms } from './workspace/DeleteConfirms'
 import type { ExamActions, NodeDocActions } from './explorer/types'
 import type { AgentSlotDeps } from './workspace/AgentSlot'
-import { sortConversationsByTimeDesc } from './agent-team/conversationList'
 import { useHostWiring } from './workspace/useHostWiring'
-import { FixSideLayout } from './workspace/FixSideLayout'
 import { renderGroupBody } from './workspace/GroupBody'
 import { useTabOpening } from './workspace/useTabOpening'
 import { useStructOverlay } from './workspace/useStructOverlay'
 import { useChipOpening } from './workspace/useChipOpening'
 import { useMouseNavTabs } from './workspace/useMouseNavTabs'
 import { useWorkspaceShortcuts } from './workspace/useWorkspaceShortcuts'
-import { toggleFixSideCollapse } from './workspace/agentSlotTabs'
 import { nextDefaultGoalTitle } from './workspace/goalNaming'
 import { t } from '../../i18n'
 
@@ -344,19 +337,6 @@ export default function LearnWorkspace({
    * （见 retargetNode），但反过来点导师页签不动文档区。两条线在 retargetNode 汇合。
    */
   const agentTabs = useMemo(() => store.agentTabs ?? [], [store.agentTabs])
-  /*
-   * 仅聊天模式：会话存在 users/{uid}/free-chat.json（learn/freeChat），按对话时间降序排列，
-   * 选中/新建时记在 freeConvId，丢失或初始为空时自动落到最近活跃的一段。
-   */
-  const freeChats = useSyncExternalStore(subscribeFreeChat, getFreeConversations)
-  const sortedFreeChats = useMemo(() => sortConversationsByTimeDesc(freeChats), [freeChats])
-  const [freeConvId, setFreeConvId] = useState<string | null>(null)
-  const currentFreeConvId =
-    freeConvId && freeConversationById(freeConvId) ? freeConvId : (sortedFreeChats[0]?.id ?? null)
-  const freeTabRef = useMemo<AgentTabRef>(
-    () => ({ kind: 'free', conversationId: currentFreeConvId }),
-    [currentFreeConvId],
-  )
   const goalOfConversation = useCallback(
     (id: string) => conversationById(store, id)?.goalId ?? null,
     [store],
@@ -368,19 +348,17 @@ export default function LearnWorkspace({
   /**
    * 面板常挂的列表：**所有**页签（不按目标过滤），切走再切回时保留输入草稿与滚动位置。
    */
-  const agentPanes = useMemo(() => [freeTabRef, ...agentTabs], [freeTabRef, agentTabs])
+  const agentPanes = useMemo(() => agentTabs, [agentTabs])
   const activeAgentTab = useMemo(() => {
-    if (store.agentActiveTab === 'free') return freeTabRef
     const hit = goalAgentTabs.find((t) => agentTabKey(t) === store.agentActiveTab)
     if (hit) return hit
     /*
      * 记着的激活项不在这个目标名下（切了目标、或它是别家目标下的 work）：
      * 落到本目标这一枚——role 是跟着目标走的，切了目标却还对着上一个目标的 role 说话最危险。
-     * 本目标一枚都没有时也必须回到固定聊天：固定聊天是 Agent 栏的底座，不能因为目标 role
-     * 被关闭或旧的 activeAgentTab 失效而让整块 Agent 区消失。
+     * 本目标一枚都没有时不强行造一个假页签；AgentSlot 会落回群聊 / 目标选择空态。
      */
-    return goalAgentTabs.find((t) => t.kind === 'goal') ?? freeTabRef
-  }, [goalAgentTabs, store.agentActiveTab, freeTabRef])
+    return goalAgentTabs.find((t) => t.kind === 'goal') ?? null
+  }, [goalAgentTabs, store.agentActiveTab])
   const activeAgentTabId = activeAgentTab ? agentTabKey(activeAgentTab) : null
   /**
    * 激活页签解析出的面板视图：目标级页签 → 那个目标当前展示的会话 + 落点节点；
@@ -388,16 +366,6 @@ export default function LearnWorkspace({
    */
   const agentView = useMemo(() => {
     if (!activeAgentTab) return null
-    if (activeAgentTab.kind === 'free') {
-      // 固定聊天没有目标/节点/work：这里只给出会话 id（agentTabProps 的 free 分支自己解析）
-      return {
-        tab: activeAgentTab,
-        goalId: null as string | null,
-        nodeId: null as string | null,
-        conversationId: activeAgentTab.conversationId,
-        workId: null as string | null,
-      }
-    }
     if (activeAgentTab.kind === 'work') {
       const conv = conversationById(store, activeAgentTab.conversationId)
       return {
@@ -567,86 +535,10 @@ export default function LearnWorkspace({
   void settingsEpoch
 
   /*
-   * 纯净阅读模式（Zen Mode）状态与进出动画计时器：整体在 useZenMode（workspace/）。
+   * 顶栏中段的页签槽：聚焦格把自己的 TabBar portal 进顶栏那片空白。
+   * 槽元素由 Topbar 的 ref 回调交上来；null 时聚焦格退回页签栏自己的位置。
    */
-  const { pure, pureMoving, setPure } = useZenMode()
-
-  /**
-   * 切换纯净阅读：**F11、Esc、文档区悬浮组那颗按钮**走的是同一个动作。
-   *
-   * 「有没有打开的页签」是进入的门槛（需求里那句「如果当前有打开的 tab」）：
-   * 一页都没有时收掉全部外壳，屏幕上只剩一句「没有打开的文档」——那不是阅读模式，是空房间，
-   * 所以那一刻只给一句提示，什么也不收。退出不看这个条件：已经在里面了，随时都得能出来。
-   *
-   * 退出还有一个入口是 Esc（见下面那个 effect）；进的时候顺带把窄屏抽屉合上，
-   * 并把「怎么退出去」当场说一遍——收到只剩正文之后，屏幕上唯一说得清这件事的就是那颗按钮。
-   */
-  const toggleZen = () => {
-    if (pure) {
-      setPure(false)
-      return
-    }
-    if (!tabs.length) {
-      onToast(t('纯净阅读要先打开一份文档'))
-      return
-    }
-    setSidebarOpen(false)
-    setPure(true)
-    onToast(t('纯净阅读：F11 或 Esc 退出'))
-  }
-
-  /**
-   * Esc 退出纯净阅读。
-   *
-   * 只在这一模式里挂监听，而且**让给别人先走**：
-   * - 弹窗开着（.modal-scrim）或右键菜单开着（role=menu）时，Esc 是它们的关闭键，别抢；
-   * - 已经被别处处理过（defaultPrevented，例如查找条的 Esc）的那一下，也不算「要退出」。
-   * 回调走 ref：宿主每次渲染都换一个新闭包，直接写进依赖会每次重挂监听，
-   * 而摘挂之间落下的那一次按键就丢了（同 lib/useEscape 的说明）。
-   */
-  const exitZen = useRef<() => void>(() => {})
-  useEffect(() => {
-    exitZen.current = () => setPure(false)
-  })
-  useEffect(() => {
-    if (!pure) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return
-      if (document.querySelector('.modal-scrim, [role="menu"]')) return
-      exitZen.current()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [pure])
-
-  /**
-   * 页签全关掉之后自动退出纯净阅读。
-   *
-   * Ctrl+W 在纯净阅读里照样能用（那颗 × 是看不见了，快捷键还在），关掉最后一页之后
-   * 屏幕上就只剩一片空白了——那时候还留在纯净阅读里，用户连「怎么回去」都找不到线索。
-   */
-  useEffect(() => {
-    if (pure && !tabs.length) setPure(false)
-  }, [pure, tabs.length, setPure])
-
-  /** 纯净阅读（Zen mode）：同步全局属性与宽度 CSS 变量 */
-  useEffect(() => {
-    setZenActive(pure)
-    if (pure) {
-      let initW = 1000
-      try {
-        const saved = localStorage.getItem('moji:zen-width')
-        if (saved) {
-          const n = parseInt(saved, 10)
-          if (Number.isFinite(n) && n >= 480 && n <= 2400) initW = n
-        }
-      } catch {}
-      document.documentElement.style.setProperty('--zen-width', `${initW}px`)
-    }
-    return () => {
-      setZenActive(false)
-    }
-  }, [pure])
+  const [topTabsSlot, setTopTabsSlot] = useState<HTMLDivElement | null>(null)
 
   // 现取一次设置：判断能否用 AI，并把当前提供商名字带进提示文案
   const aiSettings = loadAiSettings()
@@ -1251,7 +1143,7 @@ export default function LearnWorkspace({
       const ex = getNodeOfKind(st, examId, 'exam'); const host = ex ? getParent(st, ex.id) : undefined
       agent.runWorkflow('exam-grade', {
         nodeId: host?.id,
-        params: { target: host?.id ?? '', examId, attemptId }, voice: 'dispatcher',
+        params: { target: host?.id ?? '', examId, attemptId },
       })
     },
   })
@@ -1267,9 +1159,6 @@ export default function LearnWorkspace({
     openTab,
     activateTab,
     agent,
-    pure,
-    setPure,
-    onSyncFreeConvId: setFreeConvId,
   })
 
 
@@ -1283,14 +1172,7 @@ export default function LearnWorkspace({
   const { ringing: scheduleRinging, complete: completeScheduleItem, snooze: snoozeScheduleItem } =
     useScheduleReminder({ getLatest, set })
 
-  /*
-   * 纯净阅读里顶栏是收起的（h-0 + invisible）：日程到点时如果还缩着，用户只听得见铃声、
-   * 看不见是哪一件事。响铃优先——先退出纯净阅读，让顶栏的呼吸与弹层真的出现在眼前。
-   */
-  useEffect(() => {
-    if (scheduleRinging && pure) setPure(false)
-  }, [scheduleRinging, pure, setPure])
-
+  /* 日程到点提醒：顶栏呼吸 + 弹层。 */
   const {
     newExam, requestGrading, startSuperLab, startOutline,
     startPrereqOutline, startGenerateClassroom,
@@ -1430,6 +1312,7 @@ export default function LearnWorkspace({
     setPendingNoteDelete,
     pendingSuperDelete,
     setPendingSuperDelete,
+    requestRemoveNode,
     commitRemoveExam,
     commitRemoveNode,
   } = useDeleteFlows({ getLatest, set, onToast, pushUndo, goalSubtreeSize, fixAgentTabsAfter })
@@ -1509,11 +1392,6 @@ export default function LearnWorkspace({
     openExport,
     getLatest,
     closeTab,
-    pure,
-    toggleFixSide: () => {
-      toggleFixSideCollapse(getLatest, set)
-    },
-    toggleZen,
     isWeb,
     focusWebAddress,
     openWebTab,
@@ -1521,8 +1399,8 @@ export default function LearnWorkspace({
 
   // 全局 Vim 冒号命令调度（支持非编辑页面执行 :tabo, :q, :tabnew, :agent, :edit, :browser, :fullscreen, :open 以及划词专属 :mark, :comment, :know, :study, :ask 等）
   useVimGlobalTabOps({
-    getLatest, set, closeTab, openBlankTab, toggleSide: toggleAgentTeam, expandSide: expandAgentTeam, setPure,
-    isPure: () => pure, togglePure: toggleZen, openWebTab, setTabView, openTab,
+    getLatest, set, closeTab, openBlankTab, toggleSide: toggleAgentTeam, expandSide: expandAgentTeam,
+    openWebTab, setTabView, openTab,
     openExam: exam.openExam, openExamCopy, newExam, openWsFile, openLocalFile,
     activateTab, onToast,
     onUnderstand: understandConcept,
@@ -1564,9 +1442,6 @@ export default function LearnWorkspace({
     getLatest,
     set,
     agent,
-    freeChats,
-    currentFreeConvId,
-    setFreeConvId,
     onToast,
     openTab,
     effort,
@@ -1709,8 +1584,7 @@ export default function LearnWorkspace({
       onSelectUser, onCreateUser, onUpdateUser, onDeleteUser, onSignOut,
       tabOwners, shownTabIds, residentPanes, activeGoalId, activeTab,
       docView, docSource, docPending, unsavedIds, tabTrails, webMeta, patchWebMeta,
-      outlineFocus, handleOutlineFocusHandled, pure, pureMoving, toggleZen,
-      findMode, findTick, setFindMode, docSaving, docSaveError, localSaved, localTicks,
+      outlineFocus, handleOutlineFocusHandled, findMode, findTick, setFindMode, docSaving, docSaveError, localSaved, localTicks,
       editDocSource, stageLocalDraft, stageNewFileDraft, saveDocNow, closeTab,
       setTabView, rememberScroll, docScale, editorScale, activateTab, reorderTabList,
       toggleTabPin, onTabDragMove, onTabDrop, tabDrag, tabDocPayload, openChipInGroup,
@@ -1722,34 +1596,17 @@ export default function LearnWorkspace({
       openContextTrace, workflowRows, runWorkflowRow, removeWorkflowRow, requestGenerateDoc,
       getNoteActions, agent, agentSlotDeps, updateStructure, explorerDocs, explorerExams,
       canvasChannel, runSuperMethod, docBox, groupHosts, stripHosts, examTabTitle,
+      topTabsSlot,
   }
 
   return (
     <div className="print-flat flex h-full overflow-hidden">
       <div className="print-flat flex min-w-0 flex-1 flex-col">
         {/*
-          顶栏：纯净阅读时收起来（高度补间到 0，顶栏自己从下往上被裁掉）。
-
-          高度写在**外面这一层**、而不是给 Topbar 加一个开关：顶栏自己是 h-14 的
-          flex 行，它不必知道自己此刻露着多少。裁溢出只在收起与补间期间加——
-          平时必须放开，顶栏里的账号菜单、模型菜单都是向下探出去的（见 Topbar 顶上那段
-          z-index 的说明），裁了它们就只剩半个。
-
-          z-30 跟着顶栏一起搬上来：顶栏是层叠上下文，里面的下拉菜单与弹窗靠它压在正文与侧栏分割按钮之上。
+          顶栏固定 56px，不再有收起态。z-30 让顶栏成为层叠上下文：里面的下拉菜单与弹窗
+          才能压在正文与侧栏分割按钮之上（见 Topbar 顶上那段 z-index 的说明）。
         */}
-        <div
-          className={
-            'no-print relative z-30 shrink-0 transition-[height,opacity,visibility] duration-300 ease-out ' +
-            // 裁溢出只在收起与补间那一段：平时必须放开——顶栏里的账号菜单、模型菜单
-            // 都是向下探出去的（见 Topbar 顶上那段 z-index 的说明），裁了它们就只剩半个。
-            // 用 overflow-clip 而不是 hidden：hidden 会生成一个滚动容器，焦点落到里面
-            // 那些按钮上时它会被滚走（同 NoteDialog 里的取舍）。
-            (pure || pureMoving ? 'overflow-clip ' : '') +
-            // invisible 与高度一起走：高度 0 只是看不见，里面那几十颗按钮还在 Tab 序列里；
-            // visibility 参与补间时是「到末尾才真的切过去」，所以它是等收完了才失效的
-            (pure ? 'h-0 opacity-0 invisible' : 'h-14 opacity-100')
-          }
-        >
+        <div className="no-print relative z-30 h-10 shrink-0">
           <Topbar
             user={user}
             onOpenUser={() => (onOpenUserProp ? onOpenUserProp() : openTab({ kind: 'user' }))}
@@ -1776,16 +1633,12 @@ export default function LearnWorkspace({
             onToggleExplorer={() => window.dispatchEvent(new Event(TOGGLE_EXPLORER_EVENT))}
             hasActiveGoal={Boolean(activeGoalId)}
             onToggleTopology={toggleStructOverlay}
+            onTabsSlot={setTopTabsSlot}
           />
         </div>
 
-        {/* 主工作区：docs.layout 页签树 + 可选固定外侧对照栏（`:fixside`，独立于页签之外） */}
-        <FixSideLayout
-          docsSlot={renderLayout(docs.layout)}
-          portalCtx={{ groupId: docs.focus, ...groupSharedCtx }}
-          pure={pure}
-          pureMoving={pureMoving}
-        />
+        {/* 主工作区：docs.layout 页签树 */}
+        {renderLayout(docs.layout)}
       </div>
 
       {/*
@@ -1934,8 +1787,9 @@ export default function LearnWorkspace({
           onToast={onToast}
         />
       )}
-      {/* 全局浮动资源管理器：不占布局，顶栏按钮与 Alt+1 开关 */}
-      <GlobalResourceExplorer store={store} onOpenTab={openTab} onNewGoal={startCreatingGoal} onToast={onToast} />
+      {/* 全局浮动资源管理器：不占布局，顶栏三条杠按钮与 Alt+R 开关 */}
+      <GlobalResourceExplorer store={store} onOpenTab={openTab} onPreviewTab={(ref) => openTab(ref, undefined, { activity: true })}
+        onNewGoal={startCreatingGoal} onDeleteGoal={requestRemoveNode} onStoreChange={set} onToast={onToast} />
       {isDraggingFile && (
         <div className="pointer-events-none fixed inset-0 z-[100] flex flex-col items-center justify-center bg-paper/85 backdrop-blur-sm border-2 border-dashed border-seal/60 m-4 rounded-2xl shadow-2xl transition-all">
           <div className="flex flex-col items-center gap-3 p-8 rounded-xl bg-card border border-line-strong shadow-xl">

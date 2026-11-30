@@ -7,7 +7,7 @@
  * - 被 @ 的 role 会同时收到一条 `channel:'group'` 的入站流水，进它自己的**同一段 mind**；
  * - 群里发起的任务，后续跨 role 委派也必须走群通道并 @ 目标（见 role 提示词）。
  *
- * 本地存储范式与 freeChat 一致：整份读写、尾随防抖、useSyncExternalStore 订阅。
+ * 本地存储范式：整份读写、尾随防抖、useSyncExternalStore 订阅。
  */
 import { readJson, userRel, writeJson } from '../lib/storage'
 import { settingsUid } from '../lib/userSettings'

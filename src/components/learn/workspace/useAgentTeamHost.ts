@@ -10,7 +10,6 @@
 import { useCallback, useEffect, useRef } from 'react'
 import type { LearnStore, TabRef } from '../../../learn/types'
 import { conversationById, resolveDisplayedConversation } from '../../../learn/v4/view'
-import { freeConversationById } from '../../../learn/freeChat'
 import { upsertAgentTab, withAgentTabs } from '../../../learn/agentTabs'
 import { findTab, focusedTab } from '../../../learn/groups'
 import type { useAgent } from '../../../learn/useAgent'
@@ -45,17 +44,12 @@ export function isAgentTeamVisible(store: LearnStore, goalId?: string | null): b
 }
 
 /**
- * 将 agentActiveTab 同步到指定会话：
- * - 若为目标会话：自动补全并激活对应 goal 页签；仅当属于当前激活目标时同步 activeConversationId，
- *   不强行切换 activeGoalId 以免打断文档区上下文；
- * - 若非目标会话（自由聊天等）：切到固定聊天页签 'free'。
+ * 将 agentActiveTab 同步到指定会话：目标会话会补齐并激活对应 goal 页签；
+ * 找不到会话时不动页签，也不再回落到已删除的自由对话。
  */
 export function syncAgentTabForConversation(store: LearnStore, convId: string): LearnStore {
   const conv = conversationById(store, convId)
-  if (!conv) {
-    if (store.agentActiveTab === 'free') return store
-    return withAgentTabs(store, store.agentTabs ?? [], 'free')
-  }
+  if (!conv) return store
   const { tabs, active } = upsertAgentTab(
     store.agentTabs ?? [],
     store.agentActiveTab ?? null,
@@ -75,9 +69,6 @@ export interface AgentTeamHostDeps {
   openTab: (ref: TabRef) => void
   activateTab: (tabId: string) => void
   agent: AgentApi
-  pure: boolean
-  setPure: (on: boolean) => void
-  onSyncFreeConvId?: (convId: string) => void
 }
 
 export function useAgentTeamHost({
@@ -86,9 +77,6 @@ export function useAgentTeamHost({
   openTab,
   activateTab,
   agent,
-  pure,
-  setPure,
-  onSyncFreeConvId,
 }: AgentTeamHostDeps) {
   const lastNonTeamTabRef = useRef<string | null>(null)
   const focusTimerRef = useRef<number | null>(null)
@@ -132,14 +120,10 @@ export function useAgentTeamHost({
       }
 
       if (opts?.conversationId) {
-        if (!conversationById(s, opts.conversationId) && freeConversationById(opts.conversationId)) {
-          onSyncFreeConvId?.(opts.conversationId)
-        }
         const synced = syncAgentTabForConversation(s, opts.conversationId)
         if (synced !== s) set(synced)
       } else if (
         s.activeGoalId &&
-        s.agentActiveTab !== 'free' &&
         !(s.agentTabs ?? []).some((t) => t.kind === 'goal' && t.goalId === s.activeGoalId)
       ) {
         const convId = resolveDisplayedConversation(s, s.activeGoalId) ?? null
@@ -157,7 +141,7 @@ export function useAgentTeamHost({
         scheduleFocusInput()
       }
     },
-    [getLatest, set, openTab, scheduleFocusInput, onSyncFreeConvId],
+    [getLatest, set, openTab, scheduleFocusInput],
   )
 
   const toggleAgentTeam = useCallback(() => {
@@ -179,7 +163,7 @@ export function useAgentTeamHost({
     openAgentTeam({ focusInput: true })
   }, [openAgentTeam])
 
-  // 监听 api.ask 结构化表单：有新提问到来时退出纯净阅读、对齐会话并确保页签可见
+  // 监听 api.ask 结构化表单：有新提问到来时对齐会话并确保页签可见
   useEffect(() => {
     const currentEntries = Object.entries(agent.pendingAskByConv).filter(([, ask]) => Boolean(ask))
     const currentIds = new Set(currentEntries.map(([, ask]) => ask.id))
@@ -189,12 +173,8 @@ export function useAgentTeamHost({
     if (newlyAdded.length === 0) return
 
     const [convId] = newlyAdded[newlyAdded.length - 1]
-    if (pure) setPure(false)
 
     const s = getLatest()
-    if (!conversationById(s, convId) && freeConversationById(convId)) {
-      onSyncFreeConvId?.(convId)
-    }
     const synced = syncAgentTabForConversation(s, convId)
     if (synced !== s) set(synced)
 
@@ -202,7 +182,7 @@ export function useAgentTeamHost({
     if (!isAgentTeamVisible(getLatest(), targetGoalId)) {
       openTab(resolveTeamTabRef(getLatest(), convId))
     }
-  }, [agent.pendingAskByConv, pure, setPure, getLatest, set, openTab, onSyncFreeConvId])
+  }, [agent.pendingAskByConv, getLatest, set, openTab])
 
   return {
     openAgentTeam,

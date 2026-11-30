@@ -8,7 +8,7 @@
  */
 
 import { useMemo, useRef, useState, type ReactNode } from 'react'
-import { Check, Compass, FilePlus, FolderOpen, FolderTree, Globe, History, Network, Sparkles, Star } from 'lucide-react'
+import { Check, Compass, FilePlus, FolderOpen, Globe, History, Menu, Network, Sparkles, Star } from 'lucide-react'
 import type { FavoriteItem, FavoriteRef, KnowledgeNode, LearnStore } from '../../../learn/types'
 import { favoriteKey } from '../../../learn/favorites'
 import type { RecentOpen } from '../../../learn/recents'
@@ -52,6 +52,7 @@ export function Topbar({
   onToggleExplorer,
   onToggleTopology,
   hasActiveGoal,
+  onTabsSlot,
 }: {
   /** 日程入口（若单独传入） */
   schedule?: ReactNode
@@ -59,12 +60,14 @@ export function Topbar({
   tools?: ReactNode
   /** 有日程正在响：顶栏整体渐变呼吸（样式见 styles/workspace.css 的 .moji-schedule-glow） */
   scheduleRinging?: boolean
-  /** 顶栏资源管理器按钮：开 / 关全局浮动窗（Alt+1 同一个动作） */
+  /** 顶栏资源管理器按钮：开 / 关全局浮动窗（Alt+R 同一个动作，见 lib/shortcuts） */
   onToggleExplorer?: () => void
   /** 顶栏拓扑图按钮：开 / 关节点宇宙浮层（与双击 Ctrl 同一个动作） */
   onToggleTopology?: () => void
   /** 当前是否真的有激活目标：没有目标时不显示拓扑图入口 */
   hasActiveGoal?: boolean
+  /** 顶栏中段的页签栏挂载点：聚焦格把自己的页签栏 portal 到这里（空白区就是页签栏） */
+  onTabsSlot?: (el: HTMLDivElement | null) => void
   user: User | null
   onOpenUser: () => void
   onSignOut: () => void
@@ -96,7 +99,7 @@ export function Topbar({
       */}
       <div
         className={
-          'app-drag no-print relative isolate z-20 flex h-14 shrink-0 items-center gap-2 border-b border-line bg-gradient-to-b from-card/90 to-paper/70 px-3 ' +
+          'app-drag no-print relative isolate z-20 flex h-10 shrink-0 items-center gap-2 bg-gradient-to-b from-card/90 to-paper/70 px-2.5 ' +
           (isElectron() && isMac() ? 'pl-[76px]' : '')
         }
       >
@@ -107,44 +110,56 @@ export function Topbar({
         pointer-events-none 保证它不吃任何点击——它是光，不是控件。
       */}
       {scheduleRinging && <div aria-hidden="true" className="moji-schedule-glow pointer-events-none absolute inset-0 -z-10" />}
-      {/* 左侧：应用身份 + 资源管理器 + 拓扑图。顶栏不再显示目标标题——
-          目标由资源管理器 / 页签栏表达，多一行标题只是重复占位。 */}
-      <div className="flex min-w-0 items-center gap-2">
-        <div className="flex shrink-0 items-center gap-2 rounded-lg px-1.5 py-1">
-          <Logo size={21} />
-          <span className="text-[13.5px] font-semibold tracking-wide text-ink-strong">{t('归一')}</span>
-          <span className="hidden text-[9.5px] font-medium tracking-[0.16em] text-ink-faint sm:inline">UNYRA</span>
+      {/* 三大块：左侧 300px 身份区（logo 与按钮组各靠一端）/ 中段弹性页签 / 右侧按内容收缩 */}
+      <div className="flex w-[300px] shrink-0 items-center justify-between gap-2">
+        <div className="flex shrink-0 items-center gap-1.5 rounded-lg px-1 py-0.5">
+          <Logo size={20} />
+          <span className="text-[13px] font-semibold tracking-wide text-ink-strong">{t('归一')}</span>
+          <span className="hidden text-[9px] font-medium tracking-[0.14em] text-ink-faint sm:inline">UNYRA</span>
         </div>
-        {onToggleExplorer && (
-          <button
-            type="button"
-            title={t('资源管理器（Alt+1）')}
-            aria-label={t('资源管理器')}
-            onClick={onToggleExplorer}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-ink-soft transition-all hover:bg-line/60 hover:text-ink"
-          >
-            <FolderTree size={15} />
-          </button>
-        )}
-        {hasActiveGoal && onToggleTopology && (
-          <button
-            type="button"
-            title={t('拓扑图（双击 Ctrl）')}
-            aria-label={t('拓扑图')}
-            onClick={onToggleTopology}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-ink-soft transition-all hover:bg-line/60 hover:text-ink"
-          >
-            <Network size={15} />
-          </button>
-        )}
+        <div className="flex shrink-0 items-center gap-1">
+          {onToggleExplorer && (
+            <button
+              type="button"
+              title={t('资源管理器（Alt+R）')}
+              aria-label={t('资源管理器')}
+              onClick={onToggleExplorer}
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-ink-soft transition-all hover:bg-line/60 hover:text-ink"
+            >
+              <Menu size={15} />
+            </button>
+          )}
+          {hasActiveGoal && onToggleTopology && (
+            <button
+              type="button"
+              title={t('拓扑图（双击 Ctrl）')}
+              aria-label={t('拓扑图')}
+              onClick={onToggleTopology}
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-ink-soft transition-all hover:bg-line/60 hover:text-ink"
+            >
+              <Network size={14} />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* 顶栏不再画面包屑：当前位置由页签标题表达，顶栏只留应用入口与全局入口 */}
 
+      {/* 中段弹性分配给页签栏：聚焦格的页签条 portal 进来（见 workspace/GroupBody），
+          分屏时顶栏始终只画当前焦点格的那一条 */}
+      <div
+        ref={onTabsSlot}
+        // 顶栏整条是 app-drag（拖窗口），而页签本体是 role="tab" 的 div：
+        // 全局 no-drag 兜底只认 button/a/input/role=button，不认 role=tab，
+        // 所以这一片必须自己声明 no-drag，否则按下页签会被当成拖窗口。
+        // items-stretch：页签栏要占满顶栏的 40px。
+        className="topbar-tabs no-drag flex min-w-0 flex-1 items-stretch self-stretch"
+      />
+
       {/* 右侧只留账号与窗口控制：保存状态、「新建目标」与「新页签」都不在顶栏——
           数据本就是实时保存的；新建目标与知识节点栏右上角那颗按钮是同一件事；
           新页签搬去了它真正长出来的地方（文档区页签栏最后一枚页签后面，见 TabBar 的 onNewTab） */}
-      <div className="ml-auto flex shrink-0 items-center gap-1.5">
+      <div className="flex shrink-0 items-center gap-1">
         {/* 更新入口：只有新版本**下载完成**之后它才存在，见 components/update/UpdateButton */}
         <UpdateButton onOpenUpdate={onOpenUpdate} />
         {/* 工具入口：已整合截图、日程与计算器 */}

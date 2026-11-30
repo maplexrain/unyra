@@ -52,7 +52,7 @@ export {
   splitSpecOf,
 } from './groups/layout'
 
-export { groupOf, setSizes, settle, withDocs, withGroup } from './groups/core'
+export { ensureSettingsTab, groupOf, setSizes, settle, withDocs, withGroup } from './groups/core'
 
 export {
   findTab,
@@ -72,12 +72,14 @@ export {
   ensureAnchorOutlines,
   isAnchorOutline,
   landingAfter,
+  markActivityTab,
   moveTab,
   openAnchorOutline,
   openGroupedDoc,
   openInGroup,
   openOutlineTab,
   patchTab,
+  promoteActivityTab,
   retargetTabRef,
   reorderIn,
   splitWith,
@@ -110,22 +112,3 @@ export type { TabOwners } from './groups/goals'
 export { closeGoalTabGroupStore } from './groups/goalTabGroupOps'
 
 export { ensureGoalAgentTeamTab, goalAgentTeamRef, outlineGroupForGoal, syncGoalAgentTeamTabs } from './groups/goalAgentTeam'
-
-export {
-  DEFAULT_FIX_SIDE_WIDTH,
-  DEFAULT_SIDE_RATIO,
-  MAX_FIX_SIDE_WIDTH,
-  MAX_SIDE_RATIO,
-  MIN_FIX_SIDE_WIDTH,
-  MIN_SIDE_RATIO,
-  clampFixSideWidth,
-  clampSideRatio,
-  findFixSideTargetTab,
-  findSideTargetTab,
-  normalizeFixSideState,
-  pruneStaleSidePortals,
-  resolveFixSideTabForGoal,
-  setTabSidePortalRatio,
-  toggleSwapTabSidePortal,
-  withTabSidePortal,
-} from './groups/sidePortal'

@@ -40,7 +40,7 @@ const KEY_ALIAS: Record<string, string> = {
   right: 'ArrowRight',
 }
 
-/** 显示用的短名（按键浮层与设置面板都读它） */
+/** 显示用的短名（设置面板与提示都读它） */
 const KEY_LABEL: Record<string, string> = {
   Space: '空格',
   Escape: 'Esc',

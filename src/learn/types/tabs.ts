@@ -153,9 +153,6 @@ export type TabRef =
 /**
  * agent 栏的页签指向什么（见 learn/agentTabs 与 components/agent/AgentTabStrip）。
  *
- * 固定聊天：栏上最左侧那枚**常驻页签**——纯聊天（无系统提示词、无工具、没有人格），
- * 不可关闭与拖拽，不落 store（界面在页签列表前合成置左）；会话住在
- * users/{uid}/free-chat.json（learn/freeChat），conversationId 记当前展示的那一段。
  * 目标级 role：一个目标一枚页签——上下文按目标隔离（graph/conversations），页签里
  * 可以在目标的几段对话之间切换（conversationId 记的是**当前展示**的那一段，
  * 为 null 表示还没有会话，激活时现场建）。
@@ -163,7 +160,6 @@ export type TabRef =
  * conversationId + workId 都要存——work 的渲染数据住在它所属的那段 role 对话上。
  */
 export type AgentTabRef =
-  | { kind: 'free'; conversationId: string | null }
   | { kind: 'goal'; goalId: string; conversationId: string | null }
   | { kind: 'work'; conversationId: string; workId: string }
 
@@ -216,34 +212,6 @@ export interface WebTabMeta {
  * id 由 tabKey(ref) 算出（见 learn/tabs），因此「同一个目标」在列表里只可能出现一次——
  * 重复打开只是把它激活，不会多出一个页签。
  */
-/**
- * 页签内内置双栏对照传送通道（Vim :side 命令）：
- * 在当前页签内并排切出另一枚已打开页签的实时视图，不拆分 Tab 组，也不额外生成页签栏。
- */
-export interface TabSidePortal {
-  /** 被传送的目标页签 id（LearnTab.id），目标原页签保持原位不受影响 */
-  targetTabId: string
-  /** 左栏宽度占比（0.2 ~ 0.8，默认 0.5） */
-  ratio?: number
-  /** 是否对调左右位置（false = 原页面在左、传送页面在右；true = 传送页面在左、原页面在右） */
-  swapped?: boolean
-}
-
-/**
- * Vim `:fixside` 固定外侧对照栏状态：
- * 独立于页签布局树之外（位于原右侧 AgentPanel 宿主位置），不随切换页签或分屏组变化而消失。
- */
-export interface FixSideState {
-  /** 被传送到固定外侧栏展示的页签 id（LearnTab.id） */
-  targetTabId: string
-  /** 外侧栏宽度（px，300 ~ 960，默认 540） */
-  width?: number
-  /** 是否停靠在主工作区左侧（false = 默认右侧；true = 双击分割线对调到左侧） */
-  left?: boolean
-  /** 是否临时收起 */
-  collapsed?: boolean
-}
-
 export interface LearnTab {
   /** 稳定 key（tabKey 的结果），页签列表与激活态都按它比对 */
   id: string
@@ -255,11 +223,14 @@ export interface LearnTab {
    * 两种模式**，左侧按钮组切换），在 a.md 上切到阅读，不该让 b.md 也跟着变。
    */
   view?: DocView
+  /**
+   * 活动页签（预览页签）：资源管理器单击打开、还没被用户确认留下的页签。
+   * 新活动页签会顶掉同格里的旧活动页签；双击页签标题，或在文档里发生交互后转正。
+   */
+  activity?: boolean
   createdAt: number
   /** 是否固定标签页：固定tab永远显示在最前面，不受tab栏滚动和非直接关闭影响 */
   pinned?: boolean
-  /** Vim :side 并排传送对照配置，随 state.json 持久化 */
-  side?: TabSidePortal
 }
 
 /**

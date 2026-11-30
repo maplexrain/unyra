@@ -32,7 +32,7 @@ export default function NoticeButton({ onOpen }: Props) {
       type="button"
       title={unread > 0 ? t('公告：有 {0} 条没看过', unread) : t('公告')}
       onClick={onOpen}
-      className="relative flex h-8 w-8 items-center justify-center rounded-lg text-ink-soft transition-all hover:bg-line/60 hover:text-ink"
+      className="relative flex h-7 w-7 items-center justify-center rounded-md text-ink-soft transition-all hover:bg-line/60 hover:text-ink"
     >
       <Megaphone size={15} />
       {unread > 0 && (

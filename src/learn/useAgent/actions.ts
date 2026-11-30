@@ -20,6 +20,7 @@ import { resolveRoleConversation, roleConversationId, roleOfConversation, ensure
 import { findWorkflow, renderWorkflowInstruction, workflowModules, workflowPrep } from '../workflows'
 import { appendGroupMessage } from '../groupChat'
 import { groupPeer, inboundEnvelope, peerOf, userPeer } from '../roleWork/channels'
+import { resolveWorkflowDispatch } from '../roleWork/workflowDispatch'
 import { native } from '../../lib/native'
 import { MIN_ACTIVE_MESSAGES, activeMessages } from '../compact'
 import { t } from '../../i18n'
@@ -144,6 +145,9 @@ export function useAgentActions(deps: {
    *
    * 触发前的响铃**只有带 prep 的才做**（见 workflowPrep）；主栏不再由这里切——
    * agent 栏页签化之后，「眼前看的是哪位导师」由用户自己决定。
+   *
+   * 外部触发统一交给工作流分发器（learn/roleWork/workflowDispatch）按认领关系分派；
+   * 调度员只调度，不做任何工作流执行。
    */
   const runWorkflow = useCallback(
     (
@@ -158,9 +162,9 @@ export function useAgentActions(deps: {
         /** 显式目标：节点刚创建、hook 状态还没跟上时用 */
         target?: AgentRunTarget
         /**
-         * 分诊给哪位 role 跑（角色阵容的分工）：**外部工作流统一经群聊进入**，默认 @经理龟，
-         * 由它用 chat.send / work 递归派给对应 role；显式 target 的内部续跑才留在私聊。
-         * compact 不给 voice：压缩是当前会话的维护操作，也不经调度员。
+         * 兼容旧调用方的 role 提示；**外部工作流不再用它决定承接者**——统一由
+         * `resolveWorkflowDispatch` 按全局注册表认领关系分派。显式 target 的内部续跑才留在私聊。
+         * compact 不给 voice：压缩是当前会话的维护操作，也不经分发器。
          */
         voice?: AgentVoice
         /** 附带的图片附件 */
@@ -183,7 +187,8 @@ export function useAgentActions(deps: {
           (s.goals.find((g) => g.id === targetGoalId)?.rootNodeId || getAllNodes(s).find((n) => n.goalId === targetGoalId)?.id || null)
 
         if (targetGoalId && opts?.voice && opts.voice !== 'tutor') {
-          // 系统侧分诊（工作流统一经调度员路由）：落调度员的会话，由它委托给对应声部
+          // 旧调用方指定了 role：先落它的会话作为 base target；外部触发随后会被
+          // 工作流分发器覆盖成真正认领这条工作流的 Agent。
           //（没有就给确定性 id，首轮启动落库，见 learn/roleWork/roles）
           target = {
             goalId: targetGoalId,
@@ -225,18 +230,27 @@ export function useAgentActions(deps: {
       const instruction = renderWorkflowInstruction(found.instruction, opts?.params)
       /*
        * 外部入口（新目标 / 出卷 / 阅卷 / 开讲 / 超级实验室 / 联网调研 / 释义 / 大纲导读…）
-       * 默认从群聊进入：先落一条 `@目标龟` 的群流水，再把同一件事以隐藏工作流指令投给目标 role。
+       * 统一走工作流分发器：先查全局注册表的认领者，再落一条 `@认领者` 的群流水，
+       * 并把同一件事以隐藏工作流指令投给该 role。
        * 群消息是用户可见的任务票；隐藏指令保留模块 / 参数 / 兜底，目标 role 的回复因为
-       * recent inbound = group 会回到群里，经理龟再按群聊递归派给其他兄弟。
+       * recent inbound = group 会回到群里。调度员只调度，不再承接执行。
        *
        * 内部续跑（wfDrain / 手动压缩）带显式 target，或属于 compact 维护轮，
        * 走私聊闭环，不能在用户没要求时凭空往群里塞消息；外部触发但带固定 target 的入口
        * （自动开讲、报错修复）用 opts.viaGroup 显式要求进群——绝不直接写目标 role 的 mind 或走私聊。
        */
-      const groupVoice = opts?.voice ?? 'dispatcher'
-      const viaGroup =
-        found.id !== 'compact' &&
-        (opts?.viaGroup ?? !opts?.target)
+      const external = found.id !== 'compact' && (opts?.viaGroup ?? !opts?.target)
+      /*
+       * 工作流分发器：外部触发不按调用方传的 voice 走，而是统一查全局注册表的认领关系。
+       * 认领者就是承接者；未注册 / 无人认领就明确拒绝，绝不把活落回调度员自己执行。
+       */
+      const dispatched = external ? resolveWorkflowDispatch(found.id) : null
+      if (external && !dispatched) {
+        onNoticeRef.current?.(t('工作流「{0}」没有注册或无人认领，无法分派', found.name))
+        return
+      }
+      const groupVoice = dispatched?.agentId ?? opts?.voice ?? 'dispatcher'
+      const viaGroup = external
       if (viaGroup) {
         const latest = getLatest()
         const ensured = ensureRoleConversation(latest, groupVoice, baseTarget.goalId)
@@ -251,7 +265,15 @@ export function useAgentActions(deps: {
         const from = userPeer()
         const now = Date.now()
         const label = found.name
-        const body = `@${roleName} 【外部工作流 · ${label}】已触发，请处理。`
+        const body = `@${roleName} 【外部工作流 · ${label}】已由分发器派给你，请处理。`
+        const params = opts?.params ?? {}
+        const paramLines = Object.entries(params).map(([key, value]) => {
+          const text = String(value)
+          return `- ${key}: ${text.length > 500 ? text.slice(0, 500) + `…（省略 ${text.length - 500} 字符）` : text}`
+        })
+        const detail = paramLines.length
+          ? `${instruction}\n\n### 启动参数\n\n${paramLines.join('\n')}`
+          : instruction
         const groupMessage = inboundEnvelope({
           channel: 'group',
           from,
@@ -260,7 +282,7 @@ export function useAgentActions(deps: {
           ts: now,
           cc: [rolePeer],
           goalId: groupTarget.goalId,
-          extra: { title: `工作流指令 · ${label}`, text: instruction },
+          extra: { title: `工作流指令 · ${label}`, text: detail },
         })
         appendGroupMessage(groupMessage)
         // 群聊入站信封落进目标 role 的通道：chat.send 的「从哪来回哪去」与兜底都读最近入站。
@@ -275,7 +297,7 @@ export function useAgentActions(deps: {
             id: groupMessage.id,
             cc: [rolePeer],
             goalId: groupTarget.goalId,
-            extra: { title: `工作流指令 · ${label}`, text: instruction },
+            extra: { title: `工作流指令 · ${label}`, text: detail },
           })
           set({
             ...getLatest(),
@@ -356,7 +378,7 @@ export function useAgentActions(deps: {
             goalId: conv.goalId,
             nodeId: goal?.rootNodeId || null,
             conversationId: id,
-            // store 里的会话不会是 free（仅聊天另存 freeChat）；类型面收窄见 roleOfConversation 的说明
+            // 类型面收窄见 roleOfConversation 的说明
             voice: roleOfConversation(conv) as AgentVoice,
           },
         })

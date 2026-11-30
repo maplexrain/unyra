@@ -34,6 +34,10 @@ export interface ComponentNode {
 export interface ComponentRenderCtx {
   escape: (text: string) => string
   renderInline?: (text: string) => string
+  /** 当前组件声明为 Markdown 的字段名（属性名 / 插槽名 / 正文别名）；未声明的文本一律按纯文本处理 */
+  markdown?: ReadonlySet<string>
+  /** 当前组件声明为数学公式的字段名；与 Markdown 分开，避免 LaTeX 下划线被当成强调 */
+  math?: ReadonlySet<string>
 }
 
 export const COMPONENT_LANG = 'component'

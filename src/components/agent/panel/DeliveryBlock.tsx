@@ -16,10 +16,12 @@ import { FilePenLine, FilePlus2, FileX2, Link2, PackageCheck } from 'lucide-reac
 import { hasDelivery, type DeliveryAction, type DeliveryFile, type DeliveryRecord } from '../../../agent/delivery'
 import { openChipRef } from '../../../lib/docChip'
 import { openWebLink } from '../../../lib/externalLink'
-import { getNodeOfKind, getParent } from '../../../learn/v4/selectors'
+import { getNodeOfKind } from '../../../learn/v4/selectors'
 import { liveLearnStore } from '../../../learn/store/live'
 import { t, useLocale } from '../../../i18n'
 import { renderInline } from '../../../lib/markdown'
+import { useChatSideOpeners } from './chatSideContext'
+import { deliveryChipOf } from './deliveryChip'
 
 /** 行首的小图标：一眼分清新增 / 修改 / 删除 */
 function ActionIcon({ action }: { action: DeliveryAction }) {
@@ -73,76 +75,20 @@ function hostOf(url: string): string {
  * 4. 普通节点文档（如「微积分/极限」或「鹈鹕骑自行车 · 3D 动画工程」）：
  *    - 走 openChipRef({ type: 'doc' }) 打开节点的教学文档。
  */
-const DOC_KIND_SUFFIX = /\/(教学|讲义|笔记|大纲|试卷|考试|试卷记录|作答记录)$/
 
+/** 没有副栏时的旧打开路径：文件仍交本地打开器，其余走进页签 opener。 */
 function openDelivered(
   file: DeliveryFile,
   fallbackGoalId?: string,
   onOpenFile?: (pathOrRel: string, title?: string) => void,
 ) {
-  const p = file.path.replace(/\\/g, '/').trim()
-  if (!p) return
-  const goalId = file.goalId || fallbackGoalId
-
-  /*
-    超级文档：交付账里存的是实验 uuid（见 workflowsGuide 的 superlab 段），不是节点
-    文档路径。按 uuid 反查宿主节点与标题，走 super 型 chip 直接开那篇文档；
-    游离（没有宿主）的超级文档没有可落的页签，保持可显示标题、点了不误开别的文档。
-  */
-  const superDoc = superDocOf(p)
-  if (superDoc) {
-    const store = liveLearnStore()
-    const host = store ? getParent(store, superDoc.id) : undefined
-    if (!store || !host) return
-    openChipRef({
-      type: 'super',
-      nodeId: host.id,
-      name: superDoc.title,
-      goalId: superDoc.goalId || goalId,
-    })
+  const payload = deliveryChipOf(file, fallbackGoalId)
+  if (!payload) return
+  if (payload.type === 'local') {
+    onOpenFile?.(payload.path ?? '', payload.title)
     return
   }
-
-  // 1. 磁盘绝对路径：交给本地文件打开器
-  const isAbs = /^[a-zA-Z]:[/\\]|^[/\\]{2}|^\//.test(p)
-  if (isAbs) {
-    onOpenFile?.(p, file.note || p.split('/').pop())
-    return
-  }
-
-  // 2. 试卷/考试记录
-  const isExam = /\/(试卷|考试|试卷记录|作答记录)$/.test(p)
-  if (isExam) {
-    openChipRef({ type: 'attempt', path: p.replace(DOC_KIND_SUFFIX, ''), goalId })
-    return
-  }
-
-  // 3. 工作区文件（代码工程、资源、配置文件等）：
-  // 包含 workspace/ 段，或者带有代码/数据等非 md 物理扩展名，或路径中带有多级目录的代码文件
-  const last = p.split('/').pop() ?? ''
-  const extMatch = last.match(/\.([a-z0-9]{1,8})$/i)
-  const ext = extMatch ? extMatch[1].toLowerCase() : ''
-  const isWorkspace = /(^|\/)workspace(\/|$)/i.test(p) || (ext !== '' && ext !== 'md')
-
-  if (isWorkspace) {
-    openChipRef({
-      type: 'ws',
-      path: p,
-      goalId,
-      nodeId: file.nodeId,
-      title: file.note || last,
-    })
-    return
-  }
-
-  // 4. 普通节点文档：剥除可能由模型附加的 .md 后缀或 /教学 等类型词
-  if (file.nodeId) {
-    openChipRef({ type: 'doc', nodeId: file.nodeId, path: p, goalId })
-    return
-  }
-
-  const cleanDocPath = p.replace(/\.md$/i, '').replace(DOC_KIND_SUFFIX, '').trim()
-  openChipRef({ type: 'doc', path: cleanDocPath, goalId })
+  openChipRef(payload)
 }
 
 export const DeliveryBlock = memo(function DeliveryBlock({
@@ -156,6 +102,7 @@ export const DeliveryBlock = memo(function DeliveryBlock({
 }) {
   // memo 挡住了父组件的重渲染：语言切换要自己订阅
   useLocale()
+  const side = useChatSideOpeners()
   if (!hasDelivery(delivery)) return null
 
   const hasFiles = delivery.files.length > 0
@@ -182,7 +129,14 @@ export const DeliveryBlock = memo(function DeliveryBlock({
                 <li key={'f:' + f.path} className="flex min-w-0 items-center">
                   <button
                     type="button"
-                    onClick={() => openDelivered(f, goalId, onOpenFile)}
+                    onClick={() => {
+                      const payload = deliveryChipOf(f, goalId)
+                      if (payload && side) {
+                        side.openDelivery(payload)
+                        return
+                      }
+                      openDelivered(f, goalId, onOpenFile)
+                    }}
                     title={f.path}
                     aria-label={`${actionLabel(f.action)}：${label}`}
                     className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-[11.5px] leading-5 text-ink-soft transition hover:text-ink"
@@ -217,7 +171,13 @@ export const DeliveryBlock = memo(function DeliveryBlock({
               <li key={'s:' + s.url} className="flex min-w-0 items-center">
                 <button
                   type="button"
-                  onClick={() => openWebLink(s.url)}
+                  onClick={() => {
+                    if (side) {
+                      side.openDelivery({ type: 'web', url: s.url, title: s.title })
+                      return
+                    }
+                    openWebLink(s.url)
+                  }}
                   title={s.url}
                   className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-[11.5px] leading-5 text-ink-soft transition hover:text-ink"
                 >

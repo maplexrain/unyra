@@ -33,7 +33,7 @@ import {
 } from './keyCombo'
 
 /*
- * 组合键那几个纯函数从这里转出去：调用方（设置面板、按键浮层）只认 lib/shortcuts 这一个门，
+ * 组合键那几个纯函数从这里转出去：调用方（设置面板）只认 lib/shortcuts 这一个门，
  * 不必知道它们其实住在 keyCombo 里。
  */
 export {
@@ -94,16 +94,10 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
     def: 'Ctrl+W',
   },
   {
-    id: 'agent.focus',
-    label: '收起 / 展开固定外侧栏',
-    hint: '把固定在文档区外侧的对照栏收起或展开；没有固定栏时不做任何事',
-    def: 'Ctrl+Q',
-  },
-  {
-    id: 'doc.zen',
-    label: '纯净阅读模式',
-    hint: '收起两侧栏、页签栏与顶栏，只留正文；再按一次退出，Esc 也能退出（文档区右上角那颗按钮是同一件事）',
-    def: 'F11',
+    id: 'view.explorer',
+    label: '资源管理器',
+    hint: '开 / 关左侧全局浮动资源管理器；顶栏那三条杠按钮是同一个动作',
+    def: 'Alt+R',
   },
   {
     id: 'tools.screenshot',
@@ -355,7 +349,7 @@ function typingTarget(): boolean {
  * 唯一的例外写在上面：正在打字时，不带 Ctrl/Alt/Win 的组合一律放过（让键照常进输入框）。
  *
  * **F1~F12 是第二条例外**：功能键不会往输入框里落字，而它们绑的多半是「整个界面的事」
- * （纯净阅读、开发者工具这类）。光标恰好在源码编辑器或对话输入框里时按不动 F11，
+ * （开发者工具这类）。光标恰好在源码编辑器或对话输入框里时按不动 F11，
  * 用户只会以为这个快捷键坏了。这与 setShortcut 放行单独绑 F 键是同一条口径
  * （见那里「或改用 F1~F12」那句）。
  */
@@ -392,35 +386,6 @@ export function setShortcutRecording(on: boolean): void {
   recording = on
 }
 
-/** 快捷键触发通知（用于教学演示与辅助指示） */
-export interface ShortcutTriggerInfo {
-  id?: string
-  label: string
-  combo: string
-}
-
-type ShortcutTriggerListener = (info: ShortcutTriggerInfo) => void
-const triggerListeners = new Set<ShortcutTriggerListener>()
-
-export function subscribeShortcutTrigger(listener: ShortcutTriggerListener): () => void {
-  triggerListeners.add(listener)
-  ensureListening()
-  return () => {
-    triggerListeners.delete(listener)
-    maybeStopListening()
-  }
-}
-
-function notifyTrigger(info: ShortcutTriggerInfo): void {
-  for (const listener of triggerListeners) {
-    try {
-      listener(info)
-    } catch {
-      // 容错
-    }
-  }
-}
-
 function onKeyDown(e: KeyboardEvent): void {
   if (recording) return
   const combo = comboFromEvent(e)
@@ -431,27 +396,10 @@ function onKeyDown(e: KeyboardEvent): void {
     e.preventDefault()
     e.stopPropagation()
     for (const id of ids) {
-      const def = SHORTCUT_DEFS.find((d) => d.id === id)
-      notifyTrigger({
-        id,
-        label: def ? t(def.label) : id,
-        combo: comboLabel(formatCombo(combo)),
-      })
       if (active.has(id)) continue
       active.set(id, combo)
       handlers.get(id)?.down?.(e)
     }
-    return
-  }
-
-  // 检查是否命中保留的常用快捷键（如 Ctrl+C, Ctrl+V, Ctrl+Z 等）
-  const canonical = formatCombo(combo)
-  const reserved = RESERVED.find((r) => r.combo === canonical)
-  if (reserved) {
-    notifyTrigger({
-      label: t(reserved.why),
-      combo: comboLabel(canonical),
-    })
   }
 }
 
@@ -482,7 +430,7 @@ function ensureListening(): void {
 }
 
 function maybeStopListening(): void {
-  if (!listening || handlers.size || triggerListeners.size) return
+  if (!listening || handlers.size) return
   listening = false
   window.removeEventListener('keydown', onKeyDown, true)
   window.removeEventListener('keyup', onKeyUp, true)

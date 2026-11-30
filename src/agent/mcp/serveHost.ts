@@ -15,15 +15,14 @@
  * 交叉写坏状态的可能被掐在源头。
  *
  * goalId 的落点：guest 没有会话上下文，取 store.activeGoalId（用户此刻正开着
- * 的目标）——外部 harness 操作的就是用户眼前这份数据；没有活动目标时为空串，
- * 需要 goal 的 api（memory 等）会自己把「没有目标」报出来。
+ * 的目标）——外部 harness 操作的就是用户眼前这份数据；没有活动目标时为空串。
+ * 记忆只属于 role 层 Agent 实体，MCP guest 不开放 memory 组。
  *
  * 开关与调用记录：设置（agent settings 的 mcpServe.enabled）是事实源，安装时
  * 读一次、面板切换时经 setMcpServeEnabled 写回来并推给主进程启停管道；每次调用
  * 记一条进环形日志（设置页面板经 useSyncExternalStore 读）。
  */
 import { learnSandboxOps } from '../../learn/agent/sandboxOps'
-import { createMemoryOps } from '../../learn/memory'
 import type { LearnStore } from '../../learn/types'
 import { native } from '../../lib/native'
 import { loadAgentSettings } from '../settings'
@@ -38,7 +37,7 @@ import type { McpServeCall, McpServeReply } from '../../../shared/ipc'
  * 审批面演化（比如 MCP 侧将来带审批地开 ui）。名单里的每个组都必须是 apiRegistry 的
  * 真实组 key（与 work 名单同一条对账纪律）。
  */
-const MCP_ALLOWED_GROUPS = ['web', 'tmp', 'node', 'memory', 'workspace'] as const
+const MCP_ALLOWED_GROUPS = ['web', 'tmp', 'node', 'workspace'] as const
 
 /** 服务是否开放：设置是事实源，安装时读一次、面板切换时写回来 */
 let enabled = true
@@ -112,8 +111,7 @@ export function installMcpServeHost(io: {
     nodeId: () => null,
     goalId,
   })
-  // memory 组由一轮宿主注入（createAgentOps 不管它）：与 toolRig 同款装配
-  base.memory = createMemoryOps({ getLatest: io.getLatest, set: io.set, goalId, agentId: () => 'mcp' })
+  // memory 只在 role 层：MCP guest 没有 Agent 实体，不开放记忆组
   // 与 work 同一把裁剪刀：名单外的东西根本不注入，通道口还有 apiAllow 硬闸
   const [execute] = createExecuteTools(subsetSandbox(base as SandboxOptions, [...MCP_ALLOWED_GROUPS]))
 

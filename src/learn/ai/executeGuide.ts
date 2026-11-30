@@ -45,7 +45,8 @@ export const SANDBOX_DISCIPLINE_GUIDE = `**调用形态与沙箱纪律**
 - 调第三方接口、协议或 SDK 前，先读官方文档；没有查证能力就如实说明，或交给具备该能力的角色。`
 
 /**
- * 主动获取信息（memory / skill / mcp 三查）：只有导师开放这三组，属导师专属区。
+ * 主动获取信息（memory / skill / mcp 三查）：memory 属于每个 Agent 实体；
+ * skill / mcp 仍只在导师能力面。
  */
 export const PROACTIVE_SEEK_GUIDE = `**主动获取信息（别等人提醒）**
 - 接手新话题、换目标、用户提到「之前 / 上次 / 我们说好」→ 先 api.memory.context / list 找相关记忆，看完再回答；重要约定、用户偏好、阶段性进展 → **主动** api.memory.create / update 记下来，不等用户开口。

@@ -84,7 +84,6 @@ const ALL_TABS: SettingsTabItem[] = [
       { key: 'cards', label: '消息卡牌' },
       { key: 'typography', label: '字体与描边' },
       { key: 'locale', label: '界面语言' },
-      { key: 'features', label: '辅助与提示' },
     ],
   },
   {

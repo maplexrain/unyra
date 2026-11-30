@@ -8,7 +8,7 @@
  * 每次调用都重新取一遍当前设置与外置文件库，不做模块级缓存：用户调整顺序、启停，
  * 或在本地文件页签里编辑了某个 xml 之后，下一轮立即生效。
  */
-import type { AgentProfileId } from '../../agent/agentProfile'
+import type { AgentProfileId, AgentPrompt } from '../../agent/agentProfile'
 import type { PromptFileSettings, PromptFileLayer } from '../../agent/promptFiles'
 import { getExternalPromptFiles, type PromptFileScope } from '../../agent/promptFileStore'
 import { getAgentPromptSections } from './promptSections'
@@ -36,6 +36,8 @@ export interface PromptFileItem {
   enabled: boolean
   /** 基座段：始终置顶且不可停用 */
   pinned?: boolean
+  /** 挂在 Agent 实体上的专属提示词（不是文件） */
+  inline?: boolean
   content: string
 }
 
@@ -48,6 +50,7 @@ interface FilePart {
   scope?: PromptFileScope
   agentId?: string
   pinned?: boolean
+  inline?: boolean
 }
 
 function builtinParts(agent: AgentProfileId, layer: PromptFileLayer): FilePart[] {
@@ -65,7 +68,7 @@ function builtinParts(agent: AgentProfileId, layer: PromptFileLayer): FilePart[]
     name: WORK_SYSTEM_SECTION_TITLES[id],
     content: sections[id],
     ...(id === 'base' ? { pinned: true } : {}),
-  }))
+  })).filter((part) => part.content.trim())
 }
 
 /**
@@ -93,6 +96,18 @@ function disabledIds(
   return new Set(Array.isArray(list) ? list : [])
 }
 
+/** 实体上的专属提示词：按层过滤，始终追加在文件之后（不占用文件顺序表） */
+function inlineParts(layer: PromptFileLayer, prompts: AgentPrompt[]): FilePart[] {
+  return prompts
+    .filter((prompt) => (prompt.layer ?? 'role') === layer && prompt.content.trim())
+    .map((prompt) => ({
+      id: `inline:${prompt.id}`,
+      name: prompt.name.trim() || '专属提示词',
+      content: prompt.content,
+      inline: true,
+    }))
+}
+
 /**
  * 当前 agent 在某一层的全部文件（含停用项），按注入顺序排列。
  *
@@ -104,8 +119,14 @@ export function listPromptFiles(
   agent: AgentProfileId,
   layer: PromptFileLayer,
   settings: PromptFileSettings,
+  inlinePrompts: AgentPrompt[] = [],
+  /**
+   * 内置分段的归属 Agent。默认等于 agent 自身：内置 role 走完整角色面，外部 Agent
+   * 走“只有共享执行基座”的空白面；外置文件与顺序始终按 agent 自己的 id 算。
+   */
+  builtinAgent: AgentProfileId = agent,
 ): PromptFileItem[] {
-  const builtin = builtinParts(agent, layer)
+  const builtin = builtinParts(builtinAgent, layer)
   const external = externalParts(agent)
   const all = [...builtin, ...external]
   const byId = new Map(all.map((part) => [part.id, part]))
@@ -134,6 +155,8 @@ export function listPromptFiles(
       byId.delete(part.id)
     }
   }
+  // 实体专属提示词不是文件：不参与 order / disabled，直接追加在本层末尾。
+  ordered.push(...inlineParts(layer, inlinePrompts))
   const disabled = disabledIds(agent, layer, settings)
   return ordered.map((part, idx) => ({
     id: part.id,
@@ -145,8 +168,9 @@ export function listPromptFiles(
     ...(part.scope ? { scope: part.scope } : {}),
     ...(part.agentId ? { agentId: part.agentId } : {}),
     ...(part.pinned ? { pinned: true } : {}),
+    ...(part.inline ? { inline: true } : {}),
     order: idx + 1,
-    enabled: part.pinned ? true : !disabled.has(part.id),
+    enabled: part.pinned || part.inline ? true : !disabled.has(part.id),
     content: part.content,
   }))
 }
@@ -156,8 +180,10 @@ export function buildPromptFileSystem(
   agent: AgentProfileId,
   layer: PromptFileLayer,
   settings: PromptFileSettings,
+  inlinePrompts: AgentPrompt[] = [],
+  builtinAgent: AgentProfileId = agent,
 ): string {
-  return listPromptFiles(agent, layer, settings)
+  return listPromptFiles(agent, layer, settings, inlinePrompts, builtinAgent)
     .filter((file) => file.enabled && file.content.trim())
     .map((file) => file.content.trim())
     .join('\n\n')

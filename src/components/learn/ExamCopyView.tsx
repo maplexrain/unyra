@@ -120,8 +120,8 @@ export default function ExamCopyView({ exam, attempt }: Props) {
   }
 
   return (
-    <div className="h-full overflow-y-auto overflow-x-hidden bg-card select-text">
-      <div className="doc-measure relative px-5 py-5 sm:px-6">
+    <div className="doc-reader-scroll h-full overflow-y-auto overflow-x-auto bg-card select-text">
+      <div className="doc-measure doc-reader relative px-5 py-5 sm:px-6">
         <ZenResizeHandles />
         {/* --- 紧凑高效成绩总览看板 --- */}
         <section className="rounded-lg border border-line bg-card p-4 shadow-2xs">

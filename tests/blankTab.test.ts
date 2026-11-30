@@ -5,7 +5,9 @@ import {
   closeIds,
   closeIn,
   emptyDocs,
+  markActivityTab,
   openInGroup,
+  promoteActivityTab,
   settle,
   withGroup,
   withOwners,
@@ -201,5 +203,44 @@ describe('一个页签栏有且只有一枚新页签', () => {
     docs = withGroup(docs, FIRST_GROUP, (g) => ({ ...g, tabs: [a, b], active: b.id }))
     docs = settle(docs)
     expect(docs.groups[0].tabs).toHaveLength(2)
+  })
+})
+
+describe('活动页签（预览页签）', () => {
+  const refA: TabRef = { kind: 'teach', nodeId: 'a' }
+  const refB: TabRef = { kind: 'teach', nodeId: 'b' }
+  const refC: TabRef = { kind: 'teach', nodeId: 'c' }
+
+  it('新活动页签顶掉同格旧活动页签，普通打开不碰它', () => {
+    let docs = emptyDocs()
+    docs = openInGroup(docs, FIRST_GROUP, refA, 1, undefined, undefined, true)
+    docs = openInGroup(docs, FIRST_GROUP, refB, 2, undefined, undefined, true)
+    expect(docs.groups[0].tabs.map((t) => t.id)).toEqual([tabKey(refB)])
+    expect(docs.groups[0].tabs[0].activity).toBe(true)
+
+    docs = openInGroup(docs, FIRST_GROUP, refC, 3)
+    expect(docs.groups[0].tabs.find((t) => t.id === tabKey(refC))?.activity).toBeUndefined()
+    expect(docs.groups[0].tabs.find((t) => t.id === tabKey(refB))?.activity, '普通打开不该收掉预览').toBe(true)
+  })
+
+  it('promoteActivityTab 只清 activity，且对普通页签保持引用不变', () => {
+    let docs = emptyDocs()
+    docs = openInGroup(docs, FIRST_GROUP, refA, 1, undefined, undefined, true)
+    docs = openInGroup(docs, FIRST_GROUP, refB, 2)
+    const promoted = promoteActivityTab(docs, tabKey(refA))
+    expect(promoted.groups[0].tabs.find((t) => t.id === tabKey(refA))?.activity).toBeUndefined()
+    expect(promoteActivityTab(promoted, tabKey(refA))).toBe(promoted)
+  })
+
+  it('markActivityTab 把刚打开的普通页签标成唯一活动页签', () => {
+    let docs = emptyDocs()
+    docs = openInGroup(docs, FIRST_GROUP, refA, 1)
+    docs = markActivityTab(docs, tabKey(refA))
+    expect(docs.groups[0].tabs[0].activity).toBe(true)
+
+    docs = openInGroup(docs, FIRST_GROUP, refB, 2)
+    docs = markActivityTab(docs, tabKey(refB))
+    expect(docs.groups[0].tabs.find((t) => t.id === tabKey(refA))?.activity).toBeUndefined()
+    expect(docs.groups[0].tabs.find((t) => t.id === tabKey(refB))?.activity).toBe(true)
   })
 })

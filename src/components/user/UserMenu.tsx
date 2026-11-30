@@ -53,7 +53,7 @@ export default function UserMenu({
         {...buttonProps}
         aria-haspopup="menu"
         aria-expanded={open}
-        className={`group relative flex h-8 items-center gap-1.5 rounded-lg border-0 bg-transparent px-1.5 text-[12px] font-medium transition-all duration-150 ${
+        className={`group relative flex h-7 items-center gap-1.5 rounded-md border-0 bg-transparent px-1.5 text-[12px] font-medium transition-all duration-150 ${
           open ? 'text-ink' : 'text-ink-soft hover:text-ink'
         }`}
       >

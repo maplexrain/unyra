@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { t } from '../../../i18n'
+import { clampDocReaderWidth, docReaderWidthLimits } from './docReaderWidth'
 
 /**
  * 正文直接容器（.doc-measure）内部的可拖拽虚线边框：纯净阅读与非纯净模式都可用。
@@ -8,7 +9,8 @@ import { t } from '../../../i18n'
  * 位于满宽溢出滚动容器（overflow-y-auto）内部，边框跟随正文列自适应延伸；
  * 左右两边均可拖拽并镜像对称调整正文列宽度。
  * 宽度上限是**容器宽的 100% - 400px**：两侧各留约 200px，给文档外那列竖排划词菜单落脚，
- * 否则菜单会压到正文上。拖拽时直接改 CSS 变量 `--zen-width` 并更新 HUD，不触发 React 重渲染。
+ * 否则菜单会压到正文上。宽度下限固定 **800px**，且最小宽度压过最大宽度：容器不够宽时
+ * 保 800 并让滚动容器横向滚动，不把正文压缩到 800 以下。
  */
 export default function ZenResizeHandles() {
   const [dragging, setDragging] = useState(false)
@@ -34,8 +36,7 @@ export default function ZenResizeHandles() {
     // 以正文列的实际渲染宽度为起点：非纯净模式下它可能还停在默认的 1000px 上限，
     // 而不是上次拖出来的 --zen-width。
     const startWidth = Math.round(measure.getBoundingClientRect().width)
-    const maxWidth = Math.max(1, container.clientWidth - 400)
-    const minWidth = Math.min(480, maxWidth)
+    const limits = docReaderWidthLimits(container.clientWidth)
     // 第一次拖动才让“用户定过的宽度”接管排版；在那之前非纯净模式保持默认最大宽度。
     document.documentElement.dataset.docResized = 'true'
 
@@ -44,8 +45,8 @@ export default function ZenResizeHandles() {
       startX: e.clientX,
       startWidth,
       currentWidth: startWidth,
-      maxWidth,
-      minWidth,
+      maxWidth: limits.maxWidth,
+      minWidth: limits.minWidth,
     }
     setHudWidth(startWidth)
     setDragging(true)
@@ -69,9 +70,9 @@ export default function ZenResizeHandles() {
 
       const delta = e.clientX - state.startX
       const mult = state.side === 'right' ? 2 : -2
-      pendingWidth = Math.min(
-        state.maxWidth,
-        Math.max(state.minWidth, Math.round(state.startWidth + delta * mult)),
+      pendingWidth = clampDocReaderWidth(
+        state.startWidth + delta * mult,
+        { minWidth: state.minWidth, maxWidth: state.maxWidth },
       )
       state.currentWidth = pendingWidth
 
@@ -130,7 +131,7 @@ export default function ZenResizeHandles() {
       {/* 左侧可拖拽虚线手柄 */}
       <div
         onPointerDown={(e) => onPointerDown(e, 'left')}
-        className="group/zen-l absolute -left-3 top-0 bottom-0 z-20 w-6 cursor-ew-resize select-none flex items-center justify-center"
+        className="zen-resize-handle group/zen-l absolute -left-3 top-0 bottom-0 z-20 w-6 cursor-ew-resize select-none flex items-center justify-center"
         title={t('拖拽调整阅读宽度（镜像对称）')}
       >
         <div
@@ -143,7 +144,7 @@ export default function ZenResizeHandles() {
       {/* 右侧可拖拽虚线手柄 */}
       <div
         onPointerDown={(e) => onPointerDown(e, 'right')}
-        className="group/zen-r absolute -right-3 top-0 bottom-0 z-20 w-6 cursor-ew-resize select-none flex items-center justify-center"
+        className="zen-resize-handle group/zen-r absolute -right-3 top-0 bottom-0 z-20 w-6 cursor-ew-resize select-none flex items-center justify-center"
         title={t('拖拽调整阅读宽度（镜像对称）')}
       >
         <div
