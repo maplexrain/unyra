@@ -31,21 +31,16 @@ const goal = (goalId: string, conversationId: string | null = 'c1'): AgentTabRef
 const sub = (conversationId: string, sessionId: string): AgentTabRef => ({ kind: 'work', conversationId, workId: sessionId })
 
 describe('agentTabKey', () => {
-  it('目标级按目标加会话、子代理按会话、固定聊天恒定', () => {
+  it('目标级按目标加会话、子代理按会话', () => {
     expect(agentTabKey(goal('g1', 'c1'))).toBe('ga:g1:c1')
     expect(agentTabKey(goal('g1', null))).toBe('ga:g1')
     expect(agentTabKey(sub('c1', 's1'))).toBe('wa:s1')
-    expect(agentTabKey({ kind: 'free', conversationId: null })).toBe('free')
   })
 })
 
-describe('固定聊天页签', () => {
-  it('关闭守卫不拦它，但批量关闭的名单永远绕开它', () => {
-    const ref: AgentTabRef = { kind: 'free', conversationId: null }
-    expect(agentTabCloseBlock(ref, { hasDocTabs: false, running: false })).toBe('none')
-    const tabs = [{ kind: 'free' as const, conversationId: null }, goal('g1'), goal('g2')]
-    // 对着自己（不可能出现，防御）与「全部关闭」都不该把 free 算进名单
-    expect(agentTabCloseSet(tabs, 'free', 'self')).toEqual([])
+describe('批量关闭名单', () => {
+  it('按位置算出该关的页签', () => {
+    const tabs = [goal('g1'), goal('g2')]
     expect(agentTabCloseSet(tabs, 'ga:g1:c1', 'all')).toEqual(['ga:g1:c1', 'ga:g2:c1'])
     expect(agentTabCloseSet(tabs, 'ga:g2:c1', 'left')).toEqual(['ga:g1:c1'])
   })
@@ -203,13 +198,13 @@ describe('normalizeAgentTabs', () => {
     expect(lonely.tabs).toEqual([goal('g1', null)])
   })
 
-  it('激活项必须是留下的页签之一，支持兼容旧版 ga:<goalId> 格式，否则回落第一枚；固定聊天是合法激活项', () => {
+  it('激活项必须是留下的页签之一，支持兼容旧版 ga:<goalId> 格式，否则回落第一枚；旧 free 激活项被丢弃', () => {
     expect(normalizeAgentTabs([goal('g1'), goal('g2', 'c3')], 'ga:g2:c3', ctx).active).toBe('ga:g2:c3')
     expect(normalizeAgentTabs([goal('g1'), goal('g2', 'c3')], 'ga:g2', ctx).active).toBe('ga:g2:c3')
     expect(normalizeAgentTabs([goal('g1'), goal('g2')], 'ga:gone', ctx).active).toBe('ga:g1:c1')
     expect(normalizeAgentTabs([], null, ctx).active).toBeNull()
-    // 固定聊天不在 store 的页签列表里（界面合成置左），但激活项可以是它
-    expect(normalizeAgentTabs([goal('g1')], 'free', ctx).active).toBe('free')
+    // 自由对话已移除：旧存档里的 free 激活项不再合法，回落到第一枚
+    expect(normalizeAgentTabs([goal('g1')], 'free', ctx).active).toBe('ga:g1:c1')
   })
 
   it('结构不合法的一律丢（非对象项、未知 kind、字段类型不对）', () => {
@@ -227,11 +222,9 @@ describe('页签归属与目标绑定', () => {
   const convGoal: Record<string, string> = { c1: 'g1', c2: 'g2' }
   const goalOfConversation = (id: string): string | null => convGoal[id] ?? null
 
-  it('目标级归它自己，子代理归派它出去的那个目标，固定聊天无归属', () => {
-    const free: AgentTabRef = { kind: 'free', conversationId: null }
+  it('目标级归它自己，子代理归派它出去的那个目标', () => {
     expect(agentTabOwner(goal('g1'), goalOfConversation)).toBe('g1')
     expect(agentTabOwner(sub('c2', 's1'), goalOfConversation)).toBe('g2')
-    expect(agentTabOwner(free, goalOfConversation)).toBeNull()
   })
 
   it('会话已经没了的子代理页签不属于任何目标（读盘归一那一步会把它丢掉）', () => {
@@ -245,9 +238,11 @@ describe('页签归属与目标绑定', () => {
     expect(visibleAgentTabs(tabs, 'g2', goalOfConversation).map(agentTabKey)).toEqual(['ga:g2:c2', 'wa:s2'])
   })
 
-  it('固定聊天不参与过滤（它常驻栏上，由调用方另加在最左）', () => {
-    const free: AgentTabRef = { kind: 'free', conversationId: null }
-    expect(visibleAgentTabs([free, goal('g1')], 'g1', goalOfConversation)).toEqual([goal('g1')])
+  it('固定聊天已移除后，目标外的页签不会被拽进来', () => {
+    expect(visibleAgentTabs([goal('g1'), sub('c1', 's1')], 'g1', goalOfConversation).map(agentTabKey)).toEqual([
+      'ga:g1:c1',
+      'wa:s1',
+    ])
   })
 
   it('没有当前目标时一枚都不留：那一栏由界面说「打开一份文档，导师就来了」', () => {

@@ -119,15 +119,17 @@ describe('visibleTabs', () => {
     [PUBLIC_OWNER]: ['set:settings', 'l:external.txt'],
   }
 
-  it('当前目标 = 仅展示属于该目标的页签（不再过滤保留非目标相关的公共页签）', () => {
+  it('当前目标：展示目标自己的页签，公共页签只在设置这一枚例外常驻', () => {
     expect(visibleTabs(tabs, owners, 'goalA').map((t) => t.id)).toEqual([
       'o:rootA',
+      'set:settings',
       't:childA',
     ])
   })
 
-  it('切到另一个目标：仅展示目标自己的页签，前一个目标的页签收起来', () => {
+  it('切到另一个目标：前一个目标的页签收起来，设置页仍然在栏上', () => {
     expect(visibleTabs(tabs, owners, 'goalB').map((t) => t.id)).toEqual([
+      'set:settings',
       'o:rootB',
     ])
   })
@@ -140,11 +142,12 @@ describe('visibleTabs', () => {
     expect(visibleTabs(tabs, undefined, 'goalA').map((t) => t.id)).toEqual(tabs.map((t) => t.id))
   })
 
-  it('没登记过的页签算当前目标的：忘了登记也不会凭空消失，已登记公共的不进入目标', () => {
-    // 只登记了公共那一枚：其余四枚都没登记，切到 goalA 时四枚未登记的都在（公共的不进目标组）
+  it('没登记过的页签算当前目标的：忘了登记也不会凭空消失，公共里只有设置常驻', () => {
+    // 只登记了设置：其余四枚都没登记，切到 goalA 时四枚未登记的都在；设置恒在栏上
     const half: TabOwners = { [PUBLIC_OWNER]: ['set:settings'] }
     expect(visibleTabs(tabs, half, 'goalA').map((t) => t.id)).toEqual([
       'o:rootA',
+      'set:settings',
       'l:external.txt',
       't:childA',
       'o:rootB',
@@ -159,6 +162,7 @@ describe('visibleTabs', () => {
   it('别的目标的页签：某一格正在看它时才留在栏上', () => {
     expect(visibleTabs(tabs, owners, 'goalA', new Set(['o:rootB'])).map((t) => t.id)).toEqual([
       'o:rootA',
+      'set:settings',
       't:childA',
       'o:rootB',
     ])
@@ -177,6 +181,7 @@ describe('visibleTabs', () => {
     // goalB 这一枚在表里没登记 → 归当前目标 → 保底对它没有影响（本来就在）
     expect(visibleTabs(tabs, half, 'goalA', new Set(['o:rootB'])).map((t) => t.id)).toEqual([
       'o:rootA',
+      'set:settings',
       'l:external.txt',
       't:childA',
       'o:rootB',
@@ -195,10 +200,11 @@ describe('分屏时页签栏的顺序（focusTabsInGroup）', () => {
   it('保底带进来的那一枚排在当前目标这一批之后', () => {
     const pinned = new Set(['o:rootB'])
     const visible = visibleTabs(tabs, owners, 'goalA', pinned)
-    expect(visible.map((t) => t.id)).toEqual(['o:rootB', 'o:rootA'])
+    expect(visible.map((t) => t.id)).toEqual(['o:rootB', 'o:rootA', 'set:settings'])
     expect(focusTabsInGroup(visible, owners, 'goalA').map((t) => t.id)).toEqual([
       'o:rootA',
       'o:rootB',
+      'set:settings',
     ])
   })
 })
@@ -221,6 +227,7 @@ describe('当前tab组激活时打开任意页签视为当前组一部分', () =
       'w:w1',
     ])
     expect(visibleTabs(tabs, owners, 'goalB').map((t) => t.id)).toEqual([
+      'set:settings',
       'o:rootB',
     ])
   })

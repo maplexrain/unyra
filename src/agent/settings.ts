@@ -17,7 +17,7 @@ import { DEFAULT_DOC_FORMAT, docFormatOf, type DocFormat, type DocFormatId } fro
 import { DEFAULT_SKILL_SETTINGS, type SkillSettings } from './skill/types'
 import { DEFAULT_MCP_SETTINGS, DEFAULT_MCP_SERVE_SETTINGS, type McpServeSettings, type McpServerConfig, type McpSettings } from './mcp/types'
 import { REASONING_EFFORTS, type ReasoningEffort } from '../ai/types'
-import { AGENT_ROLE_IDS, type AgentProfile, type AgentProfileId } from './agentProfile'
+import { AGENT_VOICES, type AgentProfile } from './agentProfile'
 import { DEFAULT_PROMPT_FILE_SETTINGS, normalizePromptFileSettings, type PromptFileSettings } from './promptFiles'
 import { normalizeWorkflowDefinitions } from './workflow/types'
 
@@ -96,10 +96,10 @@ export interface AgentSettings {
   permissions?: AgentPermissionsSettings
   /**
    * 智能体的独立设置（per-agent profile，见 agent/agentProfile）：
-   * agent team 里每位声部（仅聊天 / 导师）自己的名字、头像、api 白名单、
+   * agent team 里每位声部（内置 role 与外部智能体）自己的名字、头像、api 附加组、
    * 工作流、提供商-模型与思考档位。缺省字段 = 跟随全局默认。
    */
-  profiles?: Partial<Record<AgentProfileId, AgentProfile>>
+  profiles?: Record<string, AgentProfile>
 }
 
 export interface AgentPermissionsSettings {
@@ -189,25 +189,62 @@ export function normalizeAgentSettings(raw: unknown): AgentSettings {
   const mcpServe = (src.mcpServe && typeof src.mcpServe === 'object' ? src.mcpServe : {}) as Partial<McpServeSettings>
   const permissions = (src.permissions && typeof src.permissions === 'object' ? src.permissions : {}) as Partial<AgentPermissionsSettings>
   /**
-   * 智能体独立设置（profiles）：逐字段白名单重建，形状不对的整条丢弃、空壳不存。
-   * 与其它段同一条纪律——归一化跑在每次读写上，这里就是「新字段必须透传」的那一关。
+   * 智能体独立设置（profiles）：内置 role 与外部智能体共用这张表。
+   * 逐字段白名单重建，形状不对的整条丢弃、空壳不存；键只接受安全 id（无路径分隔符）。
    */
-  const profiles: Partial<Record<AgentProfileId, AgentProfile>> = {}
+  const profiles: Record<string, AgentProfile> = {}
   if (src.profiles && typeof src.profiles === 'object') {
-    for (const id of AGENT_ROLE_IDS) {
-      const p = (src.profiles as Partial<Record<AgentProfileId, unknown>>)[id]
-      if (!p || typeof p !== 'object') continue
-      const rec = p as Partial<AgentProfile>
+    for (const [id, value] of Object.entries(src.profiles)) {
+      if (!id.trim() || /[\\/]/.test(id) || id.startsWith('.')) continue
+      if (!value || typeof value !== 'object') continue
+      const rec = value as Partial<AgentProfile>
       const next: AgentProfile = {}
       // 身份字段存非空值：空串与缺省同义（显示侧回落默认名/头像），不落盘
       if (typeof rec.name === 'string' && rec.name.trim()) next.name = rec.name
       if (typeof rec.avatar === 'string' && rec.avatar.trim()) next.avatar = rec.avatar
       if (typeof rec.bio === 'string' && rec.bio.trim()) next.bio = rec.bio.trim()
-      // apiGroups 刻意不在白名单里：execute 能力面已定稿为架构固定（按声部的团队分工面，
-      // 见 agent/agentProfile 的 AGENT_API_PLANES），旧版本存下的清单在这里被静默作废——不透传即弃
-      if (Array.isArray(rec.workflows)) next.workflows = rec.workflows.map(String).filter((w) => w.trim())
+      if (rec.external === true) next.external = true
+      if (typeof rec.baseRole === 'string' && AGENT_VOICES.includes(rec.baseRole as (typeof AGENT_VOICES)[number])) {
+        next.baseRole = rec.baseRole as AgentProfile['baseRole']
+      }
+      // 实体专属提示词：不走文件库，正文与分层直接随 profile 落盘
+      if (Array.isArray(rec.prompts)) {
+        const seenIds = new Set<string>()
+        const prompts: NonNullable<AgentProfile['prompts']> = []
+        for (const item of rec.prompts) {
+          if (!item || typeof item !== 'object') continue
+          const id = typeof item.id === 'string' ? item.id.trim() : ''
+          const content = typeof item.content === 'string' ? item.content : ''
+          if (!id || seenIds.has(id) || !content.trim()) continue
+          seenIds.add(id)
+          prompts.push({
+            id,
+            name: typeof item.name === 'string' && item.name.trim() ? item.name.trim() : '专属提示词',
+            layer: item.layer === 'work' ? 'work' : 'role',
+            content,
+          })
+        }
+        if (prompts.length) next.prompts = prompts
+      }
+      // 工作流直接挂在实体上；不再有 workflowRefs / 全局 workflowRegistry
       const defs = normalizeWorkflowDefinitions(rec.workflowDefs)
       if (defs.length) next.workflowDefs = defs
+      // 追加 API：只收合法的 role/work 层与非空组名
+      if (Array.isArray(rec.apiAdditions)) {
+        const seen = new Set<string>()
+        const additions: NonNullable<AgentProfile['apiAdditions']> = []
+        for (const item of rec.apiAdditions) {
+          if (!item || typeof item !== 'object') continue
+          const group = typeof item.group === 'string' ? item.group.trim() : ''
+          const layer = item.layer === 'work' ? 'work' : item.layer === 'role' ? 'role' : null
+          if (!layer || !group || group === 'core') continue
+          const key = layer + ':' + group
+          if (seen.has(key)) continue
+          seen.add(key)
+          additions.push({ layer, group })
+        }
+        if (additions.length) next.apiAdditions = additions
+      }
       if (typeof rec.providerId === 'string' && rec.providerId.trim()) next.providerId = rec.providerId
       if (typeof rec.model === 'string' && rec.model.trim()) next.model = rec.model
       if (typeof rec.effort === 'string' && REASONING_EFFORTS.includes(rec.effort as ReasoningEffort)) {

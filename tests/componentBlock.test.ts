@@ -71,6 +71,43 @@ describe('2. Component 节点树解析 (parseComponentBlock)', () => {
     expect(nodes[1]!.attrs.type).toBe('warn')
   })
 
+  it('属性值里的单引号不会截断 LaTeX（f\'(x) 完整保留）', () => {
+    const source = `
+<Formula title="导数的定义" expr="f'(x) = \\lim_{\\Delta x \\to 0} \\frac{f(x+\\Delta x) - f(x)}{\\Delta x}">
+  <div #item name="分子">函数值的变化量</div>
+</Formula>
+`
+    const nodes = parseComponentBlock(source)
+    expect(nodes[0]?.attrs.expr).toContain("f'(x)")
+    expect(nodes[0]?.attrs.expr).toContain('\\frac')
+  })
+
+  it('只对组件签名显式声明的字段做 Markdown，公式字段走数学渲染', () => {
+    const source = `
+<Formula title="导数的定义" expr="f'(x) = \\lim_{\\Delta x \\to 0} \\frac{f(x+\\Delta x) - f(x)}{\\Delta x}">
+  <div #item name="分子">**增量之比**</div>
+</Formula>
+`
+    const html = componentBlock(source, { escape: (s) => s, attr: (s) => s })
+    expect(html).toContain('katex')
+    expect(html).toContain("f'(x)")
+    expect(html).toContain('<strong>增量之比</strong>')
+  })
+
+  it('未声明为 Markdown 的标题保持纯文本（下划线不被当成强调）', () => {
+    const source = `
+<Concept>
+  <div #term>f_x 的记号</div>
+  <div #describe>**正文**里的强调</div>
+</Concept>
+`
+    const html = componentBlock(source, { escape: (s) => s, attr: (s) => s })
+    expect(html).toContain('f_x 的记号')
+    expect(html).toContain('<strong>正文</strong>')
+    expect(html).not.toContain('<em>x 的记号</em>')
+  })
+
+
   it('分组插槽兼容 AI 常用写法：嵌套 #title / #content 折叠成属性与正文', () => {
     const source = `
 <Compare>

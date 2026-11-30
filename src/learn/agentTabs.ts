@@ -13,9 +13,8 @@
 import type { AgentTabRef } from './types'
 import type { TabCloseMode } from './tabs'
 
-/** 页签 id：固定聊天 `free`（常驻，不落 store）、目标级 `ga:<goalId>:<conversationId>`、work `wa:<workId>`。一个目标可收容多个会话页签 */
+/** 页签 id：目标级 `ga:<goalId>:<conversationId>`、work `wa:<workId>`。一个目标可收容多个会话页签 */
 export function agentTabKey(ref: AgentTabRef): string {
-  if (ref.kind === 'free') return 'free'
   if (ref.kind === 'goal') {
     return ref.conversationId ? `ga:${ref.goalId}:${ref.conversationId}` : `ga:${ref.goalId}`
   }
@@ -26,23 +25,18 @@ export function agentTabKey(ref: AgentTabRef): string {
 export type AgentTabCloseBlock = 'none' | 'docs' | 'running'
 
 /**
- * 一枚 agent 页签属于哪个目标；固定聊天返回 null（它是栏的底座，不属于任何目标）。
- *
- * 与文档区页签的归属（groups/goals 的 refOwner）是同一条思路：目标级页签的归属就写在
- * 它自己身上，work 页签则跟着**它所属的 role 对话**走——work 的数据本来就住在 role 的
- * 对话上（见 agent/work/manager），派它出去的是哪个目标，它就属于哪个目标。
+ * 一枚 agent 页签属于哪个目标。
  */
 export function agentTabOwner(
   ref: AgentTabRef,
   goalOfConversation: (conversationId: string) => string | null,
 ): string | null {
-  if (ref.kind === 'free') return null
   if (ref.kind === 'goal') return ref.goalId
   return goalOfConversation(ref.conversationId)
 }
 
 /**
- * agent 栏当前该画哪几枚页签：**只画当前目标名下的**（固定聊天由调用方另加在最左）。
+ * agent 栏当前该画哪几枚页签：**只画当前目标名下的**。
  *
  * 为什么也要按目标过滤：文档区早就是「一个目标一套页签」（见 groups/goals），
  * 而导师是**按目标分身**的——栏上同时摆着三四个目标的导师，点错的代价是
@@ -68,7 +62,7 @@ export function agentTabCloseBlock(
   ref: AgentTabRef,
   ctx: { hasDocTabs?: boolean; running: boolean },
 ): AgentTabCloseBlock {
-  if (ref.kind === 'free' || ref.kind === 'work') return 'none'
+  if (ref.kind === 'work') return 'none'
   if (ctx.running) return 'running'
   return 'none'
 }
@@ -76,7 +70,6 @@ export function agentTabCloseBlock(
 /** 页签引用的字段相等判断：避免每次 retarget 都替换一枚语义未变的对象。 */
 function sameAgentTabRef(a: AgentTabRef, b: AgentTabRef): boolean {
   if (a.kind !== b.kind) return false
-  if (a.kind === 'free' && b.kind === 'free') return a.conversationId === b.conversationId
   if (a.kind === 'goal' && b.kind === 'goal') {
     return a.goalId === b.goalId && a.conversationId === b.conversationId
   }
@@ -207,12 +200,9 @@ export function normalizeAgentTabs(
     }
   }
   const active =
-    // 固定聊天页签不在 store 的页签列表里（界面合成置左），但它是合法的激活项
-    rawActive === 'free'
-      ? 'free'
-      : typeof rawActive === 'string' && tabs.some((t) => agentTabKey(t) === rawActive)
-        ? rawActive
-        : typeof rawActive === 'string' &&
+    typeof rawActive === 'string' && tabs.some((t) => agentTabKey(t) === rawActive)
+      ? rawActive
+      : typeof rawActive === 'string' &&
             rawActive.startsWith('ga:') &&
             tabs.find((t) => t.kind === 'goal' && t.goalId === rawActive.slice(3).split(':')[0])
           ? agentTabKey(tabs.find((t) => t.kind === 'goal' && t.goalId === rawActive.slice(3).split(':')[0])!)
@@ -258,8 +248,7 @@ export function reorderAgentTabs(tabs: AgentTabRef[], keys: string[]): AgentTabR
  * 关闭守卫（文档区还开着 / 正在跑的拦下），拦与关都在调用方做。
  */
 export function agentTabCloseSet(tabs: AgentTabRef[], key: string, mode: TabCloseMode): string[] {
-  // 固定聊天页签不参与任何「关一批」：它关不掉，批量关闭也要绕开它
-  const keys = tabs.map(agentTabKey).filter((k) => k !== 'free')
+  const keys = tabs.map(agentTabKey)
   const idx = keys.indexOf(key)
   if (idx < 0) return []
   if (mode === 'all') return keys

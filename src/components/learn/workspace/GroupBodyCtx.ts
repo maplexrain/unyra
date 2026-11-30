@@ -61,7 +61,7 @@ export interface GroupBodyCtx {
   getLatest: () => LearnStore
   set: (s: LearnStore) => void
   onToast: (msg: string) => void
-  openTab: (ref: TabRef, preferredView?: DocView) => void
+  openTab: (ref: TabRef, preferredView?: DocView, opts?: { activity?: boolean }) => void
   onRootChanged: Props['onRootChanged']
   /* 页签编排派生 */
   tabOwners: TabOwners
@@ -78,10 +78,8 @@ export interface GroupBodyCtx {
   patchWebMeta: ComponentProps<typeof WebTabLayer>['onMeta']
   outlineFocus: { nodeId: string; nonce: number } | null
   handleOutlineFocusHandled: () => void
-  /* 纯净阅读 */
-  pure: boolean
-  pureMoving: boolean
-  toggleZen: () => void
+  /* 既在这里渲染、又能 portal 进顶栏中段的页签槽 */
+  topTabsSlot?: HTMLElement | null
   /* 查找条 */
   findMode: 'find' | 'replace' | null
   findTick: number

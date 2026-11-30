@@ -9,7 +9,7 @@
  */
 
 import type { ChannelStamp, Conversation, ConversationMessage, MessageFile, MessageImage, MessageQuote } from '../../agent/types'
-import { CONTENT_VOICES, type AgentVoice } from '../../agent/agentProfile'
+import { CONTENT_VOICES, profileOf, type AgentVoice } from '../../agent/agentProfile'
 import { loadAgentSettings, type AgentSettings } from '../../agent/settings'
 import { buildPromptFileSystem } from '../ai/promptFiles'
 import { needsPersonaAnnounce, personaMessage } from '../../agent/persona'
@@ -107,8 +107,10 @@ export function assembleTurnEntry(io: {
   const extra = agentSettings.extraSystemPromptEnabled && agentSettings.extraSystemPrompt?.trim()
     ? agentSettings.extraSystemPrompt.trim()
     : ''
+  /** 外部智能体按自己的实体 id 取提示词（只有共享执行基座）；内置 role 仍按声部 id */
+  const promptAgentId = (conv.agentId ?? voice) as typeof voice
   const teacherSystem = [
-    buildPromptFileSystem(voice, 'role', agentSettings.promptFiles),
+    buildPromptFileSystem(promptAgentId, 'role', agentSettings.promptFiles, profileOf(agentSettings, promptAgentId).prompts ?? []),
     extra ? ['【用户附加自定义系统提示词（具有高优先级效力）】：', extra].join('\n') : '',
   ]
     .filter(Boolean)

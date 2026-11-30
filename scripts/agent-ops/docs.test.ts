@@ -301,6 +301,12 @@ export async function apiNameTests() {
     'design.component.delete': "'probe-component'",
     // 智能体名录：role 共用的只读 list（内置 + 外部 agent 的 id / 名称 / 简介）
     'agent.list': '',
+    // 女娲龟专属：外部智能体的增删改查（内置 id 拒绝）
+    'agentAdmin.list': '',
+    'agentAdmin.get': "'probe-agent'",
+    'agentAdmin.create': "{ name: '探针造物' }",
+    'agentAdmin.update': "'probe-agent', { bio: '探针新简介' }",
+    'agentAdmin.remove': "{ id: 'probe-agent', confirm: true }",
     // role-work：role 的 work.* / chat.*，work 的 host.*（宿主桩在 createAgentOps 里）
     'work.list': '',
     'work.status': "'调研-1'",
@@ -428,6 +434,14 @@ export async function apiNameTests() {
   }
   const tool = createExecuteTool({
     ...ops,
+    // 女娲龟的外部智能体管理面：沙箱装配只看 createExecuteTool 的入参，createAgentOps 不转发这一组
+    agentAdmin: {
+      list: () => [],
+      get: async () => ({ ok: false, error: '探针里没有外部智能体' }),
+      create: async () => ({ ok: true }),
+      update: async () => ({ ok: true }),
+      remove: async () => ({ ok: true }),
+    },
     task: createTaskOps(
       () => probeTask,
       (task) => { probeTask = task },

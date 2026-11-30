@@ -10,6 +10,7 @@ import {
   focusedTab,
   groupIdOfTab,
   isAnchorOutline,
+  markActivityTab,
   openAnchorOutline,
   openGroupedDoc,
   openInGroup,
@@ -45,7 +46,7 @@ export interface TabOpeningDeps {
   setSidebarOpen: Dispatch<SetStateAction<boolean>>
   setOutlineFocus: Dispatch<SetStateAction<{ nodeId: string; nonce: number } | null>>
   /** useAgent / examTools 在本 hook 之前就要拿到的打开器把手（见宿主的声明位） */
-  openTabRef: RefObject<(ref: TabRef, preferredView?: DocView) => void>
+  openTabRef: RefObject<(ref: TabRef, preferredView?: DocView, opts?: { activity?: boolean }) => void>
   openSettingsRef: RefObject<() => void>
   /** 结构页已移除：用户再点「大纲 / 结构」时改为弹节点宇宙浮层 */
   onOpenTopology?: (goalId: string) => void
@@ -282,7 +283,7 @@ export function useTabOpening({
    * 「新开一份文档」理应开在他正在看的那一格；已经在别格开着的则切过去，不再开第二份。
    */
   const openTab = useCallback(
-    (targetRef: TabRef, preferredView?: DocView) => {
+    (targetRef: TabRef, preferredView?: DocView, opts?: { activity?: boolean }) => {
       if (isWeb() && targetRef.kind === 'web') {
         if (targetRef.url) {
           void openExternalLink(targetRef.url)
@@ -473,10 +474,12 @@ export function useTabOpening({
       const specificGoal = (ref as { goalId?: string }).goalId || (node ? node.goalId : null) || freeNote?.goalId || null
       const derivedOwner = refOwner(ref, goalOf)
       const owner =
-        specificGoal ||
-        (derivedOwner && derivedOwner !== PUBLIC_OWNER ? derivedOwner : null) ||
-        base.activeGoalId ||
-        PUBLIC_OWNER
+        ref.kind === 'settings'
+          ? PUBLIC_OWNER
+          : specificGoal ||
+            (derivedOwner && derivedOwner !== PUBLIC_OWNER ? derivedOwner : null) ||
+            base.activeGoalId ||
+            PUBLIC_OWNER
       let finalDocs = withOwners(opened, claimTab(opened.tabOwners, owner, tabKey(ref)))
       if (owner !== PUBLIC_OWNER && base.goals.some((g) => g.id === owner)) {
         const hadTeamAlready =
@@ -486,6 +489,7 @@ export function useTabOpening({
           finalDocs = ensureGoalAgentTeamTab(finalDocs, owner, Date.now(), { targetGroupId: teamGroup })
         }
       }
+      if (opts?.activity) finalDocs = markActivityTab(finalDocs, tabKey(ref))
       set({ ...base, docArea: finalDocs })
       if (wasActive) requestReveal()
       setSidebarOpen(false)
@@ -745,15 +749,11 @@ export function useTabOpening({
 
   /**
    * 文档区全部关闭时的反向联动：目标已经没有活动文档，就移除目标级导师页签。
-   * 固定聊天页签不落在 agentTabs 里，子代理页签也保留，让后台任务不因文档区操作被中断。
+   * 子代理页签保留，让后台任务不因文档区操作被中断。
    */
   const closeAgentTabsForGoals = useCallback((s: LearnStore, goalIds: readonly string[]): LearnStore => {
     const removed = removeAgentTabsOfGoals(s.agentTabs ?? [], s.agentActiveTab ?? null, new Set(goalIds))
-    return withAgentTabs(
-      s,
-      removed.tabs,
-      removed.active ?? 'free',
-    )
+    return withAgentTabs(s, removed.tabs, removed.active)
   }, [])
 
   return {

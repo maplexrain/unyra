@@ -26,9 +26,6 @@ export function AboutPanel({ onToast }: { onToast: (msg: string) => void }) {
         <h1 className="mt-3 text-[17px] font-bold text-ink-strong tracking-tight">
           {t('归一 Unyra · 探索式学习')}
         </h1>
-        <p className="mt-1 text-[12px] text-ink-soft">
-          {t('基于纸墨美学的本地优先探索式笔记与 AI 学习环境')}
-        </p>
 
         {/* 版本号复制条 */}
         <div className="mt-4 flex items-center gap-2 rounded-full border border-line-strong/60 bg-paper px-3 py-1 text-[11.5px]">

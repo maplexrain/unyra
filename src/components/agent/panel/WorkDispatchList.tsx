@@ -102,7 +102,6 @@ export function WorkDispatchList({
           const task = work.task
           const taskTotal = task?.todos.length ?? 0
           const taskDone = task ? task.todos.filter((todo) => todo.flag).length : 0
-          const nextTodo = task?.todos.find((todo) => !todo.flag)
           const taskPercent = task?.status === 'submitted' ? 100 : taskTotal ? Math.round((taskDone / taskTotal) * 100) : 0
           return (
             <div
@@ -149,23 +148,50 @@ export function WorkDispatchList({
                     </span>
                   )}
                 </span>
-                {task && taskTotal > 0 && (
-                  <span className="mt-0.5 flex min-w-0 items-center gap-1.5 pl-3" title={task.title}>
-                    <span className="shrink-0 text-[10px] tabular-nums text-ink-soft">
-                      {task.status === 'submitted' ? t('任务已完成 · {0} 项', taskTotal) : t('任务 {0}/{1}', taskDone, taskTotal)}
-                    </span>
-                    <span className="h-1 min-w-8 flex-1 overflow-hidden rounded-full bg-line/55">
-                      <span
-                        className={'block h-full rounded-full ' + (task.status === 'submitted' ? 'bg-emerald-500/70' : 'bg-seal/70')}
-                        style={{ width: taskPercent + '%' }}
-                      />
-                    </span>
-                    {task.status !== 'submitted' && (
-                      <span className="min-w-0 max-w-[130px] truncate text-[10px] text-ink-faint">
-                        {nextTodo?.title || t('待提交')}
-                      </span>
+                {task && (
+                  <div className="mt-1 flex min-w-0 flex-col gap-1 pl-3">
+                    {taskTotal > 0 ? (
+                      <>
+                        <span className="flex min-w-0 items-center gap-1.5" title={task.title}>
+                          <span className="shrink-0 text-[10px] tabular-nums text-ink-soft">
+                            {task.status === 'submitted' ? t('任务已完成 · {0} 项', taskTotal) : t('任务 {0}/{1}', taskDone, taskTotal)}
+                          </span>
+                          <span className="h-1 min-w-8 flex-1 overflow-hidden rounded-full bg-line/55">
+                            <span
+                              className={'block h-full rounded-full ' + (task.status === 'submitted' ? 'bg-emerald-500/70' : 'bg-seal/70')}
+                              style={{ width: taskPercent + '%' }}
+                            />
+                          </span>
+                        </span>
+                        <ul className="flex max-h-28 min-w-0 flex-col gap-0.5 overflow-y-auto pr-0.5">
+                          {task.todos.map((todo) => (
+                            <li
+                              key={todo.index}
+                              title={todo.comment ? `${todo.title} — ${todo.comment}` : todo.title}
+                              className="flex min-w-0 items-baseline gap-1.5 text-[10.5px] leading-relaxed"
+                            >
+                              <span
+                                aria-hidden="true"
+                                className={'shrink-0 tabular-nums ' + (todo.flag ? 'text-emerald-600 dark:text-emerald-400' : 'text-ink-faint')}
+                              >
+                                {todo.flag ? '✓' : '○'}
+                              </span>
+                              <span className={'min-w-0 flex-1 truncate ' + (todo.flag ? 'text-ink-faint line-through decoration-line/70' : 'text-ink-soft')}>
+                                {todo.title}
+                              </span>
+                              {todo.comment && (
+                                <span className="hidden shrink-0 text-[9.5px] text-ink-faint 2xl:inline">
+                                  {todo.comment}
+                                </span>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      </>
+                    ) : (
+                      <span className="text-[10px] text-ink-faint">{t('尚未建立 todo')}</span>
                     )}
-                  </span>
+                  </div>
                 )}
               </button>
               {(canStop || onDeleteWork) && (

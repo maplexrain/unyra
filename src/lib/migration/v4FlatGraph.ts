@@ -44,7 +44,7 @@ async function copyGoalSidecars(
         try {
           const parsed = JSON.parse(raw) as { work?: unknown; minds?: unknown }
           if (!Array.isArray(parsed.work) && Array.isArray(parsed.minds)) {
-            const memory = normalizeMemoryStore({ public: [] }, { [goal.id]: parsed.minds }, new Set([goal.id]))
+            const memory = normalizeMemoryStore({}, { [goal.id]: parsed.minds }, new Set([goal.id]))
             const work = memory.personal[LEGACY_MEMORY_AGENT]?.work[goal.id] ?? []
             if (!work.length) continue
             text = JSON.stringify({ version: 3, work: { [LEGACY_MEMORY_AGENT]: work } }, null, 2) + '\n'

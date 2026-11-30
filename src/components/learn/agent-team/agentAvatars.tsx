@@ -38,6 +38,7 @@ export const AGENT_AVATAR_ICONS: Record<string, LucideIcon> = {
   wrench: Wrench,
   palette: Palette,
   route: Route,
+  nvwa: Sparkles,
 }
 
 /** 龟龟头像（图片资产）：id → 打包后的图片地址（Vite import，CSP img-src 'self' 覆盖得到） */

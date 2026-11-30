@@ -44,7 +44,7 @@ export const COMPONENT_SYNTAX_GUIDE = `### 结构化教学排版组件（\`\`\`c
    - 嵌套写法：\`<div #left><div #title>直觉误区</div><div #content>正文</div></div>\`
      解析器会把 \`#title / #label / #badge\` 折叠成属性，把 \`#content / #body / #describe\` 折叠成正文；
      省略 \`#content\` 时，\`#title\` 之外的 HTML（如 \`<ul>\`）同样按正文处理。
-   两种写法都接受；正文允许轻量内联 HTML（strong / em / code / ul / li），不要写整套页面样式。
+   两种写法都接受；正文是否解析轻量内联 HTML / Markdown 由组件签名里的 \`markdown\` 字段决定，不要假设所有正文都支持。
 5. 使用前**必须**通过 \`api.design.component.get(idOrTag)\` 查一次签名，按签名里的插槽名与属性写；
    不要自造插槽（如把 \`#left\` 的 \`badge\` 写成 \`#tag\`）。拼错时先用签名核对，不要靠猜。
 6. 语法示例：
@@ -54,22 +54,41 @@ export const COMPONENT_SYNTAX_GUIDE = `### 结构化教学排版组件（\`\`\`c
   <div #describe>当分母趋近于 0 时，<strong>不能直接代入求值</strong>，必须先通过因式分解或洛必达法则消去零因子。</div>
 </Notice>
 \`\`\`
+7. **哪些文字按 Markdown 解析由组件签名显式声明**：\`markdown\` 数组列出允许 Markdown 的属性 / 插槽，
+   \`math\` 数组列出按 LaTeX 公式渲染的字段。未声明的字段一律按纯文本处理——标题里的下划线、
+   公式里的 \`_\` 不会被误当成强调。写组件时不要假设「所有正文都支持 Markdown」，按签名写。
 
 #### 动态获取组件签名（Execute API）
 排版组件配方已解耦为动态注册中心，使用前请通过沙箱 API 动态获取组件签名：
 - \`api.design.component.list()\`（亦支持 \`api.design.componet.list()\`）：获取已注册组件清单，仅返回简短描述与组件 id，节省 token。
-- \`api.design.component.get(idOrTag)\`：获取组件详细签名（标签、可用插槽 slots、属性 attrs 与示例 example）。
+- \`api.design.component.get(idOrTag)\`：获取组件详细签名（标签、可用插槽 slots、属性 attrs、Markdown 字段 markdown、公式字段 math 与示例 example）。
 - \`api.design.component.register(...) / update(...) / delete(...)\`：动态注册与管理扩展配方组件。`
 
 /** 根据组件标签名调度对应的渲染器 */
 function renderSingleComponent(node: ComponentNode, ctx: ComponentRenderCtx): string {
   const customDef = getDocumentComponent(node.tag)
+  const markdownFields = new Set(customDef?.markdown ?? (customDef ? [] : ['describe', 'content', 'body']))
+  const mathFields = new Set(customDef?.math ?? [])
+  const scopedCtx: ComponentRenderCtx = { ...ctx, markdown: markdownFields, math: mathFields }
   if (customDef?.component) {
     try {
       const slots: Record<string, string> = {}
       for (const [name, items] of Object.entries(node.slots)) {
         slots[name] = items
-          .map((it) => (ctx.renderInline ? ctx.renderInline(it.content) : ctx.escape(it.content)))
+          .map((it) => {
+            if (!it.content) return ''
+            if (mathFields.has(name) && ctx.renderInline) {
+              const tex = it.content.trim()
+              const wrapped = /[$]|\\\(|\\\[/.test(tex) ? tex : `$${tex}$`
+              try {
+                return ctx.renderInline(wrapped)
+              } catch {
+                return ctx.escape(tex)
+              }
+            }
+            if (markdownFields.has(name) && ctx.renderInline) return ctx.renderInline(it.content)
+            return ctx.escape(it.content)
+          })
           .join('\n')
       }
       const out = renderToStaticMarkup(
@@ -94,54 +113,54 @@ function renderSingleComponent(node: ComponentNode, ctx: ComponentRenderCtx): st
     case 'callout':
     case 'alert':
     case 'tip':
-      return renderNotice(node, ctx)
+      return renderNotice(node, scopedCtx)
 
     case 'compare':
     case 'duel':
     case 'diff':
     case 'split':
-      return renderCompare(node, ctx)
+      return renderCompare(node, scopedCtx)
 
     case 'formula':
     case 'anatomy':
     case 'theorem':
-      return renderFormula(node, ctx)
+      return renderFormula(node, scopedCtx)
 
     case 'steps':
     case 'timeline':
     case 'procedure':
     case 'sop':
-      return renderSteps(node, ctx)
+      return renderSteps(node, scopedCtx)
 
     case 'pipeline':
     case 'chain':
     case 'flow':
-      return renderPipeline(node, ctx)
+      return renderPipeline(node, scopedCtx)
 
     case 'stat':
     case 'dashboard':
     case 'metrics':
     case 'indicator':
-      return renderStat(node, ctx)
+      return renderStat(node, scopedCtx)
 
     case 'concept':
     case 'term':
-      return renderConcept(node, ctx)
+      return renderConcept(node, scopedCtx)
 
     case 'breakdown':
     case 'segments':
     case 'progress':
-      return renderBreakdown(node, ctx)
+      return renderBreakdown(node, scopedCtx)
 
     case 'quiz':
     case 'check':
     case 'question':
-      return renderQuiz(node, ctx)
+      return renderQuiz(node, scopedCtx)
 
     case 'card':
     case 'banner':
     default:
-      return renderGenericCard(node, ctx)
+      return renderGenericCard(node, scopedCtx)
   }
 }
 

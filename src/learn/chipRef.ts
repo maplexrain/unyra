@@ -195,7 +195,12 @@ export function tabRefFromChip(store: LearnStore, p: ChipPayload): TabRef | null
         ]
       : nodesOf(store)
     for (const n of orderedNodes) {
-      const rels = [nodeFilePath(n.goalId, n.id), nodeFilePath(n.goalId, n.id)]
+      const titlePath = nodePathOf(store, n.goalId, n.id)
+      const rels = [nodeFilePath(n.goalId, n.id), titlePath]
+      // 兼容历史 chip 的「标题路径 + 类型后缀」写法（交付账里常见「根/节点」，老引用可能带 /教学）
+      if (p.type === 'doc') rels.push(titlePath + '/教学')
+      if (p.type === 'outline') rels.push(titlePath + '/大纲')
+      if (p.type === 'note' && p.note) rels.push(titlePath + '/笔记/' + p.note)
       if (!rels.some((rel) => rel && normPath(rel) === want)) continue
       if (p.type === 'doc') return { kind: 'teach', nodeId: n.id }
       if (p.type === 'outline') return { kind: 'outline', nodeId: n.id }

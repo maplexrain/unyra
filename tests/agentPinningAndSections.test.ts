@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * 智能体置顶、按最近时间排序与系统提示词分段/共同提示词测试
+ * 智能体置顶、固定顺序与系统提示词分段/共同提示词测试
  */
 
 import { describe, expect, it, beforeEach } from 'vitest'
@@ -8,14 +8,13 @@ import {
   isPinLocked,
   loadPinnedAgents,
   toggleAgentPin,
-  sortAgentsByPinAndTime,
+  sortAgentsByPinAndOrder,
 } from '../src/components/learn/agent-team/agentPinning'
 import {
   ALL_AGENTS_COMMON_PREFIX,
   COMMON_ALL_AGENTS_PREFIX_PROMPT,
   COMMON_EXECUTION_PREFIX_PROMPT,
   getAgentPromptSections,
-  buildFreeChatSystem,
   buildTeacherSystem,
   buildDispatcherSystem,
   buildExaminerSystem,
@@ -32,14 +31,12 @@ describe('agentPinning 置顶与排序机制', () => {
   })
 
   it('经理龟不再默认置顶，任何声部都可由用户自由置顶/取消；聊天龟已从名册移除', () => {
-    expect(isPinLocked('free')).toBe(false)
     expect(isPinLocked('dispatcher')).toBe(false)
     expect(isPinLocked('tutor')).toBe(false)
     expect(isPinLocked('examiner')).toBe(false)
 
     // 初始加载没有任何预设置顶
     const initial = loadPinnedAgents()
-    expect(initial.has('free')).toBe(false)
     expect(initial.has('dispatcher')).toBe(false)
 
     // 经理龟也可以像其他声部一样被置顶 / 取消
@@ -60,7 +57,6 @@ describe('agentPinning 置顶与排序机制', () => {
     // 模拟重新读取
     const reloaded = loadPinnedAgents()
     expect(reloaded.has('tutor')).toBe(true)
-    expect(reloaded.has('free')).toBe(false)
     expect(reloaded.has('dispatcher')).toBe(false)
 
     // 取消置顶 tutor
@@ -71,7 +67,7 @@ describe('agentPinning 置顶与排序机制', () => {
     expect(reloaded2.has('tutor')).toBe(false)
   })
 
-  it('sortAgentsByPinAndTime 排序规则：置顶优先，且各区按最近时间降序排列', () => {
+  it('sortAgentsByPinAndOrder：置顶优先；未置顶外部永远排在内置之后，不再按消息时间', () => {
     const list: Array<{ id: AgentTeamMode }> = [
       { id: 'dispatcher' },
       { id: 'tutor' },
@@ -79,34 +75,31 @@ describe('agentPinning 置顶与排序机制', () => {
       { id: 'designer' },
       { id: 'researcher' },
       { id: 'fixer' },
+      { id: '新智能体' as AgentTeamMode },
+      { id: '新智能体-2' as AgentTeamMode },
     ]
 
-    const pinnedSet = new Set<AgentTeamMode>(['dispatcher', 'examiner'])
+    // 外部「新智能体-2」置顶；外部「新智能体」未置顶
+    const pinnedSet = new Set<AgentTeamMode>(['examiner', '新智能体-2' as AgentTeamMode])
 
-    // 时间模拟：
-    // 置顶区：dispatcher(500), examiner(300) -> 排序后应为 dispatcher, examiner
-    // 非置顶区：tutor(10), designer(50), researcher(0), fixer(30) -> 排序后应为 designer, fixer, tutor, researcher
-    const times: Record<AgentTeamMode, number> = {
-      dispatcher: 500,
-      examiner: 300,
-      free: 100,
-      designer: 50,
-      fixer: 30,
-      tutor: 10,
-      researcher: 0,
-    }
-
-    const sorted = sortAgentsByPinAndTime(list, pinnedSet, (id) => times[id])
-    const order = sorted.map((s) => s.id)
-
-    expect(order).toEqual([
-      'dispatcher',
+    const sorted = sortAgentsByPinAndOrder(list, pinnedSet)
+    expect(sorted.map((s) => s.id)).toEqual([
       'examiner',
-      'designer',
-      'fixer',
+      '新智能体-2',
       'tutor',
+      'dispatcher',
+      'designer',
       'researcher',
+      'fixer',
+      '新智能体',
     ])
+  })
+
+  it('外部智能体也可以持久化置顶', () => {
+    const pinned = toggleAgentPin(new Set<AgentTeamMode>(), '新智能体' as AgentTeamMode)
+    expect(loadPinnedAgents().has('新智能体' as AgentTeamMode)).toBe(true)
+    toggleAgentPin(pinned, '新智能体' as AgentTeamMode)
+    expect(loadPinnedAgents().has('新智能体' as AgentTeamMode)).toBe(false)
   })
 })
 
@@ -140,9 +133,8 @@ describe('提示词分段与共同提示词独立性', () => {
     expect(roleSection?.content).toContain('<delegated_capabilities>')
   })
 
-  it('六位团队角色与自由对话系统提示词首部持有共同前缀，最大化缓存命中率', () => {
-    // 六位团队角色 + 自由对话均以 ALL_AGENTS_COMMON_PREFIX 开头
-    expect(buildFreeChatSystem().startsWith(ALL_AGENTS_COMMON_PREFIX)).toBe(true)
+  it('六位团队角色系统提示词首部持有共同前缀，最大化缓存命中率', () => {
+    // 六位团队角色均以 ALL_AGENTS_COMMON_PREFIX 开头
     expect(buildTeacherSystem().startsWith(ALL_AGENTS_COMMON_PREFIX)).toBe(true)
     expect(buildDispatcherSystem().startsWith(ALL_AGENTS_COMMON_PREFIX)).toBe(true)
     expect(buildExaminerSystem().startsWith(ALL_AGENTS_COMMON_PREFIX)).toBe(true)
@@ -175,13 +167,6 @@ describe('提示词分段与共同提示词独立性', () => {
     expect(examinerSections[0]!.title).toBe('执行基座')
     expect(examinerSections[0]!.content.startsWith(SHARED_AGENT_PREFIX)).toBe(true)
     expect(examinerSections[0]!.isCommon).toBe(true)
-
-    // 自由对话：同样以置顶的执行基座开头
-    const freeSections = getAgentPromptSections('free')
-    expect(freeSections[0]!.title).toBe('执行基座')
-    expect(freeSections[0]!.pinned).toBe(true)
-    expect(freeSections[0]!.content.startsWith(ALL_AGENTS_COMMON_PREFIX)).toBe(true)
-    expect(freeSections[0]!.isCommon).toBe(true)
 
     // 每个分段都应有递增的索引和颜色标识
     for (const s of tutorSections) {

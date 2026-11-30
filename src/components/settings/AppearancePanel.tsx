@@ -7,7 +7,7 @@
  */
 
 import { useEffect, useRef, useState, type ChangeEvent, type CSSProperties } from 'react'
-import { Check, Palette } from 'lucide-react'
+import { Palette } from 'lucide-react'
 import {
   CARD_STACK_DEPTH_DEFAULT,
   CARD_STACK_FEEL_DEFAULT,
@@ -33,7 +33,6 @@ import { AppearanceBackgroundSection } from './AppearanceBackgroundSection'
 import { AppearanceCardsSection } from './AppearanceCardsSection'
 import { AppearanceTypographySection } from './AppearanceTypographySection'
 import { AppearanceLocaleSection } from './AppearanceLocaleSection'
-import { AppearanceFeaturesSection } from './AppearanceFeaturesSection'
 
 interface Props {
   appearance: Appearance
@@ -380,22 +379,6 @@ export function AppearancePanel({
           highlightKey={getHighlightKey('locale')}
         />
       )}
-
-      {/* 辅助与提示（教学演示模式） */}
-      {(!activeSubTab || activeSubTab === 'features') && (
-        <AppearanceFeaturesSection
-          teachingMode={appearance.teachingMode}
-          onChange={onChange}
-          highlighted={isHighlighted('features')}
-          highlightKey={getHighlightKey('features')}
-        />
-      )}
-
-      {/* 自动保存状态提示条 */}
-      <div className="flex items-center gap-1.5 rounded-lg border border-line bg-card/50 px-3 py-2 text-[11px] text-ink-soft">
-        <Check size={12} className="text-ok-deep stroke-[2.5]" />
-        <span>{t('外观改动即时生效并自动保存。')}</span>
-      </div>
     </div>
   )
 }

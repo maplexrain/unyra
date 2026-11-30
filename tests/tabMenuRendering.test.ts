@@ -96,12 +96,9 @@ describe('页签右键菜单项显示逻辑（无意义项不渲染）', () => {
   })
 
   describe('Agent 区页签右键菜单', () => {
-    it('只剩 1 个可关闭导师页签（加固定聊天）时：不显示关闭其他与全部关闭', () => {
-      const tabs: AgentTabRef[] = [
-        { kind: 'free', conversationId: null },
-        { kind: 'goal', goalId: 'g1', conversationId: 'c1' },
-      ]
-      const closableCount = tabs.filter((t) => t.kind !== 'free').length
+    it('只剩 1 个导师页签时：不显示关闭其他与全部关闭', () => {
+      const tabs: AgentTabRef[] = [{ kind: 'goal', goalId: 'g1', conversationId: 'c1' }]
+      const closableCount = tabs.length
       const otherCount = Math.max(0, closableCount - 1)
 
       expect(closableCount).toBe(1)
@@ -109,13 +106,12 @@ describe('页签右键菜单项显示逻辑（无意义项不渲染）', () => {
       expect(closableCount > 1).toBe(false) // 全部关闭不渲染
     })
 
-    it('有多个可关闭导师页签时：关闭其他与全部关闭正常渲染，计数排除固定聊天', () => {
+    it('有多个导师页签时：关闭其他与全部关闭正常渲染', () => {
       const tabs: AgentTabRef[] = [
-        { kind: 'free', conversationId: null },
         { kind: 'goal', goalId: 'g1', conversationId: 'c1' },
         { kind: 'goal', goalId: 'g2', conversationId: 'c2' },
       ]
-      const closableCount = tabs.filter((t) => t.kind !== 'free').length
+      const closableCount = tabs.length
       const otherCount = Math.max(0, closableCount - 1)
 
       expect(closableCount).toBe(2)

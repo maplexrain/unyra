@@ -347,7 +347,7 @@ export function useHostWiring({
       const content = docSource?.content ?? ''
       const range = findPlotFenceRange(content, source)
       agent.runWorkflow('plot-fix', {
-        target: { goalId: node.goalId, nodeId: node.id, conversationId: convId, voice: 'dispatcher' },
+        target: { goalId: node.goalId, nodeId: node.id, conversationId: convId },
         viaGroup: true,
         params: {
           nodeTitle: node.title,
@@ -359,7 +359,7 @@ export function useHostWiring({
           source,
         },
       })
-      onToast(t('已把报错交给经理龟分派给维修员，请看角色阵容页签'))
+      onToast(t('已把报错交给工作流分发器，按认领关系派给维修 Agent，请看角色阵容页签'))
     })
     return () => setPlotFixHandler(null)
   }, [docNode, getLatest, agent, onToast])

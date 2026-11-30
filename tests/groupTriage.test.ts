@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ChannelMessage } from '../src/agent/types'
+import type { AgentProfileId } from '../src/agent/agentProfile'
 import {
   GROUP_TRIAGE_RETRY_LIMIT,
   buildGroupTriagePrompt,
@@ -58,6 +59,19 @@ describe('群消息调度 agent', () => {
     ).toMatchObject({ agentId: 'examiner', confidence: 1 })
     expect(parseGroupTriageOutput('{"agentId":"free","reason":"x"}', ['tutor'])).toBeNull()
     expect(parseGroupTriageOutput('不是 JSON', ['tutor'])).toBeNull()
+  })
+
+  it('外部智能体也进入分诊候选：合法 id 被接受，未知 id 仍拒绝', async () => {
+    const customAgents = [
+      ...agents,
+      { id: 'coach' as AgentProfileId, name: '作文教练', duty: '批改作文' },
+    ]
+    setGroupTriageRunner(async () => ({ agentId: 'coach' as AgentProfileId, reason: '写作任务', confidence: 0.7 }))
+    const result = await triageGroupMessage({ text: '帮我改作文', agents: customAgents, recent: [] })
+    expect(result.agentId).toBe('coach')
+    setGroupTriageRunner(null)
+
+    expect(parseGroupTriageOutput('{"agentId":"ghost","reason":"x"}', ['tutor', 'coach' as AgentProfileId])).toBeNull()
   })
 
   it('测试替换分类器后，triageGroupMessage 原样返回结构化数据', async () => {

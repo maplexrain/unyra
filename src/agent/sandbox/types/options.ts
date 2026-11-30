@@ -23,6 +23,7 @@ import type { MethodOps } from './method'
 import type { WorkflowOps } from './workflow'
 import type { TaskOps } from '../../work/task'
 import type { WorkflowReadOps } from '../../workflow/types'
+import type { AgentAdminOps } from '../api/agentAdmin'
 import type { WorkSandboxApi, ChatSandboxApi, HostSandboxApi } from '../../roleWork/types'
 import type { AgentListOps } from './agent'
 import type { UserInfoOps } from './userInfo'
@@ -187,6 +188,11 @@ export interface SandboxOptions {
    * 只读；work 层不注入它。
    */
   agent?: AgentListOps
+  /**
+   * 女娲龟专属：外部智能体的创建 / 读取 / 修改 / 删除。
+   * 只注入 role 层，且只对 nvwa 开放；work 层没有这一组。
+   */
+  agentAdmin?: AgentAdminOps
   /**
    * role 层的 work 管理面（list / status / stop / create / kill / send）。
    * work 层不注入它——work 不能再往下派 work。

@@ -29,7 +29,6 @@ import {
 } from '../../agent/types'
 import type { AskAnswers, ExamToolDeps } from '../../agent/tools'
 import { hasApiKey, loadAiSettings } from '../../ai/settings'
-import { freeConversationById, getFreeConversations, mutateFreeConversation } from '../freeChat'
 import { type AgentVoice } from '../../agent/agentProfile'
 import { setEffortContextProbe } from '../effortGuard'
 import type { LearnStore } from '../types'
@@ -56,7 +55,6 @@ import { assembleTurnEntry } from './agentPrompt'
 import { rigTurnTools } from './toolRig'
 import { runTurnLoop } from './streamLoop'
 import { settleTurn } from './turnClose'
-import { runFreeTurn } from './freeTurn'
 import { useAgentQueue } from './queue'
 import { useAgentActions } from './actions'
 
@@ -134,7 +132,7 @@ export function useAgent(opts: {
   const onNoticeRef = useRef(opts.onNotice)
   /**
    * 队列往前走一步（把队首发出去）。挂在 ref 上是因为它要被**收口点**调用，而那两个
-   * 收口点（runTurn / sendFree 的 finally）定义在它前面、又在依赖上追不到它——
+   * 收口点（runTurn 的 finally）定义在它前面、又在依赖上追不到它——
    * 每次渲染刷新一份（与 autoCompactRef 同一个套路）。
    */
   const drainQueueRef = useRef<(convId: string) => void>(() => {})
@@ -176,8 +174,8 @@ export function useAgent(opts: {
     [store, conversationId],
   )
 
-  // 会话级副作用（落库 / 起名 / 子代理管理器）整段在 useAgent/session；namingRef 由自由聊天共用
-  const { persist, namingRef, nameConversation, getOrCreateWorkManager, getOrCreateFreeWorkManager } = useAgentSession({
+  // 会话级副作用（落库 / 起名 / 子代理管理器）整段在 useAgent/session
+  const { persist, nameConversation, getOrCreateWorkManager } = useAgentSession({
     getLatest,
     set,
     workManagersRef,
@@ -609,84 +607,6 @@ export function useAgent(opts: {
     [runTurnUnchecked, turnChainRef],
   )
 
-  /**
-   * 自由聊天的一轮（agent 栏最左那枚固定页签）：**没有系统提示词、没有工具、
-   * 没有人格与提示词模块**——就是一段裸对话。流式骨架（streaming/running/tps 的
-   * 分槽记账、中止器、串行化）与 runTurn 共用同一套，所以页签的运行点、停止键、
-   * 状态条都不必知道「这是不是自由聊天」。
-   *
-   * 会话存 learn/freeChat（users/{uid}/free-chat.json），不在 store.conversations 里——
-   * 那里的每一段都挂在目标上、写进 {目标}/chat.json，自由聊天没有目标可挂。
-   */
-  const sendFree = useCallback(
-    (
-      conversationId: string,
-      text: string,
-      opts?: {
-        files?: PendingFile[]
-        images?: PendingImage[]
-        /** Work 通道交付：role 空闲时由交付唤醒，不当作新的用户发言 */
-        delivery?: { text: string; stamp: ChannelStamp; envelopeId: string }
-      },
-    ) => {
-      const trimmed = text.trim()
-      const delivery = opts?.delivery
-      const docFiles = (opts?.files ?? []).filter((x) => !x.image)
-      const imageFiles: PendingImage[] = [
-        ...(opts?.images ?? []),
-        ...(opts?.files ?? [])
-          .filter((x) => x.image)
-          .map((x) => ({ id: x.id, name: x.name, bytes: x.bytes, file: x.image as File, previewUrl: '' })),
-      ]
-      // 允许纯图片或纯文件发送（无字放行）；Work 交付与附件无关，直接放行
-      if (!delivery && !trimmed && !docFiles.length && !imageFiles.length) return
-      if (!freeConversationById(conversationId)) return
-      if (!hasApiKey(loadAiSettings())) {
-        onNeedKeyRef.current()
-        return
-      }
-      // 任何一轮真正开始：该会话积压的通道消息在这里消费
-      const chain = turnChainRef.current
-      const prev = chain.get(conversationId)
-      let release!: () => void
-      const ticket = new Promise<void>((resolve) => {
-        release = resolve
-      })
-      chain.set(conversationId, ticket)
-      void (async () => {
-        try {
-          if (prev) await prev
-          // 轮次主体（转存附件、固化系统提示词、受限沙箱、流式循环与起名）整段在 runFreeTurn
-          await runFreeTurn({
-            conversationId,
-            trimmed,
-            docFiles,
-            imageFiles,
-            onNoticeRef,
-            namingRef,
-            getLatest,
-            set,
-            setStreaming,
-            setRunning,
-            setTps,
-            setLiveUsage,
-            abortMapRef,
-            workManager: getOrCreateFreeWorkManager(conversationId),
-            ...(delivery ? { delivery } : {}),
-          })
-        } finally {
-          release()
-          if (chain.get(conversationId) === ticket) chain.delete(conversationId)
-          // 同 runTurn 的收口：这一轮结束，排队等着的下一条往下走
-          drainQueueRef.current(conversationId)
-        }
-      })()
-    },
-    // 后面列的全是跨渲染稳定的 ref / setState：列进依赖不改变记忆化行为
-    // （getLatest / set 维持不列——原实现如此，见 lint 的既有告警）
-    [setStreaming, setRunning, setTps, setLiveUsage, turnChainRef, abortMapRef, namingRef, getOrCreateFreeWorkManager],
-  )
-
   // 动作入口（send / runWorkflow / compactNow / autoTeach / runHidden / resumeInterrupted，
   // 以及自动压缩 / 工流出队两个收口 ref 的装填）整段在 useAgent/actions
   const { send, compactingConv, runWorkflow, compactNow, autoTeach, runHidden, resumeInterrupted } = useAgentActions({
@@ -774,7 +694,6 @@ export function useAgent(opts: {
     onNeedKeyRef,
     drainQueueRef,
     runTurn,
-    sendFree,
     stop,
   })
 
@@ -805,13 +724,6 @@ export function useAgent(opts: {
       resolveRoleConversation: (role, gid) => findRoleConversation(getLatest(), role, gid),
       startRoleTurn: (req) => {
         if (!hasApiKey(loadAiSettings())) return
-        if (req.role === 'free') {
-          if (!freeConversationById(req.conversationId)) return
-          void sendFree(req.conversationId, '', {
-            delivery: { text: req.text, stamp: req.stamp, envelopeId: req.envelopeId },
-          })
-          return
-        }
         const conv = conversationById(getLatest(), req.conversationId)
         const goal = req.goalId ?? conv?.goalId
         if (!goal) return
@@ -843,15 +755,6 @@ export function useAgent(opts: {
         const cur = conversationById(getLatest(), convId)
         if (cur) {
           persist({ ...cur, channels: [...(cur.channels ?? []), envelope].slice(-200), updatedAt: Date.now() })
-          return
-        }
-        const free = freeConversationById(convId)
-        if (free) {
-          mutateFreeConversation(convId, (c) => ({
-            ...c,
-            channels: [...(c.channels ?? []), envelope].slice(-200),
-            updatedAt: Date.now(),
-          }))
         }
       },
       /**
@@ -870,15 +773,6 @@ export function useAgent(opts: {
         const cur = conversationById(getLatest(), req.conversationId)
         if (cur) {
           persist({ ...cur, messages: [...cur.messages, message], updatedAt: Date.now() })
-          return
-        }
-        const free = freeConversationById(req.conversationId)
-        if (free) {
-          mutateFreeConversation(req.conversationId, (c) => ({
-            ...c,
-            messages: [...c.messages, message],
-            updatedAt: Date.now(),
-          }))
         }
       },
     }
@@ -906,10 +800,7 @@ export function useAgent(opts: {
   useEffect(() => {
     setEffortContextProbe(() => {
       const s = getLatest()
-      return (
-        s.conversations.some((c) => activeMessages(c.messages).length > 0) ||
-        getFreeConversations().some((c) => activeMessages(c.messages).length > 0)
-      )
+      return s.conversations.some((c) => activeMessages(c.messages).length > 0)
     })
     return () => setEffortContextProbe(null)
   }, [getLatest])
@@ -947,7 +838,6 @@ export function useAgent(opts: {
     dropQueuedMessage,
     sendQueuedNow,
     send,
-    sendFree,
     autoTeach,
     runHidden,
     /** 继续被中断的一轮（消息列表中断说明旁的「继续」按钮），见上方说明 */

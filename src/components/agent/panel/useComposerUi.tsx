@@ -52,8 +52,6 @@ export interface ComposerUiProps {
   /** 自动压缩阈值（0~1），菜单项上如实说明「到多少会自己压」 */
   compactThreshold: number
   onOpenAgentSettings: () => void
-  /** 自由聊天（固定页签）：菜单与状态行的导师域功能全部收起 */
-  free?: boolean
   /** 斜杠 /exam：跑内置工作流「出卷」 */
   onExam: () => void
   /** 全局推理等级与它的入口（斜杠 /effort） */
@@ -86,7 +84,6 @@ export function ComposerUi(props: ComposerUiProps): ReactNode {
     onDeleteConversation,
     onCompact,
     onOpenAgentSettings,
-    free,
   } = props
   /** 拖拽悬停：高亮输入框，告诉用户「松手就放这里」 */
   const [dragOver, setDragOver] = useState(false)
@@ -108,7 +105,6 @@ export function ComposerUi(props: ComposerUiProps): ReactNode {
     onDeleteConversation,
     onCompact,
     onOpenAgentSettings,
-    free,
     // 附件那两个入口由输入区提供（见 useComposer）
     onAttach: () => void composer.pickAttachment(),
   })

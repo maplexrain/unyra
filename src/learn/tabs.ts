@@ -59,6 +59,9 @@ export function isMediaFile(name: string): boolean {
  * 试卷副本按**考试**（而不是试卷）开页签：同一份卷子考两次是两份不同的副本，
  * 各带各的作答、判分与错题讲解。
  */
+/** 全局唯一设置页的页签 id：它在任何目标下都常驻，归属恒为公共 */
+export const SETTINGS_TAB_ID = 'set:settings'
+
 export function tabKey(ref: TabRef): string {
   if (ref.kind === 'teach') return 't:' + ref.nodeId
   if (ref.kind === 'note') return 'n:' + ref.nodeId
@@ -80,7 +83,7 @@ export function tabKey(ref: TabRef): string {
   // Vim 学习与命令大全全局一份
   if (ref.kind === 'vim') return 'v:vim'
   // 设置页与用量页同样全局只有一份：从哪个入口打开都是切到它，不会开出第二枚
-  if (ref.kind === 'settings') return 'set:settings'
+  if (ref.kind === 'settings') return SETTINGS_TAB_ID
   if (ref.kind === 'user') return 'usr:user'
   if (ref.kind === 'terminal') return ref.termId ? 'term:' + ref.termId : 'term:terminal'
   if (ref.kind === 'classroom') return 'c:' + ref.nodeId
@@ -89,7 +92,7 @@ export function tabKey(ref: TabRef): string {
   if (ref.kind === 'schedule') return 'sc:schedule'
   // 超级导师设置全局一份；记忆按目标归档，页签也一枚目标一份
   if (ref.kind === 'mind') return 'm:' + ref.goalId
-  if (ref.kind === 'agentSettings') return 'set:settings'
+  if (ref.kind === 'agentSettings') return SETTINGS_TAB_ID
   // 内置提示词页签：同一 agent、同一层、同一份文件只有一枚（外置是 local 页签，不在此列）
   if (ref.kind === 'prompt') return `pm:${ref.agentId}:${ref.layer}:${ref.fileId}`
   if (ref.kind === 'agentTeam') return ref.goalId ? 'team:' + ref.goalId : 'team:all'
@@ -99,23 +102,33 @@ export function tabKey(ref: TabRef): string {
   return 'l:' + ref.path
 }
 
-/** 结构页签（outline）与智能体团队页签（agentTeam）始终处于固定状态，不可取消固定 */
+/**
+ * 结构页签（outline）、智能体团队页签（agentTeam）与全局设置页（settings）
+ * 始终处于固定状态，不可取消固定。设置页是全局常驻页，切目标也不该消失。
+ */
 export function isAlwaysPinnedRef(ref: TabRef): boolean {
-  return ref.kind === 'outline' || ref.kind === 'agentTeam'
+  return ref.kind === 'outline' || ref.kind === 'agentTeam' || ref.kind === 'settings'
 }
 
 /**
- * 系统固定页签的展示顺序：智能体团队页恒排在结构（大纲）页之前。
- * 新开的固定页签按打开顺序追加，这里统一校正一次，避免「先结构后智能体」的旧状态。
+ * 系统固定页签的展示顺序：设置 → 智能体团队 → 结构（大纲）。
+ * 新开的固定页签按打开顺序追加，这里统一校正一次。
  */
 export function orderSystemPinnedTabs<T>(tabs: T[], kindOf: (t: T) => TabRef['kind'] | undefined): T[] {
-  const teamIdx = tabs.findIndex((t) => kindOf(t) === 'agentTeam')
-  const outlineIdx = tabs.findIndex((t) => kindOf(t) === 'outline')
-  if (teamIdx < 0 || outlineIdx < 0 || teamIdx < outlineIdx) return tabs
-  const out = [...tabs]
-  const [team] = out.splice(teamIdx, 1)
-  if (!team) return tabs
-  out.splice(outlineIdx, 0, team)
+  let out = [...tabs]
+  // 设置页恒在最左：它是全局常驻页，不属于任何目标
+  const settingsIdx = out.findIndex((t) => kindOf(t) === 'settings')
+  if (settingsIdx > 0) {
+    const [settings] = out.splice(settingsIdx, 1)
+    if (settings) out.unshift(settings)
+  }
+  // 智能体团队排在结构页之前
+  const teamIdx = out.findIndex((t) => kindOf(t) === 'agentTeam')
+  const outlineIdx = out.findIndex((t) => kindOf(t) === 'outline')
+  if (teamIdx >= 0 && outlineIdx >= 0 && teamIdx > outlineIdx) {
+    const [team] = out.splice(teamIdx, 1)
+    if (team) out.splice(outlineIdx, 0, team)
+  }
   return out
 }
 
@@ -528,6 +541,11 @@ export function closeTabs(
   // 规矩 1：固定 tab 只能由自身直接关闭（自身关闭按钮/自身右键菜单中的「关闭」），不受非直接关闭方式影响
   // 规矩 2：关闭其他（:tabo / mode === 'others'）不关闭拓扑图大纲页签（大纲为常驻组锚结构，tabo 对其不生效/不关闭它）
   for (const t of tabs) {
+    // 设置页是全局常驻页签：任何关闭方式（自身、force、全部）都不能把它带走
+    if (t.ref.kind === 'settings') {
+      closing.delete(t.id)
+      continue
+    }
     if (isTabPinned(t) && ((mode !== 'self' && mode !== 'force') || t.id !== id)) {
       closing.delete(t.id)
     }

@@ -10,7 +10,7 @@
  *
  * 历史消息与 work 视图共用：work 的消息就是 role 派给它的任务 + 它的执行过程。
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowRight,
   Bot,
@@ -348,7 +348,7 @@ function MindUnitRow({
   )
 }
 
-export function MindMessageRow({
+export const MindMessageRow = memo(function MindMessageRow({
   m,
   agentName,
   faded,
@@ -391,4 +391,4 @@ export function MindMessageRow({
       ))}
     </>
   )
-}
+})

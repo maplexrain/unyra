@@ -27,7 +27,6 @@ export interface PromptFileSettings {
 export const DEFAULT_PROMPT_FILE_SETTINGS: PromptFileSettings = {}
 
 const PROMPT_FILE_AGENTS: readonly AgentProfileId[] = [
-  'free',
   'tutor',
   'dispatcher',
   'examiner',

@@ -13,12 +13,14 @@ import { createExecuteTools, type AskAnswers, type AskFormPayload, type ExamTool
 import { ASK_BUBBLE_TTL_MS } from '../../agent/sandbox/limits'
 import { cancelledAskReceipt } from '../../agent/sandbox/askReceipt'
 import { type AiSettings, globalContextWindow } from '../../ai/settings'
-import { agentRuntimeApiAllow, agentRuntimeApiMethods, profileOf, resolveAgentGlobal, type AgentVoice } from '../../agent/agentProfile'
+import { agentRuntimeApiAllow, agentRuntimeApiMethods, apiAdditionsOf, baseVoiceOfAgent, profileOf, resolveAgentGlobal, type AgentVoice } from '../../agent/agentProfile'
+import { agentEntityOf } from '../../agent/entity'
+import { createAgentAdminOps } from '../../agent/externalAgentAdmin'
 import { createWorkflowReadOps } from '../../agent/workflow/read'
 import { applyAskToProfile, learnSandboxOps, type AgentRunTarget, type AgentUiDeps } from '../agent/sandboxOps'
 import { makeMcpOps } from '../../agent/mcp/ops'
 import { makePermissionOps } from '../../agent/permissions'
-import { createMemoryOps } from '../memory'
+import { createMemoryOps, personalMemoryOf } from '../memory'
 import { makeExamTool } from '../agentOps'
 import { saveScreenshot } from '../screenshots'
 import { makeBrowserOps, type BrowserDeps } from '../web/browserOps'
@@ -96,8 +98,14 @@ export function rigTurnTools(io: {
 }) {
   const { getLatest, set, target, settings, agentSettings, wfParams, examDeps, afterNodeEdit, uiRef, browserFnRef, askWaitersRef, askExpandedRef, setPendingAsk, onNoticeRef, workManager } = io
   const voice = io.voice ?? 'tutor'
+  /** 外部智能体在会话里仍是基座 role 的声部，但 profile / 实体 / 工作流按自己的 id 取 */
+  const agentId = target.agentId ?? voice
+  const profile = profileOf(agentSettings, agentId)
+  const baseVoice = baseVoiceOfAgent(agentId, profile)
+  const roleAdditions = apiAdditionsOf(profile, 'role')
+  const workAdditions = apiAdditionsOf(profile, 'work')
   /** MCP / 权限放行仍是导师层的机制（其它 role 的分工面里没有这两组） */
-  const isTutor = voice === 'tutor'
+  const isTutor = baseVoice === 'tutor'
   /**
    * 唯一的工具：模型写一段 JS，经由沙箱里的 api 完成读写。
    * 文档、节点、描述、试卷、临时变量、长期记忆、人机协作（ask / tiktok）
@@ -117,7 +125,7 @@ export function rigTurnTools(io: {
    * 叠加本 role 的独立设置（agent/agentProfile）：提供商-模型与档位覆盖，
    * 没配就逐字回落全局默认（resolveAgentGlobal 的缺省语义）。
    */
-  const global = resolveAgentGlobal(settings, profileOf(agentSettings, voice))
+  const global = resolveAgentGlobal(settings, profile)
   const window = globalContextWindow(settings)
   /**
    * 沙箱基座：一轮 role 对话与它派出的 work 共用同一套能力（learnSandboxOps 的产物）。
@@ -125,16 +133,21 @@ export function rigTurnTools(io: {
    * work 按 WORK_API_PLANES 取子集（见 work/manager）。
    * workflowGrant 是本 role 的工作流授权面（内置规程面由分工固定；登记条目只有导师可调）。
    */
+  const roleEntity = agentEntityOf(
+    agentSettings,
+    agentId,
+    personalMemoryOf(getLatest(), agentId),
+  )
   const sandboxBase = learnSandboxOps({
     getLatest,
     set,
     // 这一轮冲着来的节点是沙箱里的「当前节点」——不是界面上此刻选中的那个
     nodeId: () => target.nodeId,
     goalId: () => target.goalId,
-    apiAllow: agentRuntimeApiAllow(voice),
-    apiMethods: agentRuntimeApiMethods(voice),
-    // 新工作流只读面按 role 注册，role 之间不共享
-    workflow: createWorkflowReadOps(voice as AgentProfileId, agentSettings.profiles?.[voice as AgentProfileId]?.workflowDefs),
+    apiAllow: agentRuntimeApiAllow(baseVoice, roleAdditions),
+    apiMethods: agentRuntimeApiMethods(baseVoice),
+    // 工作流只读面读当前 Agent 实体上挂载的引用/认领，不按 role 去查静态数组
+    workflow: createWorkflowReadOps(roleEntity),
     ...(afterNodeEdit ? { afterNodeEdit } : {}),
   })
   /*
@@ -161,7 +174,7 @@ export function rigTurnTools(io: {
     const deps = target.nodeId ? examDeps?.(target.nodeId, wfParams) : undefined
     return deps ? makeExamTool(deps) : undefined
   })()
-  const roleName = agentNameOf(profileOf(agentSettings, voice as AgentProfileId), voice as AgentProfileId)
+  const roleName = roleEntity.name
   /*
    * browser.* 在 agent 模式下只管理自己的后台会话：owner 固定到当前 goal + role，
    * 不传 docArea 页签 id，也不会把用户正在看的网页当成默认目标。
@@ -178,6 +191,8 @@ export function rigTurnTools(io: {
     ...sandboxBase,
     ...(examTool ? { exam: examTool } : {}),
     ...(browserTool ? { browser: browserTool } : {}),
+    // 女娲龟专属：外部智能体管理面只进她派出的 work 沙箱；外部 Agent 即使 baseRole 是 nvwa 也拿不到
+    ...(voice === 'nvwa' && !profile.external ? { agentAdmin: createAgentAdminOps() } : {}),
   }
   workManager.setTurn({
     sandbox: workSandboxBase,
@@ -186,11 +201,10 @@ export function rigTurnTools(io: {
     // 档位全应用唯一（全局滑条）：work 与它的 role 同档，绝不各自翻面（见 learn/effortGuard）
     effort: global.effort,
     contextWindow: window,
+    apiAdditions: workAdditions,
     ask: (workId, form, signal) =>
       workAskRef.current?.(workId, form, signal) ??
       Promise.resolve({ ok: false, content: '当前宿主没有接上 work 的 ask 通道。' }),
-    memory: (workId) =>
-      createMemoryOps({ getLatest, set, goalId: () => target.goalId, agentId: () => workId }),
   })
   sandboxBase.work = workManager.api
   // role 共用名录：只读；workSandboxBase 已在上方拍过快照，因此 work 不会拿到这一组
@@ -263,7 +277,7 @@ export function rigTurnTools(io: {
     sendToGroup: async ({ text, title, cc, mention, messageId, attachments, extra, delivery, silent }) => {
       const goalId = target.goalId
       if (!goalId) return { ok: false, error: '当前 role 会话不挂在目标上，无法进入群聊' }
-      const mentionRoles: MentionRole[] = AGENT_ROLE_IDS.filter((id) => id !== 'free').map((id) => ({
+      const mentionRoles: MentionRole[] = AGENT_ROLE_IDS.map((id) => ({
         id,
         names: [roleNameOf(id), DEFAULT_AGENT_NAME[id]],
       }))
@@ -286,7 +300,7 @@ export function rigTurnTools(io: {
               .map((raw) => {
                 if (isAgentRoleId(raw)) return raw as AgentProfileId
                 return AGENT_ROLE_IDS.find(
-                  (id) => id !== 'free' && (roleNameOf(id) === raw || DEFAULT_AGENT_NAME[id] === raw),
+                  (id) => roleNameOf(id) === raw || DEFAULT_AGENT_NAME[id] === raw,
                 )
               })
               .filter((id): id is AgentProfileId => Boolean(id))
@@ -313,7 +327,7 @@ export function rigTurnTools(io: {
       if (rawMention) {
         mentionId = isAgentRoleId(rawMention)
           ? (rawMention as AgentProfileId)
-          : AGENT_ROLE_IDS.find((id) => id !== 'free' && (roleNameOf(id) === rawMention || DEFAULT_AGENT_NAME[id] === rawMention))
+          : AGENT_ROLE_IDS.find((id) => roleNameOf(id) === rawMention || DEFAULT_AGENT_NAME[id] === rawMention)
         if (!mentionId) return { ok: false, error: 'mention 的目标 role id / 名字不合法' }
         if (mentionId === voice) {
           return { ok: false, error: `群聊里不能 mention 自己（${roleNameOf(voice)}）；mention 只能给对方` }
@@ -724,7 +738,7 @@ export function rigTurnTools(io: {
       // 用户点「停止」时，正在等用户的 ask 与正在睡的 wait 要能立刻退场
       signal,
       /** 记忆：长期跨目标、工作按目标；绝不自动拼进上下文，agent 需要时主动读写 */
-      memory: createMemoryOps({ getLatest, set, goalId: () => target.goalId, agentId: () => voice }),
+      memory: createMemoryOps({ getLatest, set, goalId: () => target.goalId, agentId: () => roleEntity.id }),
       wait: (ms) =>
         new Promise<void>((resolve, reject) => {
           const t = setTimeout(() => {

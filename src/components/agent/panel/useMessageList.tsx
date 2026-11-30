@@ -12,8 +12,8 @@
  * 每条消息本身（画法与 memo）在 MessageBubble.tsx 的 MessageRow 里，这里只把它们排成一列。
  */
 
-import { useMemo } from 'react'
-import { MessageSquare, Sparkles } from 'lucide-react'
+import { useMemo, useRef } from 'react'
+import { Sparkles } from 'lucide-react'
 import WaveBars from '../../WaveBars'
 import { CompactionDivider } from './CompactionDivider'
 import { HiddenDivider, MessageRow, Parts } from './MessageBubble'
@@ -46,7 +46,15 @@ type Segment =
 /** 思维列表的展示顺序：role 的分段与 work 消息按时间戳混排，后者不参与上下文 */
 type TimelineItem =
   | { kind: 'segment'; key: string; ts: number; seq: number; seg: Segment }
-  | { kind: 'work'; key: string; ts: number; seq: number; item: WorkTimelineMessage }
+  | {
+      kind: 'work'
+      key: string
+      ts: number
+      seq: number
+      item: WorkTimelineMessage
+      /** 稳定的 work 标识对象：免得每次渲染都新建，把 memo 过的 MindMessageRow 整棵打掉 */
+      work: { id: string; name: string }
+    }
 
 /** 隐藏消息 → 过程行里那一条（标签取 mark，正文取它进上下文的原文） */
 function toInjectItem(m: ConversationMessage): InjectItem {
@@ -89,11 +97,6 @@ function toSegments(messages: ConversationMessage[]): { segments: Segment[]; pen
  * 可交流 role 给建议（用户能直接输入）；工作流驱动的 role 不给建议（输入区是锁着的）。
  */
 const EMPTY_COPY: Record<string, { ready: string; body: string; suggestions?: string[] }> = {
-  free: {
-    ready: '自由对话已就绪',
-    body: '探索想法、快速答疑、方案构思或自由交流，随时随地开启对话',
-    suggestions: ['帮我梳理一段思路或方案', '快速解答一个技术或日常疑问', '探讨一个观点的不同视角与利弊'],
-  },
   tutor: {
     ready: '导师龟已就绪',
     body: '针对当前知识点随思提问、拆解推导或生成笔记',
@@ -101,7 +104,7 @@ const EMPTY_COPY: Record<string, { ready: string; body: string; suggestions?: st
   },
   dispatcher: {
     ready: '经理龟已就绪',
-    body: '把需求说给我：我会用 chat.send 派给合适的 role，或用 work 派单，跟踪到交付再向你汇报',
+    body: '我只做调度：把需求说给我，我分派给合适的 Agent 或 work，并跟踪到交付；具体任务不由我处理。',
     suggestions: ['把我的需求分派出去', '现在有哪些 work 在跑？', '查一下做题龟现在的进度'],
   },
   examiner: {
@@ -138,8 +141,7 @@ export function useMessageList({
   onOpenFile,
   onSelectPrompt,
   goalId,
-  free,
-  /** 空态随 role：voice id（'free' / role id）与显示名；不给 = 导师口径（老调用方零改动） */
+  /** 空态随 role：voice id（role id）与显示名；不给 = 导师口径（老调用方零改动） */
   emptyVoice,
   emptyName,
   mind = false,
@@ -147,6 +149,11 @@ export function useMessageList({
   workMessages = [],
   resetKey = '',
 }: MessageListProps) {
+  /*
+   * work 标识对象按 workId 缓存：work 的 task 一更新，上游会重建整个 workMessages /
+   * timeline 数组；如果每条都新建 `{id,name}`，memo 过的 MindMessageRow 会被整片打掉。
+   */
+  const workMetaRef = useRef<Map<string, { id: string; name: string }>>(new Map())
   /*
    * 分段只在 messages 变了之后重算：流式写作时 messages 身份不变（正在长的那一段
    * 走 streaming，见 AgentPanel），于是 prelude 数组的身份也稳定——memo 过的消息行
@@ -159,6 +166,13 @@ export function useMessageList({
     [mind, workMessages],
   )
   const timeline = useMemo(() => {
+    const workMetaOf = (id: string, name: string): { id: string; name: string } => {
+      const cached = workMetaRef.current.get(id)
+      if (cached && cached.name === name) return cached
+      const next = { id, name }
+      workMetaRef.current.set(id, next)
+      return next
+    }
     /*
      * 严格按原始 ts 混排：work 与 role 共用一条时间线，不按 work 分组、也不为保持
      * 某个 work 的会话顺序而改写排序值。同 ts 时按进入时间线的先后稳定排。
@@ -180,6 +194,7 @@ export function useMessageList({
         ts: item.ts,
         seq: segments.length + index,
         item,
+        work: workMetaOf(item.workId, item.workName),
       })
     })
     return items.sort((a, b) => a.ts - b.ts || a.seq - b.seq)
@@ -191,8 +206,7 @@ export function useMessageList({
    */
   const { start, hasOlder, sentinelRef } = useRecentWindow(timeline.length, resetKey)
   const visibleTimeline = timeline.slice(start)
-  // free 标志优先：固定聊天页签的空态永远是自由对话口径（emptyVoice 只是补充）
-  const emptyCopy = EMPTY_COPY[free ? 'free' : (emptyVoice ?? 'tutor')] ?? EMPTY_COPY.tutor
+  const emptyCopy = EMPTY_COPY[emptyVoice ?? 'tutor'] ?? EMPTY_COPY.tutor
   const suggestions = useMemo(() => emptyCopy.suggestions ?? [], [emptyCopy])
 
   return (
@@ -200,19 +214,13 @@ export function useMessageList({
       {messages.length === 0 && !streaming && (
         <div className="my-auto flex flex-col items-center justify-center px-4 py-8 text-center select-none animate-in fade-in duration-300">
           <div className="flex h-11 w-11 items-center justify-center text-seal/80">
-            {free ? (
-              <MessageSquare size={26} className="stroke-[1.6]" style={{ color: 'var(--color-ink-soft, #98928a)' }} />
-            ) : (
-              <Sparkles size={26} className="stroke-[1.6]" />
-            )}
+            <Sparkles size={26} className="stroke-[1.6]" />
           </div>
           <h4 className="mt-2 text-[14.5px] font-medium tracking-wide text-ink-strong">
-            {emptyName?.trim() ? emptyName.trim() + ' · ' + t(emptyCopy.ready) : free ? t('自由对话已就绪') : t('导师龟已就绪')}
+            {emptyName?.trim() ? emptyName.trim() + ' · ' + t(emptyCopy.ready) : t('导师龟已就绪')}
           </h4>
           <p className="mt-1 max-w-[280px] text-[12px] leading-relaxed text-ink-soft">
-            {free
-              ? t('探索想法、快速答疑、方案构思或自由交流，随时随地开启对话')
-              : t(emptyCopy.body)}
+            {t(emptyCopy.body)}
           </p>
           {suggestions.length > 0 && (
           <div className="mt-5 flex flex-col items-center gap-2 text-[11.5px] text-ink-faint">
@@ -261,7 +269,7 @@ export function useMessageList({
               setBubblePreview={setBubblePreview}
               onOpenFile={onOpenFile}
               goalId={goalId}
-              work={{ id: item.item.workId, name: item.item.workName }}
+              work={item.work}
             />
           )
         }

@@ -62,9 +62,7 @@ interface Props {
   conversation: Conversation | null
   conversations: Conversation[]
   streaming: AgentPart[] | null
-  /** 自由聊天（固定页签）：没有导师身份——子代理、人格与「正在辅导」全部收起 */
-  free?: boolean
-  /** 空态随 role：role id（'free' = 仅聊天）与显示名（空白页标题与职责说明跟 role 走） */
+  /** 空态随 role：role id 与显示名（空白页标题与职责说明跟 role 走） */
   emptyVoice?: string
   emptyName?: string
   /** 当前 role 的头像 id（agent profile 覆盖后的）；chat 头与消息行用 */
@@ -181,7 +179,6 @@ export default function AgentPanel({
   conversation,
   conversations,
   streaming,
-  free,
   emptyVoice,
   emptyName,
   agentAvatarId,
@@ -599,7 +596,6 @@ export default function AgentPanel({
     setBubblePreview,
     onOpenFile,
     onSelectPrompt: handleSelectPrompt,
-    free,
     emptyVoice,
     emptyName,
     mind: viewMode === 'mind',
@@ -645,13 +641,13 @@ export default function AgentPanel({
             data-message-scroll
             onWheel={onWheel}
             onScroll={onScroll}
-            // 不显示滚动条（moji-scroll-none），左右内边距对称
-            className="moji-scroll-none moji-selectable h-full overflow-y-auto bg-transparent pb-3 px-3.5"
+            // 不显示滚动条（moji-scroll-none）；左右内边距交给内容列，保证和输入框同宽
+            className="moji-scroll-none moji-selectable h-full overflow-y-auto pb-3"
           >
             {/* 字号系数挂在这一层、而不是滚动容器上：滚动条与内边距不该跟着缩放（上边距 20px：列表内容与页签栏之间留一口呼吸） */}
             <div
               ref={contentRef}
-              className={`w-full px-4 pt-5 ${
+              className={`moji-chat-column pt-5 ${
                 messages.length === 0 && !streaming
                   ? 'flex min-h-[calc(100%-1.25rem)] flex-col justify-center pb-8'
                   : ''
@@ -665,7 +661,7 @@ export default function AgentPanel({
                   agentAvatarId={agentAvatarId}
                   agentNames={agentNames}
                   agentAvatars={agentAvatars}
-                  agentVoice={emptyVoice ?? 'free'}
+                  agentVoice={emptyVoice ?? 'tutor'}
                   agentRunning={running}
                   resetKey={conversation?.id ?? ''}
                   onAskSubmit={onAskSubmitById}
@@ -721,7 +717,7 @@ export default function AgentPanel({
         上内边距为 0：输入卡片与上面的消息列表之间只留卡片自己那圈边框，
         上面那一条 10px 的空白把「对话」与「我要说的话」切成了两段，而且它一直是空的。
       */}
-      <div className={(browserPageOpen ? 'hidden ' : '') + 'w-full shrink-0 px-3.5 pb-3 pt-0'}>
+      <div className={(browserPageOpen ? 'hidden ' : '') + 'moji-chat-column shrink-0 pb-3 pt-0'}>
         {viewMode === 'chat' && (
           <ComposerUi
           composer={composer}
@@ -753,19 +749,17 @@ export default function AgentPanel({
           onSetEffort={onSetEffort}
           onOpenPreview={setPreview}
           workSlot={
-            free ? undefined : <WorkMenu sessions={work?.sessions ?? []} onOpen={openWork} />
+            <WorkMenu sessions={work?.sessions ?? []} onOpen={openWork} />
           }
           // 写作策略入口：输入框底行、子代理按钮右侧（向上展开——它已贴近窗口底缘）
           strategySlot={
-            free ? undefined : (
-              <StrategyPicker
-                persona={persona}
-                onPickPersona={onPickPersona}
-                docFormat={docFormat}
-                onPickDocFormat={onPickDocFormat}
-                onOpenSettings={onOpenSettings || onOpenAgentSettings}
-              />
-            )
+            <StrategyPicker
+              persona={persona}
+              onPickPersona={onPickPersona}
+              docFormat={docFormat}
+              onPickDocFormat={onPickDocFormat}
+              onOpenSettings={onOpenSettings || onOpenAgentSettings}
+            />
           }
           // 消息列表定位按钮入口：输入框底部按钮，点击弹出消息列表 tip
           msgNavSlot={
@@ -777,8 +771,6 @@ export default function AgentPanel({
               />
             ) : undefined
           }
-          // 自由聊天：菜单只留 新建对话 / 对话历史 / 文件（见 usePlusMenu 的 FREE_MENU）
-          free={free}
           // keepalive：隐藏面板不登记 chip 落点（模块级单槽，谁最后登记谁赢）
           active={active}
           />
@@ -792,30 +784,10 @@ export default function AgentPanel({
           人格与格式选择器不在这行：它们搬进了输入框底行，与提供商切换同一排（见 ComposerUi 的 strategySlot）。
         */}
         <div className="flex min-w-0 items-center gap-2.5 px-1 pb-1.5 pt-1.5">
-          {free ? (
-            <>
-              {/*
-                自由聊天没有「正在辅导谁」：这里只放这段对话的名字（同一条起名规矩：
-                没起好名字时什么都不显示，不挂占位）。
-              */}
-              {conversation?.title && (
-                <span title={conversation.title} className="min-w-0 truncate text-[11px] leading-none text-ink-soft">
-                  {conversation.title}
-                </span>
-              )}
-            </>
-          ) : (
-            <>
-              {/*
-                这一段对话叫什么。名字由模型读第一句话起（见 learn/title），还没起好时**什么都不显示**——
-                挂一个「对话 1」占着地方，等于告诉用户"它叫这个"，而它其实还没名字。
-              */}
-              {conversation?.title && (
-                <span title={conversation.title} className="min-w-0 truncate text-[11px] leading-none text-ink-soft">
-                  {conversation.title}
-                </span>
-              )}
-            </>
+          {conversation?.title && (
+            <span title={conversation.title} className="min-w-0 truncate text-[11px] leading-none text-ink-soft">
+              {conversation.title}
+            </span>
           )}
           <span className="min-w-0 flex-1" aria-hidden="true" />
           <PaceStrip turns={turns} tps={tpsNow} tokens={tokensTotal} usages={usages} />

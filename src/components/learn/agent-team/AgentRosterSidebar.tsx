@@ -12,25 +12,34 @@
  * 设置入口在名册卡的**头像**上：点头像直接开这位 role 的独立设置（AgentSettingsView）。
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import {
+  Bot,
+  Download,
   PanelLeftClose,
   PanelLeftOpen,
-  PanelRight,
   Pencil,
   Pin,
+  Plus,
   Settings2,
 } from 'lucide-react'
-import { DEFAULT_AGENT_NAME } from '../../../agent/agentProfile'
+import { DEFAULT_AGENT_NAME, resetAgentProfile, updateAgentProfile } from '../../../agent/agentProfile'
+import {
+  createExternalAgent,
+  deleteExternalAgent,
+  getExternalAgents,
+  subscribeExternalAgents,
+} from '../../../agent/externalAgentStore'
 import type { LearningGoal } from '../../../learn/types'
 import { t, useLocale } from '../../../i18n'
+import ConfirmDialog from '../../ConfirmDialog'
 import { AgentAvatarGlyph } from './AgentAvatarGlyph'
 import { GroupAvatarStack, type GroupAvatarAgent } from './GroupAvatarStack'
 import { AgentContextMenu } from './AgentContextMenu'
 import {
   isPinLocked,
   loadPinnedAgents,
-  sortAgentsByPinAndTime,
+  sortAgentsByPinAndOrder,
   toggleAgentPin,
 } from './agentPinning'
 import { AGENT_ROSTER_META, AGENT_ROSTER_ORDER, type AgentVoiceStats } from './agentRoster'
@@ -54,23 +63,27 @@ export interface AgentRosterSidebarProps {
   onSelectMode: (mode: AgentTeamMode) => void
   activeGoalTitle: string | null
   /** 各声部的近况（运行点 / 表单 / 预览 / 时间 / 未读数），键 = 声部 id */
-  voiceStats: Partial<Record<AgentTeamMode, AgentVoiceStats>>
+  voiceStats: Record<string, AgentVoiceStats>
   /** 容器宽度 < 800 时强制收起且禁用展开按钮（不写入全局持久化） */
   forceCollapsed?: boolean
-  /** 是否把手动折叠状态持久化到 localStorage；:side / :fixside 传送栏中置为 false，避免影响原页签 */
+  /** 是否把手动折叠状态持久化到 localStorage；传送栏等临时宿主置为 false，避免影响原页签 */
   persistCollapsed?: boolean
   /** 形态：side=左侧竖栏（默认）；top=窄宽度（容器 <800）下的顶部横栏 */
   variant?: 'side' | 'top'
   /* ---------- 名册底部：导师目标选择器（work 列表已移到思维页右侧状态面板） ---------- */
   /** 导师声部的作用域目标 */
   activeGoalId?: string | null
-  /** 固定目标的页签（:fixside）里目标不可切换 */
+  /** 固定目标的页签里目标不可切换 */
   goalLocked?: boolean
   goals?: LearningGoal[]
   goalTitleOf?: (goalId: string) => string
   onSelectGoal?: (goalId: string) => void
   /** 打开某位声部的独立设置（名册卡头像的点击入口，见 AgentSettingsView） */
   onOpenSettings?: (agentId: AgentTeamMode) => void
+  /** 打开全局智能体设置页（设置页签的智能体分页） */
+  onOpenGlobalSettings?: () => void
+  /** 名册上的轻提示（创建外部智能体等） */
+  onToast?: (msg: string) => void
   /** 各声部的自定义显示名（智能体独立设置的身份）；空串 = 用默认名 */
   agentNames?: Partial<Record<AgentTeamMode, string>>
   /** 各声部的头像 id（AGENT_AVATARS 目录）；缺省 = 默认声部图标 */
@@ -86,10 +99,8 @@ export interface AgentRosterSidebarProps {
   onRenameGroup?: (name: string) => void
   groupPreview?: string
   onOpenGroup?: () => void
-  /** fixside 正停着这枚智能体页签 */
-  fixSideAgentOpen?: boolean
-  /** 顶部「固定到 fixside」：开 / 关智能体页的固定外侧栏 */
-  onToggleFixSide?: () => void
+  /** 外部智能体删除完成：上层负责关掉它的设置态、必要时切回声部 */
+  onDeletedAgent?: (agentId: AgentTeamMode) => void
 }
 
 export function AgentRosterSidebar({
@@ -106,6 +117,8 @@ export function AgentRosterSidebar({
   goalTitleOf,
   onSelectGoal,
   onOpenSettings,
+  onOpenGlobalSettings,
+  onToast,
   agentNames,
   agentAvatars,
   agentBios,
@@ -115,13 +128,18 @@ export function AgentRosterSidebar({
   onRenameGroup,
   groupPreview,
   onOpenGroup,
-  fixSideAgentOpen = false,
-  onToggleFixSide,
+  onDeletedAgent,
 }: AgentRosterSidebarProps) {
   useLocale()
+  const externalAgents = useSyncExternalStore(subscribeExternalAgents, getExternalAgents, getExternalAgents)
   const [collapsed, setCollapsed] = useState<boolean>(() => (persistCollapsed ? readCollapsed() : false))
   const [pinnedAgents, setPinnedAgents] = useState<Set<AgentTeamMode>>(() => loadPinnedAgents())
   const [contextMenu, setContextMenu] = useState<{ agentId: AgentTeamMode; x: number; y: number } | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<{ id: AgentTeamMode; name: string } | null>(null)
+  const [listMenu, setListMenu] = useState<{ x: number; y: number } | null>(null)
+  const [createBusy, setCreateBusy] = useState(false)
+  /** React 状态要等下一轮渲染才生效；同一次点击/连点里先用 ref 把重入挡住 */
+  const createBusyRef = useRef(false)
   const [renamingGroup, setRenamingGroup] = useState(false)
   const [groupDraft, setGroupDraft] = useState('')
   const displayGroupName = groupName?.trim() || t('群聊')
@@ -133,6 +151,46 @@ export function AgentRosterSidebar({
   const commitGroupName = (name: string) => {
     onRenameGroup?.(name)
     setRenamingGroup(false)
+  }
+
+  /** 列表空白处右键 → 创建新智能体：目录 + 默认 profile 一起落，随后直接进它的设置页 */
+  const createAgent = async (): Promise<void> => {
+    if (createBusyRef.current) return
+    createBusyRef.current = true
+    setCreateBusy(true)
+    setListMenu(null)
+    try {
+      const created = await createExternalAgent(t('新智能体'))
+      if (!created) {
+        onToast?.(t('创建外部智能体失败，请重试'))
+        return
+      }
+      updateAgentProfile(created.id, {
+        name: created.name,
+        external: true,
+      })
+      onToast?.(t('已创建外部智能体「{0}」', created.name))
+      onSelectMode(created.id as unknown as AgentTeamMode)
+      onOpenSettings?.(created.id as unknown as AgentTeamMode)
+    } finally {
+      createBusyRef.current = false
+      setCreateBusy(false)
+    }
+  }
+
+  /** 删除外部智能体：目录与 profile 一并清掉，然后通知上层退出它的设置态 */
+  const confirmDeleteAgent = async (): Promise<void> => {
+    if (!deleteTarget) return
+    const target = deleteTarget
+    setDeleteTarget(null)
+    const ok = await deleteExternalAgent(target.id as string)
+    if (!ok) {
+      onToast?.(t('删除外部智能体失败，请重试'))
+      return
+    }
+    resetAgentProfile(target.id as string)
+    onToast?.(t('已删除外部智能体「{0}」', target.name))
+    onDeletedAgent?.(target.id)
   }
 
   const toggleCollapsed = (next: boolean) => {
@@ -163,7 +221,7 @@ export function AgentRosterSidebar({
         label: agentNames?.[id]?.trim() || t(DEFAULT_AGENT_NAME[id]),
         subtitle: st.hasAsk
           ? t('等待你的确认')
-          : activityText || (st.running ? t(id === 'free' ? '回答中…' : '正在执行…') : st.preview || idleSubtitle),
+          : activityText || (st.running ? t('正在执行…') : st.preview || idleSubtitle),
         timeLabel: formatConversationTime(st.activity?.at ?? st.lastTime ?? 0),
         count: st.count,
         unread: Math.max(0, st.unread ?? 0),
@@ -176,8 +234,33 @@ export function AgentRosterSidebar({
         hasAsk: st.hasAsk,
       }
     })
-    return sortAgentsByPinAndTime(raw, pinnedAgents, (id) => statsOf(id).lastTime ?? 0)
-  }, [activeGoalTitle, agentAvatars, agentNames, agentBios, pinnedAgents, statsOf])
+    // 外部智能体：同一条名册链，按用户数据目录里的 agent.json 动态追加；基座与内置 tutor 同面
+    const baseMeta = AGENT_ROSTER_META.tutor
+    for (const agent of externalAgents) {
+      const id = agent.id as unknown as AgentTeamMode
+      if (AGENT_ROSTER_ORDER.includes(id)) continue
+      const st = statsOf(id)
+      const activityText = st.activity?.text?.trim()
+      raw.push({
+        id,
+        label: agentNames?.[id]?.trim() || agent.name,
+        subtitle: st.hasAsk
+          ? t('等待你的确认')
+          : activityText || (st.running ? t('正在执行…') : st.preview || agent.bio || t('外部智能体')),
+        timeLabel: formatConversationTime(st.activity?.at ?? st.lastTime ?? 0),
+        count: st.count,
+        unread: Math.max(0, st.unread ?? 0),
+        avatarId: agentAvatars?.[id],
+        fallbackIcon: Bot,
+        avatarClass: baseMeta.avatarClass,
+        ringClass: baseMeta.ringClass,
+        nameClass: baseMeta.nameClass,
+        running: st.running,
+        hasAsk: st.hasAsk,
+      })
+    }
+    return sortAgentsByPinAndOrder(raw, pinnedAgents)
+  }, [activeGoalTitle, agentAvatars, agentNames, agentBios, pinnedAgents, statsOf, externalAgents])
 
   /**
    * 顶栏形态下不显示目标切换；侧栏底部保留一个紧凑目标选择器：
@@ -206,6 +289,55 @@ export function AgentRosterSidebar({
   const effectiveCollapsed = Boolean(forceCollapsed || collapsed)
   const topBarRef = useRef<HTMLElement | null>(null)
 
+  const listMenuEl = listMenu ? (
+    <>
+      <button
+        type="button"
+        aria-label={t('关闭菜单')}
+        className="fixed inset-0 z-[79] cursor-default bg-transparent"
+        onClick={() => setListMenu(null)}
+        onContextMenu={(e) => {
+          e.preventDefault()
+          setListMenu(null)
+        }}
+      />
+      <div
+        data-agent-list-menu
+        style={{ left: listMenu.x, top: listMenu.y }}
+        className="fixed z-[80] w-52 overflow-hidden rounded-xl border border-line/80 bg-paper py-1 shadow-xl"
+      >
+        <button
+          type="button"
+          disabled={createBusy}
+          onClick={() => void createAgent()}
+          className="flex w-full items-start gap-2 px-3 py-2 text-left transition hover:bg-line/35 disabled:opacity-50"
+        >
+          <Plus size={14} className="mt-0.5 shrink-0 text-ink-soft" />
+          <span className="min-w-0">
+            <span className="block text-[12px] font-medium text-ink-strong">
+              {createBusy ? t('创建中…') : t('创建新智能体')}
+            </span>
+            <span className="mt-0.5 block text-[10.5px] leading-snug text-ink-faint">
+              {t('外部智能体，跟随用户数据存储；基座提示词与固有 API 同内置智能体')}
+            </span>
+          </span>
+        </button>
+        <button
+          type="button"
+          disabled
+          title={t('暂未实现')}
+          className="flex w-full items-start gap-2 px-3 py-2 text-left opacity-45"
+        >
+          <Download size={14} className="mt-0.5 shrink-0 text-ink-soft" />
+          <span className="min-w-0">
+            <span className="block text-[12px] font-medium text-ink-strong">{t('导入智能体')}</span>
+            <span className="mt-0.5 block text-[10.5px] leading-snug text-ink-faint">{t('暂未实现')}</span>
+          </span>
+        </button>
+      </div>
+    </>
+  ) : null
+
   // 顶部横栏不显示滚动条：竖向滚轮在栏内改为横向滚动，触控板横向手势保持原样。
   // wheel 需要 non-passive 才能 preventDefault，React 的合成事件不保证这一点，所以挂原生监听。
   useEffect(() => {
@@ -230,6 +362,10 @@ export function AgentRosterSidebar({
         ref={topBarRef}
         aria-label={t('智能体列表')}
         data-roster-top="true"
+        onContextMenu={(e) => {
+          e.preventDefault()
+          setListMenu({ x: e.clientX, y: e.clientY })
+        }}
         className="moji-scroll-x flex h-10 shrink-0 items-center gap-1.5 overflow-x-auto overscroll-x-contain border-b border-line/70 bg-paper/65 px-2"
       >
         <span className="shrink-0 pr-0.5 text-[11px] font-semibold tracking-wide text-ink-soft">
@@ -302,6 +438,18 @@ export function AgentRosterSidebar({
             )
           })}
         </div>
+        {onOpenGlobalSettings && (
+          <button
+            type="button"
+            data-agent-global-settings
+            aria-label={t('全局智能体设置')}
+            title={t('全局智能体设置')}
+            onClick={onOpenGlobalSettings}
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-ink-faint transition hover:bg-line/45 hover:text-ink"
+          >
+            <Settings2 size={14} />
+          </button>
+        )}
         {onOpenSettings && (
           <button
             type="button"
@@ -337,6 +485,7 @@ export function AgentRosterSidebar({
             </span>
           )}
         </span>
+        {listMenuEl}
       </aside>
     )
   }
@@ -346,6 +495,10 @@ export function AgentRosterSidebar({
       aria-label={t('智能体列表')}
       data-roster-collapsed={effectiveCollapsed ? 'true' : undefined}
       data-roster-locked={effectiveCollapsed && forceCollapsed ? 'true' : undefined}
+      onContextMenu={(e) => {
+        e.preventDefault()
+        setListMenu({ x: e.clientX, y: e.clientY })
+      }}
       className={
         'flex h-full shrink-0 flex-col overflow-hidden border-r border-line/70 bg-paper/65 transition-[width] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] ' +
         (effectiveCollapsed ? 'w-12 items-center py-2.5 gap-2' : 'w-[300px]')
@@ -372,6 +525,19 @@ export function AgentRosterSidebar({
           </button>
 
           <span aria-hidden="true" className="w-6 border-t border-line/60" />
+
+          {onOpenGlobalSettings ? (
+            <button
+              type="button"
+              onClick={onOpenGlobalSettings}
+              title={t('全局智能体设置')}
+              aria-label={t('全局智能体设置')}
+              data-agent-global-settings
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-ink-soft transition hover:bg-line/50 hover:text-ink"
+            >
+              <Settings2 size={15} />
+            </button>
+          ) : null}
 
           <div className="flex flex-col items-center gap-1.5" role="tablist" aria-orientation="vertical">
             {onOpenGroup ? (
@@ -455,21 +621,16 @@ export function AgentRosterSidebar({
           </span>
         </div>
         <div className="flex items-center gap-0.5">
-          {onToggleFixSide ? (
+          {onOpenGlobalSettings ? (
             <button
               type="button"
-              onClick={onToggleFixSide}
-              aria-pressed={fixSideAgentOpen}
-              title={fixSideAgentOpen ? t('关闭 fixside 智能体页') : t('固定到 fixside')}
-              aria-label={fixSideAgentOpen ? t('关闭 fixside 智能体页') : t('固定到 fixside')}
-              className={
-                'flex h-6 w-6 items-center justify-center rounded-md transition ' +
-                (fixSideAgentOpen
-                  ? 'bg-seal/12 text-seal-deep hover:bg-seal/20'
-                  : 'text-ink-faint hover:bg-line/50 hover:text-ink')
-              }
+              onClick={onOpenGlobalSettings}
+              title={t('全局智能体设置')}
+              aria-label={t('全局智能体设置')}
+              data-agent-global-settings
+              className="flex h-6 w-6 items-center justify-center rounded-md text-ink-faint transition hover:bg-line/50 hover:text-ink"
             >
-              <PanelRight size={14} />
+              <Settings2 size={14} />
             </button>
           ) : null}
           <button
@@ -735,8 +896,26 @@ export function AgentRosterSidebar({
         isLocked={contextMenu ? isPinLocked(contextMenu.agentId) : false}
         onTogglePin={(agentId) => setPinnedAgents((prev) => toggleAgentPin(prev, agentId))}
         onOpenSettings={onOpenSettings}
+        canDelete={Boolean(contextMenu && externalAgents.some((agent) => agent.id === contextMenu.agentId))}
+        onDelete={(agentId) => {
+          const found = externalAgents.find((agent) => agent.id === agentId)
+          setDeleteTarget({ id: agentId, name: found?.name || t('外部智能体') })
+        }}
         onClose={() => setContextMenu(null)}
       />
+      {deleteTarget && (
+        <ConfirmDialog
+          title={t('删除外部智能体')}
+          message={t(
+            '确定要删除「{0}」吗？\n它的 agent.json、prompts/ 与 assets/ 会被一并移除，此操作不可恢复。',
+            deleteTarget.name,
+          )}
+          confirmLabel={t('删除')}
+          onConfirm={() => void confirmDeleteAgent()}
+          onCancel={() => setDeleteTarget(null)}
+        />
+      )}
+      {listMenuEl}
     </aside>
   )
 }

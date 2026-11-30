@@ -31,7 +31,7 @@ export interface RoleWorkDispatcher {
   isConversationRunning: (conversationId: string) => boolean
   /** 目标 role 在当前目标下的会话；没有就 null（不自动建，交给宿主决定） */
   resolveRoleConversation: (role: AgentProfileId, goalId?: string | null) => string | null
-  /** 起一轮；宿主负责按 role 走 runTurn / sendFree */
+  /** 起一轮；宿主负责按 role 走 runTurn */
   startRoleTurn: (req: RoleTurnRequest) => void
   /** 只追加通道流水，不起轮（chat.send 的出站消息） */
   appendChannel: (conversationId: string, envelope: ChannelMessage) => void
@@ -49,7 +49,7 @@ export function setRoleWorkDispatcher(next: (() => RoleWorkDispatcher | null) | 
   dispatcherGetter = next
 }
 
-/** 宿主是否已注册（free 的 work 交付决定走通道还是落旧账的判据） */
+/** 宿主是否已注册 */
 export function hasRoleWorkDispatcher(): boolean {
   return dispatcherGetter?.() != null
 }

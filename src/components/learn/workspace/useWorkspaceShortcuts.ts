@@ -10,9 +10,6 @@ export interface WorkspaceShortcutsDeps {
   openExport: (groupFocus: string) => void
   getLatest: () => LearnStore
   closeTab: (groupId: string, tabId: string, which: 'self') => void
-  pure: boolean
-  toggleFixSide: () => void
-  toggleZen: () => void
   isWeb: () => boolean
   focusWebAddress: () => void
   openWebTab: (url: string) => void
@@ -28,9 +25,6 @@ export function useWorkspaceShortcuts({
   openExport,
   getLatest,
   closeTab,
-  pure,
-  toggleFixSide,
-  toggleZen,
   isWeb,
   focusWebAddress,
   openWebTab,
@@ -69,19 +63,6 @@ export function useWorkspaceShortcuts({
       if (!group?.active) return
       closeTab(group.id, group.active, 'self')
     },
-  })
-
-  // Ctrl+Q：收起 / 展开固定在文档区外侧的 fixside 栏
-  useShortcut('agent.focus', {
-    down: () => {
-      if (pure) return
-      toggleFixSide()
-    },
-  })
-
-  // F11：纯净阅读
-  useShortcut('doc.zen', {
-    down: () => toggleZen(),
   })
 
   // Ctrl+L：新建网页页签

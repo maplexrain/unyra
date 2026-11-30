@@ -67,7 +67,7 @@ export function SettingsPage({
               onOpenContextDebugger={() => ctx.debugWin.setOpen(true)}
               onOpenContextTrace={ctx.openContextTrace}
               goals={ctx.store.goals}
-              memory={ctx.store.memory ?? { public: [], personal: {} }}
+              memory={ctx.store.memory ?? { personal: {} }}
               activeGoalId={ctx.activeGoalId}
               onMemoryCreate={ctx.memoryCreate}
               onMemoryUpdate={ctx.memoryUpdate}

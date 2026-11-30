@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createDefaultProvider, loadAiSettings, saveAiSettings } from './ai/settings'
 import LearnWorkspace from './components/learn/LearnWorkspace'
 import Toast, { type ToastData } from './components/Toast'
-import KeyCast from './components/KeyCast'
 import CloseDialog from './components/CloseDialog'
 import LoginPage from './components/user/LoginPage'
 import UpdateDialog from './components/update/UpdateDialog'
@@ -267,7 +266,6 @@ export default function App({ boot }: Props) {
         {noticeOpen && <NoticeDialog onClose={() => setNoticeOpen(false)} />}
       {lanOpen && <LanConnectDialog open={lanOpen} onClose={() => setLanOpen(false)} onToast={showToast} />}
         <Toast toast={toast} onHide={() => setToast(null)} />
-        <KeyCast />
       </div>
     )
   }
@@ -304,8 +302,6 @@ export default function App({ boot }: Props) {
       <Toast toast={toast} onHide={() => setToast(null)} />
       {/* 全局 Vim 冒号命令行 (Shift+:) */}
       <GlobalVimCommandBar />
-      {/* 教学模式下的按键浮层：跟着外观开关走，四个路由分支都挂着（见 KeyCast） */}
-      <KeyCast />
       {/* 独立可拖拽多功能计算器悬浮窗 */}
       <CalculatorWindow />
     </>

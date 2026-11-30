@@ -4,7 +4,6 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
-  Globe2,
   Lightbulb,
   Pencil,
   Plus,
@@ -36,8 +35,11 @@ import { t } from '../../i18n'
  * 这次合成一份：数据、筛选、表单、删除纪律都只有一处。
  *
  * 界面按**记忆的两类**分区，因为它们的语义真的不同（见 learn/memory）：
- * - 长期记忆跨目标共享，删它要两步确认——它是所有目标的共同底账；
+ * - 长期记忆跨目标共享，删它要两步确认——它是这个 Agent 所有目标的共同底账；
  * - 工作记忆只属于一个目标，agent 觉得是负担就能删，这里点一下也直接删。
+ *
+ * 公共记忆已退役：所有记忆都挂在某个 Agent 实体上。单 Agent 设置页传入
+ * `lockedAgentId` 后，界面只展示、只写入这个实体，不再让用户手填归属。
  */
 
 export type MemoryFilter = 'all' | MemoryType
@@ -49,6 +51,8 @@ interface Props {
   activeGoalId: string | null
   /** 外壳：设置页分页 / 文档区整页 */
   variant: 'page' | 'embedded'
+  /** 锁定到某个 Agent 实体：只读写这一份记忆（单 Agent 设置页用） */
+  lockedAgentId?: string
   /** 打开时的筛选（记忆页签默认落在工作记忆上） */
   initialFilter?: MemoryFilter
   /** 打开时默认筛到哪个目标（记忆页签带着它来） */
@@ -68,17 +72,17 @@ const fmtTime = (ts: number): string =>
 interface Draft {
   type: MemoryType
   goalId: string
-  /** 个人记忆的归属 agent；公共记忆忽略 */
+  /** 记忆归属的 Agent 实体 */
   agentId: string
   title: string
   keys: string
   content: string
 }
 
-const emptyDraft = (type: MemoryType, goalId: string): Draft => ({
+const emptyDraft = (type: MemoryType, goalId: string, agentId: string): Draft => ({
   type,
   goalId,
-  agentId: 'tutor',
+  agentId,
   title: '',
   keys: '',
   content: '',
@@ -89,6 +93,7 @@ export default function MemoryManager({
   memory,
   activeGoalId,
   variant,
+  lockedAgentId,
   initialFilter = 'all',
   initialGoalId = null,
   onCreate,
@@ -97,12 +102,15 @@ export default function MemoryManager({
   onClearWork,
   onToast,
 }: Props) {
+  const defaultAgent = lockedAgentId || 'tutor'
   const [filter, setFilter] = useState<MemoryFilter>(initialFilter)
   const [goalFilter, setGoalFilter] = useState<string>(initialGoalId ?? '')
   const [query, setQuery] = useState('')
   /** 正在编辑的 uuid（null = 没在编辑）；`new` = 正在新建 */
   const [editing, setEditing] = useState<string | 'new' | null>(null)
-  const [draft, setDraft] = useState<Draft>(() => emptyDraft('work', initialGoalId ?? activeGoalId ?? goals[0]?.id ?? ''))
+  const [draft, setDraft] = useState<Draft>(() =>
+    emptyDraft('work', initialGoalId ?? activeGoalId ?? goals[0]?.id ?? '', defaultAgent),
+  )
   /** 待确认删除的 uuid（长期记忆要两步） */
   const [confirmDel, setConfirmDel] = useState<string | null>(null)
   /** 待确认清空的目标 id（清空一整本工作记忆也要两步） */
@@ -115,44 +123,45 @@ export default function MemoryManager({
     return (id: string): string => map.get(id) ?? t('未知目标')
   }, [goals])
 
-  /** 展开成「带归属」的条目：公共记忆没有 agent / 目标，个人记忆两者都有 */
+  /** 展开成「带归属」的条目：每条记忆都属于一个 Agent 实体 */
   const rows = useMemo(() => {
-    const list: Array<{ item: MemoryItem; goalId: string | null; agentId: string | null }> = []
-    for (const item of memory.public) list.push({ item, goalId: null, agentId: null })
+    const list: Array<{ item: MemoryItem; goalId: string | null; agentId: string }> = []
     for (const [agentId, personal] of Object.entries(memory.personal)) {
+      if (lockedAgentId && agentId !== lockedAgentId) continue
       for (const item of personal.long) list.push({ item, goalId: null, agentId })
       for (const [goalId, items] of Object.entries(personal.work)) {
         for (const item of items) list.push({ item, goalId, agentId })
       }
     }
     return list.sort((a, b) => b.item.updateAt - a.item.updateAt)
-  }, [memory])
+  }, [memory, lockedAgentId])
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
     return rows.filter(({ item, goalId, agentId }) => {
       if (filter !== 'all' && item.type !== filter) return false
-      // 目标筛选只作用于工作记忆：公共 / 长期没有目标归属
+      // 目标筛选只作用于工作记忆：长期记忆没有目标归属
       if (goalFilter && item.type === 'work' && goalId !== goalFilter) return false
       if (!q) return true
-      const hay = [item.title, item.content, item.keys.join(' '), goalId ? goalTitle(goalId) : '', agentId ?? '']
+      const hay = [item.title, item.content, item.keys.join(' '), goalId ? goalTitle(goalId) : '', agentId]
         .join('\n')
         .toLowerCase()
       return hay.includes(q)
     })
   }, [rows, filter, goalFilter, query, goalTitle])
 
-  const publicRows = filtered.filter((r) => r.item.type === 'public')
   const longRows = filtered.filter((r) => r.item.type === 'long')
   const workRows = filtered.filter((r) => r.item.type === 'work')
-  const publicCount = memory.public.length
-  const longCount = Object.values(memory.personal).reduce((n, p) => n + p.long.length, 0)
-  const workCount = Object.values(memory.personal).reduce(
+  const personalList = lockedAgentId
+    ? [memory.personal[lockedAgentId] ?? { long: [], work: {} }]
+    : Object.values(memory.personal)
+  const longCount = personalList.reduce((n, p) => n + p.long.length, 0)
+  const workCount = personalList.reduce(
     (n, p) => n + Object.values(p.work).reduce((m, list) => m + list.length, 0),
     0,
   )
   const activeWorkCount = activeGoalId
-    ? Object.values(memory.personal).reduce((n, p) => n + (p.work[activeGoalId]?.length ?? 0), 0)
+    ? personalList.reduce((n, p) => n + (p.work[activeGoalId]?.length ?? 0), 0)
     : 0
 
   // 目标列表变了（比如刚新建目标）而草稿里的归属已失效时，落回当前目标
@@ -166,16 +175,16 @@ export default function MemoryManager({
   const startNew = (type: MemoryType) => {
     setEditing('new')
     setConfirmDel(null)
-    setDraft(emptyDraft(type, goalFilter || activeGoalId || goals[0]?.id || ''))
+    setDraft(emptyDraft(type, goalFilter || activeGoalId || goals[0]?.id || '', defaultAgent))
   }
 
-  const startEdit = (item: MemoryItem, goalId: string | null, agentId: string | null) => {
+  const startEdit = (item: MemoryItem, goalId: string | null, agentId: string) => {
     setEditing(item.uuid)
     setConfirmDel(null)
     setDraft({
       type: item.type,
       goalId: goalId ?? activeGoalId ?? goals[0]?.id ?? '',
-      agentId: agentId ?? 'tutor',
+      agentId: lockedAgentId || agentId,
       title: item.title,
       keys: item.keys.join(', '),
       content: item.content,
@@ -192,14 +201,14 @@ export default function MemoryManager({
       onToast(t('请先选择一个学习目标'))
       return
     }
-    if (draft.type !== 'public' && !draft.agentId.trim()) {
+    if (!draft.agentId.trim()) {
       onToast(t('请填写归属智能体'))
       return
     }
     if (editing === 'new') {
       onCreate({
         type: draft.type,
-        agentId: draft.type === 'public' ? null : draft.agentId.trim(),
+        agentId: lockedAgentId || draft.agentId.trim(),
         goalId: draft.type === 'work' ? draft.goalId : null,
         title: draft.title,
         keys: draft.keys,
@@ -209,7 +218,7 @@ export default function MemoryManager({
     } else if (editing) {
       onUpdate(editing, {
         type: draft.type,
-        agentId: draft.type === 'public' ? null : draft.agentId.trim(),
+        agentId: lockedAgentId || draft.agentId.trim(),
         ...(draft.type === 'work' ? { goalId: draft.goalId } : {}),
         title: draft.title,
         keys: draft.keys,
@@ -221,7 +230,7 @@ export default function MemoryManager({
   }
 
   const remove = (item: MemoryItem) => {
-    // 公共 / 长期记忆两步确认：它们跨对话或跨 agent，删掉之后别处也跟着失忆
+    // 长期记忆两步确认：它是这个 Agent 所有目标的共同底账
     if (item.type !== 'work' && confirmDel !== item.uuid) {
       setConfirmDel(item.uuid)
       window.setTimeout(() => setConfirmDel((cur) => (cur === item.uuid ? null : cur)), 4000)
@@ -229,13 +238,7 @@ export default function MemoryManager({
     }
     setConfirmDel(null)
     onDelete(item.uuid)
-    onToast(
-      item.type === 'public'
-        ? t('公共记忆已删除')
-        : item.type === 'long'
-          ? t('长期记忆已删除')
-          : t('工作记忆已删除'),
-    )
+    onToast(item.type === 'long' ? t('长期记忆已删除') : t('工作记忆已删除'))
   }
 
   const draftKeys = normalizeKeys(draft.keys)
@@ -261,7 +264,7 @@ export default function MemoryManager({
 
       {/* 类型：两类记忆的分工写在按钮下面，选的时候就看得到 */}
       <div className="flex flex-wrap items-center gap-1.5">
-        {(['public', 'work', 'long'] as MemoryType[]).map((type) => {
+        {(['work', 'long'] as MemoryType[]).map((type) => {
           const on = draft.type === type
           return (
             <button
@@ -274,8 +277,8 @@ export default function MemoryManager({
                   : 'border-line bg-paper text-ink-soft hover:border-line-strong hover:text-ink'
               }`}
             >
-              {type === 'work' ? <Target size={12} /> : <Globe2 size={12} />}
-              {type === 'public' ? t('公共记忆') : type === 'long' ? t('长期记忆') : t('工作记忆')}
+              {type === 'work' ? <Target size={12} /> : <Brain size={12} />}
+              {type === 'long' ? t('长期记忆') : t('工作记忆')}
             </button>
           )
         })}
@@ -293,20 +296,18 @@ export default function MemoryManager({
           </select>
         )}
       </div>
-      {draft.type !== 'public' && (
+      {!lockedAgentId && (
         <input
           value={draft.agentId}
           onChange={(e) => setDraft((d) => ({ ...d, agentId: e.target.value }))}
-          placeholder={t('归属智能体 id（如 tutor，或某个 work 的 id）')}
+          placeholder={t('归属智能体 id（如 tutor、examiner）')}
           className="mt-1.5 w-full rounded-lg border border-line bg-paper px-2.5 py-1.5 text-[11.5px] text-ink-strong outline-none transition placeholder:text-ink-faint focus:border-seal/60"
         />
       )}
       <p className="mt-1.5 text-[10.5px] leading-relaxed text-ink-faint">
-        {draft.type === 'public'
-          ? t('公共记忆：同一用户下所有 role 与 work 都能读，跨目标共享；删除需要二次确认。')
-          : draft.type === 'long'
-            ? t('个人长期记忆：只属于这个 agent，但这个 agent 的所有目标都读得到；删除需要二次确认。')
-            : t('个人工作记忆：只属于这个 agent，并且只在当前目标里可见，可随时删。')}
+        {draft.type === 'long'
+          ? t('长期记忆：只属于这个 Agent 实体，但它的所有目标都读得到；删除需要二次确认。')
+          : t('工作记忆：只属于这个 Agent 实体，并且只在当前目标里可见，可随时删。')}
       </p>
 
       <input
@@ -356,8 +357,8 @@ export default function MemoryManager({
     </section>
   )
 
-  const card = ({ item, goalId, agentId }: { item: MemoryItem; goalId: string | null; agentId: string | null }) => {
-    const shared = item.type !== 'work'
+  const card = ({ item, goalId, agentId }: { item: MemoryItem; goalId: string | null; agentId: string }) => {
+    const shared = item.type === 'long'
     const open = expanded === item.uuid
     const longContent = item.content.length > 180 || item.content.split('\n').length > 4
     return (
@@ -368,8 +369,8 @@ export default function MemoryManager({
               shared ? 'bg-seal/10 text-seal-deep' : 'bg-line/60 text-ink-soft'
             }`}
           >
-            {shared ? <Globe2 size={10} /> : <Target size={10} />}
-            {item.type === 'public' ? t('公共') : item.type === 'long' ? t('长期') : t('工作')}
+            {shared ? <Brain size={10} /> : <Target size={10} />}
+            {item.type === 'long' ? t('长期') : t('工作')}
           </span>
           <h4 className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-ink-strong" title={item.title}>
             {item.title}
@@ -461,7 +462,7 @@ export default function MemoryManager({
               {variant === 'page' ? t('概览') : t('记忆管理')}
             </h3>
             <span className="rounded-full bg-seal/15 px-2 py-0.5 text-[10.5px] font-semibold text-seal-deep">
-              {t('公共 {0} · 长期 {1} · 工作 {2}', publicCount, longCount, workCount)}
+              {t('长期 {0} · 工作 {1}', longCount, workCount)}
             </span>
             {activeGoalId && (
               <span className="rounded-full bg-line/60 px-2 py-0.5 text-[10.5px] text-ink-soft">
@@ -470,7 +471,7 @@ export default function MemoryManager({
             )}
           </div>
           <p className="mt-0.5 text-[11px] leading-relaxed text-ink-faint">
-            {t('智能体自己记下的东西：公共记忆所有 agent 共享；个人记忆按 agent 分开，再分长期与工作。它们不会自动进上下文，需要时 agent 自己来翻。')}
+            {t('记忆挂在 Agent 实体上，按实体分开，再分长期与工作。它们不会自动进上下文，需要时 agent 自己来翻。')}
           </p>
         </div>
         <button
@@ -501,7 +502,6 @@ export default function MemoryManager({
           {(
             [
               ['all', t('全部')],
-              ['public', t('公共')],
               ['long', t('长期')],
               ['work', t('工作')],
             ] as Array<[MemoryFilter, string]>
@@ -559,39 +559,21 @@ export default function MemoryManager({
         )}
       </section>
 
-      {/* 公共记忆 */}
-      {(filter === 'all' || filter === 'public') && (
-        <section className="flex flex-col gap-2">
-          <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-ink-soft">
-            <Globe2 size={12} className="text-seal" />
-            {t('公共记忆')}
-            <span className="font-normal text-ink-faint">{t('· 所有 agent 共享，{0} 条', publicRows.length)}</span>
-          </div>
-          {publicRows.length ? (
-            <ul className="flex flex-col gap-2">{publicRows.map(card)}</ul>
-          ) : (
-            <p className="rounded-lg border border-dashed border-line px-3 py-2.5 text-[11px] text-ink-faint">
-              {t('还没有公共记忆。跨 agent 共享的用户偏好、长期事实放这里。')}
-            </p>
-          )}
-        </section>
-      )}
-
       {/* 长期记忆 */}
       {(filter === 'all' || filter === 'long') && (
         <section className="flex flex-col gap-2">
           <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-ink-soft">
-            <Globe2 size={12} className="text-seal" />
+            <Brain size={12} className="text-seal" />
             {t('长期记忆')}
             <span className="font-normal text-ink-faint">
-              {t('· 每个 agent 自己的跨目标记忆，{0} 条', longRows.length)}
+              {t('· 每个 Agent 实体自己的跨目标记忆，{0} 条', longRows.length)}
             </span>
           </div>
           {longRows.length ? (
             <ul className="flex flex-col gap-2">{longRows.map(card)}</ul>
           ) : (
             <p className="rounded-lg border border-dashed border-line px-3 py-2.5 text-[11px] text-ink-faint">
-              {t('还没有长期记忆。某个 agent 对用户的印象、作息、约定可以放在这里——它的所有目标都读得到。')}
+              {t('还没有长期记忆。某个 Agent 对用户的印象、作息、约定可以放在这里——它的所有目标都读得到。')}
             </p>
           )}
         </section>
@@ -613,7 +595,7 @@ export default function MemoryManager({
             <ul className="flex flex-col gap-2">{workRows.map(card)}</ul>
           ) : (
             <p className="rounded-lg border border-dashed border-line px-3 py-2.5 text-[11px] text-ink-faint">
-              {t('这个范围还没有工作记忆。某个 agent 做一段活之后记下「做到哪、下一步做什么」，下轮就不用重复交代。')}
+              {t('这个范围还没有工作记忆。某个 Agent 做一段活之后记下「做到哪、下一步做什么」，下轮就不用重复交代。')}
             </p>
           )}
         </section>

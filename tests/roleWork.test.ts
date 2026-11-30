@@ -11,7 +11,7 @@ import { conversationMessageById } from '../src/learn/roleWork/channels'
 import type { SandboxOptions, SandboxRequest, SandboxReply } from '../src/agent/sandbox/types'
 import type { DeliveryRecord } from '../src/agent/delivery'
 import { emptyLearnStore } from '../src/learn/store/empty'
-import { createMemoryOps, workMemories } from '../src/learn/memory'
+import { workMemories } from '../src/learn/memory'
 import type { ResolvedProvider } from '../src/ai/client'
 import { AiRequestError } from '../src/ai/types'
 import type { ChatMessage, StreamChatOptions, StreamChatResult } from '../src/ai/types'
@@ -152,7 +152,7 @@ describe('work.send 与交付', () => {
     expect(short.recentExecutes).toEqual([])
   })
 
-  it('work 沙箱拿到自己的 memory：agentId 用 work 会话 id，不是 role id', async () => {
+  it('work 沙箱不再持有 memory：记忆只在 role 层', async () => {
     const { stream } = scriptedStream([
       {
         match: '记一下',
@@ -164,13 +164,13 @@ describe('work.send 与交付', () => {
                 id: 't1',
                 name: 'execute',
                 arguments: JSON.stringify({
-                  description: '记一条工作记忆',
+                  description: '尝试记一条工作记忆',
                   body: 'await api.memory.create({ type: "work", content: "work 记的" })',
                 }),
               },
             ],
           },
-          { content: '记好了。' },
+          { content: '记不了。' },
         ],
       },
     ])
@@ -181,22 +181,13 @@ describe('work.send 与交付', () => {
       provider,
       model: 'test-model',
       contextWindow: 100_000,
-      memory: (workId) =>
-        createMemoryOps({
-          getLatest: () => store,
-          set: (next) => {
-            store = next
-          },
-          goalId: () => 'g1',
-          agentId: () => workId,
-        }),
     })
     const created = manager.api.create({ name: '记忆' }) as { id?: string }
     manager.api.send({ id: created.id!, text: '记一下' })
     await new Promise((r) => setTimeout(r, 80))
     await tick()
-    // 记忆落在 work 自己的 agentId 下；role（tutor）名下没有这条
-    expect(workMemories(store, 'g1', created.id!)).toHaveLength(1)
+    // work 不再注入 memory，任何 agentId 下都不该多出这条
+    expect(workMemories(store, 'g1', created.id!)).toHaveLength(0)
     expect(workMemories(store, 'g1', 'tutor')).toHaveLength(0)
   })
 

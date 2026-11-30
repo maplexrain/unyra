@@ -26,7 +26,7 @@ export default function LanButton({ onOpen }: Props) {
       type="button"
       title={title}
       onClick={onOpen}
-      className="relative flex h-8 w-8 items-center justify-center rounded-lg text-ink-soft transition-all hover:bg-line/60 hover:text-ink"
+      className="relative flex h-7 w-7 items-center justify-center rounded-md text-ink-soft transition-all hover:bg-line/60 hover:text-ink"
     >
       <Smartphone size={15} className={status.running && onlineCount > 0 ? 'text-sky-500' : ''} />
 

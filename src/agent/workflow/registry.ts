@@ -1,11 +1,14 @@
 /**
- * 工作流注册表：按 agent（role）登记，不做全局注册。
+ * 工作流注册表：**Agent 实体自有，载入后自动登记到内容分发器**。
  *
- * 每个 role 的内置工作流只属于它自己；用户还可以在某位 agent 的 profile 里追加
- * `workflowDefs`。两处合并后按 id 去重，role 的 `workflow.list/get` 与 work 的
- * `work.send({ workflow })` 都从这里取，保证看到的和能执行的是同一份定义。
+ * - 内置工作流由基座 role 决定，只读；
+ * - 用户新增 / 修改的工作流直接落在 `AgentProfile.workflowDefs`，跟着实体走；
+ * - 不再有全局定义表与 `workflowRefs` 认领关系；`workflowDispatcherIndex`
+ *   把每个实体持有的定义登记成「工作流 id → 持有 Agent」的查找表。
+ *
+ * `BUILTIN_WORKFLOWS` 只是各内置 role 的默认规程面，不是全局注册表。
  */
-import type { AgentProfileId } from '../agentProfile'
+import { AGENT_ROLE_IDS, baseVoiceOfAgent, isBuiltinAgentId, type AgentProfile, type AgentProfileId } from '../agentProfile'
 import {
   normalizeWorkflowDefinition,
   normalizeWorkflowDefinitions,
@@ -305,21 +308,88 @@ const BUILTIN_WORKFLOWS: Partial<Record<AgentProfileId, WorkflowDefinition[]>> =
   fixer: FIXER_WORKFLOWS,
 }
 
-/** 某位 agent 的完整注册表：内置 + 该 profile 的追加定义。 */
-export function workflowsForAgent(roleId: AgentProfileId, custom?: unknown): WorkflowDefinition[] {
-  const builtin = (BUILTIN_WORKFLOWS[roleId] ?? []).map((w) => normalizeWorkflowDefinition(w)).filter((w): w is WorkflowDefinition => !!w)
-  const extra = normalizeWorkflowDefinitions(custom)
+/* ---------- Agent 实体自有工作流 ---------- */
+
+/** registry 只依赖 profile 表，避免把整个 AgentSettings 拖进来形成环 */
+export interface WorkflowSettingsLike {
+  profiles?: Record<string, AgentProfile | undefined>
+}
+
+/**
+ * 一位 Agent 的内置工作流面：由它的基座 role 决定（外部智能体也复用同一份）。
+ * 内置定义只读，不再进全局表、也不需要认领。
+ */
+export function builtinWorkflowsOfVoice(voice: AgentProfileId): WorkflowDefinition[] {
+  return (BUILTIN_WORKFLOWS[voice] ?? [])
+    .map((w) => normalizeWorkflowDefinition(w))
+    .filter((w): w is WorkflowDefinition => !!w)
+}
+
+/** 某位 Agent 当前持有（并且可以被分发器索引）的全部工作流：内置 + 实体自有 */
+export function workflowsOfAgent(settings: WorkflowSettingsLike, agentId: string): WorkflowDefinition[] {
+  const profile = settings.profiles?.[agentId]
+  const voice = baseVoiceOfAgent(agentId, profile)
+  // 外部 Agent 创建即空白：不继承 tutor 等基座 role 的内置工作流，只保留自己新建的
+  const builtin = !isBuiltinAgentId(agentId) ? [] : builtinWorkflowsOfVoice(voice)
+  const own = normalizeWorkflowDefinitions(profile?.workflowDefs)
   const byId = new Map(builtin.map((w) => [w.id, w]))
-  for (const def of extra) byId.set(def.id, def)
+  for (const def of own) byId.set(def.id, def)
   return [...byId.values()]
 }
 
-export function findWorkflowForAgent(
-  roleId: AgentProfileId,
+export function findWorkflowOfAgent(
+  settings: WorkflowSettingsLike,
+  agentId: string,
   id: string,
-  custom?: unknown,
 ): WorkflowDefinition | null {
   const wanted = id.trim()
   if (!wanted) return null
-  return workflowsForAgent(roleId, custom).find((w) => w.id === wanted) ?? null
+  return workflowsOfAgent(settings, agentId).find((w) => w.id === wanted) ?? null
+}
+
+/** 实体自有的工作流（不含内置面），供设置页编辑 / 删除 */
+export function ownWorkflowsOfAgent(settings: WorkflowSettingsLike, agentId: string): WorkflowDefinition[] {
+  return normalizeWorkflowDefinitions(settings.profiles?.[agentId]?.workflowDefs)
+}
+
+/** 参与索引的 Agent id：内置 role 在前，外部实体按 profile 键在后 */
+export function registeredAgentIds(settings: WorkflowSettingsLike): string[] {
+  const out: string[] = [...AGENT_ROLE_IDS]
+  for (const id of Object.keys(settings.profiles ?? {})) {
+    if (!out.includes(id)) out.push(id)
+  }
+  return out
+}
+
+export interface WorkflowIndexEntry {
+  definition: WorkflowDefinition
+  /** 持有这条工作流的 Agent 实体 */
+  agentId: string
+}
+
+/**
+ * 内容分发器的工作流索引：工作流挂在 Agent 实体上，载入设置后按实体逐个登记，
+ * 用 id 建「工作流 → 持有者」的查找表。没有认领、没有全局归属：同一 id 由先登记的
+ * Agent 持有（内置 role 顺序在前），后登记的不会覆盖已索引项。
+ */
+const dispatcherIndexes = new WeakMap<object, Map<string, WorkflowIndexEntry>>()
+
+export function workflowDispatcherIndex(settings: WorkflowSettingsLike): Map<string, WorkflowIndexEntry> {
+  const cached = dispatcherIndexes.get(settings as object)
+  if (cached) return cached
+  const index = new Map<string, WorkflowIndexEntry>()
+  for (const agentId of registeredAgentIds(settings)) {
+    for (const definition of workflowsOfAgent(settings, agentId)) {
+      if (!index.has(definition.id)) index.set(definition.id, { definition, agentId })
+    }
+  }
+  dispatcherIndexes.set(settings as object, index)
+  return index
+}
+
+/** 外部触发按索引找承接 Agent；未注册时返回 null */
+export function agentOwningWorkflow(settings: WorkflowSettingsLike, workflowId: string): string | null {
+  const wanted = workflowId.trim()
+  if (!wanted) return null
+  return workflowDispatcherIndex(settings).get(wanted)?.agentId ?? null
 }

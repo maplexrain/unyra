@@ -16,19 +16,19 @@
 
 import { AiRequestError, chatCompleteWith } from '../../ai/client'
 import { activeLabel, hasApiKey, loadAiSettings, resolveGlobal } from '../../ai/settings'
-import type { AgentVoice } from '../../agent/agentProfile'
+import type { AgentProfileId } from '../../agent/agentProfile'
 import type { ChannelMessage } from '../../agent/types'
 
 /** 群调度 agent 能看到的成员信息；名称来自用户对 role 的改名，职责来自运行时名册。 */
 export interface GroupTriageAgent {
-  id: AgentVoice
+  id: AgentProfileId
   name: string
   duty: string
 }
 
 /** 分类结果：系统只认 agentId，reason / confidence 只用于日志与调试。 */
 export interface GroupTriageResult {
-  agentId: AgentVoice
+  agentId: AgentProfileId
   reason: string
   confidence?: number
 }
@@ -36,7 +36,7 @@ export interface GroupTriageResult {
 export interface GroupTriageInput {
   /** 用户当前这条群消息（原文，不含宿主生成的元信息） */
   text: string
-  /** 当前群里的全部 agent（不含 free） */
+  /** 当前群里的全部 agent */
   agents: GroupTriageAgent[]
   /** 当前消息之前的最近群聊，最多取末尾 10 条 */
   recent: ChannelMessage[]
@@ -111,7 +111,8 @@ export function buildGroupTriagePrompt(opts: {
     '',
     '规则：',
     '- agentId 必须是上面列出的成员 id 之一，不能编造。',
-    '- 优先按职责匹配：教学 / 答疑 / 大纲 → tutor；多角色协作与任务分派 → dispatcher；出卷 / 判分 → examiner；课堂 / 实验 → designer；联网调研 / 浏览器 → researcher；函数图修复 → fixer。',
+    '- 按职责匹配：先看成员职责描述，再看最近群聊上下文；自定义 Agent 也按它自己的职责参与，不要只按内置 role 名硬套。',
+    '- 教学 / 答疑 / 大纲 → tutor；多角色协作与任务分派 → dispatcher；出卷 / 判分 → examiner；课堂 / 实验 → designer；联网调研 / 浏览器 → researcher；函数图修复 → fixer。',
     '- 结合最近群聊判断当前上下文：如果正在某个任务串里，优先接续该任务的负责人。',
     '- 用户只是闲聊、问身份或没有明确任务时，选最适合接住这句话的成员，不要为了「显得合理」硬派一个领域任务。',
     '- 拿不准时选 tutor（教学主线协调者），不要默认丢给 dispatcher。',
@@ -138,15 +139,15 @@ function extractJsonObject(raw: string): Record<string, unknown> | null {
  * 严格解析分类结果；agentId 不在允许集合里就返回 null，让宿主不要误投。
  * 这是「系统拿到结构化内容解析成数据」的唯一入口，模型输出再花也越不过这里。
  */
-export function parseGroupTriageOutput(raw: string, allowedIds: readonly AgentVoice[]): GroupTriageResult | null {
+export function parseGroupTriageOutput(raw: string, allowedIds: readonly AgentProfileId[]): GroupTriageResult | null {
   const obj = extractJsonObject(raw)
   if (!obj) return null
   const agentId = typeof obj.agentId === 'string' ? obj.agentId.trim() : ''
-  if (!allowedIds.includes(agentId as AgentVoice)) return null
+  if (!allowedIds.includes(agentId as AgentProfileId)) return null
   const reason = typeof obj.reason === 'string' ? clip(obj.reason, 200) : ''
   const confidenceRaw = typeof obj.confidence === 'number' ? obj.confidence : Number.NaN
   const confidence = Number.isFinite(confidenceRaw) ? Math.max(0, Math.min(1, confidenceRaw)) : undefined
-  return { agentId: agentId as AgentVoice, reason, ...(confidence === undefined ? {} : { confidence }) }
+  return { agentId: agentId as AgentProfileId, reason, ...(confidence === undefined ? {} : { confidence }) }
 }
 
 /**

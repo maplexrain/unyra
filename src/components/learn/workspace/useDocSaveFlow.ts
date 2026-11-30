@@ -39,14 +39,12 @@ import {
   allTabs,
   closeIn,
   dropTabs,
-  findFixSideTargetTab,
   findTab,
   focusedGroup,
   focusedTab,
   groupOf,
   isAnchorOutline,
   isTabVisibleForGoal,
-  pruneStaleSidePortals,
   reconcileOwners,
   retargetTabRef,
   servesGoal,
@@ -288,7 +286,7 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
       const live = new Set(allTabs(docArea0).map((t) => t.id))
       const goneIds = beforeTabs.filter((t) => !live.has(t.id)).map((t) => t.id)
       const docAreaCleaned = goneIds.length > 0 ? withOwners(docArea1, dropTabs(docArea1.tabOwners, goneIds)) : docArea1
-      const docArea = pruneStaleSidePortals(docAreaCleaned)
+      const docArea = docAreaCleaned
       const landing = focusedGroup(docArea)
       const nextRef = landing.tabs.find((t) => t.id === landing.active)?.ref ?? null
       const remainingGoals = new Set(
@@ -339,19 +337,10 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
         base = nextNodeId ? retargetNode(s, nextNodeId) : s
       }
 
-      const baseNextFixSide =
-        base.fixSide && findFixSideTargetTab(nextDocArea, base.fixSide)
-          ? base.fixSide
-          : undefined
-      const baseWithFixSide: LearnStore = baseNextFixSide
-        ? { ...base, docArea: nextDocArea, fixSide: baseNextFixSide }
-        : (() => {
-            const { fixSide: _removed, ...rest } = base
-            return { ...rest, docArea: nextDocArea }
-          })()
+      const baseWithDocArea: LearnStore = { ...base, docArea: nextDocArea }
       const next = onGoalsClosed && goalsClosed.length > 0
-        ? onGoalsClosed(baseWithFixSide, goalsClosed)
-        : baseWithFixSide
+        ? onGoalsClosed(baseWithDocArea, goalsClosed)
+        : baseWithDocArea
       set(next)
     },
     [getLatest, onGoalsClosed, retargetNode, set],

@@ -17,6 +17,7 @@ import { wrapApi, imagesOf } from './wrap'
 import type { SandboxCall, SandboxOptions } from './types'
 import { installLearn } from './api/learn'
 import { installAgent } from './api/agent'
+import { installAgentAdmin } from './api/agentAdmin'
 import { installWeb } from './api/web'
 import { installBrowser } from './api/browser'
 import { installHost } from './api/host'
@@ -80,6 +81,7 @@ export function buildApi(opts: SandboxOptions, log: SandboxCall[] = []): BuiltAp
   }
 
   installAgent(api, opts, log)
+  installAgentAdmin(api, opts, log)
 
   // 学习编排域：exam / memory / schedule / method / wf / code / workspace / compact / chip / delivery
   installLearn(api, opts, log)

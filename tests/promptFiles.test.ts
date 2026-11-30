@@ -51,6 +51,25 @@ vi.mock('../src/agent/promptFileStore', () => {
 const { buildPromptFileSystem, listPromptFiles } = await import('../src/learn/ai/promptFiles')
 
 describe('提示词文件归一化', () => {
+  it('保留 Agent 实体专属提示词并按层裁剪', () => {
+    const settings = normalizeAgentSettings({
+      profiles: {
+        tutor: {
+          prompts: [
+            { id: 'p1', name: '角色补充', layer: 'role', content: 'ROLE' },
+            { id: 'p2', name: '', layer: 'work', content: 'WORK' },
+            { id: 'p1', name: '重复 id', layer: 'role', content: 'DUP' },
+            { id: 'p3', name: '空正文', layer: 'role', content: '   ' },
+          ],
+        },
+      },
+    })
+    expect(settings.profiles?.tutor?.prompts).toEqual([
+      { id: 'p1', name: '角色补充', layer: 'role', content: 'ROLE' },
+      { id: 'p2', name: '专属提示词', layer: 'work', content: 'WORK' },
+    ])
+  })
+
   it('旧数据没有字段时给空库', () => {
     expect(normalizePromptFileSettings(undefined)).toEqual(DEFAULT_PROMPT_FILE_SETTINGS)
     expect(normalizeAgentSettings({}).promptFiles).toEqual(DEFAULT_PROMPT_FILE_SETTINGS)
@@ -75,6 +94,23 @@ describe('提示词文件装配', () => {
     expect(none.some((file) => file.id.startsWith('ext:'))).toBe(false)
     expect(none.some((file) => file.id.startsWith('agent:'))).toBe(false)
     expect(buildPromptFileSystem('tutor', 'role', DEFAULT_PROMPT_FILE_SETTINGS)).not.toContain('EXTERNAL-CONTENT')
+  })
+
+  it('外部智能体只有共享执行基座，不继承基座 role 的角色分工', () => {
+    const externalId = '新智能体' as never
+    const listed = listPromptFiles(externalId, 'role', DEFAULT_PROMPT_FILE_SETTINGS)
+    expect(listed.map((file) => file.id)).toEqual([`${externalId}-base`])
+    const tutorBase = listPromptFiles('tutor', 'role', DEFAULT_PROMPT_FILE_SETTINGS).find((file) => file.pinned)!
+    expect(listed[0]?.content).toBe(tutorBase.content)
+    expect(listed[0]?.content).not.toContain('角色分工')
+  })
+
+  it('外部智能体 work 层只有共享执行基座', () => {
+    const externalId = '新智能体' as never
+    const listed = listPromptFiles(externalId, 'work', DEFAULT_PROMPT_FILE_SETTINGS)
+    expect(listed.map((file) => file.id)).toEqual(['work-base'])
+    expect(listed[0]?.content).toContain('内部工作会话')
+    expect(listed[0]?.content).not.toContain('导师')
   })
 
   it('role 层按用户顺序注入已加入的外置文件；基座段置顶且不可停用', () => {
@@ -122,5 +158,17 @@ describe('提示词文件装配', () => {
     const work = listPromptFiles('tutor', 'work', settings)
     expect(work.some((file) => file.id === 'ext:补充规范.md')).toBe(false)
     expect(work.find((file) => file.id === 'ext:work 附加.md')?.enabled).toBe(false)
+  })
+
+  it('Agent 实体专属提示词按层追加，不占文件顺序也不受停用表影响', () => {
+    const prompts = [
+      { id: 'p1', name: 'role 专属', layer: 'role' as const, content: 'ROLE-INLINE' },
+      { id: 'p2', name: 'work 专属', layer: 'work' as const, content: 'WORK-INLINE' },
+    ]
+    const role = listPromptFiles('tutor', 'role', DEFAULT_PROMPT_FILE_SETTINGS, prompts)
+    expect(role.at(-1)).toMatchObject({ id: 'inline:p1', inline: true, enabled: true, content: 'ROLE-INLINE' })
+    expect(role.some((file) => file.id === 'inline:p2')).toBe(false)
+    expect(buildPromptFileSystem('tutor', 'role', DEFAULT_PROMPT_FILE_SETTINGS, prompts)).toContain('ROLE-INLINE')
+    expect(buildPromptFileSystem('tutor', 'work', DEFAULT_PROMPT_FILE_SETTINGS, prompts)).toContain('WORK-INLINE')
   })
 })

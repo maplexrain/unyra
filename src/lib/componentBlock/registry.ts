@@ -41,6 +41,13 @@ export interface DocumentComponentDef {
   source: 'builtin' | 'external'
   slots?: ComponentSlotMeta[]
   attrs?: ComponentAttrMeta[]
+  /**
+   * 显式声明哪些字段（属性名 / 插槽名 / 正文别名）的文字可以按 Markdown 解析。
+   * 没声明的字段一律按纯文本处理——标题里的下划线、公式里的 LaTeX 不会被误当强调。
+   */
+  markdown?: string[]
+  /** 显式声明哪些字段按数学公式渲染（与 Markdown 分开，LaTeX 里 `_` 不会被当斜体） */
+  math?: string[]
   example: string
   /** 外部组件：真正被渲染的 React 组件 */
   component?: ExternalDocComponentDef['component']
@@ -59,6 +66,7 @@ export const BUILTIN_DOC_COMPONENTS: DocumentComponentDef[] = [
     description: '核心结论 / 易错警示 / 思考锚点（支持 warn|seal|ok|sky 语义色）',
     category: 'callout',
     source: 'builtin',
+    markdown: ['title', 'describe'],
     attrs: [
       { name: 'type', description: '色系：warn(警示/易错) | seal(强调/核心) | ok(正确/定理) | sky(说明/思考)', default: 'seal' },
       { name: 'title', description: '顶部眉标标题（亦可用 #title 插槽传递）' },
@@ -79,6 +87,7 @@ export const BUILTIN_DOC_COMPONENTS: DocumentComponentDef[] = [
     description: '左右双栏网格对比，直观辨析常见直觉误区与严谨定义',
     category: 'layout',
     source: 'builtin',
+    markdown: ['left', 'right', 'content'],
     slots: [
       { name: 'left', description: '左栏卡片（属性支持 title, badge, type；也可嵌套 #title / #content）' },
       { name: 'right', description: '右栏卡片（属性支持 title, badge, type；也可嵌套 #title / #content）' },
@@ -95,6 +104,8 @@ export const BUILTIN_DOC_COMPONENTS: DocumentComponentDef[] = [
     description: '上半部居中大号公式表达式，下半部多栏拆解每项物理/数学含义',
     category: 'formula',
     source: 'builtin',
+    markdown: ['item'],
+    math: ['expr'],
     attrs: [
       { name: 'title', description: '公式或定理名称' },
       { name: 'expr', description: '核心数学表达式' },
@@ -117,6 +128,7 @@ export const BUILTIN_DOC_COMPONENTS: DocumentComponentDef[] = [
     description: '纵向推导过程 / 解题 SOP / 演进阶段，序号圆圈压在线上',
     category: 'timeline',
     source: 'builtin',
+    markdown: ['step'],
     slots: [
       { name: 'step', description: '步骤项（属性 title 为步骤标题，num 为序号）' },
     ],
@@ -133,6 +145,7 @@ export const BUILTIN_DOC_COMPONENTS: DocumentComponentDef[] = [
     description: '横向机制推导流与状态机转化序列，卡片之间带推进箭头',
     category: 'timeline',
     source: 'builtin',
+    markdown: ['stage'],
     slots: [
       { name: 'stage', description: '阶段卡片（属性 label 为阶段标号，title 为标题，tone 为状态色）' },
     ],
@@ -149,6 +162,7 @@ export const BUILTIN_DOC_COMPONENTS: DocumentComponentDef[] = [
     description: '顶栏分类标签，中间大号 tabular-nums 数据，底栏一句话解读',
     category: 'data',
     source: 'builtin',
+    markdown: ['item'],
     slots: [
       { name: 'item', description: '指标卡片（属性 label 为分类名称，value 为数值，tone 为强调色）' },
     ],
@@ -165,6 +179,7 @@ export const BUILTIN_DOC_COMPONENTS: DocumentComponentDef[] = [
     description: '词条名 + 英文对照 + 领域标签 + 一句话本质定义',
     category: 'callout',
     source: 'builtin',
+    markdown: ['describe'],
     slots: [
       { name: 'term', description: '概念词条名' },
       { name: 'en', description: '英文对照或外文原名' },
@@ -185,6 +200,7 @@ export const BUILTIN_DOC_COMPONENTS: DocumentComponentDef[] = [
     description: '比例拆解 / 时间分配 / 内存布局（彩色拼接进度条 + 底部图例）',
     category: 'data',
     source: 'builtin',
+    markdown: [],
     attrs: [
       { name: 'title', description: '构成条标题' },
       { name: 'total', description: '总量标注文案，如「总计 100%」' },
@@ -205,6 +221,7 @@ export const BUILTIN_DOC_COMPONENTS: DocumentComponentDef[] = [
     description: '上方设问，下方带可交互点击展开的思路与答案解析',
     category: 'quiz',
     source: 'builtin',
+    markdown: ['question', 'answer'],
     slots: [
       { name: 'title', description: '小测标题（默认「快问快答 · 概念自检」）' },
       { name: 'question', description: '设问题目正文' },
@@ -260,6 +277,8 @@ function toDocumentComponent(record: {
     source: 'external',
     slots: (raw.slots ?? []) as ComponentSlotMeta[],
     attrs: (raw.attrs ?? []) as ComponentAttrMeta[],
+    ...(Array.isArray(raw.markdown) ? { markdown: raw.markdown.map(String) } : { markdown: ['describe'] }),
+    ...(Array.isArray(raw.math) ? { math: raw.math.map(String) } : {}),
     example: String(raw.example ?? `<${String(raw.tag ?? record.id)}>\n  <div #describe>外部组件内容</div>\n</${String(raw.tag ?? record.id)}>`),
     component: typeof raw.component === 'function' ? raw.component : undefined,
     file: record.file,
@@ -302,12 +321,40 @@ export function listDocumentComponents(opts: {
   return all
 }
 
-/** 查特定组件（按 id 或 tag，不区分大小写） */
+/** 兼容旧写法 / 语义别名的标签映射（用于查签名与 Markdown 声明） */
+const DOC_TAG_ALIASES: Record<string, string> = {
+  callout: 'notice',
+  alert: 'notice',
+  tip: 'notice',
+  duel: 'compare',
+  diff: 'compare',
+  split: 'compare',
+  anatomy: 'formula',
+  theorem: 'formula',
+  timeline: 'steps',
+  procedure: 'steps',
+  sop: 'steps',
+  chain: 'pipeline',
+  flow: 'pipeline',
+  dashboard: 'stat',
+  metrics: 'stat',
+  indicator: 'stat',
+  term: 'concept',
+  segments: 'breakdown',
+  progress: 'breakdown',
+  check: 'quiz',
+  question: 'quiz',
+}
+
+/** 查特定组件（按 id 或 tag，不区分大小写）；兼容旧标签别名 */
 export function getDocumentComponent(idOrTag: string): DocumentComponentDef | undefined {
   if (!idOrTag) return undefined
   const target = idOrTag.trim().toLowerCase()
   const all = listDocumentComponents()
-  return all.find((c) => c.id.toLowerCase() === target || c.tag.toLowerCase() === target)
+  return (
+    all.find((c) => c.id.toLowerCase() === target || c.tag.toLowerCase() === target) ??
+    all.find((c) => c.id === DOC_TAG_ALIASES[target])
+  )
 }
 
 export interface RegisterDocumentComponentInput {
@@ -318,6 +365,8 @@ export interface RegisterDocumentComponentInput {
   category?: DocumentComponentDef['category']
   slots?: ComponentSlotMeta[]
   attrs?: ComponentAttrMeta[]
+  markdown?: string[]
+  math?: string[]
   example?: string
   /** 直接提供完整 TSX 源码（外部组件以文件为源；给了就忽略上面其它字段生成的模板） */
   source?: string
@@ -344,6 +393,8 @@ export async function registerDocumentComponent(
     category: def.category || 'custom',
     slots: def.slots ?? existing?.slots,
     attrs: def.attrs || existing?.attrs || [],
+    markdown: def.markdown ?? existing?.markdown,
+    math: def.math ?? existing?.math,
     example: def.example?.trim() || existing?.example,
   }
 
@@ -388,6 +439,8 @@ export async function updateDocumentComponent(
     category: patch.category ?? current.category,
     slots: patch.slots ?? current.slots ?? [],
     attrs: patch.attrs ?? current.attrs ?? [],
+    markdown: patch.markdown ?? current.markdown,
+    math: patch.math ?? current.math,
     example: patch.example ?? current.example,
   }
   const source = patch.source ?? docComponentTemplate(merged)

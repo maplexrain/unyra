@@ -2,7 +2,7 @@
 
 import type { LearnStore } from '../types'
 import { emptyMemoryStore } from '../memory'
-import { emptyDocs } from '../groups'
+import { emptyDocs, ensureSettingsTab } from '../groups'
 import { emptySchedule } from '../schedule'
 
 export function emptyLearnStore(): LearnStore {
@@ -19,8 +19,8 @@ export function emptyLearnStore(): LearnStore {
     activeGoalId: null,
     activeNodeId: null,
     activeConversationId: null,
-    // 文档区从一个空组开始（见 learn/groups 的 emptyDocs）
-    docArea: emptyDocs(),
+    // 文档区从一组开始；设置页是全局常驻页，开场就在栏上（不抢空白页的激活）
+    docArea: ensureSettingsTab(emptyDocs()),
     drafts: {},
     docScroll: {},
     localFiles: [],

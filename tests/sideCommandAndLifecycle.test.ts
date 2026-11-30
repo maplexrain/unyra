@@ -1,42 +1,23 @@
 // @vitest-environment happy-dom
 import { createElement, act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { describe, expect, it, beforeEach, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { isAlwaysPinnedRef, isTabPinned, makeTab, closeTabs, reorderTabs, tabKey } from '../src/learn/tabs'
 import {
   FIRST_GROUP,
   allTabs,
   claimTab,
-  clampFixSideWidth,
   emptyDocs,
   ensureGoalAgentTeamTab,
-  findFixSideTargetTab,
-  findSideTargetTab,
   goalAgentTeamRef,
-  normalizeFixSideState,
   openAnchorOutline,
   openInGroup,
-  pruneStaleSidePortals,
-  resolveFixSideTabForGoal,
-  setTabSidePortalRatio,
   syncGoalAgentTeamTabs,
-  toggleSwapTabSidePortal,
   unloadAnchoredGroups,
   withOwners,
-  withTabSidePortal,
 } from '../src/learn/groups'
-import { normalizeLearnStore } from '../src/learn/store/normalize'
-import { buildState } from '../src/learn/store/stateFile'
 import { makeGoal } from '../src/learn/store/factories'
-import type { LearnStore, TabRef } from '../src/learn/types'
-import {
-  buildFixSideTargets,
-  buildSideTargets,
-  matchSideTargets,
-  setFixSideTargetsProvider,
-  setSideTargetsProvider,
-} from '../src/lib/vimSideTargets'
-import { executeVimCommand, setGlobalTabOperations, setVimEditorBridge } from '../src/lib/vimCommands'
+import type { LearnStore } from '../src/learn/types'
 import { AgentRosterSidebar } from '../src/components/learn/agent-team/AgentRosterSidebar'
 import { AgentSlot, type AgentSlotDeps } from '../src/components/learn/workspace/AgentSlot'
 
@@ -85,7 +66,40 @@ function makeBaseStore(): LearnStore {
   } as unknown as LearnStore
 }
 
-describe('结构与智能体团队页签始终固定（不可取消固定）', () => {
+describe('设置、结构与智能体团队页签始终固定（不可取消固定）', () => {
+  it('设置页恒为公共固定页签，排在最左且切目标不消失', () => {
+    const oTab = { ...makeTab({ kind: 'outline', nodeId: 'nA', goalId: 'gA' }, 1), pinned: false }
+    const teamTab = { ...makeTab({ kind: 'agentTeam', goalId: 'gA' }, 2), pinned: false }
+    const setTab = { ...makeTab({ kind: 'settings' }, 3), pinned: false }
+    const teachTab = makeTab({ kind: 'teach', nodeId: 'nA' }, 4)
+
+    expect(isAlwaysPinnedRef(oTab.ref)).toBe(true)
+    expect(isAlwaysPinnedRef(teamTab.ref)).toBe(true)
+    expect(isAlwaysPinnedRef(setTab.ref)).toBe(true)
+    expect(isAlwaysPinnedRef(teachTab.ref)).toBe(false)
+
+    expect(isTabPinned(setTab)).toBe(true)
+
+    const ordered = reorderTabs(
+      [teachTab, teamTab, oTab, setTab],
+      [teachTab.id, teamTab.id, oTab.id, setTab.id],
+    )
+    expect(ordered.map((t) => t.id)).toEqual([setTab.id, teamTab.id, oTab.id, teachTab.id])
+
+    // 无论谁尝试认领设置页，它都归公共：这样切到别的目标也照样看得见
+    const owners = claimTab(claimTab(undefined, 'gA', setTab.id), 'gB', setTab.id)
+    expect(owners['']).toEqual([setTab.id])
+    expect(owners['gA']).toBeUndefined()
+    expect(owners['gB']).toBeUndefined()
+
+    // 自身关闭 / force / 全部关闭都带不走它
+    for (const mode of ['self', 'force', 'all'] as const) {
+      const r = closeTabs([setTab], setTab.id, mode, setTab.id)
+      expect(r.tabs).toHaveLength(1)
+      expect(r.active).toBe(setTab.id)
+    }
+  })
+
   it('outline 与 agentTeam 即使携带 pinned: false 也始终固定且不受 :tabo 影响', () => {
     const oTab = { ...makeTab({ kind: 'outline', nodeId: 'nA', goalId: 'gA' }, 1), pinned: false }
     const teamTab = { ...makeTab({ kind: 'agentTeam', goalId: 'gA' }, 2), pinned: false }
@@ -210,119 +224,7 @@ describe('每个学习目标独立拥有智能体团队页签并随结构页签�
   })
 })
 
-describe('Vim :side 页签内传送对照、拖拽比例、双击对调与持久化', () => {
-  beforeEach(() => {
-    setGlobalTabOperations(null)
-    setVimEditorBridge(null)
-    setSideTargetsProvider(null)
-  })
-
-  it('buildSideTargets 排除当前活动页签并支持拼音/关键词检索', () => {
-    const store = makeBaseStore()
-    // 当前焦点页签是 t:nA（极限与连续）
-    expect(store.docArea.groups[0].active).toBe('t:nA')
-
-    const targets = buildSideTargets({
-      store,
-      openSidePortal: () => {},
-      closeSidePortal: () => {},
-      swapSidePortal: () => {},
-    })
-
-    expect(targets.some((x) => x.tabId === 't:nA')).toBe(false)
-    expect(targets.some((x) => x.tabId === 'o:nA')).toBe(true)
-    expect(targets.some((x) => x.tabId === 'team:gA')).toBe(true)
-
-    const pyMatch = matchSideTargets(targets, 'jszr') // 角色阵容拼音首字母
-    expect(pyMatch.some((x) => x.tabId === 'team:gA')).toBe(true)
-  })
-
-  it(':side 不拆分 DocGroup、支持比例调整、双击对调并跨重启持久化', () => {
-    const store = makeBaseStore()
-    const groupCountBefore = store.docArea.groups.length
-
-    let docs = withTabSidePortal(store.docArea, 't:nA', {
-      targetTabId: 'o:nA',
-      ratio: 0.65,
-    })
-    // 严格保证未多出额外分屏组 / Tab 栏
-    expect(docs.groups.length).toBe(groupCountBefore)
-    expect(docs.layout).toEqual({ kind: 'group', group: FIRST_GROUP })
-
-    const active = docs.groups[0].tabs.find((t) => t.id === 't:nA')!
-    expect(findSideTargetTab(docs, active)?.id).toBe('o:nA')
-    expect(active.side).toEqual({ targetTabId: 'o:nA', ratio: 0.65 })
-
-    // 双击分割线对调左右位置（swap）并镜像比例
-    docs = toggleSwapTabSidePortal(docs, 't:nA')
-    const swappedTab = docs.groups[0].tabs.find((t) => t.id === 't:nA')!
-    expect(swappedTab.side).toEqual({ targetTabId: 'o:nA', ratio: 0.35, swapped: true })
-
-    // 拖拽调整比例（越界会被安全钳制在 0.2 ~ 0.8）
-    docs = setTabSidePortalRatio(docs, 't:nA', 0.92)
-    expect(docs.groups[0].tabs.find((t) => t.id === 't:nA')?.side?.ratio).toBe(0.8)
-
-    // 持久化写出再读回反序列化：side 状态与 pinned 状态完整保留
-    const serialized = buildState({ ...store, docArea: docs })
-    const reloaded = normalizeLearnStore({ ...store, ...serialized })
-    expect(reloaded).not.toBeNull()
-    const reloadedTab = reloaded!.docArea.groups[0].tabs.find((t) => t.id === 't:nA')
-    expect(reloadedTab?.side).toEqual({ targetTabId: 'o:nA', ratio: 0.8, swapped: true })
-    expect(isTabPinned(reloaded!.docArea.groups[0].tabs.find((t) => t.id === 'team:gA')!)).toBe(true)
-
-    // 当目标页签被关闭后，pruneStaleSidePortals 自动清理悬空对照配置
-    const withoutOutline = {
-      ...docs,
-      groups: [
-        {
-          ...docs.groups[0],
-          tabs: docs.groups[0].tabs.filter((t) => t.id !== 'o:nA'),
-        },
-      ],
-    }
-    const cleaned = pruneStaleSidePortals(withoutOutline)
-    expect(cleaned.groups[0].tabs.find((t) => t.id === 't:nA')?.side).toBeUndefined()
-  })
-
-  it('executeVimCommand 支持 :side 目标选中、:side swap 与 :side off', () => {
-    const store = makeBaseStore()
-    const openSpy = vi.fn(() => ({ success: true }))
-    const swapSpy = vi.fn(() => ({ success: true, message: '[已对调左右分栏位置]' }))
-    const closeSpy = vi.fn(() => ({ success: true, message: '[已关闭并排对照]' }))
-
-    setGlobalTabOperations({
-      openSidePortal: openSpy,
-      swapSidePortal: swapSpy,
-      closeSidePortal: closeSpy,
-    })
-    setSideTargetsProvider(() =>
-      buildSideTargets({
-        store,
-        openSidePortal: openSpy,
-        closeSidePortal: closeSpy,
-        swapSidePortal: swapSpy,
-      }),
-    )
-
-    const rOpen = executeVimCommand(':side 角色阵容')
-    expect(rOpen.success).toBe(true)
-    expect(openSpy).toHaveBeenCalledWith('team:gA')
-
-    const rSwap = executeVimCommand(':side swap')
-    expect(rSwap.success).toBe(true)
-    expect(swapSpy).toHaveBeenCalledTimes(1)
-
-    const rClose = executeVimCommand(':side off')
-    expect(rClose.success).toBe(true)
-    expect(closeSpy).toHaveBeenCalledTimes(1)
-
-    // 确认 TabRef 类型被正确约束，无多余空字段
-    const ref: TabRef = { kind: 'agentTeam', goalId: 'gA' }
-    expect(tabKey(ref)).toBe('team:gA')
-  })
-})
-
-describe('智能体团队响应式布局断点与 :side 状态隔离', () => {
+describe('智能体团队响应式布局断点', () => {
   it('AgentRosterSidebar 在 forceCollapsed 时锁定收起且禁用展开，persistCollapsed=false 不写 localStorage', () => {
     localStorage.removeItem('moji:agent-team:left-collapsed')
     const host = document.createElement('div')
@@ -332,7 +234,7 @@ describe('智能体团队响应式布局断点与 :side 状态隔离', () => {
     act(() => {
       root.render(
         createElement(AgentRosterSidebar, {
-          mode: 'free',
+          mode: 'tutor',
           onSelectMode: () => {},
           activeGoalTitle: '微积分',
           voiceStats: {},
@@ -359,7 +261,7 @@ describe('智能体团队响应式布局断点与 :side 状态隔离', () => {
     act(() => {
       root.render(
         createElement(AgentRosterSidebar, {
-          mode: 'free',
+          mode: 'tutor',
           onSelectMode: () => {},
           activeGoalTitle: '微积分',
           voiceStats: {},
@@ -413,9 +315,6 @@ describe('智能体团队响应式布局断点与 :side 状态隔离', () => {
           compactingConvId: null,
           subRunsAll: [],
         } as unknown as AgentSlotDeps['agent'],
-        freeChats: [],
-        currentFreeConvId: null,
-        setFreeConvId: () => {},
         onToast: () => {},
         openTab: () => {},
         effort: 'medium',
@@ -425,9 +324,9 @@ describe('智能体团队响应式布局断点与 :side 状态隔离', () => {
         vision: false,
         agentSettings: { persona: 'default', docFormat: 'markdown', compact: { threshold: 70 } } as unknown as AgentSlotDeps['agentSettings'],
         setSettingsEpoch: () => {},
-        agentPanes: [{ kind: 'free', conversationId: null }],
-        activeAgentTab: { kind: 'free', conversationId: null },
-        activeAgentTabId: 'free',
+        agentPanes: [],
+        activeAgentTab: null,
+        activeAgentTabId: null,
         activateAgentTab: () => {},
         openAgentTab: () => {},
         selectTutorGoal: () => {},
@@ -496,120 +395,3 @@ describe('智能体团队响应式布局断点与 :side 状态隔离', () => {
   })
 })
 
-describe('Vim :fixside 固定外侧对照栏（页签外宿主机与持久化）', () => {
-  beforeEach(() => {
-    setGlobalTabOperations(null)
-    setVimEditorBridge(null)
-    setFixSideTargetsProvider(null)
-  })
-
-  it('clampFixSideWidth、normalizeFixSideState 与 buildState/normalizeLearnStore 持久化往返', () => {
-    const store = makeBaseStore()
-    expect(clampFixSideWidth(120)).toBe(300)
-    expect(clampFixSideWidth(1500)).toBe(960)
-    expect(clampFixSideWidth(undefined)).toBe(540)
-
-    const valid = normalizeFixSideState({ targetTabId: 'team:gA', width: 620, left: false, collapsed: false }, store.docArea)
-    expect(valid).toEqual({ targetTabId: 'team:gA', width: 620 })
-
-    const leftValid = normalizeFixSideState({ targetTabId: 'team:gA', width: 480, left: true, collapsed: true }, store.docArea)
-    expect(leftValid).toEqual({ targetTabId: 'team:gA', width: 480, left: true, collapsed: true })
-    expect(findFixSideTargetTab(store.docArea, leftValid)?.id).toBe('team:gA')
-
-    // 持久化落盘与读回
-    const saved = buildState({ ...store, fixSide: leftValid })
-    const reloaded = normalizeLearnStore({ ...store, ...saved })
-    expect(reloaded?.fixSide).toEqual(leftValid)
-
-    // 目标页签已不存在时自动清理
-    const dangling = normalizeFixSideState({ targetTabId: 'not-exist-tab', width: 500 }, store.docArea)
-    expect(dangling).toBeUndefined()
-  })
-
-  it('buildFixSideTargets 不排除当前激活页签且 executeVimCommand 支持 :fixside 各子命令', () => {
-    const store = makeBaseStore()
-    const openSpy = vi.fn(() => ({ success: true }))
-    const closeSpy = vi.fn(() => ({ success: true, message: '[已关闭固定外侧对照栏]' }))
-    const swapSpy = vi.fn(() => ({ success: true, message: '[已对调固定外侧栏位置]' }))
-    const toggleSpy = vi.fn(() => ({ success: true, message: '[已收起固定外侧栏]' }))
-
-    const storeWithFix = { ...store, fixSide: { targetTabId: 't:nA', width: 540 } }
-    const candidates = buildFixSideTargets({
-      store: storeWithFix,
-      openFixSidePortal: openSpy,
-      closeFixSidePortal: closeSpy,
-      swapFixSidePortal: swapSpy,
-      toggleFixSideCollapse: toggleSpy,
-    })
-
-    // 注意：与 :side 不同，:fixside 位于 tab 之外，当前正在看的 t:nA 也可作为候选
-    expect(candidates.some((x) => x.tabId === 't:nA')).toBe(true)
-    expect(candidates.some((x) => x.tabId === 'team:gA')).toBe(true)
-    expect(candidates.some((x) => x.id === '__fixside_swap__')).toBe(true)
-    expect(candidates.some((x) => x.id === '__fixside_close__')).toBe(true)
-
-    setGlobalTabOperations({
-      openFixSidePortal: openSpy,
-      closeFixSidePortal: closeSpy,
-      swapFixSidePortal: swapSpy,
-      toggleFixSideCollapse: toggleSpy,
-    })
-    setFixSideTargetsProvider(() => candidates)
-
-    expect(executeVimCommand(':fixside 角色阵容').success).toBe(true)
-    expect(openSpy).toHaveBeenCalledWith('team:gA')
-
-    expect(executeVimCommand(':fixside swap').success).toBe(true)
-    expect(swapSpy).toHaveBeenCalledTimes(1)
-
-    expect(executeVimCommand(':fixside toggle').success).toBe(true)
-    expect(toggleSpy).toHaveBeenCalledTimes(1)
-
-    expect(executeVimCommand(':fixside off').success).toBe(true)
-    expect(closeSpy).toHaveBeenCalledTimes(1)
-
-    // 空参数的 :side / :fixside 在已开启时直接关闭
-    expect(executeVimCommand(':side').success).toBe(true)
-    expect(closeSpy).toHaveBeenCalledTimes(1)
-    expect(executeVimCommand(':fixside').success).toBe(true)
-    expect(closeSpy).toHaveBeenCalledTimes(2)
-  })
-
-  it('buildFixSideTargets 仅包含当前 tab 组可见页签，排除其他目标的隐藏页签', () => {
-    const store = makeBaseStore()
-    const docsWithOtherGoal = openInGroup(
-      store.docArea,
-      FIRST_GROUP,
-      { kind: 'teach', nodeId: 'nB' },
-      400,
-    )
-    const claimed = withOwners(docsWithOtherGoal, claimTab(docsWithOtherGoal.tabOwners, 'gB', 't:nB'))
-    const scopedStore = { ...store, docArea: claimed }
-
-    const candidates = buildFixSideTargets({
-      store: scopedStore,
-      openFixSidePortal: () => {},
-      closeFixSidePortal: () => {},
-      swapFixSidePortal: () => {},
-      toggleFixSideCollapse: () => {},
-    })
-    expect(candidates.some((c) => c.tabId === 't:nA')).toBe(true)
-    expect(candidates.some((c) => c.tabId === 't:nB')).toBe(false)
-  })
-
-  it('resolveFixSideTabForGoal 在目标切换时自动跟随切换智能体团队或结构页签，普通文档不跟随', () => {
-    const store = makeBaseStore()
-    let docs = openAnchorOutline(
-      store.docArea,
-      FIRST_GROUP,
-      { kind: 'outline', nodeId: 'nB', goalId: 'gB' },
-      (id) => (id === 'nB' ? 'gB' : 'gA'),
-      300,
-    )
-    docs = ensureGoalAgentTeamTab(docs, 'gB', 301, { targetGroupId: FIRST_GROUP })
-
-    expect(resolveFixSideTabForGoal(docs, { targetTabId: 'team:gA' }, store.goals, 'gB')).toBe('team:gB')
-    expect(resolveFixSideTabForGoal(docs, { targetTabId: 'o:nA' }, store.goals, 'gB')).toBe('o:nB')
-    expect(resolveFixSideTabForGoal(docs, { targetTabId: 't:nA' }, store.goals, 'gB')).toBeNull()
-  })
-})

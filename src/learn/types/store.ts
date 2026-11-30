@@ -8,7 +8,7 @@ import type { DocWorkspace } from '../groups'
 import type { ScheduleStore } from '../schedule'
 import type { StaticResource } from '../static'
 import type { StructureMap } from '../structure'
-import type { FavoriteItem, FixSideState, AgentTabRef, LocalFile } from './tabs'
+import type { FavoriteItem, AgentTabRef, LocalFile } from './tabs'
 import type { VideoResource } from './media'
 import type { MemoryStore } from './memory'
 import type { WorkflowBook } from './workflow'
@@ -45,7 +45,6 @@ export interface LearnStore {
   favGroups?: string[]
   agentTabs?: AgentTabRef[]
   agentActiveTab?: string | null
-  fixSide?: FixSideState
 }
 
 export type DocScroll = Record<string, number>

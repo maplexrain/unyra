@@ -2,53 +2,64 @@
  * 智能体的**独立设置页**：角色阵容中央工作区在「设置态」下替换对话流的那一块
  * （AgentSlot 的 settingsAgent 状态控制，见 workspace/AgentSlot）。
  *
- * 管的是「这位 role 自己」：只读的身份档案（名称 / 简介 / 头像固定）、跑在哪家
- * 提供商-模型上、思考档位、execute 开放哪些 api 组、能触发哪些工作流，以及只读查看
- * 它实际会收到的系统提示词。每个字段都遵循 agent/agentProfile 的缺省语义：没改过 =
- * 跟随默认 / 全局，改过才落盘；「恢复默认」整条清除覆盖。
+ * 六个 tab 按「这位 Agent 实体自己」切分：
+ * - 信息：身份档案（只读）；
+ * - 模型：提供商 / 模型 / 思考强度；
+ * - 记忆：挂在实体上的长期与工作记忆；
+ * - Execute API：role 执行面 + 派生出的 work 面；
+ * - 工作流：全局注册表 + 本 Agent 引用认领；
+ * - 提示词：系统提示词文件。
  *
  * 与全局的「超级导师设置」（AgentSettingsPanel，管人格 / 技能 / MCP / 权限这些
  * 导师层面的机制）是两回事：这里是按 role 逐个配的「它自己是谁、用什么跑」。
  */
 
-import { useState, useSyncExternalStore } from 'react'
-import { ArrowLeft, ChevronDown, ChevronUp, GraduationCap, MessageSquare, RotateCcw } from 'lucide-react'
-import { REASONING_LABEL, type ReasoningEffort } from '../../../ai/types'
-import EffortSlider from '../../agent/EffortSlider'
+import { useState } from 'react'
 import {
-  globalProvider,
-  globalEffort,
-  isConfigured,
-  labelOf,
-  loadAiSettings,
-  modelsOf,
-  subscribeAiSettings,
-} from '../../../ai/settings'
-import { SANDBOX_API_CATALOG } from '../../../agent/apiCatalog'
-import {
-  AGENT_AVATARS,
-  DEFAULT_AGENT_BIO,
-  DEFAULT_AGENT_NAME,
-  FIXED_API_PLANE,
-  WORK_FIXED_PLANE,
-  agentAvatarIdOf,
-  variableWorkGroupsOf,
-  variableWorkTopLevelOf,
-  type AgentProfile,
-  type AgentProfileId,
-} from '../../../agent/agentProfile'
-import { DEFAULT_PROMPT_FILE_SETTINGS, type PromptFileSettings } from '../../../agent/promptFiles'
+  PanelRightClose,
+  Brain,
+  Code2,
+  Cpu,
+  FileText,
+  GraduationCap,
+  Info,
+  MessageSquare,
+  RotateCcw,
+  Workflow,
+} from 'lucide-react'
+import type { AgentProfile, AgentProfileId } from '../../../agent/agentProfile'
+import { isBuiltinAgentId } from '../../../agent/agentProfile'
+import type { AgentSettings } from '../../../agent/settings'
+import { agentEntityOf } from '../../../agent/entity'
+import type { PromptFileSettings } from '../../../agent/promptFiles'
 import { t, useLocale } from '../../../i18n'
-import { workflowsForAgent } from '../../../agent/workflow/registry'
-import { AgentAvatarGlyph } from './AgentAvatarGlyph'
-import { PromptFilesView } from './PromptFilesView'
+import type { LearningGoal, MemoryStore } from '../../../learn/types'
+import type { MemoryInput, MemoryPatch } from '../../../learn/memory'
 import type { PromptFileItem } from '../../../learn/ai/promptFiles'
+import { AgentAvatarGlyph } from './AgentAvatarGlyph'
 import type { AgentTeamMode } from './conversationList'
+import { InfoTab } from './agentSettings/InfoTab'
+import { ModelTab } from './agentSettings/ModelTab'
+import { MemoryTab } from './agentSettings/MemoryTab'
+import { ExecuteApiTab } from './agentSettings/ExecuteApiTab'
+import { WorkflowsTab } from './agentSettings/WorkflowsTab'
+import { PromptTab } from './agentSettings/PromptTab'
 
 export interface AgentSettingsViewProps {
   agentId: AgentTeamMode
   /** 这位 role 当前的 profile（AgentSlot 从 agentSettings 现取） */
   profile: AgentProfile
+  /** 整份 Agent 设置：工作流全局注册表与认领关系都从这里读 */
+  settings?: AgentSettings
+  /** 这位 Agent 实体的记忆库（按 agent id 取自己那份） */
+  memory?: MemoryStore
+  goals?: LearningGoal[]
+  activeGoalId?: string | null
+  onMemoryCreate?: (input: MemoryInput) => void
+  onMemoryUpdate?: (uuid: string, patch: MemoryPatch) => void
+  onMemoryDelete?: (uuid: string) => void
+  onMemoryClearWork?: (goalId: string) => void
+  onToast?: (msg: string) => void
   /** 合并一段覆盖（undefined 字段 = 清除该覆盖）；落盘与广播由调用方完成 */
   onChange: (patch: Partial<AgentProfile>) => void
   /** 整条恢复默认 */
@@ -62,129 +73,67 @@ export interface AgentSettingsViewProps {
   onOpenPromptFile?: (file: PromptFileItem) => void
 }
 
-/** 分节标题：只留标题，不渲染说明性小字 */
-function SectionHead({ title }: { title: string; hint?: string }) {
-  return (
-    <div className="mb-2.5">
-      <h3 className="text-[13px] font-semibold text-ink-strong">{title}</h3>
-    </div>
-  )
-}
+type TabKey = 'info' | 'model' | 'memory' | 'api' | 'workflow' | 'prompt'
 
-const selectClass =
-  'min-w-0 rounded-lg border border-line bg-card px-2 py-1.5 text-[12px] text-ink-strong outline-none transition hover:border-line-strong focus:border-seal/60'
-
-interface ApiRow {
-  key: string
-  label: string
-  code: string
-}
-
-/** execute api 的只读行清单（固定组 / 非固定组共用同一行样式，靠徽标区分） */
-function ApiRowList(props: { rows: ApiRow[]; badge: string; tone: 'fixed' | 'variable' }) {
-  const badgeClass =
-    props.tone === 'fixed'
-      ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-      : 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400'
-  return (
-    <ul className="flex flex-col divide-y divide-line/50 rounded-lg border border-line/70 bg-paper-deep/30">
-      {props.rows.map((row) => (
-        <li key={row.key} className="flex items-center gap-2 px-3 py-1.5">
-          <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-ink-strong">
-            {row.label}
-          </span>
-          <span className={`shrink-0 rounded px-1.5 py-px text-[10px] font-medium ${badgeClass}`}>
-            {props.badge}
-          </span>
-          <code className="shrink-0 text-[10px] text-ink-faint">{row.code}</code>
-        </li>
-      ))}
-    </ul>
-  )
-}
+const TABS: Array<{ key: TabKey; label: string; icon: typeof Info }> = [
+  { key: 'info', label: '信息', icon: Info },
+  { key: 'model', label: '模型', icon: Cpu },
+  { key: 'memory', label: '记忆', icon: Brain },
+  { key: 'api', label: 'Execute API', icon: Code2 },
+  { key: 'workflow', label: '工作流', icon: Workflow },
+  { key: 'prompt', label: '提示词', icon: FileText },
+]
 
 export function AgentSettingsView({
   agentId,
   profile,
+  settings,
+  memory = { personal: {} },
+  goals = [],
+  activeGoalId = null,
+  onMemoryCreate = () => {},
+  onMemoryUpdate = () => {},
+  onMemoryDelete = () => {},
+  onMemoryClearWork = () => {},
+  onToast = () => {},
   onChange,
   onReset,
   onClose,
-  promptFiles = DEFAULT_PROMPT_FILE_SETTINGS,
-  onPromptFilesChange = () => {},
+  promptFiles,
+  onPromptFilesChange,
   onOpenPromptFile,
 }: AgentSettingsViewProps) {
   useLocale()
-  const isTutor = agentId === 'tutor'
-  const isFree = agentId === 'free'
-  const ai = useSyncExternalStore(subscribeAiSettings, loadAiSettings)
-
-  /* ---------- 身份 ---------- */
-  const displayName = profile.name?.trim() || t(DEFAULT_AGENT_NAME[agentId])
-  const displayBio = profile.bio?.trim() || t(DEFAULT_AGENT_BIO[agentId])
-  const displayAvatar = agentAvatarIdOf(profile, agentId)
-  const avatarLabel = AGENT_AVATARS.find((a) => a.id === displayAvatar)?.label ?? displayAvatar
-  // 头像兜底：仅聊天落对话气泡、其余落导师帽（龟龟图片在 Glyph 里认 id 现画）
-  const avatarFallback = isFree ? MessageSquare : GraduationCap
-
-  /* ---------- 提供商 · 模型 ---------- */
-  const globalProv = globalProvider(ai)
-  const profileProv = profile.providerId?.trim()
-    ? ai.providers.find((p) => p.id === profile.providerId?.trim())
-    : undefined
-  const effectiveProv = profileProv ?? globalProv
-  const modelOptions = effectiveProv ? modelsOf(effectiveProv) : []
-  const effectiveModelLabel =
-    profile.model?.trim() && modelOptions.includes(profile.model.trim())
-      ? profile.model.trim()
-      : t('该提供商默认（第一个）')
-
-  /* ---------- execute api（role 固定编排面 + 固定联网面；其他领域能力在 work 设置节展示） ---------- */
-  /**
-   * role 层能力面由架构固定：help / compact / fetch + node 只读 / tmp / web / work / chat / agent。
-   * node 只开放 list / get（看树、读节点）；其余领域组（exam / classroom / browser …）下沉到 work，在下方「工作层（work）」只读展示。
-   */
-  const coreCatalog = SANDBOX_API_CATALOG.find((g) => g.key === 'core')
-  const fixedRows: ApiRow[] = []
-  const variableRows: ApiRow[] = []
-  const coreItem = (name: string): ApiRow | undefined => {
-    const item = coreCatalog?.items.find((i) => i.name === name)
-    return item ? { key: 'core:' + name, label: item.summary, code: 'api.' + name } : undefined
-  }
-  for (const name of ['help', ...FIXED_API_PLANE.topLevel]) {
-    const row = coreItem(name)
-    if (row) fixedRows.push(row)
-  }
-  for (const key of FIXED_API_PLANE.groups) {
-    const group = SANDBOX_API_CATALOG.find((g) => g.key === key)
-    if (group) fixedRows.push({ key, label: key === 'node' ? t(group.label) + ' · 只读 list / get' : t(group.label), code: 'api.' + key })
-  }
-  /* ---------- 工作流（与 role 的 workflow.list/get 同一个注册表） ---------- */
-  const workflowDefs = workflowsForAgent(agentId as AgentProfileId, profile.workflowDefs)
-  const [expandedWorkflow, setExpandedWorkflow] = useState<string | null>(null)
-
-  /* ---------- 系统提示词文件（只列项，不展开正文） ---------- */
+  const [tab, setTab] = useState<TabKey>('info')
+  const entitySettings = settings ?? ({ profiles: { [agentId]: profile } } as unknown as AgentSettings)
+  const entity = agentEntityOf(
+    entitySettings,
+    agentId as AgentProfileId,
+    memory.personal[agentId] ?? { long: [], work: {} },
+  )
+  /** 提示词统一按实体 id 取：内置走角色面，外部走只有共享执行基座的空白面 */
+  const promptBuiltinAgent = agentId
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-col bg-paper">
-      {/* 抬头：返回对话 + 这位智能体的身份 + 恢复默认 */}
+    <div className="settings-flat flex h-full min-h-0 w-full flex-col bg-paper">
       <header className="flex shrink-0 items-center gap-2 border-b border-line px-4 py-2">
         <button
           type="button"
           onClick={onClose}
           className="flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] text-ink-soft transition hover:bg-line/50 hover:text-ink-strong"
         >
-          <ArrowLeft size={13} />
-          <span>{t('返回对话')}</span>
+          <PanelRightClose size={13} />
+          <span>{t('收起副栏')}</span>
         </button>
         <span aria-hidden="true" className="h-4 w-px bg-line" />
         <AgentAvatarGlyph
-          avatarId={displayAvatar}
-          fallback={avatarFallback}
+          avatarId={entity.avatar}
+          fallback={!isBuiltinAgentId(agentId) ? MessageSquare : GraduationCap}
           size={14}
           imgSize={18}
           imgClassName="h-[18px] w-[18px] rounded-md"
         />
-        <span className="truncate text-[13px] font-semibold text-ink-strong">{displayName}</span>
+        <span className="truncate text-[13px] font-semibold text-ink-strong">{t(entity.name)}</span>
         <span className="shrink-0 text-[11px] text-ink-faint">· {t('智能体设置')}</span>
         <button
           type="button"
@@ -197,308 +146,74 @@ export function AgentSettingsView({
         </button>
       </header>
 
+      {/* 顶部水平 tab 栏：六项在窄副栏里横向滚动，不再占左侧一整列 */}
+      <nav className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-line px-3 py-2">
+        {TABS.map((item) => {
+          const Icon = item.icon
+          const active = tab === item.key
+          return (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => setTab(item.key)}
+              className={`flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] transition ${
+                active
+                  ? 'bg-seal/10 font-medium text-seal-deep'
+                  : 'text-ink-soft hover:bg-line/50 hover:text-ink'
+              }`}
+            >
+              <Icon size={13} className="shrink-0" />
+              <span className="whitespace-nowrap">{t(item.label)}</span>
+            </button>
+          )
+        })}
+      </nav>
+
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-[880px] flex-col px-6 py-1">
-          {/* ---------- 基本信息（内置智能体身份固定，简历式只读） ---------- */}
-          <section className="border-b border-line/60 py-4">
-            <SectionHead title={t('基本信息')} />
-            <div className="flex flex-col gap-4 rounded-xl border border-line/70 bg-paper-deep/25 p-4 sm:flex-row sm:items-start">
-              <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-line/70 bg-card">
-                <AgentAvatarGlyph
-                  avatarId={displayAvatar}
-                  fallback={avatarFallback}
-                  size={30}
-                  imgSize={64}
-                  imgClassName="h-16 w-16 rounded-xl"
-                />
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-[18px] font-semibold leading-tight text-ink-strong">{displayName}</h2>
-                  <span className="rounded bg-emerald-500/10 px-1.5 py-px text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
-                    {t('内置')}
-                  </span>
-                  <span className="rounded bg-line/55 px-1.5 py-px text-[10px] text-ink-faint">{t('只读')}</span>
-                </div>
-                <p className="mt-1.5 text-[12.5px] leading-relaxed text-ink-soft">{displayBio}</p>
-                <dl className="mt-3.5 grid grid-cols-1 gap-x-8 gap-y-1.5 text-[12px] sm:grid-cols-2">
-                  <div className="flex min-w-0 gap-2">
-                    <dt className="w-9 shrink-0 text-ink-faint">{t('名称')}</dt>
-                    <dd className="min-w-0 truncate font-medium text-ink-strong">{displayName}</dd>
-                  </div>
-                  <div className="flex min-w-0 gap-2">
-                    <dt className="w-9 shrink-0 text-ink-faint">{t('头像')}</dt>
-                    <dd className="min-w-0 truncate font-medium text-ink-strong">{t(avatarLabel)}</dd>
-                  </div>
-                </dl>
-                <p className="mt-3 text-[11px] leading-relaxed text-ink-faint">
-                  {t('内置智能体的身份固定，名称、简介与头像不可修改。')}
-                </p>
-              </div>
-            </div>
-          </section>
-
-          {/* ---------- 提供商 · 模型 ---------- */}
-          <section className="border-b border-line/60 py-4">
-            <SectionHead
-              title={t('提供商 · 模型')}
-              hint={t('这位智能体自己的模型选择；没改就跟随全局默认。改下一轮生效，进行中的对话不受影响。')}
+          {tab === 'info' && <InfoTab entity={entity} onChange={onChange} onToast={onToast} />}
+          {tab === 'model' && <ModelTab profile={entity.profile} onChange={onChange} />}
+          {tab === 'memory' && (
+            <MemoryTab
+              agentId={agentId as AgentProfileId}
+              memory={memory}
+              goals={goals}
+              activeGoalId={activeGoalId}
+              onCreate={onMemoryCreate}
+              onUpdate={onMemoryUpdate}
+              onDelete={onMemoryDelete}
+              onClearWork={onMemoryClearWork}
+              onToast={onToast}
             />
-            <div className="flex flex-col gap-2.5">
-              <div className="flex items-center gap-2.5">
-                <span className="w-14 shrink-0 text-[12px] text-ink-soft">{t('提供商')}</span>
-                <select
-                  value={profile.providerId ?? ''}
-                  onChange={(e) => onChange({ providerId: e.target.value || undefined, model: undefined })}
-                  className={selectClass + ' max-w-[320px] flex-1'}
-                >
-                  <option value="">{t('跟随全局')}（{globalProv ? labelOf(globalProv) : t('未配置')}）</option>
-                  {ai.providers.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {labelOf(p)}
-                      {isConfigured(p) ? '' : t('（未配置 Key）')}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="flex items-center gap-2.5">
-                <span className="w-14 shrink-0 text-[12px] text-ink-soft">{t('模型')}</span>
-                <select
-                  value={profile.model?.trim() ?? ''}
-                  onChange={(e) => {
-                    const v = e.target.value
-                    if (!v) {
-                      onChange({ model: undefined })
-                      return
-                    }
-                    // 跟随全局提供商时选定模型：把提供商一并钉住，免得全局切换后覆盖悄悄失效
-                    onChange(profileProv ? { model: v } : { providerId: effectiveProv?.id, model: v })
-                  }}
-                  className={selectClass + ' max-w-[320px] flex-1'}
-                >
-                  <option value="">{t('跟随全局')}（{effectiveModelLabel}）</option>
-                  {modelOptions.map((m) => (
-                    <option key={m} value={m}>
-                      {m}
-                    </option>
-                  ))}
-                </select>
-                <span className="min-w-0 flex-1 truncate text-[11px] text-ink-faint">
-                  {effectiveProv
-                    ? `${t('生效')}: ${labelOf(effectiveProv)} · ${profile.model?.trim() || t('默认模型')}`
-                    : t('尚未配置任何提供商')}
-                </span>
-              </div>
-            </div>
-          </section>
-
-          {/* ---------- 思考档位 ---------- */}
-          <section className="border-b border-line/60 py-4">
-            <SectionHead
-              title={t('思考强度')}
-              hint={t(
-                '这位智能体自己的档位；没改就跟随全局滑条。注意：换档可能整体更换服务商的缓存引擎，已有长对话的前缀缓存会重置。',
-              )}
+          )}
+          {tab === 'api' && (
+            <ExecuteApiTab
+              agentId={agentId as AgentProfileId}
+              builtinAgent={promptBuiltinAgent}
+              external={!isBuiltinAgentId(agentId)}
+              profile={entity.profile}
+              onChange={(patch) => onChange(patch)}
             />
-            <div className="flex max-w-[340px] flex-col gap-2">
-              <div className="flex items-center justify-between text-[11.5px]">
-                <span className="text-ink-soft">
-                  {profile.effort === undefined
-                    ? `${t('跟随全局')}（${t(REASONING_LABEL[globalEffort(ai)])}）`
-                    : `${t('独立档位')}：${t(REASONING_LABEL[profile.effort])}`}
-                </span>
-                {profile.effort !== undefined && (
-                  <button
-                    type="button"
-                    onClick={() => onChange({ effort: undefined })}
-                    className="cursor-pointer text-[11px] text-seal hover:underline"
-                  >
-                    {t('恢复跟随全局')}
-                  </button>
-                )}
-              </div>
-              <EffortSlider
-                value={(profile.effort ?? globalEffort(ai)) as ReasoningEffort}
-                onChange={(next) => onChange({ effort: next })}
-              />
-            </div>
-          </section>
-
-          {/* ---------- execute 开放的 api（能力面固定：固定组 / 非固定组两份只读清单） ---------- */}
-          <section data-api-section className="border-b border-line/60 py-4">
-            <SectionHead
-              title={t('execute 开放的 api')}
-              hint={
-                isFree
-                  ? t('自由对话的固定面：work / chat / agent / tmp / web / delivery + see / ask / fetch / compact；日程等其余领域能力在 work 层。')
-                  : isTutor
-                    ? t('导师的 role 面按架构固定、只读（不可增删）：保留对学习者说话、编排 work 与固定联网面；领域执行面全部在下方「工作层（work）」。')
-                    : t('这位 role 的 api 面由架构分工固定、只读（不可增删）：role 保留 work / chat / tmp / web / delivery 与固定联网面，其他领域执行能力在 work 层。')
-              }
+          )}
+          {tab === 'workflow' && (
+            <WorkflowsTab
+              agentId={agentId as AgentProfileId}
+              profile={entity.profile}
+              settings={entitySettings}
+              onChange={onChange}
             />
-            <div className="flex flex-col gap-3">
-              <div>
-                <div className="mb-1.5 flex items-center gap-2 text-[11px]">
-                  <span className="font-semibold text-ink-strong">{t('固定组')}</span>
-                  <span className="min-w-0 truncate text-ink-faint">
-                    {isFree ? t('自由对话的固定执行基座') : t('全部 role 共用 · 架构固定')}
-                  </span>
-                  <span className="ml-auto shrink-0 tabular-nums text-ink-faint">
-                    {t('{0} 项', fixedRows.length)}
-                  </span>
-                </div>
-                <ApiRowList rows={fixedRows} badge={t('固定 · 恒开放')} tone="fixed" />
-              </div>
-              <div>
-                <div className="mb-1.5 flex items-center gap-2 text-[11px]">
-                  <span className="font-semibold text-ink-strong">{t('非固定组')}</span>
-                  <span className="min-w-0 truncate text-ink-faint">
-                    {isFree ? t('role 层不直接持有其他领域能力') : t('role 层不直接持有其他领域能力')}
-                  </span>
-                  {variableRows.length > 0 && (
-                    <span className="ml-auto shrink-0 tabular-nums text-ink-faint">
-                      {t('{0} 项', variableRows.length)}
-                    </span>
-                  )}
-                </div>
-                {variableRows.length > 0 ? (
-                  <ApiRowList rows={variableRows} badge={t('专属 · 恒开放')} tone="variable" />
-                ) : (
-                  <p className="rounded-lg border border-line/70 bg-paper-deep/40 px-3 py-2 text-[11.5px] leading-relaxed text-ink-faint">
-                    {isFree
-                      ? t('无：role 层只保留固定编排面与联网面，其余领域能力在 work 层。')
-                      : t('无：这位 role 只持有全员共用的固定基座（含固定联网面）。')}
-                  </p>
-                )}
-              </div>
-            </div>
-          </section>
-
-          {/* ---------- 工作层（work，只读） ---------- */}
-          <section data-work-layer className="border-b border-line/60 py-4">
-            <SectionHead
-              title={t('工作层（work）')}
-              hint={t('work 没有人格、不共享 role 的对话上下文；它由 role 用 work.create / work.send 派出，执行完用 host.send 把交付交回 role。下面是从 role 能力面派生出的 work 面，只读。')}
+          )}
+          {tab === 'prompt' && (
+            <PromptTab
+              agentId={agentId as AgentProfileId}
+              builtinAgent={promptBuiltinAgent}
+              profilePrompts={entity.prompts}
+              onProfilePromptsChange={(prompts) => onChange({ prompts })}
+              promptFiles={promptFiles}
+              onPromptFilesChange={onPromptFilesChange}
+              onOpenPromptFile={onOpenPromptFile}
             />
-            <div className="rounded-lg border border-line/70 bg-paper-deep/30 px-3 py-2">
-              <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] text-ink-soft">
-                <span className="font-medium text-ink-strong">{t('固定')}</span>
-                {['help', ...WORK_FIXED_PLANE.groups, ...WORK_FIXED_PLANE.topLevel].map((key) => (
-                  <code key={key} className="rounded bg-line/60 px-1.5 py-px text-[10.5px] text-ink-faint">
-                    api.{key}
-                  </code>
-                ))}
-              </div>
-              <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11.5px] text-ink-soft">
-                <span className="font-medium text-ink-strong">{t('按 role 派生')}</span>
-                {[
-                  ...variableWorkGroupsOf(agentId as AgentProfileId).map((g) => 'api.' + g + '.*'),
-                  ...variableWorkTopLevelOf(agentId as AgentProfileId).map((n) => 'api.' + n),
-                ].map((key) => (
-                  <code key={key} className="rounded bg-line/50 px-1.5 py-px text-[10.5px] text-ink-faint">
-                    {key}
-                  </code>
-                ))}
-                {variableWorkGroupsOf(agentId as AgentProfileId).length === 0 &&
-                variableWorkTopLevelOf(agentId as AgentProfileId).length === 0 ? (
-                  <span className="text-[11px] text-ink-faint">{t('这位 role 的 work 只有固定面。')}</span>
-                ) : null}
-              </div>
-              <p className="mt-1.5 text-[10.5px] leading-relaxed text-ink-faint">
-                {t('work 的系统提示词由 role 自动生成（内容类 role 带共用排版内核），不在设置里改；它不是独立人格，也没有用户对话历史。')}
-              </p>
-            </div>
-          </section>
-
-          {/* ---------- 工作流（展示 role 实际注册的定义，可展开看声明） ---------- */}
-          <section className="border-b border-line/60 py-4">
-            <SectionHead
-              title={t('工作流')}
-              hint={
-                isFree
-                  ? t('自由对话没有注册工作流。')
-                  : t('下面是该智能体实际注册的工作流；role 只能 list/get，执行时由 work 用参数把 todo 模板构建成 task。点击条目查看参数与模板。')
-              }
-            />
-            {workflowDefs.length === 0 ? (
-              <p className="rounded-lg border border-line/70 bg-paper-deep/40 px-3 py-2 text-[11.5px] leading-relaxed text-ink-faint">
-                {isFree ? t('自由对话没有注册工作流。') : t('这位智能体没有注册工作流。')}
-              </p>
-            ) : (
-              <ul className="flex flex-col divide-y divide-line/50 overflow-hidden rounded-lg border border-line/70 bg-paper-deep/30">
-                {workflowDefs.map((wf) => {
-                  const open = expandedWorkflow === wf.id
-                  return (
-                    <li key={wf.id}>
-                      <button
-                        type="button"
-                        onClick={() => setExpandedWorkflow(open ? null : wf.id)}
-                        aria-expanded={open}
-                        className="flex w-full items-center gap-2 px-3 py-2 text-left transition hover:bg-paper/60"
-                      >
-                        {open ? (
-                          <ChevronUp size={13} className="shrink-0 text-ink-faint" />
-                        ) : (
-                          <ChevronDown size={13} className="shrink-0 text-ink-faint" />
-                        )}
-                        <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-ink-strong">
-                          {wf.name}
-                        </span>
-                        <span className="shrink-0 text-[10px] text-ink-faint">
-                          {t(wf.params.length ? '{0} 个参数 · {1} 个 todo' : '无参数 · {1} 个 todo', wf.params.length, wf.todoList.length)}
-                        </span>
-                        <code className="shrink-0 text-[10px] text-ink-faint">{wf.id}</code>
-                      </button>
-                      {open && (
-                        <div className="flex flex-col gap-3 border-t border-line/50 bg-paper/50 px-4 py-3">
-                          {wf.description && (
-                            <p className="text-[11.5px] leading-relaxed text-ink-soft">{wf.description}</p>
-                          )}
-                          <div className="flex flex-col gap-1">
-                            <span className="text-[10.5px] font-semibold text-ink-faint">{t('参数')}</span>
-                            {wf.params.length === 0 ? (
-                              <span className="text-[11px] text-ink-faint">{t('无参数')}</span>
-                            ) : (
-                              <ul className="flex flex-col gap-1">
-                                {wf.params.map((p) => (
-                                  <li key={p.name} className="flex items-baseline gap-2">
-                                    <code className="shrink-0 rounded bg-line/60 px-1.5 py-px text-[10.5px] text-ink-strong">{`{{${p.name}}}`}</code>
-                                    <span className="text-[11px] leading-relaxed text-ink-soft">{p.description}</span>
-                                  </li>
-                                ))}
-                              </ul>
-                            )}
-                          </div>
-                          <div className="flex flex-col gap-1">
-                            <span className="text-[10.5px] font-semibold text-ink-faint">{t('todo 模板')}</span>
-                            <ol className="flex flex-col gap-1">
-                              {wf.todoList.map((line, index) => (
-                                <li key={index} className="flex items-baseline gap-2">
-                                  <span className="shrink-0 text-[10px] text-ink-faint">{index + 1}.</span>
-                                  <code className="text-[11px] leading-relaxed text-ink-soft">{line}</code>
-                                </li>
-                              ))}
-                            </ol>
-                          </div>
-                        </div>
-                      )}
-                    </li>
-                  )
-                })}
-              </ul>
-            )}
-          </section>
-
-          {/* ---------- 系统提示词文件（只列项，不展开正文） ---------- */}
-          <section className="py-4">
-            <SectionHead title={t('系统提示词')} />
-            <PromptFilesView
-              agentId={agentId}
-              settings={promptFiles}
-              onChange={onPromptFilesChange}
-              onOpenFile={onOpenPromptFile}
-            />
-          </section>
+          )}
         </div>
       </div>
     </div>

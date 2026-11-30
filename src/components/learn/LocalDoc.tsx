@@ -507,11 +507,11 @@ export default function LocalDoc({
           {/* 两端渐隐的 mask 挂在滚动容器外面一层：两者落在同一层时，滚动合成层与遮罩层
               套在一起，边缘有抖出一像素缝的先例（理由与笔记正文那边一致，见 note/DocBody） */}
           <div className="flex min-h-0 flex-1 flex-col" style={{ maskImage: mask, WebkitMaskImage: mask }}>
-            <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+            <div ref={scrollRef} className="doc-reader-scroll min-h-0 flex-1 overflow-y-auto overflow-x-auto">
               {/* 复制同样走源文：预览里选的这一段，进剪贴板的该是它 Markdown 的样子（见 lib/copySource） */}
               <div
                 ref={bodyRef}
-                className="note-preview moji-node-note doc-measure relative px-7 pt-2.5 pb-6"
+                className="note-preview moji-node-note doc-measure doc-reader relative px-7 pt-2.5 pb-6"
                 style={{ '--doc-scale': scale } as CSSProperties}
                 onCopy={(e) => copySelectionAsMarkdown(e, e.currentTarget, text)}
               >

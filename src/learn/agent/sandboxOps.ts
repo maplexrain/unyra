@@ -30,6 +30,8 @@ export interface AgentRunTarget {
    * 缺省 = 导师（老调用方零改动）。
    */
   voice?: AgentVoice
+  /** 外部智能体实体 id；缺省 = 直接用 voice 作为实体 */
+  agentId?: string
 }
 
 /**

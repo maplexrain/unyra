@@ -16,6 +16,8 @@ import { wsRelOf } from '../src/learn/workspace'
 import { nodeDocPath } from '../src/learn/store/assets'
 import { parseChipToken } from '../src/lib/chipSyntax'
 import { tabRefFromChip } from '../src/learn/chipRef'
+import { setLiveLearnStore } from '../src/learn/store/live'
+import { deliveryChipOf } from '../src/components/agent/panel/deliveryChip'
 
 const NOW = 1700000000000
 
@@ -85,6 +87,54 @@ describe('chip.build：生成的 chip 一定定位得到', () => {
     const fabricated = ops.build({ type: 'doc', path: '【极限】/教学' }) as { ok: boolean; problem: string }
     expect(fabricated.ok).toBe(false)
     expect(fabricated.problem).toContain('没有')
+  })
+
+  it('doc：没有 nodeId 时按数据树标题路径兜底，兼容交付账里的「根/节点」写法', () => {
+    const store = fixture()
+    expect(tabRefFromChip(store, { type: 'doc', path: '微积分' })).toEqual({ kind: 'teach', nodeId: 'r1' })
+    expect(tabRefFromChip(store, { type: 'doc', path: '微积分/极限' })).toEqual({ kind: 'teach', nodeId: 'c1' })
+    expect(tabRefFromChip(store, { type: 'doc', path: '微积分/极限/教学' })).toEqual({
+      kind: 'teach',
+      nodeId: 'c1',
+    })
+  })
+
+  it('交付账只记标题链时能还原成正确 target（含省略根路径与超级文档）', () => {
+    const store = fixture()
+    store.nodes.o1 = {
+      id: 'o1',
+      goalId: 'g1',
+      kind: 'outline',
+      title: '大纲',
+      createdAt: NOW,
+      updatedAt: NOW,
+      data: { intro: '', children: [] },
+    }
+    store.edges = [...store.edges, { from: 'r1', to: 'o1', createdAt: NOW }]
+    setLiveLearnStore(store)
+    try {
+      expect(deliveryChipOf({ path: '微积分', action: 'updated' }, 'g1')).toMatchObject({
+        type: 'doc',
+        nodeId: 'r1',
+      })
+      expect(deliveryChipOf({ path: '极限', action: 'updated' }, 'g1')).toMatchObject({
+        type: 'doc',
+        nodeId: 'c1',
+      })
+      // 节点本身就叫「大纲」时不能被当成类型后缀砍掉
+      expect(deliveryChipOf({ path: '微积分/大纲', action: 'updated' }, 'g1')).toMatchObject({
+        type: 'outline',
+        nodeId: 'o1',
+      })
+      expect(deliveryChipOf({ path: '极限/句号计数器', action: 'updated' }, 'g1')).toEqual({
+        type: 'super',
+        nodeId: 'c1',
+        name: '句号计数器',
+        goalId: 'g1',
+      })
+    } finally {
+      setLiveLearnStore(null)
+    }
   })
 
   it('note：两份笔记必须指名；指了不存在的也拒绝', () => {

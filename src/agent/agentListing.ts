@@ -1,5 +1,5 @@
 /**
- * 已注册智能体的只读名录：内置 role + 自由对话 + 外部 agent。
+ * 已注册智能体的只读名录：内置 role + 外部 agent。
  *
  * `api.agent.list`、智能体名册与设置页共用同一份 id / 名称 / 简介口径；
  * 外部 agent 只读目录配置，不在这里改任何文件。
@@ -29,7 +29,6 @@ function builtinEntry(settings: AgentSettings, id: AgentProfileId): AgentDirecto
 export function listRegisteredAgents(settings: AgentSettings): AgentDirectoryEntry[] {
   return [
     ...AGENT_ROLE_IDS.map((id) => builtinEntry(settings, id)),
-    builtinEntry(settings, 'free'),
     ...getExternalAgents().map((agent) => ({
       id: agent.id,
       name: agent.name,

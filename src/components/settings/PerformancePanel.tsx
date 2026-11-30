@@ -150,7 +150,7 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
       {/* 顶部实时健康度雷达卡片 */}
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {/* 1. FPS 实时帧率 */}
-        <div className="flex flex-col rounded-2xl border border-line bg-card/70 p-4 shadow-xs">
+        <div className="flex flex-col border-t border-line/50 pt-3">
           <div className="flex items-center justify-between text-ink-soft">
             <span className="text-[12px] font-medium">{t('实时帧率')}</span>
             <Activity
@@ -177,7 +177,7 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
         </div>
 
         {/* 2. JS 堆内存 */}
-        <div className="flex flex-col rounded-2xl border border-line bg-card/70 p-4 shadow-xs">
+        <div className="flex flex-col border-t border-line/50 pt-3">
           <div className="flex items-center justify-between text-ink-soft">
             <span className="text-[12px] font-medium">{t('JS 堆内存')}</span>
             <MemoryStick
@@ -207,7 +207,7 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
         </div>
 
         {/* 3. 活跃 DOM 节点数 */}
-        <div className="flex flex-col rounded-2xl border border-line bg-card/70 p-4 shadow-xs">
+        <div className="flex flex-col border-t border-line/50 pt-3">
           <div className="flex items-center justify-between text-ink-soft">
             <span className="text-[12px] font-medium">{t('DOM 节点总数')}</span>
             <Layers
@@ -234,7 +234,7 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
         </div>
 
         {/* 4. 连续运行时间 */}
-        <div className="flex flex-col rounded-2xl border border-line bg-card/70 p-4 shadow-xs">
+        <div className="flex flex-col border-t border-line/50 pt-3">
           <div className="flex items-center justify-between text-ink-soft">
             <span className="text-[12px] font-medium">{t('连续运行时间')}</span>
             <Clock size={15} className="text-seal" />
@@ -256,18 +256,15 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
       </section>
 
       {/* 核心卡顿原因深度监测看板 */}
-      <section className="rounded-2xl border border-line bg-card/70 p-5 shadow-xs">
+      <section className="flex flex-col gap-3 border-t border-line/60 pt-4">
         <h3 className="text-[14px] font-bold text-ink-strong flex items-center gap-2">
           <Zap size={16} className="text-seal" />
           {t('卡顿诱因深度监控指标')}
         </h3>
-        <p className="mt-1 text-[12px] text-ink-soft">
-          {t('针对「AI 批量建图」与「长效运行」两大核心瓶颈的实时调度与内存负载状态。')}
-        </p>
 
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
           {/* A. VFS 文件事件与微批处理消峰 */}
-          <div className="flex flex-col justify-between rounded-xl border border-line/80 bg-paper-deep/40 p-3.5">
+          <div className="flex flex-col justify-between border-t border-line/50 pt-3">
             <div>
               <div className="flex items-center justify-between">
                 <span className="text-[12.5px] font-semibold text-ink-strong flex items-center gap-1.5">
@@ -278,9 +275,6 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
                   {t('微批处理已启用')}
                 </span>
               </div>
-              <p className="mt-1 text-[11px] text-ink-faint leading-relaxed">
-                {t('AI 创建节点时的高频文件写入聚合在 16ms 帧内一次性处理，彻底消除连续触发的 React 渲染风暴。')}
-              </p>
             </div>
             <div className="mt-3 grid grid-cols-3 gap-2 border-t border-line/60 pt-2.5 text-center">
               <div>
@@ -303,7 +297,7 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
           </div>
 
           {/* B. 结构画布视口裁剪状态 */}
-          <div className="flex flex-col justify-between rounded-xl border border-line/80 bg-paper-deep/40 p-3.5">
+          <div className="flex flex-col justify-between border-t border-line/50 pt-3">
             <div>
               <div className="flex items-center justify-between">
                 <span className="text-[12.5px] font-semibold text-ink-strong flex items-center gap-1.5">
@@ -314,9 +308,6 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
                   {t('视口虚拟化已启用')}
                 </span>
               </div>
-              <p className="mt-1 text-[11px] text-ink-faint leading-relaxed">
-                {t('离开视野的图谱节点仅保留占位容器，避免数千个复杂子 DOM 参与重绘，保证 50+ 节点下稳定 60 FPS。')}
-              </p>
             </div>
             <div className="mt-3 grid grid-cols-3 gap-2 border-t border-line/60 pt-2.5 text-center">
               <div>
@@ -337,7 +328,7 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
           </div>
 
           {/* C. 常驻页签负荷监控 */}
-          <div className="flex flex-col justify-between rounded-xl border border-line/80 bg-paper-deep/40 p-3.5">
+          <div className="flex flex-col justify-between border-t border-line/50 pt-3">
             <div>
               <div className="flex items-center justify-between">
                 <span className="text-[12.5px] font-semibold text-ink-strong flex items-center gap-1.5">
@@ -348,9 +339,6 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
                   {t('常驻上限：{0} 片', String(residentStats.max))}
                 </span>
               </div>
-              <p className="mt-1 text-[11px] text-ink-faint leading-relaxed">
-                {t('已激活页签在后台保持 DOM 以实现秒开；常驻过多时可点击下方一键释放以回收内存。')}
-              </p>
             </div>
             <div className="mt-3 flex items-center justify-between border-t border-line/60 pt-2.5">
               <span className="text-[11px] text-ink-soft">
@@ -359,7 +347,7 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
               <button
                 type="button"
                 onClick={handleClearResidentTabs}
-                className="flex items-center gap-1 rounded-md border border-line bg-card px-2 py-1 text-[11px] font-medium text-seal hover:bg-seal/10 transition cursor-pointer"
+                className="flex items-center gap-1 text-[11px] font-medium text-seal transition hover:text-seal-deep cursor-pointer"
               >
                 <Trash2 size={12} />
                 <span>{t('一键释放')}</span>
@@ -368,7 +356,7 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
           </div>
 
           {/* D. 全局内存缓存池 */}
-          <div className="flex flex-col justify-between rounded-xl border border-line/80 bg-paper-deep/40 p-3.5">
+          <div className="flex flex-col justify-between border-t border-line/50 pt-3">
             <div>
               <div className="flex items-center justify-between">
                 <span className="text-[12.5px] font-semibold text-ink-strong flex items-center gap-1.5">
@@ -379,9 +367,6 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
                   {t('上限 {0} 条 (LRU)', String(vfsCacheStats.maxEntries))}
                 </span>
               </div>
-              <p className="mt-1 text-[11px] text-ink-faint leading-relaxed">
-                {t('VFS 缓存与代码高亮缓存自动施行 LRU 淘汰策略，坚决防止长时间运行下老生代堆内存无界膨胀。')}
-              </p>
             </div>
             <div className="mt-3 flex items-center justify-between border-t border-line/60 pt-2.5">
               <span className="text-[11px] text-ink-soft">
@@ -394,7 +379,7 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
               <button
                 type="button"
                 onClick={handleClearCaches}
-                className="flex items-center gap-1 rounded-md border border-line bg-card px-2 py-1 text-[11px] font-medium text-seal hover:bg-seal/10 transition cursor-pointer"
+                className="flex items-center gap-1 text-[11px] font-medium text-seal transition hover:text-seal-deep cursor-pointer"
               >
                 <Trash2 size={12} />
                 <span>{t('清空缓存')}</span>
@@ -405,20 +390,17 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
       </section>
 
       {/* 性能急救与快速恢复工具箱 */}
-      <section className="rounded-2xl border border-line bg-card/70 p-5 shadow-xs">
+      <section className="flex flex-col gap-3 border-t border-line/60 pt-4">
         <h3 className="text-[14px] font-bold text-ink-strong flex items-center gap-2">
           <Sparkles size={16} className="text-seal" />
           {t('性能急救与快速恢复工具箱')}
         </h3>
-        <p className="mt-1 text-[12px] text-ink-soft">
-          {t('当遇到软件长时间运行变慢、或大量生成任务后，可点击以下按钮瞬时回收内存与 DOM 树。')}
-        </p>
 
-        <div className="mt-3.5 flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
             onClick={handleClearResidentTabs}
-            className="flex items-center gap-1.5 rounded-xl border border-line bg-paper-deep/70 px-3 py-2 text-[12px] font-medium text-ink transition hover:border-seal hover:bg-seal/10 hover:text-seal cursor-pointer shadow-2xs"
+            className="flex items-center gap-1.5 text-[12px] font-medium text-ink transition hover:text-seal cursor-pointer"
           >
             <Layers size={14} />
             <span>{t('立即释放后台常驻页签')}</span>
@@ -427,7 +409,7 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
           <button
             type="button"
             onClick={handleClearCaches}
-            className="flex items-center gap-1.5 rounded-xl border border-line bg-paper-deep/70 px-3 py-2 text-[12px] font-medium text-ink transition hover:border-seal hover:bg-seal/10 hover:text-seal cursor-pointer shadow-2xs"
+            className="flex items-center gap-1.5 text-[12px] font-medium text-ink transition hover:text-seal cursor-pointer"
           >
             <Trash2 size={14} />
             <span>{t('深度清理内存缓存池')}</span>
@@ -436,7 +418,7 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
           <button
             type="button"
             onClick={handleReload}
-            className="flex items-center gap-1.5 rounded-xl border border-line bg-paper-deep/70 px-3 py-2 text-[12px] font-medium text-ink transition hover:border-seal hover:bg-seal/10 hover:text-seal cursor-pointer shadow-2xs"
+            className="flex items-center gap-1.5 text-[12px] font-medium text-ink transition hover:text-seal cursor-pointer"
           >
             <RefreshCw size={14} />
             <span>{t('软重载渲染页面')}</span>

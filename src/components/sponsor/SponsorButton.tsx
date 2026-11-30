@@ -82,7 +82,7 @@ export default function SponsorButton() {
         {...buttonProps}
         aria-haspopup="dialog"
         aria-expanded={open}
-        className={`group relative flex h-8 items-center gap-1.5 rounded-lg border-0 bg-transparent px-2 text-[12px] font-medium transition-all duration-150 ${
+        className={`group relative flex h-7 items-center gap-1.5 rounded-md border-0 bg-transparent px-1.5 text-[12px] font-medium transition-all duration-150 ${
           open
             ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
             : 'text-ink-soft hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400'

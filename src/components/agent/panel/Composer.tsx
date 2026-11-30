@@ -73,8 +73,6 @@ export interface ComposerProps {
   /** 自动压缩阈值（0~1），菜单项上如实说明「到多少会自己压」 */
   compactThreshold: number
   onOpenAgentSettings: () => void
-  /** 自由聊天（固定页签）：斜杠命令只留 新建/历史/推理等级 */
-  free?: boolean
   /** 斜杠 /exam：跑内置工作流「出卷」（导师先问类型与难度） */
   onExam: () => void
   /** 全局推理等级（斜杠 /effort 的二级菜单读它画「当前」） */
@@ -150,7 +148,6 @@ export function Composer(props: ComposerProps) {
     onCompact,
     compacting,
     onOpenAgentSettings,
-    free,
     onExam,
     effort,
     onSetEffort,
@@ -319,7 +316,6 @@ export function Composer(props: ComposerProps) {
     onOpenAgentSettings,
     onExam,
     onSuperLab,
-    free,
   })
 
   /*
@@ -571,14 +567,10 @@ export function Composer(props: ComposerProps) {
                 ? t('工作层只接受所属 role 的派单——回到 role 对话给它派任务。')
                 : running
                   ? // 正在跑：说清「现在发出去会发生什么」——排队，不是等用户自己按住
-                    free
-                    ? t('正在回答…这条发出去会排进等待队列，等它答完自动发送')
-                    : t('导师正在回答…这条发出去会排进等待队列，等它答完自动发送')
+                    t('导师正在回答…这条发出去会排进等待队列，等它答完自动发送')
                   : locked
                     ? t('工作会话：由工作流与 role 派单驱动，不直接对话')
-                    : free
-                      ? t('输入消息开始对话…（/ 可用斜杠命令，可拖入文件、页签、图片）')
-                      : t('向超级导师提问…（/ 可用斜杠命令，可拖入文件、页签、图片）')}
+                    : t('向超级导师提问…（/ 可用斜杠命令，可拖入文件、页签、图片）')}
             </span>
           )}
           <div

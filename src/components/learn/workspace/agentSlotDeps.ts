@@ -6,7 +6,6 @@
  */
 import type { Dispatch, SetStateAction } from 'react'
 import type { AgentTabRef, DocView, LearnStore, TabRef } from '../../../learn/types'
-import type { Conversation } from '../../../agent/types'
 import type { ReasoningEffort } from '../../../ai/types'
 import type { loadAgentSettings } from '../../../agent/settings'
 import type { useAgent } from '../../../learn/useAgent'
@@ -24,10 +23,6 @@ export interface AgentSlotDeps {
   getLatest: () => LearnStore
   set: (s: LearnStore) => void
   agent: AgentApi
-  /** 仅聊天模式的会话列表（learn/freeChat） */
-  freeChats: Conversation[]
-  currentFreeConvId: string | null
-  setFreeConvId: Dispatch<SetStateAction<string | null>>
   onToast: (msg: string) => void
   openTab: (ref: TabRef, preferredView?: DocView) => void
   effort: ReasoningEffort
@@ -39,7 +34,7 @@ export interface AgentSlotDeps {
   setSettingsEpoch: Dispatch<SetStateAction<number>>
   /** 常挂面板的列表 = 全部页签 */
   agentPanes: AgentTabRef[]
-  activeAgentTab: AgentTabRef
+  activeAgentTab: AgentTabRef | null
   activeAgentTabId: string | null
   activateAgentTab: (key: string) => void
   openAgentTab: (ref: AgentTabRef, activate?: boolean) => void

@@ -1,20 +1,12 @@
 /**
  * 设置 → 输入：快捷键设置与按键映射。
  *
- * 提供清晰的快捷键分类、搜索筛选、拟真键帽（Kbd）展示、交互式改键与冲突防护。
+ * 表格化展示：名称 / 描述 / 快捷键（含改键、重置按钮）三列，
+ * 行之间只用细分隔线，不再为每一条快捷键画一张卡片。
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import {
-  AlertCircle,
-  AlertTriangle,
-  Edit2,
-  Keyboard,
-  RotateCcw,
-  Search,
-  Sparkles,
-  X,
-} from 'lucide-react'
+import { AlertCircle, AlertTriangle, Edit2, Keyboard, RotateCcw, Search, X } from 'lucide-react'
 import { pane } from './Pane'
 import {
   comboFromEvent,
@@ -45,10 +37,10 @@ function KeyCap({
 }) {
   return (
     <kbd
-      className={`inline-flex min-h-[24px] min-w-[24px] items-center justify-center rounded-md border px-1.5 py-0.5 font-mono text-[11px] font-semibold select-none transition-colors ${
+      className={`inline-flex min-h-[22px] min-w-[22px] items-center justify-center rounded border px-1.5 py-0.5 font-mono text-[10.5px] font-semibold select-none transition-colors ${
         isPending
           ? 'animate-pulse border-dashed border-seal/60 bg-seal/10 text-seal-deep'
-          : 'border-line-strong/80 bg-paper-deep text-ink-strong shadow-[0_1.5px_0_rgba(0,0,0,0.08)] dark:border-white/10 dark:bg-elevated dark:shadow-[0_1.5px_0_rgba(0,0,0,0.4)]'
+          : 'border-line-strong/70 bg-paper-deep text-ink-strong'
       }`}
     >
       {children}
@@ -156,8 +148,6 @@ export default function InputPanel({ onToast }: Props) {
       if (
         category === 'view' &&
         row.id !== 'learn.closeTab' &&
-        row.id !== 'agent.focus' &&
-        row.id !== 'doc.zen' &&
         row.id !== 'web.newTab' &&
         row.id !== 'learn.structPopout' &&
         row.id !== 'tools.screenshot'
@@ -177,19 +167,39 @@ export default function InputPanel({ onToast }: Props) {
 
   return (
     <div className={pane(5, true)}>
-      {/* 头部简介与全部重置 */}
-      <div className="flex flex-col gap-3 border-b border-line pb-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="flex items-center gap-2">
-            <Keyboard size={16} className="text-seal" />
-            <h2 className="text-[14px] font-semibold text-ink-strong">{t('快捷键设置')}</h2>
+      {/* 工具栏：分类、搜索与重置 */}
+      <div className="flex flex-col gap-2.5 border-b border-line pb-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setCategory('all')}
+              className={`rounded-md px-2.5 py-1 text-[11.5px] transition ${
+                category === 'all' ? 'bg-seal/10 font-medium text-seal-deep' : 'text-ink-soft hover:text-ink'
+              }`}
+            >
+              {t('全部')} ({rows.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setCategory('doc')}
+              className={`rounded-md px-2.5 py-1 text-[11.5px] transition ${
+                category === 'doc' ? 'bg-seal/10 font-medium text-seal-deep' : 'text-ink-soft hover:text-ink'
+              }`}
+            >
+              {t('文档操作')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setCategory('view')}
+              className={`rounded-md px-2.5 py-1 text-[11.5px] transition ${
+                category === 'view' ? 'bg-seal/10 font-medium text-seal-deep' : 'text-ink-soft hover:text-ink'
+              }`}
+            >
+              {t('界面与视图')}
+            </button>
           </div>
-          <p className="mt-1 text-[11.5px] text-ink-soft">
-            {t('定制常用全局操作的键盘组合键，支持实时按键捕获与冲突检测。')}
-          </p>
-        </div>
 
-        <div className="flex items-center gap-2">
           {customCount > 0 && (
             <button
               type="button"
@@ -200,62 +210,15 @@ export default function InputPanel({ onToast }: Props) {
                 refresh()
                 onToast(t('快捷键已全部恢复默认'))
               }}
-              className="flex items-center gap-1.5 rounded-lg border border-line bg-card px-2.5 py-1 text-[11.5px] font-medium text-ink transition hover:border-line-strong hover:bg-card/80"
+              className="flex items-center gap-1.5 px-2 py-1 text-[11.5px] text-ink-soft transition hover:text-ink"
             >
               <RotateCcw size={12} />
               <span>{t('全部恢复默认')}</span>
-              <span className="rounded-full bg-line px-1.5 py-0.2 text-[10px] text-ink-soft">
-                {customCount}
-              </span>
+              <span className="text-[10px] text-ink-faint">{customCount}</span>
             </button>
           )}
-          <div className="flex items-center gap-1.5 rounded-full border border-ok/40 bg-ok/10 px-2.5 py-1 text-[11px] text-ok-deep">
-            <Sparkles size={11} />
-            <span>{t('即时生效 · 自动保存')}</span>
-          </div>
-        </div>
-      </div>
-
-      {/* 搜索栏与分类切换 */}
-      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-        {/* 分类标签 */}
-        <div className="flex items-center gap-1 rounded-lg border border-line bg-card/60 p-0.5">
-          <button
-            type="button"
-            onClick={() => setCategory('all')}
-            className={`rounded-md px-2.5 py-1 text-[11.5px] transition ${
-              category === 'all'
-                ? 'bg-seal/10 font-medium text-seal-deep'
-                : 'text-ink-soft hover:text-ink'
-            }`}
-          >
-            {t('全部')} ({rows.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setCategory('doc')}
-            className={`rounded-md px-2.5 py-1 text-[11.5px] transition ${
-              category === 'doc'
-                ? 'bg-seal/10 font-medium text-seal-deep'
-                : 'text-ink-soft hover:text-ink'
-            }`}
-          >
-            {t('文档操作')}
-          </button>
-          <button
-            type="button"
-            onClick={() => setCategory('view')}
-            className={`rounded-md px-2.5 py-1 text-[11.5px] transition ${
-              category === 'view'
-                ? 'bg-seal/10 font-medium text-seal-deep'
-                : 'text-ink-soft hover:text-ink'
-            }`}
-          >
-            {t('界面与视图')}
-          </button>
         </div>
 
-        {/* 搜索筛选框 */}
         <div className="relative w-full sm:w-56">
           <Search size={13} className="pointer-events-none absolute left-2.5 top-2.5 text-ink-faint" />
           <input
@@ -263,7 +226,7 @@ export default function InputPanel({ onToast }: Props) {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={t('搜索快捷键或功能…')}
-            className="w-full rounded-lg border border-line bg-card py-1.5 pl-7 pr-7 text-[12px] text-ink outline-none transition placeholder:text-ink-faint/70 focus:border-seal focus:ring-1 focus:ring-seal/30"
+            className="w-full rounded-md border border-line bg-card py-1.5 pl-7 pr-7 text-[12px] text-ink outline-none transition placeholder:text-ink-faint/70 focus:border-seal"
           />
           {search && (
             <button
@@ -277,152 +240,140 @@ export default function InputPanel({ onToast }: Props) {
         </div>
       </div>
 
-      {/* 快捷键列表卡片 */}
-      <div className="flex flex-col gap-2">
-        {filteredRows.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-line py-8 text-center text-ink-faint">
-            <Keyboard size={24} className="mb-1.5 opacity-40" />
-            <p className="text-[12px]">{t('没有找到匹配的快捷键')}</p>
-          </div>
-        ) : (
-          filteredRows.map((row) => {
-            const isRecording = recordingId === row.id
-
-            return (
-              <div
-                key={row.id}
-                className={`relative flex flex-col justify-between gap-3 rounded-xl border p-3 transition-all duration-200 sm:flex-row sm:items-center ${
-                  isRecording
-                    ? 'border-seal bg-seal/[0.04] ring-2 ring-seal/20'
-                    : 'border-line bg-card hover:border-line-strong hover:bg-card/90'
-                }`}
-              >
-                {/* 左侧：功能名称、描述与状态标签 */}
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-[13px] font-semibold text-ink-strong">
-                      {t(row.label)}
-                    </span>
-                    {row.custom && !isRecording && (
-                      <span className="rounded-full bg-seal/10 px-1.5 py-0.2 text-[10px] font-medium text-seal-deep">
-                        {t('已修改')}
-                      </span>
-                    )}
-                    {row.conflict && (
-                      <span className="flex items-center gap-1 rounded-full bg-warn/15 px-2 py-0.5 text-[10.5px] font-medium text-warn-deep">
-                        <AlertTriangle size={11} />
-                        <span>{t('与「{0}」冲突', row.conflict)}</span>
-                      </span>
-                    )}
-                  </div>
-                  <p className="mt-1 text-[11px] leading-relaxed text-ink-soft">{t(row.hint)}</p>
-
-                  {/* 录键中提示与错误说明 */}
-                  {isRecording && (
-                    <div className="mt-2 flex flex-col gap-1 text-[11px]">
-                      <span className="text-ink-soft">
-                        {t('直接在键盘上按下新的组合键（包含 Ctrl / Alt / Win，或 F1~F12 单键）。')}
-                      </span>
-                      {error && (
-                        <span className="flex items-center gap-1 font-medium text-warn-deep">
-                          <AlertCircle size={12} />
-                          <span>{t(error)}</span>
-                        </span>
+      {/* 快捷键表：名称 / 描述 / 快捷键与改键 */}
+      {filteredRows.length === 0 ? (
+        <div className="flex flex-col items-center justify-center py-10 text-center text-ink-faint">
+          <Keyboard size={24} className="mb-1.5 opacity-40" />
+          <p className="text-[12px]">{t('没有找到匹配的快捷键')}</p>
+        </div>
+      ) : (
+        <div className="min-w-0 overflow-x-auto">
+          <table className="w-full min-w-[620px] border-collapse text-left">
+            <thead>
+              <tr className="border-b border-line text-[10.5px] uppercase tracking-wide text-ink-faint">
+                <th className="w-[28%] py-2 pr-3 font-medium">{t('名称')}</th>
+                <th className="w-[38%] py-2 pr-3 font-medium">{t('描述')}</th>
+                <th className="w-[34%] py-2 font-medium">{t('快捷键')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredRows.map((row) => {
+                const isRecording = recordingId === row.id
+                return (
+                  <tr
+                    key={row.id}
+                    className={`border-b border-line/60 align-top transition-colors ${
+                      isRecording ? 'bg-seal/[0.04]' : ''
+                    }`}
+                  >
+                    <td className="py-2.5 pr-3 text-[12.5px] font-medium text-ink-strong">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span>{t(row.label)}</span>
+                        {row.custom && !isRecording && (
+                          <span className="text-[10px] font-normal text-seal-deep">{t('已修改')}</span>
+                        )}
+                        {row.conflict && (
+                          <span className="flex items-center gap-1 text-[10px] font-normal text-warn-deep">
+                            <AlertTriangle size={11} />
+                            <span>{t('与「{0}」冲突', row.conflict)}</span>
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="py-2.5 pr-3 text-[11.5px] leading-relaxed text-ink-soft">
+                      {t(row.hint)}
+                      {isRecording && (
+                        <div className="mt-1 flex flex-col gap-1 text-[10.5px]">
+                          <span className="text-ink-soft">
+                            {t('直接在键盘上按下新的组合键（包含 Ctrl / Alt / Win，或 F1~F12 单键）。')}
+                          </span>
+                          {error && (
+                            <span className="flex items-center gap-1 font-medium text-warn-deep">
+                              <AlertCircle size={12} />
+                              <span>{t(error)}</span>
+                            </span>
+                          )}
+                        </div>
                       )}
-                    </div>
-                  )}
-                </div>
-
-                {/* 右侧：按键展示与操作按钮 */}
-                <div className="flex shrink-0 items-center gap-2.5">
-                  {isRecording ? (
-                    <div className="flex items-center gap-2">
-                      {pending ? (
-                        <div className="flex items-center gap-1">
-                          {pending
-                            .split(' + ')
-                            .map((s) => s.trim())
-                            .filter(Boolean)
-                            .map((p, idx) => (
-                              <span key={idx} className="flex items-center gap-1">
-                                {idx > 0 && <span className="text-[10px] text-ink-faint">+</span>}
-                                <KeyCap>{p}</KeyCap>
-                              </span>
-                            ))}
-                          <span className="text-[10px] text-ink-faint">+</span>
-                          <KeyCap isPending>?</KeyCap>
+                    </td>
+                    <td className="py-2.5">
+                      {isRecording ? (
+                        <div className="flex flex-wrap items-center gap-2">
+                          {pending ? (
+                            <div className="flex items-center gap-1">
+                              {pending
+                                .split(' + ')
+                                .map((s) => s.trim())
+                                .filter(Boolean)
+                                .map((p, idx) => (
+                                  <span key={idx} className="flex items-center gap-1">
+                                    {idx > 0 && <span className="text-[10px] text-ink-faint">+</span>}
+                                    <KeyCap>{p}</KeyCap>
+                                  </span>
+                                ))}
+                              <span className="text-[10px] text-ink-faint">+</span>
+                              <KeyCap isPending>?</KeyCap>
+                            </div>
+                          ) : (
+                            <span className="flex items-center gap-1.5 text-[11px] font-medium text-seal-deep">
+                              <Keyboard size={12} className="animate-pulse" />
+                              <span>{t('按下组合键…')}</span>
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={cancelRecording}
+                            className="flex items-center gap-1 text-[11px] text-ink-soft transition hover:text-ink"
+                          >
+                            <X size={11} />
+                            <span>{t('取消')}</span>
+                            <kbd className="rounded border border-line px-1 py-0.2 font-mono text-[9.5px] text-ink-faint">
+                              Esc
+                            </kbd>
+                          </button>
                         </div>
                       ) : (
-                        <div className="flex items-center gap-1.5 rounded-lg border border-dashed border-seal/50 bg-seal/10 px-2.5 py-1 text-[11px] font-medium text-seal-deep">
-                          <Keyboard size={12} className="animate-pulse" />
-                          <span>{t('按下组合键…')}</span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <KeyComboDisplay comboText={comboLabel(row.combo)} />
+                          <button
+                            type="button"
+                            onClick={() => startRecording(row.id)}
+                            className="flex items-center gap-1 text-[11px] text-ink-soft transition hover:text-seal-deep"
+                            title={t('修改此快捷键')}
+                          >
+                            <Edit2 size={11} />
+                            <span>{t('改键')}</span>
+                          </button>
+                          {row.custom && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                resetShortcut(row.id)
+                                setError('')
+                                refresh()
+                                onToast(t('快捷键已恢复为默认值'))
+                              }}
+                              className="flex items-center gap-1 text-[11px] text-ink-faint transition hover:text-ink"
+                              title={t('恢复默认 {0}', comboLabel(row.def))}
+                            >
+                              <RotateCcw size={11} />
+                              <span>{t('重置')}</span>
+                            </button>
+                          )}
                         </div>
                       )}
-
-                      <button
-                        type="button"
-                        onClick={cancelRecording}
-                        className="flex items-center gap-1 rounded-lg border border-line bg-card px-2 py-1 text-[11px] text-ink-soft transition hover:border-line-strong hover:text-ink"
-                      >
-                        <X size={11} />
-                        <span>{t('取消')}</span>
-                        <kbd className="ml-0.5 rounded border border-line bg-paper px-1 py-0.2 font-mono text-[9.5px] text-ink-faint">
-                          Esc
-                        </kbd>
-                      </button>
-                    </div>
-                  ) : (
-                    <>
-                      {/* 当前绑定的键帽 */}
-                      <KeyComboDisplay comboText={comboLabel(row.combo)} />
-
-                      {/* 改键按钮 */}
-                      <button
-                        type="button"
-                        onClick={() => startRecording(row.id)}
-                        className="flex items-center gap-1 rounded-lg border border-line bg-card px-2.5 py-1 text-[11.5px] font-medium text-ink transition hover:border-line-strong hover:bg-card/80"
-                        title={t('修改此快捷键')}
-                      >
-                        <Edit2 size={11} className="text-ink-soft" />
-                        <span>{t('改键')}</span>
-                      </button>
-
-                      {/* 恢复默认按钮 */}
-                      {row.custom && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            resetShortcut(row.id)
-                            setError('')
-                            refresh()
-                            onToast(t('快捷键已恢复为默认值'))
-                          }}
-                          className="flex items-center gap-1 rounded-lg border border-line bg-card px-2 py-1 text-[11.5px] text-ink-faint transition hover:border-line-strong hover:text-ink"
-                          title={t('恢复默认 {0}', comboLabel(row.def))}
-                        >
-                          <RotateCcw size={11} />
-                          <span>{t('重置')}</span>
-                        </button>
-                      )}
-                    </>
-                  )}
-                </div>
-              </div>
-            )
-          })
-        )}
-      </div>
-
-      {/* 底部保护机制说明 */}
-      <div className="rounded-xl border border-line bg-card/60 p-3.5 text-[11px] leading-relaxed text-ink-soft">
-        <div className="flex items-center gap-1.5 font-medium text-ink-strong">
-          <AlertCircle size={13} className="text-seal" />
-          <span>{t('快捷键安全保护说明')}</span>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
         </div>
-        <p className="mt-1">
-          {t('系统底层已占用的全局组合（如 Ctrl+C 复制、Ctrl+V 粘贴、F12 开发者工具等）不可改写，防止关键系统操作失效。此外，当焦点在正文编辑框或导师聊天输入框内时，非修饰键组合将被放行，保证文字打字不受干扰。')}
-        </p>
-      </div>
+      )}
+
+      <p className="text-[10.5px] leading-relaxed text-ink-faint">
+        {t('系统保留组合与输入框焦点规则仍然生效，避免关键操作失效或打字被拦截。')}
+      </p>
     </div>
   )
 }

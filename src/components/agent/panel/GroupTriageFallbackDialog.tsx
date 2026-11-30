@@ -5,7 +5,7 @@
 import { createPortal } from 'react-dom'
 import { AlertCircle, X } from 'lucide-react'
 import { t } from '../../../i18n'
-import type { AgentTeamMode } from '../../learn/agent-team/conversationList'
+import type { AgentProfileId } from '../../../agent/agentProfile'
 import type { GroupChatAgent } from './GroupChatPanel'
 
 export function GroupTriageFallbackDialog({
@@ -17,7 +17,7 @@ export function GroupTriageFallbackDialog({
   /** 失败那条群消息的原文，只用于确认是哪一句 */
   message: string
   agents: GroupChatAgent[]
-  onPick: (agentId: AgentTeamMode) => void
+  onPick: (agentId: AgentProfileId) => void
   onClose: () => void
 }) {
   if (typeof document === 'undefined') return null

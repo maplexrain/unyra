@@ -133,7 +133,7 @@ export default function AgentSettingsPanel({
   onOpenContextDebugger,
   onOpenContextTrace,
   goals = [],
-  memory = { public: [], personal: {} },
+  memory = { personal: {} },
   activeGoalId = null,
   onMemoryCreate = () => {},
   onMemoryUpdate = () => {},
@@ -178,18 +178,16 @@ export default function AgentSettingsPanel({
   // 统计各模块的活跃徽标数
   const activeSkillsCount = getActiveSkills(settings.skills).length
   const activeMcpCount = (settings.mcp?.servers || []).filter((s) => s.enabled).length
-  /** 记忆分页的徽标：公共 + 每个 agent 的长期与工作记忆 */
-  const totalMemoryCount =
-    (memory.public?.length ?? 0) +
-    Object.values(memory.personal ?? {}).reduce(
-      (acc: number, p) =>
-        acc + (p.long?.length ?? 0) + Object.values(p.work ?? {}).reduce((n, items) => n + items.length, 0),
-      0,
-    )
+  /** 记忆分页的徽标：每个 Agent 实体的长期与工作记忆 */
+  const totalMemoryCount = Object.values(memory.personal ?? {}).reduce(
+    (acc, p) =>
+      acc + (p.long?.length ?? 0) + Object.values(p.work ?? {}).reduce((n, items) => n + items.length, 0),
+    0,
+  )
   const allowedDirsCount = (settings.permissions?.allowedDirs || []).length
 
   return (
-    <div className="flex h-full min-h-0 w-full min-w-0 bg-paper">
+    <div className="settings-flat flex h-full min-h-0 w-full min-w-0 bg-paper">
       {/* 左侧导航栏 */}
       <nav className="flex w-[196px] shrink-0 flex-col gap-1 border-r border-line bg-paper-deep px-3 py-3.5 overflow-y-auto select-none">
         {sectionSwitch ? <div className="mb-1.5 shrink-0">{sectionSwitch}</div> : null}

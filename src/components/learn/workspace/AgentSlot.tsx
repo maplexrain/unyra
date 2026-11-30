@@ -3,11 +3,6 @@ import { ArrowLeft, Bot, GraduationCap } from 'lucide-react'
 import type { AgentTabRef } from '../../../learn/types'
 import { agentTabKey } from '../../../learn/agentTabs'
 import { queueOf } from '../../../learn/agentQueue'
-import {
-  deleteFreeConversation,
-  ensureFreeConversation,
-  freeConversationById,
-} from '../../../learn/freeChat'
 import { conversationById, deleteMessage, nodeById, resolveDisplayedConversation, updateMessageText } from '../../../learn/v4/view'
 import { getNodesByGoal } from '../../../learn/v4/selectors'
 import { resetPrefixGate } from '../../../agent/prefixGate'
@@ -15,10 +10,7 @@ import { setAgentViewMode } from '../../agent/agentViewMode'
 import { useOpenWorkMindTarget } from './useOpenWorkMind'
 import { saveAgentSettings } from '../../../agent/settings'
 import {
-  agentTeamTabIdOf,
   openAgentSettingsTab,
-  openPromptFileTab,
-  toggleAgentTeamFixSide,
 } from './agentSlotTabs'
 import { personaOf } from '../../../agent/persona'
 import { docFormatOf } from '../../../agent/docFormat'
@@ -31,16 +23,16 @@ import { wsChipUserRel } from '../../../learn/chipRef'
 import { wsRefOfRel } from '../../../learn/workspace'
 import { AgentTabPane } from './AgentTabPane'
 import { useGroupDefaultOpen } from './useGroupDefaultOpen'
+import { useExternalAgentRoster } from './useExternalAgentRoster'
+import { useAgentRosterDisplay } from './agentRosterDisplay'
 import { goalConvByGoal, goalFocusByGoal } from './goalFocus'
 import { AgentRosterSidebar } from '../agent-team/AgentRosterSidebar'
-import { AgentSettingsView } from '../agent-team/AgentSettingsView'
+import { ChatSplitPane } from '../../agent/panel/ChatSplitPane'
+import { ChatSideContent } from './ChatSideContent'
+import { chatSideChannelKey, chatSideTargetKey } from '../../agent/panel/chatSidePane'
+import { useChatSidePaneTargets } from './useChatSidePaneTargets'
 import {
-  agentAvatarIdOf,
-  bioOf,
-  DEFAULT_AGENT_NAME,
-  profileOf,
-  resetAgentProfile,
-  updateAgentProfile,
+  defaultAgentNameOf,
   type AgentVoice,
 } from '../../../agent/agentProfile'
 import {
@@ -86,9 +78,6 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
     getLatest,
     set,
     agent,
-    freeChats,
-    currentFreeConvId,
-    setFreeConvId,
     onToast,
     openTab,
     effort,
@@ -139,6 +128,7 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
   // 宽度 < 800：左侧竖栏不再是「收起且禁用的 48px 轨」，改为对话区上方的顶部横栏
   const rosterTopBar = hasMeasuredWidth && containerWidth < 800
   const workRunsAll = agent.workRunsAll ?? EMPTY_WORK_RUNS
+  const externalAgents = useExternalAgentRoster()
 
   // 当工作区尚无激活目标时，允许用户点击「导师」停留并呈现目标选择空态
   const [emptyTutorMode, setEmptyTutorMode] = useState(false)
@@ -148,11 +138,8 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
    * （工作流 / 委托落的），空白态自动让位给正常派生，不需要 effect 清理。
    */
   const [emptyVoiceMode, setEmptyVoiceMode] = useState<AgentTeamMode | null>(null)
-  /**
-   * 智能体设置态：非 null 时中央工作区显示这位声部的独立设置页（AgentSettingsView），
-   * 替代对话流。选择声部 / 选对话 / 新建对话 / 切目标都会退出设置态回到对话。
-   */
-  const [settingsAgent, setSettingsAgent] = useState<AgentTeamMode | null>(null)
+  /** 名册头像点了设置：先把对话切到这位 agent，等切换落地后再开副栏 */
+  const [pendingAgentSettings, setPendingAgentSettings] = useState<AgentTeamMode | null>(null)
   /**
    * 群聊页：名册里固定多出来的一张卡；它不是某个 role 的会话，只读群通道流水。
    * 默认选中群聊（从 work 页签直接挂载时例外），页面打开后外部切换激活页签会自动退出，
@@ -166,8 +153,8 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
 
   const tutorGoalId = useMemo(() => {
     if (tabGoalId) return tabGoalId
-    if (activeAgentTab.kind === 'goal') return activeAgentTab.goalId
-    if (activeAgentTab.kind === 'work') {
+    if (activeAgentTab?.kind === 'goal') return activeAgentTab.goalId
+    if (activeAgentTab?.kind === 'work') {
       return conversationById(store, activeAgentTab.conversationId)?.goalId ?? store.activeGoalId ?? null
     }
     return store.activeGoalId ?? null
@@ -188,7 +175,6 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
 
   const activeGoalTitle = tutorGoalId ? goalTitleOf(tutorGoalId) : null
 
-  const sortedFreeChats = useMemo(() => sortConversationsByTimeDesc(freeChats), [freeChats])
   /**
    * 会话按目标 × 声部分桶（agent team 分工：store.conversations 里既有导师对话、也有
    * 承接声部的工作会话——各声部的子列表、激活会话与统计各认各的桶，见 voiceConvs）。
@@ -227,6 +213,7 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
    * 左栏只留名册与目标选择器；work 上下文列表已经移到对应 agent 的对话列表底部。
    */
   const activeTutorConvId = useMemo(() => {
+    if (!activeAgentTab) return null
     if (activeAgentTab.kind === 'work') {
       const workConv = conversationById(store, activeAgentTab.conversationId)
       if (!tabGoalId || workConv?.goalId === tabGoalId) return activeAgentTab.conversationId
@@ -261,16 +248,27 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
 
   const mode: AgentTeamMode =
     emptyVoiceActive ??
-    (activeAgentTab.kind !== 'free'
-      ? activeVoice
-      : tutorGoalId === null && emptyTutorMode
-        ? 'tutor'
-        : 'free')
+    (activeAgentTab ? activeVoice : 'tutor')
+
+  /** 副栏跟随当前聊天通道：群聊按目标、自由聊天按会话、role 私聊按会话 id。 */
+  const sideChannelKey = chatSideChannelKey({
+    groupOpen,
+    goalId: tutorGoalId,
+    mode,
+    conversationId: activeTutorConvId,
+  })
+  const {
+    target: activeSideTarget,
+    closing: sideClosing,
+    openers: sideOpeners,
+    openSettings: openAgentSettings,
+    close: closeSide,
+    clearAgentSettings: clearAgentSettingsTargets,
+  } = useChatSidePaneTargets(sideChannelKey)
 
   const workViewMeta = useMemo(() => {
-    if (activeAgentTab.kind !== 'work') return null
-    const conv =
-      freeConversationById(activeAgentTab.conversationId) ?? conversationById(store, activeAgentTab.conversationId)
+    if (activeAgentTab?.kind !== 'work') return null
+    const conv = conversationById(store, activeAgentTab.conversationId)
     if (!conv) return null
     if (tabGoalId && conv.goalId && conv.goalId !== tabGoalId) return null
     const work = conv.works?.sessions.find((w) => w.id === activeAgentTab.workId)
@@ -287,10 +285,14 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
   /** 各 role 的近况统计：固定目标只看该目标，全局看按 role 过滤后的全部。 */
   const readRevision = useChatReadRevision()
   const voiceStats = useMemo(() => {
-    const out: Partial<Record<AgentTeamMode, AgentVoiceStats>> = {}
-    for (const voice of AGENT_ROSTER_ORDER) {
+    const out: Record<string, AgentVoiceStats> = {}
+    const ids = [
+      ...AGENT_ROSTER_ORDER,
+      ...externalAgents.map((agent) => agent.id).filter((id) => !AGENT_ROSTER_ORDER.includes(id as AgentTeamMode)),
+    ]
+    for (const voice of ids) {
       const list = tabGoalId
-        ? (goalConversationsByGoal.get(tabGoalId)?.[voice] ?? EMPTY_CONVERSATIONS)
+        ? (goalConversationsByGoal.get(tabGoalId)?.[voice as AgentTeamMode] ?? EMPTY_CONVERSATIONS)
         : store.conversations.filter((c) => roleOfConversation(c) === voice)
       const latest = list[0]
       const activity = latestAgentVoiceActivity({
@@ -320,7 +322,7 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
     }
     return out
     // agent.* 的三张表是状态槽（引用随运行变化），一并列进来
-  }, [tabGoalId, store.conversations, agent.runningByConversation, agent.pendingAskByConv, agent.streams, workRunsAll, goalConversationsByGoal, readRevision])
+  }, [tabGoalId, store.conversations, agent.runningByConversation, agent.pendingAskByConv, agent.streams, workRunsAll, goalConversationsByGoal, readRevision, externalAgents])
 
   const scheduleFocus = () => {
     window.setTimeout(() => focusAgentInput(), 30)
@@ -331,7 +333,6 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
    * 打开时清掉设置态与空态，中央区换成群聊面板；没有目标时面板仍在，输入区禁用。
    */
   const handleOpenGroup = (messageId?: string) => {
-    setSettingsAgent(null)
     setEmptyTutorMode(false)
     setEmptyVoiceMode(null)
     // 名册按钮的 onClick 会把事件当第一个参数传进来；只有字符串才是「定位某条消息」
@@ -342,50 +343,22 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
   // 全局群消息推送：只让「当前目标」的 AgentSlot 接住，消费 pending 后切到群聊并定位那条消息。
   useGroupMentionOpen(tutorGoalId, handleOpenGroup)
 
-  /**
-   * 打开一位声部的独立设置：先把它切成当前声部（左栏高亮跟着走），再进设置态。
-   * handleSelectMode 会顺手退出设置态，所以顺序是先切声部、后置设置目标。
-   */
-  const openAgentSettings = (id: AgentTeamMode) => {
-    setGroupOpen(false)
-    if (mode !== id) handleSelectMode(id)
-    setSettingsAgent(id)
-  }
-
-  const handleDeleteFreeConversation = (id: string) => {
-    if (id && agent.runningByConversation[id]) {
-      onToast(t('这一段正在运行，先停止再删除'))
-      return
-    }
-    const remaining = sortedFreeChats.filter((c) => c.id !== id)
-    deleteFreeConversation(id)
-    if (id === currentFreeConvId) {
-      setFreeConvId(remaining[0]?.id ?? null)
-    }
-  }
-
   const handleSelectMode = (next: AgentTeamMode) => {
     setGroupOpen(false)
-    setSettingsAgent(null)
     setEmptyVoiceMode(null)
-    if (next === 'free') {
-      setEmptyTutorMode(false)
-      activateAgentTab('free')
-      if (!currentFreeConvId && sortedFreeChats.length > 0) {
-        setFreeConvId(sortedFreeChats[0].id)
-      }
-      scheduleFocus()
-      return
-    }
     if (workViewMeta) {
-      if (workViewMeta.goalId) {
-        activateAgentTab('ga:' + workViewMeta.goalId + ':' + workViewMeta.conversationId)
+      /*
+       * work 视图里点「同一位 role」= 回到它的角色对话；
+       * 点另一位（含外部智能体）必须照常切过去，不能被 work 视图吞掉。
+       */
+      const workRole = roleOfConversation(conversationById(store, workViewMeta.conversationId))
+      if (next !== workRole) {
+        // 继续走下面的 role 选择逻辑
       } else {
-        activateAgentTab('free')
-        setFreeConvId(workViewMeta.conversationId)
+        activateAgentTab('ga:' + workViewMeta.goalId + ':' + workViewMeta.conversationId)
+        scheduleFocus()
+        return
       }
-      scheduleFocus()
-      return
     }
     if (tutorGoalId) {
       setEmptyTutorMode(false)
@@ -405,18 +378,23 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
     setEmptyTutorMode(true)
   }
 
+  /** 名册头像即设置入口：先切到这位 agent 的对话页，副栏在切换后的通道上再开。 */
+  const openAgentSettingsFor = (agentId: AgentTeamMode) => {
+    handleSelectMode(agentId)
+    setPendingAgentSettings(agentId)
+  }
+
+  useEffect(() => {
+    if (!pendingAgentSettings) return
+    // 有目标时先等对话页真正切到这位 agent，避免副栏落进上一个通道、切页后又被丢掉
+    if (tutorGoalId && mode !== pendingAgentSettings) return
+    openAgentSettings(pendingAgentSettings)
+    setPendingAgentSettings(null)
+  }, [pendingAgentSettings, mode, tutorGoalId, openAgentSettings])
+
   const handleHistoryCreate = (agentId: AgentTeamMode) => {
     setGroupOpen(false)
-    setSettingsAgent(null)
     setEmptyVoiceMode(null)
-    if (agentId === 'free') {
-      setEmptyTutorMode(false)
-      activateAgentTab('free')
-      // role 层单会话：不再新建，复用当前唯一的一段
-      setFreeConvId(ensureFreeConversation().id)
-      scheduleFocus()
-      return
-    }
     if (!tutorGoalId) return
     // role 层单会话：已有就选它，没有才落确定性 id；不再新建第二段
     handleSelectMode(agentId)
@@ -429,7 +407,6 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
     if (!conv?.goalId) return
     if (tabGoalId && conv.goalId !== tabGoalId) return
     setGroupOpen(false)
-    setSettingsAgent(null)
     setEmptyVoiceMode(null)
     setEmptyTutorMode(false)
     if (tutorGoalId !== conv.goalId) selectTutorGoal(conv.goalId)
@@ -439,32 +416,11 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
     scheduleFocus()
   })
 
-  /** 各声部的显示名（profile 覆盖后的）：roster 卡片与空态标题共用这一份 */
-  const agentNames = useMemo(
-    () => Object.fromEntries(AGENT_ROSTER_ORDER.map((v) => [v, profileOf(agentSettings, v).name ?? ''])),
-    [agentSettings],
-  )
-  /** 各声部的头像 id（profile 覆盖后的）：roster 卡片与声部空白页共用这一份 */
-  const agentAvatarIds = useMemo(
-    () =>
-      Object.fromEntries(
-        AGENT_ROSTER_ORDER.map((v) => [v, agentAvatarIdOf(profileOf(agentSettings, v), v)]),
-      ) as Record<AgentTeamMode, string>,
-    [agentSettings],
-  )
-
-  /** 各声部的简介（用户旧 bio 优先，否则用内置简介）：名册副标题显示它 */
-  const agentBios = useMemo(
-    () =>
-      Object.fromEntries(
-        AGENT_ROSTER_ORDER.map((v) => [v, bioOf(profileOf(agentSettings, v), v)]),
-      ),
-    [agentSettings],
-  )
-  /** 群聊成员：有目标上下文的 role（不含仅聊天的 free；群聊消息最终要落到目标级 role 会话） */
+  const { agentNames, agentAvatarIds, agentBios } = useAgentRosterDisplay(agentSettings, externalAgents)
+  /** 群聊成员：所有已注册的内置 role + 外部智能体，随 agent 目录自动同步 */
   const groupAgents = useMemo(
-    () => groupAgentsOf({ agentNames, agentAvatarIds, voiceStats }),
-    [agentAvatarIds, agentNames, voiceStats],
+    () => groupAgentsOf({ agentNames, agentAvatarIds, agentBios, externalAgents, voiceStats }),
+    [agentAvatarIds, agentBios, agentNames, externalAgents, voiceStats],
   )
 
   const groupBridge = useGroupChatBridge({
@@ -478,85 +434,14 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
   const handleRenameGroup = (name: string) => {
     if (tutorGoalId) setGroupName(tutorGoalId, name)
   }
-  const agentTeamTabId = useMemo(
-    () => agentTeamTabIdOf(store.docArea, tabGoalId ?? null),
-    [store.docArea, tabGoalId],
-  )
-  const fixSideAgentOpen = Boolean(agentTeamTabId && store.fixSide?.targetTabId === agentTeamTabId)
-  const toggleFixSideAgent = () => {
-    if (agentTeamTabId) toggleAgentTeamFixSide(getLatest, set, agentTeamTabId)
-  }
 
   /**
    * 一枚 agent 运行时条目对应的完整 AgentPanel props。
    */
   const agentTabProps = (tab: AgentTabRef) => {
-    if (tab.kind === 'free') {
-      const convId = currentFreeConvId
-      const conv = freeConversationById(convId)
-      const stream = convId ? agent.streams[convId] : undefined
-      const nope = () => {}
-      return {
-        conversation: conv ?? null,
-        conversations: sortedFreeChats,
-        streaming: stream?.parts ?? null,
-        streamingMessageId: stream?.messageId ?? null,
-        running: !!(convId && agent.runningByConversation[convId]),
-        free: true,
-        emptyVoice: 'free',
-        emptyName: agentNames?.free?.trim() || DEFAULT_AGENT_NAME.free,
-        agentAvatarId: agentAvatarIds.free,
-        agentNames,
-        agentAvatars: agentAvatarIds,
-        onSend: (text: string, images: PendingImage[], files: PendingFile[]) => {
-          // role 层单会话：没有当前段时也只补唯一的一段，不再多开
-          const id = convId ?? ensureFreeConversation().id
-          if (id !== convId) setFreeConvId(id)
-          if (shouldWaitInLine(id)) {
-            agent.enqueueMessage({ conversationId: id, free: true, text, images, files })
-            return 'queued' as const
-          }
-          agent.sendFree(id, text, { files, images })
-          return 'sent' as const
-        },
-        queue: queueOf(agent.queues, convId),
-        onQueueDrop: (id: string) => {
-          if (convId) agent.dropQueuedMessage(convId, id)
-        },
-        onQueueSendNow: (id: string) => {
-          if (convId) agent.sendQueuedNow(convId, id)
-        },
-        onStop: () => agent.stop(convId ?? undefined),
-        onEditMessage: () => {},
-        onDeleteMessage: () => {},
-        onResumeInterrupted: () => {},
-        ask: null,
-        onAskSubmit: () => {},
-        onAskCancel: () => {},
-        tps: (convId ? agent.tpsByConv[convId] : null) ?? null,
-        liveUsage: (convId ? agent.liveUsageByConv[convId] : null) ?? null,
-        compacting: false,
-        onCompact: nope,
-        onSuperLab: nope,
-        onExam: nope,
-        work: {
-          ...workInlineSourceOf(conv ? [conv] : [], workRunsAll),
-          running: !!(convId && workRunsAll.some((r) => r.conversationId === convId)),
-        },
-        viewWorkId: null,
-        onNewConversation: () => {
-          // 单会话：不新开，只回到当前这段
-          setFreeConvId(ensureFreeConversation().id)
-        },
-        onSelectConversation: (id: string) => setFreeConvId(id),
-        onDeleteConversation: handleDeleteFreeConversation,
-      }
-    }
     const isWork = tab.kind === 'work'
-    // work 页签的 conversationId 既可能是目标会话，也可能是自由聊天（两者都可能有 work 桶）
-    const workConv = isWork
-      ? (freeConversationById(tab.conversationId) ?? conversationById(store, tab.conversationId) ?? null)
-      : null
+    // work 页签的 conversationId 就是它所属的 role 会话
+    const workConv = isWork ? (conversationById(store, tab.conversationId) ?? null) : null
     const goalId = isWork ? (workConv?.goalId ?? null) : tab.goalId
     const convId = isWork
       ? (workConv?.id ?? tab.conversationId)
@@ -589,7 +474,7 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
     return {
       goalId,
       emptyVoice: panelVoice,
-      emptyName: agentNames?.[panelVoice]?.trim() || DEFAULT_AGENT_NAME[panelVoice],
+      emptyName: agentNames?.[panelVoice]?.trim() || defaultAgentNameOf(panelVoice),
       agentAvatarId: agentAvatarIds[panelVoice],
       agentNames,
       agentAvatars: agentAvatarIds,
@@ -608,7 +493,7 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
           const envelope = inboundEnvelope({
             channel: 'user',
             from: userPeer(),
-            to: peerOf('agent', target.voice, agentNames?.[target.voice]?.trim() || DEFAULT_AGENT_NAME[target.voice]),
+            to: peerOf('agent', target.voice, agentNames?.[target.voice]?.trim() || defaultAgentNameOf(target.voice)),
             text,
           })
           channel = { channel: 'user', from: envelope.from, to: envelope.to, ts: envelope.ts, envelopeId: envelope.id }
@@ -710,15 +595,13 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
     }
   }
 
-  const showCenterPane = groupOpen || mode === 'free' || Boolean(tutorGoalId)
+  const showCenterPane = groupOpen || emptyTutorMode || Boolean(tutorGoalId)
 
   const scopedPanes = useMemo(() => {
     if (!tabGoalId) return agentPanes
     const out = agentPanes.filter((tab) => {
-      if (tab.kind === 'free') return true
       if (tab.kind === 'goal') return tab.goalId === tabGoalId
-      // 自由聊天也可以是 work 的宿主（它同样有独立 work 桶）
-      if (freeConversationById(tab.conversationId)) return true
+      if (!tab.conversationId) return false
       return conversationById(store, tab.conversationId)?.goalId === tabGoalId
     })
     const hasActiveGoalPane = activeTutorConvId
@@ -734,7 +617,6 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
 
   const renderedActivePaneId = useMemo(() => {
     if (groupOpen) return null
-    if (mode === 'free') return 'free'
     if (workViewMeta) return workViewMeta.key
     if (tabGoalId) {
       // 一个学习目标在 agentTabs 里可以并存多个会话页签（ga:<goalId>:<convId>），
@@ -779,7 +661,13 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
           selectTutorGoal(goalId)
           scheduleFocus()
         }}
-        onOpenSettings={openAgentSettings}
+        onOpenSettings={openAgentSettingsFor}
+        onDeletedAgent={(id) => {
+          clearAgentSettingsTargets(id)
+          if (mode === id) handleSelectMode('tutor')
+        }}
+        onOpenGlobalSettings={() => openAgentSettingsTab(openTab)}
+        onToast={onToast}
         agentNames={agentNames}
         agentAvatars={agentAvatarIds}
         agentBios={agentBios}
@@ -789,28 +677,30 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
         groupPreview={groupPreview}
         onRenameGroup={handleRenameGroup}
         onOpenGroup={handleOpenGroup}
-        fixSideAgentOpen={fixSideAgentOpen}
-        onToggleFixSide={agentTeamTabId ? toggleFixSideAgent : undefined}
       />
 
-      {/* 中间对话主工作区；设置态下整块替换为这位声部的独立设置页 */}
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-paper-deep/40">
-        {settingsAgent ? (
-          <AgentSettingsView
-            agentId={settingsAgent}
-            profile={profileOf(agentSettings, settingsAgent)}
-            onChange={(patch) => updateAgentProfile(settingsAgent, patch)}
-            onReset={() => {
-              resetAgentProfile(settingsAgent)
-              onToast(t('已恢复默认设置'))
-            }}
-            onClose={() => setSettingsAgent(null)}
-            promptFiles={agentSettings.promptFiles}
-            onPromptFilesChange={(next) => saveAgentSettings({ ...agentSettings, promptFiles: next })}
-            onOpenPromptFile={(file) => openPromptFileTab(openTab, onToast, settingsAgent, file)}
-          />
-        ) : (
-          <>
+      {/* 中间对话主工作区：聊天在左，副栏在右；副栏不挂页签、不做缓存 */}
+      <div className="flex min-w-0 flex-1 overflow-hidden bg-paper-deep/40">
+        <ChatSplitPane
+          openers={sideOpeners}
+          closing={sideClosing}
+          side={
+            activeSideTarget ? (
+              <ChatSideContent
+                key={chatSideTargetKey(activeSideTarget)}
+                target={activeSideTarget}
+                store={store}
+                getLatest={getLatest}
+                set={set}
+                agentSettings={agentSettings}
+                tutorGoalId={tutorGoalId}
+                openTab={openTab}
+                onToast={onToast}
+                onClose={closeSide}
+              />
+            ) : null
+          }
+        >
         {workViewMeta && mode === 'tutor' && !groupOpen && (
           <div className="flex shrink-0 items-center gap-2 border-b border-line/70 bg-card/70 px-3.5 py-1.5 text-[12px]">
             <button
@@ -885,7 +775,7 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
             </span>
             <div className="space-y-1">
               <div className="text-[14px] font-medium text-ink-strong">
-                {agentNames?.[emptyVoiceActive]?.trim() || DEFAULT_AGENT_NAME[emptyVoiceActive]}
+                {agentNames?.[emptyVoiceActive]?.trim() || defaultAgentNameOf(emptyVoiceActive)}
               </div>
               <p className="max-w-[280px] text-[12px] leading-relaxed text-ink-faint">
                 {t(AGENT_ROSTER_META[emptyVoiceActive].emptyHint)}
@@ -989,9 +879,9 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
             )
           })}
         </div>
-          </>
-        )}
+        </ChatSplitPane>
       </div>
     </div>
   )
 }
+

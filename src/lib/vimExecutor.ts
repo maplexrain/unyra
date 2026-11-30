@@ -10,8 +10,6 @@ import { toggleAgentPanel, sendAgentMessage } from './agentFocus'
 import { toggleExplorer } from './explorerFocus'
 import { getVimEditorBridge, getGlobalTabOperations, scrollCursorToCenter } from './vimCommands'
 import { executeOpenTarget } from './vimOpenTargets'
-import { executeSideCommand, executeFixSideCommand } from './vimSideTargets'
-import { openGlobalCommandBar } from './commandBarFocus'
 import { normalizeWebInput } from '../learn/webUrl'
 import { toggleCalculator, openCalculator, type CalculatorMode } from './calculatorState'
 
@@ -323,73 +321,10 @@ export function executeVimCommand(rawCmd: string): { success: boolean; message?:
       }
       return { success: false, message: '[当前环境不支持打开浏览器]' }
     }
-    case 'fullscreen':
-    case 'zen':
-    case 'fs': {
-      if (globalTabOps?.setPure) {
-        globalTabOps.setPure(true)
-        return { success: true, message: '[已进入纯净阅读模式]' }
-      }
-      return { success: false }
-    }
-    case 'exitfullscreen':
-    case 'unfullscreen':
-    case 'nozen':
-    case 'unfs': {
-      if (globalTabOps?.setPure) {
-        globalTabOps.setPure(false)
-        return { success: true, message: '[已退出纯净阅读模式]' }
-      }
-      return { success: false }
-    }
     case 'open':
     case 'o': {
       const arg = clean.slice(baseCmd.length).trim()
       return executeOpenTarget(arg)
-    }
-    case 'side':
-    case 'sd': {
-      const arg = clean.slice(baseCmd.length).trim()
-      if (!arg) {
-        const closed = globalTabOps?.closeSidePortal?.()
-        if (closed?.success) return closed
-        if (typeof window !== 'undefined') {
-          window.setTimeout(() => openGlobalCommandBar({ mode: ':', prefill: 'side ' }), 0)
-        }
-        return { success: true, message: '[选择要并排对照的页签]' }
-      }
-      const lower = arg.toLowerCase()
-      if (lower === 'off' || lower === 'close' || lower === 'clear' || lower === 'only' || arg === '关闭') {
-        return globalTabOps?.closeSidePortal?.() ?? { success: false, message: '[当前环境不支持并排对照]' }
-      }
-      if (lower === 'swap' || lower === 'switch' || lower === 'flip' || arg === '对调') {
-        return globalTabOps?.swapSidePortal?.() ?? { success: false, message: '[当前环境不支持并排对照]' }
-      }
-      return executeSideCommand(arg)
-    }
-    case 'fixside':
-    case 'fside':
-    case 'fsd': {
-      const arg = clean.slice(baseCmd.length).trim()
-      if (!arg) {
-        const closed = globalTabOps?.closeFixSidePortal?.()
-        if (closed?.success) return closed
-        if (typeof window !== 'undefined') {
-          window.setTimeout(() => openGlobalCommandBar({ mode: ':', prefill: 'fixside ' }), 0)
-        }
-        return { success: true, message: '[选择要固定在外侧对照的页签]' }
-      }
-      const lower = arg.toLowerCase()
-      if (lower === 'off' || lower === 'close' || lower === 'clear' || lower === 'hide' || arg === '关闭') {
-        return globalTabOps?.closeFixSidePortal?.() ?? { success: false, message: '[当前环境不支持固定外侧对照]' }
-      }
-      if (lower === 'swap' || lower === 'switch' || lower === 'flip' || arg === '对调') {
-        return globalTabOps?.swapFixSidePortal?.() ?? { success: false, message: '[当前环境不支持固定外侧对照]' }
-      }
-      if (lower === 'toggle' || lower === 'collapse' || arg === '折叠') {
-        return globalTabOps?.toggleFixSideCollapse?.() ?? { success: false, message: '[当前环境不支持固定外侧对照]' }
-      }
-      return executeFixSideCommand(arg)
     }
     case 'mark': {
       if (globalTabOps?.markSelection) {
@@ -429,7 +364,7 @@ export function executeVimCommand(rawCmd: string): { success: boolean; message?:
     case 'h': {
       return {
         success: true,
-        message: ':w 保存 | :q 关闭 | :edit 编辑 | :browser 浏览器 | :fullscreen 纯净阅读 | :open 打开目标 | :sp/:vs 分屏',
+        message: ':w 保存 | :q 关闭 | :edit 编辑 | :browser 浏览器 | :open 打开目标 | :sp/:vs 分屏',
       }
     }
     default:

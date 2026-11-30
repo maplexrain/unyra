@@ -96,6 +96,54 @@ describe('全局浮动资源管理器', () => {
     host.remove()
   })
 
+  it('学习目标行右键菜单：重命名走行内输入，删除先交给宿主确认流', () => {
+    const store = {
+      goals: [{ id: 'g1', title: '英语语法', question: '语法', rootNodeId: null, createdAt: 1, updatedAt: 1 }],
+      nodes: {},
+      edges: {},
+      resources: {},
+      activeGoalId: 'g1',
+    } as unknown as LearnStore
+    const onRenameGoal = vi.fn()
+    const onDeleteGoal = vi.fn()
+    const { host, root } = renderPanel(store, { onRenameGoal, onDeleteGoal })
+
+    const goalRow = () =>
+      [...host.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.title.startsWith('切换到'))
+    act(() => {
+      goalRow()?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 20, clientY: 30 }))
+    })
+    const menu = document.querySelector<HTMLElement>('[role="menu"]')
+    expect(menu).not.toBeNull()
+
+    act(() => {
+      [...menu!.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes('重命名'))?.click()
+    })
+    const input = host.querySelector<HTMLInputElement>('input[autofocus], input')
+    expect(input).not.toBeNull()
+    act(() => {
+      if (input) {
+        const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+        setValue.call(input, '英语语法（重命名）')
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      }
+    })
+    expect(onRenameGoal).toHaveBeenCalledWith('g1', '英语语法（重命名）')
+
+    // 菜单关闭后重新右键，这次点删除：只回调宿主，不在这里直接删
+    act(() => {
+      goalRow()?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 20, clientY: 30 }))
+    })
+    act(() => {
+      [...document.querySelectorAll<HTMLButtonElement>('[role="menu"] button')].find((b) => b.textContent?.includes('删除'))?.click()
+    })
+    expect(onDeleteGoal).toHaveBeenCalledWith('g1')
+
+    act(() => root.unmount())
+    host.remove()
+  })
+
   it('少于两项的分类不显示分类夹；节点按种类平铺，不因 DAG 父子关系缩进', () => {
     const store = {
       goals: [
@@ -177,7 +225,7 @@ describe('全局浮动资源管理器', () => {
     host.remove()
   })
 
-  it('全局宿主：顶栏事件与 Alt+1 都能开关，收起动画结束后不占 DOM', () => {
+  it('全局宿主：顶栏事件与 Alt+R 都能开关，收起动画结束后不占 DOM', () => {
     const store = {
       goals: [{ id: 'g1', title: '英语语法', question: '语法', rootNodeId: null, createdAt: 1, updatedAt: 1 }],
       nodes: {},
@@ -211,7 +259,7 @@ describe('全局浮动资源管理器', () => {
     vi.useRealTimers()
 
     act(() => {
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: '1', code: 'Digit1', altKey: true }))
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', code: 'KeyR', altKey: true }))
     })
     expect(host.querySelector('[data-resource-explorer="expanded"]')).not.toBeNull()
 

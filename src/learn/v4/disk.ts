@@ -68,7 +68,6 @@ function applyState(store: LearnStore, raw: Record<string, unknown>): LearnStore
     'favGroups',
     'agentTabs',
     'agentActiveTab',
-    'fixSide',
     'videos',
     'schedule',
   ] as const

@@ -39,12 +39,12 @@ function normalizeRichText(text: string): string {
     .trim()
 }
 
-/** 辅助处理内联 Markdown 文本 */
-function fmt(text: string, ctx: ComponentRenderCtx): string {
+/** 辅助处理文本：只有组件定义显式声明的字段才走 Markdown，其余按纯文本转义 */
+function fmt(text: string, ctx: ComponentRenderCtx, field?: string): string {
   if (!text) return ''
   const normalized = normalizeRichText(text)
   if (!normalized) return ''
-  if (!ctx.renderInline) return ctx.escape(normalized)
+  if (!field || !ctx.markdown?.has(field) || !ctx.renderInline) return ctx.escape(normalized)
   // 卡片正文是行内层：逐行渲染再拼 <br>，避免多行内容被 markdown 包成 <p>/<ul>。
   return normalized
     .split(/\r?\n/)
@@ -58,6 +58,20 @@ function fmt(text: string, ctx: ComponentRenderCtx): string {
       }
     })
     .join('<br>')
+}
+
+/** 公式字段：显式声明为 math 时交给数学渲染；未声明则按纯文本处理 */
+function fmtMath(text: string, ctx: ComponentRenderCtx, field: string): string {
+  if (!text) return ''
+  if (!ctx.math?.has(field) || !ctx.renderInline) return fmt(text, ctx)
+  const tex = normalizeRichText(text).trim()
+  if (!tex) return ''
+  const wrapped = /[$]|\\\(|\\\[/.test(tex) ? tex : `$${tex}$`
+  try {
+    return ctx.renderInline(wrapped)
+  } catch {
+    return ctx.escape(tex)
+  }
 }
 
 /** 语义色调样式映射 */
@@ -129,8 +143,8 @@ export function renderNotice(node: ComponentNode, ctx: ComponentRenderCtx): stri
   const title = node.attrs.title || getSlotText(node, 'title', 'badge', 'eyebrow') || '核心提示'
   const desc = getSlotText(node, 'describe', 'desc', 'content', 'body') || node.rawText
 
-  const titleHtml = fmt(title, ctx)
-  const descHtml = fmt(desc, ctx)
+  const titleHtml = fmt(title, ctx, 'title')
+  const descHtml = fmt(desc, ctx, 'describe')
 
   return (
     `<div class="my-5 border border-line border-l-4 ${tone.borderL} bg-sunken/60 px-5 py-3.5 moji-component-notice">` +
@@ -155,12 +169,12 @@ export function renderCompare(node: ComponentNode, ctx: ComponentRenderCtx): str
   const leftTitle = leftNode?.attrs.title || '直觉误区'
   const leftBadge = leftNode?.attrs.badge || '✗ 常见错误'
   const leftTone = toneColors(leftNode?.attrs.type || leftNode?.attrs.tone || 'warn')
-  const leftContent = fmt(leftNode?.content || '', ctx)
+  const leftContent = fmt(leftNode?.content || '', ctx, 'left')
 
   const rightTitle = rightNode?.attrs.title || '严格定义'
   const rightBadge = rightNode?.attrs.badge || '✓ 正确认知'
   const rightTone = toneColors(rightNode?.attrs.type || rightNode?.attrs.tone || 'ok')
-  const rightContent = fmt(rightNode?.content || '', ctx)
+  const rightContent = fmt(rightNode?.content || '', ctx, 'right')
 
   return (
     `<div class="my-5 grid grid-cols-1 md:grid-cols-2 gap-4 moji-component-compare">` +
@@ -188,15 +202,15 @@ export function renderFormula(node: ComponentNode, ctx: ComponentRenderCtx): str
   const expr = node.attrs.expr || getSlotText(node, 'expr', 'formula') || node.rawText
   const items = node.slots.item || []
 
-  const titleHtml = fmt(title, ctx)
-  const exprHtml = fmt(expr, ctx)
+  const titleHtml = fmt(title, ctx, 'title')
+  const exprHtml = fmtMath(expr, ctx, 'expr')
 
   const colCount = Math.max(1, Math.min(items.length, 4))
   const itemsHtml = items
     .map((item) => {
       const name = item.attrs.name || item.attrs.label || item.attrs.title || '项'
       const tone = toneColors(item.attrs.tone || item.attrs.type || 'seal')
-      const content = fmt(item.content, ctx)
+      const content = fmt(item.content, ctx, 'item')
       return (
         `<div class="p-3.5">` +
         `<span class="font-semibold ${tone.text}">${fmt(name, ctx)}</span>` +
@@ -230,7 +244,7 @@ export function renderSteps(node: ComponentNode, ctx: ComponentRenderCtx): strin
       const title = s.attrs.title || `步骤 0${idx + 1}`
       const tone = toneColors(s.attrs.tone || s.attrs.type || (idx === steps.length - 1 ? 'default' : 'seal'))
       const bgClass = s.attrs.tone === 'ink' || idx === steps.length - 1 ? 'bg-ink-strong' : tone.bg
-      const content = fmt(s.content, ctx)
+      const content = fmt(s.content, ctx, 'step')
 
       return (
         `<div class="relative">` +
@@ -262,7 +276,7 @@ export function renderPipeline(node: ComponentNode, ctx: ComponentRenderCtx): st
       const tone = toneColors(s.attrs.tone || s.attrs.type || (idx === 0 ? 'default' : idx === 1 ? 'seal' : 'ok'))
       const borderClass = s.attrs.tone ? tone.border : 'border-line'
       const labelColor = s.attrs.tone === 'seal' ? 'text-seal' : s.attrs.tone === 'ok' ? 'text-ok' : 'text-ink-faint'
-      const content = fmt(s.content, ctx)
+      const content = fmt(s.content, ctx, 'stage')
 
       const card =
         `<div class="flex-1 bg-card p-3 border ${borderClass}">` +
@@ -295,7 +309,7 @@ export function renderStat(node: ComponentNode, ctx: ComponentRenderCtx): string
       const label = item.attrs.label || item.attrs.title || '指标'
       const val = item.attrs.value || item.attrs.val || item.content || '-'
       const tone = toneColors(item.attrs.tone || item.attrs.type || 'seal')
-      const note = item.attrs.value ? fmt(item.content, ctx) : ''
+      const note = item.attrs.value ? fmt(item.content, ctx, 'item') : ''
 
       return (
         `<div class="border border-line bg-card px-4 py-3.5">` +
@@ -330,7 +344,7 @@ export function renderConcept(node: ComponentNode, ctx: ComponentRenderCtx): str
     `</div>` +
     (tag ? `<span class="bg-sunken px-2 py-0.5 text-[0.72em] text-ink-soft">${fmt(tag, ctx)}</span>` : '') +
     `</div>` +
-    `<div class="mt-2.5 mb-0 text-[0.88em] leading-relaxed text-ink">${fmt(desc, ctx)}</div>` +
+    `<div class="mt-2.5 mb-0 text-[0.88em] leading-relaxed text-ink">${fmt(desc, ctx, 'describe')}</div>` +
     `</div>`
   )
 }
@@ -386,7 +400,7 @@ export function renderQuiz(node: ComponentNode, ctx: ComponentRenderCtx): string
     `<div class="my-5 border border-line bg-card overflow-hidden moji-component-quiz">` +
     `<div class="px-5 py-3.5">` +
     `<span class="bg-seal/10 px-1.5 py-0.5 text-[0.72em] font-semibold text-seal">${fmt(title, ctx)}</span>` +
-    `<div class="mt-2 mb-0 text-[0.9em] font-semibold text-ink-strong">${fmt(question, ctx)}</div>` +
+    `<div class="mt-2 mb-0 text-[0.9em] font-semibold text-ink-strong">${fmt(question, ctx, 'question')}</div>` +
     `</div>` +
     (answer
       ? `<details class="group border-t border-dashed border-line bg-sunken/60 px-5 py-3 text-[0.84em] leading-relaxed text-ink-soft">` +
@@ -396,7 +410,7 @@ export function renderQuiz(node: ComponentNode, ctx: ComponentRenderCtx): string
         `</summary>` +
         `<div class="mt-2.5 pt-2 border-t border-line/40 text-ink">` +
         `<strong class="text-ok">✓ 答案：</strong>` +
-        ` ${fmt(answer, ctx)}` +
+        ` ${fmt(answer, ctx, 'answer')}` +
         `</div>` +
         `</details>`
       : '') +
@@ -418,7 +432,7 @@ export function renderGenericCard(node: ComponentNode, ctx: ComponentRenderCtx):
         `</div>`
       : ''
 
-  const contentHtml = content ? `<div class="text-[0.88em] leading-relaxed text-ink">${fmt(content, ctx)}</div>` : ''
+  const contentHtml = content ? `<div class="text-[0.88em] leading-relaxed text-ink">${fmt(content, ctx, 'describe')}</div>` : ''
 
   return (
     `<div class="my-5 border border-line bg-card p-4 moji-component-card">` +

@@ -147,7 +147,7 @@ const p = await api.see({ pdf: 'moji:static/<uuid>', page: [1, 3] })`,
   g(
     'memory',
     '记忆',
-    '跨对话的记忆：工作记忆（本目标）/ 长期记忆（跨目标）的增删改查。',
+    '跨对话的记忆：工作记忆（本目标）/ 长期记忆（跨目标）的增删改查。记忆只属于当前 Agent 实体。',
     `记忆**不会自动进上下文**：需要时自己 list / get。两种类型分工明确，别混着用：
 - type:'work'（工作记忆，默认）：这个目标里「发生了什么 / 要做什么 / 怎么做 / 过程怎么样 / 结果怎么样」。
   只有本目标的会话读得到；你觉得某条已经是负担了，直接 delete（不需要确认）。
@@ -270,7 +270,7 @@ exam.* 只管**作答侧**：交卷后 exam.read() 看作答，exam.grade(...) �
 可派的任务模板；真正执行要调用 \`api.work.send({ id, workflow: { id, params } })\`，
 由 work 侧构建 task。`,
     [
-      a('list', 'workflow.list()', '列本 agent 注册的工作流', '回本 role 专属注册表；不同 role 看到的不一样。', `const flows = await api.workflow.list()`),
+      a('list', 'workflow.list()', '列当前 Agent 认领的工作流', '回全局注册表里归当前 Agent 实体认领的条目；不同 Agent 看到的不一样。', `const flows = await api.workflow.list()`),
       a('get', 'workflow.get(id)', '看一条工作流的完整定义', '回 id / name / description / params / todoList；参数与模板都在这里。带 `default` 的参数可省略，没 default 的必须给。', `const flow = await api.workflow.get('learning-path')`),
     ],
   ),
@@ -511,9 +511,9 @@ files.* 碰到它们会被拒绝，并提示该用哪一组。`,
 需要自创新排版配方时调 register / update / delete。`,
     [
       a('component.list', 'design.component.list({ query?, source? }?)', '获取已注册的排版配方组件清单', '只暴露 id、tag、name 与简短 description 以节省 token；支持 query 过滤与 source 筛选（builtin/external）。亦支持 design.componet.list。', "const res = await api.design.component.list()"),
-      a('component.get', 'design.component.get(idOrTag)', '获取详细的组件签名与插槽信息', '返回组件的 tag、name、description、slots、attrs、example 与 file。外部组件 file 指向 doc-design/ 下的 TSX 文件。亦支持 design.componet.get。', "const res = await api.design.component.get('Notice')"),
-      a('component.register', 'design.component.register({ tag, name, description, source?, example?, slots?, attrs? })', '注册新的排版配方组件（写外部 TSX 文件）', '会新建 users/{uid}/doc-design/doc-component--{id}.tsx 模板并热更新，不写 localStorage。默认模板直接生成 JSX component，组件结构在文件里用 React 写；要自定义完整组件时传 source（TSX，export default { kind:\'doc-component\', ..., component(props) { return <div>...</div> } }）。亦支持 design.componet.register。', "const res = await api.design.component.register({ tag: 'Notice', name: '提示卡', description: '高亮重要提示', source: '...' })"),
-      a('component.update', 'design.component.update({ id, name?, tag?, description?, source?, example?, slots?, attrs? })', '更新外部注册的排版配方组件', '更新 doc-design/ 下的外部 TSX 文件并热更新；内置组件不可修改。自定义 component 的组件必须传 source（完整 TSX 源码）。亦支持 design.componet.update。', "const res = await api.design.component.update({ id: 'c-custom-1', description: '更新后的描述' })"),
+      a('component.get', 'design.component.get(idOrTag)', '获取详细的组件签名与插槽信息', '返回组件的 tag、name、description、slots、attrs、markdown、math、example 与 file。markdown 列出允许按 Markdown 解析的字段，math 列出按 LaTeX 公式渲染的字段；未声明的字段按纯文本处理。外部组件 file 指向 doc-design/ 下的 TSX 文件。亦支持 design.componet.get。', "const res = await api.design.component.get('Notice')"),
+      a('component.register', 'design.component.register({ tag, name, description, markdown?, math?, source?, example?, slots?, attrs? })', '注册新的排版配方组件（写外部 TSX 文件）', '会新建 users/{uid}/doc-design/doc-component--{id}.tsx 模板并热更新，不写 localStorage。markdown / math 显式声明哪些插槽或属性参与 Markdown / 公式渲染。默认模板直接生成 JSX component，组件结构在文件里用 React 写；要自定义完整组件时传 source（TSX，export default { kind:\'doc-component\', ..., component(props) { return <div>...</div> } }）。亦支持 design.componet.register。', "const res = await api.design.component.register({ tag: 'Notice', name: '提示卡', description: '高亮重要提示', markdown: ['describe'], source: '...' })"),
+      a('component.update', 'design.component.update({ id, name?, tag?, description?, markdown?, math?, source?, example?, slots?, attrs? })', '更新外部注册的排版配方组件', '更新 doc-design/ 下的外部 TSX 文件并热更新；内置组件不可修改。markdown / math 用来调整哪些字段参与 Markdown / 公式渲染。自定义 component 的组件必须传 source（完整 TSX 源码）。亦支持 design.componet.update。', "const res = await api.design.component.update({ id: 'c-custom-1', markdown: ['describe', 'item'] })"),
       a('component.delete', 'design.component.delete(id)', '删除外部注册的排版配方组件', '根据 id 删除 doc-design/ 下的外部 TSX 文件；内置组件受保护不可删除。亦支持 design.componet.delete。', "const res = await api.design.component.delete('c-custom-1')"),
     ],
   ),
@@ -553,6 +553,28 @@ files.* 碰到它们会被拒绝，并提示该用哪一组。`,
   ),
 
   g(
+    'agentAdmin',
+    '外部智能体管理',
+    '女娲龟派出的 work 专属：创建 / 读取 / 修改 / 删除外部智能体（名称、简介、头像、提示词、API 追加、工作流、模型）。role 层调不到这一组。',
+    `只操作 users/ 下的外部智能体，内置 id 一律拒绝。外部 Agent 创建后是空白基座：所有 Agent 共用的 role / work 执行基座与固有 API 保留，其余提示词、API、工作流都靠这里写入。
+\`avatar\` 可传已有头像 id、外部目录相对路径，或 \`data:image/...;base64,\`（会自动落进该 agent 的 assets/）。
+\`prompts\` 每项 { id?, name, layer: 'role'|'work', content }；\`content\` 必须用 XML 根标签包裹：role 层 \`<role_prompt>…</role_prompt>\`，work 层 \`<work_prompt>…</work_prompt>\`，根外不许有正文。写 prompt 必须遵守本 work 提示词里的《女娲龟提示词编写规范》：role 只写身份 / 职责 / 沟通 / 升级，work 只写输入 / 步骤 / 产物 / 约束 / 验收；不重写执行基座，不编造 API，不把内置角色原文照搬。\`apiAdditions\` 每项 { layer, group }；\`workflowDefs\` 用工作流定义结构。
+删除不可逆（整目录含提示词与头像一起清），必须由用户明确同意后传 \`confirm: true\`。改完一定 \`get\` 回读核对。`,
+    [
+      a('list', 'agentAdmin.list()', '列出全部外部智能体', '回 { agents: [{ id, name, bio, avatar, promptCount, apiAdditionCount, workflowCount }], count }；只列外部，不列内置。', `const { agents } = await api.agentAdmin.list()`),
+      a('get', 'agentAdmin.get(id)', '读一位外部智能体的完整配置', '回 { ok, agent } 或 { ok:false, error }；agent 含 id / name / bio / avatar / prompts / apiAdditions / workflowDefs / providerId / model / effort。', `const r = await api.agentAdmin.get('study-buddy')`),
+      a('create', 'agentAdmin.create({ name, bio?, avatar?, prompts?, apiAdditions?, workflowDefs?, providerId?, model?, effort? })', '创建一位外部智能体', 'name 必填；目录 id 由名称安全化并自动避重。写盘成功后返回 { ok, agent }。创建即空白基座，其他配置都要显式传入。', `const r = await api.agentAdmin.create({
+  name: '论文助手',
+  bio: '帮我读论文、梳理方法与实验。',
+  prompts: [{ name: '领域口径', layer: 'role', content: '优先核对论文原文，不拿二手博客当结论。' }],
+  apiAdditions: [{ layer: 'work', group: 'files' }],
+})`),
+      a('update', 'agentAdmin.update(id, patch)', '修改一位外部智能体的配置', 'patch 可含 name / bio / avatar / prompts / apiAdditions / workflowDefs / providerId / model / effort；只覆盖给出的字段。名称、简介、头像会同步进外部目录的 agent.json；其余进 profile。', `await api.agentAdmin.update('study-buddy', { bio: '新简介', prompts: [{ name: '角色定位', layer: 'role', content: '……' }] })`),
+      a('remove', 'agentAdmin.remove({ id, confirm: true })', '删除一位外部智能体', '整目录删除（agent.json / prompts / assets 一并清），不可恢复。confirm 必须为 true，而且调用前必须已经得到用户明确同意。', `await api.agentAdmin.remove({ id: 'study-buddy', confirm: true })`, { trap: '不可逆；没有用户明确同意不许调用；内置 id 会被拒绝' }),
+    ],
+  ),
+
+  g(
     'work',
     '工作会话',
     'role 专属：list / status / stop / create / kill / send。把重活派给独立的 work 会话，role 只负责接口与交付。',
@@ -560,10 +582,11 @@ files.* 碰到它们会被拒绝，并提示该用哪一组。`,
 **role 掌握多个 work，work 只对接创建它的这一位 role**。work 做完必须用 api.host.send 把结果交回 role；
 role 收到 Work 通道消息后再决定怎么对用户/其他 agent 说。
 新建 work 会从空上下文重新读材料、重新固化提示词；能接上的任务先用 list 找已有 work 续用，别重复开新会话。
-status 只回执行轨迹的 execute 标题，不回工具参数与输出；要给 work 补上下文用 send，不要靠翻 status 拼过程。`,
+status 回执行轨迹的 execute 标题与当前 task 清单（含每条 todo 的完成标记），不回工具参数与输出；要给 work 补上下文用 send，不要靠翻 status 拼过程。`,
     [
       a('list', 'work.list()', '列出本 role 的 work 会话', '回 { works: [{ id, name, status, runs, runtimeMs, lastActiveAt }] }；只列当前 role 自己的 work。id 是唯一寻址键，name 只用于显示。', `const { works } = await api.work.list()`),
-      a('status', 'work.status(id)', '查看指定 work 的状态与最近轨迹', '回 { id, name, status, runs, runtimeMs, lastActiveAt, recentExecutes: [{ at, title }], lastDelivery?, lastIssue? }。recentExecutes 只含 execute 调用的标题（description），不含参数与输出。', `const s = await api.work.status("8f3a…")`, { trap: 'status 不是对话记录：看不到 work 的中间输出，只能看状态、轮次、时长与 execute 标题；入参是 id，不是显示名' }),
+      a('status', 'work.status(id)', '查看指定 work 的状态、当前 task 与最近轨迹', '回 { id, name, status, runs, runtimeMs, lastActiveAt, task?, recentExecutes: [{ at, title }], lastDelivery?, lastIssue? }。task 含 title / status(open|submitted) / todos（index、title、description、flag、comment）与来源；未创建 task 时没有该字段。recentExecutes 只含 execute 调用的标题（description），不含参数与输出。', `const s = await api.work.status("8f3a…")
+const done = s.task?.todos.filter((t) => t.flag).length ?? 0`, { trap: 'status 不是对话记录：看不到 work 的中间输出，只能看状态、轮次、时长、execute 标题与 task 清单；入参是 id，不是显示名' }),
       a('stop', 'work.stop(id)', '强制停止当前 work 轮次', '中止正在跑的那一轮，保留 work 的上下文；之后可以再 work.send 续跑。', `await api.work.stop("8f3a…")`),
       a('create', 'work.create({ name? })', '创建 work 会话', 'name 只是显示名，可省略（省略时系统给 work-N）；回执里的 id 才是后续 status / send / stop / kill 的寻址键。创建时固化该 role 的 work 系统提示词。', `const w = await api.work.create({ name: "调研-1" })
 // 后续一律用 w.id，不用 w.name`, { trap: '先 list 看有没有能接上的旧 work；新建会从空上下文重读材料，别把小任务重复开成新会话；把回执的 id 记进 api.tmp' }),

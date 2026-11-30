@@ -14,7 +14,6 @@ import type { KnowledgeNode, LearnStore } from '../../../learn/types'
 import { nodeById, outlineByMember } from '../../../learn/v4/view'
 import { getNodeOfKind, getNodesByGoal, getSuperdocsOfDoc, findUpstreamDoc } from '../../../learn/v4/selectors'
 import { listWorkflowRows, removeWorkflow, type WorkflowRow } from '../../../learn/workflows'
-import { voiceForWorkflow } from '../../../agent/agentProfile'
 import { examNeedingWork } from './examTools'
 import type { useAgent } from '../../../learn/useAgent'
 import { t } from '../../../i18n'
@@ -71,7 +70,7 @@ export function useWorkflowStarters(deps: WorkflowStartersDeps) {
       onOpenSettings()
       return
     }
-    agent.runWorkflow('browser-use', { nodeId: nid, params: { target: nid }, voice: 'dispatcher' })
+    agent.runWorkflow('browser-use', { nodeId: nid, params: { target: nid } })
   }, [activeGoal, activeNodeId, agent, getLatest, hasKey, onToast, onOpenSettings, providerName])
 
   /**
@@ -95,7 +94,7 @@ export function useWorkflowStarters(deps: WorkflowStartersDeps) {
     setCreating(false)
     // 交付边界随指令钉一遍：这是「往目标文档下面出一份卷」的轮次，不是建树。
     // 画布上有空壳时 api.node.create 会原位复用（同 id 吸收），没有就现建——两条路都是它。
-    agent.runWorkflow('exam', { nodeId: target.id, params: { target: target.id }, voice: 'dispatcher' })
+    agent.runWorkflow('exam', { nodeId: target.id, params: { target: target.id } })
   }
 
   /**
@@ -119,7 +118,6 @@ export function useWorkflowStarters(deps: WorkflowStartersDeps) {
     agent.runWorkflow('exam-grade', {
       nodeId: target.id,
       params: { target: target.id, ...(examId ? { examId } : {}) },
-      voice: 'dispatcher',
     })
   }
 
@@ -150,9 +148,8 @@ export function useWorkflowStarters(deps: WorkflowStartersDeps) {
     agent.runWorkflow('superlab', {
       nodeId: target.id,
       params: { target: target.id, ...(shellUuid ? { shell: shellUuid } : {}) },
-      voice: 'dispatcher',
     })
-    onToast(t('已启动超级实验室：经理龟会派给设计师，确认表单在角色阵容里'))
+    onToast(t('已启动超级实验室：分发器会按认领关系派给承接 Agent，确认表单在角色阵容里'))
   }
 
   /**
@@ -169,7 +166,7 @@ export function useWorkflowStarters(deps: WorkflowStartersDeps) {
       onOpenSettings()
       return
     }
-    agent.runWorkflow('outline', { nodeId: target.id, params: { target: target.id }, voice: 'dispatcher' })
+    agent.runWorkflow('outline', { nodeId: target.id, params: { target: target.id } })
     onToast(t('已请导师规划「{0}」的大纲，大纲页会随写入更新', target.title))
   }
 
@@ -277,7 +274,6 @@ export function useWorkflowStarters(deps: WorkflowStartersDeps) {
       nodeId: finalNodeId,
       params: { target: finalOutlineTarget },
       hint,
-      voice: 'dispatcher',
     })
     onToast(t('已请导师规划「{0}」这一层的大纲，大纲页会随写入更新', title || '大纲'))
   }
@@ -312,7 +308,6 @@ export function useWorkflowStarters(deps: WorkflowStartersDeps) {
     agent.runWorkflow('classroom', {
       nodeId: rootId,
       params: { target: classroomNodeUuid },
-      voice: 'dispatcher',
     })
     onToast(t('已为课堂启动课件生成工作流，设计师正在规划画面与动作流…'))
   }
@@ -332,7 +327,8 @@ export function useWorkflowStarters(deps: WorkflowStartersDeps) {
       onToast(t('先选一个知识点：工作流要在它的上下文里跑'))
       return
     }
-    agent.runWorkflow(row.id, { nodeId: activeNode.id, voice: voiceForWorkflow(row.id) })
+    // 外部触发统一交给 runWorkflow 里的工作流分发器，按全局注册表的认领关系分派。
+    agent.runWorkflow(row.id, { nodeId: activeNode.id })
     onToast(t('已启动「{0}」', t(row.name)))
   }
   /** 设置里的删除（FlowTab 先弹过确认框）：只删登记的，内置的到不了这里 */

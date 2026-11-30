@@ -98,7 +98,9 @@ describe('MindInspector', () => {
       root.render(createElement(MindInspector, { usages: [], works: [withTask] }))
     })
     expect(host.textContent).toContain('任务 1/3')
+    expect(host.textContent).toContain('读取拓扑图情况&查看文档组件')
     expect(host.textContent).toContain('发起 ask，对用户进行摸底')
+    expect(host.textContent).toContain('通过 web search 和 fetch 进行系统性调研')
     // messages 的旧账 1.2k + 当前 run 的最后一笔 4k：上下文取最后一笔 = 50%
     expect(host.textContent).toContain('上下文 50%')
     act(() => {

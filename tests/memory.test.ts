@@ -2,11 +2,11 @@
  * 记忆的单元用例（见 learn/memory）。
  *
  * 钉的是这次重构的几条规矩：
- * 1. 三条作用域：public 所有 agent 共享；long 属于单个 agent、跨目标；work 属于单个 agent、单目标；
- * 2. 个人记忆按 agentId 隔离，role 与 work 各有自己的记忆，不串味；
- * 3. 公共 / 长期记忆不能随手删（api 层要 { confirm: true }），工作记忆可以；
+ * 1. 两条作用域：long 属于单个 Agent、跨目标；work 属于单个 Agent、单目标；
+ * 2. 记忆按 Agent 实体隔离，role 各有一份，不串味；
+ * 3. 长期记忆不能随手删（api 层要 { confirm: true }），工作记忆可以；
  * 4. 一条记忆的身份是 uuid，update 只改给了的字段；
- * 5. 旧数据（{ long, work } 与 minds）能折进新形状，一条都不丢。
+ * 5. 旧数据（{ long, work }、{ public, personal } 与 minds）能折进新形状，一条都不丢。
  */
 import { describe, expect, it } from 'vitest'
 
@@ -27,7 +27,6 @@ import {
   normalizeKeys,
   normalizeMemoryStore,
   normalizeTitle,
-  publicMemories,
   updateMemory,
   workMemories,
 } from '../src/learn/memory'
@@ -40,9 +39,6 @@ const withWork = (content = '本轮进度：讲完夹逼定理', goalId = 'g1', 
 
 const withLong = (content = '用户习惯凌晨学习', title = '作息', agentId = DEFAULT_MEMORY_AGENT): LearnStore =>
   createMemory(store(), { type: 'long', agentId, title, content })
-
-const withPublic = (content = '用户在准备考研数学'): LearnStore =>
-  createMemory(store(), { type: 'public', content })
 
 describe('新建', () => {
   it('工作记忆落在 agent + 目标下，长期记忆落在 agent 的 long；字段齐全', () => {
@@ -63,10 +59,12 @@ describe('新建', () => {
     expect(longMemories(s2)[0].type).toBe('long')
   })
 
-  it('公共记忆不归任何 agent，所有 agent 都读得到', () => {
-    const s = withPublic()
-    expect(publicMemories(s)).toHaveLength(1)
-    expect(publicMemories(s)[0].type).toBe('public')
+  it('记忆必须挂在 Agent 实体上：没有 agentId 不写', () => {
+    const base = store()
+    expect(createMemory(base, { type: 'long', content: '没有归属' })).toBe(base)
+    const s = withLong()
+    expect(longMemories(s)).toHaveLength(1)
+    expect(longMemories(s)[0].type).toBe('long')
     expect(longMemories(s, 'researcher')).toHaveLength(0)
   })
 
@@ -174,9 +172,6 @@ describe('删除与清空', () => {
     const uuid = workMemories(s, 'g1', 'researcher')[0].uuid
     expect(findMemory(s, uuid)).toMatchObject({ agentId: 'researcher', goalId: 'g1' })
 
-    const shared = withPublic()
-    expect(findMemory(shared, publicMemories(shared)[0].uuid)).toMatchObject({ agentId: null, goalId: null })
-
     const personalLong = withLong()
     expect(findMemory(personalLong, longMemories(personalLong)[0].uuid)).toMatchObject({
       agentId: 'tutor',
@@ -199,8 +194,8 @@ describe('沙箱那一组（api.memory）', () => {
     return { ops, get: () => s }
   }
 
-  it('list 只回公共 + 本 agent 的长期 + 本 agent 当前目标的工作记忆', () => {
-    let s = withPublic()
+  it('list 只回本 Agent 的长期 + 当前目标的工作记忆', () => {
+    let s = store()
     s = createMemory(s, { type: 'work', agentId: 'tutor', goalId: 'g1', content: '本目标' })
     s = createMemory(s, { type: 'work', agentId: 'tutor', goalId: 'g2', content: '别的目标' })
     s = createMemory(s, { type: 'work', agentId: 'researcher', goalId: 'g1', content: '别的 agent' })
@@ -208,14 +203,12 @@ describe('沙箱那一组（api.memory）', () => {
     const { ops } = opsOf(s)
     const out = ops.list() as {
       count: number
-      public: number
       long: number
       work: number
       agentId: string
       items: Array<{ title: string }>
     }
-    expect(out.count).toBe(2)
-    expect(out.public).toBe(1)
+    expect(out.count).toBe(1)
     expect(out.long).toBe(0)
     expect(out.work).toBe(1)
     expect(out.agentId).toBe('tutor')
@@ -224,17 +217,14 @@ describe('沙箱那一组（api.memory）', () => {
     expect(out.items.map((x) => x.title)).not.toContain('别人的长期')
   })
 
-  it('get：别的 agent / 别的目标的工作记忆按「没有」处理；公共与本 agent 长期可读', () => {
+  it('get：别的 agent / 别的目标按「没有」处理；本 Agent 长期可读', () => {
     let s = createMemory(store(), { type: 'work', agentId: 'researcher', goalId: 'g1', content: '别人的' })
     s = createMemory(s, { type: 'long', agentId: 'tutor', content: '自己的', title: '自己' })
-    s = createMemory(s, { type: 'public', content: '共同的' })
     const { ops } = opsOf(s, 'g1', 'tutor')
     const other = workMemories(s, 'g1', 'researcher')[0]
     expect(ops.get(other.uuid)).toMatchObject({ error: expect.stringContaining('没有这条记忆') })
-    const shared = longMemories(s, 'tutor')[0]
-    expect(ops.get(shared.uuid)).toMatchObject({ uuid: shared.uuid, content: '自己的' })
-    const pub = publicMemories(s)[0]
-    expect(ops.get(pub.uuid)).toMatchObject({ uuid: pub.uuid, content: '共同的' })
+    const own = longMemories(s, 'tutor')[0]
+    expect(ops.get(own.uuid)).toMatchObject({ uuid: own.uuid, content: '自己的' })
   })
 
   it('create 省略 type 按 work；工作记忆记在当前 agent + 当前目标下', () => {
@@ -248,28 +238,26 @@ describe('沙箱那一组（api.memory）', () => {
     expect(workMemories(get(), 'g9', 'tutor')).toHaveLength(0)
   })
 
-  it('create 可以显式写公共记忆与个人长期记忆', () => {
+  it('create 可以显式写本 Agent 的长期记忆', () => {
     const { ops, get } = opsOf(store(), 'g1', 'researcher')
-    expect(ops.create({ type: 'public', content: '公共事实' })).toMatchObject({ ok: true, type: 'public' })
     expect(ops.create({ type: 'long', content: '研究员自己的长期' })).toMatchObject({
       ok: true,
       type: 'long',
       agentId: 'researcher',
     })
-    expect(publicMemories(get())).toHaveLength(1)
     expect(longMemories(get(), 'researcher')).toHaveLength(1)
     expect(longMemories(get(), 'tutor')).toHaveLength(0)
   })
 
-  it('公共 / 长期记忆不能随手删：没有 confirm 就回说明，给了才真删', () => {
-    const s = withPublic()
-    const pub = publicMemories(s)[0]
+  it('长期记忆不能随手删：没有 confirm 就回说明，给了才真删', () => {
+    const s = withLong()
+    const long = longMemories(s)[0]
     const { ops, get } = opsOf(s)
-    const first = ops.remove(pub.uuid) as { error?: string }
+    const first = ops.remove(long.uuid) as { error?: string }
     expect(first.error).toContain('confirm: true')
-    expect(publicMemories(get())).toHaveLength(1)
-    expect(ops.remove(pub.uuid, { confirm: true })).toMatchObject({ ok: true, type: 'public' })
-    expect(publicMemories(get())).toHaveLength(0)
+    expect(longMemories(get())).toHaveLength(1)
+    expect(ops.remove(long.uuid, { confirm: true })).toMatchObject({ ok: true, type: 'long' })
+    expect(longMemories(get())).toHaveLength(0)
   })
 
   it('长期记忆也走二次确认；工作记忆可以直接删', () => {
@@ -318,11 +306,10 @@ describe('归一化（读盘 / 迁移）', () => {
       createAt: 1,
       updateAt: 2,
     })
-    expect(m.public).toEqual([])
     expect(m.personal.tutor?.long).toEqual([])
   })
 
-  it('旧的全局 long 归到公共记忆；旧的 work 归到导师个人工作记忆', () => {
+  it('旧的全局 long 归到导师长期记忆；旧的 work 归到导师工作记忆', () => {
     const m = normalizeMemoryStore(
       {
         long: [{ uuid: 'l1', type: 'long', content: '全局长期', updateAt: 10 }],
@@ -331,9 +318,8 @@ describe('归一化（读盘 / 迁移）', () => {
       undefined,
       new Set(['g1']),
     )
-    expect(m.public.map((x) => x.uuid)).toEqual(['l1'])
+    expect(m.personal.tutor?.long.map((x) => x.uuid)).toEqual(['l1'])
     expect(m.personal.tutor?.work.g1.map((x) => x.uuid)).toEqual(['w1'])
-    expect(m.personal.tutor?.long).toEqual([])
   })
 
   it('目标没了的工作记忆跟着丢（与 resources / methods 同一条纪律）', () => {
@@ -363,9 +349,9 @@ describe('归一化（读盘 / 迁移）', () => {
       undefined,
       new Set(['g1']),
     )
-    expect(m.public).toHaveLength(1)
-    expect(m.personal.tutor?.long).toHaveLength(1)
-    expect(m.personal.tutor?.long[0].content).toBe('第一条')
+    expect(m.personal.tutor?.long).toHaveLength(2)
+    expect(m.personal.tutor?.long.some((x) => x.uuid === 'x')).toBe(true)
+    expect(m.personal.tutor?.long.some((x) => x.uuid === 'p')).toBe(true)
     expect(m.personal.tutor?.work.g1).toHaveLength(1)
     expect(m.personal.researcher?.long[0].content).toBe('研究员的')
   })
@@ -376,17 +362,16 @@ describe('归一化（读盘 / 迁移）', () => {
       undefined,
       new Set(),
     )
-    expect(m.public.map((x) => x.uuid)).toEqual(['b'])
-    expect(m.public[0].type).toBe('public')
+    expect(m.personal.tutor?.long.map((x) => x.uuid)).toEqual(['b'])
+    expect(m.personal.tutor?.long[0].type).toBe('long')
   })
 })
 
 describe('可见范围（列表页用）', () => {
-  it('memoriesOf 按类型取：work 必须给目标，public 不挑 agent', () => {
-    let s = withPublic()
+  it('memoriesOf 按类型取：work 必须给目标，long 按 Agent 实体', () => {
+    let s = store()
     s = createMemory(s, { type: 'long', agentId: 'tutor', content: '导师长期' })
     s = createMemory(s, { type: 'work', agentId: 'tutor', goalId: 'g1', content: '本目标' })
-    expect(memoriesOf(s, 'public')).toHaveLength(1)
     expect(memoriesOf(s, 'long')).toHaveLength(1)
     expect(memoriesOf(s, 'long', null, 'researcher')).toHaveLength(0)
     expect(memoriesOf(s, 'work', 'g1')).toHaveLength(1)

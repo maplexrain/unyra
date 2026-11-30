@@ -20,19 +20,15 @@ import type { AgentRunTarget } from './agent/sandboxOps'
 
 export interface QueuedMessage {
   id: string
-  /** 这一段对话（也是它在队列表里的键）：派发时按它找路（导师轮 / 自由聊天） */
+  /** 这一段对话（也是它在队列表里的键）：派发时按它找目标/节点 */
   conversationId: string
   /** 发出去的那一刻作为 user 消息进上下文（与直接发送逐字相同） */
   text: string
   /** 还没转存的图片附件；附件生命周期随条目走（见 releaseQueued） */
   images: PendingImage[]
   files: PendingFile[]
-  /**
-   * 落到哪个目标上（导师轮）。自由聊天没有目标（它不在任何目标下），
-   * 靠 free 认——两条路的派发方式不同（见 useAgent 的 dispatchQueued）。
-   */
+  /** 落到哪个目标上（导师轮） */
   target?: AgentRunTarget
-  free?: boolean
   /** 这条消息的来源通道（排进队列时先记下来，派发时还原成 user 消息的来源戳） */
   channel?: ChannelStamp
   /** 排进来的时刻（列表按它排序就是按发出来的先后，同时也是排查用的时间戳） */

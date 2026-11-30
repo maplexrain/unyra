@@ -2,9 +2,8 @@
 import { describe, expect, it, beforeEach } from 'vitest'
 import { normalizeAgentSettings, loadAgentSettings, type AgentSettings } from '../src/agent/settings'
 import { buildTeacherSystem } from '../src/learn/ai/teacherSystem'
-import { buildFreeChatSystem } from '../src/learn/ai/chatSystem'
 import { buildWorkSystem } from '../src/learn/ai/workSystem'
-import { buildDispatcherSystem, buildExaminerSystem, buildDesignerSystem, buildResearcherSystem, buildFixerSystem } from '../src/learn/ai/agentTeamSystem'
+import { buildDispatcherSystem, buildExaminerSystem, buildDesignerSystem, buildResearcherSystem, buildFixerSystem, buildNvwaSystem } from '../src/learn/ai/agentTeamSystem'
 import { SHARED_AGENT_PREFIX } from '../src/learn/ai/agentSharedPrefix'
 import {
   type AgentVoice,
@@ -13,7 +12,6 @@ import {
   agentRuntimeApiMethods,
   workRuntimeApiAllow,
   CONTENT_VOICES,
-  DEFAULT_AGENT_NAME,
   agentWfGrant,
   resolveAgentGlobal,
   updateAgentProfile,
@@ -23,7 +21,6 @@ import {
   AGENT_VOICES,
   AGENT_WORKFLOW_PLANES,
   DEFAULT_AGENT_AVATAR,
-  voiceForWorkflow,
   type AgentProfileId,
 } from '../src/agent/agentProfile'
 import { hydrateUserSettings } from '../src/lib/userSettings'
@@ -45,11 +42,12 @@ describe('AgentSettings.profiles 归一化', () => {
     })
     expect(next.profiles?.tutor).toEqual({ name: '小导师', avatar: 'bot', bio: '负责主讲与协调', effort: 'low' })
     expect(next.profiles?.free).toBeUndefined()
-    expect((next.profiles as Record<string, unknown>)['ghost']).toBeUndefined()
+    // profiles 现在是任意安全 id 的容器：外部智能体也住在这里，不再按内置 role 表裁剪
+    expect((next.profiles as Record<string, unknown>)['ghost']).toEqual({ name: '不认识的声部整个丢弃' })
     expect((next.profiles as Record<string, unknown>)['broken']).toBeUndefined()
   })
 
-  it('apiGroups 已定稿作废：存了也不透传；workflows 清单照常保留', () => {
+  it('apiGroups 与旧 workflows 清单都已作废：存了也不透传', () => {
     const next = normalizeAgentSettings({
       profiles: {
         tutor: {
@@ -63,7 +61,7 @@ describe('AgentSettings.profiles 归一化', () => {
     })
     // execute 能力面由架构固定（全部恒开放只读）：旧版存的清单在归一化里静默作废
     expect((next.profiles?.tutor as Record<string, unknown>)['apiGroups']).toBeUndefined()
-    expect(next.profiles?.tutor?.workflows).toEqual(['wf_missing'])
+    expect((next.profiles?.tutor as Record<string, unknown>)['workflows']).toBeUndefined()
     expect(next.profiles?.tutor?.effort).toBeUndefined()
     expect(next.profiles?.tutor?.providerId).toBe(' p1 ')
     expect(next.profiles?.tutor?.model).toBe(' m1 ')
@@ -112,8 +110,8 @@ describe('agentProfile 读写', () => {
 
   it('agentAvatarIdOf 认不出的 id 回默认头像', () => {
     expect(agentAvatarIdOf(undefined, 'tutor')).toBe(DEFAULT_AGENT_AVATAR.tutor)
-    expect(agentAvatarIdOf({ avatar: 'flask' }, 'free')).toBe('flask')
-    expect(agentAvatarIdOf({ avatar: 'nope' }, 'free')).toBe(DEFAULT_AGENT_AVATAR.free)
+    expect(agentAvatarIdOf({ avatar: 'flask' }, 'tutor')).toBe('flask')
+    expect(agentAvatarIdOf({ avatar: 'nope' }, 'tutor')).toBe(DEFAULT_AGENT_AVATAR.tutor)
   })
 })
 
@@ -192,11 +190,10 @@ describe('agentWfGrant（工作流授权面：内置规程面按分工固定 + �
     expect(agentWfGrant(settings({ tutor: { name: 'x' } }), 'tutor').registered).toBeNull()
   })
 
-  it('导师：清单 → 小写 id 集合；空清单 = 登记的一个都不许（内置面不受影响）', () => {
-    const g = agentWfGrant(settings({ tutor: { workflows: ['Exam', ' recall '] } }), 'tutor')
-    expect(g.registered?.has('exam')).toBe(true)
+  it('工作流不再有登记白名单：内置面仍按分工固定，认领字段一律不生效', () => {
+    const g = agentWfGrant(settings({ tutor: { workflowDefs: [{ id: 'x', name: 'X', todo: [] } as never] } }), 'tutor')
     expect(g.builtin.has('teach-node')).toBe(true)
-    expect(agentWfGrant(settings({ tutor: { workflows: [] } }), 'tutor').registered?.size).toBe(0)
+    expect(g.registered).toBeNull()
   })
 
   it('承接声部：内置面 = 各自分工面；登记条目一概不放（固定面）', () => {
@@ -225,7 +222,10 @@ describe('agentWfGrant（工作流授权面：内置规程面按分工固定 + �
   it('运行时 apiAllow：role 固定面 + 固定联网面，领域能力仍在 work', () => {
     for (const voice of AGENT_VOICES) {
       const allow = agentRuntimeApiAllow(voice)
-      expect(allow).toEqual(['node', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'workflow', 'see', 'ask', 'compact', 'fetch'])
+      const fixed = ['node', 'memory', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'workflow']
+      expect(allow.slice(0, fixed.length)).toEqual(fixed)
+      // agentAdmin 只在女娲龟派出的 work 面；role 自己永远调不到
+      expect(allow).not.toContain('agentAdmin')
       expect(allow).not.toContain('core')
       expect(allow).toContain('node')
       // node 组只放 list / get 两道只读口，写操作仍然只在 work 手里
@@ -243,6 +243,22 @@ describe('agentWfGrant（工作流授权面：内置规程面按分工固定 + �
     const examinerWork = buildWorkSystem('examiner')
     expect(examinerWork).toContain('#### api.exam —')
     expect(examinerWork).toContain('#### api.node —')
+    // 造物面只在女娲龟的 work：role 派活，work 才有 agentAdmin
+    expect(workRuntimeApiAllow('nvwa')).toContain('agentAdmin')
+    expect(workRuntimeApiAllow('tutor')).not.toContain('agentAdmin')
+    expect(buildWorkSystem('nvwa')).toContain('#### api.agentAdmin —')
+    // 女娲龟 role 只派活，不直接调管理面；写出站规范只随 work 提示词下发
+    const nvwaRole = buildNvwaSystem()
+    expect(nvwaRole).toContain('派给 work')
+    expect(nvwaRole).not.toContain('api.agentAdmin')
+    expect(nvwaRole).not.toContain('不重写基座')
+    const nvwaWork = buildWorkSystem('nvwa')
+    expect(nvwaWork).toContain('女娲龟提示词编写规范')
+    expect(nvwaWork).toContain('不重写基座')
+    // 外部 agent 的 prompt 必须带 XML 根标签，不允许裸 Markdown 直接拼进系统提示词
+    expect(nvwaWork).toContain('<role_prompt>')
+    expect(nvwaWork).toContain('<work_prompt>')
+    expect(nvwaWork).toContain('根标签之外不许有任何正文')
   })
 
   it('每个 work 都固定持有 web / fetch', () => {
@@ -254,14 +270,8 @@ describe('agentWfGrant（工作流授权面：内置规程面按分工固定 + �
     }
   })
 
-  it('voiceForWorkflow：工作流统一经经理龟路由（AGENT_WORKFLOW_PLANES 只是规程面）', () => {
-    expect(voiceForWorkflow('exam')).toBe('dispatcher')
-    expect(voiceForWorkflow('exam-grade')).toBe('dispatcher')
-    expect(voiceForWorkflow('plot-fix')).toBe('dispatcher')
-    expect(voiceForWorkflow('browser-use')).toBe('dispatcher')
-    expect(voiceForWorkflow('teach-node')).toBe('dispatcher')
-    expect(voiceForWorkflow('wf_custom')).toBe('dispatcher')
-    // 规程面仍在各声部（承接经理龟的委托照规程干），经理龟只有 compact
+  it('AGENT_WORKFLOW_PLANES 是各 role 的承接规程面，调度员只有 compact', () => {
+    // 规程面仍在各声部（承接工作流分发器的派单照规程干），经理龟只有 compact
     expect(AGENT_WORKFLOW_PLANES.examiner).toContain('exam')
     expect(AGENT_WORKFLOW_PLANES.examiner).toContain('exam-grade')
     expect(AGENT_WORKFLOW_PLANES.designer).toContain('superlab')
@@ -274,14 +284,12 @@ describe('agentWfGrant（工作流授权面：内置规程面按分工固定 + �
 })
 
 describe('profiles 声部 id 契约', () => {
-  it('内置 role id 与默认头像齐全；free 只保留为无目标自由对话的运行形态', () => {
-    const ids: AgentProfileId[] = ['tutor', 'dispatcher', 'examiner', 'designer', 'researcher', 'fixer']
+  it('内置 role id 与默认头像齐全', () => {
+    const ids: AgentProfileId[] = ['tutor', 'dispatcher', 'examiner', 'designer', 'researcher', 'fixer', 'nvwa']
     for (const id of ids) {
       expect(DEFAULT_AGENT_AVATAR[id]).toBeTruthy()
     }
     expect(AGENT_ROLE_IDS).toEqual(ids)
-    expect(DEFAULT_AGENT_NAME.free).toBe('自由对话')
-    expect(DEFAULT_AGENT_AVATAR.free).toBeTruthy()
     // 所有声部都可直接交流；内容生成标签只给需要注入写作策略与画像的声部
     for (const id of ['tutor', 'examiner', 'designer'] as AgentVoice[]) {
       expect(CONTENT_VOICES.has(id)).toBe(true)
@@ -291,7 +299,7 @@ describe('profiles 声部 id 契约', () => {
     }
     // 所有 role 一样：沟通 + 调度固定面，外加 see / ask / delivery / 固定联网
     const dispatcher = agentRuntimeApiAllow('dispatcher')
-    expect(dispatcher).toEqual(['node', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'workflow', 'see', 'ask', 'compact', 'fetch'])
+    expect(dispatcher).toEqual(['node', 'memory', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'workflow', 'see', 'ask', 'compact', 'fetch'])
     expect(dispatcher).toContain('node')
     expect(dispatcher).toContain('web')
     expect(dispatcher).toContain('delivery')
@@ -359,18 +367,6 @@ describe('系统提示词：role 只说话与调度，work 才带领域规程', 
     expect(buildWorkSystem('designer')).toContain('#### api.classroom')
     expect(buildWorkSystem('researcher')).toContain('#### api.browser')
     expect(buildWorkSystem('fixer')).toContain('#### api.node')
-  })
-
-  it('自由聊天 role 提示词：固定 work / chat / web，日程在 work', () => {
-    const text = buildFreeChatSystem()
-    expect(text).toContain('api.work.create')
-    expect(text).toContain('api.chat.send')
-    expect(text).toContain('api.web.search')
-    expect(text).toContain('api.fetch')
-    expect(text).not.toContain('api.schedule.*')
-    // 自由对话派出的 work 也带 web / schedule
-    expect(buildWorkSystem('free')).toContain('web.search(')
-    expect(buildWorkSystem('free')).toContain('schedule.')
   })
 
   it('roleOfConversation：voice 字段 > 确定性 id 里自带的声部 > 导师（漏标愈合）', () => {

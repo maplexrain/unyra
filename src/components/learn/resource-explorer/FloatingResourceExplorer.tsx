@@ -13,6 +13,7 @@
  * 收起时朝最近的一侧滑出并淡出，不再留窄轨。
  */
 import { useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import {
   BookOpen,
   ChevronRight,
@@ -126,6 +127,7 @@ function RowButton({
   hint,
   active,
   onClick,
+  onContextMenu,
 }: {
   depth?: number
   icon: React.ReactNode
@@ -134,12 +136,14 @@ function RowButton({
   hint?: string
   active?: boolean
   onClick: () => void
+  onContextMenu?: (e: React.MouseEvent) => void
 }) {
   return (
     <button
       type="button"
       title={hint}
       onClick={onClick}
+      onContextMenu={onContextMenu}
       style={{ paddingLeft: 8 + depth * 13 }}
       className={
         'flex w-full items-center gap-1.5 rounded-md py-[5px] pr-2 text-left text-[12px] transition ' +
@@ -360,7 +364,13 @@ export interface FloatingResourceExplorerProps {
   onClose: () => void
   onNewGoal: () => void
   onOpenGoal: (goalId: string) => void
+  /** 学习目标右键菜单：就地重命名（空标题会被忽略） */
+  onRenameGoal?: (goalId: string, title: string) => void
+  /** 学习目标右键菜单：删除（由上层弹二次确认，不在这里动手） */
+  onDeleteGoal?: (goalId: string) => void
   onOpenTab: (ref: TabRef) => void
+  /** 活动页签入口（预览）：资源管理器单击时用，落成可被下一枚预览顶掉的页签 */
+  onPreviewTab?: (ref: TabRef) => void
   onToast?: (msg: string) => void
 }
 
@@ -372,7 +382,10 @@ export default function FloatingResourceExplorer({
   onClose,
   onNewGoal,
   onOpenGoal,
+  onRenameGoal,
+  onDeleteGoal,
   onOpenTab,
+  onPreviewTab,
   onToast,
 }: FloatingResourceExplorerProps) {
   const {
@@ -405,14 +418,47 @@ export default function FloatingResourceExplorer({
     return out
   }, [nodes])
   const statics = currentGoalId ? (store.resources?.[currentGoalId] ?? []) : []
+  /** 目标行右键菜单与就地重命名：菜单只存坐标与目标 id，改名在行内完成 */
+  const [goalMenu, setGoalMenu] = useState<{ x: number; y: number; goalId: string } | null>(null)
+  const [editingGoalId, setEditingGoalId] = useState<string | null>(null)
+  const [goalDraft, setGoalDraft] = useState('')
+
+  useEffect(() => {
+    if (!goalMenu) return
+    const dismiss = () => setGoalMenu(null)
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') dismiss()
+    }
+    window.addEventListener('mousedown', dismiss)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('mousedown', dismiss)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [goalMenu])
+
+  const beginRenameGoal = (goalId: string) => {
+    const goal = store.goals.find((g) => g.id === goalId)
+    if (!goal) return
+    setGoalDraft(goal.title || goal.question || '')
+    setEditingGoalId(goalId)
+    setGoalMenu(null)
+  }
+
+  const commitRenameGoal = () => {
+    if (!editingGoalId) return
+    const next = goalDraft.trim()
+    if (next) onRenameGoal?.(editingGoalId, next)
+    setEditingGoalId(null)
+  }
 
   const openNode = (node: NodeRecord) => {
     const ref = tabRefOf(node)
-    if (ref) onOpenTab(ref)
+    if (ref) (onPreviewTab ?? onOpenTab)(ref)
   }
 
   const openProjectFile = (abs: string, name: string) => {
-    onOpenTab({ kind: 'local', path: abs, title: name })
+    (onPreviewTab ?? onOpenTab)({ kind: 'local', path: abs, title: name })
   }
 
   const openStatic = (rel: string | null, name: string) => {
@@ -421,7 +467,7 @@ export default function FloatingResourceExplorer({
       onToast?.(t('这条静态资源还没有落盘路径'))
       return
     }
-    onOpenTab({ kind: 'local', path: abs, title: name })
+    (onPreviewTab ?? onOpenTab)({ kind: 'local', path: abs, title: name })
   }
 
   if (!open) return null
@@ -540,17 +586,44 @@ export default function FloatingResourceExplorer({
           {store.goals.length === 0 ? (
             <p className="px-2 py-1 text-[11px] text-ink-faint">{t('还没有学习目标')}</p>
           ) : (
-            store.goals.map((goal) => (
-              <RowButton
-                key={goal.id}
-                icon={<Folder size={13} />}
-                iconClass="text-seal/80"
-                label={goalLabel(goal)}
-                hint={t('切换到「{0}」', goalLabel(goal))}
-                active={goal.id === currentGoalId}
-                onClick={() => onOpenGoal(goal.id)}
-              />
-            ))
+            store.goals.map((goal) =>
+              editingGoalId === goal.id ? (
+                <div key={goal.id} className="flex items-center gap-1.5 px-2 py-1">
+                  <Folder size={13} className="shrink-0 text-seal/80" />
+                  <input
+                    autoFocus
+                    value={goalDraft}
+                    onChange={(e) => setGoalDraft(e.target.value)}
+                    onBlur={commitRenameGoal}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault()
+                        commitRenameGoal()
+                      } else if (e.key === 'Escape') {
+                        e.preventDefault()
+                        setEditingGoalId(null)
+                      }
+                    }}
+                    maxLength={120}
+                    className="min-w-0 flex-1 rounded border border-seal/45 bg-transparent px-1.5 py-0.5 text-[12px] text-ink-strong outline-none focus:border-seal"
+                  />
+                </div>
+              ) : (
+                <RowButton
+                  key={goal.id}
+                  icon={<Folder size={13} />}
+                  iconClass="text-seal/80"
+                  label={goalLabel(goal)}
+                  hint={t('切换到「{0}」（右键：重命名 / 删除）', goalLabel(goal))}
+                  active={goal.id === currentGoalId}
+                  onClick={() => onOpenGoal(goal.id)}
+                  onContextMenu={(e) => {
+                    e.preventDefault()
+                    setGoalMenu({ x: e.clientX, y: e.clientY, goalId: goal.id })
+                  }}
+                />
+              ),
+            )
           )}
         </div>
       </section>
@@ -624,6 +697,39 @@ export default function FloatingResourceExplorer({
           )}
         </div>
       </section>
+
+      {goalMenu &&
+        createPortal(
+          <div
+            role="menu"
+            onMouseDown={(e) => e.stopPropagation()}
+            onContextMenu={(e) => e.preventDefault()}
+            style={{ left: Math.min(goalMenu.x, vw - 150), top: Math.min(goalMenu.y, (typeof window === 'undefined' ? 800 : window.innerHeight) - 80) }}
+            className="fixed z-[70] min-w-[132px] rounded-lg border border-line-strong bg-card p-1 shadow-[0_12px_36px_rgba(31,27,23,0.24)]"
+          >
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => beginRenameGoal(goalMenu.goalId)}
+              className="flex w-full items-center rounded-md px-2 py-1.5 text-left text-[12px] text-ink transition hover:bg-line/60"
+            >
+              {t('重命名')}
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                const id = goalMenu.goalId
+                setGoalMenu(null)
+                onDeleteGoal?.(id)
+              }}
+              className="flex w-full items-center rounded-md px-2 py-1.5 text-left text-[12px] text-rose-600 transition hover:bg-rose-500/10 dark:text-rose-400"
+            >
+              {t('删除')}
+            </button>
+          </div>,
+          document.body,
+        )}
     </aside>
   )
 }

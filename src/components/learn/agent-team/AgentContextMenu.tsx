@@ -4,11 +4,12 @@
  * 功能选项：
  * 1. 置顶 / 取消置顶（所有声部一视同仁，没有默认置顶）
  * 2. 打开设置
+ * 3. 删除外部智能体（仅外部 agent 出现，删除动作由上层再做一次确认）
  */
 
 import { useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { Pin, PinOff, Settings2 } from 'lucide-react'
+import { Pin, PinOff, Settings2, Trash2 } from 'lucide-react'
 import { useClampToViewport, useDismissOn } from '../../../lib/useDismiss'
 import { t } from '../../../i18n'
 import type { AgentTeamMode } from './conversationList'
@@ -23,6 +24,9 @@ export interface AgentContextMenuProps {
   isLocked: boolean
   onTogglePin: (agentId: AgentTeamMode) => void
   onOpenSettings?: (agentId: AgentTeamMode) => void
+  /** 仅外部智能体：删除入口（真正的二次确认由外层弹窗负责） */
+  canDelete?: boolean
+  onDelete?: (agentId: AgentTeamMode) => void
   onClose: () => void
 }
 
@@ -32,6 +36,8 @@ export function AgentContextMenu({
   isLocked,
   onTogglePin,
   onOpenSettings,
+  canDelete = false,
+  onDelete,
   onClose,
 }: AgentContextMenuProps) {
   const ref = useRef<HTMLDivElement | null>(null)
@@ -114,6 +120,26 @@ export function AgentContextMenu({
               <Settings2 size={13} className="text-ink-soft" />
             </span>
             <span className="flex-1">{t('打开设置')}</span>
+          </button>
+        </>
+      )}
+      {/* 删除外部智能体：只在外部 agent 的菜单里出现 */}
+      {canDelete && onDelete && (
+        <>
+          <span aria-hidden="true" className="my-1 block h-px bg-line/60" />
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              onDelete(menu.agentId)
+              onClose()
+            }}
+            className={ROW + ' text-warn hover:bg-warn/10 hover:text-warn'}
+          >
+            <span className={ICON}>
+              <Trash2 size={13} className="text-warn" />
+            </span>
+            <span className="flex-1">{t('删除外部智能体')}</span>
           </button>
         </>
       )}

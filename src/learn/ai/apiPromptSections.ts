@@ -1,5 +1,5 @@
 /**
- * 一位 role 的 **api 提示词**：role 层只有固定执行基座（tmp / web / work / chat / agent / delivery
+ * 一位 role 的 **api 提示词**：role 层只有固定执行基座（node / memory / tmp / web / work / chat / agent / delivery / workflow
  * + see / ask / fetch / compact），
  * 另附一段 work 能力摘要（按 WORK_API_PLANES 派生，只用于判断该派什么活）。
  *
@@ -34,7 +34,8 @@ export const ROLE_TOOL_CAPABILITIES_GUIDE = [
   '- **`api.delivery`（交付登记）**：`submit({ files?, sources? })`',
   '- **`api.web`（联网）**：`fetch(url | { url })`（抓网页转 Markdown）；`search({ query, count?, need_content? } | query, opts?)`（联网搜索）',
   '- **`api.agent`（名录）**：`list()`（列已注册智能体）',
-  '- **`api.workflow`（只读工作流）**：`list()` / `get(id)`（只看本 agent 注册的参数与 todo 模板，不能执行；带 `default` 的参数可省略；命中且任务可整段委派时，用 `api.work.send({ workflow })` 派给 work）',
+  '- **`api.workflow`（只读工作流）**：`list()` / `get(id)`（只看当前 Agent 实体认领的参数与 todo 模板，不能执行；带 `default` 的参数可省略；命中且任务可整段委派时，用 `api.work.send({ workflow })` 派给 work）',
+  '- **`api.memory`（本 Agent 的记忆）**：`list({ type? })` / `context({ scope? })` / `get(uuid)` / `create({ type, title, keys?, content })` / `update(uuid, patch)` / `delete(uuid, { confirm? })`；type 只有 work（本目标）与 long（跨目标）；记忆不会自动进上下文，需要时主动读',
   '- **`api.node`（数据树，**本会话只读**）**：`list()`（看当前目标的结构）/ `get(id | path)`（读节点与内容）；创建 / 修改 / 删除节点不对 role 开放，需要改树就派给 work',
   '- **`api.work`（工作会话）**：`list()` / `status(id)` / `create({ name? })` / `send({ id, text?, messageId?, workflow? })` / `stop(id)` / `kill(id)`；id 才是寻址键，name 只用于显示',
   '- **`api.chat`（通道对话）**：`send({ channel, to?, cc?, mention?, text, title?, messageId?, deliveryFrom?, attachments?, extra?, silent? })`',
@@ -59,6 +60,15 @@ export function workApiPromptPartsFor(role: AgentProfileId): ApiPromptParts {
   const tailText = tail.join('\n\n')
   if (doc.variable) return { fixed: doc.fixed, variable: doc.variable + (tailText ? '\n\n' + tailText : '') }
   return { fixed: tailText ? doc.fixed + '\n\n' + tailText : doc.fixed, variable: '' }
+}
+
+/**
+ * 所有 Agent 共用的 work 执行基座：只包含 WORK_FIXED_PLANE 的固有 API。
+ * 外部智能体不继承任何 role 的领域组，额外能力全部来自 profile 的外部配置。
+ */
+export function sharedWorkApiPrompt(): string {
+  const keys = new Set<string>([...WORK_FIXED_PLANE.groups, ...WORK_FIXED_PLANE.topLevel, 'core'])
+  return renderSplitApiDocumentation(keys, WORK_FIXED_PLANE, { variableConcise: true }).fixed
 }
 
 /**
@@ -94,7 +104,7 @@ export function workDelegationSectionFor(role: AgentProfileId): string {
     '',
     '方法由 work 用 `api.<组>.__help()` 现查；你只判断该不该派、派给哪个 work。',
     '',
-    '**这些领域 api 不在 role 的沙箱里**：role 只有 `tmp / web / work / chat / agent / delivery` + `node.list / node.get`（只读）+ 顶层 `see / fetch / ask / compact` + `help`；固定联网走 `api.web.*` / `api.fetch`，其他领域**直接调用领域方法会被判「没有这个 api」**，只能 `api.work.create` / `api.work.send` 派，不能直接调。work 再用 `api.host.send` 交回。',
+    '**这些领域 api 不在 role 的沙箱里**：role 只有 `node.list / node.get`（只读）、`memory / tmp / web / work / chat / agent / delivery / workflow` + 顶层 `see / fetch / ask / compact` + `help`；固定联网走 `api.web.*` / `api.fetch`，其他领域**直接调用领域方法会被判「没有这个 api」**，只能 `api.work.create` / `api.work.send` 派，不能直接调。work 再用 `api.host.send` 交回。',
   ]
     .filter((part) => part !== '')
     .join('\n')

@@ -168,11 +168,6 @@ export function MigrationPanel({ onToast }: Props) {
             <Database size={16} className="text-seal" />
             <h2 className="text-[14px] font-semibold text-ink-strong">{t('数据迁移')}</h2>
           </div>
-          <p className="mt-1 text-[11.5px] text-ink-soft">
-            {t(
-              '按序号推进的数据迁移中心：数据结构每变一次加一个序号，与应用版本号无关，发版不涨序号。',
-            )}
-          </p>
         </div>
         <div className="flex items-center gap-2">
           <button

@@ -47,8 +47,6 @@ export interface PlusMenuArgs {
   onCompact: () => void
   /** 更多 → 超级导师设置：打开超级导师自己的设置页签（与全局设置不是同一个） */
   onOpenAgentSettings: () => void
-  /** 自由聊天（固定页签）：一级菜单只留 新建对话/对话历史/文件 三件 */
-  free?: boolean
   /** 更多 → 文件：走系统对话框挑附件（由 useComposer 提供） */
   onAttach: () => void
 }
@@ -98,7 +96,6 @@ export function usePlusMenu({
   onDeleteConversation,
   onCompact,
   onOpenAgentSettings,
-  free,
   onAttach,
 }: PlusMenuArgs): PlusMenuApi {
   /** 现在停在哪一级：null = 一级；二级只有「对话历史」一项 */
@@ -170,12 +167,8 @@ export function usePlusMenu({
   ]
 
   /**
-   * 自由聊天（固定页签）的一级菜单：只有「新建对话 / 对话历史 / 文件」三件——
-   * 其余的项都是导师域的动作（压缩、设置），纯聊天没有它们。
+   * 一层里的一项：带 sub 的往下一层走（右边一个箭头），其余的点一下就执行
    */
-  const FREE_MENU: MenuItem[] = COMPOSER_MENU.filter((m) => m.key === 'new-chat' || m.key === 'history' || m.key === 'attach')
-
-  /** 一层里的一项：带 sub 的往下一层走（右边一个箭头），其余的点一下就执行 */
   const menuItem = (item: MenuItem) => (
     <button
       key={item.key}
@@ -333,11 +326,11 @@ export function usePlusMenu({
   /** 一层的内容。抽成函数是因为过渡期间要同时渲染"新来的"与"正走的"两层 */
   const renderMenuPanel = (sub: MenuSub) => {
     if (sub === 'history') return conversationRows
-    const items = free ? FREE_MENU : COMPOSER_MENU
+    const items = COMPOSER_MENU
     return (
       <div className="space-y-0.5">
         {items.map((item) => {
-          const isDivider = !free && (item.key === 'attach' || item.key === 'settings')
+          const isDivider = item.key === 'attach' || item.key === 'settings'
           return (
             <div key={item.key}>
               {isDivider && <span aria-hidden="true" className="mx-2 my-1 block h-px bg-line/60" />}

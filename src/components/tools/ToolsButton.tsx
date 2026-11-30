@@ -60,7 +60,7 @@ export default function ToolsButton({ onScreenshot, schedule }: ToolsButtonProps
         {...buttonProps}
         aria-expanded={open || Boolean(ringing)}
         className={
-          'group relative flex h-8 items-center gap-1.5 rounded-lg border-0 bg-transparent px-2 text-[12px] font-medium transition-all duration-150 ' +
+          'group relative flex h-7 items-center gap-1.5 rounded-md border-0 bg-transparent px-1.5 text-[12px] font-medium transition-all duration-150 ' +
           (ringing ? 'text-seal font-semibold' : open ? 'text-ink' : 'text-ink-soft hover:text-ink')
         }
       >

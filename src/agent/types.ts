@@ -501,6 +501,11 @@ export interface Conversation {
    * 已退役的判卷官 grader 载入时映射到命题官，见 agentProfile 的 LEGACY_VOICE_ALIAS）。
    */
   voice?: AgentVoice
+  /**
+   * 精确到 Agent 实体的 id：外部智能体复用基座 voice（tutor），但会话仍按自己的实体隔离。
+   * 缺省 = 与 voice 同值（内置 role 的会话不写这个字段）。
+   */
+  agentId?: string
   messages: ConversationMessage[]
   createdAt: number
   updatedAt: number

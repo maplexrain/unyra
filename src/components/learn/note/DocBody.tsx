@@ -142,9 +142,9 @@ export const DocBody = memo(function DocBody({
         滚出去的内容淡进「本来就在它背后的那一层」，与底色无关。
       */}
       <div className="flex min-h-0 flex-1 flex-col" style={{ maskImage: mask, WebkitMaskImage: mask }}>
-        <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+        <div ref={scrollRef} className="doc-reader-scroll min-h-0 flex-1 overflow-y-auto overflow-x-auto">
           {/* 左侧留白给得多一点：标题定位栏就在旁边，正文（以及跳转高亮的底色）不贴过去 */}
-          <div className="doc-measure relative flex min-h-full flex-col pt-2.5 pl-[32px] pr-[22px]">
+          <div className="doc-measure doc-reader relative flex min-h-full flex-col pt-2.5 pl-[32px] pr-[22px]">
             <ZenResizeHandles />
             {/* 教学文档尚未生成或正在生成时的美观静态占位 */}
             {kind === 'teaching' && !content.trim() && (

@@ -22,6 +22,14 @@ export type { CreateExamPayload, ExamToolDeps, ExamAction } from './types/exam'
 /* ---------- 总装配 ---------- */
 export type { SandboxOptions } from './types/options'
 export type { AgentListOps } from './types/agent'
+export type {
+  AgentAdminOps,
+  AgentAdminSummary,
+  AgentAdminDetail,
+  AgentAdminCreateInput,
+  AgentAdminUpdateInput,
+  AgentAdminResult,
+} from './api/agentAdmin'
 
 /* ---------- permission：路径放行 ---------- */
 export type { PermissionRequestPayload, PermissionOps } from './types/permission'

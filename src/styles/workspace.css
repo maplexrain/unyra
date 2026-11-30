@@ -23,6 +23,27 @@
 /* ---------- 页签栏与源码视图 ---------- */
 
 /*
+ * 当前页签顶部的高亮条：整条栏只有这一个元素（见 tabbar/useActiveTabGlider）。
+ * left / top / width 由 JS 按目标页签实时写入——切页签时横滑并补间宽度，
+ * 横向滚动时即时贴合、不做补间，所以只有 left/width 需要过渡。
+ */
+.moji-tab-glider {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 0;
+  height: 2px;
+  z-index: 20;
+  pointer-events: none;
+  opacity: 0;
+  background: color-mix(in oklab, var(--color-seal) 85%, transparent);
+  transition:
+    left 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: left, width;
+}
+
+/*
  * 页签条横向溢出时的滚动：三五个页签之后就一定会溢出，
  * 但那条滚动条只有 4px、又压在页签下沿上，看着像页签自己长了条毛边。
  * 藏起来——激活的页签会自己滚到中间（见 TabBar 的居中滚动），
@@ -240,6 +261,62 @@
 }
 
 /*
+ * 聊天副栏的进出场：整块从右侧平移，宽度固定。
+ *
+ * 上一版同时动画 width 与 transform，进场第一帧宽度是 0，translateX(100%) 等于 0px，
+ * 看起来只剩「布局撑开」而不是滑动；现在 width 不参与动画，面板从它自己的完整宽度外
+ * 滑进来，平移一眼可见。进出场都收在 200ms。
+ */
+@keyframes moji-chat-side-in {
+  from {
+    opacity: 0.35;
+    transform: translateX(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes moji-chat-side-out {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0.25;
+    transform: translateX(100%);
+  }
+}
+
+.moji-chat-side-in {
+  animation: moji-chat-side-in 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.moji-chat-side-out {
+  animation: moji-chat-side-out 200ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .moji-chat-side-in,
+  .moji-chat-side-out {
+    animation: none;
+  }
+}
+
+/*
+ * 聊天正文列：消息列表与输入框共用同一列宽，避免两处各自写一个 max-width
+ * 之后慢慢漂开。800px 是内容列（含左右各 16px 内边距），输入卡片因此与
+ * 消息正文的左右边缘对齐。
+ */
+.moji-chat-column {
+  width: 100%;
+  max-width: 800px;
+  margin-inline: auto;
+  padding-inline: 1rem;
+}
+
+/*
  * 空白页签**未被选中**时的提醒（见 TabBar 的 idleBlank）：
  * 一圈印章红的描边与极淡的底色缓慢呼吸，配着图标一起明暗——「这里还开着一个
  * 什么都没打开的页签」，不处理就一直轻轻亮着。
@@ -294,35 +371,47 @@
 }
 
 /*
- * 激活页签的**反向圆角**（仿浏览器页签，agent 栏与文档区共用）：两块 7px 的小方块
- * 贴在激活页签底部两角的**外侧**，径向渐变把靠外的四分之一圆抠成透明——页签的底色
- * 于是「弯」进了面板的顶边，与盖住下边框（各自 TabBar/AgentTabStrip 那条线）一起
- * 构成「从正文里长出来」。
- *
- * 两个坐标细节缺一不可：
- * - 偏移是相对**内边距盒**的，页签自己有 1px 描边——写 -8px（描边 1px + 方块 7px）
- *   才贴在描边外侧；写 -7px 色块会压进描边里，页签底部两段边框就像被咬掉了一块。
- * - 方块伸出页签两侧，而页签条是横向滚动容器（overflow-x:auto 会连纵向一起裁）——
- *   所以页签条自身必须留出横向内边距（px-2，见 TabBar / AgentTabStrip），让第一枚、
- *   最后一枚页签的方块落在滚动口之内，否则贴边的反向圆角会被裁掉半截。
- * 色值必须与页签自己的 bg-card 同源（--color-card），不然两截会对不上。
+ * 活动页签（预览页签）：标题斜体、亮度压低一档。
+ * 用户还没「认领」这份文档，先给一个比普通页签弱一级的视觉身份；
+ * 双击标题或在文档里操作过之后由上层清掉 activity，样式自动还原。
  */
-.moji-tab-flare::before,
-.moji-tab-flare::after {
-  content: '';
-  position: absolute;
-  bottom: 0;
-  width: 7px;
-  height: 7px;
-  pointer-events: none;
+.moji-tab-activity {
+  font-style: italic;
+  color: color-mix(in oklab, var(--color-ink) 58%, var(--color-paper));
 }
-.moji-tab-flare::before {
-  left: -8px;
-  background: radial-gradient(circle 7px at 0 100%, transparent 0 6.5px, var(--color-card) 7px);
+.moji-tab-activity[aria-selected='true'] {
+  color: color-mix(in oklab, var(--color-ink) 66%, var(--color-paper));
 }
-.moji-tab-flare::after {
-  right: -8px;
-  background: radial-gradient(circle 7px at 100% 100%, transparent 0 6.5px, var(--color-card) 7px);
+
+/*
+ * 顶栏中段是页签栏的容器，但页签栏本身按内容宽度排布：
+ * 少页签时不把中段撑满，多页签时最多吃满可用宽度，再由页签条自己横向滚动。
+ * 中段仍保留 flex:1，右侧账号与窗口按钮的位置不跟着页签数量跳。
+ */
+.topbar-tabs > * {
+  width: fit-content;
+  max-width: 100%;
+  min-width: 0;
+  height: 100%;
+}
+
+/*
+ * 顶栏是「悬空的一条」，不参与容器分隔：
+ * 不加背景、不加底边，页签自身也不带边框。
+ * 用 !important 是为了压掉 TabBar 根节点与页签条里任何残留的状态边框
+ * （拖拽 / 激活 / 关系色此前各自带过 border-line，容易在顶栏底部露成一条亮线）。
+ */
+.app-drag.no-print {
+  border: 0 !important;
+}
+.topbar-tabs,
+.topbar-tabs > * {
+  border: 0 !important;
+  background: transparent !important;
+}
+.topbar-tabs .moji-tab,
+.topbar-tabs .moji-tab-strip {
+  border: 0 !important;
 }
 
 /*
@@ -576,3 +665,27 @@
     box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-seal) 60%, transparent);
   }
 }
+
+/*
+ * 设置页扁平化：设置本来就该像一张表 / 一份清单，而不是一叠卡片。
+ * 只拆「容器卡」（section 与圆角 + 边框 + 卡片底色的 div），
+ * 可点击的主题 / 壁纸缩略卡（带 group 类）保留自己的选中边框与缩放。
+ */
+.settings-flat section,
+.settings-flat div[class*='rounded-xl'][class*='border'][class*='bg-card']:not([class*='group']),
+.settings-flat div[class*='rounded-2xl'][class*='border'][class*='bg-card']:not([class*='group']),
+.settings-flat div[class*='rounded-lg'][class*='border'][class*='bg-card']:not([class*='group']) {
+  border-width: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* 标题下面紧跟的那行解释性小字：设置页只留标题，正文让控件自己说话 */
+.settings-flat h1 + p,
+.settings-flat h2 + p,
+.settings-flat h3 + p,
+.settings-flat h4 + p {
+  display: none;
+}
+

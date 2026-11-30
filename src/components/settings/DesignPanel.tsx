@@ -448,6 +448,23 @@ export function DesignPanel({ onToast, onOpenFile }: Props) {
                         </dd>
                       </div>
                     )}
+                    {((selected.doc?.markdown?.length ?? 0) > 0 || (selected.doc?.math?.length ?? 0) > 0) && (
+                      <div className="pt-1">
+                        <dt className="text-ink-faint">{t('文字解析')}</dt>
+                        <dd className="mt-1 flex flex-wrap gap-1">
+                          {(selected.doc?.markdown ?? []).map((field) => (
+                            <span key={'md:' + field} className="rounded bg-seal/10 px-1.5 py-0.5 font-mono text-[10px] text-seal" title={t('按 Markdown 解析')}>
+                              MD:{field}
+                            </span>
+                          ))}
+                          {(selected.doc?.math ?? []).map((field) => (
+                            <span key={'math:' + field} className="rounded bg-ok/10 px-1.5 py-0.5 font-mono text-[10px] text-ok" title={t('按 LaTeX 公式解析')}>
+                              TeX:{field}
+                            </span>
+                          ))}
+                        </dd>
+                      </div>
+                    )}
                     {selected.component?.defaultProps && (
                       <div className="pt-1">
                         <dt className="text-ink-faint">{t('默认属性')}</dt>
