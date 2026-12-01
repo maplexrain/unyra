@@ -1,0 +1,70 @@
+/**
+ * 插件配置页：页签里的一块完全由插件自己控制的 React 区域。
+ *
+ * 宿主只做三件事：按 pluginId 找到插件注册的 component、给它一个可滚动容器、
+ * 用错误边界兜住插件渲染异常（坏插件不该把整个工作区白屏）。
+ */
+import { Component, useSyncExternalStore, type ReactNode } from 'react'
+import { Puzzle, TriangleAlert } from 'lucide-react'
+import { pluginById, pluginPageOf, pluginRevision, subscribePlugins } from '../../lib/plugins'
+import { t } from '../../i18n'
+
+function usePluginRevision(): number {
+  return useSyncExternalStore(subscribePlugins, pluginRevision, pluginRevision)
+}
+
+class PluginPageBoundary extends Component<{ children: ReactNode }, { error: string }> {
+  state = { error: '' }
+
+  componentDidCatch(err: unknown): void {
+    const message = err instanceof Error ? err.message : String(err)
+    console.error('[plugin page] render failed:', err)
+    this.setState({ error: message })
+  }
+
+  render(): ReactNode {
+    if (this.state.error) {
+      return (
+        <div className="m-6 flex items-start gap-2 rounded-xl border border-seal/30 bg-seal/5 p-4 text-[12px] leading-relaxed text-seal-deep">
+          <TriangleAlert size={16} className="mt-0.5 shrink-0" />
+          <div>
+            <div className="font-medium">{t('插件配置页渲染失败')}</div>
+            <div className="mt-1 font-mono text-[11px] text-ink-soft">{this.state.error}</div>
+          </div>
+        </div>
+      )
+    }
+    return this.props.children
+  }
+}
+
+export function PluginPage({ pluginId, pageId }: { pluginId: string; pageId?: string }) {
+  usePluginRevision()
+  const plugin = pluginById(pluginId)
+  const page = pluginPageOf(pluginId, pageId)
+  if (!page) {
+    return (
+      <div className="flex h-full min-h-0 flex-1 items-center justify-center p-8">
+        <div className="max-w-[420px] text-center">
+          <Puzzle size={26} className="mx-auto text-ink-faint" />
+          <div className="mt-3 text-[14px] font-medium text-ink-strong">
+            {plugin ? plugin.name : t('插件不存在或已删除')}
+          </div>
+          <p className="mt-1.5 text-[12px] leading-relaxed text-ink-faint">
+            {plugin && !plugin.active
+              ? plugin.error || t('插件没有装载成功，先到「设置 → 插件」里修正入口或重新启用。')
+              : t('这个插件没有注册配置页。')}
+          </p>
+        </div>
+      </div>
+    )
+  }
+  const Page = page.component
+  return (
+    <div className="flex h-full min-h-0 flex-1 flex-col overflow-y-auto">
+      <PluginPageBoundary key={pluginId + ':' + (pageId ?? '')}>
+        <Page />
+      </PluginPageBoundary>
+    </div>
+  )
+}
