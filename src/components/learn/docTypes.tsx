@@ -20,9 +20,9 @@ export type DocKindKey =
   | 'ws'
   | 'web'
   | 'video'
-  | 'pluginDoc'
   | 'sponsors'
   | 'settings'
+  | 'pluginPage'
   | 'user'
   | 'terminal'
   | 'usage'
@@ -45,9 +45,9 @@ const DOC_TYPE_COLOR: Record<DocKindKey, string> = {
   ws: '#7c8f4f', // 橄榄：工作区（项目）内部文件——与外部文件的灰明确分开
   web: '#2aa1b8', // 青：网页（内置浏览器）
   video: '#5d6ac4', // 靛蓝：视频学习（实验）——介于网页的青与超级文档的紫之间，谁也不撞
-  pluginDoc: '#8a6d3b', // 土金：插件开发文档——参考手册的气质，与正文的黑白区分开
   sponsors: '#e11d48', // 玫瑰红：赞助者名单与致谢
   settings: '#7c8698', // 蓝灰：系统页（设置）——与哪一类学习内容都不同族
+  pluginPage: '#8b5cf6', // 紫罗兰：插件自己控制的配置页，与系统设置区分开
   user: '#d97706', // 琥珀橙：用户中心页
   terminal: '#10b981', // 翡翠绿：终端控制台（命令行环境经典绿）
   usage: '#7c8698', // 蓝灰：系统页（用量统计），与设置同族同色、图标不同
@@ -117,12 +117,12 @@ export function DocTypeIcon({ kind, size = 11 }: { kind: DocKindKey; size?: numb
       <Globe size={size} />
     ) : kind === 'video' ? (
       <MonitorPlay size={size} />
-    ) : kind === 'pluginDoc' ? (
-      <Puzzle size={size} />
     ) : kind === 'sponsors' ? (
       <Heart size={size} />
     ) : kind === 'settings' ? (
       <Settings2 size={size} />
+    ) : kind === 'pluginPage' ? (
+      <Puzzle size={size} />
     ) : kind === 'user' ? (
       <UserRound size={size} />
     ) : kind === 'terminal' ? (

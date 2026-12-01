@@ -2,6 +2,71 @@ import type { FunctionPlotOptions } from 'function-plot'
 import { t } from '../i18n'
 import { renderInline } from './markdown'
 import { normalizePlotData } from './plotExpr'
+import type { FenceRenderContext } from './fenceContext'
+
+/** 函数图像围栏的语言标记：```plot + 一段 JSON */
+export const PLOT_LANG = 'plot'
+
+/**
+ * 绘图表达式最终会被编成 JS 执行（function-plot 底层是 math-codegen 的 new Function），
+ * 所以这里拦一道：表达式只需要数学符号，出现浏览器/模块对象一律拒绝、退回源码展示。
+ * 属于 best-effort 防护，不追求完备。
+ */
+const PLOT_FORBIDDEN =
+  /\b(?:window|document|globalThis|localStorage|sessionStorage|indexedDB|fetch|XMLHttpRequest|WebSocket|Worker|navigator|cookie|postMessage|require|eval|Function|constructor|prototype|process|import)\b|=>/
+
+function plotFallback(message: string, source: string, ctx: FenceRenderContext): string {
+  return (
+    `<div class="moji-plot moji-plot-error">` +
+    `<div class="moji-plot-msg">${ctx.escape(message)}</div>` +
+    `<pre><code>${ctx.escape(source.trim())}</code></pre>` +
+    `</div>`
+  )
+}
+
+/**
+ * 占位期就把这张图的高度占住。
+ *
+ * 为什么必须占住：图是**稍后**才画的（浏览器空闲了再动态加载绘图库），
+ * 而一张图画完会插进一段高约「宽度 × 0.62」的 svg（最宽 720 → 446px）。
+ * 不预留的话，正文会在图补上来的那一刻整体长高几百像素——大纲跳转正是这么失灵的：
+ * 算目标位置时下面的图还没有高度，人刚跳到地方，图又把它顶了下去，
+ * 表现就是「点一次没反应、要点好几次」（点几次之后图都画完了，才对得上）。
+ * 预留之后高度从一开始就是最终的：图是「填进一个已经占好的坑」，正文一个字都不动。
+ *
+ * 两种取值：写死了 height 就按它留（画出来就是这么多像素）；否则按绘制的比例留。
+ * 画完/画失败时由 hydratePlots 把这一行换成真实高度（结果不变，但不再是估算）。
+ */
+function plotReserve(raw: string): string {
+  try {
+    const opts = JSON.parse(raw) as { height?: unknown }
+    const h = typeof opts.height === 'number' && Number.isFinite(opts.height) && opts.height > 0 ? Math.round(opts.height) : 0
+    return h ? `min-height:${h}px` : 'aspect-ratio:1/0.62'
+  } catch {
+    // JSON 都读不出来（hydratePlots 会给出错误卡片）：不留高度，让错误信息自己撑开
+    return ''
+  }
+}
+
+/**
+ * plot 围栏 → 占位容器。真正的图像在 DOM 提交后由 hydratePlots 挂载
+ * （renderNote 是同步纯函数，产不出图；绘图库按需动态加载）。
+ *
+ * 也供 `component` 围栏里的 `<Plot>` 内置组件复用：两者只是入口不同，
+ * 产物与水合路径完全一致。
+ */
+export function plotBlock(source: string, ctx: FenceRenderContext): string {
+  const raw = source.trim()
+  if (!raw) return plotFallback(t('函数图像内容为空'), source, ctx)
+  if (PLOT_FORBIDDEN.test(raw)) return plotFallback(t('函数图像表达式含有不被允许的内容'), source, ctx)
+  // 用 encodeURIComponent 编码后放进属性，避免 JSON 里的引号/换行与 HTML 转义互相干扰
+  return (
+    `<div class="moji-plot" data-plot="${ctx.attr(raw)}">` +
+    `<div class="moji-plot-stage" style="${plotReserve(raw)}"></div>` +
+    `<div class="moji-plot-hint">${t('正在绘制函数图像…')}</div>` +
+    `</div>`
+  )
+}
 
 /**
  * 函数图像渲染。
@@ -406,8 +471,8 @@ function fail(el: HTMLElement, stage: HTMLElement, message: string, source: stri
  * 交给教学 Agent 的语法说明（写进系统提示词，与上面的实现保持同步）。
  *
  * 系统提示词里只保留**每次写图像都要用**的基本结构与开方规矩；data 各形态的完整写法
- * （参数曲线、极坐标、散点、向量、隐函数）搬进了提示词模块 plot-forms
- * （learn/ai/promptModules，模型第一次写出 plot 围栏时注入）。
+ * （参数曲线、极坐标、散点、向量、隐函数）在设计资源组件 `Plot` 的签名里，
+ * 需要时用 `api.design.component.get({ tag: 'Plot' })` 查询。
  *
  * 关于 graphType：function-plot 的采样器由 graphType 决定，默认 graphType 是
  * interval，只支持 linear / implicit。points、parametric、polar 必须显式换成
@@ -417,4 +482,4 @@ function fail(el: HTMLElement, stage: HTMLElement, message: string, source: stri
 export const PLOT_SYNTAX_GUIDE = `函数图像：用三个反引号 + plot 包一段 JSON 插入可交互图像（如 \`\`\`plot { "data": [{ "fn": "x^2" }] } \`\`\`）。
 - 支持 title, xAxis, yAxis, data, annotations；支持 LaTeX 公式。
 - **xAxis / yAxis 是设置对象，不是变量名**：想控制显示范围就写 { "xAxis": { "domain": [-5, 5] } }；写成 "xAxis": "x" 会直接报错。函数变量固定用 x（参数方程用 t，极坐标用 theta），不需要声明。
-- 表达式写明乘号 (*)，开方写 sqrt(x) 或 nthRoot(x, 3)，避免分数指数。极坐标/参数方程等高级形态写出图像时由 \`plot-forms\` 自动注入。`
+- 表达式写明乘号 (*)，开方写 sqrt(x) 或 nthRoot(x, 3)，避免分数指数。极坐标/参数方程等高级形态的写法用 \`api.design.component.get({ tag: 'Plot' })\` 查询。`

@@ -1,7 +1,7 @@
 /**
  * Mermaid 图表渲染。
  *
- * marked 把 ```mermaid 围栏渲染成占位容器（见 lib/builtinPlugins.ts），
+ * marked 把 ```mermaid 围栏渲染成占位容器（见 lib/documentFences.ts），
  * 这里在 DOM 提交后把容器变成真正的 SVG 图表。分两步的原因：
  * - renderNote 是同步纯函数，只产出 HTML 字符串，产不出图；
  * - 绘图库（mermaid 解包 ~2MB）按需动态加载，
@@ -9,7 +9,7 @@
  */
 import { t } from '../i18n'
 import { openMermaidModal } from './mermaidModal'
-import type { PluginRenderContext } from './renderPlugins'
+import type { FenceRenderContext } from './fenceContext'
 
 export const MERMAID_LANG = 'mermaid'
 
@@ -51,7 +51,7 @@ export function loadMermaid(): Promise<MermaidApi | null> {
   return pending
 }
 
-export function mermaidFallback(message: string, source: string, ctx: PluginRenderContext): string {
+export function mermaidFallback(message: string, source: string, ctx: FenceRenderContext): string {
   return (
     `<div class="moji-mermaid moji-mermaid-error">` +
     `<div class="moji-mermaid-msg">${ctx.escape(message)}</div>` +
@@ -60,7 +60,7 @@ export function mermaidFallback(message: string, source: string, ctx: PluginRend
   )
 }
 
-export function mermaidBlock(source: string, ctx: PluginRenderContext): string {
+export function mermaidBlock(source: string, ctx: FenceRenderContext): string {
   const raw = source.trim()
   if (!raw) return mermaidFallback(t('图表内容为空'), source, ctx)
   return (

@@ -14,66 +14,58 @@ import type { AgentVoice } from '../../agent/agentProfile'
 import { getAgentPromptSections, joinPromptSections } from './promptSections'
 import { buildTeacherSystem } from './teacherSystem'
 
-interface VoiceSystemOpts {
-  /** 学习者附加的自定义系统提示词（启用时追加在末尾，与导师同一条纪律） */
-  extraSystemPrompt?: string
-}
-
-function buildVoice(voice: AgentVoice, opts: VoiceSystemOpts): string {
-  return joinPromptSections(getAgentPromptSections(voice, opts))
+function buildVoice(voice: AgentVoice): string {
+  return joinPromptSections(getAgentPromptSections(voice))
 }
 
 /** 调度员（dispatcher）：只接需求 / 分派 / 跟踪 / 交付，不亲自执行；外部工作流由分发器按认领关系直派 */
-export function buildDispatcherSystem(opts: VoiceSystemOpts = {}): string {
-  return buildVoice('dispatcher', opts)
+export function buildDispatcherSystem(): string {
+  return buildVoice('dispatcher')
 }
 
 /** 出卷与阅卷角色（examiner）：出卷 / 判分与错题讲解 */
-export function buildExaminerSystem(opts: VoiceSystemOpts = {}): string {
-  return buildVoice('examiner', opts)
+export function buildExaminerSystem(): string {
+  return buildVoice('examiner')
 }
 
 /** 课堂与实验室设计角色（designer）：互动课堂课件 / 超级实验室（课堂设计师） */
-export function buildDesignerSystem(opts: VoiceSystemOpts = {}): string {
-  return buildVoice('designer', opts)
+export function buildDesignerSystem(): string {
+  return buildVoice('designer')
 }
 
 /** 调研角色（researcher）：联网调研 / 内置浏览器实操（为团队其他声部提供网络消息的调研） */
-export function buildResearcherSystem(opts: VoiceSystemOpts = {}): string {
-  return buildVoice('researcher', opts)
+export function buildResearcherSystem(): string {
+  return buildVoice('researcher')
 }
 
 /** 内容修复角色（fixer）：修复问题（目前仅解析失败的函数图像语法，用户主动触发） */
-export function buildFixerSystem(opts: VoiceSystemOpts = {}): string {
-  return buildVoice('fixer', opts)
+export function buildFixerSystem(): string {
+  return buildVoice('fixer')
 }
 
 /** 造物角色（nvwa）：按用户指令创建 / 修改 / 删除外部智能体 */
-export function buildNvwaSystem(opts: VoiceSystemOpts = {}): string {
-  return buildVoice('nvwa', opts)
+export function buildNvwaSystem(): string {
+  return buildVoice('nvwa')
 }
 
 /* ---------- 按声部的统一入口 ---------- */
 
 /** 一位声部新对话将收到的系统提示词（导师走 buildTeacherSystem，承接声部在这里） */
-export function buildVoiceSystem(
-  voice: AgentVoice,
-  opts: { extraSystemPrompt?: string } = {},
-): string {
+export function buildVoiceSystem(voice: AgentVoice): string {
   switch (voice) {
     case 'tutor':
-      return buildTeacherSystem({ extraSystemPrompt: opts.extraSystemPrompt })
+      return buildTeacherSystem()
     case 'dispatcher':
-      return buildDispatcherSystem(opts)
+      return buildDispatcherSystem()
     case 'examiner':
-      return buildExaminerSystem(opts)
+      return buildExaminerSystem()
     case 'designer':
-      return buildDesignerSystem(opts)
+      return buildDesignerSystem()
     case 'researcher':
-      return buildResearcherSystem(opts)
+      return buildResearcherSystem()
     case 'fixer':
-      return buildFixerSystem(opts)
+      return buildFixerSystem()
     case 'nvwa':
-      return buildNvwaSystem(opts)
+      return buildNvwaSystem()
   }
 }

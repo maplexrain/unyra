@@ -1,0 +1,108 @@
+/**
+ * 插件脚手架：模板结构与内置类型声明。
+ *
+ * 模板是「创建插件」按钮写出的唯一来源，所以这里钉住它：多文件结构、
+ * manifest 指向 main.tsx、unyra.d.ts 覆盖 storage / theme 两个新 API，
+ * 并且模板本身能被模块加载器直接跑起来（不是只生成一堆文件）。
+ */
+import * as React from 'react'
+import * as JSXRuntime from 'react/jsx-runtime'
+import { describe, expect, it } from 'vitest'
+import { UNYRA_DTS, scaffoldPluginFiles } from '../shared/pluginScaffold'
+import { runPluginModules } from '../src/lib/pluginModules'
+import { pluginTheme } from '../src/lib/pluginTheme'
+
+describe('插件脚手架', () => {
+  it('生成目录化、多文件的模板', () => {
+    const files = scaffoldPluginFiles('  演示插件  ')
+    const paths = files.map((f) => f.path)
+    expect(paths).toEqual([
+      'manifest.json',
+      'main.tsx',
+      'src/settings.tsx',
+      'src/store.ts',
+      'unyra.d.ts',
+      'tsconfig.json',
+      'package.json',
+      'README.md',
+      'cover.svg',
+      'data.jsonl',
+    ])
+    expect(new Set(paths).size).toBe(paths.length)
+
+    const manifest = JSON.parse(files.find((f) => f.path === 'manifest.json')?.content ?? '{}') as {
+      name?: string
+      version?: string
+      main?: string
+    }
+    expect(manifest.name).toBe('演示插件')
+    expect(manifest.version).toBe('0.1.0')
+    expect(manifest.main).toBe('main.tsx')
+
+    const main = files.find((f) => f.path === 'main.tsx')?.content ?? ''
+    expect(main).toContain("from './src/settings'")
+    expect(main).toContain('registerSettingsPage')
+
+    const store = files.find((f) => f.path === 'src/store.ts')?.content ?? ''
+    expect(store).toContain('unyra.storage.read')
+    expect(store).toContain('unyra.storage.write')
+
+    const settings = files.find((f) => f.path === 'src/settings.tsx')?.content ?? ''
+    expect(settings).toContain('unyra.theme.colors')
+    expect(settings).toContain('unyra.theme.fonts')
+
+    const tsconfig = JSON.parse(files.find((f) => f.path === 'tsconfig.json')?.content ?? '{}') as {
+      compilerOptions?: { jsx?: string; jsxImportSource?: string }
+      include?: string[]
+    }
+    expect(tsconfig.compilerOptions?.jsx).toBe('react-jsx')
+    expect(tsconfig.compilerOptions?.jsxImportSource).toBe('react')
+    expect(tsconfig.include).toContain('**/*.d.ts')
+
+    const pkg = JSON.parse(files.find((f) => f.path === 'package.json')?.content ?? '{}') as {
+      devDependencies?: Record<string, string>
+    }
+    expect(pkg.devDependencies?.['@types/react']).toBeTruthy()
+  })
+
+  it('unyra.d.ts 覆盖 storage / theme 与注册 API', () => {
+    expect(UNYRA_DTS).toContain("declare module 'unyra'")
+    expect(UNYRA_DTS).toContain('readonly storage: PluginStorage')
+    expect(UNYRA_DTS).toContain('readonly theme: PluginTheme')
+    expect(UNYRA_DTS).toContain('registerSettingsPage(page: PluginSettingsPageDef)')
+    expect(UNYRA_DTS).toContain('registerMediaSource(source: PluginMediaSourceDef)')
+    expect(UNYRA_DTS).toContain('export const storage: PluginStorage')
+    expect(UNYRA_DTS).toContain('export const theme: PluginTheme')
+  })
+
+  it('生成的模板能被模块加载器直接执行并注册配置页', () => {
+    const files = scaffoldPluginFiles('演示插件').filter((f) => /\.(ts|tsx|js|jsx)$/.test(f.path) && !f.path.endsWith('.d.ts'))
+    let page: { title: string } | undefined
+    const api = {
+      manifest: { name: '演示插件', version: '0.1.0' },
+      fields: {},
+      storage: { read: async () => [], write: async () => undefined, append: async () => undefined },
+      data: { read: async () => [], append: async () => undefined, replace: async () => undefined },
+      theme: pluginTheme(),
+      asset: (p: string) => 'unyra-plugin://x/assets/' + p,
+      fetch: async () => ({ ok: false, error: 'smoke' }),
+      log: () => undefined,
+      registerSettingsPage: (def: { title: string }) => {
+        page = def
+      },
+      registerMediaSource: () => undefined,
+    }
+    runPluginModules({
+      pluginId: '0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0',
+      entry: 'main.tsx',
+      files,
+      requireExternal: (id) => {
+        if (id === 'unyra') return api
+        if (id === 'react') return React
+        if (id === 'react/jsx-runtime') return JSXRuntime
+        throw new Error('unexpected external ' + id)
+      },
+    })
+    expect(page?.title).toBe('演示插件')
+  })
+})

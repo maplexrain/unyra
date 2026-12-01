@@ -16,7 +16,7 @@ import {
   personaMessage,
   personaOf,
 } from '../src/agent/persona'
-import { DEFAULT_AGENT_SETTINGS, normalizeAgentSettings } from '../src/agent/settings'
+import { normalizeAgentSettings } from '../src/agent/settings'
 import { buildTeacherSystem } from '../src/learn/ai'
 import { toChatHistory } from '../src/learn/useAgent'
 
@@ -110,12 +110,13 @@ describe('不进系统提示词', () => {
   })
 })
 
-describe('设置里那一项', () => {
+describe('旧设置迁移到导师龟的 role 层策略', () => {
   it('默认标准；存过的照读；认不出的退回默认', () => {
-    expect(DEFAULT_AGENT_SETTINGS.persona).toBe('standard')
-    expect(normalizeAgentSettings({}).persona).toBe('standard')
-    expect(normalizeAgentSettings({ persona: 'adhd' }).persona).toBe('adhd')
-    expect(normalizeAgentSettings({ persona: '暴躁导师' }).persona).toBe('standard')
+    const personaOfSettings = (raw: Parameters<typeof normalizeAgentSettings>[0]) =>
+      normalizeAgentSettings(raw).profiles?.tutor?.strategies?.role[0]
+    expect(personaOfSettings({})?.selected).toBe('standard')
+    expect(personaOfSettings({ persona: 'adhd' })?.selected).toBe('adhd')
+    expect(personaOfSettings({ persona: '暴躁导师' })?.selected).toBe('standard')
     // 别的字段照旧各归各位（新增一项不该动到旧的那些）
     expect(normalizeAgentSettings({ compact: { threshold: 0.5 } }).compact.threshold).toBe(0.5)
   })

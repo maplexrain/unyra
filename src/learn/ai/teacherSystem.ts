@@ -13,9 +13,6 @@ import { getAgentPromptSections, joinPromptSections } from './promptSections'
 /**
  * 导师声部的系统提示词。**完全固定**：同样的代码永远产出同样的字节。
  */
-export function buildTeacherSystem(opts: {
-  /** 学习者额外追加的自定义系统提示词（启用时追加在末尾） */
-  extraSystemPrompt?: string
-} = {}): string {
-  return joinPromptSections(getAgentPromptSections('tutor', opts))
+export function buildTeacherSystem(): string {
+  return joinPromptSections(getAgentPromptSections('tutor'))
 }

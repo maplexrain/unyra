@@ -1,8 +1,8 @@
 /**
  * 渲染结果的消毒（DOMPurify）。
  *
- * 单独成一个模块，是因为它有两个调用方：正文渲染（lib/markdown）与插件的 DOM
- * 挂载工具（lib/renderPlugins）。两处必须用**同一份**白名单——插件的产物与正文的
+ * 单独成一个模块，是因为它有两个调用方：正文渲染（lib/markdown）与围栏的 DOM
+ * 挂载工具（lib/documentFences）。两处必须用**同一份**白名单——围栏的产物与正文的
  * 产物最终待在同一个 DOM 里，白名单分家就等于按松的那一份算。
  */
 import DOMPurify from 'dompurify'

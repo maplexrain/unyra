@@ -35,10 +35,10 @@ export function favoriteKey(ref: FavoriteRef): string {
 export function favoriteKeyOfTab(ref: TabRef): string | null {
   if (
     ref.kind === 'video' ||
-    ref.kind === 'pluginDoc' ||
     ref.kind === 'sponsors' ||
     ref.kind === 'vim' ||
     ref.kind === 'settings' ||
+    ref.kind === 'pluginPage' ||
     ref.kind === 'user' ||
     ref.kind === 'terminal' ||
     ref.kind === 'usage' ||
@@ -63,10 +63,10 @@ export function favoriteRefOfTab(ref: TabRef): FavoriteRef | null {
   if (ref.kind === 'web') return ref.url ? { kind: 'web', url: ref.url } : null
   if (
     ref.kind === 'video' ||
-    ref.kind === 'pluginDoc' ||
     ref.kind === 'sponsors' ||
     ref.kind === 'vim' ||
     ref.kind === 'settings' ||
+    ref.kind === 'pluginPage' ||
     ref.kind === 'user' ||
     ref.kind === 'terminal' ||
     ref.kind === 'usage' ||

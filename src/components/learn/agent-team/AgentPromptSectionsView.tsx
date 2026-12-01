@@ -18,10 +18,6 @@ import type { AgentTeamMode } from './conversationList'
 
 interface AgentPromptSectionsViewProps {
   agentId: AgentTeamMode
-  extraSystemPrompt?: string
-  isTutor: boolean
-  personaLabel?: string
-  docFormatLabel?: string
 }
 
 /** 颜色主题配置映射表 */
@@ -86,15 +82,11 @@ const COLOR_STYLES: Record<
 
 export function AgentPromptSectionsView({
   agentId,
-  extraSystemPrompt,
-  isTutor,
-  personaLabel,
-  docFormatLabel,
 }: AgentPromptSectionsViewProps) {
   // 获取结构化切片列表
   const sections = useMemo(
-    () => getAgentPromptSections(agentId, { extraSystemPrompt }),
-    [agentId, extraSystemPrompt],
+    () => getAgentPromptSections(agentId),
+    [agentId],
   )
 
   // 全文文本
@@ -135,22 +127,6 @@ export function AgentPromptSectionsView({
       {/* 顶部配置注记与操作工具栏 */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/60 pb-2 text-[11.5px] text-ink-soft">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          {isTutor && personaLabel && (
-            <span>
-              {t('人格')}: <span className="font-medium text-ink-strong">{personaLabel}</span>
-            </span>
-          )}
-          {isTutor && docFormatLabel && (
-            <span>
-              {t('文档格式')}: <span className="font-medium text-ink-strong">{docFormatLabel}</span>
-            </span>
-          )}
-          <span>
-            {t('追加提示词')}:{' '}
-            <span className="font-medium text-ink-strong">
-              {extraSystemPrompt ? t('已启用') : t('未启用')}
-            </span>
-          </span>
           <span className="text-ink-faint">
             {t('共 {0} 个部分 · {1} 字', sections.length, fullText.length)}
           </span>

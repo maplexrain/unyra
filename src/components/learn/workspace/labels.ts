@@ -56,10 +56,10 @@ export function savedTextOf(store: LearnStore, ref: TabRef): string {
     ref.kind === 'ws' ||
     ref.kind === 'web' ||
     ref.kind === 'video' ||
-    ref.kind === 'pluginDoc' ||
     ref.kind === 'sponsors' ||
     ref.kind === 'vim' ||
     ref.kind === 'settings' ||
+    ref.kind === 'pluginPage' ||
     ref.kind === 'user' ||
     ref.kind === 'terminal' ||
     ref.kind === 'classroom' ||

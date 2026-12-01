@@ -13,10 +13,10 @@ import {
   type QuoteBlockHost,
 } from '../src/lib/quoteBlock'
 import { lineRangeToOffsets } from '../src/lib/docReveal'
-import { encodeAttr, escapeHtml, type PluginRenderContext } from '../src/lib/renderPlugins'
+import { encodeAttr, escapeHtml, type FenceRenderContext } from '../src/lib/fenceContext'
 import type { HighlightToken } from '../src/syntax/SyntaxHighlighter'
 
-const mockCtx: PluginRenderContext = {
+const mockCtx: FenceRenderContext = {
   escape: escapeHtml,
   attr: encodeAttr,
 }

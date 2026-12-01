@@ -24,13 +24,16 @@
  * media-src 放行 media-relay:、data:、blob: 与 http(s)：视频/音频同样是被动媒体资源，
  * 不执行任何脚本；除了经主进程 media-relay:// 中转的带防盗链流之外，用户文档内嵌媒体、
  * 在线视频/音频直链、TTS 语音合成与本地 blob: / data: 媒体流都需要被允许播放。
+ *
+ * unyra-plugin: 是插件 assets/ 的只读协议（见 plugin-assets.ts）：配置页里的封面、
+ * 图标与音视频样例从那里取，所以 img-src / media-src / connect-src 各放行一条。
  */
 export const LOCAL_FILE_CSP =
   "default-src 'self'; " +
   "script-src 'self' 'unsafe-inline' 'unsafe-eval'; " +
   "worker-src 'self' blob:; " +
   "style-src 'self' 'unsafe-inline'; " +
-  "img-src 'self' data: blob: https: http:; " +
-  "media-src 'self' media-relay: data: blob: https: http:; " +
+  "img-src 'self' data: blob: https: http: unyra-plugin:; " +
+  "media-src 'self' media-relay: data: blob: https: http: unyra-plugin:; " +
   "font-src 'self' data:; " +
-  "connect-src 'self' llm-proxy:;"
+  "connect-src 'self' llm-proxy: unyra-plugin:;"

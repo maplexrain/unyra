@@ -8,6 +8,9 @@
 
 export const DEFAULT_MARK_TEMPLATE = '<mark class="moji-quote-mark">{{content}}</mark>'
 
+/** 原文引用围栏语言 */
+export const QUOTE_LANG = 'quote'
+
 export interface QuoteMappingRule {
   startLine: number
   startCol: number

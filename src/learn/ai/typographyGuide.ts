@@ -6,7 +6,7 @@
  */
 export const SHARED_TYPOGRAPHY_GUIDE = [
   '### 1. 排版层级与基础规范',
-  '- **介质分工**：教学文档以**标准 Markdown 为主**（标题、列表、表格、引用、代码块）；每份文档至少包含 **3~4 处结构化视觉组件**（使用 ```component 围栏）；数据/趋势图表一律走 ```plot / ```pisc / ```mermaid 围栏。严禁手写整页 HTML、繁琐内嵌 SVG、原生 HTML 图表或待办勾选框（`<input type="checkbox">`）。仅在少量交互补充（如折叠、按钮）时使用轻量 HTML + Tailwind（正文如 `<p class="text-[0.9em] leading-[1.85] text-ink">`）。',
+  '- **介质分工**：教学文档以**标准 Markdown 为主**（标题、列表、表格、引用、代码块）；每份文档至少包含 **3~4 处结构化视觉组件**（使用 ```component 围栏）。图表、函数图像、AIQA、视频选集、原文引用、PISC 都是组件目录里的内置项，**先查签名再写**，不要凭记忆套领域语法。严禁手写整页 HTML、繁琐内嵌 SVG、原生 HTML 图表或待办勾选框（`<input type="checkbox">`）。仅在少量交互补充（如折叠、按钮）时使用轻量 HTML + Tailwind（正文如 `<p class="text-[0.9em] leading-[1.85] text-ink">`）。',
   '- **LaTeX 兼容性**：仅用 `$...$` 与 `$$...$$`（禁用 `\\(...\\)`、`\\[...\\]`）；仅用核心命令（禁用 `\\usepackage`、`\\newcommand`、`\\label`/`\\ref`）；禁用 Unicode 近似数学字符（写 `\\alpha`、`x^2`、`\\sqrt{2}` 而非 `α`、`x²`、`√2`）；公式内中文放入 `\\text{...}`。脚本拼接用 `String.raw`，若写入回执报「疑似公式损坏」，按提示改写后重发。',
   '',
   '### 2. 结构化组件（```component 围栏）与动态 API',
@@ -25,6 +25,7 @@ export const SHARED_TYPOGRAPHY_GUIDE = [
   '  <div #describe>当分母趋近于 0 时，<strong>不能直接代入求值</strong>，必须先通过因式分解或洛必达法则消去零因子。</div>',
   '</Notice>',
   '```',
+  '- **视觉组件**：组件目录内置 `Plot`（函数图像）、`Chart`（Mermaid 图表）、`AIQA`（随文考察）、`Videos`（视频选集链路）、`Quote`（原文引用）、`Pisc`（参数化仿真）。它们的正文写在标签体里，格式由签名中的 `payload` 说明；不要背围栏语法，按 `api.design.component.get` 返回的 example 写。',
   '',
   '### 3. 画布与纸墨风设计令牌',
   '- 画布尺寸：正文列宽上限 `800px`，内容净宽约 `745px`。',

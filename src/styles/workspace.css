@@ -386,7 +386,8 @@
 /*
  * 顶栏中段是页签栏的容器，但页签栏本身按内容宽度排布：
  * 少页签时不把中段撑满，多页签时最多吃满可用宽度，再由页签条自己横向滚动。
- * 中段仍保留 flex:1，右侧账号与窗口按钮的位置不跟着页签数量跳。
+ * 中段不再用 flex:1 占满：页签右侧的空白留在顶栏上，可以直接拖窗口；
+ * 右侧账号与窗口按钮靠 ml-auto 保持在最右。
  */
 .topbar-tabs > * {
   width: fit-content;
@@ -687,5 +688,21 @@
 .settings-flat h3 + p,
 .settings-flat h4 + p {
   display: none;
+}
+
+/*
+ * 设置页内容限宽：tab 页（左栏 / 顶栏）照旧铺满，只有实际控件所在的一列收窄。
+ * 屏幕再宽也不让输入框、开关、说明行被拉成一整行——那会让「标签—控件」离得很远。
+ */
+.settings-flat .settings-column > :not(header) {
+  width: 100%;
+  max-width: 880px;
+  margin-inline: auto;
+}
+
+.settings-flat .settings-page-body {
+  width: 100%;
+  max-width: 880px;
+  margin-inline: auto;
 }
 

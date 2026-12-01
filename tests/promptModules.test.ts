@@ -2,7 +2,7 @@
  * 提示词模块与首轮系统提示词的单元用例（见 src/learn/ai/promptModules.ts）。
  *
  * 钉的是这套架构的四个关键面：
- * 1. **注册表自洽**：内容形态模块（doc-html / plot-forms / rich-animation）key 唯一、文本非空；
+ * 1. **注册表自洽**：内容形态模块（doc-html / rich-animation）key 唯一、文本非空；
  * 2. **去重判据**：只认活着的消息（retired 的不算——压缩后模块必须能重新注入）；
  * 3. **模块消息形态**：声明归 assistant 边（hidden + inject: 'prompt'），promptModule 供去重；
  * 4. **系统提示词的体积纪律**：API 速查由注册表生成「签名 + 边界」紧凑版（不是全量手册），
@@ -30,9 +30,9 @@ const userMsg = (extra: Partial<ConversationMessage> = {}): ConversationMessage 
 })
 
 describe('模块注册表（内容形态规范）', () => {
-  it('三份内容形态模块在场：key 唯一、标题与文本都非空，且没有任何模块还在教 iwanna（它已删除）', () => {
+  it('两份内容形态模块在场：key 唯一、标题与文本都非空，领域语法模块已删除', () => {
     const keys = PROMPT_MODULES.map((m) => m.key).sort()
-    expect(keys).toEqual(['doc-html', 'plot-forms', 'rich-animation'])
+    expect(keys).toEqual(['doc-html', 'rich-animation'])
     for (const m of PROMPT_MODULES) {
       expect(m.title.trim()).not.toBe('')
       expect(m.text.trim().length).toBeGreaterThan(80)
@@ -40,15 +40,15 @@ describe('模块注册表（内容形态规范）', () => {
     }
   })
 
-  it('doc-html 不再承载图表与静态配方：图表分流与 component 围栏动态获取', () => {
+  it('doc-html 不再承载领域语法：视觉组件统一走 component 目录动态获取', () => {
     const docHtml = PROMPT_MODULES.find((m) => m.key === 'doc-html')!
-    // 图表一律走围栏（各有专节），HTML 配方不手写 SVG / 柱状图——体积纪律
-    expect(docHtml.text).toContain('```plot')
-    expect(docHtml.text).toContain('```pisc')
-    expect(docHtml.text).toContain('```mermaid')
-    // 静态配方已撤出，改为 ```component 围栏与 api.design.component 动态查询
     expect(docHtml.text).toContain('```component')
     expect(docHtml.text).toContain('api.design.component.list')
+    expect(docHtml.text).toContain('api.design.component.list/get')
+    // 旧的 plot / pisc / mermaid 专属语法已从静态配方撤出
+    expect(docHtml.text).not.toContain('```plot')
+    expect(docHtml.text).not.toContain('```pisc')
+    expect(docHtml.text).not.toContain('```mermaid')
   })
 
   it('旧规程模块已退役（2026-11 全量静态重构：规程在 WORKFLOWS_GUIDE，不在注册表）', () => {
@@ -61,7 +61,7 @@ describe('模块注册表（内容形态规范）', () => {
 describe('promptModuleTitleOf（界面显示）', () => {
   it('已知模块给标题；登记工作流的 prompt 模块给通用名；未知 key 回 null', () => {
     expect(promptModuleTitleOf('doc-html')).toBe('文档排版与视觉呈现')
-    expect(promptModuleTitleOf('plot-forms')).toBe('函数图像的数据形态')
+    expect(promptModuleTitleOf('plot-forms')).toBeNull()
     expect(promptModuleTitleOf('rich-animation')).toBe('富媒体动画写法')
     expect(promptModuleTitleOf('wf:abc')).toBe('工作流规程')
     // 老对话的历史残留（已退役的模块 key）回 null，调用方回退 key 本身
@@ -168,10 +168,11 @@ describe('work 系统提示词（紧凑静态注入；role 不再背执行细节
     expect(system).not.toContain('### 结构化教学排版组件')
     expect(system).not.toContain('## 文档排版与视觉呈现')
     expect(system).toContain('api.design.component.list')
-    expect(system).toContain('```plot')
-    expect(system).toContain('```quote')
-    expect(system).toContain('```mermaid')
-    expect(system).toContain('```videos')
+    expect(system).toContain('Plot')
+    expect(system).not.toContain('```plot')
+    expect(system).not.toContain('```quote')
+    expect(system).not.toContain('```mermaid')
+    expect(system).not.toContain('```videos')
   })
 
   it('引用与交付登记的 SSOT 段在场：chip 生成 / 文档引证 / host.send 交付账各说一遍', () => {

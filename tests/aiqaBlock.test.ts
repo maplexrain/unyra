@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { parseAiqaBlock } from '../src/lib/aiqaBlock/parse'
 import { aiqaBlock } from '../src/lib/aiqaBlock/render'
-import type { PluginRenderContext } from '../src/lib/renderPlugins'
-import { escapeHtml, encodeAttr } from '../src/lib/renderPlugins'
+import type { FenceRenderContext } from '../src/lib/fenceContext'
+import { escapeHtml, encodeAttr } from '../src/lib/fenceContext'
 
-const dummyCtx: PluginRenderContext = {
+const dummyCtx: FenceRenderContext = {
   escape: escapeHtml,
   attr: encodeAttr,
 }

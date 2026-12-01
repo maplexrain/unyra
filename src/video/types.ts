@@ -98,6 +98,6 @@ export interface VideoSource {
 
 /*
  * 插件的行为契约（match / resolve / 配置面板）不在这个文件：它在
- * lib/videoPlugins 的 VideoPlugin（PluginBase 的扩展，宿主是 lib/plugins）。
+ * lib/videoPlugins 的 VideoPlugin（PluginMediaSource 的别名，宿主是 lib/plugins）。
  * 这里只留**数据结构**——插件交出来的东西长什么样，消费端只认这一份。
  */

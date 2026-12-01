@@ -70,30 +70,6 @@ export const COMMON_EXECUTION_PREFIX_PROMPT = SHARED_AGENT_PREFIX
  * 公共分段构造
  * ========================================================================= */
 
-interface BuildSectionsOpts {
-  extraSystemPrompt?: string
-}
-
-/** 分段收尾：用户附加自定义系统提示词（启用时才出现） */
-function extraSection(id: string, opts: BuildSectionsOpts): PromptSection[] {
-  if (!opts.extraSystemPrompt?.trim()) return []
-  // 用户附加内容永远在最后，单独一块，避免污染前面的静态缓存前缀。
-  const content = [
-    '【用户附加自定义系统提示词（具有高优先级效力）】：',
-    opts.extraSystemPrompt.trim(),
-  ].join('\n')
-  return [
-    {
-      id,
-      index: 0,
-      title: '附加提示词',
-      badge: '附加',
-      color: 'slate',
-      content: promptBlock('user_extra', content),
-    },
-  ]
-}
-
 /** 统一编号并丢弃空内容（防御：某声部没语法段时不留空壳） */
 function numbered(sections: PromptSection[]): PromptSection[] {
   return sections
@@ -143,15 +119,15 @@ function roleSections(voice: AgentVoice): PromptSection[] {
  * ========================================================================= */
 
 /** 拆解执行声部的提示词分段（导师与五位承接声部共用同一骨架） */
-function getVoiceSections(voice: AgentVoice, opts: BuildSectionsOpts = {}): PromptSection[] {
-  return numbered([...roleSections(voice), ...extraSection(`${voice}-extra`, opts)])
+function getVoiceSections(voice: AgentVoice): PromptSection[] {
+  return numbered(roleSections(voice))
 }
 
 /**
  * 外部智能体的 role 层：只保留所有 Agent 共用的执行基座，不带任何内置角色分工。
  * 名称 / 描述 / 能力都靠 profile 与追加配置，新建后就是一张白纸。
  */
-function externalAgentSections(agentId: string, opts: BuildSectionsOpts = {}): PromptSection[] {
+function externalAgentSections(agentId: string): PromptSection[] {
   const base = [SHARED_AGENT_PREFIX, promptBlock('tool_capabilities', ROLE_TOOL_CAPABILITIES_GUIDE)].join('\n\n')
   return numbered([
     {
@@ -164,7 +140,6 @@ function externalAgentSections(agentId: string, opts: BuildSectionsOpts = {}): P
       pinned: true,
       content: base,
     },
-    ...extraSection(`${agentId}-extra`, opts),
   ])
 }
 
@@ -173,14 +148,13 @@ function externalAgentSections(agentId: string, opts: BuildSectionsOpts = {}): P
  */
 export function getAgentPromptSections(
   agentId: AgentProfileId,
-  opts: BuildSectionsOpts = {},
 ): PromptSection[] {
   /*
    * 外部智能体没有角色分工：只拿全员共用的执行基座。未知 id 不再回落 tutor，
    * 避免“新建智能体自动继承导师人设”的旧语义。
    */
   if (!(AGENT_VOICES as readonly string[]).includes(agentId)) {
-    return externalAgentSections(agentId, opts)
+    return externalAgentSections(agentId)
   }
-  return getVoiceSections(agentId as AgentVoice, opts)
+  return getVoiceSections(agentId as AgentVoice)
 }

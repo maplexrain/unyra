@@ -1,6 +1,7 @@
 import { readUserSettings, settingsRevision, settingsUid, writeUserSettings } from '../lib/userSettings'
-import { DEFAULT_PERSONA, personaOf, type Persona, type PersonaId } from './persona'
-import { DEFAULT_DOC_FORMAT, docFormatOf, type DocFormat, type DocFormatId } from './docFormat'
+import { DEFAULT_PERSONA, type Persona } from './persona'
+import { DEFAULT_DOC_FORMAT, type DocFormat } from './docFormat'
+import { migrateTutorStrategies, normalizeAgentStrategies } from './strategy'
 
 /**
  * 超级导师自己的设置（与全局设置分开）。
@@ -38,27 +39,6 @@ export interface AgentSettings {
   version?: number
   compact: CompactSettings
   /**
-   * 导师人格（见 agent/persona）。
-   *
-   * 它属于「这个 Agent 怎么跑」而不是「用哪个模型」，所以与压缩阈值住在同一份设置里。
-   * 切换是即时的：人格不改系统提示词，而是以一条隐藏的 user 消息补进对话
-   * （下一轮生效，见 useAgent 的 runTurn）——所以换人格不重发历史、不破前缀缓存。
-   */
-  persona: PersonaId
-  /** 用户自定义导师人格列表 */
-  customPersonas?: Persona[]
-  /**
-   * 文档格式策略（见 agent/docFormat）：教学文档「怎么排、用什么写」——
-   * 混合（Markdown 为主，默认）/ 纯 Markdown / 纯 HTML。
-   *
-   * 与人格同一套注入机制：不改系统提示词，切换时补一条隐藏 user 消息（下一轮生效）。
-   * 两种覆盖态（纯 Markdown / 纯 HTML）靠这条指令在上下文里把口径从系统提示词的
-   * 「Markdown 为主」掰到各自的写法上——所以它必须和人格一样能补、能重补（压缩后）。
-   */
-  docFormat: DocFormatId
-  /** 用户自定义文档生成格式策略列表 */
-  customDocFormats?: DocFormat[]
-  /**
    * 开发者向的开关（设置里的「开发者」分页，见 components/AgentSettingsPanel）。
    * 全部默认关闭：它们是调试工具，不是功能。
    */
@@ -78,12 +58,6 @@ export interface AgentSettings {
    * 见 electron/mcp/serve 与设置里的「对外 MCP 服务」分页。
    */
   mcpServe?: McpServeSettings
-  /**
-   * 额外系统提示词配置：
-   * 允许用户全局追加自定义系统提示词，默认不启用。
-   */
-  extraSystemPrompt?: string
-  extraSystemPromptEnabled?: boolean
   /**
    * 提示词文件（见 agent/promptFiles）：内置分段只读，外置文件可写；
    * order / disabled 按 agent × role|work 层保存注入顺序与开关。
@@ -121,14 +95,6 @@ export const COMPACT_THRESHOLD_MAX = 0.95
 export const DEFAULT_AGENT_SETTINGS: AgentSettings = {
   version: 1,
   compact: { auto: true, threshold: 0.7 },
-  // 默认「标准导师」：不追求极致效率也不追求极致趣味，大多数情况下最自然的那一个
-  persona: DEFAULT_PERSONA,
-  customPersonas: [],
-  // 默认「混合（Markdown 为主）」：与系统提示词的正文排版规范一致
-  docFormat: DEFAULT_DOC_FORMAT,
-  customDocFormats: [],
-  extraSystemPrompt: '',
-  extraSystemPromptEnabled: false,
   promptFiles: DEFAULT_PROMPT_FILE_SETTINGS,
   dev: { contextDebugger: false },
   skills: DEFAULT_SKILL_SETTINGS,
@@ -182,12 +148,37 @@ function migrateMcpServers(servers: McpServerConfig[]): McpServerConfig[] {
  */
 export function normalizeAgentSettings(raw: unknown): AgentSettings {
   const src = (raw && typeof raw === 'object' ? raw : {}) as Partial<AgentSettings>
+  /** 已下线的旧字段：只用于一次性迁移，读写都从 legacy 走 */
+  const legacy = src as Partial<AgentSettings> & {
+    persona?: string
+    docFormat?: string
+    customPersonas?: Persona[]
+    customDocFormats?: DocFormat[]
+  }
   const compact = (src.compact && typeof src.compact === 'object' ? src.compact : {}) as Partial<CompactSettings>
   const dev = (src.dev && typeof src.dev === 'object' ? src.dev : {}) as Partial<AgentDevSettings>
   const skills = (src.skills && typeof src.skills === 'object' ? src.skills : {}) as Partial<SkillSettings>
   const mcp = (src.mcp && typeof src.mcp === 'object' ? src.mcp : {}) as Partial<McpSettings>
   const mcpServe = (src.mcpServe && typeof src.mcpServe === 'object' ? src.mcpServe : {}) as Partial<McpServeSettings>
   const permissions = (src.permissions && typeof src.permissions === 'object' ? src.permissions : {}) as Partial<AgentPermissionsSettings>
+  const customPersonas = Array.isArray(legacy.customPersonas)
+    ? legacy.customPersonas.filter(
+        (p): p is Persona =>
+          !!p &&
+          typeof p.id === 'string' &&
+          typeof p.label === 'string' &&
+          typeof p.instruction === 'string',
+      )
+    : []
+  const customDocFormats = Array.isArray(legacy.customDocFormats)
+    ? legacy.customDocFormats.filter(
+        (f): f is DocFormat =>
+          !!f &&
+          typeof f.id === 'string' &&
+          typeof f.label === 'string' &&
+          typeof f.instruction === 'string',
+      )
+    : []
   /**
    * 智能体独立设置（profiles）：内置 role 与外部智能体共用这张表。
    * 逐字段白名单重建，形状不对的整条丢弃、空壳不存；键只接受安全 id（无路径分隔符）。
@@ -250,27 +241,27 @@ export function normalizeAgentSettings(raw: unknown): AgentSettings {
       if (typeof rec.effort === 'string' && REASONING_EFFORTS.includes(rec.effort as ReasoningEffort)) {
         next.effort = rec.effort as ReasoningEffort
       }
+      if (rec.strategies !== undefined) {
+        const strategies = normalizeAgentStrategies(rec.strategies)
+        if (strategies) next.strategies = strategies
+      }
       if (Object.keys(next).length) profiles[id] = next
     }
   }
-  const customPersonas = Array.isArray(src.customPersonas)
-    ? src.customPersonas.filter(
-        (p): p is Persona =>
-          !!p &&
-          typeof p.id === 'string' &&
-          typeof p.label === 'string' &&
-          typeof p.instruction === 'string',
-      )
-    : []
-  const customDocFormats = Array.isArray(src.customDocFormats)
-    ? src.customDocFormats.filter(
-        (f): f is DocFormat =>
-          !!f &&
-          typeof f.id === 'string' &&
-          typeof f.label === 'string' &&
-          typeof f.instruction === 'string',
-      )
-    : []
+  /**
+   * 导师龟的既有「人格 / 文档格式」是策略迁移的起点：
+   * - 旧设置里选过的人格、文档格式与自定义项，全部折进 tutor 的 role / work 策略类；
+   * - 只有 tutor 没有 strategies 字段时才做；之后用户删空策略也会被尊重（不会自动复活）。
+   */
+  if (!profiles.tutor?.strategies) {
+    const strategies = migrateTutorStrategies({
+      persona: legacy.persona ?? DEFAULT_PERSONA,
+      customPersonas,
+      docFormat: legacy.docFormat ?? DEFAULT_DOC_FORMAT,
+      customDocFormats,
+    })
+    profiles.tutor = { ...(profiles.tutor ?? {}), strategies }
+  }
 
   return {
     version: 1,
@@ -278,14 +269,6 @@ export function normalizeAgentSettings(raw: unknown): AgentSettings {
       auto: typeof compact.auto === 'boolean' ? compact.auto : DEFAULT_AGENT_SETTINGS.compact.auto,
       threshold: clamp(compact.threshold, COMPACT_THRESHOLD_MIN, COMPACT_THRESHOLD_MAX, DEFAULT_AGENT_SETTINGS.compact.threshold),
     },
-    persona: personaOf(src.persona, customPersonas).id,
-    customPersonas,
-    // 同理：认不出的格式（老设置文件里根本没有这一项）按默认的「混合」走
-    docFormat: docFormatOf(src.docFormat, customDocFormats).id,
-    customDocFormats,
-    extraSystemPrompt: typeof src.extraSystemPrompt === 'string' ? src.extraSystemPrompt : '',
-    extraSystemPromptEnabled:
-      typeof src.extraSystemPromptEnabled === 'boolean' ? src.extraSystemPromptEnabled : false,
     promptFiles: normalizePromptFileSettings(src.promptFiles),
     dev: {
       contextDebugger:

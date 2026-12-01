@@ -9,9 +9,9 @@ import {
   mermaidWrapWidth,
   shouldFoldMermaid,
 } from '../src/lib/mermaid'
-import type { PluginRenderContext } from '../src/lib/renderPlugins'
+import type { FenceRenderContext } from '../src/lib/fenceContext'
 
-const mockCtx: PluginRenderContext = {
+const mockCtx: FenceRenderContext = {
   escape: (s: string) =>
     s
       .replace(/&/g, '&amp;')

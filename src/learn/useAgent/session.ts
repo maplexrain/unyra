@@ -13,6 +13,7 @@ import { personalMemoryOf } from '../memory'
 import { applyEvent } from '../agent/events'
 import { createWorkManager, type WorkManager } from '../../agent/work/manager'
 import { buildPromptFileSystem } from '../ai/promptFiles'
+import { strategyPromptOf } from '../../agent/strategy'
 import { conversationById } from '../v4/view'
 import { generateConversationTitle, namingSource } from '../title'
 import type { LearnStore } from '../types'
@@ -101,7 +102,14 @@ export function useAgentSession(deps: {
           buildSystem: (role) => {
             const s = loadAgentSettings()
             const entityId = (externalId ?? role) as AgentProfileId
-            return buildPromptFileSystem(entityId, 'work', s.promptFiles, profileOf(s, entityId).prompts ?? [])
+            const profile = profileOf(s, entityId)
+            return [
+              buildPromptFileSystem(entityId, 'work', s.promptFiles, profile.prompts ?? []),
+              // work 初始化即注入当前选中的 work 层策略；之后每次新建 work 都取最新选择
+              strategyPromptOf(profile, 'work'),
+            ]
+              .filter(Boolean)
+              .join('\n\n')
           },
           resolveWorkflow: (id) => {
             const s = loadAgentSettings()

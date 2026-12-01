@@ -67,11 +67,6 @@ export type TabRef =
    * 那个目标的页签组（见 groups/goals 的 refOwner）。
    */
   | { kind: 'video'; nodeId?: string; videoId?: string; goalId?: string }
-  /**
-   * 插件开发文档页签：介绍插件契约与配置面板（见 components/plugins/PluginDoc）。
-   * 跟着页签持久化（normalize 认它），内容全是静态文档，没有要落盘的状态。
-   */
-  | { kind: 'pluginDoc' }
   /** 赞助者名单页签：展示赞助者致谢列表与赞助方式（见 components/sponsor/SponsorsDoc） */
   | { kind: 'sponsors' }
   /** Vim 命令大全页签：全量按键与命令速查文档（见 components/learn/vim/VimCheatSheetView） */
@@ -82,6 +77,12 @@ export type TabRef =
    * 它跟着 docArea 持久化——重启后还开在那儿，与「上次开着哪些页签」同一句话。
    */
   | { kind: 'settings' }
+  /**
+   * 插件配置页：完全由插件自己注册的 React 组件渲染（见 lib/plugins 的
+   * registerSettingsPage 与 components/plugins/PluginPage）。
+   * pluginId 是插件目录的 uuid；pageId 是插件内页 id（一个插件只有一页时可省略）。
+   */
+  | { kind: 'pluginPage'; pluginId: string; pageId?: string }
   /**
    * 用户中心页签：切换用户 / 创建用户 / 删除用户 / 编辑用户画像 / 退出登录
    */

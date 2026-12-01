@@ -4,7 +4,7 @@
  * 数据在磁盘上（见 electron/storage.ts 与 learn/files.ts），启动时一次性读进
  * 内存，之后各存储模块都是同步读内存——界面代码不必到处 await。所以顺序很要紧：
  *
- *   loadPlugins()         按开关装插件（文档渲染要用，见 lib/plugins，必须在首帧之前）
+ *   loadPlugins()         按开关装插件（编译入口、登记配置页与音视频来源，见 lib/plugins）
  *   bootstrapUsers()      列出 users/ 下的用户（一个都没有就建默认用户）
  *   restoreSession()      读会话，校验用户还在不在，设置当前作用域
  *   enterUserScope(uid)   读该用户的 setting.yaml（外观 + AI）与 docs/ 教学文档
@@ -90,7 +90,7 @@ export async function bootApp(): Promise<BootResult> {
   startupMark('r:boot-entry')
   // 界面语言跟机器走（global.yaml）：先于一切渲染应用——登录页也得用上它
   await loadUiLocale()
-  // 插件要在第一帧之前装好：renderNote 一旦跑过，没人认领的语法就只能当代码块显示了
+  // 插件要在第一帧之前装好：顶栏「插件」列表与视频来源插件都直接读管理器
   await loadPlugins()
   // 技能独立目录初始化与预扫描
   void loadSkillsFromDisk()

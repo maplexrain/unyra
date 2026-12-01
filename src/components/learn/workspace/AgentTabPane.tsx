@@ -25,8 +25,7 @@ function sameAgentTabPane(prev: AgentTabPaneProps, next: AgentTabPaneProps): boo
     return (
       prev.running === next.running &&
       prev.streaming === next.streaming &&
-      prev.conversation === next.conversation &&
-      prev.compacting === next.compacting
+      prev.conversation === next.conversation
     )
   }
 
@@ -34,18 +33,12 @@ function sameAgentTabPane(prev: AgentTabPaneProps, next: AgentTabPaneProps): boo
   // 当且仅当其核心数据或配置发生变化时才重渲染，避免文档区 Tab 切换等无关顶层重渲染传导进来
   return (
     prev.conversation === next.conversation &&
-    prev.conversations === next.conversations &&
     prev.streaming === next.streaming &&
     prev.streamingMessageId === next.streamingMessageId &&
     prev.running === next.running &&
-    prev.compacting === next.compacting &&
     prev.hasKey === next.hasKey &&
     prev.providerLabel === next.providerLabel &&
     prev.vision === next.vision &&
-    prev.effort === next.effort &&
-    prev.persona === next.persona &&
-    prev.docFormat === next.docFormat &&
-    prev.compactThreshold === next.compactThreshold &&
     prev.tps === next.tps &&
     prev.liveUsage === next.liveUsage &&
     // 等待队列（输入框上方那一块）：排进一条、撤回、被派发都要当场画出来。

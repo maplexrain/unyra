@@ -56,7 +56,6 @@ export type {
   RootRisk,
   StorageEntry,
   FlushItem,
-  PluginSettingsResult,
   StorageFail,
   StorageOk,
   StorageRootResult,
@@ -64,10 +63,14 @@ export type {
 
 /* ---------- 插件目录（{root}/plugins/） ---------- */
 export type {
+  PluginCreateResult,
+  PluginDataResult,
   PluginEntry,
   PluginListResult,
+  PluginManifest,
+  PluginSourceFile,
   PluginSourceResult,
-  PluginTogglesResult,
+  PluginWriteTypesResult,
 } from './ipc/plugins'
 
 /* ---------- 模型能力（TTS / STT / OCR / Files API，见 electron/capabilities） ----------

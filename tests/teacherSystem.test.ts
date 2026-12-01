@@ -36,18 +36,19 @@ describe('work 能力缺口与跨 role 转交', () => {
   })
 })
 
-describe('内置围栏语法指引（plot / pisc / mermaid / videos / quote / aiqa）', () => {
-  it('系统提示词包含全部内置围栏语法指引：plot、pisc、mermaid、videos、quote、aiqa', () => {
-    expect(system).toContain('```plot')
-    expect(system).toContain('```pisc')
-    expect(system).toContain('```mermaid')
-    expect(system).toContain('```videos')
-    expect(system).toContain('```quote')
-    expect(system).toContain('```aiqa')
-    expect(system).toContain('@文件路径(行范围)')
-    // 旧的分段语法常量已不再拼进导师 work：新 guide 是单一 content_syntax
+describe('领域语法已迁入设计资源组件目录', () => {
+  it('导师 work 不再背 plot / pisc / mermaid / videos / quote / aiqa 语法，改为动态查询 component', () => {
+    expect(system).not.toContain('```plot')
+    expect(system).not.toContain('```pisc')
+    expect(system).not.toContain('```mermaid')
+    expect(system).not.toContain('```videos')
+    expect(system).not.toContain('```quote')
+    expect(system).not.toContain('```aiqa')
+    expect(system).not.toContain('@文件路径(行范围)')
+    expect(system).toContain('api.design.component.list')
+    expect(system).toContain('Plot')
     expect(system).toContain('### 1. 交互链接、跳转与根节点大纲')
-    expect(system).toContain('### 6. 富媒体动画')
+    expect(system).toContain('### 2. 富媒体动画')
     expect(system).not.toContain('通用参数化可交互教学仿真卡片（PISC）')
   })
 })

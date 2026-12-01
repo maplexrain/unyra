@@ -5,7 +5,7 @@
  * 选中项的详情与实时预览。外部资源全部是 `doc-design/*.tsx`，用应用自己的文件页签
  * （SourceEditor）打开编辑；本页不提供任何独立源码弹窗。
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Copy,
   FileCode2,
@@ -35,6 +35,9 @@ import {
 } from '../../learn/classroom/registry'
 import { playSfx } from '../../learn/classroom/sfx/sfxEngine'
 import ClassroomComponentPreview from '../learn/classroom/ClassroomComponentPreview'
+import { hydratePlots } from '../../lib/plot'
+import { hydrateMermaid } from '../../lib/mermaid'
+import { hydratePisc } from '../../lib/pisc'
 import { native } from '../../lib/native'
 import type { DesignPreviewStatus } from '../../../shared/ipc'
 import { t } from '../../i18n'
@@ -436,6 +439,12 @@ export function DesignPanel({ onToast, onOpenFile }: Props) {
                         </dd>
                       </div>
                     )}
+                    {selected.doc?.payload && (
+                      <div className="pt-1">
+                        <dt className="text-ink-faint">{t('标签体格式')}</dt>
+                        <dd className="mt-1 text-[10.5px] leading-relaxed text-ink-soft">{selected.doc.payload}</dd>
+                      </div>
+                    )}
                     {selected.doc?.attrs && selected.doc.attrs.length > 0 && (
                       <div className="pt-1">
                         <dt className="text-ink-faint">{t('属性')}</dt>
@@ -565,13 +574,28 @@ function LibraryGroup({
 }
 
 function DesignPreview({ item, animateKey }: { item: DesignItem; animateKey: number }) {
+  const docRef = useRef<HTMLDivElement>(null)
+  const builtinFence = item.kind === 'doc' ? item.doc?.builtinFence : undefined
+
+  // 视觉组件预览：先渲染占位 HTML，再把真正的水合（绘图 / Mermaid / PISC）跑起来。
+  // 不这么做的话，Plot/Chart 在设计资源里会永远停在「正在绘制…」。
+  useEffect(() => {
+    const el = docRef.current
+    if (!el || item.kind !== 'doc') return
+    el.innerHTML = renderComponentPreview(item.example)
+    const cleanup =
+      builtinFence === 'plot'
+        ? hydratePlots(el)
+        : builtinFence === 'mermaid'
+          ? hydrateMermaid(el)
+          : builtinFence === 'pisc'
+            ? hydratePisc(el)
+            : undefined
+    return cleanup
+  }, [item, builtinFence])
+
   if (item.kind === 'doc') {
-    return (
-      <div
-        className="text-[13px] leading-relaxed text-ink"
-        dangerouslySetInnerHTML={{ __html: renderComponentPreview(item.example) }}
-      />
-    )
+    return <div ref={docRef} className="text-[13px] leading-relaxed text-ink" />
   }
   if (item.kind === 'classroom-component' || item.kind === 'classroom-animation') {
     return (

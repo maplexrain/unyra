@@ -25,9 +25,9 @@ import ExamCopyView from '../ExamCopyView'
 import OutlineGuideView from '../OutlineGuideView'
 import DocFloat from '../DocFloat'
 import { computeRelations } from '../docRelations/computeRelations'
-import PluginDoc from '../../plugins/PluginDoc'
 import SponsorsDoc from '../../sponsor/SponsorsDoc'
 import VimCheatSheetView from '../vim/VimCheatSheetView'
+import { PluginPage } from '../../plugins/PluginPage'
 import { SettingsPage } from '../../settings/SettingsPage'
 import { PromptFileView } from '../agent-team/PromptFileView'
 import UserTabPane from '../../user/UserTabPane'
@@ -181,8 +181,6 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
     // 互动课堂不画：沉浸式独立画布与舞台页面，自成体系不画文档侧栏
     gTab.ref.kind !== 'classroom' &&
     gTab.ref.kind !== 'agentTeam' &&
-    // 插件文档页不画：它是参考手册，不是可编辑节点文档
-    gTab.ref.kind !== 'pluginDoc' &&
     // 赞助者名单页不画：它是致谢名册
     gTab.ref.kind !== 'sponsors' &&
     // 用户中心页不画：它是个人与账户配置页
@@ -442,12 +440,6 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
               播放与已解析的流都留着）。这里只让出位置，别画任何东西。
             */
             null
-          ) : gTab?.ref.kind === 'pluginDoc' ? (
-            /*
-              插件开发文档（设置 → 插件里的入口打开）：契约说明 + 导出 .md。
-              静态内容，没有会话态（见 components/plugins/PluginDoc）。
-            */
-            <PluginDoc />
           ) : gTab?.ref.kind === 'sponsors' ? (
             /*
               赞助者名单与特别鸣谢页签：docs/sponsors.md Markdown 原文渲染。
@@ -519,6 +511,12 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
           ) : gTab?.ref.kind === 'agentTeam' ? (
             /* 智能体团队页面：由下方的常驻保活层（keepalive）接管，切页签只藏不卸，这里让出位置 */
             null
+          ) : gTab?.ref.kind === 'pluginPage' ? (
+            /*
+              插件配置页：完全由插件注册的 React 组件渲染（见 components/plugins/PluginPage）。
+              宿主只给容器与错误边界，页签标题来自插件注册时的 title。
+            */
+            <PluginPage pluginId={gTab.ref.pluginId} pageId={gTab.ref.pageId} />
           ) : gTab?.ref.kind === 'settings' || gTab?.ref.kind === 'agentSettings' ? (
             /*
               设置页：常规与全局智能体设置合并成一枚页签（tabKey 恒定）。

@@ -124,6 +124,15 @@ function normalizeInflight(raw: unknown): Conversation['inflight'] {
   return { messageId: r.messageId, startedAt: typeof r.startedAt === 'number' ? r.startedAt : 0 }
 }
 
+function normalizeStrategyDigests(raw: unknown): Conversation['strategyDigests'] {
+  if (!raw || typeof raw !== 'object') return undefined
+  const r = raw as Record<string, unknown>
+  const role = typeof r.role === 'string' && r.role ? r.role : undefined
+  const work = typeof r.work === 'string' && r.work ? r.work : undefined
+  if (!role && !work) return undefined
+  return { ...(role ? { role } : {}), ...(work ? { work } : {}) }
+}
+
 function normalizeStamp(raw: unknown): ChannelStamp | undefined {
   if (!raw || typeof raw !== 'object') return undefined
   const r = raw as Record<string, unknown>
@@ -272,6 +281,8 @@ export function normalizeConversation(
         ...(typeof mr.persona === 'string' && mr.persona ? { persona: mr.persona } : {}),
         // 文档格式策略的标记（agent/docFormat）：与 persona 同一条纪律——丢了会每轮重注
         ...(typeof mr.docFormat === 'string' && mr.docFormat ? { docFormat: mr.docFormat } : {}),
+        // Agent 策略的摘要标记（agent/strategy）：切换检测认它，丢了会每轮重注
+        ...(typeof mr.agentStrategy === 'string' && mr.agentStrategy ? { agentStrategy: mr.agentStrategy } : {}),
         ...(mr.userInfo ? { userInfo: true } : {}),
         /*
          * 提示词模块的标记（learn/ai/promptModules）：丢了会让「这个模块注入过没有」
@@ -320,6 +331,7 @@ export function normalizeConversation(
   // 固化的系统提示词（见 agent/types 的 Conversation.systemPrompt）：有就带上；
   // 没有的老数据不用在这里补——下一轮请求前会现场抓一份并落盘（见 useAgent 的固化逻辑）
   const systemPrompt = typeof r.systemPrompt === 'string' && r.systemPrompt ? r.systemPrompt : undefined
+  const strategyDigests = normalizeStrategyDigests(r.strategyDigests)
   const conv: Conversation = {
     id: convId,
     goalId,
@@ -340,6 +352,7 @@ export function normalizeConversation(
     ...(channels ? { channels } : {}),
     ...(works ? { works: { sessions: works } } : {}),
     ...(systemPrompt ? { systemPrompt } : {}),
+    ...(strategyDigests ? { strategyDigests } : {}),
   }
   /*
    * 先做中断恢复，再应用挂着的压缩摘要：恢复出来的消息若遇上「没应用完的压缩」

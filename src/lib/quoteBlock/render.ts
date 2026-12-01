@@ -7,7 +7,7 @@
  * 实际内容由 hydrate 模块异步填充）。
  */
 import { t } from '../../i18n'
-import type { PluginRenderContext } from '../renderPlugins'
+import type { FenceRenderContext } from '../fenceContext'
 import type { HighlightToken } from '../../syntax/SyntaxHighlighter'
 import { resolveLanguageId } from '../../syntax/LanguageAliases'
 import { tokenTypeOf, type TokenType } from '../../syntax/Theme'
@@ -250,7 +250,7 @@ export function renderQuotedLines(
 /**
  * 同步产出占位容器
  */
-export function quoteBlock(source: string, ctx: PluginRenderContext): string {
+export function quoteBlock(source: string, ctx: FenceRenderContext): string {
   const parsed = parseQuoteBlock(source)
 
   // 合并相邻且引用同一文件的条目为一个代码片段组件

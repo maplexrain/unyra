@@ -10,7 +10,7 @@
  * 管理器自己只留内存态：在跑句柄、注入队列。进程被杀后 running 复位为 interrupted
  * （registry 载入归一化），注入队列随进程消失。
  */
-import type { ReasoningEffort, StreamFn } from '../../ai/types'
+import { countTokens, type ReasoningEffort, type StreamFn } from '../../ai/types'
 import type { ResolvedProvider } from '../../ai/client'
 import type { AgentEvent, AgentPart, ChannelExtra, ConversationMessage, MessageUsage, WorkSession, WorkStatus } from '../types'
 import type { AgentProfileId } from '../agentProfile'
@@ -31,6 +31,11 @@ import { loadAttachTexts } from '../../learn/agent/transfer'
 const NAME_PATTERN = /^[^\s/\\:*?"<>|]{1,32}$/
 /** 一个未提交 task 最多把 work 强制唤醒几次 */
 const MAX_TASK_FORCE_WAKES = 5
+/**
+ * work 可继续复用的上下文上限（token）。到线就不再续派，由 `send` 在安全时删旧建新；
+ * work 层没有压缩：满上下文只能弃用，不能把摘要塞回同一个 work。
+ */
+export const WORK_CONTEXT_LIMIT = 100_000
 
 export interface WorkTurnConfig {
   sandbox: Parameters<typeof createExecuteTools>[0]
@@ -446,20 +451,56 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
     }
   }
 
+  /** 建 work 的唯一入口：api.create 与「上下文满后安全回收」共用同一套校验 */
+  const createWork = (rawName?: string): WorkCallResult => {
+    const raw = rawName?.trim()
+    if (raw && !NAME_PATTERN.test(raw)) {
+      return { ok: false, error: 'work 名不合法：1–32 字，不能含 / \\ : * ? " < > |' }
+    }
+    const name = raw || defaultWorkName(deps.getWorks())
+    if (deps.getWorks().some((w) => w.name === name)) {
+      return { ok: false, error: '已经有一个叫「' + name + '」的 work；换一个名字。' }
+    }
+    const now = Date.now()
+    const work: WorkSession = {
+      id: crypto.randomUUID(),
+      name,
+      roleId: deps.roleId,
+      roleConversationId: deps.roleConversationId,
+      status: 'idle',
+      runs: 0,
+      createdAt: now,
+      lastActiveAt: now,
+      runtimeMs: 0,
+      systemPrompt: deps.buildSystem(deps.roleId, turn?.apiAdditions),
+      messages: [],
+      execTrace: [],
+    }
+    save(work)
+    return { ok: true, id: work.id, name: work.name }
+  }
+
   const api = {
     list: (): WorkSummary[] =>
-      deps.getWorks().map((w) => ({
-        id: w.id,
-        name: w.name,
-        status: w.status,
-        runs: w.runs,
-        runtimeMs: w.runtimeMs + (w.runningSince ? Math.max(0, Date.now() - w.runningSince) : 0),
-        lastActiveAt: w.lastActiveAt,
-      })),
+      deps.getWorks().map((w) => {
+        const contextTokens = workContextTokens(w)
+        return {
+          id: w.id,
+          name: w.name,
+          status: w.status,
+          runs: w.runs,
+          runtimeMs: w.runtimeMs + (w.runningSince ? Math.max(0, Date.now() - w.runningSince) : 0),
+          lastActiveAt: w.lastActiveAt,
+          contextTokens,
+          contextLimit: WORK_CONTEXT_LIMIT,
+          reusable: contextTokens < WORK_CONTEXT_LIMIT,
+        }
+      }),
 
     status: (id: string): WorkStatusResult | { error: string } => {
       const w = find(id)
       if (!w) return { error: '没有 id 为「' + id + '」的 work；先 work.list() 看 id 与显示名。' }
+      const contextTokens = workContextTokens(w)
       return {
         id: w.id,
         name: w.name,
@@ -467,6 +508,9 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
         runs: w.runs,
         runtimeMs: w.runtimeMs + (w.runningSince ? Math.max(0, Date.now() - w.runningSince) : 0),
         lastActiveAt: w.lastActiveAt,
+        contextTokens,
+        contextLimit: WORK_CONTEXT_LIMIT,
+        reusable: contextTokens < WORK_CONTEXT_LIMIT,
         recentExecutes: w.execTrace.slice(-20),
         ...(w.task ? { task: w.task } : {}),
         ...(w.lastDelivery ? { lastDelivery: w.lastDelivery } : {}),
@@ -484,49 +528,27 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       return { ok: true, id: w.id, name: w.name, status: 'stopped' }
     },
 
-    create: (input?: WorkCreateInput): WorkCallResult => {
-      const raw = input?.name?.trim()
-      if (raw && !NAME_PATTERN.test(raw)) {
-        return { ok: false, error: 'work 名不合法：1–32 字，不能含 / \\ : * ? " < > |' }
-      }
-      const name = raw || defaultWorkName(deps.getWorks())
-      if (deps.getWorks().some((w) => w.name === name)) {
-        return { ok: false, error: '已经有一个叫「' + name + '」的 work；换一个名字。' }
-      }
-      const now = Date.now()
-      const work: WorkSession = {
-        id: crypto.randomUUID(),
-        name,
-        roleId: deps.roleId,
-        roleConversationId: deps.roleConversationId,
-        status: 'idle',
-        runs: 0,
-        createdAt: now,
-        lastActiveAt: now,
-        runtimeMs: 0,
-        systemPrompt: deps.buildSystem(deps.roleId, turn?.apiAdditions),
-        messages: [],
-        execTrace: [],
-      }
-      save(work)
-      return { ok: true, id: work.id, name: work.name }
-    },
+    create: (input?: WorkCreateInput): WorkCallResult => createWork(input?.name),
 
     kill: (id: string): WorkCallResult => {
       const w = find(id)
       if (!w) return { ok: false, error: '没有 id 为「' + id + '」的 work' }
-      const handle = running.get(w.id)
-      if (handle) {
-        handle.stopRequested = true
-        handle.ctrl.abort()
+      // 删除会丢掉在跑轮的产物与未提交 task：先拒绝，等收口或显式停止后再删
+      if (running.has(w.id)) {
+        return { ok: false, error: 'work「' + w.name + '」正在运行；先等它收口或 stop，再删除。' }
+      }
+      if (taskIsOpen(w.task)) {
+        return {
+          ok: false,
+          error: 'work「' + w.name + '」还有未提交的 task「' + w.task!.title + '」；先完成并 task.submit，再删除。',
+        }
       }
       deps.setWorks((prev) => prev.filter((x) => x.id !== w.id))
-      running.delete(w.id)
       return { ok: true, id: w.id, name: w.name, status: 'stopped' }
     },
 
     send: (input: WorkSendInput): WorkCallResult => {
-      const w = find(input.id)
+      let w = find(input.id)
       if (!w) return { ok: false, error: '没有 id 为「' + input.id + '」的 work；先 work.list() 看 id 与显示名。' }
       const text = (input.text ?? '').trim()
       const messageId = (input.messageId ?? '').trim()
@@ -541,6 +563,9 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       if (input.workflow) {
         const workflowId = input.workflow.id.trim()
         if (!workflowId) return { ok: false, error: 'work.send 的 workflow 需要 id' }
+        if (workflowId === 'compact') {
+          return { ok: false, error: 'work 不承接压缩上下文；压缩只属于 role 会话。' }
+        }
         if (taskIsOpen(w.task)) {
           return {
             ok: false,
@@ -552,8 +577,43 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
         const built = taskFromWorkflow(def, input.workflow.params, crypto.randomUUID())
         if (!built.ok) return { ok: false, error: built.error }
         workflowTask = built.task
+      }
+
+      /*
+       * 上下文满 100k：work 层不压缩，只能弃用。删除前必须确认它不在跑、也没有未提交
+       * task——这两样都会随删除一起丢。安全时删旧建新，本次派单落到新 work（名字沿用，
+       * 回执的 id 是新的）；不安全时拒绝，让 role 先收口/提交或显式停止。
+       */
+      let recycledFrom: string | undefined
+      const contextTokens = workContextTokens(w)
+      if (contextTokens >= WORK_CONTEXT_LIMIT) {
+        if (running.has(w.id)) {
+          return {
+            ok: false,
+            error:
+              'work「' + w.name + '」上下文已到 100k 且正在运行；为避免丢进度，先等它收口或 stop，再派新任务。',
+          }
+        }
+        if (taskIsOpen(w.task)) {
+          return {
+            ok: false,
+            error:
+              'work「' + w.name + '」上下文已到 100k 且还有未提交的 task「' + w.task!.title + '」；先完成并 task.submit，系统才能安全换新 work。',
+          }
+        }
+        const old = w
+        deps.setWorks((prev) => prev.filter((cur) => cur.id !== old.id))
+        const created = createWork(old.name)
+        if (!created.ok) return created
+        const fresh = find(created.id!)
+        if (!fresh) return { ok: false, error: '换新 work 失败，请重试' }
+        recycledFrom = old.id
+        w = fresh
+      }
+
+      if (workflowTask) {
         // 先落 task 再落消息：消息一进入 history，模型就能看到对应清单
-        patch(w.id, (cur) => ({ ...cur, task: built.task, lastActiveAt: Date.now() }))
+        patch(w.id, (cur) => ({ ...cur, task: workflowTask, lastActiveAt: Date.now() }))
       }
 
       const quoteNote = quoted
@@ -581,17 +641,18 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       }
       const handle = running.get(w.id)
       deps.appendOutbound(w, body, { ...(quoted ? { quoteMessageId: quoted.id } : {}) })
+      const recycled = recycledFrom ? { recycledFrom } : {}
       if (handle) {
         // 运行中：任务消息不能先落库，和注入一起排队；到跳边界 flush 完当前 parts 再 append。
         // 否则本次已实发的 assistant 消息会被新任务挤到后面，下次重建历史时前缀从中间分叉。
         handle.injections.push({ text: body, message: task })
         patch(w.id, (cur) => ({ ...cur, lastActiveAt: Date.now() }))
-        return { ok: true, id: w.id, name: w.name, mode: 'queued' }
+        return { ok: true, id: w.id, name: w.name, mode: 'queued', ...recycled }
       }
       appendMessage(w.id, task)
       const latest = deps.getWorks().find((cur) => cur.id === w.id)
       startLoop(latest ?? { ...w, messages: [...w.messages, task] })
-      return { ok: true, id: w.id, name: w.name, mode: 'started' }
+      return { ok: true, id: w.id, name: w.name, mode: 'started', ...recycled }
     },
   }
 
@@ -639,6 +700,36 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       )
       return { ok: true, id: w.id, name: w.name, status: 'stopped' }
     },
+  }
+}
+
+/** 从 work 的历史里读上下文占用：优先实时 runUsage，其次最近一条带 usage 的 assistant 消息 */
+export function workContextTokens(w: WorkSession): number {
+  const live = w.runUsage?.contextTokens
+  if (typeof live === 'number' && live > 0) return live
+  for (let i = w.messages.length - 1; i >= 0; i--) {
+    const used = w.messages[i]?.usage?.contextTokens
+    if (typeof used === 'number' && used > 0) return used
+  }
+  // 没有任何服务端 usage（本地假流 / 个别中转）时按字符粗估；宁大勿小，避免误复用满上下文
+  const body = w.messages.map((m) => m.parts.map(partTextOf).join('\n')).join('\n')
+  return countTokens(w.systemPrompt) + countTokens(body)
+}
+
+function partTextOf(part: AgentPart): string {
+  switch (part.type) {
+    case 'text':
+    case 'thinking':
+    case 'notice':
+    case 'prompt-module':
+    case 'channel-message':
+      return part.text
+    case 'tool':
+      return part.args + '\n' + part.result
+    case 'web':
+      return JSON.stringify(part.call)
+    default:
+      return ''
   }
 }
 

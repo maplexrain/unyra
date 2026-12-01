@@ -40,7 +40,7 @@ describe('AgentSettings.profiles 归一化', () => {
         broken: null,
       },
     })
-    expect(next.profiles?.tutor).toEqual({ name: '小导师', avatar: 'bot', bio: '负责主讲与协调', effort: 'low' })
+    expect(next.profiles?.tutor).toMatchObject({ name: '小导师', avatar: 'bot', bio: '负责主讲与协调', effort: 'low' })
     expect(next.profiles?.free).toBeUndefined()
     // profiles 现在是任意安全 id 的容器：外部智能体也住在这里，不再按内置 role 表裁剪
     expect((next.profiles as Record<string, unknown>)['ghost']).toEqual({ name: '不认识的声部整个丢弃' })
@@ -67,14 +67,18 @@ describe('AgentSettings.profiles 归一化', () => {
     expect(next.profiles?.tutor?.model).toBe(' m1 ')
   })
 
-  it('只剩作废字段的 profile 整条不存（空壳不落盘）', () => {
+  it('只剩作废字段的 profile 不再存旧壳；导师龟仍会拿到默认策略', () => {
     const next = normalizeAgentSettings({ profiles: { tutor: { apiGroups: ['web'] } } })
-    expect(next.profiles?.tutor).toBeUndefined()
+    expect((next.profiles?.tutor as Record<string, unknown>)['apiGroups']).toBeUndefined()
+    expect(next.profiles?.tutor?.strategies?.role.length).toBeGreaterThan(0)
   })
 
-  it('没传 profiles 时给空对象（缺什么补什么）', () => {
-    expect(normalizeAgentSettings({}).profiles).toEqual({})
-    expect(normalizeAgentSettings(null).profiles).toEqual({})
+  it('没传 profiles 时只给导师龟补默认策略，其它 Agent 保持空', () => {
+    for (const raw of [{}, null]) {
+      const profiles = normalizeAgentSettings(raw).profiles ?? {}
+      expect(profiles.tutor?.strategies?.role.length).toBeGreaterThan(0)
+      expect(profiles.examiner).toBeUndefined()
+    }
   })
 })
 
@@ -86,26 +90,27 @@ describe('agentProfile 读写', () => {
   })
 
   it('updateAgentProfile 合并覆盖、清除字段、空壳删除', () => {
-    updateAgentProfile('tutor', { name: '小导师', avatar: 'bot' })
-    expect(loadAgentSettings().profiles?.tutor).toEqual({ name: '小导师', avatar: 'bot' })
+    updateAgentProfile('examiner', { name: '小出卷', avatar: 'bot' })
+    expect(loadAgentSettings().profiles?.examiner).toEqual({ name: '小出卷', avatar: 'bot' })
 
     // undefined = 清除该覆盖；还剩 name，所以整条保留
-    updateAgentProfile('tutor', { avatar: undefined })
-    expect(loadAgentSettings().profiles?.tutor).toEqual({ name: '小导师' })
+    updateAgentProfile('examiner', { avatar: undefined })
+    expect(loadAgentSettings().profiles?.examiner).toEqual({ name: '小出卷' })
 
     // 最后一个字段清掉 → 整条删除，不留空壳
-    updateAgentProfile('tutor', { name: undefined })
-    expect(loadAgentSettings().profiles?.tutor).toBeUndefined()
+    updateAgentProfile('examiner', { name: undefined })
+    expect(loadAgentSettings().profiles?.examiner).toBeUndefined()
   })
 
-  it('resetAgentProfile 整条恢复默认；profileOf 缺省给空对象', () => {
+  it('resetAgentProfile 整条恢复默认；导师龟回到内置策略', () => {
     updateAgentProfile('tutor', { effort: 'low' })
-    expect(profileOf(loadAgentSettings(), 'tutor')).toEqual({ effort: 'low' })
+    expect(profileOf(loadAgentSettings(), 'tutor')).toMatchObject({ effort: 'low' })
     resetAgentProfile('tutor')
-    expect(profileOf(loadAgentSettings(), 'tutor')).toEqual({})
+    expect(profileOf(loadAgentSettings(), 'tutor').effort).toBeUndefined()
+    expect(profileOf(loadAgentSettings(), 'tutor').strategies?.role.length).toBeGreaterThan(0)
     // 恢复一条本来就不存在的 profile 是无害空操作
     resetAgentProfile('examiner')
-    expect(loadAgentSettings().profiles).toEqual({})
+    expect(loadAgentSettings().profiles?.examiner).toBeUndefined()
   })
 
   it('agentAvatarIdOf 认不出的 id 回默认头像', () => {
@@ -267,6 +272,8 @@ describe('agentWfGrant（工作流授权面：内置规程面按分工固定 + �
       expect(allow, voice).toContain('web')
       expect(allow, voice).toContain('fetch')
       expect(allow, voice).toContain('task')
+      // work 层不压缩：满了只能弃用换新，compact 只留给 role 会话
+      expect(allow, voice).not.toContain('compact')
     }
   })
 

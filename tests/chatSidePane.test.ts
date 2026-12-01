@@ -101,6 +101,12 @@ describe('页签栏不再满宽', () => {
     expect(block).toContain('max-width: 100%')
     expect(block).not.toMatch(/(^|\n)\s*width:\s*100%/)
   })
+
+  it('容器自身不抢剩余宽度；右侧账号区靠 ml-auto 留在最右', () => {
+    const chrome = readFileSync('src/components/learn/workspace/chrome.tsx', 'utf8')
+    expect(chrome).toContain('topbar-tabs no-drag flex min-w-0 max-w-full flex-initial items-stretch self-stretch')
+    expect(chrome).toContain('className="ml-auto flex shrink-0 items-center gap-1"')
+  })
 })
 
 describe('聊天页接线', () => {

@@ -44,16 +44,17 @@ export function closeGoalTabGroupStore(s: LearnStore, goalId: string): LearnStor
   let nextStore = withAgentTabs({ ...s, docArea }, removed.tabs, removed.active)
 
   // 5. 如果当前激活的目标就是它，清空激活目标与节点，文档区置空白；
-  //    但全局设置页不属于任何目标组，必须继续留在栏上
+  //    但全局设置页与插件配置页不属于任何目标组，必须继续留在栏上
   if (nextStore.activeGoalId === goalId) {
     const fg = focusedGroup(docArea)
     if (fg) {
-      const settingsTab = fg.tabs.find((t) => t.ref.kind === 'settings')
+      const keep = fg.tabs.filter((t) => t.ref.kind === 'settings' || t.ref.kind === 'pluginPage')
       const blank = makeBlankTab()
+      const active = keep.find((t) => t.id === fg.active) ?? keep[0]
       docArea = withGroup(docArea, fg.id, (g) => ({
         ...g,
-        tabs: settingsTab ? [settingsTab] : [blank],
-        active: settingsTab ? settingsTab.id : blank.id,
+        tabs: keep.length ? keep : [blank],
+        active: active?.id ?? blank.id,
       }))
     }
     nextStore = {

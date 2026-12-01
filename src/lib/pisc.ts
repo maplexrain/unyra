@@ -18,7 +18,7 @@
  */
 
 import { t } from '../i18n'
-import type { PluginRenderContext } from './renderPlugins'
+import type { FenceRenderContext } from './fenceContext'
 
 /** 围栏语言标识 */
 export const PISC_LANG = 'pisc'
@@ -90,7 +90,7 @@ export function isDarkModeActive(): boolean {
 /**
  * 降级展示错误信息的卡片（严格直角风格）
  */
-export function piscFallback(message: string, source: string, ctx: PluginRenderContext): string {
+export function piscFallback(message: string, source: string, ctx: FenceRenderContext): string {
   return (
     `<div class="moji-pisc moji-pisc-error">` +
     `<div class="moji-pisc-msg">${ctx.escape(message)}</div>` +
@@ -105,7 +105,7 @@ export function piscFallback(message: string, source: string, ctx: PluginRenderC
  * @param ctx 插件上下文
  * @param info 围栏同行的附加标题（如 ```pisc 阻尼简谐振动 中的标题）
  */
-export function piscBlock(source: string, ctx: PluginRenderContext, info = ''): string {
+export function piscBlock(source: string, ctx: FenceRenderContext, info = ''): string {
   const raw = source.trim()
   const cleanTitle = (info ?? '').replace(/^["'“”](.*)["'“”]$/, '$1').trim()
   const displayTitle = cleanTitle || t('可交互仿真卡片')

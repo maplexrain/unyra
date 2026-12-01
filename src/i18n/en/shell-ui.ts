@@ -160,9 +160,7 @@ const dict: Record<string, string> = {
   '点关闭就直接退出程序。': 'Clicking close quits the app right away.',
   '点关闭不退出：窗口收进托盘，程序留在后台继续跑，点托盘图标就能重新打开。': 'Clicking close does not quit: the window goes to the tray and the app keeps running in the background; click the tray icon to reopen.',
 
-  /* ---------- lib/renderPlugins 的插件类别（显示在插件页） ---------- */
-  'Markdown 文档插件': 'Markdown document plugins',
-  '文档里的语法与渲染：认领围栏语言、加工正文文字、挂载 DOM。': 'Syntax and rendering in documents: claiming fenced languages, transforming body text, mounting DOM.',
+  /* ---------- lib/plugins 的错误与状态（显示在插件页） ---------- */
   '内置': 'Built-in',
   '已装载': 'Loaded',
   '装载失败': 'Failed to load',
@@ -180,9 +178,6 @@ const dict: Record<string, string> = {
     'Secret fields are encrypted by the OS (fill them in again on another machine).',
   '保存后需重启应用才生效': 'Takes effect after restart',
   '保存后立即生效': 'Takes effect immediately',
-  '插件开发文档': 'Plugin developer guide',
-  '导出插件文档': 'Export plugin guide',
-  '导出插件文档（Markdown）': 'Export plugin guide (Markdown)',
   '已启用并生效': 'Enabled and active',
   '已停用并卸载': 'Disabled and unloaded',
   '已重新加载': 'Reloaded',
@@ -197,7 +192,7 @@ const dict: Record<string, string> = {
   '这个插件还没装载（重启应用后重试）': 'This plugin is not loaded yet (restart the app and retry)',
   '保存中…': 'Saving…',
   '往里放一个 .js 就多一个插件：文件里调用': 'Drop a .js file in to add a plugin: the file calls',
-  '交出插件对象（认领一种围栏语言，或给几条正文文字规则）。目录：': 'to hand over the plugin object (claiming a fenced language or text rules). Folder:',
+  '交出插件对象（声明 category 并提供匹配与解析）。目录：': 'to hand over the plugin object (declare a category and provide match/resolve). Folder:',
   '共 {0} 份，存在数据目录里；删掉只是下次要重新编译一遍。另有 {1} 块被导师判定为「无输出」（那些块不再显示编译与运行）': '{0} in total, stored in the data folder; deleting them only means recompiling next time. {1} more were judged "no output" by the tutor (those no longer show compile and run)',
   '清空': 'Clear',
   '已清空编译产物与无输出标记': 'Cleared compiled artifacts and no-output marks',

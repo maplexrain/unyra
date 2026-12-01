@@ -1,95 +1,75 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+/**
+ * 输入框上方的「智能体策略」切换入口。
+ *
+ * 不是全局写作策略：策略挂在当前 Agent 的 profile 上，按 role / work 两层各自
+ * 选择。某个 Agent 一点策略都没有时整个入口不渲染——空入口只会制造噪声。
+ *
+ * 面板走 portal：它挂在输入框上方，而输入框所在列有自己的 overflow，
+ * 贴着按钮绝对定位会被裁掉右半边（见截图里的「管理这位智能体的策…」）。
+ * 定位与开合动画因此和 ModelPicker 同一套：fixed + 退场动画播完才卸载，
+ * 换层时旧面板滑出、新面板滑入。
+ */
+
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
-import { Blend, Check, ChevronRight, Drama, FileCode2, FileText, Settings, SlidersHorizontal } from 'lucide-react'
-import { allPersonas, personaOf, type PersonaId } from '../../agent/persona'
-import { allDocFormats, docFormatOf, type DocFormatId } from '../../agent/docFormat'
-import { loadAgentSettings } from '../../agent/settings'
+import { Check, ChevronLeft, ChevronRight, Settings2, SlidersHorizontal } from 'lucide-react'
+import { profileOf, updateAgentProfile } from '../../agent/agentProfile'
+import { loadAgentSettings, subscribeAgentSettings } from '../../agent/settings'
+import type { AgentStrategyClass, AgentStrategyLayer } from '../../agent/strategy'
+import { strategyClassesOf } from '../../agent/strategy'
 import { useHoverMenu } from '../../lib/hoverMenu'
 import { t } from '../../i18n'
 
-/**
- * 「写作策略」选择器：输入框底行的那颗按钮（子代理按钮右侧），两件事一处管——
- *
- *   一级 导师人格 / 文档格式   —— 两个入口，各带当前值
- *   二级 人格列表 或 格式列表 —— 选完即收
- *
- * 交互与层级过渡照搬 ModelPicker（点击开合、两级滑动、面包屑返回）：两处菜单
- * 在输入框同一排，长得一样、用着一样，用户不必学两套。
- *
- * 按钮只画一枚图标（SlidersHorizontal，无文字标签）——底行已有「提供商 · 模型」
- * 那枚长按钮，这一枚再长下去会把输入框挤没；当前值点开就看到（一级行的右侧），
- * 悬停 title 里也带着。
- *
- * 人格与格式的切换都**从下一轮开始生效**（各自以一条隐藏 user 消息进入上下文，
- * 见 agent/persona 与 agent/docFormat）——所以这里只写设置，不动历史。
- */
-
-/** 菜单层：两个入口在 root，各进一层 */
-type Level = 'root' | 'persona' | 'format'
-/** 1 = 往里走一层，-1 = 退回上一层；决定滑动方向 */
-type Dir = 1 | -1
-
-/** 滑动时长，与 ModelPicker 对齐（略短于动画，播完才卸载旧层） */
-const SLIDE_MS = 260
-/** 退场时长，与 index.css 的 .moji-bloom-up-out 对齐（略长一点，动画播完才卸载） */
-const PANEL_EXIT_MS = 170
-/** 面板内容最高这么高，再高就在面板内部滚动（与 ModelPicker 同一条线） */
-const PANEL_MAX_H = 300
-
 interface Props {
-  persona: PersonaId
-  onPickPersona: (id: PersonaId) => void
-  docFormat: DocFormatId
-  onPickDocFormat: (id: DocFormatId) => void
+  /** 当前对话属于哪位 Agent 实体；缺省由调用方回落 voice */
+  agentId: string
+  /** 打开这位 Agent 的设置副栏（策略管理在「策略」页） */
   onOpenSettings?: () => void
+  onToast?: (msg: string) => void
 }
 
-/** 格式在菜单里的图标（人格沿用 Drama：面具） */
-const FORMAT_ICON: Record<string, any> = { hybrid: Blend, markdown: FileText, html: FileCode2 }
+type Level = { kind: 'root' } | { kind: 'class'; layer: AgentStrategyLayer; id: string }
+type Dir = 1 | -1
 
-export default function StrategyPicker({ persona, onPickPersona, docFormat, onPickDocFormat, onOpenSettings }: Props) {
-  // 与 ModelPicker / 原 PersonaPicker 同款：外点 / Esc 监听挂在 document 上，按钮自己管开合
+/** 与 ModelPicker 的层级滑动时长一致；动画播完才丢掉旧层 */
+const SLIDE_MS = 260
+/** 退场时长，与 .moji-wipe-corner-out 对齐 */
+const PANEL_EXIT_MS = 170
+const PANEL_MAX_H = 360
+const PANEL_W = 260
+
+export default function StrategyPicker({ agentId, onOpenSettings, onToast }: Props) {
+  const settings = useSyncExternalStore(subscribeAgentSettings, loadAgentSettings, loadAgentSettings)
+  const profile = profileOf(settings, agentId)
   const { open, setOpen, mounted, wrapProps, panelProps } = useHoverMenu({
     exitMs: PANEL_EXIT_MS,
     outsideClick: true,
     listenOn: 'document',
   })
-  const [level, setLevel] = useState<Level>('root')
-  /** 正在滑出的那一层；动画播完置空，期间与当前层叠在一起 */
+  const [level, setLevel] = useState<Level>({ kind: 'root' })
   const [leaving, setLeaving] = useState<{ level: Level; dir: Dir } | null>(null)
   const [dir, setDir] = useState<Dir>(1)
-  /** 面板区高度：内容随层级变，量出来做高度过渡，展开/收起才不会跳 */
   const [bodyH, setBodyH] = useState<number | null>(null)
   const panelRef = useRef<HTMLDivElement | null>(null)
   const leaveTimer = useRef<number | null>(null)
-  const [pos, setPos] = useState<{ right: number; bottom: number } | null>(null)
+  const [pos, setPos] = useState<{ left: number; bottom: number } | null>(null)
 
-  const agentSettings = loadAgentSettings()
-  const currentPersona = personaOf(persona, agentSettings.customPersonas)
-  const currentFormat = docFormatOf(docFormat, agentSettings.customDocFormats)
-  const personaList = allPersonas(agentSettings.customPersonas)
-  const formatList = allDocFormats(agentSettings.customDocFormats)
+  const roleClasses = useMemo(() => strategyClassesOf(profile, 'role'), [profile])
+  const workClasses = useMemo(() => strategyClassesOf(profile, 'work'), [profile])
+  const total = roleClasses.length + workClasses.length
 
+  /** 面板右边缘对齐按钮右边缘，再夹在视口里；否则窄窗口会从左边露出去 */
   useLayoutEffect(() => {
     if (!mounted || !wrapProps.ref.current) return
     const rect = wrapProps.ref.current.getBoundingClientRect()
+    const maxLeft = Math.max(8, window.innerWidth - PANEL_W - 8)
     setPos({
-      right: Math.max(8, window.innerWidth - rect.right),
-      bottom: Math.max(8, window.innerHeight - rect.top + 8),
+      left: Math.min(Math.max(8, rect.right - PANEL_W), maxLeft),
+      bottom: Math.max(8, window.innerHeight - rect.top + 6),
     })
   }, [mounted, open, wrapProps.ref])
 
-  useEffect(
-    () => () => {
-      if (leaveTimer.current !== null) window.clearTimeout(leaveTimer.current)
-    },
-    [],
-  )
-
-  /**
-   * 面板高度跟着内容走（与 ModelPicker 同一套：面板绝对定位，不给外层定高就会塌成 0）。
-   * 用 ResizeObserver 盯住当前面板——换层、列表变化都会重新量到，只在真变了时写回。
-   */
+  /** 面板高度跟当前层内容走；换层时容器做高度过渡，展开/收起不会跳 */
   useLayoutEffect(() => {
     const el = panelRef.current
     if (!mounted || !el) return
@@ -101,12 +81,36 @@ export default function StrategyPicker({ persona, onPickPersona, docFormat, onPi
     const ro = new ResizeObserver(sync)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [mounted, level])
+  }, [mounted, level, profile, leaving])
 
-  /** 换层：记下方向与「正在离开的那一层」，动画结束后再把旧层丢掉（与 ModelPicker 同款） */
+  useEffect(
+    () => () => {
+      if (leaveTimer.current !== null) window.clearTimeout(leaveTimer.current)
+    },
+    [],
+  )
+
+  // 策略被删空时入口本身要消失；顺手把还开着的面板收掉，免得重新加回策略时它自己又冒出来
+  useEffect(() => {
+    if (!total && open) setOpen(false)
+  }, [total, open, setOpen])
+
+  if (!total) return null
+
+  const selectedOf = (cls: AgentStrategyClass) =>
+    cls.options.find((o) => o.id === cls.selected) ?? cls.options[0]
+
+  const summary = selectedOf(roleClasses[0] ?? workClasses[0])
+
+  const close = () => setOpen(false)
+
   const go = (next: Level) => {
-    if (next === level) return
-    const d: Dir = next === 'root' ? -1 : 1
+    const same =
+      next.kind === 'root'
+        ? level.kind === 'root'
+        : level.kind === 'class' && level.layer === next.layer && level.id === next.id
+    if (same) return
+    const d: Dir = next.kind === 'class' ? 1 : -1
     setDir(d)
     setLeaving({ level, dir: d })
     setLevel(next)
@@ -117,83 +121,81 @@ export default function StrategyPicker({ persona, onPickPersona, docFormat, onPi
     }, SLIDE_MS)
   }
 
-  /** 一层的内容。抽成函数是因为过渡期间要同时渲染「新来的」和「正走的」两层 */
-  const renderPanel = (lv: Level) => {
-    if (lv === 'root') {
+  const pick = (layer: AgentStrategyLayer, cls: AgentStrategyClass, optionId: string) => {
+    const classes = strategyClassesOf(profile, layer).map((item) =>
+      item.id === cls.id ? { ...item, selected: optionId } : item,
+    )
+    const strategies = {
+      ...(profile.strategies ?? { role: [], work: [] }),
+      [layer]: classes,
+    }
+    updateAgentProfile(agentId, { strategies })
+    const picked = cls.options.find((o) => o.id === optionId)
+    onToast?.(t('已切换到「{0}」', picked?.label ?? ''))
+    close()
+  }
+
+  const renderClassRow = (layer: AgentStrategyLayer, cls: AgentStrategyClass) => {
+    const selected = selectedOf(cls)
+    return (
+      <button
+        key={`${layer}:${cls.id}`}
+        type="button"
+        onClick={() => go({ kind: 'class', layer, id: cls.id })}
+        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition hover:bg-line/40"
+      >
+        <span className="min-w-0 flex-1 truncate text-[11.5px] text-ink-soft">{cls.label}</span>
+        <span className="max-w-[120px] truncate text-[11px] font-medium text-ink-strong">
+          {selected?.short || selected?.label}
+        </span>
+        <ChevronRight size={12} className="shrink-0 text-ink-faint" />
+      </button>
+    )
+  }
+
+  const renderLevel = (lv: Level) => {
+    if (lv.kind === 'class') {
+      const cls = (lv.layer === 'role' ? roleClasses : workClasses).find((c) => c.id === lv.id)
+      if (!cls) return null
       return (
         <>
-          <button
-            type="button"
-            onClick={() => go('persona')}
-            className="flex w-full items-center gap-2 px-2.5 py-2 text-left transition hover:bg-line/50"
-          >
-            <Drama size={13} className="shrink-0 text-ink-faint" aria-hidden="true" />
-            <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink-strong">{t('导师人格')}</span>
-            <span className="shrink-0 text-[11px] text-ink-faint">{t(currentPersona.label)}</span>
-            <ChevronRight size={13} className="shrink-0 text-ink-faint" />
-          </button>
-          <button
-            type="button"
-            onClick={() => go('format')}
-            className="flex w-full items-center gap-2 px-2.5 py-2 text-left transition hover:bg-line/50"
-          >
-            <FileText size={13} className="shrink-0 text-ink-faint" aria-hidden="true" />
-            <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink-strong">{t('文档格式')}</span>
-            <span className="shrink-0 text-[11px] text-ink-faint">{t(currentFormat.short)}</span>
-            <ChevronRight size={13} className="shrink-0 text-ink-faint" />
-          </button>
-          <div className="my-1 border-t border-line" />
-          {onOpenSettings && (
+          <div className="flex items-center gap-1 px-1 pb-1">
             <button
               type="button"
-              onClick={() => {
-                setOpen(false)
-                try {
-                  localStorage.setItem('moji:agent-settings:tab', 'strategy')
-                  window.dispatchEvent(new CustomEvent('moji:switch-agent-settings-tab', { detail: 'strategy' }))
-                } catch {
-                  // ignore
-                }
-                onOpenSettings()
-              }}
-              className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-[11.5px] text-seal transition hover:bg-line/50"
+              onClick={() => go({ kind: 'root' })}
+              className="rounded p-1 text-ink-faint transition hover:bg-line/50 hover:text-ink"
+              title={t('返回')}
             >
-              <Settings size={13} className="shrink-0" />
-              <span className="min-w-0 flex-1 truncate">{t('自定义人格与文档策略…')}</span>
-              <ChevronRight size={12} className="shrink-0 text-ink-faint" />
+              <ChevronLeft size={13} />
             </button>
+            <span className="min-w-0 flex-1 truncate text-[11.5px] font-medium text-ink-strong">
+              {cls.label}
+            </span>
+            <span className="text-[9.5px] text-ink-faint">{lv.layer === 'role' ? t('Role') : t('Work')}</span>
+          </div>
+          {cls.description && (
+            <p className="px-2 pb-1 text-[10.5px] leading-4 text-ink-faint">{cls.description}</p>
           )}
-          <p className="px-2.5 pb-2 pt-1 text-[10.5px] leading-relaxed text-ink-faint">
-            {t('人格与格式都以一条隐藏指令进入上下文：切换从下一轮开始生效，不改系统提示词、不重发历史。')}
-          </p>
-        </>
-      )
-    }
-
-    if (lv === 'persona') {
-      return (
-        <>
-          <div className="px-2.5 pb-1 pt-2 text-[10.5px] tracking-wide text-ink-faint">{t('导师人格')}</div>
-          {personaList.map((p) => {
-            const on = p.id === currentPersona.id
+          {cls.options.map((opt) => {
+            const selected = opt.id === cls.selected
             return (
               <button
-                key={p.id}
+                key={opt.id}
                 type="button"
-                onClick={() => {
-                  setOpen(false)
-                  if (!on) onPickPersona(p.id)
-                }}
-                className="flex w-full items-center gap-2 px-2.5 py-2 text-left transition hover:bg-line/50"
+                onClick={() => pick(lv.layer, cls, opt.id)}
+                className="flex w-full items-start gap-1.5 rounded-md px-2 py-1.5 text-left transition hover:bg-line/40"
               >
-                <Drama size={13} className="shrink-0 text-ink-faint" aria-hidden="true" />
-                <span className="min-w-0 flex-1">
-                  <span className={'block truncate text-[12.5px] ' + (on ? 'text-ink-strong' : 'text-ink')}>
-                    {t(p.label)}
-                  </span>
-                  <span className="block truncate text-[10.5px] text-ink-faint">{t(p.role)}</span>
+                <span className="mt-0.5 flex h-3.5 w-3.5 shrink-0 items-center justify-center">
+                  {selected && <Check size={11} className="text-seal" />}
                 </span>
-                {on && <Check size={13} className="shrink-0 text-seal" />}
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[11.5px] font-medium text-ink-strong">
+                    {opt.label}
+                  </span>
+                  {opt.description && (
+                    <span className="block text-[10.5px] leading-4 text-ink-faint">{opt.description}</span>
+                  )}
+                </span>
               </button>
             )
           })}
@@ -203,95 +205,78 @@ export default function StrategyPicker({ persona, onPickPersona, docFormat, onPi
 
     return (
       <>
-        <div className="px-2.5 pb-1 pt-2 text-[10.5px] tracking-wide text-ink-faint">{t('文档格式')}</div>
-        {formatList.map((f) => {
-          const on = f.id === currentFormat.id
-          const Icon = FORMAT_ICON[f.id] || FileText
-          return (
-            <button
-              key={f.id}
-              type="button"
-              onClick={() => {
-                setOpen(false)
-                if (!on) onPickDocFormat(f.id)
-              }}
-              className="flex w-full items-center gap-2 px-2.5 py-2 text-left transition hover:bg-line/50"
-            >
-              <Icon size={13} className="shrink-0 text-ink-faint" aria-hidden="true" />
-              <span className="min-w-0 flex-1">
-                <span className={'block truncate text-[12.5px] ' + (on ? 'text-ink-strong' : 'text-ink')}>
-                  {t(f.label)}
-                  {f.id === 'hybrid' && <span className="ml-1.5 text-[10px] text-ink-faint">{t('默认')}</span>}
-                </span>
-                <span className="block truncate text-[10.5px] text-ink-faint">{t(f.desc)}</span>
-              </span>
-              {on && <Check size={13} className="shrink-0 text-seal" />}
-            </button>
-          )
-        })}
+        {roleClasses.length > 0 && (
+          <>
+            {workClasses.length > 0 && (
+              <div className="px-2 pb-0.5 pt-1 text-[9.5px] font-medium uppercase tracking-wide text-ink-faint">
+                {t('Role 层')}
+              </div>
+            )}
+            {roleClasses.map((cls) => renderClassRow('role', cls))}
+          </>
+        )}
+        {workClasses.length > 0 && (
+          <>
+            {roleClasses.length > 0 && (
+              <div className="px-2 pb-0.5 pt-1 text-[9.5px] font-medium uppercase tracking-wide text-ink-faint">
+                {t('Work 层')}
+              </div>
+            )}
+            {workClasses.map((cls) => renderClassRow('work', cls))}
+          </>
+        )}
+        <div className="mt-1 border-t border-line/60 pt-1">
+          <button
+            type="button"
+            onClick={() => {
+              close()
+              onOpenSettings?.()
+            }}
+            className="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-[11px] text-ink-soft transition hover:bg-line/40 hover:text-ink"
+          >
+            <Settings2 size={11} className="shrink-0" />
+            <span className="truncate">{t('管理这位智能体的策略')}</span>
+          </button>
+        </div>
       </>
     )
   }
 
   return (
-    <div className="relative" {...wrapProps}>
+    <div className="relative" data-strategy-picker {...wrapProps}>
       <button
         type="button"
-        aria-label={t('写作策略：{0} · {1}，点击切换', t(currentPersona.short), t(currentFormat.short))}
+        title={t('切换智能体策略')}
+        aria-label={t('智能体策略')}
         aria-expanded={open}
-        title={t('写作策略') + '：' + t(currentPersona.label) + ' · ' + t(currentFormat.label)}
         onClick={() => {
-          setOpen(!open)
-          setLevel('root')
-          setLeaving(null)
+          if (open) close()
+          else {
+            setLevel({ kind: 'root' })
+            setLeaving(null)
+            setOpen(true)
+          }
         }}
         className={
-          'flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition ' +
-          (open ? 'bg-line/60 text-ink' : 'text-ink-soft hover:text-ink hover:bg-line/40')
+          'flex max-w-[170px] items-center gap-1 rounded-md px-2 py-1 text-[11px] transition ' +
+          (open ? 'bg-seal/10 text-seal-deep' : 'text-ink-soft hover:bg-line/50 hover:text-ink')
         }
       >
-        {/* 滑杆（SlidersHorizontal）：写作策略的隐喻——「这一篇怎么教、怎么写」的两个开关 */}
-        <SlidersHorizontal size={14} className="shrink-0" aria-hidden="true" />
+        <SlidersHorizontal size={12} className="shrink-0" />
+        <span className="truncate">{summary?.short || summary?.label || t('策略')}</span>
+        {total > 1 && <span className="shrink-0 text-[9.5px] text-ink-faint">{total}</span>}
       </button>
 
-      {mounted && pos && typeof document !== 'undefined' &&
+      {mounted &&
+        pos &&
+        typeof document !== 'undefined' &&
         createPortal(
           <div
+            role="menu"
             onMouseDown={(e) => e.stopPropagation()}
-            style={{
-              position: 'fixed',
-              right: pos.right,
-              bottom: pos.bottom,
-              zIndex: 90,
-            }}
-            className={`w-[290px] overflow-hidden rounded-xl border border-line-strong bg-card shadow-[0_16px_44px_rgba(31,27,23,0.22)] ${
-              // 从面板底边中点向上、向左右展开（见 styles/motion.css 的 .moji-bloom-up-*）
-              panelProps.className
-            }`}
+            style={{ position: 'fixed', left: pos.left, bottom: pos.bottom, zIndex: 90 }}
+            className={`max-h-[calc(100vh-24px)] w-[260px] max-w-[calc(100vw-16px)] overflow-hidden rounded-xl border border-line-strong bg-card shadow-[0_16px_44px_rgba(31,27,23,0.22)] ${panelProps.className}`}
           >
-            {/* 面包屑：点回上一层（滑动方向随之反向） */}
-            <div className="flex items-center gap-1 border-b border-line bg-paper-deep/60 px-2.5 py-2 text-[11px]">
-              <button
-                type="button"
-                onClick={() => go('root')}
-                className={level === 'root' ? 'font-medium text-ink-strong' : 'text-ink-soft hover:text-ink'}
-              >
-                {t('写作策略')}
-              </button>
-              {level !== 'root' && (
-                <>
-                  <ChevronRight size={11} className="text-ink-faint" />
-                  <span className="truncate font-medium text-ink-strong">
-                    {level === 'persona' ? t('导师人格') : t('文档格式')}
-                  </span>
-                </>
-              )}
-            </div>
-
-            {/*
-              两层叠着做滑动（与 ModelPicker 同一套）：当前层在流内（撑出高度），
-              离开的那层绝对定位盖在上面。外层 overflow-hidden 裁掉滑出去的部分，滑完再卸载。
-            */}
             <div
               className="relative overflow-hidden transition-[height] duration-200 ease-out"
               style={bodyH === null ? undefined : { height: bodyH }}
@@ -303,17 +288,15 @@ export default function StrategyPicker({ persona, onPickPersona, docFormat, onPi
                   }`}
                   aria-hidden="true"
                 >
-                  <div className="max-h-[300px] overflow-y-auto py-1">{renderPanel(leaving.level)}</div>
+                  <div className="max-h-[360px] overflow-y-auto p-1.5">{renderLevel(leaving.level)}</div>
                 </div>
               )}
               <div
                 ref={panelRef}
-                key={level}
-                className={`relative ${
-                  leaving ? (dir === 1 ? 'moji-slide-in-forward' : 'moji-slide-in-back') : ''
-                }`}
+                key={level.kind === 'root' ? 'root' : `${level.layer}:${level.id}`}
+                className={`relative ${leaving ? (dir === 1 ? 'moji-slide-in-forward' : 'moji-slide-in-back') : ''}`}
               >
-                <div className="max-h-[300px] overflow-y-auto py-1">{renderPanel(level)}</div>
+                <div className="max-h-[360px] overflow-y-auto p-1.5">{renderLevel(level)}</div>
               </div>
             </div>
           </div>,

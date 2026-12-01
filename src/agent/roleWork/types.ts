@@ -17,6 +17,12 @@ export interface WorkSummary {
   runs: number
   runtimeMs: number
   lastActiveAt: number
+  /** 当前上下文占用（token）；优先最近一次服务端 usage，缺 usage 时按字符粗估 */
+  contextTokens: number
+  /** 复用上限：达到这个值后 work 只能弃用，不能压缩 */
+  contextLimit: number
+  /** 是否还能继续复用（contextTokens < contextLimit）；不代表此刻空闲 */
+  reusable: boolean
 }
 
 /** role.status 回执：状态、execute 标题与当前 task 清单；不返回正文/参数 */
@@ -62,6 +68,8 @@ export interface WorkCallResult {
   name?: string
   status?: WorkStatus
   mode?: 'started' | 'queued'
+  /** 本次 send 因上下文满而换成了新 work：旧 work id（回执的 id 才是新 work） */
+  recycledFrom?: string
   error?: string
 }
 

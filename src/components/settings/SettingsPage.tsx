@@ -2,7 +2,7 @@
  * 设置页的统一外壳：常规设置与全局智能体设置合并成一枚文档页签。
  *
  * 「常规 / 智能体」的切换住在两套面板自己的左栏顶部（见 SettingsSectionSwitch），
- * 所以外壳只负责 section 状态与页面底色。面板占满可用宽度，不再限宽。
+ * 所以外壳只负责 section 状态与页面底色。面板铺满可用宽度，实际控件列由面板自己限宽。
  */
 
 import { useEffect, useSyncExternalStore } from 'react'

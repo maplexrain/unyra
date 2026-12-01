@@ -1,17 +1,14 @@
 /**
- * 这个文件负责什么：内容形态的排版 / 写法规范文本（doc-html、plot-forms、rich-animation）。
+ * 这个文件负责什么：内容形态的排版 / 写法规范文本（doc-html、rich-animation）。
  *
- * 架构现状（2026-11 瘦身重构后）：这三份规范**随系统提示词首轮静态注入**
- * （teacherSystem 经 moduleTextOf 引用）——它们是「写教学文档 / 函数图像 / 动画」
- * 的高频配套，静态在场让首份文档就不缺配方（v0.5.8 教训：配方晚一轮，第一份文档
- * 永远是草稿）。曾有的按需动态注入（api 组触发 / 内容嗅探 / 内置工作流 promptModule）
- * 已随全量静态提示词退役；动态通道现在只服务**用户登记工作流的 prompt 字段**
- * （见 learn/workflows 的 workflowModules 与 useAgent 的轮首注入）。
+ * 架构现状（2026-11 瘦身重构后）：这两份规范**随系统提示词首轮静态注入**，
+ * 它们是「写教学文档 / 动画」的高频配套。函数图像等视觉组件已迁入设计资源目录，
+ * 由 agent 动态查询 `api.design.component`，不再维护静态领域语法模块。
  *
  * 纪律：
  * - **文本与实现对账**：渲染器改了写法，这里的说明也要改；示例里的类名是 load-bearing 的，
  *   压缩文案不许动 class 串。
- * - 图表一律走 ```plot / ```pisc / ```mermaid 围栏（各有专节），HTML 配方不承载图表。
+ * - 图表等视觉组件一律走组件目录（Plot / Chart / ...），HTML 配方不承载图表。
  */
 import type { ConversationMessage } from '../../agent/types'
 import { t } from '../../i18n'
@@ -26,25 +23,6 @@ export interface PromptModule {
 }
 
 export const PROMPT_MODULES: PromptModule[] = [
-  {
-    key: 'plot-forms',
-    title: '函数图像的数据形态',
-    text: `函数图像的 data 各形态（\`\`\`plot 的完整数据写法）——data 数组每项取下列形态之一（points / parametric / polar / implicit 必须写 graphType，否则会当成区间采样而报错）：
-1) 显式函数：{ "fn": "x^2" }
-   可加切线：{ "fn": "x^2", "derivative": { "fn": "2*x", "x0": 1 } }
-   可加割线：{ "fn": "x^2", "secants": [{ "x0": 0, "x1": 1 }] }
-   可指定颜色：{ "fn": "sin(x)", "color": "#a8432f" }
-2) 参数曲线（变量用 t）：{ "graphType": "polyline", "fnType": "parametric", "x": "cos(t)", "y": "sin(t)" }
-3) 极坐标（变量用 theta）：{ "graphType": "polyline", "fnType": "polar", "r": "1 + cos(theta)" }
-4) 散点：{ "graphType": "scatter", "fnType": "points", "points": [[1, 1], [2, 4]] }
-5) 向量：{ "graphType": "polyline", "fnType": "vector", "vector": [2, 1], "offset": [0, 0] }
-6) 隐函数（用 interval 采样，需同时给 graphType 与 fnType）：
-   { "graphType": "interval", "fnType": "implicit", "fn": "x^2 + y^2 - 1" }
-
-其余写法要求：
-- 表达式里只能用数学函数与四则运算，不要出现浏览器对象或函数定义。
-- 图像默认不可缩放（避免在文档里滚动时误触），需要交互缩放时加 "disableZoom": false。`,
-  },
   {
     key: 'rich-animation',
     title: '富媒体动画写法',
@@ -66,7 +44,7 @@ export const PROMPT_MODULES: PromptModule[] = [
     title: '文档排版与视觉呈现',
     text: `## 文档排版与视觉呈现（教学讲义排版与组件规范）
 
-> 通篇只有标题和段落的文档不算讲义（渲染器给裸标签的只是兜底样式）。每份教学文档至少落下 **3~4 处结构化视觉组件**（使用 \`\`\`component 围栏，辅以原生表格与公式）。**数据 / 趋势类图表一律走 \`\`\`plot / \`\`\`pisc / \`\`\`mermaid 围栏**（各有专节），严禁手写繁琐的内嵌 SVG 或原生 HTML 图表。组件围栏、插槽与 \`api.design.component.list/get\` 签名查询见上文「结构化教学排版组件」。
+> 通篇只有标题和段落的文档不算讲义（渲染器给裸标签的只是兜底样式）。每份教学文档至少落下 **3~4 处结构化视觉组件**（使用 \`\`\`component 围栏，辅以原生表格与公式）。图表、函数图像、AIQA、视频选集、原文引用、PISC 都已内置在组件目录里，**先查 \`api.design.component.list/get\` 再写**；严禁手写繁琐的内嵌 SVG 或原生 HTML 图表。
 
 ### 1. 画布前提与设计令牌
 1. **画布尺寸**：正文列宽上限 \`800px\`，可用内容净宽约 \`745px\`。

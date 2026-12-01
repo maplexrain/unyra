@@ -125,11 +125,13 @@ describe('work 层：领域能力、语法与规程都在这里', () => {
     }
   })
 
-  it('排版配方与围栏语法只在内容类 work', () => {
+  it('排版配方与组件目录只在内容类 work；领域围栏语法不再静态在场', () => {
     for (const role of ['tutor', 'examiner', 'designer'] as AgentProfileId[]) {
       const text = buildWorkSystem(role)
       expect(text).toContain('### 2. 结构化组件')
-      expect(text).toContain('```plot')
+      expect(text).toContain('api.design.component.list')
+      expect(text).toContain('Plot')
+      expect(text).not.toContain('```plot')
     }
     for (const role of ['dispatcher', 'researcher', 'fixer'] as AgentProfileId[]) {
       expect(buildWorkSystem(role)).not.toContain('### 2. 结构化组件')

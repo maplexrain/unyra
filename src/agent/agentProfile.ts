@@ -17,6 +17,7 @@
 import type { ReasoningEffort } from '../ai/types'
 import { resolveGlobal, type AiSettings } from '../ai/settings'
 import type { ResolvedProvider } from '../ai/client'
+import type { AgentStrategySet } from './strategy'
 import type { WorkflowDefinition } from './workflow/types'
 import { loadAgentSettings, saveAgentSettings, type AgentSettings } from './settings'
 
@@ -49,9 +50,9 @@ export const AGENT_ROLE_IDS: readonly AgentProfileId[] = [
 ]
 
 /**
- * **内容生成**标签：注入**写作策略**（文档格式策略，见 agent/docFormat）与**学习者
- * 画像**（见 agent/userInfo）的声部——产出面向学习者的内容才需要贴合这个人；
- * 调研 / 修复类声部拿到画像只是噪声。
+ * **内容生成**标签：注入**学习者画像**（见 agent/userInfo）的声部——产出面向
+ * 学习者的内容才需要贴合这个人；调研 / 修复类声部拿到画像只是噪声。
+ * 写作策略已改为每个 Agent 自己的 profile 策略，不再由这张标签决定。
  */
 export const CONTENT_VOICES: ReadonlySet<AgentVoice> = new Set(['tutor', 'examiner', 'designer'])
 
@@ -95,6 +96,11 @@ export interface AgentProfile {
   workflowDefs?: WorkflowDefinition[]
   /** 在固有 API 面之外追加的全局 API 组（按 role / work 分层） */
   apiAdditions?: AgentApiAddition[]
+  /**
+   * 这个 Agent 自己的策略：role 层与 work 层各一组策略类。
+   * 选中的具体策略会在对应层初始化时进入系统提示词；没有策略的 Agent 不显示切换入口。
+   */
+  strategies?: AgentStrategySet
   /**
    * 外部智能体的基座 role：能力面、提示词基座与工作流内置面都复用这位内置 role。
    * 缺省 = tutor。
@@ -177,6 +183,7 @@ export function bioOf(profile: AgentProfile | undefined, agentId: AgentProfileId
  * **work 层的领域能力面**：role 只负责沟通、调度与固定联网，其他领域执行能力下沉到 work。
  * 这里保留原有分工表，作为 `workPlaneOfRole` 的输入；role 自己的 `AGENT_API_PLANES`
  * 不再读取它（role 固定 node 只读 + tmp/web/work/chat/agent/delivery + see/ask/fetch/compact）。
+ * work 的固定面没有 compact：上下文满了只能弃用换新，不在 work 层压缩。
  *
  * 分配原则：
  * - **see / ask 是全员固定基础能力**（role 与 work 都有）：看图、结构化收集答案不按职责裁剪；
@@ -194,8 +201,8 @@ export interface AgentApiPlane {
   topLevel: readonly string[]
 }
 
-/** 领域 work 通用顶层原语：等待、表单、响铃与压缩交接 */
-const CORE_TOP_LEVEL_ALL = ['wait', 'ask', 'tiktok', 'compact'] as const
+/** 领域 work 通用顶层原语：等待、表单、响铃；work 层不做上下文压缩 */
+const CORE_TOP_LEVEL_ALL = ['wait', 'ask', 'tiktok'] as const
 /** 全员固定联网面：fetch（web.fetch 的别名）与看图 see，所有 work 都持有 */
 const CORE_TOP_LEVEL_WEB = [...CORE_TOP_LEVEL_ALL, 'fetch', 'see'] as const
 
@@ -318,8 +325,8 @@ export function workPlaneOfRole(voice: AgentVoice): AgentApiPlane {
   // 固定联网面：web / fetch 全员持有，不随 role 分工裁剪。
   if (!groups.includes('web')) groups.unshift('web')
   const topLevel = role.topLevel.filter((n) => !WORK_EXCLUDED_TOP_LEVEL.has(n))
-  // 全员固定基础能力：等、答、看、压缩、抓网页。领域面再怎么裁剪也不能缺这五项。
-  for (const name of ['wait', 'ask', 'see', 'compact', 'fetch'] as const) {
+  // 全员固定基础能力：等、答、看、抓网页。work 不拿 compact——满了只能弃用换新。
+  for (const name of ['wait', 'ask', 'see', 'fetch'] as const) {
     if (!topLevel.includes(name)) topLevel.push(name)
   }
   return { groups, topLevel }
@@ -338,7 +345,7 @@ export const WORK_API_PLANES: Record<AgentProfileId, AgentApiPlane> = {
 /** work 层固定组：临时变量 + 固定联网 + 回传 role 的唯一通道（交付随 host.send 一起走） */
 export const WORK_FIXED_PLANE: AgentApiPlane = {
   groups: ['tmp', 'web', 'task', 'host'],
-  topLevel: ['wait', 'ask', 'see', 'compact', 'fetch'],
+  topLevel: ['wait', 'ask', 'see', 'fetch'],
 }
 
 /** work 运行时 apiAllow：本 role 的 work 面 + 实体追加的 work 层 API 组 */
