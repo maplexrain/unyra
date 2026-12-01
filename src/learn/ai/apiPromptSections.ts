@@ -75,8 +75,8 @@ export function sharedWorkApiPrompt(): string {
  * role 眼里的 work 能力面：只列「work 沙箱持有、role 自己没有」的组与顶层函数。
  * 作用不是让 role 学签名，而是让它知道该派什么活，并且**不要直接调用**。
  *
- * 口径与 WORK_API_PLANES 同源；tmp / host 是 work 的固定组、wait / compact 两组都有，
- * 不再重复列。组标签取 api 目录，避免手写第二份中文能力表。
+ * 口径与 WORK_API_PLANES 同源；tmp / host 是 work 的固定组、wait / see / ask / fetch 两组都有，
+ * compact 只在 role 层，work 不承接压缩。
  */
 export function workDelegationSectionFor(role: AgentProfileId): string {
   const plane = WORK_API_PLANES[role]

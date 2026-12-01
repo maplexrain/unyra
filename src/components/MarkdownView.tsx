@@ -25,7 +25,7 @@ import { hydrateChipTokens } from '../lib/docChip'
 import { flashHeading } from '../lib/headingFlash'
 import { headingJumpTarget, headingSlug, headingsOf } from '../lib/outline'
 import { smoothScrollTo } from '../lib/smoothScroll'
-import { hydrateRenderPlugins } from '../lib/renderPlugins'
+import { hydrateDocumentFences } from '../lib/documentFences'
 import { hydrateStaticFiles } from '../lib/staticView'
 import { normalizeKey } from '../learn/v4/view'
 
@@ -185,7 +185,7 @@ const MarkdownView = memo(function MarkdownView({
     const undoAnno = hydrateAnnotations(el, parsed, annotationActions)
     // 学习链接的外观要在重建后重标一次；learnSig 变化时由 ③ 负责
     markLearnLinks(el, knownFrom(learnSig))
-    const undoPlugins = hydrateRenderPlugins(el)
+    const undoPlugins = hydrateDocumentFences(el)
     // 资源引用（moji:static）与图像、注解同一套：渲染期的活儿在 DOM 提交后做
     const undoStatic = hydrateStaticFiles(el)
     // 引用 chip（#[{…}]）：转换为可点击标签页卡片，正文与消息气泡同一套

@@ -5,11 +5,12 @@
  * status 只回 execute 标题、kill 删除、works 账本与交付通道钩子。
  */
 import { describe, expect, it } from 'vitest'
-import { createWorkManager, type WorkManagerDeps } from '../src/agent/work/manager'
-import type { ConversationMessage, WorkSession } from '../src/agent/types'
+import { createWorkManager, WORK_CONTEXT_LIMIT, type WorkManagerDeps } from '../src/agent/work/manager'
+import type { ConversationMessage, MessageUsage, WorkSession } from '../src/agent/types'
 import { conversationMessageById } from '../src/learn/roleWork/channels'
 import type { SandboxOptions, SandboxRequest, SandboxReply } from '../src/agent/sandbox/types'
 import type { DeliveryRecord } from '../src/agent/delivery'
+import type { WorkCallResult } from '../src/agent/roleWork/types'
 import { emptyLearnStore } from '../src/learn/store/empty'
 import { workMemories } from '../src/learn/memory'
 import type { ResolvedProvider } from '../src/ai/client'
@@ -110,6 +111,16 @@ function makeManager(
 }
 
 const tick = () => new Promise<void>((r) => setTimeout(r, 0))
+
+const usageAt = (contextTokens: number): MessageUsage => ({
+  contextTokens,
+  contextWindow: 200_000,
+  totalTokens: contextTokens + 100,
+  outputTokens: 100,
+  cacheReadTokens: 0,
+  cacheMissTokens: 0,
+  estimated: false,
+})
 
 describe('work.create / list / kill', () => {
   it('名称校验、重名拒绝、缺省 work-N、kill 删除', async () => {
@@ -404,6 +415,86 @@ describe('work.send 与交付', () => {
     manager.api.create({ name: '闲人' })
     expect(manager.api.send({ id: 'ghost', text: '做活' })).toMatchObject({ ok: false })
     expect(works()).toHaveLength(1)
+  })
+})
+
+describe('work 上下文阈值与安全回收', () => {
+  it('contextTokens 少于 100k 时沿用原 work', () => {
+    const { stream } = scriptedStream([{ match: '接着做', hops: [{ content: '做完了。' }] }])
+    const { manager, works } = makeManager(stream)
+    const created = manager.api.create({ name: '长活' }) as { id?: string }
+    works()[0]!.runUsage = usageAt(WORK_CONTEXT_LIMIT - 1)
+    const r = manager.api.send({ id: created.id!, text: '接着做' })
+    expect(r).toMatchObject({ ok: true, id: created.id })
+    expect(works()).toHaveLength(1)
+  })
+
+  it('到 100k 且空闲、无未提交 task：删旧建新，本次派单落到新 work', () => {
+    const { stream } = scriptedStream([{ match: '新任务', hops: [{ content: '新 work 做完。' }] }])
+    const { manager, works } = makeManager(stream)
+    const created = manager.api.create({ name: '写报告' }) as { id?: string }
+    works()[0]!.runUsage = usageAt(WORK_CONTEXT_LIMIT)
+    const r = manager.api.send({ id: created.id!, text: '新任务' }) as WorkCallResult
+    expect(r).toMatchObject({ ok: true, name: '写报告', recycledFrom: created.id })
+    expect(r.id).not.toBe(created.id)
+    expect(works()).toHaveLength(1)
+    const fresh = works()[0]!
+    expect(fresh.id).toBe(r.id)
+    expect(fresh.messages.some((m) => m.parts.some((p) => p.type === 'text' && p.text.includes('新任务')))).toBe(true)
+  })
+
+  it('到 100k 但正在运行：拒绝 send，旧 work 与在跑轮都保留', () => {
+    const { manager, works } = makeManager(async () => await new Promise<StreamChatResult>(() => {}))
+    const created = manager.api.create({ name: '在跑' }) as { id?: string }
+    expect(manager.api.send({ id: created.id!, text: '先跑' })).toMatchObject({ ok: true })
+    works()[0]!.runUsage = usageAt(WORK_CONTEXT_LIMIT)
+    const r = manager.api.send({ id: created.id!, text: '再加一件' })
+    expect(r).toMatchObject({ ok: false, error: expect.stringContaining('正在运行') })
+    expect(works()).toHaveLength(1)
+    expect(works()[0]!.id).toBe(created.id)
+    expect(works()[0]!.messages).toHaveLength(1)
+  })
+
+  it('到 100k 但还有未提交 task：拒绝 send，不丢 task', () => {
+    const { manager, works } = makeManager(scriptedStream([]).stream)
+    const created = manager.api.create({ name: '未收口' }) as { id?: string }
+    works()[0]!.runUsage = usageAt(WORK_CONTEXT_LIMIT)
+    works()[0]!.task = {
+      id: 't1',
+      title: '写到一半',
+      description: '还没提交',
+      status: 'open',
+      todos: [],
+      createdAt: Date.now(),
+      source: 'agent',
+      forceWakes: 0,
+    }
+    const r = manager.api.send({ id: created.id!, text: '再派一件' })
+    expect(r).toMatchObject({ ok: false, error: expect.stringContaining('未提交的 task') })
+    expect(works()[0]!.task?.title).toBe('写到一半')
+  })
+
+  it('删除闸门：运行中或 task 未提交都拒绝 kill，安全时才删', () => {
+    const { manager, works } = makeManager(async () => await new Promise<StreamChatResult>(() => {}))
+    const runningWork = manager.api.create({ name: '在跑' }) as { id?: string }
+    manager.api.send({ id: runningWork.id!, text: '跑' })
+    expect(manager.api.kill(runningWork.id!)).toMatchObject({ ok: false, error: expect.stringContaining('正在运行') })
+    expect(works()[0]!.id).toBe(runningWork.id)
+
+    const idle = manager.api.create({ name: '有task' }) as { id?: string; error?: string }
+    expect(idle.id, idle.error).toBeTruthy()
+    works().find((w) => w.id === idle.id)!.task = {
+      id: 't2',
+      title: '没提交',
+      description: '',
+      status: 'open',
+      todos: [],
+      createdAt: Date.now(),
+      source: 'agent',
+      forceWakes: 0,
+    }
+    expect(manager.api.kill(idle.id!)).toMatchObject({ ok: false, error: expect.stringContaining('未提交的 task') })
+    expect(works().some((w) => w.id === idle.id)).toBe(true)
   })
 })
 

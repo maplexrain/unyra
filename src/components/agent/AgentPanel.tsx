@@ -9,10 +9,7 @@ import {
 } from 'react'
 import type { AgentPart, Conversation, MessageImage, MessageUsage, PendingFile, PendingImage, WorkSession } from '../../agent/types'
 import type { AskAnswers, AskFormPayload } from '../../agent/tools'
-import type { PersonaId } from '../../agent/persona'
-import type { DocFormatId } from '../../agent/docFormat'
 import type { QueuedMessage, SendOutcome } from '../../learn/agentQueue'
-import type { ReasoningEffort } from '../../ai/types'
 import StrategyPicker from './StrategyPicker'
 import { ImageLightbox, PendingLightbox } from './panel/Images'
 import { MsgRail } from './panel/MsgRail'
@@ -60,7 +57,6 @@ interface WorkView {
 
 interface Props {
   conversation: Conversation | null
-  conversations: Conversation[]
   streaming: AgentPart[] | null
   /** 空态随 role：role id 与显示名（空白页标题与职责说明跟 role 走） */
   emptyVoice?: string
@@ -95,35 +91,11 @@ interface Props {
   queue: QueuedMessage[]
   onQueueDrop: (id: string) => void
   onQueueSendNow: (id: string) => void
-  /** 斜杠 /superlab：跑内置工作流「超级实验室」（斜杠命令保留，见 useSlashMenu） */
-  onSuperLab: () => void
-  /** 更多 → 压缩上下文：把前面的对话折成一份摘要 */
-  onCompact: () => void
-  /** 正在压缩（菜单项置灰，避免连点两次） */
-  compacting: boolean
-  /** 更多 → 超级导师设置：打开超级导师自己的设置页签（与全局设置不是同一个） */
+  /** 打开超级导师自己的设置页签（与全局设置不是同一个）；策略入口也用它 */
   onOpenAgentSettings: () => void
-  /** 斜杠 /exam：跑内置工作流「出卷」（与文档区、资源管理器里的入口是同一个 newExam） */
-  onExam: () => void
-  /** 全局推理等级（斜杠 /effort 的二级菜单读它、写它） */
-  effort: ReasoningEffort
-  onSetEffort: (e: ReasoningEffort) => void
-  /** 自动压缩阈值（0~1），菜单项上如实说明「到多少会自己压」 */
-  compactThreshold: number
-  /**
-   * 写作策略（见 agent/persona 与 agent/docFormat）：导师人格 + 文档格式。
-   * 显示与选择在输入框底行（子代理按钮右侧），切换即时写进设置、下一轮生效。
-   */
-  persona: PersonaId
-  onPickPersona: (id: PersonaId) => void
-  docFormat: DocFormatId
-  onPickDocFormat: (id: DocFormatId) => void
   /** 提示一句话（图片不合适、模型不支持图片输入等） */
   onNotice: (message: string) => void
   onStop: () => void
-  onNewConversation: () => void
-  onSelectConversation: (id: string) => void
-  onDeleteConversation: (id: string) => void
   onEditMessage?: (messageId: string, text: string) => void
   onDeleteMessage?: (messageId: string) => void
   /**
@@ -177,7 +149,6 @@ interface Props {
 
 export default function AgentPanel({
   conversation,
-  conversations,
   streaming,
   emptyVoice,
   emptyName,
@@ -194,23 +165,9 @@ export default function AgentPanel({
   queue,
   onQueueDrop,
   onQueueSendNow,
-  onNotice,
-  onSuperLab,
-  onCompact,
-  compacting,
   onOpenAgentSettings,
-  onExam,
-  effort,
-  onSetEffort,
-  compactThreshold,
-  persona,
-  onPickPersona,
-  docFormat,
-  onPickDocFormat,
+  onNotice,
   onStop,
-  onNewConversation,
-  onSelectConversation,
-  onDeleteConversation,
   onEditMessage,
   onDeleteMessage,
   onResumeInterrupted,
@@ -731,34 +688,18 @@ export default function AgentPanel({
           ask={null}
           onAskSubmit={onAskSubmit}
           onAskCancel={onAskCancel}
-          usages={usages}
           onModelChanged={onModelChanged}
           onStop={onStop}
-          onNewConversation={onNewConversation}
-          conversations={conversations}
-          conversation={conversation}
-          onSelectConversation={onSelectConversation}
-          onDeleteConversation={onDeleteConversation}
-          onSuperLab={onSuperLab}
-          onCompact={onCompact}
-          compacting={compacting}
-          compactThreshold={compactThreshold}
-          onOpenAgentSettings={onOpenAgentSettings}
-          onExam={onExam}
-          effort={effort}
-          onSetEffort={onSetEffort}
           onOpenPreview={setPreview}
           workSlot={
             <WorkMenu sessions={work?.sessions ?? []} onOpen={openWork} />
           }
-          // 写作策略入口：输入框底行、子代理按钮右侧（向上展开——它已贴近窗口底缘）
+          // 智能体策略入口：输入框底行、按当前 Agent 的 profile 读，无策略时不渲染
           strategySlot={
             <StrategyPicker
-              persona={persona}
-              onPickPersona={onPickPersona}
-              docFormat={docFormat}
-              onPickDocFormat={onPickDocFormat}
+              agentId={conversation?.agentId || conversation?.voice || emptyVoice || 'tutor'}
               onOpenSettings={onOpenSettings || onOpenAgentSettings}
+              onToast={onNotice}
             />
           }
           // 消息列表定位按钮入口：输入框底部按钮，点击弹出消息列表 tip
@@ -781,7 +722,7 @@ export default function AgentPanel({
           一行读全：在聊什么、跑到哪、花了多少。
           （「正在辅导「哪个节点」」已按需求撤掉：页签与左侧目录已经回答了「在学什么」，
           这一行再写一遍只是重复，还占掉了对话标题的地方。）
-          人格与格式选择器不在这行：它们搬进了输入框底行，与提供商切换同一排（见 ComposerUi 的 strategySlot）。
+          人格与格式选择器不在这行：它们已经是当前 Agent 自己的策略（见 ComposerUi 的 strategySlot）。
         */}
         <div className="flex min-w-0 items-center gap-2.5 px-1 pb-1.5 pt-1.5">
           {conversation?.title && (

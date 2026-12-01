@@ -1,16 +1,7 @@
 import katex from 'katex'
 import { marked } from 'marked'
 import markedKatex from 'marked-katex-extension'
-// 内置插件在导入时就登记（plot 就是其中一个）；用户插件在启动时登记（见 lib/plugins）
-import './builtinPlugins'
-import {
-  activeTextRules,
-  applyTextRules,
-  onRenderPluginRegistered,
-  pluginForFence,
-  renderFenceWith,
-  renderPluginsRevision,
-} from './renderPlugins'
+import { hasDocumentFence, renderDocumentFence } from './documentFences'
 import { sanitizeHtml } from './sanitize'
 import { isLocalPendingImageSrc } from './docImages'
 
@@ -78,24 +69,23 @@ export const KATEX_CHAR_MACROS = buildKatexCharMacros()
 marked.use(markedKatex({ throwOnError: false, nonStandard: true, macros: KATEX_CHAR_MACROS, strict: 'ignore' }))
 marked.use({ gfm: true, breaks: true })
 
-/* ---------- 围栏 → 插件 ---------- */
+/* ---------- 围栏 → 内置渲染 ---------- */
 
 /**
- * 围栏代码块先问注册表：有插件认领这个语言就交给它渲染；没有就返回 false，
+ * 围栏代码块先问内置注册表：认领这个语言就交给对应渲染器；没有就返回 false，
  * 交回 marked 的默认渲染（普通代码块）——不认识的语法因此不会变成一片空白。
  *
- * 插件抛异常时同样退回代码块：一个写坏的插件不该让整篇文档渲染不出来
- * （renderFenceWith 内部接住异常并打了日志，这里只负责退化）。
+ * 内置渲染抛异常时同样退回代码块：一个写坏的块不该让整篇文档渲染不出来
+ * （renderDocumentFence 内部接住异常并打了日志，这里只负责退化）。
  */
 marked.use({
   renderer: {
     code({ text, lang }) {
       const trimmedLang = (lang ?? '').trim()
       const name = trimmedLang.split(/\s+/)[0] ?? ''
-      const plugin = pluginForFence(name)
-      if (!plugin) return false
+      if (!hasDocumentFence(name)) return false
       const info = trimmedLang.slice(name.length).trim()
-      return renderFenceWith(plugin, text, info) ?? false
+      return renderDocumentFence(name, text, info) ?? false
     },
     /**
      * 就地图片（相对路径 / file:///）在**解析期就不发 src**：只标 data-moji-local-src。
@@ -135,41 +125,6 @@ marked.use({
 function attrEscape(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
-
-/**
- * 正文文字：插件对「解析之后的文字」做二次加工（引号染色、符号换色这类，见
- * lib/renderPlugins 的 TextRule）。
- *
- * 为什么挂在这：marked 把正文切成了文字令牌——加粗、斜体、代码、公式各自是别的令牌，
- * 落在 text 上的就是一段**连续的文字**。插件因此不必和 Markdown 语法打架，
- * 代码块与行内代码也天然被排除在外（它们走 code / codespan，不会被染色）。
- *
- * 没有插件认领文字规则时返回 false，交回 marked 的默认渲染：绝大多数文档一条规则都没有，
- * 这条路上不该有任何开销——现在的渲染结果也就不会因为多了这个口子而变一个字节。
- */
-marked.use({
-  renderer: {
-    text(token) {
-      const rules = activeTextRules()
-      if (!rules.length) return false
-      // 与默认渲染一致的两条：带子令牌的交给解析器，已转义的原样输出
-      //（token 也可能是 Escape——反斜杠转义出来的那个字符，它没有这两样，直接当文字处理）
-      if (token.type === 'text') {
-        if (token.tokens) return this.parser.parseInline(token.tokens)
-        if (token.escaped) return token.text
-      }
-      return applyTextRules(token.text, rules)
-    },
-  },
-})
-
-/**
- * 插件的 marked 扩展（行内语法、自定义 renderer）在注册时装进去。
- * 订阅会把已注册的先补一遍，因此内置与用户插件谁先注册都不影响。
- */
-onRenderPluginRegistered((plugin) => {
-  if (plugin.marked?.length) marked.use(...plugin.marked)
-})
 
 /** 只对正文做公式归一化，围栏内（```plot 的 JSON、代码块）原样保留 */
 function fixMath(source: string): string {
@@ -307,42 +262,29 @@ function mathInFragment(fragment: string): string {
  * 只数条数会让内存随文档变大而失控；只数字符数又可能被海量小片段拖慢淘汰。
  * 淘汰用 Map 的插入顺序当 LRU：命中后重新插入，队首即最久未用。
  *
- * 键就是**源文本身**，插件版本（见 lib/renderPlugins 的 revision）挂在缓存项上。
- * 早先键是拼出来的 `插件版本 + 源文`：那每次查找都要新造一个「带整篇正文的字符串」，
- * 一份 100 KB 的文档就是每次渲染复制并哈希 100 KB（查找、命中后的重排、写入各一次），
- * 而这些查找本身是纯开销——源文是现成的、稳定的字符串，拿它当键能让引擎复用
- * 它自己缓存的哈希，命中率一模一样（同一个源串仍然命中同一项）。
- *
- * 版本对不上的条目当作没命中：源文相同而产物会变的唯一原因就是插件变了。
- * 不认这一条的话，刚启用的插件对已经渲染过的文档完全不起作用——缓存把旧产物原样还回来。
- * 用户插件要重启才生效，也正是为了让这里只认这一个变量。
+ * 键就是**源文本身**。内置围栏是编译进包的固定实现，运行期不会再变，
+ * 因此缓存项不再带「插件版本」——同一段源文永远命中同一份产物。
  */
 const RENDER_CACHE_MAX_ENTRIES = 64
 const RENDER_CACHE_MAX_CHARS = 6 * 1024 * 1024
 
-/** 缓存项：产物 + 它是哪个插件版本下算出来的（见上面键的说明） */
-interface RenderCacheEntry {
-  revision: number
-  html: string
-}
-
-const renderCache = new Map<string, RenderCacheEntry>()
+const renderCache = new Map<string, string>()
 let renderCacheChars = 0
 
 function cacheGet(source: string): string | undefined {
   const hit = renderCache.get(source)
-  if (!hit || hit.revision !== renderPluginsRevision()) return undefined
+  if (hit === undefined) return undefined
   renderCache.delete(source)
   renderCache.set(source, hit)
-  return hit.html
+  return hit
 }
 
 function cacheSet(source: string, html: string): void {
   // 同一份源文理论上只会走到这里一次（命中就返回了），但覆盖写也要把旧条目的账减掉，
   // 否则字符数会随调用次数虚高，缓存会被过早清空
   const prev = renderCache.get(source)
-  if (prev !== undefined) renderCacheChars -= source.length + prev.html.length
-  renderCache.set(source, { revision: renderPluginsRevision(), html })
+  if (prev !== undefined) renderCacheChars -= source.length + prev.length
+  renderCache.set(source, html)
   renderCacheChars += source.length + html.length
   while (
     (renderCache.size > RENDER_CACHE_MAX_ENTRIES || renderCacheChars > RENDER_CACHE_MAX_CHARS) &&
@@ -351,7 +293,7 @@ function cacheSet(source: string, html: string): void {
     const oldest = renderCache.keys().next().value as string
     const value = renderCache.get(oldest)
     renderCache.delete(oldest)
-    renderCacheChars -= oldest.length + (value?.html.length ?? 0)
+    renderCacheChars -= oldest.length + (value?.length ?? 0)
   }
 }
 

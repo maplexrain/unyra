@@ -44,6 +44,8 @@ import type {
   CapsTtsRequest,
   CapsTtsResult,
   DesignPreviewStatus,
+  PluginCreateResult,
+  PluginWriteTypesResult,
 } from '../../shared/ipc'
 
 import { t } from '../i18n'
@@ -221,13 +223,14 @@ export function createWebNativeBridge(): NativeBridge {
     plugins: {
       list: () => Promise.resolve({ ok: true, dir: '', entries: [] }),
       read: () => Promise.resolve({ ok: false, error: 'WebUI 模式暂不支持本地外部插件' }),
+      dataRead: () => Promise.resolve({ ok: true, values: [] }),
+      dataAppend: () => Promise.resolve({ ok: false, error: '插件数据仅桌面端可用' }),
+      dataReplace: () => Promise.resolve({ ok: false, error: '插件数据仅桌面端可用' }),
       setEnabled: () => Promise.resolve({ ok: true }),
       reveal: () => Promise.resolve({ ok: true }),
-      toggles: () => Promise.resolve({ ok: true, toggles: {} }),
-      setToggle: () => Promise.resolve({ ok: true }),
-      // 插件配置只存在于桌面端（safeStorage 在主进程）
-      settingsGet: () => Promise.resolve({ ok: false, error: '插件配置仅桌面端可用' }),
-      settingsSet: () => Promise.resolve({ ok: false, error: '插件配置仅桌面端可用' }),
+      create: (): Promise<PluginCreateResult> => Promise.resolve({ ok: false, error: 'WebUI 模式暂不支持创建本地插件' }),
+      writeTypes: (): Promise<PluginWriteTypesResult> =>
+        Promise.resolve({ ok: false, error: 'WebUI 模式暂不支持写入插件类型声明' }),
     },
 
     /**

@@ -8,6 +8,7 @@ import agentUi from './agent-ui'
 import learnShell from './learn-shell'
 import learnViews from './learn-views'
 import libUi from './lib-ui'
+import plugins from './plugins'
 import scheduleUi from './schedule-ui'
 import shellUi from './shell-ui'
 import stores from './stores'
@@ -20,6 +21,7 @@ export const en: Record<string, string> = {
   ...learnShell,
   ...learnViews,
   ...libUi,
+  ...plugins,
   ...scheduleUi,
   ...shellUi,
   ...stores,

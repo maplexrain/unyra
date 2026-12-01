@@ -1,9 +1,12 @@
 /**
  * 文档排版配方组件注册中心 (Document Component Registry)
  *
- * 内置 9 个出版级配方 + 用户目录里的外部 TSX 组件（`users/<uid>/doc-design/*.tsx`）。
- * 外部组件不再存 localStorage：注册 / 更新 = 新建或改写一个外部 TSX 文件，加载器动态编译，
- * 保存后热更新。提供：
+ * 内置 15 个：9 个出版级排版配方 + 6 个由原 Markdown 围栏迁移过来的视觉组件
+ * （Plot / Chart / AIQA / Videos / Quote / Pisc）。视觉组件的正文沿用原围栏源码，
+ * 渲染交给 componentBlock/fenceRenderers，与 ```plot / ```mermaid 等入口共用同一实现。
+ *
+ * 另有用户目录里的外部 TSX 组件（`users/<uid>/doc-design/*.tsx`）。外部组件不再存 localStorage：
+ * 注册 / 更新 = 新建或改写一个外部 TSX 文件，加载器动态编译，保存后热更新。提供：
  * 1. listDocumentComponents: 简洁清单（供 api.design.component.list）
  * 2. getDocumentComponent: 完整签名（供 api.design.component.get / 渲染器）
  * 3. register / update / delete: 管理外部 TSX 文件
@@ -18,6 +21,7 @@ import {
   type ExternalDocComponentDef,
 } from '../externalModules'
 import { docComponentTemplate, externalModuleSeed } from '../externalModules/templates'
+import type { BuiltinVisualKind } from './fenceRenderers'
 
 export interface ComponentSlotMeta {
   name: string
@@ -53,6 +57,13 @@ export interface DocumentComponentDef {
   component?: ExternalDocComponentDef['component']
   /** 外部组件所在的 TSX 文件（相对当前用户目录），内置组件没有 */
   file?: string
+  /**
+   * 内置视觉组件对应的原围栏类型（plot / mermaid / aiqa / videos / quote / pisc）。
+   * 有它时渲染交给 fenceRenderers，正文直接写原围栏源码。
+   */
+  builtinFence?: BuiltinVisualKind
+  /** 视觉组件的正文格式说明（告诉 agent 标签体里该写什么） */
+  payload?: string
   createdAt?: number
   updatedAt?: number
 }
@@ -232,6 +243,117 @@ export const BUILTIN_DOC_COMPONENTS: DocumentComponentDef[] = [
   <div #question>如果将单摆的摆球质量增加一倍，其固有周期 T 会如何变化？</div>
   <div #answer>保持不变。周期 T = 2π√(L/g) 仅由摆长与重力加速度决定，与摆球质量无关。</div>
 </Quiz>`,
+  },
+  /* ---------- 原 Markdown 围栏迁移来的 6 个内置视觉组件 ---------- */
+  {
+    id: 'plot',
+    tag: 'Plot',
+    name: '函数图像',
+    description:
+      '函数、参数曲线、极坐标、散点、向量与隐函数的矢量图。正文写 plot 的 JSON（与旧 ```plot 完全一致）：' +
+      'xAxis/yAxis 为对象；data 每项须为 fn / parametric / polar / points / vector / implicit 之一，' +
+      '其中后五种必须写 graphType。乘号写 *，开方写 sqrt(x)。',
+    category: 'data',
+    source: 'builtin',
+    builtinFence: 'plot',
+    payload: '标签体直接写 JSON；不要包 ```plot 围栏，也不要用 #插槽。',
+    attrs: [
+      { name: 'title', description: '可选；仅用于设计资源里识别，不覆盖 JSON 内的 title' },
+    ],
+    example: `<Plot>
+{"data":[{"fn":"x^2","color":"#a8432f","derivative":{"fn":"2*x","x0":1}}],"xAxis":{"domain":[-5,5]},"yAxis":{"domain":[-1,10]}}
+</Plot>`,
+  },
+  {
+    id: 'chart',
+    tag: 'Chart',
+    name: '图表',
+    description: 'Mermaid 矢量图：flowchart / sequenceDiagram / stateDiagram-v2 / classDiagram / erDiagram / gantt / pie。',
+    category: 'data',
+    source: 'builtin',
+    builtinFence: 'mermaid',
+    payload: '标签体直接写 Mermaid 源码；不要包 ```mermaid 围栏。单图 ≤8 节点，竖排 TD 不超过 6 节。',
+    example: `<Chart>
+flowchart LR
+  A[输入] --> B[处理]
+  B --> C[输出]
+</Chart>`,
+  },
+  {
+    id: 'aiqa',
+    tag: 'AIQA',
+    name: 'AI 问答考察',
+    description: '随文 AI 考察卡：固定开场问题 + 考官 system 设定，学习者在卡片里追问。',
+    category: 'quiz',
+    source: 'builtin',
+    builtinFence: 'aiqa',
+    payload: '标签体写两行：`- system: 考官角色、考察目标与引导策略`，`- question: 卡片首行的固定问题`。',
+    example: `<AIQA>
+- system: 你是经验丰富的计算机体系结构老师，依次考察虚拟地址转换、TLB 命中率与缺页中断，范围仅限内存管理核心概念。
+- question: 请简单叙述从虚拟地址到物理地址的转换过程。
+</AIQA>`,
+  },
+  {
+    id: 'videos',
+    tag: 'Videos',
+    name: '视频选集链路',
+    description: '把视频节点的选集范围嵌进文档；点击条目跳到对应视频章节。',
+    category: 'data',
+    source: 'builtin',
+    builtinFence: 'videos',
+    payload: '标签体两行：第一行视频节点 UUID（可用 {{uuid}} 模板）；第二行选集范围（如 1-20, 23, 29-30 或 all）。',
+    example: `<Videos>
+{{videoNodeUUID}}
+1-20, 23, 29-30
+</Videos>`,
+  },
+  {
+    id: 'quote',
+    tag: 'Quote',
+    name: '原文引用',
+    description: '引用本地文件的指定行段并做行列高亮 / 批注；说明文字与引用指令可混排。',
+    category: 'callout',
+    source: 'builtin',
+    builtinFence: 'quote',
+    payload:
+      '标签体写说明文字与引用行：`@文件路径(行范围){ mark(r1:c1, r2:c2) / comment(r, 注解) }`；' +
+      '非 @ 行按普通说明显示，行号从 1 开始闭区间。',
+    example: `<Quote>
+这段代码的关键在状态更新顺序：
+@E:/demo/index.html(10-34){
+  mark(15:5, 16:7)
+  comment(22, 先读后写会覆盖旧值)
+}
+</Quote>`,
+  },
+  {
+    id: 'pisc',
+    tag: 'Pisc',
+    name: '参数化可交互仿真',
+    description: 'Canvas 上运行一段受限 JS 的参数化仿真卡；适合物理 / 算法 / 数学的“调参看变化”。',
+    category: 'data',
+    source: 'builtin',
+    builtinFence: 'pisc',
+    payload:
+      '标签体直接写 JS，函数体只使用注入的 `card`（640x360 Canvas）；禁止 window/document/网络/本地存储，' +
+      '禁止 emoji；用 card.addEventListener 监听 pointer/click；返回清理函数或 card.onDestroy。',
+    attrs: [
+      { name: 'title', description: '可选标题，显示在卡片顶部' },
+    ],
+    example: `<Pisc title="简谐振动">
+const ctx = card.getContext('2d')
+let t = 0
+function frame() {
+  ctx.clearRect(0, 0, card.width, card.height)
+  ctx.beginPath()
+  ctx.arc(card.width / 2, card.height / 2, 60 + 40 * Math.sin(t), 0, Math.PI * 2)
+  ctx.fillStyle = card.isDark ? '#e8e3da' : '#2f2a24'
+  ctx.fill()
+  t += 0.02
+  requestAnimationFrame(frame)
+}
+frame()
+</Pisc>`,
   },
 ]
 

@@ -109,6 +109,12 @@ describe('智能体浏览器第三个页面', () => {
     expect(onSelect).toHaveBeenCalledWith('web')
   })
 
+  it('对话 / 思维入口带内联 SVG 图标，不是纯文字', () => {
+    const host = mount(createElement(AgentViewTabs, { active: 'chat', browserCount: 0, onSelect: () => {} }))
+    expect(host.querySelector('[data-agent-view-tab="chat"] svg')).toBeTruthy()
+    expect(host.querySelector('[data-agent-view-tab="mind"] svg')).toBeTruthy()
+  })
+
   it('入口只跟当前对话的会话走；会话全关后页面状态自动退回', async () => {
     await seed()
     const host = mount(createElement(BrowserTabProbe, { scope: SCOPE }))

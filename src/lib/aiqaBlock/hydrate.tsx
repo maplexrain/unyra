@@ -1,5 +1,5 @@
 import { createRoot, type Root } from 'react-dom/client'
-import { decodeAttr } from '../renderPlugins'
+import { decodeAttr } from '../fenceContext'
 import { aiqaBlockHost } from './host'
 import AiqaCard from './AiqaCard'
 

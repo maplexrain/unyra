@@ -47,9 +47,9 @@ describe('Document Component Registry & Storage', () => {
     clearExternalModules()
   })
 
-  it('内置 9 个出版级排版配方组件完整在场', () => {
+  it('内置 9 个排版配方 + 6 个视觉组件完整在场', () => {
     const builtins = listDocumentComponents({ source: 'builtin' })
-    expect(builtins.length).toBe(9)
+    expect(builtins.length).toBe(15)
     const tags = builtins.map((b) => b.tag)
     expect(tags).toContain('Notice')
     expect(tags).toContain('Compare')
@@ -60,6 +60,26 @@ describe('Document Component Registry & Storage', () => {
     expect(tags).toContain('Concept')
     expect(tags).toContain('Breakdown')
     expect(tags).toContain('Quiz')
+    expect(tags).toContain('Plot')
+    expect(tags).toContain('Chart')
+    expect(tags).toContain('AIQA')
+    expect(tags).toContain('Videos')
+    expect(tags).toContain('Quote')
+    expect(tags).toContain('Pisc')
+  })
+
+  it('视觉组件带着原围栏类型与正文格式说明，可由 get 动态查询', () => {
+    const plot = getDocumentComponent('Plot')!
+    expect(plot.builtinFence).toBe('plot')
+    expect(plot.payload).toContain('JSON')
+    expect(plot.example).toContain('<Plot>')
+    expect(renderComponentPreview(plot.example)).toContain('moji-plot')
+
+    expect(getDocumentComponent('Chart')?.builtinFence).toBe('mermaid')
+    expect(getDocumentComponent('AIQA')?.builtinFence).toBe('aiqa')
+    expect(getDocumentComponent('Videos')?.builtinFence).toBe('videos')
+    expect(getDocumentComponent('Quote')?.builtinFence).toBe('quote')
+    expect(getDocumentComponent('Pisc')?.builtinFence).toBe('pisc')
   })
 
   it('getDocumentComponent 支持按 tag 或 id 检索', () => {

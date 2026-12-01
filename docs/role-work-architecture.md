@@ -32,7 +32,7 @@ role 的身份由各自的提示词定义，不在任何提示词里枚举全局
   （`help` 恒在）。**web 是全员固定联网面**，每位 role 都能直接 `api.web.search` / `api.fetch`；
   其余领域组（node / exam / browser / classroom / schedule / workspace…）一律不下发。
 - role 的系统提示词只写「我是谁、我负责什么分工、怎么派 work、怎么对外说」；
-  排版配方、围栏语法、领域工作流、交付账随 `host.send` 回传这些「怎么做」全部在 work 提示词里。
+  排版配方、设计资源组件目录、领域工作流、交付账随 `host.send` 回传这些「怎么做」全部在 work 提示词里。
 - role 的 loop 不阻塞：派完 work 立即用 `chat.send(user)` 回一句回执并结束本轮；
   **没有 `wait`**，也不轮询 `work.status`。需要用户明确回答（方向 / 范围 / 难度 / 产物形态）
   时，role 不自己在 chat 正文发问等回话，而是委派 work 用 `api.ask` 发结构化表单。
@@ -44,7 +44,7 @@ api.work.list()
 api.work.status(id)      // 只在用户明确问进度时看一眼，不轮询
 api.work.stop(id)        // 中止但保留上下文，可续跑
 api.work.create({ name? })
-api.work.kill(id)        // 中止并删除
+api.work.kill(id)        // 仅在不在运行且没有未提交 task 时才删；否则拒绝
 api.work.send({ id, text?, messageId?, workflow?: { id, params } })
 api.workflow.list()
 api.workflow.get(id)
@@ -64,16 +64,18 @@ api.compact({ summary, tasks? })
 - `chat.send` 的 `text` 是唯一对外正文。交付物完成通知可用单独一行 `---` 分隔简短 / 详细：前面一句话口语化完成通知，后面放具体改动、索引名 / 标识符、专业术语与核验过程；聊天界面默认只显示短句，用户可切换查看详细。普通问答、寒暄、进度同步不要用该分隔。
 - 正文里单独一行 `[标题](work: id)` 会渲染成内嵌 work 状态块（两行、无边框）：标题 / work id / 状态 / 耗时 + 当前最后一步；思考、execute 标题、正文都会进入第二行，后一步覆盖前一步。每个运行中 work 一行；没有新结论也要发短回执带状态行，不能长时间静默。`work.send` 不负责消息级状态绑定。
 - `id` 是 work 的唯一寻址键；`name` 只是显示名，可以重名检查但不能再拿来 status / send / stop / kill。名字 1–32 字、role 内唯一，缺省 `work-N`；`/ \ : * ? " < > |` 不许出现。
+- **work 上下文上限 100k token，不做压缩**：`work.list / status` 回执带 `contextTokens / contextLimit / reusable`。复用前先看 `reusable: true`；`send` 若遇到已满且不在运行、也没有未提交 task 的 work，会删旧建新并沿用名字（回执 `id` 是新 work、`recycledFrom` 是旧 id，本次派单落到新 work）；已满但正在运行或有未提交 task 时拒绝，先让它收口 / 提交或显式 `stop`，避免丢进度。
+- `work` 不承接压缩：`send({ workflow: { id: 'compact' } })` 直接拒绝，work 沙箱也没有 `compact` 顶层函数。
 - `agent.list` 返回当前所有已注册 agent（内置、自由对话与外部），内置在前；只读，不能改名或增删。
 
 ## work 的边界
 
 - work **没有人格**；系统提示词由 `buildWorkSystem(role)` 生成，创建时固化，不随 role 改动。
   按两段拼：执行基座（work 基础纪律 + 固定 API）→ 能力规程（本 role 的职责说明、排版配方、
-  动态 API、围栏语法、工作流规程与领域纪律）。
+  动态 API、设计资源组件目录、工作流规程与领域纪律）。
 - work 固定持有 `tmp / web / task / host` 组 + 该 role 的领域组（去掉 `work/chat/permission/ui/delivery`）；
-  顶层固定 `wait / ask / see / compact`。`ask` 借用所属 role 的身份出现在对应通道的 ask 气泡，
-  work 自己不直接发聊天消息。
+  顶层固定 `wait / ask / see / fetch`（**没有 `compact`**：work 上下文满了只能弃用换新）。
+  `ask` 借用所属 role 的身份出现在对应通道的 ask 气泡，work 自己不直接发聊天消息。
 - **task** 是 work 的工作清单，不再是提示词里的流程：`task.create / list / add / delete / update / submit`，
   todo 字段为 `index / title / description / flag / comment`（flag=true 即完成）。未提交 task 会阻塞新的
   `task.create` 与工作流派发；task 可由 work 自建，也可由 role 通过 `work.send({ workflow })` 投递。

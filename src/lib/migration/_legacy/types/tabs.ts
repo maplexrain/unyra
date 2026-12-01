@@ -75,11 +75,6 @@ export type TabRef =
    * 绑定关系变了重开一次页签就对齐。
    */
   | { kind: 'video'; videoId?: string; videoNodeId?: string; goalId?: string }
-  /**
-   * 插件开发文档页签：介绍插件契约与配置面板（见 components/plugins/PluginDoc）。
-   * 跟着页签持久化（normalize 认它），内容全是静态文档，没有要落盘的状态。
-   */
-  | { kind: 'pluginDoc' }
   /** 赞助者名单页签：展示赞助者致谢列表与赞助方式（见 components/sponsor/SponsorsDoc） */
   | { kind: 'sponsors' }
   /** Vim 命令大全页签：全量按键与命令速查文档（见 components/learn/vim/VimCheatSheetView） */

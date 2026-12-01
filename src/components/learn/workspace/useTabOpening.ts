@@ -474,7 +474,7 @@ export function useTabOpening({
       const specificGoal = (ref as { goalId?: string }).goalId || (node ? node.goalId : null) || freeNote?.goalId || null
       const derivedOwner = refOwner(ref, goalOf)
       const owner =
-        ref.kind === 'settings'
+        ref.kind === 'settings' || ref.kind === 'pluginPage'
           ? PUBLIC_OWNER
           : specificGoal ||
             (derivedOwner && derivedOwner !== PUBLIC_OWNER ? derivedOwner : null) ||

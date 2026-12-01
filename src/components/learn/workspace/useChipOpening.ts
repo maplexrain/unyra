@@ -95,10 +95,10 @@ export function useChipOpening({
     // 新建文件页签同样没有——它还没有落点，引用一个「还不存在的文件」没有意义
     if (
       ref.kind === 'video' ||
-      ref.kind === 'pluginDoc' ||
       ref.kind === 'sponsors' ||
       ref.kind === 'vim' ||
       ref.kind === 'settings' ||
+      ref.kind === 'pluginPage' ||
       ref.kind === 'user' ||
       ref.kind === 'terminal' ||
       ref.kind === 'classroom' ||

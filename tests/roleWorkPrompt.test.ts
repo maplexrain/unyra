@@ -54,6 +54,20 @@ describe('role / work 对外一体与汇报纪律', () => {
     }
   })
 
+  it('role 复用 work 前看 100k 阈值，满上下文安全时由 send 自动换新', () => {
+    const text = buildTeacherSystem()
+    expect(text).toContain('`reusable: true`')
+    expect(text).toContain('`contextTokens` 少于 100000')
+    expect(text).toContain('`recycledFrom`')
+    expect(text).toContain('需要马上推进就另建一个新 work')
+    expect(text).toContain('旧 work 留到收口 / `task.submit` 后再 `kill`')
+  })
+
+  it('work 基座不承接压缩上下文', () => {
+    expect(buildWorkSystem('tutor')).not.toContain('compact({ summary')
+    expect(buildWorkSystem('tutor')).not.toContain('api.compact')
+  })
+
   it('role 接到用户任务委派必须立即回执，先回再执行', () => {
     const text = buildTeacherSystem()
     expect(text).toContain('接单即回执（硬闸门）')

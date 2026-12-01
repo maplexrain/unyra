@@ -2,15 +2,16 @@
  * 智能体的**独立设置页**：角色阵容中央工作区在「设置态」下替换对话流的那一块
  * （AgentSlot 的 settingsAgent 状态控制，见 workspace/AgentSlot）。
  *
- * 六个 tab 按「这位 Agent 实体自己」切分：
+ * 七个 tab 按「这位 Agent 实体自己」切分：
  * - 信息：身份档案（只读）；
  * - 模型：提供商 / 模型 / 思考强度；
+ * - 策略：role / work 两层的策略类与具体策略；
  * - 记忆：挂在实体上的长期与工作记忆；
  * - Execute API：role 执行面 + 派生出的 work 面；
  * - 工作流：全局注册表 + 本 Agent 引用认领；
  * - 提示词：系统提示词文件。
  *
- * 与全局的「超级导师设置」（AgentSettingsPanel，管人格 / 技能 / MCP / 权限这些
+ * 与全局的「超级导师设置」（AgentSettingsPanel，管技能 / MCP / 权限这些
  * 导师层面的机制）是两回事：这里是按 role 逐个配的「它自己是谁、用什么跑」。
  */
 
@@ -25,6 +26,7 @@ import {
   Info,
   MessageSquare,
   RotateCcw,
+  SlidersHorizontal,
   Workflow,
 } from 'lucide-react'
 import type { AgentProfile, AgentProfileId } from '../../../agent/agentProfile'
@@ -44,6 +46,7 @@ import { MemoryTab } from './agentSettings/MemoryTab'
 import { ExecuteApiTab } from './agentSettings/ExecuteApiTab'
 import { WorkflowsTab } from './agentSettings/WorkflowsTab'
 import { PromptTab } from './agentSettings/PromptTab'
+import { StrategyTab } from './agentSettings/StrategyTab'
 
 export interface AgentSettingsViewProps {
   agentId: AgentTeamMode
@@ -73,11 +76,12 @@ export interface AgentSettingsViewProps {
   onOpenPromptFile?: (file: PromptFileItem) => void
 }
 
-type TabKey = 'info' | 'model' | 'memory' | 'api' | 'workflow' | 'prompt'
+type TabKey = 'info' | 'model' | 'strategy' | 'memory' | 'api' | 'workflow' | 'prompt'
 
 const TABS: Array<{ key: TabKey; label: string; icon: typeof Info }> = [
   { key: 'info', label: '信息', icon: Info },
   { key: 'model', label: '模型', icon: Cpu },
+  { key: 'strategy', label: '策略', icon: SlidersHorizontal },
   { key: 'memory', label: '记忆', icon: Brain },
   { key: 'api', label: 'Execute API', icon: Code2 },
   { key: 'workflow', label: '工作流', icon: Workflow },
@@ -173,6 +177,12 @@ export function AgentSettingsView({
         <div className="mx-auto flex max-w-[880px] flex-col px-6 py-1">
           {tab === 'info' && <InfoTab entity={entity} onChange={onChange} onToast={onToast} />}
           {tab === 'model' && <ModelTab profile={entity.profile} onChange={onChange} />}
+          {tab === 'strategy' && (
+            <StrategyTab
+              strategies={entity.profile.strategies}
+              onChange={(strategies) => onChange({ strategies })}
+            />
+          )}
           {tab === 'memory' && (
             <MemoryTab
               agentId={agentId as AgentProfileId}

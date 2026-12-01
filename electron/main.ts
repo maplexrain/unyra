@@ -32,6 +32,7 @@ import path from 'node:path'
 import { registerProxyProtocol } from './proxy'
 import { registerVideoIpc } from './video-net'
 import { registerMediaRelayProtocol } from './media-relay'
+import { registerPluginAssetProtocol } from './plugin-assets'
 import { startUpdateChecks } from './update'
 import { registerWebIpc } from './web'
 import { bootSingleInstance, initStartupTrace, lap } from './app/startup'
@@ -92,6 +93,11 @@ function main(): void {
       // 视频播放的媒体中转（见 media-relay.ts）：`<video>` 发不出自定义请求头，
       // 平台 CDN 校验 Referer，流由主进程带头转发。stream + standard 是媒体长连接的必需
       scheme: 'media-relay',
+      privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true },
+    },
+    {
+      // 插件 assets/ 的只读协议（见 plugin-assets.ts）：配置页里用 unyra.asset() 拿地址
+      scheme: 'unyra-plugin',
       privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true },
     },
   ])
@@ -161,6 +167,7 @@ function main(): void {
     lap('main:ready')
     registerProxyProtocol()
     registerMediaRelayProtocol()
+    registerPluginAssetProtocol()
     installLocalFileCsp()
     installAppMenu()
     registerBaseIpc()

@@ -336,6 +336,11 @@ export interface ConversationMessage {
    */
   docFormat?: string
   /**
+   * 这条隐藏消息注入的是哪一层的哪套 Agent 策略（见 agent/strategy）。
+   * 值形如 `role:<策略类=选中项|…>`——去重与「切换过没有」都认它，不认文案。
+   */
+  agentStrategy?: string
+  /**
    * 这是「动态注入的提示词模块」那条隐藏指令，值是模块 key（见 learn/ai/promptModules）。
    *
    * 与 persona 同一条道理：去重判据认字段不认文案。宿主注入前扫一遍活着的消息
@@ -506,6 +511,11 @@ export interface Conversation {
    * 缺省 = 与 voice 同值（内置 role 的会话不写这个字段）。
    */
   agentId?: string
+  /**
+   * 上一次真正注入过的 Agent 策略摘要（见 agent/strategy）。
+   * 用来判断用户是不是中途切换了策略；首次对话只写不补消息，避免与系统提示词重复。
+   */
+  strategyDigests?: { role?: string; work?: string }
   messages: ConversationMessage[]
   createdAt: number
   updatedAt: number

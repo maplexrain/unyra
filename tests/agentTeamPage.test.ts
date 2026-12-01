@@ -783,7 +783,7 @@ describe('AgentSettingsView 智能体独立设置页', () => {
     })
   }
 
-  it('六个 tab 可切换；内置名称 / 简介 / 头像只读，思考档位仍可改', () => {
+  it('七个 tab 可切换；内置名称 / 简介 / 头像只读，思考档位仍可改', () => {
     const host = document.createElement('div')
     document.body.appendChild(host)
     const root = createRoot(host)
@@ -800,7 +800,7 @@ describe('AgentSettingsView 智能体独立设置页', () => {
       )
     })
 
-    for (const label of ['信息', '模型', '记忆', 'Execute API', '工作流', '提示词']) {
+    for (const label of ['信息', '模型', '策略', '记忆', 'Execute API', '工作流', '提示词']) {
       expect(buttonByText(host, label)).toBeTruthy()
     }
     expect(host.textContent).toContain('基本信息')
@@ -812,6 +812,10 @@ describe('AgentSettingsView 智能体独立设置页', () => {
     openTab(host, '模型')
     expect(host.textContent).toContain('提供商 · 模型')
     expect(host.textContent).toContain('思考强度')
+    openTab(host, '策略')
+    expect(host.textContent).toContain('Role 层策略')
+    expect(host.textContent).toContain('Work 层策略')
+    expect(host.textContent).toContain('新增策略类')
     openTab(host, 'Execute API')
     expect(host.textContent).toContain('role 层')
     expect(host.textContent).toContain('work 层')
