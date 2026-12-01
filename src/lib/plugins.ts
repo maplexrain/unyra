@@ -19,7 +19,14 @@ import * as React from 'react'
 import * as JSXRuntime from 'react/jsx-runtime'
 import * as JSXDevRuntime from 'react/jsx-dev-runtime'
 import { t } from '../i18n'
-import type { PluginManifest, PluginEntry } from '../../shared/ipc'
+import type {
+  PluginDeleteResult,
+  PluginInstallResult,
+  PluginManifest,
+  PluginEntry,
+  PluginEnvironmentResult,
+  PluginScriptRunResult,
+} from '../../shared/ipc'
 import type {
   PluginMediaSource,
   PluginMediaProvides,
@@ -32,6 +39,7 @@ import type {
 } from './pluginApi'
 import { native } from './native'
 import { pluginTheme } from './pluginTheme'
+import { createPluginWebView } from './pluginWebView'
 import { runPluginModules } from './pluginModules'
 
 export type {
@@ -42,6 +50,9 @@ export type {
   PluginStorage,
   PluginTheme,
   PluginThemeColors,
+  PluginWebViewComponent,
+  PluginWebViewHandle,
+  PluginWebViewProps,
   UnyraApi,
 } from './pluginApi'
 
@@ -267,6 +278,7 @@ function makePluginApi(
     storage: store,
     data: store,
     theme: pluginTheme(),
+    WebView: createPluginWebView(pluginId),
     asset(pathname) {
       const clean = String(pathname)
         .replace(/\\/g, '/')
@@ -484,12 +496,57 @@ export async function setPluginEnabled(id: string, enabled: boolean): Promise<st
 }
 
 /** 在系统文件管理器里打开用户插件目录；成功给 null */
-export async function revealPluginDir(): Promise<string | null> {
+export async function revealPluginDir(id?: string): Promise<string | null> {
   try {
-    const res = await native().plugins.reveal()
+    const res = await native().plugins.reveal(id)
     return res.ok ? null : (res.error ?? t('打不开插件目录'))
   } catch {
     return t('应用没有跑在 Electron 里')
+  }
+}
+
+/** 插件详情页环境探测：node / npm / package.json scripts */
+export async function pluginEnvironment(id: string): Promise<PluginEnvironmentResult> {
+  try {
+    return await native().plugins.detail(id)
+  } catch {
+    return { ok: false, error: t('应用没有跑在 Electron 里') }
+  }
+}
+
+/** 一键执行插件 package.json 里的 npm script */
+export async function runPluginScript(id: string, name: string): Promise<PluginScriptRunResult> {
+  try {
+    return await native().plugins.runScript(id, name)
+  } catch {
+    return { ok: false, code: -1, output: '', error: t('应用没有跑在 Electron 里') }
+  }
+}
+
+/** 详情页「安装依赖」：npm install */
+export async function installPluginDeps(id: string): Promise<PluginScriptRunResult> {
+  try {
+    return await native().plugins.installDeps(id)
+  } catch {
+    return { ok: false, code: -1, output: '', error: t('应用没有跑在 Electron 里') }
+  }
+}
+
+/** 导入外部 .uxt 包；默认安装但不启用 */
+export async function installUxtPlugin(filePath: string): Promise<PluginInstallResult> {
+  try {
+    return await native().plugins.installUxt(filePath)
+  } catch {
+    return { ok: false, error: t('应用没有跑在 Electron 里') }
+  }
+}
+
+/** 删除插件目录 */
+export async function deletePlugin(id: string): Promise<PluginDeleteResult> {
+  try {
+    return await native().plugins.delete(id)
+  } catch {
+    return { ok: false, error: t('应用没有跑在 Electron 里') }
   }
 }
 

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-/** 开发者控制台的 work 内嵌状态测试面板：按钮能渲染真实组件并轮换样例。 */
+/** 开发者控制台的 work 状态测试面板：按钮能渲染真实 WorkDock 并轮换样例。 */
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { describe, expect, it } from 'vitest'
@@ -16,7 +16,7 @@ function render() {
 }
 
 describe('DevWorkTestPanel', () => {
-  it('点击渲染测试后，在示例消息气泡里渲染 WorkInline，并轮换三种状态', () => {
+  it('点击渲染测试后，在消息下方渲染 WorkDock，并轮换三种状态', () => {
     const { host, root } = render()
     expect(host.textContent).toContain('组件测试')
     expect(host.textContent).toContain('尚未渲染')
@@ -26,11 +26,11 @@ describe('DevWorkTestPanel', () => {
 
     act(() => (button as HTMLButtonElement).click())
     expect(host.textContent).toContain('下面这条 work 正在运行：')
-    expect(host.textContent).toContain('机器学习入门')
     expect(host.textContent).toContain('ml-onboarding')
     expect(host.textContent).toContain('运行中')
     expect(host.querySelector('[data-dev-work-preview="running"]')).not.toBeNull()
-    expect(host.querySelector('[data-work-inline]')).not.toBeNull()
+    expect(host.querySelector('[data-work-dock]')).not.toBeNull()
+    expect(host.querySelector('[data-work-actions] button[aria-label="暂停"]')).not.toBeNull()
 
     act(() => (button as HTMLButtonElement).click())
     expect(host.textContent).toContain('下面这条 work 已完成：')

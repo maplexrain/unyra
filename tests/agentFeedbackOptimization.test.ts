@@ -114,7 +114,7 @@ describe('Agent 反馈优化与摩擦点消除测试', () => {
     expect(pointedTarget?.nodeId).toBe(docId)
   })
 
-  it('5. resolveDoc 与 chip.build 支持处理形如 "文档/笔记" 的寻址路径，且返回 deliveryPath 与 nodeId', () => {
+  it('5. resolveDoc 支持处理形如 "文档/笔记" 的寻址路径，且返回 deliveryPath 与 nodeId', () => {
     const node = makeNode('doc-2', '力学基础', 'g5')
     const store: LearnStore = {
       ...makeGoal(emptyLearnStore(), 'g5', '物理', 'doc-2'),
@@ -133,32 +133,6 @@ describe('Agent 反馈优化与摩擦点消除测试', () => {
       expect(r.value.kind).toBe('note')
       expect(r.value.note).toBe('牛顿三定律笔记')
     }
-
-    // chip.build 测试
-    const ops = createAgentOps({
-      getLatest: () => store,
-      set: () => {},
-      goalId: () => goalId,
-      nodeId: () => node.id,
-      workspaceIo: { list: async () => ({ ok: true, entries: [] }), read: async () => ({ ok: true, content: '' }), write: async () => ({ ok: true }) },
-      projectIo: { send: async () => ({ ok: true, op: 'list', path: '', entries: [] } as any) },
-    })
-
-    const builtNote = ops.chip!.build({
-      type: 'note',
-      path: '力学基础/笔记/牛顿三定律笔记',
-    }) as { ok: boolean; nodeId?: string; deliveryPath?: string }
-    expect(builtNote.ok).toBe(true)
-    expect(builtNote.nodeId).toBe(node.id)
-    expect(builtNote.deliveryPath).toBeTruthy()
-
-    // 优先认 direct nodeId
-    const builtDoc = ops.chip!.build({
-      type: 'doc',
-      nodeId: node.id,
-    }) as { ok: boolean; nodeId?: string; deliveryPath?: string }
-    expect(builtDoc.ok).toBe(true)
-    expect(builtDoc.nodeId).toBe(node.id)
   })
 })
 

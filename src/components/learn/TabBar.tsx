@@ -34,7 +34,7 @@ export { StackedChevron } from './tabbar/StackedChevron'
  * （见 components/learn/DocFloat）——它们是「对这份文档做的事」，与「开着哪些文档」不是一类；
  * 挤在页签栏里既占地方，又让一条本该只回答「有哪些文档」的栏变得要读两遍。
  *
- * 拖动除了栏内排序，还有**跨格**：拖到别格的边上就是分割（见 onDrop）。
+ * 拖动只有**栏内排序**：分屏（拖到别格边上分割）已彻底下线。
  * 页签还能被**真正拖出来**：出了这条栏，一枚一模一样的影子跟着指针满窗口走，
  * 落在对话输入框上就变成一枚文档引用（见 lib/docChip），落在文档区之外则取消回原位。
  */
@@ -63,24 +63,6 @@ interface Props {
   onReorder: (ids: string[]) => void
   /** 有未保存改动的页签 id（暂存区里有它的正文，见 learn/drafts）：关闭键画成一颗圆点 */
   unsaved: ReadonlySet<string>
-  /**
-   * 拖动中的位置（每次指针移动一次）。上层据此判断「落点在哪一格的哪一条边上」，
-   * 并在那一格上画一块落点高亮——栏内排序不需要它，跨格移动与分割全靠它。
-   */
-  onDragMove: (tabId: string, x: number, y: number) => void
-  /**
-   * 把页签条那个元素交给上层。
-   *
-   * 上层要靠它的实测矩形认「指针是不是落在这一格的页签栏上」——落在别格的页签栏上是
-   * **加入那一格**（按位置插进去），而不是在它的上边或下边拆一格，两件事差得很远。
-   */
-  onStripHost?: (el: HTMLDivElement | null) => void
-  /**
-   * 松手。返回 true = **上层接手了这一下**（拖到别格 / 拖到某格边上分割），
-   * 本栏于是不做栏内重排，也不播归位动画。
-   * commit 为 false（拖动被取消）时也要走一趟：把上层那块高亮收掉。
-   */
-  onDrop: (tabId: string, ids: string[], x: number, y: number, commit: boolean) => boolean
   /**
    * 页签拖进对话输入框时交给它的那份信息（显示名 + 路径信息，见 lib/docChip）。
    * 在上层算——它认得 store 与考试名；不给这条，页签就拖不进输入框。
@@ -141,9 +123,6 @@ export default function TabBar({
   onClose,
   onReorder,
   unsaved,
-  onDragMove,
-  onStripHost,
-  onDrop,
   docPayloadOf,
   webMetaOf,
   onDropChip,
@@ -165,6 +144,7 @@ export default function TabBar({
    * 别的逻辑（菜单、拖动落点）仍旧只认活的 `tabs`。
    */
   const presence = useTabPresence(tabs, tabIdOf, TAB_EXIT_MS)
+  /** 固定区（含设置）：设置页按系统顺序排在智能体左边，两者都在左侧常驻 */
   const pinnedPresence = useMemo(
     () => orderSystemPinnedTabs(presence.filter((p) => isTabPinned(p.item)), (p) => p.item.ref.kind),
     [presence],
@@ -196,12 +176,10 @@ export default function TabBar({
   /** 整条栏共用一条顶部高亮，跟着当前页签滑动并补间宽度（见 tabbar/useActiveTabGlider） */
   const gliderRef = useActiveTabGlider(rootRef, activeId, presence)
   /**
-   * 把滚动那条页签条的元素登记进来：本栏的滚动 effect 要用，上层（onStripHost）
-   * 也要靠它认「指针是不是落在这一格的页签栏上」。
+   * 把滚动那条页签条的元素登记进来：本栏的滚动 effect 要用。
    */
   const registerStrip = (el: HTMLDivElement | null) => {
     stripRef.current = el
-    onStripHost?.(el)
   }
   const tabEdges = useHorizontalScrollEdges(stripRef)
   const tabMask = horizontalFadeMask(tabEdges, 28)
@@ -222,8 +200,6 @@ export default function TabBar({
     rootRef,
     stripRef,
     pinnedStripRef,
-    onDragMove,
-    onDrop,
     onReorder,
     docPayloadOf,
   })

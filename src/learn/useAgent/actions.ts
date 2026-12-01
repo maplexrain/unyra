@@ -442,8 +442,8 @@ export function useAgentActions(deps: {
     ) => {
       runWorkflow('teach-node', {
         target,
-        // 建节点后自动开讲是**外部触发**：先以用户身份在群通道落一条 @经理龟 的任务票，
-        // 再由隐藏工作流指令进入经理龟的上下文；不要借显式 target 直接走私聊 / 只写 mind。
+        // 建节点后自动开讲是**外部触发**：先以用户身份在群通道落一条 @助理龟 的任务票，
+        // 再由隐藏工作流指令进入助理龟的上下文；不要借显式 target 直接走私聊 / 只写 mind。
         viaGroup: true,
         hint: extra,
         params: target.nodeId ? { target: target.nodeId } : {},

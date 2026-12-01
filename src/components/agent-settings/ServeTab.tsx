@@ -11,7 +11,7 @@ import { t } from '../../i18n'
 /**
  * 「对外 MCP 服务」分页（应用本身当 MCP server，外部 harness 当外设智能体）：
  * 开关、运行状态、给外部 harness 的连接配置片段与最近的调用记录。
- * 与「MCP 服务」分页方向相反——那条是应用去**消费**外部服务，这条是**开放出去**。
+ * 与「消费外部 MCP」那套方向相反：这里是把应用能力**开放出去**。
  */
 export function ServeTab({
   settings,

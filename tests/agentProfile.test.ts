@@ -278,7 +278,7 @@ describe('agentWfGrant（工作流授权面：内置规程面按分工固定 + �
   })
 
   it('AGENT_WORKFLOW_PLANES 是各 role 的承接规程面，调度员只有 compact', () => {
-    // 规程面仍在各声部（承接工作流分发器的派单照规程干），经理龟只有 compact
+    // 规程面仍在各声部（承接工作流分发器的派单照规程干），助理龟只有 compact
     expect(AGENT_WORKFLOW_PLANES.examiner).toContain('exam')
     expect(AGENT_WORKFLOW_PLANES.examiner).toContain('exam-grade')
     expect(AGENT_WORKFLOW_PLANES.designer).toContain('superlab')
@@ -331,9 +331,10 @@ describe('系统提示词：role 只说话与调度，work 才带领域规程', 
     expect(text).not.toContain('【生成课堂】课堂课件生成（classroom）')
   })
 
-  it('调度员 role 提示词：只写自己的调度身份，名册现查不枚举', () => {
+  it('助理龟 role 提示词：只写自己的调度身份，名册现查不枚举', () => {
     const text = buildDispatcherSystem()
-    expect(text).toContain('调度员（dispatcher）')
+    expect(text).toContain('助理龟（dispatcher）')
+    expect(text).toContain('api.schedule')
     expect(text).toContain('api.agent.list()')
     expect(text).not.toContain('路由表')
     expect(text).not.toContain('tutor（导师龟）')
@@ -442,11 +443,14 @@ describe('系统提示词：role 只说话与调度，work 才带领域规程', 
     expect(SHARED_AGENT_PREFIX).toContain('写操作失败不抛异常')
     expect(SHARED_AGENT_PREFIX).toContain('### 2. 通用纪律')
     expect(SHARED_AGENT_PREFIX).toContain('长会话交接摘要（`api.compact`）')
-    // api 速查与引用交付按持有进各声部的 P1：P0 里不该出现任何组文档块与 chip/delivery
+    // api 速查与交付按持有进各声部的 P1：P0 里不该出现任何组文档块与 delivery
     expect(SHARED_AGENT_PREFIX).not.toContain('#### api.')
     expect(SHARED_AGENT_PREFIX).not.toContain('### 沙箱 API 速查')
-    expect(SHARED_AGENT_PREFIX).not.toContain('引用与交付登记纪律：')
-    expect(SHARED_AGENT_PREFIX).not.toContain('api.chip.build')
+    expect(SHARED_AGENT_PREFIX).not.toContain('交付登记纪律：')
+    expect(SHARED_AGENT_PREFIX).not.toContain('api.chip')
+    expect(SHARED_AGENT_PREFIX).not.toContain('api.mcp')
+    expect(SHARED_AGENT_PREFIX).not.toContain('api.skill')
+    expect(SHARED_AGENT_PREFIX).not.toContain('api.video')
     expect(SHARED_AGENT_PREFIX).not.toContain('api.delivery.submit')
   })
 })

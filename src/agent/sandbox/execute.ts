@@ -38,7 +38,7 @@ const EXECUTE_PARAMETERS = {
         'await api.<组>.<api>.__help() 看这一条的参数、返回与示例；动节点前先 api.node.help(kind) 查该类型的字段与连接规则，' +
         '再 const v = await api.node.get(uuid) 看它的 data 与上下游——**字段随类型不同，别凭记忆写**。' +
         '应用数据一律走对应 api 组（节点与内容 = api.node.*，试卷判分 = api.exam.*…）；' +
-        'api.files.* 只用于 workspace/、static/、skills/ 与外部文件，碰应用数据会被拒绝并提示该用哪一组。' +
+        'api.files.* 只用于 workspace/、static/ 与外部文件，碰应用数据会被拒绝并提示该用哪一组。' +
         '调试用 api.log(...)，输出随结果一起回给你。' +
         '沙箱里没有 window / document / fetch。',
     },
@@ -330,7 +330,7 @@ export function createExecuteTool(opts: SandboxOptions): ExecuteTool {
         'await api.node.get(uuid) 读内容、api.node.update(uuid, { data }) 写回、api.node.link(a, b, slot?) 连线。' +
         '其余：试卷判分与讲解（api.exam.*）、任务清单（api.task.*）、人机协作与界面操作各自的组。' +
         '多步、批量、需要判断或循环的活用代码一次做完，不要把中间结果写进对话。' +
-        '**每个组、每条 api 都有 __help()**：先查再用。应用数据不走 api.files.*——它只用于工作区、静态资源、技能与外部文件。' +
+        '**每个组、每条 api 都有 __help()**：先查再用。应用数据不走 api.files.*——它只用于工作区、静态资源与外部文件。' +
         '若执行报错或需局部修正，后续可直接调用伴生的 rexecute 工具进行局部正则替换重试，避免重发完整长代码。',
     parameters: executeParameters(opts.apiBrief),
     run: async (args, ctx) => {

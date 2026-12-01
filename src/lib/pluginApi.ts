@@ -12,8 +12,8 @@
  * 另外提供 `storage`（data.jsonl）、`theme`（应用主题令牌）、`asset()`（assets/ 只读地址）
  * 与 `fetch`、`log` 运行时能力，它们不是扩展点，不需要注册。
  */
-import type { ComponentType } from 'react'
-import type { PluginManifest } from '../../shared/ipc'
+import type { ComponentType, CSSProperties, RefAttributes } from 'react'
+import type { PluginManifest, PluginWebViewCookie } from '../../shared/ipc'
 import type { Transcript, VideoSource } from '../video/types'
 
 export type PluginSettingType = 'text' | 'password' | 'number' | 'select' | 'boolean' | 'textarea' | 'static'
@@ -134,6 +134,24 @@ export interface PluginTheme {
   subscribe(listener: () => void): () => void
 }
 
+/** `unyra.WebView` 的 ref：只暴露跳转与读取 Cookie 两件事。 */
+export interface PluginWebViewHandle {
+  /** 跳到指定 http(s) 地址；非法地址会抛错 */
+  navigate(url: string): void
+  /** 读当前 webview 所在分区、指定 URL 的 Cookie；不传 URL 则读全部分区 Cookie */
+  getCookies(url?: string): Promise<PluginWebViewCookie[]>
+}
+
+/** `unyra.WebView` 的 props；分区由宿主按插件 uuid 固定，不能由插件指定。 */
+export interface PluginWebViewProps {
+  src?: string
+  title?: string
+  className?: string
+  style?: CSSProperties
+}
+
+export type PluginWebViewComponent = ComponentType<PluginWebViewProps & RefAttributes<PluginWebViewHandle>>
+
 export type PluginFetchResult =
   | { ok: true; status: number; finalUrl: string; body: string }
   | { ok: false; error: string }
@@ -153,6 +171,11 @@ export interface UnyraApi {
   readonly data: PluginDataStore
   /** 应用主题令牌（颜色是 CSS 变量引用） */
   readonly theme: PluginTheme
+  /**
+   * 插件专属网页窗口。固定使用 `persist:plugin-{插件 uuid}` 分区；
+   * 当前只提供 navigate / getCookies，无任意分区或任意 session 入口。
+   */
+  readonly WebView: PluginWebViewComponent
   /** assets/ 下的只读地址：`unyra-plugin://{uuid}/assets/foo.png` */
   asset(path: string): string
   fetch(

@@ -1,15 +1,14 @@
 /**
- * 正文里的内嵌 work 状态块：`[标题](work: work-id)` 的 React 渲染件。
+ * 消息列表下方的 work 状态块（每个 work 一行）。
  *
- * 两行、无边框、无底色，和正文同一层排版：
- * - 第一行：标题 + work 名 / id + 运行状态 + 累计耗时；
+ * - 第一行：标题 + work 名 + 运行状态 + 累计耗时 + 当前可执行动作；
  * - 第二行：只显示 work 当前最后一步（思考流 / execute 标题 / 正文），单行省略。
  *
  * 第二行换步骤时做一次 3D 立方体向后翻面：旧面绕 X 轴向后倒，新面从前方立起来。
  * 同一个步骤内部流式增长不触发翻面，否则每个 token 都会闪一下。
  */
 import { useEffect, useRef, useState } from 'react'
-import { Brain, GitBranch, Wrench } from 'lucide-react'
+import { Brain, GitBranch, Pause, Play, Square, Trash2, Wrench } from 'lucide-react'
 import type { WorkSession } from '../../../agent/types'
 import {
   resolveWorkInline,
@@ -38,6 +37,9 @@ function statusOf(session: WorkSession): { text: string; tone: string; dot: stri
   }
   if (session.status === 'error') {
     return { text: t('出错'), tone: 'text-warn-deep', dot: 'bg-warn' }
+  }
+  if (session.status === 'paused') {
+    return { text: t('已暂停'), tone: 'text-amber-700', dot: 'bg-amber-500' }
   }
   if (session.status === 'interrupted') {
     return { text: t('已中断'), tone: 'text-amber-700', dot: 'bg-amber-500' }
@@ -134,18 +136,62 @@ function FlipLine({ activity }: { activity: WorkInlineActivity }) {
   )
 }
 
+export interface WorkInlineActions {
+  onOpen: () => void
+  onPause?: () => void
+  onStop?: () => void
+  onStart?: () => void
+  onDelete?: () => void
+}
+
+function ActionButton({
+  label,
+  icon: Icon,
+  onClick,
+  tone = 'normal',
+}: {
+  label: string
+  icon: typeof Pause
+  onClick: () => void
+  tone?: 'normal' | 'danger'
+}) {
+  return (
+    <button
+      type="button"
+      title={label}
+      aria-label={label}
+      onClick={(e) => {
+        e.stopPropagation()
+        onClick()
+      }}
+      className={
+        'inline-flex h-5 w-5 items-center justify-center rounded text-ink-faint transition hover:bg-line/45 ' +
+        (tone === 'danger' ? 'hover:text-warn-deep' : 'hover:text-ink-strong')
+      }
+    >
+      <Icon size={12} aria-hidden="true" />
+    </button>
+  )
+}
+
 export function WorkInline({
   title,
   workRef,
   source,
+  docked = false,
+  actions,
 }: {
   title: string
   workRef: string
   source?: WorkInlineSource
+  /** 挂在消息列表下方：行之间用细线分隔，不再自带外边距 */
+  docked?: boolean
+  actions?: WorkInlineActions
 }) {
   const found = resolveWorkInline(source, workRef)
   const session = found?.session
   const running = session?.status === 'running'
+  const paused = session?.status === 'paused'
   const now = useNow(running)
   const runtime = session
     ? session.runtimeMs + (running && session.runningSince ? Math.max(0, now - session.runningSince) : 0)
@@ -156,45 +202,28 @@ export function WorkInline({
   return (
     <div
       className={
-        'my-1.5 flex min-w-0 flex-col gap-1 text-[11.5px] leading-[17px] ' +
-        (session ? 'cursor-pointer rounded-sm outline-none transition opacity-95 hover:opacity-100 focus-visible:opacity-100' : '')
+        'flex min-w-0 flex-col gap-1 text-[11.5px] leading-[17px] ' +
+        (docked ? 'px-1 py-1.5' : 'my-1.5 ') +
+        (session ? 'cursor-pointer outline-none transition hover:opacity-100 ' : '')
       }
       data-work-inline={session?.id ?? workRef}
       data-work-inline-name={session?.name ?? workRef}
-      role={session ? 'button' : undefined}
-      tabIndex={session ? 0 : undefined}
       title={session ? t('打开 {0} 的思维消息列表', session.name) : undefined}
-      onClick={() => {
-        if (!session) return
-        // 交给当前 AgentSlot：切到对应 role 的 mind 列表，并选中这条 work。
-        window.dispatchEvent(
-          new CustomEvent('moji:open-work-mind', {
-            detail: {
-              workId: session.id,
-              roleId: session.roleId,
-              conversationId: session.roleConversationId,
-            },
-          }),
-        )
-      }}
-      onKeyDown={(e) => {
-        if (!session) return
-        if (e.key !== 'Enter' && e.key !== ' ') return
-        e.preventDefault()
-        e.currentTarget.click()
-      }}
+      onClick={() => actions?.onOpen()}
     >
       <div className="flex min-w-0 items-center gap-1.5 text-[10.5px] leading-4">
         <GitBranch size={11} className="shrink-0 text-ink-faint" aria-hidden="true" />
-        <span className="min-w-0 max-w-[46%] truncate font-medium text-ink-strong" title={title}>
+        <span className="min-w-0 flex-1 truncate font-medium text-ink-strong" title={title}>
           {title}
         </span>
-        <span
-          className="min-w-0 max-w-[112px] truncate font-mono text-[10px] text-ink-faint"
-          title={session?.id ?? workRef}
-        >
-          {session?.name ?? workRef}
-        </span>
+        {title !== (session?.name ?? workRef) ? (
+          <span
+            className="min-w-0 max-w-[84px] shrink truncate font-mono text-[10px] text-ink-faint"
+            title={session?.id ?? workRef}
+          >
+            {session?.name ?? workRef}
+          </span>
+        ) : null}
         <span className="ml-auto flex shrink-0 items-center gap-1">
           {status ? (
             <>
@@ -208,6 +237,33 @@ export function WorkInline({
         {session ? (
           <span className="shrink-0 tabular-nums text-ink-faint" title={t('累计耗时')}>
             {formatRuntime(runtime)}
+          </span>
+        ) : null}
+        {session && actions ? (
+          <span className="flex shrink-0 items-center" data-work-actions>
+            {running ? (
+              <ActionButton label={t('暂停')} icon={Pause} onClick={() => actions.onPause?.()} />
+            ) : paused ? (
+              <ActionButton label={t('启动')} icon={Play} onClick={() => actions.onStart?.()} />
+            ) : (
+              <ActionButton label={t('启动')} icon={Play} onClick={() => actions.onStart?.()} />
+            )}
+            {running || paused ? (
+              <ActionButton
+                label={t('停止')}
+                icon={Square}
+                tone="danger"
+                onClick={() => actions.onStop?.()}
+              />
+            ) : null}
+            {!running ? (
+              <ActionButton
+                label={t('删除')}
+                icon={Trash2}
+                tone="danger"
+                onClick={() => actions.onDelete?.()}
+              />
+            ) : null}
           </span>
         ) : null}
       </div>

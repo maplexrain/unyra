@@ -19,7 +19,9 @@
  */
 import { join } from 'node:path'
 import { app, session } from 'electron'
+import type { Session } from 'electron'
 import { WEB_PARTITION } from './webSession/sessionPartition'
+import { isPluginWebPartition } from '../../shared/pluginWebview'
 import { startCapture } from './webSession/sessionCdp'
 import { registerSnapshotIpc, snapshotRefs } from './webSession/sessionSnapshot'
 import { registerLogIpc } from './webSession/sessionLogs'
@@ -29,12 +31,8 @@ import { attachGuestEventHandlers, registerGuestInputIpc } from './webSession/se
 export { WEB_PARTITION }
 export { getTranslationDispatcher, fastTranslateCore } from './webSession/sessionTranslate'
 
-export function setupWebBrowser(): void {
-  const ses = session.fromPartition(WEB_PARTITION)
-  registerSnapshotIpc()
-  registerGuestInputIpc()
-  registerLogIpc()
-
+/** 内置浏览器与插件网页共用的「像正常 Chrome」与权限白名单。 */
+function applyBrowserProfile(ses: Session): void {
   // 只摘掉 Electron/… 尾巴，版本号用真实 Chromium 的，其余照抄正常 Chrome 的桌面 UA
   ses.setUserAgent(
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/' +
@@ -47,6 +45,24 @@ export function setupWebBrowser(): void {
     cb(allowed.has(permission))
   })
   ses.setPermissionCheckHandler((_wc, permission) => allowed.has(permission))
+}
+
+const pluginSessions = new Set<string>()
+
+/** 插件分区在第一次挂载时套用同一套 UA / 权限白名单；每个 uuid 只做一次。 */
+function ensurePluginSession(partition: string): void {
+  if (pluginSessions.has(partition)) return
+  applyBrowserProfile(session.fromPartition(partition))
+  pluginSessions.add(partition)
+}
+
+export function setupWebBrowser(): void {
+  const ses = session.fromPartition(WEB_PARTITION)
+  registerSnapshotIpc()
+  registerGuestInputIpc()
+  registerLogIpc()
+
+  applyBrowserProfile(ses)
 
   app.on('web-contents-created', (_e, contents) => {
     // 宿主（主窗口 / 考试窗口）：webview 挂上来之前收掉一切特权——纵深防御，
@@ -58,7 +74,14 @@ export function setupWebBrowser(): void {
         // 页面世界摸不到预载世界里的 ipcRenderer。
         webPreferences.preload = join(__dirname, 'guestPreload.cjs')
         webPreferences.nodeIntegration = false
-        if (params.partition !== WEB_PARTITION) params.partition = WEB_PARTITION
+
+        // 插件网页只能落到它自己的 persist:plugin-{uuid}；其余未知分区一律回到
+        // 内置浏览器分区，避免插件随手传一个字符串就另开一份无主 session。
+        if (isPluginWebPartition(params.partition)) {
+          ensurePluginSession(params.partition)
+        } else {
+          params.partition = WEB_PARTITION
+        }
       })
       return
     }

@@ -31,6 +31,8 @@ export interface GlobalResourceExplorerProps {
   /** 学习目标右键菜单或行内删除按钮：删除由上层走确认流 */
   onDeleteGoal?: (goalId: string) => void
   onToast?: (msg: string) => void
+  /** 开关状态回报顶栏，用作按钮的打开态高亮 */
+  onOpenChange?: (open: boolean) => void
 }
 
 export default function GlobalResourceExplorer({
@@ -41,6 +43,7 @@ export default function GlobalResourceExplorer({
   onStoreChange,
   onDeleteGoal,
   onToast,
+  onOpenChange,
 }: GlobalResourceExplorerProps) {
   const [open, setOpen] = useState(false)
   const [closing, setClosing] = useState(false)
@@ -91,6 +94,10 @@ export default function GlobalResourceExplorer({
     toggleRef.current = toggle
   }, [toggle])
 
+  useEffect(() => {
+    onOpenChange?.(open && !closing)
+  }, [open, closing, onOpenChange])
+
   // 全局快捷键统一走 lib/shortcuts 注册表：默认 Alt+R，用户可在「设置 → 输入」改键
   useShortcut('view.explorer', { down: () => toggleRef.current() })
 
@@ -109,7 +116,6 @@ export default function GlobalResourceExplorer({
       open={open}
       closing={closing}
       onCollapse={close}
-      onClose={close}
       onNewGoal={onNewGoal}
       onRenameGoal={renameGoal}
       onDeleteGoal={onDeleteGoal}

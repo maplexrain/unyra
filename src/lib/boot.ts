@@ -29,7 +29,6 @@ import { restoreSession, type Session } from '../user/session'
 import { hydrateLearnStore } from '../learn/store'
 import { autoMigrateIfNeeded } from './migration/autoMigrate'
 import { loadPlugins } from './plugins'
-import { loadSkillsFromDisk } from '../agent/skill/fs'
 import { startupMark } from './startupTrace'
 import { vfsBus } from '../vfs'
 import type { User } from '../user/types'
@@ -92,8 +91,6 @@ export async function bootApp(): Promise<BootResult> {
   await loadUiLocale()
   // 插件要在第一帧之前装好：顶栏「插件」列表与视频来源插件都直接读管理器
   await loadPlugins()
-  // 技能独立目录初始化与预扫描
-  void loadSkillsFromDisk()
   startupMark('r:plugins-done')
   const users = await bootstrapUsers()
   startupMark('r:users-done')

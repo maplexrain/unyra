@@ -12,7 +12,7 @@ import { SANDBOX_API_CATALOG } from '../../agent/apiCatalog'
 import { WORK_API_PLANES, WORK_FIXED_PLANE, type AgentProfileId } from '../../agent/agentProfile'
 import { renderSplitApiDocumentation } from '../../agent/sandbox/apiPromptDoc'
 import { workApiDocKeysFor, NODE_PATH_NOTE } from './agentSharedPrefix'
-import { CHIP_DELIVERY_GUIDE, DELIVERY_LEDGER_GUIDE } from './guides'
+import { DELIVERY_LEDGER_GUIDE } from './guides'
 
 export interface ApiPromptParts {
   /** 固定组速查（所有执行声部逐字节一致，紧跟共同基础前缀） */
@@ -54,8 +54,7 @@ export function workApiPromptPartsFor(role: AgentProfileId): ApiPromptParts {
 
   const tail: string[] = []
   if (holds('node')) tail.push(NODE_PATH_NOTE)
-  if (holds('chip')) tail.push(CHIP_DELIVERY_GUIDE)
-  else if (holds('delivery')) tail.push('交付登记纪律：\n' + DELIVERY_LEDGER_GUIDE)
+  if (holds('delivery')) tail.push(DELIVERY_LEDGER_GUIDE)
 
   const tailText = tail.join('\n\n')
   if (doc.variable) return { fixed: doc.fixed, variable: doc.variable + (tailText ? '\n\n' + tailText : '') }

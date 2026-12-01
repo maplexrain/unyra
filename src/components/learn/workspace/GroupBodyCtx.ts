@@ -8,7 +8,6 @@ import type { DocSource } from '../NodeNote'
 import type { RecentOpen } from '../../../learn/recents'
 import type { Props } from './constants'
 import type { useDocSaveFlow } from './useDocSaveFlow'
-import type { useTabDnd } from './useTabDnd'
 import type { useScheduleFlow, useScheduleReminder } from './useScheduleFlow'
 import type { useMemoryActions } from './useMemoryActions'
 import type { useWorkflowStarters } from './useWorkflowStarters'
@@ -27,7 +26,6 @@ import type { CanvasChannelProps } from '../OutlineView'
 type AgentApi = ReturnType<typeof useAgent>
 type AgentSettings = ReturnType<typeof loadAgentSettings>
 type SaveFlowApi = ReturnType<typeof useDocSaveFlow>
-type TabDndApi = ReturnType<typeof useTabDnd>
 type MemoryActionsApi = ReturnType<typeof useMemoryActions>
 type StartersApi = ReturnType<typeof useWorkflowStarters>
 
@@ -102,9 +100,6 @@ export interface GroupBodyCtx {
   activateTab: (tabId: string) => void
   reorderTabList: (groupId: string, ids: string[]) => void
   toggleTabPin: (groupId: string, tab: LearnTab) => void
-  onTabDragMove: TabDndApi['onTabDragMove']
-  onTabDrop: TabDndApi['onTabDrop']
-  tabDrag: TabDndApi['tabDrag']
   tabDocPayload: (ref: TabRef) => ChipPayload | null
   openChipInGroup: (groupId: string) => (p: ChipPayload) => void
   /* 空白页 / 兜底卡片的就地打开（openInPlace 家族） */
@@ -154,8 +149,6 @@ export interface GroupBodyCtx {
   runSuperMethod: ComponentSuperOnMethodCall
   /* 挂点 */
   docBox: RefObject<HTMLDivElement | null>
-  groupHosts: RefObject<Map<string, HTMLElement>>
-  stripHosts: RefObject<Map<string, HTMLElement | null>>
   /** 页签栏与 paneInfo 的试卷标题活查（改名后跟着新名字走） */
   examTabTitle: (examId: string, attemptId: string) => string | undefined
   /* 用户中心页签 */

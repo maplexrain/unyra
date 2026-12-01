@@ -1,10 +1,9 @@
 /** 这个文件负责：读盘——把 state.json 里的那一份（新版或旧版）认回 DocWorkspace */
 
 import type { DocView, LearnTab } from '../types'
-import { settle } from './core'
 import type { TabOwners } from './goals'
-import { FIRST_GROUP, attachMissing, emptyDocs, newId, normalizeSizes } from './layout'
-import type { DocGroup, DocLayout, DocWorkspace } from './types'
+import { FIRST_GROUP, emptyDocs } from './layout'
+import type { DocGroup, DocWorkspace } from './types'
 
 /* ---------- 读盘：把 state.json 里的那一份认回来 ---------- */
 
@@ -67,20 +66,26 @@ export function normalizeDocs(
     })
   }
   if (!groups.length) return emptyDocs()
-  const known = new Set(groups.map((g) => g.id))
-  // 树里没提到的组补进来（摆在最右边）：页签还在、格子却不见了，是最难解释的一类丢数据
-  const layout = attachMissing(
-    normalizeLayout(r.layout, known) ?? { kind: 'group', group: groups[0].id },
-    groups.map((g) => g.id),
-  )
-  // settle：手改过的 state.json 里可能留着一块空格子，读盘是唯一一次全量过手的机会
+  // 所有格子的页签都认不出：当作空库，给一枚保底空白页签，别让文档区空着
+  if (!groups.some((g) => g.tabs.length > 0)) return emptyDocs()
+  const knownFocus = typeof r.focus === 'string' ? r.focus : null
+  // 分屏已下线：旧存档里的多格布局一律合并回单组，页签一个都不丢；
+  // 激活项优先保留旧焦点格里正在看的那枚，再退回第一格。
+  const focused = groups.find((g) => g.id === knownFocus)
+  const mergedTabs = groups.flatMap((g) => g.tabs)
+  const active =
+    (focused?.active && mergedTabs.some((t) => t.id === focused.active) ? focused.active : null) ??
+    (groups[0].active && mergedTabs.some((t) => t.id === groups[0].active) ? groups[0].active : null) ??
+    mergedTabs[mergedTabs.length - 1]?.id ??
+    null
+  const merged: DocGroup = { id: groups[0].id, tabs: mergedTabs, active }
   const owners = normalizeOwners(r.tabOwners)
-  return settle({
-    layout,
-    groups,
-    focus: typeof r.focus === 'string' && known.has(r.focus) ? r.focus : groups[0].id,
+  return {
+    layout: { kind: 'group', group: merged.id },
+    groups: [merged],
+    focus: merged.id,
     ...(owners ? { tabOwners: owners } : {}),
-  })
+  }
 }
 
 /**
@@ -141,36 +146,4 @@ function settleActive(
   const mapped = remapId?.(rawActive)
   if (mapped && tabs.some((t) => t.id === mapped)) return mapped
   return tabs[tabs.length - 1]?.id ?? null
-}
-
-/**
- * 树里认出来的那一份；认不出的组丢掉，只剩一个孩子的分割收起来。
- * 层层设限（depth）：手改出来的环状引用不该把这里拖死。
- */
-function normalizeLayout(raw: unknown, known: Set<string>, depth = 0): DocLayout | null {
-  if (!raw || typeof raw !== 'object' || depth > 8) return null
-  const n = raw as Record<string, unknown>
-  if (n.kind === 'group') {
-    return typeof n.group === 'string' && known.has(n.group) ? { kind: 'group', group: n.group } : null
-  }
-  if (n.kind !== 'split') return null
-  const rawKids = Array.isArray(n.children) ? n.children : []
-  const rawSizes = Array.isArray(n.sizes) ? n.sizes : []
-  const children: DocLayout[] = []
-  const sizes: number[] = []
-  rawKids.forEach((kid, i) => {
-    const child = normalizeLayout(kid, known, depth + 1)
-    if (!child) return
-    children.push(child)
-    sizes.push(typeof rawSizes[i] === 'number' ? (rawSizes[i] as number) : 1)
-  })
-  if (!children.length) return null
-  if (children.length === 1) return children[0]
-  return {
-    kind: 'split',
-    id: typeof n.id === 'string' && n.id ? n.id : newId('s'),
-    dir: n.dir === 'col' ? 'col' : 'row',
-    children,
-    sizes: normalizeSizes(sizes),
-  }
 }

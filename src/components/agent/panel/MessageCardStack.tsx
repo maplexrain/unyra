@@ -92,6 +92,7 @@ export function MessageCardStack({
   focusId,
   leading,
   heading,
+  footer,
   onCardRef,
 }: {
   items: MessageCardItem[]
@@ -101,6 +102,8 @@ export function MessageCardStack({
   leading?: ReactNode
   /** 牌堆上方的身份行（agent 名 / 状态 / 时间范围） */
   heading?: ReactNode
+  /** 牌堆下方的挂件（如 work 面板）：与气泡左缘、宽度对齐 */
+  footer?: ReactNode
   /** 每张卡的外壳登记：滚动定位与深链跳转用 */
   onCardRef?: (id: string, el: HTMLDivElement | null) => void
 }) {
@@ -394,6 +397,7 @@ export function MessageCardStack({
             </div>
           )}
         </div>
+        {footer}
       </div>
     </div>
   )

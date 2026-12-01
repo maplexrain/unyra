@@ -248,11 +248,11 @@ export function ToolsTab({ settings, onChange, onOpenContextDebugger, onOpenCont
 
             {/* 堆叠进度条 */}
             <div className="flex h-3 w-full overflow-hidden rounded-full bg-line/60 p-0.5 gap-0.5">
-              <div className="h-full rounded-l-full bg-indigo-500/80 transition-all" style={{ width: '18%' }} title={t('系统提示词基础 (18%)')} />
-              <div className="h-full bg-purple-500/80 transition-all" style={{ width: '12%' }} title={t('动态提示词模块 (12%)')} />
-              <div className="h-full bg-blue-500/80 transition-all" style={{ width: '14%' }} title={t('专业技能 Skills (14%)')} />
-              <div className="h-full bg-amber-500/80 transition-all" style={{ width: '16%' }} title={t('工具与 MCP 声明 (16%)')} />
-              <div className="h-full bg-emerald-500/80 transition-all" style={{ width: '25%' }} title={t('历史消息流 (25%)')} />
+              <div className="h-full rounded-l-full bg-indigo-500/80 transition-all" style={{ width: '22%' }} title={t('系统提示词基础 (22%)')} />
+              <div className="h-full bg-purple-500/80 transition-all" style={{ width: '14%' }} title={t('动态提示词模块 (14%)')} />
+              <div className="h-full bg-amber-500/80 transition-all" style={{ width: '18%' }} title={t('工具与 API 声明 (18%)')} />
+              <div className="h-full bg-emerald-500/80 transition-all" style={{ width: '31%' }} title={t('历史消息流 (31%)')} />
+              <div className="h-full rounded-r-full bg-line/80 transition-all" style={{ width: '15%' }} title={t('安全余量 (15%)')} />
               <div className="h-full rounded-r-full bg-line/80 transition-all" style={{ width: '15%' }} title={t('安全余量 (15%)')} />
             </div>
 
@@ -260,7 +260,6 @@ export function ToolsTab({ settings, onChange, onOpenContextDebugger, onOpenCont
             <div className="mt-2.5 flex flex-wrap items-center gap-3 text-[10.5px] text-ink-faint">
               <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-indigo-500" />{t('System 核心')}</span>
               <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-purple-500" />{t('按需模块')}</span>
-              <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-blue-500" />{t('Skills 技能')}</span>
               <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-amber-500" />{t('API/Tools 声明')}</span>
               <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-emerald-500" />{t('对话历史')}</span>
               <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-line" />{t('安全余量')}</span>

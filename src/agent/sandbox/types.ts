@@ -72,8 +72,7 @@ export type { MemoryOps } from './types/memory'
 export type { ScheduleOps } from './types/schedule'
 export type { CompactOps } from './types/compact'
 
-/* ---------- chip / delivery / method / wf / code / userInfo ---------- */
-export type { ChipOps } from './types/chip'
+/* ---------- delivery / method / wf / code / userInfo ---------- */
 export type { DeliveryOps } from './types/delivery'
 export type { MethodOps } from './types/method'
 export type { WorkflowOps } from './types/workflow'
@@ -117,8 +116,6 @@ export type {
   BrowserOps,
 } from './types/browser'
 
-/* ---------- mcp / video / project ---------- */
-export type { McpOps } from './types/mcp'
-export type { VideoEpisodeInfo, VideoInfoResult, VideoOps } from './types/video'
+/* ---------- project ---------- */
 export type { ProjectTreeEntry, ProjectOps } from './types/project'
 

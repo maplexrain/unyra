@@ -9,11 +9,11 @@ import { GroupChatPanel, mentionContextAt } from '../src/components/agent/panel/
 import { mentionedAgentsOf } from '../src/components/agent/panel/groupMentions'
 import { agentMatchesMentionQuery } from '../src/components/agent/panel/agentMentionMatch'
 import { groupThreadIdOf } from '../src/learn/groupChat'
-import type { ChannelMessage } from '../src/agent/types'
+import type { ChannelMessage, WorkSession } from '../src/agent/types'
 
 const agents = [
   { id: 'tutor' as const, name: '导师龟', avatarId: 'turtle-tutor' },
-  { id: 'dispatcher' as const, name: '经理龟', avatarId: 'turtle-dispatcher' },
+  { id: 'dispatcher' as const, name: '助理龟', avatarId: 'turtle-dispatcher' },
 ]
 
 const message = (id: string, from: ChannelMessage['from'], text: string): ChannelMessage => ({
@@ -31,7 +31,7 @@ const message = (id: string, from: ChannelMessage['from'], text: string): Channe
 describe('GroupChatPanel', () => {
   it('@ 解析只认已出现的完整名字，可一次点名多位', () => {
     expect(mentionedAgentsOf('@导师龟 请讲一下', agents).map((a) => a.id)).toEqual(['tutor'])
-    expect(mentionedAgentsOf('@导师龟 @经理龟 你们分工', agents).map((a) => a.id)).toEqual([
+    expect(mentionedAgentsOf('@导师龟 @助理龟 你们分工', agents).map((a) => a.id)).toEqual([
       'tutor',
       'dispatcher',
     ])
@@ -83,7 +83,7 @@ describe('GroupChatPanel', () => {
         { kind: 'role', id: 'tutor', name: '导师龟' },
         '@用户 极限讲义已经更新\n\n---\n\n详细依据：先补了极限定义，再补了夹逼定理例题，最后把产物放到 微积分/极限。',
       ),
-      mention: { kind: 'role', id: 'dispatcher', name: '经理龟' },
+      mention: { kind: 'role', id: 'dispatcher', name: '助理龟' },
       delivery: { files: [{ path: '微积分/极限', action: 'updated' }], sources: [] },
     }
     act(() => {
@@ -153,9 +153,9 @@ describe('GroupChatPanel', () => {
 
 
   it('一级列表只画主楼；点「评论」进入评论串后才看到楼内回复', () => {
-    const rootMessage = message('m1', { kind: 'role', id: 'dispatcher', name: '经理龟' }, '@导师龟 帮我查一下')
+    const rootMessage = message('m1', { kind: 'role', id: 'dispatcher', name: '助理龟' }, '@导师龟 帮我查一下')
     rootMessage.threadId = groupThreadIdOf('g1', 'm1')
-    const comment = message('m2', { kind: 'role', id: 'tutor', name: '导师龟' }, '@经理龟 收到，已开工')
+    const comment = message('m2', { kind: 'role', id: 'tutor', name: '导师龟' }, '@助理龟 收到，已开工')
     comment.threadId = groupThreadIdOf('g1', 'm1')
     comment.threadRootId = 'm1'
 
@@ -172,7 +172,7 @@ describe('GroupChatPanel', () => {
       )
     })
     expect(host.textContent).toContain('@导师龟 帮我查一下')
-    expect(host.textContent).not.toContain('@经理龟 收到，已开工')
+    expect(host.textContent).not.toContain('@助理龟 收到，已开工')
     const commentButton = host.querySelector<HTMLButtonElement>('button[title="group:g1>m1"]')
     expect(commentButton).not.toBeNull()
     // 评论入口在气泡内部，不再挂在气泡下方的消息区
@@ -182,7 +182,7 @@ describe('GroupChatPanel', () => {
     })
     expect(host.textContent).toContain('评论串')
     expect(host.textContent).toContain('原消息')
-    expect(host.textContent).toContain('@经理龟 收到，已开工')
+    expect(host.textContent).toContain('@助理龟 收到，已开工')
     expect(host.textContent).toContain('group:g1>m1')
 
     act(() => {
@@ -193,12 +193,12 @@ describe('GroupChatPanel', () => {
 
   it('@ 候选支持拼音全拼、首字母与别名匹配', () => {
     const tutor = { id: 'tutor' as const, name: '导师龟', aliases: ['导师'] }
-    const dispatcher = { id: 'dispatcher' as const, name: '经理龟', aliases: ['经理'] }
+    const dispatcher = { id: 'dispatcher' as const, name: '助理龟', aliases: ['小助'] }
     expect(agentMatchesMentionQuery(tutor, 'daoshi')).toBe(true)
     expect(agentMatchesMentionQuery(tutor, 'dsg')).toBe(true)
-    expect(agentMatchesMentionQuery(dispatcher, 'jingli')).toBe(true)
-    expect(agentMatchesMentionQuery(dispatcher, 'jlg')).toBe(true)
-    expect(agentMatchesMentionQuery(dispatcher, '导师')).toBe(false)
+    expect(agentMatchesMentionQuery(dispatcher, 'zhuli')).toBe(true)
+    expect(agentMatchesMentionQuery(dispatcher, 'zlg')).toBe(true)
+    expect(agentMatchesMentionQuery(dispatcher, 'tutor')).toBe(false)
     expect(agentMatchesMentionQuery(dispatcher, '')).toBe(true)
   })
 
@@ -259,7 +259,7 @@ describe('GroupChatPanel', () => {
     host.remove()
   })
 
-  it('没有 @ 时提交空目标列表，交给群消息调度 agent，而不是默认点名经理龟', async () => {
+  it('没有 @ 时提交空目标列表，交给群消息调度 agent，而不是默认点名助理龟', async () => {
     const host = document.createElement('div')
     document.body.appendChild(host)
     const root = createRoot(host)
@@ -314,7 +314,7 @@ describe('GroupChatPanel', () => {
 
   it('没有评论时不显示评论入口；有评论时入口铺满整行', () => {
     const plain = message('m1', { kind: 'role', id: 'tutor', name: '导师龟' }, '这一条还没有人评论')
-    const commented = message('m2', { kind: 'role', id: 'dispatcher', name: '经理龟' }, '这一条已经有评论')
+    const commented = message('m2', { kind: 'role', id: 'dispatcher', name: '助理龟' }, '这一条已经有评论')
     commented.threadId = groupThreadIdOf('g1', 'm2')
     const reply = message('m3', { kind: 'role', id: 'tutor', name: '导师龟' }, '楼内回复')
     reply.threadId = groupThreadIdOf('g1', 'm2')
@@ -499,6 +499,56 @@ describe('GroupChatPanel', () => {
       root.render(createElement(GroupChatPanel, { messages: [], agents, onSend: vi.fn(() => true) }))
     })
     expect(host.querySelector('[data-follow-latest]')).toBeNull()
+    act(() => {
+      root.unmount()
+    })
+    host.remove()
+  })
+
+  it('work 面板挂在该 agent 最后一条消息下面：每个 agent 一份，同一 agent 不重复', () => {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    const sessionOf = (id: string, roleId: WorkSession['roleId'], name: string): WorkSession => ({
+      id,
+      name,
+      roleId,
+      roleConversationId: `c-${roleId}`,
+      status: 'idle',
+      runs: 1,
+      createdAt: 1_000,
+      lastActiveAt: 2_000,
+      runtimeMs: 0,
+      systemPrompt: '',
+      messages: [],
+      execTrace: [],
+    })
+    act(() => {
+      root.render(
+        createElement(GroupChatPanel, {
+          messages: [
+            message('m1', { kind: 'user', id: 'u1', name: '用户' }, '@导师龟 开始'),
+            message('m2', { kind: 'role', id: 'tutor', name: '导师龟' }, '第一句'),
+            message('m3', { kind: 'role', id: 'dispatcher', name: '助理龟' }, '我接'),
+            message('m4', { kind: 'role', id: 'tutor', name: '导师龟' }, '第二句'),
+          ],
+          agents,
+          onSend: vi.fn(() => true),
+          workDockOf: (roleId) =>
+            roleId === 'tutor'
+              ? { source: { sessions: [sessionOf('w-t', 'tutor', 'tutor-work')], live: [] } }
+              : roleId === 'dispatcher'
+                ? { source: { sessions: [sessionOf('w-d', 'dispatcher', 'dispatcher-work')], live: [] } }
+                : undefined,
+        }),
+      )
+    })
+    // 两个 agent 各一份；导师龟说了两句，只在最后一句下面挂一次
+    expect(host.querySelectorAll('[data-work-dock]')).toHaveLength(2)
+    expect(host.textContent?.match(/tutor-work/g)).toHaveLength(1)
+    expect(host.textContent?.match(/dispatcher-work/g)).toHaveLength(1)
+    const text = host.textContent ?? ''
+    expect(text.indexOf('第二句')).toBeLessThan(text.indexOf('tutor-work'))
     act(() => {
       root.unmount()
     })

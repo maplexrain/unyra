@@ -45,6 +45,11 @@ import type {
   CapsTtsResult,
   DesignPreviewStatus,
   PluginCreateResult,
+  PluginEnvironmentResult,
+  PluginScriptRunResult,
+  PluginDeleteResult,
+  PluginInstallResult,
+  PluginWebViewCookiesResult,
   PluginWriteTypesResult,
 } from '../../shared/ipc'
 
@@ -204,12 +209,6 @@ export function createWebNativeBridge(): NativeBridge {
       },
     },
 
-    mcp: {
-      discover: (server) => apiFetch('/api/mcp/discover', { method: 'POST', body: JSON.stringify({ server }) }),
-      call: (server, tool, args) => apiFetch('/api/mcp/call', { method: 'POST', body: JSON.stringify({ server, tool, args }) }),
-      stop: (serverId?: string) => apiFetch('/api/mcp/stop', { method: 'POST', body: JSON.stringify({ serverId }) }),
-    },
-
     // 对外 MCP 服务只在桌面端有（命名管道在主进程）：WebUI 模式安静空转，永远没有调用进来
     mcpServe: {
       onCall: () => () => {},
@@ -231,6 +230,18 @@ export function createWebNativeBridge(): NativeBridge {
       create: (): Promise<PluginCreateResult> => Promise.resolve({ ok: false, error: 'WebUI 模式暂不支持创建本地插件' }),
       writeTypes: (): Promise<PluginWriteTypesResult> =>
         Promise.resolve({ ok: false, error: 'WebUI 模式暂不支持写入插件类型声明' }),
+      detail: (): Promise<PluginEnvironmentResult> =>
+        Promise.resolve({ ok: false, error: 'WebUI 模式暂不支持插件环境探测' }),
+      runScript: (): Promise<PluginScriptRunResult> =>
+        Promise.resolve({ ok: false, code: -1, output: '', error: 'WebUI 模式暂不支持执行插件脚本' }),
+      installDeps: (): Promise<PluginScriptRunResult> =>
+        Promise.resolve({ ok: false, code: -1, output: '', error: 'WebUI 模式暂不支持安装插件依赖' }),
+      installUxt: (): Promise<PluginInstallResult> =>
+        Promise.resolve({ ok: false, error: 'WebUI 模式暂不支持导入 .uxt 插件包' }),
+      delete: (): Promise<PluginDeleteResult> =>
+        Promise.resolve({ ok: false, error: 'WebUI 模式暂不支持删除本地插件' }),
+      webviewCookies: (): Promise<PluginWebViewCookiesResult> =>
+        Promise.resolve({ ok: false, error: '插件网页登录态仅桌面端可用' }),
     },
 
     /**

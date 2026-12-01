@@ -23,13 +23,13 @@ describe('路径分类', () => {
     expect(classifyDataPath('docs/微积分/reading.json')).toMatchObject({ kind: 'app-data' })
   })
 
-  it('workspace / static / skills 是 files 的自留地', () => {
+  it('workspace / static 是 files 的自留地；skills 已下线', () => {
     expect(classifyDataPath('docs/微积分/极限/workspace/main.py')).toMatchObject({ kind: 'workspace' })
     expect(classifyDataPath('docs/微积分/极限/workspace')).toMatchObject({ kind: 'workspace' })
     expect(classifyDataPath('goals/g1/workspaces/n1/main.py')).toMatchObject({ kind: 'workspace' })
     expect(classifyDataPath('goals/g1/workspaces/n1')).toMatchObject({ kind: 'workspace' })
     expect(classifyDataPath('docs/微积分/static/a1b2.png')).toMatchObject({ kind: 'static' })
-    expect(classifyDataPath('skills/pdf/scripts/extract.py')).toMatchObject({ kind: 'skills' })
+    expect(classifyDataPath('skills/pdf/scripts/extract.py')).toMatchObject({ kind: 'app-data' })
   })
 
   it('goals/ 的节点文件、清单与目标附属文件都是应用数据', () => {
@@ -70,12 +70,12 @@ describe('files.* 准入', () => {
     expect(filesAccessError('setting.yaml', 'read')!.error).toContain('由应用宿主管理')
   })
 
-  it('workspace / static / skills / 外部路径放行', () => {
+  it('workspace / static / 外部路径放行；skills 已下线', () => {
     expect(filesAccessError('docs/微积分/极限/workspace/main.py', 'write')).toBeNull()
     expect(filesAccessError('goals/g1/workspaces/n1/main.py', 'write')).toBeNull()
     expect(filesAccessError('goals/g1/static/a1b2.png', 'read')).toBeNull()
     expect(filesAccessError('docs/微积分/static/a1b2.png', 'read')).toBeNull()
-    expect(filesAccessError('skills/pdf/SKILL.md', 'read')).toBeNull()
+    expect(filesAccessError('skills/pdf/SKILL.md', 'read')).not.toBeNull()
     expect(filesAccessError('D:/datasets/train.csv', 'read')).toBeNull()
     expect(filesAccessError('goals/g1/nodes/n1.json', 'write')!.error).toContain('api.node.*')
   })

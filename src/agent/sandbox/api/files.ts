@@ -3,18 +3,17 @@
  * 移动复制，全部经宿主原生桥（见 api/native.ts 的 getNativeFiles）。
  * **敏感区（口径一行不能动）**：
  * - resolveSandboxedPath 的路径映射（用户作用域根、笔记/ notes/ 快捷形式、绝对路径放行、
- *   skills/ 到数据根的映射、users/ 前缀识别）；
+ *   users/ 前缀识别）；
  * - filesAccessError 的放行校验先于一切 IO；
  * - chat.json 是系统核心会话状态，写 / 改 / 列 / 删都有硬挡；
  * - files.write/edit 落盘成功后的 syncFileToStore 双写（根治正文被空 Store 覆盖的 A2）
- *   与 vfsBus 外部变更通知、skills 目录变动触发 loadSkillsFromDisk。
+ *   与 vfsBus 外部变更通知。
  */
 import { asRecord, asText } from '../refs'
 import { wrapApi } from '../wrap'
 import { filesAccessError } from '../dataPaths'
 import { vfsBus } from '../../../vfs'
-import { userAbsPath, userAbsPrefix, storageAbsPath } from '../../../lib/storage'
-import { loadSkillsFromDisk } from '../../skill/fs'
+import { userAbsPath, userAbsPrefix } from '../../../lib/storage'
 import { getNativeFiles } from './native'
 import { updateNode } from '../../../learn/v4/ops'
 import type { SandboxCall, SandboxOptions } from '../types'
@@ -47,11 +46,7 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
     if (p.startsWith('users/')) {
       return p
     }
-    // 技能目录：skills/... 位于数据根目录（与 users/ 平级），直接映射到 {root}/skills/...
-    if (p === 'skills' || p.startsWith('skills/')) {
-      const absSkills = storageAbsPath(p)
-      if (absSkills) return absSkills.replace(/\\/g, '/')
-    }
+    // 技能目录已随能力面裁剪下线；skills/ 不再享有 files 的特殊映射
     // 相对路径（docs/...、workflows/...、stats/...、tmp/...）一律解析为当前用户目录下的绝对路径
     const abs = userAbsPath(p)
     return abs ? abs.replace(/\\/g, '/') : p
@@ -185,9 +180,6 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
     if (res.ok) {
       syncFileToStore(rawP, content)
       vfsBus.notifyExternalChange({ path: p, action: 'write', content, source: 'agent' })
-      if (p.includes('/skills/') || p.endsWith('/skills') || p.includes('\\skills\\') || p.endsWith('\\skills')) {
-        void loadSkillsFromDisk()
-      }
     }
     return res
   }, log)
@@ -247,9 +239,6 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
         // ignore
       }
       vfsBus.notifyExternalChange({ path: p, action: 'edit', content: latestContent, source: 'agent' })
-      if (p.includes('/skills/') || p.endsWith('/skills') || p.includes('\\skills\\') || p.endsWith('\\skills')) {
-        void loadSkillsFromDisk()
-      }
     }
     return res
   }, log)
@@ -325,9 +314,6 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
     const res = await nf.delete(p)
     if (res.ok) {
       vfsBus.notifyExternalChange({ path: p, action: 'delete', source: 'agent' })
-      if (p.includes('/skills/') || p.endsWith('/skills') || p.includes('\\skills\\') || p.endsWith('\\skills')) {
-        void loadSkillsFromDisk()
-      }
     }
     return res
   }, log)

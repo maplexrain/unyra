@@ -50,8 +50,10 @@ describe('work 交付无兜底话术', () => {
     })
   }
 
-  it('work 基座与交付段不再重复抄工具签名', () => {
-    expect(WORK_BASE_GUIDE).not.toContain('api.host.send({')
+  it('work 基座给出唯一交付账骨架，避免模型猜字段', () => {
+    expect(WORK_BASE_GUIDE).toContain('files: [{ path:')
+    expect(WORK_BASE_GUIDE).toContain('action: "updated"')
+    expect(WORK_BASE_GUIDE).toContain('sources: [{ title:')
     expect(WORK_BASE_GUIDE).not.toContain('api.delivery.submit({')
   })
 })

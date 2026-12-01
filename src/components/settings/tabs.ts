@@ -106,7 +106,7 @@ const ALL_TABS: SettingsTabItem[] = [
   { key: 'migration', label: '数据迁移', icon: Database },
   // 插件自成一类：用户插件跟着数据目录走（{root}/plugins/{uuid}/）。
   // 这一页是插件管理列表；插件自己的配置页由插件注册，从顶栏「插件」打开。
-  { key: 'plugins', label: '插件', icon: PlugZap, badge: 'Beta' },
+  { key: 'plugins', label: '插件', icon: PlugZap },
   // 更新：开关、手动检查、安装包与下载进度都在这儿。
   // 顶栏那颗入口只在**下载完成之后**才出现，平时要问「有没有新版本」只能来这里
   { key: 'update', label: '更新', icon: RefreshCw },

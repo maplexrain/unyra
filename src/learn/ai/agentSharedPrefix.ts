@@ -10,7 +10,7 @@
  *   delivery / workflow）是所有 role 的交集，
  *   逐字节一致，跨 role 缓存前缀能从 P0 一路命中到固定组末尾；
  * - **非固定组**按 AGENT_API_PLANES 的实际持面渲染（apiDocKeysFor），没持有的组连索引都
- *   不出现；引用/交付纪律（CHIP_QUOTE_GUIDE / DELIVERY_LEDGER_GUIDE）跟着持有拼在后面。
+ *   不出现；交付纪律（DELIVERY_LEDGER_GUIDE）跟着持有拼在后面。
  *
  * 顺序纪律不变：越不可变越靠前——P0 与固定组对相应 role 逐字节一致，专属能力面
  * 按 role 分化，末尾才是会随设置变化的附加提示词。改这里任何一行，所有 role 提示词前缀同时变。

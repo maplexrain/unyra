@@ -18,7 +18,6 @@ import { agentEntityOf } from '../../agent/entity'
 import { createAgentAdminOps } from '../../agent/externalAgentAdmin'
 import { createWorkflowReadOps } from '../../agent/workflow/read'
 import { applyAskToProfile, learnSandboxOps, type AgentRunTarget, type AgentUiDeps } from '../agent/sandboxOps'
-import { makeMcpOps } from '../../agent/mcp/ops'
 import { makePermissionOps } from '../../agent/permissions'
 import { createMemoryOps, personalMemoryOf } from '../memory'
 import { makeExamTool } from '../agentOps'
@@ -155,13 +154,6 @@ export function rigTurnTools(io: {
    * role 轮早结束了，work 还在跑。回调本体在下面 askHost 定义之后装填。
    */
   const workAskRef: { current: ((workId: string, form: AskFormPayload, signal: AbortSignal) => Promise<unknown>) | null } = { current: null }
-  /**
-   * 外部 MCP 工具：只有导师能力面包含 mcp；work 的 tutor 面也声明了 mcp，
-   * 所以要在 work 沙箱快照之前注入，不能等 role 的工具装配再补。
-   */
-  const mcpOps = isTutor ? makeMcpOps(agentSettings.mcp) : undefined
-  if (mcpOps) sandboxBase.mcp = mcpOps
-
   /*
    * work 管理器：喂给这一轮的模型与沙箱基座；它启动的 work 用启动那一刻的配置跑完
    * （换轮不漂移）。role 侧通过 work.* 管理多个 work，每个 work 的上下文独立。
@@ -340,7 +332,7 @@ export function rigTurnTools(io: {
         return { ok: false, error: 'silent 静默汇报不能带 mention：它只入上下文，不激活目标' }
       }
       const from = peerOf('agent', voice, roleName)
-      // 正文没有 @ 时不再默认投给经理龟：agent 的群聊发言可以只是说给群里听。
+      // 正文没有 @ 时不再默认投给助理龟：agent 的群聊发言可以只是说给群里听。
       const mentionPeers = ids.map((id) => peerOf('agent', id, roleNameOf(id)))
       const activePeer = mentionId ? mentionPeers.find((p) => p.id === mentionId) : undefined
       /*

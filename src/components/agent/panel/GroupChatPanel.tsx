@@ -2,9 +2,10 @@
  * 群聊面板：只有对话列表，没有思维层、没有单个 work 的过程。
  *
  * 群聊流水存在 groupChat 里（users/{uid}/group-chat.json）；正文显式 @ 某个 agent
- * 时投给被点名的 role；没有 @ 时交给幕后的群消息调度 agent 判断，不再默认投给经理龟。
+ * 时投给被点名的 role；没有 @ 时交给幕后的群消息调度 agent 判断，不再默认投给助理龟。
  */
 import {
+  Fragment,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -13,6 +14,7 @@ import {
   useCallback,
   type CSSProperties,
   type MouseEvent as ReactMouseEvent,
+  type ReactNode,
 } from 'react'
 import { ArrowLeft, AtSign, Copy, MessageSquare, Paperclip, Send, Users } from 'lucide-react'
 import type { ChannelMessage, PendingFile, PendingImage } from '../../../agent/types'
@@ -27,11 +29,12 @@ import { AGENT_ROSTER_META } from '../../learn/agent-team/agentRoster'
 import { AgentAvatarGlyph } from '../../learn/agent-team/AgentAvatarGlyph'
 import { groupThreadIdOf } from '../../../learn/groupChat'
 import { fadeMask, useScrollEdges } from '../../../lib/scrollFade'
-import { latestWorkAnchors, type WorkInlineSource } from '../../../lib/workInline'
 import { FollowLatestButton } from './MessageBubble'
 import { MessageContextMenu, type MessageMenuItem } from './MessageContextMenu'
 import { groupAgentMessages } from './messageStack'
 import { MessageCardStack } from './MessageCardStack'
+import { WorkDock, type WorkDockActions } from './WorkDock'
+import type { WorkInlineSource } from '../../../lib/workInline'
 import { GroupChatMessageRow } from './GroupChatMessageRow'
 import { PendingLightbox } from './Images'
 import { GroupComposerAttachments } from './GroupComposerAttachments'
@@ -111,7 +114,7 @@ export function GroupChatPanel({
   composerActive = true,
   focusMessageId,
   onFocusMessageHandled,
-  work,
+  workDockOf,
 }: {
   messages: ChannelMessage[]
   agents: GroupChatAgent[]
@@ -147,8 +150,11 @@ export function GroupChatPanel({
   focusMessageId?: string | null
   /** 定位完成的通知（宿主据此清掉待定位 id，避免下次重开又滚一遍） */
   onFocusMessageHandled?: () => void
-  /** 正文里 `[标题](work: id)` 的实时数据源（当前目标内所有 role 的 work） */
-  work?: WorkInlineSource
+  /**
+   * 群聊里每个 agent 的 work 面板：按 role id 取它在该目标下的 work 账本与动作。
+   * 只挂在「这个 agent 的最后一条消息」下面，不写进正文。
+   */
+  workDockOf?: (roleId: string) => { source: WorkInlineSource; actions?: WorkDockActions } | undefined
 }) {
   const [text, setText] = useState('')
   const [caret, setCaret] = useState(0)
@@ -201,22 +207,6 @@ export function GroupChatPanel({
 
   const listMessages = threadRoot ? threadComments : topMessages
   const viewKey = resetKey + (threadRootId ? '|' + threadRootId : '')
-  /**
-   * 内嵌 work 状态去重：一个 work 在这个列表里只让最新那条可渲染气泡持有。
-   * ask 气泡不画正文，不能当锚点，否则它一成为「最新引用」就会把状态块整块吞掉。
-   * 评论串视图里根消息固定显示在最上面，也要参与锚点计算，否则根上的状态会凭空消失。
-   */
-  const anchorMessages = useMemo(
-    () => (threadRoot ? [threadRoot, ...threadComments] : topMessages),
-    [threadRoot, threadComments, topMessages],
-  )
-  const workAnchors = useMemo(
-    () => latestWorkAnchors(
-      anchorMessages.filter((m) => !m.ask && m.text.trim()).map((m) => ({ id: m.id, text: m.text })),
-      work,
-    ),
-    [anchorMessages, work],
-  )
   const groupQuotedById = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages])
   const [quoteFocusId, setQuoteFocusId] = useState<string | null>(null)
   /** 要定位的那条在当前列表里的位置：负值 = 不在这一层（可能在评论串里，等切换后再算） */
@@ -228,6 +218,24 @@ export function GroupChatPanel({
   const visible = listMessages.slice(start)
   /** 评论串视图里根消息永远单独占第一条；它不计入评论窗口 */
   const rendered = threadRoot ? [threadRoot, ...visible] : visible
+  /**
+   * 每个 agent 在当前列表里**最后一条**消息的 id：work 面板只挂在那一条下面，
+   * 同一个 agent 连着说几句也只出现一次。
+   */
+  const lastMessageOfRole = new Map<string, string>()
+  for (const m of rendered) {
+    if (m.from.kind !== 'role') continue
+    const roleId = m.from.id
+    if (roleId) lastMessageOfRole.set(roleId, m.id)
+  }
+  /** 这条消息是不是该 role 的最后一条；是就把它的 work 面板接在后面 */
+  const workDockAfter = (m: ChannelMessage) => {
+    if (!workDockOf || m.from.kind !== 'role' || !m.from.id) return null
+    if (lastMessageOfRole.get(m.from.id) !== m.id) return null
+    const dock = workDockOf(m.from.id)
+    if (!dock) return null
+    return <WorkDock source={dock.source} actions={dock.actions} />
+  }
   const scrollRef = useRef<HTMLDivElement | null>(null)
   /** 滚动容器里的内容层：高度自己长高时（Markdown / 交付块渲染完）也要继续贴底 */
   const contentRef = useRef<HTMLDivElement | null>(null)
@@ -561,18 +569,17 @@ export function GroupChatPanel({
       ]
     : []
 
-  const renderMessageRow = (m: ChannelMessage, stacked = false) => (
+  const renderMessageRow = (m: ChannelMessage, stacked = false, footer?: ReactNode) => (
     <GroupChatMessageRow
       key={m.id}
       m={m}
       stacked={stacked}
+      footer={footer}
       agents={agents}
       userName={userName}
       user={user}
       flashId={flashId}
       mentionNames={mentionNames}
-      work={work}
-      workAnchors={workAnchors}
       groupQuotedById={groupQuotedById}
       isThreadRoot={threadRoot?.id === m.id}
       commentCount={messages.filter((x) => x.threadRootId === m.id).length}
@@ -662,7 +669,9 @@ export function GroupChatPanel({
             ) : null}
             <div ref={sentinelRef} aria-hidden="true" className="h-px w-full" />
             {groupAgentMessages(rendered).map((group) => {
-              if (group.kind === 'single') return renderMessageRow(group.message)
+              if (group.kind === 'single') {
+                return renderMessageRow(group.message, false, workDockAfter(group.message))
+              }
               const first = group.messages[0]
               const roleId = first.from.kind === 'role' ? (first.from.id as AgentProfileId) : undefined
               const meta = roleId ? AGENT_ROSTER_META[roleId as AgentTeamMode] : undefined
@@ -679,61 +688,64 @@ export function GroupChatPanel({
                 minute: '2-digit',
               })
               return (
-                <MessageCardStack
-                  key={group.key}
-                  focusId={quoteFocusId ?? focusMessageId}
-                  onCardRef={(id, el) => {
-                    if (el) scrollMsgRefs.current.set(id, el)
-                    else scrollMsgRefs.current.delete(id)
-                  }}
-                  leading={
-                    <span
-                      className={
-                        'mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border ' +
-                        (meta?.avatarClass ?? 'border-line/70 bg-line/45 text-ink-soft')
-                      }
-                    >
-                      <AgentAvatarGlyph
-                        avatarId={senderAgent?.avatarId}
-                        fallback={meta?.fallbackIcon ?? MessageSquare}
-                        size={18}
-                        imgSize={40}
-                        imgClassName="h-10 w-10 rounded-full"
-                      />
-                    </span>
-                  }
-                  heading={
-                    <div className="mb-2 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 px-1 text-[10.5px]">
-                      <span className={'font-semibold ' + (meta?.nameClass ?? 'text-ink-strong')}>{senderName}</span>
-                      {senderAgent ? (
-                        <span
-                          data-agent-status={senderAgent.running ? 'running' : 'idle'}
-                          className={
-                            'inline-flex items-center gap-1 ' + (senderAgent.running ? 'text-seal' : 'text-ink-faint')
-                          }
-                        >
-                          <span
-                            aria-hidden="true"
-                            className={
-                              'h-1.5 w-1.5 rounded-full ' +
-                              (senderAgent.running ? 'animate-pulse bg-seal' : 'bg-ink-faint/45')
-                            }
-                          />
-                          {senderAgent.running ? t('工作中') : t('空闲')}
-                        </span>
-                      ) : null}
-                      <span className="tabular-nums text-ink-faint">
-                        {firstTime === lastTime ? firstTime : `${firstTime}–${lastTime}`}
+                <Fragment key={group.key}>
+                  <MessageCardStack
+                    key={group.key}
+                    focusId={quoteFocusId ?? focusMessageId}
+                    onCardRef={(id, el) => {
+                      if (el) scrollMsgRefs.current.set(id, el)
+                      else scrollMsgRefs.current.delete(id)
+                    }}
+                    leading={
+                      <span
+                        className={
+                          'mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border ' +
+                          (meta?.avatarClass ?? 'border-line/70 bg-line/45 text-ink-soft')
+                        }
+                      >
+                        <AgentAvatarGlyph
+                          avatarId={senderAgent?.avatarId}
+                          fallback={meta?.fallbackIcon ?? MessageSquare}
+                          size={18}
+                          imgSize={40}
+                          imgClassName="h-10 w-10 rounded-full"
+                        />
                       </span>
-                    </div>
-                  }
-                  items={group.messages.map((m) => ({
-                    id: m.id,
-                    title: m.title,
-                    timeLabel: new Date(m.ts).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }),
-                    node: renderMessageRow(m, true),
-                  }))}
-                />
+                    }
+                    heading={
+                      <div className="mb-2 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 px-1 text-[10.5px]">
+                        <span className={'font-semibold ' + (meta?.nameClass ?? 'text-ink-strong')}>{senderName}</span>
+                        {senderAgent ? (
+                          <span
+                            data-agent-status={senderAgent.running ? 'running' : 'idle'}
+                            className={
+                              'inline-flex items-center gap-1 ' + (senderAgent.running ? 'text-seal' : 'text-ink-faint')
+                            }
+                          >
+                            <span
+                              aria-hidden="true"
+                              className={
+                                'h-1.5 w-1.5 rounded-full ' +
+                                (senderAgent.running ? 'animate-pulse bg-seal' : 'bg-ink-faint/45')
+                              }
+                            />
+                            {senderAgent.running ? t('工作中') : t('空闲')}
+                          </span>
+                        ) : null}
+                        <span className="tabular-nums text-ink-faint">
+                          {firstTime === lastTime ? firstTime : `${firstTime}–${lastTime}`}
+                        </span>
+                      </div>
+                    }
+                    items={group.messages.map((m) => ({
+                      id: m.id,
+                      title: m.title,
+                      timeLabel: new Date(m.ts).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }),
+                      node: renderMessageRow(m, true),
+                    }))}
+                    footer={workDockAfter(group.messages[group.messages.length - 1])}
+                  />
+                </Fragment>
               )
             })}
           </div>

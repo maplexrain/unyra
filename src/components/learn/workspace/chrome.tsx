@@ -52,7 +52,9 @@ export function Topbar({
   tools,
   scheduleRinging,
   onToggleExplorer,
+  explorerOpen = false,
   onToggleTopology,
+  topologyOpen = false,
   hasActiveGoal,
   onTabsSlot,
 }: {
@@ -64,8 +66,12 @@ export function Topbar({
   scheduleRinging?: boolean
   /** 顶栏资源管理器按钮：开 / 关全局浮动窗（Alt+R 同一个动作，见 lib/shortcuts） */
   onToggleExplorer?: () => void
+  /** 资源管理器是否正开着：开时按钮保持按下态，不再只靠 hover 提示 */
+  explorerOpen?: boolean
   /** 顶栏拓扑图按钮：开 / 关节点宇宙浮层（与双击 Ctrl 同一个动作） */
   onToggleTopology?: () => void
+  /** 拓扑浮层是否正开着：开时按钮保持按下态 */
+  topologyOpen?: boolean
   /** 当前是否真的有激活目标：没有目标时不显示拓扑图入口 */
   hasActiveGoal?: boolean
   /** 顶栏中段的页签栏挂载点：聚焦格把自己的页签栏 portal 到这里（空白区就是页签栏） */
@@ -127,8 +133,14 @@ export function Topbar({
               type="button"
               title={t('资源管理器（Alt+R）')}
               aria-label={t('资源管理器')}
+              aria-pressed={explorerOpen}
               onClick={onToggleExplorer}
-              className="flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-ink-soft transition-all hover:bg-line/60 hover:text-ink"
+              className={
+                'flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 transition-all ' +
+                (explorerOpen
+                  ? 'bg-seal/12 text-seal-deep ring-1 ring-inset ring-seal/25'
+                  : 'text-ink-soft hover:bg-line/60 hover:text-ink')
+              }
             >
               <Menu size={15} />
               <span className="text-[11px]">资源管理</span>
@@ -139,8 +151,14 @@ export function Topbar({
               type="button"
               title={t('拓扑图（双击 Ctrl）')}
               aria-label={t('拓扑图')}
+              aria-pressed={topologyOpen}
               onClick={onToggleTopology}
-              className="flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-ink-soft transition-all hover:bg-line/60 hover:text-ink"
+              className={
+                'flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 transition-all ' +
+                (topologyOpen
+                  ? 'bg-seal/12 text-seal-deep ring-1 ring-inset ring-seal/25'
+                  : 'text-ink-soft hover:bg-line/60 hover:text-ink')
+              }
             >
               <Network size={14} />
               <span className="text-[11px]">拓扑图</span>
@@ -169,7 +187,9 @@ export function Topbar({
         {/* 更新入口：只有新版本**下载完成**之后它才存在，见 components/update/UpdateButton */}
         <UpdateButton onOpenUpdate={onOpenUpdate} />
         {/* 插件入口：悬停列出所有已启用插件，点一项打开插件自己画的配置页 */}
-        {onOpenPluginPage && <PluginButton onOpenPage={onOpenPluginPage} />}
+        {onOpenPluginPage && (
+          <PluginButton onOpenPage={onOpenPluginPage} onOpenSettings={onOpenSettings} />
+        )}
         {/* 工具入口：已整合截图、日程与计算器 */}
         {tools}
         <UserMenu

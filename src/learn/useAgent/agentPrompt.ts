@@ -1,6 +1,6 @@
 /**
  * useAgent 一轮的**入口组装**（从 useAgent.ts 原样搬出）：把当轮用户消息与该补发的
- * 各路「感知注入」拼进会话——Agent 策略、用户画像、技能清单、MCP 服务清单。
+ * 各路「感知注入」拼进会话——Agent 策略、用户画像。
  *
  * 共同纪律（各模块顶部还有详细说明）：动态补给都进系统提示词或作为**中途插进历史的
  * 一条隐藏消息**排在当轮用户消息之前、只在队尾追加——前面的前缀照旧命中服务端缓存；
@@ -18,15 +18,12 @@ import {
   strategyPromptOf,
 } from '../../agent/strategy'
 import { needsUserInfoAnnounce, userInfoMessage } from '../../agent/userInfo'
-import { getActiveSkills, getSkillsDigest, needsSkillsAnnounce, skillsAnnounceMessage } from '../../agent/skill/registry'
-import { getMcpDigest, mcpAnnounceMessage, needsMcpAnnounce } from '../../agent/mcp/announce'
 import { activeProfile } from '../../user/store'
-import { storageAbsPath } from '../../lib/storage'
 
 /**
  * 组装这一轮的入口：转存好的附件 + 当轮用户消息 + 各路感知注入，一并拼进会话
  * （inflight 在途标记在这里挂上）。返回更新后的会话（调用方负责 persist 与起名）、
- * 现取的 agent 设置（工具装配还要用它取 MCP 配置）与固化下来的系统提示词。
+ * 现取的 agent 设置（工具装配还要用它拿能力面配置）与固化下来的系统提示词。
  */
 export function assembleTurnEntry(io: {
   /** 已 trim 的用户输入 */
@@ -52,8 +49,6 @@ export function assembleTurnEntry(io: {
 }): { conv: Conversation; agentSettings: AgentSettings; teacherSystem: string } {
   const { trimmed, hidden, mark, wfParams, context, quote, attached, attachedFiles, assistantId } = io
   const voice = io.voice ?? 'tutor'
-  /** 技能库 / MCP 的感知注入是导师层的机制（全局设置），不跟具体 Agent 走 */
-  const isTutor = voice === 'tutor'
   /** 内容生成声部（导师 / 出卷师 / 设计师）：注入学习者画像 */
   const isContent = CONTENT_VOICES.has(voice)
   let conv = io.conv
@@ -81,7 +76,7 @@ export function assembleTurnEntry(io: {
     /*
      * 带 mark 的隐藏轮就是**工作流指令**（runWorkflow 把工作流名当 mark 传下来，
      * runHidden 那几个动作同理）：界面上画一条分界条，定位条给它一个锚点。
-     * 提示词注入（Agent 策略 / 技能库 / 模块）自己带 inject: 'prompt'，不走这里——
+     * 提示词注入（Agent 策略 / 模块）自己带 inject: 'prompt'，不走这里——
      * 两者从前混在一条分界条上，几条一起注入时那行字会被挤爆（见 agent/messageKind）。
      */
     ...(hidden && mark ? { mark, inject: 'instruction' as const } : {}),
@@ -132,49 +127,12 @@ export function assembleTurnEntry(io: {
       ? [userInfoMessage(activeProfile(), Date.now(), crypto.randomUUID())]
       : []
 
-  // 动态技能清单注入：不在系统提示词中硬编码，而在消息流中按需注入与变更更新（保持前缀缓存稳定）
-  const activeSkills = getActiveSkills(agentSettings.skills)
-  const currentSkillsDigest = getSkillsDigest(activeSkills)
-  const hasPreviousSkillsAnnounce = conv.messages.some((m) => !m.retired && m.skillsDigest !== undefined)
-  const skillsAnnouncer =
-    isTutor && needsSkillsAnnounce(conv.messages, currentSkillsDigest)
-      ? [
-          skillsAnnounceMessage(
-            activeSkills,
-            storageAbsPath('skills') ?? undefined,
-            Date.now(),
-            crypto.randomUUID(),
-            currentSkillsDigest,
-            hasPreviousSkillsAnnounce,
-          ),
-        ]
-      : []
-
-  // MCP 感知注入：与技能发现层同一套机制（隐藏消息 + digest 变更重注入）。
-  // 主观能动性的前提是知情——agent 不知道有哪些外部服务，就不会在任务需要时想到它们
-  const currentMcpDigest = getMcpDigest(agentSettings.mcp)
-  const hasPreviousMcpAnnounce = conv.messages.some((m) => !m.retired && m.mcpDigest !== undefined)
-  const mcpAnnouncer =
-    isTutor && needsMcpAnnounce(conv.messages, currentMcpDigest)
-      ? [
-          mcpAnnounceMessage(
-            agentSettings.mcp,
-            Date.now(),
-            crypto.randomUUID(),
-            currentMcpDigest,
-            hasPreviousMcpAnnounce,
-          ),
-        ]
-      : []
-
   conv = {
     ...conv,
     messages: [
       ...conv.messages,
       ...strategyAnnouncer,
       ...userInfoAnnouncer,
-      ...skillsAnnouncer,
-      ...mcpAnnouncer,
       userMsg,
     ],
     strategyDigests: {

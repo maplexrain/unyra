@@ -30,7 +30,7 @@ describe('agentPinning 置顶与排序机制', () => {
     localStorage.clear()
   })
 
-  it('经理龟不再默认置顶，任何声部都可由用户自由置顶/取消；聊天龟已从名册移除', () => {
+  it('助理龟不再默认置顶，任何声部都可由用户自由置顶/取消；聊天龟已从名册移除', () => {
     expect(isPinLocked('dispatcher')).toBe(false)
     expect(isPinLocked('tutor')).toBe(false)
     expect(isPinLocked('examiner')).toBe(false)
@@ -39,7 +39,7 @@ describe('agentPinning 置顶与排序机制', () => {
     const initial = loadPinnedAgents()
     expect(initial.has('dispatcher')).toBe(false)
 
-    // 经理龟也可以像其他声部一样被置顶 / 取消
+    // 助理龟也可以像其他声部一样被置顶 / 取消
     const pinned = toggleAgentPin(initial, 'dispatcher')
     expect(pinned.has('dispatcher')).toBe(true)
     const unpinned = toggleAgentPin(pinned, 'dispatcher')

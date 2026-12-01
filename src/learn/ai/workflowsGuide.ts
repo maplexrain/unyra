@@ -31,7 +31,7 @@ export const WORKFLOWS_GUIDE = `## 内置工作流与任务规程
 4. 摸底提问：api.ask 出表单，**最多 3 题**——第 1 题问深度（「这一站按零基础铺开讲，还是快速过一遍、只讲容易踩的坑？」），第 2~3 题只挑最可能卡住的前置知识出单选（已掌握 / 会一点 / 完全不会）。需要检索时把 ask 与检索放同一个 execute；表单答完才继续，不要自问自答、不要跳过。
 5. 想清楚再动笔：按摸底定详略——「完全不会」的在文档开头「预备知识」一节先补讲（每条几段讲够用即止），「会一点」的点到为止，「已掌握」的直接用。标题一般不动，明显词不达意才连标题一起改。
 6. 生成：const v = await api.node.get(uuid)——描述空着就把 v.data.description 补成 150~300 字，正文写 v.data.teaching，再 await api.node.update(uuid, { data: { description, teaching } }) 一次落盘。循序渐进（直觉 / 例子引入 → 定义与推导），对摸底暴露的盲点正面讲解；排版按当前「文档格式」策略，结构配方见「排版层级与基础规范」与「结构化组件」，不要交纯文本。
-7. 收尾：文末附「## 📚 参考资料与权威来源」（网页 chip）；最终 \`api.host.send({ text, delivery: { files: [{ path: uuid, action: 'updated' }] } })\` 把结论与交付账一起交回，再 api.ui.point(uuid) 把文档打开给用户看（哪步没落上就单独补一次）。
+7. 收尾：文末附「## 📚 参考资料与权威来源」（逐条列出标题与 URL，并同步进交付账的 sources）；最终 \`api.host.send({ text, delivery: { files: [{ path: uuid, action: 'updated' }] } })\` 把结论与交付账一起交回，再 api.ui.point(uuid) 把文档打开给用户看（哪步没落上就单独补一次）。
 - 边界：指令给了「目标节点」就只写它；没给就 api.node.list() 凭上下文判断这份讲义该落在哪个节点（判断不了 api.ask）；随指令附带的选段定位上下文以它为准。
 
 ### 2.【生成大纲】大纲编写与规划（outline）

@@ -103,7 +103,7 @@ const EMPTY_COPY: Record<string, { ready: string; body: string; suggestions?: st
     suggestions: ['用直白的例子解释这个概念', '帮我梳理要点并整理进笔记', '针对难点出一道随堂小测验'],
   },
   dispatcher: {
-    ready: '经理龟已就绪',
+    ready: '助理龟已就绪',
     body: '我只做调度：把需求说给我，我分派给合适的 Agent 或 work，并跟踪到交付；具体任务不由我处理。',
     suggestions: ['把我的需求分派出去', '现在有哪些 work 在跑？', '查一下做题龟现在的进度'],
   },

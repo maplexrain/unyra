@@ -17,7 +17,6 @@ import type { SeeRequest } from './see'
 import type { MemoryOps } from './memory'
 import type { ScheduleOps } from './schedule'
 import type { CompactOps } from './compact'
-import type { ChipOps } from './chip'
 import type { DeliveryOps } from './delivery'
 import type { MethodOps } from './method'
 import type { WorkflowOps } from './workflow'
@@ -29,8 +28,6 @@ import type { AgentListOps } from './agent'
 import type { UserInfoOps } from './userInfo'
 import type { UiOps } from './ui'
 import type { BrowserOps } from './browser'
-import type { McpOps } from './mcp'
-import type { VideoOps } from './video'
 import type { ProjectOps } from './project'
 
 /**
@@ -125,8 +122,6 @@ export interface SandboxOptions {
   /** 上下文压缩（compact，见 learn/compact）；未注入就没有它 */
   compact?: CompactOps
   userInfo?: UserInfoOps
-  /** 引用 chip 的生成与校验（chip.build / chip.check，见 learn/ops/chip）；未注入就没有这一组 */
-  chip?: ChipOps
   /** 交付账（delivery.submit，见 agent/delivery）；由当轮宿主注入，未注入就没有这一组 */
   delivery?: DeliveryOps
   /** 阻塞等待（wait，毫秒）；未注入就没有 wait */
@@ -146,15 +141,6 @@ export interface SandboxOptions {
    * 未注入就没有这一组。
    */
   browser?: BrowserOps
-  /**
-   * 外部 MCP 服务（mcp.*，见 agent/mcp/ops）：用户配置的真实外部工具
-   * （list 看服务与工具 / discover 现场探测 / call 调用）。
-   * MCP 总开关关着就没有这一组——与旧做法「关闭时不注入任何 MCP 工具」同一口径。
-   */
-  /** 外部 MCP 服务 */
-  mcp?: McpOps
-  /** 视频资源与选集信息（video.*） */
-  video?: VideoOps
   /** 项目路径读写（project.*，见 learn/ops/project）：对已声明 project 节点的真实路径做文件操作 */
   project?: ProjectOps
   /** 一次编排的中止信号：用户点「停止」时，正在等用户的 ask 等调用要能立刻退出 */

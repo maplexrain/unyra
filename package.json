@@ -15,6 +15,7 @@
     "build": "tsc -b && vite build && node scripts/build-electron.mjs",
     "build:server": "node scripts/build-server.mjs",
     "build:web": "tsc -b && vite build && node scripts/build-server.mjs",
+    "plugin:build": "node scripts/build-plugin.mjs",
     "server": "node dist-server/index.cjs",
     "server:dev": "node scripts/build-server.mjs && node dist-server/index.cjs",
     "typecheck": "tsc -b",

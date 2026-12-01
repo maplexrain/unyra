@@ -124,9 +124,9 @@ describe('work 系统提示词（紧凑静态注入；role 不再背执行细节
   const system = buildWorkSystem('tutor')
 
   it('沙箱 API 速查由注册表生成：签名 + 一句话作用在场，全量手册的旧标题不在', () => {
-    // 导师 work 的领域面：节点 / 日程 / 工作区都在
+    // 导师 work 的领域面：节点 / 工作区都在；日程已移交助理龟
     expect(system).toContain('api.node — 节点宇宙')
-    expect(system).toContain('api.schedule')
+    expect(system).not.toContain('api.schedule')
     expect(system).toContain('api.work')
     expect(system).toContain('api.host — 宿主交付')
     expect(system).not.toContain('api.chat')
@@ -135,6 +135,8 @@ describe('work 系统提示词（紧凑静态注入；role 不再背执行细节
     expect(system).not.toContain('#### api.exam')
     expect(system).not.toContain('#### api.classroom')
     expect(system).not.toContain('#### api.browser')
+    // 日程组只在助理龟派出的 work 面
+    expect(buildWorkSystem('dispatcher')).toContain('api.schedule')
     // 具体签名在场（完整用法边界与 trap 走 __help，不首屏铺开）
     expect(system).toContain('node.list(')
     expect(system).toContain('node.get(')
@@ -175,12 +177,11 @@ describe('work 系统提示词（紧凑静态注入；role 不再背执行细节
     expect(system).not.toContain('```videos')
   })
 
-  it('引用与交付登记的 SSOT 段在场：chip 生成 / 文档引证 / host.send 交付账各说一遍', () => {
-    expect(system).toContain('引用与交付登记纪律')
-    expect(system).toContain('api.chip.build')
-    expect(system).toContain('## 📚 参考资料与权威来源')
+  it('交付随 host.send 回传：work 面不重复铺交付账规程', () => {
     expect(system).toContain('host.send')
+    expect(system).not.toContain('交付账必须含')
     expect(system).not.toContain('api.delivery.submit')
+    expect(system).not.toContain('api.chip')
   })
 
   it('每轮必用的核心纪律与原则完整在场', () => {

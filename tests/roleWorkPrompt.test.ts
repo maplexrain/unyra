@@ -16,11 +16,11 @@ describe('role / work 对外一体与汇报纪律', () => {
     expect(text).not.toContain('工具在 work 层')
   })
 
-  it('有 work 在跑必须写内嵌状态行；要用户拍板必须委派 work 发 ask', () => {
+  it('work 状态不进正文，由界面在消息列表下方渲染；要用户拍板必须委派 work 发 ask', () => {
     const text = buildTeacherSystem()
-    expect(text).toContain('每个运行中 work 附独立一行 `[标题](work: id)`')
+    expect(text).toContain('状态不要写进正文')
+    expect(text).toContain('禁止在 `api.chat.send` 的 `text` 里写 `[标题](work: id)`')
     expect(text).toContain('必须委派 work 用 `api.ask` 发起结构化表单')
-    expect(text).toContain('禁止长时间静默')
   })
 
   it('role 收到 user 入站先发一条安抚式短回复；对用户默认一两句话', () => {

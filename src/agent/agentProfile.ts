@@ -23,9 +23,9 @@ import { loadAgentSettings, saveAgentSettings, type AgentSettings } from './sett
 
 /**
  * role id（内置团队 role；interface 的 AgentTeamMode 仍是历史命名）：
- * - tutor       导师：主讲与协调（教学对话、大纲、画像、日程），教学主线 role；
- * - dispatcher  调度员：**只调度、不执行**；接需求、分派、盯进度、汇报。外部工作流由
- *               工作流分发器按全局注册表认领关系直接派给承接 Agent；
+ * - tutor       导师：主讲与协调（教学对话、大纲、画像），教学主线 role；
+ * - dispatcher  助理龟：**只调度、不执行**；接需求、分派、盯进度、汇报，日程安排由它派出的 work 落地。
+ *               外部工作流由工作流分发器按全局注册表认领关系直接派给承接 Agent；
  * - examiner    出卷师：试卷命题、判分与错题讲解；
  * - designer    设计师：互动课堂课件与超级实验室；
  * - researcher  调研员：联网调研与内置浏览器实操；
@@ -122,7 +122,7 @@ export interface AgentProfile {
  */
 export const AGENT_AVATARS: ReadonlyArray<{ id: string; label: string }> = [
   { id: 'turtle-tutor', label: '导师龟' },
-  { id: 'turtle-dispatcher', label: '经理龟' },
+  { id: 'turtle-dispatcher', label: '助理龟' },
   { id: 'turtle-examiner', label: '做题龟' },
   { id: 'turtle-designer', label: '设计龟' },
   { id: 'turtle-researcher', label: '调研龟' },
@@ -144,7 +144,7 @@ export const AGENT_AVATARS: ReadonlyArray<{ id: string; label: string }> = [
 /** 默认显示名（各内置 role 的默认称呼） */
 export const DEFAULT_AGENT_NAME: Record<AgentProfileId, string> = {
   tutor: '导师龟',
-  dispatcher: '经理龟',
+  dispatcher: '助理龟',
   examiner: '做题龟',
   designer: '设计龟',
   researcher: '调研龟',
@@ -164,7 +164,7 @@ export const DEFAULT_AGENT_AVATAR: Record<AgentProfileId, string> = {
 /** 内置智能体简介（设置页只读、名册副标题、api.agent.list 三处共用同一份文案） */
 export const DEFAULT_AGENT_BIO: Record<AgentProfileId, string> = {
   tutor: '教学主线的主讲与协调者：带学习目标、讲知识、分诊需求，再派给合适的 role 或 work。',
-  dispatcher: '纯调度中心：只接需求、分派、盯进度、如实汇报；不执行工作流、不生产内容，外部工作流按认领关系直接派给承接 Agent。',
+  dispatcher: '助理龟：接需求、分派、盯进度、如实汇报，并负责把日程提醒安排给派出的 work；不生产内容，外部工作流按认领关系直接派给承接 Agent。',
   examiner: '出卷、阅卷与错题讲解：按目标进度安排练习，盯住薄弱点反复练。',
   designer: '互动课堂与超级文档（超级实验室）：把抽象知识做成可操作、可观察的课件与实验。',
   researcher: '联网调研与浏览器实操：找资料、核事实、对比来源，最后给出可引用的结论。',
@@ -189,7 +189,7 @@ export function bioOf(profile: AgentProfile | undefined, agentId: AgentProfileId
  * - **see / ask 是全员固定基础能力**（role 与 work 都有）：看图、结构化收集答案不按职责裁剪；
  *   delivery 只给 role，work 的交付账随 `host.send({ delivery })` 回传；
  * - 领域组只给对应的 work（exam → 出卷、classroom → 设计、browser → 调研、
- *   mcp / permission → 只有导师派出的 work）——职责拆分就是能力面拆分；
+ *   schedule → 助理、permission → 导师派出的 work）——职责拆分就是能力面拆分；
  * - **web（search / fetch）与 fetch 顶层是全员固定联网面**：每位 role 自己的 work
  *   都能直接查资料、读原文，不再只挂在调研员身上；
  * - 临时变量（tmp）与回传 role 的 host 也是固定项。
@@ -209,22 +209,22 @@ const CORE_TOP_LEVEL_WEB = [...CORE_TOP_LEVEL_ALL, 'fetch', 'see'] as const
 export const WORK_DOMAIN_PLANES: Record<AgentVoice, AgentApiPlane> = {
   tutor: {
     groups: [
-      'node', 'schedule', 'tmp', 'workspace', 'userInfo', 'method',
-      'chip', 'delivery', 'mcp', 'ui', 'permission',
-      'files', 'process', 'skill', 'video', 'project', 'work', 'chat', 'design', 'web',
+      'node', 'tmp', 'workspace', 'userInfo', 'method',
+      'delivery', 'ui', 'permission',
+      'files', 'process', 'project', 'work', 'chat', 'design', 'web',
     ],
     // web / fetch 是全员固定联网面；browser 仍是调研员的专属
     topLevel: CORE_TOP_LEVEL_WEB,
   },
   dispatcher: {
-    // 调度员派出的 work：能现查目标结构、跑具体执行；没有自己的沟通通道
-    groups: ['tmp', 'node', 'work', 'chat', 'web'],
+    // 助理龟派出的 work：能现查目标结构、安排日程、跑具体执行；没有自己的沟通通道
+    groups: ['tmp', 'node', 'schedule', 'work', 'chat', 'web'],
     // 派活前要 ask 澄清；交付前要响铃提醒
     topLevel: CORE_TOP_LEVEL_WEB,
   },
   examiner: {
     groups: [
-      'node', 'exam', 'tmp', 'workspace', 'userInfo', 'chip',
+      'node', 'exam', 'tmp', 'workspace', 'userInfo',
       'delivery', 'web', 'ui', 'files', 'project', 'work', 'chat', 'design',
     ],
     topLevel: CORE_TOP_LEVEL_WEB,

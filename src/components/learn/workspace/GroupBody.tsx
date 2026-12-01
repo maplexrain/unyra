@@ -46,7 +46,6 @@ import { paneInfo, examCopyOf, conceptKeysOf } from './panes'
 import { createVideoTabBridge } from './videoTabBridge'
 import { returnToAgentPage } from './agentSlotTabs'
 import { memoryDocKey } from '../../../lib/memoryMode'
-import { ZONE_BOX } from './drag'
 
 import type { GroupBodyCtx } from './GroupBodyCtx'
 
@@ -107,9 +106,6 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
     activateTab,
     reorderTabList,
     toggleTabPin,
-    onTabDragMove,
-    onTabDrop,
-    tabDrag,
     tabDocPayload,
     openChipInGroup,
     openNewFileInPlace,
@@ -144,8 +140,6 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
     canvasChannel,
     runSuperMethod,
     docBox,
-    groupHosts,
-    stripHosts,
     examTabTitle,
   } = ctx
   const g = paneInfo(store, docs, groupId, examTabTitle)
@@ -266,13 +260,6 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
       onClose={(id, mode, opts) => closeTab(groupId, id, mode, opts)}
       onReorder={(ids) => reorderTabList(groupId, ids)}
       unsaved={unsavedIds}
-      onDragMove={onTabDragMove}
-      onStripHost={(el) => {
-        if (el) stripHosts.current.set(groupId, el)
-        else stripHosts.current.delete(groupId)
-      }}
-      // 上层只认坐标（它知道别的格在哪），TabBar 交出落点那一刻的指针位置
-      onDrop={(tabId, _ids, x, y, commit) => onTabDrop(tabId, x, y, commit)}
       // 页签拖进对话输入框时交给它的那份信息（路径信息在这里算，TabBar 不认得 store）
       docPayloadOf={tabDocPayload}
       // web 页签的活标题/站点图标（加载完才有，见 WebTabMeta）
@@ -301,10 +288,6 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
   return (
     <div
       key={groupId}
-      ref={(el) => {
-        if (el) groupHosts.current.set(groupId, el)
-        else groupHosts.current.delete(groupId)
-      }}
       /*
        * 指针落在哪一格，焦点就挪到哪一格：ui.dom、Ctrl+S、导出、下一页签都跟着焦点走。
        * 挂在**捕获之外的这一层**（冒泡到这里时正文自己那套处理已经跑完），只改状态、不拦事件。
@@ -924,21 +907,6 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
         )}
 
         {/* 画布页不额外补位：页签栏已经统一在顶栏中段 */}
-
-        {/*
-          拖页签的落点高亮：指针停在某一格的边上时，把那半边画出来——
-          松手就长成新的一格。中间那一块是「放进这一格」，画满整格。
-        */}
-        {tabDrag?.over?.group === groupId && (
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-30">
-            <div
-              className={
-                'absolute rounded-md border-2 border-seal/60 bg-seal/10 transition-all duration-100 ' +
-                ZONE_BOX[tabDrag.over.zone]
-              }
-            />
-          </div>
-        )}
       </div>
     </div>
   )

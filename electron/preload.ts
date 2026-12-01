@@ -25,8 +25,9 @@ import type {
   BaseProcessInfo, BaseProcessListResult, BaseProcessOutputResult, BaseProcessRunOpts, BaseProcessRunResult, BaseProcessStartResult, BaseProcessStatusResult,
   BaseProcessStopResult, BaseProcessWaitOpts, BaseProcessWaitResult, CloseAction, CloseBehavior, ExamCloseReason,
   CropBoxInput, CropImageResult, PreviewCropResult, RotateImageResult,
-  ExamOpenResult, ExportPdfPayload, ExportPdfResult, FlushItem, McpServeCall, McpServeReply, McpServeStatus, McpStdioCallResult, McpStdioServerPayload, McpStdioToolsResult,
-  PluginDataResult, PluginEntry, PluginListResult, PluginManifest, PluginCreateResult, PluginWriteTypesResult,
+  ExamOpenResult, ExportPdfPayload, ExportPdfResult, FlushItem, McpServeCall, McpServeReply, McpServeStatus,
+  PluginDataResult, PluginEntry, PluginListResult, PluginManifest, PluginCreateResult, PluginWriteTypesResult, PluginWebViewCookiesResult, PluginEnvironmentResult, PluginScriptRunResult,
+  PluginDeleteResult, PluginInstallResult,
   PluginSourceResult, SaveBinaryPayload, SaveBinaryResult, SaveFilter, StorageEntry, StorageFail,
   NoticeSettings,
   StorageInfo, StorageOk, StorageRootResult, UpdateChannel, UpdateFail, UpdatePhase, UpdateState,
@@ -53,8 +54,8 @@ export type {
   BaseFileStatResult, BaseFileWriteResult, BaseProcessCreateOpts, BaseProcessCreateResult, BaseProcessDeleteResult, BaseProcessGetResult,
   BaseProcessInfo, BaseProcessListResult, BaseProcessOutputResult, BaseProcessRunOpts, BaseProcessRunResult, BaseProcessStartResult, BaseProcessStatusResult,
   BaseProcessStopResult, BaseProcessWaitOpts, BaseProcessWaitResult, CloseAction, CloseBehavior, ExamCloseReason,
-  ExamOpenResult, ExportPdfPayload, ExportPdfResult, FlushItem, McpServeCall, McpServeReply, McpServeStatus, McpStdioCallResult, McpStdioServerPayload, McpStdioToolsResult,
-  PluginDataResult, PluginEntry, PluginListResult, PluginManifest, PluginCreateResult, PluginWriteTypesResult,
+  ExamOpenResult, ExportPdfPayload, ExportPdfResult, FlushItem, McpServeCall, McpServeReply, McpServeStatus,
+  PluginDataResult, PluginEntry, PluginListResult, PluginManifest, PluginCreateResult, PluginWriteTypesResult, PluginWebViewCookiesResult, PluginEnvironmentResult, PluginScriptRunResult,
   PluginSourceResult, SaveFilter, StorageEntry, StorageFail,
   NoticeSettings,
   StorageInfo, StorageOk, StorageRootResult, UpdateChannel, UpdateFail, UpdatePhase, UpdateState,
@@ -222,28 +223,9 @@ const api = {
   },
 
   /**
-   * 外部 MCP 服务（**stdio 传输**）的本地进程会话：命令在主进程里起
-   * （渲染层拿不到 child_process），JSON-RPC 走子进程的 stdin/stdout，
-   * 会话按服务配置复用（见 electron/mcp）。SSE 传输不走这里——那条由渲染层
-   * 直接 fetch（见 src/agent/mcp/client）。
-   */
-  mcp: {
-    discover: (server: McpStdioServerPayload): Promise<McpStdioToolsResult> =>
-      ipcRenderer.invoke('mcp:discover', server),
-    call: (
-      server: McpStdioServerPayload,
-      tool: string,
-      args: Record<string, unknown>,
-    ): Promise<McpStdioCallResult> => ipcRenderer.invoke('mcp:call', server, tool, args),
-    /** 停掉某个服务的会话（设置里禁用 / 删除时来一发，不留没用的子进程）；省略 = 停掉全部 */
-    stop: (serverId?: string): Promise<StorageOk> => ipcRenderer.invoke('mcp:stop', serverId),
-  },
-
-  /**
    * 对外 MCP 服务（应用本身当 MCP server）：主进程把外部 harness 经命名管道
    * 送来的工具调用转发到这里执行（guest 会话见 src/agent/mcp/serveHost），
-   * 回执经 reply 原路送回。与上面 mcp 那组方向相反：那条是**消费**外部服务，
-   * 这条是**对外提供**。
+   * 回执经 reply 原路送回。这是**对外提供**的一端，不是消费外部服务。
    */
   mcpServe: {
     onCall: (cb: (call: McpServeCall) => void): (() => void) => {
@@ -355,13 +337,35 @@ const api = {
       ipcRenderer.invoke('plugins:setEnabled', id, enabled),
 
     /** 在系统文件管理器里打开插件目录（用户往里放 uuid 目录） */
-    reveal: (): Promise<StorageOk | StorageFail> => ipcRenderer.invoke('plugins:reveal'),
+    reveal: (id?: string): Promise<StorageOk | StorageFail> => ipcRenderer.invoke('plugins:reveal', id),
 
     /** 一键创建插件模板目录（manifest / main / src / cover / unyra.d.ts / data.jsonl） */
     create: (name?: string): Promise<PluginCreateResult> => ipcRenderer.invoke('plugins:create', name),
 
     /** 把内置的 unyra.d.ts 模板写到插件目录（修类型声明/升级模板） */
     writeTypes: (id: string): Promise<PluginWriteTypesResult> => ipcRenderer.invoke('plugins:writeTypes', id),
+
+    /** 插件详情：探测 node / npm，读 package.json scripts */
+    detail: (id: string): Promise<PluginEnvironmentResult> => ipcRenderer.invoke('plugins:detail', id),
+
+    /** 一键执行 package.json 里的 script（只允许真实存在的脚本名） */
+    runScript: (id: string, name: string): Promise<PluginScriptRunResult> =>
+      ipcRenderer.invoke('plugins:runScript', id, name),
+
+    /** 插件详情页的 npm install */
+    installDeps: (id: string): Promise<PluginScriptRunResult> =>
+      ipcRenderer.invoke('plugins:installDeps', id),
+
+    /** 导入外部 .uxt 包；默认安装但不启用 */
+    installUxt: (filePath: string): Promise<PluginInstallResult> =>
+      ipcRenderer.invoke('plugins:installUxt', filePath),
+
+    /** 删除插件目录（enabled.json 同步摘除） */
+    delete: (id: string): Promise<PluginDeleteResult> => ipcRenderer.invoke('plugins:delete', id),
+
+    /** 读插件专属 webview 分区的 Cookie；主进程会校验插件 id 与 webContents 的 session */
+    webviewCookies: (id: string, webContentsId: number, url?: string): Promise<PluginWebViewCookiesResult> =>
+      ipcRenderer.invoke('plugins:webviewCookies', id, webContentsId, url),
   },
 
 

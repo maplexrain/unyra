@@ -1,16 +1,11 @@
 /**
- * 聊天正文里的 work 引用：`[标题](work: work-id)`。
+ * 消息列表下方 work 状态块的数据源与解析工具。
  *
- * 只在**独占一行**时生效，避免普通正文里的 Markdown 链接被误判成状态块；
- * 代码围栏里的同形文本也不解析。`work-id` 既可以是 work 的 name（role 最常拿到的
- * 标识），也可以是内部 id；同名时优先有实时输出、最近活跃的那个。
+ * 正文不再解析 `[标题](work: work-id)`：状态统一由 WorkDock 按 work 账本渲染。
+ * `work-id` 既可以是 work 的 name，也可以是内部 id；同名时优先有实时输出、最近活跃的那个。
  */
 import type { AgentPart, Conversation, WorkSession } from '../agent/types'
 import { lastLineOf } from './lastLine'
-
-export type WorkInlineSegment =
-  | { type: 'text'; text: string }
-  | { type: 'work'; title: string; workRef: string }
 
 export interface WorkInlineRun {
   workId: string
@@ -48,53 +43,6 @@ export type WorkInlineActivity =
   | { kind: 'text'; key: string; text: string }
   | { kind: 'tool'; key: string; text: string; name: string; args: string }
   | { kind: 'idle'; key: string; text: string; error?: boolean }
-
-const WORK_LINE =
-  /^[ \t]*\[([^\]\n]+)\]\(work:\s*([^)\n]+?)\s*\)[ \t]*$/
-
-/** 把正文切成普通文本与 work 引用块（保留普通文本的换行结构）。 */
-export function splitWorkRefs(text: string): WorkInlineSegment[] {
-  if (!text) return []
-  const out: WorkInlineSegment[] = []
-  const lines = text.split(/\r?\n/)
-  let buffer: string[] = []
-  let inFence = false
-
-  const flush = () => {
-    if (!buffer.length) return
-    const joined = buffer.join('\n')
-    if (joined.trim()) out.push({ type: 'text', text: joined })
-    buffer = []
-  }
-
-  for (const line of lines) {
-    // 围栏本身照样留在文本里；只有围栏内部不解析 work 链接。
-    if (/^[ \t]*(```|~~~)/.test(line)) {
-      inFence = !inFence
-      buffer.push(line)
-      continue
-    }
-    if (inFence) {
-      buffer.push(line)
-      continue
-    }
-    const hit = WORK_LINE.exec(line)
-    if (!hit) {
-      buffer.push(line)
-      continue
-    }
-    const title = hit[1].trim()
-    const workRef = hit[2].trim()
-    if (!title || !workRef) {
-      buffer.push(line)
-      continue
-    }
-    flush()
-    out.push({ type: 'work', title, workRef })
-  }
-  flush()
-  return out
-}
 
 /** 按 name / id 找到 work 会话；同名时优先正在跑的，再取最近活跃的。 */
 export function resolveWorkInline(
@@ -141,35 +89,6 @@ function cleanInline(text: string): string {
 /** 预览只看当前内容的最后一行；单行内部的空白保留，避免把代码/公式压扁。 */
 function tailInline(text: string): string {
   return lastLineOf(text).trim()
-}
-
-/** 同一个 work 在列表里的去重键：能解析到会话就用会话 id，解析不到才退回原始引用。 */
-export function workInlineKey(source: WorkInlineSource | undefined, workRef: string): string {
-  const resolved = resolveWorkInline(source, workRef)
-  return resolved ? `work:${resolved.session.id}` : `ref:${workRef.trim()}`
-}
-
-/**
- * 同一条列表里，一个 work 只让**最新一条**消息显示内嵌状态。
- *
- * 返回「去重键 → 应显示它的消息 id」。调用方把这份表交给 BubbleBody：只有表里
- * 指向的那条消息才渲染 WorkInline，旧消息里的同名引用直接跳过。这样连续多轮
- * 汇报不会堆出一排一模一样的运行卡片。
- */
-export function latestWorkAnchors(
-  messages: Array<{ id: string; text: string }>,
-  source?: WorkInlineSource,
-): Map<string, string> {
-  const anchors = new Map<string, string>()
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const m = messages[i]
-    for (const segment of splitWorkRefs(m.text)) {
-      if (segment.type !== 'work') continue
-      const key = workInlineKey(source, segment.workRef)
-      if (!anchors.has(key)) anchors.set(key, m.id)
-    }
-  }
-  return anchors
 }
 
 type PickedPart = {

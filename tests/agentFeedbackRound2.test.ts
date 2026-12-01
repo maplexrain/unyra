@@ -1,12 +1,10 @@
 import { describe, it, expect, vi } from 'vitest'
 import { buildApi } from '../src/agent/sandbox/api'
-import { wsChipUserRel } from '../src/learn/chipRef'
-import { createChipOps } from '../src/learn/ops/chip'
 import { createWorkspaceOps } from '../src/learn/ops/workspace'
 import { buildInspectElementPickerScript } from '../src/learn/web/guestInspectPicker'
 import { buildApplyPureModeScript } from '../src/learn/web/guestPureMode'
 import { makeBrowserOps } from '../src/learn/web/browserOps'
-import type { LearnStore, KnowledgeNode } from '../src/learn/types'
+import type { LearnStore } from '../src/learn/types'
 import type { SandboxOptions } from '../src/agent/sandbox/types'
 
 describe('Agent Feedback Round 2 Optimizations', () => {
@@ -102,79 +100,6 @@ describe('Agent Feedback Round 2 Optimizations', () => {
       expect(typeof (api as any).workspace.move).toBe('function')
       expect(typeof (api as any).workspace.download).toBe('function')
       expect(typeof (api as any).files.download).toBe('function')
-    })
-  })
-
-  describe('B1 & B2: chip.build and wsChipUserRel path compatibility', () => {
-    it('supports bare filename and workspace/ prefix for workspace chips', () => {
-      const dummyStore = {
-        goals: [{ id: 'g1', title: '微积分', question: '微积分', rootNodeId: 'n1', createdAt: 1, updatedAt: 1 }],
-        nodes: {
-          n1: {
-            id: 'n1',
-            goalId: 'g1',
-            kind: 'doc',
-            title: '微积分',
-            createdAt: 1,
-            updatedAt: 1,
-            data: { teaching: '教学', description: '', status: 'learning', annotations: [], origin: 'user' },
-          },
-        },        edges: [],
-        exams: [],
-        docArea: { groups: [{ id: 'main', tabs: [], active: '' }] },
-      } as unknown as LearnStore
-
-      // 1. chip.build 裸文件名自动锚定节点上下文
-      const chipOps = createChipOps({
-        getLatest: () => dummyStore,
-        set: () => {},
-        nodeId: () => 'n1',
-        goalId: () => 'g1',
-      })
-      const chipRes = chipOps.build({ type: 'ws', path: 'article.md' })
-      expect(chipRes.ok).toBe(true)
-      if ('chip' in chipRes) {
-        expect(chipRes.chip).toContain('workspaces/n1/article.md')
-        expect(chipRes.path).toContain('workspaces/n1/article.md')
-      }
-
-      // 2. workspace/ 前缀兼容（V4 锚到当前节点工作区）
-      const rel2 = wsChipUserRel(dummyStore, 'workspace/article.md')
-      expect(rel2).toContain('workspaces/n1/article.md')
-
-      // 3. docs/... 磁盘路径透传
-      const rel3 = wsChipUserRel(dummyStore, 'docs/微积分/workspace/article.md')
-      expect(rel3).toBe('docs/微积分/workspace/article.md')
-    })
-
-    it('reports clear error message on chip.build when ws path is missing', () => {
-      const dummyStore = {
-        goals: [{ id: 'g1', title: '微积分', question: '微积分', rootNodeId: 'n1', createdAt: 1, updatedAt: 1 }],
-        nodes: [
-          {
-            id: 'n1',
-            key: '微积分',
-            goalId: 'g1',
-            createdAt: 1,
-            updatedAt: 1,
-            docs: { teaching: '教学' },
-            annotations: [],
-          } as unknown as KnowledgeNode,
-        ],
-        edges: [],
-        exams: [],
-        docArea: { groups: [{ id: 'main', tabs: [], active: '' }] },
-      } as unknown as LearnStore
-      const chipOps = createChipOps({
-        getLatest: () => dummyStore,
-        set: vi.fn(),
-        goalId: () => 'g1',
-        nodeId: () => 'n1',
-      } as any)
-
-      const res = chipOps.build({ type: 'ws' }) as any
-      expect(res.ok).toBe(false)
-      expect(res.problem).toContain('需为工作区文件路径')
     })
   })
 

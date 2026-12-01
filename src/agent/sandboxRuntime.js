@@ -147,15 +147,12 @@ function makeApi() {
   }
   // 根 help：组总览。api.<组>.__help() 与 api.<组>.<api>.__help() 都是同步返回的
   api.__help = () => API_HELP.root
-  // 暴露全局 files、process 与 skill 变量，使得 await files.read(...) 与 await api.files.read(...) 均可直接调用
+  // 暴露全局 files 与 process 变量，使得 await files.read(...) 与 await api.files.read(...) 均可直接调用
   if (api.files) {
     globalThis.files = api.files
   }
   if (api.process) {
     globalThis.process = api.process
-  }
-  if (api.skill) {
-    globalThis.skill = api.skill
   }
   // 别名：api.web.fetch 指向 api.fetch
   if (api.fetch) {
