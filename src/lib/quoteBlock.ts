@@ -27,6 +27,7 @@ export {
   DEFAULT_MARK_TEMPLATE,
   formatSectionsBadge,
   escapeHtml,
+  QUOTE_LANG,
 } from './quoteBlock/types'
 export type {
   QuoteMappingRule,

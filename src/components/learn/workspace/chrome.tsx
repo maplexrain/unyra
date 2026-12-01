@@ -34,6 +34,7 @@ import WindowControls from '../../WindowControls'
 import Logo from '../../Logo'
 import { RecentRow } from '../explorer/sections'
 import { DocTypeIcon, WebTabTypeIcon } from '../docTypes'
+import { PluginButton } from '../../plugins/PluginButton'
 import { t } from '../../../i18n'
 
 export function Topbar({
@@ -45,6 +46,7 @@ export function Topbar({
   onOpenUpdate,
   onOpenNotice,
   onOpenLan,
+  onOpenPluginPage,
   onToast: _onToast,
   schedule: _schedule,
   tools,
@@ -79,6 +81,8 @@ export function Topbar({
   onOpenNotice: () => void
   /** 打开局域网互联传输弹窗 */
   onOpenLan?: () => void
+  /** 顶栏插件列表项：打开插件自己注册的配置页 */
+  onOpenPluginPage?: (pluginId: string, pageId?: string) => void
   /** 顶栏那几个「还没做好」的按钮据此说明一句，而不是点了没反应 */
   onToast: (msg: string) => void
 }) {
@@ -110,7 +114,7 @@ export function Topbar({
         pointer-events-none 保证它不吃任何点击——它是光，不是控件。
       */}
       {scheduleRinging && <div aria-hidden="true" className="moji-schedule-glow pointer-events-none absolute inset-0 -z-10" />}
-      {/* 三大块：左侧 300px 身份区（logo 与按钮组各靠一端）/ 中段弹性页签 / 右侧按内容收缩 */}
+      {/* 三大块：左侧 300px 身份区（logo 与按钮组各靠一端）/ 中段按内容宽度的页签 / 右侧按内容收缩 */}
       <div className="flex w-[300px] shrink-0 items-center justify-between gap-2">
         <div className="flex shrink-0 items-center gap-1.5 rounded-lg px-1 py-0.5">
           <Logo size={20} />
@@ -124,9 +128,10 @@ export function Topbar({
               title={t('资源管理器（Alt+R）')}
               aria-label={t('资源管理器')}
               onClick={onToggleExplorer}
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-ink-soft transition-all hover:bg-line/60 hover:text-ink"
+              className="flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-ink-soft transition-all hover:bg-line/60 hover:text-ink"
             >
               <Menu size={15} />
+              <span className="text-[11px]">资源管理</span>
             </button>
           )}
           {hasActiveGoal && onToggleTopology && (
@@ -135,9 +140,10 @@ export function Topbar({
               title={t('拓扑图（双击 Ctrl）')}
               aria-label={t('拓扑图')}
               onClick={onToggleTopology}
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-ink-soft transition-all hover:bg-line/60 hover:text-ink"
+              className="flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-ink-soft transition-all hover:bg-line/60 hover:text-ink"
             >
               <Network size={14} />
+              <span className="text-[11px]">拓扑图</span>
             </button>
           )}
         </div>
@@ -145,23 +151,25 @@ export function Topbar({
 
       {/* 顶栏不再画面包屑：当前位置由页签标题表达，顶栏只留应用入口与全局入口 */}
 
-      {/* 中段弹性分配给页签栏：聚焦格的页签条 portal 进来（见 workspace/GroupBody），
-          分屏时顶栏始终只画当前焦点格的那一条 */}
+      {/* 中段页签容器默认按内容宽度（flex-initial），不再用 flex-1 占满：
+          页签右侧的空白留给顶栏本身（可拖动窗口），不当成一条点不动的假页签栏 */}
       <div
         ref={onTabsSlot}
         // 顶栏整条是 app-drag（拖窗口），而页签本体是 role="tab" 的 div：
         // 全局 no-drag 兜底只认 button/a/input/role=button，不认 role=tab，
         // 所以这一片必须自己声明 no-drag，否则按下页签会被当成拖窗口。
         // items-stretch：页签栏要占满顶栏的 40px。
-        className="topbar-tabs no-drag flex min-w-0 flex-1 items-stretch self-stretch"
+        className="topbar-tabs no-drag flex min-w-0 max-w-full flex-initial items-stretch self-stretch"
       />
 
-      {/* 右侧只留账号与窗口控制：保存状态、「新建目标」与「新页签」都不在顶栏——
+      {/* 右侧：更新 / 插件 / 工具 / 账号 / 窗口控制。保存状态、「新建目标」与「新页签」都不在顶栏——
           数据本就是实时保存的；新建目标与知识节点栏右上角那颗按钮是同一件事；
           新页签搬去了它真正长出来的地方（文档区页签栏最后一枚页签后面，见 TabBar 的 onNewTab） */}
-      <div className="flex shrink-0 items-center gap-1">
+      <div className="ml-auto flex shrink-0 items-center gap-1">
         {/* 更新入口：只有新版本**下载完成**之后它才存在，见 components/update/UpdateButton */}
         <UpdateButton onOpenUpdate={onOpenUpdate} />
+        {/* 插件入口：悬停列出所有已启用插件，点一项打开插件自己画的配置页 */}
+        {onOpenPluginPage && <PluginButton onOpenPage={onOpenPluginPage} />}
         {/* 工具入口：已整合截图、日程与计算器 */}
         {tools}
         <UserMenu

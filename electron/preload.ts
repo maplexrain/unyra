@@ -26,8 +26,8 @@ import type {
   BaseProcessStopResult, BaseProcessWaitOpts, BaseProcessWaitResult, CloseAction, CloseBehavior, ExamCloseReason,
   CropBoxInput, CropImageResult, PreviewCropResult, RotateImageResult,
   ExamOpenResult, ExportPdfPayload, ExportPdfResult, FlushItem, McpServeCall, McpServeReply, McpServeStatus, McpStdioCallResult, McpStdioServerPayload, McpStdioToolsResult,
-  PluginEntry, PluginListResult, PluginSettingsResult,
-  PluginSourceResult, PluginTogglesResult, SaveBinaryPayload, SaveBinaryResult, SaveFilter, StorageEntry, StorageFail,
+  PluginDataResult, PluginEntry, PluginListResult, PluginManifest, PluginCreateResult, PluginWriteTypesResult,
+  PluginSourceResult, SaveBinaryPayload, SaveBinaryResult, SaveFilter, StorageEntry, StorageFail,
   NoticeSettings,
   StorageInfo, StorageOk, StorageRootResult, UpdateChannel, UpdateFail, UpdatePhase, UpdateState,
   VideoApiFetchResult, VideoStreamOpenResult, WebDomOpResult, WebFastTranslateResult,
@@ -54,8 +54,8 @@ export type {
   BaseProcessInfo, BaseProcessListResult, BaseProcessOutputResult, BaseProcessRunOpts, BaseProcessRunResult, BaseProcessStartResult, BaseProcessStatusResult,
   BaseProcessStopResult, BaseProcessWaitOpts, BaseProcessWaitResult, CloseAction, CloseBehavior, ExamCloseReason,
   ExamOpenResult, ExportPdfPayload, ExportPdfResult, FlushItem, McpServeCall, McpServeReply, McpServeStatus, McpStdioCallResult, McpStdioServerPayload, McpStdioToolsResult,
-  PluginEntry, PluginListResult,
-  PluginSourceResult, PluginTogglesResult, SaveFilter, StorageEntry, StorageFail,
+  PluginDataResult, PluginEntry, PluginListResult, PluginManifest, PluginCreateResult, PluginWriteTypesResult,
+  PluginSourceResult, SaveFilter, StorageEntry, StorageFail,
   NoticeSettings,
   StorageInfo, StorageOk, StorageRootResult, UpdateChannel, UpdateFail, UpdatePhase, UpdateState,
   WebDomOpResult,
@@ -336,34 +336,32 @@ const api = {
   },
 
   /**
-   * 插件目录（`{root}/plugins/`）。主进程只递源码与开关，执行在渲染层
-   * （见 src/lib/plugins：那里用 new Function 编译，插件通过 register() 交回对象）。
+   * 插件目录（`{root}/plugins/{uuid}/`）。主进程只递入口源码、封面、开关与
+   * data.jsonl；执行在渲染层（见 src/lib/plugins：Sucrase 编译 main.tsx）。
    */
   plugins: {
     list: (): Promise<PluginListResult> => ipcRenderer.invoke('plugins:list'),
 
-    read: (file: string): Promise<PluginSourceResult> => ipcRenderer.invoke('plugins:read', file),
+    read: (id: string): Promise<PluginSourceResult> => ipcRenderer.invoke('plugins:read', id),
 
-    settingsGet: (file: string): Promise<PluginSettingsResult> => ipcRenderer.invoke('plugins:settingsGet', file),
-    settingsSet: (
-      file: string,
-      values: Record<string, string | number | boolean>,
-      secrets: string[],
-    ): Promise<PluginSettingsResult> => ipcRenderer.invoke('plugins:settingsSet', file, values, secrets),
+    dataRead: (id: string): Promise<PluginDataResult> => ipcRenderer.invoke('plugins:dataRead', id),
+    dataAppend: (id: string, value: unknown): Promise<StorageOk | StorageFail> =>
+      ipcRenderer.invoke('plugins:dataAppend', id, value),
+    dataReplace: (id: string, values: unknown[]): Promise<StorageOk | StorageFail> =>
+      ipcRenderer.invoke('plugins:dataReplace', id, values),
 
-    /** 开关插件；写 enabled.json，**重启后生效** */
-    setEnabled: (file: string, enabled: boolean): Promise<StorageOk | StorageFail> =>
-      ipcRenderer.invoke('plugins:setEnabled', file, enabled),
+    /** 开关插件：写 enabled.json；渲染层的管理器随后立即编译 / 卸载 */
+    setEnabled: (id: string, enabled: boolean): Promise<StorageOk | StorageFail> =>
+      ipcRenderer.invoke('plugins:setEnabled', id, enabled),
 
-    /** 在系统文件管理器里打开插件目录（用户要往里放 .js） */
+    /** 在系统文件管理器里打开插件目录（用户往里放 uuid 目录） */
     reveal: (): Promise<StorageOk | StorageFail> => ipcRenderer.invoke('plugins:reveal'),
 
-    /** 内置插件的开关（存在 appdata 的 global.yaml，跟机器走；只有被改过的 id 才在里面） */
-    toggles: (): Promise<PluginTogglesResult> => ipcRenderer.invoke('plugins:toggles'),
+    /** 一键创建插件模板目录（manifest / main / src / cover / unyra.d.ts / data.jsonl） */
+    create: (name?: string): Promise<PluginCreateResult> => ipcRenderer.invoke('plugins:create', name),
 
-    /** 改一个内置插件的开关；**重启后生效** */
-    setToggle: (id: string, enabled: boolean): Promise<StorageOk | StorageFail> =>
-      ipcRenderer.invoke('plugins:setToggle', id, enabled),
+    /** 把内置的 unyra.d.ts 模板写到插件目录（修类型声明/升级模板） */
+    writeTypes: (id: string): Promise<PluginWriteTypesResult> => ipcRenderer.invoke('plugins:writeTypes', id),
   },
 
 

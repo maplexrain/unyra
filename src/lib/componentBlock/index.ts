@@ -10,7 +10,7 @@
  * ```
  */
 
-import { type PluginRenderContext, escapeHtml, encodeAttr } from '../renderPlugins'
+import { escapeHtml, encodeAttr, type FenceRenderContext } from '../fenceContext'
 import { renderInline } from '../markdown'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -27,6 +27,7 @@ import {
   renderStat,
   renderSteps,
 } from './renderers'
+import { renderBuiltinVisualComponent } from './fenceRenderers'
 import { getDocumentComponent } from './registry'
 import type { ComponentNode, ComponentRenderCtx } from './types'
 
@@ -57,11 +58,13 @@ export const COMPONENT_SYNTAX_GUIDE = `### 结构化教学排版组件（\`\`\`c
 7. **哪些文字按 Markdown 解析由组件签名显式声明**：\`markdown\` 数组列出允许 Markdown 的属性 / 插槽，
    \`math\` 数组列出按 LaTeX 公式渲染的字段。未声明的字段一律按纯文本处理——标题里的下划线、
    公式里的 \`_\` 不会被误当成强调。写组件时不要假设「所有正文都支持 Markdown」，按签名写。
+8. **内置视觉组件**：\`Plot\` / \`Chart\` / \`AIQA\` / \`Videos\` / \`Quote\` / \`Pisc\` 的正文直接写在标签体里，
+   格式见签名中的 \`payload\` 与 \`example\`（底层沿用原围栏源码）。不要凭记忆套围栏语法。
 
 #### 动态获取组件签名（Execute API）
 排版组件配方已解耦为动态注册中心，使用前请通过沙箱 API 动态获取组件签名：
 - \`api.design.component.list()\`（亦支持 \`api.design.componet.list()\`）：获取已注册组件清单，仅返回简短描述与组件 id，节省 token。
-- \`api.design.component.get(idOrTag)\`：获取组件详细签名（标签、可用插槽 slots、属性 attrs、Markdown 字段 markdown、公式字段 math 与示例 example）。
+- \`api.design.component.get(idOrTag)\`：获取组件详细签名（标签、可用插槽 slots、属性 attrs、正文格式 payload、Markdown 字段 markdown、公式字段 math 与示例 example）。
 - \`api.design.component.register(...) / update(...) / delete(...)\`：动态注册与管理扩展配方组件。`
 
 /** 根据组件标签名调度对应的渲染器 */
@@ -70,6 +73,22 @@ function renderSingleComponent(node: ComponentNode, ctx: ComponentRenderCtx): st
   const markdownFields = new Set(customDef?.markdown ?? (customDef ? [] : ['describe', 'content', 'body']))
   const mathFields = new Set(customDef?.math ?? [])
   const scopedCtx: ComponentRenderCtx = { ...ctx, markdown: markdownFields, math: mathFields }
+
+  /*
+   * 原围栏迁移来的内置视觉组件：正文就是原围栏源码。
+   * ctx.attr 不在这里用，直接把原始 body 交给 plot/mermaid/... 的同一渲染函数，
+   * 产物与 ```plot / ```mermaid 等入口逐字一致。
+   */
+  if (customDef?.builtinFence) {
+    const body = node.attrs.data ?? node.attrs.source ?? node.rawContent ?? node.rawText
+    return renderBuiltinVisualComponent(
+      customDef.builtinFence,
+      body,
+      { escape: ctx.escape, attr: encodeAttr },
+      node.attrs.title ?? '',
+    )
+  }
+
   if (customDef?.component) {
     try {
       const slots: Record<string, string> = {}
@@ -167,7 +186,7 @@ function renderSingleComponent(node: ComponentNode, ctx: ComponentRenderCtx): st
 /**
  * component 围栏渲染主函数
  */
-export function componentBlock(source: string, ctx: PluginRenderContext, _info?: string): string {
+export function componentBlock(source: string, ctx: FenceRenderContext, _info?: string): string {
   const clean = source.trim()
   if (!clean) return ''
 
@@ -195,7 +214,7 @@ export function componentBlock(source: string, ctx: PluginRenderContext, _info?:
  * 便捷工具：将 component DSL 源码（如配方 example）渲染为展示用 HTML（供设置面板样式预览）
  */
 export function renderComponentPreview(source: string): string {
-  const ctx: PluginRenderContext = {
+  const ctx: FenceRenderContext = {
     escape: escapeHtml,
     attr: encodeAttr,
   }

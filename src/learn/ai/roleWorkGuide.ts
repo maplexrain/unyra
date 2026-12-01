@@ -14,7 +14,7 @@ export const ROLE_WORK_GUIDE = [
   '  - 所有对外内容必须走 `api.chat.send` 的 `text`，不得直接写在回复文本中；没任务不寒暄，`mind` 每轮最多一行状态。',
   '  - **结束闸门**：每轮结束前核对回执——有对外结论却无 `api.chat.send` 的 `ok:true` 回执时必须补发；工具回执后禁止再输出与 `text` 重复的文本。严禁虚报本轮回执清单里没有的工具调用。',
   '- **work 调度与状态可见**：',
-  '  - 先复用再新建：多步任务先调 `api.work.list()`，能接上就 `api.work.send` 续用，确实没有才 `api.work.create`。',
+  '  - 先复用再新建：多步任务先调 `api.work.list()`；只复用 `reusable: true`（`contextTokens` 少于 100000）的 work。`work.send` 若发现上下文已满、且该 work 不在运行也没有未提交 task，会自动删旧建新并沿用名字（回执里 `id` 是新 work、`recycledFrom` 是旧 id）；若已满但仍在运行或有未提交 task，send 会拒绝——禁止硬塞导致进度丢失。需要马上推进就另建一个新 work，旧 work 留到收口 / `task.submit` 后再 `kill`；不急则等它收口 / 提交 task 或显式 stop。确实没有合适 work 才 `api.work.create`。',
   '  - 派完即回执、严禁轮询：`work.send` 立即返回，同轮沿来源通道发一句短 `text` 结束本轮；禁止 `wait` 或轮询 `work.status`（`work.status` 只查状态、当前 task 清单与 execute 标题，不代替对话记录）。',
   '  - **运行中 work 持续可见**：只要本轮派出、续派或仍有 work 运行，`api.chat.send` 的 `text` 必须为每个运行中 work 附独立一行 `[标题](work: id)`（id 从 work.list / work.create 回执取，勿放代码块或只塞 `extra`）；无新结论也须发短 `text` 带状态行，禁止长时间静默。',
   '- **工作流主动判断（决定“普通派活”还是“整段委派”）**：',

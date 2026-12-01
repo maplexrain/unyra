@@ -49,14 +49,6 @@ export interface GlobalSettings {
    */
   updateChannel: UpdateChannel
   /**
-   * 内置插件的开关：插件 id → 要不要开（只记被改过的那些，没记的按各自的默认值）。
-   *
-   * 为什么进全局设置：内置插件是编译进包里的代码，属于这台机器上的这个应用，
-   * 不属于任何一份数据目录——用户插件（数据目录里的 .js）的启用清单因此另有其文件，
-   * 见 electron/plugins.ts。
-   */
-  plugins: Record<string, boolean>
-  /**
    * 远程公告在本机的状态（要不要自动弹、上次弹时的版本号、读过哪些 id）。
    *
    * 为什么进全局设置：公告是应用级的，跟机器走——同一台机器换个用户登录不该又弹一遍，
@@ -200,7 +192,6 @@ export function loadGlobal(): GlobalSettings {
   let autoUpdate = true
   // 默认正式版：最稳的那一档；尝鲜要用户自己在设置里明确切过去
   let updateChannel: UpdateChannel = 'stable'
-  const plugins: Record<string, boolean> = {}
   // 公告状态：认不出来的字段一律回落到默认（每次打开都弹、没读过任何一条）
   let notice: NoticeSettings = { ...DEFAULT_NOTICE }
   const raw = readGlobalFile()
@@ -210,11 +201,8 @@ export function loadGlobal(): GlobalSettings {
   if (raw && (raw.uiLocale === 'zh' || raw.uiLocale === 'en')) uiLocale = raw.uiLocale
   if (raw && typeof raw.autoUpdate === 'boolean') autoUpdate = raw.autoUpdate
   if (raw && isUpdateChannel(raw.updateChannel)) updateChannel = raw.updateChannel
-  if (raw && raw.plugins && typeof raw.plugins === 'object') {
-    for (const [id, on] of Object.entries(raw.plugins)) if (typeof on === 'boolean') plugins[id] = on
-  }
   if (raw && raw.notice && typeof raw.notice === 'object') notice = normalizeNotice(raw.notice)
-  globalCache = { version: 1, root, closeBehavior, uiLocale, autoUpdate, updateChannel, plugins, notice }
+  globalCache = { version: 1, root, closeBehavior, uiLocale, autoUpdate, updateChannel, notice }
   return globalCache
 }
 
@@ -411,30 +399,6 @@ export function setUiLocale(value: unknown): string {
     // 存不下来：本次运行照样按新的来
   }
   return next.uiLocale
-}
-
-/* ---------- 内置插件的开关 ---------- */
-
-/** 内置插件的开关（只含被显式改过的那些 id） */
-export function pluginToggles(): Record<string, boolean> {
-  return { ...loadGlobal().plugins }
-}
-
-/**
- * 改一个内置插件的开关并落盘。开关要重启才生效（理由见 src/lib/plugins），
- * 所以这里只管把状态存对——写不进去就退回原值，免得界面显示的和实际的不一致。
- */
-export function setPluginToggle(id: unknown, enabled: unknown): Record<string, boolean> {
-  const current = loadGlobal().plugins
-  if (typeof id !== 'string' || !id.trim() || typeof enabled !== 'boolean') return { ...current }
-  const next: GlobalSettings = { ...loadGlobal(), plugins: { ...current, [id.trim()]: enabled } }
-  globalCache = next
-  try {
-    persistGlobal()
-  } catch {
-    // 存不下来：本次运行照样按新的来
-  }
-  return { ...next.plugins }
 }
 
 /* ---------- 自动更新开关 ---------- */

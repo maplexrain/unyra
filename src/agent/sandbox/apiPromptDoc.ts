@@ -2,7 +2,7 @@
  * 系统提示词里的 **execute api 速查的固定组 / 非固定组** 渲染（从 apiRegistry 投影，不手抄名单）。
  *
  * 为什么要拆两段：
- * 1. **固定组**是所有挂目标 role 逐位都有的执行基座（help + see / ask / fetch / compact + tmp / web / work / chat / agent / delivery），
+ * 1. **固定组**是所有挂目标 role 逐位都有的执行基座（role 层 help + see / ask / fetch / compact + tmp / web / work / chat / agent / delivery；work 层没有 compact），
  *    内容与 role 无关，逐字节一致——放在共同基础前缀之后，跨 role 的缓存前缀能从 P0 一路
  *    命中到固定组末尾；设置页也把它单列为「固定组」。
  * 2. **非固定组**是各 role 按架构分工拿到的域（node / exam / classroom / browser …），
@@ -20,7 +20,7 @@ import { exposedGroups, renderCompactApiHeader, type ApiGroupDoc } from './apiRe
 export interface ApiPlaneSplit {
   /** 全员共同持有的组 key（如 tmp / team） */
   groups: readonly string[]
-  /** 全员共同持有的 core 顶层函数名（如 wait / compact）；help 恒在场，不需要列 */
+  /** 全员共同持有的 core 顶层函数名（如 wait；compact 只在 role）；help 恒在场，不需要列 */
   topLevel: readonly string[]
 }
 

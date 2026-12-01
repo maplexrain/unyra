@@ -81,23 +81,7 @@ const dict: Record<string, string> = {
   // 「读不到插件文件：…」「没能保存」「打不开插件目录」已在 shell 分片登记，这里不再重复
   '应用没有跑在 Electron 里': 'The app is not running inside Electron',
 
-  /* ---------- lib/renderPlugins.ts：形状校验与设置页摘要 ---------- */
-  'text 必须是数组': 'text must be an array',
-  'text 里的每一条都必须是对象': 'every entry of text must be an object',
-  'text 规则缺少 match（正则）': 'a text rule is missing match (a regular expression)',
-  'text 规则要有 wrap（类名）或 style（内联样式），否则什么都不会变':
-    'a text rule needs wrap (a class name) or style (inline styling), otherwise nothing changes',
-  'fences 必须是数组': 'fences must be an array',
-  '围栏语言「{0}」已被插件「{1}」认领': 'Fence language "{0}" is already claimed by the plugin "{1}"',
-  '认领了围栏语言却没有 render()': 'claimed a fence language but has no render()',
-  'render 必须是函数': 'render must be a function',
-  'hydrate 必须是函数': 'hydrate must be a function',
-  '内置插件不能带 marked 扩展（marked 的扩展装上去摘不下来，关不掉）':
-    'A built-in plugin cannot carry marked extensions (they cannot be uninstalled, so it could never be turned off)',
-  '插件什么都没做（缺 fences / text / hydrate / marked）': 'The plugin does nothing (missing fences / text / hydrate / marked)',
-  '{0} 条正文规则': '{0} text rules',
-  '挂载 DOM': 'Mounts DOM',
-  'marked 扩展': 'marked extensions',
+  /* ---------- 文档围栏（lib/documentFences.ts）：形状校验已随插件体系删除 ---------- */
 
   /* ---------- lib/staticView.ts：资源占位与缺失 ---------- */
   '正在读取…': 'Reading...',
@@ -130,7 +114,7 @@ const dict: Record<string, string> = {
   '这一页没有对应的导师会话，无法自动发送': 'This page has no matching tutor conversation, so it cannot be sent automatically',
   '函数图像没有画出可见曲线：表达式在绘图区间内没有取值（定义域外、分母为零，或变量名不是 x）。请检查表达式与 xAxis / yAxis 的区间': 'The plot drew no visible curve: the expression has no value over the plotted range (outside its domain, division by zero, or the variable is not x). Check the expression and the xAxis / yAxis range',
 
-  /* ---------- lib/builtinPlugins.ts：plot 占位与回退 ---------- */
+  /* ---------- lib/plot.ts 与文档围栏：plot 占位与回退 ---------- */
   '函数图像内容为空': 'The plot is empty',
   '函数图像表达式含有不被允许的内容': 'The plot expression contains disallowed content',
   '正在绘制函数图像…': 'Drawing the plot...',

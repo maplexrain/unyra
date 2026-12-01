@@ -8,12 +8,9 @@ import { getNodesByGoal } from '../../../learn/v4/selectors'
 import { resetPrefixGate } from '../../../agent/prefixGate'
 import { setAgentViewMode } from '../../agent/agentViewMode'
 import { useOpenWorkMindTarget } from './useOpenWorkMind'
-import { saveAgentSettings } from '../../../agent/settings'
 import {
   openAgentSettingsTab,
 } from './agentSlotTabs'
-import { personaOf } from '../../../agent/persona'
-import { docFormatOf } from '../../../agent/docFormat'
 import type { AgentPart, ChannelStamp, Conversation, PendingFile, PendingImage } from '../../../agent/types'
 import { workInlineSourceOf } from '../../../lib/workInline'
 import type { AskAnswers } from '../../../agent/tools'
@@ -80,8 +77,6 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
     agent,
     onToast,
     openTab,
-    effort,
-    setGlobalEffort,
     hasKey,
     providerName,
     vision,
@@ -92,11 +87,8 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
     activeAgentTabId,
     activateAgentTab,
     selectTutorGoal,
-    removeConversation,
     selectConversationIn,
     pruneImagesOf,
-    startSuperLab,
-    newExam,
     shouldWaitInLine,
     tabActive = true,
     tabGoalId,
@@ -392,15 +384,6 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
     setPendingAgentSettings(null)
   }, [pendingAgentSettings, mode, tutorGoalId, openAgentSettings])
 
-  const handleHistoryCreate = (agentId: AgentTeamMode) => {
-    setGroupOpen(false)
-    setEmptyVoiceMode(null)
-    if (!tutorGoalId) return
-    // role 层单会话：已有就选它，没有才落确定性 id；不再新建第二段
-    handleSelectMode(agentId)
-    scheduleFocus()
-  }
-
   /** 聊天气泡里的 work 状态块 → 对应 role 的 mind 列表（只由活动 AgentSlot 接住）。 */
   useOpenWorkMindTarget(tabActive, (target) => {
     const conv = conversationById(store, target.conversationId)
@@ -560,14 +543,6 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
       onAskHoverById: agent.setAskHover,
       tps: (convId ? agent.tpsByConv[convId] : null) ?? null,
       liveUsage: (convId ? agent.liveUsageByConv[convId] : null) ?? null,
-      compacting: !!convId && agent.compactingConvId === convId,
-      onCompact: () => {
-        if (convId) void agent.compactNow(convId)
-      },
-      onSuperLab: () => {
-        if (nodeId) startSuperLab(nodeId)
-      },
-      onExam: () => newExam(nodeId ?? undefined),
       work: {
         sessions: works,
         running: workRunsAll.some((r) => r.conversationId === convId),
@@ -585,13 +560,6 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
       onDeleteWork: (wid: string) => {
         if (convId) agent.deleteWork(wid, convId)
       },
-      // role 层单会话：加号不新建，只回到当前 role 的唯一会话
-      onNewConversation: () =>
-        handleHistoryCreate(
-          (convId ? roleOfConversation(conversationById(store, convId)) : 'tutor') as AgentTeamMode,
-        ),
-      onSelectConversation: (id: string) => selectConversationIn(tab, id),
-      onDeleteConversation: removeConversation,
     }
   }
 
@@ -809,7 +777,6 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
                 onAskExpire={agent.expireAskById}
                 onAskHover={agent.setAskHover}
                 work={groupWorkSource}
-                onOpenAgentSettings={() => openAgentSettingsTab(openTab)}
                 onToast={onToast}
                 composerActive={tabActive ?? true}
                 onOpenFile={(pathOrRel, title) => {
@@ -846,19 +813,6 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
                 onNotice={onToast}
                 onOpenAgentSettings={() => openAgentSettingsTab(openTab)}
                 onOpenSettings={() => openAgentSettingsTab(openTab)}
-                effort={effort}
-                onSetEffort={setGlobalEffort}
-                compactThreshold={agentSettings.compact.threshold}
-                persona={agentSettings.persona}
-                onPickPersona={(id) => {
-                  saveAgentSettings({ ...agentSettings, persona: id })
-                  onToast(t('导师人格已切到「{0}」，从下一轮开始生效', personaOf(id).label))
-                }}
-                docFormat={agentSettings.docFormat}
-                onPickDocFormat={(id) => {
-                  saveAgentSettings({ ...agentSettings, docFormat: id })
-                  onToast(t('文档格式已切到「{0}」，从下一轮开始生效', docFormatOf(id).label))
-                }}
                 onOpenFile={(pathOrRel, title) => {
                   const norm = pathOrRel.replace(/\\/g, '/')
                   const isAbs = /^[a-zA-Z]:[/\\]|^[/\\]{2}|^\//.test(norm)

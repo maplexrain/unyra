@@ -8,11 +8,11 @@ import {
   PISC_SYNTAX_GUIDE,
   type PiscCanvasElement,
 } from '../src/lib/pisc'
-import type { PluginRenderContext } from '../src/lib/renderPlugins'
-import { escapeHtml, encodeAttr } from '../src/lib/renderPlugins'
+import type { FenceRenderContext } from '../src/lib/fenceContext'
+import { escapeHtml, encodeAttr } from '../src/lib/fenceContext'
 import { renderNote } from '../src/lib/markdown'
 
-const mockCtx: PluginRenderContext = {
+const mockCtx: FenceRenderContext = {
   escape: escapeHtml,
   attr: encodeAttr,
 }

@@ -1616,6 +1616,7 @@ export default function LearnWorkspace({
             onOpenUpdate={onOpenUpdate}
             onOpenNotice={onOpenNotice}
             onOpenLan={onOpenLan}
+            onOpenPluginPage={(pluginId, pageId) => openTab({ kind: 'pluginPage', pluginId, pageId })}
             onToast={onToast}
             /* 工具箱：整合截图、日程与计算器入口 */
             tools={
@@ -1802,4 +1803,3 @@ export default function LearnWorkspace({
     </div>
   )
 }
-

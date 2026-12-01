@@ -13,7 +13,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Clapperboard, Plus, Puzzle } from 'lucide-react'
 import { t } from '../../i18n'
 import { matchVideoPlugin, videoSourcePlugins } from '../../lib/videoPlugins'
-import type { PluginSettingField } from '../../lib/plugins'
+import type { PluginSettingField } from '../../lib/pluginApi'
 import type { VideoResource } from '../../learn/types'
 
 /** 创建态的输入记忆：下次打新建视频，上次粘的链接还在 */
@@ -78,20 +78,20 @@ export default function VideoCreateForm({ video = null, onCreate, initialInput =
       else if (f.type === 'boolean') seed[f.key] = false
       else seed[f.key] = ''
     }
-    const pluginId = matched?.plugin.id ?? ''
+    const pluginId = matched?.plugin.pluginId ?? ''
     const overrides = createOverrides?.pluginId === pluginId ? createOverrides.values : {}
     return { ...seed, ...overrides }
-  }, [createFields, createOverrides, matched?.plugin.id])
+  }, [createFields, createOverrides, matched?.plugin.pluginId])
 
   const setCreateValue = useCallback(
     (key: string, value: string | number | boolean) => {
-      const pluginId = matched?.plugin.id ?? ''
+      const pluginId = matched?.plugin.pluginId ?? ''
       setCreateOverrides((prev) => ({
         pluginId,
         values: { ...(prev?.pluginId === pluginId ? prev.values : {}), [key]: value },
       }))
     },
-    [matched?.plugin.id],
+    [matched?.plugin.pluginId],
   )
 
   const missingRequired = createFields.some((f) => f.required && !String(createValues[f.key] ?? '').trim())
@@ -106,8 +106,8 @@ export default function VideoCreateForm({ video = null, onCreate, initialInput =
       // 记不住也无碍
     }
     onCreate?.({
-      pluginId: matched.plugin.id,
-      pluginName: matched.plugin.name ?? matched.plugin.id,
+      pluginId: matched.plugin.pluginId,
+      pluginName: matched.plugin.name ?? matched.plugin.pluginId,
       input: text,
       fields: createValues,
     })

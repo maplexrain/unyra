@@ -3,7 +3,6 @@ import TabButton from './TabButton'
 import {
   BookOpen,
   Brain,
-  Compass,
   Cpu,
   FolderCheck,
   GraduationCap,
@@ -22,7 +21,6 @@ import { isDevUnlocked } from '../lib/devMode'
 import { getActiveSkills } from '../agent/skill/registry'
 import type { LearningGoal, MemoryStore } from '../learn/types'
 import type { MemoryInput, MemoryPatch } from '../learn/memory'
-import { StrategyTab } from './agent-settings/StrategyTab'
 import { SkillsTab } from './agent-settings/SkillsTab'
 import { McpTab } from './agent-settings/McpTab'
 import { ServeTab } from './agent-settings/ServeTab'
@@ -74,13 +72,12 @@ interface Props {
   sectionSwitch?: ReactNode
 }
 
-type TabKey = 'chat' | 'strategy' | 'memory' | 'skills' | 'mcp' | 'serve' | 'tools' | 'api-docs' | 'permissions' | 'dev'
+type TabKey = 'chat' | 'memory' | 'skills' | 'mcp' | 'serve' | 'tools' | 'api-docs' | 'permissions' | 'dev'
 
 const TAB_KEY = 'moji:agent-settings:tab'
 
 const TABS: Array<{ key: TabKey; label: string; icon: typeof Sparkles }> = [
   { key: 'chat', label: '对话与压缩', icon: Sparkles },
-  { key: 'strategy', label: '导师人格与策略', icon: Compass },
   { key: 'memory', label: '记忆管理', icon: Brain },
   { key: 'skills', label: '专业技能', icon: GraduationCap },
   { key: 'mcp', label: 'MCP 服务', icon: Cpu },
@@ -101,7 +98,6 @@ const savedTab = (): TabKey => {
     if (v === 'dev') return isDevUnlocked() ? 'dev' : 'chat'
     if (
       v === 'chat' ||
-      v === 'strategy' ||
       v === 'memory' ||
       v === 'skills' ||
       v === 'mcp' ||
@@ -253,10 +249,8 @@ export default function AgentSettingsPanel({
             <h2 className="text-[15px] font-bold text-ink-strong">
               {tab === 'dev'
                 ? t('开发者模式')
-                : tab === 'strategy'
-                  ? t('导师人格与策略定制')
-                  : tab === 'skills'
-                    ? t('专业技能扩展 (Skills)')
+                : tab === 'skills'
+                  ? t('专业技能扩展 (Skills)')
                     : tab === 'mcp'
                           ? t('Model Context Protocol (MCP)')
                           : tab === 'serve'
@@ -275,13 +269,9 @@ export default function AgentSettingsPanel({
         </header>
 
         {/* 内容视图路由 */}
-        <div className={tab === 'api-docs' ? 'flex-1 min-h-0 overflow-hidden' : 'flex-1 min-h-0 overflow-y-auto'}>
+        <div className={`settings-page-body ${tab === 'api-docs' ? 'flex-1 min-h-0 overflow-hidden' : 'flex-1 min-h-0 overflow-y-auto'}`}>
           {tab === 'chat' ? (
             <ChatTab settings={settings} hasKey={hasKey} model={model} onChange={onChange} />
-          ) : tab === 'strategy' ? (
-            <div className={pane(4)}>
-              <StrategyTab settings={settings} onChange={onChange} onToast={onToast} />
-            </div>
           ) : tab === 'memory' ? (
             <MemoryTab
               goals={goals}
@@ -399,8 +389,7 @@ function ChatTab({
             onChange({
               ...DEFAULT_AGENT_SETTINGS,
               dev: settings.dev,
-              persona: settings.persona,
-              docFormat: settings.docFormat,
+              profiles: settings.profiles,
               skills: settings.skills,
               mcp: settings.mcp,
             })

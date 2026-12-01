@@ -2,7 +2,7 @@
  * 代码块右侧的悬浮菜单：**复制**（伪编译与运行已随该功能退役，这里只剩复制）。
  *
  * 为什么是命令式 DOM 而不是 React 组件：它挂进的正是 renderNote 产出的那片 DOM
- * （与图像、注解、静态文件同一层，见 lib/renderPlugins 的 hydrate）。那片 DOM 由
+ * （与图像、注解、静态文件同一层，见 lib/documentFences 的 hydrateDocumentFences）。那片 DOM 由
  * MarkdownView 独占管理，React 不碰它；往里塞一个 React 根只会让两边争夺同一片节点。
  */
 import { t } from '../i18n'

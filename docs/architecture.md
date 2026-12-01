@@ -78,9 +78,10 @@
   `web.ts`（抓网页的唯一出口：只读、有上限、不碰内网）与 `web-core.ts`（地址能不能抓、算什么内容、
   按什么编码读——纯逻辑，用例在 `tests/webCore.test.ts`）、`proxy.ts`（`llm-proxy://` 转发，
   AI 请求的唯一出口）与 `proxy-core.ts`（转发目标的解析与白名单判据——纯逻辑，不 import electron，
-  因此 Node 探针跑得动）、`storage.ts`（全局设置与本机文件读写，含越界防护；`root`、关窗行为与
-  **内置插件的开关**都在这里）、`plugins.ts`（插件目录 `{root}/plugins/` 的扫描、读源码与启用清单
-  ——只递源码，执行在渲染层）、`update.ts`（自动更新的状态机：定时检查、后台下载、安装）与 `update-core.ts`（相位、轮询策略、
+  因此 Node 探针跑得动）、`storage.ts`（全局设置与本机文件读写，含越界防护；`root` 与关窗行为
+  都在这里）、`plugins.ts`（插件目录 `{root}/plugins/{uuid}/` 的扫描、入口 + 模块源码递送、封面与
+  启用清单 / `data.jsonl` / 脚手架创建——只递源码与数据，执行在渲染层）、`plugin-assets.ts`
+  （`unyra-plugin:` 只读资产协议）、`update.ts`（自动更新的状态机：定时检查、后台下载、安装）与 `update-core.ts`（相位、轮询策略、
   失败归类、更新说明整理——纯逻辑因此可在 Node 里测）、`preload.ts`（contextBridge 桥）
 - `scripts/` —— `dev.mjs`（Vite + Electron 联合启动与热重启）、`electron-compile.mjs`（esbuild 编译
   主进程）、`build-electron.mjs`（生产构建）、`release.mjs`（发布构建全流程）、
@@ -96,8 +97,8 @@
   工具（模型写一段 JS，经沙箱里的 api 编排一切），`sandboxWorker` / `sandboxRuntime.js` 负责在
   Worker 里跑这段代码并把 api 调用转回宿主，`runtime` 负责「思考 → 工具 → 观察」循环（不设轮次上限），
   `retry` 是请求失败后的两条纯判据——哪类错值得重发、等多久再发（运行时只照它行事）
-- `src/agent/persona.ts` —— 导师人格：三种模式的指令文本、共同底线、以及「这一轮要不要补一句」的
-  判据（纯函数）；人格以隐藏 user 消息进上下文，不进系统提示词。见 [agent.md](agent.md)
+- `src/agent/strategy.ts` —— 按 Agent 存的两层策略：策略类 / 具体策略、导师默认策略、旧设置迁移与
+  切换摘要；role 层进入系统提示词，work 层进入 work 系统提示词。见 [agent.md](agent.md)
 - `src/learn/` —— 学习领域：`types`（`NoteFile` 的一节点多笔记模型、`LearnTab` 页签与
   `LearningState`）/ `groups`（文档区的分组与分割：布局树、页签的移动与落点、关掉之后谁接管焦点，
   纯函数；`groups/goals` 另管**目标页签归属**——哪些页签属于哪个目标、切目标看得见哪些，
@@ -161,8 +162,10 @@
   `agentFocus`（Ctrl+Q 的落点）、`native`（原生桥的类型与取用）、`localFiles`（外部文件读写的渲染层
   入口）、`route`（导航守卫）、`update`（更新状态的订阅与失败归类）、`storage`（渲染层的落盘入口与写队列）、
   `boot`（启动编排：用户 → 会话 → 该用户的数据）、`userSettings`、`markdown`、`codeHighlight`、
-  `sanitize`（消毒白名单：正文与插件共用一份）、`plugins`（**插件宿主**）、
-  `renderPlugins`（**Markdown 文档插件**这一类）、`builtinPlugins`（内置的 plot）、`annotation`、
+  `sanitize`（消毒白名单：正文与围栏共用一份）、`plugins` + `pluginApi`（**统一插件管理器**：
+  编译入口、注入 `unyra`、配置页与音视频来源注册）、
+  `documentFences`（七个内置文档围栏的唯一注册表与统一水合）、`fenceContext`（围栏上下文与转义）、
+  `componentBlock`（设计资源组件解析、注册表与预览）、`annotation`、
   `clock`、`plot` / `plotExpr`（函数图像与表达式归一化）、`exportDoc` + `export.css`、
   `nodeLink`、`annotationStyle`、`autofill`、`closeBehavior`
 - `src/ai/` —— AI 接入层，按协议分文件：`types`（公共契约）、`content`（中立的图片片段 → 各家格式）、
@@ -214,9 +217,10 @@
   显示名 / 别名），再到 `src/syntax/GrammarRegistry.ts` 的 `GRAMMAR_LOADERS` 加一行
   `() => import('@shikijs/langs/<那份语法>')`。两边不一致会被 `tests/syntax.test.ts` 当场指出；
   打包时这门语言自动成为一个独立分包，没人用到就不会被下载。
-- **加一种文档语法**：写一个插件即可，不必改应用的代码——认领围栏语言、给 `render`（同步产出 HTML）、
-  需要画图的再给 `hydrate`。内置的走 `src/lib/builtinPlugins.ts`，用户装的丢进 `{root}/plugins/`
-  并在设置里启用（见 [rendering.md](rendering.md)）。
+- **加一种文档视觉组件**：先看 `src/lib/componentBlock/registry.ts` 的 15 个内置组件能否覆盖；
+  新的领域视觉优先做成组件（带 `payload` 与 `example`），让 Agent 用 `api.design.component.*` 查询。
+  围栏集合本身是固定的七个（见 `src/lib/documentFences.ts`），不再接受外部插件扩展。
+  旧围栏语法继续解析渲染，仅作历史文档兼容。
 - **加一个沙箱 api**：四处要一起改——实现在 `src/agent/sandbox/api.ts` 的 `buildApi`
   （各组 `*Ops` 的实现住在 `src/learn/ops/`）、名单在 `src/agent/sandboxWorker.ts` 的 `API_NAMES`
   （不登记的话 Worker 侧不存在这个名字）、用法写进 `src/learn/ai/executeGuide.ts` 的 `EXECUTE_GUIDE`

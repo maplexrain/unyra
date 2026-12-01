@@ -1,10 +1,10 @@
 import { t } from '../../i18n'
-import type { PluginRenderContext } from '../renderPlugins'
+import type { FenceRenderContext } from '../fenceContext'
 import { parseAiqaBlock } from './parse'
 
 export const AIQA_LANG = 'aiqa'
 
-export function aiqaBlock(source: string, ctx: PluginRenderContext): string {
+export function aiqaBlock(source: string, ctx: FenceRenderContext): string {
   const raw = source.trim()
   if (!raw) {
     return (

@@ -8,7 +8,7 @@
  * 语法高亮渲染行号跳转 / 复制 / 打开事件绑定。
  */
 import { t } from '../../i18n'
-import { decodeAttr, encodeAttr } from '../renderPlugins'
+import { decodeAttr, encodeAttr } from '../fenceContext'
 import { highlight, type HighlightToken } from '../../syntax/SyntaxHighlighter'
 import { quoteBlockHost, subscribeQuoteBlockHost } from './host'
 import { detectLanguageFromPath, renderQuotedLines } from './render'

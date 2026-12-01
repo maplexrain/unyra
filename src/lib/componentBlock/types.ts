@@ -28,6 +28,12 @@ export interface ComponentNode {
   children: ComponentSlotNode[]
   /** 未分配插槽的直接内容 */
   rawText: string
+  /**
+   * 开标签与闭标签之间的原始源码（保留换行与 `<` 等字符）。
+   * 内置视觉组件（Plot / Chart / AIQA / Videos / Quote / Pisc）用它当 payload，
+   * 避免解析器把 JSON、Mermaid 或代码里的尖括号当成子标签。
+   */
+  rawContent?: string
 }
 
 /** 渲染上下文工具接口 */

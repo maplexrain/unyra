@@ -20,7 +20,8 @@ README 只负责介绍项目（它是什么、能做什么、怎么装）。**�
 | 文档 | 讲什么 |
 | --- | --- |
 | [workspace.md](workspace.md) | 文档区：自由页签、分割、源码 / 预览、暂存区、查找替换、导出、大纲 |
-| [rendering.md](rendering.md) | 文档渲染插件：接口与边界、正文文字规则、代码块高亮 |
+| [rendering.md](rendering.md) | 文档内置围栏：七个围栏与统一水合、设计资源组件、代码块高亮 |
+| [plugins.md](plugins.md) | 本地插件：uuid 目录结构、`unyra` 模块、配置页与音视频来源两个注册 API |
 | [code-run.md](code-run.md) | 代码块的伪编译与运行：工作流、运行沙箱、产物寻址 |
 | [shortcuts-and-voice.md](shortcuts-and-voice.md) | 快捷键改键与语音输入（SenseVoiceSmall，功能性插件） |
 
@@ -46,7 +47,6 @@ README 只负责介绍项目（它是什么、能做什么、怎么装）。**�
 
 | 位置 | 是什么 |
 | --- | --- |
-| [`plugin-examples/`](plugin-examples/) | 可以直接复制到 `{root}/plugins/` 的示例插件 |
 | [`assets/`](assets/) | 上面那些图片素材的存放位置 |
 
 > 这些文档里的行号、文件名与代码片段都对应仓库当前状态。改了行为**请顺手改文档**——

@@ -4,7 +4,7 @@
  * 「网页」是条件页签：只有 agent 在这段对话里开过后台浏览器，入口才出现。
  * 入口出现本身不切换视图，用户点它才进网页页。
  */
-import { Globe2 } from 'lucide-react'
+import { Brain, Globe2, MessageSquare } from 'lucide-react'
 import { t } from '../../../i18n'
 
 export type AgentPanelTab = 'chat' | 'mind' | 'web'
@@ -37,6 +37,8 @@ export function AgentViewTabs({
                 : 'text-ink-faint hover:bg-line/50 hover:text-ink-strong')
             }
           >
+            {tab === 'chat' && <MessageSquare size={12} className="shrink-0" />}
+            {tab === 'mind' && <Brain size={12} className="shrink-0" />}
             {tab === 'web' && <Globe2 size={12} className="shrink-0" />}
             {tab === 'chat' ? t('对话') : tab === 'mind' ? t('思维') : t('网页')}
             {tab === 'web' && browserCount > 1 && (

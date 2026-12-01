@@ -191,6 +191,7 @@ export function parseComponentBlock(source: string): ComponentNode[] {
         },
         children: [],
         rawText: cleanSource,
+        rawContent: cleanSource,
       },
     ]
   }
@@ -234,6 +235,7 @@ export function parseComponentBlock(source: string): ComponentNode[] {
               slots: popped.slots,
               children: popped.children,
               rawText: text.trim(),
+              rawContent: raw,
             })
           } else {
             // 子插槽节点完成，挂载到父帧
@@ -274,6 +276,7 @@ export function parseComponentBlock(source: string): ComponentNode[] {
             slots: {},
             children: [],
             rawText: '',
+            rawContent: '',
           })
         }
       } else {
@@ -302,6 +305,7 @@ export function parseComponentBlock(source: string): ComponentNode[] {
         slots: popped.slots,
         children: popped.children,
         rawText: text.trim(),
+        rawContent: cleanSource.slice(popped.contentStart),
       })
     } else {
       const parent = stack[stack.length - 1]!

@@ -71,6 +71,21 @@ const dict: Record<string, string> = {
   '插件目录读不出来：{0}': "Couldn't read the plugins directory: {0}",
   '插件文件太大了（{0} KB，上限 {1} KB）': 'The plugin file is too large ({0} KB; the limit is {1} KB)',
   '插件读不出来：{0}': "Couldn't read the plugin: {0}",
+  '插件目录缺少 main.js / jsx / ts / tsx': 'The plugin folder has no main.js / jsx / ts / tsx entry',
+  'manifest.main 必须指向目录里存在的 main.js / jsx / ts / tsx':
+    'manifest.main must point to an existing main.js / jsx / ts / tsx in the folder',
+  '插件 id 不合法（必须是 uuid 目录名）': 'Invalid plugin id (it must be a uuid folder name)',
+  '插件目录不在了': 'The plugin folder is gone',
+  '插件入口不合法': 'Invalid plugin entry',
+  '插件入口不是一个文件': 'The plugin entry is not a file',
+  '插件入口太大了（{0} KB，上限 {1} KB）': 'The plugin entry is too large ({0} KB; the limit is {1} KB)',
+  '插件入口不在了': 'The plugin entry is gone',
+  '插件入口读不出来：{0}': "Couldn't read the plugin entry: {0}",
+  '插件源码文件太多（上限 {0} 个）': 'Too many plugin source files (limit {0})',
+  '插件模块「{0}」太大了（上限 {1} KB）': 'Plugin module "{0}" is too large (limit {1} KB)',
+  '插件源码总量太大了（上限 {0} MB）': 'Plugin sources are too large in total (limit {0} MB)',
+  '插件模板创建失败：{0}': 'Could not create the plugin template: {0}',
+  '插件类型声明写入失败：{0}': 'Could not write the plugin type declarations: {0}',
 
   /* ---------- proxy.ts：llm-proxy 协议的错误（弹回渲染层显示） ---------- */
   '请求地址不合法': 'Invalid request URL',

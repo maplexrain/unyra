@@ -4,7 +4,6 @@ import type { KnowledgeNode, LearnStore, TabRef, DocView } from '../../../learn/
 import type { ChipPayload } from '../../../lib/docChip'
 import { setChipOpener } from '../../../lib/docChip'
 import { setWebLinkHandler } from '../../../lib/externalLink'
-import { setPluginDocOpener } from '../../../lib/pluginDoc'
 import { setSponsorsOpener } from '../../../lib/sponsorDoc'
 import { setVideoBlockHost, cleanVideoNodeUuid, type VideoBlockData, type VideoEpisodeItem } from '../../../lib/videosBlock'
 import { setQuoteBlockHost } from '../../../lib/quoteBlock'
@@ -160,12 +159,6 @@ export function useHostWiring({
     setChipOpener(openChip)
     return () => setChipOpener(null)
   }, [openChip])
-
-  // 设置 → 插件里的「插件开发文档」：同一条打开器纪律（见 lib/pluginDoc）
-  useEffect(() => {
-    setPluginDocOpener(() => openTab({ kind: 'pluginDoc' }))
-    return () => setPluginDocOpener(null)
-  }, [openTab])
 
   // 顶栏「赞助」里的「赞助者名单」应用内打开器（见 lib/sponsorDoc）
   useEffect(() => {

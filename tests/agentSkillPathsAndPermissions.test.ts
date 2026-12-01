@@ -130,7 +130,6 @@ describe('Agent Skill 路径感知与读写权限测试', () => {
 
     // 同样的代码永远同样的字节：没有任何入参能让它变
     expect(buildTeacherSystem()).toBe(baseSystem)
-    expect(buildTeacherSystem({})).toBe(baseSystem)
     // 目标问题已经移到消息层（每条用户消息的【学习目标】），系统提示词里不该再出现它
     expect(baseSystem).not.toContain('我想弄懂微积分')
   })

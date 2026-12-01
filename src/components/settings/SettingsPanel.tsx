@@ -339,7 +339,7 @@ export default function SettingsPanel({
         ))}
       </nav>
 
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="settings-column flex min-h-0 min-w-0 flex-1 flex-col">
         <header className="flex items-center justify-between border-b border-line px-5 py-2.5 min-h-[46px]">
           <div className="flex items-center gap-2">
             {tab === 'ai' && page.view === 'config' && (

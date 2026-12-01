@@ -10,7 +10,10 @@
  * 第二行：选集范围，例如 `1-20, 23, 29-30` 或 `all`。
  */
 import { t } from '../i18n'
-import type { PluginRenderContext } from './renderPlugins'
+import type { FenceRenderContext } from './fenceContext'
+
+/** 视频选集围栏语言 */
+export const VIDEOS_LANG = 'videos'
 
 export interface VideoEpisodeItem {
   page: number
@@ -159,7 +162,7 @@ export function parseVideosBlock(source: string): {
 /**
  * 同步产出占位容器
  */
-export function videosBlock(source: string, ctx: PluginRenderContext): string {
+export function videosBlock(source: string, ctx: FenceRenderContext): string {
   const { videoNodeUuid, rangeText } = parseVideosBlock(source)
 
   return (

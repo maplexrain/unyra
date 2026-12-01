@@ -15,7 +15,7 @@ import {
   docFormatOf,
   needsDocFormatAnnounce,
 } from '../src/agent/docFormat'
-import { DEFAULT_AGENT_SETTINGS, normalizeAgentSettings } from '../src/agent/settings'
+import { normalizeAgentSettings } from '../src/agent/settings'
 import { buildWorkSystem } from '../src/learn/ai/workSystem'
 import { toChatHistory } from '../src/learn/useAgent'
 
@@ -119,14 +119,14 @@ describe('LaTeX 兼容性注意事项（用户要求：写在系统提示词里�
   })
 })
 
-describe('设置里那一项', () => {
+describe('旧设置迁移到导师龟的 work 层策略', () => {
   it('默认混合；存过的照读；认不出的退回默认', () => {
-    expect(DEFAULT_AGENT_SETTINGS.docFormat).toBe('hybrid')
-    expect(normalizeAgentSettings({}).docFormat).toBe('hybrid')
-    expect(normalizeAgentSettings({ docFormat: 'markdown' }).docFormat).toBe('markdown')
-    expect(normalizeAgentSettings({ docFormat: '混着来' }).docFormat).toBe('hybrid')
+    const formatOf = (raw: Parameters<typeof normalizeAgentSettings>[0]) =>
+      normalizeAgentSettings(raw).profiles?.tutor?.strategies?.work[0]
+    expect(formatOf({})?.selected).toBe('hybrid')
+    expect(formatOf({ docFormat: 'markdown' })?.selected).toBe('markdown')
+    expect(formatOf({ docFormat: '混着来' })?.selected).toBe('hybrid')
     // 别的字段照旧各归各位（新增一项不该动到旧的那些）
-    expect(normalizeAgentSettings({ persona: 'adhd', compact: { threshold: 0.5 } }).persona).toBe('adhd')
     expect(normalizeAgentSettings({ compact: { threshold: 0.5 } }).compact.threshold).toBe(0.5)
   })
 })

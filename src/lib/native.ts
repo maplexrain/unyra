@@ -15,7 +15,7 @@ import type {
   BaseProcessListResult, BaseProcessOutputResult, BaseProcessRunOpts, BaseProcessRunResult, BaseProcessStartResult, BaseProcessStatusResult,
   BaseProcessStopResult, BaseProcessWaitOpts, BaseProcessWaitResult, CloseAction, CloseBehavior, ExamCloseReason,
   ExamOpenResult, ExportPdfPayload, ExportPdfResult, FlushItem, McpServeCall, McpServeReply, McpServeStatus, McpStdioCallResult, McpStdioServerPayload, McpStdioToolsResult,
-  NoticeSettings, PluginEntry, PluginTogglesResult, SaveBinaryPayload, SaveBinaryResult, SaveFilter,
+  NoticeSettings, PluginDataResult, PluginEntry, PluginListResult, PluginManifest, PluginCreateResult, PluginWriteTypesResult, PluginSourceResult, SaveBinaryPayload, SaveBinaryResult, SaveFilter,
   StorageEntry, StorageFail, StorageInfo, StorageOk, StorageRootResult, UpdateChannel, UpdateFail,
   UpdatePhase, UpdateState, VideoApiFetchResult, VideoStreamOpenResult, WebDomOpResult, WebFastTranslateResult, WebFetchResult, WebBinaryFetchResult, WebLogDetailResult,
   WebLogsOpts, WebLogsResult,
@@ -40,7 +40,7 @@ export type {
   SaveBinaryPayload, SaveBinaryResult,
   AttachReadResult, BaseProcessDeleteResult, CloseAction, CloseBehavior, ExamCloseReason,
   ExamOpenResult, ExportPdfPayload, ExportPdfResult, FlushItem, McpServeCall, McpServeReply, McpServeStatus, McpStdioCallResult, McpStdioServerPayload, McpStdioToolsResult,
-  NoticeSettings, PluginEntry, PluginTogglesResult, SaveFilter,
+  NoticeSettings, PluginDataResult, PluginEntry, PluginListResult, PluginManifest, SaveFilter,
   StorageEntry, StorageFail, StorageInfo, StorageOk, StorageRootResult, UpdateChannel, UpdateFail,
   UpdatePhase, UpdateState, VideoApiFetchResult, VideoStreamOpenResult, WebDomOpResult, WebFastTranslateResult, WebFetchResult, WebBinaryFetchResult, WebLogDetailResult,
   WebLogsOpts, WebLogsResult,
@@ -58,11 +58,9 @@ export type {
   DevConsoleOpenResult, DevLogEntry, DesignPreviewStatus,
 }
 
-export type PluginList =
-  | { ok: true; dir: string; entries: PluginEntry[] }
-  | { ok: false; error: string }
+export type PluginList = PluginListResult
 
-export type PluginSource = { ok: true; content: string } | { ok: false; error: string }
+export type PluginSource = PluginSourceResult
 
 export type StorageRead = { ok: true; content: string | null } | StorageFail
 export type StorageYaml = { ok: true; data: unknown } | StorageFail
@@ -207,35 +205,29 @@ export interface NativeBridge {
     flush(items: FlushItem[]): { ok: boolean; failed: string[] }
   }
   /**
-   * 插件目录（`{root}/plugins/`，见 electron/plugins.ts）。
+   * 插件目录（`{root}/plugins/{uuid}/`，见 electron/plugins.ts）。
    *
-   * 主进程只负责「列出 / 读某个文件的源码 / 开关」，**执行在渲染层**（lib/plugins）。
-   * 这么分是因为插件要往 DOM 里画东西，只能在渲染进程跑；主进程守住目录这一道，
-   * 渲染层拿不到「往插件目录随便写」的能力。
+   * 主进程只负责「列出 / 读入口源码 / 开关 / 读写 data.jsonl」，
+   * **执行在渲染层**（lib/plugins，Sucrase 编译 main.tsx）。
    */
   plugins: {
     list(): Promise<PluginList>
-    /** 读一个插件的源码；只有启用清单里的文件才会来读 */
-    read(file: string): Promise<PluginSource>
-    /** 开关插件（写 enabled.json）。**重启后生效**，理由见 lib/renderPlugins */
-    setEnabled(file: string, enabled: boolean): Promise<StorageOk | StorageFail>
+    /** 读一个插件的入口源码；只有启用清单里的插件才会来读 */
+    read(id: string): Promise<PluginSource>
+    /** 读 plugins/{uuid}/data.jsonl（一行一个 JSON 值） */
+    dataRead(id: string): Promise<PluginDataResult>
+    /** 追加一行 JSON */
+    dataAppend(id: string, value: unknown): Promise<StorageOk | StorageFail>
+    /** 整份重写 data.jsonl */
+    dataReplace(id: string, values: unknown[]): Promise<StorageOk | StorageFail>
+    /** 开关插件（写 enabled.json）；管理器随后立即编译 / 卸载 */
+    setEnabled(id: string, enabled: boolean): Promise<StorageOk | StorageFail>
     /** 在系统文件管理器里打开插件目录 */
     reveal(): Promise<StorageOk | StorageFail>
-    /** 读插件配置（password 字段已解密成明文） */
-    settingsGet(file: string): Promise<{ ok: boolean; values?: Record<string, string | number | boolean>; error?: string }>
-    /** 存插件配置：secrets 列出的 key 由主进程加密落盘 */
-    settingsSet(
-      file: string,
-      values: Record<string, string | number | boolean>,
-      secrets: string[],
-    ): Promise<{ ok: boolean; error?: string }>
-    /**
-     * 内置插件的开关。它们编译进包、跟机器走，所以存 appdata 的 global.yaml，
-     * 而不是数据目录里那份用户插件清单（见 electron/plugins.ts）。
-     */
-    toggles(): Promise<PluginTogglesResult>
-    /** 改一个内置插件的开关；**重启后生效** */
-    setToggle(id: string, enabled: boolean): Promise<StorageOk | StorageFail>
+    /** 一键创建插件模板目录 */
+    create(name?: string): Promise<PluginCreateResult>
+    /** 把内置的 unyra.d.ts 模板写到插件目录 */
+    writeTypes(id: string): Promise<PluginWriteTypesResult>
   }
   window: {
     minimize(): void

@@ -1,5 +1,6 @@
 import type { DocView, LearnTab, TabRef } from './types'
 import { t } from '../i18n'
+import { pluginPageTitle } from '../lib/plugins'
 
 /**
  * 自由页签的纯逻辑：怎么算一个页签的身份、开关与左右关闭各留下什么、默认用哪种视图。
@@ -77,13 +78,13 @@ export function tabKey(ref: TabRef): string {
   // 视频学习（实验）同样全局只有一份：顶栏那颗按钮点多少次都是切回同一枚，
   // 上一次解析到哪个视频还留在页签里
   if (ref.kind === 'video') return ref.nodeId ? 'vn:' + ref.nodeId : ref.videoId ? 'v:' + ref.videoId : 'v:new'
-  // 插件文档全局一份：设置里的入口点多少次都是切回同一页
-  if (ref.kind === 'pluginDoc') return 'p:plugin-doc'
   if (ref.kind === 'sponsors') return 'p:sponsors'
   // Vim 学习与命令大全全局一份
   if (ref.kind === 'vim') return 'v:vim'
   // 设置页与用量页同样全局只有一份：从哪个入口打开都是切到它，不会开出第二枚
   if (ref.kind === 'settings') return SETTINGS_TAB_ID
+  // 插件配置页：一个插件的一页只有一枚；pageId 参与身份，插件以后扩展多页也够用
+  if (ref.kind === 'pluginPage') return 'pp:' + ref.pluginId + ':' + (ref.pageId ?? '')
   if (ref.kind === 'user') return 'usr:user'
   if (ref.kind === 'terminal') return ref.termId ? 'term:' + ref.termId : 'term:terminal'
   if (ref.kind === 'classroom') return 'c:' + ref.nodeId
@@ -198,10 +199,10 @@ export function tabNodeId(ref: TabRef): string | null {
   if (ref.kind === 'classroom') return ref.nodeId
   return ref.kind === 'local' ||
     ref.kind === 'web' ||
-    ref.kind === 'pluginDoc' ||
     ref.kind === 'sponsors' ||
     ref.kind === 'vim' ||
     ref.kind === 'settings' ||
+    ref.kind === 'pluginPage' ||
     ref.kind === 'user' ||
     ref.kind === 'terminal' ||
     ref.kind === 'usage' ||
@@ -282,10 +283,10 @@ function rawTabTitle(
     }
     return ref.videoId ? (videoTitle?.(ref.videoId) ?? t('视频学习')) : t('视频学习')
   }
-  if (ref.kind === 'pluginDoc') return t('插件开发文档')
   if (ref.kind === 'sponsors') return t('赞助者名单')
   if (ref.kind === 'vim') return t('Vim 命令大全')
   if (ref.kind === 'settings') return t('设置')
+  if (ref.kind === 'pluginPage') return pluginPageTitle(ref.pluginId)
   if (ref.kind === 'user') return t('用户中心')
   if (ref.kind === 'terminal') {
     if (ref.title) return ref.title
@@ -343,10 +344,10 @@ export function tabTrail(
   // 新建文件页签同样还没有落点——保存之后它换成 local，后缀才会出现
   if (
     ref.kind === 'video' ||
-    ref.kind === 'pluginDoc' ||
     ref.kind === 'sponsors' ||
     ref.kind === 'vim' ||
     ref.kind === 'settings' ||
+    ref.kind === 'pluginPage' ||
     ref.kind === 'user' ||
     ref.kind === 'classroom' ||
     ref.kind === 'terminal' ||

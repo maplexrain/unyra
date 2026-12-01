@@ -6,22 +6,19 @@
  * 接线在 useComposerUi.tsx；这里只负责画和接。
  */
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowUp, Bot, ChevronRight, Square } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { ArrowUp, Bot, Square } from 'lucide-react'
 import type { AskAnswers, AskFormPayload } from '../../../agent/tools'
-import type { Conversation, PendingImage } from '../../../agent/types'
+import type { PendingImage } from '../../../agent/types'
 import type { QueuedMessage } from '../../../learn/agentQueue'
-import type { ReasoningEffort } from '../../../ai/types'
 import ModelPicker from '../ModelPicker'
 import { AskFormCard } from './AskFormCard'
 import { FileChip, ImageThumb } from './Images'
 import MicButton from './MicButton'
 import { PlusMenu } from './PlusMenu'
 import { QueuedMessages } from './QueuedMessages'
-import { useSlashMenu, type SlashItem } from './useSlashMenu'
 import type { ComposerApi } from './useComposer'
-import type { MenuSub } from './types'
-import { beginVoiceTyping, caretAtEnd, expandChipTokens, placeCaretEnd, serializeEditable, type VoiceTyping } from '../../../lib/composerDoc'
+import { beginVoiceTyping, expandChipTokens, placeCaretEnd, serializeEditable, type VoiceTyping } from '../../../lib/composerDoc'
 import { openChipRef, payloadOfChipAttr, registerDocChipTarget } from '../../../lib/docChip'
 import { buildChipHtml, escapeHtml, splitChips } from '../../../lib/chipSyntax'
 import { t } from '../../../i18n'
@@ -36,18 +33,13 @@ export interface ComposerProps {
    */
   menuMounted: boolean
   menuClosing: boolean
-  menuSub: MenuSub
   menuOpen: boolean
-  menuLeaving: { sub: MenuSub; dir: 1 | -1 } | null
-  menuDir: 1 | -1
-  menuBodyH: number | null
   panelMount: (el: HTMLDivElement | null) => void
-  panelBodyMount: (el: HTMLDivElement | null) => void
   buttonMount: (el: HTMLButtonElement | null) => void
-  renderMenuPanel: (sub: MenuSub) => ReactNode
-  goRoot: () => void
   toggle: () => void
   plusButtonClass: string
+  /** 「+」菜单唯一一项：走系统对话框挑附件（由 useComposer 提供） */
+  onAttach: () => void
   running: boolean
   hasKey: boolean
   /** 当前提供商的显示名，仅用于「未配置」提示 */
@@ -59,25 +51,9 @@ export interface ComposerProps {
   ask: { id: string; form: AskFormPayload } | null
   onAskSubmit: (answers: AskAnswers) => void
   onAskCancel: () => void
-  /** 这个对话里所有回复的 token 账：圆环据此汇总 */
+  /** 模型选择器换过：宿主据此重算 token 圆环 */
   onModelChanged: () => void
   onStop: () => void
-  onNewConversation: () => void
-  conversations: Conversation[]
-  conversation: Conversation | null
-  onSelectConversation: (id: string) => void
-  onDeleteConversation: (id: string) => void
-  onSuperLab: () => void
-  onCompact: () => void
-  compacting: boolean
-  /** 自动压缩阈值（0~1），菜单项上如实说明「到多少会自己压」 */
-  compactThreshold: number
-  onOpenAgentSettings: () => void
-  /** 斜杠 /exam：跑内置工作流「出卷」（导师先问类型与难度） */
-  onExam: () => void
-  /** 全局推理等级（斜杠 /effort 的二级菜单读它画「当前」） */
-  effort: ReasoningEffort
-  onSetEffort: (e: ReasoningEffort) => void
   /** 点开输入框里的缩略图看大图 */
   onOpenPreview: (image: PendingImage) => void
   /**
@@ -88,7 +64,7 @@ export interface ComposerProps {
   workMode?: { name: string; running: boolean }
   /** 子代理会话入口（按钮 + 弹出列表），插在模型选择器左侧；没有会话时不渲染 */
   workSlot?: ReactNode
-  /** 写作策略入口（导师人格 + 文档格式）：插在子代理按钮的右侧、与提供商切换同一排 */
+  /** 当前 Agent 的 role / work 策略入口：插在模型选择器右侧，与语音同一排 */
   strategySlot?: ReactNode
   /** 消息列表定位按钮入口：插在「+」菜单右侧 */
   msgNavSlot?: ReactNode
@@ -121,48 +97,31 @@ export function Composer(props: ComposerProps) {
     composer,
     menuMounted,
     menuClosing,
-    menuSub,
     menuOpen,
-    menuLeaving,
-    menuDir,
-    menuBodyH,
     panelMount,
-    panelBodyMount,
     buttonMount,
-    renderMenuPanel,
-    goRoot,
     toggle,
     plusButtonClass,
+    onAttach,
     running,
     hasKey,
     providerLabel,
     ask,
     onAskSubmit,
     onAskCancel,
-      onModelChanged,
+    onModelChanged,
     onStop,
-    onNewConversation,
-    conversations,
-    conversation,
-    onSelectConversation,
-    onCompact,
-    compacting,
-    onOpenAgentSettings,
-    onExam,
-    effort,
-    onSetEffort,
-    onSuperLab,
     onOpenPreview,
-  workMode,
-  workSlot,
-  strategySlot,
-  msgNavSlot,
-  /** 这枚面板是不是眼前的页签（keepalive 常挂时隐藏面板不登记 chip 落点，见上面的 effect） */
-  active = true,
-  queue,
-  onQueueDrop,
-  onQueueSendNow,
-  dragOver,
+    workMode,
+    workSlot,
+    strategySlot,
+    msgNavSlot,
+    /** 这枚面板是不是眼前的页签（keepalive 常挂时隐藏面板不登记 chip 落点，见上面的 effect） */
+    active = true,
+    queue,
+    onQueueDrop,
+    onQueueSendNow,
+    dragOver,
     onDragOver,
     onDragLeave,
     onDrop,
@@ -177,8 +136,8 @@ export function Composer(props: ComposerProps) {
   const hasDraft = value.trim() !== '' || images.length > 0 || files.length > 0
 
   /**
-   * 输入框自己的 ref：斜杠菜单的项被点掉之后把焦点送回去（点菜单项会把焦点带到
-   * 按钮上，菜单一卸载焦点就落进 body——下一个命令就得先点一下输入框才打得进去）。
+   * 输入框自己的 ref：菜单项点完、Esc 收起后把焦点送回编辑区（点菜单项会把焦点带到
+   * 按钮上，菜单一卸载焦点就落进 body——下次打字得先点一下输入框）。
    */
   const editorRef = useRef<HTMLDivElement | null>(null)
   const cardRef = useRef<HTMLDivElement | null>(null)
@@ -203,7 +162,7 @@ export function Composer(props: ComposerProps) {
   /** IME 组合中不做 chip 展开（会打断输入法）；组合结束那一下会再走一遍 onEdit */
   const composingRef = useRef(false)
 
-  /** 任何编辑（打字、粘贴、接受补全、拖进页签）之后同步一次镜像：斜杠菜单、占位符与发送键都读它 */
+  /** 任何编辑（打字、粘贴、接受补全、拖进页签）之后同步一次镜像：占位符与发送键都读它 */
   const onEdit = () => {
     const el = editorRef.current
     if (!el) return
@@ -212,18 +171,12 @@ export function Composer(props: ComposerProps) {
     setValue(serializeEditable(el))
   }
 
-  /** 外部清空（发送、斜杠命令执行、Esc）走 setValue('')：镜像归零，这里跟着把编辑区清掉 */
+  /** 外部清空（发送、Esc）走 setValue('')：镜像归零，这里跟着把编辑区清掉 */
   useEffect(() => {
     if (value !== '') return
     const el = editorRef.current
     if (el && el.innerHTML !== '') el.innerHTML = ''
   }, [value])
-
-  /**
-   * 幽灵补全的那截灰字：直接操作 DOM（页签栏的棱形同款做法）——它跟着光标逐键挪，
-   * 走 state 既会把整块面板带上重渲染，也撞「effect 里 setState」的 lint。
-   */
-  const ghostRef = useRef<HTMLSpanElement | null>(null)
 
   /**
    * 登记成页签的落点：文档区的页签真正拖出来之后，落在输入卡片上就变成一枚引用
@@ -296,96 +249,11 @@ export function Composer(props: ComposerProps) {
     if (payload) openChipRef(payload)
   }
 
-  /**
-   * 斜杠命令菜单（见 useSlashMenu）：状态机在这里，画在下面输入卡片上方那一块。
-   * 清输入走 setValue('')——命令不是消息，执行完草稿里不该还留着「/compact」。
-   */
-  const slash = useSlashMenu({
-    value,
-    clear: () => setValue(''),
-    running,
-    hasKey,
-    compacting,
-    effort,
-    conversations,
-    conversation,
-    onCompact,
-    onNewConversation,
-    onSelectConversation,
-    onSetEffort,
-    onOpenAgentSettings,
-    onExam,
-    onSuperLab,
-  })
-
-  /*
-   * 幽灵补全：斜杠菜单开着、且高亮的那条命令还有没打出来的后半截时，把那半截
-   * 以灰字画在光标后面，Tab（或光标在末尾时的 →）收进输入框。与斜杠菜单同一条
-   * 判据（整段输入就是这截命令），另外只在光标位于末尾时出现——半截命令本来就打在末尾。
-   */
-  const ghostText = (() => {
-    if (!slash.active || slash.level !== 'root') return ''
-    const item = slash.items[slash.highlight]
-    if (!item || item.disabled || item.sub) return ''
-    const typed = value.startsWith('/') ? value.slice(1).toLowerCase() : ''
-    return item.key.startsWith(typed) ? item.key.slice(typed.length) : ''
-  })()
-
-  useLayoutEffect(() => {
-    const el = editorRef.current
-    const measurable = !!ghostText && !!el && document.activeElement === el && caretAtEnd(el)
-    const sel = measurable ? window.getSelection() : null
-    const rect =
-      sel && sel.rangeCount > 0 && sel.isCollapsed && el!.contains(sel.anchorNode)
-        ? sel.getRangeAt(0).getBoundingClientRect()
-        : null
-    if (!ghostText || !rect || (!rect.left && !rect.top)) {
-      ghostRef.current?.remove()
-      ghostRef.current = null
-      return
-    }
-    let g = ghostRef.current
-    if (!g) {
-      g = document.createElement('span')
-      g.className =
-        'pointer-events-none fixed z-40 select-none whitespace-pre text-[13px] leading-relaxed text-ink-faint/80'
-      document.body.appendChild(g)
-      ghostRef.current = g
-    }
-    g.textContent = ghostText
-    g.style.left = rect.left + 'px'
-    g.style.top = rect.top + 'px'
-  }, [ghostText, value, workMode])
-
-  /** 收下幽灵：把半截命令补成完整的「/命令」，光标留末尾——菜单继续开着，回车即执行 */
-  const acceptGhost = () => {
-    const item = slash.items[slash.highlight]
-    const el = editorRef.current
-    if (!el || slash.level !== 'root' || !item || item.disabled) return
-    el.textContent = '/' + item.key
-    placeCaretEnd(el)
-    el.dispatchEvent(new Event('input', { bubbles: true }))
-  }
-
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    // 斜杠命令先接：Enter / 方向键 / Esc / 退格（二级）都归它，剩下的才是补全与发送。
-    // 归了它的键处理完都把焦点送回输入框：执行可能开过对话框 / 切过主位，把焦点吸走了。
-    if (slash.onKeyDown(e)) {
-      editorRef.current?.focus()
-      return
-    }
     if (e.key === 'Escape' && !e.nativeEvent.isComposing) {
       e.preventDefault()
       e.stopPropagation()
       editorRef.current?.blur()
-      return
-    }
-    if (
-      ghostRef.current &&
-      (e.key === 'Tab' || (e.key === 'ArrowRight' && editorRef.current && caretAtEnd(editorRef.current)))
-    ) {
-      e.preventDefault()
-      acceptGhost()
       return
     }
     if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
@@ -395,41 +263,6 @@ export function Composer(props: ComposerProps) {
       else doSubmit()
     }
   }
-
-  /** 斜杠菜单的一行。一级带 /命令 的等宽小字，二级带「当前」角标（历史 / effort 共用一张表结构） */
-  const slashItem = (item: SlashItem, i: number) => (
-    <button
-      key={item.key}
-      type="button"
-      role="menuitem"
-      disabled={item.disabled}
-      title={item.hint}
-      onClick={() => {
-        slash.pick(item)
-        editorRef.current?.focus()
-      }}
-      onMouseEnter={() => slash.hover(i)}
-      className={
-        'group flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-[12px] text-ink transition disabled:pointer-events-none disabled:opacity-40 ' +
-        (i === slash.highlight ? 'bg-line/60 font-medium' : 'hover:bg-line/35')
-      }
-    >
-      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-paper-deep text-ink-soft transition group-hover:bg-seal/15 group-hover:text-seal-deep">
-        {item.icon}
-      </span>
-      {slash.level === 'root' && (
-        <span className="w-[72px] shrink-0 font-mono text-[11.5px] font-semibold text-seal-deep">/{item.key}</span>
-      )}
-      <span className="min-w-0 flex-1 truncate font-medium text-ink-strong">{item.label}</span>
-      {item.current && (
-        <span className="shrink-0 rounded bg-seal/15 px-1.5 py-px text-[10px] font-medium text-seal-deep">{t('当前')}</span>
-      )}
-      {slash.level === 'root' && item.hint && (
-        <span className="shrink-0 text-[10.5px] text-ink-faint">{item.hint}</span>
-      )}
-      {item.sub && <ChevronRight size={13} className="shrink-0 text-ink-faint transition group-hover:translate-x-0.5" />}
-    </button>
-  )
 
   return (
     <>
@@ -450,60 +283,15 @@ export function Composer(props: ComposerProps) {
         右下角依次是模型选择器与圆形发送键。
 
         外面这一层 relative 是两块地皮共同的定位参照：上边的等待队列（流内、占位）
-        与卡片本身。两个 absolute 的浮层（「+」菜单、斜杠菜单）都按 bottom-full
-        往这一整块的上方长——队列在流内，浮层因此不会压在它身上。
+        与卡片本身。「+」菜单按 bottom-full 往这一整块的上方长——队列在流内，
+        浮层因此不会压在它身上。
       */}
       <div className="relative">
       {/*
         等待队列：agent 正在跑时发出去的消息排在这里，就在输入卡片的上沿之上——
         「我接着要说的话」（输入框）与「我已经说了、还没轮到的话」（队列）挨着放。
-        它在流内（会占位），于是上面那条斜杠菜单按 bottom-full 落到整块之上，
-        不会与它叠在一起。
       */}
       <QueuedMessages items={queue} onDrop={onQueueDrop} onSendNow={onQueueSendNow} />
-      {/*
-        斜杠命令菜单：输入框里是「/ + 一截字母」时出现，弹在卡片上方（与「+」菜单同一块地皮，
-        同一个定位参照——外面这层 relative）。定位与观感照搬「+」菜单：等宽、不占位、
-        往上长；它是打字打出来的，不点别处收起，Esc / 发空 / 选中即走。
-      */}
-      {slash.active && (
-        <div
-          role="menu"
-          className="moji-bloom-up-in absolute bottom-full left-0 right-0 z-30 mb-2 max-h-[360px] overflow-hidden rounded-2xl border border-line-strong bg-card/95 backdrop-blur-xl shadow-[0_16px_48px_rgba(0,0,0,0.18)]"
-        >
-          <div className="flex items-center gap-1.5 border-b border-line bg-paper-deep/75 px-3 py-2 text-[11.5px]">
-            {slash.level === 'root' ? (
-              <span className="font-semibold text-ink-strong">{t('斜杠命令')}</span>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    slash.back()
-                    editorRef.current?.focus()
-                  }}
-                  className="font-medium text-ink-soft transition hover:text-ink"
-                >
-                  {t('命令')}
-                </button>
-                <ChevronRight size={11} className="text-ink-faint" />
-                <span className="truncate font-semibold text-ink-strong">{slash.title}</span>
-              </>
-            )}
-            <span className="ml-auto flex items-center gap-1 text-[10px] text-ink-faint">
-              <kbd className="rounded bg-line/60 px-1 py-0.5 font-mono text-[9.5px]">Esc</kbd>
-              <span>{slash.level === 'root' ? t('取消') : t('返回')}</span>
-            </span>
-          </div>
-          <div className="max-h-[280px] overflow-y-auto p-1.5 space-y-0.5">
-            {slash.items.length === 0 ? (
-              <p className="px-2.5 py-3 text-center text-[11.5px] text-ink-faint">{slash.emptyHint}</p>
-            ) : (
-              slash.items.map((item, i) => slashItem(item, i))
-            )}
-          </div>
-        </div>
-      )}
       <div
         ref={cardRef}
         data-private-composer
@@ -553,7 +341,7 @@ export function Composer(props: ComposerProps) {
         {/*
           输入框是一块 contenteditable：页签拖进来要落成一枚**元素**（可整体删、不可拆开
           编辑），textarea 装不下第二形态。它是非受控的——真正的正文住在 DOM 里，
-          composer.value 只是每次编辑后同步过来的「序列化镜像」（斜杠菜单与发送键读它；
+          composer.value 只是每次编辑后同步过来的「序列化镜像」（占位符与发送键读它；
           发送时页签已经展开成路径信息，见 lib/composerDoc 的 serializeEditable）。
         */}
         <div className="relative">
@@ -570,7 +358,7 @@ export function Composer(props: ComposerProps) {
                     t('导师正在回答…这条发出去会排进等待队列，等它答完自动发送')
                   : locked
                     ? t('工作会话：由工作流与 role 派单驱动，不直接对话')
-                    : t('向超级导师提问…（/ 可用斜杠命令，可拖入文件、页签、图片）')}
+                    : t('向超级导师提问…（可拖入文件、页签、图片）')}
             </span>
           )}
           <div
@@ -592,10 +380,6 @@ export function Composer(props: ComposerProps) {
               onEdit()
             }}
             onClick={onEditorClick}
-            onBlur={() => {
-              ghostRef.current?.remove()
-              ghostRef.current = null
-            }}
             onKeyDown={onKeyDown}
             className={
               'block max-h-56 min-h-[42px] w-full overflow-y-auto rounded-t-2xl bg-transparent px-3.5 pt-2.5 pb-2 text-[13px] leading-relaxed text-ink outline-none ' +
@@ -619,18 +403,12 @@ export function Composer(props: ComposerProps) {
               <PlusMenu
                 menuMounted={menuMounted}
                 menuClosing={menuClosing}
-                menuSub={menuSub}
                 menuOpen={menuOpen}
-                menuLeaving={menuLeaving}
-                menuDir={menuDir}
-                menuBodyH={menuBodyH}
                 panelMount={panelMount}
-                panelBodyMount={panelBodyMount}
                 buttonMount={buttonMount}
-                renderMenuPanel={renderMenuPanel}
-                goRoot={goRoot}
                 toggle={toggle}
                 plusButtonClass={plusButtonClass}
+                onAttach={onAttach}
               />
             )}
             {msgNavSlot}
@@ -667,7 +445,6 @@ export function Composer(props: ComposerProps) {
                 type="button"
                 title={t('排进等待队列（当前回答结束后自动发送）')}
                 onClick={doSubmit}
-                disabled={slash.active}
                 className="ml-1 flex h-8 w-8 items-center justify-center rounded-lg border border-dashed border-seal/60 bg-seal/5 text-seal-deep shadow-none transition hover:border-seal hover:bg-seal/15 disabled:pointer-events-none disabled:opacity-35"
               >
                 <ArrowUp size={15} />
@@ -687,11 +464,7 @@ export function Composer(props: ComposerProps) {
                 type="button"
                 title={t('发送（Enter）')}
                 onClick={doSubmit}
-                /*
-                 * 斜杠命令打着的时候发不得：那截文字是命令，不是消息（Enter 在斜杠菜单里
-                 * 已经被拦下，这颗按钮是同一道闸的鼠标侧）。
-                 */
-                disabled={!!workMode || slash.active || !hasDraft}
+                disabled={!!workMode || !hasDraft}
                 className="ml-1 flex h-8 w-8 items-center justify-center rounded-lg bg-ink text-paper shadow-sm transition hover:bg-ink-strong disabled:pointer-events-none disabled:opacity-35"
               >
                 <ArrowUp size={15} />

@@ -3,8 +3,9 @@
 所有数据都保存在**本机的用户数据目录**里，不上传任何服务器。
 
 ```
-{root}/plugins/           文档渲染插件：*.js + enabled.json（启用清单）。**代码**，与用户无关，
-│                         跟着数据目录走；默认不加载，见 rendering.md
+{root}/plugins/           本地插件：{uuid}/ 目录 + enabled.json（启用清单）。**代码**，与用户无关，
+│                         跟着数据目录走；默认不加载。{uuid}/data.jsonl 是该插件自己的数据，
+│                         只有插件通过 unyra.storage（旧名 unyra.data）读写，见 plugins.md
 {root}/runcache.json      代码块的伪编译产物 + 「无输出」标记：键都是「语言 + 代码内容」的指纹，
 │                         前者是编译好的 JS，后者是导师判定「这段没什么可跑的」的结论。
 │                         删掉只是下次要重编，见 code-run.md

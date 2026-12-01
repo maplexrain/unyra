@@ -12,12 +12,11 @@
  * state.json 走，都能复原；资源被删则页签显示「已删除」的占位。
  *
  * fields 是插件在 createFields 里声明的**每个视频各自的**数据（例如画质），
- * 解析时与插件全局配置合并进 host.settings（同键以这里为准）——插件不需要
- * 区分两份配置从哪来。
+ * 解析时作为 `unyra.fields` 交给来源的 resolve；插件自己的持久配置走 data.jsonl。
  */
 export interface VideoResource {
   id: string
-  /** 处理它的插件的声明 id（插件被删时视频仍列着，解析会报插件不存在） */
+  /** 处理它的插件目录 uuid（插件被删时视频仍列着，解析会报插件不存在） */
   pluginId: string
   /** 插件显示名的快照（列表里不依赖插件是否还装着） */
   pluginName?: string

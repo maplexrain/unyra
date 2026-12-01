@@ -107,7 +107,6 @@ export function GroupChatPanel({
   triageFallback,
   onAssignTriageFallback,
   onDismissTriageFallback,
-  onOpenAgentSettings,
   onToast,
   composerActive = true,
   focusMessageId,
@@ -140,9 +139,7 @@ export function GroupChatPanel({
   triageFallback?: { message: ChannelMessage; agents: GroupChatAgent[] } | null
   onAssignTriageFallback?: (agentId: AgentProfileId) => void
   onDismissTriageFallback?: () => void
-  /** 输入框写作策略菜单里的「智能体设置」入口 */
-  onOpenAgentSettings?: () => void
-  /** 写作策略切换后的轻提示（与私聊输入框同口径） */
+  /** 轻提示（复制消息、附件失败等） */
   onToast?: (message: string) => void
   /** 当前面板是否可见：语音转录只登记可见面板的落字器 */
   composerActive?: boolean
@@ -870,12 +867,7 @@ export function GroupChatPanel({
                 <Paperclip size={15} />
               </button>
               <div className="ml-auto flex min-w-0 shrink items-center gap-1">
-                <GroupComposerTools
-                  active={composerActive}
-                  makeSink={makeVoiceSink}
-                  onOpenSettings={onOpenAgentSettings}
-                  onToast={onToast}
-                />
+                <GroupComposerTools active={composerActive} makeSink={makeVoiceSink} />
                 <button
                   type="button"
                   onClick={openMentionPicker}
