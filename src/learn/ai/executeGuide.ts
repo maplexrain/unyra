@@ -50,6 +50,5 @@ export const SANDBOX_DISCIPLINE_GUIDE = `**调用形态与沙箱纪律**
  */
 export const PROACTIVE_SEEK_GUIDE = `**主动获取信息（别等人提醒）**
 - 接手新话题、换目标、用户提到「之前 / 上次 / 我们说好」→ 先 api.memory.context / list 找相关记忆，看完再回答；重要约定、用户偏好、阶段性进展 → **主动** api.memory.create / update 记下来，不等用户开口。
-- 任务命中技能清单里的适用时机 → 先 api.skill.read(id) 拿规范再动手，别凭感觉自由发挥。
-- 任务涉及外部系统、实时数据或内置能力之外的动作 → 先 api.mcp.list() 看有哪些服务与工具。
-- **说「我做不到 / 没有这个能力」之前必须三查**：memory（以前学过或记过吗）、技能清单（有没有会这个的技能）、mcp（外部工具能不能做）——三查都落空才可以说做不到。`
+- 内置能力不够时，先 api.help() 看当前真实可用的组，再用 api.web.search / api.fetch 查外部资料；不要凭感觉自由发挥。
+- **说「我做不到 / 没有这个能力」之前必须两查**：memory（以前学过或记过吗）、api.help()（当前沙箱里到底有哪些组）——两查都落空才可以说做不到。`

@@ -1,16 +1,29 @@
 /**
  * 设置 → 插件：列出 `{root}/plugins/{uuid}/` 里的插件目录、开关与重载。
  *
+ * 列表项可点进PluginDetail；本页同时是 `.uxt` 安装落点——外部插件包拖进
+ * 页面松手后由主进程解压、校验并落成新的 uuid 目录（默认不启用）。
  * 插件自己的配置页不在这里画——配置页由插件注册的 React 组件渲染，
  * 入口在顶栏「插件」列表里点开（见 components/plugins/PluginButton）。
  */
 
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { AlertTriangle, FileCode2, FolderOpen, Plus, PlugZap, RefreshCw, ShieldAlert } from 'lucide-react'
+import {
+  AlertTriangle,
+  ChevronRight,
+  FileCode2,
+  FolderOpen,
+  Plus,
+  PlugZap,
+  RefreshCw,
+  ShieldAlert,
+} from 'lucide-react'
 import { pane } from '../Pane'
 import Switch from '../Switch'
 import {
   createPluginTemplate,
+  installUxtPlugin,
+  pluginById,
   pluginDir,
   pluginListError,
   pluginRevision,
@@ -23,8 +36,10 @@ import {
   writePluginTypes,
   type PluginStatus,
 } from '../../lib/plugins'
+import { native } from '../../lib/native'
 import { t } from '../../i18n'
 import { pluginHint } from './pluginHints'
+import { PluginDetail } from './PluginDetail'
 
 interface Props {
   onToast: (msg: string) => void
@@ -35,6 +50,9 @@ export function PluginsPanel({ onToast }: Props) {
   const list = pluginStatuses()
   const listError = pluginListError()
   const [busy, setBusy] = useState('')
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [dragOver, setDragOver] = useState(false)
+  const selected = selectedId ? pluginById(selectedId) : undefined
 
   useEffect(() => {
     void refreshPlugins()
@@ -67,6 +85,33 @@ export function PluginsPanel({ onToast }: Props) {
     onToast(t('已刷新，共 {0} 个插件', String(rows.length)))
   }
 
+  const dropUxt = async (files: FileList) => {
+    if (busy === 'install') return
+    const picked = [...files].filter((file) => file.name.toLowerCase().endsWith('.uxt'))
+    if (!picked.length) {
+      onToast(t('只支持 .uxt 插件包'))
+      return
+    }
+    setBusy('install')
+    let installed = 0
+    for (const file of picked) {
+      const filePath = native().pathForFile(file)
+      if (!filePath) {
+        onToast(t('读不到「{0}」的本地路径', file.name))
+        continue
+      }
+      const res = await installUxtPlugin(filePath)
+      if (!res.ok) {
+        onToast(t('安装「{0}」失败：{1}', file.name, res.error))
+        continue
+      }
+      installed += 1
+    }
+    setBusy('')
+    await refreshPlugins()
+    if (installed) onToast(t('已安装 {0} 个插件（默认未启用）', String(installed)))
+  }
+
   const createPlugin = async () => {
     setBusy('create')
     const res = await createPluginTemplate()
@@ -85,18 +130,50 @@ export function PluginsPanel({ onToast }: Props) {
     onToast(err ? t(err) : t('已写入 unyra.d.ts'))
   }
 
+  if (selected) {
+    return (
+      <PluginDetail
+        plugin={selected}
+        onBack={() => setSelectedId(null)}
+        onDeleted={() => {
+          setSelectedId(null)
+          void refreshPlugins()
+        }}
+        onToast={onToast}
+      />
+    )
+  }
+
   return (
-    <div className={pane(5, true)}>
+    <div
+      className={'relative ' + pane(5, true)}
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes('Files')) return
+        e.preventDefault()
+        setDragOver(true)
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragOver(false)
+      }}
+      onDrop={(e) => {
+        e.preventDefault()
+        setDragOver(false)
+        void dropUxt(e.dataTransfer.files)
+      }}
+    >
+      {dragOver && (
+        <div className="pointer-events-none absolute inset-2 z-10 flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-seal/50 bg-paper/90 text-center">
+          <PlugZap size={22} className="text-seal" />
+          <div className="text-[12px] font-medium text-seal-deep">{t('松手安装 .uxt 插件包')}</div>
+        </div>
+      )}
       <div className="flex flex-col gap-2 border-b border-line pb-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2">
             <PlugZap size={16} className="text-seal" />
             <h2 className="text-[14px] font-semibold text-ink-strong">{t('插件与扩展')}</h2>
-            <span className="rounded border border-amber-500/35 bg-amber-500/15 px-1.5 py-0.5 text-[9.5px] font-semibold text-amber-700 dark:text-amber-400">
-              Beta
-            </span>
           </div>
-          <p className="mt-1 text-[11.5px] text-ink-soft">{t('管理以 uuid 目录安装的本地插件。')}</p>
+          <p className="mt-1 text-[11.5px] text-ink-soft">{t('把 .uxt 插件包拖到本页即可安装。')}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -133,16 +210,6 @@ export function PluginsPanel({ onToast }: Props) {
         </div>
       </div>
 
-      <div className="flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/[0.07] px-3.5 py-2.5 text-[11.5px] text-amber-900 dark:text-amber-200">
-        <AlertTriangle size={15} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
-        <div className="leading-relaxed">
-          <span className="mr-1.5 font-semibold text-amber-800 dark:text-amber-300">{t('[实验性特性 · Beta]')}</span>
-          <span>
-            {t('插件目录名必须是 uuid，入口为 main.js / jsx / ts / tsx；可在 src/ 等子目录拆多个模块。插件可注册配置页与音视频来源。本地插件与应用同权，请只安装来源可靠的插件。')}
-          </span>
-        </div>
-      </div>
-
       {listError ? (
         <div className="flex items-start gap-2 rounded-xl border border-seal/30 bg-seal/5 p-3 text-[11.5px] leading-relaxed text-seal-deep">
           <AlertTriangle size={14} className="mt-0.5 shrink-0" />
@@ -159,7 +226,18 @@ export function PluginsPanel({ onToast }: Props) {
               key={p.id}
               className="flex flex-col justify-between gap-3 rounded-xl border border-line bg-card/70 p-3.5 transition-all duration-150 hover:border-line-strong sm:flex-row sm:items-center"
             >
-              <div className="flex min-w-0 flex-1 items-start gap-3">
+              <div
+                className="flex min-w-0 flex-1 cursor-pointer items-start gap-3"
+                role="button"
+                tabIndex={0}
+                onClick={() => setSelectedId(p.id)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    setSelectedId(p.id)
+                  }
+                }}
+              >
                 {p.cover ? (
                   <img src={p.cover} alt="" className="h-10 w-10 shrink-0 rounded-lg object-cover" />
                 ) : (
@@ -191,6 +269,7 @@ export function PluginsPanel({ onToast }: Props) {
                     </div>
                   )}
                 </div>
+                <ChevronRight size={14} className="mt-1 shrink-0 text-ink-faint" />
               </div>
 
               <div className="flex shrink-0 items-center gap-2">

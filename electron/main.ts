@@ -52,7 +52,6 @@ import { installAppMenu } from './app/icon'
 import { registerIpc } from './app/ipc'
 import { installLocalFileCsp } from './app/exportPdf'
 import { cleanupAllProcesses, registerBaseIpc } from './base/ipc'
-import { cleanupAllMcpSessions, registerMcpIpc } from './mcp/ipc'
 import { registerMcpServeIpc, startMcpServe } from './mcp/serve'
 import { registerLanIpc } from './lan/ipc'
 import { lanServer } from './lan/server'
@@ -117,8 +116,6 @@ function main(): void {
   // 视频学习（实验）：来源插件的 API 请求（video:fetch）与媒体流登记（video:openStream），
   // 见 electron/video-net。同样是「页签随时可能来问」的挂法
   registerVideoIpc()
-  // 外部 MCP 服务的本地进程会话（stdio 传输，见 electron/mcp）：同样是「随时可能来问」
-  registerMcpIpc()
   // 对外 MCP 服务的管理通道（mcpServe:status / setEnabled，见 electron/mcp/serve）：
   // 渲染层设置页随时可能来问，必须在 ready 前挂上
   registerMcpServeIpc()
@@ -216,7 +213,6 @@ function main(): void {
     void lanServer.stop()
     void stopDesignPreview()
     cleanupAllProcesses()
-    cleanupAllMcpSessions()
     if (process.platform !== 'darwin') app.quit()
   })
   // 真的在退出（托盘菜单、系统关机、或策略就是「直接关闭」）：
@@ -227,7 +223,6 @@ function main(): void {
     void lanServer.stop()
     void stopDesignPreview()
     cleanupAllProcesses()
-    cleanupAllMcpSessions()
     markQuitting()
     // 考试窗口那层「关窗前问一次」的拦截对退出流程也必须放行：不放的话它会拦住自己，
     // 进程被一个孤儿窗口吊着不退（用户在主窗口里已经点了退出，却什么都没发生）

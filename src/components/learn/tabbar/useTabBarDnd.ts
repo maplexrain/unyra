@@ -26,10 +26,6 @@ interface UseTabBarDndDeps {
   rootRef: RefObject<HTMLDivElement | null>
   stripRef: RefObject<HTMLDivElement | null>
   pinnedStripRef: RefObject<HTMLDivElement | null>
-  /** 拖动中的位置（每次指针移动一次）。上层据此判断「落点在哪一格的哪一条边上」 */
-  onDragMove: (tabId: string, x: number, y: number) => void
-  /** 松手。返回 true = 上层接手了（拖到别格 / 拖到某格边上分割），本栏不做栏内重排 */
-  onDrop: (tabId: string, ids: string[], x: number, y: number, commit: boolean) => boolean
   /** 拖动结束后给出的新顺序（页签 id 列表，只在栏内排序时用得上） */
   onReorder: (ids: string[]) => void
   /** 页签拖进对话输入框时交给它的那份信息；不给这条，页签就拖不进输入框 */
@@ -44,8 +40,6 @@ export function useTabBarDnd({
   rootRef,
   stripRef,
   pinnedStripRef,
-  onDragMove,
-  onDrop,
   onReorder,
   docPayloadOf,
 }: UseTabBarDndDeps) {
@@ -227,8 +221,6 @@ export function useTabBarDnd({
       d.dx = dx
       setDrag({ id: d.id, isPinned: d.isPinned, from: d.from, to, dx, width: d.width, lifted: false })
     }
-    // 报给上层：它据此判断「指针现在落在哪一格的哪一条边上」（见 onDrop 与 LearnWorkspace）
-    onDragMove(d.id, e.clientX, e.clientY)
     // 输入卡片的高亮跟着指针走：压在上面就亮起来，告诉用户「松手就放这里」
     docChipHover(e.clientX, e.clientY)
   }
@@ -267,19 +259,13 @@ export function useTabBarDnd({
     const ids = [...orderPinned, ...orderNormal].filter((id) => alive.has(id))
     /*
      * 先问对话输入框：页签落在输入卡片上 = 把这份文档交给导师（变成一枚引用）。
-     * 接住了就到此为止——这不是排序也不是分屏，本栏什么都不用做。
+     * 接住了就到此为止——这不是排序，本栏什么都不用做。
      */
     if (commit && docPayloadOf) {
       const ref = tabs.find((tab) => tab.id === d.id)?.ref
       const payload = ref ? docPayloadOf(ref) : null
       if (payload && docChipDrop(x, y, payload)) return
     }
-    /*
-     * 先问上层接不接手：拖到**别格**（或别格的边上）是「移动 / 分割」，
-     * 与栏内排序是两件事，而只有上层知道别的格在哪。接手了就直接返回——
-     * 这一项已经从本栏消失了，再播一次归位动画只会让它闪一下。
-     */
-    if (onDrop(d.id, ids, x, y, commit)) return
     if (!commit || d.to === d.from) return
     /*
      * 落下直接按新顺序重排，去除交换位置时的补间动画，避免松手与拖动重排时闪烁/抽动

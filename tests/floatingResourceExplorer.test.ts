@@ -48,7 +48,6 @@ function renderPanel(store: LearnStore, props: Record<string, unknown> = {}) {
         open: true,
         closing: false,
         onCollapse: () => {},
-        onClose: () => {},
         onNewGoal: () => {},
         onDeleteGoal: () => {},
         onOpenGoal: () => {},

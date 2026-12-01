@@ -71,6 +71,14 @@ export type {
   PluginSourceFile,
   PluginSourceResult,
   PluginWriteTypesResult,
+  PluginWebViewCookie,
+  PluginWebViewCookiesResult,
+  PluginScript,
+  PluginEnvironment,
+  PluginEnvironmentResult,
+  PluginScriptRunResult,
+  PluginDeleteResult,
+  PluginInstallResult,
 } from './ipc/plugins'
 
 /* ---------- 模型能力（TTS / STT / OCR / Files API，见 electron/capabilities） ----------
@@ -151,15 +159,6 @@ export type {
   BaseProcessRunOpts,
   BaseProcessRunResult,
 } from './ipc/process'
-
-/* ---------- 外部 MCP 服务的本地进程会话（stdio 传输，见 electron/mcp） ---------- */
-export type {
-  McpStdioServerPayload,
-  McpStdioTool,
-  McpStdioToolsResult,
-  McpStdioContentItem,
-  McpStdioCallResult,
-} from './ipc/mcp'
 
 /* ---------- 对外 MCP 服务（应用 = MCP server，见 electron/mcp/serve） ---------- */
 export type {

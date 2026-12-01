@@ -6,7 +6,7 @@
  * 机制块已按职责拆进本目录，这里只留 hook 的装配与「一轮怎么排」的编排：
  * - slots.ts      会话分槽状态（streaming / running / pendingAsk / tps / liveUsage / 子代理实时槽）
  * - session.ts    会话级副作用（落库 / 起名 / 子代理管理器）
- * - agentPrompt.ts 一轮的入口组装（用户消息 + 人格 / 格式 / 画像 / 技能 / MCP 补发）
+ * - agentPrompt.ts 一轮的入口组装（用户消息 + 人格 / 格式 / 画像 补发）
  * - toolRig.ts    工具装配（沙箱基座、wf.invoke 排队、子代理、MCP、ask、交付登记……）
  * - streamLoop.ts 流式循环（runAgent 调用、token 账、缓存哨兵、流式槽更新）
  * - turnClose.ts  轮次收口（落库、清槽、工作流出队、压缩应用）
@@ -353,7 +353,7 @@ export function useAgent(opts: {
         ...(voice !== 'tutor' ? { voice } : {}),
       }
       if (voice !== 'tutor' && !conv.voice) conv = { ...conv, voice }
-      // 入口组装（当轮用户消息 + 人格 / 格式 / 画像 / 技能 / MCP 各路补发，以及系统提示词
+      // 入口组装（当轮用户消息 + 人格 / 格式 / 画像 各路补发，以及系统提示词
       // 的固化与 inflight 标记）整段在 assembleTurnEntry；这里只接回组装好的会话并落库。
       const entry = assembleTurnEntry({ trimmed, hidden, mark, wfParams, context, quote, attached, attachedFiles, assistantId, voice, conv, ...(channel ? { channel } : {}) })
       conv = entry.conv
@@ -654,6 +654,29 @@ export function useAgent(opts: {
   )
 
   /**
+   * 暂停某个 work 的当前轮：保留 work、task 与历史，状态记 paused。
+   * 与 stop 的区别只在收口状态，用户仍可点「启动」继续。
+   */
+  const pauseWork = useCallback(
+    (workId: string, convId?: string) => {
+      const id = convId ?? conversationId
+      if (!id) return
+      workManagersRef.current.get(id)?.pause(workId)
+    },
+    [conversationId, workManagersRef],
+  )
+
+  /** 对暂停 / 停止 / 空闲的 work 继续下一轮（由 work 管理器补一条继续指令）。 */
+  const startWork = useCallback(
+    (workId: string, convId?: string) => {
+      const id = convId ?? conversationId
+      if (!id) return
+      workManagersRef.current.get(id)?.start(workId)
+    },
+    [conversationId, workManagersRef],
+  )
+
+  /**
    * UI 的「终止并通知 role」：关闭 loop，同时把用户写的终止声明发到 role 的
    * Work 通道并唤醒 role。强制终止仍走 stopWork，不碰 role 的上下文。
    */
@@ -847,6 +870,8 @@ export function useAgent(opts: {
     compactNow,
     stop,
     stopWork,
+    pauseWork,
+    startWork,
     stopWorkWithStatement,
     deleteWork,
     /** api.ask 的表单状态与两条出口（由 AgentPanel 渲染成输入框上方的卡片） */

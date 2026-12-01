@@ -24,6 +24,7 @@ describe('插件脚手架', () => {
       'unyra.d.ts',
       'tsconfig.json',
       'package.json',
+      'scripts/build.mjs',
       'README.md',
       'cover.svg',
       'data.jsonl',
@@ -60,19 +61,31 @@ describe('插件脚手架', () => {
     expect(tsconfig.include).toContain('**/*.d.ts')
 
     const pkg = JSON.parse(files.find((f) => f.path === 'package.json')?.content ?? '{}') as {
+      scripts?: Record<string, string>
       devDependencies?: Record<string, string>
     }
     expect(pkg.devDependencies?.['@types/react']).toBeTruthy()
+    expect(pkg.devDependencies?.esbuild).toBeTruthy()
+    expect(pkg.scripts?.build).toBe('node scripts/build.mjs')
+
+    const buildScript = files.find((f) => f.path === 'scripts/build.mjs')?.content ?? ''
+    expect(buildScript).toContain("from 'esbuild'")
+    expect(buildScript).toContain('manifest.json')
+    expect(buildScript).toContain('assets')
+    expect(buildScript).toContain('dist')
+    expect(buildScript).toContain('.uxt')
   })
 
   it('unyra.d.ts 覆盖 storage / theme 与注册 API', () => {
     expect(UNYRA_DTS).toContain("declare module 'unyra'")
     expect(UNYRA_DTS).toContain('readonly storage: PluginStorage')
     expect(UNYRA_DTS).toContain('readonly theme: PluginTheme')
+    expect(UNYRA_DTS).toContain('readonly WebView: PluginWebViewComponent')
     expect(UNYRA_DTS).toContain('registerSettingsPage(page: PluginSettingsPageDef)')
     expect(UNYRA_DTS).toContain('registerMediaSource(source: PluginMediaSourceDef)')
     expect(UNYRA_DTS).toContain('export const storage: PluginStorage')
     expect(UNYRA_DTS).toContain('export const theme: PluginTheme')
+    expect(UNYRA_DTS).toContain('export const WebView: PluginWebViewComponent')
   })
 
   it('生成的模板能被模块加载器直接执行并注册配置页', () => {

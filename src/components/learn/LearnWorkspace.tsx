@@ -9,7 +9,7 @@
  * - useSideColumns / SplitRow / useHostWiring —— 两列骨架、宿主注册接线；
  * - useDocSaveFlow / useDeleteFlows / DeleteConfirms —— 保存与删除两类确认流；
  * - useExportFlow / useUnrTransfer —— 导出三条路与 .unr 分享包；
- * - useTabDnd / useLinkHandlers / useWsActions —— 拖拽分屏、链接跳转、工作区文件；
+ * - useLinkHandlers / useWsActions —— 链接跳转、工作区文件；
  * - useFavorites / useWsActions / useMemoryActions —— 收藏/文件/记忆；
  * - useScreenshotTool / useTraceWindow / goalFocus —— 截图、轨迹窗、落点缓存槽；
  * - useAgentTabActions / AgentSlot —— agent 栏的页签动作与整块 JSX；
@@ -17,12 +17,11 @@
  * - useConceptActions / useLibraryActions / useScheduleFlow / useWorkflowStarters /
  *   useExplorerUndo / examTools —— 选区动作、库动作、日程、工作流启动器、撤回、试卷工具。
  *
- * renderGroup / renderLayout 刻意留在这里（见它们头上的说明）——
- * 它们与页签编排的派生值咬合最深，是下一轮拆分的对象。
+ * renderGroup 刻意留在这里（见它头上的说明）——
+ * 它与页签编排的派生值咬合最深，是下一轮拆分的对象。
  */
 
 import {
-  Fragment,
   useCallback,
   useEffect,
   useMemo,
@@ -30,7 +29,6 @@ import {
   useState,
   useSyncExternalStore,
   type ComponentProps,
-  type ReactNode,
 } from 'react'
 import { Download } from 'lucide-react'
 import type {
@@ -63,7 +61,6 @@ import {
   visibleTabs,
   withGroup,
   withOwners,
-  type DocLayout,
 } from '../../learn/groups'
 import { isAlwaysPinnedRef, isTabPinned, reorderTabs, tabKey, tabTitle, tabTrail, fileNameOf as localFileNameOf } from '../../learn/tabs'
 import type { BrowserDeps } from '../../learn/web/browserOps'
@@ -136,7 +133,6 @@ import { Topbar } from './workspace/chrome'
 import { useAgentTeamHost } from './workspace/useAgentTeamHost'
 import { useDocSaveFlow } from './workspace/useDocSaveFlow'
 import { useExportFlow } from './workspace/useExportFlow'
-import { useTabDnd } from './workspace/useTabDnd'
 import { useLinkHandlers } from './workspace/useLinkHandlers'
 import { useLibraryActions } from './workspace/useLibraryActions'
 import { useExplorerUndo } from './workspace/useExplorerUndo'
@@ -307,6 +303,7 @@ export default function LearnWorkspace({
     store.goals.find((g) => g.id === activeNode?.goalId) ??
     null
   const activeGoalId = activeGoal?.id ?? null
+  const [explorerOpen, setExplorerOpen] = useState(false)
 
   /*
    * 节点宇宙浮层的开 / 关状态（进出场、双击 Ctrl、快捷键、顶栏按钮共用一套）。
@@ -1413,28 +1410,9 @@ export default function LearnWorkspace({
   // 鼠标侧键前进 / 后退（Back / Forward 按钮）切换当前显示的页签
   useMouseNavTabs({ getLatest, activateTab, activeTabId })
 
-  /*
-   * 文档区分屏（页签拖拽与格间分割线）整体在 useTabDnd（workspace/）。
-   * zoneAt 只被它自己的两个回调消费，这里不解构。
-   */
-  const {
-    tabDrag,
-    splitDrag,
-    groupHosts,
-    stripHosts,
-    onTabDragMove,
-    onTabDrop,
-    beginSplitDrag,
-  } = useTabDnd({ getLatest, set })
-
   /**
-   * 一格的完整内容：页签栏 → 节点提示 → 正文 → 右上角悬浮组。
-   *
-   * 「每个视图都有自己的 tab 栏」那条需求就落在这里：分割出来的每一格都是**自足的一份**——
-   * 自己的页签栏、自己显示的文档、自己的视图开关与导出。
-   *
-   * 写成普通函数而不是组件：它要用到组件里几十个闭包（保存、注解、导出、工作流…），
-   * 拆成组件就得把这几十样逐个透传一遍，而它本来就只在这一次渲染里用（每格一次）。
+   * 文档区只剩一格：分屏已下线，不再按 layout 树画分割线与多格。
+   * 所有页签由读盘合并到同一组，正文渲染这一格即可。
    */
 
   const agentSlotDeps: AgentSlotDeps = {
@@ -1470,60 +1448,8 @@ export default function LearnWorkspace({
   /**
    * 布局树 → DOM。
    *
-   * 叶子是一格正文，内部节点是一条可拖的分割线 + 按占比铺开的孩子。
-   * 占比走 flexGrow（basis 0）：谁占多少完全由 sizes 说了算，与内容宽度无关——
-   * 这正是「拖那条线时两边的比例严格跟着指针走」的前提。
+   * 分屏已下线：只认聚焦格，旧存档里的 split 已在读盘时合并成单组。
    */
-  const renderLayout = (node: DocLayout): ReactNode => {
-    if (node.kind === 'group') return renderGroupBody({ groupId: node.group, ...groupSharedCtx })
-    const sizes = splitDrag?.id === node.id ? splitDrag.sizes : node.sizes
-    return (
-      <div
-        key={node.id}
-        className={
-          'flex min-h-0 min-w-0 flex-1 ' + (node.dir === 'row' ? 'flex-row' : 'flex-col')
-        }
-      >
-        {node.children.map((child, i) => (
-          <Fragment key={child.kind === 'group' ? child.group : child.id}>
-            {i > 0 && (
-              /*
-                分割线：视觉上 1px，命中区 8px（负边距把那 8px 折回去，布局上不占地方）。
-                与两列之间那根把手是同一套做法：线由把手自己画，拖动时只把它自己点亮。
-              */
-              <div
-                role="separator"
-                aria-orientation={node.dir === 'row' ? 'vertical' : 'horizontal'}
-                aria-label={t('拖动调整两格的大小')}
-                title={t('拖动调整两格的大小')}
-                onPointerDown={(e) => beginSplitDrag(e, node, i)}
-                className={
-                  'no-print relative z-10 shrink-0 touch-none transition-colors hover:bg-seal/20 ' +
-                  (node.dir === 'row' ? '-mx-1 w-2 cursor-col-resize' : '-my-1 h-2 cursor-row-resize')
-                }
-              >
-                <span
-                  className={
-                    'absolute bg-line ' +
-                    (node.dir === 'row'
-                      ? 'inset-y-0 left-1/2 w-px -translate-x-1/2'
-                      : 'inset-x-0 top-1/2 h-px -translate-y-1/2')
-                  }
-                />
-              </div>
-            )}
-            <div
-              className="flex min-h-0 min-w-0 flex-col"
-              // 占比：flexGrow 按 sizes，basis 固定 0——内容再宽也不会把比例顶走
-              style={{ flexGrow: sizes[i] ?? 1, flexShrink: 1, flexBasis: 0 }}
-            >
-              {renderLayout(child)}
-            </div>
-          </Fragment>
-        ))}
-      </div>
-    )
-  }
 
   const explorerDocs = useMemo<NodeDocActions>(
     () => ({
@@ -1587,7 +1513,7 @@ export default function LearnWorkspace({
       outlineFocus, handleOutlineFocusHandled, findMode, findTick, setFindMode, docSaving, docSaveError, localSaved, localTicks,
       editDocSource, stageLocalDraft, stageNewFileDraft, saveDocNow, closeTab,
       setTabView, rememberScroll, docScale, editorScale, activateTab, reorderTabList,
-      toggleTabPin, onTabDragMove, onTabDrop, tabDrag, tabDocPayload, openChipInGroup,
+      toggleTabPin, tabDocPayload, openChipInGroup,
       openNewFileInPlace, pickLocalInPlace, openWebInPlace, openNewGoalInPlace,
       openWebTab, openBlankTab, commitWebUrl, pendingJumpsRef, isTabFavorite,
       toggleTabFavorite, isUrlFavorite, toggleUrlFavorite, favoriteTitleOf, openFavorite,
@@ -1595,7 +1521,7 @@ export default function LearnWorkspace({
       memoryUpdate, memoryDelete, memoryClearWork, agentSettings, hasKey, debugWin,
       openContextTrace, workflowRows, runWorkflowRow, removeWorkflowRow, requestGenerateDoc,
       getNoteActions, agent, agentSlotDeps, updateStructure, explorerDocs, explorerExams,
-      canvasChannel, runSuperMethod, docBox, groupHosts, stripHosts, examTabTitle,
+      canvasChannel, runSuperMethod, docBox, examTabTitle,
       topTabsSlot,
   }
 
@@ -1632,14 +1558,16 @@ export default function LearnWorkspace({
             }
             scheduleRinging={!!scheduleRinging}
             onToggleExplorer={() => window.dispatchEvent(new Event(TOGGLE_EXPLORER_EVENT))}
+            explorerOpen={explorerOpen}
             hasActiveGoal={Boolean(activeGoalId)}
             onToggleTopology={toggleStructOverlay}
+            topologyOpen={Boolean(structOverlayGoal && !structOverlayClosing)}
             onTabsSlot={setTopTabsSlot}
           />
         </div>
 
-        {/* 主工作区：docs.layout 页签树 */}
-        {renderLayout(docs.layout)}
+        {/* 主工作区：分屏已下线，单格页签区 */}
+        {renderGroupBody({ groupId: docs.focus, ...groupSharedCtx })}
       </div>
 
       {/*
@@ -1790,7 +1718,8 @@ export default function LearnWorkspace({
       )}
       {/* 全局浮动资源管理器：不占布局，顶栏三条杠按钮与 Alt+R 开关 */}
       <GlobalResourceExplorer store={store} onOpenTab={openTab} onPreviewTab={(ref) => openTab(ref, undefined, { activity: true })}
-        onNewGoal={startCreatingGoal} onDeleteGoal={requestRemoveNode} onStoreChange={set} onToast={onToast} />
+        onNewGoal={startCreatingGoal} onDeleteGoal={requestRemoveNode} onStoreChange={set} onToast={onToast}
+        onOpenChange={setExplorerOpen} />
       {isDraggingFile && (
         <div className="pointer-events-none fixed inset-0 z-[100] flex flex-col items-center justify-center bg-paper/85 backdrop-blur-sm border-2 border-dashed border-seal/60 m-4 rounded-2xl shadow-2xl transition-all">
           <div className="flex flex-col items-center gap-3 p-8 rounded-xl bg-card border border-line-strong shadow-xl">

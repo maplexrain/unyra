@@ -14,8 +14,8 @@ import type {
   BaseFileStatResult, BaseFileWriteResult, BaseProcessCreateOpts, BaseProcessCreateResult, BaseProcessDeleteResult, BaseProcessGetResult,
   BaseProcessListResult, BaseProcessOutputResult, BaseProcessRunOpts, BaseProcessRunResult, BaseProcessStartResult, BaseProcessStatusResult,
   BaseProcessStopResult, BaseProcessWaitOpts, BaseProcessWaitResult, CloseAction, CloseBehavior, ExamCloseReason,
-  ExamOpenResult, ExportPdfPayload, ExportPdfResult, FlushItem, McpServeCall, McpServeReply, McpServeStatus, McpStdioCallResult, McpStdioServerPayload, McpStdioToolsResult,
-  NoticeSettings, PluginDataResult, PluginEntry, PluginListResult, PluginManifest, PluginCreateResult, PluginWriteTypesResult, PluginSourceResult, SaveBinaryPayload, SaveBinaryResult, SaveFilter,
+  ExamOpenResult, ExportPdfPayload, ExportPdfResult, FlushItem, McpServeCall, McpServeReply, McpServeStatus,
+  NoticeSettings, PluginDataResult, PluginEntry, PluginListResult, PluginManifest, PluginCreateResult, PluginWriteTypesResult, PluginSourceResult, PluginWebViewCookiesResult, PluginEnvironmentResult, PluginScriptRunResult, PluginDeleteResult, PluginInstallResult, SaveBinaryPayload, SaveBinaryResult, SaveFilter,
   StorageEntry, StorageFail, StorageInfo, StorageOk, StorageRootResult, UpdateChannel, UpdateFail,
   UpdatePhase, UpdateState, VideoApiFetchResult, VideoStreamOpenResult, WebDomOpResult, WebFastTranslateResult, WebFetchResult, WebBinaryFetchResult, WebLogDetailResult,
   WebLogsOpts, WebLogsResult,
@@ -39,7 +39,7 @@ import type {
 export type {
   SaveBinaryPayload, SaveBinaryResult,
   AttachReadResult, BaseProcessDeleteResult, CloseAction, CloseBehavior, ExamCloseReason,
-  ExamOpenResult, ExportPdfPayload, ExportPdfResult, FlushItem, McpServeCall, McpServeReply, McpServeStatus, McpStdioCallResult, McpStdioServerPayload, McpStdioToolsResult,
+  ExamOpenResult, ExportPdfPayload, ExportPdfResult, FlushItem, McpServeCall, McpServeReply, McpServeStatus,
   NoticeSettings, PluginDataResult, PluginEntry, PluginListResult, PluginManifest, SaveFilter,
   StorageEntry, StorageFail, StorageInfo, StorageOk, StorageRootResult, UpdateChannel, UpdateFail,
   UpdatePhase, UpdateState, VideoApiFetchResult, VideoStreamOpenResult, WebDomOpResult, WebFastTranslateResult, WebFetchResult, WebBinaryFetchResult, WebLogDetailResult,
@@ -139,22 +139,9 @@ export interface NativeBridge {
   }
 
   /**
-   * 外部 MCP 服务（**stdio 传输**）的本地进程会话：命令在主进程里起
-   * （渲染层拿不到 child_process），JSON-RPC 走子进程的 stdin/stdout，
-   * 会话按服务配置复用（见 electron/mcp）。SSE 传输不走这里——那条由渲染层
-   * 直接 fetch（见 src/agent/mcp/client 的 sse 分支）。
-   */
-  mcp: {
-    discover(server: McpStdioServerPayload): Promise<McpStdioToolsResult>
-    call(server: McpStdioServerPayload, tool: string, args: Record<string, unknown>): Promise<McpStdioCallResult>
-    /** 停掉某个服务的会话（设置里禁用 / 删除时来一发，不留没用的子进程）；省略 = 停掉全部 */
-    stop(serverId?: string): Promise<StorageOk | StorageFail>
-  }
-
-  /**
    * 对外 MCP 服务（应用本身当 MCP server）：主进程把外部 harness 经命名管道
    * 送来的工具调用转发到这里执行（guest 会话见 src/agent/mcp/serveHost），回执经
-   * reply 原路送回。与上面 mcp 那组方向相反：那条是**消费**外部服务，这条是**对外提供**。
+   * reply 原路送回。这是**对外提供**的一端，不是消费外部服务。
    */
   mcpServe: {
     /** 订阅主进程转发来的工具调用；返回取消订阅函数 */
@@ -222,12 +209,24 @@ export interface NativeBridge {
     dataReplace(id: string, values: unknown[]): Promise<StorageOk | StorageFail>
     /** 开关插件（写 enabled.json）；管理器随后立即编译 / 卸载 */
     setEnabled(id: string, enabled: boolean): Promise<StorageOk | StorageFail>
-    /** 在系统文件管理器里打开插件目录 */
-    reveal(): Promise<StorageOk | StorageFail>
+    /** 在系统文件管理器里打开插件目录，或指定插件目录 */
+    reveal(id?: string): Promise<StorageOk | StorageFail>
     /** 一键创建插件模板目录 */
     create(name?: string): Promise<PluginCreateResult>
     /** 把内置的 unyra.d.ts 模板写到插件目录 */
     writeTypes(id: string): Promise<PluginWriteTypesResult>
+    /** 插件详情：node / npm / package.json scripts */
+    detail(id: string): Promise<PluginEnvironmentResult>
+    /** 一键执行 package.json 里的 npm script */
+    runScript(id: string, name: string): Promise<PluginScriptRunResult>
+    /** 插件详情页的 npm install */
+    installDeps(id: string): Promise<PluginScriptRunResult>
+    /** 导入外部 .uxt 包；默认安装但不启用 */
+    installUxt(filePath: string): Promise<PluginInstallResult>
+    /** 删除插件目录 */
+    delete(id: string): Promise<PluginDeleteResult>
+    /** 读插件专属 webview 分区的 Cookie（主进程校验 session 后返回） */
+    webviewCookies(id: string, webContentsId: number, url?: string): Promise<PluginWebViewCookiesResult>
   }
   window: {
     minimize(): void

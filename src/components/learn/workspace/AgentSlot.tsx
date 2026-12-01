@@ -12,7 +12,6 @@ import {
   openAgentSettingsTab,
 } from './agentSlotTabs'
 import type { AgentPart, ChannelStamp, Conversation, PendingFile, PendingImage } from '../../../agent/types'
-import { workInlineSourceOf } from '../../../lib/workInline'
 import type { AskAnswers } from '../../../agent/tools'
 import { userAbsPath } from '../../../lib/storage'
 import { focusAgentInput } from '../../../lib/agentFocus'
@@ -48,6 +47,7 @@ import { useGroupChatBridge } from './useGroupChatBridge'
 import { groupAgentsOf, groupPreviewOf } from './groupAgentRoster'
 import { useGroupMentionOpen } from './useGroupMentionOpen'
 import { latestAgentVoiceActivity } from './agentVoiceActivity'
+import type { WorkInlineSource } from '../../../lib/workInline'
 import { AGENT_ROSTER_META, AGENT_ROSTER_ORDER, type AgentVoiceStats } from '../agent-team/agentRoster'
 import { AgentAvatarGlyph } from '../agent-team/AgentAvatarGlyph'
 import {
@@ -151,13 +151,6 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
     }
     return store.activeGoalId ?? null
   }, [tabGoalId, activeAgentTab, store])
-
-  /** 群聊正文里 `[标题](work: id)` 的解析源：目标下所有 role 的 work 与实时轮次都在这里汇合。 */
-  const groupWorkSource = useMemo(
-    () => workInlineSourceOf(store.conversations, workRunsAll, tutorGoalId),
-    [tutorGoalId, store.conversations, workRunsAll],
-  )
-
 
   const goalTitleOf = (goalId: string): string => {
     const goal = store.goals.find((g) => g.id === goalId)
@@ -406,6 +399,31 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
     [agentAvatarIds, agentBios, agentNames, externalAgents, voiceStats],
   )
 
+  /**
+   * 群聊里每个 agent 的 work 面板数据：该 role 在当前目标下的 work 账本与实时轮次。
+   * 一个 role 在目标下只有一个会话，取它有 work 的那一段即可。
+   */
+  const groupWorkDocks = useMemo(() => {
+    const out = new Map<string, { source: WorkInlineSource; convId: string }>()
+    if (!tutorGoalId) return out
+    const bucket = goalConversationsByGoal.get(tutorGoalId)
+    if (!bucket) return out
+    for (const [voice, list] of Object.entries(bucket)) {
+      const conv = (list ?? []).find((c) => (c.works?.sessions?.length ?? 0) > 0)
+      if (!conv) continue
+      out.set(voice, {
+        source: {
+          sessions: conv.works?.sessions ?? [],
+          live: workRunsAll
+            .filter((r) => r.conversationId === conv.id)
+            .map(({ workId, runId, ts, parts }) => ({ workId, runId, ts, parts })),
+        },
+        convId: conv.id,
+      })
+    }
+    return out
+  }, [goalConversationsByGoal, tutorGoalId, workRunsAll])
+
   const groupBridge = useGroupChatBridge({
     goalId: tutorGoalId,
     agents: groupAgents,
@@ -553,6 +571,12 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
       viewWorkId: work?.id ?? (mindFocus && mindFocus.conversationId === conv?.id ? mindFocus.workId : null),
       onStopWork: (wid: string) => {
         if (convId) agent.stopWork(wid, convId)
+      },
+      onPauseWork: (wid: string) => {
+        if (convId) agent.pauseWork(wid, convId)
+      },
+      onStartWork: (wid: string) => {
+        if (convId) agent.startWork(wid, convId)
       },
       onStopWorkWithStatement: (wid: string, statement: string) => {
         if (convId) agent.stopWorkWithStatement(wid, statement, convId)
@@ -776,9 +800,21 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
                 onAskCancel={agent.cancelAskById}
                 onAskExpire={agent.expireAskById}
                 onAskHover={agent.setAskHover}
-                work={groupWorkSource}
                 onToast={onToast}
                 composerActive={tabActive ?? true}
+                workDockOf={(roleId) => {
+                  const hit = groupWorkDocks.get(roleId)
+                  if (!hit) return undefined
+                  return {
+                    source: hit.source,
+                    actions: {
+                      onPause: (wid: string) => agent.pauseWork(wid, hit.convId),
+                      onStop: (wid: string) => agent.stopWork(wid, hit.convId),
+                      onStart: (wid: string) => agent.startWork(wid, hit.convId),
+                      onDelete: (wid: string) => agent.deleteWork(wid, hit.convId),
+                    },
+                  }
+                }}
                 onOpenFile={(pathOrRel, title) => {
                   const norm = pathOrRel.replace(/\\/g, '/')
                   const isAbs = /^[a-zA-Z]:[/\\]|^[/\\]{2}|^\//.test(norm)

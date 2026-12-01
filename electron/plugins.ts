@@ -18,22 +18,33 @@
  * 只认 uuid 目录与固定入口名：`..`、盘符、任意嵌套路径一律拒绝——这条通道
  * 只该碰到 plugins/ 下的一层 uuid 目录。
  */
-import { ipcMain, shell } from 'electron'
+import { ipcMain, session, shell, webContents } from 'electron'
 import { randomUUID } from 'node:crypto'
+import { execFile, spawn } from 'node:child_process'
 import fsp from 'node:fs/promises'
 import path from 'node:path'
 import { t } from './i18n'
 import { currentRoot } from './storage'
 import { scaffoldPluginFiles, UNYRA_DTS } from '../shared/pluginScaffold'
+import { pluginWebPartition } from '../shared/pluginWebview'
+import { readUxt, type UxtPackage } from './uxt'
 
 import type {
   PluginCreateResult,
   PluginDataResult,
+  PluginDeleteResult,
   PluginEntry,
+  PluginEnvironment,
+  PluginEnvironmentResult,
+  PluginInstallResult,
   PluginListResult,
   PluginManifest,
+  PluginScript,
+  PluginScriptRunResult,
   PluginSourceFile,
   PluginSourceResult,
+  PluginWebViewCookie,
+  PluginWebViewCookiesResult,
   PluginWriteTypesResult,
 } from '../shared/ipc'
 
@@ -464,10 +475,212 @@ async function replacePluginData(id: unknown, values: unknown): Promise<Result> 
   }
 }
 
-/** 在系统文件管理器里打开插件根目录（用户往里放 uuid 目录） */
-async function revealPlugins(): Promise<Result> {
+/** 探测 PATH 里能否直接调用某个命令，并拿版本号。 */
+function probeTool(
+  command: string,
+  args: string[],
+  shell = false,
+): Promise<{ available: boolean; version?: string; error?: string }> {
+  return new Promise((resolve) => {
+    execFile(
+      command,
+      args,
+      { timeout: 5000, windowsHide: true, encoding: 'utf8', shell, maxBuffer: 1024 * 1024 },
+      (err, stdout) => {
+        if (err) {
+          resolve({ available: false, error: err.message })
+          return
+        }
+        const version = String(stdout ?? '').trim()
+        resolve(version ? { available: true, version } : { available: true })
+      },
+    )
+  })
+}
+
+/** 读插件目录的 package.json；不存在 / 坏掉都如实报告，不阻断详情页。 */
+async function readPackageEnvironment(
+  dir: string,
+): Promise<{ exists: boolean; path: string; scripts: PluginScript[]; error?: string }> {
+  const file = path.join(dir, 'package.json')
   try {
-    const dir = await ensureDir()
+    const raw = await fsp.readFile(file, 'utf8')
+    const parsed = JSON.parse(raw) as unknown
+    const scriptsRaw =
+      parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+        ? (parsed as Record<string, unknown>).scripts
+        : undefined
+    const scripts: PluginScript[] = []
+    if (scriptsRaw && typeof scriptsRaw === 'object' && !Array.isArray(scriptsRaw)) {
+      for (const [name, command] of Object.entries(scriptsRaw)) {
+        if (typeof command === 'string' && name.trim()) scripts.push({ name, command })
+      }
+    }
+    return { exists: true, path: file, scripts }
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code
+    if (code === 'ENOENT') return { exists: false, path: file, scripts: [] }
+    return { exists: true, path: file, scripts: [], error: t('package.json 解析失败：{0}', errText(err)) }
+  }
+}
+
+/** 插件详情页的环境探测：node / npm / package.json scripts。 */
+async function pluginEnvironment(id: unknown): Promise<PluginEnvironmentResult> {
+  const dir = typeof id === 'string' ? pluginDirOf(id.trim()) : null
+  if (!dir) return { ok: false, error: t('插件 id 不合法') }
+  const [node, npm, packageJson, nodeModules] = await Promise.all([
+    probeTool('node', ['--version']),
+    probeTool('npm', ['--version'], process.platform === 'win32'),
+    readPackageEnvironment(dir),
+    fsp
+      .stat(path.join(dir, 'node_modules'))
+      .then((stat) => stat.isDirectory())
+      .catch(() => false),
+  ])
+  const env: PluginEnvironment = { node, npm, nodeModules, packageJson }
+  return { ok: true, env }
+}
+
+/** 在插件目录里跑 npm，收集输出；安装与 scripts 共用。 */
+function runNpm(cwd: string, args: string[]): Promise<PluginScriptRunResult> {
+  return new Promise((resolve) => {
+    const isWindows = process.platform === 'win32'
+    const command = isWindows ? process.env.ComSpec || 'cmd.exe' : 'npm'
+    const fullArgs = isWindows ? ['/d', '/s', '/c', 'npm', ...args] : args
+    const child = spawn(command, fullArgs, {
+      cwd,
+      windowsHide: true,
+      env: { ...process.env, FORCE_COLOR: '0' },
+    })
+    let output = ''
+    let timedOut = false
+    let done = false
+    const append = (chunk: Buffer | string): void => {
+      output = (output + String(chunk)).slice(-64 * 1024)
+    }
+    const timer = setTimeout(() => {
+      timedOut = true
+      child.kill()
+    }, 10 * 60 * 1000)
+    const finish = (result: PluginScriptRunResult): void => {
+      if (done) return
+      done = true
+      clearTimeout(timer)
+      resolve(result)
+    }
+    child.stdout?.on('data', append)
+    child.stderr?.on('data', append)
+    child.on('error', (err) => {
+      finish({ ok: false, code: -1, output, error: t('脚本启动失败：{0}', err.message) })
+    })
+    child.on('close', (code) => {
+      if (timedOut) {
+        finish({ ok: false, code: -1, output, error: t('脚本执行超时（10 分钟）') })
+        return
+      }
+      const exitCode = typeof code === 'number' ? code : -1
+      finish({ ok: exitCode === 0, code: exitCode, output, ...(exitCode === 0 ? {} : { error: t('脚本退出码：{0}', String(exitCode)) }) })
+    })
+  })
+}
+
+/** 只允许执行 package.json 里真实存在的 script，脚本名限制为 npm 常见安全字符。 */
+async function runPluginScript(id: unknown, scriptName: unknown): Promise<PluginScriptRunResult> {
+  const dir = typeof id === 'string' ? pluginDirOf(id.trim()) : null
+  if (!dir) return { ok: false, code: -1, output: '', error: t('插件 id 不合法') }
+  const name = typeof scriptName === 'string' ? scriptName.trim() : ''
+  if (!/^[A-Za-z0-9:_-]{1,64}$/.test(name)) {
+    return { ok: false, code: -1, output: '', error: t('脚本名不合法') }
+  }
+  const pkg = await readPackageEnvironment(dir)
+  if (!pkg.exists) return { ok: false, code: -1, output: '', error: t('插件没有 package.json') }
+  if (!pkg.scripts.some((script) => script.name === name)) {
+    return { ok: false, code: -1, output: '', error: t('package.json 里没有这个 script') }
+  }
+  return runNpm(dir, ['run', name])
+}
+
+/** 详情页「安装依赖」：只在插件目录存在 package.json 时执行 npm install。 */
+async function installPluginDependencies(id: unknown): Promise<PluginScriptRunResult> {
+  const dir = typeof id === 'string' ? pluginDirOf(id.trim()) : null
+  if (!dir) return { ok: false, code: -1, output: '', error: t('插件 id 不合法') }
+  const pkg = await readPackageEnvironment(dir)
+  if (!pkg.exists) return { ok: false, code: -1, output: '', error: t('插件没有 package.json') }
+  return runNpm(dir, ['install'])
+}
+
+/** 外部 .uxt：先解压到临时目录，校验通过再改名为 plugins/{uuid}/。不自动启用。 */
+async function installUxt(filePath: unknown): Promise<PluginInstallResult> {
+  if (typeof filePath !== 'string' || !filePath.trim()) {
+    return { ok: false, error: t('没有选择插件包') }
+  }
+  const source = path.resolve(filePath.trim())
+  if (path.extname(source).toLowerCase() !== '.uxt') return { ok: false, error: t('插件包必须是 .uxt 文件') }
+  let buffer: Buffer
+  try {
+    const stat = await fsp.stat(source)
+    if (!stat.isFile()) return { ok: false, error: t('插件包不是一个文件') }
+    if (stat.size > 64 * 1024 * 1024) return { ok: false, error: t('插件包太大了（上限 64 MB）') }
+    buffer = await fsp.readFile(source)
+  } catch (err) {
+    return { ok: false, error: t('插件包读不出来：{0}', errText(err)) }
+  }
+
+  let pkg: UxtPackage
+  try {
+    pkg = readUxt(buffer)
+  } catch (err) {
+    return { ok: false, error: t('插件包不合法：{0}', errText(err)) }
+  }
+
+  const root = await ensureDir()
+  const id = randomUUID()
+  const dir = path.join(root, id)
+  const temp = path.join(root, `.install-${id}`)
+  try {
+    await fsp.mkdir(temp, { recursive: true })
+    for (const file of pkg.files) {
+      const full = path.join(temp, file.path)
+      await fsp.mkdir(path.dirname(full), { recursive: true })
+      await fsp.writeFile(full, file.data)
+    }
+    await fsp.rename(temp, dir)
+  } catch (err) {
+    await fsp.rm(temp, { recursive: true, force: true }).catch(() => undefined)
+    return { ok: false, error: t('插件安装失败：{0}', errText(err)) }
+  }
+  return {
+    ok: true,
+    id,
+    name: typeof pkg.manifest.name === 'string' && pkg.manifest.name.trim() ? pkg.manifest.name.trim() : id,
+    dir,
+    enabled: false,
+  }
+}
+
+/** 删除插件目录，并从 enabled.json 里摘掉它。 */
+async function deletePlugin(id: unknown): Promise<PluginDeleteResult> {
+  const dir = typeof id === 'string' ? pluginDirOf(id.trim()) : null
+  if (!dir) return { ok: false, error: t('插件 id 不合法') }
+  const pluginId = path.basename(dir)
+  try {
+    const list = await readEnabled()
+    if (list.includes(pluginId)) {
+      const written = await writeEnabled(list.filter((name) => name !== pluginId))
+      if (!written.ok) return written
+    }
+    await fsp.rm(dir, { recursive: true, force: true })
+    return { ok: true }
+  } catch (err) {
+    return { ok: false, error: t('删除插件失败：{0}', errText(err)) }
+  }
+}
+
+/** 在系统文件管理器里打开插件根目录，或某个插件的目录。 */
+async function revealPlugins(id?: unknown): Promise<Result> {
+  try {
+    const dir = typeof id === 'string' && id.trim() ? pluginDirOf(id.trim()) : await ensureDir()
+    if (!dir) return { ok: false, error: t('插件 id 不合法') }
     const err = await shell.openPath(dir)
     return err ? { ok: false, error: err } : { ok: true }
   } catch (err) {
@@ -477,13 +690,86 @@ async function revealPlugins(): Promise<Result> {
 
 /* ---------- IPC 注册 ---------- */
 
+/**
+ * 读插件专属 webview 的 Cookie。
+ *
+ * 只允许「插件 id 合法 + 调用方是 webview + 该 webview 的 session 正好是
+ * persist:plugin-{id}」这一种组合；返回的 Cookie 也只从这份 session 里取。
+ * Cookie 值不回显到日志，避免把 SESSDATA 之类的东西漏进终端。
+ */
+async function readPluginWebviewCookies(
+  id: unknown,
+  webContentsId: unknown,
+  url: unknown,
+): Promise<PluginWebViewCookiesResult> {
+  const pluginId = typeof id === 'string' ? id.trim() : ''
+  if (!pluginDirOf(pluginId)) return { ok: false, error: t('插件 id 不合法') }
+
+  const wcId = Number(webContentsId)
+  if (!Number.isInteger(wcId) || wcId <= 0) return { ok: false, error: t('网页进程 id 不合法') }
+
+  const wc = webContents.fromId(wcId)
+  if (!wc || wc.isDestroyed()) return { ok: false, error: t('网页已经关闭') }
+  if (wc.getType() !== 'webview') return { ok: false, error: t('只能读取插件网页的 Cookie') }
+
+  const expected = session.fromPartition(pluginWebPartition(pluginId))
+  const actual = wc.session
+  const sameSession =
+    actual === expected ||
+    (typeof actual.getStoragePath === 'function' &&
+      typeof expected.getStoragePath === 'function' &&
+      actual.getStoragePath() !== null &&
+      actual.getStoragePath() === expected.getStoragePath())
+  if (!sameSession) return { ok: false, error: t('这个网页不属于当前插件') }
+
+  let filterUrl: string | undefined
+  if (typeof url === 'string' && url.trim()) {
+    try {
+      const parsed = new URL(url.trim())
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new Error('protocol')
+      filterUrl = parsed.href
+    } catch {
+      return { ok: false, error: t('Cookie 地址必须是 http(s) 链接') }
+    }
+  } else {
+    const current = wc.getURL()
+    if (/^https?:/i.test(current)) filterUrl = current
+  }
+
+  try {
+    const list = await expected.cookies.get(filterUrl ? { url: filterUrl } : {})
+    const cookies: PluginWebViewCookie[] = list.map((cookie) => ({
+      name: cookie.name,
+      value: cookie.value,
+      domain: cookie.domain ?? '',
+      path: cookie.path ?? '/',
+      secure: cookie.secure ?? false,
+      httpOnly: cookie.httpOnly ?? false,
+      session: cookie.session ?? false,
+      ...(typeof cookie.expirationDate === 'number' ? { expirationDate: cookie.expirationDate } : {}),
+      ...(cookie.sameSite ? { sameSite: cookie.sameSite } : {}),
+    }))
+    return { ok: true, cookies }
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : t('读取 Cookie 失败') }
+  }
+}
+
 export function registerPluginIpc(): void {
   ipcMain.handle('plugins:list', () => listPlugins())
   ipcMain.handle('plugins:read', (_e, id: unknown) => readPluginSource(id))
   ipcMain.handle('plugins:setEnabled', (_e, id: unknown, enabled: unknown) => setPluginEnabled(id, enabled))
-  ipcMain.handle('plugins:reveal', () => revealPlugins())
+  ipcMain.handle('plugins:reveal', (_e, id: unknown) => revealPlugins(id))
+  ipcMain.handle('plugins:detail', (_e, id: unknown) => pluginEnvironment(id))
+  ipcMain.handle('plugins:runScript', (_e, id: unknown, name: unknown) => runPluginScript(id, name))
+  ipcMain.handle('plugins:installDeps', (_e, id: unknown) => installPluginDependencies(id))
+  ipcMain.handle('plugins:installUxt', (_e, filePath: unknown) => installUxt(filePath))
+  ipcMain.handle('plugins:delete', (_e, id: unknown) => deletePlugin(id))
   ipcMain.handle('plugins:create', (_e, name: unknown) => createPlugin(name))
   ipcMain.handle('plugins:writeTypes', (_e, id: unknown) => writePluginTypes(id))
+  ipcMain.handle('plugins:webviewCookies', (_e, id: unknown, webContentsId: unknown, url: unknown) =>
+    readPluginWebviewCookies(id, webContentsId, url),
+  )
   ipcMain.handle('plugins:dataRead', (_e, id: unknown) => readPluginData(id))
   ipcMain.handle('plugins:dataAppend', (_e, id: unknown, value: unknown) => appendPluginData(id, value))
   ipcMain.handle('plugins:dataReplace', (_e, id: unknown, values: unknown) => replacePluginData(id, values))

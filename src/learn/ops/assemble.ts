@@ -21,9 +21,7 @@ import { createUserInfoOps } from './userinfo'
 import { createCompactOps } from './process'
 import { createWorkspaceOps } from './workspace'
 import { createProjectOps } from './project'
-import { createChipOps } from './chip'
 import { createScheduleOps } from '../schedule'
-import { createVideoOps } from './video'
 
 export function createAgentOps(deps: AgentOpsDeps): AgentOps {
   const store0 = () => deps.getLatest()
@@ -97,9 +95,6 @@ export function createAgentOps(deps: AgentOpsDeps): AgentOps {
     ...(deps.projectIo ? { project: createProjectOps(deps, deps.projectIo) } : {}),
     // 上下文压缩：纯 store 逻辑，总是可用（见 learn/compact）
     compact: createCompactOps(deps),
-    // 引用 chip：生成与交付前自查——build 当场对 store 验证可定位（见 learn/ops/chip）
-    chip: createChipOps(deps),
-    video: createVideoOps(deps),
     // role-work：role 的 agent / work / chat 面，work 的 host 面（由宿主按层注入）
     ...(deps.agent ? { agent: deps.agent } : {}),
     ...(deps.work ? { work: deps.work } : {}),

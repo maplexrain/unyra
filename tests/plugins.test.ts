@@ -30,6 +30,7 @@ vi.mock('../src/lib/native', () => ({
       dataRead: async () => ({ ok: true, values: h.values }),
       dataAppend: async () => ({ ok: true }),
       dataReplace: async () => ({ ok: true }),
+      webviewCookies: async () => ({ ok: true, cookies: [] }),
     },
     video: { fetch: async () => ({ ok: false, error: 'not used' }) },
   }),
@@ -100,6 +101,7 @@ describe('插件管理器', () => {
     expect(api.theme.colors.card).toBe('var(--color-card)')
     expect(api.theme.cssVar('color-card')).toBe('var(--color-card)')
     expect(api.theme.cssVar('color-card', '#fff')).toBe('var(--color-card, #fff)')
+    expect(api.WebView).toBeTruthy()
     expect(api.asset('images/logo.png')).toBe(
       'unyra-plugin://' + ENTRY.id + '/assets/images/logo.png',
     )

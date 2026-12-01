@@ -84,6 +84,10 @@ export interface WorkManager {
   setTurn(config: WorkTurnConfig): void
   abortAll(): void
   hasRunning(): boolean
+  /** UI 专用：暂停当前轮，保留 work 与 task；状态记为 paused，可用 start 继续。 */
+  pause(id: string): WorkCallResult
+  /** UI 专用：对暂停 / 停止 / 空闲的 work 下发一条继续指令并重新开跑。 */
+  start(id: string, text?: string): WorkCallResult
   /**
    * UI 专用：带终止声明的停止。先关闭当前 loop，再把声明作为 Work 通道消息
    * 发给 role 并激活它；没有声明时调用方应走 api.stop（强制终止，不通知 role）。
@@ -105,6 +109,8 @@ interface RunHandle {
   stopRequested: boolean
   /** 用户写下的终止声明；有它时收口说明写成「用户终止」，不是 role 强制停止 */
   stopStatement?: string
+  /** UI 暂停：停止本轮但保留 work 与 task，收口状态记 paused */
+  pauseRequested: boolean
   /** 宿主级联停止（role 停止 / 卸载）导致的中断，不要再反过来给 role 上报 */
   hostAborted: boolean
   /** 本轮是否已经显式 host.send */
@@ -270,6 +276,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       ctrl: new AbortController(),
       injections: [],
       stopRequested: false,
+      pauseRequested: false,
       hostAborted: false,
       delivered: false,
       startedAt: Date.now(),
@@ -350,20 +357,24 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
     }
     const issue =
       outcome.error ??
-      (handle.stopRequested
-        ? handle.stopStatement
-          ? '用户终止：' + handle.stopStatement
-          : '被 role 强制停止'
-        : outcome.status === 'interrupted'
-          ? '任务被中止，没有交付'
-          : outcome.status === 'incomplete'
-            ? '输出提前结束，交付可能不完整'
-            : undefined)
-    const status: WorkStatus = handle.stopRequested
-      ? 'stopped'
-      : outcome.status === 'complete' || outcome.status === 'incomplete'
-        ? 'idle'
-        : outcome.status
+      (handle.pauseRequested
+        ? '已暂停，等待再次启动'
+        : handle.stopRequested
+          ? handle.stopStatement
+            ? '用户终止：' + handle.stopStatement
+            : '被 role 强制停止'
+          : outcome.status === 'interrupted'
+            ? '任务被中止，没有交付'
+            : outcome.status === 'incomplete'
+              ? '输出提前结束，交付可能不完整'
+              : undefined)
+    const status: WorkStatus = handle.pauseRequested
+      ? 'paused'
+      : handle.stopRequested
+        ? 'stopped'
+        : outcome.status === 'complete' || outcome.status === 'incomplete'
+          ? 'idle'
+          : outcome.status
     const nextRuns = work.runs + (outcome.status === 'complete' || outcome.status === 'incomplete' ? 1 : 0)
     const nextRuntimeMs = work.runtimeMs + Math.max(0, Date.now() - handle.startedAt)
     patch(work.id, (w) => ({
@@ -668,6 +679,37 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       }
     },
     hasRunning: () => running.size > 0,
+
+    pause: (id: string): WorkCallResult => {
+      const w = find(id)
+      if (!w) return { ok: false, error: '没有 id 为「' + id + '」的 work' }
+      const handle = running.get(w.id)
+      if (!handle) return { ok: false, error: '「' + w.name + '」当前没有在跑' }
+      handle.pauseRequested = true
+      handle.stopRequested = true
+      handle.ctrl.abort()
+      return { ok: true, id: w.id, name: w.name, status: 'paused' }
+    },
+
+    start: (id: string, text?: string): WorkCallResult => {
+      const w = find(id)
+      if (!w) return { ok: false, error: '没有 id 为「' + id + '」的 work' }
+      if (running.has(w.id)) return { ok: false, error: '「' + w.name + '」正在运行，不需要再次启动' }
+      const body =
+        text?.trim() ||
+        '继续上一轮未完成的部分。先 api.task.list() 查看未提交的 todo，按原目标接着做；完成后照常回传交付。'
+      const task: ConversationMessage = {
+        id: crypto.randomUUID(),
+        role: 'user',
+        parts: [{ type: 'text', text: body }],
+        ts: Date.now(),
+      }
+      appendMessage(w.id, task)
+      const latest = deps.getWorks().find((cur) => cur.id === w.id)
+      startLoop(latest ?? { ...w, messages: [...w.messages, task] })
+      return { ok: true, id: w.id, name: w.name, mode: 'started' }
+    },
+
     stopWithStatement: (id: string, statement: string): WorkCallResult => {
       const w = find(id)
       if (!w) return { ok: false, error: '没有 id 为「' + id + '」的 work' }

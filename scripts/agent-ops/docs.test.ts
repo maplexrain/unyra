@@ -150,9 +150,6 @@ export async function apiNameTests() {
     'subagent.delete': "'probe'",
     // 上下文压缩：真实现（纯 store 逻辑）——摘要太短会被拒，所以这里给一段够长的
     'compact': "{ summary: '极限的直觉与夹逼定理都讲完了，学习者复述时漏了有界性，已经纠正并记进错题；下一步看导数的定义。', tasks: ['把「导数」那一节的第三节补完'] }",
-    // 引用 chip：生成（当场对 store 验证可定位）与交付前自查（见 learn/ops/chip）
-    'chip.build': "{ type: 'doc' }",
-    'chip.check': "'看：#[{type:\"doc\", path:\"微积分\"}]'",
     // 交付账：只查「名字真的注册了吗」，登记与落库由宿主管（见 useAgent 的 turnDelivery）
     'delivery.submit': "{ files: [{ path: '探针/文档', action: 'updated' }], sources: [{ title: '示例规范', url: 'https://example.com/spec' }] }",
     // 互动课堂：schema/verbs 是课堂契约自省，components/animations 查组件与入场动效库；
@@ -189,10 +186,6 @@ export async function apiNameTests() {
     'browser.elementImage': "1",
     'browser.elementScreenshot': "1",
     'browser.eval': "'document.title'",
-    // 外部 MCP 服务：探针里给一份假的宿主（真实现见 agent/mcp/ops）
-    'mcp.list': '',
-    'mcp.discover': "'探针服务'",
-    'mcp.call': "'探针服务', 'probe_tool', { q: 'hello' }",
     // 基础文件系统：真实路径操作（Node 探针下回假桩，真机走主进程 IPC）
     'files.read': "''",
     'files.write': "'', '内容'",
@@ -387,7 +380,7 @@ export async function apiNameTests() {
     agent: {
       list: () => [
         { id: 'tutor', name: '导师龟', bio: '探针简介' },
-        { id: 'dispatcher', name: '经理龟', bio: '探针简介' },
+        { id: 'dispatcher', name: '助理龟', bio: '探针简介' },
       ],
     },
     work: {
@@ -421,8 +414,6 @@ export async function apiNameTests() {
   let sawBrowserOpen = ''
   let sawBrowserActivate = ''
   let sawBrowserClose = ''
-  // mcp 桩：同样只问「这三个 api 在不在」，行为断言看下面的 sawMcpCall
-  let sawMcpCall = ''
   const stubRoot = { querySelectorAll: () => [] } as unknown as Element
   let probeTask: WorkTask | undefined
   const probeWorkflow: WorkflowDefinition = {
@@ -490,18 +481,6 @@ export async function apiNameTests() {
       toMarkdown: async () => ({ ok: true, markdown: '# 示例', chars: 4, lines: 1 }),
       eval: async () => ({ ok: true, result: '示例' }),
     },
-    // 外部 MCP 服务：桩（名单检查只问「这三个 api 在不在」；真行为见 tests/agentSkillsAndMcp.test.ts）
-    mcp: {
-      list: () => ({
-        ok: true,
-        servers: [{ id: 'probe-srv', name: '探针服务', transport: 'sse', status: 'idle', tools: [{ name: 'probe_tool', description: '探针工具' }] }],
-      }),
-      discover: async () => ({ ok: true, servers: [{ id: 'probe-srv', name: '探针服务', ok: true, tools: [{ name: 'probe_tool' }] }] }),
-      call: async (server: string, tool: string, args?: unknown) => {
-        sawMcpCall = server + ':' + tool + ':' + JSON.stringify(args ?? {})
-        return { ok: true, server, tool, content: '（桩）外部结果' }
-      },
-    },
     // 子代理管理：桩（并发、等待与介入的行为由 tests/subagent.test.ts 用假流钉住）
     subagent: {
       create: () => ({ ok: true, key: 'probe', name: '探针代理' }),
@@ -560,11 +539,6 @@ export async function apiNameTests() {
     'browser 这一组真的到了宿主（开站 / 切页签 / 关页签）',
     { sawBrowserOpen, sawBrowserActivate, sawBrowserClose },
   )
-  ok(
-    sawMcpCall === '探针服务:probe_tool:{"q":"hello"}',
-    'mcp 这一组真的到了宿主（服务 / 工具 / 参数原样递过去）',
-    sawMcpCall,
-  )
   // permission 这一组走的是真实现（agent/permissions + 桩 ask 总是批准）：
   // 名单检查里 permission.request 已经过一次审批——这里钉「agent-用户-系统」的闭环：
   // 批准由宿主落进放行配置（Node 里是内存份），清单查得到、重复放行不再弹、撤销真的撤。
@@ -603,17 +577,5 @@ export async function apiNameTests() {
     { nodeId: childId, goalId },
   )
   ok(plotWrite.ok === true, '写入 plot 围栏照常落盘（触发注入已退役）', plotWrite.content.slice(0, 120))
-
-  // 引用 chip 的行为（learn/ops/chip）：build 生成必带 nodeId（点得开的保证）、
-  // 编造的 path 拒绝生成、check 把坏 chip 逐颗点出来。
-  const chipOk = await tool.run({ description: 'chip', body: "((api)=>{ return await api.chip.build({ type: 'doc', path: '微积分' }) })" }, { nodeId: childId, goalId })
-  ok(chipOk.ok && chipOk.content.includes('nodeId') && chipOk.content.includes('n1'), 'chip.build 生成的 chip 带 nodeId（点得开的保证）', chipOk.content.slice(0, 180))
-  const chipBad = await tool.run({ description: 'chip', body: "((api)=>{ return await api.chip.build({ type: 'doc', path: '【不存在】/教学' }) })" }, { nodeId: childId, goalId })
-  ok(!chipBad.ok, 'chip.build 对编造的 path 拒绝生成', chipBad.content.slice(0, 160))
-  const chipCk = await tool.run(
-    { description: 'chip', body: "((api)=>{ return await api.chip.check('看：#[{type:\"doc\", path:\"不存在\"}]') })" },
-    { nodeId: childId, goalId },
-  )
-  ok(chipCk.ok && chipCk.content.includes('"invalid":1'), 'chip.check 把定位不到的 chip 点出来', chipCk.content.slice(0, 220))
 }
 

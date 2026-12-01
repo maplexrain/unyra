@@ -12,7 +12,6 @@ README 只负责介绍项目（它是什么、能做什么、怎么装）。**�
 | [agent.md](agent.md) | 超级导师：人格、上下文压缩、工具气泡、Agent 设置、用户画像 |
 | [role-work-architecture.md](role-work-architecture.md) | 角色层与工作层：七 role、独立上下文的 work、三通道、交付与迁移 |
 | [sandbox-api.md](sandbox-api.md) | 导师唯一那只手：`execute` 工具、path 寻址、全部 api 一览 |
-| [mcp.md](mcp.md) | 外部 MCP 服务：api.mcp 三个入口、SSE 与 stdio 两条传输、预设与对账 |
 | [data-and-privacy.md](data-and-privacy.md) | 数据存在哪、长什么样、哪些请求会离开这台机器 |
 
 ## 界面与文档能力

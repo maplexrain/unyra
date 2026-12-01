@@ -23,10 +23,9 @@ describe('注入类别', () => {
     expect(injectKindOf(msg({ hidden: true, mark: '导师人格 · 标准导师', inject: 'prompt' }))).toBe('prompt')
   })
 
-  it('老数据按既有标记反推：人格 / 格式 / 技能库 / 模块都是提示词注入', () => {
+  it('老数据按既有标记反推：人格 / 格式 / 模块都是提示词注入', () => {
     expect(injectKindOf(msg({ hidden: true, mark: '导师人格 · 标准导师', persona: 'standard' }))).toBe('prompt')
     expect(injectKindOf(msg({ hidden: true, mark: '文档格式 · 混合', docFormat: 'mixed' }))).toBe('prompt')
-    expect(injectKindOf(msg({ hidden: true, mark: '可用专业技能库', skillsDigest: 'abc' }))).toBe('prompt')
     expect(injectKindOf(msg({ hidden: true, mark: '提示词模块 · 界面操作', promptModule: 'ui' }))).toBe('prompt')
   })
 

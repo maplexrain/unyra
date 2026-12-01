@@ -363,13 +363,13 @@ describe('读盘（normalizeDocs）', () => {
       {},
       tabOf,
     )
-    expect(docs.groups.map((g) => g.id)).toEqual(['g1', 'g2'])
-    // 树里认不出任何东西 → 退回第一组；g2 没被树提到 → 补到最右边
-    expect(groupIdsOf(docs.layout)).toEqual(['g1', 'g2'])
-    expect(groupOf(docs, 'g2')?.tabs.map((t) => t.id)).toEqual(['l:C:/x.md'])
-    // 激活项指向一个不存在的页签 → 回落成这一格最后一个
-    expect(groupOf(docs, 'g2')?.active).toBe('l:C:/x.md')
-    expect(focusedGroup(docs).id).toBe('g2')
+    // 分屏下线：所有组并回第一组，重复页签只留一份
+    expect(docs.groups.map((g) => g.id)).toEqual(['g1'])
+    expect(groupIdsOf(docs.layout)).toEqual(['g1'])
+    expect(groupOf(docs, 'g1')?.tabs.map((t) => t.id)).toEqual(['t:a', 'l:C:/x.md'])
+    // 激活项优先沿用旧焦点组（g2）的落点
+    expect(groupOf(docs, 'g1')?.active).toBe('l:C:/x.md')
+    expect(focusedGroup(docs).id).toBe('g1')
   })
 
   it('页签全部认不出时退回一个干净的空库（带保底空白页签）', () => {
@@ -379,16 +379,17 @@ describe('读盘（normalizeDocs）', () => {
     expect(allTabs(docs)[0].ref.kind).toBe('blank')
   })
 
-  it('往返：拆分出来的布局再读回来还是那个样子', () => {
+  it('往返：拆分出来的布局读回来会并回单组，页签不丢', () => {
     let docs = withTabs(teach('a'), teach('b'), local('C:/x.md'))
     docs = splitWith(docs, FIRST_GROUP, 'col', 'after', idOf(teach('b')))
     const raw = JSON.parse(JSON.stringify(docs)) as unknown
     const back = normalizeDocs(raw, {}, tabOf)
-    expect(back.groups.map((g) => g.tabs.map((t) => t.id))).toEqual(
-      docs.groups.map((g) => g.tabs.map((t) => t.id)),
+    expect(back.groups).toHaveLength(1)
+    expect(back.groups[0].tabs.map((t) => t.id).sort()).toEqual(
+      docs.groups.flatMap((g) => g.tabs.map((t) => t.id)).sort(),
     )
-    expect(back.focus).toBe(docs.focus)
-    expect((back.layout as { dir: string }).dir).toBe('col')
+    expect(back.focus).toBe(FIRST_GROUP)
+    expect(groupIdsOf(back.layout)).toEqual([FIRST_GROUP])
   })
 })
 

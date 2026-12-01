@@ -1,11 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentPart, Conversation, ConversationMessage, WorkSession } from '../src/agent/types'
 import {
-  latestWorkAnchors,
   resolveWorkInline,
-  splitWorkRefs,
   workActivityOf,
-  workInlineKey,
   workInlineSourceOf,
   type WorkInlineSource,
 } from '../src/lib/workInline'
@@ -43,32 +40,6 @@ function conversation(id: string, goalId: string, sessions: WorkSession[]): Conv
     works: { sessions },
   }
 }
-
-describe('splitWorkRefs', () => {
-  it('只解析独占一行的 work 引用，并保留前后正文', () => {
-    expect(splitWorkRefs('先看这个\n[ 调研进度 ](work: 调研-1)\n然后再决定')).toEqual([
-      { type: 'text', text: '先看这个' },
-      { type: 'work', title: '调研进度', workRef: '调研-1' },
-      { type: 'text', text: '然后再决定' },
-    ])
-  })
-
-  it('代码围栏与行内出现都不解析', () => {
-    expect(splitWorkRefs('```\n[调研](work: w-1)\n```')).toEqual([
-      { type: 'text', text: '```\n[调研](work: w-1)\n```' },
-    ])
-    expect(splitWorkRefs('前面 [调研](work: w-1) 后面')).toEqual([
-      { type: 'text', text: '前面 [调研](work: w-1) 后面' },
-    ])
-  })
-
-  it('支持同一条消息里的多个引用块', () => {
-    expect(splitWorkRefs('[一](work: a)\n\n[二](work: b)').filter((s) => s.type === 'work')).toEqual([
-      { type: 'work', title: '一', workRef: 'a' },
-      { type: 'work', title: '二', workRef: 'b' },
-    ])
-  })
-})
 
 describe('resolveWorkInline', () => {
   it('按 name / id 查找；同名时优先有实时轮次的', () => {
@@ -145,7 +116,7 @@ describe('workActivityOf', () => {
   })
 })
 
-describe('最新 work 引用', () => {
+describe('状态行文本', () => {
   it('多行流式内容只留最后一行，单行超长时留末尾', () => {
     const base = session({ status: 'running', runningSince: 1 })
     expect(
@@ -163,21 +134,5 @@ describe('最新 work 引用', () => {
       ts: 1,
       parts: [{ type: 'text', text: long }],
     }).text.endsWith('当前末尾')).toBe(true)
-  })
-
-  it('同一个列表里每个 work 只锚定最新一条消息', () => {
-    const a = session({ id: 'w-a', name: '调研龟' })
-    const source: WorkInlineSource = { sessions: [a], live: [] }
-    const anchors = latestWorkAnchors(
-      [
-        { id: 'm-old', text: '[旧进度](work: 调研龟)' },
-        { id: 'm-new', text: '先看这里\n[新进度](work: w-a)' },
-        { id: 'm-other', text: '无关消息' },
-      ],
-      source,
-    )
-    expect(anchors.get(workInlineKey(source, '调研龟'))).toBe('m-new')
-    expect(anchors.get(workInlineKey(source, 'w-a'))).toBe('m-new')
-    expect(anchors.size).toBe(1)
   })
 })

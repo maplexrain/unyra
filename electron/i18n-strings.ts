@@ -75,6 +75,13 @@ const dict: Record<string, string> = {
   'manifest.main 必须指向目录里存在的 main.js / jsx / ts / tsx':
     'manifest.main must point to an existing main.js / jsx / ts / tsx in the folder',
   '插件 id 不合法（必须是 uuid 目录名）': 'Invalid plugin id (it must be a uuid folder name)',
+  '插件 id 不合法': 'Invalid plugin id',
+  '网页进程 id 不合法': 'Invalid page process id',
+  '网页已经关闭': 'The page is already closed',
+  '只能读取插件网页的 Cookie': 'Cookies can only be read from the plugin page',
+  '这个网页不属于当前插件': 'This page does not belong to the current plugin',
+  'Cookie 地址必须是 http(s) 链接': 'The cookie URL must be an http(s) link',
+  '读取 Cookie 失败': 'Could not read cookies',
   '插件目录不在了': 'The plugin folder is gone',
   '插件入口不合法': 'Invalid plugin entry',
   '插件入口不是一个文件': 'The plugin entry is not a file',
@@ -86,6 +93,13 @@ const dict: Record<string, string> = {
   '插件源码总量太大了（上限 {0} MB）': 'Plugin sources are too large in total (limit {0} MB)',
   '插件模板创建失败：{0}': 'Could not create the plugin template: {0}',
   '插件类型声明写入失败：{0}': 'Could not write the plugin type declarations: {0}',
+  '插件没有 package.json': 'The plugin has no package.json',
+  'package.json 解析失败：{0}': 'Could not parse package.json: {0}',
+  '脚本名不合法': 'Invalid script name',
+  'package.json 里没有这个 script': 'package.json has no such script',
+  '脚本启动失败：{0}': 'Could not start the script: {0}',
+  '脚本执行超时（10 分钟）': 'The script timed out (10 minutes)',
+  '脚本退出码：{0}': 'Script exit code: {0}',
 
   /* ---------- proxy.ts：llm-proxy 协议的错误（弹回渲染层显示） ---------- */
   '请求地址不合法': 'Invalid request URL',

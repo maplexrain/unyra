@@ -38,6 +38,27 @@ export default function StructOverlay({ goalId, store, onChangeStructure, docs, 
   // 点浮层外的暗处 / Esc 收回（滚动、缩放不收——浮层是驻留的工作面，画布滚轮缩放不该把它收走）；
   // 面板内点按 stopPropagation，不会被自己关掉
   useDismissOn({ onClose, scroll: false, resize: false })
+  /**
+   * 打开页签的动作一律先收浮层：拓扑是「看一眼再决定」的浮层，
+   * 点节点打开文档 / 视频 / 课堂后它不该继续盖在新页签前面。
+   * 只包 onOpen*，其余查询与选中动作保持原样（浮层还要留在原地看拓扑）。
+   */
+  function closeFirst<T extends object>(actions: T): T {
+    return new Proxy(actions, {
+      get(target, key, receiver) {
+        const value = Reflect.get(target, key, receiver)
+        if (typeof value === 'function' && typeof key === 'string' && key.startsWith('onOpen')) {
+          return (...args: unknown[]) => {
+            onClose()
+            return (value as (...a: unknown[]) => unknown).apply(target, args)
+          }
+        }
+        return value
+      },
+    })
+  }
+  const docsWithClose = closeFirst(docs)
+  const channelWithClose = closeFirst(channel)
   const dark = isDarkTheme(useAppearance().theme)
 
   return (
@@ -62,10 +83,10 @@ export default function StructOverlay({ goalId, store, onChangeStructure, docs, 
             store={store}
             goalId={goalId}
             onChangeStructure={onChangeStructure}
-            docs={docs}
+            docs={docsWithClose}
             exams={exams}
             onToast={onToast}
-            channel={channel}
+            channel={channelWithClose}
           />
         </div>
       </div>

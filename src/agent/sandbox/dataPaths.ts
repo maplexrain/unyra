@@ -2,8 +2,8 @@
  * 这个文件负责什么：**应用数据与通用文件的分界**。
  *
  * 从这一版起，应用数据（教学文档、笔记、大纲、meta、试卷、超级文档、会话、工作流、
- * 函数、阅读账、画像）只能走对应的 `api.<组>.*`；`files.*` 只服务四类路径：
- * `workspace/`、`static/`、`skills/`、以及数据根之外用户放行的外部文件。
+ * 函数、阅读账、画像）只能走对应的 `api.<组>.*`；`files.*` 只服务三类路径：
+ * `workspace/`、`static/`、以及数据根之外用户放行的外部文件。
  *
  * 为什么要有这道闸：文件能表达的东西太少——同一个 `.meta.json` 里哪些字段会回灌 store、
  * 哪些不会，只能靠文档说；而文档会漂。把路径分类写死在代码里，模型拿 files.* 碰到
@@ -11,7 +11,7 @@
  */
 import { storageRoot, userAbsPrefix } from '../../lib/storage'
 
-export type DataPathKind = 'app-data' | 'workspace' | 'static' | 'skills' | 'external'
+export type DataPathKind = 'app-data' | 'workspace' | 'static' | 'external'
 
 export interface DataPathVerdict {
   kind: DataPathKind
@@ -82,8 +82,9 @@ export function classifyDataPath(raw: string): DataPathVerdict {
   const p = normalizePath(raw)
   if (!p) return { kind: 'external', note: '空路径按数据根处理' }
 
+  // 技能目录已随能力面裁剪下线：不再享有 files 的放行，避免旧目录被当成普通外部路径写入
   if (p === 'skills' || p.startsWith('skills/')) {
-    return { kind: 'skills', note: '技能目录' }
+    return { kind: 'app-data', note: '技能目录已下线' }
   }
 
   if (p === 'docs' || p.startsWith('docs/')) return classifyTree(p.slice('docs/'.length), 'docs')
@@ -120,6 +121,6 @@ export function filesAccessError(raw: string, op: string): { ok: false; error: s
       '「' + raw + '」是应用数据，files.' + op + ' 不能直接操作它。' +
       guide +
       (v.note ? '（' + v.note + '）' : '') +
-      '。files.* 只用于 workspace/、static/、skills/ 与数据根之外已放行的文件。',
+      '。files.* 只用于 workspace/、static/ 与数据根之外已放行的文件。',
   }
 }

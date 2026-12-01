@@ -16,7 +16,7 @@
    ├─ src/                     自己的模块（可继续拆任意层级）
    ├─ unyra.d.ts               宿主 API 的类型声明（只给编辑器，不进运行时）
    ├─ tsconfig.json            编辑器 / tsc 的项目配置（必须 include 到 unyra.d.ts）
-   ├─ package.json             只用于安装 @types/react / typescript；应用不读
+   ├─ package.json             开发依赖，以及详情页里可一键执行的 scripts；应用不用于加载插件
    ├─ cover.{png|jpg|jpeg|webp|svg}
    ├─ assets/                  静态资源，经 unyra.asset() 暴露
    └─ data.jsonl               插件私有数据，一行一个 JSON 值
@@ -27,6 +27,11 @@
 目录名必须是 uuid；其他目录、旧的单文件 `plugins/*.js` 一律不识别。
 插件默认关，用户要在「设置 → 插件」里逐个打开；`enabled.json` 跟着数据目录走。
 
+设置里的插件列表项可以点进二级详情页：上半显示 manifest、目录、入口大小 /
+修改时间与已注册能力；下半检测本机 `node.exe` / `npm`，读取插件目录的
+`package.json`，把每个 `scripts` 列出来并给出「运行」按钮。运行前主进程会再
+校验脚本名确实存在于该 `package.json`，输出回显在详情页，单次最长 10 分钟。
+
 「设置 → 插件 → 创建插件」会一键写出上面这套多文件骨架（manifest、入口、
 `src/settings.tsx`、`src/store.ts`、`unyra.d.ts`、`tsconfig.json`、`package.json`、
 README、封面、空 data.jsonl），创建后默认不启用。每行的「类型声明」按钮可以把
@@ -36,8 +41,9 @@ IDE 里的类型推断需要插件目录自己的 `tsconfig.json`：TypeScript �
 `unyra.d.ts` 放在旁边就自动加载它，必须由 `include`（模板里是
 `["**/*.ts", "**/*.tsx", "**/*.d.ts"]`）把它纳入项目。`package.json` 不是项目
 识别的必要条件，但它负责安装 `@types/react` 和 `typescript`；在插件目录执行
-一次 `npm install` 后，JSX 与 `React.ComponentType` 才有类型。应用运行时不会
-读取插件的 `package.json`，也不会加载 `node_modules`。
+一次 `npm install` 后，JSX 与 `React.ComponentType` 才有类型。插件装载不会
+读取 `package.json`，也不会加载 `node_modules`；设置详情页只读它的 `scripts`
+供开发者手动执行，不参与插件运行时。
 
 ## 模块化
 
@@ -127,6 +133,7 @@ unyra.registerMediaSource({
 | `unyra.theme.isDark()` | 当前是否深色（按 computed `color-scheme`） |
 | `unyra.theme.cssVar(name, fallback?)` | 生成 `var(--x)` / `var(--x, fallback)` |
 | `unyra.theme.subscribe(fn)` | 主题属性变化时回调，返回取消订阅函数 |
+| `unyra.WebView` | 插件专属 `webview` 组件，分区固定 `persist:plugin-{uuid}`；ref 提供 `navigate` / `getCookies` |
 | `unyra.asset('logo.png')` | 得到 `unyra-plugin://{uuid}/assets/logo.png` |
 | `unyra.fetch(url, opts)` | 经主进程发只读 GET（20 秒超时，请求头只允许 UA / Referer / Cookie / Accept / Accept-Language）；返回 `{ok,status,finalUrl,body}` |
 | `unyra.log(...args)` | 带插件前缀的控制台日志 |
@@ -142,17 +149,95 @@ unyra.registerMediaSource({
 `unyra-plugin:` 是主进程注册的只读协议，只放行该插件目录的 `assets/`，
 路径里出现 `..` 或越出 `assets/` 一律 404。插件之间不能互相读资产或数据。
 
+## 插件专属网页
+
+`unyra.WebView` 把一块 Electron `<webview>` 嵌进配置页，适合「在站点里登录，
+再把登录态交给插件」这类流程：
+
+```tsx
+import { useRef } from 'react'
+import * as unyra from 'unyra'
+import type { PluginWebViewHandle } from 'unyra'
+
+const ref = useRef<PluginWebViewHandle | null>(null)
+
+<unyra.WebView
+  ref={ref}
+  src="https://www.bilibili.com"
+  style={{ width: '100%', height: 420 }}
+/>
+
+const cookies = await ref.current?.getCookies('https://www.bilibili.com')
+const sessdata = cookies?.find((c) => c.name === 'SESSDATA')?.value
+```
+
+分区由宿主按插件 uuid 固定为 `persist:plugin-{uuid}`，插件不能通过 props 改分区；
+每个插件的 Cookie / 登录态彼此独立，也不会读写应用内置浏览器的 `persist:web`。
+`getCookies` 走主进程 `session.cookies`，所以 HttpOnly 的 `SESSDATA` 也能读到；
+主进程会核对调用方 `webContents` 的 session 必须正好是这个插件分区，否则拒绝。
+不传 URL 时返回该分区全部 Cookie；传 URL 时只返回匹配该 URL 的 Cookie。
+
+当前只开放两件事：`navigate(url)` 跳转、`getCookies(url?)` 读 Cookie。没有任意
+分区、任意 session、Cookie 写入或 Node 能力的入口。注意插件代码仍与应用同渲染
+上下文，这条 API 是「插件间默认隔离」的产品边界，不是对恶意插件的完整沙箱。
+
+## 生产构建
+
+**新建插件自带构建脚本**：脚手架会写出 `scripts/build.mjs`，并在
+`package.json` 注册 `"build": "node scripts/build.mjs"`。在插件目录执行：
+
+```bash
+npm install
+npm run build
+```
+
+脚本分三段：
+
+1. 编译：用 esbuild 把 `.ts / .tsx / .jsx` 转成 CJS `.js`；
+2. 构建：用 esbuild 从编译后的入口把所有模块合并成 `main.js`，`unyra` / `react` /
+   `react/jsx-runtime` 保持 external；
+3. 打包：把 `main.js`、`assets/`、`cover.*`、`manifest.json` 写进
+   `<插件目录>/dist/<name>-<version>.uxt`，并把 manifest 的 `main` 改成 `main.js`。
+
+构建依赖只有插件 `devDependencies` 里的 `esbuild`，不引用应用仓库路径。产物是
+ZIP 容器的单文件 `.uxt`：解压后直接是一个可放入 `plugins/{uuid}/` 的插件目录，也
+可以直接把 `.uxt` 拖进应用设置 → 插件页安装。
+
+已有插件如果不想在插件目录装依赖，也可以在应用仓库根执行：
+
+```bash
+npm run plugin:build -- "<插件目录>"
+```
+
+这条命令用仓库自己的 `sucrase` / `esbuild`，与插件自带脚本产出同样的
+`dist/<name>-<version>.uxt`。
+
+## 导入与删除
+
+外部 `.uxt` 可以直接拖进设置 → 插件页：主进程解压到临时目录、校验 manifest 与
+允许的文件（`manifest.json`、`main.js`、`cover.*`、`assets/**`），通过后落成
+`plugins/{新 uuid}/`。导入后默认不启用，用户可在详情页打开开关。
+
+插件详情页可以直接删除插件：删除前弹二次确认，确认后删掉整个 uuid 目录，并从
+`enabled.json` 摘除。
+
 ## 代码分布
 
 | 文件 | 是什么 |
 | --- | --- |
 | `shared/ipc/plugins.ts` | 目录化插件 IPC 契约（含多模块源码与脚手架结果） |
 | `shared/pluginScaffold.ts` | 创建插件的模板文件与内置 `unyra.d.ts` |
-| `electron/plugins.ts` | 主进程：目录扫描、源码递送、manifest、封面、启用清单、data.jsonl、创建模板、写类型声明 |
+| `shared/pluginWebview.ts` | 插件网页分区命名与 uuid 校验 |
+| `electron/plugins.ts` | 主进程：目录扫描、源码递送、manifest、封面、启用清单、data.jsonl、创建模板、写类型声明、环境探测 / scripts / npm install、`.uxt` 安装、删除插件、插件网页 Cookie |
+| `electron/uxt.ts` | `.uxt` 单文件 ZIP 读取与路径白名单校验 |
+| `src/components/settings/PluginDetail.tsx` | 设置里的插件二级详情页（信息、环境检测、安装依赖、scripts 一键执行、删除插件） |
+| `scripts/build-plugin.mjs` | 仓库根的生产构建：编译 → 合并 → 打包，供已有插件使用 |
+| `shared/pluginBuildScript.ts` | 脚手架写进每个新插件的自带 `scripts/build.mjs` 模板 |
 | `electron/plugin-assets.ts` | `unyra-plugin:` 只读资源协议 |
 | `src/lib/pluginApi.ts` | `unyra` 的公共类型契约 |
 | `src/lib/pluginModules.ts` | 插件模块加载器（相对 import、JSON、缓存、路径封闭） |
 | `src/lib/pluginTheme.ts` | `unyra.theme` 主题令牌 |
+| `src/lib/pluginWebView.tsx` | `unyra.WebView` 组件（固定分区、navigate / getCookies） |
 | `src/lib/plugins.ts` | 统一插件管理器：编译、注册表、热重载、启用状态、创建/写类型入口 |
 | `src/lib/videoPlugins.ts` | 音视频来源派发、字幕归一与时长对账 |
 | `src/components/plugins/` | 顶栏按钮、悬停列表、插件配置页宿主 |

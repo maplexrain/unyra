@@ -85,3 +85,53 @@ export type PluginCreateResult =
 export type PluginWriteTypesResult =
   | { ok: true; path: string }
   | { ok: false; error: string }
+
+/** 插件 package.json 里的一条 npm script。 */
+export interface PluginScript {
+  name: string
+  command: string
+}
+
+/** 插件详情页需要的本机工具与 package.json 环境。 */
+export interface PluginEnvironment {
+  node: { available: boolean; version?: string; error?: string }
+  npm: { available: boolean; version?: string; error?: string }
+  /** 插件目录里是否已有 node_modules；没有就先显示「安装依赖」 */
+  nodeModules: boolean
+  packageJson: { exists: boolean; path: string; scripts: PluginScript[]; error?: string }
+}
+
+export type PluginEnvironmentResult = { ok: true; env: PluginEnvironment } | { ok: false; error: string }
+
+/** 外部 .uxt 拖入后的安装结果；默认安装但不启用。 */
+export type PluginInstallResult =
+  | { ok: true; id: string; name: string; dir: string; enabled: false }
+  | { ok: false; error: string }
+
+/** 删除插件目录的结果。 */
+export type PluginDeleteResult = { ok: true } | { ok: false; error: string }
+
+/** 一键执行 npm script 的结果；output 已截断，供详情页展示。 */
+export interface PluginScriptRunResult {
+  ok: boolean
+  code: number
+  output: string
+  error?: string
+}
+
+/** `unyra.WebView` 读到的 Cookie（只来自该插件自己的 persist:plugin-uuid 分区）。 */
+export interface PluginWebViewCookie {
+  name: string
+  value: string
+  domain: string
+  path: string
+  secure: boolean
+  httpOnly: boolean
+  session: boolean
+  expirationDate?: number
+  sameSite?: string
+}
+
+export type PluginWebViewCookiesResult =
+  | { ok: true; cookies: PluginWebViewCookie[] }
+  | { ok: false; error: string }

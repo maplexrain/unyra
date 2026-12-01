@@ -498,6 +498,41 @@ describe('work 上下文阈值与安全回收', () => {
   })
 })
 
+describe('用户暂停与继续 work', () => {
+  it('暂停保留 work 与 task，记 paused；启动会补一条继续指令并重开一轮', async () => {
+    let calls = 0
+    const stream = async (opts: StreamChatOptions): Promise<StreamChatResult> => {
+      calls += 1
+      if (calls === 1) {
+        return await new Promise<StreamChatResult>((_resolve, reject) => {
+          const fail = () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))
+          if (opts.signal?.aborted) fail()
+          else opts.signal?.addEventListener('abort', fail)
+        })
+      }
+      return { content: '继续完成。', reasoning: '', toolCalls: [], finishReason: 'stop' }
+    }
+    const { manager, works, deliveries } = makeManager(stream)
+    const created = manager.api.create({ name: '暂停测试' }) as { id?: string }
+    expect(manager.api.send({ id: created.id!, text: '先跑一轮' })).toMatchObject({ ok: true })
+    await tick()
+    expect(works()[0]!.status).toBe('running')
+
+    expect(manager.pause(created.id!)).toMatchObject({ ok: true, status: 'paused' })
+    await new Promise<void>((r) => setTimeout(r, 20))
+    expect(works()[0]!.status).toBe('paused')
+    expect(works()[0]!.lastIssue).toContain('已暂停')
+    expect(deliveries).toHaveLength(0)
+
+    expect(manager.start(created.id!)).toMatchObject({ ok: true, mode: 'started' })
+    await tick()
+    const messages = works()[0]!.messages
+    expect(messages.some((m) => m.parts.some((p) => p.type === 'text' && p.text.includes('继续上一轮未完成的部分')))).toBe(true)
+    expect(calls).toBe(2)
+    await new Promise<void>((r) => setTimeout(r, 20))
+  })
+})
+
 describe('用户终止 work', () => {
   it('空声明只能拒绝；带声明的终止会落 stopped 并把说明发给 role', () => {
     const { manager, works, deliveries } = makeManager(scriptedStream([]).stream)

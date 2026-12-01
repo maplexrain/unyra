@@ -1,7 +1,7 @@
 /**
  * 这个文件负责什么：学习编排域的 api 装配（exam / memory / schedule / method / wf /
- * code / workspace / compact / chip / delivery）——出题作答、长期与工作记忆、日程提醒、
- * 方法库、工作流、代码块产物、工作区目录、上下文压缩、引用 chip 与交付账。
+ * code / workspace / compact / delivery）——出题作答、长期与工作记忆、日程提醒、
+ * 方法库、工作流、代码块产物、工作区目录、上下文压缩与交付账。
  * 能力本体都在宿主的 learn/* 与 agent/delivery 上，这里只做参数整形与注册。
  */
 import { compileBody } from '../body'
@@ -9,7 +9,7 @@ import { asOptionalPath, asRecord, asText } from '../refs'
 import { wrapApi } from '../wrap'
 import type { SandboxCall, SandboxOptions } from '../types'
 
-/** 学习编排域：exam / memory / schedule / method / wf / code / workspace / compact / chip / delivery */
+/** 学习编排域：exam / memory / schedule / method / wf / code / workspace / compact / delivery */
 export function installLearn(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {
   if (opts.exam) {
     const exam = opts.exam
@@ -159,12 +159,6 @@ export function installLearn(api: Record<string, unknown>, opts: SandboxOptions,
   if (opts.compact) {
     const compactOps = opts.compact
     wrapApi(api, 'compact', (args) => compactOps.write(asRecord(args[0])), log)
-  }
-  // 引用 chip：生成（当场对 store 验证可定位）与交付前自查（见 learn/ops/chip）
-  if (opts.chip) {
-    const chipOps = opts.chip
-    wrapApi(api, 'chip.build', (args) => chipOps.build(asRecord(args[0])), log)
-    wrapApi(api, 'chip.check', (args) => chipOps.check(asText(args[0])), log)
   }
   // 这一轮的交付账（文件变动 / 参考引证）：宿主收在本轮消息上，见 agent/delivery
   if (opts.delivery) {

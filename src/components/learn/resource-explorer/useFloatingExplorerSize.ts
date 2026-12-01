@@ -1,8 +1,9 @@
 /**
- * 全局浮动资源管理器：可拖动的窗口位置，以及宽度 / 高度缩放。
+ * 全局浮动资源管理器：可拖动的窗口位置，以及四边 / 四角的尺寸缩放。
  *
- * 宽度 300~400 px、高度 30~70 vh；窗口不再停靠，拖 header 就能挪到任意位置，
- * 右边缘改宽、下边缘改高、右下角同时改两者。拖动期间只写 DOM，松手才落设置。
+ * 宽度 300~400 px、高度 30~70 vh；窗口不再停靠，拖 header 就能挪到任意位置。
+ * 左 / 右 / 上 / 下四条边与四个角都能改尺寸：拖左、上边时对边固定，窗口不会跳位。
+ * 拖动期间只写 DOM，松手才落设置。
  */
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -16,7 +17,8 @@ import {
   setAppearance,
 } from '../../../lib/appearance'
 
-type DragMode = 'move' | 'width' | 'height' | 'both'
+type ResizeEdge = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw'
+type DragMode = 'move' | ResizeEdge
 
 interface DragState {
   mode: DragMode
@@ -27,6 +29,13 @@ interface DragState {
   startWidth: number
   startHeight: number
   moved: boolean
+}
+
+interface Rect {
+  left: number
+  top: number
+  width: number
+  height: number
 }
 
 function viewport(): { w: number; h: number } {
@@ -45,6 +54,28 @@ function clampPos(x: number, y: number): { x: number; y: number } {
     x: Math.round(Math.min(Math.max(8, vp.w - 120), Math.max(8, x))),
     y: Math.round(Math.min(Math.max(8, vp.h - 120), Math.max(8, y))),
   }
+}
+
+/**
+ * 由起始矩形与指针位移算出新矩形。
+ *
+ * 拖西 / 北边时保持东 / 南边不动：先按**钳制后**的宽高回推 left / top，
+ * 所以拖到最小尺寸后继续往外拖，窗口只会停在原地，不会整块跟着跑。
+ */
+function resizeRect(d: DragState, dx: number, dy: number): Rect {
+  const vh = viewport().h
+  let { startLeft: left, startTop: top, startWidth: width, startHeight: height } = d
+  if (d.mode.includes('e')) width = clampExplorerWidth(d.startWidth + dx)
+  if (d.mode.includes('w')) {
+    width = clampExplorerWidth(d.startWidth - dx)
+    left = d.startLeft + (d.startWidth - width)
+  }
+  if (d.mode.includes('s')) height = clampExplorerHeight(d.startHeight + (dy / vh) * 100)
+  if (d.mode.includes('n')) {
+    height = clampExplorerHeight(d.startHeight - (dy / vh) * 100)
+    top = d.startTop + ((d.startHeight - height) / 100) * vh
+  }
+  return { left: Math.round(left), top: Math.round(top), width, height }
 }
 
 export function useFloatingExplorerSize() {
@@ -85,24 +116,21 @@ export function useFloatingExplorerSize() {
   const move = (e: React.PointerEvent<HTMLElement>) => {
     const d = drag.current
     if (!d) return
-    if (!d.moved && (Math.abs(e.clientX - d.startX) >= 3 || Math.abs(e.clientY - d.startY) >= 3)) d.moved = true
+    const dx = e.clientX - d.startX
+    const dy = e.clientY - d.startY
+    if (!d.moved && (Math.abs(dx) >= 3 || Math.abs(dy) >= 3)) d.moved = true
+    if (!panelRef.current) return
     if (d.mode === 'move') {
-      const next = clampPos(d.startLeft + (e.clientX - d.startX), d.startTop + (e.clientY - d.startY))
-      if (panelRef.current) {
-        panelRef.current.style.left = next.x + 'px'
-        panelRef.current.style.top = next.y + 'px'
-      }
+      const next = clampPos(d.startLeft + dx, d.startTop + dy)
+      panelRef.current.style.left = next.x + 'px'
+      panelRef.current.style.top = next.y + 'px'
       return
     }
-    if (d.mode === 'width' || d.mode === 'both') {
-      const next = clampExplorerWidth(d.startWidth + (e.clientX - d.startX))
-      if (panelRef.current) panelRef.current.style.width = next + 'px'
-    }
-    if (d.mode === 'height' || d.mode === 'both') {
-      const deltaVh = ((e.clientY - d.startY) / viewport().h) * 100
-      const next = clampExplorerHeight(d.startHeight + deltaVh)
-      if (panelRef.current) panelRef.current.style.height = next + 'vh'
-    }
+    const r = resizeRect(d, dx, dy)
+    panelRef.current.style.left = r.left + 'px'
+    panelRef.current.style.top = r.top + 'px'
+    panelRef.current.style.width = r.width + 'px'
+    panelRef.current.style.height = r.height + 'vh'
   }
 
   const up = (e: React.PointerEvent<HTMLElement>) => {
@@ -114,22 +142,18 @@ export function useFloatingExplorerSize() {
     if (!d.moved) return
     const nextPos =
       d.mode === 'move' ? clampPos(d.startLeft + (e.clientX - d.startX), d.startTop + (e.clientY - d.startY)) : pos
-    const nextWidth =
-      d.mode === 'width' || d.mode === 'both'
-        ? clampExplorerWidth(d.startWidth + (e.clientX - d.startX))
-        : width
-    const nextHeight =
-      d.mode === 'height' || d.mode === 'both'
-        ? clampExplorerHeight(d.startHeight + ((e.clientY - d.startY) / viewport().h) * 100)
-        : height
-    setPos(nextPos)
+    const r = d.mode === 'move' ? null : resizeRect(d, e.clientX - d.startX, e.clientY - d.startY)
+    const nextWidth = r?.width ?? width
+    const nextHeight = r?.height ?? height
+    const finalPos = r ? clampPos(r.left, r.top) : nextPos
+    setPos(finalPos)
     setWidth(nextWidth)
     setHeight(nextHeight)
     setAppearance({
       ...getAppearance(),
       explorerWidth: nextWidth,
       explorerHeight: nextHeight,
-      explorerPos: nextPos,
+      explorerPos: finalPos,
     })
   }
 
@@ -146,9 +170,7 @@ export function useFloatingExplorerSize() {
     limits,
     panelRef,
     onMoveDown: down('move'),
-    onWidthDown: down('width'),
-    onHeightDown: down('height'),
-    onCornerDown: down('both'),
+    onEdgeDown: down,
     onPointerMove: move,
     onPointerUp: up,
   }

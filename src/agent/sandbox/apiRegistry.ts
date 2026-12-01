@@ -292,17 +292,6 @@ task.submit 默认要求全部 todo 完成；\`force:true\` 可强制提交。`,
     ],
   ),
   g(
-    'chip',
-    '引用 chip',
-    '生成与校验回复里的可点击引用卡片。',
-    `不要手拼 chip 的 path；build 会当场对 store 解析并带上 nodeId。
-交付前用 check 把草稿里的 chip 逐颗验一遍。`,
-    [
-      a('build', 'chip.build({ type, path?, url?, note?, name?, examId?, attemptId?, dir?, title? })', '生成一颗引用 chip', 'type: doc / note / outline / super（=superdoc，完整名也认）/ exam / attempt / ws / web / local。定位不到回 ok:false 与原因。', `const c = await api.chip.build({ type: 'doc', path: '极限' })`),
-      a('check', 'chip.check(text)', '校验文本里的全部 chip', '回 { total, valid, invalid, problems? }；坏的用 build 重新生成。', `const r = await api.chip.check(draft)`),
-    ],
-  ),
-  g(
     'delivery',
     '交付登记',
     '把这一轮的文件变动与参考引证登记到消息底部（一行一条，溢出省略）。role 专用；work 的交付随 host.send 一起回传。',
@@ -365,18 +354,6 @@ tabId 可省略，默认操作当前 agent 的活动会话；目标支持索引�
     ],
   ),
   g(
-    'mcp',
-    'MCP 外部服务',
-    '用户配置的真实外部工具：列表、现场探测、调用。',
-    `先 list 看服务与工具；工具不存在就 discover 刷新。参数按工具公布的说明给，
-不要猜。失败回 { ok:false }，按值判断。写操作/不可逆动作先 api.ask。`,
-    [
-      a('list', 'mcp.list()', '列服务与工具', '回 id、名称、传输、状态与缓存的工具清单。', `const servers = await api.mcp.list()`),
-      a('discover', 'mcp.discover(server?)', '现场探测工具清单', 'SSE 服务实时请求，可能要等几秒；省略=探全部已启用服务。', `const tools = await api.mcp.discover('github')`),
-      a('call', 'mcp.call(server, tool, args?)', '调一个外部工具', '参数按工具 description 给；结果回服务端文本，失败回 { ok:false }。', `await api.mcp.call('github', 'search_repos', { q: 'moji-notes' })`, { trap: '参数按工具在 list / discover 里公布的说明给，不要猜；写操作与不可逆动作先 api.ask' }),
-    ],
-  ),
-  g(
     'ui',
     '界面操作',
     '吐司、定位文档、滚动、截图、打开超级文档、受控 DOM。',
@@ -408,11 +385,10 @@ tabId 可省略，默认操作当前 agent 的活动会话；目标支持索引�
   g(
     'files',
     '通用文件（受限）',
-    '只用于工作区、静态资源、技能与外部文件；不能读写应用数据。',
+    '只用于工作区、静态资源与外部文件；不能读写应用数据。',
     `files.* 是通用文件系统，不是应用数据的入口。允许的范围：
 - docs/.../workspace/**（用户交付物，优先用 api.workspace.*）；
 - docs/.../static/**（静态资源：文档引用的图片与附件字节）；
-- skills/**（技能文件，优先用 api.skill.*）；
 - 数据根之外、用户已放行的目录。
 教学文档、笔记、大纲、meta、试卷、superdocs、chat.json、state.json、user.yaml、
 workflow.json、method.json、reading.json 等应用数据一律走对应 api 组；
@@ -423,7 +399,7 @@ files.* 碰到它们会被拒绝，并提示该用哪一组。`,
       a('edit', 'files.edit(path, { replace?, edits?, content?, start?, end? }?)', '改真实文件', '支持字符串替换、多项编辑、区间替换；只改非应用数据。', `await api.files.edit('docs/目标/节点/workspace/main.py', { replace: { target: 'print(1)', replacement: 'print(2)' } })`),
       a('list', 'files.list(path?)', '列一个目录的清单', '只列非应用数据目录；应用数据（docs/ 下的数据文件）会被拒绝，用 api.node.list()。', `const items = await api.files.list('docs/目标/节点/workspace')`),
       a('stat', 'files.stat(path)', '查文件或目录的属性', '回大小、类型与时间戳；只查非应用数据。', `const st = await api.files.stat('docs/目标/节点/workspace/main.py')`),
-      a('mkdir', 'files.mkdir(path)', '创建一个目录', '父级自动递归；只建非应用数据目录（workspace/、static/、skills/、外部）。', `await api.files.mkdir('docs/目标/节点/workspace/output')`),
+      a('mkdir', 'files.mkdir(path)', '创建一个目录', '父级自动递归；只建非应用数据目录（workspace/、static/、外部）。', `await api.files.mkdir('docs/目标/节点/workspace/output')`),
       a('copy', 'files.copy(from, to, { overwrite? }?)', '复制文件或目录', '两端都必须是非应用数据；目标存在时按 overwrite 决定是否覆盖。', `await api.files.copy('docs/目标/节点/workspace/a.txt', 'docs/目标/节点/workspace/b.txt')`),
       a('move', 'files.move(from, to)', '移动/重命名', '两端都必须是非应用数据；应用数据改名走节点通道（api.node.update）。', `await api.files.move('docs/目标/节点/workspace/a.txt', 'docs/目标/节点/workspace/b.txt')`),
       a('delete', 'files.delete(path)', '删除文件/目录', '只删非应用数据；不可逆，先确认。', `await api.files.delete('docs/目标/节点/workspace/tmp.txt')`),
@@ -449,33 +425,6 @@ files.* 碰到它们会被拒绝，并提示该用哪一组。`,
       a('list', 'process.list()', '列进程任务', '回当前 agent 有权访问的全部任务。', `const all = await api.process.list()`),
       a('get', 'process.get(process_id)', '进程详情', '回命令、参数、cwd、状态、退出码。', `const one = await api.process.get(p.process_id)`),
       a('delete', 'process.delete(process_id)', '销毁一个进程任务', '运行中的会先强杀再删；只是清理记录，不影响已落盘的产物。', `await api.process.delete(p.process_id)`),
-    ],
-  ),
-  g(
-    'skill',
-    '专业技能',
-    '技能库：路径、列表、读规范、跑脚本、写、删。',
-    `技能是渐进式开示的能力包：先 list 看索引，要用了再 read 拿完整规范。
-脚本只能从 skills/<id>/scripts/ 里跑，不能拿它执行任意命令。`,
-    [
-      a('paths', 'skill.paths(id?)', '技能目录路径', '回 root / dir / scriptsDir / referencesDir / skillMd。', `const paths = await api.skill.paths('pdf')`),
-      a('list', 'skill.list()', '列出全部已启用技能', '回名称、绝对目录与专属脚本清单；挑技能时先看它。', `const skills = await api.skill.list()`),
-      a('read', 'skill.read(id)', '读技能完整规范', '调用即激活到短期上下文；回 instructions / scripts / references。', `const skill = await api.skill.read('pdf')`),
-      a('run', 'skill.run(id, scriptName, args?)', '跑技能脚本', '只跑 skills/<id>/scripts/ 下的脚本；回 output / exitCode。', `const r = await api.skill.run('pdf', 'extract.py', ['input.pdf'])`),
-      a('write', 'skill.write(skillDef)', '写/覆盖技能', '结构化维护技能定义；也可用 files.* 直接读写 skills/。', `await api.skill.write({ id: 'my-skill', name: '我的技能', instructions: '...' })`),
-      a('delete', 'skill.delete(id)', '删除一个专业技能', '不可逆；整个技能目录（规范/脚本/参考）一并删除。', `await api.skill.delete('my-skill')`),
-    ],
-  ),
-  g(
-    'video',
-    '视频资源',
-    '视频资源与选集信息：查看绑定的视频及其分 P / 选集列表。',
-    `视频资源与选集信息：
-- video.get(videoIdOrUuid)：获取视频详情与所有选集（episodes）列表，包含选集标题、分 P 序号与播放来源。
-- video.list()：列出当前目标可用的全部视频资源。`,
-    [
-      a('list', 'video.list()', '列出所有视频资源', '返回视频资源的 id、标题与插件名。', 'const list = await api.video.list()'),
-      a('get', 'video.get(videoIdOrUuid)', '获取视频详情与选集', '返回 id、title、hasEpisodes、episodeCount 与 episodes 选集清单（每项带 page、title、source）。', "const info = await api.video.get('v-123')"),
     ],
   ),
   g(
@@ -591,7 +540,7 @@ const done = s.task?.todos.filter((t) => t.flag).length ?? 0`, { trap: 'status �
       a('create', 'work.create({ name? })', '创建 work 会话', 'name 只是显示名，可省略（省略时系统给 work-N）；回执里的 id 才是后续 status / send / stop / kill 的寻址键。创建时固化该 role 的 work 系统提示词。', `const w = await api.work.create({ name: "调研-1" })
 // 后续一律用 w.id，不用 w.name`, { trap: '先 list 看有没有能接上的旧 work；新建会从空上下文重读材料，别把小任务重复开成新会话；把回执的 id 记进 api.tmp' }),
       a('kill', 'work.kill(id)', '删除 work 会话', '先中止当前轮，再把会话与上下文一起删除；不可恢复。', `await api.work.kill("8f3a…")`, { trap: 'kill 是删除，不是停止；只想保留上下文续跑请用 stop。入参是 id' }),
-      a('send', 'work.send({ id, text?, messageId?, workflow? })', '给 work 发任务、追问或派工作流', 'id 从 work.list() 或 work.create 的回执取；**不要用显示名**。text 是任务全文；messageId 可直接引用 role 会话里出现过的入站消息（用户发言、其他 role 的调研交付都算；通道抬头 id: 后面的信封 id 也可用），连同附件原样转发并标注来源。work 空闲就起一轮，运行中则排到跳边界注入。**workflow 传 { id, params }**：work 自动用模板+参数构建 task，带 default 的参数可省略、没 default 的必须给；该 work 已有未提交 task 时本次 send 直接失败，不会落消息或起轮。要给用户展示这个 work 的实时进度，在对外 `text` 里单独一行写 `[标题](work: id)`。', `await api.work.send({ id: "8f3a…", workflow: { id: "learning-path", params: { topic: "微积分入门" } } })`, { trap: 'messageId 只能引用当前 role 会话里的消息（含通道抬头 id）；workflow 只在没有未提交 task 时可用；work.send 只负责派活，不负责消息级状态展示。' }),
+      a('send', 'work.send({ id, text?, messageId?, workflow? })', '给 work 发任务、追问或派工作流', 'id 从 work.list() 或 work.create 的回执取；**不要用显示名**。text 是任务全文；messageId 可直接引用 role 会话里出现过的入站消息（用户发言、其他 role 的调研交付都算；通道抬头 id: 后面的信封 id 也可用），连同附件原样转发并标注来源。work 空闲就起一轮，运行中则排到跳边界注入。**workflow 传 { id, params }**：work 自动用模板+参数构建 task，带 default 的参数可省略、没 default 的必须给；该 work 已有未提交 task 时本次 send 直接失败，不会落消息或起轮。work 的实时进度由聊天界面在消息列表下方自动渲染，**不要把 work 状态写进对外 `text`**。', `await api.work.send({ id: "8f3a…", workflow: { id: "learning-path", params: { topic: "微积分入门" } } })`, { trap: 'messageId 只能引用当前 role 会话里的消息（含通道抬头 id）；workflow 只在没有未提交 task 时可用；work.send 只负责派活，不负责消息级状态展示。' }),
     ],
   ),
 
@@ -610,7 +559,7 @@ const done = s.task?.todos.filter((t) => t.flag).length ?? 0`, { trap: 'status �
 2. **汇报 + 抄送委派方**：\`text\` 同时写 \`@用户 \` 与 \`@委派方 \`，填 \`cc:["委派方roleId"]\`，**不填 \`mention\`** → @用户 决定落一级主楼，委派方只同步上下文。
 3. **纯抄送（不面向用户）**：\`text\` 写 \`@委派方 \`，填 \`cc:["委派方roleId"]\`，不写 \`@用户\`、不填 \`mention\` → 跟随当前有效评论串，没有则一级主楼。
 **要激活某位 role，必须传唯一的 \`mention: "<role id>"\`**，而且目标必须同时被 \`text\` 里的 \`@名字 \` 点到；一条消息只能有一个 mention，被 mention 的 agent 会启动一轮。带 mention 的派活开新任务串或续当前任务串；楼层没有显式字段，由 @用户 / mention / 当前串自动路由。用户消息的首个 @ 由宿主自动解析成 mention；agent 发群消息时不要指望 @ 本身能叫醒谁。旧 \`to\` 在 group 里兼容为 mention，新代码请显式写 mention。
-**内嵌 work 状态**：\`text\` 单独一行写 \`[标题](work: work id)\`，聊天界面会渲染成两行：标题 / work id / 运行状态 / 耗时，以及当前最后一步（思考、execute 标题或输出 \`text\`，单行省略）。后一步会覆盖前一步；同一条消息里重复写多个引用会各占一个块，通常只写一个。
+**work 状态不进正文**：work 的运行 / 暂停 / 停止状态由聊天界面在对应 agent 最后一条消息下方自动渲染；不要在 \`text\` 里写 \`[标题](work: id)\`、work id、状态行或进度行。
 chat.send 到 work 通道等价于 work.send；到 user 通道不写 to。
 **私聊来源的汇报 + 抄送（仅当任务由其他 role 委派）**：先 user 通道汇报用户；同一结论另发 agent 通道 \`to="委派方roleId"\` + \`silent:true\` 抄送（不写 @用户、不填 mention），不要让委派方替你转达。
 **silent:true 用于进度汇报**：只允许 agent / group 通道，且必须有明确目标 role；消息会落进对方的通道流水与上下文，但**不启动对方一轮**。普通回复不要静默，否则对方不会回应；silent 不能与 mention 同用。
@@ -631,7 +580,7 @@ chat.send 成功会回 \`{ ok:true, channel, id, to?, mention? }\`；看到 ok:t
 交付物与正文一体：有文件 / 来源就放在同一次 \`host.send\` 的 \`delivery\` 里，host 会把账挂到消息上，并在正文末尾追加「【交付清单】」告诉 role 这条消息可以用 \`deliveryFrom\` 转发。不要再单独登记交付。
 一轮结束前没调用 host.send 时，宿主会把最后一段正文自动回传并标记 auto，便于 role 兜底。`,
     [
-      a('send', 'host.send({ text, delivery?, messageId?, extra? })', '把交付发回所属 role（可带交付账）', 'text 是给 role 看的结论正文；delivery 传 { files?: [{ path, action?, note? }], sources?: [{ title, url }] }，与正文一并回传，work 会话内多次调用会累计去重；messageId 可引用 role 发来的任务消息；extra={title?,text,format?} 放原始数据 / 长日志。接收方固定为创建这个 work 的 role。', `await api.host.send({ text: "调研完成：3 条来源，结论写在 docs/brief.md。", delivery: { files: [{ path: "docs/brief.md", action: "created" }], sources: [{ title: "官方文档", url: "https://example.com/spec" }] }, extra: { title: "原始来源", text: rawNotes } })`, { trap: '交付账和正文同一次发；只发结论与产物位置，把中间日志 / 原文放 extra，不要抄进正文' }),
+      a('send', 'host.send({ text, delivery?, messageId?, extra? })', '把交付发回所属 role（可带交付账）', 'text 是给 role 看的结论正文；delivery 固定为 { files?: [{ path, action?: created|updated|deleted, note?, nodeId?, goalId? }], sources?: [{ title, url }] }，与正文一并回传，work 会话内多次调用会按 path / URL 累计去重。节点类交付的 path 写数据树标题路径（从目标根逐级 / 连接，不要拼 /教学、/讲义），并把 node.create/update 返回的 uuid 放进 nodeId；文件类 path 写当前工作区相对路径且带扩展名。sources 每项必须有 title 与 http(s) URL。messageId 可引用 role 发来的任务消息；extra={title?,text,format?} 放原始数据 / 长日志。接收方固定为创建这个 work 的 role。', `await api.host.send({ text: "调研完成：结论写在 docs/brief.md。", delivery: { files: [{ path: "docs/brief.md", action: "created" }], sources: [{ title: "官方文档", url: "https://example.com/spec" }] }, extra: { title: "原始来源", text: rawNotes } })`, { trap: 'delivery 只允许 files / sources 对象数组，不要写成字符串或 Markdown；节点类必须带 nodeId，path 不要自拼类型后缀；没有交付物不要传空账' }),
     ],
   ),
 
@@ -691,7 +640,7 @@ export function renderRootHelp(): string {
     '    await api.<组>.<api>.__help()  // 这一条 api 的参数、返回、完整用法与示例',
     '    await api.__help()             // 这份总览',
     '',
-    '纪律：不要凭记忆猜 api 名或参数；先 __help 再写。应用数据用对应组，files.* 只用于工作区/静态资源/技能/外部文件。',
+    '纪律：不要凭记忆猜 api 名或参数；先 __help 再写。应用数据用对应组，files.* 只用于工作区/静态资源/外部文件。',
   )
   return lines.join('\n')
 }

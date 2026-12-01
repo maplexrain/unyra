@@ -2,7 +2,7 @@
  * 智能体置顶管理与固定顺序（agentPinning）
  *
  * 核心规则：
- * 1. 不预设默认置顶：任何声部（包括经理龟）都只在用户手动置顶后进入置顶区。
+ * 1. 不预设默认置顶：任何声部（包括助理龟）都只在用户手动置顶后进入置顶区。
  * 2. 用户可自由置顶 / 取消置顶所有声部（含外部智能体）。
  * 3. 排序策略：
  *    - 置顶项始终在非置顶项之前；
@@ -14,7 +14,7 @@
 import { AGENT_ROSTER_ORDER } from './agentRoster'
 import type { AgentTeamMode } from './conversationList'
 
-// v2：旧键里带着「经理龟默认置顶」的历史值，换键后不再把它当成用户偏好继承。
+// v2：旧键里带着「助理龟默认置顶」的历史值，换键后不再把它当成用户偏好继承。
 const PINNED_STORAGE_KEY = 'moji:agent-team:pinned:v2'
 
 /** 历史接口保留：当前没有任何「不可撤销置顶」的声部 */

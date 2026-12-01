@@ -1,7 +1,7 @@
 /**
  * 全局浮动资源管理器。
  *
- * 不占布局：一个可拖动、可缩放的浮窗，拖 header 挪位置，右边缘 / 下边缘 / 右下角改尺寸。
+ * 不占布局：一个可拖动、可缩放的浮窗，拖 header 挪位置，四条边与四角都能改尺寸。
  * 上下两块：
  * - 上：全局目标列表（所有目标平铺，不分层级）；
  * - 下：当前目标的资源分类（教学文档 / 超级文档 / 试卷 / 笔记 / 课堂 / 视频 /
@@ -16,6 +16,7 @@ import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from
 import { createPortal } from 'react-dom'
 import {
   BookOpen,
+  ChevronLeft,
   ChevronRight,
   File as FileIcon,
   FileImage,
@@ -24,14 +25,12 @@ import {
   FolderKanban,
   FolderTree,
   Layers,
-  Minimize2,
   Move,
   NotebookPen,
   Plus,
   Presentation,
   Trash2,
   Video,
-  X,
 } from 'lucide-react'
 import type { LearnStore } from '../../../learn/types'
 import type { NodeRecord, NodeKind } from '../../../learn/v4/types'
@@ -425,7 +424,6 @@ export interface FloatingResourceExplorerProps {
   open: boolean
   closing: boolean
   onCollapse: () => void
-  onClose: () => void
   onNewGoal: () => void
   /** 学习目标右键菜单：就地重命名（空标题会被忽略） */
   onRenameGoal?: (goalId: string, title: string) => void
@@ -443,7 +441,6 @@ export default function FloatingResourceExplorer({
   open,
   closing,
   onCollapse,
-  onClose,
   onNewGoal,
   onOpenGoal,
   onRenameGoal,
@@ -459,9 +456,7 @@ export default function FloatingResourceExplorer({
     active,
     panelRef,
     onMoveDown,
-    onWidthDown,
-    onHeightDown,
-    onCornerDown,
+    onEdgeDown,
     onPointerMove,
     onPointerUp,
   } = useFloatingExplorerSize()
@@ -560,21 +555,32 @@ export default function FloatingResourceExplorer({
       style={panelStyle}
       className="fixed z-40 flex flex-col overflow-hidden rounded-xl border border-line-strong bg-card/95 shadow-[0_18px_60px_rgba(31,27,23,0.24)] backdrop-blur"
     >
+      {/* 四边 */}
       <div
         role="separator"
         aria-orientation="vertical"
         title={t('拖动调整资源管理器宽度')}
-        onPointerDown={onWidthDown}
+        onPointerDown={onEdgeDown('e')}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
-        className="absolute right-0 top-0 bottom-3 z-10 w-1.5 cursor-col-resize bg-transparent transition hover:bg-seal/25"
+        className="absolute bottom-3 right-0 top-3 z-10 w-1.5 cursor-col-resize bg-transparent transition hover:bg-seal/25"
+      />
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        title={t('拖动调整资源管理器宽度')}
+        onPointerDown={onEdgeDown('w')}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        className="absolute bottom-3 left-0 top-3 z-10 w-1.5 cursor-col-resize bg-transparent transition hover:bg-seal/25"
       />
       <div
         role="separator"
         aria-orientation="horizontal"
         title={t('拖动调整资源管理器高度')}
-        onPointerDown={onHeightDown}
+        onPointerDown={onEdgeDown('s')}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
@@ -582,14 +588,35 @@ export default function FloatingResourceExplorer({
       />
       <div
         role="separator"
-        aria-label={t('拖动调整资源管理器尺寸')}
-        title={t('拖动调整资源管理器尺寸')}
-        onPointerDown={onCornerDown}
+        aria-orientation="horizontal"
+        title={t('拖动调整资源管理器高度')}
+        onPointerDown={onEdgeDown('n')}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
-        className="absolute bottom-0 right-0 z-20 h-3 w-3 cursor-nwse-resize"
+        className="absolute left-3 right-3 top-0 z-10 h-1.5 cursor-row-resize bg-transparent transition hover:bg-seal/25"
       />
+      {/* 四角：盖在边线上，优先接管斜向缩放 */}
+      {(
+        [
+          ['nw', 'cursor-nwse-resize left-0 top-0'],
+          ['ne', 'cursor-nesw-resize right-0 top-0'],
+          ['sw', 'cursor-nesw-resize bottom-0 left-0'],
+          ['se', 'cursor-nwse-resize bottom-0 right-0'],
+        ] as const
+      ).map(([edge, cls]) => (
+        <div
+          key={edge}
+          role="separator"
+          aria-label={t('拖动调整资源管理器尺寸')}
+          title={t('拖动调整资源管理器尺寸')}
+          onPointerDown={onEdgeDown(edge)}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
+          className={'absolute z-20 h-3 w-3 ' + cls}
+        />
+      ))}
 
       <header
         onPointerDown={(e) => {
@@ -617,15 +644,7 @@ export default function FloatingResourceExplorer({
           onClick={onCollapse}
           className="flex h-6 w-6 items-center justify-center rounded-md text-ink-faint transition hover:bg-line/60 hover:text-ink"
         >
-          <Minimize2 size={13} />
-        </button>
-        <button
-          type="button"
-          title={t('关闭资源管理器')}
-          onClick={onClose}
-          className="flex h-6 w-6 items-center justify-center rounded-md text-ink-faint transition hover:bg-line/60 hover:text-rose-500"
-        >
-          <X size={13} />
+          <ChevronLeft size={14} />
         </button>
       </header>
 

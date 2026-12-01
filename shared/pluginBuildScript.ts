@@ -1,0 +1,260 @@
+/**
+ * 脚手架生成的「插件自带构建脚本」。
+ *
+ * 这个文件是模板字符串，创建插件时原样写到 `{插件目录}/scripts/build.mjs`；
+ * 插件作者在插件目录执行 `npm install && npm run build` 即可，不依赖应用仓库。
+ * 依赖只有 esbuild（写在生成的 package.json 的 devDependencies 里）。
+ */
+export const PLUGIN_BUILD_SCRIPT = `#!/usr/bin/env node
+/**
+ * 插件生产构建（脚手架自带）：编译 → 构建 → 打包。
+ *
+ *   npm install
+ *   npm run build
+ *
+ * 1. 编译：把 .ts/.tsx/.jsx 用 esbuild transform 转成 CJS .js
+ * 2. 构建：把编译后的入口和所有依赖合并成一个 main.js
+ * 3. 打包：main.js + assets/ + cover.* + manifest.json 写进 dist/<name>-<version>.uxt
+ *
+ * unyra / react / react jsx runtime 由宿主注入，保持 external。
+ */
+import { existsSync, readFileSync, readdirSync, mkdirSync, rmSync, statSync, writeFileSync, cpSync } from 'node:fs'
+import { join, relative, resolve, dirname, basename, extname } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import * as esbuild from 'esbuild'
+
+const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)))
+const SKIP_DIRS = new Set(['node_modules', 'dist', '.git', '.plugin-build', 'assets', 'scripts'])
+const SKIP_FILES = new Set(['package.json', 'tsconfig.json', 'manifest.json', 'data.jsonl', 'enabled.json', 'unyra.d.ts'])
+const CODE_RE = /\\.(ts|tsx|jsx)$/i
+const COPY_RE = /\\.(js|mjs|cjs|json)$/i
+const COVER_RE = /^cover\\.(png|jpg|jpeg|webp|svg)$/i
+
+function fail(message) {
+  console.error('\\n[plugin:build] ' + message + '\\n')
+  process.exit(1)
+}
+
+function walk(dir, out = []) {
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name)
+    const stat = statSync(path)
+    if (stat.isDirectory()) {
+      if (!SKIP_DIRS.has(name)) walk(path, out)
+    } else {
+      out.push(path)
+    }
+  }
+  return out
+}
+
+/** 打包阶段要连 assets/ 一起列，不能复用源码遍历的跳过规则。 */
+function walkAll(dir, out = []) {
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name)
+    const stat = statSync(path)
+    if (stat.isDirectory()) walkAll(path, out)
+    else out.push(path)
+  }
+  return out
+}
+
+function compiledName(rel) {
+  if (/\\.d\\.ts$/i.test(rel)) return rel
+  return CODE_RE.test(rel) ? rel.replace(CODE_RE, '.js') : rel
+}
+
+/** 编译阶段只转语法与模块格式，不解析依赖；显式 .ts/.tsx/.jsx 引用改成 .js。 */
+async function compileOne(code, file) {
+  const ext = extname(file).toLowerCase()
+  const loader = ext === '.ts' ? 'ts' : 'tsx'
+  let result
+  try {
+    result = await esbuild.transform(code, {
+      loader,
+      format: 'cjs',
+      target: 'es2022',
+      jsx: 'automatic',
+      jsxImportSource: 'react',
+      sourcefile: file,
+    })
+  } catch (err) {
+    throw new Error(relative(ROOT, file) + ' 编译失败：' + (err instanceof Error ? err.message : String(err)))
+  }
+  return result.code.replace(/(require\\(\\s*["'])([^"']+)\\.(?:tsx?|jsx)(["']\\s*\\))/g, '$1$2.js$3')
+}
+
+/** 极简 ZIP（store，不压缩）：UTF-8 文件名，够插件单文件分发。 */
+function makeZip(file, entries) {
+  const table = new Uint32Array(256)
+  for (let i = 0; i < 256; i += 1) {
+    let c = i
+    for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
+    table[i] = c >>> 0
+  }
+  const crc32 = (buffer) => {
+    let crc = 0xffffffff
+    for (const byte of buffer) crc = table[(crc ^ byte) & 0xff] ^ (crc >>> 8)
+    return (crc ^ 0xffffffff) >>> 0
+  }
+  const now = new Date()
+  const time = (now.getHours() << 11) | (now.getMinutes() << 5) | Math.floor(now.getSeconds() / 2)
+  const day = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate()
+  const locals = []
+  const centrals = []
+  let offset = 0
+
+  for (const entry of entries) {
+    const name = entry.name.replace(/\\\\/g, '/').replace(/^\\/+/, '')
+    const nameBuf = Buffer.from(name, 'utf8')
+    const raw = Buffer.isBuffer(entry.data) ? entry.data : Buffer.from(entry.data)
+    const crc = crc32(raw)
+
+    const local = Buffer.alloc(30)
+    local.writeUInt32LE(0x04034b50, 0)
+    local.writeUInt16LE(20, 4)
+    local.writeUInt16LE(0x0800, 6)
+    local.writeUInt16LE(0, 8)
+    local.writeUInt16LE(time, 10)
+    local.writeUInt16LE(day, 12)
+    local.writeUInt32LE(crc, 14)
+    local.writeUInt32LE(raw.length, 18)
+    local.writeUInt32LE(raw.length, 22)
+    local.writeUInt16LE(nameBuf.length, 26)
+    local.writeUInt16LE(0, 28)
+    locals.push(local, nameBuf, raw)
+
+    const central = Buffer.alloc(46)
+    central.writeUInt32LE(0x02014b50, 0)
+    central.writeUInt16LE(20, 4)
+    central.writeUInt16LE(20, 6)
+    central.writeUInt16LE(0x0800, 8)
+    central.writeUInt16LE(0, 10)
+    central.writeUInt16LE(time, 12)
+    central.writeUInt16LE(day, 14)
+    central.writeUInt32LE(crc, 16)
+    central.writeUInt32LE(raw.length, 20)
+    central.writeUInt32LE(raw.length, 24)
+    central.writeUInt16LE(nameBuf.length, 28)
+    central.writeUInt16LE(0, 30)
+    central.writeUInt16LE(0, 32)
+    central.writeUInt16LE(0, 34)
+    central.writeUInt16LE(0, 36)
+    central.writeUInt32LE(0, 38)
+    central.writeUInt32LE(offset, 42)
+    centrals.push(central, nameBuf)
+
+    offset += local.length + nameBuf.length + raw.length
+  }
+
+  const centralBuf = Buffer.concat(centrals)
+  const eocd = Buffer.alloc(22)
+  eocd.writeUInt32LE(0x06054b50, 0)
+  eocd.writeUInt16LE(0, 4)
+  eocd.writeUInt16LE(0, 6)
+  eocd.writeUInt16LE(entries.length, 8)
+  eocd.writeUInt16LE(entries.length, 10)
+  eocd.writeUInt32LE(centralBuf.length, 12)
+  eocd.writeUInt32LE(offset, 16)
+  eocd.writeUInt16LE(0, 20)
+  writeFileSync(file, Buffer.concat([...locals, centralBuf, eocd]))
+}
+
+const manifestPath = join(ROOT, 'manifest.json')
+if (!existsSync(manifestPath)) fail('缺少 manifest.json：' + manifestPath)
+let manifest
+try {
+  manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+} catch (err) {
+  fail('manifest.json 解析失败：' + (err instanceof Error ? err.message : String(err)))
+}
+if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) fail('manifest.json 必须是一个对象')
+
+const wantedMain = typeof manifest.main === 'string' ? manifest.main.replace(/\\\\/g, '/').replace(/^\\.\\//, '') : ''
+const sourceFiles = walk(ROOT)
+const entrySource = wantedMain
+  ? sourceFiles.find((f) => relative(ROOT, f).replace(/\\\\/g, '/') === wantedMain)
+  : ['main.tsx', 'main.ts', 'main.jsx', 'main.js'].map((name) => join(ROOT, name)).find((f) => existsSync(f))
+if (!entrySource) fail('找不到入口：manifest.main = ' + (manifest.main || '(未设置)'))
+
+const stage = join(ROOT, '.plugin-build')
+const compiledDir = join(stage, 'compiled')
+const packageDir = join(stage, 'package')
+rmSync(stage, { recursive: true, force: true })
+mkdirSync(compiledDir, { recursive: true })
+mkdirSync(packageDir, { recursive: true })
+
+console.log('[plugin:build] 插件：' + (manifest.name || basename(ROOT)) + ' ' + (manifest.version || ''))
+console.log('[plugin:build] 目录：' + ROOT)
+
+// ---------- 1. 编译 ----------
+let compiledCount = 0
+for (const file of sourceFiles) {
+  const rel = relative(ROOT, file).replace(/\\\\/g, '/')
+  if (SKIP_FILES.has(rel) || COVER_RE.test(rel) || /\\.d\\.ts$/i.test(rel)) continue
+  if (!CODE_RE.test(file) && !COPY_RE.test(file)) continue
+  const out = join(compiledDir, compiledName(rel))
+  mkdirSync(dirname(out), { recursive: true })
+  if (CODE_RE.test(file)) {
+    writeFileSync(out, await compileOne(readFileSync(file, 'utf8'), file))
+    compiledCount += 1
+  } else {
+    cpSync(file, out)
+  }
+}
+console.log('[plugin:build] 编译完成：' + compiledCount + ' 个源码文件')
+
+const compiledEntry = join(compiledDir, compiledName(relative(ROOT, entrySource).replace(/\\\\/g, '/')))
+if (!existsSync(compiledEntry)) fail('编译后的入口不存在：' + compiledEntry)
+
+// ---------- 2. 构建 ----------
+const mainOut = join(packageDir, 'main.js')
+try {
+  await esbuild.build({
+    entryPoints: [compiledEntry],
+    outfile: mainOut,
+    bundle: true,
+    format: 'cjs',
+    platform: 'browser',
+    target: 'es2022',
+    charset: 'utf8',
+    minify: true,
+    legalComments: 'none',
+    logLevel: 'warning',
+    external: ['unyra', 'react', 'react/jsx-runtime', 'react/jsx-dev-runtime'],
+  })
+} catch (err) {
+  fail('合并 main.js 失败：' + (err instanceof Error ? err.message : String(err)))
+}
+console.log('[plugin:build] 构建完成：main.js ' + (statSync(mainOut).size / 1024).toFixed(1) + ' KB')
+
+// ---------- 3. 打包 ----------
+writeFileSync(join(packageDir, 'manifest.json'), JSON.stringify({ ...manifest, main: 'main.js' }, null, 2) + '\\n')
+const assetsDir = join(ROOT, 'assets')
+if (existsSync(assetsDir) && statSync(assetsDir).isDirectory()) {
+  cpSync(assetsDir, join(packageDir, 'assets'), { recursive: true })
+}
+for (const name of readdirSync(ROOT)) {
+  if (!COVER_RE.test(name)) continue
+  const path = join(ROOT, name)
+  if (statSync(path).isFile()) cpSync(path, join(packageDir, name))
+}
+
+const distDir = join(ROOT, 'dist')
+mkdirSync(distDir, { recursive: true })
+const slug = String(manifest.name || basename(ROOT))
+  .normalize('NFKD')
+  .replace(/[^\\w.-]+/g, '-')
+  .replace(/^-+|-+$/g, '') || basename(ROOT)
+const outFile = join(distDir, slug + (manifest.version ? '-' + manifest.version : '') + '.uxt')
+
+const entries = walkAll(packageDir).map((file) => ({
+  name: relative(packageDir, file).replace(/\\\\/g, '/'),
+  data: readFileSync(file),
+}))
+makeZip(outFile, entries)
+console.log('[plugin:build] 打包完成：' + outFile)
+console.log('[plugin:build] 共 ' + entries.length + ' 个文件，' + (statSync(outFile).size / 1024).toFixed(1) + ' KB')
+
+rmSync(stage, { recursive: true, force: true })
+`

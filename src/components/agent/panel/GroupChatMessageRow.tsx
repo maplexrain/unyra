@@ -9,7 +9,6 @@ import { MessageSquare, UserRound } from 'lucide-react'
 import type { ChannelMessage } from '../../../agent/types'
 import type { AskAnswers } from '../../../agent/tools'
 import type { User } from '../../../user/types'
-import type { WorkInlineSource } from '../../../lib/workInline'
 import { t } from '../../../i18n'
 import UserAvatar from '../../user/UserAvatar'
 import { AgentAvatarGlyph } from '../../learn/agent-team/AgentAvatarGlyph'
@@ -45,8 +44,6 @@ export interface GroupChatMessageRowProps {
   user: User | null
   flashId: string | null
   mentionNames: string[]
-  work?: WorkInlineSource
-  workAnchors: Map<string, string>
   groupQuotedById: Map<string, ChannelMessage>
   isThreadRoot: boolean
   commentCount: number
@@ -62,6 +59,8 @@ export interface GroupChatMessageRowProps {
   onNodeRef: (id: string, el: HTMLDivElement | null) => void
   /** 卡牌堆叠里只画消息本身：不画头像、姓名行，也不再套第二层气泡 */
   stacked?: boolean
+  /** 气泡下方挂件（如 work 面板）：渲染在内容列末尾，与气泡同左缘同宽 */
+  footer?: ReactNode
 }
 
 export function GroupChatMessageRow({
@@ -71,8 +70,6 @@ export function GroupChatMessageRow({
   user,
   flashId,
   mentionNames,
-  work,
-  workAnchors,
   groupQuotedById,
   isThreadRoot,
   commentCount,
@@ -87,6 +84,7 @@ export function GroupChatMessageRow({
   onComment,
   onNodeRef,
   stacked = false,
+  footer,
 }: GroupChatMessageRowProps): ReactNode {
   const fromRole = m.from.kind === 'role'
   const roleId = fromRole ? (m.from.id as AgentTeamMode) : undefined
@@ -161,9 +159,6 @@ export function GroupChatMessageRow({
         names={mentionNames}
         labels={{ 用户: userName }}
         tone={mine ? 'user' : 'agent'}
-        work={work}
-        messageId={m.id}
-        workAnchorByKey={workAnchors}
       />
       <MessageMediaGrid images={m.attachments?.images} files={m.attachments?.files} />
       {m.delivery ? <DeliveryBlock delivery={m.delivery} onOpenFile={onOpenFile} goalId={m.goalId} /> : null}
@@ -212,7 +207,11 @@ export function GroupChatMessageRow({
           />
         </span>
       )}
-      <div className={'min-w-0 max-w-[450px] ' + (mine ? 'flex flex-col items-end' : 'flex flex-col items-start')}>
+      <div
+        className={
+          'min-w-0 w-full max-w-[450px] ' + (mine ? 'flex flex-col items-end' : 'flex flex-col items-start')
+        }
+      >
         <div
           data-message-meta="true"
           onContextMenu={(e) => onContextMenu(e, m)}
@@ -251,6 +250,7 @@ export function GroupChatMessageRow({
         <ChannelAttachments message={m} onOpenFile={onOpenFile} />
         <ChannelExtraBlock extra={m.extra} names={mentionNames} />
         {m.ask && commentEntry ? <div className="mt-1.5 w-fit">{commentEntry}</div> : null}
+        {footer}
       </div>
     </div>
   )

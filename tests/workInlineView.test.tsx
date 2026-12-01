@@ -58,24 +58,40 @@ describe('WorkInline', () => {
     host.remove()
   })
 
-  it('点击状态块派发跳转事件，带上 work / 会话 / role', () => {
+  it('点击状态块调用 onOpen；行内按钮提供暂停 / 停止', () => {
+    let opened = 0
+    let paused = 0
+    let stopped = 0
     const { host, root } = render(
       createElement(WorkInline, {
         title: '机器学习入门',
         workRef: 'ml-onboarding',
         source: { sessions: [session()], live: [] },
+        actions: {
+          onOpen: () => {
+            opened += 1
+          },
+          onPause: () => {
+            paused += 1
+          },
+          onStop: () => {
+            stopped += 1
+          },
+        },
       }),
     )
-    let detail: unknown = null
-    const onOpen = (e: Event) => {
-      detail = (e as CustomEvent).detail
-    }
-    window.addEventListener('moji:open-work-mind', onOpen)
     act(() => {
       ;(host.querySelector('[data-work-inline]') as HTMLElement).click()
     })
-    window.removeEventListener('moji:open-work-mind', onOpen)
-    expect(detail).toEqual({ workId: 'w-1', roleId: 'tutor', conversationId: 'c-1' })
+    expect(opened).toBe(1)
+    act(() => {
+      ;(host.querySelector('button[aria-label="暂停"]') as HTMLElement).click()
+    })
+    expect(paused).toBe(1)
+    act(() => {
+      ;(host.querySelector('button[aria-label="停止"]') as HTMLElement).click()
+    })
+    expect(stopped).toBe(1)
     act(() => root.unmount())
     host.remove()
   })

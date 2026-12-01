@@ -1,26 +1,14 @@
 /**
- * 这个文件负责什么：项目节点与视频节点附属 api 的装配（project.* / video.*）——
+ * 这个文件负责什么：项目节点附属 api 的装配（project.*）——
  * project.* 把项目节点内部当成一个小文件系统来读写（tree/read/write/edit/mkdir/
- * move/copy/delete），video.* 是视频节点内容的查询入口。全部走宿主 ProjectOps /
- * VideoOps，uuid 都来自 api.node.list 的清单。
+ * move/copy/delete）。全部走宿主 ProjectOps，uuid 都来自 api.node.list 的清单。
  */
 import { asRecord, asText } from '../refs'
 import { wrapApi } from '../wrap'
 import type { SandboxCall, SandboxOptions } from '../types'
 
-/** 项目与视频节点域：project.* + video.* */
+/** 项目节点域：project.* */
 export function installProject(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {
-  if (opts.video) {
-    wrapApi(api, 'video.list', async () => {
-      return opts.video?.list() ?? []
-    }, log)
-    wrapApi(api, 'video.get', async (args) => {
-      const target = asText(args[0]).trim()
-      if (!target) return { ok: false, error: 'video.get 需要提供 videoId 或视频节点的 uuid' }
-      return await opts.video?.get(target)
-    }, log)
-  }
-
   if (opts.project) {
     const po = opts.project
     wrapApi(api, 'project.list', async () => {

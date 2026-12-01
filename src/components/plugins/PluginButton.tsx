@@ -5,8 +5,9 @@
  * 悬停面板与按钮同属一个容器，鼠标从按钮移到列表不会闪断。
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { Puzzle } from 'lucide-react'
+import { Puzzle, Settings2 } from 'lucide-react'
 import { enabledPlugins, pluginRevision, subscribePlugins, type PluginStatus } from '../../lib/plugins'
+import { saveTab } from '../settings/tabs'
 import { t } from '../../i18n'
 
 function usePlugins(): number {
@@ -51,7 +52,13 @@ function PluginRow({ plugin, onOpen }: { plugin: PluginStatus; onOpen: () => voi
   )
 }
 
-export function PluginButton({ onOpenPage }: { onOpenPage: (pluginId: string, pageId?: string) => void }) {
+export function PluginButton({
+  onOpenPage,
+  onOpenSettings,
+}: {
+  onOpenPage: (pluginId: string, pageId?: string) => void
+  onOpenSettings?: () => void
+}) {
   usePlugins()
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement | null>(null)
@@ -115,6 +122,28 @@ export function PluginButton({ onOpenPage }: { onOpenPage: (pluginId: string, pa
             <div className="px-2 py-3 text-center text-[11px] leading-relaxed text-ink-faint">
               {t('还没有启用的插件。到「设置 → 插件」打开插件目录，放入 uuid 目录后启用。')}
             </div>
+          )}
+          {onOpenSettings && (
+            <>
+              <div className="my-1 h-px bg-line/60" />
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false)
+                  saveTab('plugins')
+                  onOpenSettings()
+                  window.dispatchEvent(new CustomEvent('moji:switch-settings-tab', { detail: 'plugins' }))
+                }}
+                className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-[11.5px] text-ink-soft transition hover:bg-line/50 hover:text-ink"
+              >
+                <Settings2 size={13} className="shrink-0 text-seal" />
+                <span className="min-w-0 flex-1 truncate">{t('管理插件')}</span>
+                <span className="shrink-0 font-mono text-[9.5px] text-ink-faint">
+                  {t('设置 → 插件')}
+                </span>
+              </button>
+            </>
           )}
         </div>
       )}

@@ -6,7 +6,7 @@ const base: ChannelMessage = {
   id: 'g1',
   kind: 'group',
   direction: 'out',
-  from: { kind: 'role', id: 'dispatcher', name: '经理龟' },
+  from: { kind: 'role', id: 'dispatcher', name: '助理龟' },
   to: { kind: 'group', id: 'group', name: '群聊' },
   text: '@导师龟 讲一下',
   ts: 1,

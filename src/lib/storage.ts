@@ -134,7 +134,7 @@ export function storageRoot(): string | null {
 }
 
 /**
- * 将「相对数据根目录」的路径解析为宿主真实绝对路径（{root}/{rel}，例如 skills/、users/ 等）。
+ * 将「相对数据根目录」的路径解析为宿主真实绝对路径（{root}/{rel}，例如 users/ 等）。
  * rel 里带 `..` 的一律拒绝，保障安全防穿透。
  */
 export function storageAbsPath(rel: string): string | null {

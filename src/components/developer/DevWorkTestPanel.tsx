@@ -1,19 +1,18 @@
 /**
- * 开发者控制台右侧的「内嵌 work 状态」测试面板。
+ * 开发者控制台右侧的「work 状态」测试面板。
  *
- * 用纯内存 fixture 构造一条带 `[标题](work: id)` 的示例消息，交给正文同一套
- * `splitWorkRefs` 解析，再渲染 `WorkInline`——验证的是消息正文里的真实组件，
- * 不是另写一份预览样式的假组件。不会读取或写入用户数据。
+ * 用纯内存 fixture 构造样例，直接交给消息列表下方同一套 `WorkDock` 渲染——
+ * 验证的是真实组件，不是另写一份预览样式的假组件。不会读取或写入用户数据。
  *
- * 每次点「渲染测试」切换一个样例：运行中 → 已完成 → 出错，覆盖状态、耗时和
- * 第二行动态行；更新 fixture 时组件重新挂载，避免复用上一份状态。
+ * 每次点「渲染测试」切换一个样例：运行中 → 已完成 → 出错，覆盖状态、耗时、
+ * 第二行动态行与暂停 / 停止 / 启动按钮；更新 fixture 时组件重新挂载，避免复用上一份状态。
  */
 import { useMemo, useState } from 'react'
 import { FlaskConical, Play } from 'lucide-react'
 import type { WorkSession } from '../../agent/types'
-import { splitWorkRefs, type WorkInlineRun, type WorkInlineSource } from '../../lib/workInline'
+import { type WorkInlineRun, type WorkInlineSource } from '../../lib/workInline'
 import { t } from '../../i18n'
-import { WorkInline } from '../agent/panel/WorkInline'
+import { WorkDock } from '../agent/panel/WorkDock'
 
 type WorkCaseId = 'running' | 'done' | 'error'
 
@@ -47,7 +46,6 @@ function sessionOf(patch: Partial<WorkSession>): WorkSession {
 
 function buildCase(id: WorkCaseId): WorkCase {
   const now = Date.now()
-  const messageOf = (prefix: string): string => `${prefix}\n\n[${t('机器学习入门')}](work: ${WORK_NAME})`
 
   if (id === 'running') {
     const session = sessionOf({
@@ -78,7 +76,7 @@ function buildCase(id: WorkCaseId): WorkCase {
     ]
     return {
       id,
-      message: messageOf(t('下面这条 work 正在运行：')),
+      message: t('下面这条 work 正在运行：'),
       source: { sessions: [session], live },
     }
   }
@@ -100,7 +98,7 @@ function buildCase(id: WorkCaseId): WorkCase {
     })
     return {
       id,
-      message: messageOf(t('下面这条 work 已完成：')),
+      message: t('下面这条 work 已完成：'),
       source: { sessions: [session], live: [] },
     }
   }
@@ -114,7 +112,7 @@ function buildCase(id: WorkCaseId): WorkCase {
   })
   return {
     id,
-    message: messageOf(t('下面这条 work 执行出错：')),
+    message: t('下面这条 work 执行出错：'),
     source: { sessions: [session], live: [] },
   }
 }
@@ -133,7 +131,6 @@ export function DevWorkTestPanel() {
     // testSeq 只用于强制重建样例：同一个状态再次点开时也拿到新的 runningSince
     [caseId, testSeq],
   )
-  const segments = useMemo(() => (current ? splitWorkRefs(current.message) : []), [current])
 
   const runTest = (): void => {
     const nextIndex = caseId ? (CASE_ORDER.indexOf(caseId) + 1) % CASE_ORDER.length : 0
@@ -209,20 +206,16 @@ export function DevWorkTestPanel() {
               </div>
 
               <div className="space-y-1.5 text-[12px] leading-[1.65] text-[#c9d1d9]">
-                {segments.map((segment, i) =>
-                  segment.type === 'work' ? (
-                    <WorkInline
-                      key={`${testSeq}:${i}:${segment.workRef}`}
-                      title={segment.title}
-                      workRef={segment.workRef}
-                      source={current.source}
-                    />
-                  ) : segment.text.trim() ? (
-                    <div key={`${testSeq}:text:${i}`} className="whitespace-pre-wrap">
-                      {segment.text}
-                    </div>
-                  ) : null,
-                )}
+                <div className="whitespace-pre-wrap">{current.message}</div>
+                <WorkDock
+                  source={current.source}
+                  actions={{
+                    onPause: () => {},
+                    onStop: () => {},
+                    onStart: () => {},
+                    onDelete: () => {},
+                  }}
+                />
               </div>
             </div>
 

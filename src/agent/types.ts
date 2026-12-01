@@ -317,7 +317,7 @@ export interface ConversationMessage {
    *
    * 两者从前都塞进同一条分界条里，几条一起注入时那行字被挤得溢出（用户报的 bug）。
    * 这个字段就是那条分界线的判据：**只有 instruction 才画**。
-   * 老数据没有这个字段，由 messageKind 按 persona / docFormat / promptModule / skillsDigest
+   * 老数据没有这个字段，由 messageKind 按 persona / docFormat / promptModule
    * 这些既有标记反推（见 injectKindOf）。
    */
   inject?: InjectKind
@@ -348,17 +348,6 @@ export interface ConversationMessage {
    * 界面上带 mark 渲染成可展开的分界条（见 MessageBubble 的 ModuleDivider）。
    */
   promptModule?: string
-  /**
-   * 这是「可用专业技能库索引」那条隐藏指令的指纹（见 agent/skill/registry）。
-   * 动态按需注入，随技能增删实时重注入，避免修改系统提示词破坏前缀缓存。
-   */
-  skillsDigest?: string
-  /**
-   * 这是「可用外部 MCP 服务」那条隐藏指令的指纹（见 agent/mcp/announce）。
-   * 与 skillsDigest 同一套机制：服务启停 / 工具清单变化时重注入（hosted 会话不落盘，
-   * 重启后自然重注入——那一刻前缀缓存本来就是冷的）。
-   */
-  mcpDigest?: string
   /**
    * 这是「学习者画像」那一条隐藏信息（见 agent/userInfo）。
    * 首轮注入在人格与文档格式之后，提供客观学习者背景供因材施教。
@@ -566,7 +555,7 @@ export interface Conversation {
  * 一个 work 会话（role-work 的工作层）。它不是对外的角色：没有名字、没有人格，
  * 只接 role 的任务并把结果用 api.host.send 交回去。上下文独立，生命周期 = 所属 role 对话。
  */
-export type WorkStatus = 'idle' | 'running' | 'interrupted' | 'stopped' | 'error'
+export type WorkStatus = 'idle' | 'running' | 'paused' | 'interrupted' | 'stopped' | 'error'
 
 /** work.status 的过程轨迹：只记 execute 的标题（description），不存 body / args */
 export interface WorkExecuteTrace {

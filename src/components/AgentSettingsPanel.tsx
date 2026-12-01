@@ -3,9 +3,7 @@ import TabButton from './TabButton'
 import {
   BookOpen,
   Brain,
-  Cpu,
   FolderCheck,
-  GraduationCap,
   Radio,
   Sparkles,
   Terminal,
@@ -18,11 +16,8 @@ import {
   type AgentSettings,
 } from '../agent/settings'
 import { isDevUnlocked } from '../lib/devMode'
-import { getActiveSkills } from '../agent/skill/registry'
 import type { LearningGoal, MemoryStore } from '../learn/types'
 import type { MemoryInput, MemoryPatch } from '../learn/memory'
-import { SkillsTab } from './agent-settings/SkillsTab'
-import { McpTab } from './agent-settings/McpTab'
 import { ServeTab } from './agent-settings/ServeTab'
 import { ToolsTab } from './agent-settings/ToolsTab'
 import { PermissionsTab } from './agent-settings/PermissionsTab'
@@ -40,8 +35,7 @@ import { t } from '../i18n'
  * 分页：
  * - 「对话」：上下文压缩阈值与自动折叠策略。
  * - 「记忆」：导师跨对话记下的东西——工作记忆（目标级）与长期记忆（跨目标）(Memory)。
- * - 「技能」：专业思维模型、解题框架与认知规范 (Skills)。
- * - 「MCP 服务」：Model Context Protocol 开放工具与远端/本地上下文服务。
+ * - 「对外 MCP 服务」：把应用本身当 MCP server 暴露给外部 harness。
  * - 「工具」：沙箱与原生 API (进程监控、上下文健康度、API 目录)。
  * - 「权限」：真实文件系统访问白名单与安全沙箱边界授权。
  * - 「开发者」：三击标题解锁，底层调试口令与诊断开关。
@@ -72,15 +66,13 @@ interface Props {
   sectionSwitch?: ReactNode
 }
 
-type TabKey = 'chat' | 'memory' | 'skills' | 'mcp' | 'serve' | 'tools' | 'api-docs' | 'permissions' | 'dev'
+type TabKey = 'chat' | 'memory' | 'serve' | 'tools' | 'api-docs' | 'permissions' | 'dev'
 
 const TAB_KEY = 'moji:agent-settings:tab'
 
 const TABS: Array<{ key: TabKey; label: string; icon: typeof Sparkles }> = [
   { key: 'chat', label: '对话与压缩', icon: Sparkles },
   { key: 'memory', label: '记忆管理', icon: Brain },
-  { key: 'skills', label: '专业技能', icon: GraduationCap },
-  { key: 'mcp', label: 'MCP 服务', icon: Cpu },
   { key: 'serve', label: '对外 MCP 服务', icon: Radio },
   { key: 'tools', label: '工具与上下文', icon: Wrench },
   { key: 'api-docs', label: 'Execute API', icon: BookOpen },
@@ -99,8 +91,6 @@ const savedTab = (): TabKey => {
     if (
       v === 'chat' ||
       v === 'memory' ||
-      v === 'skills' ||
-      v === 'mcp' ||
       v === 'serve' ||
       v === 'tools' ||
       v === 'api-docs' ||
@@ -172,8 +162,6 @@ export default function AgentSettingsPanel({
   }, [])
 
   // 统计各模块的活跃徽标数
-  const activeSkillsCount = getActiveSkills(settings.skills).length
-  const activeMcpCount = (settings.mcp?.servers || []).filter((s) => s.enabled).length
   /** 记忆分页的徽标：每个 Agent 实体的长期与工作记忆 */
   const totalMemoryCount = Object.values(memory.personal ?? {}).reduce(
     (acc, p) =>
@@ -191,9 +179,7 @@ export default function AgentSettingsPanel({
         <div className="flex flex-col gap-1 pt-1">
           {tabs.map((tb) => {
             let badgeText: string | number | undefined
-            if (tb.key === 'skills' && activeSkillsCount > 0) badgeText = activeSkillsCount
-            else if (tb.key === 'mcp' && activeMcpCount > 0) badgeText = activeMcpCount
-            else if (tb.key === 'memory' && totalMemoryCount > 0) badgeText = totalMemoryCount
+            if (tb.key === 'memory' && totalMemoryCount > 0) badgeText = totalMemoryCount
             else if (tb.key === 'permissions' && allowedDirsCount > 0) badgeText = allowedDirsCount
 
             return (
@@ -249,21 +235,17 @@ export default function AgentSettingsPanel({
             <h2 className="text-[15px] font-bold text-ink-strong">
               {tab === 'dev'
                 ? t('开发者模式')
-                : tab === 'skills'
-                  ? t('专业技能扩展 (Skills)')
-                    : tab === 'mcp'
-                          ? t('Model Context Protocol (MCP)')
-                          : tab === 'serve'
-                            ? t('对外 MCP 服务')
-                            : tab === 'tools'
-                          ? t('工具与上下文管理')
-                          : tab === 'api-docs'
-                            ? t('Execute API 文档')
-                          : tab === 'permissions'
-                            ? t('权限设置与安全沙箱')
-                            : tab === 'memory'
-                              ? t('导师记忆管理 (Memory)')
-                              : t('对话与上下文设置')}
+                : tab === 'serve'
+                  ? t('对外 MCP 服务')
+                  : tab === 'tools'
+                    ? t('工具与上下文管理')
+                    : tab === 'api-docs'
+                      ? t('Execute API 文档')
+                      : tab === 'permissions'
+                        ? t('权限设置与安全沙箱')
+                        : tab === 'memory'
+                          ? t('导师记忆管理 (Memory)')
+                          : t('对话与上下文设置')}
             </h2>
           </div>
         </header>
@@ -282,16 +264,6 @@ export default function AgentSettingsPanel({
               onDelete={onMemoryDelete}
               onClearWork={onMemoryClearWork}
               onToast={onToast}
-            />
-          ) : tab === 'skills' ? (
-            <SkillsTab
-              settings={settings.skills}
-              onChange={(nextSkills) => onChange({ ...settings, skills: nextSkills })}
-            />
-          ) : tab === 'mcp' ? (
-            <McpTab
-              settings={settings.mcp}
-              onChange={(nextMcp) => onChange({ ...settings, mcp: nextMcp })}
             />
           ) : tab === 'serve' ? (
             <ServeTab settings={settings} onChange={onChange} />
@@ -390,8 +362,6 @@ function ChatTab({
               ...DEFAULT_AGENT_SETTINGS,
               dev: settings.dev,
               profiles: settings.profiles,
-              skills: settings.skills,
-              mcp: settings.mcp,
             })
           }
           className="rounded-xl border border-line bg-card px-3 py-1.5 text-[11.5px] text-ink-soft shadow-2xs transition hover:bg-line/60 hover:text-ink"

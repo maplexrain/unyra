@@ -140,6 +140,10 @@ interface Props {
   onStopWork?: (workId: string) => void
   /** 带终止声明：停 loop 后把声明发给 role 并激活它 */
   onStopWorkWithStatement?: (workId: string, statement: string) => void
+  /** 暂停某个 work 的当前轮，保留上下文与 task，可再启动 */
+  onPauseWork?: (workId: string) => void
+  /** 对暂停 / 停止 / 空闲的 work 重新下发继续指令 */
+  onStartWork?: (workId: string) => void
   /** 删除 work 会话（会先停 loop，再移除上下文） */
   onDeleteWork?: (workId: string) => void
   /** 点击文件附件时在标签页打开 */
@@ -182,6 +186,8 @@ export default function AgentPanel({
   work,
   viewWorkId = null,
   onStopWork,
+  onPauseWork,
+  onStartWork,
   onStopWorkWithStatement,
   onDeleteWork,
   active = true,
@@ -627,6 +633,12 @@ export default function AgentPanel({
                   onAskHover={onAskHoverById}
                   onOpenFile={onOpenFile}
                   work={work}
+                  workActions={{
+                    ...(onPauseWork ? { onPause: onPauseWork } : {}),
+                    ...(onStopWork ? { onStop: onStopWork } : {}),
+                    ...(onStartWork ? { onStart: onStartWork } : {}),
+                    ...(onDeleteWork ? { onDelete: onDeleteWork } : {}),
+                  }}
                 />
               ) : (
                 messageList

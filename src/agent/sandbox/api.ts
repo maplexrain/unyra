@@ -1,7 +1,7 @@
 /**
  * 这个文件负责什么：**沙箱里能调到的全部 api 的门面**。buildApi 把 SandboxOptions 上的宿主能力
  * 装配成一份 api：各能力组的实现按组拆在同目录 api/*.ts（learn / web / browser / host /
- * see / ui / res / delegate / files / process / skill / project），这里只做三件事——
+ * see / ui / res / delegate / files / process / project），这里只做三件事——
  * 1) 建临时变量仓库 tmp 并注册 tmp.*（tmp 实例随 buildApi 返回，注册留在这里）；
  * 2) 按拆分前的顺序调用各组的 install*（调用顺序即注册顺序）；
  * 3) 收尾的节点宇宙：registerV4NodeApi（**扁平值通道**：回执是纯 JSON，不包对象门面）
@@ -27,7 +27,6 @@ import { installDelegate } from './api/delegate'
 import { installRoleWork } from './api/roleWork'
 import { installFiles } from './api/files'
 import { installProcess } from './api/process'
-import { installSkill } from './api/skill'
 import { installProject } from './api/project'
 import { installClassroom } from './api/classroom'
 import { installDesign } from './api/design'
@@ -83,13 +82,13 @@ export function buildApi(opts: SandboxOptions, log: SandboxCall[] = []): BuiltAp
   installAgent(api, opts, log)
   installAgentAdmin(api, opts, log)
 
-  // 学习编排域：exam / memory / schedule / method / wf / code / workspace / compact / chip / delivery
+  // 学习编排域：exam / memory / schedule / method / wf / code / workspace / compact / delivery
   installLearn(api, opts, log)
   // 网络域：fetch / web.fetch / web.search（批量 ≤5 + maxChars 的敏感口径在 api/web.ts）
   installWeb(api, opts, log)
   // 智能体后台浏览器域：browser.*
   installBrowser(api, opts, log)
-  // 宿主交互域：mcp / userInfo / wait / ask / tiktok
+  // 宿主交互域：userInfo / wait / ask / tiktok
   installHost(api, opts, log)
   // 视觉输入域：see
   installSee(api, opts, log)
@@ -109,8 +108,6 @@ export function buildApi(opts: SandboxOptions, log: SandboxCall[] = []): BuiltAp
 
   // 受控进程域：process.*（不走 opts，直接问原生桥）
   installProcess(api, log)
-  // 技能域：skill.*
-  installSkill(api, opts, log)
   // 课堂域：schema / verbs / components / animations / register* / check
   installClassroom(api, opts, log)
   // 文档设计域：component.list / component.get / component.register / component.update / component.delete
@@ -123,7 +120,7 @@ export function buildApi(opts: SandboxOptions, log: SandboxCall[] = []): BuiltAp
    */
   registerV4NodeApi(api, opts.nodes, log)
 
-  // 项目与视频节点域：project.* / video.*
+  // 项目节点域：project.*
   installProject(api, opts, log)
 
   // 根 help：顶层函数与各组的总览。真沙箱由 sandboxRuntime 再挂一次（同步、不花宿主往返）

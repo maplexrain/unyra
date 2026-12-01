@@ -373,8 +373,8 @@ describe('AgentRosterSidebar 交互渲染（竖栏 / 顶部栏 / 嵌套子对话
 
     const tabs = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
     expect(tabs).toHaveLength(7)
-    // 经理龟不再默认置顶，排序按最近时间走，所以只断言七位都在、不再断言固定位次
-    for (const name of ['经理龟', '导师龟', '做题龟', '设计龟', '调研龟', '维修龟', '女娲龟']) {
+    // 助理龟不再默认置顶，排序按最近时间走，所以只断言七位都在、不再断言固定位次
+    for (const name of ['助理龟', '导师龟', '做题龟', '设计龟', '调研龟', '维修龟', '女娲龟']) {
       expect(tabs.some((tab) => tab.textContent?.includes(name))).toBe(true)
     }
     expect(host.textContent).not.toContain('聊天龟')
@@ -383,7 +383,7 @@ describe('AgentRosterSidebar 交互渲染（竖栏 / 顶部栏 / 嵌套子对话
     expect(tutorTab.getAttribute('aria-selected')).toBe('true')
 
     act(() => {
-      tabs.find((tab) => tab.textContent?.includes('经理龟'))!.click()
+      tabs.find((tab) => tab.textContent?.includes('助理龟'))!.click()
     })
     expect(onSelectMode).toHaveBeenCalledWith('dispatcher')
 
@@ -485,7 +485,7 @@ describe('AgentRosterSidebar 交互渲染（竖栏 / 顶部栏 / 嵌套子对话
 
     const tabs = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
     expect(tabs).toHaveLength(7)
-    const dispatcherTab = tabs.find((tab) => tab.textContent?.includes('经理龟'))!
+    const dispatcherTab = tabs.find((tab) => tab.textContent?.includes('助理龟'))!
     const tutorTab = tabs.find((tab) => tab.textContent?.includes('导师龟'))!
     expect(dispatcherTab.getAttribute('aria-selected')).toBe('true')
     expect(tutorTab.getAttribute('aria-selected')).toBe('false')
@@ -1142,7 +1142,7 @@ describe('AgentSlot 对话历史切换回归', () => {
     goalConvByGoal.clear()
   })
 
-  it('点导师：当前停在声部会话（经理龟）时，必须打开导师自己的会话而不是留在声部会话上', () => {
+  it('点导师：当前停在声部会话（助理龟）时，必须打开导师自己的会话而不是留在声部会话上', () => {
     const tutorConv = makeConv({
       id: 't1',
       goalId: 'g1',
@@ -1167,15 +1167,15 @@ describe('AgentSlot 对话历史切换回归', () => {
       goalId: 'g1',
       voice: 'dispatcher',
       title: '调度讨论',
-      messages: [{ id: 'md', role: 'user', parts: [{ type: 'text', text: '经理龟的对话内容' }], ts: 2000 }],
+      messages: [{ id: 'md', role: 'user', parts: [{ type: 'text', text: '助理龟的对话内容' }], ts: 2000 }],
       channels: [
         {
           id: 'chd',
           kind: 'user',
           direction: 'in',
           from: { kind: 'user', id: 'user', name: '用户' },
-          to: { kind: 'role', id: 'dispatcher', name: '经理龟' },
-          text: '经理龟的对话内容',
+          to: { kind: 'role', id: 'dispatcher', name: '助理龟' },
+          text: '助理龟的对话内容',
           ts: 2000,
         },
       ] as Conversation['channels'],
@@ -1205,7 +1205,7 @@ describe('AgentSlot 对话历史切换回归', () => {
       resources: {},
       activeGoalId: 'g1',
       activeNodeId: 'n1',
-      // 用户此刻正停在经理龟的会话上
+      // 用户此刻正停在助理龟的会话上
       activeConversationId: 'd1',
       agentTabs: [{ kind: 'goal', goalId: 'g1', conversationId: 'd1' }],
       agentActiveTab: 'ga:g1:d1',
@@ -1313,7 +1313,7 @@ describe('AgentSlot 对话历史切换回归', () => {
 
     // 打开的必须是导师自己的会话
     expect(visiblePaneText()).toContain('导师的对话内容')
-    expect(visiblePaneText()).not.toContain('经理龟的对话内容')
+    expect(visiblePaneText()).not.toContain('助理龟的对话内容')
 
     act(() => {
       root.unmount()

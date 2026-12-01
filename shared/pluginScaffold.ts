@@ -7,6 +7,7 @@
  * 模板刻意拆成 main.tsx + src/settings.tsx + src/store.ts：新插件从第一天起
  * 就是多文件结构，作者不用先学「怎么拆」再改。
  */
+import { PLUGIN_BUILD_SCRIPT } from './pluginBuildScript'
 
 /** 宿主 `unyra` 模块的完整类型声明，写到插件根目录的 unyra.d.ts。 */
 export const UNYRA_DTS = `/**
@@ -15,7 +16,7 @@ export const UNYRA_DTS = `/**
  * 这个文件只声明应用注入的模块；插件自己的模块照常 import './xxx'。
  */
 declare module 'unyra' {
-  import type { ComponentType } from 'react'
+  import type { ComponentType, CSSProperties, RefAttributes } from 'react'
 
   export interface PluginManifest {
     name?: string
@@ -154,6 +155,35 @@ declare module 'unyra' {
     | { ok: true; status: number; finalUrl: string; body: string }
     | { ok: false; error: string }
 
+  /** unyra.WebView 读到的 Cookie；来自该插件自己的 persist:plugin-uuid 分区。 */
+  export interface PluginWebViewCookie {
+    name: string
+    value: string
+    domain: string
+    path: string
+    secure: boolean
+    httpOnly: boolean
+    session: boolean
+    expirationDate?: number
+    sameSite?: string
+  }
+
+  export interface PluginWebViewHandle {
+    /** 跳到指定 http(s) 地址；非法地址会抛错 */
+    navigate(url: string): void
+    /** 读当前 webview 分区、指定 URL 的 Cookie；不传 URL 则读全部分区 Cookie */
+    getCookies(url?: string): Promise<PluginWebViewCookie[]>
+  }
+
+  export interface PluginWebViewProps {
+    src?: string
+    title?: string
+    className?: string
+    style?: CSSProperties
+  }
+
+  export type PluginWebViewComponent = ComponentType<PluginWebViewProps & RefAttributes<PluginWebViewHandle>>
+
   export interface UnyraApi {
     readonly manifest: Readonly<PluginManifest>
     readonly fields: Readonly<Record<string, string | number | boolean>>
@@ -163,6 +193,8 @@ declare module 'unyra' {
     readonly data: PluginDataStore
     /** 应用主题令牌：值是 var(--color-*) 引用，跟主题切换实时生效 */
     readonly theme: PluginTheme
+    /** 插件专属网页：分区固定为 persist:plugin-{插件 uuid}，只提供跳转与读 Cookie */
+    readonly WebView: PluginWebViewComponent
     asset(path: string): string
     fetch(url: string, opts?: { headers?: Record<string, string> }): Promise<PluginFetchResult>
     log(...args: unknown[]): void
@@ -175,6 +207,7 @@ declare module 'unyra' {
   export const storage: PluginStorage
   export const data: PluginDataStore
   export const theme: PluginTheme
+  export const WebView: PluginWebViewComponent
   export function asset(path: string): string
   export function fetch(url: string, opts?: { headers?: Record<string, string> }): Promise<PluginFetchResult>
   export function log(...args: unknown[]): void
@@ -355,17 +388,30 @@ const README_MD = `# 插件骨架
 - \`main.tsx\`：入口，只做注册
 - \`src/\`：自己的模块，可以继续拆任意层级
 - \`unyra.d.ts\`：宿主 \`unyra\` 模块的类型声明
-- \`tsconfig.json\` / \`package.json\`：只给编辑器 / tsc 用；先在插件目录执行 \`npm install\`
+- \`package.json\` / \`tsconfig.json\`：开发依赖与类型检查；先在插件目录执行 \`npm install\`
+- \`scripts/build.mjs\`：插件自带的 production 构建脚本，\`npm run build\` 调用
 - \`assets/\`：静态资源，用 \`unyra.asset('logo.png')\` 取地址
 - \`data.jsonl\`：插件数据，用 \`unyra.storage\` 读写
 - \`cover.*\`：设置页与顶栏里的封面
 
 改完源码后在设置页点该插件的「重新加载」，不用重启应用。
 
+## 生产构建
+
+\`\`\`bash
+npm install
+npm run build
+\`\`\`
+
+产物是 \`dist/<name>-<version>.uxt\`：里面是合并后的 \`main.js\`、
+\`assets/\`、\`cover.*\` 和写入了 \`main: "main.js"\` 的 \`manifest.json\`。
+构建脚本用插件自己的 \`node_modules\`，不依赖应用仓库路径。把 \`.uxt\` 拖进
+应用的「设置 → 插件」页即可安装。
+
 > \`tsconfig.json\` 里的 \`include\` 必须把 \`unyra.d.ts\` 包进去，否则 IDE 的
-> TypeScript 程序根本不会加载这份环境声明。\`package.json\` 只用于安装
-> \`@types/react\` 和 \`typescript\`——运行时 React 与 \`unyra\` 都由宿主注入，
-> 应用不会读取插件自己的 \`package.json\`，也不会加载 \`node_modules\`。
+> TypeScript 程序根本不会加载这份环境声明。\`package.json\` 只用于安装开发
+> 依赖和提供构建命令——运行时 React 与 \`unyra\` 都由宿主注入，应用不会加载
+> 插件自己的 \`node_modules\`。
 `
 
 const TSCONFIG_JSON = `{
@@ -392,12 +438,14 @@ const PACKAGE_JSON = `{
   "name": "unyra-plugin",
   "private": true,
   "version": "0.1.0",
-  "description": "仅用于编辑器类型检查；运行时 React 与 unyra 由宿主注入。",
+  "description": "开发依赖与构建脚本；运行时 React 与 unyra 由宿主注入。",
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build": "node scripts/build.mjs"
   },
   "devDependencies": {
     "@types/react": "^19.3.0",
+    "esbuild": "^0.28.2",
     "typescript": "^5.6.0"
   }
 }
@@ -441,6 +489,7 @@ export function scaffoldPluginFiles(name: string): ScaffoldFile[] {
     { path: 'unyra.d.ts', content: UNYRA_DTS },
     { path: 'tsconfig.json', content: TSCONFIG_JSON },
     { path: 'package.json', content: PACKAGE_JSON },
+    { path: 'scripts/build.mjs', content: PLUGIN_BUILD_SCRIPT },
     { path: 'README.md', content: README_MD },
     { path: 'cover.svg', content: COVER_SVG },
     { path: 'data.jsonl', content: '' },

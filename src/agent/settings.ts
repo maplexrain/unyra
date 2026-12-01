@@ -15,8 +15,7 @@ import { migrateTutorStrategies, normalizeAgentStrategies } from './strategy'
  * 同一份文件、同一个生命周期，分开的只是模块。
  */
 
-import { DEFAULT_SKILL_SETTINGS, type SkillSettings } from './skill/types'
-import { DEFAULT_MCP_SETTINGS, DEFAULT_MCP_SERVE_SETTINGS, type McpServeSettings, type McpServerConfig, type McpSettings } from './mcp/types'
+import { DEFAULT_MCP_SERVE_SETTINGS, type McpServeSettings } from './mcp/types'
 import { REASONING_EFFORTS, type ReasoningEffort } from '../ai/types'
 import { AGENT_VOICES, type AgentProfile } from './agentProfile'
 import { DEFAULT_PROMPT_FILE_SETTINGS, normalizePromptFileSettings, type PromptFileSettings } from './promptFiles'
@@ -43,16 +42,6 @@ export interface AgentSettings {
    * 全部默认关闭：它们是调试工具，不是功能。
    */
   dev: AgentDevSettings
-  /**
-   * 专长技能 (Skill) 配置：
-   * 扩展导师的思维模式、认知框架与特定领域行动指南。
-   */
-  skills?: SkillSettings
-  /**
-   * Model Context Protocol (MCP) 基础设施配置：
-   * 支持通过标准协议挂载外部工具与上下文服务。
-   */
-  mcp?: McpSettings
   /**
    * 对外 MCP 服务（应用本身当 MCP server）：外部 harness 经命名管道连进来当外设智能体。
    * 见 electron/mcp/serve 与设置里的「对外 MCP 服务」分页。
@@ -97,8 +86,6 @@ export const DEFAULT_AGENT_SETTINGS: AgentSettings = {
   compact: { auto: true, threshold: 0.7 },
   promptFiles: DEFAULT_PROMPT_FILE_SETTINGS,
   dev: { contextDebugger: false },
-  skills: DEFAULT_SKILL_SETTINGS,
-  mcp: DEFAULT_MCP_SETTINGS,
   mcpServe: DEFAULT_MCP_SERVE_SETTINGS,
   permissions: {
     allowedDirs: [],
@@ -109,37 +96,6 @@ export const DEFAULT_AGENT_SETTINGS: AgentSettings = {
 const clamp = (v: unknown, lo: number, hi: number, fallback: number): number => {
   const n = typeof v === 'number' && Number.isFinite(v) ? v : fallback
   return Math.min(hi, Math.max(lo, n))
-}
-
-/**
- * 老预设的修复迁移（幂等）：内置预设一度指向**不存在的 npm 包**或死路径——
- * `@modelcontextprotocol/server-fetch` / `server-sqlite` 在 npm 上都是 404，
- * filesystem 的 `./workspace` 在数据根下也不存在。配过那些预设的服务存下来的
- * 就是这些死参数，只换预设定义救不了它们。这里按**包名精确匹配**替换：
- * 用户自己改过的参数（别的包、别的路径）一律不碰。
- */
-function migrateMcpServers(servers: McpServerConfig[]): McpServerConfig[] {
-  let touched = false
-  const next = servers.map((s) => {
-    if (!s || typeof s !== 'object') return s
-    const args = Array.isArray(s.args) ? s.args.map(String) : []
-    if (s.transport !== 'stdio' || !args.length) return s
-    if (args.includes('@modelcontextprotocol/server-fetch')) {
-      touched = true
-      return { ...s, args: args.map((a) => (a === '@modelcontextprotocol/server-fetch' ? '@tokenizin/mcp-npx-fetch' : a)) }
-    }
-    if (args.includes('@modelcontextprotocol/server-sqlite')) {
-      // 旧包不存在，且新包形态完全不同（--db-path 取消，数据库路径按调用传）
-      touched = true
-      return { ...s, args: ['-y', 'mcp-sqlite-server'] }
-    }
-    if (args.includes('@modelcontextprotocol/server-filesystem') && args.includes('./workspace')) {
-      touched = true
-      return { ...s, args: args.map((a) => (a === './workspace' ? '.' : a)) }
-    }
-    return s
-  })
-  return touched ? next : servers
 }
 
 /**
@@ -157,8 +113,6 @@ export function normalizeAgentSettings(raw: unknown): AgentSettings {
   }
   const compact = (src.compact && typeof src.compact === 'object' ? src.compact : {}) as Partial<CompactSettings>
   const dev = (src.dev && typeof src.dev === 'object' ? src.dev : {}) as Partial<AgentDevSettings>
-  const skills = (src.skills && typeof src.skills === 'object' ? src.skills : {}) as Partial<SkillSettings>
-  const mcp = (src.mcp && typeof src.mcp === 'object' ? src.mcp : {}) as Partial<McpSettings>
   const mcpServe = (src.mcpServe && typeof src.mcpServe === 'object' ? src.mcpServe : {}) as Partial<McpServeSettings>
   const permissions = (src.permissions && typeof src.permissions === 'object' ? src.permissions : {}) as Partial<AgentPermissionsSettings>
   const customPersonas = Array.isArray(legacy.customPersonas)
@@ -273,14 +227,6 @@ export function normalizeAgentSettings(raw: unknown): AgentSettings {
     dev: {
       contextDebugger:
         typeof dev.contextDebugger === 'boolean' ? dev.contextDebugger : DEFAULT_AGENT_SETTINGS.dev.contextDebugger,
-    },
-    skills: {
-      enabled: typeof skills.enabled === 'boolean' ? skills.enabled : DEFAULT_SKILL_SETTINGS.enabled,
-      skills: Array.isArray(skills.skills) ? skills.skills : DEFAULT_SKILL_SETTINGS.skills,
-    },
-    mcp: {
-      enabled: typeof mcp.enabled === 'boolean' ? mcp.enabled : DEFAULT_MCP_SETTINGS.enabled,
-      servers: Array.isArray(mcp.servers) ? migrateMcpServers(mcp.servers) : DEFAULT_MCP_SETTINGS.servers,
     },
     mcpServe: {
       enabled: typeof mcpServe.enabled === 'boolean' ? mcpServe.enabled : DEFAULT_MCP_SERVE_SETTINGS.enabled,
