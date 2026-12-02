@@ -91,7 +91,7 @@ export async function toolTests() {
 
 export async function apiNameTests() {
   const calls: Record<string, string> = {
-    // 顶层路径名册：无参，回 public prefix + items（宿主每轮现填上下文）
+    // 顶层路径名册：无参，回一整段文本（prefix + 缩进树；宿主每轮现填上下文）
     pathlist: '',
     // 节点通道：V4 扁平八条（读 / 建 / 改 / 连 / 断 / 删 / 查字段 / 自查）
     // 行为用例见 toolTests 的「节点通道」与「节点宇宙」两节；这里只问「名字真的注册了吗」

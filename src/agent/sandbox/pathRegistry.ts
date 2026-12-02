@@ -6,8 +6,8 @@
  * 每个 resolver 只从 `PathListContext` 里取料——上下文由宿主每轮现填（用户根、当前目标 id、
  * 当前 agent id），名册这边不 import 任何 store，保持纯计算。
  *
- * 返回结构为了省 token 做了前缀折叠：所有绝对路径的公共前缀只写一次（`prefix`），
- * items 里的 `path` 是相对该前缀的余段（可能为空串），`prefix + '/' + path` 才是绝对路径。
+ * 返回值是**一整段文本**（不是结构化数组）：首行写一次公共前缀，其余一行一条，
+ * 缩进即父子目录，子行只写父行之后的余段——比 JSON 数组省一大截 token，模型拿到即用。
  */
 
 import { agentDirOf, agentSkillsDirOf } from '../agentPaths'
@@ -32,17 +32,10 @@ export interface PathEntry {
   at: PathResolver
 }
 
-export interface PathListItem {
+/** 一条待渲染的路径：名称 + 相对公共前缀的段序列 */
+interface PathRow {
   name: string
-  /** 相对 `prefix` 的余段；空串表示就是 prefix 本身 */
-  path: string
-}
-
-export interface PathListResult {
-  ok: boolean
-  prefix?: string
-  items?: PathListItem[]
-  error?: string
+  segs: string[]
 }
 
 const entries: PathEntry[] = []
@@ -78,25 +71,33 @@ export function registeredPaths(): Array<{ name: string; at: PathResolver }> {
   return entries.map((e) => ({ name: e.name, at: e.at }))
 }
 
-/** 把所有绝对路径折成「一个公共前缀 + 一堆余段」。没有任何可用项时 prefix 为空串。 */
-function compress(abs: Array<{ name: string; at: string }>): PathListResult {
-  if (!abs.length) return { ok: false, error: '当前还没有可用的应用路径（宿主没填上下文）' }
-  const split = abs.map((x) => ({ name: x.name, segs: x.at.replace(/\\/g, '/').split('/').filter(Boolean) }))
-  const first = split[0].segs
-  let common = first.length
-  for (const item of split.slice(1)) {
-    let n = 0
-    while (n < common && n < item.segs.length && item.segs[n] === first[n]) n += 1
-    common = n
+/** 段序列的字典序：严格祖先一定排在子孙前面，且同一子树连续——栈式缩进才有意义 */
+function compareSegs(a: string[], b: string[]): number {
+  const n = Math.min(a.length, b.length)
+  for (let i = 0; i < n; i += 1) {
+    if (a[i] !== b[i]) return a[i] < b[i] ? -1 : 1
   }
-  // 盘符段（`C:`）也算法一段；全同前缀整条都吃掉也合理——那样余段就是空串
-  const prefix = first.slice(0, common).join('/')
-  const items = split.map((x) => ({ name: x.name, path: x.segs.slice(common).join('/') }))
-  return { ok: true, prefix, items }
+  return a.length - b.length
 }
 
-/** 现算整份清单：逐个调 resolver（这一步才是「动态」发生的地方），再折前缀。 */
-export function pathListOf(ctx: PathListContext): PathListResult {
+/** 缩进一级两个空格：够看清层级，又不会被空格本身吃掉 token */
+const INDENT = '  '
+
+/** `parent` 是不是 `child` 的严格祖先段序列（子行才谈得上「挂在父行下面」） */
+function isStrictPrefix(parent: string[], child: string[]): boolean {
+  if (parent.length === 0 || parent.length >= child.length) return false
+  for (let i = 0; i < parent.length; i += 1) if (parent[i] !== child[i]) return false
+  return true
+}
+
+/**
+ * 把名册算成**一整段文本**：一行一条，缩进即父子目录。
+ *
+ * 两级省 token：公共前缀只在首行写一次（`prefix: ...`）；子行只写「父行之后的余段」，
+ * 不重复父行已经交代过的段。所以 `goal` 那一行只写目标 id，`workspace` 只写 `workspaces`。
+ * 不做结构化数组，模型拿到就能直接当路径用。
+ */
+export function pathListOf(ctx: PathListContext): string {
   const abs: Array<{ name: string; at: string }> = []
   for (const e of entries) {
     let raw: string | null = null
@@ -108,7 +109,34 @@ export function pathListOf(ctx: PathListContext): PathListResult {
     const v = (raw ?? '').trim()
     if (v) abs.push({ name: e.name, at: v })
   }
-  return compress(abs)
+  if (!abs.length) return 'error: 当前还没有可用的应用路径（宿主没填上下文）'
+
+  const split = abs.map((x) => ({ name: x.name, segs: x.at.replace(/\\/g, '/').split('/').filter(Boolean) }))
+  // 公共前缀：逐条收敛到共同段序列（盘符 `C:` 也是段，全同就整条吃掉）
+  const first = split[0].segs
+  let common = first.length
+  for (const item of split.slice(1)) {
+    let n = 0
+    while (n < common && n < item.segs.length && item.segs[n] === first[n]) n += 1
+    common = n
+  }
+  const prefix = first.slice(0, common).join('/')
+
+  // 排序决定「谁挂在谁下面」：按段字典序（祖先必在子孙前，子树连续），栈式缩进才对得上
+  const rows: PathRow[] = split.map((x) => ({ name: x.name, segs: x.segs.slice(common) })).sort((a, b) => compareSegs(a.segs, b.segs))
+
+  const lines: string[] = [`prefix: ${prefix}`]
+  // 栈里只压**真祖先**行：余段为空的那条（就是 prefix 本身）不压栈，免得全体白缩一级
+  const stack: PathRow[] = []
+  for (const row of rows) {
+    while (stack.length && !isStrictPrefix(stack[stack.length - 1].segs, row.segs)) stack.pop()
+    const parent = stack.length ? stack[stack.length - 1] : null
+    const tail = parent ? row.segs.slice(parent.segs.length) : row.segs
+    const indent = INDENT.repeat(stack.length)
+    lines.push(`${indent}${row.name}: ${tail.length ? tail.join('/') : '.'}`)
+    if (row.segs.length) stack.push(row)
+  }
+  return lines.join('\n')
 }
 
 /* ---------- 内置名册：应用固有路径，全部惰性 ---------- */

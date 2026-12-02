@@ -110,15 +110,21 @@ export const API_GROUPS: ApiGroupDoc[] = [
       a(
         'pathlist',
         'pathlist()',
-        '拿一份应用相关路径清单（绝对路径，公共前缀只写一次）',
+        '拿一份应用相关路径清单（一整段文本，缩进即父子目录）',
         '注册在册的那几处：用户目录、数据根、每个目标的目录、当前目标、当前 agent、agent 的 skills 目录、当前目标的 workspace。' +
-          '返回 { ok, prefix, items: [{ name, path }] }：所有绝对路径的公共前缀只出现一次（prefix），每条的 path 是**相对 prefix 的余段**（可能为空串），拼 prefix + "/" + path 就是绝对路径——一份清单只花几十个 token。' +
+          '返回的是**纯文本**：首行 `prefix: ...` 是公共前缀，其余一行一条 `名称: 余段`，缩进（两空格一级）表示父子目录，子行只写父行之后的余段。' +
+          '拼绝对路径 = prefix + "/" + 该行及其所有祖先行的余段依次相接；余段是 `.` 表示就是 prefix 本身——一份清单只花几十个 token。' +
           '值永远现算：切目标、换会话、换 agent 之后下一次调就是新的。拿到路径就能直接喂 files.* / process.*。',
-        `const p = await api.pathlist()
-// { ok: true, prefix: 'C:/Users/me/AppData/Roaming/unyra/users/u1',
-//   items: [{ name: 'root', path: '' }, { name: 'goal', path: 'goals/g1' }, { name: 'agent', path: 'agents/tutor' }, ...] }
-const abs = (it) => p.prefix + (it.path ? '/' + it.path : '')`,
-        { trap: 'items.path 是相对 prefix 的余段（可能是空串）；要绝对路径必须自己拼 prefix' },
+        `const tree = await api.pathlist()
+// prefix: C:/Users/me/AppData/Roaming/unyra/users/u1
+// root: .
+// user: users/u1
+//   goals: goals
+//     goal: g1
+//       workspace: workspaces
+// agent: agents/tutor
+//   skills: skills`,
+        { trap: '首行是 prefix，其余行是相对父行（不是相对 prefix）的余段；`.` 表示 prefix 本身' },
       ),
       a('wait', 'wait(ms | { seconds })', '等一段时间再继续', '等异步结果、等页面加载、等用户操作时用；上限 120 秒。纯计算不要用它拖时间。', 'await api.wait(800)'),
       a(
