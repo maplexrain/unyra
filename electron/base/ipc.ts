@@ -28,7 +28,6 @@ import {
   onProcessOutput,
   onProcessExit,
 } from './process'
-import { syncAllowedDirs } from './permissions'
 import { projectFsRun } from './projectFiles'
 import type {
   BaseProcessCreateOpts,
@@ -45,11 +44,6 @@ function broadcastFileChanged(filePath: string, action: 'write' | 'edit' | 'dele
 }
 
 export function registerBaseIpc(): void {
-  // 权限白名单同步
-  ipcMain.handle('base:permissions:sync', (_e, dirs: unknown) => {
-    syncAllowedDirs(Array.isArray(dirs) ? dirs.map(String) : [])
-    return { ok: true }
-  })
 
   // base.files.* 通道
   ipcMain.handle('base:files:read', (_e, p: unknown, opts: unknown) =>

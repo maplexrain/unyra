@@ -1,10 +1,9 @@
 import { useState, type ReactNode } from 'react'
 import TabButton from './TabButton'
-import { BookOpen, Brain, FolderCheck } from 'lucide-react'
+import { BookOpen, Brain } from 'lucide-react'
 import type { AgentSettings } from '../agent/settings'
 import type { LearningGoal, MemoryStore } from '../learn/types'
 import type { MemoryInput, MemoryPatch } from '../learn/memory'
-import { PermissionsTab } from './agent-settings/PermissionsTab'
 import { MemoryTab } from './agent-settings/MemoryTab'
 import { ApiDocsTab } from './agent-settings/ApiDocsTab'
 import { t } from '../i18n'
@@ -45,28 +44,26 @@ interface Props {
   sectionSwitch?: ReactNode
 }
 
-type TabKey = 'memory' | 'api-docs' | 'permissions'
+type TabKey = 'memory' | 'api-docs'
 
 const TAB_KEY = 'moji:agent-settings:tab'
 
 const TABS: Array<{ key: TabKey; label: string; icon: typeof Brain }> = [
   { key: 'memory', label: '记忆管理', icon: Brain },
   { key: 'api-docs', label: 'Execute API', icon: BookOpen },
-  { key: 'permissions', label: '权限设置', icon: FolderCheck },
 ]
 
 /** 每一页抬头那句话（正文各自在里面再写细的） */
 const TITLE: Record<TabKey, string> = {
   memory: '导师记忆管理 (Memory)',
   'api-docs': 'Execute API 文档',
-  permissions: '权限设置与安全沙箱',
 }
 
 const savedTab = (): TabKey => {
   try {
     const v = localStorage.getItem(TAB_KEY)
     // 老版本存下来的是已删掉的分页（chat / serve / tools / dev）：不认识就回落到记忆
-    if (v === 'memory' || v === 'api-docs' || v === 'permissions') return v
+    if (v === 'memory' || v === 'api-docs') return v
   } catch {
     // localStorage 不可用时回落到第一页
   }
@@ -82,10 +79,8 @@ const rememberTab = (key: TabKey): void => {
 }
 
 export default function AgentSettingsPanel({
-  settings,
   hasKey,
   model,
-  onChange,
   goals = [],
   memory = { personal: {} },
   activeGoalId = null,
@@ -109,7 +104,6 @@ export default function AgentSettingsPanel({
       acc + (p.long?.length ?? 0) + Object.values(p.work ?? {}).reduce((n, items) => n + items.length, 0),
     0,
   )
-  const allowedDirsCount = (settings.permissions?.allowedDirs || []).length
 
   return (
     <div className="settings-flat flex h-full min-h-0 w-full min-w-0 bg-paper">
@@ -121,7 +115,6 @@ export default function AgentSettingsPanel({
           {TABS.map((tb) => {
             let badgeText: string | number | undefined
             if (tb.key === 'memory' && totalMemoryCount > 0) badgeText = totalMemoryCount
-            else if (tb.key === 'permissions' && allowedDirsCount > 0) badgeText = allowedDirsCount
 
             return (
               <TabButton
@@ -192,9 +185,7 @@ export default function AgentSettingsPanel({
             />
           ) : tab === 'api-docs' ? (
             <ApiDocsTab />
-          ) : (
-            <PermissionsTab settings={settings} onChange={onChange} />
-          )}
+          ) : null}
         </div>
       </div>
     </div>

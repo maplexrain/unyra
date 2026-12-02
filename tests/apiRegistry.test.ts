@@ -55,7 +55,7 @@ describe('注册表形状', () => {
     for (const name of [
       'node.list', 'node.get', 'node.create', 'node.update', 'node.delete', 'node.link', 'node.unlink', 'node.help',
       'exam.read', 'exam.grade', 'exam.explain',
-      'workspace.write',
+      'files.write',
       'userInfo.get', 'tmp.set',
       'workflow.list', 'workflow.get',
       'task.create', 'task.list', 'task.add', 'task.delete', 'task.update', 'task.submit',

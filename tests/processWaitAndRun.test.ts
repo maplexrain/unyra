@@ -6,14 +6,12 @@ import {
   baseProcessStart,
   baseProcessWait,
 } from '../electron/base/process'
-import { syncAllowedDirs } from '../electron/base/permissions'
 import os from 'node:os'
 import path from 'node:path'
 import fs from 'node:fs'
 
 describe('受控进程事件驱动等待与一键运行 (process.wait & process.run)', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'proc-wait-test-'))
-  syncAllowedDirs([tmpDir])
 
   describe('1. baseProcessWait 事件驱动等待', () => {
     it('当进程正常退出时，立即精确唤醒并返回完整的 stdout 与 exitCode，而非睡眠盲等', async () => {

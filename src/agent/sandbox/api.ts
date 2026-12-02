@@ -1,7 +1,7 @@
 /**
  * 这个文件负责什么：**沙箱里能调到的全部 api 的门面**。buildApi 把 SandboxOptions 上的宿主能力
  * 装配成一份 api：各能力组的实现按组拆在同目录 api/*.ts（learn / web / browser / host /
- * see / ui / res / delegate / files / process / project），这里只做三件事——
+ * see / ui / files / process / pathList），这里只做三件事——
  * 1) 建临时变量仓库 tmp 并注册 tmp.*（tmp 实例随 buildApi 返回，注册留在这里）；
  * 2) 按拆分前的顺序调用各组的 install*（调用顺序即注册顺序）；
  * 3) 收尾的节点宇宙：registerV4NodeApi（**扁平值通道**：回执是纯 JSON，不包对象门面）
@@ -23,11 +23,10 @@ import { installBrowser } from './api/browser'
 import { installHost } from './api/host'
 import { installSee } from './api/see'
 import { installUi } from './api/ui'
-import { installDelegate } from './api/delegate'
 import { installRoleWork } from './api/roleWork'
 import { installFiles } from './api/files'
 import { installProcess } from './api/process'
-import { installProject } from './api/project'
+import { installPathList } from './api/pathList'
 import { installClassroom } from './api/classroom'
 import { installDesign } from './api/design'
 
@@ -94,12 +93,13 @@ export function buildApi(opts: SandboxOptions, log: SandboxCall[] = []): BuiltAp
   installSee(api, opts, log)
   // 页面反馈域：ui.*（docRef / nodeRef 随组进了 api/ui.ts）
   installUi(api, opts, log)
-  // role 专用域：permission.*
-  installDelegate(api, opts, log)
   // role-work：role 的 work.* / chat.*，work 的 host.*
   installRoleWork(api, opts, log)
   // 真实文件系统域：files.*（路径映射与 chat.json 硬挡的敏感口径在 api/files.ts）
   installFiles(api, opts, log)
+
+  // 顶层路径名册：api.pathlist()（应用相关路径清单，公共前缀折叠省 token）
+  installPathList(api, opts, log)
 
   // 自描述 api.help()：与 api.__help() 同义（注册表渲染，避免这里再抄一份组清单）
   wrapApi(api, 'help', () => {
@@ -119,9 +119,6 @@ export function buildApi(opts: SandboxOptions, log: SandboxCall[] = []): BuiltAp
    * learn/v4/bridge 的宿主）。放最后：与其它组无依赖，位置只影响调用顺序记录。
    */
   registerV4NodeApi(api, opts.nodes, log)
-
-  // 项目节点域：project.*
-  installProject(api, opts, log)
 
   // 根 help：顶层函数与各组的总览。真沙箱由 sandboxRuntime 再挂一次（同步、不花宿主往返）
   ;(api as unknown as { __help: () => string }).__help = () => renderRootHelp()

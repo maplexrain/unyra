@@ -44,7 +44,6 @@ export type {
   UserInfoOps,
   WebOps,
   WorkflowOps,
-  WorkspaceOps,
   WorkSandboxApi,
   ChatSandboxApi,
   HostSandboxApi,

@@ -32,7 +32,6 @@ import { scrollTests } from './agent-ops/reading.test'
 import { examTests, methodAndSdocTests, userInfoTests, workflowTests } from './agent-ops/exam.test'
 import { budgetAndAttachTests, imageTests, staticTests } from './agent-ops/media.test'
 import { cspTests, proxyTests, shortcutTests, themeTokensTests } from './agent-ops/misc.test'
-import { workspaceTests } from './agent-ops/workspace.test'
 
 // 名单检查由文件末尾的总链路调用一次（原先这里又调了一次，两组断言都会重复记账）
 toolTests()
@@ -47,7 +46,6 @@ apiNameTests()
   .then(() => cspTests())
   .then(() => methodAndSdocTests())
   .then(() => workflowTests())
-  .then(() => workspaceTests())
   .then(() => userInfoTests())
   .then(() => themeTokensTests())
   .then(() => proxyTests())

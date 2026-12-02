@@ -189,7 +189,7 @@ export function bioOf(profile: AgentProfile | undefined, agentId: AgentProfileId
  * - **see / ask 是全员固定基础能力**（role 与 work 都有）：看图、结构化收集答案不按职责裁剪；
  *   delivery 只给 role，work 的交付账随 `host.send({ delivery })` 回传；
  * - 领域组只给对应的 work（exam → 出卷、classroom → 设计、browser → 调研、
- *   schedule → 助理、permission → 导师派出的 work）——职责拆分就是能力面拆分；
+ *   schedule → 助理、process → 导师派出的 work）——职责拆分就是能力面拆分；
  * - **web（search / fetch）与 fetch 顶层是全员固定联网面**：每位 role 自己的 work
  *   都能直接查资料、读原文，不再只挂在调研员身上；
  * - 临时变量（tmp）与回传 role 的 host 也是固定项。
@@ -202,16 +202,16 @@ export interface AgentApiPlane {
 }
 
 /** 领域 work 通用顶层原语：等待、表单、响铃；work 层不做上下文压缩 */
-const CORE_TOP_LEVEL_ALL = ['wait', 'ask', 'tiktok'] as const
+const CORE_TOP_LEVEL_ALL = ['pathlist', 'wait', 'ask', 'tiktok'] as const
 /** 全员固定联网面：fetch（web.fetch 的别名）与看图 see，所有 work 都持有 */
 const CORE_TOP_LEVEL_WEB = [...CORE_TOP_LEVEL_ALL, 'fetch', 'see'] as const
 
 export const WORK_DOMAIN_PLANES: Record<AgentVoice, AgentApiPlane> = {
   tutor: {
     groups: [
-      'node', 'tmp', 'workspace', 'userInfo', 'method',
-      'delivery', 'ui', 'permission',
-      'files', 'process', 'project', 'work', 'chat', 'design', 'web',
+      'node', 'tmp', 'userInfo', 'method',
+      'delivery', 'ui',
+      'files', 'process', 'work', 'chat', 'design', 'web',
     ],
     // web / fetch 是全员固定联网面；browser 仍是调研员的专属
     topLevel: CORE_TOP_LEVEL_WEB,
@@ -224,8 +224,8 @@ export const WORK_DOMAIN_PLANES: Record<AgentVoice, AgentApiPlane> = {
   },
   examiner: {
     groups: [
-      'node', 'exam', 'tmp', 'workspace', 'userInfo',
-      'delivery', 'web', 'ui', 'files', 'project', 'work', 'chat', 'design',
+      'node', 'exam', 'tmp', 'userInfo',
+      'delivery', 'web', 'ui', 'files', 'work', 'chat', 'design',
     ],
     topLevel: CORE_TOP_LEVEL_WEB,
   },
@@ -235,7 +235,7 @@ export const WORK_DOMAIN_PLANES: Record<AgentVoice, AgentApiPlane> = {
     topLevel: CORE_TOP_LEVEL_WEB,
   },
   researcher: {
-    groups: ['tmp', 'workspace', 'delivery', 'web', 'browser', 'work', 'chat'],
+    groups: ['tmp', 'delivery', 'web', 'browser', 'work', 'chat'],
     topLevel: CORE_TOP_LEVEL_WEB,
   },
   fixer: {
@@ -311,7 +311,7 @@ export function agentRuntimeApiMethods(voice: AgentVoice): Record<string, string
  * work 不直接面对用户：ask 会借用所属 role 的身份落进对应通道的气泡；它用 host.send 交回 role，
  * 由 role 决定怎么对用户说。
  */
-const WORK_EXCLUDED_GROUPS: ReadonlySet<string> = new Set(['work', 'chat', 'permission', 'ui', 'delivery'])
+const WORK_EXCLUDED_GROUPS: ReadonlySet<string> = new Set(['work', 'chat', 'ui', 'delivery'])
 const WORK_EXCLUDED_TOP_LEVEL: ReadonlySet<string> = new Set(['tiktok'])
 
 export function workPlaneOfRole(voice: AgentVoice): AgentApiPlane {

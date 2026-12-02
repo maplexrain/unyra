@@ -11,13 +11,12 @@ import type { AgentVoice, AgentWfGrant } from '../../agent/agentProfile'
 import { createAgentOps, type AgentOps } from '../agentOps'
 import { examsOfNode } from '../v4/view'
 import type { LearnStore } from '../types'
-import { userPath } from '../../lib/storage'
-import { native } from '../../lib/native'
 import { fetchForAgent, searchForAgent } from '../webSearch'
 import { tmpEntriesOf, withTmpEntries } from '../../lib/tmpStore'
 import { activeProfile, activeUser, updateUser } from '../../user/store'
 import { patchFromAnswers } from '../../user/fields'
 import { createSeeOps } from '../see'
+import type { PathListContext } from '../../agent/sandbox/pathRegistry'
 
 export interface AgentRunTarget {
   /** 上下文归属的目标：一个目标一份对话，目标下所有节点共用 */
@@ -83,6 +82,8 @@ export function learnSandboxOps(deps: {
   foreground?: boolean
   /** 节点编辑成功后的宿主动作（出卷后的视觉自检等），由界面层注入 */
   afterNodeEdit?: (uuid: string, kind: string) => void
+  /** 应用路径名册的料（api.pathlist）；界面层用当前用户 / 目标 / agent 现填 */
+  paths?: () => PathListContext
 }): AgentOps {
   return createAgentOps({
     getLatest: deps.getLatest,
@@ -96,6 +97,7 @@ export function learnSandboxOps(deps: {
     ...(deps.apiMethods ? { apiMethods: deps.apiMethods } : {}),
     ...(deps.foreground ? { foreground: true } : {}),
     ...(deps.afterNodeEdit ? { afterNodeEdit: deps.afterNodeEdit } : {}),
+    ...(deps.paths ? { paths: deps.paths } : {}),
     /*
      * 出题阶段闸门（节点通道的业务守卫）：当前节点有一次考试等着收尾（待判分、或
      * 判完还缺错题讲解）时，不许再出新卷——先把那一场收完。判分与讲解走 exam.*，
@@ -121,45 +123,6 @@ export function learnSandboxOps(deps: {
         }
       }
       return null
-    },
-    /**
-     * 工作区目录的磁盘能力（users/<uid>/workspace/…，见 learn/workspace）：路径是
-     * 「相对当前用户」的，uid 前缀在这里补一次（与用户存储同一纪律）。直接走
-     * native 的 storage:list/read/write——错误原样透传，模型要靠它把路径改对。
-     */
-    workspaceIo: {
-      list: (rel) => {
-        const p = userPath(rel)
-        return p ? native().storage.list(p) : Promise.resolve({ ok: false as const, error: '当前没有登录用户' })
-      },
-      read: (rel) => {
-        const p = userPath(rel)
-        return p ? native().storage.read(p) : Promise.resolve({ ok: false as const, error: '当前没有登录用户' })
-      },
-      write: (rel, content) => {
-        const p = userPath(rel)
-        return p ? native().storage.write(p, content) : Promise.resolve({ ok: false as const, error: '当前没有登录用户' })
-      },
-      delete: (rel) => {
-        const p = userPath(rel)
-        return p ? native().storage.remove(p) : Promise.resolve({ ok: false as const, error: '当前没有登录用户' })
-      },
-      move: (fromRel, toRel) => {
-        const from = userPath(fromRel)
-        const to = userPath(toRel)
-        return from && to ? native().storage.move(from, to) : Promise.resolve({ ok: false as const, error: '当前没有登录用户' })
-      },
-      writeBinary: (rel, dataUrl) => {
-        const p = userPath(rel)
-        return p ? native().storage.writeBinary(p, dataUrl) : Promise.resolve({ ok: false as const, error: '当前没有登录用户' })
-      },
-    },
-    /**
-     * 项目路径的文件通道（project.*，见 learn/ops/project）：声明即授权——
-     * ops 每次调用现取 store 里的声明根随请求传给主进程，这里只把桥接上。
-     */
-    projectIo: {
-      send: (req) => native().projectFs(req),
     },
     /**
      * 学习者画像的读写：落在 user/store（当前用户那份 user.yaml，见 user/fields）。

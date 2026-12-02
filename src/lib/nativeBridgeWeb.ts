@@ -430,8 +430,6 @@ export function createWebNativeBridge(): NativeBridge {
       delete: (id) => apiFetch('/api/base/process/delete', { method: 'POST', body: JSON.stringify({ id }) }),
     },
 
-    syncPermissions: (dirs) => apiFetch('/api/base/permissions/sync', { method: 'POST', body: JSON.stringify({ dirs }) }),
-
     // 项目路径的文件操作（Web 模式走服务端同款端点；服务端没实现时回中性错误）
     projectFs: (req): Promise<ProjectFsResult> =>
       apiFetch<ProjectFsResult>('/api/project/fs', { method: 'POST', body: JSON.stringify({ req }) }).catch(
@@ -465,7 +463,6 @@ export function createWebNativeBridge(): NativeBridge {
         get: (id) => apiFetch('/api/base/process/get', { method: 'POST', body: JSON.stringify({ id }) }),
         delete: (id) => apiFetch('/api/base/process/delete', { method: 'POST', body: JSON.stringify({ id }) }),
       },
-      syncPermissions: (dirs) => apiFetch('/api/base/permissions/sync', { method: 'POST', body: JSON.stringify({ dirs }) }),
     },
 
     tools: {

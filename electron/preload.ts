@@ -790,9 +790,6 @@ const api = {
 
   process: processApi,
 
-  syncPermissions: (dirs: string[]): Promise<{ ok: boolean }> =>
-    ipcRenderer.invoke('base:permissions:sync', dirs),
-
   /**
    * 项目节点路径的文件操作（声明即授权）：请求里随行本次允许的 roots
    * （渲染层从 store 现取的已声明 project 根），主进程校验路径落根内才执行。
@@ -832,8 +829,6 @@ const api = {
       },
     },
     process: processApi,
-    syncPermissions: (dirs: string[]): Promise<{ ok: boolean }> =>
-      ipcRenderer.invoke('base:permissions:sync', dirs),
   },
   /** 局域网互联服务器与移动端文件传输 */
   lan: {

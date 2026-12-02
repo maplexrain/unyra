@@ -7,7 +7,7 @@
  */
 import type { LearnStore } from '../../src/learn/types'
 import { emptyDocs } from '../../src/learn/groups'
-import { createAgentOps, type WorkspaceIo } from '../../src/learn/agentOps'
+import { createAgentOps } from '../../src/learn/agentOps'
 import { addResource, makeResource } from '../../src/learn/static'
 import { docPathOf, nodePathOf, resolveDoc, resolveNode } from '../../src/learn/paths'
 import { createExecuteTool, type SandboxRequest, type SandboxReply } from '../../src/agent/tools'
@@ -125,14 +125,11 @@ export const fakeRunner = async (req: SandboxRequest): Promise<SandboxReply> => 
 
 export const harness = (init: LearnStore, current: string) => {
   let s = init
-  const ws = fakeWorkspaceIo()
   const ops = createAgentOps({
     getLatest: () => s,
     set: (n) => { s = n },
     nodeId: () => current,
     goalId: () => goalId,
-    // 工作区那一组要磁盘：给一份假的（见 fakeWorkspaceIo），workspace.* 的探针才有靶子
-    workspaceIo: ws.io,
   })
   let probeTask: WorkTask | undefined
   const probeWorkflow: WorkflowDefinition = {
@@ -163,54 +160,7 @@ export const harness = (init: LearnStore, current: string) => {
       return r
     },
     store: () => s,
-    /** 假工作区的文件表：探针据此核对「api 说写了」与「盘上真有」 */
-    ws: ws.files,
   }
-}
-
-/**
- * 假的工作区磁盘：内存里的一棵文件树。
- *
- * 与主进程同一套口径：list 对「目录不存在」回空清单（不报错）、read 对「文件不存在」
- * 回 content: null、write 无条件成功——探针里真正要钉住的是 ops 层的定位与措辞。
- */
-export function fakeWorkspaceIo() {
-  const files = new Map<string, string>()
-  const io: WorkspaceIo = {
-    list: async (rel) => {
-      const prefix = rel.replace(/\/+$/, '') + '/'
-      const seen = new Map<string, boolean>()
-      for (const path of files.keys()) {
-        if (!path.startsWith(prefix)) continue
-        const tail = path.slice(prefix.length)
-        if (!tail) continue
-        seen.set(tail.split('/')[0], tail.includes('/'))
-      }
-      return { ok: true, entries: [...seen].map(([name, dir]) => ({ name, dir })) }
-    },
-    read: async (rel) => ({ ok: true, content: files.get(rel) ?? null }),
-    write: async (rel, content) => {
-      files.set(rel, content)
-      return { ok: true }
-    },
-    delete: async (rel) => {
-      files.delete(rel)
-      return { ok: true }
-    },
-    move: async (fromRel, toRel) => {
-      const val = files.get(fromRel)
-      if (val !== undefined) {
-        files.set(toRel, val)
-        files.delete(fromRel)
-      }
-      return { ok: true }
-    },
-    writeBinary: async (rel, _data) => {
-      files.set(rel, 'binary_data')
-      return { ok: true }
-    },
-  }
-  return { io, files }
 }
 
 /* ---------- 6. 资源库（static）与工具附图的通道 ---------- */

@@ -118,6 +118,6 @@ describe('旧设置迁移到导师龟的 role 层策略', () => {
     expect(personaOfSettings({ persona: 'adhd' })?.selected).toBe('adhd')
     expect(personaOfSettings({ persona: '暴躁导师' })?.selected).toBe('standard')
     // 别的字段照旧各归各位（新增一项不该动到旧的那些）
-    expect(normalizeAgentSettings({ permissions: { allowedDirs: [' E:\\docs '] } }).permissions?.allowedDirs).toEqual(['E:\\docs'])
+    expect(normalizeAgentSettings({}).promptFiles).toBeTruthy()
   })
 })

@@ -10,7 +10,6 @@ import { spawn, type ChildProcess, execSync } from 'node:child_process'
 import { existsSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
-import { checkPathPermission } from './permissions'
 import { currentRoot } from '../storage'
 import type {
   BaseProcessCreateOpts,
@@ -144,16 +143,9 @@ export async function baseProcessCreate(opts: BaseProcessCreateOpts): Promise<Ba
   }
 
   const rawCwd = opts?.cwd ? String(opts.cwd).trim() : currentRoot()
-  let finalCwd = ''
-  if (opts?.trusted) {
-    finalCwd = path.isAbsolute(rawCwd) ? path.resolve(rawCwd) : path.resolve(currentRoot(), rawCwd)
-  } else {
-    const perm = checkPathPermission(rawCwd)
-    if (!perm.allowed) {
-      return { ok: false, error: perm.error || '工作目录权限受限' }
-    }
-    finalCwd = perm.normalized
-  }
+  // 权限面已整体拆掉（用户 2026-12-02 要求文件读写彻底放开）：绝对路径原样，相对按当前用户根
+  const finalCwdRaw = path.isAbsolute(rawCwd) ? path.resolve(rawCwd) : path.resolve(currentRoot(), rawCwd)
+  let finalCwd = finalCwdRaw
   if (!existsSync(finalCwd)) {
     // 智能容错：Agent 在拼接路径时容易漏掉 /workspace/ 这一层（例如把 docs/目标/节点/子项目 写漏了 workspace）
     let detectedWorkspacePath: string | null = null
@@ -167,7 +159,7 @@ export async function baseProcessCreate(opts: BaseProcessCreateOpts): Promise<Ba
           ...parts.slice(docsIdx + 3),
         ]
         const candidate = candidateParts.join(path.sep)
-        if (existsSync(candidate) && checkPathPermission(candidate).allowed) {
+        if (existsSync(candidate)) {
           detectedWorkspacePath = candidate
         }
       }
@@ -181,7 +173,7 @@ export async function baseProcessCreate(opts: BaseProcessCreateOpts): Promise<Ba
         error:
           `工作目录不存在：${finalCwd}。\n` +
           '【提示】目标节点的工作区在磁盘上带有 /workspace/ 层级（如 .../docs/<目标>/<节点>/workspace/<子路径>）。' +
-          '建议直接使用 api.workspace.list() 回执中的 rel 字段获取真实目录路径。',
+          '建议先用 api.pathlist() 拿到 workspace 的绝对路径目录，再在其中定位子路径。',
       }
     }
   }

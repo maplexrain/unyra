@@ -31,6 +31,11 @@ export function agentAssetsDirOf(agentId: string): string {
   return `${agentDirOf(agentId)}/assets`
 }
 
+/** 外部 skill 的落点：`agents/{id}/skills/`（一个 skill 一个目录，SKILL.md + references/ + scripts/） */
+export function agentSkillsDirOf(agentId: string): string {
+  return `${agentDirOf(agentId)}/skills`
+}
+
 /** 把用户输入的名字变成可做目录名的 id；空名回退成 agent。 */
 export function safeAgentDirName(raw: string): string {
   const base = raw

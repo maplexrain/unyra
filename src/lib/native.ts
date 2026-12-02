@@ -505,7 +505,6 @@ export interface NativeBridge {
     onData?(cb: (payload: { process_id: string; text: string; stream: 'stdout' | 'stderr' }) => void): () => void
     onExit?(cb: (payload: { process_id: string; exitCode: number | null; signal: string | null }) => void): () => void
   }
-  syncPermissions(allowedDirs: string[]): Promise<{ ok: boolean }>
   /**
    * 项目节点路径的文件操作（声明即授权）：请求里随行本次允许的 roots
    * （已声明 project 根的绝对路径，渲染层现取），主进程校验路径落根内才执行。
@@ -541,8 +540,7 @@ export interface NativeBridge {
       onData?(cb: (payload: { process_id: string; text: string; stream: 'stdout' | 'stderr' }) => void): () => void
       onExit?(cb: (payload: { process_id: string; exitCode: number | null; signal: string | null }) => void): () => void
     }
-    syncPermissions(allowedDirs: string[]): Promise<{ ok: boolean }>
-  }
+    }
   lan?: {
     startServer(port?: number): Promise<LanServerStatus>
     stopServer(): Promise<boolean>

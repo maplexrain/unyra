@@ -3,9 +3,9 @@
  * 各分组 ops 接口、请求/回复与 execute 工具的形状。这里没有实现（只有一张阶段表 EXAM_ACTIONS），
  * 实现见同目录的 api / body / askForm / worker / execute。
  *
- * 契约本体已按 API 能力组拆到 ./types/ 子目录（core / exam / options / permission /
- * work / chat / host / ask / workspace / web / see / memory / schedule / compact / chip /
- * delivery / method / workflow / code / userInfo / ui / browser / mcp / resources / video / project），
+ * 契约本体已按 API 能力组拆到 ./types/ 子目录（core / exam / options /
+ * work / chat / host / ask / web / see / memory / schedule / compact / chip /
+ * delivery / method / workflow / code / userInfo / ui / browser），
  * 本文件只做**原样转发**：类型用 `export type { ... } from`、值（EXAM_ACTIONS）用
  * `export { ... } from`——调用方从 './sandbox/types' 引用名字的写法一行都不用改。
  */
@@ -31,8 +31,6 @@ export type {
   AgentAdminResult,
 } from './api/agentAdmin'
 
-/* ---------- permission：路径放行 ---------- */
-export type { PermissionRequestPayload, PermissionOps } from './types/permission'
 
 /* ---------- roleWork：work / chat / host ---------- */
 export type {
@@ -62,8 +60,7 @@ export type {
   AskAnswers,
 } from './types/ask'
 
-/* ---------- workspace / web / see ---------- */
-export type { WorkspaceOps } from './types/workspace'
+/* ---------- web / see ---------- */
 export type { WebOps } from './types/web'
 export type { SeeRequest } from './types/see'
 
@@ -115,7 +112,4 @@ export type {
   BrowserEvalResult,
   BrowserOps,
 } from './types/browser'
-
-/* ---------- project ---------- */
-export type { ProjectTreeEntry, ProjectOps } from './types/project'
 

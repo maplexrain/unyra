@@ -127,6 +127,6 @@ describe('旧设置迁移到导师龟的 work 层策略', () => {
     expect(formatOf({ docFormat: 'markdown' })?.selected).toBe('markdown')
     expect(formatOf({ docFormat: '混着来' })?.selected).toBe('hybrid')
     // 别的字段照旧各归各位（新增一项不该动到旧的那些）
-    expect(normalizeAgentSettings({ permissions: { allowedDirs: [' E:\\docs '] } }).permissions?.allowedDirs).toEqual(['E:\\docs'])
+    expect(normalizeAgentSettings({}).promptFiles).toBeTruthy()
   })
 })

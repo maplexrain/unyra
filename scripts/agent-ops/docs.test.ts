@@ -13,7 +13,6 @@ import { createExecuteTool, plainLineOf } from '../../src/agent/tools'
 import { createTaskOps } from '../../src/agent/work/task'
 import type { WorkTask } from '../../src/agent/types'
 import type { WorkflowDefinition } from '../../src/agent/workflow/types'
-import { makePermissionOps } from '../../src/agent/permissions'
 import { createMemory, createMemoryOps } from '../../src/learn/memory'
 import { emptySchedule } from '../../src/learn/schedule'
 import { SANDBOX_API_NAMES } from '../../src/agent/sandboxWorker'
@@ -23,7 +22,6 @@ import {
   baseStore,
   childId,
   fakeRunner,
-  fakeWorkspaceIo,
   goalId,
   harness,
   ok,
@@ -93,6 +91,8 @@ export async function toolTests() {
 
 export async function apiNameTests() {
   const calls: Record<string, string> = {
+    // 顶层路径名册：无参，回 public prefix + items（宿主每轮现填上下文）
+    pathlist: '',
     // 节点通道：V4 扁平八条（读 / 建 / 改 / 连 / 断 / 删 / 查字段 / 自查）
     // 行为用例见 toolTests 的「节点通道」与「节点宇宙」两节；这里只问「名字真的注册了吗」
     'node.list': '',
@@ -220,22 +220,8 @@ export async function apiNameTests() {
     'video.get': "'v-probe'",
     // 项目路径（已声明 project 节点的真实路径读写）：名单检查只问「api 在不在」；
     // 探针里没有真实声明，tree/read 等回「没有这个项目节点」的回执同样证明注册路径在
-    'project.list': '',
-    'project.tree': "'p1'",
-    'project.read': "'p1', 'a.txt'",
-    'project.write': "'p1', 'a.txt', '内容'",
-    'project.edit': "'p1', 'a.txt', { content: '新内容' }",
-    'project.mkdir': "'p1', 'dir'",
-    'project.move': "'p1', 'a.txt', 'b.txt'",
-    'project.copy': "'p1', 'a.txt', 'c.txt'",
-    'project.delete': "'p1', 'a.txt'",
-    // 路径放行（导师专用）：宿主给真实现（makePermissionOps + 专用桩 ask 总是选「放行」）——
-    // Node 探针里设置只在内存（uid 为空，writeUserSettings 不落盘）
-    'permission.list': '',
-    'permission.revoke': "'C:/probe/not-allowed'",
-    'permission.request': "{ path: 'C:/probe-approval', reason: '探针：外部数据集' }",
     // 名单扩张后补上的那批（数据面回归 api 组）：这批只问「名字真的注册了吗」，
-    // 行为断言由各自领域的小节覆盖（examTests / methodAndSdocTests / workflowTests / workspaceTests …）
+    // 行为断言由各自领域的小节覆盖（examTests / methodAndSdocTests / workflowTests …）
     'node.createTree': "{ tree: [{ title: '临时树节点' }] }",
     'state.read': "''",
     'state.update': "'', { mastery: 60, note: '探针' }",
@@ -255,13 +241,6 @@ export async function apiNameTests() {
     'exam.cropAnswer': "{ questionId: 'q1', box: [100, 50, 450, 950] }",
     'exam.explain': "{ content: '探针讲解' }",
     'exam.delete': '{}',
-    'workspace.list': "''",
-    'workspace.read': "''",
-    'workspace.write': "{ path: '探针.txt', content: '探针' }",
-    'workspace.grep': "{ path: '探针.txt', anchors: ['探针'] }",
-    'workspace.delete': "'探针.txt'",
-    'workspace.move': "'探针.txt', '探针2.txt'",
-    'workspace.download': "'https://example.com/test.png', 'test.png'",
     'userInfo.get': '',
     'userInfo.update': "{ nickname: '探针用户' }",
     'reading.get': "''",
@@ -338,28 +317,6 @@ export async function apiNameTests() {
     set: (n) => { s = n },
     nodeId: () => childId,
     goalId: () => goalId,
-    // 工作区同样给一份假的：名单检查只问「这三个 api 在不在」
-    workspaceIo: fakeWorkspaceIo().io,
-    // 项目路径同样给一份假的：名单检查只问「这九个 api 在不在」；真实现与授权口径在 learn/ops/project
-    projectIo: {
-      send: async (req) => {
-        const path = String((req as { path?: unknown }).path ?? '')
-        switch ((req as { op?: string }).op) {
-          case 'list':
-            return { ok: true as const, op: 'list' as const, path, entries: [] }
-          case 'stat':
-            return { ok: true as const, op: 'stat' as const, path, exists: false, stat: null }
-          case 'read':
-            return { ok: true as const, op: 'read' as const, content: '', encoding: 'utf8', size: 0 }
-          case 'write':
-            return { ok: true as const, op: 'write' as const, path, bytesWritten: 0 }
-          case 'edit':
-            return { ok: true as const, op: 'edit' as const, path, modified: false }
-          default:
-            return { ok: true as const, op: (req as { op: 'mkdir' | 'move' | 'copy' | 'delete' }).op, path }
-        }
-      },
-    },
     // 读网页与搜索同样给一份假的：名单检查只问「这两个 api 在不在」
     web: {
       fetch: async (arg: unknown) => ({ title: '示例页', content: '# 示例页\n\n正文' }),
@@ -492,14 +449,6 @@ export async function apiNameTests() {
       remove: () => ({ ok: true, agent: 'probe' }),
       wait: async () => ({ deliveries: [], running: [] }),
     },
-    // 路径放行：真实现（agent/permissions）+ 专用桩 ask（总是选「放行」），审批闭环在探针里走通
-    permission: makePermissionOps({
-      ask: async () => ({
-        ok: true,
-        cancelled: false,
-        answers: [{ id: 'approve', type: 'single', prompt: '放行？', picked: ['放行'], pickedIds: ['yes'] }],
-      }),
-    }),
   })
   for (const name of SANDBOX_API_NAMES) {
     const args = calls[name]
@@ -539,15 +488,6 @@ export async function apiNameTests() {
     'browser 这一组真的到了宿主（开站 / 切页签 / 关页签）',
     { sawBrowserOpen, sawBrowserActivate, sawBrowserClose },
   )
-  // permission 这一组走的是真实现（agent/permissions + 桩 ask 总是批准）：
-  // 名单检查里 permission.request 已经过一次审批——这里钉「agent-用户-系统」的闭环：
-  // 批准由宿主落进放行配置（Node 里是内存份），清单查得到、重复放行不再弹、撤销真的撤。
-  const permList = await tool.run({ description: '放行清单', body: '((api)=>{ return await api.permission.list() })' }, { nodeId: childId, goalId })
-  ok(permList.ok && permList.content.includes('C:/probe-approval'), '批准过的目录出现在 permission.list 里', permList.content.slice(0, 220))
-  const permAgain = await tool.run({ description: '重复放行', body: "((api)=>{ return await api.permission.request({ path: 'C:/probe-approval' }) })" }, { nodeId: childId, goalId })
-  ok(permAgain.ok && permAgain.content.includes('alreadyAccessible'), '已在作用域内时不再弹审批', permAgain.content.slice(0, 200))
-  const permRevoke = await tool.run({ description: '撤销放行', body: "((api)=>{ return await api.permission.revoke('C:/probe-approval') })" }, { nodeId: childId, goalId })
-  ok(permRevoke.ok && permRevoke.content.includes('"removed"'), 'permission.revoke 撤掉已放行的目录', permRevoke.content.slice(0, 200))
   // ui.point 的行号定位：源文行要先剥成渲染文本里找得到的纯文字——
   // agent 实测拿原始源文行去搜渲染结果，除了纯散文行一律 located:false
   ok(plainLineOf('## 微积分基本定理') === '微积分基本定理', '标题行剥掉井号', plainLineOf('## 微积分基本定理'))
