@@ -1,13 +1,16 @@
 /**
  * 智能体页里**副栏**的顶部：**同一条页签栏搬下来的落点** + 右侧「收起副栏」+ 两列之间的拖宽条。
  *
- * 口径（用户 2026-12-02 三轮纠正后的最终版）：
- * - 全应用**同时只有一条页签栏**：副栏开着时它整条搬到副栏顶部，顶栏中段空着；
- *   关掉副栏再搬回去。所以这里不画自己的 <TabBar>，只把它接在 `children` 里落地——
- *   条里那批页签、那两颗应用页（设置 / 智能体）跟着一起搬，不会出现「顶栏一份、副栏一份」；
+ * 口径（用户 2026-12-02 四轮纠正后的最终版）：
+ * - 全应用**同时只有一条页签栏**：副栏开着时它整条搬到副栏顶部，顶栏中段只留那两颗
+ *   应用入口（设置 / 智能体，它们钉在顶栏、不跟栏走）；关掉副栏再搬回去。
+ *   所以这里不画自己的 <TabBar>，只把它接在 `children` 里落地——条里是**文档页签**，
+ *   不会出现「顶栏一份、副栏一份」；
  * - 条要**水平放在副栏顶部**，不是竖排左列（上一版做成左侧竖排列表被明确否掉）；
  * - 条里点亮的是**副栏自己的激活**（agentPane.tabId），与全局激活分离；
- * - 条里的文档页签照样过滤掉设置与智能体（它们只出现在栏首那两颗入口上）。
+ * - 高度必须**撑满**这 40px（`items-stretch`，不是 `items-center`）：栏里的页签是
+ *   `h-full` 撑高的，容器一旦按内容高度对齐，页签就只剩二十来像素，下边框也跟着浮在半空
+ *   （用户 2026-12-02「侧边栏时 tab 没有满高」）。
  */
 import { PanelRightClose } from 'lucide-react'
 import type { ReactNode } from 'react'
@@ -26,19 +29,19 @@ export function PaneStrip({ children, pct }: PaneStripArgs) {
     <>
       <div
         data-doc-pane-strip=""
-        className="absolute top-0 right-0 z-20 flex h-10 items-center gap-1 border-b border-line/60 bg-paper pr-1.5"
+        className="absolute top-0 right-0 z-20 flex h-10 items-stretch gap-1 border-b border-line/60 bg-paper pr-1.5"
         // 左边界由 CSS 变量给（左列宽，见 workspace.css 的 [data-doc-split]）
         style={{ left: 'var(--moji-pane-left)' }}
       >
         {/* 栏本体：与顶栏里那块 `.topbar-tabs` 同一种容器职责——给这条栏一个确定宽度，
             页签多了就在条内横向滚动，不会压到右边的「收起副栏」 */}
-        <div className="flex min-w-0 flex-1 items-stretch overflow-hidden">{children}</div>
+        <div className="flex h-full min-w-0 flex-1 items-stretch overflow-hidden">{children}</div>
         <button
           type="button"
           onClick={() => closeAgentPane()}
           title={t('收起副栏')}
           aria-label={t('收起副栏')}
-          className="flex size-7 shrink-0 items-center justify-center rounded-md text-ink-faint transition hover:bg-ink/6 hover:text-ink-strong cursor-pointer"
+          className="flex size-7 shrink-0 cursor-pointer items-center justify-center self-center rounded-md text-ink-faint transition hover:bg-ink/6 hover:text-ink-strong"
         >
           <PanelRightClose size={15} />
         </button>

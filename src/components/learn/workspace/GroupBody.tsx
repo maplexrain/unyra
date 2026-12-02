@@ -48,7 +48,7 @@ import { memoryDocKey } from '../../../lib/memoryMode'
 
 import type { GroupBodyCtx } from './GroupBodyCtx'
 import { renderGroupTabBar, stripActiveId, stripAppPages } from './groupTabBar'
-import type { AppPageKind } from './AppPageEntries'
+import { AppPageEntries, type AppPageKind } from './AppPageEntries'
 import { AGENT_PANE_DEFAULT_PCT, setAgentPaneTab } from './agentPane'
 import { PaneStrip } from './PaneStrip'
 
@@ -280,9 +280,12 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
    * 副栏形态整条搬进副栏顶部（见下面 PaneStrip），不存在两条同时画着。
    *
    * 点亮哪一枚、点某枚时改哪一份激活，两种形态不同：
-   * - 顶栏形态：点亮全局激活；点某枚 = 全局激活（栏首两颗应用页按同一份激活点亮）。
-   * - 副栏形态：点亮副栏自己的激活；点某枚只换右列正文，全局激活仍停在聊天页
-   *   （栏首那两颗应用页此刻**不参与点亮**——激活态在这里分家）。
+   * - 顶栏形态：点亮全局激活；点某枚 = 全局激活。
+   * - 副栏形态：点亮副栏自己的激活；点某枚只换右列正文，全局激活仍停在聊天页。
+   *
+   * 栏首那两颗应用页（设置 / 智能体）**不属于这条栏**：它们常驻顶栏，不随栏搬家
+   * （见下面 appEntriesNode）。所以它们的点亮只看全局激活——副栏形态下全局激活
+   * 仍是智能体页，智能体那颗照样亮着，这才是「我现在在哪一页」。
    */
   const appActiveKind: AppPageKind | null =
     globalActiveTab?.ref.kind === 'settings'
@@ -295,17 +298,23 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
     tabs: strip,
     activeId: split ? paneTabId : stripActiveId(strip, globalActiveTab?.id ?? null),
     onActivate: split ? setAgentPaneTab : activateTab,
-    appActive: split ? null : appActiveKind,
-    // 设置是全局页：开了就该把副栏顶掉（切走即关），所以走原样的 openTab 即可
-    onOpenSettings: () => openAgentSettingsTab(openTab),
-    onOpenAgentTeam: () => {
-      const agentTab = group?.tabs.find((t) => t.ref.kind === 'agentTeam')
-      if (agentTab) activateTab(agentTab.id)
-      else openTab({ kind: 'agentTeam' })
-    },
     focused: isFocused,
   })
-
+  /** 两颗应用页入口：与页签同款外观，但**钉在顶栏、排在页签栏前面**，不跟栏走 */
+  const appEntriesNode = (
+    <AppPageEntries
+      active={appActiveKind}
+      // 副栏形态下顶栏只剩这两颗，后面没有文档页签可分隔
+      divider={!split}
+      // 设置是全局页：开了就该把副栏顶掉（切走即关），所以走原样的 openTab 即可
+      onOpenSettings={() => openAgentSettingsTab(openTab)}
+      onOpenAgentTeam={() => {
+        const agentTab = group?.tabs.find((t) => t.ref.kind === 'agentTeam')
+        if (agentTab) activateTab(agentTab.id)
+        else openTab({ kind: 'agentTeam' })
+      }}
+    />
+  )
 
   return (
     <div
@@ -326,18 +335,28 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
       className="flex min-h-0 min-w-0 flex-1 flex-col bg-paper"
     >
       {/*
-        页签栏的落点（**全应用只有这一条**，见 tabBarNode）：
-        - 焦点格：portal 到顶栏中段（见 tabBarTarget）；
-        - 其余格：画在格内自己头上（分屏时每格一条，但同屏仍只有自己那一条）；
-        - 副栏形态：整条搬进副栏顶部（见下面 PaneStrip），这里什么都不画，
-          顶栏中段就空着——不出现「顶栏一条、副栏一条」。
+        顶栏中段的落点，**全应用只有这一条页签栏**（见 tabBarNode）：
+        - 顶栏形态：应用入口 + 页签栏一起落进顶栏中段（入口在左、栏在右）；
+        - 副栏形态：页签栏整条搬进副栏顶部（见下面 PaneStrip），顶栏中段**只留那两颗
+          应用入口**——它们不跟着栏跑（用户 2026-12-02）；
+        - 没有顶栏槽（非焦点格 / 早期首帧）：画在格内自己头上，同样是入口在前、栏在后。
       */}
-      {split ? null : tabBarTarget ? (
-        createPortal(tabBarNode, tabBarTarget)
+      {tabBarTarget ? (
+        split ? (
+          createPortal(appEntriesNode, tabBarTarget)
+        ) : (
+          createPortal(
+            <>
+              {appEntriesNode}
+              {tabBarNode}
+            </>,
+            tabBarTarget,
+          )
+        )
       ) : (
         <div className="grid shrink-0 grid-cols-[minmax(0,1fr)] grid-rows-[1fr]">
           <div className="min-h-0">
-            <div>{tabBarNode}</div>
+            <div>{split ? appEntriesNode : <>{appEntriesNode}{tabBarNode}</>}</div>
           </div>
         </div>
       )}
