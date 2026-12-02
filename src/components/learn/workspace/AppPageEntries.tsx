@@ -1,13 +1,18 @@
 /**
- * 被分离出页签列表、但**长得仍然像页签**的两颗应用入口：设置 / 智能体。
+ * 被分离出页签列表的两颗应用入口：设置 / 智能体。
  *
- * 为什么不画成图标按钮（上一版）：它们本来就是页签，只是不再跟着文档页签滚动、被右键
- * 「全部关闭」扫到、被拖来拖去。所以这里用与页签**同一套**的样式（同一个 `moji-tab`
- * 类、同一个高度、同样的图标+标题、同样的按下底色）排在页签栏**最前面**，
- * 后面用一条细线与真正的文档页签分开——一眼能看出「这是两页应用，不是文档」。
+ * 它们是**应用级页面**，不是文档页签：不跟文档页签一起滚动、不被右键「全部关闭」扫到、
+ * 不被拖来拖去，也**不随页签栏换落点**——页签栏在副栏形态下整条搬进副栏，这两颗留在
+ * 顶栏原地（用户 2026-12-02：「不要跟着 tab 栏跑」）。
  *
- * 按下态（`active`）由调用方给：顶栏形态下读**全局激活**（设置页亮着就亮设置），
- * 副栏形态下传 null——那时点亮的是副栏自己的激活，与这两页无关（激活态是分离的）。
+ * 但外观要和页签**一模一样**（用户同一条口径的第二半）：同一个 `moji-tab` 类、同样的满栏
+ * 高度、同样的图标 + 标题、激活时同样抬 `bg-card`、同样在激活时画 2px 的下边框
+ * （页签那边由整条栏共用的 glider 画，这里只有静态一颗，所以自己画——见 workspace.css
+ * 的 .moji-app-entry）。后面跟一条与「固定页签 / 普通页签」同款的细线，说明「这两页
+ * 和后面那批文档不是一类」。
+ *
+ * 摆放：由 GroupBody 算好后 portal 进顶栏中段的页签槽，排在页签栏**前面**（栏首）。
+ * 顶栏形态与副栏形态都只画这一份：副栏里的那条栏只有文档页签。
  */
 import { Bot, Settings2 } from 'lucide-react'
 import { t } from '../../../i18n'
@@ -15,24 +20,26 @@ import { t } from '../../../i18n'
 export type AppPageKind = 'settings' | 'agentTeam'
 
 export interface AppPageEntriesProps {
-  /** 哪一页正显示着；null = 这两页都没显示（或副栏形态下不参与点亮） */
+  /** 哪一页正显示着；null = 这两页都没显示。副栏形态下全局激活仍是智能体页，照常点亮 */
   active: AppPageKind | null
   onOpenSettings: () => void
   onOpenAgentTeam: () => void
+  /** 后面还跟不跟一条与文档页签分开的细线：副栏形态下顶栏只剩这两颗，后面没东西可分隔 */
+  divider?: boolean
 }
 
 /** 与 TabStrip 里的页签同一套外观：高度撑满整条栏、图标 + 标题、激活时抬底色 */
 function entryClass(on: boolean): string {
   return (
-    'moji-tab moji-press relative flex h-full shrink-0 cursor-pointer items-center gap-1.5 px-2.5 text-[12px] select-none ' +
+    'moji-tab moji-app-entry moji-press relative flex h-full shrink-0 cursor-pointer items-center gap-1.5 px-2.5 text-[12px] select-none ' +
     (on ? 'z-10 bg-card font-medium text-ink-strong' : 'text-ink-soft hover:bg-line/50 hover:text-ink')
   )
 }
 
-export function AppPageEntries({ active, onOpenSettings, onOpenAgentTeam }: AppPageEntriesProps) {
+export function AppPageEntries({ active, onOpenSettings, onOpenAgentTeam, divider = true }: AppPageEntriesProps) {
   return (
     <>
-      <div className="flex shrink-0 items-stretch gap-[3px] pl-2">
+      <div className="flex h-full shrink-0 items-stretch gap-[3px] pl-2">
         <button
           type="button"
           role="tab"
@@ -57,9 +64,11 @@ export function AppPageEntries({ active, onOpenSettings, onOpenAgentTeam }: AppP
         </button>
       </div>
       {/* 应用页与文档页签之间的细线：与「固定页签 / 普通页签」那条同款 */}
-      <div className="flex shrink-0 items-center px-0.5 self-stretch">
-        <span aria-hidden="true" className="h-4 w-px bg-line-strong/60" />
-      </div>
+      {divider && (
+        <div className="flex shrink-0 items-center px-0.5 self-stretch">
+          <span aria-hidden="true" className="h-4 w-px bg-line-strong/60" />
+        </div>
+      )}
     </>
   )
 }

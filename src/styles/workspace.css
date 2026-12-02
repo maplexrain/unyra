@@ -67,6 +67,24 @@
 }
 
 /*
+ * 应用页入口（设置 / 智能体）被激活时的**下边框**。
+ *
+ * 文档页签那一批由整条栏共用的一条 glider 画（见 .moji-tab-glider，一道 2px 的 seal 横线，
+ * 跟着页签横滑）；这两颗不在那条栏里（它们常驻顶栏，不跟页签栏换落点），
+ * 所以自己画一条**一模一样**的：同高 2px、同贴栏底、同一个 seal 色调。
+ */
+.moji-app-entry[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: color-mix(in oklab, var(--color-seal) 85%, transparent);
+  pointer-events: none;
+}
+
+/*
  * 浏览模式下的 Vim 虚拟光标 / 拖尾 / 速度线在编辑器外一律不出现。
  *
  * 编辑器自己的方块光标由 CodeMirror 的 cmSmoothCursor 画（只活在 .cm-editor 里）；

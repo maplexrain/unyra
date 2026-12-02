@@ -180,8 +180,9 @@ export function Topbar({
         className="topbar-tabs no-drag flex min-w-0 max-w-full flex-initial items-stretch self-stretch"
       />
 
-      {/* 页签栏中段之后不再挂应用页入口:设置 / 智能体已经做成「长得像页签的入口」,
-          排在那条栏的最前面(见 workspace/AppPageEntries),跟着同一条栏一起搬 */}
+      {/* 页签栏中段之后不再挂应用页入口：设置 / 智能体已经做成「长得像页签的应用入口」，
+          常驻在这块中段的最前面（同样 portal 进来，见 workspace/AppPageEntries），
+          页签栏搬去副栏时它们**留在顶栏原地**——不跟着那条栏跑（用户 2026-12-02） */}
 
       {/* 右侧：更新 / 插件 / 工具 / 账号 / 窗口控制。保存状态、「新建目标」与「新页签」都不在顶栏——
           数据本就是实时保存的；新建目标与知识节点栏右上角那颗按钮是同一件事；
