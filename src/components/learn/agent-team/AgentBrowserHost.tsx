@@ -4,8 +4,11 @@
  * 它常驻在 App 根部，不随智能体页签关闭而卸载；每个 session 一枚 webview。
  * 智能体面板的「网页」页只把「当前要展示哪一枚、展示在屏幕哪个矩形」写入 runtime，这里按矩形定位。
  * 收起时只是移出屏幕/隐藏，guest 继续在后台运行。
+ *
+ * 没被页面展示时仍按桌面宽度排版（BROWSER_PAGE_SIZE），这样后台抓图与 agent
+ * 看到的页面结构一致。
  */
-import { agentBrowserRuntime, useAgentBrowserSnapshot } from '../../../learn/web/agentBrowser'
+import { agentBrowserRuntime, BROWSER_PAGE_SIZE, useAgentBrowserSnapshot } from '../../../learn/web/agentBrowser'
 import AgentBrowserWebview from './AgentBrowserWebview'
 
 export default function AgentBrowserHost() {
@@ -28,11 +31,14 @@ export default function AgentBrowserHost() {
               interactive={session.control === 'user'}
               style={{
                 position: 'fixed',
-                left: visible ? Math.round(vp.rect.x) : -10000,
-                top: visible ? Math.round(vp.rect.y) : 0,
-                width: visible ? Math.max(1, Math.round(vp.rect.width)) : 640,
-                height: visible ? Math.max(1, Math.round(vp.rect.height)) : 480,
-                visibility: visible ? 'visible' : 'hidden',
+                left: visible ? Math.round(vp!.rect.x) : -10000,
+                top: visible ? Math.round(vp!.rect.y) : 0,
+                // 隐藏时保持桌面尺寸：后台抓图（api.see / 截图）按这个视口取
+                width: visible ? Math.max(1, Math.round(vp!.rect.width)) : BROWSER_PAGE_SIZE.width,
+                height: visible ? Math.max(1, Math.round(vp!.rect.height)) : BROWSER_PAGE_SIZE.height,
+                // 收起来就真的藏起来（不合成、不占 GPU）；后台抓图走主进程 CDP，
+                // 不依赖这个 guest 自己出帧，所以隐藏不会影响 api.see。
+                visibility: 'hidden',
                 zIndex: 35,
                 border: 0,
                 background: '#fff',
@@ -46,10 +52,10 @@ export default function AgentBrowserHost() {
                 onClick={() => agentBrowserRuntime.setControl(session.sessionId, 'user')}
                 style={{
                   position: 'fixed',
-                  left: Math.round(vp.rect.x),
-                  top: Math.round(vp.rect.y),
-                  width: Math.max(1, Math.round(vp.rect.width)),
-                  height: Math.max(1, Math.round(vp.rect.height)),
+                  left: Math.round(vp!.rect.x),
+                  top: Math.round(vp!.rect.y),
+                  width: Math.max(1, Math.round(vp!.rect.width)),
+                  height: Math.max(1, Math.round(vp!.rect.height)),
                   zIndex: 36,
                   pointerEvents: 'auto',
                   cursor: 'pointer',

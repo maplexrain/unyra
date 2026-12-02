@@ -20,6 +20,7 @@ import type { LearnStore } from '../types'
 import { conversationMessageById, inboundEnvelope, outboundEnvelope, peerOf } from '../roleWork/channels'
 import { deliverInbound } from '../roleWork/dispatch'
 import { roleOfConversation } from '../roleWork/roles'
+import { conversationLink } from '../roleWork/binding'
 
 export interface WorkRunSlot {
   conversationId: string
@@ -120,6 +121,7 @@ export function useAgentSession(deps: {
             )
             return entity.workflows.find((w) => w.id === id) ?? null
           },
+          link: () => conversationLink(conversationId),
           roleMessage: (messageId) =>
             conversationMessageById(conversationById(getLatest(), conversationId)?.messages ?? [], messageId),
           appendOutbound: (work, text, meta) => {

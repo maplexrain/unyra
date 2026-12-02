@@ -397,6 +397,41 @@
 }
 
 /*
+ * 文档区的**副栏形态**（[data-doc-split]，见 workspace/agentPane 与 GroupBody）：
+ * 同一个父级里把子元素分到左右两列——左列是聊天页（智能体页签的保活层），
+ * 右列自上而下是「竖排页签列表 + 当前页签正文」。
+ *
+ * 为什么用 CSS 而不是换 DOM 结构：换父等于重挂，正文里的 CodeMirror、网页 guest、
+ * 终端进程会全部重建（网页与终端本来就是要保活的）。这里只改位置，节点一动没动。
+ * 三个变量：--moji-pane-left（左列宽 = 100% - 副栏占比）与 --moji-pane-rail（竖排列表宽）
+ * 由 GroupBody 按副栏百分比现算，右列的一切都从 left + rail 处起排。
+ */
+[data-doc-split] {
+  --moji-pane-rail: 11rem;
+}
+
+/* 右列：原本 inset-0 的常驻层（网页 / 视频 / 终端 / 悬浮组）从竖排列表右侧起排 */
+[data-doc-split] [data-doc-right] {
+  left: calc(var(--moji-pane-left) + var(--moji-pane-rail)) !important;
+}
+
+/* 正文盒本身是 flex 子项（不是绝对定位），用外边距把它让到右列 */
+[data-doc-split] [data-doc-right-flex] {
+  margin-left: calc(var(--moji-pane-left) + var(--moji-pane-rail));
+}
+
+/* 左侧工具条（DocFloat）落在右列，并且仍留出原来那点边距（它以前是 left-3） */
+[data-doc-split] [data-doc-float] {
+  left: calc(var(--moji-pane-left) + var(--moji-pane-rail) + 0.75rem) !important;
+}
+
+/* 左列：聊天页（智能体页签）的保活层铺满副栏左侧 */
+[data-doc-split] [data-doc-left] {
+  left: 0 !important;
+  right: calc(100% - var(--moji-pane-left)) !important;
+}
+
+/*
  * 顶栏是「悬空的一条」，不参与容器分隔：
  * 不加背景、不加底边，页签自身也不带边框。
  * 用 !important 是为了压掉 TabBar 根节点与页签条里任何残留的状态边框

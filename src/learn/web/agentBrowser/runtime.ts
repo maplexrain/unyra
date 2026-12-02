@@ -16,6 +16,7 @@ import type {
   AgentBrowserSnapshot,
   AgentBrowserViewport,
 } from './types'
+import { native } from '../../../lib/native'
 
 /** WebviewTag 中真正需要的结构；测试可以注入同形状的假对象。 */
 export interface AgentBrowserWebview {
@@ -112,7 +113,12 @@ export class AgentBrowserRuntime {
   private shownSessionId: string | null = null
   private viewport: AgentBrowserViewport | null = null
   private version = 0
-  private snapshot: AgentBrowserSnapshot = { sessions: [], shownSessionId: null, viewport: null, version: 0 }
+  private snapshot: AgentBrowserSnapshot = {
+    sessions: [],
+    shownSessionId: null,
+    viewport: null,
+    version: 0,
+  }
 
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener)
@@ -510,12 +516,68 @@ export class AgentBrowserRuntime {
     }
   }
 
-  async capturePage(sessionId: string, rect?: AgentBrowserRect): Promise<{ toDataURL(): string }> {
+  async capturePage(
+    sessionId: string,
+    rect?: AgentBrowserRect,
+  ): Promise<{ toDataURL(): string; getSize?(): { width: number; height: number } }> {
     const session = this.requireSession(sessionId)
     await this.waitForAgentControl(session)
     const webview = session.webview ?? (await this.waitForWebview(session))
     if (!webview) throw new Error('网页尚未挂载，稍后重试')
-    return await webview.capturePage(rect)
+
+    /**
+     * 会话没被「网页」页摆在屏幕上时，webview 是 `visibility:hidden` + 屏幕外，
+     * Chromium 不给它产帧：`capturePage()` 只会回一张空图（智能体在后台开的
+     * 会话因此截不了图）。这时改走主进程 CDP 截图（见
+     * electron/app/webSession/sessionCapture），它不依赖元素在不在可视区。
+     */
+    const wcId = this.webContentsIdOf(webview)
+    const onScreen =
+      this.shownSessionId === sessionId && this.viewport?.sessionId === sessionId && this.viewport.visible
+    const captureHidden = async (): Promise<{
+      toDataURL(): string
+      getSize?(): { width: number; height: number }
+    } | null> => {
+      if (!wcId) return null
+      const r = await native().web.capture(wcId, rect)
+      if (!r.ok) return null
+      return { toDataURL: () => r.dataUrl, getSize: () => ({ width: r.width, height: r.height }) }
+    }
+
+    if (!onScreen) {
+      const shot = await captureHidden().catch(() => null)
+      if (shot) return shot
+    }
+
+    let img: { toDataURL(): string; getSize?(): { width: number; height: number }; isEmpty?(): boolean }
+    try {
+      img = await webview.capturePage(rect)
+    } catch (err) {
+      // 隐藏页面有时不是回空图，而是直接抛「没有可截的画面」：同样交给主进程那一路
+      const shot = await captureHidden().catch(() => null)
+      if (shot) return shot
+      throw err
+    }
+    // 前台也可能刚被遮住/正在切页：空图同样回落到主进程那一路
+    if ((img.isEmpty?.() ?? false) && wcId) {
+      const shot = await captureHidden().catch(() => null)
+      if (shot) return shot
+    }
+    // 两路都拿空图：宁可让 agent 看到明确失败，也不要把一张空白存进资源库
+    if (img.isEmpty?.() ?? false) {
+      throw new Error('这张网页抓不到画面（页面当前没有渲染帧）；稍后重试，或先把「网页」页打开看它一眼')
+    }
+    return img
+  }
+
+  /** 取 guest 的 webContents id：元素还没 attach 时会抛，按「拿不到」处理 */
+  private webContentsIdOf(webview: AgentBrowserWebview): number | undefined {
+    try {
+      const id = webview.getWebContentsId?.()
+      return typeof id === 'number' && Number.isFinite(id) && id > 0 ? id : undefined
+    } catch {
+      return undefined
+    }
   }
 
   private async waitForWebview(session: Session): Promise<AgentBrowserWebview> {

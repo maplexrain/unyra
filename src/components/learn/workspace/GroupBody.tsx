@@ -1,7 +1,8 @@
 import { ExternalLink, Globe } from 'lucide-react'
+import { useSyncExternalStore, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import type { LearnTab } from '../../../learn/types'
-import { tabTitle, tabKey, isPdfFile } from '../../../learn/tabs'
+import { tabTitle, tabKey } from '../../../learn/tabs'
 import { setFocus, focusTabsInGroup, promoteActivityTab } from '../../../learn/groups'
 import { resolveDisplayedConversation, setNoteFormat, updateFileNode } from '../../../learn/v4/view'
 import { getNode, getNodeOfKind, getNodesByKind, getParent } from '../../../learn/v4/selectors'
@@ -42,12 +43,23 @@ import { DocPane } from './DocPane'
 import { OutlinePane } from './OutlinePane'
 import { FileTabLayer } from './FileTabLayer'
 import { EditorTabLayer } from './EditorTabLayer'
-import { paneInfo, examCopyOf, conceptKeysOf } from './panes'
+import { paneInfo, examCopyOf, conceptKeysOf, hasDocFloat as hasDocFloatOf } from './panes'
 import { createVideoTabBridge } from './videoTabBridge'
 import { returnToAgentPage } from './agentSlotTabs'
 import { memoryDocKey } from '../../../lib/memoryMode'
 
 import type { GroupBodyCtx } from './GroupBodyCtx'
+import { PaneTabRail } from './PaneTabRail'
+import { AGENT_PANE_DEFAULT_PCT, closeAgentPane, getAgentPane, subscribeAgentPane } from './agentPane'
+
+/**
+ * 格子的接线层：`renderGroupBody` 是纯函数（全程不碰 hook），而副栏形态的状态
+ * 只有 hook 拿得到，所以在这包一层订阅（见 workspace/agentPane），塞进 ctx。
+ */
+export function GroupBodyHost({ ctx }: { ctx: GroupBodyCtx }) {
+  const pane = useSyncExternalStore(subscribeAgentPane, getAgentPane, getAgentPane)
+  return renderGroupBody({ ...ctx, agentPane: pane })
+}
 
 /**
 /**
@@ -87,6 +99,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
     outlineFocus,
     handleOutlineFocusHandled,
     topTabsSlot,
+    agentPane,
     findMode,
     findTick,
     setFindMode,
@@ -150,43 +163,13 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
   /** 网页页签携带的 URL：闭包里用（TS 的收窄穿不进闭包） */
   const gWebUrl = gTab?.ref.kind === 'web' ? gTab.ref.url : ''
   /**
-   * 这一格要不要画左侧悬浮工具条（DocFloat，渲染处在下方，用的是同一个条件）。
+   * 这一格要不要画左侧悬浮工具条（DocFloat，渲染处在下方）。
    * 同一个条件还决定**正文盒要不要给它让出一条左列**（见正文盒的 pl-[50px]）：
    * 工具条 absolute 锚在格容器上，对调分栏后无论哪一栏排在最左都得从它后面起排——
    * 旧做法让位长在编辑栏 gutter 上，对调后按钮叠在预览正文上、编辑栏前还剩一条
-   * 无主的空列（2026-11-14 修复）。
+   * 无主的空列（2026-11-14 修复）。判据本身收在 panes 的 hasDocFloat（单一来源）。
    */
-  const hasDocFloat = !!(
-    gTab &&
-    // 媒体视图（图片 / 音频）上工具条本来就一颗按钮都没有（空壳），不画也不让位
-    dg.view !== 'media' &&
-    gTab.ref.kind !== 'web' &&
-    gTab.ref.kind !== 'settings' &&
-    gTab.ref.kind !== 'usage' &&
-    gTab.ref.kind !== 'schedule' &&
-    gTab.ref.kind !== 'guide' &&
-    gTab.ref.kind !== 'mind' &&
-    gTab.ref.kind !== 'agentSettings' &&
-    gTab.ref.kind !== 'outline' &&
-    // 新建文件页不画（用户报的：那一条会压住页头右侧的「保存…」按钮）
-    gTab.ref.kind !== 'draft' &&
-    // 视频学习页（实验）不画：大纲/视图切换对播放器没有意义（用户定的）
-    gTab.ref.kind !== 'video' &&
-    // 互动课堂不画：沉浸式独立画布与舞台页面，自成体系不画文档侧栏
-    gTab.ref.kind !== 'classroom' &&
-    gTab.ref.kind !== 'agentTeam' &&
-    // 赞助者名单页不画：它是致谢名册
-    gTab.ref.kind !== 'sponsors' &&
-    // 用户中心页不画：它是个人与账户配置页
-    gTab.ref.kind !== 'user' &&
-    // 终端控制台页不画：全屏沉浸式终端界面
-    gTab.ref.kind !== 'terminal' &&
-    // Vim 学习页不画：它是学习与参考手册
-    gTab.ref.kind !== 'vim' &&
-    // PDF 浏览页不画：严格只读
-    !(gTab.ref.kind === 'local' && isPdfFile(gTab.ref.path)) &&
-    !(gTab.ref.kind === 'ws' && isPdfFile(gTab.ref.seg))
-  )
+  const hasDocFloat = hasDocFloatOf(dg)
   const isFocused = groupId === docs.focus
   const gExam = examCopyOf(store, gTab)
   const panes = residentPanes.filter((p) => p.group === groupId)
@@ -242,7 +225,12 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
   const gNodeId = dg.node?.id ?? (gTab?.ref && 'nodeId' in gTab.ref ? (gTab.ref as { nodeId: string }).nodeId : undefined)
   const relations = gNodeId ? computeRelations(store, gNodeId, gTab?.ref) : undefined
 
-  /** 这一格的页签栏：焦点格把它 portal 进顶栏中段，其余格留在格内（分屏时仍各自可操作） */
+  /**
+   * 这一格的页签栏：焦点格把它 portal 到顶栏中段；其余格留在格内。
+   *
+   * 副栏形态下**不画页签栏**——顶栏那条横条此刻「变成了」副栏里的竖排列表
+   * （见 PaneTabRail），两处同时出现就是同一批页签画了两遍。
+   */
   const renderTabBar = () => (
     <TabBar
       tabs={gVisibleTabs}
@@ -285,6 +273,43 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
     // 焦点格的额外标记：ui.scroll / ui.dom / 导出抓图都只认它（见 lib/docDom）
     'data-doc-area-focus': isFocused ? '' : undefined,
   }
+  /*
+   * 副栏形态（见 workspace/agentPane）：
+   *
+   * 用户口径（2026-12-02）：副栏不是另一个容器，而是**页签栏的第二种形态**——
+   * 打开时页签栏从顶栏横条变成右列的竖排列表，左边留聊天；关掉只还原排布，
+   * 已经开着的页签一枚不少。
+   *
+   * 因此这里只改布局，不搬 DOM：聊天页的保活层（gAgentTeamTabs 那一堆绝对定位层）
+   * 与正文相关的每一层仍在同一个父级下，靠 data-doc-split 的几何规则分到两列
+   * （见 styles/workspace.css）。换父会让 CodeMirror / 网页 guest / 终端进程全部重挂。
+   *
+   * 只有「这一格有聊天页」才谈得上左右分栏：没有智能体页签的格子里，副栏没有左列可放。
+   */
+  const paneState = agentPane
+  const gChatTabs = gAgentTeamTabs.length > 0
+  const split = Boolean(paneState?.open) && isFocused && gChatTabs
+  /**
+   * 副栏左列放哪一枚聊天页：默认当前目标的群聊页；当前页签本身就是聊天页时就用它。
+   * 同一格里可能还挂着别的目标留下的团队页签（keepalive），它们继续藏着——
+   * 同一个位置叠好几份只会互相盖住。
+   */
+  const splitChatTabId = (() => {
+    if (!split) return null
+    if (gTab?.ref.kind === 'agentTeam') return gTab.id
+    const forGoal = gAgentTeamTabs.find(
+      (t) => t.ref.kind === 'agentTeam' && (t.ref.goalId ?? null) === (activeGoalId ?? null),
+    )
+    return (forGoal ?? gAgentTeamTabs[0])?.id ?? null
+  })()
+  /** 左列宽 = 100% - 副栏占比；右列的一切（正文、常驻层、竖排列表）都从它开始排 */
+  const paneLeftPct = 100 - (paneState?.pct ?? AGENT_PANE_DEFAULT_PCT)
+  const paneVars = split ? ({ '--moji-pane-left': `${paneLeftPct}%` } as CSSProperties) : undefined
+  /*
+   * 页签栏的落点：副栏形态下不画（那时它就是右列的竖排列表）；
+   * 其余情况交给顶栏中段那一块槽（见 chrome 的 topTabsSlot）。
+   */
+  const tabBarTarget = isFocused && !split ? topTabsSlot : null
   return (
     <div
       key={groupId}
@@ -303,10 +328,13 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
        */
       className="flex min-h-0 min-w-0 flex-1 flex-col bg-paper"
     >
-      {/* 页签栏：焦点格 portal 到顶栏中段；其余分屏格仍画在格内。
-          用户切到哪一格，顶栏那一条就换成哪一格。 */}
-      {isFocused && topTabsSlot ? (
-        createPortal(renderTabBar(), topTabsSlot)
+      {/*
+        页签栏：焦点格 portal 到顶栏中段（见 tabBarTarget）；其余格仍画在格内。
+        用户切到哪一格，外面那一条就换成哪一格。副栏形态下不画——那时页签栏
+        已经变成右列的竖排列表了（见下面 PaneTabRail）。
+      */}
+      {split ? null : tabBarTarget ? (
+        createPortal(renderTabBar(), tabBarTarget)
       ) : (
         <div className="grid shrink-0 grid-cols-[minmax(0,1fr)] grid-rows-[1fr]">
           <div className="min-h-0">
@@ -318,13 +346,25 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
       {/*
         文档内容 + 左侧工具条 + 右上角悬浮组。悬浮组是绝对定位的，所以这一层必须
         relative，并且它是**唯一**能被悬浮组盖住的地方——它不会跑到页签栏或对话栏上去。
+
+        副栏形态下这一层同时是两列的坐标原点（data-doc-split）：子元素按
+        styles/workspace.css 里那三条几何规则分到左右两列，DOM 结构一动不动。
       */}
-      <div className="relative flex min-h-0 flex-1 flex-col bg-card">
+      <div
+        data-doc-split={split ? '' : undefined}
+        style={paneVars}
+        className={'relative flex min-h-0 flex-1 bg-card ' + (split ? 'flex-row' : 'flex-col')}
+      >
         <div
             ref={isFocused ? docBox : undefined}
             {...boxProps}
+            /*
+             * 副栏形态下正文盒整体落进右列（左列宽 + 竖排列表宽，见 workspace.css）：
+             * 它是 flex 子项不是绝对定位层，所以用外边距推，而不是 left。
+             */
+            data-doc-right-flex={split ? '' : undefined}
             className={
-              'flex h-full min-h-0 flex-1 flex-col overflow-hidden' +
+              'flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden' +
               /*
                * 左侧工具条（DocFloat）的让位就挂在这里：正文盒整体从工具条后面起排。
                * 让位是「列」不是某个栏的内边距——分栏对调后最左那栏（编辑或预览）
@@ -777,6 +817,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
           return (
             <div
               key={t.id}
+              data-doc-right={split ? '' : undefined}
               className={`absolute inset-0 z-10 flex flex-col ${isCur ? '' : 'hidden pointer-events-none'}`}
             >
               <TerminalTabPane
@@ -790,15 +831,50 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
           )
         })}
 
-        {/* 智能体团队常驻保活层（keepalive）：切页签只藏不卸，状态与长连接全保活 */}
+        {/* 智能体团队常驻保活层（keepalive）：切页签只藏不卸，状态与长连接全保活。
+            副栏形态下这一层就是**右列左边的聊天列**：只让「这一格的那位聊天」显形，
+            其余目标留下的团队页仍然藏着（同一位置叠好几份只会互相盖住）。 */}
         {gAgentTeamTabs.map((t) => {
           const isCur = gTab?.id === t.id
+          const isSplitChat = split && t.id === splitChatTabId
+          const visible = isCur || isSplitChat
           return (
-            <div key={t.id} className={`absolute inset-0 z-10 flex flex-col ${isCur ? '' : 'hidden pointer-events-none'}`}>
-              <AgentTeamPage active={isCur} focused={isCur && isFocused} goalId={t.ref.kind === 'agentTeam' ? t.ref.goalId : undefined} agentSlotDeps={agentSlotDeps} />
+            <div
+              key={t.id}
+              data-doc-left={isSplitChat ? '' : undefined}
+              className={`absolute inset-0 z-10 flex flex-col ${visible ? '' : 'hidden pointer-events-none'}`}
+            >
+              <AgentTeamPage active={visible} focused={visible && isFocused} goalId={t.ref.kind === 'agentTeam' ? t.ref.goalId : undefined} agentSlotDeps={agentSlotDeps} />
             </div>
           )
         })}
+
+        {/*
+          副栏形态里的竖排页签列表：它是页签栏此刻的形态（见 PaneTabRail），
+          不是第二套页签。收起副栏只让这条列表不画，页签实体一个都不关。
+        */}
+        {split ? (
+          <PaneTabRail
+            tabs={gVisibleTabs}
+            activeId={gTab?.id ?? null}
+            store={store}
+            examTitle={examTabTitle}
+            tabTrails={tabTrails}
+            webMetaOf={(tab) => (tab.ref.kind === 'web' ? webMeta[tab.id] : undefined)}
+            unsaved={unsavedIds}
+            onActivate={(id) => {
+              /*
+               * 点聊天那一枚 = 回到「聊天铺满」的形态：聊天列本来就在左列，
+               * 再让右列它自己画一遍没有意义，所以顺手收起副栏（页签照旧开着）。
+               */
+              const tab = gAgentTeamTabs.find((t) => t.id === id)
+              if (tab) closeAgentPane()
+              activateTab(id)
+            }}
+            onClose={(id) => closeTab(groupId, id, 'self', { confirm: true })}
+            onCollapse={closeAgentPane}
+          />
+        ) : null}
 
         {!isWeb() && gWebTabs.length > 0 && (
           <WebTabLayer
@@ -857,7 +933,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
              * key 绑「格 + 节点」：换节点时重挂，各块 tip 的展开状态自然回到收起；
              * 拖页签分割之后新格里的悬浮组也是新的一份，不会继承旧格展开着的那块。
              */
-            key={groupId + ':' + (dg.node?.id ?? gTab.id)}
+            key={groupId + ':' + (dg.node?.id ?? gTabId)}
             view={dg.view}
             previewable={dg.previewable}
             previewKey={gPreviewKey}

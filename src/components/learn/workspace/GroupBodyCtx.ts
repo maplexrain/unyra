@@ -78,6 +78,8 @@ export interface GroupBodyCtx {
   handleOutlineFocusHandled: () => void
   /* 既在这里渲染、又能 portal 进顶栏中段的页签槽 */
   topTabsSlot?: HTMLElement | null
+  /* 副栏形态（页签栏的第二种形态）：开关与宽度，由 GroupBodyHost 订阅 workspace/agentPane 后填入 */
+  agentPane?: { open: boolean; pct: number }
   /* 查找条 */
   findMode: 'find' | 'replace' | null
   findTick: number

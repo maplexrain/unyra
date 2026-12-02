@@ -48,6 +48,7 @@ import {
   takeChannelInjection,
 } from '../roleWork/dispatch'
 import { inboundMessage, withUserEnvelopeAttachments } from '../roleWork/channels'
+import { linkOfStamp, setConversationLink } from '../roleWork/binding'
 import { pauseAskTimer, resumeAskTimer } from '../roleWork/askTimers'
 import { useAgentSlots } from './slots'
 import { useAgentSession } from './session'
@@ -343,6 +344,12 @@ export function useAgent(opts: {
       const voice: AgentVoice = existing
         ? (roleOfConversation(existing) as AgentVoice)
         : (target.voice ?? 'tutor')
+      /**
+       * 通道强关联：从哪条通道启动这一轮，就把这条通道绑到本会话。
+       * 生命周期到**下一轮 loop 开始**才换（不随本轮收口清除），所以 work 收尾后
+       * 由程序补发的消息、work 状态面板仍落在同一条通道上。
+       */
+      setConversationLink(target.conversationId, linkOfStamp(channel))
       let conv = existing ?? {
         id: target.conversationId,
         goalId: target.goalId,

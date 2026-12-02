@@ -180,7 +180,9 @@ export function makeBrowserOps(deps: BrowserDeps, _goalId?: string, owner?: Agen
     const label = labelOfScript(fnCall)
     try {
       if (agentMode) {
-        return (await agentBrowser!.execute(resolveSessionId(tabId), script, label)) as T
+        const sessionId = resolveSessionId(tabId)
+        const out = (await agentBrowser!.execute(sessionId, script, label)) as T
+        return out
       }
       const { tabId: resolvedId } = resolveTab(tabId)
       if (deps.execJs) {
