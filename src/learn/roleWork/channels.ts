@@ -95,7 +95,9 @@ export function channelMetaLineOf(stamp: ChannelStamp): string {
    * 但缺了它们就只能靠翻历史猜路由）：
    * - kind：work 回包的性质（delivery 是默认，不写）；
    * - origin：这条 work 回包是被哪条通道派出去的（Runtime 绑定的原话来源）；
-   * - reply：同行协作模式（internal_assist 表示不许直接给用户看）。
+   * - replyMode：同行协作模式（internal_assist 表示不许直接给用户看）。
+   *   字段名与 `chat.send` / `work.send` 的同名参数一致：模型只需记一个名字，
+   *   不会出现「发的时候叫 replyMode、读的时候叫 reply」这种对不上的情况。
    */
   const workKind = stamp.channel === 'work' && stamp.workKind && stamp.workKind !== 'delivery' ? ', kind:' + stamp.workKind : ''
   const origin =
@@ -103,7 +105,7 @@ export function channelMetaLineOf(stamp: ChannelStamp): string {
       ? ', origin:' + stamp.originContext.channel +
         (stamp.originContext.originMessageId ? '/' + stamp.originContext.originMessageId : '')
       : ''
-  const reply = stamp.replyMode === 'internal_assist' ? ', reply:internal_assist' : ''
+  const reply = stamp.replyMode === 'internal_assist' ? ', replyMode:internal_assist' : ''
   return (
     '[{time:' + formatMetaTs(stamp.ts) +
     ', channel:' + stamp.channel +

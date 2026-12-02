@@ -89,8 +89,8 @@ export function myCapabilitiesSectionFor(role: AgentProfileId, name?: string): s
     ...ownGroups,
     ...ownTops,
     '',
-    '### 我派出去的 work 能做什么',
-    '这些领域 api **不在我手上**，但都是我自己的 work 能干的（不是外包给陌生人：同一个目标、同一套权限、结果直接交回给我）：',
+    '### 后台执行项',
+    '这些领域 api **不在我手上**，但都是我自己的后台执行项（不是外包给陌生人：同一个目标、同一套权限、结果直接交回给我）：',
     '',
     workGroups.length || workTops.length
       ? '组：' + (workGroups.join('、') || '（无额外组）') + '。'

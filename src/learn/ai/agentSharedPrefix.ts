@@ -18,7 +18,12 @@
 
 import { AGENT_API_PLANES, WORK_API_PLANES, type AgentProfileId, type AgentVoice } from '../../agent/agentProfile'
 import { AGENT_COMMON_GUIDE } from './agentCommonGuide'
-import { ROLE_COMPACTION_GUIDE, ROLE_CHANNEL_GUIDE, ROLE_WORK_GUIDE } from './roleWorkGuide'
+import {
+  ROLE_CHANNEL_GUIDE,
+  ROLE_COMPACTION_GUIDE,
+  ROLE_SPEAKING_STYLE,
+  ROLE_WORK_GUIDE,
+} from './roleWorkGuide'
 import { promptBlock } from './promptFrames'
 
 /**
@@ -50,12 +55,20 @@ export const ALL_AGENTS_COMMON_PREFIX = promptBlock('agent_common', AGENT_COMMON
 
 /**
  * 角色层共同前缀全文（P0）：所有 role 的系统提示词都以它开头（逐字节一致）。
- * 块序：全员通用前缀 → 对外协作 → 通道 → compact 会话压缩规程。
- * P0 之后只紧跟**固定工具速查**（所有 role 逐字节一致），再往后是身份定位与分工；
+ *
+ * 块序（2026-12-02 三份模板定稿）：全员通用前缀 → **说话方式** → 对外协作 → 通道 →
+ * compact 会话压缩规程。
+ *
+ * 为什么说话方式排在协作之前、且仍在 P0：它是所有 role 逐字节相同的一段（口吻、`---`
+ * 展开），放进 P0 只会让共享前缀更长、缓存命中面更大；同时 work 不对外说话，所以它
+ * 不进 `<agent_common>`（那边只留对所有 agent 都为真的执行纪律）。
+ *
+ * P0 之后只紧跟**固定工具速查**（所有 role 逐字节一致），再往后是能力自述与身份定位；
  * 领域 API、排版、语法、工作流规程只进 work 提示词，不再进 role（固定联网面 web / fetch 除外）。
  */
 export const SHARED_AGENT_PREFIX = [
   ALL_AGENTS_COMMON_PREFIX,
+  promptBlock('speaking_style', ROLE_SPEAKING_STYLE),
   promptBlock('collaboration_rules', ROLE_WORK_GUIDE),
   promptBlock('channel_rules', ROLE_CHANNEL_GUIDE),
   promptBlock('compaction_rules', ROLE_COMPACTION_GUIDE),

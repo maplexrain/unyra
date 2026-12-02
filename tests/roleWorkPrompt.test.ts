@@ -4,12 +4,30 @@ import { buildWorkSystem } from '../src/learn/ai/workSystem'
 import { buildDesignerSystem, buildExaminerSystem, buildResearcherSystem } from '../src/learn/ai/agentTeamSystem'
 import { workDelegationSectionFor } from '../src/learn/ai/apiPromptSections'
 
+describe('公共基座与说话方式的边界（2026-12-02 三份模板）', () => {
+  it('公共基座带 ok:false 早退纪律，且不再写说话方式', () => {
+    for (const text of [buildTeacherSystem(), buildWorkSystem('tutor')]) {
+      expect(text).toContain('<agent_common>')
+      expect(text).toContain('if (!res.ok) return res')
+      expect(text).toContain('严禁拿失败结果继续往下执行')
+    }
+    // work 不对外说话：口吻那一段只在 role 侧
+    expect(buildWorkSystem('tutor')).not.toContain('<speaking_style>')
+    expect(buildTeacherSystem()).toContain('<speaking_style>')
+  })
+
+  it('能力图的第二段叫「后台执行项」，不是「我派出去的 work 能做什么」', () => {
+    expect(buildTeacherSystem()).toContain('### 后台执行项')
+    expect(buildTeacherSystem()).not.toContain('我派出去的 work 能做什么')
+  })
+})
+
 describe('role / work 对外一体与汇报纪律', () => {
   it('role 共同提示词要求按团队整体回答能力，不甩内部层级、不先否认再改口', () => {
     const text = buildTeacherSystem()
     expect(text).toContain('对外只有一个「我」')
     expect(text).toContain('勿先否定再改口')
-    expect(text).toContain('我看一下 / 我来读取')
+    expect(text).toContain('我先看一下这个文件')
     expect(text).toContain('这项我暂时做不了')
     expect(text).toContain('绝不提 role / work / 后台 / 转交')
     expect(text).not.toContain('我这边没有 xx 工具可调用')
@@ -25,16 +43,17 @@ describe('role / work 对外一体与汇报纪律', () => {
     expect(text).toContain('状态不要写进正文')
     expect(text).toContain('禁止在 `text` 里写 `[标题](work: id)`')
     expect(text).toContain('你手上没有 `api.ask`')
-    expect(text).toContain('必须派 work 用它的 `api.ask` 发起表单')
+    expect(text).toContain('派 work 调 `api.ask` 弹表单')
+    expect(text).toContain('不要在 `text` 里把问题再问一遍')
   })
 
-  it('role 收到 user 入站先发一条短回复；对用户默认一两句话', () => {
+  it('role 收到 user 入站先发一条短回执；对用户默认一两句话', () => {
     const text = buildTeacherSystem()
-    expect(text).toContain('收到任务的第一动作')
-    expect(text).toContain('短回复')
-    expect(text).toContain('只对 `channel:user` 的任务入站触发')
-    expect(text).toContain('给用户的 `text` 默认 1~2 句话')
-    expect(text).toContain('只有用户明确要细节或要交付物时')
+    expect(text).toContain('收到需切入后台或长耗时的任务')
+    expect(text).toContain('短回执')
+    expect(text).toContain('`channel:agent`、`channel:work`、纯抄送或同行群聊指派不触发这类安抚回执')
+    expect(text).toContain('发给用户的 `text` 默认一两句话')
+    expect(text).toContain('仅当本次产出了明确交付物时')
   })
 
   it('role 对外内容只走 chat.send 的 text，并带结束闸门与工具诚实纪律', () => {
@@ -53,9 +72,9 @@ describe('role / work 对外一体与汇报纪律', () => {
       expect(text).not.toContain('researcher')
       expect(text).toContain('api.web.search')
       expect(text).toContain('api.fetch')
-      expect(text).toContain('role 不参与内容生产')
-      expect(text).toContain('查资料、核事实')
-      expect(text).toContain('只取摘要与来源清单')
+      expect(text).toContain('禁止在前台 `chat.send` 里直接手写长成品')
+      expect(text).toContain('能一两句话直接答完的轻量问答')
+      expect(text).toContain('立刻止损交权')
     }
   })
 
@@ -77,11 +96,11 @@ describe('role / work 对外一体与汇报纪律', () => {
 
   it('role 接到用户任务委派必须回执，且回执与派单同在一段 execute', () => {
     const text = buildTeacherSystem()
-    expect(text).toContain('接单即回执（硬闸门，但只做一次）')
+    expect(text).toContain('接单即回执（硬闸门，只发一次）')
     expect(text).toContain('同一段 `execute` 里')
     expect(text).toContain('先 `api.chat.send` 一句')
-    expect(text).toContain('再 `api.work.send`')
-    expect(text).toContain('不要先静默执行')
+    expect(text).toContain('再调用 `api.work.send` 派单')
+    expect(text).toContain('禁止先静默执行')
   })
 
   it('role 基座主动判断工作流：可整段委派才用，未命中和单步任务走普通派活', () => {
@@ -89,7 +108,7 @@ describe('role / work 对外一体与汇报纪律', () => {
     expect(text).toContain('工作流主动判断')
     expect(text).toContain('可整段委派的多步外部任务')
     expect(text).toContain('api.workflow.list()')
-    expect(text).toContain('api.work.send({ id, refMessageIds, workflow')
+    expect(text).toContain('api.work.send({ id, refMessageIds, text?, workflow')
     expect(text).toContain('未命中')
     expect(text).toContain('不要硬套工作流')
     expect(text).toContain('api.workflow.get(id)')
@@ -119,14 +138,14 @@ describe('role / work 对外一体与汇报纪律', () => {
 
   it('role 遇到超出职责的问题先跨 role/work 对齐上下文，不凭当前记忆硬答', () => {
     const text = buildTeacherSystem()
-    expect(text).toContain('对齐上下文与转交')
+    expect(text).toContain('对齐上下文与回报模式')
     expect(text).toContain('严禁硬答')
     expect(text).toContain('回复走 `agent` 通道，`to` 填发信人 `roleId`')
     expect(text).toContain('群聊')
     expect(text).toContain('api.work.status')
     expect(text).toContain('只补上下文、不要执行新任务')
     expect(text).toContain('等待时先回用户')
-    expect(text).toContain('我去确认一下，稍等')
+    expect(text).toContain('我核对一下，稍等')
   })
 
   it('work 基座开工先查 task，外部声明 task 不重造，完成一条立刻回填', () => {
@@ -186,9 +205,9 @@ describe('role / work 对外一体与汇报纪律', () => {
     expect(text).not.toContain('\\~')
   })
 
-  it('role 的能力图写明 work 有什么、自己调不到，只能委派', () => {
+  it('role 的能力图写明后台执行项有哪些、自己调不到，只能委派', () => {
     const tutor = buildTeacherSystem()
-    expect(tutor).toContain('### 我派出去的 work 能做什么')
+    expect(tutor).toContain('### 后台执行项')
     expect(tutor).toContain('节点宇宙（`node` 组）')
     expect(tutor).toContain('这些领域 api **不在我手上**')
     expect(tutor).toContain('api.work.send')

@@ -54,6 +54,25 @@ describe('通道时间戳与正文', () => {
     expect(channelTextOf(stampOf(envelope), '查一下极限')).toBe(meta + '\n查一下极限')
   })
 
+  it('元信息里的同行协作字段叫 replyMode：与 chat.send / work.send 的参数同名', () => {
+    const envelope: ChannelMessage = {
+      id: 'e3',
+      kind: 'agent',
+      direction: 'in',
+      from: { kind: 'role', id: 'dispatcher', name: '助理龟' },
+      to: { kind: 'role', id: 'tutor', name: '导师龟' },
+      text: '帮我核一下这份讲义的事实',
+      ts: 1_700_000_000_000,
+      replyMode: 'internal_assist',
+    }
+    const meta = channelMetaLineOf({ ...stampOf(envelope), replyMode: envelope.replyMode })
+    // 读的时候也叫 replyMode：模型只需记一个名字，不会「发时 replyMode、读时 reply」
+    expect(meta).toContain('replyMode:internal_assist')
+    expect(meta).not.toContain('reply:internal_assist')
+    // 缺省不写这个字段（元信息越短越好）
+    expect(channelMetaLineOf(stampOf(envelope))).not.toContain('replyMode')
+  })
+
   it('toChatHistory 的每条 user 侧通道消息都带同一份元信息抬头', () => {
     const envelope: ChannelMessage = {
       id: 'e2',
