@@ -132,9 +132,18 @@ export function paneInfo(
   docs: DocWorkspace,
   groupId: string,
   examTitle: (examId: string, attemptId: string) => string | undefined,
+  /**
+   * 强制看这一枚页签，而不是这一格的激活页签。
+   *
+   * 只有一个用途：副栏形态下右列看的是**副栏自己的激活**（见 workspace/agentPane），
+   * 与全局激活分离——左列聊天是全局激活，右列正文是这一枚。两处都走这一个函数，
+   * 于是「切页签时正文、视图、标题一起跟着变」的口径不会分家。
+   */
+  activeOverrideId?: string,
 ): DocPaneInfo {
   const group = groupOf(docs, groupId)
-  const tab = group ? (group.tabs.find((t) => t.id === group.active) ?? null) : null
+  const activeId = activeOverrideId ?? group?.active
+  const tab = group ? (group.tabs.find((t) => t.id === activeId) ?? null) : null
   // 笔记页签的 node 有两副面孔：绑定的 = 宿主；游离的 = 笔记自己的代位桩（见 noteEntityOf）
   const noteEntity = tab?.ref.kind === 'note' ? noteEntityOf(store, tab.ref) : null
   const nodeId = tab ? tabNodeId(tab.ref) : null

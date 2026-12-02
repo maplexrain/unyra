@@ -397,38 +397,56 @@
 }
 
 /*
- * 文档区的**副栏形态**（[data-doc-split]，见 workspace/agentPane 与 GroupBody）：
+ * 智能体页里的**副栏形态**（[data-doc-split]，见 workspace/agentPane 与 GroupBody）：
  * 同一个父级里把子元素分到左右两列——左列是聊天页（智能体页签的保活层），
- * 右列自上而下是「竖排页签列表 + 当前页签正文」。
+ * 右列自上而下是「**副栏自己的页签条（水平，贴顶）** + 该页签正文」。
  *
  * 为什么用 CSS 而不是换 DOM 结构：换父等于重挂，正文里的 CodeMirror、网页 guest、
  * 终端进程会全部重建（网页与终端本来就是要保活的）。这里只改位置，节点一动没动。
- * 三个变量：--moji-pane-left（左列宽 = 100% - 副栏占比）与 --moji-pane-rail（竖排列表宽）
- * 由 GroupBody 按副栏百分比现算，右列的一切都从 left + rail 处起排。
+ *
+ * 两个变量：--moji-pane-left（左列宽 = 100% - 副栏占比）由 GroupBody 按副栏百分比
+ * 现算；--moji-pane-strip（页签条高度）在这里定死 2.5rem，右列的正文与常驻层都从它
+ * 下面起排。两者都是"改位置"，不参与任何尺寸测量，拖宽时不会触发回流风暴。
  */
 [data-doc-split] {
-  --moji-pane-rail: 11rem;
+  --moji-pane-strip: 2.5rem;
 }
 
-/* 右列：原本 inset-0 的常驻层（网页 / 视频 / 终端 / 悬浮组）从竖排列表右侧起排 */
+/* 右列：原本 inset-0 的常驻层（网页 / 视频 / 终端）让开左列，并从页签条下面起排 */
 [data-doc-split] [data-doc-right] {
-  left: calc(var(--moji-pane-left) + var(--moji-pane-rail)) !important;
+  left: var(--moji-pane-left) !important;
+  top: var(--moji-pane-strip) !important;
 }
 
-/* 正文盒本身是 flex 子项（不是绝对定位），用外边距把它让到右列 */
+/*
+ * 正文盒本身是 flex 子项（不是绝对定位），用外边距把它让到右列页签条下面。
+ * 高度要自己减掉条高：它在 stretch 的容器里，不给高度就会被拉满整格、钻到条底下。
+ */
 [data-doc-split] [data-doc-right-flex] {
-  margin-left: calc(var(--moji-pane-left) + var(--moji-pane-rail));
+  margin-left: var(--moji-pane-left);
+  margin-top: var(--moji-pane-strip);
+  height: calc(100% - var(--moji-pane-strip));
 }
 
-/* 左侧工具条（DocFloat）落在右列，并且仍留出原来那点边距（它以前是 left-3） */
+/* 左侧工具条（DocFloat）落进右列正文里，并且仍在页签条之下（它以前是 left-3 / top-2.5） */
 [data-doc-split] [data-doc-float] {
-  left: calc(var(--moji-pane-left) + var(--moji-pane-rail) + 0.75rem) !important;
+  left: calc(var(--moji-pane-left) + 0.75rem) !important;
+  top: calc(var(--moji-pane-strip) + 0.625rem) !important;
 }
 
 /* 左列：聊天页（智能体页签）的保活层铺满副栏左侧 */
 [data-doc-split] [data-doc-left] {
   left: 0 !important;
   right: calc(100% - var(--moji-pane-left)) !important;
+}
+
+/*
+ * 副栏顶部那条页签条：与顶栏那条同一个组件，但顶栏那几个「悬空」规则不适用——
+ * 这里是文档区里的一条实体栏，要自己的底边把正文与它分开。
+ */
+[data-doc-pane-strip] .moji-tab,
+[data-doc-pane-strip] .moji-tab-strip {
+  background: transparent;
 }
 
 /*
