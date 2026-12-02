@@ -473,8 +473,12 @@ export function useTabOpening({
        */
       const specificGoal = (ref as { goalId?: string }).goalId || (node ? node.goalId : null) || freeNote?.goalId || null
       const derivedOwner = refOwner(ref, goalOf)
+      /*
+       * 设置页、插件页与**单智能体设置页**归公共：它们是跟着人走的配置页，不属于任何目标
+       * ——挂到当前目标下的话，切一次目标就从栏上消失，用户会以为自己的设置没了。
+       */
       const owner =
-        ref.kind === 'settings' || ref.kind === 'pluginPage'
+        ref.kind === 'settings' || ref.kind === 'pluginPage' || ref.kind === 'agentProfile'
           ? PUBLIC_OWNER
           : specificGoal ||
             (derivedOwner && derivedOwner !== PUBLIC_OWNER ? derivedOwner : null) ||

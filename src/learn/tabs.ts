@@ -1,6 +1,8 @@
 import type { DocView, LearnTab, TabRef } from './types'
 import { t } from '../i18n'
 import { pluginPageTitle } from '../lib/plugins'
+import { agentNameOf, profileOf } from '../agent/agentProfile'
+import { loadAgentSettings } from '../agent/settings'
 
 /**
  * 自由页签的纯逻辑：怎么算一个页签的身份、开关与左右关闭各留下什么、默认用哪种视图。
@@ -53,7 +55,8 @@ export function isMediaFile(name: string): boolean {
  * 页签的身份。各种来源共用一个命名空间，前缀把它们分开：
  * 节点的教学文档是 `t:`、某一份笔记是 `n:`、某一份超级文档是 `s:`、
  * 某一次考试的只读副本是 `e:`、某个目标的大纲页是 `o:`、本地文件是 `l:`、
- * 网页页签是 `w:`（key 是开签那一刻生成的随机身份，见 newWebKey）。
+ * 网页页签是 `w:`（key 是开签那一刻生成的随机身份，见 newWebKey）、
+ * 单智能体设置页是 `ap:`（按 agent 一枚）。
  * 于是「同一个东西只开一次」这件事只要比字符串就够了——笔记改名时替换的也是它
  * （见 replaceTabRef）。
  *
@@ -93,7 +96,8 @@ export function tabKey(ref: TabRef): string {
   if (ref.kind === 'schedule') return 'sc:schedule'
   // 超级导师设置全局一份；记忆按目标归档，页签也一枚目标一份
   if (ref.kind === 'mind') return 'm:' + ref.goalId
-  if (ref.kind === 'agentSettings') return SETTINGS_TAB_ID
+  // **单智能体设置**按 agent 一枚：同一位置开第二次只是切回同一枚（不会开出第二份）
+  if (ref.kind === 'agentProfile') return 'ap:' + ref.agentId
   // 内置提示词页签：同一 agent、同一层、同一份文件只有一枚（外置是 local 页签，不在此列）
   if (ref.kind === 'prompt') return `pm:${ref.agentId}:${ref.layer}:${ref.fileId}`
   if (ref.kind === 'agentTeam') return ref.goalId ? 'team:' + ref.goalId : 'team:all'
@@ -208,7 +212,7 @@ export function tabNodeId(ref: TabRef): string | null {
     ref.kind === 'usage' ||
     ref.kind === 'schedule' ||
     ref.kind === 'mind' ||
-    ref.kind === 'agentSettings' ||
+    ref.kind === 'agentProfile' ||
     ref.kind === 'prompt' ||
     ref.kind === 'agentTeam' ||
     ref.kind === 'blank' ||
@@ -299,7 +303,13 @@ function rawTabTitle(
   if (ref.kind === 'schedule') return t('日程安排')
   if (ref.kind === 'classroom') return t('课堂')
   if (ref.kind === 'mind') return t('记忆管理')
-  if (ref.kind === 'agentSettings') return t('超级导师设置')
+  /*
+   * 单智能体设置页签的名字里**带上这位智能体的显示名**（「导师龟 · 智能体设置」）：
+   * 同时开两三位时只有「说的是谁」能区分它们；名字来自 profile，改名之后栏上当场跟着变。
+   * 与设置页的「全局智能体」分页（标题是「设置」）因此一眼就能分开——两份数据、两个页面。
+   */
+  if (ref.kind === 'agentProfile')
+    return agentNameOf(profileOf(loadAgentSettings(), ref.agentId), ref.agentId) + t(' · 智能体设置')
   if (ref.kind === 'prompt') return ref.title
   // 页签上就叫「智能体」：目标归属由页签组本身表达（每个目标自己的页签组各有一枚），
   // 不再把目标名拼进标题（跨组重名时 trail 也不给它后缀，见 tabTrail）
@@ -353,7 +363,8 @@ export function tabTrail(
     ref.kind === 'terminal' ||
     ref.kind === 'usage' ||
     ref.kind === 'schedule' ||
-    ref.kind === 'agentSettings' ||
+    // 单智能体设置页：名字里已经带着「是谁」，不需要再缀一条路径
+    ref.kind === 'agentProfile' ||
     ref.kind === 'prompt' ||
     ref.kind === 'blank' ||
     ref.kind === 'draft'

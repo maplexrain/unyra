@@ -66,7 +66,7 @@ export function savedTextOf(store: LearnStore, ref: TabRef): string {
     ref.kind === 'usage' ||
     ref.kind === 'schedule' ||
     ref.kind === 'mind' ||
-    ref.kind === 'agentSettings' ||
+    ref.kind === 'agentProfile' ||
     ref.kind === 'prompt' ||
     ref.kind === 'agentTeam' ||
     ref.kind === 'guide' ||

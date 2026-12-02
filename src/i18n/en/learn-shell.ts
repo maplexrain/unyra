@@ -146,6 +146,16 @@ const dict: Record<string, string> = {
   '终端': 'Terminal',
   '设置': 'Settings',
   '导师设置': 'Tutor Settings',
+  // 单智能体设置页签的标题后缀：页签上显示成「导师龟 · 智能体设置」
+  ' · 智能体设置': ' · Agent settings',
+  '智能体设置': 'Agent settings',
+  '这位智能体的设置': "This agent's settings",
+  '全局智能体设置': 'Global agent settings',
+  '全局智能体': 'Global agent',
+  '只影响这位智能体的身份、模型与能力面；跨智能体的权限与提示词文件库在设置页':
+    'Only this agent: its identity, model and capability surface. Cross-agent permissions and the prompt file library live in Settings.',
+  '已保存这位智能体的设置': "Saved this agent's settings",
+  '已恢复默认，这位智能体跟随全局': 'Reset to defaults; this agent follows the global settings again',
   '用量': 'Usage',
   'Vim 速查': 'Vim Reference',
   '用户中心': 'User Center',

@@ -61,9 +61,7 @@ const tab = (ref: TabRef): LearnTab => ({
                       ? 'u:usage'
                       : ref.kind === 'mind'
                         ? 'm:' + ref.goalId
-                        : ref.kind === 'agentSettings'
-                          ? 'set:agent'
-                          : ref.kind === 'local'
+                        : ref.kind === 'local'
                             ? 'l:' + ref.path
                             : '',
   ref,

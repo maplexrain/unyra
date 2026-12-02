@@ -125,10 +125,13 @@ describe('页签的身份', () => {
     expect(tabNodeId(mind)).toBeNull()
     expect(tabTrail(mind, () => '极限', (gid) => '目标' + gid)).toBe('目标g1')
     expect(tabTitle(mind, () => '随便')).toBe('记忆管理')
-    const agentSettings: TabRef = { kind: 'agentSettings' }
-    expect(tabKey(agentSettings)).toBe('set:settings')
-    expect(tabNodeId(agentSettings)).toBeNull()
-    expect(tabTitle(agentSettings, () => '随便')).toBe('超级导师设置')
+    // 单智能体设置：**按 agent 一枚**，标题带这位的显示名——与设置页的「全局智能体」分页
+    // （那枚是 `set:settings`）一眼分得开（2026-12-02 用户报过两者接串）
+    const agentProfile: TabRef = { kind: 'agentProfile', agentId: 'tutor' }
+    expect(tabKey(agentProfile)).toBe('ap:tutor')
+    expect(tabNodeId(agentProfile)).toBeNull()
+    expect(tabTrail(agentProfile, () => '极限')).toBe('')
+    expect(tabTitle(agentProfile, () => '随便')).toBe('导师龟 · 智能体设置')
     const outlineGoal: TabRef = { kind: 'outline', nodeId: 'g1', goalId: 'g1' }
     expect(tabKey(outlineGoal)).toBe('o:g1')
     expect(tabNodeId(outlineGoal)).toBe('g1')

@@ -231,7 +231,8 @@ const NO_FLOAT_KINDS: ReadonlySet<TabRef['kind']> = new Set<TabRef['kind']>([
   'schedule',
   'guide',
   'mind',
-  'agentSettings',
+  // 单智能体设置页：它自带页头与七个分页，工具条没有可挂的东西
+  'agentProfile',
   'outline',
   // 新建文件页：那一条会压住页头右侧的「保存…」按钮（用户报过）
   'draft',

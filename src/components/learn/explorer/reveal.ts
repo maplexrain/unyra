@@ -249,7 +249,8 @@ export function revealOfTab(
     case 'usage':
     case 'schedule':
     case 'mind':
-    case 'agentSettings':
+    // 单智能体设置页：入口在名册头像上，侧栏里没有对应的一行
+    case 'agentProfile':
     case 'prompt':
     case 'agentTeam':
     case 'blank':

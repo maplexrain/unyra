@@ -112,8 +112,13 @@ function normalizeTabRef(raw: unknown, byId: Map<string, KnowledgeNode>): TabRef
       title: title || fileId,
     }
   }
-  // 旧「智能体设置」页签并入统一设置页：都落到同一枚设置页签
+  // 旧「智能体设置」页签（那枚全局的超级导师设置，kind 已删）：并入统一设置页的智能体分页
   if (r.kind === 'agentSettings') return { kind: 'settings' }
+  // 单智能体设置页签：agentId 是认领它的全部身份，缺了就没法显示是谁的设置，丢弃
+  if (r.kind === 'agentProfile') {
+    const agentId = typeof r.agentId === 'string' ? r.agentId.trim() : ''
+    return agentId ? { kind: 'agentProfile', agentId: agentId as AgentProfileId } : null
+  }
   if (r.kind === 'classroom') {
     const nodeId =
       typeof r.nodeId === 'string' && r.nodeId.trim()
