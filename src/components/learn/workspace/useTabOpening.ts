@@ -10,6 +10,7 @@ import {
   focusedTab,
   groupIdOfTab,
   goalToFollow,
+  groupOf,
   isAnchorOutline,
   markActivityTab,
   openAnchorOutline,
@@ -39,6 +40,8 @@ import { emptyNote, noteEntityOf } from './panes'
 import { getNodesByKind } from '../../../learn/v4/selectors'
 import { goalConvByGoal, goalFocusByGoal } from './goalFocus'
 import { setVimPageOpener } from '../../../lib/vimPage'
+import { getAgentPane, openAgentPane } from './agentPane'
+import { paneOpenTarget } from './paneOpenGuard'
 
 /** 打开与跳转需要的宿主能力（晚绑定把手由宿主先声明、这里回填，见各自说明） */
 export interface TabOpeningDeps {
@@ -365,6 +368,13 @@ export function useTabOpening({
           ref = { kind: 'outline', nodeId: anchorNodeId, goalId: goal.id }
         }
       }
+      /*
+       * 副栏形态的**守栏**（用户 2026-12-02：副栏形态下加页签会把形态打回顶栏）：
+       * 判据与理由全在 paneOpenGuard；这里只负责开完之后的两步副作用——
+       * 把全局激活（连同打开时被 retarget 走的目标 / 节点 / 会话）还原回本格聊天页，
+       * 再把新页签交给副栏自己的激活。设置页照旧直通。
+       */
+      const intoPane = paneOpenTarget(s.docArea, ref, getAgentPane().open)
       const nodeId = tabNodeId(ref)
       const node = nodeId ? nodeById(s, nodeId) : undefined
       if (nodeId && !node && !freeNote && !isGoalOutline) return
@@ -513,6 +523,27 @@ export function useTabOpening({
       }
       if (opts?.activity) finalDocs = markActivityTab(finalDocs, tabKey(ref))
       set({ ...base, docArea: finalDocs })
+      /*
+       * 守栏：把全局激活还原回聊天页、新页签交给副栏（判据与理由见 paneOpenGuard）。
+       * 只在新页签真的落在那一格时做——开在别格（焦点都走了）是「在那边开成页签」，副栏不抢。
+       */
+      if (intoPane) {
+        const after = getLatest()
+        const openedId = tabKey(ref)
+        const home = after.docArea.focus === intoPane.groupId ? groupOf(after.docArea, intoPane.groupId) : null
+        if (home && home.tabs.some((t) => t.id === openedId)) {
+          set({
+            ...after,
+            /* 打开若把上下文一起挪走（别目标的文档会 retargetNode），连目标一起还原 */
+            activeGoalId: base.activeGoalId,
+            activeNodeId: base.activeNodeId,
+            activeConversationId: base.activeConversationId,
+            agentActiveTab: base.agentActiveTab,
+            docArea: activateIn(after.docArea, intoPane.groupId, intoPane.chatTabId),
+          })
+          openAgentPane(openedId)
+        }
+      }
       if (wasActive) requestReveal()
       setSidebarOpen(false)
     },

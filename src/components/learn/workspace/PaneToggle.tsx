@@ -1,9 +1,9 @@
 /**
- * 页签栏最左边那颗**形态切换**按钮（用户 2026-12-02）：
- * 顶栏形态 ⇄ 副栏形态，一次点击来回切。
+ * 页签栏最左边那颗**形态切换**按钮（用户 2026-12-02）：顶栏形态 ⇄ 副栏形态，一次点击来回切。
  *
  * 它只在全局激活停在智能体页时出现：副栏是**长在智能体页里**的一栏（见 workspace/agentPane），
- * 别的页上根本没有可切的两态，摆一颗按不动的按钮只会误导。
+ * 别的页上根本没有可切的两态。**别的页上一律不画，也不留那 28px 的槽**——一颗既看不见又
+ * 点不动的按钮占着栏首，只会把后面的页签整体往右顶一格（见 GroupBody 的 leading 条件）。
  *
  * 切到副栏形态时右列看哪一枚，按这个顺序挑：
  * 1. 上次在副栏里看的那枚还在（`agentPane.tabId`）——「收起来再拉开」原样续上；
@@ -72,27 +72,28 @@ export function renderPaneToggle(
             : 'text-ink-faint hover:bg-ink/6 hover:text-ink-strong')
         }
       >
-        {/* 手画的两栏图标：外框 + 右半格。分栏那一态把右半格填上，一眼看出现在是哪种形态 */}
+        {/*
+          图标直接画「这条栏现在在哪」（用户 2026-12-02 说不符合）：
+          - 顶栏形态：外框是文档区，顶上一条横带 = 页签栏停在顶部；
+          - 副栏形态：横带改画成右侧一条竖带 = 页签栏连同正文被副栏收进右列。
+          两种形态共用同一个外框，切换时只有那条带子换方向，一眼能对上眼前的样子。
+        */}
         <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false">
           <rect
-            x="1.75"
-            y="3.25"
-            width="12.5"
-            height="9.5"
+            x="1.6"
+            y="3.3"
+            width="12.8"
+            height="9.4"
             rx="2"
             fill="none"
             stroke="currentColor"
-            strokeWidth="1.4"
+            strokeWidth="1.3"
           />
-          <rect
-            x="9.75"
-            y="3.25"
-            width="4.5"
-            height="9.5"
-            rx="1.6"
-            fill="currentColor"
-            fillOpacity={on ? 0.9 : 0.22}
-          />
+          {on ? (
+            <rect x="9.55" y="3.95" width="4.2" height="8.1" rx="1.3" fill="currentColor" fillOpacity={0.9} />
+          ) : (
+            <rect x="2.25" y="3.95" width="11.5" height="2.9" rx="1.2" fill="currentColor" fillOpacity={0.28} />
+          )}
         </svg>
       </button>
     </div>
