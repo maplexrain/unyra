@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { LearnStore } from './types'
 import { emptyLearnStore, flushLearnStore, loadLearnStore, saveLearnStore } from './store'
+import { reconcileCurrentGoal } from './groups/currentGoal'
 import { setLiveLearnStore } from './store/live'
 import { flushCommitsSync } from '../lib/storage'
 import { initVfsStoreSync, registerStoreSyncListener } from '../vfs'
@@ -84,9 +85,17 @@ export function useLearnStore() {
    * 交回来的还是渲染期那个对象，就说明他没动，以 ref 上的最新一份为准。
    */
   const set = useCallback((next: LearnStore) => {
-    storeRef.current = next
-    setLiveLearnStore(next)
-    setStore(next)
+    /*
+     * 「当前目标」在**唯一写入口**收敛（见 groups/currentGoal）：tab 组里所有目标的页签
+     * 住在同一格，页签栏 / 资源管理器 / 顶栏读 activeGoalId，智能体页的会话却按页签自己
+     * 绑的目标分桶——中间那些 goal-blind 的落点（settle 修 active、切目标取「本目标第一枚
+     * 页签」）只要挑到别目标的智能体页，同屏就出现两套「当前目标」。逐个写入口对齐是
+     * 补不完的，放在这里一次收口。
+     */
+    const reconciled = reconcileCurrentGoal(next)
+    storeRef.current = reconciled
+    setLiveLearnStore(reconciled)
+    setStore(reconciled)
   }, [])
 
   /** 读取最新已提交的 store，供 await 之后的异步流程取基准 */

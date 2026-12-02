@@ -44,6 +44,7 @@ import { EditorTabLayer } from './EditorTabLayer'
 import { paneInfo, examCopyOf, conceptKeysOf, hasDocFloat as hasDocFloatOf, withPaneResident } from './panes'
 import { createVideoTabBridge } from './videoTabBridge'
 import { returnToAgentPage, openGlobalAgentSettingsTab } from './agentSlotTabs'
+import { agentTeamTabIdFor } from './agentTeamTarget'
 import { memoryDocKey } from '../../../lib/memoryMode'
 
 import type { GroupBodyCtx } from './GroupBodyCtx'
@@ -317,8 +318,9 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
       // 设置是全局页：开了就该把副栏顶掉（切走即关），所以走原样的 openTab 即可
       onOpenSettings={() => openGlobalAgentSettingsTab(openTab)}
       onOpenAgentTeam={() => {
-        const agentTab = group?.tabs.find((t) => t.ref.kind === 'agentTeam')
-        if (agentTab) activateTab(agentTab.id)
+        // 只认当前目标那一枚（见 agentTeamTarget：按组里第一枚找，就是「在 b 点开 a 的会话」）
+        const id = agentTeamTabIdFor(group?.tabs, activeGoalId)
+        if (id) activateTab(id)
         else openTab({ kind: 'agentTeam' })
       }}
     />

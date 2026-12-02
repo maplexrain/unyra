@@ -15,6 +15,7 @@ import { ALL_NODE_KINDS, getKindSpec } from '../../v4/registry'
 import type { NodeEdge, NodeKind, NodeRecord } from '../../v4/types'
 import { emptyLearnStore } from '../empty'
 import { emptyDocs, ensureSettingsTab } from '../../groups'
+import { reconcileCurrentGoal } from '../../groups/currentGoal'
 import { normalizeConversation } from './conversation'
 import { fixStaticRefs } from './staticRefs'
 import { normalizeAgentTabs } from '../../agentTabs'
@@ -254,7 +255,12 @@ export function normalizeLearnStore(data: unknown): LearnStore | null {
       agentTabs: agent.tabs,
       agentActiveTab: agent.active,
     }
-    return fixStaticRefs(built)
+    /*
+     * 读盘也收敛一次「当前目标」（见 groups/currentGoal）：上一版留下的存档里可能就存着
+     * 「眼前是 a 的智能体页、activeGoalId 却是 b」的分叉状态——只在写入口收敛的话，用户
+     * 重启后仍会先看到一眼旧的分叉，得等下一次点按才自愈。
+     */
+    return reconcileCurrentGoal(fixStaticRefs(built))
   } catch {
     return null
   }

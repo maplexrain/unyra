@@ -114,4 +114,7 @@ export type { TabOwners } from './groups/goals'
 
 export { closeGoalTabGroupStore } from './groups/goalTabGroupOps'
 
+/** 「当前目标」的唯一值：写入口统一收敛（见 groups/currentGoal 的由来） */
+export { reconcileCurrentGoal } from './groups/currentGoal'
+
 export { ensureGoalAgentTeamTab, goalAgentTeamRef, outlineGroupForGoal, syncGoalAgentTeamTabs } from './groups/goalAgentTeam'

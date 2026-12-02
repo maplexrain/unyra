@@ -128,6 +128,20 @@ export function useTabOpening({
           ...(opts.preferAgent ? { activate: true } : {}),
         })
       }
+      /*
+       * 切目标时的落点**必须落在本目标自己的智能体页上**。
+       *
+       * 原先这里是「本目标名下第一枚页签」，而一枚目标的大纲可能排在它自己的智能体页
+       * 之前（`orderSystemPinnedTabs` 只把**第一枚** agentTeam 提前，别的目标的团队页夹在
+       * 中间时，本目标的顺序就乱了）——于是「切到 b」落在一枚 outline 上，`settle` 修 active
+       * 时又挑「组里第一枚 agentTeam」，那一枚往往是 a 的：眼前当场变成 a 的会话，
+       * activeGoalId 还是 b（用户 2026-12-02 二次报障的现场）。
+       *
+       * 所以这里先把团队页签补齐（没有就开一张，不抢激活），再只认 `teamId`。
+       */
+      if (!docArea.groups.some((g) => g.tabs.some((t) => t.id === teamId))) {
+        docArea = ensureGoalAgentTeamTab(docArea, goalId, Date.now(), { targetGroupId: anchorGroup })
+      }
       if (opts.preferAgent) {
         /*
          * 打开一个目标页签组时，默认落在「智能体」页签上：这里是入口，也是用户要看的协作面。
@@ -145,10 +159,13 @@ export function useTabOpening({
         if (at) docArea = activateIn(docArea, at, rootId)
       } else {
         for (const g of docArea.groups) {
-          const activeOwner = g.active ? ownerOfTabId(s, g.active, owners) : goalId
+          const activeTab = g.active ? g.tabs.find((t) => t.id === g.active) : undefined
+          const activeOwner = activeTab ? ownerOfTabId(s, activeTab.id, owners) : goalId
           if (g.active !== rootId && activeOwner !== goalId) {
-            const ownTab = g.tabs.find((t) => ownerOfTabId(s, t.id, owners) === goalId)
-            docArea = activateIn(docArea, g.id, ownTab ? ownTab.id : rootId)
+            // 本目标在这一格里有自己的智能体页就用它（团队页签全局只有一枚，见 tabs 的 tabKey）；
+            // 没有这一枚时留在原地，不拿别目标的团队页顶到眼前
+            const team = g.tabs.find((t) => t.id === teamId)
+            if (team) docArea = activateIn(docArea, g.id, team.id)
           }
         }
       }

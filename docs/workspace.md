@@ -58,6 +58,13 @@ README 里只留了结论，这里是全貌。
   资源管理器却亮着 b」这种同屏两套状态。副栏打开别目标文档时反过来：全局上下文（目标 / 节点 /
   会话 / agent 页签）**整份还原**回聊天页，只把正文交给副栏（见 `workspace/openIntoSidePane`）。
   资源管理器读时再兜一层：眼前这屏是某个目标的智能体页，就亮那个目标（`goalOfAgentPageInView`）。
+- **这条不变量收在写入口**（`groups/currentGoal` 的 `reconcileCurrentGoal`）：tab 组里各目标的
+  页签住在同一格，页签栏按 `activeGoalId` 过滤、智能体页按页签绑的目标分桶，逐条写入口打补丁
+  补不完（`settle` 修 active 时挑「组里第一枚 agentTeam」就是 goal-blind 的那一处）。所以
+  每一次 `useLearnStore.set` 与读盘 `normalizeLearnStore` 都过一次：**焦点格激活的是智能体页，
+  它就是当前目标**；顺带把指向已删除目标的 `activeGoalId` 收掉。写入口对齐之后，页签栏、
+  资源管理器、顶栏读同一份值，路径再多也不会分叉。顶栏那颗「智能体」入口同理只认当前目标
+  那一枚（见 `workspace/agentTeamTarget`）。
 - **改了还没保存的页签，关闭键会变成一颗圆点**（鼠标扫过这一条时才让开，好让你一眼看出哪几份没存）；
   标题在页签里居中、关闭键贴右端。
 - **空白页签的图标是一张空白的纸**（折角轮廓，纸面里什么都不画），不是一颗 `+`——
