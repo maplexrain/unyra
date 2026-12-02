@@ -18,6 +18,7 @@ import type { ReasoningEffort } from '../ai/types'
 import { resolveGlobal, type AiSettings } from '../ai/settings'
 import type { ResolvedProvider } from '../ai/client'
 import type { AgentStrategySet } from './strategy'
+import type { McpServerConfig } from '../../shared/ipc/mcp'
 import type { WorkflowDefinition } from './workflow/types'
 import { loadAgentSettings, saveAgentSettings, type AgentSettings } from './settings'
 
@@ -96,6 +97,11 @@ export interface AgentProfile {
   workflowDefs?: WorkflowDefinition[]
   /** 在固有 API 面之外追加的全局 API 组（按 role / work 分层） */
   apiAdditions?: AgentApiAddition[]
+  /**
+   * 这个 Agent 挂载的 MCP 服务器（声明挂在实体上，不搞全局注册表）。
+   * 只有它的 work 沙箱能用 `api.mcp.*`；role 层不开放 MCP。
+   */
+  mcp?: McpServerConfig[]
   /**
    * 这个 Agent 自己的策略：role 层与 work 层各一组策略类。
    * 选中的具体策略会在对应层初始化时进入系统提示词；没有策略的 Agent 不显示切换入口。
@@ -324,9 +330,14 @@ export function workPlaneOfRole(voice: AgentVoice): AgentApiPlane {
   if (!groups.includes('host')) groups.push('host')
   // 固定联网面：web / fetch 全员持有，不随 role 分工裁剪。
   if (!groups.includes('web')) groups.unshift('web')
+  // 文件与进程是 work 的手脚（用户 2026-12-03）：所有 agent 的 work 都持有，
+  // 不再按 role 分工裁剪；skill 的正文 / references / scripts 全靠这两组去读去跑。
+  for (const group of ['files', 'process', 'mcp'] as const) {
+    if (!groups.includes(group)) groups.push(group)
+  }
   const topLevel = role.topLevel.filter((n) => !WORK_EXCLUDED_TOP_LEVEL.has(n))
   // 全员固定基础能力：等、答、看、抓网页。work 不拿 compact——满了只能弃用换新。
-  for (const name of ['wait', 'ask', 'see', 'fetch'] as const) {
+  for (const name of ['pathlist', 'wait', 'ask', 'see', 'fetch'] as const) {
     if (!topLevel.includes(name)) topLevel.push(name)
   }
   return { groups, topLevel }
@@ -342,10 +353,14 @@ export const WORK_API_PLANES: Record<AgentProfileId, AgentApiPlane> = {
   nvwa: workPlaneOfRole('nvwa'),
 }
 
-/** work 层固定组：临时变量 + 固定联网 + 回传 role 的唯一通道（交付随 host.send 一起走） */
+/**
+ * work 层固定组（**每个 agent 都持有**）：临时变量 + 固定联网 + 回传 role 的通道
+ * + 文件 / 进程 / MCP 三只手（skill 的正文、references、scripts 全靠它们）。
+ * 固定顶层：路径名册 + 等、答、看、抓网页。
+ */
 export const WORK_FIXED_PLANE: AgentApiPlane = {
-  groups: ['tmp', 'web', 'task', 'host'],
-  topLevel: ['wait', 'ask', 'see', 'fetch'],
+  groups: ['tmp', 'web', 'task', 'host', 'files', 'process', 'mcp'],
+  topLevel: ['pathlist', 'wait', 'ask', 'see', 'fetch'],
 }
 
 /** work 运行时 apiAllow：本 role 的 work 面 + 实体追加的 work 层 API 组 */

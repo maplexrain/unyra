@@ -208,6 +208,16 @@ export async function apiNameTests() {
     'process.list': '',
     'process.get': "'proc_test'",
     'process.delete': "'proc_test'",
+    // MCP：work 固定 api，全部经主进程客户端（Node 探针下无桥，回 ok:false）
+    'mcp.servers': '',
+    'mcp.tools': "'mcp_test'",
+    'mcp.call': "'mcp_test', 'echo', { text: 'hi' }",
+    'mcp.resources': "'mcp_test'",
+    'mcp.readResource': "'mcp_test', 'file:///a.txt'",
+    'mcp.prompts': "'mcp_test'",
+    'mcp.prompt': "'mcp_test', 'greet', { name: 'hi' }",
+    'mcp.ping': "'mcp_test'",
+    'mcp.close': "'mcp_test'",
     // 专业技能系统
     'skill.paths': "''",
     'skill.list': '',

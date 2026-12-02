@@ -7,6 +7,7 @@
  */
 
 import type { AskAnswers, AskFormPayload, SandboxOptions, UiPointRequest, UiScrollRequest } from '../../agent/tools'
+import type { McpServerConfig } from '../../../shared/ipc/mcp'
 import type { AgentVoice, AgentWfGrant } from '../../agent/agentProfile'
 import { createAgentOps, type AgentOps } from '../agentOps'
 import { examsOfNode } from '../v4/view'
@@ -84,6 +85,8 @@ export function learnSandboxOps(deps: {
   afterNodeEdit?: (uuid: string, kind: string) => void
   /** 应用路径名册的料（api.pathlist）；界面层用当前用户 / 目标 / agent 现填 */
   paths?: () => PathListContext
+  /** MCP 服务器清单（api.mcp 的料）：界面层按当前 agent 的 profile 现取 */
+  mcp?: () => McpServerConfig[]
 }): AgentOps {
   return createAgentOps({
     getLatest: deps.getLatest,
@@ -98,6 +101,7 @@ export function learnSandboxOps(deps: {
     ...(deps.foreground ? { foreground: true } : {}),
     ...(deps.afterNodeEdit ? { afterNodeEdit: deps.afterNodeEdit } : {}),
     ...(deps.paths ? { paths: deps.paths } : {}),
+    ...(deps.mcp ? { mcp: deps.mcp } : {}),
     /*
      * 出题阶段闸门（节点通道的业务守卫）：当前节点有一次考试等着收尾（待判分、或
      * 判完还缺错题讲解）时，不许再出新卷——先把那一场收完。判分与讲解走 exam.*，

@@ -127,7 +127,10 @@ describe('work 系统提示词（紧凑静态注入；role 不再背执行细节
     // 导师 work 的领域面：节点 / 工作区都在；日程已移交助理龟
     expect(system).toContain('api.node — 节点宇宙')
     expect(system).not.toContain('api.schedule')
-    expect(system).toContain('api.work')
+    // work 组本身对 work 层不可见（WORK_EXCLUDED_GROUPS）；work 面里在的是固定六组：
+    // 文件 / 进程 / MCP 这三只「手脚」+ 临时变量 / 联网 / 回传
+    expect(system).toContain('api.mcp')
+    expect(system).toContain('api.process')
     expect(system).toContain('api.host — 宿主交付')
     expect(system).not.toContain('api.chat')
     expect(system).toContain('api.files')

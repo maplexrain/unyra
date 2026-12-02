@@ -2,12 +2,14 @@
  * **单智能体设置页**：文档区的一枚页签（tab kind = `agentProfile`，按 agent 一枚），
  * 正文由 workspace/AgentProfileTab 接线、GroupBody 按页签类型分派渲染。
  *
- * 七个 tab 按「这位 Agent 实体自己」切分：
+ * 九个 tab 按「这位 Agent 实体自己」切分：
  * - 信息：身份档案（只读）；
  * - 模型：提供商 / 模型 / 思考强度；
  * - 策略：role / work 两层的策略类与具体策略；
  * - 记忆：挂在实体上的长期与工作记忆；
  * - Execute API：role 执行面 + 派生出的 work 面；
+ * - MCP：这位 agent 自己的 MCP 服务器清单（work 的 api.mcp 的料）；
+ * - 技能：`agents/{id}/skills/` 下的 skill 清单（只读 + 重扫）；
  * - 工作流：全局注册表 + 本 Agent 引用认领；
  * - 提示词：系统提示词文件。
  *
@@ -25,8 +27,10 @@ import {
   GraduationCap,
   Info,
   MessageSquare,
+  Plug,
   RotateCcw,
   SlidersHorizontal,
+  Sparkles,
   Workflow,
 } from 'lucide-react'
 import type { AgentProfile, AgentProfileId } from '../../../agent/agentProfile'
@@ -44,6 +48,8 @@ import { InfoTab } from './agentSettings/InfoTab'
 import { ModelTab } from './agentSettings/ModelTab'
 import { MemoryTab } from './agentSettings/MemoryTab'
 import { ExecuteApiTab } from './agentSettings/ExecuteApiTab'
+import { McpTab } from './agentSettings/McpTab'
+import { SkillTab } from './agentSettings/SkillTab'
 import { WorkflowsTab } from './agentSettings/WorkflowsTab'
 import { PromptTab } from './agentSettings/PromptTab'
 import { StrategyTab } from './agentSettings/StrategyTab'
@@ -74,7 +80,7 @@ export interface AgentSettingsViewProps {
   onOpenPromptFile?: (file: PromptFileItem) => void
 }
 
-type TabKey = 'info' | 'model' | 'strategy' | 'memory' | 'api' | 'workflow' | 'prompt'
+type TabKey = 'info' | 'model' | 'strategy' | 'memory' | 'api' | 'mcp' | 'skill' | 'workflow' | 'prompt'
 
 const TABS: Array<{ key: TabKey; label: string; icon: typeof Info }> = [
   { key: 'info', label: '信息', icon: Info },
@@ -82,6 +88,8 @@ const TABS: Array<{ key: TabKey; label: string; icon: typeof Info }> = [
   { key: 'strategy', label: '策略', icon: SlidersHorizontal },
   { key: 'memory', label: '记忆', icon: Brain },
   { key: 'api', label: 'Execute API', icon: Code2 },
+  { key: 'mcp', label: 'MCP', icon: Plug },
+  { key: 'skill', label: '技能', icon: Sparkles },
   { key: 'workflow', label: '工作流', icon: Workflow },
   { key: 'prompt', label: '提示词', icon: FileText },
 ]
@@ -198,6 +206,8 @@ export function AgentSettingsView({
               onChange={(patch) => onChange(patch)}
             />
           )}
+          {tab === 'mcp' && <McpTab profile={entity.profile} onChange={onChange} />}
+          {tab === 'skill' && <SkillTab agentId={agentId as AgentProfileId} />}
           {tab === 'workflow' && (
             <WorkflowsTab
               agentId={agentId as AgentProfileId}

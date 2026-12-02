@@ -27,6 +27,7 @@ import { installRoleWork } from './api/roleWork'
 import { installFiles } from './api/files'
 import { installProcess } from './api/process'
 import { installPathList } from './api/pathList'
+import { installMcp } from './api/mcp'
 import { installClassroom } from './api/classroom'
 import { installDesign } from './api/design'
 
@@ -108,6 +109,8 @@ export function buildApi(opts: SandboxOptions, log: SandboxCall[] = []): BuiltAp
 
   // 受控进程域：process.*（不走 opts，直接问原生桥）
   installProcess(api, log)
+  // MCP 客户端域：mcp.*（服务器配置由 opts.mcp() 现取，连接在主进程复用）
+  installMcp(api, opts, log)
   // 课堂域：schema / verbs / components / animations / register* / check
   installClassroom(api, opts, log)
   // 文档设计域：component.list / component.get / component.register / component.update / component.delete

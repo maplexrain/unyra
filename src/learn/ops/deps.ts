@@ -10,6 +10,7 @@ import type { AgentWfGrant } from '../../agent/agentProfile'
 import type { WorkflowReadOps } from '../../agent/workflow/types'
 import type { LearnStore, TmpEntry } from '../types'
 import type { PathListContext } from '../../agent/sandbox/pathRegistry'
+import type { McpServerConfig } from '../../../shared/ipc/mcp'
 import type { UserProfile } from '../../user/types'
 
 export interface AgentOpsDeps {
@@ -35,6 +36,11 @@ export interface AgentOpsDeps {
    * 给的是函数——名册里的 resolver 在调用那一刻才问它。
    */
   paths?: () => PathListContext
+  /**
+   * 当前 agent 挂的 MCP 服务器（api.mcp 的料）：同样是函数，调用那一刻才问。
+   * 不注入就没有 mcp 这一组（Node 探针与不关心 MCP 的宿主照常跑）。
+   */
+  mcp?: () => McpServerConfig[]
   /** 学习者画像的读写（落在 user/store 上）；不注入就没有 userInfo 这一组 */
   userInfo?: UserInfoIo
   /**

@@ -420,6 +420,27 @@ files.* 碰到它们会被拒绝，并提示该用哪一组。`,
     ],
   ),
   g(
+    'mcp',
+    'MCP 服务器',
+    '连当前 Agent 挂载的 MCP 服务器（stdio / Streamable HTTP）：列工具、调工具、读资源、取提示词。',
+    `work 层固定能力，role 层没有。服务器在「智能体设置 → MCP」里登记（挂在 Agent 实体上），
+连接由宿主复用，不要自己起子进程（那是 process.* 的事）。
+只配了一台服务器时 server 可省略；配了多台必须显式指定。
+回执里只出现服务器 id / 名称 / 传输方式，**看不到 env / headers 里的密钥**。
+未配置服务器时明确回 ok:false（不是空列表）：先去设置页登记，别反复重试。`,
+    [
+      a('servers', 'mcp.servers()', '列出本 Agent 配置的 MCP 服务器', '只回 id / name / transport，不含密钥；没有配置时回 ok:false 并给出登记入口。', `const { items } = await api.mcp.servers()`),
+      a('tools', 'mcp.tools(server?)', '列出服务器提供的工具及其 JSON Schema', '工具多时自动翻页（上限 5 页）；拿到 name 再 mcp.call。', `const { tools } = await api.mcp.tools('filesystem')`),
+      a('call', 'mcp.call(server, tool, args?) | mcp.call({ server, tool, arguments })', '调用服务器上的一个工具', 'args 就是工具的 arguments 对象；结果原样回（content / isError 等字段按 MCP 规范）。', `const r = await api.mcp.call('filesystem', 'read_file', { path: 'D:/a.txt' })`),
+      a('resources', 'mcp.resources(server?)', '列出服务器暴露的资源', '回 resources: [{ uri, name, description, mimeType }]；读到内容用 readResource。', `const { resources } = await api.mcp.resources()`),
+      a('readResource', 'mcp.readResource(server, uri)', '读一份资源的内容', 'uri 用 resources() 里给出的原样字符串。', `const r = await api.mcp.readResource('filesystem', 'file:///D:/a.txt')`),
+      a('prompts', 'mcp.prompts(server?)', '列出服务器提供的提示词模板', '回 prompts: [{ name, description, arguments }]；取模板用 mcp.prompt。', `const { prompts } = await api.mcp.prompts()`),
+      a('prompt', 'mcp.prompt(server, name, args?)', '取一份提示词模板', 'args 按模板声明的 arguments 填；返回的是模板内容，要不要照做由你判断。', `const p = await api.mcp.prompt('memory', 'summarize', { topic: '本周' })`),
+      a('ping', 'mcp.ping(server?)', '探活并顺带握手', '第一次调用会自动 initialize；ping 用于确认服务器还在。', `await api.mcp.ping('filesystem')`),
+      a('close', 'mcp.close(server?)', '关闭与服务器的连接', '关掉后下次调用会重新握手；长期不再用某台服务器时可以主动收掉进程。', `await api.mcp.close('filesystem')`),
+    ],
+  ),
+  g(
     'classroom',
     '课堂',
     '课堂域：course 结构契约（schema）、时间轴动词表（verbs）、组件与动效库（components / animations）、音效库（sounds）、静态体检（check）、自创注册。',

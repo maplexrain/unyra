@@ -108,5 +108,7 @@ export function createAgentOps(deps: AgentOpsDeps): AgentOps {
     ...(deps.foreground ? { foreground: true } : {}),
     // 应用路径名册的料（api.pathlist）：宿主每轮现填，不给就没有 pathlist
     ...(deps.paths ? { paths: deps.paths } : {}),
+    // MCP 服务器配置（api.mcp）：同样是函数，只有 work 层的沙箱会拿到服务器清单
+    ...(deps.mcp ? { mcp: deps.mcp } : {}),
   }
 }

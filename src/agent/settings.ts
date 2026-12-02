@@ -19,6 +19,7 @@ import { REASONING_EFFORTS, type ReasoningEffort } from '../ai/types'
 import { AGENT_VOICES, type AgentProfile } from './agentProfile'
 import { DEFAULT_PROMPT_FILE_SETTINGS, normalizePromptFileSettings, type PromptFileSettings } from './promptFiles'
 import { normalizeWorkflowDefinitions } from './workflow/types'
+import { normalizeMcpServers } from '../../shared/ipc/mcp'
 
 export interface AgentSettings {
   version?: number
@@ -133,6 +134,9 @@ export function normalizeAgentSettings(raw: unknown): AgentSettings {
         }
         if (additions.length) next.apiAdditions = additions
       }
+      // MCP 服务器声明：与设置页同一套规范化（id 去重、无命令/URL 的整条丢掉）
+      const mcp = normalizeMcpServers(rec.mcp)
+      if (mcp.length) next.mcp = mcp
       if (typeof rec.providerId === 'string' && rec.providerId.trim()) next.providerId = rec.providerId
       if (typeof rec.model === 'string' && rec.model.trim()) next.model = rec.model
       if (typeof rec.effort === 'string' && REASONING_EFFORTS.includes(rec.effort as ReasoningEffort)) {

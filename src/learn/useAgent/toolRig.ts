@@ -159,6 +159,11 @@ export function rigTurnTools(io: {
       goalId: target.goalId,
       agentId: roleEntity.id,
     }),
+    /*
+     * MCP 服务器清单：挂在当前 Agent 实体上（profile.mcp），同样给函数现取——
+     * 设置页改完下一轮就生效。role 层没有 mcp 组，只有派出的 work 才调得到。
+     */
+    mcp: () => (profile.mcp ?? []).filter((server) => server && server.enabled !== false),
   })
   /*
    * work 的 ask 要用**它自己的 run 信号**，不能用 role 本轮的中止器：

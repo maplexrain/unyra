@@ -29,10 +29,12 @@ import {
   onProcessExit,
 } from './process'
 import { projectFsRun } from './projectFiles'
+import { mcpCall } from './mcp'
 import type {
   BaseProcessCreateOpts,
   BaseProcessRunOpts,
   BaseProcessWaitOpts,
+  McpCallRequest,
 } from '../../shared/ipc'
 
 function broadcastFileChanged(filePath: string, action: 'write' | 'edit' | 'delete', content?: string) {
@@ -115,6 +117,10 @@ export function registerBaseIpc(): void {
     baseProcessRun(opts as BaseProcessRunOpts),
   )
   ipcMain.handle('base:process:delete', (_e, id: unknown) => baseProcessDelete(String(id ?? '')))
+
+  // MCP 客户端通道（stdio 子进程 / Streamable HTTP）：
+  // 渲染进程只递 config + 方法与参数，连接复用与 JSON-RPC 都在主进程里发生
+  ipcMain.handle('base:mcp:call', (_e, req: unknown) => mcpCall(req as McpCallRequest))
 
   // 项目节点路径的文件操作（声明即授权，见 electron/base/projectFiles 与 learn/projects）
   ipcMain.handle('project:fs', (_e, req: unknown) => projectFsRun(req))

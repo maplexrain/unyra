@@ -10,6 +10,7 @@ import type { ResolvedNodeRef, ResolvedDocRef } from '../refs'
 import type { V4NodeHost } from '../../../learn/v4/nodeHost'
 import type { SandboxRequest, SandboxReply } from './core'
 import type { PathListContext } from '../pathRegistry'
+import type { McpServerConfig } from '../../../../shared/ipc/mcp'
 import type { AskFormPayload } from './ask'
 import type { WebOps } from './web'
 import type { SeeRequest } from './see'
@@ -142,6 +143,11 @@ export interface SandboxOptions {
    * 给的是**函数**不是值——名册里的 resolver 在调用那一刻才问它，切换之后不会拿到旧路径。
    */
   paths?: () => PathListContext
+  /**
+   * 当前 agent 挂的 MCP 服务器（api.mcp 的料）：同样是**函数**，每次调用现取——
+   * 用户在设置页改完服务器，下一轮就生效，不用重启 work。
+   */
+  mcp?: () => McpServerConfig[]
   /** 一次编排的中止信号：用户点「停止」时，正在等用户的 ask 等调用要能立刻退出 */
   signal?: AbortSignal
   timeoutMs?: number
