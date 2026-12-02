@@ -84,28 +84,22 @@ export function joinPromptSections(sections: PromptSection[]): string {
 }
 
 /**
- * role 层的三段：能力自述（置顶、pinned）→ 执行基座（共同前缀 + 固定工具速查）→
+ * role 层的三段：执行基座（共同前缀 + 固定工具速查，pinned 第一段）→ 能力自述（pinned）→
  * 角色分工（定位 / 分工）。
  *
- * 为什么能力自述进 pinned 第一段（2026-12-02 执行书 3.2）：
- * 用户第一句话往往是「你能做什么」。能力表放在最前面、且是**运行时生成**的，role
- * 就能直接第一人称答完，不必先 api.help() 现查，也不会答成「我只是调度」。
- * 原来的 `<delegated_capabilities>`（只说 work 有什么）已并入这张表。
+ * 为什么基座仍是第一段（缓存优先）：
+ * `SHARED_AGENT_PREFIX` 是六位声部逐字节相同的前缀，只有它排在最前面，跨 role 的
+ * 提示词缓存才命中；能力自述是按 role 生成的，放在它前面等于给每个 role 各起一个新的
+ * 前缀，缓存收益直接归零。所以能力自述排基座之后，但仍 pinned（用户不能停用它）。
+ *
+ * 为什么能力自述要单独成段（2026-12-02 执行书 3.2）：用户第一句话往往是「你能做什么」。
+ * 能力表是第一人称、由运行时真实能力面生成的，role 不必先 api.help() 现查，也不会答成
+ * 「我只是调度」。原来的 `<delegated_capabilities>`（只说 work 有什么）已并入这张表。
  */
 function roleSections(voice: AgentVoice): PromptSection[] {
   const copy = voiceCopyOf(voice)
   const base = [SHARED_AGENT_PREFIX, promptBlock('tool_capabilities', ROLE_TOOL_CAPABILITIES_GUIDE)].join('\n\n')
   return [
-    {
-      id: `${voice}-capabilities`,
-      index: 0,
-      title: '我的能力',
-      badge: '能力',
-      color: 'teal',
-      isCommon: false,
-      pinned: true,
-      content: promptBlock('my_capabilities', myCapabilitiesSectionFor(voice, DEFAULT_AGENT_NAME[voice])),
-    },
     {
       id: `${voice}-base`,
       index: 0,
@@ -115,6 +109,16 @@ function roleSections(voice: AgentVoice): PromptSection[] {
       isCommon: true,
       pinned: true,
       content: base,
+    },
+    {
+      id: `${voice}-capabilities`,
+      index: 0,
+      title: '我的能力',
+      badge: '能力',
+      color: 'teal',
+      isCommon: false,
+      pinned: true,
+      content: promptBlock('my_capabilities', myCapabilitiesSectionFor(voice, DEFAULT_AGENT_NAME[voice])),
     },
     {
       id: `${voice}-role`,

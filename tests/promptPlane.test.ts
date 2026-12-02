@@ -141,16 +141,18 @@ describe('work 层：领域能力、语法与规程都在这里', () => {
 })
 
 describe('装配顺序与缓存前缀', () => {
-  it('能力自述置顶，然后才是共同前缀与 API 段、身份定位', () => {
+  it('共同前缀永远在最前（缓存命中优先），能力自述紧随其后，再是身份定位', () => {
+    // 段边界是 `\n\n`：基座正文里也提到过 `<my_capabilities>`（指路用），不能拿裸 indexOf 判序
     for (const voice of ['tutor', 'dispatcher', 'examiner', 'designer', 'researcher', 'fixer'] as AgentVoice[]) {
       const text = build(voice)
-      // 能力自述必须是第一段（用户第一句常问「你能做什么」，不能先查 help）
-      expect(text.startsWith('<my_capabilities>')).toBe(true)
-      expect(text).toContain(SHARED_AGENT_PREFIX)
+      // 缓存是前缀匹配：逐字节相同的共同前缀必须第一位，否则每个 role 各起一个新前缀
+      expect(text.startsWith(SHARED_AGENT_PREFIX)).toBe(true)
       const fixedAt = text.indexOf('### 沙箱 API 速查')
-      const roleAt = text.indexOf('你是「归一 Unyra」')
+      const capsAt = text.indexOf('\n\n<my_capabilities>')
+      const roleAt = text.indexOf('<identity>')
       expect(fixedAt).toBeGreaterThan(text.indexOf(SHARED_AGENT_PREFIX))
-      expect(roleAt).toBeGreaterThan(fixedAt)
+      expect(capsAt).toBeGreaterThan(fixedAt)
+      expect(roleAt).toBeGreaterThan(capsAt)
       expect(text).not.toContain('### 非固定组（本 role 专属）')
     }
   })
@@ -158,7 +160,7 @@ describe('装配顺序与缓存前缀', () => {
   it('固定组段六位 role 逐字节一致', () => {
     const fixedOf = (text: string): string => {
       const start = text.indexOf('### 沙箱 API 速查')
-      const stop = text.indexOf('<identity>')
+      const stop = text.indexOf('\n\n<my_capabilities>')
       return text.slice(start, stop)
     }
     const baseline = fixedOf(buildTeacherSystem())

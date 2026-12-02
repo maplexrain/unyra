@@ -30,9 +30,10 @@ role 与 work 不是「前台客服 + 外包」，而是**前台意识 + 后台�
 work 没有身份，只有任务与交付。所以 role 的系统提示词必须让它在第一句就知道自己手上有什么、
 派出去的 work 能做什么、哪些事它自己碰不到，而不是先 `api.help()` 再猜。
 
-- role 提示词分三段拼（`src/learn/ai/promptSections.ts`）：`<my_capabilities>`（pinned 第一段，
-  由 `AGENT_API_PLANES` / `WORK_API_PLANES` 派生，代码改了能力图自动跟着变）→ 共同基座
-  `SHARED_AGENT_PREFIX`（与外部 agent 逐字节同源）→ 角色分工（identity + duties，只写分工）。
+- role 提示词分三段拼（`src/learn/ai/promptSections.ts`）：共同基座 `SHARED_AGENT_PREFIX`
+  （与外部 agent 逐字节同源，**永远第一位**——缓存是前缀匹配，换个顺序就全废）→
+  `<my_capabilities>`（由 `AGENT_API_PLANES` / `WORK_API_PLANES` 派生，代码改了能力图自动跟着变）→
+  角色分工（identity + duties，只写分工）。
 - work 提示词前置同一份 `<agent_common>`（`ALL_AGENTS_COMMON_PREFIX`），再拼角色无关执行纪律与
   本 role 的能力规程；`<web_search_policy>` 按能力描述（`*_web_search` / `*_read_url`）判断，
   不写死供应商函数名。

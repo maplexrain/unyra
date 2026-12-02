@@ -134,14 +134,22 @@ describe('提示词分段与共同提示词独立性', () => {
     expect(roleSection?.content).not.toContain('<delegated_capabilities>')
   })
 
-  it('能力自述置于最前（缓存前缀紧随其后）', () => {
-    // 2026-12-02 架构优化：<my_capabilities> 是 pinned 第一段，用户问「你能做什么」不必先 help
-    expect(buildTeacherSystem().startsWith('<my_capabilities>')).toBe(true)
-    expect(buildDispatcherSystem().startsWith('<my_capabilities>')).toBe(true)
-    expect(buildExaminerSystem().startsWith('<my_capabilities>')).toBe(true)
-    expect(buildDesignerSystem().startsWith('<my_capabilities>')).toBe(true)
-    expect(buildResearcherSystem().startsWith('<my_capabilities>')).toBe(true)
-    expect(buildFixerSystem().startsWith('<my_capabilities>')).toBe(true)
+  it('能力自述排在共同前缀之后（缓存前缀优先）', () => {
+    // 2026-12-02 架构优化：<my_capabilities> 是 pinned 段；但按 role 生成的内容不能排在
+    // SHARED_AGENT_PREFIX 之前，否则每个 role 各起一个前缀，跨 role 缓存全废
+    for (const build of [
+      buildTeacherSystem,
+      buildDispatcherSystem,
+      buildExaminerSystem,
+      buildDesignerSystem,
+      buildResearcherSystem,
+      buildFixerSystem,
+    ]) {
+      const text = build()
+      expect(text.startsWith(SHARED_AGENT_PREFIX)).toBe(true)
+      expect(text).toContain('<my_capabilities>')
+      expect(text.indexOf('<my_capabilities>')).toBeGreaterThan(text.indexOf(SHARED_AGENT_PREFIX))
+    }
 
     // 六位执行声部都完整包含 SHARED_AGENT_PREFIX（同一份共同前缀，逐字节一致）
     expect(SHARED_AGENT_PREFIX.startsWith(ALL_AGENTS_COMMON_PREFIX)).toBe(true)
@@ -154,22 +162,22 @@ describe('提示词分段与共同提示词独立性', () => {
   })
 
   it('getAgentPromptSections 为所有声部产出结构化的分段，且基座段置顶', () => {
-    // 导师龟：role 层压缩成「我的能力 + 执行基座 + 角色分工」三段
+    // 导师龟：role 层压缩成「执行基座 + 我的能力 + 角色分工」三段
     const tutorSections = getAgentPromptSections('tutor')
     expect(tutorSections.length).toBeGreaterThanOrEqual(3)
-    expect(tutorSections.slice(0, 3).map((s) => s.title)).toEqual(['我的能力', '执行基座', '角色分工'])
+    expect(tutorSections.slice(0, 3).map((s) => s.title)).toEqual(['执行基座', '我的能力', '角色分工'])
     expect(tutorSections[0]!.pinned).toBe(true)
-    expect(tutorSections[0]!.content).toContain('<my_capabilities>')
+    expect(tutorSections[0]!.content.startsWith(SHARED_AGENT_PREFIX)).toBe(true)
+    expect(tutorSections[0]!.content).toContain('<tool_capabilities>')
+    expect(tutorSections[0]!.isCommon).toBe(true)
     expect(tutorSections[1]!.pinned).toBe(true)
-    expect(tutorSections[1]!.content.startsWith(SHARED_AGENT_PREFIX)).toBe(true)
-    expect(tutorSections[1]!.content).toContain('<tool_capabilities>')
-    expect(tutorSections[1]!.isCommon).toBe(true)
+    expect(tutorSections[1]!.content).toContain('<my_capabilities>')
 
     // 做题龟
     const examinerSections = getAgentPromptSections('examiner')
-    expect(examinerSections[1]!.title).toBe('执行基座')
-    expect(examinerSections[1]!.content.startsWith(SHARED_AGENT_PREFIX)).toBe(true)
-    expect(examinerSections[1]!.isCommon).toBe(true)
+    expect(examinerSections[0]!.title).toBe('执行基座')
+    expect(examinerSections[0]!.content.startsWith(SHARED_AGENT_PREFIX)).toBe(true)
+    expect(examinerSections[0]!.isCommon).toBe(true)
 
     // 每个分段都应有递增的索引和颜色标识
     for (const s of tutorSections) {
