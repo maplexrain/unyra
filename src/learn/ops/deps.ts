@@ -9,8 +9,9 @@ import type { SandboxOptions, WebOps } from '../../agent/tools'
 import type { AgentWfGrant } from '../../agent/agentProfile'
 import type { WorkflowReadOps } from '../../agent/workflow/types'
 import type { LearnStore, TmpEntry } from '../types'
+import type { PathListContext } from '../../agent/sandbox/pathRegistry'
+import type { McpServerConfig } from '../../../shared/ipc/mcp'
 import type { UserProfile } from '../../user/types'
-import type { ProjectIo } from './project'
 
 export interface AgentOpsDeps {
   getLatest: () => LearnStore
@@ -30,14 +31,16 @@ export interface AgentOpsDeps {
   tmp?: () => { nodeId?: string; entries: Record<string, TmpEntry>; onChange: (next: Record<string, TmpEntry>) => void }
   /** 出题 / 读卷 / 阅卷；不注入就没有 exam 这一组 */
   exam?: SandboxOptions['exam']
-  /** 工作区目录要碰磁盘（节点目录下的 workspace/，见 learn/workspace）；不注入就没有 workspace 这一组 */
-  workspaceIo?: WorkspaceIo
   /**
-   * 项目路径的文件通道（project.*，见 learn/ops/project）：project:fs 的桥。
-   * 不注入就没有 project 这一组——与 workspaceIo 同一条纪律：agentOps 要能在 Node 里
-   * 裸跑（探针），桥由界面层给，Node 探针里用桩补位。
+   * 应用路径上下文（api.pathlist 的料）：用户根 / 数据根 / 当前目标 / 当前 agent。
+   * 给的是函数——名册里的 resolver 在调用那一刻才问它。
    */
-  projectIo?: ProjectIo
+  paths?: () => PathListContext
+  /**
+   * 当前 agent 挂的 MCP 服务器（api.mcp 的料）：同样是函数，调用那一刻才问。
+   * 不注入就没有 mcp 这一组（Node 探针与不关心 MCP 的宿主照常跑）。
+   */
+  mcp?: () => McpServerConfig[]
   /** 学习者画像的读写（落在 user/store 上）；不注入就没有 userInfo 这一组 */
   userInfo?: UserInfoIo
   /**
@@ -120,22 +123,7 @@ export interface UserInfoIo {
  * 磁盘那一层可以换成假的。路径是「相对当前用户」的（docs/…/workspace/…），uid 前缀由实现补；
  * 结果形状与主进程的 storage:list/read/write 一致，错误原样透传给模型。
  */
-export interface WorkspaceIo {
-  /** 列目录；目录还不存在时回空清单（ok: true, entries: []） */
-  list: (
-    rel: string,
-  ) => Promise<{ ok: true; entries: Array<{ name: string; dir: boolean }> } | { ok: false; error: string }>
-  /** 读文本文件；不存在回 { ok: true, content: null }（与主进程 readText 同一口径） */
-  read: (rel: string) => Promise<{ ok: true; content: string | null } | { ok: false; error: string }>
-  /** 写文本文件（父目录自动建） */
-  write: (rel: string, content: string) => Promise<{ ok: boolean; error?: string }>
-  /** 删除文件或目录 */
-  delete?: (rel: string) => Promise<{ ok: boolean; error?: string }>
-  /** 移动/重命名文件或目录 */
-  move?: (fromRel: string, toRel: string) => Promise<{ ok: boolean; error?: string }>
-  /** 写二进制文件（如从远程下载的图片或文档，传入 base64 dataUrl） */
-  writeBinary?: (rel: string, dataUrl: string) => Promise<{ ok: boolean; error?: string }>
-}
+
 
 /**
  * createExecuteTool 需要的宿主能力：沙箱选项里除去 timeoutMs / runSandbox（由调用方给），

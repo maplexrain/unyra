@@ -6,6 +6,8 @@
  * 第一参的 tabId/sessionId 与目标的解析规则（parseTabAndRest / targetOf）是这里的关键口径。
  */
 import { asRecord, asText } from '../refs'
+import { userAbsPath } from '../../../lib/storage'
+import { getNativeFiles } from './native'
 import { wrapApi } from '../wrap'
 import type { SandboxCall, SandboxOptions, BrowserTarget, BrowserEvalOpts, BrowserToMarkdownOpts } from '../types'
 
@@ -239,17 +241,11 @@ export function installBrowser(api: Record<string, unknown>, opts: SandboxOption
         return res
       }
 
-      if (!opts.workspace) {
-        return { ok: false, error: 'saveTo 需要工作区支持，但当前未配置 workspace' }
-      }
       const rawText = res.markdown || ''
-      const saveRes = (await opts.workspace.write({
-        path: optsObj.saveTo,
-        content: rawText,
-      })) as { error?: string; path?: string; rel?: string }
+      const saveRes = await saveToDisk(optsObj.saveTo, rawText)
 
       if (saveRes && saveRes.error) {
-        return { ok: false, error: '落盘保存到工作区失败：' + saveRes.error }
+        return { ok: false, error: '落盘保存失败：' + saveRes.error }
       }
 
       const lines = rawText.split(/\r?\n/).length
@@ -257,11 +253,10 @@ export function installBrowser(api: Record<string, unknown>, opts: SandboxOption
         ok: true,
         saved: true,
         path: saveRes?.path ?? optsObj.saveTo,
-        rel: saveRes?.rel,
         chars: rawText.length,
         lines,
         diagnostics: res.diagnostics,
-        note: `DOM 元素已成功转换为 Markdown 并落盘至工作区「${saveRes?.path ?? optsObj.saveTo}」（共 ${rawText.length} 字符，${lines} 行），避免占用上下文。可使用 api.workspace.grep 检索或在文档中以 quote 原文引用。`,
+        note: `DOM 元素已成功转换为 Markdown 并落盘至文件「${saveRes?.path ?? optsObj.saveTo}」（共 ${rawText.length} 字符，${lines} 行），避免占用上下文。可使用 api.files.grep 检索或在文档中以 quote 原文引用。`,
       }
     }, log)
 
@@ -296,17 +291,11 @@ export function installBrowser(api: Record<string, unknown>, opts: SandboxOption
         return res
       }
 
-      if (!opts.workspace) {
-        return { ok: false, error: 'saveTo 需要工作区支持，但当前未配置 workspace' }
-      }
       const rawText = typeof res.result === 'string' ? res.result : JSON.stringify(res.result, null, 2)
-      const saveRes = (await opts.workspace.write({
-        path: evalOpts.saveTo,
-        content: rawText,
-      })) as { error?: string; path?: string; rel?: string }
+      const saveRes = await saveToDisk(evalOpts.saveTo, rawText)
 
       if (saveRes && saveRes.error) {
-        return { ok: false, error: '落盘保存到工作区失败：' + saveRes.error }
+        return { ok: false, error: '落盘保存失败：' + saveRes.error }
       }
 
       const lines = rawText.split(/\r?\n/).length
@@ -314,11 +303,33 @@ export function installBrowser(api: Record<string, unknown>, opts: SandboxOption
         ok: true,
         saved: true,
         path: saveRes?.path ?? evalOpts.saveTo,
-        rel: saveRes?.rel,
         chars: rawText.length,
         lines,
-        note: `执行结果已成功写入工作区文件「${saveRes?.path ?? evalOpts.saveTo}」（共 ${rawText.length} 字符，${lines} 行），避免占用上下文。可用 api.workspace.grep 定向检索行号，或在文档中以引用使用。`,
+        note: `执行结果已成功写入工作区文件「${saveRes?.path ?? evalOpts.saveTo}」（共 ${rawText.length} 字符，${lines} 行），避免占用上下文。可用 api.files.grep 定向检索行号，或在文档中以引用使用。`,
       }
     }, log)
+  }
+}
+
+/**
+ * browser 的 saveTo 落盘：走**真实文件系统**（与 files.write 同一条桥），不再经 workspace 目录树。
+ * - 绝对路径（盘符 / 开头斜杠）原样写；其余相对路径按文件 api 的口径解析到当前用户目录下
+ * - 父目录不存在就递归建好，Overwrite 一律允许（用户 2026-12-02 已彻底放开文件读写）
+ * - 返回 { path, error }：沿用调用方的既有判据（先看 error 再读 path）
+ */
+async function saveToDisk(raw: string, content: string): Promise<{ path?: string; error?: string }> {
+  const nf = getNativeFiles()
+  if (!nf) return { error: '当前没有原生文件通道，saveTo 无处落盘' }
+  const trimmed = raw.trim().replace(/\\/g, '/')
+  if (!trimmed) return { error: 'saveTo 需要一个文件路径' }
+  const abs = /^[A-Za-z]:\//.test(trimmed) || trimmed.startsWith('/') ? trimmed : (userAbsPath(trimmed) ?? trimmed).replace(/\\/g, '/')
+  try {
+    const slash = abs.lastIndexOf('/')
+    if (slash > 0) await nf.mkdir(abs.slice(0, slash))
+    const res = await nf.write(abs, content)
+    if (!res?.ok) return { error: String(res?.error ?? '写入失败') }
+    return { path: String(res.path ?? abs) }
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : String(e) }
   }
 }

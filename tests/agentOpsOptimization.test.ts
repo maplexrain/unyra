@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { analyzeFetchContent } from '../src/learn/webSearch'
 import { makeResource } from '../src/learn/static'
-import { createWorkspaceOps } from '../src/learn/ops/workspace'
 import { buildApi } from '../src/agent/sandbox/api'
 import { parseWebLinkWithSelector } from '../src/lib/externalLink'
 import { tabKey } from '../src/learn/tabs'
@@ -43,115 +42,6 @@ describe('Agent 交互与数据抓取优化测试', () => {
     expect(res.caption).toBe('图 1 核心系统架构图')
     expect(res.order).toBe(1)
     expect(res.name + '.' + res.ext).toBe('架构图.png')
-  })
-
-  it('3. workspace.grep 支持按 anchors / query 定向检索并返回精准 1-based 行号', async () => {
-    const testArticle = '# 深度长文分析\n引言背景介绍\n核心定理定义与推导\n补充说明\n实验数据评估\n结语与展望'
-
-    const store: any = {
-      version: 2,
-      goals: [{ id: 'g1', title: '测试目标', question: '问题', rootNodeId: 'n1', createdAt: 1, updatedAt: 1 }],
-      nodes: {
-        n1: {
-          id: 'n1',
-          goalId: 'g1',
-          kind: 'doc',
-          title: '根文档',
-          createdAt: 1,
-          updatedAt: 1,
-          data: { teaching: '', description: '', status: 'learning', annotations: [], origin: 'ai' },
-        },
-      },      edges: [],
-      conversations: [],
-      exams: [],
-    }
-
-    const wsOps = createWorkspaceOps(
-      {
-        getLatest: () => store,
-        set: () => {},
-        goalId: () => 'g1',
-        nodeId: () => 'n1',
-      },
-      {
-        list: async () => ({ ok: true, entries: [] }),
-        read: async () => ({ ok: true, content: testArticle }),
-        write: async () => ({ ok: true }),
-      },
-    )
-
-    const grepRes = (await wsOps.grep({
-      path: 'article.md',
-      anchors: ['核心定理', '实验数据'],
-    })) as any
-
-    expect(grepRes.ok).toBe(true)
-    expect(grepRes.totalLines).toBe(6)
-    expect(grepRes.matchCount).toBe(2)
-    expect(grepRes.matches[0]).toEqual({
-      anchor: '核心定理',
-      line: 3,
-      text: '核心定理定义与推导',
-    })
-    expect(grepRes.matches[1]).toEqual({
-      anchor: '实验数据',
-      line: 5,
-      text: '实验数据评估',
-    })
-  })
-
-  it('4. browser.eval 支持 saveTo 自动落盘工作区并避免上下文过载', async () => {
-    let savedPath = ''
-    let savedContent = ''
-
-    const fakeWs = {
-      list: async () => ({ ok: true, entries: [] }),
-      read: async () => ({ ok: true, content: '' }),
-      write: async (input: Record<string, unknown>) => {
-        savedPath = String(input.path)
-        savedContent = String(input.content)
-        return { ok: true, path: savedPath }
-      },
-      grep: async () => ({ ok: true }),
-    }
-
-    const fakeBrowser = {
-      open: async () => ({ ok: true, tabId: 't1' }),
-      tabs: async () => ({ ok: true, tabs: [] }),
-      activate: async () => ({ ok: true }),
-      close: async () => ({ ok: true }),
-      index: async () => ({ ok: true }),
-      text: async () => ({ ok: true }),
-      inspect: async () => ({ ok: true }),
-      click: async () => ({ ok: true }),
-      fill: async () => ({ ok: true }),
-      type: async () => ({ ok: true }),
-      press: async () => ({ ok: true }),
-      scroll: async () => ({ ok: true }),
-      query: async () => ({ ok: true, matches: [] }),
-      waitFor: async () => ({ ok: true }),
-      screenshot: async () => ({ ok: true, uuid: '123' }),
-      toImage: async () => ({ ok: true, uuid: '123' }),
-      eval: async (_tabId: any, code: string) => {
-        return { ok: true, result: 'line1\nline2\nline3\n' + code }
-      },
-    }
-
-    const { api } = buildApi({
-      workspace: fakeWs as any,
-      browser: fakeBrowser as any,
-    } as any, []) as any
-
-    const res = await api.browser.eval('return document.title', {
-      saveTo: 'workspace/article.md',
-    })
-
-    expect(res.ok).toBe(true)
-    expect(res.saved).toBe(true)
-    expect(res.path).toBe('workspace/article.md')
-    expect(res.lines).toBe(4)
-    expect(savedPath).toBe('workspace/article.md')
-    expect(savedContent).toContain('return document.title')
   })
 
   it('6. parseWebLinkWithSelector 准确解析常规网页、指定元素选择器及特殊选择器前缀', () => {
@@ -257,46 +147,25 @@ describe('Agent 交互与数据抓取优化测试', () => {
     expect(refOwner(webRef, () => null)).toBe('goal-999')
   })
 
-  it('10. api.browser.toMarkdown 正确调用并支持 saveTo 落盘到工作区', async () => {
-    let mockMarkdownResult = '# 网页文章标题\n\n正文第一段。\n\n![示例图](https://example.com/pic.png)'
-    let savedPath = ''
-    let savedContent = ''
+  it('10. api.browser.toMarkdown 不带 saveTo 时直出 markdown；saveTo 走真实文件通道，无桥时明确失败', async () => {
+    const mockMarkdownResult = '# 网页文章标题\n\n正文第一段。\n\n![示例图](https://example.com/pic.png)'
 
     const fakeBrowser = {
-      toMarkdown: async (_tabId: string, _target?: string | number, _opts?: any) => {
-        return { ok: true, markdown: mockMarkdownResult, chars: mockMarkdownResult.length }
-      },
+      toMarkdown: async () => ({ ok: true, markdown: mockMarkdownResult, chars: mockMarkdownResult.length }),
       currentTabId: () => 'tab-test',
     }
 
-    const fakeWs = {
-      write: async (args: { path: string; content: string }) => {
-        savedPath = args.path
-        savedContent = args.content
-        return { ok: true, path: args.path, bytes: args.content.length }
-      },
-    }
+    const { api: sandboxApi } = buildApi({ browser: fakeBrowser as any } as any, []) as any
 
-    const { api: sandboxApi } = buildApi({
-      browser: fakeBrowser as any,
-      workspace: fakeWs as any,
-    } as any, []) as any
-
-    // 不带 saveTo 直接返回 markdown
+    // 不带 saveTo：原样回 markdown（不进上下文之外的文件）
     const r1 = await sandboxApi.browser.toMarkdown()
     expect(r1.ok).toBe(true)
     expect(r1.markdown).toContain('# 网页文章标题')
-    expect(r1.markdown).toContain('![示例图](https://example.com/pic.png)')
     expect(r1.chars).toBe(mockMarkdownResult.length)
 
-    // 带 saveTo 直接落盘到工作区
-    const r2 = await sandboxApi.browser.toMarkdown(undefined, { saveTo: 'workspace/article.md' })
-    expect(r2.ok).toBe(true)
-    expect(r2.saved).toBe(true)
-    expect(r2.path).toBe('workspace/article.md')
-    expect(r2.chars).toBe(mockMarkdownResult.length)
-    expect(savedPath).toBe('workspace/article.md')
-    expect(savedContent).toBe(mockMarkdownResult)
+    // 带 saveTo：workspace 组已删，落盘走 files 的真实文件通道；Node 里没有原生桥，必须明确失败而不是假装成功
+    const r2 = await sandboxApi.browser.toMarkdown(undefined, { saveTo: 'notes/article.md' })
+    expect(r2.ok).toBe(false)
+    expect(String(r2.error)).toContain('落盘')
   })
 })
-

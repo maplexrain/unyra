@@ -19,8 +19,6 @@ import { createV4NodeHost } from '../v4/nodeHost'
 import { createMethodOps } from './method'
 import { createUserInfoOps } from './userinfo'
 import { createCompactOps } from './process'
-import { createWorkspaceOps } from './workspace'
-import { createProjectOps } from './project'
 import { createScheduleOps } from '../schedule'
 
 export function createAgentOps(deps: AgentOpsDeps): AgentOps {
@@ -89,10 +87,6 @@ export function createAgentOps(deps: AgentOpsDeps): AgentOps {
     ...(deps.userInfo ? { userInfo: createUserInfoOps(deps.userInfo) } : {}),
     ...(deps.tmp ? { tmp: deps.tmp } : {}),
     ...(deps.exam ? { exam: deps.exam } : {}),
-    // 工作区目录：真实系统文件的读写（见 learn/ops/workspace）；磁盘那一层由界面注入
-    ...(deps.workspaceIo ? { workspace: createWorkspaceOps(deps, deps.workspaceIo) } : {}),
-    // 项目路径：对已声明 project 节点的真实路径做文件操作（声明即授权，见 learn/ops/project）
-    ...(deps.projectIo ? { project: createProjectOps(deps, deps.projectIo) } : {}),
     // 上下文压缩：纯 store 逻辑，总是可用（见 learn/compact）
     compact: createCompactOps(deps),
     // role-work：role 的 agent / work / chat 面，work 的 host 面（由宿主按层注入）
@@ -112,5 +106,9 @@ export function createAgentOps(deps: AgentOpsDeps): AgentOps {
     ...(deps.apiAllow ? { apiAllow: [...deps.apiAllow] } : {}),
     ...(deps.apiMethods ? { apiMethods: deps.apiMethods } : {}),
     ...(deps.foreground ? { foreground: true } : {}),
+    // 应用路径名册的料（api.pathlist）：宿主每轮现填，不给就没有 pathlist
+    ...(deps.paths ? { paths: deps.paths } : {}),
+    // MCP 服务器配置（api.mcp）：同样是函数，只有 work 层的沙箱会拿到服务器清单
+    ...(deps.mcp ? { mcp: deps.mcp } : {}),
   }
 }

@@ -1,6 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
 import { buildApi } from '../src/agent/sandbox/api'
-import { createWorkspaceOps } from '../src/learn/ops/workspace'
 import { buildInspectElementPickerScript } from '../src/learn/web/guestInspectPicker'
 import { buildApplyPureModeScript } from '../src/learn/web/guestPureMode'
 import { makeBrowserOps } from '../src/learn/web/browserOps'
@@ -42,64 +41,6 @@ describe('Agent Feedback Round 2 Optimizations', () => {
       expect(res.node.kind).toBe('doc')
       expect(res.node.title).toBe('新建测试文档')
       expect((api as any).node.list().count).toBe(1)
-    })
-  })
-
-  describe('A4 & C1: workspace delete, move, download', () => {
-    it('supports delete, move, and download via workspace and files aliases', async () => {
-      const mockIo = {
-        list: vi.fn().mockResolvedValue({ ok: true, entries: [] }),
-        read: vi.fn().mockResolvedValue({ ok: true, content: 'test content' }),
-        write: vi.fn().mockResolvedValue({ ok: true }),
-        delete: vi.fn().mockResolvedValue({ ok: true }),
-        move: vi.fn().mockResolvedValue({ ok: true }),
-        writeBinary: vi.fn().mockResolvedValue({ ok: true }),
-      }
-
-      const dummyStore = {
-        goals: [{ id: 'g1', title: '目标1', question: '目标1', rootNodeId: 'n1', createdAt: 1, updatedAt: 1 }],
-        nodes: {
-          n1: {
-            id: 'n1',
-            goalId: 'g1',
-            kind: 'doc',
-            title: '极限',
-            createdAt: 1,
-            updatedAt: 1,
-            data: { teaching: '教学', description: '', status: 'learning', annotations: [], origin: 'user' },
-          },
-        },        edges: [],
-        exams: [],
-        docArea: { groups: [{ id: 'main', tabs: [], active: '' }] },
-      } as unknown as LearnStore
-
-      const deps = {
-        getLatest: () => dummyStore,
-        set: vi.fn(),
-        goalId: () => 'g1',
-        nodeId: () => 'n1',
-      }
-
-      const ws = createWorkspaceOps(deps as any, mockIo as any)
-
-      // 1. Delete
-      const delRes = (await ws.delete('n1/temp.md')) as any
-      expect(delRes.ok).toBe(true)
-      expect(delRes.deleted).toBe(true)
-      expect(mockIo.delete).toHaveBeenCalled()
-
-      // 2. Move
-      const moveRes = (await ws.move('n1/old.md', 'n1/new.md')) as any
-      expect(moveRes.ok).toBe(true)
-      expect(moveRes.moved).toBe(true)
-      expect(mockIo.move).toHaveBeenCalled()
-
-      // 3. API bridge wiring
-      const { api } = buildApi({ workspace: ws } as unknown as SandboxOptions, [])
-      expect(typeof (api as any).workspace.delete).toBe('function')
-      expect(typeof (api as any).workspace.move).toBe('function')
-      expect(typeof (api as any).workspace.download).toBe('function')
-      expect(typeof (api as any).files.download).toBe('function')
     })
   })
 

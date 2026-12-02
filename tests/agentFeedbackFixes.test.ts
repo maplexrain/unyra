@@ -3,7 +3,6 @@ import { foldNodes } from '../src/agent/sandbox/fold'
 import { createSeeOps } from '../src/learn/see'
 import type { LearnStore } from '../src/learn/types'
 import { makeResource } from '../src/learn/static'
-import { createWorkspaceOps } from '../src/learn/ops/workspace'
 import { setUserScope } from '../src/lib/storage'
 import path from 'node:path'
 import { baseProcessCreate } from '../electron/base/process'
@@ -124,39 +123,6 @@ describe('导师 Agent 反馈修复与防护套件', () => {
     })
   })
 
-  describe('3. 工作区未建根节点时的指引', () => {
-    it('当目标下没有节点时调用 workspace.write / resolveWs，明确提示先建根节点', async () => {
-      const store: LearnStore = {
-        goals: [{ id: 'goal_empty', title: '空白目标', createdAt: Date.now(), updatedAt: Date.now() }],
-        nodes: [],
-        edges: [],
-        conversations: [],
-        activeGoalId: 'goal_empty',
-      } as unknown as LearnStore
-
-      const ws = createWorkspaceOps(
-        {
-          getLatest: () => store,
-          set: () => {},
-          goalId: () => 'goal_empty',
-          nodeId: () => null,
-        },
-        {
-          read: async () => ({ ok: true, content: null }),
-          write: async () => ({ ok: false, error: 'mock' }),
-          list: async () => ({ ok: true, entries: [] }),
-        },
-      )
-
-      const res = await ws.write({ path: 'test.py', content: 'print(1)' })
-      expect('error' in res).toBe(true)
-      if ('error' in res) {
-        expect(res.error).toContain('当前目标还没有文档节点')
-        expect(res.error).toContain('api.node.create')
-      }
-    })
-  })
-
   describe('4. process.create 漏拼 workspace 智能定位与容错', () => {
     it('当 cwd 漏写了 workspace 层级但物理磁盘上存在 workspace/xxx 时，自动校正并成功创建', async () => {
       const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'proc-test-'))
@@ -168,10 +134,7 @@ describe('导师 Agent 反馈修复与防护套件', () => {
         // 漏写了 workspace 的路径: tmpDir/docs/my-goal/my-node/my-project
         const mistakenCwd = path.join(tmpDir, 'docs', 'my-goal', 'my-node', 'my-project')
 
-        // 临时同步放行白名单
-        const { syncAllowedDirs } = await import('../electron/base/permissions')
-        syncAllowedDirs([tmpDir])
-
+        // 权限面已拆掉：不再需要放行白名单，临时目录直接可写
         const res = await baseProcessCreate({
           command: 'node',
           args: ['-v'],

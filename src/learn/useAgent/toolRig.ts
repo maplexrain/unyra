@@ -15,10 +15,10 @@ import { cancelledAskReceipt } from '../../agent/sandbox/askReceipt'
 import { type AiSettings, globalContextWindow } from '../../ai/settings'
 import { agentRuntimeApiAllow, agentRuntimeApiMethods, apiAdditionsOf, baseVoiceOfAgent, profileOf, resolveAgentGlobal, type AgentVoice } from '../../agent/agentProfile'
 import { agentEntityOf } from '../../agent/entity'
+import { storageRoot, userAbsPrefix } from '../../lib/storage'
 import { createAgentAdminOps } from '../../agent/externalAgentAdmin'
 import { createWorkflowReadOps } from '../../agent/workflow/read'
 import { applyAskToProfile, learnSandboxOps, type AgentRunTarget, type AgentUiDeps } from '../agent/sandboxOps'
-import { makePermissionOps } from '../../agent/permissions'
 import { createMemoryOps, personalMemoryOf } from '../memory'
 import { makeExamTool } from '../agentOps'
 import { saveScreenshot } from '../screenshots'
@@ -104,8 +104,6 @@ export function rigTurnTools(io: {
   const baseVoice = baseVoiceOfAgent(agentId, profile)
   const roleAdditions = apiAdditionsOf(profile, 'role')
   const workAdditions = apiAdditionsOf(profile, 'work')
-  /** MCP / 权限放行仍是导师层的机制（其它 role 的分工面里没有这两组） */
-  const isTutor = baseVoice === 'tutor'
   /**
    * 唯一的工具：模型写一段 JS，经由沙箱里的 api 完成读写。
    * 文档、节点、描述、试卷、临时变量、长期记忆、人机协作（ask / tiktok）
@@ -151,6 +149,21 @@ export function rigTurnTools(io: {
     // 工作流只读面读当前 Agent 实体上挂载的引用/认领，不按 role 去查静态数组
     workflow: createWorkflowReadOps(roleEntity),
     ...(afterNodeEdit ? { afterNodeEdit } : {}),
+    /*
+     * 应用路径名册：给的是**函数**，api.pathlist 每次调用才现算——切目标 / 换 agent 之后
+     * 名册里的每条 resolver 拿到的都是新的绝对路径，不会端着上一轮的快照。
+     */
+    paths: () => ({
+      userRoot: userAbsPrefix(),
+      storageRoot: storageRoot(),
+      goalId: target.goalId,
+      agentId: roleEntity.id,
+    }),
+    /*
+     * MCP 服务器清单：挂在当前 Agent 实体上（profile.mcp），同样给函数现取——
+     * 设置页改完下一轮就生效。role 层没有 mcp 组，只有派出的 work 才调得到。
+     */
+    mcp: () => (profile.mcp ?? []).filter((server) => server && server.enabled !== false),
   })
   /*
    * work 的 ask 要用**它自己的 run 信号**，不能用 role 本轮的中止器：
@@ -757,8 +770,6 @@ export function rigTurnTools(io: {
           signal.addEventListener('abort', onAbort, { once: true })
         }),
       ask: askHost,
-      // 路径放行（导师专用）：审批复用 askHost 那条管线，批准由宿主直接落配置
-      ...(isTutor ? { permission: makePermissionOps({ ask: askHost }) } : {}),
       tiktok: async () => {
         // Electron 的 beep：响一声即返回；不在 Electron 里跑时静默跳过
         try {

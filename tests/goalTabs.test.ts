@@ -122,17 +122,19 @@ describe('visibleTabs', () => {
     [PUBLIC_OWNER]: ['set:settings', 'l:external.txt'],
   }
 
-  it('当前目标：展示目标自己的页签，公共页签只在设置这一枚例外常驻', () => {
+  it('当前目标：展示目标自己的页签，公共页签（设置 / 本地文件 / 插件页…）恒在栏上', () => {
     expect(visibleTabs(tabs, owners, 'goalA').map((t) => t.id)).toEqual([
       'o:rootA',
       'set:settings',
+      'l:external.txt',
       't:childA',
     ])
   })
 
-  it('切到另一个目标：前一个目标的页签收起来，设置页仍然在栏上', () => {
+  it('切到另一个目标：前一个目标的页签收起来，公共页签一个都不少', () => {
     expect(visibleTabs(tabs, owners, 'goalB').map((t) => t.id)).toEqual([
       'set:settings',
+      'l:external.txt',
       'o:rootB',
     ])
   })
@@ -166,6 +168,7 @@ describe('visibleTabs', () => {
     expect(visibleTabs(tabs, owners, 'goalA', new Set(['o:rootB'])).map((t) => t.id)).toEqual([
       'o:rootA',
       'set:settings',
+      'l:external.txt',
       't:childA',
       'o:rootB',
     ])
@@ -175,6 +178,7 @@ describe('visibleTabs', () => {
     expect(visibleTabs(tabs, owners, 'goalA', new Set(['t:childA', 'set:settings'])).map((t) => t.id)).toEqual([
       'o:rootA',
       'set:settings',
+      'l:external.txt',
       't:childA',
     ])
   })

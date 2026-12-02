@@ -27,9 +27,9 @@ const build = (v: AgentVoice): string =>
             : buildFixerSystem()
 
 const ROLE_DOMAIN_GROUPS = [
-  'node', 'schedule', 'workspace', 'userInfo', 'method', 'task', 'chip',
-  'browser', 'mcp', 'ui', 'host', 'permission', 'files', 'process', 'skill', 'video',
-  'project', 'exam', 'classroom', 'design',
+  'node', 'schedule', 'userInfo', 'method', 'task', 'chip',
+  'browser', 'mcp', 'ui', 'host', 'files', 'process', 'skill', 'video',
+  'exam', 'classroom', 'design',
 ]
 
 describe('role 层：只暴露沟通与调度面', () => {
@@ -82,7 +82,7 @@ describe('work 层：领域能力、语法与规程都在这里', () => {
       // tutor work 要有 node / workspace；examiner work 要有 exam；designer 要有 classroom
       if (role === 'tutor') {
         expect(text).toContain('#### api.node —')
-        expect(text).toContain('#### api.workspace —')
+        expect(text).toContain('#### api.files —')
       }
       if (role === 'examiner') expect(text).toContain('#### api.exam —')
       if (role === 'designer') expect(text).toContain('#### api.classroom —')

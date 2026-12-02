@@ -9,9 +9,9 @@ import type { TmpEntry } from '../../../learn/types'
 import type { ResolvedNodeRef, ResolvedDocRef } from '../refs'
 import type { V4NodeHost } from '../../../learn/v4/nodeHost'
 import type { SandboxRequest, SandboxReply } from './core'
-import type { PermissionOps } from './permission'
+import type { PathListContext } from '../pathRegistry'
+import type { McpServerConfig } from '../../../../shared/ipc/mcp'
 import type { AskFormPayload } from './ask'
-import type { WorkspaceOps } from './workspace'
 import type { WebOps } from './web'
 import type { SeeRequest } from './see'
 import type { MemoryOps } from './memory'
@@ -28,7 +28,6 @@ import type { AgentListOps } from './agent'
 import type { UserInfoOps } from './userInfo'
 import type { UiOps } from './ui'
 import type { BrowserOps } from './browser'
-import type { ProjectOps } from './project'
 
 /**
  * 沙箱要用的全部宿主能力。
@@ -106,8 +105,6 @@ export interface SandboxOptions {
    * 与 memory 同一条边界：**画像不会被拼进系统提示词**——导师需要时自己 get。
    * 头像不走这条路（它是几百 KB 的 data URL，进上下文就是灾难）。
    */
-  /** 工作区目录（workspace.*，见 learn/workspace）；未注入就没有这一组 */
-  workspace?: WorkspaceOps
   /** 读网页（web.*，见 learn/webDocs）；未注入就没有这一组 */
   web?: WebOps
   /**
@@ -141,8 +138,16 @@ export interface SandboxOptions {
    * 未注入就没有这一组。
    */
   browser?: BrowserOps
-  /** 项目路径读写（project.*，见 learn/ops/project）：对已声明 project 节点的真实路径做文件操作 */
-  project?: ProjectOps
+  /**
+   * 应用路径上下文（api.pathlist 的料）：宿主每轮现填用户根 / 当前目标 / 当前 agent。
+   * 给的是**函数**不是值——名册里的 resolver 在调用那一刻才问它，切换之后不会拿到旧路径。
+   */
+  paths?: () => PathListContext
+  /**
+   * 当前 agent 挂的 MCP 服务器（api.mcp 的料）：同样是**函数**，每次调用现取——
+   * 用户在设置页改完服务器，下一轮就生效，不用重启 work。
+   */
+  mcp?: () => McpServerConfig[]
   /** 一次编排的中止信号：用户点「停止」时，正在等用户的 ask 等调用要能立刻退出 */
   signal?: AbortSignal
   timeoutMs?: number
@@ -169,12 +174,6 @@ export interface SandboxOptions {
    * 让子代理只看到它真有的 api（清单从 apiCatalog 按组生成，见 subagent/groups）。
    */
   apiBrief?: string
-  /**
-   * permission 组（list / revoke / request）：外部路径放行的查看、撤销与审批。
-   * **role 专用**——work 不拿这一组（改放行配置是 role 与用户之间的事）。
-   * 宿主实现见 agent/permissions。
-   */
-  permission?: PermissionOps
   /**
    * role 层的已注册智能体名录（api.agent.list）。
    * 只读；work 层不注入它。

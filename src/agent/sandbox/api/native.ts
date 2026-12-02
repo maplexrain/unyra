@@ -22,3 +22,12 @@ export const getNativeProcess = () => {
   }
   return null
 }
+
+/** 取宿主注入的 MCP 客户端桥（mcp.* 用）：连接复用与 JSON-RPC 都在主进程侧发生 */
+export const getNativeMcp = () => {
+  if (typeof window !== 'undefined') {
+    if (window.mojiNative?.mcp) return window.mojiNative.mcp
+    if (window.mojiNative?.base?.mcp) return window.mojiNative.base.mcp
+  }
+  return null
+}

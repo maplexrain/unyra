@@ -1,17 +1,19 @@
 /**
- * 这个文件负责什么：真实文件系统的受控 api 装配（files.*）——读写编辑、列举、建删与
+ * 这个文件负责什么：真实文件系统的 api 装配（files.*）——读写编辑、列举、建删与
  * 移动复制，全部经宿主原生桥（见 api/native.ts 的 getNativeFiles）。
- * **敏感区（口径一行不能动）**：
- * - resolveSandboxedPath 的路径映射（用户作用域根、笔记/ notes/ 快捷形式、绝对路径放行、
- *   users/ 前缀识别）；
- * - filesAccessError 的放行校验先于一切 IO；
- * - chat.json 是系统核心会话状态，写 / 改 / 列 / 删都有硬挡；
- * - files.write/edit 落盘成功后的 syncFileToStore 双写（根治正文被空 Store 覆盖的 A2）
- *   与 vfsBus 外部变更通知。
+ *
+ * **权限面已整体拆掉（用户 2026-12-02）**：原先 dataPaths 的 classifyDataPath /
+ * filesAccessError 会把「应用数据」拦下、只放行 workspace/static 与用户放行的外部目录，
+ * 主进程侧还有 checkPathPermission 复核。现在读写彻底放开：路径解析完直接 IO。
+ * 要读要写应用数据，自己用对应组的 api（节点数据走 node、临时变量走 tmp……），
+ * 但 files.* 不再拦你——拦了也只是逼模型绕路，白白多一轮。
+ *
+ * 还留下的两条是**数据完整性**，不是权限：chat.json 这类系统核心状态不许由脚本
+ * 直接写（宿主自己管）；files.write/edit 落盘成功后的 syncFileToStore 双写
+ * （根治正文被空 Store 覆盖的 A2）与 vfsBus 外部变更通知。
  */
 import { asRecord, asText } from '../refs'
 import { wrapApi } from '../wrap'
-import { filesAccessError } from '../dataPaths'
 import { vfsBus } from '../../../vfs'
 import { userAbsPath, userAbsPrefix } from '../../../lib/storage'
 import { getNativeFiles } from './native'
@@ -20,6 +22,16 @@ import type { SandboxCall, SandboxOptions } from '../types'
 
 /** v2 时代的「笔记/」「notes/」快捷路径已在 Phase 2 退役（正文只走 api.node.*） */
 const legacyNotePrefix = (raw: string): boolean => /^(?:笔记|notes)\//.test(raw.trim().replace(/\\/g, '/'))
+
+/** 字节转 base64（分块拼，避免大文件把 String.fromCharCode 的参数表撑爆） */
+function toBase64(bytes: Uint8Array): string {
+  let out = ''
+  const chunk = 0x8000
+  for (let i = 0; i < bytes.length; i += chunk) {
+    out += String.fromCharCode(...bytes.subarray(i, i + chunk))
+  }
+  return btoa(out)
+}
 
 const LEGACY_NOTE_HINT =
   '「笔记/…」「notes/…」快捷路径已废弃：正文改用 api.node.get(笔记 id) 读、api.node.update 写；文件读写请给 docs/… 或绝对路径'
@@ -133,8 +145,6 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
     const resolved = resolveSandboxedDocPath(rawP)
     if (!resolved.ok) return { ok: false, error: resolved.error }
     const p = resolved.path
-    const denied = filesAccessError(rawP || p, 'read')
-    if (denied) return denied
     const optArg = args[1]
     const opt = typeof optArg === 'string' ? { encoding: optArg } : asRecord(optArg)
     const nf = getNativeFiles()
@@ -152,8 +162,6 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
     const resolved = resolveSandboxedDocPath(rawP)
     if (!resolved.ok) return { ok: false, error: resolved.error }
     const p = resolved.path
-    const denied = filesAccessError(rawP || p, 'write')
-    if (denied) return denied
     if (isProtectedChatFile(p)) {
       return { ok: false, error: 'chat.json 属于系统核心会话状态，禁止由脚本直接写入或修改' }
     }
@@ -190,8 +198,6 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
     const resolved = resolveSandboxedDocPath(rawP)
     if (!resolved.ok) return { ok: false, error: resolved.error }
     const p = resolved.path
-    const denied = filesAccessError(rawP || p, 'edit')
-    if (denied) return denied
     if (isProtectedChatFile(p)) {
       return { ok: false, error: 'chat.json 属于系统核心会话状态，禁止由脚本直接修改' }
     }
@@ -245,8 +251,6 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
 
   wrapApi(api, 'files.list', async (args) => {
     const rawP = args.length ? asText(args[0]) : '.'
-    const denied = filesAccessError(rawP, 'list')
-    if (denied) return denied
     const p = resolveSandboxedPath(rawP)
     const nf = getNativeFiles()
     if (!nf) return { ok: true, path: p, entries: [] }
@@ -262,8 +266,6 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
 
   wrapApi(api, 'files.stat', async (args) => {
     const rawP = asText(args[0])
-    const denied = filesAccessError(rawP, 'stat')
-    if (denied) return denied
     const p = resolveSandboxedPath(rawP)
     const nf = getNativeFiles()
     if (!nf) return { ok: true, stat: { exists: true, isDirectory: false, isFile: true, size: 0, mtimeMs: 0, ctimeMs: 0 } }
@@ -272,8 +274,6 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
 
   wrapApi(api, 'files.mkdir', async (args) => {
     const rawP = asText(args[0])
-    const denied = filesAccessError(rawP, 'mkdir')
-    if (denied) return denied
     const p = resolveSandboxedPath(rawP)
     const nf = getNativeFiles()
     if (!nf) return { ok: true }
@@ -284,8 +284,6 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
     const from = resolveSandboxedPath(asText(args[0]))
     const to = resolveSandboxedPath(asText(args[1]))
     const opt = asRecord(args[2])
-    const denied = filesAccessError(asText(args[0]) || from, 'copy') ?? filesAccessError(asText(args[1]) || to, 'copy')
-    if (denied) return denied
     const nf = getNativeFiles()
     if (!nf) return { ok: true }
     return await nf.copy(from, to, { overwrite: opt.overwrite !== false })
@@ -294,17 +292,39 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
   wrapApi(api, 'files.move', async (args) => {
     const from = resolveSandboxedPath(asText(args[0]))
     const to = resolveSandboxedPath(asText(args[1]))
-    const denied = filesAccessError(asText(args[0]) || from, 'move') ?? filesAccessError(asText(args[1]) || to, 'move')
-    if (denied) return denied
     const nf = getNativeFiles()
     if (!nf) return { ok: true }
     return await nf.move(from, to)
   }, log)
 
+  /**
+   * 下载远程文件到磁盘。workspace.download 随 workspace 组一起退役（用户 2026-12-02 要求
+   * 删掉那一组），落盘能力收归 files：URL 交给 fetch 取字节，再走同一条原生写通道。
+   * 目标路径按 files 的口径解析（绝对原样，相对落当前用户目录）；path 省略时取 URL 末段。
+   */
+  wrapApi(api, 'files.download', async (args) => {
+    const rawUrl = asText(args[0]).trim()
+    if (!rawUrl) return { ok: false, error: 'files.download 需要一个 url' }
+    const fallback = rawUrl.split('/').pop()?.split('?')[0] || 'download.bin'
+    const p = resolveSandboxedPath(asText(args[1]).trim() || fallback)
+    if (isProtectedChatFile(p)) {
+      return { ok: false, error: 'chat.json 属于系统核心会话状态，不允许被下载覆盖' }
+    }
+    const nf = getNativeFiles()
+    if (!nf) return { ok: false, error: '当前没有原生文件通道，下载无处落盘' }
+    try {
+      const res = await fetch(rawUrl)
+      if (!res.ok) return { ok: false, error: '下载失败：HTTP ' + res.status }
+      const buf = new Uint8Array(await res.arrayBuffer())
+      const write = await nf.write(p, toBase64(buf), { encoding: 'base64', overwrite: true })
+      return { ...write, bytes: buf.length, url: rawUrl }
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) }
+    }
+  }, log)
+
   wrapApi(api, 'files.delete', async (args) => {
     const rawP = asText(args[0])
-    const denied = filesAccessError(rawP, 'delete')
-    if (denied) return denied
     const p = resolveSandboxedPath(rawP)
     if (isProtectedChatFile(p)) {
       return { ok: false, error: 'chat.json 属于系统核心会话状态，禁止由脚本删除' }

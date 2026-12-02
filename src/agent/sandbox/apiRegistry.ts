@@ -107,6 +107,25 @@ export const API_GROUPS: ApiGroupDoc[] = [
     `这一组不是对象，直接写在 api 上（不挂组名）：跨组的执行控制原语。ask 支持联动表单与画像写入，fetch 是 web.fetch 的别名（数组 = 并发批量），see 能看图与 PDF 指定页——逐条签名与边界见下；下面没列的就是你调不到的。`,
     [
       a('help', 'help()', 'api 集总览', '任何时候都能调。返回的是组名与一句说明，不含具体签名；具体用法用 api.<组>.__help()。', 'const overview = await api.help()'),
+      a(
+        'pathlist',
+        'pathlist()',
+        '拿一份应用相关路径清单（一整段文本，缩进即父子目录）',
+        '注册在册的那几处：用户目录、数据根、每个目标的目录、当前目标、当前 agent、agent 的 skills 目录、当前目标的 workspace。' +
+          '返回的是**纯文本**：首行 `prefix: ...` 是公共前缀，其余一行一条 `名称: 余段  # 用途说明`，缩进（两空格一级）表示父子目录，子行只写父行之后的余段。' +
+          '拼绝对路径 = prefix + "/" + 该行及其所有祖先行的余段依次相接；余段是 `.` 表示就是 prefix 本身——一份清单只花几十个 token。' +
+          '值永远现算：切目标、换会话、换 agent 之后下一次调就是新的。拿到路径就能直接喂 files.* / process.*。',
+        `const tree = await api.pathlist()
+// prefix: C:/Users/me/AppData/Roaming/unyra
+// root: .  # unyra 数据根（users 的父目录）
+// user: users/u1  # 当前用户的数据目录
+//   agent: agents/tutor  # 当前 agent 目录
+//     skills: skills  # 外部 skill 目录
+//   goals: goals  # 全部目标的父目录
+//     goal: g1  # 当前目标目录
+//       workspace: workspaces  # 工作区父目录`,
+        { trap: '首行是 prefix，其余行是相对父行（不是相对 prefix）的余段；`.` 表示 prefix 本身' },
+      ),
       a('wait', 'wait(ms | { seconds })', '等一段时间再继续', '等异步结果、等页面加载、等用户操作时用；上限 120 秒。纯计算不要用它拖时间。', 'await api.wait(800)'),
       a(
         'ask',
@@ -221,21 +240,6 @@ exam.* 只管**作答侧**：交卷后 exam.read() 看作答，exam.grade(...) �
       a('cropAnswer', 'exam.cropAnswer({ questionId, box, sourceImage?, attemptId? })', '裁切手写答案并贴在对应题目上', '将手机拍摄答卷中的特定题目手写区域裁切下来，贴在对应题目上回看。box 为 [ymin, xmin, ymax, xmax]（0~1000 范围，如 [120, 50, 480, 950]）或 { x, y, width, height }。', `await api.exam.cropAnswer({ questionId: 'q1', box: [100, 50, 450, 950] })`, { trap: 'box 为 [ymin, xmin, ymax, xmax]（0~1000）；正式裁切前先 previewCrop 红框预检' }),
       a('explain', 'exam.explain({ content, attemptId? })', '写错题讲解', '判分之后的第二步，落在同一次考试上；content 是 Markdown 讲解，写完自动打开试卷副本。', `await api.exam.explain({ content: '## 错题解析\\n\\n第 2 题错在……' })`),
       a('delete', 'exam.delete({ id? })', '删一份没考过的卷子', '考过的卷子是学习记录，agent 删不掉；只清理空卷/废稿。', `await api.exam.delete({ id: 'ex_xxx' })`),
-    ],
-  ),
-  g(
-    'workspace',
-    '工作区',
-    '当前目标/节点的 workspace/ 目录：列、读文本、写文本。',
-    `工作区是用户交付物的落点（代码、报告、数据）。目标本身是工作区容器，不再有“根文档”概念；省略 path 写当前节点的工作区，目标还没有节点时先建一份文档再写。只收文本；路径写法与 doc 同构：'极限/实验/数据.csv' 指该节点工作区下的文件。`,
-    [
-      a('list', 'workspace.list(path?)', '列工作区目录', '目录不存在时回空清单，不是错误。', `const files = await api.workspace.list('极限')`),
-      a('read', 'workspace.read(path?)', '读工作区文本文件', '太长会截断并带 totalChars。', `const code = await api.workspace.read('极限/实验/main.py')`),
-      a('write', 'workspace.write({ path, content })', '写工作区文本文件', '整份覆盖，父目录自动建。交付物一律写这里。', `await api.workspace.write({ path: '极限/实验/main.py', content: 'print(1)' })`),
-      a('grep', 'workspace.grep({ path, anchors?: string[], query?: string, limit? })', '定向检索行号与锚点', '针对长文件定向检索匹配行号与上下文片段，免去把上万字全量读入上下文，直接产出用于 quote 引用或定位的行号。', `const matches = await api.workspace.grep({ path: 'article.md', anchors: ['核心定义', '第二阶段'] })`),
-      a('delete', 'workspace.delete(path)', '删除工作区文件', '只删除指定工作区文件或目录。', `await api.workspace.delete('极限/草稿.md')`),
-      a('move', 'workspace.move(from, to)', '移动/重命名工作区文件', '移动或重命名工作区内的文件。', `await api.workspace.move('极限/旧名.md', '极限/新名.md')`),
-      a('download', 'workspace.download(url, path?)', '下载文件到工作区', '从网络下载远程图片、PDF或二进制数据直接保存至工作区，兼具 api.files.download 别名。', `await api.workspace.download('https://example.com/figure.png', '极限/figure.png')`),
     ],
   ),
   g(
@@ -368,18 +372,6 @@ tabId 可省略，默认操作当前 agent 的活动会话；目标支持索引�
       a('dom', 'ui.dom(async (root) => { ... })', '受控 DOM 读写', 'root 提供 exists/count/query/text/attr/html/rect/click 等；只用于文档区。', `await api.ui.dom(async (root) => { return await root.text('h1') })`, { trap: '作用域只有文档区——浏览器页签里的网页不在内' }),
     ],
   ),
-  g(
-    'permission',
-    '路径放行',
-    '外部目录的查看、撤销与审批。',
-    `数据根恒可访问；外部路径要用户放行。被拒后不要反复重试同一个路径，
-把原因讲给用户，或改用数据根内的 workspace/。`,
-    [
-      a('list', 'permission.list()', '看当前作用域', '回 root 与 allowedDirs。', `const scope = await api.permission.list()`),
-      a('revoke', 'permission.revoke(path)', '撤销一个放行目录', '归一化后精确匹配；数据根不可撤销。', `await api.permission.revoke('D:/shared')`),
-      a('request', 'permission.request({ path, reason? })', '请求放行外部目录', '弹审批卡片并阻塞；批准后立刻生效。', `const r = await api.permission.request({ path: 'D:/datasets', reason: '读取课程数据集' })`),
-    ],
-  ),
 
   /* ---------- 通用文件与运行时 ---------- */
   g(
@@ -428,6 +420,27 @@ files.* 碰到它们会被拒绝，并提示该用哪一组。`,
     ],
   ),
   g(
+    'mcp',
+    'MCP 服务器',
+    '连当前 Agent 挂载的 MCP 服务器（stdio / Streamable HTTP）：列工具、调工具、读资源、取提示词。',
+    `work 层固定能力，role 层没有。服务器在「智能体设置 → MCP」里登记（挂在 Agent 实体上），
+连接由宿主复用，不要自己起子进程（那是 process.* 的事）。
+只配了一台服务器时 server 可省略；配了多台必须显式指定。
+回执里只出现服务器 id / 名称 / 传输方式，**看不到 env / headers 里的密钥**。
+未配置服务器时明确回 ok:false（不是空列表）：先去设置页登记，别反复重试。`,
+    [
+      a('servers', 'mcp.servers()', '列出本 Agent 配置的 MCP 服务器', '只回 id / name / transport，不含密钥；没有配置时回 ok:false 并给出登记入口。', `const { items } = await api.mcp.servers()`),
+      a('tools', 'mcp.tools(server?)', '列出服务器提供的工具及其 JSON Schema', '工具多时自动翻页（上限 5 页）；拿到 name 再 mcp.call。', `const { tools } = await api.mcp.tools('filesystem')`),
+      a('call', 'mcp.call(server, tool, args?) | mcp.call({ server, tool, arguments })', '调用服务器上的一个工具', 'args 就是工具的 arguments 对象；结果原样回（content / isError 等字段按 MCP 规范）。', `const r = await api.mcp.call('filesystem', 'read_file', { path: 'D:/a.txt' })`),
+      a('resources', 'mcp.resources(server?)', '列出服务器暴露的资源', '回 resources: [{ uri, name, description, mimeType }]；读到内容用 readResource。', `const { resources } = await api.mcp.resources()`),
+      a('readResource', 'mcp.readResource(server, uri)', '读一份资源的内容', 'uri 用 resources() 里给出的原样字符串。', `const r = await api.mcp.readResource('filesystem', 'file:///D:/a.txt')`),
+      a('prompts', 'mcp.prompts(server?)', '列出服务器提供的提示词模板', '回 prompts: [{ name, description, arguments }]；取模板用 mcp.prompt。', `const { prompts } = await api.mcp.prompts()`),
+      a('prompt', 'mcp.prompt(server, name, args?)', '取一份提示词模板', 'args 按模板声明的 arguments 填；返回的是模板内容，要不要照做由你判断。', `const p = await api.mcp.prompt('memory', 'summarize', { topic: '本周' })`),
+      a('ping', 'mcp.ping(server?)', '探活并顺带握手', '第一次调用会自动 initialize；ping 用于确认服务器还在。', `await api.mcp.ping('filesystem')`),
+      a('close', 'mcp.close(server?)', '关闭与服务器的连接', '关掉后下次调用会重新握手；长期不再用某台服务器时可以主动收掉进程。', `await api.mcp.close('filesystem')`),
+    ],
+  ),
+  g(
     'classroom',
     '课堂',
     '课堂域：course 结构契约（schema）、时间轴动词表（verbs）、组件与动效库（components / animations）、音效库（sounds）、静态体检（check）、自创注册。',
@@ -464,29 +477,6 @@ files.* 碰到它们会被拒绝，并提示该用哪一组。`,
       a('component.register', 'design.component.register({ tag, name, description, markdown?, math?, source?, example?, slots?, attrs? })', '注册新的排版配方组件（写外部 TSX 文件）', '会新建 users/{uid}/doc-design/doc-component--{id}.tsx 模板并热更新，不写 localStorage。markdown / math 显式声明哪些插槽或属性参与 Markdown / 公式渲染。默认模板直接生成 JSX component，组件结构在文件里用 React 写；要自定义完整组件时传 source（TSX，export default { kind:\'doc-component\', ..., component(props) { return <div>...</div> } }）。亦支持 design.componet.register。', "const res = await api.design.component.register({ tag: 'Notice', name: '提示卡', description: '高亮重要提示', markdown: ['describe'], source: '...' })"),
       a('component.update', 'design.component.update({ id, name?, tag?, description?, markdown?, math?, source?, example?, slots?, attrs? })', '更新外部注册的排版配方组件', '更新 doc-design/ 下的外部 TSX 文件并热更新；内置组件不可修改。markdown / math 用来调整哪些字段参与 Markdown / 公式渲染。自定义 component 的组件必须传 source（完整 TSX 源码）。亦支持 design.componet.update。', "const res = await api.design.component.update({ id: 'c-custom-1', markdown: ['describe', 'item'] })"),
       a('component.delete', 'design.component.delete(id)', '删除外部注册的排版配方组件', '根据 id 删除 doc-design/ 下的外部 TSX 文件；内置组件受保护不可删除。亦支持 design.componet.delete。', "const res = await api.design.component.delete('c-custom-1')"),
-    ],
-  ),
-  g(
-    'project',
-    '项目路径',
-    '已声明 project 节点的真实路径读写：uuid + 项目内相对路径寻址，越出声明根一律拒绝。',
-    `项目路径（先 api.node.list() 看 projects 段：uuid / title / path / pathKind / resolved）：
-- 寻址一律 (uuid, subPath)：subPath 是**相对该项目根**的路径、'/' 分隔，根本身写空串 ''；
-- 这条路径是节点宇宙里的 project 节点声明出来的（声明即授权）：声明的根及其下所有文件
-  都可以读写；越出根的操作会被拒绝，不要试图用 .. 逃出去；
-- path 的拼法由路径自己说（盘符或 / 开头 = 绝对，其余相对目标根目录），不需要你标注；
-- 大文件用 read 的 { offset, maxBytes } 分片；二进制用 { encoding: 'base64' }；
-- 不可逆操作（delete / move / write 覆盖）先看清楚再动手，拿不准先问用户。`,
-    [
-      a('list', 'project.list()', '列出当前目标已声明的项目', '回 uuid / title / path / pathKind / resolved（解析后的绝对路径）。第一步先看它。', 'const ps = await api.project.list()'),
-      a('tree', 'project.tree(uuid, subPath?)', '列一个目录的清单', 'subPath 相对该项目根（空串 = 根）；回 path 与 entries（name / isDirectory / size / mtimeMs）。看结构先 tree 根，再逐层下钻。', `const t = await api.project.tree(uuid)`),
-      a('read', 'project.read(uuid, subPath, { encoding?, offset?, maxBytes? }?)', '读一个文件', '文本默认 utf8；二进制传 { encoding: "base64" }；大文件用 offset / maxBytes 分片（回执带 totalChars）。', `const f = await api.project.read(uuid, 'src/main.py')`),
-      a('write', 'project.write(uuid, subPath, content, { encoding?, overwrite? }?)', '写一个文件（父目录自动建）', 'content 传对象会自动 JSON.stringify；overwrite: false 时已存在则拒绝。', `await api.project.write(uuid, 'notes/todo.md', '# 计划\\n- ...')`),
-      a('edit', 'project.edit(uuid, subPath, { content | replace | append })', '改一个已存在的文件', '三种之一：{ content: 全文替换 } / { replace: { target, replacement, all? } } / { append: 尾部追加 }。', `await api.project.edit(uuid, 'src/main.py', { replace: { target: 'port=8000', replacement: 'port=8080' } })`),
-      a('mkdir', 'project.mkdir(uuid, subPath)', '建目录（父级自动递归）', '只建在该项目根之内；父级目录按需自动递归创建。', `await api.project.mkdir(uuid, 'output/logs')`),
-      a('move', 'project.move(uuid, from, to)', '移动 / 重命名', 'from 与 to 都是**项目内**的相对路径；挪出项目根会被拒绝。', `await api.project.move(uuid, 'a.txt', 'archive/a.txt')`),
-      a('copy', 'project.copy(uuid, from, to, { overwrite? }?)', '复制文件或目录', '递归复制；两端都必须在项目根之内。', `await api.project.copy(uuid, 'data.json', 'backup/data.json')`),
-      a('delete', 'project.delete(uuid, subPath)', '删除文件或目录', '不可逆（目录整棵递归删）。subPath 不许是空串——撤掉整条声明走 api.node.delete(项目uuid)。', `await api.project.delete(uuid, 'tmp/build.log')`, { trap: 'subPath 不许是空串；撤掉整条声明走 api.node.delete(项目uuid)' }),
     ],
   ),
 

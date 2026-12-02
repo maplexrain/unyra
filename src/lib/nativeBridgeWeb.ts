@@ -27,6 +27,7 @@ import type {
   ScreenCaptureResult,
   ImageSavePayload,
   ProjectFsResult,
+  McpCallResult,
   CapsCacheGetResult,
   CapsCacheSetResult,
   CapsFilesCreateRequest,
@@ -430,7 +431,11 @@ export function createWebNativeBridge(): NativeBridge {
       delete: (id) => apiFetch('/api/base/process/delete', { method: 'POST', body: JSON.stringify({ id }) }),
     },
 
-    syncPermissions: (dirs) => apiFetch('/api/base/permissions/sync', { method: 'POST', body: JSON.stringify({ dirs }) }),
+    // MCP 客户端：Web 模式没有主进程可起子进程，明确回不可用（不假装成功）
+    mcp: {
+      call: (req): Promise<McpCallResult> =>
+        Promise.resolve({ ok: false, error: 'Web 模式不支持 MCP（stdio 需要本机主进程）：' + req.config.id }),
+    },
 
     // 项目路径的文件操作（Web 模式走服务端同款端点；服务端没实现时回中性错误）
     projectFs: (req): Promise<ProjectFsResult> =>
@@ -465,7 +470,11 @@ export function createWebNativeBridge(): NativeBridge {
         get: (id) => apiFetch('/api/base/process/get', { method: 'POST', body: JSON.stringify({ id }) }),
         delete: (id) => apiFetch('/api/base/process/delete', { method: 'POST', body: JSON.stringify({ id }) }),
       },
-      syncPermissions: (dirs) => apiFetch('/api/base/permissions/sync', { method: 'POST', body: JSON.stringify({ dirs }) }),
+      // 与顶层 mcp 同一份实现（两处挂法都要齐全，桥的调用方可能走任一处）
+      mcp: {
+        call: (req): Promise<McpCallResult> =>
+          Promise.resolve({ ok: false, error: 'Web 模式不支持 MCP（stdio 需要本机主进程）：' + req.config.id }),
+      },
     },
 
     tools: {

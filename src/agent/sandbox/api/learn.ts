@@ -1,15 +1,15 @@
 /**
  * 这个文件负责什么：学习编排域的 api 装配（exam / memory / schedule / method / wf /
- * code / workspace / compact / delivery）——出题作答、长期与工作记忆、日程提醒、
+ * code / compact / delivery）——出题作答、长期与工作记忆、日程提醒、
  * 方法库、工作流、代码块产物、工作区目录、上下文压缩与交付账。
  * 能力本体都在宿主的 learn/* 与 agent/delivery 上，这里只做参数整形与注册。
  */
 import { compileBody } from '../body'
-import { asOptionalPath, asRecord, asText } from '../refs'
+import { asRecord, asText } from '../refs'
 import { wrapApi } from '../wrap'
 import type { SandboxCall, SandboxOptions } from '../types'
 
-/** 学习编排域：exam / memory / schedule / method / wf / code / workspace / compact / delivery */
+/** 学习编排域：exam / memory / schedule / method / wf / task / code / compact / delivery */
 export function installLearn(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {
   if (opts.exam) {
     const exam = opts.exam
@@ -129,32 +129,6 @@ export function installLearn(api: Record<string, unknown>, opts: SandboxOptions,
     wrapApi(api, 'task.submit', (args) => task.submit(args[0] && typeof args[0] === 'object' ? (args[0] as never) : undefined), log)
   }
 
-  // 工作区目录：节点的真实系统目录（见 learn/workspace），支持读写文本、检索、删除、移动与文件下载
-  if (opts.workspace) {
-    const ws = opts.workspace
-    wrapApi(api, 'workspace.list', (args) => ws.list(asOptionalPath(args[0])), log)
-    wrapApi(api, 'workspace.read', (args) => ws.read(asOptionalPath(args[0])), log)
-    wrapApi(api, 'workspace.write', (args) => ws.write(asRecord(args[0])), log)
-    if (ws.grep) {
-      wrapApi(api, 'workspace.grep', (args) => {
-        const first = args[0]
-        if (typeof first === 'string') {
-          return ws.grep!({ path: first, query: asText(args[1]) })
-        }
-        return ws.grep!(asRecord(first))
-      }, log)
-    }
-    if (ws.delete) {
-      wrapApi(api, 'workspace.delete', (args) => ws.delete!(args[0]), log)
-    }
-    if (ws.move) {
-      wrapApi(api, 'workspace.move', (args) => ws.move!(args[0], args[1]), log)
-    }
-    if (ws.download) {
-      wrapApi(api, 'workspace.download', (args) => ws.download!(args[0], args[1]), log)
-      wrapApi(api, 'files.download', (args) => ws.download!(args[0], args[1]), log)
-    }
-  }
   // 上下文压缩：摘要由 agent 自己写（见 learn/compact）
   if (opts.compact) {
     const compactOps = opts.compact

@@ -16,12 +16,11 @@ describe('产物归属规则（用户定的）', () => {
     expect(system).toContain('产物归位')
     expect(system).toContain('非文档类产物')
     // 准确的「怎么写」出处：api.workspace 组速查里的寻址规则
-    expect(system).toContain('api.workspace.*')
-    expect(system).toContain('省略 `path` 即当前工作区')
+    expect(system).toContain('files.*')
   })
 
   it('路径索引里也有节点工作区一行（executeGuide 的组索引给出 api.workspace）', () => {
-    expect(system).toContain('api.workspace — 工作区')
+    expect(system).toContain('api.files —')
   })
 })
 

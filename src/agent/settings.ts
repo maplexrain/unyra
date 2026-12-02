@@ -19,6 +19,7 @@ import { REASONING_EFFORTS, type ReasoningEffort } from '../ai/types'
 import { AGENT_VOICES, type AgentProfile } from './agentProfile'
 import { DEFAULT_PROMPT_FILE_SETTINGS, normalizePromptFileSettings, type PromptFileSettings } from './promptFiles'
 import { normalizeWorkflowDefinitions } from './workflow/types'
+import { normalizeMcpServers } from '../../shared/ipc/mcp'
 
 export interface AgentSettings {
   version?: number
@@ -31,7 +32,6 @@ export interface AgentSettings {
    * 基础原生工具安全权限配置：
    * 目标数据目录默认完全放行；外部真实系统目录需在此白名单放行。
    */
-  permissions?: AgentPermissionsSettings
   /**
    * 智能体的独立设置（per-agent profile，见 agent/agentProfile）：
    * agent team 里每位声部（内置 role 与外部智能体）自己的名字、头像、api 附加组、
@@ -40,17 +40,9 @@ export interface AgentSettings {
   profiles?: Record<string, AgentProfile>
 }
 
-export interface AgentPermissionsSettings {
-  /** 外部允许直接访问的白名单目录列表 */
-  allowedDirs: string[]
-}
-
 export const DEFAULT_AGENT_SETTINGS: AgentSettings = {
   version: 1,
   promptFiles: DEFAULT_PROMPT_FILE_SETTINGS,
-  permissions: {
-    allowedDirs: [],
-  },
   profiles: {},
 }
 
@@ -67,7 +59,6 @@ export function normalizeAgentSettings(raw: unknown): AgentSettings {
     customPersonas?: Persona[]
     customDocFormats?: DocFormat[]
   }
-  const permissions = (src.permissions && typeof src.permissions === 'object' ? src.permissions : {}) as Partial<AgentPermissionsSettings>
   const customPersonas = Array.isArray(legacy.customPersonas)
     ? legacy.customPersonas.filter(
         (p): p is Persona =>
@@ -143,6 +134,9 @@ export function normalizeAgentSettings(raw: unknown): AgentSettings {
         }
         if (additions.length) next.apiAdditions = additions
       }
+      // MCP 服务器声明：与设置页同一套规范化（id 去重、无命令/URL 的整条丢掉）
+      const mcp = normalizeMcpServers(rec.mcp)
+      if (mcp.length) next.mcp = mcp
       if (typeof rec.providerId === 'string' && rec.providerId.trim()) next.providerId = rec.providerId
       if (typeof rec.model === 'string' && rec.model.trim()) next.model = rec.model
       if (typeof rec.effort === 'string' && REASONING_EFFORTS.includes(rec.effort as ReasoningEffort)) {
@@ -173,11 +167,6 @@ export function normalizeAgentSettings(raw: unknown): AgentSettings {
   return {
     version: 1,
     promptFiles: normalizePromptFileSettings(src.promptFiles),
-    permissions: {
-      allowedDirs: Array.isArray(permissions.allowedDirs)
-        ? permissions.allowedDirs.map(String).map((d) => d.trim()).filter(Boolean)
-        : [],
-    },
     profiles,
   }
 }
@@ -189,21 +178,10 @@ let cache: { key: string; value: AgentSettings } | null = null
 
 const cacheKey = (): string => `${settingsUid() ?? ''}#${settingsRevision()}`
 
-function syncNativePermissions(dirs: string[]): void {
-  try {
-    if (typeof window !== 'undefined' && window.mojiNative?.base?.syncPermissions) {
-      window.mojiNative.base.syncPermissions(dirs).catch(() => {})
-    }
-  } catch {
-    // 忽略非 Electron 或未初始化环境
-  }
-}
-
 export function loadAgentSettings(): AgentSettings {
   const key = cacheKey()
   if (cache && cache.key === key) return cache.value
   cache = { key, value: normalizeAgentSettings(readUserSettings('agent')) }
-  syncNativePermissions(cache.value.permissions?.allowedDirs || [])
   return cache.value
 }
 
@@ -211,7 +189,6 @@ export function saveAgentSettings(next: AgentSettings): void {
   const value = normalizeAgentSettings(next)
   cache = { key: cacheKey(), value }
   writeUserSettings('agent', value)
-  syncNativePermissions(value.permissions?.allowedDirs || [])
   for (const listener of [...listeners]) listener()
 }
 

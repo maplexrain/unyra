@@ -14,6 +14,7 @@ import { applyEvent } from '../agent/events'
 import { createWorkManager, type WorkManager } from '../../agent/work/manager'
 import { buildPromptFileSystem } from '../ai/promptFiles'
 import { strategyPromptOf } from '../../agent/strategy'
+import { skillFrontmatterSection, touchAgentSkills } from '../../agent/skillStore'
 import { conversationById } from '../v4/view'
 import { generateConversationTitle, namingSource } from '../title'
 import type { LearnStore } from '../types'
@@ -105,11 +106,14 @@ export function useAgentSession(deps: {
             const s = loadAgentSettings()
             const entityId = (externalId ?? role) as AgentProfileId
             const profile = profileOf(s, entityId)
+            // 顺手对个账：用户可能刚把 skill 目录丢进去，后台补扫一次（不阻塞本轮）
+            touchAgentSkills()
             return [
               buildPromptFileSystem(entityId, 'work', s.promptFiles, profile.prompts ?? []),
               // work 初始化即注入当前选中的 work 层策略；之后每次新建 work 都取最新选择
               strategyPromptOf(profile, 'work'),
-            ]
+              // 策略之后注入该 agent 持有的 skill 的 YAML frontmatter（正文不进上下文）
+              skillFrontmatterSection(entityId),            ]
               .filter(Boolean)
               .join('\n\n')
           },

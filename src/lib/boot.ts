@@ -20,6 +20,7 @@ import { hydrateUserSettings } from './userSettings'
 import { hydrateUsageLog } from '../ai/usageLog'
 import { hydrateGroupChat } from '../learn/groupChat'
 import { hydratePromptFiles } from '../agent/promptFileStore'
+import { hydrateAgentSkills } from '../agent/skillStore'
 import { hydrateExternalAgents } from '../agent/externalAgentStore'
 import { hydrateExternalModules } from './externalModules'
 import { t } from '../i18n'
@@ -62,6 +63,9 @@ export async function enterUserScope(uid: string | null): Promise<void> {
   await hydratePromptFiles(uid)
   // 外部 agent 目录（users/{uid}/agents/*/agent.json）同样在首帧前载入
   await hydrateExternalAgents(uid)
+  // 外部 skill（users/{uid}/agents/*/skills/*/SKILL.md）：work 提示词只注入 frontmatter，
+  // 首帧前扫好，建 work 时同步取得到
+  await hydrateAgentSkills(uid)
   if (uid) {
     await autoMigrateIfNeeded(uid)
   }

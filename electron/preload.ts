@@ -44,6 +44,7 @@ import type {
   ScreenCaptureResult, ScreenRecordResult, ImageSavePayload, ImageSaveResult, ImageCopyResult,
   ProjectFsRequest, ProjectFsResult,
   DevConsoleOpenResult, DevLogEntry, DesignPreviewStatus,
+  McpCallRequest, McpCallResult,
 } from '../shared/ipc'
 
 // 这些契约形状统一在 shared/ipc.ts（渲染层与主进程共用一份，见该文件顶部）：
@@ -114,6 +115,11 @@ const processApi = {
     ipcRenderer.on('base:process:exit', handler)
     return () => ipcRenderer.removeListener('base:process:exit', handler)
   },
+}
+
+/** MCP 客户端桥：一次调用 = 一台服务器上的一个动作（连接由主进程按配置复用） */
+const mcpApi = {
+  call: (req: McpCallRequest): Promise<McpCallResult> => ipcRenderer.invoke('base:mcp:call', req),
 }
 
 const api = {
@@ -790,8 +796,8 @@ const api = {
 
   process: processApi,
 
-  syncPermissions: (dirs: string[]): Promise<{ ok: boolean }> =>
-    ipcRenderer.invoke('base:permissions:sync', dirs),
+  /** MCP 客户端（stdio 子进程 / Streamable HTTP）：见 shared/ipc/mcp */
+  mcp: mcpApi,
 
   /**
    * 项目节点路径的文件操作（声明即授权）：请求里随行本次允许的 roots
@@ -832,8 +838,7 @@ const api = {
       },
     },
     process: processApi,
-    syncPermissions: (dirs: string[]): Promise<{ ok: boolean }> =>
-      ipcRenderer.invoke('base:permissions:sync', dirs),
+    mcp: mcpApi,
   },
   /** 局域网互联服务器与移动端文件传输 */
   lan: {

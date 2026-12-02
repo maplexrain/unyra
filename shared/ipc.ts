@@ -144,8 +144,19 @@ export type {
   ProjectFsResult,
 } from './ipc/fs'
 
-/* ---------- base.process（进程管理） ---------- */
+/* ---------- MCP（Model Context Protocol 客户端） ---------- */
 export type {
+  McpTransportKind,
+  McpServerConfig,
+  McpToolInfo,
+  McpResourceInfo,
+  McpPromptInfo,
+  McpMethod,
+  McpCallRequest,
+  McpCallResult,
+} from './ipc/mcp'
+
+/* ---------- base.process（进程管理） ---------- */export type {
   BaseProcessCreateOpts,
   BaseProcessInfo,
   BaseProcessCreateResult,

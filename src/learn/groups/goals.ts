@@ -103,6 +103,15 @@ export function visibleTabs(
       out.push(tab)
       continue
     }
+    // 公共页签恒在（用户 2026-12-02 报的「切换页签时某些页签自动关闭」就是这一条）：
+    // 插件页、单智能体设置页、没有目标归属的网页 / 视频 / 游离笔记，归属表登记在
+    // PUBLIC_OWNER 名下——它们跟人走、不跟目标走。原先只有设置页被单独放行，于是
+    // 只要打开着一个目标，这批页签就整片从栏上消失；页签实体还在 groups 里，
+    // 用户看到的却是「它自己关了」。
+    if (knownOwner(owners, tab.id) === PUBLIC_OWNER) {
+      out.push(tab)
+      continue
+    }
     // 某一格正在看它：不看归属（理由见上面的 pinned 说明）
     if (pinned?.has(tab.id)) {
       out.push(tab)

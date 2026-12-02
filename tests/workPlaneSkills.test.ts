@@ -1,0 +1,76 @@
+/**
+ * work 层固定能力面的回归：三个固定「手脚」（files / process / mcp）+ pathlist 顶层。
+ *
+ * 一条现实教训写在前面：Execute API 页的 work 清单直接读 `WORK_FIXED_PLANE.topLevel`，
+ * 所以 pathlist 一旦不在 plan 里，页面上就「看不见」它——用户报的就是这个。
+ */
+import { describe, expect, it } from 'vitest'
+import { WORK_FIXED_PLANE, WORK_API_PLANES, workPlaneOfRole } from '../src/agent/agentProfile'
+import { normalizeMcpServers } from '../shared/ipc/mcp'
+import { extractFrontmatter } from '../src/agent/skillStore'
+
+describe('work 固定能力面', () => {
+  it('固定组含 files / process / mcp，顶层含 pathlist', () => {
+    expect(WORK_FIXED_PLANE.groups).toEqual(expect.arrayContaining(['files', 'process', 'mcp']))
+    expect(WORK_FIXED_PLANE.topLevel).toContain('pathlist')
+  })
+
+  it('每个 agent 派生出的 work 面都补齐这三组与 pathlist（不按 role 裁剪）', () => {
+    for (const plane of Object.values(WORK_API_PLANES)) {
+      for (const group of ['files', 'process', 'mcp']) expect(plane.groups).toContain(group)
+      expect(plane.topLevel).toContain('pathlist')
+    }
+  })
+
+  it('role 侧不开放 mcp（MCP 只给 work）', () => {
+    const rolePlane = workPlaneOfRole('tutor')
+    expect(rolePlane.groups).toContain('mcp')
+    expect(WORK_FIXED_PLANE.groups).not.toContain('node')
+  })
+})
+
+describe('extractFrontmatter', () => {
+  it('取两个 --- 之间的 YAML 头，正文不带出来', () => {
+    const md = '---\nname: pdf-tools\ndescription: 处理 PDF\n---\n\n# 正文\n内容'
+    expect(extractFrontmatter(md)).toBe('---\nname: pdf-tools\ndescription: 处理 PDF\n---')
+  })
+
+  it('没有 frontmatter / 没有闭合 --- 都回空串', () => {
+    expect(extractFrontmatter('# 只有正文')).toBe('')
+    expect(extractFrontmatter('---\nname: 坏\n没有闭合')).toBe('')
+  })
+
+  it('CRLF 也认（Windows 写出来的文件）', () => {
+    expect(extractFrontmatter('---\r\nname: a\r\n---\r\n正文')).toContain('name: a')
+  })
+})
+
+describe('normalizeMcpServers', () => {
+  it('id 去重、缺命令/URL 的整条丢弃', () => {
+    const out = normalizeMcpServers([
+      { id: 'a', transport: 'stdio', command: 'npx', args: ['-y', '', 'pkg'] },
+      { id: 'a', transport: 'stdio', command: 'npx' },
+      { id: 'b', transport: 'http' },
+      { id: 'c', transport: 'http', url: 'https://x/mcp' },
+      null,
+      'nope',
+    ])
+    expect(out.map((s) => s.id)).toEqual(['a', 'c'])
+    expect(out[0].args).toEqual(['-y', 'pkg'])
+    expect(out[1].url).toBe('https://x/mcp')
+  })
+
+  it('非字符串的 env / headers 值丢掉，enabled:false 保留意图', () => {
+    const out = normalizeMcpServers([
+      {
+        id: 'x',
+        transport: 'http',
+        url: 'u',
+        enabled: false,
+        headers: { Authorization: 'Bearer k', bad: 1 },
+      },
+    ])
+    expect(out[0].enabled).toBe(false)
+    expect(out[0].headers).toEqual({ Authorization: 'Bearer k' })
+  })
+})

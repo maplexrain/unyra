@@ -625,7 +625,10 @@
 
 /*
  * Vim 现代 Command Palette 悬浮命令输入卡片：
- * 页面水平居中、垂直顶部悬浮，沉浸微光毛玻璃质感，避免任何局部布局或包含块挤压到页面底部
+ * 页面水平居中、垂直顶部悬浮，沉浸微光毛玻璃质感，避免任何局部布局或包含块挤压到页面底部。
+ *
+ * 纵向位置（用户 2026-12-02）：贴着顶栏下沿起浮（top: 64px = 40px 顶栏 + 24px 呼吸）。
+ * 原先落在 120px，浮在正文中段、离顶栏老远，敲 `:` 时视线要往下跳一段。
  */
 .cm-editor .cm-panels-bottom:has(.cm-vim-panel input),
 .cm-editor .cm-panels:has(.cm-vim-panel input) {
@@ -640,7 +643,7 @@
 
 .cm-editor .cm-vim-panel:has(input) {
   position: fixed !important;
-  top: 120px !important;
+  top: 64px !important;
   bottom: auto !important;
   left: 50% !important;
   transform: translateX(-50%) !important;
