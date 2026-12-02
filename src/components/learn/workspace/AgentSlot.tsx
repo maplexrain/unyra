@@ -34,7 +34,7 @@ import {
   roleOfConversation,
 } from '../../../learn/roleWork/roles'
 import { inboundEnvelope, peerOf, userPeer } from '../../../learn/roleWork/channels'
-import { linkMatchesChannel } from '../../../learn/roleWork/binding'
+import { linkInRolePanel, linkMatchesChannel } from '../../../learn/roleWork/binding'
 import { GroupChatPanel } from '../../agent/panel/GroupChatPanel'
 import {
   chatReadMark,
@@ -463,10 +463,15 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
         : null
     const works = conv?.works?.sessions ?? []
     /**
-     * 消息列表里的 work 状态面板只长在**强关联通道**上：私聊页只认从私聊启动的 work。
-     * 老数据没有 link，按「哪都能显示」处理（见 linkMatchesChannel），不至于升级后集体消失。
+     * 消息列表与右侧状态面板里的 work 只按**目标归属**：本目标的 work 全在这一页。
+     *
+     * 不能用通道类别比：work 的 link 是创建那一轮的入站快照，而 role 的同一段会话会被
+     * 私聊输入 / 群聊 @ / work 回包轮番唤醒，派活多数发生在群聊那一轮，快照落成
+     * `channel: 'group'`；按「私聊只认 user」比，这群 work 就会在角色页上整体消失
+     * （思维时间线没有 work 行、状态面板空，两处都没法打开或停止）。见 roleWork/binding。
+     * 老数据没有 link 仍按「哪都能显示」处理。
      */
-    const dockWorks = works.filter((w) => linkMatchesChannel(w.link, { channel: 'user' }))
+    const dockWorks = works.filter((w) => linkInRolePanel(w.link, goalId))
     const work = isWork ? (works.find((x) => x.id === tab.workId) ?? null) : null
     const stream = convId ? agent.streams[convId] : undefined
     // 面板的会话列表只列本 role 的（导师对话与 specialists 的工作会话互不串台）

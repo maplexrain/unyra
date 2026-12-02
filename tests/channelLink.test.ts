@@ -3,6 +3,7 @@ import { describe, expect, it, beforeEach } from 'vitest'
 import {
   clearConversationLink,
   conversationLink,
+  linkInRolePanel,
   linkMatchesChannel,
   linkOfStamp,
   setConversationLink,
@@ -55,5 +56,24 @@ describe('通道强关联', () => {
     const inThread: ChannelLink = { channel: 'group', goalId: 'g1', threadId: 'group:g1>m1', since: 1 }
     expect(linkMatchesChannel(inThread, { channel: 'group', goalId: 'g1' })).toBe(true)
     expect(linkMatchesChannel(inThread, { channel: 'group', goalId: 'g1', threadId: 'group:g1>m2' })).toBe(false)
+  })
+
+  /*
+   * role 面板口径：这一页只按目标归属，不比通道类别。
+   * 真实现场就是这么坏掉的——work 在群聊那一轮派出去（link.channel = group），
+   * 角色页却按 { channel: 'user' } 过滤，于是思维列表没有 work 行、右侧状态面板也空。
+   */
+  it('role 面板不比通道类别：群聊里派出去的 work 也归本目标这一页', () => {
+    const inGroup: ChannelLink = { channel: 'group', goalId: 'g1', since: 1 }
+    expect(linkInRolePanel(inGroup, 'g1')).toBe(true)
+    expect(linkInRolePanel(inGroup, null)).toBe(true)
+    // 跨目标仍不串台
+    expect(linkInRolePanel(inGroup, 'g2')).toBe(false)
+    // 私聊、agent、work 通道起的 work 同样归本页：面板不会因为它们换通道而消失
+    for (const channel of ['user', 'agent', 'work'] as const) {
+      expect(linkInRolePanel({ channel, goalId: 'g1', since: 1 }, 'g1')).toBe(true)
+    }
+    // 老数据没有 link：哪都能显示
+    expect(linkInRolePanel(undefined, 'g1')).toBe(true)
   })
 })

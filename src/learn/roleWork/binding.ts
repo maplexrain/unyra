@@ -62,3 +62,26 @@ export function linkMatchesChannel(
   if (link.threadId && view.threadId && link.threadId !== view.threadId) return false
   return true
 }
+
+/**
+ * role 面板口径：这条 work 该不该出现在「它所属的那一页」（思维消息列表 + 右侧 work 状态面板）。
+ *
+ * 与 linkMatchesChannel 只差一件事：**不比通道类别**。这不是放松纪律，而是原判据在这
+ * 一页上会把整片 work 藏掉——
+ *
+ * - work 的 link 是它**创建那一轮**的入站快照（见 agent/work/manager 的 `link()`）；
+ * - 而一位 role 的同一段会话会被私聊输入、群聊 @、work 回包轮番唤醒。新架构下派活几乎
+ *   都发生在群聊那一轮（用户 @ 它、它再 `api.work.send`），快照落成 `channel: 'group'`；
+ * - 面板却一律按 `{ channel: 'user' }` 比，于是「群聊里派出去的 work」在角色这一页上
+ *   集体消失：思维时间线没有 work 行，右侧状态面板也空——而这两处正是用户唯一能看到、
+ *   打开与停止 work 的入口。
+ *
+ * 所以这一页只按**目标归属**：同一个目标的 work 都归这一页；跨目标的不显示。
+ * 真正的「消息该回哪条通道」由 channel 判据担当（群聊气泡、评论串），与这里无关。
+ */
+export function linkInRolePanel(link: ChannelLink | undefined, goalId: string | null | undefined): boolean {
+  if (!link) return true
+  if (!goalId) return true
+  if (link.goalId && link.goalId !== goalId) return false
+  return true
+}
