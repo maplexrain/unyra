@@ -117,7 +117,7 @@ describe('提示词文件装配', () => {
   it('role 层按用户顺序注入已加入的外置文件；基座段置顶且不可停用', () => {
     const builtin = listPromptFiles('tutor', 'role', DEFAULT_PROMPT_FILE_SETTINGS)
     const base = builtin.find((file) => file.id === 'tutor-base')!
-    // 能力自述也是 pinned：它必须排在基座之前（用户第一句常问「你能做什么」）
+    // 能力自述也是 pinned（不可停用），但排在基座之后：基座才是跨 role 的缓存前缀
     const caps = builtin.find((file) => file.id === 'tutor-capabilities')!
     expect(base).toMatchObject({ id: 'tutor-base', enabled: true, pinned: true })
     expect(caps).toMatchObject({ pinned: true })
@@ -130,11 +130,11 @@ describe('提示词文件装配', () => {
       },
     })
     expect(buildPromptFileSystem('tutor', 'role', settings)).toBe(
-      `${caps.content}\n\n${base.content}\n\nEXTERNAL-CONTENT`,
+      `${base.content}\n\n${caps.content}\n\nEXTERNAL-CONTENT`,
     )
     const listed = listPromptFiles('tutor', 'role', settings)
-    expect(listed[0]).toMatchObject({ id: 'tutor-capabilities', pinned: true, enabled: true })
-    expect(listed[1]).toMatchObject({ id: 'tutor-base', pinned: true, enabled: true })
+    expect(listed[0]).toMatchObject({ id: 'tutor-base', pinned: true, enabled: true })
+    expect(listed[1]).toMatchObject({ id: 'tutor-capabilities', pinned: true, enabled: true })
     expect(listed[2]).toMatchObject({
       id: 'ext:补充规范.md',
       order: 3,

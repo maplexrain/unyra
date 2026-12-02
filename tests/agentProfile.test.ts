@@ -441,9 +441,10 @@ describe('系统提示词：role 只说话与调度，work 才带领域规程', 
       buildFixerSystem(),
     ]
     for (const text of prompts) {
-      // 能力自述置顶（每个 role 不同），共同前缀紧随其后、逐字节一致
-      expect(text.startsWith('<my_capabilities>')).toBe(true)
-      expect(text).toContain(SHARED_AGENT_PREFIX)
+      // 共同前缀第一位（缓存前缀必须逐字节相同），能力自述紧随其后（每个 role 不同）
+      expect(text.startsWith(SHARED_AGENT_PREFIX)).toBe(true)
+      expect(text).toContain('<my_capabilities>')
+      expect(text.indexOf('<my_capabilities>')).toBeGreaterThan(text.indexOf(SHARED_AGENT_PREFIX))
     }
     // 共同前缀只装对六位声部逐字为真的块：执行机制 / 先查再用 /
     // 应用数据守门 / 通用纪律 / 说话方式 / 协作 / 通道 / compact 规程

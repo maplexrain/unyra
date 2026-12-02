@@ -45,12 +45,12 @@ role 的身份由各自的提示词定义，不在任何提示词里枚举全局
 
 role 的 system 提示词分三段拼（`promptSections.roleSections`）：
 
-1. `<my_capabilities>`（`my_capabilities` 段，pinned 第一段）——第一人称的能力自述，
+1. `<voice>-base`（`SHARED_AGENT_PREFIX` + `<tool_capabilities>`）——全员共用，逐字节一致，
+   **必须第一位**：缓存是前缀匹配，把它让给任何按 role 生成的内容，跨 role 的缓存就全废。
+2. `<my_capabilities>`（`my_capabilities` 段，pinned 但排在基座之后）——第一人称的能力自述，
    由 `AGENT_API_PLANES` / `WORK_API_PLANES` 派生：**我直接能做 / 我派出去的 work 能做什么 /
    我不会做的 / 一句话判据**。用户问「你能做什么」时答案就在这里，不必先 `api.help()`；
    领域清单与代码同源，不再手写维护（旧 `<delegated_capabilities>` 已删）。
-2. `<voice>-base`（`SHARED_AGENT_PREFIX` + `<tool_capabilities>`）——全员共用，逐字节一致，
-   缓存前缀最大化。
 3. `<voice>-role`——identity + duties，只写分工，不复述能力清单。
 
 work 的 system 提示词同样是「共享 + 专属」：`workSystem` 把 `ALL_AGENTS_COMMON_PREFIX`
