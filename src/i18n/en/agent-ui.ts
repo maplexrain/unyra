@@ -485,6 +485,8 @@ const dict: Record<string, string> = {
   '编辑这条记忆': 'Edit this memory',
   '收起表单': 'Hide form',
   '收起副栏': 'Collapse side pane',
+  '切换到副栏形态': 'Switch to side pane',
+  '切换为顶栏形态': 'Switch to top bar',
   '在标签页打开': 'Open in tab',
   '聊天副栏 · 只读预览': 'Chat side pane · read-only preview',
   '保存修改': 'Save changes',

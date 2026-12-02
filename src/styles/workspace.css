@@ -439,11 +439,18 @@
 /*
  * 正文盒本身是 flex 子项（不是绝对定位），用外边距把它让到右列页签条下面。
  * 高度要自己减掉条高：它在 stretch 的容器里，不给高度就会被拉满整格、钻到条底下。
+ * 入场动画只在这一态出现时跑一次（属性一加，选择器才成立，见 motion.css 的 keyframes）。
  */
 [data-doc-split] [data-doc-right-flex] {
   margin-left: var(--moji-pane-left);
   margin-top: var(--moji-pane-strip);
   height: calc(100% - var(--moji-pane-strip));
+  animation: moji-pane-body-in 0.2s cubic-bezier(0.2, 0.9, 0.3, 1) ease-out;
+}
+
+/* 副栏顶部那条页签条：同一次入场里从上沿落下（只演一次，收栏时不演） */
+[data-doc-split] [data-doc-pane-strip] {
+  animation: moji-pane-strip-in 0.2s cubic-bezier(0.2, 0.9, 0.3, 1) ease-out;
 }
 
 /* 左侧工具条（DocFloat）落进右列正文里，并且仍在页签条之下（它以前是 left-3 / top-2.5） */

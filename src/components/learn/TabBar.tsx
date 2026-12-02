@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { LearnStore, LearnTab, TabRef, WebTabMeta } from '../../learn/types'
 import { isBlankTab, isTabPinned, orderSystemPinnedTabs, tabNodeId, type TabCloseMode } from '../../learn/tabs'
@@ -115,6 +115,11 @@ interface Props {
    * 顶栏形态留 8px 纸色内边距，副栏形态贴边——否则页签圆角 + 那条内边距看起来像缺了一角。
    */
   flush?: boolean
+  /**
+   * 栏首那颗「切形态」按钮（见 workspace/PaneToggle）：只有全局激活停在智能体页时才给，
+   * 别的页上没有顶栏／副栏两种形态可切。它不跟着页签横向滚动，固定贴在栏的最左边。
+   */
+  leading?: ReactNode
 }
 
 export default function TabBar({
@@ -139,6 +144,7 @@ export default function TabBar({
   focused: _focused = false,
   store,
   flush,
+  leading,
 }: Props) {
   const activeTab = useMemo(
     () => (activeId ? tabs.find((t) => t.id === activeId) ?? null : null),
@@ -281,6 +287,8 @@ export default function TabBar({
     >
       {/* 当前页签的顶部高亮：单个元素横滑，宽度跟着目标页签补间 */}
       <span ref={gliderRef} aria-hidden="true" className="moji-tab-glider" />
+      {/* 栏首那颗「切形态」按钮（顶栏 ⇄ 副栏）：定在栏的最左边，不跟着页签横向滚动 */}
+      {leading}
       {/* 固定页签区 + 轻质分隔线 + 横向滚动的页签条（见 tabbar/TabStrip） */}
       <TabStrip
         pinnedPresence={pinnedPresence}

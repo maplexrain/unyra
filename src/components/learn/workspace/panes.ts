@@ -312,3 +312,32 @@ export function conceptKeysOf(store: LearnStore, node: KnowledgeNode): Set<strin
   return cached
 }
 
+/** 一片常驻正文：格 + 页签 + 它算出来的节点与正文（见 GroupBodyCtx 的 ResidentPane） */
+export interface ResidentDocPane {
+  group: string
+  tab: LearnTab
+  node: KnowledgeNode
+  source: DocSource
+}
+
+/**
+ * 副栏形态下**右列那一枚自己也得进常驻名单**（2026-12-02 用户报的「副栏没渲染文档」）。
+ *
+ * 常驻名额只认两件事：「每一格的激活页签」（见 learn/groups 的 activeIdsOf）与
+ * 「最近显示过的」（见 learn/resident 的 touchRecent）。副栏那一枚两个都不是——左列聊天
+ * 才是这一格的全局激活，而「最近显示」是一份内存快照，**重启之后是空的**。于是右列那一枚
+ * 没有常驻片：页签条在、左侧工具条在、正文整片空白。
+ *
+ * 把 paneInfo 已经算好的 node/source 当成一片常驻补进去；已经常驻到它就原样返回
+ * （按页签 id 去重，不会画第二份）。
+ */
+export function withPaneResident(
+  groupId: string,
+  info: DocPaneInfo,
+  panes: readonly ResidentDocPane[],
+): readonly ResidentDocPane[] {
+  const tab = info.tab
+  if (!tab || !info.node || !info.source) return panes
+  if (panes.some((p) => p.tab.id === tab.id)) return panes
+  return [...panes, { group: groupId, tab, node: info.node, source: info.source }]
+}

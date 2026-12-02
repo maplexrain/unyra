@@ -16,6 +16,8 @@
  * 再塞进 ctx。
  */
 
+import type { LearnTab, TabRef } from '../../../learn/types'
+
 export type AgentPaneState = {
   /** 副栏开着没有 */
   open: boolean
@@ -89,4 +91,29 @@ export function closeAgentPane(): void {
 
 export function setAgentPanePct(pct: number): void {
   setAgentPane({ pct })
+}
+
+/* ---------- 「栏上还剩哪些页签」：收栏与换签的判据 ---------- */
+
+/**
+ * 这条栏上会出现的那几种页签。
+ *
+ * 设置与智能体是**应用页**，走顶栏那两颗常驻入口，不进页签条（见 groupTabBar 的
+ * stripAppPages）——所以它们既不算「副栏还有东西可看」，也不该被挑进副栏。
+ */
+export function isPaneTab(ref: TabRef): boolean {
+  return ref.kind !== 'settings' && ref.kind !== 'agentTeam'
+}
+
+/**
+ * 副栏那一枚被关掉之后该换到哪一枚：**最近看过的那一枚优先**，其次栏上第一枚；
+ * 一枚都不剩返回 null —— 那才是「最后一个页签关了」，可以收栏（见 GroupBodyHost 不变量 2）。
+ */
+export function paneFallbackTabId(
+  tabs: readonly LearnTab[],
+  recent: readonly string[],
+): string | null {
+  const paneTabs = tabs.filter((t) => isPaneTab(t.ref))
+  if (!paneTabs.length) return null
+  return paneTabs.find((t) => recent.includes(t.id))?.id ?? paneTabs[0].id
 }
