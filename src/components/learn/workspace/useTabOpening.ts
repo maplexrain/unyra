@@ -9,6 +9,7 @@ import {
   findTab,
   focusedTab,
   groupIdOfTab,
+  goalToFollow,
   isAnchorOutline,
   markActivityTab,
   openAnchorOutline,
@@ -605,14 +606,26 @@ export function useTabOpening({
       if (!tab || !group) return
       const fromTab = focusedTab(s.docArea)
       const nodeId = tabNodeId(tab.ref)
-      const base = nodeId ? retargetNode(s, nodeId) : s
+      /*
+       * 点的是**别目标的智能体页签**（agentTeam / mind）：目标要跟着切过去。
+       *
+       * 智能体页里的会话按页签绑定的目标分桶（AgentTeamPage → AgentSlot 的 tabGoalId），
+       * 而资源管理器、顶栏、页签栏读的是 store.activeGoalId——只激活页签不换目标，
+       * 这两端当场分叉：页面在聊 a、资源管理器上却还亮着 b。
+       */
+      const pageGoal = goalToFollow(tab.ref, s.activeGoalId)
+      const base = nodeId
+        ? retargetNode(s, nodeId)
+        : pageGoal && pageGoal !== s.activeGoalId
+          ? retargetGoal(s, pageGoal)
+          : s
       const wasActive = fromTab?.id === id && s.docArea.focus === group
       // activateIn 顺手把焦点挪到那一格：点别处的页签，接下来的动作（开文档、Ctrl+W）都该落在那一格
       set({ ...base, docArea: activateIn(base.docArea, group, id) })
       // 同一枚页签没有 activeTab 变化，单独唤醒侧栏完成重复定位。
       if (wasActive) requestReveal()
     },
-    [getLatest, retargetNode, set],
+    [getLatest, retargetNode, retargetGoal, set],
   )
 
   /**

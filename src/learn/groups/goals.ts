@@ -302,6 +302,54 @@ export function focusTabsInGroup(
 }
 
 /**
+ * 智能体页签自带的那个目标（`agentTeam` / `mind`）。
+ *
+ * 只有这两种页签「页签本身就是某个目标的智能体入口」：页面里显示哪一段会话
+ * 完全由它绑定的目标决定（见 AgentTeamPage → AgentSlot 的 tabGoalId）；
+ * 其余页签（教学文档、笔记、网页……）与目标的关系是「节点属于哪个目标」，不是入口。
+ */
+export function agentPageGoalOf(ref: TabRef | null | undefined): string | null {
+  if (!ref) return null
+  if (ref.kind === 'agentTeam' || ref.kind === 'mind') return ref.goalId ?? null
+  return null
+}
+
+/**
+ * 眼前这一屏若是**智能体页**，它绑定的目标（否则 null）。
+ *
+ * 为什么要单列一个「读」口径：智能体页里的会话按页签绑定的目标分桶（AgentTeamPage →
+ * AgentSlot 的 tabGoalId），而资源管理器、顶栏、页签栏原来只读 `store.activeGoalId`。
+ * 写入口（打开 / 激活 / 关闭落点）已经在 goalToFollow 里对齐，这里再补一层**读时兜底**：
+ * 万一某条旧路径或存档把 activeGoalId 写歪了，界面上也不会出现「页面在聊 a、
+ * 资源管理器却亮着 b」——两边都认眼前这枚智能体页。
+ */
+export function goalOfAgentPageInView(docs: DocWorkspace | undefined | null): string | null {
+  if (!docs) return null
+  const group = docs.groups.find((g) => g.id === docs.focus) ?? docs.groups[0]
+  if (!group) return null
+  const tab = group.tabs.find((t) => t.id === group.active)
+  return agentPageGoalOf(tab?.ref)
+}
+
+/**
+ * 落点 / 激活一枚页签时，`activeGoalId` 该跟着切到哪个目标（不必切就返回 null）。
+ *
+ * 由来（状态分叉 bug）：两个目标 a、b，人在 b；点交付打开 a 的一份文档，文档区那格
+ * 关掉后落点正好停在 **a 的智能体页签**上。落点逻辑原先只认「节点类页签」——
+ * 智能体页签没有 nodeId，于是 `activeGoalId` 原样留在 b。结果同一次落点写下了两套
+ * 「当前目标」：智能体面板按页签绑的 a 分桶会话，资源管理器、顶栏、页签栏按
+ * `store.activeGoalId` 说 b —— 页面上在聊 a、资源管理器上却亮着 b。
+ *
+ * 判据只有一条：落点既然是眼前这一屏，它绑定的目标就是当前目标。
+ * 反过来只在**智能体类页签**上生效——别的目标的节点页签不跟（既有口径，见 servesGoal），
+ * 跟过去会把整栏页签换成另一套，看起来像「全组被关掉」。
+ */
+export function goalToFollow(ref: TabRef | null | undefined, activeGoalId: string | null): string | null {
+  const goalId = agentPageGoalOf(ref)
+  return goalId && goalId !== activeGoalId ? goalId : null
+}
+
+/**
  * 工作区上带着归属表的新一份（不可变更新，`DocWorkspace.tabOwners` 是可选字段）。
  * 空表时不挂这个字段（不给 state.json 留一个空壳）。
  */

@@ -20,10 +20,13 @@ import {
 import { closeTabs } from '../src/learn/tabs'
 import {
   PUBLIC_OWNER,
+  agentPageGoalOf,
   claimTab,
   dropTab,
   dropTabs,
   focusTabsInGroup,
+  goalToFollow,
+  goalOfAgentPageInView,
   isTabVisibleForGoal,
   ownerOfTab,
   reconcileOwners,
@@ -588,3 +591,78 @@ describe('大纲导读页签的归属（guide）', () => {
     expect(victims.map((v) => v.id)).toEqual(['g:hostNode'])
   })
 })
+
+/**
+ * 落点停在「别目标的智能体页签」上时，当前目标得跟着切过去。
+ *
+ * 事故现场（用户报的状态 bug）：两个目标 a、b，人在 b；点交付打开 a 的一份文档，
+ * 关掉后落点正好是 a 的智能体页签。落点逻辑原先只认 nodeId，智能体页签没有 nodeId，
+ * 于是 activeGoalId 留在 b：页面按页签绑的 a 聊 a 的会话，资源管理器、顶栏、页签栏
+ * 却按 activeGoalId 说 b —— 同一屏两套「当前目标」。
+ */
+describe('落点的当前目标跟随（goalToFollow）', () => {
+  const teamA: TabRef = { kind: 'agentTeam', goalId: 'goalA' }
+  const teamB: TabRef = { kind: 'agentTeam', goalId: 'goalB' }
+  const mindA: TabRef = { kind: 'mind', goalId: 'goalA' }
+  const docA: TabRef = { kind: 'teach', nodeId: 'nodeA' }
+  const settings: TabRef = { kind: 'settings' }
+
+  it('智能体页签自带的目标与当前目标不同：跟过去', () => {
+    expect(goalToFollow(teamA, 'goalB')).toBe('goalA')
+    expect(goalToFollow(mindA, 'goalB')).toBe('goalA')
+  })
+
+  it('已经是同一个目标：不必切（返回 null，调用方原样不动）', () => {
+    expect(goalToFollow(teamA, 'goalA')).toBeNull()
+    expect(goalToFollow(teamB, null)).toBe('goalB')
+  })
+
+  it('节点类页签与公共页签不跟：跨目标开文档由 openTab 的 retargetNode 负责', () => {
+    expect(goalToFollow(docA, 'goalB')).toBeNull()
+    expect(goalToFollow(settings, 'goalB')).toBeNull()
+    expect(goalToFollow(null, 'goalB')).toBeNull()
+  })
+
+  it('agentPageGoalOf：只有 agentTeam / mind 认「页签自己的目标」', () => {
+    expect(agentPageGoalOf(teamA)).toBe('goalA')
+    expect(agentPageGoalOf(mindA)).toBe('goalA')
+    expect(agentPageGoalOf(docA)).toBeNull()
+    // 团队页签没绑目标（历史数据）时也返回 null，不去猜
+    expect(agentPageGoalOf({ kind: 'agentTeam' } as TabRef)).toBeNull()
+  })
+})
+
+/**
+ * 资源管理器读的「当前目标」要和智能体页对上号（goalOfAgentPageInView）。
+ * 写入口对齐之后这层兜底不该被触发，但它挡的是「存档 / 旧路径把 activeGoalId 写歪」
+ * 那种历史状态：只要眼前这屏是某个目标的智能体页，资源管理器就该亮那个目标。
+ */
+describe('眼前这屏的智能体页绑了谁（goalOfAgentPageInView）', () => {
+  const tabOf = (raw: unknown): LearnTab | null => {
+    const t = raw as LearnTab | null
+    return t && typeof t === 'object' && typeof t.id === 'string' ? t : null
+  }
+  const docsFrom = (tabs: LearnTab[], active: string | null) =>
+    normalizeDocs(
+      { layout: { kind: 'group', group: 'g0' }, groups: [{ id: 'g0', tabs, active }], focus: 'g0' },
+      {},
+      tabOf,
+    )
+
+  it('激活的是 a 的智能体团队页：它就是眼前的目标', () => {
+    const refs = [{ kind: 'agentTeam', goalId: 'goalA' }, { kind: 'agentTeam', goalId: 'goalB' }] as TabRef[]
+    const docs = docsFrom(refs.map((ref, i) => tab(ref, 't' + i)), 't0')
+    expect(goalOfAgentPageInView(docs)).toBe('goalA')
+  })
+
+  it('激活的是普通文档页签：不抢 activeGoalId 的活（返回 null）', () => {
+    const docs = docsFrom([tab({ kind: 'teach', nodeId: 'nodeA' }, 't:teach')], 't:teach')
+    expect(goalOfAgentPageInView(docs)).toBeNull()
+  })
+
+  it('一枚页签都没有：返回 null，不瞎猜', () => {
+    expect(goalOfAgentPageInView(docsFrom([], null))).toBeNull()
+  })
+})
+
+

@@ -36,6 +36,7 @@ import type { LearnStore } from '../../../learn/types'
 import type { NodeRecord, NodeKind } from '../../../learn/v4/types'
 import type { TabRef } from '../../../learn/types'
 import { getNodesByGoal } from '../../../learn/v4/selectors'
+import { goalOfAgentPageInView } from '../../../learn/groups'
 import { resolveProjectRoot, sortProjectEntries } from '../../../learn/v4/projectView'
 import { resourceRel } from '../../../learn/static/location'
 import { userAbsPath } from '../../../lib/storage'
@@ -460,7 +461,15 @@ export default function FloatingResourceExplorer({
     onPointerMove,
     onPointerUp,
   } = useFloatingExplorerSize()
-  const activeGoalId = store.activeGoalId
+  /*
+   * 「当前目标」的读口径要和智能体页一致：智能体页签里显示哪一段会话，由**页签自己绑定的
+ * 目标**决定（AgentTeamPage → AgentSlot 的 tabGoalId），而 activeGoalId 是顶栏 / 资源管理器
+ * 的判据。写入口已经对齐（打开、激活、关闭落点都会把 activeGoalId 带过去，见 goalToFollow），
+ * 这里再加一层读时兜底：眼前这屏是某个目标的智能体页，就以它为准——否则两条口径一旦错开，
+ * 用户看到的就是「页面在聊 a 的会话，资源管理器却亮着 b」。
+   */
+  const shownGoalId = goalOfAgentPageInView(store.docArea)
+  const activeGoalId = shownGoalId ?? store.activeGoalId
   const currentGoalId = activeGoalId ?? store.goals[0]?.id ?? null
   const currentGoal = store.goals.find((g) => g.id === currentGoalId) ?? null
   const nodes = useMemo(
@@ -697,7 +706,12 @@ export default function FloatingResourceExplorer({
                   goalId={goal.id}
                   label={goalLabel(goal)}
                   hint={t('切换到「{0}」（右键：重命名 / 删除）', goalLabel(goal))}
-                  active={goal.id === currentGoalId}
+                  /*
+                   * 高亮只认 activeGoalId。currentGoalId 带着 `?? goals[0]` 的兜底，
+                   * 用它判高亮会在「当前目标已空」（例如刚把某个目标的页签整组关掉）时
+                   * 凭空点亮第一个目标——智能体页面那边没有任何目标，资源管理器却亮着一个。
+                   */
+                  active={goal.id === activeGoalId}
                   onOpen={() => onOpenGoal(goal.id)}
                   onDelete={() => onDeleteGoal?.(goal.id)}
                   onContextMenu={(e) => {

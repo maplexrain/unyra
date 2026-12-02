@@ -737,7 +737,7 @@ export default function LearnWorkspace({
    */
   /* ---------- 打开与跳转（openTab/retarget/目标页签组/内置浏览器网页签）：见 workspace/useTabOpening ---------- */
   const {
-    retargetNode,
+    retargetNode, retargetGoal,
     openTab,
     activateTab,
     webMeta,
@@ -828,7 +828,7 @@ export default function LearnWorkspace({
     getLatest,
     set,
     flush,
-    retargetNode,
+    retargetNode, retargetGoal,
     examTabTitle,
     tabs,
     drafts: store.drafts,

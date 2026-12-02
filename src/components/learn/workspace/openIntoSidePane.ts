@@ -35,6 +35,23 @@ export function openIntoSidePane(
   },
 ): void {
   const { groupId, chatTabId, open } = args
+  /*
+   * 打开前的「全局上下文」先记下来：`open` 若是**别目标**的文档，openTab 会
+   * `retargetNode` —— 把 activeGoalId / activeNodeId / activeConversationId / agent 页签
+   * 一起挪到那份文档的目标上。副栏这条路的语义是「正文在副栏、聊天页原地不动」，
+   * 所以下面把激活还原回聊天页时，这几样也必须一起还原。
+   *
+   * 只还原激活、不还原目标，就是那个状态 bug：聊天页是 b 的智能体页（会话按页签绑的
+   * b 分桶），activeGoalId 却留在 a 上——智能体页聊 b、资源管理器亮 a（或反之），
+   * 同一屏两套「当前目标」；关掉这份文档时也是它把两套状态又各自写了一遍。
+   */
+  const before = io.getLatest()
+  const ctx = {
+    activeGoalId: before.activeGoalId,
+    activeNodeId: before.activeNodeId,
+    activeConversationId: before.activeConversationId,
+    agentActiveTab: before.agentActiveTab,
+  }
   open()
   const after = io.getLatest()
   if (after.docArea.focus !== groupId) return
@@ -43,6 +60,6 @@ export function openIntoSidePane(
   const opened = group.tabs.find((t) => t.id === group.active)
   if (!opened || opened.ref.kind === 'agentTeam' || opened.ref.kind === 'settings') return
   if (opened.id === chatTabId) return
-  io.set({ ...after, docArea: activateIn(after.docArea, groupId, chatTabId) })
+  io.set({ ...after, ...ctx, docArea: activateIn(after.docArea, groupId, chatTabId) })
   openAgentPane(opened.id)
 }
