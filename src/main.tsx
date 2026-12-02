@@ -5,7 +5,6 @@ import './index.css'
 import App from './App.tsx'
 import BootError from './components/BootError'
 import ExamWindow from './components/exam/ExamWindow'
-import TraceWindow from './components/agent/TraceWindow'
 import DevConsoleWindow from './components/developer/DevConsoleWindow'
 import ScreenshotApp from './components/tools/ScreenshotApp'
 import PinWindowApp from './components/tools/PinWindowApp'
@@ -55,8 +54,6 @@ document.addEventListener(
  */
 const params = new URLSearchParams(location.search)
 const inExamWindow = params.get('examWindow') === '1'
-/** 上下文轨迹窗口（第三个 BrowserWindow，见 electron/app/traceWindow）：纯只读的会话轨迹 */
-const inTraceWindow = params.get('contextTrace') === '1'
 /** 开发者控制台窗口（见 electron/app/devConsoleWindow）：主进程 + 主窗口渲染进程日志 */
 const inDevConsole = params.get('devConsole') === '1'
 /** 系统全屏截图窗口（见 electron/app/screenshotWindow） */
@@ -85,15 +82,6 @@ if (inDevConsole) {
         root.render(
           <StrictMode>
             <ExamWindow />
-          </StrictMode>,
-        )
-        return
-      }
-      if (inTraceWindow) {
-        // 轨迹窗口同样是「长得一样、能收发消息」就够：不读学习数据，会话数据全靠主窗口推
-        root.render(
-          <StrictMode>
-            <TraceWindow />
           </StrictMode>,
         )
         return

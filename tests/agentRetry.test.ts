@@ -13,7 +13,6 @@ import { describe, expect, it } from 'vitest'
 import { runAgent } from '../src/agent/runtime'
 import { MAX_REQUEST_RETRIES, isRetryable, retryDelayMs, sleepMs } from '../src/agent/retry'
 import { AiRequestError } from '../src/ai/types'
-import { PrefixGateError } from '../src/agent/prefixGate'
 import type { ResolvedProvider } from '../src/ai/client'
 import type { ChatMessage, StreamChatOptions, StreamChatResult } from '../src/ai/types'
 import type { AgentEvent, AgentPart, AgentTool } from '../src/agent/types'
@@ -112,9 +111,6 @@ describe('哪类错值得重发 (isRetryable)', () => {
     }
   })
 
-  it('前缀门禁不重试：那是我们自己的上下文不变量被破坏', () => {
-    expect(isRetryable(new PrefixGateError('前缀变了'))).toBe(false)
-  })
 })
 
 describe('退避的节奏 (retryDelayMs / sleepMs)', () => {

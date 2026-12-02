@@ -11,7 +11,7 @@
  * - useExportFlow / useUnrTransfer —— 导出三条路与 .unr 分享包；
  * - useLinkHandlers / useWsActions —— 链接跳转、工作区文件；
  * - useFavorites / useWsActions / useMemoryActions —— 收藏/文件/记忆；
- * - useScreenshotTool / useTraceWindow / goalFocus —— 截图、轨迹窗、落点缓存槽；
+ * - useScreenshotTool / goalFocus —— 截图与落点缓存槽；
  * - useAgentTabActions / AgentSlot —— agent 栏的页签动作与整块 JSX；
  * - useCanvasChannel / quoteTarget / videoTabBridge —— 画布通道、引用块解析、视频桥；
  * - useConceptActions / useLibraryActions / useScheduleFlow / useWorkflowStarters /
@@ -82,10 +82,7 @@ import { attemptBrief, examAttempted, examTotalPoints } from '../../learn/exam'
 import { useExamBridge } from '../../learn/useExamBridge'
 import { makeConversation, nodeDocRel } from '../../learn/store'
 import { loadAgentSettings, subscribeAgentSettings } from '../../agent/settings'
-import { subscribeDrops } from '../../agent/contextDebug'
 import ExportDialog from './ExportDialog'
-import FloatWindow from '../FloatWindow'
-import { usePresence } from '../../lib/presence'
 import StructOverlay from './workspace/StructOverlay'
 import { useVimGlobalTabOps } from './workspace/useVimGlobalTabOps'
 import { queueOf, shouldEnqueue } from '../../learn/agentQueue'
@@ -118,7 +115,6 @@ import { buildStandaloneApi } from '../../agent/tools'
 import { isWeb, native } from '../../lib/native'
 import type { DocSource } from './NodeNote'
 import ConfirmDialog from '../ConfirmDialog'
-import ContextDebugger from '../agent/ContextDebugger'
 import { docAreaElement, locateNeedle, scrollToDoc, visibleDocBody } from '../../lib/docDom'
 import { nodeRevealKey, requestSourceReveal } from '../../lib/docReveal'
 import { readRecentTabs, residentIds } from '../../learn/resident'
@@ -142,7 +138,6 @@ import { useWorkflowStarters } from './workspace/useWorkflowStarters'
 import { examNeedingWork, makeExamDeps, pinnedExamOf } from './workspace/examTools'
 import { hasExamFigures, selfCheckExamFigures } from './workspace/examImageCheck'
 import { goalFocusByGoal } from './workspace/goalFocus'
-import { useTraceWindow } from './workspace/useTraceWindow'
 import { useScreenshotTool } from './workspace/useScreenshotTool'
 import { useMemoryActions } from './workspace/useMemoryActions'
 import { useFavorites } from './workspace/useFavorites'
@@ -249,22 +244,6 @@ export default function LearnWorkspace({
    * （鼠标经过即展开，见 components/learn/DocFloat），试卷的作答在独立的考试窗口里
    * （见 learn/useExamBridge 与 ExamWindow）。所以这里没有它们的开关。
    */
-  /** 上下文比对调试器：悬浮窗口（可拖动），只在开发者模式里打开（见 AgentSettingsPanel 的开发者分页） */
-  const debugWin = usePresence()
-  const openContextDebugger = debugWin.setOpen
-  // 命中骤降定格成报告时自动弹出（开发者开关开着才弹；见 agent/contextDebug 与 ToolsTab 的开关）
-  useEffect(
-    () =>
-      subscribeDrops(() => {
-        if (loadAgentSettings().dev.contextDebugger) openContextDebugger(true)
-      }),
-    [openContextDebugger],
-  )
-  /*
-   * 上下文轨迹：独立 Electron 窗口（见 workspace/useTraceWindow）。
-   * 主窗口是数据拥有者：打开时把当前激活会话整份递过去，开着期间随数据变化持续 push。
-   */
-  const { openContextTrace } = useTraceWindow({ store })
   /*
    * 文档区查找 / 替换条：null = 关着，'find' = 只有查找行，'replace' = 展开替换行。
    * focusTick 每次按快捷键都 +1：条子开着时再按一次 Ctrl+F，要把焦点抢回查找框。
@@ -1518,8 +1497,8 @@ export default function LearnWorkspace({
       openWebTab, openBlankTab, commitWebUrl, pendingJumpsRef, isTabFavorite,
       toggleTabFavorite, isUrlFavorite, toggleUrlFavorite, favoriteTitleOf, openFavorite,
       blankRecents, openRecent, scheduleActions, scheduleRinging, memoryCreate,
-      memoryUpdate, memoryDelete, memoryClearWork, agentSettings, hasKey, debugWin,
-      openContextTrace, workflowRows, runWorkflowRow, removeWorkflowRow, requestGenerateDoc,
+      memoryUpdate, memoryDelete, memoryClearWork, agentSettings, hasKey,
+      workflowRows, runWorkflowRow, removeWorkflowRow, requestGenerateDoc,
       getNoteActions, agent, agentSlotDeps, updateStructure, explorerDocs, explorerExams,
       canvasChannel, runSuperMethod, docBox, examTabTitle,
       topTabsSlot,
@@ -1612,16 +1591,6 @@ export default function LearnWorkspace({
           }}
           onClose={() => setExportOpen(false)}
         />
-      )}
-
-      {/*
-        上下文对比调试器：可拖动的悬浮窗（见 components/FloatWindow）。
-        平时不录制；命中骤降时 contextDebug 定格报告，开发者开关开着就自动弹出来。
-      */}
-      {debugWin.mounted && (
-        <FloatWindow width={760} height={680} closing={debugWin.closing}>
-          <ContextDebugger onClose={() => debugWin.setOpen(false)} />
-        </FloatWindow>
       )}
 
       {/* 删除类确认框（删目标/节点、删试卷两档、删笔记、删超级文档）：见 workspace/DeleteConfirms */}

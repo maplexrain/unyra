@@ -96,7 +96,7 @@ export function assembleTurnEntry(io: {
   const workStrategyDigest = strategyDigestOf(agentProfile, 'work')
   /*
    * 系统提示词不再固化：每轮都按当前提示词文件顺序与当前策略现拼，用户调整后下一轮立即生效。
-   * 代价是系统提示词变化会让服务端前缀缓存失效——这是有意的取舍（见 agent/prefixGate）。
+   * 代价是系统提示词变化会让服务端前缀缓存失效——这是有意的取舍。
    */
   const teacherSystem = [
     buildPromptFileSystem(promptAgentId, 'role', agentSettings.promptFiles, agentProfile.prompts ?? []),

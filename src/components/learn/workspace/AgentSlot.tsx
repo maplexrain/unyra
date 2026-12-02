@@ -6,7 +6,6 @@ import { groupOf } from '../../../learn/groups'
 import { queueOf } from '../../../learn/agentQueue'
 import { conversationById, deleteMessage, nodeById, resolveDisplayedConversation, updateMessageText } from '../../../learn/v4/view'
 import { getNodesByGoal } from '../../../learn/v4/selectors'
-import { resetPrefixGate } from '../../../agent/prefixGate'
 import { setAgentViewMode } from '../../agent/agentViewMode'
 import { useOpenWorkMindTarget } from './useOpenWorkMind'
 import {
@@ -551,11 +550,9 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
       },
       onStop: () => agent.stop(convId ?? undefined),
       onEditMessage: (messageId: string, text: string) => {
-        resetPrefixGate(convId ?? '')
         set(updateMessageText(getLatest(), convId ?? '', messageId, text))
       },
       onDeleteMessage: (messageId: string) => {
-        resetPrefixGate(convId ?? '')
         const next = deleteMessage(getLatest(), convId ?? '', messageId)
         set(next)
         pruneImagesOf(next)

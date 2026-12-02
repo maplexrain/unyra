@@ -1,9 +1,7 @@
 /**
  * useAgent 导师轮的**流式循环**（从 useAgent.ts 原样搬出）：一次 runAgent 调用——
  * 「思考 → 工具 → 观察 → 再思考」跑到收口为止。这里负责：
- * - 发请求前对一遍前缀账（assertPrefixStable + contextDebug 记账）；
  * - 每跳 usage 进 token 账（tally），实时速度与实时占用写回各自的会话槽；
- * - **缓存哨兵**：同一会话的前缀逐字节只增，命中骤降当场定格进对比调试器；
  * - 流式片段进 parts 并更新 streaming 槽，里程碑事件触发立即落库（scheduleFlush）。
  *
  * 收口（落库、清槽、工作流出队、压缩应用）不在这里——那是 turnClose 的事。
@@ -12,8 +10,6 @@
 import type { Dispatch, SetStateAction } from 'react'
 import { runAgent, type AgentInjection } from '../../agent/runtime'
 import type { resolveGlobal } from '../../ai/settings'
-import { captureDrop, lastDropReport, noteRequest } from '../../agent/contextDebug'
-import { assertPrefixStable, currentEpoch, lastCacheRead, noteCacheRead } from '../../agent/prefixGate'
 import type { AgentPart, Conversation, MessageUsage } from '../../agent/types'
 import type { AgentRunTarget } from '../agent/sandboxOps'
 import { applyEvent } from '../agent/events'
@@ -96,21 +92,6 @@ export async function runTurnLoop(io: {
     ctx: { nodeId: target.nodeId, goalId: target.goalId },
     signal: ctrl.signal,
     /**
-     * 上下文对比调试器的记账口：每跳请求发出前收下实发的上下文（见 agent/contextDebug）。
-     * 滚动只留最近两份、不累积；命中骤降时由哨兵定格成报告（开不开着窗口都在记，
-     * 这正是「不录制、只在出事时摆出来」的前提）。
-     */
-    onContext: (snapshot) => {
-      // 前缀门禁：此刻的 system / messages / tools 与实发完全一致（见 agent/runtime），
-      // 正好在发出去之前对一遍账（见 agent/prefixGate）
-      assertPrefixStable(
-        target.conversationId,
-        snapshot.messages,
-        snapshot.tools as Parameters<typeof assertPrefixStable>[2],
-      )
-      noteRequest(target.conversationId, snapshot)
-    },
-    /**
      * 动态提示词注入已退役（2026-11 全量静态提示词），通道现在只承载**Work 交付 /
      * Agent 来信**（host.send / chat.send → role 运行中 → 跳边界注入，见 learn/roleWork/dispatch）；
      * 宿主的回调负责镜像落库。回复里的 prompt-module 片段形态与 toChatHistory 的补发
@@ -127,25 +108,7 @@ export async function runTurnLoop(io: {
         tally.miss += Math.max(0, e.usage.input - e.usage.cacheRead)
         tally.estimated = tally.estimated || e.usage.estimated === true
         // 留最后一跳的值：状态条要的是「现在吐字多快」，不是全程平均
-        // 缓存哨兵：同一会话的前缀逐字节只增（前缀门禁在管），命中因此只许涨不许跌。
-      // 跌了（且超过一块的量）= 服务端看到的前缀与我们发的不一致，或缓存被部分逐出——
-      // 当场把数字喊出来，配合开发者模式的上下文调试器（两份快照逐条比对）就能定位到条。
-      // 账本带纪元、挂在门禁上：设计内的前缀搬家（超预算裁剪 / 压缩·编辑后的重置）
-      // 服务商缓存是真丢，但那不是分叉——跨了纪元的读数不比较，不喊狼来了。
-      const prevRead = lastCacheRead(convKey)
-      if (prevRead && prevRead.epoch === currentEpoch(convKey) && e.usage.cacheRead + 512 < prevRead.read) {
-        // 定格：把前后两份实发上下文摆进对比调试器（断点已标注，见 agent/contextDebug）
-        captureDrop(convKey, prevRead.read, e.usage.cacheRead)
-        // 身份差异（模型/档位翻面）跟着喊出来：它不在字节比对里，却常是骤降的真正原因
-        const identity = lastDropReport()?.identity
-        console.warn(
-          `[cache-watch] ${convKey} 命中骤降：${prevRead.read} → ${e.usage.cacheRead}（-${prevRead.read - e.usage.cacheRead}）。` +
-            (identity ? `请求身份变了：${identity}。` : '') +
-            '前后两份上下文已摆进对比调试器（断点已标注）。',
-        )
-      }
-      noteCacheRead(convKey, e.usage.cacheRead)
-      if (e.usage.tps) {
+        if (e.usage.tps) {
           tally.tps = e.usage.tps
           setTps((prev) => ({ ...prev, [convKey]: e.usage.tps as number }))
         }

@@ -25,7 +25,7 @@ import type {
   BaseProcessInfo, BaseProcessListResult, BaseProcessOutputResult, BaseProcessRunOpts, BaseProcessRunResult, BaseProcessStartResult, BaseProcessStatusResult,
   BaseProcessStopResult, BaseProcessWaitOpts, BaseProcessWaitResult, CloseAction, CloseBehavior, ExamCloseReason,
   CropBoxInput, CropImageResult, PreviewCropResult, RotateImageResult,
-  ExamOpenResult, ExportPdfPayload, ExportPdfResult, FlushItem, McpServeCall, McpServeReply, McpServeStatus,
+  ExamOpenResult, ExportPdfPayload, ExportPdfResult, FlushItem,
   PluginDataResult, PluginEntry, PluginListResult, PluginManifest, PluginCreateResult, PluginWriteTypesResult, PluginWebViewCookiesResult, PluginEnvironmentResult, PluginScriptRunResult,
   PluginDeleteResult, PluginInstallResult,
   PluginSourceResult, SaveBinaryPayload, SaveBinaryResult, SaveFilter, StorageEntry, StorageFail,
@@ -55,7 +55,7 @@ export type {
   BaseFileStatResult, BaseFileWriteResult, BaseProcessCreateOpts, BaseProcessCreateResult, BaseProcessDeleteResult, BaseProcessGetResult,
   BaseProcessInfo, BaseProcessListResult, BaseProcessOutputResult, BaseProcessRunOpts, BaseProcessRunResult, BaseProcessStartResult, BaseProcessStatusResult,
   BaseProcessStopResult, BaseProcessWaitOpts, BaseProcessWaitResult, CloseAction, CloseBehavior, ExamCloseReason,
-  ExamOpenResult, ExportPdfPayload, ExportPdfResult, FlushItem, McpServeCall, McpServeReply, McpServeStatus,
+  ExamOpenResult, ExportPdfPayload, ExportPdfResult, FlushItem,
   PluginDataResult, PluginEntry, PluginListResult, PluginManifest, PluginCreateResult, PluginWriteTypesResult, PluginWebViewCookiesResult, PluginEnvironmentResult, PluginScriptRunResult,
   PluginSourceResult, SaveFilter, StorageEntry, StorageFail,
   NoticeSettings,
@@ -221,24 +221,6 @@ const api = {
       ipcRenderer.on('ws:changed', listener)
       return () => ipcRenderer.removeListener('ws:changed', listener)
     },
-  },
-
-  /**
-   * 对外 MCP 服务（应用本身当 MCP server）：主进程把外部 harness 经命名管道
-   * 送来的工具调用转发到这里执行（guest 会话见 src/agent/mcp/serveHost），
-   * 回执经 reply 原路送回。这是**对外提供**的一端，不是消费外部服务。
-   */
-  mcpServe: {
-    onCall: (cb: (call: McpServeCall) => void): (() => void) => {
-      const listener = (_e: unknown, call: McpServeCall) => cb(call)
-      ipcRenderer.on('mcpServe:call', listener)
-      return () => ipcRenderer.removeListener('mcpServe:call', listener)
-    },
-    reply: (reply: McpServeReply): void => ipcRenderer.send('mcpServe:reply', reply),
-    /** 主进程侧的服务状态（监听/管道/端点文件/连接数/桥路径）；服务停着也回答 */
-    status: (): Promise<McpServeStatus> => ipcRenderer.invoke('mcpServe:status'),
-    /** 开关：设置是渲染层的事实源，这里只推给主进程启停管道；回推最新 status */
-    setEnabled: (on: boolean): Promise<McpServeStatus> => ipcRenderer.invoke('mcpServe:setEnabled', on),
   },
 
   /**
@@ -600,34 +582,6 @@ const api = {
 
     rotateSheet: (payload: { imagePath: string; degrees: number }): Promise<RotateImageResult> =>
       ipcRenderer.invoke('exam:rotateSheet', payload),
-  },
-
-  /**
-   * 上下文轨迹窗口（第三个 BrowserWindow，`?contextTrace=1` 分支，见 app/traceWindow）的
-   * **主窗口那一侧**。轨迹是**纯只读**的：主窗口把当前会话的原始数据整份推过去，轨迹
-   * 窗口没有任何回发通道。已经开着再 open 会聚焦并把数据换成新会话的。
-   */
-  traceHost: {
-    /** 开轨迹窗口（payload = 当前会话数据）；已经开着就聚焦并换数据（reused: true） */
-    open: (payload: unknown): Promise<ExamOpenResult> => ipcRenderer.invoke('trace:open', payload),
-    /** 把当前会话数据推给轨迹窗口（主窗口侧随数据变化持续推） */
-    push: (payload: unknown): void => ipcRenderer.send('trace:push', payload),
-    /** 轨迹窗口关掉了（任何原因）；主窗口据此停止推送。返回取消订阅函数 */
-    onClosed: (cb: () => void): (() => void) => {
-      const listener = () => cb()
-      ipcRenderer.on('trace:windowClosed', listener)
-      return () => ipcRenderer.removeListener('trace:windowClosed', listener)
-    },
-  },
-
-  /** 轨迹窗口那一侧：只收状态，没有任何写盘或回发通道 */
-  traceGuest: {
-    /** 订阅主窗口推来的会话数据；返回取消订阅函数（组件卸载时必须调用） */
-    onState: (cb: (payload: unknown) => void): (() => void) => {
-      const listener = (_e: unknown, payload: unknown) => cb(payload)
-      ipcRenderer.on('trace:state', listener)
-      return () => ipcRenderer.removeListener('trace:state', listener)
-    },
   },
 
   /**

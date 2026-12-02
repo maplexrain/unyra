@@ -11,7 +11,6 @@ import type { useDocSaveFlow } from './useDocSaveFlow'
 import type { useScheduleFlow, useScheduleReminder } from './useScheduleFlow'
 import type { useMemoryActions } from './useMemoryActions'
 import type { useWorkflowStarters } from './useWorkflowStarters'
-import type { usePresence } from '../../../lib/presence'
 import type { useAgent } from '../../../learn/useAgent'
 import type { loadAgentSettings } from '../../../agent/settings'
 import type { AgentSlotDeps } from './AgentSlot'
@@ -136,8 +135,6 @@ export interface GroupBodyCtx {
   memoryClearWork: MemoryActionsApi['memoryClearWork']
   agentSettings: AgentSettings
   hasKey: boolean
-  debugWin: ReturnType<typeof usePresence>
-  openContextTrace: () => void
   workflowRows: StartersApi['workflowRows']
   runWorkflowRow: StartersApi['runWorkflowRow']
   removeWorkflowRow: StartersApi['removeWorkflowRow']

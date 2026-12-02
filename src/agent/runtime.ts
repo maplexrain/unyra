@@ -17,7 +17,6 @@ import {
   type AgentToolResult,
   type MessageImage,
 } from './types'
-import type { ContextSnapshot } from './contextDebug'
 import { MAX_REQUEST_RETRIES, isRetryable, retryDelayMs, sleepMs } from './retry'
 import { t } from '../i18n'
 
@@ -37,7 +36,7 @@ import { t } from '../i18n'
  * 两种情况都会发 notice 事件，让界面能明确告诉用户「为什么停了、怎么继续」。
  *
  * 关于「请求失败」：一次请求失败不再直接结束这一轮，而是按 agent/retry 的判据
- * 退避重发，**最多 5 次**（网络抖动、5xx、限流都值得再试；401 这类与前缀门禁
+ * 退避重发，**最多 5 次**（网络抖动、5xx、限流都值得再试；401 这类
  * 不重试——它们重发几次也不会变绿）。重发之前会发 retry 事件，请界面把那一趟
  * 已经吐出去的字撤掉：重发是从头再生成一遍，留着就会和新回答叠成两段。
  *
@@ -90,13 +89,6 @@ export interface AgentRunOptions {
    * 做成可注入同样是为了测试：不必真的等满那几档退避。
    */
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>
-  /**
-   * 上下文过滤器钩子：**每一次**把上下文发往 API 之前调用（此时 system、messages、
-   * 工具声明都已拼装完成，拿到的是与实发完全一致的那一份）。调试器据此记录快照、
-   * 对比调试器在发送前收下这份快照做滚动比对（见 agent/contextDebug）。
-   * 不注入就没有任何开销。
-   */
-  onContext?: (snapshot: ContextSnapshot) => void
   /**
    * 介入通道（消息边界钩子，导师的提示词模块与子代理的介入指令共用）：在「当前这条
    * 消息已经完整」的边界（工具结果之后、或无工具调用的消息完结之后）拉一次；返回要
@@ -218,9 +210,6 @@ export async function runAgent(opts: AgentRunOptions): Promise<void> {
         onEvent({ type: 'done' })
         return
       }
-      // 上下文过滤器：此刻的 system / messages 就是即将发出去的那一份；
-      // model / 档位一并递去——它们不在前缀字节里，但翻面可能整体换掉服务商缓存（对比调试器要喊）
-      opts.onContext?.({ system, messages, tools: opts.tools, model, reasoningEffort: opts.reasoningEffort })
       /*
        * 发一次请求（连同它这一趟的掐表）。
        *

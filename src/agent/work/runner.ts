@@ -3,13 +3,11 @@
  * 提取交付与 token 账。框架无关（不 import React），测试用假流驱动。
  *
  * 与 role 的运行时共用同一个 runAgent 循环、同一套事件累加（applyEvent）与
- * 历史还原（toChatHistory）；work 的历史也必须逐字节镜像，前缀门禁按
- * `work:{workId}` 分键记账，与 role 的会话互不干扰。
+ * 历史还原（toChatHistory）；work 的历史也必须逐字节镜像，与 role 的会话按 workId 分开记账。
  */
 import type { ReasoningEffort, StreamFn } from '../../ai/types'
 import type { ResolvedProvider } from '../../ai/client'
 import { runAgent, type AgentInjection } from '../runtime'
-import { assertPrefixStable } from '../prefixGate'
 import type { AgentEvent, AgentPart, AgentTool, ConversationMessage, MessageUsage } from '../types'
 import { applyEvent } from '../../learn/agent/events'
 import { toChatHistory } from '../../learn/agent/history'
@@ -36,7 +34,7 @@ export interface WorkRunInjection {
 
 export interface WorkRunOptions {
   system: string
-  /** work 会话 id：前缀门禁按它分键 */
+  /** work 会话 id：注入与账本按它分键 */
   workId: string
   /** 会话此刻的全部消息，**含刚追加的任务**（最后一条应是这条任务） */
   messages: ConversationMessage[]
@@ -194,13 +192,6 @@ export async function runWorkTask(opts: WorkRunOptions): Promise<WorkRunOutcome>
     enableServerTools: false,
     injections: atBoundary,
     ...(opts.stream ? { stream: opts.stream } : {}),
-    onContext: (snapshot) => {
-      assertPrefixStable(
-        'work:' + opts.workId,
-        snapshot.messages,
-        snapshot.tools as Parameters<typeof assertPrefixStable>[2],
-      )
-    },
     onEvent: (e) => {
       if (e.type === 'notice') sawNotice = true
       if (e.type === 'error') errorMessage = e.message

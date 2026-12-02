@@ -13,11 +13,9 @@ import type { AgentPart, Conversation, ConversationMessage, MessageUsage } from 
 import type { AgentRunTarget } from '../agent/sandboxOps'
 import type { AskFormPayload } from '../../agent/tools'
 import { hasDelivery, type DeliveryRecord } from '../../agent/delivery'
-import { resetPrefixGate } from '../../agent/prefixGate'
-import { loadAgentSettings } from '../../agent/settings'
 import { upsertAssistantInFlight } from '../agent/inflight'
 import { conversationById } from '../v4/view'
-import { activeMessages, applyCompaction, shouldCompact } from '../compact'
+import { activeMessages, applyCompaction, AUTO_COMPACT_THRESHOLD, shouldCompact } from '../compact'
 import type { LearnStore } from '../types'
 import type { AgentTurnTally } from './streamLoop'
 import type { StreamingSlot } from './slots'
@@ -140,18 +138,14 @@ export function settleTurn(io: {
   const applied = after ? applyCompaction(after) : null
   if (after && applied && applied.label) {
     persist(applied.conv)
-    // 压缩把前面的消息整段换成了一条摘要——设计内的前缀重写，这一会话的账重新开始记
-    // （见 agent/prefixGate）
-    resetPrefixGate(target.conversationId)
     onNoticeRef.current?.(applied.label)
   } else if (after && !drained && autoCompactRef.current && !isCompactTurn) {
     /*
      * 没压成，看看该不该自动压：判据是**上一轮报回来的上下文占用**（服务端真的收了多少 token），
      * 不是估算。压缩轮自己不会再触发（它一定产生了 applied.label），所以不会自激。
      */
-    const cfg = loadAgentSettings().compact
     const ratio = window ? tally.context / window : 0
-    if (cfg.auto && shouldCompact(activeMessages(after.messages).length, ratio, cfg.threshold)) {
+    if (shouldCompact(activeMessages(after.messages).length, ratio, AUTO_COMPACT_THRESHOLD)) {
       autoCompactRef.current(ratio, target)
     }
   }

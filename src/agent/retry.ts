@@ -10,7 +10,6 @@
  * 后面同样一次抖动却直接报错；而「同一跳连挂六次」基本等于这条线这会儿真的不通。
  */
 import { AiRequestError } from '../ai/types'
-import { PrefixGateError } from './prefixGate'
 
 /** 一次请求最多重试几次（不含第一次） */
 export const MAX_REQUEST_RETRIES = 5
@@ -32,11 +31,10 @@ const RETRY_CAP_MS = 4000
  *    这条默认值也让「某个适配点忘了带 status」退化成多试几次，
  *    而不是退化成「明明能恢复的错却直接报错」。
  *
- * 唯一主动放弃的是 PrefixGateError：那是**我们自己的**上下文不变量被破坏
- * （见 agent/prefixGate），同样的上下文再发一次只会再犯一次，重试是白等。
+ * 没有「我们自己判死」的那一类了：上下文前缀门禁已下线，不再有拦截型错误，
+ * 能重试的一律按上面的口径判。
  */
 export function isRetryable(err: unknown): boolean {
-  if (err instanceof PrefixGateError) return false
   if (err instanceof AiRequestError && err.status !== undefined) {
     const s = err.status
     return s === 408 || s === 409 || s === 425 || s === 429 || s >= 500

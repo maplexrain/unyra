@@ -209,16 +209,6 @@ export function createWebNativeBridge(): NativeBridge {
       },
     },
 
-    // 对外 MCP 服务只在桌面端有（命名管道在主进程）：WebUI 模式安静空转，永远没有调用进来
-    mcpServe: {
-      onCall: () => () => {},
-      reply: () => {},
-      status: () =>
-        Promise.resolve({ enabled: false, listening: false, pipe: '', endpointFile: '', connections: 0, bridgePath: '', version: '' }),
-      setEnabled: (on) =>
-        Promise.resolve({ enabled: on === true, listening: false, pipe: '', endpointFile: '', connections: 0, bridgePath: '', version: '' }),
-    },
-
     plugins: {
       list: () => Promise.resolve({ ok: true, dir: '', entries: [] }),
       read: () => Promise.resolve({ ok: false, error: 'WebUI 模式暂不支持本地外部插件' }),
@@ -331,17 +321,6 @@ export function createWebNativeBridge(): NativeBridge {
       onConfirmClose: () => () => {},
       setFullscreen: () => {},
       allowClose: () => {},
-    },
-
-    // 上下文轨迹窗口是 Electron 独立窗口，Web 模式没有主进程可开窗：全给空实现
-    traceHost: {
-      open: () => Promise.resolve({ ok: false, error: '上下文轨迹窗口仅桌面端可用' }),
-      push: () => {},
-      onClosed: () => () => {},
-    },
-
-    traceGuest: {
-      onState: () => () => {},
     },
 
     // 开发者控制台同样是 Electron 独立窗口；Web 模式没有主进程日志可读
