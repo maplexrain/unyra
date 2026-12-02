@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Bot, GraduationCap } from 'lucide-react'
 import type { AgentTabRef } from '../../../learn/types'
 import { agentTabKey } from '../../../learn/agentTabs'
-import { groupOf } from '../../../learn/groups'
 import { queueOf } from '../../../learn/agentQueue'
 import { conversationById, deleteMessage, nodeById, resolveDisplayedConversation, updateMessageText } from '../../../learn/v4/view'
 import { getNodesByGoal } from '../../../learn/v4/selectors'
@@ -25,7 +24,6 @@ import { goalConvByGoal, goalFocusByGoal } from './goalFocus'
 import { AgentRosterSidebar } from '../agent-team/AgentRosterSidebar'
 import { ChatSideOpenersContext, type ChatSideOpeners } from '../../agent/panel/chatSideContext'
 import { openChipRef } from '../../../lib/docChip'
-import { openIntoSidePane } from './openIntoSidePane'
 import {
   defaultAgentNameOf,
   type AgentVoice,
@@ -234,31 +232,19 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
     (activeAgentTab ? activeVoice : 'tutor')
 
   /**
-   * 交付项的打开入口（见 chatSideContext）：点交付卡片就是**把它开成一枚正常页签**
-   * 并把副栏拉开；「开页签但不挪走全局激活」这一段在 openIntoSidePane 里（两处入口共用）。
+   * 交付项的打开入口（见 chatSideContext）：点交付卡片就是**把这份东西开成一枚正常页签**。
+   *
+   * 它不再顺手把页签挪进副栏（用户 2026-12-02 更正）：切不切形态是用户按栏首那颗按钮
+   * 自己决定的事，点一份交付文件只该「打开它」。原先那套「先转副栏再打开」还得还原
+   * 全局激活，一次点击要写两遍 store，副作用也更容易让人看不懂。
    */
   const sideOpeners = useMemo<ChatSideOpeners>(
     () => ({
       openDelivery: (payload) => {
-        const docs = getLatest().docArea
-        const group = groupOf(docs, docs.focus)
-        // 优先挂到当前目标的那枚聊天页，没有就用这一格里的任意一枚
-        const agentTab =
-          group?.tabs.find(
-            (t) => t.ref.kind === 'agentTeam' && (t.ref.goalId ?? null) === (tabGoalId ?? null),
-          ) ?? group?.tabs.find((t) => t.ref.kind === 'agentTeam')
-        // 这一格里没有聊天页就没有副栏可依附：照常开页签（会激活），不动副栏
-        if (!agentTab) {
-          openChipRef(payload)
-          return
-        }
-        openIntoSidePane(
-          { getLatest, set },
-          { groupId: docs.focus, chatTabId: agentTab.id, open: () => openChipRef(payload) },
-        )
+        openChipRef(payload)
       },
     }),
-    [getLatest, set, tabGoalId],
+    [],
   )
 
   const workViewMeta = useMemo(() => {

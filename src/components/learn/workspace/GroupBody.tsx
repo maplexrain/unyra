@@ -41,7 +41,7 @@ import { DocPane } from './DocPane'
 import { OutlinePane } from './OutlinePane'
 import { FileTabLayer } from './FileTabLayer'
 import { EditorTabLayer } from './EditorTabLayer'
-import { paneInfo, examCopyOf, conceptKeysOf, hasDocFloat as hasDocFloatOf } from './panes'
+import { paneInfo, examCopyOf, conceptKeysOf, hasDocFloat as hasDocFloatOf, withPaneResident } from './panes'
 import { createVideoTabBridge } from './videoTabBridge'
 import { returnToAgentPage, openAgentSettingsTab } from './agentSlotTabs'
 import { memoryDocKey } from '../../../lib/memoryMode'
@@ -51,6 +51,7 @@ import { renderGroupTabBar, stripActiveId, stripAppPages } from './groupTabBar'
 import { AppPageEntries, type AppPageKind } from './AppPageEntries'
 import { AGENT_PANE_DEFAULT_PCT, setAgentPaneTab } from './agentPane'
 import { PaneStrip } from './PaneStrip'
+import { renderPaneToggle } from './PaneToggle'
 
 /**
  * 一格正文的完整渲染：页签栏（含收起补间）、页签类型分派、常驻正文/大纲/视频/网页层、
@@ -186,6 +187,9 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
   const hasDocFloat = hasDocFloatOf(dg)
   const gExam = examCopyOf(store, gTab)
   const panes = residentPanes.filter((p) => p.group === groupId)
+  // 副栏那一枚不在常驻名单里（不是这一格的激活页签，重启后也没有「最近显示」的登记）：
+  // 补进来，否则右列条与工具条都在、正文却是一片空白（见 panes 的 withPaneResident）
+  const panesShown = split ? withPaneResident(groupId, dg, panes) : panes
   /**
    * 这一格**看得见**的页签：公共 + 当前目标，且本目标的排在前面（见 groups/goals）。
    *
@@ -298,6 +302,8 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
     focused: isFocused,
     // 副栏形态：栏左贴边（不然页签圆角 + 内边距看着像左上角缺了一块，见 TabStrip 的 flush）
     flush: split,
+    // 栏首那颗「顶栏 ⇄ 副栏」按钮：只有焦点格、且全局激活停在智能体页时可切（见 PaneToggle）
+    leading: splitChatTab && isFocused ? renderPaneToggle(ctx, { on: split, chatTabId: splitChatTab.id }) : null,
   })
   /** 两颗应用页入口：与页签同款外观，但**钉在顶栏、排在页签栏前面**，不跟栏走 */
   const appEntriesNode = (
@@ -697,7 +703,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
             常驻片按**它所属的那一格**分派（见 residentPanes 的 group）：同一片正文在
             两处渲染会各自建一份 DOM，那就白常驻了。
           */}
-          {panes.map(({ tab, node, source }) => {
+          {panesShown.map(({ tab, node, source }) => {
             const paneActive = tab.id === gTab?.id && dg.view === 'preview'
             const goalConvId = resolveDisplayedConversation(store, node.goalId) ?? null
             const isAgentRunning = !!(goalConvId && agent.runningByConversation[goalConvId])

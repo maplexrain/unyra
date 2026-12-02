@@ -9,14 +9,16 @@
  *
  * 1. 副栏依附在智能体页：全局激活离开智能体页（点栏首的设置入口、切到别的页签）→ 收起来。
  *    这就是「切到其他页签副栏自动关闭」，不是额外加的监听，而是结构使然；
- * 2. 副栏自己的激活页签被关掉（或压根不在这一格里）→ 收起来，别留一栏空壳。
+ * 2. 副栏自己的激活页签被关掉 → 右列先换到本格还剩的那一枚；**最后一枚**也没了才收栏
+ *    （2026-12-02 用户更正：只要还有页签可看，副栏就不该自己塌掉）。
  *
  * 状态改动一律放在 effect 里：渲染中改模块级信号会让同一棵树在一帧里改两次状态。
  */
 import { useEffect, useSyncExternalStore } from 'react'
 import { groupOf } from '../../../learn/groups'
+import { readRecentTabs } from '../../../learn/resident'
 import type { GroupBodyCtx } from './GroupBodyCtx'
-import { closeAgentPane, getAgentPane, subscribeAgentPane } from './agentPane'
+import { closeAgentPane, getAgentPane, paneFallbackTabId, setAgentPaneTab, subscribeAgentPane } from './agentPane'
 import { openIntoSidePane } from './openIntoSidePane'
 import { renderGroupBody } from './GroupBody'
 
@@ -34,8 +36,20 @@ export function GroupBodyHost({ ctx }: { ctx: GroupBodyCtx }) {
       closeAgentPane()
       return
     }
-    if (!paneTabAlive) closeAgentPane()
-  }, [pane.open, activeKind, paneTabAlive])
+    if (paneTabAlive) return
+    /*
+     * 副栏那一枚被关掉了：**只有一枚都不剩才收栏**（用户 2026-12-02）。
+     * 还剩页签就把右列换过去——原先这里一律收栏，于是「关掉其中一个页签」看起来
+     * 像副栏自己塌了。换到哪一枚：最近看过的优先，其次这一格的第一枚。
+     */
+    const next = paneFallbackTabId(
+      // 只看这一格**现在画在栏上**的那批（别的目标留下的页签藏着，换过去等于点了一枚看不见的页签）
+      (group?.tabs ?? []).filter((t) => ctx.shownTabIds.has(t.id)),
+      readRecentTabs(),
+    )
+    if (next) setAgentPaneTab(next)
+    else closeAgentPane()
+  }, [pane.open, activeKind, paneTabAlive, group, pane.tabId, ctx.shownTabIds])
 
   /*
    * 副栏形态下，正文里点开的引用（关系、大纲跳转、超级链接…）**开进副栏**：

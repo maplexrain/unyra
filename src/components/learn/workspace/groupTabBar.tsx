@@ -33,6 +33,8 @@ export interface GroupTabBarArgs {
   focused: boolean
   /** 左边缘贴齐：副栏顶部那条用（见 TabBar / TabStrip 的 flush 说明） */
   flush?: boolean
+  /** 栏首那颗「切形态」按钮（见 workspace/PaneToggle）；不给就不画 */
+  leading?: ReactNode
 }
 
 /**
@@ -53,7 +55,7 @@ export function stripActiveId(tabs: LearnTab[], activeId: string | null): string
 
 export function renderGroupTabBar(
   ctx: GroupBodyCtx,
-  { tabs, activeId, onActivate, focused, flush }: GroupTabBarArgs,
+  { tabs, activeId, onActivate, focused, flush, leading }: GroupTabBarArgs,
 ): ReactNode {
   const {
     groupId,
@@ -108,6 +110,7 @@ export function renderGroupTabBar(
       onDropChip={openChipInGroup(groupId)}
       focused={focused}
       flush={flush}
+      leading={leading}
       // 栏上空白处的右键菜单要开新网页页签（见 TabBar 的 BarMenu）；WebUI 模式下不提供
       onOpenWebTab={isWeb() ? undefined : () => openWebTab('')}
       // 「新页签」就长在最后一枚页签后面（原先在顶栏，见 TabBar 的 onNewTab）
