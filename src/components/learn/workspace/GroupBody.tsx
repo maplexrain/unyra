@@ -1,9 +1,8 @@
-import { ExternalLink, Globe } from 'lucide-react'
-import { useSyncExternalStore, type CSSProperties } from 'react'
+﻿import { ExternalLink, Globe } from 'lucide-react'
+import type { CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import type { LearnTab } from '../../../learn/types'
-import { tabTitle, tabKey } from '../../../learn/tabs'
-import { setFocus, focusTabsInGroup, promoteActivityTab } from '../../../learn/groups'
+import { setFocus, focusTabsInGroup, groupOf, promoteActivityTab } from '../../../learn/groups'
 import { resolveDisplayedConversation, setNoteFormat, updateFileNode } from '../../../learn/v4/view'
 import { getNode, getNodeOfKind, getNodesByKind, getParent } from '../../../learn/v4/selectors'
 import { patchNodeDataInStore } from '../../../learn/v4/storeOps'
@@ -16,7 +15,6 @@ import { openExternalLink } from '../../../lib/externalLink'
 import { CHIP_MIME, parseChipJson } from '../../../lib/chipSyntax'
 import { parseSuperHref, handleSuperLink } from '../../../lib/nodeLink'
 import { t } from '../../../i18n'
-import TabBar from '../TabBar'
 import WebTabLayer, { type WebTab } from '../web/WebTabLayer'
 import VideoTabLayer, { type VideoTab } from '../../video/VideoTabLayer'
 import FindBar from '../FindBar'
@@ -49,17 +47,11 @@ import { returnToAgentPage } from './agentSlotTabs'
 import { memoryDocKey } from '../../../lib/memoryMode'
 
 import type { GroupBodyCtx } from './GroupBodyCtx'
-import { PaneTabRail } from './PaneTabRail'
-import { AGENT_PANE_DEFAULT_PCT, closeAgentPane, getAgentPane, subscribeAgentPane } from './agentPane'
+import { renderGroupTabBar, stripActiveId, stripAppPages } from './groupTabBar'
+import { AGENT_PANE_DEFAULT_PCT, setAgentPaneTab } from './agentPane'
+import { PaneStrip } from './PaneStrip'
 
 /**
- * 格子的接线层：`renderGroupBody` 是纯函数（全程不碰 hook），而副栏形态的状态
- * 只有 hook 拿得到，所以在这包一层订阅（见 workspace/agentPane），塞进 ctx。
- */
-export function GroupBodyHost({ ctx }: { ctx: GroupBodyCtx }) {
-  const pane = useSyncExternalStore(subscribeAgentPane, getAgentPane, getAgentPane)
-  return renderGroupBody({ ...ctx, agentPane: pane })
-}
 
 /**
 /**
@@ -92,8 +84,6 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
     docView,
     docSource,
     docPending,
-    unsavedIds,
-    tabTrails,
     webMeta,
     patchWebMeta,
     outlineFocus,
@@ -117,20 +107,13 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
     docScale,
     editorScale,
     activateTab,
-    reorderTabList,
-    toggleTabPin,
-    tabDocPayload,
     openChipInGroup,
     openNewFileInPlace,
     pickLocalInPlace,
     openWebInPlace,
     openNewGoalInPlace,
-    openWebTab,
-    openBlankTab,
     commitWebUrl,
     pendingJumpsRef,
-    isTabFavorite,
-    toggleTabFavorite,
     isUrlFavorite,
     toggleUrlFavorite,
     favoriteTitleOf,
@@ -155,7 +138,40 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
     docBox,
     examTabTitle,
   } = ctx
-  const g = paneInfo(store, docs, groupId, examTabTitle)
+  /*
+   * 这一格的**全局激活**页签（group.active）：顶栏那条页签条点亮它、副栏依附它。
+   *
+   * 它必须单独取，不能用下面的 gTab 反推——副栏形态下 gTab 已经被换成副栏那一枚了
+   * （见 paneInfo 的覆盖参数）。把这两件事混在一处，副栏就会自己「依附自己」。
+   */
+  const group = groupOf(docs, groupId)
+  const globalActiveTab = group?.tabs.find((t) => t.id === group.active) ?? null
+  /** 全局激活正停在聊天页：这是「副栏依附在智能体页」的结构性判据 */
+  const splitChatTab = globalActiveTab?.ref.kind === 'agentTeam' ? globalActiveTab : null
+  const isFocused = groupId === docs.focus
+  /*
+   * 副栏右列看哪一枚：**副栏自己的激活**（agentPane.tabId），与这一格的激活页签分离。
+   * 必须在取正文信息之前算出来——下面整条正文分支链（节点、视图、标题、悬浮组、
+   * 网页/终端/视频常驻层）都以 gTab 为轴，换掉这一枚它们就一起跟着走，不用各改一遍。
+   *
+   * 它必须仍在文档区这一格里（页签被关掉时 GroupBodyHost 会收掉副栏，这里是双保险），
+   * 且不能是聊天页自己——否则右列会把左列那份聊天再画一遍。
+   */
+  const paneTabId =
+    agentPane?.open &&
+    agentPane.tabId &&
+    agentPane.tabId !== splitChatTab?.id &&
+    group?.tabs.some((t) => t.id === agentPane.tabId)
+      ? agentPane.tabId
+      : null
+  /**
+   * 副栏形态成立：副栏开、有正文可看、全局激活停在聊天页、且是焦点格（非焦点格不进两列）。
+   *
+   * **它同时是 paneInfo 的覆盖开关**：不在副栏形态时绝不覆盖，正文必须跟着全局激活——
+   * 否则「点了顶栏某一枚页签」的那一帧会先把旧正文整幅画出来，再被收栏那一帧换掉。
+   */
+  const split = Boolean(paneTabId) && isFocused && splitChatTab !== null
+  const g = paneInfo(store, docs, groupId, examTabTitle, split ? paneTabId! : undefined)
   const dg = g
   const gTab = g.tab
   /** 这一格显示的页签 id；回调里用（TS 的收窄穿不进闭包，见下面几处 onChange） */
@@ -170,7 +186,6 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
    * 无主的空列（2026-11-14 修复）。判据本身收在 panes 的 hasDocFloat（单一来源）。
    */
   const hasDocFloat = hasDocFloatOf(dg)
-  const isFocused = groupId === docs.focus
   const gExam = examCopyOf(store, gTab)
   const panes = residentPanes.filter((p) => p.group === groupId)
   /**
@@ -226,46 +241,11 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
   const relations = gNodeId ? computeRelations(store, gNodeId, gTab?.ref) : undefined
 
   /**
-   * 这一格的页签栏：焦点格把它 portal 到顶栏中段；其余格留在格内。
-   *
-   * 副栏形态下**不画页签栏**——顶栏那条横条此刻「变成了」副栏里的竖排列表
-   * （见 PaneTabRail），两处同时出现就是同一批页签画了两遍。
+   * 栏上画哪几批：**设置与智能体被分离出去**（它们走顶栏两颗常驻入口，见 chrome 的
+   * TopbarPageEntries）。顶栏形态与副栏形态用的是同一批、同一个组件（见 groupTabBar），
+   * 只是落点与「点亮哪一枚」不同。
    */
-  const renderTabBar = () => (
-    <TabBar
-      tabs={gVisibleTabs}
-      paneTotal={g.group?.tabs.length}
-      activeId={g.group?.active ?? null}
-      titleOf={(ref) =>
-        tabTitle(ref, (id) => getNode(store, id)?.title, examTabTitle, (vid) => getNode(store, vid)?.title ?? store.videos?.find((v) => v.id === vid)?.title)
-      }
-      trailOf={(ref) => tabTrails[tabKey(ref)] ?? ''}
-      onActivate={activateTab}
-      onPromoteActivity={(id) => {
-        const latest = getLatest()
-        set({ ...latest, docArea: promoteActivityTab(latest.docArea, id) })
-      }}
-      onClose={(id, mode, opts) => closeTab(groupId, id, mode, opts)}
-      onReorder={(ids) => reorderTabList(groupId, ids)}
-      unsaved={unsavedIds}
-      // 页签拖进对话输入框时交给它的那份信息（路径信息在这里算，TabBar 不认得 store）
-      docPayloadOf={tabDocPayload}
-      // web 页签的活标题/站点图标（加载完才有，见 WebTabMeta）
-      webMetaOf={(tab) => (tab.ref.kind === 'web' ? webMeta[tab.id] : undefined)}
-      // 右键菜单的收藏/取消收藏（见 learn/favorites）
-      favoriteOf={isTabFavorite}
-      onToggleFavorite={toggleTabFavorite}
-      onTogglePin={(tab) => toggleTabPin(groupId, tab)}
-      // 资源管理器/外部拖进来的引用落在这一格的页签栏上：还原成页签开在这一格里
-      onDropChip={openChipInGroup(groupId)}
-      focused={isFocused}
-      // 栏上空白处的右键菜单要开新网页页签（见 TabBar 的 BarMenu）；WebUI 模式下不提供
-      onOpenWebTab={isWeb() ? undefined : () => openWebTab('')}
-      // 「新页签」就长在最后一枚页签后面（原先在顶栏，见 TabBar 的 onNewTab）
-      onNewTab={() => openBlankTab()}
-      store={store}
-    />
-  )
+  const strip = stripAppPages(gVisibleTabs)
 
   /** 这一格的正文层：切页签的过场、查找条与数据属性都挂在它身上 */
   const boxProps = {
@@ -276,40 +256,38 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
   /*
    * 副栏形态（见 workspace/agentPane）：
    *
-   * 用户口径（2026-12-02）：副栏不是另一个容器，而是**页签栏的第二种形态**——
-   * 打开时页签栏从顶栏横条变成右列的竖排列表，左边留聊天；关掉只还原排布，
-   * 已经开着的页签一枚不少。
+   * 用户口径（2026-12-02 更正版）：副栏是**智能体页面里长出来的一栏**，不是文档区的
+   * 第二种排布，也不是页签栏的另一种形态——
    *
-   * 因此这里只改布局，不搬 DOM：聊天页的保活层（gAgentTeamTabs 那一堆绝对定位层）
+   * - 它依附在智能体页：这一格的激活页签必须是聊天页，聊天占左列；全局激活一旦离开
+   *   智能体页（用户点了顶栏任一页签），副栏连同右列一起消失（收口在 GroupBodyHost）；
+   * - 右列是「**副栏自己的页签条**（水平，贴在右列顶部）+ 该页签正文」，这条页签条
+   *   点亮的是**副栏自己的激活**（agentPane.tabId），与全局激活分离——全局激活此刻
+   *   还停在聊天页；
+   * - 设置与智能体这两页不在这条栏里（它们走顶栏两颗入口，见 stripAppPages）。
+   *
+   * 所以这里只改布局，不搬 DOM：聊天页的保活层（gAgentTeamTabs 那一堆绝对定位层）
    * 与正文相关的每一层仍在同一个父级下，靠 data-doc-split 的几何规则分到两列
    * （见 styles/workspace.css）。换父会让 CodeMirror / 网页 guest / 终端进程全部重挂。
-   *
-   * 只有「这一格有聊天页」才谈得上左右分栏：没有智能体页签的格子里，副栏没有左列可放。
    */
   const paneState = agentPane
-  const gChatTabs = gAgentTeamTabs.length > 0
-  const split = Boolean(paneState?.open) && isFocused && gChatTabs
-  /**
-   * 副栏左列放哪一枚聊天页：默认当前目标的群聊页；当前页签本身就是聊天页时就用它。
-   * 同一格里可能还挂着别的目标留下的团队页签（keepalive），它们继续藏着——
-   * 同一个位置叠好几份只会互相盖住。
-   */
-  const splitChatTabId = (() => {
-    if (!split) return null
-    if (gTab?.ref.kind === 'agentTeam') return gTab.id
-    const forGoal = gAgentTeamTabs.find(
-      (t) => t.ref.kind === 'agentTeam' && (t.ref.goalId ?? null) === (activeGoalId ?? null),
-    )
-    return (forGoal ?? gAgentTeamTabs[0])?.id ?? null
-  })()
-  /** 左列宽 = 100% - 副栏占比；右列的一切（正文、常驻层、竖排列表）都从它开始排 */
+  /** 左列宽 = 100% - 副栏占比；右列的一切（页签条、正文、常驻层）都从它开始排 */
   const paneLeftPct = 100 - (paneState?.pct ?? AGENT_PANE_DEFAULT_PCT)
   const paneVars = split ? ({ '--moji-pane-left': `${paneLeftPct}%` } as CSSProperties) : undefined
   /*
-   * 页签栏的落点：副栏形态下不画（那时它就是右列的竖排列表）；
-   * 其余情况交给顶栏中段那一块槽（见 chrome 的 topTabsSlot）。
+   * 顶栏那条页签条：**哪一形态都在**（副栏形态下要能切到别的页签，切了就自动关副栏）。
+   * 点亮的是**全局激活**（globalActiveTab）；副栏形态下全局激活停在聊天页，而聊天页已不在
+   * 条里，于是栏上一枚都不亮（stripActiveId 给 null）——那条高亮归副栏自己那条管。
    */
-  const tabBarTarget = isFocused && !split ? topTabsSlot : null
+  const tabBarTarget = isFocused ? topTabsSlot : null
+  const topBarNode = renderGroupTabBar(ctx, {
+    tabs: strip,
+    activeId: stripActiveId(strip, globalActiveTab?.id ?? null),
+    onActivate: activateTab,
+    focused: isFocused,
+  })
+
+
   return (
     <div
       key={groupId}
@@ -330,15 +308,15 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
     >
       {/*
         页签栏：焦点格 portal 到顶栏中段（见 tabBarTarget）；其余格仍画在格内。
-        用户切到哪一格，外面那一条就换成哪一格。副栏形态下不画——那时页签栏
-        已经变成右列的竖排列表了（见下面 PaneTabRail）。
+        用户切到哪一格，外面那一条就换成哪一格。**副栏形态下照样在**——「切到别的
+        页签副栏就关」这件事得有条栏可切；副栏自己那条在右列顶部（见下面）。
       */}
-      {split ? null : tabBarTarget ? (
-        createPortal(renderTabBar(), tabBarTarget)
-      ) : (
+      {tabBarTarget ? (
+        createPortal(topBarNode, tabBarTarget)
+      ) : split ? null : (
         <div className="grid shrink-0 grid-cols-[minmax(0,1fr)] grid-rows-[1fr]">
           <div className="min-h-0">
-            <div>{renderTabBar()}</div>
+            <div>{topBarNode}</div>
           </div>
         </div>
       )}
@@ -348,7 +326,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
         relative，并且它是**唯一**能被悬浮组盖住的地方——它不会跑到页签栏或对话栏上去。
 
         副栏形态下这一层同时是两列的坐标原点（data-doc-split）：子元素按
-        styles/workspace.css 里那三条几何规则分到左右两列，DOM 结构一动不动。
+        styles/workspace.css 里那几条几何规则分到左右两列，DOM 结构一动不动。
       */}
       <div
         data-doc-split={split ? '' : undefined}
@@ -359,8 +337,9 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
             ref={isFocused ? docBox : undefined}
             {...boxProps}
             /*
-             * 副栏形态下正文盒整体落进右列（左列宽 + 竖排列表宽，见 workspace.css）：
-             * 它是 flex 子项不是绝对定位层，所以用外边距推，而不是 left。
+             * 副栏形态下正文盒整体落进右列、并让开顶部那条页签条（见 workspace.css 的
+             * [data-doc-right-flex]）：它是 flex 子项不是绝对定位层，所以用外边距推，
+             * 而不是 left。
              */
             data-doc-right-flex={split ? '' : undefined}
             className={
@@ -836,7 +815,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
             其余目标留下的团队页仍然藏着（同一位置叠好几份只会互相盖住）。 */}
         {gAgentTeamTabs.map((t) => {
           const isCur = gTab?.id === t.id
-          const isSplitChat = split && t.id === splitChatTabId
+          const isSplitChat = split && t.id === splitChatTab?.id
           const visible = isCur || isSplitChat
           return (
             <div
@@ -850,29 +829,17 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
         })}
 
         {/*
-          副栏形态里的竖排页签列表：它是页签栏此刻的形态（见 PaneTabRail），
-          不是第二套页签。收起副栏只让这条列表不画，页签实体一个都不关。
+          副栏顶部那条**页签条**（水平）+ 收起 + 拖宽条：见 workspace/PaneStrip。
+          条里点亮的是副栏自己的激活（agentPane.tabId），与全局激活分离。
         */}
         {split ? (
-          <PaneTabRail
-            tabs={gVisibleTabs}
-            activeId={gTab?.id ?? null}
-            store={store}
-            examTitle={examTabTitle}
-            tabTrails={tabTrails}
-            webMetaOf={(tab) => (tab.ref.kind === 'web' ? webMeta[tab.id] : undefined)}
-            unsaved={unsavedIds}
-            onActivate={(id) => {
-              /*
-               * 点聊天那一枚 = 回到「聊天铺满」的形态：聊天列本来就在左列，
-               * 再让右列它自己画一遍没有意义，所以顺手收起副栏（页签照旧开着）。
-               */
-              const tab = gAgentTeamTabs.find((t) => t.id === id)
-              if (tab) closeAgentPane()
-              activateTab(id)
-            }}
-            onClose={(id) => closeTab(groupId, id, 'self', { confirm: true })}
-            onCollapse={closeAgentPane}
+          <PaneStrip
+            ctx={ctx}
+            tabs={strip}
+            activeId={paneTabId}
+            pct={paneState?.pct ?? AGENT_PANE_DEFAULT_PCT}
+            onActivate={setAgentPaneTab}
+            focused={isFocused}
           />
         ) : null}
 

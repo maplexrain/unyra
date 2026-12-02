@@ -1,18 +1,19 @@
 /**
- * **副栏形态**：文档区的第二种排布（用户 2026-12-02 定的 B 口径）。
+ * **副栏形态**：智能体页（聊天）里长出来的那半块文档区（用户 2026-12-02 定的口径）。
  *
- * 这里只是一个开关 + 一个宽度比例，没有内容、没有页签——内容就是文档区本来那些页签：
+ * 它不是一个新容器，也不是第二套页签：副栏里看到的就是文档区那批页签中的一枚正文，
+ * 副栏顶部那条页签条与顶栏那条是同一个组件（见 workspace/groupTabBar）。
  *
- * - 关闭：页签栏在上（顶栏中段），正文铺满，聊天页（智能体页签）照旧铺满整块；
- * - 打开：同一个文档区变两列——左边是聊天页（不打断对话），右边自上而下是
- *   竖排页签列表 + 当前页签正文（即原来的正文，一枚页签都没搬走）。
- *
- * 所以副栏**不是容器**：关掉它只把排布还原成顶部形态，已经开着的页签一枚不少，
- * 再点它们（或再点一次交付项）又能把副栏拉开。
+ * 两条**激活**口径不一样，别混：
+ * - **顶栏形态**：全局只有一个激活页签（`docArea` 里那一枚）。设置与智能体虽然被
+ *   分离出页签条（它们走顶栏两颗入口），但按下态读的仍是这一个激活页签；
+ * - **副栏形态**：副栏有自己的激活（`tabId`），全局激活停在智能体页不动——否则
+ *   右列一换文档，左列聊天就被顶掉了。所以「切到别的页签副栏就关」是结构性的：
+ *   全局激活一旦离开智能体页，副栏依附的宿主就没了（收口在 GroupBodyHost）。
  *
  * 为什么是模块级信号而不是 React state：`renderGroupBody` 是零 hook 的纯函数
  * （见 GroupBody 顶部说明），只有接线层 `GroupBodyHost` 能挂 hook，它订阅这里
- * 再塞进 ctx。放在模块级也让「顺手开副栏」这件事不必穿过整条 React 树。
+ * 再塞进 ctx。
  */
 
 export type AgentPaneState = {
@@ -20,16 +21,18 @@ export type AgentPaneState = {
   open: boolean
   /** 副栏占文档区宽度的百分比 */
   pct: number
+  /** 副栏自己的激活页签（与全局激活分离；null = 还没选正文） */
+  tabId: string | null
 }
 
 /** 默认占文档区 46%：再宽左边聊天就只剩一条缝 */
 export const AGENT_PANE_DEFAULT_PCT = 46
-/** 下限：竖排页签列表 11rem 之外，正文至少要剩下两百来像素，再窄就没法读了 */
-export const AGENT_PANE_MIN_PCT = 30
+/** 下限：正文列至少要留得下两百来像素 */
+export const AGENT_PANE_MIN_PCT = 26
 /** 上限：左边聊天至少留 28%（聊天列自己会在 800px 内居中） */
 export const AGENT_PANE_MAX_PCT = 72
 
-const INITIAL: AgentPaneState = { open: false, pct: AGENT_PANE_DEFAULT_PCT }
+const INITIAL: AgentPaneState = { open: false, pct: AGENT_PANE_DEFAULT_PCT, tabId: null }
 
 let state: AgentPaneState = INITIAL
 const subs = new Set<() => void>()
@@ -38,7 +41,7 @@ function emit(): void {
   for (const fn of subs) fn()
 }
 
-/** 拖动时传的是浮点数：取一位小数，免得上下限附近出现 21.999999 这类值 */
+/** 拖动时传的是浮点数：取一位小数，免得上下限附近出现 25.999999 这类值 */
 export function clampAgentPanePct(pct: number): number {
   if (!Number.isFinite(pct)) return AGENT_PANE_DEFAULT_PCT
   const clamped = Math.min(AGENT_PANE_MAX_PCT, Math.max(AGENT_PANE_MIN_PCT, pct))
@@ -56,24 +59,30 @@ export function subscribeAgentPane(fn: () => void): () => void {
 
 /**
  * 改状态：值没变就返回（快照身份稳定，订阅方不会白重渲染一次）。
- * `pct` 一律走 clamp；`open` 只有 true/false 两个值。
+ * `pct` 一律走 clamp；`tabId` 传 undefined = 不动，传 null = 清掉正文。
  */
 export function setAgentPane(patch: Partial<AgentPaneState>): void {
   const next: AgentPaneState = {
     open: patch.open ?? state.open,
     pct: patch.pct === undefined ? state.pct : clampAgentPanePct(patch.pct),
+    tabId: patch.tabId === undefined ? state.tabId : patch.tabId,
   }
-  if (next.open === state.open && next.pct === state.pct) return
+  if (next.open === state.open && next.pct === state.pct && next.tabId === state.tabId) return
   state = next
   emit()
 }
 
-/** 打开副栏（点交付项就走这里；已经开着就什么都不做，不动宽度） */
-export function openAgentPane(): void {
-  setAgentPane({ open: true })
+/** 打开副栏并把某一枚页签放到正文里（点交付项就走这里）；已经开着就只换正文 */
+export function openAgentPane(tabId: string | null): void {
+  setAgentPane({ open: true, tabId })
 }
 
-/** 收起副栏：只还原排布，页签一个都不关 */
+/** 副栏里切页签：只换副栏自己的激活，全局激活不动 */
+export function setAgentPaneTab(tabId: string | null): void {
+  setAgentPane({ tabId })
+}
+
+/** 收起副栏：只还原排布，页签一个都不关；下次拉开还从这一枚继续 */
 export function closeAgentPane(): void {
   setAgentPane({ open: false })
 }
