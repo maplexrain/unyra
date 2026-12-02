@@ -115,10 +115,19 @@ export type TabRef =
    */
   | { kind: 'mind'; goalId: string }
   /**
-   * 超级导师设置页：对话压缩/工作流/开发者三块（原弹窗改的页签，见
-   * components/agent/AgentSettingsPanel）。同样全局一枚，与全局设置是两份数据。
+   * **单个智能体自己的设置页**：按 agent 一枚页签（tabKey = `ap:` + agentId），
+   * 七页分别是身份 / 模型 / 策略 / 记忆 / Execute API / 工作流 / 提示词
+   * （见 components/learn/agent-team/AgentSettingsView）。
+   *
+   * 它与设置页里的「全局智能体」分页（components/AgentSettingsPanel）是**两份数据、
+   * 两个页面**，别接串了（2026-12-02 用户报过：点头像开出来的是全局那份）：
+   * - 这里问「**它自己是谁、用什么跑**」——数据是 agent/settings 的 profiles[agentId]；
+   * - 那边问「跨 agent 的机制」——原生文件权限、提示词文件库、全队记忆总览。
+   *
+   * 入口也因此分两处：名册头像 / 右键菜单 / 聊天里的策略入口开这里；
+   * 顶栏那颗齿轮与名册抬头那颗齿轮开设置页。
    */
-  | { kind: 'agentSettings' }
+  | { kind: 'agentProfile'; agentId: AgentProfileId }
   /**
    * 内置提示词文件页签（只读）：设置页里的某个内置提示词分段被点开时打开。
    * 外置提示词不在这里——它就是 prompts/ 下的普通 md，直接用 local 页签编辑。

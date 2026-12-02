@@ -476,7 +476,7 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
         tab.ref.kind === 'usage' ||
         tab.ref.kind === 'schedule' ||
         tab.ref.kind === 'mind' ||
-        tab.ref.kind === 'agentSettings' ||
+        tab.ref.kind === 'agentProfile' ||
         tab.ref.kind === 'agentTeam' ||
         tab.ref.kind === 'blank'
       )

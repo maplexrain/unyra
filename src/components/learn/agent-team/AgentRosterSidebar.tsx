@@ -78,9 +78,9 @@ export interface AgentRosterSidebarProps {
   goals?: LearningGoal[]
   goalTitleOf?: (goalId: string) => string
   onSelectGoal?: (goalId: string) => void
-  /** 打开某位声部的独立设置（名册卡头像的点击入口，见 AgentSettingsView） */
+  /** 打开某位声部**自己的**设置页签（名册卡头像与抬头那颗齿轮的入口，见 AgentSettingsView） */
   onOpenSettings?: (agentId: AgentTeamMode) => void
-  /** 打开全局智能体设置页（设置页签的智能体分页） */
+  /** 打开**全局**智能体设置（设置页签的「全局智能体」分页：跨 agent 的权限、提示词文件库） */
   onOpenGlobalSettings?: () => void
   /** 名册上的轻提示（创建外部智能体等） */
   onToast?: (msg: string) => void
@@ -454,8 +454,8 @@ export function AgentRosterSidebar({
           <button
             type="button"
             data-agent-settings={mode}
-            aria-label={t('智能体设置')}
-            title={t('智能体设置')}
+            aria-label={t('这位智能体的设置')}
+            title={t('这位智能体的设置')}
             onClick={() => onOpenSettings(mode)}
             className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-ink-faint transition hover:bg-line/45 hover:text-ink"
           >
@@ -751,13 +751,13 @@ export function AgentRosterSidebar({
                     : 'border-transparent text-ink-soft hover:border-line/60 hover:bg-card/55 hover:text-ink')
                 }
               >
-                {/* 头像即设置入口：点它直接开这位声部的设置（AgentSlot.openAgentSettings 会顺手把声部切过去） */}
+                {/* 头像即设置入口：点它开**这位自己**的设置页签（kind = agentProfile，与设置页的「全局智能体」分页两份数据） */}
                 {onOpenSettings ? (
                   <button
                     type="button"
                     data-agent-avatar={item.id}
-                    aria-label={t('智能体设置')}
-                    title={t('智能体设置')}
+                    aria-label={t('这位智能体的设置')}
+                    title={t('这位智能体的设置')}
                     onClick={(e) => {
                       e.stopPropagation()
                       onOpenSettings(item.id)

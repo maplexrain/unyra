@@ -8,7 +8,8 @@ import { getNodesByGoal } from '../../../learn/v4/selectors'
 import { setAgentViewMode } from '../../agent/agentViewMode'
 import { useOpenWorkMindTarget } from './useOpenWorkMind'
 import {
-  openAgentSettingsTab,
+  openAgentProfileTab,
+  openGlobalAgentSettingsTab,
 } from './agentSlotTabs'
 import type { AgentPart, ChannelStamp, Conversation, PendingFile, PendingImage } from '../../../agent/types'
 import type { AskAnswers } from '../../../agent/tools'
@@ -360,11 +361,15 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
   }
 
   /**
-   * 名册头像上那颗齿轮：打开**设置页签**（落在智能体分页），与「常规设置」同一枚页签。
-   * 设置不再是副栏里的内容——它就是一页页签（用户口径 2026-12-02）。
+   * 名册头像上那颗设置入口：打开**这位智能体自己的**设置页签（kind = agentProfile，
+   * 与「全局智能体」分页是两份数据、两个页面）。
+   *
+   * 2026-12-02 用户报过一次：这里原先无视 agentId、一律开全局设置页（设置页的
+   * 「全局智能体」分页），头像点谁都是同一个跨 agent 的页面。现在按 agent 开一枚
+   * 自己的页签，`openTab` 会把同一位置再点第二次收敛到同一枚（tabKey = `ap:` + agentId）。
    */
-  const openAgentSettingsFor = (_agentId: AgentTeamMode) => {
-    openAgentSettingsTab(openTab)
+  const openAgentSettingsFor = (agentId: AgentTeamMode) => {
+    openAgentProfileTab(openTab, agentId)
   }
 
   /** 聊天气泡里的 work 状态块 → 对应 role 的 mind 列表（只由活动 AgentSlot 接住）。 */
@@ -655,7 +660,7 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
         onDeletedAgent={(id) => {
           if (mode === id) handleSelectMode('tutor')
         }}
-        onOpenGlobalSettings={() => openAgentSettingsTab(openTab)}
+        onOpenGlobalSettings={() => openGlobalAgentSettingsTab(openTab)}
         onToast={onToast}
         agentNames={agentNames}
         agentAvatars={agentAvatarIds}
@@ -821,6 +826,11 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
             const key = agentTabKey(tab)
             const on = tabActive && showCenterPane && !groupOpen && key === renderedActivePaneId
             const props = agentTabProps(tab)
+            /*
+             * 这一枚聊天页属于哪位智能体（外部智能体用自己的实体 id，内置 role 用 voice）：
+             * 聊天里的设置 / 策略入口要打开的就是**这一位**自己的设置页，而不是全局那份。
+             */
+            const paneAgent = (props.conversation?.agentId || props.conversation?.voice || 'tutor') as AgentTeamMode
             return (
               <AgentTabPane
                 key={key}
@@ -831,8 +841,8 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
                 onModelChanged={() => setSettingsEpoch((n) => n + 1)}
                 vision={vision}
                 onNotice={onToast}
-                onOpenAgentSettings={() => openAgentSettingsTab(openTab)}
-                onOpenSettings={() => openAgentSettingsTab(openTab)}
+                onOpenAgentSettings={() => openAgentSettingsFor(paneAgent)}
+                onOpenSettings={() => openAgentSettingsFor(paneAgent)}
                 onOpenFile={(pathOrRel, title) => {
                   const norm = pathOrRel.replace(/\\/g, '/')
                   const isAbs = /^[a-zA-Z]:[/\\]|^[/\\]{2}|^\//.test(norm)

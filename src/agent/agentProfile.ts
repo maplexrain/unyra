@@ -482,12 +482,25 @@ export function updateAgentProfile(id: string, patch: Partial<AgentProfile>): vo
   saveAgentSettings({ ...cur, profiles })
 }
 
-/** 整条恢复默认（删除这位智能体的全部覆盖） */
+/**
+ * 整条恢复默认（删除这位智能体的全部覆盖）。
+ *
+ * **外部智能体的底座要留下**：`external` 与 `baseRole` 不是「用户改过的设置」，而是它
+ * 之所以是一位外部智能体的存在方式（能力面 / 提示词基座都按 baseRole 走）。恢复默认
+ * 若把这两项一起抹掉，它就从「外部智能体」退化成一条没有来路的 profile——
+ * 单智能体设置页的「恢复默认」按钮因此只清覆盖，不清底座。
+ */
 export function resetAgentProfile(id: string): void {
   const cur = loadAgentSettings()
-  if (!cur.profiles?.[id]) return
+  const old = cur.profiles?.[id]
+  if (!old) return
   const profiles: Record<string, AgentProfile> = { ...(cur.profiles ?? {}) }
-  delete profiles[id]
+  const base: AgentProfile = {
+    ...(old.external ? { external: true } : {}),
+    ...(old.baseRole ? { baseRole: old.baseRole } : {}),
+  }
+  if (Object.keys(base).length) profiles[id] = base
+  else delete profiles[id]
   saveAgentSettings({ ...cur, profiles })
 }
 

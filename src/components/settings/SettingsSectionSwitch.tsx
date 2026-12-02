@@ -1,8 +1,12 @@
 /**
- * 设置页左侧栏顶部的「常规 / 智能体」分段切换。
+ * 设置页左侧栏顶部的「常规 / 全局智能体」分段切换。
  *
  * 它是两套面板共用的只有一件事：把当前 section 与切换回调画成左栏里的两枚按钮。
  * 三击这里仍和旧版一样派发开发者入口事件。
+ *
+ * 第二枚叫「全局智能体」而不是「智能体」（2026-12-02 用户口径）：它管的是**跨 agent**
+ * 的机制（原生文件权限、提示词文件库、全队记忆总览），与每枚页签一开的「单智能体设置」
+ * （kind = agentProfile）是两份数据、两个页面，名字得当场分得开。
  */
 
 import { Settings2, Sparkles } from 'lucide-react'
@@ -18,7 +22,7 @@ export function SettingsSectionSwitch({
 }) {
   const items: Array<{ key: SettingsSection; label: string; icon: typeof Settings2 }> = [
     { key: 'general', label: '常规', icon: Settings2 },
-    { key: 'agent', label: '智能体', icon: Sparkles },
+    { key: 'agent', label: '全局智能体', icon: Sparkles },
   ]
 
   return (

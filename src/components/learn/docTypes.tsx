@@ -28,7 +28,8 @@ export type DocKindKey =
   | 'usage'
   | 'schedule'
   | 'mind'
-  | 'agentSettings'
+  // 单智能体设置页（kind = agentProfile）：一枚 agent 一份，与「全局智能体」分页同族不同图标
+  | 'agentProfile'
   | 'prompt'
   | 'agentTeam'
   | 'blank'
@@ -53,7 +54,7 @@ const DOC_TYPE_COLOR: Record<DocKindKey, string> = {
   usage: '#7c8698', // 蓝灰：系统页（用量统计），与设置同族同色、图标不同
   schedule: '#c47a3d', // 陶土橙：日程表（时间与约定，与朱红的试卷、琥珀的笔记都不撞）
   mind: '#7c8698', // 蓝灰：系统页（记忆管理），系统页同族
-  agentSettings: '#7c8698', // 蓝灰：系统页（超级导师设置），系统页同族
+  agentProfile: '#5a7fa8', // 蓝灰偏青：单智能体设置（系统页一族，但一眼与设置页分开：这是「某一位」的）
   prompt: '#8a6d3b', // 土金：内置提示词（只读档案，与设置页同属系统向的参考材料）
   agentTeam: '#6366f1', // 靛紫：智能体团队协同
   blank: '#8c8c8c', // 浅中性灰：空白页签
@@ -133,7 +134,7 @@ export function DocTypeIcon({ kind, size = 11 }: { kind: DocKindKey; size?: numb
       <CalendarClock size={size} />
     ) : kind === 'mind' ? (
       <Brain size={size} />
-    ) : kind === 'agentSettings' ? (
+    ) : kind === 'agentProfile' ? (
       <Bot size={size} />
     ) : kind === 'prompt' ? (
       <FileText size={size} />

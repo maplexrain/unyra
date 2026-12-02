@@ -49,10 +49,26 @@ export function returnToAgentPage({
   closeTab(groupId, promptTabId, 'self', { confirm: false })
 }
 
-/** 打开统一设置页的智能体分页（常规 / 智能体是同一枚页签的两页） */
-export function openAgentSettingsTab(openTab: OpenTab): void {
+/**
+ * 打开**全局**智能体设置（设置页的「全局智能体」分页）。
+ *
+ * 注意口径（2026-12-02 用户报过接串）：这一颗给的是 `settings` 页签里的全局那份——
+ * 它管的是跨 agent 的机制（原生文件权限白名单、提示词文件库、全队记忆总览），
+ * **不是某位智能体自己的设置**。后者走下面的 openAgentProfileTab。
+ */
+export function openGlobalAgentSettingsTab(openTab: OpenTab): void {
   setSettingsSection('agent')
   openTab({ kind: 'settings' })
+}
+
+/**
+ * 打开**某位智能体自己的**设置页签（kind = agentProfile，按 agent 一枚）。
+ *
+ * 名册头像、右键菜单、聊天里的策略入口与新建外部智能体完成后的那一跳都走这里；
+ * 顶栏 / 名册抬头那颗齿轮走上面的全局那份。两处是两份数据，别互相顶替。
+ */
+export function openAgentProfileTab(openTab: OpenTab, agentId: AgentProfileId): void {
+  openTab({ kind: 'agentProfile', agentId })
 }
 
 /** 打开一份提示词文件：内置走只读提示词页，外置走 prompts/ 下的本地 xml 页签 */

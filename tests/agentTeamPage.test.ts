@@ -752,7 +752,8 @@ describe('AgentRosterSidebar 智能体设置按钮与名称覆盖', () => {
     const gears = [...host.querySelectorAll<HTMLButtonElement>('[data-agent-settings]')]
     expect(gears).toHaveLength(1)
     expect(gears[0]!.getAttribute('data-agent-settings')).toBe('tutor')
-    expect(gears[0]!.getAttribute('aria-label')).toBe('智能体设置')
+    // 抬头那颗齿轮是「这位智能体的设置」——与旁边那颗「全局智能体设置」在文案上就分得开
+    expect(gears[0]!.getAttribute('aria-label')).toBe('这位智能体的设置')
 
     act(() => {
       gears[0]!.click()
@@ -795,7 +796,6 @@ describe('AgentSettingsView 智能体独立设置页', () => {
           profile: {},
           onChange,
           onReset: () => {},
-          onClose: () => {},
         }),
       )
     })
@@ -858,7 +858,6 @@ describe('AgentSettingsView 智能体独立设置页', () => {
           profile: { apiGroups: ['web', 'node'] } as AgentProfile,
           onChange,
           onReset: () => {},
-          onClose: () => {},
         }),
       )
     })
@@ -923,7 +922,6 @@ describe('AgentSettingsView 智能体独立设置页', () => {
           } as AgentProfile,
           onChange: () => {},
           onReset: () => {},
-          onClose: () => {},
         }),
       )
     })
@@ -972,7 +970,6 @@ describe('AgentSettingsView 智能体独立设置页', () => {
           settings,
           onChange,
           onReset: () => {},
-          onClose: () => {},
         }),
       )
     })
@@ -1014,8 +1011,7 @@ describe('AgentSettingsView 智能体独立设置页', () => {
             profile,
             onChange: () => {},
             onReset: () => {},
-            onClose: () => {},
-          }),
+            }),
         )
       })
       const text0 = host.textContent ?? ''
@@ -1053,7 +1049,6 @@ describe('AgentSettingsView 智能体独立设置页', () => {
           profile: { external: true },
           onChange: () => {},
           onReset: () => {},
-          onClose: () => {},
         }),
       )
     })
@@ -1100,11 +1095,10 @@ describe('AgentSettingsView 智能体独立设置页', () => {
     host.remove()
   })
 
-  it('收起副栏与恢复默认两个出口', () => {
+  it('页头只剩「恢复默认」一个出口：它是页签，不再有副栏那颗「收起」', () => {
     const host = document.createElement('div')
     document.body.appendChild(host)
     const root = createRoot(host)
-    const onClose = vi.fn()
     const onReset = vi.fn()
     act(() => {
       root.render(
@@ -1113,15 +1107,12 @@ describe('AgentSettingsView 智能体独立设置页', () => {
           profile: {},
           onChange: () => {},
           onReset,
-          onClose,
         }),
       )
     })
 
-    act(() => {
-      buttonByText(host, '收起副栏')!.click()
-    })
-    expect(onClose).toHaveBeenCalledTimes(1)
+    // 关了这枚页签就是「离开这一页」：栏上的 ✕ 负责这件事，页头不再放第二颗
+    expect(buttonByText(host, '收起副栏')).toBeFalsy()
     act(() => {
       buttonByText(host, '恢复默认')!.click()
     })

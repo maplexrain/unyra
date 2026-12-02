@@ -43,7 +43,7 @@ import { FileTabLayer } from './FileTabLayer'
 import { EditorTabLayer } from './EditorTabLayer'
 import { paneInfo, examCopyOf, conceptKeysOf, hasDocFloat as hasDocFloatOf, withPaneResident } from './panes'
 import { createVideoTabBridge } from './videoTabBridge'
-import { returnToAgentPage, openAgentSettingsTab } from './agentSlotTabs'
+import { returnToAgentPage, openGlobalAgentSettingsTab } from './agentSlotTabs'
 import { memoryDocKey } from '../../../lib/memoryMode'
 
 import type { GroupBodyCtx } from './GroupBodyCtx'
@@ -52,6 +52,7 @@ import { AppPageEntries, type AppPageKind } from './AppPageEntries'
 import { AGENT_PANE_DEFAULT_PCT, setAgentPaneTab } from './agentPane'
 import { PaneStrip } from './PaneStrip'
 import { renderPaneToggle } from './PaneToggle'
+import { AgentProfileTab } from './AgentProfileTab'
 
 /**
  * 一格正文的完整渲染：页签栏（含收起补间）、页签类型分派、常驻正文/大纲/视频/网页层、
@@ -314,7 +315,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
       // 智能体页是「对着某个目标聊」：没打开目标就没有这一页，入口也不画
       hasGoal={Boolean(activeGoalId)}
       // 设置是全局页：开了就该把副栏顶掉（切走即关），所以走原样的 openTab 即可
-      onOpenSettings={() => openAgentSettingsTab(openTab)}
+      onOpenSettings={() => openGlobalAgentSettingsTab(openTab)}
       onOpenAgentTeam={() => {
         const agentTab = group?.tabs.find((t) => t.ref.kind === 'agentTeam')
         if (agentTab) activateTab(agentTab.id)
@@ -566,12 +567,12 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
               宿主只给容器与错误边界，页签标题来自插件注册时的 title。
             */
             <PluginPage pluginId={gTab.ref.pluginId} pageId={gTab.ref.pageId} />
-          ) : gTab?.ref.kind === 'settings' || gTab?.ref.kind === 'agentSettings' ? (
-            /*
-              设置页：常规与全局智能体设置合并成一枚页签（tabKey 恒定）。
-              左上角分页切换；旧 agentSettings 页签迁移后也落到同一页的智能体分页。
-            */
-            <SettingsPage ctx={ctx} initialSection={gTab.ref.kind === 'agentSettings' ? 'agent' : undefined} />
+          ) : gTab?.ref.kind === 'agentProfile' ? (
+            /* 单智能体设置页（它自己是谁、用什么跑；与设置页的「全局智能体」分页两份数据） */
+            <AgentProfileTab ctx={ctx} agentId={gTab.ref.agentId} />
+          ) : gTab?.ref.kind === 'settings' ? (
+            /* 设置页：常规与**全局**智能体分页合并在这一枚页签里，左上角切分页 */
+            <SettingsPage ctx={ctx} />
           ) : gTab?.ref.kind === 'prompt' ? (
             /* 内置提示词只读页：内容与设置页清单同源，外置文件走普通本地 md 页签 */
             <PromptFileView

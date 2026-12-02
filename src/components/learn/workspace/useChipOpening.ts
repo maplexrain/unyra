@@ -106,7 +106,7 @@ export function useChipOpening({
       ref.kind === 'usage' ||
       ref.kind === 'schedule' ||
       ref.kind === 'mind' ||
-      ref.kind === 'agentSettings' ||
+      ref.kind === 'agentProfile' ||
       ref.kind === 'prompt' ||
       ref.kind === 'guide' ||
       ref.kind === 'blank' ||

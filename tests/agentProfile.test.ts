@@ -113,6 +113,13 @@ describe('agentProfile 读写', () => {
     expect(loadAgentSettings().profiles?.examiner).toBeUndefined()
   })
 
+  it('外部智能体恢复默认只清覆盖，底座（external / baseRole）必须留下', () => {
+    // 外部智能体 = 目录里的一份 agent.json + 这里的底座标记：恢复默认不能把它变成没来路的一行
+    updateAgentProfile('ext-x', { name: '巡山', external: true, baseRole: 'tutor', effort: 'high' })
+    resetAgentProfile('ext-x')
+    expect(loadAgentSettings().profiles?.['ext-x']).toEqual({ external: true, baseRole: 'tutor' })
+  })
+
   it('agentAvatarIdOf 认不出的 id 回默认头像', () => {
     expect(agentAvatarIdOf(undefined, 'tutor')).toBe(DEFAULT_AGENT_AVATAR.tutor)
     expect(agentAvatarIdOf({ avatar: 'flask' }, 'tutor')).toBe('flask')

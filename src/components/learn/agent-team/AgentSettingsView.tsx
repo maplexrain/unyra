@@ -1,6 +1,6 @@
 /**
- * 智能体的**独立设置页**：角色阵容中央工作区在「设置态」下替换对话流的那一块
- * （AgentSlot 的 settingsAgent 状态控制，见 workspace/AgentSlot）。
+ * **单智能体设置页**：文档区的一枚页签（tab kind = `agentProfile`，按 agent 一枚），
+ * 正文由 workspace/AgentProfileTab 接线、GroupBody 按页签类型分派渲染。
  *
  * 七个 tab 按「这位 Agent 实体自己」切分：
  * - 信息：身份档案（只读）；
@@ -11,13 +11,13 @@
  * - 工作流：全局注册表 + 本 Agent 引用认领；
  * - 提示词：系统提示词文件。
  *
- * 与全局的「超级导师设置」（AgentSettingsPanel，管权限、提示词文件这些
- * 导师层面的机制）是两回事：这里是按 role 逐个配的「它自己是谁、用什么跑」。
+ * 与设置页里的「全局智能体」分页（components/AgentSettingsPanel，管权限、提示词文件库、
+ * 全队记忆这些跨 agent 的机制）是**两份数据、两个页面**：这里是按 agent 逐个配的
+ * 「它自己是谁、用什么跑」。
  */
 
 import { useState } from 'react'
 import {
-  PanelRightClose,
   Brain,
   Code2,
   Cpu,
@@ -67,8 +67,6 @@ export interface AgentSettingsViewProps {
   onChange: (patch: Partial<AgentProfile>) => void
   /** 整条恢复默认 */
   onReset: () => void
-  /** 关闭设置页，回到对话流 */
-  onClose: () => void
   /** 提示词文件库与顺序（全局设置，不在 profile 覆盖里） */
   promptFiles?: PromptFileSettings
   onPromptFilesChange?: (next: PromptFileSettings) => void
@@ -102,7 +100,6 @@ export function AgentSettingsView({
   onToast = () => {},
   onChange,
   onReset,
-  onClose,
   promptFiles,
   onPromptFilesChange,
   onOpenPromptFile,
@@ -121,15 +118,7 @@ export function AgentSettingsView({
   return (
     <div className="settings-flat flex h-full min-h-0 w-full flex-col bg-paper">
       <header className="flex shrink-0 items-center gap-2 border-b border-line px-4 py-2">
-        <button
-          type="button"
-          onClick={onClose}
-          className="flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] text-ink-soft transition hover:bg-line/50 hover:text-ink-strong"
-        >
-          <PanelRightClose size={13} />
-          <span>{t('收起副栏')}</span>
-        </button>
-        <span aria-hidden="true" className="h-4 w-px bg-line" />
+        {/* 页签本身就是「关掉这一页」的入口（栏上的 ✕），页头不再放一颗「收起」——它是页签不是副栏 */}
         <AgentAvatarGlyph
           avatarId={entity.avatar}
           fallback={!isBuiltinAgentId(agentId) ? MessageSquare : GraduationCap}
@@ -139,6 +128,10 @@ export function AgentSettingsView({
         />
         <span className="truncate text-[13px] font-semibold text-ink-strong">{t(entity.name)}</span>
         <span className="shrink-0 text-[11px] text-ink-faint">· {t('智能体设置')}</span>
+        {/* 一句话把两处设置分开：这一页只配这位，跨 agent 的机制在设置页的「全局智能体」 */}
+        <span className="min-w-0 flex-1 truncate text-[11px] text-ink-faint">
+          {t('只影响这位智能体的身份、模型与能力面；跨智能体的权限与提示词文件库在设置页')}
+        </span>
         <button
           type="button"
           onClick={onReset}
