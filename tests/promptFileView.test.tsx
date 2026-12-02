@@ -31,7 +31,9 @@ import { listPromptFiles } from '../src/learn/ai/promptFiles'
 import { DEFAULT_AGENT_SETTINGS } from '../src/agent/settings'
 
 function firstRoleFile() {
-  const file = listPromptFiles('tutor', 'role', DEFAULT_AGENT_SETTINGS.promptFiles)[0]
+  const files = listPromptFiles('tutor', 'role', DEFAULT_AGENT_SETTINGS.promptFiles)
+  // 能力自述段只有一块 <my_capabilities>，目录逐条渲染的断言要看基座那份多段文件
+  const file = files.find((item) => item.id.endsWith('-base')) ?? files[0]
   expect(file).toBeTruthy()
   return file
 }

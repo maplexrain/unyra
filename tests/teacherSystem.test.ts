@@ -27,12 +27,17 @@ describe('产物归属规则（用户定的）', () => {
 
 describe('work 能力缺口与跨 role 转交', () => {
   it('work 明确知道自己缺能力时要交回 role，不能硬做；交接协议写进提示词', () => {
-    expect(system).toContain('能力缺口与转交')
-    expect(system).toContain('联网检索')
-    expect(system).toContain('【需要转交】')
-    expect(system).toContain('建议哪个 role')
-    expect(system).toContain('交接请求')
-    expect(system).toContain('最终交付')
+    // 交接从「text 里写【需要转交】」升级成协议字段：kind:'handoff' + handoff 三件套
+    expect(system).toContain('kind: "handoff"')
+    expect(system).toContain('missingCapability')
+    expect(system).toContain('suggestedRole')
+    expect(system).toContain('expectedResult')
+    // 联网能力按能力描述判断，不写死某家供应商的函数名
+    expect(system).toContain('<web_search_policy>')
+    expect(system).not.toContain('deepseek_web_search')
+    // 转交后仍需发最终交付，而不是把交接当成交付
+    expect(system).toContain('继续做完再发最终交付')
+    expect(system).toContain('internalNotes')
   })
 })
 

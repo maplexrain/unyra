@@ -38,7 +38,8 @@ describe('role 层：只暴露沟通与调度面', () => {
       const text = build(voice)
       const held = AGENT_API_PLANES[voice].groups
       expect(held).toEqual(['node', 'memory', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'workflow'])
-      expect(AGENT_API_PLANES[voice].topLevel).toEqual(['see', 'ask', 'compact', 'fetch'])
+      // ask 已从 role 面移除（前台层不阻塞等表单，见 2026-12-02 架构优化）
+      expect(AGENT_API_PLANES[voice].topLevel).toEqual(['see', 'compact', 'fetch'])
       for (const g of held) expect(text).toContain('api.' + g)
       for (const g of ROLE_DOMAIN_GROUPS) {
         expect(text, voice + ' 不该出现 ' + g).not.toContain('#### api.' + g + ' —')
@@ -66,9 +67,9 @@ describe('role 层：只暴露沟通与调度面', () => {
     expect(buildFixerSystem()).toContain('交付登记纪律')
   })
 
-  it('role 固定面是所有挂目标 role 的交集：node / memory / tmp / web / work / chat / agent / delivery / workflow + see / ask / fetch / compact', () => {
+  it('role 固定面是所有挂目标 role 的交集：node / memory / tmp / web / work / chat / agent / delivery / workflow + see / fetch / compact', () => {
     expect(FIXED_API_PLANE.groups).toEqual(['node', 'memory', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'workflow'])
-    expect(FIXED_API_PLANE.topLevel).toEqual(['see', 'ask', 'compact', 'fetch'])
+    expect(FIXED_API_PLANE.topLevel).toEqual(['see', 'compact', 'fetch'])
   })
 })
 
@@ -140,13 +141,15 @@ describe('work 层：领域能力、语法与规程都在这里', () => {
 })
 
 describe('装配顺序与缓存前缀', () => {
-  it('API 段排在共同基础前缀之后、身份定位之前', () => {
+  it('能力自述置顶，然后才是共同前缀与 API 段、身份定位', () => {
     for (const voice of ['tutor', 'dispatcher', 'examiner', 'designer', 'researcher', 'fixer'] as AgentVoice[]) {
       const text = build(voice)
-      expect(text.startsWith(SHARED_AGENT_PREFIX)).toBe(true)
+      // 能力自述必须是第一段（用户第一句常问「你能做什么」，不能先查 help）
+      expect(text.startsWith('<my_capabilities>')).toBe(true)
+      expect(text).toContain(SHARED_AGENT_PREFIX)
       const fixedAt = text.indexOf('### 沙箱 API 速查')
       const roleAt = text.indexOf('你是「归一 Unyra」')
-      expect(fixedAt).toBeGreaterThan(SHARED_AGENT_PREFIX.length)
+      expect(fixedAt).toBeGreaterThan(text.indexOf(SHARED_AGENT_PREFIX))
       expect(roleAt).toBeGreaterThan(fixedAt)
       expect(text).not.toContain('### 非固定组（本 role 专属）')
     }

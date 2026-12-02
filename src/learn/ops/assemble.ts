@@ -111,5 +111,6 @@ export function createAgentOps(deps: AgentOpsDeps): AgentOps {
     // 不给 = 不设限（子代理 / 超级文档桥的老口径）
     ...(deps.apiAllow ? { apiAllow: [...deps.apiAllow] } : {}),
     ...(deps.apiMethods ? { apiMethods: deps.apiMethods } : {}),
+    ...(deps.foreground ? { foreground: true } : {}),
   }
 }

@@ -107,6 +107,18 @@ Agent 只有 `execute` 一个工具：它写一段 JS **匿名函数**（`((api)
 - `node.delete` 不能删学习目标本身（那是整个目标，得用户在界面上删）；
 - 改标题撞上同目标的重名会被拒绝（重名之后 path 就指不明白是谁了）。
 
+## 前台沙箱的硬约束（`FOREGROUND_RESTRICTED`）
+
+role 的 execute 是**前台**（`SandboxOptions.foreground = true`），它不是「提示词劝它别干」，而是
+沙箱在 `apiAllow` 之前直接拦下：
+
+- `api.ask`：role 不替用户做选择题，需要作答就交给 work（work 借用 role 身份发 ask 气泡）。
+- `api.node.create / update / delete`：role 只有 `list / get` 只读面，改数据树是 work 的活。
+
+命中时返回 `{ ok: false, content: 'FOREGROUND_RESTRICTED: …' }`，并附替代路径（改用
+`api.work.send` / `api.delivery.submit`），让模型当场改道而不是反复试。work 的沙箱把
+`foreground` 显式留空，所以两边行为互不影响。
+
 ## 加一个 api 要动四处
 
 1. 实现在 `src/agent/sandbox/api.ts` 的 `buildApi`（它把 `SandboxOptions` 上的宿主能力逐个包成 api 方法；

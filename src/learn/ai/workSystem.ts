@@ -6,6 +6,7 @@ import { WORK_BASE_GUIDE } from './workBase'
 import { WORK_ROLE_BRIEF } from './workGuide'
 import { SHARED_TYPOGRAPHY_GUIDE } from './typographyGuide'
 import { sharedWorkApiPrompt, workApiPromptPartsFor } from './apiPromptSections'
+import { ALL_AGENTS_COMMON_PREFIX } from './agentSharedPrefix'
 import { voiceCopyOf } from './voiceCopy'
 import { promptBlock } from './promptFrames'
 import { AGENT_VOICES, type AgentProfileId, type AgentVoice } from '../../agent/agentProfile'
@@ -31,11 +32,17 @@ export const WORK_SYSTEM_SECTION_TITLES: Record<WorkSystemSectionId, string> = {
 
 export function workSystemSections(role: AgentProfileId): WorkSystemSections {
   /*
+   * 第一段是**全 agent 共用的 `<agent_common>`**（工具机制、通用纪律、说话方式），
+   * 与 role 提示词逐字节同源：同一句话只写一处，role 与 work 不会因为两份措辞打架
+   * （2026-12-02 执行书 3.1）。WORK_BASE_GUIDE 只剩 work 独有的身份 / task / 交付。
+   */
+  const common = ALL_AGENTS_COMMON_PREFIX
+  /*
    * 外部智能体的 work 层只有共享执行基座：没有内置 role 的领域能力、排版、语法
    * 与工作流规程；追加能力从 profile 的 apiAdditions 和设备配置装载。
    */
   if (!(AGENT_VOICES as readonly string[]).includes(role)) {
-    const base = [WORK_BASE_GUIDE, promptBlock('tool_capabilities', sharedWorkApiPrompt())]
+    const base = [common, WORK_BASE_GUIDE, promptBlock('tool_capabilities', sharedWorkApiPrompt())]
       .filter(Boolean)
       .join('\n\n')
     return { base, capabilities: '' }
@@ -45,7 +52,7 @@ export function workSystemSections(role: AgentProfileId): WorkSystemSections {
   const api = workApiPromptPartsFor(voice)
   const copy = voiceCopyOf(voice)
   const typography = CONTENT_ROLES.includes(voice) ? SHARED_TYPOGRAPHY_GUIDE : ''
-  const base = [WORK_BASE_GUIDE, promptBlock('tool_capabilities', api.fixed)].filter(Boolean).join('\n\n')
+  const base = [common, WORK_BASE_GUIDE, promptBlock('tool_capabilities', api.fixed)].filter(Boolean).join('\n\n')
   const capabilities = [
     promptBlock('work_role', WORK_ROLE_BRIEF[voice]),
     promptBlock('content_layout', typography),

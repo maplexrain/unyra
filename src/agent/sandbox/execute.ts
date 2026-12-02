@@ -16,6 +16,38 @@ import type { ExecuteTool, SandboxCall, SandboxOptions } from './types'
 import { makeDomFacade, runInWorker } from './worker'
 import { createRexecuteTool, type ExecutionState } from './rexecute'
 
+/**
+ * 前台层（role）越界调用的结构化回执：`FOREGROUND_RESTRICTED` + 该走的替代路径。
+ *
+ * 为什么要有这一段而不是让白名单报「沙箱里没有这个 api」：白名单只说「没有」，
+ * 模型最常见的反应是换个别名再试、或者干脆假装做完了。这里直接把「该派给谁、
+ * 用什么字段」说出来，一次就能改对（2026-12-02 执行书 2.1）。
+ */
+function foregroundRestrictionOf(name: string): AgentToolResult | null {
+  if (name === 'ask') {
+    return {
+      ok: false,
+      content:
+        'FOREGROUND_RESTRICTED：前台层（role）没有 api.ask。要用户拍板/补信息的，派 work 去问：' +
+        'work.send({ id, refMessageIds: [消息id], text: "用 api.ask 向用户确认 <问题>" })；' +
+        '不需要用户回答的，直接 chat.send 给结论。',
+    }
+  }
+  // node 的写通道：只读名册里没有的都是越界（create / update / delete / link ...）
+  if (name.startsWith('node.')) {
+    const method = name.slice('node.'.length)
+    if (method !== 'list' && method !== 'get') {
+      return {
+        ok: false,
+        content:
+          'FOREGROUND_RESTRICTED：前台层只能读节点（api.node.list / api.node.get）。' +
+          '改结构、改正文、删节点都要派 work：work.send({ id, refMessageIds: [用户原话的 id], text: "在 <节点> 上做 <改动>" })。',
+      }
+    }
+  }
+  return null
+}
+
 /* ---------- 工具本体 ---------- */
 const DESCRIPTION_FIELD = {
   type: 'object' as const,
@@ -136,6 +168,16 @@ export function createExecuteTool(opts: SandboxOptions): ExecuteTool {
         if (name.endsWith('.__help')) {
           const target = name.slice(0, -'.__help'.length)
           return target.includes('.') ? renderApiHelp(target) : renderGroupHelp(target)
+        }
+        /**
+         * 前台层（role）的**能力越界拦截**：ask 与 node 写入不在 role 的能力面里，
+         * 但只回一句「沙箱里没有这个 api」模型会改去瞎试。这里回结构化错误码
+         * FOREGROUND_RESTRICTED + 正确的替换路径，一次就能改对（执行书 2.1）。
+         * 放在白名单之前：白名单的文案是通用的，这里说的是「你该怎么做」。
+         */
+        if (opts.foreground) {
+          const restricted = foregroundRestrictionOf(name)
+          if (restricted) return restricted
         }
         /**
          * api 组白名单（子代理专用）的硬闸：名单外的组当场拒绝。

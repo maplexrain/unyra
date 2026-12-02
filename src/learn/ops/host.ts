@@ -3,12 +3,16 @@
  *
  * 接收 role 固定为创建这个 work 的 role（由闭包绑定，模型改不了）；
  * 交付进 role 的 Work 通道流水，空闲就起 role 一轮，运行中排到跳边界注入。
+ *
+ * 与 `agent/work/manager.ts` 的 hostApi 是**同构实现**：一处改协议，这里必须同步，
+ * 否则管理员面与运行时面行为分叉（同一条 host.send 在两个入口给出不同回执）。
  */
 import type { AgentProfileId } from '../../agent/agentProfile'
 import type { ChannelPeer, ConversationMessage, WorkSession } from '../../agent/types'
 import type { HostCallResult, HostSandboxApi, HostSendInput } from '../../agent/roleWork/types'
-import { emptyDelivery, hasDelivery, mergeDelivery, normalizeDelivery, renderDeliveryManifest } from '../../agent/delivery'
-import { inboundEnvelope, peerOf } from '../roleWork/channels'
+import { emptyDelivery, hasDelivery, mergeDelivery, renderDeliveryManifest } from '../../agent/delivery'
+import { validateDeliverySubmission } from '../../agent/deliverySchema'
+import { inboundEnvelope, kindMarkOf, peerOf } from '../roleWork/channels'
 import { deliverInbound } from '../roleWork/dispatch'
 
 export interface HostOpsDeps {
@@ -23,24 +27,44 @@ export function createHostOps(deps: HostOpsDeps): HostSandboxApi {
   return {
     send: (input: HostSendInput): HostCallResult => {
       const text = input.text.trim()
-      if (!text) return { ok: false, error: 'host.send 需要 text（交付全文）' }
+      if (!text) return { ok: false, code: 'WORK_SEND_EMPTY', error: 'host.send 需要 text（交付全文）' }
       const messageId = input.messageId?.trim()
       if (messageId && !deps.roleMessage(messageId)) {
-        return { ok: false, error: 'role 会话里找不到消息「' + messageId + '」' }
+        return { ok: false, code: 'WORK_SEND_EMPTY', error: 'role 会话里找不到消息「' + messageId + '」' }
       }
+      // 回包性质：discuss / handoff 只进上下文，不算交付（role 不能被误判为已收口）
+      const kind = input.kind === 'discuss' || input.kind === 'handoff' ? input.kind : 'delivery'
+      if (kind === 'handoff' && !input.handoff?.missingCapability?.trim()) {
+        return {
+          ok: false,
+          code: 'WORK_SEND_EMPTY',
+          error: 'kind: "handoff" 必须带 handoff.missingCapability：说清缺哪项能力。',
+        }
+      }
+      // 入参强校验在调用口完成：形状写错当场回错误码，模型 rexecute 一次就能改对
+      const checked = input.delivery === undefined ? null : validateDeliverySubmission(input.delivery)
+      if (checked && !checked.ok) return { ok: false, code: 'DELIVERY_SCHEMA_INVALID', error: checked.error }
       let merged = deps.work.delivery
-      if (input.delivery !== undefined && input.delivery !== null) {
-        const rec = normalizeDelivery(input.delivery)
-        if (!rec) return { ok: false, error: 'host.send 的 delivery 需要至少一个 files / sources 项' }
+      if (checked?.value) {
         merged = mergeDelivery(
           merged ? { files: [...merged.files], sources: [...merged.sources] } : emptyDelivery(),
-          rec,
+          checked.value,
         )
       }
       const body = merged && hasDelivery(merged) ? text + '\n\n' + renderDeliveryManifest(merged) : text
       const from: ChannelPeer = peerOf('work', deps.work.id, deps.work.name)
       const to: ChannelPeer = peerOf('agent', deps.work.roleId as AgentProfileId, deps.roleName)
-      const envelope = inboundEnvelope({ channel: 'work', from, to, text: body, ...(merged ? { delivery: merged } : {}) })
+      const origin = deps.work.origin
+      const envelope = inboundEnvelope({
+        channel: 'work',
+        from,
+        to,
+        text: body,
+        ...(merged ? { delivery: merged } : {}),
+        ...(kind !== 'delivery' ? { workKind: kind } : {}),
+        ...(input.internalNotes?.trim() ? { internalNotes: input.internalNotes.trim() } : {}),
+        ...(origin ? { originContext: origin } : {}),
+      })
       deliverInbound(
         {
           conversationId: deps.work.roleConversationId,
@@ -53,14 +77,23 @@ export function createHostOps(deps: HostOpsDeps): HostSandboxApi {
             ts: envelope.ts,
             envelopeId: envelope.id,
             ...(merged ? { delivery: merged } : {}),
+            ...(origin ? { originContext: origin } : {}),
+            ...(kind !== 'delivery' ? { workKind: kind } : {}),
+            ...(origin?.replyMode === 'internal_assist' ? { replyMode: 'internal_assist' as const } : {}),
           },
           envelopeId: envelope.id,
           ...(merged ? { delivery: merged } : {}),
-          ...(messageId ? { mark: '工作交付' } : {}),
+          ...(messageId ? { mark: kindMarkOf(kind === 'delivery' ? undefined : kind) } : {}),
         },
         envelope,
       )
-      return { ok: true, delivered: true, files: merged?.files.length ?? 0, sources: merged?.sources.length ?? 0 }
+      return {
+        ok: true,
+        delivered: kind === 'delivery',
+        files: merged?.files.length ?? 0,
+        sources: merged?.sources.length ?? 0,
+        ...(kind !== 'delivery' ? { kind } : {}),
+      }
     },
   }
 }

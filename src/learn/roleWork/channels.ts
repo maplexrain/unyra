@@ -90,6 +90,20 @@ export function channelMetaLineOf(stamp: ChannelStamp): string {
   const id = stamp.from.id || '-'
   const name = stamp.from.name || '-'
   const envelopeId = stamp.envelopeId || '-'
+  /*
+   * 三个可选协议字段，只有真的有值时才出现（模型看到的元信息越短越好，
+   * 但缺了它们就只能靠翻历史猜路由）：
+   * - kind：work 回包的性质（delivery 是默认，不写）；
+   * - origin：这条 work 回包是被哪条通道派出去的（Runtime 绑定的原话来源）；
+   * - reply：同行协作模式（internal_assist 表示不许直接给用户看）。
+   */
+  const workKind = stamp.channel === 'work' && stamp.workKind && stamp.workKind !== 'delivery' ? ', kind:' + stamp.workKind : ''
+  const origin =
+    stamp.originContext && stamp.originContext.channel !== stamp.channel
+      ? ', origin:' + stamp.originContext.channel +
+        (stamp.originContext.originMessageId ? '/' + stamp.originContext.originMessageId : '')
+      : ''
+  const reply = stamp.replyMode === 'internal_assist' ? ', reply:internal_assist' : ''
   return (
     '[{time:' + formatMetaTs(stamp.ts) +
     ', channel:' + stamp.channel +
@@ -97,6 +111,9 @@ export function channelMetaLineOf(stamp: ChannelStamp): string {
     ', roleId:' + id +
     ', roleName:' + name +
     (stamp.mention ? ', mention:self' : '') +
+    workKind +
+    origin +
+    reply +
     '}]'
   )
 }
@@ -104,6 +121,14 @@ export function channelMetaLineOf(stamp: ChannelStamp): string {
 /** 模型历史里的通道正文：与 runtime 注入必须逐字节一致 */
 export function channelTextOf(stamp: ChannelStamp, text: string): string {
   return channelMetaLineOf(stamp) + '\n' + text
+}
+
+/**
+ * 这条 work 回包在 role 思维层里的角标文案。
+ * discuss / handoff 不是交付，界面必须一眼能分开，否则用户会以为任务已经做完。
+ */
+export function kindMarkOf(kind?: 'delivery' | 'discuss' | 'handoff'): string {
+  return kind === 'discuss' ? '工作商量' : kind === 'handoff' ? '能力转交' : '工作交付'
 }
 
 /** 给一条 role 会话追加通道流水；超过上限只保留最近的（旧消息仍在 messages 里） */
@@ -258,6 +283,10 @@ export function outboundEnvelope(input: {
   ask?: ChannelMessage['ask']
   /** 静默汇报：只入上下文与流水，不启动目标 role 一轮 */
   silent?: boolean
+  originContext?: ChannelMessage['originContext']
+  workKind?: ChannelMessage['workKind']
+  internalNotes?: ChannelMessage['internalNotes']
+  replyMode?: ChannelMessage['replyMode']
 }): ChannelMessage {
   return {
     id: input.id ?? crypto.randomUUID(),
@@ -280,6 +309,10 @@ export function outboundEnvelope(input: {
     ...(input.threadId ? { threadId: input.threadId } : {}),
     ...(input.threadRootId ? { threadRootId: input.threadRootId } : {}),
     ...(input.silent ? { silent: true } : {}),
+    ...(input.originContext ? { originContext: input.originContext } : {}),
+    ...(input.workKind ? { workKind: input.workKind } : {}),
+    ...(input.internalNotes ? { internalNotes: input.internalNotes } : {}),
+    ...(input.replyMode ? { replyMode: input.replyMode } : {}),
   }
 }
 
@@ -307,6 +340,14 @@ export function inboundEnvelope(input: {
   extra?: ChannelMessage['extra']
   /** 静默汇报：只入上下文与流水，不启动目标 role 一轮 */
   silent?: boolean
+  /** work 回包的来源上下文（Runtime 绑定，role 只读） */
+  originContext?: ChannelMessage['originContext']
+  /** work 回包性质 */
+  workKind?: ChannelMessage['workKind']
+  /** work 留给 role 的内部笔记 */
+  internalNotes?: ChannelMessage['internalNotes']
+  /** 同行协作模式 */
+  replyMode?: ChannelMessage['replyMode']
 }): ChannelMessage {
   return {
     id: input.id ?? crypto.randomUUID(),
@@ -327,5 +368,9 @@ export function inboundEnvelope(input: {
     ...(input.threadId ? { threadId: input.threadId } : {}),
     ...(input.threadRootId ? { threadRootId: input.threadRootId } : {}),
     ...(input.silent ? { silent: true } : {}),
+    ...(input.originContext ? { originContext: input.originContext } : {}),
+    ...(input.workKind ? { workKind: input.workKind } : {}),
+    ...(input.internalNotes ? { internalNotes: input.internalNotes } : {}),
+    ...(input.replyMode ? { replyMode: input.replyMode } : {}),
   }
 }
