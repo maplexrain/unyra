@@ -28,23 +28,32 @@ describe('api.pathlist 的路径名册', () => {
     }
     // 不是 JSON / 结构化数组
     expect(text).not.toContain('"items"')
-    expect(text).not.toContain('{')
+    expect(text).not.toContain('ok: true')
   })
 
-  it('公共前缀只写一次，子行只写父行之后的余段', () => {
+  it('公共前缀只写一次，子行只写父行之后的余段，且每行都带用途说明', () => {
     const text = pathListOf(CTX)
     // prefix 那一行之后不该再出现 'C:/data'
     expect(text.split('C:/data').length - 1).toBe(1)
     // root 就是 prefix 本身
-    expect(lineOf(text, 'root')).toBe('root: .')
+    expect(lineOf(text, 'root')).toMatch(/^root: \. {2}# .+$/)
     // goal 只写目标 id（goals/g1 里的 goals 由祖先行交代）
-    expect(lineOf(text, 'goal')).toBe('    goal: g1')
+    expect(lineOf(text, 'goal')).toMatch(/^ {4}goal: g1 {2}# .+$/)
     // workspace 只写自己那一段
-    expect(lineOf(text, 'workspace')).toBe('      workspace: workspaces')
+    expect(lineOf(text, 'workspace')).toMatch(/^ {6}workspace: workspaces {2}# .+$/)
     // skills 挂在 agent 下，只写 skills
-    expect(lineOf(text, 'skills')).toBe('    skills: skills')
+    expect(lineOf(text, 'skills')).toMatch(/^ {4}skills: skills {2}# .+$/)
     // 祖先行完整写着余段（不被折叠掉）
-    expect(lineOf(text, 'user')).toBe('user: users/u1')
+    expect(lineOf(text, 'user')).toMatch(/^user: users\/u1 {2}# .+$/)
+  })
+
+  it('注册时必须声明用途：说明会跟着路径一起输出', () => {
+    const text = pathListOf(CTX)
+    // 七类内置路径无一漏说明
+    for (const n of ['user', 'root', 'goals', 'goal', 'workspace', 'agent', 'skills']) {
+      expect(lineOf(text, n), n).toContain('  # ')
+    }
+    expect(lineOf(text, 'skills')).toContain('SKILL.md')
   })
 
   it('取值是惰性的：同一次调用前改上下文，拿到的就是新路径', () => {
@@ -56,9 +65,9 @@ describe('api.pathlist 的路径名册', () => {
   })
 
   it('自定义项按名注册、同名重复注册不会把清单变长', () => {
-    registerPath('probe', (c) => (c.userRoot ? c.userRoot + '/probe' : null))
+    registerPath('probe', (c) => (c.userRoot ? c.userRoot + '/probe' : null), '测试用自定义路径')
     const once = pathListOf(CTX).split('\n').filter((l) => l.trim().startsWith('probe:')).length
-    registerPath('probe', (c) => c.userRoot)
+    registerPath('probe', (c) => c.userRoot, '测试用同名覆盖')
     const again = pathListOf(CTX).split('\n').filter((l) => l.trim().startsWith('probe:')).length
     expect(once).toBe(1)
     expect(again).toBe(1)

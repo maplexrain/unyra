@@ -30,11 +30,14 @@ export interface PathEntry {
   name: string
   /** 惰性取值：调用时才现算，注册之后不会冻结 */
   at: PathResolver
+  /** 一行说明「这地方是干什么的」：光给路径名，模型不知道能往哪写、该读什么 */
+  desc: string
 }
 
-/** 一条待渲染的路径：名称 + 相对公共前缀的段序列 */
+/** 一条待渲染的路径：名称 + 说明 + 相对公共前缀的段序列 */
 interface PathRow {
   name: string
+  desc: string
   segs: string[]
 }
 
@@ -52,23 +55,25 @@ function joinAbs(...parts: Array<string | null | undefined>): string | null {
 }
 
 /**
- * 注册（或按名替换）一条路径项。名册是**幂等**的：同名重复注册只更新取值函数，
+ * 注册（或按名替换）一条路径项。名册是**幂等**的：同名重复注册只更新取值函数与说明，
  * 顺序保持首次注册的位次——宿主模块重复加载不会把清单越堆越长。
+ * `desc` 必填：清单里只给路径名，模型不知道那地方该读什么、能往哪写。
  */
-export function registerPath(name: string, at: PathResolver): void {
+export function registerPath(name: string, at: PathResolver, desc: string): void {
   const trimmed = name.trim()
   if (!trimmed) return
   const hit = entries.find((e) => e.name === trimmed)
   if (hit) {
     hit.at = at
+    hit.desc = desc.trim()
     return
   }
-  entries.push({ name: trimmed, at })
+  entries.push({ name: trimmed, at, desc: desc.trim() })
 }
 
 /** 名册快照（只读，调试与测试用） */
-export function registeredPaths(): Array<{ name: string; at: PathResolver }> {
-  return entries.map((e) => ({ name: e.name, at: e.at }))
+export function registeredPaths(): Array<{ name: string; at: PathResolver; desc: string }> {
+  return entries.map((e) => ({ name: e.name, at: e.at, desc: e.desc }))
 }
 
 /** 段序列的字典序：严格祖先一定排在子孙前面，且同一子树连续——栈式缩进才有意义 */
@@ -98,7 +103,7 @@ function isStrictPrefix(parent: string[], child: string[]): boolean {
  * 不做结构化数组，模型拿到就能直接当路径用。
  */
 export function pathListOf(ctx: PathListContext): string {
-  const abs: Array<{ name: string; at: string }> = []
+  const abs: Array<{ name: string; at: string; desc: string }> = []
   for (const e of entries) {
     let raw: string | null = null
     try {
@@ -107,11 +112,15 @@ export function pathListOf(ctx: PathListContext): string {
       raw = null
     }
     const v = (raw ?? '').trim()
-    if (v) abs.push({ name: e.name, at: v })
+    if (v) abs.push({ name: e.name, at: v, desc: e.desc })
   }
   if (!abs.length) return 'error: 当前还没有可用的应用路径（宿主没填上下文）'
 
-  const split = abs.map((x) => ({ name: x.name, segs: x.at.replace(/\\/g, '/').split('/').filter(Boolean) }))
+  const split = abs.map((x) => ({
+    name: x.name,
+    desc: x.desc,
+    segs: x.at.replace(/\\/g, '/').split('/').filter(Boolean),
+  }))
   // 公共前缀：逐条收敛到共同段序列（盘符 `C:` 也是段，全同就整条吃掉）
   const first = split[0].segs
   let common = first.length
@@ -123,7 +132,9 @@ export function pathListOf(ctx: PathListContext): string {
   const prefix = first.slice(0, common).join('/')
 
   // 排序决定「谁挂在谁下面」：按段字典序（祖先必在子孙前，子树连续），栈式缩进才对得上
-  const rows: PathRow[] = split.map((x) => ({ name: x.name, segs: x.segs.slice(common) })).sort((a, b) => compareSegs(a.segs, b.segs))
+  const rows: PathRow[] = split
+    .map((x) => ({ name: x.name, desc: x.desc, segs: x.segs.slice(common) }))
+    .sort((a, b) => compareSegs(a.segs, b.segs))
 
   const lines: string[] = [`prefix: ${prefix}`]
   // 栈里只压**真祖先**行：余段为空的那条（就是 prefix 本身）不压栈，免得全体白缩一级
@@ -133,7 +144,8 @@ export function pathListOf(ctx: PathListContext): string {
     const parent = stack.length ? stack[stack.length - 1] : null
     const tail = parent ? row.segs.slice(parent.segs.length) : row.segs
     const indent = INDENT.repeat(stack.length)
-    lines.push(`${indent}${row.name}: ${tail.length ? tail.join('/') : '.'}`)
+    // 说明跟在路径后面：省一次「这个目录能干什么」的来回猜测，又不额外占行
+    lines.push(`${indent}${row.name}: ${tail.length ? tail.join('/') : '.'}${row.desc ? `  # ${row.desc}` : ''}`)
     if (row.segs.length) stack.push(row)
   }
   return lines.join('\n')
@@ -142,16 +154,32 @@ export function pathListOf(ctx: PathListContext): string {
 /* ---------- 内置名册：应用固有路径，全部惰性 ---------- */
 
 // 用户目录：一切相对路径的根
-registerPath('user', (c) => c.userRoot)
+registerPath('user', (c) => c.userRoot, '当前用户的数据目录，goals / agents 都在它下面')
 // 数据根（跨用户看盘；一般是用户目录往上两级）
-registerPath('root', (c) => c.storageRoot)
+registerPath('root', (c) => c.storageRoot, 'unyra 数据根（users 的父目录），跨用户看盘用')
 // 目标目录：所有目标（含其节点与工作区）的父目录
-registerPath('goals', (c) => (c.userRoot ? joinAbs(c.userRoot, 'goals') : null))
+registerPath('goals', (c) => (c.userRoot ? joinAbs(c.userRoot, 'goals') : null), '全部目标的父目录，一个目标一个子目录')
 // 当前目标目录
-registerPath('goal', (c) => (c.goalId ? joinAbs(c.userRoot, 'goals', c.goalId) : null))
+registerPath(
+  'goal',
+  (c) => (c.goalId ? joinAbs(c.userRoot, 'goals', c.goalId) : null),
+  '当前目标目录：节点、文档、workspaces 都在这下面',
+)
 // 当前目标的工作区父目录（每个节点一个 `workspaces/{nodeId}/`）
-registerPath('workspace', (c) => (c.goalId ? joinAbs(c.userRoot, 'goals', c.goalId, 'workspaces') : null))
+registerPath(
+  'workspace',
+  (c) => (c.goalId ? joinAbs(c.userRoot, 'goals', c.goalId, 'workspaces') : null),
+  '当前目标的工作区父目录，一个节点一个 workspaces/{nodeId}/ 子目录',
+)
 // 当前 agent 的目录（agent.json / prompts / assets / skills 都在它下面）
-registerPath('agent', (c) => (c.agentId ? joinAbs(c.userRoot, agentDirOf(c.agentId)) : null))
+registerPath(
+  'agent',
+  (c) => (c.agentId ? joinAbs(c.userRoot, agentDirOf(c.agentId)) : null),
+  '当前 agent 目录：agent.json、prompts、assets、skills 都在这下面',
+)
 // 当前 agent 的 skills 目录（外部 skill 的落点）
-registerPath('skills', (c) => (c.agentId ? joinAbs(c.userRoot, agentSkillsDirOf(c.agentId)) : null))
+registerPath(
+  'skills',
+  (c) => (c.agentId ? joinAbs(c.userRoot, agentSkillsDirOf(c.agentId)) : null),
+  '当前 agent 的外部 skill 目录，一个 skill 一个子目录（内含 SKILL.md）',
+)
