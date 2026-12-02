@@ -41,17 +41,23 @@ role 的身份由各自的提示词定义，不在任何提示词里枚举全局
 - role 的 loop 不阻塞：派完 work 立即用 `chat.send(user)` 回一句回执并结束本轮；
   **没有 `wait`**，也不轮询 `work.status`。
 
-## 提示词装配：能力图置顶、基座同源
+## 提示词装配：基座同源、静态在前
 
 role 的 system 提示词分三段拼（`promptSections.roleSections`）：
 
 1. `<voice>-base`（`SHARED_AGENT_PREFIX` + `<tool_capabilities>`）——全员共用，逐字节一致，
    **必须第一位**：缓存是前缀匹配，把它让给任何按 role 生成的内容，跨 role 的缓存就全废。
+   `SHARED_AGENT_PREFIX` 内部块序：`<agent_common>`（公共基座）→ `<speaking_style>` →
+   `<collaboration_rules>` → `<channel_rules>` → `<compaction_rules>`，全部静态。
 2. `<my_capabilities>`（`my_capabilities` 段，pinned 但排在基座之后）——第一人称的能力自述，
-   由 `AGENT_API_PLANES` / `WORK_API_PLANES` 派生：**我直接能做 / 我派出去的 work 能做什么 /
+   由 `AGENT_API_PLANES` / `WORK_API_PLANES` 派生：**我直接能做 / 后台执行项 /
    我不会做的 / 一句话判据**。用户问「你能做什么」时答案就在这里，不必先 `api.help()`；
    领域清单与代码同源，不再手写维护（旧 `<delegated_capabilities>` 已删）。
 3. `<voice>-role`——identity + duties，只写分工，不复述能力清单。
+
+三份模板的边界（2026-12-02 定稿）：`<agent_common>` 只装「对所有 agent 都为真」的执行机制与
+通用纪律（含 `ok:false` 早退纪律），**不写说话方式**；口吻与 `---` 展开只属于 role 的
+`<speaking_style>`——work 不对外说话，写进公共基座只会让两层措辞互相打架。
 
 work 的 system 提示词同样是「共享 + 专属」：`workSystem` 把 `ALL_AGENTS_COMMON_PREFIX`
 （`<agent_common>`，与 role 基座同源单处）前置，再拼 `workBase` 的角色无关执行纪律

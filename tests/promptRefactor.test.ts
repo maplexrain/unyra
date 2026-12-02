@@ -20,6 +20,7 @@ describe('提示词语义分区', () => {
       for (const tag of [
         'my_capabilities',
         'agent_common',
+        'speaking_style',
         'collaboration_rules',
         'channel_rules',
         'compaction_rules',
@@ -38,9 +39,11 @@ describe('提示词语义分区', () => {
 
 describe('机械纪律去重', () => {
   for (const voice of VOICES) {
-    it(voice + ' 不重复抄写「派完即回执」', () => {
+    it(voice + ' 不重复抄写「派完即结束」', () => {
       const text = buildVoiceSystem(voice)
-      expect(text.split('派完即回执').length - 1).toBe(1)
+      expect(text.split('派完即结束').length - 1).toBe(1)
+      // 接单回执的硬闸门只写在协作段一处；通道段只讲「哪条通道怎么回」，不重复整条纪律
+      expect(text.split('接单即回执').length - 1).toBe(1)
     })
   }
 })
