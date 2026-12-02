@@ -43,6 +43,7 @@ import {
   focusedGroup,
   focusedTab,
   groupOf,
+  goalToFollow,
   isAnchorOutline,
   isTabVisibleForGoal,
   reconcileOwners,
@@ -86,6 +87,11 @@ export interface DocSaveFlowDeps {
   flush: () => void | Promise<void>
   /** 落点变了之后把「当前节点 / 会话」跟过去（见 LearnWorkspace 的 retargetNode） */
   retargetNode: (s: LearnStore, nodeId: string) => LearnStore
+  /**
+   * 落点停在**别目标的智能体页签**上时，把「当前目标 / 会话」跟过去
+   * （见 LearnWorkspace 的 retargetGoal；只换目标、不动页签，见 applyClose 的说明）
+   */
+  retargetGoal: (s: LearnStore, goalId: string) => LearnStore
   /** 试卷副本页签的标题（页签名的重名消歧要读它，见 LearnWorkspace 的 examTabTitle） */
   examTabTitle: (examId: string, attemptId: string) => string | undefined
   /** 全部页签（按布局顺序）：开着的本地文件清单与冲突的有效性都按它算 */
@@ -128,6 +134,7 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
     set,
     flush,
     retargetNode,
+    retargetGoal,
     examTabTitle,
     tabs,
     drafts,
@@ -214,18 +221,19 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
         const g = s.goals.find((x) => x.id === goalId)
         return g ? g.rootNodeId || g.id : null
       }
-      const goalOfTab = (tab: LearnTab): string | null => {
-        if (tab.ref.kind === 'mind' || tab.ref.kind === 'agentTeam') return tab.ref.goalId ?? null
-        if (tab.ref.kind === 'outline') {
-          const oRef = tab.ref as { kind: 'outline'; nodeId: string; goalId?: string }
+      const goalOfRef = (ref: TabRef): string | null => {
+        if (ref.kind === 'mind' || ref.kind === 'agentTeam') return ref.goalId ?? null
+        if (ref.kind === 'outline') {
+          const oRef = ref as { kind: 'outline'; nodeId: string; goalId?: string }
           if (oRef.goalId) return oRef.goalId
           const g = s.goals.find((item) => item.id === oRef.nodeId || item.rootNodeId === oRef.nodeId)
           if (g) return g.id
         }
-        if (tab.ref.kind === 'video' && tab.ref.goalId) return tab.ref.goalId
-        const nodeId = tabNodeId(tab.ref)
+        if (ref.kind === 'video' && ref.goalId) return ref.goalId
+        const nodeId = tabNodeId(ref)
         return nodeId ? goalOfNode(nodeId) : null
       }
+      const goalOfTab = (tab: LearnTab): string | null => goalOfRef(tab.ref)
       /*
        * 反向同步有两种触发：
        * - 关闭目标根大纲（组锚）：即使 mode 是 self，整组也会关闭，导师页签应关闭；
@@ -334,7 +342,23 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
         base = { ...s, activeGoalId: null, activeNodeId: null }
       } else {
         const nextNodeId = nextRef && servesGoal(nextRef, goalOfNode, s.activeGoalId) ? tabNodeId(nextRef) : null
-        base = nextNodeId ? retargetNode(s, nextNodeId) : s
+        /*
+         * 落点若是**别目标的智能体页签**（agentTeam / mind），目标必须跟着切过去。
+         *
+         * 智能体页里的会话是**按页签绑定的目标**分桶的（AgentTeamPage → AgentSlot 的
+         * tabGoalId），而资源管理器、顶栏、页签栏读的是 `store.activeGoalId`。
+         * 落点停在别目标的智能体页上却不换目标，这两端当场分叉——用户看到的就是
+         * 「关掉文档回到智能体页，聊的是 a 的会话，资源管理器上亮的却是 b」：
+         * 同一次落点写下了两套「当前目标」。
+         *
+         * 落点既然是眼前这一屏，它就是当前目标，这里把 activeGoalId 同步过去。
+         * 只认智能体类页签：别的目标的**节点类**页签不跟（既有口径，见 groups/goals
+         * 的 servesGoal）——跟着走会把整栏页签换成另一套，像是「全组被关掉」。
+         */
+        const landedGoal = goalToFollow(nextRef, s.activeGoalId)
+        if (nextNodeId) base = retargetNode(s, nextNodeId)
+        else if (landedGoal && landedGoal !== s.activeGoalId) base = retargetGoal(s, landedGoal)
+        else base = s
       }
 
       const baseWithDocArea: LearnStore = { ...base, docArea: nextDocArea }
@@ -343,7 +367,7 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
         : baseWithDocArea
       set(next)
     },
-    [getLatest, onGoalsClosed, retargetNode, set],
+    [getLatest, onGoalsClosed, retargetNode, retargetGoal, set],
   )
 
   /**
