@@ -18,7 +18,6 @@
  *   windowState.ts 窗口尺寸/位置的记忆
  *   windows.ts     主窗口与页面加载、渲染层打点回收、console 转发、外链拦截
  *   examWindow.ts  考试窗口（第二个 BrowserWindow）
- *   traceWindow.ts 上下文轨迹窗口（第三个 BrowserWindow）
  *   devConsoleWindow.ts 开发者控制台（独立 BrowserWindow，日志见 devLogs.ts）
  *   tray.ts        托盘、收进托盘、退出、关窗拦截
  *   icon.ts        应用图标与应用菜单
@@ -40,7 +39,6 @@ import { listenDevQuit } from './app/devQuit'
 import { createWindow, mainWindow, showMainWindow } from './app/windows'
 import { setupWebBrowser } from './app/webSession'
 import { closeExamWindow } from './app/examWindow'
-import { registerTraceIpc } from './app/traceWindow'
 import { installMainLogCapture } from './app/devLogs'
 import { registerDevConsoleIpc } from './app/devConsoleWindow'
 import { openScreenshotWindow, preloadScreenshotWindow, destroyScreenshotWindow, registerScreenshotIpc } from './app/screenshotWindow'
@@ -52,7 +50,6 @@ import { installAppMenu } from './app/icon'
 import { registerIpc } from './app/ipc'
 import { installLocalFileCsp } from './app/exportPdf'
 import { cleanupAllProcesses, registerBaseIpc } from './base/ipc'
-import { registerMcpServeIpc, startMcpServe } from './mcp/serve'
 import { registerLanIpc } from './lan/ipc'
 import { lanServer } from './lan/server'
 import { registerDesignPreviewIpc, startDesignPreview, stopDesignPreview } from './designPreview/server'
@@ -102,9 +99,6 @@ function main(): void {
   ])
 
   registerIpc()
-  // 上下文轨迹窗口（trace:open / trace:push，见 app/traceWindow）：与其它 IPC 一样，
-  // 必须在 app ready 之前把 handler 挂上——渲染层可能很早就来问
-  registerTraceIpc()
   // 开发者控制台（dev:open / dev:logs，见 app/devConsoleWindow）：与其它 IPC 一样
   // 必须在 app ready 之前挂上——设置页随时可能来点「打开控制台」
   registerDevConsoleIpc()
@@ -116,9 +110,6 @@ function main(): void {
   // 视频学习（实验）：来源插件的 API 请求（video:fetch）与媒体流登记（video:openStream），
   // 见 electron/video-net。同样是「页签随时可能来问」的挂法
   registerVideoIpc()
-  // 对外 MCP 服务的管理通道（mcpServe:status / setEnabled，见 electron/mcp/serve）：
-  // 渲染层设置页随时可能来问，必须在 ready 前挂上
-  registerMcpServeIpc()
   // 局域网互联服务器与移动端文件传输（扫码直连与意图请求）
   registerLanIpc()
   lap('main:ipc')
@@ -171,9 +162,6 @@ function main(): void {
     // 设计预览内置服务：127.0.0.1 上的只读外部组件画布，端口 51900 起。
     registerDesignPreviewIpc()
     void startDesignPreview()
-    // 对外 MCP 服务（应用本身当 MCP server：命名管道 + 端点文件 + token 握手，见 electron/mcp/serve）。
-    // 管道先于窗口监听起来：界面还没就绪的调用会拿到可读的报错，而不是把外部 harness 挂着。
-    startMcpServe()
     // 内置浏览器的会话与守门（网页页签）：分区、UA 伪装、权限、弹窗与快捷键转发
     setupWebBrowser()
     /*

@@ -37,10 +37,6 @@ const dict: Record<string, string> = {
   '归一 Unyra · 考试': 'Unyra · Exam',
   '考试窗口打不开': "Couldn't open the exam window",
 
-  /* ---------- app/traceWindow.ts ---------- */
-  '归一 Unyra · 上下文轨迹': 'Unyra · Context trace',
-  '轨迹窗口打不开': "Couldn't open the context trace window",
-
   /* ---------- app/devConsoleWindow.ts ---------- */
   '归一 Unyra · 开发者控制台': 'Unyra · Developer console',
   '开发者控制台窗口打不开': "Couldn't open the developer console window",

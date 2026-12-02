@@ -291,6 +291,7 @@ export function TabStrip({
   registerStrip,
   tabMask,
   onBarMenu,
+  flush,
   activeId,
   activeTab,
   activeTabTitle,
@@ -325,6 +326,13 @@ export function TabStrip({
   tabMask: string | undefined
   /** 右键点在栏上空白处（不是任何一枚页签）：交给门面开 BarMenu */
   onBarMenu: (x: number, y: number) => void
+  /**
+   * 左边缘贴齐（副栏顶部那条用）：栏的左侧不再留那 8px 纸色内边距，
+   * 第一枚页签直接压在条的左边界上。顶栏形态必须留——栏是悬在中段里的，
+   * 贴边会让它看起来被窗口切了一刀；副栏形态反过来：左边留着内边距时，
+   * 页签的圆角与那一条纸色合在一起就像**左上角缺了一块**（用户 2026-12-02）。
+   */
+  flush?: boolean
   // —— 下面是 TabItem 的逐项依赖，原样透传 ——
   activeId: string | null
   activeTab: LearnTab | null
@@ -381,7 +389,7 @@ export function TabStrip({
             e.preventDefault()
             onBarMenu(e.clientX, e.clientY)
           }}
-          className="flex shrink-0 items-stretch gap-[3px] pl-2"
+          className={'flex shrink-0 items-stretch gap-[3px] ' + (flush ? '' : 'pl-2')}
         >
           {pinnedPresence.map((p, i) => (
             <TabItem key={p.item.id} {...tabItemProps(p, i, true)} />
@@ -417,7 +425,7 @@ export function TabStrip({
           onBarMenu(e.clientX, e.clientY)
         }}
         style={{ maskImage: tabMask, WebkitMaskImage: tabMask }}
-        className="moji-tab-strip flex min-w-0 flex-1 items-stretch gap-[3px] overflow-x-auto px-2"
+        className={'moji-tab-strip flex min-w-0 flex-1 items-stretch gap-[3px] overflow-x-auto ' + (flush ? 'pr-2' : 'px-2')}
       >
         {normalPresence.map((p, i) => (
           <TabItem key={p.item.id} {...tabItemProps(p, i, false)} />

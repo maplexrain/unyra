@@ -2,8 +2,8 @@
  * 这个文件负责什么：**外部路径放行的宿主逻辑**——沙箱里 permission.*（list / revoke /
  * request）背后的那份行为（见 sandbox/types 的 PermissionOps）。
  *
- * 放行配置住在 agent 设置的 permissions.allowedDirs（超级导师设置 →「工具」页里那份
- * 清单，见 components/agent-settings/ToolsTab）；主进程侧逐次读写时的真正校验是
+ * 放行配置住在 agent 设置的 permissions.allowedDirs（超级导师设置 →「权限设置」页里那份
+ * 清单，见 components/agent-settings/PermissionsTab）；主进程侧逐次读写时的真正校验是
  * electron/base/permissions 的 checkPathPermission。这里改完 saveAgentSettings 会把
  * 新清单同步给主进程（settings.ts 的 syncNativePermissions），即刻生效。
  *

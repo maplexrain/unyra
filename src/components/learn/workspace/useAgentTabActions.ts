@@ -15,7 +15,6 @@ import {
 } from '../../../learn/v4/view'
 import { pruneImages } from '../../../learn/images'
 import { getNodesByGoal } from '../../../learn/v4/selectors'
-import { resetPrefixGate } from '../../../agent/prefixGate'
 import { goalConvByGoal, goalFocusByGoal } from './goalFocus'
 import { sortConversationsByTimeDesc } from '../agent-team/conversationList'
 import { ensureRoleConversation, roleConversationsOfGoal } from '../../../learn/roleWork/roles'
@@ -286,7 +285,6 @@ export function useAgentTabActions({
         onToast(t('这一段正在运行，先停止再删除'))
         return
       }
-      resetPrefixGate(conversationId)
       const before = getLatest()
       const target = conversationById(before, conversationId)
       const afterDel = deleteConversation(before, conversationId)

@@ -1,44 +1,27 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import TabButton from './TabButton'
-import {
-  BookOpen,
-  Brain,
-  FolderCheck,
-  Radio,
-  Sparkles,
-  Terminal,
-  Wrench,
-} from 'lucide-react'
-import {
-  COMPACT_THRESHOLD_MAX,
-  COMPACT_THRESHOLD_MIN,
-  DEFAULT_AGENT_SETTINGS,
-  type AgentSettings,
-} from '../agent/settings'
-import { isDevUnlocked } from '../lib/devMode'
+import { BookOpen, Brain, FolderCheck } from 'lucide-react'
+import type { AgentSettings } from '../agent/settings'
 import type { LearningGoal, MemoryStore } from '../learn/types'
 import type { MemoryInput, MemoryPatch } from '../learn/memory'
-import { ServeTab } from './agent-settings/ServeTab'
-import { ToolsTab } from './agent-settings/ToolsTab'
 import { PermissionsTab } from './agent-settings/PermissionsTab'
 import { MemoryTab } from './agent-settings/MemoryTab'
 import { ApiDocsTab } from './agent-settings/ApiDocsTab'
-import DevUnlock from './DevUnlock'
-import { pane } from './Pane'
-import Switch from './Switch'
 import { t } from '../i18n'
 
 /**
  * 超级导师设置。文档区的一枚页签，数据与全局设置分开（见 agent/settings）：
- * 全局设置管「模型与 API Key」，这里管「这个 Agent 自身怎么跑与具备哪些能力」。
+ * 全局设置管「模型与 API Key」，这里管「这个 Agent 自身具备哪些能力」。
  *
- * 分页：
- * - 「对话」：上下文压缩阈值与自动折叠策略。
+ * 分页只剩三页——都是**用得上的东西**：
  * - 「记忆」：导师跨对话记下的东西——工作记忆（目标级）与长期记忆（跨目标）(Memory)。
- * - 「对外 MCP 服务」：把应用本身当 MCP server 暴露给外部 harness。
- * - 「工具」：沙箱与原生 API (进程监控、上下文健康度、API 目录)。
+ * - 「Execute API」：智能体能调用的那套 API 的签名手册。
  * - 「权限」：真实文件系统访问白名单与安全沙箱边界授权。
- * - 「开发者」：三击标题解锁，底层调试口令与诊断开关。
+ *
+ * 原先还有「对话（压缩阈值）/ 对外 MCP 服务 / 工具与上下文 / 开发者模式」四页：
+ * 要么是没人配一次就不会再看的旋钮（压缩阈值），要么整套业务已经下线（对外 MCP 服务、
+ * 上下文健康检测与前缀门禁），要么是调试开关寄生在这里（开发者模式）——一并删掉，
+ * 不再留只在设置页里活着的那半个功能。
  */
 
 interface Props {
@@ -47,10 +30,6 @@ interface Props {
   /** 「提供商 · 模型」，说明这些设置作用在谁身上 */
   model: string
   onChange: (next: AgentSettings) => void
-  /** 打开上下文比对调试器（悬浮窗由工作区渲染，见 LearnWorkspace） */
-  onOpenContextDebugger: () => void
-  /** 打开上下文轨迹（同一悬浮窗体系，见 LearnWorkspace） */
-  onOpenContextTrace: () => void
   /** 学习目标清单（记忆管理页用） */
   goals?: LearningGoal[]
   /** 记忆库：长期跨目标 + 工作按目标（见 learn/memory） */
@@ -66,41 +45,32 @@ interface Props {
   sectionSwitch?: ReactNode
 }
 
-type TabKey = 'chat' | 'memory' | 'serve' | 'tools' | 'api-docs' | 'permissions' | 'dev'
+type TabKey = 'memory' | 'api-docs' | 'permissions'
 
 const TAB_KEY = 'moji:agent-settings:tab'
 
-const TABS: Array<{ key: TabKey; label: string; icon: typeof Sparkles }> = [
-  { key: 'chat', label: '对话与压缩', icon: Sparkles },
+const TABS: Array<{ key: TabKey; label: string; icon: typeof Brain }> = [
   { key: 'memory', label: '记忆管理', icon: Brain },
-  { key: 'serve', label: '对外 MCP 服务', icon: Radio },
-  { key: 'tools', label: '工具与上下文', icon: Wrench },
   { key: 'api-docs', label: 'Execute API', icon: BookOpen },
   { key: 'permissions', label: '权限设置', icon: FolderCheck },
 ]
-const DEV_TAB: { key: TabKey; label: string; icon: typeof Sparkles } = {
-  key: 'dev',
-  label: '开发者模式',
-  icon: Terminal,
+
+/** 每一页抬头那句话（正文各自在里面再写细的） */
+const TITLE: Record<TabKey, string> = {
+  memory: '导师记忆管理 (Memory)',
+  'api-docs': 'Execute API 文档',
+  permissions: '权限设置与安全沙箱',
 }
 
 const savedTab = (): TabKey => {
   try {
-    const v = localStorage.getItem(TAB_KEY) as TabKey | null
-    if (v === 'dev') return isDevUnlocked() ? 'dev' : 'chat'
-    if (
-      v === 'chat' ||
-      v === 'memory' ||
-      v === 'serve' ||
-      v === 'tools' ||
-      v === 'api-docs' ||
-      v === 'permissions'
-    )
-      return v
+    const v = localStorage.getItem(TAB_KEY)
+    // 老版本存下来的是已删掉的分页（chat / serve / tools / dev）：不认识就回落到记忆
+    if (v === 'memory' || v === 'api-docs' || v === 'permissions') return v
   } catch {
     // localStorage 不可用时回落到第一页
   }
-  return 'chat'
+  return 'memory'
 }
 
 const rememberTab = (key: TabKey): void => {
@@ -116,8 +86,6 @@ export default function AgentSettingsPanel({
   hasKey,
   model,
   onChange,
-  onOpenContextDebugger,
-  onOpenContextTrace,
   goals = [],
   memory = { personal: {} },
   activeGoalId = null,
@@ -128,40 +96,13 @@ export default function AgentSettingsPanel({
   onToast = () => {},
   sectionSwitch,
 }: Props) {
-  /** 三击「超级导师设置」标题：开发者分页的隐藏入口 */
-  const [devEntry, setDevEntry] = useState(false)
-  const devVisible = devEntry || isDevUnlocked()
-  const [tab, setTab] = useState<TabKey>(() => {
-    const s = savedTab()
-    if (s === 'dev' && !devVisible) return 'chat'
-    return s
-  })
-
-  const tabs = devVisible ? [...TABS, DEV_TAB] : TABS
+  const [tab, setTab] = useState<TabKey>(savedTab)
 
   const select = (key: TabKey): void => {
     setTab(key)
     rememberTab(key)
   }
 
-  useEffect(() => {
-    const onSwitch = (e: any) => {
-      const target = typeof e.detail === 'string' ? e.detail : e.detail?.tab
-      if (target) select(target as TabKey)
-    }
-    // 顶部分页三击仍保留开发者入口（原先是左栏切换器上的隐藏手势）
-    const onDevEntry = (event: Event) => {
-      if ((event as CustomEvent<string>).detail === 'agent') setDevEntry(true)
-    }
-    window.addEventListener('moji:switch-agent-settings-tab', onSwitch)
-    window.addEventListener('moji:settings:dev-entry', onDevEntry)
-    return () => {
-      window.removeEventListener('moji:switch-agent-settings-tab', onSwitch)
-      window.removeEventListener('moji:settings:dev-entry', onDevEntry)
-    }
-  }, [])
-
-  // 统计各模块的活跃徽标数
   /** 记忆分页的徽标：每个 Agent 实体的长期与工作记忆 */
   const totalMemoryCount = Object.values(memory.personal ?? {}).reduce(
     (acc, p) =>
@@ -177,7 +118,7 @@ export default function AgentSettingsPanel({
         {sectionSwitch ? <div className="mb-1.5 shrink-0">{sectionSwitch}</div> : null}
         {/* Tab 导航项 */}
         <div className="flex flex-col gap-1 pt-1">
-          {tabs.map((tb) => {
+          {TABS.map((tb) => {
             let badgeText: string | number | undefined
             if (tb.key === 'memory' && totalMemoryCount > 0) badgeText = totalMemoryCount
             else if (tb.key === 'permissions' && allowedDirsCount > 0) badgeText = allowedDirsCount
@@ -232,29 +173,13 @@ export default function AgentSettingsPanel({
         {/* 头部标题与自动保存状态 */}
         <header className="flex shrink-0 items-center justify-between border-b border-line px-6 py-3.5 bg-paper">
           <div>
-            <h2 className="text-[15px] font-bold text-ink-strong">
-              {tab === 'dev'
-                ? t('开发者模式')
-                : tab === 'serve'
-                  ? t('对外 MCP 服务')
-                  : tab === 'tools'
-                    ? t('工具与上下文管理')
-                    : tab === 'api-docs'
-                      ? t('Execute API 文档')
-                      : tab === 'permissions'
-                        ? t('权限设置与安全沙箱')
-                        : tab === 'memory'
-                          ? t('导师记忆管理 (Memory)')
-                          : t('对话与上下文设置')}
-            </h2>
+            <h2 className="text-[15px] font-bold text-ink-strong">{t(TITLE[tab])}</h2>
           </div>
         </header>
 
         {/* 内容视图路由 */}
         <div className={`settings-page-body ${tab === 'api-docs' ? 'flex-1 min-h-0 overflow-hidden' : 'flex-1 min-h-0 overflow-y-auto'}`}>
-          {tab === 'chat' ? (
-            <ChatTab settings={settings} hasKey={hasKey} model={model} onChange={onChange} />
-          ) : tab === 'memory' ? (
+          {tab === 'memory' ? (
             <MemoryTab
               goals={goals}
               memory={memory}
@@ -265,151 +190,13 @@ export default function AgentSettingsPanel({
               onClearWork={onMemoryClearWork}
               onToast={onToast}
             />
-          ) : tab === 'serve' ? (
-            <ServeTab settings={settings} onChange={onChange} />
-          ) : tab === 'tools' ? (
-            <ToolsTab
-              settings={settings}
-              onChange={onChange}
-              onOpenContextDebugger={onOpenContextDebugger}
-              onOpenContextTrace={onOpenContextTrace}
-            />
           ) : tab === 'api-docs' ? (
             <ApiDocsTab />
-          ) : tab === 'permissions' ? (
-            <PermissionsTab
-              settings={settings}
-              onChange={onChange}
-            />
           ) : (
-            <DevTab onSelectTab={select} />
+            <PermissionsTab settings={settings} onChange={onChange} />
           )}
         </div>
       </div>
-    </div>
-  )
-}
-
-/* ---------- 对话分页 ---------- */
-
-function ChatTab({
-  settings,
-  hasKey,
-  model,
-  onChange,
-}: {
-  settings: AgentSettings
-  hasKey: boolean
-  model: string
-  onChange: (next: AgentSettings) => void
-}) {
-  const c = settings.compact
-  const patch = (next: Partial<AgentSettings['compact']>) =>
-    onChange({ ...settings, compact: { ...c, ...next } })
-
-  return (
-    <div className={pane(4)}>
-      {/* 当前模型状态卡片 */}
-      <section className="rounded-xl border border-line bg-card p-4 shadow-sm">
-        <div className="flex items-baseline gap-2">
-          <span className="text-[12px] font-medium text-ink-soft">{t('当前服务模型')}</span>
-          <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink-strong">
-            {model || t('尚未配置模型')}
-          </span>
-        </div>
-        {!hasKey && (
-          <p className="mt-2 text-[11.5px] leading-relaxed text-warn-deep bg-warn/10 rounded-lg p-2.5 border border-warn/20">
-            {t('当前提供商尚未填写 API Key：压缩上下文需要消耗一次模型生成摘要，填好后方可使用。模型可在顶栏全局设置中修改。')}
-          </p>
-        )}
-      </section>
-
-      {/* 自动压缩开关 */}
-      <Switch
-        on={c.auto}
-        onChange={(auto) => patch({ auto })}
-        label={t('上下文快满时自动压缩')}
-      />
-
-      {/* 阈值调节滑块 */}
-      <section className={'rounded-xl border border-line bg-card p-4 shadow-sm transition ' + (c.auto ? '' : 'opacity-60')}>
-        <div className="flex items-baseline gap-2">
-          <span className="text-[13px] font-semibold text-ink-strong">{t('自动压缩阈值')}</span>
-          <span className="text-[11.5px] text-ink-faint">
-            {t('上下文占用到 {0}% 时自动触发压缩', Math.round(c.threshold * 100))}
-          </span>
-          <span className="ml-auto text-[15px] font-bold text-seal-deep tabular-nums">
-            {Math.round(c.threshold * 100)}%
-          </span>
-        </div>
-        <input
-          type="range"
-          min={Math.round(COMPACT_THRESHOLD_MIN * 100)}
-          max={Math.round(COMPACT_THRESHOLD_MAX * 100)}
-          step={5}
-          value={Math.round(c.threshold * 100)}
-          disabled={!c.auto}
-          onChange={(e) => patch({ threshold: Number(e.target.value) / 100 })}
-          className="mt-3.5 w-full accent-[var(--color-seal)] cursor-pointer"
-        />
-      </section>
-
-      <div className="flex items-center gap-2 pt-1">
-        <button
-          type="button"
-          onClick={() =>
-            onChange({
-              ...DEFAULT_AGENT_SETTINGS,
-              dev: settings.dev,
-              profiles: settings.profiles,
-            })
-          }
-          className="rounded-xl border border-line bg-card px-3 py-1.5 text-[11.5px] text-ink-soft shadow-2xs transition hover:bg-line/60 hover:text-ink"
-        >
-          {t('恢复推荐设置 (自动 · 70%)')}
-        </button>
-      </div>
-    </div>
-  )
-}
-
-/* ---------- 开发者分页 ---------- */
-
-function DevTab({ onSelectTab }: { onSelectTab?: (tab: TabKey) => void }) {
-  const [unlocked, setUnlocked] = useState(isDevUnlocked)
-  if (!unlocked) {
-    return (
-      <div className={pane(4)}>
-        <section className="rounded-xl border border-line bg-card p-5">
-          <h4 className="text-[13px] font-semibold text-ink-strong mb-3">{t('开发者口令验证')}</h4>
-          <DevUnlock
-            inputClass="min-w-0 rounded-lg border border-line bg-card px-3 py-2 text-[12px] text-ink-strong outline-none transition placeholder:text-ink-faint focus:border-seal/60 focus:ring-2 focus:ring-seal/15 w-[240px] font-mono"
-            onUnlocked={() => setUnlocked(true)}
-          />
-        </section>
-      </div>
-    )
-  }
-  return (
-    <div className={pane(4)}>
-      <section className="rounded-xl border border-line bg-card p-5 shadow-sm">
-        <div className="flex items-center gap-2 mb-2">
-          <Terminal size={16} className="text-seal" />
-          <h4 className="text-[13.5px] font-semibold text-ink-strong">{t('开发者模式已激活')}</h4>
-        </div>
-        {onSelectTab && (
-          <div className="mt-3.5">
-            <button
-              type="button"
-              onClick={() => onSelectTab('tools')}
-              className="flex items-center gap-1.5 rounded-xl bg-seal px-3.5 py-1.5 text-[12px] font-medium text-white shadow-2xs transition hover:bg-seal-deep"
-            >
-              <Wrench size={13} />
-              <span>{t('前往「工具与上下文」分页')}</span>
-            </button>
-          </div>
-        )}
-      </section>
     </div>
   )
 }

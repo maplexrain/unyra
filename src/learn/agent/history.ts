@@ -111,7 +111,7 @@ export function toChatHistory(
      * 全是缓存命中率极低的元凶。
      *
      * 没有 hop 标记的旧数据按「整轮一段」兜底还原：它只影响跨重启后的还原形状——
-     * 重启后前缀门禁重新记账，服务端缓存也早已过期，不构成破坏。
+     * 重启后服务端缓存也早已过期，不构成破坏。
      */
     for (const seg of hopSegments(m.parts)) {
       const text = seg.filter((p) => p.type === 'text').map((p) => p.text).join('')
@@ -120,7 +120,7 @@ export function toChatHistory(
       /**
        * 本跳的思考原文：思考模型的回传契约（GLM/DeepSeek V4 缺了直接 400）。各 delta
        * 按到达顺序合并，与 agent/runtime 实发 push 的 result.reasoning 逐字节一致；
-       * 键序（content 之后、tool_calls 之前）也要一致——前缀门禁按整消息 JSON 比对。
+       * 键序（content 之后、tool_calls 之前）也要一致——服务端前缀缓存认的就是这份字节。
        */
       const thinking = seg.filter((p) => p.type === 'thinking').map((p) => p.text).join('')
       if (text || calls.length || webs.length) {

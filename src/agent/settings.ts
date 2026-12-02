@@ -8,45 +8,20 @@ import { migrateTutorStrategies, normalizeAgentStrategies } from './strategy'
  *
  * 为什么另立一份而不是塞进 ai/settings：那一片回答的是「用哪家的哪个模型、Key 是什么」——
  * 是全站所有 AI 功能（描述生成、阅卷、短释义）的共同基底；这一片只回答「这个 Agent
- * 怎么跑」：上下文什么时候压、压到什么程度。前者换一次影响一大片，后者只影响对话区。
- * 界面上也因此是两个窗口：全局设置管「模型」，agent 设置管「这个 Agent 自己」。
+ * 怎么跑」：它能碰哪些目录、有哪些提示词文件、每个实体用哪个模型。
+ * 前者换一次影响一大片，后者只影响对话区。界面上也因此是两个窗口。
  *
  * 存在同一个用户配置文件里（setting.yaml 的 agent 段）：它同样是「跟着用户走」的东西，
  * 同一份文件、同一个生命周期，分开的只是模块。
  */
 
-import { DEFAULT_MCP_SERVE_SETTINGS, type McpServeSettings } from './mcp/types'
 import { REASONING_EFFORTS, type ReasoningEffort } from '../ai/types'
 import { AGENT_VOICES, type AgentProfile } from './agentProfile'
 import { DEFAULT_PROMPT_FILE_SETTINGS, normalizePromptFileSettings, type PromptFileSettings } from './promptFiles'
 import { normalizeWorkflowDefinitions } from './workflow/types'
 
-export interface CompactSettings {
-  /** 到阈值自动压缩；关掉之后只有手动「压缩上下文」会压 */
-  auto: boolean
-  /**
-   * 自动压缩的阈值：上下文占用（input tokens ÷ 窗口）超过它就先压一轮。
-   *
-   * 默认 0.7。为什么不等到 0.9：一轮里模型要来回好几跳，每一跳的输入都比上一跳大
-   * （工具结果要回填），压到只剩 10% 的余量时，最后那一跳很容易顶着窗口报错；
-   * 而且**压缩本身**也要花一轮工作流。留三成余量，够把这一轮跑完。
-   */
-  threshold: number
-}
-
 export interface AgentSettings {
   version?: number
-  compact: CompactSettings
-  /**
-   * 开发者向的开关（设置里的「开发者」分页，见 components/AgentSettingsPanel）。
-   * 全部默认关闭：它们是调试工具，不是功能。
-   */
-  dev: AgentDevSettings
-  /**
-   * 对外 MCP 服务（应用本身当 MCP server）：外部 harness 经命名管道连进来当外设智能体。
-   * 见 electron/mcp/serve 与设置里的「对外 MCP 服务」分页。
-   */
-  mcpServe?: McpServeSettings
   /**
    * 提示词文件（见 agent/promptFiles）：内置分段只读，外置文件可写；
    * order / disabled 按 agent × role|work 层保存注入顺序与开关。
@@ -70,32 +45,13 @@ export interface AgentPermissionsSettings {
   allowedDirs: string[]
 }
 
-export interface AgentDevSettings {
-  /**
-   * 上下文比对调试器：开着时，runtime 在每次把上下文发往 API 之前记录一份快照
-   * （见 agent/contextFilter），调试器窗口据此比对两轮之间上下文差异出现在哪个部位。
-   */
-  contextDebugger: boolean
-}
-
-/** 阈值的可选区间：低于 0.4 会压得太勤（每一轮都在压），高于 0.95 就没有余量了 */
-export const COMPACT_THRESHOLD_MIN = 0.4
-export const COMPACT_THRESHOLD_MAX = 0.95
 export const DEFAULT_AGENT_SETTINGS: AgentSettings = {
   version: 1,
-  compact: { auto: true, threshold: 0.7 },
   promptFiles: DEFAULT_PROMPT_FILE_SETTINGS,
-  dev: { contextDebugger: false },
-  mcpServe: DEFAULT_MCP_SERVE_SETTINGS,
   permissions: {
     allowedDirs: [],
   },
   profiles: {},
-}
-
-const clamp = (v: unknown, lo: number, hi: number, fallback: number): number => {
-  const n = typeof v === 'number' && Number.isFinite(v) ? v : fallback
-  return Math.min(hi, Math.max(lo, n))
 }
 
 /**
@@ -111,9 +67,6 @@ export function normalizeAgentSettings(raw: unknown): AgentSettings {
     customPersonas?: Persona[]
     customDocFormats?: DocFormat[]
   }
-  const compact = (src.compact && typeof src.compact === 'object' ? src.compact : {}) as Partial<CompactSettings>
-  const dev = (src.dev && typeof src.dev === 'object' ? src.dev : {}) as Partial<AgentDevSettings>
-  const mcpServe = (src.mcpServe && typeof src.mcpServe === 'object' ? src.mcpServe : {}) as Partial<McpServeSettings>
   const permissions = (src.permissions && typeof src.permissions === 'object' ? src.permissions : {}) as Partial<AgentPermissionsSettings>
   const customPersonas = Array.isArray(legacy.customPersonas)
     ? legacy.customPersonas.filter(
@@ -219,18 +172,7 @@ export function normalizeAgentSettings(raw: unknown): AgentSettings {
 
   return {
     version: 1,
-    compact: {
-      auto: typeof compact.auto === 'boolean' ? compact.auto : DEFAULT_AGENT_SETTINGS.compact.auto,
-      threshold: clamp(compact.threshold, COMPACT_THRESHOLD_MIN, COMPACT_THRESHOLD_MAX, DEFAULT_AGENT_SETTINGS.compact.threshold),
-    },
     promptFiles: normalizePromptFileSettings(src.promptFiles),
-    dev: {
-      contextDebugger:
-        typeof dev.contextDebugger === 'boolean' ? dev.contextDebugger : DEFAULT_AGENT_SETTINGS.dev.contextDebugger,
-    },
-    mcpServe: {
-      enabled: typeof mcpServe.enabled === 'boolean' ? mcpServe.enabled : DEFAULT_MCP_SERVE_SETTINGS.enabled,
-    },
     permissions: {
       allowedDirs: Array.isArray(permissions.allowedDirs)
         ? permissions.allowedDirs.map(String).map((d) => d.trim()).filter(Boolean)

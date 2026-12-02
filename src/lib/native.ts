@@ -14,7 +14,7 @@ import type {
   BaseFileStatResult, BaseFileWriteResult, BaseProcessCreateOpts, BaseProcessCreateResult, BaseProcessDeleteResult, BaseProcessGetResult,
   BaseProcessListResult, BaseProcessOutputResult, BaseProcessRunOpts, BaseProcessRunResult, BaseProcessStartResult, BaseProcessStatusResult,
   BaseProcessStopResult, BaseProcessWaitOpts, BaseProcessWaitResult, CloseAction, CloseBehavior, ExamCloseReason,
-  ExamOpenResult, ExportPdfPayload, ExportPdfResult, FlushItem, McpServeCall, McpServeReply, McpServeStatus,
+  ExamOpenResult, ExportPdfPayload, ExportPdfResult, FlushItem,
   NoticeSettings, PluginDataResult, PluginEntry, PluginListResult, PluginManifest, PluginCreateResult, PluginWriteTypesResult, PluginSourceResult, PluginWebViewCookiesResult, PluginEnvironmentResult, PluginScriptRunResult, PluginDeleteResult, PluginInstallResult, SaveBinaryPayload, SaveBinaryResult, SaveFilter,
   StorageEntry, StorageFail, StorageInfo, StorageOk, StorageRootResult, UpdateChannel, UpdateFail,
   UpdatePhase, UpdateState, VideoApiFetchResult, VideoStreamOpenResult, WebDomOpResult, WebFastTranslateResult, WebFetchResult, WebBinaryFetchResult, WebLogDetailResult,
@@ -40,7 +40,7 @@ import type {
 export type {
   SaveBinaryPayload, SaveBinaryResult,
   AttachReadResult, BaseProcessDeleteResult, CloseAction, CloseBehavior, ExamCloseReason,
-  ExamOpenResult, ExportPdfPayload, ExportPdfResult, FlushItem, McpServeCall, McpServeReply, McpServeStatus,
+  ExamOpenResult, ExportPdfPayload, ExportPdfResult, FlushItem,
   NoticeSettings, PluginDataResult, PluginEntry, PluginListResult, PluginManifest, SaveFilter,
   StorageEntry, StorageFail, StorageInfo, StorageOk, StorageRootResult, UpdateChannel, UpdateFail,
   UpdatePhase, UpdateState, VideoApiFetchResult, VideoStreamOpenResult, WebDomOpResult, WebFastTranslateResult, WebFetchResult, WebBinaryFetchResult, WebLogDetailResult,
@@ -138,22 +138,6 @@ export interface NativeBridge {
     watch(dirs: string[]): Promise<StorageOk | StorageFail>
     /** 订阅工作区变化（无参数）；返回取消订阅函数 */
     onChanged(cb: () => void): () => void
-  }
-
-  /**
-   * 对外 MCP 服务（应用本身当 MCP server）：主进程把外部 harness 经命名管道
-   * 送来的工具调用转发到这里执行（guest 会话见 src/agent/mcp/serveHost），回执经
-   * reply 原路送回。这是**对外提供**的一端，不是消费外部服务。
-   */
-  mcpServe: {
-    /** 订阅主进程转发来的工具调用；返回取消订阅函数 */
-    onCall(cb: (call: McpServeCall) => void): () => void
-    /** 把回执送回主进程（主进程按 requestId 配对给挂起的 tools/call） */
-    reply(reply: McpServeReply): void
-    /** 主进程侧的服务状态（监听/管道/端点文件/连接数/桥路径）；服务停着也回答 */
-    status(): Promise<McpServeStatus>
-    /** 开关：设置是渲染层的事实源，推给主进程启停管道；回推最新 status */
-    setEnabled(on: boolean): Promise<McpServeStatus>
   }
 
   /**
@@ -336,23 +320,6 @@ export interface NativeBridge {
     }): Promise<PreviewCropResult>
     /** 顺时针旋转整张手写答卷 */
     rotateSheet?(payload: { imagePath: string; degrees: number }): Promise<RotateImageResult>
-  }
-  /**
-   * 上下文轨迹窗口（第三个 BrowserWindow，`?contextTrace=1` 分支）的**主窗口那一侧**。
-   * 轨迹是纯只读的：把当前会话的原始数据整份推过去，轨迹窗口没有回发通道。
-   */
-  traceHost: {
-    /** 开轨迹窗口（payload = 当前会话数据）；已经开着就聚焦并换数据 */
-    open(payload: unknown): Promise<ExamOpenResult>
-    /** 把当前会话数据推给轨迹窗口（随数据变化持续推） */
-    push(payload: unknown): void
-    /** 订阅「轨迹窗口关掉了」；主窗口据此停止推送。返回取消订阅函数 */
-    onClosed(cb: () => void): () => void
-  }
-  /** 轨迹窗口那一侧：只收会话数据 */
-  traceGuest: {
-    /** 订阅主窗口推来的会话数据；返回取消订阅函数 */
-    onState(cb: (payload: unknown) => void): () => void
   }
   /**
    * 开发者控制台（独立 BrowserWindow，`?devConsole=1` 分支）：主窗口那侧 open，

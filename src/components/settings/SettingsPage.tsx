@@ -64,8 +64,6 @@ export function SettingsPage({
                 saveAgentSettings(next)
                 ctx.onToast(t('超级导师设置已保存'))
               }}
-              onOpenContextDebugger={() => ctx.debugWin.setOpen(true)}
-              onOpenContextTrace={ctx.openContextTrace}
               goals={ctx.store.goals}
               memory={ctx.store.memory ?? { personal: {} }}
               activeGoalId={ctx.activeGoalId}

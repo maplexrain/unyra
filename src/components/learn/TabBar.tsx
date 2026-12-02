@@ -110,6 +110,11 @@ interface Props {
   onNewTab?: () => void
   /** 全局 store：用于计算标签页之间的父级/子级/同概念关联 */
   store?: LearnStore
+  /**
+   * 左边缘贴齐（副栏顶部那条用，见 TabStrip 的同名说明）：
+   * 顶栏形态留 8px 纸色内边距，副栏形态贴边——否则页签圆角 + 那条内边距看起来像缺了一角。
+   */
+  flush?: boolean
 }
 
 export default function TabBar({
@@ -133,6 +138,7 @@ export default function TabBar({
   onNewTab,
   focused: _focused = false,
   store,
+  flush,
 }: Props) {
   const activeTab = useMemo(
     () => (activeId ? tabs.find((t) => t.id === activeId) ?? null : null),
@@ -286,6 +292,7 @@ export default function TabBar({
         pinnedStripRef={pinnedStripRef}
         registerStrip={registerStrip}
         tabMask={tabMask}
+        flush={flush}
         onBarMenu={(x, y) => setBarMenu({ x, y })}
         activeId={activeId}
         activeTab={activeTab}

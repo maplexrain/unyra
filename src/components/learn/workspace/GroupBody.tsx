@@ -53,9 +53,6 @@ import { AGENT_PANE_DEFAULT_PCT, setAgentPaneTab } from './agentPane'
 import { PaneStrip } from './PaneStrip'
 
 /**
-
-/**
-/**
  * 一格正文的完整渲染：页签栏（含收起补间）、页签类型分派、常驻正文/大纲/视频/网页层、
  * 查找条、悬浮组与拖页签落点高亮。
  *
@@ -299,6 +296,8 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
     activeId: split ? paneTabId : stripActiveId(strip, globalActiveTab?.id ?? null),
     onActivate: split ? setAgentPaneTab : activateTab,
     focused: isFocused,
+    // 副栏形态：栏左贴边（不然页签圆角 + 内边距看着像左上角缺了一块，见 TabStrip 的 flush）
+    flush: split,
   })
   /** 两颗应用页入口：与页签同款外观，但**钉在顶栏、排在页签栏前面**，不跟栏走 */
   const appEntriesNode = (

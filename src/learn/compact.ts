@@ -61,6 +61,16 @@ export function shouldCompact(activeCount: number, ratio: number, threshold: num
 }
 
 /**
+ * 自动压缩的阈值：上下文占用（input tokens ÷ 窗口）超过它就先压一轮。
+ *
+ * 固定 0.7，不做成设置项——没人会去调它，而调错的代价是长会话直接顶着窗口报错。
+ * 为什么不等到 0.9：一轮里模型要来回好几跳，每一跳的输入都比上一跳大（工具结果要回填），
+ * 压到只剩 10% 的余量时，最后那一跳很容易顶着窗口报错；而且**压缩本身**也要花一轮工作流。
+ * 留三成余量，够把这一轮跑完。
+ */
+export const AUTO_COMPACT_THRESHOLD = 0.7
+
+/**
  * api.compact 的入参校验与摘要成形。
  *
  * 摘要太短直接拒绝：模型偶尔会「我压好了」然后交一句空话——那种摘要一旦生效，
