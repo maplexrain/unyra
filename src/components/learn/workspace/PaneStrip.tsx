@@ -1,33 +1,27 @@
 /**
- * 智能体页里**副栏**的顶部：一条**水平页签条**（与顶栏那条同一个组件，见 groupTabBar）
- * + 右侧「收起副栏」+ 两列之间的拖宽条。
+ * 智能体页里**副栏**的顶部：**同一条页签栏搬下来的落点** + 右侧「收起副栏」+ 两列之间的拖宽条。
  *
- * 口径（用户 2026-12-02 纠正版）：
+ * 口径（用户 2026-12-02 三轮纠正后的最终版）：
+ * - 全应用**同时只有一条页签栏**：副栏开着时它整条搬到副栏顶部，顶栏中段空着；
+ *   关掉副栏再搬回去。所以这里不画自己的 <TabBar>，只把它接在 `children` 里落地——
+ *   条里那批页签、那两颗应用页（设置 / 智能体）跟着一起搬，不会出现「顶栏一份、副栏一份」；
  * - 条要**水平放在副栏顶部**，不是竖排左列（上一版做成左侧竖排列表被明确否掉）；
- * - 条里的页签点亮的是**副栏自己的激活**（agentPane.tabId），与全局激活分离；
- * - 条里没有设置与智能体两页（它们走顶栏两颗入口，见 stripAppPages）。
+ * - 条里点亮的是**副栏自己的激活**（agentPane.tabId），与全局激活分离；
+ * - 条里的文档页签照样过滤掉设置与智能体（它们只出现在栏首那两颗入口上）。
  */
 import { PanelRightClose } from 'lucide-react'
-import type { LearnTab } from '../../../learn/types'
+import type { ReactNode } from 'react'
 import { t } from '../../../i18n'
-import type { GroupBodyCtx } from './GroupBodyCtx'
-import { renderGroupTabBar } from './groupTabBar'
 import { closeAgentPane, setAgentPanePct } from './agentPane'
 
 export interface PaneStripArgs {
-  ctx: GroupBodyCtx
-  /** 要画在条上的页签（已过滤掉设置/智能体） */
-  tabs: LearnTab[]
-  /** 点亮哪一枚：副栏自己的激活 */
-  activeId: string | null
+  /** 那条页签栏（由 GroupBody 现算后交进来，与顶栏形态是同一个元素） */
+  children: ReactNode
   /** 副栏当前占比（拖宽条的起点） */
   pct: number
-  /** 点某一枚：只换副栏自己的激活，不动全局激活 */
-  onActivate: (id: string) => void
-  focused: boolean
 }
 
-export function PaneStrip({ ctx, tabs, activeId, pct, onActivate, focused }: PaneStripArgs) {
+export function PaneStrip({ children, pct }: PaneStripArgs) {
   return (
     <>
       <div
@@ -36,9 +30,9 @@ export function PaneStrip({ ctx, tabs, activeId, pct, onActivate, focused }: Pan
         // 左边界由 CSS 变量给（左列宽，见 workspace.css 的 [data-doc-split]）
         style={{ left: 'var(--moji-pane-left)' }}
       >
-        <div className="min-w-0 flex-1">
-          {renderGroupTabBar(ctx, { tabs, activeId, onActivate, focused })}
-        </div>
+        {/* 栏本体：与顶栏里那块 `.topbar-tabs` 同一种容器职责——给这条栏一个确定宽度，
+            页签多了就在条内横向滚动，不会压到右边的「收起副栏」 */}
+        <div className="flex min-w-0 flex-1 items-stretch overflow-hidden">{children}</div>
         <button
           type="button"
           onClick={() => closeAgentPane()}

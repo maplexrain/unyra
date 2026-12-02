@@ -35,7 +35,6 @@ import Logo from '../../Logo'
 import { RecentRow } from '../explorer/sections'
 import { DocTypeIcon, WebTabTypeIcon } from '../docTypes'
 import { PluginButton } from '../../plugins/PluginButton'
-import { TopbarPageEntries } from './TopbarPageEntries'
 import { t } from '../../../i18n'
 
 export function Topbar({
@@ -181,9 +180,8 @@ export function Topbar({
         className="topbar-tabs no-drag flex min-w-0 max-w-full flex-initial items-stretch self-stretch"
       />
 
-      {/* 页签条右侧两颗应用页入口（设置 / 智能体，见 TopbarPageEntries）：
-          这两页被分离出页签条之后落到这里，按下态仍读同一个全局激活 */}
-      <TopbarPageEntries />
+      {/* 页签栏中段之后不再挂应用页入口:设置 / 智能体已经做成「长得像页签的入口」,
+          排在那条栏的最前面(见 workspace/AppPageEntries),跟着同一条栏一起搬 */}
 
       {/* 右侧：更新 / 插件 / 工具 / 账号 / 窗口控制。保存状态、「新建目标」与「新页签」都不在顶栏——
           数据本就是实时保存的；新建目标与知识节点栏右上角那颗按钮是同一件事；

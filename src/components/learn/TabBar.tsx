@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+﻿import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { LearnStore, LearnTab, TabRef, WebTabMeta } from '../../learn/types'
 import { isBlankTab, isTabPinned, orderSystemPinnedTabs, tabNodeId, type TabCloseMode } from '../../learn/tabs'
@@ -108,6 +108,14 @@ interface Props {
    * 不给这条就不画那颗按钮（比如某些只读场景）。
    */
   onNewTab?: () => void
+  /**
+   * 排在页签最前面的那一段（画在栏的最左端、固定页签之前）。
+   *
+   * 目前只有一处用：设置 / 智能体这两页被分离出页签列表之后，仍要**长在页签栏里**
+   * 且排在最前面（见 workspace/AppPageEntries）。放进同一个 flex 行里而不是栏外，
+   * 是为了让它们与真页签同高、同基线、同一套按下底色，一眼看不出「是两套东西」。
+   */
+  leading?: ReactNode
   /** 全局 store：用于计算标签页之间的父级/子级/同概念关联 */
   store?: LearnStore
 }
@@ -131,6 +139,7 @@ export default function TabBar({
   onTogglePin,
   onOpenWebTab,
   onNewTab,
+  leading,
   focused: _focused = false,
   store,
 }: Props) {
@@ -277,6 +286,7 @@ export default function TabBar({
       <span ref={gliderRef} aria-hidden="true" className="moji-tab-glider" />
       {/* 固定页签区 + 轻质分隔线 + 横向滚动的页签条（见 tabbar/TabStrip） */}
       <TabStrip
+        leading={leading}
         pinnedPresence={pinnedPresence}
         normalPresence={normalPresence}
         tabs={tabs}

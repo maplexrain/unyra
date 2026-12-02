@@ -43,11 +43,12 @@ import { FileTabLayer } from './FileTabLayer'
 import { EditorTabLayer } from './EditorTabLayer'
 import { paneInfo, examCopyOf, conceptKeysOf, hasDocFloat as hasDocFloatOf } from './panes'
 import { createVideoTabBridge } from './videoTabBridge'
-import { returnToAgentPage } from './agentSlotTabs'
+import { returnToAgentPage, openAgentSettingsTab } from './agentSlotTabs'
 import { memoryDocKey } from '../../../lib/memoryMode'
 
 import type { GroupBodyCtx } from './GroupBodyCtx'
 import { renderGroupTabBar, stripActiveId, stripAppPages } from './groupTabBar'
+import type { AppPageKind } from './AppPageEntries'
 import { AGENT_PANE_DEFAULT_PCT, setAgentPaneTab } from './agentPane'
 import { PaneStrip } from './PaneStrip'
 
@@ -275,15 +276,33 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
   const paneLeftPct = 100 - (paneState?.pct ?? AGENT_PANE_DEFAULT_PCT)
   const paneVars = split ? ({ '--moji-pane-left': `${paneLeftPct}%` } as CSSProperties) : undefined
   /*
-   * 顶栏那条页签条：**哪一形态都在**（副栏形态下要能切到别的页签，切了就自动关副栏）。
-   * 点亮的是**全局激活**（globalActiveTab）；副栏形态下全局激活停在聊天页，而聊天页已不在
-   * 条里，于是栏上一枚都不亮（stripActiveId 给 null）——那条高亮归副栏自己那条管。
+   * **全应用只有这一条页签栏**（用户 2026-12-02）：顶栏形态把它 portal 到顶栏中段，
+   * 副栏形态整条搬进副栏顶部（见下面 PaneStrip），不存在两条同时画着。
+   *
+   * 点亮哪一枚、点某枚时改哪一份激活，两种形态不同：
+   * - 顶栏形态：点亮全局激活；点某枚 = 全局激活（栏首两颗应用页按同一份激活点亮）。
+   * - 副栏形态：点亮副栏自己的激活；点某枚只换右列正文，全局激活仍停在聊天页
+   *   （栏首那两颗应用页此刻**不参与点亮**——激活态在这里分家）。
    */
+  const appActiveKind: AppPageKind | null =
+    globalActiveTab?.ref.kind === 'settings'
+      ? 'settings'
+      : globalActiveTab?.ref.kind === 'agentTeam'
+        ? 'agentTeam'
+        : null
   const tabBarTarget = isFocused ? topTabsSlot : null
-  const topBarNode = renderGroupTabBar(ctx, {
+  const tabBarNode = renderGroupTabBar(ctx, {
     tabs: strip,
-    activeId: stripActiveId(strip, globalActiveTab?.id ?? null),
-    onActivate: activateTab,
+    activeId: split ? paneTabId : stripActiveId(strip, globalActiveTab?.id ?? null),
+    onActivate: split ? setAgentPaneTab : activateTab,
+    appActive: split ? null : appActiveKind,
+    // 设置是全局页：开了就该把副栏顶掉（切走即关），所以走原样的 openTab 即可
+    onOpenSettings: () => openAgentSettingsTab(openTab),
+    onOpenAgentTeam: () => {
+      const agentTab = group?.tabs.find((t) => t.ref.kind === 'agentTeam')
+      if (agentTab) activateTab(agentTab.id)
+      else openTab({ kind: 'agentTeam' })
+    },
     focused: isFocused,
   })
 
@@ -307,16 +326,18 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
       className="flex min-h-0 min-w-0 flex-1 flex-col bg-paper"
     >
       {/*
-        页签栏：焦点格 portal 到顶栏中段（见 tabBarTarget）；其余格仍画在格内。
-        用户切到哪一格，外面那一条就换成哪一格。**副栏形态下照样在**——「切到别的
-        页签副栏就关」这件事得有条栏可切；副栏自己那条在右列顶部（见下面）。
+        页签栏的落点（**全应用只有这一条**，见 tabBarNode）：
+        - 焦点格：portal 到顶栏中段（见 tabBarTarget）；
+        - 其余格：画在格内自己头上（分屏时每格一条，但同屏仍只有自己那一条）；
+        - 副栏形态：整条搬进副栏顶部（见下面 PaneStrip），这里什么都不画，
+          顶栏中段就空着——不出现「顶栏一条、副栏一条」。
       */}
-      {tabBarTarget ? (
-        createPortal(topBarNode, tabBarTarget)
-      ) : split ? null : (
+      {split ? null : tabBarTarget ? (
+        createPortal(tabBarNode, tabBarTarget)
+      ) : (
         <div className="grid shrink-0 grid-cols-[minmax(0,1fr)] grid-rows-[1fr]">
           <div className="min-h-0">
-            <div>{topBarNode}</div>
+            <div>{tabBarNode}</div>
           </div>
         </div>
       )}
@@ -833,14 +854,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
           条里点亮的是副栏自己的激活（agentPane.tabId），与全局激活分离。
         */}
         {split ? (
-          <PaneStrip
-            ctx={ctx}
-            tabs={strip}
-            activeId={paneTabId}
-            pct={paneState?.pct ?? AGENT_PANE_DEFAULT_PCT}
-            onActivate={setAgentPaneTab}
-            focused={isFocused}
-          />
+          <PaneStrip pct={paneState?.pct ?? AGENT_PANE_DEFAULT_PCT}>{tabBarNode}</PaneStrip>
         ) : null}
 
         {!isWeb() && gWebTabs.length > 0 && (
