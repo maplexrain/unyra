@@ -7,7 +7,7 @@
  */
 
 import { BookOpen, Pin, Plus, X } from 'lucide-react'
-import type { RefObject } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import type { TabPresence } from '../../../lib/tabPresence'
 import type { ChipPayload } from '../../../lib/docChip'
 import { CHIP_MIME, parseChipJson } from '../../../lib/chipSyntax'
@@ -281,6 +281,7 @@ export function TabItem({
 }
 
 export function TabStrip({
+  leading,
   pinnedPresence,
   normalPresence,
   tabs,
@@ -310,6 +311,8 @@ export function TabStrip({
   onTabMove,
   onEndDrag,
 }: {
+  /** 排在所有页签之前的一段（设置 / 智能体两页，见 workspace/AppPageEntries） */
+  leading?: ReactNode
   pinnedPresence: TabPresence<LearnTab>[]
   normalPresence: TabPresence<LearnTab>[]
   tabs: LearnTab[]
@@ -372,6 +375,9 @@ export function TabStrip({
 
   return (
     <>
+      {/* 最前面那一段（设置 / 智能体）：它们不是页签，但按页签的样子排在栏首 */}
+      {leading}
+
       {/* 固定页签区域：常驻在最左侧，脱离水平滚动条 */}
       {pinnedPresence.length > 0 && (
         <div
