@@ -273,8 +273,14 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
        * 关掉的那一份」正是这条口径差出来的。
        */
       const owners = reconcileOwners(s.docArea.tabOwners, beforeTabs, goalOfNode, s.activeGoalId)
+      /*
+       * 落点还要排除**结构页（outline）**：它已经不再画在页签栏上（见 settle 的说明），
+       * 落到它上面等于落到一枚「看不见的页签」，而 settle 兜底修 active 时会挑「组里第一枚
+       * agentTeam」——那一枚可能是**别目标**的，眼前当场换成别人的会话（用户 2026-12-02
+       * 二次报障的一部分）。看不见的东西不该成为落点。
+       */
       const preferVisible = (tab: LearnTab): boolean =>
-        isTabVisibleForGoal(owners, tab.id, s.activeGoalId)
+        tab.ref.kind !== 'outline' && isTabVisibleForGoal(owners, tab.id, s.activeGoalId)
       const docArea0 = closeIn(s.docArea, group, id, mode, closingIds, preferVisible)
       /*
        * 组锚关闭（见 groups/tabs 的 unloadAnchoredGroups）：这一批里被关掉的若是
