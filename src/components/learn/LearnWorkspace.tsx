@@ -155,7 +155,7 @@ import { DeleteConfirms } from './workspace/DeleteConfirms'
 import type { ExamActions, NodeDocActions } from './explorer/types'
 import type { AgentSlotDeps } from './workspace/AgentSlot'
 import { useHostWiring } from './workspace/useHostWiring'
-import { renderGroupBody } from './workspace/GroupBody'
+import { GroupBodyHost } from './workspace/GroupBody'
 import { useTabOpening } from './workspace/useTabOpening'
 import { useStructOverlay } from './workspace/useStructOverlay'
 import { useChipOpening } from './workspace/useChipOpening'
@@ -1567,7 +1567,7 @@ export default function LearnWorkspace({
         </div>
 
         {/* 主工作区：分屏已下线，单格页签区 */}
-        {renderGroupBody({ groupId: docs.focus, ...groupSharedCtx })}
+        <GroupBodyHost ctx={{ groupId: docs.focus, ...groupSharedCtx }} />
       </div>
 
       {/*

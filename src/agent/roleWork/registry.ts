@@ -7,7 +7,16 @@
  *   消息/状态/轮次保留），旧的委托会话（dv:）在会话层过滤，不进 works。
  */
 import type { AgentProfileId } from '../agentProfile'
-import type { ChannelAsk, ChannelMessage, ChannelPeer, Conversation, ConversationMessage, WorkSession, WorkStatus } from '../types'
+import type {
+  ChannelAsk,
+  ChannelLink,
+  ChannelMessage,
+  ChannelPeer,
+  Conversation,
+  ConversationMessage,
+  WorkSession,
+  WorkStatus,
+} from '../types'
 import { normalizeAskForm } from '../sandbox/askForm'
 import { normalizeDelivery } from '../delivery'
 import { normalizeWorkTask } from '../work/task'
@@ -33,6 +42,21 @@ interface LegacySubBucket {
 const STATUSES: readonly WorkStatus[] = ['idle', 'running', 'interrupted', 'stopped', 'error']
 const CHANNEL_CAP = 200
 const ASK_STATUSES = ['pending', 'answered', 'cancelled', 'expired'] as const
+const CHANNEL_KINDS: readonly ChannelLink['channel'][] = ['user', 'agent', 'group', 'work']
+
+/** 通道强关联的落盘形状；通道名不认识就当没有（老数据一律按「哪都能显示」） */
+export function normalizeChannelLink(raw: unknown): ChannelLink | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const l = raw as Partial<ChannelLink>
+  if (!CHANNEL_KINDS.includes(l.channel as ChannelLink['channel'])) return undefined
+  return {
+    channel: l.channel as ChannelLink['channel'],
+    ...(typeof l.goalId === 'string' && l.goalId ? { goalId: l.goalId } : {}),
+    ...(typeof l.threadId === 'string' && l.threadId ? { threadId: l.threadId } : {}),
+    ...(typeof l.threadRootId === 'string' && l.threadRootId ? { threadRootId: l.threadRootId } : {}),
+    since: typeof l.since === 'number' && Number.isFinite(l.since) ? l.since : Date.now(),
+  }
+}
 
 /**
  * ask 气泡的落盘形状校验：表单本身要能过 normalizeAskForm，否则只留正文。
@@ -132,6 +156,7 @@ export function normalizeWork(raw: unknown, roleId: AgentProfileId, conversation
   const status = STATUSES.includes(w.status as WorkStatus) ? (w.status as WorkStatus) : 'idle'
   const delivery = normalizeDelivery(w.delivery)
   const task = normalizeWorkTask(w.task)
+  const link = normalizeChannelLink(w.link)
   return {
     id: w.id,
     name,
@@ -148,6 +173,7 @@ export function normalizeWork(raw: unknown, roleId: AgentProfileId, conversation
     ...(w.lastDelivery ? { lastDelivery: w.lastDelivery } : {}),
     ...(delivery ? { delivery } : {}),
     ...(w.lastIssue ? { lastIssue: w.lastIssue } : {}),
+    ...(link ? { link } : {}),
     execTrace: Array.isArray(w.execTrace)
       ? w.execTrace.filter((t) => t && typeof t.title === 'string' && typeof t.at === 'number').slice(-30)
       : [],

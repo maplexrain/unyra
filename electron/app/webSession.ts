@@ -26,6 +26,7 @@ import { startCapture } from './webSession/sessionCdp'
 import { registerSnapshotIpc, snapshotRefs } from './webSession/sessionSnapshot'
 import { registerLogIpc } from './webSession/sessionLogs'
 import { attachGuestEventHandlers, registerGuestInputIpc } from './webSession/sessionEvents'
+import { registerCaptureIpc } from './webSession/sessionCapture'
 
 // 既有导出面保持不变：WEB_PARTITION 装配时本文件也要用；翻译两个导出只转发。
 export { WEB_PARTITION }
@@ -61,6 +62,7 @@ export function setupWebBrowser(): void {
   registerSnapshotIpc()
   registerGuestInputIpc()
   registerLogIpc()
+  registerCaptureIpc()
 
   applyBrowserProfile(ses)
 

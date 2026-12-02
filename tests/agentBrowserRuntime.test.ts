@@ -122,4 +122,50 @@ describe('AgentBrowserRuntime', () => {
     runtime.setActive(second.sessionId)
     expect(runtime.activeFor(OWNER)).toMatchObject({ sessionId: second.sessionId, active: true })
   })
+
+  /*
+   * 后台截图：会话没被「网页」页摆上屏幕时，灰掉的 webview 不产帧，capturePage 只回空图。
+   * 这里盯两条：后台走主进程 CDP 那一路、前台仍走元素自己的 capturePage。
+   */
+  it('后台会话（未展示）截图改走主进程抓图，不依赖 webview 产帧', async () => {
+    const runtime = new AgentBrowserRuntime()
+    const { sessionId, wv, capturePage } = await openWithFake(runtime, OWNER, 'https://example.com/a')
+    const hostCapture = vi.fn(async () => ({
+      ok: true as const,
+      dataUrl: 'data:image/png;base64,BBBB',
+      width: 640,
+      height: 480,
+    }))
+    const prevWindow = (globalThis as { window?: unknown }).window
+    ;(globalThis as { window?: unknown }).window = { unyraNative: { web: { capture: hostCapture } } }
+    try {
+      const shot = await runtime.capturePage(sessionId, { x: 4, y: 8, width: 200, height: 120 })
+      expect(hostCapture).toHaveBeenCalledWith(71, { x: 4, y: 8, width: 200, height: 120 })
+      expect(capturePage).not.toHaveBeenCalled()
+      expect(shot.toDataURL()).toBe('data:image/png;base64,BBBB')
+      expect(shot.getSize?.()).toEqual({ width: 640, height: 480 })
+    } finally {
+      ;(globalThis as { window?: unknown }).window = prevWindow
+    }
+    expect(wv.getWebContentsId?.()).toBe(71)
+  })
+
+  it('前台可见的会话仍走 webview.capturePage，不必绕主进程', async () => {
+    const runtime = new AgentBrowserRuntime()
+    const { sessionId, capturePage } = await openWithFake(runtime, OWNER, 'https://example.com/a')
+    runtime.showSession(sessionId)
+    runtime.setViewport(sessionId, { x: 10, y: 20, width: 640, height: 480 }, true)
+    const hostCapture = vi.fn(async () => ({ ok: true as const, dataUrl: 'data:,', width: 1, height: 1 }))
+    const prevWindow = (globalThis as { window?: unknown }).window
+    ;(globalThis as { window?: unknown }).window = { unyraNative: { web: { capture: hostCapture } } }
+    try {
+      const shot = await runtime.capturePage(sessionId)
+      expect(capturePage).toHaveBeenCalledTimes(1)
+      expect(hostCapture).not.toHaveBeenCalled()
+      expect(shot.toDataURL()).toBe('data:image/png;base64,AAAA')
+    } finally {
+      ;(globalThis as { window?: unknown }).window = prevWindow
+    }
+  })
+
 })

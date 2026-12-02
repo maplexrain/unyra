@@ -30,6 +30,8 @@ export type {
   TranslationEngine,
   WebTranslatePayload,
   WebFastTranslateResult,
+  WebCaptureRect,
+  WebCaptureResult,
 } from './ipc/browser'
 
 /* ---------- 页签日志与直发请求（browser.logs / logDetail / fetch / record，见 shared/webLogs） ---------- */

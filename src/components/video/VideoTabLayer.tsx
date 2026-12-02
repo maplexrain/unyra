@@ -81,6 +81,7 @@ export default function VideoTabLayer({
         return (
           <div
             key={tab.id}
+            data-doc-right=""
             className={active ? 'absolute inset-0 z-10 flex min-h-0 flex-col' : 'absolute inset-0 -z-10 hidden'}
             aria-hidden={!active}
           >

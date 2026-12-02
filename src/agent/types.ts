@@ -123,6 +123,24 @@ export interface ChannelStamp {
   delivery?: DeliveryRecord
 }
 
+/**
+ * 通道强关联：这一轮 agent loop 是从哪条通道启动的（「从哪启动就关联哪」）。
+ *
+ * 生命周期：本轮 loop 开始时写入，**一直有效到下一轮 loop 开始**（下一轮按新的
+ * 来源覆盖它）。它不是会话的永久属性，只决定「程序自动发的通道消息该落在哪」
+ * 与「work 状态面板该显示在哪条通道」。
+ */
+export interface ChannelLink {
+  channel: ChannelKind
+  /** 群聊按目标分频道；私聊 / agent / work 可省略 */
+  goalId?: string
+  /** 群聊评论串索引（`group:<goalId>><主楼 id>`）；缺省 = 落在整群的一级列表 */
+  threadId?: string
+  threadRootId?: string
+  /** 关联建立时刻（本轮 loop 开始） */
+  since: number
+}
+
 /** 通道消息里的额外数据：正文之外的日志 / 原始结果 / 长文本，界面折叠展示，避免刷屏。 */
 export interface ChannelExtra {
   /** 折叠条的标题，例如「调研原始结果」「工具输出」 */
@@ -629,6 +647,11 @@ export interface WorkSession {
   delivery?: DeliveryRecord
   lastIssue?: string
   execTrace: WorkExecuteTrace[]
+  /**
+   * 创建这个 work 的那一轮 loop 的通道强关联（快照）。
+   * 消息列表里的 work 状态面板据此只出现在同一条通道；缺省（老数据）不限制。
+   */
+  link?: ChannelLink
 }
 
 /** 一段 role 对话的 work 桶 */

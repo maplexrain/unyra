@@ -12,7 +12,7 @@
  */
 import { countTokens, type ReasoningEffort, type StreamFn } from '../../ai/types'
 import type { ResolvedProvider } from '../../ai/client'
-import type { AgentEvent, AgentPart, ChannelExtra, ConversationMessage, MessageUsage, WorkSession, WorkStatus } from '../types'
+import type { AgentEvent, AgentPart, ChannelExtra, ChannelLink, ConversationMessage, MessageUsage, WorkSession, WorkStatus } from '../types'
 import type { AgentProfileId } from '../agentProfile'
 import { createExecuteTools } from '../sandbox/execute'
 import type { AskFormPayload } from '../tools'
@@ -74,6 +74,8 @@ export interface WorkManagerDeps {
   deliverToRole: (work: WorkSession, text: string, meta: { quoteMessageId?: string; auto?: boolean; extra?: ChannelExtra; delivery?: DeliveryRecord }) => void
   /** 按该 role 的注册表解析工作流；不注入时带 workflow 的 send 失败 */
   resolveWorkflow?: (id: string) => WorkflowDefinition | null
+  /** 当前会话的通道强关联（本 work 创建时拷一份快照，决定面板出现在哪条通道） */
+  link?: () => ChannelLink | undefined
   onEvent?: (workId: string, runId: string, e: AgentEvent) => void
   onRunEnd?: (workId: string, runId: string) => void
   stream?: StreamFn
@@ -473,6 +475,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       return { ok: false, error: '已经有一个叫「' + name + '」的 work；换一个名字。' }
     }
     const now = Date.now()
+    const link = deps.link?.()
     const work: WorkSession = {
       id: crypto.randomUUID(),
       name,
@@ -486,6 +489,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       systemPrompt: deps.buildSystem(deps.roleId, turn?.apiAdditions),
       messages: [],
       execTrace: [],
+      ...(link ? { link } : {}),
     }
     save(work)
     return { ok: true, id: work.id, name: work.name }

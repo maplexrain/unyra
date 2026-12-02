@@ -241,7 +241,7 @@ export default function DocFloat({
   }
 
   return (
-    <div className="no-print absolute left-3 top-2.5 z-20">
+    <div data-doc-float="" className="no-print absolute left-3 top-2.5 z-20">
       <div className="flex flex-col items-center gap-1">
         {/*
           1. 阅读模式 / 编辑模式切换按钮：

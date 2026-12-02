@@ -7,6 +7,7 @@ import type { AgentBrowserSnapshot } from './types'
 
 export { AgentBrowserRuntime, agentBrowserRuntime } from './runtime'
 export type { AgentBrowserWebview } from './runtime'
+export { BROWSER_PAGE_SIZE } from './types'
 export type * from './types'
 
 export function useAgentBrowserSnapshot(

@@ -396,6 +396,8 @@ export function createWebNativeBridge(): NativeBridge {
       fetch: (url: string) => apiFetch('/api/web/fetch', { method: 'POST', body: JSON.stringify({ url }) }),
       // Web 模式没有主进程的二进制图片通道；see(url) 在这一模式下会拿到这句明确回执
       fetchBinary: async () => ({ ok: false as const, error: 'Web 模式暂不支持抓取网络二进制（图片/PDF），可改用 base64 传入' }),
+      // 后台抓图靠主进程的 CDP 截图（Electron 专属），Web 模式给一句可读的兜底
+      capture: async () => ({ ok: false as const, error: 'Web 模式不支持后台抓图' }),
     },
 
     // 视频学习（实验）在 Web 模式不可用：媒体中转协议只存在于桌面端主进程里

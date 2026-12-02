@@ -169,6 +169,7 @@ export default function WebTabLayer({
 
   return (
     <div
+      data-doc-right=""
       className="flex flex-col bg-card"
       style={{
         position: 'absolute',

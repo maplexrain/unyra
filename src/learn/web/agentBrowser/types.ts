@@ -67,6 +67,14 @@ export interface AgentBrowserViewport {
   visible: boolean
 }
 
+/**
+ * 智能体浏览器的「正常尺寸」：guest 没被「网页」页展示时也按这个尺寸排版。
+ * 口径统一放在这里，是因为它同时决定两件事——
+ * - 后台页面按桌面宽度布局（不是窄条），agent 抓到的页面结构与用户看到的一致；
+ * - 消息气泡里的帧流按这个视口抓帧、点击坐标也按它换算。
+ */
+export const BROWSER_PAGE_SIZE = { width: 1180, height: 740 } as const
+
 export interface AgentBrowserSnapshot {
   sessions: AgentBrowserSessionInfo[]
   /** 当前在「网页」页里展示的会话；空表示页面未打开 */

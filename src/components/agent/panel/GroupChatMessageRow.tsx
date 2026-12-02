@@ -105,7 +105,9 @@ export function GroupChatMessageRow({
   const hasMedia = Boolean(
     m.attachments?.images?.length || (m.attachments?.files ?? []).some((f) => isVideoFile(f)),
   )
-  const bubbleVisible = Boolean(m.text.trim() || hasMedia || m.delivery || commentEntry || m.quoteMessageId)
+  const bubbleVisible = Boolean(
+    m.text.trim() || hasMedia || m.delivery || commentEntry || m.quoteMessageId,
+  )
   const ccNames = Array.from(
     new Set([
       ...(m.cc?.map((p) => agents.find((a) => a.id === p.id)?.name || p.name) ?? []),

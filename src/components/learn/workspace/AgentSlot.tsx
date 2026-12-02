@@ -23,10 +23,9 @@ import { useExternalAgentRoster } from './useExternalAgentRoster'
 import { useAgentRosterDisplay } from './agentRosterDisplay'
 import { goalConvByGoal, goalFocusByGoal } from './goalFocus'
 import { AgentRosterSidebar } from '../agent-team/AgentRosterSidebar'
-import { ChatSplitPane } from '../../agent/panel/ChatSplitPane'
-import { ChatSideContent } from './ChatSideContent'
-import { chatSideChannelKey, chatSideTargetKey } from '../../agent/panel/chatSidePane'
-import { useChatSidePaneTargets } from './useChatSidePaneTargets'
+import { ChatSideOpenersContext, type ChatSideOpeners } from '../../agent/panel/chatSideContext'
+import { openChipRef } from '../../../lib/docChip'
+import { openAgentPane } from './agentPane'
 import {
   defaultAgentNameOf,
   type AgentVoice,
@@ -36,6 +35,7 @@ import {
   roleOfConversation,
 } from '../../../learn/roleWork/roles'
 import { inboundEnvelope, peerOf, userPeer } from '../../../learn/roleWork/channels'
+import { linkMatchesChannel } from '../../../learn/roleWork/binding'
 import { GroupChatPanel } from '../../agent/panel/GroupChatPanel'
 import {
   chatReadMark,
@@ -130,8 +130,6 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
    * （工作流 / 委托落的），空白态自动让位给正常派生，不需要 effect 清理。
    */
   const [emptyVoiceMode, setEmptyVoiceMode] = useState<AgentTeamMode | null>(null)
-  /** 名册头像点了设置：先把对话切到这位 agent，等切换落地后再开副栏 */
-  const [pendingAgentSettings, setPendingAgentSettings] = useState<AgentTeamMode | null>(null)
   /**
    * 群聊页：名册里固定多出来的一张卡；它不是某个 role 的会话，只读群通道流水。
    * 默认选中群聊（从 work 页签直接挂载时例外），页面打开后外部切换激活页签会自动退出，
@@ -235,21 +233,20 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
     emptyVoiceActive ??
     (activeAgentTab ? activeVoice : 'tutor')
 
-  /** 副栏跟随当前聊天通道：群聊按目标、自由聊天按会话、role 私聊按会话 id。 */
-  const sideChannelKey = chatSideChannelKey({
-    groupOpen,
-    goalId: tutorGoalId,
-    mode,
-    conversationId: activeTutorConvId,
-  })
-  const {
-    target: activeSideTarget,
-    closing: sideClosing,
-    openers: sideOpeners,
-    openSettings: openAgentSettings,
-    close: closeSide,
-    clearAgentSettings: clearAgentSettingsTargets,
-  } = useChatSidePaneTargets(sideChannelKey)
+  /**
+   * 交付项的打开入口（见 chatSideContext）：点交付卡片就是**把它开成一枚正常页签**
+   * 并顺手把副栏拉开——副栏不是另一个容器，只是文档区此刻的排布（见 workspace/agentPane）：
+   * 左列继续聊天，右列是「竖排页签列表 + 这枚页签的正文」。
+   */
+  const sideOpeners = useMemo<ChatSideOpeners>(
+    () => ({
+      openDelivery: (payload) => {
+        openChipRef(payload)
+        openAgentPane()
+      },
+    }),
+    [],
+  )
 
   const workViewMeta = useMemo(() => {
     if (activeAgentTab?.kind !== 'work') return null
@@ -363,19 +360,13 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
     setEmptyTutorMode(true)
   }
 
-  /** 名册头像即设置入口：先切到这位 agent 的对话页，副栏在切换后的通道上再开。 */
-  const openAgentSettingsFor = (agentId: AgentTeamMode) => {
-    handleSelectMode(agentId)
-    setPendingAgentSettings(agentId)
+  /**
+   * 名册头像上那颗齿轮：打开**设置页签**（落在智能体分页），与「常规设置」同一枚页签。
+   * 设置不再是副栏里的内容——它就是一页页签（用户口径 2026-12-02）。
+   */
+  const openAgentSettingsFor = (_agentId: AgentTeamMode) => {
+    openAgentSettingsTab(openTab)
   }
-
-  useEffect(() => {
-    if (!pendingAgentSettings) return
-    // 有目标时先等对话页真正切到这位 agent，避免副栏落进上一个通道、切页后又被丢掉
-    if (tutorGoalId && mode !== pendingAgentSettings) return
-    openAgentSettings(pendingAgentSettings)
-    setPendingAgentSettings(null)
-  }, [pendingAgentSettings, mode, tutorGoalId, openAgentSettings])
 
   /** 聊天气泡里的 work 状态块 → 对应 role 的 mind 列表（只由活动 AgentSlot 接住）。 */
   useOpenWorkMindTarget(tabActive, (target) => {
@@ -411,9 +402,14 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
     for (const [voice, list] of Object.entries(bucket)) {
       const conv = (list ?? []).find((c) => (c.works?.sessions?.length ?? 0) > 0)
       if (!conv) continue
+      // 群聊面板只显示从**本群**启动的 work（从私聊或别的群起的任务不出现在这里）
+      const sessions = (conv.works?.sessions ?? []).filter((w) =>
+        linkMatchesChannel(w.link, { channel: 'group', goalId: tutorGoalId }),
+      )
+      if (!sessions.length) continue
       out.set(voice, {
         source: {
-          sessions: conv.works?.sessions ?? [],
+          sessions,
           live: workRunsAll
             .filter((r) => r.conversationId === conv.id)
             .map(({ workId, runId, ts, parts }) => ({ workId, runId, ts, parts })),
@@ -462,6 +458,11 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
         ? { goalId, nodeId: nodeId || null, conversationId: convId, voice: roleOfConversation(conv) as AgentVoice }
         : null
     const works = conv?.works?.sessions ?? []
+    /**
+     * 消息列表里的 work 状态面板只长在**强关联通道**上：私聊页只认从私聊启动的 work。
+     * 老数据没有 link，按「哪都能显示」处理（见 linkMatchesChannel），不至于升级后集体消失。
+     */
+    const dockWorks = works.filter((w) => linkMatchesChannel(w.link, { channel: 'user' }))
     const work = isWork ? (works.find((x) => x.id === tab.workId) ?? null) : null
     const stream = convId ? agent.streams[convId] : undefined
     // 面板的会话列表只列本 role 的（导师对话与 specialists 的工作会话互不串台）
@@ -562,7 +563,7 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
       tps: (convId ? agent.tpsByConv[convId] : null) ?? null,
       liveUsage: (convId ? agent.liveUsageByConv[convId] : null) ?? null,
       work: {
-        sessions: works,
+        sessions: dockWorks,
         running: workRunsAll.some((r) => r.conversationId === convId),
         live: workRunsAll
           .filter((r) => r.conversationId === convId)
@@ -655,7 +656,6 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
         }}
         onOpenSettings={openAgentSettingsFor}
         onDeletedAgent={(id) => {
-          clearAgentSettingsTargets(id)
           if (mode === id) handleSelectMode('tutor')
         }}
         onOpenGlobalSettings={() => openAgentSettingsTab(openTab)}
@@ -671,28 +671,15 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
         onOpenGroup={handleOpenGroup}
       />
 
-      {/* 中间对话主工作区：聊天在左，副栏在右；副栏不挂页签、不做缓存 */}
-      <div className="flex min-w-0 flex-1 overflow-hidden bg-paper-deep/40">
-        <ChatSplitPane
-          openers={sideOpeners}
-          closing={sideClosing}
-          side={
-            activeSideTarget ? (
-              <ChatSideContent
-                key={chatSideTargetKey(activeSideTarget)}
-                target={activeSideTarget}
-                store={store}
-                getLatest={getLatest}
-                set={set}
-                agentSettings={agentSettings}
-                tutorGoalId={tutorGoalId}
-                openTab={openTab}
-                onToast={onToast}
-                onClose={closeSide}
-              />
-            ) : null
-          }
-        >
+      {/*
+        中间对话主工作区：**副栏不在这里**。
+        副栏是文档区的第二种排布（左列聊天、右列竖排页签 + 正文），由文档区那一层
+        自己分两列（见 workspace/agentPane 与 GroupBody 的 data-doc-split）——
+        聊天就是左列本身，所以这一段不再需要 aside 与拖动分隔条。
+        这个 Provider 只负责把「点交付项 = 开一枚正常页签并拉开副栏」交给消息里的交付卡片。
+      */}
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-paper-deep/40">
+        <ChatSideOpenersContext.Provider value={sideOpeners}>
         {workViewMeta && mode === 'tutor' && !groupOpen && (
           <div className="flex shrink-0 items-center gap-2 border-b border-line/70 bg-card/70 px-3.5 py-1.5 text-[12px]">
             <button
@@ -869,7 +856,7 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
             )
           })}
         </div>
-        </ChatSplitPane>
+        </ChatSideOpenersContext.Provider>
       </div>
     </div>
   )

@@ -14,10 +14,11 @@ import type {
   LearnTab,
   NoteFile,
   SuperDocFile,
+  TabRef,
 } from '../../../learn/types'
 import { docOf, emptyDocs } from '../../../learn/types'
 import { draftOf } from '../../../learn/drafts'
-import { isPreviewable, tabNodeId, tabTitle, viewOf } from '../../../learn/tabs'
+import { isPdfFile, isPreviewable, tabNodeId, tabTitle, viewOf } from '../../../learn/tabs'
 import { groupOf, type DocGroup, type DocWorkspace } from '../../../learn/groups'
 import { nodeById } from '../../../learn/v4/view'
 import type { Exam, ExamAttempt } from '../../../learn/exam'
@@ -195,6 +196,54 @@ export function paneInfo(
  * 试卷副本页签指向的那一份：卷子 + 那一次考试（见 ExamCopyView）。
  * 卷子被删了就是一对 null——页签留着，正文里说一句它已经不在了。
  */
+/**
+ * 这一格要不要画左侧工具条（DocFloat），以及正文盒要不要为它让出 50px 的列。
+ *
+ * 判据集中在这里，是为了让「画不画工具条」与「让不让位」永远同源——两处各写一遍，
+ * 迟早出现一条无主的空列或者工具条压着正文。作者写死的那几种页不画：
+ * 媒体视图上没有一颗按钮是有意义的；系统页（设置/用量/日程/用户/终端…）自成体系；
+ * 不可预览的文件（PDF 等）严格只读；互动课堂与视频是沉浸式画布。
+ */
+export function hasDocFloat(dg: DocPaneInfo): boolean {
+  const tab = dg.tab
+  if (!tab || dg.view === 'media') return false
+  const ref = tab.ref
+  // PDF 浏览页不画：严格只读（本地文件与工作区文件两条路都可能落到 PDF）
+  if (ref.kind === 'local' && isPdfFile(ref.path)) return false
+  if (ref.kind === 'ws' && isPdfFile(ref.seg)) return false
+  return !NO_FLOAT_KINDS.has(ref.kind)
+}
+
+/** 不画左侧工具条的页签种类（理由见 hasDocFloat） */
+const NO_FLOAT_KINDS: ReadonlySet<TabRef['kind']> = new Set<TabRef['kind']>([
+  'web',
+  'settings',
+  'usage',
+  'schedule',
+  'guide',
+  'mind',
+  'agentSettings',
+  'outline',
+  // 新建文件页：那一条会压住页头右侧的「保存…」按钮（用户报过）
+  'draft',
+  // 视频学习页（实验）：大纲/视图切换对播放器没有意义（用户定的）
+  'video',
+  // 互动课堂：沉浸式独立画布与舞台页面
+  'classroom',
+  // 智能体页：它就是聊天本身
+  'agentTeam',
+  // 赞助者名单页：它是致谢名册
+  'sponsors',
+  // 用户中心页：个人与账户配置页
+  'user',
+  // 终端控制台：全屏沉浸式终端界面
+  'terminal',
+  // Vim 学习页：学习与参考手册
+  'vim',
+  // 空白页：什么都没有可挂的工具
+  'blank',
+])
+
 export function examCopyOf(
   store: LearnStore,
   tab: LearnTab | null,

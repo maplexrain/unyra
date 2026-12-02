@@ -39,6 +39,7 @@ import type {
   WebFetchResult, WebBinaryFetchResult, WebLogDetailResult, WebLogsOpts, WebLogsResult, WebPageFetchReq,
   WebPageFetchResult, WebPointResult, WebReadHtmlResult, WebRecordResult, WebScrollReq,
   WebScrollResult, WebSnapshotResult, WebTextResult, WebTextTarget, WebTranslatePayload, WebWaitReq, WebWaitResult,
+  WebCaptureRect, WebCaptureResult,
   LanDeviceInfo, LanRequestFileOptions, LanRequestFileResult, LanServerStatus, LanUploadedFile,
   ScreenCaptureResult, ScreenRecordResult, ImageSavePayload, ImageSaveResult, ImageCopyResult,
   ProjectFsRequest, ProjectFsResult,
@@ -666,6 +667,12 @@ const api = {
     fetch: (url: string): Promise<WebFetchResult> => ipcRenderer.invoke('web:fetch', url),
     /** 抓一个网络二进制（图片/PDF，web:fetchBinary）：字节以 base64 data URL 过 IPC，api.see 的取字节通道 */
     fetchBinary: (url: string): Promise<WebBinaryFetchResult> => ipcRenderer.invoke('web:fetchBinary', url),
+    /**
+     * 按 guest 的 webContents id 抓图（web:capture）：主进程走 CDP 强制出一帧，
+     * 所以隐藏/后台的网页也能截（渲染层的 webview.capturePage 在那种状态下回空图）。
+     */
+    capture: (wcId: number, rect?: WebCaptureRect): Promise<WebCaptureResult> =>
+      ipcRenderer.invoke('web:capture', wcId, rect ?? null),
   },
 
   /**
