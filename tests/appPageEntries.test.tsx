@@ -18,6 +18,7 @@ async function renderEntries(
     onOpenSettings?: () => void
     onOpenAgentTeam?: () => void
     divider?: boolean
+    hasGoal?: boolean
   },
 ) {
   const host = document.createElement('div')
@@ -30,6 +31,7 @@ async function renderEntries(
         onOpenSettings={handlers?.onOpenSettings ?? (() => {})}
         onOpenAgentTeam={handlers?.onOpenAgentTeam ?? (() => {})}
         divider={handlers?.divider}
+        hasGoal={handlers?.hasGoal}
       />,
     )
   })
@@ -89,6 +91,16 @@ describe('设置 / 智能体两颗应用页入口', () => {
     const without = await renderEntries(null, { divider: false })
     expect(without.entries[0].parentElement!.parentElement!.children.length).toBe(1)
     await without.cleanup()
+  })
+
+  it('没有打开的目标时不画智能体那颗：设置页与目标无关，一直留着', async () => {
+    const withGoal = await renderEntries(null, { hasGoal: true })
+    expect(withGoal.entries.map((e) => e.textContent?.trim())).toEqual(['设置', '智能体'])
+    await withGoal.cleanup()
+
+    const noGoal = await renderEntries(null, { hasGoal: false })
+    expect(noGoal.entries.map((e) => e.textContent?.trim())).toEqual(['设置'])
+    await noGoal.cleanup()
   })
 
   it('点哪一枚就开哪一页', async () => {

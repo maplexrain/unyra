@@ -306,6 +306,8 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
       active={appActiveKind}
       // 副栏形态下顶栏只剩这两颗，后面没有文档页签可分隔
       divider={!split}
+      // 智能体页是「对着某个目标聊」：没打开目标就没有这一页，入口也不画
+      hasGoal={Boolean(activeGoalId)}
       // 设置是全局页：开了就该把副栏顶掉（切走即关），所以走原样的 openTab 即可
       onOpenSettings={() => openAgentSettingsTab(openTab)}
       onOpenAgentTeam={() => {

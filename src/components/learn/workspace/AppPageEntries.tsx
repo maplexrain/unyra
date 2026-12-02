@@ -26,6 +26,11 @@ export interface AppPageEntriesProps {
   onOpenAgentTeam: () => void
   /** 后面还跟不跟一条与文档页签分开的细线：副栏形态下顶栏只剩这两颗，后面没东西可分隔 */
   divider?: boolean
+  /**
+   * 当前有没有打开的目标：智能体页是「对着某个目标聊」，没有目标时它没有意义，
+   * 这颗入口就不画（设置页与目标无关，一直留着）。
+   */
+  hasGoal?: boolean
 }
 
 /** 与 TabStrip 里的页签同一套外观：高度撑满整条栏、图标 + 标题、激活时抬底色 */
@@ -36,7 +41,13 @@ function entryClass(on: boolean): string {
   )
 }
 
-export function AppPageEntries({ active, onOpenSettings, onOpenAgentTeam, divider = true }: AppPageEntriesProps) {
+export function AppPageEntries({
+  active,
+  onOpenSettings,
+  onOpenAgentTeam,
+  divider = true,
+  hasGoal = true,
+}: AppPageEntriesProps) {
   return (
     <>
       <div className="flex h-full shrink-0 items-stretch gap-[3px] pl-2">
@@ -51,17 +62,19 @@ export function AppPageEntries({ active, onOpenSettings, onOpenAgentTeam, divide
           <Settings2 size={14} className="shrink-0 opacity-80" />
           <span className="truncate">{t('设置')}</span>
         </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={active === 'agentTeam'}
-          title={t('智能体')}
-          onClick={onOpenAgentTeam}
-          className={entryClass(active === 'agentTeam')}
-        >
-          <Bot size={14} className="shrink-0 opacity-80" />
-          <span className="truncate">{t('智能体')}</span>
-        </button>
+        {hasGoal && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={active === 'agentTeam'}
+            title={t('智能体')}
+            onClick={onOpenAgentTeam}
+            className={entryClass(active === 'agentTeam')}
+          >
+            <Bot size={14} className="shrink-0 opacity-80" />
+            <span className="truncate">{t('智能体')}</span>
+          </button>
+        )}
       </div>
       {/* 应用页与文档页签之间的细线：与「固定页签 / 普通页签」那条同款 */}
       {divider && (
