@@ -104,6 +104,33 @@ export interface ChannelPeer {
   name: string
 }
 
+/** 工作通道消息的性质：最终交付 / 中间商量 / 能力转交（见 2026-12-02 执行书 1.3） */
+export type WorkMessageKind = 'delivery' | 'discuss' | 'handoff'
+
+/** 协作模式：面向用户的正式任务 / 同行之间的内部能力补齐（RPC，禁止直接发给用户） */
+export type ReplyMode = 'user_facing' | 'internal_assist'
+
+/**
+ * work 回包的**来源上下文**：role 派单那一刻绑定的通道，随回包信封一起回来。
+ *
+ * 为什么要它：从前 role 靠「最近一条入站 `channel`」猜该回哪条通道，用户在群里派活、
+ * 中途又有人私聊一句，交付回来就会串到私聊里（2026-12-02 用户报过一次）。通道是
+ * **派单时的事实**，不该在收包时再猜一遍，所以由 Runtime 写进信封，role 只读。
+ */
+export interface WorkOriginContext {
+  /** 这条任务是从哪条通道派出去的（work 回包时 role 按它路由） */
+  channel: ChannelKind
+  /** 来源对端（user 通道 = 用户；group = 群；agent = 委派方 role） */
+  peerId?: string
+  peerName?: string
+  /** 触发本轮的入站信封 id（原话透传 / 引用回指用） */
+  originMessageId?: string
+  /** 若由其他 role 委派，记委派方 */
+  delegatorRoleId?: string
+  /** 完成后直接向用户汇报（user_facing）还是只回传给委派方（internal_assist） */
+  replyMode: ReplyMode
+}
+
 /** 入站消息的来源与时间戳（模型历史里会渲染成一行元信息抬头） */
 export interface ChannelStamp {
   channel: ChannelKind
@@ -121,6 +148,14 @@ export interface ChannelStamp {
   mention?: boolean
   /** 这条入站消息自带的交付账；role mind 里的用户消息据此展示交付组件 */
   delivery?: DeliveryRecord
+  /** work 回包的来源上下文（只有 channel = work 时才有）；role 按它路由，不靠翻历史猜 */
+  originContext?: WorkOriginContext
+  /** work 回包的性质（delivery / discuss / handoff）；缺省按 delivery */
+  workKind?: WorkMessageKind
+  /** work 给 role 留的第一手内部笔记（不直接给用户看，只沉淀在 role 上下文） */
+  internalNotes?: string
+  /** 同行协作模式（agent / group 入站）；internal_assist 时禁止直接向用户汇报 */
+  replyMode?: ReplyMode
 }
 
 /**
@@ -220,6 +255,14 @@ export interface ChannelMessage {
   auto?: boolean
   /** 静默汇报：只入目标 role 的上下文与通道流水，不启动它一轮（chat.send silent:true） */
   silent?: boolean
+  /** work 回包的来源上下文（channel = work 时由 Runtime 写入；role 只读，不能改） */
+  originContext?: WorkOriginContext
+  /** work 回包性质：delivery / discuss / handoff（缺省视为 delivery） */
+  workKind?: WorkMessageKind
+  /** work 留给 role 的第一手内部笔记（只在 role 上下文里沉淀，不进用户气泡） */
+  internalNotes?: string
+  /** 同行协作模式：internal_assist 时这条消息只回给委派方，不得直接给用户看 */
+  replyMode?: ReplyMode
 }
 
 /**
@@ -652,6 +695,12 @@ export interface WorkSession {
    * 消息列表里的 work 状态面板据此只出现在同一条通道；缺省（老数据）不限制。
    */
   link?: ChannelLink
+  /**
+   * 最近一次派单绑定的来源通道（Runtime 写入，role 只读）。
+   * work 回包时随信封原样带回，role 据此决定「这句话回哪条通道」，
+   * 不再靠翻最近一条入站 channel 猜（那正是串台的根因）。
+   */
+  origin?: WorkOriginContext
 }
 
 /** 一段 role 对话的 work 桶 */

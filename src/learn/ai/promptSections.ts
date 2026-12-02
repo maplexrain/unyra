@@ -13,10 +13,11 @@
  *    领域语法、工作流规程、领域纪律都归 work，由 `workSystem` 装配。
  */
 
-import { AGENT_VOICES, type AgentVoice } from '../../agent/agentProfile'
+import { AGENT_VOICES, DEFAULT_AGENT_NAME, type AgentVoice } from '../../agent/agentProfile'
 import { AGENT_COMMON_GUIDE } from './agentCommonGuide'
 import { ALL_AGENTS_COMMON_PREFIX, SHARED_AGENT_PREFIX } from './agentSharedPrefix'
-import { ROLE_TOOL_CAPABILITIES_GUIDE, workDelegationSectionFor } from './apiPromptSections'
+import { ROLE_TOOL_CAPABILITIES_GUIDE } from './apiPromptSections'
+import { myCapabilitiesSectionFor } from './myCapabilities'
 import { ROLE_COMPACTION_GUIDE, ROLE_CHANNEL_GUIDE, ROLE_WORK_GUIDE } from './roleWorkGuide'
 import { voiceCopyOf } from './voiceCopy'
 import { promptBlock } from './promptFrames'
@@ -82,11 +83,29 @@ export function joinPromptSections(sections: PromptSection[]): string {
   return sections.map((s) => s.content).join('\n\n')
 }
 
-/** role 层的两段：执行基座（共同前缀 + 固定工具速查）与角色分工（定位 / 分工 / 可委派能力） */
+/**
+ * role 层的三段：能力自述（置顶、pinned）→ 执行基座（共同前缀 + 固定工具速查）→
+ * 角色分工（定位 / 分工）。
+ *
+ * 为什么能力自述进 pinned 第一段（2026-12-02 执行书 3.2）：
+ * 用户第一句话往往是「你能做什么」。能力表放在最前面、且是**运行时生成**的，role
+ * 就能直接第一人称答完，不必先 api.help() 现查，也不会答成「我只是调度」。
+ * 原来的 `<delegated_capabilities>`（只说 work 有什么）已并入这张表。
+ */
 function roleSections(voice: AgentVoice): PromptSection[] {
   const copy = voiceCopyOf(voice)
   const base = [SHARED_AGENT_PREFIX, promptBlock('tool_capabilities', ROLE_TOOL_CAPABILITIES_GUIDE)].join('\n\n')
   return [
+    {
+      id: `${voice}-capabilities`,
+      index: 0,
+      title: '我的能力',
+      badge: '能力',
+      color: 'teal',
+      isCommon: false,
+      pinned: true,
+      content: promptBlock('my_capabilities', myCapabilitiesSectionFor(voice, DEFAULT_AGENT_NAME[voice])),
+    },
     {
       id: `${voice}-base`,
       index: 0,
@@ -106,7 +125,6 @@ function roleSections(voice: AgentVoice): PromptSection[] {
       content: [
         promptBlock('identity', copy.role.join('\n')),
         promptBlock('duties', copy.duty.join('\n')),
-        promptBlock('delegated_capabilities', workDelegationSectionFor(voice)),
       ]
         .filter(Boolean)
         .join('\n\n'),

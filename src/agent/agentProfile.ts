@@ -253,13 +253,13 @@ export const WORK_DOMAIN_PLANES: Record<AgentVoice, AgentApiPlane> = {
  * role 层能力面：所有内置 role 只保留「对外沟通 + 对内调度 + 固定联网」所需的固定面。
  * 除固定 web 组外，领域组（exam / classroom / browser / files …）全部只在 work 面出现；
  * node 只以只读的 list / get 进 role 固定面（看树、读节点，写操作仍在 work）。
- * **see / ask / delivery / web 是全员固定基础能力**：role 也能看图、能收结构化答案、能登记交付账、
- * 能直接联网查资料；但「需要用户明确回答」时必须委派 work 走 ask 表单（见 ROLE_WORK_GUIDE），
- * role 不把当前 loop 挂在表单上。`help` 恒在场，渲染时单独补；`agent` 只提供只读名录。
+ * **see / compact / fetch 是全员固定基础能力**；`ask` 已不在 role 面（2026-12-02 架构优化）：
+ * 前台层是「意识」，不阻塞在表单上；要用户拍板就派 work 用 work 的 ask 去问，role 的 loop 不等答案。
+ * `help` 恒在场，渲染时单独补；`agent` 只提供只读名录。
  */
 export const ROLE_FIXED_GROUPS = ['node', 'memory', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'workflow'] as const
-/** role 固定顶层：上下文压缩交接 + 全员基础能力 see / ask / fetch */
-export const ROLE_FIXED_TOP_LEVEL = ['see', 'ask', 'compact', 'fetch'] as const
+/** role 固定顶层：上下文压缩交接 + 全员基础能力 see / fetch（ask 已移交 work 层） */
+export const ROLE_FIXED_TOP_LEVEL = ['see', 'compact', 'fetch'] as const
 
 /** role 的 node 组只读：能看树、看单节点，不能改结构或正文 */
 export const ROLE_NODE_READONLY_METHODS = ['list', 'get'] as const
@@ -366,7 +366,7 @@ export function workRuntimeApiAllow(
  * 它是「固定组 / 非固定组」这条分线的唯一口径，设置页的 execute 清单与系统提示词的
  * api 速查都从这里取：
  * - 固定组 = role 协作基座（tmp / work / chat / agent / delivery）+ 固定联网面（web / fetch）
- *   + 人人都有的执行控制（see / ask / compact；help 恒在场，渲染时单独补，不算交集成员）；
+ *   + 人人都有的执行控制（see / compact；ask 已移交 work 层，help 恒在场、渲染时单独补，不算交集成员）；
  * - 非固定组 = 其余按职责分配的域（node / exam / classroom / browser …）。
  *
  * 之所以**求交而不是手写常量**：以后谁的能力面增减（例如给 fixer 补 ask），固定组的

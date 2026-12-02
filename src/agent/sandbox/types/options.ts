@@ -159,6 +159,12 @@ export interface SandboxOptions {
    */
   apiMethods?: Record<string, string[]>
   /**
+   * 前台层（role）标记：给出时，越界调用（api.ask、node 写入）在通道口回
+   * `FOREGROUND_RESTRICTED` + 替代路径，而不是只丢一句「沙箱里没有这个 api」。
+   * work 层不设它（work 才是真正该 ask / 写节点的那一层）。
+   */
+  foreground?: boolean
+  /**
    * execute 参数说明里的 api 清单（子代理专用）：给了就替换默认的那份全量说明，
    * 让子代理只看到它真有的 api（清单从 apiCatalog 按组生成，见 subagent/groups）。
    */

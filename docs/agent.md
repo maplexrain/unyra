@@ -26,6 +26,20 @@
 
 ## Agent 策略：role 层与 work 层
 
+role 与 work 不是「前台客服 + 外包」，而是**前台意识 + 后台执行**：对外只有 role 一张嘴、一个人格；
+work 没有身份，只有任务与交付。所以 role 的系统提示词必须让它在第一句就知道自己手上有什么、
+派出去的 work 能做什么、哪些事它自己碰不到，而不是先 `api.help()` 再猜。
+
+- role 提示词分三段拼（`src/learn/ai/promptSections.ts`）：`<my_capabilities>`（pinned 第一段，
+  由 `AGENT_API_PLANES` / `WORK_API_PLANES` 派生，代码改了能力图自动跟着变）→ 共同基座
+  `SHARED_AGENT_PREFIX`（与外部 agent 逐字节同源）→ 角色分工（identity + duties，只写分工）。
+- work 提示词前置同一份 `<agent_common>`（`ALL_AGENTS_COMMON_PREFIX`），再拼角色无关执行纪律与
+  本 role 的能力规程；`<web_search_policy>` 按能力描述（`*_web_search` / `*_read_url`）判断，
+  不写死供应商函数名。
+- 确定性的事交给 Runtime，不交给提示词：role 越权调 `api.ask` / `api.node.create` 由沙箱回
+  `FOREGROUND_RESTRICTED`；回合错通道由 `FOREGROUND_ROUTE_MISMATCH` 拦；交付账形状不对由
+  `DELIVERY_SCHEMA_INVALID` 拦。提示词只写「看到这个码怎么办」。
+
 策略**不再全局**：它挂在 `AgentProfile.strategies` 上，每个 Agent 各有一套。
 每层由若干**策略类**组成，一类回答同一个问题（例如「导师人格」「文档格式」），
 类里有多条具体策略，运行时只注入当前选中的那一条。

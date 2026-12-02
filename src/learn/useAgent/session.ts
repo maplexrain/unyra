@@ -17,7 +17,8 @@ import { strategyPromptOf } from '../../agent/strategy'
 import { conversationById } from '../v4/view'
 import { generateConversationTitle, namingSource } from '../title'
 import type { LearnStore } from '../types'
-import { conversationMessageById, inboundEnvelope, outboundEnvelope, peerOf } from '../roleWork/channels'
+import { conversationMessageById, inboundEnvelope, kindMarkOf, outboundEnvelope, peerOf, groupPeer, userPeer } from '../roleWork/channels'
+import { activeOriginOf } from '../roleWork/origin'
 import { deliverInbound } from '../roleWork/dispatch'
 import { roleOfConversation } from '../roleWork/roles'
 import { conversationLink } from '../roleWork/binding'
@@ -122,6 +123,43 @@ export function useAgentSession(deps: {
             return entity.workflows.find((w) => w.id === id) ?? null
           },
           link: () => conversationLink(conversationId),
+          /*
+           * 派单来源上下文：Runtime 在这里绑定一次，随 WorkSession.origin 持久化。
+           * work 回包时把它原样带回，role 于是永远知道该回哪条通道——
+           * 这是替换「靠最近一条入站 channel 猜」的机器层保证（见 roleWork/origin）。
+           */
+          originOf: () => {
+            const conv = conversationById(getLatest(), conversationId)
+            const active = activeOriginOf(conv?.channels)
+            const channel = active?.channel ?? conversationLink(conversationId)?.channel ?? 'user'
+            if (channel === 'agent') {
+              // 被另一位 role 喊起来：这单活是替它补能力，结果回给它，不进用户视野
+              return {
+                channel: 'agent' as const,
+                replyMode: 'internal_assist' as const,
+                ...(active?.delegatorRoleId ? { delegatorRoleId: active.delegatorRoleId } : {}),
+                ...(active?.originMessageId ? { originMessageId: active.originMessageId } : {}),
+              }
+            }
+            if (channel === 'group') {
+              const peer = groupPeer()
+              return {
+                channel: 'group' as const,
+                replyMode: active?.replyMode === 'internal_assist' ? ('internal_assist' as const) : ('user_facing' as const),
+                peerId: peer.id,
+                peerName: peer.name,
+                ...(active?.originMessageId ? { originMessageId: active.originMessageId } : {}),
+              }
+            }
+            const user = userPeer()
+            return {
+              channel: 'user' as const,
+              replyMode: active?.replyMode === 'internal_assist' ? ('internal_assist' as const) : ('user_facing' as const),
+              peerId: user.id,
+              peerName: user.name,
+              ...(active?.originMessageId ? { originMessageId: active.originMessageId } : {}),
+            }
+          },
           roleMessage: (messageId) =>
             conversationMessageById(conversationById(getLatest(), conversationId)?.messages ?? [], messageId),
           appendOutbound: (work, text, meta) => {
@@ -151,6 +189,9 @@ export function useAgentSession(deps: {
               ...(meta.auto ? { auto: true } : {}),
               ...(meta.extra ? { extra: meta.extra } : {}),
               ...(meta.delivery ? { delivery: meta.delivery } : {}),
+              ...(meta.kind ? { workKind: meta.kind } : {}),
+              ...(meta.internalNotes ? { internalNotes: meta.internalNotes } : {}),
+              ...(meta.originContext ? { originContext: meta.originContext } : {}),
             })
             deliverInbound(
               {
@@ -164,10 +205,16 @@ export function useAgentSession(deps: {
                   ts: envelope.ts,
                   envelopeId: envelope.id,
                   ...(meta.delivery ? { delivery: meta.delivery } : {}),
+                  /* 来源上下文与回包性质都写进来源戳：role 的每一次后续判断都以它为准 */
+                  ...(meta.originContext ? { originContext: meta.originContext } : {}),
+                  ...(meta.kind ? { workKind: meta.kind } : {}),
+                  ...(meta.originContext?.replyMode && meta.originContext.replyMode === 'internal_assist'
+                    ? { replyMode: 'internal_assist' as const }
+                    : {}),
                 },
                 envelopeId: envelope.id,
                 ...(meta.delivery ? { delivery: meta.delivery } : {}),
-                ...(meta.quoteMessageId ? { mark: '工作交付' } : {}),
+                ...(meta.quoteMessageId ? { mark: kindMarkOf(meta.kind) } : {}),
               },
               envelope,
             )

@@ -226,7 +226,13 @@ describe('work.send 与交付', () => {
     expect(r).toMatchObject({ ok: true, mode: 'started' })
     const task = works()[0]!.messages.at(-1)!
     expect(task.images?.map((i) => i.id)).toEqual(['img-1'])
-    expect(task.parts[0]!.type === 'text' ? task.parts[0]!.text : '').toContain('引用 role 会话消息 m-internal')
+    // 原话按协议区块原样透传（见 roleWork/inboundBody）：role 的话另起 <from_role>
+    const body = task.parts[0]!.type === 'text' ? task.parts[0]!.text : ''
+    expect(body).toContain('<referenced_user_messages>')
+    expect(body).toContain('[1] id:m-internal')
+    expect(body).toContain('看这张图')
+    expect(body).toContain('<from_role>')
+    expect(body).toContain('读附件')
     await tick()
     await tick()
   })

@@ -101,6 +101,16 @@ export function installRoleWork(api: Record<string, unknown>, opts: SandboxOptio
       const id = asText(a.id).trim()
       const text = asText(a.text).trim()
       const messageId = asText(a.messageId).trim()
+      /*
+       * 原话透传的入参：`refMessageIds` 支持数组，也容忍单个字符串（模型常这么写）。
+       * 这里只做形态清洗，不改内容——原文由宿主按 id 现取，role 无法在协议上改写。
+       */
+      const refMessageIds = Array.isArray(a.refMessageIds)
+        ? a.refMessageIds.map((item) => asText(item).trim()).filter(Boolean)
+        : asText(a.refMessageIds).trim()
+          ? [asText(a.refMessageIds).trim()]
+          : []
+      const replyMode = a.replyMode === 'internal_assist' ? ('internal_assist' as const) : undefined
       const workflowRaw = asRecord(a.workflow)
       const workflowId = asText(workflowRaw.id).trim()
       const workflowParams: Record<string, string | number> = {}
@@ -109,13 +119,21 @@ export function installRoleWork(api: Record<string, unknown>, opts: SandboxOptio
       }
       const workflow = workflowId ? { id: workflowId, ...(Object.keys(workflowParams).length ? { params: workflowParams } : {}) } : undefined
       if (!id) return { ok: false, error: 'work.send 需要 id（用 work.list() 取，不要用显示名）' }
-      // workflow 本身就是任务声明：允许不带 text / messageId，由 work 自动建 task
-      if (!text && !messageId && !workflow) return { ok: false, error: 'work.send 需要 text、messageId 或 workflow' }
+      // workflow 本身就是任务声明：允许不带 text / refMessageIds，由 work 自动建 task
+      if (!text && !refMessageIds.length && !messageId && !workflow) {
+        return {
+          ok: false,
+          code: 'WORK_SEND_EMPTY',
+          error: 'work.send 需要 text、refMessageIds 或 workflow 之一；要转原话就传 refMessageIds: [消息id]',
+        }
+      }
       const input: WorkSendInput = {
         id,
         ...(text ? { text } : {}),
+        ...(refMessageIds.length ? { refMessageIds } : {}),
         ...(messageId ? { messageId } : {}),
         ...(workflow ? { workflow } : {}),
+        ...(replyMode ? { replyMode } : {}),
       }
       try {
         return await work.send(input)
@@ -141,6 +159,8 @@ export function installRoleWork(api: Record<string, unknown>, opts: SandboxOptio
       const cc = cleanMentions(a.cc)
       const mention = asText(a.mention).trim()
       const silent = a.silent === true
+      // 协作模式：只接受两个字面值，别的写法一律当 user_facing（不因拼错而把消息漏给用户）
+      const replyMode = a.replyMode === 'internal_assist' ? ('internal_assist' as const) : undefined
       if (channel !== 'user' && channel !== 'agent' && channel !== 'work' && channel !== 'group') {
         return { ok: false, error: 'chat.send 的 channel 只能是 user / agent / work / group' }
       }
@@ -163,6 +183,7 @@ export function installRoleWork(api: Record<string, unknown>, opts: SandboxOptio
         ...(deliveryFrom ? { deliveryFrom } : {}),
         ...(attachments ? { attachments } : {}),
         ...(silent ? { silent: true } : {}),
+        ...(replyMode ? { replyMode } : {}),
       }
       try {
         return await chat.send(input)
@@ -179,9 +200,43 @@ export function installRoleWork(api: Record<string, unknown>, opts: SandboxOptio
       const text = asText(a.text).trim()
       const messageId = asText(a.messageId).trim()
       const delivery = a.delivery && typeof a.delivery === 'object' ? a.delivery : undefined
-      if (!text) return { ok: false, error: 'host.send 需要 text（交付全文）' }
+      /*
+       * 回包性质与内部笔记：这是 role 后续被追问「为什么这么改」时唯一的依据。
+       * kind 只认三个字面值，别的写法按 delivery（宁可按交付，也不要让答复丢掉）。
+       */
+      const kind =
+        a.kind === 'discuss' ? ('discuss' as const) : a.kind === 'handoff' ? ('handoff' as const) : undefined
+      const internalNotes = asText(a.internalNotes).trim()
+      const handoffRaw = asRecord(a.handoff)
+      const missingCapability = asText(handoffRaw.missingCapability).trim()
+      const handoff = missingCapability
+        ? {
+            missingCapability,
+            ...(asText(handoffRaw.suggestedRole).trim() ? { suggestedRole: asText(handoffRaw.suggestedRole).trim() } : {}),
+            ...(asText(handoffRaw.expectedResult).trim()
+              ? { expectedResult: asText(handoffRaw.expectedResult).trim() }
+              : {}),
+          }
+        : undefined
+      if (!text) return { ok: false, code: 'WORK_SEND_EMPTY' as const, error: 'host.send 需要 text（交付全文）' }
+      // handoff 必须有最小事实：缺哪项能力。这是 semantics，不是格式洁癖——role 靠它决定去补什么
+      if (kind === 'handoff' && !handoff) {
+        return {
+          ok: false,
+          code: 'WORK_SEND_EMPTY' as const,
+          error: 'kind: "handoff" 必须带 handoff.missingCapability（缺哪项能力）+ text 说明现状。',
+        }
+      }
       try {
-        return await host.send({ text, ...(messageId ? { messageId } : {}), ...(delivery ? { delivery } : {}) })
+        return await host.send({
+          text,
+          ...(messageId ? { messageId } : {}),
+          ...(delivery ? { delivery } : {}),
+          ...(kind ? { kind } : {}),
+          ...(internalNotes ? { internalNotes } : {}),
+          ...(handoff ? { handoff } : {}),
+          ...(a.extra && typeof a.extra === 'object' ? { extra: a.extra as ChatSendInput['extra'] } : {}),
+        })
       } catch (e) {
         return { ok: false, error: e instanceof Error ? e.message : String(e) }
       }

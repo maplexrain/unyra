@@ -8,6 +8,7 @@ import type { AgentProfileId } from '../../agent/agentProfile'
 import type { ChannelMessage, ChannelPeer, Conversation, ConversationMessage } from '../../agent/types'
 import type { ChatCallResult, ChatSandboxApi, ChatSendInput } from '../../agent/roleWork/types'
 import { GROUP_PEER_ID, inboundEnvelope, outboundEnvelope, peerOf, stampLineOf, userPeer } from '../roleWork/channels'
+import { activeOriginOf } from '../roleWork/origin'
 import { normalizeMessageTitle } from '../../agent/roleWork/messageTitle'
 import { deliverInbound } from '../roleWork/dispatch'
 
@@ -89,16 +90,32 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
       if (silent && channel !== 'agent' && channel !== 'group') {
         return { ok: false, error: 'chat.send 的 silent 只支持 agent / group 通道（进度汇报用）' }
       }
-      // 群聊来源的任务必须沿群通道回复/委派：最近一条外部入站是 group 时，不能改成 user 私聊或 agent 私聊。
-      // Work 通道不算外部来源（它只是 work 交回的过程消息），所以不在这里拦。
+      /*
+       * 路由以**来源上下文**为准（见 roleWork/origin）：这一轮是哪条通道喊起来的，
+       * 就只许回哪条通道。不再用「最近一条入站 channel」猜——那正是串台的根因
+       * （用户在群里派活、中途私聊一句，交付就被拦进私聊）。
+       */
       const conversation = deps.getConversation(deps.conversationId)
-      const lastInbound = [...(conversation?.channels ?? [])]
-        .reverse()
-        .find((m) => m.direction === 'in' && m.kind !== 'work')
-      if (lastInbound?.kind === 'group' && (channel === 'user' || channel === 'agent')) {
+      const origin = activeOriginOf(conversation?.channels)
+      if (origin?.channel === 'group' && (channel === 'user' || channel === 'agent')) {
         return {
           ok: false,
-          error: '最近一条消息来自群聊：回复或委派都必须走 group 通道（正文显式 @目标名）',
+          code: 'FOREGROUND_ROUTE_MISMATCH',
+          error: '本轮任务来自群聊：回复或委派都必须走 group 通道（正文显式 @目标名）',
+        }
+      }
+      /*
+       * 同行协作 RPC（internal_assist）：这句话只是替某位 role 补齐能力，产出只能回给它。
+       * 往用户或群里发就是把内部过程漏出去，所以在调用口硬拦，不靠提示词自觉。
+       */
+      if (origin?.replyMode === 'internal_assist' && channel !== 'agent') {
+        return {
+          ok: false,
+          code: 'FOREGROUND_ROUTE_MISMATCH',
+          error:
+            '本轮是同行协作（internal_assist）：结果只能 chat.send 回给委派方' +
+            (origin.delegatorRoleId ? '（' + origin.delegatorRoleId + '）' : '') +
+            '，不能直接发给用户或群里。',
         }
       }
       const rawText = input.text
@@ -179,6 +196,8 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
         return result
       }
 
+/* 本轮的协作模式：role 显式声明 internal_assist 时，收件方会据此只回给自己 */
+      const replyMode = input.replyMode === 'internal_assist' ? ('internal_assist' as const) : ('user_facing' as const)
       const to = input.to as AgentProfileId | undefined
       if (!to) return { ok: false, error: 'chat.send 到 agent 通道需要 to（目标 role id）' }
       if (!deps.goalId) return { ok: false, error: '当前 role 会话不挂在目标上，无法建立 agent 通道' }
@@ -198,6 +217,7 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
           ...(input.extra ? { extra: input.extra } : {}),
           ...(messageId ? { quoteMessageId: messageId } : {}),
           ...(forwardedDelivery ? { delivery: forwardedDelivery } : {}),
+          ...(replyMode === 'internal_assist' ? { replyMode } : {}),
         }),
       )
       const envelope = inboundEnvelope({
@@ -210,6 +230,7 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
         ...(input.extra ? { extra: input.extra } : {}),
         ...(silent ? { silent: true } : {}),
         ...(forwardedDelivery ? { delivery: forwardedDelivery } : {}),
+        ...(replyMode === 'internal_assist' ? { replyMode } : {}),
       })
       deliverInbound(
         {
@@ -224,6 +245,7 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
             ts: envelope.ts,
             envelopeId: envelope.id,
             ...(forwardedDelivery ? { delivery: forwardedDelivery } : {}),
+            ...(replyMode === 'internal_assist' ? { replyMode } : {}),
           },
           envelopeId: envelope.id,
           ...(attachments?.images ? { images: attachments.images } : {}),

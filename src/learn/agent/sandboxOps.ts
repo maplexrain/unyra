@@ -79,6 +79,8 @@ export function learnSandboxOps(deps: {
   apiAllow?: readonly string[]
   /** 组内方法白名单（只读开放：node 只给 list / get） */
   apiMethods?: Record<string, string[]>
+  /** 前台层标记：越界调用回 FOREGROUND_RESTRICTED + 替代路径（见 sandbox/execute） */
+  foreground?: boolean
   /** 节点编辑成功后的宿主动作（出卷后的视觉自检等），由界面层注入 */
   afterNodeEdit?: (uuid: string, kind: string) => void
 }): AgentOps {
@@ -92,6 +94,7 @@ export function learnSandboxOps(deps: {
     ...(deps.workflowGrant ? { workflowGrant: deps.workflowGrant } : {}),
     ...(deps.apiAllow ? { apiAllow: deps.apiAllow } : {}),
     ...(deps.apiMethods ? { apiMethods: deps.apiMethods } : {}),
+    ...(deps.foreground ? { foreground: true } : {}),
     ...(deps.afterNodeEdit ? { afterNodeEdit: deps.afterNodeEdit } : {}),
     /*
      * 出题阶段闸门（节点通道的业务守卫）：当前节点有一次考试等着收尾（待判分、或

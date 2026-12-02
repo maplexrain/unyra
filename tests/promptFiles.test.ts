@@ -100,7 +100,8 @@ describe('提示词文件装配', () => {
     const externalId = '新智能体' as never
     const listed = listPromptFiles(externalId, 'role', DEFAULT_PROMPT_FILE_SETTINGS)
     expect(listed.map((file) => file.id)).toEqual([`${externalId}-base`])
-    const tutorBase = listPromptFiles('tutor', 'role', DEFAULT_PROMPT_FILE_SETTINGS).find((file) => file.pinned)!
+    // 外部智能体没有内置分工面：与导师的「执行基座」文件逐字节一致（能力自述是内置 role 专属）
+    const tutorBase = listPromptFiles('tutor', 'role', DEFAULT_PROMPT_FILE_SETTINGS).find((file) => file.id === 'tutor-base')!
     expect(listed[0]?.content).toBe(tutorBase.content)
     expect(listed[0]?.content).not.toContain('角色分工')
   })
@@ -115,8 +116,11 @@ describe('提示词文件装配', () => {
 
   it('role 层按用户顺序注入已加入的外置文件；基座段置顶且不可停用', () => {
     const builtin = listPromptFiles('tutor', 'role', DEFAULT_PROMPT_FILE_SETTINGS)
-    const base = builtin.find((file) => file.pinned)!
+    const base = builtin.find((file) => file.id === 'tutor-base')!
+    // 能力自述也是 pinned：它必须排在基座之前（用户第一句常问「你能做什么」）
+    const caps = builtin.find((file) => file.id === 'tutor-capabilities')!
     expect(base).toMatchObject({ id: 'tutor-base', enabled: true, pinned: true })
+    expect(caps).toMatchObject({ pinned: true })
     const settings = normalizePromptFileSettings({
       order: { tutor: { role: ['ext:补充规范.md'] } },
       disabled: {
@@ -125,12 +129,15 @@ describe('提示词文件装配', () => {
         },
       },
     })
-    expect(buildPromptFileSystem('tutor', 'role', settings)).toBe(`${base.content}\n\nEXTERNAL-CONTENT`)
+    expect(buildPromptFileSystem('tutor', 'role', settings)).toBe(
+      `${caps.content}\n\n${base.content}\n\nEXTERNAL-CONTENT`,
+    )
     const listed = listPromptFiles('tutor', 'role', settings)
-    expect(listed[0]).toMatchObject({ id: 'tutor-base', pinned: true, enabled: true })
-    expect(listed[1]).toMatchObject({
+    expect(listed[0]).toMatchObject({ id: 'tutor-capabilities', pinned: true, enabled: true })
+    expect(listed[1]).toMatchObject({ id: 'tutor-base', pinned: true, enabled: true })
+    expect(listed[2]).toMatchObject({
       id: 'ext:补充规范.md',
-      order: 2,
+      order: 3,
       enabled: true,
       builtin: false,
       fileName: '补充规范.md',

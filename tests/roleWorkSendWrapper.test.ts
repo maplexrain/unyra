@@ -51,7 +51,8 @@ describe('role 的 work.send 外壳', () => {
     })) as { ok: boolean; error?: string }
 
     expect(res.ok).toBe(false)
-    expect(res.error).toContain('text、messageId 或 workflow')
+    // 空派活统一回 WORK_SEND_EMPTY；文案指向新协议（原话透传走 refMessageIds，旧 messageId 别名已退役）
+    expect(res.error).toContain('refMessageIds')
     expect(send).not.toHaveBeenCalled()
   })
 })

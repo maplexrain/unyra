@@ -5,7 +5,17 @@
  * 角色层互相 import 形成环；这里只放「调用面」与回执，供 sandbox ops / 宿主实现共用。
  */
 import type { AgentProfileId, AgentVoice } from '../agentProfile'
-import type { ChannelExtra, ChannelKind, MessageFile, MessageImage, WorkSession, WorkStatus, WorkTask } from '../types'
+import type {
+  ChannelExtra,
+  ChannelKind,
+  MessageFile,
+  MessageImage,
+  ReplyMode,
+  WorkMessageKind,
+  WorkSession,
+  WorkStatus,
+  WorkTask,
+} from '../types'
 
 export type { ChannelKind, ChannelMessage, ChannelPeer, ChannelStamp, WorkExecuteTrace, WorkSession, WorkStatus, WorkTask, WorkBucket } from '../types'
 
@@ -49,18 +59,42 @@ export interface WorkSendWorkflowInput {
 export interface WorkSendInput {
   /** work 会话 id（不是显示名） */
   id: string
+  /**
+   * role 自己的话：只补语境、转述要求、说明背景。
+   * **禁止**在这里重写用户原话——原话由 `refMessageIds` 原样带过去，
+   * 两处重复会让 work 看到两份措辞不同的「用户要求」（2026-12-02 执行书 1.2）。
+   */
   text?: string
-  /** 引用 role 会话里的用户消息 id，连同附件转发 */
+  /**
+   * 要原样透传给 work 的用户消息 id 列表（最多 4 条）。
+   * 宿主会把它们的**原文与附件**放进 `<referenced_user_messages>` 区块，
+   * role 无法改写这一段：微管理在协议上就不成立。
+   */
+  refMessageIds?: string[]
+  /** 引用 role 会话里的用户消息 id，连同附件转发（单条旧口径，等价于 refMessageIds: [id]） */
   messageId?: string
   /** 随任务一起带过去的附件（chat.send 到 work 通道时用） */
   images?: MessageImage[]
   files?: MessageFile[]
+  /**
+   * 派单性质：面向用户的正式任务（缺省）还是同行内部补齐能力（internal_assist）。
+   * internal_assist 的 work 只许 host.send 回给委派方，不得直接发给用户。
+   */
+  replyMode?: ReplyMode
   /**
    * 附带工作流：发送后由 work 侧用参数把模板拼成 task。
    * 若该 work 已有未提交 task，本次 send 直接失败，不会落消息、不会起轮。
    */
   workflow?: WorkSendWorkflowInput
 }
+
+/** work 调用的结构化错误码：确定性拦截交给 Runtime，提示词里不再教模型猜 */
+export type WorkCallErrorCode =
+  | 'WORK_FULL_IN_PROGRESS'
+  | 'WORK_HAS_UNSUBMITTED_TASK'
+  | 'WORK_SEND_EMPTY'
+  | 'WORK_NOT_FOUND'
+  | 'WORK_DISPATCH_FAILED'
 
 export interface WorkCallResult {
   ok: boolean
@@ -70,6 +104,8 @@ export interface WorkCallResult {
   mode?: 'started' | 'queued'
   /** 本次 send 因上下文满而换成了新 work：旧 work id（回执的 id 才是新 work） */
   recycledFrom?: string
+  /** 结构化错误码（见 WorkCallErrorCode）；error 是给人看的中文说明 */
+  code?: WorkCallErrorCode
   error?: string
 }
 
@@ -139,6 +175,12 @@ export interface ChatSendInput {
    * 只允许 agent / group；适合「我正在直接对接用户，只需让助理龟知道进度」的截断点。
    */
   silent?: boolean
+  /**
+   * 协作模式：给用户看（缺省）还是只回给委派方（internal_assist，能力转交 RPC）。
+   * internal_assist 时禁止把正文转发给用户——改由宿主硬拦（见 learn/ops/chat 的路由校验），
+   * 不是提示词层面的君子协定。
+   */
+  replyMode?: ReplyMode
 }
 
 export interface ChatCallResult {
@@ -148,6 +190,8 @@ export interface ChatCallResult {
   /** 实际被激活的 mention（没有 mention 时不返回） */
   mention?: string
   id?: string
+  /** 结构化错误码：路由来源不符 / 目标非法 / 附件解析失败 */
+  code?: 'FOREGROUND_ROUTE_MISMATCH' | 'CHAT_TARGET_INVALID' | 'CHAT_ATTACHMENT_INVALID'
   error?: string
 }
 
@@ -160,6 +204,20 @@ export interface HostSendInput {
   text: string
   /** 引用 role 发来的任务消息 id */
   messageId?: string
+  /**
+   * 这条回包是什么性质：delivery（最终交付，缺省）/ discuss（中间商量、反驳、请示）/
+   * handoff（干不了，申请转交）。discuss 与 handoff **不算交付**，role 不会被判定已收口。
+   */
+  kind?: WorkMessageKind
+  /**
+   * 给 role 留的第一手内部笔记：为什么这么删、哪里绕了、哪句是估计的。
+   * role 之后被用户追问「为什么删第三节」时要靠它答，不靠重新跑一遍。
+   */
+  internalNotes?: string
+  /**
+   * 能力转交申请（kind = handoff 时必填）：缺哪项能力、建议给谁、期望拿回什么形态。
+   */
+  handoff?: { missingCapability: string; suggestedRole?: string; expectedResult?: string }
   /** 本次回复的交付账（files / sources）；由 host 侧归一化后随信封一起交给 role */
   delivery?: unknown
   /** 长结果 / 原始数据走附加字段，不刷聊天列表 */
@@ -168,9 +226,14 @@ export interface HostSendInput {
 
 export interface HostCallResult {
   ok: boolean
+  /** 只有 delivery 才算「已交付」；discuss / handoff 回 false，role 据此知道还没收口 */
   delivered?: boolean
   files?: number
   sources?: number
+  /** 本条的判定性质（缺省 delivery） */
+  kind?: WorkMessageKind
+  /** 结构化错误码：DELIVERY_SCHEMA_INVALID / WORK_SEND_EMPTY / WORK_NOT_FOUND */
+  code?: 'DELIVERY_SCHEMA_INVALID' | 'WORK_SEND_EMPTY' | 'WORK_NOT_FOUND'
   error?: string
 }
 

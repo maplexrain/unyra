@@ -249,7 +249,8 @@ describe('agentWfGrant（工作流授权面：内置规程面按分工固定 + �
       expect(allow).toContain('web')
       expect(allow).toContain('see')
       expect(allow).not.toContain('wait')
-      expect(allow).toContain('ask')
+      // ask 已移交 work：前台层只调度，不阻塞等表单
+      expect(allow).not.toContain('ask')
     }
     // work 面仍按 role 派生领域组（examiner 的 work 持有 exam）
     const examinerWork = buildWorkSystem('examiner')
@@ -262,6 +263,7 @@ describe('agentWfGrant（工作流授权面：内置规程面按分工固定 + �
     // 女娲龟 role 只派活，不直接调管理面；写出站规范只随 work 提示词下发
     const nvwaRole = buildNvwaSystem()
     expect(nvwaRole).toContain('派给 work')
+    // 能力表会写「work 有 agentAdmin 组」，但 role 不能出现可直接调用的 api 门面名
     expect(nvwaRole).not.toContain('api.agentAdmin')
     expect(nvwaRole).not.toContain('不重写基座')
     const nvwaWork = buildWorkSystem('nvwa')
@@ -311,13 +313,13 @@ describe('profiles 声部 id 契约', () => {
     for (const id of ['dispatcher', 'researcher', 'fixer'] as AgentVoice[]) {
       expect(CONTENT_VOICES.has(id)).toBe(false)
     }
-    // 所有 role 一样：沟通 + 调度固定面，外加 see / ask / delivery / 固定联网
+    // 所有 role 一样：沟通 + 调度固定面，外加 see / compact / 固定联网
     const dispatcher = agentRuntimeApiAllow('dispatcher')
-    expect(dispatcher).toEqual(['node', 'memory', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'workflow', 'see', 'ask', 'compact', 'fetch'])
+    expect(dispatcher).toEqual(['node', 'memory', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'workflow', 'see', 'compact', 'fetch'])
     expect(dispatcher).toContain('node')
     expect(dispatcher).toContain('web')
     expect(dispatcher).toContain('delivery')
-    expect(dispatcher).toContain('ask')
+    expect(dispatcher).not.toContain('ask')
   })
 })
 
@@ -439,7 +441,9 @@ describe('系统提示词：role 只说话与调度，work 才带领域规程', 
       buildFixerSystem(),
     ]
     for (const text of prompts) {
-      expect(text.startsWith(SHARED_AGENT_PREFIX)).toBe(true)
+      // 能力自述置顶（每个 role 不同），共同前缀紧随其后、逐字节一致
+      expect(text.startsWith('<my_capabilities>')).toBe(true)
+      expect(text).toContain(SHARED_AGENT_PREFIX)
     }
     // 共同前缀只装对六位声部逐字为真的块：执行机制 / 先查再用 /
     // 应用数据守门 / 通用纪律 / 说话方式 / 协作 / 通道 / compact 规程

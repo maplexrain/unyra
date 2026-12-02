@@ -15,9 +15,10 @@ const VOICES = ['tutor', 'dispatcher', 'examiner', 'designer', 'researcher', 'fi
 
 describe('提示词语义分区', () => {
   for (const voice of VOICES) {
-    it(voice + ' role 提示词按身份 / 执行 / 通道 / 工具 / 委派分区', () => {
+    it(voice + ' role 提示词按能力 / 身份 / 执行 / 通道 / 工具分区', () => {
       const text = buildVoiceSystem(voice)
       for (const tag of [
+        'my_capabilities',
         'agent_common',
         'collaboration_rules',
         'channel_rules',
@@ -25,11 +26,12 @@ describe('提示词语义分区', () => {
         'tool_capabilities',
         'identity',
         'duties',
-        'delegated_capabilities',
       ]) {
         expect(text).toContain('<' + tag + '>')
         expect(text).toContain('</' + tag + '>')
       }
+      // 能力表已并入 <my_capabilities>：不再有「只说 work 有什么」的旧段
+      expect(text).not.toContain('<delegated_capabilities>')
     })
   }
 })

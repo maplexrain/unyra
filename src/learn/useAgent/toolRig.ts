@@ -37,7 +37,8 @@ import { deliverInbound } from '../roleWork/dispatch'
 import { groupSelfMentionError, hasMentionOf, mentionedRoleIdsOf, mentionsUserInGroup, type MentionRole } from '../roleWork/groupTargets'
 import { appendGroupMessage, patchGroupMessage } from '../groupChat'
 import { replyThreadIdOf, planGroupThread } from '../roleWork/groupThread'
-import { emptyDelivery, mergeDelivery, normalizeDelivery } from '../../agent/delivery'
+import { emptyDelivery, mergeDelivery } from '../../agent/delivery'
+import { validateDeliverySubmission } from '../../agent/deliverySchema'
 import { native } from '../../lib/native'
 import { nodeById } from '../v4/view'
 import { getAllNodes, getNodesByKind } from '../v4/selectors'
@@ -145,6 +146,8 @@ export function rigTurnTools(io: {
     goalId: () => target.goalId,
     apiAllow: agentRuntimeApiAllow(baseVoice, roleAdditions),
     apiMethods: agentRuntimeApiMethods(baseVoice),
+    // 前台层标记：越界调用回 FOREGROUND_RESTRICTED + 替代路径（见 sandbox/execute）
+    foreground: true,
     // 工作流只读面读当前 Agent 实体上挂载的引用/认领，不按 role 去查静态数组
     workflow: createWorkflowReadOps(roleEntity),
     ...(afterNodeEdit ? { afterNodeEdit } : {}),
@@ -181,6 +184,8 @@ export function rigTurnTools(io: {
     : undefined
   const workSandboxBase = {
     ...sandboxBase,
+    // work 才是真正能 ask / 写节点的那一层：前台标记不能带下去，否则 work 问用户也会被拦
+    foreground: undefined,
     ...(examTool ? { exam: examTool } : {}),
     ...(browserTool ? { browser: browserTool } : {}),
     // 女娲龟专属：外部智能体管理面只进她派出的 work 沙箱；外部 Agent 即使 baseRole 是 nvwa 也拿不到
@@ -653,15 +658,19 @@ export function rigTurnTools(io: {
        */
       delivery: {
         submit: (input) => {
-          const rec = normalizeDelivery(input)
+          /*
+           * 入参强校验（见 agent/deliverySchema）：形状不对当场回结构化错误码，
+           * 别让模型以为写过就一定生效。**空数组是合法提交**——纯本地创作没有来源时
+           * 传 sources: []，不必编一个 URL 来过校验。
+           */
+          const checked = validateDeliverySubmission(input)
+          if (!checked.ok) {
+            return { ok: false, files: 0, sources: 0, code: checked.code, error: checked.error }
+          }
+          const rec = checked.value
           if (!rec) {
-            return {
-              ok: false,
-              files: 0,
-              sources: 0,
-              error:
-                '至少要给 files 或 sources 里的一项（文档类任务必须 files + sources 都有）：files: [{ path, action?: created|updated|deleted, note? }]，sources: [{ title, url }]（只收 http/https）',
-            }
+            // 显式空数组：明确表示「本轮没有文件改动 / 没有来源」，不算失败
+            return { ok: true, files: 0, sources: 0 }
           }
           if (target.goalId) {
             const st = getLatest()

@@ -94,6 +94,11 @@ export interface AgentOpsDeps {
   apiAllow?: readonly string[]
   /** 组内方法白名单（与 apiAllow 同用；role 的 node 只读靠它硬拦） */
   apiMethods?: Record<string, string[]>
+  /**
+   * 前台层标记：越界调用（api.ask、node 写入）在 execute 通道口回
+   * `FOREGROUND_RESTRICTED` + 替代路径（见 agent/sandbox/execute）。work 不设它。
+   */
+  foreground?: boolean
 }
 
 /**

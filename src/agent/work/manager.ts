@@ -12,12 +12,14 @@
  */
 import { countTokens, type ReasoningEffort, type StreamFn } from '../../ai/types'
 import type { ResolvedProvider } from '../../ai/client'
-import type { AgentEvent, AgentPart, ChannelExtra, ChannelLink, ConversationMessage, MessageUsage, WorkSession, WorkStatus } from '../types'
+import type { AgentEvent, AgentPart, ChannelExtra, ChannelLink, ConversationMessage, MessageUsage, WorkOriginContext, WorkSession, WorkStatus } from '../types'
 import type { AgentProfileId } from '../agentProfile'
 import { createExecuteTools } from '../sandbox/execute'
 import type { AskFormPayload } from '../tools'
 import type { MemoryOps } from '../sandbox/types'
-import { emptyDelivery, hasDelivery, mergeDelivery, normalizeDelivery, renderDeliveryManifest, type DeliveryRecord } from '../delivery'
+import { emptyDelivery, hasDelivery, mergeDelivery, renderDeliveryManifest, type DeliveryRecord } from '../delivery'
+import { validateDeliverySubmission } from '../deliverySchema'
+import { buildWorkInboundBody, normalizeRefMessageIds } from '../roleWork/inboundBody'
 import type { HostSendInput, WorkCallResult, WorkCreateInput, WorkSendInput, WorkStatusResult, WorkSummary, WorkSandboxApi } from '../roleWork/types'
 import { defaultWorkName } from '../roleWork/types'
 import { apiBriefForGroups } from './groups'
@@ -36,6 +38,24 @@ const MAX_TASK_FORCE_WAKES = 5
  * work 层没有压缩：满上下文只能弃用，不能把摘要塞回同一个 work。
  */
 export const WORK_CONTEXT_LIMIT = 100_000
+
+/**
+ * work 回传给 role 的一条消息账：正文之外的全部协议字段。
+ * 集中成一个类型，是因为 manager 与 learn/ops/host 两处实现必须同构（否则管理员面
+ * 与运行时面行为分叉），共享一份形状比各自手写对象字面量可靠。
+ */
+export interface WorkDeliveryMeta {
+  quoteMessageId?: string
+  auto?: boolean
+  extra?: ChannelExtra
+  delivery?: DeliveryRecord
+  /** 回包性质：delivery（缺省）/ discuss / handoff */
+  kind?: 'delivery' | 'discuss' | 'handoff'
+  /** 给 role 的内部笔记（为什么这么做、哪里绕了） */
+  internalNotes?: string
+  /** 派单时绑定的来源通道：由 work 自己带着走，role 据此路由 */
+  originContext?: WorkOriginContext
+}
 
 export interface WorkTurnConfig {
   sandbox: Parameters<typeof createExecuteTools>[0]
@@ -69,9 +89,14 @@ export interface WorkManagerDeps {
   /** role 会话里按 messageId 找一条用户消息（转发用） */
   roleMessage: (messageId: string) => ConversationMessage | null
   /** 把一条 outbound work 通道消息记到 role 的通道流水 */
-  appendOutbound: (work: WorkSession, text: string, meta: { quoteMessageId?: string; auto?: boolean; extra?: ChannelExtra; delivery?: DeliveryRecord }) => void
+  appendOutbound: (work: WorkSession, text: string, meta: WorkDeliveryMeta) => void
   /** host.send / 自动兜底：把交付写回 role（宿主负责写通道 + 注入/起轮） */
-  deliverToRole: (work: WorkSession, text: string, meta: { quoteMessageId?: string; auto?: boolean; extra?: ChannelExtra; delivery?: DeliveryRecord }) => void
+  deliverToRole: (work: WorkSession, text: string, meta: WorkDeliveryMeta) => void
+  /**
+   * 本轮 loop 的来源通道（Runtime 绑定）：派单时快照到 WorkSession.origin，
+   * work 回包时原样带回。宿主不注入时退回 work 自己的 link 快照。
+   */
+  originOf?: () => WorkOriginContext | null
   /** 按该 role 的注册表解析工作流；不注入时带 workflow 的 send 失败 */
   resolveWorkflow?: (id: string) => WorkflowDefinition | null
   /** 当前会话的通道强关联（本 work 创建时拷一份快照，决定面板出现在哪条通道） */
@@ -157,41 +182,67 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
   const hostApi = (workId: string): NonNullable<Parameters<typeof createExecuteTools>[0]['host']> => ({
     send: (input: HostSendInput) => {
       const work = deps.getWorks().find((w) => w.id === workId)
-      if (!work) return { ok: false, error: '这个 work 已经被删除了' }
+      if (!work) return { ok: false, code: 'WORK_NOT_FOUND', error: '这个 work 已经被删除了' }
       const text = input.text.trim()
-      if (!text) return { ok: false, error: 'host.send 需要 text' }
+      if (!text) return { ok: false, code: 'WORK_SEND_EMPTY', error: 'host.send 需要 text' }
 
-      // 交付并入回传：本次带的账先与本 work 的累计账合并，再随同一条消息交给 role。
-      // 正文末尾追加清单，role 才知道这条消息可以用 chat.send({ deliveryFrom }) 转发。
+      /*
+       * 回包性质决定它算不算「交付」：discuss（商量 / 反驳 / 请示）与 handoff（干不了、
+       * 申请转交）都要回到 role 的上下文里，但**不能**把 handle.delivered 标成 true，
+       * 否则 role 会以为任务已经收口，用户再也等不到最终答复。
+       */
+      const kind = input.kind === 'discuss' || input.kind === 'handoff' ? input.kind : 'delivery'
+      if (kind === 'handoff' && !input.handoff?.missingCapability?.trim()) {
+        return {
+          ok: false,
+          code: 'WORK_SEND_EMPTY',
+          error: 'kind: "handoff" 必须带 handoff.missingCapability：说清缺哪项能力，role 才知道去补什么。',
+        }
+      }
+
+      /*
+       * 交付并入回传（入参强校验在调用口，不在提示词）：
+       * 校验失败当场回结构化错误码，模型 rexecute 一次就能改对；通过后与本 work 的
+       * 累计账合并，正文末尾追加清单，role 才知道可以用 chat.send({ deliveryFrom }) 转发。
+       */
+      const checked = input.delivery === undefined ? null : validateDeliverySubmission(input.delivery)
+      if (checked && !checked.ok) return { ok: false, code: 'DELIVERY_SCHEMA_INVALID', error: checked.error }
       let merged = work.delivery
-      if (input.delivery !== undefined && input.delivery !== null) {
-        const rec = normalizeDelivery(input.delivery)
-        if (!rec) return { ok: false, error: 'host.send 的 delivery 需要至少一个 files / sources 项' }
+      if (checked?.value) {
         merged = mergeDelivery(
           merged ? { files: [...merged.files], sources: [...merged.sources] } : emptyDelivery(),
-          rec,
+          checked.value,
         )
       }
       const body = merged && hasDelivery(merged) ? text + '\n\n' + renderDeliveryManifest(merged) : text
 
-      const handle = running.get(workId)
-      if (handle) handle.delivered = true
-      patch(workId, (w) => ({
-        ...w,
-        lastDelivery: text,
-        lastActiveAt: Date.now(),
-        ...(merged ? { delivery: merged } : {}),
-      }))
+      if (kind === 'delivery') {
+        const handle = running.get(workId)
+        if (handle) handle.delivered = true
+        patch(workId, (w) => ({
+          ...w,
+          lastDelivery: text,
+          lastActiveAt: Date.now(),
+          ...(merged ? { delivery: merged } : {}),
+        }))
+      } else {
+        // 商量 / 转交只是这条线的一份进展，不覆盖上一份交付正文，也不改 delivered
+        patch(workId, (w) => ({ ...w, lastActiveAt: Date.now(), ...(merged ? { delivery: merged } : {}) }))
+      }
       deps.deliverToRole(work, body, {
         ...(input.messageId ? { quoteMessageId: input.messageId } : {}),
         ...(input.extra ? { extra: input.extra } : {}),
         ...(merged ? { delivery: merged } : {}),
+        ...(kind !== 'delivery' ? { kind } : {}),
+        ...(input.internalNotes?.trim() ? { internalNotes: input.internalNotes.trim() } : {}),
+        ...(work.origin ? { originContext: work.origin } : {}),
       })
       return {
         ok: true,
-        delivered: true,
+        delivered: kind === 'delivery',
         files: merged?.files.length ?? 0,
         sources: merged?.sources.length ?? 0,
+        ...(kind !== 'delivery' ? { kind } : {}),
       }
     },
   })
@@ -564,14 +615,31 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
 
     send: (input: WorkSendInput): WorkCallResult => {
       let w = find(input.id)
-      if (!w) return { ok: false, error: '没有 id 为「' + input.id + '」的 work；先 work.list() 看 id 与显示名。' }
+      if (!w) {
+        return {
+          ok: false,
+          code: 'WORK_NOT_FOUND',
+          error: '没有 id 为「' + input.id + '」的 work；先 work.list() 看 id 与显示名。',
+        }
+      }
       const text = (input.text ?? '').trim()
-      const messageId = (input.messageId ?? '').trim()
-      if (!text && !messageId && !input.workflow) return { ok: false, error: 'work.send 需要 text、messageId 或 workflow' }
-      let quoted: ConversationMessage | null = null
-      if (messageId) {
-        quoted = deps.roleMessage(messageId)
-        if (!quoted) return { ok: false, error: '当前 role 会话里找不到消息「' + messageId + '」' }
+      /*
+       * 原话透传：`refMessageIds` 里的消息原文由宿主原样带过去（role 改不了），
+       * `text` 只作补充。`messageId` 是单条旧口径，并入同一条通道，老提示词不失效。
+       */
+      const refIds = normalizeRefMessageIds({ refMessageIds: input.refMessageIds, messageId: input.messageId })
+      const quoted: ConversationMessage[] = []
+      for (const id of refIds) {
+        const message = deps.roleMessage(id)
+        if (!message) return { ok: false, code: 'WORK_SEND_EMPTY', error: '当前 role 会话里找不到消息「' + id + '」' }
+        quoted.push(message)
+      }
+      if (!text && !quoted.length && !input.workflow) {
+        return {
+          ok: false,
+          code: 'WORK_SEND_EMPTY',
+          error: 'work.send 需要 text、refMessageIds/messageId 或 workflow 之一（只转原话也要给 refMessageIds）。',
+        }
       }
 
       let workflowTask: WorkSession['task']
@@ -584,6 +652,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
         if (taskIsOpen(w.task)) {
           return {
             ok: false,
+            code: 'WORK_HAS_UNSUBMITTED_TASK',
             error: 'work「' + w.name + '」还有未提交的 task「' + w.task!.title + '」；先完成并 task.submit，再派新工作流。',
           }
         }
@@ -605,6 +674,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
         if (running.has(w.id)) {
           return {
             ok: false,
+            code: 'WORK_FULL_IN_PROGRESS',
             error:
               'work「' + w.name + '」上下文已到 100k 且正在运行；为避免丢进度，先等它收口或 stop，再派新任务。',
           }
@@ -612,6 +682,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
         if (taskIsOpen(w.task)) {
           return {
             ok: false,
+            code: 'WORK_HAS_UNSUBMITTED_TASK',
             error:
               'work「' + w.name + '」上下文已到 100k 且还有未提交的 task「' + w.task!.title + '」；先完成并 task.submit，系统才能安全换新 work。',
           }
@@ -621,7 +692,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
         const created = createWork(old.name)
         if (!created.ok) return created
         const fresh = find(created.id!)
-        if (!fresh) return { ok: false, error: '换新 work 失败，请重试' }
+        if (!fresh) return { ok: false, code: 'WORK_DISPATCH_FAILED', error: '换新 work 失败，请重试' }
         recycledFrom = old.id
         w = fresh
       }
@@ -631,12 +702,34 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
         patch(w.id, (cur) => ({ ...cur, task: workflowTask, lastActiveAt: Date.now() }))
       }
 
-      const quoteNote = quoted
-        ? '【引用 role 会话消息 ' + quoted.id + ' · ' + stampOf(quoted.ts) + '】\n' + plainText(quoted)
-        : ''
-      const fallbackText = workflowTask ? '执行工作流「' + workflowTask.title + '」。' : ''
+      /*
+       * 来源上下文：Runtime 在本轮 loop 里绑定（哪条通道喊的这一轮）。
+       * 派单时快照到 WorkSession.origin，之后 work 每一次 host.send 都把它原样带回，
+       * role 于是永远知道「这条任务该回哪条通道」——不再靠翻最近一条入站消息猜。
+       */
+      const boundOrigin: WorkOriginContext | null =
+        deps.originOf?.() ?? null
+      const origin: WorkOriginContext =
+        boundOrigin ?? {
+          channel: 'user',
+          replyMode: input.replyMode === 'internal_assist' ? 'internal_assist' : 'user_facing',
+        }
+      if (w.origin?.channel !== origin.channel || w.origin?.originMessageId !== origin.originMessageId) {
+        patch(w.id, (cur) => ({ ...cur, origin }))
+      }
+
+      const roleName = deps.roleName?.trim() || deps.roleId
       const taskNote = workflowTask ? taskBriefOf(workflowTask) : ''
-      const body = [text || fallbackText, taskNote, quoteNote].filter(Boolean).join('\n\n')
+      /*
+       * 双区块正文（见 roleWork/inboundBody）：用户原话在前（宿主原样渲染，role 改不了），
+       * role 的补充在后。role 忘写补充也照样能派单，只是 work 看到的就是纯原话。
+       */
+      const body = buildWorkInboundBody({
+        roleText: text || (workflowTask && !quoted.length ? '执行工作流「' + workflowTask.title + '」。' : ''),
+        roleName,
+        referenced: quoted,
+        taskNote,
+      })
       const task: ConversationMessage = {
         id: crypto.randomUUID(),
         role: 'user',
@@ -644,18 +737,25 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
         ts: Date.now(),
         channel: {
           channel: 'work',
-          from: { kind: 'role', id: deps.roleId, name: deps.roleName?.trim() || deps.roleId },
+          from: { kind: 'role', id: deps.roleId, name: roleName },
           to: { kind: 'work', id: w.id, name: w.name },
           ts: Date.now(),
           envelopeId: crypto.randomUUID(),
+          originContext: origin,
+          replyMode: origin.replyMode,
         },
-        ...(quoted?.images ? { images: quoted.images } : {}),
-        ...(quoted?.files ? { files: quoted.files } : {}),
+        // 引用消息的附件全部并进来：work 要能直接读用户发的图 / 文件，不必再向 role 索要
+        ...(quoted.some((m) => m.images?.length)
+          ? { images: quoted.flatMap((m) => m.images ?? []) }
+          : {}),
+        ...(quoted.some((m) => m.files?.length)
+          ? { files: quoted.flatMap((m) => m.files ?? []) }
+          : {}),
         ...(input.images?.length ? { images: input.images } : {}),
         ...(input.files?.length ? { files: input.files } : {}),
       }
       const handle = running.get(w.id)
-      deps.appendOutbound(w, body, { ...(quoted ? { quoteMessageId: quoted.id } : {}) })
+      deps.appendOutbound(w, body, { ...(quoted[0] ? { quoteMessageId: quoted[0].id } : {}) })
       const recycled = recycledFrom ? { recycledFrom } : {}
       if (handle) {
         // 运行中：任务消息不能先落库，和注入一起排队；到跳边界 flush 完当前 parts 再 append。
@@ -787,19 +887,6 @@ function executeTitleOf(args: string): string {
   } catch {
     return 'execute'
   }
-}
-
-function plainText(m: ConversationMessage): string {
-  return m.parts
-    .filter((p): p is Extract<typeof p, { type: 'text' }> => p.type === 'text')
-    .map((p) => p.text)
-    .join('')
-    .trim()
-}
-
-function stampOf(ts: number): string {
-  const d = new Date(ts)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`
 }
 
 
