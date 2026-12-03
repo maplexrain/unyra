@@ -27,7 +27,7 @@ import type {
   CropBoxInput, CropImageResult, PreviewCropResult, RotateImageResult,
   ExamOpenResult, ExportPdfPayload, ExportPdfResult, FlushItem,
   PluginDataResult, PluginEntry, PluginListResult, PluginManifest, PluginCreateResult, PluginWriteTypesResult, PluginWebViewCookiesResult, PluginEnvironmentResult, PluginScriptRunResult,
-  PluginDeleteResult, PluginInstallResult,
+  PluginDeleteResult, PluginInstallResult, PluginKvGetResult, PluginKvKeysResult, PluginHttpRequest, PluginHttpResult,
   PluginSourceResult, SaveBinaryPayload, SaveBinaryResult, SaveFilter, StorageEntry, StorageFail,
   NoticeSettings,
   StorageInfo, StorageOk, StorageRootResult, UpdateChannel, UpdateFail, UpdatePhase, UpdateState,
@@ -307,8 +307,8 @@ const api = {
   },
 
   /**
-   * 插件目录（`{root}/plugins/{uuid}/`）。主进程只递入口源码、封面、开关与
-   * data.jsonl；执行在渲染层（见 src/lib/plugins：Sucrase 编译 main.tsx）。
+   * 插件目录（`{root}/plugins/{uuid}/`）。主进程只递入口源码、封面、开关、
+   * data.jsonl 与 kv.json；执行在渲染层（见 src/lib/plugins：Sucrase 编译 main.tsx）。
    */
   plugins: {
     list: (): Promise<PluginListResult> => ipcRenderer.invoke('plugins:list'),
@@ -320,6 +320,18 @@ const api = {
       ipcRenderer.invoke('plugins:dataAppend', id, value),
     dataReplace: (id: string, values: unknown[]): Promise<StorageOk | StorageFail> =>
       ipcRenderer.invoke('plugins:dataReplace', id, values),
+
+    /** 插件 KV 小存储（plugins/{uuid}/kv.json） */
+    kvGet: (id: string, key: string): Promise<PluginKvGetResult> =>
+      ipcRenderer.invoke('plugins:kvGet', id, key),
+    kvSet: (id: string, key: string, value: unknown): Promise<StorageOk | StorageFail> =>
+      ipcRenderer.invoke('plugins:kvSet', id, key, value),
+    kvDelete: (id: string, key: string): Promise<StorageOk | StorageFail> =>
+      ipcRenderer.invoke('plugins:kvDelete', id, key),
+    kvKeys: (id: string): Promise<PluginKvKeysResult> => ipcRenderer.invoke('plugins:kvKeys', id),
+
+    /** 通用 HTTP：方法 / 头 / 文本体，主进程执行 */
+    http: (req: PluginHttpRequest): Promise<PluginHttpResult> => ipcRenderer.invoke('plugins:http', req),
 
     /** 开关插件：写 enabled.json；渲染层的管理器随后立即编译 / 卸载 */
     setEnabled: (id: string, enabled: boolean): Promise<StorageOk | StorageFail> =>

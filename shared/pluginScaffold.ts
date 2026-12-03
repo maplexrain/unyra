@@ -18,12 +18,18 @@ export const UNYRA_DTS = `/**
 declare module 'unyra' {
   import type { ComponentType, CSSProperties, RefAttributes } from 'react'
 
+  export type PluginPermission = 'network' | 'notifications' | 'openExternal'
+
   export interface PluginManifest {
     name?: string
     version?: string
     description?: string
     author?: string
     main?: string
+    /** 要求的最小 unyra API 大版本；如 "2" */
+    apiVersion?: string
+    /** 额外权限；未声明时对应 API 会抛错 */
+    permissions?: PluginPermission[]
   }
 
   export interface TranscriptSegment {
@@ -85,6 +91,49 @@ declare module 'unyra' {
     component: ComponentType
   }
 
+  export interface PluginCommandDef {
+    id: string
+    title: string
+    description?: string
+    run(): void | Promise<void>
+  }
+
+  export interface PluginToastOptions {
+    action?: { label: string; onClick: () => void }
+  }
+
+  export interface PluginUi {
+    toast(message: string, opts?: PluginToastOptions): void
+    notify(payload: { title: string; body?: string }): Promise<{ ok: boolean; error?: string }>
+    openExternal(url: string): Promise<void>
+  }
+
+  export interface PluginPages {
+    open(id?: string): boolean
+    list(): string[]
+  }
+
+  export interface PluginKvStore {
+    get<T = unknown>(key: string): Promise<T | undefined>
+    set(key: string, value: unknown): Promise<void>
+    delete(key: string): Promise<void>
+    keys(): Promise<string[]>
+  }
+
+  export type PluginHttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD'
+
+  export interface PluginHttpRequest {
+    url: string
+    method?: PluginHttpMethod
+    headers?: Record<string, string>
+    body?: string
+    timeoutMs?: number
+  }
+
+  export type PluginHttpResult =
+    | { ok: true; status: number; finalUrl: string; body: string; truncated?: boolean }
+    | { ok: false; error: string }
+
   export type PluginMediaSourceKind = 'video' | 'audio'
   export type PluginMediaProvides = 'stream' | 'transcript'
 
@@ -104,6 +153,7 @@ declare module 'unyra' {
     read<T = unknown>(): Promise<T[]>
     write(values: unknown[]): Promise<void>
     append(value: unknown): Promise<void>
+    readonly kv: PluginKvStore
   }
 
   export interface PluginDataStore extends PluginStorage {
@@ -151,9 +201,7 @@ declare module 'unyra' {
     subscribe(listener: () => void): () => void
   }
 
-  export type PluginFetchResult =
-    | { ok: true; status: number; finalUrl: string; body: string }
-    | { ok: false; error: string }
+  export type PluginFetchResult = PluginHttpResult
 
   /** unyra.WebView 读到的 Cookie；来自该插件自己的 persist:plugin-uuid 分区。 */
   export interface PluginWebViewCookie {
@@ -185,9 +233,17 @@ declare module 'unyra' {
   export type PluginWebViewComponent = ComponentType<PluginWebViewProps & RefAttributes<PluginWebViewHandle>>
 
   export interface UnyraApi {
+    /** 宿主当前 unyra API 版本（如 "2"） */
+    readonly apiVersion: string
+    /** 应用版本号，如 "1.2.3" */
+    readonly appVersion: string
+    /** 当前界面语言（zh / en） */
+    readonly locale: string
+    /** 宿主平台（win32 / darwin / linux / web） */
+    readonly platform: string
     readonly manifest: Readonly<PluginManifest>
     readonly fields: Readonly<Record<string, string | number | boolean>>
-    /** 读写 data.jsonl：read / write / append */
+    /** 读写 data.jsonl：read / write / append；另有 storage.kv */
     readonly storage: PluginStorage
     /** @deprecated 旧名，等价于 storage（read / append / replace） */
     readonly data: PluginDataStore
@@ -195,24 +251,56 @@ declare module 'unyra' {
     readonly theme: PluginTheme
     /** 插件专属网页：分区固定为 persist:plugin-{插件 uuid}，只提供跳转与读 Cookie */
     readonly WebView: PluginWebViewComponent
+    /** 打开自己的某个页面页签；不传 id 时打开第一页 */
+    readonly pages: PluginPages
+    /** 插件命令：出现在顶栏插件菜单，也可自己 execute */
+    readonly commands: {
+      register(command: PluginCommandDef): void
+      execute(id: string): Promise<void>
+      list(): Array<{ id: string; title: string; description?: string }>
+    }
+    /** 应用内提示、系统通知与打开浏览器 */
+    readonly ui: PluginUi
+    /** 通用 HTTP 请求；需要 manifest.permissions 声明 network */
+    readonly http: { request(req: PluginHttpRequest): Promise<PluginHttpResult> }
     asset(path: string): string
+    /** @deprecated 只读 GET 的旧通道；需要方法/请求体时用 http.request */
     fetch(url: string, opts?: { headers?: Record<string, string> }): Promise<PluginFetchResult>
     log(...args: unknown[]): void
+    /** 注册插件页面；可多次调用，不同页面必须用不同 id。返回取消注册函数。 */
+    registerPage(page: PluginSettingsPageDef): () => void
+    /** @deprecated 旧名，等价于 registerPage；现在也支持多页。 */
     registerSettingsPage(page: PluginSettingsPageDef): void
     registerMediaSource(source: PluginMediaSourceDef): void
+    /** 卸载 / 重新加载时执行清理；返回取消注册函数 */
+    onDispose(fn: () => void): () => void
   }
 
+  export const apiVersion: string
+  export const appVersion: string
+  export const locale: string
+  export const platform: string
   export const manifest: Readonly<PluginManifest>
   export const fields: Readonly<Record<string, string | number | boolean>>
   export const storage: PluginStorage
   export const data: PluginDataStore
   export const theme: PluginTheme
   export const WebView: PluginWebViewComponent
+  export const pages: PluginPages
+  export const commands: {
+    register(command: PluginCommandDef): void
+    execute(id: string): Promise<void>
+    list(): Array<{ id: string; title: string; description?: string }>
+  }
+  export const ui: PluginUi
+  export const http: { request(req: PluginHttpRequest): Promise<PluginHttpResult> }
   export function asset(path: string): string
   export function fetch(url: string, opts?: { headers?: Record<string, string> }): Promise<PluginFetchResult>
   export function log(...args: unknown[]): void
+  export function registerPage(page: PluginSettingsPageDef): () => void
   export function registerSettingsPage(page: PluginSettingsPageDef): void
   export function registerMediaSource(source: PluginMediaSourceDef): void
+  export function onDispose(fn: () => void): () => void
 }
 `
 
@@ -225,7 +313,7 @@ const MAIN_TSX = `/**
 import * as unyra from 'unyra'
 import { SettingsPage } from './src/settings'
 
-unyra.registerSettingsPage({
+unyra.registerPage({
   id: 'settings',
   title: unyra.manifest.name || '新插件',
   description: '插件模板自带的配置页',
@@ -233,10 +321,27 @@ unyra.registerSettingsPage({
 })
 
 /*
+ * 需要更多页面时继续调用 registerPage（id 不能重复）：
+ *
+ * unyra.registerPage({ id: 'detail', title: '详情', component: DetailPage })
+ *
+ * 需要顶栏菜单里的命令时：
+ *
+ * unyra.commands.register({
+ *   id: 'refresh',
+ *   title: '刷新缓存',
+ *   run: () => unyra.ui.toast('已刷新'),
+ * })
+ *
  * 需要音视频来源时，在 src/ 里另开模块并注册：
  *
  * import { source } from './src/source'
  * unyra.registerMediaSource(source)
+ *
+ * 有定时器 / 订阅 / WebView 时要 onDispose 清理，热重载才不会泄漏：
+ *
+ * const timer = setInterval(...)
+ * unyra.onDispose(() => clearInterval(timer))
  */
 `
 
@@ -384,17 +489,46 @@ const README_MD = `# 插件骨架
 
 这个目录由应用的「设置 → 插件 → 创建插件」一键生成。
 
-- \`manifest.json\`：名称、版本、入口文件
+- \`manifest.json\`：名称、版本、入口文件、API 版本与权限
 - \`main.tsx\`：入口，只做注册
 - \`src/\`：自己的模块，可以继续拆任意层级
-- \`unyra.d.ts\`：宿主 \`unyra\` 模块的类型声明
+- \`unyra.d.ts\`：宿主 \`unyra\` 模块的类型声明（完整 API 文档也在这里）
 - \`package.json\` / \`tsconfig.json\`：开发依赖与类型检查；先在插件目录执行 \`npm install\`
 - \`scripts/build.mjs\`：插件自带的 production 构建脚本，\`npm run build\` 调用
 - \`assets/\`：静态资源，用 \`unyra.asset('logo.png')\` 取地址
 - \`data.jsonl\`：插件数据，用 \`unyra.storage\` 读写
+- \`kv.json\`：插件键值小存储，用 \`unyra.storage.kv\` 读写
 - \`cover.*\`：设置页与顶栏里的封面
 
 改完源码后在设置页点该插件的「重新加载」，不用重启应用。
+
+## 能注册什么
+
+- \`unyra.registerPage({ id, title, component })\`：插件页面，可多页；顶栏插件菜单打开第一页
+- \`unyra.commands.register({ id, title, run })\`：顶栏插件菜单里的命令
+- \`unyra.registerMediaSource(source)\`：音视频来源，最多一个
+
+旧接口 \`registerSettingsPage\` 仍然可用，等价于 \`registerPage\`。
+
+## 运行时能力
+
+- \`unyra.storage\`：data.jsonl 的 read / write / append，\`storage.kv\` 是键值小存储
+- \`unyra.http.request({ url, method, headers, body })\`：通用 HTTP；需在 manifest 声明 \`network\`
+- \`unyra.ui.toast / notify / openExternal\`：应用内提示、系统通知、系统浏览器
+- \`unyra.pages.open(id)\`：在自己的插件里跳转到另一页
+- \`unyra.theme\` / \`unyra.WebView\` / \`unyra.asset()\`：主题令牌、插件网页、静态资源
+- \`unyra.onDispose(fn)\`：卸载或重新加载时清理定时器、订阅与 WebView
+
+## manifest 的权限
+
+\`permissions\` 目前只控制本批新增的高风险能力：
+
+- \`network\`：\`unyra.http.request\`
+- \`notifications\`：\`unyra.ui.notify\`
+- \`openExternal\`：\`unyra.ui.openExternal\`
+
+未声明就调用会当场抛错。插件仍与应用同渲染上下文，权限是产品边界与告知，
+不是恶意代码沙箱；不要安装来路不明的插件。
 
 ## 生产构建
 
@@ -480,6 +614,7 @@ export function scaffoldPluginFiles(name: string): ScaffoldFile[] {
     version: '0.1.0',
     description: '脚手架生成的示例插件',
     main: 'main.tsx',
+    apiVersion: '2',
   }
   return [
     { path: 'manifest.json', content: JSON.stringify(manifest, null, 2) + '\n' },
@@ -493,5 +628,6 @@ export function scaffoldPluginFiles(name: string): ScaffoldFile[] {
     { path: 'README.md', content: README_MD },
     { path: 'cover.svg', content: COVER_SVG },
     { path: 'data.jsonl', content: '' },
+    { path: 'kv.json', content: '{}\n' },
   ]
 }

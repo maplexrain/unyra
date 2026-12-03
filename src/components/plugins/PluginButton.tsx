@@ -1,17 +1,26 @@
 /**
- * 顶栏「插件」按钮：悬停列出所有已启用的插件，点一项打开它的配置页页签。
+ * 顶栏「插件」按钮：悬停列出所有已启用的插件，点一项打开它的页面页签；
+ * 插件注册的命令以小字条目排在它下面，点一下直接执行。
  *
  * 按钮只读插件管理器，不持有插件状态；开页签的动作由宿主经 onOpenPage 传进来。
+ * 它同时把 onOpenPage 注册给 lib/pluginHost，供插件内部的 pages.open 使用。
  *
  * 开合时序走 useHoverMenu（与工具菜单同一个钩子）：指针离开后延后一点再收，
  * 面板在按钮下方有一道 pt-1.5 的承接区。早先这里是「一离开就立刻关」，
  * 配上进场时 scale(0.97) 的缩放，指针从按钮划到面板的途中会短暂落在两者之外，
  * 面板就自己消失了——手感与工具菜单对不上，问题全在这条时序上。
  */
-import { useSyncExternalStore } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import { Puzzle, Settings2 } from 'lucide-react'
 import { useHoverMenu } from '../../lib/hoverMenu'
-import { enabledPlugins, pluginRevision, subscribePlugins, type PluginStatus } from '../../lib/plugins'
+import {
+  enabledPlugins,
+  pluginRevision,
+  runPluginCommand,
+  subscribePlugins,
+  type PluginStatus,
+} from '../../lib/plugins'
+import { pluginToast, setPluginPageOpener } from '../../lib/pluginHost'
 import { saveTab } from '../settings/tabs'
 import { t } from '../../i18n'
 
@@ -70,12 +79,19 @@ export function PluginButton({
   onOpenSettings?: () => void
 }) {
   usePlugins()
+  useEffect(() => setPluginPageOpener(onOpenPage), [onOpenPage])
   const { open, setOpen, mounted, wrapProps, buttonProps, panelProps } = useHoverMenu({
     closeMs: HOVER_CLOSE_MS,
     exitMs: PANEL_EXIT_MS,
     buttonOpens: true,
   })
   const list = enabledPlugins()
+
+  const runCommand = async (pluginId: string, commandId: string) => {
+    setOpen(false)
+    const error = await runPluginCommand(pluginId, commandId)
+    if (error) pluginToast(t('插件命令执行失败：{0}', error))
+  }
 
   return (
     <div className="no-drag relative shrink-0" {...wrapProps}>
@@ -106,14 +122,31 @@ export function PluginButton({
             </div>
             {list.length ? (
               list.map((plugin) => (
-                <PluginRow
-                  key={plugin.id}
-                  plugin={plugin}
-                  onOpen={() => {
-                    setOpen(false)
-                    onOpenPage(plugin.id, plugin.page?.id)
-                  }}
-                />
+                <div key={plugin.id}>
+                  <PluginRow
+                    plugin={plugin}
+                    onOpen={() => {
+                      setOpen(false)
+                      onOpenPage(plugin.id, plugin.page?.id)
+                    }}
+                  />
+                  {plugin.commands?.length ? (
+                    <div className="mb-1 ml-8 mr-1 border-l border-line/60 pl-2">
+                      {plugin.commands.map((command) => (
+                        <button
+                          key={command.id}
+                          type="button"
+                          role="menuitem"
+                          title={command.description}
+                          onClick={() => void runCommand(plugin.id, command.id)}
+                          className="block w-full truncate rounded px-1.5 py-1 text-left text-[10.5px] text-ink-soft transition hover:bg-line/50 hover:text-ink"
+                        >
+                          {command.title}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
               ))
             ) : (
               <div className="px-2 py-3 text-center text-[11px] leading-relaxed text-ink-faint">

@@ -1,8 +1,8 @@
 /**
- * 插件配置页：页签里的一块完全由插件自己控制的 React 区域。
+ * 插件页面：页签里的一块完全由插件自己控制的 React 区域。
  *
- * 宿主只做三件事：按 pluginId 找到插件注册的 component、给它一个可滚动容器、
- * 用错误边界兜住插件渲染异常（坏插件不该把整个工作区白屏）。
+ * 宿主只做三件事：按 pluginId + pageId 找到插件注册的 component、给它一个可滚动
+ * 容器、用错误边界兜住插件渲染异常（坏插件不该把整个工作区白屏）。
  */
 import { Component, useSyncExternalStore, type ReactNode } from 'react'
 import { Puzzle, TriangleAlert } from 'lucide-react'
@@ -28,7 +28,7 @@ class PluginPageBoundary extends Component<{ children: ReactNode }, { error: str
         <div className="m-6 flex items-start gap-2 rounded-xl border border-seal/30 bg-seal/5 p-4 text-[12px] leading-relaxed text-seal-deep">
           <TriangleAlert size={16} className="mt-0.5 shrink-0" />
           <div>
-            <div className="font-medium">{t('插件配置页渲染失败')}</div>
+            <div className="font-medium">{t('插件页面渲染失败')}</div>
             <div className="mt-1 font-mono text-[11px] text-ink-soft">{this.state.error}</div>
           </div>
         </div>
@@ -53,7 +53,7 @@ export function PluginPage({ pluginId, pageId }: { pluginId: string; pageId?: st
           <p className="mt-1.5 text-[12px] leading-relaxed text-ink-faint">
             {plugin && !plugin.active
               ? plugin.error || t('插件没有装载成功，先到「设置 → 插件」里修正入口或重新启用。')
-              : t('这个插件没有注册配置页。')}
+              : t('这个插件没有注册页面。')}
           </p>
         </div>
       </div>

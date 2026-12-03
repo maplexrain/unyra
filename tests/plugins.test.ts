@@ -12,6 +12,9 @@ const h = vi.hoisted(() => ({
   source: '',
   files: [] as { path: string; content: string }[],
   values: [] as unknown[],
+  kv: {} as Record<string, unknown>,
+  kvWrites: [] as Array<{ key: string; value: unknown }>,
+  http: [] as unknown[],
   setEnabledCalls: [] as { id: string; enabled: boolean }[],
 }))
 
@@ -30,9 +33,27 @@ vi.mock('../src/lib/native', () => ({
       dataRead: async () => ({ ok: true, values: h.values }),
       dataAppend: async () => ({ ok: true }),
       dataReplace: async () => ({ ok: true }),
+      kvGet: async (_id: string, key: string) => ({ ok: true, value: h.kv[key] }),
+      kvSet: async (_id: string, key: string, value: unknown) => {
+        h.kv[key] = value
+        h.kvWrites.push({ key, value })
+        return { ok: true }
+      },
+      kvDelete: async (_id: string, key: string) => {
+        delete h.kv[key]
+        return { ok: true }
+      },
+      kvKeys: async () => ({ ok: true, keys: Object.keys(h.kv) }),
+      http: async (req: unknown) => {
+        h.http.push(req)
+        return { ok: true, status: 200, finalUrl: 'https://example.com/api', body: '{"ok":1}' }
+      },
       webviewCookies: async () => ({ ok: true, cookies: [] }),
     },
+    window: { notify: async () => ({ ok: true }) },
+    shell: { openExternal: async () => true },
     video: { fetch: async () => ({ ok: false, error: 'not used' }) },
+    platform: 'win32',
   }),
 }))
 
@@ -61,6 +82,9 @@ beforeEach(() => {
   h.source = ''
   h.files = []
   h.values = []
+  h.kv = {}
+  h.kvWrites = []
+  h.http = []
   h.setEnabledCalls = []
 })
 
@@ -121,16 +145,32 @@ describe('插件管理器', () => {
     expect(mod.enabledPlugins()).toHaveLength(0)
   })
 
-  it('同一插件重复注册配置页会让整个插件装载失败，错误落在自己那一行', async () => {
+  it('多个页面分别保留，页 id 重复才让装载失败', async () => {
     h.source = `
       import * as unyra from 'unyra'
       const Page = () => null
-      unyra.registerSettingsPage({ title: '一', component: Page })
-      unyra.registerSettingsPage({ title: '二', component: Page })
+      unyra.registerPage({ id: 'one', title: '一', component: Page })
+      unyra.registerPage({ id: 'two', title: '二', component: Page })
     `
     const mod = await load()
-    expect(mod.pluginStatuses()[0].active).toBe(false)
-    expect(mod.pluginStatuses()[0].error).toMatch(/只能注册一个配置页/)
+    const row = mod.pluginStatuses()[0]
+    expect(row.active).toBe(true)
+    expect(row.pages?.map((page) => page.id)).toEqual(['one', 'two'])
+    expect(row.page?.title).toBe('一')
+    expect(mod.pluginPageOf(ENTRY.id, 'two')?.title).toBe('二')
+    expect(mod.pluginPageTitle(ENTRY.id, 'two')).toBe('二')
+
+    h.source = `
+      import * as unyra from 'unyra'
+      const Page = () => null
+      unyra.registerPage({ id: 'dup', title: '一', component: Page })
+      unyra.registerPage({ id: 'dup', title: '二', component: Page })
+    `
+    vi.resetModules()
+    const mod2 = await import('../src/lib/plugins')
+    await mod2.loadPlugins()
+    expect(mod2.pluginStatuses()[0].active).toBe(false)
+    expect(mod2.pluginStatuses()[0].error).toMatch(/页面 id 重复/)
   })
 
   it('入口引入白名单外的依赖直接拒绝', async () => {
@@ -197,6 +237,91 @@ describe('插件管理器', () => {
     const api = mod.pluginApiOf(ENTRY.id)
     expect(await api.storage.read()).toEqual([{ greeting: 'hi' }, { greeting: 'bye' }])
     expect(api.theme.mode).toBeTypeOf('string')
+  })
+
+  it('多页、命令、ui.toast 与 pages 列表走同一份注册记录', async () => {
+    const { setPluginPageOpener, setPluginToastHost } = await import('../src/lib/pluginHost')
+    const pages: Array<{ id?: string; pageId?: string }> = []
+    const toasts: string[] = []
+    const offPage = setPluginPageOpener((pluginId, pageId) => pages.push({ id: pluginId, pageId }))
+    const offToast = setPluginToastHost((message) => toasts.push(message))
+
+    h.source = `
+      import * as unyra from 'unyra'
+      const A = () => null
+      const B = () => null
+      unyra.registerPage({ id: 'a', title: '页 A', component: A })
+      unyra.registerPage({ id: 'b', title: '页 B', component: B })
+      unyra.commands.register({
+        id: 'hello',
+        title: '打招呼',
+        run: () => unyra.ui.toast('你好'),
+      })
+      unyra.onDispose(() => { globalThis.__pluginDisposed = true })
+    `
+    const mod = await load()
+    const api = mod.pluginApiOf(ENTRY.id)
+    expect(api.pages.list()).toEqual(['a', 'b'])
+    expect(api.pages.open('b')).toBe(true)
+    expect(pages.at(-1)).toEqual({ id: ENTRY.id, pageId: 'b' })
+    await api.commands.execute('hello')
+    expect(toasts).toEqual(['你好'])
+    expect(mod.pluginCommands().map((command) => command.id)).toEqual(['hello'])
+
+    offPage()
+    offToast()
+  })
+
+  it('storage.kv 走独立键值通道，delete / keys 同步', async () => {
+    h.source = `
+      import * as unyra from 'unyra'
+      unyra.registerPage({ title: 'KV', component: () => null })
+      globalThis.__kvApi = unyra
+    `
+    const mod = await load()
+    const api = mod.pluginApiOf(ENTRY.id)
+    await api.storage.kv.set('cursor', { page: 2 })
+    expect(await api.storage.kv.get('cursor')).toEqual({ page: 2 })
+    expect(await api.storage.kv.keys()).toEqual(['cursor'])
+    await api.storage.kv.delete('cursor')
+    expect(await api.storage.kv.get('cursor')).toBeUndefined()
+    expect(h.kvWrites).toEqual([{ key: 'cursor', value: { page: 2 } }])
+  })
+
+  it('http.request 需要 network 权限；声明后走主进程通道', async () => {
+    h.source = `
+      import * as unyra from 'unyra'
+      unyra.registerPage({ title: 'HTTP', component: () => null })
+    `
+    h.entries = [{ ...ENTRY, manifest: { ...ENTRY.manifest } }]
+    const mod = await load()
+    const api = mod.pluginApiOf(ENTRY.id)
+    await expect(api.http.request({ url: 'https://example.com/api' })).rejects.toThrow(/network/)
+
+    vi.resetModules()
+    h.entries = [{ ...ENTRY, manifest: { ...ENTRY.manifest, permissions: ['network'] } }]
+    const mod2 = await import('../src/lib/plugins')
+    await mod2.loadPlugins()
+    const res = await mod2.pluginApiOf(ENTRY.id).http.request({
+      url: 'https://example.com/api',
+      method: 'POST',
+      body: 'a=1',
+    })
+    expect(res).toEqual({ ok: true, status: 200, finalUrl: 'https://example.com/api', body: '{"ok":1}' })
+    expect(h.http.at(-1)).toMatchObject({ method: 'POST', body: 'a=1' })
+  })
+
+  it('停用插件会执行 onDispose；装载中途抛错也会清理已登记的回调', async () => {
+    (globalThis as unknown as { __pluginDisposed?: number }).__pluginDisposed = 0
+    h.source = `
+      import * as unyra from 'unyra'
+      unyra.registerPage({ title: '清理', component: () => null })
+      unyra.onDispose(() => { globalThis.__pluginDisposed += 1 })
+    `
+    const mod = await load()
+    expect((globalThis as unknown as { __pluginDisposed: number }).__pluginDisposed).toBe(0)
+    expect(await mod.setPluginEnabled(ENTRY.id, false)).toBeNull()
+    expect((globalThis as unknown as { __pluginDisposed: number }).__pluginDisposed).toBe(1)
   })
 
   it('关掉插件会卸载注册；打开时重新编译，失败会回滚磁盘启用状态', async () => {

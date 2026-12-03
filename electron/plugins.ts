@@ -3,13 +3,14 @@
  *
  * 2026-12 起一个插件是一个目录，目录名就是插件的 uuid：
  *   plugins/{uuid}/
- *     manifest.json          展示信息（name / version / description / author）
+ *     manifest.json          展示信息（name / version / description / author / apiVersion / permissions）
  *     main.{js|jsx|ts|tsx}   插件入口（编译执行在渲染层）
  *     src/ 等子目录          插件自己的模块（入口 + 模块源码一次性递送）
  *     unyra.d.ts             unyra 模块类型声明（可由设置页重建）
  *     cover.{png|jpg|jpeg|webp|svg}
  *     assets/                插件静态资源（由 unyra-plugin: 协议只读提供）
  *     data.jsonl             插件私有数据（一行一个 JSON 值）
+ *     kv.json                插件键值小存储（由 pluginExtras 读写）
  *
  * 为什么归主进程：插件是代码。目录结构、启用状态与数据文件属于应用，
  * 渲染层在这里只能「列出 / 读入口 / 开关 / 读写 data.jsonl / 打开目录」。
@@ -39,6 +40,7 @@ import type {
   PluginInstallResult,
   PluginListResult,
   PluginManifest,
+  PluginPermission,
   PluginScript,
   PluginScriptRunResult,
   PluginSourceFile,
@@ -72,7 +74,10 @@ const MAIN_PRIORITY = ['main.tsx', 'main.ts', 'main.jsx', 'main.js']
 const COVER_RE = /^cover\.(png|jpg|jpeg|webp|svg)$/i
 /** 可被模块加载器 import 的文件；.d.ts 只是给编辑器看的，不进运行时 */
 const SOURCE_RE = /\.(js|jsx|ts|tsx|mjs|cjs|json)$/i
-const SKIP_FILES = new Set(['manifest.json', 'data.jsonl', 'enabled.json', 'package.json', 'tsconfig.json', 'README.md'])
+const SKIP_FILES = new Set(['manifest.json', 'data.jsonl', 'kv.json', 'enabled.json', 'package.json', 'tsconfig.json', 'README.md'])
+
+/** 允许写入 manifest 的权限；未知项直接丢弃，避免拼错就“生效”。 */
+const PERMISSIONS = new Set(['network', 'notifications', 'openExternal'])
 
 type Result = { ok: true } | { ok: false; error: string }
 
@@ -144,12 +149,17 @@ function stringField(value: unknown): string | undefined {
 function parseManifest(raw: unknown): PluginManifest {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
   const o = raw as Record<string, unknown>
+  const permissions = Array.isArray(o.permissions)
+    ? ([...new Set(o.permissions.filter((p): p is string => typeof p === 'string' && PERMISSIONS.has(p)))] as PluginPermission[])
+    : undefined
   return {
     ...(stringField(o.name) ? { name: stringField(o.name)! } : {}),
     ...(stringField(o.version) ? { version: stringField(o.version)! } : {}),
     ...(stringField(o.description) ? { description: stringField(o.description)! } : {}),
     ...(stringField(o.author) ? { author: stringField(o.author)! } : {}),
     ...(stringField(o.main) ? { main: stringField(o.main)! } : {}),
+    ...(stringField(o.apiVersion) ? { apiVersion: stringField(o.apiVersion)! } : {}),
+    ...(permissions ? { permissions } : {}),
   }
 }
 
@@ -222,6 +232,8 @@ async function entryOf(id: string, enabled: Set<string>): Promise<PluginEntry | 
     ...(manifest.description ? { description: manifest.description } : {}),
     ...(manifest.author ? { author: manifest.author } : {}),
     main,
+    ...(manifest.apiVersion ? { apiVersion: manifest.apiVersion } : {}),
+    permissions: manifest.permissions ?? [],
     ...(cover ? { cover } : {}),
     bytes: stat?.size ?? 0,
     mtime: stat?.mtimeMs ?? 0,

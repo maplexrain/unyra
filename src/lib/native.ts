@@ -15,7 +15,7 @@ import type {
   BaseProcessListResult, BaseProcessOutputResult, BaseProcessRunOpts, BaseProcessRunResult, BaseProcessStartResult, BaseProcessStatusResult,
   BaseProcessStopResult, BaseProcessWaitOpts, BaseProcessWaitResult, CloseAction, CloseBehavior, ExamCloseReason,
   ExamOpenResult, ExportPdfPayload, ExportPdfResult, FlushItem,
-  NoticeSettings, PluginDataResult, PluginEntry, PluginListResult, PluginManifest, PluginCreateResult, PluginWriteTypesResult, PluginSourceResult, PluginWebViewCookiesResult, PluginEnvironmentResult, PluginScriptRunResult, PluginDeleteResult, PluginInstallResult, SaveBinaryPayload, SaveBinaryResult, SaveFilter,
+  NoticeSettings, PluginDataResult, PluginEntry, PluginListResult, PluginManifest, PluginCreateResult, PluginWriteTypesResult, PluginSourceResult, PluginWebViewCookiesResult, PluginEnvironmentResult, PluginScriptRunResult, PluginDeleteResult, PluginInstallResult, PluginKvGetResult, PluginKvKeysResult, PluginHttpRequest, PluginHttpResult, SaveBinaryPayload, SaveBinaryResult, SaveFilter,
   StorageEntry, StorageFail, StorageInfo, StorageOk, StorageRootResult, UpdateChannel, UpdateFail,
   UpdatePhase, UpdateState, VideoApiFetchResult, VideoStreamOpenResult, WebDomOpResult, WebFastTranslateResult, WebFetchResult, WebBinaryFetchResult, WebLogDetailResult,
   WebLogsOpts, WebLogsResult,
@@ -195,6 +195,16 @@ export interface NativeBridge {
     dataAppend(id: string, value: unknown): Promise<StorageOk | StorageFail>
     /** 整份重写 data.jsonl */
     dataReplace(id: string, values: unknown[]): Promise<StorageOk | StorageFail>
+    /** 读插件 KV 的一个键；不存在时 value 省略 */
+    kvGet(id: string, key: string): Promise<PluginKvGetResult>
+    /** 写插件 KV 的一个键（整份 kv.json 原子替换） */
+    kvSet(id: string, key: string, value: unknown): Promise<StorageOk | StorageFail>
+    /** 删插件 KV 的一个键；不存在也算成功 */
+    kvDelete(id: string, key: string): Promise<StorageOk | StorageFail>
+    /** 列出插件 KV 的全部键 */
+    kvKeys(id: string): Promise<PluginKvKeysResult>
+    /** 通用 HTTP 请求（方法 / 头 / 文本体；主进程执行） */
+    http(req: PluginHttpRequest): Promise<PluginHttpResult>
     /** 开关插件（写 enabled.json）；管理器随后立即编译 / 卸载 */
     setEnabled(id: string, enabled: boolean): Promise<StorageOk | StorageFail>
     /** 在系统文件管理器里打开插件目录，或指定插件目录 */

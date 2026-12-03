@@ -54,7 +54,18 @@ const dict: Record<string, string> = {
   'PDF 文档': 'PDF document',
   '导出 PDF 失败': 'PDF export failed',
 
-  /* ---------- app/exportPdf.ts：保存对话框与 PDF 页脚 ---------- */
+  /* ---------- pluginExtras.ts：KV 与通用 HTTP ---------- */
+  'KV 键不能为空': 'KV key cannot be empty',
+  'KV 键太长（最多 {0} 个字符）': 'KV key is too long (max {0} characters)',
+  'KV 键名不合法：{0}': 'Invalid KV key: {0}',
+  'KV 文件损坏：{0}': 'The KV file is corrupted: {0}',
+  'KV 超过 {0} MB 上限，请改用 data.jsonl': 'KV exceeds the {0} MB limit; use data.jsonl instead',
+  'http.request 需要一个请求对象': 'http.request expects a request object',
+  '只支持 http(s) 地址': 'Only http(s) URLs are supported',
+  '不支持的请求方法：{0}': 'Unsupported request method: {0}',
+  '请求体超过 {0} MB 上限': 'Request body exceeds the {0} MB limit',
+
+  /* ---------- 其余 ---------- */
   '文件': 'File',
   '第 <span class="pageNumber"></span> / 共 <span class="totalPages"></span> 页': 'Page <span class="pageNumber"></span> of <span class="totalPages"></span>',
 
