@@ -13,7 +13,7 @@ const dict: Record<string, string> = {
   '插件不存在或已删除': 'This plugin no longer exists',
   '插件没有装载成功，先到「设置 → 插件」里修正入口或重新启用。':
     'The plugin did not load. Fix its entry in Settings → Plugins, or enable it again.',
-  '这个插件没有注册配置页。': 'This plugin did not register a settings page.',
+  '这个插件没有注册页面。': 'This plugin did not register a page.',
   '插件与扩展': 'Plugins & extensions',
   '管理插件': 'Manage plugins',
   '设置 → 插件': 'Settings → Plugins',
@@ -127,6 +127,40 @@ const dict: Record<string, string> = {
   '确认删除': 'Delete',
   '删除中…': 'Deleting…',
   '已删除插件': 'Plugin deleted',
+  '插件页面渲染失败': 'This plugin page failed to render',
+  '插件页面缺少 title': 'A plugin page needs a title',
+  '插件页面必须提供 component React 组件（可以用 JSX 写）':
+    'A plugin page must provide a React component (JSX is fine)',
+  'registerPage 需要一个对象': 'registerPage expects an object',
+  'registerPage 只能在插件入口装载期调用':
+    'registerPage can only be called while the plugin entry is loading',
+  '插件页面 id 重复：{0}': 'Duplicate plugin page id: {0}',
+  'commands.register 需要一个对象': 'commands.register expects an object',
+  '插件命令缺少 id': 'A plugin command needs an id',
+  '插件命令「{0}」缺少 title': 'Plugin command "{0}" needs a title',
+  '插件命令「{0}」缺少 run() 函数': 'Plugin command "{0}" needs a run() function',
+  '插件命令 id 重复：{0}': 'Duplicate plugin command id: {0}',
+  '插件命令不存在：{0}': 'Plugin command not found: {0}',
+  'commands.register 只能在插件入口装载期调用':
+    'commands.register can only be called while the plugin entry is loading',
+  'onDispose 只能在插件入口装载期调用':
+    'onDispose can only be called while the plugin entry is loading',
+  'onDispose 需要一个函数': 'onDispose expects a function',
+  '插件没有声明权限「{0}」，请在 manifest.json 的 permissions 里加上后重新加载':
+    'This plugin did not declare the "{0}" permission. Add it to manifest.json permissions, then reload.',
+  '系统拒绝打开这个地址：{0}': 'The system refused to open this URL: {0}',
+  '插件要求 unyra API {0}，当前应用只提供 {1}，请先升级应用':
+    'This plugin requires unyra API {0}, but this app only provides {1}. Update the app first.',
+  '插件 KV 写不进去': 'Could not write plugin KV',
+  '插件 KV 读不出来': 'Could not read plugin KV',
+  '页面：{0}': 'Page: {0}',
+  '页面 {0} 个：{1}': '{0} pages: {1}',
+  '命令 {0} 个': '{0} commands',
+  '插件命令执行失败：{0}': 'Plugin command failed: {0}',
+  'API 版本': 'API version',
+  '兼容（未声明）': 'Compatible (not declared)',
+  '权限': 'Permissions',
+  '无额外权限': 'No extra permissions',
 }
 
 export default dict

@@ -28,6 +28,7 @@ describe('插件脚手架', () => {
       'README.md',
       'cover.svg',
       'data.jsonl',
+      'kv.json',
     ])
     expect(new Set(paths).size).toBe(paths.length)
 
@@ -35,14 +36,18 @@ describe('插件脚手架', () => {
       name?: string
       version?: string
       main?: string
+      apiVersion?: string
     }
     expect(manifest.name).toBe('演示插件')
     expect(manifest.version).toBe('0.1.0')
     expect(manifest.main).toBe('main.tsx')
+    expect(manifest.apiVersion).toBe('2')
 
     const main = files.find((f) => f.path === 'main.tsx')?.content ?? ''
     expect(main).toContain("from './src/settings'")
-    expect(main).toContain('registerSettingsPage')
+    expect(main).toContain('registerPage')
+    expect(main).toContain('onDispose')
+    expect(main).toContain('commands.register')
 
     const store = files.find((f) => f.path === 'src/store.ts')?.content ?? ''
     expect(store).toContain('unyra.storage.read')
@@ -76,16 +81,23 @@ describe('插件脚手架', () => {
     expect(buildScript).toContain('.uxt')
   })
 
-  it('unyra.d.ts 覆盖 storage / theme 与注册 API', () => {
+  it('unyra.d.ts 覆盖 storage / theme 与全部注册 API', () => {
     expect(UNYRA_DTS).toContain("declare module 'unyra'")
     expect(UNYRA_DTS).toContain('readonly storage: PluginStorage')
+    expect(UNYRA_DTS).toContain('readonly kv: PluginKvStore')
     expect(UNYRA_DTS).toContain('readonly theme: PluginTheme')
     expect(UNYRA_DTS).toContain('readonly WebView: PluginWebViewComponent')
+    expect(UNYRA_DTS).toContain('registerPage(page: PluginSettingsPageDef)')
     expect(UNYRA_DTS).toContain('registerSettingsPage(page: PluginSettingsPageDef)')
     expect(UNYRA_DTS).toContain('registerMediaSource(source: PluginMediaSourceDef)')
+    expect(UNYRA_DTS).toContain('readonly commands:')
+    expect(UNYRA_DTS).toContain('readonly ui: PluginUi')
+    expect(UNYRA_DTS).toContain('readonly http:')
+    expect(UNYRA_DTS).toContain('onDispose(fn: () => void)')
     expect(UNYRA_DTS).toContain('export const storage: PluginStorage')
     expect(UNYRA_DTS).toContain('export const theme: PluginTheme')
     expect(UNYRA_DTS).toContain('export const WebView: PluginWebViewComponent')
+    expect(UNYRA_DTS).toContain('export function registerPage(page: PluginSettingsPageDef)')
   })
 
   it('生成的模板能被模块加载器直接执行并注册配置页', () => {
@@ -100,6 +112,10 @@ describe('插件脚手架', () => {
       asset: (p: string) => 'unyra-plugin://x/assets/' + p,
       fetch: async () => ({ ok: false, error: 'smoke' }),
       log: () => undefined,
+      registerPage: (def: { title: string }) => {
+        page = def
+        return () => undefined
+      },
       registerSettingsPage: (def: { title: string }) => {
         page = def
       },

@@ -19,11 +19,14 @@
    ├─ package.json             开发依赖，以及详情页里可一键执行的 scripts；应用不用于加载插件
    ├─ cover.{png|jpg|jpeg|webp|svg}
    ├─ assets/                  静态资源，经 unyra.asset() 暴露
-   └─ data.jsonl               插件私有数据，一行一个 JSON 值
+   ├─ data.jsonl               插件私有数据，一行一个 JSON 值
+   └─ kv.json                  插件键值小存储，经 storage.kv 读写
 ```
 
-`manifest.json` 可写 `name / version / description / author / main`。
+`manifest.json` 可写 `name / version / description / author / main / apiVersion / permissions`。
 `main` 省略时按 `main.tsx → main.ts → main.jsx → main.js` 找第一个。
+`apiVersion` 是插件要求的最小 unyra API 大版本（当前宿主是 `2`）：大于宿主时
+拒绝装载并提示升级应用；省略按兼容处理。`permissions` 见下文「权限」。
 目录名必须是 uuid；其他目录、旧的单文件 `plugins/*.js` 一律不识别。
 插件默认关，用户要在「设置 → 插件」里逐个打开；`enabled.json` 跟着数据目录走。
 
@@ -34,7 +37,7 @@
 
 「设置 → 插件 → 创建插件」会一键写出上面这套多文件骨架（manifest、入口、
 `src/settings.tsx`、`src/store.ts`、`unyra.d.ts`、`tsconfig.json`、`package.json`、
-README、封面、空 data.jsonl），创建后默认不启用。每行的「类型声明」按钮可以把
+README、封面、空 data.jsonl、空 kv.json），创建后默认不启用。每行的「类型声明」按钮可以把
 当前应用内置的 `unyra.d.ts` 重新写进插件目录，升级类型提示不用手抄。
 
 IDE 里的类型推断需要插件目录自己的 `tsconfig.json`：TypeScript 不会因为
@@ -54,9 +57,10 @@ import。渲染层有一个轻量模块加载器，按文件路径解析，不�
 - 扩展名优先级 `ts → tsx → js → jsx → mjs → cjs → json`；
 - `import data from './config.json'` 按 JSON 数据模块处理；
 - 每个模块单独 Sucrase 编译并缓存，循环依赖返回已开始执行的 exports；
-- 路径越出插件根目录直接报错；`.d.ts`、`manifest.json`、`data.jsonl`、
+- 路径越出插件根目录直接报错；`.d.ts`、`manifest.json`、`data.jsonl`、`kv.json`、
   `cover.*`、`README.md`、`package.json`、`tsconfig.json`、`assets/`、
-  `node_modules`、隐藏目录不进入源码集合；- 单模块上限 512 KB、源码总量 6 MB、最多 300 个文件；入口上限仍是 2 MB。
+  `node_modules`、隐藏目录不进入源码集合；
+- 单模块上限 512 KB、源码总量 6 MB、最多 300 个文件；入口上限仍是 2 MB。
 
 ## 入口与 `unyra`
 
@@ -68,7 +72,7 @@ import * as React from 'react'
 import * as unyra from 'unyra'
 import { SettingsPage } from './src/settings'
 
-unyra.registerSettingsPage({
+unyra.registerPage({
   id: 'settings',
   title: '示例插件',
   component: SettingsPage,
@@ -78,24 +82,40 @@ unyra.registerSettingsPage({
 白名单依赖只有 `unyra`、`react`、`react/jsx-runtime`、`react/jsx-dev-runtime`；
 引入别的模块会当场报错，错误落在设置页里该插件那一行，不会白屏。
 
-## 两个注册 API
+## 注册 API
 
-目前只开放两个扩展点，每个插件各最多注册一次；重复注册会让整个入口装载失败。
+每个插件入口可以注册页面、命令与一路音视频来源；同一个 id 重复注册会让整个
+入口装载失败。注册只在装载期有效，卸载 / 重新加载时宿主会先执行 `onDispose`。
 
-### 配置页
+### 页面（可多页）
 
 ```ts
-unyra.registerSettingsPage({
-  id?: string,          // 页内 id，只有一页时可省
+unyra.registerPage({
+  id?: string,          // 页内 id；同一插件不能重复，省略时是 'settings'
   title: string,
   description?: string,
   component: React.ComponentType,
 })
 ```
 
-顶栏「插件」按钮悬停列出**所有已启用插件**。点一项打开独立页签，页签内容就是
-这个组件——插件自己的 hooks、事件、样式、数据读写都归插件管，宿主只提供滚动容器
-和错误边界。没有注册配置页的插件点开是占位说明。
+可以多次调用。顶栏「插件」按钮列出所有已启用插件，点插件名打开第一页；插件
+自己可以在页面里 `unyra.pages.open('detail')` 跳到其他页，页签按 `pluginId +
+pageId` 区分。旧接口 `unyra.registerSettingsPage` 保留为 `registerPage` 的别名。
+
+### 命令
+
+```ts
+unyra.commands.register({
+  id: 'refresh',
+  title: '刷新缓存',
+  description?: string,
+  run: async () => { ... },
+})
+```
+
+命令出现在顶栏插件菜单的插件名下方，点击直接执行；异常会以 toast 显示。
+插件内部可以用 `unyra.commands.execute('refresh')` 调另一条命令，
+`unyra.commands.list()` 取当前插件已注册命令。
 
 ### 音视频来源
 
@@ -115,17 +135,28 @@ unyra.registerMediaSource({
 
 派发顺序是 `match → resolve → 宿主归一字幕与时长对账`。`ctx` 是 `UnyraApi`，
 `ctx.fields` 是本次创建时填写的 `createFields` 值。`match` 抛错只当不匹配。
+每个插件最多一路来源。
 
 ## 运行时能力
 
 | API | 说明 |
 | --- | --- |
+| `unyra.apiVersion` | 宿主 unyra API 版本（当前 `2`） |
+| `unyra.appVersion` | 应用版本号 |
+| `unyra.locale` / `unyra.platform` | 当前界面语言 / 宿主平台 |
 | `unyra.manifest` | `manifest.json` 的只读快照 |
-| `unyra.fields` | 视频创建字段；配置页里是空对象 |
+| `unyra.fields` | 视频创建字段；插件页面里是空对象 |
 | `unyra.storage.read<T>()` | 读 `data.jsonl`，坏行跳过 |
 | `unyra.storage.write(values)` | 整份替换（保存配置用这个，不要每次 append） |
 | `unyra.storage.append(value)` | 追加一个可 JSON 序列化的值 |
+| `unyra.storage.kv.get / set / delete / keys` | `kv.json` 键值小存储，整份上限 2 MB |
 | `unyra.data.*` | 旧名，`storage` 的兼容别名；`replace` = `write`，另有 `append` |
+| `unyra.pages.open(id?)` / `list()` | 打开本插件页面页签 / 列出页面 id |
+| `unyra.commands.register / execute / list` | 注册命令、执行命令、列出命令 |
+| `unyra.ui.toast(message, opts?)` | 应用内 toast，可带一个 action 按钮 |
+| `unyra.ui.notify({title, body})` | 系统通知；需声明 `notifications` |
+| `unyra.ui.openExternal(url)` | 系统浏览器打开 http(s) / mailto；需声明 `openExternal` |
+| `unyra.http.request(req)` | 通用 HTTP（GET/POST/PUT/PATCH/DELETE/HEAD）；需声明 `network` |
 | `unyra.theme.colors` | 应用主题色，值是 `var(--color-*)` 引用 |
 | `unyra.theme.fonts` | `sans` / `mono`，值是 `var(--font-*)` 引用 |
 | `unyra.theme.radius` | `sm` / `md` / `lg` |
@@ -135,8 +166,9 @@ unyra.registerMediaSource({
 | `unyra.theme.subscribe(fn)` | 主题属性变化时回调，返回取消订阅函数 |
 | `unyra.WebView` | 插件专属 `webview` 组件，分区固定 `persist:plugin-{uuid}`；ref 提供 `navigate` / `getCookies` |
 | `unyra.asset('logo.png')` | 得到 `unyra-plugin://{uuid}/assets/logo.png` |
-| `unyra.fetch(url, opts)` | 经主进程发只读 GET（20 秒超时，请求头只允许 UA / Referer / Cookie / Accept / Accept-Language）；返回 `{ok,status,finalUrl,body}` |
+| `unyra.fetch(url, opts)` | 旧只读 GET（20 秒超时，只允许 UA / Referer / Cookie / Accept / Accept-Language） |
 | `unyra.log(...args)` | 带插件前缀的控制台日志 |
+| `unyra.onDispose(fn)` | 卸载 / 重新加载时清理定时器、订阅与 WebView |
 
 `unyra.theme` 的颜色 / 字体不返回当场解析出的十六进制，而是 CSS 变量引用：
 插件把值塞进 inline style 或自己的 CSS 变量后，应用切主题时浏览器直接重算，
@@ -144,14 +176,61 @@ unyra.registerMediaSource({
 `cssVar(name, fallback)`；`subscribe` 只给需要 JS 分支的组件用。
 
 旧插件仍可继续用 `unyra.data.read / append / replace`；新代码统一写
-`unyra.storage`，读写的是同一份 `data.jsonl`。
+`unyra.storage`，读写的是同一份 `data.jsonl`。KV 与 data.jsonl 分开：
+`kv.json` 适合配置、游标与缓存索引，`data.jsonl` 适合日志式追加。
+
+```ts
+// 配置：整份覆盖
+await unyra.storage.kv.set('config', { endpoint: 'https://example.com', pageSize: 20 })
+const config = await unyra.storage.kv.get<{ endpoint: string }>('config')
+
+// 通用 HTTP：manifest 需要 { "permissions": ["network"] }
+const res = await unyra.http.request({
+  url: 'https://example.com/api/items',
+  method: 'POST',
+  headers: { 'content-type': 'application/json', authorization: 'Bearer ...' },
+  body: JSON.stringify({ page: 1 }),
+  timeoutMs: 15000,
+})
+if (res.ok) unyra.log(res.status, res.body)
+```
+
+`http.request` 只接受 http(s) 与 GET / POST / PUT / PATCH / DELETE / HEAD；请求体
+是文本，上限 1 MB；响应最多读 8 MB，超过时只保留前 8 MB 并带回
+`truncated: true`；超时默认 20 秒、最多 60 秒。`host` /
+`content-length` 这类由底层决定的请求头会被丢弃。旧 `unyra.fetch` 仍是只读 GET，
+不需要 `network` 权限。
+
+## 权限
+
+`manifest.json` 的 `permissions` 目前只控制本批新增的三项高风险能力：
+
+| 权限 | 控制的 API |
+| --- | --- |
+| `network` | `unyra.http.request` |
+| `notifications` | `unyra.ui.notify` |
+| `openExternal` | `unyra.ui.openExternal` |
+
+未声明就调用会当场抛错，错误落在插件自己的页面或命令调用处。设置里的插件详情
+会列出已声明权限。**这不是沙箱**：插件仍与应用同渲染上下文，能直接碰到
+`window` / `document`，权限声明是产品边界与告知；真正强制需要把插件执行迁到
+Worker / iframe 或独立进程，目前没做。旧 `unyra.fetch` 保持原样，不受 `network`
+约束（音视频来源插件已有依赖）。
+
+## 生命周期
+
+- 注册只在插件入口装载期有效；`registerPage` / `onDispose` 返回取消函数。
+- 停用、重新加载、删除或启动时目录消失，都会先执行该插件登记的 `onDispose`。
+- 入口装载中途抛错，已经登记的 `onDispose` 也会执行，避免定时器 / 订阅残留。
+- 热重载会先卸载旧实例再编译新入口；插件自己开的 WebView 与定时器应在
+  `onDispose` 里清掉。
 
 `unyra-plugin:` 是主进程注册的只读协议，只放行该插件目录的 `assets/`，
 路径里出现 `..` 或越出 `assets/` 一律 404。插件之间不能互相读资产或数据。
 
 ## 插件专属网页
 
-`unyra.WebView` 把一块 Electron `<webview>` 嵌进配置页，适合「在站点里登录，
+`unyra.WebView` 把一块 Electron `<webview>` 嵌进插件页面，适合「在站点里登录，
 再把登录态交给插件」这类流程：
 
 ```tsx
@@ -229,16 +308,18 @@ npm run plugin:build -- "<插件目录>"
 | `shared/pluginScaffold.ts` | 创建插件的模板文件与内置 `unyra.d.ts` |
 | `shared/pluginWebview.ts` | 插件网页分区命名与 uuid 校验 |
 | `electron/plugins.ts` | 主进程：目录扫描、源码递送、manifest、封面、启用清单、data.jsonl、创建模板、写类型声明、环境探测 / scripts / npm install、`.uxt` 安装、删除插件、插件网页 Cookie |
+| `electron/pluginExtras.ts` | 主进程：`kv.json` 键值与通用 HTTP（`plugins:kv*` / `plugins:http`） |
 | `electron/uxt.ts` | `.uxt` 单文件 ZIP 读取与路径白名单校验 |
 | `src/components/settings/PluginDetail.tsx` | 设置里的插件二级详情页（信息、环境检测、安装依赖、scripts 一键执行、删除插件） |
 | `scripts/build-plugin.mjs` | 仓库根的生产构建：编译 → 合并 → 打包，供已有插件使用 |
 | `shared/pluginBuildScript.ts` | 脚手架写进每个新插件的自带 `scripts/build.mjs` 模板 |
 | `electron/plugin-assets.ts` | `unyra-plugin:` 只读资源协议 |
 | `src/lib/pluginApi.ts` | `unyra` 的公共类型契约 |
+| `src/lib/pluginHost.ts` | 插件 API 与宿主 UI 的小桥（toast、打开插件页签） |
 | `src/lib/pluginModules.ts` | 插件模块加载器（相对 import、JSON、缓存、路径封闭） |
 | `src/lib/pluginTheme.ts` | `unyra.theme` 主题令牌 |
 | `src/lib/pluginWebView.tsx` | `unyra.WebView` 组件（固定分区、navigate / getCookies） |
 | `src/lib/plugins.ts` | 统一插件管理器：编译、注册表、热重载、启用状态、创建/写类型入口 |
 | `src/lib/videoPlugins.ts` | 音视频来源派发、字幕归一与时长对账 |
-| `src/components/plugins/` | 顶栏按钮、悬停列表、插件配置页宿主 |
+| `src/components/plugins/` | 顶栏按钮、悬停列表、插件页面宿主 |
 | `src/components/settings/PluginsPanel.tsx` | 设置里的插件管理列表（开关、重载、创建、写类型、目录） |

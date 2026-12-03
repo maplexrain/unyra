@@ -81,6 +81,12 @@ export type {
   PluginScriptRunResult,
   PluginDeleteResult,
   PluginInstallResult,
+  PluginPermission,
+  PluginKvGetResult,
+  PluginKvKeysResult,
+  PluginHttpMethod,
+  PluginHttpRequest,
+  PluginHttpResult,
 } from './ipc/plugins'
 
 /* ---------- 模型能力（TTS / STT / OCR / Files API，见 electron/capabilities） ----------

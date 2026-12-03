@@ -10,24 +10,27 @@
  * 插件默认关：本地插件与应用同权，得由用户点一次。
  *
  * 插件入口的副作用就是注册：
- *   unyra.registerSettingsPage({ title, component })
- *   unyra.registerMediaSource({ kinds, provides, match, resolve })
- * 目前这两类注册各最多一次；配置页与来源对象都挂在插件记录上，
- * 由设置页、顶栏与视频页签按需取用。
+ *   unyra.registerPage({ id, title, component })      可多页
+ *   unyra.registerMediaSource({ kinds, provides, ... }) 最多一个
+ *   unyra.commands.register({ id, title, run })       可多条
+ * 注册结果挂在插件记录上，由设置页、顶栏菜单与视频页签按需取用；卸载 /
+ * 重新加载会先执行插件登记的 onDispose，避免定时器、订阅与 WebView 泄漏。
  */
 import * as React from 'react'
 import * as JSXRuntime from 'react/jsx-runtime'
 import * as JSXDevRuntime from 'react/jsx-dev-runtime'
-import { t } from '../i18n'
+import { t, getLocale } from '../i18n'
 import type {
   PluginDeleteResult,
   PluginInstallResult,
   PluginManifest,
   PluginEntry,
   PluginEnvironmentResult,
+  PluginPermission,
   PluginScriptRunResult,
 } from '../../shared/ipc'
 import type {
+  PluginCommand,
   PluginMediaSource,
   PluginMediaProvides,
   PluginMediaSourceKind,
@@ -37,13 +40,18 @@ import type {
   PluginSettingsPage,
   UnyraApi,
 } from './pluginApi'
+import { PLUGIN_API_VERSION } from './pluginApi'
 import { native } from './native'
 import { pluginTheme } from './pluginTheme'
 import { createPluginWebView } from './pluginWebView'
 import { runPluginModules } from './pluginModules'
+import { openPluginPage, pluginToast } from './pluginHost'
 
 export type {
+  PluginCommand,
+  PluginCommandDef,
   PluginDataStore,
+  PluginKvStore,
   PluginMediaSource,
   PluginSettingField,
   PluginSettingsPage,
@@ -60,8 +68,12 @@ export type {
 export interface PluginStatus extends PluginEntry {
   /** 本次运行里真的编译登记进来了 */
   active: boolean
-  /** 插件注册的配置页（没有就是 undefined） */
+  /** 插件注册的第一页；保留给旧调用方，等价于 pages[0] */
   page?: PluginSettingsPage
+  /** 插件注册的全部页面 */
+  pages?: PluginSettingsPage[]
+  /** 插件注册的命令（顶栏插件菜单用） */
+  commands?: PluginCommand[]
   /** 插件注册的音视频来源（没有就是 undefined） */
   media?: PluginMediaSource
   /** 设置页里的一行摘要 */
@@ -73,7 +85,10 @@ interface LoadedPlugin {
   entry: PluginEntry
   api: UnyraApi
   page?: PluginSettingsPage
+  pages: PluginSettingsPage[]
+  commands: PluginCommand[]
   media?: PluginMediaSource
+  disposers: Array<() => void>
 }
 
 const registry = new Map<string, LoadedPlugin>()
@@ -119,13 +134,38 @@ export function pluginById(id: string): PluginStatus | undefined {
 }
 
 export function pluginPageOf(pluginId: string, pageId?: string): PluginSettingsPage | undefined {
-  const page = registry.get(pluginId)?.page
-  return page && (!pageId || page.id === pageId) ? page : undefined
+  const loaded = registry.get(pluginId)
+  if (!loaded) return undefined
+  if (!pageId) return loaded.pages[0]
+  return loaded.pages.find((page) => page.id === pageId)
 }
 
-export function pluginPageTitle(pluginId: string): string {
+export function pluginPageTitle(pluginId: string, pageId?: string): string {
+  const page = pluginPageOf(pluginId, pageId)
+  if (page) return page.title
   const plugin = pluginById(pluginId)
-  return plugin?.page?.title ?? plugin?.name ?? t('插件配置')
+  return plugin?.name ?? t('插件配置')
+}
+
+/** 所有已装载插件注册的命令；顶栏插件菜单按这个口径渲染。 */
+export function pluginCommands(): PluginCommand[] {
+  return [...registry.values()].flatMap((loaded) => loaded.commands)
+}
+
+/**
+ * 执行一条插件命令。命令抛错不吞：返回错误原话，由调用方 toast / 记录。
+ * 成功返回 null。
+ */
+export async function runPluginCommand(pluginId: string, commandId: string): Promise<string | null> {
+  const loaded = registry.get(pluginId)
+  const command = loaded?.commands.find((item) => item.id === commandId)
+  if (!command) return t('插件命令不存在：{0}', commandId)
+  try {
+    await command.run()
+    return null
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err)
+  }
 }
 
 /** 视频来源插件：所有登记了 registerMediaSource 的已装载插件 */
@@ -191,12 +231,12 @@ function normalizeSettings(raw: unknown, fieldName: string): PluginSettingField[
 }
 
 function pageOf(raw: unknown, pluginId: string): PluginSettingsPage {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error(t('registerSettingsPage 需要一个对象'))
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error(t('registerPage 需要一个对象'))
   const o = raw as Record<string, unknown>
   const title = typeof o.title === 'string' ? o.title.trim() : ''
-  if (!title) throw new Error(t('配置页缺少 title'))
+  if (!title) throw new Error(t('插件页面缺少 title'))
   if (typeof o.component !== 'function') {
-    throw new Error(t('配置页必须提供 component React 组件（可以用 JSX 写）'))
+    throw new Error(t('插件页面必须提供 component React 组件（可以用 JSX 写）'))
   }
   return {
     pluginId,
@@ -204,6 +244,24 @@ function pageOf(raw: unknown, pluginId: string): PluginSettingsPage {
     title,
     ...(typeof o.description === 'string' && o.description.trim() ? { description: o.description.trim() } : {}),
     component: o.component as PluginSettingsPage['component'],
+  }
+}
+
+function commandOf(raw: unknown, pluginId: string, pluginName: string): PluginCommand {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error(t('commands.register 需要一个对象'))
+  const o = raw as Record<string, unknown>
+  const id = typeof o.id === 'string' ? o.id.trim() : ''
+  const title = typeof o.title === 'string' ? o.title.trim() : ''
+  if (!id) throw new Error(t('插件命令缺少 id'))
+  if (!title) throw new Error(t('插件命令「{0}」缺少 title', id))
+  if (typeof o.run !== 'function') throw new Error(t('插件命令「{0}」缺少 run() 函数', id))
+  return {
+    pluginId,
+    pluginName,
+    id,
+    title,
+    ...(typeof o.description === 'string' && o.description.trim() ? { description: o.description.trim() } : {}),
+    run: o.run as PluginCommand['run'],
   }
 }
 
@@ -242,6 +300,18 @@ function mediaSourceOf(raw: unknown, pluginId: string, pluginName: string, versi
   }
 }
 
+function hasPermission(entry: PluginEntry, permission: PluginPermission): boolean {
+  const declared = entry.permissions ?? entry.manifest.permissions ?? []
+  return declared.includes(permission)
+}
+
+function requirePermission(entry: PluginEntry, permission: PluginPermission): void {
+  if (hasPermission(entry, permission)) return
+  throw new Error(
+    t('插件没有声明权限「{0}」，请在 manifest.json 的 permissions 里加上后重新加载', permission),
+  )
+}
+
 function makePluginApi(
   entry: PluginEntry,
   base: UnyraApi | null,
@@ -249,13 +319,32 @@ function makePluginApi(
   host?: PluginRegistrationHost,
 ): UnyraApi {
   const pluginId = entry.id
-  let pageRegistered = false
   let mediaRegistered = false
 
   const readData = async <T = unknown>(): Promise<T[]> => {
     const res = await native().plugins.dataRead(pluginId)
     if (!res.ok) throw new Error(res.error)
     return res.values as T[]
+  }
+  const kv: UnyraApi['storage']['kv'] = {
+    async get<T = unknown>(key: string): Promise<T | undefined> {
+      const res = await native().plugins.kvGet(pluginId, key)
+      if (!res.ok) throw new Error(res.error)
+      return res.value as T | undefined
+    },
+    async set(key, value) {
+      const res = await native().plugins.kvSet(pluginId, key, value)
+      if (!res.ok) throw new Error(res.error ?? t('插件 KV 写不进去'))
+    },
+    async delete(key) {
+      const res = await native().plugins.kvDelete(pluginId, key)
+      if (!res.ok) throw new Error(res.error ?? t('插件 KV 写不进去'))
+    },
+    async keys() {
+      const res = await native().plugins.kvKeys(pluginId)
+      if (!res.ok) throw new Error(res.error ?? t('插件 KV 读不出来'))
+      return res.keys
+    },
   }
   const store: UnyraApi['data'] = {
     read: readData,
@@ -271,14 +360,73 @@ function makePluginApi(
       const res = await native().plugins.dataReplace(pluginId, values)
       if (!res.ok) throw new Error(res.error ?? t('插件数据写不进去'))
     },
+    kv,
   }
   const api: UnyraApi = {
+    apiVersion: PLUGIN_API_VERSION,
+    appVersion: typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.0.0',
+    get locale() {
+      return getLocale()
+    },
+    platform: native().platform,
     manifest: Object.freeze({ ...entry.manifest }),
     fields: Object.freeze({ ...(base?.fields ?? {}), ...fields }),
     storage: store,
     data: store,
     theme: pluginTheme(),
     WebView: createPluginWebView(pluginId),
+    pages: {
+      open(id?: string) {
+        const pages = registry.get(pluginId)?.pages ?? []
+        if (!pages.length) return false
+        if (id && !pages.some((page) => page.id === id)) return false
+        return openPluginPage(pluginId, id)
+      },
+      list() {
+        return (registry.get(pluginId)?.pages ?? []).map((page) => page.id)
+      },
+    },
+    commands: {
+      register(command) {
+        if (!host) throw new Error(t('commands.register 只能在插件入口装载期调用'))
+        host.registerCommand(pluginId, command)
+      },
+      async execute(id) {
+        const error = await runPluginCommand(pluginId, id)
+        if (error) throw new Error(error)
+      },
+      list() {
+        return (registry.get(pluginId)?.commands ?? []).map((command) => ({
+          id: command.id,
+          title: command.title,
+          ...(command.description ? { description: command.description } : {}),
+        }))
+      },
+    },
+    ui: {
+      toast(message, opts) {
+        pluginToast(String(message), opts?.action)
+      },
+      async notify(payload) {
+        requirePermission(entry, 'notifications')
+        return native().window.notify(payload)
+      },
+      async openExternal(url) {
+        requirePermission(entry, 'openExternal')
+        const ok = await native().shell.openExternal(String(url))
+        if (!ok) throw new Error(t('系统拒绝打开这个地址：{0}', String(url)))
+      },
+    },
+    http: {
+      async request(req) {
+        requirePermission(entry, 'network')
+        try {
+          return await native().plugins.http(req)
+        } catch (err) {
+          return { ok: false as const, error: err instanceof Error ? err.message : String(err) }
+        }
+      },
+    },
     asset(pathname) {
       const clean = String(pathname)
         .replace(/\\/g, '/')
@@ -299,11 +447,14 @@ function makePluginApi(
       }
     },
     log: (...args: unknown[]) => console.info('[plugin:' + pluginId + ']', ...args),
+    registerPage(def) {
+      if (!host) throw new Error(t('registerPage 只能在插件入口装载期调用'))
+      host.registerPage(pluginId, def)
+      const pageId = pageOf(def, pluginId).id
+      return () => host.unregisterPage?.(pluginId, pageId)
+    },
     registerSettingsPage(def) {
-      if (!host) throw new Error(t('registerSettingsPage 只能在插件入口装载期调用'))
-      if (pageRegistered) throw new Error(t('一个插件只能注册一个配置页'))
-      host.registerSettingsPage(pluginId, def)
-      pageRegistered = true
+      api.registerPage(def)
     },
     registerMediaSource(def) {
       if (!host) throw new Error(t('registerMediaSource 只能在插件入口装载期调用'))
@@ -311,32 +462,94 @@ function makePluginApi(
       host.registerMediaSource(pluginId, def)
       mediaRegistered = true
     },
+    onDispose(fn) {
+      if (!host) throw new Error(t('onDispose 只能在插件入口装载期调用'))
+      if (typeof fn !== 'function') throw new Error(t('onDispose 需要一个函数'))
+      host.onDispose(pluginId, fn)
+      return () => host.removeDisposer?.(pluginId, fn)
+    },
   }
   return api
+}
+
+function runDisposers(disposers: Array<() => void>): void {
+  for (const dispose of disposers.splice(0)) {
+    try {
+      dispose()
+    } catch (err) {
+      console.warn('[plugins] dispose failed:', err)
+    }
+  }
 }
 
 function compilePluginBundle(
   entry: PluginEntry,
   files: Parameters<typeof runPluginModules>[0]['files'],
-): { api: UnyraApi; page?: PluginSettingsPage; media?: PluginMediaSource } {
-  let page: PluginSettingsPage | undefined
-  let media: PluginMediaSource | undefined
+): {
+  api: UnyraApi
+  pages: PluginSettingsPage[]
+  commands: PluginCommand[]
+  media?: PluginMediaSource
+  disposers: Array<() => void>
+} {
+  const pages: PluginSettingsPage[] = []
+  const commands = new Map<string, PluginCommand>()
+  const disposers: Array<() => void> = []
   const host: PluginRegistrationHost = {
+    registerPage(pluginId, def) {
+      const page = pageOf(def, pluginId)
+      if (pages.some((item) => item.id === page.id)) {
+        throw new Error(t('插件页面 id 重复：{0}', page.id))
+      }
+      pages.push(page)
+    },
+    unregisterPage(_pluginId, pageId) {
+      const index = pages.findIndex((page) => page.id === pageId)
+      if (index >= 0) pages.splice(index, 1)
+    },
     registerSettingsPage(pluginId, def) {
-      page = pageOf(def, pluginId)
+      host.registerPage(pluginId, def)
+    },
+    registerCommand(pluginId, def) {
+      const command = commandOf(def, pluginId, entry.name)
+      if (commands.has(command.id)) throw new Error(t('插件命令 id 重复：{0}', command.id))
+      commands.set(command.id, command)
+    },
+    unregisterCommand(_pluginId, commandId) {
+      commands.delete(commandId)
     },
     registerMediaSource(pluginId, def) {
       media = mediaSourceOf(def, pluginId, entry.name, entry.version)
     },
+    onDispose(_pluginId, fn) {
+      disposers.push(fn)
+    },
+    removeDisposer(_pluginId, fn) {
+      const index = disposers.indexOf(fn)
+      if (index >= 0) disposers.splice(index, 1)
+    },
   }
+  let media: PluginMediaSource | undefined
   const api = makePluginApi(entry, null, {}, host)
-  runPluginModules({
-    pluginId: entry.id,
-    entry: entry.main ?? 'main',
-    files,
-    requireExternal: (id) => pluginRequire(id, api),
-  })
-  return { api, ...(page ? { page } : {}), ...(media ? { media } : {}) }
+  try {
+    runPluginModules({
+      pluginId: entry.id,
+      entry: entry.main ?? 'main',
+      files,
+      requireExternal: (id) => pluginRequire(id, api),
+    })
+  } catch (err) {
+    // 装载中途失败时，已经登记过的清理函数也要跑：插件可能已经开了定时器 / 订阅。
+    runDisposers(disposers)
+    throw err
+  }
+  return {
+    api,
+    pages,
+    commands: [...commands.values()],
+    disposers,
+    ...(media ? { media } : {}),
+  }
 }
 
 async function loadEntry(entry: PluginEntry): Promise<LoadedPlugin> {
@@ -344,23 +557,50 @@ async function loadEntry(entry: PluginEntry): Promise<LoadedPlugin> {
   // 不看 entry.error：它可能只是上一次编译留下的旧结论（statuses 里混合了运行时错误），
   // 重新加载要重新读源码，结构问题会由 readPluginSource 当场给出。
   if (!entry.main) throw new Error(entry.error ?? t('插件缺少入口'))
+  const required = Number.parseInt(entry.manifest.apiVersion ?? entry.apiVersion ?? '0', 10)
+  const hostVersion = Number.parseInt(PLUGIN_API_VERSION, 10)
+  if (Number.isFinite(required) && required > hostVersion) {
+    throw new Error(
+      t('插件要求 unyra API {0}，当前应用只提供 {1}，请先升级应用', required, PLUGIN_API_VERSION),
+    )
+  }
   const res = await native().plugins.read(entry.id)
   if (!res.ok) throw new Error(res.error)
   const files = res.files?.length ? res.files : [{ path: entry.main, content: res.content }]
   const compiled = compilePluginBundle(entry, files)
-  const loaded: LoadedPlugin = { id: entry.id, entry, api: compiled.api, page: compiled.page, media: compiled.media }
+  const loaded: LoadedPlugin = {
+    id: entry.id,
+    entry,
+    api: compiled.api,
+    page: compiled.pages[0],
+    pages: compiled.pages,
+    commands: compiled.commands,
+    media: compiled.media,
+    disposers: compiled.disposers,
+  }
   registry.set(entry.id, loaded)
   compileErrors.delete(entry.id)
   return loaded
 }
 
 function unloadPlugin(id: string): boolean {
-  return registry.delete(id)
+  const loaded = registry.get(id)
+  if (!loaded) return false
+  registry.delete(id)
+  runDisposers(loaded.disposers)
+  return true
 }
 
 function summaryOf(loaded: LoadedPlugin): string[] {
   const out: string[] = []
-  if (loaded.page) out.push(t('配置页：{0}', loaded.page.title))
+  if (loaded.pages.length) {
+    out.push(
+      loaded.pages.length === 1
+        ? t('页面：{0}', loaded.pages[0].title)
+        : t('页面 {0} 个：{1}', loaded.pages.length, loaded.pages.map((page) => page.title).join(' / ')),
+    )
+  }
+  if (loaded.commands.length) out.push(t('命令 {0} 个', loaded.commands.length))
   if (loaded.media) {
     const kind = loaded.media.kinds.includes('audio') ? t('音频来源') : t('视频来源')
     const caps = loaded.media.provides.map((x) => (x === 'stream' ? t('播放流') : t('字幕直取'))).join('、')
@@ -371,14 +611,24 @@ function summaryOf(loaded: LoadedPlugin): string[] {
 
 function rowOf(entry: PluginEntry): PluginStatus {
   // entry 可能是一行旧的 PluginStatus（reload 时从 statuses 里取），
-  // active/page/media/summary 都是运行时派生字段，不能跟着 spread 又带回来。
-  const { active: _active, page: _page, media: _media, summary: _summary, ...base } = entry as PluginStatus
+  // active/page/pages/commands/media/summary 都是运行时派生字段，不能跟着 spread 又带回来。
+  const {
+    active: _active,
+    page: _page,
+    pages: _pages,
+    commands: _commands,
+    media: _media,
+    summary: _summary,
+    ...base
+  } = entry as PluginStatus
   const loaded = registry.get(entry.id)
   const error = compileErrors.get(entry.id) ?? entry.error
   return {
     ...base,
     active: !!loaded,
     ...(loaded?.page ? { page: loaded.page } : {}),
+    ...(loaded?.pages?.length ? { pages: loaded.pages } : {}),
+    ...(loaded?.commands?.length ? { commands: loaded.commands } : {}),
     ...(loaded?.media ? { media: loaded.media } : {}),
     summary: loaded ? summaryOf(loaded) : [],
     ...(error ? { error } : {}),

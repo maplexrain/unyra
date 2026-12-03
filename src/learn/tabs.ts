@@ -290,7 +290,7 @@ function rawTabTitle(
   if (ref.kind === 'sponsors') return t('赞助者名单')
   if (ref.kind === 'vim') return t('Vim 命令大全')
   if (ref.kind === 'settings') return t('设置')
-  if (ref.kind === 'pluginPage') return pluginPageTitle(ref.pluginId)
+  if (ref.kind === 'pluginPage') return pluginPageTitle(ref.pluginId, ref.pageId)
   if (ref.kind === 'user') return t('用户中心')
   if (ref.kind === 'terminal') {
     if (ref.title) return ref.title

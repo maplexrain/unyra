@@ -31,6 +31,7 @@ import { GroupMentionPushHost } from './components/learn/workspace/GroupMentionP
 import CalculatorWindow from './components/tools/calculator/CalculatorWindow'
 import AgentBrowserHost from './components/learn/agent-team/AgentBrowserHost'
 import { agentBrowserRuntime } from './learn/web/agentBrowser'
+import { setPluginToastHost } from './lib/pluginHost'
 
 /**
  * 启动结果（用户列表 + 会话）由 main.tsx 读盘后传进来：
@@ -160,6 +161,10 @@ export default function App({ boot }: Props) {
     setToast({ msg, action, key: Date.now() })
     toastTimer.current = window.setTimeout(() => setToast(null), action ? 5000 : 2400)
   }, [])
+
+  // 插件的 ui.toast 落到这里：插件 API 在装载期就构造好了，只有 React 树知道
+  // 当前这个 Toast 实例在哪。卸载时清空，避免热更新后还指着旧组件。
+  useEffect(() => setPluginToastHost(showToast), [showToast])
 
   /* ---------- 用户 ---------- */
 

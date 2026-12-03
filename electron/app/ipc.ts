@@ -11,6 +11,7 @@ import path from 'node:path'
 import { canOpenExternal } from '../link-core'
 import { setLocale, t } from '../i18n'
 import { registerPluginIpc } from '../plugins'
+import { registerPluginExtrasIpc } from '../pluginExtras'
 import { allowedHostList, setAllowedHosts } from '../proxy'
 import { closeBehavior, markLocalOwnWrite, registerStorageIpc, setCloseBehavior, setUiLocale, uiLocale } from '../storage'
 import { registerUpdateIpc } from '../update'
@@ -80,6 +81,8 @@ export function registerIpc(): void {
   registerStorageIpc()
   // 插件目录：列出 / 读源码 / 开关（window.mojiNative.plugins，见 electron/plugins.ts）
   registerPluginIpc()
+  // 插件第二批通道：KV 小存储与通用 HTTP（见 electron/pluginExtras.ts）
+  registerPluginExtrasIpc()
   // 模型能力（TTS / STT / OCR / Files API，见 electron/capabilities/）：三个能力接入
   // DeepSeek 或用户自架的本地适配器后，网络调用都由主进程发起（渲染层 CSP 够不着外网）
   registerCapabilitiesIpc()

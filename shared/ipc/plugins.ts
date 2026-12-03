@@ -10,10 +10,19 @@
  *     cover.{png|jpg|jpeg|webp|svg}
  *     assets/
  *     data.jsonl
+ *     kv.json                  键值小存储（pluginExtras 通道）
  *
  * 主进程只做目录扫描、源码递送（入口 + 它用得到的源码文件）、封面读取、
- * 启用清单与 data.jsonl 读写；插件代码在渲染层编译执行（见 src/lib/plugins.ts）。
+ * 启用清单、data.jsonl 与 kv.json 读写；插件代码在渲染层编译执行
+ * （见 src/lib/plugins.ts）。
  */
+
+/**
+ * 插件可以声明的权限。它目前是**产品边界**而不是硬沙箱：插件仍与应用同渲染
+ * 上下文（见 docs/plugins.md「权限」），但新 API 会按声明放行，未声明的调用
+ * 当场抛错，至少让「插件偷偷用了什么」在 manifest 里可见。
+ */
+export type PluginPermission = 'network' | 'notifications' | 'openExternal'
 
 export interface PluginManifest {
   /** 给人看的名字；缺省用目录名（uuid） */
@@ -23,6 +32,13 @@ export interface PluginManifest {
   author?: string
   /** 可选入口文件名；缺省自动找 main.tsx / main.ts / main.jsx / main.js */
   main?: string
+  /**
+   * 插件要求的宿主 API 大版本（如 "2"）。缺省按兼容处理；大于宿主当前版本时
+   * 装载失败，提示用户升级应用，而不是跑到一半才发现 API 不存在。
+   */
+  apiVersion?: string
+  /** 额外的运行时权限；未声明时相应 API 不可用（见 PluginPermission） */
+  permissions?: PluginPermission[]
 }
 
 /** 插件目录里的一个插件目录。 */
@@ -40,6 +56,10 @@ export interface PluginEntry {
   author?: string
   /** 入口文件名（相对插件目录）；没有可用入口时是 null */
   main: string | null
+  /** manifest 声明的 API 大版本；缺省为空（按兼容处理） */
+  apiVersion?: string
+  /** manifest 声明的运行时权限（只保留已知项；旧条目可能没有这个字段） */
+  permissions?: PluginPermission[]
   /** 封面 data URL（cover.*，读不到就没有） */
   cover?: string
   /** 入口文件的字节数 */
@@ -134,4 +154,29 @@ export interface PluginWebViewCookie {
 
 export type PluginWebViewCookiesResult =
   | { ok: true; cookies: PluginWebViewCookie[] }
+  | { ok: false; error: string }
+
+/* ---------- 插件 KV（plugins/{uuid}/kv.json） ---------- */
+
+/** 读一个键；value 不做 JSON 之外的类型承诺（只可能是 JSON 可序列化的值） */
+export type PluginKvGetResult = { ok: true; value?: unknown } | { ok: false; error: string }
+export type PluginKvKeysResult = { ok: true; keys: string[] } | { ok: false; error: string }
+
+/* ---------- 插件通用 HTTP（plugins:http） ---------- */
+
+export type PluginHttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD'
+
+export interface PluginHttpRequest {
+  url: string
+  method?: PluginHttpMethod
+  /** 请求头；主进程会丢弃 hop-by-hop 头（host / content-length 等） */
+  headers?: Record<string, string>
+  /** 文本请求体；上限 1 MB */
+  body?: string
+  /** 超时毫秒，默认 20 秒，范围 1–60 秒 */
+  timeoutMs?: number
+}
+
+export type PluginHttpResult =
+  | { ok: true; status: number; finalUrl: string; body: string; truncated?: boolean }
   | { ok: false; error: string }

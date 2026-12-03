@@ -265,6 +265,11 @@ export function PluginDetail({ plugin, onBack, onDeleted, onToast }: Props) {
           </div>
           <DetailLine label={t('插件 id')} value={plugin.id} mono />
           <DetailLine label={t('版本')} value={plugin.version ?? ''} />
+          <DetailLine label={t('API 版本')} value={plugin.apiVersion ?? t('兼容（未声明）')} />
+          <DetailLine
+            label={t('权限')}
+            value={plugin.permissions?.length ? plugin.permissions.join('、') : t('无额外权限')}
+          />
           <DetailLine label={t('作者')} value={plugin.author ?? ''} />
           <DetailLine label={t('入口')} value={plugin.main ?? t('没有可用入口')} mono />
           <DetailLine label={t('入口大小')} value={plugin.bytes ? formatBytes(plugin.bytes) : ''} />
