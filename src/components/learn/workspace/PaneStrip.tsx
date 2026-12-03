@@ -64,16 +64,24 @@ export function PaneStrip({ children, pct }: PaneStripArgs) {
           const startX = e.clientX
           const startPct = pct
           e.currentTarget.setPointerCapture(e.pointerId)
+          /*
+           * 拖动期间关掉两列的几何补间（见 workspace.css 的 [data-doc-resizing]）：
+           * 每一帧都在改 --moji-pane-left，带 0.26s 缓动会变成「跟着手慢慢飘」。
+           */
+          box.setAttribute('data-doc-resizing', '')
           const move = (ev: PointerEvent) => {
             // 往左拖 = 副栏变宽：位移取反，再按格子宽度换算成百分比
             setAgentPanePct(startPct + ((startX - ev.clientX) / width) * 100)
           }
           const up = () => {
+            box.removeAttribute('data-doc-resizing')
             window.removeEventListener('pointermove', move)
             window.removeEventListener('pointerup', up)
+            window.removeEventListener('pointercancel', up)
           }
           window.addEventListener('pointermove', move)
           window.addEventListener('pointerup', up)
+          window.addEventListener('pointercancel', up)
         }}
       />
     </>

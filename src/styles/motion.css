@@ -829,6 +829,13 @@
   [data-doc-split] [data-doc-right-flex] {
     animation: none;
   }
+  /* 开合两态的几何过渡也一并停掉：减动效下就该一帧到位 */
+  [data-doc-right-flex],
+  [data-doc-right],
+  [data-doc-float],
+  .moji-chat-layer {
+    transition: none;
+  }
   /* 条纹留着（它也是「这是滑条」的形状提示），只是不再滚动 */
   .moji-effort-zebra-layer {
     animation: none;

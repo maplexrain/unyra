@@ -395,7 +395,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
              * [data-doc-right-flex]）：它是 flex 子项不是绝对定位层，所以用外边距推，
              * 而不是 left。
              */
-            data-doc-right-flex={split ? '' : undefined}
+            data-doc-right-flex=""
             className={
               'flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden' +
               /*
@@ -849,7 +849,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
           return (
             <div
               key={t.id}
-              data-doc-right={split ? '' : undefined}
+              data-doc-right=""
               className={`absolute inset-0 z-10 flex flex-col ${isCur ? '' : 'hidden pointer-events-none'}`}
             >
               <TerminalTabPane
@@ -872,7 +872,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
             <div
               key={t.id}
               data-doc-left={isSplitChat ? '' : undefined}
-              className={`absolute inset-0 z-10 flex flex-col ${visible ? '' : 'hidden pointer-events-none'}`}
+              className={`moji-chat-layer absolute inset-0 z-10 flex flex-col ${visible ? '' : 'hidden pointer-events-none'}`}
             >
               <AgentTeamPage active={visible} focused={visible && isFocused} goalId={t.ref.kind === 'agentTeam' ? t.ref.goalId : undefined} agentSlotDeps={agentSlotDeps} />
             </div>
