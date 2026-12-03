@@ -426,19 +426,24 @@ files.* 碰到它们会被拒绝，并提示该用哪一组。`,
     `work 层固定能力，role 层没有。服务器清单是这位 agent 自己目录下的 mcp.json
 （绝对路径见 \`api.pathlist()\` 的 \`mcp\` 项），也可以在「智能体设置 → MCP」里可视化编辑；
 连接由宿主复用，不要自己起子进程（那是 process.* 的事）。
-只配了一台服务器时 server 可省略；配了多台必须显式指定。
+只配了一台服务器时 server 可省略；配了多台必须显式指定——**传错 id 会直接报错并列出现有 id**，
+不会静默落到某一台。列表类统一回 \`{ ok, server, items }\`，动作类统一回 \`{ ok, server, result }\`。
+服务器没声明的能力（例如只有 tools 的服务器去调 resources）会在发请求前就回明确的能力提示。
+工具清单**不做缓存**：每次 tools() 都向服务器现问（服务器热更新后下一轮就能看到）；
+stdio 服务器冷启动常要 1s 以上（npx 拉包更久），默认超时 60s，可以先 ping 一下预热。
 回执里只出现服务器 id / 名称 / 传输方式，**看不到 env / headers 里的密钥**。
 未配置服务器时明确回 ok:false（不是空列表）：先去配 mcp.json，别反复重试。`,
     [
-      a('servers', 'mcp.servers()', '列出本 Agent 配置的 MCP 服务器', '只回 id / name / transport，不含密钥；没有配置时回 ok:false 并给出配置入口。', `const { items } = await api.mcp.servers()`),
-      a('tools', 'mcp.tools(server?)', '列出服务器提供的工具及其 JSON Schema', '工具多时自动翻页（上限 5 页）；拿到 name 再 mcp.call。', `const { tools } = await api.mcp.tools('filesystem')`),
-      a('call', 'mcp.call(server, tool, args?) | mcp.call({ server, tool, arguments })', '调用服务器上的一个工具', 'args 就是工具的 arguments 对象；结果原样回（content / isError 等字段按 MCP 规范）。', `const r = await api.mcp.call('filesystem', 'read_file', { path: 'D:/a.txt' })`),
-      a('resources', 'mcp.resources(server?)', '列出服务器暴露的资源', '回 resources: [{ uri, name, description, mimeType }]；读到内容用 readResource。', `const { resources } = await api.mcp.resources()`),
-      a('readResource', 'mcp.readResource(server, uri)', '读一份资源的内容', 'uri 用 resources() 里给出的原样字符串。', `const r = await api.mcp.readResource('filesystem', 'file:///D:/a.txt')`),
-      a('prompts', 'mcp.prompts(server?)', '列出服务器提供的提示词模板', '回 prompts: [{ name, description, arguments }]；取模板用 mcp.prompt。', `const { prompts } = await api.mcp.prompts()`),
-      a('prompt', 'mcp.prompt(server, name, args?)', '取一份提示词模板', 'args 按模板声明的 arguments 填；返回的是模板内容，要不要照做由你判断。', `const p = await api.mcp.prompt('memory', 'summarize', { topic: '本周' })`),
-      a('ping', 'mcp.ping(server?)', '探活并顺带握手', '第一次调用会自动 initialize；ping 用于确认服务器还在。', `await api.mcp.ping('filesystem')`),
-      a('close', 'mcp.close(server?)', '关闭与服务器的连接', '关掉后下次调用会重新握手；长期不再用某台服务器时可以主动收掉进程。', `await api.mcp.close('filesystem')`),
+      a('servers', 'mcp.servers()', '列出本 Agent 配置的 MCP 服务器', '回 `{ ok, items: [{ id, name, transport }] }`，不含密钥；没有配置时回 ok:false 并给出配置入口。', `const { items } = await api.mcp.servers()`),
+      a('tools', 'mcp.tools(server?)', '列出服务器提供的工具及其 JSON Schema', '回 `{ ok, server, items: [{ name, description, inputSchema }] }`；工具多时自动翻页（上限 5 页）；拿到 name 再 mcp.call。', `const { items } = await api.mcp.tools('filesystem')`),
+      a('call', 'mcp.call(server, tool, args?) | mcp.call({ server, tool, arguments })', '调用服务器上的一个工具', 'args 就是工具的 arguments 对象。成功回 `{ ok, server, tool, result }`（result 即 MCP 的 content / structuredContent）；工具自己报 isError 时回 `ok:false`，错误文本在 error、原始回包在 result，并在 hint 里附可用工具名。', `const r = await api.mcp.call('filesystem', 'read_file', { path: 'D:/a.txt' })`),
+      a('resources', 'mcp.resources(server?)', '列出服务器暴露的资源', '回 `{ ok, server, items: [{ uri, name, description, mimeType }] }`；服务器未声明 resources 能力会明确报错；读到内容用 readResource。', `const { items } = await api.mcp.resources()`),
+      a('readResource', 'mcp.readResource(server, uri) | mcp.readResource({ server, uri })', '读一份资源的内容', 'uri 用 resources() 里给出的原样字符串；成功回 `{ ok, server, result: { contents } }`。', `const r = await api.mcp.readResource('filesystem', 'file:///D:/a.txt')`),
+      a('prompts', 'mcp.prompts(server?)', '列出服务器提供的提示词模板', '回 `{ ok, server, items: [{ name, description, arguments }] }`；取模板用 mcp.prompt。', `const { items } = await api.mcp.prompts()`),
+      a('prompt', 'mcp.prompt(server, name, args?) | mcp.prompt({ server, name, arguments })', '取一份提示词模板', 'args 按模板声明的 arguments 填；成功回 `{ ok, server, result: { description, messages } }`，要不要照做由你判断。', `const p = await api.mcp.prompt('memory', 'summarize', { topic: '本周' })`),
+      a('ping', 'mcp.ping(server?)', '探活并顺带握手', '第一次调用会自动 initialize（stdio 冷启动可能要 1s 以上，默认超时 60s）；服务器不存在会报错，不会假成功。', `await api.mcp.ping('filesystem')`),
+      a('close', 'mcp.close(server?)', '关闭与服务器的连接', '回 `{ ok, server, result: { closed } }`：closed:false 表示池里本来就没有这条连接。关掉后下次调用会重新握手。', `await api.mcp.close('filesystem')`),
+      a('raw', 'mcp.raw(server, method, params?) | mcp.raw({ server, method, params })', '逃生口：直接递一条 JSON-RPC', '封装层出问题时的兜底，例如 `tools/list`、`tools/call`、`resources/read`；回 `{ ok, server, result }` 即原始 JSON-RPC result。不能用 initialize 与 notifications/（会破坏连接状态）。', `const r = await api.mcp.raw('filesystem', 'tools/list', {})`),
     ],
   ),
   g(

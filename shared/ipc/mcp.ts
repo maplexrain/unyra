@@ -66,6 +66,8 @@ export type McpMethod =
   | 'prompts'
   | 'getPrompt'
   | 'close'
+  /** 逃生口：按 JSON-RPC 原样递 { method, params }（见 api.mcp.raw） */
+  | 'raw'
 
 /** IPC 请求：config + 方法 + 参数（params 的形状由 McpMethod 决定） */
 export interface McpCallRequest {
