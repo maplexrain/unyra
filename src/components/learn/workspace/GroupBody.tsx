@@ -50,7 +50,7 @@ import { memoryDocKey } from '../../../lib/memoryMode'
 import type { GroupBodyCtx } from './GroupBodyCtx'
 import { renderGroupTabBar, stripActiveId, stripAppPages } from './groupTabBar'
 import { AppPageEntries, type AppPageKind } from './AppPageEntries'
-import { AGENT_PANE_DEFAULT_PCT, setAgentPaneTab } from './agentPane'
+import { effectiveAgentPanePct, setAgentPaneTab } from './agentPane'
 import { PaneStrip } from './PaneStrip'
 import { renderPaneToggle } from './PaneToggle'
 import { AgentProfileTab } from './AgentProfileTab'
@@ -274,9 +274,8 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
    * 与正文相关的每一层仍在同一个父级下，靠 data-doc-split 的几何规则分到两列
    * （见 styles/workspace.css）。换父会让 CodeMirror / 网页 guest / 终端进程全部重挂。
    */
-  const paneState = agentPane
-  /** 左列宽 = 100% - 副栏占比；右列的一切（页签条、正文、常驻层）都从它开始排 */
-  const paneLeftPct = 100 - (paneState?.pct ?? AGENT_PANE_DEFAULT_PCT)
+  /** 左列宽 = 100% - 副栏占比；拖动中读实时值（见 agentPane 的 effectiveAgentPanePct） */
+  const paneLeftPct = 100 - effectiveAgentPanePct()
   const paneVars = split ? ({ '--moji-pane-left': `${paneLeftPct}%` } as CSSProperties) : undefined
   /*
    * **全应用只有这一条页签栏**（用户 2026-12-02）：顶栏形态把它 portal 到顶栏中段，
@@ -881,7 +880,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
 
         {/* 副栏顶部页签条 + 收起 + 拖宽条（PaneStrip）：点亮的是副栏自己的激活，与全局激活分离 */}
         {split ? (
-          <PaneStrip pct={paneState?.pct ?? AGENT_PANE_DEFAULT_PCT}>{tabBarNode}</PaneStrip>
+          <PaneStrip pct={effectiveAgentPanePct()}>{tabBarNode}</PaneStrip>
         ) : null}
 
         {/* 入场扫描线：副栏刚撑开时扫一次就撤（纯装饰，不接事件、不占布局） */}

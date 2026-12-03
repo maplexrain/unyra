@@ -93,6 +93,28 @@ export function setAgentPanePct(pct: number): void {
   setAgentPane({ pct })
 }
 
+/* ---------- 拖动中的「实时宽度」：不走 store，也不怕别处重渲染 ---------- */
+
+/**
+ * 拖宽条按下的这段时间里，真实宽度只存在这里（用户 2026-12-03 的卡顿反馈）。
+ *
+ * 为什么不能只改 DOM 变量：拖到一半时别处（流式消息、页签变化…）一旦让
+ * `GroupBodyHost` 重渲染，React 会用 store 里的旧 pct 重写 style，宽度当场弹回去。
+ * 所以把实时值也放进模块级：渲染时读 `effectiveAgentPanePct()` 就永远拿到手上这一份，
+ * 松手再提交给 store（唯一一次 emit，也就是唯一一次整树重渲染）。
+ */
+let livePct: number | null = null
+
+/** 拖动中每帧写一次（只改内存，不 emit） */
+export function setAgentPaneLivePct(pct: number | null): void {
+  livePct = pct === null ? null : clampAgentPanePct(pct)
+}
+
+/** 渲染用的宽度：拖动中取实时值，否则取 store */
+export function effectiveAgentPanePct(): number {
+  return livePct ?? state.pct
+}
+
 /* ---------- 「栏上还剩哪些页签」：收栏与换签的判据 ---------- */
 
 /**
