@@ -1,0 +1,76 @@
+/**
+ * 插件详情页的「运行日志」。
+ *
+ * 数据源是 lib/pluginLogs 的内存环形缓冲：插件每次 unyra.log 都会推一条，
+ * 这里订阅变化、倒序显示最近 200 条。刷新页面 / 重启应用即清空，不落盘。
+ */
+import { useCallback, useSyncExternalStore } from 'react'
+import { Eraser, ScrollText } from 'lucide-react'
+import { t } from '../../i18n'
+import {
+  clearPluginLogs,
+  pluginLogsOf,
+  subscribePluginLogs,
+  type PluginLogEntry,
+} from '../../lib/pluginLogs'
+
+const EMPTY: PluginLogEntry[] = []
+
+function levelClass(level: PluginLogEntry['level']): string {
+  if (level === 'error') return 'text-danger'
+  if (level === 'warn') return 'text-warn-deep'
+  if (level === 'debug') return 'text-ink-faint'
+  return 'text-ink-soft'
+}
+
+export default function PluginRuntimeLogs({ pluginId }: { pluginId: string }) {
+  const subscribe = useCallback((fn: () => void) => subscribePluginLogs(pluginId, fn), [pluginId])
+  const snapshot = useCallback(() => pluginLogsOf(pluginId), [pluginId])
+  const logs = useSyncExternalStore(subscribe, snapshot, () => EMPTY)
+
+  return (
+    <section className="rounded-xl border border-line bg-card/60 p-3.5">
+      <div className="mb-2 flex items-center gap-1.5 text-[12px] font-medium text-seal-deep">
+        <ScrollText size={14} />
+        {t('运行日志')}
+        <span className="text-[10px] font-normal text-ink-faint">{t('仅保存在内存，重启后清空')}</span>
+        <button
+          type="button"
+          onClick={() => clearPluginLogs(pluginId)}
+          disabled={!logs.length}
+          className="ml-auto flex h-6 items-center gap-1 border-0 bg-transparent px-1 text-[10.5px] text-ink-faint transition hover:text-ink disabled:opacity-40"
+          title={t('清空日志')}
+        >
+          <Eraser size={11} />
+          {t('清空')}
+        </button>
+      </div>
+
+      {!logs.length ? (
+        <div className="text-[11px] text-ink-faint">{t('还没有日志。插件调用 unyra.log 后会出现在这里。')}</div>
+      ) : (
+        <div className="max-h-64 overflow-auto rounded-lg border border-line bg-paper">
+          {logs
+            .slice()
+            .reverse()
+            .map((entry) => (
+              <div
+                key={entry.seq}
+                className="flex gap-2 border-b border-line/50 px-2.5 py-1.5 text-[10.5px] leading-relaxed last:border-b-0"
+              >
+                <span className="shrink-0 font-mono text-ink-faint">
+                  {new Date(entry.at).toLocaleTimeString()}
+                </span>
+                <span className={'shrink-0 font-mono uppercase ' + levelClass(entry.level)}>
+                  {entry.level}
+                </span>
+                <span className="min-w-0 whitespace-pre-wrap break-words font-mono text-ink-strong">
+                  {entry.text}
+                </span>
+              </div>
+            ))}
+        </div>
+      )}
+    </section>
+  )
+}

@@ -20,6 +20,7 @@ import * as React from 'react'
 import * as JSXRuntime from 'react/jsx-runtime'
 import * as JSXDevRuntime from 'react/jsx-dev-runtime'
 import { t, getLocale } from '../i18n'
+import { createPluginLogger } from './pluginLogs'
 import type {
   PluginDeleteResult,
   PluginInstallResult,
@@ -505,7 +506,7 @@ function makePluginApi(
         return { ok: false as const, error: err instanceof Error ? err.message : String(err) }
       }
     },
-    log: (...args: unknown[]) => console.info('[plugin:' + pluginId + ']', ...args),
+    log: createPluginLogger(pluginId),
     registerPage(def) {
       if (!host) throw new Error(t('registerPage 只能在插件入口装载期调用'))
       host.registerPage(pluginId, def)

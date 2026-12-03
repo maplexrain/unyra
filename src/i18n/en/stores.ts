@@ -10,6 +10,8 @@ const dict: Record<string, string> = {
   '没有叫「{0}」的工作流（列表见超级导师设置）': 'No workflow named "{0}" (see the list in Super Tutor settings)',
   '导师正在回答，等这一轮结束再压缩': 'The tutor is still answering; wait for this turn to finish before compacting',
   '这一段对话还很短，现在压缩省不下什么': 'This conversation is still short; compacting now would not save much',
+  '还有任务或 work 正在运行，等它空闲后再压缩': 'A task or work is still running; wait until it is idle before compacting',
+  '压缩失败：模型没有输出足够长的正文快照，上下文保持不变': 'Compaction failed: the model did not return a long enough body snapshot; context is unchanged',
   '上下文已用到 {0}%，正在压缩前面的对话…': 'Context is {0}% used; compacting the earlier conversation...',
 
   // ---------- agent/runtime：运行提示 ----------

@@ -38,8 +38,14 @@ export interface ComposerProps {
   buttonMount: (el: HTMLButtonElement | null) => void
   toggle: () => void
   plusButtonClass: string
-  /** 「+」菜单唯一一项：走系统对话框挑附件（由 useComposer 提供） */
+  /** 「+」菜单：文件入口（由 useComposer 提供） */
   onAttach: () => void
+  /** 「+」菜单：压缩当前对话（agent 空闲时可用） */
+  onCompact: () => void
+  /** agent / work 忙，压缩入口置灰 */
+  compactDisabled?: boolean
+  /** 正在压缩 */
+  compacting?: boolean
   running: boolean
   hasKey: boolean
   /** 当前提供商的显示名，仅用于「未配置」提示 */
@@ -103,6 +109,9 @@ export function Composer(props: ComposerProps) {
     toggle,
     plusButtonClass,
     onAttach,
+    onCompact,
+    compactDisabled,
+    compacting,
     running,
     hasKey,
     providerLabel,
@@ -409,6 +418,9 @@ export function Composer(props: ComposerProps) {
                 toggle={toggle}
                 plusButtonClass={plusButtonClass}
                 onAttach={onAttach}
+                onCompact={onCompact}
+                compactDisabled={compactDisabled}
+                compacting={compacting}
               />
             )}
             {msgNavSlot}

@@ -9,7 +9,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'react'
-import type { ChannelStamp, MessageQuote, PendingFile, PendingImage } from '../../agent/types'
+import type { ChannelStamp, MessageFile, MessageImage, MessageQuote, PendingFile, PendingImage } from '../../agent/types'
 import type { AgentVoice } from '../../agent/agentProfile'
 import { DEFAULT_AGENT_NAME } from '../../agent/agentProfile'
 import type { AgentRunTarget } from '../agent/sandboxOps'
@@ -22,7 +22,7 @@ import { appendGroupMessage } from '../groupChat'
 import { groupPeer, inboundEnvelope, peerOf, userPeer } from '../roleWork/channels'
 import { resolveWorkflowDispatch } from '../roleWork/workflowDispatch'
 import { native } from '../../lib/native'
-import { MIN_ACTIVE_MESSAGES, activeMessages } from '../compact'
+import { CONTEXT_COMPRESSION_COMMAND, MIN_ACTIVE_MESSAGES, activeMessages } from '../compact'
 import { t } from '../../i18n'
 import type { LearnStore } from '../types'
 
@@ -55,6 +55,10 @@ export function useAgentActions(deps: {
     modules?: PromptModule[],
     wfParams?: Record<string, string | number>,
     channel?: ChannelStamp,
+    /** 已经落过盘的附件引用（群聊 / 渠道入站；与 runTurn 同名参数对齐） */
+    known?: { images?: MessageImage[]; files?: MessageFile[] },
+    /** 手动「压缩」轮：不给工具，输出纯正文快照（见 hook 的同名参数） */
+    compressionMode?: boolean,
   ) => Promise<void>
 }) {
   const { getLatest, set, goalId, nodeId, conversationId, running, onNoticeRef, pendingWfRef, wfChainRef, autoCompactRef, wfDrainRef, runTurn } = deps
@@ -125,13 +129,12 @@ export function useAgentActions(deps: {
   )
 
   /**
-   * 手动压缩上下文（输入区「更多 → 压缩上下文」）。
+   * 手动压缩的状态槽（输入区「更多 → 压缩」）。
    *
-   * 与自动压缩共用 summarize，差别只在谁触发（记进摘要里，界面上那句说明会跟着变）。
+   * 正在压的是哪一段会话（null = 没在压）：keepalive 后多个面板要各认各的。
    * 跑着的时候不让压：这一轮结束时还要往会话里写回复，中途把历史换掉，
    * 那一轮的结果就落在一份已经作废的历史上了。
    */
-  /** 正在手动压缩的是哪一段会话（null = 没在压）：keepalive 后多个面板要各认各的 */
   const [compactingConv, setCompactingConv] = useState<string | null>(null)
 
   /**
@@ -347,12 +350,12 @@ export function useAgentActions(deps: {
   )
 
   /**
-   * 手动压缩（「更多 → 压缩上下文」）：跑一轮**压缩工作流**。convId 缺省 = 当前会话；
-   * keepalive 的页签面板各自传自己的会话（压缩中标记也按会话记，见 compactingConv）。
+   * 手动「压缩」：输入框「更多 → 压缩」触发。
    *
-   * 与上一版的分别：不再由宿主另起一次「把历史重发一遍再总结」的模型请求——
-   * 导师本来就看得到整段上下文，让它自己把摘要写出来（见 learn/compact 与工作流指令）。
-   * 「旧消息失活」发生在那轮 loop 结束时（见 runTurn 的 finally）。
+   * 与自动压缩（workflow `compact` + api.compact）不同，这里按产品要求的快照方案跑：
+   * 1. 只在 agent 空闲、且没有任何 running / 未完成任务 的 work 时放行；
+   * 2. 发一条固定的系统指令（CONTEXT_COMPRESSION_COMMAND），这一轮**不挂任何工具**；
+   * 3. 模型输出纯正文；收口时把这份正文装成摘要，全部旧消息失活（见 settleTurn）。
    */
   const compactNow = useCallback(async (convId?: string) => {
     const id = convId ?? conversationId
@@ -364,32 +367,47 @@ export function useAgentActions(deps: {
     const latest = getLatest()
     const conv = conversationById(latest, id)
     if (!conv) return
+    const busyWork = (conv.works?.sessions ?? []).find(
+      (work) => work.status === 'running' || work.task?.status === 'open',
+    )
+    if (busyWork) {
+      onNoticeRef.current?.(t('还有任务或 work 正在运行，等它空闲后再压缩'))
+      return
+    }
     if (activeMessages(conv.messages).length < MIN_ACTIVE_MESSAGES) {
       onNoticeRef.current?.(t('这一段对话还很短，现在压缩省不下什么'))
       return
     }
+    const goal = latest.goals.find((item) => item.id === conv.goalId)
+    const target = {
+      goalId: conv.goalId,
+      nodeId: goal?.rootNodeId || null,
+      conversationId: id,
+      voice: roleOfConversation(conv) as AgentVoice,
+    }
     setCompactingConv(id)
     try {
-      // 显式会话：目标整份给全（nodeId 取该目标的总目标节点，压缩轮不看节点，只为凑齐 target）
-      if (convId && id !== conversationId) {
-        const goal = latest.goals.find((g) => g.id === conv.goalId)
-        await runWorkflow('compact', {
-          target: {
-            goalId: conv.goalId,
-            nodeId: goal?.rootNodeId || null,
-            conversationId: id,
-            // 类型面收窄见 roleOfConversation 的说明
-            voice: roleOfConversation(conv) as AgentVoice,
-          },
-        })
-      } else {
-        await runWorkflow('compact')
-      }
+      await runTurn(
+        target,
+        CONTEXT_COMPRESSION_COMMAND,
+        true,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        t('压缩上下文'),
+        true,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        true,
+      )
     } finally {
       setCompactingConv(null)
     }
     // onNoticeRef 是跨渲染稳定的 ref：列进依赖不改变记忆化行为
-  }, [conversationId, running, getLatest, runWorkflow, onNoticeRef])
+  }, [conversationId, running, getLatest, runTurn, onNoticeRef])
 
   // 下面两个 ref 的**本体**在 hook 本体里、早于 runTurnUnchecked 声明（runTurn 的 finally
   // 要读它们）；这里在每次渲染装填最新的一份闭包（runWorkflow 在本文件、晚于 runTurn，

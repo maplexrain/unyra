@@ -31,7 +31,7 @@ interface PendingCall {
   method: string
 }
 
-const CLIENT_INFO = { name: 'unyra', version: '0.8.1' }
+const CLIENT_INFO = { name: 'unyra', version: '0.9.0-alpha' }
 const PROTOCOL_VERSION = '2024-11-05'
 const REQUEST_TIMEOUT_MS = 60_000
 const IDLE_CLOSE_MS = 10 * 60_000

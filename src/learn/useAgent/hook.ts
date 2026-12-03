@@ -56,6 +56,7 @@ import { assembleTurnEntry } from './agentPrompt'
 import { rigTurnTools } from './toolRig'
 import { runTurnLoop } from './streamLoop'
 import { settleTurn } from './turnClose'
+import { trailingTextOf } from './turnText'
 import { useAgentQueue } from './queue'
 import { useAgentActions } from './actions'
 
@@ -302,6 +303,8 @@ export function useAgent(opts: {
        * 只留元信息，work 拿 messageId 时才读内容。
        */
       known?: { images?: MessageImage[]; files?: MessageFile[] },
+      /** 手动「压缩」轮：不给任何工具，只让模型输出纯正文快照（见 compact 的 CONTEXT_COMPRESSION_COMMAND） */
+      compressionMode = false,
     ) => {
       const trimmed = text.trim()
       // 与 runTurn 同一道门：纯图片/纯文件（无字）放行——图片转存与消息组装都在后面
@@ -472,14 +475,18 @@ export function useAgent(opts: {
       })
       // ctrl 在上面的工具装配处创建（ask / wait 的中止语义需要它），这里只挂到 ref 上
       abortMapRef.current.set(convKey, ctrl)
+      /** 正常跑完（不是被停止 / 报错）才允许漏发兜底；abort 与 error 的正文不补发 */
+      let completed = false
       try {
         // 模型循环（runAgent + 前缀对账 + usage 记账 + 流式槽更新）整段在 runTurnLoop
+        // 手动压缩轮不给任何工具：命令要求「严禁调用任何工具」，只让模型输出正文快照。
+        // 装配仍照常做（中止器 / 窗口 / 账目都从 rig 来），只把工具面清空。
         await runTurnLoop({
           global: rig.global,
           window: rig.window,
           teacherSystem: entry.teacherSystem,
           history,
-          tools: rig.tools,
+          tools: compressionMode ? [] : rig.tools,
           ctrl,
           parts,
           tally,
@@ -515,12 +522,31 @@ export function useAgent(opts: {
             return { role: 'user', content: delivery.text }
           },
         })
+        completed = true
       } finally {
         // 只摘自己的中止器：并发时后启动的轮次可能已经换了这一格
         if (abortMapRef.current.get(convKey) === ctrl) abortMapRef.current.delete(convKey)
         if (flushTimer) {
           clearTimeout(flushTimer)
           flushTimer = null
+        }
+        /*
+         * 漏发兜底要在 settleTurn 之前：settleTurn 可能顺手触发自动压缩 / 工作流出队，
+         * 那会把来源通道改成下一条消息的通道，补发就会走错地方。
+         *
+         * 正常收口、但整轮没有一次 chat.send({ channel: 'user' }) 成功回执时，
+         * 把最后一跳末尾的正文补进用户私聊并标 auto。群聊 / agent / internal_assist
+         * 的来源由 rig 的 appendAutoReply 自己挡掉；压缩轮、隐藏指令轮不补。
+         */
+        if (
+          completed &&
+          !ctrl.signal.aborted &&
+          !hidden &&
+          !compressionMode &&
+          !isCompactTurn
+        ) {
+          const reply = trailingTextOf(parts)
+          if (reply && !rig.sentUserTexts.includes(reply)) rig.appendAutoReply(reply)
         }
         // 收口落库、清各槽、wf.invoke 出口与压缩的应用整段在 settleTurn
         settleTurn({
@@ -532,6 +558,7 @@ export function useAgent(opts: {
           window: rig.window,
           turnDelivery: rig.turnDelivery,
           isCompactTurn,
+          compressionMode,
           persist,
           getLatest,
           setRunning,
@@ -576,6 +603,8 @@ export function useAgent(opts: {
       channel?: ChannelStamp,
       /** 已经落过盘的附件引用（群聊 / 渠道入站；见 runTurnUnchecked 同名参数） */
       known?: { images?: MessageImage[]; files?: MessageFile[] },
+      /** 手动「压缩」轮：不给工具（见 runTurnUnchecked 同名参数） */
+      compressionMode = false,
     ) => {
       /*
        * 空文本 + 带附件（纯图片 / 纯文件）也是合法消息：气泡（MessageBubble 只在
@@ -597,7 +626,7 @@ export function useAgent(opts: {
       chain.set(target.conversationId, ticket)
       try {
         if (prev) await prev
-        await runTurnUnchecked(target, text, hidden, context, quote, pending, files, mark, isCompactTurn, modules, wfParams, channel, known)
+        await runTurnUnchecked(target, text, hidden, context, quote, pending, files, mark, isCompactTurn, modules, wfParams, channel, known, compressionMode)
       } finally {
         release()
         if (chain.get(target.conversationId) === ticket) chain.delete(target.conversationId)

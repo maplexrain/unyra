@@ -165,6 +165,21 @@ export interface PluginPromptOptions {
   cancelLabel?: string
 }
 
+/** 插件日志级别；`log(...)` 本身等价 info。 */
+export type PluginLogLevel = 'debug' | 'info' | 'warn' | 'error'
+
+/**
+ * 插件运行日志。除 DevTools 外还会进入宿主内存环形缓冲，
+ * 在插件详情页「运行日志」里可见；不落盘。
+ */
+export interface PluginLogger {
+  (...args: unknown[]): void
+  debug(...args: unknown[]): void
+  info(...args: unknown[]): void
+  warn(...args: unknown[]): void
+  error(...args: unknown[]): void
+}
+
 /** 插件 UI 通道：提示、系统通知、宿主确认框与打开浏览器。 */
 export interface PluginUi {
   /** 应用内 toast；未挂载宿主时退回 console */
@@ -418,7 +433,8 @@ export interface UnyraApi {
     url: string,
     opts?: { headers?: Record<string, string> },
   ): Promise<PluginFetchResult>
-  log(...args: unknown[]): void
+  /** 运行日志：写 DevTools，同时进插件详情页的内存档 */
+  log: PluginLogger
   /** 注册插件页面；可多次调用，不同页面必须用不同 id。返回取消注册函数。 */
   registerPage(page: PluginSettingsPageDef): () => void
   /** @deprecated 旧名，等价于 registerPage；现在也支持多页。 */

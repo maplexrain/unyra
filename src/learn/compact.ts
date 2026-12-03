@@ -24,6 +24,69 @@ import { t } from '../i18n'
  *    拼进上下文时排在正文前面（见 summaryBlock）。
  */
 
+/**
+ * 手动「压缩」发给 agent 的系统指令（原文固定，不能改写）。
+ *
+ * 与 api.compact 的自动压缩不同：这一轮**不给工具**，模型只输出一份纯正文快照；
+ * 宿主再把快照原样存成 summary，之前的消息全部失活。见 applySnapshotCompression。
+ */
+export const CONTEXT_COMPRESSION_COMMAND = [
+  '[SYSTEM COMMAND: CONTEXT COMPRESSION]',
+  '请将以上所有对话历史压缩为一份高密度的“任务状态快照”，用于替换当前历史并无缝继续后续工作。',
+  '',
+  '### 严格约束',
+  '1. **输出方式**：直接将快照作为**纯正文内容**输出。严禁调用任何工具，严禁在最外层包裹代码块（如 ```markdown），严禁输出任何开场白、结束语、解释或思考过程。',
+  '2. **长度上限**：严格控制在 1500～2000 tokens 以内，使用极简要点，禁止流水账。',
+  '3. **只留指针，不抄原文**：禁止粘贴大段代码、完整工具日志或长文本；只保留文件路径、行号、函数/类名、关键配置项或数据 ID。',
+  '4. **事实零失真**：所有路径、命令、报错码、用户硬性要求必须原样保留，严禁脑补或模糊概括。',
+  '',
+  '### 输出格式（严格按以下 5 节直接输出正文，无内容写“无”）',
+  '',
+  '## 1. 核心目标与硬性约束',
+  '- 最终目标：',
+  '- 用户明确要求/禁止事项：',
+  '',
+  '## 2. 已完成且已验证的进展',
+  '- [产出物/修改点] -> [验证结果]（例：`src/auth.ts:45` 修复了 token 过期判断，单测通过）',
+  '',
+  '### 3. 失败尝试与避坑记录（防死循环）',
+  '- [尝试方案] -> [失败原因/关键报错]',
+  '',
+  '## 4. 关键上下文索引（Active Pointers）',
+  '- 后续仍需引用的核心文件、关键符号、环境变量或数据 ID，附 1 句作用说明。',
+  '',
+  '## 5. 当前断点与下一步动作',
+  '- 压缩完成后立刻要执行的具体操作（明确到工具、文件或步骤）。',
+].join('\n')
+
+/**
+ * 手动压缩的输出直接成为摘要，而不是让模型再调一次 api.compact。
+ * 太短的输出拒收（否则前文就真的没了）；成功时把**所有**消息标成失活，
+ * 连这一轮的隐藏指令与快照回复也折叠掉，摘要就是唯一的上下文。
+ */
+export function applySnapshotCompression(
+  conv: Conversation,
+  snapshot: string,
+  now = Date.now(),
+): Conversation | null {
+  const text = snapshot.trim()
+  if (text.length < MIN_SUMMARY_CHARS) return null
+  const live = activeMessages(conv.messages)
+  const summary: ContextSummary = {
+    at: now,
+    text: text.slice(0, MAX_SUMMARY_CHARS),
+    // 5 节快照里的未完成事项已经写在第 3 节正文里，不再拆一份 tasks
+    tasks: [],
+    messages: live.length,
+    chars: live.reduce((sum, message) => sum + messageChars(message), 0),
+  }
+  return {
+    ...conv,
+    summary,
+    messages: conv.messages.map((message) => (message.retired ? message : { ...message, retired: true })),
+  }
+}
+
 /** 摘要至少这么长才算数：几十个字的「摘要」只说明它没干这件事 */
 export const MIN_SUMMARY_CHARS = 80
 /** 正文摘要的上限；超了截断（任务那半不截） */
