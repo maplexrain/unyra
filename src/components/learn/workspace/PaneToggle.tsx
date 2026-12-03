@@ -21,9 +21,13 @@ import type { ReactNode } from 'react'
 import { groupOf } from '../../../learn/groups'
 import { readRecentTabs } from '../../../learn/resident'
 import { t } from '../../../i18n'
+import { holdLayout, releaseLayout } from '../../../lib/layoutHold'
 import type { GroupBodyCtx } from './GroupBodyCtx'
 import { closeAgentPane, getAgentPane, isPaneTab, openAgentPane, paneFallbackTabId } from './agentPane'
 import { openIntoSidePane } from './openIntoSidePane'
+
+/** 形态切换的几何动画 0.26s：这段里尺寸每帧都在变，测量先跳过（留 80ms 余量） */
+const MORPH_HOLD_MS = 340
 
 /**
  * 画这颗按钮。`on` = 现在的形态（true 已是分栏），`enabled` = 这一页能不能切（不是智能体页就禁用）。
@@ -40,6 +44,13 @@ export function renderPaneToggle(
 
   const toggle = (): void => {
     if (!enabled) return
+    /*
+     * 开合这一下两列宽度每帧都在变（见 workspace.css 的常驻 transition）：
+     * 聊天列的 ResizeObserver 会每帧跑一趟全页测量，量到的还都是中间帧。
+     * 挂一次「先别量」的门，等动画走完再放；与拖宽各挂各的（门是计数的）。
+     */
+    holdLayout()
+    window.setTimeout(releaseLayout, MORPH_HOLD_MS)
     if (getAgentPane().open) {
       closeAgentPane()
       return

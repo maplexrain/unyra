@@ -15,7 +15,8 @@
 import { PanelRightClose } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { t } from '../../../i18n'
-import { closeAgentPane, setAgentPanePct } from './agentPane'
+import { holdLayout, releaseLayout } from '../../../lib/layoutHold'
+import { clampAgentPanePct, closeAgentPane, setAgentPaneLivePct, setAgentPanePct } from './agentPane'
 
 export interface PaneStripArgs {
   /** 那条页签栏（由 GroupBody 现算后交进来，与顶栏形态是同一个元素） */
@@ -69,15 +70,49 @@ export function PaneStrip({ children, pct }: PaneStripArgs) {
            * 每一帧都在改 --moji-pane-left，带 0.26s 缓动会变成「跟着手慢慢飘」。
            */
           box.setAttribute('data-doc-resizing', '')
+          /*
+           * 「先别量」：聊天列的 useMsgRail 每帧都会被 ResizeObserver 叫醒、跑一趟全页测量，
+           * 量到的还是中间帧（见 lib/layoutHold 的说明）。拖动期间关门，松手放门，
+           * 那次收尾测量照常补上。
+           */
+          holdLayout()
+
+          /*
+           * **拖动只写 CSS 变量，不写 store**（用户 2026-12-03 报拖宽卡顿）：
+           * setAgentPanePct 会 emit，订阅方（GroupBodyHost）每次都要重渲染整棵 GroupBody
+           * ——连聊天保活层、页签条、文档正文一起吃进去，60~120Hz 的 pointermove 根本扛不住。
+           * 这里就地改 `--moji-pane-left`（只触发一次布局，不触发 React diff），
+           * 松手时再把最终值提交一次给 store，让状态与画面一致。
+           */
+          let livePct = startPct
+          let frame = 0
+          const paint = () => {
+            frame = 0
+            box.style.setProperty('--moji-pane-left', `${100 - livePct}%`)
+            // 同时也写进模块级：拖到一半若有别处重渲染，GroupBody 读到的是这一份，不会弹回旧宽度
+            setAgentPaneLivePct(livePct)
+          }
           const move = (ev: PointerEvent) => {
             // 往左拖 = 副栏变宽：位移取反，再按格子宽度换算成百分比
-            setAgentPanePct(startPct + ((startX - ev.clientX) / width) * 100)
+            livePct = clampAgentPanePct(startPct + ((startX - ev.clientX) / width) * 100)
+            if (!frame) frame = requestAnimationFrame(paint)
           }
           const up = () => {
+            if (frame) cancelAnimationFrame(frame)
+            frame = 0
             box.removeAttribute('data-doc-resizing')
+            releaseLayout()
             window.removeEventListener('pointermove', move)
             window.removeEventListener('pointerup', up)
             window.removeEventListener('pointercancel', up)
+            /*
+             * 提交最终宽度；变量不用摘——React 重渲染会把它写成同一个值，
+             * 先摘再提交反而会有一帧掉回 0（整列闪一下）。
+             * 顺序：先把实时值交给 store（emit 一次），再清掉模块级实时值，
+             * 这样松手后的渲染读到的已经是新 pct。
+             */
+            if (livePct !== startPct) setAgentPanePct(livePct)
+            setAgentPaneLivePct(null)
           }
           window.addEventListener('pointermove', move)
           window.addEventListener('pointerup', up)

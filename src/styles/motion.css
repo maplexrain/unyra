@@ -126,9 +126,11 @@
 
 /*
  * 副栏形态的**入场**：顶栏形态点栏首那颗按钮转成副栏时，右列是「凭空长出来」的，
- * 不给过渡就像画面跳了一下。三路各管一半（页签条从上沿落下、正文从右沿滑入并略微放大、
+ * 不给过渡就像画面跳了一下。三路各管一半（页签条从上沿落下、正文从右沿滑入并略微收小、
  * 一条很淡的扫描线从上往下扫过右列），时长统一 0.26s / 0.4s，配同一档缓动。
- * 出场不给动画：收栏是把这一列整个撤掉，撤走的东西再演一遍反而拖沓。
+ * 正文这一支**只动 opacity 与 transform**（合成器就能跑），早先还带一档 brightness
+ * 滤镜——大面积重绘，拖宽时肉眼可见地掉帧（用户 2026-12-03 的卡顿反馈），已经去掉。
+ * 收栏的补间不在这里：那一路靠 workspace.css 的常驻 transition 反向跑完。
  */
 @keyframes moji-pane-strip-in {
   from {
@@ -144,14 +146,11 @@
 @keyframes moji-pane-body-in {
   from {
     opacity: 0;
-    transform: translateX(18px) scale(0.985);
-    /* 入场时先压一点亮度，落位再亮起来：像面板通电，不闪白 */
-    filter: brightness(0.86);
+    transform: translateX(12px) scale(0.985);
   }
   to {
     opacity: 1;
     transform: none;
-    filter: none;
   }
 }
 
