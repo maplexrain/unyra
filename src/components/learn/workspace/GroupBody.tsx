@@ -304,8 +304,12 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
     focused: isFocused,
     // 副栏形态：栏左贴边（不然页签圆角 + 内边距看着像左上角缺了一块，见 TabStrip 的 flush）
     flush: split,
-    // 栏首那颗「顶栏 ⇄ 副栏」按钮：只有焦点格、且全局激活停在智能体页时可切（见 PaneToggle）
-    leading: splitChatTab && isFocused ? renderPaneToggle(ctx, { on: split, chatTabId: splitChatTab.id }) : null,
+    // 栏首「顶栏 ⇄ 副栏」按钮：常驻占位，非智能体页只置灰（见 PaneToggle）
+    leading: renderPaneToggle(ctx, {
+      on: split,
+      chatTabId: splitChatTab?.id ?? null,
+      enabled: Boolean(splitChatTab && isFocused),
+    }),
   })
   /** 两颗应用页入口：与页签同款外观，但**钉在顶栏、排在页签栏前面**，不跟栏走 */
   const appEntriesNode = (
@@ -822,10 +826,9 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
         </div>
 
         {/*
-          网页层（见 components/learn/web/WebTabLayer）：常挂在格子里、切去文档时
-          整层藏起来（guest 进程照跑）。z-10 盖过正文，又在拖放高亮（z-30）之下。
+          网页层（WebTabLayer）常挂，切去文档只藏不卸；视频、终端、智能体团队同理。
+          常驻层的 z-10 盖过正文、又在拖放高亮（z-30）之下。
         */}
-        {/* 视频页签常驻层（keepalive）：开着就挂着，切走只藏不卸（见 VideoTabLayer） */}
         {gVideoTabs.length > 0 && (
           <VideoTabLayer
             tabs={gVideoTabs}
@@ -860,9 +863,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
           )
         })}
 
-        {/* 智能体团队常驻保活层（keepalive）：切页签只藏不卸，状态与长连接全保活。
-            副栏形态下这一层就是**右列左边的聊天列**：只让「这一格的那位聊天」显形，
-            其余目标留下的团队页仍然藏着（同一位置叠好几份只会互相盖住）。 */}
+        {/* 智能体团队常驻层：切页签只藏不卸；副栏形态下它就是右列左边的聊天列（只让这一格那位显形） */}
         {gAgentTeamTabs.map((t) => {
           const isCur = gTab?.id === t.id
           const isSplitChat = split && t.id === splitChatTab?.id
@@ -878,13 +879,13 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
           )
         })}
 
-        {/*
-          副栏顶部那条**页签条**（水平）+ 收起 + 拖宽条：见 workspace/PaneStrip。
-          条里点亮的是副栏自己的激活（agentPane.tabId），与全局激活分离。
-        */}
+        {/* 副栏顶部页签条 + 收起 + 拖宽条（PaneStrip）：点亮的是副栏自己的激活，与全局激活分离 */}
         {split ? (
           <PaneStrip pct={paneState?.pct ?? AGENT_PANE_DEFAULT_PCT}>{tabBarNode}</PaneStrip>
         ) : null}
+
+        {/* 入场扫描线：副栏刚撑开时扫一次就撤（纯装饰，不接事件、不占布局） */}
+        {split ? <div data-doc-pane-sweep="" aria-hidden="true" /> : null}
 
         {!isWeb() && gWebTabs.length > 0 && (
           <WebTabLayer

@@ -126,8 +126,8 @@
 
 /*
  * 副栏形态的**入场**：顶栏形态点栏首那颗按钮转成副栏时，右列是「凭空长出来」的，
- * 不给过渡就像画面跳了一下。两段各管一半（页签条从上沿落下、正文从右沿滑入），
- * 时长统一 0.2s，与页签切换的 0.18s 同一档手感。
+ * 不给过渡就像画面跳了一下。三路各管一半（页签条从上沿落下、正文从右沿滑入并略微放大、
+ * 一条很淡的扫描线从上往下扫过右列），时长统一 0.26s / 0.4s，配同一档缓动。
  * 出场不给动画：收栏是把这一列整个撤掉，撤走的东西再演一遍反而拖沓。
  */
 @keyframes moji-pane-strip-in {
@@ -144,11 +144,37 @@
 @keyframes moji-pane-body-in {
   from {
     opacity: 0;
-    transform: translateX(12px);
+    transform: translateX(18px) scale(0.985);
+    /* 入场时先压一点亮度，落位再亮起来：像面板通电，不闪白 */
+    filter: brightness(0.86);
   }
   to {
     opacity: 1;
     transform: none;
+    filter: none;
+  }
+}
+
+/* 右列入场的扫描线：一条 1px 的主题色渐变，从页签条下沿扫到底部即消失（只演一次） */
+@keyframes moji-pane-sweep {
+  from {
+    opacity: 0.85;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(var(--moji-pane-sweep-span, 60vh));
+  }
+}
+
+/* 形态切换按钮换挡时的那圈脉冲：从内往外淡开，别抢正文 */
+@keyframes moji-pane-pulse {
+  0% {
+    opacity: 0.7;
+    transform: scale(0.88);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.25);
   }
 }
 

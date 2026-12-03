@@ -19,11 +19,11 @@ function lineOf(text: string, name: string): string {
 }
 
 describe('api.pathlist 的路径名册', () => {
-  it('返回一整段文本：首行 prefix，其余七类路径逐行', () => {
+  it('返回一整段文本：首行 prefix，其余内置路径逐行', () => {
     const text = pathListOf(CTX)
     expect(typeof text).toBe('string')
     expect(text.split('\n')[0]).toBe('prefix: C:/data')
-    for (const n of ['user', 'root', 'goals', 'goal', 'workspace', 'agent', 'skills']) {
+    for (const n of ['user', 'root', 'goals', 'goal', 'workspace', 'agent', 'skills', 'mcp']) {
       expect(text, n).toMatch(new RegExp(`^\\s*${n}: `, 'm'))
     }
     // 不是 JSON / 结构化数组
@@ -41,19 +41,21 @@ describe('api.pathlist 的路径名册', () => {
     expect(lineOf(text, 'goal')).toMatch(/^ {4}goal: g1 {2}# .+$/)
     // workspace 只写自己那一段
     expect(lineOf(text, 'workspace')).toMatch(/^ {6}workspace: workspaces {2}# .+$/)
-    // skills 挂在 agent 下，只写 skills
+    // skills 挂在 agent 下，只写 skills；mcp 是 agent 下的 mcp.json
     expect(lineOf(text, 'skills')).toMatch(/^ {4}skills: skills {2}# .+$/)
+    expect(lineOf(text, 'mcp')).toMatch(/^ {4}mcp: mcp\.json {2}# .+$/)
     // 祖先行完整写着余段（不被折叠掉）
     expect(lineOf(text, 'user')).toMatch(/^user: users\/u1 {2}# .+$/)
   })
 
   it('注册时必须声明用途：说明会跟着路径一起输出', () => {
     const text = pathListOf(CTX)
-    // 七类内置路径无一漏说明
-    for (const n of ['user', 'root', 'goals', 'goal', 'workspace', 'agent', 'skills']) {
+    // 内置路径无一漏说明
+    for (const n of ['user', 'root', 'goals', 'goal', 'workspace', 'agent', 'skills', 'mcp']) {
       expect(lineOf(text, n), n).toContain('  # ')
     }
     expect(lineOf(text, 'skills')).toContain('SKILL.md')
+    expect(lineOf(text, 'mcp')).toContain('MCP')
   })
 
   it('取值是惰性的：同一次调用前改上下文，拿到的就是新路径', () => {

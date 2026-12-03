@@ -418,8 +418,10 @@ export function useCanvasActions({
               { x: Math.round(world.x + offsetX), y: Math.round(world.y + offsetY) },
               {
                 title: file.name,
-                fileKind: 'local',
-                url: `${FILES_DIR}/${fileName}`,
+                // 注意：这里必须把文件信息放进 `data`——create 通道只认 `extra.data` 这一层
+                //（见 workspace/canvasNodeOps 的 create）。以前写成平铺字段，结果只落了标题，
+                // 卡片上「文件路径」永远是空的（用户 2026-12-03 报的 bug）。
+                data: { fileKind: 'local', url: `${FILES_DIR}/${fileName}` },
               },
             )
             if ('uuid' in r) {

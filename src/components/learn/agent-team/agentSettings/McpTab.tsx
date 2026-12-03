@@ -1,13 +1,19 @@
 /**
- * 单智能体设置 · MCP 页：给这位 agent 登记它自己的 MCP 服务器。
+ * 单智能体设置 · MCP 页：编辑这位 agent 自己的 `agents/{id}/mcp.json`。
  *
- * 存的是 `AgentProfile.mcp`（随 setting.yaml 的 profiles 落盘），**不存连通状态**——
- * 连接由主进程按需建、按配置复用（见 electron/base/mcp.ts），这里只编辑声明。
+ * 存储形态由用户 2026-12-03 定：**不再挂 profile**，而是一个 agent 一份 json 文件——
+ * 这样用户能用外部编辑器直接改、别的脚本能生成，也能顺着 pathlist 的 `mcp` 路径找到。
+ * 本页只是这份文件的一个可视化编辑器：每次改动即落盘（`saveMcpConfig`），再以文件为准回填。
  *
- * 密钥类（env / headers）留在本机主进程，沙箱层 `api.mcp.servers()` 的回执看不到它们。
+ * 不存连通状态：连接由主进程按需建、按配置复用（见 electron/base/mcp.ts）。
+ * 密钥类（env / headers）留在本机，沙箱层 `api.mcp.servers()` 的回执看不到它们。
  */
+import { useEffect, useRef, useState } from 'react'
 import { Plus, Server, Trash2 } from 'lucide-react'
-import type { AgentProfile } from '../../../../agent/agentProfile'
+import type { AgentProfileId } from '../../../../agent/agentProfile'
+import { agentMcpConfigPathOf } from '../../../../agent/agentPaths'
+import { reloadMcpConfig, saveMcpConfig } from '../../../../agent/mcpConfig'
+import { userAbsPath } from '../../../../lib/storage'
 import type { McpServerConfig, McpTransportKind } from '../../../../../shared/ipc/mcp'
 import { t } from '../../../../i18n'
 import { EmptyHint, SectionHead, selectClass } from './shared'
@@ -42,35 +48,87 @@ function newServer(): McpServerConfig {
     enabled: true,
     transport: 'stdio',
     // 预填 npx：落盘规范化要求 stdio 必须有命令，空命令的新条目会被当成空壳丢掉
-    //（用户点「添加」后看到条目不消失，再自己改命令/参数）
     command: 'npx',
     args: [],
   }
 }
 
 export function McpTab({
-  profile,
-  onChange,
+  agentId,
+  onToast,
 }: {
-  profile: AgentProfile
-  onChange: (patch: Partial<AgentProfile>) => void
+  agentId: AgentProfileId
+  onToast?: (msg: string) => void
 }) {
-  const servers = profile.mcp ?? []
-  const write = (next: McpServerConfig[]) => onChange({ mcp: next.length ? next : undefined })
+  const [servers, setServers] = useState<McpServerConfig[]>([])
+  /** 已经读到**哪个** agent 的文件（null = 还没读到）。换 agent 后要等新文件回来才允许落盘 */
+  const [loadedFor, setLoadedFor] = useState<AgentProfileId | null>(null)
+
+  // 打开这一页（或换 agent）就读一次文件；写盘之后再以文件为准回填
+  useEffect(() => {
+    let alive = true
+    void reloadMcpConfig(agentId).then((next) => {
+      if (!alive) return
+      setServers(next)
+      setLoadedFor(agentId)
+    })
+    return () => {
+      alive = false
+    }
+  }, [agentId])
+
+  const write = (next: McpServerConfig[]) => setServers(next)
+
+  /*
+   * 落盘防抖：输入框每敲一个字都写一次 json 太浪费（还要过规范化）。
+   * 停手 400ms 才写；组件卸载/换 agent 时把待写的那次立刻补上，避免丢改动。
+   */
+  const pending = useRef<McpServerConfig[] | null>(null)
+  useEffect(() => {
+    if (loadedFor !== agentId) return
+    pending.current = servers
+    const timer = setTimeout(() => {
+      const snapshot = pending.current
+      if (!snapshot) return
+      pending.current = null
+      void saveMcpConfig(agentId, snapshot).then((r) => {
+        if (!r.ok && r.error) onToast?.(r.error)
+        // 规范化可能丢掉空壳条目：以文件为准回填界面（会再触发一次防抖，但内容已稳定）
+        else setServers((cur) => (JSON.stringify(cur) === JSON.stringify(r.servers) ? cur : r.servers))
+      })
+    }, 400)
+    return () => {
+      clearTimeout(timer)
+      const snapshot = pending.current
+      if (snapshot) {
+        pending.current = null
+        void saveMcpConfig(agentId, snapshot)
+      }
+    }
+    // servers 变了才需要重排定时器；其余依赖是为闭包取到「这次」的 agentId / toast
+  }, [servers, loadedFor, agentId, onToast])
   const patchOf = (id: string, patch: Partial<McpServerConfig>) =>
     write(servers.map((s) => (s.id === id ? { ...s, ...patch } : s)))
+
+  const filePath = userAbsPath(agentMcpConfigPathOf(agentId)) ?? agentMcpConfigPathOf(agentId)
 
   return (
     <div className="flex flex-col divide-y divide-line/60">
       <section className="py-4">
         <SectionHead title={t('MCP 服务器')} />
-        <p className="mb-3 text-[11.5px] leading-relaxed text-ink-faint">
+        <p className="mb-2 text-[11.5px] leading-relaxed text-ink-faint">
           {t(
-            '只登记这位智能体的服务器清单。work 会话拿到固定 api.mcp（列服务器 / 列工具 / 调工具 / 读资源 / 取提示词 / 探活）；role 层没有这一组。连接由主进程按配置现建并复用，空闲 10 分钟自动关。',
+            '清单存成 agent 目录下的一份 json，改完即生效。work 会话拿到固定 api.mcp（列服务器 / 列工具 / 调工具 / 读资源 / 取提示词 / 探活）；role 层没有这一组。连接由主进程按配置现建并复用，空闲 10 分钟自动关。',
           )}
         </p>
+        <div className="mb-3 flex items-center gap-2 rounded-lg border border-line/70 bg-paper-deep/40 px-3 py-2">
+          <Server size={12} className="shrink-0 text-ink-faint" />
+          <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-ink-soft">{filePath}</span>
+        </div>
 
-        {servers.length === 0 && <EmptyHint>{t('还没有登记任何 MCP 服务器；没有时 api.mcp 各调用回 ok:false。')}</EmptyHint>}
+        {loadedFor === agentId && servers.length === 0 && (
+          <EmptyHint>{t('还没有配置任何 MCP 服务器；没有时 api.mcp 各调用回 ok:false。')}</EmptyHint>
+        )}
 
         <div className="flex flex-col gap-2.5">
           {servers.map((server) => (
@@ -88,7 +146,7 @@ export function McpTab({
                   onChange={(e) => {
                     const transport = e.target.value as McpTransportKind
                     // 切到 http 时补一个占位 URL：规范化要求 http 必须有地址，
-                    // 否则这一条会在下次落盘读取时被当成空壳丢掉
+                    // 否则这一条会在下次读文件时被当成空壳丢掉
                     patchOf(server.id, transport === 'http' ? { transport, url: server.url || 'http://' } : { transport })
                   }}
                   className={selectClass}
