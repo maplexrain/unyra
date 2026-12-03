@@ -511,6 +511,46 @@
 }
 
 /*
+ * 顶栏 ⇄ 副栏的**几何过渡**（用户 2026-12-03「动画在哪」）：
+ * 上一版只给了右侧内容一段淡入 + 18px 位移，两列的**位置本身**是在一帧里跳过去的，
+ * 眼睛看到的就是「啪」地闪一下。这里把参与搬家的每一层都挂上 transition，
+ * 让「文档盒让位 / 常驻层收进右列 / 聊天列压回左侧」沿同一条 0.26s 曲线一起走完。
+ *
+ * 关键：transition 必须写在**两种形态都匹配得到**的选择器上（这几条属性本身是常驻的），
+ * 不能写在 `[data-doc-split] …` 里——收栏那一瞬 `data-doc-split` 先被摘掉，
+ * 声明跟着消失，回程就又没有动画了（这正是「只有开栏有动画」的老毛病）。
+ * 几何值仍由上面的 [data-doc-split] 规则给，这里只管「怎么过去」。
+ */
+[data-doc-right-flex],
+[data-doc-right],
+[data-doc-float] {
+  transition:
+    margin-left 0.26s cubic-bezier(0.2, 0.9, 0.3, 1),
+    margin-top 0.26s cubic-bezier(0.2, 0.9, 0.3, 1),
+    left 0.26s cubic-bezier(0.2, 0.9, 0.3, 1),
+    top 0.26s cubic-bezier(0.2, 0.9, 0.3, 1),
+    height 0.26s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+/*
+ * 拖宽条例外：拖动时每一帧都在改 --moji-pane-left，带上补间会变成「跟着手慢慢飘」。
+ * PaneStrip 按下抓取条时给分栏容器打上 data-doc-resizing，拖完摘掉。
+ */
+[data-doc-resizing] [data-doc-right-flex],
+[data-doc-resizing] [data-doc-right],
+[data-doc-resizing] [data-doc-float],
+[data-doc-resizing] .moji-chat-layer {
+  transition: none !important;
+}
+
+/* 聊天列只在副栏形态里被量出宽度；开合时它从满宽压到左列 / 再铺回满宽 */
+.moji-chat-layer {
+  transition:
+    left 0.26s cubic-bezier(0.2, 0.9, 0.3, 1),
+    right 0.26s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+/*
  * 副栏顶部那条页签栏的落点：它画的就是**同一条栏**（同一个 TabBar），所以这里不给页签
  * 另立一套底色——激活那枚照样抬 bg-card，与顶栏形态一模一样，搬下来时不换脸。
  */
