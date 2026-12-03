@@ -148,7 +148,8 @@ describe('交付组件与工作区文件引用打开 (Delivery & Workspace Openi
     })
   })
 
-  it('7. DeliveryBlock 点击事件分流测试：准确分流到 openChipRef(ws / doc) 与 onOpenFile', async () => {
+  it('7. DeliveryBlock 点击事件分流测试：准确分流到 openChipRef(ws / doc) 与 onOpenFile，定位不到的行降级为纯文本', async () => {
+    setLiveLearnStore(store)
     const chipOpenerMock = vi.fn()
     setChipOpener(chipOpenerMock)
 
@@ -177,8 +178,14 @@ describe('交付组件与工作区文件引用打开 (Delivery & Workspace Openi
       )
     })
 
+    // 第三项「pelican-bike-3d/src/lib/ik.ts」定位不到工作区（第一段不是节点，也不是 workspace/），
+    // 按新规则降级成裸文本：只画 3 个按钮 + 1 行不可点文本。
     const buttons = div.querySelectorAll('button')
-    expect(buttons).toHaveLength(4)
+    expect(buttons).toHaveLength(3)
+    const unopenable = div.querySelectorAll('[data-delivery-unopenable="1"]')
+    expect(unopenable).toHaveLength(1)
+    expect(unopenable[0].textContent).toContain('解析两骨 IK')
+    expect(unopenable[0].getAttribute('title') ?? unopenable[0].querySelector('[title]')?.getAttribute('title')).toContain('定位不到')
 
     // 点击 0：文档节点「鹈鹕骑自行车 · 3D 动画工程」
     await act(async () => {
@@ -204,25 +211,18 @@ describe('交付组件与工作区文件引用打开 (Delivery & Workspace Openi
       }),
     )
 
-    // 点击 2：手写相对路径「pelican-bike-3d/src/lib/ik.ts」
+    // 点击 2：外部磁盘绝对路径「C:/external/file.txt」（按钮顺序跳过了降级的那一行）
     await act(async () => {
       buttons[2].dispatchEvent(new MouseEvent('click', { bubbles: true }))
     })
-    expect(chipOpenerMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        type: 'ws',
-        path: 'pelican-bike-3d/src/lib/ik.ts',
-        goalId: 'gB',
-      }),
-    )
-
-    // 点击 3：外部磁盘绝对路径「C:/external/file.txt」
-    await act(async () => {
-      buttons[3].dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    })
     expect(onOpenFileMock).toHaveBeenCalledWith('C:/external/file.txt', '外部磁盘文件')
 
+    expect(chipOpenerMock).toHaveBeenCalledTimes(2)
     setChipOpener(null)
+    setLiveLearnStore(null)
+    await act(async () => {
+      root.unmount()
+    })
   })
 
   it('8. 超级文档 uuid 反查成标题，点击直接打开对应超级文档（不再落成普通文档 / 显示 uuid）', async () => {
@@ -263,6 +263,133 @@ describe('交付组件与工作区文件引用打开 (Delivery & Workspace Openi
     })
 
     setChipOpener(null)
+    setLiveLearnStore(null)
+    await act(async () => {
+      root.unmount()
+    })
+  })
+
+  it('9. 节点路径定位不到时降级为裸文本（不画按钮，原因写进 title）', async () => {
+    setLiveLearnStore(fixtureStore())
+    const div = document.createElement('div')
+    const root = createRoot(div)
+    await act(async () => {
+      root.render(
+        React.createElement(DeliveryBlock, {
+          delivery: { files: [{ path: '高等数学/并不存在的章节', action: 'updated', note: '早被删了' }], sources: [] },
+          goalId: 'gA',
+        }),
+      )
+    })
+
+    expect(div.querySelectorAll('button')).toHaveLength(0)
+    const row = div.querySelector('[data-delivery-unopenable="1"]')!
+    expect(row).toBeTruthy()
+    expect(row.textContent).toContain('早被删了')
+    expect(row.querySelector('[title]')?.getAttribute('title') ?? '').toContain('定位不到')
+
+    setLiveLearnStore(null)
+    await act(async () => {
+      root.unmount()
+    })
+  })
+
+  it('10. 磁盘文件不在了时降级为裸文本（files.stat 复核）', async () => {
+    const win = window as unknown as { mojiNative?: unknown }
+    const prev = win.mojiNative
+    const stat = vi.fn(async () => ({
+      ok: true,
+      exists: false,
+      stat: { exists: false, isDirectory: false, isFile: false, size: 0, mtimeMs: 0, ctimeMs: 0 },
+    }))
+    win.mojiNative = { files: { stat } }
+
+    setLiveLearnStore(fixtureStore())
+    const div = document.createElement('div')
+    const root = createRoot(div)
+    await act(async () => {
+      root.render(
+        React.createElement(DeliveryBlock, {
+          delivery: { files: [{ path: 'C:/tmp/ghost.txt', action: 'updated' }], sources: [] },
+          goalId: 'gA',
+        }),
+      )
+    })
+    // 等 effect 里那次 stat 落定
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0))
+    })
+
+    expect(stat).toHaveBeenCalledWith('C:/tmp/ghost.txt')
+    expect(div.querySelectorAll('button')).toHaveLength(0)
+    const row = div.querySelector('[data-delivery-unopenable="1"]')!
+    expect(row.querySelector('[title]')?.getAttribute('title') ?? '').toContain('磁盘上已找不到')
+
+    win.mojiNative = prev
+    setLiveLearnStore(null)
+    await act(async () => {
+      root.unmount()
+    })
+  })
+
+  it('11. 磁盘文件仍在时不误伤：保留按钮并可点开', async () => {
+    const win = window as unknown as { mojiNative?: unknown }
+    const prev = win.mojiNative
+    const stat = vi.fn(async () => ({
+      ok: true,
+      exists: true,
+      stat: { exists: true, isDirectory: false, isFile: true, size: 12, mtimeMs: 0, ctimeMs: 0 },
+    }))
+    win.mojiNative = { files: { stat } }
+
+    setLiveLearnStore(fixtureStore())
+    const onOpenFile = vi.fn()
+    const div = document.createElement('div')
+    const root = createRoot(div)
+    await act(async () => {
+      root.render(
+        React.createElement(DeliveryBlock, {
+          delivery: { files: [{ path: 'C:/tmp/real.txt', action: 'updated' }], sources: [] },
+          goalId: 'gA',
+          onOpenFile,
+        }),
+      )
+    })
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0))
+    })
+
+    const button = div.querySelector<HTMLButtonElement>('button')!
+    expect(button).toBeTruthy()
+    await act(async () => {
+      button.click()
+    })
+    expect(onOpenFile).toHaveBeenCalledWith('C:/tmp/real.txt', 'real.txt')
+
+    win.mojiNative = prev
+    setLiveLearnStore(null)
+    await act(async () => {
+      root.unmount()
+    })
+  })
+
+  it('12. 来源链接不是 http(s) 时同样降级为裸文本', async () => {
+    setLiveLearnStore(fixtureStore())
+    const div = document.createElement('div')
+    const root = createRoot(div)
+    await act(async () => {
+      root.render(
+        React.createElement(DeliveryBlock, {
+          delivery: { files: [], sources: [{ title: '坏链', url: 'ftp://example.com/x' }] },
+          goalId: 'gA',
+        }),
+      )
+    })
+
+    expect(div.querySelectorAll('button')).toHaveLength(0)
+    const row = div.querySelector('[data-delivery-unopenable="1"]')!
+    expect(row.querySelector('[title]')?.getAttribute('title') ?? '').toContain('只支持 http(s)')
+
     setLiveLearnStore(null)
     await act(async () => {
       root.unmount()

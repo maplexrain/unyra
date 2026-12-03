@@ -79,7 +79,7 @@ export function validateDeliverySubmission(raw: unknown): DeliveryValidation {
       return {
         ok: false,
         code: 'DELIVERY_SCHEMA_INVALID',
-        error: `delivery.files[${index}] 有无效字段：${badKeys.join('、')}。本项只认 path / action / note / goalId / nodeId。`,
+        error: `delivery.files[${index}] 有无效字段：${badKeys.join('、')}。本项只认 path / action / note / goalId / nodeId（title / deliveryPath / docPath 是旧数据兼容字段，新账请统一用 path）。`,
       }
     }
     const path = typeof file.path === 'string' ? file.path.trim() : ''
