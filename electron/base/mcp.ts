@@ -27,6 +27,8 @@ interface PendingCall {
   resolve: (value: unknown) => void
   reject: (err: Error) => void
   timer: NodeJS.Timeout
+  /** 等着回包的那个 JSON-RPC 方法：-32601 之类要把它翻译进错误文案里 */
+  method: string
 }
 
 const CLIENT_INFO = { name: 'unyra', version: '0.8.1' }
@@ -47,6 +49,8 @@ class McpConnection {
   private initialized = false
   private closed = false
   private sessionId: string | null = null
+  /** initialize 回包里声明的能力（tools / resources / prompts…）：调之前先看它 */
+  private capabilities: Record<string, unknown> = {}
   lastUsed = Date.now()
 
   constructor(key: string, cfg: McpServerConfig) {
@@ -56,6 +60,22 @@ class McpConnection {
 
   get idleFor(): number {
     return Date.now() - this.lastUsed
+  }
+
+  /** 服务器 id（错误文案里要用它说清是哪一台） */
+  get id(): string {
+    return this.cfg.id
+  }
+
+  /** initialize 里声明的能力名，拼成一行给错误文案用 */
+  get capabilityNames(): string {
+    const names = Object.keys(this.capabilities)
+    return names.length ? names.join(' / ') : '无'
+  }
+
+  /** 这台服务器声明了某个能力吗（tools / resources / prompts） */
+  supports(cap: 'tools' | 'resources' | 'prompts'): boolean {
+    return Boolean(this.capabilities[cap])
   }
 
   /** 首次使用才握手；并发调用共享同一个 Promise（不重复 initialize） */
@@ -72,11 +92,15 @@ class McpConnection {
 
   private async connect(): Promise<void> {
     if (this.cfg.transport === 'stdio') this.spawnStdio()
-    await this.request('initialize', {
+    const init = (await this.request('initialize', {
       protocolVersion: PROTOCOL_VERSION,
       capabilities: { roots: { listChanged: false } },
       clientInfo: CLIENT_INFO,
-    })
+    })) as { capabilities?: unknown } | null
+    this.capabilities =
+      init?.capabilities && typeof init.capabilities === 'object'
+        ? (init.capabilities as Record<string, unknown>)
+        : {}
     this.notify('notifications/initialized', {})
     this.initialized = true
   }
@@ -136,8 +160,20 @@ class McpConnection {
     if (!call) return
     this.pending.delete(msg.id)
     clearTimeout(call.timer)
-    if (msg.error) call.reject(new Error(msg.error.message || 'MCP 调用失败'))
+    if (msg.error) call.reject(new Error(this.describeRpcError(msg.error.message, call.method)))
     else call.resolve(msg.result)
+  }
+
+  /**
+   * JSON-RPC 错误翻译：-32601「Method not found」在 MCP 里几乎总是「服务器没声明这个能力」，
+   * 原样抛给模型没人看得懂（用户实测反馈里 B7 就是这句裸错误）。
+   */
+  private describeRpcError(message: string | undefined, method: string): string {
+    const text = message || 'MCP 调用失败'
+    if (text.trim() === 'Method not found') {
+      return `服务器「${this.id}」不支持 ${method}（JSON-RPC -32601；initialize 声明的能力：${this.capabilityNames}）`
+    }
+    return text
   }
 
   private async post(message: JsonRpcMessage): Promise<void> {
@@ -196,7 +232,7 @@ class McpConnection {
         this.pending.delete(id)
         reject(new Error('MCP 调用超时（' + String(REQUEST_TIMEOUT_MS) + 'ms）：' + method))
       }, REQUEST_TIMEOUT_MS)
-      this.pending.set(id, { resolve, reject, timer })
+      this.pending.set(id, { resolve, reject, timer, method })
       this.post({ jsonrpc: '2.0', id, method, params }).catch((err: unknown) => {
         this.pending.delete(id)
         clearTimeout(timer)
@@ -251,6 +287,17 @@ function connOf(cfg: McpServerConfig): McpConnection {
   return conn
 }
 
+/**
+ * 能力协商前置：服务器没声明 resources / prompts，就别把请求发过去等它回 -32601
+ * （用户实测 B7：这种情况只回一句「Method not found」，看不出是哪台、缺什么能力）。
+ */
+function requireCapability(conn: McpConnection, cap: 'resources' | 'prompts', method: string): void {
+  if (conn.supports(cap)) return
+  throw new Error(
+    `服务器「${conn.id}」未声明 ${cap} 能力（initialize 声明的能力：${conn.capabilityNames}），不能 ${method}`,
+  )
+}
+
 /** 按方法分发：把 MCP 的原始协议收成沙箱能直接用的形状 */
 async function dispatch(conn: McpConnection, method: McpCallRequest['method'], params: unknown): Promise<unknown> {
   const p = (params ?? {}) as Record<string, unknown>
@@ -281,25 +328,38 @@ async function dispatch(conn: McpConnection, method: McpCallRequest['method'], p
       })
     }
     case 'resources': {
+      requireCapability(conn, 'resources', 'resources/list')
       const res = (await conn.request('resources/list', {})) as { resources?: unknown[] }
       return { resources: res?.resources ?? [] }
     }
     case 'readResource': {
+      requireCapability(conn, 'resources', 'resources/read')
       const uri = String(p.uri ?? '').trim()
       if (!uri) throw new Error('readResource 缺少 uri')
       return await conn.request('resources/read', { uri })
     }
     case 'prompts': {
+      requireCapability(conn, 'prompts', 'prompts/list')
       const res = (await conn.request('prompts/list', {})) as { prompts?: unknown[] }
       return { prompts: res?.prompts ?? [] }
     }
     case 'getPrompt': {
+      requireCapability(conn, 'prompts', 'prompts/get')
       const name = String(p.name ?? '').trim()
       if (!name) throw new Error('getPrompt 缺少 name')
       return await conn.request('prompts/get', {
         name,
         arguments: (p.arguments ?? {}) as Record<string, string>,
       })
+    }
+    case 'raw': {
+      // 逃生口：原样递一条 JSON-RPC（见 api.mcp.raw）。握手与通知不走这条，免得把连接状态搞坏
+      const m = String(p.method ?? '').trim()
+      if (!m) throw new Error('raw 缺少 method')
+      if (m === 'initialize' || m.startsWith('notifications/')) {
+        throw new Error('raw 不能用 ' + m + '：握手与通知会破坏连接状态')
+      }
+      return await conn.request(m, p.params ?? {})
     }
     case 'close':
       return { closed: true }
@@ -319,11 +379,13 @@ export async function mcpCall(req: McpCallRequest): Promise<McpCallResult> {
     return { ok: false, error: 'http 服务器缺少 url' }
   }
   if (req.method === 'close') {
+    // 真关没关要说实话：池子里没有这条连接时不能回 closed:true（用户实测 B4 的空关闭）
     const conn = connections.get(keyOf(cfg))
-    if (conn) {
-      conn.close()
-      connections.delete(keyOf(cfg))
+    if (!conn) {
+      return { ok: true, result: { closed: false, note: '当前没有在跑的连接，下次调用会重新握手' } }
     }
+    conn.close()
+    connections.delete(keyOf(cfg))
     return { ok: true, result: { closed: true } }
   }
   try {

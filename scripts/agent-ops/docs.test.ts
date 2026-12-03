@@ -218,6 +218,7 @@ export async function apiNameTests() {
     'mcp.prompt': "'mcp_test', 'greet', { name: 'hi' }",
     'mcp.ping': "'mcp_test'",
     'mcp.close': "'mcp_test'",
+    'mcp.raw': "'mcp_test', 'tools/list', {}",
     // 专业技能系统
     'skill.paths': "''",
     'skill.list': '',
