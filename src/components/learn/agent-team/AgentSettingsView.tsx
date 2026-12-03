@@ -206,7 +206,7 @@ export function AgentSettingsView({
               onChange={(patch) => onChange(patch)}
             />
           )}
-          {tab === 'mcp' && <McpTab profile={entity.profile} onChange={onChange} />}
+          {tab === 'mcp' && <McpTab agentId={agentId as AgentProfileId} onToast={onToast} />}
           {tab === 'skill' && <SkillTab agentId={agentId as AgentProfileId} />}
           {tab === 'workflow' && (
             <WorkflowsTab

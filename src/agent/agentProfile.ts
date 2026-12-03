@@ -18,7 +18,6 @@ import type { ReasoningEffort } from '../ai/types'
 import { resolveGlobal, type AiSettings } from '../ai/settings'
 import type { ResolvedProvider } from '../ai/client'
 import type { AgentStrategySet } from './strategy'
-import type { McpServerConfig } from '../../shared/ipc/mcp'
 import type { WorkflowDefinition } from './workflow/types'
 import { loadAgentSettings, saveAgentSettings, type AgentSettings } from './settings'
 
@@ -98,10 +97,9 @@ export interface AgentProfile {
   /** 在固有 API 面之外追加的全局 API 组（按 role / work 分层） */
   apiAdditions?: AgentApiAddition[]
   /**
-   * 这个 Agent 挂载的 MCP 服务器（声明挂在实体上，不搞全局注册表）。
-   * 只有它的 work 沙箱能用 `api.mcp.*`；role 层不开放 MCP。
+   * 说明：MCP 服务器清单**不在 profile 里**（用户 2026-12-03 改的口径）——
+   * 它落在 `agents/{id}/mcp.json`，见 agent/mcpConfig 与 pathlist 的 `mcp` 路径。
    */
-  mcp?: McpServerConfig[]
   /**
    * 这个 Agent 自己的策略：role 层与 work 层各一组策略类。
    * 选中的具体策略会在对应层初始化时进入系统提示词；没有策略的 Agent 不显示切换入口。

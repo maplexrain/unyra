@@ -36,6 +36,19 @@ export function agentSkillsDirOf(agentId: string): string {
   return `${agentDirOf(agentId)}/skills`
 }
 
+/**
+ * 这位 agent 的 MCP 服务器清单：`agents/{id}/mcp.json`。
+ *
+ * 为什么不挂在 profile 里（用户 2026-12-03 的口径）：MCP 是「这个 agent 的手脚」，
+ * 服务器列表会经常被手改、被别的工具生成，放在 agent 自己目录下用文件编辑最直接；
+ * 而且路径能直接写进 `pathlist`，模型自己就能找到、宿主也能让用户用外部编辑器改。
+ */
+export const MCP_CONFIG_FILE = 'mcp.json'
+
+export function agentMcpConfigPathOf(agentId: string): string {
+  return `${agentDirOf(agentId)}/${MCP_CONFIG_FILE}`
+}
+
 /** 把用户输入的名字变成可做目录名的 id；空名回退成 agent。 */
 export function safeAgentDirName(raw: string): string {
   const base = raw

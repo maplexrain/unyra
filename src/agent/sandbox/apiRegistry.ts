@@ -423,13 +423,14 @@ files.* 碰到它们会被拒绝，并提示该用哪一组。`,
     'mcp',
     'MCP 服务器',
     '连当前 Agent 挂载的 MCP 服务器（stdio / Streamable HTTP）：列工具、调工具、读资源、取提示词。',
-    `work 层固定能力，role 层没有。服务器在「智能体设置 → MCP」里登记（挂在 Agent 实体上），
+    `work 层固定能力，role 层没有。服务器清单是这位 agent 自己目录下的 mcp.json
+（绝对路径见 \`api.pathlist()\` 的 \`mcp\` 项），也可以在「智能体设置 → MCP」里可视化编辑；
 连接由宿主复用，不要自己起子进程（那是 process.* 的事）。
 只配了一台服务器时 server 可省略；配了多台必须显式指定。
 回执里只出现服务器 id / 名称 / 传输方式，**看不到 env / headers 里的密钥**。
-未配置服务器时明确回 ok:false（不是空列表）：先去设置页登记，别反复重试。`,
+未配置服务器时明确回 ok:false（不是空列表）：先去配 mcp.json，别反复重试。`,
     [
-      a('servers', 'mcp.servers()', '列出本 Agent 配置的 MCP 服务器', '只回 id / name / transport，不含密钥；没有配置时回 ok:false 并给出登记入口。', `const { items } = await api.mcp.servers()`),
+      a('servers', 'mcp.servers()', '列出本 Agent 配置的 MCP 服务器', '只回 id / name / transport，不含密钥；没有配置时回 ok:false 并给出配置入口。', `const { items } = await api.mcp.servers()`),
       a('tools', 'mcp.tools(server?)', '列出服务器提供的工具及其 JSON Schema', '工具多时自动翻页（上限 5 页）；拿到 name 再 mcp.call。', `const { tools } = await api.mcp.tools('filesystem')`),
       a('call', 'mcp.call(server, tool, args?) | mcp.call({ server, tool, arguments })', '调用服务器上的一个工具', 'args 就是工具的 arguments 对象；结果原样回（content / isError 等字段按 MCP 规范）。', `const r = await api.mcp.call('filesystem', 'read_file', { path: 'D:/a.txt' })`),
       a('resources', 'mcp.resources(server?)', '列出服务器暴露的资源', '回 resources: [{ uri, name, description, mimeType }]；读到内容用 readResource。', `const { resources } = await api.mcp.resources()`),

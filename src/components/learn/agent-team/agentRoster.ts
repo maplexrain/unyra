@@ -105,5 +105,19 @@ export const AGENT_ROSTER_META: Record<AgentTeamMode, AgentRosterMeta> = {
   },
 }
 
-/** 左栏的展示顺序（导师 / 调度员 / 五位承接 role；自由对话不在团队名册） */
-export const AGENT_ROSTER_ORDER: readonly AgentTeamMode[] = ['tutor', 'dispatcher', 'examiner', 'designer', 'researcher', 'fixer', 'nvwa']
+/**
+ * 左栏的展示顺序（导师 / 调度员 / 五位承接 role；自由对话不在团队名册）。
+ *
+ * 女娲龟（`nvwa`）**暂时从名册注册里摘掉**（用户 2026-12-03：项目近期上线，造物面先不露头）。
+ * 她的能力面 / 提示词 / agentAdmin 都还在，只是不在左栏、群聊成员与排序里出现；
+ * 后续完善后把 `'nvwa'` 加回这一行即可，不用改任何调用点。
+ */
+export const AGENT_ROSTER_ORDER: readonly AgentTeamMode[] = [
+  'tutor',
+  'dispatcher',
+  'examiner',
+  'designer',
+  'researcher',
+  'fixer',
+  // 'nvwa',
+]

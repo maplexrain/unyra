@@ -21,6 +21,7 @@ import { hydrateUsageLog } from '../ai/usageLog'
 import { hydrateGroupChat } from '../learn/groupChat'
 import { hydratePromptFiles } from '../agent/promptFileStore'
 import { hydrateAgentSkills } from '../agent/skillStore'
+import { hydrateMcpConfig } from '../agent/mcpConfig'
 import { hydrateExternalAgents } from '../agent/externalAgentStore'
 import { hydrateExternalModules } from './externalModules'
 import { t } from '../i18n'
@@ -66,6 +67,8 @@ export async function enterUserScope(uid: string | null): Promise<void> {
   // 外部 skill（users/{uid}/agents/*/skills/*/SKILL.md）：work 提示词只注入 frontmatter，
   // 首帧前扫好，建 work 时同步取得到
   await hydrateAgentSkills(uid)
+  // MCP 清单（users/{uid}/agents/*/mcp.json）：沙箱是同步取的，所以首帧前读进缓存
+  await hydrateMcpConfig(uid)
   if (uid) {
     await autoMigrateIfNeeded(uid)
   }

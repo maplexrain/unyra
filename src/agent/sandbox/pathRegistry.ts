@@ -10,7 +10,7 @@
  * 缩进即父子目录，子行只写父行之后的余段——比 JSON 数组省一大截 token，模型拿到即用。
  */
 
-import { agentDirOf, agentSkillsDirOf } from '../agentPaths'
+import { agentDirOf, agentMcpConfigPathOf } from '../agentPaths'
 
 /** 名册取值的全部料：由宿主按当前轮现算填进来（没有的填 null） */
 export interface PathListContext {
@@ -171,15 +171,27 @@ registerPath(
   (c) => (c.goalId ? joinAbs(c.userRoot, 'goals', c.goalId, 'workspaces') : null),
   '当前目标的工作区父目录，一个节点一个 workspaces/{nodeId}/ 子目录',
 )
-// 当前 agent 的目录（agent.json / prompts / assets / skills 都在它下面）
+// 当前 agent 目录（agent.json / prompts / assets / skills / mcp.json 都在它下面）
 registerPath(
   'agent',
   (c) => (c.agentId ? joinAbs(c.userRoot, agentDirOf(c.agentId)) : null),
-  '当前 agent 目录：agent.json、prompts、assets、skills 都在这下面',
+  '当前 agent 目录：agent.json、prompts、assets、skills、mcp.json 都在这下面',
 )
-// 当前 agent 的 skills 目录（外部 skill 的落点）
+/*
+ * 当前 agent **自己目录下**的 skills（用户 2026-12-03 的纠正）：不是任何全局技能目录。
+ * 外部 skill 一个子目录一份 SKILL.md；work 里要读正文就顺着这条路径往下走。
+ */
 registerPath(
   'skills',
-  (c) => (c.agentId ? joinAbs(c.userRoot, agentSkillsDirOf(c.agentId)) : null),
-  '当前 agent 的外部 skill 目录，一个 skill 一个子目录（内含 SKILL.md）',
+  (c) => (c.agentId ? joinAbs(c.userRoot, agentDirOf(c.agentId), 'skills') : null),
+  '当前 agent 目录下的 skills：一个 skill 一个子目录（内含 SKILL.md 与 references / scripts）',
+)
+/*
+ * MCP 服务器清单文件：`agents/{id}/mcp.json`。
+ * 让模型/用户都能顺着一条路径找到它，改完文件下一轮 work 就按新清单连服务器。
+ */
+registerPath(
+  'mcp',
+  (c) => (c.agentId ? joinAbs(c.userRoot, agentMcpConfigPathOf(c.agentId)) : null),
+  '当前 agent 的 MCP 服务器清单（json 文件）：servers[] 里每台一条，改完下一轮 work 生效',
 )

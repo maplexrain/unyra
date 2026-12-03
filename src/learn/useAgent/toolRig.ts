@@ -14,6 +14,7 @@ import { ASK_BUBBLE_TTL_MS } from '../../agent/sandbox/limits'
 import { cancelledAskReceipt } from '../../agent/sandbox/askReceipt'
 import { type AiSettings, globalContextWindow } from '../../ai/settings'
 import { agentRuntimeApiAllow, agentRuntimeApiMethods, apiAdditionsOf, baseVoiceOfAgent, profileOf, resolveAgentGlobal, type AgentVoice } from '../../agent/agentProfile'
+import { mcpServersOf } from '../../agent/mcpConfig'
 import { agentEntityOf } from '../../agent/entity'
 import { storageRoot, userAbsPrefix } from '../../lib/storage'
 import { createAgentAdminOps } from '../../agent/externalAgentAdmin'
@@ -160,10 +161,10 @@ export function rigTurnTools(io: {
       agentId: roleEntity.id,
     }),
     /*
-     * MCP 服务器清单：挂在当前 Agent 实体上（profile.mcp），同样给函数现取——
-     * 设置页改完下一轮就生效。role 层没有 mcp 组，只有派出的 work 才调得到。
+     * MCP 服务器清单：读这位 agent 自己目录下的 mcp.json（agent/mcpConfig 的缓存）。
+     * 同样给函数现取——文件改完（设置页或外部编辑器）下一轮就生效；role 层没有 mcp 组。
      */
-    mcp: () => (profile.mcp ?? []).filter((server) => server && server.enabled !== false),
+    mcp: () => mcpServersOf(roleEntity.id),
   })
   /*
    * work 的 ask 要用**它自己的 run 信号**，不能用 role 本轮的中止器：
