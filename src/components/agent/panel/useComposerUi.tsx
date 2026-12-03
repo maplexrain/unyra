@@ -39,6 +39,12 @@ export interface ComposerUiProps {
   onStop: () => void
   /** 点开输入框里的缩略图看大图 */
   onOpenPreview: (image: PendingImage) => void
+  /** 「更多 → 压缩」：把当前对话压成任务状态快照 */
+  onCompact: () => void
+  /** agent / work 忙时压缩入口置灰 */
+  compactDisabled?: boolean
+  /** 正在压缩 */
+  compacting?: boolean
   /** work 模式（见 Composer.workMode 的说明）：面板正看着一个 work 会话 */
   workMode?: { name: string; running: boolean }
   /** work 会话入口（按钮 + 弹出列表），插在模型选择器左侧 */

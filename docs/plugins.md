@@ -209,8 +209,13 @@ unyra.classroom.registerAction({
 | `unyra.WebView` | 插件专属 `webview` 组件，分区固定 `persist:plugin-{uuid}`；ref 提供 `navigate` / `getCookies` |
 | `unyra.asset('logo.png')` | 得到 `unyra-plugin://{uuid}/assets/logo.png` |
 | `unyra.fetch(url, opts)` | 旧只读 GET（20 秒超时，只允许 UA / Referer / Cookie / Accept / Accept-Language） |
-| `unyra.log(...args)` | 带插件前缀的控制台日志 |
+| `unyra.log(...args)` | 运行日志：写 DevTools，同时进插件详情页「运行日志」的内存缓冲 |
+| `unyra.log.debug / info / warn / error` | 分级日志，同上；`unyra.log(...)` 等价 info |
 | `unyra.onDispose(fn)` | 卸载 / 重新加载时清理定时器、订阅与 WebView |
+
+运行日志只保存在内存里（每个插件最多 200 条，进程退出即清空），不会写进插件目录。
+设置 → 插件 → 插件详情 的「运行日志」会实时显示 `unyra.log` 的输出；它同时照旧打到
+DevTools 控制台，开发时仍可看调用栈。
 
 `unyra.theme` 的颜色 / 字体不返回当场解析出的十六进制，而是 CSS 变量引用：
 插件把值塞进 inline style 或自己的 CSS 变量后，应用切主题时浏览器直接重算，
@@ -409,6 +414,8 @@ npm run plugin:build -- "<插件目录>"
 | `src/lib/componentBlock/pluginComponents.ts` | 插件文档组件运行时注册表 |
 | `src/learn/classroom/pluginRegistry.ts` | 插件课堂视图与自定义动作注册表 |
 | `src/lib/pluginHost.ts` | 插件 API 与宿主 UI 的小桥（toast、打开插件页签） |
+| `src/lib/pluginLogs.ts` | 插件运行日志的内存环形缓冲与可调用 logger |
+| `src/components/settings/PluginRuntimeLogs.tsx` | 插件详情页的「运行日志」面板 |
 | `src/lib/pluginModules.ts` | 插件模块加载器（相对 import、JSON、缓存、路径封闭） |
 | `src/lib/pluginTheme.ts` | `unyra.theme` 主题令牌 |
 | `src/lib/pluginWebView.tsx` | `unyra.WebView` 组件（固定分区、navigate / getCookies） |

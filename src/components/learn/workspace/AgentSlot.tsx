@@ -545,6 +545,10 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
         if (convId) agent.sendQueuedNow(convId, id)
       },
       onStop: () => agent.stop(convId ?? undefined),
+      onCompact: () => {
+        if (convId) void agent.compactNow(convId)
+      },
+      compacting: !!(convId && agent.compactingConvId === convId),
       onEditMessage: (messageId: string, text: string) => {
         set(updateMessageText(getLatest(), convId ?? '', messageId, text))
       },

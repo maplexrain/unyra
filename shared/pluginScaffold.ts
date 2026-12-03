@@ -102,6 +102,17 @@ declare module 'unyra' {
     action?: { label: string; onClick: () => void }
   }
 
+  export type PluginLogLevel = 'debug' | 'info' | 'warn' | 'error'
+
+  /** 运行日志：写 DevTools，同时进插件详情页的内存缓冲（重启清空） */
+  export interface PluginLogger {
+    (...args: unknown[]): void
+    debug(...args: unknown[]): void
+    info(...args: unknown[]): void
+    warn(...args: unknown[]): void
+    error(...args: unknown[]): void
+  }
+
   export interface PluginUi {
     toast(message: string, opts?: PluginToastOptions): void
     /** 带 action 时走应用内 toast（系统通知无法跨平台回传按钮） */
@@ -423,7 +434,7 @@ declare module 'unyra' {
     asset(path: string): string
     /** @deprecated 只读 GET 的旧通道；需要方法/请求体时用 http.request */
     fetch(url: string, opts?: { headers?: Record<string, string> }): Promise<PluginFetchResult>
-    log(...args: unknown[]): void
+    log: PluginLogger
     /** 注册插件页面；可多次调用，不同页面必须用不同 id。返回取消注册函数。 */
     registerPage(page: PluginSettingsPageDef): () => void
     /** @deprecated 旧名，等价于 registerPage；现在也支持多页。 */
@@ -460,7 +471,7 @@ declare module 'unyra' {
   export const http: { request(req: PluginHttpRequest): Promise<PluginHttpResult> }
   export function asset(path: string): string
   export function fetch(url: string, opts?: { headers?: Record<string, string> }): Promise<PluginFetchResult>
-  export function log(...args: unknown[]): void
+  export const log: PluginLogger
   export function registerPage(page: PluginSettingsPageDef): () => void
   export function registerSettingsPage(page: PluginSettingsPageDef): void
   export function registerMediaSource(source: PluginMediaSourceDef): void
@@ -691,6 +702,7 @@ const README_MD = `# 插件骨架
 - \`unyra.media.list / test / resolve\`：查询、测试并解析已注册的音视频来源
 - \`unyra.pages.open(id)\`：在自己的插件里跳转到另一页
 - \`unyra.theme\` / \`unyra.WebView\` / \`unyra.asset()\`：主题令牌、插件网页、静态资源
+- \`unyra.log\`（以及 \`log.debug / info / warn / error\`）：运行日志，同时出现在插件详情页的「运行日志」（仅内存，重启清空）
 - \`unyra.onDispose(fn)\`：卸载或重新加载时清理定时器、订阅与 WebView
 
 ## manifest 的权限

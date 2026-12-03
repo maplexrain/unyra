@@ -33,6 +33,7 @@ import { isAgentRoleId } from '../../agent/roleWork/types'
 import type { ChannelAskStatus, ChannelMessage, ChannelStamp, ConversationMessage } from '../../agent/types'
 import { ensureRoleConversation, roleConversationsOfGoal } from '../roleWork/roles'
 import { registerAskTimer } from '../roleWork/askTimers'
+import { createRoleSendGate } from '../roleWork/autoReply'
 import { conversationMessageById, groupPeer, inboundEnvelope, outboundEnvelope, peerOf, userPeer } from '../roleWork/channels'
 import { deliverInbound } from '../roleWork/dispatch'
 import { groupSelfMentionError, hasMentionOf, mentionedRoleIdsOf, mentionsUserInGroup, type MentionRole } from '../roleWork/groupTargets'
@@ -455,6 +456,22 @@ export function rigTurnTools(io: {
     },
   })
   /**
+   * 漏发兜底：role 只写了正文、没有成功调用 api.chat.send 时，收口后由宿主
+   * 把最后一段正文补发到用户私聊，并标 auto。只对「来源是用户私聊」的轮次生效：
+   * 群聊、agent 私聊、internal_assist 都不能往用户这里塞。
+   */
+  const sendGate = createRoleSendGate({
+    chat: sandboxBase.chat,
+    conversationId: target.conversationId,
+    getConversation: () => getLatest().conversations.find((c) => c.id === target.conversationId) ?? null,
+    appendChannel,
+    roleId: voice as AgentProfileId,
+    roleName,
+    goalId: target.goalId,
+    ...(io.channel ? { channel: io.channel } : {}),
+  })
+  sandboxBase.chat = sendGate.chat
+  /**
    * ask 气泡：宿主要把一次问询做成**通道消息**，而不是只压在输入框上方。
    *
    * - role 层的 ask 用 role 自己的本轮信号；
@@ -809,5 +826,13 @@ export function rigTurnTools(io: {
           : {}),
       },
     })
-  return { ctrl, tools, turnDelivery, global, window }
+  return {
+    ctrl,
+    tools,
+    turnDelivery,
+    global,
+    window,
+    sentUserTexts: sendGate.sentUserTexts,
+    appendAutoReply: sendGate.appendAutoReply,
+  }
 }

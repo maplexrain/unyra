@@ -96,6 +96,10 @@ interface Props {
   /** 提示一句话（图片不合适、模型不支持图片输入等） */
   onNotice: (message: string) => void
   onStop: () => void
+  /** 「更多 → 压缩」：把当前对话压成任务状态快照（agent 空闲时才放行） */
+  onCompact: () => void
+  /** 正在压缩（入口显示「压缩中…」并禁用） */
+  compacting?: boolean
   onEditMessage?: (messageId: string, text: string) => void
   onDeleteMessage?: (messageId: string) => void
   /**
@@ -172,6 +176,8 @@ export default function AgentPanel({
   onOpenAgentSettings,
   onNotice,
   onStop,
+  onCompact,
+  compacting = false,
   onEditMessage,
   onDeleteMessage,
   onResumeInterrupted,
@@ -703,6 +709,13 @@ export default function AgentPanel({
           onModelChanged={onModelChanged}
           onStop={onStop}
           onOpenPreview={setPreview}
+          onCompact={onCompact}
+          compactDisabled={
+            running ||
+            !!work?.running ||
+            (work?.sessions ?? []).some((session) => session.task?.status === 'open')
+          }
+          compacting={compacting}
           workSlot={
             <WorkMenu sessions={work?.sessions ?? []} onOpen={openWork} />
           }

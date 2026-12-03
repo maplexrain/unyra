@@ -13,9 +13,10 @@ import type { AgentPart, Conversation, ConversationMessage, MessageUsage } from 
 import type { AgentRunTarget } from '../agent/sandboxOps'
 import type { AskFormPayload } from '../../agent/tools'
 import { hasDelivery, type DeliveryRecord } from '../../agent/delivery'
+import { t } from '../../i18n'
 import { upsertAssistantInFlight } from '../agent/inflight'
 import { conversationById } from '../v4/view'
-import { activeMessages, applyCompaction, AUTO_COMPACT_THRESHOLD, shouldCompact } from '../compact'
+import { activeMessages, applyCompaction, applySnapshotCompression, AUTO_COMPACT_THRESHOLD, compactLabel, shouldCompact } from '../compact'
 import type { LearnStore } from '../types'
 import type { AgentTurnTally } from './streamLoop'
 import type { StreamingSlot } from './slots'
@@ -34,6 +35,8 @@ export function settleTurn(io: {
   turnDelivery: DeliveryRecord
   /** 这一轮就是压缩轮（「压缩上下文」工作流）：跑完不再触发自动压缩，见 runTurnUnchecked 的参数说明 */
   isCompactTurn: boolean
+  /** 手动「压缩」轮：把模型这轮输出的纯正文快照直接装成摘要，全部旧消息失活 */
+  compressionMode: boolean
   persist: (next: Conversation) => void
   getLatest: () => LearnStore
   setRunning: Dispatch<SetStateAction<Record<string, true>>>
@@ -47,7 +50,7 @@ export function settleTurn(io: {
   autoCompactRef: { current: ((ratio: number, target?: AgentRunTarget) => void) | null }
   onNoticeRef: { current: ((message: string) => void) | undefined }
 }) {
-  const { convKey, target, assistantId, parts, tally, window, turnDelivery, isCompactTurn, persist, getLatest, setRunning, setStreaming, setTps, setLiveUsage, setPendingAsk, wfDrainRef, autoCompactRef, onNoticeRef } = io
+  const { convKey, target, assistantId, parts, tally, window, turnDelivery, isCompactTurn, compressionMode, persist, getLatest, setRunning, setStreaming, setTps, setLiveUsage, setPendingAsk, wfDrainRef, autoCompactRef, onNoticeRef } = io
   /**
    * 收口落库：同一条 id 整条替换（带上 token 账）并清掉在途标记——载入恢复从此
    * 不再认这条（用户点「停止」的轮次也算正常收口，不会被误标成中断）。
@@ -118,6 +121,27 @@ export function settleTurn(io: {
     return next
   })
 
+  /*
+   * 手动「压缩」轮：模型这轮只输出一份纯正文快照（工具面在挂载时已清空）。
+   * 这里把快照直接装成摘要，并把包括本轮指令 / 回复在内的全部消息标成失活——
+   * 压完之后上下文里只剩系统提示词 + 这份快照。
+   */
+  const afterCompression = conversationById(getLatest(), target.conversationId)
+  if (compressionMode) {
+    const snapshot = parts
+      .filter((part): part is Extract<AgentPart, { type: 'text' }> => part.type === 'text')
+      .map((part) => part.text)
+      .join('\n')
+      .trim()
+    const compressed = afterCompression ? applySnapshotCompression(afterCompression, snapshot) : null
+    if (compressed?.summary) {
+      persist(compressed)
+      onNoticeRef.current?.(compactLabel(compressed.summary))
+    } else {
+      onNoticeRef.current?.(t('压缩失败：模型没有输出足够长的正文快照，上下文保持不变'))
+    }
+    return
+  }
   /*
    * wf.invoke 的出口（见 WorkflowOps.invoke）：这一轮里导师把活交给了某条工作流，
    * 在这一刻起它——工作流的指令要作为一条 user 消息进上下文，而刚才那一轮还在跑，

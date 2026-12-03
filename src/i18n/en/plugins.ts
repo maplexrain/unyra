@@ -178,6 +178,11 @@ const dict: Record<string, string> = {
   '课堂动作 verb 已存在：{0}': 'Classroom action verb already exists: {0}',
   '没有找到音视频来源': 'No media source found',
   '这个来源没有提供测试': 'This source does not provide a test',
+  '运行日志': 'Runtime logs',
+  '仅保存在内存，重启后清空': 'Memory only; cleared on restart',
+  '清空日志': 'Clear logs',
+  '清空': 'Clear',
+  '还没有日志。插件调用 unyra.log 后会出现在这里。': 'No logs yet. Entries appear here after the plugin calls unyra.log.',
 }
 
 export default dict

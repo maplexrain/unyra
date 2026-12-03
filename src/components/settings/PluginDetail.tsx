@@ -36,6 +36,7 @@ import {
 import { formatBytes } from '../../lib/update'
 import type { PluginEnvironment } from '../../../shared/ipc'
 import { t } from '../../i18n'
+import PluginRuntimeLogs from './PluginRuntimeLogs'
 
 interface Props {
   plugin: PluginStatus
@@ -388,6 +389,8 @@ export function PluginDetail({ plugin, onBack, onDeleted, onToast }: Props) {
           )}
         </section>
       </div>
+
+      <PluginRuntimeLogs pluginId={plugin.id} />
 
       <section className="rounded-xl border border-danger/30 bg-danger/5 p-3.5">
         <div className="flex flex-wrap items-center justify-between gap-3">

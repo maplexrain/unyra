@@ -10,11 +10,13 @@ import { describe, expect, it } from 'vitest'
 
 import type { ContextSummary, Conversation, ConversationMessage } from '../src/agent/types'
 import {
+  CONTEXT_COMPRESSION_COMMAND,
   MAX_TASKS,
   MIN_ACTIVE_MESSAGES,
   MIN_SUMMARY_CHARS,
   activeMessages,
   applyCompaction,
+  applySnapshotCompression,
   buildSummary,
   compactLabel,
   messageChars,
@@ -126,6 +128,37 @@ describe('应用压缩：一条原消息都不留', () => {
   it('活着的消息数就是「还有多少条进上下文」', () => {
     const c = conv([msg('u1', 'user', '一', true), msg('a1', 'assistant', '二'), msg('u2', 'user', '三')])
     expect(activeMessages(c.messages).map((m) => m.id)).toEqual(['a1', 'u2'])
+  })
+})
+
+describe('手动压缩：快照正文直接成为唯一上下文', () => {
+  it('指令原文固定：5 节格式与「严禁调用任何工具」都在', () => {
+    expect(CONTEXT_COMPRESSION_COMMAND).toContain('[SYSTEM COMMAND: CONTEXT COMPRESSION]')
+    expect(CONTEXT_COMPRESSION_COMMAND).toContain('严禁调用任何工具')
+    expect(CONTEXT_COMPRESSION_COMMAND).toContain('1500～2000 tokens')
+    expect(CONTEXT_COMPRESSION_COMMAND).toContain('## 5. 当前断点与下一步动作')
+  })
+
+  it('快照够长：全部消息失活、摘要就是这份正文，未完成事项不另拆', () => {
+    const start = conv([
+      msg('u1', 'user', '我想弄懂极限'),
+      msg('a1', 'assistant', '好，先看直觉'),
+      msg('hidden', 'user', CONTEXT_COMPRESSION_COMMAND, false),
+      msg('snap', 'assistant', LONG),
+    ])
+    const next = applySnapshotCompression(start, LONG, 42)
+    expect(next).not.toBeNull()
+    if (!next) return
+    expect(next.messages.every((m) => m.retired)).toBe(true)
+    expect(next.summary?.text).toBe(LONG.trim())
+    expect(next.summary?.tasks).toEqual([])
+    expect(next.summary?.pending).toBeUndefined()
+    expect(next.summary?.messages).toBe(4)
+    expect(activeMessages(next.messages)).toHaveLength(0)
+  })
+
+  it('快照太短拒收，上下文原样不动', () => {
+    expect(applySnapshotCompression(conv([msg('u1', 'user', '一')]), '压好了。')).toBeNull()
   })
 })
 
