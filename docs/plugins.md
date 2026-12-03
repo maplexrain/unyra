@@ -19,13 +19,14 @@
    ├─ package.json             开发依赖，以及详情页里可一键执行的 scripts；应用不用于加载插件
    ├─ cover.{png|jpg|jpeg|webp|svg}
    ├─ assets/                  静态资源，经 unyra.asset() 暴露
+   ├─ files/                   插件私有文件目录（20 MB，单文件 5 MB）
    ├─ data.jsonl               插件私有数据，一行一个 JSON 值
    └─ kv.json                  插件键值小存储，经 storage.kv 读写
 ```
 
 `manifest.json` 可写 `name / version / description / author / main / apiVersion / permissions`。
 `main` 省略时按 `main.tsx → main.ts → main.jsx → main.js` 找第一个。
-`apiVersion` 是插件要求的最小 unyra API 大版本（当前宿主是 `2`）：大于宿主时
+`apiVersion` 是插件要求的最小 unyra API 大版本（当前宿主是 `3`）：大于宿主时
 拒绝装载并提示升级应用；省略按兼容处理。`permissions` 见下文「权限」。
 目录名必须是 uuid；其他目录、旧的单文件 `plugins/*.js` 一律不识别。
 插件默认关，用户要在「设置 → 插件」里逐个打开；`enabled.json` 跟着数据目录走。
@@ -137,11 +138,39 @@ unyra.registerMediaSource({
 `ctx.fields` 是本次创建时填写的 `createFields` 值。`match` 抛错只当不匹配。
 每个插件最多一路来源。
 
+### 文档组件与课堂扩展
+
+```ts
+unyra.design.registerDocComponent({
+  tag: 'PluginCard',        // 大写字母开头，只含字母 / 数字 / 下划线
+  name: '插件卡片',
+  description: '...',
+  component: PluginCard,    // React 组件，props 与外部文档组件一致
+})
+
+unyra.classroom.registerView({
+  tag: 'ui-plugin-widget',  // 必须以 ui- 或 x- 开头
+  name: '插件课堂卡片',
+  component: PluginWidget,
+})
+
+unyra.classroom.registerAction({
+  verb: 'pluginShake',      // 自定义动词，注册后进入课堂白名单
+  name: '插件抖动',
+  duration: 400,
+  run(target, params) { target.animate([{ transform: 'rotate(3deg)' }, { transform: 'none' }], 400) },
+})
+```
+
+文档组件在 component 围栏里用 `<PluginCard>`；课堂视图在课堂 HTML 里用
+`<ui-plugin-widget>`。两者都只存在于插件启用期间，卸载 / 重新加载会清掉，
+不会写进用户的设计资源目录，也不出现在「设计」面板的外部组件列表。
+
 ## 运行时能力
 
 | API | 说明 |
 | --- | --- |
-| `unyra.apiVersion` | 宿主 unyra API 版本（当前 `2`） |
+| `unyra.apiVersion` | 宿主 unyra API 版本（当前 `3`） |
 | `unyra.appVersion` | 应用版本号 |
 | `unyra.locale` / `unyra.platform` | 当前界面语言 / 宿主平台 |
 | `unyra.manifest` | `manifest.json` 的只读快照 |
@@ -154,8 +183,21 @@ unyra.registerMediaSource({
 | `unyra.pages.open(id?)` / `list()` | 打开本插件页面页签 / 列出页面 id |
 | `unyra.commands.register / execute / list` | 注册命令、执行命令、列出命令 |
 | `unyra.ui.toast(message, opts?)` | 应用内 toast，可带一个 action 按钮 |
-| `unyra.ui.notify({title, body})` | 系统通知；需声明 `notifications` |
+| `unyra.ui.notify({title, body, action?})` | 系统通知；带 `action` 时退化为应用内可点击 toast；需声明 `notifications` |
+| `unyra.ui.confirm(opts \| string)` | 宿主确认框，返回是否确认；无宿主时按取消 |
+| `unyra.ui.prompt(opts \| string)` | 宿主输入框；取消返回 `null` |
 | `unyra.ui.openExternal(url)` | 系统浏览器打开 http(s) / mailto；需声明 `openExternal` |
+| `unyra.files.home()` | 私有 `files/` 绝对目录与配额（只用于展示） |
+| `unyra.files.list / readText / writeText / mkdir / remove` | 私有目录相对路径读写；拒绝绝对路径与 `..` |
+| `unyra.files.pick(opts?)` / `save(opts?)` | 系统选择文件 / 保存文件，返回能力句柄；句柄 30 分钟有效 |
+| `unyra.files` 句柄 `readText / writeText / stat / release` | 用户已选中的文件；写权限按「用户已选择」放行 |
+| `unyra.clipboard.writeText(text)` | 只写系统剪贴板；需声明 `clipboard` |
+| `unyra.docs.active()` | 当前焦点文档的只读快照；没有文档返回 `null` |
+| `unyra.docs.insert(text, {position?})` | 先弹确认，再写入当前文档暂存区（不直接落盘） |
+| `unyra.events.on(name, fn)` | 只读事件订阅，返回取消函数 |
+| `unyra.design.registerDocComponent(def)` | 注册文档组件，返回取消函数 |
+| `unyra.classroom.registerView / registerAction` | 注册课堂视图 / 自定义动作，返回取消函数 |
+| `unyra.media.list / test / resolve` | 查询已注册来源、调来源的 `onTest`、按输入解析 |
 | `unyra.http.request(req)` | 通用 HTTP（GET/POST/PUT/PATCH/DELETE/HEAD）；需声明 `network` |
 | `unyra.theme.colors` | 应用主题色，值是 `var(--color-*)` 引用 |
 | `unyra.theme.fonts` | `sans` / `mono`，值是 `var(--font-*)` 引用 |
@@ -201,15 +243,60 @@ if (res.ok) unyra.log(res.status, res.body)
 `content-length` 这类由底层决定的请求头会被丢弃。旧 `unyra.fetch` 仍是只读 GET，
 不需要 `network` 权限。
 
+### 文件
+
+插件只能直接读写自己的 `plugins/{uuid}/files/`，路径一律相对：
+
+```ts
+await unyra.files.writeText('notes/today.md', '# 今天')
+const text = await unyra.files.readText('notes/today.md')
+const list = await unyra.files.list('notes')
+```
+
+绝对路径、盘符、`..` 与 symlink 逃逸都会拒绝；整目录上限 20 MB、单文件
+5 MB，写入走临时文件再替换。需要读用户选中的任意文件时用
+`unyra.files.pick({ multiple, filters, title })`，拿到的是 token 句柄而不是路径；
+句柄 30 分钟不活跃自动失效，每个插件最多 32 个，超出时本次选择只返回可容纳的
+前几个。`save()` 是 `pick({mode:'save'})` 的快捷方式，取消返回 `null`。
+句柄同时允许 `writeText`：语义是「用户已经选过这个文件」，插件不能拿它去写
+别的路径。
+
+### 文档与剪贴板
+
+```ts
+const doc = unyra.docs.active()
+if (doc?.canInsert) await unyra.docs.insert('## 插件追加\n', { position: 'end' })
+await unyra.clipboard.writeText('已复制')
+```
+
+`docs.active()` 只返回焦点格里节点文档的快照，`content` 是已保存版本，不含未保存
+草稿。`docs.insert()` 会先弹宿主确认框，确认后只写进工作区暂存区，用户仍要在源码
+视图里检查并按 Ctrl+S；本地文件、超级文档、试卷与大纲不支持插入。
+
+### 事件
+
+```ts
+const off = unyra.events.on('theme:change', (payload) => {
+  unyra.log('theme', payload)
+})
+```
+
+现有事件：`app:ready`、`theme:change`、`tab:open`、`tab:close`、
+`plugin:enable`、`plugin:disable`。事件只读，插件不能 emit；`app:ready`
+在宿主挂载后只发一次，晚订阅会在微任务里补发。
+
 ## 权限
 
-`manifest.json` 的 `permissions` 目前只控制本批新增的三项高风险能力：
+`manifest.json` 的 `permissions` 控制以下能力：
 
 | 权限 | 控制的 API |
 | --- | --- |
 | `network` | `unyra.http.request` |
 | `notifications` | `unyra.ui.notify` |
 | `openExternal` | `unyra.ui.openExternal` |
+| `files` | `unyra.files.*` |
+| `clipboard` | `unyra.clipboard.writeText` |
+| `docs` | `unyra.docs.active / insert` |
 
 未声明就调用会当场抛错，错误落在插件自己的页面或命令调用处。设置里的插件详情
 会列出已声明权限。**这不是沙箱**：插件仍与应用同渲染上下文，能直接碰到
@@ -308,13 +395,19 @@ npm run plugin:build -- "<插件目录>"
 | `shared/pluginScaffold.ts` | 创建插件的模板文件与内置 `unyra.d.ts` |
 | `shared/pluginWebview.ts` | 插件网页分区命名与 uuid 校验 |
 | `electron/plugins.ts` | 主进程：目录扫描、源码递送、manifest、封面、启用清单、data.jsonl、创建模板、写类型声明、环境探测 / scripts / npm install、`.uxt` 安装、删除插件、插件网页 Cookie |
-| `electron/pluginExtras.ts` | 主进程：`kv.json` 键值与通用 HTTP（`plugins:kv*` / `plugins:http`） |
+| `electron/pluginExtras.ts` | 主进程：`kv.json`、通用 HTTP、插件私有 files/、文件选择句柄与剪贴板（`plugins:kv*` / `plugins:http` / `plugins:files*` / `plugins:clipboardWrite`） |
 | `electron/uxt.ts` | `.uxt` 单文件 ZIP 读取与路径白名单校验 |
 | `src/components/settings/PluginDetail.tsx` | 设置里的插件二级详情页（信息、环境检测、安装依赖、scripts 一键执行、删除插件） |
 | `scripts/build-plugin.mjs` | 仓库根的生产构建：编译 → 合并 → 打包，供已有插件使用 |
 | `shared/pluginBuildScript.ts` | 脚手架写进每个新插件的自带 `scripts/build.mjs` 模板 |
 | `electron/plugin-assets.ts` | `unyra-plugin:` 只读资源协议 |
 | `src/lib/pluginApi.ts` | `unyra` 的公共类型契约 |
+| `src/lib/pluginApiExtras.ts` | `files / clipboard / docs / events / design / classroom` 的运行时实现（避免撑大 `plugins.ts`） |
+| `src/lib/pluginEvents.ts` | 插件只读事件通道 |
+| `src/lib/pluginDocs.ts` | 当前文档快照与插入的宿主桥 |
+| `src/components/plugins/PluginDialogHost.tsx` | `ui.confirm / ui.prompt` 的确认框与输入框宿主 |
+| `src/lib/componentBlock/pluginComponents.ts` | 插件文档组件运行时注册表 |
+| `src/learn/classroom/pluginRegistry.ts` | 插件课堂视图与自定义动作注册表 |
 | `src/lib/pluginHost.ts` | 插件 API 与宿主 UI 的小桥（toast、打开插件页签） |
 | `src/lib/pluginModules.ts` | 插件模块加载器（相对 import、JSON、缓存、路径封闭） |
 | `src/lib/pluginTheme.ts` | `unyra.theme` 主题令牌 |

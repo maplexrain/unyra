@@ -30,7 +30,7 @@ export interface ClassroomComponentDef {
   name: string
   description: string
   category: 'layout' | 'content' | 'interactive' | 'visual' | 'custom'
-  source: 'builtin' | 'external'
+  source: 'builtin' | 'external' | 'plugin'
   defaultProps?: Record<string, string>
   example: string
   /** 外部组件：真正被渲染的 React 组件 */
@@ -71,6 +71,7 @@ export interface ClassroomSoundDef {
 
 export { BUILTIN_COMPONENTS, BUILTIN_ANIMATIONS } from './builtinCatalog'
 import { BUILTIN_COMPONENTS, BUILTIN_ANIMATIONS } from './builtinCatalog'
+import { getPluginClassroomComponent } from './pluginRegistry'
 
 type Listener = () => void
 const listeners = new Set<Listener>()
@@ -150,10 +151,14 @@ function externalSounds(): ClassroomSoundDef[] {
 }
 
 /** 查询所有已注册教学组件（包括内置与外部） */
+export type ListedClassroomComponent = Omit<ClassroomComponentDef, 'source'> & {
+  source: 'builtin' | 'external'
+}
+
 export function listClassroomComponents(filter?: {
   source?: 'builtin' | 'external'
   query?: string
-}): ClassroomComponentDef[] {
+}): ListedClassroomComponent[] {
   let list = [...BUILTIN_COMPONENTS, ...externalComponents()]
 
   if (filter?.source) {
@@ -168,7 +173,7 @@ export function listClassroomComponents(filter?: {
         c.description.toLowerCase().includes(q),
     )
   }
-  return list
+  return list as ListedClassroomComponent[]
 }
 
 /** 查询所有已注册动效（包括内置与外部） */
@@ -198,7 +203,8 @@ export function getClassroomComponent(tag: string): ClassroomComponentDef | unde
   const cleanTag = tag.trim().toLowerCase()
   return (
     BUILTIN_COMPONENTS.find((c) => c.tag.toLowerCase() === cleanTag) ||
-    externalComponents().find((c) => c.tag.toLowerCase() === cleanTag)
+    externalComponents().find((c) => c.tag.toLowerCase() === cleanTag) ||
+    getPluginClassroomComponent(cleanTag)
   )
 }
 

@@ -64,6 +64,16 @@ const dict: Record<string, string> = {
   '只支持 http(s) 地址': 'Only http(s) URLs are supported',
   '不支持的请求方法：{0}': 'Unsupported request method: {0}',
   '请求体超过 {0} MB 上限': 'Request body exceeds the {0} MB limit',
+  '文件路径必须是相对路径': 'File paths must be relative',
+  '文件路径不能越出插件目录': 'File paths cannot leave the plugin folder',
+  '文件超过 {0} MB 上限': 'The file exceeds the {0} MB limit',
+  '插件文件目录超过 {0} MB 上限': 'The plugin files folder exceeds the {0} MB limit',
+  '不能写插件根目录': 'Cannot write to the plugin root',
+  '不能删除插件根目录': 'Cannot delete the plugin root',
+  '未释放的文件句柄太多，请先 release()': 'Too many unreleased file handles; call release() first',
+  '文件句柄无效或已过期': 'The file handle is invalid or expired',
+  '文件内容必须是字符串': 'File content must be a string',
+  '剪贴板内容必须是字符串': 'Clipboard content must be a string',
 
   /* ---------- 其余 ---------- */
   '文件': 'File',

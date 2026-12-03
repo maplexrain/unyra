@@ -15,6 +15,8 @@ const h = vi.hoisted(() => ({
   kv: {} as Record<string, unknown>,
   kvWrites: [] as Array<{ key: string; value: unknown }>,
   http: [] as unknown[],
+  fileWrites: [] as Array<{ id: string; rel: string; text: string }>,
+  clipboard: [] as string[],
   setEnabledCalls: [] as { id: string; enabled: boolean }[],
 }))
 
@@ -47,6 +49,27 @@ vi.mock('../src/lib/native', () => ({
       http: async (req: unknown) => {
         h.http.push(req)
         return { ok: true, status: 200, finalUrl: 'https://example.com/api', body: '{"ok":1}' }
+      },
+      filesHome: async () => ({ ok: true, root: 'C:/data/plugins/p/files', maxBytes: 20 * 1024 * 1024, fileMaxBytes: 5 * 1024 * 1024 }),
+      filesList: async (_id: string, rel: string) => ({
+        ok: true,
+        entries: rel ? [] : [{ name: 'note.md', path: 'note.md', kind: 'file', size: 3, mtime: 1 }],
+      }),
+      filesRead: async () => ({ ok: true, text: 'hi' }),
+      filesWrite: async (id: string, rel: string, text: string) => {
+        h.fileWrites.push({ id, rel, text })
+        return { ok: true }
+      },
+      filesMkdir: async () => ({ ok: true }),
+      filesRemove: async () => ({ ok: true }),
+      filesPick: async () => ({ ok: true, handles: [] }),
+      filesHandleRead: async () => ({ ok: true, text: 'picked' }),
+      filesHandleWrite: async () => ({ ok: true }),
+      filesHandleStat: async () => ({ ok: true, name: 'picked.txt', mode: 'open', size: 6, mtime: 2 }),
+      filesHandleRelease: async () => ({ ok: true }),
+      clipboardWrite: async (text: string) => {
+        h.clipboard.push(text)
+        return { ok: true }
       },
       webviewCookies: async () => ({ ok: true, cookies: [] }),
     },
@@ -85,6 +108,8 @@ beforeEach(() => {
   h.kv = {}
   h.kvWrites = []
   h.http = []
+  h.fileWrites = []
+  h.clipboard = []
   h.setEnabledCalls = []
 })
 
@@ -322,6 +347,120 @@ describe('插件管理器', () => {
     expect((globalThis as unknown as { __pluginDisposed: number }).__pluginDisposed).toBe(0)
     expect(await mod.setPluginEnabled(ENTRY.id, false)).toBeNull()
     expect((globalThis as unknown as { __pluginDisposed: number }).__pluginDisposed).toBe(1)
+  })
+
+  it('文件、剪贴板与文档 API 都按权限放行，并在宿主桥上确认后写暂存区', async () => {
+    const { setPluginDocHost } = await import('../src/lib/pluginDocs')
+    const { setPluginDialogHost } = await import('../src/lib/pluginHost')
+    const inserted: Array<{ text: string; position: string }> = []
+    const installDocHost = () =>
+      setPluginDocHost({
+        active: () => ({
+          tabId: 'tab-1',
+          nodeId: 'node-1',
+          title: '笔记',
+          kind: 'note',
+          content: '正文',
+          dirty: false,
+          canInsert: true,
+        }),
+        insert: (text, position) => {
+          inserted.push({ text, position })
+          return true
+        },
+      })
+    installDocHost()
+    setPluginDialogHost({ confirm: async () => true, prompt: async () => '输入' })
+
+    h.source = `import * as unyra from 'unyra'\nunyra.registerPage({ title: '扩展', component: () => null })`
+    const mod = await load()
+    const apiNoPerm = mod.pluginApiOf(ENTRY.id)
+    await expect(apiNoPerm.files.readText('note.md')).rejects.toThrow(/files/)
+    expect(() => apiNoPerm.docs.active()).toThrow(/docs/)
+
+    vi.resetModules()
+    h.entries = [{ ...ENTRY, manifest: { ...ENTRY.manifest, permissions: ['files', 'clipboard', 'docs'] } }]
+    const mod2 = await import('../src/lib/plugins')
+    await mod2.loadPlugins()
+    const freshDocs = await import('../src/lib/pluginDocs')
+    const freshHost = await import('../src/lib/pluginHost')
+    freshDocs.setPluginDocHost({
+      active: () => ({
+        tabId: 'tab-1',
+        nodeId: 'node-1',
+        title: '笔记',
+        kind: 'note',
+        content: '正文',
+        dirty: false,
+        canInsert: true,
+      }),
+      insert: (text, position) => {
+        inserted.push({ text, position })
+        return true
+      },
+    })
+    freshHost.setPluginDialogHost({ confirm: async () => true, prompt: async () => '输入' })
+    expect(freshDocs.pluginDocActive()?.title).toBe('笔记')
+    const api = mod2.pluginApiOf(ENTRY.id)
+    expect(await api.files.home()).toMatchObject({ maxBytes: 20 * 1024 * 1024 })
+    expect(await api.files.list()).toEqual([
+      { name: 'note.md', path: 'note.md', kind: 'file', size: 3, mtime: 1 },
+    ])
+    await api.files.writeText('note.md', '更新')
+    expect(h.fileWrites).toEqual([{ id: ENTRY.id, rel: 'note.md', text: '更新' }])
+    await api.clipboard.writeText('复制')
+    expect(h.clipboard).toEqual(['复制'])
+    expect(api.docs.active()?.title).toBe('笔记')
+    expect(await api.docs.insert('追加', { position: 'end' })).toBe(true)
+    expect(inserted).toEqual([{ text: '追加', position: 'end' }])
+  })
+
+  it('事件晚订阅 app:ready 会补发；关闭插件会清理文档组件与课堂动作', async () => {
+    const events = await import('../src/lib/pluginEvents')
+    events.markPluginAppReady()
+    const received: unknown[] = []
+    const off = events.onPluginEvent('app:ready', (payload) => received.push(payload))
+    await Promise.resolve()
+    expect(received).toHaveLength(1)
+    off()
+
+    h.source = `
+      import * as unyra from 'unyra'
+      unyra.registerPage({ title: '组件', component: () => null })
+      unyra.design.registerDocComponent({ tag: 'PlugCard', name: '卡片', component: () => null })
+      unyra.classroom.registerAction({ verb: 'plugShake', name: '抖动', run: () => {} })
+    `
+    const mod = await load()
+    const { getDocumentComponent } = await import('../src/lib/componentBlock/registry')
+    const { getPluginClassroomAction } = await import('../src/learn/classroom/pluginRegistry')
+    const { VISUAL_VERB_WHITELIST } = await import('../src/learn/classroom/verbs')
+    expect(getDocumentComponent('PlugCard')?.source).toBe('plugin')
+    expect(getPluginClassroomAction('plugShake')?.name).toBe('抖动')
+    expect(VISUAL_VERB_WHITELIST.has('plugShake')).toBe(true)
+
+    await mod.setPluginEnabled(ENTRY.id, false)
+    expect(getDocumentComponent('PlugCard')).toBeUndefined()
+    expect(getPluginClassroomAction('plugShake')).toBeUndefined()
+    expect(VISUAL_VERB_WHITELIST.has('plugShake')).toBe(false)
+  })
+
+  it('media 的 list / test / resolve 复用已注册来源', async () => {
+    h.source = `
+      import * as unyra from 'unyra'
+      unyra.registerPage({ title: '来源', component: () => null })
+      unyra.registerMediaSource({
+        name: '演示来源',
+        match: (input) => input.includes('demo') ? { input } : null,
+        resolve: async (_api, matched) => ({ mediaId: 'demo', title: matched.input }),
+        onTest: async () => ({ ok: true, message: '连通' }),
+      })
+    `
+    const mod = await load()
+    const api = mod.pluginApiOf(ENTRY.id)
+    expect(api.media.list()).toHaveLength(1)
+    expect(await api.media.test()).toEqual({ ok: true, message: '连通' })
+    expect(await api.media.resolve('demo://x')).toEqual({ mediaId: 'demo', title: 'demo://x' })
+    expect(await api.media.resolve('other://x')).toBeNull()
   })
 
   it('关掉插件会卸载注册；打开时重新编译，失败会回滚磁盘启用状态', async () => {

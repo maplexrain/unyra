@@ -42,10 +42,12 @@ import type {
 } from './pluginApi'
 import { PLUGIN_API_VERSION } from './pluginApi'
 import { native } from './native'
+import { createPluginExtrasApi, clearPluginContentRegistrations } from './pluginApiExtras'
+import { emitPluginEvent } from './pluginEvents'
 import { pluginTheme } from './pluginTheme'
 import { createPluginWebView } from './pluginWebView'
 import { runPluginModules } from './pluginModules'
-import { openPluginPage, pluginToast } from './pluginHost'
+import { openPluginPage, pluginToast, pluginConfirm, pluginPrompt } from './pluginHost'
 
 export type {
   PluginCommand,
@@ -362,6 +364,11 @@ function makePluginApi(
     },
     kv,
   }
+  const extras = createPluginExtrasApi({
+    entry,
+    host,
+    requirePermission: (permission) => requirePermission(entry, permission),
+  })
   const api: UnyraApi = {
     apiVersion: PLUGIN_API_VERSION,
     appVersion: typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.0.0',
@@ -373,6 +380,7 @@ function makePluginApi(
     fields: Object.freeze({ ...(base?.fields ?? {}), ...fields }),
     storage: store,
     data: store,
+    ...extras,
     theme: pluginTheme(),
     WebView: createPluginWebView(pluginId),
     pages: {
@@ -409,12 +417,63 @@ function makePluginApi(
       },
       async notify(payload) {
         requirePermission(entry, 'notifications')
-        return native().window.notify(payload)
+        // 带按钮的系统通知无法在 Windows / Linux / macOS 统一回传点击，
+        // 所以 action 走应用内 toast，语义是“可点但只在应用可见时有效”。
+        if (payload.action) {
+          pluginToast(payload.body ? `${payload.title}\n${payload.body}` : payload.title, payload.action)
+          return { ok: true as const }
+        }
+        return native().window.notify({ title: payload.title, body: payload.body })
+      },
+      async confirm(opts) {
+        return pluginConfirm(typeof opts === 'string' ? { title: opts } : opts)
+      },
+      async prompt(opts) {
+        return pluginPrompt(typeof opts === 'string' ? { title: opts } : opts)
       },
       async openExternal(url) {
         requirePermission(entry, 'openExternal')
         const ok = await native().shell.openExternal(String(url))
         if (!ok) throw new Error(t('系统拒绝打开这个地址：{0}', String(url)))
+      },
+    },
+    media: {
+      registerSource(def) {
+        api.registerMediaSource(def)
+      },
+      list() {
+        return pluginMediaSources().map((source) => ({
+          pluginId: source.pluginId,
+          id: source.id,
+          name: source.pluginName,
+          kinds: source.kinds,
+          provides: source.provides,
+        }))
+      },
+      async test(sourceId) {
+        const source = pluginMediaSources().find((item) =>
+          sourceId ? item.id === sourceId : item.pluginId === pluginId,
+        )
+        if (!source) return { ok: false, message: t('没有找到音视频来源') }
+        if (!source.onTest) return { ok: false, message: t('这个来源没有提供测试') }
+        try {
+          return await source.onTest(pluginApiOf(source.pluginId))
+        } catch (err) {
+          return { ok: false, message: err instanceof Error ? err.message : String(err) }
+        }
+      },
+      async resolve(input) {
+        for (const source of pluginMediaSources()) {
+          let matched: { input: string } | null = null
+          try {
+            matched = source.match(String(input))
+          } catch (err) {
+            console.warn('[plugins] media.match failed:', err)
+          }
+          if (!matched) continue
+          return source.resolve(pluginApiOf(source.pluginId), matched)
+        }
+        return null
       },
     },
     http: {
@@ -580,6 +639,7 @@ async function loadEntry(entry: PluginEntry): Promise<LoadedPlugin> {
   }
   registry.set(entry.id, loaded)
   compileErrors.delete(entry.id)
+  emitPluginEvent('plugin:enable', { pluginId: entry.id })
   return loaded
 }
 
@@ -588,6 +648,10 @@ function unloadPlugin(id: string): boolean {
   if (!loaded) return false
   registry.delete(id)
   runDisposers(loaded.disposers)
+  // 插件自己注册的文档组件 / 课堂 view / 自定义 verb 不在 disposers 里，
+  // 统一由这里清掉，避免卸载后旧 tag 还能被渲染。
+  clearPluginContentRegistrations(id)
+  emitPluginEvent('plugin:disable', { pluginId: id })
   return true
 }
 

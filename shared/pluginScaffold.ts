@@ -18,7 +18,7 @@ export const UNYRA_DTS = `/**
 declare module 'unyra' {
   import type { ComponentType, CSSProperties, RefAttributes } from 'react'
 
-  export type PluginPermission = 'network' | 'notifications' | 'openExternal'
+  export type PluginPermission = 'network' | 'notifications' | 'openExternal' | 'files' | 'clipboard' | 'docs'
 
   export interface PluginManifest {
     name?: string
@@ -104,8 +104,151 @@ declare module 'unyra' {
 
   export interface PluginUi {
     toast(message: string, opts?: PluginToastOptions): void
-    notify(payload: { title: string; body?: string }): Promise<{ ok: boolean; error?: string }>
+    /** 带 action 时走应用内 toast（系统通知无法跨平台回传按钮） */
+    notify(payload: {
+      title: string
+      body?: string
+      action?: { label: string; onClick: () => void }
+    }): Promise<{ ok: boolean; error?: string }>
+    confirm(opts: PluginConfirmOptions | string): Promise<boolean>
+    prompt(opts: PluginPromptOptions | string): Promise<string | null>
     openExternal(url: string): Promise<void>
+  }
+
+  export interface PluginConfirmOptions {
+    title: string
+    message?: string
+    confirmLabel?: string
+    cancelLabel?: string
+  }
+
+  export interface PluginPromptOptions {
+    title: string
+    message?: string
+    defaultValue?: string
+    placeholder?: string
+    password?: boolean
+    confirmLabel?: string
+    cancelLabel?: string
+  }
+
+  export interface PluginFileEntry {
+    name: string
+    path: string
+    kind: 'file' | 'dir'
+    size: number
+    mtime: number
+  }
+
+  export interface PluginFilePickerOptions {
+    mode?: 'open' | 'save'
+    title?: string
+    defaultName?: string
+    multiple?: boolean
+    filters?: Array<{ name: string; extensions: string[] }>
+  }
+
+  export interface PluginFileHandleInfo {
+    token: string
+    name: string
+    mode: 'open' | 'save'
+  }
+
+  export interface PluginFileHandle {
+    readonly token: string
+    readonly name: string
+    readonly mode: 'open' | 'save'
+    readText(): Promise<string>
+    writeText(text: string): Promise<void>
+    stat(): Promise<{ name: string; mode: 'open' | 'save'; size: number; mtime: number }>
+    release(): Promise<void>
+  }
+
+  /** 插件私有 files/；相对路径，根目录外一律拒绝。需要声明 files */
+  export interface PluginFiles {
+    home(): Promise<{ root: string; maxBytes: number; fileMaxBytes: number }>
+    list(relPath?: string): Promise<PluginFileEntry[]>
+    readText(relPath: string): Promise<string>
+    writeText(relPath: string, text: string): Promise<void>
+    mkdir(relPath: string): Promise<void>
+    remove(relPath: string, opts?: { recursive?: boolean }): Promise<void>
+    pick(opts?: PluginFilePickerOptions): Promise<PluginFileHandle[]>
+    save(opts?: Omit<PluginFilePickerOptions, 'mode' | 'multiple'>): Promise<PluginFileHandle | null>
+  }
+
+  /** 当前焦点文档的只读快照；content 是已保存版本，不含未保存草稿 */
+  export interface PluginDocSnapshot {
+    tabId: string
+    nodeId: string
+    title: string
+    kind: string
+    note?: string
+    content: string
+    dirty: boolean
+    canInsert: boolean
+  }
+
+  export interface PluginDocs {
+    active(): PluginDocSnapshot | null
+    insert(text: string, opts?: { position?: 'start' | 'end' }): Promise<boolean>
+  }
+
+  export interface PluginEvents {
+    on(name: string, listener: (payload: unknown) => void): () => void
+    readonly names: readonly string[]
+  }
+
+  export interface PluginDocComponentDef {
+    tag: string
+    name: string
+    description: string
+    example?: string
+    category?: 'callout' | 'layout' | 'formula' | 'timeline' | 'data' | 'quiz' | 'custom'
+    slots?: Array<{ name: string; description: string; required?: boolean }>
+    attrs?: Array<{ name: string; description: string; type?: string; default?: string }>
+    markdown?: string[]
+    math?: string[]
+    component: ComponentType
+  }
+
+  export interface PluginClassroomViewDef {
+    tag: string
+    name: string
+    description?: string
+    category?: 'layout' | 'content' | 'interactive' | 'visual' | 'custom'
+    defaultProps?: Record<string, string>
+    example?: string
+    component: ComponentType
+  }
+
+  export interface PluginClassroomActionDef {
+    verb: string
+    name: string
+    description?: string
+    duration?: number
+    run(target: HTMLElement, params?: Record<string, unknown>): void | Promise<void>
+  }
+
+  export interface PluginDesign {
+    registerDocComponent(def: PluginDocComponentDef): () => void
+  }
+
+  export interface PluginClassroom {
+    registerView(def: PluginClassroomViewDef): () => void
+    registerAction(def: PluginClassroomActionDef): () => void
+  }
+
+  export interface PluginMedia {
+    registerSource(source: PluginMediaSourceDef): void
+    list(): Array<{
+      pluginId: string
+      id: string
+      name: string
+      kinds: PluginMediaSourceKind[]
+      provides: PluginMediaProvides[]
+    }>
+    test(sourceId?: string): Promise<{ ok: boolean; message?: string }>
+    resolve(input: string): Promise<VideoSource | null>
   }
 
   export interface PluginPages {
@@ -259,8 +402,22 @@ declare module 'unyra' {
       execute(id: string): Promise<void>
       list(): Array<{ id: string; title: string; description?: string }>
     }
-    /** 应用内提示、系统通知与打开浏览器 */
+    /** 应用内提示、系统通知、确认框与打开浏览器 */
     readonly ui: PluginUi
+    /** 插件私有 files/ 与用户选择句柄；需要声明 files */
+    readonly files: PluginFiles
+    /** 只写系统剪贴板；需要声明 clipboard */
+    readonly clipboard: { writeText(text: string): Promise<void> }
+    /** 当前文档只读快照与插入；需要声明 docs */
+    readonly docs: PluginDocs
+    /** 宿主只读事件；返回取消订阅函数 */
+    readonly events: PluginEvents
+    /** 注册文档组件（运行时，不落 TSX 文件） */
+    readonly design: PluginDesign
+    /** 注册课堂视图与自定义动作 */
+    readonly classroom: PluginClassroom
+    /** 音视频来源查询、测试与解析 */
+    readonly media: PluginMedia
     /** 通用 HTTP 请求；需要 manifest.permissions 声明 network */
     readonly http: { request(req: PluginHttpRequest): Promise<PluginHttpResult> }
     asset(path: string): string
@@ -293,6 +450,13 @@ declare module 'unyra' {
     list(): Array<{ id: string; title: string; description?: string }>
   }
   export const ui: PluginUi
+  export const files: PluginFiles
+  export const clipboard: { writeText(text: string): Promise<void> }
+  export const docs: PluginDocs
+  export const events: PluginEvents
+  export const design: PluginDesign
+  export const classroom: PluginClassroom
+  export const media: PluginMedia
   export const http: { request(req: PluginHttpRequest): Promise<PluginHttpResult> }
   export function asset(path: string): string
   export function fetch(url: string, opts?: { headers?: Record<string, string> }): Promise<PluginFetchResult>
@@ -496,6 +660,7 @@ const README_MD = `# 插件骨架
 - \`package.json\` / \`tsconfig.json\`：开发依赖与类型检查；先在插件目录执行 \`npm install\`
 - \`scripts/build.mjs\`：插件自带的 production 构建脚本，\`npm run build\` 调用
 - \`assets/\`：静态资源，用 \`unyra.asset('logo.png')\` 取地址
+- \`files/\`：插件私有文件目录（首次调用 \`unyra.files.home()\` 时自动创建，上限 20 MB / 单文件 5 MB）
 - \`data.jsonl\`：插件数据，用 \`unyra.storage\` 读写
 - \`kv.json\`：插件键值小存储，用 \`unyra.storage.kv\` 读写
 - \`cover.*\`：设置页与顶栏里的封面
@@ -507,6 +672,10 @@ const README_MD = `# 插件骨架
 - \`unyra.registerPage({ id, title, component })\`：插件页面，可多页；顶栏插件菜单打开第一页
 - \`unyra.commands.register({ id, title, run })\`：顶栏插件菜单里的命令
 - \`unyra.registerMediaSource(source)\`：音视频来源，最多一个
+- \`unyra.media.registerSource(source)\`：同上，旧接口的新名字
+- \`unyra.design.registerDocComponent({ tag, name, component })\`：文档组件，用在 component 围栏里
+- \`unyra.classroom.registerView({ tag, name, component })\`：课堂 \`<ui-*>\` / \`<x-*>\` 组件
+- \`unyra.classroom.registerAction({ verb, name, run })\`：课堂时间轴的自定义动作
 
 旧接口 \`registerSettingsPage\` 仍然可用，等价于 \`registerPage\`。
 
@@ -514,18 +683,26 @@ const README_MD = `# 插件骨架
 
 - \`unyra.storage\`：data.jsonl 的 read / write / append，\`storage.kv\` 是键值小存储
 - \`unyra.http.request({ url, method, headers, body })\`：通用 HTTP；需在 manifest 声明 \`network\`
-- \`unyra.ui.toast / notify / openExternal\`：应用内提示、系统通知、系统浏览器
+- \`unyra.ui.toast / notify / confirm / prompt / openExternal\`：应用内提示、系统通知、确认框、输入框、系统浏览器
+- \`unyra.files\`：私有目录 list / readText / writeText / mkdir / remove，以及用户选择文件句柄 \`pick / save\`
+- \`unyra.clipboard.writeText(text)\`：只写系统剪贴板
+- \`unyra.docs.active()\` / \`unyra.docs.insert(text)\`：当前焦点文档快照与插入（插入先确认，只进暂存区）
+- \`unyra.events.on(name, fn)\`：只读事件，现有 \`app:ready / theme:change / tab:open / tab:close / plugin:enable / plugin:disable\`
+- \`unyra.media.list / test / resolve\`：查询、测试并解析已注册的音视频来源
 - \`unyra.pages.open(id)\`：在自己的插件里跳转到另一页
 - \`unyra.theme\` / \`unyra.WebView\` / \`unyra.asset()\`：主题令牌、插件网页、静态资源
 - \`unyra.onDispose(fn)\`：卸载或重新加载时清理定时器、订阅与 WebView
 
 ## manifest 的权限
 
-\`permissions\` 目前只控制本批新增的高风险能力：
+\`permissions\` 控制以下能力：
 
 - \`network\`：\`unyra.http.request\`
 - \`notifications\`：\`unyra.ui.notify\`
 - \`openExternal\`：\`unyra.ui.openExternal\`
+- \`files\`：\`unyra.files\`
+- \`clipboard\`：\`unyra.clipboard.writeText\`
+- \`docs\`：\`unyra.docs.active / insert\`
 
 未声明就调用会当场抛错。插件仍与应用同渲染上下文，权限是产品边界与告知，
 不是恶意代码沙箱；不要安装来路不明的插件。
@@ -614,7 +791,7 @@ export function scaffoldPluginFiles(name: string): ScaffoldFile[] {
     version: '0.1.0',
     description: '脚手架生成的示例插件',
     main: 'main.tsx',
-    apiVersion: '2',
+    apiVersion: '3',
   }
   return [
     { path: 'manifest.json', content: JSON.stringify(manifest, null, 2) + '\n' },

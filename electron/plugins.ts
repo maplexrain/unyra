@@ -77,7 +77,7 @@ const SOURCE_RE = /\.(js|jsx|ts|tsx|mjs|cjs|json)$/i
 const SKIP_FILES = new Set(['manifest.json', 'data.jsonl', 'kv.json', 'enabled.json', 'package.json', 'tsconfig.json', 'README.md'])
 
 /** 允许写入 manifest 的权限；未知项直接丢弃，避免拼错就“生效”。 */
-const PERMISSIONS = new Set(['network', 'notifications', 'openExternal'])
+const PERMISSIONS = new Set(['network', 'notifications', 'openExternal', 'files', 'clipboard', 'docs'])
 
 type Result = { ok: true } | { ok: false; error: string }
 
