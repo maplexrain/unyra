@@ -28,6 +28,8 @@ import type {
   ExamOpenResult, ExportPdfPayload, ExportPdfResult, FlushItem,
   PluginDataResult, PluginEntry, PluginListResult, PluginManifest, PluginCreateResult, PluginWriteTypesResult, PluginWebViewCookiesResult, PluginEnvironmentResult, PluginScriptRunResult,
   PluginDeleteResult, PluginInstallResult, PluginKvGetResult, PluginKvKeysResult, PluginHttpRequest, PluginHttpResult,
+  PluginFilePickerOptions, PluginFilesHomeResult, PluginFilesListResult,
+  PluginFilesTextResult, PluginFilesPickResult, PluginFileHandleStatResult,
   PluginSourceResult, SaveBinaryPayload, SaveBinaryResult, SaveFilter, StorageEntry, StorageFail,
   NoticeSettings,
   StorageInfo, StorageOk, StorageRootResult, UpdateChannel, UpdateFail, UpdatePhase, UpdateState,
@@ -332,6 +334,35 @@ const api = {
 
     /** 通用 HTTP：方法 / 头 / 文本体，主进程执行 */
     http: (req: PluginHttpRequest): Promise<PluginHttpResult> => ipcRenderer.invoke('plugins:http', req),
+
+    /** 插件私有 files/ 目录：home、列举、文本读写、建目录、删除 */
+    filesHome: (id: string): Promise<PluginFilesHomeResult> => ipcRenderer.invoke('plugins:filesHome', id),
+    filesList: (id: string, rel?: string): Promise<PluginFilesListResult> =>
+      ipcRenderer.invoke('plugins:filesList', id, rel),
+    filesRead: (id: string, rel: string): Promise<PluginFilesTextResult> =>
+      ipcRenderer.invoke('plugins:filesRead', id, rel),
+    filesWrite: (id: string, rel: string, text: string): Promise<StorageOk | StorageFail> =>
+      ipcRenderer.invoke('plugins:filesWrite', id, rel, text),
+    filesMkdir: (id: string, rel: string): Promise<StorageOk | StorageFail> =>
+      ipcRenderer.invoke('plugins:filesMkdir', id, rel),
+    filesRemove: (id: string, rel: string, recursive?: boolean): Promise<StorageOk | StorageFail> =>
+      ipcRenderer.invoke('plugins:filesRemove', id, rel, recursive),
+
+    /** 用户通过系统对话框选文件 / 存文件；返回 token 句柄，不直接给任意路径能力 */
+    filesPick: (id: string, opts: PluginFilePickerOptions): Promise<PluginFilesPickResult> =>
+      ipcRenderer.invoke('plugins:filesPick', id, opts),
+    filesHandleRead: (id: string, token: string): Promise<PluginFilesTextResult> =>
+      ipcRenderer.invoke('plugins:filesHandleRead', id, token),
+    filesHandleWrite: (id: string, token: string, text: string): Promise<StorageOk | StorageFail> =>
+      ipcRenderer.invoke('plugins:filesHandleWrite', id, token, text),
+    filesHandleStat: (id: string, token: string): Promise<PluginFileHandleStatResult> =>
+      ipcRenderer.invoke('plugins:filesHandleStat', id, token),
+    filesHandleRelease: (id: string, token: string): Promise<StorageOk | StorageFail> =>
+      ipcRenderer.invoke('plugins:filesHandleRelease', id, token),
+
+    /** 系统剪贴板（只写；读剪贴板不在插件 API 里） */
+    clipboardWrite: (text: string): Promise<StorageOk | StorageFail> =>
+      ipcRenderer.invoke('plugins:clipboardWrite', text),
 
     /** 开关插件：写 enabled.json；渲染层的管理器随后立即编译 / 卸载 */
     setEnabled: (id: string, enabled: boolean): Promise<StorageOk | StorageFail> =>

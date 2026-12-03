@@ -10,6 +10,7 @@
  *   registry 的名字同时是动画动词的来源之一（pulse 例外，见 ANIME_ACTION_VERBS 注释）。
  */
 import { BUILTIN_ANIMATIONS } from './registry'
+import { listPluginClassroomActions } from './pluginRegistry'
 
 export interface VerbInfo {
   verb: string
@@ -96,18 +97,35 @@ export const ANIME_ACTION_VERBS: ReadonlySet<string> = new Set([
   ...BUILTIN_ANIMATIONS.map((d) => d.verb).filter((v) => v !== 'pulse'),
 ])
 
-/** action.verb 完整白名单（状态 ∪ 动画）——校验与 verbs() 共用 */
-export const VISUAL_VERB_WHITELIST: ReadonlySet<string> = new Set([
+/** action.verb 完整白名单（状态 ∪ 动画 ∪ 插件动作）——校验与 verbs() 共用 */
+export const VISUAL_VERB_WHITELIST: Set<string> = new Set([
   ...STATE_VERBS.map((v) => v.verb),
   ...ANIME_ACTION_VERBS,
 ])
+
+/** 插件注册的自定义动作动词；卸载时从这里撤掉，audit 立即恢复原白名单。 */
+export function addPluginActionVerb(verb: string): void {
+  const clean = verb.trim()
+  if (clean) VISUAL_VERB_WHITELIST.add(clean)
+}
+
+export function removePluginActionVerb(verb: string): void {
+  const clean = verb.trim()
+  if (clean) VISUAL_VERB_WHITELIST.delete(clean)
+}
 
 /** verbs() 回执：两张表各带一行用途 */
 export function verbCatalog(): { state: VerbInfo[]; anime: VerbInfo[] } {
   return {
     state: STATE_VERBS,
-    anime: [...ANIME_ACTION_VERBS]
-      .sort()
-      .map((v) => ({ verb: v, desc: ANIME_VERB_DESC[v] ?? '自定义动效（api.classroom.animations() 查详情）' })),
+    anime: [
+      ...[...ANIME_ACTION_VERBS]
+        .sort()
+        .map((v) => ({ verb: v, desc: ANIME_VERB_DESC[v] ?? '自定义动效（api.classroom.animations() 查详情）' })),
+      ...listPluginClassroomActions().map((action) => ({
+        verb: action.verb,
+        desc: action.description ?? '插件注册的课堂动作',
+      })),
+    ],
   }
 }

@@ -32,6 +32,9 @@ import CalculatorWindow from './components/tools/calculator/CalculatorWindow'
 import AgentBrowserHost from './components/learn/agent-team/AgentBrowserHost'
 import { agentBrowserRuntime } from './learn/web/agentBrowser'
 import { setPluginToastHost } from './lib/pluginHost'
+import { emitPluginEvent, markPluginAppReady } from './lib/pluginEvents'
+import { pluginTheme } from './lib/pluginTheme'
+import PluginDialogHost from './components/plugins/PluginDialogHost'
 
 /**
  * 启动结果（用户列表 + 会话）由 main.tsx 读盘后传进来：
@@ -165,6 +168,12 @@ export default function App({ boot }: Props) {
   // 插件的 ui.toast 落到这里：插件 API 在装载期就构造好了，只有 React 树知道
   // 当前这个 Toast 实例在哪。卸载时清空，避免热更新后还指着旧组件。
   useEffect(() => setPluginToastHost(showToast), [showToast])
+
+  // 插件只读事件：宿主就绪与主题切换都从这里广播，插件只能订阅。
+  useEffect(() => {
+    markPluginAppReady()
+    return pluginTheme().subscribe(() => emitPluginEvent('theme:change', { mode: pluginTheme().mode }))
+  }, [])
 
   /* ---------- 用户 ---------- */
 
@@ -305,6 +314,8 @@ export default function App({ boot }: Props) {
       {lanOpen && <LanConnectDialog open={lanOpen} onClose={() => setLanOpen(false)} onToast={showToast} />}
       {closeAsk && <CloseDialog onDecide={handleCloseDecision} />}
       <Toast toast={toast} onHide={() => setToast(null)} />
+      {/* 插件 ui.confirm / ui.prompt 的宿主；队列串行，避免多个插件互相盖框 */}
+      <PluginDialogHost />
       {/* 全局 Vim 冒号命令行 (Shift+:) */}
       <GlobalVimCommandBar />
       {/* 独立可拖拽多功能计算器悬浮窗 */}

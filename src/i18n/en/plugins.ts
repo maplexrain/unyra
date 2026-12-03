@@ -161,6 +161,23 @@ const dict: Record<string, string> = {
   '兼容（未声明）': 'Compatible (not declared)',
   '权限': 'Permissions',
   '无额外权限': 'No extra permissions',
+  '当前没有打开的文档': 'No document is open',
+  '当前文档不支持插入': 'The current document does not support insertion',
+  '插入内容太长（上限 200000 字符）': 'The inserted content is too long (limit 200,000 characters)',
+  '插件「{0}」要修改当前文档': 'Plugin "{0}" wants to modify the current document',
+  '文档：{0}\n\n{1}': 'Document: {0}\n\n{1}',
+  '插入': 'Insert',
+  'events.on 需要一个函数': 'events.on expects a function',
+  'design.registerDocComponent 需要一个对象': 'design.registerDocComponent expects an object',
+  '文档组件缺少 tag': 'A document component needs a tag',
+  '文档组件 tag 已存在：{0}': 'Document component tag already exists: {0}',
+  'classroom.registerView 需要一个对象': 'classroom.registerView expects an object',
+  '课堂组件 tag 已存在：{0}': 'Classroom component tag already exists: {0}',
+  'classroom.registerAction 需要一个对象': 'classroom.registerAction expects an object',
+  '课堂动作缺少 verb': 'A classroom action needs a verb',
+  '课堂动作 verb 已存在：{0}': 'Classroom action verb already exists: {0}',
+  '没有找到音视频来源': 'No media source found',
+  '这个来源没有提供测试': 'This source does not provide a test',
 }
 
 export default dict

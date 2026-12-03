@@ -7,6 +7,7 @@ import type { StageViewport } from './StageViewport'
 import { runAnimeAnimation } from './animations'
 import { startSfx, type SfxHandle } from './sfx/sfxEngine'
 import { ANIME_ACTION_VERBS, WAKING_VERBS } from './verbs'
+import { getPluginClassroomAction } from './pluginRegistry'
 import type {
   CheckpointAction,
   ITTSAdapter,
@@ -178,6 +179,37 @@ export class ActionCompiler {
       finished: Promise.resolve(),
     }
     if (!el) return noop
+
+    // 插件自定义动作：直接交给插件 run(target, params)，时长只控制时间轴推进；
+    // 不提供 pause/resume（插件内部若要支持，自己按 params 处理），保证不进核心动画通道。
+    const pluginAction = getPluginClassroomAction(action.verb)
+    if (pluginAction) {
+      const ms = Math.max(50, (action.params?.duration ?? pluginAction.duration ?? 300) / rate)
+      let timer: number | null = null
+      let finish!: () => void
+      const finished = new Promise<void>((resolve) => {
+        finish = resolve
+        timer = window.setTimeout(resolve, ms)
+      })
+      void Promise.resolve()
+        .then(() => pluginAction.run(el, action.params as Record<string, unknown> | undefined))
+        .catch((err) => console.warn('[classroom] 插件动作执行失败:', err))
+      return {
+        pause: () => {},
+        resume: () => {},
+        abort: () => {
+          if (timer !== null) window.clearTimeout(timer)
+          timer = null
+          finish()
+        },
+        instantFinish: () => {
+          if (timer !== null) window.clearTimeout(timer)
+          timer = null
+          finish()
+        },
+        finished,
+      }
+    }
 
     const resolvedAnim = action.verb === 'animate' ? action.params?.animation || 'popIn' : action.verb
     const defaultMs =

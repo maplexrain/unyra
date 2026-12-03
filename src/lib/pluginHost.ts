@@ -1,13 +1,12 @@
 /**
  * 插件运行时与宿主 UI 的一小块桥。
  *
- * 插件 API 在装载期就构造好了，而「显示 toast」「打开插件页签」这两件事只有
- * React 树里的宿主才能做。这里用一个极小的注册表把两边接起来：
- * App 挂载时注册 toast，顶栏插件按钮挂载时注册页面入口；卸载时清空。
+ * 插件 API 在装载期就构造好了，而「显示 toast」「打开插件页签」「弹确认框」
+ * 这些事只有 React 树里的宿主才能做。这里用极小的注册表把两边接起来：
+ * App 挂载时注册 toast 与对话框，顶栏插件按钮挂载时注册页面入口；卸载时清空。
  *
- * 为什么不做全局事件总线：目前只有这两个能力需要宿主，事件总线会顺手把
- * 「谁都能发、谁都能听」的耦合带进来。等插件事件（theme / tab / goal）真正
- * 落地时再单开一个带类型的事件通道。
+ * 为什么不做全局事件总线：插件事件走单独的只读通道（pluginEvents.ts），
+ * 这里只保留必须由宿主 UI 承接的交互。
  */
 
 type ToastAction = { label: string; onClick: () => void }
@@ -30,6 +29,48 @@ export function pluginToast(message: string, action?: ToastAction): void {
     return
   }
   console.info('[plugin:toast]', message)
+}
+
+export interface PluginConfirmOptions {
+  title: string
+  message?: string
+  confirmLabel?: string
+  cancelLabel?: string
+}
+
+export interface PluginPromptOptions {
+  title: string
+  message?: string
+  defaultValue?: string
+  placeholder?: string
+  password?: boolean
+  confirmLabel?: string
+  cancelLabel?: string
+}
+
+export interface PluginDialogHost {
+  confirm(opts: PluginConfirmOptions): Promise<boolean>
+  prompt(opts: PluginPromptOptions): Promise<string | null>
+}
+
+let dialogHost: PluginDialogHost | null = null
+
+/** App 里的对话框宿主注册；返回清理函数。 */
+export function setPluginDialogHost(host: PluginDialogHost | null): () => void {
+  dialogHost = host
+  return () => {
+    if (dialogHost === host) dialogHost = null
+  }
+}
+
+/** 插件 ui.confirm；没有宿主时按取消处理，绝不静默当成确认。 */
+export function pluginConfirm(opts: PluginConfirmOptions): Promise<boolean> {
+  return dialogHost?.confirm(opts) ?? Promise.resolve(false)
+}
+
+/** 插件 ui.prompt；没有宿主时返回 null。 */
+export function pluginPrompt(opts: PluginPromptOptions): Promise<string | null> {
+  return dialogHost?.prompt(opts) ?? Promise.resolve(null)
 }
 
 type PageOpener = (pluginId: string, pageId?: string) => void

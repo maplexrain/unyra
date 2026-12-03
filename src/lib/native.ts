@@ -15,7 +15,7 @@ import type {
   BaseProcessListResult, BaseProcessOutputResult, BaseProcessRunOpts, BaseProcessRunResult, BaseProcessStartResult, BaseProcessStatusResult,
   BaseProcessStopResult, BaseProcessWaitOpts, BaseProcessWaitResult, CloseAction, CloseBehavior, ExamCloseReason,
   ExamOpenResult, ExportPdfPayload, ExportPdfResult, FlushItem,
-  NoticeSettings, PluginDataResult, PluginEntry, PluginListResult, PluginManifest, PluginCreateResult, PluginWriteTypesResult, PluginSourceResult, PluginWebViewCookiesResult, PluginEnvironmentResult, PluginScriptRunResult, PluginDeleteResult, PluginInstallResult, PluginKvGetResult, PluginKvKeysResult, PluginHttpRequest, PluginHttpResult, SaveBinaryPayload, SaveBinaryResult, SaveFilter,
+  NoticeSettings, PluginDataResult, PluginEntry, PluginListResult, PluginManifest, PluginCreateResult, PluginWriteTypesResult, PluginSourceResult, PluginWebViewCookiesResult, PluginEnvironmentResult, PluginScriptRunResult, PluginDeleteResult, PluginInstallResult, PluginKvGetResult, PluginKvKeysResult, PluginHttpRequest, PluginHttpResult, PluginFilePickerOptions, PluginFilesHomeResult, PluginFilesListResult, PluginFilesTextResult, PluginFilesPickResult, PluginFileHandleStatResult, SaveBinaryPayload, SaveBinaryResult, SaveFilter,
   StorageEntry, StorageFail, StorageInfo, StorageOk, StorageRootResult, UpdateChannel, UpdateFail,
   UpdatePhase, UpdateState, VideoApiFetchResult, VideoStreamOpenResult, WebDomOpResult, WebFastTranslateResult, WebFetchResult, WebBinaryFetchResult, WebLogDetailResult,
   WebLogsOpts, WebLogsResult,
@@ -43,6 +43,8 @@ export type {
   AttachReadResult, BaseProcessDeleteResult, CloseAction, CloseBehavior, ExamCloseReason,
   ExamOpenResult, ExportPdfPayload, ExportPdfResult, FlushItem,
   NoticeSettings, PluginDataResult, PluginEntry, PluginListResult, PluginManifest, SaveFilter,
+  PluginFilePickerOptions, PluginFilesHomeResult, PluginFilesListResult, PluginFilesTextResult,
+  PluginFilesPickResult, PluginFileHandleStatResult,
   StorageEntry, StorageFail, StorageInfo, StorageOk, StorageRootResult, UpdateChannel, UpdateFail,
   UpdatePhase, UpdateState, VideoApiFetchResult, VideoStreamOpenResult, WebDomOpResult, WebFastTranslateResult, WebFetchResult, WebBinaryFetchResult, WebLogDetailResult,
   WebLogsOpts, WebLogsResult,
@@ -205,6 +207,21 @@ export interface NativeBridge {
     kvKeys(id: string): Promise<PluginKvKeysResult>
     /** 通用 HTTP 请求（方法 / 头 / 文本体；主进程执行） */
     http(req: PluginHttpRequest): Promise<PluginHttpResult>
+    /** 插件私有 files/ 目录 */
+    filesHome(id: string): Promise<PluginFilesHomeResult>
+    filesList(id: string, rel?: string): Promise<PluginFilesListResult>
+    filesRead(id: string, rel: string): Promise<PluginFilesTextResult>
+    filesWrite(id: string, rel: string, text: string): Promise<StorageOk | StorageFail>
+    filesMkdir(id: string, rel: string): Promise<StorageOk | StorageFail>
+    filesRemove(id: string, rel: string, recursive?: boolean): Promise<StorageOk | StorageFail>
+    /** 用户选择的文件句柄（token 不是路径） */
+    filesPick(id: string, opts: PluginFilePickerOptions): Promise<PluginFilesPickResult>
+    filesHandleRead(id: string, token: string): Promise<PluginFilesTextResult>
+    filesHandleWrite(id: string, token: string, text: string): Promise<StorageOk | StorageFail>
+    filesHandleStat(id: string, token: string): Promise<PluginFileHandleStatResult>
+    filesHandleRelease(id: string, token: string): Promise<StorageOk | StorageFail>
+    /** 只写系统剪贴板 */
+    clipboardWrite(text: string): Promise<StorageOk | StorageFail>
     /** 开关插件（写 enabled.json）；管理器随后立即编译 / 卸载 */
     setEnabled(id: string, enabled: boolean): Promise<StorageOk | StorageFail>
     /** 在系统文件管理器里打开插件目录，或指定插件目录 */

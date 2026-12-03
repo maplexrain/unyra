@@ -87,6 +87,14 @@ export type {
   PluginHttpMethod,
   PluginHttpRequest,
   PluginHttpResult,
+  PluginFileEntry,
+  PluginFilePickerOptions,
+  PluginFileHandleInfo,
+  PluginFilesHomeResult,
+  PluginFilesListResult,
+  PluginFilesTextResult,
+  PluginFilesPickResult,
+  PluginFileHandleStatResult,
 } from './ipc/plugins'
 
 /* ---------- 模型能力（TTS / STT / OCR / Files API，见 electron/capabilities） ----------

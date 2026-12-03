@@ -22,7 +22,7 @@
  * 上下文（见 docs/plugins.md「权限」），但新 API 会按声明放行，未声明的调用
  * 当场抛错，至少让「插件偷偷用了什么」在 manifest 里可见。
  */
-export type PluginPermission = 'network' | 'notifications' | 'openExternal'
+export type PluginPermission = 'network' | 'notifications' | 'openExternal' | 'files' | 'clipboard' | 'docs'
 
 export interface PluginManifest {
   /** 给人看的名字；缺省用目录名（uuid） */
@@ -179,4 +179,50 @@ export interface PluginHttpRequest {
 
 export type PluginHttpResult =
   | { ok: true; status: number; finalUrl: string; body: string; truncated?: boolean }
+  | { ok: false; error: string }
+
+/* ---------- 插件文件（plugins/{uuid}/files/ 与用户选择的句柄） ---------- */
+
+/** 插件私有文件目录里的一个条目；path 是相对 files/ 的正斜杠路径。 */
+export interface PluginFileEntry {
+  name: string
+  path: string
+  kind: 'file' | 'dir'
+  size: number
+  mtime: number
+}
+
+/** files.pick / files.save 的原生对话框参数。 */
+export interface PluginFilePickerOptions {
+  mode?: 'open' | 'save'
+  title?: string
+  /** 保存对话框里的默认文件名 */
+  defaultName?: string
+  multiple?: boolean
+  filters?: Array<{ name: string; extensions: string[] }>
+}
+
+/** 用户通过系统对话框选中的一个文件；token 是主进程里的能力句柄，不是路径。 */
+export interface PluginFileHandleInfo {
+  token: string
+  name: string
+  mode: 'open' | 'save'
+}
+
+export type PluginFilesHomeResult =
+  | { ok: true; root: string; maxBytes: number; fileMaxBytes: number }
+  | { ok: false; error: string }
+
+export type PluginFilesListResult =
+  | { ok: true; entries: PluginFileEntry[] }
+  | { ok: false; error: string }
+
+export type PluginFilesTextResult = { ok: true; text: string } | { ok: false; error: string }
+
+export type PluginFilesPickResult =
+  | { ok: true; handles: PluginFileHandleInfo[] }
+  | { ok: false; error: string }
+
+export type PluginFileHandleStatResult =
+  | { ok: true; name: string; mode: 'open' | 'save'; size: number; mtime: number }
   | { ok: false; error: string }

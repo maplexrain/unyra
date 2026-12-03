@@ -21,6 +21,7 @@ import {
   type ExternalDocComponentDef,
 } from '../externalModules'
 import { docComponentTemplate, externalModuleSeed } from '../externalModules/templates'
+import { getPluginDocumentComponent } from './pluginComponents'
 import type { BuiltinVisualKind } from './fenceRenderers'
 
 export interface ComponentSlotMeta {
@@ -42,7 +43,7 @@ export interface DocumentComponentDef {
   name: string
   description: string
   category: 'callout' | 'layout' | 'formula' | 'timeline' | 'data' | 'quiz' | 'custom'
-  source: 'builtin' | 'external'
+  source: 'builtin' | 'external' | 'plugin'
   slots?: ComponentSlotMeta[]
   attrs?: ComponentAttrMeta[]
   /**
@@ -414,10 +415,14 @@ function externalDocumentComponents(): DocumentComponentDef[] {
 }
 
 /** 查询全部已注册的文档组件（内置 + 外部 TSX） */
+export type ListedDocumentComponent = Omit<DocumentComponentDef, 'source'> & {
+  source: 'builtin' | 'external'
+}
+
 export function listDocumentComponents(opts: {
   source?: 'builtin' | 'external'
   query?: string
-} = {}): DocumentComponentDef[] {
+} = {}): ListedDocumentComponent[] {
   const custom = externalDocumentComponents()
   let all: DocumentComponentDef[] = []
 
@@ -437,10 +442,10 @@ export function listDocumentComponents(opts: {
         c.tag.toLowerCase().includes(q) ||
         c.name.toLowerCase().includes(q) ||
         c.description.toLowerCase().includes(q),
-    )
+    ) as ListedDocumentComponent[]
   }
 
-  return all
+  return all as ListedDocumentComponent[]
 }
 
 /** 兼容旧写法 / 语义别名的标签映射（用于查签名与 Markdown 声明） */
@@ -475,7 +480,8 @@ export function getDocumentComponent(idOrTag: string): DocumentComponentDef | un
   const all = listDocumentComponents()
   return (
     all.find((c) => c.id.toLowerCase() === target || c.tag.toLowerCase() === target) ??
-    all.find((c) => c.id === DOC_TAG_ALIASES[target])
+    all.find((c) => c.id === DOC_TAG_ALIASES[target]) ??
+    getPluginDocumentComponent(idOrTag)
   )
 }
 

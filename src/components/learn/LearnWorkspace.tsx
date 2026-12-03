@@ -139,6 +139,7 @@ import { examNeedingWork, makeExamDeps, pinnedExamOf } from './workspace/examToo
 import { hasExamFigures, selfCheckExamFigures } from './workspace/examImageCheck'
 import { goalFocusByGoal } from './workspace/goalFocus'
 import { useScreenshotTool } from './workspace/useScreenshotTool'
+import { usePluginWorkspaceHost } from './workspace/usePluginWorkspaceHost'
 import { useMemoryActions } from './workspace/useMemoryActions'
 import { useFavorites } from './workspace/useFavorites'
 import { useUnrTransfer } from './workspace/useUnrTransfer'
@@ -158,7 +159,6 @@ import { useMouseNavTabs } from './workspace/useMouseNavTabs'
 import { useWorkspaceShortcuts } from './workspace/useWorkspaceShortcuts'
 import { nextDefaultGoalTitle } from './workspace/goalNaming'
 import { t } from '../../i18n'
-
 export default function LearnWorkspace({
   user, users, onSelectUser, onCreateUser, onUpdateUser, onDeleteUser,
   onRootChanged, onOpenUser: onOpenUserProp, onSignOut, onToast,
@@ -839,7 +839,7 @@ export default function LearnWorkspace({
     onGoalsClosed: closeAgentTabsForGoals,
     onToast,
   })
-
+  usePluginWorkspaceHost({ tabs, activeTab, docNode, docSource, docTitle, unsavedIds, drafts: store.drafts, editDocSource })
   // browser.* 的宿主依赖：closeTab（useDocSaveFlow）到这条线才就位，所以回填放在这里——
   // 每次渲染换成最新的一份（webMeta 活信息在里面）
   useEffect(() => {

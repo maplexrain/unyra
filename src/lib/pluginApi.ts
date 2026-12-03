@@ -14,8 +14,12 @@
  * `fetch`（旧只读 GET）、`ui`（toast / 通知 / 打开浏览器）、`pages.open`、
  * `log` 与 `onDispose`。权限声明见 manifest.permissions。
  */
-import type { ComponentType, CSSProperties, RefAttributes } from 'react'
+import type { ComponentType, CSSProperties, ReactNode, RefAttributes } from 'react'
+import type { ExternalComponentProps } from './externalModules/types'
+import type { ClassroomComponentDef } from '../learn/classroom/registry'
 import type {
+  PluginFileEntry,
+  PluginFilePickerOptions,
   PluginHttpRequest,
   PluginHttpResult,
   PluginManifest,
@@ -25,7 +29,7 @@ import type {
 import type { Transcript, VideoSource } from '../video/types'
 
 /** 宿主当前暴露的 unyra API 大版本；与 manifest.apiVersion 比较。 */
-export const PLUGIN_API_VERSION = '2'
+export const PLUGIN_API_VERSION = '3'
 
 export type { PluginHttpRequest, PluginHttpResult, PluginPermission }
 
@@ -138,12 +142,39 @@ export interface PluginToastOptions {
   action?: { label: string; onClick: () => void }
 }
 
-/** 插件 UI 通道：只有提示、系统通知与打开浏览器，没有窗口控制。 */
+/** `ui.notify` 的 action：只有带 action 时才走应用内 toast（系统通知无法跨平台回传按钮）。 */
+export interface PluginNotifyAction {
+  label: string
+  onClick: () => void
+}
+
+export interface PluginConfirmOptions {
+  title: string
+  message?: string
+  confirmLabel?: string
+  cancelLabel?: string
+}
+
+export interface PluginPromptOptions {
+  title: string
+  message?: string
+  defaultValue?: string
+  placeholder?: string
+  password?: boolean
+  confirmLabel?: string
+  cancelLabel?: string
+}
+
+/** 插件 UI 通道：提示、系统通知、宿主确认框与打开浏览器。 */
 export interface PluginUi {
   /** 应用内 toast；未挂载宿主时退回 console */
   toast(message: string, opts?: PluginToastOptions): void
-  /** 系统通知；需要 manifest.permissions 声明 notifications */
-  notify(payload: { title: string; body?: string }): Promise<{ ok: boolean; error?: string }>
+  /** 系统通知；带 action 时退化为可点击的应用内 toast（跨平台一致） */
+  notify(payload: { title: string; body?: string; action?: PluginNotifyAction }): Promise<{ ok: boolean; error?: string }>
+  /** 宿主确认框；返回用户是否确认 */
+  confirm(opts: PluginConfirmOptions | string): Promise<boolean>
+  /** 宿主输入框；取消返回 null */
+  prompt(opts: PluginPromptOptions | string): Promise<string | null>
   /** 用系统浏览器打开 http(s) / mailto；需要声明 openExternal */
   openExternal(url: string): Promise<void>
 }
@@ -154,6 +185,114 @@ export interface PluginPages {
   open(id?: string): boolean
   /** 当前插件已注册的页面 id */
   list(): string[]
+}
+
+/** 插件私有 files/：相对路径，根目录外一律拒绝。 */
+export interface PluginFiles {
+  /** 返回 files/ 的绝对目录与配额（只用于展示；读写仍只接受相对路径） */
+  home(): Promise<{ root: string; maxBytes: number; fileMaxBytes: number }>
+  list(relPath?: string): Promise<PluginFileEntry[]>
+  readText(relPath: string): Promise<string>
+  writeText(relPath: string, text: string): Promise<void>
+  mkdir(relPath: string): Promise<void>
+  remove(relPath: string, opts?: { recursive?: boolean }): Promise<void>
+  /** 打开系统对话框；返回用户选中的句柄，不返回任意路径读写能力 */
+  pick(opts?: PluginFilePickerOptions): Promise<PluginFileHandle[]>
+  /** pick({mode:'save'}) 的快捷方式；取消返回 null */
+  save(opts?: Omit<PluginFilePickerOptions, 'mode' | 'multiple'>): Promise<PluginFileHandle | null>
+}
+
+export interface PluginFileHandle {
+  readonly token: string
+  readonly name: string
+  readonly mode: 'open' | 'save'
+  readText(): Promise<string>
+  writeText(text: string): Promise<void>
+  stat(): Promise<{ name: string; mode: 'open' | 'save'; size: number; mtime: number }>
+  release(): Promise<void>
+}
+
+/** 当前文档的只读快照；content 是保存过的那一份，不含未保存草稿。 */
+export interface PluginDocSnapshot {
+  tabId: string
+  nodeId: string
+  title: string
+  kind: string
+  note?: string
+  content: string
+  dirty: boolean
+  canInsert: boolean
+}
+
+export interface PluginDocs {
+  /** 当前焦点格的文档；没有文档时 null */
+  active(): PluginDocSnapshot | null
+  /** 在文档末尾/开头插入文本；会先弹宿主确认，写入暂存区而不是直接落盘 */
+  insert(text: string, opts?: { position?: 'start' | 'end' }): Promise<boolean>
+}
+
+/** 插件只读事件；返回取消订阅函数。 */
+export interface PluginEvents {
+  on(name: string, listener: (payload: unknown) => void): () => void
+  readonly names: readonly string[]
+}
+
+/** 插件文档组件：在 ```component 围栏里用 <Tag>。 */
+export interface PluginDocComponentDef {
+  tag: string
+  name: string
+  description: string
+  example?: string
+  category?: 'callout' | 'layout' | 'formula' | 'timeline' | 'data' | 'quiz' | 'custom'
+  slots?: Array<{ name: string; description: string; required?: boolean }>
+  attrs?: Array<{ name: string; description: string; type?: string; default?: string }>
+  markdown?: string[]
+  math?: string[]
+  component: (props: ExternalComponentProps) => ReactNode
+}
+
+/** 插件课堂视图：一个可在课堂 HTML 里用的 <ui-*> / <x-*> 组件。 */
+export interface PluginClassroomViewDef {
+  tag: string
+  name: string
+  description?: string
+  category?: 'layout' | 'content' | 'interactive' | 'visual' | 'custom'
+  defaultProps?: Record<string, string>
+  example?: string
+  component: NonNullable<ClassroomComponentDef['component']>
+}
+
+/** 插件课堂动作：时间轴 visual 动作的自定义 verb。 */
+export interface PluginClassroomActionDef {
+  verb: string
+  name: string
+  description?: string
+  duration?: number
+  run(target: HTMLElement, params?: Record<string, unknown>): void | Promise<void>
+}
+
+export interface PluginDesign {
+  registerDocComponent(def: PluginDocComponentDef): () => void
+}
+
+export interface PluginClassroom {
+  registerView(def: PluginClassroomViewDef): () => void
+  registerAction(def: PluginClassroomActionDef): () => void
+}
+
+export interface PluginMedia {
+  /** 顶层 registerMediaSource 的别名 */
+  registerSource(source: PluginMediaSourceDef): void
+  list(): Array<{ pluginId: string; id: string; name: string; kinds: PluginMediaSourceKind[]; provides: PluginMediaProvides[] }>
+  /** 调来源自己的 onTest；来源没有提供测试时返回 ok:false */
+  test(sourceId?: string): Promise<{ ok: boolean; message?: string }>
+  /** 认领并解析一个输入；没有来源认领返回 null */
+  resolve(input: string): Promise<VideoSource | null>
+}
+
+export interface PluginClipboard {
+  /** 只写；读剪贴板不开放 */
+  writeText(text: string): Promise<void>
 }
 
 export interface PluginThemeColors {
@@ -254,8 +393,22 @@ export interface UnyraApi {
     execute(id: string): Promise<void>
     list(): Array<{ id: string; title: string; description?: string }>
   }
-  /** 应用内提示、系统通知与打开浏览器 */
+  /** 应用内提示、系统通知、确认框与打开浏览器 */
   readonly ui: PluginUi
+  /** 插件私有 files/ 目录与用户选择句柄；需要 manifest.permissions 声明 files */
+  readonly files: PluginFiles
+  /** 只写系统剪贴板；需要声明 clipboard */
+  readonly clipboard: PluginClipboard
+  /** 当前文档只读快照与插入；需要声明 docs */
+  readonly docs: PluginDocs
+  /** 宿主只读事件 */
+  readonly events: PluginEvents
+  /** 注册文档组件（运行时，不落 TSX 文件） */
+  readonly design: PluginDesign
+  /** 注册课堂视图和自定义动作 */
+  readonly classroom: PluginClassroom
+  /** 音视频来源的查询、测试与解析 */
+  readonly media: PluginMedia
   /** 通用 HTTP 请求（方法、头、文本体）；需要 manifest.permissions 声明 network */
   readonly http: { request(req: PluginHttpRequest): Promise<PluginHttpResult> }
   /** assets/ 下的只读地址：`unyra-plugin://{uuid}/assets/foo.png` */
