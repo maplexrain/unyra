@@ -8,20 +8,23 @@
  * 为什么单独做成一块、而不是让模型在正文里复述：正文写法每次都不同，界面没法统一
  * 展示，也没法随会话留下来。数据由 api.delivery.submit 登记（见 agent/delivery）。
  *
+ * **可点性先判后画**：每条交付在渲染前先过 deliveryTargetOf（与 chip.build 同一份定位
+ * 规则），再对 local / ws 补一次 files.stat。定位不到、目标已删、磁盘文件不在了的行
+ * **降级成裸文本**——不再画成按钮却点不动；原因写在 title 里，鼠标悬停可见。
+ *
  * 视觉上刻意压得很轻：它是收尾的账本，不是正文的一部分——一条记录只占一行，超长一律
  * 省略（完整内容在 title 里）；没有交付也没有来源就整块不渲染。
  */
-import { memo } from 'react'
+import { memo, useEffect, useMemo, useState } from 'react'
 import { FilePenLine, FilePlus2, FileX2, Link2, PackageCheck } from 'lucide-react'
 import { hasDelivery, type DeliveryAction, type DeliveryFile, type DeliveryRecord } from '../../../agent/delivery'
 import { openChipRef } from '../../../lib/docChip'
+import type { ChipPayload } from '../../../lib/chipSyntax'
 import { openWebLink } from '../../../lib/externalLink'
-import { getNodeOfKind } from '../../../learn/v4/selectors'
-import { liveLearnStore } from '../../../learn/store/live'
 import { t, useLocale } from '../../../i18n'
 import { renderInline } from '../../../lib/markdown'
 import { useChatSideOpeners } from './chatSideContext'
-import { deliveryChipOf } from './deliveryChip'
+import { deliveryTargetOf } from './deliveryChip'
 
 /** 行首的小图标：一眼分清新增 / 修改 / 删除 */
 function ActionIcon({ action }: { action: DeliveryAction }) {
@@ -33,23 +36,15 @@ function ActionIcon({ action }: { action: DeliveryAction }) {
 const actionLabel = (action: DeliveryAction): string =>
   action === 'created' ? t('新增') : action === 'deleted' ? t('删除') : t('修改')
 
-/** 超级文档 id 是 uuid；节点 id 也是 uuid，先按超级文档反查，再按节点兜底 */
+/** 超级文档 id 是 uuid；节点 id 也是 uuid，面板只用来判断「这一截是不是 uuid」 */
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-function superDocOf(path: string) {
-  const p = path.replace(/\\/g, '/').trim()
-  if (!UUID_RE.test(p)) return null
-  const store = liveLearnStore()
-  return store ? getNodeOfKind(store, p, 'superdoc') ?? null : null
-}
-
 /**
- * 交付行显示的落点名：超级文档 uuid 不是给人看的，反查标题；查不到就退回交付时
- * 记下的 note（模型通常把标题写在 note 里），最后才是原始 path。
+ * 交付行显示的落点名：超级文档给反查出来的标题（payload.name），其余给路径本身；
+ * uuid 形态且带 note 时用 note（模型通常把标题写在 note 里），最后才是原始 path。
  */
-function labelOf(file: DeliveryFile): string {
-  const doc = superDocOf(file.path)
-  if (doc) return doc.title
+function labelOf(file: DeliveryFile, payload: ChipPayload | null): string {
+  if (payload?.type === 'super' && payload.name) return payload.name
   const base = file.path.replace(/\\/g, '/').trim().split('/').pop() ?? file.path
   return UUID_RE.test(base) && file.note ? file.note : file.path
 }
@@ -64,31 +59,131 @@ function hostOf(url: string): string {
 }
 
 /**
- * 点开一条交付记录。
+ * 磁盘存在性复核：节点索引还在、文件可能已被用户删掉——只有真问一次磁盘才知道。
  *
- * 交付物的落点分类：
- * 1. 磁盘绝对路径：交给本地文件打开器（onOpenFile）。
- * 2. 试卷/考试记录：打开 attempt 副本。
- * 3. 工作区文件（代码工程、源码、资源、配置等）：
- *    - 含有 workspace/，或带代码/数据等物理扩展名（非纯节点标题）
- *    - 走 openChipRef({ type: 'ws' }) 打开内部文件页签，支持代码高亮与工程定位。
- * 4. 普通节点文档（如「微积分/极限」或「鹈鹕骑自行车 · 3D 动画工程」）：
- *    - 走 openChipRef({ type: 'doc' }) 打开节点的教学文档。
+ * 只查 local / ws 两种落点（交付账里唯一对应真实文件的两种）。桥不在、路径拼不出、
+ * 或主进程因权限拒绝 stat（ok:false）时都**不降级**——「没查到」不等于「打不开」，
+ * 宁可保留可点，也不误伤一份其实还在的文件。
  */
+function useDiskMissing(absPath: string | null): boolean {
+  // 记「查的是哪条路径 + 结果」，而不是布尔等重置：路径一换就直接不认旧结果，
+  // 既避免在 effect 里同步 setState（会多一轮渲染），也不会把新文件误判成旧文件缺失
+  const [verdict, setVerdict] = useState<{ path: string; missing: boolean } | null>(null)
+  useEffect(() => {
+    if (!absPath) return
+    if (typeof window === 'undefined') return
+    const files = window.mojiNative?.files ?? window.mojiNative?.base?.files
+    if (!files?.stat) return
+    let alive = true
+    files
+      .stat(absPath)
+      .then((res) => {
+        if (!alive || !res.ok) return
+        const exists = res.stat?.exists ?? res.exists
+        if (exists === false) setVerdict({ path: absPath, missing: true })
+      })
+      .catch(() => {
+        /* 权限外 / 桥断了：保持可点，由 opener 自己报错 */
+      })
+    return () => {
+      alive = false
+    }
+  }, [absPath])
+  return !!absPath && verdict?.path === absPath && verdict.missing
+}
+
+/** 网页来源也先验一次协议：非 http(s) 在渲染层同样降级成裸文本 */
+function webProblemOf(url: string): string | null {
+  try {
+    const u = new URL(url)
+    return u.protocol === 'http:' || u.protocol === 'https:' ? null : '只支持 http(s) 链接'
+  } catch {
+    return '链接格式不合法'
+  }
+}
 
 /** 没有副栏时的旧打开路径：文件仍交本地打开器，其余走进页签 opener。 */
-function openDelivered(
-  file: DeliveryFile,
-  fallbackGoalId?: string,
-  onOpenFile?: (pathOrRel: string, title?: string) => void,
-) {
-  const payload = deliveryChipOf(file, fallbackGoalId)
-  if (!payload) return
+function openDelivered(payload: ChipPayload, onOpenFile?: (pathOrRel: string, title?: string) => void) {
   if (payload.type === 'local') {
     onOpenFile?.(payload.path ?? '', payload.title)
     return
   }
   openChipRef(payload)
+}
+
+/** note 的同一份行内渲染：可点与降级两种行共用，避免样式分叉 */
+function NoteText({ note, label }: { note?: string; label: string }) {
+  if (!note || note === label) return null
+  return (
+    <span
+      className="max-w-[45%] min-w-0 shrink-0 truncate text-ink-faint [&_strong]:font-semibold [&_strong]:text-ink-soft"
+      title={note}
+      dangerouslySetInnerHTML={{ __html: renderInline(note) }}
+    />
+  )
+}
+
+/**
+ * 一条文件交付：先判可点性，再决定画按钮还是裸文本。
+ *
+ * 判定放在这一层（而不是父组件遍历时算一遍）是为了让每一行只算一次——
+ * 定位要查数据树、磁盘复核要发 IPC，都不该在每次父组件重渲染时重复。
+ */
+function DeliveryFileRow({
+  file,
+  goalId,
+  onOpenFile,
+}: {
+  file: DeliveryFile
+  goalId?: string
+  onOpenFile?: (pathOrRel: string, title?: string) => void
+}) {
+  const side = useChatSideOpeners()
+  const target = useMemo(() => deliveryTargetOf(file, goalId), [file, goalId])
+  const missing = useDiskMissing(target.absPath)
+
+  const label = labelOf(file, target.payload)
+  const blocked = target.problem ?? (missing ? '磁盘上已找不到这个文件' : null)
+
+  if (blocked || !target.payload) {
+    return (
+      <li className="flex min-w-0 items-center" data-delivery-unopenable="1">
+        <span
+          className="flex min-w-0 flex-1 items-center gap-1.5 text-[11.5px] leading-5 text-ink-faint"
+          title={`${file.path} · ${blocked ?? '打不开'}`}
+          aria-label={`${actionLabel(file.action)}：${label}（打不开）`}
+        >
+          <ActionIcon action={file.action} />
+          <span className="min-w-0 flex-1 truncate">{label}</span>
+          <NoteText note={file.note} label={label} />
+        </span>
+      </li>
+    )
+  }
+
+  return (
+    <li className="flex min-w-0 items-center">
+      <button
+        type="button"
+        onClick={() => {
+          const payload = target.payload
+          if (!payload) return
+          if (side) {
+            side.openDelivery(payload)
+            return
+          }
+          openDelivered(payload, onOpenFile)
+        }}
+        title={file.path}
+        aria-label={`${actionLabel(file.action)}：${label}`}
+        className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-[11.5px] leading-5 text-ink-soft transition hover:text-ink"
+      >
+        <ActionIcon action={file.action} />
+        <span className="min-w-0 flex-1 truncate">{label}</span>
+        <NoteText note={file.note} label={label} />
+      </button>
+    </li>
+  )
 }
 
 export const DeliveryBlock = memo(function DeliveryBlock({
@@ -123,37 +218,9 @@ export const DeliveryBlock = memo(function DeliveryBlock({
             </span>
           </div>
           <ul>
-            {delivery.files.map((f) => {
-              const label = labelOf(f)
-              return (
-                <li key={'f:' + f.path} className="flex min-w-0 items-center">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const payload = deliveryChipOf(f, goalId)
-                      if (payload && side) {
-                        side.openDelivery(payload)
-                        return
-                      }
-                      openDelivered(f, goalId, onOpenFile)
-                    }}
-                    title={f.path}
-                    aria-label={`${actionLabel(f.action)}：${label}`}
-                    className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-[11.5px] leading-5 text-ink-soft transition hover:text-ink"
-                  >
-                    <ActionIcon action={f.action} />
-                    <span className="min-w-0 flex-1 truncate">{label}</span>
-                    {f.note && f.note !== label && (
-                      <span
-                        className="max-w-[45%] min-w-0 shrink-0 truncate text-ink-faint [&_strong]:font-semibold [&_strong]:text-ink-soft"
-                        title={f.note}
-                        dangerouslySetInnerHTML={{ __html: renderInline(f.note) }}
-                      />
-                    )}
-                  </button>
-                </li>
-              )
-            })}
+            {delivery.files.map((f) => (
+              <DeliveryFileRow key={'f:' + f.path} file={f} goalId={goalId} onOpenFile={onOpenFile} />
+            ))}
           </ul>
         </section>
       )}
@@ -167,27 +234,45 @@ export const DeliveryBlock = memo(function DeliveryBlock({
             <span>{t('参考来源')}</span>
           </div>
           <ul>
-            {delivery.sources.map((s) => (
-              <li key={'s:' + s.url} className="flex min-w-0 items-center">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (side) {
-                      side.openDelivery({ type: 'web', url: s.url, title: s.title })
-                      return
-                    }
-                    openWebLink(s.url)
-                  }}
-                  title={s.url}
-                  className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-[11.5px] leading-5 text-ink-soft transition hover:text-ink"
-                >
-                  <span className="min-w-0 flex-1 truncate underline underline-offset-2">
-                    {s.title}
-                  </span>
+            {delivery.sources.map((s) => {
+              const problem = webProblemOf(s.url)
+              const body = (
+                <>
+                  <span className="min-w-0 flex-1 truncate underline underline-offset-2">{s.title}</span>
                   <span className="shrink-0 text-[10px] text-ink-faint">{hostOf(s.url)}</span>
-                </button>
-              </li>
-            ))}
+                </>
+              )
+              if (problem) {
+                return (
+                  <li key={'s:' + s.url} className="flex min-w-0 items-center" data-delivery-unopenable="1">
+                    <span
+                      className="flex min-w-0 flex-1 items-center gap-1.5 text-[11.5px] leading-5 text-ink-faint"
+                      title={`${s.url} · ${problem}`}
+                    >
+                      {body}
+                    </span>
+                  </li>
+                )
+              }
+              return (
+                <li key={'s:' + s.url} className="flex min-w-0 items-center">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (side) {
+                        side.openDelivery({ type: 'web', url: s.url, title: s.title })
+                        return
+                      }
+                      openWebLink(s.url)
+                    }}
+                    title={s.url}
+                    className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-[11.5px] leading-5 text-ink-soft transition hover:text-ink"
+                  >
+                    {body}
+                  </button>
+                </li>
+              )
+            })}
           </ul>
         </section>
       )}

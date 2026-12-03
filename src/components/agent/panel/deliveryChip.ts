@@ -10,7 +10,9 @@ import type { LearnStore } from '../../../learn/types'
 import type { NodeRecord } from '../../../learn/v4/types'
 import { nodePathOf } from '../../../learn/paths'
 import { getNodeOfKind, getParent } from '../../../learn/v4/selectors'
+import { chipResolveProblem, wsChipUserRel } from '../../../learn/chipRef'
 import { liveLearnStore } from '../../../learn/store/live'
+import { userAbsPath } from '../../../lib/storage'
 
 const DOC_KIND_SUFFIX = /\/(教学|讲义|笔记|大纲|试卷|考试|试卷记录|作答记录)$/
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -139,4 +141,45 @@ export function deliveryChipOf(file: DeliveryFile, fallbackGoalId?: string): Chi
 
   const cleanDocPath = p.replace(/\.md$/i, '').replace(DOC_KIND_SUFFIX, '').trim()
   return { type: 'doc', path: cleanDocPath, goalId }
+}
+
+/**
+ * 一条交付**能不能点开**的判定结果。
+ *
+ * 组件不再「先画成按钮、点不动再说」：渲染前先定位一次，定位不到／目标已删的
+ * 直接降级成裸文本（见 DeliveryBlock）。这里同时给出磁盘落点（local / ws），
+ * 让组件再补一道**存在性复核**——节点索引还在、磁盘文件已被删的情况只有那一道能发现。
+ */
+export interface DeliveryTarget {
+  payload: ChipPayload | null
+  /** 打不开的原因；null 表示可点 */
+  problem: string | null
+  /** 磁盘落点（local / ws 才有）：组件拿它做一次 files.stat */
+  absPath: string | null
+}
+
+/**
+ * 交付行 → 可交互性判定。
+ *
+ * `problem` 与 `chipResolveProblem`（chip.build / chip.check 用的同一份规则）同源：
+ * 那里说能定位，点击时的 opener 就能开。定位不到就返回一句人话给 tooltip，
+ * 组件据此把按钮换成纯文本——不再出现「点一下毫无反应」的交付行。
+ */
+export function deliveryTargetOf(file: DeliveryFile, fallbackGoalId?: string): DeliveryTarget {
+  const payload = deliveryChipOf(file, fallbackGoalId)
+  if (!payload) return { payload: null, problem: '这条交付定位不到（路径为空，或宿主节点已删）', absPath: null }
+
+  const store = liveLearnStore()
+  const problem = store ? chipResolveProblem(store, payload) : null
+
+  // 磁盘落点：本地文件直接用绝对路径；工作区文件先换算成「相对当前用户」再拼绝对路径
+  let absPath: string | null = null
+  if (payload.type === 'local') {
+    absPath = payload.path ?? null
+  } else if (payload.type === 'ws' && payload.path && !payload.dir && store) {
+    const rel = wsChipUserRel(store, payload.path, payload.goalId || fallbackGoalId)
+    absPath = rel ? userAbsPath(rel) : null
+  }
+
+  return { payload, problem, absPath }
 }

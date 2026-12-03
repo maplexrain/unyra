@@ -300,14 +300,14 @@ task.submit 默认要求全部 todo 完成；\`force:true\` 可强制提交。`,
     '交付登记',
     '把这一轮的文件变动与参考引证登记到消息底部（一行一条，溢出省略）。role 专用；work 的交付随 host.send 一起回传。',
     `只在**确实交付了东西**时调：写完或改完文档、讲义、大纲、试卷、工作区文件之后登记一次。
-**文档类任务必须同时登记 \`files\` + \`sources\`**：文件逐条进 \`files\`，交付内容里实际引用的来源逐条进 \`sources\`（title + http(s) URL）；只登文件、不登来源视为未交付。
+交付账是 \`files\` + \`sources\` 两份清单：文件逐条进 \`files\`，正文里**真正引用过**的外部来源逐条进 \`sources\`（title + http(s) URL）；**没有外部来源就传 \`sources: []\`**——纯本地创作只登文件不算缺来源，反过来也不许编 URL（沙箱会拒）。
 没有交付物就不要调——空记录不显示，乱登记只会给用户添噪音。
 role 账按当前一轮；多次登记会合并去重（路径 / URL 各自唯一）。work 不调本 API，它在 \`host.send({ delivery })\` 里一并交回。
 这是给**界面**看的账，不是给 \`text\` 复述用的：\`text\` 里不必再抄一遍文件清单与参考来源。`,
     [
       a('submit', 'delivery.submit({ files?, sources? })', '登记本轮交付',
-        'files: [{ path, action?: created|updated|deleted, note? }]；sources: [{ title, url }]（只收 http/https）。**文档类任务两个字段都必须有**：files 逐条登记文件，sources 按交付内容里实际引用逐条登记，只登文件视为未交付。**path 要写数据树里的节点路径原样**（如「微积分/极限」，不要自己拼 /教学、/讲义 之类后缀），或工作区文件的相对路径（带扩展名）——界面点它时按这两种形态分别打开文档与文件。返回 { ok, files, sources, error? }；role 账按当前一轮。',
-        `await api.delivery.submit({ files: [{ path: '微积分/极限', action: 'updated', note: '补了夹逼定理一节' }], sources: [{ title: '同济高等数学第七版', url: 'https://example.com/book' }] })`, { trap: '没有交付物就不要调；path 写数据树节点路径原样（如「微积分/极限」）或带扩展名的工作区相对路径' }),
+        'files: [{ path, action?: created|updated|deleted, note? }]；sources: [{ title, url }]（只收 http/https，可为 []）。**path 只认四种写法**：① 节点文档：数据树标题路径原样（如「微积分/极限」，不要自己拼 /教学、/讲义 之类后缀），并把回执里的 uuid 放进 nodeId；② 超级文档：回执里的 uuid（带 nodeId）；试卷 / 考试记录按导出路径原样登记（结尾为 /试卷 /考试 /试卷记录 /作答记录 之一）；③ 工作区文件：`workspace/文件.ext`（目标根工作区）或 `节点标题路径/文件.ext`（该节点工作区），必须带扩展名；④ 外部文件：完整绝对路径（如 `C:/Users/…/报告.pdf`）。界面按写法分别打开文档 / 文件 / 试卷；**路径写错或目标已删 / 磁盘文件不在时，界面会把这一行降级成不可点的纯文本**。返回 { ok, files, sources, error? }；role 账按当前一轮。',
+        `await api.delivery.submit({ files: [{ path: '微积分/极限', action: 'updated', note: '补了夹逼定理一节' }], sources: [{ title: '同济高等数学第七版', url: 'https://example.com/book' }] })`, { trap: '没有交付物就不要调；path 不要猜：节点写标题路径、工作区文件带扩展名、外部文件写绝对路径；定位不到会退化成纯文本' }),
     ],
   ),
   g(
@@ -576,7 +576,7 @@ chat.send 成功会回 \`{ ok:true, channel, id, to?, mention? }\`；看到 ok:t
 交付物与正文一体：有文件 / 来源就放在同一次 \`host.send\` 的 \`delivery\` 里，host 会把账挂到消息上，并在正文末尾追加「【交付清单】」告诉 role 这条消息可以用 \`deliveryFrom\` 转发。不要再单独登记交付。
 一轮结束前没调用 host.send 时，宿主会把最后一段正文自动回传并标记 auto，便于 role 兜底。`,
     [
-      a('send', 'host.send({ text, delivery?, messageId?, extra? })', '把交付发回所属 role（可带交付账）', 'text 是给 role 看的结论正文；delivery 固定为 { files?: [{ path, action?: created|updated|deleted, note?, nodeId?, goalId? }], sources?: [{ title, url }] }，与正文一并回传，work 会话内多次调用会按 path / URL 累计去重。节点类交付的 path 写数据树标题路径（从目标根逐级 / 连接，不要拼 /教学、/讲义），并把 node.create/update 返回的 uuid 放进 nodeId；文件类 path 写当前工作区相对路径且带扩展名。sources 每项必须有 title 与 http(s) URL。messageId 可引用 role 发来的任务消息；extra={title?,text,format?} 放原始数据 / 长日志。接收方固定为创建这个 work 的 role。', `await api.host.send({ text: "调研完成：结论写在 docs/brief.md。", delivery: { files: [{ path: "docs/brief.md", action: "created" }], sources: [{ title: "官方文档", url: "https://example.com/spec" }] }, extra: { title: "原始来源", text: rawNotes } })`, { trap: 'delivery 只允许 files / sources 对象数组，不要写成字符串或 Markdown；节点类必须带 nodeId，path 不要自拼类型后缀；没有交付物不要传空账' }),
+      a('send', 'host.send({ text, delivery?, messageId?, extra? })', '把交付发回所属 role（可带交付账）', 'text 是给 role 看的结论正文；delivery 固定为 { files?: [{ path, action?: created|updated|deleted, note?, nodeId?, goalId? }], sources?: [{ title, url }] }，与正文一并回传，work 会话内多次调用会按 path / URL 累计去重。path 只认四种写法：节点文档写数据树标题路径（从目标根逐级 / 连接，不要拼 /教学、/讲义），并把 node.create/update 返回的 uuid 放进 nodeId；超级文档写回执 uuid（带 nodeId），试卷 / 考试记录按导出路径原样登记（结尾为 /试卷 /考试 /试卷记录 /作答记录 之一）；工作区文件写 `workspace/文件.ext`（目标根工作区）或 `节点标题路径/文件.ext`（该节点工作区），必须带扩展名；外部文件写完整绝对路径。sources 每项必须有 title 与 http(s) URL（没有外部来源就传 []，不许编）。路径定位不到时界面会把该行降级成不可点的纯文本。messageId 可引用 role 发来的任务消息；extra={title?,text,format?} 放原始数据 / 长日志。接收方固定为创建这个 work 的 role。', `await api.host.send({ text: "调研完成：结论写在 workspace/brief.md。", delivery: { files: [{ path: "workspace/brief.md", action: "created" }], sources: [{ title: "官方文档", url: "https://example.com/spec" }] }, extra: { title: "原始来源", text: rawNotes } })`, { trap: 'delivery 只允许 files / sources 对象数组，不要写成字符串或 Markdown；节点类必须带 nodeId，path 不要自拼类型后缀；没有外部来源传 sources: []，别编 URL；定位不到的 path 会退化为纯文本' }),
     ],
   ),
 
