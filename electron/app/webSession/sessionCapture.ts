@@ -1,10 +1,10 @@
 /**
  * 后台网页抓图（web:capture）：给「没有显示在屏幕上」的 guest 截图。
  *
- * 问题：智能体浏览器（src/learn/web/agentBrowser）的会话常驻全局 host，
- * 没被「网页」页展示时元素是 `visibility:hidden` 且被移到屏幕外——Chromium
- * 对这种页面不产帧，渲染层的 `webview.capturePage()` 只会回一张空图，
- * 于是 `api.browser.screenshot` 在后台会话上等于失效。
+ * 问题：agent 浏览器页签与普通网页页签同住文档区；副栏收起 / 顶栏形态下整层
+ * 用 `visibility:hidden` 藏着。Chromium 对这种页面不产帧，渲染层的
+ * `webview.capturePage()` 只会回一张空图，于是 `api.browser.screenshot` 在
+ * 非可视页签上等于失效。
  *
  * 做法：主进程走 CDP 的 `Page.captureScreenshot`（fromSurface:true，会强制
  * 渲染一帧，不依赖元素在不在可视区），整视口抓回来之后按矩形自己裁——
@@ -111,7 +111,7 @@ export function registerCaptureIpc(): void {
 
     return {
       ok: false,
-      error: '这张网页抓不到画面：页面没有渲染帧（在后台的会话请稍后重试，或先把「网页」页打开看它一眼）',
+      error: '这张网页抓不到画面：页面没有渲染帧（页签还没出帧，请稍后重试，或切到智能体页把副栏打开看它一眼）',
     }
   })
 }

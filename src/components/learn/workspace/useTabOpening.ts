@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react'
-import type { DocView, LearnStore, TabRef, WebTabMeta } from '../../../learn/types'
+import type { DocView, LearnStore, LearnTab, TabRef, WebTabMeta } from '../../../learn/types'
 import {
   PUBLIC_OWNER,
   activateIn,
@@ -7,6 +7,7 @@ import {
   claimTab,
   ensureGoalAgentTeamTab,
   findTab,
+  focusedGroup,
   focusedTab,
   groupIdOfTab,
   goalToFollow,
@@ -29,8 +30,15 @@ import { tabKey, tabNodeId, newWebKey, newBlankKey, makeTab } from '../../../lea
 import { nodeById, touchNode, ensureConversation, resolveDisplayedConversation } from '../../../learn/v4/view'
 import { upsertAgentTab, withAgentTabs, removeAgentTabsOfGoals } from '../../../learn/agentTabs'
 import { normalizeWebInput } from '../../../learn/webUrl'
+import { isSafeAgentBrowserScope } from '../../../../shared/agentWebScope'
 import { webviewOf } from '../../../learn/web/webviewRegistry'
-import { agentBrowserRuntime } from '../../../learn/web/agentBrowser'
+import {
+  agentWebGuestOf,
+  isAgentWebTabOf,
+  locateAgentWebGuest,
+  noteAgentWebTab,
+} from '../../../learn/web/agentWebTabs'
+export { waitForAgentWebTabReady } from '../../../learn/web/agentWebTabs'
 import { subscribeOpenGroupChat } from '../../../learn/groupChatAttention'
 import { buildJumpToElementScript } from '../../../learn/web/guestJump'
 import { isElectron, isWeb, native } from '../../../lib/native'
@@ -40,7 +48,7 @@ import { emptyNote, noteEntityOf } from './panes'
 import { getNodesByKind } from '../../../learn/v4/selectors'
 import { goalConvByGoal, goalFocusByGoal } from './goalFocus'
 import { setVimPageOpener } from '../../../lib/vimPage'
-import { getAgentPane, openAgentPane } from './agentPane'
+import { getAgentPane, openAgentPane, setAgentPaneTab } from './agentPane'
 import { paneOpenTarget } from './paneOpenGuard'
 
 /** 打开与跳转需要的宿主能力（晚绑定把手由宿主先声明、这里回填，见各自说明） */
@@ -67,6 +75,18 @@ function ownerOfTabId(s: LearnStore, tabId: string, owners: TabOwners): string {
   for (const [owner, ids] of Object.entries(owners)) if (ids.includes(tabId)) return owner
   const tab = findTab(s.docArea, tabId)
   return tab ? refOwner(tab.ref, (nodeId) => nodeById(s, nodeId)?.goalId ?? null) : PUBLIC_OWNER
+}
+
+/**
+ * 焦点格此刻是不是停在智能体页，返回那一枚聊天页签。
+ *
+ * browser.* 打开页签时只看这条：在聊天页 → 把 tab 栏切到副栏形态并把这枚页签放进去；
+ * 不在聊天页 → 静默落到页签栏，不改激活、不打断阅读。
+ */
+function agentPageTabOf(s: LearnStore): LearnTab | null {
+  const g = focusedGroup(s.docArea)
+  const tab = g?.tabs.find((t) => t.id === g.active) ?? null
+  return tab?.ref.kind === 'agentTeam' ? tab : null
 }
 
 /**
@@ -757,6 +777,70 @@ export function useTabOpening({
     [getLatest, set],
   )
 
+  /**
+   * 打开一枚**归某只 agent 所有**的浏览器页签。
+   *
+   * 与 openWebTab 是同一套页签实体（同一个 TabRef / WebTabLayer / TabBar），区别只有：
+   * - ref 带 `owner:'agent' + agentId`，webview 落 `persist:agent-{agentId}`（见 WebPage）；
+   * - 同一 agent、同一 URL 复用同一枚，不重复开；
+   * - 落点：当前焦点格停在智能体页 → 先把 tab 栏切到副栏形态（openAgentPane），
+   *   右列正文就是这枚网页；不在智能体页 → **静默**落进页签栏，不动激活、不抢焦点，
+   *   用户还在读文档就继续读。
+   *
+   * 归属用 PUBLIC_OWNER：浏览器作用域按 agent 分，不该再被“目标”过滤掉——否则换个
+   * 目标这枚页签就从栏上消失，browser.* 也拿不到常驻的 guest。
+   */
+  const openAgentWebTab = useCallback(
+    (agentId: string, url: string): { tabId: string; revealed: boolean } => {
+      if (!isSafeAgentBrowserScope(agentId)) {
+        throw new Error('智能体作用域 id 不合法，不能开浏览器页签：' + agentId)
+      }
+      const targetUrl = normalizeWebInput(url)
+      if (!targetUrl) throw new Error('要给出网址：api.browser.open("https://…")')
+      const s = getLatest()
+      const onAgentPage = Boolean(agentPageTabOf(s))
+
+      // 同一作用域 + 同一网址只开一枚；已开着就复用（智能体页里顺手放回副栏）
+      for (const g of s.docArea.groups) {
+        const existing = g.tabs.find(
+          (t) => isAgentWebTabOf(t.ref, agentId) && normalizeWebInput(t.ref.url) === targetUrl,
+        )
+        if (existing) {
+          noteAgentWebTab(agentId, existing.id)
+          if (onAgentPage && g.id === s.docArea.focus) {
+            setAgentPaneTab(existing.id)
+            openAgentPane(existing.id)
+          }
+          return { tabId: existing.id, revealed: onAgentPage && g.id === s.docArea.focus }
+        }
+      }
+
+      const ref: TabRef = { kind: 'web', url: targetUrl, key: newWebKey(), owner: 'agent', agentId }
+      const tabId = tabKey(ref)
+      const silent = openInGroup(
+        s.docArea,
+        s.docArea.focus,
+        ref,
+        Date.now(),
+        undefined,
+        (id) => nodeById(s, id)?.goalId ?? null,
+        false,
+        false,
+      )
+      const withOwned = withOwners(silent, claimTab(silent.tabOwners, PUBLIC_OWNER, tabId))
+      set({ ...s, docArea: withOwned })
+      noteAgentWebTab(agentId, tabId)
+
+      // 副栏依附在聊天页：先把右列打开放这枚页签；非聊天页绝不碰布局
+      if (onAgentPage) {
+        setAgentPaneTab(tabId)
+        openAgentPane(tabId)
+      }
+      return { tabId, revealed: onAgentPage }
+    },
+    [getLatest, set],
+  )
+
   /** 打开空白页签 */
   const openBlankTab = useCallback((): string => {
     const s = getLatest()
@@ -787,10 +871,15 @@ export function useTabOpening({
     if (!isElectron()) return
     const browser = native().browser
     const offTab = browser.onOpenTab((url, wcId) => {
-      // 智能体浏览器里的 target=_blank：接回自己的 session 池，绝不落成文档页签
-      const owner = wcId !== undefined ? agentBrowserRuntime.ownerForGuest(wcId) : null
-      if (owner) {
-        void agentBrowserRuntime.open(owner, url).catch(() => {})
+      // 智能体浏览器里的 target=_blank：接回同一 agent 的浏览器页签（不落成用户页签）
+      const guest = (wcId !== undefined ? agentWebGuestOf(wcId) : null) ?? locateAgentWebGuest(getLatest(), wcId)
+      if (guest) {
+        // target=_blank 可能带不可归一地址；失败就丢掉，绝不落成用户页签
+        try {
+          openAgentWebTab(guest.agentId, url)
+        } catch (err) {
+          console.warn('[agent-web] 未能接住新页签', err)
+        }
         return
       }
       openWebTab(url)
@@ -810,7 +899,7 @@ export function useTabOpening({
       offTab()
       offKey()
     }
-  }, [openWebTab])
+  }, [openWebTab, openAgentWebTab, getLatest])
 
   /**
    * 文档区全部关闭时的反向联动：目标已经没有活动文档，就移除目标级导师页签。
@@ -832,6 +921,7 @@ export function useTabOpening({
     patchWebMeta,
     pendingJumpsRef,
     openWebTab,
+    openAgentWebTab,
     openBlankTab,
     commitWebUrl,
     closeAgentTabsForGoals,

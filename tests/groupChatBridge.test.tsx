@@ -275,7 +275,7 @@ describe('useGroupChatBridge', () => {
   })
 
 
-  it('用户发言：没有 @ 时交给群消息调度 agent，按结构化结果投递，不再默认助理龟', async () => {
+  it('用户发言：没有 @ 时先静默询问；交给 AI 后才按调度结果投递，不默认助理龟', async () => {
     let current = { conversations: [] } as unknown as LearnStore
     const set = (next: LearnStore): void => {
       current = next
@@ -317,7 +317,14 @@ describe('useGroupChatBridge', () => {
     act(() => {
       expect(bridge!.send('帮我把这周的安排列一下', [])).toBe(true)
     })
+    // 先问「派给谁」：消息已进群，但还没投给任何 role
+    expect(bridge!.dispatchAsk?.agents.map((a) => a.id)).toEqual(['tutor', 'dispatcher'])
+    expect(started).toHaveLength(0)
+    act(() => {
+      bridge!.letDispatchAuto()
+    })
     await vi.waitFor(() => expect(started).toHaveLength(1))
+    expect(bridge!.dispatchAsk).toBeNull()
     expect(seenText).toBe('帮我把这周的安排列一下')
     expect(started[0]!.role).toBe('tutor')
     expect(started[0]!.text).toBe('帮我把这周的安排列一下')
@@ -373,6 +380,9 @@ describe('useGroupChatBridge', () => {
     act(() => {
       expect(bridge!.send('帮我把这周的安排列一下', [])).toBe(true)
     })
+    act(() => {
+      bridge!.letDispatchAuto()
+    })
     await vi.waitFor(() => expect(bridge!.triageFallback).not.toBeNull())
     // 首次 + 三次重试
     expect(attempts).toBe(4)
@@ -390,5 +400,197 @@ describe('useGroupChatBridge', () => {
       root.unmount()
     })
     host.remove()
+  })
+
+  /** 渲染一个桥探针：返回句柄与卸载函数 */
+  function mountBridge(options: {
+    goalId: string
+    agents: Array<{ id: 'tutor' | 'dispatcher' | 'designer'; name: string; duty?: string }>
+    store: () => LearnStore
+    set: (s: LearnStore) => void
+    dispatchWaitMs?: number
+  }): { get: () => GroupChatBridge; unmount: () => void } {
+    let bridge: GroupChatBridge | null = null
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    act(() => {
+      root.render(
+        createElement(function Probe() {
+          bridge = useGroupChatBridge({
+            goalId: options.goalId,
+            agents: options.agents,
+            getLatest: options.store,
+            set: options.set,
+            ...(options.dispatchWaitMs !== undefined ? { dispatchWaitMs: options.dispatchWaitMs } : {}),
+          })
+          return null
+        }),
+      )
+    })
+    return {
+      get: () => bridge!,
+      unmount: () => {
+        act(() => {
+          root.unmount()
+        })
+        host.remove()
+      },
+    }
+  }
+
+  it('静默询问期间用户选人：立刻投给他，不再走调度', () => {
+    let current = { conversations: [] } as unknown as LearnStore
+    const started: RoleTurnRequest[] = []
+    setRoleWorkDispatcher(() => ({
+      isConversationRunning: () => false,
+      resolveRoleConversation: () => null,
+      startRoleTurn: (req) => started.push(req),
+      appendChannel: () => {},
+    }))
+    let triageCalls = 0
+    setGroupTriageRunner(async () => {
+      triageCalls += 1
+      return { agentId: 'tutor', reason: 'x', confidence: 1 }
+    })
+
+    const probe = mountBridge({
+      goalId: 'g-bridge-pick',
+      agents: [
+        { id: 'tutor', name: '导师龟' },
+        { id: 'dispatcher', name: '助理龟' },
+        { id: 'designer', name: '设计龟' },
+      ],
+      store: () => current,
+      set: (next) => {
+        current = next
+      },
+    })
+
+    act(() => {
+      expect(probe.get().send('这周的安排谁来排一下', [])).toBe(true)
+    })
+    expect(probe.get().dispatchAsk?.message.text).toBe('这周的安排谁来排一下')
+    expect(started).toHaveLength(0)
+
+    act(() => {
+      probe.get().assignDispatch('designer')
+    })
+    expect(probe.get().dispatchAsk).toBeNull()
+    expect(started).toHaveLength(1)
+    expect(started[0]!.role).toBe('designer')
+    expect(started[0]!.stamp.mention).toBe(true)
+    // 用户已经点名，调度 agent 一次都不该被叫起来
+    expect(triageCalls).toBe(0)
+    probe.unmount()
+  })
+
+  it('静默询问超时：没人选就交给调度 agent 自动派发', async () => {
+    let current = { conversations: [] } as unknown as LearnStore
+    const started: RoleTurnRequest[] = []
+    setRoleWorkDispatcher(() => ({
+      isConversationRunning: () => false,
+      resolveRoleConversation: () => null,
+      startRoleTurn: (req) => started.push(req),
+      appendChannel: () => {},
+    }))
+    setGroupTriageRunner(async () => ({ agentId: 'dispatcher', reason: '派活', confidence: 0.8 }))
+
+    const probe = mountBridge({
+      goalId: 'g-bridge-timeout',
+      agents: [
+        { id: 'tutor', name: '导师龟' },
+        { id: 'dispatcher', name: '助理龟' },
+      ],
+      store: () => current,
+      set: (next) => {
+        current = next
+      },
+      // 缩短等待窗口，不真等 3 秒
+      dispatchWaitMs: 30,
+    })
+
+    act(() => {
+      expect(probe.get().send('帮我安排一下这周', [])).toBe(true)
+    })
+    expect(probe.get().dispatchAsk).not.toBeNull()
+    expect(started).toHaveLength(0)
+
+    await vi.waitFor(() => expect(started).toHaveLength(1), { timeout: 2000 })
+    expect(probe.get().dispatchAsk).toBeNull()
+    expect(started[0]!.role).toBe('dispatcher')
+    probe.unmount()
+  })
+
+  it('群里只有一位可调度成员时不问，直接投给他', () => {
+    let current = { conversations: [] } as unknown as LearnStore
+    const started: RoleTurnRequest[] = []
+    setRoleWorkDispatcher(() => ({
+      isConversationRunning: () => false,
+      resolveRoleConversation: () => null,
+      startRoleTurn: (req) => started.push(req),
+      appendChannel: () => {},
+    }))
+    let triageCalls = 0
+    setGroupTriageRunner(async () => {
+      triageCalls += 1
+      return { agentId: 'tutor', reason: 'x', confidence: 1 }
+    })
+
+    const probe = mountBridge({
+      goalId: 'g-bridge-solo',
+      agents: [{ id: 'tutor', name: '导师龟' }],
+      store: () => current,
+      set: (next) => {
+        current = next
+      },
+    })
+    act(() => {
+      expect(probe.get().send('只有你在，帮我看看', [])).toBe(true)
+    })
+    expect(probe.get().dispatchAsk).toBeNull()
+    expect(started).toHaveLength(1)
+    expect(started[0]!.role).toBe('tutor')
+    expect(triageCalls).toBe(0)
+    probe.unmount()
+  })
+
+  it('连发两条无 @ 消息：询问换成新的，上一条立刻交给调度', async () => {
+    let current = { conversations: [] } as unknown as LearnStore
+    const started: RoleTurnRequest[] = []
+    setRoleWorkDispatcher(() => ({
+      isConversationRunning: () => false,
+      resolveRoleConversation: () => null,
+      startRoleTurn: (req) => started.push(req),
+      appendChannel: () => {},
+    }))
+    const triaged: string[] = []
+    setGroupTriageRunner(async (input) => {
+      triaged.push(input.text)
+      return { agentId: 'tutor', reason: 'x', confidence: 1 }
+    })
+
+    const probe = mountBridge({
+      goalId: 'g-bridge-twice',
+      agents: [
+        { id: 'tutor', name: '导师龟' },
+        { id: 'dispatcher', name: '助理龟' },
+      ],
+      store: () => current,
+      set: (next) => {
+        current = next
+      },
+    })
+    act(() => {
+      probe.get().send('第一句：列一下安排', [])
+    })
+    act(() => {
+      probe.get().send('第二句：再看看资料', [])
+    })
+    // 询问条只留最新一条，不会两条叠着
+    expect(probe.get().dispatchAsk?.message.text).toBe('第二句：再看看资料')
+    await vi.waitFor(() => expect(triaged).toContain('第一句：列一下安排'))
+    expect(triaged).toHaveLength(1)
+    probe.unmount()
   })
 })

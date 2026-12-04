@@ -30,6 +30,12 @@ export interface ChatOpsDeps {
   messageOf: (messageId: string) => ConversationMessage | null
   /** 按消息 id 取交付账：先找 role 会话消息，再找通道流水（Work 交付） */
   deliveryOf?: (messageId: string) => ChannelMessage['delivery'] | undefined
+  /**
+   * 本轮已经登记的交付账。用户 / 群聊通道发送时自动挂到这条消息上：
+   * role 的收口消息落库时会带 delivery，聊天层如果只靠 `deliveryFrom` 手动转发，
+   * 就会出现「思维里有交付、气泡上没有」。deliveryFrom 仍优先。
+   */
+  turnDelivery?: () => ChannelMessage['delivery'] | undefined
   /** 附件解析（可异步：外链要先下载）；失败时返回 error，整笔拒绝 */
   resolveAttachments: (
     items: NonNullable<ChatSendInput['attachments']>,
@@ -132,6 +138,14 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
       if (deliveryFrom && !forwardedDelivery) {
         return { ok: false, error: '找不到消息「' + deliveryFrom + '」上的交付账；先核对来源消息 id' }
       }
+      /*
+       * 用户 / 群聊的对外气泡自动带上本轮交付账：思维层落库时会挂 delivery，
+       * 聊天层如果只在模型显式写 deliveryFrom 时才挂，就会出现同一轮「思维有、气泡没有」。
+       * 显式转发仍优先（它可能指向 work 的整份快照，而不是本轮增量）。
+       */
+      const outgoingDelivery =
+        forwardedDelivery ??
+        (channel === 'user' || channel === 'group' ? deps.turnDelivery?.() : undefined)
       // 用户通道的引用由界面引用条单独显示，不再把整段引文重复拼进气泡正文；
       // agent / group / work 的内部接收方仍需要正文里的引用上下文。
       const body =
@@ -162,7 +176,7 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
           ...(attachments && (attachments.images || attachments.files) ? { attachments } : {}),
           ...(input.extra ? { extra: input.extra } : {}),
           ...(messageId ? { quoteMessageId: messageId } : {}),
-          ...(forwardedDelivery ? { delivery: forwardedDelivery } : {}),
+          ...(outgoingDelivery ? { delivery: outgoingDelivery } : {}),
         })
         deps.appendChannel(deps.conversationId, envelope)
         return { ok: true, channel, id: envelope.id }
@@ -190,7 +204,7 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
           ...(messageId ? { messageId } : {}),
           ...(attachments ? { attachments } : {}),
           ...(input.extra ? { extra: input.extra } : {}),
-          ...(forwardedDelivery ? { delivery: forwardedDelivery } : {}),
+          ...(outgoingDelivery ? { delivery: outgoingDelivery } : {}),
           ...(silent ? { silent: true } : {}),
         })
         return result
@@ -216,7 +230,7 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
           ...(attachments && (attachments.images || attachments.files) ? { attachments } : {}),
           ...(input.extra ? { extra: input.extra } : {}),
           ...(messageId ? { quoteMessageId: messageId } : {}),
-          ...(forwardedDelivery ? { delivery: forwardedDelivery } : {}),
+          ...(outgoingDelivery ? { delivery: outgoingDelivery } : {}),
           ...(replyMode === 'internal_assist' ? { replyMode } : {}),
         }),
       )
@@ -244,7 +258,7 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
             to: targetPeer,
             ts: envelope.ts,
             envelopeId: envelope.id,
-            ...(forwardedDelivery ? { delivery: forwardedDelivery } : {}),
+            ...(outgoingDelivery ? { delivery: outgoingDelivery } : {}),
             ...(replyMode === 'internal_assist' ? { replyMode } : {}),
           },
           envelopeId: envelope.id,

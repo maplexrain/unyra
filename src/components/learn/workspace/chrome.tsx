@@ -142,7 +142,7 @@ export function Topbar({
                   : 'text-ink-soft hover:bg-line/60 hover:text-ink')
               }
             >
-              <Menu size={15} />
+              <span className="text-sky-500 dark:text-sky-400"><Menu size={15} /></span>
               <span className="text-[11px]">资源管理</span>
             </button>
           )}
@@ -160,7 +160,7 @@ export function Topbar({
                   : 'text-ink-soft hover:bg-line/60 hover:text-ink')
               }
             >
-              <Network size={14} />
+              <span className="text-violet-500 dark:text-violet-400"><Network size={14} /></span>
               <span className="text-[11px]">拓扑图</span>
             </button>
           )}

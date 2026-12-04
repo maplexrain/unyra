@@ -11,12 +11,10 @@ import {
 } from '../src/learn/roleWork/groupTriage'
 
 const agents = [
-  { id: 'tutor' as const, name: '导师龟', duty: '主讲与协调' },
+  { id: 'tutor' as const, name: '导师龟', duty: '主讲与协调、联网调研与函数图修复' },
   { id: 'dispatcher' as const, name: '助理龟', duty: '接需求、派活、盯进度' },
   { id: 'examiner' as const, name: '做题龟', duty: '试卷命题与判分讲解' },
   { id: 'designer' as const, name: '设计龟', duty: '互动课堂与超级实验室' },
-  { id: 'researcher' as const, name: '调研龟', duty: '联网调研与浏览器实操' },
-  { id: 'fixer' as const, name: '修复龟', duty: '函数图像修复' },
 ]
 
 const message = (i: number, text = `消息 ${i}`): ChannelMessage => ({
@@ -35,9 +33,9 @@ describe('群消息调度 agent', () => {
     const recent = Array.from({ length: 14 }, (_, i) => message(i))
     const prompt = buildGroupTriagePrompt({ text: '帮我看看这道题', agents, recent })
     expect(prompt.system).toContain('你是群消息调度 agent')
-    expect(prompt.system).toContain('导师龟（id: tutor）：主讲与协调')
+    expect(prompt.system).toContain('导师龟（id: tutor）：主讲与协调、联网调研与函数图修复')
     expect(prompt.system).toContain('助理龟（id: dispatcher）')
-    expect(prompt.system).toContain('修复龟（id: fixer）')
+    expect(prompt.system).toContain('设计龟（id: designer）')
     // 只保留最近 10 条：前 4 条必须被截掉，最后一条必须在
     expect(prompt.system).not.toContain('消息 3')
     expect(prompt.system).toContain('消息 13')
@@ -75,10 +73,17 @@ describe('群消息调度 agent', () => {
   })
 
   it('测试替换分类器后，triageGroupMessage 原样返回结构化数据', async () => {
-    setGroupTriageRunner(async () => ({ agentId: 'researcher', reason: '需要联网查资料', confidence: 0.9 }))
+    setGroupTriageRunner(async () => ({ agentId: 'tutor', reason: '需要联网查资料', confidence: 0.9 }))
     const result = await triageGroupMessage({ text: '帮我查一下', agents, recent: [] })
-    expect(result).toEqual({ agentId: 'researcher', reason: '需要联网查资料', confidence: 0.9 })
+    expect(result).toEqual({ agentId: 'tutor', reason: '需要联网查资料', confidence: 0.9 })
     setGroupTriageRunner(null)
+  })
+
+  it('分诊规则把调研与修复指向导师', () => {
+    const { system } = buildGroupTriagePrompt({ text: '查一下这个 API', agents, recent: [] })
+    expect(system).toContain('联网调研 / 浏览器操作 / 函数图修复 → tutor')
+    expect(system).not.toContain('→ researcher')
+    expect(system).not.toContain('→ fixer')
   })
 
   it('分类失败自动重试，第三次尝试成功即返回', async () => {

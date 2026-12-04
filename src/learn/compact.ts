@@ -224,14 +224,17 @@ const VOICE_ROLE_MARKERS: ReadonlyArray<readonly [RegExp, AgentVoice]> = [
   [/的命题官（examiner）：专精试卷命题/, 'examiner'],
   // 判卷官已并入命题官：老会话的固化提示词签名映射到承接者
   [/的判卷官（grader）：专精判分/, 'examiner'],
-  [/的资料员（researcher）：专精联网调研/, 'researcher'],
+  // 调研员 / 维修员 2026-12-04 并入导师：老会话的固化提示词签名映射到承接者
+  [/的资料员（researcher）：专精联网调研/, 'tutor'],
+  [/的调研角色（researcher）：专精联网调研/, 'tutor'],
+  [/的内容修复角色（fixer）：专精函数图像语法修复/, 'tutor'],
 ]
 
 function voiceFromId(id: string): AgentVoice | undefined {
   const seg = CV_VOICE_RE.exec(id)?.[1]
   if (!seg) return undefined
   if ((AGENT_VOICES as readonly string[]).includes(seg)) return seg as AgentVoice
-  return LEGACY_VOICE_ALIAS[seg]  // 已退役声部（grader）映射到承接者
+  return LEGACY_VOICE_ALIAS[seg]  // 已退役声部（grader / researcher / fixer）映射到承接者
 }
 
 /**

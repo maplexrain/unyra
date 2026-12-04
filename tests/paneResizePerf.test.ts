@@ -15,12 +15,30 @@ const motion = readFileSync('src/styles/motion.css', 'utf8')
 const css = readFileSync('src/styles/workspace.css', 'utf8')
 
 describe('副栏拖宽的性能约束', () => {
-  it('拖动只就地改 CSS 变量，最终宽度松手才提交给 store', () => {
-    expect(strip).toContain("box.style.setProperty('--moji-pane-left'")
+  it('拖动不碰继承变量，只往消费元素上写 inline 几何', () => {
+    // `--moji-pane-left` 是继承属性：每帧改它 = 整棵树重算样式（trace 实测 35ms/帧）
+    // 静态那两处 inline 仍读变量（非拖动态）；不许出现任何「每帧写变量」
+    expect(strip).not.toContain("setProperty('--moji-pane-left'")
+    expect(strip).toContain('paintPaneGeometry(')
     expect(strip).toMatch(/requestAnimationFrame\(paint\)/)
+  })
+
+  it('几何写入覆盖所有吃这个变量的元素，且带 important 压过样式表', () => {
+    const geom = readFileSync('src/components/learn/workspace/paneDragGeometry.ts', 'utf8')
+    for (const sel of ['data-doc-right', 'data-doc-right-flex', 'data-doc-pane-sweep', 'data-doc-float', 'data-doc-left']) {
+      expect(geom).toContain(`[${sel}]`)
+    }
+    expect(geom).toContain("'important'")
+    expect(geom).toContain('margin-left')
+  })
+
+  it('最终宽度松手才提交给 store，且提交排到空闲时', () => {
     // 全文件只有松手那一处调 setAgentPanePct（move 里一次都不许有）
     expect(strip.match(/setAgentPanePct\(/g)?.length).toBe(1)
     expect(strip).toMatch(/if \(livePct !== startPct\) setAgentPanePct\(livePct\)/)
+    expect(strip).toContain('window.requestIdleCallback(commit')
+    // 提交渲染出去、变量值追上来之后才把几何权还给变量，避免跳回旧宽度
+    expect(strip).toContain('handBackPaneGeometry(box, geom')
   })
 
   it('拖动期间关掉几何补间，并挂上「先别量」的门，拖完放开', () => {

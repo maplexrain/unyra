@@ -8,23 +8,25 @@
  */
 import { describe, expect, it } from 'vitest'
 import { buildTeacherSystem } from '../src/learn/ai/teacherSystem'
-import { buildDispatcherSystem, buildExaminerSystem, buildDesignerSystem, buildResearcherSystem, buildFixerSystem } from '../src/learn/ai/agentTeamSystem'
+import { buildDispatcherSystem, buildExaminerSystem, buildDesignerSystem } from '../src/learn/ai/agentTeamSystem'
 import { buildWorkSystem } from '../src/learn/ai/workSystem'
 import { SHARED_AGENT_PREFIX } from '../src/learn/ai/agentSharedPrefix'
 import { AGENT_API_PLANES, FIXED_API_PLANE, type AgentProfileId, type AgentVoice } from '../src/agent/agentProfile'
 
-const build = (v: AgentVoice): string =>
-  v === 'tutor'
-    ? buildTeacherSystem()
-    : v === 'dispatcher'
-      ? buildDispatcherSystem()
-      : v === 'examiner'
-        ? buildExaminerSystem()
-        : v === 'designer'
-          ? buildDesignerSystem()
-          : v === 'researcher'
-            ? buildResearcherSystem()
-            : buildFixerSystem()
+const ROLE_SYSTEM: Record<Exclude<AgentVoice, 'nvwa'>, string> = {
+  tutor: buildTeacherSystem(),
+  dispatcher: buildDispatcherSystem(),
+  examiner: buildExaminerSystem(),
+  designer: buildDesignerSystem(),
+}
+/** 女娲龟暂不在名册露头，提示词不在本文件对账 */
+const build = (v: AgentVoice): string => {
+  if (v === 'nvwa') throw new Error('nvwa 的提示词不在 promptPlane 的对账面里')
+  return ROLE_SYSTEM[v]
+}
+
+/** 现役挂目标的 role（nvwa 暂不在名册露头，提示词不在本文件对账） */
+const ROSTER_VOICES: readonly AgentProfileId[] = ['tutor', 'dispatcher', 'examiner', 'designer']
 
 const ROLE_DOMAIN_GROUPS = [
   'node', 'schedule', 'userInfo', 'method', 'task', 'chip',
@@ -33,7 +35,7 @@ const ROLE_DOMAIN_GROUPS = [
 ]
 
 describe('role 层：只暴露沟通与调度面', () => {
-  for (const voice of ['tutor', 'dispatcher', 'examiner', 'designer', 'researcher', 'fixer'] as AgentVoice[]) {
+  for (const voice of ['tutor', 'dispatcher', 'examiner', 'designer'] as AgentVoice[]) {
     it(voice + ': 只有固定组与固定联网面，没有其他领域组', () => {
       const text = build(voice)
       const held = AGENT_API_PLANES[voice].groups
@@ -58,13 +60,13 @@ describe('role 层：只暴露沟通与调度面', () => {
     })
   }
 
-  it('researcher / fixer 的 role 也固定持有交付登记（不再只在 work 面）', () => {
-    expect(buildResearcherSystem()).toContain('`api.delivery`（交付登记）')
-    expect(buildFixerSystem()).toContain('`api.delivery`（交付登记）')
-    expect(buildResearcherSystem()).toContain('submit({ files?, sources? })')
-    expect(buildFixerSystem()).toContain('submit({ files?, sources? })')
-    expect(buildResearcherSystem()).toContain('交付登记纪律')
-    expect(buildFixerSystem()).toContain('交付登记纪律')
+  it('每位 role 都固定持有交付登记（不再只在 work 面）', () => {
+    for (const voice of ROSTER_VOICES) {
+      const text = build(voice)
+      expect(text, voice).toContain('`api.delivery`（交付登记）')
+      expect(text, voice).toContain('submit({ files?, sources? })')
+      expect(text, voice).toContain('交付登记纪律')
+    }
   })
 
   it('role 固定面是所有挂目标 role 的交集：node / memory / tmp / web / work / chat / agent / delivery / workflow + see / fetch / compact', () => {
@@ -74,7 +76,7 @@ describe('role 层：只暴露沟通与调度面', () => {
 })
 
 describe('work 层：领域能力、语法与规程都在这里', () => {
-  for (const role of ['tutor', 'dispatcher', 'examiner', 'designer', 'researcher', 'fixer'] as AgentProfileId[]) {
+  for (const role of ['tutor', 'dispatcher', 'examiner', 'designer'] as AgentProfileId[]) {
     it(role + ': work 提示词带本 role 的领域面', () => {
       const text = buildWorkSystem(role)
       expect(text).toContain('你是所属 Agent 的内部工作会话（work）')
@@ -86,7 +88,8 @@ describe('work 层：领域能力、语法与规程都在这里', () => {
       }
       if (role === 'examiner') expect(text).toContain('#### api.exam —')
       if (role === 'designer') expect(text).toContain('#### api.classroom —')
-      if (role === 'researcher') {
+      // 浏览器面随调研职能并入导师的 work
+      if (role === 'tutor') {
         expect(text).toContain('#### api.browser —')
         expect(text).toContain('`fetch(url')
       }
@@ -94,7 +97,7 @@ describe('work 层：领域能力、语法与规程都在这里', () => {
   }
 
   it('每个 work 都固定持有 web 与 fetch', () => {
-    for (const role of ['tutor', 'dispatcher', 'examiner', 'designer', 'researcher', 'fixer'] as AgentProfileId[]) {
+    for (const role of ['tutor', 'dispatcher', 'examiner', 'designer'] as AgentProfileId[]) {
       const text = buildWorkSystem(role)
       expect(text, role).toContain('#### api.web —')
       expect(text, role).toContain('api.web.search')
@@ -103,7 +106,7 @@ describe('work 层：领域能力、语法与规程都在这里', () => {
   })
 
   it('每个 work 都固定持有 see / ask / host；交付并入 host.send，不再有独立 delivery 组', () => {
-    for (const role of ['tutor', 'dispatcher', 'examiner', 'designer', 'researcher', 'fixer'] as AgentProfileId[]) {
+    for (const role of ['tutor', 'dispatcher', 'examiner', 'designer'] as AgentProfileId[]) {
       const text = buildWorkSystem(role)
       expect(text, role).not.toContain('#### api.delivery —')
       expect(text, role).toContain('#### api.host —')
@@ -115,7 +118,7 @@ describe('work 层：领域能力、语法与规程都在这里', () => {
   })
 
   it('每个 work 固定持有 task；工作流规程不再进系统提示词', () => {
-    for (const role of ['tutor', 'dispatcher', 'examiner', 'designer', 'researcher', 'fixer'] as AgentProfileId[]) {
+    for (const role of ['tutor', 'dispatcher', 'examiner', 'designer'] as AgentProfileId[]) {
       const text = buildWorkSystem(role)
       expect(text, role).toContain('#### api.task —')
       expect(text, role).toContain('task.submit')
@@ -134,7 +137,7 @@ describe('work 层：领域能力、语法与规程都在这里', () => {
       expect(text).toContain('Plot')
       expect(text).not.toContain('```plot')
     }
-    for (const role of ['dispatcher', 'researcher', 'fixer'] as AgentProfileId[]) {
+    for (const role of ['dispatcher', ] as AgentProfileId[]) {
       expect(buildWorkSystem(role)).not.toContain('### 2. 结构化组件')
     }
   })
@@ -143,7 +146,7 @@ describe('work 层：领域能力、语法与规程都在这里', () => {
 describe('装配顺序与缓存前缀', () => {
   it('共同前缀永远在最前（缓存命中优先），能力自述紧随其后，再是身份定位', () => {
     // 段边界是 `\n\n`：基座正文里也提到过 `<my_capabilities>`（指路用），不能拿裸 indexOf 判序
-    for (const voice of ['tutor', 'dispatcher', 'examiner', 'designer', 'researcher', 'fixer'] as AgentVoice[]) {
+    for (const voice of ['tutor', 'dispatcher', 'examiner', 'designer'] as AgentVoice[]) {
       const text = build(voice)
       // 缓存是前缀匹配：逐字节相同的共同前缀必须第一位，否则每个 role 各起一个新前缀
       expect(text.startsWith(SHARED_AGENT_PREFIX)).toBe(true)
@@ -164,7 +167,7 @@ describe('装配顺序与缓存前缀', () => {
       return text.slice(start, stop)
     }
     const baseline = fixedOf(buildTeacherSystem())
-    for (const voice of ['dispatcher', 'examiner', 'designer', 'researcher', 'fixer'] as AgentVoice[]) {
+    for (const voice of ['dispatcher', 'examiner', 'designer'] as AgentVoice[]) {
       expect(fixedOf(build(voice)), voice).toBe(baseline)
     }
   })

@@ -424,7 +424,11 @@
  *
  * 两个变量：--moji-pane-left（左列宽 = 100% - 副栏占比）由 GroupBody 按副栏百分比
  * 现算；--moji-pane-strip（页签条高度）在这里定死 2.5rem，右列的正文与常驻层都从它
- * 下面起排。两者都是"改位置"，不参与任何尺寸测量，拖宽时不会触发回流风暴。
+ * 下面起排。两者都是"改位置"，不参与任何尺寸测量。
+ *
+ * 注意 `--moji-pane-left` 是**继承属性**：改它一次，整棵子树都要重算样式（实测 9215 个
+ * 节点 35ms）。所以只在「副栏占比真的变了」时由 React 写它；拖宽的每一帧改的是下面
+ * 这几个消费元素自己的 inline 几何（见 workspace/paneDragGeometry.ts），不碰变量。
  */
 [data-doc-split] {
   --moji-pane-strip: 2.5rem;
@@ -468,7 +472,7 @@
 
 /*
  * 形态切换按钮（workspace/PaneToggle）：两枚字形常驻 DOM，靠透明度 + 位移交叉淡入；
- * 禁用态不闪脉冲，避免看起来还能点。
+ * 任何页面都可点（非智能体页点下去先落到聊天页），脉冲只作为换挡反馈。
  */
 .pane-toggle-glyph {
   transform-box: fill-box;
@@ -493,10 +497,11 @@
   animation: moji-pane-pulse 0.5s cubic-bezier(0.2, 0.9, 0.3, 1) ease-out;
 }
 
-/* 副栏顶部那条页签条：同一次入场里从上沿落下（只演一次，收栏时不演） */
-[data-doc-split] [data-doc-pane-strip] {
-  animation: moji-pane-strip-in 0.26s cubic-bezier(0.2, 0.9, 0.3, 1) ease-out;
-}
+/*
+ * 副栏顶部那条页签条本身不再做整条落下 / 淡入：用户 2026-12-04 要的是**栏本体从顶栏
+ * 平移到副栏**。整条先透明再位移，会把刚飞过来的栏又藏掉半拍；移动由 TabBar 的 FLIP
+ * 负责（见 workspace/tabBarMorph），这里只保留右侧「收起副栏」按钮的固有位置。
+ */
 
 /* 左侧工具条（DocFloat）落进右列正文里，并且仍在页签条之下（它以前是 left-3 / top-2.5） */
 [data-doc-split] [data-doc-float] {
@@ -533,7 +538,7 @@
 }
 
 /*
- * 拖宽条例外：拖动时每一帧都在改 --moji-pane-left，带上补间会变成「跟着手慢慢飘」。
+ * 拖宽条例外：拖动时每帧都在改这几处的几何，带上补间会变成「跟着手慢慢飘」。
  * PaneStrip 按下抓取条时给分栏容器打上 data-doc-resizing，拖完摘掉。
  */
 [data-doc-resizing] [data-doc-right-flex],

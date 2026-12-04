@@ -30,7 +30,19 @@ export function useLearnStore() {
       return
     }
     const t = window.setTimeout(() => {
-      saveLearnStore(storeRef.current)
+      /*
+       * 落盘是**整份 store 的 JSON 序列化**（trace 里单次 10.7ms），插在任意一帧中间
+       * 就是一次可见的掉帧（2026-12-04 性能优化）。防抖到 500ms 之后再等浏览器空闲，
+       * 别和动画/输入抢主线程；`timeout` 兜住「一直不空闲」的情况，不会把数据拖着不写。
+       */
+      const write = (): void => {
+        saveLearnStore(storeRef.current)
+      }
+      if (typeof window.requestIdleCallback === 'function') {
+        window.requestIdleCallback(write, { timeout: 1200 })
+      } else {
+        write()
+      }
     }, 500)
     return () => window.clearTimeout(t)
   }, [store])

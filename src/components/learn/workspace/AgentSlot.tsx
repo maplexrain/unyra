@@ -42,7 +42,7 @@ import {
   useChatReadRevision,
 } from '../../agent/panel/messageReadIndex'
 import { setGroupName } from '../../../learn/groupChat'
-import { useGroupChatBridge } from './useGroupChatBridge'
+import { GROUP_DISPATCH_ASK_MS, useGroupChatBridge } from './useGroupChatBridge'
 import { groupAgentsOf, groupPreviewOf } from './groupAgentRoster'
 import { useGroupMentionOpen } from './useGroupMentionOpen'
 import { latestAgentVoiceActivity } from './agentVoiceActivity'
@@ -793,6 +793,10 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
                 triageFallback={groupBridge.triageFallback}
                 onAssignTriageFallback={groupBridge.assignTriageFallback}
                 onDismissTriageFallback={groupBridge.dismissTriageFallback}
+                dispatchAsk={groupBridge.dispatchAsk}
+                onAssignDispatch={groupBridge.assignDispatch}
+                onDispatchAuto={groupBridge.letDispatchAuto}
+                dispatchWaitMs={GROUP_DISPATCH_ASK_MS}
                 resetKey={tutorGoalId ?? ''}
                 onAskSubmit={agent.submitAskById}
                 onAskCancel={agent.cancelAskById}

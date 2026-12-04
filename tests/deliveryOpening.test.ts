@@ -11,6 +11,7 @@ import { setChipOpener } from '../src/lib/docChip'
 import { DeliveryBlock } from '../src/components/agent/panel/DeliveryBlock'
 import { renderDeliveryManifest, stripDeliveryManifest, type DeliveryRecord } from '../src/agent/delivery'
 import { setLiveLearnStore } from '../src/learn/store/live'
+import { refreshStorageRoot, setUserScope } from '../src/lib/storage'
 
 ;(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -391,6 +392,114 @@ describe('交付组件与工作区文件引用打开 (Delivery & Workspace Openi
     expect(row.querySelector('[title]')?.getAttribute('title') ?? '').toContain('只支持 http(s)')
 
     setLiveLearnStore(null)
+    await act(async () => {
+      root.unmount()
+    })
+  })
+
+  it('13. 用户真实反馈：workspace/… 只存在于「相对当前用户」的落点时，也能点开（2026-12-04 的四份 browser 产物）', async () => {
+    const win = window as unknown as { mojiNative?: unknown }
+    const prev = win.mojiNative
+    // 交付账写 `workspace/x.md`，写侧（files.* / browser.saveTo）实际落在 users/{uid}/workspace/x.md；
+    // 合约口径那条（目标根工作区）在磁盘上并不存在——旧实现只查后者，于是整行降级成纯文本。
+    const userAbs = 'C:/data/users/u1/workspace/browser-api-test.md'
+    const stat = vi.fn(async (p: string) => ({
+      ok: true,
+      exists: p === userAbs,
+      stat: { exists: p === userAbs, isDirectory: false, isFile: true, size: 5585, mtimeMs: 0, ctimeMs: 0 },
+    }))
+    win.mojiNative = {
+      storage: { info: async () => ({ root: 'C:/data' }) },
+      files: { stat },
+    }
+    setUserScope('u1')
+    await refreshStorageRoot()
+
+    setLiveLearnStore(fixtureStore())
+    const onOpenFile = vi.fn()
+    const div = document.createElement('div')
+    const root = createRoot(div)
+    await act(async () => {
+      root.render(
+        React.createElement(DeliveryBlock, {
+          delivery: {
+            files: [{ path: 'workspace/browser-api-test.md', action: 'created', note: 'browser 全接口实测清单' }],
+            sources: [],
+          },
+          goalId: 'gB',
+          onOpenFile,
+        }),
+      )
+    })
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0))
+    })
+
+    // 合约口径那条先问，问完不在再问真实落点
+    expect(stat.mock.calls.map(([p]) => p)).toEqual([
+      'C:/data/users/u1/goals/gB/workspaces/rootB/browser-api-test.md',
+      userAbs,
+    ])
+
+    const button = div.querySelector<HTMLButtonElement>('button')
+    expect(button).toBeTruthy()
+    expect(button!.getAttribute('title')).toBe(userAbs)
+
+    await act(async () => {
+      button!.click()
+    })
+    // 开成「本地文件」页签（md 进编辑器 + 分栏预览），不再假设它在节点工作区里
+    expect(onOpenFile).toHaveBeenCalledWith(userAbs, 'browser 全接口实测清单')
+
+    setLiveLearnStore(null)
+    setUserScope(null)
+    win.mojiNative = prev
+    await act(async () => {
+      root.unmount()
+    })
+  })
+
+  it('14. 合约口径成立（目标根工作区里真有这份文件）时，仍按 ws 页签打开，路径原样', async () => {
+    const win = window as unknown as { mojiNative?: unknown }
+    const prev = win.mojiNative
+    const goalAbs = 'C:/data/users/u1/goals/gB/workspaces/rootB/pelican-bike-3d/src/rig/pose.ts'
+    win.mojiNative = {
+      storage: { info: async () => ({ root: 'C:/data' }) },
+      files: { stat: async (p: string) => ({ ok: true, exists: p === goalAbs, stat: { exists: p === goalAbs } }) },
+    }
+    setUserScope('u1')
+    await refreshStorageRoot()
+
+    setLiveLearnStore(fixtureStore())
+    const chipOpenerMock = vi.fn()
+    setChipOpener(chipOpenerMock)
+    const div = document.createElement('div')
+    const root = createRoot(div)
+    await act(async () => {
+      root.render(
+        React.createElement(DeliveryBlock, {
+          delivery: { files: [{ path: 'workspace/pelican-bike-3d/src/rig/pose.ts', action: 'created' }], sources: [] },
+          goalId: 'gB',
+        }),
+      )
+    })
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0))
+    })
+
+    const button = div.querySelector<HTMLButtonElement>('button')
+    expect(button!.getAttribute('title')).toBe(goalAbs)
+    await act(async () => {
+      button!.click()
+    })
+    expect(chipOpenerMock).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'ws', path: 'workspace/pelican-bike-3d/src/rig/pose.ts' }),
+    )
+
+    setChipOpener(null)
+    setLiveLearnStore(null)
+    setUserScope(null)
+    win.mojiNative = prev
     await act(async () => {
       root.unmount()
     })

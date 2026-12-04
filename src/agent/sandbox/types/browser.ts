@@ -1,24 +1,26 @@
 /**
- * 这个文件负责什么：沙箱类型契约的 **browser（智能体后台浏览器）** 组——会话快照、页面读取、
+ * 这个文件负责什么：沙箱类型契约的 **browser（智能体浏览器）** 组——页签快照、页面读取、
  * DOM 交互与截图等各方法的入参/返回，以及宿主实现 BrowserOps（见 learn/web/browserOps）。
  * 原先与其它组同写在 src/agent/sandbox/types.ts，按 API 能力组拆到这里；形状逐字未动，
  * 对外一律经门面 src/agent/sandbox/types.ts 原样转出，调用方 import 路径不变。
  */
 
-/** browser.tabs 的元素：一枚存活的智能体后台会话（或旧路径里的用户网页页签）快照 */
+/** browser.tabs 的元素：一枚存活的浏览器页签（普通用户页签或 agent 作用域页签）快照 */
 export interface BrowserTabInfo {
   tabId: string
   url: string
   title: string
   active: boolean
-  /** 页签所在分组格的 id；智能体会话固定为 agent */
+  /** 页签所在文档分组的 id（agent 页签也真实落在某一格里） */
   group: string
-  /** 来源标识：文件节点 / 用户主动新开 / 智能体自己的后台会话 */
+  /** 来源标识：文件节点 / 用户主动新开 / 智能体自己的浏览器页签 */
   source?: 'fileNode' | 'user' | 'agent'
+  /** source=agent 时的作用域标识（agent id） */
+  agentId?: string
   fileNodeId?: string
   fileNodeTitle?: string
   goalId?: string
-  /** 智能体会话的额外状态（source=agent 时存在） */
+  /** 旧版后台会话的状态字段；文档页签模型下落成页签后不再产生 */
   phase?: string
   control?: 'agent' | 'user' | 'paused'
   currentAction?: string
@@ -296,18 +298,19 @@ export interface BrowserEvalResult {
 }
 
 /**
- * 智能体后台浏览器（browser.*）的宿主实现（见 learn/web/browserOps）。
- * agent 模式下它管理独立的后台会话，不再生成/激活文档区网页页签；用户网页页签仍由原 docArea 路径负责。
+ * 智能体浏览器（browser.*）的宿主实现（见 learn/web/browserOps）。
+ * agent 模式下它管理的是**文档区页签栏里属于本 agent 作用域的网页页签**：
+ * 与用户网页页签共用 TabRef / WebView，只以 owner + agentId 隔离；
  * 涵盖生命周期（open / tabs / activate / close）与基础读写（index / text / inspect / click / fill / type / press / scroll / query / waitFor / screenshot / eval）。
  */
 export interface BrowserOps {
-  /** 开一个后台会话（纯关键词当搜索词处理）；回 sessionId（tabId 同义），绝不切文档页签 */
+  /** 在本 agent 作用域开一枚网页页签（纯关键词当搜索词）；回 tabId，登在副栏或静默落栏 */
   open(url: string): Promise<{ tabId: string; sessionId?: string; url: string; note?: string }>
-  /** 存活会话（信封 { tabs }——同组接口一致，别回裸数组） */
+  /** 存活页签（信封 { tabs }——同组接口一致，别回裸数组） */
   tabs(): { tabs: BrowserTabInfo[] }
-  /** 把某个会话设为该 agent 的活动会话；不切换「网页」页，也不切文档页签 */
+  /** 把本作用域某枚页签记为活动页签；不改变文档区当前激活页签 */
   activate(tabId: string): { ok: true }
-  /** 关掉自己的智能体会话（不弹确认）；给数组就批量关；绝不关闭用户网页页签 */
+  /** 关掉本 agent 作用域的页签（不弹确认）；给数组就批量关；绝不关闭用户网页页签 */
   close(tabId: string | string[]): { ok: true }
   /** 获取当前页面的压缩语义索引大纲（含 [id] 编号与 Shadow DOM 穿透） */
   index(tabId?: string, opts?: BrowserIndexOpts): Promise<BrowserIndexResult>

@@ -134,10 +134,11 @@ describe('work 系统提示词（紧凑静态注入；role 不再背执行细节
     expect(system).toContain('api.host — 宿主交付')
     expect(system).not.toContain('api.chat')
     expect(system).toContain('api.files')
-    // 团队分工：联网与浏览器归调研员、判卷归命题官——这些组不在导师 work 的速查里
+    // 团队分工：判卷归命题官、课堂归设计——这些组不在导师 work 的速查里；
+    // 浏览器面随调研职能并入导师的 work（2026-12-04）
     expect(system).not.toContain('#### api.exam')
     expect(system).not.toContain('#### api.classroom')
-    expect(system).not.toContain('#### api.browser')
+    expect(system).toContain('#### api.browser')
     // 日程组只在助理龟派出的 work 面
     expect(buildWorkSystem('dispatcher')).toContain('api.schedule')
     // 具体签名在场（完整用法边界与 trap 走 __help，不首屏铺开）

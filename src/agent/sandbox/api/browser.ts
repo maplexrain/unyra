@@ -11,9 +11,9 @@ import { getNativeFiles } from './native'
 import { wrapApi } from '../wrap'
 import type { SandboxCall, SandboxOptions, BrowserTarget, BrowserEvalOpts, BrowserToMarkdownOpts } from '../types'
 
-/** 智能体后台浏览器域：browser.* */
+/** 智能体浏览器页签域：browser.* */
 export function installBrowser(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {
-  // 智能体后台浏览器（browser.*，见 learn/web/browserOps）：自己的会话生命周期与基础读写
+  // 智能体浏览器页签（browser.*，见 learn/web/browserOps）：本 agent 作用域页签的生命周期与基础读写
   if (opts.browser) {
     const browser = opts.browser
     const isTabIdStr = (v: unknown): v is string =>

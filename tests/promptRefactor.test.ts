@@ -11,7 +11,7 @@ import { buildWorkSystem } from '../src/learn/ai/workSystem'
 import { ROLE_CHANNEL_GUIDE, ROLE_WORK_GUIDE } from '../src/learn/ai/roleWorkGuide'
 import { WORK_BASE_GUIDE } from '../src/learn/ai/workBase'
 
-const VOICES = ['tutor', 'dispatcher', 'examiner', 'designer', 'researcher', 'fixer'] as const
+const VOICES = ['tutor', 'dispatcher', 'examiner', 'designer'] as const
 
 describe('提示词语义分区', () => {
   for (const voice of VOICES) {

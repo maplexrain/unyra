@@ -31,7 +31,7 @@ const ROLE_GROUP_HUMAN: Record<string, string> = {
   files: '读写工作区文件',
   process: '跑命令与进程',
   project: '项目路径下的文件读写',
-  browser: '后台浏览器会话',
+  browser: '浏览器页签',
   workspace: '工作区目录',
   userInfo: '学习者画像',
   method: '目标级持久化函数',

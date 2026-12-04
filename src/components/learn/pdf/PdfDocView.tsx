@@ -3,7 +3,7 @@
  *
  * 核心设计：
  * 1. 采用 pdfjs-dist 高清矢量栅格化渲染，支持视网膜/高分屏（devicePixelRatio）清晰渲染；
- * 2. 连续滚动页面视图，配备顶部浮动工具条：页码指示器、翻页、放大、缩小、重置与自适应缩放；
+ * 2. 连续滚动页面视图，配备顶部浮动工具条：页码指示器、翻页、放大、缩小、重置、自适应与**查找**；
  * 3. 严格只读（不支持编辑），无任何源码/编辑切换入口；
  * 4. 遵循全局直角规范（rounded-none）。
  *
@@ -19,6 +19,10 @@
  *   直接复用上一次的 element 数组，千页文档的列表 diff 成本趋近于零；
  * - **基準尺寸跨 zoom 复用**：页面量测上报 scale=1 基准尺寸（缩放只乘系数），
  *   占位与换算表口径一致，混合页面尺寸不再高度跳变。
+ *
+ * 2026-12-04 的改动：绝对路径优先走 `moji-pdf://` 流式读取（Range + 不再把整份文件
+ * 读成 base64），失败才退回原来的两条字节通道；单页组件拆到 PdfPageItem，
+ * 文字层换成 pdf.js 官方 TextLayer，并新增文档内查找。
  */
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -28,364 +32,85 @@ import {
   FileText,
   Loader2,
   Maximize2,
+  Search,
   TriangleAlert,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react'
-import { OcrTextOverlay, extractOrOcrPageText, type OcrLineItem } from '../../../lib/ocr/pdfTextLayer'
 import { PdfOcrBanner } from './PdfOcrBanner'
 import { usePdfZoomHud } from './usePdfZoomHud'
 import { capsOcrOn, subscribeCapabilities } from '../../../lib/capabilities'
 import { bumpDocOcrEpoch, docOcrEpoch } from '../../../lib/capsCache'
 import { PdfContextMenu, type PdfMenuState } from './PdfContextMenu'
 import { OcrDebugOverlay } from './OcrDebugOverlay'
-import { usePdfExplain, type PdfExplanation } from './PdfExplain'
+import { usePdfExplain } from './PdfExplain'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
-import { loadPdfjs } from '../../../learn/pdfRender'
+import { loadPdfjs, pdfDocumentOptions } from '../../../learn/pdfRender'
 import { PdfPageMetrics, type PdfPageSize } from '../../../learn/pdfOffsets'
 import { readLocalMediaFile } from '../../../lib/localFiles'
 import { readUserBinary, userAbsPrefix } from '../../../lib/storage'
+import { isElectron } from '../../../lib/native'
+import { absolutePdfPath, pdfDocUrl } from '../../../learn/pdfSource'
 import { fileNameOf } from '../../../learn/tabs'
 import { t } from '../../../i18n'
+import { PdfPageItem, PdfPagePlaceholder } from './PdfPageItem'
+import { PdfFindBar } from './PdfFindBar'
+import { usePdfFind } from './usePdfFind'
 
 interface Props {
   path: string
   scale?: number
 }
 
-interface PageItemProps {
-  pdfDoc: PDFDocumentProxy
-  pageNum: number
-  zoom: number
-  docPath: string
-  eagerRender?: boolean
-  /** 扫描页且 OCR 插件未开：提示外层把「装 OCR 插件」的 Banner 再请出来 */
-  onRequireOcr?: () => void
-  /** 上报本页 scale=1 基准尺寸（换算表与占位共用的口径，跨 zoom 复用） */
-  onDimensions?: (pageNum: number, base: PdfPageSize) => void
-  /** 重挂时的已知基准尺寸（换算表里登记过的）：免得先按 800px 兜底再跳一次高度 */
-  initialBase?: PdfPageSize
-  /** 本文档的 OCR 缓存纪元：右键清缓存会 bump 它，本页据此撤下旧挂贴、清记账并当场重提取 */
-  ocrEpoch: number
-  /** 挂贴文字显隐（对齐调试态） */
-  showOcrText: boolean
-  /** 本页上已有的框选解释（百分比坐标，zoom 无关） */
-  explanations?: PdfExplanation[]
-  /** 悬停到解释热区：把解释文本与鼠标位置交给外层浮窗 */
-  onExplainHover?: (text: string | null, x: number, y: number) => void
-}
-
-interface PlaceholderProps {
-  pageNum: number
-  width: number
-  height: number
-}
-
-/**
- * 虚拟占位组件：当页面距离视口较远时仅挂载极简占位节点，释放 Canvas 上下文与显存。
- * 纯展示（无观察器）：换页由外层按换算表现算，不再自己盯着视口。
- */
-const PdfPagePlaceholder = memo(function PdfPagePlaceholder({
-  pageNum,
-  width,
-  height,
-}: PlaceholderProps) {
-  return (
-    <div
-      data-page-number={pageNum}
-      className="relative my-4 flex shrink-0 items-center justify-center bg-paper/60 border border-line/30 rounded-none overflow-hidden select-none"
-      style={{
-        width: `${width}px`,
-        height: `${height}px`,
-        minHeight: `${height}px`,
-        maxWidth: '100%',
-      }}
-    >
-      <span className="text-[12px] font-mono text-ink-faint/50">
-        - {pageNum} -
-      </span>
-    </div>
-  )
-})
-
-/** 触发 OCR 的观察器余量（px）：页面真视口 300px 内才做识别，纯预取只渲染不识别 */
-const OCR_NEAR_PX = 300
-/** 渲染预取余量（px）：提前约一屏把画布画好 */
-const RENDER_AHEAD_PX = 1000
 /** 连续滚动模式的活跃窗口半宽：当前页 ±2 挂真页，其余全是轻占位 */
 const VIRTUAL_OVERSCAN = 2
 
 /**
- * 单页渲染子组件：两级 IntersectionObserver 分级预取（渲染便宜先做、OCR 昂贵近了才做），
- * 节约显存与计算的同时把昂贵路径挡在真视口之外。
+ * 读取 PDF 字节（协议不可用时的退路）：先试外部文件的媒体通道，再试用户目录相对路径。
+ * 返回 null 时带上第一条通道的错误文案，交给调用方展示。
  */
-const PdfPageItem = memo(function PdfPageItem({
-  pdfDoc,
-  pageNum,
-  zoom,
-  docPath,
-  eagerRender,
-  onRequireOcr,
-  onDimensions,
-  initialBase,
-  ocrEpoch,
-  showOcrText,
-  explanations,
-  onExplainHover,
-}: PageItemProps) {
-  const containerRef = useRef<HTMLDivElement | null>(null)
-  const canvasRef = useRef<HTMLCanvasElement | null>(null)
-  const [dimensions, setDimensions] = useState<PdfPageSize | null>(initialBase ?? null)
-  const renderedRef = useRef(false)
-  const loadingRef = useRef(false)
-  const nextRenderRequestedRef = useRef(false)
-  const renderTaskRef = useRef<{ cancel: () => void } | null>(null)
-  const [textLines, setTextLines] = useState<OcrLineItem[]>([])
-  const extractingRef = useRef(false)
-  /** 提取记账：同一页同一档位（矢量/OCR × 插件开关）只试一次，别让重入观察区反复空跑 */
-  const attemptedRef = useRef<Set<string>>(new Set())
-
-  const loadText = useCallback(
-    async (allowOcr: boolean) => {
-      if (extractingRef.current || !pdfDoc) return
-      // 记账键带上 OCR 接入状态与缓存纪元：接入方式、开关或「清缓存」都是新档位
-      const attemptKey = `${allowOcr ? 'ocr' : 'vec'}:${capsOcrOn() ? 1 : 0}:${ocrEpoch}`
-      if (attemptedRef.current.has(attemptKey)) return
-      attemptedRef.current.add(attemptKey)
-      extractingRef.current = true
+async function readPdfBytes(path: string): Promise<{ bytes: Uint8Array | null; error?: string }> {
+  const res = await readLocalMediaFile(path)
+  if (res.ok && res.dataUrl) {
+    const commaIdx = res.dataUrl.indexOf(',')
+    if (commaIdx !== -1) {
+      const b64 = res.dataUrl.slice(commaIdx + 1)
       try {
-        const res = await extractOrOcrPageText(pdfDoc, pageNum, docPath, canvasRef.current, allowOcr)
-        if (res.lines.length > 0) {
-          setTextLines(res.lines)
-        }
-        if (res.isScanned && !capsOcrOn()) {
-          onRequireOcr?.()
-        }
-      } finally {
-        extractingRef.current = false
+        const binStr = atob(b64)
+        const u8 = new Uint8Array(binStr.length)
+        for (let i = 0; i < binStr.length; i++) u8[i] = binStr.charCodeAt(i)
+        return { bytes: u8 }
+      } catch {
+        // base64 坏掉就当没读到，继续走第二条通道
       }
-    },
-    [pdfDoc, pageNum, docPath, onRequireOcr, ocrEpoch],
-  )
+    }
+  }
 
-  // 右键「清除本文档 OCR 缓存」（纪元 bump）之后：记账清空、旧挂贴撤下、当场重提取——
-  // ocrKey 已经换键（缓存 miss），重提取会真按当前引擎重新识别一次
-  useEffect(() => {
-    if (!pdfDoc) return
-    attemptedRef.current.clear()
-    setTextLines([])
-    if (renderedRef.current) void loadText(true)
-  }, [ocrEpoch, loadText, pdfDoc])
-
-  // 1. 量测 scale=1 基准尺寸：上报换算表与占位（跨 zoom 复用），本地按 zoom 折算显示尺寸
-  useEffect(() => {
-    let alive = true
-    void (async () => {
+  const prefix = userAbsPrefix()?.replace(/\\/g, '/').toLowerCase()
+  const normPath = path.replace(/\\/g, '/')
+  let rel: string | null = null
+  if (prefix && normPath.toLowerCase().startsWith(prefix)) {
+    rel = normPath.slice(prefix.length).replace(/^[/]+/, '')
+  } else if (!/^[a-zA-Z]:[/\\]|^[/\\]{2}|^\//.test(path)) {
+    rel = normPath
+  }
+  if (rel) {
+    const userUrl = await readUserBinary(rel)
+    if (userUrl) {
+      const commaIdx = userUrl.indexOf(',')
+      const b64 = commaIdx !== -1 ? userUrl.slice(commaIdx + 1) : userUrl
       try {
-        const page = await pdfDoc.getPage(pageNum)
-        if (!alive) return
-        const vp = page.getViewport({ scale: 1 })
-        const base = { width: Math.floor(vp.width), height: Math.floor(vp.height) }
-        setDimensions(base)
-        onDimensions?.(pageNum, base)
-      } catch {}
-    })()
-    return () => {
-      alive = false
-    }
-  }, [pdfDoc, pageNum, onDimensions])
-
-  // 2. 页面渲染函数：若正在渲染前一轮缩放，取消并排队执行最新一轮；已渲染完成则绝不重复渲染
-  const renderPage = useCallback(async () => {
-    if (!canvasRef.current || renderedRef.current) return
-
-    if (loadingRef.current) {
-      if (renderTaskRef.current) {
-        try {
-          renderTaskRef.current.cancel()
-        } catch {}
-        renderTaskRef.current = null
-      }
-      nextRenderRequestedRef.current = true
-      return
-    }
-
-    loadingRef.current = true
-
-    try {
-      const page = await pdfDoc.getPage(pageNum)
-      const canvas = canvasRef.current
-      if (!canvas) return
-
-      const pixelRatio = Math.max(1, Math.min(2.5, window.devicePixelRatio || 1))
-      // 直接以包含设备像素比的 scale 获取 viewport，保证高分屏下超清栅格化
-      const viewport = page.getViewport({ scale: zoom * pixelRatio })
-
-      canvas.width = Math.floor(viewport.width)
-      canvas.height = Math.floor(viewport.height)
-      canvas.style.width = `${Math.floor(viewport.width / pixelRatio)}px`
-      canvas.style.height = `${Math.floor(viewport.height / pixelRatio)}px`
-
-      const ctx = canvas.getContext('2d')
-      if (!ctx) return
-
-      ctx.fillStyle = '#ffffff'
-      ctx.fillRect(0, 0, canvas.width, canvas.height)
-
-      const task = page.render({
-        canvasContext: ctx,
-        viewport,
-      } as unknown as Parameters<typeof page.render>[0])
-      renderTaskRef.current = task
-
-      await task.promise
-      renderedRef.current = true
-      void loadText(false)
-    } catch (err: unknown) {
-      if (err && typeof err === 'object' && 'name' in err && (err as { name: string }).name === 'RenderingCancelledException') {
-        // 正常取消，忽略
-      } else {
-        console.warn(`[pdf] 渲染第 ${pageNum} 页失败:`, err)
-      }
-    } finally {
-      loadingRef.current = false
-      renderTaskRef.current = null
-      if (nextRenderRequestedRef.current) {
-        nextRenderRequestedRef.current = false
-        void renderPage()
+        const binStr = atob(b64)
+        const u8 = new Uint8Array(binStr.length)
+        for (let i = 0; i < binStr.length; i++) u8[i] = binStr.charCodeAt(i)
+        return { bytes: u8 }
+      } catch {
+        // 同上
       }
     }
-  }, [pdfDoc, pageNum, zoom, loadText])
-
-  // 缩放变动时，重置渲染标记以重新生成适配新尺寸的高清画布（轻量防抖 50ms 聚合连滚）
-  useEffect(() => {
-    renderedRef.current = false
-    const timer = setTimeout(() => {
-      void renderPage()
-    }, 50)
-    return () => clearTimeout(timer)
-  }, [zoom, renderPage])
-
-  // 首页及前 3 页或翻页模式明确要求预热（eagerRender）时主动触发渲染，彻底避免切页闪屏
-  useEffect(() => {
-    if (eagerRender || pageNum <= 3) {
-      void renderPage()
-    }
-  }, [eagerRender, pageNum, renderPage])
-
-  // 监听全局插件状态切换事件（例如用户在设置中开启了 OCR 插件）
-  useEffect(() => {
-    const handlePluginChange = () => {
-      if (textLines.length === 0 && renderedRef.current) {
-        void loadText(true)
-      }
-    }
-    window.addEventListener('moji:plugin-toggle', handlePluginChange)
-    return () => window.removeEventListener('moji:plugin-toggle', handlePluginChange)
-  }, [textLines.length, loadText])
-
-  // 3. 渲染预取观察器（1000px）：滚动进入前把画布画好；矢量文本便宜，随渲染一起预取
-  useEffect(() => {
-    const el = containerRef.current
-    if (!el) return
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            if (!renderedRef.current) {
-              void renderPage()
-            } else if (textLines.length === 0) {
-              void loadText(false)
-            }
-          }
-        }
-      },
-      { rootMargin: `${RENDER_AHEAD_PX}px 0px ${RENDER_AHEAD_PX}px 0px` },
-    )
-
-    observer.observe(el)
-    return () => observer.disconnect()
-  }, [renderPage, textLines.length, loadText])
-
-  // 4. OCR 放行观察器（300px）：页面真视口 300px 内才做识别——昂贵路径只对
-  //    真正要看的页放行，快速滚动时预取窗口里的扫描页不会排队跑 OCR
-  useEffect(() => {
-    const el = containerRef.current
-    if (!el) return
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting && renderedRef.current && textLines.length === 0) {
-            void loadText(true)
-          }
-        }
-      },
-      { rootMargin: `${OCR_NEAR_PX}px 0px ${OCR_NEAR_PX}px 0px` },
-    )
-
-    observer.observe(el)
-    return () => observer.disconnect()
-  }, [textLines.length, loadText])
-
-  const displayW = dimensions ? Math.floor(dimensions.width * zoom) : undefined
-  const displayH = dimensions ? Math.floor(dimensions.height * zoom) : undefined
-
-  return (
-    <div
-      ref={containerRef}
-      data-page-number={pageNum}
-      className="relative my-4 flex shrink-0 justify-center bg-white shadow-md border border-line-strong/30 rounded-none overflow-hidden"
-      style={{
-        width: displayW ? `${displayW}px` : 'auto',
-        height: displayH ? `${displayH}px` : 'auto',
-        minHeight: displayH ? `${displayH}px` : '800px',
-        maxWidth: '100%',
-      }}
-    >
-      <canvas ref={canvasRef} className="block select-none bg-white w-full h-full" />
-      {/* 「了解」留下的透明热区：不挡阅读，鼠标经过时由外层浮窗给出解释 */}
-      {explanations?.map((it) => (
-        <div
-          key={it.id}
-          className="absolute z-[11] cursor-help bg-transparent transition-colors hover:bg-seal/5 hover:shadow-[0_0_0_1px_rgba(180,60,40,0.35)_inset]"
-          style={{
-            left: `${it.left}%`,
-            top: `${it.top}%`,
-            width: `${it.width}%`,
-            height: `${it.height}%`,
-          }}
-          onMouseEnter={(e) => onExplainHover?.(it.text, e.clientX, e.clientY)}
-          onMouseLeave={() => onExplainHover?.(null, 0, 0)}
-        />
-      ))}
-      {/* 文字层字号按显示高度折算（坐标是 0~1 百分比，zoom 无关） */}
-      {/* debug 矩形层：直接按服务端 box 四值（x,y,w,h 归一化）画框——零中间变换，
-          矩形贴原文 = 坐标正确，矩形歪 = 坐标/解析问题（与蓝字层的偏差互相对照） */}
-      {showOcrText &&
-        textLines.map((l, i) => (
-          <div
-            key={`ocr-rect-${i}`}
-            className="pointer-events-none absolute z-[9] border border-amber-400/90 bg-amber-300/10"
-            style={{
-              left: `${(l.bbox.x * 100).toFixed(3)}%`,
-              top: `${(l.bbox.y * 100).toFixed(3)}%`,
-              width: `${(l.bbox.width * 100).toFixed(3)}%`,
-              height: `${(l.bbox.height * 100).toFixed(3)}%`,
-            }}
-          />
-        ))}
-      {/* 隐形文字层（框选/复制；debug 态显示挂贴文字与画布原文对照） */}
-      <OcrTextOverlay
-        lines={textLines}
-        pageHeight={Math.round((dimensions?.height ?? 842) * zoom)}
-        pageWidth={Math.round((dimensions?.width ?? 595) * zoom)}
-        debugVisible={showOcrText}
-      />
-    </div>
-  )
-})
+  }
+  return { bytes: null, error: res.error }
+}
 
 export const PdfDocView = memo(function PdfDocView({ path, scale: baseScale = 1.0 }: Props) {
   const [pdfDoc, setPdfDoc] = useState<PDFDocumentProxy | null>(null)
@@ -401,88 +126,79 @@ export const PdfDocView = memo(function PdfDocView({ path, scale: baseScale = 1.
 
   const rootRef = useRef<HTMLDivElement | null>(null)
   const scrollRef = useRef<HTMLDivElement | null>(null)
+  /** 当前这份文档的 loadingTask：换文件 / 卸载时连 worker 一起收掉 */
+  const taskRef = useRef<{ destroy: () => Promise<void> } | null>(null)
   const { toolbar: explainToolbar, layer: explainLayer, explanationsFor, onExplainHover } =
     usePdfExplain({ scrollRef })
   /** 页高换算表（ref 持有，方法本身不触发渲染；变化经 dimsVersion 广播） */
   const pageMetrics = useRef(new PdfPageMetrics())
   const name = fileNameOf(path)
+  const find = usePdfFind({ pdfDoc, numPages })
 
-  // 读取并加载 PDF 文件字节
+  // 读取并加载 PDF 文件
   useEffect(() => {
     let alive = true
     setLoading(true)
     setError(null)
 
-    void (async () => {
-      try {
-        let bytes: Uint8Array | null = null
-
-        // 1. 尝试通过 Electron 本地媒体通道读取
-        const res = await readLocalMediaFile(path)
-        if (res.ok && res.dataUrl) {
-          const commaIdx = res.dataUrl.indexOf(',')
-          if (commaIdx !== -1) {
-            const b64 = res.dataUrl.slice(commaIdx + 1)
-            const binStr = atob(b64)
-            const u8 = new Uint8Array(binStr.length)
-            for (let i = 0; i < binStr.length; i++) {
-              u8[i] = binStr.charCodeAt(i)
-            }
-            bytes = u8
-          }
-        }
-
-        // 2. 兜底尝试通过用户目录相对路径读取（storage:readBinary）
-        if (!bytes) {
-          const prefix = userAbsPrefix()?.replace(/\\/g, '/').toLowerCase()
-          const normPath = path.replace(/\\/g, '/')
-          let rel: string | null = null
-          if (prefix && normPath.toLowerCase().startsWith(prefix)) {
-            rel = normPath.slice(prefix.length).replace(/^[/]+/, '')
-          } else if (!/^[a-zA-Z]:[/\\]|^[/\\]{2}|^\//.test(path)) {
-            rel = normPath
-          }
-          if (rel) {
-            const userUrl = await readUserBinary(rel)
-            if (userUrl) {
-              const commaIdx = userUrl.indexOf(',')
-              const b64 = commaIdx !== -1 ? userUrl.slice(commaIdx + 1) : userUrl
-              const binStr = atob(b64)
-              const u8 = new Uint8Array(binStr.length)
-              for (let i = 0; i < binStr.length; i++) {
-                u8[i] = binStr.charCodeAt(i)
-              }
-              bytes = u8
-            }
-          }
-        }
-
-        if (!alive) return
-        if (!bytes || !bytes.byteLength) {
-          setError(res.error || t('未能读取 PDF 文件内容（文件不存在或内容为空）'))
-          setLoading(false)
-          return
-        }
-
-        const pdfjs = await loadPdfjs()
-        const task = pdfjs.getDocument({ data: bytes.slice() })
-
-        const doc = await task.promise
-        if (!alive) {
-          void task.destroy().catch(() => {})
-          return
-        }
-
-        setPdfDoc(doc)
-        setNumPages(doc.numPages)
-        setLoading(false)
-
-        // 预载第 1 页的基准尺寸，作为换算表与占位的回退尺寸
+    /** 认领一份已解析的文档：登记页数、预热第 1 页的基准尺寸 */
+    const adopt = (doc: PDFDocumentProxy) => {
+      if (!alive) {
+        void doc.cleanup().catch(() => {})
+        return
+      }
+      setPdfDoc(doc)
+      setNumPages(doc.numPages)
+      setLoading(false)
+      void (async () => {
         try {
           const p1 = await doc.getPage(1)
           const vp = p1.getViewport({ scale: 1 })
           pageMetrics.current.setFallback({ width: Math.floor(vp.width), height: Math.floor(vp.height) })
         } catch {}
+      })()
+    }
+
+    void (async () => {
+      try {
+        const pdfjs = await loadPdfjs()
+
+        // 1. 绝对路径：走 moji-pdf:// 流式读取。Range 让首屏不必等整份文件，
+        //    也不再经历 base64 → atob → 再复制 的三次拷贝。
+        const abs = absolutePdfPath(path)
+        if (abs && isElectron()) {
+          try {
+            const task = pdfjs.getDocument({ url: pdfDocUrl(abs), ...pdfDocumentOptions() })
+            const doc = await task.promise
+            if (!alive) {
+              void task.destroy().catch(() => {})
+              return
+            }
+            taskRef.current = task
+            adopt(doc)
+            return
+          } catch {
+            // 协议没注册 / 路径被拒 / 文档加密：退回字节通道，别把预览直接判死
+          }
+        }
+
+        // 2. 字节通道（工作区相对路径、非 Electron 环境、或协议被策略挡掉时）
+        const { bytes, error: readError } = await readPdfBytes(path)
+        if (!alive) return
+        if (!bytes || !bytes.byteLength) {
+          setError(readError || t('未能读取 PDF 文件内容（文件不存在或内容为空）'))
+          setLoading(false)
+          return
+        }
+
+        const task = pdfjs.getDocument({ data: bytes.slice(), ...pdfDocumentOptions() })
+        const doc = await task.promise
+        if (!alive) {
+          void task.destroy().catch(() => {})
+          return
+        }
+        taskRef.current = task
+        adopt(doc)
       } catch (err: unknown) {
         if (!alive) return
         setError(err instanceof Error ? err.message : t('PDF 解析失败，可能已损坏或受密码保护'))
@@ -492,6 +208,10 @@ export const PdfDocView = memo(function PdfDocView({ path, scale: baseScale = 1.
 
     return () => {
       alive = false
+      // 换文件时把旧的 loadingTask 收掉：worker 与文档对象都不该挂在内存里
+      const task = taskRef.current
+      taskRef.current = null
+      void task?.destroy().catch(() => {})
     }
   }, [path])
 
@@ -588,6 +308,43 @@ export const PdfDocView = memo(function PdfDocView({ path, scale: baseScale = 1.
     }
   }, [triggerZoomHud])
 
+  // Ctrl/Cmd + F：焦点在阅读器里（或页面上没有输入框抢焦点）时唤出查找条
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'f') return
+      const root = rootRef.current
+      if (!root) return
+      const active = document.activeElement
+      if (active && active !== document.body && !root.contains(active)) return
+      e.preventDefault()
+      find.openBar()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [find.openBar])
+
+  // 命中定位：先让那页进入活跃窗口（±2 只挂真页），下一帧再按矩形纵向滚过去
+  useEffect(() => {
+    const active = find.activeQuad
+    if (!active) return
+    const container = scrollRef.current
+    if (!container) return
+    setCurrentPage(active.page)
+    const reveal = () => {
+      const el = container.querySelector(`[data-page-number="${active.page}"]`) as HTMLElement | null
+      if (!el) return
+      const pageH = el.offsetHeight || 1
+      const target = el.offsetTop + active.quad.y * pageH - container.clientHeight * 0.3
+      container.scrollTo({ top: Math.max(0, target), behavior: 'smooth' })
+    }
+    const raf = requestAnimationFrame(() => requestAnimationFrame(reveal))
+    const timer = window.setTimeout(reveal, 120)
+    return () => {
+      cancelAnimationFrame(raf)
+      window.clearTimeout(timer)
+    }
+  }, [find.activeQuad])
+
   const handleFitWidth = async () => {
     if (!scrollRef.current || !pdfDoc) return
     const containerWidth = scrollRef.current.clientWidth - 48
@@ -619,6 +376,7 @@ export const PdfDocView = memo(function PdfDocView({ path, scale: baseScale = 1.
   // 注意在 early return **之前**算好：hook 顺序不允许依赖 loading 分支。
   const winStart = Math.max(1, currentPage - VIRTUAL_OVERSCAN)
   const winEnd = Math.min(numPages, currentPage + VIRTUAL_OVERSCAN)
+  const quadsOf = find.quadsOf
   const scrollPages = useMemo(
     () =>
       pdfDoc
@@ -638,6 +396,7 @@ export const PdfDocView = memo(function PdfDocView({ path, scale: baseScale = 1.
                   showOcrText={showOcrText}
                   explanations={explanationsFor(pageNum)}
                   onExplainHover={onExplainHover}
+                  find={quadsOf(pageNum)}
                 />
               )
             }
@@ -652,7 +411,7 @@ export const PdfDocView = memo(function PdfDocView({ path, scale: baseScale = 1.
             )
           })
         : [],
-    [numPages, winStart, winEnd, zoom, path, pdfDoc, dimsVersion, handleDimensions, handleRequireOcr, ocrEpoch, showOcrText, explanationsFor, onExplainHover],
+    [numPages, winStart, winEnd, zoom, path, pdfDoc, dimsVersion, handleDimensions, handleRequireOcr, ocrEpoch, showOcrText, explanationsFor, onExplainHover, quadsOf],
   )
 
   if (loading) {
@@ -749,7 +508,7 @@ export const PdfDocView = memo(function PdfDocView({ path, scale: baseScale = 1.
             type="button"
             onClick={() => handleZoom(-0.15)}
             title={t('缩小 (亦可 Ctrl+滚轮)')}
-            className="flex h-7 w-7 items-center justify-center rounded-none text-ink-soft hover:text-ink hover:bg-card/70 transition"
+            className="flex h-7 w-7 items-center justify-center rounded-none text-ink-soft hover:bg-card/70 transition"
           >
             <ZoomOut size={14} />
           </button>
@@ -759,7 +518,7 @@ export const PdfDocView = memo(function PdfDocView({ path, scale: baseScale = 1.
             type="button"
             onClick={() => setZoom(1.0)}
             title={t('重置为 100%')}
-            className="px-1.5 py-0.5 text-[11px] tabular-nums text-ink-soft hover:text-ink hover:bg-card/70 rounded-none transition"
+            className="px-1.5 py-0.5 text-[11px] tabular-nums text-ink-soft hover:bg-card/70 rounded-none transition"
           >
             {Math.round(zoom * 100)}%
           </button>
@@ -769,7 +528,7 @@ export const PdfDocView = memo(function PdfDocView({ path, scale: baseScale = 1.
             type="button"
             onClick={() => handleZoom(0.15)}
             title={t('放大 (亦可 Ctrl+滚轮)')}
-            className="flex h-7 w-7 items-center justify-center rounded-none text-ink-soft hover:text-ink hover:bg-card/70 transition"
+            className="flex h-7 w-7 items-center justify-center rounded-none text-ink-soft hover:bg-card/70 transition"
           >
             <ZoomIn size={14} />
           </button>
@@ -779,13 +538,40 @@ export const PdfDocView = memo(function PdfDocView({ path, scale: baseScale = 1.
             type="button"
             onClick={handleFitWidth}
             title={t('自适应宽度')}
-            className="flex items-center gap-1 px-1.5 py-0.5 text-[11px] text-ink-soft hover:text-ink hover:bg-card/70 rounded-none transition"
+            className="flex items-center gap-1 px-1.5 py-0.5 text-[11px] text-ink-soft hover:bg-card/70 rounded-none transition"
           >
             <Maximize2 size={12} />
             <span>{t('自适应')}</span>
           </button>
+
+          <span aria-hidden="true" className="mx-1 h-3.5 w-px bg-line" />
+
+          {/* 文档内查找：正文都在画布里，浏览器自带的 Ctrl+F 什么也搜不到 */}
+          <button
+            type="button"
+            onClick={find.openBar}
+            title={t('在本文档中查找 (Ctrl+F)')}
+            className="flex h-7 w-7 items-center justify-center rounded-none text-ink-soft hover:bg-card/70 hover:text-ink transition"
+          >
+            <Search size={14} />
+          </button>
         </div>
       </div>
+
+      {find.open ? (
+        <PdfFindBar
+          query={find.query}
+          onQuery={find.setQuery}
+          onNext={find.next}
+          onPrev={find.prev}
+          onClose={find.closeBar}
+          total={find.total}
+          index={find.index}
+          scanned={find.scanned}
+          numPages={numPages}
+          running={find.running}
+        />
+      ) : null}
 
       <PdfOcrBanner
         enabled={ocrEnabled}
@@ -797,19 +583,19 @@ export const PdfDocView = memo(function PdfDocView({ path, scale: baseScale = 1.
       <div
         ref={scrollRef}
         onScroll={handleScroll}
-          onContextMenu={(e) => {
-            e.preventDefault()
-            const pageEl = (e.target as HTMLElement).closest('[data-page-number]')
-            setContextMenu({
-              x: e.clientX,
-              y: e.clientY,
-              pageNum: pageEl ? Number(pageEl.getAttribute('data-page-number')) : currentPage,
-            })
-          }}
-          className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto overflow-x-auto p-4 bg-paper/50"
-        >
-          {scrollPages}
-        </div>
+        onContextMenu={(e) => {
+          e.preventDefault()
+          const pageEl = (e.target as HTMLElement).closest('[data-page-number]')
+          setContextMenu({
+            x: e.clientX,
+            y: e.clientY,
+            pageNum: pageEl ? Number(pageEl.getAttribute('data-page-number')) : currentPage,
+          })
+        }}
+        className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto overflow-x-auto bg-paper/50 p-4"
+      >
+        {scrollPages}
+      </div>
 
       {explainLayer}
 

@@ -2,7 +2,7 @@
  * useAgent 一轮的**工具装配**（从 useAgent.ts 原样搬出）：这一轮唯一的工具（execute）
  * 在这里拿到它的全部能力——沙箱基座（learnSandboxOps）、工作流排队（wf.invoke）、
  * work 管理器、MCP 外部服务、人机协作表单（ask）与权限审批、考试、记忆、等待、提醒、
- * 界面操作（ui.*）、智能体后台浏览器（browser.*），以及交付（delivery）的登记。
+ * 界面操作（ui.*）、智能体浏览器页签（browser.*），以及交付（delivery）的登记。
  *
  * 装配只在轮首做一次：本函数返回这一轮的中止器、工具数组、交付账与全局模型解析，
  * 轮次循环（streamLoop）与收口（turnClose）从返回值里取。
@@ -39,7 +39,7 @@ import { deliverInbound } from '../roleWork/dispatch'
 import { groupSelfMentionError, hasMentionOf, mentionedRoleIdsOf, mentionsUserInGroup, type MentionRole } from '../roleWork/groupTargets'
 import { appendGroupMessage, patchGroupMessage } from '../groupChat'
 import { replyThreadIdOf, planGroupThread } from '../roleWork/groupThread'
-import { emptyDelivery, mergeDelivery } from '../../agent/delivery'
+import { emptyDelivery, hasDelivery, mergeDelivery } from '../../agent/delivery'
 import { validateDeliverySubmission } from '../../agent/deliverySchema'
 import { native } from '../../lib/native'
 import { nodeById } from '../v4/view'
@@ -186,17 +186,34 @@ export function rigTurnTools(io: {
   })()
   const roleName = roleEntity.name
   /*
-   * browser.* 在 agent 模式下只管理自己的后台会话：owner 固定到当前 goal + role，
-   * 不传 docArea 页签 id，也不会把用户正在看的网页当成默认目标。
+   * browser.* 只管理当前 agent 自己作用域里的浏览器页签：owner 固定到 agent id，
+   * goal / role 只做展示。页签由 api.browser.open 落进文档页签栏，作用域分区见
+   * shared/agentWebScope，绝不碰用户的普通网页页签，也不跨 agent。
    */
   const browserTool = browserDeps
     ? makeBrowserOps(browserDeps, target.goalId, {
+        agentId: roleEntity.id,
         ...(target.goalId ? { goalId: target.goalId } : {}),
         role: voice,
         roleName,
         ...(target.conversationId ? { conversationId: target.conversationId } : {}),
       })
     : undefined
+  /*
+    这一轮的交付账（文件变动 / 参考引证）。用局部变量而不是 state：它是这一轮的副作用，
+    不该触发渲染；收口时挂到消息上，组件自然就出来了（见 agent/delivery）。
+    也提供给 chat.send：同一轮发到用户 / 群聊的气泡要能直接看到这份账，
+    不能只等模型手写 deliveryFrom。
+  */
+  const turnDelivery = emptyDelivery()
+  // 快照一份：后续 delivery.submit 继续合并时，不倒改已经落账的通道消息
+  const turnDeliverySnapshot = () =>
+    hasDelivery(turnDelivery)
+      ? {
+          files: turnDelivery.files.map((f) => ({ ...f })),
+          sources: turnDelivery.sources.map((s) => ({ ...s })),
+        }
+      : undefined
   const workSandboxBase = {
     ...sandboxBase,
     // work 才是真正能 ask / 写节点的那一层：前台标记不能带下去，否则 work 问用户也会被拦
@@ -270,6 +287,8 @@ export function rigTurnTools(io: {
       if (fromMessage) return fromMessage
       return conv?.channels?.find((m) => m.id === messageId)?.delivery
     },
+    // 本轮交付账快照：chat.send 到用户 / 群聊时自动挂上，避免聊天层丢账。
+    turnDelivery: turnDeliverySnapshot,
     resolveAttachments: (items) =>
       resolveChatAttachments(items, {
         getLatest,
@@ -468,6 +487,7 @@ export function rigTurnTools(io: {
     roleId: voice as AgentProfileId,
     roleName,
     goalId: target.goalId,
+    turnDelivery: turnDeliverySnapshot,
     ...(io.channel ? { channel: io.channel } : {}),
   })
   sandboxBase.chat = sendGate.chat
@@ -678,7 +698,6 @@ export function rigTurnTools(io: {
     这一轮的交付账（文件变动 / 参考引证）。用局部变量而不是 state：它是这一轮的副作用，
     不该触发渲染；收口时挂到消息上，组件自然就出来了（见 agent/delivery）。
   */
-  const turnDelivery = emptyDelivery()
   const tools = createExecuteTools({
     ...sandboxBase,
     ...(examTool ? { exam: examTool } : {}),
@@ -833,6 +852,10 @@ export function rigTurnTools(io: {
     global,
     window,
     sentUserTexts: sendGate.sentUserTexts,
+    get lastUserMessageId() {
+      return sendGate.lastUserMessageId
+    },
+    hasSentFinalReply: () => sendGate.sentFinalReply,
     appendAutoReply: sendGate.appendAutoReply,
   }
 }

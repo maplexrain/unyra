@@ -76,8 +76,13 @@ export function tabKey(ref: TabRef): string {
   if (ref.kind === 'guide') return 'g:' + ref.nodeId
   // 工作区内部文件：节点 + 「相对工作区目录」的路径段（目录改名不影响它，见 types 的 ws 分支）
   if (ref.kind === 'ws') return 'ws:' + ref.nodeId + ':' + ref.seg
-  // 网页按**开签那一刻生成的 key**（而不是网址）认身份：同一个网址可以开两枚，起始页也不冲突
-  if (ref.kind === 'web') return ref.fileNodeId ? 'w:fn:' + ref.fileNodeId : 'w:' + ref.key
+  // 网页按**开签那一刻生成的 key**（而不是网址）认身份：同一个网址可以开两枚，起始页也不冲突。
+  // agent 浏览器页签把作用域写进 id：同一只 agent 的页签独占一个命名空间，与用户页签不撞。
+  if (ref.kind === 'web') {
+    if (ref.fileNodeId) return 'w:fn:' + ref.fileNodeId
+    if (ref.owner === 'agent' && ref.agentId) return 'w:a:' + ref.agentId + ':' + ref.key
+    return 'w:' + ref.key
+  }
   // 视频学习（实验）同样全局只有一份：顶栏那颗按钮点多少次都是切回同一枚，
   // 上一次解析到哪个视频还留在页签里
   if (ref.kind === 'video') return ref.nodeId ? 'vn:' + ref.nodeId : ref.videoId ? 'v:' + ref.videoId : 'v:new'

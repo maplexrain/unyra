@@ -152,7 +152,7 @@ import type { ExamActions, NodeDocActions } from './explorer/types'
 import type { AgentSlotDeps } from './workspace/AgentSlot'
 import { useHostWiring } from './workspace/useHostWiring'
 import { GroupBodyHost } from './workspace/GroupBodyHost'
-import { useTabOpening } from './workspace/useTabOpening'
+import { useTabOpening, waitForAgentWebTabReady } from './workspace/useTabOpening'
 import { useStructOverlay } from './workspace/useStructOverlay'
 import { useChipOpening } from './workspace/useChipOpening'
 import { useMouseNavTabs } from './workspace/useMouseNavTabs'
@@ -743,7 +743,7 @@ export default function LearnWorkspace({
     webMeta,
     patchWebMeta,
     pendingJumpsRef,
-    openWebTab,
+    openWebTab, openAgentWebTab,
     openBlankTab,
     commitWebUrl,
     closeAgentTabsForGoals,
@@ -845,9 +845,9 @@ export default function LearnWorkspace({
   useEffect(() => {
     webMetaRef.current = webMeta
     browserDepsRef.current = {
-      getLatest,
-      set,
-      openWebTab,
+      getLatest, set,
+      openWebTab, openAgentWebTab,
+      waitAgentWebTabReady: waitForAgentWebTabReady,
       activateTab,
       closeTab,
       webMeta,

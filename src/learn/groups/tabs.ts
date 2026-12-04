@@ -101,10 +101,13 @@ export function openInGroup(
   view?: DocView,
   goalOfNode?: (nodeId: string) => string | null,
   activity = false,
+  /** false = 静默开：页签落进格里，但**不动这一格的激活**，也不把焦点从别处抢过来 */
+  activate = true,
 ): DocWorkspace {
   const id = tabKey(ref)
   const home = groupIdOfTab(docs, id)
   if (home) {
+    if (!activate) return docs
     const promoteExisting = !activity && Boolean(findTab(docs, id)?.activity)
     if (view || (ref.kind === 'local' && ref.title) || promoteExisting) {
       const updated = withGroup(docs, home, (g) => ({
@@ -168,19 +171,22 @@ export function openInGroup(
   }
   const newTab = { ...makeTab(ref, at, view), ...(activity ? { activity: true } : {}) }
   const next = withGroup(docs, target, (g) => {
-    const baseTabs = blankYieldsTo(docs, g, ref, goalOfNode)
-      ? // 空白占位让位：清掉这一格的全部占位，新页签顶上（其余页签原地不动）
-        [...g.tabs.filter((t) => t.ref.kind !== 'blank'), newTab]
-      : [...g.tabs, newTab]
+    // 静默打开不许让空白占位消失：用户正看着那张空白页，撤掉它等于替他切了页。
+    // 让位只属于「本次就要激活新页签」的路径。
+    const baseTabs =
+      activate && blankYieldsTo(docs, g, ref, goalOfNode)
+        ? // 空白占位让位：清掉这一格的全部占位，新页签顶上（其余页签原地不动）
+          [...g.tabs.filter((t) => t.ref.kind !== 'blank'), newTab]
+        : [...g.tabs, newTab]
     // 活动页签只留一枚：新预览顶掉同格里的旧预览；普通打开不碰它
     const kept = activity ? baseTabs.filter((t) => !t.activity || t.id === newTab.id) : baseTabs
     return {
       ...g,
       tabs: reorderTabs(kept, kept.map((t) => t.id)),
-      active: id,
+      active: activate ? id : g.active,
     }
   })
-  return settle(withDocs(next, { focus: target }))
+  return settle(activate ? withDocs(next, { focus: target }) : next)
 }
 
 /**

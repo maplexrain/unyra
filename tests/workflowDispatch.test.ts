@@ -16,8 +16,9 @@ describe('workflow dispatcher', () => {
     expect(resolveWorkflowDispatch('exam-grade', settings)?.agentId).toBe('examiner')
     expect(resolveWorkflowDispatch('classroom', settings)?.agentId).toBe('designer')
     expect(resolveWorkflowDispatch('superlab', settings)?.agentId).toBe('designer')
-    expect(resolveWorkflowDispatch('browser-use', settings)?.agentId).toBe('researcher')
-    expect(resolveWorkflowDispatch('plot-fix', settings)?.agentId).toBe('fixer')
+    // 调研与修复并入导师：浏览器与修图规程现在挂在导师名下
+    expect(resolveWorkflowDispatch('browser-use', settings)?.agentId).toBe('tutor')
+    expect(resolveWorkflowDispatch('plot-fix', settings)?.agentId).toBe('tutor')
   })
 
   it('实体自有工作流按 id 进入分发索引', () => {

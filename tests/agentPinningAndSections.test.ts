@@ -19,8 +19,6 @@ import {
   buildDispatcherSystem,
   buildExaminerSystem,
   buildDesignerSystem,
-  buildResearcherSystem,
-  buildFixerSystem,
 } from '../src/learn/ai'
 import { SHARED_AGENT_PREFIX } from '../src/learn/ai/agentSharedPrefix'
 import type { AgentTeamMode } from '../src/components/learn/agent-team/conversationList'
@@ -73,8 +71,6 @@ describe('agentPinning 置顶与排序机制', () => {
       { id: 'tutor' },
       { id: 'examiner' },
       { id: 'designer' },
-      { id: 'researcher' },
-      { id: 'fixer' },
       { id: '新智能体' as AgentTeamMode },
       { id: '新智能体-2' as AgentTeamMode },
     ]
@@ -89,8 +85,6 @@ describe('agentPinning 置顶与排序机制', () => {
       'tutor',
       'dispatcher',
       'designer',
-      'researcher',
-      'fixer',
       '新智能体',
     ])
   })
@@ -142,8 +136,6 @@ describe('提示词分段与共同提示词独立性', () => {
       buildDispatcherSystem,
       buildExaminerSystem,
       buildDesignerSystem,
-      buildResearcherSystem,
-      buildFixerSystem,
     ]) {
       const text = build()
       expect(text.startsWith(SHARED_AGENT_PREFIX)).toBe(true)
@@ -151,14 +143,12 @@ describe('提示词分段与共同提示词独立性', () => {
       expect(text.indexOf('<my_capabilities>')).toBeGreaterThan(text.indexOf(SHARED_AGENT_PREFIX))
     }
 
-    // 六位执行声部都完整包含 SHARED_AGENT_PREFIX（同一份共同前缀，逐字节一致）
+    // 四位执行声部都完整包含 SHARED_AGENT_PREFIX（同一份共同前缀，逐字节一致）
     expect(SHARED_AGENT_PREFIX.startsWith(ALL_AGENTS_COMMON_PREFIX)).toBe(true)
     expect(buildTeacherSystem()).toContain(SHARED_AGENT_PREFIX)
     expect(buildDispatcherSystem()).toContain(SHARED_AGENT_PREFIX)
     expect(buildExaminerSystem()).toContain(SHARED_AGENT_PREFIX)
     expect(buildDesignerSystem()).toContain(SHARED_AGENT_PREFIX)
-    expect(buildResearcherSystem()).toContain(SHARED_AGENT_PREFIX)
-    expect(buildFixerSystem()).toContain(SHARED_AGENT_PREFIX)
   })
 
   it('getAgentPromptSections 为所有声部产出结构化的分段，且基座段置顶', () => {

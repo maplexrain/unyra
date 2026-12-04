@@ -3,7 +3,7 @@ import { describe, expect, it, beforeEach } from 'vitest'
 import { normalizeAgentSettings, loadAgentSettings, type AgentSettings } from '../src/agent/settings'
 import { buildTeacherSystem } from '../src/learn/ai/teacherSystem'
 import { buildWorkSystem } from '../src/learn/ai/workSystem'
-import { buildDispatcherSystem, buildExaminerSystem, buildDesignerSystem, buildResearcherSystem, buildFixerSystem, buildNvwaSystem } from '../src/learn/ai/agentTeamSystem'
+import { buildDispatcherSystem, buildExaminerSystem, buildDesignerSystem, buildNvwaSystem } from '../src/learn/ai/agentTeamSystem'
 import { SHARED_AGENT_PREFIX } from '../src/learn/ai/agentSharedPrefix'
 import {
   type AgentVoice,
@@ -220,14 +220,11 @@ describe('agentWfGrant（工作流授权面：内置规程面按分工固定 + �
     expect(designer.builtin.has('superlab')).toBe(true)
     expect(designer.builtin.has('compact')).toBe(true)
     expect(designer.builtin.has('exam')).toBe(false)
-    const researcher = agentWfGrant(settings(undefined), 'researcher')
-    expect(researcher.builtin.has('browser-use')).toBe(true)
-    expect(researcher.builtin.has('compact')).toBe(true)
-    expect(researcher.builtin.has('exam')).toBe(false)
-    const fixer = agentWfGrant(settings(undefined), 'fixer')
-    expect(fixer.builtin.has('plot-fix')).toBe(true)
-    expect(fixer.builtin.has('compact')).toBe(true)
-    expect(fixer.builtin.has('outline')).toBe(false)
+    // 调研与修复并入导师：browser-use / plot-fix 都是导师的内置规程面
+    const tutor = agentWfGrant(settings(undefined), 'tutor')
+    expect(tutor.builtin.has('browser-use')).toBe(true)
+    expect(tutor.builtin.has('plot-fix')).toBe(true)
+    expect(tutor.builtin.has('outline')).toBe(true)
     expect(agentWfGrant(settings({ examiner: { workflows: ['exam'] } }), 'examiner').registered?.size).toBe(0)
   })
 
@@ -301,7 +298,7 @@ describe('agentWfGrant（工作流授权面：内置规程面按分工固定 + �
 
 describe('profiles 声部 id 契约', () => {
   it('内置 role id 与默认头像齐全', () => {
-    const ids: AgentProfileId[] = ['tutor', 'dispatcher', 'examiner', 'designer', 'researcher', 'fixer', 'nvwa']
+    const ids: AgentProfileId[] = ['tutor', 'dispatcher', 'examiner', 'designer', 'nvwa']
     for (const id of ids) {
       expect(DEFAULT_AGENT_AVATAR[id]).toBeTruthy()
     }
@@ -310,7 +307,7 @@ describe('profiles 声部 id 契约', () => {
     for (const id of ['tutor', 'examiner', 'designer'] as AgentVoice[]) {
       expect(CONTENT_VOICES.has(id)).toBe(true)
     }
-    for (const id of ['dispatcher', 'researcher', 'fixer'] as AgentVoice[]) {
+    for (const id of ['dispatcher', 'nvwa'] as AgentVoice[]) {
       expect(CONTENT_VOICES.has(id)).toBe(false)
     }
     // 所有 role 一样：沟通 + 调度固定面，外加 see / compact / 固定联网
@@ -362,12 +359,7 @@ describe('系统提示词：role 只说话与调度，work 才带领域规程', 
   })
 
   it('承接 role 提示词：只保留人格与分工，领域能力在 work', () => {
-    for (const text of [
-      buildExaminerSystem(),
-      buildDesignerSystem(),
-      buildResearcherSystem(),
-      buildFixerSystem(),
-    ]) {
+    for (const text of [buildExaminerSystem(), buildDesignerSystem()]) {
       expect(text).toContain('api.chat.send')
       expect(text).toContain('api.work.create')
       expect(text).not.toContain('#### api.node')
@@ -379,11 +371,11 @@ describe('系统提示词：role 只说话与调度，work 才带领域规程', 
       expect(text).not.toContain('【生成课堂】')
       expect(text).not.toContain('【修复函数图像】')
     }
-    // 每位 work 才拿到自己的领域面
+    // 每位 work 才拿到自己的领域面；浏览器与修复面现在归导师的 work
     expect(buildWorkSystem('examiner')).toContain('#### api.exam')
     expect(buildWorkSystem('designer')).toContain('#### api.classroom')
-    expect(buildWorkSystem('researcher')).toContain('#### api.browser')
-    expect(buildWorkSystem('fixer')).toContain('#### api.node')
+    expect(buildWorkSystem('tutor')).toContain('#### api.browser')
+    expect(buildWorkSystem('tutor')).toContain('#### api.node')
   })
 
   it('roleOfConversation：voice 字段 > 确定性 id 里自带的声部 > 导师（漏标愈合）', () => {
@@ -395,6 +387,34 @@ describe('系统提示词：role 只说话与调度，work 才带领域规程', 
     expect(roleOfConversation({ id: 'cv:grader:g1', goalId: 'g1', messages: [] } as never)).toBe('examiner')
     // 漏标但确定性 id 自带声部：就地愈合（真机踩过：命题官会话被归进导师桶）
     expect(roleOfConversation({ id: roleConversationId('g', 'examiner'), goalId: 'g', messages: [] } as never)).toBe('examiner')
+  })
+
+  it('调研 / 修复并入导师后，老数据的声部痕迹一律映射到导师', () => {
+    // 确定性会话 id 的声部段
+    expect(roleOfConversation({ id: 'cv:researcher:g1', goalId: 'g1', messages: [] } as never)).toBe('tutor')
+    expect(roleOfConversation({ id: 'cv:fixer:g1', goalId: 'g1', messages: [] } as never)).toBe('tutor')
+    // 已固化的老提示词签名
+    const byResearchPrompt = migrateConversation({
+      id: 'uuid-r',
+      goalId: 'g1',
+      messages: [],
+      createdAt: 1,
+      updatedAt: 1,
+      systemPrompt: '你是软件「归一 unyra」智能体团队的调研角色（researcher）：专精联网调研与内置浏览器实操。',
+    })
+    expect(byResearchPrompt.voice).toBe('tutor')
+    const byFixPrompt = migrateConversation({
+      id: 'uuid-f',
+      goalId: 'g1',
+      messages: [],
+      createdAt: 1,
+      updatedAt: 1,
+      systemPrompt: '你是软件「归一 unyra」智能体团队的内容修复角色（fixer）：专精函数图像语法修复。',
+    })
+    expect(byFixPrompt.voice).toBe('tutor')
+    // 外部 agent 的老 baseRole 不静默丢成「无基座」
+    const settings = normalizeAgentSettings({ profiles: { coach: { baseRole: 'researcher' } } })
+    expect(settings.profiles?.coach?.baseRole).toBe('tutor')
   })
 
   it('migrateConversation 载入修复：漏标 voice 的承接会话就地补标（幂等）', () => {
@@ -433,13 +453,7 @@ describe('系统提示词：role 只说话与调度，work 才带领域规程', 
   })
 
   it('四位执行声部共享逐字节相同的共同前缀（SHARED_AGENT_PREFIX）', () => {
-    const prompts = [
-      buildTeacherSystem(),
-      buildExaminerSystem(),
-      buildDesignerSystem(),
-      buildResearcherSystem(),
-      buildFixerSystem(),
-    ]
+    const prompts = [buildTeacherSystem(), buildExaminerSystem(), buildDesignerSystem()]
     for (const text of prompts) {
       // 共同前缀第一位（缓存前缀必须逐字节相同），能力自述紧随其后（每个 role 不同）
       expect(text.startsWith(SHARED_AGENT_PREFIX)).toBe(true)

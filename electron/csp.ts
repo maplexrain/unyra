@@ -27,6 +27,10 @@
  *
  * unyra-plugin: 是插件 assets/ 的只读协议（见 plugin-assets.ts）：配置页里的封面、
  * 图标与音视频样例从那里取，所以 img-src / media-src / connect-src 各放行一条。
+ *
+ * moji-pdf: 是 PDF 原文与 pdf.js 资源（cmap / 标准字体）的只读协议（见 pdf-protocol.ts）：
+ * pdf.js 在 worker 里按 URL fetch 这两类资源，worker 继承页面的 connect-src，
+ * 不放行就等于「字体资源一律 404」——未内嵌字体的 CJK 文档会缺字。
  */
 export const LOCAL_FILE_CSP =
   "default-src 'self'; " +
@@ -36,4 +40,4 @@ export const LOCAL_FILE_CSP =
   "img-src 'self' data: blob: https: http: unyra-plugin:; " +
   "media-src 'self' media-relay: data: blob: https: http: unyra-plugin:; " +
   "font-src 'self' data:; " +
-  "connect-src 'self' llm-proxy: unyra-plugin:;"
+  "connect-src 'self' llm-proxy: unyra-plugin: moji-pdf:;"

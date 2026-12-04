@@ -32,6 +32,7 @@ import { registerProxyProtocol } from './proxy'
 import { registerVideoIpc } from './video-net'
 import { registerMediaRelayProtocol } from './media-relay'
 import { registerPluginAssetProtocol } from './plugin-assets'
+import { registerPdfProtocol } from './pdf-protocol'
 import { startUpdateChecks } from './update'
 import { registerWebIpc } from './web'
 import { bootSingleInstance, initStartupTrace, lap } from './app/startup'
@@ -96,6 +97,12 @@ function main(): void {
       scheme: 'unyra-plugin',
       privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true },
     },
+    {
+      // PDF 原文与 pdf.js 资源（见 pdf-protocol.ts）：pdf.js 在 worker 里 fetch 不到 file://，
+      // 只能给它一个带 stream + supportFetchAPI 的地址；Range 也在这个协议上生效
+      scheme: 'moji-pdf',
+      privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true },
+    },
   ])
 
   registerIpc()
@@ -156,6 +163,7 @@ function main(): void {
     registerProxyProtocol()
     registerMediaRelayProtocol()
     registerPluginAssetProtocol()
+    registerPdfProtocol()
     installLocalFileCsp()
     installAppMenu()
     registerBaseIpc()

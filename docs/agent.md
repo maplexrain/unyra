@@ -272,7 +272,7 @@ work 没有身份，只有任务与交付。所以 role 的系统提示词必须
 | 存在哪 | `state.json` | `state.json` 的 `memory.personal[agentId].long` | 目标级 `mind.json` 的 `memory.personal[agentId].work[goalId]` |
 | 删除 | **必须 `{ confirm: true }`** | **必须 `{ confirm: true }`** | agent 觉得是负担就删 |
 
-- `agentId`：role 用 role id（tutor / dispatcher / examiner / designer / researcher / fixer），
+- `agentId`：role 用 role id（tutor / dispatcher / examiner / designer / nvwa），
   work 用自己的 work 会话 id；MCP 宿主用 `mcp`。
 - 一条记忆的字段：`uuid`（身份，update / delete 认它）、`keys`（关键词）、`title`、
   `content`、`createAt`、`updateAt`、`type`。

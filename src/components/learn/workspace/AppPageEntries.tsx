@@ -59,7 +59,7 @@ export function AppPageEntries({
           onClick={onOpenSettings}
           className={entryClass(active === 'settings')}
         >
-          <Settings2 size={14} className="shrink-0 opacity-80" />
+          <span className="shrink-0 text-amber-500 dark:text-amber-400"><Settings2 size={14} className="shrink-0" /></span>
           <span className="truncate">{t('设置')}</span>
         </button>
         {hasGoal && (
@@ -71,7 +71,7 @@ export function AppPageEntries({
             onClick={onOpenAgentTeam}
             className={entryClass(active === 'agentTeam')}
           >
-            <Bot size={14} className="shrink-0 opacity-80" />
+            <span className="shrink-0 text-emerald-500 dark:text-emerald-400"><Bot size={14} className="shrink-0" /></span>
             <span className="truncate">{t('智能体')}</span>
           </button>
         )}

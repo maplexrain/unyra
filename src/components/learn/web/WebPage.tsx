@@ -14,6 +14,11 @@ import { buildJumpToElementScript } from '../../../learn/web/guestJump'
 import { recordWebHistory, updateWebHistoryMeta } from '../../../learn/web/webHistory'
 import { t } from '../../../i18n'
 import { registerWebview } from '../../../learn/web/webviewRegistry'
+import {
+  registerAgentWebGuest,
+  unregisterAgentWebGuest,
+} from '../../../learn/web/agentWebTabs'
+import { agentWebPartition, isSafeAgentBrowserScope } from '../../../../shared/agentWebScope'
 import BlankWebPage from './BlankWebPage'
 
 /**
@@ -53,6 +58,18 @@ export default function WebPage({
   const [src] = useState(tab.ref.url)
   const wvRef = useRef<WebviewTag | null>(null)
   const id = tab.id
+  /**
+   * 这枚页签的会话分区：普通网页用内置浏览器 profile；agent 浏览器页签用自己的
+   * `persist:agent-{agentId}`。作用域不合法就落一个孤立的 orphan 分区，**绝不回落到
+   * persist:web**——否则 agent 的登录态会漏进用户浏览器。主进程侧同一套白名单见
+   * electron/app/webSession 的 will-attach-webview。
+   */
+  const partition =
+    tab.ref.owner === 'agent'
+      ? tab.ref.agentId && isSafeAgentBrowserScope(tab.ref.agentId)
+        ? agentWebPartition(tab.ref.agentId)
+        : 'persist:agent-orphan'
+      : 'persist:web'
 
   useEffect(() => {
     const wv = wvRef.current
@@ -138,6 +155,30 @@ export default function WebPage({
       onMeta(id, { loading: false, error: d.errorDescription || t('无法打开这个地址') })
     }
     const onGone = (): void => onMeta(id, { loading: false, error: t('这个页面崩溃了') })
+    /*
+     * guest 附着后把 WebContents id 登记到 agent 页签表：主进程推 target=_blank 时
+     * 只带回 wcId，渲染层据此认出“这是哪只 agent 的哪枚页签”，把新页签接回同一作用域。
+     * 非 agent 页签不登记（普通网页有自己的 openWebTab 路径）。
+     */
+    let guestWcId: number | null = null
+    const onAttach = (): void => {
+      try {
+        const next = typeof wv.getWebContentsId === 'function' ? wv.getWebContentsId() : 0
+        if (!next || next === guestWcId) return
+        if (guestWcId) unregisterAgentWebGuest(guestWcId)
+        guestWcId = next
+        const ref = tab.ref
+        if (ref.owner === 'agent' && ref.agentId) {
+          registerAgentWebGuest(next, { agentId: ref.agentId, tabId: id })
+        }
+      } catch {
+        // 还没附着 / 已销毁：下一个事件再登记
+      }
+    }
+    const onDestroyed = (): void => {
+      if (guestWcId) unregisterAgentWebGuest(guestWcId)
+      guestWcId = null
+    }
     // 网页全屏（视频那一类）：webview 元素自己顶满窗口
     const onEnterFs = (): void => {
       wv.style.position = 'fixed'
@@ -163,6 +204,8 @@ export default function WebPage({
       }
     }
 
+    wv.addEventListener('did-attach', onAttach)
+    wv.addEventListener('destroyed', onDestroyed)
     wv.addEventListener('did-start-loading', onStart)
     wv.addEventListener('did-stop-loading', onStopLoad)
     wv.addEventListener('did-navigate', onNavigate)
@@ -175,6 +218,9 @@ export default function WebPage({
     wv.addEventListener('leave-html-full-screen', onLeaveFs)
     wv.addEventListener('console-message', onConsole)
     return () => {
+      if (guestWcId) unregisterAgentWebGuest(guestWcId)
+      wv.removeEventListener('did-attach', onAttach)
+      wv.removeEventListener('destroyed', onDestroyed)
       wv.removeEventListener('did-start-loading', onStart)
       wv.removeEventListener('did-stop-loading', onStopLoad)
       wv.removeEventListener('did-navigate', onNavigate)
@@ -199,20 +245,25 @@ export default function WebPage({
   if (!src) {
     if (!active) return null
     return (
-      <div style={shellStyle} className="h-full w-full overflow-y-auto bg-card">
+      <div
+        data-web-tab-id={id}
+        data-web-owner={tab.ref.owner ?? 'user'}
+        style={shellStyle}
+        className="h-full w-full overflow-y-auto bg-card"
+      >
         <BlankWebPage onOpenUrl={(targetUrl) => onCommitUrl(id, targetUrl)} />
       </div>
     )
   }
   return (
-    <div style={shellStyle}>
+    <div data-web-tab-id={id} data-web-owner={tab.ref.owner ?? 'user'} style={shellStyle}>
       <webview
         ref={(el) => {
           wvRef.current = (el as WebviewTag | null) ?? null
           registerWebview(id, (el as WebviewTag | null) ?? null)
         }}
         src={src}
-        partition="persist:web"
+        partition={partition}
         allowpopups={ALLOW_POPUPS}
         style={{ display: 'flex', width: '100%', height: '100%' }}
       />

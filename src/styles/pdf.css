@@ -1,0 +1,72 @@
+/*
+ * PDF 阅读器的两小块样式：pdf.js 官方文字层、文档查找的命中高亮。
+ *
+ * 文字层为什么长这样：pdf.js 的 TextLayer 只负责往容器里塞 span，并设置
+ *   --font-height（scale=1 时的字高）与 left/top 百分比，
+ * 真正的字号与横向拉伸全靠 CSS 用 --total-scale-factor 相乘得出。这份规则是从
+ * pdfjs-dist/web/pdf_viewer.css 的 .textLayer 段摘的最小可用集（不引整份 viewer 样式，
+ * 那会把 .pdfViewer 的排版规则一起带进全局）。改字号前先读这一段，别凭感觉调。
+ *
+ * 查找高亮单独一层（pointer-events: none）：压住画布、压不住文字层，
+ * 选中与复制仍然落在文字层上。
+ */
+
+.pdf-text-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  overflow: clip;
+  text-align: initial;
+  line-height: 1;
+  letter-spacing: normal;
+  word-spacing: normal;
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
+  transform-origin: 0 0;
+  user-select: text;
+  color-scheme: only light;
+  --total-scale-factor: 1;
+  /* setLayerDimensions 用 round(down, 宽高, 这两个步进) 写宽高；缺了它整条声明失效 */
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+
+.pdf-text-layer :is(span, br) {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+  user-select: text;
+}
+
+.pdf-text-layer > :not(.markedContent),
+.pdf-text-layer .markedContent span:not(.markedContent) {
+  z-index: 1;
+  --font-height: 0;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  --scale-x: 1;
+  --rotate: 0deg;
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+
+.pdf-text-layer .markedContent {
+  display: contents;
+}
+
+.pdf-text-layer ::selection {
+  background: rgb(180 60 40 / 0.28);
+}
+
+.pdf-find-hit {
+  background: rgb(250 204 21 / 0.3);
+  box-shadow: inset 0 0 0 1px rgb(202 138 4 / 0.45);
+}
+
+.pdf-find-hit-active {
+  background: rgb(249 115 22 / 0.42);
+  box-shadow: inset 0 0 0 1.5px rgb(194 65 12 / 0.85);
+}

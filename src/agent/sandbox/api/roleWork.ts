@@ -159,6 +159,7 @@ export function installRoleWork(api: Record<string, unknown>, opts: SandboxOptio
       const cc = cleanMentions(a.cc)
       const mention = asText(a.mention).trim()
       const silent = a.silent === true
+      const final = a.final === true
       // 协作模式：只接受两个字面值，别的写法一律当 user_facing（不因拼错而把消息漏给用户）
       const replyMode = a.replyMode === 'internal_assist' ? ('internal_assist' as const) : undefined
       if (channel !== 'user' && channel !== 'agent' && channel !== 'work' && channel !== 'group') {
@@ -183,6 +184,7 @@ export function installRoleWork(api: Record<string, unknown>, opts: SandboxOptio
         ...(deliveryFrom ? { deliveryFrom } : {}),
         ...(attachments ? { attachments } : {}),
         ...(silent ? { silent: true } : {}),
+        ...(final ? { final: true } : {}),
         ...(replyMode ? { replyMode } : {}),
       }
       try {

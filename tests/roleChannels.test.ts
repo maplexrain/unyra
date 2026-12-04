@@ -139,6 +139,27 @@ describe('chat.send 三通道', () => {
     expect(appended[0]!.message.ts).toBeGreaterThan(0)
   })
 
+  it('user 通道：本轮交付账自动挂到气泡，deliveryFrom 仍优先', async () => {
+    const local = {
+      files: [{ path: '计算机组成原理/学习路线', action: 'created' as const }],
+      sources: [{ title: '教材', url: 'https://example.com/book' }],
+    }
+    const forwarded = {
+      files: [{ path: 'workspace/brief.md', action: 'created' as const }],
+      sources: [],
+    }
+    const { chat, appended } = makeChat({
+      turnDelivery: () => local,
+      deliveryOf: (id) => (id === 'work-msg' ? forwarded : undefined),
+    })
+    await chat.send({ channel: 'user', text: '路线和索引都补好了。' })
+    expect(appended[0]!.message.delivery).toEqual(local)
+
+    await chat.send({ channel: 'user', text: '转一下 work 的交付。', deliveryFrom: 'work-msg' })
+    // 显式转发的是来源消息上的整份快照，不被本轮增量覆盖
+    expect(appended[1]!.message.delivery).toEqual(forwarded)
+  })
+
   it('user 通道：引用条单独显示，正文不再重复拼接整段引文', async () => {
     const quoted: ConversationMessage = {
       id: 'm-user',

@@ -23,8 +23,6 @@ import turtleDispatcher from '../../../assets/agents/turtle-dispatcher.webp'
 import turtleTutor from '../../../assets/agents/turtle-tutor.webp'
 import turtleExaminer from '../../../assets/agents/turtle-examiner.webp'
 import turtleDesigner from '../../../assets/agents/turtle-designer.webp'
-import turtleResearcher from '../../../assets/agents/turtle-researcher.webp'
-import turtleFixer from '../../../assets/agents/turtle-fixer.webp'
 
 export const AGENT_AVATAR_ICONS: Record<string, LucideIcon> = {
   chat: MessageSquare,
@@ -47,8 +45,6 @@ export const AGENT_AVATAR_IMAGES: Record<string, string> = {
   'turtle-tutor': turtleTutor,
   'turtle-examiner': turtleExaminer,
   'turtle-designer': turtleDesigner,
-  'turtle-researcher': turtleResearcher,
-  'turtle-fixer': turtleFixer,
 }
 
 /** 头像 id → 图标；认不出的 id 回落到 fallback（默认声部图标） */

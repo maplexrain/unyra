@@ -152,6 +152,8 @@ export function useCardDeckSpring(options: Options): {
   const bodiesRef = useRef(new Map<string, Body>())
   const deckRef = useRef<HTMLDivElement | null>(null)
   const reducedRef = useRef(false)
+  /** 起帧入口：静止时这个循环是停着的，谁把卡弄动了就调它一脚 */
+  const startRef = useRef<(() => void) | null>(null)
 
   // refs 只在副作用里同步，避免在渲染期间改 ref
   useEffect(() => {
@@ -178,6 +180,8 @@ export function useCardDeckSpring(options: Options): {
     (id: string, el: HTMLDivElement | null) => {
       if (!el) {
         bodiesRef.current.delete(id)
+        // 抽走一张：其余卡的纵深整体前移一位，得让循环醒一次把新目标追上去
+        startRef.current?.()
         return
       }
       const old = bodiesRef.current.get(id)
@@ -194,6 +198,8 @@ export function useCardDeckSpring(options: Options): {
       }
       bodiesRef.current.set(id, body)
       applyPose(body, depth, false)
+      // 新卡可能在别的卡还在飞的时候挂上来：叫一脚，别让它在原地等
+      startRef.current?.()
     },
     [depthOf],
   )
@@ -247,20 +253,39 @@ export function useCardDeckSpring(options: Options): {
         applyPose(incoming, 0, true)
       }
     }
+    // 相位刚改完：循环可能正停着，叫它起来积分这一段
+    startRef.current?.()
   }, [activeId, enabled, exitDir, depthOf])
 
   // 每帧积分：刚度 / 阻尼 / 质量来自外观设置，和原型三档一致
+  //
+  // **静止就停帧**（2026-12-04 性能优化，见 trace 分析）：以前这个 rAF 一旦挂上就跑到底，
+  // 卡全停在位上了也照跑——高刷屏上 1.89s 里跑了 324 帧、每帧都往 DOM 写一次样式，
+  // 逼着 Blink 每帧重算/重绘，主线程没有真正空闲的时候。
+  // 现在只在「有卡在飞」或「某一维还没收敛」时才排下一帧，全部落定就自然停；
+  // 谁把卡弄动了（换顶卡 / 挂新卡）就调 startRef 叫它重新起帧。
   useEffect(() => {
     if (!enabled) return
     let raf = 0
     let last = performance.now()
+    /** 位移与速度都小到看不出来：这一维算收敛 */
+    const settled = (body: Body, target: CardDeckPose): boolean => {
+      if (body.phase !== 'rest') return false
+      for (const key of POSE_KEYS) {
+        if (Math.abs(body.curr[key] - target[key]) > 0.01) return false
+        if (Math.abs(body.vel[key]) > 0.2) return false
+      }
+      return true
+    }
     const frame = (now: number) => {
+      raf = 0
       const dt = Math.min(0.034, Math.max(0.001, (now - last) / 1000))
       last = now
       const o = optsRef.current
       const preset = PRESETS[o.feel]
       const snap = reducedRef.current
       const width = bodiesRef.current.get(activeRef.current ?? '')?.el.offsetWidth || 450
+      let moving = false
 
       bodiesRef.current.forEach((body, id) => {
         if (!body.el.isConnected) return
@@ -315,12 +340,24 @@ export function useCardDeckSpring(options: Options): {
           }
         }
         applyPose(body, d, body.phase !== 'rest')
+        if (!moving && !settled(body, target)) moving = true
       })
 
+      if (moving) raf = requestAnimationFrame(frame)
+    }
+    const start = () => {
+      if (raf) return
+      last = performance.now()
       raf = requestAnimationFrame(frame)
     }
-    raf = requestAnimationFrame(frame)
-    return () => cancelAnimationFrame(raf)
+    startRef.current = start
+    // 有卡在挂（早就注册过、可能带着未收敛的相位）：先跑一段，落定自己停
+    start()
+    return () => {
+      if (raf) cancelAnimationFrame(raf)
+      raf = 0
+      startRef.current = null
+    }
   }, [enabled, depthOf])
 
   // 折叠后的牌组高度取所有卡里最高的那一张；每张卡内容变化（流式输出）时重新量

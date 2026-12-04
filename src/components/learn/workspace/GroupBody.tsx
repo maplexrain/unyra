@@ -1,4 +1,4 @@
-﻿import { ExternalLink, Globe } from 'lucide-react'
+import { ExternalLink, Globe } from 'lucide-react'
 import type { CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import type { LearnTab } from '../../../learn/types'
@@ -48,11 +48,11 @@ import { agentTeamTabIdFor } from './agentTeamTarget'
 import { memoryDocKey } from '../../../lib/memoryMode'
 
 import type { GroupBodyCtx } from './GroupBodyCtx'
-import { renderGroupTabBar, stripActiveId, stripAppPages } from './groupTabBar'
+import { stripAppPages } from './groupTabBar'
 import { AppPageEntries, type AppPageKind } from './AppPageEntries'
 import { effectiveAgentPanePct, setAgentPaneTab } from './agentPane'
 import { PaneStrip } from './PaneStrip'
-import { renderPaneToggle } from './PaneToggle'
+import { renderWorkspaceTabBar } from './workspaceTabBar'
 import { AgentProfileTab } from './AgentProfileTab'
 
 /**
@@ -296,19 +296,15 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
         ? 'agentTeam'
         : null
   const tabBarTarget = isFocused ? topTabsSlot : null
-  const tabBarNode = renderGroupTabBar(ctx, {
-    tabs: strip,
-    activeId: split ? paneTabId : stripActiveId(strip, globalActiveTab?.id ?? null),
-    onActivate: split ? setAgentPaneTab : activateTab,
-    focused: isFocused,
-    // 副栏形态：栏左贴边（不然页签圆角 + 内边距看着像左上角缺了一块，见 TabStrip 的 flush）
-    flush: split,
-    // 栏首「顶栏 ⇄ 副栏」按钮：常驻占位，非智能体页只置灰（见 PaneToggle）
-    leading: renderPaneToggle(ctx, {
-      on: split,
-      chatTabId: splitChatTab?.id ?? null,
-      enabled: Boolean(splitChatTab && isFocused),
-    }),
+  // 栏首两颗按钮（形态切换 / 收起副栏）与「点亮哪一枚」都在这一处算，见 workspaceTabBar
+  const tabBarNode = renderWorkspaceTabBar(ctx, {
+    strip,
+    paneTabId,
+    split,
+    isFocused,
+    globalActiveId: globalActiveTab?.id ?? null,
+    setAgentPaneTab,
+    activateTab,
   })
   /** 两颗应用页入口：与页签同款外观，但**钉在顶栏、排在页签栏前面**，不跟栏走 */
   const appEntriesNode = (
@@ -878,10 +874,9 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
           )
         })}
 
-        {/* 副栏顶部页签条 + 收起 + 拖宽条（PaneStrip）：点亮的是副栏自己的激活，与全局激活分离 */}
-        {split ? (
-          <PaneStrip pct={effectiveAgentPanePct()}>{tabBarNode}</PaneStrip>
-        ) : null}
+        {/* 副栏顶部页签条 + 拖宽条（PaneStrip）：点亮的是副栏自己的激活，与全局激活分离。
+            两颗栏首按钮（形态切换 / 收起副栏）都在页签栏里面，见上面的 afterLeading */}
+        {split ? <PaneStrip>{tabBarNode}</PaneStrip> : null}
 
         {/* 入场扫描线：副栏刚撑开时扫一次就撤（纯装饰，不接事件、不占布局） */}
         {split ? <div data-doc-pane-sweep="" aria-hidden="true" /> : null}

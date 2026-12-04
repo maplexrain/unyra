@@ -152,6 +152,89 @@ describe('GroupChatPanel', () => {
   })
 
 
+  it('无 @ 时在输入框上方静默问「派给谁」：↑↓ 换人、Enter 确认、Esc 交给调度', () => {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    const onAssign = vi.fn()
+    const onAuto = vi.fn()
+    act(() => {
+      root.render(
+        createElement(GroupChatPanel, {
+          messages: [],
+          agents,
+          onSend: vi.fn(() => true),
+          dispatchAsk: {
+            message: message('m1', { kind: 'user', id: 'u1', name: '用户' }, '帮我安排一下这周'),
+            agents,
+          },
+          onAssignDispatch: onAssign,
+          onDispatchAuto: onAuto,
+          dispatchWaitMs: 3000,
+        }),
+      )
+    })
+    const tip = host.querySelector('[data-group-dispatch-ask]')
+    expect(tip).not.toBeNull()
+    expect(tip?.textContent).toContain('这条消息派给谁')
+    expect(tip?.textContent).toContain('导师龟')
+    expect(tip?.textContent).toContain('助理龟')
+    // 静默：不抢焦点、不弹模态
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+
+    const textarea = host.querySelector('textarea')!
+    // 默认高亮第一位；↓ 到第二位后回车，就投给助理龟
+    act(() => {
+      textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+    })
+    act(() => {
+      textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    })
+    expect(onAssign).toHaveBeenCalledWith('dispatcher')
+
+    act(() => {
+      textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    expect(onAuto).toHaveBeenCalledTimes(1)
+
+    act(() => {
+      root.unmount()
+    })
+    host.remove()
+  })
+
+  it('用户开始写下一句时，静默询问立刻收掉并交给调度', () => {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    const onAuto = vi.fn()
+    act(() => {
+      root.render(
+        createElement(GroupChatPanel, {
+          messages: [],
+          agents,
+          onSend: vi.fn(() => true),
+          dispatchAsk: {
+            message: message('m1', { kind: 'user', id: 'u1', name: '用户' }, '帮我安排一下这周'),
+            agents,
+          },
+          onDispatchAuto: onAuto,
+        }),
+      )
+    })
+    const textarea = host.querySelector('textarea')!
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set
+      setter?.call(textarea, '新的问题')
+      textarea.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(onAuto).toHaveBeenCalled()
+    act(() => {
+      root.unmount()
+    })
+    host.remove()
+  })
+
   it('一级列表只画主楼；点「评论」进入评论串后才看到楼内回复', () => {
     const rootMessage = message('m1', { kind: 'role', id: 'dispatcher', name: '助理龟' }, '@导师龟 帮我查一下')
     rootMessage.threadId = groupThreadIdOf('g1', 'm1')

@@ -112,7 +112,7 @@ export function buildGroupTriagePrompt(opts: {
     '规则：',
     '- agentId 必须是上面列出的成员 id 之一，不能编造。',
     '- 按职责匹配：先看成员职责描述，再看最近群聊上下文；自定义 Agent 也按它自己的职责参与，不要只按内置 role 名硬套。',
-    '- 教学 / 答疑 / 大纲 → tutor；多角色协作与任务分派 → dispatcher；出卷 / 判分 → examiner；课堂 / 实验 → designer；联网调研 / 浏览器 → researcher；函数图修复 → fixer。',
+    '- 教学 / 答疑 / 大纲 / 联网调研 / 浏览器操作 / 函数图修复 → tutor；多角色协作与任务分派 → dispatcher；出卷 / 判分 → examiner；课堂 / 实验 → designer。',
     '- 结合最近群聊判断当前上下文：如果正在某个任务串里，优先接续该任务的负责人。',
     '- 用户只是闲聊、问身份或没有明确任务时，选最适合接住这句话的成员，不要为了「显得合理」硬派一个领域任务。',
     '- 拿不准时选 tutor（教学主线协调者），不要默认丢给 dispatcher。',

@@ -69,7 +69,10 @@ export default function WebTabLayer({
   onUpdateFileNode,
   pendingJumpsRef,
 }: Props) {
-  // 冷页签虚拟化：至多保活 4 个最近激活的网页 <webview>，后台冷页签不挂载 DOM，彻底释放 Chromium 渲染进程
+  // 冷页签虚拟化：至多保活 4 个最近激活的**用户**网页；agent 浏览器页签例外——
+  // 它们由 browser.* 在后台读写，切走 / 副栏收起时也必须保持挂载，否则 guest 拿不到
+  // 渲染后的布局与样式（Element 尺寸、CSS 计算值都会变成 0 / 空）。保活数量不设上限，
+  // 但只对 owner=agent 的那批放开，普通用户页签仍按 4 个封顶。
   const [mountedIds, setMountedIds] = useState<string[]>(() => (activeId ? [activeId] : []))
 
   useEffect(() => {
@@ -215,7 +218,8 @@ export default function WebTabLayer({
       )}
       <div className="relative min-h-0 flex-1">
         {tabs.map((tab) => {
-          const isMounted = tab.id === activeId || mountedIds.includes(tab.id)
+          const isMounted =
+            tab.ref.owner === 'agent' || tab.id === activeId || mountedIds.includes(tab.id)
           if (!isMounted) return null
           return (
             <WebPage

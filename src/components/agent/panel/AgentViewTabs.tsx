@@ -1,24 +1,23 @@
 /**
- * 智能体面板顶部的三个视图入口：对话 / 思维 / 网页。
+ * 智能体面板顶部的两个视图入口：对话 / 思维。
  *
- * 「网页」是条件页签：只有 agent 在这段对话里开过后台浏览器，入口才出现。
- * 入口出现本身不切换视图，用户点它才进网页页。
+ * 浏览器的「网页」不再是智能体面板里的第三个视图——用户口径（2026-12-04）：
+ * agent 的浏览器就是**文档区里的一枚网页页签**（所有权归 agent，作用域按 agent id 隔离），
+ * 不再在聊天面板里挂第二个浏览器实例。所以这里只剩 chat / mind。
  */
-import { Brain, Globe2, MessageSquare } from 'lucide-react'
+import { Brain, MessageSquare } from 'lucide-react'
 import { t } from '../../../i18n'
 
-export type AgentPanelTab = 'chat' | 'mind' | 'web'
+export type AgentPanelTab = 'chat' | 'mind'
 
 export function AgentViewTabs({
   active,
-  browserCount,
   onSelect,
 }: {
   active: AgentPanelTab
-  browserCount: number
   onSelect: (tab: AgentPanelTab) => void
 }) {
-  const tabs: AgentPanelTab[] = browserCount > 0 ? ['chat', 'mind', 'web'] : ['chat', 'mind']
+  const tabs: AgentPanelTab[] = ['chat', 'mind']
   return (
     <div className="flex shrink-0 items-center gap-1 px-3 py-1.5">
       {tabs.map((tab) => {
@@ -37,15 +36,8 @@ export function AgentViewTabs({
                 : 'text-ink-faint hover:bg-line/50 hover:text-ink-strong')
             }
           >
-            {tab === 'chat' && <MessageSquare size={12} className="shrink-0" />}
-            {tab === 'mind' && <Brain size={12} className="shrink-0" />}
-            {tab === 'web' && <Globe2 size={12} className="shrink-0" />}
-            {tab === 'chat' ? t('对话') : tab === 'mind' ? t('思维') : t('网页')}
-            {tab === 'web' && browserCount > 1 && (
-              <span className="rounded-full bg-line/60 px-1.5 text-[10px] tabular-nums text-ink-soft">
-                {browserCount}
-              </span>
-            )}
+            {tab === 'chat' ? <MessageSquare size={12} className="shrink-0" /> : <Brain size={12} className="shrink-0" />}
+            {tab === 'chat' ? t('对话') : t('思维')}
           </button>
         )
       })}

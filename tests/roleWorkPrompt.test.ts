@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildTeacherSystem } from '../src/learn/ai/teacherSystem'
 import { buildWorkSystem } from '../src/learn/ai/workSystem'
-import { buildDesignerSystem, buildExaminerSystem, buildResearcherSystem } from '../src/learn/ai/agentTeamSystem'
+import { buildDesignerSystem, buildExaminerSystem } from '../src/learn/ai/agentTeamSystem'
 import { workDelegationSectionFor } from '../src/learn/ai/apiPromptSections'
 
 describe('公共基座与说话方式的边界（2026-12-02 三份模板）', () => {
@@ -64,6 +64,8 @@ describe('role / work 对外一体与汇报纪律', () => {
     expect(text).toContain('有对外结论却无 `api.chat.send` 的 `ok:true` 回执时必须补发')
     expect(text).toContain('严禁虚报本轮回执清单里没有的工具调用')
     expect(text).toContain('工具回执后禁止再输出与 `text` 重复的文本')
+    expect(text).toContain('`final:true`')
+    expect(text).toContain('不代表有没有交付物')
   })
 
   it('导师 / 设计提示词不再介绍调研龟，联网改用全员固定 web api', () => {
@@ -217,11 +219,11 @@ describe('role / work 对外一体与汇报纪律', () => {
     const examSurface = workDelegationSectionFor('examiner')
     expect(examSurface).toContain('`exam`（')
     expect(examSurface).toContain('顶层 `see / fetch / compact`')
-    expect(workDelegationSectionFor('tutor')).not.toContain('`browser`（')
-    const researchSurface = workDelegationSectionFor('researcher')
-    expect(researchSurface).toContain('`browser`（智能体后台浏览器）')
-    expect(researchSurface).not.toContain('`exam`（')
-    expect(buildResearcherSystem()).toContain('智能体后台浏览器')
+    // 调研与修复并入导师：浏览器面现在挂在导师的 work 上
+    const tutorSurface = workDelegationSectionFor('tutor')
+    expect(tutorSurface).toContain('`browser`（智能体浏览器页签）')
+    expect(tutorSurface).not.toContain('`exam`（')
+    expect(buildTeacherSystem()).toContain('智能体浏览器页签')
     expect(buildExaminerSystem()).toContain('考试（作答侧）')
   })
 })

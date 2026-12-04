@@ -13,16 +13,9 @@ describe('群聊成员自动注册', () => {
       voiceStats: { coach: { running: true, hasAsk: false } },
     })
 
-    // 女娲龟暂时下线（2026-12-03 上线前内部注释掉注册），团队名册只剩 6 位内置 + 1 位外部
-    expect(roster.slice(0, 6).map((a) => a.id)).toEqual([
-      'tutor',
-      'dispatcher',
-      'examiner',
-      'designer',
-      'researcher',
-      'fixer',
-    ])
-    expect(roster).toHaveLength(7)
+    // 女娲龟暂时下线（2026-12-03）+ 调研龟 / 维修龟并入导师，团队名册只剩 4 位内置 + 1 位外部
+    expect(roster.slice(0, 4).map((a) => a.id)).toEqual(['tutor', 'dispatcher', 'examiner', 'designer'])
+    expect(roster).toHaveLength(5)
 
     expect(roster[0]).toMatchObject({ id: 'tutor', name: '我的导师' })
     const coach = roster.find((a) => (a.id as string) === 'coach')!
