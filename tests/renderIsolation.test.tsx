@@ -19,11 +19,13 @@ import { GroupChatMessageRow } from '../src/components/agent/panel/GroupChatMess
 import { useMessageRowHandlers } from '../src/components/agent/panel/rowHandlers'
 import type { ChannelMessage } from '../src/agent/types'
 
-const rowSrc = readFileSync('src/components/agent/panel/GroupChatMessageRow.tsx', 'utf8')
-const panelSrc = readFileSync('src/components/agent/panel/GroupChatPanel.tsx', 'utf8')
-const handlersSrc = readFileSync('src/components/agent/panel/rowHandlers.ts', 'utf8')
-const springSrc = readFileSync('src/components/agent/panel/useCardDeckSpring.ts', 'utf8')
-const storeSrc = readFileSync('src/learn/useLearnStore.ts', 'utf8')
+// 源码断言的换行统一成 LF：本地检出是 CRLF、CI 是 LF，跨行 toContain 会两边结论不一致
+const src = (p: string): string => readFileSync(p, 'utf8').replace(/\r\n/g, '\n')
+const rowSrc = src('src/components/agent/panel/GroupChatMessageRow.tsx')
+const panelSrc = src('src/components/agent/panel/GroupChatPanel.tsx')
+const handlersSrc = src('src/components/agent/panel/rowHandlers.ts')
+const springSrc = src('src/components/agent/panel/useCardDeckSpring.ts')
+const storeSrc = src('src/learn/useLearnStore.ts')
 
 describe('渲染隔离', () => {
   it('消息行是 memo 边界，回调走身份稳定的盒子', () => {
@@ -31,7 +33,12 @@ describe('渲染隔离', () => {
     expect(rowSrc).toContain('export const GroupChatMessageRow = memo(')
     // 回调不再逐个当 props 传：那样每次父组件渲染都是新闭包，memo 一定失效
     expect(rowSrc).toContain('handlers: GroupChatMessageRowHandlers')
-    expect(rowSrc).not.toContain('onComment: (id: string) => void\n  onNodeRef')
+    expect(rowSrc).toMatch(
+      /export interface GroupChatMessageRowProps \{[\s\S]*?handlers: GroupChatMessageRowHandlers/,
+    )
+    expect(rowSrc).not.toMatch(
+      /export interface GroupChatMessageRowProps \{[^}]*\bon[A-Z]\w*\??:/,
+    )
     expect(panelSrc).toContain('useMessageRowHandlers({')
     expect(panelSrc).toContain('handlers={rowHandlers}')
     expect(panelSrc).not.toContain('onComment={(id) => {')
