@@ -372,10 +372,10 @@ describe('AgentRosterSidebar 交互渲染（竖栏 / 顶部栏 / 嵌套子对话
     })
 
     const tabs = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
-    // 女娲龟暂时下线（2026-12-03 上线前内部注释掉注册）：名册只剩 6 位内置
-    expect(tabs).toHaveLength(6)
+    // 女娲龟暂时下线（2026-12-03 上线前注释掉注册）+ 调研龟 / 维修龟并入导师：名册只剩 4 位内置
+    expect(tabs).toHaveLength(4)
     // 助理龟不再默认置顶，排序按最近时间走，所以只断言几位都在、不再断言固定位次
-    for (const name of ['助理龟', '导师龟', '做题龟', '设计龟', '调研龟', '维修龟']) {
+    for (const name of ['助理龟', '导师龟', '做题龟', '设计龟']) {
       expect(tabs.some((tab) => tab.textContent?.includes(name))).toBe(true)
     }
     expect(tabs.some((tab) => tab.textContent?.includes('女娲龟'))).toBe(false)
@@ -412,10 +412,10 @@ describe('AgentRosterSidebar 交互渲染（竖栏 / 顶部栏 / 嵌套子对话
               activity: { kind: 'work', text: '调研 · 翻到第 3 页', at: 1 },
               lastTime: 1,
             },
-            researcher: {
+            examiner: {
               running: false,
               hasAsk: false,
-              activity: { kind: 'channel', text: '截图存好了，看这张', at: 2 },
+              activity: { kind: 'channel', text: '试卷改好了，看这份', at: 2 },
               lastTime: 2,
             },
           },
@@ -424,10 +424,10 @@ describe('AgentRosterSidebar 交互渲染（竖栏 / 顶部栏 / 嵌套子对话
     })
     const tabs = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
     const tutorTab = tabs.find((tab) => tab.textContent?.includes('导师龟'))
-    const researcherTab = tabs.find((tab) => tab.textContent?.includes('调研龟'))
+    const examinerTab = tabs.find((tab) => tab.textContent?.includes('做题龟'))
     expect(tutorTab?.textContent).toContain('调研 · 翻到第 3 页')
     expect(tutorTab?.textContent).not.toContain('正在执行…')
-    expect(researcherTab?.textContent).toContain('截图存好了，看这张')
+    expect(examinerTab?.textContent).toContain('试卷改好了，看这份')
     act(() => {
       root.unmount()
     })
@@ -454,6 +454,9 @@ describe('AgentRosterSidebar 交互渲染（竖栏 / 顶部栏 / 嵌套子对话
     const dot = host.querySelector('[data-agent-unread="tutor"]')
     expect(dot).not.toBeNull()
     expect(dot?.className).toContain('bg-rose-500')
+    // 红点不能被圆头像的 overflow-hidden 裁掉，也不能压在头像下面
+    expect(dot?.parentElement?.className).not.toContain('overflow-hidden')
+    expect(dot?.className).toContain('z-20')
     expect(host.querySelector('[data-agent-unread="dispatcher"]')).toBeNull()
 
     act(() => {
@@ -486,8 +489,8 @@ describe('AgentRosterSidebar 交互渲染（竖栏 / 顶部栏 / 嵌套子对话
     expect(bar?.getAttribute('data-roster-collapsed')).toBeNull()
 
     const tabs = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
-    // 女娲龟暂时下线（2026-12-03），顶部栏同样只剩 6 位内置
-    expect(tabs).toHaveLength(6)
+    // 女娲龟暂时下线（2026-12-03），顶部栏同样只剩 4 位内置
+    expect(tabs).toHaveLength(4)
     const dispatcherTab = tabs.find((tab) => tab.textContent?.includes('助理龟'))!
     const tutorTab = tabs.find((tab) => tab.textContent?.includes('导师龟'))!
     expect(dispatcherTab.getAttribute('aria-selected')).toBe('true')
@@ -709,9 +712,9 @@ describe('AgentRosterSidebar 智能体设置按钮与名称覆盖', () => {
       )
     })
 
-    // 名册卡头像即设置入口：团队 6 位各一枚（女娲龟暂下线）；历史块不再有齿轮
+    // 名册卡头像即设置入口：团队 4 位各一枚（女娲龟暂下线）；历史块不再有齿轮
     const avatars = [...host.querySelectorAll<HTMLButtonElement>('[data-agent-avatar]')]
-    expect(avatars).toHaveLength(6)
+    expect(avatars).toHaveLength(4)
     expect(host.querySelectorAll('[data-agent-settings]')).toHaveLength(0)
     expect(host.textContent).toContain('小导师')
 

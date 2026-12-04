@@ -12,7 +12,7 @@ import type { Dispatch, SetStateAction } from 'react'
 import type { AgentPart, Conversation, ConversationMessage, MessageUsage } from '../../agent/types'
 import type { AgentRunTarget } from '../agent/sandboxOps'
 import type { AskFormPayload } from '../../agent/tools'
-import { hasDelivery, type DeliveryRecord } from '../../agent/delivery'
+import { hasDelivery, mergeDelivery, type DeliveryRecord } from '../../agent/delivery'
 import { t } from '../../i18n'
 import { upsertAssistantInFlight } from '../agent/inflight'
 import { conversationById } from '../v4/view'
@@ -33,6 +33,8 @@ export function settleTurn(io: {
   tally: AgentTurnTally
   window: number
   turnDelivery: DeliveryRecord
+  /** 本轮最后一条成功发到用户通道的信封 id：收口时补挂本轮交付账（思维有、气泡没有） */
+  lastUserMessageId?: string
   /** 这一轮就是压缩轮（「压缩上下文」工作流）：跑完不再触发自动压缩，见 runTurnUnchecked 的参数说明 */
   isCompactTurn: boolean
   /** 手动「压缩」轮：把模型这轮输出的纯正文快照直接装成摘要，全部旧消息失活 */
@@ -50,7 +52,7 @@ export function settleTurn(io: {
   autoCompactRef: { current: ((ratio: number, target?: AgentRunTarget) => void) | null }
   onNoticeRef: { current: ((message: string) => void) | undefined }
 }) {
-  const { convKey, target, assistantId, parts, tally, window, turnDelivery, isCompactTurn, compressionMode, persist, getLatest, setRunning, setStreaming, setTps, setLiveUsage, setPendingAsk, wfDrainRef, autoCompactRef, onNoticeRef } = io
+  const { convKey, target, assistantId, parts, tally, window, turnDelivery, lastUserMessageId, isCompactTurn, compressionMode, persist, getLatest, setRunning, setStreaming, setTps, setLiveUsage, setPendingAsk, wfDrainRef, autoCompactRef, onNoticeRef } = io
   /**
    * 收口落库：同一条 id 整条替换（带上 token 账）并清掉在途标记——载入恢复从此
    * 不再认这条（用户点「停止」的轮次也算正常收口，不会被误标成中断）。
@@ -81,7 +83,28 @@ export function settleTurn(io: {
         ...(hasDelivery(turnDelivery) ? { delivery: turnDelivery } : {}),
         ts: Date.now(),
       }
-      persist(upsertAssistantInFlight(stored, assistantMsg, true))
+      /*
+       * 气泡侧兜底：模型可能在 delivery.submit 之前就把最终消息发出去了，
+       * 发送当时没有本轮账；也可能发送后又补登记了第二批文件。
+       * 收口时把本轮账合并到「最后一条用户通道消息」：已有 delivery（例如
+       * deliveryFrom 转发的 work 快照）保留并去重，不覆盖。
+       */
+      const closeBase =
+        lastUserMessageId && hasDelivery(turnDelivery)
+          ? {
+              ...stored,
+              channels: (stored.channels ?? []).map((m) => {
+                if (m.id !== lastUserMessageId) return m
+                const merged: DeliveryRecord = {
+                  files: m.delivery ? [...m.delivery.files] : [],
+                  sources: m.delivery ? [...m.delivery.sources] : [],
+                }
+                mergeDelivery(merged, turnDelivery)
+                return { ...m, delivery: merged }
+              }),
+            }
+          : stored
+      persist(upsertAssistantInFlight(closeBase, assistantMsg, true))
     }
   }
   /*

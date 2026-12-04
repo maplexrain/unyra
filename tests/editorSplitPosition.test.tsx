@@ -8,6 +8,7 @@
  *   （v2 起「对调」的基准换成编辑在左，落盘记录带 v:2 标记区分新旧语义。）
  */
 import { describe, it, expect } from 'vitest'
+import { readFileSync } from 'node:fs'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import LiveSplitPreview from '../src/components/learn/editor/LiveSplitPreview'
@@ -103,6 +104,19 @@ describe('分栏默认位置与对调 (LiveSplitPreview)', () => {
     const [first] = bodyPanes(host)
     expect(editorIn(first)).toBe(false)
     expect(first.querySelector('.note-preview')).not.toBeNull()
+    await close(host, root)
+  })
+
+  it('预览正文列满宽：不再叠 .doc-measure 的 400px 横向留白', async () => {
+    localStorage.removeItem('moji:split-preview:pos-full')
+    const { host, root } = await renderSplit('pos-full')
+    const preview = bodyPanes(host)[1].querySelector('.note-preview')
+    expect(preview?.classList.contains('split-preview-measure')).toBe(true)
+
+    const css = readFileSync('src/styles/typography.css', 'utf8')
+    const rule = css.match(/\.doc-measure\.split-preview-measure\s*\{([^}]*)\}/)?.[1] ?? ''
+    expect(rule).toContain('max-width: none !important')
+    expect(rule).toContain('margin-inline: 0 !important')
     await close(host, root)
   })
 })

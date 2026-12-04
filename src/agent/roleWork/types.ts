@@ -176,6 +176,12 @@ export interface ChatSendInput {
    */
   silent?: boolean
   /**
+   * 这条发送是本轮对外的最终回复：成功写入通道后，宿主不再把轮末正文自动补发。
+   * 它只表达「这轮已经说完」，和 delivery / deliveryFrom 的交付账无关；
+   * 中间回执、进度汇报、讨论不要加。
+   */
+  final?: boolean
+  /**
    * 协作模式：给用户看（缺省）还是只回给委派方（internal_assist，能力转交 RPC）。
    * internal_assist 时禁止把正文转发给用户——改由宿主硬拦（见 learn/ops/chat 的路由校验），
    * 不是提示词层面的君子协定。
@@ -261,7 +267,7 @@ export type ChatChannelFilter = (kind: ChannelKind) => boolean
 
 /** role 通道地址：agent 通道需要合法 role id */
 export function isAgentRoleId(value: string): value is AgentVoice {
-  return ['tutor', 'dispatcher', 'examiner', 'designer', 'researcher', 'fixer'].includes(value)
+  return ['tutor', 'dispatcher', 'examiner', 'designer'].includes(value)
 }
 
 /** 工作会话展示名：role 内唯一，默认 work-N */

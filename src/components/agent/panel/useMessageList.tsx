@@ -115,14 +115,6 @@ const EMPTY_COPY: Record<string, { ready: string; body: string; suggestions?: st
     ready: '设计龟已就绪',
     body: '承接互动课堂课件与超级实验室（工作流与 role 派单触发），画面与交互按规程交付',
   },
-  researcher: {
-    ready: '调研龟已就绪',
-    body: '承接联网调研与内置浏览器操作（会话由工作流与 role 派单触发）',
-  },
-  fixer: {
-    ready: '维修龟已就绪',
-    body: '承接函数图像语法修复（由文档里的报错卡片触发）',
-  },
 }
 
 export function useMessageList({

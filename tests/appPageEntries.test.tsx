@@ -82,6 +82,13 @@ describe('设置 / 智能体两颗应用页入口', () => {
     }
   })
 
+  it('设置与智能体的图标分色，入口不靠同一种灰', async () => {
+    const { entries, cleanup } = await renderEntries(null)
+    expect(entries[0].querySelector('.text-amber-500')).not.toBeNull()
+    expect(entries[1].querySelector('.text-emerald-500')).not.toBeNull()
+    await cleanup()
+  })
+
   it('后面那条细线可以与文档页签无关（副栏形态下顶栏只剩这两颗，不给它）', async () => {
     const withDivider = await renderEntries(null)
     // 一段入口 + 一条细线

@@ -159,6 +159,7 @@ export function TabItem({
   return (
     <div
       data-tab={tab.id}
+      {...(tab.ref.kind === 'web' ? { 'data-web-owner': tab.ref.owner ?? 'user' } : {})}
       role="tab"
       aria-selected={on}
       {...(leaving ? { inert: true } : { tabIndex: 0 })}
@@ -167,6 +168,7 @@ export function TabItem({
         (isPinned ? t('（已固定）') : '') +
         relationTooltip +
         (blank ? t('（空白页签：还没有打开任何文档）') : '') +
+        (tab.ref.kind === 'web' && tab.ref.owner === 'agent' ? t('（智能体浏览器页签）') : '') +
         (tab.activity ? t('（预览页签：双击或在文档里操作后转为普通页签）') : '') +
         (dirty ? t('（有未保存的改动，Ctrl+S 保存）') : '')
       }

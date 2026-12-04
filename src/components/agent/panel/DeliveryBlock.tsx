@@ -24,7 +24,7 @@ import { openWebLink } from '../../../lib/externalLink'
 import { t, useLocale } from '../../../i18n'
 import { renderInline } from '../../../lib/markdown'
 import { useChatSideOpeners } from './chatSideContext'
-import { deliveryTargetOf } from './deliveryChip'
+import { deliveryTargetsOf, type DeliveryTarget } from './deliveryChip'
 
 /** 行首的小图标：一眼分清新增 / 修改 / 删除 */
 function ActionIcon({ action }: { action: DeliveryAction }) {
@@ -59,37 +59,60 @@ function hostOf(url: string): string {
 }
 
 /**
- * 磁盘存在性复核：节点索引还在、文件可能已被用户删掉——只有真问一次磁盘才知道。
+ * 候选落点的磁盘复核：按顺序问一遍，**第一个真存在的**就是要开的那份。
  *
- * 只查 local / ws 两种落点（交付账里唯一对应真实文件的两种）。桥不在、路径拼不出、
- * 或主进程因权限拒绝 stat（ok:false）时都**不降级**——「没查到」不等于「打不开」，
- * 宁可保留可点，也不误伤一份其实还在的文件。
+ * 交付账里的工作区路径没有唯一解释（见 deliveryChip 的 workspaceRels），所以不能只
+ * stat 一条：只查合约口径那条，用户手上真实存在、由 files.* 写出来的文件就永远打不开
+ * ——2026-12-04 用户报的就是这个（四份 browser 实测产物全在 `users/{uid}/workspace/`）。
+ *
+ * 降级只看「明确不在」：桥不在、主进程拒绝 stat（ok:false）都算「没探出来」，
+ * 停在当前候选上保持可点——宁可让 opener 自己报错，也不误伤一份其实还在的文件。
  */
-function useDiskMissing(absPath: string | null): boolean {
-  // 记「查的是哪条路径 + 结果」，而不是布尔等重置：路径一换就直接不认旧结果，
-  // 既避免在 effect 里同步 setState（会多一轮渲染），也不会把新文件误判成旧文件缺失
-  const [verdict, setVerdict] = useState<{ path: string; missing: boolean } | null>(null)
+function useResolvedTarget(targets: DeliveryTarget[]): { target: DeliveryTarget; missing: boolean } {
+  const key = targets.map((t) => t.absPath ?? `#${t.payload?.type ?? ''}`).join('|')
+  const [verdict, setVerdict] = useState<{ key: string; index: number; missing: boolean } | null>(null)
+
   useEffect(() => {
-    if (!absPath) return
+    if (!targets.some((t) => t.absPath)) return
     if (typeof window === 'undefined') return
     const files = window.mojiNative?.files ?? window.mojiNative?.base?.files
     if (!files?.stat) return
     let alive = true
-    files
-      .stat(absPath)
-      .then((res) => {
-        if (!alive || !res.ok) return
-        const exists = res.stat?.exists ?? res.exists
-        if (exists === false) setVerdict({ path: absPath, missing: true })
-      })
-      .catch(() => {
-        /* 权限外 / 桥断了：保持可点，由 opener 自己报错 */
-      })
+    const settle = (index: number, missing: boolean) => {
+      if (alive) setVerdict({ key, index, missing })
+    }
+    void (async () => {
+      for (let i = 0; i < targets.length; i++) {
+        const abs = targets[i].absPath
+        if (!abs) {
+          settle(i, false)
+          return
+        }
+        try {
+          const res = await files.stat(abs)
+          if (!alive) return
+          if (!res.ok) {
+            settle(i, false)
+            return
+          }
+          if ((res.stat?.exists ?? res.exists) !== false) {
+            settle(i, false)
+            return
+          }
+        } catch {
+          settle(i, false)
+          return
+        }
+      }
+      settle(0, true)
+    })()
     return () => {
       alive = false
     }
-  }, [absPath])
-  return !!absPath && verdict?.path === absPath && verdict.missing
+  }, [key, targets])
+
+  const hit = verdict?.key === key ? verdict : null
+  return { target: targets[hit?.index ?? 0], missing: !!hit?.missing }
 }
 
 /** 网页来源也先验一次协议：非 http(s) 在渲染层同样降级成裸文本 */
@@ -139,8 +162,8 @@ function DeliveryFileRow({
   onOpenFile?: (pathOrRel: string, title?: string) => void
 }) {
   const side = useChatSideOpeners()
-  const target = useMemo(() => deliveryTargetOf(file, goalId), [file, goalId])
-  const missing = useDiskMissing(target.absPath)
+  const targets = useMemo(() => deliveryTargetsOf(file, goalId), [file, goalId])
+  const { target, missing } = useResolvedTarget(targets)
 
   const label = labelOf(file, target.payload)
   const blocked = target.problem ?? (missing ? '磁盘上已找不到这个文件' : null)
@@ -174,7 +197,7 @@ function DeliveryFileRow({
           }
           openDelivered(payload, onOpenFile)
         }}
-        title={file.path}
+        title={target.absPath ?? file.path}
         aria-label={`${actionLabel(file.action)}：${label}`}
         className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-[11.5px] leading-5 text-ink-soft transition hover:text-ink"
       >

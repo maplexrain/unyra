@@ -16,7 +16,7 @@ import { migrateTutorStrategies, normalizeAgentStrategies } from './strategy'
  */
 
 import { REASONING_EFFORTS, type ReasoningEffort } from '../ai/types'
-import { AGENT_VOICES, type AgentProfile } from './agentProfile'
+import { AGENT_VOICES, LEGACY_VOICE_ALIAS, type AgentProfile } from './agentProfile'
 import { DEFAULT_PROMPT_FILE_SETTINGS, normalizePromptFileSettings, type PromptFileSettings } from './promptFiles'
 import { normalizeWorkflowDefinitions } from './workflow/types'
 
@@ -92,8 +92,12 @@ export function normalizeAgentSettings(raw: unknown): AgentSettings {
       if (typeof rec.avatar === 'string' && rec.avatar.trim()) next.avatar = rec.avatar
       if (typeof rec.bio === 'string' && rec.bio.trim()) next.bio = rec.bio.trim()
       if (rec.external === true) next.external = true
-      if (typeof rec.baseRole === 'string' && AGENT_VOICES.includes(rec.baseRole as (typeof AGENT_VOICES)[number])) {
-        next.baseRole = rec.baseRole as AgentProfile['baseRole']
+      if (typeof rec.baseRole === 'string') {
+        // 已退役声部（researcher / fixer）的老 baseRole 映射到承接者，不静默丢成「无基座」
+        const base = (AGENT_VOICES as readonly string[]).includes(rec.baseRole)
+          ? (rec.baseRole as (typeof AGENT_VOICES)[number])
+          : LEGACY_VOICE_ALIAS[rec.baseRole]
+        if (base) next.baseRole = base as AgentProfile['baseRole']
       }
       // 实体专属提示词：不走文件库，正文与分层直接随 profile 落盘
       if (Array.isArray(rec.prompts)) {

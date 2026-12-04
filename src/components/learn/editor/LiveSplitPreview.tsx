@@ -344,7 +344,7 @@ export default function LiveSplitPreview({
       return (
         <div ref={previewScrollRef} className="h-full w-full min-h-0 overflow-y-auto overflow-x-hidden">
           <div
-            className="note-preview moji-node-note doc-measure relative px-7 pt-4 pb-10"
+            className="note-preview moji-node-note doc-measure split-preview-measure relative px-7 pt-4 pb-10"
             style={{ '--doc-scale': appearance.docScale } as CSSProperties}
           >
             <MarkdownView html={html} />
@@ -366,7 +366,7 @@ export default function LiveSplitPreview({
     return (
       <div ref={previewScrollRef} className="h-full w-full min-h-0 overflow-y-auto overflow-x-hidden">
         <div
-          className="note-preview moji-node-note doc-measure relative px-7 pt-4 pb-10"
+          className="note-preview moji-node-note doc-measure split-preview-measure relative px-7 pt-4 pb-10"
           style={{ '--doc-scale': appearance.docScale } as CSSProperties}
         >
           <MarkdownView html={html} />

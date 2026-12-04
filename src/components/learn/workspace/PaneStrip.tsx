@@ -1,51 +1,56 @@
 /**
- * 智能体页里**副栏**的顶部：**同一条页签栏搬下来的落点** + 右侧「收起副栏」+ 两列之间的拖宽条。
+ * 智能体页里**副栏**的顶部：**同一条页签栏搬下来的落点** + 两列之间的拖宽条。
  *
- * 口径（用户 2026-12-02 四轮纠正后的最终版）：
+ * 口径（用户 2026-12-02 四轮纠正后的最终版，2026-12-04 再调一次）：
  * - 全应用**同时只有一条页签栏**：副栏开着时它整条搬到副栏顶部，顶栏中段只留那两颗
  *   应用入口（设置 / 智能体，它们钉在顶栏、不跟栏走）；关掉副栏再搬回去。
  *   所以这里不画自己的 <TabBar>，只把它接在 `children` 里落地——条里是**文档页签**，
  *   不会出现「顶栏一份、副栏一份」；
  * - 条要**水平放在副栏顶部**，不是竖排左列（上一版做成左侧竖排列表被明确否掉）；
  * - 条里点亮的是**副栏自己的激活**（agentPane.tabId），与全局激活分离；
+ * - 「收起副栏」按钮**不在右上角了**（用户 2026-12-04）：它搬到栏首、紧跟在形态切换
+ *   按钮后面（见 PaneToggle 的 renderPaneClose 与 TabBar 的 afterLeading）。这颗按钮
+ *   与形态切换**职责不同**：形态切换收栏后跳到正在打开的那枚页签，它收栏后人还留在
+ *   智能体页。所以这里不再有右上角那颗，条一直铺到右边界；
  * - 高度必须**撑满**这 40px（`items-stretch`，不是 `items-center`）：栏里的页签是
  *   `h-full` 撑高的，容器一旦按内容高度对齐，页签就只剩二十来像素，下边框也跟着浮在半空
  *   （用户 2026-12-02「侧边栏时 tab 没有满高」）。
  */
-import { PanelRightClose } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { useRef } from 'react'
 import { t } from '../../../i18n'
 import { holdLayout, releaseLayout } from '../../../lib/layoutHold'
-import { clampAgentPanePct, closeAgentPane, setAgentPaneLivePct, setAgentPanePct } from './agentPane'
+import { clampAgentPanePct, effectiveAgentPanePct, setAgentPaneLivePct, setAgentPanePct } from './agentPane'
+import {
+  collectPaneGeometry,
+  flushPendingPaneGeometry,
+  handBackPaneGeometry,
+  paintPaneGeometry,
+} from './paneDragGeometry'
 
 export interface PaneStripArgs {
-  /** 那条页签栏（由 GroupBody 现算后交进来，与顶栏形态是同一个元素） */
+  /** 那条页签栏（由 GroupBody 现算后交进来，与顶栏形态是同一个元素；栏首两颗按钮都在里面） */
   children: ReactNode
-  /** 副栏当前占比（拖宽条的起点） */
-  pct: number
 }
 
-export function PaneStrip({ children, pct }: PaneStripArgs) {
+export function PaneStrip({ children }: PaneStripArgs) {
+  /** 拖宽时要把这条栏自己的 left 一起跟着写（见 paneDragGeometry） */
+  const stripRef = useRef<HTMLDivElement | null>(null)
   return (
     <>
       <div
+        ref={stripRef}
         data-doc-pane-strip=""
-        className="absolute top-0 right-0 z-20 flex h-10 items-stretch gap-1 border-b border-line/60 bg-paper pr-1.5"
+        className="absolute top-0 right-0 z-20 flex h-10 items-stretch gap-1 border-b border-line/60 bg-paper"
         // 左边界由 CSS 变量给（左列宽，见 workspace.css 的 [data-doc-split]）
         style={{ left: 'var(--moji-pane-left)' }}
       >
         {/* 栏本体：与顶栏里那块 `.topbar-tabs` 同一种容器职责——给这条栏一个确定宽度，
-            页签多了就在条内横向滚动，不会压到右边的「收起副栏」 */}
-        <div className="flex h-full min-w-0 flex-1 items-stretch overflow-hidden">{children}</div>
-        <button
-          type="button"
-          onClick={() => closeAgentPane()}
-          title={t('收起副栏')}
-          aria-label={t('收起副栏')}
-          className="flex size-7 shrink-0 cursor-pointer items-center justify-center self-center rounded-md text-ink-faint transition hover:bg-ink/6 hover:text-ink-strong"
-        >
-          <PanelRightClose size={15} />
-        </button>
+            页签多了就在条内横向滚动。栏首两颗按钮（形态切换 / 收起副栏）在 children 里。
+            这里**不能 overflow-hidden**：切形态时栏会从旧容器一路飞进来，裁在副栏左边界上
+            就只能看到它最后突然出现（见 workspace/tabBarMorph）。页签自身的溢出由 TabStrip
+            的 overflow-x-auto 收住，TabBar 根节点再用 max-w-full 把宽度压在栏内。 */}
+        <div className="flex h-full min-w-0 flex-1 items-stretch overflow-visible">{children}</div>
       </div>
 
       {/*
@@ -59,11 +64,15 @@ export function PaneStrip({ children, pct }: PaneStripArgs) {
         style={{ left: 'calc(var(--moji-pane-left) - 0.1875rem)' }}
         onPointerDown={(e) => {
           const box = e.currentTarget.parentElement
-          if (!box) return
+          const stripEl = stripRef.current
+          if (!box || !stripEl) return
           const width = box.getBoundingClientRect().width
           if (width <= 0) return
           const startX = e.clientX
-          const startPct = pct
+          // 上一次拖宽可能还没还原完（提交排在空闲、还原排在 rAF），先结清再取原值
+          flushPendingPaneGeometry(box)
+          // 起点读模块里的实时值：松手那次提交可能还排在空闲队列里，props 里的 pct 已经过时
+          const startPct = effectiveAgentPanePct()
           e.currentTarget.setPointerCapture(e.pointerId)
           /*
            * 拖动期间关掉两列的几何补间（见 workspace.css 的 [data-doc-resizing]）：
@@ -78,17 +87,20 @@ export function PaneStrip({ children, pct }: PaneStripArgs) {
           holdLayout()
 
           /*
-           * **拖动只写 CSS 变量，不写 store**（用户 2026-12-03 报拖宽卡顿）：
-           * setAgentPanePct 会 emit，订阅方（GroupBodyHost）每次都要重渲染整棵 GroupBody
-           * ——连聊天保活层、页签条、文档正文一起吃进去，60~120Hz 的 pointermove 根本扛不住。
-           * 这里就地改 `--moji-pane-left`（只触发一次布局，不触发 React diff），
-           * 松手时再把最终值提交一次给 store，让状态与画面一致。
+           * **拖动只写这几十个元素的 inline 几何，既不写 store，也不改 CSS 变量**
+           * （2026-12-03 报「拖宽卡顿」，2026-12-04 用 trace 定位到真凶）：
+           * - 写 store：setAgentPanePct 一 emit，整棵 GroupBody 重渲染，pointermove 扛不住；
+           * - 改 `--moji-pane-left`：它是**继承属性**，每帧一改，Blink 就把整棵树标记成
+           *   「继承变了」，实测**每帧 35ms 全量样式重算**（Layout 只有 0.2ms）。
+           * 现在每帧只写 [data-doc-right] / [data-doc-right-flex] / .moji-chat-layer 等
+           * 几处几何（见 paneDragGeometry），重算范围收敛到这几十个节点。
            */
+          const geom = collectPaneGeometry(box, stripEl, e.currentTarget)
           let livePct = startPct
           let frame = 0
           const paint = () => {
             frame = 0
-            box.style.setProperty('--moji-pane-left', `${100 - livePct}%`)
+            paintPaneGeometry(geom, `${100 - livePct}%`)
             // 同时也写进模块级：拖到一半若有别处重渲染，GroupBody 读到的是这一份，不会弹回旧宽度
             setAgentPaneLivePct(livePct)
           }
@@ -106,13 +118,22 @@ export function PaneStrip({ children, pct }: PaneStripArgs) {
             window.removeEventListener('pointerup', up)
             window.removeEventListener('pointercancel', up)
             /*
-             * 提交最终宽度；变量不用摘——React 重渲染会把它写成同一个值，
-             * 先摘再提交反而会有一帧掉回 0（整列闪一下）。
-             * 顺序：先把实时值交给 store（emit 一次），再清掉模块级实时值，
-             * 这样松手后的渲染读到的已经是新 pct。
+             * 松手这一下**别卡在手指抬起的那一刻**：提交 pct 会让 GroupBody 重渲染一遍
+             * （trace 里 68ms），同步跑就是把这段全算在 pointerup 上。画面此刻已经是对的
+             * （inline 几何早就写好了），所以先让手指抬起这件事立刻结束，提交排到浏览器
+             * 空闲时；之后再摘 inline 几何，把几何权还给 `--moji-pane-left`。
              */
-            if (livePct !== startPct) setAgentPanePct(livePct)
-            setAgentPaneLivePct(null)
+            const commit = () => {
+              if (livePct !== startPct) setAgentPanePct(livePct)
+              setAgentPaneLivePct(null)
+              // 等 React 把新占比写进变量、值追上来了，再把几何权还给它（否则会跳回旧宽度）
+              handBackPaneGeometry(box, geom, `${100 - livePct}%`)
+            }
+            if (typeof window.requestIdleCallback === 'function') {
+              window.requestIdleCallback(commit, { timeout: 400 })
+            } else {
+              window.setTimeout(commit, 0)
+            }
           }
           window.addEventListener('pointermove', move)
           window.addEventListener('pointerup', up)

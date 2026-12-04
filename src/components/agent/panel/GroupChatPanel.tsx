@@ -2,7 +2,8 @@
  * 群聊面板：只有对话列表，没有思维层、没有单个 work 的过程。
  *
  * 群聊流水存在 groupChat 里（users/{uid}/group-chat.json）；正文显式 @ 某个 agent
- * 时投给被点名的 role；没有 @ 时交给幕后的群消息调度 agent 判断，不再默认投给助理龟。
+ * 时投给被点名的 role；没有 @ 时先在输入框上方静默问「派给谁」，3 秒不选才交给
+ * 幕后的群消息调度 agent 判断，不再默认投给助理龟。
  */
 import {
   Fragment,
@@ -36,6 +37,7 @@ import { MessageCardStack } from './MessageCardStack'
 import { WorkDock, type WorkDockActions } from './WorkDock'
 import type { WorkInlineSource } from '../../../lib/workInline'
 import { GroupChatMessageRow } from './GroupChatMessageRow'
+import { useMessageRowHandlers } from './rowHandlers'
 import { PendingLightbox } from './Images'
 import { GroupComposerAttachments } from './GroupComposerAttachments'
 import { GroupComposerTools } from './GroupComposerTools'
@@ -47,6 +49,7 @@ import { mentionedAgentsOf } from './groupMentions'
 import { agentMatchesMentionQuery, isMentionAcceptKey } from './agentMentionMatch'
 import { WorkingAgentStack } from './WorkingAgentStack'
 import { GroupTriageFallbackDialog } from './GroupTriageFallbackDialog'
+import { GroupDispatchTip } from './GroupDispatchTip'
 import { GroupChatTitle } from './GroupChatTitle'
 import { MentionPicker, MentionedAgentChips } from './GroupMentionMenu'
 
@@ -110,6 +113,10 @@ export function GroupChatPanel({
   triageFallback,
   onAssignTriageFallback,
   onDismissTriageFallback,
+  dispatchAsk,
+  onAssignDispatch,
+  onDispatchAuto,
+  dispatchWaitMs = 3000,
   onToast,
   composerActive = true,
   focusMessageId,
@@ -142,6 +149,15 @@ export function GroupChatPanel({
   triageFallback?: { message: ChannelMessage; agents: GroupChatAgent[] } | null
   onAssignTriageFallback?: (agentId: AgentProfileId) => void
   onDismissTriageFallback?: () => void
+  /**
+   * 无 @ 消息的静默询问：这条消息已进群，正等用户点名接手人。
+   * 不选就由宿主在倒计时结束后交给调度 agent。
+   */
+  dispatchAsk?: { message: ChannelMessage; agents: GroupChatAgent[] } | null
+  onAssignDispatch?: (agentId: AgentProfileId) => void
+  onDispatchAuto?: () => void
+  /** 静默询问的等待时长（毫秒），与宿主计时保持一致 */
+  dispatchWaitMs?: number
   /** 轻提示（复制消息、附件失败等） */
   onToast?: (message: string) => void
   /** 当前面板是否可见：语音转录只登记可见面板的落字器 */
@@ -161,6 +177,8 @@ export function GroupChatPanel({
   const [forcePicker, setForcePicker] = useState(false)
   const [suppressPicker, setSuppressPicker] = useState(false)
   const [activePick, setActivePick] = useState(0)
+  /** 静默询问条上键盘高亮的那一行（独立于 @ 选择器） */
+  const [dispatchPick, setDispatchPick] = useState(0)
   const [error, setError] = useState('')
   /** 气泡右键菜单：坐标 + 那一条消息（portal 渲染，见 MessageContextMenu） */
   const [menu, setMenu] = useState<MessageMenuState | null>(null)
@@ -354,6 +372,19 @@ export function GroupChatPanel({
   const mentioned = useMemo(() => mentionedAgentsOf(text, agents), [text, agents])
   const mention = mentionContextAt(text, caret)
   const pickerOpen = (Boolean(mention) || forcePicker) && !suppressPicker
+  /*
+    静默询问只在输入区空闲时露面：用户一旦开始写下一句，就视为不再挑人选，
+    立刻把上一条交给调度 agent（否则提示会一直挂在那儿，回复迟迟不出去）。
+  */
+  const dispatchOpen = Boolean(dispatchAsk?.agents.length) && !text.trim() && !attach.hasAttachments
+  // 换了一条待派发消息 / 关掉再开：高亮回到第一位
+  useEffect(() => {
+    setDispatchPick(0)
+  }, [dispatchAsk?.message.id])
+  // 用户开始写下一句：不再等他挑人，立刻交给调度，别让上一条一直挂着
+  useEffect(() => {
+    if (dispatchAsk && text.trim()) onDispatchAuto?.()
+  }, [dispatchAsk, text, onDispatchAuto])
   const mentionQuery = mention?.query.trim().toLowerCase() ?? ''
   const filteredAgents = useMemo(
     () => agents.filter((a) => agentMatchesMentionQuery(a, mentionQuery)),
@@ -569,6 +600,25 @@ export function GroupChatPanel({
       ]
     : []
 
+  // 消息行的回调盒子：身份稳定，行组件才 memo 得住（见 rowHandlers）
+  const rowHandlers = useMessageRowHandlers({
+    onAskSubmit,
+    onAskCancel,
+    onAskExpire,
+    onAskHover,
+    onOpenFile,
+    onContextMenu: openMessageMenu,
+    onJumpQuote: jumpToQuote,
+    onComment: (id) => {
+      setThreadRootId(id)
+      setError('')
+    },
+    onNodeRef: (id, el) => {
+      if (el) scrollMsgRefs.current.set(id, el)
+      else scrollMsgRefs.current.delete(id)
+    },
+  })
+
   const renderMessageRow = (m: ChannelMessage, stacked = false, footer?: ReactNode) => (
     <GroupChatMessageRow
       key={m.id}
@@ -584,21 +634,7 @@ export function GroupChatPanel({
       isThreadRoot={threadRoot?.id === m.id}
       commentCount={messages.filter((x) => x.threadRootId === m.id).length}
       canComment={canCommentOf(m)}
-      onAskSubmit={onAskSubmit}
-      onAskCancel={onAskCancel}
-      onAskExpire={onAskExpire}
-      onAskHover={onAskHover}
-      onOpenFile={onOpenFile}
-      onContextMenu={openMessageMenu}
-      onJumpQuote={jumpToQuote}
-      onComment={(id) => {
-        setThreadRootId(id)
-        setError('')
-      }}
-      onNodeRef={(id, el) => {
-        if (el) scrollMsgRefs.current.set(id, el)
-        else scrollMsgRefs.current.delete(id)
-      }}
+      handlers={rowHandlers}
     />
   )
   return (
@@ -756,7 +792,7 @@ export function GroupChatPanel({
             </div>
             <div className="text-[13px]">{t('还没有群消息')}</div>
             <div className="max-w-[320px] text-[11.5px] leading-relaxed">
-              {t('直接输入即可交给群消息调度 agent 判断；@ 名字会抄送上下文，首个 @ 会激活那位 agent。')}
+              {t('直接输入即可：不 @ 时先问一句派给谁，3 秒不选就交给群消息调度 agent；@ 名字会抄送上下文，首个 @ 会激活那位 agent。')}
             </div>
           </div>
         )}
@@ -778,6 +814,16 @@ export function GroupChatPanel({
           <div className="mb-2 rounded-lg bg-line/25 px-2.5 py-1.5 text-[11px] text-ink-faint">{disabledReason}</div>
         ) : null}
         <div className="relative">
+          {dispatchOpen && dispatchAsk ? (
+            <GroupDispatchTip
+              key={dispatchAsk.message.id}
+              agents={dispatchAsk.agents}
+              pickIndex={Math.min(dispatchPick, Math.max(0, dispatchAsk.agents.length - 1))}
+              waitMs={dispatchWaitMs}
+              onPick={(agent) => onAssignDispatch?.(agent.id)}
+              onAuto={() => onDispatchAuto?.()}
+            />
+          ) : null}
           {pickerOpen ? (
             <MentionPicker
               agents={filteredAgents}
@@ -838,6 +884,31 @@ export function GroupChatPanel({
                   if (isMentionAcceptKey(e)) {
                     e.preventDefault()
                     insertMention(filteredAgents[pickIndex])
+                    return
+                  }
+                }
+                if (dispatchOpen && dispatchAsk?.agents.length) {
+                  const list = dispatchAsk.agents
+                  if (e.key === 'ArrowDown') {
+                    e.preventDefault()
+                    setDispatchPick((i) => Math.min(list.length - 1, i + 1))
+                    return
+                  }
+                  if (e.key === 'ArrowUp') {
+                    e.preventDefault()
+                    setDispatchPick((i) => Math.max(0, i - 1))
+                    return
+                  }
+                  // 输入框此刻是空的：Enter 就是「确认接手人」，不是发新消息
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault()
+                    const picked = list[Math.min(dispatchPick, list.length - 1)]
+                    if (picked) onAssignDispatch?.(picked.id)
+                    return
+                  }
+                  if (e.key === 'Escape') {
+                    e.preventDefault()
+                    onDispatchAuto?.()
                     return
                   }
                 }

@@ -269,7 +269,13 @@ describe('未提交 task 强制唤醒', () => {
 describe('角色内置工作流', () => {
   it('导师有单篇教学文档与学习路线，教学文档不建大纲', () => {
     const s = normalizeAgentSettings({})
-    expect(workflowsOfAgent(s, 'tutor').map((w) => w.id)).toEqual(['learning-path', 'teach-doc'])
+    // 调研与修复的实体工作流也挂在导师名下（2026-12-04 合并）
+    expect(workflowsOfAgent(s, 'tutor').map((w) => w.id)).toEqual([
+      'learning-path',
+      'teach-doc',
+      'research',
+      'fix-render',
+    ])
     const def = findWorkflowOfAgent(s, 'tutor', 'teach-doc')!
     expect(def.name).toBe('生成教学文档')
     expect(def.params.find((p) => p.name === 'topic')).toBeTruthy()

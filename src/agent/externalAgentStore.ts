@@ -28,7 +28,11 @@ export interface ExternalAgentConfig {
   updatedAt?: number
 }
 
-const RESERVED_IDS = new Set(['tutor', 'dispatcher', 'examiner', 'designer', 'researcher', 'fixer', 'nvwa'])
+/** 内置团队占用的 id 与已退役 role 的 id 都不许外部 agent 使用（老配置里可能还留 researcher / fixer） */
+const RESERVED_IDS = new Set([
+  'tutor', 'dispatcher', 'examiner', 'designer', 'nvwa',
+  'researcher', 'fixer',
+])
 
 let agents: ExternalAgentConfig[] = []
 const listeners = new Set<() => void>()

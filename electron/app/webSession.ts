@@ -3,11 +3,12 @@
  *
  * 网页页签用的是 <webview>：guest 是独立进程、默认全沙箱（无 node、无预载脚本），
  * 这里管它周围的三件事——
- * 1. 会话：persist:web 分区当「内置浏览器的 profile」，登录态跨页签、跨重启保留；
- *    UA 伪装成正常 Chrome（Electron 默认 UA 里的 Electron/… 会被 Google 登录这类站点直接拒掉）。
+ * 1. 会话：内置浏览器用 `persist:web`；agent 浏览器页签用 `persist:agent-{agentId}`，
+ *    每只 agent 一份，互不串登录态（见 shared/agentWebScope）。
+ *    UA 一律伪装成正常 Chrome（Electron 默认 UA 里的 Electron/… 会被 Google 登录这类站点直接拒掉）。
  * 2. 权限：定位、通知、摄像头一概拒绝；只放行剪贴板写入（网页的「复制」按钮）与网页全屏。
  * 3. 出口：guest 的 window.open / target=_blank / 中键新开，一律拦下来开成应用里的
- *    新 web 页签（渲染层 openWebTab 接住）；mailto 交给系统。应用级快捷键（Ctrl+Q/W/L）
+ *    新 web 页签（渲染层 openWebTab / openAgentWebTab 接住）；mailto 交给系统。应用级快捷键（Ctrl+Q/W/L）
  *    焦点在网页里时 DOM 层收不到，从 before-input-event 拦下来转发给主窗口。
  *
  * 下载不挂 will-download：Electron 默认弹系统「另存为」，够用。
@@ -22,6 +23,7 @@ import { app, session } from 'electron'
 import type { Session } from 'electron'
 import { WEB_PARTITION } from './webSession/sessionPartition'
 import { isPluginWebPartition } from '../../shared/pluginWebview'
+import { isAgentWebPartition } from '../../shared/agentWebScope'
 import { startCapture } from './webSession/sessionCdp'
 import { registerSnapshotIpc, snapshotRefs } from './webSession/sessionSnapshot'
 import { registerLogIpc } from './webSession/sessionLogs'
@@ -32,7 +34,7 @@ import { registerCaptureIpc } from './webSession/sessionCapture'
 export { WEB_PARTITION }
 export { getTranslationDispatcher, fastTranslateCore } from './webSession/sessionTranslate'
 
-/** 内置浏览器与插件网页共用的「像正常 Chrome」与权限白名单。 */
+/** 内置浏览器、插件网页与 agent 浏览器分区共用的「像正常 Chrome」与权限白名单。 */
 function applyBrowserProfile(ses: Session): void {
   // 只摘掉 Electron/… 尾巴，版本号用真实 Chromium 的，其余照抄正常 Chrome 的桌面 UA
   ses.setUserAgent(
@@ -49,6 +51,18 @@ function applyBrowserProfile(ses: Session): void {
 }
 
 const pluginSessions = new Set<string>()
+const agentSessions = new Set<string>()
+
+/**
+ * agent 专属分区第一次挂载时也套同一份 UA / 权限白名单。
+ * 分区不同不等于浏览器行为不同——agent 打开的网站也要能登录、复制、全屏；
+ * 只是 Cookie / 缓存各用自己的一份。每个 agent id 只装配一次，避免重复权限监听。
+ */
+function ensureAgentSession(partition: string): void {
+  if (agentSessions.has(partition)) return
+  agentSessions.add(partition)
+  applyBrowserProfile(session.fromPartition(partition))
+}
 
 /** 插件分区在第一次挂载时套用同一套 UA / 权限白名单；每个 uuid 只做一次。 */
 function ensurePluginSession(partition: string): void {
@@ -77,10 +91,14 @@ export function setupWebBrowser(): void {
         webPreferences.preload = join(__dirname, 'guestPreload.cjs')
         webPreferences.nodeIntegration = false
 
-        // 插件网页只能落到它自己的 persist:plugin-{uuid}；其余未知分区一律回到
-        // 内置浏览器分区，避免插件随手传一个字符串就另开一份无主 session。
+        // 插件网页只能落到它自己的 persist:plugin-{uuid}；智能体浏览器页签
+        // 只能落到它自己的 persist:agent-{agentId}（作用域按 agent 隔离，见 shared/agentWebScope）；
+        // 其余未知分区一律回到内置浏览器分区，避免随手传一个字符串就另开一份无主 session。
         if (isPluginWebPartition(params.partition)) {
           ensurePluginSession(params.partition)
+        } else if (isAgentWebPartition(params.partition)) {
+          // 每只 agent 一份持久化分区：登录态 / Cookie / 缓存与用户浏览器、别的 agent 都不串
+          ensureAgentSession(params.partition)
         } else {
           params.partition = WEB_PARTITION
         }

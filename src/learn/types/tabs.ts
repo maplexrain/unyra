@@ -57,8 +57,14 @@ export type TabRef =
    * url 是**当前**地址——页面每次主框架导航都回写进来，重启回到离开时的那一页；
    * key 是开签那一刻生成的唯一身份（learn/tabs 的 newWebKey），导航不换：
    * 同一个网址可以开两枚页签，空地址（起始页，url === ''）也可以同时开好几枚。
+   *
+   * `owner` 是这枚页签的**所有权**：缺省 / `'user'` = 用户从地址栏或链接开出来的普通网页；
+   * `'agent'` = 智能体通过 `api.browser.open` 开出来的浏览器页签，`agentId` 是它的作用域
+   * 标识符（webview 走 `persist:agent-{agentId}`，见 shared/agentWebScope）。两者用同一个
+   * 页签组件与同一个 WebTabLayer，区别只在所有权：用户页签归用户，agent 页签归那只 agent
+   * （用户仍可看、可点、可关），browser.* 只认自己作用域里的那一批。
    */
-  | { kind: 'web'; url: string; key: string; fileNodeId?: string; goalId?: string }
+  | { kind: 'web'; url: string; key: string; fileNodeId?: string; goalId?: string; owner?: 'user' | 'agent'; agentId?: string }
   /**
    * 视频页签（见 components/video/VideoStudyTab）。两种形态：
    * - 带 nodeId：**绑定**到一个视频节点（节点 UUID），页里没有输入组件，打开即自动解析；

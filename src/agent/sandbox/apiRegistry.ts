@@ -328,17 +328,17 @@ role 账按当前一轮；多次登记会合并去重（路径 / URL 各自唯�
   ),
   g(
     'browser',
-    '智能体后台浏览器',
-    '智能体自己的浏览器会话：打开、查看、切换、关闭，以及页面交互骨架索引与智能读写；不占文档页签，也不会自动弹前台。',
+    '智能体浏览器页签',
+    '本 agent 作用域的网页页签：与用户网页共用文档区页签栏，只以 owner + agentId 隔离；在智能体页打开时进副栏，其他页静默落栏、不抢焦点。',
     `操作闭环：index（获取带 [id] 的语义索引大纲，穿透 Shadow DOM）→ text/inspect（展开深入读正文与状态）→ click/fill/press/scroll（居中滚动并派发完整用户动作）。
-tabId 可省略，默认操作当前 agent 的活动会话；目标支持索引里的编号数字（如 12）或 CSS 选择器。
-会话独立于用户的网页页签：open 只在智能体页后台打开，不切文档区；用户可在智能体面板的「网页」页实时查看并接管。
+tabId 可省略，默认操作本 agent 最近活动的页签；目标支持索引里的编号数字（如 12）或 CSS 选择器。
+只管理自己 api.browser.open 出来的页签：用户从地址栏开的网页、别的 agent 的页签都会被拒绝，登录态也各自隔离。
 这是用户的真实登录会话：提交/支付/删除等不可逆操作先 api.ask 确认。`,
     [
-      a('open', 'browser.open(url)', '开一个后台浏览器会话', '纯关键词会当搜索词；返回 tabId/sessionId，不创建文档页签，也不切前台。先 tabs 查重，别重复开同一网址。', "const tab = await api.browser.open('https://example.com')"),
-      a('tabs', 'browser.tabs()', '列自己的后台会话', '开工第一步；之后操作按 tabId 指名。只列当前 agent 自己的会话，不列用户网页页签。', 'const tabs = await api.browser.tabs()', { trap: '只操作自己的 b: 会话；用户正在看的网页页签不归智能体管' }),
-      a('activate', 'browser.activate(tabId)', '设为当前活动会话', '目标网址已经开着就 activate，不要 open；只切换活动会话，不切换「网页」页，也不切文档页签。', 'await api.browser.activate(tabId)'),
-      a('close', 'browser.close(tabId | tabId[])', '关闭自己的后台会话', '收尾时关掉中间搜索页/试错页；不碰用户网页页签。', 'await api.browser.close(tabId)'),
+      a('open', 'browser.open(url)', '在本 agent 作用域开网页页签', '纯关键词会当搜索词；返回 tabId。当前停在智能体页时会先切副栏再打开；不在智能体页时静默落进页签栏、不打断阅读。先 tabs 查重，别重复开同一网址。', "const tab = await api.browser.open('https://example.com')"),
+      a('tabs', 'browser.tabs()', '列本 agent 的浏览器页签', '开工第一步；之后操作按 tabId 指名。只列当前 agent 作用域的页签，不列用户网页页签或别的 agent 的页签。', 'const tabs = await api.browser.tabs()', { trap: '只操作自己的作用域；用户正在看的网页页签不归智能体管' }),
+      a('activate', 'browser.activate(tabId)', '设为本 agent 的活动页签', '目标网址已经开着就 activate，不要 open；只改 browser.* 的缺省目标，不切换文档区当前页签。', 'await api.browser.activate(tabId)'),
+      a('close', 'browser.close(tabId | tabId[])', '关闭本 agent 的浏览器页签', '收尾时关掉中间搜索页/试错页；不碰用户网页页签。', 'await api.browser.close(tabId)'),
       a('index', 'browser.index(tabId?, opts?)', '获取页面语义索引大纲', '深度穿透 Shadow DOM 与 iframe，返回带 [id] 的压缩结构文本。正文区与模式化列表会自动折叠。', 'const page = await api.browser.index()'),
       a('text', 'browser.text(tabId?, target, opts?)', '深入读取节点文本', '用于解折叠正文区或抓取特定容器的完整文本，支持 { maxChars, offset } 分段。', 'const article = await api.browser.text(4)'),
       a('inspect', 'browser.inspect(tabId?, target)', '探测节点详细属性', '读取节点的 tagName、value、placeholder、href、checked、disabled 以及几何尺寸。', 'const info = await api.browser.inspect(3)'),
@@ -563,7 +563,7 @@ chat.send 到 work 通道等价于 work.send；到 user 通道不写 to。
 chat.send 成功会回 \`{ ok:true, channel, id, to?, mention? }\`；看到 ok:true 后**禁止重复发送同一条消息**，失败才按 error 修正。
 大段结果（调研原文、日志、JSON）放 \`extra:{title,text}\`，不要塞进 \`text\` 刷屏；用户可点开查看。`,
     [
-      a('send', 'chat.send({ channel, to?, cc?, mention?, text, title?, messageId?, deliveryFrom?, attachments?, extra?, silent? })', '把对话发到指定通道', 'channel 取 user / agent / work / group；agent 要 to=role id，work 要 to=work 会话 id（不是显示名）；group 里 to 兼容为唯一 mention；cc 是抄送名单（string[]，可多位，`text` 必须逐个写 \`@名字 \`，不激活、不跑新一轮）；真正激活某位 role 只用唯一 mention="role id"（只能一个，且 `text` 必须 @ 同一个名字）。**群聊三态**：①只汇报用户=`text` 写 \`@用户 \`，不填 to/cc/mention，落一级主楼；②汇报+抄送委派方=`text` 写 @用户 与 @委派方、填 cc、不填 mention，落一级主楼，委派方只入上下文；③纯抄送=`text` 写 @委派方、填 cc，不写 @用户、不填 mention，跟随当前有效评论串，无串则一级主楼。silent:true 只允许 agent / group，只入上下文、不激活目标，不能带 mention；私聊来源先 user 通道汇报用户，再 agent 通道 to="委派方roleId" + silent:true 抄送；**title 是卡头短标题，非必填，硬上限 10 个字符（超出截断）**：同一 agent 连续发多条时界面会把它们叠成卡牌，卡头优先显示 title，缺省用 01 / 02 序号；它只做索引，不替代正文。text 是唯一对外内容字段，交付物完成通知可用单独一行 `---` 分隔：前面一句话口语化完成通知，后面放具体改动 / 索引名 / 标识符 / 专业细节，界面默认只显示短句、用户可展开；普通对话不要用该分隔；attachments 可带图/文件：直接传字符串（moji:static 引用、workspace 路径或 http(s) 图片 URL）也接受，或传 `{ image|file, name? }` 对象；外链图片会先下载转存，最多 4 个。messageId 可引用当前 role 会话里出现过的用户消息（通道抬头 id: 后面的信封 id 也算）；界面会在消息上方显示引用条，点击可跳回原消息；deliveryFrom 按消息 id 转发来源消息上**整份交付账快照**（files + sources，不是增量）：work 账按 work 会话累计，role 账按当前一轮。extra={title?,text,format?} 放 `text` 之外的日志 / 原始结果 / 长 JSON，界面折叠展示。返回值至少含 ok；成功时含 channel 与消息 id，to 是实际投递的 role，mention 是实际激活的目标。', `await api.chat.send({ channel: "group", mention: "researcher", title: "核对来源", text: "@调研龟 三条来源已经核过。\\n---\\n1. 官网原文支持……\\n2. 第二条来源与官方口径冲突……\\n3. 引用位置：……", extra: { title: "待查来源", text: sourceList } })`, { trap: '群聊来源的任务不要走私聊委派；只有用户私聊发起的任务才走 agent 通道。@ / cc 只是抄送、不会启动对方，要激活必须带唯一 mention。silent 不是「不发送」：它只入上下文、不激活目标，普通回复别用。`---` 只用于交付物完成通知，不要把普通回答的结论藏进详细段。' }),
+      a('send', 'chat.send({ channel, to?, cc?, mention?, text, title?, messageId?, deliveryFrom?, attachments?, extra?, final?, silent? })', '把对话发到指定通道', 'channel 取 user / agent / work / group；agent 要 to=role id，work 要 to=work 会话 id（不是显示名）；group 里 to 兼容为唯一 mention；cc 是抄送名单（string[]，可多位，`text` 必须逐个写 \`@名字 \`，不激活、不跑新一轮）；真正激活某位 role 只用唯一 mention="role id"（只能一个，且 `text` 必须 @ 同一个名字）。**群聊三态**：①只汇报用户=`text` 写 \`@用户 \`，不填 to/cc/mention，落一级主楼；②汇报+抄送委派方=`text` 写 @用户 与 @委派方、填 cc、不填 mention，落一级主楼，委派方只入上下文；③纯抄送=`text` 写 @委派方、填 cc，不写 @用户、不填 mention，跟随当前有效评论串，无串则一级主楼。silent:true 只允许 agent / group，只入上下文、不激活目标，不能带 mention；私聊来源先 user 通道汇报用户，再 agent 通道 to="委派方roleId" + silent:true 抄送；**final:true 表示这条是本轮最终对外回复**，宿主看到成功回执后不再把轮末正文自动补发；中间回执 / 进度 / 讨论不要加，且该标记只表示轮次是否说完，**与 deliveryFrom 的交付账无关，不代表有没有交付物**；**title 是卡头短标题，非必填，硬上限 10 个字符（超出截断）**：同一 agent 连续发多条时界面会把它们叠成卡牌，卡头优先显示 title，缺省用 01 / 02 序号；它只做索引，不替代正文。text 是唯一对外内容字段，交付物完成通知可用单独一行 `---` 分隔：前面一句话口语化完成通知，后面放具体改动 / 索引名 / 标识符 / 专业细节，界面默认只显示短句、用户可展开；普通对话不要用该分隔；attachments 可带图/文件：直接传字符串（moji:static 引用、workspace 路径或 http(s) 图片 URL）也接受，或传 `{ image|file, name? }` 对象；外链图片会先下载转存，最多 4 个。messageId 可引用当前 role 会话里出现过的用户消息（通道抬头 id: 后面的信封 id 也算）；界面会在消息上方显示引用条，点击可跳回原消息；**发到用户 / 群聊气泡的本轮交付账会自动挂载，不需要为了显示而手写 `deliveryFrom`**；`deliveryFrom` 只在转发来源消息上的整份交付账快照时使用（files + sources，不是增量）：work 账按 work 会话累计，role 账按当前一轮。extra={title?,text,format?} 放 `text` 之外的日志 / 原始结果 / 长 JSON，界面折叠展示。返回值至少含 ok；成功时含 channel 与消息 id，to 是实际投递的 role，mention 是实际激活的目标。', `await api.chat.send({ channel: "group", mention: "researcher", title: "核对来源", text: "@调研龟 三条来源已经核过。\\n---\\n1. 官网原文支持……\\n2. 第二条来源与官方口径冲突……\\n3. 引用位置：……", extra: { title: "待查来源", text: sourceList } })`, { trap: '群聊来源的任务不要走私聊委派；只有用户私聊发起的任务才走 agent 通道。@ / cc 只是抄送、不会启动对方，要激活必须带唯一 mention。silent 不是「不发送」：它只入上下文、不激活目标，普通回复别用。`---` 只用于交付物完成通知，不要把普通回答的结论藏进详细段。只有真正结束本轮时才加 final:true；一轮里可能先有回执或进度，最后那条最终回复才标 final。' }),
     ],
   ),
 

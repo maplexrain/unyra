@@ -537,13 +537,16 @@ export function useAgent(opts: {
          * 正常收口、但整轮没有一次 chat.send({ channel: 'user' }) 成功回执时，
          * 把最后一跳末尾的正文补进用户私聊并标 auto。群聊 / agent / internal_assist
          * 的来源由 rig 的 appendAutoReply 自己挡掉；压缩轮、隐藏指令轮不补。
+         * 模型显式给 chat.send 加了 final:true 时，说明它已经发过本轮最终回复，
+         * 即使末尾正文与发送内容不完全一致，也不能再补一遍。
          */
         if (
           completed &&
           !ctrl.signal.aborted &&
           !hidden &&
           !compressionMode &&
-          !isCompactTurn
+          !isCompactTurn &&
+          !rig.hasSentFinalReply()
         ) {
           const reply = trailingTextOf(parts)
           if (reply && !rig.sentUserTexts.includes(reply)) rig.appendAutoReply(reply)
@@ -557,6 +560,7 @@ export function useAgent(opts: {
           tally,
           window: rig.window,
           turnDelivery: rig.turnDelivery,
+          lastUserMessageId: rig.lastUserMessageId,
           isCompactTurn,
           compressionMode,
           persist,

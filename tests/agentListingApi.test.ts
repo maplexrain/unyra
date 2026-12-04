@@ -36,7 +36,7 @@ describe('api.agent.list', () => {
 
   it('内置简介不是同一句套话，各自能看出分工', () => {
     expect(new Set(Object.values(DEFAULT_AGENT_BIO)).size).toBeGreaterThan(4)
-    expect(DEFAULT_AGENT_BIO.researcher).toContain('调研')
+    expect(DEFAULT_AGENT_BIO.tutor).toContain('调研')
     expect(DEFAULT_AGENT_BIO.examiner).toContain('出卷')
   })
 })

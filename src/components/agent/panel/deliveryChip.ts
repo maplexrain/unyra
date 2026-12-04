@@ -11,6 +11,8 @@ import type { NodeRecord } from '../../../learn/v4/types'
 import { nodePathOf } from '../../../learn/paths'
 import { getNodeOfKind, getParent } from '../../../learn/v4/selectors'
 import { chipResolveProblem, wsChipUserRel } from '../../../learn/chipRef'
+import { wsRefOfRel } from '../../../learn/workspace'
+import { goalDir } from '../../../learn/v4/paths'
 import { liveLearnStore } from '../../../learn/store/live'
 import { userAbsPath } from '../../../lib/storage'
 
@@ -182,4 +184,79 @@ export function deliveryTargetOf(file: DeliveryFile, fallbackGoalId?: string): D
   }
 
   return { payload, problem, absPath }
+}
+
+/**
+ * 一条工作区交付在磁盘上**可能落进的几个地方**（相对当前用户，按优先级）。
+ *
+ * 为什么不止一个：`workspace/文件.ext` 这种写法没有唯一解释——
+ * ① 交付账的合约口径是「目标根节点的工作区」`goals/{goal}/workspaces/{根节点}/…`；
+ * ② 可 agent 真正写盘走的是 `files.*` 与 `browser.saveTo`，它们把相对路径直译成
+ *    `users/{uid}/…`，于是同一个 `workspace/x.md` 落在 `users/{uid}/workspace/x.md`；
+ * ③ 还有照 `api.pathlist` 的 `workspace` 行拼出来的目标级扁平目录
+ *    `goals/{goal}/workspaces/x.md`。
+ * 三处都真实存在过（2026-12-04 的四份 browser 实测产物全在 ②）。这里不做取舍，
+ * 一律列出来交给磁盘复核挑——写侧口径以后怎么收敛，这一层都不会再错。
+ */
+function workspaceRels(store: LearnStore | null, raw: string, goalId?: string): string[] {
+  const p = normPath(raw)
+  const out: string[] = []
+  const push = (rel: string | null | undefined) => {
+    if (!rel) return
+    const v = normPath(rel)
+    if (v && !out.includes(v)) out.push(v)
+  }
+  // ① 合约口径（目标根 / 所指节点的工作区）
+  if (store) push(wsChipUserRel(store, p, goalId))
+  // ② 写侧真实落点：相对当前用户直译
+  push(p)
+  // ③ 目标级 workspaces 扁平目录
+  if (goalId) {
+    const rest = p.replace(/^workspace\//i, '')
+    if (rest !== p) push(`${goalDir(goalId)}/workspaces/${rest}`)
+  }
+  return out
+}
+
+/**
+ * 交付行 → **有序候选**（第一条是合约口径，其后是兜底落点）。
+ *
+ * 组件按顺序问磁盘，第一个真存在的就是用户点开的那份；非工作区交付（节点文档、
+ * 超级文档、外部绝对路径、试卷）天然只有一条，原样返回。这样「指针对不对」不再靠
+ * 猜：磁盘说了算。
+ */
+export function deliveryTargetsOf(file: DeliveryFile, fallbackGoalId?: string): DeliveryTarget[] {
+  const single = deliveryTargetOf(file, fallbackGoalId)
+  if (single.payload?.type !== 'ws' || single.payload.dir) return [single]
+
+  const store = liveLearnStore()
+  const goalId = single.payload.goalId || fallbackGoalId
+  const raw = file.path
+  const last = normPath(raw).split('/').pop() ?? ''
+  const title = file.note || last
+
+  return workspaceRels(store, raw, goalId).map((rel, i): DeliveryTarget => {
+    const absPath = userAbsPath(rel)
+    // 第一条是合约口径：路径原样交回去（wsChipUserRel 是确定性的，重算必然回到这条 rel），
+    // 这样点开走的是 ws 页签，落点在资源管理器的工作区树里。
+    if (i === 0 && store) {
+      const payload: ChipPayload = {
+        type: 'ws',
+        path: raw,
+        ...(goalId ? { goalId } : {}),
+        ...(file.nodeId ? { nodeId: file.nodeId } : {}),
+        title,
+      }
+      return { payload, problem: chipResolveProblem(store, payload), absPath }
+    }
+    // 兜底落点：只有真落在某个节点工作区里才配 ws 页签，其余一律当本地文件开
+    const insideNode = store ? wsRefOfRel(store, rel) : null
+    if (store && insideNode) {
+      const payload: ChipPayload = { type: 'ws', path: rel, ...(goalId ? { goalId } : {}), title }
+      return { payload, problem: chipResolveProblem(store, payload), absPath }
+    }
+    return absPath
+      ? { payload: { type: 'local', path: absPath, title }, problem: null, absPath }
+      : { payload: null, problem: '这条交付定位不到（工作区路径解析不出磁盘位置）', absPath: null }
+  })
 }

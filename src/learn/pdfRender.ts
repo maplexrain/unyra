@@ -7,13 +7,29 @@
  *    （pdf.js 本体与 worker 源码各成一个懒加载分块）。worker 源码经 `?raw` 内联，
  *    用时再建 blob URL（与沙箱 worker 同一条已验证的路：生产是 file:// 加载，
  *    直接 `new Worker(file://…)` 会被 Chromium 拒，blob: 在 CSP 的 worker-src 里明确放行）。
- * 2. **不配 cMap / standard fonts 资源**：那要给几百个 cmap 文件在 file:// 下开 fetch 通道
- *    （worker 里 fetch file:// 一律被拦），v1 先不做——字体未内嵌的少数 CJK PDF 可能缺字，
- *    这条限制写进了 api 文档；绝大多数论文与讲义（内嵌字体或扫描件）不受影响。
+ * 2. **字体资源走 moji-pdf:// 协议**：cmap 与 standard_fonts 是 worker 里按 URL fetch 的，
+ *    而 worker fetch `file://` 一律被 Chromium 拦——所以它们由主进程的只读协议供着
+ *    （见 electron/pdf-protocol.ts）。没配 cmap 时未内嵌字体的 CJK 文档会缺字。
  */
+
+import { pdfResourceUrls } from './pdfSource'
 
 /** 渲染目标长边：与图片归一化的上限一致（learn/images 的 MAX_EDGE），渲染时一步到位 */
 const TARGET_EDGE = 1568
+
+/**
+ * 打开文档时统一要带上的选项：cmap、标准字体、JPX wasm、ICC 描述全走 moji-pdf:// 协议。
+ * 页面预览（PdfDocView）与 api.see 的栅格化共用这一份，两边口径不会漂开。
+ */
+export function pdfDocumentOptions(): {
+  cMapUrl: string
+  cMapPacked: boolean
+  standardFontDataUrl: string
+  wasmUrl: string
+  iccUrl: string
+} {
+  return { cMapPacked: true, ...pdfResourceUrls() }
+}
 
 let loading: Promise<typeof import('pdfjs-dist')> | null = null
 
@@ -54,7 +70,7 @@ export async function renderPdfPages(
   try {
     const pdfjs = await loadPdfjs()
     // v6 里 destroy 挂在 loadingTask 上（关掉 worker）；doc 上只有 cleanup
-    const task = pdfjs.getDocument({ data: data.slice() })
+    const task = pdfjs.getDocument({ data: data.slice(), ...pdfDocumentOptions() })
     const doc = await task.promise
     try {
       const out: PdfPageImage[] = []

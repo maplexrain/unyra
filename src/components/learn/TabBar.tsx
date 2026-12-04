@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { LearnStore, LearnTab, TabRef, WebTabMeta } from '../../learn/types'
 import { isBlankTab, isTabPinned, orderSystemPinnedTabs, tabNodeId, type TabCloseMode } from '../../learn/tabs'
@@ -11,6 +11,7 @@ import { TabStrip } from './tabbar/TabStrip'
 import { useActiveTabGlider } from './tabbar/useActiveTabGlider'
 import { BarMenu, TabMenu } from './tabbar/TabBarMenu'
 import { useTabBarDnd } from './tabbar/useTabBarDnd'
+import { playTabBarMorph, takeTabBarMorph } from './workspace/tabBarMorph'
 import { t } from '../../i18n'
 
 /*
@@ -116,10 +117,24 @@ interface Props {
    */
   flush?: boolean
   /**
-   * 栏首那颗「切形态」按钮（见 workspace/PaneToggle）：只有全局激活停在智能体页时才给，
-   * 别的页上没有顶栏／副栏两种形态可切。它不跟着页签横向滚动，固定贴在栏的最左边。
+   * 这条栏现在落在哪：顶栏还是副栏。
+   * 它不参与布局，只给「形态切换时从旧容器平移到新容器」的 FLIP 动画一个可靠的触发点
+   * （见 workspace/tabBarMorph）：portal 换容器时组件可能被复用，单靠 mount effect
+   * 不一定跑得到；形态值一变，layout effect 就能在提交后的第一帧量到新落点。
+   */
+  layout?: 'top' | 'pane'
+  /**
+   * 栏首那颗「切形态」按钮（见 workspace/PaneToggle）：顶栏 / 副栏两态都常驻；
+   * 非智能体页也保留，点下去会先切到当前目标的智能体页再拉开副栏。
+   * 它不跟着页签横向滚动，固定贴在栏的最左边。
    */
   leading?: ReactNode
+  /**
+   * 栏首第二枚按钮：**收起副栏**（只有副栏形态给，见 workspace/PaneToggle 的 renderPaneClose）。
+   * 紧跟在形态切换按钮右边、同一组里——两者职责不同（一个收栏并跳到页签，一个收栏后
+   * 仍停在智能体页），但同属「这条栏放哪儿」，排在一起才好认（用户 2026-12-04）。
+   */
+  afterLeading?: ReactNode
 }
 
 export default function TabBar({
@@ -144,7 +159,9 @@ export default function TabBar({
   focused: _focused = false,
   store,
   flush,
+  layout = 'top',
   leading,
+  afterLeading,
 }: Props) {
   const activeTab = useMemo(
     () => (activeId ? tabs.find((t) => t.id === activeId) ?? null : null),
@@ -185,6 +202,28 @@ export default function TabBar({
   const hasBlankTab = useMemo(() => tabs.some(isBlankTab), [tabs])
   const rootRef = useRef<HTMLDivElement | null>(null)
   const stripRef = useRef<HTMLDivElement | null>(null)
+  /**
+   * 顶栏 ⇄ 副栏：新落点挂上的第一帧，把栏从旧矩形平移到它现在的位置。
+   *
+   * 必须在 layout effect 里做：此时新的 `.topbar-tabs` / 副栏容器已经排好版，
+   * `getBoundingClientRect()` 量到的是真实目标位置；放到普通 effect 会先闪一帧目标态。
+   * `layout` 是依赖：跨 portal 换容器时组件可能复用，mount effect 不一定触发。
+   */
+  useLayoutEffect(() => {
+    const el = rootRef.current
+    const from = takeTabBarMorph()
+    if (!el || !from) return
+    el.style.zIndex = '40'
+    const animation = playTabBarMorph(el, from)
+    if (!animation) {
+      el.style.zIndex = ''
+      return
+    }
+    const clear = () => {
+      el.style.zIndex = ''
+    }
+    animation.finished.then(clear, clear)
+  }, [layout])
   /** 整条栏共用一条顶部高亮，跟着当前页签滑动并补间宽度（见 tabbar/useActiveTabGlider） */
   const gliderRef = useActiveTabGlider(rootRef, activeId, presence)
   /**
@@ -280,15 +319,23 @@ export default function TabBar({
   return (
     <div
       ref={rootRef}
+      data-tab-bar-root=""
+      data-tab-bar-layout={layout}
       className={
-        'no-print relative flex h-full shrink-0 items-stretch gap-2 py-0 ' +
+        'no-print relative flex h-full min-w-0 max-w-full shrink-0 items-stretch gap-2 py-0 ' +
         (snap ? ' moji-tab-snap' : '')
       }
     >
       {/* 当前页签的顶部高亮：单个元素横滑，宽度跟着目标页签补间 */}
       <span ref={gliderRef} aria-hidden="true" className="moji-tab-glider" />
-      {/* 栏首那颗「切形态」按钮（顶栏 ⇄ 副栏）：定在栏的最左边，不跟着页签横向滚动 */}
-      {leading}
+      {/* 栏首按钮组：「形态切换」+（副栏形态才有的）「收起副栏」，定在栏的最左边，
+          不跟着页签横向滚动。两颗并进一个 gap-1 的组里，与页签条之间仍留 gap-2 */}
+      {(leading || afterLeading) && (
+        <div className="flex shrink-0 items-center gap-1">
+          {leading}
+          {afterLeading}
+        </div>
+      )}
       {/* 固定页签区 + 轻质分隔线 + 横向滚动的页签条（见 tabbar/TabStrip） */}
       <TabStrip
         pinnedPresence={pinnedPresence}

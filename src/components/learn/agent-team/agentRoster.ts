@@ -4,7 +4,7 @@
  * agent/agentProfile；这里只管「左栏怎么画」。
  */
 
-import { Compass, GraduationCap, NotebookPen, Palette, Route, Sparkles, Wrench, type LucideIcon } from 'lucide-react'
+import { GraduationCap, NotebookPen, Palette, Route, Sparkles, type LucideIcon } from 'lucide-react'
 import type { AgentTeamMode } from './conversationList'
 
 /** 名册副标题上的最近动态：思维 / work / 私聊消息三者按时间取最新 */
@@ -48,7 +48,7 @@ export interface AgentRosterMeta {
 /** 左栏顺序：调度员（任务入口） / 导师 / 四位承接 role（展示顺序，与运行时名单顺序无关） */
 export const AGENT_ROSTER_META: Record<AgentTeamMode, AgentRosterMeta> = {
   tutor: {
-    blurb: '主讲与协调 · 角色分诊',
+    blurb: '主讲与协调 · 调研与修复',
     emptyHint: '还没有对话：直接说需求，或从工作流发起',
     fallbackIcon: GraduationCap,
     avatarClass: 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/25',
@@ -79,22 +79,6 @@ export const AGENT_ROSTER_META: Record<AgentTeamMode, AgentRosterMeta> = {
     ringClass: 'bg-amber-500/15 text-amber-600 dark:text-amber-300',
     nameClass: 'text-ink-strong',
   },
-  researcher: {
-    blurb: '联网调研 · 浏览器操作',
-    emptyHint: '还没有会话：浏览器任务由工作流与 role 派单触发',
-    fallbackIcon: Compass,
-    avatarClass: 'bg-teal-500/15 text-teal-700 dark:text-teal-300 border-teal-500/25',
-    ringClass: 'bg-teal-500/15 text-teal-600 dark:text-teal-300',
-    nameClass: 'text-ink-strong',
-  },
-  fixer: {
-    blurb: '函数图像语法修复',
-    emptyHint: '还没有会话：修复任务由用户在报错卡片上触发',
-    fallbackIcon: Wrench,
-    avatarClass: 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/25',
-    ringClass: 'bg-rose-500/15 text-rose-600 dark:text-rose-300',
-    nameClass: 'text-ink-strong',
-  },
   nvwa: {
     blurb: '造物 · 外部 agent 增删改查',
     emptyHint: '还没有会话：告诉我想造一个什么样的智能体，或要改哪一位',
@@ -106,8 +90,9 @@ export const AGENT_ROSTER_META: Record<AgentTeamMode, AgentRosterMeta> = {
 }
 
 /**
- * 左栏的展示顺序（导师 / 调度员 / 五位承接 role；自由对话不在团队名册）。
+ * 左栏的展示顺序（导师 / 调度员 / 三位承接 role；自由对话不在团队名册）。
  *
+ * 2026-12-04：调研龟与维修龟并入导师（用户指令），名册只剩四位现役 role。
  * 女娲龟（`nvwa`）**暂时从名册注册里摘掉**（用户 2026-12-03：项目近期上线，造物面先不露头）。
  * 她的能力面 / 提示词 / agentAdmin 都还在，只是不在左栏、群聊成员与排序里出现；
  * 后续完善后把 `'nvwa'` 加回这一行即可，不用改任何调用点。
@@ -117,7 +102,5 @@ export const AGENT_ROSTER_ORDER: readonly AgentTeamMode[] = [
   'dispatcher',
   'examiner',
   'designer',
-  'researcher',
-  'fixer',
   // 'nvwa',
 ]

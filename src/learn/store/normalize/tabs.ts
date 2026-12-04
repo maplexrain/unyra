@@ -6,6 +6,7 @@ import type { Exam } from '../../exam'
 import type { AgentProfileId } from '../../../agent/agentProfile'
 import { sortLocalFiles } from '../../localfiles'
 import { favoriteKey } from '../../favorites'
+import { isSafeAgentBrowserScope } from '../../../../shared/agentWebScope'
 
 /* ---------- 页签与本地文件列表 ---------- */
 
@@ -64,7 +65,15 @@ function normalizeTabRef(raw: unknown, byId: Map<string, KnowledgeNode>): TabRef
   if (r.kind === 'web') {
     const url = typeof r.url === 'string' ? r.url : ''
     if (url && !/^https?:\/\//i.test(url)) return null
-    return { kind: 'web', url, key: typeof r.key === 'string' && r.key ? r.key : newWebKey() }
+    const key = typeof r.key === 'string' && r.key ? r.key : newWebKey()
+    const owner = r.owner === 'agent' ? 'agent' : undefined
+    if (owner === 'agent') {
+      // agent 页签的作用域是数据隔离的根：id 不合法就不收，绝不回落成用户页签
+      const agentId = typeof r.agentId === 'string' ? r.agentId : ''
+      if (!isSafeAgentBrowserScope(agentId)) return null
+      return { kind: 'web', url, key, owner: 'agent', agentId }
+    }
+    return { kind: 'web', url, key }
   }
   // 设置页、用户页、终端页、用量页与日程表：全局各只有一份，没有需要校验的「指向」，形状对就收下
   if (r.kind === 'settings' || r.kind === 'user' || r.kind === 'terminal' || r.kind === 'usage' || r.kind === 'schedule') return { kind: r.kind }

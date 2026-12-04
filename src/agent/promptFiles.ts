@@ -31,8 +31,6 @@ const PROMPT_FILE_AGENTS: readonly AgentProfileId[] = [
   'dispatcher',
   'examiner',
   'designer',
-  'researcher',
-  'fixer',
 ]
 
 function stringList(raw: unknown): string[] {

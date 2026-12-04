@@ -466,7 +466,8 @@ export interface NativeBridge {
   /**
    * 网页页签 / 智能体浏览器（见 src/components/learn/workspace 与 electron/app/webSession）。
    * 三条都是主进程推、渲染层收：onOpenTab —— 网页弹窗 / target=_blank 要开的新页签
-   * （wcId 用来判断是不是智能体 guest；是的话回流成后台会话，否则才开用户页签）；
+   * （wcId 用来反查 guest 属于哪只 agent；命中就落进该 agent 作用域的浏览器页签，
+   * 否则才开用户页签）；
    * onShortcut —— 焦点在网页里时按下的应用快捷键，转发回来当 DOM 键用；
    * onGuestInput —— guest 里的鼠标指针事件（electron/guestPreload 上报），
    * 渲染层据此在 <webview> 元素上合成可冒泡的 PointerEvent。返回取消订阅函数。

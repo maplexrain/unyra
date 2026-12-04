@@ -28,14 +28,27 @@ import { findTab, focusedGroup, groupIdOfTab } from '../groups'
 import { normalizeWebInput } from '../webUrl'
 import { buildRuntimeExecScript } from './browserRuntimeScript'
 import { webviewOf } from './webviewRegistry'
+import { isElectron, native } from '../../lib/native'
 import { saveScreenshot } from '../screenshots'
-import { agentBrowserRuntime } from './agentBrowser'
-import type { AgentBrowserOwner, AgentBrowserRuntime } from './agentBrowser'
+import {
+  forgetAgentWebTab,
+  isAgentWebTabOf,
+  listAgentWebTabs,
+  noteAgentWebTab,
+  preferredAgentWebTab,
+  type AgentBrowserOwner,
+} from './agentWebTabs'
 
 /**
  * browser.* 的宿主实现（沙箱里 api.browser.* 的真身，见 agent/sandbox/types 的 BrowserOps）。
  * 涵盖网页页签生命周期（open / tabs / activate / close）与基础读写（index / text / inspect / click / fill / press / scroll）。
  */
+export interface BrowserCapturedImage {
+  dataUrl: string
+  width: number
+  height: number
+}
+
 export interface BrowserDeps {
   getLatest: () => LearnStore
   set: (s: LearnStore) => void
@@ -47,8 +60,13 @@ export interface BrowserDeps {
   webMeta: Record<string, WebTabMeta>
   /** 在指定网页访客环境（guest）中执行 JavaScript 并获取返回值 */
   execJs?: (tabId: string, script: string) => Promise<unknown>
-  /** 智能体后台浏览器会话池；存在且传入 owner 时走会话模式，不再走 docArea 页签 */
-  agentBrowser?: AgentBrowserRuntime
+  /**
+   * 打开 / 复用一枚 agent 浏览器页签（agentId 是作用域 id）。
+   * `revealed` 表示是否真的被放到副栏；非智能体页时静默落栏。
+   */
+  openAgentWebTab?: (agentId: string, url: string) => { tabId: string; revealed: boolean }
+  /** 等页签挂上 guest；不接也能工作，只是 open 后立刻读写可能撞到尚未挂载 */
+  waitAgentWebTabReady?: (tabId: string) => Promise<boolean>
 }
 
 type WebTabRef = Extract<TabRef, { kind: 'web' }>
@@ -59,26 +77,6 @@ function hostOf(url: string): string {
   } catch {
     return url
   }
-}
-
-/** 把 runtime 脚本入口映射成人在「网页」页里看得懂的动作名；不把 fill/type 的内容写进状态。 */
-function labelOfScript(fnCall: string): string {
-  if (fnCall.includes('__agentIndex(')) return '读取页面结构'
-  if (fnCall.includes('__agentText(')) return '读取正文'
-  if (fnCall.includes('__agentInspect(')) return '探测元素'
-  if (fnCall.includes('__agentClick(')) return '点击元素'
-  if (fnCall.includes('__agentFill(')) return '填写输入'
-  if (fnCall.includes('__agentType(')) return '输入文本'
-  if (fnCall.includes('__agentPress(')) return '按键'
-  if (fnCall.includes('__agentScroll(')) return '滚动页面'
-  if (fnCall.includes('__agentQuery(')) return '查找元素'
-  if (fnCall.includes('__agentWaitFor(')) return '等待元素'
-  if (fnCall.includes('__agentPrepareElementCapture(')) return '准备元素截图'
-  if (fnCall.includes('__agentGetCaptureSlice(')) return '截取元素'
-  if (fnCall.includes('__agentCleanupElementCapture(')) return '还原页面'
-  if (fnCall.includes('__agentToMarkdown(')) return '提取 Markdown'
-  if (fnCall.includes('__agentEval(')) return '执行页面脚本'
-  return '页面操作'
 }
 
 async function stitchSlicesToDataUrl(
@@ -124,15 +122,21 @@ async function stitchSlicesToDataUrl(
   return slices[0].dataUrl
 }
 
-export function makeBrowserOps(deps: BrowserDeps, _goalId?: string, owner?: AgentBrowserOwner): BrowserOps {
-  const agentBrowser = deps.agentBrowser ?? agentBrowserRuntime
-  const agentMode = !!(agentBrowser && owner)
+export function makeBrowserOps(deps: BrowserDeps, goalId?: string, owner?: AgentBrowserOwner): BrowserOps {
+  /**
+   * agent 模式与“用户看网页”模式走的是同一批 docArea web 页签；agent 模式只多两道守门：
+   * 1. 只解析 `owner:'agent' && agentId === owner.agentId` 的页签；
+   * 2. open 出来的页签落进该 agent 的专属 webview 分区（见 WebPage / shared/agentWebScope）。
+   * 于是 browser.* 完全管不到用户网页，也管不到别的 agent。
+   */
+  const agentMode = Boolean(owner)
+  const agentId = owner?.agentId ?? ''
 
   const titleOf = (tabId: string, ref: WebTabRef): string =>
     deps.webMeta?.[tabId]?.title ?? (ref.url ? hostOf(ref.url) : '（起始页）')
 
-  /** 解析用户网页页签：给 tabId 就查；不给就取焦点格正在看着的那个网页页签（仅旧路径） */
-  const resolveTab = (tabId?: string): { tabId: string; ref: WebTabRef } => {
+  /** 用户网页页签：给 tabId 就查；不给就取焦点格正在看着的那个网页页签 */
+  const resolveUserTab = (tabId?: string): { tabId: string; ref: WebTabRef } => {
     const s = deps.getLatest()
     if (tabId) {
       const tab = findTab(s.docArea, tabId)
@@ -149,45 +153,36 @@ export function makeBrowserOps(deps: BrowserDeps, _goalId?: string, owner?: Agen
     return { tabId: tab.id, ref: tab.ref }
   }
 
-  /** 智能体会话模式：只解析自己的 b: 会话，绝不回落到用户网页页签 */
-  const resolveSessionId = (tabId?: string): string => {
-    if (!agentBrowser || !owner) throw new Error('当前没有接上智能体浏览器运行时')
-    const sessionId = tabId ?? agentBrowser.activeFor(owner)?.sessionId
-    if (!sessionId) {
-      throw new Error('还没有智能体浏览器会话。先 api.browser.open("https://…") 开一个后台页面。')
+  /** agent 页签：显式 id 必须是本作用域的；省略就取 activity 索引 / 焦点格 / 最新一枚 */
+  const resolveAgentTab = (tabId?: string): { tabId: string; ref: WebTabRef } => {
+    const s = deps.getLatest()
+    if (tabId) {
+      const tab = findTab(s.docArea, tabId)
+      if (!tab || tab.ref.kind !== 'web' || !isAgentWebTabOf(tab.ref, agentId)) {
+        throw new Error(
+          '这不是当前智能体作用域的浏览器页签：' +
+            tabId +
+            '。智能体只能管理自己 api.browser.open 出来的页签，先 api.browser.tabs() 看一眼。',
+        )
+      }
+      return { tabId, ref: tab.ref }
     }
-    if (!sessionId.startsWith('b:')) {
-      throw new Error('这是用户网页页签，不属于智能体浏览器：' + sessionId + '。智能体只操作自己 open 出来的会话。')
+    const preferred = preferredAgentWebTab(s, agentId)
+    if (!preferred) {
+      throw new Error('还没有这个智能体的浏览器页签。先 api.browser.open("https://…") 开一个。')
     }
-    if (!agentBrowser.isOwnedBy(sessionId, owner)) {
-      throw new Error('没有这个智能体浏览器会话：' + sessionId + '。先 api.browser.tabs() 查看自己的会话。')
-    }
-    return sessionId
+    return { tabId: preferred.tab.id, ref: preferred.tab.ref }
   }
 
-  type ResolvedTarget =
-    | { kind: 'session'; sessionId: string }
-    | { kind: 'tab'; tabId: string; ref: WebTabRef }
+  const resolveTarget = (tabId?: string): { tabId: string; ref: WebTabRef } =>
+    agentMode ? resolveAgentTab(tabId) : resolveUserTab(tabId)
 
-  const resolveTarget = (tabId?: string): ResolvedTarget =>
-    agentMode
-      ? { kind: 'session', sessionId: resolveSessionId(tabId) }
-      : { kind: 'tab', ...resolveTab(tabId) }
-
-  /** 在页面访客进程中执行代码并拿到返回值；agent 会话会顺带记录动作状态 */
+  /** 在页面访客进程中执行代码并拿到返回值 */
   const executeInPage = async <T>(tabId: string | undefined, fnCall: string): Promise<T> => {
     const script = buildRuntimeExecScript(fnCall)
-    const label = labelOfScript(fnCall)
     try {
-      if (agentMode) {
-        const sessionId = resolveSessionId(tabId)
-        const out = (await agentBrowser!.execute(sessionId, script, label)) as T
-        return out
-      }
-      const { tabId: resolvedId } = resolveTab(tabId)
-      if (deps.execJs) {
-        return (await deps.execJs(resolvedId, script)) as T
-      }
+      const { tabId: resolvedId } = resolveTarget(tabId)
+      if (deps.execJs) return (await deps.execJs(resolvedId, script)) as T
 
       const wv = webviewOf(resolvedId)
       if (wv && typeof wv.executeJavaScript === 'function') {
@@ -201,17 +196,26 @@ export function makeBrowserOps(deps: BrowserDeps, _goalId?: string, owner?: Agen
     }
   }
 
-  /** 截取当前会话/页签的可见区域；智能体会话走全局 host，不依赖 docArea 激活态 */
   const captureTarget = async (
-    target: ResolvedTarget,
+    target: { tabId: string },
     rect?: { x: number; y: number; width: number; height: number },
-  ): Promise<any> => {
-    if (target.kind === 'session') {
-      return await agentBrowser!.capturePage(target.sessionId, rect)
-    }
+  ): Promise<BrowserCapturedImage | null> => {
     const wv = webviewOf(target.tabId)
-    if (!wv || typeof (wv as any).capturePage !== 'function') return null
-    return await (wv as any).capturePage(rect)
+    if (wv && typeof (wv as any).capturePage === 'function') {
+      try {
+        const img = await (wv as any).capturePage(rect)
+        if (img && typeof img.toDataURL === 'function' && !img.isEmpty?.()) {
+          const size = img.getSize?.() ?? { width: 0, height: 0 }
+          return { dataUrl: img.toDataURL(), width: size.width, height: size.height }
+        }
+      } catch {
+        // 隐藏 / 未出帧时 capturePage 会抛或回空图，落到 CDP 兜底
+      }
+    }
+    // 隐藏 / 未出帧时 capturePage 会抛或回空图，走主进程 CDP 强制出一帧
+    if (!isElectron() || !wv || typeof (wv as any).getWebContentsId !== 'function') return null
+    const res = await native().web.capture((wv as any).getWebContentsId(), rect)
+    return res.ok ? { dataUrl: res.dataUrl, width: res.width, height: res.height } : null
   }
 
   return {
@@ -219,12 +223,19 @@ export function makeBrowserOps(deps: BrowserDeps, _goalId?: string, owner?: Agen
       const target = normalizeWebInput(url)
       if (!target) throw new Error('要给出网址：api.browser.open("https://…")')
       if (agentMode) {
-        const r = await agentBrowser!.open(owner!, target)
+        if (!deps.openAgentWebTab) throw new Error('当前宿主没有接上智能体浏览器页签通道')
+        const opened = deps.openAgentWebTab(agentId, target)
+        noteAgentWebTab(agentId, opened.tabId)
+        const ready = deps.waitAgentWebTabReady ? await deps.waitAgentWebTabReady(opened.tabId) : true
         return {
-          tabId: r.sessionId,
-          sessionId: r.sessionId,
-          url: r.url,
-          note: '已在智能体页后台打开；不会占用文档页签，也不会切到前台。',
+          tabId: opened.tabId,
+          sessionId: opened.tabId,
+          url: target,
+          note: !ready
+            ? '页签已落进页签栏，但页面还没加载完；稍等一下再 api.browser.tabs() / index() 取内容。'
+            : opened.revealed
+              ? '已在副栏打开这枚智能体浏览器页签。'
+              : '已静默开在页签栏，不打断当前阅读；切到智能体页就能看到。',
         }
       }
       const tabId = deps.openWebTab(target)
@@ -234,22 +245,22 @@ export function makeBrowserOps(deps: BrowserDeps, _goalId?: string, owner?: Agen
       }
     },
     tabs() {
-      if (agentMode) {
-        const out: BrowserTabInfo[] = agentBrowser!.list(owner!).map((s) => ({
-          tabId: s.sessionId,
-          url: s.url,
-          title: s.title || hostOf(s.url),
-          active: s.active,
-          group: 'agent',
-          source: 'agent',
-          ...(s.owner.goalId ? { goalId: s.owner.goalId } : {}),
-          phase: s.phase,
-          control: s.control,
-          ...(s.currentAction ? { currentAction: s.currentAction } : {}),
-        }))
-        return { tabs: out }
-      }
       const s = deps.getLatest()
+      if (agentMode) {
+        const activeId = preferredAgentWebTab(s, agentId)?.tab.id ?? null
+        return {
+          tabs: listAgentWebTabs(s, agentId).map(({ tab, groupId }) => ({
+            tabId: tab.id,
+            url: tab.ref.url,
+            title: titleOf(tab.id, tab.ref),
+            active: tab.id === activeId,
+            group: groupId,
+            source: 'agent' as const,
+            agentId,
+            ...(tab.ref.goalId ? { goalId: tab.ref.goalId } : {}),
+          })),
+        }
+      }
       const out: BrowserTabInfo[] = []
       for (const g of s.docArea.groups) {
         for (const t of g.tabs) {
@@ -273,8 +284,8 @@ export function makeBrowserOps(deps: BrowserDeps, _goalId?: string, owner?: Agen
     },
     activate(tabId) {
       if (agentMode) {
-        const sessionId = resolveSessionId(tabId)
-        agentBrowser!.setActive(sessionId)
+        resolveAgentTab(tabId)
+        noteAgentWebTab(agentId, tabId)
         return { ok: true }
       }
       if (!groupIdOfTab(deps.getLatest().docArea, tabId)) {
@@ -285,24 +296,14 @@ export function makeBrowserOps(deps: BrowserDeps, _goalId?: string, owner?: Agen
     },
     close(tabId) {
       const ids = Array.isArray(tabId) ? tabId : [tabId]
-      if (agentMode) {
-        for (const id of ids) {
-          if (!id.startsWith('b:')) {
-            throw new Error('用户网页页签不属于智能体浏览器：' + id + '。智能体只关闭自己 open 出来的会话。')
-          }
-          if (!agentBrowser!.isOwnedBy(id, owner!)) {
-            throw new Error('没有这个智能体浏览器会话：' + id + '。先 api.browser.tabs() 查看自己的会话。')
-          }
-        }
-        agentBrowser!.close(ids)
-        return { ok: true }
-      }
       for (const id of ids) {
-        const group = groupIdOfTab(deps.getLatest().docArea, id)
+        const { tabId: resolved } = resolveTarget(id)
+        const group = groupIdOfTab(deps.getLatest().docArea, resolved)
         if (!group) {
           throw new Error('没有这个网页页签：' + id + '。先 api.browser.tabs() 看一眼存活的页签。')
         }
-        deps.closeTab(group, id, 'self', { confirm: false })
+        deps.closeTab(group, resolved, 'self', { confirm: false })
+        if (agentMode) forgetAgentWebTab(agentId, resolved)
       }
       return { ok: true }
     },
@@ -318,7 +319,6 @@ export function makeBrowserOps(deps: BrowserDeps, _goalId?: string, owner?: Agen
     async click(tabId, target: BrowserTarget, opts) {
       const sBefore = deps.getLatest()
       const tabsBefore = sBefore.docArea.groups.flatMap((g) => g.tabs).map((t) => t.id)
-      const sessionsBefore = agentMode ? agentBrowser!.list(owner!).map((s) => s.sessionId) : []
       const r = await executeInPage<BrowserClickResult>(
         tabId,
         `window.__agentClick(${JSON.stringify(target)}, ${JSON.stringify(opts ?? {})})`,
@@ -326,18 +326,11 @@ export function makeBrowserOps(deps: BrowserDeps, _goalId?: string, owner?: Agen
       if (opts?.waitAfterMs && opts.waitAfterMs > 0) {
         await new Promise((resolve) => setTimeout(resolve, opts.waitAfterMs))
       }
-      if (agentMode) {
-        // target=_blank 在智能体浏览器里会回流成新的 b: 会话，不落到 docArea；
-        // 给 agent 回填新会话 id，保持和旧页签模式一样的 openedTabId 语义。
-        const newSessionId = agentBrowser!.list(owner!)
-          .map((s) => s.sessionId)
-          .find((id) => !sessionsBefore.includes(id))
-        if (newSessionId) {
-          r.openedTabId = newSessionId
-          r.navigated = true
-        }
-        return r
-      }
+      /*
+       * target=_blank 由主进程拦下、推回渲染层，agent 页签会接回同一作用域（见 useTabOpening
+       * 的 onOpenTab）。这里比较前后页签集合，把新开的那枚回填给 openedTabId——两条路径
+       * （用户页签 / agent 页签）语义一致，不再有后台 session 分支。
+       */
       const sAfter = deps.getLatest()
       const tabsAfter = sAfter.docArea.groups.flatMap((g) => g.tabs).map((t) => t.id)
       const newTabId = tabsAfter.find((id) => !tabsBefore.includes(id))
@@ -386,28 +379,25 @@ export function makeBrowserOps(deps: BrowserDeps, _goalId?: string, owner?: Agen
       }
       const target = resolveTarget(tabId)
       try {
-        let nativeImg: any = null
-        if (target.kind === 'session' || webviewOf(target.tabId)) {
-          nativeImg = await captureTarget(target)
-        }
-        if (nativeImg && typeof nativeImg.toDataURL === 'function') {
-          const dataUrl = nativeImg.toDataURL()
+        const nativeImg = await captureTarget(target)
+        if (nativeImg) {
+          const dataUrl = nativeImg.dataUrl
           const s = deps.getLatest()
-          const goalId = _goalId || s.goals?.[0]?.id
-          if (goalId) {
-            const saved = await saveScreenshot(deps.getLatest, deps.set, goalId, dataUrl, opts?.name || '网页截图')
+          const saveGoalId = goalId || s.goals?.[0]?.id
+          if (saveGoalId) {
+            const saved = await saveScreenshot(deps.getLatest, deps.set, saveGoalId, dataUrl, opts?.name || '网页截图')
             if (saved.ok) {
               return {
                 ok: true,
                 uuid: saved.image.id,
                 path: saved.image.rel,
                 url: 'moji:static/' + saved.image.id,
-                width: nativeImg.getSize?.()?.width,
-                height: nativeImg.getSize?.()?.height,
+                width: nativeImg.width,
+                height: nativeImg.height,
               }
             }
           }
-          return { ok: true, url: dataUrl.slice(0, 50) + '...', width: nativeImg.getSize?.()?.width, height: nativeImg.getSize?.()?.height }
+          return { ok: true, url: dataUrl.slice(0, 50) + '...', width: nativeImg.width, height: nativeImg.height }
         }
         return { ok: true, url: 'webview:captured' }
       } catch (err: unknown) {
@@ -417,8 +407,8 @@ export function makeBrowserOps(deps: BrowserDeps, _goalId?: string, owner?: Agen
     },
     async toImage(tabId, target: BrowserTarget, opts?: BrowserToImageOpts): Promise<BrowserToImageResult> {
       const resolved = resolveTarget(tabId)
-      const pinnedId = resolved.kind === 'session' ? resolved.sessionId : resolved.tabId
-      if (resolved.kind === 'tab' && !webviewOf(resolved.tabId) && !deps.execJs) {
+      const pinnedId = resolved.tabId
+      if (!webviewOf(resolved.tabId) && !deps.execJs) {
         return { ok: false, error: '未找到网页视图实例（页签可能未激活或未渲染）' }
       }
 
@@ -444,13 +434,13 @@ export function makeBrowserOps(deps: BrowserDeps, _goalId?: string, owner?: Agen
       }
 
       const s = deps.getLatest()
-      const goalId = _goalId || s.goals?.[0]?.id
+      const saveGoalId = goalId || s.goals?.[0]?.id
       const imgName = opts?.name || (prep.tag ? `DOM元素截图 [${prep.tag}]` : 'DOM元素长图')
 
       // 2. 如果是 canvas 等原生直接产出无损图
       if (prep.directDataUrl) {
-        if (goalId) {
-          const saved = await saveScreenshot(deps.getLatest, deps.set, goalId, prep.directDataUrl, imgName)
+        if (saveGoalId) {
+          const saved = await saveScreenshot(deps.getLatest, deps.set, saveGoalId, prep.directDataUrl, imgName)
           if (saved.ok) {
             return {
               ok: true,
@@ -488,23 +478,20 @@ export function makeBrowserOps(deps: BrowserDeps, _goalId?: string, owner?: Agen
             error?: string
           }>(pinnedId, `window.__agentGetCaptureSlice(${JSON.stringify(token)}, 0)`)
 
-          let nativeImg: any = null
-          if (resolved.kind === 'session' || webviewOf(resolved.tabId)) {
-            nativeImg = await captureTarget(resolved, sliceInfo?.rect)
-          }
+          const nativeImg = await captureTarget(resolved, sliceInfo?.rect)
 
-          if (nativeImg && typeof nativeImg.toDataURL === 'function') {
-            const dataUrl = nativeImg.toDataURL()
-            if (goalId) {
-              const saved = await saveScreenshot(deps.getLatest, deps.set, goalId, dataUrl, imgName)
+          if (nativeImg) {
+            const dataUrl = nativeImg.dataUrl
+            if (saveGoalId) {
+              const saved = await saveScreenshot(deps.getLatest, deps.set, saveGoalId, dataUrl, imgName)
               if (saved.ok) {
                 return {
                   ok: true,
                   uuid: saved.image.id,
                   path: saved.image.rel,
                   url: 'moji:static/' + saved.image.id,
-                  width: nativeImg.getSize?.()?.width ?? prep.totalWidth,
-                  height: nativeImg.getSize?.()?.height ?? totalHeight,
+                  width: nativeImg.width || prep.totalWidth,
+                  height: nativeImg.height || totalHeight,
                   tag: prep.tag,
                   slices: 1,
                 }
@@ -513,8 +500,8 @@ export function makeBrowserOps(deps: BrowserDeps, _goalId?: string, owner?: Agen
             return {
               ok: true,
               url: dataUrl.slice(0, 50) + '...',
-              width: nativeImg.getSize?.()?.width ?? prep.totalWidth,
-              height: nativeImg.getSize?.()?.height ?? totalHeight,
+              width: nativeImg.width || prep.totalWidth,
+              height: nativeImg.height || totalHeight,
               tag: prep.tag,
               slices: 1,
             }
@@ -542,14 +529,11 @@ export function makeBrowserOps(deps: BrowserDeps, _goalId?: string, owner?: Agen
           // 适度防抖等待页面渲染/懒加载
           await new Promise((r) => setTimeout(r, 45))
 
-          let nativeImg: any = null
-          if (resolved.kind === 'session' || webviewOf(resolved.tabId)) {
-            nativeImg = await captureTarget(resolved, sliceInfo.rect)
-          }
+          const nativeImg = await captureTarget(resolved, sliceInfo.rect)
 
-          if (nativeImg && typeof nativeImg.toDataURL === 'function') {
+          if (nativeImg) {
             slices.push({
-              dataUrl: nativeImg.toDataURL(),
+              dataUrl: nativeImg.dataUrl,
               width: sliceInfo.rect.width,
               height: sliceInfo.rect.height,
             })
@@ -571,8 +555,8 @@ export function makeBrowserOps(deps: BrowserDeps, _goalId?: string, owner?: Agen
           opts?.quality,
         )
 
-        if (goalId && stitchedDataUrl) {
-          const saved = await saveScreenshot(deps.getLatest, deps.set, goalId, stitchedDataUrl, imgName)
+        if (saveGoalId && stitchedDataUrl) {
+          const saved = await saveScreenshot(deps.getLatest, deps.set, saveGoalId, stitchedDataUrl, imgName)
           if (saved.ok) {
             return {
               ok: true,

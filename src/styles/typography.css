@@ -47,6 +47,20 @@
 }
 
 /*
+ * 分栏实时预览（LiveSplitPreview）的正文列**满宽**。
+ *
+ * 预览栏只占文档区的一半，再套 `.doc-measure` 的 `calc(100% - 400px)` 会被压成
+ * 一条窄正文，右侧空出大片白。这里把 400px 的横向留白与居中一并撤掉，正文贴着
+ * 预览栏的左右内边距排满；顶栏 / 阅读视图不受影响。`data-doc-resized` 那套
+ * `!important` 也要一起压过，免得全局拖过的宽度把分栏预览又缩回去。
+ */
+.doc-measure.split-preview-measure {
+  width: 100% !important;
+  max-width: none !important;
+  margin-inline: 0 !important;
+}
+
+/*
  * 教学文档阅读列：最小宽度 800 且压过 max-width。
  * 容器不够 1200 时 max-width 会算出 <800，但 CSS 规范里 min-width 恒赢，
  * 所以正文列仍保 800，由外层滚动容器横向滚动，不再被压窄。

@@ -33,16 +33,6 @@ export function buildDesignerSystem(): string {
   return buildVoice('designer')
 }
 
-/** 调研角色（researcher）：联网调研 / 内置浏览器实操（为团队其他声部提供网络消息的调研） */
-export function buildResearcherSystem(): string {
-  return buildVoice('researcher')
-}
-
-/** 内容修复角色（fixer）：修复问题（目前仅解析失败的函数图像语法，用户主动触发） */
-export function buildFixerSystem(): string {
-  return buildVoice('fixer')
-}
-
 /** 造物角色（nvwa）：按用户指令创建 / 修改 / 删除外部智能体 */
 export function buildNvwaSystem(): string {
   return buildVoice('nvwa')
@@ -61,10 +51,6 @@ export function buildVoiceSystem(voice: AgentVoice): string {
       return buildExaminerSystem()
     case 'designer':
       return buildDesignerSystem()
-    case 'researcher':
-      return buildResearcherSystem()
-    case 'fixer':
-      return buildFixerSystem()
     case 'nvwa':
       return buildNvwaSystem()
   }

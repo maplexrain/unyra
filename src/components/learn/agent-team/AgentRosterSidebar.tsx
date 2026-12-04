@@ -424,7 +424,7 @@ export function AgentRosterSidebar({
                     <span
                       aria-label={t('有未读消息')}
                       data-agent-unread={item.id}
-                      className="absolute -right-1 -top-1 h-1.5 w-1.5 rounded-full bg-rose-500 ring-1 ring-paper"
+                      className="pointer-events-none absolute -right-1 -top-1 z-20 h-1.5 w-1.5 rounded-full bg-rose-500 ring-1 ring-paper"
                     />
                   ) : null}
                 </span>
@@ -573,7 +573,7 @@ export function AgentRosterSidebar({
                     setContextMenu({ agentId: item.id, x: e.clientX, y: e.clientY })
                   }}
                   className={
-                    'relative flex h-10 w-10 items-center justify-center overflow-hidden rounded-full border transition ' +
+                    'relative flex h-10 w-10 items-center justify-center rounded-full border transition ' +
                     (active
                       ? 'border-line-strong bg-card text-ink-strong shadow-xs'
                       : 'border-transparent text-ink-soft hover:bg-line/45 hover:text-ink')
@@ -590,18 +590,18 @@ export function AgentRosterSidebar({
                     <span
                       aria-label={t('有未读消息')}
                       data-agent-unread={item.id}
-                      className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-rose-500 ring-1 ring-paper"
+                      className="pointer-events-none absolute -right-0.5 -top-0.5 z-20 h-1.5 w-1.5 rounded-full bg-rose-500 ring-1 ring-paper"
                     />
                   ) : null}
                   {item.hasAsk ? (
                     <span
                       aria-hidden="true"
-                      className="absolute right-1 top-1 h-1.5 w-1.5 animate-pulse rounded-full bg-amber-500"
+                      className="absolute -bottom-0.5 -right-0.5 z-20 h-2 w-2 animate-pulse rounded-full bg-amber-500"
                     />
                   ) : item.running ? (
                     <span
                       aria-hidden="true"
-                      className="absolute right-1 top-1 h-1.5 w-1.5 animate-pulse rounded-full bg-seal"
+                      className="absolute -bottom-0.5 -right-0.5 z-20 h-2 w-2 animate-pulse rounded-full bg-seal"
                     />
                   ) : null}
                 </button>
@@ -763,7 +763,7 @@ export function AgentRosterSidebar({
                       onOpenSettings(item.id)
                     }}
                     className={
-                      'relative flex h-[60px] w-[60px] shrink-0 items-center justify-center overflow-hidden rounded-full border transition hover:ring-2 hover:ring-seal/35 ' +
+                      'relative flex h-[60px] w-[60px] shrink-0 items-center justify-center rounded-full border transition hover:ring-2 hover:ring-seal/35 ' +
                       item.avatarClass
                     }
                   >
@@ -778,13 +778,13 @@ export function AgentRosterSidebar({
                       <span
                         aria-label={t('有未读消息')}
                         data-agent-unread={item.id}
-                        className="absolute right-1 top-1 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-paper"
+                        className="pointer-events-none absolute -right-0.5 -top-0.5 z-20 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-paper"
                       />
                     ) : null}
                     <span
                       aria-hidden="true"
                       className={
-                        'absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-paper transition ' +
+                        'absolute -bottom-0.5 -right-0.5 z-20 h-2.5 w-2.5 rounded-full ring-2 ring-paper transition ' +
                         (item.hasAsk
                           ? 'animate-pulse bg-amber-500'
                           : item.running
@@ -796,7 +796,7 @@ export function AgentRosterSidebar({
                 ) : (
                   <span
                     className={
-                      'relative flex h-[60px] w-[60px] shrink-0 items-center justify-center overflow-hidden rounded-full border ' +
+                      'relative flex h-[60px] w-[60px] shrink-0 items-center justify-center rounded-full border ' +
                       item.avatarClass
                     }
                   >
@@ -811,13 +811,13 @@ export function AgentRosterSidebar({
                       <span
                         aria-label={t('有未读消息')}
                         data-agent-unread={item.id}
-                        className="absolute right-1 top-1 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-paper"
+                        className="pointer-events-none absolute -right-0.5 -top-0.5 z-20 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-paper"
                       />
                     ) : null}
                     <span
                       aria-hidden="true"
                       className={
-                        'absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-paper transition ' +
+                        'absolute -bottom-0.5 -right-0.5 z-20 h-2.5 w-2.5 rounded-full ring-2 ring-paper transition ' +
                         (item.hasAsk
                           ? 'animate-pulse bg-amber-500'
                           : item.running

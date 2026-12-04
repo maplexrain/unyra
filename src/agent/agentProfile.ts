@@ -23,44 +23,50 @@ import { loadAgentSettings, saveAgentSettings, type AgentSettings } from './sett
 
 /**
  * role id（内置团队 role；interface 的 AgentTeamMode 仍是历史命名）：
- * - tutor       导师：主讲与协调（教学对话、大纲、画像），教学主线 role；
+ * - tutor       导师：主讲与协调（教学对话、大纲、画像），**并承担联网调研 / 浏览器实操
+ *               与函数图像修复**（2026-12-04 用户指令：调研龟与维修龟的职能并入导师）；
  * - dispatcher  助理龟：**只调度、不执行**；接需求、分派、盯进度、汇报，日程安排由它派出的 work 落地。
  *               外部工作流由工作流分发器按全局注册表认领关系直接派给承接 Agent；
  * - examiner    出卷师：试卷命题、判分与错题讲解；
  * - designer    设计师：互动课堂课件与超级实验室；
- * - researcher  调研员：联网调研与内置浏览器实操；
- * - fixer       维修员：修复问题（目前仅解析失败的函数图像语法，用户主动触发）。
  * - nvwa        女娲龟：按用户指令创建 / 修改 / 删除外部智能体；只碰 external agent 的配置，
  *               不做教学、内容或调度。
+ *
+ * 已退役的 researcher（调研员）与 fixer（维修员）由 LEGACY_VOICE_ALIAS 映射到 tutor：
+ * 老数据的声部段、固化提示词、baseRole 都还带着这两个词。
  */
-export type AgentProfileId = 'tutor' | 'dispatcher' | 'examiner' | 'designer' | 'researcher' | 'fixer' | 'nvwa'
+export type AgentProfileId = 'tutor' | 'dispatcher' | 'examiner' | 'designer' | 'nvwa'
 
 /** 挂在目标上的团队 role */
 export type AgentVoice = AgentProfileId
 
 /** 全部挂目标的 role（tutor 在前：老数据没有 voice 字段时兜到它；调度员随后——它是任务入口） */
-export const AGENT_VOICES: readonly AgentVoice[] = ['tutor', 'dispatcher', 'examiner', 'designer', 'researcher', 'fixer', 'nvwa']
+export const AGENT_VOICES: readonly AgentVoice[] = ['tutor', 'dispatcher', 'examiner', 'designer', 'nvwa']
 
 /**
  * 全部团队 role 的名单（role-work 之后一个 role 一段对话，可按需带多个 work）。
  * 顺序只服务运行时遍历，界面顺序见 components/learn/agent-team/agentRoster。
  */
-export const AGENT_ROLE_IDS: readonly AgentProfileId[] = [
-  'tutor', 'dispatcher', 'examiner', 'designer', 'researcher', 'fixer', 'nvwa',
-]
+export const AGENT_ROLE_IDS: readonly AgentProfileId[] = ['tutor', 'dispatcher', 'examiner', 'designer', 'nvwa']
 
 /**
  * **内容生成**标签：注入**学习者画像**（见 agent/userInfo）的声部——产出面向
- * 学习者的内容才需要贴合这个人；调研 / 修复类声部拿到画像只是噪声。
+ * 学习者的内容才需要贴合这个人；调度 / 造物类声部拿到画像只是噪声。
  * 写作策略已改为每个 Agent 自己的 profile 策略，不再由这张标签决定。
  */
 export const CONTENT_VOICES: ReadonlySet<AgentVoice> = new Set(['tutor', 'examiner', 'designer'])
 
 /**
  * 已退役声部的**legacy 别名**：老数据里还有它们的痕迹（确定性会话 id 的声部段、
- * 固化提示词的角色行），载入时映射到承接了其职责的现役声部——判卷官并入了出卷师。
+ * 固化提示词的角色行、外部 agent 的 baseRole），载入时映射到承接了其职责的现役声部。
+ * - grader   → examiner（判卷官并入了出卷师）
+ * - researcher / fixer → tutor（2026-12-04 调研与修复的职能并入导师）
  */
-export const LEGACY_VOICE_ALIAS: Readonly<Record<string, AgentVoice>> = { grader: 'examiner' }
+export const LEGACY_VOICE_ALIAS: Readonly<Record<string, AgentVoice>> = {
+  grader: 'examiner',
+  researcher: 'tutor',
+  fixer: 'tutor',
+}
 
 /** 挂在 Agent 实体上的专属提示词：不是文件，随 profile 一起落库，按层注入。 */
 export interface AgentPrompt {
@@ -129,8 +135,6 @@ export const AGENT_AVATARS: ReadonlyArray<{ id: string; label: string }> = [
   { id: 'turtle-dispatcher', label: '助理龟' },
   { id: 'turtle-examiner', label: '做题龟' },
   { id: 'turtle-designer', label: '设计龟' },
-  { id: 'turtle-researcher', label: '调研龟' },
-  { id: 'turtle-fixer', label: '维修龟' },
   { id: 'nvwa', label: '女娲龟' },
   { id: 'chat', label: '对话气泡' },
   { id: 'grad', label: '导师帽' },
@@ -151,8 +155,6 @@ export const DEFAULT_AGENT_NAME: Record<AgentProfileId, string> = {
   dispatcher: '助理龟',
   examiner: '做题龟',
   designer: '设计龟',
-  researcher: '调研龟',
-  fixer: '维修龟',
   nvwa: '女娲龟',
 }
 export const DEFAULT_AGENT_AVATAR: Record<AgentProfileId, string> = {
@@ -160,19 +162,15 @@ export const DEFAULT_AGENT_AVATAR: Record<AgentProfileId, string> = {
   dispatcher: 'turtle-dispatcher',
   examiner: 'turtle-examiner',
   designer: 'turtle-designer',
-  researcher: 'turtle-researcher',
-  fixer: 'turtle-fixer',
   nvwa: 'nvwa',
 }
 
 /** 内置智能体简介（设置页只读、名册副标题、api.agent.list 三处共用同一份文案） */
 export const DEFAULT_AGENT_BIO: Record<AgentProfileId, string> = {
-  tutor: '教学主线的主讲与协调者：带学习目标、讲知识、分诊需求，再派给合适的 role 或 work。',
+  tutor: '教学主线的主讲与协调者：带学习目标、讲知识、分诊需求，再派给合适的 work；联网调研、浏览器实操与函数图像修复也归你。',
   dispatcher: '助理龟：接需求、分派、盯进度、如实汇报，并负责把日程提醒安排给派出的 work；不生产内容，外部工作流按认领关系直接派给承接 Agent。',
   examiner: '出卷、阅卷与错题讲解：按目标进度安排练习，盯住薄弱点反复练。',
   designer: '互动课堂与超级文档（超级实验室）：把抽象知识做成可操作、可观察的课件与实验。',
-  researcher: '联网调研与浏览器实操：找资料、核事实、对比来源，最后给出可引用的结论。',
-  fixer: '内容修复师：定位函数图像与内容语法的解析失败，修到能正常渲染。',
   nvwa: '造物与改命：按用户指令创建、修改、删除外部智能体，管理它们的身份、提示词、API 与工作流；只碰外部 agent，不动内置团队。',
 }
 
@@ -192,10 +190,10 @@ export function bioOf(profile: AgentProfile | undefined, agentId: AgentProfileId
  * 分配原则：
  * - **see / ask 是全员固定基础能力**（role 与 work 都有）：看图、结构化收集答案不按职责裁剪；
  *   delivery 只给 role，work 的交付账随 `host.send({ delivery })` 回传；
- * - 领域组只给对应的 work（exam → 出卷、classroom → 设计、browser → 调研、
+ * - 领域组只给对应的 work（exam → 出卷、classroom → 设计、browser → 联网调研与页面操作、
  *   schedule → 助理、process → 导师派出的 work）——职责拆分就是能力面拆分；
  * - **web（search / fetch）与 fetch 顶层是全员固定联网面**：每位 role 自己的 work
- *   都能直接查资料、读原文，不再只挂在调研员身上；
+ *   都能直接查资料、读原文；
  * - 临时变量（tmp）与回传 role 的 host 也是固定项。
  */
 export interface AgentApiPlane {
@@ -216,8 +214,10 @@ export const WORK_DOMAIN_PLANES: Record<AgentVoice, AgentApiPlane> = {
       'node', 'tmp', 'userInfo', 'method',
       'delivery', 'ui',
       'files', 'process', 'work', 'chat', 'design', 'web',
+      // 2026-12-04：调研员的浏览器实操面并入导师（联网调研走 web，页面操作用 browser）
+      'browser',
     ],
-    // web / fetch 是全员固定联网面；browser 仍是调研员的专属
+    // web / fetch 是全员固定联网面
     topLevel: CORE_TOP_LEVEL_WEB,
   },
   dispatcher: {
@@ -236,14 +236,6 @@ export const WORK_DOMAIN_PLANES: Record<AgentVoice, AgentApiPlane> = {
   designer: {
     groups: ['node', 'tmp', 'method', 'delivery', 'classroom', 'work', 'chat', 'design', 'web'],
     // web / fetch 全员固定；课堂与实验的领域能力仍只在 design / classroom
-    topLevel: CORE_TOP_LEVEL_WEB,
-  },
-  researcher: {
-    groups: ['tmp', 'delivery', 'web', 'browser', 'work', 'chat'],
-    topLevel: CORE_TOP_LEVEL_WEB,
-  },
-  fixer: {
-    groups: ['node', 'tmp', 'work', 'chat', 'web'],
     topLevel: CORE_TOP_LEVEL_WEB,
   },
   nvwa: {
@@ -281,8 +273,6 @@ export const AGENT_API_PLANES: Record<AgentVoice, AgentApiPlane> = {
   dispatcher: ROLE_API_PLANE,
   examiner: ROLE_API_PLANE,
   designer: ROLE_API_PLANE,
-  researcher: ROLE_API_PLANE,
-  fixer: ROLE_API_PLANE,
   nvwa: NVWA_API_PLANE,
 }
 
@@ -346,8 +336,6 @@ export const WORK_API_PLANES: Record<AgentProfileId, AgentApiPlane> = {
   dispatcher: workPlaneOfRole('dispatcher'),
   examiner: workPlaneOfRole('examiner'),
   designer: workPlaneOfRole('designer'),
-  researcher: workPlaneOfRole('researcher'),
-  fixer: workPlaneOfRole('fixer'),
   nvwa: workPlaneOfRole('nvwa'),
 }
 
@@ -382,7 +370,7 @@ export function workRuntimeApiAllow(
  *   + 人人都有的执行控制（see / compact；ask 已移交 work 层，help 恒在场、渲染时单独补，不算交集成员）；
  * - 非固定组 = 其余按职责分配的域（node / exam / classroom / browser …）。
  *
- * 之所以**求交而不是手写常量**：以后谁的能力面增减（例如给 fixer 补 ask），固定组的
+ * 之所以**求交而不是手写常量**：以后谁的能力面增减（例如给 designer 补 ask），固定组的
  * 定义会自动跟着「全员都持有」走，不会出现设置页说固定、运行时其实没给的假口径。
  */
 export const FIXED_API_PLANE: AgentApiPlane = {
@@ -420,18 +408,16 @@ export function variableWorkTopLevelOf(role: AgentProfileId): string[] {
 /**
  * 每位 role 固定可承接的**内置**工作流（设置里只读、不可增删）。口径：这是各 role 的
  * **规程面**——承接工作流分发器按认领关系派进来的活照规程干，不再是触发入口：
- * - 导师：教学主线（开讲 / 大纲 / 导读 / 划词注解）；
- * - 出卷师：出卷与阅卷；设计师：课件与实验；调研员：浏览器操作；维修员：修图；
+ * - 导师：教学主线（开讲 / 大纲 / 导读 / 划词注解）+ 浏览器操作 + 修图；
+ * - 出卷师：出卷与阅卷；设计师：课件与实验；
  * - 调度员没有执行面（它的活主要靠派 work），只有 compact。
  * compact 全员都有：自动压缩不分 role，长会话都要能交接。
  */
 export const AGENT_WORKFLOW_PLANES: Record<AgentVoice, readonly string[]> = {
-  tutor: ['teach-node', 'outline', 'outline-guide', 'explain', 'compact'],
+  tutor: ['teach-node', 'outline', 'outline-guide', 'explain', 'browser-use', 'plot-fix', 'compact'],
   dispatcher: ['compact'],
   examiner: ['exam', 'exam-grade', 'compact'],
   designer: ['classroom', 'superlab', 'compact'],
-  researcher: ['browser-use', 'compact'],
-  fixer: ['plot-fix', 'compact'],
   nvwa: ['compact'],
 }
 

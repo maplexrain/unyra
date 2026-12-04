@@ -98,7 +98,7 @@ api.work.kill(id)        // 仅在不在运行且没有未提交 task 时才删�
 api.work.send({ id, text?, refMessageIds?, workflow?: { id, params }, replyMode? })
 api.workflow.list()
 api.workflow.get(id)
-api.chat.send({ channel, to?, text, title?, messageId?, deliveryFrom?, attachments?, replyMode? })
+api.chat.send({ channel, to?, text, title?, messageId?, deliveryFrom?, attachments?, final?, replyMode? })
 api.agent.list()           // 只读：当前已注册 agent 的 id / 名称 / 简介
 api.node.list() / api.node.get(id)   // 只读；create/update/delete 只有 work 有
 api.memory.*
@@ -117,8 +117,10 @@ api.compact({ summary, tasks? })
   提示词里写「遇到这个码怎么办」，判断本身在沙箱与宿主里。
 
 - `chat.send` 的 channel 只有 `user / agent / work`；`agent` 的 `to` 是 role id，`work` 的 `to` 是 work 会话 id（不是显示名），`user` 省略 `to`。
+- `chat.send({ final: true })` 表示这条是本轮最终对外回复，成功写入通道后宿主关闭「轮末正文补发」。它只描述轮次是否收口，**与 `deliveryFrom` 的交付账无关**：没有交付物的纯对话也可以带 final，带交付账的消息也可以不带（如果是中间进度）。
 - 附件最多 4 个；支持 `moji:static/…`、工作区路径与 http(s) 图片。
 - `chat.send` 的 `text` 是唯一对外正文。交付物完成通知可用单独一行 `---` 分隔简短 / 详细：前面一句话口语化完成通知，后面放具体改动、索引名 / 标识符、专业术语与核验过程；聊天界面默认只显示短句，用户可切换查看详细。普通问答、寒暄、进度同步不要用该分隔。
+- 本轮登记过的交付账会自动挂到 `chat.send` 的用户 / 群聊消息上，聊天气泡与思维消息看到的是同一份；`deliveryFrom` 只用于转发来源消息上的整份快照（例如 work 交付），不是气泡显示的必要条件。
 - 正文里单独一行 `[标题](work: id)` 会渲染成内嵌 work 状态块（两行、无边框）：标题 / work id / 状态 / 耗时 + 当前最后一步；思考、execute 标题、正文都会进入第二行，后一步覆盖前一步。每个运行中 work 一行；没有新结论也要发短回执带状态行，不能长时间静默。`work.send` 不负责消息级状态绑定。
 - `id` 是 work 的唯一寻址键；`name` 只是显示名，可以重名检查但不能再拿来 status / send / stop / kill。名字 1–32 字、role 内唯一，缺省 `work-N`；`/ \ : * ? " < > |` 不许出现。
 - **work 上下文上限 100k token，不做压缩**：`work.list / status` 回执带 `contextTokens / contextLimit / reusable`。复用前先看 `reusable: true`；`send` 若遇到已满且不在运行、也没有未提交 task 的 work，会删旧建新并沿用名字（回执 `id` 是新 work、`recycledFrom` 是旧 id，本次派单落到新 work）；已满但正在运行或有未提交 task 时拒绝，先让它收口 / 提交或显式 `stop`，避免丢进度。
@@ -161,6 +163,10 @@ api.compact({ summary, tasks? })
   - **对话（chat）**：只画 user / agent 通道，不画工具、思考、Work 通道；
   - **思维（mind）**：画完整消息、工具、思考与 Work 交付。
 - work 页签直接渲染 work 的消息与 execTrace；work 页签关闭不拦后台运行。
+- 用户群聊发言没有 @ 任何人时，消息先落群流水，并在输入框上方**静默**问一句「这条消息派给谁」：
+  ↑↓ 选人、Enter 确认（也可以直接点），选中即投给该 role 并起一轮；3 秒内不交互则由群消息调度
+  agent 自动派发（三次重试仍失败才弹出「手动指定接手人」）。用户开始写下一句即视为放弃选择，
+  立刻交给调度；群里只有一位可调度成员时不问，直接投给他。
 - 群聊评论串：索引严格为 `通道id>消息id`（群通道为 `group:<goalId>`）。一级主楼只带 `threadId`，
   评论区回复同时带 `threadId` 与 `threadRootId`；群聊一级列表用 `!threadRootId` 过滤，评论只在
   对应主楼的二级视图出现。agent 间任务交流进评论串，`@用户` 汇报与 ask 仍留一级。
@@ -187,32 +193,37 @@ api.compact({ summary, tasks? })
   名称取 `def.name`，消息 / 状态 / 轮次 / 交付保留。
 - 旧 `AgentTabRef.sub` 页签不迁移，读盘时忽略；新页签 key 为 `wa:<workId>`。
 
-## 智能体后台浏览器
+## 智能体浏览器页签
 
-`api.browser.*` 现在管理的是**智能体自己的后台会话**，不再等同于文档区的用户网页页签：
+`api.browser.*` 现在管理的是**当前 agent 作用域内的文档区网页页签**，与用户从地址栏 /
+链接打开的网页共用同一套 `TabRef` / `WebTabLayer` / `TabStrip`，只以所有权区分：
 
-- `open` 生成 `b:` 会话，不创建 `TabRef`、不激活文档页签，也不占页签栏。
-- 会话常驻在 App 根部的 `AgentBrowserHost`，每个 session 一枚 `<webview>`；切对话、切目标
-  甚至关掉智能体页签后，guest 仍在后台运行。
-- 智能体面板顶部把「网页」做成与「对话 / 思维」并列的第三个视图，只有当前对话存在
-  浏览器会话时入口才出现；页面占满中央工作区，显示真实页面、当前动作、控制者。
-  切换回对话/思维只清空视口，不销毁会话。
-- 控制权分为 `agent / user / paused`。用户点“接管”或直接点页面后，agent 在下一个动作边界等待；
-  “交还”后继续。
-- `browser.tabs()` 只列当前 agent 自己的会话；`activate` 只换活动会话，不切换「网页」页；
-  `close` 只关闭自己的会话，绝不关用户网页页签。
-- 智能体会话里的 `target=_blank` 会回流成同 owner 的新会话，不落成文档区页签。
-- 会话按 `goalId + role + conversationId` 归属；每 owner 最多 2 个、全局最多 4 个，
-  超限先回收最久未活跃的空闲会话。
+- `open` 生成 `TabRef { kind:'web', owner:'agent', agentId }`，落进当前焦点格的页签栏；
+- 当前停在智能体页时，先把页签栏切到副栏形态（`openAgentPane`），再把这枚页签放进去；
+- 当前不在智能体页时**静默打开**：落进格里但不改激活、不抢焦点，也不动布局；
+- agent 浏览器页签在 `WebTabLayer` 中始终挂载（不受用户页签「最多保活 4 个」限制）；
+  副栏收起时整层只是 `visibility:hidden`，guest 仍参与布局 / 计算样式，
+  `browser.*` 能取到渲染后的尺寸与 CSS；
+  `capturePage` 在隐藏页签上回空图时，`screenshot / toImage` 走主进程 CDP 兜底。
+- 作用域用 `agentId` 做唯一判据：`tabKey` 为 `w:a:{agentId}:{key}`，webview 分区为
+  `persist:agent-{agentId}`（见 `shared/agentWebScope.ts`）。用户分区 `persist:web`
+  与别的 agent 的分区都不互通，登录态 / Cookie / 缓存各自一份。
+- `browser.tabs()` 只列本 agent 的页签；显式传入用户页签或别的 agent 的页签会被拒绝；
+  `activate` 只改本作用域的活动索引，不切文档页签；`close` 只关自己的页签。
+- agent 页签里的 `target=_blank` 由主进程按 guest 的 `wcId` 反查 owner
+  （`agentWebGuestOf`），回流成同一 agent 作用域的新页签，不落成用户页签。
+- 智能体面板不再有「网页」第三视图；浏览器只存在于文档区页签栏。
 
 相关路径：
 
 | 位置 | 是什么 |
 | --- | --- |
-| `src/learn/web/agentBrowser/runtime.ts` | 会话池、控制权、动作状态、viewport、guest 归属 |
-| `src/learn/web/browserOps.ts` | `browser.*` 的会话模式与旧 docArea 兼容路径 |
-| `src/components/learn/agent-team/AgentBrowserHost.tsx` | App 根部常驻的 webview 宿主 |
-| `src/components/agent/panel/AgentBrowserPage.tsx` | 智能体面板的第三个「网页」页 / 视口 / 接管控制 |
+| `shared/agentWebScope.ts` | agent 分区命名、白名单、双向解析 |
+| `src/learn/web/agentWebTabs.ts` | 本 agent 页签收集、活动索引、guest ↔ owner、等待就绪 |
+| `src/learn/web/browserOps.ts` | `browser.*` 的 agent / 用户两套页签解析与读写 |
+| `src/components/learn/workspace/useTabOpening.ts` | `openAgentWebTab`：副栏展开 vs 静默落栏 |
+| `src/components/learn/web/WebTabLayer.tsx` | agent 页签常驻挂载、用户页签冷页签虚拟化 |
+| `electron/app/webSession.ts` | 放行 `persist:agent-*` 分区并按 partition 套 UA / 权限 |
 
 ## 相关路径
 

@@ -94,6 +94,30 @@ const TUTOR_WORKFLOWS: WorkflowDefinition[] = [
       '收口与交付：task.list 确认全部 todo 已 flag 后 task.submit，再用 host.send 交文档 id、标题与参考来源；明确说明这是单篇教学文档，没有生成大纲，需要路线再单独规划',
     ],
   },
+  {
+    id: 'research',
+    name: '联网调研',
+    description: '围绕一个主题查证来源并产出可引用的结论。',
+    params: [{ name: 'topic', description: '调研主题' }],
+    todoList: [
+      '拆解调研主题：{{topic}}',
+      '检索并筛选权威来源',
+      '逐篇读取原文、核对关键事实',
+      '汇总结论、分歧与可引用来源',
+    ],
+  },
+  {
+    id: 'fix-render',
+    name: '修复内容渲染',
+    description: '定位指定文档的解析 / 渲染失败并修到可正常显示。',
+    params: [{ name: 'docId', description: '需要修复的文档节点 id' }],
+    todoList: [
+      '读取文档 {{docId}} 并复现渲染失败',
+      '定位失败内容的最小片段与语法原因',
+      '修复 {{docId}} 的正文并重新渲染',
+      '回归检查其它图表与公式没有被改坏',
+    ],
+  },
 ]
 
 const DISPATCHER_WORKFLOWS: WorkflowDefinition[] = [
@@ -269,43 +293,11 @@ const DESIGNER_WORKFLOWS: WorkflowDefinition[] = [
   },
 ]
 
-const RESEARCHER_WORKFLOWS: WorkflowDefinition[] = [
-  {
-    id: 'research',
-    name: '联网调研',
-    description: '围绕一个主题查证来源并产出可引用的结论。',
-    params: [{ name: 'topic', description: '调研主题' }],
-    todoList: [
-      '拆解调研主题：{{topic}}',
-      '检索并筛选权威来源',
-      '逐篇读取原文、核对关键事实',
-      '汇总结论、分歧与可引用来源',
-    ],
-  },
-]
-
-const FIXER_WORKFLOWS: WorkflowDefinition[] = [
-  {
-    id: 'fix-render',
-    name: '修复内容渲染',
-    description: '定位指定文档的解析 / 渲染失败并修到可正常显示。',
-    params: [{ name: 'docId', description: '需要修复的文档节点 id' }],
-    todoList: [
-      '读取文档 {{docId}} 并复现渲染失败',
-      '定位失败内容的最小片段与语法原因',
-      '修复 {{docId}} 的正文并重新渲染',
-      '回归检查其它图表与公式没有被改坏',
-    ],
-  },
-]
-
 const BUILTIN_WORKFLOWS: Partial<Record<AgentProfileId, WorkflowDefinition[]>> = {
   tutor: TUTOR_WORKFLOWS,
   dispatcher: DISPATCHER_WORKFLOWS,
   examiner: EXAMINER_WORKFLOWS,
   designer: DESIGNER_WORKFLOWS,
-  researcher: RESEARCHER_WORKFLOWS,
-  fixer: FIXER_WORKFLOWS,
 }
 
 /* ---------- Agent 实体自有工作流 ---------- */

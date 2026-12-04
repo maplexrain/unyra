@@ -139,10 +139,10 @@ describe('migrateLegacySubagents', () => {
           { id: 's2' } as never,
         ],
       },
-      'fixer',
+      'examiner',
       'c9',
     )!
     expect(out).toHaveLength(1)
-    expect(out[0]).toMatchObject({ name: '文档通读', systemPrompt: '通读长文档。', roleId: 'fixer', runtimeMs: 0, lastDelivery: '结论' })
+    expect(out[0]).toMatchObject({ name: '文档通读', systemPrompt: '通读长文档。', roleId: 'examiner', runtimeMs: 0, lastDelivery: '结论' })
   })
 })

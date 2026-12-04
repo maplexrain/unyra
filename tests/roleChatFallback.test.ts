@@ -39,6 +39,84 @@ describe('role 漏发兜底', () => {
     expect(trailingTextOf([{ type: 'thinking', text: '只有思考' }])).toBe('')
   })
 
+  it('final 成功发送后关闭正文兜底，避免同轮重复输出', async () => {
+    const appended: ChannelMessage[] = []
+    const chat = {
+      send: async (input: { channel: string; text?: string; final?: boolean }) => ({
+        ok: true,
+        channel: input.channel,
+      }),
+    } as unknown as ChatSandboxApi
+    const gate = createRoleSendGate({
+      chat,
+      conversationId: 'c1',
+      roleId: 'tutor',
+      roleName: '导师龟',
+      goalId: 'g1',
+      getConversation: () =>
+        ({
+          channels: [
+            {
+              id: 'in1',
+              kind: 'user',
+              direction: 'in',
+              from: { kind: 'user', id: 'u1', name: '用户' },
+              to: { kind: 'agent', id: 'tutor', name: '导师龟' },
+              text: '帮我查一下',
+              ts: 1,
+            },
+          ],
+        }) as unknown as Conversation,
+      appendChannel: (_id, message) => appended.push(message),
+    })
+
+    await gate.chat.send({ channel: 'user', text: '查完了，结论是这样。', final: true })
+    expect(gate.sentFinalReply).toBe(true)
+    // 末尾正文哪怕与发送内容不完全一致，也不能再补一条 auto
+    expect(gate.appendAutoReply('查完了，结论就是上面说的那样。')).toBe(false)
+    expect(appended).toHaveLength(0)
+  })
+
+  it('final 发送失败或未标记 final 时，兜底仍然保留', async () => {
+    const appended: ChannelMessage[] = []
+    let shouldFail = true
+    const chat = {
+      send: async (input: { channel: string; text?: string; final?: boolean }) =>
+        shouldFail ? { ok: false, error: 'network' } : { ok: true, channel: input.channel },
+    } as unknown as ChatSandboxApi
+    const gate = createRoleSendGate({
+      chat,
+      conversationId: 'c1',
+      roleId: 'tutor',
+      roleName: '导师龟',
+      goalId: 'g1',
+      getConversation: () =>
+        ({
+          channels: [
+            {
+              id: 'in1',
+              kind: 'user',
+              direction: 'in',
+              from: { kind: 'user', id: 'u1', name: '用户' },
+              to: { kind: 'agent', id: 'tutor', name: '导师龟' },
+              text: '帮我查一下',
+              ts: 1,
+            },
+          ],
+        }) as unknown as Conversation,
+      appendChannel: (_id, message) => appended.push(message),
+    })
+
+    await gate.chat.send({ channel: 'user', text: '发送失败', final: true })
+    expect(gate.sentFinalReply).toBe(false)
+    expect(gate.appendAutoReply('发送失败后的正文。')).toBe(true)
+
+    shouldFail = false
+    await gate.chat.send({ channel: 'user', text: '中间进度，不是最终回复。' })
+    expect(gate.sentFinalReply).toBe(false)
+    expect(gate.appendAutoReply('这才是最终结论。')).toBe(true)
+  })
+
   it('补发信封走 user 私聊并标 auto', () => {
     const envelope = autoUserReplyEnvelope({
       roleId: 'tutor',
@@ -69,6 +147,10 @@ describe('role 漏发兜底', () => {
       roleId: 'tutor',
       roleName: '导师龟',
       goalId: 'g1',
+      turnDelivery: () => ({
+        files: [{ path: '学习路线', action: 'created' }],
+        sources: [],
+      }),
       getConversation: () =>
         ({
           channels: [
@@ -89,6 +171,8 @@ describe('role 漏发兜底', () => {
     expect(gate.appendAutoReply('结论已整理好。')).toBe(true)
     expect(appended.at(-1)?.auto).toBe(true)
     expect(appended.at(-1)?.text).toBe('结论已整理好。')
+    // 兜底气泡也要带本轮交付账，不能只有思维消息有
+    expect(appended.at(-1)?.delivery?.files[0]?.path).toBe('学习路线')
 
     const groupGate = createRoleSendGate({
       chat,
