@@ -79,8 +79,9 @@ export default function LoginPage({ users, onSignIn, onCreate, hint }: Props) {
           {/* 顶栏：品牌标识与语言切换 */}
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-line bg-paper/60 shadow-xs">
-                <Logo size={32} />
+              {/* 标志是横长的字标：底板只锁高度、宽度放开（宽 = 高 × 440/270） */}
+              <div className="flex h-11 shrink-0 items-center justify-center rounded-2xl border border-line bg-paper/60 px-2 shadow-xs">
+                <Logo size={26} />
               </div>
               <div className="leading-tight">
                 <div className="text-[18px] font-semibold tracking-tight text-ink-strong">

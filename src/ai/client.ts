@@ -11,6 +11,7 @@
  */
 
 import { endpoint, isGoPlanModel } from './providers'
+import { isOpenAiReasoningModel, shouldOmitTemperature } from './modelCompat'
 import { toOpenAiContent } from './content'
 import { commandCodeStream } from './commandcode'
 import { anthropicStream } from './anthropic'
@@ -278,7 +279,7 @@ export function bodyFor(
   // 不传 maxTokens 就不发该字段：把单轮输出长度交给服务端默认值。
   // 之前固定发 128K，反而容易被我们这边的上限先截断。
   if (opts.maxTokens !== undefined) body[tokenParam] = opts.maxTokens
-  if (opts.temperature !== undefined && !p.quirks?.omitTemperature) {
+  if (opts.temperature !== undefined && !shouldOmitTemperature(targetModel, p.quirks?.omitTemperature)) {
     body.temperature = opts.temperature
   }
   // 思考等级处理：各家平台线格式各异（DeepSeek thinking.type / 阿里百炼 enable_thinking /
@@ -441,6 +442,27 @@ function recordRequest(
 }
 
 /**
+ * 官方 OpenAI 的推理模型在 /chat/completions 上不接受
+ * 「Function Tools + reasoning_effort」同时出现（服务端会直接要求改走 /responses）。
+ * 这里只对官方地址、推理模型、带工具且思考开启的请求自动切协议；
+ * 其它组合仍按用户配置的协议走，避免把不支持 Responses 的中转站带偏。
+ */
+function prefersResponsesForReasoningTools(
+  provider: ResolvedProvider,
+  model: string,
+  opts: StreamChatOptions,
+): boolean {
+  if (!opts.tools?.length) return false
+  if (!opts.reasoningEffort || opts.reasoningEffort === 'none') return false
+  if (!isOpenAiReasoningModel(model)) return false
+  try {
+    return new URL(provider.baseUrl).hostname.toLowerCase() === 'api.openai.com'
+  } catch {
+    return false
+  }
+}
+
+/**
  * 流式 Chat 补全，支持 function calling，供 AI Agent 使用。
  * 通过 onDelta 增量抛出正文与思维链，返回累积后的完整结果。
  *
@@ -465,7 +487,9 @@ export async function streamChatWith(
       case 'responses':
         return responsesStream(provider, model, opts)
       default:
-        return openAiStream(provider, model, opts)
+        return prefersResponsesForReasoningTools(provider, model, opts)
+          ? responsesStream(provider, model, opts)
+          : openAiStream(provider, model, opts)
     }
   }
   const startedAt = Date.now()

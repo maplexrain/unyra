@@ -12,6 +12,9 @@ export type PluginEventName =
   | 'tab:close'
   | 'plugin:enable'
   | 'plugin:disable'
+  | 'page:selection'
+  | 'page:navigate'
+  | 'page:closed'
 
 export interface PluginEventPayloads {
   'app:ready': { at: number }
@@ -20,6 +23,12 @@ export interface PluginEventPayloads {
   'tab:close': { tabId: string; kind: string }
   'plugin:enable': { pluginId: string }
   'plugin:disable': { pluginId: string }
+  /** 用户在内置浏览器里划词（term 已归一化，occurrence 是该页第几次出现） */
+  'page:selection': { tabId: string; url: string; title: string; text: string; term: string; occurrence: number }
+  /** 网页页签换了地址 / 加载完新文档 */
+  'page:navigate': { tabId: string; url: string; title: string }
+  /** 网页页签被关掉 */
+  'page:closed': { tabId: string; url: string }
 }
 
 type Listener = (payload: unknown) => void
@@ -105,4 +114,7 @@ export const PLUGIN_EVENT_NAMES: PluginEventName[] = [
   'tab:close',
   'plugin:enable',
   'plugin:disable',
+  'page:selection',
+  'page:navigate',
+  'page:closed',
 ]

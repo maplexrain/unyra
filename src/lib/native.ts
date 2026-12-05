@@ -34,6 +34,13 @@ import type {
   CapsSttRequest, CapsSttResult, CapsTtsRequest, CapsTtsResult,
   DevConsoleOpenResult, DevLogEntry, DesignPreviewStatus,
 } from '../../shared/ipc'
+import type {
+  PageMarkActionPayload,
+  PageSelectionPayload,
+  SelectionMenuExtra,
+  WebSelectionPayload,
+} from '../../shared/webMarks'
+import type { GuestKeyPayload } from '../../shared/keyForward'
 
 // 这些契约形状统一在 shared/ipc.ts（与 electron/preload.ts 共用一份，见该文件顶部）：
 // 两边原先各写一遍、逐字重复，漏改一侧不会编译报错，只会在运行时炸。
@@ -263,9 +270,9 @@ export interface NativeBridge {
       dataUrl?: string
       error?: string
     }>
-    /** logo.svg 原文（运行时给任务栏 / 托盘图标染色用，见 lib/appIcon） */
+    /** logo.svg 原文（运行时画成壳上图标用，见 lib/appIcon） */
     logoSource(): Promise<string>
-    /** 把染色后的 PNG 设为窗口（任务栏）与托盘图标 */
+    /** 把渲染层画好的 PNG 设为窗口（任务栏）与托盘图标 */
     setAppIcon(dataUrl: string): Promise<boolean>
     /** 一条系统级通知（Windows toast）：点击把主窗口叫到前台。守卫的警告与熔断用它 */
     notify(payload: { title: string; body?: string }): Promise<{ ok: boolean; error?: string }>
@@ -468,18 +475,45 @@ export interface NativeBridge {
    * 三条都是主进程推、渲染层收：onOpenTab —— 网页弹窗 / target=_blank 要开的新页签
    * （wcId 用来反查 guest 属于哪只 agent；命中就落进该 agent 作用域的浏览器页签，
    * 否则才开用户页签）；
-   * onShortcut —— 焦点在网页里时按下的应用快捷键，转发回来当 DOM 键用；
+   * onGuestKey —— 焦点在网页里时按下的应用快捷键：整条组合（含 Ctrl/Alt/Shift/Win），
+   * 渲染层合成同修饰键的 KeyboardEvent 派到 window，快捷键模块照常认领；
+   * setForwardKeys —— 反向的那一步：把「当前登记着的绑定」推给主进程，
+   * 主进程据此决定哪些组合要从网页手里拦下来（见 shared/keyForward）；
    * onGuestInput —— guest 里的鼠标指针事件（electron/guestPreload 上报），
    * 渲染层据此在 <webview> 元素上合成可冒泡的 PointerEvent。返回取消订阅函数。
    */
   browser: {
     onOpenTab(cb: (url: string, wcId?: number) => void): () => void
-    onShortcut(cb: (key: string) => void): () => void
+    setForwardKeys(combos: string[]): void
+    onGuestKey(cb: (key: GuestKeyPayload) => void): () => void
+    /**
+     * 网页页签里「双击了某个裸修饰键」（Shift / Control）：这两个交互不是快捷键，
+     * 靠 guest preload 在页面里数好之后报上来（见 src/lib/doubleMod）。返回取消订阅函数。
+     */
+    onGuestDoubleMod(cb: (kind: 'Shift' | 'Control') => void): () => void
+    /**
+     * 网页页签被关掉 / 页面跳走：里面按住不放的键永远等不到 keyup，
+     * 宿主需要把「按住中」全部收尾，否则那枚组合之后一直按不动。返回取消订阅函数。
+     */
+    onGuestResetKeys(cb: () => void): () => void
     onGuestInput(
       cb: (p: { wcId: number; type: string; button: number; buttons: number; x: number; y: number }) => void,
     ): () => void
     /** 订阅来自右键菜单的翻译指令 */
     onTranslate(cb: (payload: WebTranslatePayload) => void): () => void
+    /** 页面右键菜单里点了内置标注项（标记 / 注解 / 了解 / 询问）：数据落节点、画在页面里 */
+    onWebSelection(cb: (payload: WebSelectionPayload) => void): () => void
+    /** 选区变化：插件 page:selection 的入口（每划一次都报，按 wcId 认页签） */
+    onSelectionChange(cb: (p: PageSelectionPayload) => void): () => void
+    /** 插件标注卡片上的按钮（owner / markId / actionId） */
+    onMarkAction(cb: (p: PageMarkActionPayload) => void): () => void
+    /** 渲染层 → 主进程：插件要往划词菜单里加哪几项（主进程重注入所有 guest） */
+    setPluginSelectionItems(items: SelectionMenuExtra[]): void
+    /**
+     * 页面里右键「生成节点」：把这只 guest（按 wcId 反查页签）落成拓扑图上的卡。
+     * 菜单本身是注入页面自绘的（electron/app/webSession/guestMenu），落卡这一步回到渲染层。
+     */
+    onPageMakeNode(cb: (wcId: number) => void): () => void
     /** 极速翻译单条或短文本（免费公共接口） */
     fastTranslate(text: string, targetLang?: string): Promise<WebFastTranslateResult>
     /** 页面快照：Accessibility 树 → 带 ref 的可交互元素清单（browser.* 的「看」通道） */

@@ -10,9 +10,7 @@ import type { StructureMap } from '../../../learn/structure'
 import {
   boundsOf,
   clampZoom,
-  CARD_H,
   EDGE_STYLES,
-  cardWidthOf,
   type EdgeStyle,
 } from '../../../learn/structure'
 import type { NodeKind } from '../../../learn/v4/types'
@@ -20,6 +18,7 @@ import { kindLabel } from '../../../learn/v4/registry'
 import { t } from '../../../i18n'
 import { ICON_STROKE, PALETTE } from './canvasTypes'
 import { badgeOf } from './structureView'
+import { ghostSizeOf } from './canvasCoords'
 
 /**
  * palette 行的图标：全部 24×24、描边 2、圆角端点——与 lucide 同一套笔画语言
@@ -105,6 +104,17 @@ export function KindIcon({ kind, size = 16 }: { kind: NodeKind; size?: number })
       <svg {...common}>
         <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z" />
         <polyline points="14 2 14 8 20 8" />
+      </svg>
+    )
+  }
+  if (kind === 'web') {
+    // 地球（lucide globe 同款笔画）：一条赤道 + 一条经线，一眼是「一个页面/一个站点」。
+    // 与 file 的纸不同——文件是「本机的一份」，网页是「网上的一页」。
+    return (
+      <svg {...common}>
+        <circle cx="12" cy="12" r="10" />
+        <path d="M2 12h20" />
+        <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10Z" />
       </svg>
     )
   }
@@ -335,12 +345,13 @@ export function CanvasTrash({ trashRef, overTrash }: { trashRef: RefObject<HTMLD
   )
 }
 
-/** 从列表拖出来时跟着指针的那张卡（宽度跟着落地后的种类走：项目卡本来就宽一截） */
+/** 从列表拖出来时跟着指针的那张卡（宽度/高度都跟着落地后的种类走：项目卡更宽、网页卡更高） */
 export function CanvasPaletteGhost({ paletteKind, paletteAt }: { paletteKind: NodeKind; paletteAt: { x: number; y: number } }) {
+  const size = ghostSizeOf(paletteKind)
   return (
     <div
       className="pointer-events-none fixed z-50 flex items-center gap-1.5 rounded-xl border border-seal/40 bg-card/95 px-3 py-2 text-[12px] text-ink shadow-lg"
-      style={{ left: paletteAt.x - cardWidthOf(paletteKind) / 2, top: paletteAt.y - CARD_H / 2, width: cardWidthOf(paletteKind), height: CARD_H }}
+      style={{ left: paletteAt.x - size.width / 2, top: paletteAt.y - size.height / 2, width: size.width, height: size.height }}
     >
       <span className={`rounded px-1.5 py-[1px] text-[10px] font-semibold ${badgeOf(paletteKind)}`}>
         {t(kindLabel(paletteKind))}

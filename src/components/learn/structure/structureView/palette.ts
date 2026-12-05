@@ -18,6 +18,7 @@ const KIND_TONE: Partial<Record<NodeKind, string>> = {
   video: 'border-pink-500/30 bg-pink-500/[0.06]',
   project: 'border-teal-500/30 bg-teal-500/[0.06]',
   file: 'border-blue-500/30 bg-blue-500/[0.06]',
+  web: 'border-indigo-500/30 bg-indigo-500/[0.06]',
   classroom: 'border-sky-500/35 bg-sky-500/[0.06]',
 }
 
@@ -30,6 +31,7 @@ const KIND_BADGE: Partial<Record<NodeKind, string>> = {
   video: 'bg-pink-500/15 text-pink-700 dark:text-pink-300',
   project: 'bg-teal-500/15 text-teal-700 dark:text-teal-300',
   file: 'bg-blue-500/15 text-blue-700 dark:text-blue-300',
+  web: 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300',
   classroom: 'bg-sky-500/15 text-sky-700 dark:text-sky-300',
 }
 

@@ -1,0 +1,116 @@
+// @vitest-environment happy-dom
+/**
+ * 网页卡的卡面（2026-12-05 需求）：不显示 url；标题行带站点 logo；标题下面是页面截图，
+ * 没截图时给同高占位。断言锁在「present 吐什么」+「WebCardRow 画什么」两层。
+ */
+import { act, createElement } from 'react'
+import { createRoot } from 'react-dom/client'
+import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { setLocale } from '../src/i18n'
+import { webKindSpec } from '../src/learn/v4/kinds/web'
+import { WEB_CARD_H, WEB_SHOT_H } from '../src/learn/v4/canvasMetrics'
+import type { NodeRecord } from '../src/learn/v4/types'
+import { WebCardRow } from '../src/components/learn/structure/WebCardRow'
+import type { CardView } from '../src/components/learn/structure/structureView'
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+let root: ReturnType<typeof createRoot> | null = null
+
+afterEach(() => {
+  act(() => root?.unmount())
+  root = null
+  document.body.innerHTML = ''
+})
+
+beforeAll(() => setLocale('zh'))
+
+const node = (data: Record<string, unknown>): NodeRecord<'web'> =>
+  ({
+    id: 'w1',
+    goalId: 'g1',
+    kind: 'web',
+    title: '示例文章',
+    createdAt: 0,
+    updatedAt: 0,
+    data: { url: 'https://example.com/a', ...data },
+  }) as NodeRecord<'web'>
+
+function render(el: React.ReactElement): HTMLElement {
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  root = createRoot(host)
+  act(() => root!.render(el))
+  return host
+}
+
+describe('网页卡的呈现', () => {
+  it('present 带标题 + logo + 截图，url 只作为「待绑定」判据、不上卡面', () => {
+    const p = webKindSpec.canvas.present(node({ icon: 'data:image/png;base64,A', shot: 'data:image/jpeg;base64,B' }), {} as never)
+    expect(p.subtitle).toBe('')
+    expect(p.title).toBe('示例文章')
+    expect(p.web).toEqual({
+      url: 'https://example.com/a',
+      icon: 'data:image/png;base64,A',
+      shot: 'data:image/jpeg;base64,B',
+    })
+    // url 不进呈现：卡面上看不到地址
+    expect(p.subtitle).not.toContain('example.com')
+    expect(p.title).not.toContain('example.com')
+  })
+
+  it('待绑定的卡（url 空串）：present 给出空 url，卡面只出地址输入框', () => {
+    const blank = node({ url: '' })
+    const p = webKindSpec.canvas.present(blank, {} as never)
+    expect(p.web?.url).toBe('')
+    expect(p.web?.shot).toBeUndefined()
+  })
+
+  it('卡高 = 标题框 + 截图区（截图区就是 WEB_SHOT_H）', () => {
+    expect(WEB_CARD_H).toBeGreaterThan(WEB_SHOT_H)
+    expect(webKindSpec.canvas.measureHeight(node({}), {} as never)).toBe(WEB_CARD_H)
+  })
+
+  it('有截图就画一张图（高度锁 WEB_SHOT_H、不可拖拽）', () => {
+    const host = render(
+      createElement(WebCardRow, {
+        card: { web: { shot: 'data:image/jpeg;base64,B' } } as unknown as CardView,
+      }),
+    )
+    const img = host.querySelector('img')
+    expect(img).toBeTruthy()
+    expect(img?.getAttribute('draggable')).toBe('false')
+    expect((img as HTMLElement).style.height).toBe(`${WEB_SHOT_H}px`)
+  })
+
+  it('没截图就给同高占位，说清为什么空着', () => {
+    const host = render(createElement(WebCardRow, { card: {} as unknown as CardView }))
+    expect(host.querySelector('img')).toBeNull()
+    const box = host.querySelector('[style*="height"]') as HTMLElement
+    expect(box.style.height).toBe(`${WEB_SHOT_H}px`)
+    expect(host.textContent).toContain('打开这一页后会留下截图')
+  })
+
+  it('待绑定的卡出地址输入框：回车提交，把地址交给宿主绑一次', () => {
+    const calls: Array<[string, string]> = []
+    const host = render(
+      createElement(WebCardRow, {
+        card: { uuid: 'w1', web: { url: '' } } as unknown as CardView,
+        onBindUrl: (uuid, raw) => calls.push([uuid, raw]),
+      }),
+    )
+    const input = host.querySelector('input')
+    expect(input).toBeTruthy()
+    expect(host.querySelector('img')).toBeNull()
+    // 受控输入：用原生 setter + input 事件把字写进去，React 才认
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
+    act(() => {
+      setter?.call(input, '  https://example.com/x  ')
+      input!.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    act(() => {
+      input!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    })
+    expect(calls).toEqual([['w1', 'https://example.com/x']])
+  })
+})

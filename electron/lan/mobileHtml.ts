@@ -1,7 +1,11 @@
 /**
  * 生成提供给移动端浏览器访问的单页 H5。
  * 无需外网连接，全部样式与脚本内联，支持离线局域网快速加载。
+ *
+ * 页头那枚标志的标记住在 ./brandMark（几何与桌面端 Logo 同一份），这里只负责拼版。
  */
+import { BRAND_MARK_SVG } from './brandMark'
+
 export function getMobileHtml(serverName = '归一 Unyra'): string {
   return `<!DOCTYPE html>
 <html lang="zh-CN">
@@ -54,16 +58,18 @@ export function getMobileHtml(serverName = '归一 Unyra'): string {
       gap: 10px;
     }
     .logo-icon {
-      width: 32px;
+      width: 52px;
       height: 32px;
-      background: linear-gradient(135deg, #38bdf8, #818cf8);
-      border-radius: 8px;
       display: flex;
       align-items: center;
       justify-content: center;
-      font-weight: 700;
-      font-size: 16px;
-      color: #0f172a;
+    }
+    /* 标志：几何与桌面端同一枚，颜色跟着这个页面的强调色（svg 里全用 currentColor） */
+    .logo-icon svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+      color: var(--primary);
     }
     .brand-title {
       font-size: 17px;
@@ -346,7 +352,7 @@ export function getMobileHtml(serverName = '归一 Unyra'): string {
 <body>
   <header>
     <div class="brand">
-      <div class="logo-icon">U</div>
+      <div class="logo-icon" role="img" aria-label="归一 Unyra">${BRAND_MARK_SVG}</div>
       <div class="brand-title">${serverName} 传输</div>
     </div>
     <div class="status-badge">

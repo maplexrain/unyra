@@ -28,8 +28,9 @@ import type {
 } from '../../shared/ipc'
 import type { Transcript, VideoSource } from '../video/types'
 
-/** 宿主当前暴露的 unyra API 大版本；与 manifest.apiVersion 比较。 */
-export const PLUGIN_API_VERSION = '3'
+/** 宿主当前暴露的 unyra API 大版本；与 manifest.apiVersion 比较。
+ * 4：新增 page（页面上下文/装饰）、ui.surface（界面插槽）、speech（朗读）。 */
+export const PLUGIN_API_VERSION = '4'
 
 export type { PluginHttpRequest, PluginHttpResult, PluginPermission }
 
@@ -192,6 +193,8 @@ export interface PluginUi {
   prompt(opts: PluginPromptOptions | string): Promise<string | null>
   /** 用系统浏览器打开 http(s) / mailto；需要声明 openExternal */
   openExternal(url: string): Promise<void>
+  /** 宿主界面插槽：工具条按钮、页签浮层、划词菜单项；需要声明 page */
+  readonly surface: PluginSurface
 }
 
 /** 插件页面导航：打开自己的某个页面页签。 */
@@ -372,6 +375,166 @@ export type PluginWebViewComponent = ComponentType<PluginWebViewProps & RefAttri
 
 export type PluginFetchResult = PluginHttpResult
 
+/* ------------------------------------------------------------------ *
+ * 泛化能力（v4）：页面上下文 / 页面装饰 / 界面插槽 / 朗读
+ *
+ * 这四组都不绑定某个插件：任何插件都能读「用户正在看的网页、划了哪段词」，
+ * 都能往页面上加自己的标记，都能在宿主已有的工具条/浮层/划词菜单里占一格。
+ * 需要 manifest.permissions 声明 page（前三组）与 speech（朗读）。
+ * ------------------------------------------------------------------ */
+
+/** 插件可以投放的宿主界面；现在只有网页页签，将来文档页/画布加值时形状不变 */
+export type PluginSurfaceId = 'web'
+
+export interface PluginPageInfo {
+  tabId: string
+  url: string
+  title: string
+}
+
+/** 一次划词：text 是原样选中，term 是归一化词条（去首尾标点、压缩空白） */
+export interface PluginPageSelection extends PluginPageInfo {
+  text: string
+  term: string
+  /** 同一页里第几次出现（宿主在 guest 里数的，插件不用自己找） */
+  occurrence: number
+}
+
+/** 标记卡片上的一枚按钮 */
+export interface PluginMarkAction {
+  id: string
+  label: string
+}
+
+export interface PluginMarkCard {
+  title?: string
+  body?: string
+  actions?: PluginMarkAction[]
+}
+
+/**
+ * 一条页面标记。`term` 是锚点：宿主在正文里找这个词（第 occurrence 次出现）并包一层 span。
+ * 找不到就整条不画，不会退化成浮层。
+ */
+export interface PluginMarkDef {
+  term: string
+  occurrence?: number
+  /** 悬停卡片的正文（也可以只给 card.body） */
+  body?: string
+  card?: PluginMarkCard
+}
+
+export interface PluginMark extends PluginMarkDef {
+  readonly id: string
+}
+
+export interface PluginPageMarks {
+  /** 在当前网页页签上加一条；返回 id（同一插件内唯一）。没有打开的网页时抛错 */
+  add(def: PluginMarkDef): string
+  /** 改颜色/正文/卡片；term 改了会重画 */
+  update(id: string, patch: Partial<PluginMarkDef>): void
+  remove(id: string): void
+  /** 当前页上本插件加的全部标记 */
+  list(): PluginMark[]
+  clear(): void
+  /** 标记卡片上的按钮被点；返回取消订阅函数 */
+  onAction(cb: (markId: string, actionId: string) => void): () => void
+}
+
+export interface PluginPage {
+  /** 当前激活的网页页签；焦点不在网页上时 null */
+  active(): PluginPageInfo | null
+  /** 该页签上最近一次划词；没划过或不是同一页时 null */
+  selection(): PluginPageSelection | null
+  /** 页面装饰（只画在当前激活页签上） */
+  readonly marks: PluginPageMarks
+}
+
+export interface PluginToolButtonDef {
+  /** 同一插件内唯一 */
+  id: string
+  title: string
+  /** 内联 SVG 字符串（16×16，用 currentColor） */
+  icon?: string
+  active?: boolean
+  onClick?: () => void
+}
+
+export interface PluginToolButtonHandle {
+  setActive(active: boolean): void
+  dispose(): void
+}
+
+export interface PluginPanelDef {
+  id: string
+  /** 浮在页签右上角（默认）还是贴右边缘；trigger='hover' 时忽略 */
+  placement?: 'top-right' | 'right'
+  /**
+   * 怎么出现：
+   * - `click`（默认）：插件自己调 handle.open()，或工具条按钮的 onClick 打开；
+   * - `hover`：鼠标经过**同 id 的工具条按钮**时贴着按钮弹出（像「注解统计」），
+   *   离开按钮和卡片后自动收起。此时面板不再占用页签右上角。
+   */
+  trigger?: 'click' | 'hover'
+  /** 面板宽度，默认 320 */
+  width?: number
+  openInitially?: boolean
+  component: ComponentType
+}
+
+export interface PluginPanelHandle {
+  open(): void
+  close(): void
+  toggle(): void
+  isOpen(): boolean
+  dispose(): void
+}
+
+/** 往划词菜单里加一项（内置四项之后顺延；数字键 1~4 仍归内置） */
+export interface PluginSelectionActionDef {
+  id: string
+  title: string
+  icon?: string
+  /** 只在短词条时出现（≤40 字且不含句读），避免整段话也弹「加入单词本」 */
+  shortOnly?: boolean
+  onPick(sel: { text: string; term: string; occurrence: number }): void
+}
+
+export interface PluginSurface {
+  /** 左侧竖工具条加一枚按钮；返回句柄用于切换选中态/撤销 */
+  toolButton(def: PluginToolButtonDef): PluginToolButtonHandle
+  /** 页签右上角开一块浮层；返回句柄用于开关 */
+  panel(def: PluginPanelDef): PluginPanelHandle
+  /** 划词菜单加一项；返回取消注册函数 */
+  selectionAction(def: PluginSelectionActionDef): () => void
+}
+
+export interface PluginSpeechOptions {
+  voiceId?: string
+  /** 0.5 ~ 2.0 */
+  rate?: number
+  pitch?: number
+  onStart?: () => void
+  onEnd?: () => void
+  onError?: (err: Error) => void
+}
+
+export interface PluginSpeechVoice {
+  id: string
+  name: string
+  lang: string
+}
+
+export interface PluginSpeech {
+  voices(): Promise<PluginSpeechVoice[]>
+  /** 宿主统一排队：后念的会掐掉前一段 */
+  speak(text: string, opts?: PluginSpeechOptions): Promise<void>
+  stop(): void
+  pause(): void
+  resume(): void
+  isSpeaking(): boolean
+}
+
 /**
  * 插件运行时 API。`fields` 只在音视频来源的 resolve 里按视频合并；
  * 配置页里它永远是空对象。
@@ -410,6 +573,10 @@ export interface UnyraApi {
   }
   /** 应用内提示、系统通知、确认框与打开浏览器 */
   readonly ui: PluginUi
+  /** 宿主页面的上下文与装饰（网页页签的选中、标记）；需要声明 page */
+  readonly page: PluginPage
+  /** 宿主朗读管线；需要声明 speech */
+  readonly speech: PluginSpeech
   /** 插件私有 files/ 目录与用户选择句柄；需要 manifest.permissions 声明 files */
   readonly files: PluginFiles
   /** 只写系统剪贴板；需要声明 clipboard */

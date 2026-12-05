@@ -19,7 +19,7 @@ export const superdocKind: NodeKindSpec<'superdoc'> = {
   kind: 'superdoc',
   label: '超级文档',
   maxParents: 1,
-  allowedChildren: ['note', 'file'],
+  allowedChildren: ['note', 'file', 'web'],
 
   createData(input) {
     const src = isRecord(input) ? input : {}

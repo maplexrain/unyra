@@ -85,8 +85,8 @@ export function setupWebBrowser(): void {
     // 就算渲染层被人改了属性，guest 也拿不到 node 与主窗口那份预载脚本
     if (contents.getType() === 'window') {
       contents.on('will-attach-webview', (_e2, webPreferences, params) => {
-        // 预载换成我们自己的**最小脚本**（electron/guestPreload：只上报指针事件，
-        // 好让网页里的事件能冒泡到宿主）。node 照旧关死，contextIsolation 默认开着，
+        // 预载换成我们自己的**最小脚本**（electron/guestPreload：上报指针事件，
+        // 外加一个只发动作名的右键菜单回执）。node 照旧关死，contextIsolation 默认开着，
         // 页面世界摸不到预载世界里的 ipcRenderer。
         webPreferences.preload = join(__dirname, 'guestPreload.cjs')
         webPreferences.nodeIntegration = false

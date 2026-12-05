@@ -26,7 +26,7 @@
 
 `manifest.json` 可写 `name / version / description / author / main / apiVersion / permissions`。
 `main` 省略时按 `main.tsx → main.ts → main.jsx → main.js` 找第一个。
-`apiVersion` 是插件要求的最小 unyra API 大版本（当前宿主是 `3`）：大于宿主时
+`apiVersion` 是插件要求的最小 unyra API 大版本（当前宿主是 `4`）：大于宿主时
 拒绝装载并提示升级应用；省略按兼容处理。`permissions` 见下文「权限」。
 目录名必须是 uuid；其他目录、旧的单文件 `plugins/*.js` 一律不识别。
 插件默认关，用户要在「设置 → 插件」里逐个打开；`enabled.json` 跟着数据目录走。
@@ -170,7 +170,7 @@ unyra.classroom.registerAction({
 
 | API | 说明 |
 | --- | --- |
-| `unyra.apiVersion` | 宿主 unyra API 版本（当前 `3`） |
+| `unyra.apiVersion` | 宿主 unyra API 版本（当前 `4`） |
 | `unyra.appVersion` | 应用版本号 |
 | `unyra.locale` / `unyra.platform` | 当前界面语言 / 宿主平台 |
 | `unyra.manifest` | `manifest.json` 的只读快照 |
@@ -195,6 +195,15 @@ unyra.classroom.registerAction({
 | `unyra.docs.active()` | 当前焦点文档的只读快照；没有文档返回 `null` |
 | `unyra.docs.insert(text, {position?})` | 先弹确认，再写入当前文档暂存区（不直接落盘） |
 | `unyra.events.on(name, fn)` | 只读事件订阅，返回取消函数 |
+| `unyra.page.active()` | 当前激活的网页页签 `{ tabId, url, title }`；没有网页时 `null`；需声明 `page` |
+| `unyra.page.selection()` | 该页最近一次划词 `{ text, term, occurrence, … }`；需声明 `page` |
+| `unyra.page.marks.add / update / remove / list / clear` | 在网页正文里加一层自己的高亮（锚点是 `term` + 第几次出现）；需声明 `page` |
+| `unyra.page.marks.onAction(fn)` | 悬停卡片上的按钮被点：`(markId, actionId)`；需声明 `page` |
+| `unyra.ui.surface.toolButton(def)` | 网页页签左侧 40px 工具条加一枚按钮，返回 `setActive / dispose`；需声明 `page` |
+| `unyra.ui.surface.panel(def)` | 浮层，返回 `open / close / toggle / isOpen / dispose`；默认在页签右上角，`trigger: 'hover'` 时改成贴着同 id 的工具条按钮、鼠标经过弹出；需声明 `page` |
+| `unyra.ui.surface.selectionAction(def)` | 划词菜单加一项（内置四项之后顺延）；`shortOnly` 只在短词条上出现；需声明 `page` |
+| `unyra.speech.speak(text, {rate, voiceId})` | 走宿主 TTS 管线朗读（与应用设置里的音色/语速一致）；需声明 `speech` |
+| `unyra.speech.stop / pause / resume / isSpeaking / voices` | 停 / 暂停 / 继续 / 状态 / 可用音色 |
 | `unyra.design.registerDocComponent(def)` | 注册文档组件，返回取消函数 |
 | `unyra.classroom.registerView / registerAction` | 注册课堂视图 / 自定义动作，返回取消函数 |
 | `unyra.media.list / test / resolve` | 查询已注册来源、调来源的 `onTest`、按输入解析 |
@@ -287,8 +296,37 @@ const off = unyra.events.on('theme:change', (payload) => {
 ```
 
 现有事件：`app:ready`、`theme:change`、`tab:open`、`tab:close`、
-`plugin:enable`、`plugin:disable`。事件只读，插件不能 emit；`app:ready`
+`plugin:enable`、`plugin:disable`、`page:selection`、`page:navigate`、`page:closed`。
+事件只读，插件不能 emit；`page:*` 带选区文本与地址，订阅需要声明 `page`；`app:ready`
 在宿主挂载后只发一次，晚订阅会在微任务里补发。
+
+### 网页上下文、页内标记与界面插槽
+
+这三组都落在「内置浏览器的网页页签」上（`surfaces = 'web'`），没有一条是给某个插件定制的：
+
+```ts
+const sel = unyra.page.selection()      // 用户刚划的词：{ text, term, occurrence }
+const tab = unyra.page.active()         // { tabId, url, title }
+if (sel && tab) {
+  const markId = unyra.page.marks.add({
+    term: sel.term,                     // 锚点：宿主在正文里包 <span>，不接受任意 DOM
+    occurrence: sel.occurrence,
+    card: {
+      title: sel.term,
+      body: '自定义释义',
+      actions: [{ id: 'speak', label: '朗读' }, { id: 'learn', label: '已学' }],
+    },
+  })
+}
+unyra.page.marks.onAction((markId, actionId) => { /* … */ })
+```
+
+- 锚点找不到就整条不画（不会退化成浮层）；多插件 / 内置标注各占一层，重画只拆自己那层。
+- 插槽：`ui.surface.toolButton({ id, title, icon, onClick })` 落在网页页签左侧 40px 竖栏；
+  `ui.surface.panel({ id, width, component })` 默认落在页签右上角，传
+  `trigger: 'hover'` 就改成贴着**同 id** 的工具条按钮弹出（与内置「注解统计」同一手感：
+  鼠标经过出现，离开按钮和卡片 180ms 后收起）；`ui.surface.selectionAction(...)`
+  加进划词菜单（内置「了解/注解/询问/标记」之后，数字键 1~4 仍归内置）。
 
 ## 权限
 
@@ -302,6 +340,8 @@ const off = unyra.events.on('theme:change', (payload) => {
 | `files` | `unyra.files.*` |
 | `clipboard` | `unyra.clipboard.writeText` |
 | `docs` | `unyra.docs.active / insert` |
+| `page` | `unyra.page.*`、`unyra.ui.surface.*`（网页页签的选区、标记、插槽） |
+| `speech` | `unyra.speech.*`（朗读） |
 
 未声明就调用会当场抛错，错误落在插件自己的页面或命令调用处。设置里的插件详情
 会列出已声明权限。**这不是沙箱**：插件仍与应用同渲染上下文，能直接碰到
@@ -392,12 +432,34 @@ npm run plugin:build -- "<插件目录>"
 插件详情页可以直接删除插件：删除前弹二次确认，确认后删掉整个 uuid 目录，并从
 `enabled.json` 摘除。
 
+## 完整案例：单词本
+
+`docs/examples/wordbook/` 是一个只调用公开 API 的完整插件（同一份代码也装在
+`%APPDATA%/unyra/plugins/<uuid>/`）：网页划词 → 加入单词本 → 正文高亮 →
+悬停卡片显示**中文释义**并有「朗读 / 标为已学」→ 左侧工具条入口 →
+鼠标经过工具条按钮就贴着弹出词本 tip（未学习 / 已学习分类）。
+
+| 步骤 | 用的 API |
+| --- | --- |
+| 划词菜单出现「加入单词本」 | `ui.surface.selectionAction({ shortOnly: true })` |
+| 拿到选中的词与第几次出现 | `page.selection()` / `events.on('page:selection')` |
+| 在正文里标出来 + 悬停卡片按钮 | `page.marks.add({ term, occurrence, card })` / `page.marks.onAction` |
+| 左侧工具条入口 / 悬停 tip | `ui.surface.toolButton` / `ui.surface.panel({ trigger: 'hover' })` |
+| 朗读 | 系统自带的 `window.speechSynthesis`（不走云端 TTS，不产生 API 费用） |
+| 词表与释义 | `storage.kv` + `http.request`（有道免费词条接口，中文释义 + 音标；划词即预取，查不到留空可手填） |
+
+插件只声明 `page` / `network`：朗读走系统能力，所以不需要 `speech` 权限。
+测试 `tests/wordbookPlugin.test.ts` 会把这套源码真正交给插件管理器装载一遍，
+用来保证「示例只用公开能力且能装起来」不是文档口径，而是回归项。
+
 ## 代码分布
 
 | 文件 | 是什么 |
 | --- | --- |
 | `shared/ipc/plugins.ts` | 目录化插件 IPC 契约（含多模块源码与脚手架结果） |
 | `shared/pluginScaffold.ts` | 创建插件的模板文件与内置 `unyra.d.ts` |
+| `shared/pluginManifest.ts` | manifest 清洗（权限白名单唯一真源在 `PLUGIN_PERMISSIONS`） |
+| `shared/keyedQueue.ts` | 同 key 串行队列（插件 KV 写入用它，避免 temp 文件互相抢） |
 | `shared/pluginWebview.ts` | 插件网页分区命名与 uuid 校验 |
 | `electron/plugins.ts` | 主进程：目录扫描、源码递送、manifest、封面、启用清单、data.jsonl、创建模板、写类型声明、环境探测 / scripts / npm install、`.uxt` 安装、删除插件、插件网页 Cookie |
 | `electron/pluginExtras.ts` | 主进程：`kv.json`、通用 HTTP、插件私有 files/、文件选择句柄与剪贴板（`plugins:kv*` / `plugins:http` / `plugins:files*` / `plugins:clipboardWrite`） |
@@ -408,6 +470,13 @@ npm run plugin:build -- "<插件目录>"
 | `electron/plugin-assets.ts` | `unyra-plugin:` 只读资源协议 |
 | `src/lib/pluginApi.ts` | `unyra` 的公共类型契约 |
 | `src/lib/pluginApiExtras.ts` | `files / clipboard / docs / events / design / classroom` 的运行时实现（避免撑大 `plugins.ts`） |
+| `src/lib/pluginWebApi.ts` | v4 三组能力的权限包装：`page` / `ui.surface` / `speech` |
+| `src/lib/pluginPage.ts` | 网页页签登记表 + 插件标注分层（`plugin:<uuid>`）+ 选区/按钮回执路由 |
+| `src/lib/pluginSurface.ts` | 界面插槽注册表（工具条按钮 / 页签浮层 / 划词菜单项）并同步给主进程 |
+| `src/lib/pluginSpeech.ts` | `unyra.speech` 对宿主 TTS 管线的薄封装 |
+| `src/components/plugins/PluginSurfaceTools.tsx` | 网页左侧工具条里的插件按钮；`trigger: 'hover'` 的面板也在这里贴按钮渲染 |
+| `src/components/plugins/PluginSurfacePanels.tsx` | 网页页签右上角的插件浮层宿主 |
+| `electron/preloadWebExtra.ts` | preload 里插件网页能力的三条桥（选区 / 卡片按钮 / 划词菜单项） |
 | `src/lib/pluginEvents.ts` | 插件只读事件通道 |
 | `src/lib/pluginDocs.ts` | 当前文档快照与插入的宿主桥 |
 | `src/components/plugins/PluginDialogHost.tsx` | `ui.confirm / ui.prompt` 的确认框与输入框宿主 |

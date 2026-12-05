@@ -26,6 +26,9 @@ const dict: Record<string, string> = {
   '缩小': 'Zoom out',
   '全屏': 'Full screen',
 
+  /* ---------- app/webSession/guestMenu.ts：网页右键菜单（注入页面自绘） ---------- */
+  '生成节点': 'Create node',
+
   /* ---------- app/tray.ts：托盘菜单与气泡 ---------- */
   '显示主窗口': 'Show main window',
   '收进托盘': 'Hide to tray',

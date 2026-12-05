@@ -105,6 +105,11 @@ export interface GroupBodyCtx {
   activateTab: (tabId: string) => void
   reorderTabList: (groupId: string, ids: string[]) => void
   toggleTabPin: (groupId: string, tab: LearnTab) => void
+  /**
+   * 页签右键「生成节点」：把一枚网页页签落成拓扑图里的文件卡（顺手缓存正文），
+   * 再打开节点宇宙浮层聚焦它（宿主实现见 workspace/useWebNodeFromTab）。
+   */
+  makeWebNode: (tab: LearnTab, title: string) => void
   tabDocPayload: (ref: TabRef) => ChipPayload | null
   openChipInGroup: (groupId: string) => (p: ChipPayload) => void
   /* 空白页 / 兜底卡片的就地打开（openInPlace 家族） */

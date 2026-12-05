@@ -145,6 +145,7 @@ import { useFavorites } from './workspace/useFavorites'
 import { useUnrTransfer } from './workspace/useUnrTransfer'
 import { useWsActions } from './workspace/useWsActions'
 import { useCanvasChannel } from './workspace/useCanvasChannel'
+import { useWebNodeFromTab } from './workspace/useWebNodeFromTab'
 import { useAgentTabActions } from './workspace/useAgentTabActions'
 import { useDeleteFlows } from './workspace/useDeleteFlows'
 import { DeleteConfirms } from './workspace/DeleteConfirms'
@@ -417,7 +418,6 @@ export default function LearnWorkspace({
    * 每次渲染由 web 块的回填 effect 刷新（与 openTabRef 同一套做法）。
    */
   const webMetaRef = useRef<Record<string, WebTabMeta>>({})
-
 
   /**
    * 同名页签的**路径后缀**（键 = 页签 id）。
@@ -803,7 +803,6 @@ export default function LearnWorkspace({
     openFavorite,
     favoriteTitleOf,
   } = useFavorites({ store, getLatest, set, webMeta, examTabTitle, openTab })
-
 
   /*
    * 保存 / 关页签 / 冲突流整体在 useDocSaveFlow（workspace）：
@@ -1314,9 +1313,10 @@ export default function LearnWorkspace({
     pushUndo,
   })
 
-  const handleOutlineFocusHandled = useCallback(() => {
-    setOutlineFocus(null)
-  }, [])
+  const handleOutlineFocusHandled = useCallback(() => setOutlineFocus(null), [])
+
+  /** 页签右键「生成节点」（见 workspace/useWebNodeFromTab；浮层聚焦走 structFocusStore） */
+  const makeWebNode = useWebNodeFromTab({ getLatest, set, onToast, openOverlay: openStructOverlayForGoal })
 
   /** 删除目标/节点：含全部下级知识点、对话与试卷，先确认再删；Ctrl+Z 可撤回 */
 
@@ -1492,7 +1492,7 @@ export default function LearnWorkspace({
       outlineFocus, handleOutlineFocusHandled, findMode, findTick, setFindMode, docSaving, docSaveError, localSaved, localTicks,
       editDocSource, stageLocalDraft, stageNewFileDraft, saveDocNow, closeTab,
       setTabView, rememberScroll, docScale, editorScale, activateTab, reorderTabList,
-      toggleTabPin, tabDocPayload, openChipInGroup,
+      toggleTabPin, tabDocPayload, openChipInGroup, makeWebNode,
       openNewFileInPlace, pickLocalInPlace, openWebInPlace, openNewGoalInPlace,
       openWebTab, openBlankTab, commitWebUrl, pendingJumpsRef, isTabFavorite,
       toggleTabFavorite, isUrlFavorite, toggleUrlFavorite, favoriteTitleOf, openFavorite,

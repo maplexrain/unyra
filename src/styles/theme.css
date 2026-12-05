@@ -817,9 +817,9 @@ body[data-theme='dark'][data-vim-command-open='true'] .cm-editor:not(.cm-focused
   -webkit-text-fill-color: currentColor !important;
 }
 
-/* 应用标志（components/Logo 的内联 SVG）：fill 走 currentColor，颜色在这里给
-   当前主题的印章红——深色系拿到的是各块里提亮过的 --color-seal，对比度由调色板
-   保证了（旧版烤死在 PNG 里、靠 brightness 滤镜硬扛的做法已随内联 SVG 退役） */
+/* 应用标志（components/Logo 的内联 SVG）：整枚标志以 currentColor 为唯一的墨，四个渐变
+   都是它的明暗衍生（见组件里的 color-mix）——所以颜色在这里给，换主题整枚跟着换，
+   与壳上那颗（lib/appIcon 用当前强调色重画）是同一个色。 */
 .moji-logo {
   color: var(--color-seal);
 }

@@ -3,7 +3,7 @@ import type { CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import type { LearnTab } from '../../../learn/types'
 import { setFocus, focusTabsInGroup, groupOf, promoteActivityTab } from '../../../learn/groups'
-import { resolveDisplayedConversation, setNoteFormat, updateFileNode } from '../../../learn/v4/view'
+import { resolveDisplayedConversation, setNoteFormat } from '../../../learn/v4/view'
 import { getNode, getNodeOfKind, getNodesByKind, getParent } from '../../../learn/v4/selectors'
 import { patchNodeDataInStore } from '../../../learn/v4/storeOps'
 import type { NoteFormat } from '../../../learn/noteFormat'
@@ -43,6 +43,7 @@ import { FileTabLayer } from './FileTabLayer'
 import { EditorTabLayer } from './EditorTabLayer'
 import { paneInfo, examCopyOf, conceptKeysOf, hasDocFloat as hasDocFloatOf, withPaneResident } from './panes'
 import { createVideoTabBridge } from './videoTabBridge'
+import { applyNodeAutoCache } from './nodeAutoCache'
 import { returnToAgentPage, openGlobalAgentSettingsTab } from './agentSlotTabs'
 import { agentTeamTabIdFor } from './agentTeamTarget'
 import { memoryDocKey } from '../../../lib/memoryMode'
@@ -893,11 +894,11 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
             favoriteOf={isUrlFavorite}
             onToggleFavoriteUrl={toggleUrlFavorite}
             fileNodes={getNodesByKind(store, 'file')}
-            onUpdateFileNode={(nodeId, patch) => {
-              const r = updateFileNode(getLatest(), nodeId, patch)
-              if (!('error' in r)) set(r.store)
-            }}
+            webNodes={getNodesByKind(store, 'web')}
+            onAutoCache={(node, patch) => applyNodeAutoCache({ getLatest, set }, node, patch)}
             pendingJumpsRef={pendingJumpsRef}
+            // 网页内容里按住右键横向拖 = 在这一格的网页页签里换一枚（见 web/guestSwipe）
+            onActivateTab={activateTab}
           />
         )}
 

@@ -16,6 +16,8 @@ import fsp from 'node:fs/promises'
 import path from 'node:path'
 import { t } from './i18n'
 import { pluginDirOf } from './plugins'
+import { createKeyedQueue } from '../shared/keyedQueue'
+import { salvageJsonObject } from '../shared/repairJson'
 import type {
   PluginFileEntry,
   PluginFileHandleInfo,
@@ -125,12 +127,23 @@ function normalizeKey(raw: unknown): string {
 async function readKv(id: unknown): Promise<Record<string, unknown>> {
   const file = kvFileOf(id)
   if (!file) throw new Error(t('插件 id 不合法'))
+  let text = ''
   try {
-    const raw = JSON.parse(await fsp.readFile(file, 'utf-8')) as unknown
+    text = await fsp.readFile(file, 'utf-8')
+    const raw = JSON.parse(text) as unknown
     return raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {}
   } catch (err) {
     // 首次没有文件：空 KV。文件坏了则直接报错，不能默默当空表再覆盖掉原数据。
     if (typeof err === 'object' && err !== null && (err as NodeJS.ErrnoException).code === 'ENOENT') return {}
+    // 例外：旧版并发写留下过「完整对象 + 末尾垃圾」的文件。前面能救回来就先救，
+    // 下一次 kvSet 会用这份对象原子重写成合法 JSON；救不回来仍按损坏报错。
+    if (err instanceof SyntaxError) {
+      const salvaged = salvageJsonObject(text)
+      if (salvaged) {
+        console.warn('[plugin:kv] 已从带尾部垃圾的 kv.json 恢复数据，等待下一次写入修复文件')
+        return salvaged
+      }
+    }
     throw new Error(t('KV 文件损坏：{0}', errText(err)))
   }
 }
@@ -142,10 +155,22 @@ async function writeKv(id: unknown, values: Record<string, unknown>): Promise<vo
   if (Buffer.byteLength(text, 'utf-8') > MAX_KV_BYTES) {
     throw new Error(t('KV 超过 {0} MB 上限，请改用 data.jsonl', Math.round(MAX_KV_BYTES / 1024 / 1024)))
   }
-  const temp = file + '.tmp'
-  await fsp.writeFile(temp, text, 'utf-8')
-  await fsp.rename(temp, file)
+  const temp = `${file}.${process.pid}.${randomUUID().slice(0, 8)}.tmp`
+  try {
+    await fsp.writeFile(temp, text, 'utf-8')
+    await fsp.rename(temp, file)
+  } catch (err) {
+    await fsp.rm(temp, { force: true }).catch(() => undefined)
+    throw err
+  }
 }
+
+/**
+ * 同一插件的 KV 写「读整份 → 改一个键 → 原子替换」必须串行。
+ * 两次并发写会共用 kv.json.tmp：先完成的那次把它 rename 走，后一次就 ENOENT。
+ * 队列只认插件 id，不同插件仍可并行。
+ */
+const kvWrites = createKeyedQueue()
 
 async function kvGet(id: unknown, key: unknown): Promise<PluginKvGetResult> {
   try {
@@ -162,9 +187,11 @@ async function kvGet(id: unknown, key: unknown): Promise<PluginKvGetResult> {
 
 async function kvSet(id: unknown, key: unknown, value: unknown): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
-    const values = await readKv(id)
-    values[normalizeKey(key)] = value
-    await writeKv(id, values)
+    await kvWrites(`kv:${String(id)}`, async () => {
+      const values = await readKv(id)
+      values[normalizeKey(key)] = value
+      await writeKv(id, values)
+    })
     return { ok: true }
   } catch (err) {
     return { ok: false, error: errText(err) }
@@ -173,9 +200,11 @@ async function kvSet(id: unknown, key: unknown, value: unknown): Promise<{ ok: t
 
 async function kvDelete(id: unknown, key: unknown): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
-    const values = await readKv(id)
-    delete values[normalizeKey(key)]
-    await writeKv(id, values)
+    await kvWrites(`kv:${String(id)}`, async () => {
+      const values = await readKv(id)
+      delete values[normalizeKey(key)]
+      await writeKv(id, values)
+    })
     return { ok: true }
   } catch (err) {
     return { ok: false, error: errText(err) }

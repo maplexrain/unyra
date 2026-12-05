@@ -300,7 +300,7 @@ export function useCanvasActions({
         else onToast?.(t('这枚项目节点还没有设置路径：右键卡片 →「设置路径」'))
         return
       }
-      if (card.kind === 'file') {
+      if (card.kind === 'file' || card.kind === 'web') {
         if (onOpenFileNode) onOpenFileNode(card.uuid)
         else onToast?.(t('无法打开文件节点'))
         return

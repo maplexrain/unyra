@@ -72,7 +72,7 @@ export const docKind: NodeKindSpec<'doc'> = {
   kind: 'doc',
   label: '文档',
   maxParents: Infinity,
-  allowedChildren: ['outline', 'note', 'superdoc', 'exam', 'video', 'project', 'file', 'classroom', 'doc'],
+  allowedChildren: ['outline', 'note', 'superdoc', 'exam', 'video', 'project', 'file', 'web', 'classroom', 'doc'],
 
   createData(input) {
     return { ok: true, data: toData(input, null) }

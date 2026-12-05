@@ -405,9 +405,17 @@ export function createWebNativeBridge(): NativeBridge {
 
     browser: {
       onOpenTab: () => () => {},
-      onShortcut: () => () => {},
+      setForwardKeys: () => {},
+      onGuestKey: () => () => {},
+      onGuestDoubleMod: () => () => {},
+      onGuestResetKeys: () => () => {},
       onGuestInput: () => () => {},
       onTranslate: () => () => {},
+      onWebSelection: () => () => {},
+      onSelectionChange: () => () => {},
+      onMarkAction: () => () => {},
+      setPluginSelectionItems: () => {},
+      onPageMakeNode: () => () => {},
       fastTranslate: (t) => Promise.resolve({ ok: true, text: t }),
       snapshot: () => Promise.resolve({ elements: [] }),
       point: () => Promise.resolve({ ok: true }),

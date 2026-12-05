@@ -1,0 +1,104 @@
+/**
+ * 完整案例回归：把 docs/examples/wordbook 当真实插件装载一遍。
+ *
+ * 不是为了测单词本业务，而是证明「一个只调用公开 API 的插件」确实能被宿主装载：
+ * manifest 的 apiVersion 4 / permissions 被接受，Sucrase 编译多文件入口与相对 import，
+ * ui.surface 三件注册成功、命令可用，且没有任何隐含的宿主侧特化接口。
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const ID = 'ac5cf75b-1b3e-499a-9b1d-fb20a63cb11d'
+
+const h = vi.hoisted(() => ({ items: [] as unknown[][] }))
+
+vi.mock('../src/lib/native', async () => {
+  const { readFileSync, readdirSync, statSync } = await import('node:fs')
+  const { join } = await import('node:path')
+  const root = join(process.cwd(), 'docs', 'examples', 'wordbook')
+  const walk = (dir: string, rel = ''): Array<{ path: string; content: string }> => {
+    const out: Array<{ path: string; content: string }> = []
+    for (const name of readdirSync(dir)) {
+      const abs = join(dir, name)
+      const relPath = rel ? `${rel}/${name}` : name
+      if (statSync(abs).isDirectory()) out.push(...walk(abs, relPath))
+      else out.push({ path: relPath, content: readFileSync(abs, 'utf8') })
+    }
+    return out
+  }
+  const files = walk(root)
+  const entry = {
+    id: 'ac5cf75b-1b3e-499a-9b1d-fb20a63cb11d',
+    dir: 'C:/data/plugins/ac5cf75b',
+    manifest: {
+      name: '单词本',
+      version: '1.0.0',
+      apiVersion: '4',
+      main: 'main.tsx',
+      permissions: ['page', 'network'],
+    },
+    name: '单词本',
+    version: '1.0.0',
+    description: '网页划词入本',
+    main: 'main.tsx',
+    permissions: ['page', 'network'],
+    bytes: 1,
+    mtime: 1,
+    enabled: true,
+  }
+  return {
+    native: () => ({
+      plugins: {
+        list: async () => ({ ok: true, dir: 'C:/data/plugins', entries: [entry] }),
+        read: async () => ({ ok: true, content: '', files }),
+        dataRead: async () => ({ ok: true, values: [] }),
+        dataAppend: async () => ({ ok: true }),
+        dataReplace: async () => ({ ok: true }),
+        kvGet: async () => ({ ok: true, value: undefined }),
+        kvSet: async () => ({ ok: true }),
+        kvDelete: async () => ({ ok: true }),
+        kvKeys: async () => ({ ok: true, keys: [] }),
+        http: async () => ({ ok: false, error: 'offline' }),
+        setEnabled: async () => ({ ok: true }),
+      },
+      browser: {
+        onWebSelection: () => () => {},
+        onSelectionChange: () => () => {},
+        onMarkAction: () => () => {},
+        setPluginSelectionItems: (items: unknown[]) => {
+          h.items.push(items)
+        },
+      },
+      window: { notify: async () => ({ ok: true }) },
+      shell: { openExternal: async () => true },
+      video: { fetch: async () => ({ ok: false, error: 'not used' }) },
+      platform: 'win32',
+    }),
+  }
+})
+
+beforeEach(() => {
+  h.items.length = 0
+})
+
+describe('单词本插件（完整案例）', () => {
+  it('能在宿主里装载，并注册工具条 / 浮层 / 划词项 / 命令', async () => {
+    const mod = await import('../src/lib/plugins')
+    const { __resetPluginSurfaces, toolButtonsOf, panelsOf } = await import('../src/lib/pluginSurface')
+    __resetPluginSurfaces()
+    await mod.loadPlugins()
+    const status = mod.pluginStatuses().find((p) => p.id === ID)
+    expect(status?.error ?? null).toBeNull()
+    expect(mod.enabledPlugins().map((p) => p.id)).toContain(ID)
+    expect(toolButtonsOf('web').map((b) => b.key)).toEqual([`${ID}:wordbook`])
+    expect(panelsOf('web').map((p) => [p.key, p.trigger])).toEqual([[`${ID}:wordbook`, 'hover']])
+    expect(h.items.at(-1)).toEqual([
+      {
+        action: `plugin:${ID}:add`,
+        label: '加入单词本',
+        icon: expect.stringContaining('<svg'),
+        shortOnly: true,
+      },
+    ])
+    expect(mod.pluginCommands().map((c) => `${c.pluginId}:${c.id}`)).toContain(`${ID}:open`)
+  })
+})

@@ -118,6 +118,7 @@ export function buildCardGraph(store: LearnStore, goalId: string): CardGraph | n
       ...(presented.attempts ? { attempts: presented.attempts } : {}),
       ...(presented.project ? { project: presented.project } : {}),
       ...(presented.file ? { file: presented.file } : {}),
+      ...(presented.web ? { web: presented.web } : {}),
       ...(presented.video ? { video: presented.video } : {}),
       ...(node.kind === 'outline' && parentsOf(slice, id).length === 0 ? { free: true } : {}),
     }

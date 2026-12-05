@@ -1,5 +1,5 @@
 /**
- * 这个文件负责把一枚已染色的图标应用到窗口与托盘上。
+ * 这个文件负责把一枚画好的图标（渲染层由 lib/appIcon 从 logo.svg 画出）应用到窗口与托盘上。
  *
  * 为什么从 icon.ts 里搬出来：这一件事要同时碰窗口（任务栏 / Alt-Tab）与托盘，
  * 而 icon.ts 又要给托盘那边提供 appIcon()——两边互相 import 就成环。
@@ -12,7 +12,7 @@ import { app, BrowserWindow } from 'electron'
 import { currentTray } from './tray'
 
 /**
- * 把一枚已染色的图标同时应用到窗口（任务栏 / Alt-Tab）与托盘。
+ * 把一枚画好的图标同时应用到窗口（任务栏 / Alt-Tab）与托盘。
  * Windows 走窗口图标；macOS 的 dock 图标走 app.dock（按平台惯例任务栏/坞站图标
  * 通常固定，这里听用户的：跟主题一起换）。
  */

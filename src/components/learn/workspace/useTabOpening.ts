@@ -49,6 +49,7 @@ import { getNodesByKind } from '../../../learn/v4/selectors'
 import { goalConvByGoal, goalFocusByGoal } from './goalFocus'
 import { setVimPageOpener } from '../../../lib/vimPage'
 import { getAgentPane, openAgentPane, setAgentPaneTab } from './agentPane'
+import { attachGuestKeyBridge } from './guestKeyBridge'
 import { paneOpenTarget } from './paneOpenGuard'
 
 /** 打开与跳转需要的宿主能力（晚绑定把手由宿主先声明、这里回填，见各自说明） */
@@ -864,9 +865,7 @@ export function useTabOpening({
   )
 
   // 主进程推来的两条（见 electron/app/webSession）：要开的新网页页签，与从网页里
-  // 转发回来的应用快捷键（焦点在网页里时 DOM 层收不到）。转发来的键当成一次普通
-  // 按键交给快捷键注册表——那些键在那里都有注册，不用第二套分派。
-  // 功能键（F11 一类）不带修饰键转发（主进程小写送来），其余是 Ctrl 组合。
+  // 转发回来的应用快捷键（焦点在网页里时 DOM 层收不到，见 guestKeyBridge）。
   useEffect(() => {
     if (!isElectron()) return
     const browser = native().browser
@@ -884,20 +883,11 @@ export function useTabOpening({
       }
       openWebTab(url)
     })
-    const offKey = browser.onShortcut((key) => {
-      const fn = /^f(\d{1,2})$/.exec(key)
-      window.dispatchEvent(
-        new KeyboardEvent('keydown', {
-          key: fn ? 'F' + fn[1] : key,
-          ctrlKey: !fn,
-          bubbles: true,
-          cancelable: true,
-        }),
-      )
-    })
+    // 焦点在网页页签里的按键走专用通道（见 guestKeyBridge）：上行推转发集、下行合成 keydown
+    const offKeys = attachGuestKeyBridge()
     return () => {
       offTab()
-      offKey()
+      offKeys()
     }
   }, [openWebTab, openAgentWebTab, getLatest])
 

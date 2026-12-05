@@ -1,9 +1,10 @@
 /**
  * 从 public/logo.svg 生成运行时与安装包要用的位图。
  *
- * 为什么需要这一步：窗口图标、托盘图标、界面里的标志、以及安装包的图标**都只能用位图**
+ * 为什么需要这一步：窗口图标、托盘图标、favicon、以及安装包的图标**都只能用位图**
  * （Electron 的 nativeImage 与 electron-builder 都不吃 SVG），所以矢量原稿要光栅化成：
- *   public/logo.png    256×256   运行时：窗口图标、托盘、界面标志、favicon
+ *   public/logo.png    256×256   运行时：窗口图标、托盘、favicon（界面里的字标不用它，
+ *                               而是 components/Logo.tsx 内联同一份矢量）
  *   build/icon.png    1024×1024  electron-builder 由它生成安装包与 exe 的多尺寸 .ico
  *
  * 为什么用 Electron 自己渲染，而不是装 sharp / resvg：Electron 本来就在依赖里，

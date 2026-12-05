@@ -58,3 +58,16 @@ export function examCardHeight(rows: number): number {
   return Math.max(CARD_FRAME_H + OUTLINE_HEAD + (rows + 1) * SLOT_ROW + CARD_PAD_B, CARD_H)
 }
 
+/* ---------- 网页卡 ---------- */
+
+/**
+ * 网页卡比普通卡宽 1/5（208 → 250）：标题行要同时装站点 logo 与一整句网页标题
+ * （「Coinbase - Buy and sell crypto」这种），208 只够放下域名。
+ */
+export const WEB_CARD_W = Math.round(CARD_W * 1.2)
+/** 标题行下面的截图区高度（16:7 左右，够看出「是哪一页」又不吃画布） */
+export const WEB_SHOT_H = 88
+/** 网页卡总高：边框 + 标题行 + 截图 + 底部留白 */
+export const WEB_CARD_H = CARD_FRAME_H + OUTLINE_HEAD + WEB_SHOT_H + CARD_PAD_B
+
+

@@ -1,0 +1,9 @@
+{
+  "name": "单词本",
+  "version": "1.0.0",
+  "description": "网页划词入本、页内高亮、悬停看中文释义并可朗读；鼠标经过工具栏图标弹出词本，按未学习/已学习分类。",
+  "author": "Unyra",
+  "apiVersion": "4",
+  "main": "main.tsx",
+  "permissions": ["page", "network"]
+}

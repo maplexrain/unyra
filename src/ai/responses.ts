@@ -17,6 +17,7 @@
 import { endpoint } from './providers'
 import { httpFetch } from './http'
 import { AiRequestError } from './types'
+import { shouldOmitTemperature } from './modelCompat'
 import { plainText, toResponsesContent } from './content'
 import type { ResponsesContentBlock } from './content'
 import { isRecord } from '../lib/guards'
@@ -50,6 +51,8 @@ export function buildResponsesBody(opts: {
   model: string
   maxTokens?: number
   temperature?: number
+  /** 提供商级 quirk：推理端点只接受默认温度时，整个字段不发 */
+  omitTemperature?: boolean
   reasoningEffort?: ReasoningEffort
   /** 中立档 → 线值（见 EffortMap）；由 responsesStream 从 ResolvedProvider 带进来 */
   effortMap?: EffortMap
@@ -100,7 +103,9 @@ export function buildResponsesBody(opts: {
 
   const body: Record<string, unknown> = { model: opts.model, input, stream: true }
   if (systems.length) body.instructions = systems.join('\n\n')
-  if (opts.temperature !== undefined) body.temperature = opts.temperature
+  if (opts.temperature !== undefined && !shouldOmitTemperature(opts.model, opts.omitTemperature)) {
+    body.temperature = opts.temperature
+  }
   if (opts.tools?.length) {
     body.tools = opts.tools.map((t) => ({
       type: 'function',
@@ -165,7 +170,13 @@ function mapStatus(status: unknown, reason: unknown): string {
  * 因此不需要像 chat completions 那样拼接分片。
  */
 export async function responsesStream(
-  cfg: { baseUrl: string; apiKey: string; extraHeaders?: Record<string, string>; effortMap?: EffortMap },
+  cfg: {
+    baseUrl: string
+    apiKey: string
+    extraHeaders?: Record<string, string>
+    effortMap?: EffortMap
+    quirks?: { omitTemperature?: boolean }
+  },
   model: string,
   opts: StreamChatOptions,
 ): Promise<StreamChatResult> {
@@ -176,6 +187,7 @@ export async function responsesStream(
     model,
     maxTokens: opts.maxTokens,
     temperature: opts.temperature,
+    omitTemperature: cfg.quirks?.omitTemperature,
     reasoningEffort: opts.reasoningEffort,
     effortMap: cfg.effortMap,
   })

@@ -276,6 +276,12 @@ describe('页签标题', () => {
     expect(tabTitle(local('C:/a/b/笔记.md'), () => undefined)).toBe('笔记.md')
     expect(fileNameOf('C:\\a\\b\\笔记.md')).toBe('笔记.md')
   })
+
+  it('网页卡点开的那一页用节点名，普通网页页签照旧兜底域名', () => {
+    const bound = tabTitle({ kind: 'web', url: 'https://a.com/x', key: 'k', fileNodeId: 'w1' }, (id) => (id === 'w1' ? '示例文章' : undefined))
+    expect(bound).toBe('示例文章')
+    expect(tabTitle({ kind: 'web', url: 'https://a.com/x', key: 'k' }, () => undefined)).toBe('a.com')
+  })
 })
 
 describe('拖动排序与左右切换', () => {

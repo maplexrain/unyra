@@ -50,7 +50,7 @@ export interface UnyraApiExtras {
 export interface PluginExtrasDeps {
   entry: PluginEntry
   host?: PluginRegistrationHost
-  requirePermission(permission: 'files' | 'clipboard' | 'docs'): void
+  requirePermission(permission: 'files' | 'clipboard' | 'docs' | 'page'): void
 }
 
 function wrapHandle(pluginId: string, info: { token: string; name: string; mode: 'open' | 'save' }): PluginFileHandle {
@@ -158,6 +158,8 @@ function createEvents(deps: PluginExtrasDeps): PluginEvents {
   return {
     on(name, listener) {
       if (typeof listener !== 'function') throw new Error(t('events.on 需要一个函数'))
+      // 页面类事件带选区文本与地址，按 page 权限放行（与 unyra.page 同一道门）
+      if (name.startsWith('page:')) deps.requirePermission('page')
       const off = onPluginEventFor(deps.entry.id, name, listener)
       const dispose = () => off()
       deps.host?.onDispose(deps.entry.id, dispose)

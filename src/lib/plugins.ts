@@ -44,6 +44,9 @@ import type {
 import { PLUGIN_API_VERSION } from './pluginApi'
 import { native } from './native'
 import { createPluginExtrasApi, clearPluginContentRegistrations } from './pluginApiExtras'
+import { createPluginWebApi } from './pluginWebApi'
+import { clearPluginPageState } from './pluginPage'
+import { clearPluginSurfaces } from './pluginSurface'
 import { emitPluginEvent } from './pluginEvents'
 import { pluginTheme } from './pluginTheme'
 import { createPluginWebView } from './pluginWebView'
@@ -370,9 +373,14 @@ function makePluginApi(
     host,
     requirePermission: (permission) => requirePermission(entry, permission),
   })
+  // 四组泛化能力里属于「宿主页面」的三组：页面上下文/装饰、界面插槽、朗读。
+  // 权限在调用时判（缺声明只让那一次调用抛错，不阻断插件加载）。
+  const webApi = createPluginWebApi({
+    pluginId,
+    requirePermission: (permission) => requirePermission(entry, permission),
+  })
   const api: UnyraApi = {
-    apiVersion: PLUGIN_API_VERSION,
-    appVersion: typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.0.0',
+    apiVersion: PLUGIN_API_VERSION,    appVersion: typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.0.0',
     get locale() {
       return getLocale()
     },
@@ -381,6 +389,8 @@ function makePluginApi(
     fields: Object.freeze({ ...(base?.fields ?? {}), ...fields }),
     storage: store,
     data: store,
+    page: webApi.page,
+    speech: webApi.speech,
     ...extras,
     theme: pluginTheme(),
     WebView: createPluginWebView(pluginId),
@@ -437,6 +447,7 @@ function makePluginApi(
         const ok = await native().shell.openExternal(String(url))
         if (!ok) throw new Error(t('系统拒绝打开这个地址：{0}', String(url)))
       },
+      surface: webApi.surface,
     },
     media: {
       registerSource(def) {
@@ -652,6 +663,10 @@ function unloadPlugin(id: string): boolean {
   // 插件自己注册的文档组件 / 课堂 view / 自定义 verb 不在 disposers 里，
   // 统一由这里清掉，避免卸载后旧 tag 还能被渲染。
   clearPluginContentRegistrations(id)
+  // 插件投放的界面插槽与页面标记也不进 disposers（它们可能由面板内部懒注册），
+  // 卸载时按 pluginId 全撤，避免禁用插件后按钮/高亮还留在页面上。
+  clearPluginSurfaces(id)
+  clearPluginPageState(`plugin:${id}`)
   emitPluginEvent('plugin:disable', { pluginId: id })
   return true
 }

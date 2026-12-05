@@ -96,6 +96,11 @@ interface Props {
   /** 固定/取消固定页签 */
   onTogglePin?: (tab: LearnTab) => void
   /**
+   * 右键菜单的「生成节点」：把右键的这枚网页页签放进节点宇宙（建卡 + 缓存 + 聚焦）。
+   * 不给就没有这一项；非网页项本来也不显示（见 tabbar/TabBarMenu）。
+   */
+  onMakeNode?: (tab: LearnTab) => void
+  /**
    * 右键点在**栏上空白处**（不是任何一枚页签）时的菜单要的两件事：
    * 开一个新的浏览器页签，以及把这一格的页签全部关掉。不给就没有这张菜单。
    */
@@ -154,6 +159,7 @@ export default function TabBar({
   favoriteOf,
   onToggleFavorite,
   onTogglePin,
+  onMakeNode,
   onOpenWebTab,
   onNewTab,
   focused: _focused = false,
@@ -414,6 +420,14 @@ export default function TabBar({
               setMenu(null)
             }}
             onTogglePin={onTogglePin}
+            onMakeNode={
+              onMakeNode
+                ? (tab) => {
+                    onMakeNode(tab)
+                    setMenu(null)
+                  }
+                : undefined
+            }
             onClose={() => setMenu(null)}
             onPick={(mode, closingIds) => {
               onClose(menu.id, mode, { closingIds })

@@ -22,7 +22,7 @@ export const examKindSpec: NodeKindSpec<'exam'> = {
   kind: 'exam',
   label: '试卷',
   maxParents: 1,
-  allowedChildren: ['note', 'file'],
+  allowedChildren: ['note', 'file', 'web'],
 
   createData(input) {
     const src = isRecord(input) ? input : {}

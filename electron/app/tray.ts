@@ -66,7 +66,7 @@ export function rebuildTrayMenu(): void {
 }
 
 /**
- * 托盘实例。给 icon.ts 用：运行时染色之后要顺手把托盘上那枚也换掉（见 applyAppIcon）。
+ * 托盘实例。给 icon.ts 用：渲染层把图标画好之后要顺手把托盘上那枚也换掉（见 applyAppIcon）。
  * 状态留在这个模块里，因此只开这一个读口子。
  */
 export function currentTray(): Tray | null {

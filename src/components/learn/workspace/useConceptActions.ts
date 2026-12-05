@@ -29,6 +29,7 @@ import type { DocSource } from '../NodeNote'
 import type { useAgent } from '../../../learn/useAgent'
 import { alignLearnToOutline } from './learnConceptAlign'
 import { generateShortAnnotation } from '../../../learn/ai'
+import { setWebAnnotProvider } from '../web/webAnnotProvider'
 import { t } from '../../../i18n'
 
 type AgentApi = ReturnType<typeof useAgent>
@@ -202,9 +203,9 @@ export function useConceptActions(deps: ConceptActionsDeps) {
     }
   }
 
-  const deleteAnnotation = (nodeId: string, term: string) => {
+  const deleteAnnotation = (nodeId: string, term: string, silent = false) => {
     set(removeAnnotation(getLatest(), nodeId, term))
-    onToast(t('已删除「{0}」的注解', term))
+    if (!silent) onToast(t('已删除「{0}」的注解', term))
   }
 
   /* ---------- 选中一段文字 → 就地向 AI 提问 ---------- */
@@ -267,11 +268,70 @@ export function useConceptActions(deps: ConceptActionsDeps) {
     onToast(t('已就选段提问，回复见角色阵容页签'))
   }
 
+  /* ---------- 网页页签上的同一套动作（数据落在网页卡的 annotations 上） ---------- */
+
+  /**
+   * 网页版的「注解 / 标记」：与文档页同一条写入口（addAnnotation），
+   * body 为空就是标记。词条与出现序号都由页面侧算好传来——网页没有源文可映射，
+   * 只能靠「词 + 第几次出现」（见 shared/webMarks）。
+   */
+  const saveWebAnnotation = (nodeId: string, term: string, body: string, occurrence: number) => {
+    if (!nodeById(getLatest(), nodeId)) return
+    set(addAnnotation(getLatest(), nodeId, term, body, 'note', undefined, occurrence))
+    onToast(body ? t('已为「{0}」添加注解', term) : t('已标记'))
+  }
+
+  /**
+   * 网页版的「询问」：文档页给的是源文区间，网页没有源文，就给「哪一页 + 词条 + 引文」，
+   * 让导师自己决定要不要用浏览器工具重开这一页读原文。
+   */
+  const askAboutWeb = (nodeId: string, payload: { question: string; text: string; term: string }) => {
+    if (!hasKey) {
+      onToast(t('提问需要 AI，请先在设置中填写「{0}」的 API Key', providerName))
+      onOpenSettings()
+      return
+    }
+    const s = getLatest()
+    const node = nodeById(s, nodeId)
+    if (!node) return
+    const url = (node as unknown as { data?: { url?: string } }).data?.url ?? ''
+    const context =
+      `【选段位置】我在网页「${node.title}」${url ? `（${url}）` : ''}上选中了一段文字，词条是「${payload.term}」。` +
+      `网页内容不在节点数据里；需要看原文时用浏览器工具重新打开这一页。` +
+      `请针对这段话回答我的疑问。`
+    const quote = { text: payload.text.slice(0, 300) }
+    const convId = resolveDisplayedConversation(s, node.goalId)
+    agent.send(payload.question, {
+      context,
+      quote,
+      ...(convId ? { target: { goalId: node.goalId, nodeId: node.id, conversationId: convId } } : {}),
+    })
+    onToast(t('已就选段提问，回复见角色阵容页签'))
+  }
+
+  /*
+   * 网页页签的四项页内标注（标记 / 注解 / 了解 / 询问）：与文档页同一套动作、同一套数据
+   * （见 components/learn/web/useWebMarks 与 learn/types 的 Annotation）。注册在这里而不是
+   * 工作区里，是因为这些动作与 toast 本来就归它管；页面侧按 nodeId 取用。
+   */
+  useEffect(() => {
+    setWebAnnotProvider({
+      understand: (nodeId, term, occurrence, snippet) => understandConcept(nodeId, term, occurrence, snippet),
+      save: saveWebAnnotation,
+      remove: (nodeId, term, silent) => deleteAnnotation(nodeId, term, silent),
+      ask: (nodeId, payload) => askAboutWeb(nodeId, payload),
+      warn: onToast,
+    })
+    return () => setWebAnnotProvider(null)
+  })
+
   return {
     openConcept,
     understandConcept,
     saveAnnotation,
     deleteAnnotation,
     askAboutSelection,
+    saveWebAnnotation,
+    askAboutWeb,
   }
 }

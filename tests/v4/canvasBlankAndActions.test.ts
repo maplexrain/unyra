@@ -1,13 +1,15 @@
 /**
  * 画布空白卡与卡片动作的防回归：
- * 1. 9 种节点都能从画布以「无内容」创建，且能正常派生卡片；
+ * 1. 画布顶部节点列表（palette）里的每种节点都能以「无内容」创建，且能正常派生卡片
+ *    （web 也在里面：从列表里拖出来的网页卡先没有地址，卡面上有一条「待绑定」输入框，
+ *    地址写进去一次就锁死，见 kinds/web 的 validateUpdate）；
  * 2. 显式提交坏内容仍被类型校验拦截；
  * 3. 直连 / 文档→大纲→节点 两跳都能追溯上游文档，卡片按钮不再拿大纲当宿主。
  */
 
 import { describe, expect, it } from 'vitest'
-import { ALL_NODE_KINDS } from '../../src/learn/v4/registry'
 import { canvasNodeOps } from '../../src/components/learn/workspace/canvasNodeOps'
+import { PALETTE } from '../../src/components/learn/structure/canvasTypes'
 import { createNodeInStore, linkNodesInStore, updateNodeInStore } from '../../src/learn/v4/storeOps'
 import { findUpstreamDoc } from '../../src/learn/v4/selectors'
 import { deriveCanvas } from '../../src/components/learn/structure/structureView/derive'
@@ -18,24 +20,47 @@ function storeWithDoc() {
   return makeV4Store([docNode('d1', '根文档')], [goalRecord('g1', '目标', 'd1')])
 }
 
-function addBlank(store: ReturnType<typeof storeWithDoc>, kind: (typeof ALL_NODE_KINDS)[number], id: string) {
+function addBlank(store: ReturnType<typeof storeWithDoc>, kind: (typeof PALETTE)[number], id: string) {
   const res = createNodeInStore(store, { kind, title: `空白-${kind}`, goalId: 'g1', id })
   if (!res.ok) throw new Error(`空白创建 ${kind} 失败：${res.error}`)
   return res.store
 }
 
-describe('画布空白卡：9 种节点都能建', () => {
+describe('画布空白卡：palette 里每种节点都能建', () => {
   it('canvasNodeOps 空白创建全部成功，deriveCanvas 每张都出卡', () => {
     let store = storeWithDoc()
     const channel = canvasNodeOps({ getLatest: () => store, set: (s) => (store = s) })
     const ids: string[] = []
-    for (const kind of ALL_NODE_KINDS) {
+    for (const kind of PALETTE) {
       const r = channel.create(kind, null, { title: `空白-${kind}` })
       if ('error' in r) throw new Error(`画布创建 ${kind} 失败：${r.error}`)
       ids.push(r.uuid)
     }
     const view = deriveCanvas(store, 'g1', undefined)
     for (const id of ids) expect(view.cards.some((c) => c.uuid === id), `卡片缺失：${id}`).toBe(true)
+  })
+
+  it('web 在列表里：空白卡是「待绑定」，地址只准写一次', () => {
+    expect(PALETTE).toContain('web')
+    const store = storeWithDoc()
+    const blank = createNodeInStore(store, { kind: 'web', title: '待绑定的网页', goalId: 'g1', parentId: 'd1' })
+    if (!blank.ok) throw new Error(blank.error)
+    const id = blank.node.id
+    // 卡面拿到的 url 是空串 = 出地址输入框（不画地址本身，见 kinds/web 的 present）
+    const card = deriveCanvas(blank.store, 'g1', undefined).cards.find((c) => c.uuid === id)
+    expect(card?.web?.url).toBe('')
+    // 第一次绑定：允许
+    const bound = updateNodeInStore(blank.store, id, { data: { url: 'https://example.com/a' } })
+    expect(bound.ok).toBe(true)
+    if (!bound.ok) throw new Error(bound.error)
+    // 绑定后锁死：换地址、清成空、给非法协议一律拒
+    expect(updateNodeInStore(bound.store, id, { data: { url: 'https://example.com/b' } }).ok).toBe(false)
+    expect(updateNodeInStore(bound.store, id, { data: { url: '' } }).ok).toBe(false)
+    expect(updateNodeInStore(bound.store, id, { data: { url: 'ftp://x' } }).ok).toBe(false)
+    // 待绑定的卡显式写入空 url 同样拒（空 → 空不算一次绑定）
+    const stillBlank = createNodeInStore(store, { kind: 'web', title: '还是待绑定', goalId: 'g1', parentId: 'd1' })
+    if (!stillBlank.ok) throw new Error(stillBlank.error)
+    expect(updateNodeInStore(stillBlank.store, stillBlank.node.id, { data: { url: '   ' } }).ok).toBe(false)
   })
 
   it('createNodeInStore 省略 data 时，exam/superdoc/file/project 落出合法空壳', () => {

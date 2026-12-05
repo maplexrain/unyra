@@ -41,6 +41,7 @@ export type CanvasChannelProps = Pick<
   | 'onSetProjectPath'
   | 'onOpenProjectFile'
   | 'onBindFile'
+  | 'onBindWebUrl'
   | 'onOpenFileNode'
 >
 

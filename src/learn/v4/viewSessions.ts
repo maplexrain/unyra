@@ -167,27 +167,28 @@ export function addAnnotation(
   occurrence?: number,
 ): LearnStore {
   const rec = getNode(store, nodeId)
-  if (rec?.kind !== 'doc') return store
+  // 网页卡与文档卡共用 annotations 口径（网页页内标注也走这条路）
+  if (rec?.kind !== 'doc' && rec?.kind !== 'web') return store
   const t = term.trim()
   const b = body.trim()
   if (!t) return store
   if (kind !== 'note' && !b) return store
-  const doc = rec as NodeRecord<'doc'>
-  const list = doc.data.annotations
+  const doc = rec as NodeRecord<'doc' | 'web'>
+  const list = doc.data.annotations ?? []
   const at = typeof occurrence === 'number' && Number.isInteger(occurrence) && occurrence > 0 ? occurrence : 0
   const entry = { term: t, body: b, kind, ...(style ? { style } : {}), ...(at ? { occurrence: at } : {}) }
   const next = list.some((a) => a.term === t)
     ? list.map((a) => (a.term === t ? { ...a, ...entry } : a))
     : [...list, entry]
-  const r = patchNodeDataInStore(store, nodeId, 'doc', { ...doc.data, annotations: next as never })
+  const r = patchNodeDataInStore(store, nodeId, doc.kind, { ...doc.data, annotations: next } as never)
   return r.ok ? r.store : store
 }
 
 export function removeAnnotation(store: LearnStore, nodeId: string, term: string): LearnStore {
   const rec = getNode(store, nodeId)
-  if (rec?.kind !== 'doc') return store
-  const doc = rec as NodeRecord<'doc'>
-  const r = patchNodeDataInStore(store, nodeId, 'doc', { ...doc.data, annotations: doc.data.annotations.filter((a) => a.term !== term) as never })
+  if (rec?.kind !== 'doc' && rec?.kind !== 'web') return store
+  const doc = rec as NodeRecord<'doc' | 'web'>
+  const r = patchNodeDataInStore(store, nodeId, doc.kind, { ...doc.data, annotations: (doc.data.annotations ?? []).filter((a) => a.term !== term) } as never)
   return r.ok ? r.store : store
 }
 

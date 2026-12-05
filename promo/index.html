@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>归一 Unyra · 让知识自己长出来</title>
+<style>
+  :root {
+    --bg: #0c0f16;
+    --card: #141926;
+    --card2: #1a2130;
+    --line: #26304a;
+    --text: #e9e7df;
+    --muted: #8f9ab0;
+    --seal: #e2574a;
+    --seal-soft: rgba(226, 87, 74, .14);
+    --ok: #5bb98c;
+    --blue: #5b9dd9;
+    --amber: #d9a95b;
+    --purple: #a07fd9;
+    --teal: #56b8ae;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; overflow: hidden; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+    cursor: default;
+  }
+  /* 网格底纹，呼应画布点阵 */
+  body::before {
+    content: "";
+    position: fixed; inset: 0;
+    background-image: radial-gradient(circle, rgba(233,231,223,.07) 1px, transparent 1.4px);
+    background-size: 28px 28px;
+    pointer-events: none;
+  }
+  .slide {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    padding: 6vh 8vw;
+    opacity: 0; visibility: hidden;
+    transform: translateY(18px);
+    transition: opacity .45s ease, transform .45s ease, visibility .45s;
+    text-align: center;
+  }
+  .slide.active { opacity: 1; visibility: visible; transform: none; z-index: 1; }
+  /* 逐条浮现 */
+  .slide .r { opacity: 0; transform: translateY(16px); transition: opacity .5s ease, transform .5s ease; }
+  .slide.active .r { opacity: 1; transform: none; }
+  .slide.active .r:nth-of-type(1), .slide.active .rv1 { transition-delay: .10s; }
+  .slide.active .r:nth-of-type(2), .slide.active .rv2 { transition-delay: .28s; }
+  .slide.active .r:nth-of-type(3), .slide.active .rv3 { transition-delay: .46s; }
+  .slide.active .r:nth-of-type(4), .slide.active .rv4 { transition-delay: .64s; }
+  .slide.active .r:nth-of-type(5), .slide.active .rv5 { transition-delay: .82s; }
+  .slide.active .r:nth-of-type(6), .slide.active .rv6 { transition-delay: 1.0s; }
+
+  .kicker {
+    font-size: clamp(12px, 1.3vw, 15px);
+    letter-spacing: .35em; color: var(--seal);
+    font-weight: 700; margin-bottom: 2.2vh;
+  }
+  h1 { font-size: clamp(44px, 7.5vw, 96px); font-weight: 800; letter-spacing: .04em; }
+  h2 { font-size: clamp(26px, 3.6vw, 44px); font-weight: 800; margin-bottom: 4.5vh; }
+  .sub { color: var(--muted); font-size: clamp(14px, 1.6vw, 19px); line-height: 1.9; }
+  .em { color: var(--seal); font-weight: 700; }
+  .card {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: 14px; padding: 3.2vh 2vw;
+  }
+  .row { display: flex; gap: 1.4vw; justify-content: center; align-items: stretch; flex-wrap: wrap; }
+  .badge {
+    display: inline-block; padding: .45em 1.1em; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--card);
+    color: var(--muted); font-size: clamp(12px, 1.2vw, 15px);
+  }
+
+  /* 导航 */
+  .dots { position: fixed; bottom: 3.4vh; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; z-index: 9; }
+  .dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--line); cursor: pointer; transition: all .3s; }
+  .dots i.on { background: var(--seal); width: 22px; border-radius: 5px; }
+  .progress { position: fixed; top: 0; left: 0; height: 3px; background: var(--seal); width: 0; transition: width .4s; z-index: 9; }
+  .pager { position: fixed; right: 2vw; bottom: 2.6vh; color: var(--muted); font-size: 13px; z-index: 9; letter-spacing: .1em; }
+  .hint { position: fixed; left: 2vw; bottom: 2.6vh; color: #55607a; font-size: 12px; z-index: 9; }
+
+  /* ============ 封面 ============ */
+  /* 标志换成新的折带（青→深蓝，自带渐变）：容器只负责居中，不再画红色底块 */
+  .cover-logo {
+    width: 232px; height: 142px; margin: 0 auto 3.4vh;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .cover-logo svg { width: 100%; height: 100%; display: block; }
+  .cover-en { color: var(--muted); letter-spacing: .5em; font-size: clamp(12px, 1.4vw, 16px); margin-top: 1.8vh; }
+  .cover-badges { margin-top: 4.2vh; display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+
+  /* ============ 痛点 ============ */
+  .pain .card { width: min(320px, 26vw); text-align: left; position: relative; }
+  .pain .num { font-size: 13px; color: var(--seal); font-weight: 800; letter-spacing: .2em; }
+  .pain h3 { font-size: clamp(17px, 1.9vw, 22px); margin: 1.2vh 0; }
+  .pain p { color: var(--muted); font-size: clamp(13px, 1.35vw, 16px); line-height: 1.85; }
+
+  /* ============ 对比 ============ */
+  .versus { display: flex; gap: 2vw; justify-content: center; align-items: stretch; flex-wrap: wrap; }
+  .versus .panel { width: min(430px, 40vw); text-align: left; }
+  .versus .tag { display: inline-block; font-size: 13px; font-weight: 700; padding: .4em 1em; border-radius: 8px; margin-bottom: 1.8vh; }
+  .versus .old .tag { background: rgba(143,154,176,.12); color: var(--muted); }
+  .versus .new .tag { background: var(--seal-soft); color: var(--seal); }
+  .step-line { display: flex; align-items: center; gap: 8px; margin: 1.4vh 0; color: var(--muted); font-size: clamp(13px, 1.4vw, 16px); }
+  .step-line i { width: 10px; height: 10px; border-radius: 50%; background: var(--line); flex: none; }
+  .versus .new .step-line i { background: var(--seal); }
+  .versus .new .step-line { color: var(--text); }
+
+  /* ============ 玩法四步 ============ */
+  .flow { display: flex; gap: 1vw; justify-content: center; align-items: stretch; flex-wrap: wrap; }
+  .flow .card { width: min(240px, 21vw); text-align: left; }
+  .flow .n { font-size: clamp(26px, 2.6vw, 34px); font-weight: 800; color: var(--seal); }
+  .flow h3 { font-size: clamp(15px, 1.7vw, 19px); margin: 1vh 0; }
+  .flow p { color: var(--muted); font-size: clamp(12px, 1.25vw, 15px); line-height: 1.8; }
+  .flow .arrow { align-self: center; color: var(--line); font-size: 24px; }
+
+  /* ============ 知识树 ============ */
+  .tree-wrap { position: relative; width: min(860px, 76vw); }
+  .tree-cap { margin-top: 2.6vh; }
+  .grow { opacity: 0; transform: scale(.4); transform-origin: center; transition: opacity .45s ease, transform .45s cubic-bezier(.34,1.56,.64,1); }
+  .slide.active .grow { opacity: 1; transform: scale(1); }
+  .slide.active .g1 { transition-delay: .5s; } .slide.active .g2 { transition-delay: .9s; }
+  .slide.active .g3 { transition-delay: 1.3s; } .slide.active .g4 { transition-delay: 1.7s; }
+  .slide.active .g5 { transition-delay: 2.1s; } .slide.active .g6 { transition-delay: 2.5s; }
+  .slide.active .g7 { transition-delay: 2.9s; }
+
+  /* ============ 节点宇宙 ============ */
+  .cosmos-mock {
+    position: relative; width: min(880px, 78vw); height: 46vh; min-height: 300px;
+    background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden;
+  }
+  .cosmos-mock::before {
+    content: ""; position: absolute; inset: 0;
+    background-image: radial-gradient(circle, rgba(233,231,223,.06) 1px, transparent 1.4px);
+    background-size: 26px 26px;
+  }
+  .fnode {
+    position: absolute; border-radius: 12px; border: 1px solid var(--line);
+    background: var(--card2); padding: 10px 16px; text-align: left;
+    font-size: clamp(11px, 1.15vw, 14px); line-height: 1.5;
+    animation: float 6s ease-in-out infinite;
+  }
+  .fnode b { display: block; font-size: clamp(12px, 1.25vw, 15px); }
+  .fnode span { color: var(--muted); font-size: clamp(10px, 1.05vw, 12px); }
+  .fnode .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+  @keyframes float { 0%,100% { translate: 0 0; } 50% { translate: 0 -8px; } }
+  .cosmos-cap { margin-top: 2.4vh; }
+
+  /* ============ 多导师 ============ */
+  .tabs-mock { width: min(760px, 70vw); text-align: left; }
+  .tabstrip { display: flex; gap: 8px; margin-bottom: 0; }
+  .tabstrip .t {
+    padding: 10px 20px; border-radius: 12px 12px 0 0; font-size: clamp(13px, 1.4vw, 16px);
+    background: var(--card2); color: var(--muted); border: 1px solid var(--line); border-bottom: none;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .tabstrip .t.on { background: var(--card); color: var(--text); border-color: var(--seal); }
+  .tabstrip .run { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); animation: blink 1.2s infinite; }
+  @keyframes blink { 50% { opacity: .25; } }
+  .tabbody { border: 1px solid var(--seal); border-radius: 0 14px 14px 14px; background: var(--card); padding: 2.6vh 2vw; }
+  .bubble { background: var(--card2); border: 1px solid var(--line); border-radius: 12px; padding: 1.6vh 1.2vw; margin: 1vh 0; color: var(--muted); font-size: clamp(12px, 1.3vw, 15px); line-height: 1.8; text-align: left; }
+  .bubble b { color: var(--text); }
+  .bubble .typing { color: var(--seal); }
+
+  /* ============ 闭环 ============ */
+  .loop { display: flex; gap: .8vw; justify-content: center; align-items: center; flex-wrap: wrap; }
+  .loop .card { width: min(170px, 15vw); padding: 2.2vh 1vw; font-size: clamp(12px, 1.3vw, 15px); font-weight: 600; }
+  .loop .ico { font-size: clamp(20px, 2.2vw, 28px); display: block; margin-bottom: 1vh; }
+  .loop .arr { color: var(--seal); font-size: 20px; font-weight: 800; }
+
+  /* ============ 功能墙 ============ */
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1vw; width: min(980px, 82vw); }
+  .grid .card { padding: 2vh 1.2vw; font-size: clamp(12px, 1.3vw, 15px); color: var(--muted); }
+  .grid .card b { display: block; color: var(--text); font-size: clamp(13px, 1.4vw, 16px); margin-bottom: .8vh; }
+
+  /* ============ CTA ============ */
+  .cta-card { display: flex; gap: 1.2vw; justify-content: center; flex-wrap: wrap; margin-top: 4vh; }
+  .cta-card .card { width: min(280px, 34vw); }
+  .cta-card h3 { font-size: clamp(16px, 1.8vw, 20px); margin-bottom: 1.2vh; }
+  .cta-card p { color: var(--muted); font-size: clamp(12px, 1.3vw, 15px); line-height: 1.8; }
+  .dl {
+    margin-top: 4vh; display: inline-block; padding: 1em 2.6em; border-radius: 12px;
+    background: var(--seal); color: #fff; font-weight: 800; font-size: clamp(15px, 1.8vw, 20px);
+    box-shadow: 0 10px 34px rgba(226,87,74,.4);
+  }
+</style>
+</head>
+<body>
+
+<div class="progress" id="bar"></div>
+
+<!-- 1 封面 -->
+<section class="slide">
+  <div class="cover-logo r" role="img" aria-label="归一 Unyra">
+    <svg viewBox="80 65 440 270" xmlns="http://www.w3.org/2000/svg" style="color:var(--seal)">
+      <defs>
+        <linearGradient id="cov-ribbon" x1="120" y1="90" x2="460" y2="305" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" style="stop-color:color-mix(in srgb, currentColor 66%, #fff)"/><stop offset="45%" style="stop-color:currentColor"/><stop offset="100%" style="stop-color:color-mix(in srgb, currentColor 74%, #000)"/>
+        </linearGradient>
+        <linearGradient id="cov-head" x1="148" y1="86" x2="148" y2="144" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" style="stop-color:color-mix(in srgb, currentColor 58%, #fff)"/><stop offset="100%" style="stop-color:color-mix(in srgb, currentColor 84%, #fff)"/>
+        </linearGradient>
+        <linearGradient id="cov-ycap" x1="456" y1="114" x2="456" y2="195" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" style="stop-color:currentColor"/><stop offset="100%" style="stop-color:color-mix(in srgb, currentColor 80%, #000)"/>
+        </linearGradient>
+        <linearGradient id="cov-fold" x1="230" y1="122" x2="326" y2="248" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#000000" stop-opacity="0.34"/><stop offset="50%" stop-color="#000000" stop-opacity="0.14"/><stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+        </linearGradient>
+      </defs>
+      <path d="M 456 188 L 456 122" fill="none" stroke="url(#cov-ycap)" stroke-width="36"/>
+      <path d="M 324 292 C 338 300, 356 304, 378 304 C 424 304, 456 276, 456 236 L 456 188 A 30 30 0 0 1 396 188 L 396 148 A 30 30 0 0 0 336 148 L 336 230 C 336 248, 324 254, 315 236 L 261 132 C 250 112, 226 116, 226 142 L 226 222 A 39 39 0 0 1 148 222 L 148 134" fill="none" stroke="url(#cov-ribbon)" stroke-width="36" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M 244 123 C 251 122, 257 125, 261 132 L 315 236 C 321 248, 329 250, 334 242" fill="none" stroke="url(#cov-fold)" stroke-width="36" stroke-linejoin="round"/>
+      <polygon points="148,88 115,144 181,144" fill="url(#cov-head)"/>
+    </svg>
+  </div>
+  <h1 class="r">归一 <span style="color:var(--seal)">Unyra</span></h1>
+  <div class="cover-en r">RECURSIVE LEARNING · AI AGENT</div>
+  <p class="sub r" style="margin-top:2.6vh; font-size:clamp(16px,2vw,24px)">让知识自己<b style="color:var(--text)">长出来</b>，而不是别人塞给你</p>
+  <div class="cover-badges r">
+    <span class="badge">🎯 AI 智能体辅助学习</span>
+    <span class="badge">💾 本地优先 · 数据在你手里</span>
+    <span class="badge">🪟 Windows</span>
+    <span class="badge">📖 开源</span>
+  </div>
+</section>
+
+<!-- 2 痛点 -->
+<section class="slide pain">
+  <div class="kicker r">WHY</div>
+  <h2 class="r">想学个东西，为啥总是开不了头？</h2>
+  <div class="row">
+    <div class="card r">
+      <div class="num">坑 01</div>
+      <h3>路线套娃</h3>
+      <p>搜来的学习路线默认你已会前置知识——可你不会，只好再去找前置知识的路线。找着找着，忘了自己最初要学啥。</p>
+    </div>
+    <div class="card r">
+      <div class="num">坑 02</div>
+      <h3>跳着看就卡壳</h3>
+      <p>路线里一大半是你已经会的，想跳过去吧，又觉得不连贯——毕竟你不是从头沿这条路边走过来的。</p>
+    </div>
+    <div class="card r">
+      <div class="num">坑 03</div>
+      <h3>标签页地狱</h3>
+      <p>遇到不懂的词就切出去搜，搜着搜着开了十几个标签页，注意力碎了一地，半小时过去了还没回到正文。</p>
+    </div>
+  </div>
+</section>
+
+<!-- 3 理念对比 -->
+<section class="slide">
+  <div class="kicker r">递归式学习</div>
+  <h2 class="r">别再找路线了，让知识自己长</h2>
+  <div class="versus">
+    <div class="panel card old r">
+      <span class="tag">别人的学习路线</span>
+      <div class="step-line"><i></i>第 1 章：一大半你已经会了</div>
+      <div class="step-line"><i></i>第 2 章：默认你会第 0 章，可你没学过</div>
+      <div class="step-line"><i></i>第 3 章：跳着看，不连贯，卡壳</div>
+      <div class="step-line"><i></i>……然后放弃了</div>
+    </div>
+    <div class="panel card new r">
+      <span class="tag">归一的方式</span>
+      <div class="step-line"><i></i>只定一个总目标：我要学会微积分</div>
+      <div class="step-line"><i></i>AI 把总目标扩展成一张大纲</div>
+      <div class="step-line"><i></i>不会的节点继续拆分，拆到你够得着</div>
+      <div class="step-line"><i></i>拆得不对？画布上随时人为介入</div>
+    </div>
+  </div>
+</section>
+
+<!-- 4 玩法四步 -->
+<section class="slide">
+  <div class="kicker r">HOW · 从一句话开始</div>
+  <h2 class="r">递归式学习，四步走</h2>
+  <div class="flow">
+    <div class="card r"><div class="n">1</div><h3>🎯 定一个总目标</h3><p>你要做的只有这一件事。比如：我想学会微积分。</p></div>
+    <div class="arrow r">→</div>
+    <div class="card r"><div class="n">2</div><h3>🌳 AI 扩展成大纲</h3><p>哪些是基础、哪些是进阶、先学什么后学什么，一次铺开。</p></div>
+    <div class="arrow r">→</div>
+    <div class="card r"><div class="n">3</div><h3>✂️ 不会的继续拆</h3><p>拆分粒度由 AI 决定，一层层拆到你能听懂；加、删、连线，随时人为介入。</p></div>
+    <div class="arrow r">→</div>
+    <div class="card r"><div class="n">4</div><h3>📖 逐个击破</h3><p>每个节点一份教学文档，可一键出卷验证掌握度。</p></div>
+  </div>
+</section>
+
+<!-- 5 知识树生长 -->
+<section class="slide">
+  <div class="kicker r">知识树</div>
+  <h2 class="r">你划过的每一个词，都是你卡过的地方</h2>
+  <div class="tree-wrap">
+    <svg viewBox="0 0 860 380" width="100%">
+      <g stroke="#26304a" stroke-width="2" fill="none">
+        <path class="grow g2" d="M430 330 C 430 280, 250 270, 250 230"/>
+        <path class="grow g2" d="M430 330 C 430 280, 610 270, 610 230"/>
+        <path class="grow g3" d="M250 230 C 250 190, 150 185, 150 150"/>
+        <path class="grow g3" d="M250 230 C 250 190, 350 185, 350 150"/>
+        <path class="grow g4" d="M610 230 C 610 190, 540 185, 540 150"/>
+        <path class="grow g4" d="M610 230 C 610 190, 700 185, 700 150"/>
+        <path class="grow g5" d="M350 150 C 350 115, 290 110, 290 80"/>
+      </g>
+      <g font-size="13" text-anchor="middle" font-weight="600">
+        <g class="grow g1"><rect x="345" y="330" rx="10" width="170" height="36" fill="#e2574a"/><text x="430" y="353" fill="#fff">微积分 · 总目标</text></g>
+        <g class="grow g2"><rect x="185" y="230" rx="10" width="130" height="34" fill="#141926" stroke="#5b9dd9"/><text x="250" y="252" fill="#5b9dd9">函数</text></g>
+        <g class="grow g2"><rect x="545" y="230" rx="10" width="130" height="34" fill="#141926" stroke="#d9a95b"/><text x="610" y="252" fill="#d9a95b">趋近</text></g>
+        <g class="grow g3"><rect x="85" y="150" rx="10" width="130" height="34" fill="#141926" stroke="#56b8ae"/><text x="150" y="172" fill="#56b8ae">定义域</text></g>
+        <g class="grow g3"><rect x="285" y="150" rx="10" width="130" height="34" fill="#141926" stroke="#a07fd9"/><text x="350" y="172" fill="#a07fd9">映射</text></g>
+        <g class="grow g4"><rect x="475" y="150" rx="10" width="130" height="34" fill="#141926" stroke="#5bb98c"/><text x="540" y="172" fill="#5bb98c">无穷小</text></g>
+        <g class="grow g4"><rect x="635" y="150" rx="10" width="130" height="34" fill="#141926" stroke="#5b9dd9"/><text x="700" y="172" fill="#5b9dd9">邻域</text></g>
+        <g class="grow g5"><rect x="225" y="66" rx="10" width="130" height="34" fill="#141926" stroke="#d9a95b"/><text x="290" y="88" fill="#d9a95b">集合</text></g>
+      </g>
+    </svg>
+  </div>
+  <p class="sub tree-cap r">目标 → 扩展 → 拆分 → 再拆分，直到<span class="em">每一个节点都是你此刻能够着的高度</span></p>
+</section>
+
+<!-- 6 节点宇宙 -->
+<section class="slide">
+  <div class="kicker r">节点宇宙</div>
+  <h2 class="r">你的学习过程，摊开在一张画布上</h2>
+  <div class="cosmos-mock r">
+    <svg style="position:absolute;inset:0" width="100%" height="100%">
+      <g stroke="#26304a" stroke-width="1.6" fill="none">
+        <path d="M170 90 C 220 120, 260 150, 300 185"/>
+        <path d="M300 195 C 360 215, 430 225, 500 230"/>
+        <path d="M560 120 C 540 160, 525 190, 515 215"/>
+        <path d="M120 230 C 200 245, 260 250, 320 255"/>
+        <path d="M560 280 C 520 268, 490 260, 470 255"/>
+      </g>
+    </svg>
+    <div class="fnode" style="left:6%; top:14%; animation-delay:0s"><b><span class="dot" style="background:var(--purple)"></span>极限 · 目标卡</b><span>根文档 + 大纲 + 导师</span></div>
+    <div class="fnode" style="left:30%; top:38%; animation-delay:.8s"><b><span class="dot" style="background:var(--blue)"></span>函数 · 文档卡</b><span>教学文档 · 掌握度 72%</span></div>
+    <div class="fnode" style="left:56%; top:44%; animation-delay:1.6s"><b><span class="dot" style="background:var(--amber)"></span>试卷卡</b><span>3 次作答 · 错题 2</span></div>
+    <div class="fnode" style="left:8%; top:56%; animation-delay:2.4s"><b><span class="dot" style="background:var(--teal)"></span>集合 · 大纲卡</b><span>思维导图 · 6 个目标项</span></div>
+    <div class="fnode" style="left:60%; top:66%; animation-delay:3.2s"><b><span class="dot" style="background:var(--ok)"></span>视频卡</b><span>选集总结 · 4 段</span></div>
+    <div class="fnode" style="left:78%; top:16%; animation-delay:4s"><b><span class="dot" style="background:var(--seal)"></span>工具箱</b><span>拖到空白处直接建节点</span></div>
+  </div>
+  <p class="sub cosmos-cap r">AI 扩展打底，<span class="em">人为介入随时可调</span>——加、删、连线，树跟着你的判断走</p>
+</section>
+
+<!-- 7 多导师并行 -->
+<section class="slide">
+  <div class="kicker r">超级导师</div>
+  <h2 class="r">导师是页签制的，能同时开好几位</h2>
+  <div class="tabs-mock r">
+    <div class="tabstrip">
+      <div class="t on"><span class="run"></span>微积分 · 导师 A</div>
+      <div class="t"><span class="run"></span>英语笔记 · 导师 B</div>
+      <div class="t">💬 自由聊天</div>
+    </div>
+    <div class="tabbody">
+      <div class="bubble"><b>导师 A：</b>接上文，你卡的「极限」其实是「趋近」这个动作的数学描述。先看这个例子……<span class="typing">▌</span></div>
+      <div class="bubble"><b>你：</b>还是没懂，用买菜打个比方？</div>
+      <div class="bubble"><b>导师 A：</b>行。你站在水果摊前，想知道「离 10 块钱越来越近」这个过程……<span class="typing">▌</span></div>
+    </div>
+  </div>
+  <p class="sub r" style="margin-top:2.6vh">后台真跑任务，不是挂个聊天框：一边讲极限，一边帮你整理英语笔记，<span class="em">互不干扰</span></p>
+</section>
+
+<!-- 8 试卷闭环 -->
+<section class="slide">
+  <div class="kicker r">学了就算会？</div>
+  <h2 class="r">一键出卷，考完就讲</h2>
+  <div class="loop">
+    <div class="card r"><span class="ico">📝</span>导师出卷</div>
+    <div class="arr r">→</div>
+    <div class="card r"><span class="ico">🖥️</span>全屏考试</div>
+    <div class="arr r">→</div>
+    <div class="card r"><span class="ico">👁️</span>切屏全记录</div>
+    <div class="arr r">→</div>
+    <div class="card r"><span class="ico">✅</span>当场判分</div>
+    <div class="arr r">→</div>
+    <div class="card r"><span class="ico">🧠</span>错题逐题讲解</div>
+  </div>
+  <p class="sub r" style="margin-top:4vh">讲完自动更新每个知识点的<span class="em">掌握度</span> —— 学没学会，不用猜，数据摆在那儿</p>
+</section>
+
+<!-- 9 功能墙 -->
+<section class="slide">
+  <div class="kicker r">全家桶</div>
+  <h2 class="r">围绕「学会」这件事，能加的都加了</h2>
+  <div class="grid">
+    <div class="card r"><b>🎬 视频学习页签</b>拖进来就是课，导师按段做总结、生成分段点</div>
+    <div class="card r"><b>🌐 内置浏览器</b>查资料不切软件，导师直接帮你读网页</div>
+    <div class="card r"><b>📝 随笔 + 整理</b>随手记，导师定期归档进你的知识树</div>
+    <div class="card r"><b>🎯 专注模式</b>分心警告闪现置顶，学习状态自己看着办</div>
+    <div class="card r"><b>📅 日程打卡</b>到点提醒，学了没学了一目了然</div>
+    <div class="card r"><b>🗂️ 工作区文件</b>项目目录挂进目标，笔记代码都在树旁边</div>
+    <div class="card r"><b>📖 纯净阅读</b>一键收起所有边框，只留正文</div>
+    <div class="card r"><b>🧩 记忆系统</b>导师跨目标记着你的薄弱点，越用越懂你</div>
+  </div>
+</section>
+
+<!-- 10 CTA -->
+<section class="slide">
+  <div class="kicker r">最后说两句实在的</div>
+  <h2 class="r">一个人写的，但认真写的</h2>
+  <div class="cta-card">
+    <div class="card r"><h3>💾 本地优先</h3><p>学习数据全在你自己电脑上。不上传、不联网也能用——学习工具，天经地义。</p></div>
+    <div class="card r"><h3>🧑‍💻 个人独立开发</h3><p>从第一行代码到现在，都是一个人写的。功能不贪多，每个都是学东西时真想要的。</p></div>
+    <div class="card r"><h3>📖 开源</h3><p>代码在 GitHub，欢迎来挑刺，也欢迎一起把它变好。</p></div>
+  </div>
+  <div class="r"><span class="dl">🪟 Windows · 简介里拿下载地址</span></div>
+  <p class="sub r" style="margin-top:3vh">受够了千篇一律的学习路线？<span class="em">下一个，划一个词试试。</span></p>
+</section>
+
+<div class="dots" id="dots"></div>
+<div class="pager" id="pager"></div>
+<div class="hint">← → / 空格 / 滚轮 / 点击 翻页</div>
+
+<script>
+  const slides = [...document.querySelectorAll('.slide')];
+  const dotsBox = document.getElementById('dots');
+  const bar = document.getElementById('bar');
+  const pager = document.getElementById('pager');
+  let idx = 0;
+
+  slides.forEach((_, i) => {
+    const d = document.createElement('i');
+    d.onclick = () => go(i);
+    dotsBox.appendChild(d);
+  });
+  const dots = [...dotsBox.children];
+
+  function go(i) {
+    idx = Math.max(0, Math.min(slides.length - 1, i));
+    slides.forEach((s, k) => s.classList.toggle('active', k === idx));
+    dots.forEach((d, k) => d.classList.toggle('on', k === idx));
+    bar.style.width = ((idx + 1) / slides.length * 100) + '%';
+    pager.textContent = (idx + 1) + ' / ' + slides.length;
+  }
+  const next = () => go(idx + 1), prev = () => go(idx - 1);
+
+  addEventListener('keydown', e => {
+    if (['ArrowRight','ArrowDown',' ','PageDown','Enter'].includes(e.key)) { e.preventDefault(); next(); }
+    if (['ArrowLeft','ArrowUp','PageUp'].includes(e.key)) { e.preventDefault(); prev(); }
+    if (e.key === 'Home') go(0);
+    if (e.key === 'End') go(slides.length - 1);
+  });
+  addEventListener('wheel', (() => { let t = 0; return e => { const now = Date.now(); if (now - t < 650) return; t = now; e.deltaY > 0 ? next() : prev(); }; })(), { passive: true });
+  addEventListener('click', e => { if (e.target.closest('a')) return; e.clientX > innerWidth * 0.22 ? next() : prev(); });
+
+  go(0);
+</script>
+</body>
+</html>

@@ -29,6 +29,7 @@ import { currentRoot } from './storage'
 import { scaffoldPluginFiles, UNYRA_DTS } from '../shared/pluginScaffold'
 import { pluginWebPartition } from '../shared/pluginWebview'
 import { readUxt, type UxtPackage } from './uxt'
+import { parseManifest } from '../shared/pluginManifest'
 
 import type {
   PluginCreateResult,
@@ -40,7 +41,6 @@ import type {
   PluginInstallResult,
   PluginListResult,
   PluginManifest,
-  PluginPermission,
   PluginScript,
   PluginScriptRunResult,
   PluginSourceFile,
@@ -76,8 +76,7 @@ const COVER_RE = /^cover\.(png|jpg|jpeg|webp|svg)$/i
 const SOURCE_RE = /\.(js|jsx|ts|tsx|mjs|cjs|json)$/i
 const SKIP_FILES = new Set(['manifest.json', 'data.jsonl', 'kv.json', 'enabled.json', 'package.json', 'tsconfig.json', 'README.md'])
 
-/** 允许写入 manifest 的权限；未知项直接丢弃，避免拼错就“生效”。 */
-const PERMISSIONS = new Set(['network', 'notifications', 'openExternal', 'files', 'clipboard', 'docs'])
+/** 允许写入 manifest 的权限；真实白名单在 shared/pluginManifest.ts（与 shared 同一张表）。 */
 
 type Result = { ok: true } | { ok: false; error: string }
 
@@ -141,27 +140,6 @@ async function writeEnabled(list: string[]): Promise<Result> {
 }
 
 /* ---------- 目录扫描 ---------- */
-
-function stringField(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() ? value.trim() : undefined
-}
-
-function parseManifest(raw: unknown): PluginManifest {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
-  const o = raw as Record<string, unknown>
-  const permissions = Array.isArray(o.permissions)
-    ? ([...new Set(o.permissions.filter((p): p is string => typeof p === 'string' && PERMISSIONS.has(p)))] as PluginPermission[])
-    : undefined
-  return {
-    ...(stringField(o.name) ? { name: stringField(o.name)! } : {}),
-    ...(stringField(o.version) ? { version: stringField(o.version)! } : {}),
-    ...(stringField(o.description) ? { description: stringField(o.description)! } : {}),
-    ...(stringField(o.author) ? { author: stringField(o.author)! } : {}),
-    ...(stringField(o.main) ? { main: stringField(o.main)! } : {}),
-    ...(stringField(o.apiVersion) ? { apiVersion: stringField(o.apiVersion)! } : {}),
-    ...(permissions ? { permissions } : {}),
-  }
-}
 
 async function readManifest(dir: string): Promise<PluginManifest> {
   try {

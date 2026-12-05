@@ -151,8 +151,8 @@ export function registerIpc(): void {
   })
 
   /**
-   * 运行时图标换色（lib/appIcon）：主进程出 SVG 原文、收染色结果，
-   * 染色画在渲染层画布上（主进程没有 DOM，nativeImage 也解不了 SVG）。
+   * 运行时画图标（lib/appIcon）：主进程出 SVG 原文、收渲染层画好的 PNG，
+   * 绘制发生在渲染层画布上（主进程没有 DOM，nativeImage 也解不了 SVG）。
    */
   ipcMain.handle('app:logoSource', () => {
     try {

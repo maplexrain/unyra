@@ -63,8 +63,24 @@ export type TabRef =
    * 标识符（webview 走 `persist:agent-{agentId}`，见 shared/agentWebScope）。两者用同一个
    * 页签组件与同一个 WebTabLayer，区别只在所有权：用户页签归用户，agent 页签归那只 agent
    * （用户仍可看、可点、可关），browser.* 只认自己作用域里的那一批。
+   *
+   * `fileNodeId` 与 `cacheNodeId` 都是「这枚页签背后有哪张文件卡」，区别在**身份**：
+   * - `fileNodeId`：这枚页签**就是**节点的那一页（从画布点开节点时开出来的，tabKey 认它，
+   *   同一张卡永远只有一枚页签）——纯净阅读、黑白名单也由节点数据说了算；
+   * - `cacheNodeId`：一枚普通网页页签**顺带**把正文快照写进某张节点（右键「生成节点」之后）。
+   *   它不进 tabKey：页签还是原来那枚（不换身份、不丢 webMeta、不重挂 webview），
+   *   只是加载成功后顺手刷新节点上的缓存、加载失败时用节点上的缓存兜底。
    */
-  | { kind: 'web'; url: string; key: string; fileNodeId?: string; goalId?: string; owner?: 'user' | 'agent'; agentId?: string }
+  | {
+      kind: 'web'
+      url: string
+      key: string
+      fileNodeId?: string
+      cacheNodeId?: string
+      goalId?: string
+      owner?: 'user' | 'agent'
+      agentId?: string
+    }
   /**
    * 视频页签（见 components/video/VideoStudyTab）。两种形态：
    * - 带 nodeId：**绑定**到一个视频节点（节点 UUID），页里没有输入组件，打开即自动解析；

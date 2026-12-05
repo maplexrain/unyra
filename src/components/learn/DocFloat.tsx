@@ -15,6 +15,8 @@ import MemoryModeTip from './MemoryModeTip'
 import type { NodeRelations, RelationItem } from './docRelations/computeRelations'
 import { NOTE_FORMAT_META, type NoteFormat } from '../../learn/noteFormat'
 import NoteFormatTip from './NoteFormatTip'
+import { AnnotStatsButton } from './AnnotStatsTip'
+import { useAnnotHost } from './annotStatsHost'
 
 /**
  * 文档区左侧的悬浮工具条（垂直排列）——一格一套。
@@ -114,6 +116,8 @@ export default function DocFloat({
     })
   }, [memoryKey])
   const [splitPreviewOpen, setSplitPreviewOpen] = useState(false)
+  /** 这一份文档的标注（NodeNote 注册，见 annotStatsHost）：undefined＝没有学习节点，不画入口 */
+  const annotHost = useAnnotHost()
 
   // 点名广播只认眼前这份文档的键：键随页签换，订阅跟着换（换键那一帧旧订阅已退，不会串）
   useEffect(() => {
@@ -272,6 +276,21 @@ export default function DocFloat({
               <Pencil size={15} className="transition-colors" />
             )}
           </button>
+        )}
+
+        {/*
+          注解统计：这一份文档身上所有标注（标记 / 注解 / 了解）的入口。
+          悬停弹 tip 列出全部（见 AnnotStatsTip），按钮上不带数字。
+          标注与「定位 / 删除」都只有 NodeNote 拿得到，经 annotStatsHost 注册过来；
+          没有学习节点（本地文件）就没有标注可言，不出这枚。
+        */}
+        {annotHost && (
+          <AnnotStatsButton
+            variant="doc"
+            annotations={annotHost.annotations}
+            onLocate={annotHost.onLocate}
+            onDelete={annotHost.onDelete}
+          />
         )}
 
         {/*

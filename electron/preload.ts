@@ -18,6 +18,7 @@
  */
 
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import { createWebExtraBridge } from './preloadWebExtra'
 
 import type {
   AttachReadResult, BaseFileEditOpts, BaseFileEditResult, BaseFileEntry, BaseFileListResult, BaseFileOpResult, BaseFileReadResult,
@@ -48,6 +49,7 @@ import type {
   DevConsoleOpenResult, DevLogEntry, DesignPreviewStatus,
   McpCallRequest, McpCallResult,
 } from '../shared/ipc'
+import type { GuestKeyPayload } from '../shared/keyForward'
 
 // 这些契约形状统一在 shared/ipc.ts（渲染层与主进程共用一份，见该文件顶部）：
 // 两边原先各写一遍、逐字重复，漏改一侧不会编译报错，只会在运行时炸。
@@ -123,6 +125,8 @@ const processApi = {
 const mcpApi = {
   call: (req: McpCallRequest): Promise<McpCallResult> => ipcRenderer.invoke('base:mcp:call', req),
 }
+
+const webExtra = createWebExtraBridge(ipcRenderer)
 
 const api = {
   /** 是否运行在 Electron 壳里。渲染层的 http 层据此选择直连还是走主进程 */
@@ -490,9 +494,9 @@ const api = {
      */
     capture: (rect?: { x: number; y: number; width: number; height: number }): Promise<CaptureResult> =>
       ipcRenderer.invoke('window:capture', rect),
-    /** logo.svg 原文（运行时给任务栏 / 托盘图标染色用，见 lib/appIcon） */
+    /** logo.svg 原文（运行时画成壳上图标用，见 lib/appIcon） */
     logoSource: (): Promise<string> => ipcRenderer.invoke('app:logoSource'),
-    /** 把染色后的 PNG 设为窗口（任务栏）与托盘图标 */
+    /** 把渲染层画好的 PNG 设为窗口（任务栏）与托盘图标 */
     setAppIcon: (dataUrl: string): Promise<boolean> => ipcRenderer.invoke('app:setAppIcon', dataUrl),
     /** 一条系统级通知（Windows toast）：点击把主窗口叫到前台。守卫的警告与熔断用它 */
     notify: (payload: { title: string; body?: string }): Promise<{ ok: boolean; error?: string }> =>
@@ -693,13 +697,16 @@ const api = {
 
   /**
    * 网页页签 / 智能体浏览器（见 src/components/learn/workspace 与 electron/app/webSession）。
-   * 两条都是主进程推、渲染层收：
-   * - onOpenTab —— 网页的弹窗 / target=_blank 要开的新页签（wcId 用来判断是不是智能体
-   *   guest；是的话回流成后台会话，否则才开用户页签）；
-   * - onShortcut —— 焦点在网页里时按下的应用快捷键（Ctrl+Q/W/L），转发回来当 DOM 键用。
-   * - onGuestInput —— guest 里的鼠标指针事件（electron/guestPreload 上报），
-   *   渲染层据此在 <webview> 元素上合成可冒泡的 PointerEvent。
-   * 都返回取消订阅函数。
+   * 主进程推、渲染层收，都返回取消订阅函数：
+   * - onOpenTab 弹窗 / target=_blank 要开的新页签（wcId 用来判断是不是智能体 guest）；
+   * - onGuestKey 焦点在网页里时按下的应用快捷键（整条组合，见 shared/keyForward），
+   *   渲染层据此**直接按组合调快捷键模块**（不做事件合成：合成事件要赌冒泡路径，
+   *   而这功能就是死在「什么都没发生、也没有报错」上的）；
+   * - setForwardKeys 反向的那一步：宿主把「当前登记着的绑定」推给主进程，
+   *   主进程才知道哪些组合该拦下来转发（改键后要重推）；
+   * - onGuestInput guest 里的鼠标指针事件（electron/guestPreload 上报），
+   *   渲染层据此在 <webview> 元素上合成可冒泡的 PointerEvent；
+   * - onPageMakeNode 页面右键菜单里点了「生成节点」：这张页面要落成拓扑图上的卡。
    */
   browser: {
     onOpenTab: (cb: (url: string, wcId?: number) => void): (() => void) => {
@@ -707,10 +714,23 @@ const api = {
       ipcRenderer.on('web:openTab', listener)
       return () => ipcRenderer.removeListener('web:openTab', listener)
     },
-    onShortcut: (cb: (key: string) => void): (() => void) => {
-      const listener = (_e: unknown, key: string): void => cb(key)
-      ipcRenderer.on('web:shortcut', listener)
-      return () => ipcRenderer.removeListener('web:shortcut', listener)
+    setForwardKeys: (combos: string[]): void => {
+      ipcRenderer.send('web:forward-keys', combos)
+    },
+    onGuestKey: (cb: (p: GuestKeyPayload) => void): (() => void) => {
+      const listener = (_e: unknown, p: GuestKeyPayload): void => cb(p)
+      ipcRenderer.on('web:guest-key', listener)
+      return () => ipcRenderer.removeListener('web:guest-key', listener)
+    },
+    onGuestDoubleMod: (cb: (kind: 'Shift' | 'Control') => void): (() => void) => {
+      const listener = (_e: unknown, kind: 'Shift' | 'Control'): void => cb(kind)
+      ipcRenderer.on('web:guest-double-mod', listener)
+      return () => ipcRenderer.removeListener('web:guest-double-mod', listener)
+    },
+    onGuestResetKeys: (cb: () => void): (() => void) => {
+      const listener = (): void => cb()
+      ipcRenderer.on('web:guest-reset-keys', listener)
+      return () => ipcRenderer.removeListener('web:guest-reset-keys', listener)
     },
     onGuestInput: (
       cb: (p: { wcId: number; type: string; button: number; buttons: number; x: number; y: number }) => void,
@@ -724,6 +744,12 @@ const api = {
       ipcRenderer.on('web:translate', listener)
       return () => ipcRenderer.removeListener('web:translate', listener)
     },
+    onPageMakeNode: (cb: (wcId: number) => void): (() => void) => {
+      const listener = (_e: unknown, wcId: number): void => cb(wcId)
+      ipcRenderer.on('web:page-make-node', listener)
+      return () => ipcRenderer.removeListener('web:page-make-node', listener)
+    },
+    ...webExtra.browserHooks,
     fastTranslate: (text: string, targetLang?: string): Promise<WebFastTranslateResult> =>
       ipcRenderer.invoke('web:fastTranslate', { text, targetLang }),
     /** 页面快照：Accessibility 树 → 带 ref 的可交互元素清单（browser.* 的「看」通道） */

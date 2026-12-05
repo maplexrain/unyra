@@ -49,6 +49,8 @@ export interface CardView {
    */
   project?: { path: string; pathKind: ProjectPathKind; resolved: string | null }
   file?: { fileKind: FileNodeKind; url: string }
+  /** 网页卡：logo、页面截图，以及地址（空串 = 待绑定，卡面出地址输入框；不显示 url 本身） */
+  web?: { url: string; icon?: string; shot?: string }
   video?: { videoId: string | null; input: string; confirmed: boolean }
   x: number
   y: number
