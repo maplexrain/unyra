@@ -1,5 +1,5 @@
 /**
- * 注册表契约：9 种类型都能建、各自的专属校验都还在。
+ * 注册表契约：10 种类型都能建、各自的专属校验都还在。
  */
 
 import { describe, expect, it } from 'vitest'
@@ -20,12 +20,13 @@ const valid: Record<string, unknown> = {
   video: { input: 'https://example.com/v' },
   project: { path: 'src/chapter1' },
   file: { fileKind: 'web', url: 'https://example.com/doc' },
+  web: { url: 'https://example.com/article' },
   classroom: { course: SPEECH },
 }
 
 describe('V4 注册表', () => {
-  it('9 种类型齐全，label 都有', () => {
-    expect(ALL_NODE_KINDS).toHaveLength(9)
+  it('10 种类型齐全，label 都有', () => {
+    expect(ALL_NODE_KINDS).toHaveLength(10)
     expect(ALL_NODE_KINDS).not.toContain('entry')
     for (const kind of ALL_NODE_KINDS) expect(kindLabel(kind)).toBeTruthy()
   })
@@ -80,9 +81,24 @@ describe('V4 注册表', () => {
 
   it('note / superdoc / exam：上游最多一个', () => {
     for (const kind of ['note', 'superdoc', 'exam'] as const) expect(getKindSpec(kind).maxParents).toBe(1)
-    expect(getKindSpec('note').allowedChildren).toEqual(['file'])
-    expect(getKindSpec('superdoc').allowedChildren).toEqual(['note', 'file'])
+    expect(getKindSpec('note').allowedChildren).toEqual(['file', 'web'])
+    expect(getKindSpec('superdoc').allowedChildren).toEqual(['note', 'file', 'web'])
     expect(getKindSpec('project').allowedChildren).toEqual([])
+  })
+
+  it('web：可以空白建卡（待绑定），给了地址就得是 http(s)，绑定后不可改', () => {
+    // 空白卡 = 从顶部节点列表拖出来、还没写地址（卡面上有一条输入框）
+    expect(createNode(sliceWithGoal(), { kind: 'web', title: 'x', goalId: 'g1', data: {} }).ok).toBe(true)
+    expect(createNode(sliceWithGoal(), { kind: 'web', title: 'x', goalId: 'g1', data: { url: 'ftp://a' } }).ok).toBe(false)
+    const ok = add(sliceWithGoal(), 'web', '这一页', { url: 'https://a.com/p' })
+    expect(updateNode(ok.state, ok.id, { data: { url: 'https://a.com/q' } }).ok).toBe(false)
+    // 页面自己长出来的字段照常可写
+    expect(updateNode(ok.state, ok.id, { data: { shot: 'data:image/jpeg;base64,A', shotAt: 1 } }).ok).toBe(true)
+    // 卡面呈现不带 url（url 只用于判断「待绑定」）
+    const node = ok.state.nodes[ok.id] as NodeRecord<'web'>
+    const presented = getKindSpec('web').canvas.present(node, {} as never)
+    expect(presented.subtitle).toBe('')
+    expect(presented.subtitle).not.toContain('a.com')
   })
 
   it('superdoc：空 html 与超上限都拒绝', () => {

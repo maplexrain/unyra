@@ -21,8 +21,22 @@
  * 插件可以声明的权限。它目前是**产品边界**而不是硬沙箱：插件仍与应用同渲染
  * 上下文（见 docs/plugins.md「权限」），但新 API 会按声明放行，未声明的调用
  * 当场抛错，至少让「插件偷偷用了什么」在 manifest 里可见。
+ *
+ * 这里是唯一真源：主进程的 manifest 白名单也用它，避免两边各写一份、新权限
+ * 声明了却被主进程当未知项丢掉。
  */
-export type PluginPermission = 'network' | 'notifications' | 'openExternal' | 'files' | 'clipboard' | 'docs'
+export const PLUGIN_PERMISSIONS = [
+  'network',
+  'notifications',
+  'openExternal',
+  'files',
+  'clipboard',
+  'docs',
+  'page',
+  'speech',
+] as const
+
+export type PluginPermission = (typeof PLUGIN_PERMISSIONS)[number]
 
 export interface PluginManifest {
   /** 给人看的名字；缺省用目录名（uuid） */

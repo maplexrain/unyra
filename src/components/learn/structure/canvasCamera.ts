@@ -11,6 +11,7 @@ import type { HeightOf } from '../../../learn/structure'
 import { boundsOf, cardWidthOf, centerPan, clampZoom, fitZoom } from '../../../learn/structure'
 import { outlineUuid } from '../../../learn/outlineId'
 import { FOCUS_VERTICAL, FOCUS_ZOOM } from './canvasTypes'
+import { clientToLocal } from './canvasCoords'
 import type { CardView } from './structureView'
 
 /** 镜头 hook 需要的宿主能力与共享状态 */
@@ -229,9 +230,16 @@ export function useCanvasCamera({
   const lastFocusNonce = useRef<number | null>(null)
   useEffect(() => {
     if (!focusTarget || focusTarget.nonce === lastFocusNonce.current) return
+    /*
+     * 画布还没量到尺寸（浮层刚挂上 / 刚切成可见，view 还是 0×0）就先不记账：
+     * 这时候算出来的镜头是错的原点，而且**一旦记了 nonce 就再也不会重算**——
+     * 「生成节点」当场弹出浮层时那一帧正是这个状态。view 一变本 effect 会再跑，
+     * 那时才真的把镜头挪过去（结果同为一次跳转，只是晚一帧）。
+     */
+    if (!view.width) return
     lastFocusNonce.current = focusTarget.nonce
     const target = cards.find((c) => c.uuid === outlineUuid(focusTarget.nodeId)) ?? cards.find((c) => c.uuid === focusTarget.nodeId)
-    if (target && view.width) {
+    if (target) {
       const zoom = Math.max(cameraRef.current.zoom, 1)
       animateCamera({ ...centerPan({ x: target.x, y: target.y, width: cardWidthOf(target.kind), height: height(target) }, view, zoom), zoom })
       setSelectedId(target.uuid)
@@ -285,12 +293,11 @@ export function useCanvasCamera({
   const toWorld = useCallback((clientX: number, clientY: number) => {
     const el = containerRef.current
     const cam = cameraRef.current
-    const rect = el?.getBoundingClientRect()
-    const left = rect?.left ?? 0
-    const top = rect?.top ?? 0
+    // 先还原「视口 → 容器内部」（含祖先缩放），再减相机
+    const p = el ? clientToLocal(el, clientX, clientY) : { x: clientX, y: clientY }
     return {
-      x: (clientX - left - cam.x) / cam.zoom,
-      y: (clientY - top - cam.y) / cam.zoom,
+      x: (p.x - cam.x) / cam.zoom,
+      y: (p.y - cam.y) / cam.zoom,
     }
   }, [containerRef])
 

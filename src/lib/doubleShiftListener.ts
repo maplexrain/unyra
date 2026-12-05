@@ -4,12 +4,21 @@
  */
 
 import { openGlobalCommandBar } from './commandBarFocus'
+import { subscribeDoubleMod } from './doubleMod'
 
 let lastShiftTime = 0
 let hadInterveningKey = false
 
 export function initDoubleShiftListener(): () => void {
   if (typeof window === 'undefined') return () => {}
+
+  /*
+   * 网页页签里按下的那两下 Shift 走这条：guest preload 在页面里数好之后报上来
+   * （见 src/lib/doubleMod 与 electron/guestPreload）。宿主自己的键盘仍然走下面的监听。
+   */
+  const offGuest = subscribeDoubleMod('Shift', () => {
+    openGlobalCommandBar({ mode: ':', prefill: 'open ' })
+  })
 
   const handleKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Shift') {
@@ -41,5 +50,6 @@ export function initDoubleShiftListener(): () => void {
   window.addEventListener('keydown', handleKeyDown, true)
   return () => {
     window.removeEventListener('keydown', handleKeyDown, true)
+    offGuest()
   }
 }

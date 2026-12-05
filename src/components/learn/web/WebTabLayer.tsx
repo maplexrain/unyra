@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect } from 'react'
+import { useMemo, useState, useEffect, useRef } from 'react'
 import type { WebviewTag } from 'electron'
 import { Loader2 } from 'lucide-react'
 import type { LearnTab, TabRef, WebTabMeta } from '../../../learn/types'
@@ -8,8 +8,10 @@ import { buildInspectElementPickerScript } from '../../../learn/web/guestInspect
 import { t } from '../../../i18n'
 import { webviewOf } from '../../../learn/web/webviewRegistry'
 import WebToolbar from './WebAddressBar'
-import WebPage from './WebPage'
+import WebPage, { type BoundWebNode, type WebNodeAutoPatch } from './WebPage'
 import { useGuestInputBridge } from './useGuestInputBridge'
+import { newSwipeTrack, swipeSteps } from './guestSwipe'
+import { stepTab } from '../../../learn/tabs'
 import { useWebTranslate } from './useWebTranslate'
 
 /** web 页签：ref 一定是 web 分支（调用方按 kind 过滤过） */
@@ -49,11 +51,19 @@ interface Props {
   /** 星标点击：收藏 / 取消收藏当前地址；extra 是这一页的活标题与站点图标（一并记进收藏） */
   onToggleFavoriteUrl?: (url: string, extra?: { title?: string; icon?: string }) => void
   fileNodes?: NodeRecord<'file'>[]
-  onUpdateFileNode?: (
-    nodeId: string,
-    patch: { domFilter?: string; whitelist?: string[]; blacklist?: string[]; pureMode?: boolean; cachedContent?: string; cachedAt?: number },
-  ) => void
+  /** 网页卡（`kind:'web'`）：和文件卡一样能挂在这枚页签背后，字段也同一套自足口径 */
+  webNodes?: NodeRecord<'web'>[]
+  /**
+   * 把页面自己长出来的东西写回节点（标题 / logo / 截图 / 正文快照 / 纯净阅读配置）。
+   * 本地文件卡与网页卡都走这一个口子，各自的写入口按 kind 分流（见 GroupBody）。
+   */
+  onAutoCache?: (node: BoundWebNode, patch: WebNodeAutoPatch) => void
   pendingJumpsRef?: { current: Map<string, string> }
+  /**
+   * 点亮某一枚网页页签：网页内容里的「按住右键横向拖」用它换页签（判定见 ./guestSwipe）。
+   * 不给就只是不响应这个手势——鼠标事件本身照样会冒泡到宿主。
+   */
+  onActivateTab?: (tabId: string) => void
 }
 
 export default function WebTabLayer({
@@ -66,8 +76,10 @@ export default function WebTabLayer({
   favoriteOf,
   onToggleFavoriteUrl,
   fileNodes,
-  onUpdateFileNode,
+  webNodes,
+  onAutoCache,
   pendingJumpsRef,
+  onActivateTab,
 }: Props) {
   // 冷页签虚拟化：至多保活 4 个最近激活的**用户**网页；agent 浏览器页签例外——
   // 它们由 browser.* 在后台读写，切走 / 副栏收起时也必须保持挂载，否则 guest 拿不到
@@ -84,7 +96,18 @@ export default function WebTabLayer({
   }, [activeId, tabs])
 
   const active = tabs.find((x) => x.id === activeId) ?? null
+  /**
+   * 页签 → 背后那张文件卡：`fileNodeId` 是「这枚页签就是节点的那一页」，
+   * `cacheNodeId` 是「顺带把正文快照写进这张卡」（右键「生成节点」之后，见 learn/types 的 web 分支）。
+   * 工具条的纯净阅读只认前者（见 WebPage 里的 pureNode），这里的 activeFileNode 保持原意。
+   */
   const activeFileNode = active?.ref.fileNodeId && fileNodes ? fileNodes.find((f) => f.id === active.ref.fileNodeId) : undefined
+  /** 页签背后那张卡：先认 fileNodeId（这枚页签就是节点的页面），再认 cacheNodeId（顺带写缓存的那张） */
+  const boundOf = (tab: WebTab): BoundWebNode | undefined => {
+    const id = tab.ref.fileNodeId ?? tab.ref.cacheNodeId
+    if (!id) return undefined
+    return fileNodes?.find((f) => f.id === id) ?? webNodes?.find((w) => w.id === id)
+  }
   const activePureMode = activeFileNode ? (activeFileNode.data.pureMode !== false) : (active ? (meta[active.id]?.pureMode ?? false) : false)
   const activeDomFilter = activeFileNode?.data.domFilter ?? (active ? (meta[active.id]?.domFilter ?? '') : '')
   const activeWhitelist = useMemo(() => {
@@ -101,8 +124,8 @@ export default function WebTabLayer({
   const handleTogglePure = () => {
     if (!active) return
     const next = !activePureMode
-    if (active.ref.fileNodeId && onUpdateFileNode) {
-      onUpdateFileNode(active.ref.fileNodeId, { pureMode: next })
+    if (active.ref.fileNodeId && activeFileNode && onAutoCache) {
+      onAutoCache(activeFileNode, { pureMode: next })
     }
     onMeta(active.id, { pureMode: next })
     withActive((wv) => wv.executeJavaScript(buildApplyPureModeScript({ whitelist: activeWhitelist, blacklist: activeBlacklist }, next)))
@@ -116,8 +139,8 @@ export default function WebTabLayer({
       domFilter: nextWhitelist.join(', '),
       pureMode: true,
     }
-    if (active.ref.fileNodeId && onUpdateFileNode) {
-      onUpdateFileNode(active.ref.fileNodeId, patch)
+    if (active.ref.fileNodeId && activeFileNode && onAutoCache) {
+      onAutoCache(activeFileNode, patch)
     }
     onMeta(active.id, patch)
     withActive((wv) => wv.executeJavaScript(buildApplyPureModeScript({ whitelist: nextWhitelist, blacklist: nextBlacklist }, true)))
@@ -167,8 +190,28 @@ export default function WebTabLayer({
     handleToggleObserver,
     resetObserving,
   } = useWebTranslate({ tabs, active })
-  // guest 指针事件桥（guestPreload 上报 → 主进程转发 → 合成 PointerEvent），见 useGuestInputBridge
-  useGuestInputBridge()
+  // guest 指针事件桥（guestPreload 上报 → 主进程转发 → 合成 PointerEvent），见 useGuestInputBridge；
+  // 同一条事件流在这里直接喂给「右键横划换页签」的台账（见 guestSwipe）
+  const swipeRef = useRef(newSwipeTrack())
+  const swipeTargets = useRef({ tabs, activeId, onActivateTab })
+  // 写 ref 放在 effect 里（不在渲染期写）：手势回调读的永远是最新一次渲染的这份
+  useEffect(() => {
+    swipeTargets.current = { tabs, activeId, onActivateTab }
+  })
+  useGuestInputBridge((p) => {
+    const steps = swipeSteps(swipeRef.current, p)
+    if (!steps) return
+    const { tabs: list, activeId: from, onActivateTab: activate } = swipeTargets.current
+    if (!activate || list.length < 2) return
+    // 一次可能走了好几步（拖得远）：从当前页签沿栏连续走到位，再一口气点亮
+    let target: string | null = from
+    for (let i = 0; i < Math.abs(steps); i++) {
+      const next = stepTab(list, target, steps > 0 ? 1 : -1)
+      if (!next) return
+      target = next
+    }
+    if (target && target !== from) activate(target)
+  })
 
   return (
     <div
@@ -229,8 +272,8 @@ export default function WebTabLayer({
               m={meta[tab.id]}
               onMeta={onMeta}
               onCommitUrl={onCommitUrl}
-              fileNode={tab.ref.fileNodeId && fileNodes ? fileNodes.find((f) => f.id === tab.ref.fileNodeId) : undefined}
-              onAutoCache={onUpdateFileNode}
+              boundNode={boundOf(tab)}
+              onAutoCache={onAutoCache}
               pendingJumpsRef={pendingJumpsRef}
               onDomMutation={handleDomMutation}
               onNavigateReset={resetObserving}

@@ -77,6 +77,7 @@ export function renderGroupTabBar(
     openWebTab,
     openBlankTab,
     examTabTitle,
+    makeWebNode,
   } = ctx
   const titleOf = (ref: TabRef): string =>
     tabTitle(
@@ -108,6 +109,9 @@ export function renderGroupTabBar(
       favoriteOf={isTabFavorite}
       onToggleFavorite={toggleTabFavorite}
       onTogglePin={(tab) => toggleTabPin(groupId, tab)}
+      // 右键「生成节点」：这一页落成拓扑卡。卡名优先用页面的真标题（加载完才有），
+      // 取不到才退回栏上那个（tabTitle 兜底成域名）
+      onMakeNode={(tab) => makeWebNode(tab, (webMeta[tab.id]?.title || titleOf(tab.ref)).trim())}
       // 资源管理器/外部拖进来的引用落在这一格的页签栏上：还原成页签开在这一格里
       onDropChip={openChipInGroup(groupId)}
       focused={focused}

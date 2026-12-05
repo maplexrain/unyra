@@ -132,6 +132,23 @@ const dict: Record<string, string> = {
   // ---------- 节点宇宙浮层（Tab 键弹出，LearnWorkspace 的入口） ----------
   '先建一个学习目标，才有节点宇宙可看': 'Create a learning goal first — the node universe needs one',
 
+  // ---------- 页签右键「生成节点」与网页缓存兜底 ----------
+  '生成节点': 'Create node',
+  '把这一页放进节点宇宙，并把内容存进这张卡（断网时仍可查看）':
+    'Put this page into the node universe and store its content on the card (still readable offline)',
+  '已把「{0}」放进节点宇宙': 'Added "{0}" to the node universe',
+  '这一页已经是节点「{0}」': 'This page already is the node "{0}"',
+  '这个页签还没有打开网页': 'This tab has no page open yet',
+  '这个页签所属的目标已经不在了': 'The goal this tab belongs to no longer exists',
+  '页面打不开（{0}），先看上次抓取的内容': 'Page failed to load ({0}) — showing the last captured copy',
+  '抓取于 {0}': 'Captured {0}',
+  '抓取时间未知': 'Capture time unknown',
+
+  // ---------- 网页节点（kind:'web'）----------
+  '打开网页': 'Open page',
+  '打开这一页后会留下截图': 'A screenshot appears after you open this page',
+  '网页节点': 'Web page node',
+
   // ---------- 网页预览出口 ----------
   '在当前浏览器打开': 'Open in current browser',
   '外部浏览器打开': 'Open in external browser',

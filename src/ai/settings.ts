@@ -109,8 +109,9 @@ export interface ProviderConfig {
    */
   kind: 'provider' | 'custom'
   /**
-   * 兼容格式。自定义提供商必选其一；内置提供商留空，
-   * 实际协议由预设决定（见 ai/providers 的 presetOf）。
+   * 兼容格式 / 协议覆盖。自定义提供商必选其一；内置提供商默认留空，
+   * 只有预设显式声明了 `protocols`（OpenAI 官方的 Chat Completions /
+   * Responses）时才允许用户选一条并记在这里。
    */
   compat?: ProviderProtocol
   /** 自定义提供商的显示名；内置提供商留空则显示预设名 */
@@ -479,14 +480,18 @@ export const isConfigured = (c: ProviderConfig | null | undefined): boolean =>
 
 /**
  * 该配置的线上协议。
- * 自定义提供商看自己选的兼容格式；内置提供商看预设（预设没写就是 openai）。
+ * 自定义提供商看自己选的兼容格式；内置提供商默认看预设，
+ * 但预设显式允许多协议时（目前是 OpenAI 官方的 openai / responses），
+ * 用户选过的 compat 优先——这才能在不改预设的情况下切到 Responses。
  */
 export function protocolOf(c: ProviderConfig): ProviderProtocol {
   if (isCustomConfig(c)) {
     // 老的自定义配置可能没有 compat，按最常见的 openai 兜底
     return c.compat && COMPAT_PROTOCOLS.includes(c.compat) ? c.compat : 'openai'
   }
-  return presetOf(c.id)?.protocol ?? 'openai'
+  const preset = presetOf(c.id)
+  if (c.compat && preset?.protocols?.includes(c.compat)) return c.compat
+  return preset?.protocol ?? 'openai'
 }
 
 /** 该配置实际使用的 baseUrl：自定义用自己的，内置留空时用预设默认值 */
@@ -564,7 +569,7 @@ function normalizeConfig(raw: unknown, fallbackId: string, dropLegacyDefaults = 
   // 服务端工具与 Files API 的开关：形状不对（半份、类型错）就整个丢掉，回落预设默认
   const serverTools = cleanServerTools(parsed.serverTools)
   const files = cleanFilesApi(parsed.files)
-  // 兼容格式只对自定义提供商有意义；值不合法就退回 openai（最常见）
+  // 兼容格式：自定义提供商必填；内置提供商只有预设允许多协议时才保留
   const rawCompat = str(parsed.compat).trim() as ProviderProtocol
   const compat = COMPAT_PROTOCOLS.includes(rawCompat) ? rawCompat : undefined
   /**
@@ -585,7 +590,11 @@ function normalizeConfig(raw: unknown, fallbackId: string, dropLegacyDefaults = 
     baseUrl: str(parsed.baseUrl),
     apiKey: str(parsed.apiKey),
     models: [...byId.values()],
-    ...(kind === 'custom' ? { compat: compat ?? 'openai' } : {}),
+    ...(kind === 'custom'
+      ? { compat: compat ?? 'openai' }
+      : compat && presetOf(id)?.protocols?.includes(compat)
+        ? { compat }
+        : {}),
     ...(str(parsed.apiVersion).trim() ? { apiVersion: str(parsed.apiVersion).trim() } : {}),
     ...(typeof parsed.maxTokens === 'number' && parsed.maxTokens > 0
       ? { maxTokens: Math.floor(parsed.maxTokens) }

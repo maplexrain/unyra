@@ -20,6 +20,8 @@ import { memoryDocKey } from '../../lib/memoryMode'
 import { useSelectionMenu } from './note/useSelectionMenu'
 import { SelectionMenuPopup, type MenuAction } from './note/selectionMenu'
 import { t } from '../../i18n'
+import { revealAnnotation } from '../../lib/annotation/locate'
+import { setAnnotHost, type AnnotHost } from './annotStatsHost'
 
 /**
  * 正在看的那份文档：类型 + 正文（笔记带上它的名字）。
@@ -148,6 +150,25 @@ export default memo(function NodeNote({
   /** 正文滚动容器：标题定位要滚的是它，而不是整个文档区 */
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const bodyRef = useRef<HTMLDivElement | null>(null)
+  /**
+   * 注解统计：入口在文档页已有的左侧工具条（DocFloat）上，数据与「定位 / 删除」在这里
+   * ——只有本组件拿得到正文 bodyRef 与删除回调。注册走 annotStatsHost。
+   * 卸载或换节点时撤掉，免得 tip 挂到别的文档上去。
+   */
+  const annotHost = useMemo<AnnotHost>(
+    () => ({
+      annotations: node.annotations ?? [],
+      onLocate: (a: Annotation) => {
+        if (!revealAnnotation(bodyRef.current, a.term, a.occurrence ?? 0)) onWarn?.(t('正文里找不到这一处了'))
+      },
+      onDelete: (a: Annotation) => onDeleteAnnotation?.(a.term),
+    }),
+    [node.annotations, onDeleteAnnotation, onWarn],
+  )
+  useEffect(() => {
+    setAnnotHost(annotHost)
+    return () => setAnnotHost(undefined)
+  }, [annotHost])
   /** 当前文档的正文（由上层给：见 DocSource 的说明） */
   const content = doc.content
   const html = useMemo(() => {

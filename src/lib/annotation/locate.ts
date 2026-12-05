@@ -1,0 +1,79 @@
+/**
+ * 文档页的「定位到某一处标注」：注解统计栏点条目时用。
+ *
+ * 正文里的标注是 `.moji-anno[data-anno-term]` 这些 span（见 lib/annotation/dom），
+ * 同一个词条被公式 / 内联元素切开时会留下好几个 span，它们**紧挨着**、
+ * 中间只隔着空白文字——所以先把 span 按「相邻」归成一处，再用 occurrence 挑第几处。
+ *
+ * 找不到（正文被改写、词条已不在）返回 false，由调用方决定要不要提示。
+ */
+
+/** 某一词条在正文里的全部 span（文档顺序） */
+export function annotSpansOf(root: HTMLElement, term: string): HTMLElement[] {
+  return Array.from(root.querySelectorAll<HTMLElement>('.moji-anno')).filter((el) => el.dataset.annoTerm === term)
+}
+
+function adjacent(a: HTMLElement, b: HTMLElement): boolean {
+  if (a.nextSibling === b) return true
+  let n: Node | null = a.nextSibling
+  while (n) {
+    if (n === b) return true
+    // 中间只允许空白文字（被拍平成多段的词条，段间常有一个空格）
+    if (n.nodeType === Node.TEXT_NODE && (n.textContent ?? '').trim() === '') {
+      n = n.nextSibling
+      continue
+    }
+    return false
+  }
+  return false
+}
+
+/** 把同词条的 span 按「是不是同一处」分组 */
+export function groupAnnotSpans(spans: HTMLElement[]): HTMLElement[][] {
+  const groups: HTMLElement[][] = []
+  for (const sp of spans) {
+    const last = groups[groups.length - 1]
+    const prev = last && last[last.length - 1]
+    if (prev && adjacent(prev, sp)) last.push(sp)
+    else groups.push([sp])
+  }
+  return groups
+}
+
+/** 闪一下（不动底色，只加一圈描边，1.2s 后还原） */
+function flash(spans: HTMLElement[]): void {
+  const saved = spans.map((el) => ({
+    el,
+    outline: el.style.outline,
+    offset: el.style.outlineOffset,
+    radius: el.style.borderRadius,
+  }))
+  for (const el of spans) {
+    el.style.outline = '2px solid rgba(255,190,40,0.95)'
+    el.style.outlineOffset = '2px'
+    el.style.borderRadius = '2px'
+  }
+  window.setTimeout(() => {
+    for (const s of saved) {
+      if (!s.el.isConnected) continue
+      s.el.style.outline = s.outline
+      s.el.style.outlineOffset = s.offset
+      s.el.style.borderRadius = s.radius
+    }
+  }, 1200)
+}
+
+/**
+ * 滚到第 occurrence 处并闪一下。occurrence 越界就退到最后那一处，
+ * 全部找不到返回 false。
+ */
+export function revealAnnotation(root: HTMLElement | null, term: string, occurrence = 0): boolean {
+  const t = term.trim()
+  if (!root || !t) return false
+  const groups = groupAnnotSpans(annotSpansOf(root, t))
+  if (!groups.length) return false
+  const target = groups[Math.min(Math.max(0, occurrence), groups.length - 1)]
+  target[0].scrollIntoView({ block: 'center', behavior: 'smooth' })
+  flash(target)
+  return true
+}

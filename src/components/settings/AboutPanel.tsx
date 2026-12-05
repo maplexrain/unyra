@@ -19,8 +19,9 @@ export function AboutPanel({ onToast }: { onToast: (msg: string) => void }) {
     <div className={pane(5, true)}>
       {/* 品牌 Hero 卡片 */}
       <section className="flex flex-col items-center justify-center rounded-2xl border border-line bg-card/70 p-6 text-center shadow-xs">
-        <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-line-strong/40 bg-paper-deep p-2 shadow-xs">
-          <Logo size={48} />
+        {/* 标志是横长的字标：底板锁高度、宽度放开（宽 = 高 × 440/270） */}
+        <div className="flex h-16 items-center justify-center rounded-2xl border border-line-strong/40 bg-paper-deep px-3 shadow-xs">
+          <Logo size={38} />
         </div>
 
         <h1 className="mt-3 text-[17px] font-bold text-ink-strong tracking-tight">

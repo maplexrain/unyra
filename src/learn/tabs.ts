@@ -276,6 +276,12 @@ function rawTabTitle(
   // 大纲导读：附身大纲用宿主文档的标题；游离大纲（或文档已不在）就只叫「大纲导读」
   if (ref.kind === 'guide') return (nodeTitle(ref.nodeId) ?? t('大纲导读')) + t(' · 导读')
   if (ref.kind === 'web') {
+    /*
+     * 网页卡点开的那一页（fileNodeId）先认节点名：那张卡的标题就是这一页的标题，
+     * 断网/还没加载完时也说得清自己是谁。其余页签照旧兜底出域名，起始页没有域名。
+     */
+    const bound = ref.fileNodeId ? nodeTitle(ref.fileNodeId) : undefined
+    if (bound) return bound
     // 页面的真标题是活信息（见 types 的 WebTabMeta），这里只能兜底出域名；起始页没有域名
     if (!ref.url) return t('新网页页签')
     try {

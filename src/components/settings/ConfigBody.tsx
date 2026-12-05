@@ -44,6 +44,7 @@ import { KeyField } from './KeyField'
 import { formatContext, headersToText, inputBase, parseHeaders } from './fields'
 import { resolveDraft, type StatusState } from './providerDraft'
 import { ProviderLogo } from './ProviderLogo'
+import { TemperatureOmitField } from './TemperatureOmitField'
 import { FilesApiFields, ServerToolsFields } from './providerToolFields'
 
 export function ConfigBody({
@@ -79,8 +80,14 @@ export function ConfigBody({
   const key = cfg.apiKey.trim()
   const protocol = protocolOf(cfg)
   const meta = COMPAT_META[protocol]
+  /** 自定义可自由选；内置只有预设显式允许多协议时才给切换（OpenAI 官方：chat / responses） */
+  const protocolOptions: ProviderProtocol[] = custom ? COMPAT_PROTOCOLS : (preset?.protocols ?? [])
+  const canSwitchProtocol = protocolOptions.length > 1
   const effectiveBaseUrl = baseUrlOf(cfg)
-  const actualUrl = endpoint(effectiveBaseUrl, preset?.chatPath ?? meta.chatPath)
+  const actualUrl = endpoint(
+    effectiveBaseUrl,
+    preset && (preset.protocol ?? 'openai') === protocol ? preset.chatPath : meta.chatPath,
+  )
 
   /* ---- 预设 / 兼容格式切换 ---- */
 
@@ -108,35 +115,36 @@ export function ConfigBody({
     if (custom) return
     setStatus({ kind: 'idle' })
     const newId = isCustomId(cfg.id) ? cfg.id : `${CUSTOM_PREFIX}${crypto.randomUUID()}`
-    const defaultProtocol: ProviderProtocol = 'openai'
+    // 保留当前协议：OpenAI 官方切到 Responses 后再转自定义，不该悄悄退回 chat
+    const keepProtocol = protocol
     replaceConfig(cfg.id, {
       id: newId,
       kind: 'custom',
-      compat: defaultProtocol,
+      compat: keepProtocol,
       label: cfg.label || (preset ? t('{0}（自定义）', preset.label) : t('自定义配置')),
-      baseUrl: cfg.baseUrl || COMPAT_META[defaultProtocol].defaultBaseUrl,
+      baseUrl: cfg.baseUrl || preset?.baseUrl || COMPAT_META[keepProtocol].defaultBaseUrl,
       apiKey: cfg.apiKey,
       models: cfg.models,
       extraHeaders: cfg.extraHeaders,
     })
-    setStatus({ kind: 'ok', msg: t('已切换为无预设自定义配置（默认 OpenAI 兼容协议）') })
+    setStatus({ kind: 'ok', msg: t('已切换为无预设自定义配置（保留当前协议）') })
   }
 
   const switchProtocol = (c: ProviderProtocol) => {
-    if (!custom) return
-    if (cfg.compat === c) return
+    if (!canSwitchProtocol || protocol === c) return
     setStatus({ kind: 'idle' })
-    const oldMeta = cfg.compat ? COMPAT_META[cfg.compat] : undefined
-    const newMeta = COMPAT_META[c]
-    const nextBaseUrl =
-      !cfg.baseUrl || (oldMeta && cfg.baseUrl === oldMeta.defaultBaseUrl)
-        ? newMeta.defaultBaseUrl
-        : cfg.baseUrl
-
-    patchProvider(cfg.id, {
-      compat: c,
-      baseUrl: nextBaseUrl,
-    })
+    if (custom) {
+      const oldMeta = cfg.compat ? COMPAT_META[cfg.compat] : undefined
+      const newMeta = COMPAT_META[c]
+      const nextBaseUrl =
+        !cfg.baseUrl || (oldMeta && cfg.baseUrl === oldMeta.defaultBaseUrl)
+          ? newMeta.defaultBaseUrl
+          : cfg.baseUrl
+      patchProvider(cfg.id, { compat: c, baseUrl: nextBaseUrl })
+    } else {
+      // 内置预设地址由预设决定，只记协议选择
+      patchProvider(cfg.id, { compat: c })
+    }
     setStatus({ kind: 'ok', msg: t('已切换协议为 {0}', compatLabel(c)) })
   }
 
@@ -609,11 +617,11 @@ export function ConfigBody({
               </button>
             </div>
 
-            {/* 协议部分：预设与自定义不同展示 */}
-            {custom ? (
+            {/* 协议部分：自定义与「预设允许多协议」给切换，其余只展示徽标 */}
+            {canSwitchProtocol ? (
               <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line/70 pt-2.5">
                 <span className="text-[11.5px] font-medium text-ink-strong">{t('协议格式：')}</span>
-                {COMPAT_PROTOCOLS.map((c) => {
+                {protocolOptions.map((c) => {
                   const on = protocol === c
                   return (
                     <button
@@ -631,7 +639,9 @@ export function ConfigBody({
                   )
                 })}
                 <span className="text-[11px] text-ink-faint">
-                  {t('（自定义配置可自由切换协议，默认 OpenAI 兼容）')}
+                  {custom
+                    ? t('（自定义配置可自由切换协议，默认 OpenAI 兼容）')
+                    : t('（OpenAI 官方两种协议都可用；带工具调用的推理模型请选 Responses）')}
                 </span>
               </div>
             ) : (
@@ -723,6 +733,8 @@ export function ConfigBody({
               {t('各家平台关闭思考或控制思维链的方式不同。开启相应参数后，应用切到「None（非思考模式）」或执行翻译时会自动发送对应指令。')}
             </p>
             <div className="flex flex-col gap-2.5">
+              <TemperatureOmitField cfg={cfg} preset={preset} patchProvider={patchProvider} />
+
               <label className="flex items-start gap-2.5 cursor-pointer">
                 <input
                   type="checkbox"

@@ -6,6 +6,7 @@
  * - 避免 Ctrl+C / Ctrl+V 等组合操作误触发。
  */
 import { useEffect, useRef } from 'react'
+import { subscribeDoubleMod } from './doubleMod'
 
 /** 两下 Ctrl 之间允许的最大间隔（毫秒） */
 const DEFAULT_WINDOW_MS = 400
@@ -39,6 +40,16 @@ export function useDoubleCtrl(onFire: () => void, windowMs = DEFAULT_WINDOW_MS):
     }
 
     window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
+    /*
+     * 网页页签里按下的那两下 Ctrl：guest preload 在页面里数好之后报上来
+     * （见 src/lib/doubleMod 与 electron/guestPreload）。宿主自己的键盘仍走上面的监听。
+     */
+    const offGuest = subscribeDoubleMod('Control', () => {
+      fireRef.current()
+    })
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      offGuest()
+    }
   }, [windowMs])
 }

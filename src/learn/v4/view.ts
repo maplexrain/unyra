@@ -10,6 +10,7 @@ import { getChildren, getAllNodes, getNode, getOutlineOfDoc, getParent } from '.
 import { examsOfNodeInStore } from './examOps'
 import { createNodeInStore, deleteNodeInStore, patchNodeDataInStore, updateNodeInStore } from './storeOps'
 import type { NodeRecord } from './types'
+import type { Annotation } from '../types/node'
 
 export function normalizeKey(title: string): string {
   return title.trim().toLowerCase().replace(/[\s\u3000]+/g, '')
@@ -251,6 +252,50 @@ export function updateFileNode(
     ...(patch.whitelist !== undefined ? { whitelist: patch.whitelist } : {}),
     ...(patch.blacklist !== undefined ? { blacklist: patch.blacklist } : {}),
     ...(patch.titleCustomized !== undefined ? { titleCustomized: patch.titleCustomized } : {}),
+  }
+  const r = updateNodeInStore(store, id, { title: nextTitle, data: data as never })
+  return r.ok ? { store: r.store, entity: { id, ...data } } : { error: r.error }
+}
+
+/**
+ * 网页节点回写：标题 / logo / 截图 / 正文快照。
+ *
+ * 这里**没有 url**：网页绑定后地址不可改（规则在 kinds/web 的 validateUpdate，
+ * 不靠调用方自觉）。想换一页就新建一张卡。
+ */
+export function updateWebNode(
+  store: LearnStore,
+  id: string,
+  patch: {
+    title?: string
+    titleCustomized?: boolean
+    /**
+     * 只在**待绑定**（原本 url 为空）的卡上允许写一次：从顶部节点列表拖出来的网页卡
+     * 就是先没地址，地址由卡面那条输入框写进来。规则本身在 kinds/web 的 validateUpdate。
+     */
+    url?: string
+    icon?: string
+    shot?: string
+    shotAt?: number
+    cachedContent?: string
+    cachedAt?: number
+    /** 页内标注整批替换（与文档页同一口径，见 learn/types 的 Annotation） */
+    annotations?: Annotation[]
+  },
+): { store: LearnStore; entity: unknown } | { error: string } {
+  const rec = getNode(store, id)
+  if (rec?.kind !== 'web') return { error: `找不到 ID 为「${id}」的网页节点` }
+  const nextTitle = patch.title?.trim() || rec.title
+  const data = {
+    ...rec.data,
+    ...(patch.url !== undefined ? { url: patch.url } : {}),
+    ...(patch.titleCustomized !== undefined ? { titleCustomized: patch.titleCustomized } : {}),
+    ...(patch.icon !== undefined ? { icon: patch.icon } : {}),
+    ...(patch.shot !== undefined ? { shot: patch.shot } : {}),
+    ...(patch.shotAt !== undefined ? { shotAt: patch.shotAt } : {}),
+    ...(patch.cachedContent !== undefined ? { cachedContent: patch.cachedContent } : {}),
+    ...(patch.cachedAt !== undefined ? { cachedAt: patch.cachedAt } : {}),
+    ...(patch.annotations !== undefined ? { annotations: patch.annotations } : {}),
   }
   const r = updateNodeInStore(store, id, { title: nextTitle, data: data as never })
   return r.ok ? { store: r.store, entity: { id, ...data } } : { error: r.error }

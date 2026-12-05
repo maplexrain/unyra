@@ -154,6 +154,13 @@ export interface ProviderPreset {
   effortMap?: EffortMap
   /** 线上协议；省略即 'openai' */
   protocol?: ProviderProtocol
+  /**
+   * 该预设允许用户改用的协议列表（第一个为默认）。
+   * 目前只有 OpenAI 官方声明：Chat Completions 与 Responses 都支持，
+   * 但「推理模型 + Function Tools」在 Chat Completions 上会被服务端拒绝，
+   * 需要能就地切到 Responses。未声明的预设不允许切换。
+   */
+  protocols?: ProviderProtocol[]
   /** 模型目录端点路径，省略即 '/models' */
   modelsPath?: string
   /** 单轮输出上限，省略即用运行时默认值 */
@@ -444,6 +451,8 @@ export const PROVIDERS: ProviderPreset[] = [
     consoleUrl: 'https://platform.openai.com/api-keys',
     quirks: { tokenParam: 'max_completion_tokens', thinkingStyle: 'reasoning_effort' },
     effortMap: { none: 'none' },
+    protocol: 'openai',
+    protocols: ['openai', 'responses'],
     chatPath: '/chat/completions',
     authHint: 'Authorization: Bearer <Key>',
     form: presetForm({

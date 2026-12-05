@@ -15,6 +15,7 @@ import { cardWidthOf, type EdgeStyle } from '../../../learn/structure'
 import { docIdOfOutlineUuid } from '../../../learn/outlineId'
 import type { NodeKind } from '../../../learn/v4/types'
 import { t } from '../../../i18n'
+import { clientToLocal, dropAnchorAt, ghostSizeOf } from './canvasCoords'
 import { PALETTE, type ChannelResult, type Gesture, type MenuState } from './canvasTypes'
 import {
   edgeAt,
@@ -597,11 +598,11 @@ export function useCanvasPointer({
             const sdoc = fromCard?.kind === 'superdoc' ? g.from : target.uuid
             const note = fromCard?.kind === 'superdoc' ? target.uuid : g.from
             tryConnect(sdoc, note)
-          } else if (fromCard?.kind === 'file') {
+          } else if (fromCard?.kind === 'file' || fromCard?.kind === 'web') {
             if (['outline', 'doc', 'note', 'superdoc', 'exam'].includes(target.kind)) {
               tryConnect(g.from, target.uuid)
             }
-          } else if (target.kind === 'file') {
+          } else if (target.kind === 'file' || target.kind === 'web') {
             if (['doc', 'note', 'superdoc', 'exam'].includes(fromCard?.kind ?? '')) {
               tryConnect(g.from, target.uuid)
             } else if (fromCard?.kind === 'outline') {
@@ -662,6 +663,12 @@ export function useCanvasPointer({
          */
         if (PALETTE.includes(g.kind)) {
           const world2 = toWorld(e.clientX, e.clientY)
+          /*
+           * 拖影是**以指针为中心**画的（CanvasPaletteGhost：left = x - 宽/2、top = y - 高/2），
+           * 所以落点也按中心换算回左上角（dropAnchorAt）。以前直接拿指针当左上角，
+           * 松手后卡就跳半个卡高、往右下偏半张宽，看着像「坐标错位」。
+           */
+          const dropAt = dropAnchorAt(world2, ghostSizeOf(g.kind).width, ghostSizeOf(g.kind).height)
           const target = hitTest(cards, world2.x, world2.y, height)
           if (!onCreateNode) return
           // 视频节点：可落在文档之下作为下游，也可拖到空白处独立放置
@@ -670,12 +677,12 @@ export function useCanvasPointer({
               onToast?.(t('视频节点只能挂在文档之下或放在空白处'))
               return
             }
-            const r = onCreateNode('video', target ? target.uuid : null, world2)
+            const r = onCreateNode('video', target ? target.uuid : null, dropAt)
             if ('error' in r) {
               onToast?.(r.error)
               return
             }
-            writePos(r.uuid, world2.x, world2.y)
+            writePos(r.uuid, dropAt.x, dropAt.y)
             setSelectedId(r.uuid)
             onToast?.(t('已创建视频节点：在第二行输入视频唯一标识，点击标题打开视频 Tab'))
             return
@@ -690,7 +697,7 @@ export function useCanvasPointer({
               onToast?.(r.error)
               return
             }
-            writePos(r.uuid, world2.x, world2.y)
+            writePos(r.uuid, dropAt.x, dropAt.y)
             setSelectedId(r.uuid)
             onToast?.(t('已在这张大纲之下开了新的一层：目标项写在大纲卡上，往下挂文档或再开一层'))
             return
@@ -721,12 +728,12 @@ export function useCanvasPointer({
               return
             }
           }
-          const r = onCreateNode(g.kind, under, under ? undefined : world2)
+          const r = onCreateNode(g.kind, under, under ? undefined : dropAt)
           if ('error' in r) {
             onToast?.(r.error)
             return
           }
-          if (!under) writePos(r.uuid, world2.x, world2.y)
+          if (!under) writePos(r.uuid, dropAt.x, dropAt.y)
           setSelectedId(r.uuid)
           onToast?.(
             g.kind === 'note'
@@ -794,9 +801,16 @@ export function useCanvasPointer({
       setMultiIds(null)
       setSelectedId(uuid)
       setMenuText(card.note ?? '')
-      setMenu({ x: e.clientX, y: e.clientY, uuid, mode: 'actions' })
+      /*
+       * 菜单是画布容器里的 absolute，它的 left/top 得是**容器内部坐标**。
+       * 直接把 clientX/clientY 塞进去，只要容器外面有一层平移/缩放，菜单就会
+       * 离开鼠标（历史上低 90px、偏 50px 就是这个）。统一走 clientToLocal。
+       */
+      const el = containerRef.current
+      const at = el ? clientToLocal(el, e.clientX, e.clientY) : { x: e.clientX, y: e.clientY }
+      setMenu({ x: at.x, y: at.y, w: el?.clientWidth, h: el?.clientHeight, uuid, mode: 'actions' })
     },
-    [cards, setMultiIds, setSelectedId, setMenu, setMenuText, tourOpen],
+    [cards, containerRef, setMultiIds, setSelectedId, setMenu, setMenuText, tourOpen],
   )
 
   /* ---------- 键盘 ---------- */

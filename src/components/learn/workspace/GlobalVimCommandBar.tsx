@@ -21,7 +21,8 @@ import { t } from '../../../i18n'
  * 3. 按 Enter 执行（提示符模式下把文本交回编辑器的 vim 命令行）；Esc / 空输入按回格 /
  *    点遮罩 / 焦点溜出弹层都收口——提示符模式下收口一律**取消**，把 vim 的命令行状态
  *    还回去（不然编辑器卡在「命令行开着」，按键全部落空，正是「忘切输入框」的冲突）；
- * 4. 位置定于 top: 120px 居中微光卡片，与编辑器视觉统一。
+ * 4. 位置定于距顶 10vh 居中微光卡片（2026-12-05 从 14vh 再上移一档：候选列表会把卡片
+ *    往下撑，14vh 时最后几行容易压到窗口下沿），与编辑器视觉统一。
  */
 export default function GlobalVimCommandBar() {
   const [open, setOpen] = useState(false)
@@ -427,7 +428,7 @@ export default function GlobalVimCommandBar() {
       role="dialog"
       aria-label={t('全局 Vim 命令行')}
       data-command-bar="true"
-      className="fixed inset-0 z-[99999] pointer-events-none flex flex-col items-center pt-[14vh]"
+      className="fixed inset-0 z-[99999] pointer-events-none flex flex-col items-center pt-[10vh]"
     >
       <div
         ref={barRef}

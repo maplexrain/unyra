@@ -12,6 +12,10 @@ export type PluginEventName =
   | 'tab:close'
   | 'plugin:enable'
   | 'plugin:disable'
+  | 'page:selection'
+  | 'page:navigate'
+  | 'page:ready'
+  | 'page:closed'
 
 export interface PluginEventPayloads {
   'app:ready': { at: number }
@@ -20,6 +24,17 @@ export interface PluginEventPayloads {
   'tab:close': { tabId: string; kind: string }
   'plugin:enable': { pluginId: string }
   'plugin:disable': { pluginId: string }
+  /** 用户在内置浏览器里划词（term 已归一化，occurrence 是该页第几次出现） */
+  'page:selection': { tabId: string; url: string; title: string; text: string; term: string; occurrence: number }
+  /** 网页页签换了地址 / 加载完新文档 */
+  'page:navigate': { tabId: string; url: string; title: string }
+  /**
+   * 页面 DOM 已就绪，或这枚页签刚被激活。
+   * 插件在这里按自己的持久化数据回填标记——宿主内存里的标记层不跨进程重启。
+   */
+  'page:ready': { tabId: string; url: string; title: string }
+  /** 网页页签被关掉 */
+  'page:closed': { tabId: string; url: string }
 }
 
 type Listener = (payload: unknown) => void
@@ -105,4 +120,8 @@ export const PLUGIN_EVENT_NAMES: PluginEventName[] = [
   'tab:close',
   'plugin:enable',
   'plugin:disable',
+  'page:selection',
+  'page:navigate',
+  'page:ready',
+  'page:closed',
 ]

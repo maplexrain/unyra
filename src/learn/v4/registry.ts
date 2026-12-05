@@ -15,6 +15,7 @@ import { examKindSpec } from './kinds/exam'
 import { videoKind } from './kinds/video'
 import { projectKind } from './kinds/project'
 import { fileKindSpec } from './kinds/file'
+import { webKindSpec } from './kinds/web'
 import { classroomKind } from './kinds/classroom'
 
 /** 类型 → spec，保持每个类型自己的泛型（`getKindSpec('doc')` 直接拿到 doc 的 data 类型） */
@@ -29,6 +30,7 @@ export const NODE_KIND_REGISTRY: Registry = {
   video: videoKind,
   project: projectKind,
   file: fileKindSpec,
+  web: webKindSpec,
   classroom: classroomKind,
 }
 
@@ -41,6 +43,7 @@ export const ALL_NODE_KINDS: readonly NodeKind[] = [
   'video',
   'project',
   'file',
+  'web',
   'classroom',
 ]
 

@@ -43,7 +43,7 @@ export const outlineKind: NodeKindSpec<'outline'> = {
   kind: 'outline',
   label: '大纲',
   maxParents: Infinity,
-  allowedChildren: ['doc', 'outline', 'note', 'superdoc', 'exam', 'video', 'project', 'file', 'classroom'],
+  allowedChildren: ['doc', 'outline', 'note', 'superdoc', 'exam', 'video', 'project', 'file', 'web', 'classroom'],
 
   getSlots(node): SlotDecl[] {
     return node.data.children.map((c) => ({ key: c.key, label: c.title }))

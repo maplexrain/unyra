@@ -125,6 +125,21 @@ anthropic: {
 历史里只存**中立的图片片段**（`src/ai/content.ts` 负责翻译成各家的 `image_url` /
 `source.base64` / `input_image`），所以换提供商不必改写历史，前缀缓存因此不受影响。
 
+### OpenAI 官方：两套协议与推理模型
+
+OpenAI 官方预设同时声明了 `openai`（Chat Completions）与 `responses` 两种协议，
+在「基础配置 → 协议格式」里可以就地切换，不需要另外建一条自定义提供商。
+
+- **推理模型自动省略 `temperature`**：`o1` / `o3` / `o4`、`gpt-5` / `gpt-6` 以及
+  `codex` 系列只接受默认温度，传 `0.5` 会直接 400。Chat Completions 与 Responses
+  两条链路都按模型名自动不发该字段；高级配置里另有「不发送 temperature 参数」开关，
+  可对任意模型强制生效。
+- **思考 + 工具自动改走 Responses**：官方 OpenAI 的推理模型在 `/chat/completions`
+  上不允许同时出现 Function Tools 与 `reasoning_effort`。当请求满足「官方地址 +
+  推理模型 + 带工具 + 思考非 none」时，客户端自动分派到 `/responses`；其它地址或
+  普通模型仍按用户选择的协议走，避免把不支持 Responses 的中转站带偏。
+- 手动切到 Responses 后，Responses 请求同样遵守 `omitTemperature` 与模型级省略规则。
+
 ## 配置结构：多提供商 × 多模型，思考程度全局
 
 ```

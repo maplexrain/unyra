@@ -144,6 +144,8 @@ export interface StructureCanvasProps {
     extra?: Record<string, unknown>,
   ) => { uuid: string; title?: string } | { error: string }
   onBindFile?: (nodeUuid: string, patch: { fileKind?: FileNodeKind; url?: string; title?: string; titleCustomized?: boolean }) => ChannelResult
+  /** 待绑定的网页卡：把卡面输入框的地址写进节点（只写一次，之后锁死） */
+  onBindWebUrl?: (nodeUuid: string, raw: string) => ChannelResult
   /** 删除节点（统一通道：删谁只删谁） */
   onDeleteNode?: (uuid: string) => ChannelResult
   /** 连线（双边协商在服务层：大纲↔文档挂层、文档↔挂件绑定） */
@@ -230,6 +232,7 @@ export const StructureCanvas = memo(function StructureCanvas({
   onOpenClassroom,
   onGenerateClassroom,
   onBindFile,
+  onBindWebUrl,
   onToast,
   focusTarget,
   onFocusHandled,
@@ -784,6 +787,7 @@ export const StructureCanvas = memo(function StructureCanvas({
           onUpdateVideoNode={onUpdateVideoNode}
           onGenerateClassroom={onGenerateClassroom}
           onBindFile={onBindFile}
+          onBindWebUrl={onBindWebUrl}
           onToast={onToast}
         />
 
@@ -841,8 +845,8 @@ export const StructureCanvas = memo(function StructureCanvas({
       {/* 新手教学：全屏遮罩挖洞、逐步指路，随时可退（见 StructureTour） */}
       {tourOpen && <StructureTour onClose={handleCloseTour} />}
 
-      {/* 节点右键菜单 / 视频卡的下拉（WheelStop：浮层虽是 fixed 定位，DOM 还长在画布
-          容器里——长列表滚动时不拦住滚轮，相机就跟着乱跑） */}
+      {/* 节点右键菜单 / 视频卡的下拉（WheelStop：菜单长在画布容器里、用容器内部坐标
+          absolute 摆放——坐标换算见 canvasCoords；滚轮拦在菜单上，免得相机跟着乱跑） */}
       {menu && menuCard && (
         <CanvasMenu
           menu={menu}

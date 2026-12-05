@@ -224,6 +224,39 @@ describe('全局浮动资源管理器', () => {
     host.remove()
   })
 
+  it('网页节点单列一类：列表里有「网页」分类夹，点这一行打开它绑定的那一页', () => {
+    const store = {
+      goals: [{ id: 'g1', title: '英语语法', question: '语法', rootNodeId: null, createdAt: 1, updatedAt: 1 }],
+      nodes: {
+        w1: { ...node('w1', 'web', 'Coinbase 帮助中心'), data: { url: 'https://help.coinbase.com/x' } },
+        w2: { ...node('w2', 'web', 'MDN 事件循环'), data: { url: 'https://developer.mozilla.org/y' } },
+      },
+      edges: {},
+      resources: {},
+      activeGoalId: 'g1',
+    } as unknown as LearnStore
+    const onOpenTab = vi.fn()
+    const { host, root } = renderPanel(store, { onOpenTab })
+
+    const folderLabels = [...host.querySelectorAll('button[aria-expanded]')].map((b) => b.textContent ?? '')
+    expect(folderLabels.some((x) => x.includes('网页'))).toBe(true)
+    expect(host.textContent).toContain('Coinbase 帮助中心')
+
+    const row = [...host.querySelectorAll<HTMLButtonElement>('button[title]')].find((b) =>
+      b.textContent?.includes('Coinbase 帮助中心'),
+    )
+    act(() => {
+      row?.click()
+    })
+    // 打开的还是网页页签，且带着节点身份（页签据此回写标题 / favicon / 截图）
+    expect(onOpenTab).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'web', url: 'https://help.coinbase.com/x', fileNodeId: 'w1' }),
+    )
+
+    act(() => root.unmount())
+    host.remove()
+  })
+
   it('弹出与收起都朝最近一侧滑动淡入淡出，不留窄轨；点击收起按钮触发回调', () => {
     const store = {
       goals: [{ id: 'g1', title: '英语语法', question: '语法', rootNodeId: null, createdAt: 1, updatedAt: 1 }],

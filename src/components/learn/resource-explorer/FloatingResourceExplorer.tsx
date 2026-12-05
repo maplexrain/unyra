@@ -24,6 +24,7 @@ import {
   Folder,
   FolderKanban,
   FolderTree,
+  Globe,
   Layers,
   Move,
   NotebookPen,
@@ -61,6 +62,7 @@ const CATEGORIES: Array<{
   { key: 'video', label: '视频', icon: Video, color: 'text-fuchsia-500' },
   { key: 'project', label: '工作区项目', icon: FolderKanban, color: 'text-orange-500' },
   { key: 'file', label: '文件', icon: FileIcon, color: 'text-slate-500' },
+  { key: 'web', label: '网页', icon: Globe, color: 'text-indigo-500' },
   { key: 'static', label: '静态资源', icon: FileImage, color: 'text-cyan-500' },
 ]
 
@@ -79,6 +81,7 @@ const NODE_ICON: Record<NodeKind, typeof BookOpen> = {
   video: Video,
   project: FolderKanban,
   file: FileIcon,
+  web: Globe,
 }
 
 function nodeTitle(node: NodeRecord): string {
@@ -105,6 +108,15 @@ function tabRefOf(node: NodeRecord): TabRef | null {
       return { kind: 'classroom', nodeId: node.id, goalId }
     case 'video':
       return { kind: 'video', nodeId: node.id, goalId }
+    case 'web':
+      // 网页节点：打开它绑定的那一页（fileNodeId 让页签回写标题/favicon/截图）
+      return {
+        kind: 'web',
+        url: (node.data as { url: string }).url,
+        key: 'fn_' + node.id,
+        fileNodeId: node.id,
+        goalId,
+      }
     case 'file': {
       const file = node.data as { fileKind?: 'local' | 'web'; url: string }
       return file.fileKind === 'local'

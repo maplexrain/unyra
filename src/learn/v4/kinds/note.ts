@@ -26,7 +26,7 @@ export const noteKind: NodeKindSpec<'note'> = {
   kind: 'note',
   label: '笔记',
   maxParents: 1,
-  allowedChildren: ['file'],
+  allowedChildren: ['file', 'web'],
 
   createData(input) {
     const data = toData(input, null)

@@ -41,7 +41,7 @@ describe('插件脚手架', () => {
     expect(manifest.name).toBe('演示插件')
     expect(manifest.version).toBe('0.1.0')
     expect(manifest.main).toBe('main.tsx')
-    expect(manifest.apiVersion).toBe('3')
+    expect(manifest.apiVersion).toBe('4')
 
     const main = files.find((f) => f.path === 'main.tsx')?.content ?? ''
     expect(main).toContain("from './src/settings'")

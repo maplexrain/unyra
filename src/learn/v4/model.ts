@@ -6,6 +6,7 @@
 
 import type { ExamAttempt, ExamKind, ExamLevel, ExamQuestion } from '../exam/types'
 import type { LessonCourse } from '../classroom/types'
+import type { Annotation } from '../types/node'
 
 /* ---------- 类型身份 ---------- */
 
@@ -19,6 +20,7 @@ export type NodeKind =
   | 'video'
   | 'project'
   | 'file'
+  | 'web'
   | 'classroom'
 
 /** 大纲里的一条子目标（与 V3 的 OutlineEntry 同形，key 由写入方从标题归一得到） */
@@ -100,6 +102,30 @@ export interface FileData {
   cachedAt?: number
 }
 
+/**
+ * 网页节点（**不再寄居在 file 里**）：一张网页自己的卡。
+ *
+ * `url` 在建成那一刻定死，之后只是只读——网页换了地址就是另一张卡（「07-12 那篇
+ * 关于 X 的文章」，而不是一个会漂移的书签）。所以这里没有 fileKind，也没有可改写的
+ * 绑定表单；渲染层只认 `url` 里那一页。
+ *
+ * 其余字段都是**网页自己长出来的**、随节点一起落盘的东西（分享拓扑图也带得走）：
+ * - `title` / `icon`：加载完成后回写（站点标题、favicon 的 data URL）；
+ * - `shot` / `shotAt`：页面快照（低画质 JPEG data URL），首次渲染、切出、关闭前各覆盖一次；
+ * - `cachedContent` / `cachedAt`：正文快照，请求失败时兜底显示。
+ */
+export interface WebData {
+  url: string
+  titleCustomized?: boolean
+  icon?: string
+  shot?: string
+  shotAt?: number
+  cachedContent?: string
+  cachedAt?: number
+  /** 页内标注：与文档页同一套 Annotation 口径（标记 = kind:'note' 且 body 为空），跟着节点落盘 */
+  annotations?: Annotation[]
+}
+
 export interface ClassroomData {
   course: LessonCourse | null
 }
@@ -114,6 +140,7 @@ export interface NodeDataMap {
   video: VideoData
   project: ProjectData
   file: FileData
+  web: WebData
   classroom: ClassroomData
 }
 

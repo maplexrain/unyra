@@ -1,5 +1,5 @@
 /**
- * 这个文件负责应用图标与应用菜单：窗口与托盘上那枚图标从哪来、运行时染色的结果怎么应用，
+ * 这个文件负责应用图标与应用菜单：窗口与托盘上那枚图标从哪来、运行时画出的结果怎么应用，
  * 以及那份「只为把 Ctrl+W / Ctrl+Q 让出来」的编辑菜单。
  */
 import { BrowserWindow, Menu, nativeImage } from 'electron'
@@ -7,15 +7,16 @@ import path from 'node:path'
 import { t } from '../i18n'
 import { isDev } from './startup'
 
-/* 把染色后的图标应用出去那件事住在 ./applyIcon：它要碰托盘，而托盘要用本文件的 appIcon()，
+/* 把画好的图标应用出去那件事住在 ./applyIcon：它要碰托盘，而托盘要用本文件的 appIcon()，
    放这儿两边就成环（转出也不行——转出同样是一条 import 边）。用它的 ipc.ts 直接引那一份。 */
 
 /**
  * 应用图标。
  *
  * dev 下渲染层由 Vite 直接服务 public/，生产构建会把 public/ 整份拷进 dist/，
- * 两种运行方式各取一处；图标只有 public/logo.png 一份，不另存副本——
- * 壳上显示的 logo 因此与应用内那个（src/components/Logo.tsx）永远是同一个。
+ * 两种运行方式各取一处；图标只有 public/logo.png 一份，不另存副本——它是
+ * public/logo.svg 的光栅化结果（npm run icons 生成），而界面里那枚字标由
+ * src/components/Logo.tsx 内联同一份矢量绘制，所以壳上与窗口里永远是同一枚标志。
  */
 function appIconPath(): string {
   return path.join(__dirname, '..', isDev ? 'public' : 'dist', 'logo.png')
@@ -27,7 +28,7 @@ export function appIcon(): Electron.NativeImage {
   return img.isEmpty() ? nativeImage.createEmpty() : img
 }
 
-/** 运行时给图标染色的 SVG 原文：与 appIconPath 同一目录（开发时 public，打包后 dist） */
+/** 运行时画图标用的 SVG 原文：与 appIconPath 同一目录（开发时 public，打包后 dist） */
 export function logoSvgPath(): string {
   return path.join(__dirname, '..', isDev ? 'public' : 'dist', 'logo.svg')
 }

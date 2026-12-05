@@ -19,6 +19,7 @@ import type { ExamActions, NodeDocActions } from '../explorer/types'
 import OutlineView, { type CanvasChannelProps } from '../OutlineView'
 import { useDismissOn } from '../../../lib/useDismiss'
 import { isDarkTheme, useAppearance } from '../../../lib/appearance'
+import { useStructFocusTarget } from './structFocusStore'
 
 export interface StructOverlayProps {
   /** 浮层跟着的目标：画布按它取图（弹出那一刻由 LearnWorkspace 定死，浮层不换目标） */
@@ -35,6 +36,12 @@ export interface StructOverlayProps {
 }
 
 export default function StructOverlay({ goalId, store, onChangeStructure, docs, exams, channel, onToast, onClose, closing = false }: StructOverlayProps) {
+  /**
+   * 一打开就要对准的那张卡：页签右键「生成节点」建完卡后留下的请求（见 workspace/structFocusStore）。
+   * 走的是大纲页签同一条路由（OutlineView → StructureCanvas → canvasCamera 的 focusCard）：
+   * 镜头滑过去、选中、闪一下；画布接过手后清掉这条请求。
+   */
+  const { focusTarget, onFocusHandled } = useStructFocusTarget(goalId)
   // 点浮层外的暗处 / Esc 收回（滚动、缩放不收——浮层是驻留的工作面，画布滚轮缩放不该把它收走）；
   // 面板内点按 stopPropagation，不会被自己关掉
   useDismissOn({ onClose, scroll: false, resize: false })
@@ -87,6 +94,8 @@ export default function StructOverlay({ goalId, store, onChangeStructure, docs, 
             exams={exams}
             onToast={onToast}
             channel={channelWithClose}
+            focusTarget={focusTarget}
+            onFocusHandled={onFocusHandled}
           />
         </div>
       </div>

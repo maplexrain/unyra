@@ -35,6 +35,8 @@ import {
   type CardView,
 } from './structureView'
 import { FileCardRow, VideoCardRow, WheelStop } from './CanvasCardRows'
+import { WebCardRow } from './WebCardRow'
+import { clientToLocal } from './canvasCoords'
 
 /** 正在内联编辑的大纲目标项（卡片 uuid、条目 slotKey、输入文本） */
 export interface SlotEditState {
@@ -97,6 +99,8 @@ export interface CanvasCardsProps {
   onUpdateVideoNode?: (nodeUuid: string, patch: { input?: string; title?: string; titleCustomized?: boolean }) => ChannelResult
   onGenerateClassroom?: (classroomId: string) => void
   onBindFile?: (nodeUuid: string, patch: { fileKind?: FileNodeKind; url?: string; title?: string; titleCustomized?: boolean }) => ChannelResult
+  /** 待绑定的网页卡：把卡面输入框里的地址写进节点（写一次就锁死，见 learn/v4/kinds/web） */
+  onBindWebUrl?: (nodeUuid: string, raw: string) => ChannelResult
   onToast?: (msg: string) => void
 }
 
@@ -145,6 +149,7 @@ export function CanvasCards({
   onUpdateVideoNode,
   onGenerateClassroom,
   onBindFile,
+  onBindWebUrl,
   onToast,
 }: CanvasCardsProps) {
   return (
@@ -173,6 +178,8 @@ export function CanvasCards({
             /^(https?:\/\/|\/\/)/i.test(card.file?.url ?? '') ||
             (card.file?.url ?? '').includes('://')
           )
+          // 网页节点是独立类型（见 learn/v4/kinds/web）：卡面上只说「哪一页」，不显示 url
+          const isWebNode = card.kind === 'web'
 
           // 性能优化：视口包围盒裁剪，视口外的普通卡片仅渲染轻量占位容器，削减数千个复杂子 DOM
           const inView = !viewportBox || (
@@ -204,7 +211,9 @@ export function CanvasCards({
                   ? isWebCard
                     ? 'border-indigo-500/30 bg-indigo-500/[0.06]'
                     : 'border-blue-500/30 bg-blue-500/[0.06]'
-                  : toneOf(card.kind)
+                  : card.kind === 'web'
+                    ? 'border-indigo-500/30 bg-indigo-500/[0.06]'
+                    : toneOf(card.kind)
               } ${
                 card.blank || unassigned ? 'border-dashed' : ''
               } ${unassigned ? 'opacity-70' : ''} ${
@@ -239,7 +248,9 @@ export function CanvasCards({
                       ? isWebCard
                         ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300'
                         : 'bg-blue-500/15 text-blue-700 dark:text-blue-300'
-                      : badgeOf(card.kind)
+                      : card.kind === 'web'
+                        ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300'
+                        : badgeOf(card.kind)
                   }`}
                 >
                   {card.kind === 'file'
@@ -248,9 +259,18 @@ export function CanvasCards({
                       : t('文件')
                     : t(kindLabel(card.kind))}
                 </span>
+                {/* 网页卡的站点 logo：加载完成后写进节点数据的 favicon，跟分享走 */}
+                {isWebNode && card.web?.icon ? (
+                  <img
+                    src={card.web.icon}
+                    alt=""
+                    className="h-3.5 w-3.5 shrink-0 select-none object-contain"
+                    draggable={false}
+                  />
+                ) : null}
                 <span
                   {...(openable ? { 'data-open-title': card.uuid } : {})}
-                  title={card.title}
+                  title={isWebNode && card.web?.url ? `${card.title}\n${card.web.url}` : card.title}
                   className={`min-w-0 flex-1 line-clamp-2 break-words text-[11px] leading-tight tracking-tight font-medium text-ink ${
                     openable ? 'hover:text-seal hover:underline' : ''
                   }`}
@@ -665,6 +685,8 @@ export function CanvasCards({
                   goalId={goalId}
                   onUpdateVideoNode={onUpdateVideoNode}
                 />
+              ) : isWebNode ? (
+                <WebCardRow card={card} onBindUrl={onBindWebUrl} />
               ) : card.kind === 'file' ? (
                 /*
                   文件卡：两行结构。
@@ -720,10 +742,15 @@ export function CanvasCards({
                           className="shrink-0 rounded bg-line/60 px-1.5 py-0.5 text-[10px] text-ink-soft hover:bg-line/90 transition cursor-pointer"
                           onClick={(e) => {
                             const r = e.currentTarget.getBoundingClientRect()
+                            // 同上：容器内部坐标，别用 clientX/window 那一套
+                            const root = e.currentTarget.closest<HTMLElement>('[data-structure-canvas]')
+                            const at = root ? clientToLocal(root, r.right, r.bottom + 6) : { x: r.right, y: r.bottom + 6 }
                             setMenuText(card.project?.path ?? '')
                             setMenu({
-                              x: Math.min(r.right, window.innerWidth - 300),
-                              y: Math.min(r.bottom + 6, window.innerHeight - 200),
+                              x: at.x,
+                              y: at.y,
+                              w: root?.clientWidth,
+                              h: root?.clientHeight,
                               uuid: card.uuid,
                               mode: 'projectPath',
                             })
@@ -791,10 +818,15 @@ export function CanvasCards({
                         className="shrink-0 rounded bg-teal-500/15 px-2 py-0.5 text-[11px] font-medium text-teal-700 hover:bg-teal-500/25 transition cursor-pointer dark:text-teal-300"
                         onClick={(e) => {
                           const r = e.currentTarget.getBoundingClientRect()
+                          // 菜单是画布容器里的 absolute：坐标要换成容器内部坐标（见 canvasCoords）
+                          const root = e.currentTarget.closest<HTMLElement>('[data-structure-canvas]')
+                          const at = root ? clientToLocal(root, r.right, r.bottom + 6) : { x: r.right, y: r.bottom + 6 }
                           setMenuText('')
                           setMenu({
-                            x: Math.min(r.right, window.innerWidth - 300),
-                            y: Math.min(r.bottom + 6, window.innerHeight - 200),
+                            x: at.x,
+                            y: at.y,
+                            w: root?.clientWidth,
+                            h: root?.clientHeight,
                             uuid: card.uuid,
                             mode: 'projectPath',
                           })
@@ -851,7 +883,7 @@ export function CanvasCards({
                 出线把手（右）只长在 doc 上：大纲的出线全走目标项的菱形口（从口上拖出去
                 才会认领），挂件与入口没有出线。
               */}
-              {(card.kind === 'doc' || card.kind === 'video' || card.kind === 'exam' || card.kind === 'superdoc' || card.kind === 'file' || card.kind === 'note' || card.kind === 'classroom') && (
+              {(card.kind === 'doc' || card.kind === 'video' || card.kind === 'exam' || card.kind === 'superdoc' || card.kind === 'file' || card.kind === 'web' || card.kind === 'note' || card.kind === 'classroom') && (
                 <div
                   data-link-handle={card.uuid}
                   title={
@@ -861,7 +893,7 @@ export function CanvasCards({
                       ? t('拖出去连到文件节点')
                       : card.kind === 'exam' || card.kind === 'superdoc'
                         ? t('拖出去连到笔记或文件节点')
-                        : card.kind === 'file'
+                        : card.kind === 'file' || card.kind === 'web'
                           ? t('拖出去连到下级节点')
                           : t('拖出去连到另一个节点')
                   }

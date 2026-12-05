@@ -30,3 +30,15 @@ export function webviewByWcId(wcId: number): WebviewTag | undefined {
   }
   return undefined
 }
+
+/** 按 guest 的 WebContents id 反查页签 id（页面右键「生成节点」要知道是哪一枚页签） */
+export function tabIdByWcId(wcId: number): string | undefined {
+  for (const [tabId, el] of els) {
+    try {
+      if (el.getWebContentsId?.() === wcId) return tabId
+    } catch {
+      // 同上：detached 的直接跳过
+    }
+  }
+  return undefined
+}

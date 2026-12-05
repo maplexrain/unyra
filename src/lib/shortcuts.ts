@@ -421,6 +421,55 @@ function onBlur(): void {
   releaseAll()
 }
 
+/**
+ * 直接按组合触发一次（**不经过 DOM 事件**）。
+ *
+ * 为什么需要这个口子：焦点在内置浏览器的 <webview> 里时，按键根本到不了宿主文档——
+ * 那枚键由 guest 进程吃掉，宿主连 keydown 都收不到。主进程把组合转回来之后，如果还在
+ * 宿主文档上合成一枚 KeyboardEvent 再指望它一路冒泡到 window 的捕获监听，任何一环
+ * （合成事件的 target、冒泡路径、别的监听器 stopPropagation）出问题都会静默失败，
+ * 而这类失败没有任何错误可看。所以转发回来的键走这里：按组合直接查登记表、直接调用，
+ * 少掉整整一层「事件能不能传到」的不确定性。
+ *
+ * 语义与 onKeyDown 一致：录制改键时不触发；焦点在输入框里时只认带修饰键（或 F 键）的组合；
+ * 同一个 id 在 keyup 之前不重复触发（按住不会连发）。
+ * 返回「有没有被宿主认领」，供日志与调用方判断。
+ */
+export function fireShortcut(combo: KeyCombo, e?: KeyboardEvent): boolean {
+  if (recording) return false
+  if (!shouldFire(combo)) return false
+  const ids = idsFor(combo)
+  if (!ids.length) return false
+  for (const id of ids) {
+    if (active.has(id)) continue
+    active.set(id, combo)
+    handlers.get(id)?.down?.(e as KeyboardEvent)
+  }
+  return true
+}
+
+/** 与 fireShortcut 配对的松手：把这次按下的 id 收尾（按住型功能的 up 在这里回调） */
+export function releaseShortcut(combo: KeyCombo, e?: KeyboardEvent): void {
+  const ids = idsFor(combo)
+  if (!ids.length) return
+  for (const id of ids) {
+    if (!active.has(id)) continue
+    active.delete(id)
+    handlers.get(id)?.up?.(e as KeyboardEvent)
+  }
+}
+
+/**
+ * 把所有「按住中」的组合一次性收尾。
+ *
+ * 用于「松手事件永远不会来了」的场合：网页页签被关掉 / 页面跳走时，
+ * 里面按着的键再也发不出 keyup，宿主这边那枚组合就会一直停在按住状态，
+ * 而这个状态是**去重**用的——从此那个快捷键按不动，且没有任何报错。
+ */
+export function releaseAllShortcuts(): void {
+  releaseAll()
+}
+
 function ensureListening(): void {
   if (listening || typeof window === 'undefined') return
   listening = true
@@ -441,11 +490,32 @@ function maybeStopListening(): void {
 export function subscribeShortcut(id: string, h: ShortcutHandlers): () => void {
   handlers.set(id, h)
   ensureListening()
+  // 登记面变了，转发集也跟着变（见 components/learn/workspace/guestKeyBridge）
+  notifyBindingsChanged()
   return () => {
     handlers.delete(id)
     active.delete(id)
     maybeStopListening()
+    notifyBindingsChanged()
   }
+}
+
+/**
+ * 焦点在网页页签里时**值得转发**的组合（规范串）。
+ *
+ * 只算「真有登记」的绑定：没挂监听的组合转发过去也没人接，反而白拦网页的按键。
+ * 主进程拿这张表比对 `before-input-event`（经 web:forward-keys 推过去），
+ * 所以它必须与改键同步——`subscribeShortcutBindings` 会在改键与登记面变化时通知，
+ * 见 guestKeyBridge。
+ */
+export function forwardableCombos(): string[] {
+  const out = new Set<string>()
+  for (const def of SHORTCUT_DEFS) {
+    if (!handlers.has(def.id)) continue
+    const combo = canonicalCombo(bindingOf(def.id))
+    if (combo) out.add(combo)
+  }
+  return [...out]
 }
 
 /*
@@ -459,4 +529,5 @@ export function __resetRuntime(): void {
   releaseAll()
   handlers.clear()
   maybeStopListening()
+  notifyBindingsChanged()
 }

@@ -18,7 +18,7 @@ export const UNYRA_DTS = `/**
 declare module 'unyra' {
   import type { ComponentType, CSSProperties, RefAttributes } from 'react'
 
-  export type PluginPermission = 'network' | 'notifications' | 'openExternal' | 'files' | 'clipboard' | 'docs'
+  export type PluginPermission = 'network' | 'notifications' | 'openExternal' | 'files' | 'clipboard' | 'docs' | 'page' | 'speech'
 
   export interface PluginManifest {
     name?: string
@@ -124,6 +124,8 @@ declare module 'unyra' {
     confirm(opts: PluginConfirmOptions | string): Promise<boolean>
     prompt(opts: PluginPromptOptions | string): Promise<string | null>
     openExternal(url: string): Promise<void>
+    /** 界面插槽：工具条按钮 / 页签浮层 / 划词菜单项；需要声明 page */
+    readonly surface: PluginSurface
   }
 
   export interface PluginConfirmOptions {
@@ -386,6 +388,135 @@ declare module 'unyra' {
 
   export type PluginWebViewComponent = ComponentType<PluginWebViewProps & RefAttributes<PluginWebViewHandle>>
 
+  /* ---- v4 泛化能力：页面上下文 / 页面装饰 / 界面插槽 / 朗读 ---- */
+
+  export type PluginSurfaceId = 'web'
+
+  export interface PluginPageInfo {
+    tabId: string
+    url: string
+    title: string
+  }
+
+  export interface PluginPageSelection extends PluginPageInfo {
+    /** 原样选中的文字 */
+    text: string
+    /** 归一化词条：去首尾标点、压缩空白 */
+    term: string
+    /** 同一页里第几次出现（从 0 起） */
+    occurrence: number
+  }
+
+  export interface PluginMarkAction {
+    id: string
+    label: string
+  }
+
+  export interface PluginMarkCard {
+    title?: string
+    body?: string
+    actions?: PluginMarkAction[]
+  }
+
+  export interface PluginMarkDef {
+    /** 锚点：宿主在正文里找这个词并包一层 span；找不到就不画 */
+    term: string
+    occurrence?: number
+    body?: string
+    card?: PluginMarkCard
+  }
+
+  export interface PluginMark extends PluginMarkDef {
+    readonly id: string
+  }
+
+  export interface PluginPageMarks {
+    add(def: PluginMarkDef): string
+    update(id: string, patch: Partial<PluginMarkDef>): void
+    remove(id: string): void
+    list(): PluginMark[]
+    clear(): void
+    onAction(cb: (markId: string, actionId: string) => void): () => void
+  }
+
+  export interface PluginPage {
+    /** 当前激活的网页页签；焦点不在网页上时 null */
+    active(): PluginPageInfo | null
+    /** 该页签最近一次划词；没划过时 null */
+    selection(): PluginPageSelection | null
+    readonly marks: PluginPageMarks
+  }
+
+  export interface PluginToolButtonDef {
+    id: string
+    title: string
+    /** 内联 SVG 字符串（16×16，currentColor） */
+    icon?: string
+    active?: boolean
+    onClick?: () => void
+  }
+
+  export interface PluginToolButtonHandle {
+    setActive(active: boolean): void
+    dispose(): void
+  }
+
+  export interface PluginPanelDef {
+    id: string
+    placement?: 'top-right' | 'right'
+    /** click（默认）由句柄开；hover 贴着同 id 的工具条按钮，鼠标经过时弹出 */
+    trigger?: 'click' | 'hover'
+    width?: number
+    openInitially?: boolean
+    component: ComponentType
+  }
+
+  export interface PluginPanelHandle {
+    open(): void
+    close(): void
+    toggle(): void
+    isOpen(): boolean
+    dispose(): void
+  }
+
+  export interface PluginSelectionActionDef {
+    id: string
+    title: string
+    icon?: string
+    shortOnly?: boolean
+    onPick(sel: { text: string; term: string; occurrence: number }): void
+  }
+
+  export interface PluginSurface {
+    toolButton(def: PluginToolButtonDef): PluginToolButtonHandle
+    panel(def: PluginPanelDef): PluginPanelHandle
+    selectionAction(def: PluginSelectionActionDef): () => void
+  }
+
+  export interface PluginSpeechOptions {
+    voiceId?: string
+    rate?: number
+    pitch?: number
+    onStart?: () => void
+    onEnd?: () => void
+    onError?: (err: Error) => void
+  }
+
+  export interface PluginSpeechVoice {
+    id: string
+    name: string
+    lang: string
+  }
+
+  export interface PluginSpeech {
+    voices(): Promise<PluginSpeechVoice[]>
+    speak(text: string, opts?: PluginSpeechOptions): Promise<void>
+    stop(): void
+    pause(): void
+    resume(): void
+    isSpeaking(): boolean
+  }
+
   export interface UnyraApi {
     /** 宿主当前 unyra API 版本（如 "2"） */
     readonly apiVersion: string
@@ -415,6 +546,10 @@ declare module 'unyra' {
     }
     /** 应用内提示、系统通知、确认框与打开浏览器 */
     readonly ui: PluginUi
+    /** 页面上下文与装饰（网页页签的选中、标记）；需要声明 page */
+    readonly page: PluginPage
+    /** 宿主朗读管线；需要声明 speech */
+    readonly speech: PluginSpeech
     /** 插件私有 files/ 与用户选择句柄；需要声明 files */
     readonly files: PluginFiles
     /** 只写系统剪贴板；需要声明 clipboard */
@@ -461,6 +596,8 @@ declare module 'unyra' {
     list(): Array<{ id: string; title: string; description?: string }>
   }
   export const ui: PluginUi
+  export const page: PluginPage
+  export const speech: PluginSpeech
   export const files: PluginFiles
   export const clipboard: { writeText(text: string): Promise<void> }
   export const docs: PluginDocs
@@ -698,7 +835,10 @@ const README_MD = `# 插件骨架
 - \`unyra.files\`：私有目录 list / readText / writeText / mkdir / remove，以及用户选择文件句柄 \`pick / save\`
 - \`unyra.clipboard.writeText(text)\`：只写系统剪贴板
 - \`unyra.docs.active()\` / \`unyra.docs.insert(text)\`：当前焦点文档快照与插入（插入先确认，只进暂存区）
-- \`unyra.events.on(name, fn)\`：只读事件，现有 \`app:ready / theme:change / tab:open / tab:close / plugin:enable / plugin:disable\`
+- \`unyra.events.on(name, fn)\`：只读事件，现有 \`app:ready / theme:change / tab:open / tab:close / plugin:enable / plugin:disable / page:selection / page:navigate / page:ready / page:closed\`
+- \`unyra.page.active()\` / \`unyra.page.selection()\`：当前网页页签与最近一次划词（term 已归一化、occurrence 是第几次出现）
+- \`unyra.page.marks.add({ term, occurrence, body, card })\`：在正文里包一层自己的高亮；\`card.actions\` 的按钮点回 \`marks.onAction\`
+- \`unyra.ui.surface.toolButton / panel / selectionAction\`：左侧工具条按钮、页签右上角浮层、划词菜单项（内置四项之后顺延）
 - \`unyra.media.list / test / resolve\`：查询、测试并解析已注册的音视频来源
 - \`unyra.pages.open(id)\`：在自己的插件里跳转到另一页
 - \`unyra.theme\` / \`unyra.WebView\` / \`unyra.asset()\`：主题令牌、插件网页、静态资源
@@ -715,6 +855,8 @@ const README_MD = `# 插件骨架
 - \`files\`：\`unyra.files\`
 - \`clipboard\`：\`unyra.clipboard.writeText\`
 - \`docs\`：\`unyra.docs.active / insert\`
+- \`page\`：\`unyra.page\`、\`unyra.ui.surface\`（网页页签的选区/标记/插槽）
+- \`speech\`：\`unyra.speech\`（宿主朗读管线）
 
 未声明就调用会当场抛错。插件仍与应用同渲染上下文，权限是产品边界与告知，
 不是恶意代码沙箱；不要安装来路不明的插件。
@@ -803,7 +945,7 @@ export function scaffoldPluginFiles(name: string): ScaffoldFile[] {
     version: '0.1.0',
     description: '脚手架生成的示例插件',
     main: 'main.tsx',
-    apiVersion: '3',
+    apiVersion: '4',
   }
   return [
     { path: 'manifest.json', content: JSON.stringify(manifest, null, 2) + '\n' },

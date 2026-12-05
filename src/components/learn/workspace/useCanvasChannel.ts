@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useRef } from 'react'
 import type { DocView, FileNodeKind, KnowledgeNode, LearnStore, TabRef } from '../../../learn/types'
-import { addConversation, nodeById, normalizeKey, resolveDisplayedConversation, outlineByMember, noteById, writeNoteSummary } from '../../../learn/v4/view'
+import { addConversation, nodeById, normalizeKey, resolveDisplayedConversation, outlineByMember, noteById, writeNoteSummary, updateWebNode } from '../../../learn/v4/view'
+import { normalizeWebInput } from '../../../learn/webUrl'
 import { outlineUuid as outlineUuidOf } from '../../../learn/outlineId'
 import { getNodeOfKind, getParent } from '../../../learn/v4/selectors'
 import type { NodeKind } from '../../../learn/v4/types'
@@ -426,7 +427,41 @@ export function useCanvasChannel({
       },
       onBindFile: (nodeUuid: string, patch: { fileKind?: FileNodeKind; url?: string; title?: string }) =>
         ops.bindFile(nodeUuid, patch),
+      /*
+       * 待绑定的网页卡（从顶部节点列表拖出来的那张）把地址写进节点：只写这一次，
+       * 之后 validateUpdate 就锁死了。地址归一与文件节点同一套口径（normalizeWebInput）。
+       */
+      onBindWebUrl: (nodeUuid: string, raw: string) => {
+        const url = normalizeWebInput(raw)
+        if (!url) return { error: t('这不是一个有效地址：要 http(s) 链接') }
+        const r = updateWebNode(store, nodeUuid, { url })
+        if ('error' in r) return { error: r.error }
+        set(r.store)
+        onToast(t('网页卡已绑定：打开它就会补上标题、logo 与截图'))
+        return { ok: true as const }
+      },
       onOpenFileNode: (nodeUuid: string) => {
+        /*
+         * 网页卡（kind:'web'）单独一支：它没有「绑定文件」这回事，url 就长在节点上。
+         * 用 fileNodeId 接上（而不是 cacheNodeId）——从画布点开的就是「节点的这一页」，
+         * tabKey 因此是 `w:fn:<id>`：同一张卡点两次会复用同一枚页签。
+         */
+        const webEntity = getNodeOfKind(store, nodeUuid, 'web')
+        if (webEntity) {
+          // 待绑定（还没有地址）：别开一张空页，把话说明白
+          if (!webEntity.data.url) {
+            onToast(t('这张网页卡还没地址：先在卡上把地址填上'))
+            return
+          }
+          openTab({
+            kind: 'web',
+            url: webEntity.data.url,
+            key: 'fn_' + webEntity.id,
+            fileNodeId: webEntity.id,
+            goalId: webEntity.goalId,
+          })
+          return
+        }
         const fileEntity = getNodeOfKind(store, nodeUuid, 'file')
         if (!fileEntity) {
           onToast(t('这个文件节点已经不在了'))

@@ -11,8 +11,11 @@ import type { NodeRecord } from '../../../learn/v4/types'
 import type { WebTab } from './WebTabLayer'
 import { buildApplyPureModeScript } from '../../../learn/web/guestPureMode'
 import { buildJumpToElementScript } from '../../../learn/web/guestJump'
+import { buildWebSnapshotScript } from '../../../learn/web/guestSnapshot'
+import { grabIcon, grabPageShot } from '../../../learn/web/webShot'
 import { recordWebHistory, updateWebHistoryMeta } from '../../../learn/web/webHistory'
 import { t } from '../../../i18n'
+import { native } from '../../../lib/native'
 import { registerWebview } from '../../../learn/web/webviewRegistry'
 import {
   registerAgentWebGuest,
@@ -20,6 +23,12 @@ import {
 } from '../../../learn/web/agentWebTabs'
 import { agentWebPartition, isSafeAgentBrowserScope } from '../../../../shared/agentWebScope'
 import BlankWebPage from './BlankWebPage'
+import CachedSnapshotView from './CachedSnapshotView'
+import { useWebMarks } from './useWebMarks'
+import { deactivateWebTab, emitPageReady, paintScriptFor, registerWebTab, repaintPlugins, setActiveWebTab, unregisterWebTab, updateWebTab } from '../../../lib/pluginPage'
+import { PluginSurfacePanels } from '../../plugins/PluginSurfacePanels'
+import type { Annotation } from '../../../learn/types'
+import type { WebAnnotSpec } from '../../../../shared/webMarks'
 
 /**
  * allowpopups 必须落**字符串**：@types/react 把它声明成 boolean，但 React 运行时对
@@ -28,13 +37,32 @@ import BlankWebPage from './BlankWebPage'
  */
 const ALLOW_POPUPS = 'true' as unknown as boolean
 
+/** 挂在页签上的那张卡：本地文件卡或网页卡（两者都自带 cachedContent 这套自足字段） */
+export type BoundWebNode = NodeRecord<'file'> | NodeRecord<'web'>
+
+/** 页面自己长出来、要写回节点的东西（title / logo / 截图 / 正文快照） */
+export interface WebNodeAutoPatch {
+  title?: string
+  pureMode?: boolean
+  whitelist?: string[]
+  blacklist?: string[]
+  domFilter?: string
+  cachedContent?: string
+  cachedAt?: number
+  icon?: string
+  shot?: string
+  shotAt?: number
+  /** 页内标注整批替换（与文档页同一套 Annotation 口径，见 useWebMarks） */
+  annotations?: Annotation[]
+}
+
 export default function WebPage({
   tab,
   active,
   m,
   onMeta,
   onCommitUrl,
-  fileNode,
+  boundNode,
   onAutoCache,
   pendingJumpsRef,
   onDomMutation,
@@ -45,11 +73,8 @@ export default function WebPage({
   m: WebTabMeta | undefined
   onMeta: (tabId: string, patch: Partial<WebTabMeta>) => void
   onCommitUrl: (tabId: string, url: string) => void
-  fileNode?: NodeRecord<'file'>
-  onAutoCache?: (
-    nodeId: string,
-    patch: { domFilter?: string; whitelist?: string[]; blacklist?: string[]; pureMode?: boolean; cachedContent?: string; cachedAt?: number; title?: string },
-  ) => void
+  boundNode?: BoundWebNode
+  onAutoCache?: (node: BoundWebNode, patch: WebNodeAutoPatch) => void
   pendingJumpsRef?: { current: Map<string, string> }
   onDomMutation?: (tabId: string) => void
   onNavigateReset?: (tabId: string) => void
@@ -58,6 +83,75 @@ export default function WebPage({
   const [src] = useState(tab.ref.url)
   const wvRef = useRef<WebviewTag | null>(null)
   const id = tab.id
+  /**
+   * 事件回调要读的「此刻这张卡」：boundNode 会随 store 变（每次回写都换一份），
+   * 但监听器是在挂载时一次装好的——所以要一个 ref 跟着走，不能让它进依赖
+   * （进了依赖就会每次 store 更新都重装一遍监听）。
+   */
+  const boundNodeRef = useRef(boundNode)
+  useEffect(() => {
+    boundNodeRef.current = boundNode
+  }, [boundNode])
+  /** 回写函数同理：GroupBody 每次 render 都给一个新的箭头函数 */
+  const autoCacheRef = useRef(onAutoCache)
+  useEffect(() => {
+    autoCacheRef.current = onAutoCache
+  }, [onAutoCache])
+
+  /*
+   * 页内标注（划词浮层「了解 / 注解 / 询问 / 标记」）：主进程把浮层点击连同锚点推回来，
+   * 这里认出自己这只 guest，写进网页卡再就地画出来（见 useWebMarks）。
+   * 只有网页卡存得下标注——文件卡的字段口径里没有这一项。
+   */
+  const webAnnotOverlay = useWebMarks({
+    tabId: tab.id,
+    webview: () => wvRef.current,
+    node: () => boundNodeRef.current,
+    patch: (node, annotations) => autoCacheRef.current?.(node, { annotations }),
+  })
+  /*
+   * 插件层：把这只页签登记进 pluginPage（插件 API unyra.page 看得见的东西）。
+   * 画法由这里提供——插件只交出「锚点 + 卡片」，注入脚本仍由宿主统一拼（shared/webMarks），
+   * 与内置标注共用同一份 DOM 包装逻辑，只是各占一层。
+   */
+  useEffect(() => {
+    registerWebTab(id, {
+      wcId: 0,
+      url: m?.url || tab.ref.url || '',
+      title: m?.title || '',
+      paint: (owner: string, specs: WebAnnotSpec[]) => {
+        const el = wvRef.current
+        if (!el) return
+        try {
+          const run = el.executeJavaScript(
+            paintScriptFor(owner, specs, document.documentElement.classList.contains('dark')),
+          ) as Promise<unknown> | undefined
+          if (run && typeof run.catch === 'function') void run.catch(() => {})
+        } catch {
+          // 未附着 / 已销毁：等 dom-ready 的 repaint
+        }
+      },
+    })
+    return () => unregisterWebTab(id)
+    // 只在页签身份变化时重新登记；地址/标题由事件里 updateWebTab 增量更新
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id])
+  useEffect(() => {
+    if (active) {
+      setActiveWebTab(id)
+      // 切回这枚页签：插件层可能在这期间被别处改过（例如浮窗里标了已学），补一次
+      repaintPlugins(id)
+    } else {
+      deactivateWebTab(id)
+    }
+  }, [active, id])
+  /**
+   * 三个截图时机（首次加载渲染后 / 切出这枚网页页签 / 关掉它之前）共用的那一个动作：
+   * 由下面的主 effect 装配（只有它手里有 webview 与 wcId），另两个时机通过这个 ref 触发。
+   */
+  const shotRef = useRef<(() => void) | null>(null)
+  /** 上一次已经抓过字节的 favicon 地址：同一张图不重复抓（页面会一直报同一个图标） */
+  const iconSrcRef = useRef<string | null>(null)
   /**
    * 这枚页签的会话分区：普通网页用内置浏览器 profile；agent 浏览器页签用自己的
    * `persist:agent-{agentId}`。作用域不合法就落一个孤立的 orphan 分区，**绝不回落到
@@ -81,6 +175,32 @@ export default function WebPage({
         return {}
       }
     }
+    /*
+     * 页面快照：整视口截一张，压成低画质 JPEG 写进网页卡（覆盖上一张）。
+     * 只有网页卡要这个（文件卡有自己的缩略图），所以这里卡类型不对就直接跳过。
+     * 后台 / 隐藏的 webview 也能截（主进程走 CDP 出帧），因此切出和关闭前那两次同样有效。
+     */
+    const takeShot = (): void => {
+      const node = boundNodeRef.current
+      if (!node || node.kind !== 'web') return
+      const write = autoCacheRef.current
+      if (!write) return
+      let wcId = 0
+      try {
+        wcId = typeof wv.getWebContentsId === 'function' ? wv.getWebContentsId() : 0
+      } catch {
+        wcId = 0
+      }
+      if (!wcId) return
+      void grabPageShot(() => native().web.capture(wcId)).then((shot) => {
+        if (!shot) return
+        // 这一轮等待期间页签可能已经换了卡：按 id 复核一次再写
+        const now = boundNodeRef.current
+        if (!now || now.id !== node.id) return
+        autoCacheRef.current?.(now, { shot, shotAt: Date.now() })
+      })
+    }
+    shotRef.current = takeShot
     const onStart = (): void => {
       onNavigateReset?.(id)
       onMeta(id, { loading: true, error: null })
@@ -89,26 +209,45 @@ export default function WebPage({
       onMeta(id, { loading: false, ...navState() })
 
       // 1. 纯净模式与 DOM 过滤（黑白名单）
-      const pureEnabled = fileNode ? (fileNode.data.pureMode !== false) : (m?.pureMode ?? false)
-      const whitelist = fileNode?.data.whitelist ?? m?.whitelist ?? (fileNode?.data.domFilter ? [fileNode.data.domFilter] : (m?.domFilter ? [m.domFilter] : []))
-      const blacklist = fileNode?.data.blacklist ?? m?.blacklist ?? []
+      const node = boundNodeRef.current
+      /*
+       * 只有「这枚页签就是节点的那一页」（ref.fileNodeId）才由节点数据决定纯净阅读与黑白名单；
+       * 只是顺带把快照写进某张卡的普通页签（ref.cacheNodeId）保持页签自己的活配置——
+       * 否则右键生成一个节点，正看着的页面会突然被套上一遍过滤。
+       */
+      const pureNode = tab.ref.fileNodeId && node?.kind === 'file' ? node : undefined
+      const pureEnabled = pureNode ? (pureNode.data.pureMode !== false) : (m?.pureMode ?? false)
+      const whitelist = pureNode?.data.whitelist ?? m?.whitelist ?? (pureNode?.data.domFilter ? [pureNode.data.domFilter] : (m?.domFilter ? [m.domFilter] : []))
+      const blacklist = pureNode?.data.blacklist ?? m?.blacklist ?? []
       if (pureEnabled) {
         void wv.executeJavaScript(buildApplyPureModeScript({ whitelist, blacklist }, true))
       }
 
-      // 2. 网页内容自动缓存至节点
-      if (fileNode && onAutoCache) {
-        void wv.executeJavaScript(`(() => {
-          const article = document.querySelector('article') || document.querySelector('main') || document.querySelector('[role="main"]') || document.body;
-          return article ? article.innerText.slice(0, 100000) : '';
-        })()`).then((res) => {
-          if (typeof res === 'string' && res.trim()) {
-            onAutoCache(fileNode.id, { cachedContent: res.trim(), cachedAt: Date.now() })
-          }
+      /*
+       * 2. 网页内容自动缓存至节点（节点自足：断网 / 站点失效时还能看这一段）。
+       *    只写**变了**的那一份：每次加载都回写同一段正文，等于让整份 store 白落盘一次。
+       */
+      if (node && onAutoCache) {
+        void wv.executeJavaScript(buildWebSnapshotScript()).then((res) => {
+          const text = typeof res === 'string' ? res.trim() : ''
+          if (!text || text === boundNodeRef.current?.data.cachedContent) return
+          autoCacheRef.current?.(node, { cachedContent: text, cachedAt: Date.now() })
         }).catch(() => {})
       }
 
-      // 3. 超链接元素选择器跳转
+      // 3. 首次（以及每次重新加载）渲染完：留下这一屏的快照
+      takeShot()
+
+      // 3.5 插件层重画：内置标注由 useWebMarks 自己挂 dom-ready，插件层要在这里补
+      try {
+        repaintPlugins(id)
+      } catch {
+        // 注入失败不影响页面本身
+      }
+      // 3.6 再告诉插件「这一页可以画了」：宿主内存里的层不跨重启，插件得按词表回填
+      emitPageReady(id)
+
+      // 4. 超链接元素选择器跳转
       const pendingSel = pendingJumpsRef?.current?.get(id)
       if (pendingSel && pendingJumpsRef?.current) {
         pendingJumpsRef.current.delete(id)
@@ -119,6 +258,7 @@ export default function WebPage({
       onNavigateReset?.(id)
       const url = (e as unknown as { url?: string }).url ?? ''
       onMeta(id, { url, loading: false, error: null, ...navState() })
+      updateWebTab(id, { url })
       // 主框架地址回写进页签（重启回到离开时的那一页）；页内跳转（hash）只改活信息
       if (/^https?:/i.test(url)) {
         onCommitUrl(id, url)
@@ -128,15 +268,17 @@ export default function WebPage({
     const onNavigateInPage = (e: Event): void => {
       const url = (e as unknown as { url?: string }).url
       onMeta(id, { ...(url ? { url } : {}), ...navState() })
+      if (url) updateWebTab(id, { url })
     }
     const onTitle = (e: Event): void => {
       const title = (e as unknown as { title?: string }).title
       if (title) {
         onMeta(id, { title })
+        updateWebTab(id, { title })
         const currentUrl = m?.url || tab.ref.url
         if (currentUrl) updateWebHistoryMeta(currentUrl, { title })
-        if (fileNode && !fileNode.data.titleCustomized) {
-          onAutoCache?.(fileNode.id, { title })
+        if (boundNode && !boundNode.data.titleCustomized) {
+          autoCacheRef.current?.(boundNode, { title })
         }
       }
     }
@@ -146,6 +288,20 @@ export default function WebPage({
         onMeta(id, { favicon })
         const currentUrl = m?.url || tab.ref.url
         if (currentUrl) updateWebHistoryMeta(currentUrl, { favicon })
+        /*
+         * logo 要进节点（卡面标题前面那个小图标），所以得把字节抓回来存成 data URL：
+         * 只存地址的话，断网 / 站点换图 / 分享给别人都会变成空白方块。
+         */
+        const node = boundNodeRef.current
+        if (node && node.kind === 'web' && iconSrcRef.current !== favicon) {
+          iconSrcRef.current = favicon
+          void grabIcon(favicon, (u) => native().web.fetchBinary(u)).then((icon) => {
+            if (!icon) return
+            const now = boundNodeRef.current
+            if (!now || now.id !== node.id) return
+            autoCacheRef.current?.(now, { icon })
+          })
+        }
       }
     }
     const onFail = (e: Event): void => {
@@ -167,6 +323,7 @@ export default function WebPage({
         if (!next || next === guestWcId) return
         if (guestWcId) unregisterAgentWebGuest(guestWcId)
         guestWcId = next
+        updateWebTab(id, { wcId: next })
         const ref = tab.ref
         if (ref.owner === 'agent' && ref.agentId) {
           registerAgentWebGuest(next, { agentId: ref.agentId, tabId: id })
@@ -235,6 +392,18 @@ export default function WebPage({
     }
   }, [src, id, onMeta, onCommitUrl, onDomMutation, onNavigateReset])
 
+  /*
+   * 另外两个截图时机。页签是常驻挂载的（切走只藏不卸），所以「切出」能稳定命中；
+   * 「关闭前」是组件卸载，best-effort——webview 可能已经先一步拆了，截不到就算了，
+   * 反正打开时和切出时那两张已经在了。
+   */
+  const wasActiveRef = useRef(active)
+  useEffect(() => {
+    if (wasActiveRef.current && !active) shotRef.current?.()
+    wasActiveRef.current = active
+  }, [active])
+  useEffect(() => () => shotRef.current?.(), [])
+
   const shellStyle = {
     position: 'absolute' as const,
     inset: 0,
@@ -267,18 +436,36 @@ export default function WebPage({
         allowpopups={ALLOW_POPUPS}
         style={{ display: 'flex', width: '100%', height: '100%' }}
       />
-      {m?.error && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-card/95">
-          <p className="max-w-[70%] break-all text-center text-[12.5px] text-ink-soft">{m.error}</p>
-          <button
-            type="button"
-            onClick={() => wvRef.current?.reload()}
-            className="rounded-md border border-line px-3 py-1 text-[12px] text-ink transition hover:bg-line/50"
-          >
-            {t('重试')}
-          </button>
-        </div>
-      )}
+      {/* 页内标注的两块宿主 DOM：40px 竖工具栏 + 注解列表（AnnotRail）、注解输入区与询问框 */}
+      {webAnnotOverlay}
+      {/* 插件浮层：页签右上角；只画当前可见的那一枚，避免隐藏页签里也有同一条面板 */}
+      {active && <PluginSurfacePanels surface="web" />}
+      {m?.error &&
+        (boundNode?.data.cachedContent ? (
+          /*
+           * 打不开就用节点上那份缓存：网页会失效（站点下线、域名过期、断网、要登录），
+           * 但「这张卡在拓扑图里是讲什么的」不该跟着一起失效——缓存跟着节点数据走，
+           * 分享给别人也还是这一段。
+           */
+          <CachedSnapshotView
+            error={m.error}
+            url={m.url || tab.ref.url}
+            content={boundNode.data.cachedContent}
+            cachedAt={boundNode.data.cachedAt}
+            onRetry={() => wvRef.current?.reload()}
+          />
+        ) : (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-card/95">
+            <p className="max-w-[70%] break-all text-center text-[12.5px] text-ink-soft">{m.error}</p>
+            <button
+              type="button"
+              onClick={() => wvRef.current?.reload()}
+              className="rounded-md border border-line px-3 py-1 text-[12px] text-ink transition hover:bg-line/50"
+            >
+              {t('重试')}
+            </button>
+          </div>
+        ))}
     </div>
   )
 }

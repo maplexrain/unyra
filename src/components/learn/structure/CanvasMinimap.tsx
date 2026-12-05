@@ -38,6 +38,7 @@ const MINI_FILL: Partial<Record<NodeKind, string>> = {
   video: '#ec4899',
   project: '#14b8a6',
   file: '#2563eb',
+  web: '#6366f1',
   classroom: '#38bdf8',
 }
 
