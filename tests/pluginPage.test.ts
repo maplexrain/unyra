@@ -35,6 +35,7 @@ import {
   activePage,
   addMark,
   clearPluginPageState,
+  emitPageReady,
   listMarks,
   onMarkAction,
   registerWebTab,
@@ -87,6 +88,20 @@ describe('pluginPage 登记表', () => {
     updateWebTab('t1', { url: 'https://example.com/b', title: 'B' })
     off()
     expect(seen).toEqual([{ tabId: 't1', url: 'https://example.com/b', title: 'B' }])
+  })
+
+  it('page:ready 在激活 / DOM 就绪时广播；换地址先清掉旧标记再通知', () => {
+    setupTab()
+    addMark('plugin:a', { term: 'alpha', body: '' })
+    const seen: unknown[] = []
+    const off = onPluginEvent('page:ready', (p) => seen.push(p))
+    emitPageReady()
+    expect(seen).toEqual([{ tabId: 't1', url: 'https://example.com/a', title: 'Example' }])
+    updateWebTab('t1', { url: 'https://example.com/b', title: 'B' })
+    off()
+    // 旧锚点在新文档里没有意义，不能留给下次 dom-ready 去重画
+    expect(listMarks('plugin:a')).toEqual([])
+    expect(seen.at(-1)).toEqual({ tabId: 't1', url: 'https://example.com/b', title: 'B' })
   })
 
   it('标记按 owner 分层：A 的增删只重画 A 那一层', () => {

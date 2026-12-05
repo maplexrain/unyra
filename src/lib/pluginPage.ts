@@ -62,7 +62,16 @@ export function updateWebTab(tabId: string, patch: Partial<Pick<TabEntry, 'wcId'
   if (!cur) return
   const next = update<TabEntry>(cur, patch)
   tabs.set(tabId, next)
-  if (next.url !== cur.url) emitPluginEvent('page:navigate', { tabId, url: next.url, title: next.title })
+  if (next.url !== cur.url) {
+    /*
+     * 地址变了：旧标记的锚点在新文档里没有意义，先整层丢掉。
+     * 不丢的话，下一次 dom-ready 会拿旧 spec 去重画，插件又因为「已经有一层」
+     * 而不再回填，最后变成新页面上一条标记都没有。
+     */
+    markLayers.delete(tabId)
+    emitPluginEvent('page:navigate', { tabId, url: next.url, title: next.title })
+    emitPageReady(tabId)
+  }
 }
 
 export function unregisterWebTab(tabId: string): void {
@@ -76,6 +85,7 @@ export function unregisterWebTab(tabId: string): void {
 export function setActiveWebTab(tabId: string | null): void {
   activeTabId = tabId
   for (const t of tabs.values()) t.active = t.tabId === tabId
+  if (tabId) emitPageReady(tabId)
 }
 
 /** 这枚页签被切走：只有当它还是「当前」时才清，避免抢掉刚切进来的那一枚 */
@@ -95,6 +105,20 @@ export function activePage(): WebPageInfo | null {
   const t = activeTabId ? tabs.get(activeTabId) : undefined
   if (!t) return null
   return { tabId: t.tabId, url: t.url, title: t.title }
+}
+
+/**
+ * 告诉插件「这枚页签的 DOM 可以画了」。
+ *
+ * 标记层是宿主内存里的东西：应用重启、插件重新加载都会清空，而插件自己的
+ * 词表还在磁盘上。没有这个事件，插件启动时根本没有时机把已有词条画回去。
+ * tabId 省略时用当前页签；页签还没登记就静默跳过，等 WebPage 的 dom-ready。
+ */
+export function emitPageReady(tabId?: string): void {
+  const id = tabId ?? activeTabId
+  const t = id ? tabs.get(id) : undefined
+  if (!t) return
+  emitPluginEvent('page:ready', { tabId: t.tabId, url: t.url, title: t.title })
 }
 
 /** 这个页签上最近一次选区（插件 page.selection 的返回值） */

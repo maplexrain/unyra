@@ -14,11 +14,11 @@
  */
 import { commands, events, onDispose, page, ui } from 'unyra'
 import WordbookPanel from './src/WordbookPanel'
-import { addFromSelection, handleMarkAction, upgradeLegacyMeanings } from './src/actions'
-import { ensureLoaded } from './src/store'
+import { addFromSelection, handleMarkAction, restorePageMarks, upgradeLegacyMeanings } from './src/actions'
 import { prefetch } from './src/dict'
 
-void ensureLoaded()
+// 词表在磁盘上，标记层在宿主内存里：启动先把当前页的词条画回去
+void restorePageMarks()
 // 旧版存下来的英文释义静默换成中文（只认旧词典那几种词性前缀）
 void upgradeLegacyMeanings()
 
@@ -35,7 +35,10 @@ const tool = ui.surface.toolButton({
   id: 'wordbook',
   title: '单词本（鼠标停留查看）',
   icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v18H6.5A1.5 1.5 0 0 1 5 19.5z"/><path d="M9 3v18"/><path d="M12.5 8h3.5M12.5 12h3.5"/></svg>',
-  onClick: () => panel.open(),
+  onClick: () => {
+    void restorePageMarks()
+    panel.open()
+  },
 })
 
 /* 3. 划词菜单项：只在短词条上出现（整段话不弹） */
@@ -59,7 +62,25 @@ const offSelection = events.on('page:selection', (raw) => {
   if (term.trim()) prefetch(term)
 })
 
-/* 6. 命令面板也能开 */
+/* 6. 页面 DOM 就绪 / 页签被激活：按词表把这一页的标记补回来 */
+const offReady = events.on('page:ready', (raw) => {
+  const p = raw as { tabId?: unknown; url?: unknown }
+  void restorePageMarks({
+    tabId: typeof p.tabId === 'string' ? p.tabId : undefined,
+    url: typeof p.url === 'string' ? p.url : undefined,
+  })
+})
+
+/* 7. 换地址时也一样：旧页签的标记已经被宿主清掉，新页要从词表重建 */
+const offNavigate = events.on('page:navigate', (raw) => {
+  const p = raw as { tabId?: unknown; url?: unknown }
+  void restorePageMarks({
+    tabId: typeof p.tabId === 'string' ? p.tabId : undefined,
+    url: typeof p.url === 'string' ? p.url : undefined,
+  })
+})
+
+/* 8. 命令面板也能开 */
 commands.register({
   id: 'open',
   title: '单词本：打开面板',
@@ -72,6 +93,8 @@ onDispose(() => {
   offPick()
   offAction()
   offSelection()
+  offReady()
+  offNavigate()
   panel.dispose()
   tool.dispose()
 })

@@ -25,7 +25,7 @@ import { agentWebPartition, isSafeAgentBrowserScope } from '../../../../shared/a
 import BlankWebPage from './BlankWebPage'
 import CachedSnapshotView from './CachedSnapshotView'
 import { useWebMarks } from './useWebMarks'
-import { deactivateWebTab, paintScriptFor, registerWebTab, repaintPlugins, setActiveWebTab, unregisterWebTab, updateWebTab } from '../../../lib/pluginPage'
+import { deactivateWebTab, emitPageReady, paintScriptFor, registerWebTab, repaintPlugins, setActiveWebTab, unregisterWebTab, updateWebTab } from '../../../lib/pluginPage'
 import { PluginSurfacePanels } from '../../plugins/PluginSurfacePanels'
 import type { Annotation } from '../../../learn/types'
 import type { WebAnnotSpec } from '../../../../shared/webMarks'
@@ -244,6 +244,8 @@ export default function WebPage({
       } catch {
         // 注入失败不影响页面本身
       }
+      // 3.6 再告诉插件「这一页可以画了」：宿主内存里的层不跨重启，插件得按词表回填
+      emitPageReady(id)
 
       // 4. 超链接元素选择器跳转
       const pendingSel = pendingJumpsRef?.current?.get(id)

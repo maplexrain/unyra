@@ -835,7 +835,7 @@ const README_MD = `# 插件骨架
 - \`unyra.files\`：私有目录 list / readText / writeText / mkdir / remove，以及用户选择文件句柄 \`pick / save\`
 - \`unyra.clipboard.writeText(text)\`：只写系统剪贴板
 - \`unyra.docs.active()\` / \`unyra.docs.insert(text)\`：当前焦点文档快照与插入（插入先确认，只进暂存区）
-- \`unyra.events.on(name, fn)\`：只读事件，现有 \`app:ready / theme:change / tab:open / tab:close / plugin:enable / plugin:disable / page:selection / page:navigate / page:closed\`
+- \`unyra.events.on(name, fn)\`：只读事件，现有 \`app:ready / theme:change / tab:open / tab:close / plugin:enable / plugin:disable / page:selection / page:navigate / page:ready / page:closed\`
 - \`unyra.page.active()\` / \`unyra.page.selection()\`：当前网页页签与最近一次划词（term 已归一化、occurrence 是第几次出现）
 - \`unyra.page.marks.add({ term, occurrence, body, card })\`：在正文里包一层自己的高亮；\`card.actions\` 的按钮点回 \`marks.onAction\`
 - \`unyra.ui.surface.toolButton / panel / selectionAction\`：左侧工具条按钮、页签右上角浮层、划词菜单项（内置四项之后顺延）

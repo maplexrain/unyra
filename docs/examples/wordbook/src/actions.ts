@@ -27,7 +27,7 @@ function markVisible(entry: WordEntry): boolean {
   return !!entry.markId
 }
 
-function paint(entry: WordEntry, occurrence = 0): string | null {
+function paint(entry: WordEntry, occurrence = entry.occurrence ?? 0): string | null {
   try {
     const id = page.marks.add({
       term: entry.term,
@@ -36,12 +36,69 @@ function paint(entry: WordEntry, occurrence = 0): string | null {
       card: cardOf(entry),
     })
     const active = page.active()
-    bindMark(entry.id, id, active?.tabId ?? '')
+    bindMark(entry.id, id, active?.tabId ?? '', occurrence)
     return id
   } catch (err) {
     // 没有打开的网页页签 / 锚点不在这一页：词照样进本子，只是这一页画不出来
     log.debug('标记未落页', err)
     return null
+  }
+}
+
+/** 同一篇文章只认地址本身；hash 是页内锚点，重新加载后不该让整页词条失效 */
+function pageKey(raw: string | undefined): string {
+  if (!raw) return ''
+  try {
+    const u = new URL(raw)
+    u.hash = ''
+    u.pathname = u.pathname.replace(/\/+$/, '') || '/'
+    return u.href
+  } catch {
+    return raw.split('#')[0] ?? raw
+  }
+}
+
+function markKey(term: string, occurrence: number | undefined): string {
+  return `${term.trim().toLowerCase()}\u0000${occurrence ?? 0}`
+}
+
+/**
+ * 把当前页的词条重新画回去。
+ *
+ * 宿主的标记层只在内存里：应用重启、插件「重新加载」之后都是空的。插件自己的
+ * 词表还在 kv 里，所以每次收到 page:ready（DOM 就绪 / 页签激活 / 插件刚装载）
+ * 就按 sourceUrl + occurrence 回填一次。
+ *
+ * 已经存在的标记不重复加：先按 term+occurrence 对账，多出来的（例如旧页残留）
+ * 删掉，缺的补上。这样页面刷新时宿主 repaint 过的那一层不会被画成两套。
+ */
+export async function restorePageMarks(info?: { tabId?: string; url?: string }): Promise<void> {
+  await ensureLoaded()
+  const active = page.active()
+  if (!active) return
+  if (info?.tabId && info.tabId !== active.tabId) return
+  if (info?.url && pageKey(info.url) !== pageKey(active.url)) return
+  const key = pageKey(active.url)
+  const wanted = snapshot().words.filter((w) => pageKey(w.sourceUrl) === key)
+  const existing = page.marks.list()
+  const wantedKeys = new Set(wanted.map((w) => markKey(w.term, w.occurrence)))
+  const existingKeys = new Set(existing.map((m) => markKey(m.term, m.occurrence)))
+  for (const mark of existing) {
+    if (!wantedKeys.has(markKey(mark.term, mark.occurrence))) page.marks.remove(mark.id)
+  }
+  for (const entry of wanted) {
+    if (existingKeys.has(markKey(entry.term, entry.occurrence))) continue
+    try {
+      const id = page.marks.add({
+        term: entry.term,
+        occurrence: entry.occurrence ?? 0,
+        body: entry.meaning,
+        card: cardOf(entry),
+      })
+      bindMark(entry.id, id, active.tabId, entry.occurrence ?? 0)
+    } catch (err) {
+      log.debug('标记回填失败', err)
+    }
   }
 }
 
@@ -52,8 +109,12 @@ export async function addFromSelection(sel: { text: string; term: string; occurr
     term: sel.term || sel.text,
     sourceUrl: active?.url,
     sourceTitle: active?.title,
+    occurrence: sel.occurrence,
   })
   if (!existed) paint(entry, sel.occurrence)
+  else if (!page.marks.list().some((m) => m.term.trim().toLowerCase() === entry.term.trim().toLowerCase())) {
+    paint(entry, entry.occurrence ?? sel.occurrence)
+  }
   ui.toast(existed ? `「${entry.term}」已经在单词本里了` : `已加入单词本：${entry.term}`)
   if (entry.meaning) return
   setLooking(entry.id, true)
@@ -153,7 +214,13 @@ export async function addManual(term: string): Promise<void> {
   const clean = term.trim()
   if (!clean) return
   const existed = findWord(clean)
-  const { entry } = await addWord({ term: clean })
+  const active = page.active()
+  const { entry } = await addWord({
+    term: clean,
+    sourceUrl: active?.url,
+    sourceTitle: active?.title,
+    occurrence: 0,
+  })
   if (!existed) {
     paint(entry)
     setLooking(entry.id, true)

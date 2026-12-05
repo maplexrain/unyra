@@ -16,6 +16,8 @@ export interface WordEntry {
   learned: boolean
   sourceUrl?: string
   sourceTitle?: string
+  /** 加入时是这一页第几次出现；重载后靠它把标记画回同一个位置 */
+  occurrence?: number
   /** 当前页上这条词的高亮 id（换页就失效，只用于本页操作） */
   markId?: string
   markTabId?: string
@@ -100,6 +102,7 @@ export async function addWord(input: {
   example?: string
   sourceUrl?: string
   sourceTitle?: string
+  occurrence?: number
 }): Promise<{ entry: WordEntry; existed: boolean }> {
   await ensureLoaded()
   const term = input.term.trim()
@@ -115,6 +118,7 @@ export async function addWord(input: {
     learned: false,
     sourceUrl: input.sourceUrl,
     sourceTitle: input.sourceTitle,
+    occurrence: input.occurrence ?? 0,
   }
   await persist([entry, ...state.words])
   return { entry, existed: false }
@@ -136,8 +140,8 @@ export function setPhonetic(id: string, phonetic: string): void {
   patchWord(id, { phonetic })
 }
 
-export function bindMark(id: string, markId: string, tabId: string): void {
-  patchWord(id, { markId, markTabId: tabId })
+export function bindMark(id: string, markId: string, tabId: string, occurrence?: number): void {
+  patchWord(id, { markId, markTabId: tabId, ...(typeof occurrence === 'number' ? { occurrence } : {}) })
 }
 
 export function toggleLearned(id: string): WordEntry | undefined {

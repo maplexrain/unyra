@@ -45,7 +45,7 @@ import { PLUGIN_API_VERSION } from './pluginApi'
 import { native } from './native'
 import { createPluginExtrasApi, clearPluginContentRegistrations } from './pluginApiExtras'
 import { createPluginWebApi } from './pluginWebApi'
-import { clearPluginPageState } from './pluginPage'
+import { clearPluginPageState, emitPageReady } from './pluginPage'
 import { clearPluginSurfaces } from './pluginSurface'
 import { emitPluginEvent } from './pluginEvents'
 import { pluginTheme } from './pluginTheme'
@@ -652,6 +652,9 @@ async function loadEntry(entry: PluginEntry): Promise<LoadedPlugin> {
   registry.set(entry.id, loaded)
   compileErrors.delete(entry.id)
   emitPluginEvent('plugin:enable', { pluginId: entry.id })
+  // 插件刚装载完，宿主内存里的标记层是空的（应用重启 / 插件重载都会清）。
+  // 给当前网页补一次 page:ready，插件才有机会按自己的持久化词表回填。
+  emitPageReady()
   return loaded
 }
 

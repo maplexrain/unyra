@@ -296,9 +296,10 @@ const off = unyra.events.on('theme:change', (payload) => {
 ```
 
 现有事件：`app:ready`、`theme:change`、`tab:open`、`tab:close`、
-`plugin:enable`、`plugin:disable`、`page:selection`、`page:navigate`、`page:closed`。
+`plugin:enable`、`plugin:disable`、`page:selection`、`page:navigate`、`page:ready`、`page:closed`。
 事件只读，插件不能 emit；`page:*` 带选区文本与地址，订阅需要声明 `page`；`app:ready`
-在宿主挂载后只发一次，晚订阅会在微任务里补发。
+在宿主挂载后只发一次，晚订阅会在微任务里补发。`page:ready` 在页面 DOM 就绪、页签被激活、
+或插件刚装载时发出——标记层只在宿主内存里，重启 / 重载后插件要在这里按自己的持久化数据回填。
 
 ### 网页上下文、页内标记与界面插槽
 

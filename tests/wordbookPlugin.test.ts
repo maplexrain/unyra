@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const ID = 'ac5cf75b-1b3e-499a-9b1d-fb20a63cb11d'
 
-const h = vi.hoisted(() => ({ items: [] as unknown[][] }))
+const h = vi.hoisted(() => ({ items: [] as unknown[][], kv: undefined as unknown }))
 
 vi.mock('../src/lib/native', async () => {
   const { readFileSync, readdirSync, statSync } = await import('node:fs')
@@ -53,7 +53,7 @@ vi.mock('../src/lib/native', async () => {
         dataRead: async () => ({ ok: true, values: [] }),
         dataAppend: async () => ({ ok: true }),
         dataReplace: async () => ({ ok: true }),
-        kvGet: async () => ({ ok: true, value: undefined }),
+        kvGet: async () => ({ ok: true, value: h.kv }),
         kvSet: async () => ({ ok: true }),
         kvDelete: async () => ({ ok: true }),
         kvKeys: async () => ({ ok: true, keys: [] }),
@@ -78,6 +78,7 @@ vi.mock('../src/lib/native', async () => {
 
 beforeEach(() => {
   h.items.length = 0
+  h.kv = undefined
 })
 
 describe('单词本插件（完整案例）', () => {
@@ -100,5 +101,32 @@ describe('单词本插件（完整案例）', () => {
       },
     ])
     expect(mod.pluginCommands().map((c) => `${c.pluginId}:${c.id}`)).toContain(`${ID}:open`)
+  })
+
+  it('插件重新加载后按词表把当前页的标记画回去', async () => {
+    const mod = await import('../src/lib/plugins')
+    const { registerWebTab, setActiveWebTab, listMarks } = await import('../src/lib/pluginPage')
+    registerWebTab('t1', {
+      wcId: 7,
+      url: 'https://example.com/a',
+      title: 'A',
+      paint: () => {},
+    })
+    setActiveWebTab('t1')
+    h.kv = [
+      {
+        id: 'w1',
+        term: 'alpha',
+        meaning: '阿尔法',
+        createdAt: 1,
+        learned: false,
+        sourceUrl: 'https://example.com/a',
+        occurrence: 1,
+      },
+    ]
+    await mod.reloadUserPlugin(ID)
+    await vi.waitFor(() => {
+      expect(listMarks(`plugin:${ID}`).map((m) => [m.term, m.occurrence])).toEqual([['alpha', 1]])
+    })
   })
 })
