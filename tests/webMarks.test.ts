@@ -264,7 +264,24 @@ describe('划词菜单（选中就浮在选区上方）', () => {
     expect(menu()).toBeNull()
   })
 
-  it('整段长文本：不给「了解」（与文档页同一条短词条规则）', async () => {
+  it('整段长文本（带句读）：也给「了解」（上限 1000 字）', async () => {
+    runWatcher()
+    const whole = document.createRange()
+    const node = document.getElementById('p')!.firstChild!
+    whole.setStart(node, 0)
+    whole.setEnd(node, node.nodeValue!.length)
+    const sel = window.getSelection()!
+    sel.removeAllRanges()
+    sel.addRange(whole)
+    document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0 }))
+    await new Promise((r) => setTimeout(r, 10))
+    const texts = Array.from(menu()!.querySelectorAll('button')).map((b) => b.textContent)
+    expect(texts).toContain('了解1')
+    expect(texts.length).toBe(4)
+  })
+
+  it('超过 1000 字的整段：不给「了解」', async () => {
+    document.getElementById('p')!.textContent = '字'.repeat(1001)
     runWatcher()
     const whole = document.createRange()
     const node = document.getElementById('p')!.firstChild!

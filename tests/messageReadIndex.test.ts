@@ -15,8 +15,16 @@ import {
 
 const m = (id: string, ts: number) => ({ id, ts })
 
-function Probe({ list, pinned }: { list: { id: string; ts: number }[]; pinned: boolean }) {
-  const unread = useChatReadIndex('group:probe', list, pinned)
+function Probe({
+  list,
+  pinned,
+  active = true,
+}: {
+  list: { id: string; ts: number }[]
+  pinned: boolean
+  active?: boolean
+}) {
+  const unread = useChatReadIndex('group:probe', list, pinned, active)
   return React.createElement('span', { 'data-unread': String(unread) })
 }
 
@@ -90,6 +98,32 @@ describe('消息浏览记录（按通道）', () => {
       root.render(React.createElement(Probe, { list: [a, b, c], pinned: false }))
     })
     expect(host.querySelector('[data-unread]')?.getAttribute('data-unread')).toBe('1')
+
+    act(() => {
+      root.unmount()
+    })
+    host.remove()
+  })
+
+  it('hook：隐藏的通道面板不替用户推进已读位置', () => {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    const a = m('a', 10)
+    const b = m('b', 20)
+
+    act(() => {
+      root.render(React.createElement(Probe, { list: [a], pinned: true, active: false }))
+    })
+    act(() => {
+      root.render(React.createElement(Probe, { list: [a, b], pinned: true, active: false }))
+    })
+    expect(chatReadMark('group:probe')).toBeNull()
+
+    act(() => {
+      root.render(React.createElement(Probe, { list: [a, b], pinned: true, active: true }))
+    })
+    expect(chatReadMark('group:probe')!.id).toBe('b')
 
     act(() => {
       root.unmount()

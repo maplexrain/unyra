@@ -20,7 +20,7 @@ import { registerExamIpc } from './examWindow'
 import { applyAppIcon } from './applyIcon'
 import { rebuildAppMenu, logoSvgPath, appIcon } from './icon'
 import { showMainWindow, flashMainWindow, mainWindow } from './windows'
-import { rebuildTrayMenu, hideToTray, quitApp, showTrayBalloon, clearCloseFallback } from './tray'
+import { rebuildTrayMenu, hideToTray, quitApp, showTrayBalloon, clearCloseFallback, setTrayUnread } from './tray'
 import { pdfFooter, pdfPageSize, saveFilters } from './exportPdf'
 import type { ExportPdfPayload } from './exportPdf'
 import { getFocusedAppName } from './focusedApp'
@@ -166,6 +166,33 @@ export function registerIpc(): void {
     const image = nativeImage.createFromDataURL(dataUrl)
     if (image.isEmpty()) return false
     applyAppIcon(image)
+    return true
+  })
+  /**
+   * 托盘未读：图标由渲染层画好（红点、主题底板都在那边），主进程只负责设置与
+   * tooltip / 右键菜单。count=0 时走普通图标并清空未读摘要。
+   */
+  ipcMain.handle('app:setTrayUnread', (_e, payload: unknown) => {
+    if (!payload || typeof payload !== 'object') return false
+    const record = payload as Record<string, unknown>
+    const icon = typeof record.icon === 'string' ? record.icon : ''
+    if (!icon.startsWith('data:image/png')) return false
+    const image = nativeImage.createFromDataURL(icon)
+    if (image.isEmpty()) return false
+    const count = typeof record.count === 'number' && Number.isFinite(record.count) ? Math.max(0, Math.floor(record.count)) : 0
+    const entries = Array.isArray(record.entries)
+      ? record.entries
+          .filter((entry): entry is { name: string; count: number } => Boolean(entry) && typeof entry === 'object')
+          .map((entry) => ({
+            name: typeof (entry as { name?: unknown }).name === 'string' ? (entry as { name: string }).name.trim() : '',
+            count:
+              typeof (entry as { count?: unknown }).count === 'number'
+                ? Math.max(0, Math.floor((entry as { count: number }).count))
+                : 0,
+          }))
+          .filter((entry) => entry.count > 0)
+      : []
+    setTrayUnread(image, count > 0 ? { count, entries } : null)
     return true
   })
 

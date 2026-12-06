@@ -328,7 +328,9 @@ export default function TabBar({
       data-tab-bar-root=""
       data-tab-bar-layout={layout}
       className={
-        'no-print relative flex h-full min-w-0 max-w-full shrink-0 items-stretch gap-2 py-0 ' +
+        // 不能在顶栏里 shrink-0：页签一多会把整条撑出中段，压到右侧插件 / 工具按钮下面。
+        // 让它在可用宽度内收缩，内部 TabStrip 自己横向滚动。
+        'no-print relative flex h-full min-w-0 max-w-full shrink items-stretch gap-2 py-0 ' +
         (snap ? ' moji-tab-snap' : '')
       }
     >

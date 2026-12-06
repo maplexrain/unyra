@@ -1,4 +1,5 @@
 import type { PlaybackStatus, SubtitleStyleConfig } from '../../../learn/classroom/types'
+import type { ClassroomVideoExportState } from './useClassroomVideoExport'
 import ClassroomSubtitleMenu from './ClassroomSubtitleMenu'
 import ClassroomSfxMenu from './ClassroomSfxMenu'
 import {
@@ -11,6 +12,9 @@ import {
   Minimize,
   FileCode,
   FolderTree,
+  Download,
+  Square,
+  LoaderCircle,
 } from 'lucide-react'
 import { t } from '../../../i18n'
 
@@ -32,6 +36,9 @@ export interface ClassroomControlsProps {
   onToggleSubtitle: () => void
   subtitleStyle: SubtitleStyleConfig
   onChangeSubtitleStyle: (patch: Partial<SubtitleStyleConfig>) => void
+  exportState: ClassroomVideoExportState
+  onExportVideo: () => void
+  onCancelExport: () => void
 }
 
 const SPEED_OPTIONS = [0.75, 1.0, 1.25, 1.5, 2.0]
@@ -54,6 +61,9 @@ export default function ClassroomControls({
   onToggleSubtitle,
   subtitleStyle,
   onChangeSubtitleStyle,
+  exportState,
+  onExportVideo,
+  onCancelExport,
 }: ClassroomControlsProps) {
   const isPlaying = status === 'playing'
   const isEnded = status === 'ended'
@@ -106,8 +116,6 @@ export default function ClassroomControls({
             ? t('正在演播...')
             : status === 'paused'
             ? t('已暂停')
-            : status === 'waiting_checkpoint'
-            ? t('等待思考')
             : status === 'ended'
             ? t('演播完毕')
             : t('就绪')}
@@ -169,6 +177,34 @@ export default function ClassroomControls({
           className="flex h-8 w-8 items-center justify-center rounded-lg border border-line/40 text-ink-soft hover:bg-line/50 hover:text-ink transition cursor-pointer"
         >
           <FileCode size={15} />
+        </button>
+
+        {/* 导出视频：从头完整播放一遍，录成 MP4（环境不支持时退 WebM） */}
+        <button
+          type="button"
+          onClick={exportState === 'recording' ? onCancelExport : onExportVideo}
+          disabled={exportState === 'saving'}
+          title={
+            exportState === 'recording'
+              ? t('取消录制')
+              : exportState === 'saving'
+              ? t('正在保存视频')
+              : t('从头播放并导出为 MP4 视频')
+          }
+          className={`flex h-8 w-8 items-center justify-center rounded-lg transition cursor-pointer border disabled:cursor-wait ${
+            exportState === 'recording'
+              ? 'border-rose-400/50 bg-rose-500/10 text-rose-500'
+              : 'border-line/40 text-ink-soft hover:bg-line/50 hover:text-ink'
+          }`}
+          aria-label={t('导出视频')}
+        >
+          {exportState === 'recording' ? (
+            <Square size={12} className="fill-current" />
+          ) : exportState === 'saving' ? (
+            <LoaderCircle size={14} className="animate-spin" />
+          ) : (
+            <Download size={14} />
+          )}
         </button>
 
         {/* 全屏切换 */}

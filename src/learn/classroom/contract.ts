@@ -40,26 +40,44 @@ export const CLASSROOM_LAYOUT = {
     '课堂画布视觉自成一系（stage-kit）：基于纸墨主题令牌自动适配浅色与深色，严禁硬编码死白/死黑文字色；文档区「容器严禁圆角」等排版律不适用于课堂内 html',
 }
 
-/** 最小完整 course 示例：一个画面讲清全部要素（唯一 id / data-hidden / 四类动作 / sfx 标点） */
+/** 最小完整 course 示例：开场先介绍、先出画面再开口、结尾明确收束；唯一 id / data-hidden / 三类动作 / sfx 标点 */
 export const CLASSROOM_COURSE_EXAMPLE = {
   courseId: 'limit-intro',
   title: '极限的直觉',
+  description: '从 0.999… 是不是 1 出发，理解无限逼近',
   scenes: [
     {
       id: 'scene-1',
-      title: '痛点引入',
+      title: '开场：本次课堂要讲什么',
       html:
         '<div class="stage-center">' +
-        '<h2 id="question" data-hidden>0.999… 到底等不等于 1？</h2>' +
+        '<div id="eyebrow" class="stage-eyebrow" data-hidden>本次课堂</div>' +
+        '<h2 id="topic" class="stage-title" data-hidden>极限的直觉</h2>' +
+        '<div id="question" data-hidden>0.999… 到底等不等于 1？</div>' +
+        '</div>',
+      actions: [
+        { type: 'visual', verb: 'appear', target: 'eyebrow', blocking: true },
+        { type: 'visual', verb: 'appear', target: 'topic', blocking: true },
+        { type: 'wait', duration: 400, blocking: true },
+        { type: 'speak', text: '大家好，今天来理解极限' },
+        { type: 'speak', text: '先看清无限逼近是什么意思' },
+        { type: 'visual', verb: 'appear', target: 'question', blocking: true, params: { sfx: 'chime' } },
+        { type: 'wait', duration: 500, blocking: true },
+        { type: 'speak', text: '零点九九循环到底等不等于一' },
+      ],
+    },
+    {
+      id: 'scene-2',
+      title: '收束：记住一句话',
+      html:
+        '<div class="stage-center">' +
         '<ui-card id="answer" tone="seal" icon="sparkles" data-hidden>无限逼近，就是相等</ui-card>' +
         '</div>',
       actions: [
-        { type: 'speak', text: '先看一个扎心的问题' },
-        { type: 'visual', verb: 'appear', target: 'question', blocking: true },
-        { type: 'speak', text: '你的直觉是什么' },
-        { type: 'visual', verb: 'popIn', target: 'answer', params: { sfx: 'chime' } },
-        { type: 'speak', text: '其实答案藏在这句话里' },
-        { type: 'checkpoint', title: '你选哪一个？', blocking: true },
+        { type: 'visual', verb: 'appear', target: 'answer', blocking: true },
+        { type: 'wait', duration: 300, blocking: true },
+        { type: 'speak', text: '无限逼近，就是相等' },
+        { type: 'speak', text: '本次课堂到这里，我们下次见' },
       ],
     },
   ],
@@ -79,20 +97,18 @@ export function classroomSchemaPayload(): Record<string, unknown> {
       title: 'string，画面名（时间轴分段导航用）',
       sfx: 'string，可选——进幕转场音效（如 whoosh / swell / paper，清单 api.classroom.sounds()；none 静音）',
       html: 'string，H5 片段——受控元素必须有唯一 id；初始隐藏的声明 data-hidden；可用预置舞台类与 31 种 <ui-*> 组件（清单 api.classroom.components()）',
-      actions: 'LessonAction[]——动作列表字段名就是 actions，不是 beats',
+      actions: 'LessonAction[]——动作列表字段名就是 actions，不是 beats；课堂连续播放，只有 speak / visual / wait 三类',
     },
     actions: {
       speak: '{ type:"speak", text, subtitle?, blocking? }——text 是朗读与字幕唯一源，严禁句号，每句 8-16 字（上限 20）；blocking 缺省 true',
       visual:
         '{ type:"visual", verb, target, params?, blocking? }——verb 白名单 api.classroom.verbs()；target 是本画面 html 里的元素 id（不带 #）；params.sfx 可挂同步音效（见 api.classroom.sounds()，传 none 关闭自带音）；blocking 缺省 false',
-      wait: '{ type:"wait", duration, blocking: true }——气口留白，duration 毫秒',
-      checkpoint:
-        '{ type:"checkpoint", title?, sfx?, blocking: true }——暂停画面弹出 title 浮层让学生自己想（默认响 bell，可传 sfx:"none"）。**不判分**；随堂选项展示用 ui-quiz 组件（同样没有判定回路），别把它当题库',
+      wait: '{ type:"wait", duration, blocking: true }——气口留白，duration 毫秒；也用于「先让画面落定，再开口」',
     },
     verbs:
-      '两套动效表严格分开：action.verb（时间轴调度：riseIn/unfold/stamp/shimmer/spotlight/ripple/dimOthers 等）→ api.classroom.verbs()；data-anim="名"（换幕挂载播一次，不受时间轴控制）→ api.classroom.animations()。动效名想当然填进 verb 会静默不生效',
+      '两套动效表严格分开：action.verb（时间轴调度：riseIn/unfold/stamp/shimmer/spotlight/ripple/dimOthers 等）→ api.classroom.verbs()；data-anim="名"（换幕挂载播一次，不受时间轴控制）→ api.classroom.animations()。动效名想当然填进 verb 会静默不生效。课堂是连续类视频播放：没有 checkpoint、没有答题、没有需要点击才继续的互动；每句 speak 之前先把要讲的内容用 visual 摆出来（必要时 blocking:true 或 wait），再开口',
     sounds:
-      '内置 22 个 WebAudio 实时合成音效（零资源依赖）→ api.classroom.sounds()。原则：一幕只给 1~3 个戏剧节点配音（标点而非背景墙），checkpoint/countUp/typewriter/stamp/tada 已自带贴合音效，快进（seek）会自动保持静音',
+      '内置 22 个 WebAudio 实时合成音效（零资源依赖）→ api.classroom.sounds()。原则：一幕只给 1~3 个戏剧节点配音（标点而非背景墙），countUp/typewriter/stamp/tada 已自带贴合音效，快进（seek）会自动保持静音',
     layout: CLASSROOM_LAYOUT,
     components:
       'ui-* 组件的属性与子节点约定（含 <ui-step> / <ui-option> / <ui-node> / <ui-timeline-item> 子项）逐条见 api.classroom.components() 每条的 description 与 example——课堂 html 手写样式前先查它',

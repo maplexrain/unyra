@@ -14,8 +14,16 @@
  * 摆放：由 GroupBody 算好后 portal 进顶栏中段的页签槽，排在页签栏**前面**（栏首）。
  * 顶栏形态与副栏形态都只画这一份：副栏里的那条栏只有文档页签。
  */
-import { Bot, Settings2 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { Bot, Settings2, Users } from 'lucide-react'
 import { t } from '../../../i18n'
+import type { AgentUnreadEntry, AgentUnreadSummary } from '../../agent/panel/agentUnread'
+import { AgentAvatarGlyph } from '../agent-team/AgentAvatarGlyph'
+
+const TIP_WIDTH = 268
+const TIP_GAP = 2
+const TIP_CLOSE_DELAY = 220
 
 export type AppPageKind = 'settings' | 'agentTeam'
 
@@ -31,6 +39,12 @@ export interface AppPageEntriesProps {
    * 这颗入口就不画（设置页与目标无关，一直留着）。
    */
   hasGoal?: boolean
+  /** 全局未读摘要：只在「不在智能体页」时交给这里显示 */
+  unread?: AgentUnreadSummary
+  /** 当前是否该显示未读：不在智能体页且确实有未读 */
+  showUnread?: boolean
+  /** 点未读里的某一位：跳到智能体页并打开它对应的对话/群聊消息 */
+  onOpenUnread?: (entry: AgentUnreadEntry) => void
 }
 
 /** 与 TabStrip 里的页签同一套外观：高度撑满整条栏、图标 + 标题、激活时抬底色 */
@@ -47,7 +61,48 @@ export function AppPageEntries({
   onOpenAgentTeam,
   divider = true,
   hasGoal = true,
+  unread,
+  showUnread = false,
+  onOpenUnread,
 }: AppPageEntriesProps) {
+  const unreadTotal = unread?.total ?? 0
+  const unreadEntries = unread?.entries ?? []
+  const badgeText = unreadTotal > 99 ? '99+' : String(unreadTotal)
+  const [tipAt, setTipAt] = useState<{ left: number; top: number } | null>(null)
+  const closeTimer = useRef<number | null>(null)
+  const canShowTip = showUnread && unreadTotal > 0
+
+  const cancelClose = (): void => {
+    if (closeTimer.current !== null) {
+      window.clearTimeout(closeTimer.current)
+      closeTimer.current = null
+    }
+  }
+
+  const closeSoon = (): void => {
+    cancelClose()
+    closeTimer.current = window.setTimeout(() => {
+      closeTimer.current = null
+      setTipAt(null)
+    }, TIP_CLOSE_DELAY)
+  }
+
+  useEffect(
+    () => () => {
+      if (closeTimer.current !== null) window.clearTimeout(closeTimer.current)
+    },
+    [],
+  )
+
+  const openTip = (node: HTMLElement): void => {
+    if (!canShowTip) return
+    cancelClose()
+    const rect = node.getBoundingClientRect()
+    setTipAt({
+      left: Math.max(8, Math.min(rect.left, window.innerWidth - TIP_WIDTH - 8)),
+      top: rect.bottom + TIP_GAP,
+    })
+  }
   return (
     <>
       <div className="flex h-full shrink-0 items-stretch gap-[3px] pl-2">
@@ -67,14 +122,90 @@ export function AppPageEntries({
             type="button"
             role="tab"
             aria-selected={active === 'agentTeam'}
-            title={t('智能体')}
+            title={
+              canShowTip
+                ? t('智能体 · {0} 条未读消息', unreadTotal)
+                : t('智能体')
+            }
             onClick={onOpenAgentTeam}
+            onMouseEnter={(event) => openTip(event.currentTarget)}
+            onMouseLeave={closeSoon}
             className={entryClass(active === 'agentTeam')}
           >
-            <span className="shrink-0 text-emerald-500 dark:text-emerald-400"><Bot size={14} className="shrink-0" /></span>
+            <span className="relative shrink-0 text-emerald-500 dark:text-emerald-400">
+              <Bot size={14} className="shrink-0" />
+              {canShowTip && (
+                <span
+                  aria-hidden
+                  className="pointer-events-none absolute -right-2.5 -top-2 flex min-w-[14px] items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-semibold leading-[14px] text-white shadow-[0_0_0_2px_var(--color-card)] animate-pulse"
+                >
+                  {badgeText}
+                </span>
+              )}
+            </span>
             <span className="truncate">{t('智能体')}</span>
           </button>
         )}
+
+        {canShowTip &&
+          tipAt &&
+          createPortal(
+            <div
+              role="tooltip"
+              data-agent-unread-tip=""
+              style={{ left: tipAt.left, top: tipAt.top }}
+              onMouseEnter={cancelClose}
+              onMouseLeave={closeSoon}
+              className="no-drag fixed z-[120] w-[268px] overflow-hidden rounded-md border border-line-strong/80 bg-card/98 text-left shadow-[0_10px_28px_rgba(31,27,23,0.22)] backdrop-blur"
+            >
+              <div className="flex items-center gap-2 border-b border-line/60 px-3 py-2">
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-seal/12 text-seal-deep">
+                  <Users size={12} />
+                </span>
+                <div className="min-w-0">
+                  <div className="text-[11.5px] font-semibold text-ink-strong">
+                    {t('{0} 条未读消息', unreadTotal)}
+                  </div>
+                  <div className="text-[10px] text-ink-faint">{t('智能体正在找你')}</div>
+                </div>
+                <span className="ml-auto h-2 w-2 shrink-0 rounded-full bg-red-500 animate-pulse" />
+              </div>
+              <div className="max-h-[220px] overflow-y-auto p-1">
+                {unreadEntries.slice(0, 8).map((entry) => (
+                  <button
+                    key={entry.key}
+                    type="button"
+                    onClick={() => {
+                      setTipAt(null)
+                      if (onOpenUnread) onOpenUnread(entry)
+                      else onOpenAgentTeam()
+                    }}
+                    className="flex h-8 w-full cursor-pointer items-center gap-2 rounded px-2 text-left text-[11px] text-ink-soft transition-colors hover:bg-line/45 hover:text-ink-strong"
+                  >
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-line/40">
+                      <AgentAvatarGlyph
+                        avatarId={entry.avatarId}
+                        fallback={Bot}
+                        size={13}
+                        imgSize={24}
+                        imgClassName="h-6 w-6 rounded-full"
+                      />
+                    </span>
+                    <span className="min-w-0 flex-1 truncate">{entry.name || t('智能体')}</span>
+                    <span className="shrink-0 rounded-full bg-red-500/10 px-1.5 text-[10px] font-medium text-red-500">
+                      {t('{0} 条', entry.count)}
+                    </span>
+                  </button>
+                ))}
+                {unreadEntries.length > 8 && (
+                  <div className="px-2 py-1.5 text-[10px] text-ink-faint">
+                    {t('还有 {0} 位发送者', unreadEntries.length - 8)}
+                  </div>
+                )}
+              </div>
+            </div>,
+            document.body,
+          )}
       </div>
       {/* 应用页与文档页签之间的细线：与「固定页签 / 普通页签」那条同款 */}
       {divider && (

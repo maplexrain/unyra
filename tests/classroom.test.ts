@@ -132,8 +132,7 @@ describe('互动课堂 (Interactive Classroom) 核心逻辑与编译器测试', 
     })
   })
 
-  describe('3. 动作调度器与确定性快进 (LessonScheduler & Deterministic Seek)', () => {
-    it('支持播放、暂停与瞬时快进 (Instant Finish)', async () => {
+  describe('3. 动作调度器与确定性快进 (LessonScheduler & Deterministic Seek)', () => {    it('支持播放、暂停与瞬时快进 (Instant Finish)', async () => {
       const mockElement = document.createElement('div')
       mockElement.id = 'target1'
       mockElement.setAttribute('data-hidden', '')
@@ -186,6 +185,44 @@ describe('互动课堂 (Interactive Classroom) 核心逻辑与编译器测试', 
       expect(lastSnapshot.sceneIndex).toBe(0)
       expect(lastSnapshot.actionIndex).toBe(2)
 
+      scheduler.destroy()
+    })
+
+    it('旧课件的 checkpoint 直接跳过，不会卡住播放', async () => {
+      const mockViewport = {
+        mountScene: vi.fn(),
+        getElement: vi.fn(() => null),
+        queryAll: vi.fn(() => []),
+      } as unknown as StageViewport
+      const speak = vi.fn(() => ({
+        pause: vi.fn(),
+        resume: vi.fn(),
+        stop: vi.fn(),
+        finished: Promise.resolve(),
+      }))
+      const compiler = new ActionCompiler(mockViewport, { speak } as unknown as ITTSAdapter)
+      let last: any = null
+      const course: LessonCourse = {
+        courseId: 'legacy-checkpoint',
+        title: '旧课',
+        scenes: [
+          {
+            id: 's1',
+            title: '旧画面',
+            html: '<div></div>',
+            actions: [
+              { type: 'checkpoint', title: '旧检查点', blocking: true },
+              { type: 'speak', text: '继续讲' },
+            ],
+          },
+        ],
+      }
+      const scheduler = new LessonScheduler(course, mockViewport, compiler, (s) => {
+        last = s
+      })
+      await scheduler.play()
+      expect(speak).toHaveBeenCalledWith('继续讲', 1)
+      expect(last.status).toBe('ended')
       scheduler.destroy()
     })
   })

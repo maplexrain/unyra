@@ -109,7 +109,7 @@ export default memo(function OutlineView({
   }, [])
 
   return (
-    <div className="relative flex h-full w-full flex-col overflow-hidden bg-paper dark:bg-card/30">
+    <div className="relative flex h-full w-full flex-col overflow-hidden bg-paper">
       <div className="relative min-h-0 flex-1">
         <StructureCanvas
           store={store}
@@ -127,11 +127,15 @@ export default memo(function OutlineView({
         {treeRoot ? (
           <div className="absolute inset-0 z-40 flex flex-col bg-card/95 backdrop-blur-sm">
             <div className="flex shrink-0 items-center gap-2 border-b border-line px-4 py-2.5">
-              <FolderTree size={14} className="shrink-0 text-seal" />
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-seal/12 text-seal">
+                <FolderTree size={14} />
+              </span>
               <span className="min-w-0 truncate text-[13px] font-medium text-ink-strong" title={treeRoot.title}>
                 {treeRoot.title || t('未命名文档')}
               </span>
-              <span className="shrink-0 text-[11px] text-ink-faint">{t('以这份文档为根的大纲树')}</span>
+              <span className="shrink-0 rounded-full bg-line/50 px-2 py-0.5 text-[10.5px] text-ink-faint">
+                {t('以这份文档为根的大纲树')}
+              </span>
               <button
                 type="button"
                 onClick={() => setTreeRootId(null)}

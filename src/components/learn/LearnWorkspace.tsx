@@ -160,6 +160,7 @@ import { useMouseNavTabs } from './workspace/useMouseNavTabs'
 import { useWorkspaceShortcuts } from './workspace/useWorkspaceShortcuts'
 import { nextDefaultGoalTitle } from './workspace/goalNaming'
 import { t } from '../../i18n'
+import { useAgentPageUnread } from './workspace/useAgentUnreadEffects'
 export default function LearnWorkspace({
   user, users, onSelectUser, onCreateUser, onUpdateUser, onDeleteUser,
   onRootChanged, onOpenUser: onOpenUserProp, onSignOut, onToast,
@@ -179,8 +180,7 @@ export default function LearnWorkspace({
   /** 全部页签，按**布局顺序**排——它仍是「页签是否已被打开过」的判据（见 openTab / 常驻名额） */
   const tabs = useMemo(() => allTabs(docs), [docs])
   const activeTab = useMemo(() => focusedTab(docs), [docs])
-  const activeTabId = activeTab?.id ?? null
-
+  const agentUnread = useAgentPageUnread(store, user, activeTab)
   /**
    * **当前目标**：页签栏按它过滤（见 groups/goals）。
    *
@@ -1387,7 +1387,7 @@ export default function LearnWorkspace({
   })
 
   // 鼠标侧键前进 / 后退（Back / Forward 按钮）切换当前显示的页签
-  useMouseNavTabs({ getLatest, activateTab, activeTabId })
+  useMouseNavTabs({ getLatest, activateTab, activeTabId: activeTab?.id ?? null })
 
   /**
    * 文档区只剩一格：分屏已下线，不再按 layout 树画分割线与多格。
@@ -1497,7 +1497,7 @@ export default function LearnWorkspace({
       openWebTab, openBlankTab, commitWebUrl, pendingJumpsRef, isTabFavorite,
       toggleTabFavorite, isUrlFavorite, toggleUrlFavorite, favoriteTitleOf, openFavorite,
       blankRecents, openRecent, scheduleActions, scheduleRinging, memoryCreate,
-      memoryUpdate, memoryDelete, memoryClearWork, agentSettings, hasKey,
+      memoryUpdate, memoryDelete, memoryClearWork, agentSettings, hasKey, agentUnread,
       workflowRows, runWorkflowRow, removeWorkflowRow, requestGenerateDoc,
       getNoteActions, agent, agentSlotDeps, updateStructure, explorerDocs, explorerExams,
       canvasChannel, runSuperMethod, docBox, examTabTitle,

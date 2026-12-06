@@ -3,9 +3,13 @@
  *
  * 为什么需要这一步：窗口图标、托盘图标、favicon、以及安装包的图标**都只能用位图**
  * （Electron 的 nativeImage 与 electron-builder 都不吃 SVG），所以矢量原稿要光栅化成：
- *   public/logo.png    256×256   运行时：窗口图标、托盘、favicon（界面里的字标不用它，
- *                               而是 components/Logo.tsx 内联同一份矢量）
- *   build/icon.png    1024×1024  electron-builder 由它生成安装包与 exe 的多尺寸 .ico
+ *   public/logo.png       256×256   品牌原图：favicon、通知、安装包内其他位置
+ *   public/logo-badge.png 256×256   圆角底板版：任务栏与托盘（Windows / Linux；默认浅色纸色，运行时随主题）
+ *   build/icon.png       1024×1024  electron-builder 由它生成安装包与 exe 的多尺寸 .ico
+ *
+ * 为什么任务栏 / 托盘要单独一张：深色任务栏上透明底的印章红容易糊成一块，
+ * 加一层圆角底板后边缘清楚；但界面里的字标、favicon 与通知不该跟着变成一块底板，
+ * 所以只在壳上那两处用 badge 版。
  *
  * 为什么用 Electron 自己渲染，而不是装 sharp / resvg：Electron 本来就在依赖里，
  * 而为了转一张图再装几十 MB 的原生包不划算；把 SVG 画进 canvas 再导出 PNG，
@@ -23,11 +27,17 @@ const SOURCE = path.join(ROOT, 'public/logo.svg')
 
 /**
  * 生成目标。size 是边长。
+ *
+ * plate / scale 的几何口径与 src/lib/appIcon.ts 的运行时绘制保持一致：
+ * 圆角半径 18%，标志按原画布铺满，再按墨迹包围盒居中（源图里的透明留白不参与居中，
+ * 否则横长的带子会偏下，底板上看起来重心很低）。
  */
 const TARGETS = [
   { out: 'public/logo.png', size: 256 },
+  { out: 'public/logo-badge.png', size: 256, plate: '#f5f2eb', scale: 1, center: true },
   { out: 'build/icon.png', size: 1024 },
 ]
+
 /**
  * 按目标把 SVG 转成 dataURL。
  * 换配色靠的是替换 SVG 源码里的填充色——比在 canvas 上做像素操作可靠，
@@ -67,10 +77,42 @@ function renderScript(dataUrl, target) {
     '      ctx.fillStyle = plate',
     '      ctx.fill()',
     '    }',
-    // 标志按 scale 居中缩小：直接铺满时，边缘会顶到图标框，看着比旁边的图标大一圈
+    // 标志按 scale 缩放进画布；badge 再按可见墨迹包围盒居中，透明留白不算重心
     '    const side = ' + size + ' * ' + (target.scale || 1),
     '    const off = (' + size + ' - side) / 2',
-    '    ctx.drawImage(img, off, off, side, side)',
+    '    const center = ' + (target.center === true),
+    '    if (center) {',
+    '      const art = document.createElement("canvas")',
+    '      art.width = ' + size,
+    '      art.height = ' + size,
+    '      const actx = art.getContext("2d")',
+    '      if (actx) {',
+    '        actx.drawImage(img, off, off, side, side)',
+    '        const px = actx.getImageData(0, 0, ' + size + ', ' + size + ').data',
+    '        let minX = ' + size + ', minY = ' + size + ', maxX = -1, maxY = -1',
+    '        for (let y = 0; y < ' + size + '; y++) {',
+    '          for (let x = 0; x < ' + size + '; x++) {',
+    '            if (px[(y * ' + size + ' + x) * 4 + 3] > 8) {',
+    '              if (x < minX) minX = x',
+    '              if (x > maxX) maxX = x',
+    '              if (y < minY) minY = y',
+    '              if (y > maxY) maxY = y',
+    '            }',
+    '          }',
+    '        }',
+    '        if (maxX >= 0) {',
+    '          const dx = Math.round((' + size + ' - (maxX - minX + 1)) / 2 - minX)',
+    '          const dy = Math.round((' + size + ' - (maxY - minY + 1)) / 2 - minY)',
+    '          ctx.drawImage(art, dx, dy)',
+    '        } else {',
+    '          ctx.drawImage(img, off, off, side, side)',
+    '        }',
+    '      } else {',
+    '        ctx.drawImage(img, off, off, side, side)',
+    '      }',
+    '    } else {',
+    '      ctx.drawImage(img, off, off, side, side)',
+    '    }',
     '    return { ok: true, data: c.toDataURL("image/png") }',
     '  } catch (e) {',
     '    return { ok: false, error: String(e && e.stack ? e.stack : e) }',
@@ -88,7 +130,10 @@ app
     // 渲染层出什么错都要看得见，否则只会得到一句 'Script failed to execute'
     win.webContents.on('console-message', (_e, _level, message) => console.log('[renderer] ' + message))
     await win.loadURL('data:text/html,<body></body>')
-    for (const t of TARGETS) {
+    // 只重生成某一张时（例如只改了 badge 的底板）：MOJI_ICONS_ONLY=public/logo-badge.png
+    const only = (process.env.MOJI_ICONS_ONLY || '').split(',').map((s) => s.trim()).filter(Boolean)
+    const targets = only.length ? TARGETS.filter((t) => only.includes(t.out)) : TARGETS
+    for (const t of targets) {
       const data = await win.webContents.executeJavaScript(renderScript(sourceFor(t, svg), t), true)
       if (data && data.ok === false) throw new Error('画不出来：' + data.error)
       const buf = Buffer.from(String(data.data).split(',')[1], 'base64')

@@ -218,9 +218,9 @@ const EXAMINER_WORKFLOWS: WorkflowDefinition[] = [
 const DESIGNER_WORKFLOWS: WorkflowDefinition[] = [
   {
     id: 'classroom',
-    name: '生成互动课堂',
+    name: '生成课堂',
     description:
-      '把一篇教学文档设计成 16:9 互动课件：先读文档与课堂契约，再按一幕一焦点的导演脚本落盘，最后用 classroom.check 收口。用户要“生成课堂 / 互动课件 / 把这节做成能操作的课”时使用。',
+      '把一篇教学文档设计成 16:9 视频化课堂：先读文档与课堂契约，再按一幕一焦点的导演脚本落盘，最后用 classroom.check 收口。课堂是连续类视频播放，没有检查点或需要点击才能继续的互动。用户要“生成课堂 / 课堂视频 / 把这节做成能播放的课”时使用。',
     params: [
       { name: 'docId', description: '课堂依据的文档节点 id' },
       {
@@ -231,7 +231,7 @@ const DESIGNER_WORKFLOWS: WorkflowDefinition[] = [
       {
         name: 'goal',
         description: '课堂要解决的学习难点；可省略',
-        default: '让学习者亲手操作并观察关键概念',
+        default: '让学习者完整看懂一个知识点',
       },
       {
         name: 'sceneCount',
@@ -246,10 +246,10 @@ const DESIGNER_WORKFLOWS: WorkflowDefinition[] = [
     ],
     todoList: [
       '一次装载：同轮并发 task.list / node.get({{docId}}) / node.help("classroom") / classroom.schema() / classroom.components() / classroom.verbs() / classroom.animations() / classroom.sounds() / userInfo.get；全部 await，读清 course.scenes / actions 契约、可用组件/动词/动效/音效与文档核心概念；只记录本次要用的资产，契约与文档摘要写 api.tmp，禁止重复装载',
-      '导演脚本：按「{{goal}}」、{{sceneCount}} 幕、{{language}} 设计 5~7 幕——每幕只留 1 个焦点、留白≥30%、相邻幕版式不重复；每幕 1~3 个主组件，speak 短句无句号，visual 动作只从 verbs 选，data-anim 只用于换幕入场，音效全片 3~8 个即可；每 1~2 幕设一个 checkpoint 让学习者点一下继续，但不判分、不做答对才继续；脚本先写 api.tmp，不落盘',
+      '导演脚本：按「{{goal}}」、{{sceneCount}} 幕、{{language}} 设计 5~7 幕——第一幕必须先介绍本次课堂的主题、目的与路线，最后一幕必须总结并明确说「本次课堂到这里」，不能直接开讲或突然结束；每幕只留 1 个焦点、留白≥30%、相邻幕版式不重复；每幕 1~3 个主组件，每句 speak 前先用 visual 显现/展开/高亮它要讲的内容（必要时 blocking:true 或 wait 300~600ms 等画面落定），严禁先说话再弹出内容；speak 短句无句号，visual 动作只从 verbs 选，data-anim 只用于换幕入场，音效全片 3~8 个即可；课堂连续播放，禁止 checkpoint、答题、点击继续或任何会卡进度的互动；脚本先写 api.tmp，不落盘',
       '一次落盘：同一段代码构建完整 course，classroomId 为 new 时 node.create classroom（title、parentId={{docId}}、data.course），已有节点直接 node.update；写入后立即 classroom.check({ target: 课堂id })；create 返回的 id/kind 即断言，禁止建完再 node.get 回读',
       '按体检回执修：只针对 check 的 errors / warnings 修必要字段（动词白名单、元素 id、data-hidden 死锁、字幕句号、超长句、未知音效名、无动效画面），最多一次 update + 一次 check；不要整份重写，也不要回读整篇文档',
-      '收口与交付：task.list 确认全部 todo 已 flag 后 task.submit，再用 host.send 交课堂 id、标题、幕数、核心交互与来源；说明这是展示型互动课件，不判分、不设答对才继续',
+      '收口与交付：task.list 确认全部 todo 已 flag 后 task.submit，再用 host.send 交课堂 id、标题、幕数、开场/收束说法与来源；说明这是连续播放的视频化课堂，不判分、没有点击继续，可导出 MP4',
     ],
   },
   {

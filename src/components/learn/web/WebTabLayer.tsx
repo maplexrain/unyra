@@ -13,6 +13,7 @@ import { useGuestInputBridge } from './useGuestInputBridge'
 import { newSwipeTrack, swipeSteps } from './guestSwipe'
 import { stepTab } from '../../../learn/tabs'
 import { useWebTranslate } from './useWebTranslate'
+import { setWebTranslatePrefs, useWebTranslatePrefs } from '../../../lib/webTranslatePrefs'
 
 /** web 页签：ref 一定是 web 分支（调用方按 kind 过滤过） */
 export type WebTab = LearnTab & { ref: Extract<TabRef, { kind: 'web' }> }
@@ -180,6 +181,7 @@ export default function WebTabLayer({
   // 翻译 / 动态监听机制（整页翻译、划词、对照开关、toast），见 useWebTranslate
   const {
     translatingTabId,
+    pageProgress,
     transToast,
     observingTabIds,
     showToast,
@@ -190,6 +192,31 @@ export default function WebTabLayer({
     handleToggleObserver,
     resetObserving,
   } = useWebTranslate({ tabs, active })
+  const translatePrefs = useWebTranslatePrefs()
+  const autoSeenRef = useRef(new Set<string>())
+  const autoReadyRef = useRef<(tabId: string, url: string) => void>(() => {})
+  useEffect(() => {
+    autoReadyRef.current = (tabId, url) => {
+      if (!translatePrefs.auto || !/^https?:/i.test(url)) return
+      // agent 自己的浏览页签不自动翻译：页面正文是工具读写的数据源，不能被译文替换。
+      if (tabs.some((tab) => tab.id === tabId && tab.ref.owner === 'agent')) return
+      const key = tabId + '|' + url
+      if (autoSeenRef.current.has(key)) return
+      autoSeenRef.current.add(key)
+      // 已手动翻译 / 正在监控的页签不自动重来；失败态则允许这次加载重新尝试。
+      const progress = pageProgress[tabId]
+      if (progress && progress.phase !== 'error') return
+      if (observingTabIds.has(tabId)) return
+      // 自动触发优先 AI；AI 未配置或网络失败时 useWebTranslate 会回落极速翻译。
+      void handlePageTranslate(tabId, 'ai', { silent: true, fallback: 'fast' })
+    }
+  }, [translatePrefs.auto, tabs, pageProgress, observingTabIds, handlePageTranslate])
+  const resetObservingAndAuto = (tid: string) => {
+    for (const key of autoSeenRef.current) {
+      if (key.startsWith(tid + '|')) autoSeenRef.current.delete(key)
+    }
+    resetObserving(tid)
+  }
   // guest 指针事件桥（guestPreload 上报 → 主进程转发 → 合成 PointerEvent），见 useGuestInputBridge；
   // 同一条事件流在这里直接喂给「右键横划换页签」的台账（见 guestSwipe）
   const swipeRef = useRef(newSwipeTrack())
@@ -276,7 +303,16 @@ export default function WebTabLayer({
               onAutoCache={onAutoCache}
               pendingJumpsRef={pendingJumpsRef}
               onDomMutation={handleDomMutation}
-              onNavigateReset={resetObserving}
+              onPageReady={(id, url) => autoReadyRef.current(id, url)}
+              onNavigateReset={resetObservingAndAuto}
+              translation={{
+                progress: pageProgress[tab.id] ?? null,
+                isObserving: observingTabIds.has(tab.id),
+                autoEnabled: translatePrefs.auto,
+                onToggleAuto: () => setWebTranslatePrefs({ auto: !translatePrefs.auto }),
+                onTranslate: (engine) => void handlePageTranslate(tab.id, engine),
+                onClear: () => void handleClearTranslate(tab.id),
+              }}
             />
           )
         })}

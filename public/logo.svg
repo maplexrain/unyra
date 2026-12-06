@@ -8,10 +8,11 @@
   ⚠️ 形状与颜色分两件事，别混着改。
 
   **形状**：画布是正方形 512×512。这个文件不只给人看，npm run icons 会把它光栅化成
-  public/logo.png（256²，窗口 / 托盘 / favicon）与 build/icon.png（1024²，安装包与 exe）。
-  electron-builder 与 nativeImage 都不吃 SVG，位图必须是方的，所以带子按宽度铺满、
-  竖直方向居中留白（原稿 viewBox 80 65 440 270 → 平移 + 1.1636 倍缩放，见下面的 <g>）。
-  界面里那个（src/components/Logo.tsx）用原稿坐标、不带这份留白。
+  public/logo.png（256²，品牌原图：favicon / 通知）与 public/logo-badge.png（256²，圆角底板：
+  默认浅色主题纸色，运行时随主题换色），以及 build/icon.png（1024²，安装包与 exe）。electron-builder 与 nativeImage
+  都不吃 SVG，位图必须是方的，所以带子按宽度铺满、竖直方向居中留白（原稿 viewBox 80 65
+  440 270 → 平移 + 1.1636 倍缩放，见下面的 <g>）。界面里那个（src/components/Logo.tsx）
+  用原稿坐标、不带这份留白。
 
   **颜色**：整枚标志只有一个颜色源——根节点上的 `color`，所有渐变都是它的明暗衍生
   （stop-color 用 color-mix 拿 currentColor 调深浅）。所以换色只改一个值：

@@ -13,6 +13,8 @@ export function buildExtractBlocksScript(targetLang = 'zh-CN'): string {
       const STANDALONE_INTERACTIVE = 'nav a, header a, footer a, aside a, button';
       const BLOCKS = CONTAINER_BLOCKS + ', ' + STANDALONE_INTERACTIVE;
       const IGNORED = 'script, style, noscript, template, iframe, object, embed, pre, code, kbd, samp, svg, math, .katex, .MathJax, input, textarea, select, [contenteditable], [translate="no"], .notranslate, #unyra-selection-trans-card, .unyra-trans-block';
+      // 段落内不想交给机翻、但必须在译文里原样出现的行内原子：代码、公式、明确标记 no-translate 的片段
+      const INLINE_ATOMS = 'code, kbd, samp, var, math, .katex, .MathJax, [translate="no"], .notranslate';
       
       const elements = Array.from(document.querySelectorAll(BLOCKS));
       const candidates = [];
@@ -30,9 +32,10 @@ export function buildExtractBlocksScript(targetLang = 'zh-CN'): string {
         // 避免父子容器嵌套重复提取（如 li 内套 p 时只翻 p）
         if (el.matches(CONTAINER_BLOCKS) && el.querySelector(CONTAINER_BLOCKS)) continue;
 
-        // 克隆节点并剔除脚本、样式、预格式化代码等非文本节点，杜绝如 Reddit SML.load 等内部脚本泄露
+        // 克隆节点并剔除脚本、样式、预格式化代码等非文本节点；行内 code / 公式不在这里删，
+        // 下面会换成占位符随译文回填，否则译文里会出现截图里那种空括号。
         const clone = el.cloneNode(true);
-        const noiseNodes = Array.from(clone.querySelectorAll('script, style, noscript, template, iframe, object, embed, svg, math, pre, code'));
+        const noiseNodes = Array.from(clone.querySelectorAll('script, style, noscript, template, iframe, object, embed, svg, pre'));
         for (const n of noiseNodes) {
           n.remove();
         }
@@ -45,22 +48,34 @@ export function buildExtractBlocksScript(targetLang = 'zh-CN'): string {
           return !b.closest(IGNORED) && (b.innerText || b.textContent || '').trim().length > 0;
         });
 
+        // 只保护最外层的行内原子：链接 / 按钮里的内容由 a/b 占位符负责，不重复编号。
+        const atomIn = (root) => Array.from(root.querySelectorAll(INLINE_ATOMS)).filter((n) => {
+          if (n.closest('pre, a[href], button')) return false;
+          return !(n.parentElement && n.parentElement.closest(INLINE_ATOMS));
+        });
+
         if (activeLinks.length > 0 || activeButtons.length > 0) {
           const cloneLinks = Array.from(clone.querySelectorAll('a[href]')).filter((a) => {
-            return (a.innerText || a.textContent || '').trim().length > 0;
+            return !a.closest(IGNORED) && (a.innerText || a.textContent || '').trim().length > 0;
           });
           cloneLinks.forEach((a, i) => {
             const inner = (a.innerText || a.textContent || '').trim();
             a.replaceWith(document.createTextNode('[a' + i + ']' + inner + '[/a' + i + ']'));
           });
           const cloneButtons = Array.from(clone.querySelectorAll('button')).filter((b) => {
-            return (b.innerText || b.textContent || '').trim().length > 0;
+            return !b.closest(IGNORED) && (b.innerText || b.textContent || '').trim().length > 0;
           });
           cloneButtons.forEach((b, i) => {
             const inner = (b.innerText || b.textContent || '').trim();
             b.replaceWith(document.createTextNode('[b' + i + ']' + inner + '[/b' + i + ']'));
           });
         }
+
+        // 行内代码、公式、no-translate 片段：换成 [x0] 这样的单占位符，
+        // 机翻只看到标记，回填时把原节点整个克隆回来，保住内容与样式。
+        atomIn(clone).forEach((n, i) => {
+          n.replaceWith(document.createTextNode('[x' + i + ']'));
+        });
 
         let text = clone.innerText ? clone.innerText.trim() : (clone.textContent ? clone.textContent.trim() : '');
         // 清理残存的脚本模式匹配（如内联即时执行函数、Shreddit 模块加载调用等）
@@ -111,6 +126,10 @@ export function buildInsertTranslationsScript(items: Array<{ id: string; transla
   return `(() => {
     try {
       const items = ${json};
+      // 与提取脚本同口径：这些行内原子不机翻，回填时整块克隆回来
+      const INLINE_ATOMS = 'code, kbd, samp, var, math, .katex, .MathJax, [translate="no"], .notranslate';
+      // 这些区域里的链接 / 按钮在提取端已被排除，回填端也必须排除，否则 a/b 下标会错位
+      const NON_TRANSLATABLE = 'pre, code, kbd, samp, var, svg, math, .katex, .MathJax, [contenteditable], [translate="no"], .notranslate';
       for (const item of items) {
         const el = document.querySelector('[data-unyra-id="' + item.id + '"]');
         if (!el || !el.parentNode) continue;
@@ -172,34 +191,64 @@ export function buildInsertTranslationsScript(items: Array<{ id: string; transla
 
         // 检索原元素中的活动超链接与按钮
         const childLinks = Array.from(el.querySelectorAll('a[href]')).filter((a) => {
-          return (a.innerText || a.textContent || '').trim().length > 0;
+          return !a.closest(NON_TRANSLATABLE) && (a.innerText || a.textContent || '').trim().length > 0;
         });
         const childButtons = Array.from(el.querySelectorAll('button')).filter((b) => {
-          return (b.innerText || b.textContent || '').trim().length > 0;
+          return !b.closest(NON_TRANSLATABLE) && (b.innerText || b.textContent || '').trim().length > 0;
+        });
+        // 行内代码 / 公式 / no-translate 片段：与提取端的 [xN] 一一对应
+        const childAtoms = Array.from(el.querySelectorAll(INLINE_ATOMS)).filter((n) => {
+          if (n.closest('pre, a[href], button')) return false;
+          return !(n.parentElement && n.parentElement.closest(INLINE_ATOMS));
         });
         const hasInteractive = childLinks.length > 0 || childButtons.length > 0;
+        const hasAtoms = childAtoms.length > 0;
 
-        if (!hasInteractive) {
+        const cloneAtom = (atom) => {
+          const copy = atom.cloneNode(true);
+          copy.removeAttribute('id');
+          copy.removeAttribute('data-unyra-id');
+          if (copy.querySelectorAll) {
+            copy.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));
+            copy.querySelectorAll('[data-unyra-id]').forEach((n) => n.removeAttribute('data-unyra-id'));
+          }
+          return copy;
+        };
+
+        if (!hasInteractive && !hasAtoms) {
           transEl.textContent = item.translation;
         } else {
-          // 解析占位符：支持 [a0]...[/a0] / [b0]...[/b0] 以及 <a0>...</a0> / <b0>...</b0>
-          const markerRegex = /\\[([ab])(\\d+)\\]([\\s\\S]*?)\\[\\/\\1\\2\\]|<([ab])(\\d+)>([\\s\\S]*?)<\\/\\4\\5>/gi;
+          // 解析占位符：支持 [a0]...[/a0] / [b0]...[/b0]、<a0>...</a0> / <b0>...</b0>，以及行内原子 [x0]
+          const markerRegex = /\\[([ab])(\\d+)\\]([\\s\\S]*?)\\[\\/\\1\\2\\]|<([ab])(\\d+)>([\\s\\S]*?)<\\/\\4\\5>|\\[x(\\d+)\\]/gi;
           let lastIdx = 0;
           let match;
-          let markerCount = 0;
+          const usedLinks = new Set();
+          const usedAtoms = new Set();
 
           while ((match = markerRegex.exec(item.translation)) !== null) {
-            markerCount++;
             if (match.index > lastIdx) {
               transEl.appendChild(document.createTextNode(item.translation.slice(lastIdx, match.index)));
             }
             lastIdx = markerRegex.lastIndex;
+
+            // [xN]：把原节点整块克隆回来，内容与样式都不经过机翻
+            if (match[7]) {
+              const atomIdx = parseInt(match[7], 10);
+              if (atomIdx < childAtoms.length) {
+                usedAtoms.add(atomIdx);
+                transEl.appendChild(cloneAtom(childAtoms[atomIdx]));
+              } else {
+                transEl.appendChild(document.createTextNode(match[0]));
+              }
+              continue;
+            }
 
             const tagType = (match[1] || match[4] || '').toLowerCase();
             const tagIdx = parseInt(match[2] || match[5], 10);
             const tagText = match[3] || match[6] || '';
 
             if (tagType === 'a' && tagIdx < childLinks.length) {
+              usedLinks.add(tagIdx);
               const origLink = childLinks[tagIdx];
               const newLink = origLink.cloneNode(false);
               newLink.removeAttribute('id');
@@ -236,12 +285,13 @@ export function buildInsertTranslationsScript(items: Array<{ id: string; transla
             transEl.appendChild(document.createTextNode(item.translation.slice(lastIdx)));
           }
 
-          // 容错兜底：若机翻引擎删除了标签占位符（markerCount === 0），以交互链接芯片形式追加在段末，绝不遗漏链接
-          if (markerCount === 0 && childLinks.length > 0) {
+          // 容错兜底：机翻删掉了某个链接 / 原子占位符时，追加到段末，绝不丢内容
+          const missingLinks = childLinks.filter((_, i) => !usedLinks.has(i));
+          if (missingLinks.length > 0) {
             const tray = document.createElement('span');
             tray.className = 'unyra-trans-links-tray';
             tray.style.cssText = 'display:inline-flex;flex-wrap:wrap;gap:6px;margin-left:6px;vertical-align:baseline;font-size:0.9em;';
-            for (const origLink of childLinks) {
+            for (const origLink of missingLinks) {
               const chip = origLink.cloneNode(false);
               chip.className = 'unyra-trans-link-chip';
               chip.removeAttribute('id');
@@ -258,6 +308,18 @@ export function buildInsertTranslationsScript(items: Array<{ id: string; transla
               });
               tray.appendChild(chip);
             }
+            transEl.appendChild(tray);
+          }
+
+          const missingAtoms = childAtoms.filter((_, i) => !usedAtoms.has(i));
+          if (missingAtoms.length > 0) {
+            const tray = document.createElement('span');
+            tray.className = 'unyra-trans-atoms-tray';
+            tray.style.cssText = 'display:inline;margin-left:0.25em;';
+            missingAtoms.forEach((atom, i) => {
+              if (i > 0) tray.appendChild(document.createTextNode(' '));
+              tray.appendChild(cloneAtom(atom));
+            });
             transEl.appendChild(tray);
           }
         }

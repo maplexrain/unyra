@@ -118,14 +118,7 @@ export class LessonScheduler {
         const action = actions[this.actionIndex]
 
         if (action.type === 'checkpoint') {
-          this.status = 'waiting_checkpoint'
-          const task = this.compiler.compile(action, this.playbackRate)
-          this.activeBlockingTask = task
-          this.emitState(action)
-          await task.finished
-          this.activeBlockingTask = null
-          if (currentToken !== this.runToken) return
-          this.status = 'playing'
+          // 旧课件里的 checkpoint 不再暂停：课堂是连续播放，直接跳过，避免卡进度
           this.actionIndex++
           this.maintainPreloadBuffer()
           continue
@@ -215,12 +208,8 @@ export class LessonScheduler {
     this.emitState()
   }
 
-  /** 在检查点处继续 */
-  public continueFromCheckpoint(): void {
-    if (this.status === 'waiting_checkpoint' && this.activeBlockingTask) {
-      this.activeBlockingTask.instantFinish()
-    }
-  }
+  /** 旧接口保留为空操作：课堂已没有会卡住的检查点 */
+  public continueFromCheckpoint(): void {}
 
   /**
    * 任意节拍跳转 (Deterministic Seek，全程静音快进前置状态)
@@ -321,7 +310,6 @@ export class LessonScheduler {
       actionIndex: this.actionIndex,
       activeBeatIndex,
       subtitle: act?.type === 'speak' ? act.text : undefined,
-      checkpointTitle: act?.type === 'checkpoint' ? act.title : undefined,
       playbackRate: this.playbackRate,
     }
   }

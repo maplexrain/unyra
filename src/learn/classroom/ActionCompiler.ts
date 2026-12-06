@@ -9,7 +9,6 @@ import { startSfx, type SfxHandle } from './sfx/sfxEngine'
 import { ANIME_ACTION_VERBS, WAKING_VERBS } from './verbs'
 import { getPluginClassroomAction } from './pluginRegistry'
 import type {
-  CheckpointAction,
   ITTSAdapter,
   LessonAction,
   RunningTask,
@@ -52,7 +51,14 @@ export class ActionCompiler {
       return this.compileWait(action, playbackRate)
     }
     if (action.type === 'checkpoint') {
-      return this.compileCheckpoint(action, opts)
+      // 兼容旧课件：检查点只作为被忽略的占位，返回已完成任务，绝不等待点击
+      return {
+        pause: () => {},
+        resume: () => {},
+        abort: () => {},
+        instantFinish: () => {},
+        finished: Promise.resolve(),
+      }
     }
     return this.compileVisual(action, playbackRate, opts)
   }
@@ -131,37 +137,6 @@ export class ActionCompiler {
           clearTimeout(timerId)
           timerId = null
         }
-        resolveFn()
-      },
-      finished,
-    }
-  }
-
-  /** 编译思考/交互检查点动作（等待用户主动继续或按键） */
-  private compileCheckpoint(action: CheckpointAction, opts?: CompileOptions): RunningTask {
-    let resolveFn!: () => void
-    let sfxHandle: SfxHandle | null = null
-
-    if (!opts?.silent) {
-      const sfxName = action.sfx ?? 'bell'
-      if (sfxName && sfxName !== 'none') {
-        sfxHandle = startSfx(sfxName)
-      }
-    }
-
-    const finished = new Promise<void>((resolve) => {
-      resolveFn = resolve
-    })
-
-    return {
-      pause: () => {},
-      resume: () => {},
-      abort: () => {
-        sfxHandle?.stop()
-        resolveFn()
-      },
-      instantFinish: () => {
-        sfxHandle?.stop()
         resolveFn()
       },
       finished,

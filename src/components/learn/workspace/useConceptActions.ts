@@ -30,9 +30,16 @@ import type { useAgent } from '../../../learn/useAgent'
 import { alignLearnToOutline } from './learnConceptAlign'
 import { generateShortAnnotation } from '../../../learn/ai'
 import { setWebAnnotProvider } from '../web/webAnnotProvider'
+import { UNDERSTAND_SELECTION_MAX_CHARS } from '../../../../shared/readingLimits'
 import { t } from '../../../i18n'
 
 type AgentApi = ReturnType<typeof useAgent>
+
+/** toast 只放短标签；完整的段落词条仍原样存进 annotation */
+function termLabel(term: string): string {
+  const flat = term.replace(/\s+/g, ' ').trim()
+  return flat.length > 24 ? `${flat.slice(0, 24)}…` : flat
+}
 
 /** 选区动作需要的宿主能力与现成的派生值 */
 export interface ConceptActionsDeps {
@@ -175,12 +182,12 @@ export function useConceptActions(deps: ConceptActionsDeps) {
       onOpenSettings()
       return
     }
-    onToast(t('正在了解「{0}」…', term))
-    void generateShortAnnotation({ term, context: snippet ? snippet.slice(0, 400) : '' })
+    onToast(t('正在了解「{0}」…', termLabel(term)))
+    void generateShortAnnotation({ term, context: snippet ? snippet.slice(0, UNDERSTAND_SELECTION_MAX_CHARS) : '' })
       .then((body) => {
         if (!nodeById(getLatest(), nodeId)) return
         set(addAnnotation(getLatest(), nodeId, term, body, 'understand', undefined, occurrence))
-        onToast(t('已了解「{0}」', term))
+        onToast(t('已了解「{0}」', termLabel(term)))
       })
       .catch((err: unknown) => {
         onToast(err instanceof Error ? err.message : t('了解失败，请重试'))

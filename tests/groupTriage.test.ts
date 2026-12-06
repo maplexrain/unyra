@@ -14,7 +14,7 @@ const agents = [
   { id: 'tutor' as const, name: '导师龟', duty: '主讲与协调、联网调研与函数图修复' },
   { id: 'dispatcher' as const, name: '助理龟', duty: '接需求、派活、盯进度' },
   { id: 'examiner' as const, name: '做题龟', duty: '试卷命题与判分讲解' },
-  { id: 'designer' as const, name: '设计龟', duty: '互动课堂与超级实验室' },
+  { id: 'designer' as const, name: '设计龟', duty: '视频课堂与超级实验室' },
 ]
 
 const message = (i: number, text = `消息 ${i}`): ChannelMessage => ({

@@ -70,6 +70,24 @@ export function cleanOcrText(str: string): string {
   return cur.trim()
 }
 
+/**
+ * 页面是否存在真正可用的原生文字。
+ *
+ * 只看非空文本项：纯空白/空串不算，避免把只有隐藏空 span 的扫描页误判成
+ * 文字页而跳过 OCR；一旦有文字，就应该走 pdf.js TextLayer 直接选中复制。
+ */
+export function hasSelectablePdfText(
+  textContent: { items?: ReadonlyArray<unknown> } | null | undefined,
+): boolean {
+  return Boolean(
+    textContent?.items?.some((raw) => {
+      if (!raw || typeof raw !== 'object') return false
+      const str = (raw as { str?: unknown }).str
+      return typeof str === 'string' && cleanOcrText(str).length > 0
+    }),
+  )
+}
+
 /* ---------- DeepSeek OCR 的 grounding 标记解析 ---------- */
 
 /**
@@ -391,35 +409,29 @@ export async function extractOrOcrPageText(
     engineCfg ? docOcrEpoch(docPath) : 0,
   )
 
-  // 1a. 矢量缓存（识别是按量计费的，同一页同一档绝不识别第二次）
+  // 1. 矢量缓存（识别是按量计费的，同一页同一档绝不识别第二次）
   const cachedVec = await capsCacheGet<OcrPageResult>(vectorKey)
   if (cachedVec && cachedVec.lines.length > 0) {
     return { lines: cachedVec.lines, isScanned: false, fromCache: true }
-  }
-  // 1b. OCR 缓存
-  const cachedOcr = await capsCacheGet<OcrPageResult>(ocrKey)
-  if (cachedOcr && cachedOcr.lines.length > 0) {
-    return {
-      lines: cachedOcr.lines,
-      isScanned: true,
-      fromCache: true,
-      rawOcrText: cachedOcr.rawOcrText,
-    }
   }
 
   const pdfjs = await loadPdfjs()
   const page: PDFPageProxy = await pdfDoc.getPage(pageNum)
   const baseVp = page.getViewport({ scale: 1.0 })
 
-  // 2. 尝试提取 PDF 矢量文本
+  // 2. **先判断页面有没有原生文字，再决定要不要碰 OCR**：
+  //    PDF 自带文本时直接用 pdf.js TextLayer 让文字可选中、可复制；即使磁盘里
+  //    还留着旧版本生成的 OCR 缓存，也绝不让 OCR 结果盖掉原生文字。
   try {
     const textContent = await page.getTextContent()
-    if (textContent.items && textContent.items.length > 0) {
+    if (hasSelectablePdfText(textContent)) {
       const lines: OcrLineItem[] = []
 
       for (const rawItem of textContent.items) {
         const item = rawItem as { str?: string; transform?: number[]; width?: number; height?: number }
         if (!item.str || !item.transform) continue
+        const text = cleanOcrText(item.str)
+        if (!text) continue
 
         // 将 PDF 局部矩阵与视口矩阵结合，得出视口像素坐标
         const tx = pdfjs.Util.transform(baseVp.transform, item.transform)
@@ -434,7 +446,7 @@ export async function extractOrOcrPageText(
         const normH = Math.max(0.005, Math.min(1 - normY, fontH / baseVp.height))
 
         lines.push({
-          text: cleanOcrText(item.str),
+          text,
           bbox: { x: normX, y: normY, width: normW, height: normH },
         })
       }
@@ -455,7 +467,18 @@ export async function extractOrOcrPageText(
     console.warn(`[pdf-text] 提取第 ${pageNum} 页原生文本异常:`, err)
   }
 
-  // 3. 矢量文本为空：判定为扫描件或纯图片 PDF，按需调用 OCR（串行队列 + 分级放行）
+  // 3. 确认没有原生文字后，才允许复用 OCR 缓存
+  const cachedOcr = await capsCacheGet<OcrPageResult>(ocrKey)
+  if (cachedOcr && cachedOcr.lines.length > 0) {
+    return {
+      lines: cachedOcr.lines,
+      isScanned: true,
+      fromCache: true,
+      rawOcrText: cachedOcr.rawOcrText,
+    }
+  }
+
+  // 4. 矢量文本为空：判定为扫描件或纯图片 PDF，按需调用 OCR（串行队列 + 分级放行）
   if (allowOcr && canvas && engineCfg) {
     const dataUrl = await canvasToJpegDataUrl(canvas)
     if (dataUrl) {

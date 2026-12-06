@@ -1,0 +1,723 @@
+/*
+ * 顶栏「赞助」入口与致谢浮层（components/sponsor/SponsorButton）。
+ *
+ * 这一套只做两件事：
+ * 1. 把赞助者的名字当**铭牌**来排——每位一行，名字给足宽度不截断，首位与最新各挂一枚小徽记，
+ *    悬停时那一行浮起来、右侧冒出一颗跳一下的小红心（那是你能给出的最轻的一句「谢谢」）。
+ * 2. 让「心意」这件事有光——赞赏码背后一圈缓慢流转的暖色光晕、名单逐行浮现、浮层顶上一道
+ *    展开时画出来的金线。
+ *
+ * 颜色一律走 color-mix 与主题 token 混合：深色主题里玫瑰与金会自己提亮，不写 dark: 变体
+ * （Tailwind v4 未配 custom dark variant，显式深色主题下它不生效）。
+ */
+
+:root {
+  /* 心意的红与致谢的金：品牌色，不跟主题走；它们与墨色混合后才是文字色 */
+  --sp-rose: #e2566f;
+  --sp-gold: #c9973f;
+  /* 文字用的两支：浅色主题里被墨色压暗、深色主题里被墨色提亮，对比度两头都够 */
+  --sp-rose-ink: color-mix(in oklab, var(--sp-rose) 72%, var(--color-ink-strong));
+  --sp-gold-ink: color-mix(in oklab, var(--sp-gold) 78%, var(--color-ink-strong));
+  /* 发丝线：比普通边框多一丝暖意 */
+  --sp-hair: color-mix(in oklab, var(--color-line) 80%, var(--sp-rose) 12%);
+}
+
+/* ---------- 顶栏按钮 ---------- */
+
+.sponsor-trigger {
+  color: var(--color-ink-soft);
+}
+
+.sponsor-trigger:hover,
+.sponsor-trigger[data-open='true'] {
+  background: color-mix(in oklab, var(--sp-rose) 12%, transparent);
+  color: var(--sp-rose-ink);
+}
+
+.sponsor-heart {
+  color: color-mix(in oklab, var(--sp-rose) 78%, var(--color-ink-faint));
+  transition: color 0.2s ease, transform 0.25s cubic-bezier(0.2, 0.9, 0.3, 1.3);
+}
+
+.sponsor-trigger:hover .sponsor-heart,
+.sponsor-trigger[data-open='true'] .sponsor-heart {
+  color: var(--sp-rose);
+  animation: sponsor-heartbeat 1.15s ease-in-out infinite;
+}
+
+.sponsor-trigger[data-open='true'] .sponsor-heart {
+  fill: var(--sp-rose);
+}
+
+@keyframes sponsor-heartbeat {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  16% {
+    transform: scale(1.3);
+  }
+  32% {
+    transform: scale(0.94);
+  }
+  48% {
+    transform: scale(1.16);
+  }
+  70% {
+    transform: scale(1);
+  }
+}
+
+/* ---------- 浮层外壳 ---------- */
+
+.sponsor-pop {
+  position: relative;
+  width: 680px;
+  max-width: 95vw;
+  overflow: hidden;
+  border-radius: 20px;
+  border: 1px solid var(--sp-hair);
+  background:
+    radial-gradient(120% 95% at 0% 0%, color-mix(in oklab, var(--sp-rose) 10%, transparent) 0%, transparent 58%),
+    radial-gradient(95% 85% at 100% 0%, color-mix(in oklab, var(--sp-gold) 9%, transparent) 0%, transparent 55%),
+    color-mix(in oklab, var(--color-card) 96%, transparent);
+  box-shadow:
+    inset 0 1px 0 0 color-mix(in oklab, white 50%, transparent),
+    0 26px 64px -20px color-mix(in oklab, var(--color-ink) 40%, transparent),
+    0 6px 18px -6px color-mix(in oklab, var(--sp-rose) 18%, transparent);
+  backdrop-filter: blur(20px) saturate(1.35);
+}
+
+/* 顶上一道金线：展开时从左向右画出来 */
+.sponsor-pop::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--sp-rose) 22%, var(--sp-gold) 78%, transparent);
+  opacity: 0.85;
+  transform-origin: left center;
+  animation: sponsor-rule 0.7s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+
+@keyframes sponsor-rule {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.sponsor-pop__grid {
+  display: grid;
+  grid-template-columns: 272px minmax(0, 1fr);
+}
+
+/* 两栏各自从下方浮起，右栏晚一点：先看见心意，再看见名字 */
+.sponsor-pop__give {
+  display: flex;
+  flex-direction: column;
+  padding: 20px 18px 16px;
+  animation: sponsor-rise 0.52s cubic-bezier(0.22, 0.9, 0.28, 1) both;
+  animation-delay: 40ms;
+}
+
+.sponsor-pop__honor {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  padding: 18px 16px 12px;
+  border-left: 1px solid var(--sp-hair);
+  background: color-mix(in oklab, var(--color-paper) 38%, transparent);
+  animation: sponsor-rise 0.56s cubic-bezier(0.22, 0.9, 0.28, 1) both;
+  animation-delay: 110ms;
+}
+
+@keyframes sponsor-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ---------- 左栏：心意 ---------- */
+
+.sponsor-pop__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.sponsor-pop__seal {
+  display: grid;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 12px;
+  color: #fff;
+  background: linear-gradient(135deg, var(--sp-rose), color-mix(in oklab, var(--sp-rose) 62%, var(--sp-gold)));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.38),
+    0 10px 20px -10px color-mix(in oklab, var(--sp-rose) 70%, transparent);
+}
+
+.sponsor-pop__seal svg {
+  fill: #fff;
+  animation: sponsor-heartbeat 2.8s ease-in-out infinite;
+}
+
+.sponsor-pop__title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--color-ink-strong);
+}
+
+.sponsor-pop__sub {
+  margin: 2px 0 0;
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  color: var(--color-ink-faint);
+}
+
+.sponsor-pop__letter {
+  margin: 14px 0 0;
+  font-size: 11.5px;
+  line-height: 1.75;
+  color: var(--color-ink-soft);
+  text-wrap: pretty;
+}
+
+/* 赞赏码：被一圈缓慢流转的暖光托着 */
+.sponsor-pop__qr {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+  margin-top: 14px;
+  padding: 18px 10px 13px;
+  overflow: hidden;
+  border-radius: 16px;
+  border: 1px solid var(--sp-hair);
+  background: color-mix(in oklab, var(--color-paper) 62%, transparent);
+}
+
+.sponsor-pop__qr-halo {
+  position: absolute;
+  inset: -42%;
+  background: conic-gradient(
+    from 180deg at 50% 50%,
+    color-mix(in oklab, var(--sp-rose) 62%, transparent),
+    color-mix(in oklab, var(--sp-gold) 58%, transparent),
+    color-mix(in oklab, var(--sp-rose) 16%, transparent) 55%,
+    color-mix(in oklab, var(--sp-gold) 52%, transparent)
+  );
+  filter: blur(24px);
+  opacity: 0.5;
+  animation: sponsor-halo 11s linear infinite;
+}
+
+@keyframes sponsor-halo {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.sponsor-pop__qr-glint {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    112deg,
+    transparent 38%,
+    color-mix(in oklab, var(--sp-gold) 20%, transparent) 50%,
+    transparent 62%
+  );
+  transform: translateX(-110%);
+  animation: sponsor-glint 6.5s ease-in-out 1.2s infinite;
+}
+
+@keyframes sponsor-glint {
+  0%,
+  55% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(110%);
+  }
+}
+
+.sponsor-pop__qr-frame {
+  position: relative;
+  padding: 7px;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--sp-gold) 38%, transparent),
+    0 14px 28px -14px rgba(0, 0, 0, 0.45);
+}
+
+.sponsor-pop__qr-frame img {
+  display: block;
+  width: 132px;
+  height: 132px;
+  object-fit: contain;
+}
+
+.sponsor-pop__qr-cap {
+  position: relative;
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  color: var(--color-ink-faint);
+}
+
+.sponsor-pop__hint {
+  margin: 9px 0 0;
+  font-size: 10.5px;
+  line-height: 1.6;
+  text-align: center;
+  text-wrap: balance;
+  color: var(--color-ink-faint);
+}
+
+/* 进名单页的入口：钉在左栏底部，与右栏那行「源自 GitHub」对齐 */
+.sponsor-pop__more {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+  padding: 7px 10px;
+  border-radius: 11px;
+  border: 1px solid var(--sp-hair);
+  background: color-mix(in oklab, var(--color-card) 70%, transparent);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--color-ink-soft);
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease,
+    transform 0.2s ease;
+}
+
+.sponsor-pop__more:hover {
+  border-color: color-mix(in oklab, var(--sp-rose) 38%, transparent);
+  background: color-mix(in oklab, var(--sp-rose) 8%, transparent);
+  color: var(--sp-rose-ink);
+  transform: translateY(-1px);
+}
+
+.sponsor-pop__more:active {
+  transform: translateY(0);
+}
+
+.sponsor-pop__more-main {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+.sponsor-pop__more-heart {
+  flex: none;
+  fill: var(--sp-rose);
+  color: var(--sp-rose);
+}
+
+.sponsor-pop__more-go {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  opacity: 0.75;
+  transition: transform 0.2s ease, opacity 0.2s ease;
+}
+
+.sponsor-pop__more:hover .sponsor-pop__more-go {
+  opacity: 1;
+  transform: translateX(2px);
+}
+
+/* ---------- 右栏：致谢 ---------- */
+
+.sponsor-pop__honor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sponsor-pop__honor-title {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 7px;
+}
+
+.sponsor-pop__honor-title h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-ink-strong);
+}
+
+.sponsor-pop__honor-icon {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--sp-gold-ink);
+  background: color-mix(in oklab, var(--sp-gold) 14%, transparent);
+}
+
+.sponsor-pop__count {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--sp-gold-ink);
+  background: color-mix(in oklab, var(--sp-gold) 13%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--sp-gold) 26%, transparent);
+}
+
+.sponsor-pop__tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+}
+
+.sponsor-pop__tool {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border-radius: 8px;
+  border: 1px solid var(--sp-hair);
+  background: color-mix(in oklab, var(--color-card) 80%, transparent);
+  font-size: 10.5px;
+  color: var(--color-ink-soft);
+  transition:
+    border-color 0.18s ease,
+    color 0.18s ease,
+    background 0.18s ease,
+    transform 0.12s ease;
+}
+
+.sponsor-pop__tool:hover:not(:disabled) {
+  border-color: color-mix(in oklab, var(--sp-rose) 34%, transparent);
+  color: var(--color-ink-strong);
+}
+
+.sponsor-pop__tool:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.sponsor-pop__tool:disabled {
+  opacity: 0.55;
+}
+
+.sponsor-spin {
+  animation: sponsor-spin 0.9s linear infinite;
+  color: var(--sp-rose);
+}
+
+@keyframes sponsor-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* 最近一次赞助：一枚会呼吸的小红点，说明这份名单是活的 */
+.sponsor-pop__latest {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 11px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in oklab, var(--sp-rose) 20%, transparent);
+  background: color-mix(in oklab, var(--sp-rose) 5%, transparent);
+  font-size: 11px;
+  color: var(--color-ink-soft);
+}
+
+.sponsor-pop__latest-label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 500;
+  color: var(--sp-rose-ink);
+}
+
+.sponsor-pop__live {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--sp-rose);
+  box-shadow: 0 0 0 0 color-mix(in oklab, var(--sp-rose) 55%, transparent);
+  animation: sponsor-live 2.2s ease-out infinite;
+}
+
+@keyframes sponsor-live {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in oklab, var(--sp-rose) 55%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 7px transparent;
+  }
+}
+
+.sponsor-pop__latest-date {
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  color: var(--color-ink-strong);
+}
+
+/* 名单：逐行浮现，越往下越晚一点；两栏等高时它把右栏撑满，底边与左栏入口对齐 */
+.sponsor-pop__list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  max-height: 320px;
+  margin-top: 9px;
+  padding-right: 3px;
+  overflow-y: auto;
+  /* 底边收一道渐隐：下面还有名字没露出来时，半截的那一行不会变成一道脏边 */
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent);
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent);
+}
+
+.sponsor-pop__list::-webkit-scrollbar {
+  width: 5px;
+}
+
+.sponsor-pop__list::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--sp-rose) 26%, transparent);
+}
+
+.sponsor-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 8px 6px 7px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  transition:
+    background 0.18s ease,
+    border-color 0.18s ease,
+    transform 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  animation: sponsor-row-in 0.5s cubic-bezier(0.22, 0.9, 0.28, 1) backwards;
+  animation-delay: calc(var(--i, 0) * 26ms + 90ms);
+}
+
+@keyframes sponsor-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.sponsor-row:hover {
+  border-color: color-mix(in oklab, var(--sp-rose) 22%, transparent);
+  background: color-mix(in oklab, var(--sp-rose) 7%, transparent);
+  transform: translateX(2px);
+}
+
+.sponsor-row__avatar {
+  display: grid;
+  flex: none;
+  width: 23px;
+  height: 23px;
+  place-items: center;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--sp-rose-ink);
+  background: radial-gradient(
+    circle at 30% 25%,
+    color-mix(in oklab, var(--sp-rose) 24%, transparent),
+    color-mix(in oklab, var(--sp-rose) 8%, transparent)
+  );
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--sp-rose) 26%, transparent);
+  transition: box-shadow 0.2s ease, transform 0.25s cubic-bezier(0.2, 0.9, 0.3, 1.3);
+}
+
+.sponsor-row:hover .sponsor-row__avatar {
+  transform: scale(1.08);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--sp-rose) 48%, transparent);
+}
+
+/* 名字：给足宽度，绝不为了排版把别人的名字截掉 */
+.sponsor-row__name {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-ink-strong);
+}
+
+.sponsor-row__chip {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.sponsor-row__chip--first {
+  color: var(--sp-gold-ink);
+  background: color-mix(in oklab, var(--sp-gold) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--sp-gold) 30%, transparent);
+}
+
+.sponsor-row__chip--new {
+  color: var(--sp-rose-ink);
+  background: color-mix(in oklab, var(--sp-rose) 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--sp-rose) 28%, transparent);
+}
+
+/* 悬停时冒出来的小红心：占位留着，出来时不挤动日期 */
+.sponsor-row__beat {
+  display: grid;
+  flex: none;
+  width: 12px;
+  place-items: center;
+  color: var(--sp-rose);
+  opacity: 0;
+  transform: scale(0.4);
+  transition:
+    opacity 0.18s ease,
+    transform 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.5);
+}
+
+.sponsor-row__beat svg {
+  fill: var(--sp-rose);
+}
+
+.sponsor-row:hover .sponsor-row__beat {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.sponsor-row__date {
+  flex: none;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  color: var(--color-ink-faint);
+}
+
+.sponsor-pop__empty {
+  display: flex;
+  height: 132px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--color-ink-faint);
+}
+
+.sponsor-pop__empty svg {
+  opacity: 0.4;
+}
+
+.sponsor-pop__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--sp-hair);
+  font-size: 9.5px;
+  letter-spacing: 0.03em;
+  color: var(--color-ink-faint);
+}
+
+/* ---------- 落款 ---------- */
+
+.sponsor-pop__sign {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 18px 11px;
+  border-top: 1px solid var(--sp-hair);
+  background: color-mix(in oklab, var(--color-paper) 55%, transparent);
+  font-size: 10.5px;
+  color: var(--color-ink-faint);
+}
+
+.sponsor-pop__sign-by {
+  font-family: ui-serif, Georgia, Cambria, 'Times New Roman', serif;
+  font-style: italic;
+  letter-spacing: 0.02em;
+  color: var(--sp-rose-ink);
+}
+
+/* ---------- 窄屏：两栏叠成一栏 ---------- */
+
+@media (max-width: 640px) {
+  .sponsor-pop__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sponsor-pop__honor {
+    border-top: 1px solid var(--sp-hair);
+    border-left: 0;
+  }
+}
+
+/* ---------- 减少动态效果 ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .sponsor-heart,
+  .sponsor-pop__seal svg,
+  .sponsor-pop__qr-halo,
+  .sponsor-pop__qr-glint,
+  .sponsor-pop__live,
+  .sponsor-pop::before,
+  .sponsor-pop__give,
+  .sponsor-pop__honor,
+  .sponsor-row,
+  .sponsor-spin {
+    animation: none !important;
+  }
+
+  .sponsor-row:hover,
+  .sponsor-pop__more:hover {
+    transform: none;
+  }
+}

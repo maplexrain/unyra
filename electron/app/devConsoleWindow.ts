@@ -12,7 +12,7 @@ import { BrowserWindow, ipcMain } from 'electron'
 import path from 'node:path'
 import { t } from '../i18n'
 import { DEV_SERVER_URL } from './startup'
-import { appIcon } from './icon'
+import { appTaskbarIcon } from './icon'
 import { mainWindow } from './mainWindow'
 import { type DevConsoleOpenResult, type DevLogEntry } from '../../shared/ipc'
 import { devLogSnapshot, subscribeDevLogs } from './devLogs'
@@ -49,7 +49,7 @@ export async function openDevConsoleWindow(): Promise<DevConsoleOpenResult> {
     minHeight: 460,
     backgroundColor: '#0b0e14',
     title: t('归一 Unyra · 开发者控制台'),
-    icon: appIcon(),
+    icon: appTaskbarIcon(),
     show: false,
     ...(isMac
       ? {

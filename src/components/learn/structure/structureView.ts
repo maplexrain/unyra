@@ -38,6 +38,7 @@ export type {
 export {
   toneOf,
   badgeOf,
+  toneVarOf,
   SLOT_ACCENT,
   EDGE_ANCHOR_Y,
   slotAnchorY,

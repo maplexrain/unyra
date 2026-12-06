@@ -98,8 +98,10 @@ export function CanvasEdges({
               if (!path) return null
               // 世界坐标 → SVG 坐标（这一层是从包围盒左上角铺开的）
               const points = path.map((p) => ({ x: p.x - edgeOrigin.x, y: p.y - edgeOrigin.y }))
+              const d = edgePathD(points, edgeStyle)
               // 从大纲卡出发的树边（子级是文档还是大纲都算）统一色；归属边一律中性灰
-              const color = from.kind === 'outline' ? SLOT_ACCENT : null
+              const isTree = from.kind === 'outline'
+              const color = isTree ? SLOT_ACCENT : null
               const dots = edgeDots(points, edgeStyle)
               const slotKey = from.slots?.find((s) => s.childId === to.uuid)?.key ?? null
               // 悬停目标项 → 对应的那条子文档连线发光
@@ -110,18 +112,16 @@ export function CanvasEdges({
               return (
                 <g key={`${edge.from}>${edge.to}-${idx}`}>
                   <path
-                    d={edgePathD(points, edgeStyle)}
-                    fill="none"
-                    stroke={color ?? (isHoveredEdge ? 'var(--color-seal, #b45309)' : 'currentColor')}
-                    className={color || isHoveredEdge ? '' : 'text-ink-faint/55'}
-                    strokeWidth={isSelected || glow ? 2.6 : isHoveredEdge ? 2 : 1.5}
-                    strokeLinecap="round"
+                    d={d}
+                    className={`topo-edge ${isTree ? 'is-tree' : 'is-plain'} ${isHoveredEdge ? 'is-hot' : ''}`}
                     style={
                       glow
                         ? { filter: `drop-shadow(0 0 5px ${color ?? 'var(--color-seal, #b45309)'})` }
                         : undefined
                     }
                   />
+                  {/* 指针停在这条线上 / 选中它：叠一层从上往下游流动的虚线，方向 = 读图方向 */}
+                  {isHoveredEdge && <path d={d} className="topo-edge-flow" />}
                   {/*
                     两端的小圆点：**只在指针停在线上时出现**，而且很小。
                     平时它只会挡视线——线本身已经说清了连接关系。
@@ -129,18 +129,7 @@ export function CanvasEdges({
                   {showDots &&
                     (['from', 'to'] as const).map((side) => {
                       const p = side === 'from' ? dots.from : dots.to
-                      return (
-                        <circle
-                          key={side}
-                          cx={p.x}
-                          cy={p.y}
-                          r={3}
-                          fill="currentColor"
-                          className="text-card transition-all"
-                          stroke={color ?? 'rgba(140,140,140,0.7)'}
-                          strokeWidth={1.4}
-                        />
-                      )
+                      return <circle key={side} cx={p.x} cy={p.y} r={3} className="topo-edge-dot" />
                     })}
                 </g>
               )
@@ -176,12 +165,9 @@ export function CanvasEdges({
               return (
                 <path
                   d={edgePathD(points, edgeStyle)}
-                  fill="none"
+                  className="topo-edge-rubber"
                   // 虚线颜色跟着接入点走：拉的是哪一条，线就是那条的颜色
-                  stroke={linkColor ?? 'currentColor'}
-                  className={linkColor ? '' : 'text-seal/70'}
-                  strokeWidth={1.5}
-                  strokeDasharray="6 4"
+                  style={linkColor ? { stroke: linkColor } : undefined}
                 />
               )
             })()}

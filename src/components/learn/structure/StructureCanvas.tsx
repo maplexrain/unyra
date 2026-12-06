@@ -697,7 +697,7 @@ export const StructureCanvas = memo(function StructureCanvas({
       onKeyDown={onKeyDown}
       onDragOver={onCanvasDragOver}
       onDrop={onCanvasDrop}
-      className="relative h-full w-full select-none overflow-hidden bg-paper outline-none dark:bg-card/30"
+      className="topo-canvas relative h-full w-full select-none overflow-hidden outline-none"
       style={{
         cursor: hoverDot ? 'pointer' : spaceDown ? 'grab' : undefined,
         /*
@@ -710,6 +710,12 @@ export const StructureCanvas = memo(function StructureCanvas({
         backgroundPosition: `${camera.x}px ${camera.y}px`,
       }}
     >
+      {/*
+        底纹：一圈极淡的暗角 + 两团跟着主题走的色晕（印章色 / 注解蓝）。
+        不随相机动——它是「纸」，点阵才是「坐标」。pointer-events-none，不挡任何手势。
+      */}
+      <div className="topo-vignette" />
+
       {/*
         画布平面：纯 2D（只有平移与缩放，没有倾斜、没有 z 轴）。
         拖动时整层抬到垃圾桶之上，这样拖到删除区附近也看得见手里的节点。
@@ -786,6 +792,7 @@ export const StructureCanvas = memo(function StructureCanvas({
           onOpenProjectFile={onOpenProjectFile}
           onUpdateVideoNode={onUpdateVideoNode}
           onGenerateClassroom={onGenerateClassroom}
+          onOpenFileNode={onOpenFileNode}
           onBindFile={onBindFile}
           onBindWebUrl={onBindWebUrl}
           onToast={onToast}
@@ -794,7 +801,7 @@ export const StructureCanvas = memo(function StructureCanvas({
         {/* 拉选框：跟手的世界坐标矩形（松手把相交的卡都选上） */}
         {marquee && (
           <div
-            className="pointer-events-none absolute border border-seal bg-seal/10"
+            className="topo-marquee"
             style={{ left: marquee.x, top: marquee.y, width: marquee.width, height: marquee.height }}
           />
         )}
@@ -880,9 +887,19 @@ export const StructureCanvas = memo(function StructureCanvas({
       {/* 空画布提示 */}
       {!cards.length && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <div className="rounded-xl border border-dashed border-line bg-card/70 px-5 py-4 text-center text-[12px] text-ink-soft">
-            {t('这张画布还是空的')}
-            <div className="mt-1 text-[11px] text-ink-faint">{t('从左侧拖一个挂件到文档卡上；子文档点大纲的目标项挂上')}</div>
+          <div className="topo-empty">
+            <div className="topo-empty-ring">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <circle cx="6" cy="6" r="2.4" />
+                <circle cx="18" cy="12" r="2.4" />
+                <circle cx="6" cy="18" r="2.4" />
+                <path d="M8.4 6.6c3.6.6 5.4 2 6.8 4.2M8.4 17.4c3.6-.6 5.4-2 6.8-4.2" />
+              </svg>
+            </div>
+            <div className="text-[12.5px] font-medium text-ink">{t('这张画布还是空的')}</div>
+            <div className="max-w-[280px] text-[11px] leading-relaxed text-ink-faint">
+              {t('从顶部拖一个节点到画布上；子文档点大纲的目标项挂上')}
+            </div>
           </div>
         </div>
       )}

@@ -7,12 +7,14 @@ import { expandClassroomComponents } from './components'
 import { mountComponentAnimations } from './animations'
 
 export class StageViewport {
+  private hostEl: HTMLElement
   private wrapperEl: HTMLElement
   private canvasEl: HTMLElement
   private resizeObserver: ResizeObserver | null = null
   private cleanupAnimations: (() => void) | null = null
 
   constructor(container: HTMLElement) {
+    this.hostEl = container
     this.wrapperEl = document.createElement('div')
     this.wrapperEl.className = 'lesson-stage-wrapper'
 
@@ -101,6 +103,11 @@ export class StageViewport {
   /** 获取外层容器 */
   public getWrapper(): HTMLElement {
     return this.wrapperEl
+  }
+
+  /** 获取宿主容器（ClassroomStage 的舞台外层，导出视频时连字幕一起截） */
+  public getHost(): HTMLElement {
+    return this.hostEl
   }
 
   /** 获取内层画布容器 */

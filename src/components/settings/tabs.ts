@@ -6,6 +6,7 @@ import {
   Activity,
   AppWindow,
   Bell,
+  BellRing,
   Bot,
   Database,
   HardDrive,
@@ -20,7 +21,7 @@ import {
 import { isDevUnlocked } from '../../lib/devMode'
 import { isWeb } from '../../lib/native'
 
-export type TabKey = 'ai' | 'appearance' | 'doc-design' | 'input' | 'reminder' | 'performance' | 'window' | 'storage' | 'migration' | 'plugins' | 'update' | 'about' | 'dev'
+export type TabKey = 'ai' | 'appearance' | 'doc-design' | 'input' | 'reminder' | 'notify' | 'performance' | 'window' | 'storage' | 'migration' | 'plugins' | 'update' | 'about' | 'dev'
 
 export interface SubTab {
   key: string
@@ -47,8 +48,8 @@ export const loadSavedTab = (): TabKey => {
     if (v === 'dev') return isDevUnlocked() ? 'dev' : 'ai'
     if (isWeb() && (v === 'window' || v === 'update')) return 'ai'
     const keys: TabKey[] = isWeb()
-      ? ['ai', 'appearance', 'doc-design', 'input', 'reminder', 'performance', 'storage', 'migration', 'plugins', 'about']
-      : ['ai', 'appearance', 'doc-design', 'input', 'reminder', 'performance', 'window', 'storage', 'migration', 'plugins', 'update', 'about']
+      ? ['ai', 'appearance', 'doc-design', 'input', 'reminder', 'notify', 'performance', 'storage', 'migration', 'plugins', 'about']
+      : ['ai', 'appearance', 'doc-design', 'input', 'reminder', 'notify', 'performance', 'window', 'storage', 'migration', 'plugins', 'update', 'about']
     return keys.includes(v as TabKey) ? (v as TabKey) : 'ai'
   } catch {
     return 'ai'
@@ -97,6 +98,9 @@ const ALL_TABS: SettingsTabItem[] = [
   // 「提醒」= 日程到点怎么叫人。它既不是外观也不是输入：声音是**约定被履行**的凭据，
   // 与界面长什么样无关，所以单列一页（日程页底部还有一条紧凑入口，改的是同一份数据）
   { key: 'reminder', label: '提醒', icon: Bell },
+  // 「通知」= 智能体在后台发来消息时怎么叫人：提示音开关 / 音色 / 自定义音频。
+  // 与日程提醒分开：一份是「约定的时间到了」，一份是「有人找你了」。
+  { key: 'notify', label: '通知', icon: BellRing },
   // 「性能」= 实时监控帧率、JS堆内存、活跃DOM数与卡顿诱因排查
   { key: 'performance', label: '性能', icon: Activity },
   // 「窗口」与「存储」都是**全局**设置：跟机器走、不属于任何用户，

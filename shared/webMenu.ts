@@ -27,13 +27,58 @@ export type GuestMenuAction =
   | 'selection:ask'
   | 'makeNode'
 
+/** 菜单图标：SVG 由本文件的常量给，随菜单数据传进 guest（不用 emoji） */
+export type GuestMenuIcon =
+  | 'translate'
+  | 'zap'
+  | 'bot'
+  | 'copy'
+  | 'paste'
+  | 'refresh'
+  | 'node'
+  | 'code'
+  | 'eye'
+  | 'trash'
+
 export type GuestMenuNode =
-  | { kind: 'act'; label: string; action: GuestMenuAction; accel?: string; disabled?: boolean }
-  | { kind: 'sub'; label: string; items: Array<{ label: string; action: GuestMenuAction }> }
+  | { kind: 'act'; label: string; action: GuestMenuAction; icon?: GuestMenuIcon; accel?: string; disabled?: boolean }
+  | {
+      kind: 'sub'
+      label: string
+      icon?: GuestMenuIcon
+      items: Array<{ label: string; action: GuestMenuAction; icon?: GuestMenuIcon }>
+    }
   | { kind: 'sep' }
 
 /** 菜单宽度是产品口径（固定，不随文案伸缩）；高度自适应，越界就往回收 */
 export const GUEST_MENU_WIDTH = 300
+
+/**
+ * 菜单图标（14px，stroke 跟随菜单前景色）。用内联 SVG 而不是 emoji：
+ * emoji 由系统字体上色、每个平台长得不一样，深色菜单里还会自带一块彩色底。
+ */
+const GUEST_MENU_ICONS: Record<GuestMenuIcon, string> = {
+  translate:
+    '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg>',
+  zap:
+    '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>',
+  bot:
+    '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>',
+  copy:
+    '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>',
+  paste:
+    '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 14h6"/><path d="M9 18h6"/></svg>',
+  refresh:
+    '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>',
+  node:
+    '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/></svg>',
+  code:
+    '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>',
+  eye:
+    '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>',
+  trash:
+    '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>',
+}
 
 /** 文案由调用方给（宿主侧用 i18n 的 t() 填，测试填中文即可） */
 export interface GuestMenuLabels {
@@ -72,9 +117,10 @@ export function buildGuestMenuNodes(
       {
         kind: 'sub',
         label: l.translateSelection,
+        icon: 'translate',
         items: [
-          { label: l.fastSelection, action: 'translate:selection:fast' },
-          { label: l.aiSelection, action: 'translate:selection:ai' },
+          { label: l.fastSelection, action: 'translate:selection:fast', icon: 'zap' },
+          { label: l.aiSelection, action: 'translate:selection:ai', icon: 'bot' },
         ],
       },
     )
@@ -82,24 +128,25 @@ export function buildGuestMenuNodes(
     nodes.push({ kind: 'sep' })
   }
   nodes.push(
-    { kind: 'act', label: l.copy, action: 'copy', accel: 'Ctrl+C', disabled: !ctx.canCopy },
-    { kind: 'act', label: l.paste, action: 'paste', accel: 'Ctrl+V', disabled: !ctx.canPaste },
+    { kind: 'act', label: l.copy, action: 'copy', icon: 'copy', accel: 'Ctrl+C', disabled: !ctx.canCopy },
+    { kind: 'act', label: l.paste, action: 'paste', icon: 'paste', accel: 'Ctrl+V', disabled: !ctx.canPaste },
     { kind: 'sep' },
     {
       kind: 'sub',
       label: l.translatePage,
+      icon: 'translate',
       items: [
-        { label: l.fastPage, action: 'translate:page:fast' },
-        { label: l.aiPage, action: 'translate:page:ai' },
-        { label: l.toggleBilingual, action: 'translate:toggle' },
-        { label: l.clearPage, action: 'translate:clear' },
+        { label: l.fastPage, action: 'translate:page:fast', icon: 'zap' },
+        { label: l.aiPage, action: 'translate:page:ai', icon: 'bot' },
+        { label: l.toggleBilingual, action: 'translate:toggle', icon: 'eye' },
+        { label: l.clearPage, action: 'translate:clear', icon: 'trash' },
       ],
     },
     { kind: 'sep' },
-    { kind: 'act', label: l.reload, action: 'reload' },
-    { kind: 'act', label: l.makeNode, action: 'makeNode' },
+    { kind: 'act', label: l.reload, action: 'reload', icon: 'refresh' },
+    { kind: 'act', label: l.makeNode, action: 'makeNode', icon: 'node' },
     { kind: 'sep' },
-    { kind: 'act', label: l.inspect, action: 'inspect' },
+    { kind: 'act', label: l.inspect, action: 'inspect', icon: 'code' },
   )
   return nodes
 }
@@ -118,9 +165,11 @@ export interface GuestMenuPaint {
  */
 export function buildGuestMenuScript(p: GuestMenuPaint): string {
   const payload = JSON.stringify({ nodes: p.nodes, dark: p.dark, width: GUEST_MENU_WIDTH, x: p.x, y: p.y })
+  const icons = JSON.stringify(GUEST_MENU_ICONS)
   return [
     '(() => {',
     '  const p = ' + payload + ';',
+    '  const icons = ' + icons + ';',
     "  const ID = 'unyra-page-menu';",
     '  const old = document.getElementById(ID);',
     '  if (old) old.remove();',
@@ -179,6 +228,25 @@ export function buildGuestMenuScript(p: GuestMenuPaint): string {
     '    "opacity:" + (node && node.disabled ? "0.42" : "1")',
     '  ].join(";");',
     '',
+    '  const iconEl = (name) => {',
+    '    if (!name || !icons[name]) return null;',
+    '    const box = document.createElement("span");',
+    '    box.style.cssText = "display:flex;flex:0 0 14px;width:14px;height:14px;align-items:center;justify-content:center";',
+    '    box.innerHTML = icons[name];',
+    '    return box;',
+    '  };',
+    '  const rowLeft = (node) => {',
+    '    const left = document.createElement("span");',
+    '    left.style.cssText = "display:flex;align-items:center;gap:8px;min-width:0;overflow:hidden";',
+    '    const ic = iconEl(node && node.icon);',
+    '    if (ic) left.appendChild(ic);',
+    '    const label = document.createElement("span");',
+    '    label.textContent = node.label;',
+    '    label.style.cssText = "overflow:hidden;text-overflow:ellipsis";',
+    '    left.appendChild(label);',
+    '    return left;',
+    '  };',
+    '',
     '  let openSub = null;',
     /*
      * 二级菜单的回收时机：以前只有「开另一个二级菜单」和「整个菜单关掉」两处会收，
@@ -218,7 +286,7 @@ export function buildGuestMenuScript(p: GuestMenuPaint): string {
     '    for (const it of items) {',
     '      const row = document.createElement("div");',
     '      row.style.cssText = rowStyle(it);',
-    '      row.textContent = it.label;',
+    '      row.appendChild(rowLeft(it));',
     '      row.onmouseenter = () => { cancelSubClose(); row.style.background = hv; };',
     '      row.onmouseleave = () => { row.style.background = "transparent"; };',
     '      row.onclick = (e) => { e.preventDefault(); e.stopPropagation(); pick(it.action); };',
@@ -256,9 +324,7 @@ export function buildGuestMenuScript(p: GuestMenuPaint): string {
     '    }',
     '    const row = document.createElement("div");',
     '    row.style.cssText = rowStyle(node);',
-    '    const label = document.createElement("span");',
-    '    label.textContent = node.label;',
-    '    row.appendChild(label);',
+    '    row.appendChild(rowLeft(node));',
     '    const tail = document.createElement("span");',
     '    tail.style.cssText = "font-size:11px;color:" + dim;',
     '    if (node.kind === "sub") {',

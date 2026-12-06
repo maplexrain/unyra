@@ -453,16 +453,17 @@ stdio 服务器冷启动常要 1s 以上（npx 拉包更久），默认超时 60
     `课堂域。写课件前**必调 schema()** 对齐 course 结构（动作列表字段名是 actions，不是 beats）；两套动效表严格分开：
 - action.verb：时间轴逐条调度的动词（显隐 / 强调 / 位移 / 动画），白名单 classroom.verbs()；
 - data-anim="名"：换幕挂载时播一次的入场动效，不受时间轴控制，清单 classroom.animations()；
-- 音效库 classroom.sounds()：内置 WebAudio 合成音效 + doc-design/classroom-sound--*.tsx 外部音效，可在 visual.params.sfx、scene.sfx 或 checkpoint.sfx 中按需点缀；
+- 音效库 classroom.sounds()：内置 WebAudio 合成音效 + doc-design/classroom-sound--*.tsx 外部音效，可在 visual.params.sfx 或 scene.sfx 中按需点缀；
+- 课堂是连续类视频播放：没有 checkpoint、没有答题、没有需要点击才继续的互动；每句 speak 前先用 visual 把要讲的内容摆出来（必要时 blocking:true 或 wait），再开口；
 - 把 data-anim 的名想当然填进 verb 曾经是最高频的静默失败——schema() 里的最小完整示例是唯一标准，
   api.node.update(课堂uuid, { data: { course } }) 写入时做结构校验（错误拒存并回原因），交付前可 classroom.check() 复查；
 - 组件、动效或音效表达不了的场景，registerComponent / registerAnimation / registerSound 会写外部 TSX 模板文件。`,
     [
-      a('schema', 'classroom.schema()', 'course 结构契约一次给齐（写课件前必看）', 'LessonCourse / LessonScene / 四类 action（speak / visual / wait / checkpoint）的完整字段与阻塞默认值、1920×1080 布局常量与预置舞台类、受控元素 id / data-hidden 语义、一份最小完整 course 示例。动作列表字段名是 actions，不是 beats。', "const s = await api.classroom.schema()", { trap: '动作列表字段名是 actions，不是 beats；节奏动效只能用 action.verb（verbs()），data-anim 是另一套入场表' }),
+      a('schema', 'classroom.schema()', 'course 结构契约一次给齐（写课件前必看）', 'LessonCourse / LessonScene / 三类 action（speak / visual / wait）的完整字段与阻塞默认值、1920×1080 布局常量与预置舞台类、受控元素 id / data-hidden 语义、一份最小完整 course 示例（含开场介绍与结尾收束）。动作列表字段名是 actions，不是 beats。', "const s = await api.classroom.schema()", { trap: '动作列表字段名是 actions，不是 beats；节奏动效只能用 action.verb（verbs()），data-anim 是另一套入场表' }),
       a('verbs', 'classroom.verbs()', 'action.verb 时间轴动词白名单', '回 state（appear / highlight / move / dimOthers 等 11 个状态动词）与 anime（riseIn / popIn / unfold / stamp / shimmer / spotlight / ripple 等动画动词）两张表，每个动词一行用途。讲解节奏里的显隐强调位移只能从这里选；data-anim 是另一套表（animations()）。', 'const v = await api.classroom.verbs()'),
       a('components', 'classroom.components({ source?, query? }?)', '查询可用教学组件', '返回全部可用教学组件（31 种内置 ui-* 与外部注册）及其标签、说明与语法示例。', 'const r = await api.classroom.components()'),
       a('animations', 'classroom.animations({ source?, query? }?)', '查询 data-anim 入场动效表', '返回全部可用 data-anim 动效（换幕挂载时播一次，不受时间轴控制）及其名称、分类、推荐音效与挂载示例。注意：这不是 action.verb 白名单（那是 verbs()）。', 'const r = await api.classroom.animations()'),
-      a('sounds', 'classroom.sounds({ category?, query? }?)', '查询课堂音效库（内置 + 外部 TSX 音效）', '返回实时合成音效的名称、标签、分类（transition|accent|rhythm|feedback）、听感描述与推荐用法；外部音效来自 doc-design/classroom-sound--*.tsx。可在 visual.params.sfx、scene.sfx、checkpoint.sfx 中引用，传 none 可关闭自带音。', "const s = await api.classroom.sounds()"),
+      a('sounds', 'classroom.sounds({ category?, query? }?)', '查询课堂音效库（内置 + 外部 TSX 音效）', '返回实时合成音效的名称、标签、分类（transition|accent|rhythm|feedback）、听感描述与推荐用法；外部音效来自 doc-design/classroom-sound--*.tsx。可在 visual.params.sfx、scene.sfx 中引用，传 none 可关闭自带音。', "const s = await api.classroom.sounds()"),
       a('check', 'classroom.check({ target })', '对已存课件做静态体检（不渲染画面）', '查动词白名单、target 与元素 id 对号、字幕句号、每句字数、data-hidden 死锁、音效名合法性与无动效画面；api.node.update 之后或自检时调，errors 要修、warnings 建议修。', 'const r = await api.classroom.check({ target: 课堂uuid })'),
       a('registerComponent', 'classroom.registerComponent({ tag, name, description, source?, defaultProps?, example? })', '注册自定义教学组件（写外部 TSX 文件）', 'tag 必须以 ui- 或 x- 开头；会新建 users/{uid}/doc-design/classroom-component--{tag}.tsx 模板并热更新。默认模板直接生成 JSX component；要写完整 React 组件时传 source（TSX，export default { kind:\'classroom-component\', ..., component(props) { return <div>...</div> } }）。', `await api.classroom.registerComponent({ tag: 'ui-experiment', name: '实验展示卡', description: '展示实验器材与反应', source: '...' })`),
       a('registerAnimation', 'classroom.registerAnimation({ verb, name, description, keyframes?, duration?, easing?, source? })', '注册自定义动效（写外部 TSX 文件）', 'verb 为动效动词；会新建 doc-design/classroom-animation--<verb>.tsx 模板。keyframes 为 anime.js 关键帧对象或数组；传 source 可直接给完整 TSX。', `await api.classroom.registerAnimation({ verb: 'spiralZoom', name: '螺旋聚焦', description: '带轻微旋转的快速放大聚焦', keyframes: { scale: [0.3, 1], rotate: [-45, 0], opacity: [0, 1] }, duration: 600 })`),

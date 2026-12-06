@@ -33,12 +33,14 @@ import { type SwitchRootResult } from '../../lib/boot'
 import { AppearancePanel } from './AppearancePanel'
 import { DesignPanel } from './DesignPanel'
 import { ReminderPanel } from './ReminderPanel'
+import { NotifyPanel } from './NotifyPanel'
 import { PerformancePanel } from './PerformancePanel'
 import type { ScheduleSound } from '../../learn/schedule'
 import InputPanel from '../InputPanel'
 import TabButton from '../TabButton'
 import { pane } from '../Pane'
 import { isDevUnlocked } from '../../lib/devMode'
+import { setAgentNotifySettings, useAgentNotifySettings } from '../../lib/agentNotify'
 import { DEV_TAB, TABS, loadSavedTab, saveTab, type TabKey } from './tabs'
 import { blankLocal, type StatusState } from './providerDraft'
 import { WindowPanel } from './WindowPanel'
@@ -155,6 +157,7 @@ export default function SettingsPanel({
   }, [])
   const [status, setStatus] = useState<StatusState>({ kind: 'idle' })
   const [appearance, setAppearanceState] = useState(loadAppearance)
+  const agentNotify = useAgentNotifySettings()
   /**
    * 开发者分页的入口状态：
    * - devEntry：这次会话里对左上角「设置」三击过；
@@ -362,6 +365,8 @@ export default function SettingsPanel({
                   ? t('设计')
                   : tab === 'reminder'
                   ? t('提醒')
+                  : tab === 'notify'
+                    ? t('通知')
                 : tab === 'performance'
                   ? t('性能')
                 : tab === 'window'
@@ -472,6 +477,8 @@ export default function SettingsPanel({
             sound={scheduleSound ?? { preset: 'chime', volume: 0.7 }}
             onChange={onScheduleSoundChange ?? (() => {})}
           />
+        ) : tab === 'notify' ? (
+          <NotifyPanel settings={agentNotify} onChange={setAgentNotifySettings} onToast={onToast} />
         ) : tab === 'performance' ? (
           <PerformancePanel onToast={onToast} />
         ) : tab === 'window' ? (

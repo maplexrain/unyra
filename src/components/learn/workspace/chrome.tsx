@@ -184,12 +184,15 @@ export function Topbar({
           常驻在这块中段的最前面（同样 portal 进来，见 workspace/AppPageEntries），
           页签栏搬去副栏时它们**留在顶栏原地**——不跟着那条栏跑（用户 2026-12-02） */}
 
-      {/* 右侧：更新 / 插件 / 工具 / 账号 / 窗口控制。保存状态、「新建目标」与「新页签」都不在顶栏——
+      {/* 右侧：更新 / 赞助 / 插件 / 工具 / 账号 / 窗口控制。保存状态、「新建目标」与「新页签」都不在顶栏——
           数据本就是实时保存的；新建目标与知识节点栏右上角那颗按钮是同一件事；
           新页签搬去了它真正长出来的地方（文档区页签栏最后一枚页签后面，见 TabBar 的 onNewTab） */}
       <div className="ml-auto flex shrink-0 items-center gap-1">
         {/* 更新入口：只有新版本**下载完成**之后它才存在，见 components/update/UpdateButton */}
         <UpdateButton onOpenUpdate={onOpenUpdate} />
+        {/* 赞助支持独立开发入口：排在「插件」左边（用户 2026-12-06 定的位置）——
+            悬停浮出赞赏码与致谢名单，见 components/sponsor/SponsorButton */}
+        <SponsorButton />
         {/* 插件入口：悬停列出所有已启用插件，点一项打开插件自己画的配置页 */}
         {onOpenPluginPage && (
           <PluginButton onOpenPage={onOpenPluginPage} onOpenSettings={onOpenSettings} />
@@ -203,9 +206,6 @@ export function Topbar({
           onOpenUsage={onOpenUsage}
           onSignOut={onSignOut}
         />
-
-        {/* 赞助支持独立开发入口（鼠标悬停浮出 Maxwell 的赞赏码与寄语） */}
-        <SponsorButton />
 
         {/*
           主题：点一下在「跟随系统 → 浅色 → 深色」之间轮换。

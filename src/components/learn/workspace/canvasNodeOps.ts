@@ -30,7 +30,7 @@ const DEFAULT_TITLE: Partial<Record<NodeKind, string>> = {
   video: '未命名视频',
   project: '项目',
   file: '文件',
-  classroom: '互动课堂',
+  classroom: '课堂',
 }
 
 /** 建节点时的空业务数据交给类型自己的 blank 兜底；这里不再预填任何内容字段 */

@@ -19,6 +19,7 @@ import ClassroomTimeline from './ClassroomTimeline'
 import ClassroomControls from './ClassroomControls'
 import ClassroomResourceDock from './ClassroomResourceDock'
 import ClassroomEditorModal from './ClassroomEditorModal'
+import { useClassroomVideoExport } from './useClassroomVideoExport'
 import { Presentation, Sparkles, FileCode } from 'lucide-react'
 import { t } from '../../../i18n'
 
@@ -28,6 +29,7 @@ export interface ClassroomViewProps {
   onOpenTab: (kind: string, targetId: string, extra?: Record<string, unknown>) => void
   onGenerateClassroom?: (classroomId: string) => void
   onUpdateClassroom?: (entity: ClassroomEntity) => void
+  onToast?: (message: string) => void
 }
 
 export default function ClassroomView({
@@ -36,6 +38,7 @@ export default function ClassroomView({
   onOpenTab,
   onGenerateClassroom,
   onUpdateClassroom,
+  onToast,
 }: ClassroomViewProps) {
   const rootRef = useRef<HTMLDivElement | null>(null)
   const entity = useMemo<ClassroomEntity>(() => {
@@ -146,7 +149,7 @@ export default function ClassroomView({
     }
   }, [])
 
-  // 键盘快捷键（空格播放/暂停/跳过思考，左右箭头切换节拍）
+  // 键盘快捷键（空格播放/暂停，左右箭头切换节拍）
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName
@@ -154,9 +157,7 @@ export default function ClassroomView({
 
       if (e.code === 'Space') {
         e.preventDefault()
-        if (snapshot.status === 'waiting_checkpoint') {
-          schedulerRef.current?.continueFromCheckpoint()
-        } else if (snapshot.status === 'playing') {
+        if (snapshot.status === 'playing') {
           schedulerRef.current?.pause()
         } else {
           schedulerRef.current?.play()
@@ -188,7 +189,15 @@ export default function ClassroomView({
   const handleSetRate = (rate: number) => schedulerRef.current?.setPlaybackRate(rate)
   const handleReplay = () => schedulerRef.current?.seekTo(0, 0)
   const handleSeek = (sIdx: number, aIdx: number) => schedulerRef.current?.seekTo(sIdx, aIdx)
-  const handleContinueCheckpoint = () => schedulerRef.current?.continueFromCheckpoint()
+
+  const { exportState, startExport, cancelExport } = useClassroomVideoExport({
+    status: snapshot.status,
+    title: course.title || t('课堂'),
+    getScheduler: () => schedulerRef.current,
+    // 截取「舞台外层」而不是单个 canvas：字幕浮层是它的兄弟节点，也一起进视频
+    getStageElement: () => viewportRef.current?.getHost().parentElement ?? null,
+    onToast: onToast ?? (() => {}),
+  })
 
   const handleToggleFullscreen = () => {
     if (!rootRef.current) return
@@ -234,7 +243,7 @@ export default function ClassroomView({
           </div>
           <div className="flex items-baseline gap-2 min-w-0">
             <h1 className="text-[14px] font-bold text-ink-strong truncate">
-              {course.title || t('互动课堂')}
+              {course.title || t('课堂')}
             </h1>
             {currentScene && (
               <span className="text-[12px] text-ink-soft truncate opacity-85">
@@ -273,9 +282,9 @@ export default function ClassroomView({
                 <Presentation size={32} />
               </div>
               <div className="space-y-2">
-                <div className="text-[20px] font-bold text-ink-strong">{t('互动课件尚未生成')}</div>
+                <div className="text-[20px] font-bold text-ink-strong">{t('课堂尚未生成')}</div>
                 <div className="text-[13px] text-ink-soft leading-relaxed">
-                  {t('当前课堂暂无画面与动作剧场。您可以让 AI 导师结合上游教学内容自动规划生成 16:9 动态课件，或手动编写课件 DSL。')}
+                  {t('当前课堂暂无画面与动作。您可以让 AI 导师结合上游教学内容，生成 16:9 连续播放的课堂视频，或手动编写课件 DSL。')}
                 </div>
               </div>
               <div className="flex items-center gap-3 w-full pt-2">
@@ -285,7 +294,7 @@ export default function ClassroomView({
                   className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-seal hover:bg-seal-deep text-white font-bold text-[13.5px] shadow-lg shadow-seal/25 transition active:scale-98 cursor-pointer"
                 >
                   <Sparkles size={16} />
-                  <span>{t('生成互动课堂')}</span>
+                  <span>{t('生成课堂')}</span>
                 </button>
                 <button
                   type="button"
@@ -302,9 +311,7 @@ export default function ClassroomView({
           <ClassroomStage
             onViewportReady={handleViewportReady}
             subtitle={snapshot.subtitle}
-            checkpointTitle={snapshot.checkpointTitle}
             status={snapshot.status}
-            onContinueCheckpoint={handleContinueCheckpoint}
             showSubtitle={showSubtitle}
             subtitleStyle={subtitleStyle}
           />
@@ -349,6 +356,9 @@ export default function ClassroomView({
         onToggleSubtitle={handleToggleSubtitle}
         subtitleStyle={subtitleStyle}
         onChangeSubtitleStyle={handleChangeSubtitleStyle}
+        exportState={exportState}
+        onExportVideo={startExport}
+        onCancelExport={cancelExport}
       />
 
       {/* 课件 JSON 编辑模态框 */}

@@ -91,7 +91,7 @@ export function installClassroom(api: Record<string, unknown>, opts: SandboxOpti
       return {
         ok: true,
         sounds,
-        tip: '音效是标点不是背景墙：一幕只给 1~3 个戏剧节点配 params.sfx（或 scene.sfx），checkpoint/countUp/typewriter/stamp/tada 已自带音效（传 none 可静音）',
+        tip: '音效是标点不是背景墙：一幕只给 1~3 个戏剧节点配 params.sfx（或 scene.sfx）；countUp/typewriter/stamp/tada 已自带音效（传 none 可静音）。课堂连续播放，没有 checkpoint',
       }
     },
     log,

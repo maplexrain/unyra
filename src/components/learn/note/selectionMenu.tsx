@@ -31,7 +31,7 @@ export interface SelectionMenu {
    * 同一个词一段话里出现好几回时，只有记下这个序号，注解才会标在用户划的那一处。
    */
   occurrence: number
-  /** 是否是「词条」级选区：短、无标点。过长/跨句的选区只提供「询问」 */
+  /** 是否可给「了解」：非空且不超过 1000 字（句读不再挡住整段解释） */
   concept: boolean
   /** 选区映射回 Markdown 源文的字符区间；映射失败为 null */
   loc: { start: number; end: number } | null
@@ -71,6 +71,12 @@ interface Props {
   submitAsk: () => void
 }
 
+/** 原生 title 只放摘要：整段 1000 字塞进 title 会变成一条又长又难读的浮条 */
+function titlePreview(text: string): string {
+  const flat = text.replace(/\s+/g, ' ').trim()
+  return flat.length > 40 ? `${flat.slice(0, 40)}…` : flat
+}
+
 /** 划词菜单本体：fixed 定位的一条浮层，位置由上层量好写进 style */
 export function SelectionMenuPopup({
   menu,
@@ -92,8 +98,8 @@ export function SelectionMenuPopup({
    * 分成两处写的话，加一项就会漏一处：要么屏幕上多一行按不动，要么按了数字没反应。
    * 数组顺序就是显示顺序，也就是 1..n。
    *
-   * 「了解」只对词条开放：它要围绕一个概念写一条短释义，选中整段话时
-   * 这个动作没有意义；「注解」与「询问」对任何选区都出现——尤其是「注解」：
+   * 「了解」对术语与段落都开放：术语给一两句话，段落给更完整的一段解释；
+   * 「注解」与「询问」对任何选区都出现——尤其是「注解」：
    * 用户选中一段话往往正是想为它记点什么。
    */
   const actions: MenuAction[] = menu
@@ -104,7 +110,7 @@ export function SelectionMenuPopup({
                 key: 'understand',
                 label: t('了解'),
                 icon: <TextSearch size={13} />,
-                title: t('了解「{0}」：用轻量模型就地解释，不启动 agent', menu.text),
+                title: t('了解「{0}」：用轻量模型就地解释，不启动 agent', titlePreview(menu.text)),
                 // 这份文档还在等导师写：此刻让它解释一个词，读到的是半篇
                 disabled: pending,
               },

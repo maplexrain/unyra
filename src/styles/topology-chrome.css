@@ -1,0 +1,390 @@
+/*
+ * 拓扑图的外框层：画布底纹、节点列表 / 工具组 / 垃圾桶 / 小地图 / 右键菜单 / 空状态，
+ * 以及节点宇宙浮层的遮罩与面板。
+ *
+ * 节点本身的质感（卡片、目标项、把手、连线）与主题色板在 styles/topology.css。
+ * 两份文件共享同一套 --topo-* 色板与关键帧（关键帧是全局的，跨文件引用没问题）。
+ *
+ * 一条纪律：这里所有元素都**不许**给祖先加 backdrop-filter——
+ * 画布里有 fixed 定位的浮层（右键菜单、拖拽影子），带该属性的祖先会把它们劫持成相对自己定位。
+ */
+/* ---------- 画布底 ---------- */
+
+/* 画布根：纸色跟着主题走（旧的 dark: 变体只认系统偏好，显式深色主题下并不生效） */
+.topo-canvas {
+  background-color: var(--color-paper);
+}
+
+/* 四周一圈极淡的暗角：把视线收向中间那片节点，也给点阵一个「纸」的边界 */
+.topo-vignette {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(
+      120% 90% at 50% 42%,
+      transparent 46%,
+      color-mix(in srgb, var(--color-paper-deep) 62%, transparent) 100%
+    ),
+    radial-gradient(
+      46% 38% at 16% 12%,
+      color-mix(in srgb, var(--color-seal) 6%, transparent) 0%,
+      transparent 100%
+    ),
+    radial-gradient(
+      42% 36% at 86% 88%,
+      color-mix(in srgb, var(--color-anno-blue) 6%, transparent) 0%,
+      transparent 100%
+    );
+}
+
+/* 拉选框 */
+.topo-marquee {
+  pointer-events: none;
+  position: absolute;
+  border-radius: 6px;
+  border: 1px solid var(--color-seal);
+  background: color-mix(in srgb, var(--color-seal) 10%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-seal) 14%, transparent);
+}
+
+/* ---------- 悬浮外框：节点列表 / 工具组 / 缩略图 ---------- */
+
+.topo-panel {
+  border-radius: 16px;
+  border: 1px solid color-mix(in oklab, var(--color-line) 88%, var(--color-ink));
+  background: color-mix(in oklab, var(--color-card) 88%, transparent);
+  box-shadow:
+    0 1px 0 color-mix(in srgb, var(--color-ink) 4%, transparent) inset,
+    0 12px 30px -14px color-mix(in srgb, var(--color-ink) 34%, transparent);
+  backdrop-filter: blur(12px);
+}
+
+.topo-dock {
+  animation: topo-rise 520ms var(--topo-ease) backwards;
+}
+
+.topo-dock-item {
+  position: relative;
+  display: flex;
+  height: 40px;
+  width: 40px;
+  cursor: grab;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  animation: topo-pop 380ms var(--topo-ease) backwards;
+  transition:
+    translate 180ms var(--topo-ease),
+    background-color 160ms ease,
+    border-color 160ms ease;
+}
+.topo-dock-item:hover {
+  translate: 0 -2px;
+  background: color-mix(in oklab, var(--tone) 10%, transparent);
+  border-color: color-mix(in oklab, var(--tone) 34%, transparent);
+}
+.topo-dock-item:active {
+  cursor: grabbing;
+  translate: 0 0;
+}
+.topo-dock-item > .topo-badge-chip {
+  display: flex;
+  height: 30px;
+  width: 30px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--tone) 13%, transparent);
+  color: color-mix(in oklab, var(--tone) 86%, var(--color-ink));
+  transition:
+    background-color 160ms ease,
+    scale 180ms var(--topo-ease);
+}
+.topo-dock-item:hover > .topo-badge-chip {
+  background: color-mix(in oklab, var(--tone) 22%, transparent);
+  scale: 1.06;
+}
+
+/* 悬停 tip：从节点下方滑出来（不透明度交给 Tailwind 的 group-hover，位移在这里） */
+.topo-tip {
+  pointer-events: none;
+  position: absolute;
+  left: 50%;
+  z-index: 30;
+  margin-top: 10px;
+  translate: -50% 0;
+  white-space: nowrap;
+  border-radius: 10px;
+  border: 1px solid var(--color-line);
+  background: var(--color-card);
+  padding: 5px 10px;
+  font-size: 11.5px;
+  font-weight: 550;
+  color: var(--color-ink);
+  box-shadow: 0 10px 24px -12px color-mix(in srgb, var(--color-ink) 44%, transparent);
+  opacity: 0;
+  transition:
+    opacity 150ms ease,
+    translate 180ms var(--topo-ease);
+}
+.group\/palette-item:hover .topo-tip {
+  translate: -50% 4px;
+}
+
+/* 右下角工具组 */
+.topo-controls {
+  animation: topo-rise 620ms var(--topo-ease) backwards;
+}
+
+.topo-ctrl {
+  position: relative;
+  display: flex;
+  height: 26px;
+  width: 26px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  color: var(--color-ink-soft);
+  transition:
+    background-color 150ms ease,
+    color 150ms ease,
+    scale 150ms var(--topo-ease);
+}
+.topo-ctrl:hover {
+  background: color-mix(in oklab, var(--color-seal) 12%, transparent);
+  color: var(--color-seal-deep);
+}
+.topo-ctrl:active {
+  scale: 0.94;
+}
+.topo-ctrl:disabled {
+  pointer-events: none;
+  opacity: 0.38;
+}
+
+.topo-ctrl-tip {
+  pointer-events: none;
+  position: absolute;
+  top: 50%;
+  right: 100%;
+  z-index: 30;
+  margin-right: 6px;
+  translate: 0 -50%;
+  white-space: nowrap;
+  border-radius: 8px;
+  border: 1px solid var(--color-line);
+  background: var(--color-card);
+  padding: 3px 8px;
+  font-size: 11px;
+  color: var(--color-ink-soft);
+  box-shadow: 0 8px 20px -12px color-mix(in srgb, var(--color-ink) 44%, transparent);
+  opacity: 0;
+  transition:
+    opacity 140ms ease,
+    translate 160ms var(--topo-ease);
+}
+.topo-ctrl:hover .topo-ctrl-tip {
+  opacity: 1;
+  translate: -3px -50%;
+}
+
+.topo-zoom {
+  min-width: 42px;
+  border-radius: 7px;
+  padding-block: 2px;
+  text-align: center;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-ink-soft);
+}
+
+.topo-sep {
+  margin-inline: 3px;
+  height: 14px;
+  width: 1px;
+  background: var(--color-line);
+}
+
+/* 垃圾桶 */
+.topo-trash {
+  display: flex;
+  height: 104px;
+  width: 176px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 26px;
+  border: 2px dashed var(--color-line-strong);
+  background: color-mix(in oklab, var(--color-card) 86%, transparent);
+  color: var(--color-ink-faint);
+  font-size: 12px;
+  backdrop-filter: blur(10px);
+  transition:
+    scale 220ms var(--topo-ease),
+    border-color 180ms ease,
+    background-color 180ms ease,
+    color 180ms ease;
+  animation: topo-rise 260ms var(--topo-ease) backwards;
+}
+.topo-trash.is-over {
+  scale: 1.08;
+  border-style: solid;
+  border-color: #e5484d;
+  background: color-mix(in srgb, #e5484d 16%, var(--color-card));
+  color: #e5484d;
+}
+
+/* 从节点列表拖出来的那张影子 */
+.topo-ghost {
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in oklab, var(--tone) 46%, var(--color-line));
+  background: color-mix(in oklab, var(--tone) 8%, var(--color-card));
+  padding: 10px 14px;
+  font-size: 12px;
+  color: var(--color-ink-soft);
+  box-shadow: 0 22px 40px -18px color-mix(in srgb, var(--color-ink) 46%, transparent);
+  animation: topo-pop 180ms var(--topo-ease) backwards;
+}
+
+/* 小地图 */
+.topo-minimap {
+  animation: topo-rise 560ms var(--topo-ease) backwards;
+  transition:
+    border-color 180ms ease,
+    box-shadow 220ms var(--topo-ease);
+}
+.topo-minimap:hover {
+  border-color: color-mix(in oklab, var(--color-seal) 40%, var(--color-line));
+}
+
+/* 右键菜单 */
+.topo-menu {
+  border-radius: 14px;
+  border: 1px solid color-mix(in oklab, var(--color-line) 86%, var(--color-ink));
+  background: color-mix(in oklab, var(--color-card) 96%, transparent);
+  box-shadow: 0 24px 48px -20px color-mix(in srgb, var(--color-ink) 52%, transparent);
+  backdrop-filter: blur(14px);
+  animation: topo-pop 160ms var(--topo-ease) backwards;
+}
+.topo-menu-item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 8px;
+  border-radius: 8px;
+  padding: 6px 9px;
+  text-align: left;
+  font-size: 12px;
+  color: var(--color-ink);
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    padding-inline 160ms var(--topo-ease);
+}
+.topo-menu-item:hover {
+  background: color-mix(in oklab, var(--color-seal) 11%, transparent);
+  color: var(--color-seal-deep);
+  padding-inline-start: 12px;
+}
+.topo-menu-item.is-danger:hover {
+  background: color-mix(in srgb, #e5484d 12%, transparent);
+  color: #e5484d;
+}
+
+/* 空画布 */
+.topo-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  border-radius: 22px;
+  border: 1px dashed var(--color-line-strong);
+  background: color-mix(in oklab, var(--color-card) 74%, transparent);
+  padding: 22px 28px;
+  text-align: center;
+  backdrop-filter: blur(8px);
+  animation: topo-rise 600ms var(--topo-ease) backwards;
+}
+.topo-empty-ring {
+  display: flex;
+  height: 46px;
+  width: 46px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px dashed color-mix(in srgb, var(--color-seal) 55%, transparent);
+  color: var(--color-seal);
+  animation: topo-breathe 2.6s ease-in-out infinite;
+}
+
+/* ---------- 拓扑窗口（节点宇宙浮层） ---------- */
+
+/* 遮罩：取 --color-mask（浅色是暖墨、深色是纯黑）的混合，深浅主题都压得住 */
+.topo-overlay {
+  background: color-mix(in srgb, var(--color-mask) 34%, transparent);
+}
+
+/* 面板：圆角 + 一圈细边 + 分层阴影。**不许**给它们加 backdrop-filter（见 StructOverlay 的层次纪律） */
+.topo-window {
+  border-radius: 20px;
+  border: 1px solid color-mix(in oklab, var(--color-line) 78%, var(--color-ink));
+  background: var(--color-paper);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--color-ink) 5%, transparent),
+    0 10px 26px -12px color-mix(in srgb, var(--color-ink) 34%, transparent),
+    0 40px 96px -24px color-mix(in srgb, var(--color-mask) 62%, transparent);
+}
+
+/* ---------- 动效 ---------- */
+/*
+ * 悬浮件入场：只动 opacity 与 scale。
+ * 这些件（节点列表 / 垃圾桶）自己带着 Tailwind 的 -translate-x-1/2 居中，
+ * 动画一旦碰 translate 就会把居中冲掉——所以入场绝不写 translate。
+ */
+@keyframes topo-rise {
+  0% {
+    opacity: 0;
+    scale: 0.96;
+  }
+  100% {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+@keyframes topo-breathe {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-seal) 22%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 10px color-mix(in srgb, var(--color-seal) 0%, transparent);
+  }
+}
+
+/* 尊重系统的「减少动态效果」：入场、脉动一律停掉，只留状态色 */
+@media (prefers-reduced-motion: reduce) {
+  .topo-dock,
+  .topo-dock-item,
+  .topo-controls,
+  .topo-minimap,
+  .topo-trash,
+  .topo-ghost,
+  .topo-menu,
+  .topo-empty,
+  .topo-empty-ring {
+    animation: none;
+  }
+  .topo-dock-item,
+  .topo-ctrl,
+  .topo-trash {
+    transition: none;
+  }
+}

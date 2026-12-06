@@ -45,6 +45,7 @@ import { setGroupName } from '../../../learn/groupChat'
 import { GROUP_DISPATCH_ASK_MS, useGroupChatBridge } from './useGroupChatBridge'
 import { groupAgentsOf, groupPreviewOf } from './groupAgentRoster'
 import { useGroupMentionOpen } from './useGroupMentionOpen'
+import { useOpenAgentConversation } from './useOpenAgentConversation'
 import { latestAgentVoiceActivity } from './agentVoiceActivity'
 import type { WorkInlineSource } from '../../../lib/workInline'
 import { AGENT_ROSTER_META, AGENT_ROSTER_ORDER, type AgentVoiceStats } from '../agent-team/agentRoster'
@@ -324,6 +325,20 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
 
   // 全局群消息推送：只让「当前目标」的 AgentSlot 接住，消费 pending 后切到群聊并定位那条消息。
   useGroupMentionOpen(tutorGoalId, handleOpenGroup)
+
+  // 顶栏未读入口点某位 agent：关掉群聊/其他视图，落到它对应的那段私聊。
+  useOpenAgentConversation(tutorGoalId, (conversationId) => {
+    const conv = conversationById(getLatest(), conversationId)
+    if (!conv?.goalId) return
+    if (tabGoalId && conv.goalId !== tabGoalId) return
+    setEmptyTutorMode(false)
+    setEmptyVoiceMode(null)
+    setGroupOpen(false)
+    setMindFocus(null)
+    setAgentViewMode('chat')
+    selectConversationIn({ kind: 'goal', goalId: conv.goalId, conversationId: conv.id }, conv.id)
+    scheduleFocus()
+  })
 
   const handleSelectMode = (next: AgentTeamMode) => {
     setGroupOpen(false)

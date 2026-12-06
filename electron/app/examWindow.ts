@@ -9,7 +9,7 @@ import path from 'node:path'
 import { t } from '../i18n'
 import { startupBackground } from '../storage'
 import { DEV_SERVER_URL, isDev } from './startup'
-import { appIcon } from './icon'
+import { appTaskbarIcon } from './icon'
 import { attachConsoleForwarding, hardenLinks } from './windows'
 import { mainWindow } from './mainWindow'
 import {
@@ -93,7 +93,7 @@ export async function openExamWindow(payload: unknown): Promise<{ ok: boolean; r
     // 与主窗口同一个理由：第一帧之前就铺好底色，深色主题下开窗不再白闪
     backgroundColor: startupBackground(),
     title: t('归一 Unyra · 考试'),
-    icon: appIcon(),
+    icon: appTaskbarIcon(),
     show: false,
     ...(isMac
       ? {

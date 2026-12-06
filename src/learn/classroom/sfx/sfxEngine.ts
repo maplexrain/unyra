@@ -58,7 +58,9 @@ const listeners = new Set<(s: SfxSettings) => void>()
 
 let ctx: AudioContext | null = null
 let master: GainNode | null = null
+let compressor: DynamicsCompressorNode | null = null
 let reverbIn: AudioNode | null = null
+let captureDest: MediaStreamAudioDestinationNode | null = null
 const lastPlayed = new Map<string, number>()
 const activeHandles = new Set<SfxHandle>()
 
@@ -135,6 +137,8 @@ function ensureContext(): AudioContext | null {
       master.gain.value = getSfxSettings().volume
       master.connect(comp)
       comp.connect(ctx.destination)
+      compressor = comp
+      if (captureDest) comp.connect(captureDest)
 
       const convolver = ctx.createConvolver()
       convolver.buffer = buildImpulse(ctx)
@@ -163,6 +167,25 @@ function ensureContext(): AudioContext | null {
 export function stopAllSfx(): void {
   activeHandles.forEach((h) => h.stop())
   activeHandles.clear()
+}
+
+/**
+ * 导出课堂视频时，把全部课堂音效接到一条可录制的 MediaStream。
+ * 和 TTS 的音频流在导出器里再混一次，MP4/WebM 才能同时收进讲解与音效。
+ */
+export function beginSfxCapture(): MediaStream | null {
+  const c = ensureContext()
+  if (!c || !compressor) return null
+  if (!captureDest) {
+    try {
+      captureDest = c.createMediaStreamDestination()
+      compressor.connect(captureDest)
+    } catch {
+      captureDest = null
+      return null
+    }
+  }
+  return captureDest.stream
 }
 
 /**

@@ -4,7 +4,7 @@
  * 从 structureView.ts 拆出（纯搬运，逻辑与注释原样）。
  */
 
-import type { FileNodeKind, ProjectPathKind } from '../../../../learn/types'
+import type { Annotation, FileNodeKind, ProjectPathKind } from '../../../../learn/types'
 import type { NodeKind } from '../../../../learn/v4/types'
 import type { HeightOf } from '../../../../learn/structure'
 
@@ -52,6 +52,11 @@ export interface CardView {
   /** 网页卡：logo、页面截图，以及地址（空串 = 待绑定，卡面出地址输入框；不显示 url 本身） */
   web?: { url: string; icon?: string; shot?: string }
   video?: { videoId: string | null; input: string; confirmed: boolean }
+  /**
+   * 教学文档 / 网页节点上的全部标注（标记 + 注解 + 了解）。
+   * 拓扑卡片只读它来画注解统计列表；增删仍回原文里做。
+   */
+  annotations?: Annotation[]
   x: number
   y: number
 }

@@ -104,6 +104,8 @@ export const PdfPageItem = memo(function PdfPageItem({
   const [textLines, setTextLines] = useState<OcrLineItem[]>([])
   /** 这一页是扫描件（没有矢量文本）：文字层退回 OCR 挂贴 */
   const [scanned, setScanned] = useState(false)
+  /** 一旦确认有原生文字就锁死：即使 OCR 观察器在状态更新前抢跑，也不再走 OCR */
+  const nativeTextRef = useRef(false)
   const extractingRef = useRef(false)
   /** 提取记账：同一页同一档位（矢量/OCR × 插件开关）只试一次，别让重入观察区反复空跑 */
   const attemptedRef = useRef<Set<string>>(new Set())
@@ -111,6 +113,8 @@ export const PdfPageItem = memo(function PdfPageItem({
   const loadText = useCallback(
     async (allowOcr: boolean) => {
       if (extractingRef.current || !pdfDoc) return
+      // 已有原生文字：OCR 观察器晚到也不允许再识别，文字层统一走 pdf.js TextLayer
+      if (allowOcr && nativeTextRef.current) return
       // 记账键带上 OCR 接入状态与缓存纪元：接入方式、开关或「清缓存」都是新档位
       const attemptKey = `${allowOcr ? 'ocr' : 'vec'}:${capsOcrOn() ? 1 : 0}:${ocrEpoch}`
       if (attemptedRef.current.has(attemptKey)) return
@@ -119,6 +123,7 @@ export const PdfPageItem = memo(function PdfPageItem({
       try {
         const res = await extractOrOcrPageText(pdfDoc, pageNum, docPath, canvasRef.current, allowOcr)
         if (res.lines.length > 0) {
+          if (!res.isScanned) nativeTextRef.current = true
           setTextLines(res.lines)
           setScanned(res.isScanned)
         }
@@ -136,6 +141,7 @@ export const PdfPageItem = memo(function PdfPageItem({
   // ocrKey 已经换键（缓存 miss），重提取会真按当前引擎重新识别一次
   useEffect(() => {
     if (!pdfDoc) return
+    nativeTextRef.current = false
     attemptedRef.current.clear()
     setTextLines([])
     if (renderedRef.current) void loadText(true)

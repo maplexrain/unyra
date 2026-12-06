@@ -693,6 +693,9 @@ const dict: Record<string, string> = {
   '浏览…': 'Browse…',
   '从系统目录选择器里挑一条真实路径': 'Pick a real path from the system directory picker',
   '这个环境打不开目录选择器：直接输入路径即可': 'The directory picker is unavailable here: just type the path',
+  '这张画布还是空的': 'This canvas is still empty',
+  '从顶部拖一个节点到画布上；子文档点大纲的目标项挂上':
+    'Drag a node from the top bar onto the canvas; attach a child doc by clicking a goal of an outline',
 }
 
 export default dict

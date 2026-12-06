@@ -88,7 +88,7 @@ export interface WaitAction {
   blocking: true
 }
 
-/** 4. 互动思考/确认检查点（用于暂停等待学生点击或思考） */
+/** @deprecated 课堂已改为连续播放；旧课件里的 checkpoint 会被运行时跳过，新课件不要生成 */
 export interface CheckpointAction {
   type: 'checkpoint'
   /** 思考提示文案 */
@@ -215,7 +215,7 @@ export interface TimelineBeat {
   visualDetails?: string[]
 }
 
-export type PlaybackStatus = 'idle' | 'playing' | 'paused' | 'waiting_checkpoint' | 'ended'
+export type PlaybackStatus = 'idle' | 'playing' | 'paused' | 'ended'
 
 export interface SchedulerSnapshot {
   status: PlaybackStatus
@@ -223,7 +223,6 @@ export interface SchedulerSnapshot {
   actionIndex: number
   activeBeatIndex: number
   subtitle?: string
-  checkpointTitle?: string
   playbackRate: number
 }
 

@@ -747,7 +747,7 @@ export function useCanvasPointer({
                     : g.kind === 'project'
                       ? t('已建一枚项目节点：右键卡片 →「设置路径」声明一条真实路径，之后 agent 可以读写它下面的所有文件')
                       : g.kind === 'classroom'
-                        ? t('已建互动课堂「{0}」：点标题打开 16:9 画布课件', r.title || '')
+                        ? t('已建课堂「{0}」：点标题打开 16:9 连续播放课件', r.title || '')
                         : g.kind === 'file'
                           ? t('已建文件节点「{0}」', r.title || '')
                           : t('已建文档「{0}」：点标题打开写正文', r.title || ''),

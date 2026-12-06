@@ -49,15 +49,18 @@
   iframe 三条路都拦——markdown 里的链接没有 target，点下去就是一次主框架导航，不拦整个界面会被
   那个网页顶掉；判定是纯函数，见 `electron/link-core.ts` 与 `tests/linkNav.test.ts`）；
   单实例锁防止双开并发写同一份本地数据
-- **壳上的 logo**：窗口图标（任务栏 / Alt+Tab）与托盘图标都用 `public/logo.png`——
-  它是设计源 `public/logo.svg` 的光栅化结果（`npm run icons` 生成，另出一份 1024² 的
-  安装包图标）；界面里那枚字标由 `src/components/Logo.tsx` 内联同一份矢量绘制，不读位图、
-  不另存副本。**颜色跟主题走**：标志里只有一个墨色（`currentColor`），四个渐变都是它的
-  明暗衍生——界面内由 `theme.css` 的 `.moji-logo` 按主题给 `--color-seal`，壳上那颗由
-  渲染层把设计源里的默认印章红换成当前强调色后重画（`lib/appIcon`）。
-  **任务栏那颗另有出处**：Windows 按
-  AppUserModelID 找带这个身份的开始菜单快捷方式、取它的图标，窗口自己的 `icon` 只在
-  没有那条快捷方式时才算数（见 `electron/app/identity.ts`）
+- **壳上的 logo**：任务栏 / Alt+Tab 与托盘图标用 `public/logo-badge.png`（圆角底板版，
+  底板默认浅色主题纸色，运行时随主题换；只给壳上这两处）；favicon、通知等其他位置仍用
+  品牌原图 `public/logo.png`。两张都是设计源 `public/logo.svg` 的光栅化结果
+  （`npm run icons` 生成，另出一份 1024² 的安装包图标）；
+  界面里那枚字标由 `src/components/Logo.tsx` 内联同一份矢量绘制，不读位图、不另存副本。
+  **颜色跟主题走**：标志里只有一个墨色（`currentColor`），四个渐变都是它的明暗衍生——
+  界面内由 `theme.css` 的 `.moji-logo` 按主题给 `--color-seal`，壳上那颗由渲染层把设计源
+  里的默认印章红换成当前强调色后重画（`lib/appIcon`；任务栏 / 托盘版同时垫主题纸色底板）。
+  **任务栏那颗另有出处**：Windows 按 AppUserModelID 找带这个身份的开始菜单快捷方式、取它的图标，
+  窗口自己的 `icon` 只在没有那条快捷方式时才算数（见 `electron/app/identity.ts`）。因此
+  `logo-badge.png` 主要保证**运行中的窗口 / Alt+Tab** 与托盘；安装版已固定到任务栏的快捷方式
+  仍可能显示安装包图标，这是 Windows 的固定项行为，不是窗口图标那条链路能改的。
 - **应用身份（AppUserModelID）**：打包版用 `com.moji.guiyi`（与 `electron-builder.yml` 的
   `appId`、安装器建的快捷方式一致），**源码运行用 `com.moji.guiyi.dev`**。分两个身份是因为
   源码运行的 exe 是 node_modules 里的 electron.exe：把开发版固定到任务栏 / 开始菜单时，

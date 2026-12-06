@@ -223,6 +223,7 @@ export const PdfDocView = memo(function PdfDocView({ path, scale: baseScale = 1.
   }, [])
 
   const handleRequireOcr = useCallback(() => {
+    setOcrNeeded(true)
     setOcrBannerDismissed(false)
   }, [])
 
@@ -252,6 +253,8 @@ export const PdfDocView = memo(function PdfDocView({ path, scale: baseScale = 1.
   }, [numPages, zoom])
 
   const [ocrBannerDismissed, setOcrBannerDismissed] = useState(false)
+  /** 只有真的遇到「没有原生文字、需要 OCR」的页面才请出 OCR 横幅；文字型 PDF 不打扰 */
+  const [ocrNeeded, setOcrNeeded] = useState(false)
   const [ocrEnabled, setOcrEnabled] = useState(() => capsOcrOn())
   /** 本文档的 OCR 缓存纪元：右键清缓存 bump 后传给每一页（撤挂贴、清记账、重提取） */
   const [ocrEpoch, setOcrEpoch] = useState(() => docOcrEpoch(path))
@@ -575,7 +578,7 @@ export const PdfDocView = memo(function PdfDocView({ path, scale: baseScale = 1.
 
       <PdfOcrBanner
         enabled={ocrEnabled}
-        dismissed={ocrBannerDismissed}
+        dismissed={!ocrNeeded || ocrBannerDismissed}
         onDismiss={() => setOcrBannerDismissed(true)}
       />
 
