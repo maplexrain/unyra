@@ -8,9 +8,10 @@
  * 为什么不弹原生菜单：`Menu.popup` 由系统绘制，宽度与圆角没有可用参数。产品要的是
  * 固定 300px、直角，只能自己画。注入的 HTML 挂在页面自己的层里，压得住网页内容。
  */
-import { nativeTheme, webContents, type WebContents } from 'electron'
+import { webContents, type WebContents } from 'electron'
 import { mainWindow } from '../mainWindow'
 import { t } from '../../i18n'
+import { currentThemeIsDark } from '../../storage/settings'
 import type { WebTranslatePayload } from '../../../shared/ipc'
 import {
   buildGuestMenuNodes,
@@ -59,13 +60,13 @@ function labels(): GuestMenuLabels {
     note: t('注解'),
     learn: t('了解'),
     ask: t('询问'),
-      fastSelection: t('⚡ 极速翻译（免费公用）'),
-    aiSelection: t('🤖 AI 深度翻译'),
+    fastSelection: t('极速翻译（免费公用）'),
+    aiSelection: t('AI 深度翻译'),
     copy: t('复制'),
     paste: t('粘贴'),
     translatePage: t('整页双语翻译'),
-    fastPage: t('⚡ 极速双语翻译（免费公用）'),
-    aiPage: t('🤖 AI 深度双语翻译'),
+    fastPage: t('极速双语翻译（免费公用）'),
+    aiPage: t('AI 深度双语翻译'),
     toggleBilingual: t('隐藏 / 显示双语对照'),
     clearPage: t('清除网页译文'),
     reload: t('刷新'),
@@ -89,7 +90,7 @@ export function openGuestMenu(contents: WebContents, ctx: GuestMenuContext): voi
     ),
     x: ctx.x,
     y: ctx.y,
-    dark: nativeTheme.shouldUseDarkColors,
+    dark: currentThemeIsDark(),
   })
   void contents.executeJavaScript(script, true).catch(() => {})
 }
@@ -105,7 +106,7 @@ export function injectSelectionWatcher(contents: WebContents): void {
     .executeJavaScript(
       buildSelectionWatcherScript(
         { understand: l.learn, note: l.note, ask: l.ask, mark: l.mark },
-        { dark: nativeTheme.shouldUseDarkColors, extra: pluginSelectionItems },
+        { dark: currentThemeIsDark(), extra: pluginSelectionItems },
       ),
       true,
     )

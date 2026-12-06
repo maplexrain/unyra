@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { AppPageEntries } from '../src/components/learn/workspace/AppPageEntries'
+import type { AgentUnreadSummary } from '../src/components/agent/panel/agentUnread'
 
 // React 19 的 act() 要这一条才认「当前环境支持 act」，否则每个用例都往 stderr 刷警告
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -17,6 +18,9 @@ async function renderEntries(
   handlers?: {
     onOpenSettings?: () => void
     onOpenAgentTeam?: () => void
+    onOpenUnread?: (entry: AgentUnreadSummary['entries'][number]) => void
+    unread?: AgentUnreadSummary
+    showUnread?: boolean
     divider?: boolean
     hasGoal?: boolean
   },
@@ -30,6 +34,9 @@ async function renderEntries(
         active={active}
         onOpenSettings={handlers?.onOpenSettings ?? (() => {})}
         onOpenAgentTeam={handlers?.onOpenAgentTeam ?? (() => {})}
+        onOpenUnread={handlers?.onOpenUnread}
+        unread={handlers?.unread}
+        showUnread={handlers?.showUnread}
         divider={handlers?.divider}
         hasGoal={handlers?.hasGoal}
       />,
@@ -120,6 +127,33 @@ describe('设置 / 智能体两颗应用页入口', () => {
     })
     expect(onOpenSettings).toHaveBeenCalledTimes(1)
     expect(onOpenAgentTeam).toHaveBeenCalledTimes(1)
+    await cleanup()
+  })
+
+  it('点未读里的某一位，把这一条交给上层去开对应对话', async () => {
+    const onOpenUnread = vi.fn()
+    const entry = {
+      key: 'name:导师龟',
+      name: '导师龟',
+      count: 2,
+      lastAt: 10,
+      avatarId: 'turtle-tutor',
+      target: { kind: 'conversation' as const, goalId: 'g1', conversationId: 'cv:tutor:g1' },
+    }
+    const unread: AgentUnreadSummary = { total: 2, entries: [entry], latestAt: 10 }
+    const { entries, cleanup } = await renderEntries(null, { onOpenUnread, unread, showUnread: true })
+
+    await act(async () => {
+      entries[1].dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+    })
+    const tip = document.querySelector('[data-agent-unread-tip]') as HTMLElement | null
+    expect(tip).not.toBeNull()
+    const row = tip!.querySelector('button') as HTMLButtonElement
+    expect(row.textContent).toContain('导师龟')
+
+    await act(async () => row.click())
+    expect(onOpenUnread).toHaveBeenCalledWith(entry)
+    expect(document.querySelector('[data-agent-unread-tip]')).toBeNull()
     await cleanup()
   })
 })

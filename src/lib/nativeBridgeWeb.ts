@@ -297,6 +297,7 @@ export function createWebNativeBridge(): NativeBridge {
       capture: () => Promise.resolve({ ok: false, error: 'Web 模式下不支持全屏截图' }),
       logoSource: () => Promise.resolve(''),
       setAppIcon: () => Promise.resolve(true),
+      setTrayUnread: () => Promise.resolve(true),
       notify: async (payload) => {
         if (typeof Notification !== 'undefined') {
           if (Notification.permission === 'granted') {

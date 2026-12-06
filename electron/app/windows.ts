@@ -10,7 +10,7 @@ import { canOpenExternal, linkAction } from '../link-core'
 import { startupBackground } from '../storage'
 import { DEV_SERVER_URL, flushStartupTrace, isDev, lap, setRendererMarks, startupTraced } from './startup'
 import { attachWindowStatePersistence, loadWindowState } from './windowState'
-import { appIcon } from './icon'
+import { appTaskbarIcon } from './icon'
 import { attachCloseGuard } from './tray'
 import { setMainWindow } from './mainWindow'
 import { attachRendererLogForwarding } from './devLogs'
@@ -65,8 +65,9 @@ export async function createWindow(): Promise<void> {
     backgroundColor: startupBackground(),
     title: '归一 Unyra',
     // 窗口图标：任务栏与 Alt+Tab 里显示的就是它。无边框窗口没有系统标题栏，
-    // 这是壳上唯一一处 logo；不设的话显示的是 Electron 默认那个原子图标
-    icon: appIcon(),
+    // 这是壳上唯一一处 logo；不设的话显示的是 Electron 默认那个原子图标。
+    // 任务栏用带圆角底板的 badge 版，界面字标与通知不受影响。
+    icon: appTaskbarIcon(),
     show: false,
     ...(isMac
       ? {

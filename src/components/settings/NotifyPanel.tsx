@@ -1,0 +1,214 @@
+/**
+ * 设置 → 通知：智能体在后台发来消息时怎么提醒。
+ *
+ * 提示音只存在本机（localStorage，见 lib/agentNotify）：它是「这台设备怎么叫人」，
+ * 不与课程 / 目标数据同步。内置音色是 WebAudio 现场合成，自定义音频读本地文件播放。
+ */
+import { useRef } from 'react'
+import { Bell, Check, Music2, Play, Upload, Volume2, VolumeX, X } from 'lucide-react'
+import {
+  AGENT_NOTIFY_LABEL,
+  previewAgentNotify,
+  type AgentNotifyPreset,
+  type AgentNotifySettings,
+} from '../../lib/agentNotify'
+import { isElectron, native } from '../../lib/native'
+import { t } from '../../i18n'
+import { pane } from '../Pane'
+
+const BUILTIN: Exclude<AgentNotifyPreset, 'custom'>[] = ['pulse', 'chime', 'soft', 'bell']
+
+export function NotifyPanel({
+  settings,
+  onChange,
+  onToast,
+}: {
+  settings: AgentNotifySettings
+  onChange: (patch: Partial<AgentNotifySettings>) => void
+  onToast: (message: string) => void
+}) {
+  const pickingRef = useRef(false)
+  const muted = settings.volume <= 0
+  const VolumeIcon = muted ? VolumeX : Volume2
+  const pct = Math.round(settings.volume * 100)
+
+  const pickCustom = async (): Promise<void> => {
+    if (pickingRef.current) return
+    if (!isElectron()) {
+      onToast(t('网页版不能选择本地音频，请用桌面版'))
+      return
+    }
+    pickingRef.current = true
+    try {
+      const picked = await native().local.pick()
+      const path = picked.ok ? picked.paths?.[0] : ''
+      if (!path) return
+      const media = await native().local.readMedia(path)
+      if (!media.ok) {
+        onToast(t('这个音频文件读不了：{0}', media.error))
+        return
+      }
+      const name = path.split(/[\\/]/).pop() || t('自定义音频')
+      onChange({ preset: 'custom', customPath: path, customName: name })
+      onToast(t('已选择提示音：{0}', name))
+    } finally {
+      pickingRef.current = false
+    }
+  }
+
+  return (
+    <div className={pane(4, true)}>
+      <div className="flex flex-col gap-2 border-b border-line pb-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <div className="flex items-center gap-2">
+            <Bell size={16} className="text-seal" />
+            <h2 className="text-[14px] font-semibold text-ink-strong">{t('智能体消息提示音')}</h2>
+          </div>
+          <p className="mt-1 text-[11.5px] text-ink-soft">
+            {t('智能体页不在前台时，收到私聊回复或群里 @ 你的消息会响一声。')}
+          </p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={settings.enabled}
+          onClick={() => onChange({ enabled: !settings.enabled })}
+          className={`flex shrink-0 items-center gap-2 rounded-full border px-2.5 py-1 text-[11px] transition ${
+            settings.enabled
+              ? 'border-seal/35 bg-seal/10 text-seal-deep'
+              : 'border-line bg-paper/70 text-ink-soft'
+          }`}
+        >
+          <span
+            className={`relative h-3.5 w-6 rounded-full transition ${settings.enabled ? 'bg-seal' : 'bg-line-strong/50'}`}
+          >
+            <span
+              className={`absolute top-0.5 h-2.5 w-2.5 rounded-full bg-white shadow-sm transition-all ${
+                settings.enabled ? 'left-3' : 'left-0.5'
+              }`}
+            />
+          </span>
+          {settings.enabled ? t('已开启') : t('已关闭')}
+        </button>
+      </div>
+
+      <section className="rounded-xl border border-line/70 bg-card/50 p-3.5">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <div className="text-[12px] font-medium text-ink-strong">{t('提示音')}</div>
+            <p className="mt-0.5 text-[10.5px] text-ink-faint">{t('内置音色现场合成，不占用磁盘。')}</p>
+          </div>
+          <button
+            type="button"
+            disabled={!settings.enabled || muted}
+            onClick={() => previewAgentNotify(settings)}
+            className="flex h-7 items-center gap-1.5 rounded-md border border-line px-2.5 text-[11px] text-ink-soft transition hover:border-seal/35 hover:text-seal-deep disabled:opacity-40"
+          >
+            <Play size={12} />
+            {t('试听')}
+          </button>
+        </div>
+
+        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {BUILTIN.map((preset) => {
+            const on = settings.preset === preset
+            return (
+              <button
+                key={preset}
+                type="button"
+                aria-pressed={on}
+                onClick={() => {
+                  onChange({ preset })
+                  previewAgentNotify({ ...settings, preset })
+                }}
+                className={`relative flex h-[62px] flex-col items-center justify-center gap-1 rounded-lg border text-[11px] transition ${
+                  on
+                    ? 'border-seal/45 bg-seal/[0.08] text-seal-deep shadow-2xs'
+                    : 'border-line/80 bg-paper/60 text-ink-soft hover:border-seal/30 hover:text-ink'
+                }`}
+              >
+                {on && <Check size={12} className="absolute right-1.5 top-1.5" />}
+                <Music2 size={15} />
+                {t(AGENT_NOTIFY_LABEL[preset])}
+              </button>
+            )
+          })}
+        </div>
+
+        <div className="mt-2 rounded-lg border border-line/70 bg-paper/55 p-2.5">
+          <div className="flex items-center gap-2">
+            <span
+              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md ${
+                settings.preset === 'custom' ? 'bg-seal/10 text-seal-deep' : 'bg-line/50 text-ink-faint'
+              }`}
+            >
+              <Upload size={13} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[11.5px] text-ink-strong">
+                {settings.customPath ? settings.customName || t('自定义音频') : t('自定义音频')}
+              </div>
+              <div className="truncate text-[10px] text-ink-faint">
+                {settings.customPath || t('支持 mp3 / wav / ogg / m4a / flac 等常见格式')}
+              </div>
+            </div>
+            {settings.preset === 'custom' && settings.customPath ? (
+              <button
+                type="button"
+                aria-label={t('移除自定义音频')}
+                onClick={() => onChange({ preset: 'pulse', customPath: '', customName: '' })}
+                className="rounded p-1 text-ink-faint transition hover:bg-line/40 hover:text-ink"
+              >
+                <X size={12} />
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => void pickCustom()}
+              className="flex h-7 shrink-0 items-center gap-1 rounded-md border border-line px-2 text-[10.5px] text-ink-soft transition hover:border-seal/35 hover:text-seal-deep"
+            >
+              {t('选择文件')}
+            </button>
+          </div>
+          {settings.preset === 'custom' && settings.customPath ? (
+            <button
+              type="button"
+              onClick={() => previewAgentNotify(settings)}
+              className="mt-2 flex items-center gap-1 text-[10.5px] text-seal-deep hover:underline"
+            >
+              <Play size={10} />
+              {t('试听自定义提示音')}
+            </button>
+          ) : null}
+        </div>
+
+        <div className="mt-3 flex items-center gap-2">
+          <VolumeIcon size={14} className={muted ? 'text-ink-faint' : 'text-seal'} />
+          <input
+            type="range"
+            min={0}
+            max={100}
+            step={5}
+            value={pct}
+            onChange={(e) => onChange({ volume: Number(e.target.value) / 100 })}
+            aria-label={t('提示音音量')}
+            className="h-1.5 min-w-0 flex-1 accent-[var(--color-seal)]"
+          />
+          <span className="w-9 text-right text-[10.5px] tabular-nums text-ink-faint">{pct}%</span>
+        </div>
+      </section>
+
+      <section className="rounded-xl border border-line/60 bg-paper/50 p-3.5 text-[11.5px] leading-relaxed text-ink-soft dark:bg-paper/20">
+        <div className="flex items-center gap-1.5 text-[12px] font-medium text-ink-strong">
+          <Bell size={12} className="text-seal" />
+          {t('什么时候会响')}
+        </div>
+        <ul className="mt-2 list-disc space-y-1 pl-4">
+          <li>{t('只在你不在智能体页时提醒；正看着智能体页不会重复响。')}</li>
+          <li>{t('群聊只有 agent 在正文里 @ 你才会响，普通群消息不打扰。')}</li>
+          <li>{t('提示音偏好只保存在这台设备，不影响其他电脑。')}</li>
+        </ul>
+      </section>
+    </div>
+  )
+}

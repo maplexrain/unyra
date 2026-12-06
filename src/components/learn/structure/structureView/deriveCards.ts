@@ -5,7 +5,7 @@
  * 都来自 `getKindSpec(kind).canvas`，拓扑全部来自切片里的 nodes / edges。
  */
 
-import type { LearnStore } from '../../../../learn/types'
+import type { Annotation, LearnStore } from '../../../../learn/types'
 import type { NodeRecord } from '../../../../learn/v4/types'
 import { resolveProjectRoot } from '../../../../learn/v4/projectView'
 import { getV4Graph, getNodeOfKind } from '../../../../learn/v4/selectors'
@@ -106,6 +106,11 @@ export function buildCardGraph(store: LearnStore, goalId: string): CardGraph | n
     if (!node) continue
     const presented = getKindSpec(node.kind).canvas.present(node, ctx)
     const claimed = node.kind === 'doc' ? claimedTitle(slice, node.id) : undefined
+    // 教学文档与网页节点都把标注存在自己的 data 上；拓扑卡只负责统计与回跳
+    const annotations =
+      node.kind === 'doc' || node.kind === 'web'
+        ? (node.data as { annotations?: Annotation[] }).annotations
+        : undefined
     const card: Omit<CardView, 'x' | 'y'> = {
       uuid: id,
       kind: node.kind,
@@ -120,6 +125,7 @@ export function buildCardGraph(store: LearnStore, goalId: string): CardGraph | n
       ...(presented.file ? { file: presented.file } : {}),
       ...(presented.web ? { web: presented.web } : {}),
       ...(presented.video ? { video: presented.video } : {}),
+      ...(annotations && annotations.length ? { annotations } : {}),
       ...(node.kind === 'outline' && parentsOf(slice, id).length === 0 ? { free: true } : {}),
     }
     if (presented.slots) {

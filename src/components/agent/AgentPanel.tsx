@@ -385,6 +385,7 @@ export default function AgentPanel({
     `role:${conversation?.id ?? ''}:${viewMode}`,
     viewMode === 'chat' ? chatMessages : messages,
     pinned,
+    active,
   )
 
   /*

@@ -47,6 +47,17 @@ describe('deriveCanvas：卡片由 V4 节点表派生', () => {
     expect(deriveCanvas(store, 'g1', emptyStructure()).cards).toEqual(deriveCanvas(store, 'g1', undefined).cards)
   })
 
+  it('教学文档卡把节点上的注解带给拓扑视图（供注解统计列表使用）', () => {
+    const store = makeStore()
+    const doc = store.nodes.a as { data: { annotations: unknown[] } }
+    doc.data.annotations = [
+      { term: '极限', body: '', kind: 'note' },
+      { term: 'ε-δ', body: '严格定义', kind: 'understand' },
+    ]
+    const card = deriveCanvas(store, 'g1', undefined).cards.find((c) => c.uuid === 'a')!
+    expect(card.annotations?.map((a) => a.term)).toEqual(['极限', 'ε-δ'])
+  })
+
   it('没有父边的节点也在画布上，且不凭空连线', () => {
     const store = makeStore()
     const free = { id: 'free-note', goalId: 'g1', kind: 'note' as const, title: '散记', createdAt: 1, updatedAt: 1, data: { content: '独立' } }

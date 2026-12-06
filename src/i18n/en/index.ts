@@ -9,6 +9,7 @@ import learnShell from './learn-shell'
 import learnViews from './learn-views'
 import libUi from './lib-ui'
 import plugins from './plugins'
+import notifyUi from './notify-ui'
 import scheduleUi from './schedule-ui'
 import shellUi from './shell-ui'
 import stores from './stores'
@@ -22,6 +23,7 @@ export const en: Record<string, string> = {
   ...learnViews,
   ...libUi,
   ...plugins,
+  ...notifyUi,
   ...scheduleUi,
   ...shellUi,
   ...stores,

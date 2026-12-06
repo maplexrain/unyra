@@ -193,7 +193,7 @@ describe('Classroom Component & Animation Registry', () => {
     expect(schemaRes.ok).toBe(true)
     const example = schemaRes.schema.example.scenes[0]
     expect(Array.isArray(example.actions)).toBe(true)
-    expect(example.actions[0].type).toBe('speak')
+    expect(example.actions[0].type).toBe('visual')
 
     // verbs 白名单与 data-anim 表显式分开
     const verbsRes = await classroomApi.verbs()

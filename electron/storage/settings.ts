@@ -9,7 +9,7 @@ import fs from 'node:fs'
 import fsp from 'node:fs/promises'
 import path from 'node:path'
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
-import { app } from 'electron'
+import { app, nativeTheme } from 'electron'
 import { isUpdateChannel } from '../update-core'
 import { getLocale, t } from '../i18n'
 import { getUserDataDir } from './userData'
@@ -135,7 +135,8 @@ export const defaultRoot = (): string => getUserDataDir()
  * 启动窗口背景色：按「会话用户 → setting.yaml → appearance.theme」解析成纸色。
  *
  * backgroundColor 在第一帧渲染之前就生效——纯黑这类主题若先开浅色窗、等渲染层
- * 再换色，每次启动都白闪一下。跟随系统按主进程的 nativeTheme 解析成浅 / 深。
+ * 再换色，每次启动都白闪一下。`system` 才按主进程的 nativeTheme 解析成浅 / 深；
+ * 显式主题直接用用户选的那一套。
  * 会话文件、设置文件读不到（新装、未登录、手改损坏）一律回落默认纸色：
  * 这是开窗前的一次尽力而为，不该有任何抛出。
  */
@@ -156,28 +157,36 @@ const THEME_BACKGROUND: Record<string, string> = {
 }
 
 export function startupBackground(): string {
+  return THEME_BACKGROUND[resolveThemeName()] ?? THEME_BACKGROUND.light
+}
+
+/** 这些主题的底色是深的；右键菜单 / 划词浮层要跟着用暗色面（与 src/lib/appearance.ts 的 DARK_THEMES 同组） */
+const DARK_THEME_NAMES = new Set(['dark', 'graphite', 'navy', 'contrast', 'black', 'cyber'])
+
+/**
+ * 当前**应用主题**（不是系统主题）：菜单是应用自己的界面，系统是深色、应用切到
+ * 浅色主题时不该弹出一张黑菜单。读取口径与开窗底色完全一致：会话用户 →
+ * setting.yaml → appearance.theme，system 再按 nativeTheme 解析。
+ */
+function resolveThemeName(): string {
   try {
     const raw = JSON.parse(fs.readFileSync(sessionPath(), 'utf-8')) as { userId?: unknown } | null
     const userId = typeof raw?.userId === 'string' ? raw.userId : ''
-    if (!userId) return THEME_BACKGROUND.light
+    if (!userId) return 'light'
     const settingPath = path.join(currentRoot(), 'users', userId, 'setting.yaml')
     const setting = parseYaml(fs.readFileSync(settingPath, 'utf-8')) as {
       appearance?: { theme?: unknown }
     } | null
     const theme = typeof setting?.appearance?.theme === 'string' ? setting.appearance.theme : 'system'
-    let isDark = false
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const electron = require('electron')
-      isDark = electron?.nativeTheme?.shouldUseDarkColors ?? false
-    } catch {
-      // not in electron
-    }
-    const resolved = theme === 'system' ? (isDark ? 'dark' : 'light') : theme
-    return THEME_BACKGROUND[resolved] ?? THEME_BACKGROUND.light
+    if (theme !== 'system') return theme
+    return nativeTheme.shouldUseDarkColors ? 'dark' : 'light'
   } catch {
-    return THEME_BACKGROUND.light
+    return 'light'
   }
+}
+
+export function currentThemeIsDark(): boolean {
+  return DARK_THEME_NAMES.has(resolveThemeName())
 }
 
 let globalCache: GlobalSettings | null = null

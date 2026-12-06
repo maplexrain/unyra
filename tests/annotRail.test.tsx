@@ -13,6 +13,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { setLocale } from '../src/i18n'
 import AnnotRail, { ANNOT_RAIL_W } from '../src/components/learn/AnnotRail'
+import { AnnotStatsButton } from '../src/components/learn/AnnotStatsTip'
 import DocFloat from '../src/components/learn/DocFloat'
 import { setAnnotHost } from '../src/components/learn/annotStatsHost'
 import { revealAnnotation } from '../src/lib/annotation/locate'
@@ -121,10 +122,28 @@ describe('注解统计：工具栏按钮 + 悬停 tip', () => {
     const tip = host.querySelector('[data-annot-tip]') as HTMLElement
     expect(tip.textContent).toContain('这一页还没有标记')
   })
+
+  it('拓扑卡入口显示条数；只读列表不出现删除按钮，条目 hover 带释义', () => {
+    const host = render(
+      createElement(AnnotStatsButton, {
+        annotations: ANNOTS,
+        onLocate: () => {},
+        variant: 'card',
+      }),
+    )
+    const btn = host.querySelector('button') as HTMLButtonElement
+    expect(btn.textContent?.trim()).toBe('3')
+
+    hover(host)
+    const tip = host.querySelector('[data-annot-tip]') as HTMLElement
+    expect(tip.textContent).toContain('这句要复习')
+    expect(tip.querySelector('button[title="删除这一条"]')).toBeNull()
+    const row = Array.from(tip.querySelectorAll('button')).find((b) => (b.textContent ?? '').includes('注解词'))!
+    expect(row.getAttribute('title')).toContain('这句要复习')
+  })
 })
 
-describe('文档页：入口挂在本来就有的工具条上，出同一张 tip', () => {
-  it('DocFloat 里那枚按钮悬停出 tip（不另起一列、不弹满高面板）', () => {
+describe('文档页：入口挂在本来就有的工具条上，出同一张 tip', () => {  it('DocFloat 里那枚按钮悬停出 tip（不另起一列、不弹满高面板）', () => {
     const onLocate = vi.fn()
     act(() =>
       setAnnotHost({

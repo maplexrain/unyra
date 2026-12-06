@@ -28,7 +28,7 @@ import { loadAgentSettings, saveAgentSettings, type AgentSettings } from './sett
  * - dispatcher  助理龟：**只调度、不执行**；接需求、分派、盯进度、汇报，日程安排由它派出的 work 落地。
  *               外部工作流由工作流分发器按全局注册表认领关系直接派给承接 Agent；
  * - examiner    出卷师：试卷命题、判分与错题讲解；
- * - designer    设计师：互动课堂课件与超级实验室；
+ * - designer    设计师：视频课堂与超级实验室；
  * - nvwa        女娲龟：按用户指令创建 / 修改 / 删除外部智能体；只碰 external agent 的配置，
  *               不做教学、内容或调度。
  *
@@ -170,7 +170,7 @@ export const DEFAULT_AGENT_BIO: Record<AgentProfileId, string> = {
   tutor: '教学主线的主讲与协调者：带学习目标、讲知识、分诊需求，再派给合适的 work；联网调研、浏览器实操与函数图像修复也归你。',
   dispatcher: '助理龟：接需求、分派、盯进度、如实汇报，并负责把日程提醒安排给派出的 work；不生产内容，外部工作流按认领关系直接派给承接 Agent。',
   examiner: '出卷、阅卷与错题讲解：按目标进度安排练习，盯住薄弱点反复练。',
-  designer: '互动课堂与超级文档（超级实验室）：把抽象知识做成可操作、可观察的课件与实验。',
+  designer: '视频课堂与超级文档（超级实验室）：把抽象知识做成可连续播放、可观察的课件与实验。',
   nvwa: '造物与改命：按用户指令创建、修改、删除外部智能体，管理它们的身份、提示词、API 与工作流；只碰外部 agent，不动内置团队。',
 }
 

@@ -280,18 +280,18 @@ export function useWorkflowStarters(deps: WorkflowStartersDeps) {
   const startPrereqOutline = startGenerateOutline
 
   /**
-   * 生成互动课堂：为课堂节点生成 16:9 画布课件（画面 + DOM 动作流 + 讲解语音）。
+   * 生成课堂：为课堂节点生成 16:9 连续播放课件（画面 + DOM 动作流 + 讲解语音）。
    */
   const startGenerateClassroom = (classroomNodeUuid: string) => {
     if (!hasKey) {
-      onToast(t('生成互动课堂需要 AI，请先在设置中填写「{0}」的 API Key', providerName))
+      onToast(t('生成课堂需要 AI，请先在设置中填写「{0}」的 API Key', providerName))
       onOpenSettings()
       return
     }
     const store = getLatest()
     const classroom = getNodeOfKind(store, classroomNodeUuid, 'classroom')
     if (!classroom) {
-      onToast(t('未找到关联节点，无法生成互动课堂'))
+      onToast(t('未找到关联节点，无法生成课堂'))
       return
     }
     // 宿主优先按边追溯最近的真文档（支持 doc → outline → classroom 两跳）；
@@ -302,14 +302,14 @@ export function useWorkflowStarters(deps: WorkflowStartersDeps) {
       goal?.rootNodeId ||
       activeNode?.id
     if (!rootId) {
-      onToast(t('未找到关联节点，无法生成互动课堂'))
+      onToast(t('未找到关联节点，无法生成课堂'))
       return
     }
     agent.runWorkflow('classroom', {
       nodeId: rootId,
       params: { target: classroomNodeUuid },
     })
-    onToast(t('已为课堂启动课件生成工作流，设计师正在规划画面与动作流…'))
+    onToast(t('已为课堂启动课件生成工作流，设计师正在规划连续播放的画面与讲解…'))
   }
 
   /**

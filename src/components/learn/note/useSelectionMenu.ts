@@ -7,6 +7,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { occurrenceAt, selectionTerm } from '../../../lib/annotation'
+import { isUnderstandableSelection } from '../../../../shared/readingLimits'
 import { usePresence } from '../../../lib/presence'
 import { mapRangeToSource } from '../../../lib/sourceMap'
 import type { SelectionMenu } from './selectionMenu'
@@ -72,8 +73,8 @@ export function useSelectionMenu({ bodyRef, content, html }: Opts) {
           setMenuOpen(false)
           return
         }
-        // 短词条多给一项「了解」；长选区（整段、含句读）只给「注解 / 询问 / 标记」
-        const concept = text.length <= 40 && !/[\n。！？；]/.test(text)
+        // 「了解」允许到 1000 字：词条、整句、整段都能就地解释；输出长度由提示词按内容放宽
+        const concept = isUnderstandableSelection(text)
         // 立刻在渲染 DOM 上把选区映射回源文偏移（公式/跨行也能正确定位）
         const loc = mapRangeToSource(body, range, content)
         // 注解词条另取一份：跨元素选择时 text 不能用来当词条（见 SelectionMenu.term）

@@ -72,8 +72,8 @@
   /* 荧光标记笔划线色（横划过文字的透明划笔效果） */
   --color-anno-hl: rgba(234, 179, 8, 0.4);
   --color-anno-hl-hover: rgba(234, 179, 8, 0.6);
-  --color-anno-note-hl: rgba(249, 115, 22, 0.38);
-  --color-anno-note-hl-hover: rgba(249, 115, 22, 0.58);
+  --color-anno-note-hl: rgba(70, 150, 235, 0.32);
+  --color-anno-note-hl-hover: rgba(70, 150, 235, 0.52);
 
   /* 全站统一使用黑体（无衬线）：中文优先 PingFang / 鸿蒙 / 思源黑体 / 微软雅黑，
      西文回落到系统 UI 字体。不再提供衬线选项，正文与标题同族，避免宋体混排。 */
@@ -124,8 +124,8 @@
   /* 深色下透明荧光笔划线（青柠绿与珊瑚暖橙） */
   --color-anno-hl: rgba(163, 230, 53, 0.45);
   --color-anno-hl-hover: rgba(163, 230, 53, 0.65);
-  --color-anno-note-hl: rgba(251, 146, 60, 0.42);
-  --color-anno-note-hl-hover: rgba(251, 146, 60, 0.62);
+  --color-anno-note-hl: rgba(122, 190, 255, 0.36);
+  --color-anno-note-hl-hover: rgba(122, 190, 255, 0.56);
 
   color-scheme: dark;
 }
@@ -329,8 +329,8 @@
 
   --color-anno-hl: rgba(163, 230, 53, 0.45);
   --color-anno-hl-hover: rgba(163, 230, 53, 0.65);
-  --color-anno-note-hl: rgba(251, 146, 60, 0.42);
-  --color-anno-note-hl-hover: rgba(251, 146, 60, 0.62);
+  --color-anno-note-hl: rgba(122, 190, 255, 0.36);
+  --color-anno-note-hl-hover: rgba(122, 190, 255, 0.56);
 
   color-scheme: dark;
 }
@@ -493,8 +493,8 @@
 
   --color-anno-hl: rgba(163, 230, 53, 0.45);
   --color-anno-hl-hover: rgba(163, 230, 53, 0.65);
-  --color-anno-note-hl: rgba(251, 146, 60, 0.42);
-  --color-anno-note-hl-hover: rgba(251, 146, 60, 0.62);
+  --color-anno-note-hl: rgba(122, 190, 255, 0.36);
+  --color-anno-note-hl-hover: rgba(122, 190, 255, 0.56);
 
   color-scheme: dark;
 }
@@ -536,8 +536,8 @@
 
   --color-anno-hl: rgba(163, 230, 53, 0.45);
   --color-anno-hl-hover: rgba(163, 230, 53, 0.65);
-  --color-anno-note-hl: rgba(251, 146, 60, 0.42);
-  --color-anno-note-hl-hover: rgba(251, 146, 60, 0.62);
+  --color-anno-note-hl: rgba(122, 190, 255, 0.36);
+  --color-anno-note-hl-hover: rgba(122, 190, 255, 0.56);
 
   color-scheme: dark;
 }
@@ -579,8 +579,8 @@
 
   --color-anno-hl: rgba(163, 230, 53, 0.5);
   --color-anno-hl-hover: rgba(163, 230, 53, 0.7);
-  --color-anno-note-hl: rgba(251, 146, 60, 0.48);
-  --color-anno-note-hl-hover: rgba(251, 146, 60, 0.68);
+  --color-anno-note-hl: rgba(122, 190, 255, 0.42);
+  --color-anno-note-hl-hover: rgba(122, 190, 255, 0.62);
 
   color-scheme: dark;
 }
@@ -623,8 +623,8 @@
 
   --color-anno-hl: rgba(0, 229, 255, 0.4);
   --color-anno-hl-hover: rgba(0, 229, 255, 0.6);
-  --color-anno-note-hl: rgba(255, 110, 231, 0.42);
-  --color-anno-note-hl-hover: rgba(255, 110, 231, 0.62);
+  --color-anno-note-hl: rgba(122, 190, 255, 0.40);
+  --color-anno-note-hl-hover: rgba(122, 190, 255, 0.60);
 
   color-scheme: dark;
 }

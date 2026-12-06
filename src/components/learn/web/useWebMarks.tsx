@@ -23,6 +23,8 @@ import AnnotRail from '../AnnotRail'
 import NoteDialog from '../NoteDialog'
 import type { BoundWebNode } from './WebPage'
 import { webAnnotProvider } from './webAnnotProvider'
+import type { WebTranslateRail } from './webTranslateProgress'
+import { currentAnnotationJump, finishAnnotationJump, subscribeAnnotationJump } from '../annotationJump'
 
 /** 只有网页卡能存标注（文件卡的字段口径里没有这一项，见 nodeAutoCache） */
 export type WebCardNode = Extract<BoundWebNode, { kind: 'web' }>
@@ -34,6 +36,8 @@ export interface WebMarksDeps {
   node: () => BoundWebNode | undefined
   /** 标注整批写回节点（走 GroupBody 的 onAutoCache 口径） */
   patch: (node: WebCardNode, annotations: Annotation[]) => void
+  /** 左侧工具栏里的整页翻译进度与动作（由 WebPage 从 useWebTranslate 透传） */
+  translation?: WebTranslateRail
 }
 
 /** 画一遍当前节点的标注（加载完 / 标注变了 / 重新注入都走它） */
@@ -80,6 +84,38 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
     const n = ref.current.node()
     return n && n.kind === 'web' ? n.data.annotations : undefined
   }, [])
+
+  /** 往 guest 注入定位脚本；页面还没附着时返回 false，交给 dom-ready / 订阅重试 */
+  const revealWebAnnotation = useCallback(async (a: Annotation): Promise<boolean> => {
+    const wv = ref.current.webview()
+    if (!wv || typeof wv.executeJavaScript !== 'function') return false
+    try {
+      if (typeof wv.getWebContentsId === 'function' && !wv.getWebContentsId()) return false
+      const spec: WebAnnotSpec = {
+        term: a.term,
+        body: a.body,
+        kind: a.kind === 'note' ? 'note' : 'understand',
+        ...(a.occurrence ? { occurrence: a.occurrence } : {}),
+      }
+      await wv.executeJavaScript(buildRevealScript(spec))
+      return true
+    } catch {
+      return false
+    }
+  }, [])
+
+  /** 拓扑图点注解后留下的待定位请求：页签与 webview 都准备好才消费 */
+  const tryPendingJump = useCallback((): void => {
+    const jump = currentAnnotationJump()
+    if (!jump || jump.target !== 'web') return
+    const node = ref.current.node()
+    if (!node || node.kind !== 'web' || node.id !== jump.nodeId) return
+    void revealWebAnnotation(jump.annotation).then((ok) => {
+      if (ok) finishAnnotationJump(jump)
+    })
+  }, [revealWebAnnotation])
+
+  useEffect(() => subscribeAnnotationJump(() => { void tryPendingJump() }), [tryPendingJump])
 
   // 主进程推来的「某个菜单项被点了」：只认自己这只 guest
   useEffect(() => {
@@ -156,7 +192,10 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
   useEffect(() => {
     const wv = deps.webview()
     if (!wv) return
-    const onReady = (): void => paintMarks(wv, marksOf())
+    const onReady = (): void => {
+      paintMarks(wv, marksOf())
+      void tryPendingJump()
+    }
     wv.addEventListener('dom-ready', onReady)
     wv.addEventListener('did-navigate', onReady)
     // 已经附着过的（切回这枚页签、重挂组件）dom-ready 早就过去了，这里补画一次；
@@ -170,7 +209,7 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
       wv.removeEventListener('dom-ready', onReady)
       wv.removeEventListener('did-navigate', onReady)
     }
-  }, [deps.tabId, deps, marksOf])
+  }, [deps.tabId, deps, marksOf, tryPendingJump])
 
   const closeDialog = (): void => setDialog(null)
 
@@ -179,20 +218,7 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
    * （与文档页 revealAnnotation 同一套手感，只是那边直接在正文 DOM 上找 span）。
    */
   const locateMark = (a: Annotation): void => {
-    const wv = ref.current.webview()
-    if (!wv) return
-    const spec: WebAnnotSpec = {
-      term: a.term,
-      body: a.body,
-      kind: a.kind === 'note' ? 'note' : 'understand',
-      ...(a.occurrence ? { occurrence: a.occurrence } : {}),
-    }
-    try {
-      const run = wv.executeJavaScript(buildRevealScript(spec)) as Promise<unknown> | undefined
-      if (run && typeof run.catch === 'function') void run.catch(() => {})
-    } catch {
-      // 页面还没附着：这时也谈不上定位
-    }
+    void revealWebAnnotation(a)
   }
 
   /** 注解统计栏的「删除」 */
@@ -205,7 +231,12 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
   return (
     <>
       {/* 左侧工具栏 + 注解统计栏：这一页上所有标注统一管理（定位 / 删除） */}
-      <AnnotRail annotations={annots ?? []} onLocate={locateMark} onDelete={deleteMark} />
+      <AnnotRail
+        annotations={annots ?? []}
+        onLocate={locateMark}
+        onDelete={deleteMark}
+        translation={deps.translation}
+      />
       {dialog && (
         <NoteDialog
           term={dialog.term}

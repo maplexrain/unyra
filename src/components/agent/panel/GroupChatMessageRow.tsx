@@ -16,6 +16,7 @@ import { AgentAvatarGlyph } from '../../learn/agent-team/AgentAvatarGlyph'
 import type { AgentTeamMode } from '../../learn/agent-team/conversationList'
 import { AGENT_ROSTER_META } from '../../learn/agent-team/agentRoster'
 import { groupThreadIdOf } from '../../../learn/groupChat'
+import { currentRoleIdOf, peerNameOf } from './agentDisplayName'
 import { BubbleBody } from './BubbleBody'
 import { AskBubble } from './AskBubble'
 import { ChannelAttachments, ChannelExtraBlock } from './ChannelExtras'
@@ -32,10 +33,8 @@ interface AgentLike {
   running?: boolean
 }
 
-function nameOfPeer(message: ChannelMessage): string {
-  if (message.from.kind === 'role') return message.from.name?.trim() || message.from.id
-  if (message.from.kind === 'user') return message.from.name?.trim() || '用户'
-  return message.from.name?.trim() || message.from.id
+function nameOfPeer(message: ChannelMessage, agents: AgentLike[]): string {
+  return peerNameOf(message.from, agents)
 }
 
 export interface GroupChatMessageRowHandlers {
@@ -100,7 +99,7 @@ function GroupChatMessageRowView({
     onNodeRef,
   } = handlers
   const fromRole = m.from.kind === 'role'
-  const roleId = fromRole ? (m.from.id as AgentTeamMode) : undefined
+  const roleId = fromRole ? (currentRoleIdOf(m.from.id) as AgentTeamMode) : undefined
   const meta = roleId ? AGENT_ROSTER_META[roleId] : undefined
   const senderAgent = roleId ? agents.find((a) => a.id === roleId) : undefined
   const mine = m.from.kind === 'user'
@@ -131,7 +130,7 @@ function GroupChatMessageRowView({
   const bubble = m.ask ? (
     <AskBubble
       ask={m.ask}
-      actorName={nameOfPeer(m)}
+      actorName={nameOfPeer(m, agents)}
       onSubmit={onAskSubmit ? (answers) => onAskSubmit(m.ask!.id, answers) : undefined}
       onCancel={onAskCancel ? () => onAskCancel(m.ask!.id) : undefined}
       onExpire={onAskExpire ? () => onAskExpire(m.ask!.id) : undefined}
@@ -233,7 +232,7 @@ function GroupChatMessageRowView({
           className="mb-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 px-1 text-[10.5px]"
         >
           <span className={'font-semibold ' + (mine ? 'text-ink-strong' : (meta?.nameClass ?? 'text-ink-strong'))}>
-            {mine ? userName : nameOfPeer(m)}
+            {mine ? userName : nameOfPeer(m, agents)}
           </span>
           {!mine && senderAgent ? (
             <span

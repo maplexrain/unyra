@@ -13,6 +13,7 @@
  *
  * 本文件是纯字符串/纯函数，不碰 electron 与 React，测试可以直接跑。
  */
+import { UNDERSTAND_SELECTION_MAX_CHARS } from './readingLimits'
 
 /** 标注种类：与 learn/types 的 AnnotationKind 同值（understand=了解，note=注解/标记） */
 export type WebAnnotKind = 'understand' | 'note'
@@ -320,16 +321,18 @@ export function buildSelectionWatcherScript(
     '  };',
     '',
     '  const itemsOf = (sel) => {',
-    '    // 与文档页同一条规则：「了解」只给短词条，整段话没有可解释的「这个词」',
-    '    const concept = sel.text.length <= 40 && !/[\\n。！？；]/.test(sel.text);',
+    '    // 「了解」允许到 1000 字：短术语到整段摘录都能就地解释（段落由提示词放宽输出）',
+    '    const understandable = sel.text.length <= ' + UNDERSTAND_SELECTION_MAX_CHARS + ';',
+    '    // 插件 shortOnly 仍是「短词条」语义：≤40 字且无句读，不跟着选区长上限一起放宽',
+    '    const shortConcept = sel.text.length <= 40 && !/[\\n。！？；]/.test(sel.text);',
     '    const out = [];',
-    '    if (concept) out.push({ action: "selection:learn", label: L.understand, icon: "understand" });',
+    '    if (understandable) out.push({ action: "selection:learn", label: L.understand, icon: "understand" });',
     '    out.push({ action: "selection:note", label: L.note, icon: "note" });',
     '    out.push({ action: "selection:ask", label: L.ask, icon: "ask" });',
     '    out.push({ action: "selection:mark", label: L.mark, icon: "mark" });',
     '    // 插件贡献的项（工具栏 / 单词本这一类）：内置四项之后顺延，数字键一起往后排',
     '    for (const it of (window.__unyraSelItems || EXTRA)) {',
-    '      if (it.shortOnly && !concept) continue;',
+    '      if (it.shortOnly && !shortConcept) continue;',
     '      out.push({ action: it.action, label: it.label, icon: "custom", custom: it.icon || "" });',
     '    }',
     '    return out;',
@@ -520,7 +523,7 @@ export function buildPaintScript(annots: WebAnnotSpec[], opts: { dark?: boolean;
     '  const tone = dark',
     '    ? { mark: "255,214,102", note: "122,190,255", understand: "138,226,168" }',
     '    : { mark: "255,208,64", note: "70,150,235", understand: "60,190,120" };',
-    '  const kindOf = (a) => (a.kind === "understand" ? "understand" : a.body ? "note" : "mark");',
+    '  const kindOf = (a) => (a.kind === "understand" ? "understand" : (a.body && a.body.trim()) ? "note" : "mark");',
     '',
     /*
      * 说明卡片：悬停时才出现，移开 120ms 收起（鼠标从字上挪到卡片里不算离开）。

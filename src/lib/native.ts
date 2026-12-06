@@ -274,6 +274,15 @@ export interface NativeBridge {
     logoSource(): Promise<string>
     /** 把渲染层画好的 PNG 设为窗口（任务栏）与托盘图标 */
     setAppIcon(dataUrl: string): Promise<boolean>
+    /**
+     * 只改托盘：图标 + 未读数量/发送者。count=0 时主进程会清掉红点并恢复普通 tooltip。
+     * 托盘图由渲染层画（主进程没有 canvas），与 setAppIcon 同一条 PNG data URL 口径。
+     */
+    setTrayUnread(payload: {
+      icon: string
+      count: number
+      entries: Array<{ name: string; count: number }>
+    }): Promise<boolean>
     /** 一条系统级通知（Windows toast）：点击把主窗口叫到前台。守卫的警告与熔断用它 */
     notify(payload: { title: string; body?: string }): Promise<{ ok: boolean; error?: string }>
     /** 主窗口「闪现置顶」：钉在最上层但不抢焦点，拿到焦点或超时自动解除。守卫的分心警告用它 */

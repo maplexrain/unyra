@@ -322,23 +322,23 @@ export default function WebToolbar({
               type="button"
               onClick={() => {
                 setOpenTranslateMenu(false)
-                onTranslatePage?.('fast')
-              }}
-              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-ink hover:bg-line/50 transition cursor-pointer"
-            >
-              <Zap size={14} className="text-amber-500 shrink-0" />
-              <span>{t('极速双语翻译（免费）')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setOpenTranslateMenu(false)
                 onTranslatePage?.('ai')
               }}
               className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-ink hover:bg-line/50 transition cursor-pointer"
             >
               <Bot size={14} className="text-seal shrink-0" />
               <span>{t('AI 深度双语翻译')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setOpenTranslateMenu(false)
+                onTranslatePage?.('fast')
+              }}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-ink hover:bg-line/50 transition cursor-pointer"
+            >
+              <Zap size={14} className="text-amber-500 shrink-0" />
+              <span>{t('极速双语翻译（免费）')}</span>
             </button>
             <div className="my-1 border-t border-line/60" />
             {isObserving && (

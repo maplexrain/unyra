@@ -1,13 +1,15 @@
 /**
- * 图标染色探针：跑一遍**真实的** lib/appIcon 染色链路（SVG 换色 → canvas → PNG data URL），
- * 再按主进程那条 resize 出一份托盘图，与「同一张 SVG 画满 64×64 画布」的参照图逐像素对 alpha。
+ * 图标染色探针：跑一遍**真实的** lib/appIcon 染色链路（SVG 换色 → canvas → 圆角底板 → 墨迹居中 → PNG data URL），
+ * 再按主进程那条 resize 出一份托盘图，与 `public/logo-badge.png` 逐像素对 alpha。
  *
  * 为什么要有它：这条链路上出过一次静默事故——画布从 256 缩到 64 之后 drawImage 仍然只给
  * 起点，浏览器按 SVG 的固有尺寸(256×256)作画，64×64 的画布就只剩左上角那一块。任务栏与
  * 托盘于是常年顶着一小片残图。单测在 Node 里看不见 canvas，看截图又只能说「好像不对」。
+ * 现在任务栏 / 托盘又多了圆角底板，探针的参照也换成生成好的 logo-badge.png，
+ * 任何一侧的几何改歪都会在这里对不上。
  *
  * 用法：
- *   node scripts/app-icon.mjs [--color '#3BA55D'] [--png 输出目录]
+ *   node scripts/app-icon.mjs [--color '#3BA55D'] [--paper '#f5f2eb'] [--png 输出目录]
  * 前置：无（探针自己把 src/lib/appIcon.ts 打成能在页面里跑的包）
  */
 import { spawn, spawnSync } from 'node:child_process'
@@ -29,6 +31,7 @@ const arg = (name, fallback) => {
   return i > 0 && process.argv[i + 1] ? process.argv[i + 1] : fallback
 }
 const color = arg('--color', '#3BA55D')
+const paper = arg('--paper', '#f5f2eb')
 const outDir = arg('--png', '')
 
 /* ---------- 1. 把渲染层那份染色代码打成页面能跑的包 ---------- */
@@ -50,10 +53,13 @@ if (built.status !== 0) process.exit(built.status ?? 1)
 
 /* ---------- 2. 夹具页面：桥是假的，染色那一段是真的 ---------- */
 const svg = readFileSync(path.join(ROOT, 'public', 'logo.svg'), 'utf-8')
+const badge = readFileSync(path.join(ROOT, 'public', 'logo-badge.png')).toString('base64')
 const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"></head><body>
 <script>
 window.__svg = ${JSON.stringify(svg).replace(/<\//g, '<\\/')}
+window.__badge = 'data:image/png;base64,${badge}'
 window.__color = ${JSON.stringify(color)}
+window.__paper = ${JSON.stringify(paper)}
 window.__icon = ''
 window.mojiNative = {
   window: {
@@ -96,10 +102,10 @@ const measure = `(async () => {
     }
     return { bbox: [minX, minY, maxX, maxY], count, alpha: a }
   }
-  await window.__sync(window.__color)
+  await window.__sync(window.__color, window.__paper)
   const app = mask(await load(window.__icon))
-  // 参照：同一张 SVG、同一个尺寸，但目标矩形给全（画满画布）
-  const ref = mask(await load('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(window.__svg.replace(/#A23A24/gi, window.__color))))
+  // 参照：生成器产出的圆角底板图（npm run icons），与运行时画布同一套几何
+  const ref = mask(await load(window.__badge))
   let diff = 0
   for (let i = 0; i < ref.alpha.length; i++) if (Math.abs(app.alpha[i] - ref.alpha[i]) > 8) diff++
   return { app: { bbox: app.bbox, count: app.count }, ref: { bbox: ref.bbox, count: ref.count }, diff, url: window.__icon }
@@ -133,8 +139,8 @@ app.whenReady().then(async () => {
   const data = await win.webContents.executeJavaScript(process.env.MOJI_MEASURE)
   const image = nativeImage.createFromDataURL(data.url)
   const tray = image.resize({ width: ${TRAY}, height: ${TRAY} })
-  // 参照：设计源 public/logo.png 走同一条 resize（托盘在染色回来之前用的就是它）
-  const logo = nativeImage.createFromPath(path.join(process.env.MOJI_ROOT, 'public', 'logo.png')).resize({ width: ${TRAY}, height: ${TRAY} })
+  // 参照：生成器产出的圆角底板图走同一条 resize（托盘在染色回来之前用的就是它）
+  const logo = nativeImage.createFromPath(path.join(process.env.MOJI_ROOT, 'public', 'logo-badge.png')).resize({ width: ${TRAY}, height: ${TRAY} })
   if (process.env.MOJI_PNG) {
     fs.writeFileSync(path.join(process.env.MOJI_PNG, 'app-icon-${SIZE}.png'), image.toPNG())
     fs.writeFileSync(path.join(process.env.MOJI_PNG, 'tray-${TRAY}.png'), tray.toPNG())
@@ -180,18 +186,19 @@ child.on('exit', () => {
 function report(r) {
   const box = (b) => '(' + b[0] + ',' + b[1] + ')-(' + b[2] + ',' + b[3] + ')'
   console.log('[icon] 染色图 ' + r.size.width + '×' + r.size.height + '：墨迹 ' + box(r.app.bbox) + '，覆盖 ' + r.app.count + '/' + SIZE * SIZE + ' px')
-  console.log('[icon] 参照（画满画布）：墨迹 ' + box(r.ref.bbox) + '，覆盖 ' + r.ref.count + '/' + SIZE * SIZE + ' px')
+  console.log('[icon] 参照（logo-badge.png）：墨迹 ' + box(r.ref.bbox) + '，覆盖 ' + r.ref.count + '/' + SIZE * SIZE + ' px')
   const sameBox = r.app.bbox.every((v, i) => v === r.ref.bbox[i])
-  const diffLimit = Math.round(SIZE * SIZE * 0.01)
+  // 64² 直接画圆角与 256² 生成图缩到 64² 的边缘抗锯齿不会逐像素相同；2% 容差只看形状。
+  const diffLimit = Math.round(SIZE * SIZE * 0.02)
   const shapeOk = sameBox && r.diff <= diffLimit
   console.log('[icon] 与参照的 alpha 差异 ' + r.diff + ' px（容差 ' + diffLimit + '）：' + (shapeOk ? '一致' : '不一致'))
   console.log('[icon] 托盘 ' + TRAY + '×' + TRAY + '：墨迹 ' + box(r.tray.bbox) + '，覆盖 ' + r.tray.count + '/' + TRAY * TRAY + ' px' +
-    '；logo.png 那份 ' + box(r.logo.bbox) + '，覆盖 ' + r.logo.count)
+    '；logo-badge.png 那份 ' + box(r.logo.bbox) + '，覆盖 ' + r.logo.count)
   const near = (a, b, slack) => Math.abs(a - b) <= slack
   const trayOk = r.tray.count > 0 &&
     r.tray.bbox.every((v, i) => near(v, r.logo.bbox[i], 1)) &&
     r.tray.count >= r.logo.count * 0.6
-  console.log('[icon] 托盘与 logo.png 同形：' + (trayOk ? '是' : '否'))
+  console.log('[icon] 托盘与 logo-badge.png 同形：' + (trayOk ? '是' : '否'))
   if (outDir) console.log('[icon] 出图：' + outDir)
   const ok = shapeOk && trayOk
   console.log('[icon] 结论：' + (ok ? '通过' : '不过——染出来的不是完整那枚图标'))

@@ -21,6 +21,7 @@ import type { DocPane } from './DocPane'
 import type SuperDocView from '../SuperDocView'
 import type { NodeDocActions, ExamActions } from '../explorer/types'
 import type { CanvasChannelProps } from '../OutlineView'
+import type { AgentUnreadSummary } from '../../agent/panel/agentUnread'
 
 type AgentApi = ReturnType<typeof useAgent>
 type AgentSettings = ReturnType<typeof loadAgentSettings>
@@ -140,6 +141,8 @@ export interface GroupBodyCtx {
   memoryClearWork: MemoryActionsApi['memoryClearWork']
   agentSettings: AgentSettings
   hasKey: boolean
+  /** 全局智能体未读（私聊回复 + 群聊 @ 用户），顶栏入口与提示音共用 */
+  agentUnread: AgentUnreadSummary
   workflowRows: StartersApi['workflowRows']
   runWorkflowRow: StartersApi['runWorkflowRow']
   removeWorkflowRow: StartersApi['removeWorkflowRow']

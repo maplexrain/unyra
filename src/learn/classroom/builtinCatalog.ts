@@ -265,7 +265,7 @@ export const BUILTIN_COMPONENTS: ClassroomComponentDef[] = [
   {
     tag: 'ui-quiz',
     name: '随堂思辨提问卡',
-    description: '随堂互动问题卡片（仅展示选项，配合 checkpoint 动作暂停让学生自主思考）。属性：question 题干 / badge 眉标（默认 随堂思辨）/ hint 提示小字；子项为若干 <ui-option>。',
+    description: '随堂问题卡片（仅作静态展示，课堂不会暂停等待作答）。属性：question 题干 / badge 眉标（默认 随堂思辨）/ hint 提示小字；子项为若干 <ui-option>。',
     category: 'interactive',
     source: 'builtin',
     example:

@@ -16,6 +16,7 @@ import {
   OUTLINE_HEAD,
   SLOT_ACCENT,
   slotAnchorY,
+  toneVarOf,
   type CanvasEdge,
   type CardView,
   type Point,
@@ -25,22 +26,19 @@ import {
 const MINI_W = 248
 const MINI_H = 160
 
-/**
- * 缩略图上各类型的填充色（与卡片色板同族）。
- * canvas 只吃具体色值：写死的 hex 直接用，`var(--…)` 会在 drawMini 里按当前主题解析。
- */
-const MINI_FILL: Partial<Record<NodeKind, string>> = {
-  outline: 'var(--color-seal, #a8432f)',
-  doc: '#0ea5e9',
-  note: '#10b981',
-  exam: '#f59e0b',
-  superdoc: '#8b5cf6',
-  video: '#ec4899',
-  project: '#14b8a6',
-  file: '#2563eb',
-  web: '#6366f1',
-  classroom: '#38bdf8',
-}
+/** 小地图要上色的全部类型（与节点列表同一套） */
+const MINI_KINDS: NodeKind[] = [
+  'outline',
+  'doc',
+  'note',
+  'exam',
+  'superdoc',
+  'video',
+  'project',
+  'file',
+  'web',
+  'classroom',
+]
 
 export interface CanvasMinimapProps {
   /** 节点总包围盒（null = 画布上还没有卡） */
@@ -113,6 +111,7 @@ export function CanvasMinimap({
   const miniRef = useRef<HTMLCanvasElement | null>(null)
   const miniBgRef = useRef<HTMLCanvasElement | null>(null)
   const sealColorRef = useRef<string>('#a8432f')
+  const toneProbeRef = useRef<HTMLSpanElement | null>(null)
   const minimapContainerRef = useRef<HTMLDivElement | null>(null)
   const minimapDragRef = useRef(false)
 
@@ -246,12 +245,24 @@ export function CanvasMinimap({
     const seal = cs.getPropertyValue('--color-seal').trim() || '#a8432f'
     sealColorRef.current = seal
     const inkFaint = cs.getPropertyValue('--color-ink-faint').trim() || '#98928a'
-    const fillOf = (kind: NodeKind): string => {
-      const raw = MINI_FILL[kind] ?? '#64748b'
-      if (!raw.startsWith('var(')) return raw
-      const name = /var\(\s*(--[\w-]+)/.exec(raw)?.[1]
-      return (name && cs.getPropertyValue(name).trim()) || seal
+    /*
+     * 卡片色调跟着主题走（见 styles/topology.css 的 --topo-*），canvas 却只认具体色值：
+     * 借一个探针元素把 `var(--topo-doc)` 这种带 color-mix 的变量解析成 rgb() 再用。
+     * 换肤由下面的 MutationObserver 触发重绘，所以这里不用缓存。
+     */
+    const probe = toneProbeRef.current ?? (toneProbeRef.current = document.createElement('span'))
+    if (!probe.isConnected) {
+      probe.style.position = 'absolute'
+      probe.style.opacity = '0'
+      probe.style.pointerEvents = 'none'
+      document.documentElement.appendChild(probe)
     }
+    const tone: Partial<Record<NodeKind, string>> = {}
+    for (const kind of MINI_KINDS) {
+      probe.style.color = `var(${toneVarOf(kind)})`
+      tone[kind] = getComputedStyle(probe).color || seal
+    }
+    const fillOf = (kind: NodeKind): string => tone[kind] ?? seal
 
     // --- 连线：照抄主画布的路径点（curved 是四点三次贝塞尔，其余是折线） ---
     ctx.lineWidth = 0.8
@@ -360,14 +371,15 @@ export function CanvasMinimap({
     const py = (y: number): number => (y - m.bounds.y) * sy
 
     // --- 当前视口框 ---
+    const vx = px(-camera.x / camera.zoom)
+    const vy = py(-camera.y / camera.zoom)
+    const vw = (view.width / camera.zoom) * sx
+    const vh = (view.height / camera.zoom) * sy
     ctx.beginPath()
-    ctx.rect(
-      px(-camera.x / camera.zoom),
-      py(-camera.y / camera.zoom),
-      (view.width / camera.zoom) * sx,
-      (view.height / camera.zoom) * sy,
-    )
-    ctx.strokeStyle = sealColorRef.current || '#a8432f'
+    ctx.roundRect(vx, vy, vw, vh, 3)
+    ctx.fillStyle = sealColorRef.current || '#a8432f'
+    ctx.globalAlpha = 0.08
+    ctx.fill()
     ctx.globalAlpha = 0.85
     ctx.lineWidth = 1.4
     ctx.stroke()
@@ -412,7 +424,7 @@ export function CanvasMinimap({
         <div
           ref={minimapContainerRef}
           data-tour="minimap"
-          className="absolute top-4 left-4 z-20 flex items-center justify-center rounded-xl border border-line bg-card/90 p-1.5 shadow-sm backdrop-blur"
+          className="topo-panel topo-minimap absolute top-4 left-4 z-20 flex items-center justify-center p-1.5"
           style={{ width: MINI_W + 12, height: MINI_H + 12 }}
         >
           {/*

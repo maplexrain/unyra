@@ -161,7 +161,7 @@ describe('网页双语/划词翻译及缓存系统单元测试', () => {
       expect(extractScript).toContain('nav a')
       // 包含脚本/样式/模板等噪声剔除及 SML.load 过滤
       expect(extractScript).toContain('script, style, noscript')
-      expect(extractScript).toContain('SML.load')
+      expect(extractScript).toContain('SML\\.load')
       // 包含克隆占位标记提取
       expect(extractScript).toContain('[a\' + i + \']')
       expect(extractScript).toContain('[b\' + i + \']')

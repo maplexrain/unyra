@@ -45,7 +45,7 @@ import { paneInfo, examCopyOf, conceptKeysOf, hasDocFloat as hasDocFloatOf, with
 import { createVideoTabBridge } from './videoTabBridge'
 import { applyNodeAutoCache } from './nodeAutoCache'
 import { returnToAgentPage, openGlobalAgentSettingsTab } from './agentSlotTabs'
-import { agentTeamTabIdFor } from './agentTeamTarget'
+import { openUnreadEntry, openTeamPage } from './unreadEntryNavigation'
 import { memoryDocKey } from '../../../lib/memoryMode'
 
 import type { GroupBodyCtx } from './GroupBodyCtx'
@@ -311,18 +311,21 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
   const appEntriesNode = (
     <AppPageEntries
       active={appActiveKind}
+      unread={ctx.agentUnread}
+      showUnread={appActiveKind !== 'agentTeam'}
       // 副栏形态下顶栏只剩这两颗，后面没有文档页签可分隔
       divider={!split}
       // 智能体页是「对着某个目标聊」：没打开目标就没有这一页，入口也不画
       hasGoal={Boolean(activeGoalId)}
       // 设置是全局页：开了就该把副栏顶掉（切走即关），所以走原样的 openTab 即可
       onOpenSettings={() => openGlobalAgentSettingsTab(openTab)}
-      onOpenAgentTeam={() => {
-        // 只认当前目标那一枚（见 agentTeamTarget：按组里第一枚找，就是「在 b 点开 a 的会话」）
-        const id = agentTeamTabIdFor(group?.tabs, activeGoalId)
-        if (id) activateTab(id)
-        else openTab({ kind: 'agentTeam' })
-      }}
+      onOpenAgentTeam={() => openTeamPage({ tabs: group?.tabs, activeGoalId, activateTab, openTab })}
+      onOpenUnread={(entry) =>
+        openUnreadEntry(entry, {
+          tabs: group?.tabs, activeGoalId, activateTab, openTab,
+          selectConversationIn: agentSlotDeps.selectConversationIn,
+        })
+      }
     />
   )
 
@@ -525,12 +528,13 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
             null
           ) : gTab?.ref.kind === 'classroom' ? (
             /*
-              互动课堂：16:9 画布互动教学课堂（画面 + 动作 + 节拍时间轴）。
+              课堂：16:9 连续播放的教学视频（画面 + 动作 + 字幕 + 导出 MP4）。
             */
             <ClassroomView
               key={gTab.ref.nodeId}
               classroomId={gTab.ref.nodeId}
               store={store}
+              onToast={onToast}
               onUpdateClassroom={(nextEntity) => {
                 const latest = getLatest()
                 const classroomId = gTab.ref.kind === 'classroom' ? gTab.ref.nodeId : ''

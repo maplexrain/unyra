@@ -29,6 +29,7 @@ import { deactivateWebTab, emitPageReady, paintScriptFor, registerWebTab, repain
 import { PluginSurfacePanels } from '../../plugins/PluginSurfacePanels'
 import type { Annotation } from '../../../learn/types'
 import type { WebAnnotSpec } from '../../../../shared/webMarks'
+import type { WebTranslateRail } from './webTranslateProgress'
 
 /**
  * allowpopups 必须落**字符串**：@types/react 把它声明成 boolean，但 React 运行时对
@@ -67,6 +68,8 @@ export default function WebPage({
   pendingJumpsRef,
   onDomMutation,
   onNavigateReset,
+  onPageReady,
+  translation,
 }: {
   tab: WebTab
   active: boolean
@@ -78,6 +81,10 @@ export default function WebPage({
   pendingJumpsRef?: { current: Map<string, string> }
   onDomMutation?: (tabId: string) => void
   onNavigateReset?: (tabId: string) => void
+  /** 主框架首次/重新加载完：自动整页翻译在这里触发（见 WebTabLayer） */
+  onPageReady?: (tabId: string, url: string) => void
+  /** 左侧工具栏里的整页翻译实时进度（按页签由 WebTabLayer 传下来） */
+  translation?: WebTranslateRail
 }) {
   // 挂载那一刻的地址，之后永远不变（见文件头的说明）；起始页还没有地址
   const [src] = useState(tab.ref.url)
@@ -97,6 +104,11 @@ export default function WebPage({
   useEffect(() => {
     autoCacheRef.current = onAutoCache
   }, [onAutoCache])
+  /** 页面 ready 回调同理：不放进事件监听依赖，避免每次 render 重装 did-stop-loading */
+  const pageReadyRef = useRef(onPageReady)
+  useEffect(() => {
+    pageReadyRef.current = onPageReady
+  }, [onPageReady])
 
   /*
    * 页内标注（划词浮层「了解 / 注解 / 询问 / 标记」）：主进程把浮层点击连同锚点推回来，
@@ -108,6 +120,7 @@ export default function WebPage({
     webview: () => wvRef.current,
     node: () => boundNodeRef.current,
     patch: (node, annotations) => autoCacheRef.current?.(node, { annotations }),
+    translation,
   })
   /*
    * 插件层：把这只页签登记进 pluginPage（插件 API unyra.page 看得见的东西）。
@@ -246,6 +259,15 @@ export default function WebPage({
       }
       // 3.6 再告诉插件「这一页可以画了」：宿主内存里的层不跨重启，插件得按词表回填
       emitPageReady(id)
+
+      // 3.7 自动整页翻译：只报一次主框架加载完成，具体去重 / 静默 / AI 回落由上层决定
+      let readyUrl = ''
+      try {
+        readyUrl = wv.getURL()
+      } catch {
+        readyUrl = ''
+      }
+      pageReadyRef.current?.(id, readyUrl)
 
       // 4. 超链接元素选择器跳转
       const pendingSel = pendingJumpsRef?.current?.get(id)

@@ -113,7 +113,7 @@ const EMPTY_COPY: Record<string, { ready: string; body: string; suggestions?: st
   },
   designer: {
     ready: '设计龟已就绪',
-    body: '承接互动课堂课件与超级实验室（工作流与 role 派单触发），画面与交互按规程交付',
+    body: '承接视频化课堂与超级实验室（工作流与 role 派单触发），画面按规程交付',
   },
 }
 

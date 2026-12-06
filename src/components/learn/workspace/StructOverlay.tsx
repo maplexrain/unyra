@@ -5,8 +5,8 @@
  * 大纲页签（若开着）与侧栏立刻跟着动，收起浮层什么都不丢，原来那份文档原样还在原地。
  *
  * 没有抬头与关闭按钮（用户定的）：收回靠再按一次快捷键、Esc、或点浮层外的暗处。
- * 遮罩颜色跟主题走：深色主题蒙黑、浅色主题蒙白——bg-ink 在深色主题里是亮色，
- * 蒙出来会发白，所以不用它。
+ * 遮罩与面板的质感都在 styles/topology.css（.topo-overlay / .topo-window）：遮罩取
+ * --color-mask 的混合——深色主题蒙黑、浅色主题蒙一层暖墨，不再靠 JS 判主题。
  *
  * 层次纪律：遮罩与面板祖先都**不带 backdrop-blur**——StructureCanvas 里有 fixed 定位的
  * 浮层（画布右键菜单、拖拽影子），带这些属性的祖先会把它们劫持成相对自己定位。
@@ -18,7 +18,6 @@ import type { StructureMap } from '../../../learn/structure'
 import type { ExamActions, NodeDocActions } from '../explorer/types'
 import OutlineView, { type CanvasChannelProps } from '../OutlineView'
 import { useDismissOn } from '../../../lib/useDismiss'
-import { isDarkTheme, useAppearance } from '../../../lib/appearance'
 import { useStructFocusTarget } from './structFocusStore'
 
 export interface StructOverlayProps {
@@ -66,24 +65,19 @@ export default function StructOverlay({ goalId, store, onChangeStructure, docs, 
   }
   const docsWithClose = closeFirst(docs)
   const channelWithClose = closeFirst(channel)
-  const dark = isDarkTheme(useAppearance().theme)
 
   return (
     <div
       aria-hidden={closing}
       className={
-        (dark ? 'bg-black/40' : 'bg-white/40') +
-        ' fixed inset-0 z-[80] flex items-center justify-center ' +
+        'topo-overlay fixed inset-0 z-[80] flex items-center justify-center ' +
         (closing ? 'moji-fade-out pointer-events-none' : 'moji-fade-in')
       }
     >
       <div
         onMouseDown={(e) => e.stopPropagation()}
         onContextMenu={(e) => e.stopPropagation()}
-        className={
-          'relative flex h-[76vh] w-[91vw] overflow-hidden bg-paper shadow-[0_24px_80px_rgba(31,27,23,0.35)] dark:bg-card ' +
-          (closing ? 'moji-struct-out' : 'moji-struct-in')
-        }
+        className={'topo-window relative flex h-[76vh] w-[91vw] overflow-hidden ' + (closing ? 'moji-struct-out' : 'moji-struct-in')}
       >
         <div className="relative min-h-0 flex-1">
           <OutlineView

@@ -72,7 +72,7 @@ export const AGENT_ROSTER_META: Record<AgentTeamMode, AgentRosterMeta> = {
     nameClass: 'text-ink-strong',
   },
   designer: {
-    blurb: '互动课堂 · 超级实验室',
+    blurb: '视频课堂 · 超级实验室',
     emptyHint: '还没有会话：课件与实验任务会自动落到这里',
     fallbackIcon: Palette,
     avatarClass: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/25',

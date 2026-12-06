@@ -19,6 +19,10 @@ interface PreloadEntry {
 export class ClassroomTTSAdapter implements ITTSAdapter {
   private preloadCache = new Map<string, PreloadEntry>()
   private maxCacheSize = 12
+  /** 导出视频时，把课堂 TTS 音频接到同一个 WebAudio 图上，MediaRecorder 才能录到声音 */
+  private captureCtx: AudioContext | null = null
+  private captureDest: MediaStreamAudioDestinationNode | null = null
+  private captureSources = new Map<HTMLAudioElement, MediaElementAudioSourceNode>()
 
   /**
    * 预加载指定文本的音频数据，填充三句话缓冲区
@@ -78,6 +82,7 @@ export class ClassroomTTSAdapter implements ITTSAdapter {
         audio.preload = 'auto'
         entry.audio = audio
         entry.audioUrl = audioUrl
+        this.routeCapture(audio)
       }
     } catch {
       // 容错降级
@@ -88,8 +93,51 @@ export class ClassroomTTSAdapter implements ITTSAdapter {
     return readyPromise
   }
 
-  public speak(text: string, rate: number = 1.0): TTSPlaybackHandle {
-    const cleaned = cleanTextForSpeech(text) || text
+  /**
+   * 开始把 TTS 音频接到可录制的 MediaStream。
+   * 同一个 AudioContext 只建一次，避免重复导出时对同一个 <audio> 再次 createMediaElementSource 抛错。
+   */
+  public beginAudioCapture(): MediaStream | null {
+    if (typeof window === 'undefined') return null
+    const AC: typeof AudioContext | undefined =
+      window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+    if (!AC) return null
+    if (!this.captureCtx) {
+      try {
+        this.captureCtx = new AC()
+      } catch {
+        return null
+      }
+    }
+    if (!this.captureDest) {
+      try {
+        this.captureDest = this.captureCtx.createMediaStreamDestination()
+      } catch {
+        return null
+      }
+    }
+    if (this.captureCtx.state === 'suspended') void this.captureCtx.resume().catch(() => {})
+    for (const entry of this.preloadCache.values()) {
+      if (entry.audio) this.routeCapture(entry.audio)
+    }
+    return this.captureDest.stream
+  }
+
+  /** 把某个预加载音频接入导出总线；重复调用是幂等的 */
+  private routeCapture(audio: HTMLAudioElement): void {
+    if (!this.captureCtx || !this.captureDest || this.captureSources.has(audio)) return
+    try {
+      const source = this.captureCtx.createMediaElementSource(audio)
+      source.connect(this.captureDest)
+      // createMediaElementSource 会接管元素原有输出；再接回扬声器，导出时用户仍能听到
+      source.connect(this.captureCtx.destination)
+      this.captureSources.set(audio, source)
+    } catch {
+      // 老浏览器 / 已被别的上下文接管的元素：不影响正常播放，只是导出的视频没有这段声音
+    }
+  }
+
+  public speak(text: string, rate: number = 1.0): TTSPlaybackHandle {    const cleaned = cleanTextForSpeech(text) || text
     const cachedEntry = this.preloadCache.get(cleaned)
 
     // 若命中预加载的高性能音频缓冲

@@ -362,7 +362,7 @@ const recipes: SfxRecipe[] = [
     label: '雅致课铃',
     category: 'feedback',
     mood: '讲堂铜铃的温暖泛音余韵',
-    use: '课程开篇、互动思考暂停（checkpoint 自带）',
+    use: '课程开篇、关键转场',
     play: (v) => {
       tone(v, { f: 783.99, d: 1.75, peak: 0.18, wet: 0.58 })
       tone(v, { f: 1567.98, d: 0.9, peak: 0.065, wet: 0.55 })

@@ -13,8 +13,9 @@
  * 由调用方给高度的同时把宽度放开，见 LoginPage / AboutPanel 的底板。
  *
  * 路径与 public/logo.svg 同源：那份是设计源，多了「正方形画布 + 居中留白」这一层
- * （npm run icons 从它光栅化窗口 / 托盘 / 安装包用的位图，壳上那枚再由 lib/appIcon
- * 把默认印章红替换成当前强调色）；这里用原稿坐标，不带留白。形状改动时两处同步。
+ * （npm run icons 从它光栅化 favicon / 通知用的 logo.png、任务栏 / 托盘用的圆角底板
+ * logo-badge.png，以及安装包图标；壳上那枚再由 lib/appIcon 把默认印章红替换成当前强调色）；
+ * 这里用原稿坐标，不带留白。形状改动时两处同步。
  */
 
 import { t } from '../i18n'

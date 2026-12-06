@@ -29,6 +29,7 @@ import type { AgentTeamMode } from '../../learn/agent-team/conversationList'
 import { AGENT_ROSTER_META } from '../../learn/agent-team/agentRoster'
 import { AgentAvatarGlyph } from '../../learn/agent-team/AgentAvatarGlyph'
 import { groupThreadIdOf } from '../../../learn/groupChat'
+import { currentRoleIdOf, peerNameOf } from './agentDisplayName'
 import { fadeMask, useScrollEdges } from '../../../lib/scrollFade'
 import { FollowLatestButton } from './MessageBubble'
 import { MessageContextMenu, type MessageMenuItem } from './MessageContextMenu'
@@ -80,10 +81,8 @@ export function mentionContextAt(text: string, caret: number): { start: number; 
   return { start: at, query }
 }
 
-function nameOfPeer(m: ChannelMessage): string {
-  if (m.from.kind === 'role') return m.from.name?.trim() || m.from.id
-  if (m.from.kind === 'user') return m.from.name?.trim() || t('用户')
-  return m.from.name?.trim() || t('群聊')
+function nameOfPeer(m: ChannelMessage, agents: GroupChatAgent[]): string {
+  return peerNameOf(m.from, agents, t('用户'), t('群聊'))
 }
 
 /** 群聊没有消息定位条：useScrollFollow 的高亮回调给一个稳定的空实现 */
@@ -279,7 +278,7 @@ export function GroupChatPanel({
 
   /** 浏览记录按通道分开：主群聊与每条评论串各记各的 */
   const channelKey = `group:${resetKey}${threadRootId ? ':thread:' + threadRootId : ''}`
-  const unread = useChatReadIndex(channelKey, listMessages, pinned)
+  const unread = useChatReadIndex(channelKey, listMessages, pinned, composerActive)
 
   // 换目标 / 进评论串：立刻落到底并恢复跟随（不走平滑动画）
   const resetFollowRef = useRef(resetFollow)
@@ -662,7 +661,7 @@ export function GroupChatPanel({
             <div className="min-w-0 flex-1">
               <div className="text-[14px] font-semibold text-ink">{t('评论串')}</div>
               <div className="truncate text-[11px] text-ink-faint" title={threadId ?? undefined}>
-                {t('{0} 条评论 · 原消息来自 {1}', threadComments.length, nameOfPeer(threadRoot))}
+                {t('{0} 条评论 · 原消息来自 {1}', threadComments.length, nameOfPeer(threadRoot, agents))}
               </div>
             </div>
             <span className="hidden max-w-[180px] truncate rounded-full bg-line/30 px-2 py-0.5 text-[9.5px] text-ink-faint sm:inline" title={threadId ?? undefined}>
@@ -709,15 +708,10 @@ export function GroupChatPanel({
                 return renderMessageRow(group.message, false, workDockAfter(group.message))
               }
               const first = group.messages[0]
-              const roleId = first.from.kind === 'role' ? (first.from.id as AgentProfileId) : undefined
+              const roleId = first.from.kind === 'role' ? (currentRoleIdOf(first.from.id) as AgentProfileId) : undefined
               const meta = roleId ? AGENT_ROSTER_META[roleId as AgentTeamMode] : undefined
               const senderAgent = roleId ? agents.find((a) => a.id === roleId) : undefined
-              const senderName =
-                first.from.kind === 'role'
-                  ? first.from.name?.trim() || first.from.id
-                  : first.from.kind === 'user'
-                    ? userName
-                    : first.from.name?.trim() || first.from.id
+              const senderName = first.from.kind === 'user' ? userName : peerNameOf(first.from, agents)
               const firstTime = new Date(first.ts).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
               const lastTime = new Date(group.messages[group.messages.length - 1].ts).toLocaleTimeString('zh-CN', {
                 hour: '2-digit',

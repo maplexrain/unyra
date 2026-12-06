@@ -6,7 +6,7 @@
 
 ```bash
 npm run release:win   # = node scripts/release.mjs：类型检查 → 渲染层 → 主进程（压缩、无 sourcemap）→ NSIS 安装包
-npm run icons         # 从 public/logo.svg 重新生成 logo.png 与安装包图标（换 logo 时跑）
+npm run icons         # 从 public/logo.svg 重新生成品牌图、任务栏/托盘底板图与安装包图标（换 logo 时跑）
 ```
 
 产物在 `release/`（已 gitignore）：
@@ -32,9 +32,10 @@ npm run icons         # 从 public/logo.svg 重新生成 logo.png 与安装包�
   `productName: 归一 Unyra` 因此只影响安装向导、快捷方式与控制面板里的显示名。
   v0.4.9 起目录从 `%APPDATA%\moji-notes` 改名而来：首次启动整份同盘改名搬过来，搬不动就退回老目录。
 - **图标**：矢量原稿是 `public/logo.svg`（正方形画布，换算见文件头注释），`npm run icons`
-  把它光栅化成两份位图——
-  `public/logo.png`（256²，运行时：窗口图标、托盘、favicon 共用这一份；界面里的字标不走位图，
-  而是 `components/Logo.tsx` 内联同一份矢量）与
+  把它光栅化成三份位图——
+  `public/logo.png`（256²，品牌原图：favicon、通知等；界面里的字标不走位图，
+  而是 `components/Logo.tsx` 内联同一份矢量）、
+  `public/logo-badge.png`（256²，圆角底板版，只给任务栏与托盘；默认浅色纸色，运行时随主题）与
   `build/icon.png`（1024²，electron-builder 由它生成 exe 与安装包的多尺寸 .ico）。
   为什么要生成而不是直接放位图：nativeImage 与 electron-builder 都不吃 SVG，而换 logo 时
   只需改一个 SVG。生成物要一起提交，构建不依赖这个脚本（它用 Electron 自己渲染，零新依赖）。

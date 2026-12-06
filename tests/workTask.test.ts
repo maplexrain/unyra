@@ -291,11 +291,11 @@ describe('角色内置工作流', () => {
     expect(built.task.todos).toHaveLength(5)
   })
 
-  it('设计龟有互动课堂与超级文档，课堂包含契约、体检与导演脚本', () => {
+  it('设计龟有视频课堂与超级文档，课堂包含契约、体检与导演脚本', () => {
     const s = normalizeAgentSettings({})
     expect(workflowsOfAgent(s, 'designer').map((w) => w.id)).toEqual(['classroom', 'superdoc'])
     const classroom = findWorkflowOfAgent(s, 'designer', 'classroom')!
-    expect(classroom.name).toBe('生成互动课堂')
+    expect(classroom.name).toBe('生成课堂')
     expect(classroom.todoList.join('')).toContain('classroom.schema()')
     expect(classroom.todoList.join('')).toContain('classroom.check')
     expect(classroom.todoList.join('')).toContain('每幕只留 1 个焦点')

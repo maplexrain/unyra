@@ -7,7 +7,7 @@
 import { app, BrowserWindow, Menu, Tray, dialog } from 'electron'
 import { t } from '../i18n'
 import { closeBehavior } from '../storage'
-import { appIcon } from './icon'
+import { appIcon, appTaskbarIcon } from './icon'
 import { mainWindow, showMainWindow } from './mainWindow'
 
 /* ---------- 图标 / 托盘 / 关窗行为 ---------- */
@@ -22,6 +22,48 @@ export function markQuitting(): void {
 
 let tray: Tray | null = null
 
+export interface TrayUnreadEntry {
+  name: string
+  count: number
+}
+
+export interface TrayUnreadInfo {
+  count: number
+  entries: TrayUnreadEntry[]
+}
+
+/** 渲染层算好的未读摘要；托盘图与菜单都从这里出，只有 count>0 才显示 */
+let trayUnread: TrayUnreadInfo | null = null
+let trayUnreadImage: Electron.NativeImage | null = null
+
+function unreadTooltip(info: TrayUnreadInfo): string {
+  const names = info.entries
+    .slice(0, 3)
+    .map((entry) => entry.name)
+    .filter(Boolean)
+    .join('、')
+  return names
+    ? `归一 Unyra · ${info.count} 条未读 · ${names}`
+    : `归一 Unyra · ${info.count} 条未读`
+}
+
+/** 只改托盘：未读图 / 普通图与对应 tooltip；count=0 时恢复品牌 tooltip */
+export function setTrayUnread(image: Electron.NativeImage, info: TrayUnreadInfo | null): void {
+  trayUnread = info && info.count > 0 ? info : null
+  trayUnreadImage = trayUnread ? image : null
+  if (!tray) return
+  tray.setImage(trayUnread ? image.resize({ width: 16, height: 16 }) : image.resize({ width: 16, height: 16 }))
+  tray.setToolTip(trayUnread ? unreadTooltip(trayUnread) : '归一 Unyra')
+  rebuildTrayMenu()
+}
+
+function initialTrayImage(): Electron.NativeImage {
+  const source = trayUnreadImage ?? appTaskbarIcon()
+  const small = source.resize({ width: 16, height: 16 })
+  if (process.platform === 'darwin') small.setTemplateImage(true)
+  return small.isEmpty() ? appTaskbarIcon() : small
+}
+
 /**
  * 托盘图标：程序一起来就建，一直留到退出。
  *
@@ -30,13 +72,10 @@ let tray: Tray | null = null
  */
 export function createTray(): void {
   if (tray) return
-  // 通知区按 16px 出图，先自己缩一次，比让系统缩更清楚
-  const small = appIcon().resize({ width: 16, height: 16 })
-  if (process.platform === 'darwin') {
-    small.setTemplateImage(true)
-  }
-  tray = new Tray(small.isEmpty() ? appIcon() : small)
-  tray.setToolTip('归一 Unyra')
+  // 通知区按 16px 出图，先自己缩一次，比让系统缩更清楚；托盘用带圆角底板的 badge 版
+  const small = initialTrayImage()
+  tray = new Tray(small)
+  tray.setToolTip(trayUnread ? unreadTooltip(trayUnread) : '归一 Unyra')
   rebuildTrayMenu()
   // 单击与双击都还原窗口：Windows 上两种习惯都有
   tray.on('click', () => showMainWindow())
@@ -55,8 +94,20 @@ export function createTray(): void {
  */
 export function rebuildTrayMenu(): void {
   if (!tray) return
+  const unreadItems: Electron.MenuItemConstructorOptions[] = []
+  if (trayUnread) {
+    unreadItems.push({ label: t('{0} 条智能体未读消息', trayUnread.count), enabled: false })
+    for (const entry of trayUnread.entries.slice(0, 5)) {
+      unreadItems.push({
+        label: `${entry.name || t('智能体')} · ${t('{0} 条', entry.count)}`,
+        enabled: false,
+      })
+    }
+    unreadItems.push({ type: 'separator' })
+  }
   tray.setContextMenu(
     Menu.buildFromTemplate([
+      ...unreadItems,
       { label: t('显示主窗口'), click: () => showMainWindow() },
       { label: t('收进托盘'), click: () => hideToTray() },
       { type: 'separator' },

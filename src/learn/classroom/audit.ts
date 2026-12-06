@@ -78,7 +78,7 @@ export function auditCourse(course: unknown): CourseAudit {
     if (typeof s.html !== 'string' || !s.html.trim()) {
       errors.push(where + '.html 缺失——画面内容是 H5 片段（1920×1080 坐标系，受控元素带唯一 id）')
     } else if (/<script[\s\S]*<\/script\s*>/i.test(s.html) || /\son[a-z]+\s*=/i.test(s.html)) {
-      errors.push(where + '.html 含 <script> 或 on* 内联事件——课堂画布禁用脚本，互动暂停用 checkpoint 动作')
+      errors.push(where + '.html 含 <script> 或 on* 内联事件——课堂画布禁用脚本，也不支持任何需要点击才能继续的互动')
     }
     checkSfxName(s.sfx, where + '.sfx', warnings)
 
@@ -152,10 +152,11 @@ export function auditCourse(course: unknown): CourseAudit {
           break
         }
         case 'checkpoint':
-          checkSfxName(a.sfx, at2 + '.sfx', warnings)
+          // 旧课件兼容：播放器会跳过它，但新课件不应再生成
+          warnings.push(at2 + ' 的 checkpoint 已废弃——课堂是连续播放，不再暂停等待点击，请删掉这个动作')
           break
         default:
-          errors.push(at2 + '.type "' + String(a.type) + '" 不认识——只有 speak / visual / wait / checkpoint 四类')
+          errors.push(at2 + '.type "' + String(a.type) + '" 不认识——只有 speak / visual / wait 三类')
       }
     })
 

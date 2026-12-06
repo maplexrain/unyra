@@ -158,20 +158,22 @@ export function resetChatReadIndexCache(): void {
  * @param channel 通道名（见文件头）
  * @param messages 当前通道按时间顺序的全部消息（不是只挂载的那一窗）
  * @param pinned 是否贴着底部（useScrollFollow 的 pinned）
+ * @param active 该通道面板当前是否真的在用户眼前；keepalive 的隐藏页签不能替用户已读
  */
 export function useChatReadIndex(
   channel: string,
   messages: readonly ChatMessageLike[],
   pinned: boolean,
+  active = true,
 ): number {
   const last = messages[messages.length - 1]
   const lastId = last?.id ?? ''
   const lastTs = last?.ts ?? 0
 
   useEffect(() => {
-    if (!pinned || !lastId) return
+    if (!active || !pinned || !lastId) return
     markChatRead(channel, { id: lastId, ts: lastTs }, messages.length)
-  }, [channel, pinned, lastId, lastTs, messages.length])
+  }, [active, channel, pinned, lastId, lastTs, messages.length])
 
   // 贴着底部时没有「底下」可言；不贴底才按浏览记录数。直接读模块缓存（localStorage
   // 的解析只在首次发生），不在 effect 里 setState——贴底时按钮根本不渲染，无须触发重绘。

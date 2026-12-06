@@ -1,5 +1,5 @@
 /**
- * classroom（课堂节点）——16:9 逻辑画布上的互动课件（scenes + 动作序列）。
+ * classroom（课堂节点）——16:9 逻辑画布上的连续播放课堂（scenes + 动作序列）。
  *
  * 两处修正：
  * 1. **存在性按 nodes 表判**：V3 的 `ClassroomGNode.exists()` 恒 true（读不到课件就给默认壳），
@@ -48,7 +48,7 @@ export const classroomKind: NodeKindSpec<'classroom'> = {
   },
 
   agentDoc: {
-    summary: '课堂节点——16:9 互动课件（course.scenes[] + 动作序列）；写入前一律过 auditCourse。',
+    summary: '课堂节点——16:9 连续播放课堂（course.scenes[] + 动作序列）；写入前一律过 auditCourse。',
     createFields: 'title、data.course（{ courseId, title, scenes[] }，可先给 null 占位）',
     updateFields: 'title、data.course（整份替换，errors 拒存、warnings 回诊断）',
   },
@@ -73,8 +73,8 @@ export const classroomKind: NodeKindSpec<'classroom'> = {
     present(node) {
       const scenes = node.data.course?.scenes.length ?? 0
       return {
-        title: node.title || '互动课堂',
-        subtitle: scenes ? `${scenes} 个画面 · 互动课件` : '课件为空 · 待生成',
+        title: node.title || '课堂',
+        subtitle: scenes ? `${scenes} 个画面 · 视频课堂` : '课件为空 · 待生成',
         blank: scenes === 0,
       }
     },

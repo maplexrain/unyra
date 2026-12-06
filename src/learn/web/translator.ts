@@ -327,9 +327,9 @@ async function translateViaAi(text: string, targetLang: string): Promise<string>
   }
 
   const langLabel = getTargetLangLabel(targetLang)
-  const hasPlaceholders = /\[[ab]\d+\]/.test(text)
+  const hasPlaceholders = /\[[abx]\d+\]/.test(text)
   const placeholderInstruction = hasPlaceholders
-    ? '若文本中包含形如 [a0]...[/a0] 或 [b0]...[/b0] 的标签占位符，必须在译文中完整保留这些标签并包裹在对应译文词句两端，切勿删除或翻译标签名称。\n'
+    ? '若文本中包含形如 [a0]...[/a0]、[b0]...[/b0] 的标签占位符，或形如 [x0] 的单标记占位符，必须在译文中完整保留并按原顺序放回对应位置，切勿删除、改写或翻译占位符本身。\n'
     : ''
   const prompt = `你是一个专业严谨的翻译引擎。请将以下内容翻译为${langLabel}。
 要求：准确、地道、通顺，保持专业术语和代码标记不变，${placeholderInstruction}禁止输出任何思考过程、思维链、前后缀或多余解释，只输出译文本身：\n\n${text}`
@@ -359,9 +359,9 @@ async function translateChunkWithAi(
 
   const langLabel = getTargetLangLabel(targetLang)
   const paragraphsText = chunk.map((c, idx) => `[${idx + 1}] ${c.text}`).join('\n\n')
-  const hasPlaceholders = chunk.some((c) => /\[[ab]\d+\]/.test(c.text))
+  const hasPlaceholders = chunk.some((c) => /\[[abx]\d+\]/.test(c.text))
   const placeholderInstruction = hasPlaceholders
-    ? '若段落中包含形如 [a0]...[/a0] 或 [b0]...[/b0] 的标签占位符，必须在译文中完整保留这些标签并包裹在对应译文词句两端，切勿删除或翻译标签名称。\n'
+    ? '若段落中包含形如 [a0]...[/a0]、[b0]...[/b0] 的标签占位符，或形如 [x0] 的单标记占位符，必须在译文中完整保留并按原顺序放回对应位置，切勿删除、改写或翻译占位符本身。\n'
     : ''
   const prompt = `你是一个高质量翻译引擎。请将以下按序号给出的 ${chunk.length} 个段落逐段翻译为${langLabel}。
 要求：保持专业术语、代码标记与原意，${placeholderInstruction}严禁输出任何思考过程、思维链或解释说明，严格输出为包含 translations 字符串数组的 JSON 对象，格式如：

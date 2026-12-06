@@ -1,5 +1,6 @@
 /**
- * 这个文件负责什么：「了解」那种一两句话的就地释义（generateShortAnnotation）——
+ * 这个文件负责什么：「了解」那种就地释义（generateShortAnnotation）——
+ * 名词/短术语用一两句话说清，段落/长摘录放宽到一段完整解释；
  * 一次没有工具、没法自己取画像的请求，所以画像只能由调用方递进来。
  */
 import { AiRequestError, chatCompleteWith } from '../../ai/client'
@@ -7,8 +8,13 @@ import { imagePart } from '../../ai/content'
 import { activeLabel, hasApiKey, loadAiSettings, resolveGlobal } from '../../ai/settings'
 import { profilePromptBlock } from '../../user/profile'
 import type { UserProfile } from '../../user/types'
+import {
+  isParagraphSelection,
+  UNDERSTAND_PARAGRAPH_MAX_CHARS,
+  UNDERSTAND_TERM_MAX_CHARS,
+} from '../../../shared/readingLimits'
 
-/** 「了解」产生的短注解：只解释这个词本身，控制在一两句话 */
+/** 「了解」产生的短注解：名词控制在一两句话，段落放宽到一段完整解释 */
 export async function generateShortAnnotation(opts: {
   term: string
   context?: string
@@ -21,14 +27,27 @@ export async function generateShortAnnotation(opts: {
     throw new AiRequestError(`尚未配置「${activeLabel(settings)}」的 API Key，请在设置中填写`)
   }
 
-  const user = opts.context?.trim()
-    ? `在下面这段内容里，读者选中了「${opts.term}」想快速弄清它的意思：\n\n${opts.context.trim()}\n\n请只解释「${opts.term}」本身。`
-    : `请只解释「${opts.term}」的意思。`
+  const term = opts.term.trim()
+  const context = opts.context?.trim() ?? ''
+  const paragraph = isParagraphSelection(term)
+  const user = paragraph
+    ? `读者选中了下面这段内容，想快速弄清它讲了什么：\n\n${term}` +
+      (context && context !== term ? `\n\n它所在的上下文：\n${context}` : '') +
+      '\n\n请概括这段内容的核心意思，必要时补一句背景或结论。'
+    : context
+      ? `在下面这段内容里，读者选中了「${term}」想快速弄清它的意思：\n\n${context}\n\n请只解释「${term}」本身。`
+      : `请只解释「${term}」的意思。`
 
-  const base =
-    '你是一位词典式释义助手。用一两句话（不超过 60 字）说清一个术语是什么意思，' +
-    '供读者悬停查看。直接输出释义本身，不要标题、不要客套话、不要分点；' +
-    '涉及数学时可用行内 LaTeX（$...$）。'
+  const base = paragraph
+    ? '你是一位阅读助手。用户会给你一段从文章里选中的文字，请用不超过 ' +
+      UNDERSTAND_PARAGRAPH_MAX_CHARS +
+      ' 字说明它讲了什么：先用一两句话概括核心意思，再补必要的背景、论证或结论；' +
+      '不要逐句翻译，不要标题、客套话、分点；涉及数学时可用行内 LaTeX（$...$）。' +
+      '供读者悬停查看，直接输出解释本身。'
+    : '你是一位词典式释义助手。用一两句话（不超过 ' +
+      UNDERSTAND_TERM_MAX_CHARS +
+      ' 字）说清一个术语是什么意思，供读者悬停查看。直接输出释义本身，' +
+      '不要标题、不要客套话、不要分点；涉及数学时可用行内 LaTeX（$...$）。'
   // 这一处仍然由调用方把画像递进来：释义是**没有工具的一次性请求**，用不了 api.userInfo.get，
   // 而它唯一要画像的地方是「用什么语言解释」——取不到就只能猜语言（全文突然变成英文）。
   const profile = profilePromptBlock(opts.profile)

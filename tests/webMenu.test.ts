@@ -15,13 +15,13 @@ const L: GuestMenuLabels = {
   note: '注解',
   learn: '了解',
   ask: '询问',
-  fastSelection: '⚡ 极速翻译（免费公用）',
-  aiSelection: '🤖 AI 深度翻译',
+  fastSelection: '极速翻译（免费公用）',
+  aiSelection: 'AI 深度翻译',
   copy: '复制',
   paste: '粘贴',
   translatePage: '整页双语翻译',
-  fastPage: '⚡ 极速双语翻译（免费公用）',
-  aiPage: '🤖 AI 深度双语翻译',
+  fastPage: '极速双语翻译（免费公用）',
+  aiPage: 'AI 深度双语翻译',
   toggleBilingual: '隐藏 / 显示双语对照',
   clearPage: '清除网页译文',
   reload: '刷新',
@@ -31,12 +31,15 @@ const L: GuestMenuLabels = {
 
 type Pick = (action: string) => void
 
-function paint(sel: { hasSelection?: boolean; canCopy?: boolean; canPaste?: boolean } = {}): HTMLElement {
+function paint(
+  sel: { hasSelection?: boolean; canCopy?: boolean; canPaste?: boolean } = {},
+  dark = false,
+): HTMLElement {
   const nodes = buildGuestMenuNodes(
     { hasSelection: sel.hasSelection ?? false, canCopy: sel.canCopy ?? true, canPaste: sel.canPaste ?? true },
     L,
   )
-  const script = buildGuestMenuScript({ nodes, x: 40, y: 60, dark: false })
+  const script = buildGuestMenuScript({ nodes, x: 40, y: 60, dark })
   new Function(script)()
   const el = document.getElementById('unyra-page-menu')
   if (!el) throw new Error('菜单没画出来')
@@ -127,6 +130,28 @@ describe('网页右键菜单', () => {
     const menu = paint()
     expect(menu.style.left).toBe('120px')
     expect(menu.style.top).toBe('40px')
+  })
+
+  it('明暗配色跟传入的应用主题走，不再由页面自己猜', () => {
+    const light = paint()
+    light.remove()
+    const dark = paint({}, true)
+    expect(light.style.background).not.toBe(dark.style.background)
+  })
+
+  it('菜单项用内联 SVG 图标，不再带 ⚡ / 🤖 emoji', () => {
+    const menu = paint()
+    expect(rowByText(menu, '复制').querySelector('svg')).not.toBeNull()
+    expect(menu.textContent).not.toMatch(/⚡|🤖/u)
+
+    rowByText(menu, '整页双语翻译').onmouseenter?.(new MouseEvent('mouseenter'))
+    const sub = Array.from(menu.children).find(
+      (c): c is HTMLElement => c instanceof HTMLElement && c.style.minWidth === '220px',
+    )
+    if (!sub) throw new Error('子菜单没打开')
+    const fast = rowByText(sub, '极速双语翻译（免费公用）')
+    expect(fast.querySelector('svg')).not.toBeNull()
+    expect(fast.textContent).toBe('极速双语翻译（免费公用）')
   })
 
   it('指针坐标过期（键盘唤起之类）就退回主进程给的坐标', () => {

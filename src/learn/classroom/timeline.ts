@@ -15,6 +15,8 @@ export function buildTimelineBeats(course: LessonCourse): TimelineBeat[] {
     const currentVisuals: string[] = []
 
     actions.forEach((action, actIdx) => {
+      // 旧 checkpoint 已废弃：不参与节拍，也不阻塞播放
+      if (action.type === 'checkpoint') return
       const isBlocking = action.blocking ?? (action.type === 'speak')
 
       if (action.type === 'visual') {
@@ -63,9 +65,6 @@ export function buildTimelineBeats(course: LessonCourse): TimelineBeat[] {
         if (action.type === 'speak') {
           label = action.text.slice(0, 18) + (action.text.length > 18 ? '...' : '')
           snippet = action.subtitle || action.text
-        } else if (action.type === 'checkpoint') {
-          label = action.title ? `[思考] ${action.title}` : '交互停顿点'
-          snippet = action.title || '交互思考检查点'
         } else if (action.type === 'wait') {
           label = `停顿 (${action.duration}ms)`
           snippet = `画面气口留白停顿 ${action.duration}ms`

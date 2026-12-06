@@ -5,6 +5,18 @@ import { applyAnnotationStyle } from '../annotationStyle'
 import { BLOCK_TAGS, HOLE_SELECTOR, SPACER_SELECTOR } from './selectors'
 
 /**
+ * 三种标注沿用网页页签的同一套视觉口径：
+ * 标记（note + 空 body）= 黄，注解（note + 有 body）= 蓝，了解（understand）= 绿。
+ * 样式本身在 annotation.css；这里只负责给对类名。
+ */
+function annotationClass(a: Annotation): string {
+  if (a.kind === 'note') {
+    return (a.body ?? '').trim() ? 'moji-anno moji-anno-note' : 'moji-anno moji-anno-mark'
+  }
+  return 'moji-anno moji-anno-understand'
+}
+
+/**
  * 把一次选区取成「注解词条」：只收渲染后真的是文字的部分，其余用一个空格占位。
  *
  * 不能直接拿 selection.toString()：跨元素选择时它会把公式的排版字符、以及块与块之间的
@@ -230,7 +242,7 @@ export function wrapPiece(doc: Document, p: Piece, anno: Annotation): HTMLElemen
   const mid = node.splitText(p.start)
   const kind: AnnotationKind = anno.kind === 'note' ? 'note' : 'understand'
   const span = doc.createElement('span')
-  span.className = kind === 'note' ? 'moji-anno moji-anno-note' : 'moji-anno'
+  span.className = annotationClass(anno)
   span.dataset.anno = anno.body
   span.dataset.annoTerm = anno.term
   span.dataset.annoKind = kind
@@ -367,6 +379,6 @@ export function retagAnnotation(root: HTMLElement, a: Annotation): void {
   for (const el of spansOfTerm(root, a.term)) {
     el.dataset.anno = a.body
     el.dataset.annoKind = kind
-    el.className = kind === 'note' ? 'moji-anno moji-anno-note' : 'moji-anno'
+    el.className = annotationClass(a)
   }
 }

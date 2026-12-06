@@ -22,6 +22,7 @@ import { SelectionMenuPopup, type MenuAction } from './note/selectionMenu'
 import { t } from '../../i18n'
 import { revealAnnotation } from '../../lib/annotation/locate'
 import { setAnnotHost, type AnnotHost } from './annotStatsHost'
+import { finishAnnotationJump, subscribeAnnotationJump } from './annotationJump'
 
 /**
  * 正在看的那份文档：类型 + 正文（笔记带上它的名字）。
@@ -333,6 +334,26 @@ export default memo(function NodeNote({
 
   // 引文高亮：点对话气泡里的选段 → 回到正文里把对应文字闪一下（见 note/useQuoteHighlight）
   useQuoteHighlight({ bodyRef, content, html })
+
+  /*
+   * 拓扑卡注解统计点进来：等这份教学文档挂载（或正文更新）后，把待定位的注解
+   * 闪一下。正文还没到时不消费请求，等 content 变化重试；笔记页签不抢同一节点的
+   * teaching 请求。
+   */
+  useEffect(() => {
+    if (doc.kind !== 'teaching') return
+    return subscribeAnnotationJump((jump) => {
+      if (jump.target !== 'teaching' || jump.nodeId !== node.id) return
+      const body = bodyRef.current
+      if (!body || !content.trim()) return
+      if (revealAnnotation(body, jump.annotation.term, jump.annotation.occurrence ?? 0)) {
+        finishAnnotationJump(jump)
+      } else {
+        onWarn?.(t('正文里找不到这一处了'))
+        finishAnnotationJump(jump)
+      }
+    })
+  }, [content, doc.kind, node.id, onWarn])
 
   /*
    * 记忆模式（教学文档专属，按钮在 DocFloat 上）：正文里的块元素按持久化的随机种子

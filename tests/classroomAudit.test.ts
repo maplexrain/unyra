@@ -12,7 +12,13 @@ describe('classroom course audit（写入校验 + 静态体检）', () => {
     const r = auditCourse(okCourse())
     expect(r.errors).toEqual([])
     expect(r.warnings).toEqual([])
-    expect(r.stats).toEqual({ scenes: 1, actions: 6, speaks: 3, visuals: 2 })
+    expect(r.stats).toEqual({ scenes: 2, actions: 12, speaks: 5, visuals: 4 })
+    // 示例必须自己先做到「开场介绍、先画后声、结尾收束」
+    expect((CLASSROOM_COURSE_EXAMPLE.scenes[0].actions[0] as { type: string }).type).toBe('visual')
+    expect(JSON.stringify(CLASSROOM_COURSE_EXAMPLE)).not.toContain('checkpoint')
+    const lastScene = CLASSROOM_COURSE_EXAMPLE.scenes.at(-1)!
+    expect(lastScene.actions.at(-1)).toMatchObject({ type: 'speak' })
+    expect((lastScene.actions.at(-1) as { text: string }).text).toContain('下次见')
   })
 
   it('自造 beats 字段（缺 actions）被点名纠错', () => {
@@ -71,8 +77,9 @@ describe('classroom course audit（写入校验 + 静态体检）', () => {
   it('字幕纪律：句号与超长句给 warning（不拒存），subtitle 不一致也被点名', () => {
     const c = okCourse()
     const actions = (c.scenes as Array<{ actions: Array<Record<string, unknown>> }>)[0].actions
-    actions[0].text = '这是一个非常非常非常长并且还带了句号的讲解句子啊。'
-    actions[2].subtitle = '跟 text 不一样'
+    const speaks = actions.filter((a) => a.type === 'speak')
+    speaks[0].text = '这是一个非常非常非常长并且还带了句号的讲解句子啊。'
+    speaks[1].subtitle = '跟 text 不一样'
     const r = auditCourse(c)
     expect(r.errors).toEqual([])
     expect(r.warnings.some((w) => w.includes('句号'))).toBe(true)
@@ -89,7 +96,7 @@ describe('classroom course audit（写入校验 + 静态体检）', () => {
 
     const c2 = okCourse()
     const s2 = (c2.scenes as Array<{ html: string; actions: Array<Record<string, unknown>> }>)[0]
-    s2.html = s2.html.replace('<h2 id="question" data-hidden>', '<h2 id="question">')
+    s2.html = s2.html.replace('<div id="question" data-hidden>', '<div id="question">')
     const r2 = auditCourse(c2)
     expect(r2.errors).toEqual([])
     expect(r2.warnings.some((w) => w.includes('appear') && w.includes('question'))).toBe(true)

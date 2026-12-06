@@ -28,7 +28,7 @@ export function buildExaminerSystem(): string {
   return buildVoice('examiner')
 }
 
-/** 课堂与实验室设计角色（designer）：互动课堂课件 / 超级实验室（课堂设计师） */
+/** 课堂与实验室设计角色（designer）：视频化课堂 / 超级实验室（课堂设计师） */
 export function buildDesignerSystem(): string {
   return buildVoice('designer')
 }

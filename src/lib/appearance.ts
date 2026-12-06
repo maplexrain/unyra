@@ -373,7 +373,7 @@ function prefersDark(): boolean {
   return typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches
 }
 
-/** 上一次画上去的主题：只用来判断「强调色变了没有」，不必为它多存一份设置 */
+/** 上一次画上去的主题：只用来判断「强调色 / 纸色变了没有」，不必为它多存一份设置 */
 let painted: ThemeMode | null = null
 
 function paint(): void {
@@ -425,15 +425,15 @@ function paint(): void {
   }
 
   /*
-   * 窗口 / 任务栏 / 托盘图标跟着强调色一起换（渲染层换色，见 lib/appIcon）：尽力而为。
+   * 窗口 / 任务栏 / 托盘图标跟着主题的强调色 + 纸色一起换（渲染层换色，见 lib/appIcon）：尽力而为。
    *
-   * **只在强调色真的变了时同步**：setAppearance 是「改外观」的总入口，
+   * **只在解析后的主题真的变了时同步**：setAppearance 是「改外观」的总入口，
    * 而右侧栏收起 / 展开、两栏宽度都走它——每一次都重设一遍图标，
    * 等于为一件没变的事发一次 IPC（一张 64×64 的 PNG 数据），白搭一次卡顿。
    */
   if (painted === theme) return
   painted = theme
-  void syncAppIcon(THEME_SWATCH[theme].accent)
+  void syncAppIcon(THEME_SWATCH[theme].accent, THEME_SWATCH[theme].paper)
 }
 
 function ensureMedia(): void {
