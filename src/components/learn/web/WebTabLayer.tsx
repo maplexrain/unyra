@@ -60,6 +60,8 @@ interface Props {
    */
   onAutoCache?: (node: BoundWebNode, patch: WebNodeAutoPatch) => void
   pendingJumpsRef?: { current: Map<string, string> }
+  /** 未绑定网页页签的「先建节点」入口：标记闸门在同一动作里建卡并返回节点 */
+  onEnsureNode?: (tab: WebTab) => Promise<{ nodeId: string } | null>
   /**
    * 点亮某一枚网页页签：网页内容里的「按住右键横向拖」用它换页签（判定见 ./guestSwipe）。
    * 不给就只是不响应这个手势——鼠标事件本身照样会冒泡到宿主。
@@ -81,6 +83,7 @@ export default function WebTabLayer({
   onAutoCache,
   pendingJumpsRef,
   onActivateTab,
+  onEnsureNode,
 }: Props) {
   // 冷页签虚拟化：至多保活 4 个最近激活的**用户**网页；agent 浏览器页签例外——
   // 它们由 browser.* 在后台读写，切走 / 副栏收起时也必须保持挂载，否则 guest 拿不到
@@ -301,6 +304,7 @@ export default function WebTabLayer({
               onCommitUrl={onCommitUrl}
               boundNode={boundOf(tab)}
               onAutoCache={onAutoCache}
+              onEnsureNode={onEnsureNode ? () => onEnsureNode(tab) : undefined}
               pendingJumpsRef={pendingJumpsRef}
               onDomMutation={handleDomMutation}
               onPageReady={(id, url) => autoReadyRef.current(id, url)}

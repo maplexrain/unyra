@@ -14,6 +14,7 @@ import type { Annotation } from '../../learn/types'
 export interface AnnotHost {
   annotations: Annotation[]
   onLocate: (a: Annotation) => void
+  onEdit: (a: Annotation) => void
   onDelete: (a: Annotation) => void
 }
 

@@ -107,7 +107,7 @@ import {
 import { REASONING_LABEL, type ReasoningEffort } from '../../ai/types'
 import { useAgent } from '../../learn/useAgent'
 import { focusWebAddress } from './web/addressFocus'
-import { getNode, getNodeOfKind, getNodesByGoal, getNoteNodesOfDoc, getParent, getSuperdocsOfDoc } from '../../learn/v4/selectors'
+import { getNode, getNodeOfKind, getNodesByGoal, getNoteNodesOfDoc, getParent, getSuperdocsOfDoc, hasNewNodes } from '../../learn/v4/selectors'
 import { updateNodeInStore } from '../../learn/v4/storeOps'
 import { findMethod, runMethodEntry } from '../../learn/methods'
 import { learnSandboxOps } from '../../learn/useAgent'
@@ -145,7 +145,7 @@ import { useFavorites } from './workspace/useFavorites'
 import { useUnrTransfer } from './workspace/useUnrTransfer'
 import { useWsActions } from './workspace/useWsActions'
 import { useCanvasChannel } from './workspace/useCanvasChannel'
-import { useWebNodeFromTab } from './workspace/useWebNodeFromTab'
+import { useTabNodeActions } from './workspace/useTabNodeActions'
 import { useAgentTabActions } from './workspace/useAgentTabActions'
 import { useDeleteFlows } from './workspace/useDeleteFlows'
 import { DeleteConfirms } from './workspace/DeleteConfirms'
@@ -958,7 +958,7 @@ export default function LearnWorkspace({
     commitRemoveNote,
     commitRemoveSuperDoc,
     revealNoteFile,
-    openLocalFile,
+    openLocalFile, removeRecent,
   } = useLibraryActions({ getLatest, set, flush, onToast, openTab, pushUndo })
 
   /* ---------- .unr 目标分享包（导出 / 导入 / 全屏拖拽遮罩）：见 workspace/useUnrTransfer ---------- */
@@ -1314,9 +1314,9 @@ export default function LearnWorkspace({
   })
 
   const handleOutlineFocusHandled = useCallback(() => setOutlineFocus(null), [])
-
-  /** 页签右键「生成节点」（见 workspace/useWebNodeFromTab；浮层聚焦走 structFocusStore） */
-  const makeWebNode = useWebNodeFromTab({ getLatest, set, onToast, openOverlay: openStructOverlayForGoal })
+  const { makeWebNode, makeFileNode, ensureWebNode, patchFileNode, askPdfSelection } = useTabNodeActions({
+    getLatest, set, onToast, openOverlay: openStructOverlayForGoal, openTab, closeTab, agent,
+  })
 
   /** 删除目标/节点：含全部下级知识点、对话与试卷，先确认再删；Ctrl+Z 可撤回 */
 
@@ -1492,11 +1492,11 @@ export default function LearnWorkspace({
       outlineFocus, handleOutlineFocusHandled, findMode, findTick, setFindMode, docSaving, docSaveError, localSaved, localTicks,
       editDocSource, stageLocalDraft, stageNewFileDraft, saveDocNow, closeTab,
       setTabView, rememberScroll, docScale, editorScale, activateTab, reorderTabList,
-      toggleTabPin, tabDocPayload, openChipInGroup, makeWebNode,
+      toggleTabPin, tabDocPayload, openChipInGroup, makeWebNode, makeFileNode, ensureWebNode, patchFileNode, askPdfSelection,
       openNewFileInPlace, pickLocalInPlace, openWebInPlace, openNewGoalInPlace,
       openWebTab, openBlankTab, commitWebUrl, pendingJumpsRef, isTabFavorite,
       toggleTabFavorite, isUrlFavorite, toggleUrlFavorite, favoriteTitleOf, openFavorite,
-      blankRecents, openRecent, scheduleActions, scheduleRinging, memoryCreate,
+      blankRecents, openRecent, removeRecent, scheduleActions, scheduleRinging, memoryCreate,
       memoryUpdate, memoryDelete, memoryClearWork, agentSettings, hasKey, agentUnread,
       workflowRows, runWorkflowRow, removeWorkflowRow, requestGenerateDoc,
       getNoteActions, agent, agentSlotDeps, updateStructure, explorerDocs, explorerExams,
@@ -1538,7 +1538,7 @@ export default function LearnWorkspace({
             scheduleRinging={!!scheduleRinging}
             onToggleExplorer={() => window.dispatchEvent(new Event(TOGGLE_EXPLORER_EVENT))}
             explorerOpen={explorerOpen}
-            hasActiveGoal={Boolean(activeGoalId)}
+            hasActiveGoal={Boolean(activeGoalId)} hasNewNodes={hasNewNodes(store, activeGoalId)}
             onToggleTopology={toggleStructOverlay}
             topologyOpen={Boolean(structOverlayGoal && !structOverlayClosing)}
             onTabsSlot={setTopTabsSlot}

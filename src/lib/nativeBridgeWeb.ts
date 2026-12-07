@@ -44,6 +44,11 @@ import type {
   CapsSttResult,
   CapsTtsRequest,
   CapsTtsResult,
+  CapsPaddleDownloadResult,
+  CapsPaddleModelStatus,
+  CapsPaddlePickResult,
+  CapsPaddleProgress,
+  CapsPaddleServiceResult,
   DesignPreviewStatus,
   PluginCreateResult,
   PluginEnvironmentResult,
@@ -53,6 +58,7 @@ import type {
   PluginWebViewCookiesResult,
   PluginWriteTypesResult,
 } from '../../shared/ipc'
+import { PADDLE_OCR_TOTAL_BYTES } from '../../shared/paddleOcr'
 
 import { t } from '../i18n'
 
@@ -271,6 +277,26 @@ export function createWebNativeBridge(): NativeBridge {
       filesCreate: (req: CapsFilesCreateRequest) => apiFetch<CapsFilesCreateResult>('/api/caps/files/create', { method: 'POST', body: JSON.stringify(req) }),
       filesRetrieve: (req: CapsFilesRetrieveRequest) => apiFetch<CapsFilesRetrieveResult>('/api/caps/files/retrieve', { method: 'POST', body: JSON.stringify(req) }),
       filesDelete: (req: CapsFilesDeleteRequest) => apiFetch<CapsFilesDeleteResult>('/api/caps/files/delete', { method: 'POST', body: JSON.stringify(req) }),
+      paddle: {
+        pickDir: (): Promise<CapsPaddlePickResult> => Promise.resolve({ canceled: true, dir: null }),
+        status: (dir: string): Promise<CapsPaddleModelStatus> =>
+          Promise.resolve({
+            dir,
+            installed: false,
+            bytes: 0,
+            totalBytes: PADDLE_OCR_TOTAL_BYTES,
+            files: [],
+            runtime: { installed: false },
+            service: { state: 'stopped', baseUrl: '', model: '' },
+          }),
+        download: (): Promise<CapsPaddleDownloadResult> =>
+          Promise.resolve({ ok: false, error: '模型下载只在桌面端可用' }),
+        start: (): Promise<CapsPaddleServiceResult> =>
+          Promise.resolve({ ok: false, error: '本地服务只在桌面端可用' }),
+        stop: (): Promise<CapsPaddleServiceResult> => Promise.resolve({ ok: true }),
+        cancel: (): Promise<boolean> => Promise.resolve(false),
+        onProgress: (_cb: (p: CapsPaddleProgress) => void): (() => void) => () => {},
+      },
     },
 
     update: {

@@ -156,7 +156,7 @@ function pickSelection(sender: WebContents, action: string): void {
       true,
     )
     .then((raw) => {
-      const sel = raw as { text?: string; term?: string; occurrence?: number; start?: number; end?: number } | null
+      const sel = raw as { text?: string; term?: string; occurrence?: number; start?: number; end?: number; body?: string } | null
       if (!sel || typeof sel.text !== 'string') return
       // 一发一用：读走就清掉，同一次选区不能被重复触发
       void sender.executeJavaScript('window.__unyraPickSel = null', true).catch(() => {})
@@ -168,6 +168,7 @@ function pickSelection(sender: WebContents, action: string): void {
         text: sel.text,
         term: typeof sel.term === 'string' && sel.term ? sel.term : sel.text,
         occurrence: typeof sel.occurrence === 'number' && sel.occurrence > 0 ? sel.occurrence : 0,
+        ...(typeof sel.body === 'string' && sel.body.trim() ? { body: sel.body.trim() } : {}),
         ...(typeof sel.start === 'number' && typeof sel.end === 'number' ? { start: sel.start, end: sel.end } : {}),
       } satisfies WebSelectionPayload)
     })

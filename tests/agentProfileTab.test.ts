@@ -9,9 +9,9 @@
  * 3）全局入口仍然只落到设置页那一枚（不改口径，只是防止有人顺手把它也改成按 agent 开）。
  */
 import { describe, expect, it, vi } from 'vitest'
-import { openAgentProfileTab, openGlobalAgentSettingsTab } from '../src/components/learn/workspace/agentSlotTabs'
+import { openAgentProfileTab, openGlobalAgentSettingsTab, openSettingsTab } from '../src/components/learn/workspace/agentSlotTabs'
 import { tabKey, tabTitle } from '../src/learn/tabs'
-import { getSettingsSection } from '../src/components/settings/section'
+import { getSettingsSection, setSettingsSection } from '../src/components/settings/section'
 
 describe('两处智能体设置别接串', () => {
   it('头像 / 单智能体入口：按 agent 开 agentProfile 页签，key 是 ap:<id>', () => {
@@ -34,6 +34,14 @@ describe('两处智能体设置别接串', () => {
     expect(getSettingsSection()).toBe('agent')
     // 全局那份没有 agentId 可言：它管的是跨 agent 的机制
     expect(tabKey({ kind: 'settings' })).toBe('set:settings')
+  })
+
+  it('常规入口：每次都先拨回「常规」，不沿用上次停在的全局智能体分页', () => {
+    setSettingsSection('agent')
+    const openTab = vi.fn()
+    openSettingsTab(openTab)
+    expect(openTab).toHaveBeenCalledWith({ kind: 'settings' })
+    expect(getSettingsSection()).toBe('general')
   })
 
   it('页签标题带着这位的显示名，不叫「超级导师设置」', () => {

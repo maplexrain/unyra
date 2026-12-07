@@ -1,0 +1,313 @@
+/**
+ * PDF 左侧 40px 工具栏（2026-12-07）：与网页页签的 AnnotRail 同一口径，不占正文一列。
+ *
+ * 第一枚是注解统计，与文档 / 网页页签的入口顺序一致；
+ * 第二枚是 OCR 进度：按钮上画一圈已处理比例，鼠标停上去在右侧 tip 里展开分页状态、
+ * 计数与跳页入口——原来那一整列 228px 侧栏收进这里，阅读区不再为进度让宽度。
+ * 第三枚是「查看本页识别详情」，与右键菜单同一个诊断入口。
+ */
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { AlertTriangle, Check, FileText, Loader2, ScanSearch } from 'lucide-react'
+import { t } from '../../../i18n'
+import type { Annotation } from '../../../learn/types'
+import { AnnotStatsButton } from '../AnnotStatsTip'
+import {
+  getOcrProgress,
+  getOcrProgressVersion,
+  subscribeOcrProgress,
+  summarizeOcrProgress,
+  type OcrPagePhase,
+  type OcrPageState,
+} from '../../../lib/ocr/ocrProgress'
+
+export const PDF_RAIL_W = 40
+const LEAVE_GRACE_MS = 180
+const RING_R = 12.5
+const RING_C = 2 * Math.PI * RING_R
+
+const PHASE_LABEL: Record<OcrPagePhase, string> = {
+  idle: '未处理',
+  vector: '原生文字',
+  queued: '排队中',
+  running: '识别中',
+  done: '已挂贴',
+  textOnly: '仅文本',
+  empty: '无文字',
+  error: '失败',
+  off: '未接入',
+}
+
+const DOT_CLASS: Record<OcrPagePhase, string> = {
+  idle: 'bg-line-strong/50',
+  vector: 'bg-emerald-500',
+  queued: 'bg-amber-500',
+  running: 'bg-seal animate-pulse',
+  done: 'bg-emerald-500',
+  textOnly: 'bg-amber-500',
+  empty: 'bg-ink-faint/40',
+  error: 'bg-rose-500',
+  off: 'bg-ink-faint/40',
+}
+
+function formatMs(ms: number | undefined): string {
+  if (!ms || ms < 0) return ''
+  if (ms < 1000) return `${Math.round(ms)}ms`
+  if (ms < 60_000) return `${(ms / 1000).toFixed(ms < 10_000 ? 1 : 0)}s`
+  return `${Math.floor(ms / 60_000)}m${Math.round((ms % 60_000) / 1000)}s`
+}
+
+function phaseDetail(state: OcrPageState, now: number): string {
+  if (state.phase === 'queued' && state.queuedAt) return formatMs(now - state.queuedAt)
+  if (state.phase === 'running' && state.startedAt) return formatMs(now - state.startedAt)
+  if (state.phase === 'done' || state.phase === 'vector') return formatMs(state.ms)
+  if (state.phase === 'textOnly') return t('无坐标')
+  if (state.phase === 'error') return t('失败')
+  return ''
+}
+
+function Stat({ label, value, tone }: { label: string; value: number; tone: string }) {
+  return (
+    <div className="flex items-center justify-between border border-line/60 bg-card/60 px-2 py-1">
+      <span className="text-[10.5px] text-ink-faint">{label}</span>
+      <span className={`text-[11px] font-mono tabular-nums ${tone}`}>{value}</span>
+    </div>
+  )
+}
+
+interface Props {
+  docPath: string
+  numPages: number
+  currentPage: number
+  onSelectPage: (pageNum: number) => void
+  onInspectOcr: (pageNum: number) => void
+  /** 这份 PDF 的划词标注：左栏的注解统计按钮与网页页签同一套（按页码定位） */
+  annotations: Annotation[]
+  onLocateAnnotation: (a: Annotation) => void
+  onEditAnnotation?: (a: Annotation) => void
+  onDeleteAnnotation?: (a: Annotation) => void
+}
+
+export function PdfOcrRail({
+  docPath,
+  numPages,
+  currentPage,
+  onSelectPage,
+  onInspectOcr,
+  annotations,
+  onLocateAnnotation,
+  onEditAnnotation,
+  onDeleteAnnotation,
+}: Props) {
+  useSyncExternalStore(
+    subscribeOcrProgress,
+    () => getOcrProgressVersion(docPath),
+    () => 0,
+  )
+  const doc = getOcrProgress(docPath)
+  const summary = summarizeOcrProgress(doc)
+  const hasLive = summary.active > 0
+  const [now, setNow] = useState(() => Date.now())
+  const [open, setOpen] = useState(false)
+  const leaveTimer = useRef<number | undefined>(undefined)
+  const listRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (!hasLive) return
+    setNow(Date.now())
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [hasLive])
+
+  useEffect(
+    () => () => {
+      if (leaveTimer.current !== undefined) window.clearTimeout(leaveTimer.current)
+    },
+    [],
+  )
+
+  useEffect(() => {
+    if (!open) return
+    const el = listRef.current?.querySelector(`[data-ocr-page="${currentPage}"]`) as HTMLElement | null
+    el?.scrollIntoView({ block: 'nearest' })
+  }, [currentPage, open])
+
+  const openNow = () => {
+    if (leaveTimer.current !== undefined) {
+      window.clearTimeout(leaveTimer.current)
+      leaveTimer.current = undefined
+    }
+    setOpen(true)
+  }
+
+  const closeSoon = () => {
+    if (leaveTimer.current !== undefined) return
+    leaveTimer.current = window.setTimeout(() => {
+      leaveTimer.current = undefined
+      setOpen(false)
+    }, LEAVE_GRACE_MS)
+  }
+
+  const pct = summary.total > 0 ? Math.round((summary.settled / summary.total) * 100) : 0
+  const pages = Array.from({ length: numPages }, (_, i) => i + 1)
+  const title = t('OCR 进度：{0}/{1} 页已处理', summary.settled, summary.total)
+
+  return (
+    <div
+      data-pdf-ocr-rail=""
+      className="no-print absolute left-0 top-0 bottom-0 z-30 flex w-10 flex-col items-center gap-1 border-r border-line/70 bg-card/95 py-2 backdrop-blur-sm select-none"
+      style={{ width: PDF_RAIL_W }}
+    >
+      {/* 注解统计：工具栏第一枚，与文档 / 网页页签的入口顺序一致；点条目按 pageNum 跳页 */}
+      <AnnotStatsButton
+        variant="rail"
+        annotations={annotations}
+        onLocate={onLocateAnnotation}
+        onEdit={onEditAnnotation}
+        onDelete={onDeleteAnnotation}
+      />
+
+      <div className="relative" onMouseEnter={openNow} onMouseLeave={closeSoon}>
+        <button
+          type="button"
+          title={title}
+          aria-label={title}
+          aria-expanded={open}
+          onClick={openNow}
+          className="relative flex h-7 w-7 items-center justify-center text-ink-soft transition hover:bg-line/60 hover:text-ink"
+        >
+          <svg aria-hidden className="pointer-events-none absolute inset-0 h-7 w-7 -rotate-90" viewBox="0 0 28 28" fill="none">
+            <circle cx="14" cy="14" r={RING_R} stroke="currentColor" strokeWidth="1.4" className="text-line-strong/60" />
+            <circle
+              cx="14"
+              cy="14"
+              r={RING_R}
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeDasharray={RING_C}
+              strokeDashoffset={RING_C * (1 - pct / 100)}
+              className={summary.error > 0 ? 'text-seal-deep' : 'text-seal'}
+              style={{ transition: 'stroke-dashoffset 300ms ease' }}
+            />
+          </svg>
+          {hasLive ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
+          {hasLive && <span className="absolute -right-0.5 -top-0.5 h-1.5 w-1.5 animate-ping rounded-full bg-seal" />}
+        </button>
+
+        {open && (
+          <div
+            role="tooltip"
+            data-pdf-ocr-tip=""
+            className="absolute left-full top-0 z-40 ml-2 flex max-h-[min(560px,calc(100vh-120px))] w-[286px] flex-col rounded-none border border-line-strong/80 bg-card/95 shadow-xl backdrop-blur animate-in fade-in zoom-in-95 duration-150"
+          >
+            <div className="flex shrink-0 items-center gap-2 border-b border-line/60 px-3 py-2">
+              <span className="text-[12px] font-semibold tracking-wide text-ink-strong">{t('OCR 进度')}</span>
+              <span className="text-[10.5px] font-mono text-ink-faint">
+                {summary.settled}/{summary.total}
+              </span>
+              <span className="ml-auto text-[10.5px] text-ink-faint">
+                {summary.active > 0 ? t('{0} 页进行中', String(summary.active)) : t('队列空闲')}
+              </span>
+            </div>
+
+            <div className="shrink-0 border-b border-line/70 px-3 py-2.5">
+              <div className="mb-1 flex items-center justify-between text-[10.5px] text-ink-faint">
+                <span>{t('已处理 {0}%', String(pct))}</span>
+                <span>
+                  {t('第 {0} 页', String(currentPage))}
+                </span>
+              </div>
+              <div className="h-1.5 w-full overflow-hidden bg-line/60">
+                <div className="h-full bg-seal transition-[width] duration-300" style={{ width: `${pct}%` }} />
+              </div>
+              <div className="mt-2 grid grid-cols-2 gap-1">
+                <Stat label={t('可复制')} value={summary.ready} tone="text-emerald-600" />
+                <Stat label={t('识别中')} value={summary.active} tone="text-seal" />
+                <Stat label={t('仅文本')} value={summary.textOnly} tone="text-amber-600" />
+                <Stat label={t('失败')} value={summary.error} tone="text-rose-500" />
+              </div>
+            </div>
+
+            <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto">
+              {pages.map((pageNum) => {
+                const state = doc?.pages.get(pageNum) ?? { phase: 'idle' as const }
+                const active = state.phase === 'queued' || state.phase === 'running'
+                const detail = phaseDetail(state, now)
+                return (
+                  <button
+                    key={pageNum}
+                    type="button"
+                    data-ocr-page={pageNum}
+                    onClick={() => {
+                      onSelectPage(pageNum)
+                      setOpen(false)
+                    }}
+                    title={
+                      state.note
+                        ? `${t('第 {0} 页', String(pageNum))} · ${t(PHASE_LABEL[state.phase])} · ${state.note}`
+                        : `${t('第 {0} 页', String(pageNum))} · ${t(PHASE_LABEL[state.phase])}`
+                    }
+                    className={`flex w-full items-center gap-2 border-l-2 px-3 py-1.5 text-left transition ${
+                      pageNum === currentPage ? 'border-seal bg-seal/10' : 'border-transparent hover:bg-card/60'
+                    }`}
+                  >
+                    <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${DOT_CLASS[state.phase]}`} />
+                    <span className="w-9 shrink-0 font-mono text-[10.5px] tabular-nums text-ink-faint">P{pageNum}</span>
+                    <span
+                      className={`min-w-0 flex-1 truncate text-[11px] ${
+                        active
+                          ? 'font-medium text-ink-strong'
+                          : state.phase === 'done' || state.phase === 'vector'
+                            ? 'text-ink-soft'
+                            : 'text-ink-faint'
+                      }`}
+                    >
+                      {t(PHASE_LABEL[state.phase])}
+                    </span>
+                    {active ? (
+                      <Loader2 size={11} className="shrink-0 animate-spin text-seal" />
+                    ) : state.phase === 'done' || state.phase === 'vector' ? (
+                      <Check size={11} className="shrink-0 text-emerald-600" />
+                    ) : state.phase === 'textOnly' || state.phase === 'error' ? (
+                      <AlertTriangle size={11} className="shrink-0 text-amber-500" />
+                    ) : null}
+                    <span className="w-10 shrink-0 text-right font-mono text-[9.5px] tabular-nums text-ink-faint">
+                      {detail}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+
+            <div className="shrink-0 border-t border-line/60 p-1">
+              <button
+                type="button"
+                onClick={() => {
+                  onInspectOcr(currentPage)
+                  setOpen(false)
+                }}
+                className="flex h-7 w-full items-center gap-2 px-2 text-left text-[11.5px] text-ink-soft transition hover:bg-seal/[0.06] hover:text-ink"
+              >
+                <ScanSearch size={13} className="shrink-0" />
+                {t('查看本页识别详情')}
+              </button>
+            </div>
+
+            <div className="shrink-0 border-t border-line/70 px-3 py-2 text-[9.5px] leading-relaxed text-ink-faint">
+              {t('绿=文字层可用；黄=排队/仅文本无坐标；红=识别失败。点页码跳页。')}
+            </div>
+          </div>
+        )}
+      </div>
+
+      <button
+        type="button"
+        title={t('查看本页 OCR 识别详情')}
+        onClick={() => onInspectOcr(currentPage)}
+        className="flex h-7 w-7 items-center justify-center text-ink-soft transition hover:bg-line/60 hover:text-ink"
+      >
+        <ScanSearch size={14} />
+      </button>
+    </div>
+  )
+}

@@ -42,11 +42,17 @@ import {
   CAPS_STT_LANGUAGES,
   DEEPSEEK_TTS_VOICES,
   DEFAULT_CAPABILITIES,
+  type PaddleOcrConfig,
 } from '../../ai/capabilitySettings'
+import {
+  PADDLE_OCR_DEFAULT_BASE_URL,
+  PADDLE_OCR_SERVED_MODEL,
+} from '../../../shared/paddleOcr'
 import { setVoiceSetting, useVoiceSettings } from '../../lib/voice/settings'
 import { loadCapabilities, subscribeCapabilities } from '../../lib/capabilities'
 import { isWeb, native } from '../../lib/native'
 import type { CapsFileEntry } from '../../../shared/ipc'
+import { PaddleOcrPanel } from './PaddleOcrPanel'
 
 const subscribeCaps = (cb: () => void) => subscribeCapabilities(cb)
 
@@ -62,7 +68,7 @@ function SegmentedSwitch<T extends string>({
   onChange: (v: T) => void
 }) {
   return (
-    <div className="inline-flex items-center rounded-lg border border-line/70 bg-card/60 p-0.5 text-[11px] shadow-2xs">
+    <div className="inline-flex flex-wrap items-center gap-0.5 rounded-lg border border-line/70 bg-card/60 p-0.5 text-[11px] shadow-2xs">
       {options.map((opt) => {
         const active = opt.value === value
         return (
@@ -167,6 +173,20 @@ export function CapabilitiesPage({ onToast }: CapsPageProps) {
     key: 'tts' | 'stt' | 'ocr',
     patch: Partial<LocalServiceConfig>,
   ) => update((c) => ({ ...c, [key]: { ...c[key], local: { ...(c[key].local ?? { baseUrl: '' }), ...patch } } }))
+
+  const patchPaddle = (patch: Partial<PaddleOcrConfig>) =>
+    update((c) => ({
+      ...c,
+      ocr: {
+        ...c.ocr,
+        paddle: {
+          baseUrl: PADDLE_OCR_DEFAULT_BASE_URL,
+          model: PADDLE_OCR_SERVED_MODEL,
+          ...c.ocr.paddle,
+          ...patch,
+        },
+      },
+    }))
 
   const dsKeyMissing = !dsRef
   const isWin = !isWeb() && /Windows/i.test(navigator.userAgent)
@@ -384,9 +404,11 @@ export function CapabilitiesPage({ onToast }: CapsPageProps) {
                     ? t('系统自带')
                     : caps.ocr.mode === 'deepseek'
                       ? t('DeepSeek 官方')
-                      : caps.ocr.mode === 'local'
-                        ? t('本地服务')
-                        : t('已关闭')}
+                      : caps.ocr.mode === 'paddle'
+                        ? t('PaddleOCR-VL-1.8')
+                        : caps.ocr.mode === 'local'
+                          ? t('本地服务')
+                          : t('已关闭')}
                 </span>
               </div>
             </div>
@@ -409,6 +431,11 @@ export function CapabilitiesPage({ onToast }: CapsPageProps) {
                 label: t('DeepSeek 官方'),
                 hint: dsKeyMissing ? t('需先配置 DeepSeek') : t('约 1.5 元/千页'),
               },
+              {
+                value: 'paddle',
+                label: t('PaddleOCR-VL-1.8'),
+                hint: t('本地模型 + 运行环境，一键安装约 1.8 GB；识别文字带坐标，可挂回 PDF 原文'),
+              },
               { value: 'local', label: t('本地适配器'), hint: t('自架 OpenAI 视觉模型') },
               { value: 'off', label: t('关闭'), hint: t('关闭 OCR 识别') },
             ]}
@@ -427,6 +454,10 @@ export function CapabilitiesPage({ onToast }: CapsPageProps) {
               />
             </div>
           </div>
+        )}
+
+        {caps.ocr.mode === 'paddle' && (
+          <PaddleOcrPanel value={caps.ocr.paddle} onChange={patchPaddle} onToast={onToast} />
         )}
 
         {caps.ocr.mode === 'local' && (

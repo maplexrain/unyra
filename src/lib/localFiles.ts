@@ -59,6 +59,27 @@ export async function readLocalMediaFile(path: string): Promise<LocalMediaRead> 
 }
 
 /**
+ * 读外部文件的原始字节（把文件复制进目标 files 目录时用）。
+ * 主进程 local:readMedia 限 200MB；base64 解回 Uint8Array 后交给 storage 的二进制写入口。
+ */
+export async function readLocalFileBytes(
+  path: string,
+): Promise<{ ok: true; bytes: Uint8Array; mime?: string } | { ok: false; error?: string }> {
+  const media = await readLocalMediaFile(path)
+  if (!media.ok || !media.dataUrl) return { ok: false, error: media.error }
+  const comma = media.dataUrl.indexOf(',')
+  if (comma === -1) return { ok: false, error: t('这个文件读不出内容') }
+  try {
+    const bin = atob(media.dataUrl.slice(comma + 1))
+    const bytes = new Uint8Array(bin.length)
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+    return { ok: true, bytes, mime: media.mime }
+  } catch {
+    return { ok: false, error: t('这个文件读不出内容') }
+  }
+}
+
+/**
  * 读外部本地文档旁边的一张图（绝对路径）：图片回 data URL，读不到 / 不是图片回 null。
  *
  * 走 local:readAttach 这条通道：它本来就收任意绝对路径（附件选择的回读），图片扩展名

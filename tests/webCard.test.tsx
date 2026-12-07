@@ -8,7 +8,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { setLocale } from '../src/i18n'
 import { webKindSpec } from '../src/learn/v4/kinds/web'
-import { WEB_CARD_H, WEB_SHOT_H } from '../src/learn/v4/canvasMetrics'
+import { WEB_CARD_H, webShotHeight } from '../src/learn/v4/canvasMetrics'
 import type { NodeRecord } from '../src/learn/v4/types'
 import { WebCardRow } from '../src/components/learn/structure/WebCardRow'
 import type { CardView } from '../src/components/learn/structure/structureView'
@@ -59,6 +59,13 @@ describe('网页卡的呈现', () => {
     expect(p.title).not.toContain('example.com')
   })
 
+  it('截图带高宽比时，present 与卡高都按比例展开', () => {
+    const withAspect = node({ shot: 'data:image/jpeg;base64,B', shotAspect: 1.5 })
+    const p = webKindSpec.canvas.present(withAspect, {} as never)
+    expect(p.web?.shotAspect).toBe(1.5)
+    expect(webKindSpec.canvas.measureHeight(withAspect, {} as never)).toBe(2 + 44 + webShotHeight(1.5) + 8)
+  })
+
   it('待绑定的卡（url 空串）：present 给出空 url，卡面只出地址输入框', () => {
     const blank = node({ url: '' })
     const p = webKindSpec.canvas.present(blank, {} as never)
@@ -66,28 +73,29 @@ describe('网页卡的呈现', () => {
     expect(p.web?.shot).toBeUndefined()
   })
 
-  it('卡高 = 标题框 + 截图区（截图区就是 WEB_SHOT_H）', () => {
-    expect(WEB_CARD_H).toBeGreaterThan(WEB_SHOT_H)
+  it('卡高 = 标题框 + 截图区（截图区按比例撑开）', () => {
+    expect(WEB_CARD_H).toBe(2 + 44 + webShotHeight() + 8)
     expect(webKindSpec.canvas.measureHeight(node({}), {} as never)).toBe(WEB_CARD_H)
   })
 
-  it('有截图就画一张图（高度锁 WEB_SHOT_H、不可拖拽）', () => {
+  it('有截图就完整显示（按截图比例撑高、不可拖拽）', () => {
     const host = render(
       createElement(WebCardRow, {
-        card: { web: { shot: 'data:image/jpeg;base64,B' } } as unknown as CardView,
+        card: { web: { shot: 'data:image/jpeg;base64,B', shotAspect: 1.25 } } as unknown as CardView,
       }),
     )
     const img = host.querySelector('img')
     expect(img).toBeTruthy()
     expect(img?.getAttribute('draggable')).toBe('false')
-    expect((img as HTMLElement).style.height).toBe(`${WEB_SHOT_H}px`)
+    expect(img?.className).toContain('object-contain')
+    expect((img as HTMLElement).style.height).toBe(`${webShotHeight(1.25)}px`)
   })
 
   it('没截图就给同高占位，说清为什么空着', () => {
     const host = render(createElement(WebCardRow, { card: {} as unknown as CardView }))
     expect(host.querySelector('img')).toBeNull()
     const box = host.querySelector('[style*="height"]') as HTMLElement
-    expect(box.style.height).toBe(`${WEB_SHOT_H}px`)
+    expect(box.style.height).toBe(`${webShotHeight()}px`)
     expect(host.textContent).toContain('打开这一页后会留下截图')
   })
 

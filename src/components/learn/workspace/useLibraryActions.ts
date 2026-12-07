@@ -11,7 +11,8 @@ import { importGoalFromPackage, parseUnrPackage } from '../../../learn/export/un
 import { useCallback, useEffect } from 'react'
 import type { LearnStore, TabRef } from '../../../learn/types'
 import { notesOf } from '../../../learn/types'
-import { createNote, deleteNote, nodeById, renameNoteFile } from '../../../learn/v4/view'
+import { createNote, deleteNote, forgetRecentNode, nodeById, renameNoteFile } from '../../../learn/v4/view'
+import type { RecentOpen } from '../../../learn/recents'
 import { deleteNodeInStore } from '../../../learn/v4/storeOps'
 import { getSuperdocsOfDoc } from '../../../learn/v4/selectors'
 import { captureLocalRemove, captureNoteDelete, captureSuperDelete, type ExplorerUndo } from '../../../learn/undo'
@@ -180,6 +181,21 @@ export function useLibraryActions({ getLatest, set, flush, onToast, openTab, pus
     [getLatest, set, pushUndo],
   )
 
+  /**
+   * 从「最近打开」里删掉一条：节点只清最近时间（节点与正文不动），
+   * 本地文件只移出 localFiles（磁盘文件不动，沿用可撤回的 dropLocalFile）。
+   */
+  const removeRecent = useCallback(
+    (item: RecentOpen) => {
+      if (item.kind === 'local') {
+        dropLocalFile(item.id)
+        return
+      }
+      set(forgetRecentNode(getLatest(), item.id))
+    },
+    [dropLocalFile, getLatest, set],
+  )
+
   /** 弹原生对话框挑文件（拖拽之外的第二个入口，也留给「拖不进来」的场合） */
   const pickLocal = useCallback(
     async () => {
@@ -251,6 +267,7 @@ export function useLibraryActions({ getLatest, set, flush, onToast, openTab, pus
     addLocalFiles,
     openLocalFile,
     dropLocalFile,
+    removeRecent,
     pickLocal,
   }
 }

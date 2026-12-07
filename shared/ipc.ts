@@ -98,7 +98,8 @@ export type {
 } from './ipc/plugins'
 
 /* ---------- 模型能力（TTS / STT / OCR / Files API，见 electron/capabilities） ----------
- * 旧插件时代的 voice / ocr / tts 三组模型下载契约随本地推理栈一起退役；
+ * 旧插件时代的 voice / tts 模型下载契约随本地推理栈退役；
+ * PaddleOCR-VL-1.8 的模型目录/下载契约单列在 capabilities 里。
  * OCR 文字层的挂贴数据形状（OcrLineItem 等）并入 capabilities 一份。
  */
 export type {
@@ -108,7 +109,18 @@ export type {
   OcrPageResult,
   CapsDeepseekEngine,
   CapsLocalEngine,
+  CapsSystemEngine,
+  CapsPaddleEngine,
   CapsEngine,
+  CapsPaddleFileStatus,
+  CapsPaddleModelStatus,
+  CapsPaddleRuntimeStatus,
+  CapsPaddleServiceState,
+  CapsPaddleServiceStatus,
+  CapsPaddlePickResult,
+  CapsPaddleDownloadResult,
+  CapsPaddleServiceResult,
+  CapsPaddleProgress,
   CapsOcrPurpose,
   CapsOcrRequest,
   CapsOcrResult,

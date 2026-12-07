@@ -190,6 +190,8 @@ export interface StructureCanvasProps {
   onOpenClassroom?: (classroomId: string) => void
   /** 生成互动课堂 */
   onGenerateClassroom?: (classroomId: string) => void
+  /** 用户按到一张卡：清掉这张卡的新节点标记 */
+  onMarkNodeSeen?: (nodeUuid: string) => void
   onToast?: (msg: string) => void
   /** 外部指定的聚焦目标（chip 路由）：把镜头挪到 uuid 对得上的那张卡 */
   focusTarget?: { nodeId: string; nonce: number } | null
@@ -231,6 +233,7 @@ export const StructureCanvas = memo(function StructureCanvas({
   onOpenFileNode,
   onOpenClassroom,
   onGenerateClassroom,
+  onMarkNodeSeen,
   onBindFile,
   onBindWebUrl,
   onToast,
@@ -795,6 +798,7 @@ export const StructureCanvas = memo(function StructureCanvas({
           onOpenFileNode={onOpenFileNode}
           onBindFile={onBindFile}
           onBindWebUrl={onBindWebUrl}
+          onMarkNodeSeen={onMarkNodeSeen}
           onToast={onToast}
         />
 

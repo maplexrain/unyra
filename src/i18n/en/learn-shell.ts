@@ -7,6 +7,8 @@
 const dict: Record<string, string> = {
   '资源管理': 'Resources',
   '拓扑图': 'Topology',
+  '新节点': 'New node',
+  '新节点：选中一次后消失': 'New node: disappears after you select it once',
   '纯净阅读要先打开一份文档': 'Focus reading needs an open document first',
   '纯净阅读：F11 或 Esc 退出': 'Focus reading: press F11 or Esc to exit',
   '这个资源已不在清单里，可能已被删除': 'This resource is no longer in the manifest; it may have been deleted',

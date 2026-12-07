@@ -225,7 +225,7 @@ const reportSelection = (p: unknown): void => {
   })
 }
 
-/** 插件标注卡片上的按钮（宿主画的卡片 → 插件回调）：只回传三个字符串 */
+/** 标注卡片上的按钮（内置注解的修改 / 插件动作）：只回传三个字符串 */
 const markAction = (owner: unknown, markId: unknown, actionId: unknown): void => {
   if (typeof owner !== 'string' || !owner) return
   if (typeof markId !== 'string' || !markId) return

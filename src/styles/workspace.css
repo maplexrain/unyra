@@ -334,6 +334,29 @@
   padding-inline: 1rem;
 }
 
+/* 群聊空态打字机的光标：有节奏地闪，不抢正文的颜色。 */
+@keyframes moji-type-caret {
+  0%,
+  45% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+.moji-type-caret {
+  animation: moji-type-caret 0.9s steps(1, end) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .moji-type-caret {
+    animation: none;
+    opacity: 0.7;
+  }
+}
+
 /*
  * 空白页签**未被选中**时的提醒（见 TabBar 的 idleBlank）：
  * 一圈印章红的描边与极淡的底色缓慢呼吸，配着图标一起明暗——「这里还开着一个
@@ -769,6 +792,77 @@
   .moji-schedule-glow {
     animation: none;
     opacity: 0.6;
+  }
+}
+
+/*
+ * 顶栏「拓扑图」按钮的新节点脉冲。
+ *
+ * 比普通呼吸更明显：按钮自己持续亮一层印章色底，内外两圈脉冲波错开半拍，
+ * 在 40px 顶栏里也能一眼看到。全部新节点看过之后类名消失，底色和光一起停。
+ */
+@keyframes moji-topo-new-glow {
+  0%,
+  100% {
+    background-color: color-mix(in srgb, var(--color-seal) 10%, transparent);
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--color-seal) 38%, transparent),
+      0 0 0 0 color-mix(in srgb, var(--color-seal) 0%, transparent);
+  }
+  50% {
+    background-color: color-mix(in srgb, var(--color-seal) 20%, transparent);
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--color-seal) 70%, transparent),
+      0 0 16px 3px color-mix(in srgb, var(--color-seal) 36%, transparent);
+  }
+}
+
+@keyframes moji-topo-new-ring {
+  0% {
+    opacity: 0.95;
+    transform: scale(0.98);
+  }
+  60% {
+    opacity: 0.36;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.42, 1.75);
+  }
+}
+
+.moji-topo-new-pulse {
+  position: relative;
+  color: var(--color-seal-deep);
+  animation: moji-topo-new-glow 1.45s ease-in-out infinite;
+}
+
+.moji-topo-new-pulse::before,
+.moji-topo-new-pulse::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border: 2px solid color-mix(in srgb, var(--color-seal) 78%, transparent);
+  border-radius: 8px;
+  pointer-events: none;
+  animation: moji-topo-new-ring 1.45s ease-out infinite;
+}
+
+.moji-topo-new-pulse::after {
+  animation-delay: 0.72s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .moji-topo-new-pulse {
+    animation: none;
+    background-color: color-mix(in srgb, var(--color-seal) 15%, transparent);
+    box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--color-seal) 58%, transparent);
+  }
+
+  .moji-topo-new-pulse::before,
+  .moji-topo-new-pulse::after {
+    animation: none;
+    opacity: 0;
   }
 }
 

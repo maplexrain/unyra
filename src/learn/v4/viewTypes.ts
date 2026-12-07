@@ -75,6 +75,8 @@ export interface KnowledgeNode {
   goalId: string
   createdAt: number
   updatedAt: number
+  /** 新节点标记（创建后未在拓扑里选中过）；旧节点没有这一项 */
+  isNew?: boolean
 }
 
 /**

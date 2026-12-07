@@ -152,16 +152,18 @@ export default memo(function NodeNote({
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const bodyRef = useRef<HTMLDivElement | null>(null)
   /**
-   * 注解统计：入口在文档页已有的左侧工具条（DocFloat）上，数据与「定位 / 删除」在这里
+   * 注解统计：入口在文档页已有的左侧工具条（DocFloat）上，数据与「定位 / 修改 / 删除」在这里
    * ——只有本组件拿得到正文 bodyRef 与删除回调。注册走 annotStatsHost。
    * 卸载或换节点时撤掉，免得 tip 挂到别的文档上去。
    */
+  const editAnnotationRef = useRef<(a: Annotation) => void>(() => {})
   const annotHost = useMemo<AnnotHost>(
     () => ({
       annotations: node.annotations ?? [],
       onLocate: (a: Annotation) => {
         if (!revealAnnotation(bodyRef.current, a.term, a.occurrence ?? 0)) onWarn?.(t('正文里找不到这一处了'))
       },
+      onEdit: (a: Annotation) => editAnnotationRef.current(a),
       onDelete: (a: Annotation) => onDeleteAnnotation?.(a.term),
     }),
     [node.annotations, onDeleteAnnotation, onWarn],
@@ -220,10 +222,15 @@ export default memo(function NodeNote({
     menu,
     menuRef,
     inputRef,
+    noteRef,
     asking,
     setAsking,
     question,
     setQuestion,
+    noting,
+    setNoting,
+    note,
+    setNote,
     menuMounted,
     menuClosing,
     setMenuOpen,
@@ -344,6 +351,11 @@ export default memo(function NodeNote({
     if (doc.kind !== 'teaching') return
     return subscribeAnnotationJump((jump) => {
       if (jump.target !== 'teaching' || jump.nodeId !== node.id) return
+      if (jump.action === 'edit') {
+        editAnnotationRef.current(jump.annotation)
+        finishAnnotationJump(jump)
+        return
+      }
       const body = bodyRef.current
       if (!body || !content.trim()) return
       if (revealAnnotation(body, jump.annotation.term, jump.annotation.occurrence ?? 0)) {
@@ -464,17 +476,32 @@ export default memo(function NodeNote({
     return [...node.annotations, ...filteredKnowledge]
   }, [node.annotations, goalKnowledge])
 
+  /**
+   * 划词菜单里就地写好的注解：与 PDF 页签一样直接保存，不再开底部大弹窗。
+   * 已存在同词条的注解时沿用它的出现序号（改注解＝改原来那处）。
+   */
+  const saveInlineNote = (body: string): boolean => {
+    const term = menu?.term ?? ''
+    if (!term || !body.trim() || !onSaveAnnotation) return false
+    if (cannotAnnotate(term)) return false
+    const existing = mergedAnnotations.find((a) => a.term === term && a.kind === 'note' && !!a.body.trim())
+    dismiss()
+    onSaveAnnotation?.(term, body.trim(), undefined, existing?.occurrence ?? menu?.occurrence ?? 0)
+    return true
+  }
+
   /*
-   * 注解输入区：开合、保存/删除、样式预览与它自己的 JSX 都在 note/useAnnotationLayer。
+   * 注解输入区：开合、保存/删除与它自己的 JSX 都在 note/useAnnotationLayer。
    * 词条校验用上面那个 cannotAnnotate（「了解」那条路也用它，口径只有一份）。
    */
   const { dialog: noteDialogEl, openNote, annotationActions } = useAnnotationLayer({
     annotations: mergedAnnotations,
-    bodyRef,
     cannotAnnotate,
     onSaveAnnotation,
     onDeleteAnnotation,
   })
+  // 拓扑卡可能在挂载前就留下一发「直接编辑」请求：这个 ref 必须在订阅 effect 之前就指向真正的开框函数
+  editAnnotationRef.current = (a) => annotationActions.onEdit?.(a.term)
 
   /*
    * 交给 DocBody 的「生成教学文档」零参回调。
@@ -524,13 +551,27 @@ export default memo(function NodeNote({
                 pending={pending}
                 menuRef={menuRef}
                 inputRef={inputRef}
+                noteRef={noteRef}
                 asking={asking}
                 question={question}
                 setQuestion={setQuestion}
                 setAsking={setAsking}
+                noting={noting}
+                note={note}
+                setNote={setNote}
+                setNoting={setNoting}
+                existingNote={
+                  menu
+                    ? mergedAnnotations.find(
+                        (a) => a.term === menu.term && a.kind === 'note' && !!a.body.trim(),
+                      )?.body
+                    : ''
+                }
+                onSaveNote={saveInlineNote}
                 menuClosing={menuClosing}
                 runAction={runAction}
                 submitAsk={submitAsk}
+                onClose={dismiss}
               />
             )
           }

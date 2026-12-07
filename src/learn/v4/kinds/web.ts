@@ -15,7 +15,7 @@ import type { NodeKindSpec } from '../types'
 import type { WebData } from '../model'
 import { sanitizeWebAnnots } from '../../../../shared/webMarks'
 import type { Annotation } from '../../types/node'
-import { WEB_CARD_H, WEB_CARD_W } from '../canvasMetrics'
+import { webCardHeight, WEB_CARD_W } from '../canvasMetrics'
 import { isRecord, trimmed } from './shared'
 
 const URL_RE = /^(https?):\/\/\S+$/i
@@ -34,6 +34,9 @@ function toData(raw: unknown, prev: WebData | null): WebData {
       : {}),
     ...(str(src.icon) ?? prev?.icon ? { icon: (str(src.icon) ?? prev?.icon) as string } : {}),
     ...(str(src.shot) ?? prev?.shot ? { shot: (str(src.shot) ?? prev?.shot) as string } : {}),
+    ...(typeof (src.shotAspect ?? prev?.shotAspect) === 'number'
+      ? { shotAspect: (src.shotAspect ?? prev?.shotAspect) as number }
+      : {}),
     ...(typeof (src.shotAt ?? prev?.shotAt) === 'number' ? { shotAt: (src.shotAt ?? prev?.shotAt) as number } : {}),
     ...(typeof (src.cachedContent ?? prev?.cachedContent) === 'string'
       ? { cachedContent: (src.cachedContent ?? prev?.cachedContent) as string }
@@ -112,8 +115,8 @@ export const webKindSpec: NodeKindSpec<'web'> = {
 
   canvas: {
     width: WEB_CARD_W,
-    measureHeight() {
-      return WEB_CARD_H
+    measureHeight(node) {
+      return webCardHeight(node.data.shotAspect)
     },
     present(node) {
       return {
@@ -125,6 +128,7 @@ export const webKindSpec: NodeKindSpec<'web'> = {
           url: node.data.url,
           ...(node.data.icon ? { icon: node.data.icon } : {}),
           ...(node.data.shot ? { shot: node.data.shot } : {}),
+          ...(node.data.shotAspect ? { shotAspect: node.data.shotAspect } : {}),
         },
       }
     },

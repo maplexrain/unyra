@@ -42,6 +42,29 @@ describe('能力配置的清洗（normalizeCapabilities）', () => {
     expect(caps.tts.local).toBeUndefined()
   })
 
+  it('PaddleOCR-VL 的目录与服务地址落盘；模型名缺省补服务端模型名', () => {
+    const caps = normalizeCapabilities({
+      ocr: {
+        mode: 'paddle',
+        paddle: { modelDir: 'D:/models/paddleocr-vl', baseUrl: 'http://127.0.0.1:8111/v1/' },
+      },
+    })
+    expect(caps.ocr.mode).toBe('paddle')
+    expect(caps.ocr.paddle).toMatchObject({
+      modelDir: 'D:/models/paddleocr-vl',
+      baseUrl: 'http://127.0.0.1:8111/v1',
+      model: 'PaddleOCR-VL-1.8-0.9B',
+    })
+  })
+
+  it('PaddleOCR-VL 的服务地址非法时丢弃整块配置，但模式仍保留', () => {
+    const caps = normalizeCapabilities({
+      ocr: { mode: 'paddle', paddle: { modelDir: 'D:/models/x', baseUrl: 'not-a-url' } },
+    })
+    expect(caps.ocr.mode).toBe('paddle')
+    expect(caps.ocr.paddle).toBeUndefined()
+  })
+
   it('引擎指纹：换模式/档位/音色任何一个都变', () => {
     const base = engineFingerprint('deepseek', 'text_recognition', 'stella')
     expect(base).not.toBe(engineFingerprint('local', 'text_recognition', 'stella'))

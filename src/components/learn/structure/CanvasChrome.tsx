@@ -308,8 +308,9 @@ export function CanvasPalette({ paletteRef }: { paletteRef: RefObject<HTMLDivEle
             <KindIcon kind={kind} size={18} />
           </span>
 
-          {/* 仅在鼠标经过节点项时向下弹出 tip 显示节点类型 */}
-          <span className="topo-tip top-full pointer-events-none group-hover/palette-item:opacity-100">
+          {/* 仅在鼠标经过节点项时向下弹出 tip 显示节点类型；显隐以 topology-chrome.css 为准
+              （未分层的 .topo-tip 规则会压过 utility layer，group-hover 保留作兼容标记） */}
+          <span className="topo-tip top-full pointer-events-none group-hover/palette-item:opacity-100" role="tooltip">
             {t(kindLabel(kind))}
           </span>
         </div>

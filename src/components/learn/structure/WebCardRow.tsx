@@ -11,7 +11,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { t } from '../../../i18n'
 import type { CardView } from './structureView'
-import { WEB_SHOT_H } from '../../../learn/v4/canvasMetrics'
+import { webShotHeight } from '../../../learn/v4/canvasMetrics'
 
 export function WebCardRow({
   card,
@@ -22,6 +22,7 @@ export function WebCardRow({
   onBindUrl?: (nodeUuid: string, raw: string) => void
 }) {
   const shot = card.web?.shot
+  const shotH = webShotHeight(card.web?.shotAspect)
   // 只有**明确的空串**才是「待绑定」：老数据里没有 url 字段的卡（file 时代留下来的）
   // 不该突然长出输入框，它们走下面的截图/占位那一支
   const pending = card.web?.url === ''
@@ -40,13 +41,13 @@ export function WebCardRow({
           src={shot}
           alt=""
           draggable={false}
-          className="h-full w-full select-none rounded-sm border border-line/50 bg-card object-cover object-top"
-          style={{ height: WEB_SHOT_H }}
+          className="block w-full select-none rounded-sm border border-line/50 bg-card object-contain object-top"
+          style={{ height: shotH }}
         />
       ) : (
         <div
           className="flex items-center justify-center rounded-sm border border-dashed border-line text-[10.5px] text-ink-faint"
-          style={{ height: WEB_SHOT_H }}
+          style={{ height: shotH }}
         >
           {t('打开这一页后会留下截图')}
         </div>
@@ -102,7 +103,7 @@ function WebBindRow({
       </div>
       <div
         className="flex flex-1 items-center justify-center rounded-sm border border-dashed border-indigo-400/40 text-[10.5px] text-ink-faint"
-        style={{ minHeight: WEB_SHOT_H - 34 }}
+        style={{ minHeight: webShotHeight() - 34 }}
       >
         {t('待绑定页面：填上地址，这一页的标题与截图会自己补上')}
       </div>

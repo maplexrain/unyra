@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest'
 
 import { makeV4Store } from './v4/storeFixture'
 import { RECENT_LIMIT, recentOpens } from '../src/learn/recents'
+import { forgetRecentNode } from '../src/learn/v4/view'
 import type { LearnStore } from '../src/learn/types'
 import type { NodeRecord } from '../src/learn/v4/types'
 
@@ -76,6 +77,18 @@ describe('最近打开', () => {
   it('节点带上掌握状态：列表里那枚圆点与节点树同一套写法', () => {
     const mastered = { ...node('n1', '导数', at(1)), data: { ...node('n1', '导数', at(1)).data, status: 'mastered' as const } }
     expect(recentOpens(store({ nodes: nodes(mastered) }))[0].status).toBe('mastered')
+  })
+
+  it('从最近打开移除节点只清最近时间，节点与正文都还在', () => {
+    const before = store({
+      nodes: nodes({ ...node('n1', '导数', at(3)), data: { ...node('n1', '导数', at(3)).data, teaching: '正文不能丢' } }),
+    })
+    expect(recentOpens(before).map((x) => x.title)).toEqual(['导数'])
+
+    const after = forgetRecentNode(before, 'n1')
+    expect(recentOpens(after)).toHaveLength(0)
+    expect(after.nodes.n1?.title).toBe('导数')
+    expect((after.nodes.n1 as NodeRecord<'doc'>).data.teaching).toBe('正文不能丢')
   })
 })
 

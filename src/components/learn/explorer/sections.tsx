@@ -30,36 +30,58 @@ import { subscribeReveal } from './reveal'
  * 以及相对时间。完整路径放 title——「我打开的是哪一个 notes.md」在这里同样要紧。
  * 现在的消费者是空白页签上的「最近打开」栏（见 workspace/chrome 的 EmptyDoc）。
  */
-export function RecentRow({ item, now, onOpen }: { item: RecentOpen; now: number; onOpen: () => void }) {
+export function RecentRow({
+  item,
+  now,
+  onOpen,
+  onRemove,
+}: {
+  item: RecentOpen
+  now: number
+  onOpen: () => void
+  /** 从「最近打开」里移除；只删这一条记录，不删除节点或磁盘文件 */
+  onRemove?: () => void
+}) {
   return (
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={onOpen}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') onOpen()
-      }}
-      title={item.tip}
-      className="flex cursor-pointer items-center gap-1.5 rounded-md py-1 pl-1.5 pr-1.5 transition hover:bg-line/40"
-    >
-      {item.kind === 'node' ? (
-        <span className="flex h-4 w-4 shrink-0 items-center justify-center">
-          <StatusBranch size={11} className={STATUS_META[item.status ?? 'learning'].mark} />
+    <div className="group flex items-center gap-1 rounded-md pl-1.5 pr-1 transition hover:bg-line/40">
+      <button
+        type="button"
+        data-recent-open=""
+        onClick={onOpen}
+        title={item.tip}
+        className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 py-1 text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-seal/40"
+      >
+        {item.kind === 'node' ? (
+          <span className="flex h-4 w-4 shrink-0 items-center justify-center">
+            <StatusBranch size={11} className={STATUS_META[item.status ?? 'learning'].mark} />
+          </span>
+        ) : (
+          /* 本地文件的最近打开：图标与页签栏、工作区文件行同一套（按扩展名认类型） */
+          <FileTypeIcon name={item.title} />
+        )}
+        {/*
+          标题与「在什么里面」挤在同一行里一起截断：标题在前，空间不够时先舍说明。
+          分成两栏（标题一栏、说明一栏）会让两条都只剩一半，而这一行里最要紧的
+          永远是「这是哪个东西」——同名的 `导数` 靠后面那句淡淡的说明分辨，完整路径在 title 上。
+        */}
+        <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink">
+          {item.title}
+          {item.hint && <span className="text-[11px] text-ink-faint"> · {item.hint}</span>}
         </span>
-      ) : (
-        /* 本地文件的最近打开：图标与页签栏、工作区文件行同一套（按扩展名认类型） */
-        <FileTypeIcon name={item.title} />
+        <span className="shrink-0 text-[10.5px] text-ink-faint">{relativeTime(item.at, now)}</span>
+      </button>
+      {onRemove && (
+        <button
+          type="button"
+          data-recent-remove=""
+          aria-label={t('从最近打开中移除')}
+          title={t('从最近打开中移除')}
+          onClick={onRemove}
+          className="flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded text-ink-faint opacity-50 transition hover:bg-line/70 hover:text-ink group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-seal/40"
+        >
+          <X size={11} />
+        </button>
       )}
-      {/*
-        标题与「在什么里面」挤在同一行里一起截断：标题在前，空间不够时先舍说明。
-        分成两栏（标题一栏、说明一栏）会让两条都只剩一半，而这一行里最要紧的
-        永远是「这是哪个东西」——同名的 `导数` 靠后面那句淡淡的说明分辨，完整路径在 title 上。
-      */}
-      <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink">
-        {item.title}
-        {item.hint && <span className="text-[11px] text-ink-faint"> · {item.hint}</span>}
-      </span>
-      <span className="shrink-0 text-[10.5px] text-ink-faint">{relativeTime(item.at, now)}</span>
     </div>
   )
 }

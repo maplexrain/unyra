@@ -40,8 +40,12 @@ export type TabRef =
    * 游离大纲为 `o:{实体 id}`）。内容全部从大纲数据派生，页签自己没有状态。
    */
   | { kind: 'guide'; nodeId: string; goalId?: string }
-  /** 磁盘上的外部文件（绝对路径） */
-  | { kind: 'local'; path: string; title?: string }
+  /**
+   * 磁盘上的外部文件（绝对路径）。`fileNodeId` + `goalId` 只在「这枚页签就是节点页签」
+   * 时出现（从文件卡点开、或右键生成节点后换的那一枚）：标注 / OCR 缓存写回节点，
+   * 去重也认它；缺省表示这是一枚还没绑节点的普通外部文件浏览页签。
+   */
+  | { kind: 'local'; path: string; title?: string; fileNodeId?: string; goalId?: string }
   /**
    * 工作区（项目）里的**内部文件**：nodeId 是它的工作区所属的节点（目标根节点就是
    * `docs/{目标}/workspace/`），seg 是**相对那个工作区目录**的路径（如 `项目A/README.md`）。

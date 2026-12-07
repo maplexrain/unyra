@@ -1,23 +1,21 @@
 /**
  * 这个文件负责什么：注解输入区（NoteDialog）的**接线**——它什么时候开、开在哪个词条上、
- * 存/删/取消各走哪条路、样式预览怎么落到正文上。
+ * 存/删/取消各走哪条路。
  *
  * 词条是否还注解得了（cannotAnnotate）由上层传进来：「了解」那条路也要用同一个判断，
  * 判断必须落在**渲染结果**上（见 NodeNote 里那段说明），口径只能有一份。
  */
-import { useEffect, useMemo, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import NoteDialog from '../NoteDialog'
 import type { Annotation, AnnotationStyle } from '../../../learn/types'
-import { endAnnotationPreview, previewAnnotationStyle, type AnnotationActions } from '../../../lib/annotation'
+import type { AnnotationActions } from '../../../lib/annotation'
 
 interface Opts {
   /** 这一份文档上已有的注解（了解 + 用户自己写的） */
   annotations: Annotation[]
-  /** 正文根节点：样式预览就地在它上面做 */
-  bodyRef: RefObject<HTMLDivElement | null>
   /** 词条还注解得了吗（判断落在渲染结果上，见文件头） */
   cannotAnnotate: (term: string) => boolean
-  /** 保存一条自己写的注解（Markdown + 样式）；同一词条再次保存即覆盖 */
+  /** 保存一条自己写的注解；同一词条再次保存即覆盖 */
   onSaveAnnotation?: (term: string, body: string, style?: AnnotationStyle, occurrence?: number) => void
   /** 删除某词条上的注解 */
   onDeleteAnnotation?: (term: string) => void
@@ -40,7 +38,6 @@ export function openGlobalNoteDialog(term: string, occurrence: number, anchor?: 
  */
 export function useAnnotationLayer({
   annotations,
-  bodyRef,
   cannotAnnotate,
   onSaveAnnotation,
   onDeleteAnnotation,
@@ -103,28 +100,15 @@ export function useAnnotationLayer({
     onDeleteAnnotation?.(term)
   }
 
-  /**
-   * 样式预览的收尾：输入区一关（或本组件卸载）就把正文恢复原样——
-   * 临时包出来的 span 拆掉、动过样式的 span 写回原内联样式。
-   *
-   * 放在 effect 里而不是各条关闭路径上：取消、保存、删除、Esc、切节点都得收，
-   * 逐条去挂容易漏；effect 的清理函数顺带把「换词条」也覆盖了。
-   */
-  useEffect(() => {
-    if (!noteDialog) endAnnotationPreview()
-    return () => endAnnotationPreview()
-  }, [noteDialog])
-
-  /** 正文里那条注解浮层上的「修改/删除」，接到同一套开合上（见 DocBody 的 annotationActions） */
+  /** 正文里那条注解浮层上的「修改」，接到同一套开合上（见 DocBody 的 annotationActions） */
   const annotationActions = useMemo<AnnotationActions>(
     () => ({
       // 浮层里的「修改」直接开输入区，预填已有内容；
       // 出现序号沿用这条注解记着的那个，否则改完再存会把它挪到第一次出现
       onEdit: (term) => setNoteDialog({ term, occurrence: annotationOf(term)?.occurrence ?? 0, editing: true }),
-      onDelete: onDeleteAnnotation,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [annotations, onDeleteAnnotation],
+    [annotations],
   )
 
   const dialog: ReactNode = noteDialog ? (
@@ -137,10 +121,6 @@ export function useAnnotationLayer({
       onCancel={() => setNoteDialog(null)}
       onDelete={() => deleteNote(noteDialog.term)}
       anchor={noteDialog.anchor}
-      onStylePreview={(style) => {
-        const body = bodyRef.current
-        if (body) previewAnnotationStyle(body, noteDialog.term, noteDialog.occurrence, style)
-      }}
     />
   ) : null
 

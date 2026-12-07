@@ -149,6 +149,7 @@ const dict: Record<string, string> = {
   '拖动调整资源管理器宽度（{0}~{1} px）': 'Drag to resize the explorer ({0}–{1} px)',
   '拖动调整宽度（{0}~{1} px）': 'Drag to resize ({0}–{1} px)',
   '最近打开': 'Recently opened',
+  '从最近打开中移除': 'Remove from recently opened',
   '从列表里移除（不会删除文件本身）': 'Remove from list (the file itself is kept)',
   '从列表里移除（不删文件）': 'Remove from list (keeps the file)',
   '收起': 'Collapse',

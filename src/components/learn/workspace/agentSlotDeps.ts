@@ -51,6 +51,8 @@ export interface AgentSlotDeps {
   tabActive?: boolean
   /** 若由目标专属智能体团队页签挂载，则固定绑定到该目标（仅聊天仍跨目标共享） */
   tabGoalId?: string
+  /** 宿主所在的分组格：交付项开进副栏时要认「哪一格的聊天页」；省略时用当前焦点格 */
+  groupId?: string
   /** 是否将左右侧栏折叠状态持久化到 localStorage（传送窗格中置为 false，避免影响原页签） */
   persistLayout?: boolean
 }

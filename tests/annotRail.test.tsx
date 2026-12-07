@@ -62,7 +62,7 @@ function unhover(wrap: HTMLElement) {
 
 describe('注解统计：工具栏按钮 + 悬停 tip', () => {
   it('网页页签那条竖工具栏 40px，按钮是「注解统计」但**不带数字**', () => {
-    const host = render(createElement(AnnotRail, { annotations: ANNOTS, onLocate: () => {}, onDelete: () => {} }))
+    const host = render(createElement(AnnotRail, { annotations: ANNOTS, onLocate: () => {}, onEdit: () => {}, onDelete: () => {} }))
     const rail = host.firstElementChild as HTMLElement
     expect(rail.style.width).toBe('40px')
     expect(ANNOT_RAIL_W).toBe(40)
@@ -76,8 +76,9 @@ describe('注解统计：工具栏按钮 + 悬停 tip', () => {
 
   it('悬停弹出 tip：三条都在、不是满高面板；点条目定位、点垃圾桶删除', () => {
     const onLocate = vi.fn()
+    const onEdit = vi.fn()
     const onDelete = vi.fn()
-    const host = render(createElement(AnnotRail, { annotations: ANNOTS, onLocate, onDelete }))
+    const host = render(createElement(AnnotRail, { annotations: ANNOTS, onLocate, onEdit, onDelete }))
 
     hover(host)
     const tip = host.querySelector('[data-annot-tip]') as HTMLElement
@@ -87,9 +88,15 @@ describe('注解统计：工具栏按钮 + 悬停 tip', () => {
     expect(tip.className).toContain('w-[300px]')
     expect(tip.className).not.toContain('bottom-0')
     expect(tip.textContent).toContain('共 3 条')
+    // 按类型分 tab：默认停在第一条有内容的「标记」，不会把三种混在一张列表里
+    const tabs = Array.from(tip.querySelectorAll<HTMLButtonElement>('.annot-tab'))
+    expect(tabs.map((b) => b.textContent)).toEqual(['标记1', '注解1', '了解1'])
     expect(tip.textContent).toContain('标记词')
+    expect(tip.textContent).not.toContain('这句要复习')
+
+    act(() => tabs.find((b) => (b.textContent ?? '').startsWith('注解'))!.click())
     expect(tip.textContent).toContain('这句要复习')
-    expect(tip.textContent).toContain('了解词')
+    expect(tip.textContent).not.toContain('标记词')
 
     const row = Array.from(tip.querySelectorAll('button')).find((b) => (b.textContent ?? '').includes('注解词'))!
     act(() => row.click())
@@ -100,34 +107,41 @@ describe('注解统计：工具栏按钮 + 悬停 tip', () => {
     act(() => del.click())
     expect(onDelete).toHaveBeenCalledTimes(1)
     expect(onDelete.mock.calls[0][0].term).toBe('注解词')
+
+    const edit = row.parentElement!.querySelector('button[title="修改注解"]') as HTMLButtonElement
+    act(() => edit.click())
+    expect(onEdit).toHaveBeenCalledTimes(1)
+    expect(onEdit.mock.calls[0][0].term).toBe('注解词')
   })
 
-  it('移开 180ms 内不收起（从按钮挪到卡片上不该断），过了才收', () => {
+  it('移开 480ms 内不收起（从按钮挪到卡片上不该断），过了才收', () => {
     vi.useFakeTimers()
-    const host = render(createElement(AnnotRail, { annotations: ANNOTS, onLocate: () => {}, onDelete: () => {} }))
+    const host = render(createElement(AnnotRail, { annotations: ANNOTS, onLocate: () => {}, onEdit: () => {}, onDelete: () => {} }))
     const wrap = hover(host)
     expect(host.querySelector('[data-annot-tip]')).toBeTruthy()
 
     act(() => unhover(wrap))
-    act(() => vi.advanceTimersByTime(100))
+    act(() => vi.advanceTimersByTime(300))
     expect(host.querySelector('[data-annot-tip]')).toBeTruthy()
-    act(() => vi.advanceTimersByTime(150))
+    act(() => vi.advanceTimersByTime(300))
     expect(host.querySelector('[data-annot-tip]')).toBeNull()
     vi.useRealTimers()
   })
 
   it('一条都没有时 tip 里给空态文案', () => {
-    const host = render(createElement(AnnotRail, { annotations: [], onLocate: () => {}, onDelete: () => {} }))
+    const host = render(createElement(AnnotRail, { annotations: [], onLocate: () => {}, onEdit: () => {}, onDelete: () => {} }))
     hover(host)
     const tip = host.querySelector('[data-annot-tip]') as HTMLElement
     expect(tip.textContent).toContain('这一页还没有标记')
   })
 
-  it('拓扑卡入口显示条数；只读列表不出现删除按钮，条目 hover 带释义', () => {
+  it('拓扑卡入口显示条数；同样按类型 tab、无删除、可修改，条目 hover 带释义', () => {
+    const onEdit = vi.fn()
     const host = render(
       createElement(AnnotStatsButton, {
         annotations: ANNOTS,
         onLocate: () => {},
+        onEdit,
         variant: 'card',
       }),
     )
@@ -136,10 +150,19 @@ describe('注解统计：工具栏按钮 + 悬停 tip', () => {
 
     hover(host)
     const tip = host.querySelector('[data-annot-tip]') as HTMLElement
+    const tabs = Array.from(tip.querySelectorAll<HTMLButtonElement>('.annot-tab'))
+    expect(tabs.map((b) => b.textContent)).toEqual(['标记1', '注解1', '了解1'])
+    act(() => tabs.find((b) => (b.textContent ?? '').startsWith('注解'))!.click())
     expect(tip.textContent).toContain('这句要复习')
-    expect(tip.querySelector('button[title="删除这一条"]')).toBeNull()
     const row = Array.from(tip.querySelectorAll('button')).find((b) => (b.textContent ?? '').includes('注解词'))!
+    expect(row.querySelector('.annot-kind-chip')).toBeNull()
+    expect(tip.querySelector('button[title="删除这一条"]')).toBeNull()
     expect(row.getAttribute('title')).toContain('这句要复习')
+
+    const edit = row.parentElement!.querySelector('button[title="修改注解"]') as HTMLButtonElement
+    act(() => edit.click())
+    expect(onEdit).toHaveBeenCalledTimes(1)
+    expect(onEdit.mock.calls[0][0].term).toBe('注解词')
   })
 })
 
@@ -149,6 +172,7 @@ describe('文档页：入口挂在本来就有的工具条上，出同一张 tip
       setAnnotHost({
         annotations: ANNOTS,
         onLocate,
+        onEdit: () => {},
         onDelete: () => {},
       }),
     )
@@ -163,6 +187,8 @@ describe('文档页：入口挂在本来就有的工具条上，出同一张 tip
       ),
     )
     const tip = host.querySelector('[data-annot-tip]') as HTMLElement
+    const tabs = Array.from(tip.querySelectorAll<HTMLButtonElement>('.annot-tab'))
+    act(() => tabs.find((b) => (b.textContent ?? '').startsWith('注解'))!.click())
     expect(tip.textContent).toContain('注解词')
     const row = Array.from(tip.querySelectorAll('button')).find((b) => (b.textContent ?? '').includes('注解词'))!
     act(() => row.click())

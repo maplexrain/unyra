@@ -106,9 +106,9 @@ export function buildCardGraph(store: LearnStore, goalId: string): CardGraph | n
     if (!node) continue
     const presented = getKindSpec(node.kind).canvas.present(node, ctx)
     const claimed = node.kind === 'doc' ? claimedTitle(slice, node.id) : undefined
-    // 教学文档与网页节点都把标注存在自己的 data 上；拓扑卡只负责统计与回跳
+    // 教学文档、网页节点与本地文件节点都把标注存在自己的 data 上；拓扑卡只负责统计与回跳
     const annotations =
-      node.kind === 'doc' || node.kind === 'web'
+      node.kind === 'doc' || node.kind === 'web' || node.kind === 'file'
         ? (node.data as { annotations?: Annotation[] }).annotations
         : undefined
     const card: Omit<CardView, 'x' | 'y'> = {
@@ -126,6 +126,7 @@ export function buildCardGraph(store: LearnStore, goalId: string): CardGraph | n
       ...(presented.web ? { web: presented.web } : {}),
       ...(presented.video ? { video: presented.video } : {}),
       ...(annotations && annotations.length ? { annotations } : {}),
+      ...(node.isNew ? { isNew: true } : {}),
       ...(node.kind === 'outline' && parentsOf(slice, id).length === 0 ? { free: true } : {}),
     }
     if (presented.slots) {

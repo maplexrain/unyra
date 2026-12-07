@@ -79,6 +79,7 @@ export function createNode(state: V4GraphSlice, input: CreateNodeInput): CreateR
     title,
     createdAt: input.createdAt ?? now,
     updatedAt: now,
+    isNew: true,
     data: created.data,
   }
   const withNode: V4GraphSlice = { ...state, nodes: { ...state.nodes, [id]: node } }

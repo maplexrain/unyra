@@ -43,6 +43,7 @@ export type CanvasChannelProps = Pick<
   | 'onBindFile'
   | 'onBindWebUrl'
   | 'onOpenFileNode'
+  | 'onMarkNodeSeen'
 >
 
 export interface OutlineViewProps {

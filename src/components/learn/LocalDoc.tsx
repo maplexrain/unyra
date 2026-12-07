@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { TriangleAlert as FileWarning, Loader2 } from 'lucide-react'
 import type { DocView } from '../../learn/types'
+import type { Annotation } from '../../learn/types'
+import type { FileOcrCache } from '../../learn/v4/model'
 import { extOf, fileNameOf, isMediaFile, isPdfFile, isPreviewable } from '../../learn/tabs'
 import { readLocalFile, readLocalMediaFile } from '../../lib/localFiles'
 import { renderNoteGfm } from '../../lib/markdown'
@@ -76,6 +78,26 @@ interface Props {
   tick?: number
   /** 说一句话（读不到剪贴板、复制成功这类）：接到全局 toast 上 */
   onToast?: (message: string) => void
+  /** PDF 右键「创建节点」：把这份外部 PDF 复制进目标 files/ 并建卡，返回节点供标记闸门续写 */
+  onPdfCreateNode?: (
+    path: string,
+    title: string,
+    seed?: { annotations: Annotation[]; ocrCache?: FileOcrCache },
+  ) => Promise<{ nodeId: string } | null> | void
+  /** 这枚页签背后的文件节点（缺省 = 未绑定，标注只能暂存本地） */
+  fileNodeId?: string
+  nodeAnnotations?: Annotation[]
+  nodeOcrCache?: FileOcrCache
+  /** 写回文件节点：PDF 标注 / OCR 缓存都存这里 */
+  onPdfUpdateNode?: (patch: { annotations?: Annotation[]; ocrCache?: FileOcrCache }) => void
+  /** PDF 划词「询问」：交给当前目标的导师会话 */
+  onPdfAsk?: (payload: {
+    question: string
+    text: string
+    pageNum: number
+    path: string
+    title: string
+  }) => void
 }
 
 export default function LocalDoc({
@@ -97,6 +119,12 @@ export default function LocalDoc({
   onNewTab,
   tick,
   onToast,
+  onPdfCreateNode,
+  onPdfAsk,
+  fileNodeId,
+  nodeAnnotations,
+  nodeOcrCache,
+  onPdfUpdateNode,
 }: Props) {
   const name = fileNameOf(path)
   const previewable = isPreviewable(path)
@@ -358,7 +386,19 @@ export default function LocalDoc({
 
   // PDF 文件：直接交由专用 PdfDocView 渲染（内含自己的独立加载态、分页与高清矢量渲染）
   if (isPdfFile(path)) {
-    return <PdfDocView path={path} scale={scale} />
+    return (
+      <PdfDocView
+        path={path}
+        scale={scale}
+        onToast={onToast}
+        onCreateNode={onPdfCreateNode}
+        onAsk={onPdfAsk}
+        fileNodeId={fileNodeId}
+        nodeAnnotations={nodeAnnotations}
+        nodeOcrCache={nodeOcrCache}
+        onUpdateNode={onPdfUpdateNode}
+      />
+    )
   }
 
   if (loading) {

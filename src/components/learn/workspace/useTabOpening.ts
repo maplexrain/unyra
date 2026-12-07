@@ -47,10 +47,12 @@ import { requestReveal } from '../explorer/reveal'
 import { emptyNote, noteEntityOf } from './panes'
 import { getNodesByKind } from '../../../learn/v4/selectors'
 import { goalConvByGoal, goalFocusByGoal } from './goalFocus'
+import { fileNodeForLocalPath, localPathOfFileNode } from '../../../learn/fileNodeCopy'
 import { setVimPageOpener } from '../../../lib/vimPage'
 import { getAgentPane, openAgentPane, setAgentPaneTab } from './agentPane'
 import { attachGuestKeyBridge } from './guestKeyBridge'
 import { paneOpenTarget } from './paneOpenGuard'
+import { openSettingsTab } from './agentSlotTabs'
 
 /** 打开与跳转需要的宿主能力（晚绑定把手由宿主先声明、这里回填，见各自说明） */
 export interface TabOpeningDeps {
@@ -335,6 +337,24 @@ export function useTabOpening({
       const s = getLatest()
       let ref = targetRef
       /*
+       * 本地文件页签先认「这是不是某张文件卡」：资源管理器、关联跳转、chip 常常只带路径。
+       * 认出来就补上 fileNodeId / goalId，页签才会读节点上的标注与 OCR 缓存，
+       * 而不是以一枚普通外部文件页签重新识别一遍（用户看到的就是「缓存没了」）。
+       */
+      if (ref.kind === 'local' && !ref.fileNodeId) {
+        const fileNode = fileNodeForLocalPath(s, ref.path)
+        if (fileNode) {
+          const abs = localPathOfFileNode(s, fileNode)
+          ref = {
+            ...ref,
+            ...(abs ? { path: abs } : {}),
+            title: ref.title || fileNode.title,
+            fileNodeId: fileNode.id,
+            goalId: fileNode.goalId,
+          }
+        }
+      }
+      /*
        * 结构页已经删掉：所有「打开大纲 / 结构」的旧入口都改成弹节点宇宙浮层。
        * 组锚的那枚 outline 仍由分组的纯函数在后台维护，但用户不再看得到它。
        */
@@ -573,7 +593,8 @@ export function useTabOpening({
   // 回填放在 effect 里（渲染期不许写 ref）：openTab 的身份随依赖变，每次渲染后换成最新的一份
   useEffect(() => {
     openTabRef.current = openTab
-    openSettingsRef.current = () => openTab({ kind: 'settings' })
+    // 普通「设置」入口永远先落常规；全局智能体入口会在 openTab 前显式切成 agent。
+    openSettingsRef.current = () => openSettingsTab(openTab)
     setVimPageOpener(() => openTab({ kind: 'vim' }))
     return () => setVimPageOpener(null)
   }, [openTab])
@@ -615,7 +636,10 @@ export function useTabOpening({
   // 监听全局打开页签请求（例如 OCR 插件引导等）
   useEffect(() => {
     const onOpenGlobalTab = (e: CustomEvent<TabRef>) => {
-      if (e.detail) openTab(e.detail)
+      if (!e.detail) return
+      // 程序化打开设置（PDF 的 OCR 引导等）一律先落常规分页；全局智能体有专门入口。
+      if (e.detail.kind === 'settings') openSettingsTab(openTab)
+      else openTab(e.detail)
     }
     window.addEventListener('moji:open-tab', onOpenGlobalTab as EventListener)
     return () => window.removeEventListener('moji:open-tab', onOpenGlobalTab as EventListener)

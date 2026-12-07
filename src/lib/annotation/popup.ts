@@ -1,4 +1,4 @@
-/** 这个文件负责：注解浮层——「了解 / 笔记」气泡的内容拼装、定位、显隐、「修改 / 删除」回调，以及正文根上的事件接线。 */
+/** 这个文件负责：注解浮层——「了解 / 笔记」气泡的内容拼装、定位、显隐、「修改」回调，以及正文根上的事件接线。 */
 
 import type { Annotation, AnnotationKind } from '../../learn/types'
 import { t } from '../../i18n'
@@ -6,24 +6,25 @@ import { renderInline, renderNote } from '../markdown'
 import { applyAnnotation } from './dom'
 import { HOLE_SELECTOR } from './selectors'
 
-/** 注解浮层的操作回调（笔记才有）；由上层注入，解绑时清除 */
+/** 注解浮层的操作回调（笔记只有修改）；由上层注入，解绑时清除 */
 export interface AnnotationActions {
   onEdit?: (term: string) => void
-  onDelete?: (term: string) => void
 }
 
 /**
- * 「修改 / 删除」两个**文字按钮**：动作叫什么就写什么。
+ * 「修改」那一枚**图标按钮**：只画形，动作名放在 title / aria-label 里。
  *
- * 浮层是命令式拼出来的 HTML（不走 React），但这里不需要图标——两个词比两个
- * 图形好认，也与「注解本身是文字」的样子同一套语言（见 annotation.css）。
- * 文案在调用时经 t() 求值（原先是模块顶层的常量，会把语言冻结在 import 那一刻）。
+ * 浮层是命令式拼出来的 HTML（不走 React），图标只能内联 SVG；不用文字按钮，
+ * 是因为它是正文末尾的小尾巴，两个字会把最后一行撑得很重。
  */
+function actionIcon(): string {
+  return '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.3 2.9l2.2 2.2L6 13.6l-3 .8.8-3z"/><path d="M10.9 4.3l2.2 2.2"/></svg>'
+}
+
 function actionsHtml(): string {
   return (
     '<span class="moji-anno-acts">' +
-    `<button type="button" data-act="edit" title="${t('修改这条笔记')}" aria-label="${t('修改这条笔记')}">${t('修改')}</button>` +
-    `<button type="button" data-act="delete" title="${t('删除这条笔记')}" aria-label="${t('删除这条笔记')}">${t('删除')}</button>` +
+    `<button type="button" data-act="edit" title="${t('修改注解')}" aria-label="${t('修改注解')}">${actionIcon()}</button>` +
     '</span>'
   )
 }
@@ -55,9 +56,9 @@ function actionsHost(body: Element): Element {
 }
 
 /**
- * 把「修改 / 删除」拼到笔记内容末尾。
+ * 把修改图标拼到笔记内容末尾。
  *
- * 两个动作是这条笔记的附属物，跟在最后一行文字后面最自然；
+ * 这个动作是这条笔记的附属物，跟在最后一行文字后面最自然；
  * 另起一条工具条会多占一行，浮层本来就小。
  */
 function attachActions(el: HTMLElement): void {
@@ -93,15 +94,13 @@ function ensurePopup(doc: Document): { el: HTMLDivElement; tip: HTMLDivElement }
     // 指针进入浮层时取消自动隐藏，离开则收起——笔记浮层里有按钮，必须可停留在上面
     popup.addEventListener('mouseenter', cancelHide)
     popup.addEventListener('mouseleave', scheduleHide)
-    // 事件委托：修改/删除按钮由浮层统一处理，不给每个按钮单独绑定
+    // 事件委托：修改按钮由浮层统一处理，不给每个按钮单独绑定
     popup.addEventListener('click', (e) => {
       const btn = (e.target as Element | null)?.closest?.('[data-act]')
       if (!(btn instanceof ElementCtor)) return
       const term = popup?.dataset.term
       if (!term) return
-      const act = btn.getAttribute('data-act')
-      if (act === 'edit') actions.onEdit?.(term)
-      else if (act === 'delete') actions.onDelete?.(term)
+      if (btn.getAttribute('data-act') === 'edit') actions.onEdit?.(term)
       hidePopup()
     })
   }
@@ -123,10 +122,10 @@ function cancelRemove(): void {
   }
 }
 
-/** 稍后再收：留出从术语移到浮层的时间 */
+/** 稍后再收：留出从术语移到浮层、以及在浮层里移动到按钮上的时间 */
 function scheduleHide(): void {
   cancelHide()
-  hideTimer = window.setTimeout(() => hidePopup(), 140)
+  hideTimer = window.setTimeout(() => hidePopup(), 320)
 }
 
 /**
@@ -155,13 +154,14 @@ function showPopup(target: HTMLElement): void {
     el.innerHTML = body
       ? `<div class="moji-anno-body">${rendered}</div>`
       : `<div class="moji-anno-body text-[12px] text-ink-faint italic">${t('已标记')}</div>`
-    // 「修改 / 删除」行内拼在正文末尾（见 attachActions），不另起一条工具条
+    // 「修改」行内拼在正文末尾（见 attachActions），不另起一条工具条
     attachActions(el)
   } else {
     el.innerHTML = rendered
   }
   el.style.display = 'block'
   tip.style.display = 'block'
+  tip.dataset.kind = kind
   // 进场：气泡缩放淡入，箭头只淡入——箭头靠 transform 指方向，
   // 动画的 transform 会把它压掉（见 index.css 的 .moji-anno-arrow）
   el.classList.remove('moji-out')
@@ -225,7 +225,7 @@ function insidePopup(node: EventTarget | null): boolean {
 }
 
 /**
- * 换掉浮层里的「修改 / 删除」回调。
+ * 换掉浮层里的「修改」回调。
  *
  * 回调是每次渲染新造的闭包，不能塞进补丁的比较里去（那会让每次渲染都白算一遍），
  * 由 MarkdownView 每次渲染后刷一份新的，浮层拿到的因此永远是最新的。

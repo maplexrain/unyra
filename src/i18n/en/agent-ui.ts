@@ -149,6 +149,7 @@ const dict: Record<string, string> = {
   '群消息调度失败，请手动指定接手人': 'Group message routing failed — choose who should take over',
   '系统已自动重试三次仍未成功。这条消息还在群里，选一位 agent 接手即可继续；也可以稍后补 @ 重发。':
     'Automatic retries failed three times. The message is still in the group; pick an agent to continue, or send it again later with an @.',
+  '当前还没有群消息': 'No group messages yet',
   '选择接手人': 'Choose who takes over',
   '关闭': 'Close',
   '群消息 · {0} 在群里 @了你': 'Group · {0} mentioned you in the group',
@@ -158,7 +159,11 @@ const dict: Record<string, string> = {
   '评论串内未 @ 时由群消息调度 agent 判断': 'Without @, the group message dispatcher decides in this thread',
   '未 @ 时由群消息调度 agent 判断；@ 可点名指定成员': 'Without @, the group message dispatcher decides; @ names a specific member',
   '回复这条评论串，可不 @ 直接发…': 'Reply to this thread; send without @ if you like…',
-  '直接输入即可交给群消息调度 agent 判断；@ 名字会抄送上下文，首个 @ 会激活那位 agent。': 'Type to let the group message dispatcher decide; @ a name to share context, and the first @ activates that agent.',
+  '发消息到群聊里，会有 agent 主动接取你的任务': 'Send a message to the group; an agent will pick up your task.',
+  '比如「我想学习高数」': 'Try “I want to learn advanced math.”',
+  '如果觉得高数太 General，可以试试「如何制造曲率引擎」':
+    'Too general? Try “How do I build a curvature engine?”',
+  '能接到什么程度，主要取决于你接入的 AI': 'How far it gets depends on the AI you have connected.',
   '将由群消息调度 agent 判断': 'The group message dispatcher will decide',
   '将交给群消息调度 agent 判断': 'The group message dispatcher will decide',
   '回复': 'Reply',

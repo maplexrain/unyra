@@ -281,7 +281,7 @@ export default function DocFloat({
         {/*
           注解统计：这一份文档身上所有标注（标记 / 注解 / 了解）的入口。
           悬停弹 tip 列出全部（见 AnnotStatsTip），按钮上不带数字。
-          标注与「定位 / 删除」都只有 NodeNote 拿得到，经 annotStatsHost 注册过来；
+          标注与「定位 / 修改 / 删除」都只有 NodeNote 拿得到，经 annotStatsHost 注册过来；
           没有学习节点（本地文件）就没有标注可言，不出这枚。
         */}
         {annotHost && (
@@ -289,6 +289,7 @@ export default function DocFloat({
             variant="doc"
             annotations={annotHost.annotations}
             onLocate={annotHost.onLocate}
+            onEdit={annotHost.onEdit}
             onDelete={annotHost.onDelete}
           />
         )}

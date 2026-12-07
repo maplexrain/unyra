@@ -24,9 +24,11 @@ export interface CardHeaderProps {
   showAnnotStats: boolean
   /** 点注解统计里的某一条：先排定位请求，再开页（见 CanvasCards 的 locateAnnotation） */
   onLocate: (a: Annotation) => void
+  /** 修改某一条：同样先排编辑请求，再开页让原文消费 */
+  onEdit: (a: Annotation) => void
 }
 
-export function CardHeader({ card, tone, isWebNode, annotations, showAnnotStats, onLocate }: CardHeaderProps) {
+export function CardHeader({ card, tone, isWebNode, annotations, showAnnotStats, onLocate, onEdit }: CardHeaderProps) {
   return (
     <div className="topo-head flex shrink-0 items-center" style={{ height: OUTLINE_HEAD }} title={card.title}>
       <span className={`topo-badge shrink-0 ${toneOf(tone)}`}>
@@ -51,7 +53,7 @@ export function CardHeader({ card, tone, isWebNode, annotations, showAnnotStats,
       </span>
       {showAnnotStats && (
         <span className="shrink-0" onPointerDown={(e) => e.stopPropagation()}>
-          <AnnotStatsButton variant="card" annotations={annotations} onLocate={onLocate} />
+          <AnnotStatsButton variant="card" annotations={annotations} onLocate={onLocate} onEdit={onEdit} />
         </span>
       )}
       {/*

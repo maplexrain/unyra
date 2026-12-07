@@ -4,13 +4,14 @@
  * 通用 KV 结果缓存，以及 Files API 的四个端点（见 electron/capabilities/）。
  *
  * 原先这三个能力由内置插件提供（本地模型下载 + 端侧推理），2026-11-14 迁到模型体系：
- * 接入方式只有两种——DeepSeek 官方（复用提供商 API Key，与网络搜索同源）与
- * **本地适配器**（用户自架 OpenAI 兼容服务，应用不再内置任何模型下载与推理栈）。
+ * 接入方式有 DeepSeek 官方（复用提供商 API Key，与网络搜索同源）、本地适配器
+ * （用户自架 OpenAI 兼容服务），以及 PaddleOCR-VL-1.8（模型和 llama.cpp 运行时
+ * 按需下载到用户目录，应用自动拉起本地服务）。应用不把模型打进安装包。
  *
  * 网络调用全部发生在主进程（或 WebUI 的自托管服务端）：渲染层 CSP 够不着外网，
  * multipart 表单与二进制音频也只有主进程发起来才省心。
- * 旧插件时代的契约（shared/ipc/voice.ts、ocr.ts、tts.ts 的模型下载组）随本地推理栈一起退役；
- * OCR 文字层的挂贴数据形状（OcrLineItem 等）原样搬到这里，调用方名字不变。
+ * 旧插件时代的 voice / tts 模型下载契约随旧推理栈一起退役；PaddleOCR-VL 模型
+ * 下载与目录状态在下面的 paddle 段单列，不复用旧 ocr-models 口径。
  */
 
 /* ---------- OCR 文字层的数据形状（原 shared/ipc/ocr.ts，逐字未动） ---------- */
@@ -34,6 +35,8 @@ export interface OcrLineItem {
   bbox: OcrBBox
   words?: OcrWordItem[]
   confidence?: number
+  /** 盒已按画布墨迹吸附（Paddle Spotting）：字号按墨迹高度反推，不再当行盒用 */
+  inkBox?: boolean
 }
 
 export interface OcrPageResult {
@@ -78,7 +81,83 @@ export interface CapsSystemEngine {
   kind: 'system'
 }
 
-export type CapsEngine = CapsDeepseekEngine | CapsLocalEngine | CapsSystemEngine
+/**
+ * PaddleOCR-VL-1.8：用户选择目录后下载的本地 GGUF 模型。模型、llama.cpp 运行时
+ * 都由应用下载到该目录并拉起本地 OpenAI 兼容服务；OCR 请求仍走标准
+ * `/chat/completions`。modelDir 也随引擎传入，主进程可用它自动拉起服务。
+ */
+export interface CapsPaddleEngine {
+  kind: 'paddle'
+  modelDir?: string
+  baseUrl: string
+  apiKey?: string
+  model?: string
+}
+
+export type CapsEngine = CapsDeepseekEngine | CapsLocalEngine | CapsSystemEngine | CapsPaddleEngine
+
+/* ---------- PaddleOCR-VL 本地模型：目录、状态、下载进度 ---------- */
+
+export interface CapsPaddleFileStatus {
+  name: string
+  bytes: number
+  totalBytes: number
+  complete: boolean
+}
+
+export interface CapsPaddleRuntimeStatus {
+  installed: boolean
+  /** 优先使用 Vulkan，失败/缺失时回落到 CPU */
+  kind?: 'vulkan' | 'cpu'
+  version?: string
+  path?: string
+}
+
+export type CapsPaddleServiceState = 'stopped' | 'starting' | 'running' | 'error'
+
+export interface CapsPaddleServiceStatus {
+  state: CapsPaddleServiceState
+  baseUrl: string
+  model: string
+  pid?: number
+  error?: string
+}
+
+export interface CapsPaddleModelStatus {
+  dir: string
+  installed: boolean
+  bytes: number
+  totalBytes: number
+  files: CapsPaddleFileStatus[]
+  runtime: CapsPaddleRuntimeStatus
+  service: CapsPaddleServiceStatus
+}
+
+export interface CapsPaddlePickResult {
+  canceled: boolean
+  dir: string | null
+}
+
+export interface CapsPaddleDownloadResult {
+  ok: boolean
+  status?: CapsPaddleModelStatus
+  error?: string
+}
+
+export interface CapsPaddleServiceResult {
+  ok: boolean
+  status?: CapsPaddleModelStatus
+  error?: string
+}
+
+export interface CapsPaddleProgress {
+  dir: string
+  file: string
+  received: number
+  total: number
+  percent: number
+  note?: string
+}
 
 /* ---------- OCR：一页一图，DeepSeek 端点 POST /v1/tools/ocr（multipart） ---------- */
 

@@ -65,9 +65,20 @@ export function examCardHeight(rows: number): number {
  * （「Coinbase - Buy and sell crypto」这种），208 只够放下域名。
  */
 export const WEB_CARD_W = Math.round(CARD_W * 1.2)
-/** 标题行下面的截图区高度（16:7 左右，够看出「是哪一页」又不吃画布） */
+/** 标题行下面的截图区：有真实截图尺寸时按比例长高；没有尺寸时用 0.62 的视口比例兜底 */
+export const WEB_SHOT_W = WEB_CARD_W - 18
+/** 截图区最小高度（极宽的截图 / 空态占位） */
 export const WEB_SHOT_H = 88
+const WEB_SHOT_ASPECT_FALLBACK = 0.62
+/** 截图区高度：完整显示整张图，不裁切；这里只决定画布给卡片留多高 */
+export function webShotHeight(shotAspect?: number): number {
+  const aspect = typeof shotAspect === 'number' && Number.isFinite(shotAspect) && shotAspect > 0 ? shotAspect : WEB_SHOT_ASPECT_FALLBACK
+  return Math.max(WEB_SHOT_H, Math.round(WEB_SHOT_W * aspect))
+}
 /** 网页卡总高：边框 + 标题行 + 截图 + 底部留白 */
-export const WEB_CARD_H = CARD_FRAME_H + OUTLINE_HEAD + WEB_SHOT_H + CARD_PAD_B
+export function webCardHeight(shotAspect?: number): number {
+  return CARD_FRAME_H + OUTLINE_HEAD + webShotHeight(shotAspect) + CARD_PAD_B
+}
+export const WEB_CARD_H = webCardHeight()
 
 

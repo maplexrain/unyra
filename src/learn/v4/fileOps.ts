@@ -4,9 +4,8 @@
  * 只从 V4 节点推导目标目录，不再读写 `store.fileNodes` 或 `learn/layout`。
  */
 import type { LearnStore } from '../types'
-import { getNode, getNodesByKind } from './selectors'
-import { FILES_DIR } from './paths'
-import { sanitizeSegment } from '../segments'
+import { getNodesByKind } from './selectors'
+import { FILES_DIR, goalFilesDir as v4GoalFilesDir } from './paths'
 import { readUserJson, writeUserBinary, writeUserJson } from '../../lib/storage'
 
 export function sanitizeFileName(raw: string): string {
@@ -32,10 +31,12 @@ export function isValidLocalFileUrl(url: string): boolean {
 export function goalFilesDir(store: LearnStore, goalId: string): string | null {
   const goal = store.goals.find((g) => g.id === goalId)
   if (!goal) return null
-  // 新目标按目标名；旧目标保留原来的根文档目录，避免已存在的 workspace 文件失联。
-  const legacyRoot = goal.rootNodeId ? getNode(store, goal.rootNodeId) : null
-  const seg = sanitizeSegment(legacyRoot?.title || goal.title || goal.question || '未命名目标')
-  return `docs/${seg}/${FILES_DIR}`
+  /*
+   * 必须跟 V4 的落盘位置一致：`goals/{goalId}/files`。
+   * 旧实现按目标标题拼 `docs/{标题}/files`，复制过去的 PDF 与拓扑卡里的
+   * `files/{名}` 根本不是同一个目录——资源管理器里看不到，节点也打不开。
+   */
+  return v4GoalFilesDir(goalId)
 }
 
 export interface FileManifestEntry {

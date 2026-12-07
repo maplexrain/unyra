@@ -1297,7 +1297,9 @@ describe('AgentSlot 对话历史切换回归', () => {
     }
 
     // 打开智能体页面默认选中群聊通道（不是默认落在某位 role 的会话里）
-    expect(host.textContent).toContain('还没有群消息')
+    expect(host.textContent).toContain('当前还没有群消息')
+    expect(host.textContent).toContain('发消息到群聊里，会有 agent 主动接取你的任务')
+    expect(host.textContent).not.toContain('不 @ 时先问一句派给谁')
 
     // 点 roster 里的导师行（role tab 的 title 以「导师龟」开头）
     const tutorRow = [...host.querySelectorAll<HTMLButtonElement>('button[role="tab"]')].find((b) =>

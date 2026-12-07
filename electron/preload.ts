@@ -19,6 +19,7 @@
 
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { createWebExtraBridge } from './preloadWebExtra'
+import { paddleCapsApi } from './preloadCapsPaddle'
 
 import type {
   AttachReadResult, BaseFileEditOpts, BaseFileEditResult, BaseFileEntry, BaseFileListResult, BaseFileOpResult, BaseFileReadResult,
@@ -421,7 +422,9 @@ const api = {
     filesCreate: (req: CapsFilesCreateRequest): Promise<CapsFilesCreateResult> => ipcRenderer.invoke('caps:files:create', req),
     filesRetrieve: (req: CapsFilesRetrieveRequest): Promise<CapsFilesRetrieveResult> =>
       ipcRenderer.invoke('caps:files:retrieve', req),
-    filesDelete: (req: CapsFilesDeleteRequest): Promise<CapsFilesDeleteResult> => ipcRenderer.invoke('caps:files:delete', req),
+    filesDelete: (req: CapsFilesDeleteRequest): Promise<CapsFilesDeleteResult> =>
+      ipcRenderer.invoke('caps:files:delete', req),
+    paddle: paddleCapsApi,
   },
   /**
    * 自动更新。渲染层不决定任何事：什么时候查、下没下完、能不能装，

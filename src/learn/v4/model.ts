@@ -90,9 +90,33 @@ export interface ProjectData {
   pathKind: 'relative' | 'absolute'
 }
 
+/** 一页 OCR 文字层缓存：跟着文件节点落盘，换机器 / 清浏览器缓存后仍能复原挂贴 */
+export interface FileOcrLine {
+  text: string
+  bbox: { x: number; y: number; width: number; height: number }
+  /** 已吸附到画布墨迹（见 lib/ocr/pdfTextLayer 的 snapLinesToInk） */
+  inkBox?: boolean
+}
+
+export interface FileOcrPage {
+  lines: FileOcrLine[]
+  isScanned: boolean
+  rawOcrText?: string
+  modelId?: string
+  createdAt: number
+}
+
+export interface FileOcrCache {
+  version: 1
+  /** 页码（1 起）→ 该页文字层；只缓存识别出的页，空页不入表 */
+  pages: Record<string, FileOcrPage>
+}
+
 export interface FileData {
   fileKind: 'local' | 'web'
   url: string
+  /** 这份文件从哪来（建节点时复制进目标 files 之前的磁盘路径）：同源去重用 */
+  sourcePath?: string
   titleCustomized?: boolean
   domFilter?: string
   whitelist?: string[]
@@ -100,6 +124,10 @@ export interface FileData {
   pureMode?: boolean
   cachedContent?: string
   cachedAt?: number
+  /** 文件阅览产生的标注（PDF 的标记 / 注解 / 了解），与网页 Annotation 同一口径 */
+  annotations?: Annotation[]
+  /** PDF 文字层缓存：存在节点上，不在 localStorage */
+  ocrCache?: FileOcrCache
 }
 
 /**
@@ -119,6 +147,8 @@ export interface WebData {
   titleCustomized?: boolean
   icon?: string
   shot?: string
+  /** 截图高 / 宽：卡面按这个比例完整展开，不再固定裁一条 */
+  shotAspect?: number
   shotAt?: number
   cachedContent?: string
   cachedAt?: number
@@ -154,6 +184,11 @@ export interface NodeRecord<K extends NodeKind = NodeKind> {
   title: string
   createdAt: number
   updatedAt: number
+  /**
+   * 新节点标记：节点创建时置 true，用户在拓扑里选中过之后清掉。
+   * 旧数据没有这个字段，按「不是新节点」处理。
+   */
+  isNew?: boolean
   /** 旧数据展示键（迁移期保留，用于大纲槽位对号）；新节点不写 */
   legacyKey?: string
   data: NodeDataMap[K]

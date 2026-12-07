@@ -92,6 +92,8 @@ export interface CanvasCardsProps {
   onBindFile?: (nodeUuid: string, patch: { fileKind?: FileNodeKind; url?: string; title?: string; titleCustomized?: boolean }) => ChannelResult
   /** 待绑定的网页卡：把卡面输入框里的地址写进节点（写一次就锁死，见 learn/v4/kinds/web） */
   onBindWebUrl?: (nodeUuid: string, raw: string) => ChannelResult
+  /** 用户按到一张卡：清掉这张卡的新节点标记（创建时自动选中不算） */
+  onMarkNodeSeen?: (nodeUuid: string) => void
   onToast?: (msg: string) => void
 }
 
@@ -152,22 +154,32 @@ export function CanvasCards({
   onOpenFileNode,
   onBindFile,
   onBindWebUrl,
+  onMarkNodeSeen,
   onToast,
 }: CanvasCardsProps) {
   /**
-   * 点拓扑卡上的某条注解：先把「定位请求」放进队列，再打开对应页签。
-   * 打开是异步的，目标文档 / 网页挂载后会自己消费请求并闪到原文。
+   * 点拓扑卡上的某条注解：先把请求放进队列，再打开对应页签。
+   * 打开是异步的，目标文档 / 网页挂载后会自己消费请求：locate 滚过去闪一下，
+   * edit 直接打开这条注解的输入框。
    */
-  const locateAnnotation = (card: CardView, annotation: Annotation): void => {
+  const openAnnotation = (card: CardView, annotation: Annotation, action: 'locate' | 'edit'): void => {
     if (card.kind === 'web') {
-      requestAnnotationJump(card.uuid, annotation, 'web')
+      requestAnnotationJump(card.uuid, annotation, 'web', action)
       if (onOpenFileNode) onOpenFileNode(card.uuid)
       else onToast?.(t('无法打开网页节点'))
       return
     }
-    requestAnnotationJump(card.uuid, annotation, 'teaching')
+    if (card.kind === 'file' && card.file?.fileKind === 'local') {
+      requestAnnotationJump(card.uuid, annotation, 'file', action)
+      if (onOpenFileNode) onOpenFileNode(card.uuid)
+      else onToast?.(t('无法打开文件节点'))
+      return
+    }
+    requestAnnotationJump(card.uuid, annotation, 'teaching', action)
     docs.onOpenTeach(card.uuid)
   }
+  const locateAnnotation = (card: CardView, annotation: Annotation): void => openAnnotation(card, annotation, 'locate')
+  const editAnnotation = (card: CardView, annotation: Annotation): void => openAnnotation(card, annotation, 'edit')
 
   return (
     <>
@@ -196,7 +208,7 @@ export function CanvasCards({
         /** 徽章与色调按哪个类型画：文件卡绑了网址就按网页画 */
         const tone: NodeKind = isWebCard ? 'web' : card.kind
         const annotations = card.annotations ?? []
-        const showAnnotStats = (card.kind === 'doc' || isWebNode) && annotations.length > 0
+        const showAnnotStats = (card.kind === 'doc' || isWebNode || (card.kind === 'file' && card.file?.fileKind === 'local')) && annotations.length > 0
 
         // 视口包围盒裁剪：视口外的普通卡片仅渲染轻量占位容器，削减数千个复杂子 DOM
         const inView =
@@ -222,6 +234,7 @@ export function CanvasCards({
               data-node-id={card.uuid}
               {...(tourNode ? { 'data-tour-node': tourNode } : {})}
               data-kind={tone}
+              onPointerDownCapture={card.isNew ? () => onMarkNodeSeen?.(card.uuid) : undefined}
               className={`topo-card absolute flex flex-col ${toneOf(tone)} ${card.blank ? 'is-blank' : ''} ${
                 unassigned ? 'is-unassigned' : ''
               } ${selected ? 'is-selected' : multi ? 'is-multi' : isHovered ? 'is-hover' : ''} ${
@@ -240,6 +253,11 @@ export function CanvasCards({
                 cursor: lifted ? 'grabbing' : undefined,
               }}
             >
+              {card.isNew && mustRender ? (
+                <span className="topo-new-badge" aria-label={t('新节点')} title={t('新节点：选中一次后消失')}>
+                  NEW
+                </span>
+              ) : null}
               {mustRender ? (
                 <>
                   <CardHeader
@@ -249,6 +267,7 @@ export function CanvasCards({
                     annotations={annotations}
                     showAnnotStats={showAnnotStats}
                     onLocate={(a) => locateAnnotation(card, a)}
+                    onEdit={(a) => editAnnotation(card, a)}
                   />
 
                   {card.kind === 'outline' ? (

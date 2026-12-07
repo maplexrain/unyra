@@ -125,14 +125,16 @@ export function registerGuestInputIpc(): void {
   })
 
   /*
-   * 插件标注卡片上的按钮（注入脚本 → guestPreload → 这里 → 渲染层 → 插件回调）。
+   * 标注卡片上的按钮（注入脚本 → guestPreload → 这里 → 渲染层）。
+   * 内置注解的「修改」也走同一条；插件回调再用 owner 前缀区分。
    * 三个字段都只用于「在注册表里找对应的回调」，找不到就丢。
    */
   ipcMain.on('web:mark-action', (e, raw: unknown) => {
     const p = raw as Partial<Record<'owner' | 'markId' | 'actionId', unknown>> | null
     if (!p || typeof p !== 'object') return
     if (typeof p.owner !== 'string' || typeof p.markId !== 'string' || typeof p.actionId !== 'string') return
-    if (!p.owner.startsWith('plugin:') || p.markId.length > 200 || p.actionId.length > 100) return
+    if (!p.owner.startsWith('plugin:') && p.owner !== 'builtin') return
+    if (p.markId.length > 400 || p.actionId.length > 100) return
     const win = mainWindow()
     if (!win) return
     win.webContents.send('web:mark-action', {

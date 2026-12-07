@@ -75,12 +75,21 @@ export async function shrinkIcon(dataUrl: string, maxPx = ICON_MAX): Promise<str
   }
 }
 
+/** 页面截图：压小后的 data URL + 原图高宽比（卡面按这个比例完整展开） */
+export interface PageShot {
+  dataUrl: string
+  aspect: number
+}
+
 /** 这一页整视口截一张（后台页签也能截，见 electron/app/webSession/sessionCapture），再压小 */
-export async function grabPageShot(capture: () => Promise<{ ok: true; dataUrl: string } | { ok: false; error: string }>): Promise<string | undefined> {
+export async function grabPageShot(capture: () => Promise<{ ok: true; dataUrl: string; width: number; height: number } | { ok: false; error: string }>): Promise<PageShot | undefined> {
   try {
     const r = await capture()
     if (!r.ok) return undefined
-    return await shrinkToJpeg(r.dataUrl)
+    const dataUrl = await shrinkToJpeg(r.dataUrl)
+    if (!dataUrl) return undefined
+    const aspect = r.width > 0 && r.height > 0 ? r.height / r.width : 0
+    return { dataUrl, aspect: aspect > 0 ? aspect : 0.62 }
   } catch {
     return undefined
   }

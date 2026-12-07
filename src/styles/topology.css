@@ -217,6 +217,29 @@
   gap: 6px;
 }
 
+/*
+ * 新节点角标：压在卡片右上角外沿，不占标题行高度（OUTLINE_HEAD 被目标项圆点依赖）。
+ * 只在节点创建后、用户还没在拓扑里按过它时显示。
+ */
+.topo-new-badge {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  z-index: 3;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--color-seal);
+  color: #fff;
+  font-size: 8.5px;
+  line-height: 12px;
+  font-weight: 750;
+  letter-spacing: 0.07em;
+  pointer-events: none;
+  box-shadow:
+    0 0 0 2px var(--color-card),
+    0 3px 8px -3px color-mix(in srgb, var(--color-seal) 70%, transparent);
+}
+
 .topo-badge {
   display: inline-flex;
   align-items: center;
