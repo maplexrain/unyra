@@ -52,6 +52,8 @@ export interface WebNodeAutoPatch {
   cachedAt?: number
   icon?: string
   shot?: string
+  /** 截图高 / 宽：拓扑卡按它完整展开，不再固定裁一条 */
+  shotAspect?: number
   shotAt?: number
   /** 页内标注整批替换（与文档页同一套 Annotation 口径，见 useWebMarks） */
   annotations?: Annotation[]
@@ -70,6 +72,7 @@ export default function WebPage({
   onNavigateReset,
   onPageReady,
   translation,
+  onEnsureNode,
 }: {
   tab: WebTab
   active: boolean
@@ -85,6 +88,8 @@ export default function WebPage({
   onPageReady?: (tabId: string, url: string) => void
   /** 左侧工具栏里的整页翻译实时进度（按页签由 WebTabLayer 传下来） */
   translation?: WebTranslateRail
+  /** 这枚页签未绑定节点时的「先建节点」入口（标记闸门用） */
+  onEnsureNode?: () => Promise<{ nodeId: string } | null>
 }) {
   // 挂载那一刻的地址，之后永远不变（见文件头的说明）；起始页还没有地址
   const [src] = useState(tab.ref.url)
@@ -120,6 +125,7 @@ export default function WebPage({
     webview: () => wvRef.current,
     node: () => boundNodeRef.current,
     patch: (node, annotations) => autoCacheRef.current?.(node, { annotations }),
+    ...(onEnsureNode ? { ensureNode: onEnsureNode } : {}),
     translation,
   })
   /*
@@ -210,7 +216,7 @@ export default function WebPage({
         // 这一轮等待期间页签可能已经换了卡：按 id 复核一次再写
         const now = boundNodeRef.current
         if (!now || now.id !== node.id) return
-        autoCacheRef.current?.(now, { shot, shotAt: Date.now() })
+        autoCacheRef.current?.(now, { shot: shot.dataUrl, shotAspect: shot.aspect, shotAt: Date.now() })
       })
     }
     shotRef.current = takeShot

@@ -46,11 +46,13 @@ export interface BuildOpenTargetsParams {
   newExam: (nodeId: string) => void
   openWsFile?: (nodeId: string, seg: string) => void
   openLocalFile?: (path: string) => void
+  /** 打开常规设置；不传则退回只开 settings 页签（保留旧调用方） */
+  openSettings?: () => void
 }
 
 /** 从 LearnStore 中构建当前目标下全部可打开的目标清单 */
 export function buildOpenTargets(params: BuildOpenTargetsParams): VimOpenTarget[] {
-  const { store, openTab, openExam, openExamCopy, newExam, openWsFile, openLocalFile } = params
+  const { store, openTab, openExam, openExamCopy, newExam, openWsFile, openLocalFile, openSettings } = params
   const targets: VimOpenTarget[] = []
   const activeGoalId = store.activeGoalId
   const goalNodes = nodesOf(store).filter((n) => !activeGoalId || n.goalId === activeGoalId)
@@ -232,7 +234,7 @@ export function buildOpenTargets(params: BuildOpenTargetsParams): VimOpenTarget[
     subtitle: '应用外观、快捷键与模型配置',
     badge: '设置页签',
     kind: 'settings',
-    action: () => openTab({ kind: 'settings' }),
+    action: () => (openSettings ? openSettings() : openTab({ kind: 'settings' })),
   })
 
   // 9.5 用户中心页签

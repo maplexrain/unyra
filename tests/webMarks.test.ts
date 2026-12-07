@@ -200,12 +200,56 @@ describe('悬停出卡片（不用点）', () => {
     enter(marks('note')[0])
     expect(hud.style.opacity).toBe('1')
     expect(hud.textContent).toContain('这条要复习')
+    // 标题行已经去掉：卡片里只剩正文，不再先来一行「注解」
+    expect(hud.textContent).toBe('这条要复习')
+    // 与文档页同一套提示：气泡带指向标记的小三角，贴在文字上方（顶部放不下才翻下去）
+    expect(hud.querySelector('[aria-hidden="true"]')).not.toBeNull()
+    expect(['top', 'bottom']).toContain(hud.getAttribute('data-side'))
 
     leave(marks('note')[0])
-    expect(hud.style.opacity).toBe('1') // 有 120ms 宽限，不闪断
+    expect(hud.style.opacity).toBe('1') // 有 320ms 宽限，不闪断
+    vi.advanceTimersByTime(200)
+    expect(hud.style.opacity).toBe('1')
     vi.advanceTimersByTime(200)
     expect(hud.style.opacity).toBe('0')
     vi.useRealTimers()
+  })
+
+  it('鼠标移到卡片上时不收起，离开卡片后按宽限收起', () => {
+    vi.useFakeTimers()
+    paint([{ term: '这里有一句要记的话。', body: '这条要复习', kind: 'note', occurrence: 0 }])
+    const hud = document.querySelector('[data-unyra-card="hover"]') as HTMLElement
+    enter(marks('note')[0])
+    leave(marks('note')[0])
+    enter(hud)
+    vi.advanceTimersByTime(500)
+    expect(hud.style.opacity).toBe('1')
+    leave(hud)
+    vi.advanceTimersByTime(400)
+    expect(hud.style.opacity).toBe('0')
+    vi.useRealTimers()
+  })
+
+  it('注解卡片提供「修改」，点击回传 builtin / term#occurrence / edit', () => {
+    const action = vi.fn()
+    ;(window as unknown as { __unyraMarkAction: typeof action }).__unyraMarkAction = action
+    paint([{
+      term: '这里有一句要记的话。',
+      body: '这条要复习',
+      kind: 'note',
+      occurrence: 0,
+      id: '这里有一句要记的话。#0',
+      card: { actions: [{ id: 'edit', label: '修改' }] },
+    }])
+    const hud = document.querySelector('[data-unyra-card="hover"]') as HTMLElement
+    enter(marks('note')[0])
+    const btn = hud.querySelector('button')!
+    // 文字按钮已换成 SVG 图标：没有文字，动作名只留在无障碍属性里
+    expect(btn.textContent?.trim()).toBe('')
+    expect(btn.querySelector('svg')).not.toBeNull()
+    expect(btn.getAttribute('aria-label')).toBe('修改')
+    btn.click()
+    expect(action).toHaveBeenCalledWith('builtin', '这里有一句要记的话。#0', 'edit')
   })
 
   it('「了解」也能悬停看释义', () => {
@@ -237,7 +281,7 @@ describe('划词菜单（选中就浮在选区上方）', () => {
 
   const menu = (): HTMLElement | null => document.getElementById('unyra-sel-menu')
 
-  it('划完一段短词条：横排四项，每项带 SVG 图标', async () => {
+  it('划完一段短词条：四项横排在同一张卡里，每项带 SVG 图标', async () => {
     runWatcher()
     // 不带句读的短词条才有「了解」（与文档页 concept 规则一致，见 itemsOf）
     select('先读第一句', 0)
@@ -245,11 +289,14 @@ describe('划词菜单（选中就浮在选区上方）', () => {
     await new Promise((r) => setTimeout(r, 10))
     const el = menu()
     expect(el).not.toBeNull()
-    const buttons = Array.from(el!.querySelectorAll('button'))
-    expect(buttons.map((b) => b.textContent)).toEqual(['了解1', '注解2', '询问3', '标记4'])
+    const buttons = Array.from(
+      el!.querySelectorAll('[data-unyra-sel-actions] button'),
+    )
+    expect(buttons.map((b) => b.textContent)).toEqual(['了解', '注解', '询问', '标记'])
     expect(buttons.every((b) => b.querySelector('svg'))).toBe(true)
-    // 横排：容器是 row，不是 column
-    expect(el!.style.flexDirection).toBe('row')
+    // 卡片本身是竖排（预览在上、动作在下），动作行是横排
+    expect(el!.style.flexDirection).toBe('column')
+    expect((el!.querySelector('[data-unyra-sel-actions]') as HTMLElement).style.flexDirection).not.toBe('column')
     // 摆在选区上方（rect.top = 20）
     expect(parseFloat(el!.style.top)).toBeLessThan(20)
   })
@@ -275,8 +322,8 @@ describe('划词菜单（选中就浮在选区上方）', () => {
     sel.addRange(whole)
     document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0 }))
     await new Promise((r) => setTimeout(r, 10))
-    const texts = Array.from(menu()!.querySelectorAll('button')).map((b) => b.textContent)
-    expect(texts).toContain('了解1')
+    const texts = Array.from(menu()!.querySelectorAll('[data-unyra-sel-actions] button')).map((b) => b.textContent)
+    expect(texts).toContain('了解')
     expect(texts.length).toBe(4)
   })
 
@@ -292,8 +339,8 @@ describe('划词菜单（选中就浮在选区上方）', () => {
     sel.addRange(whole)
     document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0 }))
     await new Promise((r) => setTimeout(r, 10))
-    const texts = Array.from(menu()!.querySelectorAll('button')).map((b) => b.textContent)
-    expect(texts).not.toContain('了解1')
+    const texts = Array.from(menu()!.querySelectorAll('[data-unyra-sel-actions] button')).map((b) => b.textContent)
+    expect(texts).not.toContain('了解')
     expect(texts.length).toBe(3)
   })
 
@@ -309,6 +356,27 @@ describe('划词菜单（选中就浮在选区上方）', () => {
     expect(cached.occurrence).toBe(1)
     expect(typeof cached.at).toBe('number')
     expect(picked).toEqual(['selection:mark'])
+    expect(menu()).toBeNull()
+  })
+
+  it('点「注解」：就在菜单里写，回车把正文随选区一起回传', async () => {
+    const picked = runWatcher()
+    select('这里有一句要记的话。', 0)
+    document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0 }))
+    await new Promise((r) => setTimeout(r, 10))
+    const noteBtn = Array.from(menu()!.querySelectorAll('button')).find(
+      (b) => (b.textContent ?? '') === '注解',
+    )!
+    noteBtn.click()
+    const ta = menu()!.querySelector('textarea') as HTMLTextAreaElement
+    expect(ta).not.toBeNull()
+    ta.value = '这一段要记下来'
+    ta.dispatchEvent(new Event('input', { bubbles: true }))
+    ta.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter' }))
+    const cached = (window as unknown as Record<string, { body?: string; term: string }>).__unyraPickSel
+    expect(cached.term).toBe('这里有一句要记的话。')
+    expect(cached.body).toBe('这一段要记下来')
+    expect(picked).toEqual(['selection:note'])
     expect(menu()).toBeNull()
   })
 

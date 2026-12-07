@@ -8,12 +8,15 @@
  */
 import type { Annotation } from '../../learn/types'
 
-/** 标注落在哪种原文里：教学文档，还是网页节点 */
-export type AnnotationJumpTarget = 'teaching' | 'web'
+/** 标注落在哪种原文里：教学文档、网页节点，还是本地文件节点（PDF） */
+export type AnnotationJumpTarget = 'teaching' | 'web' | 'file'
+/** 到原文后做什么：滚过去闪一下，还是直接打开这条注解的编辑框 */
+export type AnnotationJumpAction = 'locate' | 'edit'
 
 export interface AnnotationJump {
   nodeId: string
   target: AnnotationJumpTarget
+  action: AnnotationJumpAction
   annotation: Annotation
   createdAt: number
   nonce: number
@@ -33,10 +36,12 @@ export function requestAnnotationJump(
   nodeId: string,
   annotation: Annotation,
   target: AnnotationJumpTarget,
+  action: AnnotationJumpAction = 'locate',
 ): AnnotationJump {
   const jump: AnnotationJump = {
     nodeId,
     target,
+    action,
     annotation,
     createdAt: Date.now(),
     nonce: nextNonce++,

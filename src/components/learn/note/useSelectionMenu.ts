@@ -27,7 +27,8 @@ interface Opts {
  */
 export function useSelectionMenu({ bodyRef, content, html }: Opts) {
   const menuRef = useRef<HTMLDivElement | null>(null)
-  const inputRef = useRef<HTMLInputElement | null>(null)
+  const inputRef = useRef<HTMLTextAreaElement | null>(null)
+  const noteRef = useRef<HTMLTextAreaElement | null>(null)
   const [menu, setMenu] = useState<SelectionMenu | null>(null)
   /**
    * 选中菜单是否展开，交给 usePresence 管：收起时只把 open 置 false、留着数据，
@@ -42,6 +43,9 @@ export function useSelectionMenu({ bodyRef, content, html }: Opts) {
   // 询问态：菜单换成输入框
   const [asking, setAsking] = useState(false)
   const [question, setQuestion] = useState('')
+  // 注解态：同样在菜单里就地展开，不再另开底部大弹窗
+  const [noting, setNoting] = useState(false)
+  const [note, setNote] = useState('')
 
   // 选中文字 → 弹出菜单。绑定在 document 上：从文档内拖拽、在文档之外松开鼠标时，
   // mouseup 落在 window 上而不是文档节点上，绑在节点上就收不到、菜单不弹。
@@ -89,6 +93,7 @@ export function useSelectionMenu({ bodyRef, content, html }: Opts) {
         setMenu({
           anchorTop: rect.top,
           anchorBottom: rect.bottom,
+          anchorLeft: rect.left,
           caretX: e.clientX,
           caretY: e.clientY,
           text,
@@ -101,6 +106,8 @@ export function useSelectionMenu({ bodyRef, content, html }: Opts) {
         setMenuOpen(true)
         setQuestion('')
         setAsking(false)
+        setNote('')
+        setNoting(false)
       }, 0)
     }
     document.addEventListener('mouseup', onUp)
@@ -113,6 +120,7 @@ export function useSelectionMenu({ bodyRef, content, html }: Opts) {
     const onDown = (e: MouseEvent) => {
       if (menuRef.current?.contains(e.target as Node)) return
       setAsking(false)
+      setNoting(false)
       setMenuOpen(false)
     }
     const onScroll = (e: Event) => {
@@ -124,11 +132,13 @@ export function useSelectionMenu({ bodyRef, content, html }: Opts) {
        */
       if (menuRef.current?.contains(e.target as Node)) return
       setAsking(false)
+      setNoting(false)
       setMenuOpen(false)
     }
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
       setAsking(false)
+      setNoting(false)
       setMenuOpen(false)
     }
     document.addEventListener('mousedown', onDown)
@@ -143,40 +153,33 @@ export function useSelectionMenu({ bodyRef, content, html }: Opts) {
   }, [setMenuOpen])
 
   /*
-   * 竖向菜单摆到**文档列外侧**：落点靠近文档左沿就放左边，靠近右沿就放右边。
-   * 文档列（.doc-measure）之外留白由排版层保证（最大宽度 = 容器 100% - 400px），
-   * 这 400px 就是菜单的落脚处。竖直方向与选区顶对齐，再夹进视口。
+   * 和 PDF / 网页页签同一套摆法：菜单贴着选区出现，不再是「文档列外侧」。
+   * 横向从选区左沿起、越界只做最小位移；纵向优先落在选区下沿外 8px，
+   * 下方放不下才翻到选区上方，再夹进视口。
    */
   useLayoutEffect(() => {
     const el = menuRef.current
     if (!el || !menu) return
-    const body = bodyRef.current
-    const doc = body?.closest('.doc-measure') as HTMLElement | null
-    const docRect = doc?.getBoundingClientRect()
     const menuW = el.offsetWidth
     const menuH = el.offsetHeight
     const vw = window.innerWidth
     const vh = window.innerHeight
-    let left: number
-    if (docRect) {
-      const closerToLeft = Math.abs(menu.caretX - docRect.left) <= Math.abs(docRect.right - menu.caretX)
-      left = closerToLeft ? docRect.left - menuW - 10 : docRect.right + 10
-    } else {
-      left = menu.caretX < vw / 2 ? menu.caretX - menuW - 10 : menu.caretX + 10
-    }
-    // 越界时只做最小位移，绝不把菜单压扁或裁掉
-    left = Math.min(Math.max(8, left), Math.max(8, vw - menuW - 8))
-    let top = menu.anchorTop
-    if (top + menuH > vh - 8) top = vh - menuH - 8
-    top = Math.max(8, top)
+    const left = Math.min(Math.max(8, menu.anchorLeft), Math.max(8, vw - menuW - 8))
+    let top = menu.anchorBottom + 8
+    if (top + menuH > vh - 8) top = menu.anchorTop - menuH - 8
+    top = Math.min(Math.max(8, top), Math.max(8, vh - menuH - 8))
     el.style.left = `${left}px`
     el.style.top = `${top}px`
-  }, [menu, asking, menuMounted, bodyRef])
+  }, [menu, asking, noting, menuMounted])
 
   useEffect(() => {
     // preventScroll：聚焦若触发滚动，会被「滚动即收起」的逻辑立刻关掉菜单
     if (asking) inputRef.current?.focus({ preventScroll: true })
   }, [asking])
+
+  useEffect(() => {
+    if (noting) noteRef.current?.focus({ preventScroll: true })
+  }, [noting])
 
   /*
    * 数字键触发菜单项：菜单开着时按 1..n 就是点第 1..n 项。
@@ -189,7 +192,7 @@ export function useSelectionMenu({ bodyRef, content, html }: Opts) {
    * 带修饰键（那是别的快捷键的活）。
    */
   useEffect(() => {
-    if (!menu || asking) return
+    if (!menu || asking || noting) return
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
       const el = e.target as HTMLElement | null
@@ -203,11 +206,13 @@ export function useSelectionMenu({ bodyRef, content, html }: Opts) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [menu, asking])
+  }, [menu, asking, noting])
 
   const dismiss = () => {
     setAsking(false)
     setQuestion('')
+    setNote('')
+    setNoting(false)
     setMenuOpen(false)
     window.getSelection()?.removeAllRanges()
   }
@@ -216,10 +221,15 @@ export function useSelectionMenu({ bodyRef, content, html }: Opts) {
     menu,
     menuRef,
     inputRef,
+    noteRef,
     asking,
     setAsking,
     question,
     setQuestion,
+    noting,
+    setNoting,
+    note,
+    setNote,
     menuMounted,
     menuClosing,
     setMenuOpen,

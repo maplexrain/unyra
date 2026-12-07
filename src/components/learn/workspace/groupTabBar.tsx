@@ -19,6 +19,7 @@ import { tabKey, tabTitle } from '../../../learn/tabs'
 import { groupOf, promoteActivityTab } from '../../../learn/groups'
 import { getNode } from '../../../learn/v4/selectors'
 import { isWeb } from '../../../lib/native'
+import { t } from '../../../i18n'
 import type { GroupBodyCtx } from './GroupBodyCtx'
 import TabBar from '../TabBar'
 
@@ -78,6 +79,8 @@ export function renderGroupTabBar(
     openBlankTab,
     examTabTitle,
     makeWebNode,
+    makeFileNode,
+    onToast,
   } = ctx
   const titleOf = (ref: TabRef): string =>
     tabTitle(
@@ -109,9 +112,20 @@ export function renderGroupTabBar(
       favoriteOf={isTabFavorite}
       onToggleFavorite={toggleTabFavorite}
       onTogglePin={(tab) => toggleTabPin(groupId, tab)}
-      // 右键「生成节点」：这一页落成拓扑卡。卡名优先用页面的真标题（加载完才有），
-      // 取不到才退回栏上那个（tabTitle 兜底成域名）
-      onMakeNode={(tab) => makeWebNode(tab, (webMeta[tab.id]?.title || titleOf(tab.ref)).trim())}
+      // 右键「生成节点」：网页落成网页卡，外部文件落成本地文件卡。
+      // 卡名优先用页面真标题（加载完才有），取不到才退回栏上那个（tabTitle 兜底成域名/文件名）
+      onMakeNode={(tab) => {
+        const title = (webMeta[tab.id]?.title || titleOf(tab.ref)).trim()
+        if (tab.ref.kind === 'web') makeWebNode(tab, title)
+        else if (tab.ref.kind === 'local') {
+          // 已经是文件节点页签：不再复制第二份，也不长出第二张卡
+          if (tab.ref.fileNodeId) {
+            onToast(t('这枚页签已经是文件节点'))
+            return
+          }
+          void makeFileNode(tab.ref.path, title, undefined, { tabId: tab.id, groupId })
+        }
+      }}
       // 资源管理器/外部拖进来的引用落在这一格的页签栏上：还原成页签开在这一格里
       onDropChip={openChipInGroup(groupId)}
       focused={focused}

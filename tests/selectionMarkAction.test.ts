@@ -12,6 +12,7 @@ describe('SelectionMenuPopup mark action & annotation persistence', () => {
   const dummyMenu: SelectionMenu = {
     anchorTop: 50,
     anchorBottom: 80,
+    anchorLeft: 100,
     caretX: 100,
     caretY: 60,
     text: '高亮测试文本',
@@ -25,7 +26,8 @@ describe('SelectionMenuPopup mark action & annotation persistence', () => {
   it('renders mark action button with hotkey 4', () => {
     const runAction = vi.fn()
     const menuRef = createRef<HTMLDivElement>()
-    const inputRef = createRef<HTMLInputElement>()
+    const inputRef = createRef<HTMLTextAreaElement>()
+    const noteRef = createRef<HTMLTextAreaElement>()
     const container = document.createElement('div')
     document.body.appendChild(container)
     const root = createRoot(container)
@@ -37,13 +39,20 @@ describe('SelectionMenuPopup mark action & annotation persistence', () => {
           pending: false,
           menuRef,
           inputRef,
+          noteRef,
           asking: false,
           question: '',
           setQuestion: () => {},
           setAsking: () => {},
+          noting: false,
+          note: '',
+          setNote: () => {},
+          setNoting: () => {},
+          onSaveNote: () => true,
           menuClosing: false,
           runAction,
           submitAsk: () => {},
+          onClose: () => {},
         })
       )
     })
@@ -51,7 +60,9 @@ describe('SelectionMenuPopup mark action & annotation persistence', () => {
     const markBtn = container.querySelector('button[data-hotkey="4"]') as HTMLButtonElement | null
     expect(markBtn).not.toBeNull()
     expect(markBtn!.textContent).toContain('标记')
-    expect(markBtn!.textContent).toContain('4')
+    // 数字键不再画在按钮里，只留在 title 中（与 PDF 菜单同一长相）
+    expect(markBtn!.textContent).not.toContain('4')
+    expect(markBtn!.title).toContain('4')
 
     act(() => {
       markBtn!.click()
@@ -67,7 +78,8 @@ describe('SelectionMenuPopup mark action & annotation persistence', () => {
   it('renders "取消标记" when hasMark is true', () => {
     const runAction = vi.fn()
     const menuRef = createRef<HTMLDivElement>()
-    const inputRef = createRef<HTMLInputElement>()
+    const inputRef = createRef<HTMLTextAreaElement>()
+    const noteRef = createRef<HTMLTextAreaElement>()
     const container = document.createElement('div')
     document.body.appendChild(container)
     const root = createRoot(container)
@@ -79,13 +91,20 @@ describe('SelectionMenuPopup mark action & annotation persistence', () => {
           pending: false,
           menuRef,
           inputRef,
+          noteRef,
           asking: false,
           question: '',
           setQuestion: () => {},
           setAsking: () => {},
+          noting: false,
+          note: '',
+          setNote: () => {},
+          setNoting: () => {},
+          onSaveNote: () => true,
           menuClosing: false,
           runAction,
           submitAsk: () => {},
+          onClose: () => {},
         })
       )
     })
@@ -98,6 +117,54 @@ describe('SelectionMenuPopup mark action & annotation persistence', () => {
       unmarkBtn!.click()
     })
     expect(runAction).toHaveBeenCalledWith('mark')
+
+    act(() => {
+      root.unmount()
+    })
+    container.remove()
+  })
+
+  it('renders inline note editor when noting, saves without opening a dialog', () => {
+    const onSaveNote = vi.fn(() => true)
+    const menuRef = createRef<HTMLDivElement>()
+    const inputRef = createRef<HTMLTextAreaElement>()
+    const noteRef = createRef<HTMLTextAreaElement>()
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+
+    act(() => {
+      root.render(
+        React.createElement(SelectionMenuPopup, {
+          menu: dummyMenu,
+          pending: false,
+          menuRef,
+          inputRef,
+          noteRef,
+          asking: false,
+          question: '',
+          setQuestion: () => {},
+          setAsking: () => {},
+          noting: true,
+          note: '测试注解',
+          setNote: () => {},
+          setNoting: () => {},
+          onSaveNote,
+          menuClosing: false,
+          runAction: () => {},
+          submitAsk: () => {},
+          onClose: () => {},
+        })
+      )
+    })
+
+    const save = Array.from(container.querySelectorAll('button')).find((b) => b.textContent === '保存')!
+    expect(save).toBeDefined()
+    expect(container.querySelector('textarea')).not.toBeNull()
+    act(() => {
+      save.click()
+    })
+    expect(onSaveNote).toHaveBeenCalledWith('测试注解')
 
     act(() => {
       root.unmount()

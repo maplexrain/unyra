@@ -35,8 +35,15 @@ import {
 } from '../../shared/ipc/capabilities'
 import { getUserDataDir } from '../storage/userData'
 import { deepseekAsr, deepseekFilesCreate, deepseekFilesDelete, deepseekFilesList, deepseekOcr, deepseekTts } from './deepseek'
-import { localOcr, localStt, localTts } from './local'
+import { localOcr, localStt, localTts, paddleOcr } from './local'
 import { systemOcr } from './system'
+import {
+  cancelPaddleDownload,
+  downloadPaddleModel,
+  paddleModelStatus,
+  pickPaddleModelDir,
+} from './paddle'
+import { ensurePaddleServer, startPaddleServer, stopPaddleServer } from './paddleRuntime'
 import { cacheGet, cacheSet } from './cache'
 import { encodeWavFromFloat32 } from './wav'
 
@@ -53,6 +60,11 @@ export function registerCapabilitiesIpc(): void {
         if (r.lines.length > 0) return { ok: true as const, text: r.fullText, lines: r.lines }
         return { ok: false as const, error: r.rawOcrText ?? '系统 OCR 未识别出文字' }
       }
+      if (req.engine.kind === 'paddle') {
+        const started = await ensurePaddleServer(req.engine.modelDir)
+        if (!started.ok) return { ok: false, error: started.error || '本地 OCR 服务未启动' }
+        return await paddleOcr(req)
+      }
       return req.engine.kind === 'deepseek'
         ? req.engine.apiKey
           ? await deepseekOcr(req)
@@ -62,6 +74,15 @@ export function registerCapabilitiesIpc(): void {
       return { ok: false, error: err instanceof Error ? err.message : 'OCR 失败' }
     }
   })
+
+  /* ---------- PaddleOCR-VL 本地模型：选择目录 / 状态 / 一键安装 / 启停服务 ---------- */
+
+  ipcMain.handle('caps:paddle:pickDir', async () => pickPaddleModelDir())
+  ipcMain.handle('caps:paddle:status', async (_e, dir: unknown) => paddleModelStatus(dir))
+  ipcMain.handle('caps:paddle:download', async (e, dir: unknown) => downloadPaddleModel(e.sender, dir))
+  ipcMain.handle('caps:paddle:start', async (_e, dir: unknown) => startPaddleServer(dir))
+  ipcMain.handle('caps:paddle:stop', async () => stopPaddleServer())
+  ipcMain.handle('caps:paddle:cancel', async () => cancelPaddleDownload())
 
   ipcMain.handle('caps:tts', async (_e, req: CapsTtsRequest): Promise<CapsTtsResult> => {
     try {
@@ -168,6 +189,7 @@ export async function dispatchCapsOcr(req: CapsOcrRequest): Promise<CapsOcrResul
     if (r.lines.length > 0) return { ok: true as const, text: r.fullText, lines: r.lines }
     return { ok: false as const, error: r.rawOcrText ?? '系统 OCR 未识别出文字' }
   }
+  if (req.engine.kind === 'paddle') return paddleOcr(req)
   return req.engine.kind === 'deepseek' ? deepseekOcr(req) : localOcr(req)
 }
 

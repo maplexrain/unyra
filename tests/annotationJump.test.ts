@@ -14,12 +14,14 @@ describe('拓扑注解定位请求队列', () => {
 
   it('订阅时已有请求会立刻收到；完成只清自己那一发', () => {
     const jump = requestAnnotationJump('n1', A, 'teaching')
+    expect(jump.action).toBe('locate')
     const listener = vi.fn()
     const off = subscribeAnnotationJump(listener)
     expect(listener).toHaveBeenCalledWith(jump)
     expect(currentAnnotationJump()).toEqual(jump)
 
-    const later = requestAnnotationJump('n2', { ...A, term: '连续' }, 'web')
+    const later = requestAnnotationJump('n2', { ...A, term: '连续' }, 'web', 'edit')
+    expect(later.action).toBe('edit')
     finishAnnotationJump(jump)
     expect(currentAnnotationJump()).toEqual(later)
     off()

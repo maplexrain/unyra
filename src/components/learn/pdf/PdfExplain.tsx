@@ -4,11 +4,12 @@
  *
  * 坐标一律存成页面内的百分比：缩放（zoom）变化后热区仍然贴在原处。
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   Check,
   Loader2,
   MessageCircleQuestion,
+  Pencil,
   RotateCcw,
   ScanText,
   X,
@@ -45,24 +46,36 @@ interface HoverState {
   text: string
   x: number
   y: number
+  kind: 'note' | 'understand'
+  annotationId?: string
+  /** 标记在屏幕上的实测矩形：tip 挂在它正上方，不再跟鼠标走 */
+  anchor?: ScreenBox
 }
 
-interface ScreenBox {
+/** 标记在屏幕上的实测矩形（固定定位用） */
+export interface PdfTipAnchor {
   left: number
   top: number
   width: number
   height: number
 }
 
-/** 框选小于这个尺寸视为误触（点击而非拖拽） */
+/** 框选矩形（PDF 根容器坐标）与 tip 锚点形状相同 */
+type ScreenBox = PdfTipAnchor
 const MIN_SELECTION_PX = 12
 /** 送给模型的图最长边：再大只是多烧 token，PDF 文字在这个尺寸下已经清楚 */
 const MAX_CROP_EDGE = 1400
 
 export function usePdfExplain({
   scrollRef,
+  onAsk,
+  onEditAnnotation,
 }: {
   scrollRef: React.RefObject<HTMLDivElement | null>
+  /** 顶栏「询问」：有选中的文字时向导师提问，没有就由宿主提示先选一段 */
+  onAsk?: () => void
+  /** hover tip 里的「修改」：与左侧注解统计同一条开框路径 */
+  onEditAnnotation?: (id: string) => void
 }) {
   const [mode, setMode] = useState<'idle' | 'select' | 'confirm'>('idle')
   const [selection, setSelection] = useState<Selection | null>(null)
@@ -70,6 +83,55 @@ export function usePdfExplain({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [hover, setHover] = useState<HoverState | null>(null)
+  const tipRef = useRef<HTMLDivElement | null>(null)
+  const arrowRef = useRef<HTMLSpanElement | null>(null)
+  /** 从标记挪到 tip 上的宽限：tip 上的「修改」要能点到，不能一离开标记就消失 */
+  const hoverTimer = useRef<number | null>(null)
+  const cancelHoverClear = useCallback(() => {
+    if (hoverTimer.current !== null) {
+      window.clearTimeout(hoverTimer.current)
+      hoverTimer.current = null
+    }
+  }, [])
+  const clearHoverSoon = useCallback(() => {
+    cancelHoverClear()
+    hoverTimer.current = window.setTimeout(() => {
+      hoverTimer.current = null
+      setHover(null)
+    }, 180)
+  }, [cancelHoverClear])
+  useEffect(() => () => cancelHoverClear(), [cancelHoverClear])
+
+  /*
+   * tip 一律挂在标记正上方：先按内容量出真实宽高，再算落点与箭头的水平偏移。
+   * 宽度不再写死——短注解（「测试」）就收成一小块，长注解到 max-width 再换行；
+   * 标记贴到页面顶部、上方真放不下时，才翻到标记下方并把箭头转到顶边。
+   */
+  useLayoutEffect(() => {
+    const el = tipRef.current
+    const anchor = hover?.anchor
+    if (!el || !anchor) return
+    const w = el.offsetWidth
+    const h = el.offsetHeight
+    const vw = window.innerWidth
+    const vh = window.innerHeight
+    const cx = anchor.left + anchor.width / 2
+    const left = Math.max(8, Math.min(cx - w / 2, vw - w - 8))
+    let top = anchor.top - h - 8
+    const side: 'top' | 'bottom' = top < 8 ? 'bottom' : 'top'
+    if (side === 'bottom') top = Math.min(anchor.top + anchor.height + 8, vh - h - 8)
+    top = Math.max(8, top)
+    el.style.left = `${left}px`
+    el.style.top = `${top}px`
+    el.style.visibility = 'visible'
+    const arrow = arrowRef.current
+    if (arrow) {
+      arrow.style.left = `${Math.max(14, Math.min(cx - left, w - 14))}px`
+      arrow.style.bottom = side === 'top' ? '-5px' : 'auto'
+      arrow.style.top = side === 'bottom' ? '-5px' : 'auto'
+      arrow.style.transform = `translateX(-50%) rotate(${side === 'top' ? 225 : 45}deg)`
+    }
+  }, [hover])
   /** 框选矩形在 PDF 根容器里的坐标：在事件/滚动里量好再渲染，渲染期不读 DOM ref */
   const [box, setBox] = useState<ScreenBox | null>(null)
   const selectionRef = useRef<Selection | null>(null)
@@ -77,6 +139,7 @@ export function usePdfExplain({
   const [dragging, setDragging] = useState(false)
 
   const reset = () => {
+    cancelHoverClear()
     dragRef.current = null
     selectionRef.current = null
     setDragging(false)
@@ -261,9 +324,9 @@ export function usePdfExplain({
       </button>
       <button
         type="button"
-        disabled
-        title={t('询问：暂未开放')}
-        className="flex h-7 cursor-not-allowed items-center gap-1 rounded-none px-2 text-[11.5px] text-ink-faint opacity-60"
+        onClick={onAsk}
+        title={t('就 PDF 中选中的文字向 AI 提问')}
+        className="flex h-7 items-center gap-1 rounded-none px-2 text-[11.5px] text-ink-soft transition hover:bg-card/70 hover:text-ink"
       >
         <MessageCircleQuestion size={13} />
         <span>{t('询问')}</span>
@@ -331,10 +394,51 @@ export function usePdfExplain({
 
       {hover && (
         <div
-          className="pointer-events-none fixed z-[70] max-h-[240px] w-[min(300px,calc(100vw-24px))] overflow-y-auto border border-line-strong bg-card/98 px-3 py-2 text-[12px] leading-relaxed text-ink shadow-xl backdrop-blur"
-          style={hoverStyle(hover)}
+          ref={tipRef}
+          data-kind={hover.kind}
+          onMouseEnter={cancelHoverClear}
+          onMouseLeave={clearHoverSoon}
+          className={`annot-hover-tip fixed z-[70] ${
+            hover.annotationId && onEditAnnotation ? 'pointer-events-auto' : 'pointer-events-none'
+          }`}
+          style={
+            hover.anchor
+              ? {
+                  left: 0,
+                  top: 0,
+                  visibility: 'hidden',
+                  maxWidth: `min(${hover.kind === 'note' ? 340 : 300}px, calc(100vw - 24px))`,
+                }
+              : hoverStyle(hover)
+          }
         >
-          {hover.text}
+          {hover.anchor && (
+            <span ref={arrowRef} aria-hidden className="annot-hover-arrow" />
+          )}
+          {hover.kind === 'note' ? (
+            <div className="annot-hover-body">
+              {hover.text}
+              {hover.annotationId && onEditAnnotation && (
+                <span className="ml-1.5 inline-flex align-[-4px]">
+                  <button
+                    type="button"
+                    title={t('修改注解')}
+                    aria-label={t('修改注解')}
+                    onClick={() => {
+                      const id = hover.annotationId
+                      setHover(null)
+                      if (id) onEditAnnotation(id)
+                    }}
+                    className="flex h-[19px] w-[19px] items-center justify-center rounded-[4px] text-ink-faint transition hover:bg-seal/10 hover:text-seal-deep"
+                  >
+                    <Pencil size={13} />
+                  </button>
+                </span>
+              )}
+            </div>
+          ) : (
+            hover.text
+          )}
         </div>
       )}
     </>
@@ -345,9 +449,24 @@ export function usePdfExplain({
     [items],
   )
 
-  const onExplainHover = useCallback((text: string | null, x: number, y: number) => {
-    setHover(text ? { text, x, y } : null)
-  }, [])
+  const onExplainHover = useCallback(
+    (
+      text: string | null,
+      x: number,
+      y: number,
+      kind: 'note' | 'understand' = 'understand',
+      annotationId?: string,
+      anchor?: ScreenBox,
+    ) => {
+      if (!text) {
+        clearHoverSoon()
+        return
+      }
+      cancelHoverClear()
+      setHover({ text, x, y, kind, annotationId, anchor })
+    },
+    [cancelHoverClear, clearHoverSoon],
+  )
 
   return {
     toolbar,
@@ -357,14 +476,7 @@ export function usePdfExplain({
   }
 }
 
-/** 解释气泡贴鼠标右下，靠右/下时反向推，避免被视口裁掉或压窄 */
+/** 兜底：没有标记矩形时（旧调用方）才贴鼠标右下；宽度交给 CSS 随内容走 */
 function hoverStyle(h: HoverState): React.CSSProperties {
-  const vw = window.innerWidth
-  const vh = window.innerHeight
-  const w = Math.min(300, vw - 24)
-  let left = h.x + 14
-  let top = h.y + 16
-  if (left + w > vw - 12) left = Math.max(12, h.x - w - 14)
-  if (top + 240 > vh - 12) top = Math.max(12, h.y - 240)
-  return { left, top, width: w }
+  return { left: h.x + 14, top: h.y + 16 }
 }

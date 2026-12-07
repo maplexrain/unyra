@@ -55,6 +55,7 @@ export function Topbar({
   explorerOpen = false,
   onToggleTopology,
   topologyOpen = false,
+  hasNewNodes = false,
   hasActiveGoal,
   onTabsSlot,
 }: {
@@ -72,6 +73,8 @@ export function Topbar({
   onToggleTopology?: () => void
   /** 拓扑浮层是否正开着：开时按钮保持按下态 */
   topologyOpen?: boolean
+  /** 当前目标还有没被选中过的新节点：拓扑图按钮持续脉冲 */
+  hasNewNodes?: boolean
   /** 当前是否真的有激活目标：没有目标时不显示拓扑图入口 */
   hasActiveGoal?: boolean
   /** 顶栏中段的页签栏挂载点：聚焦格把自己的页签栏 portal 到这里（空白区就是页签栏） */
@@ -152,12 +155,14 @@ export function Topbar({
               title={t('拓扑图（双击 Ctrl）')}
               aria-label={t('拓扑图')}
               aria-pressed={topologyOpen}
+              data-new-nodes={hasNewNodes || undefined}
               onClick={onToggleTopology}
               className={
                 'flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 transition-all ' +
                 (topologyOpen
                   ? 'bg-seal/12 text-seal-deep ring-1 ring-inset ring-seal/25'
-                  : 'text-ink-soft hover:bg-line/60 hover:text-ink')
+                  : 'text-ink-soft hover:bg-line/60 hover:text-ink') +
+                (hasNewNodes ? ' moji-topo-new-pulse' : '')
               }
             >
               <span className="text-violet-500 dark:text-violet-400"><Network size={14} /></span>
@@ -394,6 +399,7 @@ export function EmptyDoc({
   onOpenFavorite,
   recents = [],
   onOpenRecent,
+  onRemoveRecent,
 }: {
   /** 新建文件：就地换成一枚临时编辑页签（见 learn/types 的 draft） */
   onNewFile?: () => void
@@ -410,6 +416,8 @@ export function EmptyDoc({
   /** 最近打开栏的数据：recentOpens(store) 的那一份 */
   recents?: RecentOpen[]
   onOpenRecent?: (item: RecentOpen) => void
+  /** 从最近打开里移除一条（节点只清最近时间，本地文件只移出列表，都不删本体） */
+  onRemoveRecent?: (item: RecentOpen) => void
 }) {
   /** 那一列相对时间（「刚刚」→「3 分钟前」）要跟着真实时间走：时钟只订在这一页上 */
   const now = useClock(30_000)
@@ -496,6 +504,7 @@ export function EmptyDoc({
                     item={item}
                     now={now}
                     onOpen={() => onOpenRecent?.(item)}
+                    onRemove={onRemoveRecent ? () => onRemoveRecent(item) : undefined}
                   />
                 ))}
               </div>

@@ -13,6 +13,7 @@ import { openGlobalNoteDialog } from '../note/useAnnotationLayer'
 import { captureOrGetDocSelection, setDocSelectionSnapshot } from './docSelectionSnapshot'
 import { getNextTerminalSeq } from '../../terminal/terminalRegistry'
 import { isWindowsPlatform } from '../../terminal/terminalPath'
+import { openSettingsTab } from './agentSlotTabs'
 
 interface Params {
   getLatest: () => LearnStore
@@ -274,6 +275,7 @@ export function useVimGlobalTabOps(params: Params): void {
           newExam,
           openWsFile,
           openLocalFile,
+          openSettings: () => openSettingsTab(openTab),
         }),
       )
     }

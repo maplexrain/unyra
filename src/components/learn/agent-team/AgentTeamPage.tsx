@@ -12,6 +12,8 @@ export interface AgentTeamPageProps {
   active?: boolean
   focused?: boolean
   goalId?: string
+  /** 这一页所在的文档区分组格；交付项开副栏时认这一格 */
+  groupId?: string
   /** 是否持久化左侧列表/右侧历史栏的折叠状态；嵌入临时宿主时传 false，避免串扰原页签 */
   persistLayout?: boolean
   agentSlotDeps: AgentSlotDeps
@@ -21,6 +23,7 @@ export default function AgentTeamPage({
   active,
   focused,
   goalId,
+  groupId,
   persistLayout,
   agentSlotDeps,
 }: AgentTeamPageProps) {
@@ -53,6 +56,7 @@ export default function AgentTeamPage({
           ...agentSlotDeps,
           tabActive: active ?? true,
           ...(goalId ? { tabGoalId: goalId } : {}),
+          ...(groupId ? { groupId } : {}),
           ...(persistLayout !== undefined ? { persistLayout } : {}),
         }}
       />

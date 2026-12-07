@@ -14,6 +14,7 @@ import { X } from 'lucide-react'
 import { t } from '../../../i18n'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { extractOrOcrPageText, type PageTextExtractionResult } from '../../../lib/ocr/pdfTextLayer'
+import { setPageOcrState } from '../../../lib/ocr/ocrProgress'
 import { ocrEngineOf } from '../../../lib/capabilities'
 
 interface Props {
@@ -36,7 +37,12 @@ function sourceLabel(res: PageTextExtractionResult | null): string {
     if (res.fromCache) return t('OCR（缓存命中）')
     return t('OCR（本次现识）')
   }
-  if (res.rawOcrText) return t('OCR 返回纯文本（快速识别档，无坐标不挂贴）')
+  if (res.rawOcrText) {
+    if (res.rawOcrText.includes('<|LOC_')) {
+      return t('OCR 返回了坐标标记，但没有解析出可挂贴的行')
+    }
+    return t('OCR 只返回纯文本（无坐标，未挂贴）')
+  }
   return t('本页没有任何文字层')
 }
 
@@ -52,12 +58,18 @@ export function OcrDebugOverlay({ pdfDoc, pageNum, docPath, scrollRef, onClose }
   useEffect(() => {
     let alive = true
     setLoading(true)
-    void extractOrOcrPageText(pdfDoc, pageNum, docPath, canvas, true)
+    void extractOrOcrPageText(pdfDoc, pageNum, docPath, canvas, true, () =>
+      setPageOcrState(docPath, pageNum, 'running'),
+    )
       .then((res) => {
-        if (alive) setResult(res)
+        if (!alive) return
+        setResult(res)
+        if (res.lines.length > 0) setPageOcrState(docPath, pageNum, res.isScanned ? 'done' : 'vector')
+        else if (res.rawOcrText) setPageOcrState(docPath, pageNum, 'textOnly')
       })
       .catch(() => {
         if (alive) setResult(null)
+        setPageOcrState(docPath, pageNum, 'error')
       })
       .finally(() => {
         if (alive) setLoading(false)
@@ -149,7 +161,7 @@ export function OcrDebugOverlay({ pdfDoc, pageNum, docPath, scrollRef, onClose }
           <section className="flex min-h-0 flex-1 flex-col">
             <div className="mb-1.5 flex items-center justify-between">
               <h4 className="text-[11.5px] font-medium text-ink-soft">
-                {t('识别服务原始返回（含标记原样）')}
+                {t('识别服务原始返回（含 LOC 坐标标记）')}
               </h4>
               {result?.rawOcrText && (
                 <button

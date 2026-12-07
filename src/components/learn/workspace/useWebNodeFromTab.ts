@@ -50,6 +50,7 @@ export function useWebNodeFromTab({ getLatest, set, onToast, openOverlay }: WebN
         cachedContent?: string
         cachedAt?: number
         shot?: string
+        shotAspect?: number
         shotAt?: number
       }) => {
         const s = getLatest()
@@ -65,6 +66,7 @@ export function useWebNodeFromTab({ getLatest, set, onToast, openOverlay }: WebN
         if (next.icon !== undefined && next.icon === web.icon) delete next.icon
         if (next.cachedContent !== undefined && next.cachedContent === web.cachedContent) delete next.cachedContent
         if (next.shot !== undefined && next.shot === web.shot) delete next.shot
+        if (next.shotAspect !== undefined && next.shotAspect === web.shotAspect) delete next.shotAspect
         if (!Object.keys(next).length) return
         const r = updateWebNode(s, nodeId, next)
         if (!('error' in r)) set(r.store)
@@ -105,7 +107,7 @@ export function useWebNodeFromTab({ getLatest, set, onToast, openOverlay }: WebN
         const wcId = typeof wv.getWebContentsId === 'function' ? wv.getWebContentsId() : 0
         if (wcId) {
           void grabPageShot(() => native().web.capture(wcId)).then((shot) => {
-            if (shot) write({ shot, shotAt: Date.now() })
+            if (shot) write({ shot: shot.dataUrl, shotAspect: shot.aspect, shotAt: Date.now() })
           })
         }
       } catch {
@@ -116,8 +118,12 @@ export function useWebNodeFromTab({ getLatest, set, onToast, openOverlay }: WebN
   )
 
   const make = useCallback(
-    (tab: LearnTab, title: string) => {
-      if (tab.ref.kind !== 'web') return
+    (
+      tab: LearnTab,
+      title: string,
+      opts?: { quiet?: boolean },
+    ): { nodeId: string; goalId: string; node: NodeRecord<'web'> } | null => {
+      if (tab.ref.kind !== 'web') return null
       const before = getLatest()
       /*
        * 标题优先取页面自己的（`getTitle` 是 webview 的同步读口）：调用方算出来的那个
@@ -133,16 +139,17 @@ export function useWebNodeFromTab({ getLatest, set, onToast, openOverlay }: WebN
       const r = makeWebNode(before, { tab: { id: tab.id, ref: tab.ref }, title: liveTitle || title })
       if (!r.ok) {
         onToast(t(r.error))
-        return
+        return null
       }
       // 什么都没变（已经是节点的那一页）就不写 store：免得白落盘一次
       if (r.store !== before) set(r.store)
       captureNow(tab.id, r.nodeId)
       const name = r.store.nodes[r.nodeId]?.title ?? title
       onToast(r.created ? t('已把「{0}」放进节点宇宙', name) : t('这一页已经是节点「{0}」', name))
-      // 先开浮层、再交聚焦：浮层自己会在挂上后向 structFocusStore 取这条请求
-      openOverlay(r.goalId)
+      // quiet：从「未绑定先建节点」的标记闸门进来。用户正要在这页上划，不能抢着弹浮层
+      if (!opts?.quiet) openOverlay(r.goalId)
       requestStructFocus(r.goalId, r.nodeId)
+      return { nodeId: r.nodeId, goalId: r.goalId, node: r.store.nodes[r.nodeId] as NodeRecord<'web'> }
     },
     [getLatest, set, onToast, openOverlay, captureNow],
   )

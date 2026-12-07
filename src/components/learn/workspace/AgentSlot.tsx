@@ -25,6 +25,7 @@ import { goalConvByGoal, goalFocusByGoal } from './goalFocus'
 import { AgentRosterSidebar } from '../agent-team/AgentRosterSidebar'
 import { ChatSideOpenersContext, type ChatSideOpeners } from '../../agent/panel/chatSideContext'
 import { openChipRef } from '../../../lib/docChip'
+import { openDeliveryInSidePane } from './openDeliverySide'
 import {
   defaultAgentNameOf,
   type AgentVoice,
@@ -92,6 +93,7 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
     shouldWaitInLine,
     tabActive = true,
     tabGoalId,
+    groupId,
     persistLayout = true,
   } = deps
 
@@ -234,19 +236,22 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
     (activeAgentTab ? activeVoice : 'tutor')
 
   /**
-   * 交付项的打开入口（见 chatSideContext）：点交付卡片就是**把这份东西开成一枚正常页签**。
+   * 交付项的打开入口（见 chatSideContext）：点交付卡片先**把页签栏转成副栏形态**，
+   * 再把交付物开进右侧副栏——聊天页留在原地，不再被交付页签顶掉。
    *
-   * 它不再顺手把页签挪进副栏（用户 2026-12-02 更正）：切不切形态是用户按栏首那颗按钮
-   * 自己决定的事，点一份交付文件只该「打开它」。原先那套「先转副栏再打开」还得还原
-   * 全局激活，一次点击要写两遍 store，副作用也更容易让人看不懂。
+   * 开法见 openDeliverySide：先照常打开页签并激活，再把全局激活还原回聊天页，
+   * 最后把这枚页签交给副栏自己的激活。找不到聊天页时不硬造副栏，退回普通打开。
    */
   const sideOpeners = useMemo<ChatSideOpeners>(
     () => ({
       openDelivery: (payload) => {
-        openChipRef(payload)
+        openDeliveryInSidePane(
+          { getLatest, set },
+          { groupId, open: () => openChipRef(payload) },
+        )
       },
     }),
-    [],
+    [getLatest, set, groupId],
   )
 
   const workViewMeta = useMemo(() => {
@@ -702,7 +707,8 @@ export function AgentSlot({ deps }: { deps: AgentSlotDeps }) {
         副栏是文档区的第二种排布（左列聊天、右列竖排页签 + 正文），由文档区那一层
         自己分两列（见 workspace/agentPane 与 GroupBody 的 data-doc-split）——
         聊天就是左列本身，所以这一段不再需要 aside 与拖动分隔条。
-        这个 Provider 只负责把「点交付项 = 开一枚正常页签并拉开副栏」交给消息里的交付卡片。
+        这个 Provider 只负责把「点交付项 = 先把页签栏转成副栏形态，再把交付物开进右列」
+        交给消息里的交付卡片。
       */}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-paper-deep/40">
         <ChatSideOpenersContext.Provider value={sideOpeners}>

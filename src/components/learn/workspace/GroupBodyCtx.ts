@@ -1,5 +1,7 @@
 import type { ComponentProps, Dispatch, RefObject, SetStateAction } from 'react'
-import type { DocView, FavoriteRef, KnowledgeNode, LearnStore, LearnTab, TabRef, WebTabMeta } from '../../../learn/types'
+import type { Annotation, DocView, FavoriteRef, KnowledgeNode, LearnStore, LearnTab, TabRef, WebTabMeta } from '../../../learn/types'
+import type { FileOcrCache } from '../../../learn/v4/model'
+import type { NodeRecord } from '../../../learn/v4/types'
 import type { User, UserProfile } from '../../../user/types'
 import type { TabOwners } from '../../../learn/groups'
 import type { StructureMap } from '../../../learn/structure'
@@ -14,6 +16,7 @@ import type { useWorkflowStarters } from './useWorkflowStarters'
 import type { useAgent } from '../../../learn/useAgent'
 import type { loadAgentSettings } from '../../../agent/settings'
 import type { AgentSlotDeps } from './AgentSlot'
+import type { FileNodeContext, FileNodeReady, FileNodeSeed } from './useFileNodeFromTab'
 import type TabBar from '../TabBar'
 import type WebTabLayer from '../web/WebTabLayer'
 import type { EmptyDoc } from './chrome'
@@ -43,6 +46,14 @@ export interface ResidentPane {
   tab: LearnTab
   node: KnowledgeNode
   source: DocSource
+}
+
+export interface PdfAskPayload {
+  question: string
+  text: string
+  pageNum: number
+  path: string
+  title: string
 }
 
 /**
@@ -110,7 +121,28 @@ export interface GroupBodyCtx {
    * 页签右键「生成节点」：把一枚网页页签落成拓扑图里的文件卡（顺手缓存正文），
    * 再打开节点宇宙浮层聚焦它（宿主实现见 workspace/useWebNodeFromTab）。
    */
-  makeWebNode: (tab: LearnTab, title: string) => void
+  makeWebNode: (
+    tab: LearnTab,
+    title: string,
+    opts?: { quiet?: boolean },
+  ) => { nodeId: string; goalId: string; node: NodeRecord<'web'> } | null
+  /** 未绑定网页页签点「标记」：quiet 建卡，返回 nodeId 立刻写入这条标记 */
+  ensureWebNode: (tab: LearnTab) => Promise<{ nodeId: string } | null>
+  /**
+   * 外部文件页签右键「生成节点」：先把文件复制进目标 files/，再建 local 文件卡，
+   * 关掉原浏览页签并打开节点页签（宿主实现见 workspace/useFileNodeFromTab）。
+   * `seed` 用来把未绑定期间攒下的 PDF 标注 / OCR 缓存一起迁进节点。
+   */
+  makeFileNode: (
+    path: string,
+    title: string,
+    seed?: FileNodeSeed,
+    ctx?: FileNodeContext,
+  ) => Promise<FileNodeReady | null>
+  /** 文件节点数据回写：PDF 标注 / OCR 缓存（宿主写 store，节点页签与拓扑卡一起刷新） */
+  patchFileNode: (nodeId: string, patch: { annotations?: Annotation[]; ocrCache?: FileOcrCache }) => void
+  /** PDF 划词「询问」：把选段与问题交给当前目标的导师会话 */
+  askPdfSelection: (payload: PdfAskPayload) => void
   tabDocPayload: (ref: TabRef) => ChipPayload | null
   openChipInGroup: (groupId: string) => (p: ChipPayload) => void
   /* 空白页 / 兜底卡片的就地打开（openInPlace 家族） */
@@ -132,6 +164,7 @@ export interface GroupBodyCtx {
   openFavorite: (ref: FavoriteRef) => void
   blankRecents: RecentOpen[]
   openRecent: ComponentEmptyDocOpenRecent
+  removeRecent: (item: RecentOpen) => void
   /* 日程 / 记忆 / 导师设置 */
   scheduleActions: ReturnType<typeof useScheduleFlow>
   scheduleRinging: ReturnType<typeof useScheduleReminder>['ringing']

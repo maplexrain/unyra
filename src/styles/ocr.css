@@ -12,10 +12,10 @@
   color: transparent !important;
 }
 
-/* 调试态：勾出挂贴盒子 */
+/* 调试态：只勾挂贴盒，不铺蓝底；文字半透明，避免整块蓝色把原文盖得看不清 */
 .ocr-text-layer-debug span {
-  background: rgba(56, 139, 253, 0.14) !important;
-  outline: 1px solid rgba(56, 139, 253, 0.35);
+  background: transparent !important;
+  outline: 1px dashed rgba(56, 139, 253, 0.45);
   outline-offset: -1px;
 }
 

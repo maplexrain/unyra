@@ -22,6 +22,7 @@ export type {
   MethodStore,
   AnnotationKind,
   AnnotationStyle,
+  AnnotationRect,
   Annotation,
   DocNotepadItem,
   AiqaChatMessage,

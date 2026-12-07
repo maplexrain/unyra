@@ -11,6 +11,7 @@ import { examsOfNodeInStore } from './examOps'
 import { createNodeInStore, deleteNodeInStore, patchNodeDataInStore, updateNodeInStore } from './storeOps'
 import type { NodeRecord } from './types'
 import type { Annotation } from '../types/node'
+import type { FileOcrCache } from './model'
 
 export function normalizeKey(title: string): string {
   return title.trim().toLowerCase().replace(/[\s\u3000]+/g, '')
@@ -61,6 +62,7 @@ export function viewOf(store: LearnStore, rec: NodeRecord): KnowledgeNode {
     goalId: rec.goalId,
     createdAt: rec.createdAt,
     updatedAt: rec.updatedAt,
+    ...(rec.isNew ? { isNew: true } : {}),
   }
 }
 
@@ -139,6 +141,27 @@ export function touchNode(store: LearnStore, id: string, now = Date.now()): Lear
   const rec = getNode(store, id)
   if (rec?.kind !== 'doc') return store
   const r = updateNodeInStore(store, id, { data: { ...rec.data, lastStudiedAt: now } })
+  return r.ok ? r.store : store
+}
+
+/**
+ * 清掉节点的新节点标记：只改这个布尔值，不碰正文、标题与 updatedAt。
+ * 旧节点没有这个字段，视为已经看过；重复调用返回原 store。
+ */
+export function markNodeSeenInStore(store: LearnStore, id: string): LearnStore {
+  const rec = getNode(store, id)
+  if (!rec?.isNew) return store
+  return { ...store, nodes: { ...store.nodes, [id]: { ...rec, isNew: false } } }
+}
+
+/**
+ * 把节点从「最近打开」里拿掉：只清掉 lastStudiedAt，节点本身、正文与关系都不动。
+ * 0 和「没打开过」在 recentOpens 里等价；下次真正打开时 touchNode 会重新写入时间。
+ */
+export function forgetRecentNode(store: LearnStore, id: string): LearnStore {
+  const rec = getNode(store, id)
+  if (rec?.kind !== 'doc') return store
+  const r = updateNodeInStore(store, id, { data: { ...rec.data, lastStudiedAt: 0 } })
   return r.ok ? r.store : store
 }
 
@@ -236,7 +259,21 @@ export function replaceQuestionImages(store: LearnStore, examId: string, images:
 export function updateFileNode(
   store: LearnStore,
   id: string,
-  patch: { title?: string; url?: string; fileKind?: 'local' | 'web'; domFilter?: string; pureMode?: boolean; cachedContent?: string; cachedAt?: number; whitelist?: string[]; blacklist?: string[]; titleCustomized?: boolean },
+  patch: {
+    title?: string
+    url?: string
+    fileKind?: 'local' | 'web'
+    sourcePath?: string
+    annotations?: Annotation[]
+    ocrCache?: FileOcrCache
+    domFilter?: string
+    pureMode?: boolean
+    cachedContent?: string
+    cachedAt?: number
+    whitelist?: string[]
+    blacklist?: string[]
+    titleCustomized?: boolean
+  },
 ): { store: LearnStore; entity: unknown } | { error: string } {
   const rec = getNode(store, id)
   if (rec?.kind !== 'file') return { error: `找不到 ID 为「${id}」的文件节点` }
@@ -245,6 +282,9 @@ export function updateFileNode(
     ...rec.data,
     ...(patch.url !== undefined ? { url: patch.url } : {}),
     ...(patch.fileKind !== undefined ? { fileKind: patch.fileKind } : {}),
+    ...(patch.sourcePath !== undefined ? { sourcePath: patch.sourcePath } : {}),
+    ...(patch.annotations !== undefined ? { annotations: patch.annotations } : {}),
+    ...(patch.ocrCache !== undefined ? { ocrCache: patch.ocrCache } : {}),
     ...(patch.domFilter !== undefined ? { domFilter: patch.domFilter } : {}),
     ...(patch.pureMode !== undefined ? { pureMode: patch.pureMode } : {}),
     ...(patch.cachedContent !== undefined ? { cachedContent: patch.cachedContent } : {}),
@@ -276,6 +316,7 @@ export function updateWebNode(
     url?: string
     icon?: string
     shot?: string
+    shotAspect?: number
     shotAt?: number
     cachedContent?: string
     cachedAt?: number
@@ -292,6 +333,7 @@ export function updateWebNode(
     ...(patch.titleCustomized !== undefined ? { titleCustomized: patch.titleCustomized } : {}),
     ...(patch.icon !== undefined ? { icon: patch.icon } : {}),
     ...(patch.shot !== undefined ? { shot: patch.shot } : {}),
+    ...(patch.shotAspect !== undefined ? { shotAspect: patch.shotAspect } : {}),
     ...(patch.shotAt !== undefined ? { shotAt: patch.shotAt } : {}),
     ...(patch.cachedContent !== undefined ? { cachedContent: patch.cachedContent } : {}),
     ...(patch.cachedAt !== undefined ? { cachedAt: patch.cachedAt } : {}),

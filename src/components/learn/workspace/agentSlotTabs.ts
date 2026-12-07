@@ -50,6 +50,17 @@ export function returnToAgentPage({
 }
 
 /**
+ * 打开**常规设置**（设置页的「常规」分页）。
+ *
+ * 顶栏那颗齿轮、Vim 的「系统设置」、PDF 的 OCR 引导都走这里；每次打开都显式把
+ * section 拨回 general，不能沿用上一次停在「全局智能体」的分页。
+ */
+export function openSettingsTab(openTab: OpenTab): void {
+  setSettingsSection('general')
+  openTab({ kind: 'settings' })
+}
+
+/**
  * 打开**全局**智能体设置（设置页的「全局智能体」分页）。
  *
  * 注意口径（2026-12-02 用户报过接串）：这一颗给的是 `settings` 页签里的全局那份——

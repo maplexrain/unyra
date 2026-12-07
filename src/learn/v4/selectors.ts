@@ -76,6 +76,11 @@ export function getNodesByGoal<K extends NodeKind>(store: LearnStore, goalId: st
   return kind ? all.filter((n) => n.kind === kind) : all
 }
 
+/** 当前目标是否还有没被选中过的新节点（顶栏拓扑图按钮据此脉冲）。 */
+export function hasNewNodes(store: LearnStore, goalId: string | null): boolean {
+  return goalId ? getNodesByGoal(store, goalId).some((n) => n.isNew === true) : false
+}
+
 export function getGoalDocNodes(store: LearnStore, goalId: string): NodeRecord<'doc'>[] {
   return getNodesByGoal(store, goalId, 'doc')
 }

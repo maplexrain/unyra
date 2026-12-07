@@ -53,6 +53,7 @@ function normalizeNode(raw: unknown): NodeRecord | null {
     createdAt: num(raw.createdAt, now),
     updatedAt: num(raw.updatedAt, now),
     data: checked.data,
+    ...(raw.isNew === true ? { isNew: true } : {}),
     ...(typeof raw.legacyKey === 'string' && raw.legacyKey ? { legacyKey: raw.legacyKey } : {}),
   }
 }

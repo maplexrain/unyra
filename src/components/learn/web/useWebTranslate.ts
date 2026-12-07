@@ -10,6 +10,7 @@ import { isElectron, native, type WebTranslatePayload } from '../../../lib/nativ
 import { getLocale, t } from '../../../i18n'
 import { webviewByWcId, webviewOf } from '../../../learn/web/webviewRegistry'
 import { translateBatch, translateSingle, type TranslationEngine } from '../../../learn/web/translator'
+import { runGuestScript } from '../../../learn/web/guestScript'
 import {
   buildClearTranslationsScript,
   buildExtractBlocksScript,
@@ -82,30 +83,26 @@ export function useWebTranslate({ tabs, active }: WebTranslateDeps) {
     const state = observingMapRef.current.get(tabId)
     if (!state) return
     const wv = webviewOf(tabId)
-    if (!wv) return
+    if (!wv || !wv.isConnected) return
 
     const targetLang = getLocale() === 'zh' ? 'zh-CN' : getLocale()
     try {
-      const extractRes = (await wv.executeJavaScript(buildExtractBlocksScript(targetLang))) as {
+      const extractRes = (await runGuestScript(wv, buildExtractBlocksScript(targetLang))) as {
         ok?: boolean
         candidates?: Array<{ id: string; text: string }>
-      }
+      } | null
       const candidates = extractRes?.candidates || []
       if (candidates.length > 0) {
         // 出多少，翻多少，独立并发派送，无需统计进度
         void translateBatch(candidates, state.engine, {
           targetLang,
           onChunkReady: (batch) => {
-            if (batch.length > 0) {
-              void wv.executeJavaScript(buildInsertTranslationsScript(batch)).catch(() => {})
-            }
+            if (batch.length > 0) runGuestScript(wv, buildInsertTranslationsScript(batch))
           },
           onFailed: (failedIds) => {
-            if (failedIds.length > 0) {
-              void wv.executeJavaScript(buildUnmarkTranslatingScript(failedIds)).catch(() => {})
-            }
+            if (failedIds.length > 0) runGuestScript(wv, buildUnmarkTranslatingScript(failedIds))
           },
-        })
+        }).catch(() => {})
       }
     } catch {
       // 增量动态翻译静默容错
@@ -118,7 +115,7 @@ export function useWebTranslate({ tabs, active }: WebTranslateDeps) {
     options: { silent?: boolean; fallback?: TranslationEngine } = {},
   ) => {
     const wv = webviewOf(tabId)
-    if (!wv) return
+    if (!wv || !wv.isConnected) return
     const run = beginRun(tabId)
     const current = (): boolean => isCurrentRun(tabId, run)
     const fallback = (): boolean => {
@@ -131,17 +128,17 @@ export function useWebTranslate({ tabs, active }: WebTranslateDeps) {
       setTranslatingTabId(tabId)
       patchPageProgress(tabId, { tabId, engine, phase: 'extracting', done: 0, total: 0, error: undefined })
       // 若当前页面此前已存在译文或状态残留，先清除旧译文及标记，确保换引擎或重译时能完整扫描整页
-      await wv.executeJavaScript(buildClearTranslationsScript()).catch(() => {})
+      await runGuestScript(wv, buildClearTranslationsScript())
 
       const targetLang = getLocale() === 'zh' ? 'zh-CN' : getLocale()
 
-      const extractRes = (await wv.executeJavaScript(buildExtractBlocksScript(targetLang))) as {
+      const extractRes = (await runGuestScript(wv, buildExtractBlocksScript(targetLang))) as {
         ok?: boolean
         candidates?: Array<{ id: string; text: string }>
         error?: string
-      }
+      } | null
 
-      if (!current()) return
+      if (!current() || !wv.isConnected) return
       if (!extractRes || !extractRes.ok) {
         const error = extractRes?.error || t('未知原因')
         if (fallback()) return
@@ -170,32 +167,32 @@ export function useWebTranslate({ tabs, active }: WebTranslateDeps) {
           onChunkReady: (batch) => {
             if (!current()) return
             if (batch.length > 0) {
-              void wv.executeJavaScript(buildInsertTranslationsScript(batch)).catch(() => {})
+              runGuestScript(wv, buildInsertTranslationsScript(batch))
             }
           },
           onFailed: (failedIds) => {
             if (!current()) return
             if (failedIds.length > 0) {
-              void wv.executeJavaScript(buildUnmarkTranslatingScript(failedIds)).catch(() => {})
+              runGuestScript(wv, buildUnmarkTranslatingScript(failedIds))
             }
           },
         })
       }
 
       // 自动开启动态内容变动监听（MutationObserver）；不要等整批翻译完，新内容从现在就接上
-      await wv.executeJavaScript(buildStartDomObserverScript()).catch(() => {})
+      await runGuestScript(wv, buildStartDomObserverScript())
       observingMapRef.current.set(tabId, { engine })
       setObservingTabIds(new Set(observingMapRef.current.keys()))
 
       await translation
-      if (!current()) return
+      if (!current() || !wv.isConnected) return
       patchPageProgress(tabId, {
         phase: 'done',
         done: candidates.length,
         total: candidates.length,
       })
     } catch (err: unknown) {
-      if (!current()) return
+      if (!current() || !wv.isConnected) return
       const msg = err instanceof Error ? err.message : String(err)
       if (fallback()) return
       patchPageProgress(tabId, { phase: 'error', error: msg })
@@ -213,7 +210,7 @@ export function useWebTranslate({ tabs, active }: WebTranslateDeps) {
     y?: number,
   ) => {
     const wv = webviewOf(tabId)
-    if (!wv || !text.trim()) return
+    if (!wv || !wv.isConnected || !text.trim()) return
     try {
       const targetLang = getLocale() === 'zh' ? 'zh-CN' : getLocale()
       const translation = await translateSingle(text, engine, targetLang)
@@ -221,7 +218,8 @@ export function useWebTranslate({ tabs, active }: WebTranslateDeps) {
         showToast(t('未能获得译文'))
         return
       }
-      await wv.executeJavaScript(
+      const shown = await runGuestScript(
+        wv,
         buildSelectionPopupScript({
           original: text,
           translation,
@@ -230,6 +228,7 @@ export function useWebTranslate({ tabs, active }: WebTranslateDeps) {
           y: y ?? 120,
         }),
       )
+      if (shown === null) showToast(t('页面尚未准备好，请稍后再试'))
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err)
       showToast(t('翻译失败：{0}', msg))
@@ -238,8 +237,9 @@ export function useWebTranslate({ tabs, active }: WebTranslateDeps) {
 
   const handleToggleTranslate = async (tabId: string) => {
     const wv = webviewOf(tabId)
-    if (!wv) return
-    const res = await wv.executeJavaScript(buildToggleTranslationsScript())
+    if (!wv || !wv.isConnected) return
+    const res = await runGuestScript(wv, buildToggleTranslationsScript())
+    if (res === null) return
     if (res === 'hidden') {
       showToast(t('已隐藏双语对照'))
     } else {
@@ -249,29 +249,30 @@ export function useWebTranslate({ tabs, active }: WebTranslateDeps) {
 
   const handleClearTranslate = async (tabId: string) => {
     const wv = webviewOf(tabId)
-    if (!wv) return
+    if (!wv || !wv.isConnected) return
     beginRun(tabId)
     dropPageProgress(tabId)
     setTranslatingTabId((cur) => (cur === tabId ? null : cur))
     observingMapRef.current.delete(tabId)
     setObservingTabIds(new Set(observingMapRef.current.keys()))
-    await wv.executeJavaScript(buildStopDomObserverScript()).catch(() => {})
-    const count = await wv.executeJavaScript(buildClearTranslationsScript())
+    await runGuestScript(wv, buildStopDomObserverScript())
+    const count = (await runGuestScript(wv, buildClearTranslationsScript())) as number | null
+    if (count === null) return
     showToast(t('已清除 {0} 处译文并停止动态监听', count || 0))
   }
 
   const handleToggleObserver = async (tabId: string) => {
     const wv = webviewOf(tabId)
-    if (!wv) return
+    if (!wv || !wv.isConnected) return
     if (observingMapRef.current.has(tabId)) {
       observingMapRef.current.delete(tabId)
       setObservingTabIds(new Set(observingMapRef.current.keys()))
-      await wv.executeJavaScript(buildStopDomObserverScript()).catch(() => {})
+      await runGuestScript(wv, buildStopDomObserverScript())
       showToast(t('已停止动态内容监听'))
     } else {
       observingMapRef.current.set(tabId, { engine: 'fast' })
       setObservingTabIds(new Set(observingMapRef.current.keys()))
-      await wv.executeJavaScript(buildStartDomObserverScript()).catch(() => {})
+      await runGuestScript(wv, buildStartDomObserverScript())
       showToast(t('已开启动态内容监听'))
     }
   }

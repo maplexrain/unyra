@@ -17,19 +17,21 @@ export const ANNOT_RAIL_W = 40
 export interface AnnotRailProps {
   annotations: Annotation[]
   onLocate: (a: Annotation) => void
+  /** 修改这一条：直接打开网页页签里的注解输入框 */
+  onEdit: (a: Annotation) => void
   onDelete: (a: Annotation) => void
   /** 网页页签才有整页翻译；文档页传空就不画那枚按钮 */
   translation?: WebTranslateRail
 }
 
-export default function AnnotRail({ annotations, onLocate, onDelete, translation }: AnnotRailProps) {
+export default function AnnotRail({ annotations, onLocate, onEdit, onDelete, translation }: AnnotRailProps) {
   return (
     <div
       data-annot-rail=""
       className="no-print absolute left-0 top-0 bottom-0 z-30 flex flex-col items-center gap-1 border-r border-line/70 bg-card/95 py-2 backdrop-blur-sm"
       style={{ width: ANNOT_RAIL_W }}
     >
-      <AnnotStatsButton variant="rail" annotations={annotations} onLocate={onLocate} onDelete={onDelete} />
+      <AnnotStatsButton variant="rail" annotations={annotations} onLocate={onLocate} onEdit={onEdit} onDelete={onDelete} />
       {translation && <WebTranslateButton {...translation} />}
       {/* 插件在这条栏上的入口（内置按钮在上，插件按钮顺延） */}
       <PluginSurfaceTools surface="web" />

@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef } from 'react'
 import type { DocView, FileNodeKind, KnowledgeNode, LearnStore, TabRef } from '../../../learn/types'
-import { addConversation, nodeById, normalizeKey, resolveDisplayedConversation, outlineByMember, noteById, writeNoteSummary, updateWebNode } from '../../../learn/v4/view'
+import { addConversation, markNodeSeenInStore, nodeById, normalizeKey, resolveDisplayedConversation, outlineByMember, noteById, writeNoteSummary, updateWebNode } from '../../../learn/v4/view'
 import { normalizeWebInput } from '../../../learn/webUrl'
 import { outlineUuid as outlineUuidOf } from '../../../learn/outlineId'
 import { getNodeOfKind, getParent } from '../../../learn/v4/selectors'
@@ -10,9 +10,7 @@ import type { StructureMap } from '../../../learn/structure'
 import { resolveProjectRoot } from '../../../learn/v4/projectView'
 import { examAttempted, type Exam } from '../../../learn/exam'
 import { captureCanvasDelete, type ExplorerUndo } from '../../../learn/undo'
-import { goalDirOf } from '../../../learn/static/location'
-import { FILES_DIR } from '../../../learn/v4/paths'
-import { userAbsPath } from '../../../lib/storage'
+import { ensureFileNodeCopy } from '../../../learn/fileNodeCopy'
 import { native } from '../../../lib/native'
 import type { useAgent } from '../../../learn/useAgent'
 import type { useWorkflowStarters } from './useWorkflowStarters'
@@ -123,6 +121,19 @@ export function useCanvasChannel({
       if (Object.keys(next.positions).length || next.viewMode || next.treeRootId) structure[goalId] = next
       else delete structure[goalId]
       set({ ...s, structure: Object.keys(structure).length ? structure : undefined })
+    },
+    [getLatest, set],
+  )
+
+  /**
+   * 用户在拓扑里按到一张新卡：只清「新节点」标记，不动内容、标题与 updatedAt。
+   * 创建节点时画布会自动选中它，所以不能把「选中」直接当作用户看过——只在卡片被按下时清。
+   */
+  const markNodeSeen = useCallback(
+    (nodeUuid: string) => {
+      const s = getLatest()
+      const next = markNodeSeenInStore(s, nodeUuid)
+      if (next !== s) set(next)
     },
     [getLatest, set],
   )
@@ -427,6 +438,7 @@ export function useCanvasChannel({
       },
       onBindFile: (nodeUuid: string, patch: { fileKind?: FileNodeKind; url?: string; title?: string }) =>
         ops.bindFile(nodeUuid, patch),
+      onMarkNodeSeen: markNodeSeen,
       /*
        * 待绑定的网页卡（从顶部节点列表拖出来的那张）把地址写进节点：只写这一次，
        * 之后 validateUpdate 就锁死了。地址归一与文件节点同一套口径（normalizeWebInput）。
@@ -481,15 +493,23 @@ export function useCanvasChannel({
           })
           return
         }
-        const goalDir = goalDirOf(store, fileEntity.goalId)
-        if (!goalDir) {
-          onToast(t('找不到该文件节点所属的目标目录'))
-          return
-        }
-        const fileName = fileEntity.data.url.replace(/^files\//, '')
-        const relPath = `${goalDir}/${FILES_DIR}/${fileName}`
-        const absPath = userAbsPath(relPath) ?? relPath
-        openTab({ kind: 'local', path: absPath, title: fileEntity.title || fileName })
+        // 打开前确认副本真的在 goals/{id}/files：旧节点可能只写了卡没复制
+        const fileNameFromUrl = fileEntity.data.url.replace(/^files\//, '')
+        void (async () => {
+          const copy = await ensureFileNodeCopy(store, fileEntity)
+          if ('error' in copy) {
+            onToast(copy.error)
+            return
+          }
+          if (copy.store !== store) set(copy.store)
+          openTab({
+            kind: 'local',
+            path: copy.absPath,
+            title: fileEntity.title || fileNameFromUrl,
+            fileNodeId: fileEntity.id,
+            goalId: fileEntity.goalId,
+          })
+        })()
       },
       onOpenVideo: (videoId: string) => openTab({ kind: 'video', videoId }),
       onOpenClassroom: (classroomId: string) => {
@@ -516,7 +536,7 @@ export function useCanvasChannel({
         ops.updateVideoNode(nodeUuid, patch),
       onGenerateClassroom: (classroomUuid: string) => startGenerateClassroom(classroomUuid),
     }),
-    [canvasCreateNode, canvasDeleteNode, canvasConnect, canvasDisconnect, createChildDoc, canvasRenameNote, canvasAddOutlineEntry, canvasRenameOutlineEntry, canvasDeleteOutlineEntry, generateDocForNode, startPrereqOutline, startGenerateClassroom, startOutlineGuide, openOutlineGuide, startNoteSummary, ops, openTab, getLatest, set, store, onToast],
+    [canvasCreateNode, canvasDeleteNode, canvasConnect, canvasDisconnect, createChildDoc, canvasRenameNote, canvasAddOutlineEntry, canvasRenameOutlineEntry, canvasDeleteOutlineEntry, generateDocForNode, startPrereqOutline, startGenerateClassroom, startOutlineGuide, openOutlineGuide, startNoteSummary, markNodeSeen, ops, openTab, getLatest, set, store, onToast],
   )
 
   return { requestGenerateDoc, updateStructure, canvasChannel }

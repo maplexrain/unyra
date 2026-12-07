@@ -1,11 +1,10 @@
 /* 本文件负责：注解与知识关联——「了解」注解、笔记标记与浮层、引文定位、知识节点链接、资源与文件卡片 */
-/* ---------- 「了解」注解与「笔记」标记：透明荧光笔横划过文字的效果 ---------- */
+/* ---------- 标记：与网页页签同一套「淡底 + 2px 底边」 ---------- */
 
 /*
- * 荧光标记笔在文字上画了一笔：
- * - 绝非圆角胶囊或整块盒式覆盖（不要圆角边框），而是模拟透明荧光笔平划过文字腰身的笔迹；
- * - 采用直角（border-radius: 0 !important）、无外框，半透明高亮，文字清晰透出；
- * - 划线位于字身中下部位（约 24%~86%），保留汉字上部与下部笔画露出，纯正马克笔划线手感。
+ * 三种标记共用一套几何：淡色底纹 + 2px 底边，圆角 2px。
+ * 颜色只由类型决定：标记黄、注解蓝、了解绿（见下方 --annot-* 变量）。
+ * 网页页签在 guest 里用内联样式画同一套；这里是文档与 PDF 的共用口径。
  */
 .moji-anno {
   display: inline;
@@ -13,93 +12,54 @@
   -webkit-box-decoration-break: clone;
   padding: 0 0.05em;
   margin: 0;
-  border-radius: 0 !important;
-  border: none !important;
-  box-shadow: none !important;
-  background: linear-gradient(
-    180deg,
-    transparent 42%,
-    var(--color-anno-hl) 42%,
-    var(--color-anno-hl) 82%,
-    transparent 82%
-  );
+  border-radius: 2px;
+  border: none;
+  box-shadow: none;
+  background: transparent;
   cursor: help;
-  transition: background 0.15s ease;
-}
-.moji-anno:hover {
-  background: linear-gradient(
-    180deg,
-    transparent 42%,
-    var(--color-anno-hl-hover) 42%,
-    var(--color-anno-hl-hover) 82%,
-    transparent 82%
-  );
+  transition: background-color 0.15s ease;
 }
 
-/* 标记：与网页页签一致，黄色马克笔 + 实线底边 */
-.moji-anno-mark {
-  background: linear-gradient(
-    180deg,
-    transparent 42%,
-    rgba(255, 214, 102, 0.38) 42%,
-    rgba(255, 214, 102, 0.38) 82%,
-    transparent 82%
-  );
-  box-shadow: inset 0 -2px 0 rgba(255, 208, 64, 0.86) !important;
+/* 标记：黄 */
+.moji-anno-mark,
+.annot-hl-mark {
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--annot-mark) 30%, transparent);
+  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--annot-mark) 85%, transparent);
 }
 .moji-anno-mark:hover {
-  background: linear-gradient(
-    180deg,
-    transparent 42%,
-    rgba(255, 214, 102, 0.56) 42%,
-    rgba(255, 214, 102, 0.56) 82%,
-    transparent 82%
-  );
+  background: color-mix(in srgb, var(--annot-mark) 42%, transparent);
 }
 
-/* 了解：绿色淡底 + 虚线底边，和网页里的「了解」区分于用户写的注解 */
-.moji-anno-understand {
-  background: linear-gradient(
-    180deg,
-    transparent 42%,
-    var(--color-anno-understand-hl, rgba(60, 190, 120, 0.30)) 42%,
-    var(--color-anno-understand-hl, rgba(60, 190, 120, 0.30)) 82%,
-    transparent 82%
-  );
-  text-decoration: underline dashed rgba(60, 190, 120, 0.9);
-  text-decoration-thickness: 1.5px;
-  text-underline-offset: 2px;
-}
-.moji-anno-understand:hover {
-  background: linear-gradient(
-    180deg,
-    transparent 42%,
-    var(--color-anno-understand-hl-hover, rgba(60, 190, 120, 0.48)) 42%,
-    var(--color-anno-understand-hl-hover, rgba(60, 190, 120, 0.48)) 82%,
-    transparent 82%
-  );
-}
-
-.moji-anno-note {
-  border-radius: 0 !important;
-  border: none !important;
-  box-shadow: inset 0 -2px 0 rgba(70, 150, 235, 0.82) !important;
-  background: linear-gradient(
-    180deg,
-    transparent 42%,
-    var(--color-anno-note-hl) 42%,
-    var(--color-anno-note-hl) 82%,
-    transparent 82%
-  );
+/* 注解：蓝 */
+.moji-anno-note,
+.annot-hl-note {
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--annot-note) 30%, transparent);
+  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--annot-note) 85%, transparent);
 }
 .moji-anno-note:hover {
-  background: linear-gradient(
-    180deg,
-    transparent 42%,
-    var(--color-anno-note-hl-hover) 42%,
-    var(--color-anno-note-hl-hover) 82%,
-    transparent 82%
-  );
+  background: color-mix(in srgb, var(--annot-note) 42%, transparent);
+}
+
+/* 了解：绿，虚线底边区别于用户写的注解 */
+.moji-anno-understand,
+.annot-hl-understand {
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--annot-understand) 18%, transparent);
+  box-shadow: none;
+  border-bottom: 2px dashed color-mix(in srgb, var(--annot-understand) 95%, transparent);
+}
+.moji-anno-understand:hover {
+  background: color-mix(in srgb, var(--annot-understand) 28%, transparent);
+}
+
+/* PDF 标记层是绝对定位的矩形，不加行内盒的 padding；其余颜色与文档完全同源 */
+.annot-hl {
+  border-radius: 2px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  transition: background-color 0.15s ease;
 }
 
 /* 引文定位：点击对话气泡里的选段引文时，在正文对应文字上播放一次高亮。
@@ -141,12 +101,19 @@
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22);
   pointer-events: none;
 }
-/* 「笔记」浮层：可停留、可点击（里面有修改/删除按钮），因此要接收指针事件 */
+/* 「笔记」浮层：可停留、可点击（里面有修改按钮），因此要接收指针事件 */
 .moji-anno-pop-interactive {
   pointer-events: auto;
   max-width: 340px;
   padding: 0;
   overflow: hidden;
+}
+/* 注解浮层的边框也跟着主题的注解色走，不再只是一条中性线 */
+.moji-anno-pop[data-kind='note'] {
+  border-color: color-mix(in srgb, var(--annot-note) 34%, var(--color-line-strong));
+}
+.moji-anno-pop[data-kind='understand'] {
+  border-color: color-mix(in srgb, var(--annot-understand) 28%, var(--color-line-strong));
 }
 .moji-anno-pop-interactive .moji-anno-body {
   padding: 9px 12px;
@@ -182,38 +149,43 @@
   overflow-y: hidden;
 }
 /*
- * 「修改 / 删除」两个**文字按钮**：行内挂在笔记正文末尾（见 lib/annotation 的
+ * 「修改」那一枚**图标按钮**：行内挂在笔记正文末尾（见 lib/annotation 的
  * attachActions），不另起一条工具条——浮层本来就小，多一行就多占一块地方，
- * 而这两个动作是尾巴上的附属物，跟在最后一行文字后面最自然。
- * 用文字而不是图标：动作叫什么就写什么，两个词比两个图形好认。
+ * 而这个动作是尾巴上的附属物，跟在最后一行文字后面最自然。
+ * 只画图形，动作名留在 title / aria-label 里；图标跟着当前文字色走。
  */
 .moji-anno-acts {
   display: inline-flex;
-  align-items: baseline;
-  gap: 8px;
-  margin-left: 10px;
+  align-items: center;
+  gap: 2px;
+  margin-left: 7px;
+  vertical-align: -4px;
   user-select: none;
 }
 .moji-anno-acts button {
+  display: inline-flex;
+  height: 19px;
+  width: 19px;
+  align-items: center;
+  justify-content: center;
   padding: 0;
   color: var(--color-ink-faint);
   background: transparent;
   border: none;
-  border-bottom: 1px solid color-mix(in srgb, var(--color-ink-faint) 40%, transparent);
-  font: inherit;
-  font-size: 0.88em;
+  border-radius: 4px;
   cursor: pointer;
   transition:
     color 0.12s ease,
-    border-color 0.12s ease;
+    background-color 0.12s ease;
+}
+.moji-anno-acts button svg {
+  display: block;
+  width: 13px;
+  height: 13px;
 }
 .moji-anno-acts button:hover {
   color: var(--color-seal-deep);
-  border-bottom-color: var(--color-seal-deep);
-}
-.moji-anno-acts button[data-act='delete']:hover {
-  color: var(--color-seal);
-  border-bottom-color: var(--color-seal);
+  background: color-mix(in srgb, var(--color-seal) 10%, transparent);
 }
 /* 箭头单独定位（见 MarkdownView.showPopup）：位置由术语中心决定，
    气泡即使被夹取也不影响箭头指向。dir 决定指向上下。 */
@@ -232,6 +204,70 @@
 }
 .moji-anno-arrow[data-dir='up'] {
   transform: translateX(-50%) rotate(45deg);
+}
+.moji-anno-arrow[data-kind='note'] {
+  border-color: color-mix(in srgb, var(--annot-note) 34%, var(--color-line-strong));
+}
+.moji-anno-arrow[data-kind='understand'] {
+  border-color: color-mix(in srgb, var(--annot-understand) 28%, var(--color-line-strong));
+}
+
+/*
+ * 正文注解 hover tip 的共用外壳（PDF / 网页都照这一套）：
+ * 与 .moji-anno-pop 同尺寸、同圆角、同阴影、同字号；注解（note）宽 340、
+ * 正文内边距 9/12，了解（understand）宽 300、内边距 8/11。
+ */
+.annot-hover-tip {
+  border: 1px solid var(--color-line-strong);
+  border-radius: 10px;
+  background: var(--color-card);
+  max-width: 300px;
+  padding: 8px 11px;
+  color: var(--color-ink);
+  font-size: 12.5px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22);
+}
+.annot-hover-tip[data-kind='note'] {
+  max-width: 340px;
+  padding: 0;
+  overflow: visible;
+  border-color: color-mix(in srgb, var(--annot-note) 34%, var(--color-line-strong));
+}
+.annot-hover-tip[data-kind='understand'] {
+  border-color: color-mix(in srgb, var(--annot-understand) 28%, var(--color-line-strong));
+}
+/* 指向标记的小三角：和文档正文 tip 同一枚（左边/上边描边 + 旋转 225），
+   默认贴在气泡底边中央；标记贴顶翻到下方时改贴上边。 */
+.annot-hover-tip .annot-hover-arrow {
+  position: absolute;
+  bottom: -5px;
+  width: 8px;
+  height: 8px;
+  background: var(--color-card);
+  border-left: 1px solid var(--color-line-strong);
+  border-top: 1px solid var(--color-line-strong);
+  transform: translateX(-50%) rotate(225deg);
+  pointer-events: none;
+}
+.annot-hover-tip[data-kind='note'] .annot-hover-arrow {
+  border-color: color-mix(in srgb, var(--annot-note) 34%, var(--color-line-strong));
+}
+.annot-hover-tip[data-kind='understand'] .annot-hover-arrow {
+  border-color: color-mix(in srgb, var(--annot-understand) 28%, var(--color-line-strong));
+}
+.annot-hover-tip .annot-hover-body {
+  max-height: 46vh;
+  overflow-y: auto;
+  padding: 9px 12px;
+  border-radius: 9px;
+}
+.annot-hover-tip .annot-hover-body > :first-child {
+  margin-top: 0;
+}
+.annot-hover-tip .annot-hover-body > :last-child {
+  margin-bottom: 0;
 }
 
 /*
@@ -461,9 +497,35 @@
  * 每条记录只把 `--k` 设成对应颜色，剩下的底色 / 文字色都由 color-mix 从它算出来。
  */
 :root {
-  --annot-mark: #d99a1c;
+  --annot-mark: #b87912;
   --annot-note: var(--color-anno-blue);
-  --annot-understand: #2f9e6b;
+  --annot-understand: #247a58;
+}
+
+/* 深色与高对比主题把三种标注提亮一档：tip 的底色已经跟随卡片，字色也要跟得上 */
+:root[data-theme='dark'],
+:root[data-theme='black'],
+:root[data-theme='graphite'],
+:root[data-theme='navy'],
+:root[data-theme='contrast'],
+:root[data-theme='cyber'] {
+  --annot-mark: #f2c14e;
+  --annot-understand: #5fd39a;
+}
+
+/* 粉 / 绿 / 暖色纸张主题：标记略偏橙，释义略偏墨绿，别在浅底上发灰 */
+:root[data-theme='pink'] {
+  --annot-mark: #c77a2c;
+  --annot-understand: #3b8b6a;
+}
+:root[data-theme='green'] {
+  --annot-mark: #a87818;
+  --annot-understand: #2f8062;
+}
+:root[data-theme='sepia'],
+:root[data-theme='amber'] {
+  --annot-mark: #b97716;
+  --annot-understand: #337b5e;
 }
 
 .annot-k-mark {
@@ -477,7 +539,7 @@
 }
 
 .annot-tip {
-  border-radius: 14px;
+  border-radius: 0;
   border: 1px solid color-mix(in oklab, var(--color-line) 84%, var(--color-ink));
   background: color-mix(in oklab, var(--color-card) 96%, transparent);
   box-shadow:
@@ -488,7 +550,7 @@
 }
 /* 文档页那条工具条是直角的，卡片跟着收一点，别和它打架 */
 .annot-tip.is-doc {
-  border-radius: 9px;
+  border-radius: 0;
 }
 
 /*
@@ -499,6 +561,37 @@
 .annot-tip.is-card {
   /* 由 AnnotStatsButton 实测后写进来的锚点（面板相对按钮的偏移），见组件里的 style */
   --caret-y: 0;
+  width: 288px;
+}
+
+/* 拓扑卡上的统计：字更小、行更紧；类型切换同样走上面的 .annot-tip-tabs */
+.annot-tip.is-card .annot-tip-head {
+  gap: 6px;
+  padding: 7px 9px 5px;
+}
+.annot-tip.is-card .annot-tip-icon {
+  height: 18px;
+  width: 18px;
+  border-radius: 3px;
+}
+.annot-tip.is-card .annot-tip-title {
+  font-size: 11.5px;
+}
+.annot-tip.is-card .annot-tip-count {
+  padding: 0 6px;
+  font-size: 9.5px;
+}
+.annot-tip.is-card .annot-tip-list {
+  max-height: min(52vh, 330px);
+  padding: 2px 4px 4px;
+}
+.annot-tip.is-card .annot-tip-tabs {
+  padding: 0 6px;
+}
+.annot-tip.is-card .annot-tab {
+  height: 24px;
+  padding: 0 5px;
+  font-size: 10px;
 }
 
 .annot-tip-head {
@@ -515,7 +608,7 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  border-radius: 7px;
+  border-radius: 4px;
   background: color-mix(in oklab, var(--color-seal) 12%, transparent);
   color: var(--color-seal);
 }
@@ -530,48 +623,79 @@
 .annot-tip-count {
   margin-left: auto;
   flex: none;
-  border-radius: 999px;
-  padding: 1px 8px;
+  border-radius: 3px;
+  padding: 1px 6px;
   background: color-mix(in oklab, var(--color-line) 62%, transparent);
   color: var(--color-ink-soft);
   font-size: 10.5px;
   font-variant-numeric: tabular-nums;
 }
 
-/* 顶部一行「三种各几条」：一眼看出这份文档的标注构成 */
-.annot-tip-kinds {
+/* 按类型分 tab：页签贴着列表顶边，选中的那条用类型色压一条底线 */
+.annot-tip-tabs {
   display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  padding: 0 12px 10px;
+  align-items: stretch;
+  gap: 2px;
+  padding: 0 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--color-line) 70%, transparent);
 }
-
-.annot-kind-chip {
+.annot-tab {
   display: inline-flex;
+  height: 27px;
   align-items: center;
   gap: 4px;
-  height: 18px;
-  padding-inline: 7px;
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--k) 13%, transparent);
-  color: color-mix(in oklab, var(--k) 78%, var(--color-ink));
+  padding: 0 7px;
+  border-bottom: 2px solid transparent;
+  color: var(--color-ink-faint);
   font-size: 10.5px;
   font-weight: 550;
+  transition:
+    color 120ms ease,
+    border-color 120ms ease,
+    background-color 120ms ease;
+}
+.annot-tab:hover:not(:disabled) {
+  color: color-mix(in oklab, var(--k) 72%, var(--color-ink));
+  background: color-mix(in oklab, var(--k) 6%, transparent);
+}
+.annot-tab.is-active {
+  border-bottom-color: var(--k);
+  color: color-mix(in oklab, var(--k) 82%, var(--color-ink));
+}
+.annot-tab:disabled {
+  cursor: default;
+  opacity: 0.38;
+}
+.annot-tab-n {
+  color: var(--color-ink-faint);
+  font-size: 9.5px;
   font-variant-numeric: tabular-nums;
 }
-.annot-kind-chip::before {
-  content: '';
-  width: 5px;
-  height: 5px;
-  border-radius: 2px;
-  background: var(--k);
+.annot-tab.is-active .annot-tab-n {
+  color: color-mix(in oklab, var(--k) 68%, var(--color-ink));
+}
+
+.annot-page-chip {
+  display: inline-flex;
+  height: 16px;
+  align-items: center;
+  border: 1px solid color-mix(in srgb, var(--color-line) 70%, transparent);
+  border-radius: 3px;
+  padding-inline: 4px;
+  color: var(--color-ink-faint);
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
 }
 
 .annot-tip-list {
   max-height: min(60vh, 420px);
+  margin: 0;
   overflow-y: auto;
-  border-top: 1px solid color-mix(in srgb, var(--color-line) 70%, transparent);
-  padding: 4px;
+  list-style: none;
+  padding: 3px 4px 4px;
+}
+.annot-tip-list.is-grouped {
+  overscroll-behavior: contain;
 }
 
 .annot-row {
@@ -579,18 +703,42 @@
   display: flex;
   width: 100%;
   align-items: flex-start;
-  gap: 9px;
-  border-radius: 10px;
-  padding: 7px 9px 7px 10px;
+  gap: 8px;
+  border-radius: 4px;
+  padding: 4px 8px 4px 9px;
   text-align: left;
   transition: background-color 140ms ease;
 }
-.annot-row:hover {
+.annot-row:hover, .annot-row:focus-visible {
   background: color-mix(in oklab, var(--k) 10%, transparent);
 }
-/* 能删的行：右侧给垃圾桶留一条专属水槽，类型胶囊永远不会被它盖住 */
-.annot-row.has-del {
-  padding-right: 34px;
+/* 能编辑 / 删除的行：右侧给操作按钮留一条水槽，正文不会被盖住 */
+.annot-row.has-actions {
+  padding-right: 46px;
+}
+
+/* 拓扑卡：更紧凑的行高与字号 */
+.annot-tip.is-card .annot-row {
+  gap: 6px;
+  border-radius: 3px;
+  padding: 3px 6px 3px 7px;
+}
+.annot-tip.is-card .annot-row.has-actions {
+  padding-right: 28px;
+}
+.annot-tip.is-card .annot-row-bar {
+  margin-top: 2px;
+  width: 2px;
+  min-height: 12px;
+}
+.annot-tip.is-card .annot-row-term {
+  font-size: 11px;
+  line-height: 1.35;
+}
+.annot-tip.is-card .annot-row-body {
+  margin-top: 0;
+  font-size: 9.5px;
+  line-height: 1.35;
 }
 
 /* 行首那条竖色条：类型色，悬停时点亮 */
@@ -627,41 +775,59 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 12px;
+  line-height: 1.35;
   font-weight: 550;
   color: var(--color-ink-strong);
 }
 
 .annot-row-body {
-  margin-top: 2px;
+  margin-top: 1px;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
   font-size: 11px;
-  line-height: 1.5;
+  line-height: 1.4;
   color: var(--color-ink-soft);
 }
 
-.annot-row-del {
+.annot-row-actions {
   position: absolute;
-  top: 5px;
-  right: 5px;
+  top: 1px;
+  right: 2px;
   display: flex;
-  height: 22px;
-  width: 22px;
+  align-items: center;
+  gap: 1px;
+  opacity: 0.55;
+  transition: opacity 140ms ease;
+}
+.annot-row:hover .annot-row-actions,
+.annot-row-actions:focus-within {
+  opacity: 1;
+}
+/* 拓扑卡只有「修改」一枚：留一点常驻可见度，别让人以为列表完全只读 */
+.annot-tip.is-card .annot-row-actions {
+  opacity: 0.5;
+}
+.annot-tip.is-card .annot-row:hover .annot-row-actions,
+.annot-tip.is-card .annot-row-actions:focus-within {
+  opacity: 1;
+}
+.annot-row-action {
+  display: flex;
+  height: 20px;
+  width: 20px;
   align-items: center;
   justify-content: center;
-  border-radius: 7px;
+  border-radius: 4px;
   color: var(--color-ink-faint);
-  opacity: 0;
   transition:
-    opacity 140ms ease,
     background-color 140ms ease,
     color 140ms ease;
 }
-.annot-row:hover .annot-row-del,
-.annot-row-del:focus {
-  opacity: 1;
+.annot-row-action:hover {
+  background: color-mix(in oklab, var(--k) 14%, transparent);
+  color: color-mix(in oklab, var(--k) 82%, var(--color-ink));
 }
 .annot-row-del:hover {
   background: color-mix(in srgb, #e5484d 14%, transparent);
@@ -700,7 +866,8 @@
   }
   .annot-row,
   .annot-row-bar,
-  .annot-row-del {
+  .annot-row-actions,
+  .annot-row-action {
     transition: none;
   }
 }

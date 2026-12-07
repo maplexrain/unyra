@@ -57,9 +57,14 @@ function normalizeTabRef(raw: unknown, byId: Map<string, KnowledgeNode>): TabRef
   if (!raw || typeof raw !== 'object') return null
   const r = raw as Record<string, unknown>
   if (r.kind === 'local') {
-    return typeof r.path === 'string' && r.path
-      ? { kind: 'local', path: r.path, ...(typeof r.title === 'string' && r.title ? { title: r.title } : {}) }
-      : null
+    if (!(typeof r.path === 'string' && r.path)) return null
+    return {
+      kind: 'local',
+      path: r.path,
+      ...(typeof r.title === 'string' && r.title ? { title: r.title } : {}),
+      ...(typeof r.fileNodeId === 'string' && r.fileNodeId ? { fileNodeId: r.fileNodeId } : {}),
+      ...(typeof r.goalId === 'string' && r.goalId ? { goalId: r.goalId } : {}),
+    }
   }
   // 网页页签不挂节点：只认 http(s) 与空（起始页）；身份 key 缺了现场补一枚（页签各自独立）
   if (r.kind === 'web') {

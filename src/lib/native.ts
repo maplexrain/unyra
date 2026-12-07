@@ -32,6 +32,8 @@ import type {
   CapsFilesDeleteRequest, CapsFilesDeleteResult, CapsFilesListRequest, CapsFilesListResult,
   CapsFilesRetrieveRequest, CapsFilesRetrieveResult, CapsOcrRequest, CapsOcrResult,
   CapsSttRequest, CapsSttResult, CapsTtsRequest, CapsTtsResult,
+  CapsPaddleDownloadResult, CapsPaddleModelStatus, CapsPaddlePickResult, CapsPaddleProgress,
+  CapsPaddleServiceResult,
   DevConsoleOpenResult, DevLogEntry, DesignPreviewStatus,
 } from '../../shared/ipc'
 import type {
@@ -68,6 +70,8 @@ export type {
   CapsFilesDeleteRequest, CapsFilesDeleteResult, CapsFilesListRequest, CapsFilesListResult,
   CapsFilesRetrieveRequest, CapsFilesRetrieveResult, CapsOcrRequest, CapsOcrResult,
   CapsSttRequest, CapsSttResult, CapsTtsRequest, CapsTtsResult,
+  CapsPaddleDownloadResult, CapsPaddleModelStatus, CapsPaddlePickResult, CapsPaddleProgress,
+  CapsPaddleServiceResult,
   DevConsoleOpenResult, DevLogEntry, DesignPreviewStatus,
 }
 
@@ -400,6 +404,16 @@ export interface NativeBridge {
     filesCreate(req: CapsFilesCreateRequest): Promise<CapsFilesCreateResult>
     filesRetrieve(req: CapsFilesRetrieveRequest): Promise<CapsFilesRetrieveResult>
     filesDelete(req: CapsFilesDeleteRequest): Promise<CapsFilesDeleteResult>
+    /** PaddleOCR-VL-1.8 本地模型：选择目录、查状态、断点下载、启动/停止本地服务 */
+    paddle: {
+      pickDir(): Promise<CapsPaddlePickResult>
+      status(dir: string): Promise<CapsPaddleModelStatus>
+      download(dir: string): Promise<CapsPaddleDownloadResult>
+      start(dir: string): Promise<CapsPaddleServiceResult>
+      stop(): Promise<CapsPaddleServiceResult>
+      cancel(): Promise<boolean>
+      onProgress(cb: (p: CapsPaddleProgress) => void): () => void
+    }
   }
   /**
    * 自动更新：读状态、手动检查、安装、看发布页。
@@ -514,7 +528,7 @@ export interface NativeBridge {
     onWebSelection(cb: (payload: WebSelectionPayload) => void): () => void
     /** 选区变化：插件 page:selection 的入口（每划一次都报，按 wcId 认页签） */
     onSelectionChange(cb: (p: PageSelectionPayload) => void): () => void
-    /** 插件标注卡片上的按钮（owner / markId / actionId） */
+    /** 标注卡片上的按钮（owner / markId / actionId；内置注解的「修改」也走这里） */
     onMarkAction(cb: (p: PageMarkActionPayload) => void): () => void
     /** 渲染层 → 主进程：插件要往划词菜单里加哪几项（主进程重注入所有 guest） */
     setPluginSelectionItems(items: SelectionMenuExtra[]): void

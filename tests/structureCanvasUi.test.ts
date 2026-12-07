@@ -82,6 +82,43 @@ describe('StructureCanvas 节点宇宙 UI 优化测试', () => {
     container.remove()
   })
 
+  it('新节点在卡片右上角显示 NEW，按下卡片后回传清除', () => {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    const store = createTestStore()
+    store.nodes['node-root'] = { ...store.nodes['node-root'], isNew: true }
+    const onMarkNodeSeen = vi.fn()
+
+    act(() => {
+      root.render(
+        React.createElement(StructureCanvas, {
+          store,
+          goalId: 'g1',
+          onChange: vi.fn(),
+          docs: {} as any,
+          exams: {} as any,
+          onMarkNodeSeen,
+        }),
+      )
+    })
+
+    const badge = container.querySelector('.topo-new-badge')
+    expect(badge?.textContent).toBe('NEW')
+
+    const card = badge?.closest('.topo-card') as HTMLElement | null
+    expect(card).toBeTruthy()
+    act(() => {
+      card?.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    })
+    expect(onMarkNodeSeen).toHaveBeenCalledWith('node-root')
+
+    act(() => {
+      root.unmount()
+    })
+    container.remove()
+  })
+
   it('鼠标经过节点标题和目标项时通过 title 属性显示完整标题', () => {
     const container = document.createElement('div')
     document.body.appendChild(container)

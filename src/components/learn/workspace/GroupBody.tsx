@@ -27,7 +27,7 @@ import { computeRelations } from '../docRelations/computeRelations'
 import SponsorsDoc from '../../sponsor/SponsorsDoc'
 import VimCheatSheetView from '../vim/VimCheatSheetView'
 import { PluginPage } from '../../plugins/PluginPage'
-import { SettingsPage } from '../../settings/SettingsPage'
+import { SettingsTabLayer } from './SettingsTabLayer'
 import { PromptFileView } from '../agent-team/PromptFileView'
 import UserTabPane from '../../user/UserTabPane'
 import TerminalTabPane from '../../terminal/TerminalTabPane'
@@ -44,10 +44,9 @@ import { EditorTabLayer } from './EditorTabLayer'
 import { paneInfo, examCopyOf, conceptKeysOf, hasDocFloat as hasDocFloatOf, withPaneResident } from './panes'
 import { createVideoTabBridge } from './videoTabBridge'
 import { applyNodeAutoCache } from './nodeAutoCache'
-import { returnToAgentPage, openGlobalAgentSettingsTab } from './agentSlotTabs'
+import { returnToAgentPage, openSettingsTab } from './agentSlotTabs'
 import { openUnreadEntry, openTeamPage } from './unreadEntryNavigation'
 import { memoryDocKey } from '../../../lib/memoryMode'
-
 import type { GroupBodyCtx } from './GroupBodyCtx'
 import { stripAppPages } from './groupTabBar'
 import { AppPageEntries, type AppPageKind } from './AppPageEntries'
@@ -55,7 +54,6 @@ import { effectiveAgentPanePct, setAgentPaneTab } from './agentPane'
 import { PaneStrip } from './PaneStrip'
 import { renderWorkspaceTabBar } from './workspaceTabBar'
 import { AgentProfileTab } from './AgentProfileTab'
-
 /**
  * 一格正文的完整渲染：页签栏（含收起补间）、页签类型分派、常驻正文/大纲/视频/网页层、
  * 查找条、悬浮组与拖页签落点高亮。
@@ -109,7 +107,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
     docScale,
     editorScale,
     activateTab,
-    openChipInGroup,
+    openChipInGroup, makeFileNode, ensureWebNode, patchFileNode, askPdfSelection,
     openNewFileInPlace,
     pickLocalInPlace,
     openWebInPlace,
@@ -121,7 +119,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
     favoriteTitleOf,
     openFavorite,
     blankRecents,
-    openRecent,
+    openRecent, removeRecent,
     scheduleActions,
     scheduleRinging,
     memoryCreate,
@@ -317,8 +315,8 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
       divider={!split}
       // 智能体页是「对着某个目标聊」：没打开目标就没有这一页，入口也不画
       hasGoal={Boolean(activeGoalId)}
-      // 设置是全局页：开了就该把副栏顶掉（切走即关），所以走原样的 openTab 即可
-      onOpenSettings={() => openGlobalAgentSettingsTab(openTab)}
+      // 设置是全局页：开了就该把副栏顶掉（切走即关）；顶栏这颗齿轮永远先落「常规」
+      onOpenSettings={() => openSettingsTab(openTab)}
       onOpenAgentTeam={() => openTeamPage({ tabs: group?.tabs, activeGoalId, activateTab, openTab })}
       onOpenUnread={(entry) =>
         openUnreadEntry(entry, {
@@ -468,7 +466,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
               favoriteTitleOf={favoriteTitleOf}
               onOpenFavorite={openFavorite}
               recents={blankRecents}
-              onOpenRecent={openRecent}
+              onOpenRecent={openRecent} onRemoveRecent={removeRecent}
             />
 
           ) : gTab?.ref.kind === 'schedule' ? (
@@ -564,8 +562,8 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
               }}
               onGenerateClassroom={canvasChannel?.onGenerateClassroom}
             />
-          ) : gTab?.ref.kind === 'agentTeam' ? (
-            /* 智能体团队页面：由下方的常驻保活层（keepalive）接管，切页签只藏不卸，这里让出位置 */
+          ) : gTab?.ref.kind === 'agentTeam' || gTab?.ref.kind === 'settings' ? (
+            /* 智能体团队 / 设置页：由下方常驻保活层接管，切页签只藏不卸，这里让出位置 */
             null
           ) : gTab?.ref.kind === 'pluginPage' ? (
             /*
@@ -576,9 +574,6 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
           ) : gTab?.ref.kind === 'agentProfile' ? (
             /* 单智能体设置页（它自己是谁、用什么跑；与设置页的「全局智能体」分页两份数据） */
             <AgentProfileTab ctx={ctx} agentId={gTab.ref.agentId} />
-          ) : gTab?.ref.kind === 'settings' ? (
-            /* 设置页：常规与**全局**智能体分页合并在这一枚页签里，左上角切分页 */
-            <SettingsPage ctx={ctx} />
           ) : gTab?.ref.kind === 'prompt' ? (
             /* 内置提示词只读页：内容与设置页清单同源，外置文件走普通本地 md 页签 */
             <PromptFileView
@@ -701,7 +696,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
               favoriteTitleOf={favoriteTitleOf}
               onOpenFavorite={openFavorite}
               recents={blankRecents}
-              onOpenRecent={openRecent}
+              onOpenRecent={openRecent} onRemoveRecent={removeRecent}
             />
           )}
 
@@ -801,6 +796,9 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
               setTabView={setTabView}
               getOutlineSlot={getOutlineSlot}
               onToast={onToast}
+              onPdfCreateNode={makeFileNode}
+              onPdfAsk={askPdfSelection}
+              onPatchFileNode={patchFileNode}
             />
           )}
 
@@ -874,10 +872,13 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
               data-doc-left={isSplitChat ? '' : undefined}
               className={`moji-chat-layer absolute inset-0 z-10 flex flex-col ${visible ? '' : 'hidden pointer-events-none'}`}
             >
-              <AgentTeamPage active={visible} focused={visible && isFocused} goalId={t.ref.kind === 'agentTeam' ? t.ref.goalId : undefined} agentSlotDeps={agentSlotDeps} />
+              <AgentTeamPage active={visible} focused={visible && isFocused} groupId={groupId} goalId={t.ref.kind === 'agentTeam' ? t.ref.goalId : undefined} agentSlotDeps={agentSlotDeps} />
             </div>
           )
         })}
+
+        {/* 设置常驻层（keepalive）：切去文档 / 聊天只藏不卸，左栏分页、草稿与滚动位置都保留 */}
+        <SettingsTabLayer tabs={gVisibleTabs.filter((t) => t.ref.kind === 'settings')} activeId={gTab?.id ?? null} ctx={ctx} />
 
         {/* 副栏顶部页签条 + 拖宽条（PaneStrip）：点亮的是副栏自己的激活，与全局激活分离。
             两颗栏首按钮（形态切换 / 收起副栏）都在页签栏里面，见上面的 afterLeading */}
@@ -901,7 +902,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
             webNodes={getNodesByKind(store, 'web')}
             onAutoCache={(node, patch) => applyNodeAutoCache({ getLatest, set }, node, patch)}
             pendingJumpsRef={pendingJumpsRef}
-            // 网页内容里按住右键横向拖 = 在这一格的网页页签里换一枚（见 web/guestSwipe）
+            onEnsureNode={ensureWebNode}
             onActivateTab={activateTab}
           />
         )}

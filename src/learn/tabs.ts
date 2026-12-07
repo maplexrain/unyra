@@ -109,6 +109,8 @@ export function tabKey(ref: TabRef): string {
   if (ref.kind === 'blank') return 'b:' + ref.key
   // 新建文件页签：还没有落点，身份只能是开签那一刻的随机后缀
   if (ref.kind === 'draft') return 'd:' + ref.key
+  // 文件节点页签认节点身份（同一张文件卡只有一枚）；普通外部文件浏览页签仍按路径
+  if (ref.kind === 'local' && ref.fileNodeId) return 'l:fn:' + ref.fileNodeId
   return 'l:' + ref.path
 }
 

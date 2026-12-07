@@ -17,7 +17,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from 'react'
-import { ArrowLeft, AtSign, Copy, MessageSquare, Paperclip, Send, Users } from 'lucide-react'
+import { ArrowLeft, AtSign, Copy, MessageSquare, Paperclip, Send } from 'lucide-react'
 import type { ChannelMessage, PendingFile, PendingImage } from '../../../agent/types'
 import type { AskAnswers } from '../../../agent/tools'
 import type { VoiceSink } from '../../../lib/voice/session'
@@ -52,6 +52,7 @@ import { WorkingAgentStack } from './WorkingAgentStack'
 import { GroupTriageFallbackDialog } from './GroupTriageFallbackDialog'
 import { GroupDispatchTip } from './GroupDispatchTip'
 import { GroupChatTitle } from './GroupChatTitle'
+import { GroupChatEmptyState } from './GroupChatEmptyState'
 import { MentionPicker, MentionedAgentChips } from './GroupMentionMenu'
 
 export interface GroupChatAgent {
@@ -780,15 +781,7 @@ export function GroupChatPanel({
             })}
           </div>
         ) : (
-          <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center text-ink-faint">
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-line/30">
-              <Users size={22} />
-            </div>
-            <div className="text-[13px]">{t('还没有群消息')}</div>
-            <div className="max-w-[320px] text-[11.5px] leading-relaxed">
-              {t('直接输入即可：不 @ 时先问一句派给谁，3 秒不选就交给群消息调度 agent；@ 名字会抄送上下文，首个 @ 会激活那位 agent。')}
-            </div>
-          </div>
+          <GroupChatEmptyState />
         )}
         </div>
         </div>

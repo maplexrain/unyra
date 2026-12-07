@@ -5,19 +5,27 @@
  * 1. 优先提取 PDF 自身矢量文本坐标；扫描件且「能力接入」配了 OCR 时，调用识别并把
  *    行级 bbox 挂贴为全透明 span（字号按**矩形容器宽度自适应**——见 fitFontSize）；
  * 2. DeepSeek 版面识别返回 grounding 标记（实测格式：ref=类别、正文在 box 后带 ＞
- *    前缀；官方文档形态 ref=文字本身，双形态兼容）；
+ *    前缀；官方文档形态 ref=文字本身，双形态兼容）；PaddleOCR-VL 走 `Spotting:`
+ *    任务返回「文字 + 8 个 `<|LOC_n|>` 四点坐标」，由 parseSpottingLines 接管；
+ *    Spotting 的模型框会再按画布墨迹吸附（ocrInkSnap），去掉上下留白再挂贴；
  * 3. 支持原生般的鼠标拖拽框选、双击选词、右键复制与 Ctrl+C 拷贝。
  *
  * 滚动性能纪律：画布→JPEG 用 toBlob+FileReader；OCR 全局串行队列；结果一律落盘缓存
  * （识别按量计费，同一页绝不识别第二次）；OCR 只对接近视口的页放行。
  */
 
-import { memo } from 'react'
+import { memo, useLayoutEffect, useRef, useState } from 'react'
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist'
 import { loadPdfjs } from '../../learn/pdfRender'
 import { native, type OcrLineItem, type OcrPageResult } from '../native'
 import { capsCacheGet, capsCacheSet, capsHashKey, docOcrEpoch } from '../capsCache'
 import { ocrEngineOf } from '../capabilities'
+import { detectRowBands, snapLinesToInk } from './ocrInkSnap'
+import { OCR_FONT_FAMILY, fitOverlayText } from './ocrOverlayFont'
+
+export { fitFontSize } from './ocrOverlayFont'
+
+export { detectRowBands } from './ocrInkSnap'
 
 export type { OcrLineItem }
 
@@ -213,41 +221,66 @@ export function parseGroundingLines(raw: string): OcrLineItem[] | null {
   return out.length > 0 ? out : null
 }
 
-/* ---------- 画布行带检测：换行边界不问模型，问像素 ---------- */
+/* ---------- PaddleOCR-VL 的 Spotting 标记解析 ---------- */
 
 /**
- * 水平投影找行带：darkY[y] = 盒区域内第 y 行的暗像素计数。连续高于阈值的行是一行
- * 文字，行间空隙是暗像素低谷——这就是画布真实的换行位置（像素级，比模型输出的
- * 行粒度细且准）。
+ * PaddleOCR-VL 的 `Spotting:` 输出（llama.cpp 实测，2026-12）：
  *
- * 纯函数，输入暗像素计数（由 refineLinesByImage 从 canvas 取像素算出），可单测。
+ *   `第一行文字<|LOC_63|><|LOC_85|><|LOC_871|><|LOC_85|>...<|LOC_127|>\n第二行…`
+ *
+ * - 每行文字后固定 8 个位置 token，顺序是 TL x/y、TR x/y、BR x/y、BL x/y；
+ * - 数值是 0–1000 的页面归一化坐标（左上原点）；
+ * - llama.cpp 的 `content` 会把 `<|LOC_n|>` 当特殊 token 吞掉，主进程已用
+ *   logprobs + `/tokenize` 基址把它们还原成标记文本（见 electron/capabilities/local.ts）。
+ *
+ * 这里把四点四边形收成轴对齐 bbox：挂贴只要求可复制的行盒，四边形用于贴合
+ * 旋转文字的精确外接框；PV 原文对齐时 bbox 已足够，且不会把行盒画歪。
  */
-export function detectRowBands(darkY: number[]): Array<{ start: number; end: number }> {
-  const max = darkY.reduce((m, v) => Math.max(m, v), 0)
-  if (max <= 0) return []
-  // 阈值：峰值的一成——文字行必然有笔画，行间空隙接近 0；容忍扫描噪声
-  const thr = Math.max(1, max * 0.12)
-  const bands: Array<{ start: number; end: number }> = []
-  let start = -1
-  for (let y = 0; y < darkY.length; y++) {
-    if (darkY[y] > thr) {
-      if (start < 0) start = y
-    } else if (start >= 0) {
-      bands.push({ start, end: y })
-      start = -1
+const SPOTTING_LOC_RE = /<\|LOC_(\d+)\|>/g
+
+export function parseSpottingLines(raw: string): OcrLineItem[] | null {
+  if (!raw.includes('<|LOC_')) return null
+  const matches = [...raw.matchAll(SPOTTING_LOC_RE)]
+  if (matches.length < 8) return null
+
+  const out: OcrLineItem[] = []
+  let cursor = 0
+  for (let i = 0; i + 7 < matches.length; i += 8) {
+    const group = matches.slice(i, i + 8)
+    const groupEnd = (group[7].index ?? 0) + group[7][0].length
+    // 8 个位置 token 必须紧挨着（中间只允许空白）；否则是上一行残缺/串行，跳过
+    let consecutive = true
+    for (let j = 1; j < group.length; j++) {
+      const between = raw.slice((group[j - 1].index ?? 0) + group[j - 1][0].length, group[j].index)
+      if (between.trim()) {
+        consecutive = false
+        break
+      }
     }
+    if (!consecutive) {
+      cursor = groupEnd
+      continue
+    }
+
+    const label = cleanOcrText(raw.slice(cursor, group[0].index).replace(/^[\s\n]+/, ''))
+    cursor = groupEnd
+    if (!label) continue
+
+    const nums = group.map((m) => Number(m[1]))
+    if (nums.some((n) => !Number.isFinite(n))) continue
+    const xs = [nums[0], nums[2], nums[4], nums[6]].map((n) => Math.max(0, Math.min(1000, n)) / 1000)
+    const ys = [nums[1], nums[3], nums[5], nums[7]].map((n) => Math.max(0, Math.min(1000, n)) / 1000)
+    const x1 = Math.min(...xs)
+    const y1 = Math.min(...ys)
+    const x2 = Math.max(...xs)
+    const y2 = Math.max(...ys)
+    if (x2 - x1 < 0.004 || y2 - y1 < 0.004) continue
+    out.push({ text: label, bbox: { x: x1, y: y1, width: x2 - x1, height: y2 - y1 } })
   }
-  if (start >= 0) bands.push({ start, end: darkY.length })
-  // 合并间隔 ≤ 2px 的相邻段（同一行内的字符上下错落会切成两段）
-  const merged: Array<{ start: number; end: number }> = []
-  for (const b of bands) {
-    const last = merged[merged.length - 1]
-    if (last && b.start - last.end <= 2) last.end = b.end
-    else merged.push({ ...b })
-  }
-  // 丢弃高度不足的噪声段（对齐线/污点），其余即文字行
-  return merged.filter((b) => b.end - b.start >= 3)
+  return out.length > 0 ? out : null
 }
+
+/* ---------- 画布行带检测：换行边界不问模型，问像素 ---------- */
 
 /**
  * 把一行文字按行带容量切成 k 段：每段的字符权重配额 ∝ 行带高度。
@@ -356,30 +389,7 @@ function detectRowBandsInBox(
   return bands.map((b) => ({ y1: (y0 + b.start) / ch, y2: (y0 + b.end) / ch }))
 }
 
-/* ---------- 挂贴字号：矩形容器宽度自适应 ---------- */
-
-/**
- * 挂贴字号：按「盒高 ÷ 宽度约束字号（ratio）」分两支。
- *
- * - **ratio ≤ 2.6**（det 盒框住文字本身的常态：盒高 = 字号 × 1.1~2 的行距）：
- *   字号 = min(盒宽 ÷ 权重, 盒高)。宽度约束保证单行 nowrap 的透明文本不溢出盒子
- *   （溢出会被容器裁掉 → 复制缺字，真案：标题复制只出前半句）；
- * - **ratio > 2.6**（盒高远超单行行盒——服务端把画布的多行合成了一行长句，det 盒
- *   覆盖 k 行）：宽度约束会把字号压到一半以下。改按**面积 + 典型行距**反推：
- *   f = sqrt(盒宽 × 盒高 ÷ (1.9 × 权重))。
- *
- * 字符权重按全角近似：CJK/全角标点记 1，其余（ASCII 等）记 0.55。
- */
-export function fitFontSize(text: string, boxWidthPx: number, boxHeightPx: number): number {
-  const weight = charWeight(text)
-  if (weight <= 0) return Math.max(8, boxHeightPx)
-  const byWidth = boxWidthPx / weight
-  const ratio = boxHeightPx / byWidth
-  if (ratio <= 2.6) {
-    return Math.max(8, Math.min(boxHeightPx, byWidth))
-  }
-  return Math.max(8, Math.sqrt((boxWidthPx * boxHeightPx) / (1.9 * weight)))
-}
+/* ---------- 挂贴字号：矩形容器宽度自适应（实现见 ocrOverlayFont.ts） ---------- */
 
 /* ---------- 主入口：一页的文字层（行级 bbox，透明 span 挂贴） ---------- */
 
@@ -395,6 +405,8 @@ export async function extractOrOcrPageText(
   docPath: string,
   canvas: HTMLCanvasElement | null,
   allowOcr: boolean,
+  /** OCR 真正离开全局串行队列、开始请求时回调（进度侧栏的「排队 → 识别中」） */
+  onOcrStart?: () => void,
 ): Promise<PageTextExtractionResult> {
   const normPath = docPath.replace(/\\/g, '/').toLowerCase()
   const engineCfg = ocrEngineOf()
@@ -470,8 +482,12 @@ export async function extractOrOcrPageText(
   // 3. 确认没有原生文字后，才允许复用 OCR 缓存
   const cachedOcr = await capsCacheGet<OcrPageResult>(ocrKey)
   if (cachedOcr && cachedOcr.lines.length > 0) {
+    // 旧缓存里的 Paddle 行盒还是模型原盒（带上下留白、可能整体偏低几像素）：
+    // 这里就地吸到画布墨迹，用户升级后无需清缓存重识别；吸附过（inkBox）直接跳过。
+    const cachedLines =
+      cachedOcr.modelId === 'paddle-ocr' ? snapLinesToInk(canvas, cachedOcr.lines) : cachedOcr.lines
     return {
-      lines: cachedOcr.lines,
+      lines: cachedLines,
       isScanned: true,
       fromCache: true,
       rawOcrText: cachedOcr.rawOcrText,
@@ -483,13 +499,14 @@ export async function extractOrOcrPageText(
     const dataUrl = await canvasToJpegDataUrl(canvas)
     if (dataUrl) {
       try {
-        const res = await runOcrSerially(() =>
-          native().caps.ocr({
+        const res = await runOcrSerially(() => {
+          onOcrStart?.()
+          return native().caps.ocr({
             imageDataUrl: dataUrl,
             purpose: engineCfg.purpose,
             engine: engineCfg.engine,
-          }),
-        )
+          })
+        })
 
         // 系统自带：主进程直接产出行级结构（视觉行 + 词级 bbox）——不解析、不精化
         if (res.ok && engineCfg.engine.kind === 'system') {
@@ -508,10 +525,12 @@ export async function extractOrOcrPageText(
           return { lines: [], isScanned: true, fromCache: false, rawOcrText: res.error ?? '系统 OCR 未识别出文字' }
         }
         if (res.ok && res.text) {
-          const lines = refineLinesByImage(
-            canvas,
-            parseGroundingLines(res.text) ?? [],
-          )
+          // Paddle 的 Spotting 是行级四点框：先吸到画布墨迹再挂贴（模型框的上下留白
+          // 会把字号撑大、整行压低）；DeepSeek 的 grounding 是块级 box，仍走 refine。
+          const spotting = parseSpottingLines(res.text)
+          const lines = spotting
+            ? snapLinesToInk(canvas, spotting)
+            : refineLinesByImage(canvas, parseGroundingLines(res.text) ?? [])
           if (lines.length > 0) {
             const pageResult: OcrPageResult = {
               page: pageNum,
@@ -568,10 +587,30 @@ export const OcrTextOverlay = memo(function OcrTextOverlay({
   pageWidth,
   debugVisible = false,
 }: TextOverlayProps) {
+  const hostRef = useRef<HTMLDivElement>(null)
+  // 容器可能被 maxWidth:100% 压窄：字号必须按**实际**像素宽算，不能按页面理论宽算，
+  // 否则蓝字会比原文整行宽出几个百分点。
+  const [hostSize, setHostSize] = useState({ width: pageWidth, height: pageHeight })
+  useLayoutEffect(() => {
+    const el = hostRef.current
+    if (!el) return
+    const read = () => {
+      const width = el.clientWidth || pageWidth
+      const height = el.clientHeight || pageHeight
+      setHostSize((prev) => (prev.width === width && prev.height === height ? prev : { width, height }))
+    }
+    read()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(read)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [pageWidth, pageHeight])
+
   if (!lines || lines.length === 0) return null
 
   return (
     <div
+      ref={hostRef}
       className={`ocr-text-layer absolute inset-0 pointer-events-auto select-text overflow-hidden z-10 ${debugVisible ? 'ocr-text-layer-debug' : ''}`}
       style={{
         width: '100%',
@@ -580,8 +619,11 @@ export const OcrTextOverlay = memo(function OcrTextOverlay({
     >
       {lines.map((line, lineIdx) => {
         const text = cleanOcrText(line.text)
-        // 字号宽高取小：宽度约束保证透明文本不溢出盒子（溢出会被容器裁掉 → 复制缺字）
-        const fSize = Math.round(fitFontSize(text, line.bbox.width * pageWidth, line.bbox.height * pageHeight))
+        const boxW = line.bbox.width * hostSize.width
+        const boxH = line.bbox.height * hostSize.height
+        // 吸附到墨迹的行：盒高就是笔画高度，字号按「墨迹高 ÷ 0.88」反推；
+        // 模型原盒（DeepSeek 块级盒）仍按原来的宽高自适应。字距再按实测宽度收紧。
+        const fit = fitOverlayText(text, boxW, boxH, Boolean(line.inkBox))
         return (
           <span
             key={lineIdx}
@@ -591,10 +633,13 @@ export const OcrTextOverlay = memo(function OcrTextOverlay({
               top: `${(line.bbox.y * 100).toFixed(3)}%`,
               width: `${(line.bbox.width * 100).toFixed(3)}%`,
               height: `${(line.bbox.height * 100).toFixed(3)}%`,
-              fontSize: `${fSize}px`,
+              fontSize: `${fit.fontSize}px`,
+              fontFamily: OCR_FONT_FAMILY,
+              fontWeight: 400,
+              letterSpacing: `${fit.letterSpacing}px`,
               lineHeight: 1,
-              color: debugVisible ? 'rgba(30,64,175,0.92)' : 'transparent',
-              WebkitTextFillColor: debugVisible ? 'rgba(30,64,175,0.92)' : 'transparent',
+              color: debugVisible ? 'rgba(30,64,175,0.58)' : 'transparent',
+              WebkitTextFillColor: debugVisible ? 'rgba(30,64,175,0.58)' : 'transparent',
               textShadow: 'none',
             }}
             title={text}

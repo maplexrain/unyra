@@ -11,7 +11,13 @@
  */
 
 import { findReferencedDeepSeekKey, loadAiSettings, subscribeAiSettings } from '../ai/settings'
-import { DEFAULT_CAPABILITIES, type AiCapabilities, type LocalServiceConfig } from '../ai/capabilitySettings'
+import {
+  DEFAULT_CAPABILITIES,
+  type AiCapabilities,
+  type LocalServiceConfig,
+  type PaddleOcrConfig,
+} from '../ai/capabilitySettings'
+import { PADDLE_OCR_SERVED_MODEL } from '../../shared/paddleOcr'
 import type { CapsEngine } from '../../shared/ipc'
 
 export function loadCapabilities(settings = loadAiSettings()): AiCapabilities {
@@ -40,10 +46,24 @@ export function capsEngineFor(mode: 'deepseek' | 'local', local?: LocalServiceCo
 
 /* ---------- OCR ---------- */
 
+/** PaddleOCR-VL 的本地服务引擎；模型目录没选或地址不合法都算没配齐 */
+function paddleEngineFor(paddle?: PaddleOcrConfig): CapsEngine | null {
+  const baseUrl = paddle?.baseUrl?.trim().replace(/\/+$/, '')
+  if (!paddle?.modelDir?.trim() || !baseUrl || !/^https?:\/\//.test(baseUrl)) return null
+  return {
+    kind: 'paddle',
+    modelDir: paddle.modelDir.trim(),
+    baseUrl,
+    ...(paddle.apiKey ? { apiKey: paddle.apiKey } : {}),
+    model: paddle.model?.trim() || PADDLE_OCR_SERVED_MODEL,
+  }
+}
+
 export function capsOcrOn(): boolean {
   const caps = loadCapabilities()
   // system 模式没有本地参数要配（Windows 内置 OCR），接入即用
   if (caps.ocr.mode === 'system') return true
+  if (caps.ocr.mode === 'paddle') return paddleEngineFor(caps.ocr.paddle) !== null
   return caps.ocr.mode !== 'off' && capsEngineFor(caps.ocr.mode, caps.ocr.local) !== null
 }
 
@@ -52,14 +72,19 @@ export function ocrEngineOf(): { engine: CapsEngine; purpose: 'text_recognition'
   const caps = loadCapabilities()
   if (caps.ocr.mode === 'off') return null
   if (caps.ocr.mode === 'system') return { engine: { kind: 'system' }, purpose: caps.ocr.purpose }
+  if (caps.ocr.mode === 'paddle') {
+    const engine = paddleEngineFor(caps.ocr.paddle)
+    return engine ? { engine, purpose: caps.ocr.purpose } : null
+  }
   const engine = capsEngineFor(caps.ocr.mode, caps.ocr.local)
   return engine ? { engine, purpose: caps.ocr.purpose } : null
 }
 
-/** OCR 接入了但参数没配齐（DeepSeek 没填 Key / 本地没填地址）：调用点据此提示去设置 */
+/** OCR 接入了但参数没配齐（DeepSeek 没填 Key / 本地没填地址 / 模型没选目录）：调用点据此提示去设置 */
 export function ocrNeedsConfig(): boolean {
   const caps = loadCapabilities()
   if (caps.ocr.mode === 'system') return false
+  if (caps.ocr.mode === 'paddle') return paddleEngineFor(caps.ocr.paddle) === null
   return caps.ocr.mode !== 'off' && capsEngineFor(caps.ocr.mode, caps.ocr.local) === null
 }
 

@@ -3,11 +3,13 @@
  * 三个能力各自怎么接（见设置 → 模型 → 能力接入）。
  *
  * 由来：这三个能力原先由内置插件提供（本地模型下载 + sherpa/ONNX 端侧推理），
- * 2026-11-14 迁进模型体系——接入方式收成两种：
+ * 2026-11-14 迁进模型体系——接入方式收成：
  * - **DeepSeek 官方**（`deepseek`）：复用 DeepSeek 提供商的 API Key（与网络搜索同源，
  *   见 settings.ts 的 findReferencedDeepSeekKey），端点固定 api.deepseek.com；
  * - **本地适配器**（`local`）：用户自己架 OpenAI 兼容服务（契约见 shared/ipc/capabilities
- *   的 CapsLocalEngine 注释），应用不再内置任何模型下载器与推理栈。
+ *   的 CapsLocalEngine 注释），应用不再内置任何模型下载器与推理栈；
+ * - **PaddleOCR-VL-1.8**（`paddle`）：模型不随安装包走，用户选目录后由主进程下载，
+ *   OCR 仍交给本机 OpenAI 兼容服务加载（见 shared/paddleOcr.ts 与 electron/capabilities/paddle.ts）。
  *
  * 为什么跟 AI 设置同仓（setting.yaml 的 ai 片）而不另开一片：能力配置与提供商配置
  * 互相引用（DeepSeek 模式要用提供商的 Key）、订阅机制共用 subscribeAiSettings，
@@ -18,11 +20,12 @@
  */
 
 import { t } from '../i18n'
+import { PADDLE_OCR_DEFAULT_BASE_URL, PADDLE_OCR_SERVED_MODEL } from '../../shared/paddleOcr'
 
 /** 三个能力的接入方式。TTS 多一档 `system`（浏览器 Web Speech），OCR 多一档 `system`（Windows 内置 OCR，离线免费） */
 export type CapabilityMode = 'off' | 'deepseek' | 'local'
 export type TtsMode = 'system' | CapabilityMode
-export type OcrMode = CapabilityMode | 'system'
+export type OcrMode = CapabilityMode | 'system' | 'paddle'
 
 /** OCR 的识别档位（DeepSeek /v1/tools/ocr 的 purpose 参数） */
 export const CAPS_OCR_PURPOSES = ['text_recognition', 'rich_layout_recognition'] as const
@@ -51,10 +54,21 @@ export interface SttCapabilityConfig {
   local?: LocalServiceConfig
 }
 
+/** PaddleOCR-VL-1.8 的本地模型配置：目录由用户选择，服务地址由应用下载后自动填好 */
+export interface PaddleOcrConfig {
+  /** 用户选定的模型目录；未选择时只算“准备中”，不算已启用 */
+  modelDir?: string
+  /** OpenAI 兼容服务根地址（以 /v1 结尾） */
+  baseUrl: string
+  apiKey?: string
+  model?: string
+}
+
 export interface OcrCapabilityConfig {
   mode: OcrMode
   purpose: CapsOcrPurposeSetting
   local?: LocalServiceConfig
+  paddle?: PaddleOcrConfig
 }
 
 export interface AiCapabilities {
@@ -107,7 +121,7 @@ export function isWinPlatform(): boolean {
 
 const MODES: ReadonlySet<string> = new Set(['off', 'deepseek', 'local'])
 const TTS_MODES: ReadonlySet<string> = new Set(['system', 'off', 'deepseek', 'local'])
-const OCR_MODES: ReadonlySet<string> = new Set(['off', 'deepseek', 'local', 'system'])
+const OCR_MODES: ReadonlySet<string> = new Set(['off', 'deepseek', 'local', 'system', 'paddle'])
 
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
 
@@ -128,9 +142,28 @@ function cleanLocal(raw: unknown): LocalServiceConfig | undefined {
   }
 }
 
+/**
+ * PaddleOCR-VL 配置清洗：模型目录是本地绝对路径，服务地址必须像 URL。
+ * baseUrl 缺省时填默认的 8111 端口；model 缺省时填服务端模型名，下载完成后直接可用。
+ */
+function cleanPaddle(raw: unknown): PaddleOcrConfig | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const r = raw as Record<string, unknown>
+  const modelDir = str(r.modelDir)
+  const baseUrl = (str(r.baseUrl) || PADDLE_OCR_DEFAULT_BASE_URL).replace(/\/+$/, '')
+  if (!/^https?:\/\//.test(baseUrl)) return undefined
+  const apiKey = str(r.apiKey)
+  return {
+    ...(modelDir ? { modelDir } : {}),
+    baseUrl,
+    model: str(r.model) || PADDLE_OCR_SERVED_MODEL,
+    ...(apiKey ? { apiKey } : {}),
+  }
+}
+
 /** 引擎指纹（进缓存 key）：换引擎或换参数后旧缓存自动作废，不会拿旧结果冒充新识别 */
 export function engineFingerprint(
-  mode: CapabilityMode | TtsMode,
+  mode: string,
   purpose?: string,
   voiceId?: string,
 ): string {
@@ -171,10 +204,12 @@ function cleanOcr(raw: unknown): OcrCapabilityConfig {
     ? (str(r.purpose) as CapsOcrPurposeSetting)
     : DEFAULT_CAPABILITIES.ocr.purpose
   const local = cleanLocal(r.local)
+  const paddle = cleanPaddle(r.paddle)
   return {
     mode,
     purpose,
     ...(local ? { local } : {}),
+    ...(paddle ? { paddle } : {}),
   }
 }
 

@@ -228,7 +228,17 @@ export interface AnnotationStyle {
   italic?: boolean
 }
 
+export interface AnnotationRect {
+  /** 页面内百分比坐标（0–100），与缩放无关 */
+  left: number
+  top: number
+  width: number
+  height: number
+}
+
 export interface Annotation {
+  /** 稳定 id：PDF 这类按矩形定位的标注要能单独修改 / 删除 */
+  id?: string
   /** 被注解的词 */
   term: string
   /** 悬停显示的释义，可含 Markdown 与 LaTeX */
@@ -237,6 +247,11 @@ export interface Annotation {
   kind?: AnnotationKind
   /** 文字样式（可选） */
   style?: AnnotationStyle
+  /** 落在 PDF 第几页（1 起）；文档 / 网页标注没有这一项 */
+  pageNum?: number
+  /** PDF 上的高亮矩形（页面百分比）；文档 / 网页标注没有这一项 */
+  rects?: AnnotationRect[]
+  createdAt?: number
   /**
    * 词条是正文里第几次出现（从 0 起）。省略 = 第一次（兼容旧数据）。
    *

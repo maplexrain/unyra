@@ -44,79 +44,73 @@ import { bumpDocOcrEpoch, docOcrEpoch } from '../../../lib/capsCache'
 import { PdfContextMenu, type PdfMenuState } from './PdfContextMenu'
 import { OcrDebugOverlay } from './OcrDebugOverlay'
 import { usePdfExplain } from './PdfExplain'
-import type { PDFDocumentProxy } from 'pdfjs-dist'
-import { loadPdfjs, pdfDocumentOptions } from '../../../learn/pdfRender'
 import { PdfPageMetrics, type PdfPageSize } from '../../../learn/pdfOffsets'
-import { readLocalMediaFile } from '../../../lib/localFiles'
-import { readUserBinary, userAbsPrefix } from '../../../lib/storage'
-import { isElectron } from '../../../lib/native'
-import { absolutePdfPath, pdfDocUrl } from '../../../learn/pdfSource'
 import { fileNameOf } from '../../../learn/tabs'
 import { t } from '../../../i18n'
 import { PdfPageItem, PdfPagePlaceholder } from './PdfPageItem'
 import { PdfFindBar } from './PdfFindBar'
+import { PdfOcrRail } from './PdfOcrRail'
+import { disposeOcrProgress, initOcrProgress } from '../../../lib/ocr/ocrProgress'
 import { usePdfFind } from './usePdfFind'
+import { usePdfDocument } from './usePdfDocument'
+import { PdfSelectionMenu, type PdfSelection } from './PdfSelectionMenu'
+import {
+  annotationsToNode,
+  newPdfAnnotationId,
+  type PdfAnnotation,
+} from './pdfAnnotations'
+import { generateShortAnnotation } from '../../../learn/ai/annotation'
+import type { Annotation } from '../../../learn/types'
+import type { FileOcrCache } from '../../../learn/v4/model'
+import { usePdfFileNode } from './usePdfFileNode'
+import {
+  currentAnnotationJump,
+  finishAnnotationJump,
+  subscribeAnnotationJump,
+  type AnnotationJump,
+} from '../annotationJump'
+import ConfirmDialog from '../../ConfirmDialog'
+import NoteDialog from '../NoteDialog'
 
 interface Props {
   path: string
   scale?: number
+  /** 说一句话（复制成功、询问不可用这类） */
+  onToast?: (msg: string) => void
+  /**
+   * 右键「创建节点」：把这份 PDF 复制进目标 files/ 并建卡。返回新节点，供「未绑定先建节点」
+   * 的标记闸门在同一次动作里继续写入。
+   */
+  onCreateNode?: (
+    path: string,
+    title: string,
+    seed?: { annotations: Annotation[]; ocrCache?: FileOcrCache },
+  ) => Promise<{ nodeId: string } | null> | void
+  /** 划词「询问」：交给当前目标导师 */
+  onAsk?: (payload: { question: string; text: string; pageNum: number; path: string; title: string }) => void
+  /** 这枚页签背后的文件节点（缺省 = 还没绑定节点，标注暂存 localStorage） */
+  fileNodeId?: string
+  /** 文件节点上的标注 / OCR 缓存：绑定后以节点为准 */
+  nodeAnnotations?: Annotation[]
+  nodeOcrCache?: FileOcrCache
+  /** 写回文件节点（标注、OCR 缓存都从这里落库） */
+  onUpdateNode?: (patch: { annotations?: Annotation[]; ocrCache?: FileOcrCache }) => void
 }
 
 /** 连续滚动模式的活跃窗口半宽：当前页 ±2 挂真页，其余全是轻占位 */
 const VIRTUAL_OVERSCAN = 2
 
-/**
- * 读取 PDF 字节（协议不可用时的退路）：先试外部文件的媒体通道，再试用户目录相对路径。
- * 返回 null 时带上第一条通道的错误文案，交给调用方展示。
- */
-async function readPdfBytes(path: string): Promise<{ bytes: Uint8Array | null; error?: string }> {
-  const res = await readLocalMediaFile(path)
-  if (res.ok && res.dataUrl) {
-    const commaIdx = res.dataUrl.indexOf(',')
-    if (commaIdx !== -1) {
-      const b64 = res.dataUrl.slice(commaIdx + 1)
-      try {
-        const binStr = atob(b64)
-        const u8 = new Uint8Array(binStr.length)
-        for (let i = 0; i < binStr.length; i++) u8[i] = binStr.charCodeAt(i)
-        return { bytes: u8 }
-      } catch {
-        // base64 坏掉就当没读到，继续走第二条通道
-      }
-    }
-  }
-
-  const prefix = userAbsPrefix()?.replace(/\\/g, '/').toLowerCase()
-  const normPath = path.replace(/\\/g, '/')
-  let rel: string | null = null
-  if (prefix && normPath.toLowerCase().startsWith(prefix)) {
-    rel = normPath.slice(prefix.length).replace(/^[/]+/, '')
-  } else if (!/^[a-zA-Z]:[/\\]|^[/\\]{2}|^\//.test(path)) {
-    rel = normPath
-  }
-  if (rel) {
-    const userUrl = await readUserBinary(rel)
-    if (userUrl) {
-      const commaIdx = userUrl.indexOf(',')
-      const b64 = commaIdx !== -1 ? userUrl.slice(commaIdx + 1) : userUrl
-      try {
-        const binStr = atob(b64)
-        const u8 = new Uint8Array(binStr.length)
-        for (let i = 0; i < binStr.length; i++) u8[i] = binStr.charCodeAt(i)
-        return { bytes: u8 }
-      } catch {
-        // 同上
-      }
-    }
-  }
-  return { bytes: null, error: res.error }
-}
-
-export const PdfDocView = memo(function PdfDocView({ path, scale: baseScale = 1.0 }: Props) {
-  const [pdfDoc, setPdfDoc] = useState<PDFDocumentProxy | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [numPages, setNumPages] = useState(0)
+export const PdfDocView = memo(function PdfDocView({
+  path,
+  scale: baseScale = 1.0,
+  onToast,
+  onCreateNode,
+  onAsk,
+  fileNodeId,
+  nodeAnnotations,
+  nodeOcrCache,
+  onUpdateNode,
+}: Props) {
   const [currentPage, setCurrentPage] = useState(1)
   const [zoom, setZoom] = useState(1.15 * baseScale)
   const [isEditingPage, setIsEditingPage] = useState(false)
@@ -126,94 +120,59 @@ export const PdfDocView = memo(function PdfDocView({ path, scale: baseScale = 1.
 
   const rootRef = useRef<HTMLDivElement | null>(null)
   const scrollRef = useRef<HTMLDivElement | null>(null)
-  /** 当前这份文档的 loadingTask：换文件 / 卸载时连 worker 一起收掉 */
-  const taskRef = useRef<{ destroy: () => Promise<void> } | null>(null)
+
+  /** 划词浮动菜单的当前选区（选区丢失后仍留一份，顶栏「询问」还要用它） */
+  const [selection, setSelection] = useState<PdfSelection | null>(null)
+  const [selectionOpen, setSelectionOpen] = useState(false)
+  /** 「未绑定先建节点」的标记闸门：确认框与进行中的创建 */
+  const [pendingMark, setPendingMark] = useState<PdfSelection | null>(null)
+  const [creatingNode, setCreatingNode] = useState(false)
+  /** 注解统计 tip 里点「修改」：用与正文注解同一个 NoteDialog */
+  const [editingId, setEditingId] = useState<string | null>(null)
+
+  const askSelected = useCallback(() => {
+    if (!selection) {
+      onToast?.(t('先在 PDF 中选中一段文字'))
+      return
+    }
+    setSelection({ ...selection, openMode: 'ask' })
+    setSelectionOpen(true)
+  }, [selection, onToast])
+
   const { toolbar: explainToolbar, layer: explainLayer, explanationsFor, onExplainHover } =
-    usePdfExplain({ scrollRef })
+    usePdfExplain({ scrollRef, onAsk: askSelected, onEditAnnotation: (id) => setEditingId(id) })
   /** 页高换算表（ref 持有，方法本身不触发渲染；变化经 dimsVersion 广播） */
   const pageMetrics = useRef(new PdfPageMetrics())
+  const { pdfDoc, numPages, loading, error } = usePdfDocument(path, pageMetrics)
   const name = fileNameOf(path)
   const find = usePdfFind({ pdfDoc, numPages })
+  const {
+    annotations,
+    setAnnotations,
+    nodeAnnotView,
+    ocrCache,
+    writeOcrPage,
+    clearNodeOcrCache,
+    createNode,
+    updateAnnotationBody: updateBody,
+    deleteAnnotation: deleteBody,
+  } = usePdfFileNode({
+    path,
+    fileNodeId,
+    nodeAnnotations,
+    nodeOcrCache,
+    onUpdateNode,
+    onCreateNode,
+    onToast,
+    title: name,
+  })
 
-  // 读取并加载 PDF 文件
+  // 换文件：收起选区与注解输入框（标注状态由 usePdfFileNode 自己重置）
   useEffect(() => {
-    let alive = true
-    setLoading(true)
-    setError(null)
-
-    /** 认领一份已解析的文档：登记页数、预热第 1 页的基准尺寸 */
-    const adopt = (doc: PDFDocumentProxy) => {
-      if (!alive) {
-        void doc.cleanup().catch(() => {})
-        return
-      }
-      setPdfDoc(doc)
-      setNumPages(doc.numPages)
-      setLoading(false)
-      void (async () => {
-        try {
-          const p1 = await doc.getPage(1)
-          const vp = p1.getViewport({ scale: 1 })
-          pageMetrics.current.setFallback({ width: Math.floor(vp.width), height: Math.floor(vp.height) })
-        } catch {}
-      })()
-    }
-
-    void (async () => {
-      try {
-        const pdfjs = await loadPdfjs()
-
-        // 1. 绝对路径：走 moji-pdf:// 流式读取。Range 让首屏不必等整份文件，
-        //    也不再经历 base64 → atob → 再复制 的三次拷贝。
-        const abs = absolutePdfPath(path)
-        if (abs && isElectron()) {
-          try {
-            const task = pdfjs.getDocument({ url: pdfDocUrl(abs), ...pdfDocumentOptions() })
-            const doc = await task.promise
-            if (!alive) {
-              void task.destroy().catch(() => {})
-              return
-            }
-            taskRef.current = task
-            adopt(doc)
-            return
-          } catch {
-            // 协议没注册 / 路径被拒 / 文档加密：退回字节通道，别把预览直接判死
-          }
-        }
-
-        // 2. 字节通道（工作区相对路径、非 Electron 环境、或协议被策略挡掉时）
-        const { bytes, error: readError } = await readPdfBytes(path)
-        if (!alive) return
-        if (!bytes || !bytes.byteLength) {
-          setError(readError || t('未能读取 PDF 文件内容（文件不存在或内容为空）'))
-          setLoading(false)
-          return
-        }
-
-        const task = pdfjs.getDocument({ data: bytes.slice(), ...pdfDocumentOptions() })
-        const doc = await task.promise
-        if (!alive) {
-          void task.destroy().catch(() => {})
-          return
-        }
-        taskRef.current = task
-        adopt(doc)
-      } catch (err: unknown) {
-        if (!alive) return
-        setError(err instanceof Error ? err.message : t('PDF 解析失败，可能已损坏或受密码保护'))
-        setLoading(false)
-      }
-    })()
-
-    return () => {
-      alive = false
-      // 换文件时把旧的 loadingTask 收掉：worker 与文档对象都不该挂在内存里
-      const task = taskRef.current
-      taskRef.current = null
-      void task?.destroy().catch(() => {})
-    }
-  }, [path])
+    setSelection(null)
+    setSelectionOpen(false)
+    setEditingId(null)
+  }, [path, fileNodeId])
 
   /** 尺寸上报：登记进换算表；新页/尺寸变化才 bump 版本（占位与列表按需重算） */
   const handleDimensions = useCallback((pNum: number, base: PdfPageSize) => {
@@ -235,6 +194,37 @@ export const PdfDocView = memo(function PdfDocView({ path, scale: baseScale = 1.
       el.scrollIntoView({ behavior: 'smooth', block: 'start' })
     }
   }, [numPages])
+
+  /**
+   * 拓扑图文件卡的注解统计点过来：先让目标页进入活跃窗口（±2 才挂真页），
+   * 下一帧再滚过去；action==='edit' 顺手把注解输入框开在那一页上。
+   */
+  const pendingJumpRef = useRef<AnnotationJump | null>(null)
+  const applyAnnotationJump = useCallback(
+    (jump: AnnotationJump) => {
+      pendingJumpRef.current = null
+      const p = Math.max(1, Math.min(numPages || 1, jump.annotation.pageNum ?? 1))
+      setCurrentPage(p)
+      requestAnimationFrame(() => requestAnimationFrame(() => scrollToPage(p)))
+      if (jump.action === 'edit' && jump.annotation.id) setEditingId(jump.annotation.id)
+      finishAnnotationJump(jump)
+    },
+    [numPages, scrollToPage],
+  )
+  useEffect(
+    () =>
+      subscribeAnnotationJump((jump) => {
+        if (jump.target !== 'file' || !fileNodeId || jump.nodeId !== fileNodeId) return
+        pendingJumpRef.current = jump
+        if (pdfDoc && numPages > 0) applyAnnotationJump(jump)
+      }),
+    [fileNodeId, pdfDoc, numPages, applyAnnotationJump],
+  )
+  useEffect(() => {
+    const jump = pendingJumpRef.current ?? currentAnnotationJump()
+    if (!jump || jump.target !== 'file' || !fileNodeId || jump.nodeId !== fileNodeId) return
+    if (pdfDoc && numPages > 0) applyAnnotationJump(jump)
+  }, [pdfDoc, numPages, fileNodeId, applyAnnotationJump])
 
   // 连续滚动模式：**currentPage 的唯一写者**——滚动位置经换算表精确推导页码
   // （观察器只触发渲染与文字提取，不再参与页码写入，窗口不再抖动）
@@ -266,11 +256,247 @@ export const PdfDocView = memo(function PdfDocView({ path, scale: baseScale = 1.
   const handleClearOcrCache = useCallback(() => {
     bumpDocOcrEpoch(path)
     setOcrEpoch(docOcrEpoch(path))
-  }, [path])
+    // 文件节点上的那份缓存一起清：否则换页回来又会命中节点缓存，右键「清缓存」等于没清
+    clearNodeOcrCache()
+  }, [path, clearNodeOcrCache])
+
+  /**
+   * 读当前 DOM 选区：只认 PDF 页面里的文字层（矢量 TextLayer 或 OCR 挂贴）。
+   * 返回的矩形一律转成页面百分比——缩放后标注还贴在同一行字上。
+   */
+  const readSelection = useCallback((): PdfSelection | null => {
+    const root = scrollRef.current
+    const sel = window.getSelection()
+    if (!root || !sel || sel.rangeCount === 0 || sel.isCollapsed) return null
+    const text = sel.toString().replace(/[ \t]+/g, ' ').trim()
+    if (!text) return null
+    const range = sel.getRangeAt(0)
+    const anchorNode = range.commonAncestorContainer
+    const anchorEl =
+      anchorNode.nodeType === Node.ELEMENT_NODE
+        ? (anchorNode as HTMLElement)
+        : anchorNode.parentElement
+    const pageEl = anchorEl?.closest<HTMLElement>('[data-page-number]')
+    if (!pageEl || !root.contains(pageEl)) return null
+    const pageNum = Number(pageEl.dataset.pageNumber)
+    if (!Number.isFinite(pageNum) || pageNum < 1) return null
+    const pr = pageEl.getBoundingClientRect()
+    if (pr.width <= 0 || pr.height <= 0) return null
+
+    const rawRects = Array.from(range.getClientRects()).filter(
+      (r) => r.width > 0 && r.height > 0 && r.right > pr.left && r.left < pr.right && r.bottom > pr.top && r.top < pr.bottom,
+    )
+    if (rawRects.length === 0) return null
+    const rects = rawRects.slice(0, 80).map((r) => {
+      const left = Math.max(r.left, pr.left)
+      const top = Math.max(r.top, pr.top)
+      const right = Math.min(r.right, pr.right)
+      const bottom = Math.min(r.bottom, pr.bottom)
+      return {
+        left: Number((((left - pr.left) / pr.width) * 100).toFixed(4)),
+        top: Number((((top - pr.top) / pr.height) * 100).toFixed(4)),
+        width: Number((((right - left) / pr.width) * 100).toFixed(4)),
+        height: Number((((bottom - top) / pr.height) * 100).toFixed(4)),
+      }
+    })
+    const first = rawRects[0]
+    return {
+      text: text.slice(0, 4000),
+      pageNum,
+      rects,
+      x: Math.max(8, first.left + 4),
+      y: Math.min(window.innerHeight - 12, first.bottom + 6),
+    }
+  }, [])
+
+  const copyText = useCallback(
+    async (text: string) => {
+      try {
+        await navigator.clipboard.writeText(text)
+        onToast?.(t('已复制'))
+      } catch {
+        // 剪贴板权限被挡时退一次 execCommand：菜单点完选区已经没了，只能写进临时 textarea
+        try {
+          const ta = document.createElement('textarea')
+          ta.value = text
+          ta.style.position = 'fixed'
+          ta.style.opacity = '0'
+          document.body.appendChild(ta)
+          ta.select()
+          document.execCommand('copy')
+          ta.remove()
+          onToast?.(t('已复制'))
+        } catch {
+          onToast?.(t('复制失败'))
+        }
+      }
+    },
+    [onToast],
+  )
+
+  const understandSelection = useCallback(async (sel: PdfSelection) => {
+    const body = await generateShortAnnotation({ term: sel.text, context: sel.text })
+    setAnnotations((prev) => {
+      // 同一页同一段再「了解」一次：更新那一条，不在原文上叠第二层热区
+      const rest = prev.filter(
+        (a) => !(a.kind === 'understand' && a.pageNum === sel.pageNum && a.text === sel.text),
+      )
+      return [
+        ...rest,
+        {
+          id: newPdfAnnotationId(),
+          pageNum: sel.pageNum,
+          kind: 'understand',
+          text: sel.text,
+          note: body,
+          rects: sel.rects,
+          createdAt: Date.now(),
+        },
+      ]
+    })
+    return body
+  }, [])
+
+  const saveSelectionNote = useCallback(
+    (sel: PdfSelection, body: string) => {
+      if (!body) return
+      setAnnotations((prev) => {
+        const rest = prev.filter(
+          (a) => !(a.kind === 'note' && a.pageNum === sel.pageNum && a.text === sel.text),
+        )
+        return [
+          ...rest,
+          {
+            id: newPdfAnnotationId(),
+            pageNum: sel.pageNum,
+            kind: 'note',
+            text: sel.text,
+            note: body,
+            rects: sel.rects,
+            createdAt: Date.now(),
+          },
+        ]
+      })
+      onToast?.(t('已为选段添加注解'))
+    },
+    [onToast],
+  )
+
+  const toggleSelectionMark = useCallback(
+    (sel: PdfSelection) => {
+      const existing = annotations.find(
+        (a) => a.kind === 'mark' && a.pageNum === sel.pageNum && a.text === sel.text,
+      )
+      // 未绑定节点：标记没有地方存。先问「是否为当前文件创建节点」，取消就不写
+      if (!fileNodeId) {
+        if (existing) {
+          setAnnotations((prev) => prev.filter((a) => a.id !== existing.id))
+          onToast?.(t('已取消标记'))
+        } else {
+          setPendingMark(sel)
+        }
+        return
+      }
+      if (existing) {
+        setAnnotations((prev) => prev.filter((a) => a.id !== existing.id))
+        onToast?.(t('已取消标记'))
+        return
+      }
+      setAnnotations((prev) => [
+        ...prev,
+        {
+          id: newPdfAnnotationId(),
+          pageNum: sel.pageNum,
+          kind: 'mark',
+          text: sel.text,
+          note: '',
+          rects: sel.rects,
+          createdAt: Date.now(),
+        },
+      ])
+      onToast?.(t('已标记'))
+    },
+    [annotations, fileNodeId, onToast],
+  )
+
+  /** 确认框点「创建节点并标记」：节点建好、页签换到节点页签，标记随 seed 一起落库 */
+  const confirmMarkWithNode = useCallback(async () => {
+    if (!pendingMark || creatingNode) return
+    setCreatingNode(true)
+    const mark: PdfAnnotation = {
+      id: newPdfAnnotationId(),
+      pageNum: pendingMark.pageNum,
+      kind: 'mark',
+      text: pendingMark.text,
+      note: '',
+      rects: pendingMark.rects,
+      createdAt: Date.now(),
+    }
+    const next = [...annotations, mark]
+    const ready = await createNode({
+      annotations: annotationsToNode(next),
+      ...(Object.keys(ocrCache.pages).length ? { ocrCache } : {}),
+    })
+    setCreatingNode(false)
+    setPendingMark(null)
+    if (!ready) onToast?.(t('没有创建节点，标记没有保存'))
+  }, [pendingMark, creatingNode, annotations, ocrCache, createNode, onToast])
+
+  const updateAnnotationBody = useCallback(
+    (id: string, body: string) => {
+      updateBody(id, body)
+      setEditingId(null)
+    },
+    [updateBody],
+  )
+
+  const deleteAnnotation = useCallback(
+    (id: string) => {
+      if (!id) return
+      deleteBody(id)
+      setEditingId(null)
+    },
+    [deleteBody],
+  )
+
+  /** 统计条目 → 页码定位：先让那一页进入 ±2 活跃窗口，下一帧滚过去 */
+  const locateAnnotation = useCallback(
+    (a: Annotation) => {
+      scrollToPage(a.pageNum ?? 1)
+    },
+    [scrollToPage],
+  )
+
+  const editing = editingId ? annotations.find((a) => a.id === editingId) : null
+
+  const askSelection = useCallback(
+    (sel: PdfSelection, question: string) => {
+      if (!onAsk) {
+        onToast?.(t('当前页面还不能提问'))
+        return
+      }
+      onAsk({ question, text: sel.text, pageNum: sel.pageNum, path, title: name })
+    },
+    [onAsk, onToast, path, name],
+  )
+
+  const marksFor = useCallback(
+    (pageNum: number) => annotations.filter((a) => a.pageNum === pageNum),
+    [annotations],
+  )
+  const selectionMarked = !!selection && annotations.some(
+    (a) => a.kind === 'mark' && a.pageNum === selection.pageNum && a.text === selection.text,
+  )
   useEffect(() => {
     // OCR 接入状态随「设置 → 模型 → 能力接入」变化：订阅 AI 设置（能力的落点在 ai 片）
     return subscribeCapabilities(() => setOcrEnabled(capsOcrOn()))
   }, [])
+
+  // 侧栏的页面状态表：文档页数确定后初始化；页数不变时重复调用不重置
+  useEffect(() => {
+    if (numPages > 0) initOcrProgress(path, numPages)
+  }, [path, numPages])
+  useEffect(() => () => disposeOcrProgress(path), [path])
 
   const { visible: zoomHud, trigger: triggerZoomHud } = usePdfZoomHud()
 
@@ -399,7 +625,10 @@ export const PdfDocView = memo(function PdfDocView({ path, scale: baseScale = 1.
                   showOcrText={showOcrText}
                   explanations={explanationsFor(pageNum)}
                   onExplainHover={onExplainHover}
+                  marks={marksFor(pageNum)}
                   find={quadsOf(pageNum)}
+                  cachedOcr={ocrCache.pages[String(pageNum)]}
+                  onOcrPage={writeOcrPage}
                 />
               )
             }
@@ -414,7 +643,7 @@ export const PdfDocView = memo(function PdfDocView({ path, scale: baseScale = 1.
             )
           })
         : [],
-    [numPages, winStart, winEnd, zoom, path, pdfDoc, dimsVersion, handleDimensions, handleRequireOcr, ocrEpoch, showOcrText, explanationsFor, onExplainHover, quadsOf],
+    [numPages, winStart, winEnd, zoom, path, pdfDoc, dimsVersion, handleDimensions, handleRequireOcr, ocrEpoch, showOcrText, explanationsFor, onExplainHover, marksFor, quadsOf, ocrCache, writeOcrPage],
   )
 
   if (loading) {
@@ -561,46 +790,93 @@ export const PdfDocView = memo(function PdfDocView({ path, scale: baseScale = 1.
         </div>
       </div>
 
-      {find.open ? (
-        <PdfFindBar
-          query={find.query}
-          onQuery={find.setQuery}
-          onNext={find.next}
-          onPrev={find.prev}
-          onClose={find.closeBar}
-          total={find.total}
-          index={find.index}
-          scanned={find.scanned}
+      <div className="relative flex min-h-0 flex-1">
+        <PdfOcrRail
+          docPath={path}
           numPages={numPages}
-          running={find.running}
+          currentPage={currentPage}
+          onSelectPage={scrollToPage}
+          onInspectOcr={(pageNum) => setInspectPage(pageNum)}
+          annotations={nodeAnnotView}
+          onLocateAnnotation={locateAnnotation}
+          onEditAnnotation={(a) => a.id && setEditingId(a.id)}
+          onDeleteAnnotation={(a) => deleteAnnotation(a.id ?? '')}
         />
-      ) : null}
 
-      <PdfOcrBanner
-        enabled={ocrEnabled}
-        dismissed={!ocrNeeded || ocrBannerDismissed}
-        onDismiss={() => setOcrBannerDismissed(true)}
-      />
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col pl-10">
+          {find.open ? (
+            <PdfFindBar
+              query={find.query}
+              onQuery={find.setQuery}
+              onNext={find.next}
+              onPrev={find.prev}
+              onClose={find.closeBar}
+              total={find.total}
+              index={find.index}
+              scanned={find.scanned}
+              numPages={numPages}
+              running={find.running}
+            />
+          ) : null}
 
-      {/* 视图展现：高性能虚拟滚动（翻页模式已退役，2026-11-15） */}
-      <div
-        ref={scrollRef}
-        onScroll={handleScroll}
-        onContextMenu={(e) => {
-          e.preventDefault()
-          const pageEl = (e.target as HTMLElement).closest('[data-page-number]')
-          setContextMenu({
-            x: e.clientX,
-            y: e.clientY,
-            pageNum: pageEl ? Number(pageEl.getAttribute('data-page-number')) : currentPage,
-          })
-        }}
-        className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto overflow-x-auto bg-paper/50 p-4"
-      >
-        {scrollPages}
+          <PdfOcrBanner
+            enabled={ocrEnabled}
+            dismissed={!ocrNeeded || ocrBannerDismissed}
+            onDismiss={() => setOcrBannerDismissed(true)}
+          />
+
+          {/* 视图展现：高性能虚拟滚动（翻页模式已退役，2026-11-15） */}
+          <div
+            ref={scrollRef}
+            onScroll={handleScroll}
+            onMouseUp={(e) => {
+              if (e.button !== 0) return
+              // 等浏览器把选区落定（拖选最后一帧有时在 mouseup 之后才更新）
+              window.setTimeout(() => {
+                const sel = readSelection()
+                if (sel) {
+                  setSelection(sel)
+                  setSelectionOpen(true)
+                } else {
+                  setSelection(null)
+                  setSelectionOpen(false)
+                }
+              }, 0)
+            }}
+            onContextMenu={(e) => {
+              e.preventDefault()
+              const pageEl = (e.target as HTMLElement).closest('[data-page-number]')
+              const pageNum = pageEl ? Number(pageEl.getAttribute('data-page-number')) : currentPage
+              const sel = readSelection()
+              // 右键有时会先把选区收掉：同一页上一刻的划词仍算数，否则「复制」永远不出现
+              const remembered = selection?.pageNum === pageNum ? selection.text : ''
+              setSelectionOpen(false)
+              setContextMenu({
+                x: e.clientX,
+                y: e.clientY,
+                pageNum,
+                selectionText: sel?.text || remembered,
+              })
+            }}
+            className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto overflow-x-auto bg-paper/50 p-4"
+          >
+            {scrollPages}
+          </div>
+        </div>
       </div>
 
       {explainLayer}
+
+      <PdfSelectionMenu
+        open={selectionOpen}
+        selection={selection}
+        marked={selectionMarked}
+        onClose={() => setSelectionOpen(false)}
+        onUnderstand={understandSelection}
+        onSaveNote={saveSelectionNote}
+        onAsk={askSelection}
+        onToggleMark={toggleSelectionMark}
+      />
 
       <PdfContextMenu
         menu={contextMenu}
@@ -609,6 +885,13 @@ export const PdfDocView = memo(function PdfDocView({ path, scale: baseScale = 1.
         onInspectOcr={(pageNum) => setInspectPage(pageNum)}
         showOcrText={showOcrText}
         onToggleOcrText={() => setShowOcrText((v) => !v)}
+        onCreateNode={() => {
+          void createNode({
+            annotations: annotationsToNode(annotations),
+            ...(Object.keys(ocrCache.pages).length ? { ocrCache } : {}),
+          })
+        }}
+        onCopySelection={(text) => void copyText(text)}
       />
 
       {inspectPage !== null && pdfDoc && (
@@ -618,6 +901,37 @@ export const PdfDocView = memo(function PdfDocView({ path, scale: baseScale = 1.
           docPath={path}
           scrollRef={scrollRef}
           onClose={() => setInspectPage(null)}
+        />
+      )}
+
+      {/* 未绑定节点时点「标记」：先问是否给当前文件建节点；取消就不写 */}
+      {pendingMark && (
+        <ConfirmDialog
+          title={t('这个文件还没有节点')}
+          message={t(
+            '标记和注解要存在文件节点上。是否为当前文件创建节点？\n创建后会把文件复制进目标的 files 目录，并自动打开节点页签。',
+          )}
+          confirmLabel={creatingNode ? t('正在创建…') : t('创建节点并标记')}
+          onConfirm={() => {
+            if (!creatingNode) void confirmMarkWithNode()
+          }}
+          onCancel={() => {
+            if (creatingNode) return
+            setPendingMark(null)
+            onToast?.(t('没有创建节点，标记没有保存'))
+          }}
+        />
+      )}
+
+      {/* 统计 tip 里点「修改」：复用正文注解同一个输入框 */}
+      {editing && (
+        <NoteDialog
+          term={editing.text}
+          initial={editing.note}
+          editing
+          onSubmit={(body) => updateAnnotationBody(editing.id, body)}
+          onDelete={() => deleteAnnotation(editing.id)}
+          onCancel={() => setEditingId(null)}
         />
       )}
 

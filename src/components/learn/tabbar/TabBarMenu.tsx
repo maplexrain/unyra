@@ -80,7 +80,7 @@ const ICON = 'flex w-[14px] shrink-0 items-center justify-center'
 const COUNT = 'ml-auto pl-3 text-[11px] tabular-nums text-ink-faint'
 
 /**
- * 页签右键菜单：收藏（或取消收藏）/ 生成节点（网页项）/ 关闭 / 关闭其他 / 关闭无关联 /
+ * 页签右键菜单：收藏（或取消收藏）/ 生成节点（网页与外部文件项）/ 关闭 / 关闭其他 / 关闭无关联 /
  * 关闭子级 / 关闭父级 / 关闭非文档 / 全部关闭。
  *
  * 排版规矩：一枚图标 + 一个左对齐的标签，图标对齐在同一列上。
@@ -114,7 +114,7 @@ export function TabMenu({
   onToggleFavorite: () => void
   onTogglePin?: (tab: LearnTab) => void
   /**
-   * 「生成节点」：把这一页放进节点宇宙（只在网页项上出现，见下面那一段）。
+   * 「生成节点」：把这一页 / 这份外部文件放进节点宇宙（网页与 local 页签出现）。
    * 不给这条就没有这一项——比如 WebUI 形态下没有真的浏览器。
    */
   onMakeNode?: (tab: LearnTab) => void
@@ -243,12 +243,16 @@ export function TabMenu({
         </button>
       )}
 
-      {/* 生成节点：只有网页项有——「把这一页放进拓扑图」这件事只对网页成立 */}
-      {onMakeNode && targetTab?.ref.kind === 'web' && (
+      {/* 生成节点：网页页签建网页卡，外部文件页签建本地文件卡 */}
+      {onMakeNode && (targetTab?.ref.kind === 'web' || targetTab?.ref.kind === 'local') && (
         <button
           type="button"
           role="menuitem"
-          title={t('把这一页放进节点宇宙，并把内容存进这张卡（断网时仍可查看）')}
+          title={
+            targetTab.ref.kind === 'web'
+              ? t('把这一页放进节点宇宙，并把内容存进这张卡（断网时仍可查看）')
+              : t('把这份文件放进节点宇宙，之后可从画布直接打开')
+          }
           onClick={() => {
             onMakeNode(targetTab)
             onClose()

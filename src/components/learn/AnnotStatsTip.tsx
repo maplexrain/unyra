@@ -2,7 +2,8 @@
  * 「注解统计」的悬浮 tip：鼠标经过工具栏上那枚按钮就弹出，移开（或点进别处）收起。
  *
  * 它**不是**一整列面板：只是挨着按钮的一张卡片，列出这一份文档 / 这一页上的
- * 全部标注（色条、词条、类型、两行摘要），点条目定位、垃圾桶删除。
+ * 全部标注（色条、词条、两行摘要），点条目定位、笔修改、垃圾桶删除；
+ * 列表按类型分 tab，一次只显示一种，行尾不再重复类型徽章。
  * 文档页与网页页签共用（区别只在按钮跟着哪条工具条长，见 variant）。
  *
  * 质感全部在 styles/annotation.css 的 .annot-* 里：三种标注各一个 `--k`，
@@ -13,7 +14,7 @@ import type { Annotation } from '../../learn/types'
 import { t } from '../../i18n'
 
 /** 鼠标离开按钮与卡片之后再等这么久才算真离开（两段之间的空隙不该让 tip 闪没） */
-const LEAVE_GRACE_MS = 180
+const LEAVE_GRACE_MS = 480
 
 export function AnnotStatsIcon({ size = 16 }: { size?: number }): ReactNode {
   return (
@@ -29,6 +30,15 @@ export function AnnotStatsIcon({ size = 16 }: { size?: number }): ReactNode {
     >
       <path d="M3 4.2h12M3 9h12M3 13.8h7" />
       <circle cx="14" cy="13.8" r="1.6" />
+    </svg>
+  )
+}
+
+function IconPencil(): ReactNode {
+  return (
+    <svg width="13" height="13" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+      <path d="m4 13.9.7-3.3 7.1-7.1 2.6 2.6-7.1 7.1-3.3.7Z" />
+      <path d="m10.8 4.5 2.7 2.7" />
     </svg>
   )
 }
@@ -88,6 +98,8 @@ function measureCardAnchor(button: HTMLButtonElement): CardAnchor | null {
 export interface AnnotStatsTipProps {
   annotations: Annotation[]
   onLocate: (a: Annotation) => void
+  /** 修改这一条：文档 / 网页页签里直接开编辑框；拓扑卡会先开页再由页面消费 */
+  onEdit?: (a: Annotation) => void
   /** 不给就只读：拓扑卡上的统计列表不直接改原文数据 */
   onDelete?: (a: Annotation) => void
   /** 卡片在画布右侧时向左弹，避免列表被视口裁掉 */
@@ -98,29 +110,104 @@ export interface AnnotStatsTipProps {
   className?: string
   /** 覆盖定位（拓扑卡那枚按钮用实测坐标把它贴到卡片右上角，见 AnnotStatsButton） */
   style?: CSSProperties
+  /** 鼠标进入 / 离开 tip：按钮外层用它把「从按钮挪到卡片」这段路接上 */
+  onHoverStart?: () => void
+  onHoverEnd?: () => void
 }
 
-/** 卡片本体（宽度 300，高度封顶后自己滚） */
+/** 卡片本体（文档 / 网页 300，拓扑卡 288；高度封顶后自己滚） */
 export function AnnotStatsTip({
   annotations,
   onLocate,
+  onEdit,
   onDelete,
   side = 'right',
   variant = 'rail',
   className,
   style,
+  onHoverStart,
+  onHoverEnd,
 }: AnnotStatsTipProps) {
   const total = annotations.length
-  // 顶部那行「三种各几条」：只列真的有的种类，两种以内才好看
   const counts = KINDS.map((kind) => ({
     kind,
     n: annotations.filter((a) => kindOf(a) === kind).length,
-  })).filter((row) => row.n > 0)
+  }))
+  const firstKind = counts.find((row) => row.n > 0)?.kind ?? 'mark'
+  const [activeKind, setActiveKind] = useState<AnnotKind>(firstKind)
+
+  const shownKind = counts.some((row) => row.kind === activeKind && row.n > 0) ? activeKind : firstKind
+  const visible = annotations.filter((a) => kindOf(a) === shownKind)
+
+  const renderRow = (a: Annotation, i: number): ReactNode => {
+    const kind = kindOf(a)
+    // 只有真正的「注解」有正文可改；标记和「了解」是另一种语义，不提供改写入口
+    const canEdit = !!onEdit && kind === 'note'
+    const rowHasActions = canEdit || !!onDelete
+    return (
+      <li key={`${a.term}#${a.occurrence ?? 0}#${i}`} className="group relative">
+        <button
+          type="button"
+          onClick={() => onLocate(a)}
+          title={a.body ? `${a.term}\n${a.body}` : t('定位到这一处')}
+          aria-label={a.body ? t('定位到「{0}」：{1}', a.term, a.body) : t('定位到这一处')}
+          className={`annot-row annot-k-${kind} ${rowHasActions ? 'has-actions' : ''}`}
+        >
+          <span aria-hidden className="annot-row-bar" />
+          <span className="annot-row-main">
+            <span className="annot-row-head">
+              <span className="annot-row-term">{a.term}</span>
+              {a.pageNum ? (
+                <span className="annot-page-chip shrink-0" title={t('第 {0} 页', a.pageNum)}>
+                  P{a.pageNum}
+                </span>
+              ) : null}
+            </span>
+            {a.body && <span className="annot-row-body">{a.body}</span>}
+          </span>
+        </button>
+        {rowHasActions && (
+          <span className="annot-row-actions">
+            {canEdit && (
+              <button
+                type="button"
+                title={t('修改注解')}
+                aria-label={t('修改注解：{0}', a.term)}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onEdit(a)
+                }}
+                className="annot-row-action annot-row-edit"
+              >
+                <IconPencil />
+              </button>
+            )}
+            {onDelete && (
+              <button
+                type="button"
+                title={t('删除这一条')}
+                aria-label={t('删除这一条：{0}', a.term)}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onDelete(a)
+                }}
+                className="annot-row-action annot-row-del"
+              >
+                <IconTrash />
+              </button>
+            )}
+          </span>
+        )}
+      </li>
+    )
+  }
 
   return (
     <div
       role="tooltip"
       data-annot-tip=""
+      onMouseEnter={onHoverStart}
+      onMouseLeave={onHoverEnd}
       className={
         className ??
         `annot-tip ${variant === 'doc' ? 'is-doc' : ''} absolute top-0 z-30 flex w-[300px] flex-col select-none ${
@@ -138,11 +225,20 @@ export function AnnotStatsTip({
       </div>
 
       {total > 0 && (
-        <div className="annot-tip-kinds">
+        <div className="annot-tip-tabs" role="tablist" aria-label={t('按类型筛选标注')}>
           {counts.map((row) => (
-            <span key={row.kind} className={`annot-kind-chip annot-k-${row.kind}`}>
-              {t(KIND_LABEL[row.kind])} {row.n}
-            </span>
+            <button
+              key={row.kind}
+              type="button"
+              role="tab"
+              aria-selected={shownKind === row.kind}
+              disabled={row.n === 0}
+              onClick={() => setActiveKind(row.kind)}
+              className={`annot-tab annot-k-${row.kind} ${shownKind === row.kind ? 'is-active' : ''}`}
+            >
+              <span>{t(KIND_LABEL[row.kind])}</span>
+              <span className="annot-tab-n">{row.n}</span>
+            </button>
           ))}
         </div>
       )}
@@ -150,44 +246,7 @@ export function AnnotStatsTip({
       {total === 0 ? (
         <p className="annot-tip-empty">{t('这一页还没有标记。划选文字，用浮动菜单加一条。')}</p>
       ) : (
-        <ul className="annot-tip-list">
-          {annotations.map((a, i) => {
-            const kind = kindOf(a)
-            return (
-              <li key={`${a.term}#${a.occurrence ?? 0}#${i}`} className="group relative">
-                <button
-                  type="button"
-                  onClick={() => onLocate(a)}
-                  title={a.body ? `${a.term}\n${a.body}` : t('定位到这一处')}
-                  aria-label={a.body ? t('定位到「{0}」：{1}', a.term, a.body) : t('定位到这一处')}
-                  className={`annot-row annot-k-${kind} ${onDelete ? 'has-del' : ''}`}
-                >
-                  <span aria-hidden className="annot-row-bar" />
-                  <span className="annot-row-main">
-                    <span className="annot-row-head">
-                      <span className="annot-row-term">{a.term}</span>
-                      <span className={`annot-kind-chip annot-k-${kind} shrink-0`}>{t(KIND_LABEL[kind])}</span>
-                    </span>
-                    {a.body && <span className="annot-row-body">{a.body}</span>}
-                  </span>
-                </button>
-                {onDelete && (
-                  <button
-                    type="button"
-                    title={t('删除这一条')}
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      onDelete(a)
-                    }}
-                    className="annot-row-del"
-                  >
-                    <IconTrash />
-                  </button>
-                )}
-              </li>
-            )
-          })}
-        </ul>
+        <ul className="annot-tip-list">{visible.map((a, i) => renderRow(a, i))}</ul>
       )}
     </div>
   )
@@ -196,6 +255,8 @@ export function AnnotStatsTip({
 export interface AnnotStatsButtonProps {
   annotations: Annotation[]
   onLocate: (a: Annotation) => void
+  /** 修改这一条：文档 / 网页页签里直接开编辑框；拓扑卡会先开页再让页面消费 */
+  onEdit?: (a: Annotation) => void
   /** 不给就只读（拓扑卡） */
   onDelete?: (a: Annotation) => void
   /** doc＝文档页那条直角竖工具条；rail＝网页页签那条 40px 栏；card＝拓扑卡标题行的小圆角入口 */
@@ -206,7 +267,7 @@ export interface AnnotStatsButtonProps {
  * 工具栏上的那一枚：悬停出 tip。文档 / 网页工具栏不显示条数；拓扑卡入口显示条数，
  * 并在靠近右边界时把列表向左弹。
  */
-export function AnnotStatsButton({ annotations, onLocate, onDelete, variant }: AnnotStatsButtonProps) {
+export function AnnotStatsButton({ annotations, onLocate, onEdit, onDelete, variant }: AnnotStatsButtonProps) {
   const [open, setOpen] = useState(false)
   const [side, setSide] = useState<'right' | 'left'>('right')
   /** 拓扑卡上的锚点：贴着**卡片**右上角（而不是按钮右沿），见 measureCardAnchor */
@@ -221,11 +282,15 @@ export function AnnotStatsButton({ annotations, onLocate, onDelete, variant }: A
     [],
   )
 
-  const openNow = () => {
+  const cancelClose = () => {
     if (leaveTimer.current !== undefined) {
       window.clearTimeout(leaveTimer.current)
       leaveTimer.current = undefined
     }
+  }
+
+  const openNow = () => {
+    cancelClose()
     if (variant === 'card' && buttonRef.current) {
       const anchor = measureCardAnchor(buttonRef.current)
       setSide(anchor?.side ?? (buttonRef.current.getBoundingClientRect().right + 308 > window.innerWidth ? 'left' : 'right'))
@@ -243,6 +308,14 @@ export function AnnotStatsButton({ annotations, onLocate, onDelete, variant }: A
     }, LEAVE_GRACE_MS)
   }
 
+  /** 修改后把 tip 收起，避免输入框和统计卡同时压在原文上 */
+  const editAndClose = onEdit
+    ? (a: Annotation) => {
+        setOpen(false)
+        onEdit(a)
+      }
+    : undefined
+
   return (
     <div className="relative" onMouseEnter={openNow} onMouseLeave={closeSoon}>
       <button
@@ -252,6 +325,7 @@ export function AnnotStatsButton({ annotations, onLocate, onDelete, variant }: A
         aria-label={t('注解统计：共 {0} 条', annotations.length)}
         aria-expanded={open}
         onClick={openNow}
+        onMouseEnter={openNow}
         className={
           variant === 'doc'
             ? 'relative flex h-8 w-8 items-center justify-center rounded-none border border-transparent text-ink-soft transition hover:bg-line/50 hover:text-ink'
@@ -269,7 +343,10 @@ export function AnnotStatsButton({ annotations, onLocate, onDelete, variant }: A
         <AnnotStatsTip
           annotations={annotations}
           onLocate={onLocate}
+          onEdit={editAndClose}
           onDelete={onDelete}
+          onHoverStart={cancelClose}
+          onHoverEnd={closeSoon}
           side={variant === 'card' ? side : 'right'}
           variant={variant}
           className={
