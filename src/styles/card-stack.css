@@ -7,14 +7,20 @@
  */
 
 .moji-card-slot {
-  backface-visibility: hidden;
   transition: top 260ms cubic-bezier(0.22, 0.8, 0.3, 1);
 }
 
-/* 展开全部：卡片位置由 MessageCardStack 做 FLIP 平移，这里只提示合成层 */
-.moji-expanded-stack > .moji-card-slot {
-  will-change: transform;
+/*
+ * 后卡虚化 / 压暗必须由“角色”驱动，而不是由 JS 往卡面塞 inline filter：
+ * 卡面元素在展开 / 收起之间会被复用，inline filter 会跟着元素走，
+ * 结果就是展开后本该清晰的卡仍然糊着。
+ * 强度由 MessageCardStack 按 depth 写进 --moji-card-back-*。
+ */
+.moji-card-slot[data-message-card='back'] .moji-card-face {
+  filter: blur(var(--moji-card-back-blur, 1.2px)) brightness(var(--moji-card-back-dim, 0.94));
 }
+
+/* 展开全部：卡片位置由 MessageCardStack 做 FLIP 平移（will-change 由 FLIP 临时挂）*/
 
 .moji-card-face {
   box-shadow: var(--moji-card-shadow, 0 2px 6px -2px rgba(31, 27, 23, 0.12));

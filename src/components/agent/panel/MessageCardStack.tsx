@@ -6,7 +6,7 @@
  * 切换由 useCardDeckSpring 的
  * 阻尼弹簧驱动：前卡先挥出、越过轮廓后落回后层，其余卡再级联跟上。
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import {
   CARD_STACK_DEPTH_DEFAULT,
@@ -74,12 +74,20 @@ function CardShell({
       data-message-depth={depth}
       className={
         inDeck
-          ? 'moji-card-slot absolute inset-x-0 top-0 will-change-transform' + (depth > 0 ? ' cursor-pointer' : '')
+          ? 'moji-card-slot absolute inset-x-0 top-0' + (depth > 0 ? ' cursor-pointer' : '')
           : 'moji-card-slot relative'
       }
       style={{
         transformOrigin: '50% 14%',
         ...(inDeck ? { top: `${topOffset}px` } : {}),
+        // 后卡的虚化 / 压暗强度交给 CSS（见 card-stack.css 的 back 规则）：
+        // 卡面的 filter 必须跟着“角色”走，不能钉在 inline style 上。
+        ...(inDeck && depth > 0
+          ? ({
+              '--moji-card-back-blur': `${Math.min(2.2, 0.8 + depth * 0.4)}px`,
+              '--moji-card-back-dim': `${Math.max(0.72, 1 - depth * 0.06)}`,
+            } as CSSProperties)
+          : {}),
       }}
     >
       {children}
@@ -172,6 +180,8 @@ export function MessageCardStack({
       if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return
       el.style.transition = 'none'
       el.style.translate = `${dx}px ${dy}px`
+      // 只在真的平移时提示合成层，落定就撤（常驻会让卡长期留在图层上、正文发软）
+      el.style.willChange = 'transform'
       if (expanded) el.style.zIndex = String(slots.length - moving.size)
       moving.add(el)
     })
@@ -198,6 +208,7 @@ export function MessageCardStack({
         // 早就落定停跑了，删掉就再没人写回来——层序退回 DOM 顺序，
         // 后渲染的后卡会盖住前卡，看起来就是"后卡糊在前卡上面"。
         if (expanded) el.style.removeProperty('z-index')
+        el.style.removeProperty('will-change')
         el.style.removeProperty('transition')
       })
       if (view && animateHeight) {
@@ -272,16 +283,11 @@ export function MessageCardStack({
     setSelected((activeIndex + delta + items.length) % items.length)
   }
 
-  const face = (item: MessageCardItem, index: number, depth: number) => {
+  const face = (item: MessageCardItem, index: number) => {
     const title = normalizeMessageTitle(item.title)
-    const backFilter =
-      depth > 0
-        ? `blur(${Math.min(2.2, 0.8 + depth * 0.4)}px) brightness(${Math.max(0.72, 1 - depth * 0.06)})`
-        : undefined
     return (
       <div
         className="moji-card-face relative overflow-hidden rounded-lg border border-line/50 bg-bubble-agent text-ink"
-        style={backFilter ? { filter: backFilter } : undefined}
       >
         <div className="moji-card-sheen" aria-hidden="true" />
         <button
@@ -326,7 +332,7 @@ export function MessageCardStack({
       registerCard={registerCard}
       onClick={inDeck && depth > 0 ? () => pick(index) : undefined}
     >
-      {face(item, index, depth)}
+      {face(item, index)}
     </CardShell>
   )
 

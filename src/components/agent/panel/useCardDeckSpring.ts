@@ -115,15 +115,47 @@ function swingPose(
   }
 }
 
+/** 静止判定容差：到这个量级已经看不出位移了 */
+const FLAT_EPS = 0.02
+
+/** 位姿是否完全摊平（无位移 / 无倾角 / 无纵深 / 不缩放 / 不透明） */
+function poseIsFlat(c: CardDeckPose): boolean {
+  return (
+    Math.abs(c.x) < FLAT_EPS &&
+    Math.abs(c.y) < FLAT_EPS &&
+    Math.abs(c.z) < FLAT_EPS &&
+    Math.abs(c.rx) < FLAT_EPS &&
+    Math.abs(c.ry) < FLAT_EPS &&
+    Math.abs(c.rz) < FLAT_EPS &&
+    Math.abs(c.scale - 1) < 0.001 &&
+    c.opacity > 0.999
+  )
+}
+
 function applyPose(body: Body, depth: number, swinging: boolean) {
   const el = body.el
   const c = body.curr
-  el.style.transform =
-    `translate3d(${c.x.toFixed(2)}px, ${c.y.toFixed(2)}px, ${c.z.toFixed(2)}px) ` +
-    `rotateX(${c.rx.toFixed(2)}deg) rotateY(${c.ry.toFixed(2)}deg) ` +
-    `rotateZ(${c.rz.toFixed(2)}deg) scale(${c.scale.toFixed(3)})`
+  /*
+   * 静止卡写 transform: none，而不是“全 0 的 translate3d/rotateX”。
+   * 两者视觉上等价，但后者会把元素提升成合成层：卡里几百个字的正文
+   * 会整片发软。只有真的在动（或后卡还带着轻微缩放）时才写 3D 位姿。
+   */
+  const flat = !swinging && poseIsFlat(c)
+  const transform = flat
+    ? 'none'
+    : `translate3d(${c.x.toFixed(2)}px, ${c.y.toFixed(2)}px, ${c.z.toFixed(2)}px) ` +
+      `rotateX(${c.rx.toFixed(2)}deg) rotateY(${c.ry.toFixed(2)}deg) ` +
+      `rotateZ(${c.rz.toFixed(2)}deg) scale(${c.scale.toFixed(3)})`
+  // 只有值变了才写，避免每帧无谓地触发样式重算
+  if (el.style.transform !== transform) el.style.transform = transform
   el.style.opacity = c.opacity.toFixed(3)
   el.style.zIndex = String(body.z)
+  // will-change 只跟着“在飞”走：静止时撤掉，别把整张卡钉在合成层上
+  if (swinging) {
+    if (el.style.willChange !== 'transform') el.style.willChange = 'transform'
+  } else if (el.style.willChange) {
+    el.style.removeProperty('will-change')
+  }
 
   const elevation = Math.max(0, c.z)
   const shadowY = 10 + elevation * 0.26
@@ -138,6 +170,14 @@ function applyPose(body: Body, depth: number, swinging: boolean) {
   el.style.setProperty('--moji-card-sheen', Math.min(0.42, tiltMagnitude * 0.02).toFixed(3))
   el.style.setProperty('--moji-card-sheen-x', `${(50 - c.ry * 2.2).toFixed(1)}%`)
   el.style.setProperty('--moji-card-sheen-y', `${(34 + c.rx * 2.6).toFixed(1)}%`)
+}
+
+/** 把 JS 写上去的位姿痕迹擦干净：元素离堆 / 被复用后不能带着图层和透明度走 */
+function resetPoseStyles(el: HTMLElement): void {
+  el.style.removeProperty('transform')
+  el.style.removeProperty('will-change')
+  el.style.removeProperty('opacity')
+  el.style.removeProperty('z-index')
 }
 
 export function useCardDeckSpring(options: Options): {
@@ -179,6 +219,8 @@ export function useCardDeckSpring(options: Options): {
   const registerCard = useCallback(
     (id: string, el: HTMLDivElement | null) => {
       if (!el) {
+        const gone = bodiesRef.current.get(id)
+        if (gone) resetPoseStyles(gone.el)
         bodiesRef.current.delete(id)
         // 抽走一张：其余卡的纵深整体前移一位，得让循环醒一次把新目标追上去
         startRef.current?.()
@@ -357,6 +399,11 @@ export function useCardDeckSpring(options: Options): {
       if (raf) cancelAnimationFrame(raf)
       raf = 0
       startRef.current = null
+      // 牌堆退场（例如展开全部）时把位姿痕迹一起收掉：DOM 可能被复用，
+      // 残留的 transform / will-change 会让卡继续留在合成层上、文字发软。
+      bodiesRef.current.forEach((body) => {
+        if (body.el.isConnected) resetPoseStyles(body.el)
+      })
     }
   }, [enabled, depthOf])
 
