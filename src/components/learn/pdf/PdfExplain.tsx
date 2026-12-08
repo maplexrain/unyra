@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import { explainImageRegion } from '../../../learn/ai/annotation'
 import { t } from '../../../i18n'
+import { ANNOT_TIP, ANNOT_TIP_CLASS, annotTipWidth } from '../../../../shared/annotationTipDefs'
 
 interface PdfSelectionRect {
   left: number
@@ -116,19 +117,20 @@ export function usePdfExplain({
     const vw = window.innerWidth
     const vh = window.innerHeight
     const cx = anchor.left + anchor.width / 2
-    const left = Math.max(8, Math.min(cx - w / 2, vw - w - 8))
-    let top = anchor.top - h - 8
-    const side: 'top' | 'bottom' = top < 8 ? 'bottom' : 'top'
-    if (side === 'bottom') top = Math.min(anchor.top + anchor.height + 8, vh - h - 8)
-    top = Math.max(8, top)
+    const m = ANNOT_TIP
+    const left = Math.max(m.viewportMargin, Math.min(cx - w / 2, vw - w - m.viewportMargin))
+    let top = anchor.top - h - m.gap
+    const side: 'top' | 'bottom' = top < m.viewportMargin ? 'bottom' : 'top'
+    if (side === 'bottom') top = Math.min(anchor.top + anchor.height + m.gap, vh - h - m.viewportMargin)
+    top = Math.max(m.viewportMargin, top)
     el.style.left = `${left}px`
     el.style.top = `${top}px`
     el.style.visibility = 'visible'
     const arrow = arrowRef.current
     if (arrow) {
-      arrow.style.left = `${Math.max(14, Math.min(cx - left, w - 14))}px`
-      arrow.style.bottom = side === 'top' ? '-5px' : 'auto'
-      arrow.style.top = side === 'bottom' ? '-5px' : 'auto'
+      arrow.style.left = `${Math.max(m.arrowMinInset, Math.min(cx - left, w - m.arrowMinInset))}px`
+      arrow.style.bottom = side === 'top' ? `-${m.arrowInset}px` : 'auto'
+      arrow.style.top = side === 'bottom' ? `-${m.arrowInset}px` : 'auto'
       arrow.style.transform = `translateX(-50%) rotate(${side === 'top' ? 225 : 45}deg)`
     }
   }, [hover])
@@ -398,47 +400,62 @@ export function usePdfExplain({
           data-kind={hover.kind}
           onMouseEnter={cancelHoverClear}
           onMouseLeave={clearHoverSoon}
-          className={`annot-hover-tip fixed z-[70] ${
-            hover.annotationId && onEditAnnotation ? 'pointer-events-auto' : 'pointer-events-none'
-          }`}
+          className={[
+            ANNOT_TIP_CLASS.root,
+            // 笔记走「宽 340 + 内边距 0 + 正文区滚动」那一套；箭头要露出气泡外，再取消 overflow 裁剪
+            hover.kind === 'note' ? ANNOT_TIP_CLASS.interactive : '',
+            hover.kind === 'note' ? 'moji-anno-pop-tip' : '',
+            // 没有「修改」按钮时不接指针，别挡住下面的正文
+            hover.kind === 'note' && !(hover.annotationId && onEditAnnotation) ? 'moji-anno-pop-passive' : '',
+          ]
+            .filter(Boolean)
+            .join(' ')}
           style={
             hover.anchor
               ? {
                   left: 0,
                   top: 0,
+                  // PDF 页里的浮层层级比正文高，但比弹窗低（弹窗见 PdfDocView 的 z-80+）
+                  zIndex: 70,
                   visibility: 'hidden',
-                  maxWidth: `min(${hover.kind === 'note' ? 340 : 300}px, calc(100vw - 24px))`,
+                  maxWidth: `min(${annotTipWidth(hover.kind)}px, calc(100vw - 24px))`,
                 }
               : hoverStyle(hover)
           }
         >
           {hover.anchor && (
-            <span ref={arrowRef} aria-hidden className="annot-hover-arrow" />
+            <span
+              ref={arrowRef}
+              aria-hidden
+              className={`${ANNOT_TIP_CLASS.arrow} ${ANNOT_TIP_CLASS.arrowInline}`}
+            />
           )}
-          {hover.kind === 'note' ? (
-            <div className="annot-hover-body">
-              {hover.text}
-              {hover.annotationId && onEditAnnotation && (
-                <span className="ml-1.5 inline-flex align-[-4px]">
-                  <button
-                    type="button"
-                    title={t('修改注解')}
-                    aria-label={t('修改注解')}
-                    onClick={() => {
-                      const id = hover.annotationId
-                      setHover(null)
-                      if (id) onEditAnnotation(id)
-                    }}
-                    className="flex h-[19px] w-[19px] items-center justify-center rounded-[4px] text-ink-faint transition hover:bg-seal/10 hover:text-seal-deep"
-                  >
-                    <Pencil size={13} />
-                  </button>
-                </span>
-              )}
-            </div>
-          ) : (
-            hover.text
-          )}
+          <div className={ANNOT_TIP_CLASS.body}>
+            {hover.kind === 'note' ? (
+              <>
+                {hover.text}
+                {hover.annotationId && onEditAnnotation && (
+                  <span className="ml-1.5 inline-flex align-[-4px]">
+                    <button
+                      type="button"
+                      title={t('修改注解')}
+                      aria-label={t('修改注解')}
+                      onClick={() => {
+                        const id = hover.annotationId
+                        setHover(null)
+                        if (id) onEditAnnotation(id)
+                      }}
+                      className="flex h-[19px] w-[19px] items-center justify-center rounded-[4px] text-ink-faint transition hover:bg-seal/10 hover:text-seal-deep"
+                    >
+                      <Pencil size={13} />
+                    </button>
+                  </span>
+                )}
+              </>
+            ) : (
+              hover.text
+            )}
+          </div>
         </div>
       )}
     </>
@@ -478,5 +495,5 @@ export function usePdfExplain({
 
 /** 兜底：没有标记矩形时（旧调用方）才贴鼠标右下；宽度交给 CSS 随内容走 */
 function hoverStyle(h: HoverState): React.CSSProperties {
-  return { left: h.x + 14, top: h.y + 16 }
+  return { left: h.x + 14, top: h.y + 16, zIndex: 70 }
 }

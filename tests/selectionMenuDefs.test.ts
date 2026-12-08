@@ -47,4 +47,12 @@ describe('划词菜单共享定义', () => {
     // 几何也只该有一份：卡片宽度直接来自 SELECTION_METRICS
     expect(script).toContain(`"width":${SELECTION_METRICS.width}`)
   })
+
+  it('输入区的内边距 / 按钮高度也从共享定义取', () => {
+    const script = buildSelectionWatcherScript(LABELS, { dark: false })
+    expect(script).toContain(`"editorPaddingY":${SELECTION_METRICS.editorPaddingY}`)
+    expect(script).toContain(`"editorActionHeight":${SELECTION_METRICS.editorActionHeight}`)
+    expect(script).toContain('M.editorPaddingY')
+    expect(script).toContain('M.editorActionHeight')
+  })
 })

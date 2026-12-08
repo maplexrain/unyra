@@ -165,7 +165,10 @@ export function SelectionMenuCard({
       )}
 
       {editor && (
-        <div className="border-t border-line/60 p-1.5">
+        <div
+          className="border-t border-line/60"
+          style={{ padding: SELECTION_METRICS.editorPaddingY }}
+        >
           <textarea
             ref={editorRef}
             autoFocus={editorAutoFocus}
@@ -182,15 +185,23 @@ export function SelectionMenuCard({
                 editor.onEscape()
               }
             }}
-            style={{ fontSize: SELECTION_METRICS.bodyFont }}
-            className="w-full resize-none border border-line bg-paper/60 px-2 py-1.5 leading-relaxed text-ink outline-none focus:border-seal"
+            style={{
+              fontSize: SELECTION_METRICS.bodyFont,
+              padding: `${SELECTION_METRICS.editorPaddingY}px ${SELECTION_METRICS.editorPaddingX}px`,
+            }}
+            className="w-full resize-none border border-line bg-paper/60 leading-relaxed text-ink outline-none focus:border-seal"
             {...editorTextareaProps}
           />
           <div className="mt-1.5 flex items-center justify-end gap-1">
             <button
               type="button"
               onClick={editor.onCancel}
-              className="h-7 px-2 text-[11.5px] text-ink-faint transition hover:text-ink"
+              style={{
+                height: SELECTION_METRICS.editorActionHeight,
+                padding: `0 ${SELECTION_METRICS.editorPaddingX}px`,
+                fontSize: SELECTION_METRICS.itemFont,
+              }}
+              className="text-ink-faint transition hover:text-ink"
             >
               {t('返回')}
             </button>
@@ -198,7 +209,12 @@ export function SelectionMenuCard({
               type="button"
               onClick={editor.onSubmit}
               disabled={editorSubmitDisabled}
-              className="h-7 bg-seal px-2.5 text-[11.5px] font-medium text-white transition hover:bg-seal-deep disabled:opacity-40"
+              style={{
+                height: SELECTION_METRICS.editorActionHeight,
+                padding: `0 ${SELECTION_METRICS.editorPaddingX + 2}px`,
+                fontSize: SELECTION_METRICS.itemFont,
+              }}
+              className="bg-seal font-medium text-white transition hover:bg-seal-deep disabled:opacity-40"
             >
               {editorSubmitLabel}
             </button>

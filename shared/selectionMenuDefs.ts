@@ -81,6 +81,11 @@ export const SELECTION_METRICS = {
   previewFont: 10.5,
   /** 输入框 / 结果正文字号 */
   bodyFont: 12,
+  /** 输入区内边距（与卡片里的 px-2 py-1.5 对应） */
+  editorPaddingY: 6,
+  editorPaddingX: 8,
+  /** 输入区里「返回 / 保存」按钮的高度与字号 */
+  editorActionHeight: 28,
   /** 菜单与选区的间距 */
   gapToSelection: 8,
   /** 与视口边缘的最小间距 */

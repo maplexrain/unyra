@@ -90,21 +90,23 @@
 .moji-anno-pop {
   position: fixed;
   z-index: 60;
-  max-width: 300px;
+  /* 数字来自 shared/annotationTipDefs（启动时写进 --annot-tip-*，见 lib/annotation/tipVars.ts） */
+  max-width: var(--annot-tip-w-under, 300px);
   border: 1px solid var(--color-line-strong);
-  border-radius: 10px;
+  border-radius: var(--annot-tip-radius, 10px);
   background: var(--color-card);
-  padding: 8px 11px;
-  font-size: 12.5px;
-  line-height: 1.65;
+  padding: var(--annot-tip-pad, 8px 11px);
+  font-size: var(--annot-tip-font, 12.5px);
+  line-height: var(--annot-tip-line, 1.65);
   color: var(--color-ink);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22);
+  box-shadow: var(--annot-tip-shadow, 0 10px 30px rgba(0, 0, 0, 0.22));
+  overflow-wrap: anywhere;
   pointer-events: none;
 }
 /* 「笔记」浮层：可停留、可点击（里面有修改按钮），因此要接收指针事件 */
 .moji-anno-pop-interactive {
   pointer-events: auto;
-  max-width: 340px;
+  max-width: var(--annot-tip-w-note, 340px);
   padding: 0;
   overflow: hidden;
 }
@@ -115,10 +117,26 @@
 .moji-anno-pop[data-kind='understand'] {
   border-color: color-mix(in srgb, var(--annot-understand) 28%, var(--color-line-strong));
 }
-.moji-anno-pop-interactive .moji-anno-body {
-  padding: 9px 12px;
-  max-height: 46vh;
+/* 正文容器：两种浮层同一条结构（文档 / PDF / 网页脚本输出都是这一层） */
+.moji-anno-body {
+  max-height: var(--annot-tip-max-h, 46vh);
   overflow-y: auto;
+}
+.moji-anno-pop-interactive .moji-anno-body {
+  padding: var(--annot-tip-body-pad, 9px 12px);
+  border-radius: var(--annot-tip-body-radius, 9px);
+}
+/*
+ * PDF 页的 hover tip：复用上面同一套外壳，但它贴在自己的箭头之上、
+ * 箭头要露到气泡外，所以取消 overflow 裁剪（文档浮层的裁剪是为了圆角里的滚动区）。
+ */
+.moji-anno-pop-tip {
+  pointer-events: auto;
+  overflow: visible;
+}
+/* PDF：没有「修改」按钮时只作展示，不接指针，别挡住下面的正文 */
+.moji-anno-pop-passive {
+  pointer-events: none;
 }
 /* 笔记正文走块级 Markdown，压掉首尾多余外边距，浮层里更紧凑 */
 .moji-anno-pop-interactive .moji-anno-body > :first-child {
@@ -192,12 +210,16 @@
 .moji-anno-arrow {
   position: fixed;
   z-index: 60;
-  width: 8px;
-  height: 8px;
+  width: var(--annot-tip-arrow, 8px);
+  height: var(--annot-tip-arrow, 8px);
   background: var(--color-card);
   border-left: 1px solid var(--color-line-strong);
   border-top: 1px solid var(--color-line-strong);
   pointer-events: none;
+}
+/* PDF 的箭头贴在气泡内部（位置由气泡的 left/top 一起算），不是独立 fixed 元素 */
+.moji-anno-arrow-inline {
+  position: absolute;
 }
 .moji-anno-arrow[data-dir='down'] {
   transform: translateX(-50%) rotate(225deg);
@@ -205,68 +227,19 @@
 .moji-anno-arrow[data-dir='up'] {
   transform: translateX(-50%) rotate(45deg);
 }
-.moji-anno-arrow[data-kind='note'] {
+.moji-anno-arrow[data-kind='note'],
+.moji-anno-pop[data-kind='note'] .moji-anno-arrow {
   border-color: color-mix(in srgb, var(--annot-note) 34%, var(--color-line-strong));
 }
-.moji-anno-arrow[data-kind='understand'] {
+.moji-anno-arrow[data-kind='understand'],
+.moji-anno-pop[data-kind='understand'] .moji-anno-arrow {
   border-color: color-mix(in srgb, var(--annot-understand) 28%, var(--color-line-strong));
 }
-
-/*
- * 正文注解 hover tip 的共用外壳（PDF / 网页都照这一套）：
- * 与 .moji-anno-pop 同尺寸、同圆角、同阴影、同字号；注解（note）宽 340、
- * 正文内边距 9/12，了解（understand）宽 300、内边距 8/11。
- */
-.annot-hover-tip {
-  border: 1px solid var(--color-line-strong);
-  border-radius: 10px;
-  background: var(--color-card);
-  max-width: 300px;
-  padding: 8px 11px;
-  color: var(--color-ink);
-  font-size: 12.5px;
-  line-height: 1.65;
-  overflow-wrap: anywhere;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22);
-}
-.annot-hover-tip[data-kind='note'] {
-  max-width: 340px;
-  padding: 0;
-  overflow: visible;
-  border-color: color-mix(in srgb, var(--annot-note) 34%, var(--color-line-strong));
-}
-.annot-hover-tip[data-kind='understand'] {
-  border-color: color-mix(in srgb, var(--annot-understand) 28%, var(--color-line-strong));
-}
-/* 指向标记的小三角：和文档正文 tip 同一枚（左边/上边描边 + 旋转 225），
-   默认贴在气泡底边中央；标记贴顶翻到下方时改贴上边。 */
-.annot-hover-tip .annot-hover-arrow {
-  position: absolute;
-  bottom: -5px;
-  width: 8px;
-  height: 8px;
-  background: var(--color-card);
-  border-left: 1px solid var(--color-line-strong);
-  border-top: 1px solid var(--color-line-strong);
-  transform: translateX(-50%) rotate(225deg);
-  pointer-events: none;
-}
-.annot-hover-tip[data-kind='note'] .annot-hover-arrow {
-  border-color: color-mix(in srgb, var(--annot-note) 34%, var(--color-line-strong));
-}
-.annot-hover-tip[data-kind='understand'] .annot-hover-arrow {
-  border-color: color-mix(in srgb, var(--annot-understand) 28%, var(--color-line-strong));
-}
-.annot-hover-tip .annot-hover-body {
-  max-height: 46vh;
-  overflow-y: auto;
-  padding: 9px 12px;
-  border-radius: 9px;
-}
-.annot-hover-tip .annot-hover-body > :first-child {
+/* 笔记正文里的首尾外边距压掉：浮层里不需要段落自身的上下留白 */
+.moji-anno-body > :first-child {
   margin-top: 0;
 }
-.annot-hover-tip .annot-hover-body > :last-child {
+.moji-anno-body > :last-child {
   margin-bottom: 0;
 }
 

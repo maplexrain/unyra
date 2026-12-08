@@ -5,6 +5,7 @@ import { t } from '../../i18n'
 import { renderInline, renderNote } from '../markdown'
 import { applyAnnotation } from './dom'
 import { HOLE_SELECTOR } from './selectors'
+import { ANNOT_TIP, ANNOT_TIP_CLASS } from '../../../shared/annotationTipDefs'
 
 /** 注解浮层的操作回调（笔记只有修改）；由上层注入，解绑时清除 */
 export interface AnnotationActions {
@@ -23,7 +24,7 @@ function actionIcon(): string {
 
 function actionsHtml(): string {
   return (
-    '<span class="moji-anno-acts">' +
+    `<span class="${ANNOT_TIP_CLASS.acts}">` +
     `<button type="button" data-act="edit" title="${t('修改注解')}" aria-label="${t('修改注解')}">${actionIcon()}</button>` +
     '</span>'
   )
@@ -62,7 +63,7 @@ function actionsHost(body: Element): Element {
  * 另起一条工具条会多占一行，浮层本来就小。
  */
 function attachActions(el: HTMLElement): void {
-  const body = el.querySelector('.moji-anno-body')
+  const body = el.querySelector(`.${ANNOT_TIP_CLASS.body}`)
   if (!body) return
 
   const tpl = el.ownerDocument.createElement('template')
@@ -84,10 +85,10 @@ function ensurePopup(doc: Document): { el: HTMLDivElement; tip: HTMLDivElement }
   if (!popup || !popup.isConnected) {
     const ElementCtor = doc.defaultView?.HTMLElement ?? HTMLElement
     popup = doc.createElement('div')
-    popup.className = 'moji-anno-pop'
+    popup.className = ANNOT_TIP_CLASS.root
     popup.style.display = 'none'
     arrow = doc.createElement('div')
-    arrow.className = 'moji-anno-arrow'
+    arrow.className = ANNOT_TIP_CLASS.arrow
     arrow.style.display = 'none'
     doc.body.append(popup, arrow)
 
@@ -149,15 +150,16 @@ function showPopup(target: HTMLElement): void {
   const rendered = kind === 'note' ? (body ? renderNote(body) : '') : renderInline(body ?? '')
   el.dataset.kind = kind
   el.dataset.term = target.dataset.annoTerm ?? ''
-  el.classList.toggle('moji-anno-pop-interactive', kind === 'note')
+  el.classList.toggle(ANNOT_TIP_CLASS.interactive, kind === 'note')
+  // 两种浮层同一条结构：外壳 + .moji-anno-body（笔记走块级 Markdown，了解是一两句短释义）
   if (kind === 'note') {
     el.innerHTML = body
-      ? `<div class="moji-anno-body">${rendered}</div>`
-      : `<div class="moji-anno-body text-[12px] text-ink-faint italic">${t('已标记')}</div>`
+      ? `<div class="${ANNOT_TIP_CLASS.body}">${rendered}</div>`
+      : `<div class="${ANNOT_TIP_CLASS.body} text-[12px] text-ink-faint italic">${t('已标记')}</div>`
     // 「修改」行内拼在正文末尾（见 attachActions），不另起一条工具条
     attachActions(el)
   } else {
-    el.innerHTML = rendered
+    el.innerHTML = `<div class="${ANNOT_TIP_CLASS.body}">${rendered}</div>`
   }
   el.style.display = 'block'
   tip.style.display = 'block'
@@ -171,19 +173,22 @@ function showPopup(target: HTMLElement): void {
 
   const r = target.getBoundingClientRect()
   const pr = el.getBoundingClientRect()
-  const GAP = 10
+  const m = ANNOT_TIP
   const center = r.left + r.width / 2
   let left = center - pr.width / 2
-  left = Math.max(8, Math.min(left, win.innerWidth - pr.width - 8))
+  left = Math.max(m.viewportMargin, Math.min(left, win.innerWidth - pr.width - m.viewportMargin))
 
-  const above = r.top - pr.height - GAP >= 8
-  const top = above ? r.top - pr.height - GAP : r.bottom + GAP
+  const above = r.top - pr.height - m.gap >= m.viewportMargin
+  const top = above ? r.top - pr.height - m.gap : r.bottom + m.gap
 
   el.style.left = `${left}px`
   el.style.top = `${top}px`
-  const arrowX = Math.max(10, Math.min(center - left, pr.width - 10))
+  const arrowX = Math.max(
+    m.arrowMinInset,
+    Math.min(center - left, pr.width - m.arrowMinInset),
+  )
   tip.style.left = `${left + arrowX}px`
-  tip.style.top = above ? `${top + pr.height - 1}px` : `${top - 5}px`
+  tip.style.top = above ? `${top + pr.height - 1}px` : `${top - m.arrowInset}px`
   tip.dataset.dir = above ? 'down' : 'up'
 }
 
