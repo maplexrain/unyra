@@ -57,6 +57,17 @@ describe('能力配置的清洗（normalizeCapabilities）', () => {
     })
   })
 
+  it('下载中的目录单独保存，不参与 modelDir 就绪判断', () => {
+    const caps = normalizeCapabilities({
+      ocr: {
+        mode: 'paddle',
+        paddle: { downloadDir: 'D:/models/downloading', baseUrl: 'http://127.0.0.1:8111/v1' },
+      },
+    })
+    expect(caps.ocr.paddle?.downloadDir).toBe('D:/models/downloading')
+    expect(caps.ocr.paddle?.modelDir).toBeUndefined()
+  })
+
   it('PaddleOCR-VL 的服务地址非法时丢弃整块配置，但模式仍保留', () => {
     const caps = normalizeCapabilities({
       ocr: { mode: 'paddle', paddle: { modelDir: 'D:/models/x', baseUrl: 'not-a-url' } },

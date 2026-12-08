@@ -131,6 +131,13 @@ export interface CapsPaddleModelStatus {
   files: CapsPaddleFileStatus[]
   runtime: CapsPaddleRuntimeStatus
   service: CapsPaddleServiceStatus
+  /**
+   * 当前后台下载任务。主进程全局只跑一份；设置页重新挂载 / 切走再回来时靠它
+   * 恢复进度与取消入口，不依赖发起下载的那个组件还活着。
+   */
+  download?: CapsPaddleProgress
+  /** 上一次后台下载失败的原因（只在同一目录下显示，取消不算失败） */
+  downloadError?: string
 }
 
 export interface CapsPaddlePickResult {
