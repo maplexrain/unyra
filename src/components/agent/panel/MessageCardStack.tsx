@@ -193,7 +193,11 @@ export function MessageCardStack({
       moving.forEach((el) => {
         el.style.transition = 'none'
         el.style.removeProperty('translate')
-        el.style.removeProperty('z-index')
+        // 只清 FLIP 自己写上去的临时层级（只有展开方向会写）。
+        // 收起方向的内联 z-index 属于牌堆弹簧（30 - depth），这时弹簧的帧循环
+        // 早就落定停跑了，删掉就再没人写回来——层序退回 DOM 顺序，
+        // 后渲染的后卡会盖住前卡，看起来就是"后卡糊在前卡上面"。
+        if (expanded) el.style.removeProperty('z-index')
         el.style.removeProperty('transition')
       })
       if (view && animateHeight) {
