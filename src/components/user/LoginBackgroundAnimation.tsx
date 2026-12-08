@@ -56,14 +56,16 @@ export default function LoginBackgroundAnimation() {
     if (!ctx) return
 
     let animId: number
+    let width = 0
+    let height = 0
     // 背景画布铺在登录页的滚动容器里：宽高取父元素的可见盒子，
     // 而不是窗口尺寸——容器尺寸变化（滚动条出现、内容切换）时跟着重算。
     const host = canvas.parentElement
     const onResize = () => {
       if (!canvas) return
       const dpr = Math.min(window.devicePixelRatio || 1, 2)
-      let width = host?.clientWidth ?? window.innerWidth
-      let height = host?.clientHeight ?? window.innerHeight
+      width = host?.clientWidth ?? window.innerWidth
+      height = host?.clientHeight ?? window.innerHeight
       canvas.width = Math.round(width * dpr)
       canvas.height = Math.round(height * dpr)
       canvas.style.width = `${width}px`
