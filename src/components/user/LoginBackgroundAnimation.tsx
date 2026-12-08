@@ -56,21 +56,25 @@ export default function LoginBackgroundAnimation() {
     if (!ctx) return
 
     let animId: number
-    let width = (canvas.width = window.innerWidth)
-    let height = (canvas.height = window.innerHeight)
-
+    let width = 0
+    let height = 0
+    // 背景画布铺在登录页的滚动容器里：宽高取父元素的可见盒子，
+    // 而不是窗口尺寸——容器尺寸变化（滚动条出现、内容切换）时跟着重算。
+    const host = canvas.parentElement
     const onResize = () => {
       if (!canvas) return
       const dpr = Math.min(window.devicePixelRatio || 1, 2)
-      width = window.innerWidth
-      height = window.innerHeight
-      canvas.width = width * dpr
-      canvas.height = height * dpr
+      width = host?.clientWidth ?? window.innerWidth
+      height = host?.clientHeight ?? window.innerHeight
+      canvas.width = Math.round(width * dpr)
+      canvas.height = Math.round(height * dpr)
       canvas.style.width = `${width}px`
       canvas.style.height = `${height}px`
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     }
     onResize()
+    const ro = host && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onResize) : null
+    if (host) ro?.observe(host)
     window.addEventListener('resize', onResize)
 
     const pointer: Pointer = { x: -1000, y: -1000, active: false, radius: 140 }
@@ -377,6 +381,7 @@ export default function LoginBackgroundAnimation() {
 
     return () => {
       cancelAnimationFrame(animId)
+      ro?.disconnect()
       window.removeEventListener('resize', onResize)
       window.removeEventListener('mousemove', onPointerMove)
       window.removeEventListener('mouseleave', onPointerLeave)

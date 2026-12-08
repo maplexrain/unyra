@@ -14,7 +14,8 @@ import { Minus, Square, Copy, X } from 'lucide-react'
 import { isElectron, isMac, native } from '../ai/http'
 import { t } from '../i18n'
 
-export default function WindowControls() {
+/** onlyClose：登录页没有顶栏，只挂一枚关闭叉号 */
+export default function WindowControls({ onlyClose = false }: { onlyClose?: boolean }) {
   const [maximized, setMaximized] = useState(false)
 
   useEffect(() => {
@@ -40,17 +41,21 @@ export default function WindowControls() {
 
   return (
     <div className="no-drag ml-0.5 flex shrink-0 items-center gap-0.5">
-      <button type="button" title={t('最小化')} onClick={() => w.minimize()} className={btn}>
-        <Minus size={14} />
-      </button>
-      <button
-        type="button"
-        title={maximized ? t('还原') : t('最大化')}
-        onClick={() => w.toggleMaximize()}
-        className={btn}
-      >
-        {maximized ? <Copy size={12} /> : <Square size={12} />}
-      </button>
+      {!onlyClose && (
+        <>
+          <button type="button" title={t('最小化')} onClick={() => w.minimize()} className={btn}>
+            <Minus size={14} />
+          </button>
+          <button
+            type="button"
+            title={maximized ? t('还原') : t('最大化')}
+            onClick={() => w.toggleMaximize()}
+            className={btn}
+          >
+            {maximized ? <Copy size={12} /> : <Square size={12} />}
+          </button>
+        </>
+      )}
       <button
         type="button"
         title={t('关闭')}
