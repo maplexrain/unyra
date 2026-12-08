@@ -72,6 +72,7 @@ import {
   type UpdateFail,
   type UpdatePhase,
 } from './update-core'
+import { rememberInstallLocation } from './update-install'
 
 import type { UpdateChannel } from '../shared/ipc'
 
@@ -462,6 +463,17 @@ export function installNow(): { ok: boolean } {
   }
   setState({ phase: 'installing' })
   try {
+    /*
+     * NSIS 默认会装回 HKCU\Software\<APP_GUID>\InstallLocation 记录的老目录；
+     * 如果安装项丢了（或用户把程序挪过位置），就会落回 LocalAppData 默认路径。
+     * 先按当前 exe 反查卸载项 GUID 并回写安装项，确保升级覆盖的是用户正在用的这份。
+     */
+    const exe = app.getPath('exe')
+    const installDir = path.dirname(exe)
+    if (!rememberInstallLocation(exe, app.getName())) {
+      // 便携版 / 注册表被清理时没有可回的安装项，用 electron-updater 的 /D 兜底。
+      ;(autoUpdater as typeof autoUpdater & { installDirectory?: string }).installDirectory = installDir
+    }
     autoUpdater.quitAndInstall(true, true)
     return { ok: true }
   } catch (err) {
