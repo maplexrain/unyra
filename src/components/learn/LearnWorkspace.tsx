@@ -35,24 +35,20 @@ import type {
   DocKind,
   DocView,
   KnowledgeNode,
-  LearnStore,
   LearnTab,
   TabRef,
   WebTabMeta,
-  LearningGoal,
 } from '../../learn/types'
 import { notesOf } from '../../learn/types'
 import { recentOpens, type RecentOpen } from '../../learn/recents'
 import {
-  activateIn,
   activeIdsOf,
   allTabs,
-  claimTab, closeIds, ensureGoalAgentTeamTab,
+  closeIds,
   findTab,
   focusedTab,
   groupIdOfTab,
   groupOf,
-  openAnchorOutline,
   patchTab,
   reconcileOwners,
   reorderIn,
@@ -60,9 +56,8 @@ import {
   syncGoalOutlineTabs,
   visibleTabs,
   withGroup,
-  withOwners,
 } from '../../learn/groups'
-import { isAlwaysPinnedRef, isTabPinned, reorderTabs, tabKey, tabTitle, tabTrail, fileNameOf as localFileNameOf } from '../../learn/tabs'
+import { isAlwaysPinnedRef, isTabPinned, reorderTabs, tabTitle, tabTrail, fileNameOf as localFileNameOf } from '../../learn/tabs'
 import type { BrowserDeps } from '../../learn/web/browserOps'
 import { webviewOf } from '../../learn/web/webviewRegistry'
 import {
@@ -74,13 +69,11 @@ import {
 } from '../../learn/v4/view'
 import {
   agentTabKey,
-  upsertAgentTab,
   visibleAgentTabs,
-  withAgentTabs,
 } from '../../learn/agentTabs'
 import { attemptBrief, examAttempted, examTotalPoints } from '../../learn/exam'
 import { useExamBridge } from '../../learn/useExamBridge'
-import { makeConversation, nodeDocRel } from '../../learn/store'
+import { nodeDocRel } from '../../learn/store'
 import { loadAgentSettings, subscribeAgentSettings } from '../../agent/settings'
 import ExportDialog from './ExportDialog'
 import StructOverlay from './workspace/StructOverlay'
@@ -119,7 +112,6 @@ import { docAreaElement, locateNeedle, scrollToDoc, visibleDocBody } from '../..
 import { nodeRevealKey, requestSourceReveal } from '../../lib/docReveal'
 import { readRecentTabs, residentIds } from '../../learn/resident'
 import type { UiPointRequest } from '../../agent/tools'
-import type { Conversation } from '../../agent/types'
 import type { Props } from './workspace/constants'
 import { emptyNote, paneInfo, paneOf } from './workspace/panes'
 import { DocPane } from './workspace/DocPane'
@@ -158,7 +150,7 @@ import { useStructOverlay } from './workspace/useStructOverlay'
 import { useChipOpening } from './workspace/useChipOpening'
 import { useMouseNavTabs } from './workspace/useMouseNavTabs'
 import { useWorkspaceShortcuts } from './workspace/useWorkspaceShortcuts'
-import { nextDefaultGoalTitle } from './workspace/goalNaming'
+import { createGoalWorkspace } from './workspace/createGoal'
 import { t } from '../../i18n'
 import { useAgentPageUnread } from './workspace/useAgentUnreadEffects'
 export default function LearnWorkspace({
@@ -1002,68 +994,26 @@ export default function LearnWorkspace({
 
   const createGoal = useCallback(
     (name?: string) => {
-      const curStore = getLatest()
-      const trimmed = name?.trim() || nextDefaultGoalTitle(curStore.goals)
-      const goalId = crypto.randomUUID()
-      const now = Date.now()
-
-      const goal: LearningGoal = {
-        id: goalId,
-        title: trimmed,
-        question: trimmed,
-        rootNodeId: null,
-        createdAt: now,
-        updatedAt: now,
-      }
-
-      // 创建一个空的 Agent 会话（无首发消息，不主动调用模型）
-      const conversation: Conversation = {
-        ...makeConversation(goalId),
-        messages: [],
-        updatedAt: now,
-      }
-
-      // 打开 Agent 导师页签置前
-      const tab0 = upsertAgentTab(
-        curStore.agentTabs ?? [],
-        curStore.agentActiveTab ?? null,
-        { kind: 'goal', goalId, conversationId: conversation.id },
-        true,
-      )
-
-      // 结构页签（节点宇宙），以目标 id 为锚
-      const rootRef: TabRef & { kind: 'outline' } = { kind: 'outline', nodeId: goalId, goalId }
-      const rootId = tabKey(rootRef)
-
-      const docAreaWithAnchor = openAnchorOutline(
-        curStore.docArea,
-        curStore.docArea.focus,
-        rootRef,
-        (id) => (id === goalId ? goalId : (nodeById(curStore, id)?.goalId ?? null)),
-        now,
-      )
-
-      const docAreaActivated = activateIn(docAreaWithAnchor, docAreaWithAnchor.focus, rootId)
-      const docArea = ensureGoalAgentTeamTab(docAreaActivated, goalId, now, { targetGroupId: docAreaActivated.focus, activate: true })
-      const claimedOwners = claimTab(docArea.tabOwners, goalId, rootId)
-
-      const nextStore: LearnStore = {
-        ...curStore,
-        ...withAgentTabs(curStore, tab0.tabs, tab0.active),
-        goals: [goal, ...curStore.goals],
-        conversations: [...curStore.conversations, conversation],
-        activeGoalId: goalId,
-        activeNodeId: null,
-        activeConversationId: conversation.id,
-        docArea: withOwners(docArea, claimedOwners),
-      }
-
+      const { store: nextStore, goal } = createGoalWorkspace(getLatest(), { title: name })
       set(nextStore)
       setSidebarOpen(false)
-      onToast(t('已创建目标「{0}」，可在节点宇宙中自由添加内容', trimmed))
+      onToast(t('已创建目标「{0}」，可在节点宇宙中自由添加内容', goal.title))
     },
     [getLatest, set, onToast],
   )
+
+  /**
+   * 首次载入时一个目标都没有 → 自动建一个。
+   *
+   * 只做启动这一次：用户在资源管理器里主动删掉最后一个目标时不能立刻又冒出一个
+   * 新目标（那会让删除看起来失败，也会和 Ctrl+Z 撤销打架）；空态界面仍保留手动入口。
+   */
+  const goalBootstrapRef = useRef(false)
+  useEffect(() => {
+    if (goalBootstrapRef.current) return
+    goalBootstrapRef.current = true
+    if (getLatest().goals.length === 0) createGoal()
+  }, [createGoal, getLatest])
 
   /** 新建目标：不再弹标题输入框，直接创建默认名目标 */
   const startCreatingGoal = () => {

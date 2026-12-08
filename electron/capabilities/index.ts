@@ -79,7 +79,7 @@ export function registerCapabilitiesIpc(): void {
 
   ipcMain.handle('caps:paddle:pickDir', async () => pickPaddleModelDir())
   ipcMain.handle('caps:paddle:status', async (_e, dir: unknown) => paddleModelStatus(dir))
-  ipcMain.handle('caps:paddle:download', async (e, dir: unknown) => downloadPaddleModel(e.sender, dir))
+  ipcMain.handle('caps:paddle:download', async (_e, dir: unknown) => downloadPaddleModel(dir))
   ipcMain.handle('caps:paddle:start', async (_e, dir: unknown) => startPaddleServer(dir))
   ipcMain.handle('caps:paddle:stop', async () => stopPaddleServer())
   ipcMain.handle('caps:paddle:cancel', async () => cancelPaddleDownload())

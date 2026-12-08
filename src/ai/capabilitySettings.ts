@@ -58,6 +58,11 @@ export interface SttCapabilityConfig {
 export interface PaddleOcrConfig {
   /** 用户选定的模型目录；未选择时只算“准备中”，不算已启用 */
   modelDir?: string
+  /**
+   * 正在下载 / 上次没下完的目录。仅用于设置页恢复后台任务：
+   * 它不参与能力就绪判断，下载成功后由 modelDir 接管并清掉。
+   */
+  downloadDir?: string
   /** OpenAI 兼容服务根地址（以 /v1 结尾） */
   baseUrl: string
   apiKey?: string
@@ -150,11 +155,13 @@ function cleanPaddle(raw: unknown): PaddleOcrConfig | undefined {
   if (!raw || typeof raw !== 'object') return undefined
   const r = raw as Record<string, unknown>
   const modelDir = str(r.modelDir)
+  const downloadDir = str(r.downloadDir)
   const baseUrl = (str(r.baseUrl) || PADDLE_OCR_DEFAULT_BASE_URL).replace(/\/+$/, '')
   if (!/^https?:\/\//.test(baseUrl)) return undefined
   const apiKey = str(r.apiKey)
   return {
     ...(modelDir ? { modelDir } : {}),
+    ...(downloadDir ? { downloadDir } : {}),
     baseUrl,
     model: str(r.model) || PADDLE_OCR_SERVED_MODEL,
     ...(apiKey ? { apiKey } : {}),

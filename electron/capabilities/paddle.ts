@@ -10,7 +10,7 @@
  * 启动、健康检查都自动完成；OCR 请求仍走同一条本地适配器调用链。
  */
 
-import { BrowserWindow, dialog, type OpenDialogOptions, type WebContents } from 'electron'
+import { BrowserWindow, dialog, type OpenDialogOptions } from 'electron'
 import fsp from 'node:fs/promises'
 import path from 'node:path'
 import {
@@ -73,6 +73,8 @@ export async function paddleModelStatus(rawDir: unknown): Promise<CapsPaddleMode
     files,
     runtime,
     service: paddleServiceStatus(),
+    ...(inflight ? { download: { ...inflight.progress } } : {}),
+    ...(!inflight && lastDownloadError?.dir === dir ? { downloadError: lastDownloadError.error } : {}),
   }
 }
 
@@ -90,20 +92,23 @@ export async function pickPaddleModelDir(): Promise<CapsPaddlePickResult> {
 interface Inflight {
   controller: AbortController
   dir: string
+  progress: CapsPaddleProgress
 }
 
 let inflight: Inflight | null = null
+/** 后台任务失败后组件可能已经不在了；留一份错误给重新打开的设置页看。 */
+let lastDownloadError: { dir: string; error: string } | null = null
 
-function emitProgress(
-  sender: WebContents,
-  payload: CapsPaddleProgress,
-): void {
-  if (sender.isDestroyed()) return
-  sender.send('caps:paddle:progress', payload)
+function emitProgress(payload: CapsPaddleProgress): void {
+  // 进度同时喂给全局 inflight 快照与所有窗口：发起下载的设置页可能已经卸载，
+  // 重新挂载 / 另一个窗口打开设置时要靠 status().download 和这条广播接上。
+  if (inflight) inflight.progress = payload
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed()) win.webContents.send('caps:paddle:progress', payload)
+  }
 }
 
 export async function downloadPaddleModel(
-  sender: WebContents,
   rawDir: unknown,
 ): Promise<CapsPaddleDownloadResult> {
   let dir: string
@@ -117,7 +122,17 @@ export async function downloadPaddleModel(
   if (inflight) return { ok: false, error: '已有模型正在下载中，请稍候' }
 
   const controller = new AbortController()
-  inflight = { controller, dir }
+  const initial: CapsPaddleProgress = {
+    dir,
+    file: '',
+    received: 0,
+    total: PADDLE_OCR_TOTAL_BYTES + PADDLE_RUNTIME_TOTAL_BYTES,
+    percent: 0,
+    note: '准备安装模型与运行环境',
+  }
+  inflight = { controller, dir, progress: initial }
+  lastDownloadError = null
+  emitProgress(initial)
   let doneBytes = 0
 
   try {
@@ -146,7 +161,7 @@ export async function downloadPaddleModel(
             onProgress: (received) => {
               if (received - lastReported < 256 * 1024) return
               lastReported = received
-              emitProgress(sender, {
+              emitProgress({
                 dir,
                 file: spec.name,
                 received: doneBytes + received,
@@ -167,7 +182,7 @@ export async function downloadPaddleModel(
       if (controller.signal.aborted) return { ok: false, error: '已取消下载' }
       if (!downloaded) throw new Error(`下载 ${spec.name} 失败${lastError ? `：${lastError}` : ''}`)
 
-      emitProgress(sender, {
+      emitProgress({
         dir,
         file: spec.name,
         received: doneBytes,
@@ -177,7 +192,7 @@ export async function downloadPaddleModel(
       })
     }
 
-    emitProgress(sender, {
+    emitProgress({
       dir,
       file: '',
       received: PADDLE_OCR_TOTAL_BYTES,
@@ -187,9 +202,10 @@ export async function downloadPaddleModel(
     })
 
     const runtime = await installPaddleRuntime(dir, controller.signal, (p) =>
-      emitProgress(sender, p),
+      emitProgress(p),
     )
     if (!runtime.installed) {
+      lastDownloadError = { dir, error: '运行环境不完整；当前平台暂不支持自动安装 llama.cpp' }
       return {
         ok: false,
         status: await paddleModelStatus(dir),
@@ -197,7 +213,7 @@ export async function downloadPaddleModel(
       }
     }
 
-    emitProgress(sender, {
+    emitProgress({
       dir,
       file: '',
       received: 1,
@@ -227,8 +243,12 @@ export async function downloadPaddleModel(
       )
       .catch(() => {})
 
-    if (!started.ok) return { ok: false, status, error: started.error || '本地 OCR 服务启动失败' }
-    emitProgress(sender, {
+    if (!started.ok) {
+      const message = started.error || '本地 OCR 服务启动失败'
+      lastDownloadError = { dir, error: message }
+      return { ok: false, status, error: message }
+    }
+    emitProgress({
       dir,
       file: '',
       received: 1,
@@ -238,10 +258,12 @@ export async function downloadPaddleModel(
     })
     return { ok: true, status: await paddleModelStatus(dir) }
   } catch (err) {
+    const message = err instanceof Error ? err.message : '模型下载失败'
+    if (!controller.signal.aborted) lastDownloadError = { dir, error: message }
     return {
       ok: false,
       status: await paddleModelStatus(dir).catch(() => undefined),
-      error: err instanceof Error ? err.message : '模型下载失败',
+      error: message,
     }
   } finally {
     inflight = null
