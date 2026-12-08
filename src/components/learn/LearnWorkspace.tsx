@@ -1333,8 +1333,7 @@ export default function LearnWorkspace({
         actions = {
           resolveLocalImage: nodeImageResolver(node.id, source.kind, source.note),
           ...understandActions(node.id),
-          onSaveAnnotation: (term, body, style, occurrence, anchor, existingId) =>
-            saveAnnotation(node.id, term, body, style, occurrence, anchor, existingId),
+          onSaveAnnotation: (term, body, style, occurrence, anchor, existingId) => saveAnnotation(node.id, term, body, style, occurrence, anchor, existingId),
           onDeleteAnnotation: (id) => deleteAnnotation(node.id, id),
           onWarn: onToast,
           // 正文右键菜单的「粘贴」：改动进暂存区，与在源码视图里改是同一套（见 learn/drafts）
