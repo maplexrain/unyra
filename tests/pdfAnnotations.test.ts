@@ -4,6 +4,7 @@ import {
   annotationsToNode,
   loadPdfAnnotations,
   newPdfAnnotationId,
+  samePdfRange,
   savePdfAnnotations,
   type PdfAnnotation,
 } from '../src/components/learn/pdf/pdfAnnotations'
@@ -109,6 +110,21 @@ describe('PDF 标注与文件节点 Annotation 互转', () => {
     expect(back.every((a) => a.id && a.createdAt > 0)).toBe(true)
   })
 
+  it('追问 thread 跟着 PDF 注解往返，不丢轮次与角色', () => {
+    const thread = [
+      { role: 'user' as const, content: '为什么？', at: 1 },
+      { role: 'assistant' as const, content: '因为前提。', at: 2 },
+    ]
+    const node = annotationsToNode([
+      annotation({ id: 'u1', kind: 'understand', text: '了解段', note: '释义', thread }),
+    ])
+    expect(node[0]!.thread).toEqual(thread)
+    const back = annotationsFromNode(node)
+    expect(back[0]!.thread).toEqual(thread)
+    // 只有标记 / 注解没有 thread 时不硬造空数组，旧数据保持原样
+    expect(annotationsToNode([annotation({ id: 'm1' })])[0]).not.toHaveProperty('thread')
+  })
+
   it('缺 id 的旧标注每次读回身份一致：打开节点不该被当成标注变化', () => {
     const raw: Annotation[] = [
       { term: '标记段', body: '', kind: 'note', pageNum: 2, rects: [{ left: 1, top: 2, width: 3, height: 4 }] },
@@ -127,5 +143,44 @@ describe('PDF 标注与文件节点 Annotation 互转', () => {
       { term: '正常', body: 'x', kind: 'note', pageNum: 1, rects: [{ left: 1, top: 2, width: 3, height: 4 }] },
     ])
     expect(back.map((a) => a.text)).toEqual(['正常'])
+  })
+
+  it('同一页出现两次相同文字：矩形不相交就是两条，互不冒充', () => {
+    const first: PdfAnnotation = annotation({
+      id: 'm1',
+      text: '同一句话',
+      rects: [{ left: 10, top: 10, width: 100, height: 20 }],
+    })
+    const second: PdfAnnotation = annotation({
+      id: 'm2',
+      text: '同一句话',
+      rects: [{ left: 10, top: 300, width: 100, height: 20 }],
+    })
+    expect(samePdfRange(first, second)).toBe(false)
+    expect(samePdfRange(first, first)).toBe(true)
+    // 同一处轻微框选偏差（重叠超过一半）仍认作同一条
+    const near = annotation({
+      id: 'm3',
+      text: '同一句话',
+      rects: [{ left: 12, top: 11, width: 98, height: 20 }],
+    })
+    expect(samePdfRange(first, near)).toBe(true)
+  })
+
+  it('写进节点时带 PDF 锚点，换页/换坐标不会被当成同一条', () => {
+    const node = annotationsToNode([
+      annotation({ id: 'm1', rects: [{ left: 1, top: 2, width: 3, height: 4 }] }),
+      annotation({ id: 'm2', rects: [{ left: 1, top: 200, width: 3, height: 4 }] }),
+    ])
+    expect(node[0]!.anchor).toEqual({
+      type: 'pdf',
+      pageNum: 1,
+      rects: [{ left: 1, top: 2, width: 3, height: 4 }],
+    })
+    expect(node[1]!.anchor).toEqual({
+      type: 'pdf',
+      pageNum: 1,
+      rects: [{ left: 1, top: 200, width: 3, height: 4 }],
+    })
   })
 })

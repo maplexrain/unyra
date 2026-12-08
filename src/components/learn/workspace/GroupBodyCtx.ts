@@ -48,14 +48,6 @@ export interface ResidentPane {
   source: DocSource
 }
 
-export interface PdfAskPayload {
-  question: string
-  text: string
-  pageNum: number
-  path: string
-  title: string
-}
-
 /**
  * 一格正文的完整渲染需要的宿主能力与派生值。
  *
@@ -141,8 +133,6 @@ export interface GroupBodyCtx {
   ) => Promise<FileNodeReady | null>
   /** 文件节点数据回写：PDF 标注 / OCR 缓存（宿主写 store，节点页签与拓扑卡一起刷新） */
   patchFileNode: (nodeId: string, patch: { annotations?: Annotation[]; ocrCache?: FileOcrCache }) => void
-  /** PDF 划词「询问」：把选段与问题交给当前目标的导师会话 */
-  askPdfSelection: (payload: PdfAskPayload) => void
   tabDocPayload: (ref: TabRef) => ChipPayload | null
   openChipInGroup: (groupId: string) => (p: ChipPayload) => void
   /* 空白页 / 兜底卡片的就地打开（openInPlace 家族） */

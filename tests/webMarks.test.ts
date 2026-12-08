@@ -102,6 +102,23 @@ describe('画标注：直接包进网页 DOM', () => {
     expect(document.getElementById('unyra-marks-layer')).toBeNull()
   })
 
+  it('同一页出现两次相同文字：两条 web anchor 各标各的位置', () => {
+    const term = '这里有一句要记的话。'
+    const first = TEXT.indexOf(term)
+    const second = TEXT.indexOf(term, first + 1)
+    const spec = (id: string, start: number): WebAnnotSpec => ({
+      id,
+      term,
+      body: '',
+      kind: 'note',
+      anchor: { type: 'web', start, end: start + term.length, quote: term },
+    })
+    paint([spec('a1', first), spec('a2', second)])
+    const got = marks('mark')
+    expect(got).toHaveLength(2)
+    expect(got.map((el) => el.textContent)).toEqual([term, term])
+  })
+
   it('跨元素的长词条按文本节点拆成多段，各段都带上同一个词条名', () => {
     document.getElementById('p')!.innerHTML = '这里 <em>有一句</em> 要记的话。'
     paint([mark('这里 有一句 要记的话。')])
@@ -163,8 +180,8 @@ describe('跳回锚点', () => {
 })
 
 describe('数据整理（与文档页同口径）', () => {
-  it('四个动作名与文档页划词菜单一致', () => {
-    expect(WEB_ANNOT_ACTIONS).toEqual(['understand', 'note', 'ask', 'mark'])
+  it('三个动作名与文档页划词菜单一致', () => {
+    expect(WEB_ANNOT_ACTIONS).toEqual(['understand', 'note', 'mark'])
   })
 
   it('丢掉空词条、无内容的「了解」，kind 缺省按 understand', () => {
@@ -179,6 +196,35 @@ describe('数据整理（与文档页同口径）', () => {
       { term: '词', body: '释义', kind: 'understand' },
       { term: '标记', body: '', kind: 'note', occurrence: 2 },
     ])
+  })
+
+  it('保留 id 与 web 区间锚点；不合法的 anchor 丢掉但保留旧 occurrence', () => {
+    const got = sanitizeWebAnnots([
+      {
+        id: 'a1',
+        term: '词',
+        body: '',
+        kind: 'note',
+        occurrence: 2,
+        anchor: { type: 'web', start: 5, end: 6, quote: '词', prefix: '前', suffix: '后' },
+      },
+      {
+        id: 'a2',
+        term: '词',
+        body: '释义',
+        kind: 'understand',
+        anchor: { type: 'web', start: 9, end: 3, quote: '词' },
+      },
+    ])
+    expect(got?.[0]).toEqual({
+      id: 'a1',
+      term: '词',
+      body: '',
+      kind: 'note',
+      occurrence: 2,
+      anchor: { type: 'web', start: 5, end: 6, quote: '词', prefix: '前', suffix: '后' },
+    })
+    expect(got?.[1]?.anchor).toBeUndefined()
   })
 
   it('不是数组 / 全都不合法时给 undefined（沿用旧数据）', () => {
@@ -252,6 +298,28 @@ describe('悬停出卡片（不用点）', () => {
     expect(action).toHaveBeenCalledWith('builtin', '这里有一句要记的话。#0', 'edit')
   })
 
+  it('「了解」卡片提供追问按钮，图标后备注追问条数，点击回传 followup', () => {
+    const action = vi.fn()
+    ;(window as unknown as { __unyraMarkAction: typeof action }).__unyraMarkAction = action
+    paint([{
+      term: '这里有一句要记的话。',
+      body: '一句话释义',
+      kind: 'understand',
+      occurrence: 0,
+      id: '这里有一句要记的话。#0',
+      card: { actions: [{ id: 'followup', label: '追问', text: '2 条追问' }] },
+    }])
+    const hud = document.querySelector('[data-unyra-card="hover"]') as HTMLElement
+    enter(marks('understand')[0])
+    const btn = hud.querySelector('button')!
+    expect(btn.querySelector('svg')).not.toBeNull()
+    expect(btn.textContent).toContain('2 条追问')
+    // 带文案时按钮宽度放开，不再固定 19px
+    expect(btn.style.width).toBe('auto')
+    btn.click()
+    expect(action).toHaveBeenCalledWith('builtin', '这里有一句要记的话。#0', 'followup')
+  })
+
   it('「了解」也能悬停看释义', () => {
     paint([{ term: '这里有一句要记的话。', body: '一句话释义', kind: 'understand' }])
     const hud = document.querySelector('[data-unyra-card="hover"]') as HTMLElement
@@ -269,7 +337,7 @@ describe('悬停出卡片（不用点）', () => {
 })
 
 describe('划词菜单（选中就浮在选区上方）', () => {
-  const labels = { understand: '了解', note: '注解', ask: '询问', mark: '标记' }
+  const labels = { understand: '了解', note: '注解', mark: '标记' }
 
   function runWatcher(picked: string[] = []) {
     const w = window as unknown as Record<string, unknown>
@@ -281,7 +349,7 @@ describe('划词菜单（选中就浮在选区上方）', () => {
 
   const menu = (): HTMLElement | null => document.getElementById('unyra-sel-menu')
 
-  it('划完一段短词条：四项横排在同一张卡里，每项带 SVG 图标', async () => {
+  it('划完一段短词条：三项横排在同一张卡里，每项带 SVG 图标', async () => {
     runWatcher()
     // 不带句读的短词条才有「了解」（与文档页 concept 规则一致，见 itemsOf）
     select('先读第一句', 0)
@@ -292,7 +360,7 @@ describe('划词菜单（选中就浮在选区上方）', () => {
     const buttons = Array.from(
       el!.querySelectorAll('[data-unyra-sel-actions] button'),
     )
-    expect(buttons.map((b) => b.textContent)).toEqual(['了解', '注解', '询问', '标记'])
+    expect(buttons.map((b) => b.textContent)).toEqual(['了解', '注解', '标记'])
     expect(buttons.every((b) => b.querySelector('svg'))).toBe(true)
     // 卡片本身是竖排（预览在上、动作在下），动作行是横排
     expect(el!.style.flexDirection).toBe('column')
@@ -301,12 +369,12 @@ describe('划词菜单（选中就浮在选区上方）', () => {
     expect(parseFloat(el!.style.top)).toBeLessThan(20)
   })
 
-  it('数字键 1~4 直接触发对应项（菜单开着时才拦）', async () => {
+  it('数字键 1~3 直接触发对应项（菜单开着时才拦）', async () => {
     const picked = runWatcher()
     select('先读第一句', 0)
     document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0 }))
     await new Promise((r) => setTimeout(r, 10))
-    window.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: '4' }))
+    window.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: '3' }))
     expect(picked).toEqual(['selection:mark'])
     expect(menu()).toBeNull()
   })
@@ -324,7 +392,7 @@ describe('划词菜单（选中就浮在选区上方）', () => {
     await new Promise((r) => setTimeout(r, 10))
     const texts = Array.from(menu()!.querySelectorAll('[data-unyra-sel-actions] button')).map((b) => b.textContent)
     expect(texts).toContain('了解')
-    expect(texts.length).toBe(4)
+    expect(texts.length).toBe(3)
   })
 
   it('超过 1000 字的整段：不给「了解」', async () => {
@@ -341,7 +409,7 @@ describe('划词菜单（选中就浮在选区上方）', () => {
     await new Promise((r) => setTimeout(r, 10))
     const texts = Array.from(menu()!.querySelectorAll('[data-unyra-sel-actions] button')).map((b) => b.textContent)
     expect(texts).not.toContain('了解')
-    expect(texts.length).toBe(3)
+    expect(texts.length).toBe(2)
   })
 
   it('点「标记」：选区缓存给主进程读，动作名走 __unyraMenuPick', async () => {
@@ -351,9 +419,13 @@ describe('划词菜单（选中就浮在选区上方）', () => {
     await new Promise((r) => setTimeout(r, 10))
     const btn = Array.from(menu()!.querySelectorAll('button')).find((b) => (b.textContent ?? '').startsWith('标记'))!
     btn.click()
-    const cached = (window as unknown as Record<string, { term: string; occurrence: number; at: number }>).__unyraPickSel
+    const cached = (window as unknown as Record<string, { term: string; occurrence: number; start: number; end: number; at: number }>).__unyraPickSel
     expect(cached.term).toBe('这里有一句要记的话。')
     expect(cached.occurrence).toBe(1)
+    const first = TEXT.indexOf('这里有一句要记的话。')
+    const second = TEXT.indexOf('这里有一句要记的话。', first + 1)
+    expect(cached.start).toBe(second)
+    expect(cached.end).toBe(second + '这里有一句要记的话。'.length)
     expect(typeof cached.at).toBe('number')
     expect(picked).toEqual(['selection:mark'])
     expect(menu()).toBeNull()

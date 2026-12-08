@@ -57,9 +57,10 @@ import { PdfSelectionMenu, type PdfSelection } from './PdfSelectionMenu'
 import {
   annotationsToNode,
   newPdfAnnotationId,
+  samePdfRange,
   type PdfAnnotation,
 } from './pdfAnnotations'
-import { generateShortAnnotation } from '../../../learn/ai/annotation'
+import { generateUnderstandExplanation } from '../../../learn/ai/understand'
 import type { Annotation } from '../../../learn/types'
 import type { FileOcrCache } from '../../../learn/v4/model'
 import { usePdfFileNode } from './usePdfFileNode'
@@ -71,11 +72,12 @@ import {
 } from '../annotationJump'
 import ConfirmDialog from '../../ConfirmDialog'
 import NoteDialog from '../NoteDialog'
+import { usePdfUnderstandChat } from './usePdfUnderstandChat'
 
 interface Props {
   path: string
   scale?: number
-  /** 说一句话（复制成功、询问不可用这类） */
+  /** 说一句话（复制成功、标注提示这类） */
   onToast?: (msg: string) => void
   /**
    * 右键「创建节点」：把这份 PDF 复制进目标 files/ 并建卡。返回新节点，供「未绑定先建节点」
@@ -86,8 +88,6 @@ interface Props {
     title: string,
     seed?: { annotations: Annotation[]; ocrCache?: FileOcrCache },
   ) => Promise<{ nodeId: string } | null> | void
-  /** 划词「询问」：交给当前目标导师 */
-  onAsk?: (payload: { question: string; text: string; pageNum: number; path: string; title: string }) => void
   /** 这枚页签背后的文件节点（缺省 = 还没绑定节点，标注暂存 localStorage） */
   fileNodeId?: string
   /** 文件节点上的标注 / OCR 缓存：绑定后以节点为准 */
@@ -105,7 +105,6 @@ export const PdfDocView = memo(function PdfDocView({
   scale: baseScale = 1.0,
   onToast,
   onCreateNode,
-  onAsk,
   fileNodeId,
   nodeAnnotations,
   nodeOcrCache,
@@ -121,7 +120,7 @@ export const PdfDocView = memo(function PdfDocView({
   const rootRef = useRef<HTMLDivElement | null>(null)
   const scrollRef = useRef<HTMLDivElement | null>(null)
 
-  /** 划词浮动菜单的当前选区（选区丢失后仍留一份，顶栏「询问」还要用它） */
+  /** 划词浮动菜单的当前选区（选区丢失后仍留一份，菜单收起时还要画标记） */
   const [selection, setSelection] = useState<PdfSelection | null>(null)
   const [selectionOpen, setSelectionOpen] = useState(false)
   /** 「未绑定先建节点」的标记闸门：确认框与进行中的创建 */
@@ -130,17 +129,6 @@ export const PdfDocView = memo(function PdfDocView({
   /** 注解统计 tip 里点「修改」：用与正文注解同一个 NoteDialog */
   const [editingId, setEditingId] = useState<string | null>(null)
 
-  const askSelected = useCallback(() => {
-    if (!selection) {
-      onToast?.(t('先在 PDF 中选中一段文字'))
-      return
-    }
-    setSelection({ ...selection, openMode: 'ask' })
-    setSelectionOpen(true)
-  }, [selection, onToast])
-
-  const { toolbar: explainToolbar, layer: explainLayer, explanationsFor, onExplainHover } =
-    usePdfExplain({ scrollRef, onAsk: askSelected, onEditAnnotation: (id) => setEditingId(id) })
   /** 页高换算表（ref 持有，方法本身不触发渲染；变化经 dimsVersion 广播） */
   const pageMetrics = useRef(new PdfPageMetrics())
   const { pdfDoc, numPages, loading, error } = usePdfDocument(path, pageMetrics)
@@ -167,12 +155,25 @@ export const PdfDocView = memo(function PdfDocView({
     title: name,
   })
 
+  const { openUnderstandChat, resetUnderstandChat, understandLayer } = usePdfUnderstandChat({
+    name,
+    annotations,
+    setAnnotations,
+  })
+  const { toolbar: explainToolbar, layer: explainLayer, explanationsFor, onExplainHover } =
+    usePdfExplain({
+      scrollRef,
+      onEditAnnotation: (id) => setEditingId(id),
+      onFollowUp: openUnderstandChat,
+    })
+
   // 换文件：收起选区与注解输入框（标注状态由 usePdfFileNode 自己重置）
   useEffect(() => {
     setSelection(null)
     setSelectionOpen(false)
     setEditingId(null)
-  }, [path, fileNodeId])
+    resetUnderstandChat()
+  }, [path, fileNodeId, resetUnderstandChat])
 
   /** 尺寸上报：登记进换算表；新页/尺寸变化才 bump 版本（占位与列表按需重算） */
   const handleDimensions = useCallback((pNum: number, base: PdfPageSize) => {
@@ -334,38 +335,69 @@ export const PdfDocView = memo(function PdfDocView({
     [onToast],
   )
 
-  const understandSelection = useCallback(async (sel: PdfSelection) => {
-    const body = await generateShortAnnotation({ term: sel.text, context: sel.text })
-    setAnnotations((prev) => {
-      // 同一页同一段再「了解」一次：更新那一条，不在原文上叠第二层热区
-      const rest = prev.filter(
-        (a) => !(a.kind === 'understand' && a.pageNum === sel.pageNum && a.text === sel.text),
-      )
-      return [
-        ...rest,
-        {
-          id: newPdfAnnotationId(),
-          pageNum: sel.pageNum,
-          kind: 'understand',
-          text: sel.text,
-          note: body,
-          rects: sel.rects,
-          createdAt: Date.now(),
+  const understandSelection = useCallback(
+    async (sel: PdfSelection) => {
+      const body = await generateUnderstandExplanation({
+        request: {
+          term: sel.text,
+          tab: {
+            kind: 'pdf',
+            title: name,
+            detail: `第 ${sel.pageNum} 页`,
+          },
         },
-      ]
-    })
-    return body
-  }, [])
+        onWrite: () => {
+          // 生成期间这条 PdfAnnotation 还不存在；下面 setAnnotations 一次写入
+        },
+      })
+      setAnnotations((prev) => {
+        // 同一页同一段再「了解」一次：更新那一条，不叠第二层热区，也不换 id
+        const existing = prev.find((a) => a.kind === 'understand' && samePdfRange(a, sel))
+        if (existing) {
+          return prev.map((a) =>
+            a.id === existing.id
+              ? {
+                  ...a,
+                  text: sel.text,
+                  note: body,
+                  // 重新了解同一个词条＝重新开始一段对话，旧追问不再适用
+                  thread: [],
+                  rects: sel.rects,
+                }
+              : a,
+          )
+        }
+        return [
+          ...prev,
+          {
+            id: newPdfAnnotationId(),
+            pageNum: sel.pageNum,
+            kind: 'understand',
+            text: sel.text,
+            note: body,
+            thread: [],
+            rects: sel.rects,
+            createdAt: Date.now(),
+          },
+        ]
+      })
+      return body
+    },
+    [name, setAnnotations],
+  )
 
   const saveSelectionNote = useCallback(
     (sel: PdfSelection, body: string) => {
       if (!body) return
       setAnnotations((prev) => {
-        const rest = prev.filter(
-          (a) => !(a.kind === 'note' && a.pageNum === sel.pageNum && a.text === sel.text),
-        )
+        const existing = prev.find((a) => a.kind === 'note' && samePdfRange(a, sel))
+        if (existing) {
+          return prev.map((a) =>
+            a.id === existing.id ? { ...a, text: sel.text, note: body, rects: sel.rects } : a,
+          )
+        }
         return [
-          ...rest,
+          ...prev,
           {
             id: newPdfAnnotationId(),
             pageNum: sel.pageNum,
@@ -385,7 +417,7 @@ export const PdfDocView = memo(function PdfDocView({
   const toggleSelectionMark = useCallback(
     (sel: PdfSelection) => {
       const existing = annotations.find(
-        (a) => a.kind === 'mark' && a.pageNum === sel.pageNum && a.text === sel.text,
+        (a) => a.kind === 'mark' && samePdfRange(a, sel),
       )
       // 未绑定节点：标记没有地方存。先问「是否为当前文件创建节点」，取消就不写
       if (!fileNodeId) {
@@ -469,23 +501,12 @@ export const PdfDocView = memo(function PdfDocView({
 
   const editing = editingId ? annotations.find((a) => a.id === editingId) : null
 
-  const askSelection = useCallback(
-    (sel: PdfSelection, question: string) => {
-      if (!onAsk) {
-        onToast?.(t('当前页面还不能提问'))
-        return
-      }
-      onAsk({ question, text: sel.text, pageNum: sel.pageNum, path, title: name })
-    },
-    [onAsk, onToast, path, name],
-  )
-
   const marksFor = useCallback(
     (pageNum: number) => annotations.filter((a) => a.pageNum === pageNum),
     [annotations],
   )
   const selectionMarked = !!selection && annotations.some(
-    (a) => a.kind === 'mark' && a.pageNum === selection.pageNum && a.text === selection.text,
+    (a) => a.kind === 'mark' && samePdfRange(a, selection),
   )
   useEffect(() => {
     // OCR 接入状态随「设置 → 模型 → 能力接入」变化：订阅 AI 设置（能力的落点在 ai 片）
@@ -874,7 +895,6 @@ export const PdfDocView = memo(function PdfDocView({
         onClose={() => setSelectionOpen(false)}
         onUnderstand={understandSelection}
         onSaveNote={saveSelectionNote}
-        onAsk={askSelection}
         onToggleMark={toggleSelectionMark}
       />
 
@@ -941,6 +961,8 @@ export const PdfDocView = memo(function PdfDocView({
           {Math.round(zoom * 100)}%
         </div>
       )}
+
+      {understandLayer}
     </div>
   )
 })

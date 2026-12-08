@@ -1,7 +1,7 @@
 /**
- * 这个文件负责什么：「了解」那种就地释义（generateShortAnnotation）——
- * 名词/短术语用一两句话说清，段落/长摘录放宽到一段完整解释；
- * 一次没有工具、没法自己取画像的请求，所以画像只能由调用方递进来。
+ * 这个文件负责什么：
+ * 1. 旧的「了解」一次性释义（generateShortAnnotation，保留兼容；新路径见 ai/understand.ts）；
+ * 2. PDF 框选解释（explainImageRegion）——名词/短术语用一两句话说清，段落/长摘录放宽到一段完整解释。
  */
 import { AiRequestError, chatCompleteWith } from '../../ai/client'
 import { imagePart } from '../../ai/content'

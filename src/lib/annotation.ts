@@ -23,7 +23,15 @@
  * - annotation/popup.ts      浮层（了解 / 笔记）的内容、定位与显隐，以及正文根上的事件接线
  */
 
-export { applyAnnotation, canAnnotate, occurrenceAt, selectionTerm, unwrapAnnotation } from './annotation/dom'
+export {
+  applyAnnotation,
+  canAnnotate,
+  occurrenceAt,
+  selectionTerm,
+  unwrapAnnotation,
+  annotationTargetsAtRange,
+  type AnnotSpanTarget,
+} from './annotation/dom'
 export { endAnnotationPreview, previewAnnotationStyle, syncAnnotations } from './annotation/patch'
 export { hydrateAnnotations, setAnnotationActions, showAnnotationPopup, hideAnnotationPopup } from './annotation/popup'
 export type { AnnotationActions } from './annotation/popup'

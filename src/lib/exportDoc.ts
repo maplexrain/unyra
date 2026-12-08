@@ -250,7 +250,7 @@ export async function exportBody(input: BodyInput): Promise<ExportBody> {
   await highlightCodeIn(root)
 
   /* ① 注解：与预览同一套（见 lib/annotation），只是导出件里没有浮层，内容改挂在 title 上 */
-  for (const a of input.annotations ?? []) applyAnnotation(root, a)
+  for (const a of input.annotations ?? []) applyAnnotation(root, a, input.source)
   for (const el of Array.from(root.querySelectorAll<HTMLElement>('.moji-anno'))) {
     const body = el.dataset.anno
     if (body) el.title = body
@@ -258,6 +258,8 @@ export async function exportBody(input: BodyInput): Promise<ExportBody> {
     delete el.dataset.anno
     delete el.dataset.annoTerm
     delete el.dataset.annoKind
+    delete el.dataset.annoId
+    delete el.dataset.annoOccurrence
   }
 
   /* ② 函数图像：把预览里画好的那张贴回同一个位置 */

@@ -11,6 +11,7 @@ import { docCardHeight } from '../canvasMetrics'
 import { bodyExcerpt } from '../canvasText'
 import { normalizeTint } from '../../tint'
 import { isRecord, list, text } from './shared'
+import { sanitizeFollowUpThread } from '../../../../shared/understandFollowUp'
 
 const STATUSES = ['learning', 'mastered'] as const
 
@@ -44,12 +45,20 @@ function toData(raw: unknown, prev: DocData | null): DocData {
   const src = isRecord(raw) ? raw : {}
   const annotations: DocAnnotation[] = list<DocAnnotation>(src.annotations ?? prev?.annotations ?? [])
     .filter((a) => a && typeof a.term === 'string' && typeof a.body === 'string')
-    .map((a) => ({
-      term: a.term,
-      body: a.body,
-      ...(typeof a.occurrence === 'number' ? { occurrence: a.occurrence } : {}),
-      ...(typeof a.kind === 'string' && a.kind ? { kind: a.kind } : {}),
-    }))
+    .map((a) => {
+      const thread = sanitizeFollowUpThread(a.thread)
+      return {
+        ...(typeof a.id === 'string' && a.id ? { id: a.id } : {}),
+        term: a.term,
+        body: a.body,
+        ...(typeof a.occurrence === 'number' ? { occurrence: a.occurrence } : {}),
+        ...(a.anchor ? { anchor: a.anchor } : {}),
+        ...(typeof a.kind === 'string' && a.kind ? { kind: a.kind } : {}),
+        ...(a.style ? { style: a.style } : {}),
+        ...(typeof a.createdAt === 'number' ? { createdAt: a.createdAt } : {}),
+        ...(thread ? { thread } : {}),
+      }
+    })
   const status = STATUSES.includes(text(src.status) as (typeof STATUSES)[number])
     ? (text(src.status) as DocData['status'])
     : (prev?.status ?? 'learning')

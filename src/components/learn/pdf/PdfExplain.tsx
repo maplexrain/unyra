@@ -8,7 +8,6 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import {
   Check,
   Loader2,
-  MessageCircleQuestion,
   Pencil,
   RotateCcw,
   ScanText,
@@ -16,6 +15,12 @@ import {
 } from 'lucide-react'
 import { explainImageRegion } from '../../../learn/ai/annotation'
 import { t } from '../../../i18n'
+import { ANNOT_TIP, ANNOT_TIP_CLASS, annotTipWidth } from '../../../../shared/annotationTipDefs'
+import {
+  FOLLOW_UP_COUNT_TEXT,
+  FOLLOW_UP_DOTS,
+  FOLLOW_UP_PATH,
+} from '../../../../shared/understandFollowUp'
 
 interface PdfSelectionRect {
   left: number
@@ -48,6 +53,8 @@ interface HoverState {
   y: number
   kind: 'note' | 'understand'
   annotationId?: string
+  /** 这条「了解」已经有多少条追问（tip 上备注用） */
+  followUps?: number
   /** 标记在屏幕上的实测矩形：tip 挂在它正上方，不再跟鼠标走 */
   anchor?: ScreenBox
 }
@@ -68,14 +75,14 @@ const MAX_CROP_EDGE = 1400
 
 export function usePdfExplain({
   scrollRef,
-  onAsk,
   onEditAnnotation,
+  onFollowUp,
 }: {
   scrollRef: React.RefObject<HTMLDivElement | null>
-  /** 顶栏「询问」：有选中的文字时向导师提问，没有就由宿主提示先选一段 */
-  onAsk?: () => void
   /** hover tip 里的「修改」：与左侧注解统计同一条开框路径 */
   onEditAnnotation?: (id: string) => void
+  /** 「了解」tip 里的追问：id 是这条 PDF 注解，anchor 是按钮位置 */
+  onFollowUp?: (id: string, term: string, anchor: { x: number; y: number }) => void
 }) {
   const [mode, setMode] = useState<'idle' | 'select' | 'confirm'>('idle')
   const [selection, setSelection] = useState<Selection | null>(null)
@@ -116,19 +123,20 @@ export function usePdfExplain({
     const vw = window.innerWidth
     const vh = window.innerHeight
     const cx = anchor.left + anchor.width / 2
-    const left = Math.max(8, Math.min(cx - w / 2, vw - w - 8))
-    let top = anchor.top - h - 8
-    const side: 'top' | 'bottom' = top < 8 ? 'bottom' : 'top'
-    if (side === 'bottom') top = Math.min(anchor.top + anchor.height + 8, vh - h - 8)
-    top = Math.max(8, top)
+    const m = ANNOT_TIP
+    const left = Math.max(m.viewportMargin, Math.min(cx - w / 2, vw - w - m.viewportMargin))
+    let top = anchor.top - h - m.gap
+    const side: 'top' | 'bottom' = top < m.viewportMargin ? 'bottom' : 'top'
+    if (side === 'bottom') top = Math.min(anchor.top + anchor.height + m.gap, vh - h - m.viewportMargin)
+    top = Math.max(m.viewportMargin, top)
     el.style.left = `${left}px`
     el.style.top = `${top}px`
     el.style.visibility = 'visible'
     const arrow = arrowRef.current
     if (arrow) {
-      arrow.style.left = `${Math.max(14, Math.min(cx - left, w - 14))}px`
-      arrow.style.bottom = side === 'top' ? '-5px' : 'auto'
-      arrow.style.top = side === 'bottom' ? '-5px' : 'auto'
+      arrow.style.left = `${Math.max(m.arrowMinInset, Math.min(cx - left, w - m.arrowMinInset))}px`
+      arrow.style.bottom = side === 'top' ? `-${m.arrowInset}px` : 'auto'
+      arrow.style.top = side === 'bottom' ? `-${m.arrowInset}px` : 'auto'
       arrow.style.transform = `translateX(-50%) rotate(${side === 'top' ? 225 : 45}deg)`
     }
   }, [hover])
@@ -322,15 +330,6 @@ export function usePdfExplain({
         <ScanText size={13} />
         <span>{t('了解')}</span>
       </button>
-      <button
-        type="button"
-        onClick={onAsk}
-        title={t('就 PDF 中选中的文字向 AI 提问')}
-        className="flex h-7 items-center gap-1 rounded-none px-2 text-[11.5px] text-ink-soft transition hover:bg-card/70 hover:text-ink"
-      >
-        <MessageCircleQuestion size={13} />
-        <span>{t('询问')}</span>
-      </button>
     </div>
   )
 
@@ -398,47 +397,104 @@ export function usePdfExplain({
           data-kind={hover.kind}
           onMouseEnter={cancelHoverClear}
           onMouseLeave={clearHoverSoon}
-          className={`annot-hover-tip fixed z-[70] ${
-            hover.annotationId && onEditAnnotation ? 'pointer-events-auto' : 'pointer-events-none'
-          }`}
+          className={[
+            ANNOT_TIP_CLASS.root,
+            // 笔记走「宽 340 + 内边距 0 + 正文区滚动」那一套；箭头要露出气泡外，再取消 overflow 裁剪
+            hover.kind === 'note' ? ANNOT_TIP_CLASS.interactive : '',
+            // 「了解」带追问按钮时也要能停留 / 点击，箭头同样要露出来
+            hover.kind === 'note' || (hover.kind === 'understand' && hover.annotationId && onFollowUp)
+              ? 'moji-anno-pop-tip'
+              : '',
+            // 没有可点的按钮时不接指针，别挡住下面的正文
+            hover.kind === 'note' && !(hover.annotationId && onEditAnnotation)
+              ? 'moji-anno-pop-passive'
+              : '',
+          ]
+            .filter(Boolean)
+            .join(' ')}
           style={
             hover.anchor
               ? {
                   left: 0,
                   top: 0,
+                  // PDF 页里的浮层层级比正文高，但比弹窗低（弹窗见 PdfDocView 的 z-80+）
+                  zIndex: 70,
                   visibility: 'hidden',
-                  maxWidth: `min(${hover.kind === 'note' ? 340 : 300}px, calc(100vw - 24px))`,
+                  maxWidth: `min(${annotTipWidth(hover.kind)}px, calc(100vw - 24px))`,
                 }
               : hoverStyle(hover)
           }
         >
           {hover.anchor && (
-            <span ref={arrowRef} aria-hidden className="annot-hover-arrow" />
+            <span
+              ref={arrowRef}
+              aria-hidden
+              className={`${ANNOT_TIP_CLASS.arrow} ${ANNOT_TIP_CLASS.arrowInline}`}
+            />
           )}
-          {hover.kind === 'note' ? (
-            <div className="annot-hover-body">
-              {hover.text}
-              {hover.annotationId && onEditAnnotation && (
-                <span className="ml-1.5 inline-flex align-[-4px]">
+          <div className={ANNOT_TIP_CLASS.body}>
+            {hover.kind === 'note' ? (
+              <>
+                {hover.text}
+                {hover.annotationId && onEditAnnotation && (
+                  <span className="ml-1.5 inline-flex align-[-4px]">
+                    <button
+                      type="button"
+                      title={t('修改注解')}
+                      aria-label={t('修改注解')}
+                      onClick={() => {
+                        const id = hover.annotationId
+                        setHover(null)
+                        if (id) onEditAnnotation(id)
+                      }}
+                      className="flex h-[19px] w-[19px] items-center justify-center rounded-[4px] text-ink-faint transition hover:bg-seal/10 hover:text-seal-deep"
+                    >
+                      <Pencil size={13} />
+                    </button>
+                  </span>
+                )}
+              </>
+            ) : (
+              <>
+                {hover.text}
+                {/* 追问入口：与文档侧同一枚 SVG、同一个「N 条追问」口径 */}
+                {hover.annotationId && onFollowUp && (
                   <button
                     type="button"
-                    title={t('修改注解')}
-                    aria-label={t('修改注解')}
-                    onClick={() => {
+                    title={t('追问')}
+                    aria-label={
+                      hover.followUps
+                        ? `${t('追问')}，${t(FOLLOW_UP_COUNT_TEXT, hover.followUps)}`
+                        : t('追问')
+                    }
+                    onClick={(e) => {
                       const id = hover.annotationId
+                      const term = hover.text
+                      const r = e.currentTarget.getBoundingClientRect()
                       setHover(null)
-                      if (id) onEditAnnotation(id)
+                      if (id) onFollowUp(id, term, { x: r.left, y: r.bottom })
                     }}
-                    className="flex h-[19px] w-[19px] items-center justify-center rounded-[4px] text-ink-faint transition hover:bg-seal/10 hover:text-seal-deep"
+                    className="moji-anno-followup"
                   >
-                    <Pencil size={13} />
+                    <svg
+                      viewBox="0 0 18 18"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.15"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d={FOLLOW_UP_PATH} />
+                      {FOLLOW_UP_DOTS.map(([cx, cy]) => (
+                        <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r=".95" fill="currentColor" stroke="none" />
+                      ))}
+                    </svg>
+                    {!!hover.followUps && <span>{t(FOLLOW_UP_COUNT_TEXT, hover.followUps)}</span>}
                   </button>
-                </span>
-              )}
-            </div>
-          ) : (
-            hover.text
-          )}
+                )}
+              </>
+            )}
+          </div>
         </div>
       )}
     </>
@@ -457,13 +513,14 @@ export function usePdfExplain({
       kind: 'note' | 'understand' = 'understand',
       annotationId?: string,
       anchor?: ScreenBox,
+      followUps = 0,
     ) => {
       if (!text) {
         clearHoverSoon()
         return
       }
       cancelHoverClear()
-      setHover({ text, x, y, kind, annotationId, anchor })
+      setHover({ text, x, y, kind, annotationId, anchor, followUps })
     },
     [cancelHoverClear, clearHoverSoon],
   )
@@ -478,5 +535,5 @@ export function usePdfExplain({
 
 /** 兜底：没有标记矩形时（旧调用方）才贴鼠标右下；宽度交给 CSS 随内容走 */
 function hoverStyle(h: HoverState): React.CSSProperties {
-  return { left: h.x + 14, top: h.y + 16 }
+  return { left: h.x + 14, top: h.y + 16, zIndex: 70 }
 }

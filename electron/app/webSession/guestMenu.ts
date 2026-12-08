@@ -49,7 +49,6 @@ const ACTIONS = new Set<string>([
   'selection:mark',
   'selection:note',
   'selection:learn',
-  'selection:ask',
   'makeNode',
 ])
 
@@ -59,7 +58,6 @@ function labels(): GuestMenuLabels {
     mark: t('标记'),
     note: t('注解'),
     learn: t('了解'),
-    ask: t('询问'),
     fastSelection: t('极速翻译（免费公用）'),
     aiSelection: t('AI 深度翻译'),
     copy: t('复制'),
@@ -105,7 +103,7 @@ export function injectSelectionWatcher(contents: WebContents): void {
   void contents
     .executeJavaScript(
       buildSelectionWatcherScript(
-        { understand: l.learn, note: l.note, ask: l.ask, mark: l.mark },
+        { understand: l.learn, note: l.note, mark: l.mark },
         { dark: currentThemeIsDark(), extra: pluginSelectionItems },
       ),
       true,
@@ -138,7 +136,7 @@ function translate(contents: WebContents, ctx: GuestMenuContext, mode: 'selectio
 }
 
 /**
- * 划词菜单的五项 → 页内标注动作。它们**不走右键菜单**（没有 contexts 现场），
+ * 划词菜单的三项 → 页内标注动作。它们**不走右键菜单**（没有 contexts 现场），
  * 所以单独一条路：动作名仍走白名单，选区从页面缓存的 `window.__unyraPickSel` 读回来，
  * 并且只认 5 秒内的那一发（过期就丢）——页面自己伪造也只能伪造刚刚那一下。
  */
@@ -146,7 +144,6 @@ const SELECTION_ACTIONS: Record<string, WebAnnotAction> = {
   'selection:mark': 'mark',
   'selection:note': 'note',
   'selection:learn': 'understand',
-  'selection:ask': 'ask',
 }
 
 function pickSelection(sender: WebContents, action: string): void {
@@ -160,7 +157,7 @@ function pickSelection(sender: WebContents, action: string): void {
       if (!sel || typeof sel.text !== 'string') return
       // 一发一用：读走就清掉，同一次选区不能被重复触发
       void sender.executeJavaScript('window.__unyraPickSel = null', true).catch(() => {})
-      // 插件项的动作名（plugin:<uuid>:<id>）原样带回去；内置四项换成标注动作
+      // 插件项的动作名（plugin:<uuid>:<id>）原样带回去；内置三项换成标注动作
       const resolved = SELECTION_ACTIONS[action] ?? action
       mainWindow()?.webContents.send('web:selection', {
         wcId: sender.id,

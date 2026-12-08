@@ -65,6 +65,9 @@ describe('注解统计：工具栏按钮 + 悬停 tip', () => {
     const host = render(createElement(AnnotRail, { annotations: ANNOTS, onLocate: () => {}, onEdit: () => {}, onDelete: () => {} }))
     const rail = host.firstElementChild as HTMLElement
     expect(rail.style.width).toBe('40px')
+    // 工具栏必须占住自己的一列，不能 absolute 浮在网页正文上
+    expect(rail.className).toContain('shrink-0')
+    expect(rail.className).not.toContain('absolute')
     expect(ANNOT_RAIL_W).toBe(40)
     const btn = rail.querySelector('button') as HTMLButtonElement
     expect(btn.title.startsWith('注解统计')).toBe(true)

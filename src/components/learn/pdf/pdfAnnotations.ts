@@ -7,11 +7,41 @@
  * - 还没绑定节点：先按文件路径暂存在 localStorage，等用户确认建节点时整体迁到
  *   节点上（`annotationsFromNode` / `annotationsToNode` 负责两种形状互转）。
  */
-import type { Annotation, AnnotationRect } from '../../../learn/types'
+import type { Annotation, AnnotationAnchor, AnnotationRect, AnnotationTurn } from '../../../learn/types'
+import { sanitizeFollowUpThread } from '../../../../shared/understandFollowUp'
 
 export type PdfMarkRect = AnnotationRect
 
 export type PdfAnnotationKind = 'understand' | 'note' | 'mark'
+
+/** 两个矩形在页面内的相交面积 / 较小矩形面积；50% 以上视为「压在同一处」 */
+function rectOverlap(a: PdfMarkRect, b: PdfMarkRect): number {
+  const left = Math.max(a.left, b.left)
+  const top = Math.max(a.top, b.top)
+  const right = Math.min(a.left + a.width, b.left + b.width)
+  const bottom = Math.min(a.top + a.height, b.top + b.height)
+  if (right <= left || bottom <= top) return 0
+  const inter = (right - left) * (bottom - top)
+  const minArea = Math.min(a.width * a.height, b.width * b.height)
+  return minArea > 0 ? inter / minArea : 0
+}
+
+/**
+ * 两段 PDF 选区是否落在同一处：按页内矩形相交判断，绝不再拿 text 判等。
+ * 同一页里出现两次相同文字时，两个位置没有矩形交集，天然是两条不同标注。
+ */
+export function samePdfRange(
+  a: { pageNum: number; rects: PdfMarkRect[] },
+  b: { pageNum: number; rects: PdfMarkRect[] },
+): boolean {
+  if (a.pageNum !== b.pageNum) return false
+  return a.rects.some((ra) => b.rects.some((rb) => rectOverlap(ra, rb) >= 0.5))
+}
+
+/** PDF 的持久锚点：页码 + 页内百分比矩形，与文字内容无关 */
+export function pdfAnchorOf(pageNum: number, rects: PdfMarkRect[]): AnnotationAnchor {
+  return { type: 'pdf', pageNum, rects: rects.map((r) => ({ ...r })) }
+}
 
 export interface PdfAnnotation {
   id: string
@@ -21,6 +51,8 @@ export interface PdfAnnotation {
   text: string
   /** 了解得到的释义、用户写的注解；标记为空串 */
   note: string
+  /** 「了解」的追问往返（首次释义仍是 note，这里只存后续问答） */
+  thread?: AnnotationTurn[]
   rects: PdfMarkRect[]
   createdAt: number
 }
@@ -38,7 +70,13 @@ export function loadPdfAnnotations(path: string): PdfAnnotation[] {
     if (!raw) return []
     const parsed: unknown = JSON.parse(raw)
     if (!Array.isArray(parsed)) return []
-    return parsed.filter(isAnnotation).slice(-MAX_ITEMS)
+    return parsed
+      .filter(isAnnotation)
+      .slice(-MAX_ITEMS)
+      .map(({ thread: rawThread, ...a }) => {
+        const thread = sanitizeFollowUpThread(rawThread)
+        return { ...a, ...(thread ? { thread } : {}) }
+      })
   } catch {
     return []
   }
@@ -80,10 +118,13 @@ export function annotationsFromNode(items: Annotation[] | undefined): PdfAnnotat
   if (!items?.length) return []
   const out: PdfAnnotation[] = []
   for (const [idx, a] of items.entries()) {
-    if (!a || typeof a.term !== 'string' || !Array.isArray(a.rects) || !a.rects.length) continue
-    const pageNum = a.pageNum
+    if (!a || typeof a.term !== 'string') continue
+    const pdfAnchor = a.anchor?.type === 'pdf' ? a.anchor : undefined
+    const pageNum = pdfAnchor?.pageNum ?? a.pageNum
+    const sourceRects = pdfAnchor?.rects ?? a.rects
     if (typeof pageNum !== 'number' || !Number.isFinite(pageNum) || pageNum < 1) continue
-    const rects = a.rects.filter(
+    if (!Array.isArray(sourceRects) || !sourceRects.length) continue
+    const rects = sourceRects.filter(
       (r) =>
         typeof r?.left === 'number' &&
         typeof r?.top === 'number' &&
@@ -94,6 +135,7 @@ export function annotationsFromNode(items: Annotation[] | undefined): PdfAnnotat
     // 标记与「有正文的注解」在节点上是同一种形状：kind:'note' + 空 body = 标记
     const kind: PdfAnnotationKind =
       a.kind === 'understand' ? 'understand' : (a.body ?? '').trim() ? 'note' : 'mark'
+    const thread = sanitizeFollowUpThread(a.thread)
     out.push({
       // 没 id 的旧数据用「页码 + 位置」生成确定 id：每次读节点都得到同一份，
       // 否则打开文件节点就会被当成「标注变了」而立刻回写一次 store。
@@ -102,6 +144,7 @@ export function annotationsFromNode(items: Annotation[] | undefined): PdfAnnotat
       kind,
       text: a.term,
       note: a.body ?? '',
+      ...(thread ? { thread } : {}),
       rects,
       createdAt: a.createdAt ?? 1,
     })
@@ -116,8 +159,10 @@ export function annotationsToNode(items: PdfAnnotation[]): Annotation[] {
     term: a.text,
     body: a.note,
     kind: a.kind === 'understand' ? 'understand' : 'note',
+    ...(a.thread?.length ? { thread: a.thread } : {}),
     pageNum: a.pageNum,
     rects: a.rects,
+    anchor: pdfAnchorOf(a.pageNum, a.rects),
     createdAt: a.createdAt,
   }))
 }

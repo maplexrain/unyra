@@ -1,18 +1,20 @@
 /**
- * 这个文件负责什么：划词之后弹出来的那一条菜单——它有哪几项、数字键怎么标、注解/询问态的输入框
+ * 这个文件负责什么：划词之后弹出来的那一条菜单——它有哪几项、数字键怎么标、注解输入框
  * 长什么样，以及它在视口里怎么摆（位置由 note/useSelectionMenu 量好后写进 style）。
  *
  * 视觉口径与 PDF 页签的划词菜单一致：顶部一行选中文字预览 + 关闭，下面横排图标动作；
- * 「注解」「询问」就在这张卡里就地展开，不再另开底部大弹窗。
+ * 「注解」就在这张卡里就地展开，不再另开底部大弹窗。
  *
  * 动作本身**不在这里**：菜单只报「点了哪一项」（runAction），真正做什么收在上层那一个
  * switch 里——它们要读 ref、要改状态，散在数组里既不好读，也会让「渲染」与「做事」
  * 两份东西各走各的。
  */
-import { Fragment, type ReactNode, type RefObject } from 'react'
-import { Highlighter, Send, StickyNote, TextSearch, X } from 'lucide-react'
+import { type ReactNode, type RefObject } from 'react'
+import type { AnnotationAnchor } from '../../../learn/types'
 import { NO_AUTOFILL } from '../../../lib/autofill'
 import { t } from '../../../i18n'
+import { builtinSelectionItems } from '../../../../shared/selectionMenuDefs'
+import { SelectionIcon, SelectionMenuCard, type SelectionMenuItem } from '../selection/SelectionMenuCard'
 
 export interface SelectionMenu {
   /** 选区上下边界（视口坐标），用于把菜单贴在选区下沿 / 上沿 */
@@ -33,20 +35,24 @@ export interface SelectionMenu {
   term: string
   /**
    * 这次选中的是词条在正文里的第几次出现（从 0 起）。
-   * 同一个词一段话里出现好几回时，只有记下这个序号，注解才会标在用户划的那一处。
+   * 新数据用 anchor 精确定位，occurrence 只做旧数据兜底。
    */
   occurrence: number
   /** 是否可给「了解」：非空且不超过 1000 字（句读不再挡住整段解释） */
   concept: boolean
   /** 选区映射回 Markdown 源文的字符区间；映射失败为 null */
   loc: { start: number; end: number } | null
+  /** 这次选区对应的精确锚点（源文区间或 term 兜底） */
+  anchor?: AnnotationAnchor
+  /** 当前选区真正碰到的既有标注（按 id）；不再按 term 猜 */
+  targets?: Array<{ id: string; term: string; occurrence: number; mark: boolean; hasBody: boolean }>
   /** 选区是否包含或相交了既有标记 */
   hasMark?: boolean
 }
 
 /** 选中文字菜单的一项。数组顺序 = 显示顺序 = 数字键 1..n（见组件里的 actions） */
 export interface MenuAction {
-  key: 'understand' | 'note' | 'ask' | 'mark'
+  key: 'understand' | 'note' | 'mark'
   hotkey?: number
   label: string
   icon: ReactNode
@@ -62,14 +68,8 @@ interface Props {
   pending: boolean
   /** 菜单容器：定位要量它的尺寸，数字键要按 [data-hotkey] 找按钮 */
   menuRef: RefObject<HTMLDivElement | null>
-  /** 询问态的输入框（聚焦时要 preventScroll，见 note/useSelectionMenu） */
-  inputRef: RefObject<HTMLTextAreaElement | null>
   /** 注解态的输入框 */
   noteRef: RefObject<HTMLTextAreaElement | null>
-  asking: boolean
-  question: string
-  setQuestion: (value: string) => void
-  setAsking: (asking: boolean) => void
   /** 注解态：与 PDF 一样在这张卡里就地展开 */
   noting: boolean
   note: string
@@ -83,8 +83,6 @@ interface Props {
   menuClosing: boolean
   /** 点某一项：动作表收在上层（见文件头） */
   runAction: (key: MenuAction['key']) => void
-  /** 询问态里回车/点发送 */
-  submitAsk: () => void
   /** 关闭菜单（与 PDF 菜单右上角的 × 同一动作） */
   onClose: () => void
 }
@@ -95,21 +93,12 @@ function titlePreview(text: string): string {
   return flat.length > 40 ? `${flat.slice(0, 40)}…` : flat
 }
 
-/** 与 PDF 划词菜单同一个按钮口径：横排图标 + 文字，高 32，直角小圆角 */
-const ITEM =
-  'flex h-8 items-center gap-1.5 px-2 text-[11.5px] text-ink-soft transition hover:bg-seal/[0.07] hover:text-ink disabled:opacity-40'
-
 /** 划词菜单本体：fixed 定位的一条浮层，位置由上层量好写进 style */
 export function SelectionMenuPopup({
   menu,
   pending,
   menuRef,
-  inputRef,
   noteRef,
-  asking,
-  question,
-  setQuestion,
-  setAsking,
   noting,
   note,
   setNote,
@@ -118,59 +107,17 @@ export function SelectionMenuPopup({
   onSaveNote,
   menuClosing,
   runAction,
-  submitAsk,
   onClose,
 }: Props) {
   /* ---------- 菜单项：渲染与数字键共用这一份 ---------- */
 
-  /**
-   * 菜单项。**一份数据两处用**：JSX 按它渲染，数字键按它触发（见上层监听）——
-   * 分成两处写的话，加一项就会漏一处：要么屏幕上多一行按不动，要么按了数字没反应。
-   * 数组顺序就是显示顺序，也就是 1..n。
-   */
-  const actions: MenuAction[] = menu
-    ? [
-        ...(menu.concept
-          ? ([
-              {
-                key: 'understand',
-                label: t('了解'),
-                icon: <TextSearch size={13} />,
-                title: t('了解「{0}」：用轻量模型就地解释，不启动 agent', titlePreview(menu.text)),
-                // 这份文档还在等导师写：此刻让它解释一个词，读到的是半篇
-                disabled: pending,
-              },
-            ] satisfies MenuAction[])
-          : []),
-        {
-          key: 'note',
-          label: t('注解'),
-          icon: <StickyNote size={13} />,
-          title: t('为选中的这段文字写一条自己的注解（支持 Markdown，可修改/删除）'),
-        },
-        {
-          key: 'ask',
-          label: t('询问'),
-          icon: <Send size={13} />,
-          title: t('就选中的这段内容向 AI 提问'),
-        },
-        {
-          key: 'mark',
-          label: menu.hasMark ? t('取消标记') : t('标记'),
-          icon: <Highlighter size={13} />,
-          title: menu.hasMark
-            ? t('取消选区内已有的标记（快捷键 4）')
-            : t('标记选中文本（高亮马克笔标记，无需输入文字，快捷键 4）'),
-          hotkey: 4,
-        },
-      ]
-    : []
-
   // 没有选区就没有这条菜单（退场动画那一帧 menu 还在，所以它照常渲染）
   if (!menu) return null
 
+  // 收窄落进常量：菜单项要在 onClick 闭包里读它，而参数绑定在闭包里不保留收窄
+  const m = menu
+
   const openNote = () => {
-    setAsking(false)
     setNoting(true)
     setNote(existingNote ?? '')
   }
@@ -179,6 +126,37 @@ export function SelectionMenuPopup({
     if (!note.trim()) return
     onSaveNote(note.trim())
   }
+
+  /**
+   * 菜单项按共享定义生成（shared/selectionMenuDefs）：顺序、热键、图标形状只在那里写一次，
+   * 文档页 / PDF 页 / 浏览器页三处渲染器都从同一份取，这里只补「文案」与「点了做什么」。
+   * **一份数据两处用**：JSX 按它渲染，数字键按 data-hotkey 触发（见上层 useSelectionMenu）。
+   */
+  const items: SelectionMenuItem[] = builtinSelectionItems({ understand: m.concept }).map((def) => ({
+    key: def.key,
+    label: def.key === 'mark' && m.hasMark ? t(def.labelMarked ?? def.label) : t(def.label),
+    title:
+      def.key === 'understand'
+        ? t('了解「{0}」：用轻量模型就地解释，不启动 agent', titlePreview(m.text))
+        : def.key === 'note'
+          ? t('为选中的这段文字写一条自己的注解（支持 Markdown，可修改/删除）')
+          : m.hasMark
+            ? t('取消选区内已有的标记')
+            : t('标记选中文本（高亮马克笔标记，无需输入文字）'),
+    icon: <SelectionIcon paths={def.paths} />,
+    // 这份文档还在等导师写：此刻让它解释一个词，读到的是半篇
+    disabled: def.key === 'understand' ? pending : false,
+    // 了解不在屏幕上时，标记借用 2 号键（与 useSelectionMenu 的 alt 口径一致）
+    hotkey: def.key === 'mark' ? def.hotkey : undefined,
+    hotkeyAlt: def.key === 'mark' && !m.concept ? def.hotkey - 1 : undefined,
+    onClick: () => {
+      if (def.key === 'note') {
+        openNote()
+        return
+      }
+      runAction(def.key)
+    },
+  }))
 
   return (
     <div
@@ -192,149 +170,36 @@ export function SelectionMenuPopup({
         动画放在内层：外层用内联 left / top 定位，动画的 fill-mode
         会把 transform 定格成 none，套在外层会吃掉进场位移。
       */}
-      <div
-        className={`w-[292px] max-w-[calc(100vw-24px)] rounded-lg border border-line-strong bg-card p-1 shadow-[0_12px_36px_rgba(31,27,23,0.24)] ${
-          menuClosing ? 'moji-out' : 'moji-in-soft'
-        }`}
-      >
-        {/* 顶部：选中文字预览 + 关闭。与 PDF 划词菜单同一条头行。 */}
-        <div className="flex items-start gap-1 px-1.5 pb-1 pt-1">
-          <p className="min-w-0 flex-1 line-clamp-2 text-[10.5px] leading-relaxed text-ink-faint">
-            {menu.text}
-          </p>
-          <button
-            type="button"
-            onClick={onClose}
-            className="-mr-0.5 -mt-0.5 shrink-0 p-0.5 text-ink-faint transition hover:text-ink"
-            title={t('关闭')}
-          >
-            <X size={12} />
-          </button>
-        </div>
-
-        {noting ? (
-          <div className="border-t border-line/60 p-1.5">
-            <textarea
-              ref={noteRef}
-              autoFocus
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                  e.preventDefault()
-                  saveNote()
-                } else if (e.key === 'Escape') {
-                  e.preventDefault()
+      <SelectionMenuCard
+        text={menu.text}
+        onClose={onClose}
+        className={`max-w-[calc(100vw-24px)] ${menuClosing ? 'moji-out' : 'moji-in-soft'}`}
+        // 两种形态互斥：注解输入态与动作行不会同时出现
+        items={noting ? undefined : items}
+        editor={
+          noting
+            ? {
+                value: note,
+                placeholder: t('写一条注解，Enter 保存'),
+                onChange: setNote,
+                onEnter: saveNote,
+                onEscape: () => {
                   setNoting(false)
                   setNote('')
-                }
-              }}
-              rows={3}
-              placeholder={t('写一条注解，Enter 保存')}
-              className="w-full resize-none border border-line bg-paper/60 px-2 py-1.5 text-[12px] leading-relaxed text-ink outline-none focus:border-seal"
-              {...NO_AUTOFILL}
-            />
-            <div className="mt-1.5 flex items-center justify-end gap-1">
-              <button
-                type="button"
-                onClick={() => {
+                },
+                onSubmit: saveNote,
+                onCancel: () => {
                   setNoting(false)
                   setNote('')
-                }}
-                className="h-7 px-2 text-[11.5px] text-ink-faint transition hover:text-ink"
-              >
-                {t('返回')}
-              </button>
-              <button
-                type="button"
-                onClick={saveNote}
-                disabled={!note.trim()}
-                className="h-7 bg-seal px-2.5 text-[11.5px] font-medium text-white transition hover:bg-seal-deep disabled:opacity-40"
-              >
-                {t('保存')}
-              </button>
-            </div>
-          </div>
-        ) : asking ? (
-          <div className="border-t border-line/60 p-1.5">
-            <textarea
-              ref={inputRef}
-              autoFocus
-              value={question}
-              {...NO_AUTOFILL}
-              onChange={(e) => setQuestion(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                  e.preventDefault()
-                  submitAsk()
-                } else if (e.key === 'Escape') {
-                  e.preventDefault()
-                  setAsking(false)
-                  setQuestion('')
-                }
-              }}
-              rows={3}
-              placeholder={t('就这段内容问点什么，Enter 发送')}
-              className="w-full resize-none border border-line bg-paper/60 px-2 py-1.5 text-[12px] leading-relaxed text-ink outline-none focus:border-seal"
-            />
-            <div className="mt-1.5 flex items-center justify-end gap-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setAsking(false)
-                  setQuestion('')
-                }}
-                className="h-7 px-2 text-[11.5px] text-ink-faint transition hover:text-ink"
-              >
-                {t('返回')}
-              </button>
-              <button
-                type="button"
-                onClick={submitAsk}
-                disabled={!question.trim()}
-                className="h-7 bg-seal px-2.5 text-[11.5px] font-medium text-white transition hover:bg-seal-deep disabled:opacity-40"
-              >
-                {t('发送')}
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="flex items-center border-t border-line/60 pt-1">
-            {actions.map((it, i) => {
-              const hk = it.hotkey ?? (i + 1)
-              return (
-                <Fragment key={it.key}>
-                  <button
-                    type="button"
-                    // data-hotkey：数字键按它找按钮（见 note/useSelectionMenu），屏幕上第几项就是几
-                    data-hotkey={hk}
-                    {...(!menu.concept && it.key === 'mark' ? { 'data-hotkey-alt': 3 } : {})}
-                    title={t('{0}（按 {1}）', it.title, hk)}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => {
-                      if (it.key === 'note') {
-                        openNote()
-                        return
-                      }
-                      if (it.key === 'ask') {
-                        setNoting(false)
-                        setAsking(true)
-                        return
-                      }
-                      runAction(it.key)
-                    }}
-                    disabled={it.disabled}
-                    className={ITEM}
-                  >
-                    {it.icon}
-                    <span>{it.label}</span>
-                  </button>
-                </Fragment>
-              )
-            })}
-          </div>
-        )}
-      </div>
+                },
+                submitLabel: t('保存'),
+                submitDisabled: !note.trim(),
+                textareaRef: noteRef,
+                textareaProps: NO_AUTOFILL,
+              }
+            : undefined
+        }
+      />
     </div>
   )
 }

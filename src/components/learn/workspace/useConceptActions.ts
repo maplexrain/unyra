@@ -2,14 +2,15 @@
  * 这个文件负责：正文选区上的全部动作——
  * 「学习」（选中词条或 moji:learn 链接 → 对齐大纲目标项 → port 延伸建文档 → 导师开讲）、
  * 「了解」（词条旁挂一条 AI 注解）、
- * 自己写注解 / 删注解、「询问」（就选段向导师提问），以及 AI 写的「点击学习」链接的注册。
+ * 自己写注解 / 删注解、Vim `:ask` 的就选段提问，以及 AI 写的「点击学习」链接的注册。
  *
  * 这几件事共用同一条原则：**正文渲染层只报告发生了什么，决定权在这里**——
  * 建不建节点、发哪段上下文、没配 Key 时拦不拦，都是与 Agent、store 打交道的活。
  */
 
 import { useEffect } from 'react'
-import type { AnnotationStyle, DocKind, LearnStore, TabRef } from '../../../learn/types'
+import type { AnnotationAnchor, AnnotationStyle, AnnotationTurn, DocKind, LearnStore, TabRef } from '../../../learn/types'
+import { annotationAnchorKey, annotationAnchorOf, annotationDomKey } from '../../../learn/annotationModel'
 import { docOf } from '../../../learn/types'
 import {
   addAnnotation,
@@ -18,9 +19,10 @@ import {
   normalizeKey,
   removeAnnotation,
   resolveDisplayedConversation,
+  updateAnnotation,
   updateDoc,
 } from '../../../learn/v4/view'
-import { getNodesByGoal, getNoteNodesOfDoc } from '../../../learn/v4/selectors'
+import { getNode, getNodesByGoal, getNoteNodesOfDoc } from '../../../learn/v4/selectors'
 import { claimTab, openGroupedDoc, withOwners } from '../../../learn/groups'
 import { tabKey } from '../../../learn/tabs'
 import { offsetToLineCol } from '../../../learn/text'
@@ -28,7 +30,11 @@ import { replaceTermWithLink, setLearnLinkHandler } from '../../../lib/nodeLink'
 import type { DocSource } from '../NodeNote'
 import type { useAgent } from '../../../learn/useAgent'
 import { alignLearnToOutline } from './learnConceptAlign'
-import { generateShortAnnotation } from '../../../learn/ai'
+import {
+  generateUnderstandExplanation,
+  type UnderstandRequest,
+  type UnderstandTabContext,
+} from '../../../learn/ai/understand'
 import { setWebAnnotProvider } from '../web/webAnnotProvider'
 import { UNDERSTAND_SELECTION_MAX_CHARS } from '../../../../shared/readingLimits'
 import { t } from '../../../i18n'
@@ -51,7 +57,7 @@ export interface ConceptActionsDeps {
   agent: AgentApi
   hasKey: boolean
   providerName: string
-  /** 焦点格那份文档的派生值（询问时的 path / 上下文按它算，见 askAboutSelection） */
+  /** 焦点格那份文档的派生值（Vim `:ask` 的 path / 上下文按它算，见 askAboutSelection） */
   docSource: DocSource | null
   setCreating: (v: boolean) => void
 }
@@ -167,13 +173,20 @@ export function useConceptActions(deps: ConceptActionsDeps) {
   })
 
   /**
-   * 「了解」：不建节点、不跑 agent，一次没有工具的一次性请求把这个词解释清楚。
+   * 「了解」：一个带工具的小 Agent 把这个词解释清楚，并把追问入口挂在释义上。
    *
-   * 从前这里走内置工作流（导师要读目标上下文、自己调 node.get / node.update 写注解），
-   * 为了一个词付一整轮会话的 token。现在只发一段「词 + 选段上下文」，拿回一两句话，
-   * 直接挂成这条文档上的 understand 注解——悬停即可看到，token 消耗与延迟都降一个量级。
+   * 与旧的一次性请求不同，模型会先 read_selection 取选段与页签上下文，再
+   * write_explanation 落一条释义；页签上下文由 NodeNote 在划词处一并送来。
+   * 重新了解同一个词会清空旧追问（thread: []），避免新旧释义混在同一段对话里。
    */
-  const understandConcept = (nodeId: string, term: string, occurrence?: number, snippet?: string) => {
+  const understandConcept = (
+    nodeId: string,
+    term: string,
+    occurrence?: number,
+    snippet?: string,
+    tab?: UnderstandTabContext,
+    anchor?: AnnotationAnchor,
+  ) => {
     const s = getLatest()
     const node = nodeById(s, nodeId)
     if (!node) return
@@ -183,10 +196,47 @@ export function useConceptActions(deps: ConceptActionsDeps) {
       return
     }
     onToast(t('正在了解「{0}」…', termLabel(term)))
-    void generateShortAnnotation({ term, context: snippet ? snippet.slice(0, UNDERSTAND_SELECTION_MAX_CHARS) : '' })
+    const request: UnderstandRequest = {
+      term,
+      tab: tab ?? {
+        kind: 'doc',
+        title: node.title,
+        surroundings: snippet ? snippet.slice(0, UNDERSTAND_SELECTION_MAX_CHARS) : '',
+      },
+    }
+    void generateUnderstandExplanation({
+      request,
+      onWrite: () => {
+        // 生成期间这一条注解还不存在；正文由下面的 addAnnotation 一次写入
+      },
+    })
       .then((body) => {
         if (!nodeById(getLatest(), nodeId)) return
-        set(addAnnotation(getLatest(), nodeId, term, body, 'understand', undefined, occurrence))
+        const anchorOf = anchor ?? { type: 'term' as const, term, occurrence }
+        const latest = nodeById(getLatest(), nodeId)
+        const existing = latest?.annotations.find(
+          (a) =>
+            annotationAnchorKey(annotationAnchorOf(a)) === annotationAnchorKey(anchorOf) &&
+            (a.kind ?? 'understand') === 'understand',
+        )
+        if (existing) {
+          set(
+            updateAnnotation(getLatest(), nodeId, annotationDomKey(existing), {
+              body,
+              thread: [],
+            }),
+          )
+        } else {
+          set(
+            addAnnotation(getLatest(), nodeId, {
+              term,
+              body,
+              kind: 'understand',
+              anchor: anchorOf,
+              thread: [],
+            }),
+          )
+        }
         onToast(t('已了解「{0}」', termLabel(term)))
       })
       .catch((err: unknown) => {
@@ -196,29 +246,118 @@ export function useConceptActions(deps: ConceptActionsDeps) {
 
   /* ---------- 选中文字 → 写自己的注解（支持 Markdown，可改可删） ---------- */
 
-  const saveAnnotation = (nodeId: string, term: string, body: string, style?: AnnotationStyle, occurrence?: number) => {
+  const saveAnnotation = (
+    nodeId: string,
+    term: string,
+    body: string,
+    style?: AnnotationStyle,
+    occurrence?: number,
+    anchor?: AnnotationAnchor,
+    existingId?: string,
+  ) => {
     const node = nodeById(getLatest(), nodeId)
     if (!node) return
-    // 「词条还在不在正文里」由 NodeNote 在渲染结果上判（同 understandConcept 的说明）
-    const existed = node.annotations.some((a) => a.term === term && a.kind === 'note')
-    // occurrence 是用户划词那一处的序号：同一个词出现好几回时要标到同一处
-    set(addAnnotation(getLatest(), nodeId, term, body, 'note', style, occurrence))
-    if (body) {
-      onToast(existed ? t('已更新「{0}」的注解', term) : t('已为「{0}」添加注解', term))
+    const existing = existingId ? node.annotations.find((a) => annotationDomKey(a) === existingId) : undefined
+    if (existing) {
+      set(updateAnnotation(getLatest(), nodeId, annotationDomKey(existing), { body, style: style ?? null }))
     } else {
-      onToast(existed ? t('已更新「{0}」的标记', term) : t('已为「{0}」添加标记', term))
+      set(
+        addAnnotation(getLatest(), nodeId, {
+          term,
+          body,
+          kind: 'note',
+          anchor: anchor ?? { type: 'term', term, occurrence: occurrence ?? 0 },
+          ...(style ? { style } : {}),
+        }),
+      )
+    }
+    if (body) {
+      onToast(existing ? t('已更新「{0}」的注解', term) : t('已为「{0}」添加注解', term))
+    } else {
+      onToast(existing ? t('已更新「{0}」的标记', term) : t('已为「{0}」添加标记', term))
     }
   }
 
-  const deleteAnnotation = (nodeId: string, term: string, silent = false) => {
-    set(removeAnnotation(getLatest(), nodeId, term))
-    if (!silent) onToast(t('已删除「{0}」的注解', term))
+  const deleteAnnotation = (nodeId: string, id: string, silent = false, term = '') => {
+    set(removeAnnotation(getLatest(), nodeId, id))
+    if (!silent) onToast(t('已删除「{0}」的注解', term || t('这一条')))
   }
+
+  /** 追问窗口写回释义 / 追问记录：只动这一条 understand 注解 */
+  const updateUnderstand = (
+    nodeId: string,
+    id: string,
+    patch: { body?: string; thread?: AnnotationTurn[] },
+  ) => {
+    set(updateAnnotation(getLatest(), nodeId, id, patch))
+  }
+
+  /**
+   * 目标知识库词条没有本地注解：追问前先落一份同词条的本地 understand 副本，
+   * thread 才有持久化的落点（目标级知识库本身只读）。
+   */
+  const ensureUnderstand = (
+    nodeId: string,
+    term: string,
+    body: string,
+    occurrence?: number,
+    anchor?: AnnotationAnchor,
+    id?: string,
+  ) => {
+    const node = nodeById(getLatest(), nodeId)
+    if (!node) return
+    const anchorOf = anchor ?? { type: 'term' as const, term, occurrence: occurrence ?? 0 }
+    const existing = id
+      ? node.annotations.find((a) => annotationDomKey(a) === id)
+      : node.annotations.find(
+          (a) =>
+            (a.kind ?? 'understand') === 'understand' &&
+            annotationAnchorKey(annotationAnchorOf(a)) === annotationAnchorKey(anchorOf),
+        )
+    if (existing) {
+      // 旧注解正文可能被清空 / 导入失败：补回一份可用释义，否则追问窗口会没有落点
+      if (!existing.body.trim()) set(updateAnnotation(getLatest(), nodeId, annotationDomKey(existing), { body }))
+      return
+    }
+    set(
+      addAnnotation(getLatest(), nodeId, {
+        term,
+        body,
+        kind: 'understand',
+        anchor: anchorOf,
+        thread: [],
+        ...(id ? { id } : {}),
+      }),
+    )
+  }
+
+  /**
+   * 文档区「了解」相关的三条回调：首次释义、追问写回、目标词条本地落副本。
+   * 打包返回，LearnWorkspace 只摊一行，不再为三个回调各写一条解构。
+   */
+  const understandActions = (nodeId: string) => ({
+    onUnderstand: (
+      term: string,
+      occurrence: number,
+      snippet?: string,
+      tab?: UnderstandTabContext,
+      anchor?: AnnotationAnchor,
+    ) => understandConcept(nodeId, term, occurrence, snippet, tab, anchor),
+    onUpdateAnnotation: (id: string, patch: { body?: string; thread?: AnnotationTurn[] }) =>
+      updateUnderstand(nodeId, id, patch),
+    onSaveUnderstand: (
+      term: string,
+      body: string,
+      occurrence?: number,
+      anchor?: AnnotationAnchor,
+      id?: string,
+    ) => ensureUnderstand(nodeId, term, body, occurrence, anchor, id),
+  })
 
   /* ---------- 选中一段文字 → 就地向 AI 提问 ---------- */
 
   /**
-   * 「询问」：菜单里输入疑问后回车触发。位置由 NodeNote 在渲染 DOM 上
+   * 「询问」：Vim `:ask` 等入口用。位置由 NodeNote 在渲染 DOM 上
    * 映射成源文偏移后一并送来（见 lib/sourceMap），这里只负责组装上下文。
    * 只给位置、不复述选段内容——Agent 用节点对象自取（省 token，且读到的
    * 一定是文档当前的真实内容）。
@@ -282,51 +421,60 @@ export function useConceptActions(deps: ConceptActionsDeps) {
    * body 为空就是标记。词条与出现序号都由页面侧算好传来——网页没有源文可映射，
    * 只能靠「词 + 第几次出现」（见 shared/webMarks）。
    */
-  const saveWebAnnotation = (nodeId: string, term: string, body: string, occurrence: number) => {
-    if (!nodeById(getLatest(), nodeId)) return
-    set(addAnnotation(getLatest(), nodeId, term, body, 'note', undefined, occurrence))
-    onToast(body ? t('已为「{0}」添加注解', term) : t('已标记'))
-  }
-
-  /**
-   * 网页版的「询问」：文档页给的是源文区间，网页没有源文，就给「哪一页 + 词条 + 引文」，
-   * 让导师自己决定要不要用浏览器工具重开这一页读原文。
-   */
-  const askAboutWeb = (nodeId: string, payload: { question: string; text: string; term: string }) => {
-    if (!hasKey) {
-      onToast(t('提问需要 AI，请先在设置中填写「{0}」的 API Key', providerName))
-      onOpenSettings()
+  const saveWebAnnotation = (
+    nodeId: string,
+    input: {
+      term: string
+      body: string
+      occurrence?: number
+      anchor: AnnotationAnchor
+      id?: string
+      existingId?: string
+    },
+  ) => {
+    const node = nodeById(getLatest(), nodeId)
+    if (!node) return
+    const existing = input.existingId
+      ? node.annotations.find((a) => annotationDomKey(a) === input.existingId)
+      : undefined
+    if (existing) {
+      set(updateAnnotation(getLatest(), nodeId, annotationDomKey(existing), { body: input.body }))
+      if (input.body) onToast(t('已更新「{0}」的注解', input.term))
+      else onToast(t('已更新「{0}」的标记', input.term))
       return
     }
-    const s = getLatest()
-    const node = nodeById(s, nodeId)
-    if (!node) return
-    const url = (node as unknown as { data?: { url?: string } }).data?.url ?? ''
-    const context =
-      `【选段位置】我在网页「${node.title}」${url ? `（${url}）` : ''}上选中了一段文字，词条是「${payload.term}」。` +
-      `网页内容不在节点数据里；需要看原文时用浏览器工具重新打开这一页。` +
-      `请针对这段话回答我的疑问。`
-    const quote = { text: payload.text.slice(0, 300) }
-    const convId = resolveDisplayedConversation(s, node.goalId)
-    agent.send(payload.question, {
-      context,
-      quote,
-      ...(convId ? { target: { goalId: node.goalId, nodeId: node.id, conversationId: convId } } : {}),
-    })
-    onToast(t('已就选段提问，回复见角色阵容页签'))
+    set(
+      addAnnotation(getLatest(), nodeId, {
+        term: input.term,
+        body: input.body,
+        kind: 'note',
+        anchor: input.anchor,
+        ...(input.id ? { id: input.id } : {}),
+      }),
+    )
+    onToast(input.body ? t('已为「{0}」添加注解', input.term) : t('已标记'))
   }
 
   /*
-   * 网页页签的四项页内标注（标记 / 注解 / 了解 / 询问）：与文档页同一套动作、同一套数据
+   * 网页页签的三项页内标注（标记 / 注解 / 了解）：与文档页同一套动作、同一套数据
    * （见 components/learn/web/useWebMarks 与 learn/types 的 Annotation）。注册在这里而不是
    * 工作区里，是因为这些动作与 toast 本来就归它管；页面侧按 nodeId 取用。
    */
   useEffect(() => {
     setWebAnnotProvider({
-      understand: (nodeId, term, occurrence, snippet) => understandConcept(nodeId, term, occurrence, snippet),
+      // 网页页签也要把「标题 + 网址」注入了解提示词，不然模型只看到一段孤立的词
+      understand: (nodeId, term, occurrence, snippet, anchor) => {
+        const node = nodeById(getLatest(), nodeId)
+        const rec = getNode(getLatest(), nodeId)
+        understandConcept(nodeId, term, occurrence, snippet, {
+          kind: 'web',
+          title: node?.title ?? '',
+          detail: rec?.kind === 'web' ? ((rec.data as { url?: string }).url ?? '') : '',
+          surroundings: snippet,
+        }, anchor)
+      },
       save: saveWebAnnotation,
-      remove: (nodeId, term, silent) => deleteAnnotation(nodeId, term, silent),
-      ask: (nodeId, payload) => askAboutWeb(nodeId, payload),
+      remove: (nodeId, id, silent) => deleteAnnotation(nodeId, id, silent),
       warn: onToast,
     })
     return () => setWebAnnotProvider(null)
@@ -335,10 +483,12 @@ export function useConceptActions(deps: ConceptActionsDeps) {
   return {
     openConcept,
     understandConcept,
+    understandActions,
+    updateUnderstand,
+    ensureUnderstand,
     saveAnnotation,
     deleteAnnotation,
     askAboutSelection,
     saveWebAnnotation,
-    askAboutWeb,
   }
 }

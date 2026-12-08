@@ -5,7 +5,7 @@ import { setOpenTargetsProvider, buildOpenTargets } from '../../../lib/vimOpenTa
 import {
   focusedGroup,
 } from '../../../learn/groups'
-import type { AnnotationStyle, DocView, LearnStore, TabRef } from '../../../learn/types'
+import type { AnnotationAnchor, AnnotationStyle, DocView, LearnStore, TabRef } from '../../../learn/types'
 import { canTabSwitchToEdit, type TabCloseMode, viewOf } from '../../../learn/tabs'
 import { emptyNote } from './panes'
 import { useBrowseVim } from './useBrowseVim'
@@ -37,10 +37,24 @@ interface Params {
   openLocalFile?: (path: string) => void
   activateTab?: (tabId: string) => void
   onToast?: (msg: string) => void
-  onUnderstand?: (nodeId: string, term: string, occurrence: number, snippet: string) => void
+  onUnderstand?: (
+    nodeId: string,
+    term: string,
+    occurrence: number,
+    snippet: string,
+    anchor?: AnnotationAnchor,
+  ) => void
   onLearnConcept?: (term: string, nodeId: string) => void
-  onSaveAnnotation?: (nodeId: string, term: string, body: string, style?: AnnotationStyle, occurrence?: number) => void
-  onDeleteAnnotation?: (nodeId: string, term: string) => void
+  onSaveAnnotation?: (
+    nodeId: string,
+    term: string,
+    body: string,
+    style?: AnnotationStyle,
+    occurrence?: number,
+    anchor?: AnnotationAnchor,
+    existingId?: string,
+  ) => void
+  onDeleteAnnotation?: (nodeId: string, id: string) => void
   onAsk?: (nodeId: string, payload: { question: string; text: string }) => void
 }
 
@@ -217,13 +231,13 @@ export function useVimGlobalTabOps(params: Params): void {
         const s = getLatest()
         const info = captureOrGetDocSelection(s)
         if (!info) return { success: false, message: '[请先划选文字后再使用 :mark]' }
-        const { nodeId, term, occurrence, hasMark } = info
-        if (hasMark) {
-          params.onDeleteAnnotation?.(nodeId, term)
-          setDocSelectionSnapshot({ ...info, hasMark: false, timestamp: Date.now() })
+        const { nodeId, term, occurrence, hasMark, markId, anchor } = info
+        if (hasMark && markId) {
+          params.onDeleteAnnotation?.(nodeId, markId)
+          setDocSelectionSnapshot({ ...info, hasMark: false, markId: undefined, timestamp: Date.now() })
           return { success: true, message: `[已取消「${term}」的标记]` }
         } else {
-          params.onSaveAnnotation?.(nodeId, term, '', undefined, occurrence)
+          params.onSaveAnnotation?.(nodeId, term, '', undefined, occurrence, anchor)
           setDocSelectionSnapshot({ ...info, hasMark: true, timestamp: Date.now() })
           return { success: true, message: `[已标记「${term}」]` }
         }
@@ -232,14 +246,14 @@ export function useVimGlobalTabOps(params: Params): void {
         const s = getLatest()
         const info = captureOrGetDocSelection(s)
         if (!info) return { success: false, message: '[请先划选文字后再使用 :comment]' }
-        openGlobalNoteDialog(info.term, info.occurrence)
+        openGlobalNoteDialog(info.term, info.occurrence, undefined, info.anchor)
         return { success: true, message: `[打开「${info.term}」注解窗口]` }
       },
       knowSelection: () => {
         const s = getLatest()
         const info = captureOrGetDocSelection(s)
         if (!info) return { success: false, message: '[请先划选文字后再使用 :know]' }
-        params.onUnderstand?.(info.nodeId, info.term, info.occurrence, info.text)
+        params.onUnderstand?.(info.nodeId, info.term, info.occurrence, info.text, info.anchor)
         return { success: true, message: `[已请导师解释「${info.term}」并存入目标知识库]` }
       },
       studySelection: () => {

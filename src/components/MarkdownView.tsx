@@ -7,7 +7,8 @@ import {
   syncAnnotations,
   type AnnotationActions,
 } from '../lib/annotation'
-import { parseStyle, serializeStyle } from '../lib/annotationStyle'
+import { annotationAnchorKey, annotationAnchorOf, annotationDomKey } from '../learn/annotationModel'
+import { serializeStyle } from '../lib/annotationStyle'
 import { DOC_TW_CLASS, hydrateDocTailwind } from '../lib/docTailwind'
 import { hydrateDocImages, type LocalImageResolver } from '../lib/docImages'
 import {
@@ -28,6 +29,7 @@ import { smoothScrollTo } from '../lib/smoothScroll'
 import { hydrateDocumentFences } from '../lib/documentFences'
 import { hydrateStaticFiles } from '../lib/staticView'
 import { normalizeKey } from '../learn/v4/view'
+import { countFollowUps } from '../../shared/understandFollowUp'
 
 interface Props {
   /** renderNote / renderInline 产出的 HTML */
@@ -36,6 +38,11 @@ interface Props {
   nodeId?: string
   /** 「了解」/「注解」：渲染后在 DOM 上把术语包成虚线样式（不改动源文） */
   annotations?: Annotation[]
+  /**
+   * 这份 HTML 对应的 Markdown 源文。文档页传了它，doc anchor 才能用源文区间
+   * 精确还原；对话气泡、试卷等没有源文的渲染方不传，旧数据走 term fallback。
+   */
+  annotationSource?: string
   /**
    * 当前目标内已存在节点的归一化 key 集合。
    * `moji:learn` 链接据此分「已创建（点击跳转）」与「未创建（点击新建）」两种外观。
@@ -87,7 +94,15 @@ function sameAnnotations(a?: Annotation[], b?: Annotation[]): boolean {
   for (let i = 0; i < a.length; i++) {
     const x = a[i]
     const y = b[i]
-    if (x.term !== y.term || x.body !== y.body || x.kind !== y.kind || x.occurrence !== y.occurrence) {
+    if (
+      annotationDomKey(x) !== annotationDomKey(y) ||
+      annotationAnchorKey(annotationAnchorOf(x)) !== annotationAnchorKey(annotationAnchorOf(y)) ||
+      x.term !== y.term ||
+      x.body !== y.body ||
+      x.kind !== y.kind ||
+      serializeStyle(x.style) !== serializeStyle(y.style) ||
+      (x.thread?.length ?? 0) !== (y.thread?.length ?? 0)
+    ) {
       return false
     }
   }
@@ -96,6 +111,7 @@ function sameAnnotations(a?: Annotation[], b?: Annotation[]): boolean {
 
 function areMarkdownPropsEqual(prev: Props, next: Props): boolean {
   if (prev.html !== next.html) return false
+  if (prev.annotationSource !== next.annotationSource) return false
   if (prev.nodeId !== next.nodeId) return false
   if (prev.className !== next.className) return false
   if (prev.resolveLocalImage !== next.resolveLocalImage) return false
@@ -112,6 +128,7 @@ const MarkdownView = memo(function MarkdownView({
   html,
   nodeId,
   annotations,
+  annotationSource,
   knownConceptKeys,
   annotationActions,
   className,
@@ -142,11 +159,13 @@ const MarkdownView = memo(function MarkdownView({
       annotations?.length
         ? JSON.stringify(
             annotations.map((a) => [
+              annotationDomKey(a),
+              annotationAnchorKey(annotationAnchorOf(a)),
               a.term,
               a.body,
               a.kind ?? 'understand',
               serializeStyle(a.style),
-              a.occurrence ?? 0,
+              countFollowUps(a.thread),
             ]),
           )
         : '',
@@ -180,9 +199,10 @@ const MarkdownView = memo(function MarkdownView({
     // 之后注解、插件还会往这棵树上加它们自己的类（.moji-anno、.tok-*），那些与应用 CSS 一对，
     // 收进来只是白算。同步返回，编译在后台跑。
     hydrateDocTailwind(el)
-    const parsed = parseAnnos(annoKey)
+    // 直接用完整 Annotation[]：不再从 annoKey 反拼一份缺 id/anchor 的副本
+    const parsed = annotations ?? []
     appliedRef.current = parsed
-    const undoAnno = hydrateAnnotations(el, parsed, annotationActions)
+    const undoAnno = hydrateAnnotations(el, parsed, annotationActions, annotationSource)
     // 学习链接的外观要在重建后重标一次；learnSig 变化时由 ③ 负责
     markLearnLinks(el, knownFrom(learnSig))
     const undoPlugins = hydrateDocumentFences(el)
@@ -207,12 +227,12 @@ const MarkdownView = memo(function MarkdownView({
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
-    const next = parseAnnos(annoKey)
+    const next = annotations ?? []
     // 预览会话先收尾：正文不再重建，预览期临时包出来的 span 与写进内联样式的预览值
     // 会留在文档里，必须先还原，再让补丁写进「保存后的真实样式」。
     // （① 若在同一轮里重建过 DOM，它已经把 appliedRef 刷成 next，下面这记补丁便是空操作）
     endAnnotationPreview()
-    syncAnnotations(el, appliedRef.current, next)
+    syncAnnotations(el, appliedRef.current, next, annotationSource)
     appliedRef.current = next
   }, [annoKey])
 
@@ -294,21 +314,9 @@ const MarkdownView = memo(function MarkdownView({
 
 export default MarkdownView
 
-/** annoKey → 注解数组。样式要解回来（否则样式会在这一层被丢掉），occurrence 也要带过去 */
-function parseAnnos(annoKey: string): Annotation[] {
-  if (!annoKey) return []
-  return (JSON.parse(annoKey) as Array<[string, string, Annotation['kind'], string, number]>).map(
-    ([term, body, kind, styleSig, occurrence]) => ({
-      term,
-      body,
-      kind,
-      style: parseStyle(styleSig),
-      ...(occurrence ? { occurrence } : {}),
-    }),
-  )
-}
-
-/** 「该词条是否已有节点」的判定函数：从签名还原集合，effect 只依赖签名这单一来源 */
+/**
+ * 「该词条是否已有节点」的判定函数：从签名还原集合，effect 只依赖签名这单一来源
+ */
 function knownFrom(learnSig: string): (term: string) => boolean {
   const known = learnSig ? new Set(learnSig.split('\u0001')) : null
   return (term) => (known ? known.has(normalizeKey(term)) : false)

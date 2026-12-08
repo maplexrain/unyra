@@ -1,14 +1,24 @@
 /** 这个文件负责：注解浮层——「了解 / 笔记」气泡的内容拼装、定位、显隐、「修改」回调，以及正文根上的事件接线。 */
 
 import type { Annotation, AnnotationKind } from '../../learn/types'
+import { annotationDomKey } from '../../learn/annotationModel'
 import { t } from '../../i18n'
 import { renderInline, renderNote } from '../markdown'
 import { applyAnnotation } from './dom'
 import { HOLE_SELECTOR } from './selectors'
+import { ANNOT_TIP, ANNOT_TIP_CLASS } from '../../../shared/annotationTipDefs'
+import {
+  FOLLOW_UP_COUNT_TEXT,
+  FOLLOW_UP_ICON,
+  FOLLOW_UP_ICON_ATTRS,
+} from '../../../shared/understandFollowUp'
 
-/** 注解浮层的操作回调（笔记只有修改）；由上层注入，解绑时清除 */
+/** 注解浮层的操作回调（笔记有修改，了解有追问）；由上层注入，解绑时清除 */
 export interface AnnotationActions {
-  onEdit?: (term: string) => void
+  /** id 是这条标注的稳定身份；term 只用于给输入框显示标题 */
+  onEdit?: (id: string, term: string) => void
+  /** 点「追问」：id/term 找到这条「了解」，anchor 是按钮在视口里的位置 */
+  onFollowUp?: (id: string, term: string, anchor?: { x: number; y: number }) => void
 }
 
 /**
@@ -23,7 +33,7 @@ function actionIcon(): string {
 
 function actionsHtml(): string {
   return (
-    '<span class="moji-anno-acts">' +
+    `<span class="${ANNOT_TIP_CLASS.acts}">` +
     `<button type="button" data-act="edit" title="${t('修改注解')}" aria-label="${t('修改注解')}">${actionIcon()}</button>` +
     '</span>'
   )
@@ -62,13 +72,36 @@ function actionsHost(body: Element): Element {
  * 另起一条工具条会多占一行，浮层本来就小。
  */
 function attachActions(el: HTMLElement): void {
-  const body = el.querySelector('.moji-anno-body')
+  const body = el.querySelector(`.${ANNOT_TIP_CLASS.body}`)
   if (!body) return
 
   const tpl = el.ownerDocument.createElement('template')
   tpl.innerHTML = actionsHtml()
   const acts = tpl.content.firstElementChild
   if (acts) actionsHost(body).appendChild(acts)
+}
+
+/**
+ * 把「追问」图标拼到了解正文末尾。
+ *
+ * 没有追问记录时只有图标；有记录时图标后跟「N 条追问」——
+ * 与 PDF 的 React tip 共用同一枚 SVG 与同一个计数口径（shared/understandFollowUp）。
+ */
+function attachFollowUp(el: HTMLElement, count: number): void {
+  const body = el.querySelector(`.${ANNOT_TIP_CLASS.body}`)
+  if (!body) return
+  const doc = el.ownerDocument
+  const btn = doc.createElement('button')
+  btn.type = 'button'
+  btn.className = 'moji-anno-followup'
+  btn.dataset.act = 'followup'
+  const label = count > 0 ? `${t('追问')}，${t(FOLLOW_UP_COUNT_TEXT, count)}` : t('追问')
+  btn.title = label
+  btn.setAttribute('aria-label', label)
+  btn.innerHTML =
+    `<svg ${FOLLOW_UP_ICON_ATTRS}>${FOLLOW_UP_ICON}</svg>` +
+    (count > 0 ? `<span>${t(FOLLOW_UP_COUNT_TEXT, count)}</span>` : '')
+  actionsHost(body).appendChild(btn)
 }
 
 /** 浮层与箭头是全局单例：同一时刻至多显示一个 */
@@ -84,23 +117,33 @@ function ensurePopup(doc: Document): { el: HTMLDivElement; tip: HTMLDivElement }
   if (!popup || !popup.isConnected) {
     const ElementCtor = doc.defaultView?.HTMLElement ?? HTMLElement
     popup = doc.createElement('div')
-    popup.className = 'moji-anno-pop'
+    popup.className = ANNOT_TIP_CLASS.root
     popup.style.display = 'none'
     arrow = doc.createElement('div')
-    arrow.className = 'moji-anno-arrow'
+    arrow.className = ANNOT_TIP_CLASS.arrow
     arrow.style.display = 'none'
     doc.body.append(popup, arrow)
 
     // 指针进入浮层时取消自动隐藏，离开则收起——笔记浮层里有按钮，必须可停留在上面
     popup.addEventListener('mouseenter', cancelHide)
     popup.addEventListener('mouseleave', scheduleHide)
-    // 事件委托：修改按钮由浮层统一处理，不给每个按钮单独绑定
+    // 事件委托：修改 / 追问按钮由浮层统一处理，不给每个按钮单独绑定
     popup.addEventListener('click', (e) => {
       const btn = (e.target as Element | null)?.closest?.('[data-act]')
       if (!(btn instanceof ElementCtor)) return
       const term = popup?.dataset.term
-      if (!term) return
-      if (btn.getAttribute('data-act') === 'edit') actions.onEdit?.(term)
+      const id = popup?.dataset.annoId
+      if (!term || !id) return
+      const act = btn.getAttribute('data-act')
+      if (act === 'edit') {
+        actions.onEdit?.(id, term)
+      } else if (act === 'followup') {
+        const r = btn.getBoundingClientRect()
+        // 先收起 tip 再开聊天面板：两者叠在一起会互相挡，且 tip 的悬停计时还在跑
+        hidePopup()
+        actions.onFollowUp?.(id, term, { x: r.left, y: r.bottom })
+        return
+      }
       hidePopup()
     })
   }
@@ -149,15 +192,21 @@ function showPopup(target: HTMLElement): void {
   const rendered = kind === 'note' ? (body ? renderNote(body) : '') : renderInline(body ?? '')
   el.dataset.kind = kind
   el.dataset.term = target.dataset.annoTerm ?? ''
-  el.classList.toggle('moji-anno-pop-interactive', kind === 'note')
+  el.dataset.annoId = target.dataset.annoId ?? ''
+  el.classList.toggle(ANNOT_TIP_CLASS.interactive, kind === 'note')
+  // 「了解」的追问按钮要可点：单独开指针事件，但别套笔记那套 340px / 零内距的版式
+  el.classList.toggle('moji-anno-pop-action', kind === 'understand' && !!actions.onFollowUp)
+  // 两种浮层同一条结构：外壳 + .moji-anno-body（笔记走块级 Markdown，了解是一两句短释义）
   if (kind === 'note') {
     el.innerHTML = body
-      ? `<div class="moji-anno-body">${rendered}</div>`
-      : `<div class="moji-anno-body text-[12px] text-ink-faint italic">${t('已标记')}</div>`
+      ? `<div class="${ANNOT_TIP_CLASS.body}">${rendered}</div>`
+      : `<div class="${ANNOT_TIP_CLASS.body} text-[12px] text-ink-faint italic">${t('已标记')}</div>`
     // 「修改」行内拼在正文末尾（见 attachActions），不另起一条工具条
     attachActions(el)
   } else {
-    el.innerHTML = rendered
+    el.innerHTML = `<div class="${ANNOT_TIP_CLASS.body}">${rendered}</div>`
+    // 追问条数随注解一起写在 span 的 dataset 上（见 dom.ts 的 wrapPiece / retagAnnotation）
+    if (actions.onFollowUp) attachFollowUp(el, Number(target.dataset.annoThread ?? 0) || 0)
   }
   el.style.display = 'block'
   tip.style.display = 'block'
@@ -171,19 +220,22 @@ function showPopup(target: HTMLElement): void {
 
   const r = target.getBoundingClientRect()
   const pr = el.getBoundingClientRect()
-  const GAP = 10
+  const m = ANNOT_TIP
   const center = r.left + r.width / 2
   let left = center - pr.width / 2
-  left = Math.max(8, Math.min(left, win.innerWidth - pr.width - 8))
+  left = Math.max(m.viewportMargin, Math.min(left, win.innerWidth - pr.width - m.viewportMargin))
 
-  const above = r.top - pr.height - GAP >= 8
-  const top = above ? r.top - pr.height - GAP : r.bottom + GAP
+  const above = r.top - pr.height - m.gap >= m.viewportMargin
+  const top = above ? r.top - pr.height - m.gap : r.bottom + m.gap
 
   el.style.left = `${left}px`
   el.style.top = `${top}px`
-  const arrowX = Math.max(10, Math.min(center - left, pr.width - 10))
+  const arrowX = Math.max(
+    m.arrowMinInset,
+    Math.min(center - left, pr.width - m.arrowMinInset),
+  )
   tip.style.left = `${left + arrowX}px`
-  tip.style.top = above ? `${top + pr.height - 1}px` : `${top - 5}px`
+  tip.style.top = above ? `${top + pr.height - 1}px` : `${top - m.arrowInset}px`
   tip.dataset.dir = above ? 'down' : 'up'
 }
 
@@ -245,13 +297,15 @@ export function hydrateAnnotations(
   root: HTMLElement,
   annotations: Annotation[],
   annotationActions?: AnnotationActions,
+  source?: string,
 ): () => void {
   actions = annotationActions ?? {}
-  /** 一个词条只标一处（正常不会重复：store 按词条去重；这里只是兜底） */
+  /** 一个 id 只标一次；旧数据用 legacy key。绝不按 term 去重。 */
   const used = new Set<string>()
   for (const a of annotations) {
-    if (used.has(a.term)) continue
-    if (applyAnnotation(root, a)) used.add(a.term)
+    const key = annotationDomKey(a)
+    if (used.has(key)) continue
+    if (applyAnnotation(root, a, source)) used.add(key)
   }
 
   const win = root.ownerDocument.defaultView

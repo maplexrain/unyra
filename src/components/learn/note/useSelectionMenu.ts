@@ -1,15 +1,16 @@
 /**
  * 这个文件负责什么：划词菜单的「接线」——什么时候弹（划完松开鼠标）、什么时候收（点别处、
- * 滚动、Esc）、摆在视口哪儿、询问态谁拿焦点、数字键怎么点中屏幕上那一项。
+ * 滚动、Esc）、摆在视口哪儿、数字键怎么点中屏幕上那一项。
  *
  * 菜单长什么样在 note/selectionMenu，点下去做什么在上层那一个 switch 里（见 NodeNote）：
  * 这里只管进出与定位，因此不认识任何业务动作，也就不会把菜单和知识树绑在一起。
  */
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { occurrenceAt, selectionTerm } from '../../../lib/annotation'
+import { annotationTargetsAtRange, occurrenceAt, selectionTerm } from '../../../lib/annotation'
 import { isUnderstandableSelection } from '../../../../shared/readingLimits'
 import { usePresence } from '../../../lib/presence'
 import { mapRangeToSource } from '../../../lib/sourceMap'
+import type { AnnotationAnchor } from '../../../learn/types'
 import type { SelectionMenu } from './selectionMenu'
 
 /** 划词要看的：正文根节点，以及由它渲染出当前 DOM 的那两份源文 */
@@ -27,7 +28,6 @@ interface Opts {
  */
 export function useSelectionMenu({ bodyRef, content, html }: Opts) {
   const menuRef = useRef<HTMLDivElement | null>(null)
-  const inputRef = useRef<HTMLTextAreaElement | null>(null)
   const noteRef = useRef<HTMLTextAreaElement | null>(null)
   const [menu, setMenu] = useState<SelectionMenu | null>(null)
   /**
@@ -40,10 +40,7 @@ export function useSelectionMenu({ bodyRef, content, html }: Opts) {
     mounted: menuMounted,
     closing: menuClosing,
   } = usePresence()
-  // 询问态：菜单换成输入框
-  const [asking, setAsking] = useState(false)
-  const [question, setQuestion] = useState('')
-  // 注解态：同样在菜单里就地展开，不再另开底部大弹窗
+  // 注解态：在菜单里就地展开，不再另开底部大弹窗
   const [noting, setNoting] = useState(false)
   const [note, setNote] = useState('')
 
@@ -58,7 +55,6 @@ export function useSelectionMenu({ bodyRef, content, html }: Opts) {
        * 会叠在同一个位置上，谁也点不着。
        */
       if (e.button !== 0) return
-      if (asking) return
       window.setTimeout(() => {
         const body = bodyRef.current
         if (!body) return
@@ -86,9 +82,20 @@ export function useSelectionMenu({ bodyRef, content, html }: Opts) {
         // 以及「这是第几次出现」：同一个词在正文里出现好几回时，
         // 只凭词条没法知道用户划的是哪一处，存下来就会标到第一次出现的那处
         const occurrence = occurrenceAt(body, term, range)
-        const hasMark = Array.from(body.querySelectorAll<HTMLElement>('.moji-anno.moji-anno-note')).some(
-          (span) => (range.intersectsNode ? range.intersectsNode(span) : sel.containsNode(span, true))
-        )
+        // 选区里真实碰到的标注（按 id），标记 toggle 只认它，不再按 term 全删
+        const targets = annotationTargetsAtRange(body, range)
+        const hasMark = targets.some((target) => target.mark)
+        // 新标记的精确锚点：源文区间成功时用 doc anchor；失败才退回 term + occurrence
+        const anchor: AnnotationAnchor = loc
+          ? {
+              type: 'doc',
+              start: loc.start,
+              end: loc.end,
+              quote: term,
+              ...(loc.start > 0 ? { prefix: content.slice(Math.max(0, loc.start - 24), loc.start) } : {}),
+              ...(loc.end < content.length ? { suffix: content.slice(loc.end, Math.min(content.length, loc.end + 24)) } : {}),
+            }
+          : { type: 'term', term, occurrence }
         const rect = range.getBoundingClientRect()
         setMenu({
           anchorTop: rect.top,
@@ -101,11 +108,11 @@ export function useSelectionMenu({ bodyRef, content, html }: Opts) {
           occurrence,
           concept,
           loc,
+          anchor,
+          targets,
           hasMark,
         })
         setMenuOpen(true)
-        setQuestion('')
-        setAsking(false)
         setNote('')
         setNoting(false)
       }, 0)
@@ -113,31 +120,28 @@ export function useSelectionMenu({ bodyRef, content, html }: Opts) {
     document.addEventListener('mouseup', onUp)
     return () => document.removeEventListener('mouseup', onUp)
     // content 与 html 同源（html 由它渲染而来），映射需要拿到源文
-  }, [html, asking, content, setMenuOpen, bodyRef])
+  }, [html, content, setMenuOpen, bodyRef])
 
   // 点击别处 / 滚动 / Esc 收起
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
       if (menuRef.current?.contains(e.target as Node)) return
-      setAsking(false)
       setNoting(false)
       setMenuOpen(false)
     }
     const onScroll = (e: Event) => {
       /*
-       * 别把自己关掉：询问的输入框里字一多，内容就长过框宽，浏览器会**滚它自己**
+       * 别把自己关掉：注解输入框里字一多，内容就长过框宽，浏览器会**滚它自己**
        * 并派发一个 scroll —— 而这条监听挂在 window 的捕获阶段，连这一个都收得到。
        * 「输入一长输入框就消失」的真相就是这个：不是有长度限制，是自己把自己关了。
        * 菜单里面的滚动（tip、列表）同理，一律不算「视图动了」。
        */
       if (menuRef.current?.contains(e.target as Node)) return
-      setAsking(false)
       setNoting(false)
       setMenuOpen(false)
     }
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
-      setAsking(false)
       setNoting(false)
       setMenuOpen(false)
     }
@@ -170,12 +174,7 @@ export function useSelectionMenu({ bodyRef, content, html }: Opts) {
     top = Math.min(Math.max(8, top), Math.max(8, vh - menuH - 8))
     el.style.left = `${left}px`
     el.style.top = `${top}px`
-  }, [menu, asking, noting, menuMounted])
-
-  useEffect(() => {
-    // preventScroll：聚焦若触发滚动，会被「滚动即收起」的逻辑立刻关掉菜单
-    if (asking) inputRef.current?.focus({ preventScroll: true })
-  }, [asking])
+  }, [menu, noting, menuMounted])
 
   useEffect(() => {
     if (noting) noteRef.current?.focus({ preventScroll: true })
@@ -188,11 +187,11 @@ export function useSelectionMenu({ bodyRef, content, html }: Opts) {
    * 屏幕上第几项就按第几个数字，两条路不会各说各话；disabled 的项浏览器本来就不派发 click，
    * 「什么时候不能点」也只有一份判断。
    *
-   * 三个「不抢」：不在询问的输入状态（那时数字是打字）、焦点在任何输入框里、
+   * 三个「不抢」：不在注解的输入状态（那时数字是打字）、焦点在任何输入框里、
    * 带修饰键（那是别的快捷键的活）。
    */
   useEffect(() => {
-    if (!menu || asking || noting) return
+    if (!menu || noting) return
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
       const el = e.target as HTMLElement | null
@@ -206,11 +205,9 @@ export function useSelectionMenu({ bodyRef, content, html }: Opts) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [menu, asking, noting])
+  }, [menu, noting])
 
   const dismiss = () => {
-    setAsking(false)
-    setQuestion('')
     setNote('')
     setNoting(false)
     setMenuOpen(false)
@@ -220,12 +217,7 @@ export function useSelectionMenu({ bodyRef, content, html }: Opts) {
   return {
     menu,
     menuRef,
-    inputRef,
     noteRef,
-    asking,
-    setAsking,
-    question,
-    setQuestion,
     noting,
     setNoting,
     note,

@@ -13,8 +13,10 @@ import MarkdownView from '../../MarkdownView'
 import { TyporaLiveEditor } from './TyporaLiveEditor'
 import WaveBars from '../../WaveBars'
 import type { Annotation, DocKind, DocNotepadItem } from '../../../learn/types'
+import { annotationAnchorKey, annotationAnchorOf, annotationDomKey } from '../../../learn/annotationModel'
 import { DocNotepadLayer, type NotepadPatch } from './DocNotepad'
 import type { AnnotationActions } from '../../../lib/annotation'
+import { serializeStyle } from '../../../lib/annotationStyle'
 import type { LocalImageResolver } from '../../../lib/docImages'
 import { copySelectionAsMarkdown } from '../../../lib/copySource'
 import { fadeMask, useScrollEdges } from '../../../lib/scrollFade'
@@ -78,7 +80,15 @@ function sameAnnotations(a?: Annotation[], b?: Annotation[]): boolean {
   for (let i = 0; i < a.length; i++) {
     const x = a[i]
     const y = b[i]
-    if (x.term !== y.term || x.body !== y.body || x.kind !== y.kind || x.occurrence !== y.occurrence) {
+    if (
+      annotationDomKey(x) !== annotationDomKey(y) ||
+      annotationAnchorKey(annotationAnchorOf(x)) !== annotationAnchorKey(annotationAnchorOf(y)) ||
+      x.term !== y.term ||
+      x.body !== y.body ||
+      x.kind !== y.kind ||
+      serializeStyle(x.style) !== serializeStyle(y.style) ||
+      (x.thread?.length ?? 0) !== (y.thread?.length ?? 0)
+    ) {
       return false
     }
   }
@@ -181,6 +191,7 @@ export const DocBody = memo(function DocBody({
                   html={html}
                   nodeId={nodeId}
                   annotations={annotations}
+                  annotationSource={content}
                   knownConceptKeys={knownConceptKeys}
                   annotationActions={annotationActions}
                   resolveLocalImage={resolveLocalImage}

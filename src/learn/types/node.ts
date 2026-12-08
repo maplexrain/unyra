@@ -236,8 +236,63 @@ export interface AnnotationRect {
   height: number
 }
 
+/**
+ * 「了解」追问的一轮对话：用户问、AI 答，按时间顺序存。
+ *
+ * 首次释义不进 thread（它就是注解的 body）；thread 只记后续追问，
+ * 因此悬停 tip 上的「N 条追问」数的就是 user 轮次。
+ */
+export interface AnnotationTurn {
+  role: 'user' | 'assistant'
+  content: string
+  at: number
+}
+
+/**
+ * 一条标注到底钉在正文的哪一段。
+ *
+ * 这是标注的**位置身份**，不是显示用的词条：
+ * - 文档 / 网页：选区发生时量出的精确区间 + 原文引文；正文重排、改渲染都不影响。
+ * - PDF：页码 + 页面百分比矩形，本来就是精确坐标。
+ * - term：旧数据兼容；以及「了解」条目要标全文所有出现处的场景。
+ *
+ * 新数据一律写 doc / web / pdf anchor；`term` anchor 只出现在旧数据和
+ * 无 occurrence 的「了解」上。渲染、删除、修改都不能再拿 `term` 当身份。
+ */
+export type AnnotationAnchor =
+  | {
+      type: 'doc'
+      /** 左闭右开。doc 是 Markdown 源文偏移 */
+      start: number
+      end: number
+      /** 选区当时的原文，用来校验锚点是否仍然对得上 */
+      quote: string
+      /** 前后各一小段上下文，正文变动后用来重新锚定 */
+      prefix?: string
+      suffix?: string
+    }
+  | {
+      type: 'web'
+      /** 左闭右开。web 是页面文字流偏移 */
+      start: number
+      end: number
+      quote: string
+      prefix?: string
+      suffix?: string
+    }
+  | {
+      type: 'pdf'
+      pageNum: number
+      rects: AnnotationRect[]
+    }
+  | {
+      type: 'term'
+      term: string
+      occurrence?: number
+    }
+
 export interface Annotation {
-  /** 稳定 id：PDF 这类按矩形定位的标注要能单独修改 / 删除 */
+  /** 稳定 id：一条标注的身份。旧数据可以没有，读取时用 legacy key 兜底 */
   id?: string
   /** 被注解的词 */
   term: string
@@ -245,6 +300,11 @@ export interface Annotation {
   body: string
   /** 省略视为 understand（兼容旧数据） */
   kind?: AnnotationKind
+  /**
+   * 「了解」的追问记录（持久化在注解上，换机器 / 重开文档都还在）。
+   * 只有 kind === 'understand' 会用到；首次释义仍是 body，这里只存追问往返。
+   */
+  thread?: AnnotationTurn[]
   /** 文字样式（可选） */
   style?: AnnotationStyle
   /** 落在 PDF 第几页（1 起）；文档 / 网页标注没有这一项 */
@@ -255,12 +315,15 @@ export interface Annotation {
   /**
    * 词条是正文里第几次出现（从 0 起）。省略 = 第一次（兼容旧数据）。
    *
-   * 没有它就只会标到第一次出现的那处：同一段话里「函数」出现了三回，
-   * 用户在第三回上划词写笔记，标记却落在第一回——看着就像「标错了地方」。
-   * 记的是出现序号而不是 DOM 位置：正文每次重渲染都是全新的节点，
-   * 位置存不下来，序号在正文没改之前一直有效（正文改了则回落到第一次出现）。
+   * 新数据不再依赖它定位：位置由 `anchor` 决定。它只留给旧数据兼容，
+   * 以及没有 anchor 的「了解」全文条目。
    */
   occurrence?: number
+  /**
+   * 精确位置。旧数据没有这个字段，读取时由 `annotationAnchorOf` 按
+   * pageNum/rects、occurrence、term 推断；新写入一律带 anchor。
+   */
+  anchor?: AnnotationAnchor
 }
 
 /**

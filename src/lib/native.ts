@@ -524,7 +524,7 @@ export interface NativeBridge {
     ): () => void
     /** 订阅来自右键菜单的翻译指令 */
     onTranslate(cb: (payload: WebTranslatePayload) => void): () => void
-    /** 页面右键菜单里点了内置标注项（标记 / 注解 / 了解 / 询问）：数据落节点、画在页面里 */
+    /** 页面右键菜单里点了内置标注项（标记 / 注解 / 了解）：数据落节点、画在页面里 */
     onWebSelection(cb: (payload: WebSelectionPayload) => void): () => void
     /** 选区变化：插件 page:selection 的入口（每划一次都报，按 wcId 认页签） */
     onSelectionChange(cb: (p: PageSelectionPayload) => void): () => void

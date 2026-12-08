@@ -1,5 +1,6 @@
 /**
  * 网页页签左侧那条竖工具栏（40px）：网页本身没有工具条，所以由这一列提供入口。
+ * 它是页面布局里实打实的一列，占住宽度、不浮在网页上方遮挡正文；
  * 第一枚是「注解统计」——鼠标停上去在右边弹出标注 tip（列表不再是一整列面板，见 AnnotStatsTip）；
  * 第二枚是「整页翻译」——按钮上画实时进度环，悬停 tip 说明是否正在翻译（见 WebTranslateButton）。
  *
@@ -28,7 +29,7 @@ export default function AnnotRail({ annotations, onLocate, onEdit, onDelete, tra
   return (
     <div
       data-annot-rail=""
-      className="no-print absolute left-0 top-0 bottom-0 z-30 flex flex-col items-center gap-1 border-r border-line/70 bg-card/95 py-2 backdrop-blur-sm"
+      className="no-print relative z-30 flex h-full shrink-0 flex-col items-center gap-1 border-r border-line/70 bg-card/95 py-2 backdrop-blur-sm"
       style={{ width: ANNOT_RAIL_W }}
     >
       <AnnotStatsButton variant="rail" annotations={annotations} onLocate={onLocate} onEdit={onEdit} onDelete={onDelete} />

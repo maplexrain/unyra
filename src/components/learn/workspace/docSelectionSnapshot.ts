@@ -6,15 +6,21 @@
  */
 
 import { visibleDocBody } from '../../../lib/docDom'
-import { selectionTerm, occurrenceAt } from '../../../lib/annotation'
+import { annotationTargetsAtRange, selectionTerm, occurrenceAt } from '../../../lib/annotation'
+import { mapRangeToSource } from '../../../lib/sourceMap'
 import { focusedGroup } from '../../../learn/groups'
-import type { LearnStore } from '../../../learn/types'
+import { nodeById } from '../../../learn/v4/view'
+import type { AnnotationAnchor, LearnStore } from '../../../learn/types'
 
 export interface DocSelectionSnapshot {
   nodeId: string
   term: string
   text: string
   occurrence: number
+  /** 选区精确落在哪一段（成功映射到源文时是 doc anchor） */
+  anchor?: AnnotationAnchor
+  /** 选区里真实碰到的那条标记的 id：取消标记只删它，不按词条删 */
+  markId?: string
   hasMark: boolean
   timestamp: number
 }
@@ -67,24 +73,32 @@ export function captureOrGetDocSelection(store: LearnStore): DocSelectionSnapsho
 
         if (nodeId) {
           const occurrence = occurrenceAt(body, term, range)
-          let hasMark = false
-          const markSpans = body.querySelectorAll<HTMLElement>('.moji-anno.moji-anno-note')
-          for (const span of markSpans) {
-            if (range.intersectsNode ? range.intersectsNode(span) : sel.containsNode(span, true)) {
-              const t = span.dataset.annoTerm
-              if (t === term || (t && term.includes(t))) {
-                hasMark = true
-                break
+          // 选区里真实碰到的 mark span（按 data-anno-id），不再拿 term 去猜
+          const targets = annotationTargetsAtRange(body, range)
+          const mark = targets.find((target) => target.mark)
+          const content = nodeById(store, nodeId)?.docs.teaching ?? ''
+          const loc = content ? mapRangeToSource(body, range, content) : null
+          const anchor: AnnotationAnchor = loc
+            ? {
+                type: 'doc',
+                start: loc.start,
+                end: loc.end,
+                quote: term,
+                ...(loc.start > 0 ? { prefix: content.slice(Math.max(0, loc.start - 24), loc.start) } : {}),
+                ...(loc.end < content.length
+                  ? { suffix: content.slice(loc.end, Math.min(content.length, loc.end + 24)) }
+                  : {}),
               }
-            }
-          }
+            : { type: 'term', term, occurrence }
 
           const snapshot: DocSelectionSnapshot = {
             nodeId,
             term,
             text,
             occurrence,
-            hasMark,
+            anchor,
+            ...(mark?.id ? { markId: mark.id } : {}),
+            hasMark: !!mark,
             timestamp: Date.now(),
           }
           currentSnapshot = snapshot

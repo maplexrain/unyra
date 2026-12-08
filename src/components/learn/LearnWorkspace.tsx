@@ -1072,13 +1072,13 @@ export default function LearnWorkspace({
   }
 
   /*
-   * 选区上的动作（学习 / 了解 / 注解 / 询问）整体在 useConceptActions（workspace/），
+   * 选区上的动作（学习 / 了解 / 注解 / 标记）整体在 useConceptActions（workspace/），
    * AI 大纲「点击学习」链接的注册也随它（与 openConcept 同生共死）。
    */
   const {
     openConcept,
     understandConcept,
-    saveAnnotation,
+    understandActions, saveAnnotation,
     deleteAnnotation,
     askAboutSelection,
   } = useConceptActions({
@@ -1314,8 +1314,8 @@ export default function LearnWorkspace({
   })
 
   const handleOutlineFocusHandled = useCallback(() => setOutlineFocus(null), [])
-  const { makeWebNode, makeFileNode, ensureWebNode, patchFileNode, askPdfSelection } = useTabNodeActions({
-    getLatest, set, onToast, openOverlay: openStructOverlayForGoal, openTab, closeTab, agent,
+  const { makeWebNode, makeFileNode, ensureWebNode, patchFileNode } = useTabNodeActions({
+    getLatest, set, onToast, openOverlay: openStructOverlayForGoal, openTab, closeTab,
   })
 
   /** 删除目标/节点：含全部下级知识点、对话与试卷，先确认再删；Ctrl+Z 可撤回 */
@@ -1332,12 +1332,10 @@ export default function LearnWorkspace({
       if (!actions) {
         actions = {
           resolveLocalImage: nodeImageResolver(node.id, source.kind, source.note),
-          onUnderstand: (term, occurrence, snippet) => understandConcept(node.id, term, occurrence, snippet),
-          onSaveAnnotation: (term, body, style, occurrence) =>
-            saveAnnotation(node.id, term, body, style, occurrence),
-          onDeleteAnnotation: (term) => deleteAnnotation(node.id, term),
+          ...understandActions(node.id),
+          onSaveAnnotation: (term, body, style, occurrence, anchor, existingId) => saveAnnotation(node.id, term, body, style, occurrence, anchor, existingId),
+          onDeleteAnnotation: (id) => deleteAnnotation(node.id, id),
           onWarn: onToast,
-          onAsk: (payload) => askAboutSelection(node.id, payload),
           // 正文右键菜单的「粘贴」：改动进暂存区，与在源码视图里改是同一套（见 learn/drafts）
           onEditContent: (next) => editDocSource(tabId, next),
           /*
@@ -1357,7 +1355,7 @@ export default function LearnWorkspace({
       }
       return actions
     },
-    [openConcept, nodeImageResolver, understandConcept, saveAnnotation, deleteAnnotation, onToast, askAboutSelection, getLatest, patchQuiet, editDocSource, setTabView],
+    [openConcept, nodeImageResolver, understandActions, understandConcept, saveAnnotation, deleteAnnotation, onToast, getLatest, patchQuiet, editDocSource, setTabView],
   )
 
   // 学习工作区全局快捷键（Ctrl+S, Ctrl+F, Ctrl+H, Ctrl+E, Ctrl+W, Ctrl+Q, F11, Ctrl+L 等）
@@ -1379,7 +1377,8 @@ export default function LearnWorkspace({
     openWebTab, setTabView, openTab,
     openExam: exam.openExam, openExamCopy, newExam, openWsFile, openLocalFile,
     activateTab, onToast,
-    onUnderstand: understandConcept,
+    onUnderstand: (nodeId, term, occurrence, snippet, anchor) =>
+      understandConcept(nodeId, term, occurrence, snippet, undefined, anchor),
     onLearnConcept: (term, nodeId) => void openConcept(nodeId, term),
     onSaveAnnotation: saveAnnotation,
     onDeleteAnnotation: deleteAnnotation,
@@ -1492,7 +1491,7 @@ export default function LearnWorkspace({
       outlineFocus, handleOutlineFocusHandled, findMode, findTick, setFindMode, docSaving, docSaveError, localSaved, localTicks,
       editDocSource, stageLocalDraft, stageNewFileDraft, saveDocNow, closeTab,
       setTabView, rememberScroll, docScale, editorScale, activateTab, reorderTabList,
-      toggleTabPin, tabDocPayload, openChipInGroup, makeWebNode, makeFileNode, ensureWebNode, patchFileNode, askPdfSelection,
+      toggleTabPin, tabDocPayload, openChipInGroup, makeWebNode, makeFileNode, ensureWebNode, patchFileNode,
       openNewFileInPlace, pickLocalInPlace, openWebInPlace, openNewGoalInPlace,
       openWebTab, openBlankTab, commitWebUrl, pendingJumpsRef, isTabFavorite,
       toggleTabFavorite, isUrlFavorite, toggleUrlFavorite, favoriteTitleOf, openFavorite,

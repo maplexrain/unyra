@@ -1,19 +1,15 @@
 /**
- * 页签 / PDF 页面共用的「放进节点宇宙」与「就 PDF 选段提问」两条宿主动作。
+ * 页签 / PDF 页面共用的「放进节点宇宙」宿主动作。
  *
- * 从 LearnWorkspace 抽出来，不只是为了体积门禁：这两件事都属于「当前页签如何落到
- * 目标/导师」，与工作区渲染无关；集中在一处后，页签右键和 PDF 右键不会各写一套。
+ * 从 LearnWorkspace 抽出来，不只是为了体积门禁：这件事属于「当前页签如何落到目标」，
+ * 与工作区渲染无关；集中在一处后，页签右键和 PDF 右键不会各写一套。
  */
 import { useCallback } from 'react'
 import type { Annotation, LearnStore, LearnTab, TabRef } from '../../../learn/types'
 import type { FileOcrCache } from '../../../learn/v4/model'
 import { updateFileNode } from '../../../learn/v4/view'
-import type { useAgent } from '../../../learn/useAgent'
 import { useWebNodeFromTab } from './useWebNodeFromTab'
 import { useFileNodeFromTab } from './useFileNodeFromTab'
-import { t } from '../../../i18n'
-
-type AgentApi = ReturnType<typeof useAgent>
 
 export interface TabNodeActionsDeps {
   getLatest: () => LearnStore
@@ -27,10 +23,9 @@ export interface TabNodeActionsDeps {
     target: 'self' | 'others' | 'right' | 'all',
     opts?: { confirm?: boolean; skipDirty?: boolean },
   ) => void
-  agent: AgentApi
 }
 
-export function useTabNodeActions({ getLatest, set, onToast, openOverlay, openTab, closeTab, agent }: TabNodeActionsDeps) {
+export function useTabNodeActions({ getLatest, set, onToast, openOverlay, openTab, closeTab }: TabNodeActionsDeps) {
   const makeWebNode = useWebNodeFromTab({ getLatest, set, onToast, openOverlay })
   const makeFileNode = useFileNodeFromTab({ getLatest, set, onToast, openTab, closeTab })
 
@@ -56,31 +51,5 @@ export function useTabNodeActions({ getLatest, set, onToast, openOverlay, openTa
     [getLatest, set],
   )
 
-  /**
-   * PDF 划词「询问」：PDF 是外部文件，不挂在任何节点上——把「哪份 PDF / 哪一页 /
-   * 选段」写进上下文，交给当前显示的导师会话；引文进气泡，用户在聊天里能看到问了什么。
-   */
-  const askPdfSelection = useCallback(
-    (payload: { question: string; text: string; pageNum: number; path: string; title: string }) => {
-      const question = payload.question.trim()
-      if (!question) return
-      const s = getLatest()
-      if (!s.activeGoalId) {
-        onToast(t('先建一个学习目标，才有可以提问的导师'))
-        return
-      }
-      const text = payload.text.trim()
-      agent.send(question, {
-        context:
-          `【选段位置】我在 PDF「${payload.title}」（${payload.path}）第 ${payload.pageNum} 页选中了一段文字。` +
-          `PDF 是外部文件，不在节点数据里；需要看原文时请让用户重新打开这一页或再贴上下文。` +
-          `\n\n选段：\n${text.slice(0, 2000)}\n\n请针对这段内容回答我的疑问。`,
-        quote: { text: text.slice(0, 300) },
-      })
-      onToast(t('已就选段提问，回复见角色阵容页签'))
-    },
-    [agent, getLatest, onToast],
-  )
-
-  return { makeWebNode, makeFileNode, ensureWebNode, patchFileNode, askPdfSelection }
+  return { makeWebNode, makeFileNode, ensureWebNode, patchFileNode }
 }

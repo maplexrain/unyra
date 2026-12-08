@@ -2,12 +2,13 @@
  * 只读视图（会话 / 大纲部分）：把 V4 图投影成 UI 仍在使用的视图形状；
  * 写入一律经 storeOps。
  */
-import type { KnowledgeNode, LearnStore, OutlineDoc, OutlineEntry, AnnotationKind, AnnotationStyle } from '../types'
+import type { KnowledgeNode, LearnStore, OutlineDoc, OutlineEntry, AnnotationStyle, AnnotationTurn } from '../types'
 import type { OutlineEntityView } from './viewTypes'
 import { outlineUuid } from '../outlineId'
 import { getAllNodes, getNode, getParent } from './selectors'
 import { patchNodeDataInStore, updateNodeInStore } from './storeOps'
 import type { NodeRecord } from './types'
+import { annotationKey, createAnnotation, findAnnotationById, type AnnotationInput } from '../annotationModel'
 
 type Conversation = LearnStore['conversations'][number]
 import { normalizeKey, nodesOf, viewOf } from './view'
@@ -157,38 +158,76 @@ export function updateDoc(store: LearnStore, nodeId: string, content: string): L
   return r.ok ? r.store : store
 }
 
+/**
+ * 写一条标注。
+ *
+ * 位置必须由调用方给出 `anchor`；store 不再根据 `term` 猜位置，也不再用
+ * `term` 做 upsert。`id` 相同的输入是「更新这条」，否则一律追加一条新记录。
+ */
 export function addAnnotation(
   store: LearnStore,
   nodeId: string,
-  term: string,
-  body: string,
-  kind: AnnotationKind = 'understand',
-  style?: AnnotationStyle,
-  occurrence?: number,
+  input: AnnotationInput,
 ): LearnStore {
   const rec = getNode(store, nodeId)
   // 网页卡与文档卡共用 annotations 口径（网页页内标注也走这条路）
   if (rec?.kind !== 'doc' && rec?.kind !== 'web') return store
-  const t = term.trim()
-  const b = body.trim()
-  if (!t) return store
-  if (kind !== 'note' && !b) return store
+  const term = input.term.trim()
+  if (!term) return store
+  if (input.kind !== 'note' && !input.body.trim()) return store
   const doc = rec as NodeRecord<'doc' | 'web'>
   const list = doc.data.annotations ?? []
-  const at = typeof occurrence === 'number' && Number.isInteger(occurrence) && occurrence > 0 ? occurrence : 0
-  const entry = { term: t, body: b, kind, ...(style ? { style } : {}), ...(at ? { occurrence: at } : {}) }
-  const next = list.some((a) => a.term === t)
-    ? list.map((a) => (a.term === t ? { ...a, ...entry } : a))
-    : [...list, entry]
+  const entry = createAnnotation({ ...input, term })
+  const index = list.findIndex((a) => a.id === entry.id || annotationKey(a) === `id:${entry.id}`)
+  const next =
+    index >= 0
+      ? list.map((a, i) => (i === index ? { ...a, ...entry } : a))
+      : [...list, entry]
   const r = patchNodeDataInStore(store, nodeId, doc.kind, { ...doc.data, annotations: next } as never)
   return r.ok ? r.store : store
 }
 
-export function removeAnnotation(store: LearnStore, nodeId: string, term: string): LearnStore {
+/** 只改释义正文 / 追问记录 / 样式：身份、位置不动 */
+export function updateAnnotation(
+  store: LearnStore,
+  nodeId: string,
+  annotationId: string,
+  patch: { body?: string; thread?: AnnotationTurn[]; style?: AnnotationStyle | null },
+): LearnStore {
   const rec = getNode(store, nodeId)
   if (rec?.kind !== 'doc' && rec?.kind !== 'web') return store
   const doc = rec as NodeRecord<'doc' | 'web'>
-  const r = patchNodeDataInStore(store, nodeId, doc.kind, { ...doc.data, annotations: (doc.data.annotations ?? []).filter((a) => a.term !== term) } as never)
+  const list = doc.data.annotations ?? []
+  const target = findAnnotationById(list, annotationId)
+  if (!target) return store
+  const targetKey = annotationKey(target)
+  const next = list.map((a) => {
+    if (annotationKey(a) !== targetKey) return a
+    const nextA: typeof a = {
+      ...a,
+      ...(patch.body !== undefined ? { body: patch.body } : {}),
+      ...(patch.thread !== undefined ? { thread: patch.thread } : {}),
+    }
+    if (patch.style === null) delete nextA.style
+    else if (patch.style !== undefined) nextA.style = patch.style
+    return nextA
+  })
+  const r = patchNodeDataInStore(store, nodeId, doc.kind, { ...doc.data, annotations: next } as never)
+  return r.ok ? r.store : store
+}
+
+/** 删除指定的一条标注；不要再按 term 批量删除同词条的全部标注 */
+export function removeAnnotation(store: LearnStore, nodeId: string, annotationId: string): LearnStore {
+  const rec = getNode(store, nodeId)
+  if (rec?.kind !== 'doc' && rec?.kind !== 'web') return store
+  const doc = rec as NodeRecord<'doc' | 'web'>
+  const target = findAnnotationById(doc.data.annotations ?? [], annotationId)
+  if (!target) return store
+  const targetKey = annotationKey(target)
+  const r = patchNodeDataInStore(store, nodeId, doc.kind, {
+    ...doc.data,
+    annotations: (doc.data.annotations ?? []).filter((a) => annotationKey(a) !== targetKey),
+  } as never)
   return r.ok ? r.store : store
 }
 

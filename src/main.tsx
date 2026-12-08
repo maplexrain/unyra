@@ -9,6 +9,7 @@ import DevConsoleWindow from './components/developer/DevConsoleWindow'
 import ScreenshotApp from './components/tools/ScreenshotApp'
 import PinWindowApp from './components/tools/PinWindowApp'
 import { bootApp } from './lib/boot'
+import { applyAnnotationTipVars } from './lib/annotation/tipVars'
 import { loadUiLocale } from './lib/uiLocale'
 import { reportStartupMarks, startupMark } from './lib/startupTrace'
 import { allProviderBaseUrls } from './ai/settings'
@@ -21,6 +22,9 @@ import { syncProxyHosts } from './ai/http'
  * 首帧会先空一下再跳出内容。外观（深浅色）也在 bootApp 里就应用好了。
  */
 startupMark('r:module-eval')
+
+/** 注解悬浮卡的几何 / 字号只维护在 shared/annotationTipDefs，启动时落成 CSS 变量 */
+applyAnnotationTipVars()
 
 const root = createRoot(document.getElementById('root')!)
 

@@ -2,7 +2,8 @@
  * 网页页内标注：与**文档页同一套口径**（见 learn/types 的 Annotation 与 lib/annotation）。
  *
  * 口径照抄的部分（不要另发明一套）：
- * - 一条标注 = `{ term, body, kind: 'understand' | 'note', style?, occurrence? }`；
+ * - 一条标注 = `{ term, body, kind: 'understand' | 'note', style?, occurrence?, thread? }`；
+ *   `thread` 只属于「了解」的多轮追问，网页层只负责把它原样存回节点，不画进 guest 页面；
  *   「标记」不是第三种东西，就是 `kind:'note'` 且 `body` 为空的那条（文档页也是这么存的，
  *   见 NodeNote 的 runAction —— 再次标记即删除那一处，所以会「取消标记」）。
  * - 「第几次出现」用 `occurrence`（从 0 起），不用 DOM 位置：网页刷新一次 DOM 就是新的，
@@ -14,6 +15,8 @@
  * 本文件是纯字符串/纯函数，不碰 electron 与 React，测试可以直接跑。
  */
 import { FIND_UTIL, TEXT_MAP_UTIL } from './webMarkText'
+import { ANNOT_TIP } from './annotationTipDefs'
+import { FOLLOW_UP_DOTS, FOLLOW_UP_PATH, sanitizeFollowUpThread, type FollowUpTurn } from './understandFollowUp'
 
 // 划词菜单拆在 webSelectionMenu：注入别人的页面，和「画标注」是两条独立脚本
 export { buildSelectionWatcherScript } from './webSelectionMenu'
@@ -21,13 +24,25 @@ export { buildSelectionWatcherScript } from './webSelectionMenu'
 /** 标注种类：与 learn/types 的 AnnotationKind 同值（understand=了解，note=注解/标记） */
 export type WebAnnotKind = 'understand' | 'note'
 
+/** 网页文字锚点：页面文字流的绝对偏移；与文档页的 doc anchor 分开，坐标系不同 */
+export interface WebTextAnchor {
+  type: 'web'
+  start: number
+  end: number
+  quote: string
+  prefix?: string
+  suffix?: string
+}
+
 /** 一条标注在网页上需要的全部信息（Annotation 结构上兼容，渲染层直接传过来即可） */
 export interface WebAnnotSpec {
   term: string
   body: string
   kind: WebAnnotKind
-  /** 第几次出现（从 0 起）；省略 = 第一次 */
+  /** 第几次出现（从 0 起）；anchor 缺失时兼容旧数据 */
   occurrence?: number
+  /** 精确区间；有它就不再只按 term + occurrence 猜 */
+  anchor?: WebTextAnchor
   /**
    * 谁画的这一层：内置标注是 `builtin`（省略即它），插件是 `plugin:<uuid>`。
    * 多源共存的关键——每层只拆自己上一轮包的 span，不会把别人的擦掉。
@@ -43,12 +58,24 @@ export interface WebAnnotSpec {
 export interface WebMarkCardAction {
   id: string
   label: string
+  /** 图标后跟的短文案（例如「2 条追问」）；省略则只显示图标 */
+  text?: string
 }
 
 export interface WebMarkCardSpec {
   title?: string
   body?: string
   actions?: WebMarkCardAction[]
+}
+
+/**
+ * 网页卡持久化用的标注：比 WebAnnotSpec 多一份追问记录。
+ *
+ * 只给 `webKindSpec.toData` / 磁盘校验用；`paintMarks` 与 guest 注入只接受
+ * WebAnnotSpec，不要把这个类型直接传给插件页面，避免把对话内容带进别人的网页。
+ */
+export interface WebAnnotRecord extends WebAnnotSpec {
+  thread?: FollowUpTurn[]
 }
 
 /**
@@ -69,23 +96,23 @@ export interface WebMarkTheme {
   understand: string
 }
 
-/** 四个右键动作（与文档页划词菜单的四个 key 一一对应） */
-export type WebAnnotAction = 'understand' | 'note' | 'ask' | 'mark'
+/** 三个内置动作（与文档页划词菜单的三项一一对应） */
+export type WebAnnotAction = 'understand' | 'note' | 'mark'
 
-export const WEB_ANNOT_ACTIONS: WebAnnotAction[] = ['understand', 'note', 'ask', 'mark']
+export const WEB_ANNOT_ACTIONS: WebAnnotAction[] = ['understand', 'note', 'mark']
 
 /** 主进程 → 渲染层：网页里点了某一项 */
 export interface WebSelectionPayload {
   wcId: number
-  /** 内置四项是 WebAnnotAction；插件贡献的菜单项是 `plugin:<uuid>:<id>`（原样带回） */
+  /** 内置三项是 WebAnnotAction；插件贡献的菜单项是 `plugin:<uuid>:<id>`（原样带回） */
   action: string
-  /** 选区文字（原样，给「询问」复述用） */
+  /** 选区文字（原样） */
   text: string
   /** 词条（按选区重新取的，跨元素时与 text 不同） */
   term: string
   /** 这是词条在页面里第几次出现（从 0 起） */
   occurrence: number
-  /** 划词菜单里就地写下的注解 / 询问内容；旧菜单不带这个字段 */
+  /** 划词菜单里就地写下的注解内容；旧菜单不带这个字段 */
   body?: string
   /** 选区在页面文本里的绝对区间（左闭右开） */
   start?: number
@@ -97,7 +124,7 @@ export interface SelectionMenuExtra {
   /** 完整动作名：`plugin:<uuid>:<id>`，点中后原样回传 */
   action: string
   label: string
-  /** 内联 SVG 字符串（与内置四项同一套尺寸口径）；省略则只显示文字 */
+  /** 内联 SVG 字符串（与内置三项同一套尺寸口径）；省略则只显示文字 */
   icon?: string
   /**
    * 只在这些条件下出现：短词条（≤40 字、无句读）。默认 false＝任何选区都出现。
@@ -129,6 +156,9 @@ export interface WebSelection {
   text: string
   term: string
   occurrence: number
+  /** 页面文字流里的绝对区间（左闭右开）；旧页面脚本可能没有 */
+  start?: number
+  end?: number
   /** 选区的视口矩形（guest 坐标系，渲染层加上 webview 元素偏移才是窗口坐标） */
   rect: { left: number; top: number; width: number; height: number }
 }
@@ -208,11 +238,10 @@ export function buildSelectionScript(): string {
   ].join('\n')
 }
 
-/** 划词菜单的文案（与文档页四项同名） */
+/** 划词菜单的文案（与文档页三项同名） */
 export interface SelectionMenuLabels {
   understand: string
   note: string
-  ask: string
   mark: string
 }
 
@@ -223,6 +252,13 @@ export interface SelectionMenuLabels {
  */
 const MARK_HUD_ICONS: Record<string, string> = {
   edit: '<svg width="13" height="13" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.3 2.9l2.2 2.2L6 13.6l-3 .8.8-3z"/><path d="M10.9 4.3l2.2 2.2"/></svg>',
+  followup:
+    '<svg width="13" height="13" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" aria-hidden="true">' +
+    `<path d="${FOLLOW_UP_PATH}"/>` +
+    FOLLOW_UP_DOTS.map(
+      ([cx, cy]) => `<circle cx="${cx}" cy="${cy}" r=".95" fill="currentColor" stroke="none"/>`,
+    ).join('') +
+    '</svg>',
   more: '<svg width="13" height="13" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9h.01M9 9h.01M14 9h.01"/></svg>',
 }
 
@@ -280,6 +316,7 @@ export function buildPaintScript(
     LOCATE_UTIL,
     '  const annots = ' + payload + ';',
     '  const OWNER = ' + JSON.stringify(owner) + ';',
+    '  const TIP = ' + JSON.stringify(ANNOT_TIP) + ';',
     '  const HUD_ICONS = ' + JSON.stringify(MARK_HUD_ICONS) + ';',
     '  const OWN_SEL = "span[data-unyra-mark][data-unyra-owner=\\"" + OWNER + "\\"]";',
     '',
@@ -327,14 +364,14 @@ export function buildPaintScript(
     '    "left:-9999px",',
     '    "top:-9999px",',
     '    "width:max-content",',
-    '    "max-width:300px",',
-    '    "padding:8px 11px",',
+    '    "max-width:" + TIP.understandWidth + "px",',
+    '    "padding:" + TIP.paddingY + "px " + TIP.paddingX + "px",',
     '    "background:" + cardColor,',
     '    "color:" + inkColor,',
     '    "border:1px solid " + lineColor,',
-    '    "border-radius:10px",',
-    '    "box-shadow:0 10px 30px rgba(0,0,0,0.22)",',
-    '    "font:12.5px/1.65 -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif",',
+    '    "border-radius:" + TIP.radius + "px",',
+    '    "box-shadow:" + TIP.shadow,',
+    '    "font:" + TIP.fontSize + "px/" + TIP.lineHeight + " -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif",',
     '    "z-index:2147483647",',
     '    "pointer-events:none",',
     '    "white-space:pre-wrap",',
@@ -351,9 +388,9 @@ export function buildPaintScript(
     '  hudArrow.style.cssText = [',
     '    "position:absolute",',
     '    "left:50%",',
-    '    "bottom:-5px",',
-    '    "width:8px",',
-    '    "height:8px",',
+    '    "bottom:-" + TIP.arrowInset + "px",',
+    '    "width:" + TIP.arrowSize + "px",',
+    '    "height:" + TIP.arrowSize + "px",',
     '    "background:" + cardColor,',
     '    "border-left:1px solid " + lineColor,',
     '    "border-top:1px solid " + lineColor,',
@@ -365,7 +402,7 @@ export function buildPaintScript(
     '',
     '  let openKey = "";',
     '  let hideTimer = 0;',
-    '  const keyOf = (a) => (a.id || a.term) + "#" + (a.occurrence || 0);',
+    '  const keyOf = (a) => a.id || ((a.term || "") + "#" + (a.occurrence || 0));',
     '  const cancelHide = () => { if (hideTimer) { clearTimeout(hideTimer); hideTimer = 0; } };',
     '  const show = (a, rect) => {',
     '    const k = kindOf(a);',
@@ -374,16 +411,16 @@ export function buildPaintScript(
     '      const card = a.card || {};',
     '      const isNote = k === "note";',
     '      hud.setAttribute("data-kind", k);',
-    '      hud.style.maxWidth = isNote ? "min(340px,calc(100vw - 16px))" : "min(300px,calc(100vw - 16px))";',
-    '      hud.style.padding = isNote ? "0" : "8px 11px";',
+    '      hud.style.maxWidth = isNote ? "min(" + TIP.noteWidth + "px,calc(100vw - 16px))" : "min(" + TIP.understandWidth + "px,calc(100vw - 16px))";',
+    '      hud.style.padding = isNote ? "0" : TIP.paddingY + "px " + TIP.paddingX + "px";',
     '      hud.style.overflow = "visible";',
     '      hud.style.borderColor = k === "note" ? "rgba(" + tone.note + ",0.55)" : k === "understand" ? "rgba(" + tone.understand + ",0.45)" : lineColor;',
     '      hudArrow.style.borderColor = hud.style.borderColor;',
     '      hudBody.textContent = card.body || a.body || a.term;',
     '      hudBody.style.color = inkColor;',
-    '      hudBody.style.padding = isNote ? "9px 12px" : "0";',
-    '      hudBody.style.borderRadius = isNote ? "9px" : "0";',
-    '      hudBody.style.maxHeight = isNote ? "46vh" : "";',
+    '      hudBody.style.padding = isNote ? TIP.bodyPaddingY + "px " + TIP.bodyPaddingX + "px" : "0";',
+    '      hudBody.style.borderRadius = isNote ? TIP.noteBodyRadius + "px" : "0";',
+    '      hudBody.style.maxHeight = isNote ? TIP.maxHeightVh + "vh" : "";',
     '      hudBody.style.overflowY = isNote ? "auto" : "";',
     '      const actions = card.actions || [];',
     '      hud.style.pointerEvents = actions.length ? "auto" : "none";',
@@ -399,19 +436,22 @@ export function buildPaintScript(
     '          b.style.cssText = [',
     '            "appearance:none",',
     '            "display:inline-flex",',
-    '            "width:19px",',
+    '            "width:" + (act.text ? "auto" : "19px"),',
     '            "height:19px",',
     '            "align-items:center",',
     '            "justify-content:center",',
-    '            "padding:0",',
+    '            "gap:" + (act.text ? "3px" : "0"),',
+    '            "padding:" + (act.text ? "0 5px 0 2px" : "0"),',
     '            "border:0",',
     '            "border-radius:4px",',
     '            "background:transparent",',
     '            "color:rgba(" + actTone + ",0.68)",',
     '            "cursor:pointer",',
+    '            "font:9.5px/1 -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif",',
+    '            "white-space:nowrap",',
     '            "transition:background 0.12s ease,color 0.12s ease",',
     '          ].join(";");',
-    '          b.innerHTML = HUD_ICONS[act.id] || HUD_ICONS.more;',
+    '          b.innerHTML = (HUD_ICONS[act.id] || HUD_ICONS.more) + (act.text ? "<span>" + act.text + "</span>" : "");',
     '          b.onmouseenter = () => { b.style.background = "rgba(" + actTone + ",0.13)"; b.style.color = "rgba(" + actTone + ",1)"; };',
     '          b.onmouseleave = () => { b.style.background = "transparent"; b.style.color = "rgba(" + actTone + ",0.68)"; };',
     '          b.onmousedown = (e) => { e.preventDefault(); e.stopPropagation(); };',
@@ -430,16 +470,16 @@ export function buildPaintScript(
     '    const hw = hud.offsetWidth;',
     '    const hh = hud.offsetHeight;',
     '    const cx = rect.left + rect.width / 2;',
-    '    const left = Math.max(8, Math.min(cx - hw / 2, window.innerWidth - hw - 8));',
-    '    let top = rect.top - hh - 8;',
+    '    const left = Math.max(TIP.viewportMargin, Math.min(cx - hw / 2, window.innerWidth - hw - TIP.viewportMargin));',
+    '    let top = rect.top - hh - TIP.gap;',
     '    let side = "top";',
-    '    if (top < 8) { top = rect.bottom + 8; side = "bottom"; }',
+    '    if (top < TIP.viewportMargin) { top = rect.bottom + TIP.gap; side = "bottom"; }',
     '    hud.style.left = left + "px";',
     '    hud.style.top = top + "px";',
     '    hud.setAttribute("data-side", side);',
-    '    hudArrow.style.left = Math.max(14, Math.min(cx - left, hw - 14)) + "px";',
-    '    hudArrow.style.bottom = side === "top" ? "-5px" : "auto";',
-    '    hudArrow.style.top = side === "bottom" ? "-5px" : "auto";',
+    '    hudArrow.style.left = Math.max(TIP.arrowMinInset, Math.min(cx - left, hw - TIP.arrowMinInset)) + "px";',
+    '    hudArrow.style.bottom = side === "top" ? "-" + TIP.arrowInset + "px" : "auto";',
+    '    hudArrow.style.top = side === "bottom" ? "-" + TIP.arrowInset + "px" : "auto";',
     '    hudArrow.style.transform = "translateX(-50%) rotate(" + (side === "top" ? "225" : "45") + "deg)";',
     '    hud.style.opacity = "1";',
     '    hud.style.transform = "translateY(0) scale(1)";',
@@ -476,7 +516,16 @@ export function buildPaintScript(
     '    let made = 0;',
     '    for (let guard = 0; guard < 400; guard++) {',
     '      const map = unyraTextMap();',
-    '      const span = unyraLocate(map.full, a.term, a.occurrence || 0);',
+    '      const exact = (() => {',
+    '        const an = a.anchor;',
+    '        if (!an || !Number.isFinite(an.start) || !Number.isFinite(an.end)) return null;',
+    '        if (an.start < 0 || an.end <= an.start || an.end > map.full.length) return null;',
+    '        const got = map.full.slice(an.start, an.end).replace(/\\s+/g, " ").trim();',
+    '        const want = String(an.quote || a.term || "").replace(/\\s+/g, " ").trim();',
+    '        if (got && want && got !== want) return null;',
+    '        return { start: an.start, end: an.end };',
+    '      })();',
+    '      const span = exact || unyraLocate(map.full, a.term, a.occurrence || 0);',
     '      if (!span) break;',
     '      let hit = null;',
     '      let hs = 0;',
@@ -534,7 +583,16 @@ export function buildRevealScript(annot: WebAnnotSpec): string {
     LOCATE_UTIL,
     RANGE_UTIL,
     '  const { nodes, full } = unyraTextMap();',
-    '  const span = unyraLocate(full, ' + JSON.stringify(annot.term) + ', ' + (annot.occurrence ?? 0) + ');',
+    '  const anchor = ' + JSON.stringify(annot.anchor ?? null) + ';',
+    '  const exact = (() => {',
+    '    if (!anchor || !Number.isFinite(anchor.start) || !Number.isFinite(anchor.end)) return null;',
+    '    if (anchor.start < 0 || anchor.end <= anchor.start || anchor.end > full.length) return null;',
+    '    const got = full.slice(anchor.start, anchor.end).replace(/\\s+/g, " ").trim();',
+    '    const want = String(anchor.quote || "").replace(/\\s+/g, " ").trim();',
+    '    if (got && want && got !== want) return null;',
+    '    return { start: anchor.start, end: anchor.end };',
+    '  })();',
+    '  const span = exact || unyraLocate(full, ' + JSON.stringify(annot.term) + ', ' + (annot.occurrence ?? 0) + ');',
     '  if (!span) return false;',
     '  const r = unyraRange(nodes, span);',
     '  if (!r) return false;',
@@ -580,12 +638,12 @@ export function buildRevealScript(annot: WebAnnotSpec): string {
 }
 
 /**
- * 把外来数据整理成 `WebAnnotSpec[]`：网页卡的标注可能来自磁盘或分享来的拓扑图，一律当不可信输入。
+ * 把外来数据整理成 `WebAnnotRecord[]`：网页卡的标注可能来自磁盘或分享来的拓扑图，一律当不可信输入。
  * 与文档页同口径——`kind` 缺省视为 understand；空 term 丢弃。
  */
-export function sanitizeWebAnnots(raw: unknown): WebAnnotSpec[] | undefined {
+export function sanitizeWebAnnots(raw: unknown): WebAnnotRecord[] | undefined {
   if (!Array.isArray(raw)) return undefined
-  const out: WebAnnotSpec[] = []
+  const out: WebAnnotRecord[] = []
   for (const item of raw) {
     if (out.length >= 2000) break
     if (!item || typeof item !== 'object') continue
@@ -596,7 +654,37 @@ export function sanitizeWebAnnots(raw: unknown): WebAnnotSpec[] | undefined {
     const kind: WebAnnotKind = a.kind === 'note' ? 'note' : 'understand'
     if (kind === 'understand' && !body.trim()) continue
     const occ = typeof a.occurrence === 'number' && Number.isInteger(a.occurrence) && a.occurrence > 0 ? a.occurrence : undefined
-    out.push({ term, body, kind, ...(occ ? { occurrence: occ } : {}) })
+    const id = typeof a.id === 'string' && a.id.trim() ? a.id : undefined
+    const anchor = sanitizeWebAnchor(a.anchor, term)
+    const thread = sanitizeFollowUpThread(a.thread)
+    out.push({
+      ...(id ? { id } : {}),
+      term,
+      body,
+      kind,
+      ...(occ ? { occurrence: occ } : {}),
+      ...(anchor ? { anchor } : {}),
+      ...(thread ? { thread } : {}),
+    })
   }
   return out.length ? out : undefined
+}
+
+/** 只收连续的、坐标合法的网页锚点；旧数据没有 anchor 就继续用 occurrence */
+function sanitizeWebAnchor(raw: unknown, term: string): WebTextAnchor | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const a = raw as Record<string, unknown>
+  if (a.type !== 'web') return undefined
+  const start = typeof a.start === 'number' && Number.isFinite(a.start) ? a.start : NaN
+  const end = typeof a.end === 'number' && Number.isFinite(a.end) ? a.end : NaN
+  if (!(start >= 0 && end > start)) return undefined
+  const quote = typeof a.quote === 'string' && a.quote.trim() ? a.quote.trim() : term
+  return {
+    type: 'web',
+    start: Math.floor(start),
+    end: Math.floor(end),
+    quote,
+    ...(typeof a.prefix === 'string' && a.prefix ? { prefix: a.prefix } : {}),
+    ...(typeof a.suffix === 'string' && a.suffix ? { suffix: a.suffix } : {}),
+  }
 }

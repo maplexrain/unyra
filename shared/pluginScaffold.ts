@@ -838,7 +838,7 @@ const README_MD = `# 插件骨架
 - \`unyra.events.on(name, fn)\`：只读事件，现有 \`app:ready / theme:change / tab:open / tab:close / plugin:enable / plugin:disable / page:selection / page:navigate / page:ready / page:closed\`
 - \`unyra.page.active()\` / \`unyra.page.selection()\`：当前网页页签与最近一次划词（term 已归一化、occurrence 是第几次出现）
 - \`unyra.page.marks.add({ term, occurrence, body, card })\`：在正文里包一层自己的高亮；\`card.actions\` 的按钮点回 \`marks.onAction\`
-- \`unyra.ui.surface.toolButton / panel / selectionAction\`：左侧工具条按钮、页签右上角浮层、划词菜单项（内置四项之后顺延）
+- \`unyra.ui.surface.toolButton / panel / selectionAction\`：左侧工具条按钮、页签右上角浮层、划词菜单项（内置三项之后顺延）
 - \`unyra.media.list / test / resolve\`：查询、测试并解析已注册的音视频来源
 - \`unyra.pages.open(id)\`：在自己的插件里跳转到另一页
 - \`unyra.theme\` / \`unyra.WebView\` / \`unyra.asset()\`：主题令牌、插件网页、静态资源
