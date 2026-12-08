@@ -132,8 +132,8 @@ describe('消息标题与卡牌堆叠', () => {
     expect(host.textContent).toContain('标题5')
     expect(host.textContent).toContain('正文4')
     const front = host.querySelector<HTMLElement>('[data-message-card="front"]')
-    expect(front?.style.transform).toContain('rotateZ(0.00deg)')
-    expect(front?.style.transform).toContain('scale(1.000)')
+    // 静止且位姿摊平时不写 transform：整卡常驻合成层会让正文发软（展开后变糊的根因之一）
+    expect(front?.style.transform).toBe('none')
     for (const back of host.querySelectorAll<HTMLElement>('[data-message-card="back"]')) {
       expect(back.style.transform).toContain('translate3d(0.00px, 0.00px, 0.00px)')
       expect(back.style.transform).not.toContain('scale(1.000)')

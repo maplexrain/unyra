@@ -2,20 +2,18 @@
 import type { SelectionMenuExtra, SelectionMenuLabels } from './webMarks'
 import { UNDERSTAND_SELECTION_MAX_CHARS } from './readingLimits'
 import { FIND_UTIL, TEXT_MAP_UTIL } from './webMarkText'
+import { SELECTION_ICON_ATTRS, SELECTION_ITEMS, SELECTION_METRICS, SELECTION_PALETTE } from './selectionMenuDefs'
 
 /**
  * 四项的图标（内联 SVG 字符串，直接塞进注入页面的按钮里）。
  * 为什么在脚本里手写 SVG 而不用图标库：这段代码跑在**别人的网页**里，
  * 拿不到构建期的 React 组件，也不该往页面里注入外部资源（离线、CSP 都会挂）。
- * 统一 14×14、`stroke:currentColor`，跟着按钮文字色走（深色页面也看得清）。
+ * 形状本身不在这里维护——取自 shared/selectionMenuDefs 的同一份 path，
+ * 这里只套一层 svg 壳，保证网页页签与文档 / PDF 页签图标一模一样。
  */
-const SEL_MENU_ICONS: Record<string, string> = {
-  understand:
-    '<svg width="14" height="14" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 13.2a3.3 3.3 0 1 0-1.9-6.1 3.3 3.3 0 0 0 1.9 6.1Z"/><path d="M7.7 15.2h2.6"/><path d="M9 1.6v1.4M3.4 3.4l1 1M14.6 3.4l-1 1M2 9h1.3M14.7 9H16"/></svg>',
-  note: '<svg width="14" height="14" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12.3 2.9l2.2 2.2L6 13.6l-3 .8.8-3z"/><path d="M10.9 4.3l2.2 2.2"/></svg>',
-  ask: '<svg width="14" height="14" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15.2 10.6a2 2 0 0 1-2 2H6.4L3 15.2V5a2 2 0 0 1 2-2h8.2a2 2 0 0 1 2 2z"/><path d="M6.6 7h4.8M6.6 9.6h3.2"/></svg>',
-  mark: '<svg width="14" height="14" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4.2 11.6l2-4.4 4.6-4.6 3 3-4.6 4.6z"/><path d="M3 15.4h7.4"/></svg>',
-}
+const SEL_MENU_ICONS: Record<string, string> = Object.fromEntries(
+  SELECTION_ITEMS.map((it) => [it.key, `<svg ${SELECTION_ICON_ATTRS}>${it.paths}</svg>`]),
+)
 
 /**
  * 划词菜单：**选中文字就浮在选区上方**，与 PDF 页签同一条卡：顶部选中文字预览 + 关闭，
@@ -46,6 +44,12 @@ export function buildSelectionWatcherScript(
           .replace(/\son[a-z]+\s*=\s*'[^']*'/gi, '')
       : undefined,
   }))
+  // 共享定义在这里落成脚本常量：条目 / 几何 / 配色只维护一份，注入页里不再有第二套数字
+  const metrics = JSON.stringify(SELECTION_METRICS)
+  const palette = JSON.stringify(dark ? SELECTION_PALETTE.dark : SELECTION_PALETTE.light)
+  const builtin = JSON.stringify(
+    SELECTION_ITEMS.map((it) => ({ key: it.key, action: it.action, label: labels[it.key] || it.label })),
+  )
   return [
     '(() => {',
     TEXT_MAP_UTIL,
@@ -54,6 +58,9 @@ export function buildSelectionWatcherScript(
     '  window.__unyraSelWatcher = true;',
     '  const L = ' + JSON.stringify(labels) + ';',
     '  const ICONS = ' + JSON.stringify(SEL_MENU_ICONS) + ';',
+    '  const M = ' + metrics + ';',
+    '  const PAL = ' + palette + ';',
+    '  const BUILTIN = ' + builtin + ';',
     '  const EXTRA = ' + JSON.stringify(extra) + ';',
     '  // 重新注入只换插件那几项，页面里的监听不重装（见上一条早退）',
     '  window.__unyraSelItems = EXTRA;',
@@ -106,10 +113,11 @@ export function buildSelectionWatcherScript(
     '    // 插件 shortOnly 仍是「短词条」语义：≤40 字且无句读，不跟着选区长上限一起放宽',
     '    const shortConcept = sel.text.length <= 40 && !/[\\n。！？；]/.test(sel.text);',
     '    const out = [];',
-    '    if (understandable) out.push({ action: "selection:learn", label: L.understand, icon: "understand" });',
-    '    out.push({ action: "selection:note", label: L.note, icon: "note" });',
-    '    out.push({ action: "selection:ask", label: L.ask, icon: "ask" });',
-    '    out.push({ action: "selection:mark", label: L.mark, icon: "mark" });',
+    '    // 内置四项的顺序 / 动作名来自共享定义；这里只筛掉超长的「了解」',
+    '    for (const it of BUILTIN) {',
+    '      if (it.key === "understand" && !understandable) continue;',
+    '      out.push({ action: it.action, label: it.label, icon: it.key });',
+    '    }',
     '    // 插件贡献的项（工具栏 / 单词本这一类）：内置四项之后顺延，数字键一起往后排',
     '    for (const it of (window.__unyraSelItems || EXTRA)) {',
     '      if (it.shortOnly && !shortConcept) continue;',
@@ -142,14 +150,14 @@ export function buildSelectionWatcherScript(
     '      "z-index:2147483600",',
     '      "display:flex",',
     '      "flex-direction:column",',
-    '      "width:292px",',
-    '      "max-width:calc(100vw - 16px)",',
+    '      "width:" + M.width + "px",',
+    '      "max-width:calc(100vw - " + M.viewportMargin + "px)",',
     '      "box-sizing:border-box",',
-    '      "padding:4px",',
-    '      "border-radius:8px",',
-    '      "border:1px solid " + (dark ? "rgba(255,255,255,0.16)" : "rgba(31,27,23,0.16)"),',
-    '      "background:" + (dark ? "#26221e" : "#fffdf9"),',
-    '      "box-shadow:0 12px 36px " + (dark ? "rgba(0,0,0,0.36)" : "rgba(31,27,23,0.24)"),',
+    '      "padding:" + M.pad + "px",',
+    '      "border-radius:" + M.radius + "px",',
+    '      "border:1px solid " + PAL.border,',
+    '      "background:" + PAL.background,',
+    '      "box-shadow:0 12px 36px " + PAL.shadow,',
     '      "font:11px/1.1 -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif",',
     '      "opacity:0",',
     '      "transform:translateY(4px)",',
@@ -160,13 +168,13 @@ export function buildSelectionWatcherScript(
     '    head.style.cssText = "display:flex;align-items:flex-start;gap:4px;padding:4px 6px 2px";',
     '    const preview = document.createElement("p");',
     '    preview.textContent = sel.text;',
-    '    preview.style.cssText = "min-width:0;flex:1;margin:0;font-size:10.5px;line-height:1.55;font-family:inherit;color:" + (dark ? "rgba(243,239,232,0.58)" : "rgba(31,27,23,0.52)") + ";display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden";',
+    '    preview.style.cssText = "min-width:0;flex:1;margin:0;font-size:" + M.previewFont + "px;line-height:1.55;font-family:inherit;color:" + PAL.preview + ";display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden";',
     '    const close = document.createElement("button");',
     '    close.type = "button";',
     '    close.title = "关闭";',
     '    close.setAttribute("aria-label", "关闭");',
     '    close.textContent = "×";',
-    '    close.style.cssText = "appearance:none;border:0;background:transparent;padding:0 1px;margin:-1px -1px 0 0;color:" + (dark ? "rgba(243,239,232,0.45)" : "rgba(31,27,23,0.40)") + ";font-size:14px;line-height:1;font-family:inherit;cursor:pointer";',
+    '    close.style.cssText = "appearance:none;border:0;background:transparent;padding:0 1px;margin:-1px -1px 0 0;color:" + PAL.close + ";font-size:14px;line-height:1;font-family:inherit;cursor:pointer";',
     '    close.onmousedown = (e) => { e.preventDefault(); e.stopPropagation(); };',
     '    close.onclick = (e) => { e.preventDefault(); e.stopPropagation(); hide(); };',
     '    head.appendChild(preview);',
@@ -175,20 +183,20 @@ export function buildSelectionWatcherScript(
     /* 动作行：横排图标 + 文字，与 PDF 菜单同一条。 */
     '    const row = document.createElement("div");',
     '    row.setAttribute("data-unyra-sel-actions", "");',
-    '    row.style.cssText = "display:flex;flex-wrap:wrap;align-items:center;border-top:1px solid " + (dark ? "rgba(255,255,255,0.10)" : "rgba(31,27,23,0.10)") + ";padding-top:4px";',
+    '    row.style.cssText = "display:flex;flex-wrap:wrap;align-items:center;border-top:1px solid " + PAL.divider + ";padding-top:4px";',
     '    const panel = document.createElement("div");',
-    '    panel.style.cssText = "display:none;border-top:1px solid " + (dark ? "rgba(255,255,255,0.10)" : "rgba(31,27,23,0.10)") + ";padding:6px";',
+    '    panel.style.cssText = "display:none;border-top:1px solid " + PAL.divider + ";padding:6px";',
     '    // 卡片变高 / 变矮后重新贴回选区：顶部放不下就翻到下方，左右夹进视口',
     '    const place = () => {',
     '      const w = box.offsetWidth;',
     '      const h = box.offsetHeight;',
     '      const r = (current && current.rect) || sel.rect;',
     '      let left = r.left + r.width / 2 - w / 2;',
-    '      left = Math.min(Math.max(8, left), Math.max(8, window.innerWidth - w - 8));',
-    '      let top = r.top - h - 8;',
-    '      if (top < 8) top = Math.min(r.bottom + 8, window.innerHeight - h - 8);',
+    '      left = Math.min(Math.max(M.viewportMargin, left), Math.max(M.viewportMargin, window.innerWidth - w - M.viewportMargin));',
+    '      let top = r.top - h - M.gapToSelection;',
+    '      if (top < M.viewportMargin) top = Math.min(r.bottom + M.gapToSelection, window.innerHeight - h - M.viewportMargin);',
     '      box.style.left = left + "px";',
-    '      box.style.top = Math.max(8, top) + "px";',
+    '      box.style.top = Math.max(M.viewportMargin, top) + "px";',
     '    };',
     '    const openEditor = (mode) => {',
     '      row.style.display = "none";',
@@ -206,7 +214,7 @@ export function buildSelectionWatcherScript(
     '        "border:1px solid " + (dark ? "rgba(255,255,255,0.20)" : "rgba(31,27,23,0.16)"),',
     '        "background:" + (dark ? "rgba(255,255,255,0.04)" : "rgba(255,253,249,0.62)"),',
     '        "padding:6px 8px",',
-    '        "font-size:12px",',
+    '        "font-size:" + M.bodyFont + "px",',
     '        "line-height:1.6",',
     '        "font-family:inherit",',
     '        "color:" + (dark ? "#f3efe8" : "#1f1b17"),',
@@ -261,12 +269,12 @@ export function buildSelectionWatcherScript(
     '        "flex-direction:row",',
     '        "align-items:center",',
     '        "gap:6px",',
-    '        "height:32px",',
+    '        "height:" + M.itemHeight + "px",',
     '        "padding:0 8px",',
     '        "border-radius:6px",',
     '        "background:transparent",',
     '        "color:" + (dark ? "#f3efe8" : "#1f1b17"),',
-    '        "font-size:11.5px",',
+    '        "font-size:" + M.itemFont + "px",',
     '        "line-height:1",',
     '        "font-family:inherit",',
     '        "cursor:pointer",',
