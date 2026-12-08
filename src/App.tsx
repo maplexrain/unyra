@@ -4,6 +4,7 @@ import LearnWorkspace from './components/learn/LearnWorkspace'
 import Toast, { type ToastData } from './components/Toast'
 import CloseDialog from './components/CloseDialog'
 import LoginPage from './components/user/LoginPage'
+import WindowControls from './components/WindowControls'
 import UpdateDialog from './components/update/UpdateDialog'
 import NoticeDialog from './components/notice/NoticeDialog'
 import LanConnectDialog from './components/lan/LanConnectDialog'
@@ -261,8 +262,12 @@ export default function App({ boot }: Props) {
 
   if (route === 'login') {
     return (
-      <div className="flex h-full flex-col">
+      <div className="relative flex h-full flex-col">
         <GlobalBackground customBg={appearance.customBg} isDark={isDark} />
+        {/* 无边框窗口没有系统标题栏：关闭叉号固定在窗口右上角 */}
+        <div className="app-drag absolute right-0 top-0 z-30 flex items-center pr-1 pt-1">
+          <WindowControls onlyClose />
+        </div>
         <LoginPage
           users={users}
           onSignIn={handleSignIn}
