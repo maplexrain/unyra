@@ -1,0 +1,54 @@
+/**
+ * 自动建目标与手动「新建目标」共用同一条派生逻辑：不能只往 goals 里塞一行，
+ * 还要有会话、Agent 页签和结构页签，否则自动建出来的目标是半个空壳。
+ */
+import { describe, expect, it } from 'vitest'
+import { emptyLearnStore } from '../src/learn/store/empty'
+import { createGoalWorkspace } from '../src/components/learn/workspace/createGoal'
+import { allTabs } from '../src/learn/groups'
+import { tabKey } from '../src/learn/tabs'
+import { agentTabKey } from '../src/learn/agentTabs'
+
+describe('createGoalWorkspace', () => {
+  it('空库建目标：目标、会话、Agent 页签、结构页签一起建好并激活', () => {
+    const result = createGoalWorkspace(emptyLearnStore(), {
+      goalId: 'goal-auto-1',
+      title: '自动目标',
+      now: 1700000000000,
+    })
+
+    expect(result.store.goals).toHaveLength(1)
+    expect(result.goal).toMatchObject({
+      id: 'goal-auto-1',
+      title: '自动目标',
+      question: '自动目标',
+      rootNodeId: null,
+    })
+    expect(result.store.activeGoalId).toBe('goal-auto-1')
+    expect(result.store.activeNodeId).toBeNull()
+    expect(result.store.nodes).toEqual({})
+    expect(result.store.conversations).toHaveLength(1)
+    expect(result.store.conversations[0].goalId).toBe('goal-auto-1')
+    expect(result.store.activeConversationId).toBe(result.conversation.id)
+
+    expect(result.store.agentTabs).toContainEqual({
+      kind: 'goal',
+      goalId: 'goal-auto-1',
+      conversationId: result.conversation.id,
+    })
+    expect(result.store.agentActiveTab).toBe(agentTabKey({ kind: 'goal', goalId: 'goal-auto-1', conversationId: result.conversation.id }))
+
+    const outlineRef = { kind: 'outline' as const, nodeId: 'goal-auto-1', goalId: 'goal-auto-1' }
+    expect(allTabs(result.store.docArea).some((tab) => tab.id === tabKey(outlineRef))).toBe(true)
+    expect(result.store.docArea.tabOwners?.['goal-auto-1']).toContain(tabKey(outlineRef))
+  })
+
+  it('已有目标时不会清掉旧数据，只把新目标排在最前', () => {
+    const base = emptyLearnStore()
+    const first = createGoalWorkspace(base, { goalId: 'goal-old', title: '旧目标', now: 1 })
+    const second = createGoalWorkspace(first.store, { goalId: 'goal-new', title: '新目标', now: 2 })
+    expect(second.store.goals.map((g) => g.id)).toEqual(['goal-new', 'goal-old'])
+    expect(second.store.conversations).toHaveLength(2)
+    expect(second.store.activeGoalId).toBe('goal-new')
+  })
+})
