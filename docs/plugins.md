@@ -327,7 +327,7 @@ unyra.page.marks.onAction((markId, actionId) => { /* … */ })
   `ui.surface.panel({ id, width, component })` 默认落在页签右上角，传
   `trigger: 'hover'` 就改成贴着**同 id** 的工具条按钮弹出（与内置「注解统计」同一手感：
   鼠标经过出现，离开按钮和卡片 180ms 后收起）；`ui.surface.selectionAction(...)`
-  加进划词菜单（内置「了解/注解/询问/标记」之后，数字键 1~4 仍归内置）。
+  加进划词菜单（内置「了解/注解/标记」之后，数字键 1~3 仍归内置）。
 
 ## 权限
 
