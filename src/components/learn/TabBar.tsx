@@ -230,7 +230,7 @@ export default function TabBar({
     }
     animation.finished.then(clear, clear)
   }, [layout])
-  /** 整条栏共用一条顶部高亮，跟着当前页签滑动并补间宽度（见 tabbar/useActiveTabGlider） */
+  /** 整条栏共用一条底部高亮，跟着当前页签滑动并补间宽度；滚动溢出时同页签一起裁剪（见 tabbar/useActiveTabGlider 与 tabGliderClip） */
   const gliderRef = useActiveTabGlider(rootRef, activeId, presence)
   /**
    * 把滚动那条页签条的元素登记进来：本栏的滚动 effect 要用。

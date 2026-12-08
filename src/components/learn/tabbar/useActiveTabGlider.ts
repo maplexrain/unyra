@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
+import { tabGliderClipPath } from './tabGliderClip'
 
 /**
  * 页签栏底部的高亮条：整条栏只有**一个**元素，跟着当前页签走。
@@ -9,6 +10,10 @@ import { useLayoutEffect, useRef, type RefObject } from 'react'
  * 位置用 getBoundingClientRect 相对页签栏根节点算：固定区与滚动区是两条不同的
  * flex 子条，只有根节点是二者共同坐标系；横向滚动时监听 scroll（捕获阶段），
  * 滚动过程即时贴住页签，不做位移动画，避免高亮追不上页签。
+ *
+ * 但滚动区会把页签裁掉一部分，glider 在根节点上不会被裁——所以位置算完后还要
+ * 按滚动区可视边界补一份 clip-path（见 tabGliderClip），否则高亮条会露到滚动区
+ * 外面的固定页签 / 栏首按钮上。
  */
 export function useActiveTabGlider(
   rootRef: RefObject<HTMLDivElement | null>,
@@ -34,7 +39,7 @@ export function useActiveTabGlider(
       return null
     }
 
-    let last: { left: number; width: number } | null = null
+    let last: { left: number; width: number; clip: string } | null = null
 
     const write = (animate: boolean) => {
       const tab = findActive()
@@ -50,13 +55,30 @@ export function useActiveTabGlider(
       const tabRect = tab.getBoundingClientRect()
       const left = tabRect.left - rootRect.left
       const width = tabRect.width
+      /*
+       * 页签条是 overflow-x-auto：页签被滚出可视区的那一截会被裁掉，glider 挂在根节点
+       * 上不会。按滚动区可视边界补同款裁剪，保证高亮条只出现在页签真正露出的范围内。
+       * 固定页签不在滚动区里，closest 找不到 strip，保持不裁。
+       */
+      const strip = tab.closest<HTMLElement>('[data-tab-strip]')
+      const clip = strip
+        ? tabGliderClipPath({
+            tabLeft: tabRect.left,
+            tabWidth: tabRect.width,
+            rootLeft: rootRect.left,
+            stripLeft: strip.getBoundingClientRect().left,
+            stripClientLeft: strip.clientLeft,
+            stripClientWidth: strip.clientWidth,
+          })
+        : ''
       // 同一个位置不必再写一次：ResizeObserver 的首次回调常和切页签同帧，
       // 如果在这里再写一遍「无动画」，会把刚起步的滑动补间按死在起点
-      if (last && last.left === left && last.width === width) return
-      last = { left, width }
+      if (last && last.left === left && last.width === width && last.clip === clip) return
+      last = { left, width, clip }
       if (!animate) glider.style.transition = 'none'
       glider.style.left = `${left}px`
       glider.style.width = `${width}px`
+      glider.style.clipPath = clip
       glider.style.opacity = '1'
       if (!animate) {
         // 先把「无动画」这一帧刷出去，再把 transition 还给样式表
@@ -79,13 +101,21 @@ export function useActiveTabGlider(
     // 捕获阶段：横向滚动发生在内部页签条上，不冒泡到根节点
     root.addEventListener('scroll', onScroll, true)
 
+    const activeTab = findActive()
+    const strip = activeTab?.closest<HTMLElement>('[data-tab-strip]') ?? null
     const ro = new ResizeObserver(() => write(false))
     ro.observe(root)
-    const tab = findActive()
-    if (tab) ro.observe(tab)
+    if (activeTab) ro.observe(activeTab)
+    // 滚动区自己的宽度 / 滚动条变化也要重算 clip；直接监听它的 scroll 是为了不依赖
+    // 捕获阶段在个别 Electron 版本里的路径差异。
+    if (strip) {
+      ro.observe(strip)
+      strip.addEventListener('scroll', onScroll, { passive: true })
+    }
 
     return () => {
       root.removeEventListener('scroll', onScroll, true)
+      if (strip) strip.removeEventListener('scroll', onScroll)
       ro.disconnect()
       if (scrollRaf) cancelAnimationFrame(scrollRaf)
     }

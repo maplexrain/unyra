@@ -409,6 +409,7 @@ export function TabStrip({
       {/* 普通页签条：横向滚动，滚动条藏起来 */}
       <div
         ref={registerStrip}
+        data-tab-strip=""
         onDragOver={(e) => {
           if (!onDropChip || !e.dataTransfer.types.includes(CHIP_MIME)) return
           e.preventDefault()
