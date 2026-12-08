@@ -107,7 +107,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
     docScale,
     editorScale,
     activateTab,
-    openChipInGroup, makeFileNode, ensureWebNode, patchFileNode, askPdfSelection,
+    openChipInGroup, makeFileNode, ensureWebNode, patchFileNode,
     openNewFileInPlace,
     pickLocalInPlace,
     openWebInPlace,
@@ -797,7 +797,6 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
               getOutlineSlot={getOutlineSlot}
               onToast={onToast}
               onPdfCreateNode={makeFileNode}
-              onPdfAsk={askPdfSelection}
               onPatchFileNode={patchFileNode}
             />
           )}

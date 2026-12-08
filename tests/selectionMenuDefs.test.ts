@@ -4,7 +4,7 @@
  * 三个渲染器（文档页 React / PDF 页 React / 浏览器页注入脚本）共用一份定义，
  * 这里钉住三件事：
  * 1. 条目顺序 / 热键 / 动作名 / 图标 path 就这一套，改动必须同步过这里；
- * 2. 「了解」被筛掉时，其余三项的热键不前移（标记始终 4，文档页的 alt 键才成立）；
+ * 2. 「了解」被筛掉时，其余两项的热键不前移（标记始终 3，文档页的 alt 键才成立）；
  * 3. 注入脚本真的从这份定义取条目与几何，而不是又抄了一遍。
  */
 import { describe, expect, it } from 'vitest'
@@ -15,13 +15,13 @@ import {
 } from '../shared/selectionMenuDefs'
 import { buildSelectionWatcherScript } from '../shared/webSelectionMenu'
 
-const LABELS = { understand: '了解', note: '注解', ask: '询问', mark: '标记' }
+const LABELS = { understand: '了解', note: '注解', mark: '标记' }
 
 describe('划词菜单共享定义', () => {
-  it('四项顺序、热键、动作名唯一', () => {
-    expect(SELECTION_ITEMS.map((it) => it.key)).toEqual(['understand', 'note', 'ask', 'mark'])
-    expect(SELECTION_ITEMS.map((it) => it.hotkey)).toEqual([1, 2, 3, 4])
-    expect(new Set(SELECTION_ITEMS.map((it) => it.action)).size).toBe(4)
+  it('三项顺序、热键、动作名唯一', () => {
+    expect(SELECTION_ITEMS.map((it) => it.key)).toEqual(['understand', 'note', 'mark'])
+    expect(SELECTION_ITEMS.map((it) => it.hotkey)).toEqual([1, 2, 3])
+    expect(new Set(SELECTION_ITEMS.map((it) => it.action)).size).toBe(3)
   })
 
   it('每项都有 18×18 里的 path 片段', () => {
@@ -31,10 +31,10 @@ describe('划词菜单共享定义', () => {
     }
   })
 
-  it('了解不在屏幕上时只少一项，标记仍是 4', () => {
+  it('了解不在屏幕上时只少一项，标记仍是 3', () => {
     const items = builtinSelectionItems({ understand: false })
-    expect(items.map((it) => it.key)).toEqual(['note', 'ask', 'mark'])
-    expect(items.find((it) => it.key === 'mark')?.hotkey).toBe(4)
+    expect(items.map((it) => it.key)).toEqual(['note', 'mark'])
+    expect(items.find((it) => it.key === 'mark')?.hotkey).toBe(3)
   })
 
   it('注入脚本的条目与图标来自共享定义', () => {

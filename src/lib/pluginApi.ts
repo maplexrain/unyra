@@ -490,7 +490,7 @@ export interface PluginPanelHandle {
   dispose(): void
 }
 
-/** 往划词菜单里加一项（内置四项之后顺延；数字键 1~4 仍归内置） */
+/** 往划词菜单里加一项（内置三项之后顺延；数字键 1~3 仍归内置） */
 export interface PluginSelectionActionDef {
   id: string
   title: string

@@ -8,7 +8,6 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import {
   Check,
   Loader2,
-  MessageCircleQuestion,
   Pencil,
   RotateCcw,
   ScanText,
@@ -76,13 +75,10 @@ const MAX_CROP_EDGE = 1400
 
 export function usePdfExplain({
   scrollRef,
-  onAsk,
   onEditAnnotation,
   onFollowUp,
 }: {
   scrollRef: React.RefObject<HTMLDivElement | null>
-  /** 顶栏「询问」：有选中的文字时向导师提问，没有就由宿主提示先选一段 */
-  onAsk?: () => void
   /** hover tip 里的「修改」：与左侧注解统计同一条开框路径 */
   onEditAnnotation?: (id: string) => void
   /** 「了解」tip 里的追问：id 是这条 PDF 注解，anchor 是按钮位置 */
@@ -333,15 +329,6 @@ export function usePdfExplain({
       >
         <ScanText size={13} />
         <span>{t('了解')}</span>
-      </button>
-      <button
-        type="button"
-        onClick={onAsk}
-        title={t('就 PDF 中选中的文字向 AI 提问')}
-        className="flex h-7 items-center gap-1 rounded-none px-2 text-[11.5px] text-ink-soft transition hover:bg-card/70 hover:text-ink"
-      >
-        <MessageCircleQuestion size={13} />
-        <span>{t('询问')}</span>
       </button>
     </div>
   )

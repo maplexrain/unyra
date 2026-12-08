@@ -5,7 +5,7 @@ import { FIND_UTIL, TEXT_MAP_UTIL } from './webMarkText'
 import { SELECTION_ICON_ATTRS, SELECTION_ITEMS, SELECTION_METRICS, SELECTION_PALETTE } from './selectionMenuDefs'
 
 /**
- * 四项的图标（内联 SVG 字符串，直接塞进注入页面的按钮里）。
+ * 三项的图标（内联 SVG 字符串，直接塞进注入页面的按钮里）。
  * 为什么在脚本里手写 SVG 而不用图标库：这段代码跑在**别人的网页**里，
  * 拿不到构建期的 React 组件，也不该往页面里注入外部资源（离线、CSP 都会挂）。
  * 形状本身不在这里维护——取自 shared/selectionMenuDefs 的同一份 path，
@@ -17,12 +17,12 @@ const SEL_MENU_ICONS: Record<string, string> = Object.fromEntries(
 
 /**
  * 划词菜单：**选中文字就浮在选区上方**，与 PDF 页签同一条卡：顶部选中文字预览 + 关闭，
- * 下面横排四项图标动作；「注解」「询问」在卡内就地展开输入区，Esc / 点别处 / 滚动收起。
+ * 下面横排三项图标动作；「注解」在卡内就地展开输入区，Esc / 点别处 / 滚动收起。
  *
- * 为什么不再放右键菜单里（原来那版）：文档页的四项就是「划完就出现」的，
+ * 为什么不再放右键菜单里（原来那版）：文档页的三项就是「划完就出现」的，
  * 网页里也照这个手感——选区一有，菜单就来，不用先右键。
  *
- * 横排 + 数字键：四项并排（图标在左、文字在右），菜单开着时按 1~4 直接触发对应项——
+ * 横排 + 数字键：三项并排（图标在左、文字在右），菜单开着时按 1~3 直接触发对应项——
  * 和文档页边选边按数字的手感一致，只是这边全在 guest 页面里，所以键盘监听也在这里。
  *
  * 菜单是页面里的一个自绘层（与右键菜单同一套做法：原生 Menu 没有宽度/圆角参数）。
@@ -113,12 +113,12 @@ export function buildSelectionWatcherScript(
     '    // 插件 shortOnly 仍是「短词条」语义：≤40 字且无句读，不跟着选区长上限一起放宽',
     '    const shortConcept = sel.text.length <= 40 && !/[\\n。！？；]/.test(sel.text);',
     '    const out = [];',
-    '    // 内置四项的顺序 / 动作名来自共享定义；这里只筛掉超长的「了解」',
+    '    // 内置三项的顺序 / 动作名来自共享定义；这里只筛掉超长的「了解」',
     '    for (const it of BUILTIN) {',
     '      if (it.key === "understand" && !understandable) continue;',
     '      out.push({ action: it.action, label: it.label, icon: it.key });',
     '    }',
-    '    // 插件贡献的项（工具栏 / 单词本这一类）：内置四项之后顺延，数字键一起往后排',
+    '    // 插件贡献的项（工具栏 / 单词本这一类）：内置三项之后顺延，数字键一起往后排',
     '    for (const it of (window.__unyraSelItems || EXTRA)) {',
     '      if (it.shortOnly && !shortConcept) continue;',
     '      out.push({ action: it.action, label: it.label, icon: "custom", custom: it.icon || "" });',
@@ -198,14 +198,14 @@ export function buildSelectionWatcherScript(
     '      box.style.left = left + "px";',
     '      box.style.top = Math.max(M.viewportMargin, top) + "px";',
     '    };',
-    '    const openEditor = (mode) => {',
+    '    const openEditor = () => {',
     '      row.style.display = "none";',
     '      panel.style.display = "block";',
     '      panel.textContent = "";',
     '      const ta = document.createElement("textarea");',
     '      ta.rows = 3;',
-    '      ta.value = mode === "note" ? ((current && current.existingBody) || "") : "";',
-    '      ta.placeholder = mode === "note" ? "写一条注解，Enter 保存" : "就这段内容问点什么，Enter 发送";',
+    '      ta.value = (current && current.existingBody) || "";',
+    '      ta.placeholder = "写一条注解，Enter 保存";',
     '      ta.style.cssText = [',
     '        "display:block",',
     '        "width:100%",',
@@ -228,7 +228,7 @@ export function buildSelectionWatcherScript(
     '      back.style.cssText = "appearance:none;border:0;background:transparent;height:" + M.editorActionHeight + "px;padding:0 " + M.editorPaddingX + "px;font-size:" + M.itemFont + "px;line-height:1;font-family:inherit;color:" + (dark ? "rgba(243,239,232,0.58)" : "rgba(31,27,23,0.52)") + ";cursor:pointer";',
     '      const save = document.createElement("button");',
     '      save.type = "button";',
-    '      save.textContent = mode === "note" ? "保存" : "发送";',
+    '      save.textContent = "保存";',
     '      save.style.cssText = "appearance:none;border:0;height:" + M.editorActionHeight + "px;padding:0 10px;background:" + ACCENT + ";color:#fff;font-size:" + M.itemFont + "px;line-height:1;font-family:inherit;font-weight:500;cursor:pointer;opacity:0.4";',
     '      const syncSave = () => { save.style.opacity = ta.value.trim() ? "1" : "0.4"; };',
     '      ta.oninput = syncSave;',
@@ -249,7 +249,7 @@ export function buildSelectionWatcherScript(
     '        if (!rich) return;',
     '        window.__unyraPickSel = { text: rich.text, term: rich.term, occurrence: rich.occurrence, body: body, at: Date.now() };',
     '        hide();',
-    '        if (typeof window.__unyraMenuPick === "function") window.__unyraMenuPick(mode === "note" ? "selection:note" : "selection:ask");',
+    '        if (typeof window.__unyraMenuPick === "function") window.__unyraMenuPick("selection:note");',
     '      };',
     '      foot.appendChild(back);',
     '      foot.appendChild(save);',
@@ -290,8 +290,7 @@ export function buildSelectionWatcherScript(
     '      b.onclick = (e) => {',
     '        e.preventDefault();',
     '        e.stopPropagation();',
-    '        if (it.action === "selection:note") { openEditor("note"); return; }',
-    '        if (it.action === "selection:ask") { openEditor("ask"); return; }',
+    '        if (it.action === "selection:note") { openEditor(); return; }',
     '        pick(it);',
     '      };',
     '      row.appendChild(b);',
@@ -325,7 +324,7 @@ export function buildSelectionWatcherScript(
     '    const host = document.getElementById(MENU_ID);',
     '    if (!host) return;',
     '    if (e.key === "Escape") { e.preventDefault(); hide(); return; }',
-    '    // 正在就地写注解 / 询问：数字是正文，不是快捷键',
+    '    // 正在就地写注解：数字是正文，不是快捷键',
     '    const active = document.activeElement;',
     '    if (active && (active.tagName === "TEXTAREA" || active.tagName === "INPUT" || active.isContentEditable)) return;',
     '    if (host.querySelector("textarea")) return;',

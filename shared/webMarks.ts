@@ -84,23 +84,23 @@ export interface WebMarkTheme {
   understand: string
 }
 
-/** 四个右键动作（与文档页划词菜单的四个 key 一一对应） */
-export type WebAnnotAction = 'understand' | 'note' | 'ask' | 'mark'
+/** 三个内置动作（与文档页划词菜单的三项一一对应） */
+export type WebAnnotAction = 'understand' | 'note' | 'mark'
 
-export const WEB_ANNOT_ACTIONS: WebAnnotAction[] = ['understand', 'note', 'ask', 'mark']
+export const WEB_ANNOT_ACTIONS: WebAnnotAction[] = ['understand', 'note', 'mark']
 
 /** 主进程 → 渲染层：网页里点了某一项 */
 export interface WebSelectionPayload {
   wcId: number
-  /** 内置四项是 WebAnnotAction；插件贡献的菜单项是 `plugin:<uuid>:<id>`（原样带回） */
+  /** 内置三项是 WebAnnotAction；插件贡献的菜单项是 `plugin:<uuid>:<id>`（原样带回） */
   action: string
-  /** 选区文字（原样，给「询问」复述用） */
+  /** 选区文字（原样） */
   text: string
   /** 词条（按选区重新取的，跨元素时与 text 不同） */
   term: string
   /** 这是词条在页面里第几次出现（从 0 起） */
   occurrence: number
-  /** 划词菜单里就地写下的注解 / 询问内容；旧菜单不带这个字段 */
+  /** 划词菜单里就地写下的注解内容；旧菜单不带这个字段 */
   body?: string
   /** 选区在页面文本里的绝对区间（左闭右开） */
   start?: number
@@ -112,7 +112,7 @@ export interface SelectionMenuExtra {
   /** 完整动作名：`plugin:<uuid>:<id>`，点中后原样回传 */
   action: string
   label: string
-  /** 内联 SVG 字符串（与内置四项同一套尺寸口径）；省略则只显示文字 */
+  /** 内联 SVG 字符串（与内置三项同一套尺寸口径）；省略则只显示文字 */
   icon?: string
   /**
    * 只在这些条件下出现：短词条（≤40 字、无句读）。默认 false＝任何选区都出现。
@@ -223,11 +223,10 @@ export function buildSelectionScript(): string {
   ].join('\n')
 }
 
-/** 划词菜单的文案（与文档页四项同名） */
+/** 划词菜单的文案（与文档页三项同名） */
 export interface SelectionMenuLabels {
   understand: string
   note: string
-  ask: string
   mark: string
 }
 

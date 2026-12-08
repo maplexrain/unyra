@@ -10,12 +10,12 @@
  * 所以统一在「定义」这一层，而不是硬凑成一个组件。
  */
 
-export type SelectionItemKey = 'understand' | 'note' | 'ask' | 'mark'
+export type SelectionItemKey = 'understand' | 'note' | 'mark'
 
 export interface SelectionItemDef {
   key: SelectionItemKey
   /** 浏览器页回执给主进程的动作名 */
-  action: 'selection:learn' | 'selection:note' | 'selection:ask' | 'selection:mark'
+  action: 'selection:learn' | 'selection:note' | 'selection:mark'
   /** 显示顺序 = 数字键，1 起 */
   hotkey: number
   /** i18n key（渲染前再 t()） */
@@ -48,17 +48,9 @@ export const SELECTION_ITEMS: readonly SelectionItemDef[] = [
       '<path d="M12.3 2.9l2.2 2.2L6 13.6l-3 .8.8-3z"/><path d="M10.9 4.3l2.2 2.2"/>',
   },
   {
-    key: 'ask',
-    action: 'selection:ask',
-    hotkey: 3,
-    label: '询问',
-    paths:
-      '<path d="M15.2 10.6a2 2 0 0 1-2 2H6.4L3 15.2V5a2 2 0 0 1 2-2h8.2a2 2 0 0 1 2 2z"/><path d="M6.6 7h4.8M6.6 9.6h3.2"/>',
-  },
-  {
     key: 'mark',
     action: 'selection:mark',
-    hotkey: 4,
+    hotkey: 3,
     label: '标记',
     labelMarked: '取消标记',
     paths: '<path d="M4.2 11.6l2-4.4 4.6-4.6 3 3-4.6 4.6z"/><path d="M3 15.4h7.4"/>',
@@ -115,7 +107,6 @@ export const SELECTION_PALETTE = {
 /**
  * 内置条目按「能不能了解」筛一遍，顺序与热键原样保留。
  * 「已标记」只改文案（labelMarked），不动条目，所以不参与筛选。
- */
-export function builtinSelectionItems(opts: { understand: boolean }): SelectionItemDef[] {
+ */export function builtinSelectionItems(opts: { understand: boolean }): SelectionItemDef[] {
   return SELECTION_ITEMS.filter((it) => it.key !== 'understand' || opts.understand).map((it) => ({ ...it }))
 }

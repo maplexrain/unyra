@@ -165,6 +165,10 @@ async function runUnderstandLoop(opts: {
   explanation: () => string
   write: (content: string) => void
   signal?: AbortSignal
+  /** 正文增量：只有最终那一跳的正文是给用户看的回答 */
+  onDelta?: (chunk: string) => void
+  /** 中间工具跳的正文不是答案：进入下一跳前让界面清掉 */
+  onReset?: () => void
 }): Promise<{ content: string; wrote: boolean }> {
   const settings = loadAiSettings()
   if (!hasApiKey(settings)) {
@@ -204,6 +208,8 @@ async function runUnderstandLoop(opts: {
   }
 
   for (let hop = 0; hop < 4; hop++) {
+    // 上一跳如果调了工具，它流出来的前言不是答案；下一跳从干净的一行重新开始
+    if (hop > 0) opts.onReset?.()
     const lastHop = hop === 3
     const res = await streamChatWith(provider, model, {
       messages,
@@ -212,6 +218,9 @@ async function runUnderstandLoop(opts: {
       temperature: 0.4,
       signal: opts.signal,
       purpose: 'annotate',
+      onDelta: (d) => {
+        if (d.content) opts.onDelta?.(d.content)
+      },
     })
     if (lastHop || !res.toolCalls.length) {
       return { content: res.content.trim(), wrote }
@@ -285,6 +294,10 @@ export async function followUpUnderstand(opts: {
   profile?: UserProfile
   signal?: AbortSignal
   onWrite: (body: string) => void
+  /** 流式正文：面板用它做打字机效果 */
+  onDelta?: (chunk: string) => void
+  /** 工具跳之间清空临时正文 */
+  onReset?: () => void
 }): Promise<UnderstandFollowUpResult> {
   const message = opts.message.trim()
   if (!message) throw new AiRequestError('追问内容为空')
@@ -313,6 +326,8 @@ export async function followUpUnderstand(opts: {
       opts.onWrite(content)
     },
     signal: opts.signal,
+    onDelta: opts.onDelta,
+    onReset: opts.onReset,
   })
   const reply = result.content.trim() || (result.wrote ? '释义已更新。' : '')
   if (!reply) throw new AiRequestError('AI 未能回答这次追问，请重试')

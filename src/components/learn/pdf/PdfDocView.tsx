@@ -76,7 +76,7 @@ import { usePdfUnderstandChat } from './usePdfUnderstandChat'
 interface Props {
   path: string
   scale?: number
-  /** 说一句话（复制成功、询问不可用这类） */
+  /** 说一句话（复制成功、标注提示这类） */
   onToast?: (msg: string) => void
   /**
    * 右键「创建节点」：把这份 PDF 复制进目标 files/ 并建卡。返回新节点，供「未绑定先建节点」
@@ -87,8 +87,6 @@ interface Props {
     title: string,
     seed?: { annotations: Annotation[]; ocrCache?: FileOcrCache },
   ) => Promise<{ nodeId: string } | null> | void
-  /** 划词「询问」：交给当前目标导师 */
-  onAsk?: (payload: { question: string; text: string; pageNum: number; path: string; title: string }) => void
   /** 这枚页签背后的文件节点（缺省 = 还没绑定节点，标注暂存 localStorage） */
   fileNodeId?: string
   /** 文件节点上的标注 / OCR 缓存：绑定后以节点为准 */
@@ -106,7 +104,6 @@ export const PdfDocView = memo(function PdfDocView({
   scale: baseScale = 1.0,
   onToast,
   onCreateNode,
-  onAsk,
   fileNodeId,
   nodeAnnotations,
   nodeOcrCache,
@@ -122,7 +119,7 @@ export const PdfDocView = memo(function PdfDocView({
   const rootRef = useRef<HTMLDivElement | null>(null)
   const scrollRef = useRef<HTMLDivElement | null>(null)
 
-  /** 划词浮动菜单的当前选区（选区丢失后仍留一份，顶栏「询问」还要用它） */
+  /** 划词浮动菜单的当前选区（选区丢失后仍留一份，菜单收起时还要画标记） */
   const [selection, setSelection] = useState<PdfSelection | null>(null)
   const [selectionOpen, setSelectionOpen] = useState(false)
   /** 「未绑定先建节点」的标记闸门：确认框与进行中的创建 */
@@ -130,15 +127,6 @@ export const PdfDocView = memo(function PdfDocView({
   const [creatingNode, setCreatingNode] = useState(false)
   /** 注解统计 tip 里点「修改」：用与正文注解同一个 NoteDialog */
   const [editingId, setEditingId] = useState<string | null>(null)
-
-  const askSelected = useCallback(() => {
-    if (!selection) {
-      onToast?.(t('先在 PDF 中选中一段文字'))
-      return
-    }
-    setSelection({ ...selection, openMode: 'ask' })
-    setSelectionOpen(true)
-  }, [selection, onToast])
 
   /** 页高换算表（ref 持有，方法本身不触发渲染；变化经 dimsVersion 广播） */
   const pageMetrics = useRef(new PdfPageMetrics())
@@ -174,7 +162,6 @@ export const PdfDocView = memo(function PdfDocView({
   const { toolbar: explainToolbar, layer: explainLayer, explanationsFor, onExplainHover } =
     usePdfExplain({
       scrollRef,
-      onAsk: askSelected,
       onEditAnnotation: (id) => setEditingId(id),
       onFollowUp: openUnderstandChat,
     })
@@ -498,17 +485,6 @@ export const PdfDocView = memo(function PdfDocView({
   )
 
   const editing = editingId ? annotations.find((a) => a.id === editingId) : null
-
-  const askSelection = useCallback(
-    (sel: PdfSelection, question: string) => {
-      if (!onAsk) {
-        onToast?.(t('当前页面还不能提问'))
-        return
-      }
-      onAsk({ question, text: sel.text, pageNum: sel.pageNum, path, title: name })
-    },
-    [onAsk, onToast, path, name],
-  )
 
   const marksFor = useCallback(
     (pageNum: number) => annotations.filter((a) => a.pageNum === pageNum),
@@ -904,7 +880,6 @@ export const PdfDocView = memo(function PdfDocView({
         onClose={() => setSelectionOpen(false)}
         onUnderstand={understandSelection}
         onSaveNote={saveSelectionNote}
-        onAsk={askSelection}
         onToggleMark={toggleSelectionMark}
       />
 

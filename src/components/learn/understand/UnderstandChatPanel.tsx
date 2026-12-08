@@ -64,6 +64,8 @@ export default function UnderstandChatPanel({
   const [thread, setThread] = useState<AnnotationTurn[]>(initialThread ?? [])
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
+  /** 正在流式返回的正文：按增量追加，形成打字机效果 */
+  const [streaming, setStreaming] = useState('')
   const [error, setError] = useState('')
   const listRef = useRef<HTMLDivElement | null>(null)
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
@@ -81,11 +83,11 @@ export default function UnderstandChatPanel({
     }
   }, [])
 
-  // 新消息进来滚到底：聊天窗高度有限，自动跟到最后一条
+  // 新消息进来滚到底：聊天窗高度有限，自动跟到最后一条；流式增量也要跟着走
   useEffect(() => {
     const el = listRef.current
     if (el) el.scrollTop = el.scrollHeight
-  }, [thread.length, busy, body])
+  }, [thread.length, busy, body, streaming])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -103,6 +105,7 @@ export default function UnderstandChatPanel({
     setThread(nextThread)
     setDraft('')
     setError('')
+    setStreaming('')
     setBusy(true)
     // 先把用户的追问落盘：即使回答失败，记录与计数也不会丢
     onPersist({ thread: nextThread })
@@ -115,6 +118,13 @@ export default function UnderstandChatPanel({
       thread,
       message: text,
       signal: ac.signal,
+      // 模型每吐一段就追加一段；工具跳之间把不是答案的临时正文清掉
+      onDelta: (chunk) => {
+        if (aliveRef.current) setStreaming((prev) => prev + chunk)
+      },
+      onReset: () => {
+        if (aliveRef.current) setStreaming('')
+      },
       onWrite: (next) => {
         if (!aliveRef.current) return
         setBody(next)
@@ -123,14 +133,19 @@ export default function UnderstandChatPanel({
     })
       .then(({ reply, explanation: latest }) => {
         if (!aliveRef.current) return
+        // 先收掉流式气泡，再落正式轮次：避免「回答已出现但下面还闪一下正在回答」
+        setBusy(false)
         const assistant: AnnotationTurn = { role: 'assistant', content: reply, at: Date.now() }
         const done = [...nextThread, assistant]
         setThread(done)
         setBody(latest)
+        setStreaming('')
         onPersist({ thread: done, body: latest })
       })
       .catch((err: unknown) => {
         if (!aliveRef.current || ac.signal.aborted) return
+        setBusy(false)
+        setStreaming('')
         setError(err instanceof Error ? err.message : t('追问失败，请重试'))
       })
       .finally(() => {
@@ -203,9 +218,23 @@ export default function UnderstandChatPanel({
           </div>
         ))}
         {busy && (
-          <div className="flex items-center gap-1.5 pl-0.5 text-[11px] text-ink-faint">
-            <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-seal" />
-            {t('正在回答…')}
+          <div className="flex justify-start">
+            <div className="max-w-[88%] rounded-lg rounded-tl-sm border border-line bg-paper px-2.5 py-2">
+              {streaming.trim() ? (
+                <div
+                  className="moji-agent-md text-[12px] leading-relaxed text-ink"
+                  dangerouslySetInnerHTML={{ __html: renderNote(streaming) }}
+                />
+              ) : (
+                <div className="flex items-center gap-1.5 text-[11px] text-ink-faint">
+                  <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-seal" />
+                  {t('正在回答…')}
+                </div>
+              )}
+              {streaming.trim() && (
+                <span className="ml-0.5 inline-block h-[1em] w-[2px] animate-pulse bg-seal align-baseline" />
+              )}
+            </div>
           </div>
         )}
         {error && <div className="rounded bg-seal/10 px-2 py-1.5 text-[11px] text-seal-deep">{error}</div>}

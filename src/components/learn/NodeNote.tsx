@@ -65,13 +65,6 @@ interface Props {
   onUpdateAnnotation?: (term: string, patch: { body?: string; thread?: AnnotationTurn[] }) => void
   /** 目标知识库里的词条没有本地注解：追问前先落一份本地副本，thread 才有地方存 */
   onSaveUnderstand?: (term: string, body: string, occurrence?: number) => void
-  /** 选中一段文字 → 就该段向 AI 提问（带源文位置，便于 Agent 精确定位） */
-  onAsk: (payload: {
-    question: string
-    text: string
-    start?: number
-    end?: number
-  }) => void | Promise<void>
   /** 保存一条自己写的注解（Markdown + 样式）；同一词条再次保存即覆盖 */
   onSaveAnnotation?: (term: string, body: string, style?: AnnotationStyle, occurrence?: number) => void
   /** 删除某词条上的注解 */
@@ -155,7 +148,7 @@ function excerptAround(content: string, term: string, occurrence = 0): string {
  *
  * 用解析库（marked + KaTeX + DOMPurify）把源文渲染成静态 HTML，
  * 因此不存在「点击後回落源码」这回事，也没有任何编辑入口。仍支持选中文字：
- * 了解（一次性轻量释义）、注解（自己写批注）、询问（提问）、标记（高亮）。
+ * 了解（一次性轻量释义）、注解（自己写批注）、标记（高亮）。
  */
 export default memo(function NodeNote({
   node,
@@ -165,7 +158,6 @@ export default memo(function NodeNote({
   onGenerateDoc,
   onManualWrite,
   onUnderstand,
-  onAsk,
   onSaveAnnotation,
   onDeleteAnnotation,
   onUpdateAnnotation,
@@ -256,19 +248,13 @@ export default memo(function NodeNote({
   const {
     menu,
     menuRef,
-    inputRef,
     noteRef,
-    asking,
-    setAsking,
-    question,
-    setQuestion,
     noting,
     setNoting,
     note,
     setNote,
     menuMounted,
     menuClosing,
-    setMenuOpen,
     dismiss,
   } = useSelectionMenu({ bodyRef, content, html })
 
@@ -439,18 +425,6 @@ export default memo(function NodeNote({
     onUnderstand(term, menu.occurrence, snippet, tab)
   }
 
-  const submitAsk = () => {
-    if (!menu) return
-    const q = question.trim()
-    if (!q) return
-    const { text, loc } = menu
-    setAsking(false)
-    setQuestion('')
-    setMenuOpen(false)
-    // 保留选区，便于用户回看自己问的是哪一段
-    void onAsk({ question: q, text, start: loc?.start, end: loc?.end })
-  }
-
   /**
    * 一项真正做什么。列表里只放**长相**（名字、图标、提示），动作收在这一个 switch 里：
    * 它们要读 ref（见 cannotAnnotate）、要改状态，散在数组里既不好读，
@@ -458,7 +432,6 @@ export default memo(function NodeNote({
    */
   const runAction = (key: MenuAction['key']): void => {
     if (key === 'understand') return doUnderstand()
-    if (key === 'ask') return setAsking(true)
     if (key === 'mark') {
       const term = menu?.term ?? ''
       const at = menu?.occurrence ?? 0
@@ -632,12 +605,7 @@ export default memo(function NodeNote({
                 menu={menu}
                 pending={pending}
                 menuRef={menuRef}
-                inputRef={inputRef}
                 noteRef={noteRef}
-                asking={asking}
-                question={question}
-                setQuestion={setQuestion}
-                setAsking={setAsking}
                 noting={noting}
                 note={note}
                 setNote={setNote}
@@ -652,7 +620,6 @@ export default memo(function NodeNote({
                 onSaveNote={saveInlineNote}
                 menuClosing={menuClosing}
                 runAction={runAction}
-                submitAsk={submitAsk}
                 onClose={dismiss}
               />
             )

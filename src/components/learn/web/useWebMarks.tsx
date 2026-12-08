@@ -7,11 +7,10 @@
  *    「删掉那一处」，界面上叫「取消标记」。
  * 2. 动作同名同义：了解 → `generateUnderstandExplanation`（useConceptActions.understandConcept）；
  *    注解 → `NoteDialog`（同一个组件，支持 Markdown / 修改 / 删除）；
- *    询问 → 输入框里写一句话交给导师（askAboutSelection 的网页版）；
  *    标记 → 来回切换。
  * 3. 入口同形：文档页是划完词弹出的菜单；网页的选区活在 guest 里，所以菜单画在 guest 页面内
  *    （shared/webMarks 的 watcher：选中就浮在选区上方，Esc 收起），点击仍从同一条回执通道回来。
- *    五项 = 四项内置动作 + 「清除样式」（按区间求交清掉划到的那些）。
+ *    菜单项 = 三项内置动作 + 「清除样式」（按区间求交清掉划到的那些）。
  * 4. 画法按网页的特性来：不往网页 DOM 里插 span，另挂一层覆盖层（见 shared/webMarks）。
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
@@ -149,9 +148,6 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
     explanation: string
     request: UnderstandRequest
   } | null>(null)
-  /** 询问输入框：文档页里它是划词菜单的另一态，网页没有那枚菜单，就在页面下方摆一条 */
-  const [asking, setAsking] = useState<{ term: string; occurrence: number; text: string } | null>(null)
-  const [question, setQuestion] = useState('')
   /** 未绑定节点时点「标记」：先问是否给这枚网页建节点 */
   const [pendingMark, setPendingMark] = useState<{ term: string; occurrence: number } | null>(null)
   const [creatingNode, setCreatingNode] = useState(false)
@@ -254,18 +250,9 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
         p.understand(node.id, term, occurrence, payload.text)
         return
       }
-      // 划词菜单里就地写好的注解 / 询问：直接落盘，不再另开底部大输入框
+      // 划词菜单里就地写好的注解：直接落盘，不再另开底部大输入框
       if (payload.action === 'note' && payload.body?.trim()) {
         p.save(node.id, term, payload.body.trim(), existing?.occurrence ?? occurrence)
-        return
-      }
-      if (payload.action === 'ask' && payload.body?.trim()) {
-        p.ask(node.id, { question: payload.body.trim(), text: payload.text, term })
-        return
-      }
-      if (payload.action === 'ask') {
-        setQuestion('')
-        setAsking({ term, occurrence, text: payload.text })
         return
       }
       // 注解：已存在同词条的注解时进编辑态并预填（与文档页的 openNote 同一条规则）
@@ -489,41 +476,6 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
             webAnnotProvider()?.remove(node.id, dialog.term)
           }}
         />
-      )}
-      {asking && (
-        <div className="fixed bottom-6 left-1/2 z-40 flex w-[min(560px,calc(100vw-32px))] -translate-x-1/2 items-center gap-1 rounded-lg border border-line-strong bg-card p-1.5 shadow-[0_12px_32px_rgba(31,27,23,0.18)]">
-          <input
-            autoFocus
-            value={question}
-            onChange={(e) => setQuestion(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                e.preventDefault()
-                const q = question.trim()
-                if (!q) return
-                const node = ref.current.node()
-                const target = asking
-                setAsking(null)
-                setQuestion('')
-                if (!node || node.kind !== 'web') return
-                webAnnotProvider()?.ask(node.id, { question: q, text: target.text, term: target.term })
-              } else if (e.key === 'Escape') {
-                e.preventDefault()
-                setAsking(null)
-                setQuestion('')
-              }
-            }}
-            placeholder="就选中的这段内容提问，回车发送"
-            className="min-w-0 flex-1 rounded-md border border-line bg-paper-deep/50 px-2.5 py-1.5 text-[12px] text-ink outline-none transition placeholder:text-ink-faint focus:border-seal/50"
-          />
-          <button
-            type="button"
-            onClick={() => setAsking(null)}
-            className="shrink-0 rounded-md px-2 py-1 text-[11.5px] text-ink-soft transition hover:bg-seal/10 hover:text-seal-deep"
-          >
-            取消
-          </button>
-        </div>
       )}
       {understandChat && (
         <UnderstandChatPanel

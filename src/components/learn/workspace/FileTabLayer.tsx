@@ -43,14 +43,6 @@ export interface FileTabLayerProps {
   ) => Promise<{ nodeId: string } | null> | void
   /** 文件节点数据回写（PDF 标注 / OCR 缓存） */
   onPatchFileNode?: (nodeId: string, patch: { annotations?: Annotation[]; ocrCache?: FileOcrCache }) => void
-  /** PDF 划词「询问」 */
-  onPdfAsk: (payload: {
-    question: string
-    text: string
-    pageNum: number
-    path: string
-    title: string
-  }) => void
 }
 
 /**
@@ -77,7 +69,6 @@ export const FileTabLayer = memo(function FileTabLayer({
   getOutlineSlot,
   onToast,
   onPdfCreateNode,
-  onPdfAsk,
   onPatchFileNode,
 }: FileTabLayerProps) {
   // 冷页签虚拟化：只挂载当前激活与最近激活的至多 5 个文件文档，其余冷休眠避免海量磁盘读取与 DOM 膨胀
@@ -161,7 +152,6 @@ export const FileTabLayer = memo(function FileTabLayer({
               onPdfCreateNode={(p, title, seed) =>
                 onPdfCreateNode(p, title, seed, { tabId: tab.id, groupId })
               }
-              onPdfAsk={onPdfAsk}
               fileNodeId={nodeId}
               nodeAnnotations={fileNode?.kind === 'file' ? fileNode.data.annotations : undefined}
               nodeOcrCache={fileNode?.kind === 'file' ? fileNode.data.ocrCache : undefined}

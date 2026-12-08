@@ -116,7 +116,7 @@ export default function WebPage({
   }, [onPageReady])
 
   /*
-   * 页内标注（划词浮层「了解 / 注解 / 询问 / 标记」）：主进程把浮层点击连同锚点推回来，
+   * 页内标注（划词浮层「了解 / 注解 / 标记」）：主进程把浮层点击连同锚点推回来，
    * 这里认出自己这只 guest，写进网页卡再就地画出来（见 useWebMarks）。
    * 只有网页卡存得下标注——文件卡的字段口径里没有这一项。
    */
@@ -464,7 +464,7 @@ export default function WebPage({
         allowpopups={ALLOW_POPUPS}
         style={{ display: 'flex', width: '100%', height: '100%' }}
       />
-      {/* 页内标注的两块宿主 DOM：40px 竖工具栏 + 注解列表（AnnotRail）、注解输入区与询问框 */}
+      {/* 页内标注的两块宿主 DOM：40px 竖工具栏 + 注解列表（AnnotRail）、注解输入区 */}
       {webAnnotOverlay}
       {/* 插件浮层：页签右上角；只画当前可见的那一枚，避免隐藏页签里也有同一条面板 */}
       {active && <PluginSurfacePanels surface="web" />}

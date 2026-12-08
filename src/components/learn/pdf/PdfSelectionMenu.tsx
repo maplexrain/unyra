@@ -1,8 +1,8 @@
 /**
- * PDF 选中文字后的浮动菜单：了解 / 注解 / 询问 / 标记。
+ * PDF 选中文字后的浮动菜单：了解 / 注解 / 标记。
  *
  * 交互口径照网页页签的划词菜单：选中就浮在选区下方，点别处 / 滚动 / Esc 收起；
- * 「注解」「询问」会就地展开一个小输入区，不另开弹窗打断阅读。
+ * 「注解」会就地展开一个小输入区，不另开弹窗打断阅读。
  * 「了解」等一次轻量模型请求，结果先在这张卡里显示，同时由宿主存成 understand 标注。
  *
  * 卡片本体是 shared/selectionMenuDefs 那套共享件的 React 渲染器（selection/SelectionMenuCard），
@@ -25,8 +25,6 @@ export interface PdfSelection {
   /** 浮层的视口锚点（选区第一行左下角） */
   x: number
   y: number
-  /** 从顶栏「询问」直接打开时，跳过菜单直接进输入态 */
-  openMode?: 'menu' | 'ask'
 }
 
 interface Props {
@@ -37,11 +35,10 @@ interface Props {
   onClose: () => void
   onUnderstand: (selection: PdfSelection) => Promise<string>
   onSaveNote: (selection: PdfSelection, body: string) => void
-  onAsk: (selection: PdfSelection, question: string) => void
   onToggleMark: (selection: PdfSelection) => void
 }
 
-type Mode = 'menu' | 'note' | 'ask' | 'result'
+type Mode = 'menu' | 'note' | 'result'
 
 export function PdfSelectionMenu({
   open,
@@ -50,7 +47,6 @@ export function PdfSelectionMenu({
   onClose,
   onUnderstand,
   onSaveNote,
-  onAsk,
   onToggleMark,
 }: Props) {
   const ref = useRef<HTMLDivElement | null>(null)
@@ -59,18 +55,16 @@ export function PdfSelectionMenu({
   const [error, setError] = useState('')
   const [result, setResult] = useState('')
   const [note, setNote] = useState('')
-  const [question, setQuestion] = useState('')
 
   useDismissOn({ onClose, scroll: true, resize: true, escape: true })
 
   // 换了一处选区：回到菜单态，清掉上一处的输入与结果
   useEffect(() => {
-    setMode(selection?.openMode === 'ask' ? 'ask' : 'menu')
+    setMode('menu')
     setBusy(false)
     setError('')
     setResult('')
     setNote('')
-    setQuestion('')
   }, [selection])
 
   // 输入区展开后卡片会变高/变宽；在绘制前重新夹进视口
@@ -107,13 +101,6 @@ export function PdfSelectionMenu({
     onClose()
   }
 
-  const sendQuestion = () => {
-    const q = question.trim()
-    if (!q) return
-    onAsk(selection, q)
-    onClose()
-  }
-
   // 动作行：顺序 / 图标形状来自共享定义，这里只给「点了做什么」与 PDF 自己的忙碌态
   const items =
     mode === 'menu'
@@ -135,10 +122,6 @@ export function PdfSelectionMenu({
             }
             if (def.key === 'note') {
               setMode('note')
-              return
-            }
-            if (def.key === 'ask') {
-              setMode('ask')
               return
             }
             onToggleMark(selection)
@@ -163,18 +146,17 @@ export function PdfSelectionMenu({
         className="max-w-[calc(100vw-16px)]"
         items={items}
         editor={
-          mode === 'note' || mode === 'ask'
+          mode === 'note'
             ? {
-                value: mode === 'note' ? note : question,
-                placeholder:
-                  mode === 'note' ? t('写一条注解，Enter 保存') : t('就这段内容问点什么，Enter 发送'),
-                onChange: mode === 'note' ? setNote : setQuestion,
-                onEnter: mode === 'note' ? saveNote : sendQuestion,
+                value: note,
+                placeholder: t('写一条注解，Enter 保存'),
+                onChange: setNote,
+                onEnter: saveNote,
                 onEscape: () => setMode('menu'),
-                onSubmit: mode === 'note' ? saveNote : sendQuestion,
+                onSubmit: saveNote,
                 onCancel: () => setMode('menu'),
-                submitLabel: mode === 'note' ? t('保存') : t('发送'),
-                submitDisabled: mode === 'note' ? !note.trim() : !question.trim(),
+                submitLabel: t('保存'),
+                submitDisabled: !note.trim(),
               }
             : undefined
         }

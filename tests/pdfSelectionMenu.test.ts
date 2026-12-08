@@ -19,7 +19,6 @@ function mount(over: Partial<React.ComponentProps<typeof PdfSelectionMenu>> = {}
     onClose: vi.fn(),
     onUnderstand: vi.fn(async () => '这是解释'),
     onSaveNote: vi.fn(),
-    onAsk: vi.fn(),
     onToggleMark: vi.fn(),
     ...over,
   }
@@ -28,11 +27,11 @@ function mount(over: Partial<React.ComponentProps<typeof PdfSelectionMenu>> = {}
 }
 
 describe('PdfSelectionMenu（共享卡片）', () => {
-  it('四项顺序来自共享定义，且 PDF 页不显示按不了的数字键', () => {
+  it('三项顺序来自共享定义，且 PDF 页不显示按不了的数字键', () => {
     const { cleanup } = mount()
     const menu = document.querySelector('[data-pdf-selection-menu]')!
     const labels = Array.from(menu.querySelectorAll('button[role="menuitem"]')).map((b) => b.textContent)
-    expect(labels).toEqual(['了解', '注解', '询问', '标记'])
+    expect(labels).toEqual(['了解', '注解', '标记'])
     expect(menu.querySelector('button[data-hotkey]')).toBeNull()
     cleanup()
   })

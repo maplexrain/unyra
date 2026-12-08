@@ -24,7 +24,6 @@ export type GuestMenuAction =
   | 'selection:mark'
   | 'selection:note'
   | 'selection:learn'
-  | 'selection:ask'
   | 'makeNode'
 
 /** 菜单图标：SVG 由本文件的常量给，随菜单数据传进 guest（不用 emoji） */
@@ -83,11 +82,10 @@ const GUEST_MENU_ICONS: Record<GuestMenuIcon, string> = {
 /** 文案由调用方给（宿主侧用 i18n 的 t() 填，测试填中文即可） */
 export interface GuestMenuLabels {
   translateSelection: string
-  /** 四项内置页内标注（标记 / 注解 / 了解 / 询问） */
+  /** 三项内置页内标注（标记 / 注解 / 了解） */
   mark: string
   note: string
   learn: string
-  ask: string
   fastSelection: string
   aiSelection: string
   copy: string

@@ -135,4 +135,35 @@ describe('了解 Agent：工具循环', () => {
     expect(out.explanation).toBe('熵：系统无序度的度量（改写版）。')
     expect(out.reply).toBe('已按你的要求改写释义。')
   })
+
+  it('追问正文按增量流式输出，工具跳之间把临时正文清掉', async () => {
+    const deltas: string[] = []
+    const resets: number[] = []
+    streamMock
+      .mockImplementationOnce(async (_p: unknown, _m: unknown, opts: { onDelta?: (d: { content?: string }) => void }) => {
+        // 这一跳只是工具前言，不是最终答案
+        opts.onDelta?.({ content: '我先核对原文。' })
+        return result('', [toolCall('r1', 'read_selection', {})])
+      })
+      .mockImplementationOnce(async (_p: unknown, _m: unknown, opts: { onDelta?: (d: { content?: string }) => void }) => {
+        opts.onDelta?.({ content: '最终' })
+        opts.onDelta?.({ content: '回答' })
+        return result('最终回答')
+      })
+
+    const out = await followUpUnderstand({
+      request,
+      explanation: '熵是微观状态数的对数。',
+      thread: [],
+      message: '再讲得直白一点',
+      onWrite: () => {},
+      onDelta: (chunk) => deltas.push(chunk),
+      onReset: () => resets.push(1),
+    })
+
+    expect(deltas).toEqual(['我先核对原文。', '最终', '回答'])
+    // 进入第二跳（真正的回答）前清空工具前言，界面不会闪一段不是答案的字
+    expect(resets).toHaveLength(1)
+    expect(out.reply).toBe('最终回答')
+  })
 })

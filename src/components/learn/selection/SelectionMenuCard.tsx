@@ -1,7 +1,7 @@
 /**
  * 划词菜单卡片：文档页与 PDF 页共用的那一张（浏览器页在 guest 页面里，见 shared/webSelectionMenu）。
  *
- * 只负责「长什么样」：顶部选中文字预览 + 关闭、横排动作、就地展开的注解 / 询问输入区、了解结果。
+ * 只负责「长什么样」：顶部选中文字预览 + 关闭、横排动作、就地展开的注解输入区、了解结果。
  * 「点了做什么」由调用方通过 items / editor / result 传进来——两页的状态机不同，不在这里合并。
  */
 import type { ReactNode, RefObject, TextareaHTMLAttributes } from 'react'
@@ -58,7 +58,7 @@ export interface SelectionMenuEditor {
   submitLabel: string
   submitDisabled: boolean
   textareaRef?: RefObject<HTMLTextAreaElement | null>
-  /** 打开就聚焦（文档页的「询问」由 useSelectionMenu 自己聚焦并 preventScroll，传 false） */
+  /** 打开就聚焦（传 false 时由调用方负责聚焦并 preventScroll） */
   autoFocus?: boolean
   /** 输入框额外属性（文档页要关自动填充） */
   textareaProps?: TextareaHTMLAttributes<HTMLTextAreaElement>

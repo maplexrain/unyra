@@ -2,7 +2,7 @@
  * 这个文件负责：正文选区上的全部动作——
  * 「学习」（选中词条或 moji:learn 链接 → 对齐大纲目标项 → port 延伸建文档 → 导师开讲）、
  * 「了解」（词条旁挂一条 AI 注解）、
- * 自己写注解 / 删注解、「询问」（就选段向导师提问），以及 AI 写的「点击学习」链接的注册。
+ * 自己写注解 / 删注解、Vim `:ask` 的就选段提问，以及 AI 写的「点击学习」链接的注册。
  *
  * 这几件事共用同一条原则：**正文渲染层只报告发生了什么，决定权在这里**——
  * 建不建节点、发哪段上下文、没配 Key 时拦不拦，都是与 Agent、store 打交道的活。
@@ -56,7 +56,7 @@ export interface ConceptActionsDeps {
   agent: AgentApi
   hasKey: boolean
   providerName: string
-  /** 焦点格那份文档的派生值（询问时的 path / 上下文按它算，见 askAboutSelection） */
+  /** 焦点格那份文档的派生值（Vim `:ask` 的 path / 上下文按它算，见 askAboutSelection） */
   docSource: DocSource | null
   setCreating: (v: boolean) => void
 }
@@ -280,7 +280,7 @@ export function useConceptActions(deps: ConceptActionsDeps) {
   /* ---------- 选中一段文字 → 就地向 AI 提问 ---------- */
 
   /**
-   * 「询问」：菜单里输入疑问后回车触发。位置由 NodeNote 在渲染 DOM 上
+   * 「询问」：Vim `:ask` 等入口用。位置由 NodeNote 在渲染 DOM 上
    * 映射成源文偏移后一并送来（见 lib/sourceMap），这里只负责组装上下文。
    * 只给位置、不复述选段内容——Agent 用节点对象自取（省 token，且读到的
    * 一定是文档当前的真实内容）。
@@ -350,36 +350,8 @@ export function useConceptActions(deps: ConceptActionsDeps) {
     onToast(body ? t('已为「{0}」添加注解', term) : t('已标记'))
   }
 
-  /**
-   * 网页版的「询问」：文档页给的是源文区间，网页没有源文，就给「哪一页 + 词条 + 引文」，
-   * 让导师自己决定要不要用浏览器工具重开这一页读原文。
-   */
-  const askAboutWeb = (nodeId: string, payload: { question: string; text: string; term: string }) => {
-    if (!hasKey) {
-      onToast(t('提问需要 AI，请先在设置中填写「{0}」的 API Key', providerName))
-      onOpenSettings()
-      return
-    }
-    const s = getLatest()
-    const node = nodeById(s, nodeId)
-    if (!node) return
-    const url = (node as unknown as { data?: { url?: string } }).data?.url ?? ''
-    const context =
-      `【选段位置】我在网页「${node.title}」${url ? `（${url}）` : ''}上选中了一段文字，词条是「${payload.term}」。` +
-      `网页内容不在节点数据里；需要看原文时用浏览器工具重新打开这一页。` +
-      `请针对这段话回答我的疑问。`
-    const quote = { text: payload.text.slice(0, 300) }
-    const convId = resolveDisplayedConversation(s, node.goalId)
-    agent.send(payload.question, {
-      context,
-      quote,
-      ...(convId ? { target: { goalId: node.goalId, nodeId: node.id, conversationId: convId } } : {}),
-    })
-    onToast(t('已就选段提问，回复见角色阵容页签'))
-  }
-
   /*
-   * 网页页签的四项页内标注（标记 / 注解 / 了解 / 询问）：与文档页同一套动作、同一套数据
+   * 网页页签的三项页内标注（标记 / 注解 / 了解）：与文档页同一套动作、同一套数据
    * （见 components/learn/web/useWebMarks 与 learn/types 的 Annotation）。注册在这里而不是
    * 工作区里，是因为这些动作与 toast 本来就归它管；页面侧按 nodeId 取用。
    */
@@ -398,7 +370,6 @@ export function useConceptActions(deps: ConceptActionsDeps) {
       },
       save: saveWebAnnotation,
       remove: (nodeId, term, silent) => deleteAnnotation(nodeId, term, silent),
-      ask: (nodeId, payload) => askAboutWeb(nodeId, payload),
       warn: onToast,
     })
     return () => setWebAnnotProvider(null)
@@ -414,6 +385,5 @@ export function useConceptActions(deps: ConceptActionsDeps) {
     deleteAnnotation,
     askAboutSelection,
     saveWebAnnotation,
-    askAboutWeb,
   }
 }

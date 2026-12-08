@@ -90,14 +90,6 @@ interface Props {
   nodeOcrCache?: FileOcrCache
   /** 写回文件节点：PDF 标注 / OCR 缓存都存这里 */
   onPdfUpdateNode?: (patch: { annotations?: Annotation[]; ocrCache?: FileOcrCache }) => void
-  /** PDF 划词「询问」：交给当前目标的导师会话 */
-  onPdfAsk?: (payload: {
-    question: string
-    text: string
-    pageNum: number
-    path: string
-    title: string
-  }) => void
 }
 
 export default function LocalDoc({
@@ -120,7 +112,6 @@ export default function LocalDoc({
   tick,
   onToast,
   onPdfCreateNode,
-  onPdfAsk,
   fileNodeId,
   nodeAnnotations,
   nodeOcrCache,
@@ -392,7 +383,6 @@ export default function LocalDoc({
         scale={scale}
         onToast={onToast}
         onCreateNode={onPdfCreateNode}
-        onAsk={onPdfAsk}
         fileNodeId={fileNodeId}
         nodeAnnotations={nodeAnnotations}
         nodeOcrCache={nodeOcrCache}
