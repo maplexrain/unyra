@@ -8,9 +8,9 @@ README 只负责介绍项目（它是什么、能做什么、怎么装）。**�
 
 | 文档 | 讲什么 |
 | --- | --- |
-| [learning.md](learning.md) | 学习是怎么组织的：目标 / 节点 / 大纲、选词菜单、注解、目标级对话 |
+| [learning.md](learning.md) | 学习是怎么组织的：目标 / 节点 / 大纲、选词与标注、目标级对话 |
 | [agent.md](agent.md) | 超级导师：人格、上下文压缩、工具气泡、Agent 设置、用户画像 |
-| [role-work-architecture.md](role-work-architecture.md) | 角色层与工作层：七 role、独立上下文的 work、三通道、交付与迁移 |
+| [role-work-architecture.md](role-work-architecture.md) | 角色层与工作层：内置角色、独立上下文的 work、三通道、交付与迁移 |
 | [sandbox-api.md](sandbox-api.md) | 导师唯一那只手：`execute` 工具、path 寻址、全部 api 一览 |
 | [data-and-privacy.md](data-and-privacy.md) | 数据存在哪、长什么样、哪些请求会离开这台机器 |
 
@@ -46,7 +46,8 @@ README 只负责介绍项目（它是什么、能做什么、怎么装）。**�
 
 | 位置 | 是什么 |
 | --- | --- |
-| [`assets/`](assets/) | 上面那些图片素材的存放位置 |
+| [`assets/`](assets/) | 文档里现有图片素材的存放位置 |
+| [readme-image-list.md](readme-image-list.md) | README 当前使用的配图清单与裁剪说明 |
 
 > 这些文档里的行号、文件名与代码片段都对应仓库当前状态。改了行为**请顺手改文档**——
 > 一份说不准的文档比没有文档更坏。
