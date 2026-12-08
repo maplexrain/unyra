@@ -63,15 +63,12 @@ export default function LoginPage({ users, onSignIn, onCreate, hint }: Props) {
       {/* 炫酷浑天星盘与知识星络动态背景 */}
       <LoginBackgroundAnimation />
 
-      {/* 背景柔和氛围光晕 */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -top-32 -left-32 h-96 w-96 rounded-full bg-seal/10 blur-[90px]"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -bottom-32 -right-32 h-96 w-96 rounded-full bg-seal-deep/10 blur-[100px]"
-      />
+      {/* 背景柔和氛围光晕：单独一层裁掉溢出。负偏移的光晕直接挂在滚动容器里，
+          会把可滚动区域撑出 128px，出现假滚动条、页面看着比窗口大 */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+        <div className="absolute -top-32 -left-32 h-96 w-96 rounded-full bg-seal/10 blur-[90px]" />
+        <div className="absolute -bottom-32 -right-32 h-96 w-96 rounded-full bg-seal-deep/10 blur-[100px]" />
+      </div>
 
       <div className="relative z-10 w-full max-w-[440px]">
         {/* 核心卡片容器 */}
