@@ -453,47 +453,54 @@ export default function WebPage({
     )
   }
   return (
-    <div data-web-tab-id={id} data-web-owner={tab.ref.owner ?? 'user'} style={shellStyle}>
-      <webview
-        ref={(el) => {
-          wvRef.current = (el as WebviewTag | null) ?? null
-          registerWebview(id, (el as WebviewTag | null) ?? null)
-        }}
-        src={src}
-        partition={partition}
-        allowpopups={ALLOW_POPUPS}
-        style={{ display: 'flex', width: '100%', height: '100%' }}
-      />
-      {/* 页内标注的两块宿主 DOM：40px 竖工具栏 + 注解列表（AnnotRail）、注解输入区 */}
+    <div
+      data-web-tab-id={id}
+      data-web-owner={tab.ref.owner ?? 'user'}
+      style={shellStyle}
+      className="flex"
+    >
+      {/* 竖工具栏是页面布局的一列，占住 40px；不能浮在网页上遮挡正文 */}
       {webAnnotOverlay}
-      {/* 插件浮层：页签右上角；只画当前可见的那一枚，避免隐藏页签里也有同一条面板 */}
-      {active && <PluginSurfacePanels surface="web" />}
-      {m?.error &&
-        (boundNode?.data.cachedContent ? (
-          /*
-           * 打不开就用节点上那份缓存：网页会失效（站点下线、域名过期、断网、要登录），
-           * 但「这张卡在拓扑图里是讲什么的」不该跟着一起失效——缓存跟着节点数据走，
-           * 分享给别人也还是这一段。
-           */
-          <CachedSnapshotView
-            error={m.error}
-            url={m.url || tab.ref.url}
-            content={boundNode.data.cachedContent}
-            cachedAt={boundNode.data.cachedAt}
-            onRetry={() => wvRef.current?.reload()}
-          />
-        ) : (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-card/95">
-            <p className="max-w-[70%] break-all text-center text-[12.5px] text-ink-soft">{m.error}</p>
-            <button
-              type="button"
-              onClick={() => wvRef.current?.reload()}
-              className="rounded-md border border-line px-3 py-1 text-[12px] text-ink transition hover:bg-line/50"
-            >
-              {t('重试')}
-            </button>
-          </div>
-        ))}
+      <div className="relative h-full min-h-0 min-w-0 flex-1">
+        <webview
+          ref={(el) => {
+            wvRef.current = (el as WebviewTag | null) ?? null
+            registerWebview(id, (el as WebviewTag | null) ?? null)
+          }}
+          src={src}
+          partition={partition}
+          allowpopups={ALLOW_POPUPS}
+          style={{ display: 'flex', width: '100%', height: '100%' }}
+        />
+        {/* 插件浮层：页签右上角；只画当前可见的那一枚，避免隐藏页签里也有同一条面板 */}
+        {active && <PluginSurfacePanels surface="web" />}
+        {m?.error &&
+          (boundNode?.data.cachedContent ? (
+            /*
+             * 打不开就用节点上那份缓存：网页会失效（站点下线、域名过期、断网、要登录），
+             * 但「这张卡在拓扑图里是讲什么的」不该跟着一起失效——缓存跟着节点数据走，
+             * 分享给别人也还是这一段。
+             */
+            <CachedSnapshotView
+              error={m.error}
+              url={m.url || tab.ref.url}
+              content={boundNode.data.cachedContent}
+              cachedAt={boundNode.data.cachedAt}
+              onRetry={() => wvRef.current?.reload()}
+            />
+          ) : (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-card/95">
+              <p className="max-w-[70%] break-all text-center text-[12.5px] text-ink-soft">{m.error}</p>
+              <button
+                type="button"
+                onClick={() => wvRef.current?.reload()}
+                className="rounded-md border border-line px-3 py-1 text-[12px] text-ink transition hover:bg-line/50"
+              >
+                {t('重试')}
+              </button>
+            </div>
+          ))}
+      </div>
     </div>
   )
 }
