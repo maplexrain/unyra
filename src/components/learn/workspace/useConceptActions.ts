@@ -9,7 +9,7 @@
  */
 
 import { useEffect } from 'react'
-import type { AnnotationStyle, DocKind, LearnStore, TabRef } from '../../../learn/types'
+import type { AnnotationStyle, AnnotationTurn, DocKind, LearnStore, TabRef } from '../../../learn/types'
 import { docOf } from '../../../learn/types'
 import {
   addAnnotation,
@@ -18,9 +18,10 @@ import {
   normalizeKey,
   removeAnnotation,
   resolveDisplayedConversation,
+  updateAnnotation,
   updateDoc,
 } from '../../../learn/v4/view'
-import { getNodesByGoal, getNoteNodesOfDoc } from '../../../learn/v4/selectors'
+import { getNode, getNodesByGoal, getNoteNodesOfDoc } from '../../../learn/v4/selectors'
 import { claimTab, openGroupedDoc, withOwners } from '../../../learn/groups'
 import { tabKey } from '../../../learn/tabs'
 import { offsetToLineCol } from '../../../learn/text'
@@ -28,7 +29,11 @@ import { replaceTermWithLink, setLearnLinkHandler } from '../../../lib/nodeLink'
 import type { DocSource } from '../NodeNote'
 import type { useAgent } from '../../../learn/useAgent'
 import { alignLearnToOutline } from './learnConceptAlign'
-import { generateShortAnnotation } from '../../../learn/ai'
+import {
+  generateUnderstandExplanation,
+  type UnderstandRequest,
+  type UnderstandTabContext,
+} from '../../../learn/ai/understand'
 import { setWebAnnotProvider } from '../web/webAnnotProvider'
 import { UNDERSTAND_SELECTION_MAX_CHARS } from '../../../../shared/readingLimits'
 import { t } from '../../../i18n'
@@ -167,13 +172,19 @@ export function useConceptActions(deps: ConceptActionsDeps) {
   })
 
   /**
-   * 「了解」：不建节点、不跑 agent，一次没有工具的一次性请求把这个词解释清楚。
+   * 「了解」：一个带工具的小 Agent 把这个词解释清楚，并把追问入口挂在释义上。
    *
-   * 从前这里走内置工作流（导师要读目标上下文、自己调 node.get / node.update 写注解），
-   * 为了一个词付一整轮会话的 token。现在只发一段「词 + 选段上下文」，拿回一两句话，
-   * 直接挂成这条文档上的 understand 注解——悬停即可看到，token 消耗与延迟都降一个量级。
+   * 与旧的一次性请求不同，模型会先 read_selection 取选段与页签上下文，再
+   * write_explanation 落一条释义；页签上下文由 NodeNote 在划词处一并送来。
+   * 重新了解同一个词会清空旧追问（thread: []），避免新旧释义混在同一段对话里。
    */
-  const understandConcept = (nodeId: string, term: string, occurrence?: number, snippet?: string) => {
+  const understandConcept = (
+    nodeId: string,
+    term: string,
+    occurrence?: number,
+    snippet?: string,
+    tab?: UnderstandTabContext,
+  ) => {
     const s = getLatest()
     const node = nodeById(s, nodeId)
     if (!node) return
@@ -183,10 +194,23 @@ export function useConceptActions(deps: ConceptActionsDeps) {
       return
     }
     onToast(t('正在了解「{0}」…', termLabel(term)))
-    void generateShortAnnotation({ term, context: snippet ? snippet.slice(0, UNDERSTAND_SELECTION_MAX_CHARS) : '' })
+    const request: UnderstandRequest = {
+      term,
+      tab: tab ?? {
+        kind: 'doc',
+        title: node.title,
+        surroundings: snippet ? snippet.slice(0, UNDERSTAND_SELECTION_MAX_CHARS) : '',
+      },
+    }
+    void generateUnderstandExplanation({
+      request,
+      onWrite: () => {
+        // 生成期间这一条注解还不存在；正文由下面的 addAnnotation 一次写入
+      },
+    })
       .then((body) => {
         if (!nodeById(getLatest(), nodeId)) return
-        set(addAnnotation(getLatest(), nodeId, term, body, 'understand', undefined, occurrence))
+        set(addAnnotation(getLatest(), nodeId, term, body, 'understand', undefined, occurrence, []))
         onToast(t('已了解「{0}」', termLabel(term)))
       })
       .catch((err: unknown) => {
@@ -214,6 +238,44 @@ export function useConceptActions(deps: ConceptActionsDeps) {
     set(removeAnnotation(getLatest(), nodeId, term))
     if (!silent) onToast(t('已删除「{0}」的注解', term))
   }
+
+  /** 追问窗口写回释义 / 追问记录：只动这一条 understand 注解 */
+  const updateUnderstand = (
+    nodeId: string,
+    term: string,
+    patch: { body?: string; thread?: AnnotationTurn[] },
+  ) => {
+    set(updateAnnotation(getLatest(), nodeId, term, patch))
+  }
+
+  /**
+   * 目标知识库词条没有本地注解：追问前先落一份同词条的本地 understand 副本，
+   * thread 才有持久化的落点（目标级知识库本身只读）。
+   */
+  const ensureUnderstand = (nodeId: string, term: string, body: string, occurrence?: number) => {
+    const node = nodeById(getLatest(), nodeId)
+    if (!node) return
+    const existing = node.annotations.find((a) => a.term === term && a.kind !== 'note')
+    if (existing) {
+      // 旧注解正文可能被清空 / 导入失败：补回一份可用释义，否则追问窗口会没有落点
+      if (!existing.body.trim()) set(updateAnnotation(getLatest(), nodeId, term, { body }))
+      return
+    }
+    set(addAnnotation(getLatest(), nodeId, term, body, 'understand', undefined, occurrence ?? 0, []))
+  }
+
+  /**
+   * 文档区「了解」相关的三条回调：首次释义、追问写回、目标词条本地落副本。
+   * 打包返回，LearnWorkspace 只摊一行，不再为三个回调各写一条解构。
+   */
+  const understandActions = (nodeId: string) => ({
+    onUnderstand: (term: string, occurrence: number, snippet?: string, tab?: UnderstandTabContext) =>
+      understandConcept(nodeId, term, occurrence, snippet, tab),
+    onUpdateAnnotation: (term: string, patch: { body?: string; thread?: AnnotationTurn[] }) =>
+      updateUnderstand(nodeId, term, patch),
+    onSaveUnderstand: (term: string, body: string, occurrence?: number) =>
+      ensureUnderstand(nodeId, term, body, occurrence),
+  })
 
   /* ---------- 选中一段文字 → 就地向 AI 提问 ---------- */
 
@@ -323,7 +385,17 @@ export function useConceptActions(deps: ConceptActionsDeps) {
    */
   useEffect(() => {
     setWebAnnotProvider({
-      understand: (nodeId, term, occurrence, snippet) => understandConcept(nodeId, term, occurrence, snippet),
+      // 网页页签也要把「标题 + 网址」注入了解提示词，不然模型只看到一段孤立的词
+      understand: (nodeId, term, occurrence, snippet) => {
+        const node = nodeById(getLatest(), nodeId)
+        const rec = getNode(getLatest(), nodeId)
+        understandConcept(nodeId, term, occurrence, snippet, {
+          kind: 'web',
+          title: node?.title ?? '',
+          detail: rec?.kind === 'web' ? ((rec.data as { url?: string }).url ?? '') : '',
+          surroundings: snippet,
+        })
+      },
       save: saveWebAnnotation,
       remove: (nodeId, term, silent) => deleteAnnotation(nodeId, term, silent),
       ask: (nodeId, payload) => askAboutWeb(nodeId, payload),
@@ -335,6 +407,9 @@ export function useConceptActions(deps: ConceptActionsDeps) {
   return {
     openConcept,
     understandConcept,
+    understandActions,
+    updateUnderstand,
+    ensureUnderstand,
     saveAnnotation,
     deleteAnnotation,
     askAboutSelection,

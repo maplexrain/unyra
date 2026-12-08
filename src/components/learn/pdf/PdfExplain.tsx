@@ -17,6 +17,11 @@ import {
 import { explainImageRegion } from '../../../learn/ai/annotation'
 import { t } from '../../../i18n'
 import { ANNOT_TIP, ANNOT_TIP_CLASS, annotTipWidth } from '../../../../shared/annotationTipDefs'
+import {
+  FOLLOW_UP_COUNT_TEXT,
+  FOLLOW_UP_DOTS,
+  FOLLOW_UP_PATH,
+} from '../../../../shared/understandFollowUp'
 
 interface PdfSelectionRect {
   left: number
@@ -49,6 +54,8 @@ interface HoverState {
   y: number
   kind: 'note' | 'understand'
   annotationId?: string
+  /** 这条「了解」已经有多少条追问（tip 上备注用） */
+  followUps?: number
   /** 标记在屏幕上的实测矩形：tip 挂在它正上方，不再跟鼠标走 */
   anchor?: ScreenBox
 }
@@ -71,12 +78,15 @@ export function usePdfExplain({
   scrollRef,
   onAsk,
   onEditAnnotation,
+  onFollowUp,
 }: {
   scrollRef: React.RefObject<HTMLDivElement | null>
   /** 顶栏「询问」：有选中的文字时向导师提问，没有就由宿主提示先选一段 */
   onAsk?: () => void
   /** hover tip 里的「修改」：与左侧注解统计同一条开框路径 */
   onEditAnnotation?: (id: string) => void
+  /** 「了解」tip 里的追问：id 是这条 PDF 注解，anchor 是按钮位置 */
+  onFollowUp?: (id: string, term: string, anchor: { x: number; y: number }) => void
 }) {
   const [mode, setMode] = useState<'idle' | 'select' | 'confirm'>('idle')
   const [selection, setSelection] = useState<Selection | null>(null)
@@ -404,9 +414,14 @@ export function usePdfExplain({
             ANNOT_TIP_CLASS.root,
             // 笔记走「宽 340 + 内边距 0 + 正文区滚动」那一套；箭头要露出气泡外，再取消 overflow 裁剪
             hover.kind === 'note' ? ANNOT_TIP_CLASS.interactive : '',
-            hover.kind === 'note' ? 'moji-anno-pop-tip' : '',
-            // 没有「修改」按钮时不接指针，别挡住下面的正文
-            hover.kind === 'note' && !(hover.annotationId && onEditAnnotation) ? 'moji-anno-pop-passive' : '',
+            // 「了解」带追问按钮时也要能停留 / 点击，箭头同样要露出来
+            hover.kind === 'note' || (hover.kind === 'understand' && hover.annotationId && onFollowUp)
+              ? 'moji-anno-pop-tip'
+              : '',
+            // 没有可点的按钮时不接指针，别挡住下面的正文
+            hover.kind === 'note' && !(hover.annotationId && onEditAnnotation)
+              ? 'moji-anno-pop-passive'
+              : '',
           ]
             .filter(Boolean)
             .join(' ')}
@@ -453,7 +468,44 @@ export function usePdfExplain({
                 )}
               </>
             ) : (
-              hover.text
+              <>
+                {hover.text}
+                {/* 追问入口：与文档侧同一枚 SVG、同一个「N 条追问」口径 */}
+                {hover.annotationId && onFollowUp && (
+                  <button
+                    type="button"
+                    title={t('追问')}
+                    aria-label={
+                      hover.followUps
+                        ? `${t('追问')}，${t(FOLLOW_UP_COUNT_TEXT, hover.followUps)}`
+                        : t('追问')
+                    }
+                    onClick={(e) => {
+                      const id = hover.annotationId
+                      const term = hover.text
+                      const r = e.currentTarget.getBoundingClientRect()
+                      setHover(null)
+                      if (id) onFollowUp(id, term, { x: r.left, y: r.bottom })
+                    }}
+                    className="moji-anno-followup"
+                  >
+                    <svg
+                      viewBox="0 0 18 18"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.15"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d={FOLLOW_UP_PATH} />
+                      {FOLLOW_UP_DOTS.map(([cx, cy]) => (
+                        <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r=".95" fill="currentColor" stroke="none" />
+                      ))}
+                    </svg>
+                    {!!hover.followUps && <span>{t(FOLLOW_UP_COUNT_TEXT, hover.followUps)}</span>}
+                  </button>
+                )}
+              </>
             )}
           </div>
         </div>
@@ -474,13 +526,14 @@ export function usePdfExplain({
       kind: 'note' | 'understand' = 'understand',
       annotationId?: string,
       anchor?: ScreenBox,
+      followUps = 0,
     ) => {
       if (!text) {
         clearHoverSoon()
         return
       }
       cancelHoverClear()
-      setHover({ text, x, y, kind, annotationId, anchor })
+      setHover({ text, x, y, kind, annotationId, anchor, followUps })
     },
     [cancelHoverClear, clearHoverSoon],
   )

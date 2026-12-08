@@ -24,6 +24,8 @@ export function syncAnnotations(root: HTMLElement, prev: Annotation[], next: Ann
     kind: a.kind === 'note' ? 'note' : 'understand',
     style: serializeStyle(a.style),
     occurrence: a.occurrence ?? 0,
+    // 追问记录变了也要重写 span 上的 dataset，tip 的「N 条追问」才能跟上
+    thread: a.thread?.length ?? 0,
   })
   const before = new Map(prev.map((a) => [a.term, fp(a)]))
   const after = new Map(next.map((a) => [a.term, a]))
@@ -52,7 +54,9 @@ export function syncAnnotations(root: HTMLElement, prev: Annotation[], next: Ann
       dirty.add(a.term)
       continue
     }
-    if (was.body !== to.body || was.kind !== to.kind) inPlace.push(() => retagAnnotation(root, a))
+    if (was.body !== to.body || was.kind !== to.kind || was.thread !== to.thread) {
+      inPlace.push(() => retagAnnotation(root, a))
+    }
     if (was.style !== to.style) inPlace.push(() => restyleAnnotation(root, a))
   }
   // 这一轮已经不在列表里的词条：连同它的 span 一起拆掉

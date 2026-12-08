@@ -17,6 +17,7 @@ import { PdfTextLayer } from './PdfTextLayer'
 import type { PdfExplanation, PdfTipAnchor } from './PdfExplain'
 import type { PdfAnnotation } from './pdfAnnotations'
 import type { FileOcrPage } from '../../../learn/v4/model'
+import { countFollowUps } from '../../../../shared/understandFollowUp'
 
 /** 触发 OCR 的观察器余量（px）：页面真视口 300px 内才做识别，纯预取只渲染不识别 */
 const OCR_NEAR_PX = 300
@@ -80,6 +81,7 @@ export interface PdfPageItemProps {
     kind?: 'note' | 'understand',
     annotationId?: string,
     anchor?: PdfTipAnchor,
+    followUps?: number,
   ) => void
   /** 划词留下的标注：了解 / 注解 / 标记（百分比矩形，zoom 无关） */
   marks?: PdfAnnotation[]
@@ -480,8 +482,9 @@ export const PdfPageItem = memo(function PdfPageItem({
                         e.clientX,
                         e.clientY,
                         hoverKind,
-                        hoverKind === 'note' ? linkedAnno?.id : undefined,
+                        linkedAnno?.id,
                         e.currentTarget.getBoundingClientRect(),
+                        countFollowUps(linkedAnno?.thread),
                       )
                   : undefined
               }

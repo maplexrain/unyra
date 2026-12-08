@@ -6,7 +6,7 @@
 
 import type { ExamAttempt, ExamKind, ExamLevel, ExamQuestion } from '../exam/types'
 import type { LessonCourse } from '../classroom/types'
-import type { Annotation } from '../types/node'
+import type { Annotation, AnnotationTurn } from '../types/node'
 
 /* ---------- 类型身份 ---------- */
 
@@ -38,6 +38,8 @@ export interface DocAnnotation {
   body: string
   occurrence?: number
   kind?: string
+  /** 「了解」的追问往来：首次释义仍在 body，这里只存后续问答 */
+  thread?: AnnotationTurn[]
   /** V3 的注解样式（前景/背景/下划线…）：V4 不解释它，原样留着以免用户格式丢失 */
   style?: Record<string, unknown>
 }

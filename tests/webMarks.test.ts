@@ -252,6 +252,28 @@ describe('悬停出卡片（不用点）', () => {
     expect(action).toHaveBeenCalledWith('builtin', '这里有一句要记的话。#0', 'edit')
   })
 
+  it('「了解」卡片提供追问按钮，图标后备注追问条数，点击回传 followup', () => {
+    const action = vi.fn()
+    ;(window as unknown as { __unyraMarkAction: typeof action }).__unyraMarkAction = action
+    paint([{
+      term: '这里有一句要记的话。',
+      body: '一句话释义',
+      kind: 'understand',
+      occurrence: 0,
+      id: '这里有一句要记的话。#0',
+      card: { actions: [{ id: 'followup', label: '追问', text: '2 条追问' }] },
+    }])
+    const hud = document.querySelector('[data-unyra-card="hover"]') as HTMLElement
+    enter(marks('understand')[0])
+    const btn = hud.querySelector('button')!
+    expect(btn.querySelector('svg')).not.toBeNull()
+    expect(btn.textContent).toContain('2 条追问')
+    // 带文案时按钮宽度放开，不再固定 19px
+    expect(btn.style.width).toBe('auto')
+    btn.click()
+    expect(action).toHaveBeenCalledWith('builtin', '这里有一句要记的话。#0', 'followup')
+  })
+
   it('「了解」也能悬停看释义', () => {
     paint([{ term: '这里有一句要记的话。', body: '一句话释义', kind: 'understand' }])
     const hud = document.querySelector('[data-unyra-card="hover"]') as HTMLElement

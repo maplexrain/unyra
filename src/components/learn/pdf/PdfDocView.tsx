@@ -59,7 +59,7 @@ import {
   newPdfAnnotationId,
   type PdfAnnotation,
 } from './pdfAnnotations'
-import { generateShortAnnotation } from '../../../learn/ai/annotation'
+import { generateUnderstandExplanation } from '../../../learn/ai/understand'
 import type { Annotation } from '../../../learn/types'
 import type { FileOcrCache } from '../../../learn/v4/model'
 import { usePdfFileNode } from './usePdfFileNode'
@@ -71,6 +71,7 @@ import {
 } from '../annotationJump'
 import ConfirmDialog from '../../ConfirmDialog'
 import NoteDialog from '../NoteDialog'
+import { usePdfUnderstandChat } from './usePdfUnderstandChat'
 
 interface Props {
   path: string
@@ -139,8 +140,6 @@ export const PdfDocView = memo(function PdfDocView({
     setSelectionOpen(true)
   }, [selection, onToast])
 
-  const { toolbar: explainToolbar, layer: explainLayer, explanationsFor, onExplainHover } =
-    usePdfExplain({ scrollRef, onAsk: askSelected, onEditAnnotation: (id) => setEditingId(id) })
   /** 页高换算表（ref 持有，方法本身不触发渲染；变化经 dimsVersion 广播） */
   const pageMetrics = useRef(new PdfPageMetrics())
   const { pdfDoc, numPages, loading, error } = usePdfDocument(path, pageMetrics)
@@ -167,12 +166,26 @@ export const PdfDocView = memo(function PdfDocView({
     title: name,
   })
 
+  const { openUnderstandChat, resetUnderstandChat, understandLayer } = usePdfUnderstandChat({
+    name,
+    annotations,
+    setAnnotations,
+  })
+  const { toolbar: explainToolbar, layer: explainLayer, explanationsFor, onExplainHover } =
+    usePdfExplain({
+      scrollRef,
+      onAsk: askSelected,
+      onEditAnnotation: (id) => setEditingId(id),
+      onFollowUp: openUnderstandChat,
+    })
+
   // 换文件：收起选区与注解输入框（标注状态由 usePdfFileNode 自己重置）
   useEffect(() => {
     setSelection(null)
     setSelectionOpen(false)
     setEditingId(null)
-  }, [path, fileNodeId])
+    resetUnderstandChat()
+  }, [path, fileNodeId, resetUnderstandChat])
 
   /** 尺寸上报：登记进换算表；新页/尺寸变化才 bump 版本（占位与列表按需重算） */
   const handleDimensions = useCallback((pNum: number, base: PdfPageSize) => {
@@ -334,28 +347,45 @@ export const PdfDocView = memo(function PdfDocView({
     [onToast],
   )
 
-  const understandSelection = useCallback(async (sel: PdfSelection) => {
-    const body = await generateShortAnnotation({ term: sel.text, context: sel.text })
-    setAnnotations((prev) => {
-      // 同一页同一段再「了解」一次：更新那一条，不在原文上叠第二层热区
-      const rest = prev.filter(
-        (a) => !(a.kind === 'understand' && a.pageNum === sel.pageNum && a.text === sel.text),
-      )
-      return [
-        ...rest,
-        {
-          id: newPdfAnnotationId(),
-          pageNum: sel.pageNum,
-          kind: 'understand',
-          text: sel.text,
-          note: body,
-          rects: sel.rects,
-          createdAt: Date.now(),
+  const understandSelection = useCallback(
+    async (sel: PdfSelection) => {
+      const body = await generateUnderstandExplanation({
+        request: {
+          term: sel.text,
+          tab: {
+            kind: 'pdf',
+            title: name,
+            detail: `第 ${sel.pageNum} 页`,
+          },
         },
-      ]
-    })
-    return body
-  }, [])
+        onWrite: () => {
+          // 生成期间这条 PdfAnnotation 还不存在；下面 setAnnotations 一次写入
+        },
+      })
+      setAnnotations((prev) => {
+        // 同一页同一段再「了解」一次：更新那一条，不在原文上叠第二层热区
+        const rest = prev.filter(
+          (a) => !(a.kind === 'understand' && a.pageNum === sel.pageNum && a.text === sel.text),
+        )
+        return [
+          ...rest,
+          {
+            id: newPdfAnnotationId(),
+            pageNum: sel.pageNum,
+            kind: 'understand',
+            text: sel.text,
+            note: body,
+            // 重新了解同一个词条＝重新开始一段对话，旧追问不再适用
+            thread: [],
+            rects: sel.rects,
+            createdAt: Date.now(),
+          },
+        ]
+      })
+      return body
+    },
+    [name, setAnnotations],
+  )
 
   const saveSelectionNote = useCallback(
     (sel: PdfSelection, body: string) => {
@@ -941,6 +971,8 @@ export const PdfDocView = memo(function PdfDocView({
           {Math.round(zoom * 100)}%
         </div>
       )}
+
+      {understandLayer}
     </div>
   )
 })

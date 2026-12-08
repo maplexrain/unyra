@@ -2,7 +2,7 @@
  * 只读视图（会话 / 大纲部分）：把 V4 图投影成 UI 仍在使用的视图形状；
  * 写入一律经 storeOps。
  */
-import type { KnowledgeNode, LearnStore, OutlineDoc, OutlineEntry, AnnotationKind, AnnotationStyle } from '../types'
+import type { KnowledgeNode, LearnStore, OutlineDoc, OutlineEntry, AnnotationKind, AnnotationStyle, AnnotationTurn } from '../types'
 import type { OutlineEntityView } from './viewTypes'
 import { outlineUuid } from '../outlineId'
 import { getAllNodes, getNode, getParent } from './selectors'
@@ -165,6 +165,7 @@ export function addAnnotation(
   kind: AnnotationKind = 'understand',
   style?: AnnotationStyle,
   occurrence?: number,
+  thread?: AnnotationTurn[],
 ): LearnStore {
   const rec = getNode(store, nodeId)
   // 网页卡与文档卡共用 annotations 口径（网页页内标注也走这条路）
@@ -176,10 +177,43 @@ export function addAnnotation(
   const doc = rec as NodeRecord<'doc' | 'web'>
   const list = doc.data.annotations ?? []
   const at = typeof occurrence === 'number' && Number.isInteger(occurrence) && occurrence > 0 ? occurrence : 0
-  const entry = { term: t, body: b, kind, ...(style ? { style } : {}), ...(at ? { occurrence: at } : {}) }
+  const entry = {
+    term: t,
+    body: b,
+    kind,
+    ...(style ? { style } : {}),
+    ...(at ? { occurrence: at } : {}),
+    // 外部明确给了 thread 才写：重新生成释义时传 [] 清空旧追问，普通保存不动它
+    ...(thread ? { thread } : {}),
+  }
   const next = list.some((a) => a.term === t)
     ? list.map((a) => (a.term === t ? { ...a, ...entry } : a))
     : [...list, entry]
+  const r = patchNodeDataInStore(store, nodeId, doc.kind, { ...doc.data, annotations: next } as never)
+  return r.ok ? r.store : store
+}
+
+/** 只改释义正文 / 追问记录：词条、位置、样式都不动 */
+export function updateAnnotation(
+  store: LearnStore,
+  nodeId: string,
+  term: string,
+  patch: { body?: string; thread?: AnnotationTurn[] },
+): LearnStore {
+  const rec = getNode(store, nodeId)
+  if (rec?.kind !== 'doc' && rec?.kind !== 'web') return store
+  const doc = rec as NodeRecord<'doc' | 'web'>
+  const list = doc.data.annotations ?? []
+  if (!list.some((a) => a.term === term)) return store
+  const next = list.map((a) =>
+    a.term === term
+      ? {
+          ...a,
+          ...(patch.body !== undefined ? { body: patch.body } : {}),
+          ...(patch.thread !== undefined ? { thread: patch.thread } : {}),
+        }
+      : a,
+  )
   const r = patchNodeDataInStore(store, nodeId, doc.kind, { ...doc.data, annotations: next } as never)
   return r.ok ? r.store : store
 }

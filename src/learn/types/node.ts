@@ -236,6 +236,18 @@ export interface AnnotationRect {
   height: number
 }
 
+/**
+ * 「了解」追问的一轮对话：用户问、AI 答，按时间顺序存。
+ *
+ * 首次释义不进 thread（它就是注解的 body）；thread 只记后续追问，
+ * 因此悬停 tip 上的「N 条追问」数的就是 user 轮次。
+ */
+export interface AnnotationTurn {
+  role: 'user' | 'assistant'
+  content: string
+  at: number
+}
+
 export interface Annotation {
   /** 稳定 id：PDF 这类按矩形定位的标注要能单独修改 / 删除 */
   id?: string
@@ -245,6 +257,11 @@ export interface Annotation {
   body: string
   /** 省略视为 understand（兼容旧数据） */
   kind?: AnnotationKind
+  /**
+   * 「了解」的追问记录（持久化在注解上，换机器 / 重开文档都还在）。
+   * 只有 kind === 'understand' 会用到；首次释义仍是 body，这里只存追问往返。
+   */
+  thread?: AnnotationTurn[]
   /** 文字样式（可选） */
   style?: AnnotationStyle
   /** 落在 PDF 第几页（1 起）；文档 / 网页标注没有这一项 */

@@ -7,7 +7,7 @@
  * 工作区启动时注册一次，页面侧按 nodeId 取用。
  */
 export interface WebAnnotProvider {
-  /** 「了解」：一次轻量请求把这个词解释清楚，写成 kind:'understand' 的注解 */
+  /** 「了解」：带工具解析选段并写成 kind:'understand' 注解（网页页签上下文由宿主注入） */
   understand: (nodeId: string, term: string, occurrence: number, snippet: string) => void
   /** 「注解」/「标记」：写一条 kind:'note' 的注解（body 为空即标记） */
   save: (nodeId: string, term: string, body: string, occurrence: number) => void

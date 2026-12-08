@@ -110,6 +110,10 @@
   padding: 0;
   overflow: hidden;
 }
+/* 「了解」浮层带追问按钮：只开指针事件，不套笔记的宽度与零内距 */
+.moji-anno-pop-action {
+  pointer-events: auto;
+}
 /* 注解浮层的边框也跟着主题的注解色走，不再只是一条中性线 */
 .moji-anno-pop[data-kind='note'] {
   border-color: color-mix(in srgb, var(--annot-note) 34%, var(--color-line-strong));
@@ -202,6 +206,44 @@
   height: 13px;
 }
 .moji-anno-acts button:hover {
+  color: var(--color-seal-deep);
+  background: color-mix(in srgb, var(--color-seal) 10%, transparent);
+}
+/*
+ * 「追问」入口：了解 tip 正文末尾的一枚图标按钮。
+ * 没有追问记录时只有图标；有记录时图标后跟「N 条追问」，一眼看出这条释义聊过几轮。
+ * 文档命令式浮层与 PDF 的 React tip 共用这一份样式（同一枚 SVG 见 shared/understandFollowUp）。
+ */
+.moji-anno-followup {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 19px;
+  margin-left: 7px;
+  padding: 0 5px 0 2px;
+  vertical-align: -4px;
+  color: var(--color-ink-faint);
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 9.5px;
+  line-height: 1;
+  user-select: none;
+  transition:
+    color 0.12s ease,
+    background-color 0.12s ease;
+}
+.moji-anno-followup svg {
+  display: block;
+  width: 13px;
+  height: 13px;
+}
+.moji-anno-followup span {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.moji-anno-followup:hover {
   color: var(--color-seal-deep);
   background: color-mix(in srgb, var(--color-seal) 10%, transparent);
 }

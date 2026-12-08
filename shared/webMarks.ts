@@ -2,7 +2,8 @@
  * 网页页内标注：与**文档页同一套口径**（见 learn/types 的 Annotation 与 lib/annotation）。
  *
  * 口径照抄的部分（不要另发明一套）：
- * - 一条标注 = `{ term, body, kind: 'understand' | 'note', style?, occurrence? }`；
+ * - 一条标注 = `{ term, body, kind: 'understand' | 'note', style?, occurrence?, thread? }`；
+ *   `thread` 只属于「了解」的多轮追问，网页层只负责把它原样存回节点，不画进 guest 页面；
  *   「标记」不是第三种东西，就是 `kind:'note'` 且 `body` 为空的那条（文档页也是这么存的，
  *   见 NodeNote 的 runAction —— 再次标记即删除那一处，所以会「取消标记」）。
  * - 「第几次出现」用 `occurrence`（从 0 起），不用 DOM 位置：网页刷新一次 DOM 就是新的，
@@ -15,6 +16,7 @@
  */
 import { FIND_UTIL, TEXT_MAP_UTIL } from './webMarkText'
 import { ANNOT_TIP } from './annotationTipDefs'
+import { FOLLOW_UP_DOTS, FOLLOW_UP_PATH, sanitizeFollowUpThread, type FollowUpTurn } from './understandFollowUp'
 
 // 划词菜单拆在 webSelectionMenu：注入别人的页面，和「画标注」是两条独立脚本
 export { buildSelectionWatcherScript } from './webSelectionMenu'
@@ -44,12 +46,24 @@ export interface WebAnnotSpec {
 export interface WebMarkCardAction {
   id: string
   label: string
+  /** 图标后跟的短文案（例如「2 条追问」）；省略则只显示图标 */
+  text?: string
 }
 
 export interface WebMarkCardSpec {
   title?: string
   body?: string
   actions?: WebMarkCardAction[]
+}
+
+/**
+ * 网页卡持久化用的标注：比 WebAnnotSpec 多一份追问记录。
+ *
+ * 只给 `webKindSpec.toData` / 磁盘校验用；`paintMarks` 与 guest 注入只接受
+ * WebAnnotSpec，不要把这个类型直接传给插件页面，避免把对话内容带进别人的网页。
+ */
+export interface WebAnnotRecord extends WebAnnotSpec {
+  thread?: FollowUpTurn[]
 }
 
 /**
@@ -224,6 +238,13 @@ export interface SelectionMenuLabels {
  */
 const MARK_HUD_ICONS: Record<string, string> = {
   edit: '<svg width="13" height="13" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.3 2.9l2.2 2.2L6 13.6l-3 .8.8-3z"/><path d="M10.9 4.3l2.2 2.2"/></svg>',
+  followup:
+    '<svg width="13" height="13" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" aria-hidden="true">' +
+    `<path d="${FOLLOW_UP_PATH}"/>` +
+    FOLLOW_UP_DOTS.map(
+      ([cx, cy]) => `<circle cx="${cx}" cy="${cy}" r=".95" fill="currentColor" stroke="none"/>`,
+    ).join('') +
+    '</svg>',
   more: '<svg width="13" height="13" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9h.01M9 9h.01M14 9h.01"/></svg>',
 }
 
@@ -401,19 +422,22 @@ export function buildPaintScript(
     '          b.style.cssText = [',
     '            "appearance:none",',
     '            "display:inline-flex",',
-    '            "width:19px",',
+    '            "width:" + (act.text ? "auto" : "19px"),',
     '            "height:19px",',
     '            "align-items:center",',
     '            "justify-content:center",',
-    '            "padding:0",',
+    '            "gap:" + (act.text ? "3px" : "0"),',
+    '            "padding:" + (act.text ? "0 5px 0 2px" : "0"),',
     '            "border:0",',
     '            "border-radius:4px",',
     '            "background:transparent",',
     '            "color:rgba(" + actTone + ",0.68)",',
     '            "cursor:pointer",',
+    '            "font:9.5px/1 -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif",',
+    '            "white-space:nowrap",',
     '            "transition:background 0.12s ease,color 0.12s ease",',
     '          ].join(";");',
-    '          b.innerHTML = HUD_ICONS[act.id] || HUD_ICONS.more;',
+    '          b.innerHTML = (HUD_ICONS[act.id] || HUD_ICONS.more) + (act.text ? "<span>" + act.text + "</span>" : "");',
     '          b.onmouseenter = () => { b.style.background = "rgba(" + actTone + ",0.13)"; b.style.color = "rgba(" + actTone + ",1)"; };',
     '          b.onmouseleave = () => { b.style.background = "transparent"; b.style.color = "rgba(" + actTone + ",0.68)"; };',
     '          b.onmousedown = (e) => { e.preventDefault(); e.stopPropagation(); };',
@@ -582,12 +606,12 @@ export function buildRevealScript(annot: WebAnnotSpec): string {
 }
 
 /**
- * 把外来数据整理成 `WebAnnotSpec[]`：网页卡的标注可能来自磁盘或分享来的拓扑图，一律当不可信输入。
+ * 把外来数据整理成 `WebAnnotRecord[]`：网页卡的标注可能来自磁盘或分享来的拓扑图，一律当不可信输入。
  * 与文档页同口径——`kind` 缺省视为 understand；空 term 丢弃。
  */
-export function sanitizeWebAnnots(raw: unknown): WebAnnotSpec[] | undefined {
+export function sanitizeWebAnnots(raw: unknown): WebAnnotRecord[] | undefined {
   if (!Array.isArray(raw)) return undefined
-  const out: WebAnnotSpec[] = []
+  const out: WebAnnotRecord[] = []
   for (const item of raw) {
     if (out.length >= 2000) break
     if (!item || typeof item !== 'object') continue
@@ -598,7 +622,8 @@ export function sanitizeWebAnnots(raw: unknown): WebAnnotSpec[] | undefined {
     const kind: WebAnnotKind = a.kind === 'note' ? 'note' : 'understand'
     if (kind === 'understand' && !body.trim()) continue
     const occ = typeof a.occurrence === 'number' && Number.isInteger(a.occurrence) && a.occurrence > 0 ? a.occurrence : undefined
-    out.push({ term, body, kind, ...(occ ? { occurrence: occ } : {}) })
+    const thread = sanitizeFollowUpThread(a.thread)
+    out.push({ term, body, kind, ...(occ ? { occurrence: occ } : {}), ...(thread ? { thread } : {}) })
   }
   return out.length ? out : undefined
 }

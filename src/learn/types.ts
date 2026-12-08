@@ -24,6 +24,7 @@ export type {
   AnnotationStyle,
   AnnotationRect,
   Annotation,
+  AnnotationTurn,
   DocNotepadItem,
   AiqaChatMessage,
   AiqaChatSession,

@@ -109,6 +109,21 @@ describe('PDF 标注与文件节点 Annotation 互转', () => {
     expect(back.every((a) => a.id && a.createdAt > 0)).toBe(true)
   })
 
+  it('追问 thread 跟着 PDF 注解往返，不丢轮次与角色', () => {
+    const thread = [
+      { role: 'user' as const, content: '为什么？', at: 1 },
+      { role: 'assistant' as const, content: '因为前提。', at: 2 },
+    ]
+    const node = annotationsToNode([
+      annotation({ id: 'u1', kind: 'understand', text: '了解段', note: '释义', thread }),
+    ])
+    expect(node[0]!.thread).toEqual(thread)
+    const back = annotationsFromNode(node)
+    expect(back[0]!.thread).toEqual(thread)
+    // 只有标记 / 注解没有 thread 时不硬造空数组，旧数据保持原样
+    expect(annotationsToNode([annotation({ id: 'm1' })])[0]).not.toHaveProperty('thread')
+  })
+
   it('缺 id 的旧标注每次读回身份一致：打开节点不该被当成标注变化', () => {
     const raw: Annotation[] = [
       { term: '标记段', body: '', kind: 'note', pageNum: 2, rects: [{ left: 1, top: 2, width: 3, height: 4 }] },

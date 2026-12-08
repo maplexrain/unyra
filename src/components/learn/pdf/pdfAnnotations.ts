@@ -7,7 +7,8 @@
  * - 还没绑定节点：先按文件路径暂存在 localStorage，等用户确认建节点时整体迁到
  *   节点上（`annotationsFromNode` / `annotationsToNode` 负责两种形状互转）。
  */
-import type { Annotation, AnnotationRect } from '../../../learn/types'
+import type { Annotation, AnnotationRect, AnnotationTurn } from '../../../learn/types'
+import { sanitizeFollowUpThread } from '../../../../shared/understandFollowUp'
 
 export type PdfMarkRect = AnnotationRect
 
@@ -21,6 +22,8 @@ export interface PdfAnnotation {
   text: string
   /** 了解得到的释义、用户写的注解；标记为空串 */
   note: string
+  /** 「了解」的追问往返（首次释义仍是 note，这里只存后续问答） */
+  thread?: AnnotationTurn[]
   rects: PdfMarkRect[]
   createdAt: number
 }
@@ -38,7 +41,13 @@ export function loadPdfAnnotations(path: string): PdfAnnotation[] {
     if (!raw) return []
     const parsed: unknown = JSON.parse(raw)
     if (!Array.isArray(parsed)) return []
-    return parsed.filter(isAnnotation).slice(-MAX_ITEMS)
+    return parsed
+      .filter(isAnnotation)
+      .slice(-MAX_ITEMS)
+      .map(({ thread: rawThread, ...a }) => {
+        const thread = sanitizeFollowUpThread(rawThread)
+        return { ...a, ...(thread ? { thread } : {}) }
+      })
   } catch {
     return []
   }
@@ -94,6 +103,7 @@ export function annotationsFromNode(items: Annotation[] | undefined): PdfAnnotat
     // 标记与「有正文的注解」在节点上是同一种形状：kind:'note' + 空 body = 标记
     const kind: PdfAnnotationKind =
       a.kind === 'understand' ? 'understand' : (a.body ?? '').trim() ? 'note' : 'mark'
+    const thread = sanitizeFollowUpThread(a.thread)
     out.push({
       // 没 id 的旧数据用「页码 + 位置」生成确定 id：每次读节点都得到同一份，
       // 否则打开文件节点就会被当成「标注变了」而立刻回写一次 store。
@@ -102,6 +112,7 @@ export function annotationsFromNode(items: Annotation[] | undefined): PdfAnnotat
       kind,
       text: a.term,
       note: a.body ?? '',
+      ...(thread ? { thread } : {}),
       rects,
       createdAt: a.createdAt ?? 1,
     })
@@ -116,6 +127,7 @@ export function annotationsToNode(items: PdfAnnotation[]): Annotation[] {
     term: a.text,
     body: a.note,
     kind: a.kind === 'understand' ? 'understand' : 'note',
+    ...(a.thread?.length ? { thread: a.thread } : {}),
     pageNum: a.pageNum,
     rects: a.rects,
     createdAt: a.createdAt,

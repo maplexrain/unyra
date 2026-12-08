@@ -3,6 +3,7 @@
 import type { Annotation, AnnotationKind } from '../../learn/types'
 import { applyAnnotationStyle } from '../annotationStyle'
 import { BLOCK_TAGS, HOLE_SELECTOR, SPACER_SELECTOR } from './selectors'
+import { countFollowUps } from '../../../shared/understandFollowUp'
 
 /**
  * 三种标注沿用网页页签的同一套视觉口径：
@@ -246,6 +247,8 @@ export function wrapPiece(doc: Document, p: Piece, anno: Annotation): HTMLElemen
   span.dataset.anno = anno.body
   span.dataset.annoTerm = anno.term
   span.dataset.annoKind = kind
+  // 追问条数：tip 上的「N 条追问」直接读它，不回头翻注解数组
+  span.dataset.annoThread = String(countFollowUps(anno.thread))
   // 自定义样式（前景/背景/下划线/删除线/粗体/斜体）直接写内联样式。
   // 内联 background-color 天然覆盖样式表里 .moji-anno 的默认底纹，无需额外类。
   applyAnnotationStyle(span, anno.style)
@@ -379,6 +382,7 @@ export function retagAnnotation(root: HTMLElement, a: Annotation): void {
   for (const el of spansOfTerm(root, a.term)) {
     el.dataset.anno = a.body
     el.dataset.annoKind = kind
+    el.dataset.annoThread = String(countFollowUps(a.thread))
     el.className = annotationClass(a)
   }
 }

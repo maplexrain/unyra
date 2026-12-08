@@ -5,7 +5,7 @@
  * 1. 数据同口径：一条标注就是 `Annotation{term, body, kind:'understand'|'note', occurrence?}`，
  *    「标记」＝`kind:'note'` 且 `body` 为空（见 NodeNote 的 runAction），所以「再次标记」就是
  *    「删掉那一处」，界面上叫「取消标记」。
- * 2. 动作同名同义：了解 → `generateShortAnnotation`（useConceptActions.understandConcept）；
+ * 2. 动作同名同义：了解 → `generateUnderstandExplanation`（useConceptActions.understandConcept）；
  *    注解 → `NoteDialog`（同一个组件，支持 Markdown / 修改 / 删除）；
  *    询问 → 输入框里写一句话交给导师（askAboutSelection 的网页版）；
  *    标记 → 来回切换。
@@ -21,12 +21,18 @@ import { buildPaintScript, buildRevealScript, type WebAnnotSpec, type WebMarkThe
 import type { Annotation } from '../../../learn/types'
 import AnnotRail from '../AnnotRail'
 import NoteDialog from '../NoteDialog'
+import UnderstandChatPanel from '../understand/UnderstandChatPanel'
 import ConfirmDialog from '../../ConfirmDialog'
 import type { BoundWebNode } from './WebPage'
 import { webAnnotProvider } from './webAnnotProvider'
 import type { WebTranslateRail } from './webTranslateProgress'
 import { currentAnnotationJump, finishAnnotationJump, subscribeAnnotationJump } from '../annotationJump'
 import { t } from '../../../i18n'
+import {
+  countFollowUps,
+  FOLLOW_UP_COUNT_TEXT,
+} from '../../../../shared/understandFollowUp'
+import type { UnderstandRequest } from '../../../learn/ai/understand'
 
 /** 只有网页卡能存标注（文件卡的字段口径里没有这一项，见 nodeAutoCache） */
 export type WebCardNode = Extract<BoundWebNode, { kind: 'web' }>
@@ -95,6 +101,16 @@ export function paintMarks(wv: WebviewTag | null | undefined, annotations: Annot
   const specs: WebAnnotSpec[] = (annotations ?? []).map((a) => {
     const kind = a.kind === 'note' ? 'note' : 'understand'
     const editable = kind === 'note' && !!a.body.trim()
+    const followUps = countFollowUps(a.thread)
+    const actions: Array<{ id: string; label: string; text?: string }> = []
+    if (editable) actions.push({ id: 'edit', label: t('修改') })
+    if (kind === 'understand' && a.body.trim()) {
+      actions.push({
+        id: 'followup',
+        label: t('追问'),
+        ...(followUps ? { text: t(FOLLOW_UP_COUNT_TEXT, followUps) } : {}),
+      })
+    }
     return {
       term: a.term,
       body: a.body,
@@ -102,7 +118,7 @@ export function paintMarks(wv: WebviewTag | null | undefined, annotations: Annot
       ...(a.occurrence ? { occurrence: a.occurrence } : {}),
       // 卡片按钮回传时用它找回这条注解；同一词条的不同出现不能混在一起
       id: `${a.term}#${a.occurrence ?? 0}`,
-      ...(editable ? { card: { actions: [{ id: 'edit', label: '修改' }] } } : {}),
+      ...(actions.length ? { card: { actions } } : {}),
     }
   })
   try {
@@ -127,6 +143,12 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
 
   /** 注解输入区（与文档页同一个 NoteDialog） */
   const [dialog, setDialog] = useState<{ term: string; occurrence: number; editing: boolean; initial: string } | null>(null)
+  /** 「了解」追问窗口：term 对应的注解在网页节点上，thread / 释义随节点落盘 */
+  const [understandChat, setUnderstandChat] = useState<{
+    term: string
+    explanation: string
+    request: UnderstandRequest
+  } | null>(null)
   /** 询问输入框：文档页里它是划词菜单的另一态，网页没有那枚菜单，就在页面下方摆一条 */
   const [asking, setAsking] = useState<{ term: string; occurrence: number; text: string } | null>(null)
   const [question, setQuestion] = useState('')
@@ -260,7 +282,9 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
   // 标注变了就重画（新增 / 删除 / 了解回来的释义）；键只反映「画出来的东西」变了没有
   const currentNode = deps.node()
   const annots = currentNode && currentNode.kind === 'web' ? currentNode.data.annotations : undefined
-  const key = (annots ?? []).map((a) => `${a.term}#${a.occurrence ?? 0}${a.kind}${a.body.length}`).join('|')
+  const key = (annots ?? [])
+    .map((a) => `${a.term}#${a.occurrence ?? 0}${a.kind}${a.body}${countFollowUps(a.thread)}`)
+    .join('|')
   useEffect(() => {
     paintMarks(ref.current.webview(), annots)
     // 依赖只认 key：deps 里的取数函数每次渲染都是新箭头，进依赖就等于每渲染重画一遍。
@@ -344,13 +368,52 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
     webAnnotProvider()?.remove(node.id, a.term)
   }
 
+  /** 打开「了解」追问窗口：页签上下文用网页标题 + 当前网址 */
+  const openUnderstandChat = (term: string): void => {
+    const node = ref.current.node()
+    if (!node || node.kind !== 'web') return
+    const a = node.data.annotations?.find(
+      (x) => x.term === term && (x.kind ?? 'understand') === 'understand' && x.body.trim(),
+    )
+    if (!a) return
+    setUnderstandChat({
+      term,
+      explanation: a.body,
+      request: {
+        term,
+        tab: { kind: 'web', title: node.title, detail: node.data.url },
+      },
+    })
+  }
+
+  /** 追问窗口写回：整批注解写回网页节点（沿用 useWebMarks 的 patch 口径） */
+  const persistUnderstand = (
+    term: string,
+    patch: { body?: string; thread?: Annotation['thread'] },
+  ): void => {
+    const node = ref.current.node()
+    if (!node || node.kind !== 'web') return
+    const list = node.data.annotations ?? []
+    const next = list.map((a) =>
+      a.term === term
+        ? {
+            ...a,
+            ...(patch.body !== undefined ? { body: patch.body } : {}),
+            ...(patch.thread !== undefined ? { thread: patch.thread } : {}),
+          }
+        : a,
+    )
+    ref.current.patch(node, next)
+  }
+
   /**
    * 页内注解卡片上的「修改」：按钮在 guest 的 HUD 里，只能经 preload 回传；
    * 按 wcId 认出自己这枚页签，再按 markId（term#occurrence）找回那条注解。
    */
   useEffect(() => {
     return native().browser.onMarkAction((p) => {
-      if (p.owner !== 'builtin' || p.actionId !== 'edit') return
+      if (p.owner !== 'builtin') return
+      if (p.actionId !== 'edit' && p.actionId !== 'followup') return
       const wv = ref.current.webview()
       if (!wv || typeof wv.getWebContentsId !== 'function') return
       let wcId = 0
@@ -366,6 +429,10 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
         (x) => `${x.term}#${x.occurrence ?? 0}` === p.markId,
       )
       if (!a) return
+      if (p.actionId === 'followup') {
+        openUnderstandChat(a.term)
+        return
+      }
       setDialog({
         term: a.term,
         occurrence: a.occurrence ?? 0,
@@ -457,6 +524,20 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
             取消
           </button>
         </div>
+      )}
+      {understandChat && (
+        <UnderstandChatPanel
+          key={understandChat.term}
+          term={understandChat.term}
+          tabLabel={`${currentNode?.title ?? ''} · 网页`}
+          request={understandChat.request}
+          explanation={understandChat.explanation}
+          initialThread={
+            (annots ?? []).find((a) => a.term === understandChat.term)?.thread ?? []
+          }
+          onPersist={(patch) => persistUnderstand(understandChat.term, patch)}
+          onClose={() => setUnderstandChat(null)}
+        />
       )}
     </>
   )

@@ -19,6 +19,8 @@ interface Opts {
   onSaveAnnotation?: (term: string, body: string, style?: AnnotationStyle, occurrence?: number) => void
   /** 删除某词条上的注解 */
   onDeleteAnnotation?: (term: string) => void
+  /** 「了解」浮层上的追问：term + 按钮位置，由 NodeNote 打开聊天面板 */
+  onFollowUp?: (term: string, anchor?: { x: number; y: number }) => void
 }
 
 type NoteOpener = (term: string, occurrence: number, anchor?: { x: number; y: number }) => void
@@ -41,6 +43,7 @@ export function useAnnotationLayer({
   cannotAnnotate,
   onSaveAnnotation,
   onDeleteAnnotation,
+  onFollowUp,
 }: Opts) {
   // 注解窗口：term 非空时打开；editing 决定标题与按钮（修改既有注解 vs 新建）
   const [noteDialog, setNoteDialog] = useState<{
@@ -106,9 +109,10 @@ export function useAnnotationLayer({
       // 浮层里的「修改」直接开输入区，预填已有内容；
       // 出现序号沿用这条注解记着的那个，否则改完再存会把它挪到第一次出现
       onEdit: (term) => setNoteDialog({ term, occurrence: annotationOf(term)?.occurrence ?? 0, editing: true }),
+      ...(onFollowUp ? { onFollowUp } : {}),
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [annotations],
+    [annotations, onFollowUp],
   )
 
   const dialog: ReactNode = noteDialog ? (

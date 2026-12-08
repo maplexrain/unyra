@@ -1078,7 +1078,7 @@ export default function LearnWorkspace({
   const {
     openConcept,
     understandConcept,
-    saveAnnotation,
+    understandActions, saveAnnotation,
     deleteAnnotation,
     askAboutSelection,
   } = useConceptActions({
@@ -1332,7 +1332,7 @@ export default function LearnWorkspace({
       if (!actions) {
         actions = {
           resolveLocalImage: nodeImageResolver(node.id, source.kind, source.note),
-          onUnderstand: (term, occurrence, snippet) => understandConcept(node.id, term, occurrence, snippet),
+          ...understandActions(node.id),
           onSaveAnnotation: (term, body, style, occurrence) =>
             saveAnnotation(node.id, term, body, style, occurrence),
           onDeleteAnnotation: (term) => deleteAnnotation(node.id, term),
@@ -1357,7 +1357,7 @@ export default function LearnWorkspace({
       }
       return actions
     },
-    [openConcept, nodeImageResolver, understandConcept, saveAnnotation, deleteAnnotation, onToast, askAboutSelection, getLatest, patchQuiet, editDocSource, setTabView],
+    [openConcept, nodeImageResolver, understandActions, understandConcept, saveAnnotation, deleteAnnotation, onToast, askAboutSelection, getLatest, patchQuiet, editDocSource, setTabView],
   )
 
   // 学习工作区全局快捷键（Ctrl+S, Ctrl+F, Ctrl+H, Ctrl+E, Ctrl+W, Ctrl+Q, F11, Ctrl+L 等）

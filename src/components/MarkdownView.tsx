@@ -28,6 +28,7 @@ import { smoothScrollTo } from '../lib/smoothScroll'
 import { hydrateDocumentFences } from '../lib/documentFences'
 import { hydrateStaticFiles } from '../lib/staticView'
 import { normalizeKey } from '../learn/v4/view'
+import { countFollowUps } from '../../shared/understandFollowUp'
 
 interface Props {
   /** renderNote / renderInline 产出的 HTML */
@@ -87,7 +88,13 @@ function sameAnnotations(a?: Annotation[], b?: Annotation[]): boolean {
   for (let i = 0; i < a.length; i++) {
     const x = a[i]
     const y = b[i]
-    if (x.term !== y.term || x.body !== y.body || x.kind !== y.kind || x.occurrence !== y.occurrence) {
+    if (
+      x.term !== y.term ||
+      x.body !== y.body ||
+      x.kind !== y.kind ||
+      x.occurrence !== y.occurrence ||
+      (x.thread?.length ?? 0) !== (y.thread?.length ?? 0)
+    ) {
       return false
     }
   }
@@ -147,6 +154,8 @@ const MarkdownView = memo(function MarkdownView({
               a.kind ?? 'understand',
               serializeStyle(a.style),
               a.occurrence ?? 0,
+              // 追问条数变化也要重打 span 上的 dataset，tip 才会显示新的计数
+              countFollowUps(a.thread),
             ]),
           )
         : '',
@@ -297,15 +306,25 @@ export default MarkdownView
 /** annoKey → 注解数组。样式要解回来（否则样式会在这一层被丢掉），occurrence 也要带过去 */
 function parseAnnos(annoKey: string): Annotation[] {
   if (!annoKey) return []
-  return (JSON.parse(annoKey) as Array<[string, string, Annotation['kind'], string, number]>).map(
-    ([term, body, kind, styleSig, occurrence]) => ({
-      term,
-      body,
-      kind,
-      style: parseStyle(styleSig),
-      ...(occurrence ? { occurrence } : {}),
-    }),
-  )
+  return (
+    JSON.parse(annoKey) as Array<[string, string, Annotation['kind'], string, number, number]>
+  ).map(([term, body, kind, styleSig, occurrence, threadCount]) => ({
+    term,
+    body,
+    kind,
+    style: parseStyle(styleSig),
+    ...(occurrence ? { occurrence } : {}),
+    // 只为了补丁能看出「追问条数变了」：这里不还原对话内容，条数对得上即可
+    ...(threadCount
+      ? {
+          thread: Array.from({ length: threadCount }, () => ({
+            role: 'user' as const,
+            content: '',
+            at: 0,
+          })),
+        }
+      : {}),
+  }))
 }
 
 /** 「该词条是否已有节点」的判定函数：从签名还原集合，effect 只依赖签名这单一来源 */

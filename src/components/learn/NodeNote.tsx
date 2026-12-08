@@ -1,5 +1,7 @@
-import { memo, useCallback, useEffect, useMemo, useRef } from 'react'
-import type { Annotation, AnnotationStyle, DocKind, DocNotepadItem, GoalKnowledgeItem, KnowledgeNode } from '../../learn/types'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { Annotation, AnnotationStyle, AnnotationTurn, DocKind, DocNotepadItem, GoalKnowledgeItem, KnowledgeNode } from '../../learn/types'
+import type { UnderstandRequest, UnderstandTabContext } from '../../learn/ai/understand'
+import UnderstandChatPanel from './understand/UnderstandChatPanel'
 import type { NoteFormat } from '../../learn/noteFormat'
 import { renderTypst } from '../../lib/typst/render'
 import { sanitizeHtml } from '../../lib/sanitize'
@@ -52,8 +54,17 @@ interface Props {
   onGenerateDoc?: (node: KnowledgeNode) => void
   /** 手动写教学文档（进入源码编辑或填充初始标题） */
   onManualWrite?: () => void
-  /** 「了解」：把词条、出现序号与选中的原文交给上层（它走一次性轻量模型，不启动 agent） */
-  onUnderstand: (term: string, occurrence: number, snippet?: string) => void
+  /** 「了解」：把词条、出现序号、选中的原文与页签上下文交给上层（它走带工具的轻量 Agent） */
+  onUnderstand: (
+    term: string,
+    occurrence: number,
+    snippet?: string,
+    tab?: UnderstandTabContext,
+  ) => void
+  /** 更新「了解」的释义 / 追问记录（追问窗口写回时用） */
+  onUpdateAnnotation?: (term: string, patch: { body?: string; thread?: AnnotationTurn[] }) => void
+  /** 目标知识库里的词条没有本地注解：追问前先落一份本地副本，thread 才有地方存 */
+  onSaveUnderstand?: (term: string, body: string, occurrence?: number) => void
   /** 选中一段文字 → 就该段向 AI 提问（带源文位置，便于 Agent 精确定位） */
   onAsk: (payload: {
     question: string
@@ -113,6 +124,28 @@ interface Props {
 }
 
 /**
+ * 取选段在源文里的一小段前后文（±450 字），交给「了解」Agent 当页签上下文。
+ * 源文是 Markdown，位置只用于摘录，不要求与渲染后的偏移完全一致。
+ */
+function excerptAround(content: string, term: string, occurrence = 0): string {
+  const src = content ?? ''
+  const needle = term.trim()
+  if (!src || !needle) return ''
+  let at = -1
+  let from = 0
+  for (let i = 0; i <= occurrence; i++) {
+    at = src.indexOf(needle, from)
+    if (at < 0) break
+    from = at + 1
+  }
+  if (at < 0) at = src.indexOf(needle)
+  if (at < 0) return src.slice(0, Math.min(900, src.length))
+  const start = Math.max(0, at - 450)
+  const end = Math.min(src.length, at + needle.length + 450)
+  return `${start > 0 ? '…' : ''}${src.slice(start, end)}${end < src.length ? '…' : ''}`
+}
+
+/**
  * 节点文档区：单向只读的 Markdown 渲染。文档切换的标签在上面的 DocBar 里，
  * 换一份文档由上层换掉本组件的 key 来重挂（见 LearnWorkspace 的 NodeNote key），
  * 于是选中菜单、注解窗口这些「照着某一份文档的选区开的」浮层不会跨文档残留。
@@ -135,6 +168,8 @@ export default memo(function NodeNote({
   onAsk,
   onSaveAnnotation,
   onDeleteAnnotation,
+  onUpdateAnnotation,
+  onSaveUnderstand,
   onEditContent,
   onRevealSource,
   onWarn,
@@ -238,6 +273,14 @@ export default memo(function NodeNote({
   } = useSelectionMenu({ bodyRef, content, html })
 
   const notepads = useMemo(() => node.notepads ?? [], [node.notepads])
+
+  /** 追问窗口：term 非空即打开；request 在打开时冻结，页签上下文不会中途变 */
+  const [understandChat, setUnderstandChat] = useState<{
+    term: string
+    explanation: string
+    request: UnderstandRequest
+    anchor?: { x: number; y: number }
+  } | null>(null)
 
   const handleInsertNotepad = useCallback(
     (blockIndex: number) => {
@@ -384,9 +427,16 @@ export default memo(function NodeNote({
     const term = menu.term
     // 选段一并交给导师：它不必为了看一眼这个词先读整篇（序号仍以 term 为准）
     const snippet = menu.text
+    const tab: UnderstandTabContext = {
+      kind: doc.kind === 'note' ? 'note' : 'doc',
+      title:
+        doc.kind === 'note' ? `${node.title} · 笔记「${doc.note ?? ''}」` : node.title,
+      detail: doc.kind === 'note' ? '笔记文档' : '教学文档',
+      surroundings: excerptAround(content, term, menu.occurrence),
+    }
     dismiss()
     if (cannotAnnotate(term)) return
-    onUnderstand(term, menu.occurrence, snippet)
+    onUnderstand(term, menu.occurrence, snippet, tab)
   }
 
   const submitAsk = () => {
@@ -477,6 +527,37 @@ export default memo(function NodeNote({
   }, [node.annotations, goalKnowledge])
 
   /**
+   * 打开「了解」追问窗口。
+   *
+   * 目标知识库里的释义没有本地注解：先让上层落一份本地副本（同词条 understand），
+   * 追问记录才有地方持久化。页签上下文与首次释义使用同一份构造口径。
+   */
+  const openUnderstandChat = (term: string, anchor?: { x: number; y: number }) => {
+    const local = node.annotations.find(
+      (a) => a.term === term && (a.kind ?? 'understand') === 'understand' && a.body.trim(),
+    )
+    const any = local ?? mergedAnnotations.find(
+      (a) => a.term === term && (a.kind ?? 'understand') === 'understand' && a.body.trim(),
+    )
+    if (!any) return
+    const occurrence = any.occurrence ?? 0
+    if (!local) onSaveUnderstand?.(term, any.body, occurrence)
+    const tab: UnderstandTabContext = {
+      kind: doc.kind === 'note' ? 'note' : 'doc',
+      title:
+        doc.kind === 'note' ? `${node.title} · 笔记「${doc.note ?? ''}」` : node.title,
+      detail: doc.kind === 'note' ? '笔记文档' : '教学文档',
+      surroundings: excerptAround(content, term, occurrence),
+    }
+    setUnderstandChat({
+      term,
+      anchor,
+      explanation: any.body,
+      request: { term, tab },
+    })
+  }
+
+  /**
    * 划词菜单里就地写好的注解：与 PDF 页签一样直接保存，不再开底部大弹窗。
    * 已存在同词条的注解时沿用它的出现序号（改注解＝改原来那处）。
    */
@@ -499,6 +580,7 @@ export default memo(function NodeNote({
     cannotAnnotate,
     onSaveAnnotation,
     onDeleteAnnotation,
+    onFollowUp: openUnderstandChat,
   })
   // 拓扑卡可能在挂载前就留下一发「直接编辑」请求：这个 ref 必须在订阅 effect 之前就指向真正的开框函数
   editAnnotationRef.current = (a) => annotationActions.onEdit?.(a.term)
@@ -612,6 +694,25 @@ export default memo(function NodeNote({
         <span className="text-[13px] font-medium tabular-nums text-ink-strong">{zoomPct}%</span>
       </div>
 
+      {understandChat && (
+        <UnderstandChatPanel
+          key={understandChat.term}
+          term={understandChat.term}
+          tabLabel={
+            doc.kind === 'note'
+              ? `${node.title} · 笔记「${doc.note ?? ''}」`
+              : `${node.title} · 教学文档`
+          }
+          request={understandChat.request}
+          explanation={understandChat.explanation}
+          initialThread={
+            node.annotations.find((a) => a.term === understandChat.term)?.thread ?? []
+          }
+          anchor={understandChat.anchor}
+          onPersist={(patch) => onUpdateAnnotation?.(understandChat.term, patch)}
+          onClose={() => setUnderstandChat(null)}
+        />
+      )}
     </div>
   )
 })
