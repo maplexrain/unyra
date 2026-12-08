@@ -52,6 +52,11 @@ export function PaddleOcrPanel({
   /** 只在下完前保存草稿目录；落盘后以 value.modelDir 为准，避免“选了目录但没下完”就被算作已启用 */
   const [draftDir, setDraftDir] = useState('')
   const dirRef = useRef(value?.modelDir ?? '')
+  /** busy 同时镜像到 ref：轮询回调用它判断“这次完成是不是该弹提示”，不依赖闭包里的旧值 */
+  const busyRef = useRef(false)
+  const sawDownloadRef = useRef(false)
+  const announcedRef = useRef(false)
+  const cancelRequestedRef = useRef(false)
 
   /**
    * 开发模式下渲染层热更新、preload 没重建时，旧桥里没有 caps.paddle。
@@ -61,10 +66,79 @@ export function PaddleOcrPanel({
   const paddleApi: ReturnType<typeof native>['caps']['paddle'] | undefined = caps?.paddle
   const bridgeMissing = desktop && !paddleApi
 
-  const dir = draftDir || value?.modelDir?.trim() || ''
+  const dir = draftDir || value?.downloadDir?.trim() || value?.modelDir?.trim() || ''
   const baseUrl = value?.baseUrl?.trim() || PADDLE_OCR_DEFAULT_BASE_URL
   const model = value?.model?.trim() || PADDLE_OCR_SERVED_MODEL
 
+  const rememberDir = (nextDir: string): void => {
+    dirRef.current = nextDir
+    setDraftDir(nextDir)
+    // 一键模式下服务端口/模型名由应用固定，避免用户改出“应用起 8111、OCR 请求 8112”的错位。
+    onChange({ modelDir: nextDir, downloadDir: '', baseUrl: PADDLE_OCR_DEFAULT_BASE_URL, model: PADDLE_OCR_SERVED_MODEL })
+  }
+
+  /**
+   * 把主进程的 status 并进面板状态。关键点：下载任务归主进程所有，面板只是
+   * 一个观察者。挂载时 status.download 非空就恢复进度；轮询到下载消失且已安装，
+   * 才算后台下载完成并落盘目录。
+   */
+  const applyStatus = (next: CapsPaddleModelStatus, targetDir: string, announce: boolean): void => {
+    if (!targetDir) return
+    const active = next.download && next.download.dir === targetDir ? next.download : null
+    if (active) {
+      busyRef.current = true
+      sawDownloadRef.current = true
+      announcedRef.current = false
+      setBusy(true)
+      setProgress(active)
+      setError('')
+      return
+    }
+    if (busyRef.current) {
+      if (next.installed && next.runtime?.installed) {
+        busyRef.current = false
+        sawDownloadRef.current = false
+        setBusy(false)
+        setProgress(null)
+        rememberDir(targetDir)
+        if (!announcedRef.current) {
+          announcedRef.current = true
+          if (announce) onToast(t('PaddleOCR-VL-1.8 已安装，本地 OCR 服务已启动'))
+        }
+        return
+      }
+      if (sawDownloadRef.current) {
+        // 任务从 status 里消失但模型没装完：要么用户取消，要么主进程失败。
+        busyRef.current = false
+        sawDownloadRef.current = false
+        setBusy(false)
+        setProgress(null)
+        if (cancelRequestedRef.current) {
+          cancelRequestedRef.current = false
+          if (announce) onToast(t('已取消下载'))
+        } else {
+          setError(next.downloadError || t('下载已中断，请重试'))
+          return
+        }
+      }
+    }
+    if (next.downloadError && !next.download) setError(next.downloadError)
+    if (
+      !busyRef.current &&
+      !next.download &&
+      next.installed &&
+      next.runtime?.installed &&
+      targetDir !== (value?.modelDir?.trim() ?? '')
+    ) {
+      // 后台任务在设置页关闭期间装完了：重新打开时把目录从 downloadDir 转成 modelDir，
+      // 否则文件已就绪、能力配置却还停在“没选模型目录”。
+      rememberDir(targetDir)
+    }
+  }
+  const applyStatusRef = useRef(applyStatus)
+  applyStatusRef.current = applyStatus
+
+  // 挂载 / 换目录时读一次：如果后台还在下载，这里恢复 busy 与进度。
   useEffect(() => {
     dirRef.current = dir
     if (!desktop || !dir) {
@@ -79,7 +153,9 @@ export function PaddleOcrPanel({
     void paddleApi
       .status(dir)
       .then((next) => {
-        if (alive) setStatus(next)
+        if (!alive) return
+        setStatus(next)
+        applyStatusRef.current(next, dir, false)
       })
       .catch(() => {
         if (alive) setStatus(null)
@@ -92,16 +168,37 @@ export function PaddleOcrPanel({
   useEffect(() => {
     if (!desktop || !paddleApi) return
     return paddleApi.onProgress((next) => {
-      if (!dirRef.current || next.dir === dirRef.current) setProgress(next)
+      if (!dirRef.current || next.dir === dirRef.current) {
+        setProgress(next)
+        // 进度广播可能比首次 status 更早到达（尤其是重挂载时），这里也把 busy 接上。
+        if (next.percent < 100) {
+          busyRef.current = true
+          sawDownloadRef.current = true
+          setBusy(true)
+        }
+      }
     })
   }, [desktop, bridgeMissing])
 
-  const rememberDir = (nextDir: string): void => {
-    dirRef.current = nextDir
-    setDraftDir(nextDir)
-    // 一键模式下服务端口/模型名由应用固定，避免用户改出“应用起 8111、OCR 请求 8112”的错位。
-    onChange({ modelDir: nextDir, baseUrl: PADDLE_OCR_DEFAULT_BASE_URL, model: PADDLE_OCR_SERVED_MODEL })
-  }
+  // 下载期间轮询 status：离开设置页再回来、或漏掉一次进度广播时，仍能收口。
+  useEffect(() => {
+    if (!desktop || !paddleApi || !busy || !dir) return
+    let alive = true
+    const timer = setInterval(() => {
+      void paddleApi
+        .status(dir)
+        .then((next) => {
+          if (!alive) return
+          setStatus(next)
+          applyStatusRef.current(next, dir, true)
+        })
+        .catch(() => {})
+    }, 1000)
+    return () => {
+      alive = false
+      clearInterval(timer)
+    }
+  }, [busy, desktop, dir, bridgeMissing])
 
   const download = async (nextDir: string): Promise<void> => {
     if (!paddleApi) {
@@ -109,6 +206,13 @@ export function PaddleOcrPanel({
       return
     }
     setError('')
+    // 先把目录写进配置：下载中途离开设置页后，重新挂载还能凭这个目录找回后台任务。
+    // 注意这里不写 modelDir——只有真正装完才把它算作当前模型目录。
+    onChange({ downloadDir: nextDir, baseUrl: PADDLE_OCR_DEFAULT_BASE_URL, model: PADDLE_OCR_SERVED_MODEL })
+    busyRef.current = true
+    sawDownloadRef.current = true
+    announcedRef.current = false
+    cancelRequestedRef.current = false
     setBusy(true)
     setProgress({
       dir: nextDir,
@@ -133,11 +237,33 @@ export function PaddleOcrPanel({
         return
       }
       rememberDir(nextDir)
-      onToast(t('PaddleOCR-VL-1.8 已安装，本地 OCR 服务已启动'))
+      if (!announcedRef.current) {
+        announcedRef.current = true
+        onToast(t('PaddleOCR-VL-1.8 已安装，本地 OCR 服务已启动'))
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : t('安装失败'))
     } finally {
+      busyRef.current = false
+      sawDownloadRef.current = false
       setBusy(false)
+    }
+  }
+
+  const cancelDownload = async (): Promise<void> => {
+    if (!paddleApi) return
+    cancelRequestedRef.current = true
+    try {
+      const canceled = await paddleApi.cancel()
+      if (!canceled) {
+        cancelRequestedRef.current = false
+        onToast(t('下载已结束'))
+        return
+      }
+      onToast(t('正在取消下载…'))
+    } catch (err) {
+      cancelRequestedRef.current = false
+      setError(err instanceof Error ? err.message : t('取消下载失败'))
     }
   }
 
@@ -247,7 +373,7 @@ export function PaddleOcrPanel({
           {busy ? (
             <button
               type="button"
-              onClick={() => void paddleApi?.cancel()}
+              onClick={() => void cancelDownload()}
               className="inline-flex items-center gap-1 rounded-md border border-line bg-card px-2 py-1 text-[11px] text-ink-soft transition hover:border-seal/40 hover:text-seal"
             >
               <X size={12} />
