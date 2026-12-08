@@ -1,8 +1,38 @@
-# 归一 Unyra
+<div align="center">
+  <img src="docs/assets/logo.png" alt="归一 Unyra Logo" width="130">
 
-本地优先的 AI 探索式学习桌面应用。把一个想弄懂的问题变成**目标**，用大纲拆成知识节点，让一支智能体团队持续写讲义、出练习、做课堂；学习数据始终留在本机。
+  # 归一 Unyra
 
-[下载安装包](https://github.com/maplexrain/unyra/releases) · [项目文档](docs/README.md) · [问题反馈](https://github.com/maplexrain/unyra/issues)
+  **本地优先的 AI 探索式学习桌面应用**
+
+  *把一个想弄懂的问题变成目标，用大纲拆成知识节点，让一支智能体团队持续写讲义、出练习、做课堂。*
+
+  <p align="center">
+    <a href="https://github.com/maplexrain/unyra/releases"><img src="https://img.shields.io/badge/Release-v0.9.0-crimson?style=flat-square&logo=github" alt="Release"></a>
+    <a href="https://github.com/maplexrain/unyra/releases"><img src="https://img.shields.io/badge/Platform-Windows-blue?style=flat-square&logo=windows" alt="Platform"></a>
+    <a href="https://www.electronjs.org/"><img src="https://img.shields.io/badge/Electron-45-47848F?style=flat-square&logo=electron&logoColor=white" alt="Electron"></a>
+    <a href="https://react.dev/"><img src="https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=111" alt="React"></a>
+    <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-7-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript"></a>
+    <a href="https://vite.dev/"><img src="https://img.shields.io/badge/Vite-8-646CFF?style=flat-square&logo=vite&logoColor=white" alt="Vite"></a>
+    <a href="https://tailwindcss.com/"><img src="https://img.shields.io/badge/TailwindCSS-4-38B2AC?style=flat-square&logo=tailwindcss&logoColor=white" alt="TailwindCSS"></a>
+    <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node-24-339933?style=flat-square&logo=nodedotjs&logoColor=white" alt="Node"></a>
+    <a href="docs/README.md"><img src="https://img.shields.io/badge/Docs-Architecture%20%26%20Guides-emerald?style=flat-square" alt="Documentation"></a>
+  </p>
+
+  [📥 下载安装包](https://github.com/maplexrain/unyra/releases) · [📖 项目文档](docs/README.md) · [💬 问题反馈](https://github.com/maplexrain/unyra/issues)
+</div>
+
+<br />
+
+<p align="center">
+  <img src="docs/assets/readme/team-chat.png" alt="归一 Unyra 智能体团队：导师龟、助理龟、做题龟、设计龟围绕同一目标协作" width="1100">
+</p>
+
+<p align="center">
+  <sub>智能体团队：四个角色在同一个目标下分派 work、交付讲义与试卷；左侧是群聊、状态和长期分工。</sub>
+</p>
+
+---
 
 ## 它是什么
 
@@ -14,8 +44,6 @@
 - **本地优先**。用户、目标、文档、对话与附件都在本机；模型请求只发给你配置的提供商。
 
 它既能支撑长期系统学习，也能处理“读完这个代码库 / 弄懂这份报错”的一次性任务。
-
-![目标大纲：文档、网页、视频、课堂、试卷和超级文档挂在同一张图上](docs/assets/readme/outline-canvas.png)
 
 ## 从问题到掌握
 
@@ -30,6 +58,8 @@
    想新开一个节点，点正文里 AI 布好的「点击学习」链接。
 
 5. **检验**。出卷后在独立全屏窗口作答，交卷后本地判分，导师再写错题讲解；同一份试卷可以反复考，历次成绩与错题天然成组。
+
+![目标大纲：文档、网页、视频、课堂、试卷和超级文档挂在同一张图上](docs/assets/readme/outline-canvas.png)
 
 ## 智能体团队
 
