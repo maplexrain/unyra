@@ -18,6 +18,9 @@
  * 两个通道（客户端「更新策略」按它们分档，格式由上面的门禁钉死）：
  *   正式版 = 不带后缀的 X.Y.Z；尝鲜版 = X.Y.Z-beta.N。发尝鲜版就是改好版本号后
  *   照常跑 release:publish——脚本按 `-` 自动把它标成 prerelease、不占 Latest。
+ *   开发者测试版 = X.Y.Z-test（仅 `--developer-test` 放行），同样标 prerelease；
+ *   它不属于 electron-updater 的正式/尝鲜通道，只用于在「尝鲜版」客户端的
+ *   atom feed + latest.yml 回退路径上验证一次更新安装，普通用户不会收到。
  *
  * **上传为什么不用 electron-builder 的 --publish**：实测它会在「创建 release」那一步
  * 吃 422 already_exists 中断（即使 release 并不存在），而且一旦中断，latest.yml
@@ -37,6 +40,8 @@ import { parse as parseYaml } from 'yaml'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const publish = process.argv.includes('--publish')
+/** 只有显式带这个开关才允许发 `X.Y.Z-test`：它是给开发者验证更新链路的临时版本，不属于任何正式通道。 */
+const developerTest = process.argv.includes('--developer-test')
 
 function run(label, argv, env = {}) {
   console.log('[release] ' + label)
@@ -131,17 +136,29 @@ if (publish) {
    *   只有尝鲜策略的客户端会收到；
    *   内测版 X.Y.Z-alpha（或 -alpha.N）→ 同样标 prerelease、不占 Latest，
    *   alpha 是 electron-updater 内置的另一条标准通道，alpha 策略的客户端会收到。
-   * 为什么只放开这三种后缀：electron-updater 的 GitHub provider 内置 alpha/beta
+   *   开发者测试版 X.Y.Z-test（必须显式 --developer-test）→ 仅给开发者验证更新。
+   * 为什么默认只放开前三种：electron-updater 的 GitHub provider 内置 alpha/beta
    * 两条标准预发布通道（见 node_modules/electron-updater/out/providers/GitHubProvider.js），
-   * 换别的后缀（rc / dev…）会被当成自定义通道，正在跑尝鲜版的客户端会**收不到**新尝鲜版，
-   * 且不报任何错。这种事不能在发布之后才发现。
+   * 换别的后缀（rc / dev / test…）会被当成自定义通道。`-test` 能工作是因为
+   * allowPrerelease=true 的客户端会从 atom feed 拿到它，并在自定义 test.yml 缺失时
+   * 回退 latest.yml；但装过 test 版的机器会一直停在 test 通道，所以必须显式开关、
+   * 并写清「普通用户不要下载」。
    */
   const stableFormat = /^\d+\.\d+\.\d+$/
   const betaFormat = /^\d+\.\d+\.\d+-beta\.\d+$/
   const alphaFormat = /^\d+\.\d+\.\d+-alpha(\.\d+)?$/
-  if (!stableFormat.test(version) && !betaFormat.test(version) && !alphaFormat.test(version)) {
+  const testFormat = /^\d+\.\d+\.\d+-test(\.\d+)?$/
+  if (testFormat.test(version) && !developerTest) {
+    console.error('[release] ' + version + ' 是开发者测试版，必须显式加 --developer-test 才允许发布。')
+    process.exit(1)
+  }
+  if (developerTest && !testFormat.test(version)) {
+    console.error('[release] --developer-test 只用于 X.Y.Z-test 版本号，当前是 ' + version)
+    process.exit(1)
+  }
+  if (!stableFormat.test(version) && !betaFormat.test(version) && !alphaFormat.test(version) && !testFormat.test(version)) {
     console.error('[release] 版本号格式不符合发布约定：' + version)
-    console.error('          正式版用 X.Y.Z（如 0.7.0）；尝鲜版用 X.Y.Z-beta.N（如 0.7.0-beta.1）；内测版用 X.Y.Z-alpha（如 0.7.0-alpha）。')
+    console.error('          正式版用 X.Y.Z（如 0.7.0）；尝鲜版用 X.Y.Z-beta.N（如 0.7.0-beta.1）；内测版用 X.Y.Z-alpha（如 0.7.0-alpha）；开发者测试版用 X.Y.Z-test 并加 --developer-test。')
     process.exit(1)
   }
   const dirty = git(['status', '--porcelain', '--untracked-files=no'])
@@ -156,6 +173,9 @@ if (publish) {
     process.exit(1)
   }
   console.log('[release] 即将发布 v' + version + ' 到 ' + slug + '（会创建 GitHub Release 并上传三样产物）')
+  if (developerTest) {
+    console.log('[release] ⚠ 开发者测试版：pre-release / 不占 Latest；正文必须写明普通用户请勿下载。')
+  }
 }
 
 run('类型检查（tsc -b）', [path.join(ROOT, 'node_modules/typescript/bin/tsc'), '-b'])
@@ -178,7 +198,7 @@ if (!publish) {
 }
 
 const files = checkLocalArtifacts()
-const title = '归一 Unyra ' + tag
+const title = '归一 Unyra ' + tag + (developerTest ? '（开发者测试版）' : '')
 /*
  * 正文按版本号找：release-notes/v0.1.1.md。
  * 为什么带版本号而不是一个固定的 release-notes.md：固定名字的文件在下一版会被
@@ -188,7 +208,7 @@ const title = '归一 Unyra ' + tag
 const notesFile = path.join(ROOT, 'release-notes', tag + '.md')
 const notesArgs = existsSync(notesFile) ? ['--notes-file', notesFile] : ['--generate-notes']
 /*
- * 预发布（版本号带 `-`，只有 `X.Y.Z-beta.N` 一种，格式门禁在上面）：标成 prerelease，
+ * 预发布（版本号带 `-`，包括 beta / alpha / 显式放行的 test）：标成 prerelease，
  * 且**不占 Latest**——Latest 永远是最新稳定版，正式策略客户端的更新检查才不会被推进尝鲜版。
  * 与客户端两侧对齐：正式/尝鲜的分档口径同样是「有没有预发布后缀」，见 electron/update-core.ts。
  */

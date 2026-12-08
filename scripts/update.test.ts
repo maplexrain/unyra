@@ -239,8 +239,9 @@ ok(
   /^\d+\.\d+\.\d+$/.test(pkgVersion) ||
     /^\d+\.\d+\.\d+-beta\.\d+$/.test(pkgVersion) ||
     /^\d+\.\d+\.\d+-alpha(\.\d+)?$/.test(pkgVersion) ||
+    /^\d+\.\d+\.\d+-test(\.\d+)?$/.test(pkgVersion) ||
     /^\d+\.\d+\.\d+-\d+$/.test(pkgVersion),
-  'package.json 的版本号符合发布约定（正式版 X.Y.Z / 尝鲜版 X.Y.Z-beta.N / 内测版 X.Y.Z-alpha / 临时修复版 X.Y.Z-N）',
+  'package.json 的版本号符合发布约定（正式版 X.Y.Z / 尝鲜版 X.Y.Z-beta.N / 内测版 X.Y.Z-alpha / 开发者测试版 X.Y.Z-test / 临时修复版 X.Y.Z-N）',
   pkgVersion,
 )
 
