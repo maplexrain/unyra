@@ -57,6 +57,7 @@ import { PdfSelectionMenu, type PdfSelection } from './PdfSelectionMenu'
 import {
   annotationsToNode,
   newPdfAnnotationId,
+  samePdfRange,
   type PdfAnnotation,
 } from './pdfAnnotations'
 import { generateUnderstandExplanation } from '../../../learn/ai/understand'
@@ -350,19 +351,30 @@ export const PdfDocView = memo(function PdfDocView({
         },
       })
       setAnnotations((prev) => {
-        // 同一页同一段再「了解」一次：更新那一条，不在原文上叠第二层热区
-        const rest = prev.filter(
-          (a) => !(a.kind === 'understand' && a.pageNum === sel.pageNum && a.text === sel.text),
-        )
+        // 同一页同一段再「了解」一次：更新那一条，不叠第二层热区，也不换 id
+        const existing = prev.find((a) => a.kind === 'understand' && samePdfRange(a, sel))
+        if (existing) {
+          return prev.map((a) =>
+            a.id === existing.id
+              ? {
+                  ...a,
+                  text: sel.text,
+                  note: body,
+                  // 重新了解同一个词条＝重新开始一段对话，旧追问不再适用
+                  thread: [],
+                  rects: sel.rects,
+                }
+              : a,
+          )
+        }
         return [
-          ...rest,
+          ...prev,
           {
             id: newPdfAnnotationId(),
             pageNum: sel.pageNum,
             kind: 'understand',
             text: sel.text,
             note: body,
-            // 重新了解同一个词条＝重新开始一段对话，旧追问不再适用
             thread: [],
             rects: sel.rects,
             createdAt: Date.now(),
@@ -378,11 +390,14 @@ export const PdfDocView = memo(function PdfDocView({
     (sel: PdfSelection, body: string) => {
       if (!body) return
       setAnnotations((prev) => {
-        const rest = prev.filter(
-          (a) => !(a.kind === 'note' && a.pageNum === sel.pageNum && a.text === sel.text),
-        )
+        const existing = prev.find((a) => a.kind === 'note' && samePdfRange(a, sel))
+        if (existing) {
+          return prev.map((a) =>
+            a.id === existing.id ? { ...a, text: sel.text, note: body, rects: sel.rects } : a,
+          )
+        }
         return [
-          ...rest,
+          ...prev,
           {
             id: newPdfAnnotationId(),
             pageNum: sel.pageNum,
@@ -402,7 +417,7 @@ export const PdfDocView = memo(function PdfDocView({
   const toggleSelectionMark = useCallback(
     (sel: PdfSelection) => {
       const existing = annotations.find(
-        (a) => a.kind === 'mark' && a.pageNum === sel.pageNum && a.text === sel.text,
+        (a) => a.kind === 'mark' && samePdfRange(a, sel),
       )
       // 未绑定节点：标记没有地方存。先问「是否为当前文件创建节点」，取消就不写
       if (!fileNodeId) {
@@ -491,7 +506,7 @@ export const PdfDocView = memo(function PdfDocView({
     [annotations],
   )
   const selectionMarked = !!selection && annotations.some(
-    (a) => a.kind === 'mark' && a.pageNum === selection.pageNum && a.text === selection.text,
+    (a) => a.kind === 'mark' && samePdfRange(a, selection),
   )
   useEffect(() => {
     // OCR 接入状态随「设置 → 模型 → 能力接入」变化：订阅 AI 设置（能力的落点在 ai 片）

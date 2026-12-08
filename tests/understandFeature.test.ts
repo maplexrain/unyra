@@ -80,11 +80,18 @@ describe('了解追问：数据与提示词', () => {
 
   it('注解 thread 能写进 store，重新了解可通过空数组清空', () => {
     const initial = makeV4Store([docNode('n1', '测试节点', 'g1', '一个需要了解的词')], [])
-    const added = addAnnotation(initial, 'n1', '一个需要了解的词', '第一版释义', 'understand', undefined, 0, threads)
-    const anno1 = (added.nodes.n1.data as { annotations: { thread?: typeof threads }[] }).annotations[0]
+    const added = addAnnotation(initial, 'n1', {
+      term: '一个需要了解的词',
+      body: '第一版释义',
+      kind: 'understand',
+      anchor: { type: 'term', term: '一个需要了解的词', occurrence: 0 },
+      thread: threads,
+    })
+    const anno1 = (added.nodes.n1.data as { annotations: { id?: string; thread?: typeof threads }[] }).annotations[0]
     expect(anno1.thread).toHaveLength(3)
+    expect(anno1.id).toBeTruthy()
 
-    const edited = updateAnnotation(added, 'n1', '一个需要了解的词', {
+    const edited = updateAnnotation(added, 'n1', anno1.id!, {
       body: '第二版释义',
       thread: [],
     })
@@ -102,6 +109,7 @@ describe('了解追问：文档浮层入口', () => {
     span.dataset.anno = '这是一条释义'
     span.dataset.annoTerm = '一个词'
     span.dataset.annoKind = 'understand'
+    span.dataset.annoId = 'anno-1'
     span.dataset.annoThread = '2'
     root.appendChild(span)
     document.body.appendChild(root)
@@ -118,8 +126,9 @@ describe('了解追问：文档浮层入口', () => {
 
     btn!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     expect(onFollowUp).toHaveBeenCalledTimes(1)
-    expect(onFollowUp.mock.calls[0][0]).toBe('一个词')
-    expect(onFollowUp.mock.calls[0][1]).toEqual({ x: expect.any(Number), y: expect.any(Number) })
+    expect(onFollowUp.mock.calls[0][0]).toBe('anno-1')
+    expect(onFollowUp.mock.calls[0][1]).toBe('一个词')
+    expect(onFollowUp.mock.calls[0][2]).toEqual({ x: expect.any(Number), y: expect.any(Number) })
   })
 
   it('没有追问记录时只显示图标，不显示「0 条追问」', () => {

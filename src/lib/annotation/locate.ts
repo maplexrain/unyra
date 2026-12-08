@@ -77,3 +77,20 @@ export function revealAnnotation(root: HTMLElement | null, term: string, occurre
   flash(target)
   return true
 }
+
+/**
+ * 按标注 id 定位并闪一下。
+ *
+ * 同一词条有多处时，term + occurrence 只是旧数据兜底；新数据直接认 span 上的
+ * data-anno-id，点哪一条就闪哪一条。
+ */
+export function revealAnnotationById(root: HTMLElement | null, id: string): boolean {
+  if (!root || !id) return false
+  const spans = Array.from(root.querySelectorAll<HTMLElement>('.moji-anno')).filter(
+    (el) => el.dataset.annoId === id,
+  )
+  if (!spans.length) return false
+  spans[0].scrollIntoView({ block: 'center', behavior: 'smooth' })
+  flash(spans)
+  return true
+}

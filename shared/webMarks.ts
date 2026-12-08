@@ -24,13 +24,25 @@ export { buildSelectionWatcherScript } from './webSelectionMenu'
 /** 标注种类：与 learn/types 的 AnnotationKind 同值（understand=了解，note=注解/标记） */
 export type WebAnnotKind = 'understand' | 'note'
 
+/** 网页文字锚点：页面文字流的绝对偏移；与文档页的 doc anchor 分开，坐标系不同 */
+export interface WebTextAnchor {
+  type: 'web'
+  start: number
+  end: number
+  quote: string
+  prefix?: string
+  suffix?: string
+}
+
 /** 一条标注在网页上需要的全部信息（Annotation 结构上兼容，渲染层直接传过来即可） */
 export interface WebAnnotSpec {
   term: string
   body: string
   kind: WebAnnotKind
-  /** 第几次出现（从 0 起）；省略 = 第一次 */
+  /** 第几次出现（从 0 起）；anchor 缺失时兼容旧数据 */
   occurrence?: number
+  /** 精确区间；有它就不再只按 term + occurrence 猜 */
+  anchor?: WebTextAnchor
   /**
    * 谁画的这一层：内置标注是 `builtin`（省略即它），插件是 `plugin:<uuid>`。
    * 多源共存的关键——每层只拆自己上一轮包的 span，不会把别人的擦掉。
@@ -144,6 +156,9 @@ export interface WebSelection {
   text: string
   term: string
   occurrence: number
+  /** 页面文字流里的绝对区间（左闭右开）；旧页面脚本可能没有 */
+  start?: number
+  end?: number
   /** 选区的视口矩形（guest 坐标系，渲染层加上 webview 元素偏移才是窗口坐标） */
   rect: { left: number; top: number; width: number; height: number }
 }
@@ -387,7 +402,7 @@ export function buildPaintScript(
     '',
     '  let openKey = "";',
     '  let hideTimer = 0;',
-    '  const keyOf = (a) => (a.id || a.term) + "#" + (a.occurrence || 0);',
+    '  const keyOf = (a) => a.id || ((a.term || "") + "#" + (a.occurrence || 0));',
     '  const cancelHide = () => { if (hideTimer) { clearTimeout(hideTimer); hideTimer = 0; } };',
     '  const show = (a, rect) => {',
     '    const k = kindOf(a);',
@@ -501,7 +516,16 @@ export function buildPaintScript(
     '    let made = 0;',
     '    for (let guard = 0; guard < 400; guard++) {',
     '      const map = unyraTextMap();',
-    '      const span = unyraLocate(map.full, a.term, a.occurrence || 0);',
+    '      const exact = (() => {',
+    '        const an = a.anchor;',
+    '        if (!an || !Number.isFinite(an.start) || !Number.isFinite(an.end)) return null;',
+    '        if (an.start < 0 || an.end <= an.start || an.end > map.full.length) return null;',
+    '        const got = map.full.slice(an.start, an.end).replace(/\\s+/g, " ").trim();',
+    '        const want = String(an.quote || a.term || "").replace(/\\s+/g, " ").trim();',
+    '        if (got && want && got !== want) return null;',
+    '        return { start: an.start, end: an.end };',
+    '      })();',
+    '      const span = exact || unyraLocate(map.full, a.term, a.occurrence || 0);',
     '      if (!span) break;',
     '      let hit = null;',
     '      let hs = 0;',
@@ -559,7 +583,16 @@ export function buildRevealScript(annot: WebAnnotSpec): string {
     LOCATE_UTIL,
     RANGE_UTIL,
     '  const { nodes, full } = unyraTextMap();',
-    '  const span = unyraLocate(full, ' + JSON.stringify(annot.term) + ', ' + (annot.occurrence ?? 0) + ');',
+    '  const anchor = ' + JSON.stringify(annot.anchor ?? null) + ';',
+    '  const exact = (() => {',
+    '    if (!anchor || !Number.isFinite(anchor.start) || !Number.isFinite(anchor.end)) return null;',
+    '    if (anchor.start < 0 || anchor.end <= anchor.start || anchor.end > full.length) return null;',
+    '    const got = full.slice(anchor.start, anchor.end).replace(/\\s+/g, " ").trim();',
+    '    const want = String(anchor.quote || "").replace(/\\s+/g, " ").trim();',
+    '    if (got && want && got !== want) return null;',
+    '    return { start: anchor.start, end: anchor.end };',
+    '  })();',
+    '  const span = exact || unyraLocate(full, ' + JSON.stringify(annot.term) + ', ' + (annot.occurrence ?? 0) + ');',
     '  if (!span) return false;',
     '  const r = unyraRange(nodes, span);',
     '  if (!r) return false;',
@@ -621,8 +654,37 @@ export function sanitizeWebAnnots(raw: unknown): WebAnnotRecord[] | undefined {
     const kind: WebAnnotKind = a.kind === 'note' ? 'note' : 'understand'
     if (kind === 'understand' && !body.trim()) continue
     const occ = typeof a.occurrence === 'number' && Number.isInteger(a.occurrence) && a.occurrence > 0 ? a.occurrence : undefined
+    const id = typeof a.id === 'string' && a.id.trim() ? a.id : undefined
+    const anchor = sanitizeWebAnchor(a.anchor, term)
     const thread = sanitizeFollowUpThread(a.thread)
-    out.push({ term, body, kind, ...(occ ? { occurrence: occ } : {}), ...(thread ? { thread } : {}) })
+    out.push({
+      ...(id ? { id } : {}),
+      term,
+      body,
+      kind,
+      ...(occ ? { occurrence: occ } : {}),
+      ...(anchor ? { anchor } : {}),
+      ...(thread ? { thread } : {}),
+    })
   }
   return out.length ? out : undefined
+}
+
+/** 只收连续的、坐标合法的网页锚点；旧数据没有 anchor 就继续用 occurrence */
+function sanitizeWebAnchor(raw: unknown, term: string): WebTextAnchor | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const a = raw as Record<string, unknown>
+  if (a.type !== 'web') return undefined
+  const start = typeof a.start === 'number' && Number.isFinite(a.start) ? a.start : NaN
+  const end = typeof a.end === 'number' && Number.isFinite(a.end) ? a.end : NaN
+  if (!(start >= 0 && end > start)) return undefined
+  const quote = typeof a.quote === 'string' && a.quote.trim() ? a.quote.trim() : term
+  return {
+    type: 'web',
+    start: Math.floor(start),
+    end: Math.floor(end),
+    quote,
+    ...(typeof a.prefix === 'string' && a.prefix ? { prefix: a.prefix } : {}),
+    ...(typeof a.suffix === 'string' && a.suffix ? { suffix: a.suffix } : {}),
+  }
 }

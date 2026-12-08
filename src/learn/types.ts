@@ -23,6 +23,7 @@ export type {
   AnnotationKind,
   AnnotationStyle,
   AnnotationRect,
+  AnnotationAnchor,
   Annotation,
   AnnotationTurn,
   DocNotepadItem,

@@ -15,7 +15,7 @@ import type { PdfPageSize } from '../../../learn/pdfOffsets'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { PdfTextLayer } from './PdfTextLayer'
 import type { PdfExplanation, PdfTipAnchor } from './PdfExplain'
-import type { PdfAnnotation } from './pdfAnnotations'
+import { samePdfRange, type PdfAnnotation } from './pdfAnnotations'
 import type { FileOcrPage } from '../../../learn/v4/model'
 import { countFollowUps } from '../../../../shared/understandFollowUp'
 
@@ -455,7 +455,7 @@ export const PdfPageItem = memo(function PdfPageItem({
           m.note
             ? m
             : marks.find(
-                (x) => x.id !== m.id && x.pageNum === m.pageNum && x.text === m.text && !!x.note,
+                (x) => x.id !== m.id && samePdfRange(x, m) && !!x.note,
               )
         const linked = linkedAnno?.note ?? ''
         const hoverKind: 'note' | 'understand' = m.kind === 'understand' ? 'understand' : 'note'

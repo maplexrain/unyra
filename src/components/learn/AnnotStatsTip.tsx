@@ -11,6 +11,7 @@
  */
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Annotation } from '../../learn/types'
+import { annotationDomKey } from '../../learn/annotationModel'
 import { t } from '../../i18n'
 
 /** 鼠标离开按钮与卡片之后再等这么久才算真离开（两段之间的空隙不该让 tip 闪没） */
@@ -145,7 +146,7 @@ export function AnnotStatsTip({
     const canEdit = !!onEdit && kind === 'note'
     const rowHasActions = canEdit || !!onDelete
     return (
-      <li key={`${a.term}#${a.occurrence ?? 0}#${i}`} className="group relative">
+      <li key={`${annotationDomKey(a)}#${i}`} className="group relative">
         <button
           type="button"
           onClick={() => onLocate(a)}

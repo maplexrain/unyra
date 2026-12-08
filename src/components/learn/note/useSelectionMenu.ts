@@ -6,10 +6,11 @@
  * 这里只管进出与定位，因此不认识任何业务动作，也就不会把菜单和知识树绑在一起。
  */
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { occurrenceAt, selectionTerm } from '../../../lib/annotation'
+import { annotationTargetsAtRange, occurrenceAt, selectionTerm } from '../../../lib/annotation'
 import { isUnderstandableSelection } from '../../../../shared/readingLimits'
 import { usePresence } from '../../../lib/presence'
 import { mapRangeToSource } from '../../../lib/sourceMap'
+import type { AnnotationAnchor } from '../../../learn/types'
 import type { SelectionMenu } from './selectionMenu'
 
 /** 划词要看的：正文根节点，以及由它渲染出当前 DOM 的那两份源文 */
@@ -81,9 +82,20 @@ export function useSelectionMenu({ bodyRef, content, html }: Opts) {
         // 以及「这是第几次出现」：同一个词在正文里出现好几回时，
         // 只凭词条没法知道用户划的是哪一处，存下来就会标到第一次出现的那处
         const occurrence = occurrenceAt(body, term, range)
-        const hasMark = Array.from(body.querySelectorAll<HTMLElement>('.moji-anno.moji-anno-note')).some(
-          (span) => (range.intersectsNode ? range.intersectsNode(span) : sel.containsNode(span, true))
-        )
+        // 选区里真实碰到的标注（按 id），标记 toggle 只认它，不再按 term 全删
+        const targets = annotationTargetsAtRange(body, range)
+        const hasMark = targets.some((target) => target.mark)
+        // 新标记的精确锚点：源文区间成功时用 doc anchor；失败才退回 term + occurrence
+        const anchor: AnnotationAnchor = loc
+          ? {
+              type: 'doc',
+              start: loc.start,
+              end: loc.end,
+              quote: term,
+              ...(loc.start > 0 ? { prefix: content.slice(Math.max(0, loc.start - 24), loc.start) } : {}),
+              ...(loc.end < content.length ? { suffix: content.slice(loc.end, Math.min(content.length, loc.end + 24)) } : {}),
+            }
+          : { type: 'term', term, occurrence }
         const rect = range.getBoundingClientRect()
         setMenu({
           anchorTop: rect.top,
@@ -96,6 +108,8 @@ export function useSelectionMenu({ bodyRef, content, html }: Opts) {
           occurrence,
           concept,
           loc,
+          anchor,
+          targets,
           hasMark,
         })
         setMenuOpen(true)

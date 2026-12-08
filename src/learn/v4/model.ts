@@ -6,7 +6,7 @@
 
 import type { ExamAttempt, ExamKind, ExamLevel, ExamQuestion } from '../exam/types'
 import type { LessonCourse } from '../classroom/types'
-import type { Annotation, AnnotationTurn } from '../types/node'
+import type { Annotation, AnnotationAnchor, AnnotationKind, AnnotationTurn } from '../types/node'
 
 /* ---------- 类型身份 ---------- */
 
@@ -34,14 +34,19 @@ export interface OutlineItem {
 
 /** 「了解」注解：渲染期套在正文对应词上，不改正文 */
 export interface DocAnnotation {
+  /** 稳定身份；旧数据可以没有 */
+  id?: string
   term: string
   body: string
   occurrence?: number
-  kind?: string
+  /** 精确位置；旧数据按 occurrence/term 推断 */
+  anchor?: AnnotationAnchor
+  kind?: AnnotationKind
   /** 「了解」的追问往来：首次释义仍在 body，这里只存后续问答 */
   thread?: AnnotationTurn[]
-  /** V3 的注解样式（前景/背景/下划线…）：V4 不解释它，原样留着以免用户格式丢失 */
-  style?: Record<string, unknown>
+  /** 注解样式：前景/背景/下划线… */
+  style?: Annotation['style']
+  createdAt?: number
 }
 
 export interface DocData {

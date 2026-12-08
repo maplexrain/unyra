@@ -102,6 +102,23 @@ describe('画标注：直接包进网页 DOM', () => {
     expect(document.getElementById('unyra-marks-layer')).toBeNull()
   })
 
+  it('同一页出现两次相同文字：两条 web anchor 各标各的位置', () => {
+    const term = '这里有一句要记的话。'
+    const first = TEXT.indexOf(term)
+    const second = TEXT.indexOf(term, first + 1)
+    const spec = (id: string, start: number): WebAnnotSpec => ({
+      id,
+      term,
+      body: '',
+      kind: 'note',
+      anchor: { type: 'web', start, end: start + term.length, quote: term },
+    })
+    paint([spec('a1', first), spec('a2', second)])
+    const got = marks('mark')
+    expect(got).toHaveLength(2)
+    expect(got.map((el) => el.textContent)).toEqual([term, term])
+  })
+
   it('跨元素的长词条按文本节点拆成多段，各段都带上同一个词条名', () => {
     document.getElementById('p')!.innerHTML = '这里 <em>有一句</em> 要记的话。'
     paint([mark('这里 有一句 要记的话。')])
@@ -179,6 +196,35 @@ describe('数据整理（与文档页同口径）', () => {
       { term: '词', body: '释义', kind: 'understand' },
       { term: '标记', body: '', kind: 'note', occurrence: 2 },
     ])
+  })
+
+  it('保留 id 与 web 区间锚点；不合法的 anchor 丢掉但保留旧 occurrence', () => {
+    const got = sanitizeWebAnnots([
+      {
+        id: 'a1',
+        term: '词',
+        body: '',
+        kind: 'note',
+        occurrence: 2,
+        anchor: { type: 'web', start: 5, end: 6, quote: '词', prefix: '前', suffix: '后' },
+      },
+      {
+        id: 'a2',
+        term: '词',
+        body: '释义',
+        kind: 'understand',
+        anchor: { type: 'web', start: 9, end: 3, quote: '词' },
+      },
+    ])
+    expect(got?.[0]).toEqual({
+      id: 'a1',
+      term: '词',
+      body: '',
+      kind: 'note',
+      occurrence: 2,
+      anchor: { type: 'web', start: 5, end: 6, quote: '词', prefix: '前', suffix: '后' },
+    })
+    expect(got?.[1]?.anchor).toBeUndefined()
   })
 
   it('不是数组 / 全都不合法时给 undefined（沿用旧数据）', () => {
@@ -373,9 +419,13 @@ describe('划词菜单（选中就浮在选区上方）', () => {
     await new Promise((r) => setTimeout(r, 10))
     const btn = Array.from(menu()!.querySelectorAll('button')).find((b) => (b.textContent ?? '').startsWith('标记'))!
     btn.click()
-    const cached = (window as unknown as Record<string, { term: string; occurrence: number; at: number }>).__unyraPickSel
+    const cached = (window as unknown as Record<string, { term: string; occurrence: number; start: number; end: number; at: number }>).__unyraPickSel
     expect(cached.term).toBe('这里有一句要记的话。')
     expect(cached.occurrence).toBe(1)
+    const first = TEXT.indexOf('这里有一句要记的话。')
+    const second = TEXT.indexOf('这里有一句要记的话。', first + 1)
+    expect(cached.start).toBe(second)
+    expect(cached.end).toBe(second + '这里有一句要记的话。'.length)
     expect(typeof cached.at).toBe('number')
     expect(picked).toEqual(['selection:mark'])
     expect(menu()).toBeNull()

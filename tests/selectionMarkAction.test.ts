@@ -155,18 +155,25 @@ describe('SelectionMenuPopup mark action & annotation persistence', () => {
     const initialStore = makeV4Store([docNode('n1', '测试节点', 'g1', '高亮测试文本')], [])
 
     // 1. 添加标记
-    const updated = addAnnotation(initialStore, 'n1', '高亮测试文本', '', 'note', undefined, 0)
+    const updated = addAnnotation(initialStore, 'n1', {
+      term: '高亮测试文本',
+      body: '',
+      kind: 'note',
+      anchor: { type: 'doc', start: 0, end: 6, quote: '高亮测试文本' },
+    })
     let node = updated.nodes.n1
     expect(node).toBeDefined()
-    expect(((node.data as { annotations: { term: string; body: string; kind: string }[] }).annotations).length).toBe(1)
-    expect(((node.data as { annotations: { term: string; body: string; kind: string }[] }).annotations)[0].term).toBe('高亮测试文本')
-    expect(((node.data as { annotations: { term: string; body: string; kind: string }[] }).annotations)[0].body).toBe('')
-    expect(((node.data as { annotations: { term: string; body: string; kind: string }[] }).annotations)[0].kind).toBe('note')
+    const annotations = (node.data as { annotations: { id?: string; term: string; body: string; kind: string }[] }).annotations
+    expect(annotations.length).toBe(1)
+    expect(annotations[0].term).toBe('高亮测试文本')
+    expect(annotations[0].body).toBe('')
+    expect(annotations[0].kind).toBe('note')
+    expect(annotations[0].id).toBeTruthy()
 
-    // 2. 取消标记
-    const cancelled = removeAnnotation(updated, 'n1', '高亮测试文本')
+    // 2. 取消标记：按 id 精确删除，不再按词条猜
+    const cancelled = removeAnnotation(updated, 'n1', annotations[0].id!)
     node = cancelled.nodes.n1
-    expect(((node.data as { annotations: { term: string; body: string; kind: string }[] }).annotations).length).toBe(0)
+    expect(((node.data as { annotations: unknown[] }).annotations).length).toBe(0)
   })
 })
 

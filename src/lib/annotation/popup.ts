@@ -1,6 +1,7 @@
 /** 这个文件负责：注解浮层——「了解 / 笔记」气泡的内容拼装、定位、显隐、「修改」回调，以及正文根上的事件接线。 */
 
 import type { Annotation, AnnotationKind } from '../../learn/types'
+import { annotationDomKey } from '../../learn/annotationModel'
 import { t } from '../../i18n'
 import { renderInline, renderNote } from '../markdown'
 import { applyAnnotation } from './dom'
@@ -14,9 +15,10 @@ import {
 
 /** 注解浮层的操作回调（笔记有修改，了解有追问）；由上层注入，解绑时清除 */
 export interface AnnotationActions {
-  onEdit?: (term: string) => void
-  /** 点「追问」：term 是词条，anchor 是按钮在视口里的位置（聊天面板据此定位） */
-  onFollowUp?: (term: string, anchor?: { x: number; y: number }) => void
+  /** id 是这条标注的稳定身份；term 只用于给输入框显示标题 */
+  onEdit?: (id: string, term: string) => void
+  /** 点「追问」：id/term 找到这条「了解」，anchor 是按钮在视口里的位置 */
+  onFollowUp?: (id: string, term: string, anchor?: { x: number; y: number }) => void
 }
 
 /**
@@ -130,15 +132,16 @@ function ensurePopup(doc: Document): { el: HTMLDivElement; tip: HTMLDivElement }
       const btn = (e.target as Element | null)?.closest?.('[data-act]')
       if (!(btn instanceof ElementCtor)) return
       const term = popup?.dataset.term
-      if (!term) return
+      const id = popup?.dataset.annoId
+      if (!term || !id) return
       const act = btn.getAttribute('data-act')
       if (act === 'edit') {
-        actions.onEdit?.(term)
+        actions.onEdit?.(id, term)
       } else if (act === 'followup') {
         const r = btn.getBoundingClientRect()
         // 先收起 tip 再开聊天面板：两者叠在一起会互相挡，且 tip 的悬停计时还在跑
         hidePopup()
-        actions.onFollowUp?.(term, { x: r.left, y: r.bottom })
+        actions.onFollowUp?.(id, term, { x: r.left, y: r.bottom })
         return
       }
       hidePopup()
@@ -189,6 +192,7 @@ function showPopup(target: HTMLElement): void {
   const rendered = kind === 'note' ? (body ? renderNote(body) : '') : renderInline(body ?? '')
   el.dataset.kind = kind
   el.dataset.term = target.dataset.annoTerm ?? ''
+  el.dataset.annoId = target.dataset.annoId ?? ''
   el.classList.toggle(ANNOT_TIP_CLASS.interactive, kind === 'note')
   // 「了解」的追问按钮要可点：单独开指针事件，但别套笔记那套 340px / 零内距的版式
   el.classList.toggle('moji-anno-pop-action', kind === 'understand' && !!actions.onFollowUp)
@@ -293,13 +297,15 @@ export function hydrateAnnotations(
   root: HTMLElement,
   annotations: Annotation[],
   annotationActions?: AnnotationActions,
+  source?: string,
 ): () => void {
   actions = annotationActions ?? {}
-  /** 一个词条只标一处（正常不会重复：store 按词条去重；这里只是兜底） */
+  /** 一个 id 只标一次；旧数据用 legacy key。绝不按 term 去重。 */
   const used = new Set<string>()
   for (const a of annotations) {
-    if (used.has(a.term)) continue
-    if (applyAnnotation(root, a)) used.add(a.term)
+    const key = annotationDomKey(a)
+    if (used.has(key)) continue
+    if (applyAnnotation(root, a, source)) used.add(key)
   }
 
   const win = root.ownerDocument.defaultView

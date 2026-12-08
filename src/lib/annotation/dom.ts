@@ -1,6 +1,8 @@
 /** 这个文件负责：正文 DOM 上的注解操作——选区取词、文字流里的定位、把命中段包成 span，以及一条注解的套用与拆除。 */
 
 import type { Annotation, AnnotationKind } from '../../learn/types'
+import { annotationAnchorOf, annotationDomKey, resolveDocAnchor, type AnnotationAnchor } from '../../learn/annotationModel'
+import { mapSourceToRange } from '../sourceMap'
 import { applyAnnotationStyle } from '../annotationStyle'
 import { BLOCK_TAGS, HOLE_SELECTOR, SPACER_SELECTOR } from './selectors'
 import { countFollowUps } from '../../../shared/understandFollowUp'
@@ -247,6 +249,9 @@ export function wrapPiece(doc: Document, p: Piece, anno: Annotation): HTMLElemen
   span.dataset.anno = anno.body
   span.dataset.annoTerm = anno.term
   span.dataset.annoKind = kind
+  // 身份写进 DOM：同词条不同位置在浮层、统计栏、toggle 里都靠它区分
+  span.dataset.annoId = annotationDomKey(anno)
+  if (typeof anno.occurrence === 'number') span.dataset.annoOccurrence = String(anno.occurrence)
   // 追问条数：tip 上的「N 条追问」直接读它，不回头翻注解数组
   span.dataset.annoThread = String(countFollowUps(anno.thread))
   // 自定义样式（前景/背景/下划线/删除线/粗体/斜体）直接写内联样式。
@@ -268,17 +273,18 @@ export function canAnnotate(root: HTMLElement, term: string): boolean {
   return !!findPieces(buildStream(root), term)
 }
 
-/**
- * 在渲染后的 DOM 上套用**一条**注解：按文档顺序把可注解的文字接成一条流，
- * 找到词条该标的那一次出现，再把命中的那几段分别包成 span。
- *
- * 只在文本节点内切分，因此不会切断标签，粗体/斜体等相邻样式完整保留；
- * 一个词条跨了几个元素，就包成几个 span（共用同一条注解，悬停任一段都弹同一个浮层）。
- * 词条在正文里已经找不到时返回 false（正文被改过就会这样），调用方据此跳过。
- */
-export function applyAnnotation(root: HTMLElement, a: Annotation): boolean {
-  // 目标级知识库（了解条目）：全文所有出现处均进行引用包裹
-  if (a.kind === 'understand' && (a.occurrence === undefined || a.occurrence === null)) {
+/** 把一个 DOM Range 换成文字流上的命中段；Range 已失效时返回空 */
+function piecesOfRange(root: HTMLElement, range: Range): Piece[] {
+  const stream = buildStream(root)
+  const start = streamOffset(stream, range.startContainer, range.startOffset)
+  const end = streamOffset(stream, range.endContainer, range.endOffset)
+  if (end <= start) return []
+  return clip(stream, start, end)
+}
+
+/** term anchor 的老口径：没有 occurrence 的「了解」标全文，其余标第 n 次 */
+function applyTermAnchor(root: HTMLElement, a: Annotation, term: string, occurrence?: number): boolean {
+  if (a.kind === 'understand' && (occurrence === undefined || occurrence === null)) {
     let matchedAny = false
     let maxRounds = 40
     while (maxRounds-- > 0) {
@@ -286,7 +292,7 @@ export function applyAnnotation(root: HTMLElement, a: Annotation): boolean {
       let hit: Hit | null = null
       let from = 0
       while (from <= stream.text.length) {
-        const h = findHit(stream, a.term, from)
+        const h = findHit(stream, term, from)
         if (!h) break
         const isAlreadyWrapped = h.pieces.some((p) => p.node.parentElement?.closest('.moji-anno'))
         if (!isAlreadyWrapped) {
@@ -304,26 +310,90 @@ export function applyAnnotation(root: HTMLElement, a: Annotation): boolean {
     return matchedAny
   }
 
-  // 每包一条都按**当前** DOM 重新走一遍文字流，而不是一次算完所有词条：
-  // 词条互相包含时（先注解「勾股定理」再注解「股」），后一条会套在前一条外面，
-  // 两条都看得见；若一次性算完再包，先包的那条会把文字切走，后一条再也对不上。
   const stream = buildStream(root)
-  // 标到用户当初选的那一次出现（见 types 的 Annotation.occurrence）：
-  // 同一个词在一段话里出现几回是常事，永远标第一次的话，用户在第三回上划的词
-  // 就会被标到第一回——看着就是「标错了地方」。那一次已经不在了（正文被改过）
-  // 就回落到第一次出现，总比整条注解不显示好。
-  const hit = (a.occurrence ? nthHit(stream, a.term, a.occurrence) : null) ?? findHit(stream, a.term)
+  const hit = (occurrence ? nthHit(stream, term, occurrence) : null) ?? findHit(stream, term)
   if (!hit) return false
-  // 同一条命中的几段各在不同文本节点里，互不影响；从后往前只是顺手保持偏移自洽
   for (let i = hit.pieces.length - 1; i >= 0; i--) wrapPiece(root.ownerDocument, hit.pieces[i], a)
   return true
 }
 
-/** 某个词条此刻在正文里的全部 span（一条注解可能跨元素，因此是复数） */
-function spansOfTerm(root: HTMLElement, term: string): HTMLElement[] {
-  return Array.from(root.querySelectorAll<HTMLElement>('.moji-anno')).filter(
-    (el) => el.dataset.annoTerm === term,
-  )
+/**
+ * 在渲染后的 DOM 上套用一条注解。
+ *
+ * 新数据优先走精确 anchor：文档 anchor 用源文区间还原成 DOM Range，再切成
+ * 文字流 pieces；网页 anchor 不归这里管。只有旧数据 / 了解全文才退到 term。
+ * `source` 是文档源文；没有它时 doc anchor 无法反解，只能走兼容 fallback。
+ */
+export function applyAnnotation(root: HTMLElement, a: Annotation, source?: string): boolean {
+  const anchor: AnnotationAnchor = annotationAnchorOf(a)
+
+  if (anchor.type === 'doc' && source) {
+    const located = resolveDocAnchor(source, anchor)
+    if (!located) return false
+    const range = mapSourceToRange(root, source, located.start, located.end)
+    if (range) {
+      const pieces = piecesOfRange(root, range)
+      if (pieces.length) {
+        for (let i = pieces.length - 1; i >= 0; i--) wrapPiece(root.ownerDocument, pieces[i], a)
+        return true
+      }
+    }
+    // 源文区间还在，但这一段落进了公式/代码等不参与映射的语法：退回 term，
+    // 至少不让整条标注静默消失。
+  }
+
+  if (anchor.type === 'pdf') return false
+
+  if (anchor.type === 'term') {
+    return applyTermAnchor(root, a, anchor.term, anchor.occurrence)
+  }
+
+  // doc anchor 没有源文（导出、聊天引用等场景）时仍按 term 兼容。
+  return applyTermAnchor(root, a, a.term, a.occurrence)
+}
+
+/** 某个标注此刻在正文里的全部 span（一条注解可能跨元素，因此是复数） */
+export function spansOfAnnotation(root: HTMLElement, a: Annotation): HTMLElement[] {
+  const key = annotationDomKey(a)
+  return Array.from(root.querySelectorAll<HTMLElement>('.moji-anno')).filter((el) => {
+    if (el.dataset.annoId) return el.dataset.annoId === key
+    // 兼容还没升级 dataset 的旧 span：按词条 + occurrence 兜底
+    return el.dataset.annoTerm === a.term && Number(el.dataset.annoOccurrence ?? 0) === (a.occurrence ?? 0)
+  })
+}
+
+/** 当前选区命中的一条 DOM 标注；id 是后续删除/修改的唯一凭据 */
+export interface AnnotSpanTarget {
+  id: string
+  term: string
+  occurrence: number
+  mark: boolean
+  hasBody: boolean
+}
+
+/**
+ * 找出选区真正碰到的标注 span。
+ *
+ * 不按 term 猜：读 span 上的 data-anno-id；没有 id 的旧 span 用
+ * legacy:<term>#<occurrence> 兜底。嵌套时返回全部，由调用方按深度选最内层。
+ */
+export function annotationTargetsAtRange(root: HTMLElement, range: Range): AnnotSpanTarget[] {
+  const out: AnnotSpanTarget[] = []
+  for (const span of Array.from(root.querySelectorAll<HTMLElement>('.moji-anno'))) {
+    const hit = range.intersectsNode ? range.intersectsNode(span) : false
+    if (!hit) continue
+    const term = span.dataset.annoTerm ?? ''
+    if (!term) continue
+    const occurrence = Number(span.dataset.annoOccurrence ?? 0) || 0
+    out.push({
+      id: span.dataset.annoId || `legacy:term:${term}#${occurrence}`,
+      term,
+      occurrence,
+      mark: span.dataset.annoKind === 'note' && !(span.dataset.anno ?? '').trim(),
+      hasBody: !!(span.dataset.anno ?? '').trim(),
+    })
+  }
+  return out
 }
 
 /** 元素的嵌套深度：拆注解时用来决定先后 */
@@ -343,18 +413,19 @@ export function unwrapSpan(span: HTMLElement): void {
 }
 
 /**
- * 把某个词条的注解 span 拆回普通文字。
+ * 把某条标注的 span 拆回普通文字。
  *
- * also 收的是「原本嵌在它里面的其它注解」：那些 span 拆外层时会被完整保留下来，
+ * also 收的是「原本嵌在它里面的其它标注」的身份：那些 span 拆外层时会被完整保留下来，
  * 但外层一拆一包，嵌套层次就跟全量 hydrate 的结果不一样了。与其解释这种差异，
  * 不如把它们一并标脏重包——重包顺序与全量 hydrate 完全相同，结果自然也相同。
  */
-export function unwrapAnnotation(root: HTMLElement, term: string, also?: Set<string>): void {
-  const spans = spansOfTerm(root, term)
+export function unwrapAnnotation(root: HTMLElement, a: Annotation, also?: Set<string>): void {
+  const key = annotationDomKey(a)
+  const spans = spansOfAnnotation(root, a)
   for (const span of spans) {
     for (const inner of span.querySelectorAll<HTMLElement>('.moji-anno')) {
-      const t = inner.dataset.annoTerm
-      if (t && t !== term) also?.add(t)
+      const innerKey = inner.dataset.annoId
+      if (innerKey && innerKey !== key) also?.add(innerKey)
     }
   }
   // 从深到浅拆：先拆内层，外层 normalize 合并文本时不会把内层结构搅在一起
@@ -370,7 +441,7 @@ export function unwrapAnnotation(root: HTMLElement, term: string, also?: Set<str
  * 因此整条清掉是安全的。
  */
 export function restyleAnnotation(root: HTMLElement, a: Annotation): void {
-  for (const el of spansOfTerm(root, a.term)) {
+  for (const el of spansOfAnnotation(root, a)) {
     el.removeAttribute('style')
     applyAnnotationStyle(el, a.style)
   }
@@ -379,7 +450,7 @@ export function restyleAnnotation(root: HTMLElement, a: Annotation): void {
 /** 只改释义文本/类型：换掉 dataset 与 class 即可，DOM 结构不动 */
 export function retagAnnotation(root: HTMLElement, a: Annotation): void {
   const kind: AnnotationKind = a.kind === 'note' ? 'note' : 'understand'
-  for (const el of spansOfTerm(root, a.term)) {
+  for (const el of spansOfAnnotation(root, a)) {
     el.dataset.anno = a.body
     el.dataset.annoKind = kind
     el.dataset.annoThread = String(countFollowUps(a.thread))

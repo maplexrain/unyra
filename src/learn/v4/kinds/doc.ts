@@ -48,10 +48,14 @@ function toData(raw: unknown, prev: DocData | null): DocData {
     .map((a) => {
       const thread = sanitizeFollowUpThread(a.thread)
       return {
+        ...(typeof a.id === 'string' && a.id ? { id: a.id } : {}),
         term: a.term,
         body: a.body,
         ...(typeof a.occurrence === 'number' ? { occurrence: a.occurrence } : {}),
+        ...(a.anchor ? { anchor: a.anchor } : {}),
         ...(typeof a.kind === 'string' && a.kind ? { kind: a.kind } : {}),
+        ...(a.style ? { style: a.style } : {}),
+        ...(typeof a.createdAt === 'number' ? { createdAt: a.createdAt } : {}),
         ...(thread ? { thread } : {}),
       }
     })

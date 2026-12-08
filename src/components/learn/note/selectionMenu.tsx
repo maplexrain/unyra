@@ -10,6 +10,7 @@
  * 两份东西各走各的。
  */
 import { type ReactNode, type RefObject } from 'react'
+import type { AnnotationAnchor } from '../../../learn/types'
 import { NO_AUTOFILL } from '../../../lib/autofill'
 import { t } from '../../../i18n'
 import { builtinSelectionItems } from '../../../../shared/selectionMenuDefs'
@@ -34,13 +35,17 @@ export interface SelectionMenu {
   term: string
   /**
    * 这次选中的是词条在正文里的第几次出现（从 0 起）。
-   * 同一个词一段话里出现好几回时，只有记下这个序号，注解才会标在用户划的那一处。
+   * 新数据用 anchor 精确定位，occurrence 只做旧数据兜底。
    */
   occurrence: number
   /** 是否可给「了解」：非空且不超过 1000 字（句读不再挡住整段解释） */
   concept: boolean
   /** 选区映射回 Markdown 源文的字符区间；映射失败为 null */
   loc: { start: number; end: number } | null
+  /** 这次选区对应的精确锚点（源文区间或 term 兜底） */
+  anchor?: AnnotationAnchor
+  /** 当前选区真正碰到的既有标注（按 id）；不再按 term 猜 */
+  targets?: Array<{ id: string; term: string; occurrence: number; mark: boolean; hasBody: boolean }>
   /** 选区是否包含或相交了既有标记 */
   hasMark?: boolean
 }
