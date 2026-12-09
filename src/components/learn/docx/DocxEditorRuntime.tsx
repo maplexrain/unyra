@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { DocxEditor, type DocxEditorRef } from '@docx-editor.dev/react'
 import { zhCN } from '@docx-editor.dev/i18n'
+import { AlertCircle, RotateCw, X } from 'lucide-react'
 import {
   goToHeading as jumpToHeading,
   ZOOM_MAX,
@@ -206,6 +207,36 @@ export default function DocxEditorRuntime({
           }}
           className="h-full"
         />
+
+        {/*
+          保存是用户按了按钮才有反馈的动作；失败只画成左边栏一枚红图标、再飘一句
+          toast，很容易被当成“没反应”。这里留一条常驻的错误条，把原因和重试放在
+          视线里——尤其是 WPS / Word 正锁着原文件的时候。
+        */}
+        {saveError && (
+          <div className="unyra-docx-save-error" role="alert">
+            <AlertCircle size={14} className="unyra-docx-save-error__icon" />
+            <span className="unyra-docx-save-error__text">{saveError}</span>
+            <button
+              type="button"
+              className="unyra-docx-save-error__retry"
+              onClick={() => void save()}
+              disabled={saving}
+            >
+              <RotateCw size={12} className={saving ? 'animate-spin' : undefined} />
+              {t('重试')}
+            </button>
+            <button
+              type="button"
+              className="unyra-docx-save-error__close"
+              aria-label={t('关闭')}
+              title={t('关闭')}
+              onClick={() => setSaveError(null)}
+            >
+              <X size={12} />
+            </button>
+          </div>
+        )}
       </div>
     </div>
   )

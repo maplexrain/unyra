@@ -10,6 +10,7 @@ import fsp from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { t } from '../i18n'
+import { describeLocalWriteError } from './localWriteError'
 
 /* ---------- 外部文件（拖进来浏览的那些） ---------- */
 
@@ -144,8 +145,10 @@ export async function writeLocalBytes(
     await fsp.writeFile(p, buf)
     markLocalOwnWrite(p)
     return { ok: true }
-  } catch {
-    return { ok: false, error: t('保存失败（文件可能被占用或没有写权限）') }
+  } catch (err) {
+    console.warn('[local] 写回失败：', p, err)
+    const failure = describeLocalWriteError(err)
+    return { ok: false, error: t(failure.key, ...(failure.params ?? [])) }
   }
 }
 

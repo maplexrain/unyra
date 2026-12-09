@@ -173,6 +173,12 @@ const dict: Record<string, string> = {
   '读取失败': 'Failed to read',
   '这个文件类型不能在这里保存': "This file type can't be saved here",
   '保存失败（文件可能被占用或没有写权限）': 'Save failed (the file may be locked, or you lack write permission)',
+  '文件正被其他程序打开（例如 WPS / Word），请关闭它后重试':
+    'The file is open in another program (e.g. WPS / Word). Close it and try again.',
+  '没有写入权限，或文件正被其他程序占用': 'No write permission, or the file is in use by another program',
+  '文件所在位置是只读的': 'The file location is read-only',
+  '磁盘空间不足，保存失败': 'Not enough disk space; save failed',
+  '保存失败（{0}）': 'Save failed ({0})',
   '文件太大（超过 200MB），用系统应用打开吧': 'The file is too large (over 200 MB); open it with your system app instead',
   '保存失败：没有拿到文档内容': "Save failed: the document content wasn't received",
   '文件太大（超过 200MB），保存失败': 'The file is too large (over 200 MB); save failed',

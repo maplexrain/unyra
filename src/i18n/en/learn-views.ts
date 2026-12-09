@@ -177,6 +177,8 @@ const dict: Record<string, string> = {
   '在系统资源管理器里定位「{0}」（点击行；右键：改名 / 定位）': 'Reveal "{0}" in the system file manager (click the row; right-click: rename / reveal)',
   '这个节点目录下的真实文件夹（{0}/）；点行展开看磁盘上实际有什么，右键新建目录 / 文件': 'The real folder under the directory of this node ({0}/); click the row to see what is actually on disk, right-click to create folders / files',
   '在资源管理器中打开': 'Reveal in explorer',
+  '在系统资源管理器里定位这份文件': 'Reveal this file in the system file manager',
+  '没能在资源管理器中定位这份文件': "Couldn't locate this file in the file manager",
   '打开学习文档': 'Open study document',
   '打开结构': 'Open structure',
   '打开大纲': 'Open outline',

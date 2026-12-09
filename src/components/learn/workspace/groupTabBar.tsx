@@ -19,6 +19,9 @@ import { tabKey, tabTitle } from '../../../learn/tabs'
 import { groupOf, promoteActivityTab } from '../../../learn/groups'
 import { getNode } from '../../../learn/v4/selectors'
 import { isWeb } from '../../../lib/native'
+import { revealLocalFile } from '../../../lib/localFiles'
+import { revealPath } from '../../../lib/storage'
+import { tabRevealTarget } from '../tabbar/tabReveal'
 import { t } from '../../../i18n'
 import type { GroupBodyCtx } from './GroupBodyCtx'
 import TabBar from '../TabBar'
@@ -125,6 +128,23 @@ export function renderGroupTabBar(
           }
           void makeFileNode(tab.ref.path, title, undefined, { tabId: tab.id, groupId })
         }
+      }}
+      // 右键「在资源管理器中打开」：local 走绝对路径，ws 走工作区相对路径；
+      // 教学文档 / 课堂 / 笔记这类派生页面没有独立文件，tabRevealTarget 会返回 null，菜单里不出现。
+      onReveal={(tab) => {
+        const target = tabRevealTarget(tab, store)
+        if (!target) return
+        void (async () => {
+          try {
+            const ok =
+              target.kind === 'local'
+                ? await revealLocalFile(target.path)
+                : await revealPath(target.rel)
+            if (!ok) onToast(t('没能在资源管理器中定位这份文件'))
+          } catch {
+            onToast(t('没能在资源管理器中定位这份文件'))
+          }
+        })()
       }}
       // 资源管理器/外部拖进来的引用落在这一格的页签栏上：还原成页签开在这一格里
       onDropChip={openChipInGroup(groupId)}

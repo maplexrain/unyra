@@ -101,6 +101,11 @@ interface Props {
    */
   onMakeNode?: (tab: LearnTab) => void
   /**
+   * 右键菜单的「在资源管理器中打开」：只有 local / ws 这类背后有真实独立文件的
+   * 页签会出现（见 tabbar/tabReveal）；不给就没有这一项。
+   */
+  onReveal?: (tab: LearnTab) => void
+  /**
    * 右键点在**栏上空白处**（不是任何一枚页签）时的菜单要的两件事：
    * 开一个新的浏览器页签，以及把这一格的页签全部关掉。不给就没有这张菜单。
    */
@@ -160,6 +165,7 @@ export default function TabBar({
   onToggleFavorite,
   onTogglePin,
   onMakeNode,
+  onReveal,
   onOpenWebTab,
   onNewTab,
   focused: _focused = false,
@@ -430,6 +436,7 @@ export default function TabBar({
                   }
                 : undefined
             }
+            onReveal={onReveal}
             onClose={() => setMenu(null)}
             onPick={(mode, closingIds) => {
               onClose(menu.id, mode, { closingIds })
