@@ -327,7 +327,6 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
       }
     />
   )
-
   return (
     <div
       key={groupId}
