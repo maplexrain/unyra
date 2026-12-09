@@ -37,7 +37,7 @@ export interface CanvasMenuProps {
   onOpenVideoNode?: (nodeUuid: string) => void
   onOpenVideo?: (videoId: string) => void
   onOpenFileNode?: (nodeUuid: string) => void
-  onBindFile?: (nodeUuid: string, patch: { fileKind?: FileNodeKind; url?: string; title?: string; titleCustomized?: boolean }) => ChannelResult
+  onBindFile?: (nodeUuid: string, patch: { fileKind?: FileNodeKind; url?: string; title?: string; titleCustomized?: boolean; pathBound?: boolean; manualPath?: boolean }) => ChannelResult
   onSetProjectPath?: (nodeUuid: string, path: string) => ChannelResult | Promise<ChannelResult>
   /** 换路径 = 旧的目录树缓存整体作废（见 useProjectTrees） */
   clearProjCache: (uuid: string) => void
@@ -244,7 +244,7 @@ export function CanvasMenu({
               {t('打开网页')}
             </button>
           )}
-          {menuCard.kind === 'project' && (
+          {menuCard.kind === 'project' && (!menuCard.project?.path || menuCard.project.pathBound === false || !menuCard.project.resolved) && (
             <button
               type="button"
               className="topo-menu-item"
@@ -296,11 +296,11 @@ export function CanvasMenu({
           </div>
           <div>
             <label className="text-[10px] text-ink-faint">
-              {menuFileKind === 'local' ? t('文件路径（必须位于 files/ 目录下）') : t('网页链接（URL）')}
+              {menuFileKind === 'local' ? t('文件路径（@files/… / @workspace/… / 绝对路径）') : t('网页链接（URL）')}
             </label>
             <input
               type="text"
-              placeholder={menuFileKind === 'local' ? 'files/example.pdf' : 'https://...'}
+              placeholder={menuFileKind === 'local' ? '@files/example.pdf' : 'https://...'}
               value={menuText}
               onChange={(e) => setMenuText(e.target.value.replace(/[\r\n]/g, ''))}
               className="w-full rounded border border-line bg-paper px-2 py-1 text-[11px] text-ink outline-none focus:border-seal dark:bg-card"
@@ -343,7 +343,7 @@ export function CanvasMenu({
         */
         <div className="flex flex-col gap-1.5 p-1">
           <div className="text-[10px] text-ink-faint">
-            {menuCard.project?.path ? t('修改这条项目声明（声明的路径及其子树对 agent 开放）') : t('声明一条真实路径：相对目标根目录，或电脑上的绝对路径')}
+            {menuCard.project?.path ? t('修改这条项目声明（声明的路径及其子树对 agent 开放）') : t('声明一条真实路径：@files/… / @workspace/… / @goal/…，或电脑上的绝对路径')}
           </div>
           <div className="flex items-center gap-1.5">
             <span
@@ -351,7 +351,7 @@ export function CanvasMenu({
               title={
                 inferPathKind(menuText) === 'absolute'
                   ? t('电脑上的绝对路径（如 D:\\projects\\demo 或 /home/me/demo）')
-                  : t('相对目标根目录：docs/{目标段}/ 之下，支持用 .. 移到兄弟目录')
+                  : t('相对别名：@files/… 目标文件区、@workspace/… 本项目自己的工作区；裸相对路径仍按旧 docs 布局解析')
               }
             >
               {inferPathKind(menuText) === 'absolute' ? t('绝对') : t('相对')}
@@ -360,7 +360,7 @@ export function CanvasMenu({
               autoFocus
               value={menuText}
               onChange={(e) => setMenuText(e.target.value)}
-              placeholder={inferPathKind(menuText) === 'absolute' ? t('如：D:\\projects\\demo') : t('如：代码练习 或 ../共享资料')}
+              placeholder={inferPathKind(menuText) === 'absolute' ? t('如：D:\\projects\\demo') : t('如：@files/资料 或 @workspace/练习')}
               className="min-w-0 flex-1 rounded border border-line bg-paper/80 px-1.5 py-1 text-[12px] text-ink outline-none focus:border-teal-500/50"
             />
             <button

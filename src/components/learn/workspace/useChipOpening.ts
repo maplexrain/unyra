@@ -229,7 +229,7 @@ export function useChipOpening({
         }
         // 3. 若节点树里依然未找到，但路径带物理文件后缀（如 .md），优先尝试反查工作区，再兜底本地文件
         if (/\.[a-z0-9]{1,8}$/i.test(p.path)) {
-          const wsRel = wsChipUserRel(s, p.path, targetGoalId ?? undefined)
+          const wsRel = wsChipUserRel(s, p.path, targetGoalId ?? undefined, p.nodeId)
           const wsRef = wsRel ? wsRefOfRel(s, wsRel) : null
           if (wsRef) {
             openTab(wsRef)

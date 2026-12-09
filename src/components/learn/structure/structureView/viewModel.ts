@@ -47,8 +47,12 @@ export interface CardView {
    * 项目卡的路径声明（kind = project 时才有）。解析出的绝对路径一并给——
    * 卡上的目录树展开、授权提示都以它为准；解析失败（null）卡上显示待解析。
    */
-  project?: { path: string; pathKind: ProjectPathKind; resolved: string | null }
-  file?: { fileKind: FileNodeKind; url: string }
+  project?: { path: string; pathKind: ProjectPathKind; resolved: string | null; pathBound?: boolean }
+  file?: { fileKind: FileNodeKind; url: string; pathBound?: boolean }
+  /** 父节点下直接挂载 >5 个文件时，渲染层合并出的文件列表（数据边仍在 store 里） */
+  fileBundle?: {
+    items: Array<{ uuid: string; title: string; url: string; fileKind: FileNodeKind }>
+  }
   /** 网页卡：logo、页面截图，以及地址（空串 = 待绑定，卡面出地址输入框；不显示 url 本身） */
   web?: { url: string; icon?: string; shot?: string; shotAspect?: number }
   video?: { videoId: string | null; input: string; confirmed: boolean }

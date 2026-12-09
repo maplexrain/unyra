@@ -728,7 +728,12 @@ export function useCanvasPointer({
               return
             }
           }
-          const r = onCreateNode(g.kind, under, under ? undefined : dropAt)
+          const r = onCreateNode(
+            g.kind,
+            under,
+            under ? undefined : dropAt,
+            g.kind === 'file' ? { data: { manualPath: true, pathBound: false } } : undefined,
+          )
           if ('error' in r) {
             onToast?.(r.error)
             return

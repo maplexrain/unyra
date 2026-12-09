@@ -46,7 +46,7 @@ export interface CanvasActionsDeps {
   onCreateChildDoc?: (ownerNodeId: string, title: string, portKey?: string) => string | null
   /** 改笔记名（宿主走笔记节点的 editContent） */
   onRenameNote?: (noteUuid: string, to: string) => ChannelResult
-  onBindFile?: (nodeUuid: string, patch: { fileKind?: FileNodeKind; url?: string; title?: string; titleCustomized?: boolean }) => ChannelResult
+  onBindFile?: (nodeUuid: string, patch: { fileKind?: FileNodeKind; url?: string; title?: string; titleCustomized?: boolean; pathBound?: boolean; manualPath?: boolean }) => ChannelResult
   onUpdateVideoNode?: (nodeUuid: string, patch: { input?: string; title?: string; titleCustomized?: boolean }) => ChannelResult
   onOpenVideo?: (videoId: string) => void
   onOpenVideoNode?: (nodeUuid: string) => void
@@ -421,7 +421,7 @@ export function useCanvasActions({
                 // 注意：这里必须把文件信息放进 `data`——create 通道只认 `extra.data` 这一层
                 //（见 workspace/canvasNodeOps 的 create）。以前写成平铺字段，结果只落了标题，
                 // 卡片上「文件路径」永远是空的（用户 2026-12-03 报的 bug）。
-                data: { fileKind: 'local', url: `${FILES_DIR}/${fileName}` },
+                data: { fileKind: 'local', url: `@files/${fileName}` },
               },
             )
             if ('uuid' in r) {

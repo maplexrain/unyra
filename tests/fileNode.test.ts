@@ -24,7 +24,7 @@ describe('外部文件页签 → 本地文件节点', () => {
     const store = storeWith()
     const r = makeFileNodeFromPath(store, {
       path: 'C:\\Users\\me\\Desktop\\真题.pdf',
-      storedUrl: 'files/真题.pdf',
+      storedUrl: '@files/真题.pdf',
       title: '真题',
     })
     expect(r.ok).toBe(true)
@@ -38,7 +38,7 @@ describe('外部文件页签 → 本地文件节点', () => {
     expect(node.title).toBe('真题')
     expect(node.data).toMatchObject({
       fileKind: 'local',
-      url: 'files/真题.pdf',
+      url: '@files/真题.pdf',
       sourcePath: 'C:\\Users\\me\\Desktop\\真题.pdf',
     })
     expect(r.store.edges.some((e) => e.from === 'root' && e.to === r.nodeId)).toBe(true)
@@ -48,7 +48,7 @@ describe('外部文件页签 → 本地文件节点', () => {
     const store = storeWith()
     const r = makeFileNodeFromPath(store, {
       path: 'C:\\Users\\me\\资料\\笔记.md',
-      storedUrl: 'files/笔记.md',
+      storedUrl: '@files/笔记.md',
     })
     expect(r.ok).toBe(true)
     if (!r.ok) return
@@ -59,7 +59,7 @@ describe('外部文件页签 → 本地文件节点', () => {
     const store = storeWith()
     const first = makeFileNodeFromPath(store, {
       path: 'C:\\Users\\me\\a.pdf',
-      storedUrl: 'files/a.pdf',
+      storedUrl: '@files/a.pdf',
       title: 'A',
     })
     expect(first.ok).toBe(true)
@@ -67,7 +67,7 @@ describe('外部文件页签 → 本地文件节点', () => {
 
     const again = makeFileNodeFromPath(first.store, {
       path: 'C:/Users/me/a.pdf',
-      storedUrl: 'files/a.pdf',
+      storedUrl: '@files/a.pdf',
       title: 'A',
     })
     expect(again.ok).toBe(true)
@@ -82,7 +82,7 @@ describe('外部文件页签 → 本地文件节点', () => {
     const store = storeWith()
     const r = makeFileNodeFromPath(store, {
       path: 'C:\\Users\\me\\a.pdf',
-      storedUrl: 'files/a.pdf',
+      storedUrl: '@files/a.pdf',
       title: 'A',
       annotations: [
         { id: 'm1', term: '标记段', body: '', kind: 'note', pageNum: 2, rects: [{ left: 1, top: 2, width: 3, height: 4 }] },
@@ -104,7 +104,7 @@ describe('外部文件页签 → 本地文件节点', () => {
     const store = storeWith({ activeGoalId: null })
     const r = makeFileNodeFromPath(store, {
       path: 'C:\\Users\\me\\a.pdf',
-      storedUrl: 'files/a.pdf',
+      storedUrl: '@files/a.pdf',
       title: 'A',
       goalId: 'g1',
     })
@@ -117,12 +117,12 @@ describe('外部文件页签 → 本地文件节点', () => {
     const store = storeWith()
     const r = makeFileNodeFromPath(store, {
       path: 'C:\\Users\\me\\a.pdf',
-      storedUrl: 'files/a.pdf',
+      storedUrl: '@files/a.pdf',
       title: 'A',
     })
     expect(r.ok).toBe(true)
     if (!r.ok) return
-    expect(fileNodeForLocalPath(r.store, 'files/a.pdf')?.id).toBe(r.nodeId)
+    expect(fileNodeForLocalPath(r.store, '@files/a.pdf')?.id).toBe(r.nodeId)
     expect(fileNodeForLocalPath(r.store, 'C:/Users/me/a.pdf')?.id).toBe(r.nodeId)
     const node = r.store.nodes[r.nodeId] as NodeRecord<'file'>
     const abs = localPathOfFileNode(r.store, node)
@@ -133,13 +133,13 @@ describe('外部文件页签 → 本地文件节点', () => {
   it('没有目标、没有路径或没有副本地址：拒绝并说清原因', () => {
     const noGoal = makeFileNodeFromPath(storeWith({ activeGoalId: null }), {
       path: 'C:\\a.pdf',
-      storedUrl: 'files/a.pdf',
+      storedUrl: '@files/a.pdf',
       title: 'A',
     })
     expect(noGoal.ok).toBe(false)
     if (!noGoal.ok) expect(noGoal.error).toContain('学习目标')
 
-    const blank = makeFileNodeFromPath(storeWith(), { path: '  ', storedUrl: 'files/a.pdf', title: 'A' })
+    const blank = makeFileNodeFromPath(storeWith(), { path: '  ', storedUrl: '@files/a.pdf', title: 'A' })
     expect(blank.ok).toBe(false)
     if (!blank.ok) expect(blank.error).toContain('文件')
 

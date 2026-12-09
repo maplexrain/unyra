@@ -6,6 +6,7 @@ import type { LearnStore, ProjectNodeEntity, ProjectPathKind } from '../types'
 import { getNode, getNodesByKind } from './selectors'
 import { sanitizeSegment } from '../segments'
 import { storageAbsPath, userPath } from '../../lib/storage'
+import { canonicalProjectPath, resolveProjectPathRef } from '../pathAliases'
 import type { NodeRecord } from './types'
 
 export interface ProjectDirEntry {
@@ -33,7 +34,7 @@ function toEntity(rec: NodeRecord<'project'>): ProjectNodeEntity {
     id: rec.id,
     goalId: rec.goalId,
     title: rec.title,
-    path: rec.data.path,
+    path: canonicalProjectPath(rec.data.path),
     pathKind: rec.data.pathKind,
     createdAt: rec.createdAt,
     updatedAt: rec.updatedAt,
@@ -74,8 +75,15 @@ function normalizeRelSegs(rel: string): string[] | null {
 }
 
 export function resolveProjectRoot(store: LearnStore, entity: ProjectNodeEntity): string | null {
-  const raw = entity.path.trim()
+  const raw = canonicalProjectPath(entity.path)
   if (!raw) return null
+  const ref = resolveProjectPathRef(raw, { goalId: entity.goalId, nodeId: entity.id })
+  if (ref) {
+    if (ref.kind === 'absolute') return ref.path
+    const withUser = userPath(ref.path)
+    return withUser ? storageAbsPath(withUser) : null
+  }
+  // 裸相对路径仍按旧 docs 布局解析：老项目目录还在那里，不能一刀切改根
   if (entity.pathKind === 'absolute') return raw
   const seg = goalDirSeg(store, entity.goalId)
   if (!seg) return null

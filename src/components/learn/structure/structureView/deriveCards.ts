@@ -13,6 +13,8 @@ import { outlineUuid } from '../../../../learn/outlineId'
 import { childrenOf, parentsOf } from '../../../../learn/v4/graph'
 import { getKindSpec } from '../../../../learn/v4/registry'
 import { CARD_H } from '../../../../learn/v4/canvasMetrics'
+import { canonicalFileUrl } from '../../../../learn/pathAliases'
+import { fileBundleHeight } from './fileBundle'
 import type { CanvasCtx, NodeKind, SlotView, V4GraphSlice } from '../../../../learn/v4/types'
 import type { CardView } from './viewModel'
 
@@ -141,7 +143,7 @@ export function buildCardGraph(store: LearnStore, goalId: string): CardGraph | n
   }
 
   /* 连线：切片里的边（已在 bridge 侧把「文档 → 树成员」翻译成「大纲 → 子级」） */
-  const edges: Array<{ from: string; to: string }> = []
+  let edges: Array<{ from: string; to: string }> = []
   const seen = new Set<string>()
   for (const e of slice.edges) {
     const from = byUuid.get(e.from)
@@ -189,9 +191,46 @@ export function buildCardGraph(store: LearnStore, goalId: string): CardGraph | n
     p.next.sort((a, b) => rank(a.card.uuid) - rank(b.card.uuid))
   }
 
+  /*
+   * 多文件合并（纯渲染层）：
+   * 某个父节点下**直接**挂载超过 5 个文件卡时，把这些文件卡从卡片图里拿掉，父卡改成
+   * 一个带「文件列表」的卡；store 里的节点和边一条都不动。只合并「无下级、只有这一个
+   * 父节点」的文件卡，避免隐藏后把它的子卡变成孤立节点；不满足条件的文件卡继续单独
+   * 显示，绝不拿它们凑数。
+   */
+  const bundleCounts = new Map<string, number>()
+  for (const [parentId, parent] of byUuid) {
+    if (parent.card.kind === 'note' && parent.card.summary) continue
+    const fileChildren = parent.next.filter((n) => n.card.kind === 'file')
+    if (fileChildren.length <= 5) continue
+    const safe = fileChildren.filter(
+      (n) => n.next.length === 0 && parentsOf(slice, n.card.uuid).length === 1,
+    )
+    if (safe.length <= 5) continue
+    const items = safe
+      .map((n) => ({
+        uuid: n.card.uuid,
+        title: n.card.title,
+        url: canonicalFileUrl(n.card.file?.url ?? ''),
+        fileKind: n.card.file?.fileKind ?? ('local' as const),
+      }))
+      .sort((a, b) => a.title.localeCompare(b.title, 'zh-Hans-CN'))
+    parent.card.fileBundle = { items }
+    bundleCounts.set(parentId, items.length)
+    for (const n of safe) {
+      byUuid.delete(n.card.uuid)
+      n.parent = null
+    }
+    parent.next = parent.next.filter((n) => !safe.includes(n))
+    const hidden = new Set(safe.map((n) => n.card.uuid))
+    edges = edges.filter((e) => !hidden.has(e.from) && !hidden.has(e.to))
+  }
+
   const heightOf = (c: { uuid: string; kind: NodeKind }): number => {
     const node = slice.nodes[c.uuid]
-    return node ? getKindSpec(node.kind).canvas.measureHeight(node, ctx) : CARD_H
+    const base = node ? getKindSpec(node.kind).canvas.measureHeight(node, ctx) : CARD_H
+    const bundle = bundleCounts.get(c.uuid)
+    return bundle ? base + fileBundleHeight(bundle) : base
   }
 
   return { goalRootId: goal.rootNodeId, cards: [...byUuid.values()], byUuid, edges, heightOf }

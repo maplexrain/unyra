@@ -16,16 +16,16 @@ export function sanitizeFileName(raw: string): string {
 
 export function normalizeLocalFileUrl(raw: string): string {
   let s = raw.trim().replace(/\\/g, '/')
-  const match = s.match(/(?:^|\/)files\/(.+)$/)
+  const match = s.match(/(?:^|\/)(?:@?files)\/(.+)$/)
   if (match) s = match[1]
-  return `${FILES_DIR}/${sanitizeFileName(s)}`
+  return `@${FILES_DIR}/${sanitizeFileName(s)}`
 }
 
 export function isValidLocalFileUrl(url: string): boolean {
   if (!url || typeof url !== 'string') return false
   const norm = url.trim().replace(/\\/g, '/')
   if (norm.includes('..')) return false
-  return norm.startsWith(`${FILES_DIR}/`) || !norm.includes('/')
+  return norm.startsWith(`@${FILES_DIR}/`) || norm.startsWith(`${FILES_DIR}/`) || !norm.includes('/')
 }
 
 export function goalFilesDir(store: LearnStore, goalId: string): string | null {
@@ -34,7 +34,7 @@ export function goalFilesDir(store: LearnStore, goalId: string): string | null {
   /*
    * 必须跟 V4 的落盘位置一致：`goals/{goalId}/files`。
    * 旧实现按目标标题拼 `docs/{标题}/files`，复制过去的 PDF 与拓扑卡里的
-   * `files/{名}` 根本不是同一个目录——资源管理器里看不到，节点也打不开。
+   * `@files/{名}` 根本不是同一个目录——资源管理器里看不到，节点也打不开。
    */
   return v4GoalFilesDir(goalId)
 }
@@ -104,7 +104,7 @@ export async function uploadGoalFileWithHash(
   const hash = await computeSha256(file.data)
   const manifest = await readGoalFilesManifest(store, goalId)
   const existing = manifest.files.find((f) => f.hash === hash)
-  if (existing) return { fileName: existing.fileName, url: `${FILES_DIR}/${existing.fileName}`, isDuplicate: true, entry: existing }
+  if (existing) return { fileName: existing.fileName, url: `@${FILES_DIR}/${existing.fileName}`, isDuplicate: true, entry: existing }
 
   const rawSafeName = sanitizeFileName(file.name)
   let targetFileName = rawSafeName
@@ -125,7 +125,7 @@ export async function uploadGoalFileWithHash(
     createdAt: Date.now(),
   }
   await writeGoalFilesManifest(store, goalId, { version: 1, files: [...manifest.files, entry] })
-  return { fileName: targetFileName, url: `${FILES_DIR}/${targetFileName}`, isDuplicate: false, entry }
+  return { fileName: targetFileName, url: `@${FILES_DIR}/${targetFileName}`, isDuplicate: false, entry }
 }
 
 export function fileNodesOf(store: LearnStore, goalId: string): Array<{ id: string; title: string }> {

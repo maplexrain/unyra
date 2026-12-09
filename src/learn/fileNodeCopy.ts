@@ -1,5 +1,5 @@
 /**
- * 文件节点的「副本自愈」：卡上写的是 `files/{名}`，磁盘上却可能没有这个文件。
+ * 文件节点的「副本自愈」：卡上写的是 `@files/{名}`，磁盘上却可能没有这个文件。
  *
  * 两种来路会缺副本：
  * - 旧版「生成节点」只写了卡、没有复制（或复制到了旧 `docs/{目标}/files`）；
@@ -15,6 +15,8 @@ import { goalFilesDir, uploadGoalFileWithHash } from './v4/fileOps'
 import { updateFileNode } from './v4/view'
 import { readLocalFileBytes } from '../lib/localFiles'
 import { listUserDir, userAbsPath } from '../lib/storage'
+import { canonicalFileUrl, resolveFileUrlRef } from './pathAliases'
+import { native } from '../lib/native'
 
 export interface FileNodeCopy {
   store: LearnStore
@@ -23,20 +25,24 @@ export interface FileNodeCopy {
 
 export type FileNodeCopyResult = FileNodeCopy | { error: string }
 
-const ABS_PATH = /^[a-zA-Z]:[/\\]|^\//
+const FILES_URL = /^@files\//i
 
 function normalizePath(p: string): string {
-  return p.trim().replace(/\\/g, '/').toLowerCase()
+  return canonicalFileUrl(p).replace(/\\/g, '/').toLowerCase()
 }
 
-/** 节点副本应该落在哪：`files/{名}` → 目标 files 的绝对路径；旧绝对路径原样返回 */
-export function localPathOfFileNode(store: LearnStore, node: NodeRecord<'file'>): string | null {
-  const url = node.data.url
-  if (ABS_PATH.test(url)) return url
-  const dir = goalFilesDir(store, node.goalId)
-  if (!dir) return null
-  const fileName = url.replace(/^files\//, '')
-  return userAbsPath(`${dir}/${fileName}`) ?? `${dir}/${fileName}`
+/** 文件 URL（`@files/…` / `@workspace/…` / 旧绝对路径）→ 磁盘绝对路径 */
+export function localPathOfFileNode(_store: LearnStore, node: NodeRecord<'file'>): string | null {
+  const ref = resolveFileUrlRef(node.data.url, { goalId: node.goalId, nodeId: node.id })
+  if (!ref) return null
+  if (ref.kind === 'absolute') return ref.path
+  return userAbsPath(ref.path) ?? ref.path
+}
+
+/** 文件 URL 是否走目标 files 区：只有这个区能自动从 sourcePath 补副本 */
+function filesRelOf(url: string): string | null {
+  const canonical = canonicalFileUrl(url)
+  return FILES_URL.test(canonical) ? canonical.replace(FILES_URL, '') : null
 }
 
 /**
@@ -61,9 +67,9 @@ export function fileNodeForLocalPath(
     return !!abs && normalizePath(abs) === key
   })
   if (hit) return hit
-  // 相对 `files/{名}` 在多个目标里可能重名：先看当前目标，再退回唯一命中
+  // 相对 `@files/{名}` 在多个目标里可能重名：先看当前目标，再退回唯一命中
   if (!key.includes('/')) {
-    const sameName = nodes.filter((n) => normalizePath(n.data.url) === `files/${key}`)
+    const sameName = nodes.filter((n) => normalizePath(n.data.url) === normalizePath('@files/' + key))
     return (
       sameName.find((n) => n.goalId === store.activeGoalId) ??
       (sameName.length === 1 ? sameName[0] : undefined)
@@ -77,15 +83,37 @@ export async function ensureFileNodeCopy(
   store: LearnStore,
   node: NodeRecord<'file'>,
 ): Promise<FileNodeCopyResult> {
-  const url = node.data.url
-  // 旧口径文件卡直接存绝对路径：原样打开，别把它拼进 goals/.../files/
-  if (ABS_PATH.test(url)) return { store, absPath: url }
+  const url = canonicalFileUrl(node.data.url)
+  const ref = resolveFileUrlRef(url, { goalId: node.goalId, nodeId: node.id })
+  if (!ref) return { error: '这个文件节点的路径解析不出来；路径失效了，请重新设置' }
+
+  // 旧口径 / 手动声明的绝对文件：原样打开，只做存在性确认
+  if (ref.kind === 'absolute') {
+    try {
+      const stat = await native().files.stat(ref.path)
+      if (stat.ok && stat.exists !== false) return { store, absPath: ref.path }
+      return { error: '这个路径上的文件已经不在了；请重新设置文件路径' }
+    } catch {
+      return { store, absPath: ref.path }
+    }
+  }
+
+  const absPath = userAbsPath(ref.path) ?? ref.path
+  const fileName = filesRelOf(url)
+
+  // `@files/…` 才有「从 sourcePath 补副本」的自愈；别的别名只做存在性检查
+  if (fileName === null) {
+    try {
+      const stat = await native().files.stat(absPath)
+      if (stat.ok && stat.exists !== false) return { store, absPath }
+      return { error: '这个文件节点指向的文件已经不在了；请重新设置路径' }
+    } catch {
+      return { store, absPath }
+    }
+  }
 
   const dir = goalFilesDir(store, node.goalId)
   if (!dir) return { error: '找不到这个文件节点所属的目标目录' }
-  const fileName = url.replace(/^files\//, '')
-  const absPath = userAbsPath(`${dir}/${fileName}`) ?? `${dir}/${fileName}`
-
   const entries = await listUserDir(dir)
   if (entries.some((e) => !e.dir && e.name === fileName)) return { store, absPath }
 

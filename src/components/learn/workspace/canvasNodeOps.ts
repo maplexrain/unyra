@@ -193,7 +193,7 @@ export function canvasNodeOps({ getLatest, set }: Ctx) {
       return update(id, { data: { path } })
     },
 
-    bindFile(id: string, patch: { fileKind?: string; url?: string; title?: string }): ChannelResult {
+    bindFile(id: string, patch: { fileKind?: string; url?: string; title?: string; pathBound?: boolean; manualPath?: boolean }): ChannelResult {
       const slice = getV4Graph(getLatest())
       if (slice.nodes[id]?.kind !== 'file') return { error: '这个文件节点已经不在了' }
       const { title, ...data } = patch

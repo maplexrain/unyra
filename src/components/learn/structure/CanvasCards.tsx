@@ -23,6 +23,7 @@ import type { ProjDirState, ProjRow } from './canvasProjectTrees'
 import { requestAnnotationJump } from '../annotationJump'
 import { toneOf, type CanvasEdge, type CardView } from './structureView'
 import { FileCardRow, VideoCardRow } from './CanvasCardRows'
+import { FileBundleList } from './FileBundleList'
 import { WebCardRow } from './WebCardRow'
 import { CardHeader } from './cards/CardHeader'
 import { CardPorts } from './cards/CardPorts'
@@ -89,7 +90,9 @@ export interface CanvasCardsProps {
   onGenerateClassroom?: (classroomId: string) => void
   /** 打开网页节点页签：注解统计里点条目时先开页，再靠 annotationJump 定位 */
   onOpenFileNode?: (nodeUuid: string) => void
-  onBindFile?: (nodeUuid: string, patch: { fileKind?: FileNodeKind; url?: string; title?: string; titleCustomized?: boolean }) => ChannelResult
+  /** 合并文件列表的「分离」：复用画布已有的断线通道（父 → 文件） */
+  onDisconnect?: (fromUuid: string, toUuid: string) => ChannelResult
+  onBindFile?: (nodeUuid: string, patch: { fileKind?: FileNodeKind; url?: string; title?: string; titleCustomized?: boolean; pathBound?: boolean; manualPath?: boolean }) => ChannelResult
   /** 待绑定的网页卡：把卡面输入框里的地址写进节点（写一次就锁死，见 learn/v4/kinds/web） */
   onBindWebUrl?: (nodeUuid: string, raw: string) => ChannelResult
   /** 用户按到一张卡：清掉这张卡的新节点标记（创建时自动选中不算） */
@@ -152,6 +155,7 @@ export function CanvasCards({
   onUpdateVideoNode,
   onGenerateClassroom,
   onOpenFileNode,
+  onDisconnect,
   onBindFile,
   onBindWebUrl,
   onMarkNodeSeen,
@@ -356,6 +360,13 @@ export function CanvasCards({
                       {card.summary}
                     </div>
                   )}
+
+                  <FileBundleList
+                    card={card}
+                    onOpenFileNode={onOpenFileNode}
+                    onDisconnect={onDisconnect}
+                    onToast={onToast}
+                  />
 
                   <CardPorts card={card} />
                 </>

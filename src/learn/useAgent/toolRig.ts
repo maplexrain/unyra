@@ -160,6 +160,7 @@ export function rigTurnTools(io: {
       storageRoot: storageRoot(),
       goalId: target.goalId,
       agentId: roleEntity.id,
+      nodeId: target.nodeId,
     }),
     /*
      * MCP 服务器清单：读这位 agent 自己目录下的 mcp.json（agent/mcpConfig 的缓存）。

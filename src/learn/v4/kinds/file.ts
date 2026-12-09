@@ -11,6 +11,7 @@ import type { Annotation } from '../../types/node'
 import type { FileData, FileOcrCache, FileOcrLine, FileOcrPage, NodeKindSpec } from '../types'
 import { CARD_H } from '../canvasMetrics'
 import { isRecord, trimmed } from './shared'
+import { canonicalFileUrl, parseAlias, PATH_ALIASES } from '../../pathAliases'
 
 const MAX_ANNOTATIONS = 600
 const MAX_OCR_PAGES = 400
@@ -97,9 +98,12 @@ function strList(value: unknown): string[] | undefined {
 
 function toData(raw: unknown, prev: FileData | null): FileData {
   const src = isRecord(raw) ? raw : {}
+  const rawUrl = (typeof src.url === 'string' ? src.url : (prev?.url ?? '')).trim()
+  const inferredKind: FileData['fileKind'] =
+    /^(https?:|file:|data:|blob:|about:)/i.test(rawUrl) || rawUrl.includes('://') ? 'web' : 'local'
   const kind: FileData['fileKind'] = src.fileKind === 'web' || src.fileKind === 'local'
     ? src.fileKind
-    : (prev?.fileKind ?? 'web')
+    : (prev?.fileKind ?? inferredKind)
   const whitelist = strList(src.whitelist) ?? prev?.whitelist
   const blacklist = strList(src.blacklist) ?? prev?.blacklist
   const annotations = annotationsOf(src.annotations, prev?.annotations)
@@ -108,9 +112,27 @@ function toData(raw: unknown, prev: FileData | null): FileData {
     typeof (src.sourcePath ?? prev?.sourcePath) === 'string'
       ? ((src.sourcePath ?? prev?.sourcePath) as string).trim()
       : ''
+  const url = kind === 'local' ? canonicalFileUrl(rawUrl) : rawUrl
+  const manualPath = src.manualPath === true || (src.manualPath === undefined && prev?.manualPath === true)
+  /**
+   * pathBound 的三种来源：
+   * - 显式 true/false（标题打开置 true、手动建卡初始 false）优先；
+   * - 手动路径卡：只在曾经绑定过时保持 true，填完路径不会自动锁；
+   * - 其它（页签 / agent / 导入生成）：有路径即绑定，空路径留给用户填。
+   */
+  const pathBound =
+    src.pathBound === true
+      ? true
+      : src.pathBound === false
+        ? false
+        : manualPath
+          ? prev?.pathBound === true
+          : !!url
   return {
     fileKind: kind,
-    url: (typeof src.url === 'string' ? src.url : (prev?.url ?? '')).trim(),
+    url,
+    ...(pathBound ? { pathBound: true } : {}),
+    ...(manualPath ? { manualPath: true } : {}),
     ...(sourcePath ? { sourcePath } : {}),
     ...(src.titleCustomized === true || (src.titleCustomized === undefined && prev?.titleCustomized)
       ? { titleCustomized: true }
@@ -142,10 +164,13 @@ export const fileKindSpec: NodeKindSpec<'file'> = {
     // 没提交 url = 空白文件卡；提交了才要求非空与协议合法
     if (src.url === undefined) return { ok: true, data }
     if (typeof src.url !== 'string' || !trimmed(data.url)) {
-      return { ok: false, error: '文件节点需要 url（本地相对路径或 http(s) 链接）' }
+      return { ok: false, error: '文件节点需要 url（@files/… 或 @workspace/… 相对路径，或 http(s) 链接）' }
     }
     if (data.fileKind === 'web' && !/^(https?|file):/m.test(data.url)) {
       return { ok: false, error: '网页节点的 url 必须是 http(s) 链接' }
+    }
+    if (data.fileKind === 'local' && data.url.startsWith('@') && !parseAlias(data.url)) {
+      return { ok: false, error: `未知的路径别名；可用 ${PATH_ALIASES.map((a) => '@' + a).join(' / ')}` }
     }
     return { ok: true, data }
   },
@@ -165,6 +190,12 @@ export const fileKindSpec: NodeKindSpec<'file'> = {
     if (patch.data.fileKind !== undefined && next.fileKind !== 'local' && next.fileKind !== 'web') {
       return { ok: false, error: "file 的 fileKind 只能是 'local' 或 'web'" }
     }
+    if (next.fileKind === 'local' && next.url.startsWith('@') && !parseAlias(next.url)) {
+      return { ok: false, error: `未知的路径别名；可用 ${PATH_ALIASES.map((a) => '@' + a).join(' / ')}` }
+    }
+    if (next.fileKind === 'web' && parseAlias(next.url)) {
+      return { ok: false, error: '网页节点写网址，不要写 @files / @workspace 别名' }
+    }
     const diagnostics: string[] = []
     if (next.fileKind === 'local' && /^(https?|file):/m.test(next.url)) {
       diagnostics.push('local 节点带了 http(s) 链接：读盘时会被当作网页处理')
@@ -174,7 +205,7 @@ export const fileKindSpec: NodeKindSpec<'file'> = {
 
   agentDoc: {
     summary: '文件节点——本地文件或网页的引用卡；可挂到文档下，也可作为大纲 / 文档的上级。',
-    createFields: 'title、data.fileKind（local|web）、data.url',
+    createFields: 'title、data.fileKind（local|web）、data.url（本地用 @files/… 或 @workspace/…，网页用 http(s)）',
     updateFields: 'title、data.url、data.domFilter、data.pureMode、data.cachedContent（whitelist/blacklist 不对模型暴露）',
   },
 
@@ -185,6 +216,7 @@ export const fileKindSpec: NodeKindSpec<'file'> = {
       title: node.title,
       fileKind: node.data.fileKind,
       url: node.data.url,
+      pathBound: node.data.pathBound === true,
       domFilter: node.data.domFilter ?? null,
       pureMode: !!node.data.pureMode,
       cached: !!node.data.cachedContent,
@@ -201,7 +233,7 @@ export const fileKindSpec: NodeKindSpec<'file'> = {
         title: node.title,
         subtitle:
           node.data.fileKind === 'local' ? node.data.url || '未绑定文件' : node.data.url || '未输入网址',
-        file: { fileKind: node.data.fileKind, url: node.data.url },
+        file: { fileKind: node.data.fileKind, url: node.data.url, ...(node.data.pathBound ? { pathBound: true } : {}) },
       }
     },
   },

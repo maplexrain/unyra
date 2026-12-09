@@ -16,6 +16,7 @@ import { asRecord, asText } from '../refs'
 import { wrapApi } from '../wrap'
 import { vfsBus } from '../../../vfs'
 import { userAbsPath, userAbsPrefix } from '../../../lib/storage'
+import { resolveAliasUserRel } from '../../../learn/pathAliases'
 import { getNativeFiles } from './native'
 import { updateNode } from '../../../learn/v4/ops'
 import type { SandboxCall, SandboxOptions } from '../types'
@@ -34,7 +35,7 @@ function toBase64(bytes: Uint8Array): string {
 }
 
 const LEGACY_NOTE_HINT =
-  '「笔记/…」「notes/…」快捷路径已废弃：正文改用 api.node.get(笔记 id) 读、api.node.update 写；文件读写请给 docs/… 或绝对路径'
+  '「笔记/…」「notes/…」快捷路径已废弃：正文改用 api.node.get(笔记 id) 读、api.node.update 写；文件读写请给 @workspace/…、@files/… 或绝对路径'
 
 /** 真实文件系统域：files.read/write/edit/list/stat/mkdir/copy/move/delete（+ files.download 在 workspace 组） */
 export function installFiles(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {
@@ -53,6 +54,15 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
     // 绝对路径（Windows 盘符如 C:/ 或 POSIX 绝对路径）原样放行，供白名单校验
     if (/^[A-Za-z]:\//.test(p) || p.startsWith('/')) {
       return p
+    }
+    // 相对别名：@files/… / @workspace/… / @goal/… / @workspaces/…
+    if (p.startsWith('@')) {
+      const paths = opts.paths?.()
+      const rel = resolveAliasUserRel(p, { goalId: paths?.goalId ?? null, nodeId: paths?.nodeId ?? null })
+      if (rel) {
+        const abs = userAbsPath(rel)
+        if (abs) return abs.replace(/\\/g, '/')
+      }
     }
     // 显式以 users/ 开头的路径已自带相对根前缀
     if (p.startsWith('users/')) {

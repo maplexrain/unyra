@@ -146,7 +146,7 @@ export interface StructureCanvasProps {
     at?: { x: number; y: number },
     extra?: Record<string, unknown>,
   ) => { uuid: string; title?: string } | { error: string }
-  onBindFile?: (nodeUuid: string, patch: { fileKind?: FileNodeKind; url?: string; title?: string; titleCustomized?: boolean }) => ChannelResult
+  onBindFile?: (nodeUuid: string, patch: { fileKind?: FileNodeKind; url?: string; title?: string; titleCustomized?: boolean; pathBound?: boolean; manualPath?: boolean }) => ChannelResult
   /** 待绑定的网页卡：把卡面输入框的地址写进节点（只写一次，之后锁死） */
   onBindWebUrl?: (nodeUuid: string, raw: string) => ChannelResult
   /** 删除节点（统一通道：删谁只删谁） */
@@ -831,6 +831,7 @@ export const StructureCanvas = memo(function StructureCanvas({
           onUpdateVideoNode={onUpdateVideoNode}
           onGenerateClassroom={onGenerateClassroom}
           onOpenFileNode={onOpenFileNode}
+          onDisconnect={onDisconnect}
           onBindFile={onBindFile}
           onBindWebUrl={onBindWebUrl}
           onMarkNodeSeen={onMarkNodeSeen}

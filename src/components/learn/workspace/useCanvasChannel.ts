@@ -11,6 +11,7 @@ import { resolveProjectRoot } from '../../../learn/v4/projectView'
 import { examAttempted, type Exam } from '../../../learn/exam'
 import { captureCanvasDelete, type ExplorerUndo } from '../../../learn/undo'
 import { ensureFileNodeCopy } from '../../../learn/fileNodeCopy'
+import { fileNameFromPath } from '../../../learn/pathAliases'
 import { native } from '../../../lib/native'
 import type { useAgent } from '../../../learn/useAgent'
 import type { useWorkflowStarters } from './useWorkflowStarters'
@@ -438,7 +439,7 @@ export function useCanvasChannel({
         const name = absPath.split(/[\\/]/).pop() || absPath
         openTab({ kind: 'local', path: absPath, title: name })
       },
-      onBindFile: (nodeUuid: string, patch: { fileKind?: FileNodeKind; url?: string; title?: string }) =>
+      onBindFile: (nodeUuid: string, patch: { fileKind?: FileNodeKind; url?: string; title?: string; pathBound?: boolean; manualPath?: boolean }) =>
         ops.bindFile(nodeUuid, patch),
       onMarkNodeSeen: markNodeSeen,
       /*
@@ -485,6 +486,18 @@ export function useCanvasChannel({
           onToast(t('该文件节点尚未绑定文件或网址'))
           return
         }
+        /*
+         * 手动拖出来的文件卡：点标题打开这一刻才把路径“确认”成绑定态。
+         * 先置 true 再打开，界面上输入框会收起；路径若失效，下面的打开/校验失败
+         * 仍会让卡面重新露出可编辑输入框。
+         */
+        if (fileEntity.data.pathBound !== true) {
+          const marked = ops.bindFile(nodeUuid, { pathBound: true })
+          if ('error' in marked) {
+            onToast(marked.error)
+            return
+          }
+        }
         if (fileEntity.data.fileKind === 'web') {
           openTab({
             kind: 'web',
@@ -495,21 +508,23 @@ export function useCanvasChannel({
           })
           return
         }
-        // 打开前确认副本真的在 goals/{id}/files：旧节点可能只写了卡没复制
-        const fileNameFromUrl = fileEntity.data.url.replace(/^files\//, '')
+        // 打开前确认副本真的在 goals/{id}/files 或所指工作区：旧节点可能只写了卡没复制
+        const latestStore = getLatest()
+        const latestFile = getNodeOfKind(latestStore, nodeUuid, 'file') ?? fileEntity
+        const fileNameFromUrl = fileNameFromPath(latestFile.data.url)
         void (async () => {
-          const copy = await ensureFileNodeCopy(store, fileEntity)
+          const copy = await ensureFileNodeCopy(latestStore, latestFile)
           if ('error' in copy) {
             onToast(copy.error)
             return
           }
-          if (copy.store !== store) set(copy.store)
+          if (copy.store !== latestStore) set(copy.store)
           openTab({
             kind: 'local',
             path: copy.absPath,
-            title: fileEntity.title || fileNameFromUrl,
-            fileNodeId: fileEntity.id,
-            goalId: fileEntity.goalId,
+            title: latestFile.title || fileNameFromUrl,
+            fileNodeId: latestFile.id,
+            goalId: latestFile.goalId,
           })
         })()
       },
