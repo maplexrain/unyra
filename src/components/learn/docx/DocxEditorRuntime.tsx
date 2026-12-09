@@ -20,6 +20,9 @@ import DocxSidebar, { type DocxOutlineHeading } from './DocxSidebar'
 import { isUserDocxChange } from './docxDirty'
 import './docx-theme.css'
 
+/** 顶栏激活区域：编辑区顶部这 70px 内移动鼠标，就把收起的顶栏淡入 */
+const TOPBAR_REVEAL_HEIGHT = 70
+
 export interface DocxEditorRuntimeProps {
   tabId: string
   bytes: Uint8Array
@@ -54,6 +57,7 @@ export default function DocxEditorRuntime({
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [outline, setOutline] = useState<DocxOutlineHeading[]>([])
+  const [topbarOpen, setTopbarOpen] = useState(false)
   const inFlightRef = useRef<Promise<boolean> | null>(null)
   const { theme: appTheme } = useAppearance()
   // 编辑器只认 light/dark/system；跟随系统时让它自己监听 OS，显式主题按应用这一套映射。
@@ -173,9 +177,15 @@ export default function DocxEditorRuntime({
         onRefreshOutline={refreshOutline}
         onGoTo={goToOutline}
       />
-      <div className="unyra-docx-editor-area relative min-h-0 min-w-0 flex-1">
-        {/* 顶栏默认收起；鼠标扫到顶部这条窄带时再用 CSS 把它淡入 */}
-        <div className="unyra-docx-top-reveal" aria-hidden />
+      <div
+        className="unyra-docx-editor-area relative min-h-0 min-w-0 flex-1"
+        data-topbar-open={topbarOpen ? 'true' : undefined}
+        onMouseMove={(event) => {
+          const top = event.currentTarget.getBoundingClientRect().top
+          setTopbarOpen(event.clientY - top <= TOPBAR_REVEAL_HEIGHT)
+        }}
+        onMouseLeave={() => setTopbarOpen(false)}
+      >
         <DocxEditor
           ref={editorRef}
           document={bytes}
