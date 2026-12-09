@@ -1,0 +1,149 @@
+/*
+ * 内置 DOCX 编辑器的外观适配。
+ *
+ * 两条边界写死在这里：
+ * 1. **纸张不跟主题走**：Word 文档的纸面永远是白纸黑字。编辑器在深色主题下会给
+ *    page-content 加 `filter: invert(1) hue-rotate(180deg)`，所以只改 `--doc-page-bg`
+ *    不够——必须把页面内容的反色滤镜也摘掉。
+ * 2. **纸张以外的 chrome 跟主题走**：标题栏、菜单、工具栏、目录、滚动条都映射到
+ *    归一自己的 paper / card / ink / line / seal 令牌，深浅主题与扩展主题都能贴合。
+ *
+ * 只作用于 `.unyra-docx` 内，不污染编辑器库本身或其它页面。
+ */
+
+.unyra-docx {
+  --docx-page-gap: 28px;
+}
+
+.unyra-docx .docx-editor,
+.unyra-docx .docx-editor.dark {
+  /* 固定纸面：不随 light / dark / sepia / 扩展主题变化 */
+  --doc-page-bg: #ffffff !important;
+  --doc-page-bg-rendered: #ffffff !important;
+  --doc-page-text: #000000 !important;
+  --doc-caret: #1f1b17 !important;
+  --doc-caret-contrast: #ffffff !important;
+  --doc-selection: rgba(168, 67, 47, 0.18) !important;
+  --doc-cell-selection: rgba(168, 67, 47, 0.1) !important;
+
+  /* chrome：全部落到应用的纸 / 卡 / 墨 / 线 / 印章色 */
+  --doc-bg: var(--color-paper-deep);
+  --doc-bg-subtle: var(--color-paper);
+  --doc-bg-hover: var(--color-paper-deep);
+  --doc-bg-input: var(--color-card);
+  --doc-surface: var(--color-card);
+  --doc-surface-hover: var(--color-paper-deep);
+  --doc-surface-muted: var(--color-paper-deep);
+  --doc-text: var(--color-ink);
+  --doc-text-muted: var(--color-ink-soft);
+  --doc-text-subtle: var(--color-ink-faint);
+  --doc-text-placeholder: var(--color-ink-faint);
+  --doc-border: var(--color-line);
+  --doc-border-light: var(--color-line);
+  --doc-border-strong: var(--color-line-strong);
+  --doc-border-dark: var(--color-line-strong);
+  --doc-border-input: var(--color-line-strong);
+  --doc-primary: var(--color-seal);
+  --doc-primary-hover: var(--color-seal-deep);
+  --doc-primary-light: color-mix(in srgb, var(--color-seal) 14%, transparent);
+  --doc-accent: var(--color-seal);
+  --doc-accent-bg: color-mix(in srgb, var(--color-seal) 10%, transparent);
+  --doc-toggle-active-bg: color-mix(in srgb, var(--color-seal) 12%, transparent);
+  --doc-toggle-active-fg: var(--color-seal);
+  --doc-focus-ring: color-mix(in srgb, var(--color-seal) 35%, transparent);
+  --doc-link: var(--color-seal);
+  --doc-warning: var(--color-warn);
+  --doc-warning-text: var(--color-warn-deep);
+  --doc-success: var(--color-ok);
+  --doc-error: #b4452f;
+
+  /* 阴影按纸面定，不随深色主题变白 */
+  --doc-shadow: rgba(31, 27, 23, 0.12);
+  --doc-shadow-strong: rgba(31, 27, 23, 0.2);
+  --doc-shadow-subtle: rgba(31, 27, 23, 0.06);
+  --doc-scrollbar-thumb: var(--color-scroll);
+  --doc-scrollbar-thumb-hover: var(--color-scroll-strong);
+  --doc-scrollbar-track: transparent;
+  --doc-scrollbar-size: 10px;
+  --doc-page-gap: var(--docx-page-gap);
+}
+
+/* 深色主题的页面反色：页面内容 / 页眉页脚 / 批注 / 绘图层全部还原 */
+.unyra-docx .docx-editor.dark :is(
+  .docx-page-content,
+  .docx-page > .docx-hf > :not([data-no-color-invert]),
+  .docx-page > .docx-hf-behind-layer,
+  .docx-page > .docx-notes,
+  .docx-page > .docx-drawing-layer
+) {
+  filter: none !important;
+}
+
+.unyra-docx .docx-editor.dark :is(
+  .docx-page-content,
+  .docx-page > .docx-hf > :not([data-no-color-invert]),
+  .docx-page > .docx-hf-behind-layer,
+  .docx-page > .docx-notes,
+  .docx-page > .docx-drawing-layer
+) * {
+  filter: none !important;
+}
+
+/* 纸张外的 chrome：标题 / 菜单 / 工具栏 / 目录 / 滚动条跟随主题 */
+.unyra-docx .docx-editor-shell__title-bar {
+  padding: 4px 14px;
+  background: var(--doc-surface);
+  border-bottom: 1px solid var(--doc-border);
+}
+
+.unyra-docx .docx-editor-shell__title-input {
+  color: var(--doc-text-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.unyra-docx .docx-editor__menu-bar {
+  padding: 2px 10px;
+  background: var(--doc-surface);
+  border-bottom: 1px solid var(--doc-border);
+}
+
+.unyra-docx .docx-editor__menu-item {
+  padding: 3px 7px;
+  color: var(--doc-text-muted);
+  font-size: 12px;
+  border-radius: 5px;
+}
+
+.unyra-docx .docx-toolbar {
+  /* 库默认是 hsl(var(--muted)) 的胶囊条；换成应用的卡片 + 细边框 */
+  background: var(--doc-surface);
+  border: 1px solid var(--doc-border);
+  border-radius: 10px;
+  box-shadow: 0 1px 2px var(--doc-shadow-subtle);
+  margin: 6px 10px;
+  padding: 3px 6px;
+  min-height: 34px;
+}
+
+.unyra-docx .docx-nav__panel-shell {
+  background: var(--color-paper);
+  border-inline-end: 1px solid var(--doc-border);
+  box-shadow: 1px 0 0 var(--doc-shadow-subtle);
+}
+
+.unyra-docx .docx-nav__heading--current {
+  color: var(--color-seal);
+  background: color-mix(in srgb, var(--color-seal) 10%, transparent);
+}
+
+.unyra-docx .docx-editor-one-surface__page {
+  border: 1px solid rgba(31, 27, 23, 0.08);
+  box-shadow: 0 1px 2px rgba(31, 27, 23, 0.08), 0 8px 24px rgba(31, 27, 23, 0.08);
+}
+
+.unyra-docx .docx-font-notice {
+  background: color-mix(in srgb, var(--color-warn) 10%, var(--color-card));
+  border-bottom: 1px solid color-mix(in srgb, var(--color-warn) 25%, var(--color-line));
+  color: var(--color-warn-deep);
+}

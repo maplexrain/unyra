@@ -10,7 +10,9 @@ import { DocxEditor, type DocxEditorRef } from '@docx-editor.dev/react'
 import { zhCN } from '@docx-editor.dev/i18n'
 import '@docx-editor.dev/react/styles.css'
 import { t } from '../../../i18n'
+import { isDarkTheme, useAppearance } from '../../../lib/appearance'
 import { markBinaryDocDirty, registerBinaryDoc, unregisterBinaryDoc } from '../../../learn/binaryDocs'
+import './docx-theme.css'
 
 export interface DocxEditorRuntimeProps {
   tabId: string
@@ -45,6 +47,9 @@ export default function DocxEditorRuntime({
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const inFlightRef = useRef<Promise<boolean> | null>(null)
+  const { theme: appTheme } = useAppearance()
+  // 编辑器只认 light/dark/system；跟随系统时让它自己监听 OS，显式主题按应用这一套映射。
+  const colorMode = appTheme === 'system' ? 'system' : isDarkTheme(appTheme) ? 'dark' : 'light'
 
   const markDirty = useCallback(
     (next: boolean) => {
@@ -121,7 +126,7 @@ export default function DocxEditorRuntime({
   }, [active, save])
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col bg-[#f2f0ea]">
+    <div className="unyra-docx relative flex min-h-0 flex-1 flex-col bg-paper-deep">
       {(dirty || saving || saveError) && (
         <div className="pointer-events-none absolute right-3 top-2 z-[80] flex items-center gap-1.5 rounded-full border border-line/80 bg-card/95 px-2.5 py-1 text-[10.5px] shadow-sm backdrop-blur">
           {saving ? (
@@ -159,7 +164,7 @@ export default function DocxEditorRuntime({
           i18n={zhCN}
           locale="zh-CN"
           measurementUnit="cm"
-          colorMode="system"
+          colorMode={colorMode}
           onSave={() => void save()}
           onChange={() => markDirty(true)}
           className="h-full"
