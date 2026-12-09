@@ -15,6 +15,7 @@ import { getKindSpec } from '../../../../learn/v4/registry'
 import { CARD_H } from '../../../../learn/v4/canvasMetrics'
 import { canonicalFileUrl } from '../../../../learn/pathAliases'
 import { fileBundleHeight } from './fileBundle'
+import { descendantIds, subtreeIds } from './scope'
 import type { CanvasCtx, NodeKind, SlotView, V4GraphSlice } from '../../../../learn/v4/types'
 import type { CardView } from './viewModel'
 
@@ -32,9 +33,12 @@ export interface CardNode {
 
 export interface CardGraph {
   goalRootId: string | null
+  /** 当前渲染作用域的布局根：根作用域 = goal.rootNodeId，子域 = 被合并节点自己 */
+  layoutRootId: string | null
   cards: CardNode[]
   byUuid: Map<string, CardNode>
-  edges: Array<{ from: string; to: string }>
+  /** `slot` 是原边上的目标项 key：连线要对准哪一行，不能靠目标卡反查（反查会在首帧丢） */
+  edges: Array<{ from: string; to: string; slot?: string }>
   heightOf: (c: { uuid: string; kind: NodeKind }) => number
 }
 
@@ -93,14 +97,31 @@ function fillSlots<T extends SlotView>(slice: V4GraphSlice, id: string, slots: T
   })
 }
 
-/** 从 store 组装卡片图（坐标在 deriveLayout 里补） */
-export function buildCardGraph(store: LearnStore, goalId: string): CardGraph | null {
+/**
+ * 从 store 组装卡片图（坐标在 deriveLayout 里补）。
+ *
+ * `scopeOwnerId` 是渲染层子域的根：非空时只取这个节点的**整棵后代子树**
+ * （含 owner 自己），根作用域取整个目标图。子域不是数据结构，切换作用域
+ * 只是换一个派生入口。
+ */
+export function buildCardGraph(
+  store: LearnStore,
+  goalId: string,
+  scopeOwnerId?: string | null,
+): CardGraph | null {
   const slice = getV4Graph(store)
   const goal = slice.goals.find((g) => g.id === goalId)
   if (!goal) return null
 
   const ctx = makeCtx(store, slice)
-  const ids = Object.values(slice.nodes).filter((n) => n.goalId === goalId).map((n) => n.id)
+  const owner = scopeOwnerId ? slice.nodes[scopeOwnerId] : null
+  if (scopeOwnerId && (!owner || owner.goalId !== goalId)) return null
+
+  const ids = scopeOwnerId
+    ? [...subtreeIds(slice, scopeOwnerId)].filter((id) => slice.nodes[id]?.goalId === goalId)
+    : Object.values(slice.nodes).filter((n) => n.goalId === goalId).map((n) => n.id)
+  /** 当前作用域的成员集合：算「子域 N」时不能只看当前 byUuid（嵌套 bundle 可能已经删掉更深层的卡） */
+  const scopeIds = new Set(ids)
 
   const byUuid = new Map<string, CardNode>()
   for (const id of ids) {
@@ -143,7 +164,7 @@ export function buildCardGraph(store: LearnStore, goalId: string): CardGraph | n
   }
 
   /* 连线：切片里的边（已在 bridge 侧把「文档 → 树成员」翻译成「大纲 → 子级」） */
-  let edges: Array<{ from: string; to: string }> = []
+  let edges: Array<{ from: string; to: string; slot?: string }> = []
   const seen = new Set<string>()
   for (const e of slice.edges) {
     const from = byUuid.get(e.from)
@@ -152,7 +173,7 @@ export function buildCardGraph(store: LearnStore, goalId: string): CardGraph | n
     const key = `${e.from}>${e.to}`
     if (seen.has(key)) continue
     seen.add(key)
-    edges.push({ from: e.from, to: e.to })
+    edges.push({ from: e.from, to: e.to, ...(e.slot ? { slot: e.slot } : {}) })
     if (!to.parent) {
       to.parent = from
       from.next.push(to)
@@ -192,37 +213,56 @@ export function buildCardGraph(store: LearnStore, goalId: string): CardGraph | n
   }
 
   /*
-   * 多文件合并（纯渲染层）：
-   * 某个父节点下**直接**挂载超过 5 个文件卡时，把这些文件卡从卡片图里拿掉，父卡改成
-   * 一个带「文件列表」的卡；store 里的节点和边一条都不动。只合并「无下级、只有这一个
-   * 父节点」的文件卡，避免隐藏后把它的子卡变成孤立节点；不满足条件的文件卡继续单独
-   * 显示，绝不拿它们凑数。
+   * 多文件合并 + 渲染子域：
+   * 某个父节点下**直接**挂载超过 5 个文件卡时，把这些文件卡从当前卡片图里拿掉，
+   * 父卡改成带「文件列表」的卡；store 里的节点和边一条都不动。
+   *
+   * 关键变化：文件被合并后不再保留「有下级才安全」的过滤——文件自己的整棵
+   * 后代子树也一起从当前作用域拿掉，列表行给「子域」入口；进入子域时再从
+   * 这个文件重新派生整棵子树。当前作用域的根自己不做合并，否则用户点进
+   * 子域后反而看不到它的直接子级。
    */
   const bundleCounts = new Map<string, number>()
+  const hidden = new Set<string>()
   for (const [parentId, parent] of byUuid) {
     if (parent.card.kind === 'note' && parent.card.summary) continue
+    // 当前子域的根：它的直接子级就是这次要看的正文，不能被合并列表挡住
+    if (parentId === scopeOwnerId) continue
     const fileChildren = parent.next.filter((n) => n.card.kind === 'file')
     if (fileChildren.length <= 5) continue
-    const safe = fileChildren.filter(
-      (n) => n.next.length === 0 && parentsOf(slice, n.card.uuid).length === 1,
-    )
-    if (safe.length <= 5) continue
-    const items = safe
-      .map((n) => ({
-        uuid: n.card.uuid,
-        title: n.card.title,
-        url: canonicalFileUrl(n.card.file?.url ?? ''),
-        fileKind: n.card.file?.fileKind ?? ('local' as const),
-      }))
+
+    const items = fileChildren
+      .map((n) => {
+        const descendants = descendantIds(slice, n.card.uuid).filter((id) => scopeIds.has(id))
+        return {
+          uuid: n.card.uuid,
+          title: n.card.title,
+          url: canonicalFileUrl(n.card.file?.url ?? ''),
+          fileKind: n.card.file?.fileKind ?? ('local' as const),
+          ...(descendants.length
+            ? { scope: { ownerNodeId: n.card.uuid, childCount: descendants.length } }
+            : {}),
+        }
+      })
       .sort((a, b) => a.title.localeCompare(b.title, 'zh-Hans-CN'))
+
     parent.card.fileBundle = { items }
     bundleCounts.set(parentId, items.length)
-    for (const n of safe) {
-      byUuid.delete(n.card.uuid)
+
+    for (const n of fileChildren) {
+      hidden.add(n.card.uuid)
+      for (const id of descendantIds(slice, n.card.uuid)) {
+        if (byUuid.has(id)) hidden.add(id)
+      }
       n.parent = null
     }
-    parent.next = parent.next.filter((n) => !safe.includes(n))
-    const hidden = new Set(safe.map((n) => n.card.uuid))
+  }
+
+  if (hidden.size) {
+    for (const id of hidden) byUuid.delete(id)
+    for (const p of byUuid.values()) {
+      p.next = p.next.filter((n) => !hidden.has(n.card.uuid))
+    }
     edges = edges.filter((e) => !hidden.has(e.from) && !hidden.has(e.to))
   }
 
@@ -233,7 +273,14 @@ export function buildCardGraph(store: LearnStore, goalId: string): CardGraph | n
     return bundle ? base + fileBundleHeight(bundle) : base
   }
 
-  return { goalRootId: goal.rootNodeId, cards: [...byUuid.values()], byUuid, edges, heightOf }
+  return {
+    goalRootId: goal.rootNodeId,
+    layoutRootId: scopeOwnerId ?? goal.rootNodeId,
+    cards: [...byUuid.values()],
+    byUuid,
+    edges,
+    heightOf,
+  }
 }
 
 

@@ -273,6 +273,7 @@ describe('角色内置工作流', () => {
     expect(workflowsOfAgent(s, 'tutor').map((w) => w.id)).toEqual([
       'learning-path',
       'teach-doc',
+      'import-materials',
       'research',
       'fix-render',
     ])
@@ -289,6 +290,25 @@ describe('角色内置工作流', () => {
     if (!built.ok) throw new Error(built.error)
     expect(built.task.params?.topic).toBe('导数')
     expect(built.task.todos).toHaveLength(5)
+  })
+
+  it('导师有“导入学习资料”：复制到 workspaces，再按目录建文档与文件引用节点', () => {
+    const s = normalizeAgentSettings({})
+    const def = findWorkflowOfAgent(s, 'tutor', 'import-materials')!
+    expect(def.name).toBe('导入学习资料')
+    expect(def.params.find((p) => p.name === 'source')).toBeTruthy()
+    expect(def.params.find((p) => p.name === 'keepStructure')).toMatchObject({ default: 'yes' })
+    const todos = def.todoList.join('')
+    expect(todos).toContain('files.copy')
+    expect(todos).toContain('@workspaces/imports/')
+    expect(todos).toContain('data.fileKind="local"')
+    expect(todos).toContain('node.create outline')
+    expect(todos).toContain('文件总数一致')
+    // 参数替换后仍是可直接派活的指令，不留模板占位符
+    const built = taskFromWorkflow(def, { source: 'E:\\资料\\线代' }, 'task-import')
+    expect(built.ok).toBe(true)
+    if (!built.ok) throw new Error(built.error)
+    expect(JSON.stringify(built.task.todos)).toContain('E:\\\\资料\\\\线代')
   })
 
   it('设计龟有视频课堂与超级文档，课堂包含契约、体检与导演脚本', () => {

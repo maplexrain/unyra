@@ -195,6 +195,15 @@
   opacity: 0.38;
 }
 
+/* 带当前值宽度的工具按钮（排列方式）：图标 + 方式名 + 展开箭头 */
+.topo-ctrl-wide {
+  width: auto;
+  min-width: 26px;
+  gap: 5px;
+  padding-inline: 7px 5px;
+  white-space: nowrap;
+}
+
 .topo-ctrl-tip {
   pointer-events: none;
   position: absolute;
@@ -327,6 +336,11 @@
 .topo-menu-item.is-danger:hover {
   background: color-mix(in srgb, #e5484d 12%, transparent);
   color: #e5484d;
+}
+
+/* 两行说明的排列方式项：勾选图标要对齐标题，而不是整体居中 */
+.topo-menu-option {
+  align-items: flex-start;
 }
 
 /* 空画布 */

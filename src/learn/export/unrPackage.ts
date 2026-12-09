@@ -212,10 +212,12 @@ export function sanitizeGoalForExport(store: LearnStore, goalId: string): UnrGoa
         const card = pos as CardPos
         positions[id] = { x: card.x, y: card.y, note: card.note }
       }
-    }    structure = {
+    }
+    structure = {
       version: 2,
       positions,
       edgeStyle: rawStructure.edgeStyle,
+      ...(rawStructure.layoutMode ? { layoutMode: rawStructure.layoutMode } : {}),
     }
   }
 
@@ -441,7 +443,10 @@ export function importGoalFromPackage(
     positions[newId(k.replace(/^[oe]:/, ''))] = { x: card.x, y: card.y, note: card.note }
   }
   const newStructure: StructureMap = {
-    version: 2, positions, edgeStyle: pkg.structure?.edgeStyle,
+    version: 2,
+    positions,
+    edgeStyle: pkg.structure?.edgeStyle,
+    ...(pkg.structure?.layoutMode ? { layoutMode: pkg.structure.layoutMode } : {}),
   }
 
   const mapNodes = new Map(nodes.map((n) => [n.id, n]))

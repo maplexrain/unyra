@@ -16,6 +16,8 @@ import type { LearnStore } from '../src/learn/types'
 import { emptyLearnStore } from '../src/learn/store/empty'
 import { normalizeKey } from '../src/learn/v4/view'
 import { getAllNodes } from '../src/learn/v4/selectors'
+import { findNodeByPathOrDir } from '../src/vfs/storeSync'
+import { docNode, goalRecord, makeV4Store } from './v4/storeFixture'
 
 describe('VFS 声明式实体注册与路由匹配', () => {
   it('注册表实体定义自洽且非空', () => {
@@ -368,6 +370,16 @@ describe('VFS 到 LearnStore 的响应式双向同步 (storeSync)', () => {
     const rec = next.nodes[Object.keys(next.nodes).find((id) => next.nodes[id].kind === 'outline') ?? '']
     expect((rec?.data as { intro?: string }).intro).toBe('只写了导语')
     expect((rec?.data as { children?: unknown[] }).children ?? []).toEqual([])
+  })
+})
+
+describe('VFS 事件反查节点：旧 o: 节点 id 也必须按落盘编码匹配', () => {
+  it('nodes / workspaces 路径都能认回原节点', () => {
+    const store = makeV4Store([docNode('o:d1', '旧大纲', 'g1')], [goalRecord('g1', '目标')])
+    expect(findNodeByPathOrDir(store, 'goals/g1/nodes/o%3ad1.json')?.id).toBe('o:d1')
+    expect(findNodeByPathOrDir(store, 'goals/g1/workspaces/o%3ad1/report.md')?.id).toBe('o:d1')
+    // 不存在的编码不能误伤
+    expect(findNodeByPathOrDir(store, 'goals/g1/nodes/o%3ad2.json')).toBeUndefined()
   })
 })
 

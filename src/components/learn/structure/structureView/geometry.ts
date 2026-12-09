@@ -25,7 +25,15 @@ export interface Point {
   y: number
 }
 
-/** 一条连线的三次贝塞尔控制点：从左卡右沿出、进右卡左沿 */
+/** 父卡在上、子卡在下的同列堆叠：走竖向锚点，别画成「右出再折回左进」 */
+function isVerticalEdge(from: RectLike, to: RectLike, anchor?: { from?: number; to?: number }): boolean {
+  if (anchor?.from != null || anchor?.to != null) return false
+  const overlap =
+    Math.min(from.x + from.width, to.x + to.width) - Math.max(from.x, to.x)
+  return to.y >= from.y + from.height + 8 && overlap >= Math.min(from.width, to.width) * 0.5
+}
+
+/** 一条连线的三次贝塞尔控制点：横向从左卡右沿出、进右卡左沿；纵向从下沿出、进上沿 */
 export function edgeCurve(
   from: CardView,
   to: CardView,
@@ -34,6 +42,12 @@ export function edgeCurve(
 ): [Point, Point, Point, Point] {
   const fromRect = rectOf(from, height)
   const toRect = rectOf(to, height)
+  if (isVerticalEdge(fromRect, toRect, anchor)) {
+    const p0 = { x: fromRect.x + fromRect.width / 2, y: fromRect.y + fromRect.height }
+    const p3 = { x: toRect.x + toRect.width / 2, y: toRect.y }
+    const bend = Math.max(36, Math.abs(p3.y - p0.y) * 0.45)
+    return [p0, { x: p0.x, y: p0.y + bend }, { x: p3.x, y: p3.y - bend }, p3]
+  }
   const p0 = { x: fromRect.x + fromRect.width, y: fromRect.y + (anchor?.from ?? EDGE_ANCHOR_Y) }
   const p3 = { x: toRect.x, y: toRect.y + (anchor?.to ?? EDGE_ANCHOR_Y) }
   const bend = Math.max(48, Math.abs(p3.x - p0.x) * 0.45)
@@ -80,6 +94,13 @@ export function edgeElbow(start: Point, end: Point): Point[] {
   if (Math.abs(start.y - end.y) < 0.5) return [start, end]
   const midX = end.x > start.x + 48 ? (start.x + end.x) / 2 : start.x + 40
   return [start, { x: midX, y: start.y }, { x: midX, y: end.y }, end]
+}
+
+/** 竖向堆叠的折线：同列直落；横向错位时在两张卡之间折一次 */
+function edgeVertical(start: Point, end: Point): Point[] {
+  if (Math.abs(start.x - end.x) < 0.5) return [start, end]
+  const midY = start.y + Math.max(24, (end.y - start.y) * 0.5)
+  return [start, { x: start.x, y: midY }, { x: end.x, y: midY }, end]
 }
 
 function simplify(points: readonly Point[]): Point[] {
@@ -266,20 +287,25 @@ export function edgeRoute(
 ): Point[] {
   const fromRect = rectOf(from, height)
   const toRect = rectOf(to, height)
-  const start = { x: fromRect.x + fromRect.width, y: fromRect.y + (anchor?.from ?? EDGE_ANCHOR_Y) }
-  const end = { x: toRect.x, y: toRect.y + (anchor?.to ?? EDGE_ANCHOR_Y) }
+  const vertical = isVerticalEdge(fromRect, toRect, anchor)
+  const start = vertical
+    ? { x: fromRect.x + fromRect.width / 2, y: fromRect.y + fromRect.height }
+    : { x: fromRect.x + fromRect.width, y: fromRect.y + (anchor?.from ?? EDGE_ANCHOR_Y) }
+  const end = vertical
+    ? { x: toRect.x + toRect.width / 2, y: toRect.y }
+    : { x: toRect.x, y: toRect.y + (anchor?.to ?? EDGE_ANCHOR_Y) }
 
   const others = cards
     .filter((n) => n.uuid !== from.uuid && n.uuid !== to.uuid)
     .map((n) => inflate(rectOf(n, height), EDGE_CLEARANCE))
   const solids = [...others, fromRect, toRect]
 
-  const elbow = edgeElbow(start, end)
+  const elbow = vertical ? edgeVertical(start, end) : edgeElbow(start, end)
   const blocked = solids.some((r) => elbow.some((p, i) => i > 0 && crossesRect(elbow[i - 1], p, r)))
   if (!blocked) return elbow
 
-  const stubStart = { x: start.x + EDGE_STUB, y: start.y }
-  const stubEnd = { x: end.x - EDGE_STUB, y: end.y }
+  const stubStart = vertical ? { x: start.x, y: start.y + EDGE_STUB } : { x: start.x + EDGE_STUB, y: start.y }
+  const stubEnd = vertical ? { x: end.x, y: end.y - EDGE_STUB } : { x: end.x - EDGE_STUB, y: end.y }
   const around = [...others, inflate(fromRect, EDGE_CLEARANCE), inflate(toRect, EDGE_CLEARANCE)]
   const area = {
     x: Math.min(start.x, end.x) - 240,

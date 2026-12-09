@@ -9,8 +9,18 @@ import { EditorView } from '@codemirror/view'
 import { executeOpenTarget } from './vimOpenTargets'
 import { normalizeWebInput } from '../learn/webUrl'
 
+export interface SyncResult {
+  ok: boolean
+  message?: string
+}
+
 export interface VimEditorBridge {
   onSave?: (force?: boolean) => Promise<boolean | void> | boolean | void
+  /**
+   * 手动把当前文件与磁盘对齐（重新读盘）。
+   * 默认不覆盖未保存暂存：有草稿时返回 ok:false；:sync! 才允许丢弃草稿。
+   */
+  onSync?: (force?: boolean) => Promise<SyncResult> | SyncResult
   onClose?: (force?: boolean) => void
   /** opts.skipDirty：有未保存改动的页签不关（跳过），而不是弹确认打断 */
   onCloseOthers?: (force?: boolean, opts?: { skipDirty?: boolean }) => void
@@ -243,7 +253,23 @@ export function registerVimExCommands(): void {
     showVimNotice(cm, ok ? '[已保存]' : '[未能保存]')
   })
 
-  // 2. :q / :quit 关闭当前页签 (支持 :q! 强制退出)
+  // 2. :sync / :sync! 手动与磁盘同步（重新读盘，而不是保存）
+  Vim.defineEx('sync', 'sync', (cm, params) => {
+    const force = isForceCommand(params)
+    if (!activeBridge?.onSync) {
+      showVimNotice(cm, '[当前文件不支持同步]')
+      return
+    }
+    void Promise.resolve(activeBridge.onSync(force))
+      .then((res) => {
+        showVimNotice(cm, res?.message ?? (res?.ok ? '[已同步]' : '[未同步]'))
+      })
+      .catch(() => {
+        showVimNotice(cm, '[同步失败]')
+      })
+  })
+
+  // 3. :q / :quit 关闭当前页签 (支持 :q! 强制退出)
   Vim.defineEx('quit', 'q', (_cm, params) => {
     const force = isForceCommand(params)
     if (globalTabOps?.closeTab) {

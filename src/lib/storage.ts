@@ -507,6 +507,24 @@ export async function mkdirUserPath(rel: string): Promise<boolean> {
   return p ? mkdir(p) : false
 }
 
+/**
+ * 确保用户目录存在（幂等）。
+ *
+ * `mkdir` 对「已存在」是失败语义（工作区新建文件夹需要撞名提示），但启动期
+ * 的目录准备只关心最终在不在。这里先试建，失败再列一次目录确认它确实是目录；
+ * 已存在不打印警告，避免每次启动都刷一条假错误。
+ */
+export async function ensureUserDir(rel: string): Promise<boolean> {
+  const p = userPath(rel)
+  if (!p) return false
+  const res = await native().storage.mkdir(p)
+  if (res.ok) return true
+  const listed = await native().storage.list(p)
+  if (listed.ok) return true
+  console.warn('[storage] 新建目录失败：', p, res.error)
+  return false
+}
+
 export async function moveUserPath(from: string, to: string): Promise<boolean> {
   const a = userPath(from)
   const b = userPath(to)

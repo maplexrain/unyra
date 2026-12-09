@@ -44,6 +44,15 @@ describe('记一笔改动', () => {
     expect(stageDraft(a, 't:n1', '改过的', '原来那份')).toBe(a)
   })
 
+  it('只差 CRLF / LF 不算改动：编辑器给回 LF，基准可以是磁盘的 CRLF', () => {
+    expect(stageDraft({}, 't:n1', '第一行\n第二行', '第一行\r\n第二行')).toEqual({})
+    expect(stageDraft({ 't:n1': '旧草稿' }, 't:n1', '第一行\n第二行', '第一行\r\n第二行')).toEqual({})
+    // 真改了正文才留草稿
+    expect(stageDraft({}, 't:n1', '第一行\n改过', '第一行\r\n第二行')).toEqual({
+      't:n1': '第一行\n改过',
+    })
+  })
+
   it('put / drop 是它的两半：调用方自己判「还是不是改动过」', () => {
     const a = putDraft({}, 'l:C:/a.md', '改了')
     expect(a).toEqual({ 'l:C:/a.md': '改了' })

@@ -276,10 +276,27 @@ export function FileCardRow({
     input.click()
   }
 
+  const handleReveal = (e: React.MouseEvent) => {
+    e.stopPropagation()
+    const ref = resolveFileUrlRef(storedUrl, { goalId, nodeId: card.uuid })
+    const abs = ref?.kind === 'absolute' ? ref.path : ref ? userAbsPath(ref.path) : null
+    if (!abs) {
+      onToast?.(t('文件路径还没准备好，暂时无法打开所在文件夹'))
+      return
+    }
+    void native()
+      .local.reveal(abs)
+      .then((r) => {
+        if (!r.ok) onToast?.(r.error || t('无法打开文件所在位置'))
+      })
+      .catch(() => onToast?.(t('无法打开文件所在位置')))
+  }
+
   const isBoundView = (!manualPath && bound) || (manualPath && bound)
   const showInput = !isBoundView || !storedUrl || pathCheck === 'invalid'
   const iconName = showInput ? fileNameFromPath(urlVal || 'file') : fileNameFromPath(storedUrl)
   const validUnbound = pathCheck === 'valid' && !isBoundView
+  const canReveal = !showInput && !isWeb && !!fileEntity && !!storedUrl
 
   if (!showInput) {
     return (
@@ -288,6 +305,18 @@ export function FileCardRow({
         <span title={storedUrl} className="min-w-0 flex-1 truncate text-[11px] text-ink-soft">
           {storedUrl}
         </span>
+        {canReveal && (
+          <button
+            type="button"
+            onClick={handleReveal}
+            onPointerDown={(e) => e.stopPropagation()}
+            title={t('在系统资源管理器中打开')}
+            aria-label={t('在系统资源管理器中打开')}
+            className="flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded text-ink-faint transition hover:bg-line/70 hover:text-seal"
+          >
+            <FolderOpen size={11} />
+          </button>
+        )}
         <Lock
           size={10}
           className="shrink-0 text-ink-faint/50"

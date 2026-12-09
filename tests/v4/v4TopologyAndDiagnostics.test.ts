@@ -65,7 +65,7 @@ function buildStandardTopology() {
 }
 
 describe('V4 标准拓扑：根 → 大纲(slot) → 章节 → 课次', () => {
-  it('四列深度严格递增，大纲右侧每个槽位都命中章节', () => {
+  it('默认分层折叠：根与大纲竖排，章节在大纲右侧按槽位落列', () => {
     const { store } = buildStandardTopology()
     const view = deriveCanvas(store, GOAL, undefined)
     const byId = new Map(view.cards.map((c) => [c.uuid, c]))
@@ -75,7 +75,10 @@ describe('V4 标准拓扑：根 → 大纲(slot) → 章节 → 课次', () => {
     const chapter0 = byId.get('chapter-0')!
     const lesson0 = byId.get('lesson-0')!
 
-    expect(outline.x).toBeGreaterThan(root.x)
+    // 分层折叠把「宿主文档 → 大纲」收成一条竖链，两者同一列
+    expect(outline.x).toBe(root.x)
+    expect(outline.y - root.y).toBeGreaterThan(50)
+    // 大纲的子块向右展开
     expect(chapter0.x).toBeGreaterThan(outline.x)
     expect(lesson0.x).toBeGreaterThan(chapter0.x)
 

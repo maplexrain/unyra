@@ -190,7 +190,10 @@ export default function DocxEditorRuntime({
         <DocxEditor
           ref={editorRef}
           document={bytes}
+          // 只带宿主能用的字体；文档里声明了本机没有的字时，排版会自行回退。
+          // 字体替换提示只会打断阅读与编辑，这里直接关掉，不把“缺字体”当成用户要处理的事情。
           fonts={[]}
+          fontNotice={false}
           mode="edit"
           title={title}
           i18n={zhCN}

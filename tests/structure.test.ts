@@ -122,6 +122,14 @@ describe('结构图（v2）：读盘校验', () => {
     })
     expect(mapWithTree.viewMode).toBe('tree')
     expect(mapWithTree.treeRootId).toBe('d1')
+
+    const mapWithFlag = normalizeStructure({
+      version: 2,
+      positions: {},
+      flag: { x: 128.5, y: -64 },
+    })
+    expect(mapWithFlag.flag).toEqual({ x: 128.5, y: -64 })
+    expect(normalizeStructure({ version: 2, positions: {}, flag: { x: 'bad', y: 3 } }).flag).toBeUndefined()
   })
 
   it('v1 卡片表折成 v2 坐标表：d:/o:/e:/entry: 映射，n:/s: 放弃（交给自动铺排）', () => {
@@ -169,11 +177,13 @@ describe('结构图（v2）：读盘校验', () => {
         g3: { version: 2, positions: { b: { x: 1, y: 1 } } },
         g4: { version: 2, positions: {}, viewMode: 'tree' },
         g5: { version: 2, positions: {}, treeRootId: 'd2' },
+        g6: { version: 2, positions: {}, flag: { x: 9, y: 11 } },
         gone: { version: 2, positions: { c: { x: 2, y: 2 } } },
       },
-      new Set(['g1', 'g2', 'g4', 'g5']),
+      new Set(['g1', 'g2', 'g4', 'g5', 'g6']),
     )
-    expect(Object.keys(out)).toEqual(['g1', 'g4', 'g5'])
+    expect(Object.keys(out)).toEqual(['g1', 'g4', 'g5', 'g6'])
     expect(out.g5?.treeRootId).toBe('d2')
+    expect(out.g6?.flag).toEqual({ x: 9, y: 11 })
   })
 })

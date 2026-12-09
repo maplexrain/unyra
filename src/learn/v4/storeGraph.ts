@@ -5,7 +5,7 @@
  * 收藏 / 知识库」摊成纯图算子需要的切片形状，再把算子结果落回原字段。
  */
 import type { LearnStore } from '../types'
-import type { CardPos, StructureMap } from '../structure'
+import type { CardPos, LayoutMode, StructureMap } from '../structure'
 import { tabIdNodeId } from '../tabs'
 import type { FavoriteItem } from '../types/tabs'
 import type { GoalKnowledgeItem } from '../types/knowledge'
@@ -22,7 +22,9 @@ function nodeOfTab(tabId: string): string | null {
 
 export function graphOf(store: LearnStore): V4GraphSlice {
   const positions: Record<string, { x: number; y: number }> = {}
-  for (const map of Object.values(store.structure ?? {})) {
+  const layoutModes: Record<string, LayoutMode> = {}
+  for (const [goalId, map] of Object.entries(store.structure ?? {})) {
+    if (map.layoutMode) layoutModes[goalId] = map.layoutMode
     for (const [id, pos] of Object.entries(map.positions)) positions[id] = { x: pos.x, y: pos.y }
   }
   const drafts: Record<string, DraftEntry> = {}
@@ -40,6 +42,7 @@ export function graphOf(store: LearnStore): V4GraphSlice {
     nodes: store.nodes ?? {},
     edges: store.edges ?? [],
     positions,
+    layoutModes,
     tmp: (store.tmp ?? {}) as V4GraphSlice['tmp'],
     drafts,
     docScroll,
@@ -60,8 +63,14 @@ function positionsByGoal(store: LearnStore, next: V4GraphSlice): Record<string, 
       const prev = old?.positions[id]
       positions[id] = { x: pos.x, y: pos.y, ...(prev?.note ? { note: prev.note } : {}) }
     }
-    if (old || Object.keys(positions).length) {
-      out[goal.id] = { ...(old ?? { version: 2 as const }), version: 2, positions }
+    const mode = next.layoutModes?.[goal.id] ?? old?.layoutMode
+    if (old || Object.keys(positions).length || mode) {
+      out[goal.id] = {
+        ...(old ?? { version: 2 as const }),
+        version: 2,
+        positions,
+        ...(mode ? { layoutMode: mode } : {}),
+      }
     }
   }
   return out

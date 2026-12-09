@@ -224,7 +224,6 @@ export function alignConceptInStore(
   if (!outline) {
     const made = createNodeInStore(next, {
       kind: 'outline',
-      id: `o:${hostId}`,
       goalId: host.goalId,
       parentId: hostId,
       title: '大纲',

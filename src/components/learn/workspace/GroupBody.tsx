@@ -102,6 +102,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
     stageNewFileDraft,
     saveDocNow,
     closeTab,
+    syncLocalFile,
     setTabView,
     rememberScroll,
     docScale,
@@ -791,6 +792,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
               localSaved={localSaved}
               localTicks={localTicks}
               stageLocalDraft={stageLocalDraft}
+              onSyncFile={syncLocalFile}
               closeTab={closeTab}
               openTab={openTab}
               setTabView={setTabView}

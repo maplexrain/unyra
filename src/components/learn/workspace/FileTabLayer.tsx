@@ -8,6 +8,7 @@ import { wsRelOfTab } from '../../../learn/workspace'
 import { userAbsPath } from '../../../lib/storage'
 import { localRevealKey, requestSourceReveal } from '../../../lib/docReveal'
 import type { OutlineHandle } from '../../../lib/outline'
+import type { SyncResult } from '../../../lib/vimCommands'
 import { draftOf } from '../../../learn/drafts'
 import LocalDoc from '../LocalDoc'
 import DocxDocView from '../docx/DocxDocView'
@@ -26,6 +27,8 @@ export interface FileTabLayerProps {
   localSaved?: { path: string; text: string } | null
   localTicks: Record<string, number>
   stageLocalDraft: (tabId: string, text: string | null) => void
+  /** 手动与磁盘同步：读盘而不是保存；有草稿默认拒绝，force 才丢弃 */
+  onSyncFile?: (tabId: string, force?: boolean) => Promise<SyncResult> | SyncResult
   closeTab: (
     groupId: string,
     tabId: string,
@@ -65,6 +68,7 @@ export const FileTabLayer = memo(function FileTabLayer({
   localSaved,
   localTicks,
   stageLocalDraft,
+  onSyncFile,
   closeTab,
   openTab,
   setTabView,
@@ -172,6 +176,7 @@ export const FileTabLayer = memo(function FileTabLayer({
                 onCloseTab={(force) => closeTab(groupId, tab.id, 'self', { confirm: !force })}
                 onCloseOtherTabs={(force, opts) => closeTab(groupId, tab.id, 'others', { confirm: !force, skipDirty: opts?.skipDirty })}
                 onNewTab={() => openTab?.({ kind: 'draft', key: newDraftKey() })}
+                onSync={onSyncFile ? (force) => onSyncFile(tab.id, force) : undefined}
                 onToast={onToast}
                 onPdfCreateNode={(p, title, seed) =>
                   onPdfCreateNode(p, title, seed, { tabId: tab.id, groupId })

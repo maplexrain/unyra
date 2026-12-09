@@ -2,6 +2,7 @@ import { memo, useState, useEffect, useRef } from 'react'
 import type { DocView, LearnStore, LearnTab, TabRef } from '../../../learn/types'
 import { newDraftKey } from '../../../learn/tabs'
 import { draftOf } from '../../../learn/drafts'
+import { sameEditorText } from '../../../lib/editorText'
 import { getNode, getNodeOfKind } from '../../../learn/v4/selectors'
 import { nodeRevealKey } from '../../../lib/docReveal'
 import SourceEditor from '../SourceEditor'
@@ -90,7 +91,8 @@ export function EditorTabLayer({
         }
         const isSuper = !!superDoc
         const draft = draftOf(store.drafts, tab.id)
-        const value = superDoc ? (draft ?? superDoc.html) : (pane!.source.content ?? '')
+        const savedValue = superDoc ? superDoc.html : (pane!.source.content ?? '')
+        const value = draft ?? savedValue
         const noteExt =
           pane?.source.format === 'typst'
             ? '.typ'
@@ -116,6 +118,8 @@ export function EditorTabLayer({
             // 由 LiveSplitPreview 的默认态负责，用户关掉后尊重他的选择，不在这里强开）
             autoOpenPreview={tab.ref.kind === 'teach'}
             value={value}
+            savedValue={savedValue}
+            draft={draft}
             ext={ext}
             storageKey={(isSuper ? 'super:' : 'note:') + tab.id}
             state={docSaving ? 'saving' : draft === undefined ? 'saved' : 'dirty'}
@@ -145,6 +149,10 @@ export interface EditorPaneProps {
   /** 教学文档切进编辑模式时自动展开分栏预览（见 tabs 的 viewOf 口径） */
   autoOpenPreview?: boolean
   value: string
+  /** 已保存的那一份：用来识别「只差一个换行风格」的旧假暂存 */
+  savedValue: string
+  /** 当前暂存；undefined = 没改过 */
+  draft?: string
   ext: string
   storageKey: string
   state: 'saving' | 'saved' | 'dirty'
@@ -168,13 +176,21 @@ export interface EditorPaneProps {
 function sameEditor(prev: EditorPaneProps, next: EditorPaneProps): boolean {
   if (prev.active !== next.active || prev.tabId !== next.tabId) return false
   if (next.active) return false
-  return prev.value === next.value && prev.state === next.state && prev.revealKey === next.revealKey
+  return (
+    prev.value === next.value &&
+    prev.savedValue === next.savedValue &&
+    prev.draft === next.draft &&
+    prev.state === next.state &&
+    prev.revealKey === next.revealKey
+  )
 }
 
 const EditorPane = memo(function EditorPane({
   active,
   autoOpenPreview,
   value,
+  savedValue,
+  draft,
   ext,
   storageKey,
   state,
@@ -203,6 +219,16 @@ const EditorPane = memo(function EditorPane({
     }
     wasActiveRef.current = active
   }, [active, autoOpenPreview, storageKey])
+
+  /*
+   * 旧版本可能把「编辑器把 CRLF 规范成 LF」误记成用户输入，在暂存区里留下一条
+   * 只差换行风格的假草稿。Node 文档没有 LocalDoc 那条读取链，清理要放在这里：
+   * 只要暂存与已保存正文在编辑器语义下相同，就把它交回 stageDraft 掉。
+   */
+  useEffect(() => {
+    if (draft === undefined || !sameEditorText(draft, savedValue)) return
+    onChange(draft)
+  }, [draft, savedValue, onChange])
 
   useEffect(() => {
     if (active) {

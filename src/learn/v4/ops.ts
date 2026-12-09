@@ -10,6 +10,7 @@ import { canConnect } from './graph'
 import { captureDeleteUndo } from './undo'
 import type { DeleteUndoSnapshot } from './types'
 import { getKindSpec } from './registry'
+import { isBareId } from './paths'
 
 export interface CreateNodeInput {
   kind: NodeKind
@@ -70,6 +71,9 @@ export function createNode(state: V4GraphSlice, input: CreateNodeInput): CreateR
   const created = spec.createData(input.data ?? {})
   if (!created.ok || created.data === undefined) return { ok: false, error: created.error ?? '数据不合法' }
   const id = input.id ?? crypto.randomUUID()
+  // id 会直接变成 nodes/{id}.json：冒号、斜杠、反斜杠等在 Windows 上要么被当成盘符
+  // 或路径分隔符，要么是 NTFS 非法字符，所以显式 id 也只收纯字母数字连字符。
+  if (!isBareId(id)) return { ok: false, error: `节点 id「${id}」不是合法路径段` }
   if (state.nodes[id]) return { ok: false, error: `节点 id ${id} 已被占用` }
   const now = input.updatedAt ?? input.createdAt ?? Date.now()
   const node: NodeRecord = {

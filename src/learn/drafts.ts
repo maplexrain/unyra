@@ -1,4 +1,5 @@
 import { tabIdNodeId } from './tabs'
+import { sameEditorText } from '../lib/editorText'
 
 /**
  * 暂存区：改了还没保存的正文。
@@ -57,7 +58,8 @@ export function dropDraft(drafts: Drafts, id: string): Drafts {
  * 原样之后，页签上那颗圆点自己就消失了——不需要谁再拿两份正文去比对一次。
  */
 export function stageDraft(drafts: Drafts, id: string, text: string, saved: string): Drafts {
-  return text === saved ? dropDraft(drafts, id) : putDraft(drafts, id, text)
+  // 编辑器会给回 LF；磁盘 / store 里的基准可能是 CRLF。只差换行风格不是改动。
+  return sameEditorText(text, saved) ? dropDraft(drafts, id) : putDraft(drafts, id, text)
 }
 
 /** 一套页签没了（删笔记、删节点）：它的暂存也一并清掉，免得占着键、日后再撞上 */

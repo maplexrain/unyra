@@ -84,11 +84,32 @@ describe('FileBundleList', () => {
     expect(onDisconnect).toHaveBeenCalledWith('parent', 'file-0')
   })
 
-  it('点文件行打开对应文件节点，而不是父节点', () => {
+  it('文件行带子域徽章，点徽章进入对应渲染子域而不是打开文件', () => {
+    const onEnterScope = vi.fn()
     const onOpenFileNode = vi.fn()
-    mount(<FileBundleList card={parent} onOpenFileNode={onOpenFileNode} />)
+    const parentWithScope = {
+      ...parent,
+      fileBundle: {
+        items: [
+          { ...fileCard(0), scope: { ownerNodeId: 'file-0', childCount: 3 } },
+          ...Array.from({ length: 11 }, (_, i) => fileCard(i + 1)),
+        ],
+      },
+    } as unknown as CardView
+    mount(<FileBundleList card={parentWithScope} onEnterScope={onEnterScope} onOpenFileNode={onOpenFileNode} />)
 
-    click(Array.from(host!.querySelectorAll('button')).find((b) => b.textContent?.includes('文件3.pdf'))!)
-    expect(onOpenFileNode).toHaveBeenCalledWith('file-3')
+    click(host!.querySelector('button[title="进入这个文件的子域"]')!)
+    expect(onEnterScope).toHaveBeenCalledWith('file-0', '文件0.pdf')
+    expect(onOpenFileNode).not.toHaveBeenCalled()
+  })
+
+  it('合并行带拖放挂下级的落点标记与提示', () => {
+    mount(<FileBundleList card={parent} />)
+
+    const row = host!.querySelector('[data-file-bundle-file-id="file-0"]')
+    expect(row).toBeTruthy()
+    expect(row?.getAttribute('data-file-bundle-file-title')).toBe('文件0.pdf')
+    expect(row?.getAttribute('title')).toBe('把节点拖到这一行，可挂成这个文件的下级')
+    expect(hasText('拖节点挂下级')).toBe(true)
   })
 })

@@ -51,7 +51,14 @@ export interface CardView {
   file?: { fileKind: FileNodeKind; url: string; pathBound?: boolean }
   /** 父节点下直接挂载 >5 个文件时，渲染层合并出的文件列表（数据边仍在 store 里） */
   fileBundle?: {
-    items: Array<{ uuid: string; title: string; url: string; fileKind: FileNodeKind }>
+    items: Array<{
+      uuid: string
+      title: string
+      url: string
+      fileKind: FileNodeKind
+      /** 这个文件自己有后代：列表行给「子域」，进入后看它的整棵后代子树 */
+      scope?: { ownerNodeId: string; childCount: number }
+    }>
   }
   /** 网页卡：logo、页面截图，以及地址（空串 = 待绑定，卡面出地址输入框；不显示 url 本身） */
   web?: { url: string; icon?: string; shot?: string; shotAspect?: number }
@@ -80,6 +87,8 @@ export interface ExamAttemptRow {
 export interface CanvasEdge {
   from: string
   to: string
+  /** 这条树边认领的是大纲里的哪条目标项；有它就不必再从 target 反查 childId */
+  slot?: string
 }
 
 export interface CanvasView {

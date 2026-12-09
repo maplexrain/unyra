@@ -103,7 +103,8 @@ export function CanvasEdges({
               const isTree = from.kind === 'outline'
               const color = isTree ? SLOT_ACCENT : null
               const dots = edgeDots(points, edgeStyle)
-              const slotKey = from.slots?.find((s) => s.childId === to.uuid)?.key ?? null
+              const slotKey =
+                edge.slot ?? from.slots?.find((s) => s.childId === to.uuid)?.key ?? null
               // 悬停目标项 → 对应的那条子文档连线发光
               const glow = !!hoverSlot && hoverSlot.parentId === edge.from && slotKey === hoverSlot.key
               const isHoveredEdge =

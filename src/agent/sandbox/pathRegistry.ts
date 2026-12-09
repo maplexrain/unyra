@@ -11,6 +11,7 @@
  */
 
 import { agentDirOf, agentMcpConfigPathOf } from '../agentPaths'
+import { goalDir, goalFilesDir, nodeWorkspaceDir } from '../../learn/v4/paths'
 
 /** 名册取值的全部料：由宿主按当前轮现算填进来（没有的填 null） */
 export interface PathListContext {
@@ -164,13 +165,13 @@ registerPath('goals', (c) => (c.userRoot ? joinAbs(c.userRoot, 'goals') : null),
 // 当前目标目录
 registerPath(
   'goal',
-  (c) => (c.goalId ? joinAbs(c.userRoot, 'goals', c.goalId) : null),
+  (c) => (c.goalId ? joinAbs(c.userRoot, goalDir(c.goalId)) : null),
   '当前目标目录：节点、文档、workspaces 都在这下面',
 )
 // 当前目标的文件区（节点本地文件副本统一落在这里）
 registerPath(
   'files',
-  (c) => (c.goalId ? joinAbs(c.userRoot, 'goals', c.goalId, 'files') : null),
+  (c) => (c.goalId ? joinAbs(c.userRoot, goalFilesDir(c.goalId)) : null),
   '当前目标的文件区：文件节点引用 @files/{名} 时，副本实际落在这里',
 )
 // 当前节点的工作区（agent 本轮服务的节点；没有节点时退回工作区父目录）
@@ -179,15 +180,15 @@ registerPath(
   (c) =>
     c.goalId
       ? c.nodeId
-        ? joinAbs(c.userRoot, 'goals', c.goalId, 'workspaces', c.nodeId)
-        : joinAbs(c.userRoot, 'goals', c.goalId, 'workspaces')
+        ? joinAbs(c.userRoot, nodeWorkspaceDir(c.goalId, c.nodeId))
+        : joinAbs(c.userRoot, goalDir(c.goalId), 'workspaces')
       : null,
   '当前节点的工作区：@workspace/{路径} 的相对根；没有当前节点时这里是所有节点工作区的父目录',
 )
 // 所有节点工作区的父目录（需要跨节点看盘时用）
 registerPath(
   'workspaces',
-  (c) => (c.goalId && c.nodeId ? joinAbs(c.userRoot, 'goals', c.goalId, 'workspaces') : null),
+  (c) => (c.goalId ? joinAbs(c.userRoot, goalDir(c.goalId), 'workspaces') : null),
   '当前目标下所有节点工作区的父目录，一个节点一个 workspaces/{nodeId}/ 子目录',
 )
 // 当前 agent 目录（agent.json / prompts / assets / skills / mcp.json 都在它下面）

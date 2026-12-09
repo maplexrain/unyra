@@ -9,10 +9,12 @@ import { renderNoteGfm } from '../../lib/markdown'
 import { renderTypst } from '../../lib/typst/render'
 import { maskChipTokens, restoreChipTokens } from '../../lib/chipSyntax'
 import { createLocalDocImageResolver } from '../../lib/docImages'
+import { normalizeEditorText, sameEditorText } from '../../lib/editorText'
 import { copySelectionAsMarkdown } from '../../lib/copySource'
 import { fadeMask, useScrollEdges } from '../../lib/scrollFade'
 import { readUserImage, readUserText, userAbsPrefix } from '../../lib/storage'
 import type { OutlineHandle } from '../../lib/outline'
+import type { SyncResult } from '../../lib/vimCommands'
 import { localRevealKey, subscribeSourceReveal } from '../../lib/docReveal'
 import MarkdownView from '../MarkdownView'
 import SourceEditor, { type SaveState } from './SourceEditor'
@@ -78,6 +80,8 @@ interface Props {
   tick?: number
   /** 说一句话（读不到剪贴板、复制成功这类）：接到全局 toast 上 */
   onToast?: (message: string) => void
+  /** 手动与磁盘同步文本文件（读盘；有草稿默认拒绝，force 才丢弃） */
+  onSync?: (force?: boolean) => Promise<SyncResult> | SyncResult
   /** PDF 右键「创建节点」：把这份外部 PDF 复制进目标 files/ 并建卡，返回节点供标记闸门续写 */
   onPdfCreateNode?: (
     path: string,
@@ -111,6 +115,7 @@ export default function LocalDoc({
   onNewTab,
   tick,
   onToast,
+  onSync,
   onPdfCreateNode,
   fileNodeId,
   nodeAnnotations,
@@ -169,7 +174,9 @@ export default function LocalDoc({
         missingRef.current()
         return
       }
-      setContent(r.content)
+      // 编辑器内部只有 LF；基准也统一成 LF，CRLF 文件不会一打开就被比出「改动」。
+      // 原始换行风格在保存时由 useDocSaveFlow 从磁盘现读、再还原（见 editorText）。
+      setContent(normalizeEditorText(r.content))
     })()
     return () => {
       alive = false
@@ -240,7 +247,26 @@ export default function LocalDoc({
   const base = savedText ?? content
   const text = draft ?? base
   /** 改回原样时把暂存撤掉：那颗「未保存」的圆点该跟着消失 */
-  const edit = (next: string) => onDraft(next === base ? null : next)
+  const edit = (next: string) => onDraft(sameEditorText(next, base) ? null : next)
+  /** 同步结果统一走 toast：按钮和 :sync 共用同一条回调 */
+  const handleSync = onSync
+    ? async (force?: boolean): Promise<SyncResult> => {
+        const result = await onSync(force)
+        if (result.message) onToast?.(result.message)
+        return result
+      }
+    : undefined
+
+  /*
+   * 旧版本把 CRLF 文件打开时的「编辑器规范化」误当成了用户输入，可能在暂存区里留下
+   * 一条只差换行风格的假改动。开页时先把这种假暂存清掉，否则修好写入路径之后，
+   * 这枚页签仍然会顶着「未保存」。
+   */
+  useEffect(() => {
+    if (loading || error || draft === undefined) return
+    if (!sameEditorText(draft, base)) return
+    onDraft(null)
+  }, [loading, error, draft, base, onDraft])
 
   /*
    * md 打开时是空的：把默认视图从预览切到编辑。空预览是一片白，用户打开一个空笔记
@@ -471,6 +497,7 @@ export default function LocalDoc({
         onCloseTab={onCloseTab}
         onCloseOtherTabs={onCloseOtherTabs}
         onNewTab={onNewTab}
+        onSync={handleSync}
       />
     )
   }
@@ -508,6 +535,7 @@ export default function LocalDoc({
             onCloseOtherTabs={onCloseOtherTabs}
             onNewTab={onNewTab}
             onSplitView={() => toggleEditorPreview(true, 'local:' + path)}
+            onSync={handleSync}
           />
         </LiveSplitPreview>
       </div>

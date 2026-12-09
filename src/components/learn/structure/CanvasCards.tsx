@@ -92,6 +92,8 @@ export interface CanvasCardsProps {
   onOpenFileNode?: (nodeUuid: string) => void
   /** 合并文件列表的「分离」：复用画布已有的断线通道（父 → 文件） */
   onDisconnect?: (fromUuid: string, toUuid: string) => ChannelResult
+  /** 进入被合并文件的渲染子域（整棵后代子树） */
+  onEnterScope?: (ownerNodeId: string, ownerTitle: string) => void
   onBindFile?: (nodeUuid: string, patch: { fileKind?: FileNodeKind; url?: string; title?: string; titleCustomized?: boolean; pathBound?: boolean; manualPath?: boolean }) => ChannelResult
   /** 待绑定的网页卡：把卡面输入框里的地址写进节点（写一次就锁死，见 learn/v4/kinds/web） */
   onBindWebUrl?: (nodeUuid: string, raw: string) => ChannelResult
@@ -156,6 +158,7 @@ export function CanvasCards({
   onGenerateClassroom,
   onOpenFileNode,
   onDisconnect,
+  onEnterScope,
   onBindFile,
   onBindWebUrl,
   onMarkNodeSeen,
@@ -363,8 +366,10 @@ export function CanvasCards({
 
                   <FileBundleList
                     card={card}
+                    goalId={goalId}
                     onOpenFileNode={onOpenFileNode}
                     onDisconnect={onDisconnect}
+                    onEnterScope={onEnterScope}
                     onToast={onToast}
                   />
 

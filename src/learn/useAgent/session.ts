@@ -16,7 +16,8 @@ import { buildPromptFileSystem } from '../ai/promptFiles'
 import { strategyPromptOf } from '../../agent/strategy'
 import { skillFrontmatterSection, touchAgentSkills } from '../../agent/skillStore'
 import { conversationById } from '../v4/view'
-import { generateConversationTitle, namingSource } from '../title'
+import { generateConversationTitle, firstUserMessageText, namingSource } from '../title'
+import { maybeAutoNameGoal } from '../goalTitle'
 import type { LearnStore } from '../types'
 import { conversationMessageById, inboundEnvelope, kindMarkOf, outboundEnvelope, peerOf, groupPeer, userPeer } from '../roleWork/channels'
 import { activeOriginOf } from '../roleWork/origin'
@@ -57,6 +58,22 @@ export function useAgentSession(deps: {
   const namingRef = useRef(new Set<string>())
   const nameConversation = useCallback(
     (conv: Conversation) => {
+      /*
+       * 目标名与对话名是两条独立的旁路：对话已经有标题（比如从历史恢复）时，
+       * 目标仍可能停在「新目标 [n]」，不能因为第一行的 early return 就跳过。
+       * 只用**用户真正说出来的第一条消息**，自动开讲的隐藏指令不算（否则会起出
+       * 「学习大纲」这种名字）。
+       */
+      const first = firstUserMessageText(conv)
+      if (first) {
+        void maybeAutoNameGoal({
+          getLatest,
+          set,
+          goalId: conv.goalId,
+          text: first,
+        })
+      }
+
       if (conv.title || namingRef.current.has(conv.id)) return
       const goal = getLatest().goals.find((g) => g.id === conv.goalId)
       const source = namingSource(conv, goal?.question ?? '')
@@ -73,7 +90,7 @@ export function useAgentSession(deps: {
         })
         .finally(() => namingRef.current.delete(conv.id))
     },
-    [getLatest, persist],
+    [getLatest, persist, set],
   )
 
   const getOrCreateWorkManager = useCallback(

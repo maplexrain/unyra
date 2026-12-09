@@ -10,11 +10,12 @@
  * 页签绑定的那个节点只决定「打开时先看谁」（见 focusTarget）。
  */
 
-import { memo, useCallback, useMemo, useState } from 'react'
-import { FolderTree, X } from 'lucide-react'
+import { memo, useCallback, useEffect, useMemo, useState } from 'react'
+import { ChevronLeft, ChevronRight, FolderTree, Layers, X } from 'lucide-react'
 import type { KnowledgeNode, LearnStore } from '../../learn/types'
 import { nodeById } from '../../learn/v4/view'
 import { getGoalDocNodes } from '../../learn/v4/selectors'
+import { childrenOf } from '../../learn/v4/graph'
 import type { StructureMap } from '../../learn/structure'
 import { t } from '../../i18n'
 import type { ExamActions, NodeDocActions } from './explorer/types'
@@ -108,6 +109,50 @@ export default memo(function OutlineView({
     [docNodes, treeRootId],
   )
 
+  /**
+   * 渲染子域栈：只存 owner 节点 id，不写 store。
+   * 每一层都是一个 StructureCanvas，父层保持挂载（inert + 不可见），
+   * 这样进子域不会销毁父域的相机 / 布局 / 选中态。
+   */
+  const [scopeTrail, setScopeTrail] = useState<string[]>([])
+
+  useEffect(() => {
+    setScopeTrail([])
+  }, [goalId])
+
+  /** 目标里删了 owner、或它已经没有后代了：从第一个失效层开始整段退回。 */
+  useEffect(() => {
+    setScopeTrail((prev) => {
+      if (!prev.length) return prev
+      const firstInvalid = prev.findIndex((id) => {
+        const node = store.nodes[id]
+        return !node || node.goalId !== goalId || childrenOf(store, id).length === 0
+      })
+      return firstInvalid < 0 ? prev : prev.slice(0, firstInvalid)
+    })
+  }, [store, goalId])
+
+  const scopeItems = useMemo(
+    () =>
+      scopeTrail.flatMap((id) => {
+        const node = store.nodes[id]
+        return node ? [{ id, title: node.title || t('未命名节点') }] : []
+      }),
+    [scopeTrail, store.nodes],
+  )
+
+  const enterScope = useCallback((ownerNodeId: string, _ownerTitle?: string) => {
+    setScopeTrail((prev) => (prev.includes(ownerNodeId) ? prev : [...prev, ownerNodeId]))
+  }, [])
+
+  const leaveScope = useCallback(() => {
+    setScopeTrail((prev) => prev.slice(0, -1))
+  }, [])
+
+  const jumpScope = useCallback((depth: number) => {
+    setScopeTrail((prev) => prev.slice(0, Math.max(0, depth)))
+  }, [])
+
   const change = useCallback(
     (next: StructureMap) => onChangeStructure(goalId, next),
     [onChangeStructure, goalId],
@@ -117,24 +162,82 @@ export default memo(function OutlineView({
     setTreeRootId(nodeId)
   }, [])
 
+  const scopeLayers = [null, ...scopeTrail]
+  const activeLayer = scopeLayers.length - 1
+
   return (
     <div className="relative flex h-full w-full flex-col overflow-hidden bg-paper">
       <div className="relative min-h-0 flex-1">
-        <StructureCanvas
-          store={store}
-          goalId={goalId}
-          onChange={change}
-          docs={docs}
-          exams={exams}
-          onToast={onToast}
-          focusTarget={focusTarget}
-          onFocusHandled={onFocusHandled}
-          onNewNodeVisible={onNewNodeVisible}
-          active={active}
-          onOpenDocOutlineTree={openOutlineTree}
-          {...channel}
-        />
+        {scopeLayers.map((ownerId, index) => {
+          const top = index === activeLayer
+          return (
+            <div
+              key={ownerId ?? '__root__'}
+              data-scope-layer={ownerId ?? 'root'}
+              className={top ? 'absolute inset-0 z-10' : 'invisible pointer-events-none absolute inset-0'}
+              inert={!top}
+              aria-hidden={!top}
+            >
+              <StructureCanvas
+                store={store}
+                goalId={goalId}
+                scopeOwnerId={ownerId}
+                onEnterScope={enterScope}
+                onChange={change}
+                docs={docs}
+                exams={exams}
+                onToast={onToast}
+                focusTarget={top ? focusTarget : null}
+                onFocusHandled={top ? onFocusHandled : undefined}
+                onNewNodeVisible={top ? onNewNodeVisible : undefined}
+                active={active && top}
+                onOpenDocOutlineTree={openOutlineTree}
+                {...channel}
+              />
+            </div>
+          )
+        })}
 
+        {scopeTrail.length > 0 && (
+          <div className="absolute bottom-4 left-4 z-30 flex max-w-[60%] items-center gap-1 rounded-xl border border-line/60 bg-card/90 px-2 py-1.5 text-[11px] text-ink-soft shadow-sm backdrop-blur">
+            <button
+              type="button"
+              title={t('返回根作用域')}
+              className="flex shrink-0 cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 transition-colors hover:bg-line/50 hover:text-ink-strong"
+              onClick={() => jumpScope(0)}
+            >
+              <ChevronLeft size={12} />
+              <span>{t('根域')}</span>
+            </button>
+            {scopeItems.map((item, index) => (
+              <span key={item.id} className="flex min-w-0 items-center gap-1">
+                <ChevronRight size={11} className="shrink-0 text-ink-faint" />
+                <button
+                  type="button"
+                  title={item.title}
+                  className={`flex min-w-0 cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 transition-colors hover:bg-line/50 hover:text-ink-strong ${
+                    index === scopeItems.length - 1 ? 'text-seal' : ''
+                  }`}
+                  onClick={() => jumpScope(index + 1)}
+                >
+                  {index === scopeItems.length - 1 && <Layers size={11} className="shrink-0" />}
+                  <span className="truncate">{item.title}</span>
+                </button>
+              </span>
+            ))}
+            <span className="ml-1 shrink-0 rounded-full bg-line/40 px-1.5 py-0.5 text-[9.5px] text-ink-faint">
+              {t('子域')}
+            </span>
+            <button
+              type="button"
+              title={t('返回上一级')}
+              className="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded text-ink-faint transition-colors hover:bg-line/60 hover:text-ink"
+              onClick={leaveScope}
+            >
+              <X size={12} />
+            </button>
+          </div>
+        )}
         {treeRoot ? (
           <div className="absolute inset-0 z-40 flex flex-col bg-card/95 backdrop-blur-sm">
             <div className="flex shrink-0 items-center gap-2 border-b border-line px-4 py-2.5">

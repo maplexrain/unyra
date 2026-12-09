@@ -14,8 +14,8 @@ import { fileNameOf } from './tabs'
 import { goalFilesDir, uploadGoalFileWithHash } from './v4/fileOps'
 import { updateFileNode } from './v4/view'
 import { readLocalFileBytes } from '../lib/localFiles'
-import { listUserDir, userAbsPath } from '../lib/storage'
-import { canonicalFileUrl, resolveFileUrlRef } from './pathAliases'
+import { userAbsPath } from '../lib/storage'
+import { canonicalFileUrl, fileNameFromPath, resolveFileUrlRef } from './pathAliases'
 import { native } from '../lib/native'
 
 export interface FileNodeCopy {
@@ -101,21 +101,26 @@ export async function ensureFileNodeCopy(
   const absPath = userAbsPath(ref.path) ?? ref.path
   const fileName = filesRelOf(url)
 
-  // `@files/…` 才有「从 sourcePath 补副本」的自愈；别的别名只做存在性检查
+  /*
+   * 先按解析后的真实磁盘路径做存在性确认。
+   *
+   * 不能只扫目标 files 的根目录：`@files/…` 从「只放一份副本」扩展成可带子目录后，
+   * `@files/高等数学/上册/….pdf` 这种嵌套路径在根目录里永远找不到，会被误判成缺副本。
+   */
+  try {
+    const stat = await native().files.stat(absPath)
+    if (stat.ok && stat.exists !== false) return { store, absPath }
+  } catch {
+    return { store, absPath }
+  }
+
+  // 不是 `@files/…` 的别名只做存在性检查，没有「从 sourcePath 补副本」的语义
   if (fileName === null) {
-    try {
-      const stat = await native().files.stat(absPath)
-      if (stat.ok && stat.exists !== false) return { store, absPath }
-      return { error: '这个文件节点指向的文件已经不在了；请重新设置路径' }
-    } catch {
-      return { store, absPath }
-    }
+    return { error: '这个文件节点指向的文件已经不在了；请重新设置路径' }
   }
 
   const dir = goalFilesDir(store, node.goalId)
   if (!dir) return { error: '找不到这个文件节点所属的目标目录' }
-  const entries = await listUserDir(dir)
-  if (entries.some((e) => !e.dir && e.name === fileName)) return { store, absPath }
 
   const sourcePath = node.data.sourcePath?.trim()
   if (!sourcePath) {
@@ -125,8 +130,13 @@ export async function ensureFileNodeCopy(
   if (!bytes.ok) {
     return { error: bytes.error ?? '原文件读不到了，无法补回副本' }
   }
+  /*
+   * 自动补副本统一落回 `@files/{文件名}` 平铺口径：旧数据里的嵌套 `@files/…`
+   * 缺文件时没有原始相对目录可还原，至少保证「能打开」，并把卡上的 url 校正成实际落点。
+   */
+  const uploadName = fileNameFromPath(url) || fileNameOf(sourcePath) || 'file'
   const uploaded = await uploadGoalFileWithHash(store, node.goalId, {
-    name: fileName || fileNameOf(sourcePath) || 'file',
+    name: uploadName,
     data: bytes.bytes,
     mimeType: bytes.mime,
   })

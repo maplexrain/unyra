@@ -118,8 +118,8 @@ export function useCanvasChannel({
     (goalId: string, next: StructureMap) => {
       const s = getLatest()
       const structure = { ...(s.structure ?? {}) }
-      // 坐标可以为空，但 viewMode / treeRootId 是视图选择，必须留下来（否则切一次树就丢根）
-      if (Object.keys(next.positions).length || next.viewMode || next.treeRootId) structure[goalId] = next
+      // 坐标可以为空，但 viewMode / treeRootId / layoutMode 是视图选择，必须留下来
+      if (Object.keys(next.positions).length || next.viewMode || next.treeRootId || next.layoutMode) structure[goalId] = next
       else delete structure[goalId]
       set({ ...s, structure: Object.keys(structure).length ? structure : undefined })
     },

@@ -6,9 +6,12 @@
  */
 
 import { useEffect, useState } from 'react'
-import { ChevronLeft, ChevronRight, Unlink2 } from 'lucide-react'
+import { ChevronLeft, ChevronRight, FolderOpen, Layers, Unlink2 } from 'lucide-react'
 import { FileTypeIcon } from '../FileTypeIcon'
 import { t } from '../../../i18n'
+import { resolveFileUrlRef } from '../../../learn/pathAliases'
+import { userAbsPath } from '../../../lib/storage'
+import { native } from '../../../lib/native'
 import { WheelStop } from './CanvasCardRows'
 import type { CardView } from './structureView'
 import {
@@ -21,18 +24,38 @@ import {
 
 export function FileBundleList({
   card,
+  goalId,
   onOpenFileNode,
   onDisconnect,
+  onEnterScope,
   onToast,
 }: {
   card: CardView
+  goalId?: string
   onOpenFileNode?: (nodeUuid: string) => void
   onDisconnect?: (fromUuid: string, toUuid: string) => unknown
+  /** 进入这个文件行的渲染子域：以该文件为根，看它的整棵后代子树 */
+  onEnterScope?: (ownerNodeId: string, ownerTitle: string) => void
   onToast?: (msg: string) => void
 }) {
   const items = card.fileBundle?.items ?? []
   const [page, setPage] = useState(0)
   const pages = Math.max(1, Math.ceil(items.length / FILE_BUNDLE_PAGE_SIZE))
+
+  const revealItem = (item: { uuid: string; url: string }) => {
+    const ref = resolveFileUrlRef(item.url, { goalId, nodeId: item.uuid })
+    const abs = ref?.kind === 'absolute' ? ref.path : ref ? userAbsPath(ref.path) : null
+    if (!abs) {
+      onToast?.(t('文件路径还没准备好，暂时无法打开所在文件夹'))
+      return
+    }
+    void native()
+      .local.reveal(abs)
+      .then((r) => {
+        if (!r.ok) onToast?.(r.error || t('无法打开文件所在位置'))
+      })
+      .catch(() => onToast?.(t('无法打开文件所在位置')))
+  }
 
   useEffect(() => {
     setPage((p) => Math.min(p, pages - 1))
@@ -52,7 +75,10 @@ export function FileBundleList({
         style={{ height: FILE_BUNDLE_HEADER }}
       >
         <span>{t('挂载文件')}</span>
-        <span>{items.length}</span>
+        <span className="flex items-center gap-1.5">
+          <span className="text-ink-faint/70">{t('拖节点挂下级')}</span>
+          <span>{items.length}</span>
+        </span>
       </div>
 
       <WheelStop
@@ -62,7 +88,10 @@ export function FileBundleList({
         {visible.map((item) => (
           <div
             key={item.uuid}
-            className="flex items-center gap-1.5 px-2.5 text-[10.5px] text-ink-soft"
+            data-file-bundle-file-id={item.uuid}
+            data-file-bundle-file-title={item.title}
+            title={t('把节点拖到这一行，可挂成这个文件的下级')}
+            className="flex items-center gap-1.5 rounded px-2.5 text-[10.5px] text-ink-soft transition-colors hover:bg-line/20"
             style={{ height: FILE_BUNDLE_ROW }}
           >
             <button
@@ -79,6 +108,36 @@ export function FileBundleList({
               <FileTypeIcon name={item.url} size={12} />
               <span className="min-w-0 flex-1 truncate">{item.title}</span>
             </button>
+            {item.scope && onEnterScope && (
+              <button
+                type="button"
+                title={t('进入这个文件的子域')}
+                className="flex h-5 shrink-0 cursor-pointer items-center gap-1 rounded px-1 text-[9.5px] text-ink-faint transition-colors hover:bg-seal/10 hover:text-seal"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onEnterScope(item.scope!.ownerNodeId, item.title)
+                }}
+              >
+                <Layers size={10} />
+                <span>{t('子域')} {item.scope.childCount}</span>
+              </button>
+            )}
+            {!!item.url && !/^https?:\/\//i.test(item.url) && (
+              <button
+                type="button"
+                title={t('在系统资源管理器中打开')}
+                aria-label={t('在系统资源管理器中打开')}
+                className="flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded text-ink-faint transition-colors hover:bg-line/60 hover:text-seal"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  revealItem(item)
+                }}
+              >
+                <FolderOpen size={10} />
+              </button>
+            )}
             <button
               type="button"
               title={t('解除与父节点的连接')}

@@ -647,6 +647,12 @@ const dict: Record<string, string> = {
   '撤回上一步': 'Undo last step',
   '适应画布': 'Fit canvas',
   '自动排列': 'Auto arrange',
+  '排列方式': 'Arrangement',
+  '排列方式：{0}': 'Arrangement: {0}',
+  '分层折叠': 'Layered fold',
+  '纯密铺': 'Dense pack',
+  '按层级折列，父子成组': 'Fold by depth and keep parent-child groups together',
+  '最短列装填，卡片更紧凑': 'Fill the shortest column for a tighter graph',
   '新手教学': 'Guided tour',
   '跳过教学': 'Skip tour',
   '上一步': 'Back',
@@ -685,8 +691,8 @@ const dict: Record<string, string> = {
   '左上角为缩略小地图：当学习体系规模逐渐扩大时，点击或拖动小地图视野框即可快速穿梭定位，随时掌握全图脉络。':
     'The top-left mini-map provides full-course navigation: as your knowledge network expands, click or drag the viewport box to fly across the canvas and stay oriented.',
   '画布辅助工具组': 'Canvas control toolset',
-  '右下角工具组支持视口缩放、切换直线/曲线连线风格、撤销操作、一键适应全图居中以及智能自动排列。想重温本教学，随时点击最右侧的问号。':
-    'The bottom-right controls provide zoom, line style toggle, undo, fit to screen, and auto arrange. To replay this guided tour, click the question mark button anytime.',
+  '右下角工具组支持视口缩放、切换直线/曲线连线风格、撤销操作、一键适应全图居中，以及用「排列方式」菜单在分层折叠和纯密铺之间切换并重排。想重温本教学，随时点击最右侧的问号。':
+    'The bottom-right controls provide zoom, line style toggle, undo, fit to screen, and an Arrangement menu for switching between Layered fold and Dense pack and reflowing the graph. To replay this guided tour, click the question mark button anytime.',
   /* ---------- 结构画布：视频节点（目标 × 视频的绑定，见 learn/video/nodes） ---------- */
   '视频节点拖到空白处放下：它不挂进大纲树，只把一个视频绑到这个目标':
     'Drop the video node on empty canvas: it never joins the outline tree — it just binds one video to this goal',

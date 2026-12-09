@@ -42,6 +42,13 @@ export function executeVimCommand(rawCmd: string): { success: boolean; message?:
       const ok = triggerShortcutAction('learn.save')
       return { success: ok, message: ok ? '[已保存]' : '[未能保存]' }
     }
+    case 'sync': {
+      if (activeBridge?.onSync) {
+        void Promise.resolve(activeBridge.onSync(isForce))
+        return { success: true, message: isForce ? '[正在强制同步…]' : '[正在同步…]' }
+      }
+      return { success: false, message: '[当前文件不支持同步]' }
+    }
     case 'q':
     case 'quit': {
       if (globalTabOps?.closeTab) {

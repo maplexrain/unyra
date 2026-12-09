@@ -35,6 +35,14 @@ export const VIM_COMMANDS: readonly VimCommandInfo[] = [
     example: ':w',
   },
   {
+    cmd: 'sync',
+    name: '手动同步文件',
+    desc: '从磁盘重新载入当前文件（:sync! 丢弃未保存改动强制同步）',
+    category: 'moji',
+    tag: '常用',
+    example: ':sync',
+  },
+  {
     cmd: 'q',
     name: '关闭页签',
     desc: '关闭当前页签（:q! 强制关闭不弹确认）',

@@ -28,6 +28,9 @@ describe('节点路径相对别名', () => {
       'goals/g1/files/a.pdf',
     )
     expect(resolveAliasUserRel('@workspace/a.py', { goalId: 'g1', nodeId: null })).toBeNull()
+    expect(resolveAliasUserRel('@workspace/a.py', { goalId: 'g1', nodeId: 'o:d1' })).toBe(
+      'goals/g1/workspaces/o%3ad1/a.py',
+    )
     expect(resolveAliasUserRel('@nope/a.py', { goalId: 'g1' })).toBeNull()
   })
 

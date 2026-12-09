@@ -19,6 +19,7 @@ import { deliverInbound } from '../../../learn/roleWork/dispatch'
 import { firstMentionedRoleIdOf, mentionedRoleIdsOf, type MentionRole } from '../../../learn/roleWork/groupTargets'
 import { triageGroupMessageWithRetry } from '../../../learn/roleWork/groupTriage'
 import { appendGroupMessage, getGroupChatMessages, getGroupName, groupThreadIdOf, patchGroupMessage, subscribeGroupChat, threadRootIdOf } from '../../../learn/groupChat'
+import { maybeAutoNameGoal } from '../../../learn/goalTitle'
 import type { GroupChatAgent } from '../../agent/panel/GroupChatPanel'
 
 /** 分类三次重试仍失败时，交给用户手动指定目标。 */
@@ -365,6 +366,12 @@ export function useGroupChatBridge({
         : {}),
     }
     appendGroupMessage(message)
+    /*
+     * 目标还叫「新目标 [n]」时，用用户这条群聊的首句起个正式名字。
+     * 放在落群之后、投递之前：投递会触发 role 轮次，标题已经就位时界面不会先闪一帧占位名。
+     * 异步生成、失败兜底，不阻塞发送。
+     */
+    void maybeAutoNameGoal({ getLatest, set, goalId, text: plan.body })
     // 一级主楼先被评论时补上 threadId（它仍是一级消息，因为 threadRootId 只在评论里出现）。
     if (plan.threadId && plan.threadRootId) patchGroupMessage(plan.threadRootId, { threadId: plan.threadId })
 

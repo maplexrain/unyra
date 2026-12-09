@@ -58,8 +58,10 @@ import { nodeById } from '../../../learn/v4/view'
 import { getNode } from '../../../learn/v4/selectors'
 import { updateNodeInStore } from '../../../learn/v4/storeOps'
 import { addLocalFile } from '../../../learn/localfiles'
-import { writeLocalFile } from '../../../lib/localFiles'
-import { diskPathKey, userAbsPath, writeUserText } from '../../../lib/storage'
+import { readLocalFile, writeLocalFile } from '../../../lib/localFiles'
+import { lineEndingOf, normalizeEditorText, withLineEnding } from '../../../lib/editorText'
+import { diskPathKey, readUserText, userAbsPath, userAbsPrefix, writeUserText } from '../../../lib/storage'
+import type { SyncResult } from '../../../lib/vimCommands'
 import { markSelfWritingPath, consumeSelfWritingPath } from './selfSaveGuard'
 import { wsRelOfTab } from '../../../learn/workspace'
 import { native } from '../../../lib/native'
@@ -609,7 +611,23 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
           return { ok: false, error: t('「{0}」已经不在了，没能保存', title) }
         }
         if (diskPath) markSelfWritingPath(diskPath)
-        const savedText = await formatSourceOnSave(text, diskPath)
+        /*
+         * 保存前先读一眼原文件换行风格：编辑器和暂存区统一用 LF（CodeMirror 的口径），
+         * 但 Windows 上的 txt / md 常是 CRLF。只把用户真正改的内容写回去，不能顺手
+         * 把整份文件的换行都换掉。读不到（已删除 / 被锁）时退回 LF，写新文件。
+         */
+        const previousLocal = ref.kind === 'local' ? await readLocalFile(diskPath) : null
+        const previousText =
+          ref.kind === 'local'
+            ? previousLocal && previousLocal.ok
+              ? previousLocal.content
+              : null
+            : rel
+              ? await readUserText(rel)
+              : null
+        const ending = previousText ? lineEndingOf(previousText) : '\n'
+        const formatted = await formatSourceOnSave(text, diskPath)
+        const savedText = withLineEnding(formatted, ending)
         const err =
           ref.kind === 'local'
             ? await writeLocalFile(diskPath, savedText)
@@ -622,7 +640,11 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
           return { ok: false, error: t('保存「{0}」失败：{1}', title, err) }
         }
         setDocSaveError(undefined)
-        setLocalSaved({ path: diskPath, text: savedText })
+        /*
+         * 上层基准给 LF：LocalDoc 的读取、预览、源码定位索引都按 CodeMirror 的
+         * 规范文本对齐；CRLF 只在写盘那一刻还原，不能让它又流回 UI。
+         */
+        setLocalSaved({ path: diskPath, text: normalizeEditorText(savedText) })
         // 存成了，外部改动已被这一版盖过：冲突标记撤掉
         setRawConflicts((m) => {
           if (!m[diskPath]) return m
@@ -880,6 +902,85 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
    * 形式**（diskPathOf），与渲染那边（LocalDoc 的 key、savedText、localTicks 的查表）
    * 才是同一套。
    */
+  /**
+   * 手动同步：把当前本地 / 工作区文本文件重新从磁盘读进来。
+   *
+   * 这是「读盘」不是「保存」：默认拒绝在草稿存在时覆盖用户手上的版本，只有
+   * `:sync!`（force）才明确丢弃草稿。读盘成功后把基准与本地版本号一起换掉，
+   * LocalDoc 的编辑器和所有派生视图都会拿到磁盘这一版；冲突标记同时作废。
+   */
+  const syncLocalFile = useCallback(
+    async (tabId: string, force = false): Promise<SyncResult> => {
+      const s = getLatest()
+      const tab = findTab(s.docArea, tabId)
+      if (!tab || (tab.ref.kind !== 'local' && tab.ref.kind !== 'ws')) {
+        return { ok: false, message: t('当前页签不是可同步的本地文件') }
+      }
+      if (draftOf(s.drafts, tab.id) !== undefined && !force) {
+        return { ok: false, message: t('当前文件有未保存改动，未同步（:sync! 可丢弃改动重读）') }
+      }
+      const ref = tab.ref
+      const rel = ref.kind === 'ws' ? wsRelOfTab(s, ref) : null
+      const diskPath = ref.kind === 'local' ? ref.path : rel ? userAbsPath(rel) : null
+      if (!diskPath) return { ok: false, message: t('这个文件已经不在工作区里了') }
+
+      let text: string | null = null
+      if (ref.kind === 'local') {
+        const local = await readLocalFile(diskPath)
+        if (local.ok) text = local.content
+        else {
+          const prefix = userAbsPrefix()
+          let userRel: string | null = null
+          if (prefix && diskPath.startsWith(prefix)) {
+            userRel = diskPath.slice(prefix.length).replace(/^[/\\]+/, '').replace(/\\/g, '/')
+          } else if (!/^[a-zA-Z]:[/\\]|^[/\\]{2}|^\//.test(diskPath)) {
+            userRel = diskPath.replace(/\\/g, '/')
+          }
+          if (userRel) text = await readUserText(userRel)
+        }
+      } else if (rel) {
+        text = await readUserText(rel)
+      }
+      if (text === null) {
+        return { ok: false, message: t('读取磁盘文件失败，未同步') }
+      }
+
+      // 读盘是异步的：用户可能在这段时间里又敲了字。默认不拿旧磁盘覆盖新输入。
+      const latest = getLatest()
+      const hadDraft = draftOf(latest.drafts, tab.id) !== undefined
+      if (hadDraft && !force) {
+        return { ok: false, message: t('文件刚出现了未保存改动，未同步') }
+      }
+
+      const clean = normalizeEditorText(text)
+      /*
+       * 基准与内容一起换：只 bump tick 而不更新 localSaved，会让 LocalDoc 的 base
+       * 仍停在上一版（草稿没了，编辑器却看不到新正文）。所以这里直接写「刚同步的正文」，
+       * tick 只负责通知保活的 LocalDoc 立刻重读一次。
+       */
+      setLocalSaved({ path: diskPath, text: clean })
+      set({ ...latest, drafts: dropDraft(latest.drafts, tab.id) })
+      setRawConflicts((m) => {
+        if (!m[diskPath]) return m
+        const next = { ...m }
+        delete next[diskPath]
+        return next
+      })
+      if (conflictsRef.current[diskPath]) {
+        const nextRef = { ...conflictsRef.current }
+        delete nextRef[diskPath]
+        conflictsRef.current = nextRef
+      }
+      setLocalTicks((m) => ({ ...m, [diskPath]: (m[diskPath] ?? 0) + 1 }))
+      const message = hadDraft
+        ? t('已丢弃未保存改动，并从磁盘同步「{0}」', localFileNameOf(diskPath))
+        : t('已从磁盘同步「{0}」', localFileNameOf(diskPath))
+      onToast(message)
+      return { ok: true, message }
+    },
+    [getLatest, set, setLocalSaved, setLocalTicks, onToast],
+  )
+
   const handleLocalChange = useCallback(
     (p: string) => {
       if (consumeSelfWritingPath(p)) return
@@ -961,6 +1062,7 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
     saveDocNow,
     closeTab,
     localTicks,
+    syncLocalFile,
     pendingClose,
     setPendingClose,
     pendingConflict,

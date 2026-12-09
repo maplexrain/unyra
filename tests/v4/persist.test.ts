@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { diffPersistOps, hydrateV4Goals, manifestOf } from '../../src/learn/v4/persist'
 import { nodeFilePath, goalManifestPath } from '../../src/learn/v4/paths'
-import type { V4GraphSlice } from '../../src/learn/v4/types'
+import type { NodeRecord, V4GraphSlice } from '../../src/learn/v4/types'
 import { add, memoryDisk, sliceWithGoal } from './helpers'
 
 function sample(): { state: V4GraphSlice; docId: string; noteId: string } {
@@ -91,6 +91,41 @@ describe('V4 增量持久化', () => {
     expect(restored.edges).toEqual(state.edges)
     expect(restored.positions).toEqual(state.positions)
     expect(restored.knowledge.g1).toEqual(state.knowledge.g1)
+  })
+
+  it('排列方式进 manifest：落盘读回后还是同一套', async () => {
+    const { state } = sample()
+    const withMode: V4GraphSlice = { ...state, layoutModes: { g1: 'dense' } }
+    const disk = memoryDisk()
+    for (const op of diffPersistOps(null, withMode).writes) await disk.storage.writeJson(op.rel, op.json)
+
+    expect(manifestOf(withMode, 'g1').layoutMode).toBe('dense')
+    const restored = await hydrateV4Goals(disk.storage)
+    expect(restored.layoutModes?.g1).toBe('dense')
+  })
+
+  it('历史 o: 大纲 id 编码落盘后能按原 id 读回', async () => {
+    const { state, docId } = sample()
+    const outline: NodeRecord<'outline'> = {
+      id: 'o:d1',
+      goalId: 'g1',
+      kind: 'outline',
+      title: '大纲',
+      createdAt: 1,
+      updatedAt: 1,
+      data: { intro: '', children: [] },
+    }
+    const legacy: V4GraphSlice = {
+      ...state,
+      nodes: { ...state.nodes, [outline.id]: outline },
+      edges: [...state.edges, { from: docId, to: outline.id, createdAt: 1 }],
+    }
+    const disk = memoryDisk()
+    for (const op of diffPersistOps(null, legacy).writes) await disk.storage.writeJson(op.rel, op.json)
+    expect(diffPersistOps(null, legacy).writes.some((op) => op.rel.includes('o%3ad1.json'))).toBe(true)
+
+    const restored = await hydrateV4Goals(disk.storage)
+    expect(restored.nodes['o:d1']).toEqual(outline)
   })
 
   it('读盘遇到坏文件只跳过那个节点，不影响整门课', async () => {
