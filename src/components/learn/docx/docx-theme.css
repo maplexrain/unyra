@@ -98,10 +98,47 @@
   display: none !important;
 }
 
+/* 顶栏不占位：默认透明收起，鼠标扫到编辑区顶部窄带或顶栏本身时再淡入。
+ * 用 opacity + filter blur 做过渡；外层 header 的背景 / 边框 / 阴影全部去掉，
+ * 只留下工具栏自己的胶囊条。 */
+.unyra-docx .docx-editor > div:first-child {
+  position: absolute !important;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 20 !important;
+  background: transparent !important;
+  border-bottom: 0 !important;
+  box-shadow: none !important;
+  opacity: 0;
+  filter: blur(12px);
+  pointer-events: none;
+  transition: opacity 180ms ease, filter 180ms ease;
+  will-change: opacity, filter;
+}
+
+.unyra-docx .unyra-docx-editor-area:has(.unyra-docx-top-reveal:hover) .docx-editor > div:first-child,
+.unyra-docx .unyra-docx-editor-area:has(.docx-editor > div:first-child:hover) .docx-editor > div:first-child,
+.unyra-docx .unyra-docx-editor-area:has(.docx-editor > div:first-child:focus-within) .docx-editor > div:first-child {
+  opacity: 1;
+  filter: blur(0);
+  pointer-events: auto;
+}
+
+/* 顶部 10px 的透明感应带；顶栏隐藏时由它接住鼠标，顶栏显示后由顶栏自己接住 */
+.unyra-docx-top-reveal {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 15;
+  height: 10px;
+}
+
 /* 左侧竖栏：保存、导航、目录 tip。宽 54px，像浏览器的竖向标签栏 */
 .unyra-docx-rail {
   position: relative;
-  z-index: 12;
+  z-index: 30;
   display: flex;
   flex: none;
   flex-direction: column;

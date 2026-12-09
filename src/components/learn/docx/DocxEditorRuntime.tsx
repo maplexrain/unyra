@@ -17,6 +17,7 @@ import { t } from '../../../i18n'
 import { isDarkTheme, useAppearance } from '../../../lib/appearance'
 import { markBinaryDocDirty, registerBinaryDoc, unregisterBinaryDoc } from '../../../learn/binaryDocs'
 import DocxSidebar, { type DocxOutlineHeading } from './DocxSidebar'
+import { isUserDocxChange } from './docxDirty'
 import './docx-theme.css'
 
 export interface DocxEditorRuntimeProps {
@@ -172,7 +173,9 @@ export default function DocxEditorRuntime({
         onRefreshOutline={refreshOutline}
         onGoTo={goToOutline}
       />
-      <div className="relative min-h-0 min-w-0 flex-1">
+      <div className="unyra-docx-editor-area relative min-h-0 min-w-0 flex-1">
+        {/* 顶栏默认收起；鼠标扫到顶部这条窄带时再用 CSS 把它淡入 */}
+        <div className="unyra-docx-top-reveal" aria-hidden />
         <DocxEditor
           ref={editorRef}
           document={bytes}
@@ -187,7 +190,10 @@ export default function DocxEditorRuntime({
           rulers={false}
           navigation={false}
           onSave={() => void save()}
-          onChange={() => markDirty(true)}
+          onReady={() => markDirty(false)}
+          onChange={(change) => {
+            if (isUserDocxChange(change)) markDirty(true)
+          }}
           className="h-full"
         />
       </div>
