@@ -72,6 +72,8 @@ describe('deriveCanvas：卡片由 V4 节点表派生', () => {
     const free = { id: 'free1', goalId: 'g1', kind: 'doc' as const, title: '新文档', createdAt: 1, updatedAt: 1, data: { teaching: '', description: '', status: 'learning' as const, annotations: [], origin: 'user' as const } }
     const linked = { ...store, nodes: { ...store.nodes, [free.id]: free }, edges: [...store.edges, { from: 'r', to: 'free1', createdAt: 1, slot: 'jixian' }] }
     expect(deriveCanvas(linked, 'g1', undefined).cards.find((c) => c.uuid === 'free1')?.title).toBe('极限')
+    // 派生边要带上 slot：连线锚点优先读它，首帧靠反查 childId 会落空
+    expect(deriveCanvas(linked, 'g1', undefined).edges.find((e) => e.to === 'free1')?.slot).toBe('jixian')
     const severed = { ...linked, edges: linked.edges.filter((e) => e.to !== 'free1') }
     expect(deriveCanvas(severed, 'g1', undefined).cards.find((c) => c.uuid === 'free1')?.title).toBe('新文档')
   })

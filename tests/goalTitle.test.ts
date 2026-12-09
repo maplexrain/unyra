@@ -1,0 +1,59 @@
+import { describe, expect, it, vi } from 'vitest'
+import { makeV4Store, goalRecord } from './v4/storeFixture'
+import type { LearnStore } from '../src/learn/types'
+
+vi.mock('../src/learn/title', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/learn/title')>()
+  return {
+    ...actual,
+    // 这里只验证“模型不可用时的兜底 + 占位名判断”，不真发 AI 请求
+    generateGoalTitle: vi.fn(async () => {
+      throw new Error('no model')
+    }),
+  }
+})
+
+import { fallbackGoalTitle, isUntitledGoalTitle, maybeAutoNameGoal } from '../src/learn/goalTitle'
+
+describe('目标自动命名', () => {
+  it('只认默认占位名，不碰用户自己取的名字', () => {
+    expect(isUntitledGoalTitle('')).toBe(true)
+    expect(isUntitledGoalTitle('新目标')).toBe(true)
+    expect(isUntitledGoalTitle('新目标 [1]')).toBe(true)
+    expect(isUntitledGoalTitle('新目标（12）')).toBe(true)
+    expect(isUntitledGoalTitle('考研英语')).toBe(false)
+    expect(isUntitledGoalTitle('新目标英语')).toBe(false)
+  })
+
+  it('兜底标题硬上限 40 字符，并清掉句末标点', () => {
+    const title = fallbackGoalTitle('请帮我系统学习新概念英语第二册，从第一课开始。')
+    expect(Array.from(title).length).toBeLessThanOrEqual(40)
+    expect(title.endsWith('。')).toBe(false)
+    expect(fallbackGoalTitle('   ')).toBe('')
+  })
+
+  it('首条消息后把占位目标改成短标题；已有标题的目标不动', async () => {
+    let store: LearnStore = makeV4Store([], [goalRecord('g1', '新目标 [7]')])
+    const set = (next: LearnStore) => {
+      store = next
+    }
+    await maybeAutoNameGoal({
+      getLatest: () => store,
+      set,
+      goalId: 'g1',
+      text: '帮我系统学习新概念英语第二册，从第一课开始。',
+    })
+    expect(store.goals[0]?.title).not.toBe('新目标 [7]')
+    expect(store.goals[0]?.title).toContain('新概念英语')
+    expect(Array.from(store.goals[0]?.title ?? '').length).toBeLessThanOrEqual(40)
+
+    const before = store.goals[0]!.title
+    await maybeAutoNameGoal({
+      getLatest: () => store,
+      set,
+      goalId: 'g1',
+      text: '再补一句，能不能从第三课开始？',
+    })
+    expect(store.goals[0]?.title).toBe(before)
+  })
+})

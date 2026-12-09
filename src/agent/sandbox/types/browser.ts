@@ -257,7 +257,7 @@ export interface BrowserScreenshotResult {
 }
 
 export interface BrowserToMarkdownOpts {
-  /** 可选：直接将转换后的 Markdown 写入指定工作区文件（如 'workspace/article.md'），回执仅回字符数与行数，避免大量文本冲击上下文 */
+  /** 可选：直接将转换后的 Markdown 写入指定工作区文件（如 '@workspace/article.md' 或外部绝对路径），回执仅回字符数与行数，避免大量文本冲击上下文 */
   saveTo?: string
   maxChars?: number
 }
@@ -281,7 +281,7 @@ export interface BrowserToMarkdownResult {
 }
 
 export interface BrowserEvalOpts {
-  /** 可选：将代码执行结果直接写入指定文件（如 'workspace/result.json'），回执仅回字符数与行数，避免大量文本冲击上下文 */
+  /** 可选：将代码执行结果直接写入指定文件（如 '@workspace/result.json'），回执仅回字符数与行数，避免大量文本冲击上下文 */
   saveTo?: string
 }
 

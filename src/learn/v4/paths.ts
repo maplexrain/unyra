@@ -39,12 +39,29 @@ export function goalNodesDir(goalId: string): string {
   return `${goalDir(goalId)}/${NODES_DIR}`
 }
 
+/**
+ * 节点 id → 单个路径段。
+ *
+ * 新节点的 id 都是纯 UUID，这个函数原样返回；只对历史数据里带 `o:` 的旧大纲 id
+ * 做百分号编码。不能直接把它们拼进路径：Windows 会把 `o:` 当盘符，`path.resolve`
+ * 会跳出数据根，NTFS 文件名本身也不允许冒号。编码后 `o:d1` 落成 `o%3ad1.json`，
+ * 读盘时再解回来，旧数据的节点 id 与 UI 语义保持不变。
+ */
+export function nodeFileId(nodeId: string): string {
+  return nodeId.replace(/[^0-9A-Za-z_-]/g, (ch) => `%${ch.charCodeAt(0).toString(16).padStart(2, '0')}`)
+}
+
+/** `nodeFileId` 的逆运算；只还原百分号编码的单字节字符。 */
+export function decodeNodeFileId(fileId: string): string {
+  return fileId.replace(/%([0-9a-fA-F]{2})/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))
+}
+
 export function nodeFilePath(goalId: string, nodeId: string): string {
-  return `${goalNodesDir(goalId)}/${nodeId}.json`
+  return `${goalNodesDir(goalId)}/${nodeFileId(nodeId)}.json`
 }
 
 export function nodeWorkspaceDir(goalId: string, nodeId: string): string {
-  return `${goalDir(goalId)}/${WORKSPACES_DIR}/${nodeId}`
+  return `${goalDir(goalId)}/${WORKSPACES_DIR}/${nodeFileId(nodeId)}`
 }
 
 export function goalStaticDir(goalId: string): string {

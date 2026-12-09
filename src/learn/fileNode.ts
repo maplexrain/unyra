@@ -2,7 +2,7 @@
  * 「把这份外部文件生成节点」：页面上的本地文件页签 → 拓扑图里的一张**文件卡**。
  *
  * 节点引用的是**目标 files 目录下的副本**，不是用户磁盘上的原文件：
- * - `data.url` 形如 `files/{文件名}`（与文件节点的既有口径一致）；
+ * - `data.url` 形如 `@files/{文件名}`（与文件节点的既有口径一致）；
  * - `data.sourcePath` 记原文件路径，只用于「同一份文件连点两次不建两张卡」；
  * - 节点上带着 PDF 阅览产生的 annotations / ocrCache，删掉原文件也不丢。
  *
@@ -13,11 +13,12 @@ import type { FileOcrCache } from './v4/model'
 import { createNodeInStore } from './v4/storeOps'
 import type { NodeRecord } from './v4/types'
 import { fileNameOf } from './tabs'
+import { canonicalFileUrl } from './pathAliases'
 
 export interface FileNodeRequest {
   /** 原文件路径（绝对路径或用户目录相对路径）：只用于去重与兜底标题 */
   path: string
-  /** 已复制进目标 files 目录的节点内地址（files/{文件名}） */
+  /** 已复制进目标文件区的节点内地址（`@files/{文件名}`） */
   storedUrl: string
   /** 卡名；缺省用文件名 */
   title?: string
@@ -51,14 +52,14 @@ export function makeFileNodeFromPath(
   if (!goal) return { ok: false, error: '这个页签所属的目标已经不在了' }
 
   const sourceKey = normalizePath(source)
-  const urlKey = normalizePath(url)
+  const urlKey = normalizePath(canonicalFileUrl(url))
   const existing = Object.values(store.nodes).find((n) => {
     if (n.kind !== 'file' || n.goalId !== goalId) return false
     const data = (n as NodeRecord<'file'>).data
     if (data.fileKind !== 'local') return false
     return (
       (!!data.sourcePath && normalizePath(data.sourcePath) === sourceKey) ||
-      normalizePath(data.url) === urlKey
+      normalizePath(canonicalFileUrl(data.url)) === urlKey
     )
   })
   if (existing) return { ok: true, store, nodeId: existing.id, goalId, created: false }

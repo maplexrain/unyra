@@ -8,7 +8,7 @@
  * 安全边界：文件是用户自己放在本地用户目录里的代码，按本地优先应用的约定执行；
  * 编译只提供 React 与 jsx-runtime，不注入应用内部对象。组件渲染函数只拿到标签内 HTML。
  */
-import { listUserDir, mkdirUserPath, onUserTextWritten, readUserText, removeUserPath, userAbsPath, userPath, writeUserText } from '../storage'
+import { ensureUserDir, listUserDir, onUserTextWritten, readUserText, removeUserPath, userAbsPath, userPath, writeUserText } from '../storage'
 import { onLocalFileWritten } from '../localFiles'
 import { compileExternalTsx } from './compile'
 import {
@@ -241,7 +241,7 @@ export async function hydrateExternalModules(): Promise<void> {
     emit()
     return
   }
-  await mkdirUserPath(EXTERNAL_MODULES_DIR)
+  await ensureUserDir(EXTERNAL_MODULES_DIR)
   hydrated = true
   await refreshExternalModules(true)
   startExternalModulesPolling()

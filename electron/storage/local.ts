@@ -10,6 +10,7 @@ import fsp from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { t } from '../i18n'
+import { describeLocalWriteError } from './localWriteError'
 
 /* ---------- 外部文件（拖进来浏览的那些） ---------- */
 
@@ -37,7 +38,14 @@ const LOCAL_MEDIA_EXTS = new Set([
   '.mp3', '.wav', '.ogg', '.flac', '.m4a', '.aac', '.opus',
   '.mp4', '.webm', '.mkv', '.mov', '.m4v',
   '.pdf',
+  // 专用页签也走这条二进制读取通道：DOCX 编辑器要原始 OOXML，EPUB 浏览器要原始压缩包。
+  // 它们不进 LOCAL_TEXT_EXTS——按 utf-8 读出来只会是一堆乱码。
+  '.docx',
+  '.epub',
 ])
+
+/** 允许写回二进制的外部文件类型：目前只有 DOCX（EPUB 浏览器只读） */
+const LOCAL_BINARY_WRITE_EXTS = new Set(['.docx'])
 
 const MEDIA_MIME: Record<string, string> = {
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
@@ -48,6 +56,8 @@ const MEDIA_MIME: Record<string, string> = {
   '.mp4': 'video/mp4', '.webm': 'video/webm', '.mkv': 'video/x-matroska', '.mov': 'video/quicktime',
   '.m4v': 'video/mp4',
   '.pdf': 'application/pdf',
+  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.epub': 'application/epub+zip',
 }
 
 /** 媒体预览的体积上限：一段 45 分钟的课大约 200MB，再大的就让用户用系统播放器 */
@@ -62,6 +72,13 @@ function localFile(raw: unknown): string | null {
   return LOCAL_TEXT_EXTS.has(path.extname(p).toLowerCase()) ? p : null
 }
 
+/** 校验一个可写回的外部二进制文件路径：必须绝对、扩展名在白名单里 */
+function localBinaryWriteFile(raw: unknown): string | null {
+  const p = typeof raw === 'string' ? raw.trim() : ''
+  if (!p || !path.isAbsolute(p)) return null
+  return LOCAL_BINARY_WRITE_EXTS.has(path.extname(p).toLowerCase()) ? p : null
+}
+
 /** 读本地媒体文件：回 base64 data URL（多媒体预览页签用，见 LocalDoc 的 media 视图） */
 export async function readLocalMedia(
   raw: unknown,
@@ -74,7 +91,7 @@ export async function readLocalMedia(
   try {
     const stat = await fsp.stat(p)
     if (!stat.isFile()) return { ok: false, error: t('这不是一个文件') }
-    if (stat.size > MEDIA_MAX_BYTES) return { ok: false, error: t('文件太大（超过 200MB），用系统播放器打开吧') }
+    if (stat.size > MEDIA_MAX_BYTES) return { ok: false, error: t('文件太大（超过 200MB），用系统应用打开吧') }
     const mime = MEDIA_MIME[ext] ?? 'application/octet-stream'
     const buf = await fsp.readFile(p)
     return { ok: true, mime, dataUrl: `data:${mime};base64,${buf.toString('base64')}` }
@@ -106,6 +123,32 @@ export async function writeLocal(raw: unknown, content: unknown): Promise<{ ok: 
     return { ok: true }
   } catch {
     return { ok: false, error: t('保存失败（文件可能被占用或没有写权限）') }
+  }
+}
+
+/**
+ * 写回外部 DOCX 的原始字节（内置 DOCX 编辑器保存用）。
+ * .docx 是 ZIP 包，不能走 writeLocal 的 utf-8 文本写入，否则文件当场损坏。
+ */
+export async function writeLocalBytes(
+  raw: unknown,
+  bytes: unknown,
+): Promise<{ ok: boolean; error?: string }> {
+  const p = localBinaryWriteFile(raw)
+  if (!p) return { ok: false, error: t('这个文件类型不能在这里保存') }
+  try {
+    let buf: Buffer
+    if (bytes instanceof Uint8Array) buf = Buffer.from(bytes)
+    else if (bytes instanceof ArrayBuffer) buf = Buffer.from(bytes)
+    else return { ok: false, error: t('保存失败：没有拿到文档内容') }
+    if (buf.length > MEDIA_MAX_BYTES) return { ok: false, error: t('文件太大（超过 200MB），保存失败') }
+    await fsp.writeFile(p, buf)
+    markLocalOwnWrite(p)
+    return { ok: true }
+  } catch (err) {
+    console.warn('[local] 写回失败：', p, err)
+    const failure = describeLocalWriteError(err)
+    return { ok: false, error: t(failure.key, ...(failure.params ?? [])) }
   }
 }
 

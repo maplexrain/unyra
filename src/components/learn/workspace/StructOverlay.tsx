@@ -13,6 +13,7 @@
  * 入场 / 退场用 moji-fade 与 moji-struct 两套关键帧：遮罩淡入淡出，面板浮起再落下。
  * 面板比例按用户给的参考（约 91vw × 76vh，居中）。
  */
+import { useCallback, useEffect, useRef } from 'react'
 import type { LearnStore } from '../../../learn/types'
 import type { StructureMap } from '../../../learn/structure'
 import type { ExamActions, NodeDocActions } from '../explorer/types'
@@ -30,11 +31,46 @@ export interface StructOverlayProps {
   channel: CanvasChannelProps
   onToast: (msg: string) => void
   onClose: () => void
-  /** 正在收起：先播退场动画，宿主等动画结束再卸载 */
+  /** 正在显示：false 时保留挂载但隐藏（keepalive，镜头与选中态不丢） */
+  open?: boolean
+  /** 正在收起：先播退场动画，宿主不卸 DOM，只隐藏 */
   closing?: boolean
 }
 
-export default function StructOverlay({ goalId, store, onChangeStructure, docs, exams, channel, onToast, onClose, closing = false }: StructOverlayProps) {
+const noop = () => undefined
+
+export default function StructOverlay({ goalId, store, onChangeStructure, docs, exams, channel, onToast, onClose, open = true, closing = false }: StructOverlayProps) {
+  /**
+   * 一次浏览里露过头的**新**节点：画布把 uuid 记进来，浮层真正收起时统一标已读。
+   * 不即时清 NEW 徽标——用户看到的仍是「这次没读完的新东西」，
+   * 关窗动作本身就是「我看过了」。
+   */
+  const visibleNewRef = useRef(new Set<string>())
+  const wasOpenRef = useRef(open)
+  const rememberVisibleNew = useCallback((nodeUuid: string) => {
+    visibleNewRef.current.add(nodeUuid)
+  }, [])
+
+  useEffect(() => {
+    if (open) {
+      wasOpenRef.current = true
+      return
+    }
+    if (wasOpenRef.current) {
+      const ids = [...visibleNewRef.current]
+      visibleNewRef.current.clear()
+      for (const id of ids) channel.onMarkNodeSeen?.(id)
+    } else {
+      visibleNewRef.current.clear()
+    }
+    wasOpenRef.current = false
+  }, [open, channel])
+
+  // 换目标时上一张图里的「见过」不能算到新目标头上
+  useEffect(() => {
+    visibleNewRef.current.clear()
+  }, [goalId])
+
   /**
    * 一打开就要对准的那张卡：页签右键「生成节点」建完卡后留下的请求（见 workspace/structFocusStore）。
    * 走的是大纲页签同一条路由（OutlineView → StructureCanvas → canvasCamera 的 focusCard）：
@@ -42,8 +78,8 @@ export default function StructOverlay({ goalId, store, onChangeStructure, docs, 
    */
   const { focusTarget, onFocusHandled } = useStructFocusTarget(goalId)
   // 点浮层外的暗处 / Esc 收回（滚动、缩放不收——浮层是驻留的工作面，画布滚轮缩放不该把它收走）；
-  // 面板内点按 stopPropagation，不会被自己关掉
-  useDismissOn({ onClose, scroll: false, resize: false })
+  // 面板内点按 stopPropagation，不会被自己关掉。隐藏时监听回调变成 noop，避免后台误触。
+  useDismissOn({ onClose: open ? onClose : noop, scroll: false, resize: false })
   /**
    * 打开页签的动作一律先收浮层：拓扑是「看一眼再决定」的浮层，
    * 点节点打开文档 / 视频 / 课堂后它不该继续盖在新页签前面。
@@ -68,16 +104,17 @@ export default function StructOverlay({ goalId, store, onChangeStructure, docs, 
 
   return (
     <div
-      aria-hidden={closing}
+      aria-hidden={!open}
+      style={!open && !closing ? { display: 'none' } : undefined}
       className={
         'topo-overlay fixed inset-0 z-[80] flex items-center justify-center ' +
-        (closing ? 'moji-fade-out pointer-events-none' : 'moji-fade-in')
+        (closing ? 'moji-fade-out pointer-events-none' : open ? 'moji-fade-in' : '')
       }
     >
       <div
         onMouseDown={(e) => e.stopPropagation()}
         onContextMenu={(e) => e.stopPropagation()}
-        className={'topo-window relative flex h-[76vh] w-[91vw] overflow-hidden ' + (closing ? 'moji-struct-out' : 'moji-struct-in')}
+        className={'topo-window relative flex h-[76vh] w-[91vw] overflow-hidden ' + (closing ? 'moji-struct-out' : open ? 'moji-struct-in' : '')}
       >
         <div className="relative min-h-0 flex-1">
           <OutlineView
@@ -88,8 +125,10 @@ export default function StructOverlay({ goalId, store, onChangeStructure, docs, 
             exams={exams}
             onToast={onToast}
             channel={channelWithClose}
-            focusTarget={focusTarget}
+            focusTarget={open ? focusTarget : null}
             onFocusHandled={onFocusHandled}
+            onNewNodeVisible={rememberVisibleNew}
+            active={open}
           />
         </div>
       </div>

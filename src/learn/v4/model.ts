@@ -95,6 +95,10 @@ export interface VideoData {
 export interface ProjectData {
   path: string
   pathKind: 'relative' | 'absolute'
+  /** 这条路径是否已经“绑定锁死”（目前只用于文件节点；项目节点保留字段给未来统一） */
+  pathBound?: boolean
+  /** 路径输入来自拓扑手动创建：未点击标题打开前不自动绑定 */
+  manualPath?: boolean
 }
 
 /** 一页 OCR 文字层缓存：跟着文件节点落盘，换机器 / 清浏览器缓存后仍能复原挂贴 */
@@ -122,6 +126,13 @@ export interface FileOcrCache {
 export interface FileData {
   fileKind: 'local' | 'web'
   url: string
+  /**
+   * 路径是否已绑定：非拓扑手动创建的文件节点为 true（隐藏输入框）；拓扑里拖出来的
+   * 空文件卡为 false，填好路径并点节点标题打开后才置 true。路径失效时界面仍允许改。
+   */
+  pathBound?: boolean
+  /** 从拓扑顶部列表手动拖出来的空文件卡（决定 pathBound 的初值与自动绑定时机） */
+  manualPath?: boolean
   /** 这份文件从哪来（建节点时复制进目标 files 之前的磁盘路径）：同源去重用 */
   sourcePath?: string
   titleCustomized?: boolean

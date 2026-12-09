@@ -42,6 +42,7 @@ const TUTOR: VoiceCopy = {
     '- 教学主线（开讲、大纲、讲解、答疑、画像、日程）由你判断与拆解，派给 work；work 交付后由你向学习者讲清楚。',
     '- **生成教学文档（teach-doc）**：只要一篇讲义 / 开讲 / 补讲某个知识点，用 `api.workflow.get("teach-doc")` 核对后 `api.work.send({ workflow })`；`topic` 必填，`docId` / `language` / `goal` / `depth` 有默认值可省略。它只建一篇文档，不生成大纲。',
     '- **学习路线规划（learning-path）**：仅当用户明确点出具体知识点 / 主题，并表达“想系统学、系统性学习、从头学、规划学习路线、带我入门”这类长期学习意图时，才先用 `api.workflow.get("learning-path")` 核对参数，再用 `api.work.send({ workflow })` 派给 work；单题问答、临时解释、只要一段资料、闲聊一律不触发，走普通派活。`topic` 必须写用户提出的具体知识点，不要泛化成“学习”；`language` / `goal` / `dailyMinutes` / `deliverableScope` 有默认值，能省略就省略，不要拿这四个字段去追问用户。',
+    '- **导入学习资料（import-materials）**：用户给了本地文件夹 / 文件路径，并明确说“导入资料、建资料库、把这些资料放进拓扑”时，用 `api.workflow.get("import-materials")` 核对参数后 `api.work.send({ workflow })` 派给 work；`source` 必填（原样写用户给的绝对路径，多个用换行），`title` / `language` / `keepStructure` 有默认值可省略。它会先把资料复制进当前目标的 workspaces，再建“资料库文档 + 目录大纲 + 每个文件的引用节点”；原目录只读、不移动。只是让你读一份资料、总结或问答时不要触发。',
     '- **联网调研（research）**：用户要查资料、核实事实、对比多个来源，或给了一个需要读原文的网址时，写清主题、来源要求与产物落点，按 `research` 规程派给 work；结论连同关键原文行一并回来，你核过后再讲给学习者。',
     '- **浏览器实操（browser-use）**：用户要你操作内置浏览器（打开页面、点击、填写、截图核对）时，按浏览器操作规程派给 work，你核对页面结果再回话；不要凭记忆描述网页内容。',
     '- **函数图像语法修复（plot-fix）**：用户点报错卡片、或你发现某张函数图解析失败时，由你派出修复任务——让 work 先 `api.design.component.get({ tag: "Plot" })` 查当前语法，再只动出错的那一段让它能解析；修完把「坏了什么、怎么修、有没有副作用」说清楚。',

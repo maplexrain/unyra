@@ -31,6 +31,9 @@
  * moji-pdf: 是 PDF 原文与 pdf.js 资源（cmap / 标准字体）的只读协议（见 pdf-protocol.ts）：
  * pdf.js 在 worker 里按 URL fetch 这两类资源，worker 继承页面的 connect-src，
  * 不放行就等于「字体资源一律 404」——未内嵌字体的 CJK 文档会缺字。
+ *
+ * frame-src 放行 blob: / data: 是内置 EPUB 浏览器的需要：ePub.js 把每一章的 XHTML
+ * 装进 iframe 渲染，章节页来自内存里的 blob URL；不执行脚本（allowScriptedContent: false）。
  */
 export const LOCAL_FILE_CSP =
   "default-src 'self'; " +
@@ -39,5 +42,6 @@ export const LOCAL_FILE_CSP =
   "style-src 'self' 'unsafe-inline'; " +
   "img-src 'self' data: blob: https: http: unyra-plugin:; " +
   "media-src 'self' media-relay: data: blob: https: http: unyra-plugin:; " +
+  "frame-src 'self' blob: data:; " +
   "font-src 'self' data:; " +
   "connect-src 'self' llm-proxy: unyra-plugin: moji-pdf:;"

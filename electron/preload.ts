@@ -16,7 +16,6 @@
  * - `shell:*` —— 关窗行为（全局设置）的读写
  * - `plugins:*` —— 插件目录的列出、读源码与开关（执行在渲染层，见 src/lib/plugins.ts）
  */
-
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { createWebExtraBridge } from './preloadWebExtra'
 import { paddleCapsApi } from './preloadCapsPaddle'
@@ -198,6 +197,9 @@ const api = {
     readMedia: (path: string): Promise<LocalMediaResult> => ipcRenderer.invoke('local:readMedia', path),
     write: (path: string, content: string): Promise<LocalWriteResult> =>
       ipcRenderer.invoke('local:write', path, content),
+    /** 写回 DOCX 原始字节（内置 DOCX 编辑器保存用；文本通道会把 ZIP 写坏） */
+    writeBytes: (path: string, bytes: Uint8Array): Promise<LocalWriteResult> =>
+      ipcRenderer.invoke('local:writeBytes', path, bytes),
     reveal: (path: string): Promise<StorageOk | StorageFail> => ipcRenderer.invoke('local:reveal', path),
     ensureVimConfig: () => ipcRenderer.invoke('local:ensureVimConfig'),
     pick: (): Promise<{ ok: boolean; canceled?: boolean; paths?: string[] }> =>
@@ -404,7 +406,6 @@ const api = {
     webviewCookies: (id: string, webContentsId: number, url?: string): Promise<PluginWebViewCookiesResult> =>
       ipcRenderer.invoke('plugins:webviewCookies', id, webContentsId, url),
   },
-
 
   /**
    * 模型能力（设置 → 模型 → 能力接入）：TTS / STT / OCR 三个能力的合成与识别、

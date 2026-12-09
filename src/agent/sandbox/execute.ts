@@ -70,7 +70,7 @@ const EXECUTE_PARAMETERS = {
         'await api.<组>.<api>.__help() 看这一条的参数、返回与示例；动节点前先 api.node.help(kind) 查该类型的字段与连接规则，' +
         '再 const v = await api.node.get(uuid) 看它的 data 与上下游——**字段随类型不同，别凭记忆写**。' +
         '应用数据一律走对应 api 组（节点与内容 = api.node.*，试卷判分 = api.exam.*…）；' +
-        'api.files.* 只用于 workspace/、static/ 与外部文件，碰应用数据会被拒绝并提示该用哪一组。' +
+        'api.files.* 只用于 @workspace/、@files/、@goal/static/ 与外部文件，碰应用数据会被拒绝并提示该用哪一组。' +
         '调试用 api.log(...)，输出随结果一起回给你。' +
         '沙箱里没有 window / document / fetch。',
     },

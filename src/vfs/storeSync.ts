@@ -17,6 +17,7 @@ import {
 } from '../learn/v4/storeOps'
 import type { NodeRecord } from '../learn/v4/types'
 import { applyGraph, graphOf } from '../learn/v4/storeGraph'
+import { GOALS_DIR, nodeFileId } from '../learn/v4/paths'
 
 export type StoreSyncListener = (updater: (prev: LearnStore) => LearnStore) => void
 
@@ -201,8 +202,8 @@ export function findNodeByPathOrDir(store: LearnStore, pathOrDir: string): NodeR
   if (byId) return byId
   for (const n of getAllNodes(store)) {
     if (n.kind !== 'doc') continue
-    const nodeRel = `${n.goalId}/nodes/${n.id}`
-    const wsRel = `${n.goalId}/workspaces/${n.id}`
+    const nodeRel = `${GOALS_DIR}/${n.goalId}/nodes/${nodeFileId(n.id)}`
+    const wsRel = `${GOALS_DIR}/${n.goalId}/workspaces/${nodeFileId(n.id)}`
     if (clean.includes(nodeRel) || clean.includes(wsRel)) return n as NodeRecord<'doc'>
   }
   const last = clean.split('/').pop()?.trim().toLowerCase()

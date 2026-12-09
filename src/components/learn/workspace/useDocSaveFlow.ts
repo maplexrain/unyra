@@ -18,11 +18,10 @@ import {
   useMemo,
   useRef,
   useState,
-  type Dispatch,
-  type SetStateAction,
 } from 'react'
 import { type LearnStore, type LearnTab, type TabRef } from '../../../learn/types'
 import { draftOf, dropDraft, dropDrafts, putDraft, stageDraft } from '../../../learn/drafts'
+import { isBinaryDocDirty, saveBinaryDoc } from '../../../learn/binaryDocs'
 import { formatSourceOnSave } from '../../../lib/formatSource'
 import {
   closeTabs,
@@ -45,7 +44,6 @@ import {
   groupOf,
   goalToFollow,
   isAnchorOutline,
-  isTabVisibleForGoal,
   reconcileOwners,
   retargetTabRef,
   servesGoal,
@@ -57,68 +55,26 @@ import { nodeById } from '../../../learn/v4/view'
 import { getNode } from '../../../learn/v4/selectors'
 import { updateNodeInStore } from '../../../learn/v4/storeOps'
 import { addLocalFile } from '../../../learn/localfiles'
-import { writeLocalFile } from '../../../lib/localFiles'
-import { diskPathKey, userAbsPath, writeUserText } from '../../../lib/storage'
+import { readLocalFile, writeLocalFile } from '../../../lib/localFiles'
+import { lineEndingOf, normalizeEditorText, withLineEnding } from '../../../lib/editorText'
+import { diskPathKey, readUserText, userAbsPath, userAbsPrefix, writeUserText } from '../../../lib/storage'
+import type { SyncResult } from '../../../lib/vimCommands'
 import { markSelfWritingPath, consumeSelfWritingPath } from './selfSaveGuard'
 import { wsRelOfTab } from '../../../learn/workspace'
 import { native } from '../../../lib/native'
 import { savedTextOf } from './labels'
 import { t } from '../../../i18n'
-
-/**
- * 一枚页签指向的**磁盘绝对路径**：本地外部文件 = 它自己的 path；工作区内部文件 = 从节点
- * 工作区现推再换算（节点改名跟着走）。冲突记录、外部监听与保存写回都按这个键对齐；
- * 两类之外的页签（节点文档等）没有磁盘路径，返回 null。
- */
-function diskPathOf(store: LearnStore, ref: TabRef): string | null {
-  if (ref.kind === 'local') return ref.path
-  if (ref.kind === 'ws') {
-    const rel = wsRelOfTab(store, ref)
-    return rel ? userAbsPath(rel) : null
-  }
-  return null
-}
-
-/** 宿主交给这一套流程的能力与现成的派生值（见 useDocSaveFlow 的参数说明） */
-export interface DocSaveFlowDeps {
-  getLatest: () => LearnStore
-  set: (s: LearnStore) => void
-  /** 立刻把 store 落盘（绕过 500ms 防抖），见 useLearnStore */
-  flush: () => void | Promise<void>
-  /** 落点变了之后把「当前节点 / 会话」跟过去（见 LearnWorkspace 的 retargetNode） */
-  retargetNode: (s: LearnStore, nodeId: string) => LearnStore
-  /**
-   * 落点停在**别目标的智能体页签**上时，把「当前目标 / 会话」跟过去
-   * （见 LearnWorkspace 的 retargetGoal；只换目标、不动页签，见 applyClose 的说明）
-   */
-  retargetGoal: (s: LearnStore, goalId: string) => LearnStore
-  /** 试卷副本页签的标题（页签名的重名消歧要读它，见 LearnWorkspace 的 examTabTitle） */
-  examTabTitle: (examId: string, attemptId: string) => string | undefined
-  /** 全部页签（按布局顺序）：开着的本地文件清单与冲突的有效性都按它算 */
-  tabs: LearnTab[]
-  /** 暂存区（store.drafts）：「这个页签有没有没保存的改动」的唯一判据 */
-  drafts: LearnStore['drafts']
-  setDocSaving: (v: boolean) => void
-  setDocSaveError: (v: string | undefined) => void
-  setLocalSaved: Dispatch<SetStateAction<{ path: string; text: string } | null>>
-  /** 焦点格那份文档的标题（保存成功的吐司要说「已保存『…』」） */
-  docTitle: string
-  /** 文档区「全部关闭」后，删除已经没有活动文档的目标导师页签；子代理由调用方自行保留 */
-  onGoalsClosed?: (store: LearnStore, goalIds: readonly string[]) => LearnStore
-  onToast: (msg: string) => void
-}
-
-/**
- * saveTab 的结果。
- *
- * 为什么是三态而不是原来的「错误字符串 or null」：新建文件那条路要走**另存对话框**，
- * 而用户在对话框上按「取消」既不是失败、也绝不能当成「存成了」——关闭流程拿到「存成了」
- * 就会把没写住的东西关掉。第三种状态就是为这一下准备的。
- */
-export type SaveTabResult =
-  | { ok: true }
-  | { ok: false; canceled: true }
-  | { ok: false; error: string }
+import {
+  type DocSaveFlowDeps,
+  type SaveTabResult,
+  diskPathOf,
+  goalOfNodeInStore,
+  goalOfTabInStore,
+  isVisibleCloseTarget,
+  localConflictsOf,
+  openLocalPathsOf,
+  rootNodeOfGoal,
+} from './docSaveFlowModel'
 
 /**
  * 文档的保存 / 关闭 / 冲突流。
@@ -194,15 +150,10 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
    * 草稿没了（保存成功、改回原样、页签关掉）标记自动失效，不需要一个 effect 回头清——
    * 滞留在 rawConflicts 里的旧标记没有副作用（只被这里消费），下次同路径再撞时还能当「提醒过」的依据。
    */
-  const localConflicts = useMemo(() => {
-    const out: Record<string, true> = {}
-    const s = getLatest()
-    for (const p of Object.keys(rawConflicts)) {
-      const tab = tabs.find((t) => diskPathOf(s, t.ref) === p)
-      if (tab && drafts[tab.id] !== undefined) out[p] = true
-    }
-    return out
-  }, [getLatest, rawConflicts, tabs, drafts])
+  const localConflicts = useMemo(
+    () => localConflictsOf(getLatest(), rawConflicts, tabs, drafts),
+    [getLatest, rawConflicts, tabs, drafts],
+  )
 
   /**
    * 关闭动作的本体：closeIn 算落点（那一格收了或换了激活项）、节点与会话跟着新落点走。
@@ -215,25 +166,6 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
       const s = getLatest()
       const beforeGroup = groupOf(s.docArea, group)
       const beforeTabs = allTabs(s.docArea)
-      const goalOfNode = (nodeId: string) => nodeById(s, nodeId)?.goalId ?? (s.goals.some((g) => g.id === nodeId) ? nodeId : null)
-      /** 「目标 → 根节点」：组锚判据的第二跳（见 groups/tabs 的 isAnchorOutline） */
-      const rootOf = (goalId: string) => {
-        const g = s.goals.find((x) => x.id === goalId)
-        return g ? g.rootNodeId || g.id : null
-      }
-      const goalOfRef = (ref: TabRef): string | null => {
-        if (ref.kind === 'mind' || ref.kind === 'agentTeam') return ref.goalId ?? null
-        if (ref.kind === 'outline') {
-          const oRef = ref as { kind: 'outline'; nodeId: string; goalId?: string }
-          if (oRef.goalId) return oRef.goalId
-          const g = s.goals.find((item) => item.id === oRef.nodeId || item.rootNodeId === oRef.nodeId)
-          if (g) return g.id
-        }
-        if (ref.kind === 'video' && ref.goalId) return ref.goalId
-        const nodeId = tabNodeId(ref)
-        return nodeId ? goalOfNode(nodeId) : null
-      }
-      const goalOfTab = (tab: LearnTab): string | null => goalOfRef(tab.ref)
       /*
        * 反向同步有两种触发：
        * - 关闭目标根大纲（组锚）：即使 mode 是 self，整组也会关闭，导师页签应关闭；
@@ -250,15 +182,15 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
       )
       const closedAnchorGoalIds = new Set<string>()
       for (const tab of beforeGroup?.tabs ?? []) {
-        if (!closingTabIds.has(tab.id) || !isAnchorOutline(tab.ref, goalOfNode, rootOf)) continue
-        const goalId = goalOfTab(tab)
+        if (!closingTabIds.has(tab.id) || !isAnchorOutline(tab.ref, (nid) => goalOfNodeInStore(s, nid), (gid) => rootNodeOfGoal(s, gid))) continue
+        const goalId = goalOfTabInStore(s, tab)
         if (goalId) closedAnchorGoalIds.add(goalId)
       }
       const allClosedGoalIds =
         mode === 'all'
           ? new Set(
               (beforeGroup?.tabs ?? [])
-                .map(goalOfTab)
+                .map((tab) => goalOfTabInStore(s, tab))
                 .filter((goalId): goalId is string => !!goalId),
             )
           : new Set<string>()
@@ -272,16 +204,14 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
        * `refOwner` 归到别的目标藏起来——「关掉当前页签，正文却换成另一组里早已
        * 关掉的那一份」正是这条口径差出来的。
        */
-      const owners = reconcileOwners(s.docArea.tabOwners, beforeTabs, goalOfNode, s.activeGoalId)
+      const owners = reconcileOwners(s.docArea.tabOwners, beforeTabs, (nid) => goalOfNodeInStore(s, nid), s.activeGoalId)
       /*
        * 落点还要排除**结构页（outline）**：它已经不再画在页签栏上（见 settle 的说明），
        * 落到它上面等于落到一枚「看不见的页签」，而 settle 兜底修 active 时会挑「组里第一枚
        * agentTeam」——那一枚可能是**别目标**的，眼前当场换成别人的会话（用户 2026-12-02
        * 二次报障的一部分）。看不见的东西不该成为落点。
        */
-      const preferVisible = (tab: LearnTab): boolean =>
-        tab.ref.kind !== 'outline' && isTabVisibleForGoal(owners, tab.id, s.activeGoalId)
-      const docArea0 = closeIn(s.docArea, group, id, mode, closingIds, preferVisible)
+      const docArea0 = closeIn(s.docArea, group, id, mode, closingIds, (tab) => isVisibleCloseTarget(s, owners, tab))
       /*
        * 组锚关闭（见 groups/tabs 的 unloadAnchoredGroups）：这一批里被关掉的若是
        * **目标根节点的大纲**（组锚），该目标名下还开着的页签一并关闭，不保留缓存。
@@ -290,7 +220,7 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
        * 正是旧判据（凡是 outline 都算锚）的事故现场。目标已经不在了（连树一起删的）
        * 也不处理：那组页签本来就该陪葬。
        */
-      let docArea1 = unloadAnchoredGroups(docArea0, beforeTabs, goalOfNode, rootOf)
+      let docArea1 = unloadAnchoredGroups(docArea0, beforeTabs, (nid) => goalOfNodeInStore(s, nid), (gid) => rootNodeOfGoal(s, gid))
       /*
        * 归属表跟着页签一起收：页签关掉了，它在这一格（以及任何一格）的条目都不该留着。
        * 不主动收也不会出错（reconcileOwners 会在下次读盘时扫掉），但那样 state.json 里
@@ -305,7 +235,7 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
       const nextRef = landing.tabs.find((t) => t.id === landing.active)?.ref ?? null
       const remainingGoals = new Set(
         allTabs(docArea)
-          .map(goalOfTab)
+          .map((tab) => goalOfTabInStore(s, tab))
           .filter((goalId): goalId is string => !!goalId),
       )
       const goalsClosed = [...closedAnchorGoalIds]
@@ -347,7 +277,7 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
         }
         base = { ...s, activeGoalId: null, activeNodeId: null }
       } else {
-        const nextNodeId = nextRef && servesGoal(nextRef, goalOfNode, s.activeGoalId) ? tabNodeId(nextRef) : null
+        const nextNodeId = nextRef && servesGoal(nextRef, (nid) => goalOfNodeInStore(s, nid), s.activeGoalId) ? tabNodeId(nextRef) : null
         /*
          * 落点若是**别目标的智能体页签**（agentTeam / mind），目标必须跟着切过去。
          *
@@ -402,14 +332,14 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
       if (!g) return
       const r = closeTabs(g.tabs, id, mode, g.active, opts?.closingIds)
       const closingIds = g.tabs.filter((t) => !r.tabs.some((k) => k.id === t.id)).map((t) => t.id)
-      const dirtyIds = closingIds.filter((tid) => s.drafts[tid] !== undefined)
+      const dirtyIds = closingIds.filter((tid) => s.drafts[tid] !== undefined || isBinaryDocDirty(tid))
       /*
        * skipDirty（:tabo 的平滑版）：有未保存改动的页签**跳过不关**，剩下的照常收掉。
        * 打断式确认在批量关闭时很磨人——关 5 个页签弹一次窗，只为其中 1 个没保存的；
        * 跳过它留下来的那一枚自己还看得见，要保存要放弃用户自己说了算。
        */
       if (dirtyIds.length && opts?.skipDirty) {
-        const keepIds = closingIds.filter((tid) => s.drafts[tid] === undefined)
+        const keepIds = closingIds.filter((tid) => s.drafts[tid] === undefined && !isBinaryDocDirty(tid))
         if (keepIds.length) applyClose(group, id, mode, keepIds)
         return
       }
@@ -608,7 +538,23 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
           return { ok: false, error: t('「{0}」已经不在了，没能保存', title) }
         }
         if (diskPath) markSelfWritingPath(diskPath)
-        const savedText = await formatSourceOnSave(text, diskPath)
+        /*
+         * 保存前先读一眼原文件换行风格：编辑器和暂存区统一用 LF（CodeMirror 的口径），
+         * 但 Windows 上的 txt / md 常是 CRLF。只把用户真正改的内容写回去，不能顺手
+         * 把整份文件的换行都换掉。读不到（已删除 / 被锁）时退回 LF，写新文件。
+         */
+        const previousLocal = ref.kind === 'local' ? await readLocalFile(diskPath) : null
+        const previousText =
+          ref.kind === 'local'
+            ? previousLocal && previousLocal.ok
+              ? previousLocal.content
+              : null
+            : rel
+              ? await readUserText(rel)
+              : null
+        const ending = previousText ? lineEndingOf(previousText) : '\n'
+        const formatted = await formatSourceOnSave(text, diskPath)
+        const savedText = withLineEnding(formatted, ending)
         const err =
           ref.kind === 'local'
             ? await writeLocalFile(diskPath, savedText)
@@ -621,7 +567,11 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
           return { ok: false, error: t('保存「{0}」失败：{1}', title, err) }
         }
         setDocSaveError(undefined)
-        setLocalSaved({ path: diskPath, text: savedText })
+        /*
+         * 上层基准给 LF：LocalDoc 的读取、预览、源码定位索引都按 CodeMirror 的
+         * 规范文本对齐；CRLF 只在写盘那一刻还原，不能让它又流回 UI。
+         */
+        setLocalSaved({ path: diskPath, text: normalizeEditorText(savedText) })
         // 存成了，外部改动已被这一版盖过：冲突标记撤掉
         setRawConflicts((m) => {
           if (!m[diskPath]) return m
@@ -698,6 +648,12 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
     const s = getLatest()
     const tab = focusedTab(s.docArea)
     if (!tab) return
+    // DOCX 的正文不在 drafts 里；它的保存由编辑器实例完成（见 learn/binaryDocs）
+    if (isBinaryDocDirty(tab.id)) {
+      const ok = await saveBinaryDoc(tab.id)
+      if (!ok) onToast(t('保存失败'))
+      return
+    }
     if (draftOf(s.drafts, tab.id) === undefined) {
       await flush()
       onToast(t('已是最新，没有未保存的改动'))
@@ -732,12 +688,20 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
         const s = getLatest()
         const idx = rest.findIndex((tid) => {
           const tab = findTab(s.docArea, tid)
-          return !!tab && s.drafts[tid] !== undefined
+          return !!tab && (s.drafts[tid] !== undefined || isBinaryDocDirty(tid))
         })
         if (idx < 0) break
         const tab = findTab(s.docArea, rest[idx])
         rest = rest.slice(idx + 1)
         if (!tab) continue
+        if (isBinaryDocDirty(tab.id)) {
+          const ok = await saveBinaryDoc(tab.id)
+          if (!ok) {
+            onToast(t('保存失败，先不关闭了'))
+            return
+          }
+          continue
+        }
         const conflictPath = diskPathOf(s, tab.ref)
         if (conflictPath && conflictsRef.current[conflictPath]) {
           setPendingConflict({
@@ -865,6 +829,85 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
    * 形式**（diskPathOf），与渲染那边（LocalDoc 的 key、savedText、localTicks 的查表）
    * 才是同一套。
    */
+  /**
+   * 手动同步：把当前本地 / 工作区文本文件重新从磁盘读进来。
+   *
+   * 这是「读盘」不是「保存」：默认拒绝在草稿存在时覆盖用户手上的版本，只有
+   * `:sync!`（force）才明确丢弃草稿。读盘成功后把基准与本地版本号一起换掉，
+   * LocalDoc 的编辑器和所有派生视图都会拿到磁盘这一版；冲突标记同时作废。
+   */
+  const syncLocalFile = useCallback(
+    async (tabId: string, force = false): Promise<SyncResult> => {
+      const s = getLatest()
+      const tab = findTab(s.docArea, tabId)
+      if (!tab || (tab.ref.kind !== 'local' && tab.ref.kind !== 'ws')) {
+        return { ok: false, message: t('当前页签不是可同步的本地文件') }
+      }
+      if (draftOf(s.drafts, tab.id) !== undefined && !force) {
+        return { ok: false, message: t('当前文件有未保存改动，未同步（:sync! 可丢弃改动重读）') }
+      }
+      const ref = tab.ref
+      const rel = ref.kind === 'ws' ? wsRelOfTab(s, ref) : null
+      const diskPath = ref.kind === 'local' ? ref.path : rel ? userAbsPath(rel) : null
+      if (!diskPath) return { ok: false, message: t('这个文件已经不在工作区里了') }
+
+      let text: string | null = null
+      if (ref.kind === 'local') {
+        const local = await readLocalFile(diskPath)
+        if (local.ok) text = local.content
+        else {
+          const prefix = userAbsPrefix()
+          let userRel: string | null = null
+          if (prefix && diskPath.startsWith(prefix)) {
+            userRel = diskPath.slice(prefix.length).replace(/^[/\\]+/, '').replace(/\\/g, '/')
+          } else if (!/^[a-zA-Z]:[/\\]|^[/\\]{2}|^\//.test(diskPath)) {
+            userRel = diskPath.replace(/\\/g, '/')
+          }
+          if (userRel) text = await readUserText(userRel)
+        }
+      } else if (rel) {
+        text = await readUserText(rel)
+      }
+      if (text === null) {
+        return { ok: false, message: t('读取磁盘文件失败，未同步') }
+      }
+
+      // 读盘是异步的：用户可能在这段时间里又敲了字。默认不拿旧磁盘覆盖新输入。
+      const latest = getLatest()
+      const hadDraft = draftOf(latest.drafts, tab.id) !== undefined
+      if (hadDraft && !force) {
+        return { ok: false, message: t('文件刚出现了未保存改动，未同步') }
+      }
+
+      const clean = normalizeEditorText(text)
+      /*
+       * 基准与内容一起换：只 bump tick 而不更新 localSaved，会让 LocalDoc 的 base
+       * 仍停在上一版（草稿没了，编辑器却看不到新正文）。所以这里直接写「刚同步的正文」，
+       * tick 只负责通知保活的 LocalDoc 立刻重读一次。
+       */
+      setLocalSaved({ path: diskPath, text: clean })
+      set({ ...latest, drafts: dropDraft(latest.drafts, tab.id) })
+      setRawConflicts((m) => {
+        if (!m[diskPath]) return m
+        const next = { ...m }
+        delete next[diskPath]
+        return next
+      })
+      if (conflictsRef.current[diskPath]) {
+        const nextRef = { ...conflictsRef.current }
+        delete nextRef[diskPath]
+        conflictsRef.current = nextRef
+      }
+      setLocalTicks((m) => ({ ...m, [diskPath]: (m[diskPath] ?? 0) + 1 }))
+      const message = hadDraft
+        ? t('已丢弃未保存改动，并从磁盘同步「{0}」', localFileNameOf(diskPath))
+        : t('已从磁盘同步「{0}」', localFileNameOf(diskPath))
+      onToast(message)
+      return { ok: true, message }
+    },
+    [getLatest, set, setLocalSaved, setLocalTicks, onToast],
+  )
+
   const handleLocalChange = useCallback(
     (p: string) => {
       if (consumeSelfWritingPath(p)) return
@@ -912,13 +955,7 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
 
   /** 开着的本地 / 工作区内部文件页签：这就是主进程要盯的文件清单（关掉页签就不再盯） */
   const openLocalPaths = useMemo(
-    () => {
-      const s = getLatest()
-      return tabs.flatMap((t) => {
-        const p = diskPathOf(s, t.ref)
-        return p ? [p] : []
-      })
-    },
+    () => openLocalPathsOf(getLatest(), tabs),
     [getLatest, tabs],
   )
   useEffect(() => {
@@ -946,6 +983,7 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
     saveDocNow,
     closeTab,
     localTicks,
+    syncLocalFile,
     pendingClose,
     setPendingClose,
     pendingConflict,

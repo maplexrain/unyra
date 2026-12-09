@@ -3,7 +3,7 @@ import { Annotation, Compartment, EditorState, type Extension } from '@codemirro
 import { EditorView, keymap, placeholder as cmPlaceholder, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection } from '@codemirror/view'
 import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete'
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
-import { AlignLeft, Loader2 } from 'lucide-react'
+import { AlignLeft, Loader2, RefreshCw } from 'lucide-react'
 import {
   createRestoredEditorState,
   debouncedSaveEditorHistory,
@@ -36,11 +36,12 @@ import { vim, Vim } from '@replit/codemirror-vim'
 import { isVimEnabled, subscribeVimEnabled } from '../../lib/vimSettings'
 import { onVimModeChanged } from '../../lib/imeSwitch'
 import { loadAndApplyVimrc } from '../../lib/vimConfig'
-import { registerVimExCommands, setVimEditorBridge } from '../../lib/vimCommands'
+import { registerVimExCommands, setVimEditorBridge, type SyncResult } from '../../lib/vimCommands'
 import { foldCurrentScope, unfoldCurrentScope } from '../../lib/cmFoldScope'
 import { bindingOf, comboFromEvent, formatCombo } from '../../lib/shortcuts'
 import { takeSourceReveal, subscribeSourceReveal, type SourceReveal } from '../../lib/docReveal'
 import { useDocScroll } from '../../lib/docScroll'
+import { sameEditorText } from '../../lib/editorText'
 import { EditorCursorBindingContext } from './editor/LiveSplitPreview'
 import { t } from '../../i18n'
 
@@ -63,6 +64,17 @@ export type SaveState = 'saved' | 'dirty' | 'saving' | 'error'
 
 /** 用于标记真实提交折叠、跳过收起动画拦截的事务标记 */
 const skipFoldAnim = Annotation.define<boolean>()
+
+/**
+ * 上层把 `value` 同步进编辑器时的标记。
+ *
+ * `updateListener` 里的 `docChanged` 分不清「用户敲了字」和「上层把新正文推下来」；
+ * 外部同步（读盘、外部文件变更、保存后基准更新）如果没有这个标记，就会被当成一次
+ * 用户编辑交回 `onChange`，凭空生成一条暂存——CRLF 文件一打开就显示「未保存」正是
+ * 这条路径。只跳过带这个标记的事务；格式化、Vim 命令等程序化但由用户发起的改动
+ * 不带标记，照旧算编辑。
+ */
+const externalDocSync = Annotation.define<boolean>()
 
 const STATE_TEXT: Record<SaveState, string> = {
   saved: '已保存',
@@ -144,6 +156,11 @@ interface Props {
   onNewTab?: () => void
   onSplitView?: (direction: 'horizontal' | 'vertical') => void
   onCustomSave?: (force?: boolean) => Promise<boolean | void> | boolean | void
+  /**
+   * 手动把当前文件与磁盘对齐（重新读盘）。没有草稿时直接载入磁盘版本；
+   * 有草稿时默认拒绝，force=true（:sync!）才丢弃草稿。
+   */
+  onSync?: (force?: boolean) => Promise<SyncResult> | SyncResult
   /** 持久化撤销历史的专属 key（例如文件绝对路径或 tabKey） */
   historyKey?: string
 }
@@ -196,15 +213,17 @@ export default function SourceEditor({
   onNewTab,
   onSplitView,
   onCustomSave,
+  onSync,
   historyKey,
 }: Props) {
   const hostRef = useRef<HTMLDivElement | null>(null)
   const viewRef = useRef<EditorView | null>(null)
   const [vimActive, setVimActive] = useState<boolean>(() => isVimEnabled())
-  const bridgeActionsRef = useRef({ onCloseTab, onCloseOtherTabs, onNewTab, onSplitView, onCustomSave })
+  const [syncing, setSyncing] = useState(false)
+  const bridgeActionsRef = useRef({ onCloseTab, onCloseOtherTabs, onNewTab, onSplitView, onCustomSave, onSync })
   useEffect(() => {
-    bridgeActionsRef.current = { onCloseTab, onCloseOtherTabs, onNewTab, onSplitView, onCustomSave }
-  }, [onCloseTab, onCloseOtherTabs, onNewTab, onSplitView, onCustomSave])
+    bridgeActionsRef.current = { onCloseTab, onCloseOtherTabs, onNewTab, onSplitView, onCustomSave, onSync }
+  }, [onCloseTab, onCloseOtherTabs, onNewTab, onSplitView, onCustomSave, onSync])
   /** 上层给进来的最新 value：updateListener 里只把「用户真的改了」交出去 */
   const valueRef = useRef(value)
   const changeRef = useRef(onChange)
@@ -228,6 +247,31 @@ export default function SourceEditor({
     extRef.current = ext
     readOnlyRef.current = readOnly
   }, [label, ext, readOnly])
+
+  /**
+   * 手动同步的唯一入口（按钮与 :sync 共用）。桥接对象在编辑器挂载时只登记一次，
+   * 所以这里用 ref 保存最新回调，避免挂载时捕获到 undefined 的 onSync。
+   */
+  const runSync = useCallback(
+    async (force = false): Promise<SyncResult> => {
+      if (!bridgeActionsRef.current.onSync) {
+        return { ok: false, message: t('当前文件不支持同步') }
+      }
+      setSyncing(true)
+      try {
+        return await bridgeActionsRef.current.onSync(force)
+      } catch {
+        return { ok: false, message: t('同步失败') }
+      } finally {
+        setSyncing(false)
+      }
+    },
+    [],
+  )
+  const runSyncRef = useRef(runSync)
+  useEffect(() => {
+    runSyncRef.current = runSync
+  }, [runSync])
 
   // 双栏实时预览光标位置绑定
   const onCursorRatio = useContext(EditorCursorBindingContext)
@@ -395,13 +439,20 @@ export default function SourceEditor({
             if (update.docChanged) {
               const next = update.state.doc.toString()
               valueRef.current = next
-              changeRef.current(next)
-              if (effectiveHistKey) {
-                debouncedSaveEditorHistory(effectiveHistKey, update.state)
-              }
-              // 若当前编辑的文件即为 .vimrc，实时热应用最新配置
-              if (label.endsWith('.vimrc') || label.endsWith('_vimrc') || ext === '.vimrc') {
-                loadAndApplyVimrc(next).catch(() => {})
+              // 只有「不是上层同步进来的」文档变更才是用户编辑。否则一次读盘同步
+              // 就会写出一条暂存，页签上冒出「未保存」。
+              const fromUser = update.transactions.some(
+                (tr) => tr.docChanged && !tr.annotation(externalDocSync),
+              )
+              if (fromUser) {
+                changeRef.current(next)
+                if (effectiveHistKey) {
+                  debouncedSaveEditorHistory(effectiveHistKey, update.state)
+                }
+                // 若当前编辑的文件即为 .vimrc，实时热应用最新配置
+                if (label.endsWith('.vimrc') || label.endsWith('_vimrc') || ext === '.vimrc') {
+                  loadAndApplyVimrc(next).catch(() => {})
+                }
               }
             }
             // 实时光标位置与预览画面绑定联动
@@ -598,6 +649,7 @@ export default function SourceEditor({
     setVimEditorBridge({
       getView: () => viewRef.current,
       onSave: (force) => bridgeActionsRef.current.onCustomSave?.(force),
+      onSync: (force) => runSyncRef.current(force),
       onClose: (force) => bridgeActionsRef.current.onCloseTab?.(force),
       onCloseOthers: (force, opts) => bridgeActionsRef.current.onCloseOtherTabs?.(force, opts),
       onNewTab: () => bridgeActionsRef.current.onNewTab?.(),
@@ -694,12 +746,17 @@ export default function SourceEditor({
     })
   }, [revealKey])
 
-  // 外部改动（暂存被撤、外部文件被换）：与编辑器当前内容不一致才整段替换
+  // 外部改动（暂存被撤、外部文件被换）：与编辑器当前内容不一致才整段替换。
+  // 只差 CRLF / LF 不算不一致：CodeMirror 内部已经是 LF，重放一遍既会污染撤销栈，
+  // 还会被 updateListener 误当成用户输入（见 externalDocSync）。
   useEffect(() => {
     const view = viewRef.current
     if (!view) return
-    if (value === view.state.doc.toString()) return
-    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: value } })
+    if (sameEditorText(value, view.state.doc.toString())) return
+    view.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: value },
+      annotations: externalDocSync.of(true),
+    })
   }, [value])
 
   // 只读：走 compartment 重配，不重建实例
@@ -799,6 +856,20 @@ export default function SourceEditor({
           <span className={formatNote.tone === 'warn' ? 'mr-1 text-warn-deep' : 'mr-1 text-ink-faint'}>
             {formatNote.text}
           </span>
+        )}
+        {onSync && (
+          <button
+            type="button"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => void runSync(false)}
+            disabled={syncing}
+            title={t('从磁盘重新载入当前文件（:sync；:sync! 丢弃未保存改动）')}
+            aria-label={t('同步当前文件')}
+            className="pointer-events-auto flex h-[18px] items-center gap-1 rounded border border-line/60 bg-paper/60 px-1.5 text-[10.5px] text-ink-soft transition hover:border-line-strong hover:bg-line/30 hover:text-ink disabled:opacity-50"
+          >
+            {syncing ? <Loader2 size={10} className="animate-spin" /> : <RefreshCw size={10} />}
+            {syncing ? t('同步中…') : t('同步')}
+          </button>
         )}
         {vimActive && (
           <>

@@ -20,6 +20,7 @@ vi.mock('../src/lib/storage', () => ({
   },
   removeUserPath: async (rel: string) => memFiles.delete(rel),
   mkdirUserPath: async () => true,
+  ensureUserDir: async () => true,
   onUserTextWritten: () => () => {},
 }))
 

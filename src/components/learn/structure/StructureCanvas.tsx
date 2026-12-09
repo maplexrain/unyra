@@ -47,29 +47,35 @@ export function getCanvasPerfStats(): Readonly<CanvasPerfStats> {
  * 「谁的坐标变了」「连了哪两个」。
  */
 
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FileNodeKind, LearnStore } from '../../../learn/types'
 import { CanvasControls, CanvasPalette, CanvasPaletteGhost, CanvasTrash } from './CanvasChrome'
 import { CanvasCards } from './CanvasCards'
 import { CanvasEdges } from './CanvasEdges'
 import { CanvasMenu } from './CanvasMenu'
 import { CanvasMinimap } from './CanvasMinimap'
+import { CanvasFlagButton, CanvasFlagMarker } from './CanvasFlag'
 import type { ExamActions, NodeDocActions } from '../explorer/types'
 import type { NodeKind } from '../../../learn/v4/types'
 import { findUpstreamDoc, getV4Graph } from '../../../learn/v4/selectors'
 import { useCanvasActions } from './canvasActions'
 import { useCanvasPointer } from './canvasPointer'
 import { useCanvasCamera } from './canvasCamera'
+import { useDotYMeasurement } from './useDotYMeasurement'
+import { canvasViewportOf, visibleNewCardIds } from './cardViewport'
 import { PROJ_PATH_ROW, PROJ_TREE_MAX_ROWS, PROJ_TREE_ROW, useProjectTrees } from './canvasProjectTrees'
 import {
   CARD_H,
   boundsOf,
   cardWidthOf,
+  layoutModeOf,
   type EdgeStyle,
   type StructureMap,
 } from '../../../learn/structure'
 import { t } from '../../../i18n'
 import { GRID_PX, type ChannelResult, type MenuState } from './canvasTypes'
+
+const NO_NEW_CARD_IDS: string[] = []
 export const TOUR_SEEN_KEY = 'unyra:structure:tour-seen'
 export const TOUR_SEEN_KEYS = ['unyra:structure:tour-seen', 'moji:structure:tour-seen']
 
@@ -143,7 +149,7 @@ export interface StructureCanvasProps {
     at?: { x: number; y: number },
     extra?: Record<string, unknown>,
   ) => { uuid: string; title?: string } | { error: string }
-  onBindFile?: (nodeUuid: string, patch: { fileKind?: FileNodeKind; url?: string; title?: string; titleCustomized?: boolean }) => ChannelResult
+  onBindFile?: (nodeUuid: string, patch: { fileKind?: FileNodeKind; url?: string; title?: string; titleCustomized?: boolean; pathBound?: boolean; manualPath?: boolean }) => ChannelResult
   /** 待绑定的网页卡：把卡面输入框的地址写进节点（只写一次，之后锁死） */
   onBindWebUrl?: (nodeUuid: string, raw: string) => ChannelResult
   /** 删除节点（统一通道：删谁只删谁） */
@@ -192,6 +198,14 @@ export interface StructureCanvasProps {
   onGenerateClassroom?: (classroomId: string) => void
   /** 用户按到一张卡：清掉这张卡的新节点标记 */
   onMarkNodeSeen?: (nodeUuid: string) => void
+  /** 新节点进入可视区域：浮层据此记下「这次浏览见过它」，关闭时再批量已读 */
+  onNewNodeVisible?: (nodeUuid: string) => void
+  /** 浮层是否在前台；隐藏期间不记录自动已读（否则后台新增的节点会被误标） */
+  active?: boolean
+  /** 当前渲染子域的根；null/undefined = 目标根作用域。子域只是视图，不写 store */
+  scopeOwnerId?: string | null
+  /** 从合并文件行进入它的渲染子域（整棵后代子树） */
+  onEnterScope?: (ownerNodeId: string, ownerTitle: string) => void
   onToast?: (msg: string) => void
   /** 外部指定的聚焦目标（chip 路由）：把镜头挪到 uuid 对得上的那张卡 */
   focusTarget?: { nodeId: string; nonce: number } | null
@@ -234,6 +248,10 @@ export const StructureCanvas = memo(function StructureCanvas({
   onOpenClassroom,
   onGenerateClassroom,
   onMarkNodeSeen,
+  onNewNodeVisible,
+  active = true,
+  scopeOwnerId = null,
+  onEnterScope,
   onBindFile,
   onBindWebUrl,
   onToast,
@@ -250,7 +268,11 @@ export const StructureCanvas = memo(function StructureCanvas({
   const savedCameraRef = useRef<{ x: number; y: number; zoom: number } | null>(null)
 
   const saved = store.structure?.[goalId]
-  const realCanvas = useMemo(() => deriveCanvas(store, goalId, saved), [store, goalId, saved])
+  const realCanvas = useMemo(
+    () => deriveCanvas(store, goalId, saved, scopeOwnerId),
+    [store, goalId, saved, scopeOwnerId],
+  )
+  const layoutMode = layoutModeOf(saved)
   // 教学模式开始时清空真实面板数据，使用教学假数据展示全貌；退出后立即恢复真实数据
   const canvas = useMemo(() => (tourOpen ? getTourMockCanvas() : realCanvas), [tourOpen, realCanvas])
   const cards = canvas.cards
@@ -362,6 +384,7 @@ export const StructureCanvas = memo(function StructureCanvas({
     flushPendingCamera,
     animTimer,
     fit,
+    focusPoint,
     centerOn,
     focusCard,
     toWorld,
@@ -393,7 +416,14 @@ export const StructureCanvas = memo(function StructureCanvas({
       const from = cards.find((c) => c.uuid === edge.from)
       const to = cards.find((c) => c.uuid === edge.to)
       if (!from || !to || from.kind !== 'outline') return undefined
-      const slot = from.slots?.find((s) => s.childId === to.uuid)
+      /*
+       * 优先用边自己带的 slot，再去按 childId 反查。
+       * 反查依赖大纲的 slots 已经填好 childId；首帧（节点数据/认领关系还没摊平）时
+       * 会全部落空，anchor 退到 EDGE_ANCHOR_Y，所有线就从卡片右上角一个点射出去。
+       */
+      const slot = edge.slot
+        ? from.slots?.find((s) => s.key === edge.slot)
+        : from.slots?.find((s) => s.childId === to.uuid)
       if (!slot) return undefined
       // 实测的圆点位置优先（DOM 量出来的才是真位置）；没量到就按行号算
       return { from: dotY[`${from.uuid}|${slot.key}`] ?? slotAnchorY(slot.index) }
@@ -402,6 +432,8 @@ export const StructureCanvas = memo(function StructureCanvas({
   )
   /** 连线画法：默认直线（见 learn/structure 的 EDGE_STYLES） */
   const edgeStyle: EdgeStyle = saved?.edgeStyle ?? 'curved'
+  /** 这张拓扑图上唯一的定位红旗（教学假数据里不出现） */
+  const flag = saved?.flag ?? null
 
   /** 拖动中的那一张（整组拖时是整组）用 draft 的位置：连线跟着动，而不是松手才跳过去 */
   const displayCards = useMemo(() => {
@@ -446,6 +478,32 @@ export const StructureCanvas = memo(function StructureCanvas({
     }
   }, [view.width, view.height, camera.x, camera.y, camera.zoom])
 
+  /**
+   * 自动已读的「真实可见范围」：不加 500px 缓冲垫（那只是防边缘闪烁的渲染预算）。
+   * 每次镜头 / 尺寸 / 卡片变化都重新算，把露过头的**新**节点交给浮层记着；
+   * 浮层关闭时再统一清标记，所以 NEW 徽标在浏览途中不会突然消失。
+   */
+  const visibleViewport = useMemo(() => canvasViewportOf(camera, view), [camera, view])
+  const visibleNewCards = useMemo(() => {
+    if (!onNewNodeVisible || !active || tourOpen) return NO_NEW_CARD_IDS
+    return visibleNewCardIds(
+      cards.map((c) => ({
+        uuid: c.uuid,
+        x: c.x,
+        y: c.y,
+        width: cardWidthOf(c.kind),
+        height: height(c),
+        isNew: c.isNew,
+      })),
+      visibleViewport,
+    )
+  }, [cards, height, visibleViewport, onNewNodeVisible, active, tourOpen])
+
+  useEffect(() => {
+    if (!onNewNodeVisible) return
+    for (const id of visibleNewCards) onNewNodeVisible(id)
+  }, [visibleNewCards, onNewNodeVisible])
+
   // 记录实时画布性能指标
   useEffect(() => {
     const visibleCount = !viewportBox
@@ -488,13 +546,31 @@ export const StructureCanvas = memo(function StructureCanvas({
   }, [edges, byId, displayCards, height, anchorOf, edgeStyle])
   const routeOf = useCallback((edge: CanvasEdge) => routes.get(`${edge.from}>${edge.to}`), [routes])
 
-
+  /**
+   * 当前渲染作用域里的新建落点：
+   * - 明确拖到某张卡 / 文件行上：under 非空，照旧挂到那个节点；
+   * - 在空白处新建：子域里默认挂到域根，根作用域保持游离；
+   * - 所有实体都走统一通道，子域不产生模型节点。
+   */
+  const createNodeInScope = useCallback(
+    (
+      kind: NodeKind,
+      under: string | null,
+      at?: { x: number; y: number },
+      extra?: Record<string, unknown>,
+    ) => {
+      if (!onCreateNode) return { error: t('当前画布没有接入创建通道') }
+      return onCreateNode(kind, under ?? scopeOwnerId ?? null, at, extra)
+    },
+    [onCreateNode, scopeOwnerId],
+  )
 
   const {
     canUndo,
     undo,
     writePos,
     writePositions,
+    writeFlag,
     report,
     removeNode,
     tryConnect,
@@ -508,12 +584,13 @@ export const StructureCanvas = memo(function StructureCanvas({
   } = useCanvasActions({
     store,
     goalId,
+    scopeOwnerId,
     saved,
     onChange,
     onToast,
     onDeleteNode,
     onConnect,
-    onCreateNode,
+    onCreateNode: createNodeInScope,
     onCreateChildDoc,
     onRenameNote,
     onBindFile,
@@ -596,7 +673,7 @@ export const StructureCanvas = memo(function StructureCanvas({
     writePos,
     writePositions,
     onDeleteOutlineEntry,
-    onCreateNode,
+    onCreateNode: createNodeInScope,
     onToast,
     onDisconnect,
   })
@@ -642,35 +719,17 @@ export const StructureCanvas = memo(function StructureCanvas({
   /* ---------- 渲染 ---------- */
 
   /*
-   * 量一遍目标项圆点的真实位置（仅在节点清单或高度变化时测量一次，绝不在缩放/平移时重复跑，彻底消除强制同步重排）。
-   *
-   * 连线端点原来按 `slotAnchorY(i)` 算，卡片里只要多一个 padding、边框或行高变化就会偏，
-   * 已经偏过两次。这里直接读 DOM —— 圆点在哪，线的起点就在哪。
+   * 连线起点读目标项圆点的实测位置；「量不到 / 首帧量到 0」的兜底逻辑都在
+   * useDotYMeasurement 里（那里用静态行高 slotAnchorY 保底，不把 0 写进 dotY）。
    */
-  useLayoutEffect(() => {
-    const root = planeRef.current
-    if (!root) return
-    const zoom = cameraRef.current.zoom || 1
-    const next: Record<string, number> = {}
-    for (const el of root.querySelectorAll<HTMLElement>('[data-slot-dot]')) {
-      const card = el.closest<HTMLElement>('[data-node-id]')
-      if (!card) continue
-      /*
-       * 必须用 getBoundingClientRect，不能用 offsetTop：offsetTop 不含 transform，
-       * 而圆点是靠 translateY(-50%) 居中的。两个 rect 在同一层变换里，相减再除以 zoom。
-       */
-      const cardRect = card.getBoundingClientRect()
-      const rect = el.getBoundingClientRect()
-      next[`${el.dataset.slotDotParent ?? ''}|${el.dataset.slotDot ?? ''}`] =
-        (rect.top + rect.height / 2 - cardRect.top) / zoom
-    }
-    setDotY((prev) => {
-      const keys = Object.keys(next)
-      const same =
-        keys.length === Object.keys(prev).length && keys.every((k) => Math.abs((prev[k] ?? -1) - next[k]) < 0.5)
-      return same ? prev : next
-    })
-  }, [displayCards, height])
+  useDotYMeasurement({
+    planeRef,
+    displayCards,
+    cameraRef,
+    setDotY,
+    // 浮层保活时 mount 可能发生在隐藏状态（rect 全 0）；激活/尺寸变化后要重新量
+    revision: `${active}:${view.width}x${view.height}`,
+  })
 
 
   const dragging = !!draft
@@ -796,6 +855,8 @@ export const StructureCanvas = memo(function StructureCanvas({
           onUpdateVideoNode={onUpdateVideoNode}
           onGenerateClassroom={onGenerateClassroom}
           onOpenFileNode={onOpenFileNode}
+          onDisconnect={onDisconnect}
+          onEnterScope={onEnterScope}
           onBindFile={onBindFile}
           onBindWebUrl={onBindWebUrl}
           onMarkNodeSeen={onMarkNodeSeen}
@@ -809,7 +870,29 @@ export const StructureCanvas = memo(function StructureCanvas({
             style={{ left: marquee.x, top: marquee.y, width: marquee.width, height: marquee.height }}
           />
         )}
+
+        {!tourOpen && flag && (
+          <CanvasFlagMarker
+            flag={flag}
+            toWorld={toWorld}
+            onChange={(point) => writeFlag(point)}
+          />
+        )}
       </div>
+
+      {/* 右侧居中的 Flag 圆钮：拖旗入画布 / 有旗后点击跳转 + 召回 */}
+      {!tourOpen && (
+        <CanvasFlagButton
+          flag={flag}
+          containerRef={containerRef}
+          toWorld={toWorld}
+          onPlace={(point) => writeFlag(point)}
+          onJump={() => {
+            if (flag) focusPoint(flag.x, flag.y)
+          }}
+          onClear={() => writeFlag(null)}
+        />
+      )}
 
       <CanvasMinimap
         bounds={bounds}
@@ -845,10 +928,11 @@ export const StructureCanvas = memo(function StructureCanvas({
         edgeStyle={edgeStyle}
         saved={saved}
         onChange={onChange}
+        layoutMode={layoutMode}
         canUndo={canUndo}
         undo={undo}
         fit={fit}
-        autoArrange={autoArrange}
+        onArrange={autoArrange}
         onOpenTour={handleOpenTour}
       />
 

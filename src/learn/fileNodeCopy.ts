@@ -1,5 +1,5 @@
 /**
- * 文件节点的「副本自愈」：卡上写的是 `files/{名}`，磁盘上却可能没有这个文件。
+ * 文件节点的「副本自愈」：卡上写的是 `@files/{名}`，磁盘上却可能没有这个文件。
  *
  * 两种来路会缺副本：
  * - 旧版「生成节点」只写了卡、没有复制（或复制到了旧 `docs/{目标}/files`）；
@@ -14,7 +14,9 @@ import { fileNameOf } from './tabs'
 import { goalFilesDir, uploadGoalFileWithHash } from './v4/fileOps'
 import { updateFileNode } from './v4/view'
 import { readLocalFileBytes } from '../lib/localFiles'
-import { listUserDir, userAbsPath } from '../lib/storage'
+import { userAbsPath } from '../lib/storage'
+import { canonicalFileUrl, fileNameFromPath, resolveFileUrlRef } from './pathAliases'
+import { native } from '../lib/native'
 
 export interface FileNodeCopy {
   store: LearnStore
@@ -23,20 +25,24 @@ export interface FileNodeCopy {
 
 export type FileNodeCopyResult = FileNodeCopy | { error: string }
 
-const ABS_PATH = /^[a-zA-Z]:[/\\]|^\//
+const FILES_URL = /^@files\//i
 
 function normalizePath(p: string): string {
-  return p.trim().replace(/\\/g, '/').toLowerCase()
+  return canonicalFileUrl(p).replace(/\\/g, '/').toLowerCase()
 }
 
-/** 节点副本应该落在哪：`files/{名}` → 目标 files 的绝对路径；旧绝对路径原样返回 */
-export function localPathOfFileNode(store: LearnStore, node: NodeRecord<'file'>): string | null {
-  const url = node.data.url
-  if (ABS_PATH.test(url)) return url
-  const dir = goalFilesDir(store, node.goalId)
-  if (!dir) return null
-  const fileName = url.replace(/^files\//, '')
-  return userAbsPath(`${dir}/${fileName}`) ?? `${dir}/${fileName}`
+/** 文件 URL（`@files/…` / `@workspace/…` / 旧绝对路径）→ 磁盘绝对路径 */
+export function localPathOfFileNode(_store: LearnStore, node: NodeRecord<'file'>): string | null {
+  const ref = resolveFileUrlRef(node.data.url, { goalId: node.goalId, nodeId: node.id })
+  if (!ref) return null
+  if (ref.kind === 'absolute') return ref.path
+  return userAbsPath(ref.path) ?? ref.path
+}
+
+/** 文件 URL 是否走目标 files 区：只有这个区能自动从 sourcePath 补副本 */
+function filesRelOf(url: string): string | null {
+  const canonical = canonicalFileUrl(url)
+  return FILES_URL.test(canonical) ? canonical.replace(FILES_URL, '') : null
 }
 
 /**
@@ -61,9 +67,9 @@ export function fileNodeForLocalPath(
     return !!abs && normalizePath(abs) === key
   })
   if (hit) return hit
-  // 相对 `files/{名}` 在多个目标里可能重名：先看当前目标，再退回唯一命中
+  // 相对 `@files/{名}` 在多个目标里可能重名：先看当前目标，再退回唯一命中
   if (!key.includes('/')) {
-    const sameName = nodes.filter((n) => normalizePath(n.data.url) === `files/${key}`)
+    const sameName = nodes.filter((n) => normalizePath(n.data.url) === normalizePath('@files/' + key))
     return (
       sameName.find((n) => n.goalId === store.activeGoalId) ??
       (sameName.length === 1 ? sameName[0] : undefined)
@@ -77,17 +83,44 @@ export async function ensureFileNodeCopy(
   store: LearnStore,
   node: NodeRecord<'file'>,
 ): Promise<FileNodeCopyResult> {
-  const url = node.data.url
-  // 旧口径文件卡直接存绝对路径：原样打开，别把它拼进 goals/.../files/
-  if (ABS_PATH.test(url)) return { store, absPath: url }
+  const url = canonicalFileUrl(node.data.url)
+  const ref = resolveFileUrlRef(url, { goalId: node.goalId, nodeId: node.id })
+  if (!ref) return { error: '这个文件节点的路径解析不出来；路径失效了，请重新设置' }
+
+  // 旧口径 / 手动声明的绝对文件：原样打开，只做存在性确认
+  if (ref.kind === 'absolute') {
+    try {
+      const stat = await native().files.stat(ref.path)
+      if (stat.ok && stat.exists !== false) return { store, absPath: ref.path }
+      return { error: '这个路径上的文件已经不在了；请重新设置文件路径' }
+    } catch {
+      return { store, absPath: ref.path }
+    }
+  }
+
+  const absPath = userAbsPath(ref.path) ?? ref.path
+  const fileName = filesRelOf(url)
+
+  /*
+   * 先按解析后的真实磁盘路径做存在性确认。
+   *
+   * 不能只扫目标 files 的根目录：`@files/…` 从「只放一份副本」扩展成可带子目录后，
+   * `@files/高等数学/上册/….pdf` 这种嵌套路径在根目录里永远找不到，会被误判成缺副本。
+   */
+  try {
+    const stat = await native().files.stat(absPath)
+    if (stat.ok && stat.exists !== false) return { store, absPath }
+  } catch {
+    return { store, absPath }
+  }
+
+  // 不是 `@files/…` 的别名只做存在性检查，没有「从 sourcePath 补副本」的语义
+  if (fileName === null) {
+    return { error: '这个文件节点指向的文件已经不在了；请重新设置路径' }
+  }
 
   const dir = goalFilesDir(store, node.goalId)
   if (!dir) return { error: '找不到这个文件节点所属的目标目录' }
-  const fileName = url.replace(/^files\//, '')
-  const absPath = userAbsPath(`${dir}/${fileName}`) ?? `${dir}/${fileName}`
-
-  const entries = await listUserDir(dir)
-  if (entries.some((e) => !e.dir && e.name === fileName)) return { store, absPath }
 
   const sourcePath = node.data.sourcePath?.trim()
   if (!sourcePath) {
@@ -97,8 +130,13 @@ export async function ensureFileNodeCopy(
   if (!bytes.ok) {
     return { error: bytes.error ?? '原文件读不到了，无法补回副本' }
   }
+  /*
+   * 自动补副本统一落回 `@files/{文件名}` 平铺口径：旧数据里的嵌套 `@files/…`
+   * 缺文件时没有原始相对目录可还原，至少保证「能打开」，并把卡上的 url 校正成实际落点。
+   */
+  const uploadName = fileNameFromPath(url) || fileNameOf(sourcePath) || 'file'
   const uploaded = await uploadGoalFileWithHash(store, node.goalId, {
-    name: fileName || fileNameOf(sourcePath) || 'file',
+    name: uploadName,
     data: bytes.bytes,
     mimeType: bytes.mime,
   })

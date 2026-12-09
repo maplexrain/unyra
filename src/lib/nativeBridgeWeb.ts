@@ -68,6 +68,16 @@ const getApiBase = (): string => {
   return ''
 }
 
+/** Uint8Array → base64：分块拼接，避免大文档一次性展开成几万个参数 */
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = ''
+  const chunk = 0x8000
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk))
+  }
+  return btoa(binary)
+}
+
 const apiFetch = async <T>(path: string, options: RequestInit = {}): Promise<T> => {
   const url = `${getApiBase()}${path}`
   const res = await fetch(url, {
@@ -173,6 +183,11 @@ export function createWebNativeBridge(): NativeBridge {
       read: (p: string) => apiFetch('/api/base/files/read', { method: 'POST', body: JSON.stringify({ path: p }) }),
       readMedia: (p: string) => apiFetch('/api/storage/readImage', { method: 'POST', body: JSON.stringify({ rel: p }) }),
       write: (p: string, content: string) => apiFetch('/api/base/files/write', { method: 'POST', body: JSON.stringify({ path: p, content }) }),
+      writeBytes: (p: string, bytes: Uint8Array) =>
+        apiFetch('/api/base/files/write', {
+          method: 'POST',
+          body: JSON.stringify({ path: p, content: bytesToBase64(bytes), opts: { encoding: 'base64' } }),
+        }),
       reveal: () => Promise.resolve({ ok: true }),
       ensureVimConfig: () => Promise.resolve({ ok: true, path: '/tmp/.vimrc', created: true }),
       pick: () => Promise.resolve({ ok: false, canceled: true }),

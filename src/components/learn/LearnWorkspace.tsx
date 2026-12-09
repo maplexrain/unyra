@@ -120,6 +120,7 @@ import ScreenshotModal from '../tools/ScreenshotModal'
 import { Topbar } from './workspace/chrome'
 import { useAgentTeamHost } from './workspace/useAgentTeamHost'
 import { useDocSaveFlow } from './workspace/useDocSaveFlow'
+import { useUnsavedTabIds } from './workspace/useUnsavedTabIds'
 import { useExportFlow } from './workspace/useExportFlow'
 import { useLinkHandlers } from './workspace/useLinkHandlers'
 import { useLibraryActions } from './workspace/useLibraryActions'
@@ -197,7 +198,6 @@ export default function LearnWorkspace({
     () => reconcileOwners(docs.tabOwners, tabs, goalOfNode, tabGoalId),
     [docs.tabOwners, tabs, goalOfNode, tabGoalId],
   )
-
   // 结构页签保底去重与对齐：目标换根、历史并发开签等情况可能导致重复的结构页签，此处保证全局至多一枚
   useEffect(() => {
     const synced = syncGoalOutlineTabs(store.docArea, store.goals)
@@ -267,7 +267,6 @@ export default function LearnWorkspace({
   useEffect(() => {
     void syncProxyHosts(allProviderBaseUrls())
   }, [])
-
   const activeNodeId = store.activeNodeId
   const activeNode = activeNodeId ? (nodeById(store, activeNodeId) ?? null) : null
   const activeGoal =
@@ -276,19 +275,18 @@ export default function LearnWorkspace({
     null
   const activeGoalId = activeGoal?.id ?? null
   const [explorerOpen, setExplorerOpen] = useState(false)
-
   /*
    * 节点宇宙浮层的开 / 关状态（进出场、双击 Ctrl、快捷键、顶栏按钮共用一套）。
    * 当前页签不是大纲时，按键把这个目标的宇宙弹成文档区上方的浮层；再按一次或 Esc 收回。
    */
   const {
     goalId: structOverlayGoal,
+    open: structOverlayOpen,
     closing: structOverlayClosing,
     openGoal: openStructOverlayForGoal,
     close: closeStructOverlay,
     toggle: toggleStructOverlay,
   } = useStructOverlay({ activeTab, store, activeGoalId, onToast })
-
   /* ---------- 实用工具箱：屏幕截图（见 workspace/useScreenshotTool） ---------- */
   const { screenshotImage, setScreenshotImage, handleStartScreenshot } = useScreenshotTool({ onToast })
 
@@ -384,7 +382,7 @@ export default function LearnWorkspace({
    * 关掉某个节点的教学文档页签，那个节点就不再是选中样式（这正是需求要的行为）。
    */
   /** 有未保存改动的页签 id（页签栏据此把关闭键画成一颗圆点） */
-  const unsavedIds = useMemo(() => new Set(Object.keys(store.drafts)), [store.drafts])
+  const unsavedIds = useUnsavedTabIds(store.drafts)
 
   /**
    * 试卷副本页签的标题：「《卷名》 9/20 · 8/12」。
@@ -807,6 +805,7 @@ export default function LearnWorkspace({
     saveDocNow,
     closeTab,
     localTicks,
+    syncLocalFile,
     pendingClose,
     setPendingClose,
     pendingConflict,
@@ -1439,7 +1438,7 @@ export default function LearnWorkspace({
       tabOwners, shownTabIds, residentPanes, activeGoalId, activeTab,
       docView, docSource, docPending, unsavedIds, tabTrails, webMeta, patchWebMeta,
       outlineFocus, handleOutlineFocusHandled, findMode, findTick, setFindMode, docSaving, docSaveError, localSaved, localTicks,
-      editDocSource, stageLocalDraft, stageNewFileDraft, saveDocNow, closeTab,
+      editDocSource, stageLocalDraft, stageNewFileDraft, saveDocNow, closeTab, syncLocalFile,
       setTabView, rememberScroll, docScale, editorScale, activateTab, reorderTabList,
       toggleTabPin, tabDocPayload, openChipInGroup, makeWebNode, makeFileNode, ensureWebNode, patchFileNode,
       openNewFileInPlace, pickLocalInPlace, openWebInPlace, openNewGoalInPlace,
@@ -1489,7 +1488,7 @@ export default function LearnWorkspace({
             explorerOpen={explorerOpen}
             hasActiveGoal={Boolean(activeGoalId)} hasNewNodes={hasNewNodes(store, activeGoalId)}
             onToggleTopology={toggleStructOverlay}
-            topologyOpen={Boolean(structOverlayGoal && !structOverlayClosing)}
+            topologyOpen={Boolean(structOverlayOpen && !structOverlayClosing)}
             onTabsSlot={setTopTabsSlot}
           />
         </div>
@@ -1598,10 +1597,11 @@ export default function LearnWorkspace({
         />
       )}
 
-      {/* 节点宇宙浮层：Tab 弹出/收回（见上面的 toggleStructOverlay）；画布与大纲页签同一套通道 */}
+      {/* 节点宇宙浮层：Tab 弹出/收回（见上面的 toggleStructOverlay）；关闭后仍保留挂载，镜头和浏览位置不丢 */}
       {structOverlayGoal && (
         <StructOverlay
           goalId={structOverlayGoal}
+          open={structOverlayOpen}
           store={store}
           onChangeStructure={updateStructure}
           docs={explorerDocs}

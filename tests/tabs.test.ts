@@ -11,9 +11,13 @@ import type { LearnTab, TabRef } from '../src/learn/types'
 import {
   closeTabs,
   closeTabsByIds,
+  canTabSwitchToEdit,
   dragSlotDelta,
   extOf,
   fileNameOf,
+  hasDedicatedFileView,
+  isDocxFile,
+  isEpubFile,
   isPreviewable,
   openTab,
   reorderTabs,
@@ -182,6 +186,22 @@ describe('默认视图', () => {
     expect(extOf('C:/a/.gitignore')).toBe('')
     expect(isPreviewable('x.htm')).toBe(true)
     expect(isPreviewable('x.pdf')).toBe(false)
+  })
+
+  it('DOCX / EPUB 是有专用视图的页签：不进源码编辑器，也不给阅读/编辑切换', () => {
+    expect(isDocxFile('C:/a/课程讲义.docx')).toBe(true)
+    expect(isDocxFile('C:/a/课程讲义.DOCX')).toBe(true)
+    expect(isDocxFile('C:/a/课程讲义.doc')).toBe(false)
+    expect(isEpubFile('C:/a/深度工作.epub')).toBe(true)
+    expect(isEpubFile('C:/a/深度工作.EPUB')).toBe(true)
+    expect(isEpubFile('C:/a/深度工作.pdf')).toBe(false)
+    expect(hasDedicatedFileView('C:/a/课程讲义.docx')).toBe(true)
+    expect(hasDedicatedFileView('C:/a/深度工作.epub')).toBe(true)
+    // 专用页签的默认 view 仍是 preview：LocalDoc 不会被调用，由 FileTabLayer 分流
+    expect(viewOf(tab(local('C:/a/课程讲义.docx')))).toBe('preview')
+    expect(viewOf(tab(local('C:/a/深度工作.epub')))).toBe('preview')
+    expect(canTabSwitchToEdit(tab(local('C:/a/课程讲义.docx')))).toBe(false)
+    expect(canTabSwitchToEdit(tab(local('C:/a/深度工作.epub')))).toBe(false)
   })
 })
 

@@ -10,8 +10,8 @@
  *   「文档 → 挂件」，目标绑定画成「入口 → 根文档」——图上没有任何一条存出来的线；
  * - **删除卡片 = 删除实体**（统一走 V4 的 api.node.delete）：墓碑（hidden）随之退役——
  *   卡片不是派生补出来的，「删了又冒出来」这类对账问题从根上不存在了；
- * - **没有坐标的卡片自动铺排**（structureView 的 deriveCanvas）：按关系深度落列，
- *   拖过之后以存下的坐标为准。
+ * - **没有坐标的卡片自动铺排**（structureView 的 deriveCanvas）：按所选排列方式
+ *   （默认分层折叠，可切换纯密铺）落位；拖过之后以存下的坐标为准。
  *
  * ## 存量 v1（cards + edges + hidden）读盘折算
  *
@@ -43,12 +43,39 @@ export interface CardPos {
 
 export type StructureViewMode = 'graph' | 'tree'
 
-/** 一个目标的结构图（落 `docs/{目标}/structure.json`）——只有坐标与便条 */
+/**
+ * 画布上唯一的定位红旗：落点就是旗杆底端的世界坐标。
+ * 它只属于这张拓扑图（跟着 StructureMap 落盘），不写节点、不参与派生。
+ */
+export interface StructureFlag {
+  x: number
+  y: number
+}
+
+/** 自动铺排方式：分层折叠（默认） / 纯密铺 */
+export const LAYOUT_MODES = ['folded', 'dense'] as const
+export type LayoutMode = (typeof LAYOUT_MODES)[number]
+
+/** 新图与旧数据没选过时的默认排列方式 */
+export const DEFAULT_LAYOUT_MODE: LayoutMode = 'folded'
+
+export function isLayoutMode(v: unknown): v is LayoutMode {
+  return v === 'folded' || v === 'dense'
+}
+
+/** 读盘 / 派生统一从这里取默认值，避免两处各自写死 */
+export function layoutModeOf(saved: Pick<StructureMap, 'layoutMode'> | undefined): LayoutMode {
+  return saved?.layoutMode ?? DEFAULT_LAYOUT_MODE
+}
+
+/** 一个目标的结构图（落 `docs/{目标}/structure.json`）——坐标、便条与视图选择 */
 export interface StructureMap {
   version: 2
   positions: Record<string, CardPos>
   /** 连线画法（每门课各记各的）；省略 = 直线 */
   edgeStyle?: EdgeStyle
+  /** 自动铺排方式；省略 = 分层折叠 */
+  layoutMode?: LayoutMode
   /** 视图模式：'graph' (自由拓扑画布，默认) | 'tree' (大纲树视图/思维导图) */
   viewMode?: StructureViewMode
   /**
@@ -56,6 +83,8 @@ export interface StructureMap {
    * 随时可以换成另一个文档；缺失 / 指向已删节点时由界面要求重新选择。
    */
   treeRootId?: string
+  /** 画布上的定位红旗（全局只有一个；省略 = 未放置） */
+  flag?: StructureFlag
 }
 
 export function emptyStructure(): StructureMap {
@@ -97,8 +126,10 @@ export function normalizeStructure(raw: unknown): StructureMap {
     version?: unknown
     positions?: unknown
     edgeStyle?: unknown
+    layoutMode?: unknown
     viewMode?: unknown
     treeRootId?: unknown
+    flag?: unknown
     nodes?: unknown
   }
 
@@ -132,8 +163,15 @@ export function normalizeStructure(raw: unknown): StructureMap {
   }
 
   if (isEdgeStyle(src.edgeStyle)) out.edgeStyle = src.edgeStyle
+  if (isLayoutMode(src.layoutMode)) out.layoutMode = src.layoutMode
   if (src.viewMode === 'graph' || src.viewMode === 'tree') out.viewMode = src.viewMode
   if (typeof src.treeRootId === 'string' && src.treeRootId.trim()) out.treeRootId = src.treeRootId.trim()
+  if (src.flag && typeof src.flag === 'object' && !Array.isArray(src.flag)) {
+    const f = src.flag as { x?: unknown; y?: unknown }
+    const x = finiteNum(f.x)
+    const y = finiteNum(f.y)
+    if (x !== undefined && y !== undefined) out.flag = { x, y }
+  }
   return out
 }
 
@@ -147,7 +185,7 @@ export function normalizeStructureBook(raw: unknown, goalIds: ReadonlySet<string
   for (const [goalId, value] of Object.entries(raw as Record<string, unknown>)) {
     if (!goalIds.has(goalId)) continue
     const map = normalizeStructure(value)
-    if (Object.keys(map.positions).length || map.viewMode || map.treeRootId) out[goalId] = map
+    if (Object.keys(map.positions).length || map.layoutMode || map.viewMode || map.treeRootId || map.flag) out[goalId] = map
   }
   return out
 }

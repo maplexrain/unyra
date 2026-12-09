@@ -126,6 +126,8 @@ describe('role / work 对外一体与汇报纪律', () => {
     expect(text).toContain('单题问答')
     expect(text).toContain('一律不触发')
     expect(text).toContain('`topic` 必须写用户提出的具体知识点')
+    expect(text).toContain('导入学习资料（import-materials）')
+    expect(text).toContain('复制进当前目标的 workspaces')
   })
 
   it('work 交付文案不把 role/work 分层写给用户看', () => {

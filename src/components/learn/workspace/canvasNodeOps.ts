@@ -7,7 +7,6 @@
 
 import type { LearnStore } from '../../../learn/types'
 import { normalizeKey } from '../../../learn/v4/view'
-import { outlineUuid } from '../../../learn/outlineId'
 import { getV4Graph } from '../../../learn/v4/selectors'
 import { commitGraphInStore, deleteNodeInStore } from '../../../learn/v4/storeOps'
 import { createNode, linkNodes, unlinkNodes, updateNode } from '../../../learn/v4/ops'
@@ -55,14 +54,15 @@ export function canvasNodeOps({ getLatest, set }: Ctx) {
     const slice = getV4Graph(prev)
     const goalId = slice.nodes[under ?? '']?.goalId ?? prev.activeGoalId ?? ''
     const title = typeof extra?.title === 'string' ? extra.title : (DEFAULT_TITLE[kind] ?? kindLabel(kind))
-    // 文档下补大纲 = 附身大纲（id 与宿主文档一对一，旧坐标表/旧树边才认得出它）
-    const explicitId =
-      kind === 'outline' && under && slice.nodes[under]?.kind === 'doc' ? outlineUuid(under) : undefined
+    /*
+     * 节点 id 一律用纯 UUID（不传 id 由 createNode 现生成）。
+     * 不能再用 `o:${docId}` 表示附身大纲：Windows 的路径校验会把 `o:` 当成盘符，
+     * 且 NTFS 文件名本身不允许冒号，节点会直接写盘失败。附身关系由父边表达。
+     */
     const r = createNode(slice, {
       kind,
       title,
       goalId,
-      ...(explicitId ? { id: explicitId } : {}),
       ...(under ? { parentId: under } : {}),
       ...(typeof extra?.portKey === 'string' ? { slot: extra.portKey } : {}),
       data: extra?.data ?? {},
@@ -193,7 +193,7 @@ export function canvasNodeOps({ getLatest, set }: Ctx) {
       return update(id, { data: { path } })
     },
 
-    bindFile(id: string, patch: { fileKind?: string; url?: string; title?: string }): ChannelResult {
+    bindFile(id: string, patch: { fileKind?: string; url?: string; title?: string; pathBound?: boolean; manualPath?: boolean }): ChannelResult {
       const slice = getV4Graph(getLatest())
       if (slice.nodes[id]?.kind !== 'file') return { error: '这个文件节点已经不在了' }
       const { title, ...data } = patch

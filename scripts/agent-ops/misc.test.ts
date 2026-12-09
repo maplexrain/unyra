@@ -43,6 +43,7 @@ export function cspTests() {
   ok(/media-src[^;]*https:/.test(LOCAL_FILE_CSP), 'media-src 放行远程媒体', LOCAL_FILE_CSP)
   ok(/media-src[^;]*blob:/.test(LOCAL_FILE_CSP), 'media-src 放行 blob 媒体', LOCAL_FILE_CSP)
   ok(/media-src[^;]*data:/.test(LOCAL_FILE_CSP), 'media-src 放行 data 媒体', LOCAL_FILE_CSP)
+  ok(/frame-src[^;]*blob:/.test(LOCAL_FILE_CSP), 'frame-src 放行 blob（内置 EPUB 浏览器把章节 XHTML 装进 iframe）', LOCAL_FILE_CSP)
   ok(LOCAL_FILE_CSP.includes("connect-src 'self' llm-proxy:"), '网络出口仍只留 llm-proxy', LOCAL_FILE_CSP)
   ok(LOCAL_FILE_CSP.includes("default-src 'self'"), '默认仍只允许本地资源', LOCAL_FILE_CSP)
   ok(!/default-src[^;]*[*]/.test(LOCAL_FILE_CSP), 'CSP 没有被放成通配', LOCAL_FILE_CSP)

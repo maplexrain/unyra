@@ -9,7 +9,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import type { FileNodeKind, LearnStore } from '../../../learn/types'
-import type { StructureMap } from '../../../learn/structure'
+import type { StructureMap, StructureFlag, LayoutMode } from '../../../learn/structure'
+import { layoutModeOf } from '../../../learn/structure'
 import { deriveCanvas } from './structureView'
 import { FILES_DIR } from '../../../learn/v4/paths'
 import { sanitizeFileName } from '../../../learn/v4/fileOps'
@@ -26,6 +27,8 @@ import type { CardView, CanvasEdge } from './structureView'
 export interface CanvasActionsDeps {
   store: LearnStore
   goalId: string
+  /** 当前渲染子域的根；null = 目标根作用域。自动排列只在当前作用域内铺 */
+  scopeOwnerId?: string | null
   /** 坐标表（store.structure[goalId]），写回的基准 */
   saved: StructureMap | undefined
   /** 坐标表变了（画布自有状态只有坐标与便条） */
@@ -46,7 +49,7 @@ export interface CanvasActionsDeps {
   onCreateChildDoc?: (ownerNodeId: string, title: string, portKey?: string) => string | null
   /** 改笔记名（宿主走笔记节点的 editContent） */
   onRenameNote?: (noteUuid: string, to: string) => ChannelResult
-  onBindFile?: (nodeUuid: string, patch: { fileKind?: FileNodeKind; url?: string; title?: string; titleCustomized?: boolean }) => ChannelResult
+  onBindFile?: (nodeUuid: string, patch: { fileKind?: FileNodeKind; url?: string; title?: string; titleCustomized?: boolean; pathBound?: boolean; manualPath?: boolean }) => ChannelResult
   onUpdateVideoNode?: (nodeUuid: string, patch: { input?: string; title?: string; titleCustomized?: boolean }) => ChannelResult
   onOpenVideo?: (videoId: string) => void
   onOpenVideoNode?: (nodeUuid: string) => void
@@ -74,6 +77,7 @@ export interface CanvasActionsDeps {
 export function useCanvasActions({
   store,
   goalId,
+  scopeOwnerId,
   saved,
   onChange,
   onToast,
@@ -148,8 +152,7 @@ export function useCanvasActions({
       const base = saved ?? { version: 2 as const, positions: {} }
       const prevNote = note ?? base.positions[uuid]?.note
       commit({
-        version: 2,
-        ...(base.edgeStyle ? { edgeStyle: base.edgeStyle } : {}),
+        ...base,
         positions: { ...base.positions, [uuid]: { x, y, ...(prevNote ? { note: prevNote } : {}) } },
       })
     },
@@ -165,7 +168,21 @@ export function useCanvasActions({
         const prevNote = positions[en.uuid]?.note
         positions[en.uuid] = { x: en.x, y: en.y, ...(prevNote ? { note: prevNote } : {}) }
       }
-      commit({ version: 2, ...(base.edgeStyle ? { edgeStyle: base.edgeStyle } : {}), positions })
+      commit({ ...base, positions })
+    },
+    [saved, commit],
+  )
+
+  /** 放置 / 移动 / 召回画布上唯一的定位红旗；一笔进撤回栈 */
+  const writeFlag = useCallback(
+    (flag: StructureFlag | null) => {
+      const base = saved ?? { version: 2 as const, positions: {} }
+      if (!flag) {
+        const { flag: _drop, ...rest } = base
+        commit(rest)
+        return
+      }
+      commit({ ...base, flag: { x: flag.x, y: flag.y } })
     },
     [saved, commit],
   )
@@ -312,17 +329,29 @@ export function useCanvasActions({
 
   /* ---------- 自动排列（清掉坐标、交给派生铺排；便条保留） ---------- */
 
-  const autoArrange = useCallback(() => {
-    const fresh = deriveCanvas(store, goalId, undefined)
+  const autoArrange = useCallback((mode?: LayoutMode) => {
+    const nextMode = mode ?? layoutModeOf(saved)
+    const fresh = deriveCanvas(store, goalId, undefined, scopeOwnerId, nextMode)
     const notes = saved?.positions ?? {}
-    const positions: StructureMap['positions'] = {}
+    // 根作用域照旧整图重排；子域只铺当前作用域，作用域外的坐标必须原样保留，
+    // 否则在子域点一次「自动排列」会把父域/无关节点的位置一起清掉。
+    const positions: StructureMap['positions'] = scopeOwnerId ? { ...notes } : {}
+    // 子域排布整体平移到 owner 原来的坐标：父域里的这张卡不能因为进过一次子域就挪家。
+    const owner = scopeOwnerId ? fresh.cards.find((c) => c.uuid === scopeOwnerId) : undefined
+    const prevOwner = scopeOwnerId ? notes[scopeOwnerId] : undefined
+    const dx = owner && prevOwner ? prevOwner.x - owner.x : 0
+    const dy = owner && prevOwner ? prevOwner.y - owner.y : 0
     for (const card of fresh.cards) {
       const prevNote = notes[card.uuid]?.note
-      positions[card.uuid] = { x: card.x, y: card.y, ...(prevNote ? { note: prevNote } : {}) }
+      positions[card.uuid] = {
+        x: card.x + dx,
+        y: card.y + dy,
+        ...(prevNote ? { note: prevNote } : {}),
+      }
     }
     fitNextRef.current = true
-    commit({ version: 2, positions, ...(saved?.edgeStyle ? { edgeStyle: saved.edgeStyle } : {}) })
-  }, [store, goalId, saved, commit, fitNextRef])
+    commit({ ...(saved ?? { version: 2 as const, positions: {} }), version: 2, positions, layoutMode: nextMode })
+  }, [store, goalId, scopeOwnerId, saved, commit, fitNextRef])
 
   /* ---------- 便条与改名 ---------- */
 
@@ -336,7 +365,7 @@ export function useCanvasActions({
         const { note: _drop, ...rest } = positions[uuid]
         positions[uuid] = rest
       }
-      commit({ version: 2, ...(base.edgeStyle ? { edgeStyle: base.edgeStyle } : {}), positions })
+      commit({ ...base, positions })
       setMenu(null)
     },
     [saved, commit, setMenu],
@@ -421,7 +450,7 @@ export function useCanvasActions({
                 // 注意：这里必须把文件信息放进 `data`——create 通道只认 `extra.data` 这一层
                 //（见 workspace/canvasNodeOps 的 create）。以前写成平铺字段，结果只落了标题，
                 // 卡片上「文件路径」永远是空的（用户 2026-12-03 报的 bug）。
-                data: { fileKind: 'local', url: `${FILES_DIR}/${fileName}` },
+                data: { fileKind: 'local', url: `@files/${fileName}` },
               },
             )
             if ('uuid' in r) {
@@ -445,6 +474,7 @@ export function useCanvasActions({
     undo,
     writePos,
     writePositions,
+    writeFlag,
     report,
     removeNode,
     tryConnect,

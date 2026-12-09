@@ -7,6 +7,7 @@
  */
 import { asRecord, asText } from '../refs'
 import { userAbsPath } from '../../../lib/storage'
+import { resolveAliasUserRel } from '../../../learn/pathAliases'
 import { getNativeFiles } from './native'
 import { wrapApi } from '../wrap'
 import type { SandboxCall, SandboxOptions, BrowserTarget, BrowserEvalOpts, BrowserToMarkdownOpts } from '../types'
@@ -242,7 +243,7 @@ export function installBrowser(api: Record<string, unknown>, opts: SandboxOption
       }
 
       const rawText = res.markdown || ''
-      const saveRes = await saveToDisk(optsObj.saveTo, rawText)
+      const saveRes = await saveToDisk(optsObj.saveTo, rawText, opts)
 
       if (saveRes && saveRes.error) {
         return { ok: false, error: '落盘保存失败：' + saveRes.error }
@@ -292,7 +293,7 @@ export function installBrowser(api: Record<string, unknown>, opts: SandboxOption
       }
 
       const rawText = typeof res.result === 'string' ? res.result : JSON.stringify(res.result, null, 2)
-      const saveRes = await saveToDisk(evalOpts.saveTo, rawText)
+      const saveRes = await saveToDisk(evalOpts.saveTo, rawText, opts)
 
       if (saveRes && saveRes.error) {
         return { ok: false, error: '落盘保存失败：' + saveRes.error }
@@ -317,12 +318,22 @@ export function installBrowser(api: Record<string, unknown>, opts: SandboxOption
  * - 父目录不存在就递归建好，Overwrite 一律允许（用户 2026-12-02 已彻底放开文件读写）
  * - 返回 { path, error }：沿用调用方的既有判据（先看 error 再读 path）
  */
-async function saveToDisk(raw: string, content: string): Promise<{ path?: string; error?: string }> {
+async function saveToDisk(raw: string, content: string, opts: SandboxOptions): Promise<{ path?: string; error?: string }> {
   const nf = getNativeFiles()
   if (!nf) return { error: '当前没有原生文件通道，saveTo 无处落盘' }
   const trimmed = raw.trim().replace(/\\/g, '/')
   if (!trimmed) return { error: 'saveTo 需要一个文件路径' }
-  const abs = /^[A-Za-z]:\//.test(trimmed) || trimmed.startsWith('/') ? trimmed : (userAbsPath(trimmed) ?? trimmed).replace(/\\/g, '/')
+  let abs: string
+  if (/^[A-Za-z]:\//.test(trimmed) || trimmed.startsWith('/')) {
+    abs = trimmed
+  } else if (trimmed.startsWith('@')) {
+    const paths = opts.paths?.()
+    const rel = resolveAliasUserRel(trimmed, { goalId: paths?.goalId ?? null, nodeId: paths?.nodeId ?? null })
+    if (!rel) return { error: `路径别名解析不出：${trimmed}（@workspace 需要当前节点）` }
+    abs = (userAbsPath(rel) ?? rel).replace(/\\/g, '/')
+  } else {
+    abs = (userAbsPath(trimmed) ?? trimmed).replace(/\\/g, '/')
+  }
   try {
     const slash = abs.lastIndexOf('/')
     if (slash > 0) await nf.mkdir(abs.slice(0, slash))

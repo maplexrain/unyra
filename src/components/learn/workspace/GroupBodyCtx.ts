@@ -101,6 +101,7 @@ export interface GroupBodyCtx {
   stageNewFileDraft: SaveFlowApi['stageNewFileDraft']
   saveDocNow: SaveFlowApi['saveDocNow']
   closeTab: SaveFlowApi['closeTab']
+  syncLocalFile: SaveFlowApi['syncLocalFile']
   setTabView: (tabId: string, view: DocView) => void
   rememberScroll: (key: string, top: number) => void
   docScale: number

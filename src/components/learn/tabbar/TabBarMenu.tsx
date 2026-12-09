@@ -10,11 +10,12 @@
 
 import { useMemo, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { CornerDownRight, CornerLeftUp, FileX, FoldHorizontal, Globe, Network, OctagonX, Pin, PinOff, Star, Unlink, X } from 'lucide-react'
+import { CornerDownRight, CornerLeftUp, FileX, FolderOpen, FoldHorizontal, Globe, Network, OctagonX, Pin, PinOff, Star, Unlink, X } from 'lucide-react'
 import type { LearnStore, LearnTab } from '../../../learn/types'
 import { TAB_CLOSE_LABEL, isAlwaysPinnedRef, isDocumentTab, isTabPinned, tabNodeId, type TabCloseMode } from '../../../learn/tabs'
 import { useClampToViewport, useDismissOn } from '../../../lib/useDismiss'
 import { t } from '../../../i18n'
+import { tabRevealTarget } from './tabReveal'
 import { buildDirectedDistanceMaps, computeTabRelationWithMaps } from './tabRelation'
 
 export function BarMenu({
@@ -99,6 +100,7 @@ export function TabMenu({
   onToggleFavorite,
   onTogglePin,
   onMakeNode,
+  onReveal,
   onClose,
   onPick,
   store,
@@ -118,12 +120,18 @@ export function TabMenu({
    * 不给这条就没有这一项——比如 WebUI 形态下没有真的浏览器。
    */
   onMakeNode?: (tab: LearnTab) => void
+  /**
+   * 「在资源管理器中打开」：只对背后真有独立文件的页签出现（local / ws）。
+   * 不给就没有这一项——WebUI 形态没有系统文件管理器可打开。
+   */
+  onReveal?: (tab: LearnTab) => void
   onClose: () => void
   onPick: (mode: TabCloseMode, closingIds?: string[]) => void
   store?: LearnStore
 }) {
   const ref = useRef<HTMLDivElement | null>(null)
   const targetTab = useMemo(() => tabs.find((t) => t.id === menu.id) ?? null, [tabs, menu.id])
+  const revealTarget = useMemo(() => tabRevealTarget(targetTab, store), [targetTab, store])
   const targetIsPinned = targetTab ? isTabPinned(targetTab) : false
   const otherCount = tabs.filter((x) => x.id !== menu.id && !isTabPinned(x)).length
   const targetBaseNodeId = targetTab ? tabNodeId(targetTab.ref) : null
@@ -263,6 +271,25 @@ export function TabMenu({
             <Network size={13} className="text-seal" />
           </span>
           {t('生成节点')}
+        </button>
+      )}
+
+      {/* 在资源管理器中打开：只给背后真有独立文件的页签（local / ws） */}
+      {onReveal && targetTab && revealTarget && (
+        <button
+          type="button"
+          role="menuitem"
+          title={t('在系统资源管理器里定位这份文件')}
+          onClick={() => {
+            onReveal(targetTab)
+            onClose()
+          }}
+          className={ROW}
+        >
+          <span className={ICON}>
+            <FolderOpen size={13} className="text-ink-soft" />
+          </span>
+          {t('在资源管理器中打开')}
         </button>
       )}
 

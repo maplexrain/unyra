@@ -68,7 +68,7 @@ describe('画布空白卡：palette 里每种节点都能建', () => {
     for (const kind of ['exam', 'superdoc', 'file', 'project'] as const) store = addBlank(store, kind, `k-${kind}`)
     expect(store.nodes['k-exam'].data).toMatchObject({ questions: [], attempts: [] })
     expect(store.nodes['k-superdoc'].data).toEqual({ html: '' })
-    expect(store.nodes['k-file'].data).toMatchObject({ fileKind: 'web', url: '' })
+    expect(store.nodes['k-file'].data).toMatchObject({ fileKind: 'local', url: '' })
     expect(store.nodes['k-project'].data).toMatchObject({ path: '', pathKind: 'relative' })
   })
 })

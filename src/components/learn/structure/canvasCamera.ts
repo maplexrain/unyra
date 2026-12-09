@@ -155,6 +155,21 @@ export function useCanvasCamera({
     animateCamera({ ...centerPan(box, view, zoom), zoom })
   }, [cards, height, view, animateCamera])
 
+  /**
+   * 把世界坐标里的一点带到视口中心（红旗跳转用）。
+   * 保留当前缩放，但至少放到 0.8——缩到全图时一面小旗几乎看不见，
+   * 跳过去却什么都找不着，定位就失去意义了。
+   */
+  const focusPoint = useCallback(
+    (x: number, y: number) => {
+      const v = viewRef.current
+      if (!v.width || !v.height) return
+      const zoom = Math.max(cameraRef.current.zoom, 0.8)
+      animateCamera({ x: v.width / 2 - x * zoom, y: v.height / 2 - y * zoom, zoom })
+    },
+    [animateCamera],
+  )
+
   useEffect(() => {
     fittedRef.current = false
   }, [goalId])
@@ -319,6 +334,7 @@ export function useCanvasCamera({
     flushPendingCamera,
     animTimer,
     fit,
+    focusPoint,
     centerOn,
     focusCard,
     toWorld,

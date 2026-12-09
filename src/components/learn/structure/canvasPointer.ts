@@ -27,6 +27,21 @@ import {
   type Point,
 } from './structureView'
 
+/**
+ * 指针下面是不是合并文件列表里的某一行。
+ * 文件卡被 >5 个文件合并后没有独立卡片，但这一行仍要能当「挂下级」的落点：
+ * 新建节点从 palette 拖进来、已有节点从圆把手拖线过来，都落到文件 owner 上。
+ */
+function bundleFileUnder(clientX: number, clientY: number): { id: string; title: string } | null {
+  if (typeof document === 'undefined' || typeof document.elementFromPoint !== 'function') return null
+  const row = (document.elementFromPoint(clientX, clientY) as HTMLElement | null)?.closest<HTMLElement>(
+    '[data-file-bundle-file-id]',
+  )
+  const id = row?.dataset.fileBundleFileId
+  if (!id) return null
+  return { id, title: row.dataset.fileBundleFileTitle ?? '' }
+}
+
 /** 指针/手势 hook 需要的宿主状态与邻接动作 */
 export interface CanvasPointerDeps {
   /** 新手教学开着没有（教学期间指针交互全部让路） */
@@ -519,6 +534,21 @@ export function useCanvasPointer({
           setMultiIds(null)
           return
         }
+        /*
+         * 叶子文件被合并进列表后没有独立卡片：把已有节点拖到列表行上，就当「挂到文件下级」。
+         * 成功的落点直接吞掉这次拖拽；失败（类型 / 父级上限）仍按普通移动处理，不吞坐标。
+         */
+        if (g.moved && !(g.group && g.group.length > 1)) {
+          const bundleFile = bundleFileUnder(e.clientX, e.clientY)
+          if (bundleFile && bundleFile.id !== g.id && tryConnect(bundleFile.id, g.id)) {
+            const childTitle = cards.find((c) => c.uuid === g.id)?.title ?? ''
+            onToast?.(
+              t('已把「{0}」挂到文件「{1}」的下级；点该文件行的「子域」进入查看', childTitle, bundleFile.title),
+            )
+            setDraft(null)
+            return
+          }
+        }
         if (draft && draft.id === g.id && g.moved) {
           if (g.group && g.group.length > 1 && draft.moves) {
             writePositions(g.group.map((m) => ({ uuid: m.id, x: draft.moves![m.id].x, y: draft.moves![m.id].y })))
@@ -538,6 +568,25 @@ export function useCanvasPointer({
         // 从圆点上按下但没拖动 = 点了一下这条目标项
         if (!g.moved && g.slotKey) {
           onSlotClick(g.from, g.slotKey)
+          setLinkFrom(null)
+          setLinkSlot(null)
+          setLinkAt(null)
+          setHoverId(null)
+          return
+        }
+        /*
+         * 拖线落到合并文件列表行：这一行是文件 owner，文件是父、线从谁拉出来谁是子。
+         * 叶子文件没有卡可点，但行仍然是可见的落点。
+         */
+        const bundleFile = bundleFileUnder(e.clientX, e.clientY)
+        if (bundleFile && bundleFile.id !== g.from) {
+          const connected = tryConnect(bundleFile.id, g.from)
+          if (connected) {
+            const childTitle = cards.find((c) => c.uuid === g.from)?.title ?? ''
+            onToast?.(
+              t('已把「{0}」挂到文件「{1}」的下级；点该文件行的「子域」进入查看', childTitle, bundleFile.title),
+            )
+          }
           setLinkFrom(null)
           setLinkSlot(null)
           setLinkAt(null)
@@ -669,8 +718,30 @@ export function useCanvasPointer({
            * 松手后卡就跳半个卡高、往右下偏半张宽，看着像「坐标错位」。
            */
           const dropAt = dropAnchorAt(world2, ghostSizeOf(g.kind).width, ghostSizeOf(g.kind).height)
-          const target = hitTest(cards, world2.x, world2.y, height)
+          const bundleFile = bundleFileUnder(e.clientX, e.clientY)
+          const target = bundleFile ? null : hitTest(cards, world2.x, world2.y, height)
           if (!onCreateNode) return
+          /*
+           * 拖进合并文件列表行：这一行就是文件 owner 的落点。新建节点直接挂到文件下；
+           * 文件被合并后它的下级走渲染子域，行上会出现「子域」入口，不生成游离卡。
+           */
+          if (bundleFile) {
+            const r = onCreateNode(
+              g.kind,
+              bundleFile.id,
+              undefined,
+              g.kind === 'file' ? { data: { manualPath: true, pathBound: false } } : undefined,
+            )
+            if ('error' in r) {
+              onToast?.(r.error)
+              return
+            }
+            setSelectedId(r.uuid)
+            onToast?.(
+              t('已把新建节点挂到「{0}」的下级；点该文件行的「子域」进入查看', bundleFile.title),
+            )
+            return
+          }
           // 视频节点：可落在文档之下作为下游，也可拖到空白处独立放置
           if (g.kind === 'video') {
             if (target && target.kind !== 'doc') {
@@ -728,7 +799,12 @@ export function useCanvasPointer({
               return
             }
           }
-          const r = onCreateNode(g.kind, under, under ? undefined : dropAt)
+          const r = onCreateNode(
+            g.kind,
+            under,
+            under ? undefined : dropAt,
+            g.kind === 'file' ? { data: { manualPath: true, pathBound: false } } : undefined,
+          )
           if ('error' in r) {
             onToast?.(r.error)
             return

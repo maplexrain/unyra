@@ -306,7 +306,7 @@ role 账按当前一轮；多次登记会合并去重（路径 / URL 各自唯�
 这是给**界面**看的账，不是给 \`text\` 复述用的：\`text\` 里不必再抄一遍文件清单与参考来源。`,
     [
       a('submit', 'delivery.submit({ files?, sources? })', '登记本轮交付',
-        'files: [{ path, action?: created|updated|deleted, note? }]；sources: [{ title, url }]（只收 http/https，可为 []）。**path 只认四种写法**：① 节点文档：数据树标题路径原样（如「微积分/极限」，不要自己拼 /教学、/讲义 之类后缀），并把回执里的 uuid 放进 nodeId；② 超级文档：回执里的 uuid（带 nodeId）；试卷 / 考试记录按导出路径原样登记（结尾为 /试卷 /考试 /试卷记录 /作答记录 之一）；③ 工作区文件：`workspace/文件.ext`（目标根工作区）或 `节点标题路径/文件.ext`（该节点工作区），必须带扩展名；④ 外部文件：完整绝对路径（如 `C:/Users/…/报告.pdf`）。界面按写法分别打开文档 / 文件 / 试卷；**路径写错或目标已删 / 磁盘文件不在时，界面会把这一行降级成不可点的纯文本**。返回 { ok, files, sources, error? }；role 账按当前一轮。',
+        'files: [{ path, action?: created|updated|deleted, note? }]；sources: [{ title, url }]（只收 http/https，可为 []）。**path 只认四种写法**：① 节点文档：数据树标题路径原样（如「微积分/极限」，不要自己拼 /教学、/讲义 之类后缀），并把回执里的 uuid 放进 nodeId；② 超级文档：回执里的 uuid（带 nodeId）；试卷 / 考试记录按导出路径原样登记（结尾为 /试卷 /考试 /试卷记录 /作答记录 之一）；③ 工作区文件：`@workspace/文件.ext`（该节点工作区）或 `@files/文件.ext`（目标文件区），必须带扩展名；④ 外部文件：只有目标之外的文件才用完整绝对路径（如 `C:/Users/…/报告.pdf`）。界面按写法分别打开文档 / 文件 / 试卷；**路径写错或目标已删 / 磁盘文件不在时，界面会把这一行降级成不可点的纯文本**。返回 { ok, files, sources, error? }；role 账按当前一轮。',
         `await api.delivery.submit({ files: [{ path: '微积分/极限', action: 'updated', note: '补了夹逼定理一节' }], sources: [{ title: '同济高等数学第七版', url: 'https://example.com/book' }] })`, { trap: '没有交付物就不要调；path 不要猜：节点写标题路径、工作区文件带扩展名、外部文件写绝对路径；定位不到会退化成纯文本' }),
     ],
   ),
@@ -351,10 +351,10 @@ tabId 可省略，默认操作本 agent 最近活动的页签；目标支持索�
       a('waitFor', 'browser.waitFor(tabId?, targetOrText, opts?)', '智能等待节点或文本出现', '轮询等待异步渲染的组件或提示文字出现（可配 timeoutMs），告别盲等。', "await api.browser.waitFor('bili-comment-box', { timeoutMs: 5000 })"),
       a('screenshot', 'browser.screenshot(tabId?, opts?)', '截取网页视图', '截取当前网页并存入静态资源库，返回 moji:static 访问地址；若带 target 则转为 DOM 元素长图。', "const pic = await api.browser.screenshot()"),
       a('toImage', 'browser.toImage(tabId?, target, opts?)', 'DOM 元素转图片/长图', '将指定元素转换为图片并存入资源库；自动隔离消除上方悬浮遮罩、吸顶头与弹窗（isolate: true）；超长文章自动拼接长图（full: true）。亦可调 elementImage。', "const pic = await api.browser.toImage('article', { isolate: true, full: true })"),
-      a('toMarkdown', 'browser.toMarkdown(tabId?, target?, { saveTo? }?)', 'DOM 元素转 Markdown', '将指定 DOM 元素或正文区域转为 Markdown 文件，尽可能保留图片、公式、表格与列表；支持 saveTo 直接落盘工作区。', "const md = await api.browser.toMarkdown('article', { saveTo: 'workspace/article.md' })", { trap: '长文用 { saveTo } 直接落盘，避免撑爆上下文' }),
+      a('toMarkdown', 'browser.toMarkdown(tabId?, target?, { saveTo? }?)', 'DOM 元素转 Markdown', '将指定 DOM 元素或正文区域转为 Markdown 文件，尽可能保留图片、公式、表格与列表；支持 saveTo 直接落盘工作区。', "const md = await api.browser.toMarkdown('article', { saveTo: '@workspace/article.md' })", { trap: '长文用 { saveTo } 直接落盘，避免撑爆上下文' }),
       a('elementImage', 'browser.elementImage(tabId?, target, opts?)', 'DOM 元素转图片（别名）', 'browser.toImage 的别名通道，方便记忆调用。', "const pic = await api.browser.elementImage(25)"),
       a('elementScreenshot', 'browser.elementScreenshot(tabId?, target, opts?)', 'DOM 元素转图片（别名）', 'browser.toImage 的别名通道。', "const pic = await api.browser.elementScreenshot('article')"),
-      a('eval', 'browser.eval(tabId?, code, { saveTo? }?)', '页面上下文受控 JS 执行', '在访客页面环境中安全执行只读/枚举 JS 脚本并返回 JSON 结果，支持 saveTo 直接落盘工作区避免冲击上下文。', "const res = await api.browser.eval('return document.title', { saveTo: 'workspace/title.txt' })", { trap: '长文本结果用 { saveTo } 落盘工作区，别整段回上下文' }),
+      a('eval', 'browser.eval(tabId?, code, { saveTo? }?)', '页面上下文受控 JS 执行', '在访客页面环境中安全执行只读/枚举 JS 脚本并返回 JSON 结果，支持 saveTo 直接落盘工作区避免冲击上下文。', "const res = await api.browser.eval('return document.title', { saveTo: '@workspace/title.txt' })", { trap: '长文本结果用 { saveTo } 落盘工作区，别整段回上下文' }),
     ],
   ),
   g(
@@ -379,23 +379,24 @@ tabId 可省略，默认操作本 agent 最近活动的页签；目标支持索�
     '通用文件（受限）',
     '只用于工作区、静态资源与外部文件；不能读写应用数据。',
     `files.* 是通用文件系统，不是应用数据的入口。允许的范围：
-- docs/.../workspace/**（用户交付物，优先用 api.workspace.*）；
-- docs/.../static/**（静态资源：文档引用的图片与附件字节）；
+- '@workspace/**'（当前节点的工作区，用户交付物首选）；
+- '@files/**'（当前目标的文件区，文件节点引用的副本）；
+- '@goal/static/**'（静态资源：文档引用的图片与附件字节）；
 - 数据根之外、用户已放行的目录。
 教学文档、笔记、大纲、meta、试卷、superdocs、chat.json、state.json、user.yaml、
 workflow.json、method.json、reading.json 等应用数据一律走对应 api 组；
 files.* 碰到它们会被拒绝，并提示该用哪一组。`,
     [
-      a('read', 'files.read(path, { encoding?, offset?, maxBytes? }?)', '读真实文件', '只读非应用数据；文本支持 offset/maxBytes，二进制用 base64。', `const src = await api.files.read('docs/目标/节点/workspace/main.py')`),
-      a('write', 'files.write(path, content, { encoding?, overwrite? }?)', '写真实文件', '父目录自动建；只写非应用数据。交付物优先 api.workspace.write。', `await api.files.write('docs/目标/节点/workspace/notes.txt', 'hello')`),
-      a('edit', 'files.edit(path, { replace?, edits?, content?, start?, end? }?)', '改真实文件', '支持字符串替换、多项编辑、区间替换；只改非应用数据。', `await api.files.edit('docs/目标/节点/workspace/main.py', { replace: { target: 'print(1)', replacement: 'print(2)' } })`),
-      a('list', 'files.list(path?)', '列一个目录的清单', '只列非应用数据目录；应用数据（docs/ 下的数据文件）会被拒绝，用 api.node.list()。', `const items = await api.files.list('docs/目标/节点/workspace')`),
-      a('stat', 'files.stat(path)', '查文件或目录的属性', '回大小、类型与时间戳；只查非应用数据。', `const st = await api.files.stat('docs/目标/节点/workspace/main.py')`),
-      a('mkdir', 'files.mkdir(path)', '创建一个目录', '父级自动递归；只建非应用数据目录（workspace/、static/、外部）。', `await api.files.mkdir('docs/目标/节点/workspace/output')`),
-      a('copy', 'files.copy(from, to, { overwrite? }?)', '复制文件或目录', '两端都必须是非应用数据；目标存在时按 overwrite 决定是否覆盖。', `await api.files.copy('docs/目标/节点/workspace/a.txt', 'docs/目标/节点/workspace/b.txt')`),
-      a('move', 'files.move(from, to)', '移动/重命名', '两端都必须是非应用数据；应用数据改名走节点通道（api.node.update）。', `await api.files.move('docs/目标/节点/workspace/a.txt', 'docs/目标/节点/workspace/b.txt')`),
-      a('delete', 'files.delete(path)', '删除文件/目录', '只删非应用数据；不可逆，先确认。', `await api.files.delete('docs/目标/节点/workspace/tmp.txt')`),
-      a('download', 'files.download(url, path?)', '下载文件', '从网络下载远程图片、PDF或二进制数据直接保存至指定文件。', `await api.files.download('https://example.com/figure.png', 'docs/目标/节点/workspace/figure.png')`),
+      a('read', 'files.read(path, { encoding?, offset?, maxBytes? }?)', '读真实文件', '只读非应用数据；文本支持 offset/maxBytes，二进制用 base64。', `const src = await api.files.read('@workspace/main.py')`),
+      a('write', 'files.write(path, content, { encoding?, overwrite? }?)', '写真实文件', '父目录自动建；只写非应用数据。交付物默认写当前节点工作区。', `await api.files.write('@workspace/notes.txt', 'hello')`),
+      a('edit', 'files.edit(path, { replace?, edits?, content?, start?, end? }?)', '改真实文件', '支持字符串替换、多项编辑、区间替换；只改非应用数据。', `await api.files.edit('@workspace/main.py', { replace: { target: 'print(1)', replacement: 'print(2)' } })`),
+      a('list', 'files.list(path?)', '列一个目录的清单', '只列非应用数据目录；应用数据会被拒绝，用 api.node.list()。', `const items = await api.files.list('@workspace')`),
+      a('stat', 'files.stat(path)', '查文件或目录的属性', '回大小、类型与时间戳；只查非应用数据。', `const st = await api.files.stat('@workspace/main.py')`),
+      a('mkdir', 'files.mkdir(path)', '创建一个目录', '父级自动递归；只建非应用数据目录（`@workspace`、`@files`、外部目录）。', `await api.files.mkdir('@workspace/output')`),
+      a('copy', 'files.copy(from, to, { overwrite? }?)', '复制文件或目录', '两端都必须是非应用数据；目标存在时按 overwrite 决定是否覆盖。', `await api.files.copy('@workspace/a.txt', '@workspace/b.txt')`),
+      a('move', 'files.move(from, to)', '移动/重命名', '两端都必须是非应用数据；应用数据改名走节点通道（api.node.update）。', `await api.files.move('@workspace/a.txt', '@workspace/b.txt')`),
+      a('delete', 'files.delete(path)', '删除文件/目录', '只删非应用数据；不可逆，先确认。', `await api.files.delete('@workspace/tmp.txt')`),
+      a('download', 'files.download(url, path?)', '下载文件', '从网络下载远程图片、PDF或二进制数据直接保存至指定文件。', `await api.files.download('https://example.com/figure.png', '@workspace/figure.png')`),
     ],
   ),
   g(
@@ -577,7 +578,7 @@ chat.send 成功会回 \`{ ok:true, channel, id, to?, mention? }\`；看到 ok:t
 交付物与正文一体：有文件 / 来源就放在同一次 \`host.send\` 的 \`delivery\` 里，host 会把账挂到消息上，并在正文末尾追加「【交付清单】」告诉 role 这条消息可以用 \`deliveryFrom\` 转发。不要再单独登记交付。
 一轮结束前没调用 host.send 时，宿主会把最后一段正文自动回传并标记 auto，便于 role 兜底。`,
     [
-      a('send', 'host.send({ text, delivery?, messageId?, extra? })', '把交付发回所属 role（可带交付账）', 'text 是给 role 看的结论正文；delivery 固定为 { files?: [{ path, action?: created|updated|deleted, note?, nodeId?, goalId? }], sources?: [{ title, url }] }，与正文一并回传，work 会话内多次调用会按 path / URL 累计去重。path 只认四种写法：节点文档写数据树标题路径（从目标根逐级 / 连接，不要拼 /教学、/讲义），并把 node.create/update 返回的 uuid 放进 nodeId；超级文档写回执 uuid（带 nodeId），试卷 / 考试记录按导出路径原样登记（结尾为 /试卷 /考试 /试卷记录 /作答记录 之一）；工作区文件写 `workspace/文件.ext`（目标根工作区）或 `节点标题路径/文件.ext`（该节点工作区），必须带扩展名；外部文件写完整绝对路径。sources 每项必须有 title 与 http(s) URL（没有外部来源就传 []，不许编）。路径定位不到时界面会把该行降级成不可点的纯文本。messageId 可引用 role 发来的任务消息；extra={title?,text,format?} 放原始数据 / 长日志。接收方固定为创建这个 work 的 role。', `await api.host.send({ text: "调研完成：结论写在 workspace/brief.md。", delivery: { files: [{ path: "workspace/brief.md", action: "created" }], sources: [{ title: "官方文档", url: "https://example.com/spec" }] }, extra: { title: "原始来源", text: rawNotes } })`, { trap: 'delivery 只允许 files / sources 对象数组，不要写成字符串或 Markdown；节点类必须带 nodeId，path 不要自拼类型后缀；没有外部来源传 sources: []，别编 URL；定位不到的 path 会退化为纯文本' }),
+      a('send', 'host.send({ text, delivery?, messageId?, extra? })', '把交付发回所属 role（可带交付账）', 'text 是给 role 看的结论正文；delivery 固定为 { files?: [{ path, action?: created|updated|deleted, note?, nodeId?, goalId? }], sources?: [{ title, url }] }，与正文一并回传，work 会话内多次调用会按 path / URL 累计去重。path 只认四种写法：节点文档写数据树标题路径（从目标根逐级 / 连接，不要拼 /教学、/讲义），并把 node.create/update 返回的 uuid 放进 nodeId；超级文档写回执 uuid（带 nodeId），试卷 / 考试记录按导出路径原样登记（结尾为 /试卷 /考试 /试卷记录 /作答记录 之一）；工作区文件写 `@workspace/文件.ext`（该节点工作区）或 `@files/文件.ext`（目标文件区），必须带扩展名；外部文件写完整绝对路径。sources 每项必须有 title 与 http(s) URL（没有外部来源就传 []，不许编）。路径定位不到时界面会把该行降级成不可点的纯文本。messageId 可引用 role 发来的任务消息；extra={title?,text,format?} 放原始数据 / 长日志。接收方固定为创建这个 work 的 role。', `await api.host.send({ text: "调研完成：结论写在 @workspace/brief.md。", delivery: { files: [{ path: "@workspace/brief.md", action: "created" }], sources: [{ title: "官方文档", url: "https://example.com/spec" }] }, extra: { title: "原始来源", text: rawNotes } })`, { trap: 'delivery 只允许 files / sources 对象数组，不要写成字符串或 Markdown；节点类必须带 nodeId，path 不要自拼类型后缀；没有外部来源传 sources: []，别编 URL；定位不到的 path 会退化为纯文本' }),
     ],
   ),
 

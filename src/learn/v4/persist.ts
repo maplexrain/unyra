@@ -6,7 +6,8 @@
  */
 
 import type { KnowledgeItem, NodeEdge, NodeRecord, V4GraphSlice } from './types'
-import { goalDir, goalManifestPath, goalNodesDir, nodeFilePath, GOALS_DIR, NODES_DIR } from './paths'
+import type { LayoutMode } from '../structure'
+import { goalDir, goalManifestPath, goalNodesDir, nodeFilePath, decodeNodeFileId, GOALS_DIR, NODES_DIR } from './paths'
 import { emptySlice } from './empty'
 import type { StorageEntry } from '../../lib/native'
 
@@ -18,6 +19,8 @@ export interface GoalManifest {
   goal: V4GraphSlice['goals'][number]
   edges: NodeEdge[]
   positions: Record<string, { x: number; y: number }>
+  /** 画布排列方式；省略 = 分层折叠 */
+  layoutMode?: LayoutMode
   knowledge: KnowledgeItem[]
   legacyIdMap?: Record<string, string>
 }
@@ -39,11 +42,13 @@ export function manifestOf(state: V4GraphSlice, goalId: string): GoalManifest {
   const edges = state.edges.filter((e) => ids.has(e.from) && ids.has(e.to))
   const positions = Object.fromEntries(Object.entries(state.positions).filter(([id]) => ids.has(id)))
   const legacy = state.legacyIdMap?.[goalId]
+  const layoutMode = state.layoutModes?.[goalId]
   return {
     version: V4_MANIFEST_VERSION,
     goal,
     edges,
     positions,
+    ...(layoutMode ? { layoutMode } : {}),
     knowledge: state.knowledge[goalId] ?? [],
     ...(legacy && Object.keys(legacy).length ? { legacyIdMap: legacy } : {}),
   }
@@ -59,6 +64,7 @@ function goalTouched(prev: V4GraphSlice | null, next: V4GraphSlice, goalId: stri
   }
   if (prev.edges !== next.edges) return true
   if (prev.positions !== next.positions) return true
+  if ((prev.layoutModes?.[goalId] ?? null) !== (next.layoutModes?.[goalId] ?? null)) return true
   if ((prev.knowledge[goalId] ?? null) !== (next.knowledge[goalId] ?? null)) return true
   if ((prev.legacyIdMap?.[goalId] ?? null) !== (next.legacyIdMap?.[goalId] ?? null)) return true
   return false
@@ -106,6 +112,7 @@ export async function hydrateV4Goals(storage: V4Storage): Promise<V4GraphSlice> 
   const nodes: Record<string, NodeRecord> = {}
   let edges: NodeEdge[] = []
   let positions: Record<string, { x: number; y: number }> = {}
+  const layoutModes: Record<string, LayoutMode> = {}
   const knowledge: Record<string, KnowledgeItem[]> = {}
   const legacyIdMap: Record<string, Record<string, string>> = {}
 
@@ -117,13 +124,16 @@ export async function hydrateV4Goals(storage: V4Storage): Promise<V4GraphSlice> 
     goals.push(manifest.goal)
     edges = edges.concat(manifest.edges ?? [])
     positions = { ...positions, ...(manifest.positions ?? {}) }
+    if (manifest.layoutMode === 'folded' || manifest.layoutMode === 'dense') {
+      layoutModes[goalId] = manifest.layoutMode
+    }
     if (manifest.knowledge?.length) knowledge[goalId] = manifest.knowledge
     if (manifest.legacyIdMap && Object.keys(manifest.legacyIdMap).length) legacyIdMap[goalId] = manifest.legacyIdMap
 
     const files = await storage.listDir(`${goalDir(goalId)}/${NODES_DIR}`)
     for (const file of files) {
       if (file.dir || !file.name.endsWith('.json')) continue
-      const nodeId = file.name.slice(0, -'.json'.length)
+      const nodeId = decodeNodeFileId(file.name.slice(0, -'.json'.length))
       const node = await storage.readJson<NodeRecord>(`${goalNodesDir(goalId)}/${file.name}`)
       if (!node || node.id !== nodeId) continue
       nodes[nodeId] = node
@@ -137,6 +147,7 @@ export async function hydrateV4Goals(storage: V4Storage): Promise<V4GraphSlice> 
     nodes,
     edges,
     positions,
+    ...(Object.keys(layoutModes).length ? { layoutModes } : {}),
     knowledge,
     ...(Object.keys(legacyIdMap).length ? { legacyIdMap } : {}),
   }

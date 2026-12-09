@@ -4,14 +4,17 @@
  * 拖拽影子这四块悬浮 UI。全部是展示件：逐项 props + 内联回调，不带自己的状态。
  */
 
+import { useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
-import { FolderTree, Trash2 } from 'lucide-react'
+import { Check, ChevronUp, FolderTree, LayoutGrid, Trash2 } from 'lucide-react'
 import type { StructureMap } from '../../../learn/structure'
 import {
   boundsOf,
   clampZoom,
   EDGE_STYLES,
+  LAYOUT_MODES,
   type EdgeStyle,
+  type LayoutMode,
 } from '../../../learn/structure'
 import type { NodeKind } from '../../../learn/v4/types'
 import { kindLabel } from '../../../learn/v4/registry'
@@ -163,6 +166,97 @@ export function ControlButton({
 }
 
 
+/**
+ * 右下角「排列方式」菜单：当前方式直接写在按钮上，点开向上弹。
+ * 选任何一项都会按该方式重排整张图，并写回坐标与 layoutMode。
+ */
+export function CanvasLayoutMenu({
+  mode,
+  onPick,
+}: {
+  mode: LayoutMode
+  onPick: (mode: LayoutMode) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const rootRef = useRef<HTMLDivElement | null>(null)
+  const options: Array<{ mode: LayoutMode; label: string; hint: string }> = [
+    { mode: 'folded', label: t('分层折叠'), hint: t('按层级折列，父子成组') },
+    { mode: 'dense', label: t('纯密铺'), hint: t('最短列装填，卡片更紧凑') },
+  ]
+
+  useEffect(() => {
+    if (!open) return
+    const onPointerDown = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false)
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [open])
+
+  const current = options.find((option) => option.mode === mode) ?? options[0]
+
+  return (
+    <div ref={rootRef} className="relative">
+      <button
+        type="button"
+        data-layout-menu
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={t('排列方式：{0}', current.label)}
+        className="topo-ctrl topo-ctrl-wide shrink-0"
+        onClick={() => setOpen((value) => !value)}
+      >
+        <LayoutGrid size={13} />
+        <span>{current.label}</span>
+        <ChevronUp
+          size={10}
+          className={`transition-transform ${open ? 'rotate-180' : ''}`}
+        />
+      </button>
+      {open && (
+        <div
+          role="menu"
+          className="topo-menu absolute right-0 bottom-full z-50 mb-2 w-[224px] p-1 text-[12px] text-ink"
+        >
+          <div className="px-2 pb-1 pt-1.5 text-[10px] text-ink-faint">{t('排列方式')}</div>
+          {LAYOUT_MODES.map((optionMode) => {
+            const option = options.find((item) => item.mode === optionMode) ?? options[0]
+            const isActive = option.mode === mode
+            return (
+              <button
+                key={option.mode}
+                type="button"
+                role="menuitemradio"
+                aria-checked={isActive}
+                data-layout-option={option.mode}
+                className="topo-menu-item topo-menu-option"
+                onClick={() => {
+                  setOpen(false)
+                  onPick(option.mode)
+                }}
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[12px] font-medium">{option.label}</span>
+                  <span className="mt-0.5 block text-[10px] leading-4 text-ink-faint">{option.hint}</span>
+                </span>
+                {isActive && <Check size={12} className="mt-0.5 shrink-0 text-seal" />}
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
+
 /** 缩放读数：画布右下角工具组里的百分比 */
 export function CanvasControls({
   camera,
@@ -174,10 +268,11 @@ export function CanvasControls({
   edgeStyle,
   saved,
   onChange,
+  layoutMode,
   canUndo,
   undo,
   fit,
-  autoArrange,
+  onArrange,
   onToggleViewMode,
   onOpenTour,
 }: {
@@ -190,10 +285,11 @@ export function CanvasControls({
   edgeStyle: EdgeStyle
   saved: StructureMap | undefined
   onChange: (next: StructureMap) => void
+  layoutMode: LayoutMode
   canUndo: boolean
   undo: () => void
   fit: () => void
-  autoArrange: () => void
+  onArrange: (mode: LayoutMode) => void
   onToggleViewMode?: () => void
   onOpenTour: () => void
 }) {
@@ -260,14 +356,7 @@ export function CanvasControls({
           <path d="M16 21h3a2 2 0 0 0 2-2v-3" />
         </svg>
       </ControlButton>
-      <ControlButton label={t('自动排列')} onClick={autoArrange}>
-        <svg {...ICON_STROKE}>
-          <rect x="3" y="3" width="7" height="7" rx="1" />
-          <rect x="14" y="3" width="7" height="7" rx="1" />
-          <rect x="3" y="14" width="7" height="7" rx="1" />
-          <rect x="14" y="14" width="7" height="7" rx="1" />
-        </svg>
-      </ControlButton>
+      <CanvasLayoutMenu mode={layoutMode} onPick={onArrange} />
       {onToggleViewMode && (
         <>
           <span className="topo-sep" />

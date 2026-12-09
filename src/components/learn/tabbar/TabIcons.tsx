@@ -5,8 +5,8 @@
 
 import { useEffect, useState } from 'react'
 import { Volume2, VolumeX, Presentation, Users } from 'lucide-react'
-import { FileIcon } from '@react-symbols/icons/utils'
 import { DocTypeIcon, WebTabTypeIcon } from '../docTypes'
+import { FileTypeIcon } from '../FileTypeIcon'
 import VimIcon from '../VimIcon'
 import type { TabRef } from '../../../learn/types'
 import { extOf, fileNameOf } from '../../../learn/tabs'
@@ -75,15 +75,7 @@ export function TabTypeIcon({ tab, favicon, loading }: { tab: TabRef; favicon?: 
   // 外部文件、工作区文件或带后缀的文档，根据真实文件扩展名自动渲染对应语言/文件类型图标
   const fileName = resolveTabFileName(tab)
   if (fileName) {
-    return (
-      <span
-        aria-hidden="true"
-        className="flex h-4 w-4 shrink-0 items-center justify-center"
-        title={fileName}
-      >
-        <FileIcon fileName={fileName} autoAssign={true} width={16} height={16} className="shrink-0" />
-      </span>
-    )
+    return <FileTypeIcon name={fileName} title={fileName} />
   }
 
   if (tab.kind === 'vim') {

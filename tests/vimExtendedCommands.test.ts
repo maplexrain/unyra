@@ -191,6 +191,41 @@ describe('扩展 Vim 命令与纯净阅读模式测试 (vimExtendedCommands)', (
     })
   })
 
+  describe(':sync 手动同步当前文件', () => {
+    it('转到编辑器桥的 onSync，并要求宿主从磁盘重读', () => {
+      let synced: boolean | undefined
+      setVimEditorBridge({
+        onSync: (force) => {
+          synced = force
+          return { ok: true, message: '[已同步]' }
+        },
+      })
+      const res = executeVimCommand(':sync')
+      expect(res.success).toBe(true)
+      expect(synced).toBe(false)
+      expect(res.message).toContain('同步')
+    })
+
+    it(':sync! 把 force 传下去（允许丢弃未保存草稿）', () => {
+      let synced: boolean | undefined
+      setVimEditorBridge({
+        onSync: (force) => {
+          synced = force
+          return { ok: true, message: '[已强制同步]' }
+        },
+      })
+      executeVimCommand(':sync!')
+      expect(synced).toBe(true)
+    })
+
+    it('没有文件同步能力时明确报错，不假装成功', () => {
+      setVimEditorBridge({})
+      const res = executeVimCommand(':sync')
+      expect(res.success).toBe(false)
+      expect(res.message).toContain('不支持同步')
+    })
+  })
+
   describe('Vim 命令大全与唯一真实来源验证', () => {
     it('VIM_COMMANDS_DATA 自动包含所有 catalog 中的命令（单一来源一体化）', () => {
       for (const cmd of VIM_COMMANDS) {

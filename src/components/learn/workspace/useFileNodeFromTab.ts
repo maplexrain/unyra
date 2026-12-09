@@ -13,10 +13,9 @@ import type { Annotation, LearnStore, TabRef } from '../../../learn/types'
 import type { FileOcrCache } from '../../../learn/v4/model'
 import type { NodeRecord } from '../../../learn/v4/types'
 import { makeFileNodeFromPath } from '../../../learn/fileNode'
-import { ensureFileNodeCopy } from '../../../learn/fileNodeCopy'
+import { ensureFileNodeCopy, localPathOfFileNode } from '../../../learn/fileNodeCopy'
 import { fileNameOf } from '../../../learn/tabs'
-import { userAbsPath } from '../../../lib/storage'
-import { goalFilesDir, uploadGoalFileWithHash } from '../../../learn/v4/fileOps'
+import { uploadGoalFileWithHash } from '../../../learn/v4/fileOps'
 import { updateFileNode } from '../../../learn/v4/view'
 import { readLocalFileBytes } from '../../../lib/localFiles'
 import { mergeOcrCaches } from '../pdf/pdfOcrCache'
@@ -67,14 +66,9 @@ function existingNodeOf(store: LearnStore, goalId: string, path: string): NodeRe
   }) as NodeRecord<'file'> | undefined
 }
 
-/** 节点内 `files/{name}` → 可打开的磁盘路径 */
+/** 节点内 `@files/{name}` / `@workspace/…` → 可打开的磁盘路径 */
 function absOfNode(store: LearnStore, node: NodeRecord<'file'>): string {
-  // 旧口径文件卡直接存绝对路径：原样打开，别把它拼进 docs/.../files/
-  if (/^[a-zA-Z]:[/\\]|^\//.test(node.data.url)) return node.data.url
-  const dir = goalFilesDir(store, node.goalId)
-  const fileName = node.data.url.replace(/^files\//, '')
-  const rel = dir ? `${dir}/${fileName}` : node.data.url
-  return userAbsPath(rel) ?? rel
+  return localPathOfFileNode(store, node) ?? node.data.url
 }
 
 const annotationKey = (a: Annotation): string =>

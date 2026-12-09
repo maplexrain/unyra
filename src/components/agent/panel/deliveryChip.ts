@@ -15,6 +15,7 @@ import { wsRefOfRel } from '../../../learn/workspace'
 import { goalDir } from '../../../learn/v4/paths'
 import { liveLearnStore } from '../../../learn/store/live'
 import { userAbsPath } from '../../../lib/storage'
+import { resolveAliasUserRel } from '../../../learn/pathAliases'
 
 const DOC_KIND_SUFFIX = /\/(教学|讲义|笔记|大纲|试卷|考试|试卷记录|作答记录)$/
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -86,6 +87,19 @@ export function deliveryChipOf(file: DeliveryFile, fallbackGoalId?: string): Chi
   const isAbs = /^[a-zA-Z]:[/\\]|^[/\\]{2}|^\//.test(p)
   if (isAbs) {
     return { type: 'local', path: p, title: file.note || p.split('/').pop() }
+  }
+
+  // 1b. 相对别名：@files/… 是目标文件区的真实文件；@workspace/… 挂到交付节点自己的工作区
+  if (p.startsWith('@')) {
+    const rel = resolveAliasUserRel(p, { goalId, nodeId: file.nodeId ?? null })
+    if (rel) {
+      const last = p.split('/').pop() ?? ''
+      if (/^@files\//i.test(p) || /^@goal\//i.test(p)) {
+        const abs = userAbsPath(rel)
+        if (abs) return { type: 'local', path: abs, title: file.note || last }
+      }
+      return { type: 'ws', path: p, goalId, nodeId: file.nodeId, title: file.note || last }
+    }
   }
 
   // 2. 数据树节点：交付账里常只记标题链（不带 nodeId），先按真实节点解析，
@@ -179,7 +193,7 @@ export function deliveryTargetOf(file: DeliveryFile, fallbackGoalId?: string): D
   if (payload.type === 'local') {
     absPath = payload.path ?? null
   } else if (payload.type === 'ws' && payload.path && !payload.dir && store) {
-    const rel = wsChipUserRel(store, payload.path, payload.goalId || fallbackGoalId)
+    const rel = wsChipUserRel(store, payload.path, payload.goalId || fallbackGoalId, payload.nodeId)
     absPath = rel ? userAbsPath(rel) : null
   }
 
@@ -198,7 +212,7 @@ export function deliveryTargetOf(file: DeliveryFile, fallbackGoalId?: string): D
  * 三处都真实存在过（2026-12-04 的四份 browser 实测产物全在 ②）。这里不做取舍，
  * 一律列出来交给磁盘复核挑——写侧口径以后怎么收敛，这一层都不会再错。
  */
-function workspaceRels(store: LearnStore | null, raw: string, goalId?: string): string[] {
+function workspaceRels(store: LearnStore | null, raw: string, goalId?: string, nodeId?: string): string[] {
   const p = normPath(raw)
   const out: string[] = []
   const push = (rel: string | null | undefined) => {
@@ -207,7 +221,7 @@ function workspaceRels(store: LearnStore | null, raw: string, goalId?: string): 
     if (v && !out.includes(v)) out.push(v)
   }
   // ① 合约口径（目标根 / 所指节点的工作区）
-  if (store) push(wsChipUserRel(store, p, goalId))
+  if (store) push(wsChipUserRel(store, p, goalId, nodeId))
   // ② 写侧真实落点：相对当前用户直译
   push(p)
   // ③ 目标级 workspaces 扁平目录
@@ -235,7 +249,7 @@ export function deliveryTargetsOf(file: DeliveryFile, fallbackGoalId?: string): 
   const last = normPath(raw).split('/').pop() ?? ''
   const title = file.note || last
 
-  return workspaceRels(store, raw, goalId).map((rel, i): DeliveryTarget => {
+  return workspaceRels(store, raw, goalId, file.nodeId).map((rel, i): DeliveryTarget => {
     const absPath = userAbsPath(rel)
     // 第一条是合约口径：路径原样交回去（wsChipUserRel 是确定性的，重算必然回到这条 rel），
     // 这样点开走的是 ws 页签，落点在资源管理器的工作区树里。

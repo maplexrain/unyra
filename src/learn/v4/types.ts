@@ -11,6 +11,7 @@
  */
 
 import type { GoalRecord, NodeDataMap, NodeEdge, NodeKind, NodeRecord } from './model'
+import type { LayoutMode } from '../structure'
 
 export type {
   NodeKind,
@@ -77,6 +78,8 @@ export interface V4GraphCore {
 
 export interface V4GraphSlice extends V4GraphCore {
   positions: Record<string, { x: number; y: number }>
+  /** 键 = goalId；缺省 / 没选过的目标按 folded 处理 */
+  layoutModes?: Record<string, LayoutMode>
   tmp: Record<string, Record<string, TmpValue>>
   /** 键 = 草稿 id，值是正文草稿（带 nodeId 以便删节点时清理） */
   drafts: Record<string, DraftEntry>

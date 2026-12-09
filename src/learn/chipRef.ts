@@ -17,6 +17,7 @@ import { getNodesByKind } from './v4/selectors'
 import { toExam } from './v4/examOps'
 import { newWebKey } from './tabs'
 import { wsJoin, wsRefOfRel, wsRelOf } from './workspace'
+import { resolveAliasUserRel } from './pathAliases'
 import type { KnowledgeNode, LearnStore, TabRef } from './types'
 import type { Exam, ExamAttempt } from './exam'
 
@@ -31,9 +32,12 @@ function normPath(p: string): string {
  * - 导师写的：workspace api 的「节点路径 + 文件段」口径（见 wsChipRel），对着数据树现查。
  * 解析不出返回 null（点开的人给一句「引用的东西不在了」）。
  */
-export function wsChipUserRel(store: LearnStore, raw: string, goalId?: string): string | null {
+export function wsChipUserRel(store: LearnStore, raw: string, goalId?: string, nodeId?: string): string | null {
   const p = normPath(raw)
   if (!p) return null
+  if (p.startsWith('@')) {
+    return resolveAliasUserRel(p, { goalId: goalId ?? store.activeGoalId, nodeId: nodeId ?? null })
+  }
   if (p.startsWith(DOCS_DIR + '/') || p.startsWith(GOALS_DIR + '/')) return p
   return wsChipRel(store, p, goalId)
 }
@@ -141,7 +145,7 @@ export function tabRefFromChip(store: LearnStore, p: ChipPayload): TabRef | null
   // 解析不解析看后缀（见 learn/tabs 的 viewOf）；目录没有页签形态——跳到所属节点
   if (p.type === 'ws') {
     if (p.dir) return p.nodeId ? { kind: 'teach', nodeId: p.nodeId } : null
-    const rel = p.path ? wsChipUserRel(store, p.path, p.goalId) : null
+    const rel = p.path ? wsChipUserRel(store, p.path, p.goalId, p.nodeId) : null
     return rel ? wsRefOfRel(store, rel) : null
   }
   // 考试：只有「某一次的副本」能开成页签。attempt 型（拖考试副本进输入框、exam.read
@@ -239,7 +243,7 @@ export function chipResolveProblem(store: LearnStore, p: ChipPayload): string | 
   if (p.type === 'local') return p.path ? null : '缺 path（本地文件的完整绝对路径）'
   if (p.type === 'ws') {
     if (p.dir) return p.nodeId && nodeById(store, p.nodeId) ? null : '目录 chip 要带所属节点的 nodeId'
-    return p.path && wsChipUserRel(store, p.path)
+    return p.path && wsChipUserRel(store, p.path, p.goalId, p.nodeId)
       ? null
       : '工作区文件路径定位不到（path 需为文件路径，如 "workspace/文件.md" 或 "docs/.../workspace/文件.md"）'
   }

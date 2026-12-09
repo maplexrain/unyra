@@ -8,10 +8,14 @@
 
 import { useEffect, useRef, useState } from 'react'
 import type { HTMLAttributes } from 'react'
-import { FolderOpen } from 'lucide-react'
+import { FolderOpen, Lock } from 'lucide-react'
 import type { FileNodeKind, LearnStore } from '../../../learn/types'
 import { getNodeOfKind } from '../../../learn/v4/selectors'
 import { uploadGoalFileWithHash } from '../../../learn/v4/fileOps'
+import { canonicalFileUrl, fileNameFromPath, resolveFileUrlRef } from '../../../learn/pathAliases'
+import { userAbsPath } from '../../../lib/storage'
+import { native } from '../../../lib/native'
+import { FileTypeIcon } from '../FileTypeIcon'
 import { t } from '../../../i18n'
 import type { ChannelResult } from './canvasTypes'
 import type { CardView } from './structureView'
@@ -40,7 +44,7 @@ export function WheelStop({ className, style, children, ...rest }: HTMLAttribute
 /**
  * 节点宇宙中的文件节点内容行：两行结构中的第二行。
  * 一个响应式地址输入框（自动判断 local/web，无需提交按钮），内部右侧带选择本地文件按钮。
- * 上传先走 docs/{goal}/files/ 并计算 SHA-256 去重注册，若 title 未手动命名则自动填充文件名。
+ * 上传先走 goals/{goalId}/files/ 并计算 SHA-256 去重注册，若 title 未手动命名则自动填充文件名。
  */
 
 export function VideoCardRow({
@@ -116,6 +120,8 @@ export function VideoCardRow({
   )
 }
 
+type PathCheck = 'unknown' | 'checking' | 'valid' | 'invalid'
+
 export function FileCardRow({
   card,
   store,
@@ -126,41 +132,88 @@ export function FileCardRow({
   card: CardView
   store: LearnStore
   goalId: string
-  onBindFile?: (nodeUuid: string, patch: { fileKind?: FileNodeKind; url?: string; title?: string; titleCustomized?: boolean }) => unknown
+  onBindFile?: (
+    nodeUuid: string,
+    patch: { fileKind?: FileNodeKind; url?: string; title?: string; titleCustomized?: boolean; pathBound?: boolean; manualPath?: boolean },
+  ) => unknown
   onToast?: (msg: string) => void
 }) {
   const fileEntity = getNodeOfKind(store, card.uuid, 'file')
-  const [urlVal, setUrlVal] = useState(fileEntity?.data.url ?? '')
+  const storedUrl = canonicalFileUrl(fileEntity?.data.url ?? '')
+  const [urlVal, setUrlVal] = useState(storedUrl)
   const timerRef = useRef<number | null>(null)
+  const [pathCheck, setPathCheck] = useState<PathCheck>('unknown')
 
   useEffect(() => {
-    setUrlVal(fileEntity?.data.url ?? '')
-  }, [fileEntity?.data.url])
+    setUrlVal(storedUrl)
+  }, [storedUrl])
+
+  const isWeb =
+    fileEntity?.data.fileKind === 'web' ||
+    /^(https?:\/\/|\/\/)/i.test(urlVal.trim()) ||
+    urlVal.includes('://')
+  const manualPath = fileEntity?.data.manualPath === true
+  // 旧数据没有 pathBound：有 url 就按已绑定处理（兼容），新手动卡显式 false
+  const bound = fileEntity?.data.pathBound === true || (fileEntity?.data.pathBound === undefined && !!storedUrl && !manualPath)
+
+  /* 路径存活校验：绑定态只在失效时露输入框；手动卡始终显示校验结果 */
+  useEffect(() => {
+    if (isWeb || !storedUrl) {
+      setPathCheck(isWeb && storedUrl ? 'valid' : 'unknown')
+      return
+    }
+    const ref = resolveFileUrlRef(storedUrl, { goalId, nodeId: card.uuid })
+    if (!ref) {
+      setPathCheck('invalid')
+      return
+    }
+    const abs = ref.kind === 'absolute' ? ref.path : userAbsPath(ref.path)
+    if (!abs) {
+      // 数据根还没就绪：不知道是否失效，先别把输入框弹出来
+      setPathCheck('unknown')
+      return
+    }
+    let dead = false
+    setPathCheck('checking')
+    void native()
+      .files.stat(abs)
+      .then((r) => {
+        if (dead) return
+        setPathCheck(r.ok && r.exists !== false ? 'valid' : r.ok ? 'invalid' : 'unknown')
+      })
+      .catch(() => {
+        if (!dead) setPathCheck('unknown')
+      })
+    return () => {
+      dead = true
+    }
+  }, [storedUrl, isWeb, goalId, card.uuid])
 
   const commitUrl = (val: string) => {
-    const trimmed = val.trim()
-    const isWeb = /^(https?:\/\/|\/\/)/i.test(trimmed) || trimmed.includes('://')
-    const inferredKind: FileNodeKind = isWeb ? 'web' : 'local'
+    const raw = val.trim()
+    const isWebInput = /^(https?:\/\/|\/\/)/i.test(raw) || raw.includes('://')
+    const inferredKind: FileNodeKind = isWebInput ? 'web' : 'local'
+    const nextUrl = isWebInput ? raw : canonicalFileUrl(raw)
     let nextTitle = fileEntity?.title ?? card.title
 
     // 若未手动命名，自动从 URL 推导并填充 title
     if (!fileEntity?.data.titleCustomized) {
       if (inferredKind === 'local') {
-        const clean = trimmed.replace(/^files\//, '').split('/').pop()
+        const clean = fileNameFromPath(nextUrl)
         if (clean) nextTitle = clean
-      } else if (trimmed) {
+      } else if (raw) {
         try {
-          const u = new URL(trimmed.startsWith('//') ? `https:${trimmed}` : (trimmed.includes('://') ? trimmed : `https://${trimmed}`))
-          nextTitle = u.hostname || trimmed
+          const u = new URL(raw.startsWith('//') ? `https:${raw}` : raw.includes('://') ? raw : `https://${raw}`)
+          nextTitle = u.hostname || raw
         } catch {
-          nextTitle = trimmed
+          nextTitle = raw
         }
       }
     }
 
     onBindFile?.(card.uuid, {
       fileKind: inferredKind,
-      url: trimmed,
+      url: nextUrl,
       ...(nextTitle !== fileEntity?.title ? { title: nextTitle } : {}),
     })
   }
@@ -168,8 +221,8 @@ export function FileCardRow({
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const next = e.target.value
     setUrlVal(next)
-    const isWeb = /^(https?:\/\/|\/\/)/i.test(next.trim()) || next.trim().includes('://')
-    const inferredKind: FileNodeKind = isWeb ? 'web' : 'local'
+    const isWebInput = /^(https?:\/\/|\/\/)/i.test(next.trim()) || next.trim().includes('://')
+    const inferredKind: FileNodeKind = isWebInput ? 'web' : 'local'
     // 若类型发生切换，立即提交一次以刷新卡片头部的「文件」/「网页」标识
     if (inferredKind !== (fileEntity?.data.fileKind ?? 'local')) {
       if (timerRef.current) clearTimeout(timerRef.current)
@@ -223,11 +276,62 @@ export function FileCardRow({
     input.click()
   }
 
-  const isWeb = fileEntity?.data.fileKind === 'web' || /^(https?:\/\/|\/\/)/i.test(urlVal) || urlVal.includes('://')
+  const handleReveal = (e: React.MouseEvent) => {
+    e.stopPropagation()
+    const ref = resolveFileUrlRef(storedUrl, { goalId, nodeId: card.uuid })
+    const abs = ref?.kind === 'absolute' ? ref.path : ref ? userAbsPath(ref.path) : null
+    if (!abs) {
+      onToast?.(t('文件路径还没准备好，暂时无法打开所在文件夹'))
+      return
+    }
+    void native()
+      .local.reveal(abs)
+      .then((r) => {
+        if (!r.ok) onToast?.(r.error || t('无法打开文件所在位置'))
+      })
+      .catch(() => onToast?.(t('无法打开文件所在位置')))
+  }
+
+  const isBoundView = (!manualPath && bound) || (manualPath && bound)
+  const showInput = !isBoundView || !storedUrl || pathCheck === 'invalid'
+  const iconName = showInput ? fileNameFromPath(urlVal || 'file') : fileNameFromPath(storedUrl)
+  const validUnbound = pathCheck === 'valid' && !isBoundView
+  const canReveal = !showInput && !isWeb && !!fileEntity && !!storedUrl
+
+  if (!showInput) {
+    return (
+      <div className="flex min-w-0 items-center gap-1.5 px-3 pb-2">
+        <FileTypeIcon name={iconName} size={14} />
+        <span title={storedUrl} className="min-w-0 flex-1 truncate text-[11px] text-ink-soft">
+          {storedUrl}
+        </span>
+        {canReveal && (
+          <button
+            type="button"
+            onClick={handleReveal}
+            onPointerDown={(e) => e.stopPropagation()}
+            title={t('在系统资源管理器中打开')}
+            aria-label={t('在系统资源管理器中打开')}
+            className="flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded text-ink-faint transition hover:bg-line/70 hover:text-seal"
+          >
+            <FolderOpen size={11} />
+          </button>
+        )}
+        <Lock
+          size={10}
+          className="shrink-0 text-ink-faint/50"
+          aria-label={t('路径已绑定：只有路径失效时才允许修改')}
+        />
+      </div>
+    )
+  }
 
   return (
     <div className="px-2.5 pb-2">
       <div className="relative flex items-center">
+        <span className="pointer-events-none absolute left-2 top-1/2 z-10 -translate-y-1/2 opacity-80">
+          <FileTypeIcon name={iconName} size={12} />
+        </span>
         <input
           type="text"
           value={urlVal}
@@ -236,21 +340,31 @@ export function FileCardRow({
           onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => e.stopPropagation()}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              handleBlur()
-            }
+            if (e.key === 'Enter') handleBlur()
           }}
-          placeholder={t('输入文件路径或网址...')}
-          title={urlVal || t('输入文件路径 (files/...) 或网址 (http/https)...')}
-          className={`w-full rounded-md border border-line/60 bg-line/25 py-1 pl-2 pr-7 text-[11px] text-ink placeholder:text-ink-faint/45 transition focus:border-seal/50 focus:bg-card focus:outline-hidden ${
-            isWeb ? 'focus:ring-1 focus:ring-indigo-500/30' : 'focus:ring-1 focus:ring-blue-500/30'
+          placeholder={t('输入 @files/… 或 @workspace/… 路径，或网址…')}
+          title={
+            pathCheck === 'invalid'
+              ? t('这个路径上的文件已经不在了：重新选择或修改路径后再点标题打开')
+              : validUnbound
+                ? t('路径有效；点节点标题打开一次即可完成绑定')
+                : urlVal || t('输入 @files/… / @workspace/… 路径，或 http(s) 网址…')
+          }
+          className={`w-full rounded-md border py-1 pl-7 pr-7 text-[11px] text-ink placeholder:text-ink-faint/45 transition focus:bg-card focus:outline-hidden ${
+            pathCheck === 'invalid'
+              ? 'border-seal/60 bg-seal/5 focus:border-seal/70 focus:ring-1 focus:ring-seal/25'
+              : validUnbound
+                ? 'border-emerald-500/45 bg-emerald-500/5 focus:border-emerald-500/60 focus:ring-1 focus:ring-emerald-500/20'
+                : isWeb
+                  ? 'border-line/60 bg-line/25 focus:border-seal/50 focus:ring-1 focus:ring-indigo-500/30'
+                  : 'border-line/60 bg-line/25 focus:border-seal/50 focus:ring-1 focus:ring-blue-500/30'
           }`}
         />
         <button
           type="button"
           onClick={handlePickLocalFile}
           onPointerDown={(e) => e.stopPropagation()}
-          title={t('选择本地文件并上传到 files/ 引用')}
+          title={t('选择本地文件并复制到 @files/')}
           className="absolute right-1 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded text-ink-faint transition hover:bg-line/70 hover:text-seal cursor-pointer"
         >
           <FolderOpen size={12} />

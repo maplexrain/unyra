@@ -11,7 +11,7 @@
  */
 
 import { memo, useEffect, useRef } from 'react'
-import { Compartment, EditorState, RangeSetBuilder } from '@codemirror/state'
+import { Annotation, Compartment, EditorState, RangeSetBuilder } from '@codemirror/state'
 import {
   Decoration,
   EditorView,
@@ -28,6 +28,7 @@ import { markdown, markdownKeymap, markdownLanguage } from '@codemirror/lang-mar
 import { languages as codeLanguages } from '@codemirror/language-data'
 import { syntaxTree } from '@codemirror/language'
 import { markdownHighlight } from '../../../lib/cmMarkdown'
+import { normalizeEditorText, sameEditorText } from '../../../lib/editorText'
 import { t } from '../../../i18n'
 
 // 1. 行级装饰插件：处理标题字号、引用块左边线、代码块底色、水平分割线与列表排版
@@ -661,6 +662,9 @@ const typoraTheme = EditorView.theme({
 
 const readOnlyComp = new Compartment()
 
+/** 标记「上层推下来的外部正文同步」，与用户输入区分（见 updateListener） */
+const externalDocSync = Annotation.define<boolean>()
+
 interface Props {
   content: string
   onChange?: (next: string) => void
@@ -708,7 +712,11 @@ export const TyporaLiveEditor = memo(function TyporaLiveEditor({
             if (update.docChanged) {
               const next = update.state.doc.toString()
               valueRef.current = next
-              changeRef.current?.(next)
+              // 外部 content 同步不是用户编辑，不能回传 onChange 生成一条假暂存
+              const fromUser = update.transactions.some(
+                (tr) => tr.docChanged && !tr.annotation(externalDocSync),
+              )
+              if (fromUser) changeRef.current?.(next)
             }
           }),
         ],
@@ -736,20 +744,24 @@ export const TyporaLiveEditor = memo(function TyporaLiveEditor({
   useEffect(() => {
     const view = viewRef.current
     if (!view) return
-    // 若与本地最新值一致，说明是由本地内部打字 updateListener 触发的父级重渲染，避免重复 dispatch 破坏选区
-    if (content === valueRef.current) return
+    // 若与本地最新值一致（只差 CRLF / LF 也算一致），说明是父级因内部打字重渲染，
+    // 不能再 dispatch：那会破坏选区，还会被当成一次用户编辑。
+    if (sameEditorText(content, valueRef.current)) return
     const currentDoc = view.state.doc.toString()
-    const normContent = content.replace(/\r\n/g, '\n')
-    if (normContent !== currentDoc) {
+    const normContent = normalizeEditorText(content)
+    if (sameEditorText(normContent, currentDoc)) {
       valueRef.current = normContent
-      const prevSel = view.state.selection.main
-      const safeAnchor = Math.min(prevSel.anchor, normContent.length)
-      const safeHead = Math.min(prevSel.head, normContent.length)
-      view.dispatch({
-        changes: { from: 0, to: currentDoc.length, insert: normContent },
-        selection: { anchor: safeAnchor, head: safeHead },
-      })
+      return
     }
+    valueRef.current = normContent
+    const prevSel = view.state.selection.main
+    const safeAnchor = Math.min(prevSel.anchor, normContent.length)
+    const safeHead = Math.min(prevSel.head, normContent.length)
+    view.dispatch({
+      changes: { from: 0, to: currentDoc.length, insert: normContent },
+      selection: { anchor: safeAnchor, head: safeHead },
+      annotations: externalDocSync.of(true),
+    })
   }, [content])
 
   return (

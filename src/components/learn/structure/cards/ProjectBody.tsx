@@ -6,8 +6,8 @@
  */
 
 import type { Dispatch, SetStateAction } from 'react'
-import { ChevronDown, ChevronRight, ExternalLink, Folder, FolderOpen } from 'lucide-react'
-import { FileIcon as FileSymbolIcon } from '@react-symbols/icons/utils'
+import { ChevronDown, ChevronRight, ExternalLink, Folder, FolderOpen, Lock } from 'lucide-react'
+import { FileTypeIcon } from '../../FileTypeIcon'
 import { t } from '../../../../i18n'
 import type { MenuState } from '../canvasTypes'
 import { clientToLocal } from '../canvasCoords'
@@ -67,7 +67,7 @@ export function ProjectBody({
           <span className="min-w-0 flex-1 truncate text-[11px] text-ink-faint">{card.subtitle}</span>
           <button
             type="button"
-            title={t('声明这条路径（相对目标根目录或电脑绝对路径）')}
+            title={t('声明这条路径（@files/… / @workspace/… / @goal/…，或电脑绝对路径）')}
             className="topo-btn shrink-0"
             onClick={(e) => openPathForm(e, '')}
           >
@@ -109,14 +109,23 @@ export function ProjectBody({
         >
           {card.project.path}
         </span>
-        <button
-          type="button"
-          title={t('修改这条声明（路径或拼法）')}
-          className="topo-btn shrink-0"
-          onClick={(e) => openPathForm(e, card.project?.path ?? '')}
-        >
-          {t('改路径')}
-        </button>
+        {card.project.pathBound !== false && card.project.resolved && (
+          <Lock
+            size={10}
+            className="shrink-0 text-ink-faint/50"
+            aria-label={t('路径已绑定：只有路径失效时才允许修改')}
+          />
+        )}
+        {(card.project.pathBound === false || !card.project.resolved) && (
+          <button
+            type="button"
+            title={t('修改这条声明（路径或拼法）')}
+            className="topo-btn shrink-0"
+            onClick={(e) => openPathForm(e, card.project?.path ?? '')}
+          >
+            {t('改路径')}
+          </button>
+        )}
       </div>
       {projExpanded[card.uuid]?.has('') && (
         <WheelStop
@@ -161,13 +170,7 @@ export function ProjectBody({
                       )
                     ) : (
                       /* 文件行也按扩展名认图标（资源管理器 / 页签栏同一套），不再一律画纸页 */
-                      <FileSymbolIcon
-                        fileName={row.name}
-                        autoAssign={true}
-                        width={12}
-                        height={12}
-                        className="shrink-0"
-                      />
+                      <FileTypeIcon name={row.name} size={12} />
                     )}
                     <span className="min-w-0 flex-1 truncate">{row.name}</span>
                     {!row.isDirectory && <ExternalLink size={9} className="shrink-0 text-ink-faint/60" />}

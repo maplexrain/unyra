@@ -177,6 +177,8 @@ const dict: Record<string, string> = {
   '在系统资源管理器里定位「{0}」（点击行；右键：改名 / 定位）': 'Reveal "{0}" in the system file manager (click the row; right-click: rename / reveal)',
   '这个节点目录下的真实文件夹（{0}/）；点行展开看磁盘上实际有什么，右键新建目录 / 文件': 'The real folder under the directory of this node ({0}/); click the row to see what is actually on disk, right-click to create folders / files',
   '在资源管理器中打开': 'Reveal in explorer',
+  '在系统资源管理器里定位这份文件': 'Reveal this file in the system file manager',
+  '没能在资源管理器中定位这份文件': "Couldn't locate this file in the file manager",
   '打开学习文档': 'Open study document',
   '打开结构': 'Open structure',
   '打开大纲': 'Open outline',
@@ -208,6 +210,11 @@ const dict: Record<string, string> = {
   '未保存': 'Unsaved',
   '保存中…': 'Saving…',
   '保存失败': 'Save failed',
+  '保存': 'Save',
+  '保存中': 'Saving',
+  '导航': 'Navigation',
+  '文档导航': 'Document outline',
+  '这份文档没有标题': 'This document has no headings',
   '{0} 字': '{0} characters',
   '读取失败': 'Failed to read',
   '正在读取 {0}…': 'Reading {0}…',
@@ -237,6 +244,26 @@ const dict: Record<string, string> = {
   '先拟标题与描述，正文紧接着就写；等待期间可以在右侧继续追问。': 'It drafts the title and description first, then writes the document; keep asking questions on the right while you wait.',
   '选中的内容里没有可注解的文字': 'The selection contains no annotatable text',
   '该词已不在正文中，无法注解': 'This term is no longer in the document, so it cannot be annotated',
+
+  // ---------- 内置 DOCX 编辑器 / EPUB 浏览器 ----------
+  '正在加载 DOCX 编辑器…': 'Loading DOCX editor…',
+  '正在加载 EPUB 浏览器…': 'Loading EPUB reader…',
+  '这本 EPUB 打不开': "This EPUB can't be opened",
+  '正在打开 EPUB…': 'Opening EPUB…',
+  '收起目录': 'Collapse contents',
+  '展开目录': 'Expand contents',
+  '缩小字号': 'Decrease font size',
+  '放大字号': 'Increase font size',
+  '上一页': 'Previous page',
+  '下一页': 'Next page',
+  '目录': 'Contents',
+  '未命名章节': 'Untitled chapter',
+  '这本 EPUB 没有目录': 'This EPUB has no table of contents',
+  'EPUB 文件在外部被修改，正在重新加载': 'The EPUB was changed outside Unyra; reloading',
+  '有未保存的改动': 'Unsaved changes',
+  '保存失败，先不关闭了': 'Save failed; keeping the tab open',
+  '编辑器还没有准备好，稍后再试': 'The editor is not ready yet; try again in a moment',
+  '文件在外部被修改；当前编辑仍保留，保存会覆盖外部版本': 'The file was changed outside Unyra. Your edits are kept; saving will overwrite the external version',
 
   // ---------- 划词菜单 / 注解输入区 ----------
   '学习': 'Learn',
@@ -620,6 +647,12 @@ const dict: Record<string, string> = {
   '撤回上一步': 'Undo last step',
   '适应画布': 'Fit canvas',
   '自动排列': 'Auto arrange',
+  '排列方式': 'Arrangement',
+  '排列方式：{0}': 'Arrangement: {0}',
+  '分层折叠': 'Layered fold',
+  '纯密铺': 'Dense pack',
+  '按层级折列，父子成组': 'Fold by depth and keep parent-child groups together',
+  '最短列装填，卡片更紧凑': 'Fill the shortest column for a tighter graph',
   '新手教学': 'Guided tour',
   '跳过教学': 'Skip tour',
   '上一步': 'Back',
@@ -658,8 +691,8 @@ const dict: Record<string, string> = {
   '左上角为缩略小地图：当学习体系规模逐渐扩大时，点击或拖动小地图视野框即可快速穿梭定位，随时掌握全图脉络。':
     'The top-left mini-map provides full-course navigation: as your knowledge network expands, click or drag the viewport box to fly across the canvas and stay oriented.',
   '画布辅助工具组': 'Canvas control toolset',
-  '右下角工具组支持视口缩放、切换直线/曲线连线风格、撤销操作、一键适应全图居中以及智能自动排列。想重温本教学，随时点击最右侧的问号。':
-    'The bottom-right controls provide zoom, line style toggle, undo, fit to screen, and auto arrange. To replay this guided tour, click the question mark button anytime.',
+  '右下角工具组支持视口缩放、切换直线/曲线连线风格、撤销操作、一键适应全图居中，以及用「排列方式」菜单在分层折叠和纯密铺之间切换并重排。想重温本教学，随时点击最右侧的问号。':
+    'The bottom-right controls provide zoom, line style toggle, undo, fit to screen, and an Arrangement menu for switching between Layered fold and Dense pack and reflowing the graph. To replay this guided tour, click the question mark button anytime.',
   /* ---------- 结构画布：视频节点（目标 × 视频的绑定，见 learn/video/nodes） ---------- */
   '视频节点拖到空白处放下：它不挂进大纲树，只把一个视频绑到这个目标':
     'Drop the video node on empty canvas: it never joins the outline tree — it just binds one video to this goal',
