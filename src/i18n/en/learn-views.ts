@@ -238,6 +238,26 @@ const dict: Record<string, string> = {
   '选中的内容里没有可注解的文字': 'The selection contains no annotatable text',
   '该词已不在正文中，无法注解': 'This term is no longer in the document, so it cannot be annotated',
 
+  // ---------- 内置 DOCX 编辑器 / EPUB 浏览器 ----------
+  '正在加载 DOCX 编辑器…': 'Loading DOCX editor…',
+  '正在加载 EPUB 浏览器…': 'Loading EPUB reader…',
+  '这本 EPUB 打不开': "This EPUB can't be opened",
+  '正在打开 EPUB…': 'Opening EPUB…',
+  '收起目录': 'Collapse contents',
+  '展开目录': 'Expand contents',
+  '缩小字号': 'Decrease font size',
+  '放大字号': 'Increase font size',
+  '上一页': 'Previous page',
+  '下一页': 'Next page',
+  '目录': 'Contents',
+  '未命名章节': 'Untitled chapter',
+  '这本 EPUB 没有目录': 'This EPUB has no table of contents',
+  'EPUB 文件在外部被修改，正在重新加载': 'The EPUB was changed outside Unyra; reloading',
+  '有未保存的改动': 'Unsaved changes',
+  '保存失败，先不关闭了': 'Save failed; keeping the tab open',
+  '编辑器还没有准备好，稍后再试': 'The editor is not ready yet; try again in a moment',
+  '文件在外部被修改；当前编辑仍保留，保存会覆盖外部版本': 'The file was changed outside Unyra. Your edits are kept; saving will overwrite the external version',
+
   // ---------- 划词菜单 / 注解输入区 ----------
   '学习': 'Learn',
   '深入学习「{0}」：创建一个下级节点并展开讲解': 'Learn "{0}" in depth: create a child node and teach it',

@@ -124,6 +124,8 @@ export interface NativeBridge {
     /** 读本地媒体文件（多媒体预览页签用）：mime + base64 data URL */
     readMedia(path: string): Promise<{ ok: true; mime: string; dataUrl: string } | { ok: false; error: string }>
     write(path: string, content: string): Promise<{ ok: boolean; error?: string }>
+    /** 写回二进制（DOCX 编辑器保存用）：原样写字节，不做 utf-8 转码 */
+    writeBytes(path: string, bytes: Uint8Array): Promise<{ ok: boolean; error?: string }>
     reveal(path: string): Promise<StorageOk | StorageFail>
     ensureVimConfig?(): Promise<{ ok: boolean; path: string; created: boolean; error?: string }>
     /** 弹原生多选框挑几个本地文件（拖拽之外的第二个入口） */

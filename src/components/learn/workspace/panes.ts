@@ -18,7 +18,7 @@ import type {
 } from '../../../learn/types'
 import { docOf, emptyDocs } from '../../../learn/types'
 import { draftOf } from '../../../learn/drafts'
-import { isPdfFile, isPreviewable, tabNodeId, tabTitle, viewOf } from '../../../learn/tabs'
+import { hasDedicatedFileView, isPdfFile, isPreviewable, tabNodeId, tabTitle, viewOf } from '../../../learn/tabs'
 import { groupOf, type DocGroup, type DocWorkspace } from '../../../learn/groups'
 import { nodeById } from '../../../learn/v4/view'
 import type { Exam, ExamAttempt } from '../../../learn/exam'
@@ -179,6 +179,10 @@ export function paneInfo(
           updatedAt: superRec.updatedAt,
         } as SuperDocFile)
       : null
+  const dedicatedFileView = !!tab && (
+    (tab.ref.kind === 'local' && hasDedicatedFileView(tab.ref.path)) ||
+    (tab.ref.kind === 'ws' && hasDedicatedFileView(tab.ref.seg))
+  )
   return {
     group,
     tab,
@@ -196,6 +200,7 @@ export function paneInfo(
       tab.ref.kind !== 'blank' &&
       tab.ref.kind !== 'draft' &&
       !empty &&
+      !dedicatedFileView &&
       (tab.ref.kind !== 'local' || isPreviewable(tab.ref.path)),
     emptyNote: empty,
   }
@@ -220,6 +225,9 @@ export function hasDocFloat(dg: DocPaneInfo): boolean {
   // PDF 浏览页不画：严格只读（本地文件与工作区文件两条路都可能落到 PDF）
   if (ref.kind === 'local' && isPdfFile(ref.path)) return false
   if (ref.kind === 'ws' && isPdfFile(ref.seg)) return false
+  // DOCX 编辑器 / EPUB 浏览器自带工具栏，阅读/编辑切换对它们没有意义
+  if (ref.kind === 'local' && hasDedicatedFileView(ref.path)) return false
+  if (ref.kind === 'ws' && hasDedicatedFileView(ref.seg)) return false
   return !NO_FLOAT_KINDS.has(ref.kind)
 }
 

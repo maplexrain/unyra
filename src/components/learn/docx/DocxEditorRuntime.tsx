@@ -1,0 +1,170 @@
+/*
+ * 内置 DOCX 编辑器的**重运行时**：OOXML 解析、分页排版与编辑都在这份懒加载包里。
+ *
+ * 为什么单独拆一个文件：@docx-editor.dev/core 的包体不小，只有真的打开 .docx 时
+ * 才该下载它；页签加载器（DocxDocView）先读字节、再挂这份组件。
+ */
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Loader2, Save } from 'lucide-react'
+import { DocxEditor, type DocxEditorRef } from '@docx-editor.dev/react'
+import { zhCN } from '@docx-editor.dev/i18n'
+import '@docx-editor.dev/react/styles.css'
+import { t } from '../../../i18n'
+import { markBinaryDocDirty, registerBinaryDoc, unregisterBinaryDoc } from '../../../learn/binaryDocs'
+
+export interface DocxEditorRuntimeProps {
+  tabId: string
+  bytes: Uint8Array
+  title: string
+  /** 在眼前吗：Ctrl+S 只在该页签激活时接管 */
+  active: boolean
+  /** 写回原文件；成功返回 null，失败返回一句可直接显示的话 */
+  onSaveBytes: (bytes: Uint8Array) => Promise<string | null>
+  onToast: (message: string) => void
+  /** 脏标记变化（外层据此决定外部改文件时要不要自动重载） */
+  onDirtyChange?: (dirty: boolean) => void
+}
+
+/**
+ * 保存按钮 / Ctrl+S 共用同一条保存链。
+ *
+ * 编辑器内部维护撤销栈与选区；这里只从 ref 取当前序列化结果，再走二进制定点写回，
+ * 不重建 document，因此保存完不会丢光标。
+ */
+export default function DocxEditorRuntime({
+  tabId,
+  bytes,
+  title,
+  active,
+  onSaveBytes,
+  onToast,
+  onDirtyChange,
+}: DocxEditorRuntimeProps) {
+  const editorRef = useRef<DocxEditorRef | null>(null)
+  const [dirty, setDirty] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const inFlightRef = useRef<Promise<boolean> | null>(null)
+
+  const markDirty = useCallback(
+    (next: boolean) => {
+      setDirty(next)
+      markBinaryDocDirty(tabId, next)
+      onDirtyChange?.(next)
+    },
+    [onDirtyChange, tabId],
+  )
+
+  const save = useCallback((): Promise<boolean> => {
+    // 保存进行中时复用同一个 promise：用户刚点保存又立刻关页签，关闭流程要等它落盘，
+    // 不能因为 saving=true 就判定失败。
+    if (inFlightRef.current) return inFlightRef.current
+    const editor = editorRef.current
+    if (!editor) return Promise.resolve(false)
+    const run = (async (): Promise<boolean> => {
+      setSaving(true)
+      setSaveError(null)
+      try {
+        const buf = await editor.save()
+        if (!buf) {
+          setSaveError(t('编辑器还没有准备好，稍后再试'))
+          return false
+        }
+        const error = await onSaveBytes(new Uint8Array(buf))
+        if (error) {
+          setSaveError(error)
+          onToast(error)
+          return false
+        }
+        markDirty(false)
+        onToast(t('已保存「{0}」', title))
+        return true
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err)
+        setSaveError(message || t('保存失败'))
+        onToast(message || t('保存失败'))
+        return false
+      } finally {
+        setSaving(false)
+      }
+    })()
+    inFlightRef.current = run
+    void run.finally(() => {
+      if (inFlightRef.current === run) inFlightRef.current = null
+    })
+    return run
+  }, [markDirty, onSaveBytes, onToast, title])
+
+  // 保存函数会随 saving 状态重建；登记到关闭流程时用 ref 转一层，
+  // 避免每次 saving 变化都触发“注销 → 清脏 → 重登记”，把未保存标记误清掉。
+  const saveRef = useRef<() => Promise<boolean>>(async () => false)
+  useEffect(() => {
+    saveRef.current = save
+  }, [save])
+  useEffect(() => {
+    registerBinaryDoc(tabId, () => saveRef.current())
+    return () => unregisterBinaryDoc(tabId)
+  }, [tabId])
+
+  // Ctrl+S：捕获阶段先截住，避免全局“保存当前文档”把它当成普通文本页签。
+  useEffect(() => {
+    if (!active) return
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 's') {
+        event.preventDefault()
+        event.stopImmediatePropagation()
+        void save()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [active, save])
+
+  return (
+    <div className="relative flex min-h-0 flex-1 flex-col bg-[#f2f0ea]">
+      {(dirty || saving || saveError) && (
+        <div className="pointer-events-none absolute right-3 top-2 z-[80] flex items-center gap-1.5 rounded-full border border-line/80 bg-card/95 px-2.5 py-1 text-[10.5px] shadow-sm backdrop-blur">
+          {saving ? (
+            <>
+              <Loader2 size={11} className="animate-spin text-ink-faint" />
+              <span className="text-ink-soft">{t('保存中…')}</span>
+            </>
+          ) : saveError ? (
+            <span className="max-w-[280px] truncate text-red-500" title={saveError}>
+              {saveError}
+            </span>
+          ) : (
+            <>
+              <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+              <span className="text-ink-soft">{t('有未保存的改动')}</span>
+              <button
+                type="button"
+                className="pointer-events-auto ml-0.5 flex items-center gap-1 rounded-full bg-ink-strong px-2 py-0.5 text-[10px] text-white transition hover:opacity-85"
+                onClick={() => void save()}
+              >
+                <Save size={10} />
+                {t('保存')}
+              </button>
+            </>
+          )}
+        </div>
+      )}
+      <div className="min-h-0 flex-1">
+        <DocxEditor
+          ref={editorRef}
+          document={bytes}
+          fonts={[]}
+          mode="edit"
+          title={title}
+          i18n={zhCN}
+          locale="zh-CN"
+          measurementUnit="cm"
+          colorMode="system"
+          onSave={() => void save()}
+          onChange={() => markDirty(true)}
+          className="h-full"
+        />
+      </div>
+    </div>
+  )
+}

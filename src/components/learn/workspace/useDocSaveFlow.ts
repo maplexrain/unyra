@@ -23,6 +23,7 @@ import {
 } from 'react'
 import { type LearnStore, type LearnTab, type TabRef } from '../../../learn/types'
 import { draftOf, dropDraft, dropDrafts, putDraft, stageDraft } from '../../../learn/drafts'
+import { isBinaryDocDirty, saveBinaryDoc } from '../../../learn/binaryDocs'
 import { formatSourceOnSave } from '../../../lib/formatSource'
 import {
   closeTabs,
@@ -402,14 +403,14 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
       if (!g) return
       const r = closeTabs(g.tabs, id, mode, g.active, opts?.closingIds)
       const closingIds = g.tabs.filter((t) => !r.tabs.some((k) => k.id === t.id)).map((t) => t.id)
-      const dirtyIds = closingIds.filter((tid) => s.drafts[tid] !== undefined)
+      const dirtyIds = closingIds.filter((tid) => s.drafts[tid] !== undefined || isBinaryDocDirty(tid))
       /*
        * skipDirty（:tabo 的平滑版）：有未保存改动的页签**跳过不关**，剩下的照常收掉。
        * 打断式确认在批量关闭时很磨人——关 5 个页签弹一次窗，只为其中 1 个没保存的；
        * 跳过它留下来的那一枚自己还看得见，要保存要放弃用户自己说了算。
        */
       if (dirtyIds.length && opts?.skipDirty) {
-        const keepIds = closingIds.filter((tid) => s.drafts[tid] === undefined)
+        const keepIds = closingIds.filter((tid) => s.drafts[tid] === undefined && !isBinaryDocDirty(tid))
         if (keepIds.length) applyClose(group, id, mode, keepIds)
         return
       }
@@ -698,6 +699,12 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
     const s = getLatest()
     const tab = focusedTab(s.docArea)
     if (!tab) return
+    // DOCX 的正文不在 drafts 里；它的保存由编辑器实例完成（见 learn/binaryDocs）
+    if (isBinaryDocDirty(tab.id)) {
+      const ok = await saveBinaryDoc(tab.id)
+      if (!ok) onToast(t('保存失败'))
+      return
+    }
     if (draftOf(s.drafts, tab.id) === undefined) {
       await flush()
       onToast(t('已是最新，没有未保存的改动'))
@@ -732,12 +739,20 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
         const s = getLatest()
         const idx = rest.findIndex((tid) => {
           const tab = findTab(s.docArea, tid)
-          return !!tab && s.drafts[tid] !== undefined
+          return !!tab && (s.drafts[tid] !== undefined || isBinaryDocDirty(tid))
         })
         if (idx < 0) break
         const tab = findTab(s.docArea, rest[idx])
         rest = rest.slice(idx + 1)
         if (!tab) continue
+        if (isBinaryDocDirty(tab.id)) {
+          const ok = await saveBinaryDoc(tab.id)
+          if (!ok) {
+            onToast(t('保存失败，先不关闭了'))
+            return
+          }
+          continue
+        }
         const conflictPath = diskPathOf(s, tab.ref)
         if (conflictPath && conflictsRef.current[conflictPath]) {
           setPendingConflict({

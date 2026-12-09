@@ -40,6 +40,10 @@ import type {
   WebTabMeta,
 } from '../../learn/types'
 import { notesOf } from '../../learn/types'
+import {
+  binaryDirtySnapshot,
+  subscribeBinaryDirty,
+} from '../../learn/binaryDocs'
 import { recentOpens, type RecentOpen } from '../../learn/recents'
 import {
   activeIdsOf,
@@ -384,7 +388,15 @@ export default function LearnWorkspace({
    * 关掉某个节点的教学文档页签，那个节点就不再是选中样式（这正是需求要的行为）。
    */
   /** 有未保存改动的页签 id（页签栏据此把关闭键画成一颗圆点） */
-  const unsavedIds = useMemo(() => new Set(Object.keys(store.drafts)), [store.drafts])
+  const dirtyBinaryTabs = useSyncExternalStore(
+    subscribeBinaryDirty,
+    binaryDirtySnapshot,
+    binaryDirtySnapshot,
+  )
+  const unsavedIds = useMemo(
+    () => new Set([...Object.keys(store.drafts), ...dirtyBinaryTabs]),
+    [dirtyBinaryTabs, store.drafts],
+  )
 
   /**
    * 试卷副本页签的标题：「《卷名》 9/20 · 8/12」。

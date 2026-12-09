@@ -16,6 +16,12 @@ import { loadAgentSettings } from '../agent/settings'
 /** 能渲染出预览的扩展名：markdown、html 与 typst。别的文本类型只能看源码（见 viewOf） */
 const PREVIEW_EXTS = ['.md', '.markdown', '.html', '.htm', '.typ', '.typst']
 
+/** 内置 DOCX 编辑器页签：Office Open XML 文档不按文本读，走专用编辑器 */
+const DOCX_EXTS = new Set(['.docx'])
+
+/** 内置 EPUB 浏览器页签：电子书是压缩包，按专用阅读器打开 */
+const EPUB_EXTS = new Set(['.epub'])
+
 /** 本地文件的**媒体预览**扩展名：图片 / 音频 / 视频（看的是内容本身，不是文本） */
 const MEDIA_EXTS = new Set([
   '.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.bmp', '.ico', '.avif',
@@ -40,6 +46,24 @@ export function extOf(name: string): string {
 /** 这个文件能不能预览（md / html） */
 export function isPreviewable(name: string): boolean {
   return PREVIEW_EXTS.includes(extOf(name))
+}
+
+/** 这是不是一个 DOCX 文件：打开时进内置编辑器，而不是源码编辑器 */
+export function isDocxFile(name: string): boolean {
+  return DOCX_EXTS.has(extOf(name))
+}
+
+/** 这是不是一个 EPUB 文件：打开时进内置电子书浏览器，而不是源码编辑器 */
+export function isEpubFile(name: string): boolean {
+  return EPUB_EXTS.has(extOf(name))
+}
+
+/**
+ * 这批文件有**专用视图**（DOCX 编辑器 / EPUB 浏览器）。
+ * 它们都不该落到源码编辑器，也不该让 DocFloat 画阅读/编辑切换按钮。
+ */
+export function hasDedicatedFileView(name: string): boolean {
+  return isDocxFile(name) || isEpubFile(name)
 }
 
 /** 这个文件是不是走**媒体预览**的（图片 / 音频 / 视频） */
@@ -425,6 +449,8 @@ export function viewOf(tab: LearnTab, empty = false): DocView {
   if (tab.ref.kind === 'local' || tab.ref.kind === 'ws') {
     const name = tab.ref.kind === 'local' ? tab.ref.path : tab.ref.seg
     if (isMediaFile(name)) return 'media'
+    // DOCX / EPUB 是专用页：没有源码/预览二选一，交给自己的组件渲染
+    if (hasDedicatedFileView(name)) return 'preview'
     return 'source'
   }
   return 'preview'
@@ -483,11 +509,11 @@ export function canTabSwitchToEdit(tab?: LearnTab | null): boolean {
   }
   if (kind === 'local') {
     const p = String(ref?.path ?? (tab as any).path ?? '').toLowerCase()
-    return !isMediaFile(p) && !p.endsWith('.pdf')
+    return !isMediaFile(p) && !p.endsWith('.pdf') && !hasDedicatedFileView(p)
   }
   if (kind === 'ws') {
     const seg = String(ref?.seg ?? (tab as any).seg ?? '').toLowerCase()
-    return !isMediaFile(seg) && !seg.endsWith('.pdf')
+    return !isMediaFile(seg) && !seg.endsWith('.pdf') && !hasDedicatedFileView(seg)
   }
   return false
 }

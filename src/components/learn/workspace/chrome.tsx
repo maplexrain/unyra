@@ -464,7 +464,7 @@ export function EmptyDoc({
           <QuickEntry
             icon={<FolderOpen size={22} className="stroke-[1.75]" />}
             label={t('本地文件')}
-            hint={t('Markdown / TXT / 代码')}
+            hint={t('Markdown / TXT / DOCX / EPUB')}
             onClick={onPickLocal}
           />
           {onOpenWeb && (

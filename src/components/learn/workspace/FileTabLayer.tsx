@@ -2,14 +2,16 @@ import { memo, useState, useEffect } from 'react'
 import type { Annotation, LearnStore, LearnTab, TabRef } from '../../../learn/types'
 import type { FileOcrCache } from '../../../learn/v4/model'
 import type { NodeRecord } from '../../../learn/v4/types'
-import { newDraftKey } from '../../../learn/tabs'
-import { viewOf } from '../../../learn/tabs'
+import { isDocxFile, isEpubFile, newDraftKey, viewOf } from '../../../learn/tabs'
+import { isBinaryDocDirty } from '../../../learn/binaryDocs'
 import { wsRelOfTab } from '../../../learn/workspace'
 import { userAbsPath } from '../../../lib/storage'
 import { localRevealKey, requestSourceReveal } from '../../../lib/docReveal'
 import type { OutlineHandle } from '../../../lib/outline'
 import { draftOf } from '../../../learn/drafts'
 import LocalDoc from '../LocalDoc'
+import DocxDocView from '../docx/DocxDocView'
+import EpubDocView from '../epub/EpubDocView'
 import { t } from '../../../i18n'
 
 export interface FileTabLayerProps {
@@ -86,7 +88,9 @@ export const FileTabLayer = memo(function FileTabLayer({
     <>
       {tabs.map((tab) => {
         const isActive = tab.id === activeTabId
-        const isMounted = isActive || mountedIds.includes(tab.id)
+        // DOCX 有未保存改动时不能被“最近 5 个”的虚拟化淘汰：文本有暂存区，
+        // 二进制编辑器的撤销栈只在实例里，卸载就等于丢。
+        const isMounted = isActive || mountedIds.includes(tab.id) || isBinaryDocDirty(tab.id)
         if (!isMounted) return null
 
         let absPath: string | null = null
@@ -113,6 +117,8 @@ export const FileTabLayer = memo(function FileTabLayer({
         const draft = draftOf(store.drafts, tab.id)
         const currentView = viewOf(tab, false)
         const tick = localTicks[validPath] ?? 0
+        const dedicated =
+          isDocxFile(validPath) ? 'docx' : isEpubFile(validPath) ? 'epub' : null
         // 这枚页签背后的文件节点：标注 / OCR 缓存都从节点读、往节点写
         const fileNode =
           tab.ref.kind === 'local' && tab.ref.fileNodeId
@@ -127,38 +133,57 @@ export const FileTabLayer = memo(function FileTabLayer({
             className={isActive ? 'print-flat relative flex min-h-0 flex-1 flex-col' : 'hidden'}
             {...(!isActive ? { hidden: true } : {})}
           >
-            <LocalDoc
-              path={validPath}
-              view={currentView}
-              scale={docScale}
-              editorScale={editorScale}
-              draft={draft}
-              savedText={localSaved?.path === validPath ? localSaved.text : undefined}
-              tick={tick}
-              onDraft={(text) => stageLocalDraft(tab.id, text)}
-              saving={docSaving}
-              saveError={docSaveError}
-              onMissing={() => closeTab(groupId, tab.id, 'self', { confirm: false })}
-              outlineSlot={getOutlineSlot(tab.id)}
-              onNeedEdit={() => setTabView(tab.id, 'source')}
-              onRevealSource={(loc) => {
-                requestSourceReveal(localRevealKey(validPath), loc.start, loc.end)
-                setTabView(tab.id, 'source')
-              }}
-              onCloseTab={(force) => closeTab(groupId, tab.id, 'self', { confirm: !force })}
-              onCloseOtherTabs={(force, opts) => closeTab(groupId, tab.id, 'others', { confirm: !force, skipDirty: opts?.skipDirty })}
-              onNewTab={() => openTab?.({ kind: 'draft', key: newDraftKey() })}
-              onToast={onToast}
-              onPdfCreateNode={(p, title, seed) =>
-                onPdfCreateNode(p, title, seed, { tabId: tab.id, groupId })
-              }
-              fileNodeId={nodeId}
-              nodeAnnotations={fileNode?.kind === 'file' ? fileNode.data.annotations : undefined}
-              nodeOcrCache={fileNode?.kind === 'file' ? fileNode.data.ocrCache : undefined}
-              onPdfUpdateNode={
-                nodeId && onPatchFileNode ? (patch) => onPatchFileNode(nodeId, patch) : undefined
-              }
-            />
+            {dedicated === 'docx' ? (
+              <DocxDocView
+                tabId={tab.id}
+                path={validPath}
+                active={isActive}
+                tick={tick}
+                onToast={onToast}
+                onMissing={() => closeTab(groupId, tab.id, 'self', { confirm: false })}
+              />
+            ) : dedicated === 'epub' ? (
+              <EpubDocView
+                path={validPath}
+                active={isActive}
+                tick={tick}
+                onToast={onToast}
+                onMissing={() => closeTab(groupId, tab.id, 'self', { confirm: false })}
+              />
+            ) : (
+              <LocalDoc
+                path={validPath}
+                view={currentView}
+                scale={docScale}
+                editorScale={editorScale}
+                draft={draft}
+                savedText={localSaved?.path === validPath ? localSaved.text : undefined}
+                tick={tick}
+                onDraft={(text) => stageLocalDraft(tab.id, text)}
+                saving={docSaving}
+                saveError={docSaveError}
+                onMissing={() => closeTab(groupId, tab.id, 'self', { confirm: false })}
+                outlineSlot={getOutlineSlot(tab.id)}
+                onNeedEdit={() => setTabView(tab.id, 'source')}
+                onRevealSource={(loc) => {
+                  requestSourceReveal(localRevealKey(validPath), loc.start, loc.end)
+                  setTabView(tab.id, 'source')
+                }}
+                onCloseTab={(force) => closeTab(groupId, tab.id, 'self', { confirm: !force })}
+                onCloseOtherTabs={(force, opts) => closeTab(groupId, tab.id, 'others', { confirm: !force, skipDirty: opts?.skipDirty })}
+                onNewTab={() => openTab?.({ kind: 'draft', key: newDraftKey() })}
+                onToast={onToast}
+                onPdfCreateNode={(p, title, seed) =>
+                  onPdfCreateNode(p, title, seed, { tabId: tab.id, groupId })
+                }
+                fileNodeId={nodeId}
+                nodeAnnotations={fileNode?.kind === 'file' ? fileNode.data.annotations : undefined}
+                nodeOcrCache={fileNode?.kind === 'file' ? fileNode.data.ocrCache : undefined}
+                onPdfUpdateNode={
+                  nodeId && onPatchFileNode ? (patch) => onPatchFileNode(nodeId, patch) : undefined
+                }
+              />
+            )}
           </div>
         )
       })}

@@ -1,9 +1,10 @@
 /**
- * 外部文件的读写入口（拖进归一浏览的那些 txt / markdown / html）。
+ * 外部文件的读写入口（拖进归一浏览的那些文本、DOCX、EPUB、媒体文件）。
  *
  * 为什么不走 lib/storage：那套 API 的路径一律是**相对数据根**的，由主进程逐段校验
  * 并挡掉越界——而拖进来的文件本来就在用户自己的目录里，套不进去。主进程因此另开了
- * 一组 local:* 通道（见 electron/storage 的 LOCAL_TEXT_EXTS），只认绝对路径、只放行文本。
+ * 一组 local:* 通道（见 electron/storage 的 LOCAL_TEXT_EXTS / LOCAL_MEDIA_EXTS），
+ * 只认绝对路径，按扩展名放行文本、预览媒体与专用 DOCX/EPUB。
  *
  * 这里只做三件事：转发、把「桥都没拿到」这种环境错误收成同一形状的失败、
  * 以及把拖拽事件里的 File 转成路径。调用方一律拿到 { ok, error } 而不是异常。
@@ -101,6 +102,21 @@ export async function readLocalImage(path: string): Promise<string | null> {
 export async function writeLocalFile(path: string, content: string): Promise<string | null> {
   try {
     const r = await native().local.write(path, content)
+    if (!r.ok) return r.error ?? t('保存失败')
+    for (const listener of localFileWrittenListeners) listener(path)
+    return null
+  } catch {
+    return t('保存失败：应用没有跑在 Electron 里')
+  }
+}
+
+/**
+ * 写回外部二进制文件（内置 DOCX 编辑器保存用）。
+ * 必须走 writeBytes：DOCX 是 ZIP，按文本写会把压缩包写坏。
+ */
+export async function writeLocalFileBytes(path: string, bytes: Uint8Array): Promise<string | null> {
+  try {
+    const r = await native().local.writeBytes(path, bytes)
     if (!r.ok) return r.error ?? t('保存失败')
     for (const listener of localFileWrittenListeners) listener(path)
     return null

@@ -198,6 +198,9 @@ const api = {
     readMedia: (path: string): Promise<LocalMediaResult> => ipcRenderer.invoke('local:readMedia', path),
     write: (path: string, content: string): Promise<LocalWriteResult> =>
       ipcRenderer.invoke('local:write', path, content),
+    /** 写回 DOCX 原始字节（内置 DOCX 编辑器保存用；文本通道会把 ZIP 写坏） */
+    writeBytes: (path: string, bytes: Uint8Array): Promise<LocalWriteResult> =>
+      ipcRenderer.invoke('local:writeBytes', path, bytes),
     reveal: (path: string): Promise<StorageOk | StorageFail> => ipcRenderer.invoke('local:reveal', path),
     ensureVimConfig: () => ipcRenderer.invoke('local:ensureVimConfig'),
     pick: (): Promise<{ ok: boolean; canceled?: boolean; paths?: string[] }> =>

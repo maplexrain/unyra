@@ -24,6 +24,16 @@ describe('页签文件图标扩展名映射测试 (TabTypeIcon)', () => {
     expect(pdfHtml).toContain('title="research_paper.pdf"')
     expect(pdfHtml).toContain('<svg')
     expect(pdfHtml).toContain('width="16"')
+
+    const docxTab: TabRef = { kind: 'local', path: 'E:/docs/课程讲义.docx' }
+    const docxHtml = renderToStaticMarkup(React.createElement(TabTypeIcon, { tab: docxTab }))
+    expect(docxHtml).toContain('title="课程讲义.docx"')
+    expect(docxHtml).toContain('<svg')
+
+    const epubTab: TabRef = { kind: 'local', path: 'E:/books/深度工作.epub' }
+    const epubHtml = renderToStaticMarkup(React.createElement(TabTypeIcon, { tab: epubTab }))
+    expect(epubHtml).toContain('title="深度工作.epub"')
+    expect(epubHtml).toContain('<svg')
   })
 
   it('工作区内部文件 (ws) 根据相对路径中的文件名与后缀显示图标', () => {

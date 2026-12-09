@@ -21,7 +21,7 @@ import {
   writeYaml,
 } from './files'
 import { flushSync } from './flush'
-import { pickLocal, readLocal, readLocalMedia, revealLocal, setLocalWatchList, writeLocal, ensureVimConfig } from './local'
+import { pickLocal, readLocal, readLocalMedia, revealLocal, setLocalWatchList, writeLocal, writeLocalBytes, ensureVimConfig } from './local'
 import { setWsWatchList } from './ws'
 import { clearNoticeImageCache, getCachedNoticeImage, saveCachedNoticeImage } from './noticeCache'
 import { closeBehavior, currentRoot, dataRootRiskOf, defaultRoot, loadGlobal, noticeSettings, pickRoot, setCloseBehavior, setNoticeSettings, setRoot } from './settings'
@@ -79,6 +79,8 @@ export function registerStorageIpc(): void {
   ipcMain.handle('local:read', (_e, p: unknown) => readLocal(p))
   ipcMain.handle('local:readMedia', (_e, p: unknown) => readLocalMedia(p))
   ipcMain.handle('local:write', (_e, p: unknown, content: unknown) => writeLocal(p, content))
+  // DOCX 保存：原始 ZIP 字节，不能走上面的 utf-8 文本通道
+  ipcMain.handle('local:writeBytes', (_e, p: unknown, bytes: unknown) => writeLocalBytes(p, bytes))
   ipcMain.handle('local:reveal', (_e, p: unknown) => revealLocal(p))
   ipcMain.handle('local:ensureVimConfig', () => ensureVimConfig())
   ipcMain.handle('local:pick', () => pickLocal())
