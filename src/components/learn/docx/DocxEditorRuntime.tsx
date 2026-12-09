@@ -5,13 +5,18 @@
  * 才该下载它；页签加载器（DocxDocView）先读字节、再挂这份组件。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Loader2, Save } from 'lucide-react'
 import { DocxEditor, type DocxEditorRef } from '@docx-editor.dev/react'
 import { zhCN } from '@docx-editor.dev/i18n'
+import {
+  goToHeading as jumpToHeading,
+  ZOOM_MAX,
+  ZOOM_MIN,
+} from '@docx-editor.dev/core/editor'
 import '@docx-editor.dev/react/styles.css'
 import { t } from '../../../i18n'
 import { isDarkTheme, useAppearance } from '../../../lib/appearance'
 import { markBinaryDocDirty, registerBinaryDoc, unregisterBinaryDoc } from '../../../learn/binaryDocs'
+import DocxSidebar, { type DocxOutlineHeading } from './DocxSidebar'
 import './docx-theme.css'
 
 export interface DocxEditorRuntimeProps {
@@ -43,9 +48,11 @@ export default function DocxEditorRuntime({
   onDirtyChange,
 }: DocxEditorRuntimeProps) {
   const editorRef = useRef<DocxEditorRef | null>(null)
+  const containerRef = useRef<HTMLDivElement | null>(null)
   const [dirty, setDirty] = useState(false)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
+  const [outline, setOutline] = useState<DocxOutlineHeading[]>([])
   const inFlightRef = useRef<Promise<boolean> | null>(null)
   const { theme: appTheme } = useAppearance()
   // 编辑器只认 light/dark/system；跟随系统时让它自己监听 OS，显式主题按应用这一套映射。
@@ -111,6 +118,35 @@ export default function DocxEditorRuntime({
     return () => unregisterBinaryDoc(tabId)
   }, [tabId])
 
+  const refreshOutline = useCallback((): void => {
+    const editor = editorRef.current?.getEditor()
+    setOutline(editor ? [...editor.getOutline()] : [])
+  }, [])
+
+  const goToOutline = useCallback((blockId: string): void => {
+    const editor = editorRef.current?.getEditor()
+    if (editor) jumpToHeading(editor, blockId)
+  }, [])
+
+  // Ctrl + 滚轮直接缩放视图（触控板捏合也会带 ctrlKey）。捕获阶段截住，
+  // 既阻止 Chromium 自己缩放整个窗口，也不让编辑器的其它滚轮处理抢走这一步。
+  useEffect(() => {
+    const el = containerRef.current
+    if (!el) return
+    const onWheel = (event: WheelEvent): void => {
+      if (!event.ctrlKey && !event.metaKey) return
+      const editor = editorRef.current?.getEditor()
+      if (!editor) return
+      event.preventDefault()
+      event.stopPropagation()
+      const factor = event.deltaY < 0 ? 1.1 : 1 / 1.1
+      const next = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(editor.getZoom() * factor * 100) / 100))
+      editor.setZoom(next)
+    }
+    el.addEventListener('wheel', onWheel, { passive: false, capture: true })
+    return () => el.removeEventListener('wheel', onWheel, true)
+  }, [])
+
   // Ctrl+S：捕获阶段先截住，避免全局“保存当前文档”把它当成普通文本页签。
   useEffect(() => {
     if (!active) return
@@ -126,35 +162,17 @@ export default function DocxEditorRuntime({
   }, [active, save])
 
   return (
-    <div className="unyra-docx relative flex min-h-0 flex-1 flex-col bg-paper-deep">
-      {(dirty || saving || saveError) && (
-        <div className="pointer-events-none absolute right-3 top-2 z-[80] flex items-center gap-1.5 rounded-full border border-line/80 bg-card/95 px-2.5 py-1 text-[10.5px] shadow-sm backdrop-blur">
-          {saving ? (
-            <>
-              <Loader2 size={11} className="animate-spin text-ink-faint" />
-              <span className="text-ink-soft">{t('保存中…')}</span>
-            </>
-          ) : saveError ? (
-            <span className="max-w-[280px] truncate text-red-500" title={saveError}>
-              {saveError}
-            </span>
-          ) : (
-            <>
-              <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-              <span className="text-ink-soft">{t('有未保存的改动')}</span>
-              <button
-                type="button"
-                className="pointer-events-auto ml-0.5 flex items-center gap-1 rounded-full bg-ink-strong px-2 py-0.5 text-[10px] text-white transition hover:opacity-85"
-                onClick={() => void save()}
-              >
-                <Save size={10} />
-                {t('保存')}
-              </button>
-            </>
-          )}
-        </div>
-      )}
-      <div className="min-h-0 flex-1">
+    <div ref={containerRef} className="unyra-docx relative flex min-h-0 flex-1 bg-paper-deep">
+      <DocxSidebar
+        dirty={dirty}
+        saving={saving}
+        saveError={saveError}
+        onSave={() => void save()}
+        outline={outline}
+        onRefreshOutline={refreshOutline}
+        onGoTo={goToOutline}
+      />
+      <div className="relative min-h-0 min-w-0 flex-1">
         <DocxEditor
           ref={editorRef}
           document={bytes}
@@ -165,6 +183,9 @@ export default function DocxEditorRuntime({
           locale="zh-CN"
           measurementUnit="cm"
           colorMode={colorMode}
+          menu={false}
+          rulers={false}
+          navigation={false}
           onSave={() => void save()}
           onChange={() => markDirty(true)}
           className="h-full"

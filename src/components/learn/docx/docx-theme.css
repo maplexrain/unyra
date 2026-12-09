@@ -89,30 +89,170 @@
   filter: none !important;
 }
 
-/* 纸张外的 chrome：标题 / 菜单 / 工具栏 / 目录 / 滚动条跟随主题 */
-.unyra-docx .docx-editor-shell__title-bar {
-  padding: 4px 14px;
-  background: var(--doc-surface);
-  border-bottom: 1px solid var(--doc-border);
+/* 纸张外的 chrome：标题 / 菜单 / 工具栏 / 左侧竖栏跟随主题。
+ * 当前库的标题行没有 class，是 header 容器里的第一个只含标题文本的 div；
+ * 用 :not(:has(.docx-toolbar)) 避开同一容器里的工具栏。 */
+.unyra-docx .docx-editor-shell__title-bar,
+.unyra-docx .docx-editor__menu-bar,
+.unyra-docx .docx-editor > div:first-child > div:first-child:not(:has(.docx-toolbar)) {
+  display: none !important;
 }
 
-.unyra-docx .docx-editor-shell__title-input {
-  color: var(--doc-text-muted);
-  font-size: 13px;
-  font-weight: 500;
+/* 左侧竖栏：保存、导航、目录 tip。宽 54px，像浏览器的竖向标签栏 */
+.unyra-docx-rail {
+  position: relative;
+  z-index: 12;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  width: 54px;
+  padding: 8px 5px;
+  background: var(--color-card);
+  border-inline-end: 1px solid var(--color-line);
 }
 
-.unyra-docx .docx-editor__menu-bar {
-  padding: 2px 10px;
-  background: var(--doc-surface);
-  border-bottom: 1px solid var(--doc-border);
+.unyra-docx-rail__item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 44px;
+  min-height: 44px;
+  padding: 5px 0 4px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--color-ink-soft);
+  font-size: 9px;
+  line-height: 1.15;
+  cursor: pointer;
+  transition: color 0.12s ease, background-color 0.12s ease, border-color 0.12s ease;
 }
 
-.unyra-docx .docx-editor__menu-item {
-  padding: 3px 7px;
-  color: var(--doc-text-muted);
+.unyra-docx-rail__item:hover:not(:disabled) {
+  color: var(--color-ink);
+  background: var(--color-paper-deep);
+}
+
+.unyra-docx-rail__item[data-active='true'] {
+  color: var(--color-seal);
+  background: color-mix(in srgb, var(--color-seal) 10%, transparent);
+  border-color: color-mix(in srgb, var(--color-seal) 22%, transparent);
+}
+
+.unyra-docx-rail__item[data-error='true'] {
+  color: #b4452f;
+}
+
+.unyra-docx-rail__item:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.unyra-docx-rail__dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 9999px;
+  background: var(--color-warn);
+}
+
+.unyra-docx-rail__nav {
+  position: relative;
+}
+
+/* 悬停导航按钮时弹出的目录 tip；不给 padding 留缝，指针能从按钮滑进面板 */
+.unyra-docx-nav-tip {
+  position: absolute;
+  z-index: 40;
+  top: -4px;
+  left: 100%;
+  display: flex;
+  flex-direction: column;
+  width: 262px;
+  max-height: min(62vh, 470px);
+  padding: 8px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--color-card) 97%, transparent);
+  box-shadow: 0 18px 44px rgba(31, 27, 23, 0.18), 0 2px 6px rgba(31, 27, 23, 0.1);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.unyra-docx-nav-tip__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 5px 7px;
+  color: var(--color-ink);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.unyra-docx-nav-tip__count {
+  color: var(--color-ink-faint);
+  font-size: 10px;
+  font-weight: 400;
+}
+
+.unyra-docx-nav-tip__list {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px 0 1px;
+}
+
+.unyra-docx-nav-tip__row {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  width: 100%;
+  padding-block: 5px;
+  padding-right: 7px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-ink-soft);
+  text-align: left;
+  cursor: pointer;
+}
+
+.unyra-docx-nav-tip__row:hover,
+.unyra-docx-nav-tip__row:focus-visible {
+  color: var(--color-ink);
+  background: var(--color-paper-deep);
+  outline: none;
+}
+
+.unyra-docx-nav-tip__level {
+  flex: none;
+  min-width: 12px;
+  color: var(--color-ink-faint);
+  font-size: 9px;
+  text-align: right;
+}
+
+.unyra-docx-nav-tip__text {
+  overflow: hidden;
   font-size: 12px;
-  border-radius: 5px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.unyra-docx-nav-tip__empty {
+  margin: 0;
+  padding: 10px 6px 12px;
+  color: var(--color-ink-faint);
+  font-size: 12px;
 }
 
 .unyra-docx .docx-toolbar {
