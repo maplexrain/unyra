@@ -64,7 +64,7 @@ export interface TabOpeningDeps {
   openTabRef: RefObject<(ref: TabRef, preferredView?: DocView, opts?: { activity?: boolean }) => void>
   openSettingsRef: RefObject<() => void>
   /** 结构页已移除：用户再点「大纲 / 结构」时改为弹节点宇宙浮层 */
-  onOpenTopology?: (goalId: string) => void
+  onOpenTopology?: (goalId: string, nodeId?: string) => void
 }
 
 /**
@@ -369,7 +369,7 @@ export function useTabOpening({
         const gid =
           owningGoal?.id ?? outlineRef.goalId ?? nodeById(s, outlineRef.nodeId)?.goalId ?? s.activeGoalId
         if (gid) {
-          onOpenTopology(gid)
+          onOpenTopology(gid, outlineRef.nodeId)
           return
         }
       }

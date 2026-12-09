@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { TabTypeIcon } from '../src/components/learn/tabbar/TabIcons'
+import { fileIconKind } from '../src/components/learn/fileIconData'
 import { markdownEditorTheme, IDEA_MONO_FONT } from '../src/lib/cmMarkdown'
 import type { TabRef } from '../src/learn/types'
 
@@ -22,18 +23,52 @@ describe('页签文件图标扩展名映射测试 (TabTypeIcon)', () => {
     const pdfTab: TabRef = { kind: 'local', path: 'E:/docs/research_paper.pdf' }
     const pdfHtml = renderToStaticMarkup(React.createElement(TabTypeIcon, { tab: pdfTab }))
     expect(pdfHtml).toContain('title="research_paper.pdf"')
+    expect(pdfHtml).toContain('data-file-kind="pdf"')
     expect(pdfHtml).toContain('<svg')
     expect(pdfHtml).toContain('width="16"')
 
     const docxTab: TabRef = { kind: 'local', path: 'E:/docs/课程讲义.docx' }
     const docxHtml = renderToStaticMarkup(React.createElement(TabTypeIcon, { tab: docxTab }))
     expect(docxHtml).toContain('title="课程讲义.docx"')
+    expect(docxHtml).toContain('data-file-kind="word"')
+    expect(docxHtml).toContain('fill="#2B579A"')
     expect(docxHtml).toContain('<svg')
+
+    const xlsxTab: TabRef = { kind: 'local', path: 'E:/docs/成绩单.xlsx' }
+    const xlsxHtml = renderToStaticMarkup(React.createElement(TabTypeIcon, { tab: xlsxTab }))
+    expect(xlsxHtml).toContain('data-file-kind="sheet"')
+    expect(xlsxHtml).toContain('fill="#217346"')
+
+    const pptxTab: TabRef = { kind: 'local', path: 'E:/docs/课程汇报.pptx' }
+    const pptxHtml = renderToStaticMarkup(React.createElement(TabTypeIcon, { tab: pptxTab }))
+    expect(pptxHtml).toContain('data-file-kind="slides"')
+    expect(pptxHtml).toContain('fill="#D24726"')
 
     const epubTab: TabRef = { kind: 'local', path: 'E:/books/深度工作.epub' }
     const epubHtml = renderToStaticMarkup(React.createElement(TabTypeIcon, { tab: epubTab }))
     expect(epubHtml).toContain('title="深度工作.epub"')
+    expect(epubHtml).toContain('data-file-kind="ebook"')
+    expect(epubHtml).toContain('fill="#7C3AED"')
     expect(epubHtml).toContain('<svg')
+  })
+
+  it('常见扩展名归到不同文件族，覆盖文档、电子书、表格、演示与既有媒体类', () => {
+    expect(fileIconKind('课程讲义.docx')).toBe('word')
+    expect(fileIconKind('旧讲义.doc')).toBe('word')
+    expect(fileIconKind('深度工作.epub')).toBe('ebook')
+    expect(fileIconKind('论文.pdf')).toBe('pdf')
+    expect(fileIconKind('成绩单.xlsx')).toBe('sheet')
+    expect(fileIconKind('数据.csv')).toBe('sheet')
+    expect(fileIconKind('课程汇报.pptx')).toBe('slides')
+    expect(fileIconKind('说明.txt')).toBe('text')
+    expect(fileIconKind('README.md')).toBe('markdown')
+    expect(fileIconKind('main.tsx')).toBe('code')
+    expect(fileIconKind('截图.png')).toBe('image')
+    expect(fileIconKind('音乐.flac')).toBe('audio')
+    expect(fileIconKind('录像.mkv')).toBe('video')
+    expect(fileIconKind('备份.7z')).toBe('archive')
+    expect(fileIconKind('字体.woff2')).toBe('font')
+    expect(fileIconKind('随便什么.unknownext')).toBe('unknown')
   })
 
   it('工作区内部文件 (ws) 根据相对路径中的文件名与后缀显示图标', () => {

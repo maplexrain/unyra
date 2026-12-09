@@ -7,7 +7,7 @@
 
 import type { Dispatch, SetStateAction } from 'react'
 import { ChevronDown, ChevronRight, ExternalLink, Folder, FolderOpen } from 'lucide-react'
-import { FileIcon as FileSymbolIcon } from '@react-symbols/icons/utils'
+import { FileTypeIcon } from '../../FileTypeIcon'
 import { t } from '../../../../i18n'
 import type { MenuState } from '../canvasTypes'
 import { clientToLocal } from '../canvasCoords'
@@ -161,13 +161,7 @@ export function ProjectBody({
                       )
                     ) : (
                       /* 文件行也按扩展名认图标（资源管理器 / 页签栏同一套），不再一律画纸页 */
-                      <FileSymbolIcon
-                        fileName={row.name}
-                        autoAssign={true}
-                        width={12}
-                        height={12}
-                        className="shrink-0"
-                      />
+                      <FileTypeIcon name={row.name} size={12} />
                     )}
                     <span className="min-w-0 flex-1 truncate">{row.name}</span>
                     {!row.isDirectory && <ExternalLink size={9} className="shrink-0 text-ink-faint/60" />}

@@ -126,8 +126,10 @@ export function useCanvasChannel({
   )
 
   /**
-   * 用户在拓扑里按到一张新卡：只清「新节点」标记，不动内容、标题与 updatedAt。
-   * 创建节点时画布会自动选中它，所以不能把「选中」直接当作用户看过——只在卡片被按下时清。
+   * 清掉一张卡的新节点标记：只改这个布尔值，不动内容、标题与 updatedAt。
+   * 手动点按仍会立即清；自动路径由 StructOverlay 在关闭时批量调用——
+   * 浏览期间只要卡片进过可视区域，关窗就算看过了。
+   * 创建节点时画布会自动选中它，所以不能把「选中」直接当作用户看过。
    */
   const markNodeSeen = useCallback(
     (nodeUuid: string) => {

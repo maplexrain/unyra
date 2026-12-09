@@ -254,7 +254,7 @@ export function CanvasCards({
               }}
             >
               {card.isNew && mustRender ? (
-                <span className="topo-new-badge" aria-label={t('新节点')} title={t('新节点：选中一次后消失')}>
+                <span className="topo-new-badge" aria-label={t('新节点')} title={t('新节点：进入视野并关闭拓扑图后自动标记为已读')}>
                   NEW
                 </span>
               ) : null}

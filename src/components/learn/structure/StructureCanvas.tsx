@@ -60,6 +60,7 @@ import { findUpstreamDoc, getV4Graph } from '../../../learn/v4/selectors'
 import { useCanvasActions } from './canvasActions'
 import { useCanvasPointer } from './canvasPointer'
 import { useCanvasCamera } from './canvasCamera'
+import { canvasViewportOf, visibleNewCardIds } from './cardViewport'
 import { PROJ_PATH_ROW, PROJ_TREE_MAX_ROWS, PROJ_TREE_ROW, useProjectTrees } from './canvasProjectTrees'
 import {
   CARD_H,
@@ -70,6 +71,8 @@ import {
 } from '../../../learn/structure'
 import { t } from '../../../i18n'
 import { GRID_PX, type ChannelResult, type MenuState } from './canvasTypes'
+
+const NO_NEW_CARD_IDS: string[] = []
 export const TOUR_SEEN_KEY = 'unyra:structure:tour-seen'
 export const TOUR_SEEN_KEYS = ['unyra:structure:tour-seen', 'moji:structure:tour-seen']
 
@@ -192,6 +195,10 @@ export interface StructureCanvasProps {
   onGenerateClassroom?: (classroomId: string) => void
   /** 用户按到一张卡：清掉这张卡的新节点标记 */
   onMarkNodeSeen?: (nodeUuid: string) => void
+  /** 新节点进入可视区域：浮层据此记下「这次浏览见过它」，关闭时再批量已读 */
+  onNewNodeVisible?: (nodeUuid: string) => void
+  /** 浮层是否在前台；隐藏期间不记录自动已读（否则后台新增的节点会被误标） */
+  active?: boolean
   onToast?: (msg: string) => void
   /** 外部指定的聚焦目标（chip 路由）：把镜头挪到 uuid 对得上的那张卡 */
   focusTarget?: { nodeId: string; nonce: number } | null
@@ -234,6 +241,8 @@ export const StructureCanvas = memo(function StructureCanvas({
   onOpenClassroom,
   onGenerateClassroom,
   onMarkNodeSeen,
+  onNewNodeVisible,
+  active = true,
   onBindFile,
   onBindWebUrl,
   onToast,
@@ -445,6 +454,32 @@ export const StructureCanvas = memo(function StructureCanvas({
       bottom: (-camera.y + view.height) / z + pad,
     }
   }, [view.width, view.height, camera.x, camera.y, camera.zoom])
+
+  /**
+   * 自动已读的「真实可见范围」：不加 500px 缓冲垫（那只是防边缘闪烁的渲染预算）。
+   * 每次镜头 / 尺寸 / 卡片变化都重新算，把露过头的**新**节点交给浮层记着；
+   * 浮层关闭时再统一清标记，所以 NEW 徽标在浏览途中不会突然消失。
+   */
+  const visibleViewport = useMemo(() => canvasViewportOf(camera, view), [camera, view])
+  const visibleNewCards = useMemo(() => {
+    if (!onNewNodeVisible || !active || tourOpen) return NO_NEW_CARD_IDS
+    return visibleNewCardIds(
+      cards.map((c) => ({
+        uuid: c.uuid,
+        x: c.x,
+        y: c.y,
+        width: cardWidthOf(c.kind),
+        height: height(c),
+        isNew: c.isNew,
+      })),
+      visibleViewport,
+    )
+  }, [cards, height, visibleViewport, onNewNodeVisible, active, tourOpen])
+
+  useEffect(() => {
+    if (!onNewNodeVisible) return
+    for (const id of visibleNewCards) onNewNodeVisible(id)
+  }, [visibleNewCards, onNewNodeVisible])
 
   // 记录实时画布性能指标
   useEffect(() => {

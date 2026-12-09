@@ -287,6 +287,7 @@ export default function LearnWorkspace({
    */
   const {
     goalId: structOverlayGoal,
+    open: structOverlayOpen,
     closing: structOverlayClosing,
     openGoal: openStructOverlayForGoal,
     close: closeStructOverlay,
@@ -1501,7 +1502,7 @@ export default function LearnWorkspace({
             explorerOpen={explorerOpen}
             hasActiveGoal={Boolean(activeGoalId)} hasNewNodes={hasNewNodes(store, activeGoalId)}
             onToggleTopology={toggleStructOverlay}
-            topologyOpen={Boolean(structOverlayGoal && !structOverlayClosing)}
+            topologyOpen={Boolean(structOverlayOpen && !structOverlayClosing)}
             onTabsSlot={setTopTabsSlot}
           />
         </div>
@@ -1610,10 +1611,11 @@ export default function LearnWorkspace({
         />
       )}
 
-      {/* 节点宇宙浮层：Tab 弹出/收回（见上面的 toggleStructOverlay）；画布与大纲页签同一套通道 */}
+      {/* 节点宇宙浮层：Tab 弹出/收回（见上面的 toggleStructOverlay）；关闭后仍保留挂载，镜头和浏览位置不丢 */}
       {structOverlayGoal && (
         <StructOverlay
           goalId={structOverlayGoal}
+          open={structOverlayOpen}
           store={store}
           onChangeStructure={updateStructure}
           docs={explorerDocs}
