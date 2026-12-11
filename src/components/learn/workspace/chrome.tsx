@@ -73,7 +73,7 @@ export function Topbar({
   onToggleTopology?: () => void
   /** 拓扑浮层是否正开着：开时按钮保持按下态 */
   topologyOpen?: boolean
-  /** 当前目标还有没被选中过的新节点：拓扑图按钮持续脉冲 */
+  /** 当前目标还有没被选中过的新节点：拓扑图按钮右上角显示 NEW */
   hasNewNodes?: boolean
   /** 当前是否真的有激活目标：没有目标时不显示拓扑图入口 */
   hasActiveGoal?: boolean
@@ -158,15 +158,23 @@ export function Topbar({
               data-new-nodes={hasNewNodes || undefined}
               onClick={onToggleTopology}
               className={
-                'flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 transition-all ' +
+                'relative flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 transition-all ' +
                 (topologyOpen
                   ? 'bg-seal/12 text-seal-deep ring-1 ring-inset ring-seal/25'
-                  : 'text-ink-soft hover:bg-line/60 hover:text-ink') +
-                (hasNewNodes ? ' moji-topo-new-pulse' : '')
+                  : 'text-ink-soft hover:bg-line/60 hover:text-ink')
               }
             >
               <span className="text-violet-500 dark:text-violet-400"><Network size={14} /></span>
               <span className="text-[11px]">拓扑图</span>
+              {hasNewNodes && (
+                <span
+                  data-topo-new-badge="true"
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -top-1.5 -right-1.5 rounded-full bg-seal px-1 py-px text-[7.5px] font-bold leading-none tracking-[0.06em] text-white shadow-sm ring-2 ring-card"
+                >
+                  NEW
+                </span>
+              )}
             </button>
           )}
         </div>

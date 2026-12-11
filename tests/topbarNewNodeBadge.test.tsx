@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-/** 顶栏拓扑图按钮：有未看过的新节点时挂脉冲类，全部看过之后不挂。 */
+/** 顶栏拓扑图按钮：有未看过的新节点时在右上角显示 NEW，不再脉冲。 */
 import { describe, expect, it, vi } from 'vitest'
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -32,12 +32,15 @@ function renderTopbar(hasNewNodes: boolean) {
   return { container, root }
 }
 
-describe('拓扑图按钮新节点脉冲', () => {
-  it('有新节点时按钮持续脉冲，没有时回到普通态', () => {
+describe('拓扑图按钮新节点 NEW 徽标', () => {
+  it('有新节点时右上角显示 NEW，没有时不渲染徽标也不再脉冲', () => {
     const on = renderTopbar(true)
-    const pulse = on.container.querySelector('button[data-new-nodes="true"]')
-    expect(pulse).toBeTruthy()
-    expect(pulse?.className).toContain('moji-topo-new-pulse')
+    const button = on.container.querySelector('button[data-new-nodes="true"]')
+    expect(button).toBeTruthy()
+    expect(button?.className).not.toContain('moji-topo-new-pulse')
+    const badge = button?.querySelector('[data-topo-new-badge="true"]')
+    expect(badge).toBeTruthy()
+    expect(badge?.textContent).toBe('NEW')
 
     act(() => {
       on.root.unmount()
@@ -49,6 +52,7 @@ describe('拓扑图按钮新节点脉冲', () => {
     expect(normal).toBeTruthy()
     expect(normal?.className).not.toContain('moji-topo-new-pulse')
     expect(normal?.hasAttribute('data-new-nodes')).toBe(false)
+    expect(normal?.querySelector('[data-topo-new-badge]')).toBeFalsy()
 
     act(() => {
       off.root.unmount()

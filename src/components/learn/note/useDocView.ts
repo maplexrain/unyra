@@ -25,6 +25,7 @@ import {
   type OutlineNode,
 } from '../../../lib/outline'
 import { smoothScrollTo } from '../../../lib/smoothScroll'
+import { DOC_CONTENT_MOUNTED } from '../../../lib/docRenderEvents'
 import type { DocKind } from '../../../learn/types'
 
 /** 点目录跳转时，标题落在容器顶部往下这么多像素处：别贴着上沿，也别离太远 */
@@ -89,6 +90,21 @@ export function useDocOutline({ bodyRef, scrollRef, html }: Omit<OutlineOpts, 'r
     // 免得下面的滚动监听跟着反复重挂
     setOutline((prev) => (sameOutline(prev, next) ? prev : next))
   }, [html, bodyRef])
+
+  /**
+   * 正文分片挂载：首片/补完不会改 html，layout effect 收不到。
+   * 监听 MarkdownView 在 DOM 落定后发的本地事件，重新抽一次大纲。
+   */
+  useLayoutEffect(() => {
+    const root = bodyRef.current
+    if (!root) return
+    const sync = () => {
+      const next = collectOutline(root)
+      setOutline((prev) => (sameOutline(prev, next) ? prev : next))
+    }
+    root.addEventListener(DOC_CONTENT_MOUNTED, sync)
+    return () => root.removeEventListener(DOC_CONTENT_MOUNTED, sync)
+  }, [bodyRef])
 
   /** 正文滚动时标出当前读到哪一节：取最后一个越过容器顶部的标题 */
   useEffect(() => {

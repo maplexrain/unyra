@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, useMemo, useRef, useEffect } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import type { Annotation } from '../learn/types'
 import {
   endAnnotationPreview,
@@ -30,6 +30,8 @@ import { hydrateDocumentFences } from '../lib/documentFences'
 import { hydrateStaticFiles } from '../lib/staticView'
 import { normalizeKey } from '../learn/v4/view'
 import { countFollowUps } from '../../shared/understandFollowUp'
+import { planDocChunks, totalEstimatedHeight, type DocChunk } from '../lib/docChunks'
+import { DOC_CONTENT_MOUNTED } from '../lib/docRenderEvents'
 
 interface Props {
   /** renderNote / renderInline 产出的 HTML */
@@ -52,6 +54,16 @@ interface Props {
   annotationActions?: AnnotationActions
   className?: string
   /**
+   * 这片正文此刻是否在眼前。隐藏的常驻页签不建整篇 DOM，也不在 display:none
+   * 里排一遍；切回来时只先挂第一片，其余在空闲时补。
+   */
+  active?: boolean
+  /**
+   * 是否按分片挂载正文（教学文档页签用）。默认 false：对话气泡、打印预览、
+   * 试卷解析这些地方仍然一次性挂完，语义与以前完全一致。
+   */
+  progressive?: boolean
+  /**
    * 就地图片的解析器（见 lib/docImages）：文档里相对路径 / file:/// 的 <img>（图片放在
    * 文档自己的目录旁边）据此读字节贴成 data URL。不传就不管这类引用——对话气泡、
    * 试卷这些没有「文档目录」概念的渲染方不传。
@@ -59,24 +71,6 @@ interface Props {
   resolveLocalImage?: LocalImageResolver
 }
 
-/**
- * 渲染由 renderNote 产出的 HTML，并接管渲染期的五件事：
- * 1. 节点链接点击跳转（moji:node/…）
- * 2. 「点击学习」链接：按文字创建/跳转子节点（moji:learn，见 lib/nodeLink.ts）
- * 3. 「点击学习」链接标注已创建/未创建（依据 knownConceptKeys）
- * 4. 插件挂载（```plot 的占位容器 → function-plot；代码块的右侧菜单 → 复制/编译/运行）
- * 5. 「了解」/「注解」：套在正文对应词上（见 lib/annotation.ts）
- *
- * 这里不用 dangerouslySetInnerHTML，而是自己往容器里写 innerHTML：
- * 图像是命令式画进 DOM 的，若交给 React 托管内容，任何一次重渲染都可能
- * 重新设置 innerHTML、把已画好的 <svg> 连同占位容器一起丢掉。
- * 由本组件独占容器内容后，React 不再触碰它，图像才不会被抹掉。
- *
- * 正文与注解因此分成三条路（见下面的 effect）：
- * 只有正文（html）变了才重建 DOM；注解变化走增量补丁，只动变的那几处；
- * 学习集变化只重标链接外观。老版本把它们塞进同一个 effect，
- * 于是「改一条注解」也要把整篇正文重写一遍——那正是画面闪一下的来源。
- */
 function sameConceptKeys(a?: Set<string>, b?: Set<string>): boolean {
   if (a === b) return true
   if (!a || !b) return false
@@ -114,6 +108,8 @@ function areMarkdownPropsEqual(prev: Props, next: Props): boolean {
   if (prev.annotationSource !== next.annotationSource) return false
   if (prev.nodeId !== next.nodeId) return false
   if (prev.className !== next.className) return false
+  if (prev.active !== next.active) return false
+  if (prev.progressive !== next.progressive) return false
   if (prev.resolveLocalImage !== next.resolveLocalImage) return false
   if (!sameAnnotations(prev.annotations, next.annotations)) return false
   if (!sameConceptKeys(prev.knownConceptKeys, next.knownConceptKeys)) return false
@@ -124,6 +120,20 @@ function areMarkdownPropsEqual(prev: Props, next: Props): boolean {
   return true
 }
 
+interface DocBuild {
+  html: string
+  el: HTMLDivElement
+  chunks: DocChunk[]
+  next: number
+  finished: boolean
+  cleanups: Array<() => void>
+}
+
+/** 首片挂完后通知大纲/便签：它们不能只依赖 React 的 html 变化 */
+function notifyDocContent(el: HTMLDivElement): void {
+  el.dispatchEvent(new CustomEvent(DOC_CONTENT_MOUNTED, { bubbles: true }))
+}
+
 const MarkdownView = memo(function MarkdownView({
   html,
   nodeId,
@@ -132,28 +142,34 @@ const MarkdownView = memo(function MarkdownView({
   knownConceptKeys,
   annotationActions,
   className,
+  active = true,
+  progressive = false,
   resolveLocalImage,
 }: Props) {
   const ref = useRef<HTMLDivElement | null>(null)
   /**
    * 上一轮真正落到 DOM 上的注解：补丁的比较基准。
    *
-   * 重建正文的 ① 会把它直接刷成当前列表，因此补丁不需要自己判断「DOM 是不是新的」——
-   * 刚重建过的话，下面的补丁自然是个空操作。
-   * （早先这里用一个代际计数器来判断，结果是：正文变过、注解列表没变的那一轮，
-   * ② 根本不会执行，代际就永远对不上，于是**下一次加注解会被整条跳过**。）
+   * 重建正文/补齐分片时都会重新 hydrate；分片未挂完之前注解不走增量补丁，
+   * 免得在只有半篇的 DOM 上把 span 标到错误的位置。
    */
   const appliedRef = useRef<Annotation[]>([])
+  const hydratedRef = useRef(false)
+  const buildRef = useRef<DocBuild | null>(null)
+
+  // 异步补片、异步 hydrate 都要拿最新值，不能闭包在开始挂载的那一帧
+  const annotationsRef = useRef(annotations)
+  annotationsRef.current = annotations
+  const sourceRef = useRef(annotationSource)
+  sourceRef.current = annotationSource
+  const actionsRef = useRef(annotationActions)
+  actionsRef.current = annotationActions
+  const resolverRef = useRef(resolveLocalImage)
+  resolverRef.current = resolveLocalImage
 
   // 按内容比较，避免父组件每次渲染都重挂图像。
   // 必须带上 kind 与 style：只改样式时也要重挂，否则标注不会更新。
   // occurrence（第几次出现）同样要带上：它变了说明标注要挪到另一处，必须重挂。
-  //
-  // 用 useMemo 挂在**输入本身**上：这两条签名原先每次都重算——注解多、节点多时是
-  // 一趟 JSON.stringify 和一趟排序，而它们只是给下面三个 effect 当依赖用的。
-  // 签名怎么构造一个字没改，值因此与原先逐个相同，依赖比较的结果也一样：
-  // 注解列表换一份新数组（store 的图操作一律换新数组，不原地改）就重算，
-  // 引用没变就复用——复用的正是「值也没变」的那一种。
   const annoKey = useMemo(
     () =>
       annotations?.length
@@ -176,6 +192,8 @@ const MarkdownView = memo(function MarkdownView({
     () => (knownConceptKeys?.size ? [...knownConceptKeys].sort().join('\u0001') : ''),
     [knownConceptKeys],
   )
+  const learnSigRef = useRef(learnSig)
+  learnSigRef.current = learnSig
 
   /**
    * 浮层回调每次渲染都刷一遍。
@@ -188,52 +206,221 @@ const MarkdownView = memo(function MarkdownView({
     if (annotationActions) setAnnotationActions(annotationActions)
   })
 
+  const destroyBuild = () => {
+    const build = buildRef.current
+    buildRef.current = null
+    hydratedRef.current = false
+    appliedRef.current = []
+    if (build) {
+      for (let i = build.cleanups.length - 1; i >= 0; i -= 1) {
+        try {
+          build.cleanups[i]!()
+        } catch (err) {
+          console.warn('[MarkdownView] cleanup failed', err)
+        }
+      }
+      build.cleanups = []
+    }
+    const el = ref.current
+    if (el) {
+      el.replaceChildren()
+      el.style.removeProperty('min-height')
+    }
+  }
+
   /**
-   * ① 冷路径：正文变了才重建。整个组件里只有这一处写 innerHTML。
+   * 分片先在一个游离容器里 hydrate：此时没有布局、没有宽度，绘图/图表会自己等到
+   * 挂进文档后再量；节点连同监听器一起搬进正文，事件不会丢。
+   */
+  const hydrateChunk = (build: DocBuild, temp: HTMLElement) => {
+    hydrateDocTailwind(temp)
+    markLearnLinks(temp, knownFrom(learnSigRef.current))
+    const add = (fn: (() => void) | void) => {
+      if (typeof fn === 'function') build.cleanups.push(fn)
+    }
+    add(hydrateDocumentFences(temp))
+    const resolver = resolverRef.current
+    if (resolver) add(hydrateDocImages(temp, resolver))
+  }
+
+  const mountNextChunk = (build: DocBuild) => {
+    const chunk = build.chunks[build.next]
+    if (!chunk) {
+      finishBuild(build)
+      return
+    }
+    const temp = document.createElement('div')
+    for (const node of chunk.nodes) temp.appendChild(node)
+    hydrateChunk(build, temp)
+    if (buildRef.current !== build) return
+    const frag = document.createDocumentFragment()
+    while (temp.firstChild) frag.appendChild(temp.firstChild)
+    build.el.appendChild(frag)
+    build.next += 1
+  }
+
+  const finishBuild = (build: DocBuild) => {
+    if (build.finished || buildRef.current !== build) return
+    build.finished = true
+    const el = build.el
+    const parsed = annotationsRef.current ?? []
+    appliedRef.current = parsed
+    const add = (fn: (() => void) | void) => {
+      if (typeof fn === 'function') build.cleanups.push(fn)
+    }
+    // 注解必须等整篇 DOM 到位再套：doc anchor 的源文区间与同一词条的 occurrence
+    // 都依赖完整正文。其余围栏/公式在分片挂载时已经处理过。
+    add(hydrateAnnotations(el, parsed, actionsRef.current, sourceRef.current))
+    markLearnLinks(el, knownFrom(learnSigRef.current))
+    add(hydrateStaticFiles(el))
+    add(hydrateChipTokens(el))
+    hydrateDocTailwind(el)
+    el.style.removeProperty('min-height')
+    hydratedRef.current = true
+    notifyDocContent(el)
+  }
+
+  /**
+   * 非分片路径：与改造前完全相同的「一次 innerHTML + 全套 hydrate」。
+   * 对话气泡、试卷、打印预览都走这里，不能因为教学文档的性能优化改变语义。
+   */
+  const hydrateFull = (el: HTMLDivElement): (() => void) => {
+    const cleanups: Array<() => void> = []
+    const add = (fn: (() => void) | void) => {
+      if (typeof fn === 'function') cleanups.push(fn)
+    }
+    hydrateDocTailwind(el)
+    add(hydrateAnnotations(el, annotationsRef.current ?? [], actionsRef.current, sourceRef.current))
+    markLearnLinks(el, knownFrom(learnSigRef.current))
+    add(hydrateDocumentFences(el))
+    add(hydrateStaticFiles(el))
+    add(hydrateChipTokens(el))
+    appliedRef.current = annotationsRef.current ?? []
+    hydratedRef.current = true
+    return () => {
+      for (let i = cleanups.length - 1; i >= 0; i -= 1) {
+        try {
+          cleanups[i]!()
+        } catch (err) {
+          console.warn('[MarkdownView] cleanup failed', err)
+        }
+      }
+      cleanups.length = 0
+      hydratedRef.current = false
+      appliedRef.current = []
+    }
+  }
+
+  /**
+   * 正文重建：只同步挂第一片。
+   *
+   * 以前这里是 el.innerHTML = html，一次性把整篇塞进 DOM；页签从 display:none
+   * 切回来时，浏览器要为一个已有上万个布局对象的子树做首次 Layout（trace 里
+   * 单次 1.84s）。现在第一片很小，剩下的在空闲时补，滚动条先由估算高度撑住。
    */
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
-    el.innerHTML = html
-    // 正文里的 Tailwind 工具类现算成样式（见 lib/docTailwind）：趁正文还是原样先收一遍类名，
-    // 之后注解、插件还会往这棵树上加它们自己的类（.moji-anno、.tok-*），那些与应用 CSS 一对，
-    // 收进来只是白算。同步返回，编译在后台跑。
-    hydrateDocTailwind(el)
-    // 直接用完整 Annotation[]：不再从 annoKey 反拼一份缺 id/anchor 的副本
-    const parsed = annotations ?? []
-    appliedRef.current = parsed
-    const undoAnno = hydrateAnnotations(el, parsed, annotationActions, annotationSource)
-    // 学习链接的外观要在重建后重标一次；learnSig 变化时由 ③ 负责
-    markLearnLinks(el, knownFrom(learnSig))
-    const undoPlugins = hydrateDocumentFences(el)
-    // 资源引用（moji:static）与图像、注解同一套：渲染期的活儿在 DOM 提交后做
-    const undoStatic = hydrateStaticFiles(el)
-    // 引用 chip（#[{…}]）：转换为可点击标签页卡片，正文与消息气泡同一套
-    const undoChips = hydrateChipTokens(el)
-    return () => {
-      undoChips()
-      undoStatic()
-      undoPlugins()
-      undoAnno?.()
+    destroyBuild()
+
+    if (!progressive) {
+      el.innerHTML = html
+      el.style.removeProperty('min-height')
+      return hydrateFull(el)
     }
-    // annoKey / learnSig / annotationActions 故意不进依赖：它们变了走 ②③ 的增量路径。
-    // 正文一个字都没变却把整篇 DOM 重写一遍，是「改一条注解闪一下」的根源。
+
+    const chunks = planDocChunks(html, el.ownerDocument)
+    if (!chunks.length) return
+
+    const build: DocBuild = {
+      html,
+      el,
+      chunks,
+      next: 0,
+      finished: false,
+      cleanups: [],
+    }
+    buildRef.current = build
+    el.replaceChildren()
+    // 估算总高只负责「分片加载期间滚动条别从整篇缩成一小截」；挂完就撤掉
+    el.style.minHeight = `${totalEstimatedHeight(chunks)}px`
+    mountNextChunk(build)
+    if (build.next >= chunks.length) finishBuild(build)
+    else if (active) notifyDocContent(el)
+
+    return () => {
+      destroyBuild()
+    }
+    // active 不进依赖：切页签不能重建正文，只影响下面那个补片 effect
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [html])
+  }, [html, progressive])
+
+  /**
+   * 当前页签可见时才补剩余分片。
+   *
+   * 不在 display:none 时继续往 DOM 里加东西：加了也没有布局，等切回来时
+   * 又变成一次全量排版，等于白做。
+   */
+  useLayoutEffect(() => {
+    const build = buildRef.current
+    const el = ref.current
+    if (!progressive || !active || !build || !el) return
+    if (build.finished || build.next >= build.chunks.length) {
+      finishBuild(build)
+      notifyDocContent(el)
+      return
+    }
+
+    notifyDocContent(el)
+    let cancelled = false
+    let cancel: (() => void) | null = null
+    const schedule = () => {
+      if (cancelled || buildRef.current !== build) return
+      const run = () => {
+        if (cancelled || buildRef.current !== build) return
+        mountNextChunk(build)
+        if (build.next >= build.chunks.length) {
+          finishBuild(build)
+          return
+        }
+        schedule()
+      }
+      const ric = (
+        window as unknown as {
+          requestIdleCallback?: (cb: () => void, opts: { timeout: number }) => number
+          cancelIdleCallback?: (id: number) => void
+        }
+      )
+      if (ric.requestIdleCallback) {
+        const id = ric.requestIdleCallback(run, { timeout: 250 })
+        cancel = () => ric.cancelIdleCallback?.(id)
+      } else {
+        const id = window.setTimeout(run, 16)
+        cancel = () => window.clearTimeout(id)
+      }
+    }
+    schedule()
+    return () => {
+      cancelled = true
+      cancel?.()
+      cancel = null
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, html, progressive])
 
   /**
    * ② 注解路径：正文没变，只把变了的那几处补上去（新增/改样式/改文案/删除/挪位置）。
    */
   useLayoutEffect(() => {
     const el = ref.current
-    if (!el) return
+    if (!el || !hydratedRef.current) return
     const next = annotations ?? []
     // 预览会话先收尾：正文不再重建，预览期临时包出来的 span 与写进内联样式的预览值
     // 会留在文档里，必须先还原，再让补丁写进「保存后的真实样式」。
-    // （① 若在同一轮里重建过 DOM，它已经把 appliedRef 刷成 next，下面这记补丁便是空操作）
     endAnnotationPreview()
     syncAnnotations(el, appliedRef.current, next, annotationSource)
     appliedRef.current = next
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [annoKey])
 
   /**
@@ -248,8 +435,8 @@ const MarkdownView = memo(function MarkdownView({
   /**
    * ④ 就地图片：文档旁边（相对路径，或数据树内的 file:///）的 <img> 读字节贴成 data URL
    * （见 lib/docImages 的说明——生产 CSP 不放行 file:，这是「文档资源加载不出来」的修复）。
-   * 与 ① 同一块 DOM；水合按元素记进度，resolver 换身份 / 正文重建后的重跑都是幂等空转。
-   * 用 effect 而非 layout effect：它是异步读盘，不参与这一帧的排版。
+   * 分片挂载时已经各自 hydrate 过；这里保留一次整根扫描，处理 resolver 身份变化与
+   * 已挂分片里的遗漏。函数按元素记进度，重复调用是幂等空转。
    */
   useEffect(() => {
     const el = ref.current
@@ -281,9 +468,15 @@ const MarkdownView = memo(function MarkdownView({
           jumpToAnchor(ref.current, decodeAnchorHref(anchorEl.getAttribute('href') ?? ''))
           return
         }
-        // 四类链接都阻止默认（moji: 协议本身无意义），命中哪个执行哪个：
-        // moji:learn 建/跳下级节点、moji:node 跳节点、moji:doc 跳某一份文档、moji:super 跳某份超级文档
-        if (tryVideoLinkFromEvent(e) || tryDocLinkFromEvent(e) || trySuperLinkFromEvent(e) || tryLearnLinkFromEvent(e) || tryNodeLinkFromEvent(e)) {
+        // 五类链接都阻止默认（自定义协议本身无意义），命中哪个执行哪个：
+        // unyra:learn 建/跳下级节点、unyra:nodes 开节点页签、moji:doc 跳某一份文档、unyra:super 跳某份超级文档、unyra:video 开视频
+        if (
+          tryVideoLinkFromEvent(e) ||
+          tryDocLinkFromEvent(e) ||
+          trySuperLinkFromEvent(e) ||
+          tryLearnLinkFromEvent(e) ||
+          tryNodeLinkFromEvent(e)
+        ) {
           e.preventDefault()
           return
         }
@@ -323,12 +516,12 @@ function knownFrom(learnSig: string): (term: string) => boolean {
 }
 
 /** href 的 `#` 后面那一段；写没写百分号编码都认 */
-function decodeAnchorHref(href: string): string {
-  const raw = href.replace(/^#/, '')
+function decodeAnchorHref(raw: string): string {
+  const value = raw.replace(/^#/, '')
   try {
-    return decodeURIComponent(raw)
+    return decodeURIComponent(value)
   } catch {
-    return raw
+    return value
   }
 }
 

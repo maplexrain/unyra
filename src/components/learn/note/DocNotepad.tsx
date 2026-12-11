@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { ArrowLeftToLine, ArrowRightToLine, GripVertical, Square, StickyNote, TextWrap, Trash2 } from 'lucide-react'
 import type { DocNotepadItem } from '../../../learn/types'
 import { DOC_TW_CLASS } from '../../../lib/docTailwind'
+import { DOC_CONTENT_MOUNTED } from '../../../lib/docRenderEvents'
 import { t } from '../../../i18n'
 
 /** 形态 / 浮动侧 / 宽度的补丁；宽度在拖拽结束时提交（拖拽中直改 DOM，不进 React） */
@@ -295,6 +296,8 @@ export function DocNotepadLayer({
   onPatchNotepad,
 }: DocNotepadLayerProps) {
   const [slots, setSlots] = useState<{ id: string; element: HTMLElement }[]>([])
+  /** 正文分片挂载不会换 notepads 数组，但块数变了，插槽要重新按块位找 */
+  const [layoutVersion, setLayoutVersion] = useState(0)
   const draggedIdRef = useRef<string | null>(null)
   /** 拖的是不是行内便签：拖拽过程的落点指示与 drop 语义都跟着它分叉 */
   const draggedInlineRef = useRef(false)
@@ -305,6 +308,15 @@ export function DocNotepadLayer({
     () => notepads.map((n) => `${n.id}:${n.blockIndex}:${n.mode ?? 'block'}:${n.float ?? 'left'}`).join('|'),
     [notepads],
   )
+
+  // 正文分片挂载：块位变多后重新找插槽，否则后半篇的便签会一直找不到宿主
+  useEffect(() => {
+    const body = containerRef.current
+    if (!body) return
+    const sync = () => setLayoutVersion((v) => v + 1)
+    body.addEventListener(DOC_CONTENT_MOUNTED, sync)
+    return () => body.removeEventListener(DOC_CONTENT_MOUNTED, sync)
+  }, [containerRef])
 
   // 扫描渲染内容并在对应位置挂载插槽（块级）或浮动壳（行内）
   useEffect(() => {
@@ -402,7 +414,7 @@ export function DocNotepadLayer({
       docContainer.querySelectorAll('.doc-notepad-inline-host').forEach(unmarkInlineHost)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [containerRef, layoutFingerprint])
+  }, [containerRef, layoutFingerprint, layoutVersion])
 
   // 行内便签宽度的外部同步（如撤销/其他端改动）：指纹不含宽度，这里按值对齐浮动壳
   useEffect(() => {
