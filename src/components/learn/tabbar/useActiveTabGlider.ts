@@ -41,7 +41,7 @@ export function useActiveTabGlider(
 
     let last: { left: number; width: number; clip: string } | null = null
 
-    const write = (animate: boolean) => {
+    const write = (animate: boolean): boolean => {
       const tab = findActive()
       if (!tab) {
         // 当前页签还没挂上 DOM（进场晚一帧）时保留上一格，别让高亮闪没
@@ -49,7 +49,7 @@ export function useActiveTabGlider(
           glider.style.opacity = '0'
           last = null
         }
-        return
+        return false
       }
       const rootRect = root.getBoundingClientRect()
       const tabRect = tab.getBoundingClientRect()
@@ -73,7 +73,7 @@ export function useActiveTabGlider(
         : ''
       // 同一个位置不必再写一次：ResizeObserver 的首次回调常和切页签同帧，
       // 如果在这里再写一遍「无动画」，会把刚起步的滑动补间按死在起点
-      if (last && last.left === left && last.width === width && last.clip === clip) return
+      if (last && last.left === left && last.width === width && last.clip === clip) return false
       last = { left, width, clip }
       if (!animate) glider.style.transition = 'none'
       glider.style.left = `${left}px`
@@ -85,16 +85,45 @@ export function useActiveTabGlider(
         void glider.offsetWidth
         glider.style.transition = ''
       }
+      return true
     }
 
-    write(readyRef.current)
-    readyRef.current = true
+    const first = !readyRef.current
+    if (first) {
+      // 首帧也不在 commit 里量：glider 初始 opacity 是 0，晚一帧贴上去不会看见从 0 滑过来。
+      readyRef.current = true
+    }
+
+    /*
+     * 切页签时不要把量尺放回 layout effect 的同步段。
+     *
+     * 这时新页签的正文刚刚从 display:none 翻出来，整份文档的排版是脏的；在 commit 里
+     * 任何一次 getBoundingClientRect 都会把「整页排版」强制拉到同步路径上（trace 里
+     * 这一下是 352.8ms Layout，全部记在 TabBar 头上）。高亮条晚一帧贴上去，换来页签
+     * 点击先返回、正文先绘制，比让一条 2px 的线拖住整个切换划算。
+     *
+     * RO 的首轮回调本来就在排版之后，能更早把位置补上；这里的双 rAF 只是兜底
+     * （个别环境不会给新 observe 的元素送首轮回调）。
+     */
+    let animateNext = !first
+    let pendingRaf = 0
+    let pendingRaf2 = 0
+    pendingRaf = requestAnimationFrame(() => {
+      pendingRaf = 0
+      pendingRaf2 = requestAnimationFrame(() => {
+        pendingRaf2 = 0
+        write(!first)
+        animateNext = false
+      })
+    })
 
     let scrollRaf = 0
     const onScroll = () => {
       if (scrollRaf) return
       scrollRaf = requestAnimationFrame(() => {
         scrollRaf = 0
+        // 滚动过程中高亮要贴着页签走，不做补间
+        animateNext = false
         write(false)
       })
     }
@@ -103,7 +132,9 @@ export function useActiveTabGlider(
 
     const activeTab = findActive()
     const strip = activeTab?.closest<HTMLElement>('[data-tab-strip]') ?? null
-    const ro = new ResizeObserver(() => write(false))
+    // RO 首轮在排版之后；切页签后让它用动画（否则会把刚起步的滑动按死在起点），
+    // 首轮结束后恢复为“随尺寸变化即时贴合”。
+    const ro = new ResizeObserver(() => write(animateNext))
     ro.observe(root)
     if (activeTab) ro.observe(activeTab)
     // 滚动区自己的宽度 / 滚动条变化也要重算 clip；直接监听它的 scroll 是为了不依赖
@@ -118,6 +149,8 @@ export function useActiveTabGlider(
       if (strip) strip.removeEventListener('scroll', onScroll)
       ro.disconnect()
       if (scrollRaf) cancelAnimationFrame(scrollRaf)
+      if (pendingRaf) cancelAnimationFrame(pendingRaf)
+      if (pendingRaf2) cancelAnimationFrame(pendingRaf2)
     }
   }, [rootRef, activeId, layoutKey])
 

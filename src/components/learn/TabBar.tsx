@@ -277,37 +277,60 @@ export default function TabBar({
    */
   useEffect(() => {
     if (!activeId) return
-    const strip = stripRef.current
-    if (!strip) return
+
     /*
-     * 逐个比 data-tab，而不是拼一个属性选择器：本地文件页签的 id 就是一条 Windows 路径，
-     * 而反斜杠在 CSS 字符串里是**转义符**——[data-tab="l:C:\a\b.md"] 会被当成
-     * 「l:C:ab.md」去找，永远选不中，从本地文件列表点开的页签于是从来不往中间滚。
-     * 用 dataset 比字符串就没有这回事（拖动那一段本来也是这么找的）。
+     * 不要在这一轮 effect 里量 scrollWidth / offsetLeft。
+     *
+     * 切页签时正文刚从 display:none 翻出来，整份文档的排版是脏的；此时任何几何读取
+     * 都会把「整页排版」拉进同步路径（与 tabbar/useActiveTabGlider 同一个坑）。
+     * 等这一帧画完再量：页签先亮起来，下一帧再滑到中间。
      */
-    const el = [...strip.querySelectorAll<HTMLElement>('[data-tab]')].find(
-      (n) => n.dataset.tab === activeId,
-    )
-    if (!el) return
-    const max = strip.scrollWidth - strip.clientWidth
-    const target = el.offsetLeft - (strip.clientWidth - el.offsetWidth) / 2
-    const clampedTarget = Math.max(0, Math.min(max, target))
-    if (Math.abs(strip.scrollLeft - clampedTarget) < 4) return
-    /*
-     * 缓动滚过去，不瞬移（与 agent 栏页签同一条口径，见 AgentTabStrip 的同名 effect）：
-     * 从大纲链接跳过来、或拖动换页签时，用户看得见那枚页签是从哪一侧滑进中间的。
-     * 系统开了「减弱动态效果」就退回瞬移。
-     */
-    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    strip.scrollTo({
-      left: clampedTarget,
-      behavior: still ? 'auto' : 'smooth',
+    let raf = 0
+    let raf2 = 0
+    const run = () => {
+      const strip = stripRef.current
+      if (!strip) return
+      /*
+       * 逐个比 data-tab，而不是拼一个属性选择器：本地文件页签的 id 就是一条 Windows 路径，
+       * 而反斜杠在 CSS 字符串里是**转义符**——[data-tab="l:C:\a\b.md"] 会被当成
+       * 「l:C:ab.md」去找，永远选不中，从本地文件列表点开的页签于是从来不往中间滚。
+       * 用 dataset 比字符串就没有这回事（拖动那一段本来也是这么找的）。
+       */
+      const el = [...strip.querySelectorAll<HTMLElement>('[data-tab]')].find(
+        (n) => n.dataset.tab === activeId,
+      )
+      if (!el) return
+      const max = strip.scrollWidth - strip.clientWidth
+      const target = el.offsetLeft - (strip.clientWidth - el.offsetWidth) / 2
+      const clampedTarget = Math.max(0, Math.min(max, target))
+      if (Math.abs(strip.scrollLeft - clampedTarget) < 4) return
+      /*
+       * 缓动滚过去，不瞬移（与 agent 栏页签同一条口径，见 AgentTabStrip 的同名 effect）：
+       * 从大纲链接跳过来、或拖动换页签时，用户看得见那枚页签是从哪一侧滑进中间的。
+       * 系统开了「减弱动态效果」就退回瞬移。
+       */
+      const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      strip.scrollTo({
+        left: clampedTarget,
+        behavior: still ? 'auto' : 'smooth',
+      })
+    }
+    raf = requestAnimationFrame(() => {
+      raf = 0
+      raf2 = requestAnimationFrame(() => {
+        raf2 = 0
+        run()
+      })
     })
     /*
      * presence 也在依赖里：**新开的那一枚比 props 晚一帧才进栏**（见 tabPresence 的手法）。
      * 少了这一项，「打开一份新文档 → 它的页签滚到中间」会悄悄不生效——
      * activeId 变了的那一帧，DOM 里还没有那一枚，找不着就直接返回了。
      */
+    return () => {
+      if (raf) cancelAnimationFrame(raf)
+      if (raf2) cancelAnimationFrame(raf2)
+    }
   }, [activeId, presence])
 
   /*
