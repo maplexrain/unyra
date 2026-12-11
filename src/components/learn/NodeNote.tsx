@@ -612,6 +612,7 @@ export default memo(function NodeNote({
           onGenerateDoc={generateDoc}
           onManualWrite={onManualWrite}
           kind={doc.kind}
+          active={active}
           nodeId={node.id}
           content={content}
           html={html}

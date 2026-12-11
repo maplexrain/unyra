@@ -40,6 +40,8 @@ interface Props {
   onManualWrite?: () => void
   /** 正在看的是哪一类文档：空的笔记与空的正文要说的不是一回事 */
   kind: DocKind
+  /** 这一片正文此刻是否在眼前；隐藏页签不急着把教学文档全部挂进 DOM */
+  active?: boolean
   nodeId?: string
   content: string
   /** renderNote 产出的 HTML */
@@ -104,6 +106,7 @@ function areDocBodyPropsEqual(prev: Props, next: Props): boolean {
   if (prev.onGenerateDoc !== next.onGenerateDoc) return false
   if (prev.onManualWrite !== next.onManualWrite) return false
   if (prev.kind !== next.kind) return false
+  if (prev.active !== next.active) return false
   if (prev.nodeId !== next.nodeId) return false
   if (prev.overlay !== next.overlay) return false
   if (prev.resolveLocalImage !== next.resolveLocalImage) return false
@@ -123,6 +126,7 @@ export const DocBody = memo(function DocBody({
   onGenerateDoc,
   onManualWrite,
   kind,
+  active = true,
   nodeId,
   content,
   html,
@@ -194,6 +198,8 @@ export const DocBody = memo(function DocBody({
                   annotationSource={content}
                   knownConceptKeys={knownConceptKeys}
                   annotationActions={annotationActions}
+                  active={active}
+                  progressive
                   resolveLocalImage={resolveLocalImage}
                 />
                 {notepads && notepads.length > 0 && onUpdateNotepad && onDeleteNotepad && onMoveNotepad && onPatchNotepad && (

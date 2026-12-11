@@ -180,7 +180,9 @@ export function hydrateDocImages(root: HTMLElement, resolve: LocalImageResolver)
     img.setAttribute(ORIG_ATTR, orig)
     if (img.hasAttribute('src')) img.removeAttribute('src')
     void once(orig).then((url) => {
-      if (disposed || !root.contains(img)) return
+      // 分片 hydrate 时 root 是离屏临时容器，节点随后会搬进正文：只要 img 还活着
+      // （已挂到正文，或仍在临时容器里）就继续贴图；分片被销毁后 isConnected 为 false。
+      if (disposed || !(img.isConnected || root.contains(img))) return
       if (url) {
         img.setAttribute(STATE_ATTR, 'done')
         img.src = url
