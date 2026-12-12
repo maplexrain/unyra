@@ -1,6 +1,6 @@
 /**
  * 画布的呈现常量与两个纯函数：节点色调类（toneOf / badgeOf）、目标项强调色、
- * 连线锚（EDGE_ANCHOR_Y / slotAnchorY）、以及「事件目标是不是文本输入位」。
+ * 连线锚（EDGE_ANCHOR_Y）、以及「事件目标是不是文本输入位」。
  *
  * 色板本身不在这里：每种节点只给一个 `--tone`，真正的颜色写在 styles/topology.css
  * （固有色 × 主题印章色的混合，深色族另有一组提亮值）。以前这里是十张写死的
@@ -14,7 +14,6 @@ import { OUTLINE_HEAD, SLOT_ROW } from './cardMetrics'
 
 /** 已经在 topology.css 里给了专属 --tone 的类型；其余走 .topo-tone 兜底（印章色） */
 const TONED_KINDS = new Set<NodeKind>([
-  'outline',
   'doc',
   'note',
   'exam',
@@ -88,7 +87,6 @@ export function hashToneKey(key: string): number {
  * 未收录的新后缀再退回黄金角散列，仍然稳定且不会挤在一起。
  */
 const NODE_HUES: Partial<Record<NodeKind, number>> = {
-  outline: 14,
   doc: 218,
   note: 148,
   exam: 38,
@@ -170,13 +168,8 @@ export const SLOT_ACCENT = 'var(--color-seal, #a8432f)'
 /** 连线从卡片**顶部往下多少**出线（固定值：线落在一条齐平的横带上） */
 export const EDGE_ANCHOR_Y = 34
 
-/** 某条目标项在卡片里的中心 y（连线的大纲那一端要对准这一行） */
-export function slotAnchorY(index: number): number {
-  return OUTLINE_HEAD + index * SLOT_ROW + SLOT_ROW / 2
-}
-
 /**
- * 归纳卡成员行的中心 y：行结构和目标项一样，但列表顶部有 2px 内边距、行间有 1px gap
+ * 归纳卡成员行的中心 y：列表顶部有 2px 内边距、行间有 1px gap
  * （见 styles/topology.css 的 .topo-group-list）。实测 dotY 优先，这里只做首帧兜底。
  */
 export function groupAnchorY(index: number): number {

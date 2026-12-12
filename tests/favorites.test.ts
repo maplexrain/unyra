@@ -112,7 +112,7 @@ describe('收藏的标题（现查）', () => {
 
   it('节点类现查节点名；试卷查考试名', () => {
     expect(favoriteTitle({ kind: 'teach', nodeId: 'n1' }, nodeTitle, examTitle)).toBe('夹逼定理')
-    expect(favoriteTitle({ kind: 'outline', nodeId: 'n1' }, nodeTitle, examTitle)).toBe('夹逼定理 · 大纲')
+    expect(favoriteTitle({ kind: 'outline', nodeId: 'n1' }, nodeTitle, examTitle)).toBe('夹逼定理 · 结构')
     expect(favoriteTitle({ kind: 'exam', nodeId: 'e1', attemptId: 'a1' }, nodeTitle, examTitle)).toBe('《极限小考》8/12')
     // 节点已删除、考试查不到：给兜底文案而不是 undefined
     expect(favoriteTitle({ kind: 'teach', nodeId: 'gone' }, nodeTitle, examTitle)).toBeTruthy()

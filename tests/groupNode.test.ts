@@ -5,7 +5,7 @@ import { emptyLearnStore } from '../src/learn/store/empty'
 import type { LearnStore } from '../src/learn/types'
 import { deriveCanvas } from '../src/components/learn/structure/structureView'
 import { getV4Graph } from '../src/learn/v4/selectors'
-import { addGroupMember } from '../src/learn/v4/ops'
+import { addGroupMember, linkNodes, unlinkNodes } from '../src/learn/v4/ops'
 import { canConnect } from '../src/learn/v4/graph'
 import { groupCardHeight } from '../src/learn/v4/canvasMetrics'
 import { GroupBody } from '../src/components/learn/structure/cards/GroupBody'
@@ -29,7 +29,6 @@ function makeStore(): LearnStore {
       note1: { id: 'note1', goalId: 'g1', kind: 'note', title: '笔记一', createdAt: now, updatedAt: now, data: { content: '' } },
       note2: { id: 'note2', goalId: 'g1', kind: 'note', title: '笔记二', createdAt: now, updatedAt: now, data: { content: '' } },
       note3: { id: 'note3', goalId: 'g1', kind: 'note', title: '笔记三', createdAt: now, updatedAt: now, data: { content: '' } },
-      'o:r': { id: 'o:r', goalId: 'g1', kind: 'outline', title: '大纲', createdAt: now, updatedAt: now, data: { intro: '', children: [] } },
       group1: { id: 'group1', goalId: 'g1', kind: 'group', title: '归纳', createdAt: now, updatedAt: now, data: { memberIds: ['note1'] } },
     },
     edges: [
@@ -38,7 +37,6 @@ function makeStore(): LearnStore {
       { from: 'r', to: 'note2', createdAt: now },
       { from: 'r', to: 'group1', createdAt: now },
       { from: 'note1', to: 'note3', createdAt: now },
-      { from: 'r', to: 'o:r', createdAt: now },
     ],
   }
 }
@@ -95,14 +93,18 @@ describe('归纳节点：只做渲染层收纳', () => {
     expect(card.members?.find((m) => m.uuid === 'f1')?.fileUrl).toBe('@files/课程/Lecture.pptx')
   })
 
-  it('卡面每行是一个真实节点的下游接入点，不是归归纳节点自己的出线', () => {
+  it('卡面每行是一个真实节点的下游接入点，不是归纳节点自己的出线', () => {
     const card = deriveCanvas(makeStore(), 'g1', undefined).cards.find((c) => c.uuid === 'group1')!
     const html = renderToStaticMarkup(React.createElement(GroupBody, { card, onRemoveFromGroup: () => {} }))
     expect(html).toContain('data-group-member="note1"')
     expect(html).toContain('data-group-member-dot="note1"')
     expect(html).toContain('data-group-member-dot-parent="group1"')
-    // 行尾圆点同时是测量锚（data-slot-dot），canvasPointer 里 group-dot 优先接管
-    expect(html).toContain('data-slot-dot="note1"')
+    // 有下级的成员，接入点实心
+    expect(html).toContain('topo-group-dot is-filled')
+    // 行悬停 tip 的骨架与类型信息
+    expect(html).toContain('topo-group-tip')
+    expect(html).toContain('笔记')
+    // 行尾圆点就是测量锚，canvasPointer 里 group-dot 优先接管
     expect(html).toContain('aria-label="从归纳卡移除 笔记一"')
   })
 })
@@ -125,23 +127,63 @@ describe('addGroupMember：同父级才收', () => {
     expect(r).toEqual({ ok: false, error: expect.stringContaining('父级不同') })
   })
 
-  it('大纲节点与目标根节点不能收', () => {
+  it('目标根节点与归纳节点自己不能收', () => {
     const state = getV4Graph(makeStore())
-    expect(addGroupMember(state, 'group1', 'o:r').ok).toBe(false)
+    expect(addGroupMember(state, 'group1', 'group1').ok).toBe(false)
     const root = addGroupMember(state, 'group1', 'r')
     expect(root.ok).toBe(false)
   })
 
-  it('归纳节点本身不能当连线端点，但可以有父级', () => {
+  it('归纳节点自己可以作为普通连线端点', () => {
     const state = getV4Graph(makeStore())
-    expect(canConnect(state, 'group1', 'a').ok).toBe(false)
-    const freeGroup = {
+    const withFree = {
       ...state,
       nodes: {
         ...state.nodes,
+        free: { ...state.nodes.a, id: 'free', title: '游离文档' },
+      },
+    }
+    expect(canConnect(withFree, 'group1', 'free').ok).toBe(true)
+    const freeGroup = {
+      ...withFree,
+      nodes: {
+        ...withFree.nodes,
         group2: { ...state.nodes.group1, id: 'group2', data: { memberIds: [] } },
       },
     }
     expect(canConnect(freeGroup, 'r', 'group2').ok).toBe(true)
+  })
+})
+
+describe('连到归纳卡：成员一起换父级', () => {
+  it('父节点连到归纳卡时，所有成员都把该父节点绑定为父级', () => {
+    const state = getV4Graph(makeStore())
+    // 先把归纳卡从 r 下摘掉（模拟一张游离的归纳卡），成员 note1 仍在 r 下
+    const freeGroup = {
+      ...state,
+      edges: state.edges.filter((e) => !(e.from === 'r' && e.to === 'group1')),
+    }
+    const r = linkNodes(freeGroup, 'a', 'group1')
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.state.edges.some((e) => e.from === 'a' && e.to === 'group1')).toBe(true)
+    expect(r.state.edges.some((e) => e.from === 'a' && e.to === 'note1')).toBe(true)
+    // 成员原来的上游被替换，仍然只有一个父级
+    expect(r.state.edges.some((e) => e.from === 'r' && e.to === 'note1')).toBe(false)
+    expect(r.state.edges.filter((e) => e.to === 'note1')).toHaveLength(1)
+  })
+
+  it('拆掉归纳卡的父边时，成员的同源父边一起摘掉', () => {
+    const state = getV4Graph(makeStore())
+    const freeGroup = {
+      ...state,
+      edges: state.edges.filter((e) => !(e.from === 'r' && e.to === 'group1')),
+    }
+    const linked = linkNodes(freeGroup, 'a', 'group1')
+    expect(linked.ok).toBe(true)
+    if (!linked.ok) return
+    const unlinked = unlinkNodes(linked.state, 'a', 'group1')
+    expect(unlinked.edges.some((e) => e.from === 'a' && e.to === 'group1')).toBe(false)
+    expect(unlinked.edges.some((e) => e.from === 'a' && e.to === 'note1')).toBe(false)
   })
 })

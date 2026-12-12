@@ -12,7 +12,7 @@ export interface DetachedPool {
   superdocs: SuperDocFile[]
 }
 
-/** 旧游离大纲实体（仅导出包形状兼容；运行时统一为 outline 节点）。 */
+/** 旧游离大纲实体（仅导出包形状兼容；运行时已无大纲节点，导入时忽略） */
 export interface OutlineEntity {
   id: string
   goalId: string

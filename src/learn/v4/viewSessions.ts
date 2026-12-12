@@ -1,11 +1,9 @@
 /**
- * 只读视图（会话 / 大纲部分）：把 V4 图投影成 UI 仍在使用的视图形状；
+ * 只读视图（会话部分）：把 V4 图投影成 UI 仍在使用的视图形状；
  * 写入一律经 storeOps。
  */
-import type { KnowledgeNode, LearnStore, OutlineDoc, OutlineEntry, AnnotationStyle, AnnotationTurn } from '../types'
-import type { OutlineEntityView } from './viewTypes'
-import { outlineUuid } from '../outlineId'
-import { getAllNodes, getNode, getParent } from './selectors'
+import type { LearnStore, AnnotationStyle, AnnotationTurn } from '../types'
+import { getAllNodes, getNode } from './selectors'
 import { patchNodeDataInStore, updateNodeInStore } from './storeOps'
 import type { NodeRecord } from './types'
 import { annotationKey, createAnnotation, findAnnotationById, type AnnotationInput } from '../annotationModel'
@@ -16,55 +14,9 @@ import {
 } from '../knowledgeAnnotations'
 
 type Conversation = LearnStore['conversations'][number]
-import { normalizeKey, nodesOf, viewOf } from './view'
 
 export function conversationById(store: LearnStore, id: string): Conversation | undefined {
   return store.conversations.find((c) => c.id === id)
-}
-
-export function outlineByMember(
-  store: LearnStore,
-  uuid: string,
-): { kind: 'attached'; uuid: string; docId: string; doc: KnowledgeNode; outline: OutlineDoc | null } | { kind: 'free'; uuid: string; entity: OutlineEntityView } | null {
-  const raw = uuid.startsWith('o:') ? uuid.slice(2) : uuid
-  if (!raw) return null
-  const rec = getNode(store, 'o:' + raw) ?? getNode(store, raw)
-  if (rec?.kind === 'doc') {
-    const doc = viewOf(store, rec)
-    return { kind: 'attached', uuid: outlineUuid(rec.id), docId: rec.id, doc, outline: doc.outline ?? null }
-  }
-  const entity = rec?.kind === 'outline' ? rec as NodeRecord<'outline'> : undefined
-  if (entity) {
-    const host = getParent(store, entity.id)
-    if (host?.kind === 'doc' && entity.id === 'o:' + host.id) {
-      const doc = viewOf(store, host)
-      return { kind: 'attached', uuid: outlineUuid(host.id), docId: host.id, doc, outline: doc.outline ?? null }
-    }
-    const outline = entity as NodeRecord<'outline'>
-    return {
-      kind: 'free',
-      uuid: outlineUuid(outline.id),
-      entity: {
-        id: outline.id,
-        goalId: outline.goalId,
-        title: outline.title,
-        intro: outline.data.intro,
-        children: outline.data.children,
-        ...(outline.data.guide ? { guide: outline.data.guide } : {}),
-        createdAt: outline.createdAt,
-        updatedAt: outline.updatedAt,
-      },
-    }
-  }
-  return null
-}
-
-export function outlineEntryKey(entry: OutlineEntry): string {
-  return entry.key || normalizeKey(entry.title || '')
-}
-
-export function outlineChildNodeOf(store: LearnStore, node: KnowledgeNode, entry: OutlineEntry): KnowledgeNode | null {
-  return nodesOf(store).find((n) => n.goalId === node.goalId && n.key === entry.key) ?? null
 }
 
 export function resolveDisplayedConversation(store: LearnStore, goalId: string): string | null {

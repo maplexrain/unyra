@@ -238,14 +238,13 @@ const NO_FLOAT_KINDS: ReadonlySet<TabRef['kind']> = new Set<TabRef['kind']>([
   'settings',
   'usage',
   'schedule',
-  'guide',
   'mind',
   // 单智能体设置页：它自带页头与七个分页，工具条没有可挂的东西
   'agentProfile',
   'outline',
   // 新建文件页：那一条会压住页头右侧的「保存…」按钮（用户报过）
   'draft',
-  // 视频学习页（实验）：大纲/视图切换对播放器没有意义（用户定的）
+  // 视频学习页（实验）：阅读/编辑切换对播放器没有意义（用户定的）
   'video',
   // 互动课堂：沉浸式独立画布与舞台页面
   'classroom',

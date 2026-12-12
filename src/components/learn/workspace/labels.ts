@@ -70,7 +70,6 @@ export function savedTextOf(store: LearnStore, ref: TabRef): string {
     ref.kind === 'prompt' ||
     ref.kind === 'agentTeam' ||
     ref.kind === 'knowledge' ||
-    ref.kind === 'guide' ||
     ref.kind === 'blank' ||
     ref.kind === 'draft'
   )

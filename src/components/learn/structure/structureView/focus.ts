@@ -1,45 +1,17 @@
 import type { CanvasEdge, CardView } from './viewModel'
 
-/** 大纲目标项 hover 的引用：用 parent + key 找到它对应的那条子文档边。 */
-export interface SlotHover {
-  parentId: string
-  key: string
-}
-
-/** 与 CanvasEdges 的 `slotKey` 口径一致：显式 slot 优先，否则按 childId 回查目标项。 */
-export function slotEdgeOf(
-  edges: readonly CanvasEdge[],
-  byId: ReadonlyMap<string, CardView>,
-  hoverSlot: SlotHover | null,
-): CanvasEdge | null {
-  if (!hoverSlot) return null
-  const from = byId.get(hoverSlot.parentId)
-  if (!from) return null
-  return (
-    edges.find((edge) => {
-      if (edge.from !== hoverSlot.parentId || !byId.has(edge.to)) return false
-      const key = edge.slot ?? from.slots?.find((s) => s.childId === edge.to)?.key ?? null
-      return key === hoverSlot.key
-    }) ?? null
-  )
-}
-
 /**
- * 当前真正亮着的那条线。聚焦只认线的状态，不单独认大纲目标项：
- * 指针压线 > 大纲目标项对应的发光线 > 节点 hover（此时不该让选中线抢焦点）> 选中线。
+ * 当前真正亮着的那条线。聚焦只认线的状态：
+ * 指针压线 > 节点 hover（此时不该让选中线抢焦点）> 选中线。
  */
 export function litEdgeOf(
-  edges: readonly CanvasEdge[],
   byId: ReadonlyMap<string, CardView>,
   hoverEdge: CanvasEdge | null,
   selectedEdge: CanvasEdge | null,
-  hoverSlot: SlotHover | null,
   nodeFocused: boolean,
 ): CanvasEdge | null {
   const visible = (edge: CanvasEdge): boolean => byId.has(edge.from) && byId.has(edge.to)
   if (hoverEdge && visible(hoverEdge)) return hoverEdge
-  const slotEdge = slotEdgeOf(edges, byId, hoverSlot)
-  if (slotEdge) return slotEdge
   if (nodeFocused) return null
   return selectedEdge && visible(selectedEdge) ? selectedEdge : null
 }

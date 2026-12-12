@@ -14,7 +14,6 @@ import {
   DOC_LINE_H,
   OUTLINE_HEAD,
   SLOT_ACCENT,
-  slotAnchorY,
   toneCssOf,
   toneKeyOf,
   type CanvasEdge,
@@ -34,8 +33,6 @@ export interface CanvasMinimapProps {
   byId: Map<string, CardView>
   routeOf: (edge: CanvasEdge) => Point[] | undefined
   height: HeightOf
-  /** 目标项圆点的实测高度（离卡片顶部），key = `卡片 uuid|目标项 key` */
-  dotY: Record<string, number>
   edgeStyle: EdgeStyle
   camera: { x: number; y: number; zoom: number }
   cameraRef: RefObject<{ x: number; y: number; zoom: number }>
@@ -58,7 +55,6 @@ export function CanvasMinimap({
   byId,
   routeOf,
   height,
-  dotY,
   edgeStyle,
   camera,
   cameraRef,
@@ -196,7 +192,7 @@ export function CanvasMinimap({
         if (!from || !to) return []
         const path = routeOf(edge)
         if (!path) return []
-        return [{ path, accent: from.kind === 'outline' && to.kind === 'doc' }]
+        return [{ path, accent: true }]
       }),
     [edges, byId, routeOf],
   )
@@ -319,20 +315,6 @@ export function CanvasMinimap({
       ctx.globalAlpha = 0.45
       ctx.fill()
 
-      // 目标项行：每一行一小段横线
-      if (c.kind === 'outline' && c.slots?.length) {
-        ctx.beginPath()
-        c.slots.forEach((s, i) => {
-          const ly = py(c.y + (dotY[`${c.uuid}|${s.key}`] ?? slotAnchorY(i)))
-          ctx.moveTo(px(c.x + 8), ly)
-          ctx.lineTo(px(c.x + 52), ly)
-        })
-        ctx.strokeStyle = fill
-        ctx.globalAlpha = 0.85
-        ctx.lineWidth = 1
-        ctx.stroke()
-      }
-
       // 文档摘要行：两条示意横线（缩多小都还看得出「这是一张文档卡」）
       if (c.kind === 'doc' && c.excerpt) {
         const l1 = c.y + OUTLINE_HEAD + DOC_LINE_H * 0.6
@@ -348,7 +330,7 @@ export function CanvasMinimap({
         ctx.stroke()
       }
     }
-  }, [mini, miniEdges, displayCards, edgeStyle, dotY, height, hasIncoming])
+  }, [mini, miniEdges, displayCards, edgeStyle, height, hasIncoming])
 
   /**
    * 画全景缩略图：把缓存的静态底图 blit 上来，再画当前视口框。

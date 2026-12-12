@@ -11,14 +11,11 @@ import type { NodeKind } from '../../../learn/v4/types'
 import type { EdgeStyle } from '../../../learn/structure'
 import { CARD_H } from '../../../learn/structure'
 import {
-  SLOT_ACCENT,
   edgeCurve,
-  edgeDots,
   edgeElbow,
   edgePathD,
   edgeProjection,
   groupAnchorY,
-  slotAnchorY,
   type CanvasEdge,
   type CardView,
   type Point,
@@ -35,11 +32,8 @@ export interface CanvasEdgeOverlayProps {
   hoverEdge: CanvasEdge | null
   /** 指针在世界坐标里的位置：沿线标签以它为分界 */
   hoverEdgeAt: Point | null
-  /** 目标项圆点的实测高度（离卡片顶部），key = `卡片 uuid|目标项 key` */
-  dotY: Record<string, number>
   linkAt: Point | null
   linkFrom: string | null
-  linkSlot: string | null
   edgeOrigin: { x: number; y: number }
   edgeSize: { width: number; height: number }
 }
@@ -53,10 +47,8 @@ export const CanvasEdgeOverlay = memo(function CanvasEdgeOverlay({
   selectedEdge,
   hoverEdge,
   hoverEdgeAt,
-  dotY,
   linkAt,
   linkFrom,
-  linkSlot,
   edgeOrigin,
   edgeSize,
 }: CanvasEdgeOverlayProps) {
@@ -89,7 +81,6 @@ export const CanvasEdgeOverlay = memo(function CanvasEdgeOverlay({
         const points = path.map((p) => ({ x: p.x - edgeOrigin.x, y: p.y - edgeOrigin.y }))
         const d = edgePathD(points, edgeStyle)
         const pathId = `${pathPrefix}-hot${idx}`
-        const isTree = from.kind === 'outline'
         const isHovered = hoverEdge?.from === edge.from && hoverEdge?.to === edge.to
         const projection =
           isHovered && hoverEdgeAt
@@ -100,14 +91,17 @@ export const CanvasEdgeOverlay = memo(function CanvasEdgeOverlay({
                 edgeStyle,
               )
             : null
-        const upstream = projection ? clipEdgeLabel(from.title, projection.along - EDGE_LABEL_GAP) : ''
+        const upstreamTitle =
+          (edge.via && from.kind === 'group'
+            ? from.members?.find((m) => m.uuid === edge.via)?.title
+            : undefined) ?? from.title
+        const upstream = projection ? clipEdgeLabel(upstreamTitle, projection.along - EDGE_LABEL_GAP) : ''
         const downstream = projection
           ? clipEdgeLabel(to.title, projection.length - projection.along - EDGE_LABEL_GAP)
           : ''
-        const dots = isHovered ? edgeDots(points, edgeStyle) : null
         return (
           <g key={`${edge.from}>${edge.to}-${idx}`}>
-            <path id={pathId} d={d} className={`topo-edge ${isTree ? 'is-tree' : 'is-plain'} is-hot`} />
+            <path id={pathId} d={d} className="topo-edge is-tree is-hot" />
             {/* 指针停在这条线上 / 选中它：叠一层从上往下游流动的虚线，方向 = 读图方向 */}
             <path d={d} className="topo-edge-flow" />
             {/* 鼠标作分界：上游名在左、下游名在右；textPath 让每个字贴着曲线切线坐滑梯 */}
@@ -133,12 +127,6 @@ export const CanvasEdgeOverlay = memo(function CanvasEdgeOverlay({
                 )}
               </>
             )}
-            {/* 两端的小圆点：只在指针停在线上时出现，而且很小 */}
-            {dots &&
-              (['from', 'to'] as const).map((side) => {
-                const p = side === 'from' ? dots.from : dots.to
-                return <circle key={side} cx={p.x} cy={p.y} r={3} className="topo-edge-dot" />
-              })}
           </g>
         )
       })}
@@ -159,21 +147,7 @@ export const CanvasEdgeOverlay = memo(function CanvasEdgeOverlay({
         const memberIndex = memberOwner && memberOwner.kind === 'group'
           ? memberOwner.members?.findIndex((m) => m.uuid === linkFrom) ?? -1
           : -1
-        // 从目标项圆点上拉出来的线，起点要落在**那颗圆点**上（用实测值，不用算）
-        const slotKey = from.slots?.find((s) => s.key === linkSlot)?.key
-        const measured = memberIndex >= 0
-          ? dotY[`${from.uuid}|${linkFrom}`]
-          : slotKey
-            ? dotY[`${from.uuid}|${slotKey}`]
-            : undefined
-        // 虚线用目标项统一色：圆点是什么色，线就是什么色
-        const linkColor = slotKey && from.kind === 'outline' ? SLOT_ACCENT : undefined
-        const slotIndex =
-          measured == null && slotKey && from.kind === 'outline'
-            ? from.slots?.findIndex((s) => s.key === linkSlot) ?? -1
-            : -1
-        const anchorFrom =
-          measured ?? (memberIndex >= 0 ? groupAnchorY(memberIndex) : slotIndex >= 0 ? slotAnchorY(slotIndex) : undefined)
+        const anchorFrom = memberIndex >= 0 ? groupAnchorY(memberIndex) : undefined
         const curve = edgeCurve(
           from,
           { uuid: '', kind: from.kind, title: '', subtitle: '', x: linkAt.x, y: linkAt.y - CARD_H / 2 },
@@ -188,13 +162,7 @@ export const CanvasEdgeOverlay = memo(function CanvasEdgeOverlay({
           x: p.x - edgeOrigin.x,
           y: p.y - edgeOrigin.y,
         }))
-        return (
-          <path
-            d={edgePathD(points, edgeStyle)}
-            className="topo-edge-rubber"
-            style={linkColor ? { stroke: linkColor } : undefined}
-          />
-        )
+        return <path d={edgePathD(points, edgeStyle)} className="topo-edge-rubber" />
       })()}
     </svg>
   )

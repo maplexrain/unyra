@@ -1,13 +1,12 @@
 /**
  * Vim :open / :o 下拉候选列表组件：
- * 展示可打开的目标项（教学文档、大纲导读、笔记、考试记录、超级文档、视频、文件、项目中的文件、设置页签、用量页签、考试窗口），
+ * 展示可打开的目标项（教学文档、笔记、考试记录、超级文档、视频、文件、项目中的文件、设置页签、用量页签、考试窗口），
  * 呈现专属图标、标题、副标题与类型徽章，支持拼音匹配高亮与键盘/鼠标选取。
  */
 
 import { useEffect, useRef } from 'react'
 import {
   BookOpen,
-  Compass,
   FileText,
   Award,
   FileCode,
@@ -33,10 +32,6 @@ function renderKindIcon(kind: VimOpenKind) {
   switch (kind) {
     case 'teaching':
       return <BookOpen size={15} className="shrink-0 text-seal" />
-    case 'outline':
-      return <Compass size={15} className="shrink-0 text-emerald-400" />
-    case 'guide':
-      return <Compass size={15} className="shrink-0 text-sky-400" />
     case 'note':
       return <FileText size={15} className="shrink-0 text-amber-400" />
     case 'examRecord':

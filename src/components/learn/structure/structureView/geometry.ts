@@ -1,7 +1,9 @@
 /**
  * 连线几何与点选：命中测试（hitTest）、贝塞尔曲线控制点（edgeCurve）、
  * 直角路由（edgeElbow / edgeRoute，穿卡时 A* 绕行）、路径 d（edgePathD）、
- * 线上取点（edgePointAt）、连线与两端圆点的点选（edgeAt / edgeDots / edgeDotAt）。
+ * 线上取点（edgePointAt）、连线的点选（edgeAt）。
+ * 两端小圆点已经去掉（用户 2026-12-12：快速跳转改由 hover 线时 A/B 完成），
+ * 所以不再有 edgeDots / edgeDotAt。
  * 从 structureView.ts 拆出（纯搬运，逻辑与注释原样）。
  */
 
@@ -12,7 +14,7 @@ import type { CanvasEdge, CardView } from './viewModel'
 /* ---------- 命中测试与连线几何（与 v1 同一套，卡片形状换成 CardView） ---------- */
 
 /**
- * 指针路径上的卡片索引缓存：edgeAt / edgeDotAt 每次 pointermove 都会跑，
+ * 指针路径上的卡片索引缓存：edgeAt 每次 pointermove 都会跑，
  * 不能在里面重新 `new Map(cards.map(...))`。cards 数组在两次 pointermove 之间
  * 是同一个引用，WeakMap 命中即可。
  */
@@ -526,48 +528,4 @@ export function edgeAt(
     }
   }
   return best
-}
-
-/** 一条连线两端那两颗小圆点的位置（按参数取，永远落在线上） */
-export function edgeDots(points: readonly Point[], style: EdgeStyle = 'straight'): { from: Point; to: Point } {
-  return { from: edgePointAt(points, 0.22, style), to: edgePointAt(points, 0.78, style) }
-}
-
-/** 点在哪颗小圆点上（点它 = 跳到线的另一端） */
-export function edgeDotAt(
-  cards: readonly CardView[],
-  edges: readonly CanvasEdge[],
-  x: number,
-  y: number,
-  threshold = 11,
-  height: HeightOf = defaultHeight,
-  style: EdgeStyle = 'straight',
-  anchorOf?: (edge: CanvasEdge) => { from?: number; to?: number } | undefined,
-  routeOf?: (edge: CanvasEdge) => readonly Point[] | undefined,
-): { edge: CanvasEdge; side: 'from' | 'to' } | null {
-  const byId = cardMapOf(cards)
-  for (const edge of edges) {
-    const from = byId.get(edge.from)
-    const to = byId.get(edge.to)
-    if (!from || !to) continue
-    const a = rectOf(from, height)
-    const b = rectOf(to, height)
-    const pad = threshold + 12
-    // 两颗圆点都贴着卡片边缘；指针不在这两张卡的外扩包围盒里，必然不命中
-    if (
-      x < Math.min(a.x, b.x) - pad ||
-      x > Math.max(a.x + a.width, b.x + b.width) + pad ||
-      y < Math.min(a.y, b.y) - pad ||
-      y > Math.max(a.y + a.height, b.y + b.height) + pad
-    ) {
-      continue
-    }
-    const dots = edgeDots(
-      edgePointsOf(cards, edge, from, to, height, style, anchorOf, routeOf),
-      style,
-    )
-    if (Math.hypot(dots.from.x - x, dots.from.y - y) <= threshold) return { edge, side: 'from' }
-    if (Math.hypot(dots.to.x - x, dots.to.y - y) <= threshold) return { edge, side: 'to' }
-  }
-  return null
 }

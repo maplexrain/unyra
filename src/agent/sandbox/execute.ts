@@ -368,8 +368,8 @@ export function createExecuteTool(opts: SandboxOptions): ExecuteTool {
         '体量大的中间数据用 api.tmp.set 暂存或 api.workspace.write 落盘，只把结论带回来。' +
         '若执行报错或需局部修正，后续可直接调用伴生的 rexecute 工具进行局部正则替换重试，避免重发完整长代码。'
       : '执行一段 JS/TS 来操作学习数据——**核心执行工具**。节点与内容的读写全走节点宇宙：' +
-        'api.node.list() 查全图（带 uuid）→ const n = await api.node.get(uuid) → await n.help() 看这个节点的内容格式与连接规则（**动态的，别凭记忆写**）→ ' +
-        'await api.node.get(uuid) 读内容、api.node.update(uuid, { data }) 写回、api.node.link(a, b, slot?) 连线。' +
+        'api.node.list() 查全图（带 uuid）→ const n = await api.node.get(uuid) → api.node.help(n.kind) 看这一类节点的字段与通用连接规则（**动态的，别凭记忆写**）→ ' +
+        'api.node.update(uuid, { data }) 写回、api.node.link(a, b) 连线（任何类型都能连；每个节点最多 1 个上游，下游不限）。' +
         '其余：试卷判分与讲解（api.exam.*）、任务清单（api.task.*）、人机协作与界面操作各自的组。' +
         '多步、批量、需要判断或循环的活用代码一次做完，不要把中间结果写进对话。' +
         '**每个组、每条 api 都有 __help()**：先查再用。应用数据不走 api.files.*——它只用于工作区、静态资源与外部文件。' +

@@ -14,10 +14,8 @@ export {
   DOC_LINES,
   DOC_BODY_H,
   NOTE_SUMMARY_CARD_H,
-  EMPTY_OUTLINE_H,
   noteCardHeight,
   examCardHeight,
-  outlineCardHeight,
   docCardHeight,
   groupCardHeight,
 } from '../../../../learn/v4/canvasMetrics'

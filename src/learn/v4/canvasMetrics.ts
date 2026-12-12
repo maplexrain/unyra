@@ -10,9 +10,7 @@ export const CARD_W = 240
 export const CARD_H = 94
 /** 项目卡是普通卡的 1.5 倍宽（装路径行与目录树） */
 export const PROJ_CARD_W = Math.round(CARD_W * 1.5)
-/** 大纲卡保持 268（目标项圆点的槽位口径不能动） */
-export const OUTLINE_CARD_W = 268
-/** 归纳卡略宽于大纲卡：一行要同时放类型图标、标题和接入点 */
+/** 归纳卡略宽于普通卡：一行要同时放类型图标、标题和接入点 */
 export const GROUP_CARD_W = 288
 /** 笔记卡默认与文档卡同宽：新建笔记和文档看起来是同一档卡片 */
 export const NOTE_CARD_W = CARD_W
@@ -21,9 +19,9 @@ export const NOTE_CARD_W = CARD_W
 
 /** 卡片标题行高度（含上下 padding） */
 export const OUTLINE_HEAD = 44
-/** 标题下方的 tags + 创建时间行；除大纲卡外都要留这一行 */
+/** 标题下方的 tags + 创建时间行；除归纳卡外都要留这一行 */
 export const CARD_META_ROW = 18
-/** 每一行目标项 / 考试记录的高度 */
+/** 每一行成员 / 考试记录的高度 */
 export const SLOT_ROW = 22
 /** 卡片底部那条注释标签的高度 */
 export const NOTE_ROW = 20
@@ -39,21 +37,14 @@ export const DOC_LINES = 2
 export const DOC_BODY_H = CARD_FRAME_H + OUTLINE_HEAD + CARD_META_ROW + DOC_LINES * DOC_LINE_H + CARD_PAD_B
 /** 带总结的笔记卡最大高度（真实高度由 CSS 决定） */
 export const NOTE_SUMMARY_CARD_H = 268
-/** 空大纲卡：边框 + 标题 + 生成总览行(24) + gap(4) + 添加目标项(22) + 内边距 = 104 */
-export const EMPTY_OUTLINE_H = CARD_FRAME_H + OUTLINE_HEAD + 24 + 4 + SLOT_ROW + CARD_PAD_B
 
 export function docCardHeight(hasExcerpt: boolean): number {
   return hasExcerpt ? DOC_BODY_H : CARD_H
 }
 
-export function outlineCardHeight(count: number): number {
-  if (!count) return EMPTY_OUTLINE_H
-  return Math.max(CARD_FRAME_H + OUTLINE_HEAD + (count + 1) * SLOT_ROW + CARD_PAD_B, CARD_H)
-}
-
 /**
  * 归纳卡高度：标题行 + 每个被内嵌节点一行 + 底部留白。
- * 行高复用 SLOT_ROW，接入点的 y 才能和实测的圆点位置对上（同 slotAnchorY）。
+ * 行高复用 SLOT_ROW，接入点的 y 才能和实测位置对上（同 groupAnchorY）。
  * 空归纳卡只显示一句「把节点拖进来」，按普通卡高给。
  */
 export function groupCardHeight(count: number): number {

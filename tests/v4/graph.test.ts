@@ -3,7 +3,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { canConnect, childCountOf, isDetached, parentsOf, slotOwnerOf, wouldCreateCycle } from '../../src/learn/v4/graph'
+import { canConnect, childrenOf, isDetached, parentsOf, wouldCreateCycle } from '../../src/learn/v4/graph'
 import { createNode, deleteNode, linkNodes, unlinkNodes } from '../../src/learn/v4/ops'
 import { applyDeleteUndo, captureDeleteUndo } from '../../src/learn/v4/undo'
 import type { V4GraphSlice } from '../../src/learn/v4/types'
@@ -22,23 +22,37 @@ describe('V4 图约束', () => {
     expect(isDetached(child.state, child.id)).toBe(false)
   })
 
-  it('笔记只能有一个上级', () => {
+  it('每个节点只能有一个上游，和类型无关', () => {
     const a = add(sliceWithGoal(), 'doc', 'A', { teaching: '' })
     const b = add(a.state, 'doc', 'B', { teaching: '' })
     const note = add(b.state, 'note', '我的笔记', { content: 'x' }, 'g1', a.id)
     const check = canConnect(note.state, b.id, note.id)
     expect(check.ok).toBe(false)
-    if (!check.ok) expect(check.reason).toContain('一个上级')
+    if (!check.ok) expect(check.reason).toContain('一个上游')
     expect(parentsOf(note.state, note.id)).toEqual([a.id])
   })
 
-  it('挂不上的类型被 from 的 allowedChildren 拦住', () => {
+  it('万能互联：任意类型都能互连，归纳节点也能作为端点', () => {
     const note = add(sliceWithGoal(), 'note', '我的笔记', { content: 'x' })
     const project = add(note.state, 'project', '项目', { path: 'src' })
-    const check = canConnect(project.state, note.id, project.id)
-    expect(check.ok).toBe(false)
-    const freeNote = add(project.state, 'note', '另一页', { content: '' })
-    expect(canConnect(freeNote.state, freeNote.id, note.id).ok).toBe(false)
+    expect(canConnect(project.state, note.id, project.id).ok).toBe(true)
+    const linked = linkNodes(project.state, note.id, project.id)
+    expect(linked.ok).toBe(true)
+    if (!linked.ok) return
+    const group = add(linked.state, 'group', '归纳', { memberIds: [] })
+    expect(canConnect(group.state, group.id, project.id).ok).toBe(false) // project 已有上游
+    expect(canConnect(group.state, project.id, group.id).ok).toBe(true)
+    const withGroup = linkNodes(group.state, project.id, group.id)
+    expect(withGroup.ok).toBe(true)
+  })
+
+  it('上游的下游数量不限', () => {
+    const a = add(sliceWithGoal(), 'doc', 'A', { teaching: '' })
+    let state = a.state
+    for (let i = 0; i < 6; i += 1) {
+      state = add(state, 'note', `n${i}`, { content: '' }, 'g1', a.id).state
+    }
+    expect(childrenOf(state, a.id)).toHaveLength(6)
   })
 
   it('成环被拦住', () => {
@@ -52,25 +66,6 @@ describe('V4 图约束', () => {
     expect(back.ok).toBe(false)
     if (!back.ok) expect(back.reason).toContain('成环')
     expect(canConnect(linked.state, a.id, a.id).ok).toBe(false)
-  })
-
-  it('大纲槽位：key 必须存在，且一个槽位只能一个下游', () => {
-    const outline = add(sliceWithGoal(), 'outline', '第一章', { children: [{ title: '极限' }, { title: '连续' }] })
-    const bad = canConnect(outline.state, outline.id, add(outline.state, 'doc', 'A', { teaching: '' }).id, '不存在')
-    expect(bad.ok).toBe(false)
-
-    const a = add(outline.state, 'doc', 'A', { teaching: '' })
-    const linked = linkNodes(a.state, outline.id, a.id, '极限')
-    expect(linked.ok).toBe(true)
-    if (!linked.ok) return
-    expect(slotOwnerOf(linked.state, outline.id, '极限')).toBe(a.id)
-
-    const b = add(linked.state, 'doc', 'B', { teaching: '' })
-    const conflict = canConnect(b.state, outline.id, b.id, '极限')
-    expect(conflict.ok).toBe(false)
-    if (!conflict.ok) expect(conflict.reason).toContain('已经被别的节点认领')
-    expect(canConnect(b.state, outline.id, b.id, '连续').ok).toBe(true)
-    expect(childCountOf(linked.state, outline.id)).toBe(1)
   })
 
   it('跨目标不能连线', () => {
@@ -165,7 +160,7 @@ describe('V4 删除与撤销', () => {
 
   it('建节点时 parentId 不合法就整体失败（不留半截节点）', () => {
     const note = add(sliceWithGoal(), 'note', '我的笔记', { content: 'x' })
-    const res = createNode(note.state, { kind: 'project', title: 'p', goalId: 'g1', data: { path: 'src' }, parentId: note.id })
+    const res = createNode(note.state, { kind: 'project', title: 'p', goalId: 'g1', data: { path: 'src' }, parentId: 'missing' })
     expect(res.ok).toBe(false)
     if (!res.ok) return
     expect(Object.keys(note.state.nodes)).toHaveLength(1)

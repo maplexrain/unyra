@@ -154,11 +154,11 @@ describe('work 系统提示词（紧凑静态注入；role 不再背执行细节
   })
 
   it('导师 work 的标题命名规范：只写知识点，禁止无信息前缀', () => {
-    expect(system).toContain('标题与目标项命名')
+    expect(system).toContain('标题命名')
     expect(system).toContain('第X章')
     expect(system).toContain('深入理解')
     expect(system).toContain('标题不替它们说话')
-    expect(buildTeacherSystem()).toContain('标题与目标项验收')
+    expect(buildTeacherSystem()).toContain('标题与节点结构验收')
   })
 
   it('工作流规程不再拼进系统提示词；work 固定持有 task', () => {

@@ -88,8 +88,16 @@ export function convertV3(snapshot: V3Snapshot): ConvertResult {
     const legacy: Record<string, string> = {}
     legacyAll[goal.id] = legacy
     const id = mapper(legacy)
-    const make = (kind: NodeKind, nid: string, title: string, data: unknown, at: number, upAt: number): void => {
-      nodes[nid] = { id: nid, goalId: goal.id, kind, title, createdAt: at, updatedAt: upAt, data: data as NodeRecord['data'] }
+    const make = (kind: NodeKind | 'outline', nid: string, title: string, data: unknown, at: number, upAt: number): void => {
+      nodes[nid] = {
+        id: nid,
+        goalId: goal.id,
+        kind: kind as NodeKind,
+        title,
+        createdAt: at,
+        updatedAt: upAt,
+        data: data as NodeRecord['data'],
+      }
       createdAt.set(nid, at)
     }
     const docs = snapshot.docs.filter((d) => d.goalId === goal.id)
@@ -242,7 +250,7 @@ export function convertV3(snapshot: V3Snapshot): ConvertResult {
   for (const e of rawEdges) {
     if (!nodes[e.from] || !nodes[e.to]) continue
     let from = e.from
-    const toKind = nodes[e.to].kind
+    const toKind = nodes[e.to].kind as string
     if (nodes[from].kind === 'doc' && attached.has(from) && (toKind === 'doc' || toKind === 'outline')) {
       // 附身大纲以自己的 uuid 发声音；但它与宿主之间那条「配对边」要原样保留（doc → outline）
       const alt = attached.get(from) as string

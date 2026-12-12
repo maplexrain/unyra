@@ -1,9 +1,9 @@
 /**
- * 目标项圆点的实测位置：连线起点的唯一真值。
+ * 归纳卡成员行的实测位置：连线起点的唯一真值。
  *
  * 从 StructureCanvas 抽出（那份文件已经顶到 1000 行上限）。两条纪律写在这里：
  * 1. **不把 0 当成量到**。卡片首帧还没布局（或挂在 0×0 的容器里）时 rect 全是 0，
- *    写进 dotY 会让所有连线从卡片顶上一个点射出去；宁可留空，让 slotAnchorY 兜底。
+ *    写进 dotY 会让所有连线从卡片顶上一个点射出去；宁可留空，让 groupAnchorY 兜底。
  * 2. 屏幕→世界的比例用「卡片实测宽度 / 卡片应有宽度」，不用相机 zoom。首屏打开时
  *    相机可能还在 300ms 的 transform 过渡里，cameraRef 已是终点、DOM 还是起点。
  */
@@ -14,9 +14,9 @@ import type { NodeKind } from '../../../learn/v4/types'
 import type { CardView } from './structureView'
 
 /**
- * 从 DOM 读出每个目标项圆点相对卡片顶部的世界坐标偏移。
- * 任何一张卡/圆点这一帧没有真实尺寸（rect 全 0）就跳过它；一个都没量到返回 null，
- * 由调用方保留空表、让 slotAnchorY 兜底——绝不把 0 当成「圆点在卡片顶上」。
+ * 从 DOM 读出每个归纳卡成员行接入点相对卡片顶部的世界坐标偏移。
+ * 任何一张卡/接入点这一帧没有真实尺寸（rect 全 0）就跳过它；一个都没量到返回 null，
+ * 由调用方保留空表、让 groupAnchorY 兜底——绝不把 0 当成「接入点在卡片顶上」。
  */
 export function measureDotOffsets(
   root: HTMLElement,
@@ -25,7 +25,7 @@ export function measureDotOffsets(
 ): Record<string, number> | null {
   const next: Record<string, number> = {}
   let valid = 0
-  for (const el of root.querySelectorAll<HTMLElement>('[data-slot-dot]')) {
+  for (const el of root.querySelectorAll<HTMLElement>('[data-group-member-dot]')) {
     const card = el.closest<HTMLElement>('[data-node-id]')
     if (!card) continue
     const cardRect = card.getBoundingClientRect()
@@ -37,7 +37,7 @@ export function measureDotOffsets(
     if (!(scale > 0)) continue
     const offset = (rect.top + rect.height / 2 - cardRect.top) / scale
     if (!Number.isFinite(offset) || !(offset > 0)) continue
-    next[`${el.dataset.slotDotParent ?? ''}|${el.dataset.slotDot ?? ''}`] = offset
+    next[`${el.dataset.groupMemberDotParent ?? ''}|${el.dataset.groupMemberDot ?? ''}`] = offset
     valid++
   }
   return valid ? next : null
@@ -96,16 +96,11 @@ export function useDotYMeasurement({
   const cardsKey = useMemo(
     () =>
       displayCards
-        .filter((c) => c.kind === 'outline' || c.kind === 'group')
-        .map((c) => {
-          if (c.kind === 'group') {
-            return `${c.uuid}\u0000${c.title}\u0000${(c.members ?? []).map((m) => `${m.uuid}\u0001${m.title}`).join('\u0002')}`
-          }
-          const slots = (c.slots ?? [])
-            .map((s) => `${s.key}\u0001${s.title}\u0001${s.childId ?? ''}`)
-            .join('\u0002')
-          return `${c.uuid}\u0000${c.title}\u0000${slots}`
-        })
+        .filter((c) => c.kind === 'group')
+        .map(
+          (c) =>
+            `${c.uuid}\u0000${c.title}\u0000${(c.members ?? []).map((m) => `${m.uuid}\u0001${m.title}`).join('\u0002')}`,
+        )
         .join('\u0003'),
     [displayCards],
   )

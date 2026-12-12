@@ -14,7 +14,6 @@ import {
 } from '../src/vfs'
 import type { LearnStore } from '../src/learn/types'
 import { emptyLearnStore } from '../src/learn/store/empty'
-import { normalizeKey } from '../src/learn/v4/view'
 import { getAllNodes } from '../src/learn/v4/selectors'
 import { findNodeByPathOrDir } from '../src/vfs/storeSync'
 import { docNode, goalRecord, makeV4Store } from './v4/storeFixture'
@@ -63,15 +62,6 @@ describe('VFS 声明式实体注册与路由匹配', () => {
     expect(match?.params.title).toBe('极限')
   })
 
-  it('匹配结构化大纲 (node-outline)', () => {
-    const match = matchEntity('docs/线性代数/矩阵/outline.json')
-    expect(match).not.toBeNull()
-    expect(match?.entity.id).toBe('node-outline')
-    expect(match?.entity.category).toBe('data')
-    expect(match?.entity.itemShape).toContain('key')
-    expect(match?.params.path).toBe('线性代数/矩阵')
-  })
-
   it('匹配长期记忆与用户画像 (mind-memory & user-profile)', () => {
     const mMind = matchEntity('mind/exam-preference.json')
     expect(mMind?.entity.id).toBe('mind-memory')
@@ -83,9 +73,6 @@ describe('VFS 声明式实体注册与路由匹配', () => {
   })
 
   it('反向路径解析 (resolveEntityPath)', () => {
-    const path = resolveEntityPath('node-outline', { path: '计算机网络/传输层' })
-    expect(path).toBe('docs/计算机网络/传输层/outline.json')
-
     const notePath = resolveEntityPath('node-note', {
       path: '物理/力学',
       title: '牛顿定律',
@@ -99,7 +86,7 @@ describe('VFS 声明式实体注册与路由匹配', () => {
     expect(manifest).toContain('数据资产契约与文件存储规范')
     expect(manifest).toContain('node-doc')
     expect(manifest).toContain('node-meta')
-    expect(manifest).toContain('node-outline')
+    expect(manifest).not.toContain('node-outline')
     expect(manifest).toContain('JSON.parse')
     expect(manifest).toContain('反序列化数据结构')
   })
@@ -139,15 +126,15 @@ describe('VFS 响应式总线与防回环过滤 (ReactiveVfsBus)', () => {
   })
 
   it('实体级与精确路径级订阅收到写入变更通知', async () => {
-    const filePath = 'docs/高数/outline.json'
-    const payload = { intro: '极限入门', children: [{ key: '1', title: '定义', summary: '描述' }] }
+    const filePath = 'docs/高数/极限.md'
+    const payload = { content: '# 极限入门' }
 
     let entityFired = false
     let pathFired = false
     let receivedData: unknown = null
 
     // 订阅实体
-    const unsubEntity = bus.subscribeEntity('node-outline', (ev) => {
+    const unsubEntity = bus.subscribeEntity('node-doc', (ev) => {
       entityFired = true
       receivedData = ev.data
     })
@@ -155,7 +142,7 @@ describe('VFS 响应式总线与防回环过滤 (ReactiveVfsBus)', () => {
     // 订阅路径
     const unsubPath = bus.subscribePath(filePath, (ev) => {
       pathFired = true
-      expect(ev.relativePath).toBe('docs/高数/outline.json')
+      expect(ev.relativePath).toBe('docs/高数/极限.md')
     })
 
     await bus.write(filePath, payload, { source: 'vfs' })
@@ -317,59 +304,20 @@ describe('VFS 到 LearnStore 的响应式双向同步 (storeSync)', () => {
     expect((next.nodes.node_1?.data as { status?: string }).status).toBe('mastered')
   })
 
-  /**
-   * 大纲这条路要格外当心：磁盘那份是 Agent 自己落的 `{节点}.outline.json`，
-   * 条目只有 { title, summary }（工作流里就是这么教的——key 由标题生成）。
-   * 同步时必须补齐 key，否则 store 里的条目全是 undefined key：
-   * 大纲页永远认不出「已经建出来的子目标」，思维导图的占位节点还会塌成同一个 id。
-   */
-  it('大纲文件同步回 store 时按标题补齐 key，并去掉重名条目', () => {
+  it('旧 .outline.json 写入被忽略，不再创建或更新大纲节点', () => {
     const store = createMockStore()
     const next = syncVfsEventToStore(
       {
         path: 'docs/微积分/导数.outline.json',
         relativePath: 'docs/微积分/导数.outline.json',
-        content: JSON.stringify({
-          intro: '导数这一层怎么走',
-          children: [
-            { title: '导数的定义', summary: '从极限看' },
-            { title: '四则运算法则', summary: '加减乘除' },
-            { title: '导数的定义', summary: '写重了的一条' },
-            { title: '   ', summary: '空标题的这一条会被丢掉' },
-          ],
-        }),
+        content: JSON.stringify({ intro: '导数这一层怎么走', children: [{ title: '导数的定义', summary: '从极限看' }] }),
         action: 'write',
         source: 'vfs',
       },
       store,
     )
-
-    const outline = (next.nodes[Object.keys(next.nodes).find((id) => next.nodes[id].kind === 'outline') ?? '']?.data as { intro?: string; children?: { title: string; key: string }[] })
-    expect(outline?.intro).toBe('导数这一层怎么走')
-    expect((outline?.children ?? []).map((c) => c.title)).toEqual(['导数的定义', '四则运算法则'])
-    // 关键：每条都得有 key
-    for (const c of outline?.children ?? []) {
-      expect(typeof c.key).toBe('string')
-      expect(c.key.length).toBeGreaterThan(0)
-    }
-    expect((outline?.children ?? [])[0].key).toBe(normalizeKey('导数的定义'))
-  })
-
-  it('只写了 intro 的大纲文件也照样同步进去（children 缺失时按空清单处理）', () => {
-    const store = createMockStore()
-    const next = syncVfsEventToStore(
-      {
-        path: 'docs/微积分/导数.outline.json',
-        relativePath: 'docs/微积分/导数.outline.json',
-        content: JSON.stringify({ intro: '只写了导语' }),
-        action: 'write',
-        source: 'vfs',
-      },
-      store,
-    )
-    const rec = next.nodes[Object.keys(next.nodes).find((id) => next.nodes[id].kind === 'outline') ?? '']
-    expect((rec?.data as { intro?: string }).intro).toBe('只写了导语')
-    expect((rec?.data as { children?: unknown[] }).children ?? []).toEqual([])
+    expect(next).toBe(store)
+    expect(Object.values(next.nodes).some((n) => n.kind === ('outline' as never))).toBe(false)
   })
 })
 

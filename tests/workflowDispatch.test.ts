@@ -11,7 +11,6 @@ describe('workflow dispatcher', () => {
     const settings = normalizeAgentSettings({})
     expect(resolveWorkflowDispatch('teach-node', settings)?.agentId).toBe('tutor')
     expect(resolveWorkflowDispatch('outline', settings)?.agentId).toBe('tutor')
-    expect(resolveWorkflowDispatch('outline-guide', settings)?.agentId).toBe('tutor')
     expect(resolveWorkflowDispatch('exam', settings)?.agentId).toBe('examiner')
     expect(resolveWorkflowDispatch('exam-grade', settings)?.agentId).toBe('examiner')
     expect(resolveWorkflowDispatch('classroom', settings)?.agentId).toBe('designer')

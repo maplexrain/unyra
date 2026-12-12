@@ -1097,7 +1097,7 @@ export default function LearnWorkspace({
   /* 日程到点提醒：顶栏呼吸 + 弹层。 */
   const {
     newExam, requestGrading, startSuperLab, startOutline,
-    startPrereqOutline, startGenerateClassroom,
+    startGenerateClassroom,
     workflowRows, runWorkflowRow, removeWorkflowRow,
   } = useWorkflowStarters({
     getLatest,
@@ -1186,17 +1186,6 @@ export default function LearnWorkspace({
     agent,
   })
 
-  /** 在资源管理器中定位某个目标的大纲文件（{节点}.outline.json，大纲行右键菜单用） */
-  const revealOutlineFile = async (nodeId: string) => {
-    const rel = nodeDocRel(getLatest(), nodeId, { kind: 'outline' })
-    if (!rel) {
-      onToast(t('这个目标还没有大纲文件（生成大纲之后才会有）'))
-      return
-    }
-    await flush()
-    if (!(await revealPath(rel))) onToast(t('未能在资源管理器中定位该文件'))
-  }
-
   /**
    * 右键菜单的「在资源管理器中打开」：定位到这个节点的正文 .md。
    *
@@ -1251,7 +1240,6 @@ export default function LearnWorkspace({
     providerName,
     onOpenSettings,
     agent,
-    startPrereqOutline,
     startGenerateClassroom,
     goalSubtreeSize,
     setPendingDelete,
@@ -1396,7 +1384,6 @@ export default function LearnWorkspace({
       onOpenAttempt: (nodeId, examId, attemptId) => openExamCopy(nodeId, examId, attemptId),
       onReveal: (nodeId, what) => {
         if (what.kind === 'note') void revealNoteFile(nodeId, what.note ?? '')
-        else if (what.kind === 'outline') void revealOutlineFile(nodeId)
         else void revealNodeFile(nodeId)
       },
       onReplanOutline: (nodeId) => startOutline(nodeId),

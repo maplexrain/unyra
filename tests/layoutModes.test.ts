@@ -18,24 +18,12 @@ function fileNode(id: string, name: string): NodeRecord<'file'> {
 }
 
 function makeLayoutStore(chapters = 11): LearnStore {
-  const outline: NodeRecord<'outline'> = {
-    id: 'o:r',
-    goalId: 'g1',
-    kind: 'outline',
-    title: '大纲',
-    createdAt: FIXTURE_NOW,
-    updatedAt: FIXTURE_NOW,
-    data: {
-      intro: '',
-      children: Array.from({ length: chapters }, (_, i) => ({ key: `k${i}`, title: `第${i}章`, summary: '' })),
-    },
-  }
-  const nodes: NodeRecord[] = [docNode('r', '根文档', 'g1', '正文'), outline]
-  const edges: NodeEdge[] = [{ from: 'r', to: 'o:r', createdAt: FIXTURE_NOW }]
+  const nodes: NodeRecord[] = [docNode('r', '根文档', 'g1', '正文')]
+  const edges: NodeEdge[] = []
   for (let i = 0; i < chapters; i += 1) {
     nodes.push(docNode(`d${i}`, `第${i}章`, 'g1', '正文'))
     nodes.push(fileNode(`f${i}`, `第${i}.pdf`))
-    edges.push({ from: 'o:r', to: `d${i}`, slot: `k${i}`, createdAt: FIXTURE_NOW })
+    edges.push({ from: 'r', to: `d${i}`, createdAt: FIXTURE_NOW })
     edges.push({ from: `d${i}`, to: `f${i}`, createdAt: FIXTURE_NOW })
   }
   return makeV4Store(nodes, [goalRecord('g1', '目标', 'r')], edges)
@@ -49,16 +37,14 @@ describe('自动排列：分层折叠 / 纯密铺', () => {
     expect(explicit.cards).toEqual(byDefault.cards)
   })
 
-  it('分层折叠把根文档与大纲竖排，文档与 PDF 成对保持同一行', () => {
+  it('分层折叠：章节在根右侧展开，文档与 PDF 成对保持同一行', () => {
     const store = makeLayoutStore()
     const view = deriveCanvas(store, 'g1', { version: 2, positions: {}, layoutMode: 'folded' })
     const root = view.cards.find((card) => card.uuid === 'r')!
-    const outline = view.cards.find((card) => card.uuid === 'o:r')!
     const doc = view.cards.find((card) => card.uuid === 'd0')!
     const file = view.cards.find((card) => card.uuid === 'f0')!
 
-    expect(outline.x).toBe(root.x)
-    expect(outline.y).toBeGreaterThan(root.y + view.heightOf(root))
+    expect(doc.x).toBeGreaterThan(root.x)
     expect(file.x).toBeGreaterThan(doc.x + cardWidthOf(doc.kind))
     expect(file.y + view.heightOf(file) / 2).toBeCloseTo(doc.y + view.heightOf(doc) / 2, 5)
   })
@@ -67,12 +53,9 @@ describe('自动排列：分层折叠 / 纯密铺', () => {
     const store = makeLayoutStore()
     const folded = deriveCanvas(store, 'g1', { version: 2, positions: {}, layoutMode: 'folded' })
     const dense = deriveCanvas(store, 'g1', { version: 2, positions: {}, layoutMode: 'dense' })
-    const pos = (view: typeof folded, id: string) => {
-      const card = view.cards.find((c) => c.uuid === id)!
-      return `${card.x},${card.y}`
-    }
-    expect(pos(folded, 'd0')).not.toBe(pos(dense, 'd0'))
-    expect(pos(folded, 'f0')).not.toBe(pos(dense, 'f0'))
+    const mapOf = (view: typeof folded) =>
+      Object.fromEntries(view.cards.map((c) => [c.uuid, `${c.x},${c.y}`]))
+    expect(mapOf(folded)).not.toEqual(mapOf(dense))
 
     for (const view of [folded, dense]) {
       for (let i = 0; i < view.cards.length; i += 1) {
@@ -105,16 +88,16 @@ describe('竖向堆叠的连线几何', () => {
       uuid: 'r', kind: 'doc' as const, title: '根', subtitle: '', x: 0, y: 0,
     }
     const to = {
-      uuid: 'o:r', kind: 'outline' as const, title: '大纲', subtitle: '', x: 0, y: 120,
+      uuid: 'd0', kind: 'doc' as const, title: '子文档', subtitle: '', x: 0, y: 120,
     }
-    const heights = { r: 84, 'o:r': 318 }
+    const heights = { r: 84, d0: 84 }
     const height = (card: { uuid: string }) => heights[card.uuid as keyof typeof heights] ?? 84
     const curve = edgeCurve(from, to, height)
     expect(curve[0]).toEqual({ x: 120, y: 84 })
-    expect(curve[3]).toEqual({ x: 134, y: 120 })
+    expect(curve[3]).toEqual({ x: 120, y: 120 })
     const route = edgeRoute(from, to, [from, to], height)
     expect(route[0]).toEqual({ x: 120, y: 84 })
-    expect(route[route.length - 1]).toEqual({ x: 134, y: 120 })
+    expect(route[route.length - 1]).toEqual({ x: 120, y: 120 })
     expect(route.every((point) => point.y >= 84 && point.y <= 120)).toBe(true)
   })
 })

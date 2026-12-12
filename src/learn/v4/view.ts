@@ -2,11 +2,11 @@
  * 只读视图：把 V4 节点投影成 `KnowledgeNode` 只读 DTO，供尚未改签名的
  * 业务/UI 代码继续按字段读取。
  *
- * **只读派生**：不读写任何旧分池；`notes` / `superdocs` / `outline` 都是现从子节点与图中取。
+ * **只读派生**：不读写任何旧分池；`notes` / `superdocs` 都是现从子节点与图中取。
  * 写入仍必须经 storeOps；本文件不承担任何持久化职责。
  */
-import type { KnowledgeNode, LearnStore, OutlineDoc, NoteFile, SuperDocFile, NoteFormat } from '../types'
-import { getChildren, getAllNodes, getNode, getOutlineOfDoc, getParent } from './selectors'
+import type { KnowledgeNode, LearnStore, NoteFile, SuperDocFile, NoteFormat } from '../types'
+import { getChildren, getAllNodes, getNode, getParent } from './selectors'
 import { examsOfNodeInStore } from './examOps'
 import { createNodeInStore, deleteNodeInStore, patchNodeDataInStore, updateNodeInStore } from './storeOps'
 import type { NodeRecord } from './types'
@@ -20,7 +20,6 @@ export function normalizeKey(title: string): string {
 
 export function viewOf(store: LearnStore, rec: NodeRecord): KnowledgeNode {
   const doc = rec.kind === 'doc' ? (rec as NodeRecord<'doc'>).data : null
-  const outline = rec.kind === 'doc' ? getOutlineOfDoc(store, rec.id) : undefined
   return {
     id: rec.id,
     title: rec.title,
@@ -45,16 +44,6 @@ export function viewOf(store: LearnStore, rec: NodeRecord): KnowledgeNode {
       createdAt: s.createdAt,
       updatedAt: s.updatedAt,
     })),
-    ...(outline
-      ? {
-          outline: {
-            intro: outline.data.intro,
-            children: outline.data.children.map((c) => ({ ...c })),
-            ...(outline.data.guide ? { guide: outline.data.guide } : {}),
-            updatedAt: outline.updatedAt,
-          } as OutlineDoc,
-        }
-      : {}),
     annotations: annotationsOfNode(store, rec.id) as never,
     ...(doc?.tint ? { tint: doc.tint } : {}),
     status: doc?.status ?? 'learning',

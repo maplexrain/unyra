@@ -22,7 +22,7 @@ function cardDate(ts?: number): string {
   return `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`
 }
 
-/** 标题下方的元信息：tags + 创建时间。大纲卡的槽位口径不吃这一行，单独不渲染。 */
+/** 标题下方的元信息：tags + 创建时间。 */
 export const CardMeta = memo(function CardMeta({ card }: { card: CardView }) {
   const tags = card.tags ?? []
   const visible = tags.slice(0, 3)

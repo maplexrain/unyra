@@ -75,14 +75,6 @@ describe('captureCanvasDelete：V4 画布删除的每一类节点都能撤回', 
     expect(r.store.edges.some((e: NodeEdge) => e.from === 'd1' && e.to === 'f1')).toBe(true)
   })
 
-  it('附身大纲：节点与配对边原样回来', () => {
-    const outline: NodeRecord<'outline'> = { id: 'o:d1', goalId: 'g1', kind: 'outline', title: '大纲', createdAt: NOW, updatedAt: NOW, data: { intro: '导语', children: [], guide: '导读' } }
-    const s = addNode(base(), outline)
-    const entry = captureCanvasDelete(s, 'o:d1')
-    if (entry?.kind !== 'node') throw new Error('应捕获为节点快照')
-    expect(applyUndo(without(s, 'o:d1'), entry).store.nodes['o:d1']).toMatchObject({ id: 'o:d1', kind: 'outline' })
-  })
-
   it('项目 / 视频节点：实体与树边都能接回', () => {
     const project: NodeRecord<'project'> = { id: 'p1', goalId: 'g1', kind: 'project', title: '源码', createdAt: NOW, updatedAt: NOW, data: { path: 'src', pathKind: 'relative' } }
     const video: NodeRecord<'video'> = { id: 'v1', goalId: 'g1', kind: 'video', title: '视频', createdAt: NOW, updatedAt: NOW, data: { videoId: null, input: '' } }

@@ -9,32 +9,27 @@
  */
 
 import { Fragment, memo, useCallback } from 'react'
-import type { CSSProperties, Dispatch, RefObject, SetStateAction } from 'react'
+import type { CSSProperties, Dispatch, SetStateAction } from 'react'
 import type { Annotation, FileNodeKind, LearnStore } from '../../../learn/types'
 import type { HeightOf } from '../../../learn/structure'
 import { cardWidthOf } from '../../../learn/structure'
 import type { NodeKind } from '../../../learn/v4/types'
 import type { ExamActions, NodeDocActions } from '../explorer/types'
-import { outlineUuid } from '../../../learn/outlineId'
 import { t } from '../../../i18n'
 import type { ChannelResult, MenuState } from './canvasTypes'
 import { NOTE_SUMMARY_CARD_H } from './structureView/cardMetrics'
 import type { ProjDirState, ProjRow } from './canvasProjectTrees'
 import { requestAnnotationJump } from '../annotationJump'
-import { toneOf, toneStyleOf, type CanvasEdge, type CardView } from './structureView'
-import { FileCardRow, VideoCardRow } from './CanvasCardRows'
+import { toneOf, toneStyleOf, type CardView } from './structureView'
+import { FileCardRow, FilePathBar, VideoCardRow, absoluteLocalPathOf } from './CanvasCardRows'
 import { WebCardRow } from './WebCardRow'
 import { CardHeader, CardMeta } from './cards/CardHeader'
 import { CardPorts } from './cards/CardPorts'
 import { NodeFocusButton } from './NodeFocusButton'
 import { DocBody } from './cards/DocBody'
 import { ExamBody } from './cards/ExamBody'
-import { OutlineBody } from './cards/OutlineBody'
 import { GroupBody } from './cards/GroupBody'
 import { ProjectBody } from './cards/ProjectBody'
-import type { SlotEditState } from './cards/types'
-
-export type { SlotEditState }
 
 /** 稳定的空数组：卡片没有注解时不要每次 render 都造一个新的，否则 CardHeader 的 memo 白挂 */
 const EMPTY_ANNOTATIONS: Annotation[] = []
@@ -68,33 +63,14 @@ export interface CanvasCardsProps {
   upstreamEdgeSet: Set<string>
   /** exam / superdoc 的宿主文档 uuid 缓存（空白卡上生成按钮用） */
   leafOwnerCache: Map<string, string | null>
-  byId: Map<string, CardView>
-  edges: CanvasEdge[]
   store: LearnStore
   goalId: string
   docs: NodeDocActions
   exams: ExamActions
-  editingSlot: SlotEditState | null
-  setEditingSlot: Dispatch<SetStateAction<SlotEditState | null>>
-  /** Escape 退出的那一拍先翻 true，onBlur 看到就不提交 */
-  cancelledEditRef: RefObject<boolean>
-  commitEditingSlot: (targetSlot: { uuid: string; slotKey: string; originalTitle: string }, newText: string) => void
-  addingSlotUuid: string | null
-  setAddingSlotUuid: Dispatch<SetStateAction<string | null>>
-  addingSlotText: string
-  setAddingSlotText: Dispatch<SetStateAction<string>>
-  /** 同上：Escape 取消新建目标项 */
-  cancelledAddRef: RefObject<boolean>
-  commitAddingSlot: (outlineUuid: string, text: string) => void
-  /** 指针停在某个目标项上：对应的那条子文档连线发光 */
-  setHoverSlot: Dispatch<SetStateAction<{ parentId: string; key: string } | null>>
   setMenu: Dispatch<SetStateAction<MenuState | null>>
   setMenuText: Dispatch<SetStateAction<string>>
-  onRenameOutlineEntry?: (outlineUuid: string, slotKey: string, nextTitle: string) => void
-  onDeleteOutlineEntry?: (outlineUuid: string, slotKey: string) => void
   /** 从归纳卡移除一行引用（不动节点本身） */
   onRemoveFromGroup?: (groupUuid: string, memberUuid: string) => void
-  onGenerateOutline?: (docUuid: string) => void
   onGenerateDoc?: (nodeUuid: string, hint?: string) => void
   projExpanded: Record<string, Set<string>>
   projTrees: Record<string, Record<string, ProjDirState>>
@@ -117,7 +93,7 @@ export interface CanvasCardsProps {
 /** 教学假数据里的那几张卡：新手教学靠 data-tour-node 找它们挖洞 */
 const TOUR_NODE_ATTR: Record<string, string> = {
   'tour-mock-entry-doc': 'entry-doc',
-  'tour-mock-outline': 'outline',
+  'tour-mock-group': 'group',
   'tour-mock-video': 'video',
   'tour-mock-exam': 'exam',
   'tour-mock-note': 'note',
@@ -139,29 +115,13 @@ export const CanvasCards = memo(function CanvasCards({
   viewportBox,
   upstreamEdgeSet,
   leafOwnerCache,
-  byId,
-  edges,
   store,
   goalId,
   docs,
   exams,
-  editingSlot,
-  setEditingSlot,
-  cancelledEditRef,
-  commitEditingSlot,
-  addingSlotUuid,
-  setAddingSlotUuid,
-  addingSlotText,
-  setAddingSlotText,
-  cancelledAddRef,
-  commitAddingSlot,
-  setHoverSlot,
   setMenu,
   setMenuText,
-  onRenameOutlineEntry,
-  onDeleteOutlineEntry,
   onRemoveFromGroup,
-  onGenerateOutline,
   onGenerateDoc,
   projExpanded,
   projTrees,
@@ -210,13 +170,11 @@ export const CanvasCards = memo(function CanvasCards({
         const multi = multiIds?.has(card.uuid) ?? false
         const dimmed = focusIds !== null && !focusIds.has(card.uuid)
         const h = height(card)
-        const slots = card.slots ?? []
         const lifted = !!draft && (draft.id === card.uuid || (draft.moves !== undefined && card.uuid in draft.moves))
         /*
-         * 树的上游：线可能落在文档卡上，也可能落在大纲卡上（接大纲的嵌套子级）。
-         * 没接进树的置灰提示（游离）；每张文档卡都可能有上游，没有“入口根”豁免。
+         * 树的上游：每张卡都可能有上游，没有“入口根”豁免。
          */
-        const hasUpstream = upstreamEdgeSet.has(card.uuid) || upstreamEdgeSet.has(outlineUuid(card.uuid))
+        const hasUpstream = upstreamEdgeSet.has(card.uuid)
         const unassigned = card.kind === 'doc' && !hasUpstream
         const leafOwnerNodeId = leafOwnerCache.get(card.uuid) ?? null
 
@@ -225,6 +183,11 @@ export const CanvasCards = memo(function CanvasCards({
           (card.file?.fileKind === 'web' ||
             /^(https?:\/\/|\/\/)/i.test(card.file?.url ?? '') ||
             (card.file?.url ?? '').includes('://'))
+        /* 相对路径文件：卡下方补一行动态绝对路径（不撑高卡片，几何不受影响） */
+        const fileAbsPath =
+          card.kind === 'file' && !isWebCard && card.file?.url
+            ? absoluteLocalPathOf(card.file.url, goalId, card.uuid)
+            : null
         // 网页节点是独立类型（见 learn/v4/kinds/web）：卡面上只说「哪一页」，不显示 url
         const isWebNode = card.kind === 'web'
         /** 徽章与色调按哪个类型画：文件卡绑了网址就按网页画 */
@@ -301,35 +264,13 @@ export const CanvasCards = memo(function CanvasCards({
                     showAnnotStats={showAnnotStats}
                     onOpenAnnotation={openAnnotation}
                   />
-                  {card.kind !== 'outline' && card.kind !== 'group' && <CardMeta card={card} />}
+                  {card.kind !== 'group' && <CardMeta card={card} />}
 
-                  {card.kind === 'outline' ? (
-                    <OutlineBody
-                      card={card}
-                      slots={slots}
-                      editingSlot={editingSlot}
-                      setEditingSlot={setEditingSlot}
-                      cancelledEditRef={cancelledEditRef}
-                      commitEditingSlot={commitEditingSlot}
-                      addingSlotUuid={addingSlotUuid}
-                      setAddingSlotUuid={setAddingSlotUuid}
-                      addingSlotText={addingSlotText}
-                      setAddingSlotText={setAddingSlotText}
-                      cancelledAddRef={cancelledAddRef}
-                      commitAddingSlot={commitAddingSlot}
-                      setHoverSlot={setHoverSlot}
-                      setMenu={setMenu}
-                      onRenameOutlineEntry={onRenameOutlineEntry}
-                      onDeleteOutlineEntry={onDeleteOutlineEntry}
-                      onGenerateOutline={onGenerateOutline}
-                    />
-                  ) : card.kind === 'group' ? (
+                  {card.kind === 'group' ? (
                     <GroupBody card={card} onRemoveFromGroup={onRemoveFromGroup} />
                   ) : card.kind === 'doc' || card.kind === 'classroom' ? (
                     <DocBody
                       card={card}
-                      byId={byId}
-                      edges={edges}
                       onGenerateDoc={onGenerateDoc}
                       onGenerateClassroom={onGenerateClassroom}
                     />
@@ -403,6 +344,18 @@ export const CanvasCards = memo(function CanvasCards({
                 </div>
               )}
             </div>
+            {mustRender && fileAbsPath && (
+              <FilePathBar
+                path={fileAbsPath}
+                dimmed={dimmed}
+                onToast={onToast}
+                style={{
+                  left: card.x,
+                  top: card.y + h + 5,
+                  width: cardWidthOf(card.kind),
+                }}
+              />
+            )}
             {/*
               注释：**贴在卡片外面**、跟着节点走的一条便签。
               不塞进卡片里——它会撑高卡片、把连线的锚点和自动排列都带偏；
@@ -411,7 +364,11 @@ export const CanvasCards = memo(function CanvasCards({
             {card.note && (
               <div
                 className={`topo-note absolute ${dimmed ? 'is-dimmed' : ''}`}
-                style={{ left: card.x, top: card.y + h + 6, width: cardWidthOf(card.kind) }}
+                style={{
+                  left: card.x,
+                  top: card.y + h + (fileAbsPath ? 29 : 6),
+                  width: cardWidthOf(card.kind),
+                }}
                 title={card.note}
               >
                 {card.note}

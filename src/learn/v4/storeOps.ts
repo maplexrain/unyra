@@ -8,7 +8,7 @@
 
 import type { LearnStore } from '../types'
 import { applyGraph, graphOf } from './storeGraph'
-import { getEdges, getGoalDocNodes, getNode, getNodeOfKind, getOutlineOfDoc } from './selectors'
+import { getGoalDocNodes, getNode, getNodeOfKind } from './selectors'
 import { deleteGoalInStore } from './goalOps'
 import { allStoredTabs, closeIds, dropTabs, retargetTabRef, withOwners } from '../groups'
 import { tabKey, tabNodeId } from '../tabs'
@@ -17,7 +17,7 @@ import { createNode, deleteNode, linkNodes, unlinkNodes, updateNode, type Create
 import type { ExamAttempt } from '../exam/types'
 import type { Annotation } from '../types/node'
 import { replaceNodeAnnotations, sanitizeAnnotationList } from '../knowledgeAnnotations'
-import type { DeleteUndoSnapshot, NodeKind, NodePatch, NodeRecord, OutlineItem, ValidateCtx, V4GraphSlice } from './types'
+import type { DeleteUndoSnapshot, NodeKind, NodePatch, NodeRecord, ValidateCtx, V4GraphSlice } from './types'
 export { createGoalInStore, deleteGoalInStore, renameGoalInStore, goalProgressInStore, goalNodeIds } from './goalOps'
 export { ongoingAttemptInStore, findExamAttemptInStore, examsOfNodeInStore, latestExamOfNodeInStore, startExamAttemptInStore, submitExamAttemptInStore, abandonExamAttemptInStore, gradeExamAttemptInStore } from './examOps'
 
@@ -149,8 +149,8 @@ export function deleteNodeInStore(store: LearnStore, id: string): StoreWriteResu
   }
 }
 
-export function linkNodesInStore(store: LearnStore, from: string, to: string, slot?: string): StoreWriteResult {
-  const res = linkNodes(sliceOf(store), from, to, slot)
+export function linkNodesInStore(store: LearnStore, from: string, to: string): StoreWriteResult {
+  const res = linkNodes(sliceOf(store), from, to)
   if (!res.ok) return fail(res.error)
   return { ok: true, store: commit(store, res.state) }
 }
@@ -230,85 +230,37 @@ export function confirmVideoNodeInStore(
   return { ok: true, store: res.store, node: res.node as NodeRecord<'video'> }
 }
 
-const alignKey = (title: string): string => title.trim().toLowerCase().replace(/\s+/g, '-')
-
 /**
- * `moji:learn` 链接落点：确保宿主文档有附身大纲、目标项存在、该槽位有落地文档。
- * 全部经 V4 图算子完成；UI 只拿结果，不感知底层池子。
+ * `moji:learn` 链接落点：确保宿主文档下有一张同名子文档。
+ *
+ * 大纲节点移除后，概念链接不再经过“大纲目标项”，直接挂成宿主文档的子节点；
+ * 目标项 key / 槽位只剩迁移期兼容，不再由这里产生。
  */
 export function alignConceptInStore(
   store: LearnStore,
   hostId: string,
   term: string,
   hint?: string,
-): StoreWriteResult<{ nodeId: string; createdOutline: boolean; createdEntry: boolean; createdDoc: boolean; entryTitle: string }> {
+): StoreWriteResult<{ nodeId: string; createdDoc: boolean; entryTitle: string }> {
   const host = getNode(store, hostId)
   if (!host || host.kind !== 'doc') return fail('宿主文档不存在')
-  let next = store
-  let outline = getOutlineOfDoc(next, hostId)
-  let createdOutline = false
-  if (!outline) {
-    const made = createNodeInStore(next, {
-      kind: 'outline',
-      goalId: host.goalId,
-      parentId: hostId,
-      title: '大纲',
-      data: { intro: '', children: [] },
-    })
-    if (!made.ok) return made
-    next = made.store
-    outline = made.node as NodeRecord<'outline'>
-    createdOutline = true
-  }
+  const title = term.trim()
+  if (!title) return fail('概念名不能为空')
 
-  const key = alignKey(term)
-  let entry: OutlineItem | undefined = outline.data.children.find((c) => c.key === key)
-  let createdEntry = false
-  if (!entry) {
-    const children = [...outline.data.children, { title: term, summary: hint ?? '', key }]
-    const res = updateNodeInStore(next, outline.id, { data: { ...outline.data, children } })
-    if (!res.ok) return res
-    next = res.store
-    outline = res.node as NodeRecord<'outline'>
-    entry = outline.data.children.find((c) => c.key === key)
-    if (!entry) return fail('目标项没能写进大纲')
-    createdEntry = true
-  }
-
-  const claimed = getEdges(next).find((e) => e.from === outline!.id && e.slot === entry!.key)
-  if (claimed) {
-    return { ok: true, store: next, nodeId: claimed.to, createdOutline, createdEntry, createdDoc: false, entryTitle: entry.title }
-  }
-
-  const existing = getGoalDocNodes(next, host.goalId).find((n) => n.title === term && n.id !== hostId)
+  const existing = getGoalDocNodes(store, host.goalId).find((n) => n.id !== hostId && n.title === title)
   if (existing) {
-    const elsewhere = getEdges(next).find((e) => e.to === existing.id && e.slot)
-    if (elsewhere) {
-      return { ok: true, store: next, nodeId: existing.id, createdOutline, createdEntry, createdDoc: false, entryTitle: entry.title }
-    }
-    const linked = linkNodesInStore(next, outline.id, existing.id, entry.key)
-    if (!linked.ok) return { ok: false, error: `目标项「${entry.title}」已被其他文档认领` }
-    return { ok: true, store: linked.store, nodeId: existing.id, createdOutline, createdEntry, createdDoc: false, entryTitle: entry.title }
+    return { ok: true, store, nodeId: existing.id, createdDoc: false, entryTitle: title }
   }
 
-  const made = createNodeInStore(next, {
+  const made = createNodeInStore(store, {
     kind: 'doc',
     goalId: host.goalId,
-    title: term,
-    parentId: outline.id,
-    slot: entry.key,
+    title,
+    parentId: hostId,
     data: { teaching: '', description: hint ?? '', status: 'learning', annotationIds: [], origin: 'ai' },
   })
   if (!made.ok) return made
-  return {
-    ok: true,
-    store: made.store,
-    nodeId: made.node.id,
-    createdOutline,
-    createdEntry,
-    createdDoc: true,
-    entryTitle: entry.title,
-  }
+  return { ok: true, store: made.store, nodeId: made.node.id, createdDoc: true, entryTitle: title }
 }
 
 

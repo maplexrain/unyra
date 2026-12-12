@@ -42,11 +42,10 @@ export interface NodeDocActions {
   /** 打开某一次考试的只读副本（试卷 + 作答 + 判分 + 错题讲解） */
   onOpenAttempt: (nodeId: string, examId: string, attemptId: string) => void
   /**
-   * 在系统文件管理器里定位：笔记给**那一份 .md**（它是独立文件）、大纲给**那份
-   * .outline.json**（同样是真实文件），试卷与超级文档给**这个节点的文档文件**——
-   * 那两样存在节点数据里，没有自己的文件。
+   * 在系统文件管理器里定位：笔记给**那一份 .md**（它是独立文件），试卷与超级文档给
+   * **这个节点的文档文件**——那两样存在节点数据里，没有自己的文件。
    */
-  onReveal: (nodeId: string, what: { kind: 'note' | 'node' | 'outline'; note?: string }) => void
+  onReveal: (nodeId: string, what: { kind: 'note' | 'node'; note?: string }) => void
   /**
    * 导出某一份文档（原先挂在文档区悬浮组那颗按钮上，那颗已删）。
    *

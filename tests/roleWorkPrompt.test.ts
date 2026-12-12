@@ -180,7 +180,6 @@ describe('role / work 对外一体与汇报纪律', () => {
     const text = buildWorkSystem('tutor')
     expect(text).toContain('一次装载与批量读')
     expect(text).toContain('data.teaching')
-    expect(text).toContain('data.slots')
     expect(text).toContain('禁止建完再回读同一节点')
   })
 

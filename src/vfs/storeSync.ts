@@ -154,24 +154,8 @@ export function syncVfsEventToStore(event: FileChangeEvent, store: LearnStore): 
     }
   }
 
-  // 5. 大纲：docs/.../:title.outline.json
-  const outlineMatch = norm.match(/(?:^|\/)docs\/(.+)\.outline\.json$/i)
-  if (outlineMatch) {
-    const target = findNodeByPathOrDir(store, outlineMatch[1])
-    if (target?.kind === 'doc') {
-      const raw = parse<Record<string, unknown>>(typeof event.content === 'string' ? event.content : JSON.stringify(event.data))
-      if (raw) {
-        const existing = getChildren(store, target.id, 'outline')[0]
-        const data = { intro: raw.intro ?? '', children: Array.isArray(raw.children) ? raw.children : [], ...(typeof raw.guide === 'string' ? { guide: raw.guide } : {}) }
-        if (existing) {
-          const r = updateNodeInStore(store, existing.id, { data })
-          return r.ok ? r.store : store
-        }
-        const made = createNodeInStore(store, { kind: 'outline', goalId: target.goalId, parentId: target.id, title: '大纲', data })
-        return made.ok ? made.store : store
-      }
-    }
-  }
+  // 5. 旧大纲文件（docs/.../:title.outline.json）：大纲节点已移除，忽略。
+  //    章节文档按自己的 .md 同步，不再经由大纲这一层。
 
   // 6. 元数据：docs/.../:title.meta.json
   const meta = norm.match(/(?:^|\/)docs\/(.+)\.meta\.json$/i)

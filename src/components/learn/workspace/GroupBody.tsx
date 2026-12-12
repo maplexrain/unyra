@@ -21,7 +21,6 @@ import FindBar from '../FindBar'
 import SuperDocView from '../SuperDocView'
 import DraftDoc from '../DraftDoc'
 import ExamCopyView from '../ExamCopyView'
-import OutlineGuideView from '../OutlineGuideView'
 import DocFloat from '../DocFloat'
 import { computeRelations } from '../docRelations/computeRelations'
 import SponsorsDoc from '../../sponsor/SponsorsDoc'
@@ -639,17 +638,10 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
             )
           ) : gTab?.ref.kind === 'outline' ? (
             /*
-              大纲页：思维导图采用 keepalive 常驻（见下方的 gOutlineTabs），
+              结构页：思维导图采用 keepalive 常驻（见下方的 gOutlineTabs），
               切去其它页签时仅隐藏保活，切回时零延迟复原相机与状态。这里让出位置。
             */
             null
-          ) : gTab?.ref.kind === 'guide' ? (
-            /*
-              大纲导读页签：一份大纲的「导读」讲解（OutlineDoc/OutlineEntity 的 guide），**只读**。
-              内容从大纲数据现派生（页签没有状态）——「生成大纲导读」工作流写完 guide 的那一刻
-              这里就是成稿；大纲没了或还没写导读时给一句指路。
-            */
-            <OutlineGuideView store={store} outlineId={gTab.ref.nodeId} scale={docScale} />
           ) : gTab?.ref.kind === 'super' && dg.node && dg.superDoc ? (
             /*
               超级文档：一份完整的可交互 HTML，阅读态跑在沙箱化的 iframe 里（见 SuperDocView）。
@@ -731,8 +723,8 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
           })}
 
           {/*
-            大纲页常驻层（keepalive）：只要大纲页签在这一格开着，思维导图就常挂在 DOM 中，
-            切去其它页签时仅藏不卸，切回时零延迟复原导图相机与选中状态。
+            结构页常驻层（keepalive）：只要结构页签在这一格开着，拓扑画布就常挂在 DOM 中，
+            切去其它页签时仅藏不卸，切回时零延迟复原相机与选中状态。
           */}
           {gOutlineTabs.map((tab) => {
             /*
@@ -740,13 +732,13 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
              * 不能再只靠“node 还在 / 它还是 goal.rootNodeId”认出这一页。
              * 少了这一条，删掉根文档时这里会 `return null`，整块结构页直接消失。
              */
-            const goalIdHint = tab.ref.kind === 'outline' || tab.ref.kind === 'guide' ? tab.ref.goalId : undefined
+            const goalIdHint = tab.ref.kind === 'outline' ? tab.ref.goalId : undefined
             const goal = store.goals.find(
               (g) => g.id === goalIdHint || g.id === tab.ref.nodeId || g.rootNodeId === tab.ref.nodeId,
             )
             const oNode = tab.ref.kind === 'outline' ? getNode(store, tab.ref.nodeId) : null
             if (!oNode && !goal) return null
-            const isActive = gTab?.id === tab.id && gTab?.ref.kind !== 'outline' // 结构页已移除：outline 只留作组锚
+            const isActive = gTab?.id === tab.id
             return (
               <OutlinePane
                 key={tab.id}

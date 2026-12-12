@@ -71,13 +71,19 @@ describe('副栏右侧正文的常驻与换签口径', () => {
     ]
     expect(paneFallbackTabId(tabs, ['t:n1'])).toBe('t:n1')
     expect(paneFallbackTabId(tabs, ['t:gone'])).toBe('t:n1')
-    // 只剩聊天页（设置 / 智能体是应用页，不算栏上的页签）→ 该收栏了
-    expect(paneFallbackTabId([makeTab({ kind: 'agentTeam' }, 3000), makeTab({ kind: 'settings' }, 4000)], [])).toBeNull()
+    // 只剩应用页（设置 / 智能体 / 释义，不算栏上的页签）→ 该收栏了
+    expect(
+      paneFallbackTabId(
+        [makeTab({ kind: 'agentTeam' }, 3000), makeTab({ kind: 'settings' }, 4000), makeTab({ kind: 'knowledge' }, 5000)],
+        [],
+      ),
+    ).toBeNull()
   })
 
-  it('设置与智能体不是「栏上的页签」', () => {
+  it('设置、智能体与释义不是「栏上的页签」', () => {
     expect(isPaneTab({ kind: 'settings' })).toBe(false)
     expect(isPaneTab({ kind: 'agentTeam' })).toBe(false)
+    expect(isPaneTab({ kind: 'knowledge' })).toBe(false)
     expect(isPaneTab({ kind: 'teach', nodeId: 'n1' })).toBe(true)
     expect(isPaneTab({ kind: 'local', path: 'C:/a.md' })).toBe(true)
   })

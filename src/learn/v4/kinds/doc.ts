@@ -68,8 +68,6 @@ function toData(raw: unknown, prev: DocData | null): DocData {
 export const docKind: NodeKindSpec<'doc'> = {
   kind: 'doc',
   label: '文档',
-  maxParents: Infinity,
-  allowedChildren: ['outline', 'note', 'superdoc', 'exam', 'video', 'project', 'file', 'web', 'classroom', 'doc'],
 
   createData(input) {
     return { ok: true, data: toData(input, null) }
@@ -124,7 +122,7 @@ export const docKind: NodeKindSpec<'doc'> = {
       description: node.data.description,
       status: node.data.status,
       annotations: annotationsFromKnowledge(state.knowledge[node.goalId], node.data.annotationIds ?? []),
-      children: state.edges.filter((e) => e.from === node.id).map((e) => ({ uuid: e.to, slot: e.slot ?? null })),
+      children: state.edges.filter((e) => e.from === node.id).map((e) => ({ uuid: e.to })),
     }
   },
 

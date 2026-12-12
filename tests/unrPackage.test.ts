@@ -14,7 +14,6 @@ function createSampleStore(): LearnStore {
   const goalId = 'g-calc-101'
   const rootNodeId = 'n-limits'
   const subNodeId = 'n-squeeze'
-  const outlineId = 'out-calc'
   const examId = 'ex-limits-1'
   const now = 1000
   return {
@@ -42,7 +41,6 @@ function createSampleStore(): LearnStore {
       [subNodeId]: { id: subNodeId, goalId, kind: 'doc', title: '夹逼准则', createdAt: 1100, updatedAt: 2100, data: { teaching: '两边夹住...', description: '夹逼定理', status: 'learning', annotationIds: [], origin: 'user' } },
       'note-1': { id: 'note-1', goalId, kind: 'note', title: '重点笔记', createdAt: 1010, updatedAt: 1020, data: { content: 'ε-δ 定义要重点理解。' } },
       'sd-1': { id: 'sd-1', goalId, kind: 'superdoc', title: '极限可视化', createdAt: 1030, updatedAt: 1040, data: { html: '<canvas id="plot"></canvas>' } },
-      [outlineId]: { id: outlineId, goalId, kind: 'outline', title: '基础知识大纲', createdAt: now, updatedAt: now, data: { intro: '第一部分 极限', children: [{ key: 'squeeze', title: '夹逼准则', summary: '求极限重要定理' }] } },
       [examId]: {
         id: examId, goalId, kind: 'exam', title: '极限阶段测验', createdAt: 1500, updatedAt: 1500,
         data: {
@@ -59,7 +57,6 @@ function createSampleStore(): LearnStore {
     },
     edges: [
       { from: rootNodeId, to: subNodeId, createdAt: 1200 },
-      { from: rootNodeId, to: outlineId, createdAt: 1250 },
       { from: rootNodeId, to: 'note-1', createdAt: 1260 },
       { from: rootNodeId, to: 'sd-1', createdAt: 1270 },
       { from: rootNodeId, to: examId, createdAt: 1280 },
@@ -67,7 +64,7 @@ function createSampleStore(): LearnStore {
     structure: {
       [goalId]: {
         version: 2,
-        positions: { [rootNodeId]: { x: 100, y: 150, note: '核心' }, [subNodeId]: { x: 300, y: 150 }, [outlineId]: { x: 100, y: 350 }, [examId]: { x: 500, y: 150 } },
+        positions: { [rootNodeId]: { x: 100, y: 150, note: '核心' }, [subNodeId]: { x: 300, y: 150 }, [examId]: { x: 500, y: 150 } },
       },
     },
     conversations: [{ id: 'c-secret', goalId, title: '私密提问', createdAt: now, updatedAt: 2000, messages: [{ id: 'm1', role: 'user', parts: [{ type: 'text', text: '这是我的个人隐私提问，绝对不能泄露' }], ts: now }] }],
@@ -133,8 +130,8 @@ describe('.unr 目标包导出与脱敏规范', () => {
     expect(unpacked.format).toBe('unyra-goal')
     expect(unpacked.goal.id).toBe('g-calc-101')
     expect(unpacked.nodes).toHaveLength(2)
-    expect(unpacked.edges).toHaveLength(2)
-    expect(unpacked.outlines).toHaveLength(1)
+    expect(unpacked.edges).toHaveLength(1)
+    expect(unpacked.outlines ?? []).toHaveLength(0)
     expect(unpacked.exams).toHaveLength(1)
     expect(unpacked.exams![0].attempts).toEqual([])
   })
@@ -178,9 +175,9 @@ describe('目标导入与 ID 重映射机制', () => {
 
     // 关系边正确更新两端 ID
     const importedEdges = nextStore.edges.filter((e) => e.from === importedGoal.rootNodeId)
-    expect(importedEdges).toHaveLength(2)
+    expect(importedEdges).toHaveLength(1)
 
-    // 试卷与大纲也已挂载至新目标
+    // 试卷已挂载至新目标
     const importedExams = Object.values(nextStore.nodes).filter((n) => n.kind === 'exam' && n.goalId === importedGoal.id)
     expect(importedExams).toHaveLength(1)
     expect(importedExams[0].id).not.toBe(importedGoal.rootNodeId)
@@ -202,7 +199,7 @@ describe('目标导入与 ID 重映射机制', () => {
     const { store: nextStore, goal } = importGoalFromPackage(store, pkg)
     expect(nextStore.goals).toHaveLength(1)
     expect(nextStore.activeGoalId).toBe(goal.id)
-    expect(Object.keys(nextStore.nodes)).toHaveLength(7)
+    expect(Object.keys(nextStore.nodes)).toHaveLength(6)
     expect(Object.values(nextStore.nodes).filter((n) => n.kind === 'exam')).toHaveLength(1)
   })
 })

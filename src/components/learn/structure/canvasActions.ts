@@ -1,7 +1,7 @@
 /**
  * 结构画布的写回与统一通道动作 hook：坐标表撤回栈（commit/undo）、拖动落点写回
  * （writePos/writePositions）、统一通道回执→吐司（report）、删除节点（removeNode）、
- * 连线（tryConnect）、点目标项建文档（onSlotClick）、打开内容（openNode）、自动排列
+ * 连线（tryConnect）、打开内容（openNode）、自动排列
  * （autoArrange）、便条与改名（saveNote/saveRename）、外部文件拖入落图（onCanvasDrop）。
  * 画布自有状态只有坐标与便条；建/删/连/改名一律走宿主的统一通道（V4 算子）。
  */
@@ -35,7 +35,7 @@ export interface CanvasActionsDeps {
   /** 删除节点（统一通道：删谁只删谁） */
   onDeleteNode?: (uuid: string) => ChannelResult
   /** 连线（双边协商在服务层） */
-  onConnect?: (fromUuid: string, toUuid: string, portKey?: string) => ChannelResult
+  onConnect?: (fromUuid: string, toUuid: string) => ChannelResult
   /** 节点落地（统一通道） */
   onCreateNode?: (
     kind: NodeKind,
@@ -43,23 +43,16 @@ export interface CanvasActionsDeps {
     at?: { x: number; y: number },
     extra?: Record<string, unknown>,
   ) => { uuid: string; title?: string } | { error: string }
-  /** 点大纲目标项：挂一份带标题的空文档，返回新文档 uuid */
-  onCreateChildDoc?: (ownerNodeId: string, title: string, portKey?: string) => string | null
   /** 改笔记名（宿主走笔记节点的 editContent） */
   onRenameNote?: (noteUuid: string, to: string) => ChannelResult
   onBindFile?: (nodeUuid: string, patch: { fileKind?: FileNodeKind; url?: string; title?: string; titleCustomized?: boolean; pathBound?: boolean; manualPath?: boolean }) => ChannelResult
   onUpdateVideoNode?: (nodeUuid: string, patch: { input?: string; title?: string; titleCustomized?: boolean }) => ChannelResult
   onOpenVideo?: (videoId: string) => void
   onOpenVideoNode?: (nodeUuid: string) => void
-  /** 点大纲卡的标题 = 打开这份大纲的导读页签（没有导读时说明一句） */
-  onOpenOutlineGuide?: (outlineUuid: string) => void
   onOpenFileNode?: (nodeUuid: string) => void
   onOpenClassroom?: (classroomId: string) => void
   docs: NodeDocActions
   exams: ExamActions
-  cards: CardView[]
-  /** 镜头居中（useCanvasCamera）：点目标项跳到子文档 */
-  centerOn: (id: string) => void
   /** 项目卡展开（useProjectTrees）：项目卡没有页签，打开 = 展开目录树 */
   toggleProjRoot: (uuid: string) => void
   /** 下一次 cards 变了之后要不要自动对镜头（自动排列之后用），宿主持有 */
@@ -81,19 +74,15 @@ export function useCanvasActions({
   onDeleteNode,
   onConnect,
   onCreateNode,
-  onCreateChildDoc,
   onRenameNote,
   onBindFile,
   onUpdateVideoNode,
   onOpenVideo,
   onOpenVideoNode,
-  onOpenOutlineGuide,
   onOpenFileNode,
   onOpenClassroom,
   docs,
   exams,
-  cards,
-  centerOn,
   toggleProjRoot,
   fitNextRef,
   setDraft,
@@ -209,43 +198,14 @@ export function useCanvasActions({
     [onDeleteNode, report, onToast, setSelectedId, setMenu],
   )
 
-  /* ---------- 连线（唯一可手工建立：大纲 → 文档 / 大纲） ---------- */
+  /* ---------- 连线（两端都由服务层统一校验） ---------- */
 
   const tryConnect = useCallback(
-    (fromUuid: string, toUuid: string, portKey?: string) => {
+    (fromUuid: string, toUuid: string) => {
       if (!onConnect) return false
-      return report(onConnect(fromUuid, toUuid, portKey))
+      return report(onConnect(fromUuid, toUuid))
     },
     [onConnect, report],
-  )
-
-  /* ---------- 点目标项 ---------- */
-
-  const onSlotClick = useCallback(
-    (parentId: string, key: string) => {
-      const parent = cards.find((c) => c.uuid === parentId)
-      const slot = parent?.slots?.find((s) => s.key === key)
-      if (!parent || !slot) return
-      if (slot.childId) {
-        centerOn(slot.childId)
-        return
-      }
-      /*
-       * 点目标项 = 建一份带标题的空文档（统一通道）：create 的同目标去重
-       * 会让同一标题永远指向同一份实体；位置由派生自动铺排（父大纲右侧）。
-       * owner 直接给大纲 uuid（o:）——服务认得出附身（挂宿主文档）与游离（挂实体）两种。
-       */
-      const owner = parentId
-      if (!onCreateChildDoc) return
-      const uuid = onCreateChildDoc(owner, slot.title, slot.key)
-      if (!uuid) {
-        onToast?.(t('没能创建文档，请稍后再试'))
-        return
-      }
-      setSelectedId(uuid)
-      onToast?.(t('「{0}」的空文档已挂上：点卡片上的「生成文档」让 AI 来写', slot.title))
-    },
-    [cards, centerOn, onCreateChildDoc, onToast, setSelectedId],
   )
 
   /* ---------- 打开内容 ---------- */
@@ -254,11 +214,6 @@ export function useCanvasActions({
     (card: CardView) => {
       if (card.kind === 'doc') {
         docs.onOpenTeach(card.uuid)
-        return
-      }
-      // 点大纲卡的标题 = 跳到这份大纲的**导读**页签（导读生在大纲本体上；没有时给出指路）
-      if (card.kind === 'outline') {
-        if (onOpenOutlineGuide) onOpenOutlineGuide(card.uuid)
         return
       }
       if (card.kind === 'classroom') {
@@ -271,7 +226,7 @@ export function useCanvasActions({
       }
       const rec = getNode(store, card.uuid)
       const host = getParent(store, card.uuid) ?? null
-      // 打开页签要的是「真文档」：直连或经大纲两跳都要追到最近文档，不能把大纲当宿主
+      // 打开页签要的是「真文档」：沿上游追到最近文档，不能把归纳节点当宿主
       const docHost = findUpstreamDoc(store, card.uuid) ?? (host?.kind === 'doc' ? host : null)
       // 游离笔记与绑定的笔记**用起来没有任何区别**：同样开笔记页签（页签的实体解析
       // 认得出游离的，编辑保存走池子）。其余游离实体（超级文档 / 试卷）的页签形态
@@ -472,7 +427,6 @@ export function useCanvasActions({
     report,
     removeNode,
     tryConnect,
-    onSlotClick,
     openNode,
     autoArrange,
     saveNote,

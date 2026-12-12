@@ -24,8 +24,6 @@ export interface CreateNodeInput {
   data?: unknown
   /** 建完就挂到这个上级下（可选） */
   parentId?: string
-  /** 认领上游的哪条目标项（仅大纲类上游有意义） */
-  slot?: string
   /** 显式 id（迁移复用旧 id 时用；不传则现生成 UUID） */
   id?: string
   createdAt?: number
@@ -41,30 +39,6 @@ export type UpdateResult =
   | { ok: false; error: string }
 
 export type DeleteResult = { ok: true; state: V4GraphSlice; snapshot: DeleteUndoSnapshot } | { ok: false; error: string }
-
-/** 父文档下已有大纲、新章节标题又正好匹配一个未占用槽位：给出可执行的改挂提示，不做隐式搬家 */
-function misplacedChapterHint(
-  state: V4GraphSlice,
-  parentId: string | undefined,
-  title: string,
-  nodeId: string,
-): string | undefined {
-  if (!parentId) return undefined
-  const parent = state.nodes[parentId]
-  if (!parent || parent.kind !== 'doc') return undefined
-  const outlineEdge = state.edges.find((e) => e.from === parentId && state.nodes[e.to]?.kind === 'outline')
-  const outline = outlineEdge ? state.nodes[outlineEdge.to] : undefined
-  if (!outline || outline.kind !== 'outline') return undefined
-  const taken = new Set(state.edges.filter((e) => e.from === outline.id && e.slot).map((e) => e.slot))
-  const norm = (s: string) => s.trim().toLowerCase().replace(/[\s\u3000]+/g, '')
-  const slot = (outline as NodeRecord<'outline'>).data.children.find((c) => !taken.has(c.key) && norm(c.title) === norm(title))
-  if (!slot) return undefined
-  return (
-    `「${title}」已列在大纲「${outline.title}」的目标项「${slot.title}」里，却挂到了父文档「${parent.title}」下。` +
-    `章节应改为 api.node.create({ kind: 'doc', title: '${title}', parentId: '${outline.id}', slot: '${slot.key}' })；` +
-    `已建节点可 api.node.link('${outline.id}', '${nodeId}', '${slot.key}') 后 api.node.unlink('${parentId}', '${nodeId}')。`
-  )
-}
 
 /** 兼容旧写法：data.annotations 是注解正文，统一转进目标知识库 */
 function legacyAnnotationsOf(data: unknown): Annotation[] | undefined {
@@ -104,15 +78,14 @@ export function createNode(state: V4GraphSlice, input: CreateNodeInput): CreateR
   const withNode: V4GraphSlice = { ...state, nodes: { ...state.nodes, [id]: node } }
 
   if (input.parentId) {
-    const check = canConnect(withNode, input.parentId, id, input.slot)
+    const check = canConnect(withNode, input.parentId, id)
     if (!check.ok) return { ok: false, error: check.reason }
   }
 
   let next: V4GraphSlice = withNode
-  if (input.parentId) next = pushEdge(next, { from: input.parentId, to: id, slot: input.slot, createdAt: now })
+  if (input.parentId) next = pushEdge(next, { from: input.parentId, to: id, createdAt: now })
   if (legacyAnnotations) next = replaceNodeAnnotations(next, id, legacyAnnotations)
-  const hint = input.kind === 'doc' && !input.slot ? misplacedChapterHint(next, input.parentId, title, id) : undefined
-  return { ok: true, state: next, node: next.nodes[id] ?? node, ...(hint ? { diagnostics: [hint] } : {}) }
+  return { ok: true, state: next, node: next.nodes[id] ?? node }
 }
 
 /** 改节点：类型自己的校验 → 换 title/data → 类型自己的善后（如注解派生知识库） */
@@ -151,22 +124,67 @@ export function linkNodes(
   state: V4GraphSlice,
   from: string,
   to: string,
-  slot?: string,
 ): { ok: true; state: V4GraphSlice } | { ok: false; error: string } {
-  const check = canConnect(state, from, to, slot)
+  const check = canConnect(state, from, to)
   if (!check.ok) return { ok: false, error: check.reason }
-  return { ok: true, state: pushEdge(state, { from, to, ...(slot !== undefined ? { slot } : {}), createdAt: Date.now() }) }
+  const createdAt = Date.now()
+  let next = pushEdge(state, { from, to, createdAt })
+  /*
+   * 连到归纳卡 = 给归纳卡里**所有被内嵌节点**一起换父级。
+   *
+   * 归纳卡和成员在数据上是同级兄弟，画布上成员只在归纳卡里露一行；所以父节点
+   * 连到归纳卡时，如果只落一条 `from → group` 的边，成员的真实父级还是旧的，
+   * 读图的人会以为「父级只连了归纳卡、没连里面的人」。用户口径：
+   * 归纳卡里所有成员都把这个父节点绑定为父级。
+   *
+   * 每个节点仍然只有一个上游：成员原来的入边先摘掉，再挂到新父级。任一成员
+   * 会成环就整条连线拒绝，不做「挂一半」的半成品。
+   */
+  const group = state.nodes[to]
+  if (group?.kind === 'group') {
+    const memberIds = (group.data as GroupData).memberIds ?? []
+    for (const memberId of memberIds) {
+      if (memberId === to) continue
+      const member = state.nodes[memberId]
+      if (!member || member.kind === 'group') continue
+      if (memberId === from) {
+        return { ok: false, error: `归纳节点「${group.title}」里包含上游节点自己，不能这样连线` }
+      }
+      const withoutOldParent: V4GraphSlice = {
+        ...next,
+        edges: next.edges.filter((e) => e.to !== memberId),
+      }
+      const memberCheck = canConnect(withoutOldParent, from, memberId)
+      if (!memberCheck.ok) {
+        return {
+          ok: false,
+          error: `归纳成员「${member.title}」不能挂到「${state.nodes[from]?.title ?? from}」下：${memberCheck.reason}`,
+        }
+      }
+      next = pushEdge(withoutOldParent, { from, to: memberId, createdAt })
+    }
+  }
+  return { ok: true, state: next }
 }
 
 export function unlinkNodes(state: V4GraphSlice, from: string, to: string): V4GraphSlice {
-  const edges = state.edges.filter((e) => !(e.from === from && e.to === to))
+  const group = state.nodes[to]
+  const memberIds =
+    group?.kind === 'group' ? new Set((group.data as GroupData).memberIds ?? []) : null
+  const edges = state.edges.filter((e) => {
+    if (e.from === from && e.to === to) return false
+    // 连到归纳卡时会同步给成员挂父边；拆这条线也要把成员的同源父边一起摘掉，
+    // 否则画布上看不见的成员会继续挂在旧父级下。
+    if (memberIds && e.from === from && memberIds.has(e.to)) return false
+    return true
+  })
   return edges.length === state.edges.length ? state : { ...state, edges }
 }
 
 type GroupOpResult = { ok: true; state: V4GraphSlice } | { ok: false; error: string }
 
 /**
- * 把一张非大纲节点收进归纳卡。
+ * 把一张真实节点收进归纳卡。
  *
  * **只改 group.data.memberIds 和必要的「同父」结构，不碰节点的业务数据、连线与下游。**
  * 归纳节点与被内嵌节点必须是同一父级下的兄弟：
@@ -175,7 +193,8 @@ type GroupOpResult = { ok: true; state: V4GraphSlice } | { ok: false; error: str
  * - 两边同父：直接收；
  * - 两边父级不同：拒绝（不偷偷搬家）。
  *
- * 连线仍然从被内嵌节点出发 / 落到被内嵌节点上；归纳卡只是渲染层的中转。
+ * 成员自己的连线仍然从真实节点出发 / 落到真实节点上；归纳关系本身不产生边，
+ * 归纳卡自己也可以像普通节点一样有 1 个上游、任意下游。
  */
 export function addGroupMember(state: V4GraphSlice, groupId: string, memberId: string): GroupOpResult {
   const group = state.nodes[groupId]
@@ -183,7 +202,6 @@ export function addGroupMember(state: V4GraphSlice, groupId: string, memberId: s
   if (!group || group.kind !== 'group') return { ok: false, error: '归纳节点不存在' }
   if (!member) return { ok: false, error: '要归纳的节点不存在' }
   if (group.goalId !== member.goalId) return { ok: false, error: '跨目标不能归纳' }
-  if (member.kind === 'outline') return { ok: false, error: '大纲节点有自己的目标项接口，不能收进归纳节点' }
   if (member.kind === 'group') return { ok: false, error: '归纳节点不能嵌套另一个归纳节点' }
   if (groupId === memberId) return { ok: false, error: '归纳节点不能归纳自己' }
   if (state.goals.some((g) => g.rootNodeId === memberId)) {

@@ -20,7 +20,7 @@ const TUTOR_WORKFLOWS: WorkflowDefinition[] = [
     id: 'learning-path',
     name: '学习路线规划',
     description:
-      '仅当用户明确提出某个具体知识点 / 主题，并表达“想系统学、系统性学习、从头学、规划学习路线、带我入门”等长期学习意图时使用；闲聊、单题问答、临时解释或只要一段资料时不要触发。默认交付一份教学文档 + 一个大纲（总纲），章节文档按需展开。',
+      '仅当用户明确提出某个具体知识点 / 主题，并表达“想系统学、系统性学习、从头学、规划学习路线、带我入门”等长期学习意图时使用；闲聊、单题问答、临时解释或只要一段资料时不要触发。默认交付一篇主教学文档 + 一层章节子文档骨架，章节正文按需展开。',
     params: [
       {
         name: 'topic',
@@ -43,23 +43,23 @@ const TUTOR_WORKFLOWS: WorkflowDefinition[] = [
       },
       {
         name: 'deliverableScope',
-        description: '交付范围：outline-only 只建总纲；outline+chapters 才展开章节；可省略',
-        default: 'outline-only（只建总纲，不批量建章节文档）',
+        description: '交付范围：path-only 只建主文档与章节骨架；path+chapters 同时展开章节正文；可省略',
+        default: 'path-only（只建主文档与章节骨架，不批量写章节正文）',
       },
     ],
     todoList: [
-      '一次装载：同轮并发 task.list / node.list / design.component.list() / node.help() / node.help("doc") / node.help("outline") / userInfo.get；全部 await，读回 doc/outline 的 createFields/updateFields 与可用排版组件，只记录本次要用的组件签名（不凑数全取），拓扑、组件与字段规范写入 api.tmp，后续只读 tmp，禁止重复装载',
+      '一次装载：同轮并发 task.list / node.list / design.component.list() / node.help() / node.help("doc") / userInfo.get；全部 await，读回 doc 的 createFields/updateFields 与可用排版组件，只记录本次要用的组件签名（不凑数全取），拓扑、组件与字段规范写入 api.tmp，后续只读 tmp，禁止重复装载',
       '摸底与调研：先按 {{language}}、目标「{{goal}}」、每日 {{dailyMinutes}} 分钟、范围「{{deliverableScope}}」核对画像；用 web.search({ need_content: true }) 取材，fetch 只抓选定 URL 并读 content 字段，调研摘要落 api.tmp；再只对真正缺失且影响结果的项发一次 ask，已有默认值不要重问',
-      '一次提交：同一段代码先 node.create doc（title、data.teaching 写正文、data.description）拿 id，再 node.create outline（parentId=docId、data.intro、data.children=按「{{topic}}」的学习路线逐条列出）；标题避开空格与特殊字符；create 返回的 id/kind 就是断言依据，禁止建完再回读核对',
-      '轻量校验与修正：只读一次创建结果；doc 正文在 data.teaching，outline 目标项在 data.slots（不是 data.children），链接文案用返回的 key；只修必要字段，不重复回读同一节点',
-      '收口与交付：默认只交付「教学文档*1 + 大纲*1」；task.list 确认全部 todo 已 flag 后 task.submit，再用 host.send 交文档 id、大纲 id 与参考来源；只有 {{deliverableScope}} 含 chapters 时才按总纲逐章展开',
+      '一次提交：同一段代码先 node.create doc（title、data.teaching 写正文、data.description）拿 id，再按学习顺序 node.create 3~8 个 doc 子文档（parentId=主文档 id，title 只写知识点本身，data.description 1~2 句）；所有章节直接挂在主文档下；标题避开空格与特殊字符；create 返回的 id/kind 就是断言依据，禁止建完再回读核对',
+      '轻量校验与修正：只读一次 node.list；核对主文档正文在 data.teaching、章节子文档都直接挂在主文档下、没有同名重复；只修必要字段，不重复回读同一节点',
+      '收口与交付：默认交付「主教学文档*1 + 章节子文档骨架*3~8」；task.list 确认全部 todo 已 flag 后 task.submit，再用 host.send 交文档 id、章节 id 与参考来源；只有 {{deliverableScope}} 含 chapters 时才逐章补写正文',
     ],
   },
   {
     id: 'teach-doc',
     name: '生成教学文档',
     description:
-      '为一个具体知识点写或重写一篇教学文档（讲义），不生成大纲、不建章节树；用户说“开讲、写讲义、生成教学文档、系统讲讲这个知识点”时使用。若用户要的是长期学习路线 / 大纲，改用 learning-path。',
+      '为一个具体知识点写或重写一篇教学文档（讲义），不生成学习路线、不建章节树；用户说“开讲、写讲义、生成教学文档、系统讲讲这个知识点”时使用。若用户要的是长期学习路线，改用 learning-path。',
     params: [
       {
         name: 'topic',
@@ -89,16 +89,16 @@ const TUTOR_WORKFLOWS: WorkflowDefinition[] = [
     todoList: [
       '一次装载：同轮并发 task.list / node.list / design.component.list() / node.help() / node.help("doc") / userInfo.get；全部 await，读回 doc 的 createFields/updateFields 与可用排版组件，只留本次要用的组件；结论写 api.tmp，禁止重复装载',
       '定位与调研：docId={{docId}}；有现成节点就 node.get 一次看 data.teaching 与上级目标，没有就准备新建；用 web.search({ need_content: true }) 查权威来源，fetch 只抓选定 URL 并读 content 字段；按 {{language}}、目标「{{goal}}」、深度「{{depth}}」确定详略',
-      '一次写透：新建走 node.create doc（title、data.description 150~300 字、data.teaching 正文），已有节点直接 node.update 同一篇；正文按“直觉/例子引入 → 定义与推导 → 例题 → 常见误区 → 小结”展开，**不建 outline、不建章节节点**；标题避开空格与特殊字符，返回的 id/kind 就是断言',
+      '一次写透：新建走 node.create doc（title、data.description 150~300 字、data.teaching 正文），已有节点直接 node.update 同一篇；正文按“直觉/例子引入 → 定义与推导 → 例题 → 常见误区 → 小结”展开，**不建章节节点**；标题避开空格与特殊字符，返回的 id/kind 就是断言',
       '轻量校验：只读一次成稿；doc 正文在 data.teaching，核对是否覆盖主题、有例子与来源、没有空段或占位符；只补必要缺口，不重复回读同一节点',
-      '收口与交付：task.list 确认全部 todo 已 flag 后 task.submit，再用 host.send 交文档 id、标题与参考来源；明确说明这是单篇教学文档，没有生成大纲，需要路线再单独规划',
+      '收口与交付：task.list 确认全部 todo 已 flag 后 task.submit，再用 host.send 交文档 id、标题与参考来源；明确说明这是单篇教学文档，没有展开章节结构，需要路线再单独规划',
     ],
   },
   {
     id: 'import-materials',
     name: '导入学习资料',
     description:
-      '仅在用户明确给出资料来源（本地文件夹路径、文件路径或多行文件清单），并要求“导入资料 / 建资料库 / 把资料放进拓扑”时使用；普通阅读、总结、问答或只想打开一个文件时不要触发。做法是：先把来源原样复制进当前目标的 workspaces，再按目录结构建“资料库”文档 + 目录大纲 + 每个文件的引用节点。',
+      '仅在用户明确给出资料来源（本地文件夹路径、文件路径或多行文件清单），并要求“导入资料 / 建资料库 / 把资料放进拓扑”时使用；普通阅读、总结、问答或只想打开一个文件时不要触发。做法是：先把来源原样复制进当前目标的 workspaces，再按目录结构建“资料库”根文档 + 目录子文档 + 每个文件的引用节点。',
     params: [
       {
         name: 'source',
@@ -121,11 +121,11 @@ const TUTOR_WORKFLOWS: WorkflowDefinition[] = [
       },
     ],
     todoList: [
-      '一次装载与来源核对：同轮并发 task.list / node.list / node.help() / node.help("doc") / node.help("file") / node.help("outline") / userInfo.get，全部 await。把 {{source}} 按换行拆成路径清单（也接受分号分隔），逐个 files.stat 判断是文件还是目录；只允许“一个目录”或“一个/多个文件”，不要传混合清单。目录用 files.list + files.stat 递归走完整个目录，把相对路径、是否目录、字节数、顶层分组与文件总数写进 api.tmp；文件清单则记下每个文件的绝对路径、文件名与字节数。只记目录结构，不读文件正文，不把内容塞进上下文。来源读不到只发一次 ask 要正确路径，不要猜。',
+      '一次装载与来源核对：同轮并发 task.list / node.list / node.help() / node.help("doc") / node.help("file") / userInfo.get，全部 await。把 {{source}} 按换行拆成路径清单（也接受分号分隔），逐个 files.stat 判断是文件还是目录；只允许“一个目录”或“一个/多个文件”，不要传混合清单。目录用 files.list + files.stat 递归走完整个目录，把相对路径、是否目录、字节数、顶层分组与文件总数写进 api.tmp；文件清单则记下每个文件的绝对路径、文件名与字节数。只记目录结构，不读文件正文，不把内容塞进上下文。来源读不到只发一次 ask 要正确路径，不要猜。',
       '原样复制进 workspaces：目标根用 `@workspaces/imports/<安全短名>-<8位随机>`（标题去空格与非法字符，保证目录不存在；已存在就换后缀）。目录来源用一次 files.copy(来源, 目标根, { overwrite: false }) 递归复制（复制前不要预先建目标根，避免多套一层目录）；文件来源先 files.mkdir 目标根，再把每个文件复制成 `目标根/<原文件名>`，重名时用 `目标根/<序号>-<原文件名>` 区分。复制后用 files.stat 逐个确认顶层存在，并把“来源相对路径 → @workspaces/... 引用”的对照表写进 api.tmp。二进制、PDF、图片也走 files.copy，禁止逐个读文本再写回。',
-      '建根文档与目录大纲：node.create doc 建「{{title}}」根文档（data.description 150~300 字，写清来源、目录数、文件数与用法；data.teaching 写一页资料库总览，包含目录树与“从哪个文件开始看”的建议）；再 node.create outline（parentId=根文档 id，title=`{{title}} · 目录`，data.intro 写资料范围，data.children 用 `{ key: "d1", title: 顶层目录名 }` 逐条列出顶层分组；根目录直接有文件或来源是多文件清单时再补 `{ key: "root", title: "根目录资料" }`；keepStructure=no 时只放一条 `{ key: "all", title: "资料库文件" }`）。创建回执的 id/kind 就是断言，禁止建完再回读。',
-      '建目录文档与文件引用节点：按 api.tmp 的目录结构，为每个“直接包含文件”的目录建一个 doc（title=目录名，顶层目录 parentId=大纲 id、slot=大纲里对应的 key（d1/d2…），子目录 parentId=最近的上级目录文档 id；data.description 写该目录是什么，data.teaching 写该目录的文件清单与阅读顺序）；根目录散落的文件与“多文件清单”都归入一个「根目录资料」doc（parentId=大纲 id、slot=root）。**图片先归并再建节点**：同一篇文章的连续图片 / 扫描页（如同一前缀 page-01、page-02，或同一目录下同一份讲义的散图）先用 `api.files.imagesToPdf({ images: 有序路径数组, output: "@workspaces/imports/.../<文章名>.pdf", title })` 合成一份文章级 PDF，再只为这个 PDF 建一个 file 节点；单张独立图片也合成单页 PDF，不建纯图片节点；原图保留在 workspaces 源目录，**禁止逐张图片建 file 节点**；一个目录含多篇文章就按文章各合成一份。然后为非图片文件逐个建 file 节点（title=文件名，parentId=所属目录文档 id，data.fileKind="local"，data.url=`@workspaces/imports/.../<相对路径>`）。keepStructure={{keepStructure}}；若为 no，只建一个「资料库文件」doc（parentId=大纲 id、slot=all），所有 file 节点直接挂在它下面。文件节点只引用复制后的路径，不引用来源原路径。',
-      '对账与收口：用一次 node.list 读取全部节点，统计大纲下的目录文档数（含嵌套）与 file 节点数，file 节点总数必须与 api.tmp 的“逻辑资料数”一致（图片按文章组算一份 PDF，不按原图片张数）；再抽查 3~5 个 file 节点的 data.url 用 files.stat 确认可读。缺文件只补建缺的那几个，不重复建整棵树；不手写画布坐标，拓扑自动铺排。task.list 确认全部 todo 已 flag 后 task.submit，再用 host.send 交根文档 id、目录大纲 id、复制后的 workspaces 位置、目录数、逻辑资料数与来源路径；明确说明资料是“复制”不是移动，原目录未改动。',
+      '建根文档与目录子文档：node.create doc 建「{{title}}」根文档（data.description 150~300 字，写清来源、目录数、文件数与用法；data.teaching 写一页资料库总览，包含目录树与“从哪个文件开始看”的建议）；再为每个顶层目录建一个 doc 子文档（parentId=根文档 id，title=目录名，data.description 写该目录是什么，data.teaching 写该目录的文件清单与阅读顺序）；根目录直接有文件或来源是多文件清单时补一个「根目录资料」子文档，keepStructure=no 时只建一个「资料库文件」子文档。所有章节都是 doc 子文档，直接挂在根文档或上级目录下；创建回执的 id/kind 就是断言，禁止建完再回读。',
+      '建目录文档与文件引用节点：按 api.tmp 的目录结构，已建好的顶层目录子文档直接复用；嵌套子目录再建 doc（title=目录名，parentId=最近的上级目录文档 id，data.description 写该目录是什么，data.teaching 写该目录的文件清单与阅读顺序）。**图片先归并再建节点**：同一篇文章的连续图片 / 扫描页（如同一前缀 page-01、page-02，或同一目录下同一份讲义的散图）先用 `api.files.imagesToPdf({ images: 有序路径数组, output: "@workspaces/imports/.../<文章名>.pdf", title })` 合成一份文章级 PDF，再只为这个 PDF 建一个 file 节点；单张独立图片也合成单页 PDF，不建纯图片节点；原图保留在 workspaces 源目录，**禁止逐张图片建 file 节点**；一个目录含多篇文章就按文章各合成一份。然后为非图片文件逐个建 file 节点（title=文件名，parentId=所属目录文档 id，data.fileKind="local"，data.url=`@workspaces/imports/.../<相对路径>`）。keepStructure={{keepStructure}}；若为 no，所有 file 节点直接挂在「资料库文件」子文档下。文件节点只引用复制后的路径，不引用来源原路径。',
+      '对账与收口：用一次 node.list 读取全部节点，统计根文档下的目录子文档数（含嵌套）与 file 节点数，file 节点总数必须与 api.tmp 的“逻辑资料数”一致（图片按文章组算一份 PDF，不按原图片张数）；再抽查 3~5 个 file 节点的 data.url 用 files.stat 确认可读。缺文件只补建缺的那几个，不重复建整棵树；不手写画布坐标，拓扑自动铺排。task.list 确认全部 todo 已 flag 后 task.submit，再用 host.send 交根文档 id、目录子文档 id、复制后的 workspaces 位置、目录数、逻辑资料数与来源路径；明确说明资料是“复制”不是移动，原目录未改动。',
     ],
   },
   {
@@ -247,7 +247,7 @@ const EXAMINER_WORKFLOWS: WorkflowDefinition[] = [
       },
     ],
     todoList: [
-      '一次装载：同轮并发 task.list / node.list / node.get({{docId}}) / node.help("exam") / userInfo.get；全部 await，读文档 data.teaching 的分段结构、children 与 slots，读回 exam 的 createFields/updateFields 与题目 JSON 契约；只把可考知识点、题型契约写入 api.tmp，禁止重复读文档',
+      '一次装载：同轮并发 task.list / node.list / node.get({{docId}}) / node.help("exam") / userInfo.get；全部 await，读文档 data.teaching 的分段结构与 children，读回 exam 的 createFields/updateFields 与题目 JSON 契约；只把可考知识点、题型契约写入 api.tmp，禁止重复读文档',
       '命题方案与查证：按「{{focus}}」、{{count}} 题、{{examKind}}、{{level}}、{{language}} 定题型/分值/覆盖；文档空着时优先出导学卷，只有无法判断范围才发一次 ask；用 web.search({ need_content: true }) 查权威真题与规范题型，fetch 只抓 1~2 份选定 URL 并读 content，题目与答案先写进 api.tmp',
       '一次落卷：同一段代码算好 minutes（auto 按题量与难度估，quiz 恒 0，非 quiz 不低于 count×2），examId 为 new 时 node.create exam（title、parentId={{docId}}、data.examKind/level/minutes/questions），已有壳直接 node.update；创建返回的 id/kind 即断言，禁止 create 后再 update 两步走',
       '本地自检：不靠回读节点；核对题目数正好 {{count}}、每题有题干/答案/解析/分值、无重复题、重点覆盖「{{focus}}」、数学公式用 LaTeX、需图形题给完整 SVG；只修失败项，最多一次修正后收口',

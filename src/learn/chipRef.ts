@@ -178,7 +178,6 @@ export function tabRefFromChip(store: LearnStore, p: ChipPayload): TabRef | null
   const node = p.nodeId ? nodeById(store, p.nodeId) : undefined
   if (node) {
     if (p.type === 'doc') return { kind: 'teach', nodeId: node.id }
-    if (p.type === 'outline') return { kind: 'outline', nodeId: node.id }
     if (p.type === 'note' && p.note) {
       const note = notesOf(node).find((n) => n.name === p.note)
       return note ? { kind: 'note', nodeId: note.id } : null
@@ -203,11 +202,9 @@ export function tabRefFromChip(store: LearnStore, p: ChipPayload): TabRef | null
       const rels = [nodeFilePath(n.goalId, n.id), titlePath]
       // 兼容历史 chip 的「标题路径 + 类型后缀」写法（交付账里常见「根/节点」，老引用可能带 /教学）
       if (p.type === 'doc') rels.push(titlePath + '/教学')
-      if (p.type === 'outline') rels.push(titlePath + '/大纲')
       if (p.type === 'note' && p.note) rels.push(titlePath + '/笔记/' + p.note)
       if (!rels.some((rel) => rel && normPath(rel) === want)) continue
       if (p.type === 'doc') return { kind: 'teach', nodeId: n.id }
-      if (p.type === 'outline') return { kind: 'outline', nodeId: n.id }
       if (p.type === 'note' && p.note) {
         const note = notesOf(n).find((x) => x.name === p.note)
         if (note) return { kind: 'note', nodeId: note.id }

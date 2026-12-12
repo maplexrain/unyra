@@ -48,15 +48,16 @@ describe('Migration System', () => {
       expect(RELEASED_SCHEMA_STEP).toBeGreaterThanOrEqual(0)
     })
 
-    it('真脚本在册：1 大纲树→结构图、2 拓扑重建、3 节点文件合并、4 目标节点同级平铺、5 V4 扁平全图', () => {
+    it('真脚本在册：1 大纲树→结构图、2 拓扑重建、3 节点文件合并、4 目标节点同级平铺、5 V4 扁平全图、6 抹平大纲', () => {
       expect(MIGRATION_SCRIPTS.map((s) => s.id)).toEqual([
         'm1-outline-to-structure',
         'm2-structure-topology',
         'm3-node-single-file',
         'm4-flatten-goal-nodes',
         'm5-v4-flat-graph',
+        'm6-flatten-outlines',
       ])
-      expect(MIGRATION_SCRIPTS.map((s) => s.step)).toEqual([1, 2, 3, 4, 5])
+      expect(MIGRATION_SCRIPTS.map((s) => s.step)).toEqual([1, 2, 3, 4, 5, 6])
     })
 
     it('同一序号或同一 id 不能注册两次（否则执行顺序没有意义）', () => {

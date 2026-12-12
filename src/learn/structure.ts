@@ -4,10 +4,9 @@
  * ## v2 的契约（对照 v1 的天翻地覆，2026-10-24）
  *
  * 画布自有状态**只剩坐标（与贴在卡片上的便条）**：
- * - **卡片就是节点**：坐标表的键是节点 uuid，直接对上 store 里的实体（文档 / 大纲 /
- *   笔记 / 试卷 / 超级文档 / 入口），不再有卡片自己的 id、ref、slot 与连线表；
- * - **连线全部派生**：树边（store.edges）画成「大纲 → 文档」，挂件归属画成
- *   「文档 → 挂件」，目标绑定画成「入口 → 根文档」——图上没有任何一条存出来的线；
+ * - **卡片就是节点**：坐标表的键是节点 uuid，直接对上 store 里的实体（文档 /
+ *   笔记 / 试卷 / 超级文档 / 文件 / 网页 / 课堂 / 归纳），不再有卡片自己的 id、ref 与连线表；
+ * - **连线全部派生**：树边（store.edges）画成「父节点 → 子节点」，图上没有任何一条存出来的线；
  * - **删除卡片 = 删除实体**（统一走 V4 的 api.node.delete）：墓碑（hidden）随之退役——
  *   卡片不是派生补出来的，「删了又冒出来」这类对账问题从根上不存在了；
  * - **没有坐标的卡片自动铺排**（structureView 的 deriveCanvas）：按所选排列方式
@@ -25,10 +24,10 @@
 
 import type { NodeKind } from './v4/types'
 import { getKindSpec } from './v4/registry'
-import { CARD_W, CARD_H, PROJ_CARD_W, OUTLINE_CARD_W, NOTE_CARD_W } from './v4/canvasMetrics'
+import { CARD_W, CARD_H, PROJ_CARD_W, NOTE_CARD_W } from './v4/canvasMetrics'
 
 export type { NodeKind }
-export { CARD_W, CARD_H, PROJ_CARD_W, OUTLINE_CARD_W, NOTE_CARD_W }
+export { CARD_W, CARD_H, PROJ_CARD_W, NOTE_CARD_W }
 
 /* ---------- 落盘形状 ---------- */
 
@@ -40,8 +39,6 @@ export interface CardPos {
   /** 用户贴在卡片上的便条（右键菜单「注释」）；只属于画布，跟着坐标一起存 */
   note?: string
 }
-
-export type StructureViewMode = 'graph' | 'tree'
 
 /**
  * 画布上唯一的定位红旗：落点就是旗杆底端的世界坐标。
@@ -68,7 +65,7 @@ export function layoutModeOf(saved: Pick<StructureMap, 'layoutMode'> | undefined
   return saved?.layoutMode ?? DEFAULT_LAYOUT_MODE
 }
 
-/** 一个目标的结构图（落 `docs/{目标}/structure.json`）——坐标、便条与视图选择 */
+/** 一个目标的结构图（落 `docs/{目标}/structure.json`）——坐标、便条与排列选择 */
 export interface StructureMap {
   version: 2
   positions: Record<string, CardPos>
@@ -76,13 +73,6 @@ export interface StructureMap {
   edgeStyle?: EdgeStyle
   /** 自动铺排方式；省略 = 分层折叠 */
   layoutMode?: LayoutMode
-  /** 视图模式：'graph' (自由拓扑画布，默认) | 'tree' (大纲树视图/思维导图) */
-  viewMode?: StructureViewMode
-  /**
-   * 大纲树用哪个文档节点当根。只是这个目标的视图选择，不是“目标的根”：
-   * 随时可以换成另一个文档；缺失 / 指向已删节点时由界面要求重新选择。
-   */
-  treeRootId?: string
   /** 画布上的定位红旗（全局只有一个；省略 = 未放置） */
   flag?: StructureFlag
 }
@@ -107,12 +97,12 @@ function finiteNum(v: unknown): number | undefined {
 }
 
 /**
- * v1 卡片 id → v2 坐标键。`n:` / `s:`（旧名字身份）回 null：坐标放弃、自动铺排。
- * 其余前缀在新旧两代是同一套拼法（v1 的确定性 id 本来就是从这套前缀来的）。
+ * v1 卡片 id → v2 坐标键。`n:` / `s:` / `o:`（旧名字 / 大纲身份）回 null：坐标放弃、自动铺排。
+ * `d:` / `e:` 剥掉前缀即节点 uuid；`entry:` 原样保留（旧数据兼容）。
  */
 function v1CardKey(id: string): string | null {
   if (id.startsWith('d:') || id.startsWith('e:')) return id.slice(2) || null
-  if (id.startsWith('o:') || id.startsWith('entry:')) return id
+  if (id.startsWith('entry:')) return id
   return null
 }
 
@@ -127,8 +117,6 @@ export function normalizeStructure(raw: unknown): StructureMap {
     positions?: unknown
     edgeStyle?: unknown
     layoutMode?: unknown
-    viewMode?: unknown
-    treeRootId?: unknown
     flag?: unknown
     nodes?: unknown
   }
@@ -164,8 +152,6 @@ export function normalizeStructure(raw: unknown): StructureMap {
 
   if (isEdgeStyle(src.edgeStyle)) out.edgeStyle = src.edgeStyle
   if (isLayoutMode(src.layoutMode)) out.layoutMode = src.layoutMode
-  if (src.viewMode === 'graph' || src.viewMode === 'tree') out.viewMode = src.viewMode
-  if (typeof src.treeRootId === 'string' && src.treeRootId.trim()) out.treeRootId = src.treeRootId.trim()
   if (src.flag && typeof src.flag === 'object' && !Array.isArray(src.flag)) {
     const f = src.flag as { x?: unknown; y?: unknown }
     const x = finiteNum(f.x)
@@ -179,8 +165,8 @@ export function normalizeStructure(raw: unknown): StructureMap {
  * 这张结构表值不值得留下来。
  *
  * `structure.json` 的空壳（只有 version + 空坐标表）没有意义——读盘按「空 = 还没拖过」处理，
- * 派生铺排会重新算一遍。但坐标可以为空而别的东西不能丢：视图选择（viewMode / treeRootId /
- * layoutMode / edgeStyle）与用户放下的那面红旗，都只活在这一份记录里。
+ * 派生铺排会重新算一遍。但坐标可以为空而别的东西不能丢：排列方式（layoutMode / edgeStyle）
+ * 与用户放下的那面红旗，都只活在这一份记录里。
  *
  * **放旗曾经漏在这里**：一张还没拖过卡片的图（坐标表为空、也没调过视图）里拖旗松手，
  * 整条记录被当成空壳删掉，旗立刻消失——看起来就是「旗放不到画布上」。读写两侧共用本函数，
@@ -191,8 +177,6 @@ export function keepsStructure(next: StructureMap): boolean {
     Object.keys(next.positions).length > 0 ||
     !!next.edgeStyle ||
     !!next.layoutMode ||
-    !!next.viewMode ||
-    !!next.treeRootId ||
     !!next.flag
   )
 }
@@ -232,7 +216,7 @@ export function mergeStructure(
 
 /* ---------- 卡片尺寸与包围盒（v1 口径原样保留） ---------- */
 
-/** 一类卡多宽（project、outline、note 独宽，其余同宽）：几何、命中、铺排、渲染共用这一份 */
+/** 一类卡多宽（project、group、note 独宽，其余同宽）：几何、命中、铺排、渲染共用这一份 */
 export function cardWidthOf(kind: NodeKind): number {
   return getKindSpec(kind).canvas.width
 }
@@ -244,7 +228,7 @@ export interface Rect {
   height: number
 }
 
-/** 一张卡有多高（内容算出来的，不进数据；大纲卡按目标项条数长高） */
+/** 一张卡有多高（内容算出来的，不进数据；归纳卡按成员条数长高） */
 export type HeightOf = (node: { uuid: string; kind: NodeKind }) => number
 
 export const defaultHeight: HeightOf = () => CARD_H

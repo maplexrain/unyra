@@ -12,22 +12,8 @@ import type {
   MasteryStatus,
   NodeDocs,
   NoteFile,
-  OutlineDoc,
-  OutlineEntry,
   SuperDocFile,
 } from '../types/node'
-
-/** 游离大纲的只读视图（从 outline 节点投影，不参与持久化）。 */
-export interface OutlineEntityView {
-  id: string
-  goalId: string
-  title: string
-  intro: string
-  children: OutlineEntry[]
-  guide?: string
-  createdAt: number
-  updatedAt: number
-}
 
 export interface KnowledgeNode {
   id: string
@@ -55,17 +41,12 @@ export interface KnowledgeNode {
   notes: NoteFile[]
   /** 这个节点下的全部超级文档（可交互 HTML，见 SuperDocFile）；老数据没有按空数组处理 */
   superdocs?: SuperDocFile[]
-  /**
-   * 这个目标的大纲（见 OutlineDoc）。创建节点时与教学文档**同时**生成（一份空的大纲文件），
-   * 内容由导师经大纲节点的 editContent 写入；老数据没有这一项，交互页按「还没有大纲」处理。
-   */
-  outline?: OutlineDoc
   /** 「了解」注解；渲染期套在正文对应词上，不改动 content */
   annotations: Annotation[]
   /**
    * 思维导图上这个节点自定义的底色（右键节点改色）。
    *
-   * 存的是调色板的**名字**（见 components/learn/outline/mindmapTint 的 TINT_PALETTE），
+   * 存的是调色板的**名字**（见 learn/tint 的 TINT_PALETTE），
    * 不是色值——色值跟着主题走（浅色/深色/纸色几套主题各有一套映射），存色值会在换主题时
    * 变成一块对不上号的颜色。没这一项就是「随分支走」（默认）。
    */
@@ -80,13 +61,3 @@ export interface KnowledgeNode {
   /** 新节点标记（创建后未在拓扑里选中过）；旧节点没有这一项 */
   isNew?: boolean
 }
-
-/**
- * 依赖边：from 依赖 to。from 是上层（较接近目标），to 是它的前置知识。
- *
- * 两端都是**树成员 id**：文档 = 节点 id；大纲 = `o:{大纲实体id}`（附身大纲的实体 id
- * 就是宿主文档 id，游离大纲是自己的 id）。`to` 以 `o:` 开头即「接在大纲卡上」的
- * 嵌套子级（分类链）；`from` 只在父级是**游离大纲**时才带 `o:` 前缀（附身大纲那一层
- * 的边仍以宿主文档 id 为准，画布上派生成「从它的大纲出发」）。
- */
-

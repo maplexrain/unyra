@@ -183,6 +183,13 @@ export function hydrateDocImages(root: HTMLElement, resolve: LocalImageResolver)
     if (!orig || !isLocalPendingImageSrc(orig)) continue
     img.setAttribute(STATE_ATTR, 'pending')
     img.setAttribute(ORIG_ATTR, orig)
+    /*
+     * 预览栏在阅读态是 display:none 的，但一直挂着。图片在这里被贴成 data URL 时如果
+     * 还带着 marked 给的 loading="lazy"，Chromium 会把「不在视口里」的图一直搁着，
+     * 等切到编辑态时也不一定补一次加载——用户看到的就是分栏预览里一片空白。
+     * 就地图片本来就是内存里的 data URL，没有省流量的必要，直接 eager。
+     */
+    img.loading = 'eager'
     if (img.hasAttribute('src')) img.removeAttribute('src')
     void once(orig).then((url) => {
       // 分片 hydrate 时 root 是离屏临时容器，节点随后会搬进正文：只要 img 还活着

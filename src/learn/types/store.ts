@@ -21,7 +21,7 @@ export interface LearnStore {
   version: 2
   /** 全仓唯一节点表：id → NodeRecord（9 种类型同构） */
   nodes: Record<string, NodeRecord>
-  /** 全仓唯一边表：归属 / 挂载 / 大纲槽位 */
+  /** 全仓唯一边表：归属 / 挂载 */
   edges: NodeEdge[]
   goals: GoalRecord[]
   knowledge?: Record<string, GoalKnowledgeItem[]>

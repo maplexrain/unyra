@@ -2,24 +2,15 @@
  * 这个文件负责：结构页（页签 kind 'outline'）——**一个目标的节点图**。
  *
  * 结构页默认且只显示拓扑图（见 components/learn/structure/StructureCanvas）。
- * 大纲树退成**二级视图**：在拓扑图里右键一份教学文档，选「以该节点为根看大纲树」，
- * 才按这份文档为根打开横向思维导图（见 components/learn/outline/MindmapView）。
- * 根文档只是当前这一次查看的起点，不是目标入口，也不落盘。
- *
  * 图是**目标级**的（`docs/{目标}/structure.json`，含坐标表），不是节点级。
  * 页签绑定的那个节点只决定「打开时先看谁」（见 focusTarget）。
  */
 
-import { memo, useCallback, useMemo, useState } from 'react'
-import { FolderTree, X } from 'lucide-react'
+import { memo, useCallback } from 'react'
 import type { KnowledgeNode, LearnStore } from '../../learn/types'
-import { nodeById } from '../../learn/v4/view'
-import { getGoalDocNodes } from '../../learn/v4/selectors'
 import type { StructureMap } from '../../learn/structure'
-import { t } from '../../i18n'
 import type { ExamActions, NodeDocActions } from './explorer/types'
 import { StructureCanvas, type StructureCanvasProps } from './structure/StructureCanvas'
-import MindmapView from './outline/MindmapView'
 
 export type CanvasChannelProps = Pick<
   StructureCanvasProps,
@@ -29,16 +20,12 @@ export type CanvasChannelProps = Pick<
   | 'onDisconnect'
   | 'onAddToGroup'
   | 'onRemoveFromGroup'
-  | 'onCreateChildDoc'
   | 'onRenameNote'
-  | 'onAddOutlineEntry'
-  | 'onDeleteOutlineEntry'
   | 'onBindVideo'
   | 'onOpenVideo'
   | 'onOpenVideoNode'
   | 'onUpdateVideoNode'
   | 'onGenerateDoc'
-  | 'onGenerateOutline'
   | 'onGenerateClassroom'
   | 'onSetProjectPath'
   | 'onOpenProjectFile'
@@ -99,16 +86,6 @@ export default memo(function OutlineView({
   channel,
 }: OutlineViewProps) {
   const goalId = propGoalId || node?.goalId || ''
-  const docNodes = useMemo(
-    () => getGoalDocNodes(store, goalId).flatMap((r) => nodeById(store, r.id) ?? []),
-    [store, goalId],
-  )
-  /** 二级大纲树的根：只活在这次查看里，不写 structure，也不影响拓扑图。 */
-  const [treeRootId, setTreeRootId] = useState<string | null>(null)
-  const treeRoot = useMemo(
-    () => (treeRootId ? docNodes.find((n) => n.id === treeRootId) ?? null : null),
-    [docNodes, treeRootId],
-  )
 
   /**
    * 结构画布：一个目标一张拓扑图。
@@ -117,10 +94,6 @@ export default memo(function OutlineView({
     (next: StructureMap) => onChangeStructure(goalId, next),
     [onChangeStructure, goalId],
   )
-
-  const openOutlineTree = useCallback((nodeId: string) => {
-    setTreeRootId(nodeId)
-  }, [])
 
   return (
     <div className="relative flex h-full w-full flex-col overflow-hidden bg-paper">
@@ -136,48 +109,8 @@ export default memo(function OutlineView({
           onFocusHandled={onFocusHandled}
           onNewNodeVisible={onNewNodeVisible}
           active={active}
-          onOpenDocOutlineTree={openOutlineTree}
           {...channel}
         />
-
-        {treeRoot ? (
-          <div className="absolute inset-0 z-40 flex flex-col bg-card/95 backdrop-blur-sm">
-            <div className="flex shrink-0 items-center gap-2 border-b border-line px-4 py-2.5">
-              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-seal/12 text-seal">
-                <FolderTree size={14} />
-              </span>
-              <span className="min-w-0 truncate text-[13px] font-medium text-ink-strong" title={treeRoot.title}>
-                {treeRoot.title || t('未命名文档')}
-              </span>
-              <span className="shrink-0 rounded-full bg-line/50 px-2 py-0.5 text-[10.5px] text-ink-faint">
-                {t('以这份文档为根的大纲树')}
-              </span>
-              <button
-                type="button"
-                onClick={() => setTreeRootId(null)}
-                className="ml-auto flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-ink-faint transition hover:bg-line/60 hover:text-ink"
-                title={t('关闭大纲树')}
-              >
-                <X size={15} />
-              </button>
-            </div>
-            <div className="relative min-h-0 flex-1">
-              <MindmapView
-                store={store}
-                node={treeRoot}
-                readOnly
-                docs={docs}
-                exams={exams}
-                onOpenNode={(nodeId: string) => {
-                  setTreeRootId(null)
-                  docs.onOpenTeach(nodeId)
-                }}
-                focusTarget={focusTarget}
-                onFocusHandled={onFocusHandled}
-              />
-            </div>
-          </div>
-        ) : null}
       </div>
     </div>
   )

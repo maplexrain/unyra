@@ -112,6 +112,8 @@ describe('hydrateDocImages：把就地引用读字节贴回 src', () => {
     expect(imgs).toHaveLength(3)
     expect(imgs[0]!.getAttribute('src')).toBe('data:image/png;base64,BBB')
     expect(imgs[0]!.getAttribute('data-moji-local-state')).toBe('done')
+    // 阅读态隐藏在编辑态后面的预览栏也要立刻解码，不能留 lazy 等滚动
+    expect(imgs[0]!.loading).toBe('eager')
     expect(root.querySelector('span.moji-local-img-missing')?.textContent).toBe('不在的图')
     // https 与 data 本来就能渲染（CSP 已放行），水合不碰它们
     expect(imgs[1]!.getAttribute('src')).toBe('https://example.com/x.png')

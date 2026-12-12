@@ -129,7 +129,6 @@ import {
   CARD_PAD_B,
   deriveCanvas,
   groupAnchorY,
-  slotAnchorY,
   type CanvasEdge,
   type CardView,
 } from './structureView'
@@ -156,23 +155,16 @@ export interface StructureCanvasProps {
   onBindWebUrl?: (nodeUuid: string, raw: string) => ChannelResult
   /** 删除节点（统一通道：删谁只删谁） */
   onDeleteNode?: (uuid: string) => ChannelResult
-  /** 连线（双边协商在服务层：大纲↔文档挂层、文档↔挂件绑定） */
-  onConnect?: (fromUuid: string, toUuid: string, portKey?: string) => ChannelResult
+  /** 连线（两端都是普通节点，由服务层统一校验） */
+  onConnect?: (fromUuid: string, toUuid: string) => ChannelResult
   /** 断开一条连线（= 解绑 / 拆边；两端实体都不动） */
   onDisconnect?: (fromUuid: string, toUuid: string) => ChannelResult
-  /** 把一张非大纲节点拖进归纳卡（只写 memberIds 引用，不改业务数据/连线） */
+  /** 把一张普通节点拖进归纳卡（只写 memberIds 引用，不改业务数据/连线） */
   onAddToGroup?: (groupUuid: string, memberUuid: string) => ChannelResult
   /** 从归纳卡里移除一行引用（不动层级与连线） */
   onRemoveFromGroup?: (groupUuid: string, memberUuid: string) => ChannelResult
-  /** 点大纲目标项：挂一份带标题的空文档（统一通道建实体），返回新文档 uuid */
-  onCreateChildDoc?: (ownerNodeId: string, title: string, portKey?: string) => string | null
   /** 改笔记名（宿主走笔记节点的 editContent，页签跟着改） */
   onRenameNote?: (noteUuid: string, to: string) => ChannelResult
-  /** 给某份大纲手动加一条目标项（宿主走大纲节点的 editContent） */
-  onAddOutlineEntry?: (outlineUuid: string, title: string) => void
-  /** 删除某份大纲中的某项子目标项 */
-  onDeleteOutlineEntry?: (outlineUuid: string, slotKey: string) => void
-  onRenameOutlineEntry?: (outlineUuid: string, slotKey: string, nextTitle: string) => void
   /** 视频卡上选一个视频绑到本目标（统一通道：与 agent 的 editContent({ videoId }) 同一条路）；null = 解绑 */
   onBindVideo?: (nodeUuid: string, videoId: string | null) => ChannelResult
   /** 打开绑定的视频（打开它 = 一并打开本目标的页签组，见 LearnWorkspace 的 openTab） */
@@ -183,12 +175,6 @@ export interface StructureCanvasProps {
   onUpdateVideoNode?: (nodeUuid: string, patch: { input?: string; title?: string; titleCustomized?: boolean }) => ChannelResult
   /** 给一个空文档卡点「生成文档」：交给 AI 写正文 */
   onGenerateDoc?: (nodeUuid: string, hint?: string) => void
-  /** 文档卡右键菜单的「生成前置知识大纲」 */
-  onGenerateOutline?: (docUuid: string) => void
-  /** 大纲卡右键菜单的「生成大纲导读」：为**大纲本体**写讲解（guide），导读页签当场打开 */
-  onGenerateOutlineGuide?: (outlineUuid: string) => void
-  /** 大纲卡右键菜单的「大纲导读」：打开已有的导读页签 */
-  onOpenOutlineGuide?: (outlineUuid: string) => void
   /** 笔记卡右键菜单的「生成总结」：内部一次性补全（≤200 字），落在笔记卡上 */
   onGenerateNoteSummary?: (noteId: string) => void
   /** 视频卡点「生成总览」：交给 AI 根据选集生成总览文档并挂在视频节点子级 */
@@ -214,8 +200,6 @@ export interface StructureCanvasProps {
   onFocusHandled?: () => void
   /** 切换视图模式回调 */
   onToggleViewMode?: () => void
-  /** 右键教学文档：以该节点为根打开二级大纲树 */
-  onOpenDocOutlineTree?: (nodeUuid: string) => void
 }
 
 export const StructureCanvas = memo(function StructureCanvas({
@@ -230,19 +214,12 @@ export const StructureCanvas = memo(function StructureCanvas({
   onDisconnect,
   onAddToGroup,
   onRemoveFromGroup,
-  onCreateChildDoc,
   onRenameNote,
-  onAddOutlineEntry,
-  onDeleteOutlineEntry,
-  onRenameOutlineEntry,
   onBindVideo: _onBindVideo,
   onOpenVideo,
   onOpenVideoNode,
   onUpdateVideoNode,
   onGenerateDoc,
-  onGenerateOutline,
-  onGenerateOutlineGuide,
-  onOpenOutlineGuide,
   onGenerateNoteSummary,
   onSetProjectPath,
   onOpenProjectFile,
@@ -257,7 +234,6 @@ export const StructureCanvas = memo(function StructureCanvas({
   onToast,
   focusTarget,
   onFocusHandled,
-  onOpenDocOutlineTree,
 }: StructureCanvasProps) {
   /**
    * 图是**算出来的**（deriveCanvas）：卡片就是节点、连线全部派生、
@@ -311,8 +287,6 @@ export const StructureCanvas = memo(function StructureCanvas({
    */
   const [multiIds, setMultiIds] = useState<Set<string> | null>(null)
 
-  /** 指针停在某个目标项上：对应的那条子文档连线发光 */
-  const [hoverSlot, setHoverSlot] = useState<{ parentId: string; key: string } | null>(null)
   /** 拖动中的节点位置（只在本地，松手才写回坐标表）；整组拖时 moves 带上每一张的新位置 */
   const [draft, setDraft] = useState<{
     id: string
@@ -321,7 +295,7 @@ export const StructureCanvas = memo(function StructureCanvas({
     moves?: Record<string, { x: number; y: number }>
   } | null>(null)
 
-  /** 目标项圆点的**实测**高度（离卡片顶部），key = `卡片 uuid|目标项 key` */
+  /** 归纳卡成员行的实测高度（离卡片顶部），key = `卡片 uuid|成员 uuid` */
   const [dotY, setDotY] = useState<Record<string, number>>({})
   const planeRef = useRef<HTMLDivElement | null>(null)
   /** 跳转后闪一下的那张卡（900ms 后清掉） */
@@ -330,37 +304,6 @@ export const StructureCanvas = memo(function StructureCanvas({
   const [menuText, setMenuText] = useState('')
   const [menuTitleText, setMenuTitleText] = useState('')
   const [menuFileKind, setMenuFileKind] = useState<FileNodeKind>('local')
-
-  /** 正在内联编辑的大纲目标项（卡片 uuid、条目 slotKey、输入文本） */
-  const [editingSlot, setEditingSlot] = useState<{ uuid: string; slotKey: string; text: string } | null>(null)
-  /** 正在内联新建目标项的大纲卡 uuid 与输入文本 */
-  const [addingSlotUuid, setAddingSlotUuid] = useState<string | null>(null)
-  const [addingSlotText, setAddingSlotText] = useState('')
-  const cancelledEditRef = useRef(false)
-  const cancelledAddRef = useRef(false)
-
-  const commitEditingSlot = useCallback(
-    (targetSlot: { uuid: string; slotKey: string; originalTitle: string }, newText: string) => {
-      setEditingSlot(null)
-      const trimmed = newText.trim()
-      if (trimmed && trimmed !== targetSlot.originalTitle) {
-        onRenameOutlineEntry?.(targetSlot.uuid, targetSlot.slotKey, trimmed)
-      }
-    },
-    [onRenameOutlineEntry],
-  )
-
-  const commitAddingSlot = useCallback(
-    (outlineUuid: string, text: string) => {
-      setAddingSlotUuid(null)
-      setAddingSlotText('')
-      const trimmed = text.trim()
-      if (trimmed) {
-        onAddOutlineEntry?.(outlineUuid, trimmed)
-      }
-    },
-    [onAddOutlineEntry],
-  )
 
   /** 下一次 cards 变了之后要不要自动对镜头（自动排列之后用） */
   const fitNextRef = useRef(false)
@@ -380,7 +323,6 @@ export const StructureCanvas = memo(function StructureCanvas({
     animTimer,
     fit,
     focusPoint,
-    centerOn,
     focusCard,
     toWorld,
     isOverTrash,
@@ -401,36 +343,20 @@ export const StructureCanvas = memo(function StructureCanvas({
   })
 
   /**
-   * 连线的「大纲那一端」对准子级对应的那条目标项，而不是卡片顶部那个固定锚点。
-   * 从大纲卡出发的线都是树边（子级接文档或接大纲）；归属边（文档 → 它的大纲、挂件）没有目标项可言。
+   * 归纳卡里的线从被内嵌节点对应的那一行出发；其余节点都走卡面右侧的统一下游口。
    */
   const anchorOf = useCallback(
     (edge: CanvasEdge) => {
       const from = cards.find((c) => c.uuid === edge.from)
       const to = cards.find((c) => c.uuid === edge.to)
       if (!from) return undefined
-      /*
-       * 归纳卡：线实际从被内嵌节点出发，锚点落在它对应的那一行。
-       * `via` 是派生出边时写下的真实起点 uuid，不能用 `to` 反查（成员卡不单独渲染）。
-       */
       if (from.kind === 'group') {
         if (!edge.via || !to) return undefined
         const index = from.members?.findIndex((m) => m.uuid === edge.via) ?? -1
         if (index < 0) return undefined
         return { from: dotY[`${from.uuid}|${edge.via}`] ?? groupAnchorY(index) }
       }
-      if (!to || from.kind !== 'outline') return undefined
-      /*
-       * 优先用边自己带的 slot，再去按 childId 反查。
-       * 反查依赖大纲的 slots 已经填好 childId；首帧（节点数据/认领关系还没摊平）时
-       * 会全部落空，anchor 退到 EDGE_ANCHOR_Y，所有线就从卡片右上角一个点射出去。
-       */
-      const slot = edge.slot
-        ? from.slots?.find((s) => s.key === edge.slot)
-        : from.slots?.find((s) => s.childId === to.uuid)
-      if (!slot) return undefined
-      // 实测的圆点位置优先（DOM 量出来的才是真位置）；没量到就按行号算
-      return { from: dotY[`${from.uuid}|${slot.key}`] ?? slotAnchorY(slot.index) }
+      return undefined
     },
     [cards, dotY],
   )
@@ -531,7 +457,7 @@ export const StructureCanvas = memo(function StructureCanvas({
 
   /**
    * 每条边画在哪：折线走 `edgeRoute`（会绕开卡片），曲线取贝塞尔控制点。
-   * 算一次给三处用——画线、点选、两颗小圆点认同一份点列。
+   * 算一次给两处用——画线、点选认同一份点列。
    */
   const routeOf = useEdgeRoutes({
     cards,
@@ -569,7 +495,6 @@ export const StructureCanvas = memo(function StructureCanvas({
     report,
     removeNode,
     tryConnect,
-    onSlotClick,
     openNode,
     autoArrange,
     saveNote,
@@ -585,19 +510,15 @@ export const StructureCanvas = memo(function StructureCanvas({
     onDeleteNode,
     onConnect,
     onCreateNode: createNodeOnCanvas,
-    onCreateChildDoc,
     onRenameNote,
     onBindFile,
     onUpdateVideoNode,
     onOpenVideo,
     onOpenVideoNode,
-    onOpenOutlineGuide,
     onOpenFileNode,
     onOpenClassroom,
     docs,
     exams,
-    cards,
-    centerOn,
     toggleProjRoot,
     fitNextRef,
     setDraft,
@@ -616,12 +537,11 @@ export const StructureCanvas = memo(function StructureCanvas({
     onKeyDown,
     spaceDown,
     clearHover,
-    hoverDot,
     hoverEdge,
     hoverEdgeAt,
+    hoverNodeId,
     linkFrom,
     linkAt,
-    linkSlot,
     overTrash,
     marquee,
     paletteAt,
@@ -653,23 +573,32 @@ export const StructureCanvas = memo(function StructureCanvas({
     flushPendingCamera,
     setAnimating,
     fit,
-    centerOn,
     focusCard,
     toWorld,
     isOverTrash,
     report,
     removeNode,
-    onSlotClick,
     tryConnect,
     openNode,
     writePos,
     writePositions,
-    onDeleteOutlineEntry,
     onCreateNode: createNodeOnCanvas,
     onAddToGroup,
     onToast,
     onDisconnect,
   })
+  /*
+   * 悬停节点 → 底图连线的流动虚线范围。
+   * 归纳行的成员没有独立卡：找出它所属的归纳卡，让归纳卡的父边也算它的上游；
+   * 成员自己的出边由 CanvasEdges 用 `via` 命中。
+   */
+  const liveNode = useMemo(() => {
+    if (!hoverNodeId) return null
+    const group = cards.find(
+      (c) => c.kind === 'group' && c.members?.some((m) => m.uuid === hoverNodeId),
+    )
+    return { id: hoverNodeId, ...(group ? { groupId: group.uuid } : {}) }
+  }, [cards, hoverNodeId])
   const autoTourCheckedRef = useRef(false)
   const handleOpenTour = useCallback(() => {
     markStructureTourSeen()
@@ -708,8 +637,8 @@ export const StructureCanvas = memo(function StructureCanvas({
   /* ---------- 渲染 ---------- */
 
   /*
-   * 连线起点读目标项圆点的实测位置；「量不到 / 首帧量到 0」的兜底逻辑都在
-   * useDotYMeasurement 里（那里用静态行高 slotAnchorY 保底，不把 0 写进 dotY）。
+   * 归纳卡成员行的实测位置：「量不到 / 首帧量到 0」的兜底逻辑都在
+   * useDotYMeasurement 里（用静态行高保底，不把 0 写进 dotY）。
    */
   useDotYMeasurement({
     planeRef,
@@ -748,7 +677,7 @@ export const StructureCanvas = memo(function StructureCanvas({
       onDrop={onCanvasDrop}
       className="topo-canvas relative h-full w-full select-none overflow-hidden outline-none"
       style={{
-        cursor: hoverDot ? 'pointer' : spaceDown ? 'grab' : undefined,
+        cursor: spaceDown ? 'grab' : undefined,
         /*
          * 网格背景：随相机平移缩放（点阵铺在世界坐标 28px 的整数倍上，缩放时点距
          * 跟着缩放）。颜色用 ink 的低透明混合——亮暗主题都自动成立。
@@ -789,7 +718,7 @@ export const StructureCanvas = memo(function StructureCanvas({
           edgeStyle={edgeStyle}
           viewportBox={viewportBox}
           focusIds={focusIds}
-          hoverSlot={hoverSlot}
+          liveNode={liveNode}
           edgeOrigin={edgeOrigin}
           edgeSize={edgeSize}
         />
@@ -808,29 +737,13 @@ export const StructureCanvas = memo(function StructureCanvas({
           viewportBox={viewportBox}
           upstreamEdgeSet={upstreamEdgeSet}
           leafOwnerCache={leafOwnerCache}
-          byId={byId}
-          edges={edges}
           store={store}
           goalId={goalId}
           docs={docs}
           exams={exams}
-          editingSlot={editingSlot}
-          setEditingSlot={setEditingSlot}
-          cancelledEditRef={cancelledEditRef}
-          commitEditingSlot={commitEditingSlot}
-          addingSlotUuid={addingSlotUuid}
-          setAddingSlotUuid={setAddingSlotUuid}
-          addingSlotText={addingSlotText}
-          setAddingSlotText={setAddingSlotText}
-          cancelledAddRef={cancelledAddRef}
-          commitAddingSlot={commitAddingSlot}
-          setHoverSlot={setHoverSlot}
           setMenu={setMenu}
           setMenuText={setMenuText}
-          onRenameOutlineEntry={onRenameOutlineEntry}
-          onDeleteOutlineEntry={onDeleteOutlineEntry}
           onRemoveFromGroup={onRemoveFromGroup}
-          onGenerateOutline={onGenerateOutline}
           onGenerateDoc={onGenerateDoc}
           projExpanded={projExpanded}
           projTrees={projTrees}
@@ -856,10 +769,8 @@ export const StructureCanvas = memo(function StructureCanvas({
           selectedEdge={selectedEdge}
           hoverEdge={hoverEdge}
           hoverEdgeAt={hoverEdgeAt}
-          dotY={dotY}
           linkAt={linkAt}
           linkFrom={linkFrom}
-          linkSlot={linkSlot}
           edgeOrigin={edgeOrigin}
           edgeSize={edgeSize}
         />
@@ -902,7 +813,6 @@ export const StructureCanvas = memo(function StructureCanvas({
         byId={byId}
         routeOf={routeOf}
         height={height}
-        dotY={dotY}
         edgeStyle={edgeStyle}
         camera={camera}
         cameraRef={cameraRef}
@@ -956,11 +866,7 @@ export const StructureCanvas = memo(function StructureCanvas({
           setMenu={setMenu}
           removeNode={removeNode}
           report={report}
-          onGenerateOutline={onGenerateOutline}
-          onGenerateOutlineGuide={onGenerateOutlineGuide}
-          onOpenOutlineGuide={onOpenOutlineGuide}
           onGenerateNoteSummary={onGenerateNoteSummary}
-          onOpenDocOutlineTree={onOpenDocOutlineTree}
           onOpenVideoNode={onOpenVideoNode}
           onOpenVideo={onOpenVideo}
           onOpenFileNode={onOpenFileNode}

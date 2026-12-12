@@ -1,6 +1,6 @@
 /**
  * 结构画布的视图模型类型：CardView（一张卡的视图模型，组件只认它、不碰 store）、
- * 大纲目标项行、试卷考试记录行、派生连线 CanvasEdge 与整图 CanvasView。
+ * 试卷考试记录行、派生连线 CanvasEdge 与整图 CanvasView。
  * 从 structureView.ts 拆出（纯搬运，逻辑与注释原样）。
  */
 
@@ -9,16 +9,6 @@ import type { NodeKind } from '../../../../learn/v4/types'
 import type { HeightOf } from '../../../../learn/structure'
 
 /* ---------- 卡片与目标项 ---------- */
-
-/** 大纲卡片里的一行目标项 */
-export interface OutlineSlotView {
-  /** 目标项的 key（= normalizeKey(标题)） */
-  key: string
-  title: string
-  index: number
-  /** 已经挂上来的子文档 uuid；null = 这个接入点还空着（点一下就挂一份空文档） */
-  childId: string | null
-}
 
 /**
  * 归纳卡里的一行被内嵌节点。**行就是那张节点的下游接入点**：
@@ -34,6 +24,10 @@ export interface GroupMemberView {
   fileUrl?: string
   /** 创建时间（归纳列表第三级排序） */
   createdAt?: number | string
+  /** 卡面副标题：悬停 tip 展示节点具体信息 */
+  subtitle?: string
+  /** 节点语义标签：悬停 tip 展示 */
+  tags?: string[]
 }
 
 /** 一张卡的视图模型（组件只认它，不碰 store） */
@@ -47,16 +41,11 @@ export interface CardView {
   /** 空文档卡：正文还没有，卡片上给一颗「生成」 */
   blank?: boolean
   /** 用户贴在卡片上的便条（存进坐标表） */
-  note?: string  /** 大纲卡的目标项行（kind = outline 时才有） */
-  slots?: OutlineSlotView[]
+  note?: string
   /** 归纳卡的被内嵌节点行（kind = group 时才有；`uuid` 是真实节点） */
   members?: GroupMemberView[]
   /** 这张文档卡是本图的入口（目标的根）——卡片上挂「入口」徽章；一张图有且只有一个 */
   entry?: boolean
-  /** 游离大纲卡（独立实体，没有宿主文档）：空卡给「添加目标项」而不是「生成大纲」 */
-  free?: boolean
-  /** 大纲卡：已生成过大纲导读（OutlineDoc/OutlineEntity 的 guide）——右键菜单的「大纲导读」据此出现 */
-  hasGuide?: boolean
   /** 笔记卡：已生成的笔记总结（≤200 字，NoteFile.summary），卡面上直接展示 */
   summary?: string
   /** 试卷卡的考试记录行（kind = exam 时才有；一行一次作答） */
@@ -98,8 +87,6 @@ export interface ExamAttemptRow {
 export interface CanvasEdge {
   from: string
   to: string
-  /** 这条树边认领的是大纲里的哪条目标项；有它就不必再从 target 反查 childId */
-  slot?: string
   /**
    * 归纳卡的**视觉中转节点**：`from` 是归纳卡、`to` 是某个子级时，`via` 说明
    * 这条线实际从哪个被内嵌节点出发（连线锚点落在它对应的那一行）。

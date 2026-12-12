@@ -11,13 +11,11 @@ import { alignConceptInStore } from '../../../learn/v4/storeOps'
 export interface LearnAlignResult {
   store: LearnStore
   nodeId: string
-  createdOutline: boolean
-  createdEntry: boolean
   createdDoc: boolean
   entryTitle: string
 }
 
-export function alignLearnToOutline(
+export function alignLearnToHostDoc(
   store: LearnStore,
   hostId: string,
   term: string,
@@ -30,8 +28,6 @@ export function alignLearnToOutline(
   return {
     store: res.store,
     nodeId: res.nodeId,
-    createdOutline: res.createdOutline,
-    createdEntry: res.createdEntry,
     createdDoc: res.createdDoc,
     entryTitle: res.entryTitle,
   }

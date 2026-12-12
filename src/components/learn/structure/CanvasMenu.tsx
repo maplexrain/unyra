@@ -27,11 +27,6 @@ export interface CanvasMenuProps {
   removeNode: (uuid: string) => void
   /** 统一通道的回执 → 吐司（拒绝一定带人话） */
   report: (r: ChannelResult) => boolean
-  onGenerateOutline?: (docUuid: string) => void
-  /** 大纲卡右键菜单的「生成大纲导读」：为**这份大纲本体**写导读（只写 guide），页签当场打开 */
-  onGenerateOutlineGuide?: (outlineUuid: string) => void
-  /** 大纲卡右键菜单的「大纲导读」：打开已有的导读页签（没有导读时说明一句） */
-  onOpenOutlineGuide?: (outlineUuid: string) => void
   /** 笔记卡右键菜单的「生成总结」：一次性补全 ≤200 字，落在笔记卡上 */
   onGenerateNoteSummary?: (noteId: string) => void
   onOpenVideoNode?: (nodeUuid: string) => void
@@ -41,8 +36,6 @@ export interface CanvasMenuProps {
   onSetProjectPath?: (nodeUuid: string, path: string) => ChannelResult | Promise<ChannelResult>
   /** 换路径 = 旧的目录树缓存整体作废（见 useProjectTrees） */
   clearProjCache: (uuid: string) => void
-  /** 教学文档右键：以这份文档为根打开二级大纲树 */
-  onOpenDocOutlineTree?: (docUuid: string) => void
   saveNote: (uuid: string, card: CardView, text: string) => void
   saveRename: (card: CardView, to: string) => void
   onToast?: (msg: string) => void
@@ -60,9 +53,6 @@ export function CanvasMenu({
   setMenu,
   removeNode,
   report,
-  onGenerateOutline,
-  onGenerateOutlineGuide,
-  onOpenOutlineGuide,
   onGenerateNoteSummary,
   onOpenVideoNode,
   onOpenVideo,
@@ -72,7 +62,6 @@ export function CanvasMenu({
   clearProjCache,
   saveNote,
   saveRename,
-  onOpenDocOutlineTree,
   onToast,
 }: CanvasMenuProps) {
   /*
@@ -137,59 +126,6 @@ export function CanvasMenu({
                 }}
               >
                 {t('生成总结')}
-              </button>
-            </>
-          )}
-          {menuCard.kind === 'outline' && (
-            <>
-              {menuCard.hasGuide && onOpenOutlineGuide && (
-                <button
-                  type="button"
-                  className="topo-menu-item"
-                  onClick={() => {
-                    // 大纲导读：打开已有的只读导读页签（没有导读时这项不出现）
-                    onOpenOutlineGuide(menuCard.uuid)
-                    setMenu(null)
-                  }}
-                >
-                  {t('大纲导读')}
-                </button>
-              )}
-              <button
-                type="button"
-                className="topo-menu-item"
-                onClick={() => {
-                  // 生成大纲导读：导读生在**大纲本体**上（只写 guide、不动 intro/children），页签当场打开
-                  onGenerateOutlineGuide?.(menuCard.uuid)
-                  setMenu(null)
-                }}
-              >
-                {t('生成大纲导读')}
-              </button>
-            </>
-          )}
-          {menuCard.kind === 'doc' && (
-            <>
-              <button
-                type="button"
-                className="topo-menu-item"
-                onClick={() => {
-                  onOpenDocOutlineTree?.(menuCard.uuid)
-                  setMenu(null)
-                }}
-              >
-                {t('以该文档为根看大纲树')}
-              </button>
-              <button
-                type="button"
-                className="topo-menu-item"
-                onClick={() => {
-                  // 生成大纲：读这份文档，规划子层级目标项
-                  onGenerateOutline?.(menuCard.uuid)
-                  setMenu(null)
-                }}
-              >
-                {t('生成大纲')}
               </button>
             </>
           )}

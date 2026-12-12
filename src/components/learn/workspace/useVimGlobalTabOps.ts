@@ -202,7 +202,7 @@ export function useVimGlobalTabOps(params: Params): void {
 
         const kind = tab.ref.kind
         let isPreviewable = false
-        if (kind === 'note' || kind === 'teach' || kind === 'super' || kind === 'draft' || kind === 'guide') {
+        if (kind === 'note' || kind === 'teach' || kind === 'super' || kind === 'draft') {
           isPreviewable = true
         } else if (kind === 'local') {
           const p = tab.ref.path.toLowerCase()

@@ -54,27 +54,7 @@ export const FILE_ENTITIES: FileEntityDef[] = [
     }),
   },
 
-  // 3. 独立结构化大纲（结构化 JSON 数据）
-  {
-    id: 'node-outline',
-    pattern: 'docs/:path*/outline.json',
-    category: 'data',
-    format: 'json',
-    title: '目标或知识点结构化大纲',
-    description: '包含本层知识点的导语规划以及直接子目标的清单列表。',
-    typeDefinition: `{
-  intro: string, // 大纲导语与目标规划
-  children: Array<{
-    key: string,
-    title: string,
-    summary: string
-  }>
-}`,
-    itemShape: '{ key: string, title: string, summary: string }',
-    defaultValue: () => ({ intro: '', children: [] }),
-  },
-
-  // 4. 教学文档正文（纯 Markdown 文档）
+  // 3. 教学文档正文（纯 Markdown 文档）
   {
     id: 'node-doc',
     pattern: 'docs/:path*/:title.md',

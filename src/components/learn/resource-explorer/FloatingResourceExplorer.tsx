@@ -73,7 +73,6 @@ const CATEGORY_BY_KEY = Object.fromEntries(CATEGORIES.map((c) => [c.key, c])) as
 
 const NODE_ICON: Record<NodeKind, typeof BookOpen> = {
   doc: BookOpen,
-  outline: Layers,
   superdoc: Layers,
   exam: FileQuestion,
   note: NotebookPen,

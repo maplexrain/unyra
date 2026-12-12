@@ -52,18 +52,6 @@ export const KindIcon = memo(function KindIcon({ kind, size = 16 }: { kind: Node
       </svg>
     )
   }
-  if (kind === 'outline') {
-    return (
-      <svg {...common}>
-        <path d="M3 6h.01" />
-        <path d="M3 12h.01" />
-        <path d="M3 18h.01" />
-        <path d="M8 5h13" />
-        <path d="M8 12h13" />
-        <path d="M8 19h13" />
-      </svg>
-    )
-  }
   if (kind === 'note') {
     return (
       <svg {...common}>

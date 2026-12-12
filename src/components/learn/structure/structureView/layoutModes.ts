@@ -70,11 +70,6 @@ function rootsOf(graph: CardGraph): CardNode[] {
   return graph.cards.length ? [graph.cards[0]] : []
 }
 
-/** 宿主文档 → 大纲 / 项目 → 大纲：竖着落，给后面的文档列腾出横向空间 */
-function isSpinePair(parent: CardNode, child: CardNode): boolean {
-  return child.card.kind === 'outline' && (parent.card.kind === 'doc' || parent.card.kind === 'project')
-}
-
 /** 在 1–6 列里选一个最接近目标宽高比的折法 */
 function chooseColumns(blocks: readonly Block[], nodeWidth: number, nodeHeight: number): number {
   let bestK = 1
@@ -128,24 +123,6 @@ function makeBlock(graph: CardGraph, node: CardNode, seen: Set<string>, skip: Re
   }
 
   const childBlocks = children.map((child) => makeBlock(graph, child, nextSeen, skip))
-
-  if (childBlocks.length === 1 && isSpinePair(node, children[0])) {
-    const child = childBlocks[0]
-    const width = Math.max(nodeWidth, child.width)
-    const childX = Math.round((width - child.width) / 2)
-    // 子块里的节点未必在块顶（文档列比大纲高时它会被居中）。
-    // 按「节点顶」对齐留白，而不是按「块顶」硬加一段，否则根上方的空白会叠成整行。
-    const childY = Math.max(0, nodeHeight + GAP_Y - child.nodeY)
-    return {
-      width,
-      height: Math.max(nodeHeight, childY + child.height),
-      nodeY: 0,
-      entries: [
-        { node, x: 0, y: 0 },
-        ...shiftEntries(child.entries, childX, childY),
-      ],
-    }
-  }
 
   if (childBlocks.length === 1) {
     const child = childBlocks[0]

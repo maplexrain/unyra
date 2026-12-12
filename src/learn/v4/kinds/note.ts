@@ -1,7 +1,7 @@
 /**
  * note（笔记节点）——学习者自己写的一页，可游离开、可挂到文档 / 试卷 / 视频 / 课堂下。
  *
- * 只允许一个上游（`maxParents: 1`）：换宿主 = 改边的 from，内容与 md 原样。
+ * 每个节点最多一个上游：换宿主 = 改边的 from，内容与 md 原样。
  * 名字不再是身份：`title` 就是名字，改名不动 md（V3 里页签按 name 认的那套耦合随之消失）。
  */
 
@@ -25,8 +25,6 @@ function toData(raw: unknown, prev: NoteData | null): NoteData {
 export const noteKind: NodeKindSpec<'note'> = {
   kind: 'note',
   label: '笔记',
-  maxParents: 1,
-  allowedChildren: ['file', 'web'],
 
   createData(input) {
     const data = toData(input, null)

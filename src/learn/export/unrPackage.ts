@@ -102,17 +102,6 @@ export function sanitizeGoalForExport(store: LearnStore, goalId: string): UnrGoa
       createdAt: s.createdAt,
       updatedAt: s.updatedAt,
     })),
-    outline: n.outline
-      ? {
-          intro: n.outline.intro ?? '',
-          children: (n.outline.children ?? []).map((c) => ({
-            key: c.key,
-            title: c.title,
-            summary: c.summary,
-          })),
-          updatedAt: n.outline.updatedAt ?? Date.now(),
-        }
-      : undefined,
     annotations: (n.annotations ?? []).map((a) => ({
       term: a.term,
       body: a.body,
@@ -130,25 +119,7 @@ export function sanitizeGoalForExport(store: LearnStore, goalId: string): UnrGoa
     updatedAt: n.updatedAt,
   }))
 
-  // 2. 游离大纲（没有宿主文档的大纲节点）
-  const outlines: OutlineEntity[] = getNodesByKind(store, 'outline')
-    .filter((o) => o.goalId === goalId)
-    .filter((o) => {
-      const host = getParent(store, o.id)
-      return !host || o.id !== `o:${host.id}`
-    })
-    .map((o) => ({
-      id: o.id.startsWith('o:') ? o.id.slice(2) : o.id,
-      goalId: o.goalId,
-      title: o.title,
-      intro: o.data.intro,
-      children: o.data.children.map((c) => ({ key: c.key, title: c.title, summary: c.summary })),
-      ...(o.data.guide ? { guide: o.data.guide } : {}),
-      createdAt: o.createdAt,
-      updatedAt: o.updatedAt,
-    }))
-
-  // 3. 依赖边（旧包语义：文档之间直连、游离大纲挂在最近的文档祖先上）
+  // 2. 依赖边（旧包语义：文档之间直连）
   const docAncestorOf = (id: string): string | null => {
     let cur = getParent(store, id)
     while (cur) {
@@ -166,15 +137,9 @@ export function sanitizeGoalForExport(store: LearnStore, goalId: string): UnrGoa
       createdAt: n.createdAt,
       portKey: undefined,
     }))
-  const outlineEdges = outlines.map((o) => ({
-    from: docAncestorOf('o:' + o.id) ?? rootDoc ?? '',
-    to: 'o:' + o.id,
-    createdAt: o.createdAt,
-    portKey: undefined,
-  }))
-  const edges = [...nodeEdges, ...outlineEdges].filter((e) => !!e.from)
+  const edges = nodeEdges.filter((e) => !!e.from)
 
-  // 4. 试卷：保留题目、考查范围与时限，但强制剔除 attempts 作答记录以保护隐私
+  // 3. 试卷：保留题目、考查范围与时限，但强制剔除 attempts 作答记录以保护隐私
   const exams = getNodesByKind(store, 'exam')
     .map((r) => toExam(store, r))
     .filter((e) => e.goalId === goalId || nodes.some((n) => n.id === e.nodeId))
@@ -253,7 +218,6 @@ export function sanitizeGoalForExport(store: LearnStore, goalId: string): UnrGoa
     },
     nodes: sanitizedNodes,
     edges,
-    outlines: outlines.length ? outlines : undefined,
     exams: exams.length ? exams : undefined,
     structure,
     detached: detached ? JSON.parse(JSON.stringify(detached)) : undefined,
@@ -334,7 +298,7 @@ export function uniqueGoalTitle(store: LearnStore, base: string): string {
 /**
  * 将解析出的目标包合并导入进当前 LearnStore。
  * 当检测到任何 ID 冲突时，自动为目标及其子实体分配全局全新 UUID，
- * 并同步映射关系边、大纲、试卷与结构图画布坐标，确保完全隔离且不破坏现有数据。
+ * 并同步映射关系边、试卷与结构图画布坐标，确保完全隔离且不破坏现有数据。
  */
 export function importGoalFromPackage(
   store: LearnStore,
@@ -361,6 +325,7 @@ export function importGoalFromPackage(
     for (const note of n.notes ?? []) newId(note.id)
     for (const s of n.superdocs ?? []) newId(s.id)
   }
+  // 旧包可能带 outlines；保留 id 映射仅为消化旧边，导入时不创建任何大纲节点。
   for (const o of pkg.outlines ?? []) newId(o.id)
   for (const e of pkg.exams ?? []) newId(e.id)
   for (const note of pkg.detached?.notes ?? []) newId(note.id)
@@ -402,13 +367,6 @@ export function importGoalFromPackage(
       })
     }
   }
-  for (const o of pkg.outlines ?? []) {
-    nodes.push({
-      id: newId(o.id), goalId: newGoalId, kind: 'outline', title: o.title,
-      createdAt: o.createdAt ?? now, updatedAt: o.updatedAt ?? now,
-      data: { intro: o.intro ?? '', children: o.children ?? [], guide: o.guide },
-    })
-  }
   for (const e of pkg.exams ?? []) {
     nodes.push({
       id: newId(e.id), goalId: newGoalId, kind: 'exam', title: e.title,
@@ -430,12 +388,14 @@ export function importGoalFromPackage(
     })
   }
 
-  const edges: NodeEdge[] = (pkg.edges ?? []).map((e) => ({
-    from: newId(e.from.replace(/^[oe]:/, '')),
-    to: newId(e.to.replace(/^[oe]:/, '')),
-    slot: e.portKey,
-    createdAt: e.createdAt ?? now,
-  }))
+  const known = new Set(nodes.map((n) => n.id))
+  const edges: NodeEdge[] = (pkg.edges ?? [])
+    .map((e) => ({
+      from: newId(e.from.replace(/^[oe]:/, '')),
+      to: newId(e.to.replace(/^[oe]:/, '')),
+      createdAt: e.createdAt ?? now,
+    }))
+    .filter((e) => known.has(e.from) && known.has(e.to))
 
   const positions: Record<string, CardPos> = {}
   for (const [k, pos] of Object.entries(pkg.structure?.positions ?? {})) {

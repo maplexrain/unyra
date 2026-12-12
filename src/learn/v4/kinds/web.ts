@@ -52,8 +52,6 @@ function toData(raw: unknown, prev: WebData | null): WebData {
 export const webKindSpec: NodeKindSpec<'web'> = {
   kind: 'web',
   label: '网页',
-  maxParents: Infinity,
-  allowedChildren: ['outline', 'doc', 'note', 'superdoc', 'exam'],
 
   createData(input) {
     const data = toData(input, null)

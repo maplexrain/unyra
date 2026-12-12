@@ -1,7 +1,7 @@
 /**
  * project（项目节点）——一条真实磁盘路径的授权声明。
  *
- * 叶子节点（`allowedChildren: []`）：它下面是磁盘目录，不是知识节点。
+ * 项目节点自身只是路径声明；拓扑上和其他节点一样可连上游与下游（每个节点最多一个上游）。
  * `pathKind` 由路径推断（与 V3 的 `projects.inferPathKind` 同口径；这里复制一份，
  * 是因为 V3 那个模块间接 import 了渲染层的 storage 门面，V4 不能反向依赖）。
  */
@@ -46,8 +46,6 @@ function toData(raw: unknown, prev: ProjectData | null): ProjectData {
 export const projectKind: NodeKindSpec<'project'> = {
   kind: 'project',
   label: '项目',
-  maxParents: Infinity,
-  allowedChildren: [],
 
   createData(input) {
     const src = isRecord(input) ? input : {}

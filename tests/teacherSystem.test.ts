@@ -51,7 +51,7 @@ describe('领域语法已迁入设计资源组件目录', () => {
     expect(system).not.toContain('@文件路径(行范围)')
     expect(system).toContain('api.design.component.list')
     expect(system).toContain('Plot')
-    expect(system).toContain('### 1. 交互链接、跳转与根节点大纲')
+    expect(system).toContain('### 1. 交互链接、跳转与根节点学习结构')
     expect(system).toContain('### 2. 富媒体动画')
     expect(system).not.toContain('通用参数化可交互教学仿真卡片（PISC）')
   })

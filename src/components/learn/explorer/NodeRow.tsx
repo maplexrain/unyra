@@ -192,12 +192,6 @@ function NodeRowComponent({
     path: nodeDocPath(store, node.id, { kind: 'teaching' }) ?? undefined,
     title: nodeTitle,
   })
-  const outlineChip = (): ChipPayload => ({
-    type: 'outline',
-    nodeId: node.id,
-    path: nodeDocPath(store, node.id, { kind: 'outline' }) ?? undefined,
-    title: nodeTitle,
-  })
   const noteChip = (name: string): ChipPayload => ({
     type: 'note',
     nodeId: node.id,
@@ -234,7 +228,7 @@ function NodeRowComponent({
           }}
           draggable
           onDragStart={(e) => {
-            e.dataTransfer.setData('application/x-moji-chip', chipJson(isRoot ? outlineChip() : teachChip()))
+            e.dataTransfer.setData('application/x-moji-chip', chipJson(teachChip()))
             e.dataTransfer.effectAllowed = 'copy'
           }}
           onKeyDown={(e) => {
@@ -344,8 +338,8 @@ function NodeRowComponent({
           </span>
 
           {/*
-            大纲按钮：右对齐的图标按钮，点击打开大纲，右键弹出大纲专属菜单。
-            目标行直接点击整行即可打开大纲，因此不再重复渲染该按钮。
+            结构按钮：右对齐的图标按钮，点击打开该节点所在目标的结构页，右键弹出结构页菜单。
+            目标行直接点击整行即可打开结构页，因此不再重复渲染该按钮。
           */}
           {!isRoot && (
             <button
@@ -361,12 +355,6 @@ function NodeRowComponent({
                 e.preventDefault()
                 e.stopPropagation()
                 onOpenMenu(e.clientX, e.clientY, { kind: 'outline', node })
-              }}
-              draggable
-              onDragStart={(e) => {
-                e.stopPropagation()
-                e.dataTransfer.setData('application/x-moji-chip', chipJson(outlineChip()))
-                e.dataTransfer.effectAllowed = 'copy'
               }}
               className={
                 'flex h-5 w-5 shrink-0 items-center justify-center rounded transition ' +

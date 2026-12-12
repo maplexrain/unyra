@@ -593,7 +593,6 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
           tab.ref.kind === 'video' ||
           tab.ref.kind === 'sponsors' ||
           tab.ref.kind === 'vim' ||
-          tab.ref.kind === 'guide' ||
           tab.ref.kind === 'classroom' ||
           tab.ref.kind === 'prompt' ||
           tab.ref.kind === 'knowledge'

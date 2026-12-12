@@ -1,8 +1,8 @@
 /**
  * 导师建主线的 V4 拓扑防回归：
- * 1. 根文档 → 大纲(slot) → 章节 → 课次，四列严格递增、slot 全命中；
- * 2. 章节误挂根文档时给出可执行的 diagnostics，不偷偷搬家；
- * 3. 根文档定名 / 改名同步目标标题，用户自定义目标名不被覆盖；
+ * 1. 根文档 → 章节 → 课次，按层级展开；
+ * 2. 同级章节之间不产生首尾串联边；
+ * 3. 目标标题与文档标题彼此独立；
  * 4. 卡片摘要不露裸 LaTeX，交付 note 的粗体能被 Markdown 渲染。
  */
 
@@ -25,102 +25,48 @@ function create(store: LearnStore, input: Parameters<typeof createNodeInStore>[1
   return res
 }
 
-/** 建出「根 → 大纲(3 槽) → 3 章节 → 课次」并返回 store 与各 id */
+/** 建出「根 → 3 章节 → 课次」并返回 store */
 function buildStandardTopology() {
   let store = base('高等数学')
-  const outline = create(store, {
-    kind: 'outline',
-    title: '大纲',
-    goalId: GOAL,
-    id: 'outline',
-    parentId: 'root',
-    data: {
-      intro: '从函数到微积分。',
-      children: [
-        { title: '函数与极限', summary: '先建立函数语言。' },
-        { title: '导数', summary: '从变化率进入微分。' },
-        { title: '积分', summary: '从累积进入积分。' },
-      ],
-      guide: '先函数、再导数、最后积分。',
-    },
-  })
-  store = outline.store
-  const slots = deriveCanvas(store, GOAL, undefined).cards.find((c) => c.uuid === 'outline')!.slots!
-  expect(slots).toHaveLength(3)
-
-  slots.forEach((slot, i) => {
-    const chapter = create(store, {
+  for (let i = 0; i < 3; i += 1) {
+    store = create(store, {
       kind: 'doc',
-      title: slot.title,
+      title: ['函数与极限', '导数', '积分'][i],
       goalId: GOAL,
       id: `chapter-${i}`,
-      parentId: 'outline',
-      slot: slot.key,
-    })
-    store = chapter.store
-  })
+      parentId: 'root',
+    }).store
+  }
   store = create(store, { kind: 'doc', title: '第一课：数列极限', goalId: GOAL, id: 'lesson-0', parentId: 'chapter-0' }).store
   store = create(store, { kind: 'doc', title: '第二课：夹逼准则', goalId: GOAL, id: 'lesson-1', parentId: 'chapter-0' }).store
-  return { store, slots }
+  return { store }
 }
 
-describe('V4 标准拓扑：根 → 大纲(slot) → 章节 → 课次', () => {
-  it('默认分层折叠：根与大纲竖排，章节在大纲右侧按槽位落列', () => {
+describe('V4 标准拓扑：根 → 章节 → 课次', () => {
+  it('默认分层折叠：章节在根右侧同列，课次再向右展开', () => {
     const { store } = buildStandardTopology()
     const view = deriveCanvas(store, GOAL, undefined)
     const byId = new Map(view.cards.map((c) => [c.uuid, c]))
 
     const root = byId.get('root')!
-    const outline = byId.get('outline')!
     const chapter0 = byId.get('chapter-0')!
     const lesson0 = byId.get('lesson-0')!
 
-    // 分层折叠把「宿主文档 → 大纲」收成一条竖链，两者同一列
-    expect(outline.x).toBe(root.x)
-    expect(outline.y - root.y).toBeGreaterThan(50)
-    // 大纲的子块向右展开
-    expect(chapter0.x).toBeGreaterThan(outline.x)
+    // 章节在根文档右侧展开，课次再往右一层
+    expect(chapter0.x).toBeGreaterThan(root.x)
     expect(lesson0.x).toBeGreaterThan(chapter0.x)
 
-    // 三章同列，且都挂在大纲槽位上；没有悬空槽位
+    // 三章同列
     expect(byId.get('chapter-1')!.x).toBe(chapter0.x)
     expect(byId.get('chapter-2')!.x).toBe(chapter0.x)
-    // 章节 y 按槽位顺序递增，说明落点跟着大纲 slot 行走，而不是各自散排
-    expect(byId.get('chapter-0')!.y).toBeLessThan(byId.get('chapter-1')!.y)
-    expect(byId.get('chapter-1')!.y).toBeLessThan(byId.get('chapter-2')!.y)
-    expect(outline.slots!.every((s) => !!s.childId)).toBe(true)
-    expect(outline.slots!.map((s) => s.childId)).toEqual(['chapter-0', 'chapter-1', 'chapter-2'])
-    expect(view.edges.filter((e) => e.from === 'outline' && e.to.startsWith('chapter-')).length).toBe(3)
+    expect(view.edges.filter((e) => e.from === 'root' && e.to.startsWith('chapter-')).length).toBe(3)
   })
 
-  it('同级章节之间不存在首尾串联边（顺序只由 slots 表达）', () => {
+  it('同级章节之间不存在首尾串联边', () => {
     const { store } = buildStandardTopology()
     const view = deriveCanvas(store, GOAL, undefined)
     const siblingEdges = view.edges.filter((e) => e.from.startsWith('chapter-') && e.to.startsWith('chapter-'))
     expect(siblingEdges).toEqual([])
-  })
-})
-
-describe('误挂根文档的 diagnostics', () => {
-  it('父文档下已有大纲、标题命中空槽位时，明确提示改挂 outline + slot', () => {
-    let store = base()
-    store = create(store, {
-      kind: 'outline',
-      title: '大纲',
-      goalId: GOAL,
-      parentId: 'root',
-      id: 'empty-outline',
-      data: { children: [{ title: '函数与极限', summary: '先建立函数语言。' }] },
-    }).store
-    const res = create(store, { kind: 'doc', title: '函数与极限', goalId: GOAL, parentId: 'root' })
-    expect(res.ok).toBe(true)
-    if (!res.ok) return
-    const hint = res.diagnostics?.join('\n') ?? ''
-    expect(hint).toContain("parentId: 'empty-outline'")
-    expect(hint).toContain("slot: '函数与极限'")
-    expect(hint).toContain('api.node.unlink')
-    // 不隐式搬家：节点仍挂在根文档下，等调用方显式修
-    expect(Object.values(res.store.edges).some((e) => e.from === 'root' && e.to === res.node.id)).toBe(true)
   })
 })
 

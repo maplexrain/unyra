@@ -102,6 +102,7 @@ export function useChipOpening({
       ref.kind === 'user' ||
       ref.kind === 'terminal' ||
       ref.kind === 'classroom' ||
+      ref.kind === 'outline' ||
       ref.kind === 'agentTeam' ||
       ref.kind === 'knowledge' ||
       ref.kind === 'usage' ||
@@ -109,19 +110,17 @@ export function useChipOpening({
       ref.kind === 'mind' ||
       ref.kind === 'agentProfile' ||
       ref.kind === 'prompt' ||
-      ref.kind === 'guide' ||
       ref.kind === 'blank' ||
       ref.kind === 'draft'
     )
       return null
-    const docPath = (kind: 'teaching' | 'note' | 'outline', note?: string): string | undefined =>
+    const docPath = (kind: 'teaching' | 'note', note?: string): string | undefined =>
       nodeDocPath(s, ref.nodeId, { kind, ...(note ? { note } : {}) }) ?? undefined
     if (ref.kind === 'teach') return { type: 'doc', nodeId: ref.nodeId, path: docPath('teaching'), title }
     if (ref.kind === 'note') {
       const noteTitle = getNode(s, ref.nodeId)?.title ?? title
       return { type: 'note', nodeId: ref.nodeId, note: noteTitle, title: noteTitle }
     }
-    if (ref.kind === 'outline') return { type: 'outline', nodeId: ref.nodeId, path: docPath('outline'), title }
     const superTitle = getNode(s, ref.nodeId)?.title ?? title
     return { type: 'super', nodeId: ref.nodeId, name: superTitle, title: superTitle }
   }, [getLatest, examTabTitle])

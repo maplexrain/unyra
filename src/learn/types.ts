@@ -16,8 +16,6 @@ export type {
   NoteFile,
   NoteFormat,
   SuperDocFile,
-  OutlineEntry,
-  OutlineDoc,
   MethodEntry,
   MethodStore,
   AnnotationKind,
@@ -38,7 +36,6 @@ export {
   MASTERY_LABEL,
   emptyDocs,
   isDocKind,
-  emptyOutline,
 } from './types/node'
 
 /* ---------- 页签 / 收藏（types/tabs） ---------- */
@@ -75,7 +72,7 @@ export type { WorkflowEntry, WorkflowBook } from './types/workflow'
 export type { LearnStore, DocScroll, TmpEntry, TmpStore } from './types/store'
 export type { GoalKnowledgeItem } from './types/knowledge'
 /* ---------- 取值 / 兜底小工具（types/utils） ---------- */
-export { notesOf, docOf, superDocsOf, outlineOf } from './types/utils'
+export { notesOf, docOf, superDocsOf } from './types/utils'
 
 export type { Conversation } from '../agent/types'
 

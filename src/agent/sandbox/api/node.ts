@@ -43,28 +43,9 @@ interface NodeLite {
   detached: boolean
   parentIds: string[]
   childIds: string[]
-  slots?: Array<{ key: string; label: string; occupied: boolean; childId?: string; childTitle?: string }>
-}
-
-function slotsOf(state: V4GraphSlice, node: NodeRecord): NodeLite['slots'] {
-  const spec = getKindSpec(node.kind)
-  const decls = spec.getSlots?.(node as never)
-  if (!decls?.length) return undefined
-  const out = outEdgesOf(state, node.id)
-  return decls.map((d) => {
-    const claim = out.find((e) => e.slot === d.key)
-    const child = claim ? state.nodes[claim.to] : undefined
-    return {
-      key: d.key,
-      label: d.label,
-      occupied: !!child,
-      ...(child ? { childId: child.id, childTitle: child.title } : {}),
-    }
-  })
 }
 
 function liteOf(state: V4GraphSlice, node: NodeRecord): NodeLite {
-  const slots = slotsOf(state, node)
   return {
     id: node.id,
     kind: node.kind,
@@ -75,14 +56,13 @@ function liteOf(state: V4GraphSlice, node: NodeRecord): NodeLite {
     detached: isDetached(state, node.id),
     parentIds: parentsOf(state, node.id),
     childIds: childrenOf(state, node.id),
-    ...(slots ? { slots } : {}),
   }
 }
 
-/** 关系项：带上「认领的是上游哪条目标项」 */
-function relationOf(state: V4GraphSlice, id: string, slot?: string) {
+/** 关系项：只保留 id / 类型 / 标题 */
+function relationOf(state: V4GraphSlice, id: string) {
   const n = state.nodes[id]
-  return n ? { id, kind: n.kind, title: n.title, ...(slot ? { slot } : {}) } : { id, kind: 'doc' as NodeKind, title: id }
+  return n ? { id, kind: n.kind, title: n.title } : { id, kind: 'doc' as NodeKind, title: id }
 }
 
 function helpText(kind: NodeKind): Record<string, unknown> {
@@ -91,8 +71,7 @@ function helpText(kind: NodeKind): Record<string, unknown> {
     kind,
     label: spec.label,
     summary: spec.agentDoc.summary,
-    maxParents: spec.maxParents === Infinity ? null : spec.maxParents,
-    allowedChildren: spec.allowedChildren.map((k) => ({ kind: k, label: kindLabel(k) })),
+    topology: '万能互联：任何类型都能互连；每个节点最多 1 个上游，下游不限。',
     createFields: spec.agentDoc.createFields,
     updateFields: spec.agentDoc.updateFields,
     tags: '所有类型通用：可选字符串数组。node.create / node.update({ tags }) 可写；node.update({ tags: [] }) 清除；node.search 可按 tags 搜索。',
@@ -172,9 +151,8 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
     const node = s.nodes[id]
     if (!node) return { ok: false, error: '没有 id 为「' + id + '」的节点；先 api.node.list() 查清楚' }
     const spec = getKindSpec(node.kind)
-    const parents = inEdgesOf(s, id).map((e) => relationOf(s, e.from, e.slot))
-    const children = outEdgesOf(s, id).map((e) => relationOf(s, e.to, e.slot))
-    const slots = slotsOf(s, node)
+    const parents = inEdgesOf(s, id).map((e) => relationOf(s, e.from))
+    const children = outEdgesOf(s, id).map((e) => relationOf(s, e.to))
     const view = spec.toAgentView?.(node as never, s)
     return {
       ok: true,
@@ -188,7 +166,6 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
       data: view ?? node.data,
       parents,
       children,
-      ...(slots ? { slots } : {}),
       updatedAt: node.updatedAt,
     }
   }, log)
@@ -203,7 +180,7 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
     const goalId = typeof input.goalId === 'string' && input.goalId.trim() ? input.goalId.trim() : host.goalId()
     if (!goalId) return { ok: false, error: '还没有学习目标，无法建节点' }
     const tags = normalizeTags(input.tags)
-    const payload = input as { data?: unknown; parentId?: string; slot?: string }
+    const payload = input as { data?: unknown; parentId?: string }
     const res = createNode(state(), {
       kind,
       title,
@@ -211,7 +188,6 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
       ...(tags.length ? { tags } : {}),
       data: payload.data,
       ...(typeof payload.parentId === 'string' && payload.parentId ? { parentId: payload.parentId } : {}),
-      ...(typeof payload.slot === 'string' && payload.slot ? { slot: payload.slot } : {}),
     })
     if (!res.ok) return { ok: false, error: res.error }
     host.commit(res.state)
@@ -279,12 +255,11 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
   wrapApi(api, 'node.link', (args) => {
     const fromId = asText(args[0]).trim()
     const toId = asText(args[1]).trim()
-    const slot = asText(args[2]).trim()
-    if (!fromId || !toId) return { ok: false, error: 'node.link 要给两个节点 id：node.link(上游id, 下游id, slot?)' }
+    if (!fromId || !toId) return { ok: false, error: 'node.link 要给两个节点 id：node.link(上游id, 下游id)' }
     const s = state()
-    const reason = host.guard?.('update', s.nodes[fromId]?.kind ?? 'doc', { fromId, toId, slot })
+    const reason = host.guard?.('update', s.nodes[fromId]?.kind ?? 'doc', { fromId, toId })
     if (reason) return { ok: false, error: reason }
-    const res = linkNodes(s, fromId, toId, slot || undefined)
+    const res = linkNodes(s, fromId, toId)
     if (!res.ok) return { ok: false, error: res.error }
     host.commit(res.state)
     return { ok: true }
@@ -332,7 +307,7 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
       return {
         ok: true,
         kinds: ALL_NODE_KINDS.map((k) => ({ kind: k, label: kindLabel(k), summary: NODE_KIND_REGISTRY[k].agentDoc.summary })),
-        usage: 'node.help(kind) 看某一种类型的字段、允许的子类型与上级上限；api.node.list({ kind }) 只列这一种；api.node.search(pattern) 按正则搜标题 / 正文 / tags。',
+        usage: 'node.help(kind) 看某一种类型的字段与通用拓扑规则；api.node.list({ kind }) 只列这一种；api.node.search(pattern) 按正则搜标题 / 正文 / tags。',
       }
     }
     const kind = kindOf(raw)

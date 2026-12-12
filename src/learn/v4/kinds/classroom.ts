@@ -23,8 +23,6 @@ function toData(raw: unknown, prev: ClassroomData | null): ClassroomData {
 export const classroomKind: NodeKindSpec<'classroom'> = {
   kind: 'classroom',
   label: '课堂',
-  maxParents: Infinity,
-  allowedChildren: ['note', 'exam', 'superdoc', 'file', 'web'],
 
   createData(input) {
     const data = toData(input, null)

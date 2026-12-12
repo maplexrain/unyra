@@ -9,7 +9,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import type { HeightOf } from '../../../learn/structure'
 import { boundsOf, cardWidthOf, centerPan, clampZoom, fitZoom } from '../../../learn/structure'
-import { outlineUuid } from '../../../learn/outlineId'
 import { FOCUS_VERTICAL, FOCUS_ZOOM } from './canvasTypes'
 import { clientToLocal } from './canvasCoords'
 import type { CardView } from './structureView'
@@ -267,7 +266,7 @@ export function useCanvasCamera({
      */
     if (!view.width) return
     lastFocusNonce.current = focusTarget.nonce
-    const target = cards.find((c) => c.uuid === outlineUuid(focusTarget.nodeId)) ?? cards.find((c) => c.uuid === focusTarget.nodeId)
+    const target = cards.find((c) => c.uuid === focusTarget.nodeId)
     if (target) {
       const zoom = Math.max(cameraRef.current.zoom, 1)
       animateCamera({ ...centerPan({ x: target.x, y: target.y, width: cardWidthOf(target.kind), height: height(target) }, view, zoom), zoom })

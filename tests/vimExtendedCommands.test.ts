@@ -292,9 +292,9 @@ describe('扩展 Vim 命令与纯净阅读模式测试 (vimExtendedCommands)', (
       {
         id: 'target-2',
         title: '英语语法',
-        subtitle: '目标大纲',
-        badge: '大纲导读',
-        kind: 'outline',
+        subtitle: '超级文档',
+        badge: '超级文档',
+        kind: 'superdoc',
         action: () => executed.push('target-2'),
       },
       {
@@ -426,10 +426,8 @@ describe('扩展 Vim 命令与纯净阅读模式测试 (vimExtendedCommands)', (
         newExam: () => {},
       })
 
-      // 验证包含了教学文档、大纲导读、笔记、考试记录、超级文档、视频、文件、项目文件、设置、用量、考试等各品类
+      // 验证包含了教学文档、笔记、考试记录、超级文档、视频、文件、项目文件、设置、用量、考试等各品类
       expect(targets.some((t) => t.kind === 'teaching')).toBe(true)
-      expect(targets.some((t) => t.kind === 'outline')).toBe(true)
-      expect(targets.some((t) => t.kind === 'guide')).toBe(true)
       expect(targets.some((t) => t.kind === 'note')).toBe(true)
       expect(targets.some((t) => t.kind === 'examRecord')).toBe(true)
       expect(targets.some((t) => t.kind === 'superdoc')).toBe(true)

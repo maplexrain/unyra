@@ -26,7 +26,7 @@ function Harness(): React.ReactElement {
   const cameraRef = useRef({ zoom: 1 })
   const [dotY, setDotY] = useState<Record<string, number>>({})
   // 故意每次 render 都造新数组，模拟 displayCards 引用不稳定
-  const displayCards = [{ uuid: 'o1', kind: 'outline' }] as unknown as CardView[]
+  const displayCards = [{ uuid: 'o1', kind: 'group' }] as unknown as CardView[]
   useDotYMeasurement({
     planeRef,
     displayCards,
@@ -37,7 +37,7 @@ function Harness(): React.ReactElement {
   return (
     <div ref={planeRef}>
       <div data-node-id="o1">
-        <span data-slot-dot="a" data-slot-dot-parent="o1" />
+        <span data-group-member-dot="a" data-group-member-dot-parent="o1" />
       </div>
       <span data-dot-y>{JSON.stringify(dotY)}</span>
     </div>
@@ -50,7 +50,7 @@ describe('useDotYMeasurement loop guard', () => {
     const original = HTMLElement.prototype.getBoundingClientRect
     HTMLElement.prototype.getBoundingClientRect = function () {
       if (this.dataset?.nodeId) return rect(0, 300, 268)
-      if (this.dataset?.slotDot) {
+      if (this.dataset?.groupMemberDot) {
         // 模拟布局抖动：每次量到的圆点位置都差 2px
         tick += 1
         return rect(50 + (tick % 2) * 2, 10, 10)

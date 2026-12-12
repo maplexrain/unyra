@@ -104,28 +104,28 @@ describe('V4 增量持久化', () => {
     expect(restored.layoutModes?.g1).toBe('dense')
   })
 
-  it('历史 o: 大纲 id 编码落盘后能按原 id 读回', async () => {
+  it('历史带冒号 id 编码落盘后能按原 id 读回', async () => {
     const { state, docId } = sample()
-    const outline: NodeRecord<'outline'> = {
+    const legacyNode: NodeRecord<'doc'> = {
       id: 'o:d1',
       goalId: 'g1',
-      kind: 'outline',
-      title: '大纲',
+      kind: 'doc',
+      title: '旧节点',
       createdAt: 1,
       updatedAt: 1,
-      data: { intro: '', children: [] },
+      data: { teaching: '', description: '', status: 'learning', annotationIds: [], origin: 'user' },
     }
     const legacy: V4GraphSlice = {
       ...state,
-      nodes: { ...state.nodes, [outline.id]: outline },
-      edges: [...state.edges, { from: docId, to: outline.id, createdAt: 1 }],
+      nodes: { ...state.nodes, [legacyNode.id]: legacyNode },
+      edges: [...state.edges, { from: docId, to: legacyNode.id, createdAt: 1 }],
     }
     const disk = memoryDisk()
     for (const op of diffPersistOps(null, legacy).writes) await disk.storage.writeJson(op.rel, op.json)
     expect(diffPersistOps(null, legacy).writes.some((op) => op.rel.includes('o%3ad1.json'))).toBe(true)
 
     const restored = await hydrateV4Goals(disk.storage)
-    expect(restored.nodes['o:d1']).toEqual(outline)
+    expect(restored.nodes['o:d1']).toEqual(legacyNode)
   })
 
   it('读盘遇到坏文件只跳过那个节点，不影响整门课', async () => {

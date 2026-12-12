@@ -24,13 +24,10 @@ export {
   DOC_LINES,
   DOC_BODY_H,
   examCardHeight,
-  EMPTY_OUTLINE_H,
-  outlineCardHeight,
   groupCardHeight,
 } from './structureView/cardMetrics'
 
 export type {
-  OutlineSlotView,
   GroupMemberView,
   CardView,
   ExamAttemptRow,
@@ -49,7 +46,6 @@ export {
   fileTypeLabelOf,
   SLOT_ACCENT,
   EDGE_ANCHOR_Y,
-  slotAnchorY,
   groupAnchorY,
   isTextEntryTarget,
 } from './structureView/palette'
@@ -67,10 +63,8 @@ export {
   edgePointAt,
   edgeProjection,
   edgeAt,
-  edgeDots,
-  edgeDotAt,
   type Point,
 } from './structureView/geometry'
 
-export { litEdgeOf, relatedNodeIds, slotEdgeOf, type SlotHover } from './structureView/focus'
+export { litEdgeOf, relatedNodeIds } from './structureView/focus'
 

@@ -1,12 +1,12 @@
 /**
  * 节点宇宙新手教学假数据：
  * 仅在新手教学模式开启时注入画布展示，教学结束后立即清除并恢复用户真实数据。
- * 展示核心学习网络全貌：入口文档、大纲知识树、子文档、试卷测验、便笺笔记及实况视频。
+ * 展示核心学习网络全貌：入口文档、归纳卡、子文档、试卷测验、便笺笔记及实况视频。
  */
 
 import { CARD_H, type HeightOf } from '../../../learn/structure'
 import type { CanvasEdge, CanvasView, CardView } from './structureView'
-import { DOC_BODY_H, examCardHeight, outlineCardHeight } from './structureView'
+import { DOC_BODY_H, examCardHeight, groupCardHeight } from './structureView'
 
 export const TOUR_MOCK_CARDS: CardView[] = [
   {
@@ -20,14 +20,14 @@ export const TOUR_MOCK_CARDS: CardView[] = [
     y: 180,
   },
   {
-    uuid: 'tour-mock-outline',
-    kind: 'outline',
-    title: '传输层核心大纲',
-    subtitle: '3 个目标项',
-    slots: [
-      { key: 'tcp-handshake', title: 'TCP 三次握手与状态流转', index: 0, childId: 'tour-mock-child-doc' },
-      { key: 'flow-control', title: '滑动窗口与拥塞控制算法', index: 1, childId: null },
-      { key: 'udp-protocol', title: 'UDP 协议与 QUIC / HTTP3 特性', index: 2, childId: null },
+    uuid: 'tour-mock-group',
+    kind: 'group',
+    title: '传输层核心知识',
+    subtitle: '3 个内嵌节点',
+    members: [
+      { uuid: 'tour-mock-group-item-1', title: 'TCP 三次握手与状态流转', kind: 'doc', childCount: 1, createdAt: 0 },
+      { uuid: 'tour-mock-group-item-2', title: '滑动窗口与拥塞控制算法', kind: 'note', childCount: 0, createdAt: 0 },
+      { uuid: 'tour-mock-group-item-3', title: 'UDP 协议与 QUIC / HTTP3 特性', kind: 'file', childCount: 0, createdAt: 0, fileUrl: 'udp.pdf' },
     ],
     x: 580,
     y: 100,
@@ -78,8 +78,7 @@ export const TOUR_MOCK_CARDS: CardView[] = [
 ]
 
 export const TOUR_MOCK_EDGES: CanvasEdge[] = [
-  { from: 'tour-mock-entry-doc', to: 'tour-mock-outline' },
-  { from: 'tour-mock-outline', to: 'tour-mock-child-doc' },
+  { from: 'tour-mock-entry-doc', to: 'tour-mock-child-doc' },
   { from: 'tour-mock-child-doc', to: 'tour-mock-exam' },
   { from: 'tour-mock-child-doc', to: 'tour-mock-superdoc' },
   { from: 'tour-mock-child-doc', to: 'tour-mock-note' },
@@ -91,8 +90,8 @@ const mockCardMap = new Map<string, CardView>(TOUR_MOCK_CARDS.map((c) => [c.uuid
 export const tourMockHeightOf: HeightOf = (node: { uuid: string; kind: string }): number => {
   const card = mockCardMap.get(node.uuid)
   if (!card) return CARD_H
-  if (card.kind === 'outline') {
-    return outlineCardHeight(card.slots?.length ?? 0)
+  if (card.kind === 'group') {
+    return groupCardHeight(card.members?.length ?? 0)
   }
   if (card.kind === 'exam') {
     return examCardHeight(card.attempts?.length ?? 0)

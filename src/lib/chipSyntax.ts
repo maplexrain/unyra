@@ -16,9 +16,9 @@
 
 /** 一份被引用的东西。字段按类型给：路径类给 path，试卷类给 examId/attemptId，网页给 url，nodeId 有就带 */
 export interface ChipPayload {
-  type: 'doc' | 'note' | 'outline' | 'super' | 'local' | 'exam' | 'attempt' | 'ws' | 'web'
+  type: 'doc' | 'note' | 'super' | 'local' | 'exam' | 'attempt' | 'ws' | 'web'
   /**
-   * 路径：数据树相对路径（doc/note/outline/super 的宿主路径）、本地绝对路径（local）、
+   * 路径：数据树相对路径（doc/note/super 的宿主路径）、本地绝对路径（local）、
    * 或相对当前用户的工作区路径（ws，形如 docs/…/workspace/报告.md）
    */
   path?: string
@@ -74,7 +74,7 @@ export function chipJson(p: ChipPayload): string {
 
 /* ---------- 解析 ---------- */
 
-const CHIP_TYPES = new Set(['doc', 'note', 'outline', 'super', 'local', 'exam', 'attempt', 'ws', 'web'])
+const CHIP_TYPES = new Set(['doc', 'note', 'super', 'local', 'exam', 'attempt', 'ws', 'web'])
 
 /** 宽松修复：导师写的 JSON 可能带裸键名、单引号/全角引号/尾逗号——严格 parse 失败了再修一次 */
 function repairJson(s: string): string {
@@ -210,8 +210,6 @@ const CHIP_ICON: Record<ChipPayload['type'], { color: string; d: string[] }> = {
   note: { color: '#d9962e', d: ['M4 2.5h5.5L13 6v7.5H4z', 'M9.5 2.5V6H13', 'M6 9h4.5', 'M6 11.5h4.5'] },
   // 紫：超级文档（一扇应用窗口）
   super: { color: '#a066d6', d: ['M2.5 3.5h11v9h-11z', 'M2.5 6h11', 'M4.2 4.8h.01', 'M6 4.8h.01'] },
-  // 松绿：大纲（分支的路线图）
-  outline: { color: '#2e8b6e', d: ['M2.5 4h11', 'M4.5 8h9', 'M4.5 12h9', 'M2.5 7v6'] },
   // 中性灰：外部文件（一块硬盘）
   local: { color: '#98928a', d: ['M2.5 4.5h11v7h-11z', 'M2.5 8.5h11', 'M11 10.2h.01'] },
   // 中性灰：节点工作区里的文件/目录（一个抽屉盒——磁盘上真实存在的东西）

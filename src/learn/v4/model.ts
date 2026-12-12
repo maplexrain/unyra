@@ -13,7 +13,6 @@ import type { Annotation, AnnotationAnchor, AnnotationKind, AnnotationTurn } fro
 /** 9 种节点类型（V4 起正式移除 `entry`：目标入口是 `goal.rootNodeId` 的投影，不再是一条节点） */
 export type NodeKind =
   | 'doc'
-  | 'outline'
   | 'note'
   | 'superdoc'
   | 'exam'
@@ -23,13 +22,6 @@ export type NodeKind =
   | 'web'
   | 'classroom'
   | 'group'
-
-/** 大纲里的一条子目标（与 V3 的 OutlineEntry 同形，key 由写入方从标题归一得到） */
-export interface OutlineItem {
-  key: string
-  title: string
-  summary: string
-}
 
 /* ---------- 各类型的独有业务字段 ---------- */
 
@@ -61,12 +53,6 @@ export interface DocData {
   tint?: string
   origin: 'ai' | 'user'
   lastStudiedAt?: number
-}
-
-export interface OutlineData {
-  intro: string
-  children: OutlineItem[]
-  guide?: string
 }
 
 export interface NoteData {
@@ -195,7 +181,6 @@ export interface GroupData {
 /** 类型 → 业务字段的映射；`NodeRecord<K>` 的 `data` 由它取值 */
 export interface NodeDataMap {
   doc: DocData
-  outline: OutlineData
   note: NoteData
   superdoc: SuperdocData
   exam: ExamData
@@ -224,7 +209,7 @@ export interface NodeRecord<K extends NodeKind = NodeKind> {
    * 旧数据没有这个字段，按「不是新节点」处理。
    */
   isNew?: boolean
-  /** 旧数据展示键（迁移期保留，用于大纲槽位对号）；新节点不写 */
+  /** 旧数据展示键（迁移期保留）；新节点不写 */
   legacyKey?: string
   data: NodeDataMap[K]
 }

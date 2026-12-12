@@ -18,8 +18,8 @@ export function sliceWithGoal(goalId = 'g1'): V4GraphSlice {
 }
 
 /** 建节点；断言风格：建不出来就让用例直接失败（比到处 if 清楚） */
-export function add(state: V4GraphSlice, kind: NodeKind, title: string, data: unknown, goalId = 'g1', parentId?: string, slot?: string): { state: V4GraphSlice; id: string } {
-  const res = createNode(state, { kind, title, goalId, data, ...(parentId ? { parentId } : {}), ...(slot ? { slot } : {}) })
+export function add(state: V4GraphSlice, kind: NodeKind, title: string, data: unknown, goalId = 'g1', parentId?: string): { state: V4GraphSlice; id: string } {
+  const res = createNode(state, { kind, title, goalId, data, ...(parentId ? { parentId } : {}) })
   if (!res.ok) throw new Error(`createNode(${kind}) 失败：${res.error}`)
   return { state: res.state, id: res.node.id }
 }

@@ -16,7 +16,7 @@ function card(uuid: string, x: number): CardView {
 const EDGE = { from: 'a', to: 'b' } as CanvasEdge
 const BY_ID = new Map([['a', card('a', 16)], ['b', card('b', 140)]])
 
-function renderEdges(focusIds: Set<string> | null) {
+function renderEdges(focusIds: Set<string> | null, liveNode: { id: string; groupId?: string } | null = null) {
   const container = document.createElement('div')
   document.body.appendChild(container)
   const root = createRoot(container)
@@ -31,7 +31,7 @@ function renderEdges(focusIds: Set<string> | null) {
         edgeStyle: 'straight',
         viewportBox: null,
         focusIds,
-        hoverSlot: null,
+        liveNode,
         edgeOrigin: { x: 0, y: 0 },
         edgeSize: { width: 200, height: 100 },
       }),
@@ -55,10 +55,8 @@ function renderOverlay(hoverEdge: CanvasEdge | null, hoverEdgeAt: { x: number; y
         selectedEdge: null,
         hoverEdge,
         hoverEdgeAt,
-        dotY: {},
         linkAt: null,
         linkFrom: null,
-        linkSlot: null,
         edgeOrigin: { x: 0, y: 0 },
         edgeSize: { width: 200, height: 100 },
       }),
@@ -76,6 +74,11 @@ describe('拓扑连线随上下游焦点变暗', () => {
   it('两端都在这条上下游链上时，线保持正常', () => {
     const { container } = renderEdges(new Set(['a', 'b']))
     expect(container.querySelector('.topo-edge')?.className).not.toContain('is-dimmed')
+  })
+
+  it('悬停节点时它的上下游线进入流动虚线态', () => {
+    const { container } = renderEdges(null, { id: 'a' })
+    expect(container.querySelector('.topo-edge')?.className).toContain('is-live')
   })
 })
 

@@ -1,8 +1,7 @@
 import { useCallback, useMemo, useRef } from 'react'
 import type { DocView, FileNodeKind, KnowledgeNode, LearnStore, TabRef } from '../../../learn/types'
-import { addConversation, markNodeSeenInStore, nodeById, normalizeKey, resolveDisplayedConversation, outlineByMember, noteById, writeNoteSummary, updateWebNode } from '../../../learn/v4/view'
+import { addConversation, markNodeSeenInStore, nodeById, resolveDisplayedConversation, noteById, writeNoteSummary, updateWebNode } from '../../../learn/v4/view'
 import { normalizeWebInput } from '../../../learn/webUrl'
-import { outlineUuid as outlineUuidOf } from '../../../learn/outlineId'
 import { getNodeOfKind, getParent } from '../../../learn/v4/selectors'
 import type { NodeKind } from '../../../learn/v4/types'
 import { generateNoteSummary } from '../../../learn/noteSummary'
@@ -44,7 +43,6 @@ export interface CanvasChannelDeps {
   providerName: string
   onOpenSettings: () => void
   agent: AgentApi
-  startPrereqOutline: StartersApi['startPrereqOutline']
   startGenerateClassroom: StartersApi['startGenerateClassroom']
   goalSubtreeSize: (rootOrGoalId: string) => number
   setPendingDelete: (p: PendingNodeDelete | null) => void
@@ -66,7 +64,6 @@ export function useCanvasChannel({
   providerName,
   onOpenSettings,
   agent,
-  startPrereqOutline,
   startGenerateClassroom,
   goalSubtreeSize,
   setPendingDelete,
@@ -216,7 +213,7 @@ export function useCanvasChannel({
   )
 
   const canvasConnect = useCallback(
-    (fromUuid: string, toUuid: string, portKey?: string) => ops.connect(fromUuid, toUuid, portKey),
+    (fromUuid: string, toUuid: string) => ops.connect(fromUuid, toUuid),
     [ops],
   )
 
@@ -248,51 +245,13 @@ export function useCanvasChannel({
     [ops],
   )
 
-  const canvasAddOutlineEntry = useCallback(
-    (outlineUuid: string, title: string) => {
-      const r = ops.addOutlineEntry(outlineUuid, title)
-      if ('error' in r) onToast(r.error)
-      else onToast(t('已添加目标项「{0}」', title))
-    },
-    [ops, onToast],
-  )
-
-  const canvasRenameOutlineEntry = useCallback(
-    (outlineUuid: string, slotKey: string, nextTitle: string) => {
-      const trimmed = nextTitle.trim()
-      if (!trimmed) return
-      const r = ops.renameOutlineEntry(outlineUuid, slotKey, trimmed)
-      if ('error' in r) {
-        onToast(r.error)
-        return
-      }
-      onToast(t('已将目标项重命名为「{0}」', trimmed))
-    },
-    [ops, onToast],
-  )
-
-  const canvasDeleteOutlineEntry = useCallback(
-    (outlineUuid: string, slotKey: string) => {
-      const entry = nodeById(getLatest(), outlineUuid.slice(2))?.outline?.children.find(
-        (c) => c.key === slotKey || normalizeKey(c.title) === slotKey || c.title === slotKey,
-      )
-      const r = ops.deleteOutlineEntry(outlineUuid, slotKey)
-      if ('error' in r) {
-        onToast(r.error)
-        return
-      }
-      onToast(t('已删除目标项「{0}」', entry?.title ?? slotKey))
-    },
-    [ops, getLatest, onToast],
-  )
-
   /**
-   * 在目标项上挂一份带标题的空文档（统一通道）：create 的同目标去重让同一标题
+   * 在节点下挂一份带标题的空文档（统一通道）：create 的同目标去重让同一标题
    * 永远指向同一份实体；只建实体不写正文——正文由「生成文档」交给 AI。
    */
   const createChildDoc = useCallback(
-    (ownerNodeId: string, title: string, portKey?: string): string | null =>
-      ops.createChildDoc(ownerNodeId, title, portKey),
+    (ownerNodeId: string, title: string): string | null =>
+      ops.createChildDoc(ownerNodeId, title),
     [ops],
   )
 
@@ -303,73 +262,6 @@ export function useCanvasChannel({
       if (n) generateDocRef.current(n, hint)
     },
     [getLatest],
-  )
-
-  /**
-   * 「生成大纲导读」（**大纲卡**右键菜单——导读生在大纲本体上，不是教学文档上）：
-   * 给已经写成的大纲补一段对它本身的讲解（guide，只写导读、不动 intro 与 children）。
-   * 规矩在「大纲导读」提示词模块里；只读的导读页签**当场打开**——生成过程中它跟着
-   * 写入更新，跑完就能看到。指名 = 右键的那一张卡（文档 uuid 或 o: 大纲 uuid 都认）。
-   */
-  const startOutlineGuide = useCallback(
-    (nodeId?: string) => {
-      if (!hasKey) {
-        onToast(t('生成大纲导读需要 AI，请先在设置中填写「{0}」的 API Key', providerName))
-        onOpenSettings()
-        return
-      }
-      if (!nodeId) return
-      const s = getLatest()
-      const outlineTarget = nodeId.startsWith('o:') ? nodeId : nodeById(s, nodeId) ? 'o:' + nodeId : null
-      if (!outlineTarget) {
-        onToast(t('没有找到这份大纲'))
-        return
-      }
-      const found = outlineByMember(s, outlineTarget)
-      if (!found) {
-        onToast(t('没有找到这份大纲'))
-        return
-      }
-      const outline = found.kind === 'attached' ? found.outline : found.entity
-      if (!outline || (!outline.intro.trim() && !outline.children.length)) {
-        onToast(t('这份大纲还没有内容，先生成大纲再写导读'))
-        return
-      }
-      const title = found.kind === 'attached' ? found.doc.title : found.entity.title
-      agent.runWorkflow('outline-guide', {
-        ...(found.kind === 'attached' ? { nodeId: found.docId } : {}),
-        params: { target: found.uuid },
-      })
-      openTab(
-        found.kind === 'attached'
-          ? { kind: 'guide', nodeId: outlineUuidOf(found.docId) }
-          : { kind: 'guide', nodeId: found.entity.id, goalId: found.entity.goalId },
-      )
-      onToast(t('已请导师撰写「{0}」的大纲导读', title))
-    },
-    [hasKey, providerName, onToast, onOpenSettings, getLatest, agent, openTab],
-  )
-
-  /** 打开一份大纲已有的导读页签（大纲卡右键菜单的「大纲导读」）；没有导读时说明一句 */
-  const openOutlineGuide = useCallback(
-    (outlineUuid: string) => {
-      const found = outlineByMember(getLatest(), outlineUuid)
-      if (!found) {
-        onToast(t('没有找到这份大纲'))
-        return
-      }
-      const guide = found.kind === 'attached' ? found.outline?.guide : found.entity.guide
-      if (!guide) {
-        onToast(t('这份大纲还没有导读——在它的大纲卡右键「生成大纲导读」补一份'))
-        return
-      }
-      openTab(
-        found.kind === 'attached'
-          ? { kind: 'guide', nodeId: outlineUuidOf(found.docId) }
-          : { kind: 'guide', nodeId: found.entity.id, goalId: found.entity.goalId },
-      )
-    },
-    [getLatest, onToast, openTab],
   )
 
   /**
@@ -422,13 +314,7 @@ export function useCanvasChannel({
       onRemoveFromGroup: canvasRemoveFromGroup,
       onCreateChildDoc: createChildDoc,
       onRenameNote: canvasRenameNote,
-      onAddOutlineEntry: canvasAddOutlineEntry,
-      onDeleteOutlineEntry: canvasDeleteOutlineEntry,
-      onRenameOutlineEntry: canvasRenameOutlineEntry,
       onGenerateDoc: generateDocForNode,
-      onGenerateOutline: (docUuid: string) => startPrereqOutline(docUuid),
-      onGenerateOutlineGuide: startOutlineGuide,
-      onOpenOutlineGuide: openOutlineGuide,
       onGenerateNoteSummary: startNoteSummary,
       // 视频卡的绑定 / 打开：绑定走节点的 editContent（与 agent 动手是同一条路），打开走 openTab 的组联动
       onBindVideo: (nodeUuid: string, videoId: string | null) => ops.bindVideo(nodeUuid, videoId),
@@ -570,7 +456,7 @@ export function useCanvasChannel({
         ops.updateVideoNode(nodeUuid, patch),
       onGenerateClassroom: (classroomUuid: string) => startGenerateClassroom(classroomUuid),
     }),
-    [canvasCreateNode, canvasDeleteNode, canvasConnect, canvasDisconnect, createChildDoc, canvasRenameNote, canvasAddOutlineEntry, canvasRenameOutlineEntry, canvasDeleteOutlineEntry, generateDocForNode, startPrereqOutline, startGenerateClassroom, startOutlineGuide, openOutlineGuide, startNoteSummary, markNodeSeen, ops, openTab, getLatest, set, store, onToast],
+    [canvasCreateNode, canvasDeleteNode, canvasConnect, canvasDisconnect, createChildDoc, canvasRenameNote, generateDocForNode, startGenerateClassroom, startNoteSummary, markNodeSeen, ops, openTab, getLatest, set, store, onToast],
   )
 
   return { requestGenerateDoc, updateStructure, canvasChannel }

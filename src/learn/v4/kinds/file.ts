@@ -128,8 +128,6 @@ function toData(raw: unknown, prev: FileData | null): FileData {
 export const fileKindSpec: NodeKindSpec<'file'> = {
   kind: 'file',
   label: '文件',
-  maxParents: Infinity,
-  allowedChildren: ['outline', 'doc', 'note', 'superdoc', 'exam'],
 
   createData(input) {
     const src = isRecord(input) ? input : {}

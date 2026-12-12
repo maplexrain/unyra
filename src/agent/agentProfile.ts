@@ -23,7 +23,7 @@ import { loadAgentSettings, saveAgentSettings, type AgentSettings } from './sett
 
 /**
  * role id（内置团队 role；interface 的 AgentTeamMode 仍是历史命名）：
- * - tutor       导师：主讲与协调（教学对话、大纲、画像），**并承担联网调研 / 浏览器实操
+ * - tutor       导师：主讲与协调（教学对话、结构规划、画像），**并承担联网调研 / 浏览器实操
  *               与函数图像修复**（2026-12-04 用户指令：调研龟与维修龟的职能并入导师）；
  * - dispatcher  助理龟：**只调度、不执行**；接需求、分派、盯进度、汇报，日程安排由它派出的 work 落地。
  *               外部工作流由工作流分发器按全局注册表认领关系直接派给承接 Agent；
@@ -408,13 +408,13 @@ export function variableWorkTopLevelOf(role: AgentProfileId): string[] {
 /**
  * 每位 role 固定可承接的**内置**工作流（设置里只读、不可增删）。口径：这是各 role 的
  * **规程面**——承接工作流分发器按认领关系派进来的活照规程干，不再是触发入口：
- * - 导师：教学主线（开讲 / 大纲 / 导读 / 划词注解）+ 浏览器操作 + 修图；
+ * - 导师：教学主线（开讲 / 结构规划 / 导读 / 划词注解）+ 浏览器操作 + 修图；
  * - 出卷师：出卷与阅卷；设计师：课件与实验；
  * - 调度员没有执行面（它的活主要靠派 work），只有 compact。
  * compact 全员都有：自动压缩不分 role，长会话都要能交接。
  */
 export const AGENT_WORKFLOW_PLANES: Record<AgentVoice, readonly string[]> = {
-  tutor: ['teach-node', 'outline', 'outline-guide', 'explain', 'browser-use', 'plot-fix', 'compact'],
+  tutor: ['teach-node', 'outline', 'explain', 'browser-use', 'plot-fix', 'compact'],
   dispatcher: ['compact'],
   examiner: ['exam', 'exam-grade', 'compact'],
   designer: ['classroom', 'superlab', 'compact'],

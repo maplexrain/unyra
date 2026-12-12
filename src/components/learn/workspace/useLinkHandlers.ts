@@ -55,13 +55,6 @@ function tabRefForNode(store: LearnStore, node: NodeRecord): TabRef | null {
         ? { kind: 'video', nodeId: video.id, videoId: video.data.videoId, goalId: video.goalId }
         : null
     }
-    case 'outline': {
-      const outline = node as NodeRecord<'outline'>
-      // 有导读就开导读页签；还没有导读时退回这份大纲本身的页签
-      return outline.data.guide?.trim()
-        ? { kind: 'guide', nodeId: outline.id, goalId: outline.goalId }
-        : { kind: 'outline', nodeId: outline.id, goalId: outline.goalId }
-    }
     case 'file': {
       const file = node as NodeRecord<'file'>
       const path = localPathOfFileNode(store, file)

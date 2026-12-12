@@ -10,7 +10,7 @@
  * - **名字是主键**：`node.read` 这种全名只出现一次；改名等于换一条 api。
  * - **用法必须能照着写**：示例用 `api.` 前缀，且是完整的可执行表达式。
  * - **不登记就不存在**：`wrapApi` 遇到未登记的名字会当场抛错（测试与运行都拦）。
- * - **应用数据不写文件路径**：doc / state / outline / exam / sdoc / wf / method
+ * - **应用数据不写文件路径**：doc / state / exam / sdoc / wf / method
  *   的用法里只出现对应 api，不教模型拼 `*.json`。
  * - **旧写法组标 `legacy`**：等价的新组是唯一被宣传的入口（系统提示词组索引与
  *   根 help 只列非 legacy 组）；legacy 组仍登记、仍可调用（老对话的历史里还有它的
@@ -287,7 +287,7 @@ exam.* 只管**作答侧**：交卷后 exam.read() 看作答，exam.grade(...) �
 todo 字段：index（从 0 开始）、title、description、flag（true=已完成）、comment。
 task.submit 默认要求全部 todo 完成；\`force:true\` 可强制提交。`,
     [
-      a('create', 'task.create({ title?, description?, todos? })', '创建当前 task', 'todos 可为字符串或 { title, description?, flag?, comment? }；已存在未提交 task 时失败。', `await api.task.create({ title: '整理大纲', todos: ['读文档', '写大纲'] })`),
+      a('create', 'task.create({ title?, description?, todos? })', '创建当前 task', 'todos 可为字符串或 { title, description?, flag?, comment? }；已存在未提交 task 时失败。', `await api.task.create({ title: '整理结构', todos: ['读文档', '写章节'] })`),
       a('list', 'task.list()', '列当前 task 的 todo', '回 { ok, task, todos }；没有 task 时 task=null。', `const t = await api.task.list()`),
       a('add', 'task.add(todo)', '追加一个 todo', 'todo 至少要有 title；index 自动追加到末尾。', `await api.task.add({ title: '自检遗漏' })`),
       a('delete', 'task.delete(index)', '删除一个 todo', '删除后剩余 todo 自动重排 index。', `await api.task.delete(1)`),
@@ -299,7 +299,7 @@ task.submit 默认要求全部 todo 完成；\`force:true\` 可强制提交。`,
     'delivery',
     '交付登记',
     '把这一轮的文件变动与参考引证登记到消息底部（一行一条，溢出省略）。role 专用；work 的交付随 host.send 一起回传。',
-    `只在**确实交付了东西**时调：写完或改完文档、讲义、大纲、试卷、工作区文件之后登记一次。
+    `只在**确实交付了东西**时调：写完或改完文档、讲义、结构、试卷、工作区文件之后登记一次。
 交付账是 \`files\` + \`sources\` 两份清单：文件逐条进 \`files\`，正文里**真正引用过**的外部来源逐条进 \`sources\`（title + http(s) URL）；**没有外部来源就传 \`sources: []\`**——纯本地创作只登文件不算缺来源，反过来也不许编 URL（沙箱会拒）。
 没有交付物就不要调——空记录不显示，乱登记只会给用户添噪音。
 role 账按当前一轮；多次登记会合并去重（路径 / URL 各自唯一）。work 不调本 API，它在 \`host.send({ delivery })\` 里一并交回。
@@ -314,7 +314,7 @@ role 账按当前一轮；多次登记会合并去重（路径 / URL 各自唯�
     'web',
     '网页抓取与搜索',
     '抓网页转 Markdown、联网搜索并提炼摘要（创作类交付与涉网编码要查证，纯本地调试不用）。',
-    `先想清楚该不该搜：创建目标 / 规划大纲 / 写讲义 / 出试卷这类创作**要查证**权威资料；
+    `先想清楚该不该搜：创建目标 / 规划结构 / 写讲义 / 出试卷这类创作**要查证**权威资料；
 纯算法、本地逻辑、调试自己的代码、格式转换、计算与整理这类确定性工作**不要搜**。
 **例外：写的代码要调第三方接口或依赖协议 / 规范 / SDK 行为时必须搜**——查官方文档读原文再落笔，
 接口行为猜不得。一次够用就停。
@@ -323,7 +323,7 @@ role 账按当前一轮；多次登记会合并去重（路径 / URL 各自唯�
 严禁把多个 query 的原始结果整段塞回上下文——先筛选字段再返回。`,
     [
       a('fetch', 'web.fetch(url | { url })', '抓网页转 Markdown', '与 api.fetch 同义；**8 秒硬超时**，超时或失败就换来源，不要对同一 URL 重试。创作类调研与涉网编码都用它读权威原文（摘要不算依据）。', `const page = await api.web.fetch('https://example.com/spec')`, { trap: '8 秒硬超时：失败就换来源，绝不重试同一 URL' }),
-      a('search', 'web.search({ query, count?, need_content? } | query, opts?)', '联网搜索', '回 { ok, results: [{ title, url, snippet, summary, rerank_score, authority?, content? }] }。宽泛词加领域限定词。**创作类交付（目标 / 大纲 / 讲义 / 试卷）与涉网编码（接口 / 协议 / 规范 / SDK）要调**；纯算法、本地调试、计算、格式转换不要调。', `const r = await api.web.search({ query: '夹逼定理 教材 讲解', count: 5 })`, { trap: '创作交付（目标 / 大纲 / 讲义 / 试卷）与涉网编码必搜；纯算法、本地调试、格式转换不要搜' }),
+      a('search', 'web.search({ query, count?, need_content? } | query, opts?)', '联网搜索', '回 { ok, results: [{ title, url, snippet, summary, rerank_score, authority?, content? }] }。宽泛词加领域限定词。**创作类交付（目标 / 结构 / 讲义 / 试卷）与涉网编码（接口 / 协议 / 规范 / SDK）要调**；纯算法、本地调试、计算、格式转换不要调。', `const r = await api.web.search({ query: '夹逼定理 教材 讲解', count: 5 })`, { trap: '创作交付（目标 / 结构 / 讲义 / 试卷）与涉网编码必搜；纯算法、本地调试、格式转换不要搜' }),
     ],
   ),
   g(
@@ -383,7 +383,7 @@ tabId 可省略，默认操作本 agent 最近活动的页签；目标支持索�
 - '@files/**'（当前目标的文件区，文件节点引用的副本）；
 - '@goal/static/**'（静态资源：文档引用的图片与附件字节）；
 - 数据根之外、用户已放行的目录。
-教学文档、笔记、大纲、meta、试卷、superdocs、chat.json、state.json、user.yaml、
+教学文档、笔记、meta、试卷、superdocs、chat.json、state.json、user.yaml、
 workflow.json、method.json、reading.json 等应用数据一律走对应 api 组；
 files.* 碰到它们会被拒绝，并提示该用哪一组。`,
     [

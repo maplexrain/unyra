@@ -1,5 +1,5 @@
 /**
- * 注册表契约：11 种类型都能建、各自的专属校验都还在。
+ * 注册表契约：10 种类型都能建、各自的专属校验都还在。
  */
 
 import { describe, expect, it } from 'vitest'
@@ -26,8 +26,8 @@ const valid: Record<string, unknown> = {
 }
 
 describe('V4 注册表', () => {
-  it('11 种类型齐全，label 都有', () => {
-    expect(ALL_NODE_KINDS).toHaveLength(11)
+  it('10 种类型齐全，label 都有', () => {
+    expect(ALL_NODE_KINDS).toHaveLength(10)
     expect(ALL_NODE_KINDS).not.toContain('entry')
     for (const kind of ALL_NODE_KINDS) expect(kindLabel(kind)).toBeTruthy()
   })
@@ -66,25 +66,13 @@ describe('V4 注册表', () => {
     expect(res.state.knowledge.g1[0].sourceNodeId).toBe(start.id)
   })
 
-  it('outline：getSlots 返回 children，key 从标题生成且去重', () => {
-    const res = createNode(sliceWithGoal(), {
-      kind: 'outline',
-      title: '第一章',
-      goalId: 'g1',
-      data: { children: [{ title: '极限' }, { title: '极限' }, { title: '连续' }] },
-    })
-    expect(res.ok).toBe(true)
-    if (!res.ok) return
-    const node = res.state.nodes[res.node.id] as NodeRecord<'outline'>
-    expect(getKindSpec('outline').getSlots?.(node).map((s) => s.key)).toEqual(['极限', '连续'])
-    expect(node.data.children[0].key).toBe('极限')
-  })
-
-  it('note / superdoc / exam：上游最多一个', () => {
-    for (const kind of ['note', 'superdoc', 'exam'] as const) expect(getKindSpec(kind).maxParents).toBe(1)
-    expect(getKindSpec('note').allowedChildren).toEqual(['file', 'web'])
-    expect(getKindSpec('superdoc').allowedChildren).toEqual(['note', 'file', 'web'])
-    expect(getKindSpec('project').allowedChildren).toEqual([])
+  it('类型注册表不再声明父子白名单，连接统一由图算子判', () => {
+    for (const kind of ['note', 'superdoc', 'exam', 'project', 'group'] as const) {
+      const spec = getKindSpec(kind) as unknown as Record<string, unknown>
+      expect(spec.maxParents).toBeUndefined()
+      expect(spec.allowedChildren).toBeUndefined()
+      expect(spec.getSlots).toBeUndefined()
+    }
   })
 
   it('web：可以空白建卡（待绑定），给了地址就得是 http(s)，绑定后不可改', () => {

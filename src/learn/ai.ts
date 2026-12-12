@@ -17,7 +17,7 @@
  * 这个文件负责什么：learn 这一层与「AI 生成」有关的两个入口（对外 barrel）——实现按职责放在
  * learn/ai/ 下，这里只把原来的两个导出原样转出去，调用方（learn/useAgent、tests/persona）零改动。
  * - ai/executeGuide.ts  execute 工具的用法说明（提示词里最长的一节）
- * - ai/guides.ts        其余几段写作指南（富内容、目标大纲、两种链接语法、学习状态）
+ * - ai/guides.ts        其余几段写作指南（富内容、结构规划、两种链接语法、学习状态）
  * - ai/teacherSystem.ts 教学 Agent 的系统提示词
  * - ai/annotation.ts    旧的「了解」一次性释义（兼容保留）与 PDF 框选解释
  */

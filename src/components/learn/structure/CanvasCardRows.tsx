@@ -7,8 +7,8 @@
  */
 
 import { memo, useEffect, useRef, useState } from 'react'
-import type { HTMLAttributes } from 'react'
-import { FolderOpen, Lock } from 'lucide-react'
+import type { CSSProperties, HTMLAttributes } from 'react'
+import { Copy, FolderOpen, Lock } from 'lucide-react'
 import type { FileNodeKind, LearnStore } from '../../../learn/types'
 import { getNodeOfKind } from '../../../learn/v4/selectors'
 import { uploadGoalFileWithHash } from '../../../learn/v4/fileOps'
@@ -121,6 +121,57 @@ export const VideoCardRow = memo(function VideoCardRow({
 })
 
 type PathCheck = 'unknown' | 'checking' | 'valid' | 'invalid'
+
+/** 文件节点相对路径 → 动态算出的磁盘绝对路径；网页 / 绝对路径 / 解析不了的情况返回 null */
+export function absoluteLocalPathOf(url: string, goalId: string, nodeId: string): string | null {
+  const ref = resolveFileUrlRef(url, { goalId, nodeId })
+  if (!ref || ref.kind === 'absolute') return null
+  return userAbsPath(ref.path)
+}
+
+/**
+ * 文件卡**下方**那行绝对路径。挂在卡片外面（与批注同一种画法）：
+ * 不撑高卡片，自动排列、点选和连线锚点都不受影响。
+ */
+export function FilePathBar({
+  path,
+  style,
+  dimmed,
+  onToast,
+}: {
+  path: string
+  style: CSSProperties
+  dimmed?: boolean
+  onToast?: (msg: string) => void
+}) {
+  const copy = (e: React.MouseEvent) => {
+    e.stopPropagation()
+    void navigator.clipboard
+      .writeText(path)
+      .then(() => onToast?.(t('已复制绝对路径')))
+      .catch(() => onToast?.(t('复制失败：剪贴板不可用')))
+  }
+  return (
+    <div
+      className={`topo-file-path absolute ${dimmed ? 'is-dimmed' : ''}`}
+      style={style}
+      title={path}
+      onPointerDown={(e) => e.stopPropagation()}
+    >
+      <span className="min-w-0 flex-1 truncate">{path}</span>
+      <button
+        type="button"
+        onClick={copy}
+        onPointerDown={(e) => e.stopPropagation()}
+        title={t('复制绝对路径')}
+        aria-label={t('复制绝对路径')}
+        className="flex h-4 w-4 shrink-0 cursor-pointer items-center justify-center rounded text-ink-faint transition hover:bg-line/70 hover:text-seal"
+      >
+        <Copy size={10} />
+      </button>
+    </div>
+  )
+}
 
 export const FileCardRow = memo(function FileCardRow({
   card,
@@ -300,28 +351,30 @@ export const FileCardRow = memo(function FileCardRow({
 
   if (!showInput) {
     return (
-      <div className="flex min-w-0 items-center gap-1.5 px-3 pb-2">
-        <FileTypeIcon name={iconName} size={14} />
-        <span title={storedUrl} className="min-w-0 flex-1 truncate text-[11px] text-ink-soft">
-          {storedUrl}
-        </span>
-        {canReveal && (
-          <button
-            type="button"
-            onClick={handleReveal}
-            onPointerDown={(e) => e.stopPropagation()}
-            title={t('在系统资源管理器中打开')}
-            aria-label={t('在系统资源管理器中打开')}
-            className="flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded text-ink-faint transition hover:bg-line/70 hover:text-seal"
-          >
-            <FolderOpen size={11} />
-          </button>
-        )}
-        <Lock
-          size={10}
-          className="shrink-0 text-ink-faint/50"
-          aria-label={t('路径已绑定：只有路径失效时才允许修改')}
-        />
+      <div className="px-3 pb-2">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <FileTypeIcon name={iconName} size={14} />
+          <span title={storedUrl} className="min-w-0 flex-1 truncate text-[11px] text-ink-soft">
+            {storedUrl}
+          </span>
+          {canReveal && (
+            <button
+              type="button"
+              onClick={handleReveal}
+              onPointerDown={(e) => e.stopPropagation()}
+              title={t('在系统资源管理器中打开')}
+              aria-label={t('在系统资源管理器中打开')}
+              className="flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded text-ink-faint transition hover:bg-line/70 hover:text-seal"
+            >
+              <FolderOpen size={11} />
+            </button>
+          )}
+          <Lock
+            size={10}
+            className="shrink-0 text-ink-faint/50"
+            aria-label={t('路径已绑定：只有路径失效时才允许修改')}
+          />
+        </div>
       </div>
     )
   }

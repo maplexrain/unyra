@@ -10,7 +10,7 @@
 
 import type { LearnStore } from '../types'
 import { graphOf } from './storeGraph'
-import { childrenOf, inEdgesOf, parentsOf } from './graph'
+import { childrenOf, parentsOf } from './graph'
 import type { NodeEdge, NodeKind, NodeRecord, V4GraphCore, V4GraphSlice } from './types'
 
 function coreOf(store: LearnStore): V4GraphCore {
@@ -133,22 +133,6 @@ export function getSiblingNodes(store: LearnStore, id: string): NodeRecord[] {
   return parent ? getChildren(store, parent.id).filter((n) => n.id !== id) : []
 }
 
-export function getOutlineOfDoc(store: LearnStore, docId: string): NodeRecord<'outline'> | undefined {
-  return getChildren(store, docId, 'outline')[0] as NodeRecord<'outline'> | undefined
-}
-
-/** 大纲被下游认领的槽位：slot + 认领它的节点 */
-export function getSlotsOfOutline(
-  store: LearnStore,
-  outlineId: string,
-): Array<{ slot: string; node: NodeRecord }> {
-  const slice = coreOf(store)
-  return inEdgesOf(slice, outlineId)
-    .filter((e) => !!e.slot)
-    .map((e) => ({ slot: e.slot as string, node: slice.nodes[e.from] }))
-    .filter((x): x is { slot: string; node: NodeRecord } => !!x.node)
-}
-
 export function isNodeDetached(store: LearnStore, id: string): boolean {
   const slice = coreOf(store)
   const node = slice.nodes[id]
@@ -176,12 +160,6 @@ export function getSuperdocsOfDoc(store: LearnStore, docId: string): NodeRecord<
 
 export function getExamsOfNode(store: LearnStore, nodeId: string): NodeRecord<'exam'>[] {
   return getChildren<'exam'>(store, nodeId, 'exam')
-}
-
-export function getFreeOutlineNodes(store: LearnStore, goalId?: string): NodeRecord<'outline'>[] {
-  const all = getNodesByKind(store, 'outline')
-  const free = all.filter((o) => !getParent(store, o.id))
-  return goalId ? free.filter((o) => o.goalId === goalId) : free
 }
 
 

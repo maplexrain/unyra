@@ -109,8 +109,6 @@ export function tabKey(ref: TabRef): string {
   if (ref.kind === 'super') return 's:' + ref.nodeId
   if (ref.kind === 'exam') return 'e:' + ref.nodeId + ':' + (ref.attemptId ?? '')
   if (ref.kind === 'outline') return 'o:' + ref.nodeId
-  // 大纲导读：认大纲节点——同一份大纲只有一枚导读页签
-  if (ref.kind === 'guide') return 'g:' + ref.nodeId
   // 工作区内部文件：节点 + 「相对工作区目录」的路径段（目录改名不影响它，见 types 的 ws 分支）
   if (ref.kind === 'ws') return 'ws:' + ref.nodeId + ':' + ref.seg
   // 网页按**开签那一刻生成的 key**（而不是网址）认身份：同一个网址可以开两枚，起始页也不冲突。
@@ -255,8 +253,8 @@ export function isBlankTab(tab: LearnTab): boolean {
 
 /** 页签挂在哪个节点上；本地文件、网页、守卫、报告、设置与用量页都不属于任何节点（工作区内部文件挂在它的节点上） */
 export function tabNodeId(ref: TabRef): string | null {
-  // 大纲导读跟着大纲节点走；游离大纲的导读也认这个节点
-  if (ref.kind === 'guide' || ref.kind === 'outline') return ref.nodeId
+  // 结构页签挂在它的锚节点上
+  if (ref.kind === 'outline') return ref.nodeId
   // 视频节点页签跟着节点走；只带 videoId 的视频库资源不挂节点
   if (ref.kind === 'video') return ref.nodeId ?? null
   // 课堂页签跟着课堂节点走
@@ -329,8 +327,6 @@ function rawTabTitle(
   if (ref.kind === 'super') return nodeTitle(ref.nodeId) ?? t('已删除的超级文档')
   if (ref.kind === 'exam') return examTitle?.(ref.nodeId, ref.attemptId ?? '') ?? t('试卷副本')
   if (ref.kind === 'outline') return (nodeTitle(ref.nodeId) ?? goalTitle?.(ref.nodeId) ?? t('已删除的节点')) + t(' · 结构')
-  // 大纲导读：附身大纲用宿主文档的标题；游离大纲（或文档已不在）就只叫「大纲导读」
-  if (ref.kind === 'guide') return (nodeTitle(ref.nodeId) ?? t('大纲导读')) + t(' · 导读')
   if (ref.kind === 'web') {
     /*
      * 网页卡点开的那一页（fileNodeId）先认节点名：那张卡的标题就是这一页的标题，
@@ -417,7 +413,6 @@ export function tabTrail(
 ): string {
   if (ref.kind === 'exam') return ''
   if (ref.kind === 'web') return ''
-  if (ref.kind === 'guide') return ''
   // 系统页（设置/用量/导师设置/新建目标/空白页签）不挂在节点上，也没有「住在哪儿」可言；
   // 新建文件页签同样还没有落点——保存之后它换成 local，后缀才会出现
   if (

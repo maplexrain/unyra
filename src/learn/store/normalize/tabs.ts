@@ -150,20 +150,7 @@ function normalizeTabRef(raw: unknown, byId: Map<string, KnowledgeNode>): TabRef
   if (r.kind === 'blank') {
     return { kind: 'blank', key: typeof r.key === 'string' && r.key ? r.key : newBlankKey() }
   }
-  // 大纲导读（只读页签）：认大纲成员 id。不查宿主节点在不在——宿主没了页签还开着时
-  // 由渲染层说一句「这份大纲已经不在了」（与试卷副本同一待遇）
-  if (r.kind === 'guide') {
-    const nodeId =
-      typeof r.nodeId === 'string' && r.nodeId
-        ? r.nodeId
-        : typeof r.outlineId === 'string' && r.outlineId
-          ? r.outlineId.startsWith('o:')
-            ? r.outlineId
-            : `o:${r.outlineId}`
-          : ''
-    const goalId = typeof r.goalId === 'string' && r.goalId ? r.goalId : undefined
-    return nodeId ? { kind: 'guide', nodeId, ...(goalId ? { goalId } : {}) } : null
-  }
+  // 旧大纲导读页签：大纲节点已移除，不再恢复这类页签。
   const nodeId = typeof r.nodeId === 'string' ? r.nodeId : ''
   if (r.kind === 'outline') {
     const goalId = typeof r.goalId === 'string' && r.goalId ? r.goalId : undefined

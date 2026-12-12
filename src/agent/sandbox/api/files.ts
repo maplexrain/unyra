@@ -18,7 +18,6 @@ import { vfsBus } from '../../../vfs'
 import { userAbsPath, userAbsPrefix } from '../../../lib/storage'
 import { resolveAliasUserRel } from '../../../learn/pathAliases'
 import { getNativeFiles } from './native'
-import { updateNode } from '../../../learn/v4/ops'
 import { composeImagePdf } from '../../../lib/pdf/imagePdf'
 import type { SandboxCall, SandboxOptions } from '../types'
 
@@ -86,8 +85,8 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
   /**
    * 落盘成功后把正文同步回内存 store（根治 A2：正文被 UI 空 Store 覆盖清空）。
    *
-   * Phase 2 起不再有 docOps：正文写回一律落 `learn/v4` 的节点算子——
-   * 教学文档 / 笔记走 `nodes.writeDoc`，大纲走 `updateNode('o:{文档 id}')`。
+   * Phase 2 起不再有 docOps：正文写回一律落 `learn/v4` 的节点算子——教学文档 / 笔记
+   * 走 `nodes.writeDoc`。旧 `.outline.json` 文件已随大纲节点移除，写入时直接忽略。
    */
   const syncFileToStore = (filePath: string, content?: string) => {
     if (typeof content !== 'string') return
@@ -96,9 +95,7 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
       const matchDoc = norm.match(/(?:^|\/)docs\/(.+)$/)
       if (!matchDoc) return
       const relDoc = matchDoc[1]
-      const isOutline = relDoc.endsWith('.outline.json')
-      const isMd = relDoc.endsWith('.md')
-      if (!isOutline && !isMd) return
+      if (!relDoc.endsWith('.md')) return
 
       const noteMatch = relDoc.match(/(?:^|\/)([^/]+)\.notes\/([^/]+)\.md$/)
       if (noteMatch) {
@@ -109,27 +106,12 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
         return
       }
 
-      const cleanTarget = relDoc.replace(/\.outline\.json$/, '').replace(/\.md$/, '')
+      const cleanTarget = relDoc.replace(/\.md$/, '')
       const resolved = opts.resolveDoc(cleanTarget)
       if (!resolved.ok) return
       const nodeId = resolved.ref.id
-
-      if (isMd) {
-        const kind = resolved.ref.kind === 'note' ? 'note' : 'teaching'
-        opts.nodes?.writeDoc(nodeId, kind, resolved.ref.note, content)
-      } else if (isOutline && opts.nodes) {
-        try {
-          const parsed = JSON.parse(content) as Record<string, unknown>
-          const outlineId = 'o:' + nodeId
-          const slice = opts.nodes.slice()
-          if (slice.nodes[outlineId]) {
-            const r = updateNode(slice, outlineId, { data: parsed })
-            if (r.ok) opts.nodes.commit(r.state)
-          }
-        } catch {
-          // 忽略非标准 json
-        }
-      }
+      const kind = resolved.ref.kind === 'note' ? 'note' : 'teaching'
+      opts.nodes?.writeDoc(nodeId, kind, resolved.ref.note, content)
     } catch {
       // 容错捕获，保证 files.write/edit 主通道不受干扰
     }

@@ -11,7 +11,6 @@ import type {
   FileData,
   NoteData,
   NodeRecord,
-  OutlineData,
   ProjectData,
   SuperdocData,
   VideoData,
@@ -41,14 +40,6 @@ export function searchableContent(node: NodeRecord): string {
     case 'doc': {
       const data = node.data as DocData
       return join([data.description, data.teaching])
-    }
-    case 'outline': {
-      const data = node.data as OutlineData
-      return join([
-        data.intro,
-        data.guide,
-        ...data.children.map((child) => join([child.title, child.summary])),
-      ])
     }
     case 'note': {
       const data = node.data as NoteData
