@@ -43,6 +43,9 @@ export interface DocSource {
   content: string
 }
 
+/** 没标注的节点共用一个空数组：每次 `?? []` 会造新身份，把 annotHost 变成每轮新对象 */
+const EMPTY_ANNOTATIONS: Annotation[] = []
+
 interface Props {
   node: KnowledgeNode
   /** 正在看哪一份文档 */
@@ -202,22 +205,38 @@ export default memo(function NodeNote({
    * 卸载或换节点时撤掉，免得 tip 挂到别的文档上去。
    */
   const editAnnotationRef = useRef<(a: Annotation) => void>(() => {})
+  /**
+   * 回调只走 ref：父组件每次渲染都会现造这些闭包，若把它们放进 useMemo 依赖，
+   * annotHost 每轮都是新对象，effect 就会在每次渲染后重新注册 host，DocFloat
+   * 的 useSyncExternalStore 跟着同步重渲染——正是这次 Maximum update depth 的来源。
+   */
+  const onWarnRef = useRef(onWarn)
+  onWarnRef.current = onWarn
+  const onDeleteAnnotationRef = useRef(onDeleteAnnotation)
+  onDeleteAnnotationRef.current = onDeleteAnnotation
+  /** 没有标注的节点用同一个空数组：`?? []` 每轮新数组同样会把 host 变成新对象 */
+  const annotations = node.annotations ?? EMPTY_ANNOTATIONS
   const annotHost = useMemo<AnnotHost>(
     () => ({
-      annotations: node.annotations ?? [],
+      annotations,
       onLocate: (a: Annotation) => {
         if (!revealAnnotationById(bodyRef.current, annotationDomKey(a)))
-          onWarn?.(t('正文里找不到这一处了'))
+          onWarnRef.current?.(t('正文里找不到这一处了'))
       },
       onEdit: (a: Annotation) => editAnnotationRef.current(a),
-      onDelete: (a: Annotation) => onDeleteAnnotation?.(annotationDomKey(a)),
+      onDelete: (a: Annotation) => onDeleteAnnotationRef.current?.(annotationDomKey(a)),
     }),
-    [node.annotations, onDeleteAnnotation, onWarn],
+    [annotations],
   )
+  /*
+   * 换标注时只覆盖，不先写 undefined：dependency 变化时 cleanup 会先跑，
+   * 那样一次提交里 DocFloat 会连着收两次通知（消失再出现）。undefined 只在
+   * 本组件真正卸载时写一次。
+   */
   useEffect(() => {
     setAnnotHost(annotHost)
-    return () => setAnnotHost(undefined)
   }, [annotHost])
+  useEffect(() => () => setAnnotHost(undefined), [])
   /** 当前文档的正文（由上层给：见 DocSource 的说明） */
   const content = doc.content
   const html = useMemo(() => {

@@ -21,8 +21,43 @@ export interface AnnotHost {
 let host: AnnotHost | undefined
 const subs = new Set<() => void>()
 
+/**
+ * 两条标注在「统计列表」眼里是不是同一条。
+ *
+ * 注解每次从知识库回填都会造新对象、新数组（见 knowledgeAnnotations），
+ * 而 NodeNote 又会随正文滚动频繁重渲染；若这里只比对象身份，setAnnotHost
+ * 每轮都认为变了，DocFloat 的 useSyncExternalStore 就被同步反复唤醒，
+ * 最终触发 Maximum update depth exceeded。统计列表只读这几个字段，比它们即可。
+ */
+function sameAnnotation(a: Annotation, b: Annotation): boolean {
+  return (
+    a === b ||
+    (a.id === b.id &&
+      a.term === b.term &&
+      a.body === b.body &&
+      a.kind === b.kind &&
+      a.occurrence === b.occurrence &&
+      a.pageNum === b.pageNum)
+  )
+}
+
+function sameAnnotations(a: readonly Annotation[], b: readonly Annotation[]): boolean {
+  if (a === b) return true
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) if (!sameAnnotation(a[i], b[i])) return false
+  return true
+}
+
 export function setAnnotHost(next: AnnotHost | undefined): void {
   if (next === host) return
+  /*
+   * 标注内容没变，只换了数组 / 回调身份：静默换掉 host 给下一次读取，
+   * 不通知订阅者。通知只留给「列表真的变了」的那一次。
+   */
+  if (host && next && sameAnnotations(host.annotations, next.annotations)) {
+    host = next
+    return
+  }
   host = next
   for (const fn of subs) fn()
 }
