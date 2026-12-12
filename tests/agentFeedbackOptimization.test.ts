@@ -112,24 +112,18 @@ describe('Agent 反馈优化与摩擦点消除测试', () => {
     expect(pointedTarget?.nodeId).toBe(docId)
   })
 
-  it('5. resolveDoc 支持处理形如 "文档/笔记" 的寻址路径，且返回 deliveryPath 与 nodeId', () => {
+  it('5. resolveDoc 能解析目标下普通文档路径', () => {
     const node = makeNode('doc-2', '力学基础', 'g5')
     const store: LearnStore = {
       ...makeGoal(emptyLearnStore(), 'g5', '物理', 'doc-2'),
-      nodes: {
-        [node.id]: node,
-        'n-1': { id: 'n-1', goalId: 'g5', kind: 'note', title: '牛顿三定律笔记', createdAt: 1, updatedAt: 1, data: { content: '加速度与力成正比' } },
-      },
-      edges: [{ from: node.id, to: 'n-1', createdAt: 1 }],
+      nodes: { [node.id]: node },
+      edges: [],
     }
-    const goalId = 'g5'
-
-    const r = resolveDoc(store, { goalId, currentNodeId: node.id }, '力学基础/笔记/牛顿三定律笔记')
+    const r = resolveDoc(store, { goalId: 'g5', currentNodeId: node.id }, '力学基础')
     expect(r.ok).toBe(true)
     if (r.ok) {
       expect(r.value.node.title).toBe('力学基础')
-      expect(r.value.kind).toBe('note')
-      expect(r.value.note).toBe('牛顿三定律笔记')
+      expect(r.value.kind).toBe('teaching')
     }
   })
 })

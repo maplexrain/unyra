@@ -18,7 +18,6 @@ export type {
   NodeKind,
   DocAnnotation,
   DocData,
-  NoteData,
   SuperdocData,
   ExamData,
   VideoData,
@@ -146,7 +145,7 @@ export interface CanvasCtx {
   isDetached?: (id: string) => boolean
   /** 视频资源（切片里暂无 resources 池，桥接层临时注入）：绑定后补标题与来源 */
   videoOf?: (videoId: string) => { title: string; input: string } | null
-  /** 项目路径解析结果（依赖 LearnStore 的目录根基，桥接层注入） */
+  /** 项目路径解析结果（目录节点；依赖 LearnStore 的目录根基，桥接层注入） */
   projectResolved?: (nodeId: string) => string | null
   /** 文件节点绑定的 url（归纳列表按后缀选图标、显示完整后缀） */
   fileOf?: (id: string) => { fileKind: 'local' | 'web'; url: string } | null

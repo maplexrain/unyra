@@ -27,7 +27,6 @@ import {
   Globe,
   Layers,
   Move,
-  NotebookPen,
   Plus,
   Presentation,
   Trash2,
@@ -57,10 +56,9 @@ const CATEGORIES: Array<{
   { key: 'doc', label: '教学文档', icon: BookOpen, color: 'text-sky-500' },
   { key: 'superdoc', label: '超级文档', icon: Layers, color: 'text-violet-500' },
   { key: 'exam', label: '试卷', icon: FileQuestion, color: 'text-rose-500' },
-  { key: 'note', label: '笔记', icon: NotebookPen, color: 'text-amber-500' },
   { key: 'classroom', label: '课堂', icon: Presentation, color: 'text-emerald-500' },
   { key: 'video', label: '视频', icon: Video, color: 'text-fuchsia-500' },
-  { key: 'project', label: '工作区项目', icon: FolderKanban, color: 'text-orange-500' },
+  { key: 'directory', label: '目录', icon: FolderKanban, color: 'text-orange-500' },
   { key: 'file', label: '文件', icon: FileIcon, color: 'text-slate-500' },
   { key: 'web', label: '网页', icon: Globe, color: 'text-indigo-500' },
   { key: 'static', label: '静态资源', icon: FileImage, color: 'text-cyan-500' },
@@ -75,10 +73,9 @@ const NODE_ICON: Record<NodeKind, typeof BookOpen> = {
   doc: BookOpen,
   superdoc: Layers,
   exam: FileQuestion,
-  note: NotebookPen,
   classroom: Presentation,
   video: Video,
-  project: FolderKanban,
+  directory: FolderKanban,
   file: FileIcon,
   web: Globe,
   group: Layers,
@@ -98,8 +95,6 @@ function tabRefOf(node: NodeRecord): TabRef | null {
   switch (node.kind) {
     case 'doc':
       return { kind: 'teach', nodeId: node.id }
-    case 'note':
-      return { kind: 'note', nodeId: node.id }
     case 'superdoc':
       return { kind: 'super', nodeId: node.id }
     case 'exam':
@@ -357,7 +352,7 @@ function ProjectItem({
   onOpenFile,
 }: {
   store: LearnStore
-  node: NodeRecord<'project'>
+  node: NodeRecord<'directory'>
   onOpenFile: (abs: string, name: string) => void
 }) {
   const [open, setOpen] = useState(false)
@@ -369,7 +364,7 @@ function ProjectItem({
         icon={<FolderKanban size={13} />}
         iconClass="text-orange-500"
         label={nodeTitle(node)}
-        hint={node.data.path || t('项目还没有声明路径')}
+        hint={node.data.path || t('目录还没有声明路径')}
         onClick={() => setOpen((v) => !v)}
       />
       {open &&
@@ -377,7 +372,7 @@ function ProjectItem({
           <ProjectDirContents root={root} dir="" depth={1} onOpenFile={onOpenFile} />
         ) : (
           <p className="px-3 py-1 text-[11px] leading-relaxed text-ink-faint">
-            {t('项目路径解析不出来：检查声明的目录是否存在')}
+            {t('目录路径解析不出来：检查声明的目录是否存在')}
           </p>
         ))}
     </>
@@ -779,11 +774,11 @@ export default function FloatingResourceExplorer({
                         />
                       ))
                     : list.map((node) =>
-                        node.kind === 'project' ? (
+                        node.kind === 'directory' ? (
                           <ProjectItem
                             key={node.id}
                             store={store}
-                            node={node as NodeRecord<'project'>}
+                            node={node as NodeRecord<'directory'>}
                             onOpenFile={openProjectFile}
                           />
                         ) : (

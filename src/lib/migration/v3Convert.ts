@@ -12,7 +12,7 @@ import type { Exam } from '../../learn/exam/types'
 import type { DocData, NodeEdge, NodeKind, NodeRecord, V4GraphSlice } from '../../learn/v4/types'
 import { emptySlice } from '../../learn/v4/empty'
 import { examDataFrom } from '../../learn/v4/kinds/exam'
-import { inferPathKind } from '../../learn/v4/kinds/project'
+import { inferPathKind } from '../../learn/v4/kinds/directory'
 import { isRecord, list, text, trimmed } from '../../learn/v4/kinds/shared'
 import type { V3Doc, V3NodeFile, V3Snapshot } from './v3Source'
 
@@ -88,7 +88,7 @@ export function convertV3(snapshot: V3Snapshot): ConvertResult {
     const legacy: Record<string, string> = {}
     legacyAll[goal.id] = legacy
     const id = mapper(legacy)
-    const make = (kind: NodeKind | 'outline', nid: string, title: string, data: unknown, at: number, upAt: number): void => {
+    const make = (kind: NodeKind | 'outline' | 'note', nid: string, title: string, data: unknown, at: number, upAt: number): void => {
       nodes[nid] = {
         id: nid,
         goalId: goal.id,
@@ -125,7 +125,15 @@ export function convertV3(snapshot: V3Snapshot): ConvertResult {
       }
       for (const note of doc.content.notes) {
         const nid = id(note.id)
-        make('note', nid, note.name, { content: note.content, ...(note.format ? { format: note.format } : {}), ...(note.summary ? { summary: note.summary } : {}) }, note.createdAt, note.updatedAt)
+        // 先保留旧 note 形状（局部类型），后续 m7 统一把正文落成 files/notes 下的文件。
+        make(
+          'note',
+          nid,
+          note.name,
+          { content: note.content, ...(note.format ? { format: note.format } : {}), ...(note.summary ? { summary: note.summary } : {}) },
+          note.createdAt,
+          note.updatedAt,
+        )
         rawEdges.push({ from: docId, to: nid, createdAt: note.createdAt })
       }
       for (const sdoc of doc.content.superdocs) {
@@ -151,7 +159,14 @@ export function convertV3(snapshot: V3Snapshot): ConvertResult {
     const detached = ledger('detached')
     for (const note of recs(detached?.notes)) {
       const nid = id(text(note.id))
-      make('note', nid, text(note.name), { content: text(note.content), ...(text(note.format) ? { format: text(note.format) } : {}), ...(text(note.summary) ? { summary: text(note.summary) } : {}) }, num(note.createdAt, goal.createdAt), num(note.updatedAt, goal.updatedAt))
+      make(
+        'note',
+        nid,
+        text(note.name),
+        { content: text(note.content), ...(text(note.format) ? { format: text(note.format) } : {}), ...(text(note.summary) ? { summary: text(note.summary) } : {}) },
+        num(note.createdAt, goal.createdAt),
+        num(note.updatedAt, goal.updatedAt),
+      )
     }
     for (const sdoc of recs(detached?.superdocs)) {
       const nid = id(text(sdoc.id))
@@ -178,7 +193,7 @@ export function convertV3(snapshot: V3Snapshot): ConvertResult {
     for (const p of recs(ledger('projects')?.projects)) {
       const nid = id(text(p.id))
       const path = text(p.path)
-      make('project', nid, text(p.title, path), { path, pathKind: text(p.pathKind) || inferPathKind(path) }, num(p.createdAt, goal.createdAt), num(p.updatedAt, goal.updatedAt))
+      make('directory', nid, text(p.title, path), { path, pathKind: text(p.pathKind) || inferPathKind(path) }, num(p.createdAt, goal.createdAt), num(p.updatedAt, goal.updatedAt))
     }
 
     const fileNodes = ledger('file-nodes')

@@ -26,11 +26,11 @@ function card(uuid: string, kind: NodeKind, x = 0, y = 0): { uuid: string; kind:
 }
 
 describe('结构图（v2）：包围盒与缩放（几何口径与 v1 一致）', () => {
-  it('卡片宽度：项目卡独宽，其余普通卡 240', () => {
-    expect(cardWidthOf('project')).toBe(PROJ_CARD_W)
+  it('卡片宽度：目录卡独宽，其余普通卡 240', () => {
+    expect(cardWidthOf('directory')).toBe(PROJ_CARD_W)
     expect(cardWidthOf('doc')).toBe(CARD_W)
     expect(CARD_W).toBe(240)
-    expect(cardWidthOf('note')).toBe(CARD_W)
+    expect(cardWidthOf('file')).toBe(CARD_W)
     expect(cardWidthOf('exam')).toBe(CARD_W)
   })
 

@@ -23,7 +23,6 @@ import { groupOf, type DocGroup, type DocWorkspace } from '../../../learn/groups
 import { nodeById } from '../../../learn/v4/view'
 import type { Exam, ExamAttempt } from '../../../learn/exam'
 import { getNodeOfKind, getNodesByGoal, getParent } from '../../../learn/v4/selectors'
-import type { NoteFormat } from '../../../learn/noteFormat'
 import type { DocSource } from '../NodeNote'
 
 /**
@@ -44,25 +43,14 @@ export function sourceOf(store: LearnStore, tab: LearnTab, node: KnowledgeNode):
 }
 
 /**
- * 笔记页签的实体解析：nodeId 是笔记节点 UUID，宿主文档由父边派生。
+ * 笔记节点已删除：旧 note 页签不再解析实体。
+ * 既有笔记内容已迁移到 @files/notes/… 的 .md 文件，由文件页签打开。
  */
 export function noteEntityOf(
-  store: LearnStore,
-  ref: { kind: 'note'; nodeId: string },
+  _store: LearnStore,
+  _ref: { kind: 'note'; nodeId: string },
 ): { note: NoteFile; host: KnowledgeNode | null; goalId: string } | null {
-  const rec = getNodeOfKind(store, ref.nodeId, 'note')
-  if (!rec) return null
-  const hostRec = getParent(store, rec.id)
-  const note: NoteFile = {
-    id: rec.id,
-    name: rec.title,
-    format: (rec.data.format ?? 'markdown') as NoteFormat,
-    content: rec.data.content,
-    createdAt: rec.createdAt,
-    updatedAt: rec.updatedAt,
-    ...(rec.data.summary ? { summary: rec.data.summary } : {}),
-  }
-  return { note, host: hostRec ? (nodeById(store, hostRec.id) ?? null) : null, goalId: rec.goalId }
+  return null
 }
 
 /**

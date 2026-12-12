@@ -37,7 +37,7 @@ function storeWith(favorites: FavoriteItem[] = [], localFiles: LocalFile[] = [])
   }
 }
 describe('页签 → 定位请求', () => {
-  it('树里的文档带整条祖先链；笔记还要展开「文档」目录', () => {
+  it('树里的文档带整条祖先链', () => {
     const store = storeWith()
     const teach = revealOfTab({ kind: 'teach', nodeId: 'n2' }, store, null)
     expect(teach).not.toBeNull()
@@ -45,11 +45,6 @@ describe('页签 → 定位请求', () => {
     expect(teach!.nodes).toEqual(['n1', 'n2'])
     expect(teach!.docs).toEqual([])
     expect(teach!.section).toBe('nodes')
-
-    const note = revealOfTab({ kind: 'note', nodeId: 'note-n2' }, store, null)
-    expect(note!.keys).toEqual(['row:doc:note:n2:错题本'])
-    expect(note!.docs).toEqual(['n2'])
-    expect(note!.nodes).toEqual(['n1', 'n2'])
   })
 
   it('试卷副本给出要展开的那份试卷', () => {

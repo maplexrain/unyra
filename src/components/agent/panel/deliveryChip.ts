@@ -108,15 +108,6 @@ export function deliveryChipOf(file: DeliveryFile, fallbackGoalId?: string): Chi
   const node = store ? nodeByTitlePath(store, p, goalId) : null
   if (node) {
     if (node.kind === 'doc') return { type: 'doc', nodeId: node.id, path: p, goalId: node.goalId || goalId }
-    if (node.kind === 'note') {
-      return {
-        type: 'note',
-        nodeId: node.id,
-        note: node.title,
-        path: p,
-        goalId: node.goalId || goalId,
-      }
-    }
     if (node.kind === 'superdoc') {
       const host = store ? getParent(store, node.id) : undefined
       if (!host) return null

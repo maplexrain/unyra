@@ -132,7 +132,7 @@ export const FileTabLayer = memo(function FileTabLayer({
               key={tab.id}
               className="flex min-h-0 flex-1 items-center justify-center text-[12.5px] text-ink-faint"
             >
-              {t('这份工作区文件已经不在了（节点或项目被删掉了）')}
+              {t('这份工作区文件已经不在了（节点或目录被删掉了）')}
             </div>
           )
         }

@@ -604,7 +604,6 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
         const rec = getNode(s, tab.ref.nodeId)
         const gone =
           !rec ||
-          (tab.ref.kind === 'note' && rec.kind !== 'note') ||
           (tab.ref.kind === 'super' && rec.kind !== 'superdoc') ||
           (tab.ref.kind === 'teach' && rec.kind !== 'doc')
         if (gone) {
@@ -612,10 +611,7 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
           return { ok: false, error: t('「{0}」已经不在了，没能保存', title) }
         }
         let next: LearnStore | null = null
-        if (rec.kind === 'note') {
-          const r = updateNodeInStore(s, rec.id, { data: { ...rec.data, content: text } })
-          next = r.ok ? r.store : null
-        } else if (rec.kind === 'superdoc') {
+        if (rec.kind === 'superdoc') {
           const r = updateNodeInStore(s, rec.id, { data: { ...rec.data, html: text } })
           next = r.ok ? r.store : null
         } else if (rec.kind === 'doc') {

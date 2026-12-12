@@ -8,7 +8,7 @@
 import type { LearnStore } from '../../../learn/types'
 import { getV4Graph } from '../../../learn/v4/selectors'
 import { commitGraphInStore, deleteNodeInStore } from '../../../learn/v4/storeOps'
-import { addGroupMember, createNode, linkNodes, removeGroupMember, unlinkNodes, updateNode } from '../../../learn/v4/ops'
+import { addGroupMember, createNode, linkNodes, removeGroupMember, reorderGroupMember, unlinkNodes, updateNode } from '../../../learn/v4/ops'
 import type { NodeKind, NodePatch, V4GraphSlice } from '../../../learn/v4/types'
 import { kindLabel } from '../../../learn/v4/registry'
 import type { ChannelResult } from '../structure/canvasTypes'
@@ -21,11 +21,10 @@ interface Ctx {
 /** 画布拖出来的空节点的默认标题（与 V3 的建卡口径一致） */
 const DEFAULT_TITLE: Partial<Record<NodeKind, string>> = {
   doc: '新文档',
-  note: '笔记',
   superdoc: '超级文档',
   exam: '试卷',
   video: '未命名视频',
-  project: '项目',
+  directory: '目录',
   file: '文件',
   classroom: '课堂',
   group: '归纳',
@@ -114,10 +113,17 @@ export function canvasNodeOps({ getLatest, set }: Ctx) {
       return { ok: true }
     },
 
-    renameNote(id: string, title: string): ChannelResult {
-      const slice = getV4Graph(getLatest())
-      if (slice.nodes[id]?.kind !== 'note') return { error: '这份笔记已经不在了' }
-      return update(id, { title })
+    /** 拖拽归纳行手动排序：只改 memberIds 顺序 */
+    reorderGroupMember(groupId: string, memberId: string, toIndex: number): ChannelResult {
+      const prev = getLatest()
+      const r = reorderGroupMember(getV4Graph(prev), groupId, memberId, toIndex)
+      if (!r.ok) return { error: r.error }
+      commit(prev, r.state)
+      return { ok: true }
+    },
+
+    renameNote(_id: string, _title: string): ChannelResult {
+      return { error: '笔记节点已删除；文件节点改名请直接改节点标题' }
     },
 
     createChildDoc(ownerId: string, title: string): string | null {
@@ -140,7 +146,7 @@ export function canvasNodeOps({ getLatest, set }: Ctx) {
 
     setProjectPath(id: string, path: string): ChannelResult {
       const slice = getV4Graph(getLatest())
-      if (slice.nodes[id]?.kind !== 'project') return { error: '这个项目节点已经不在了' }
+      if (slice.nodes[id]?.kind !== 'directory') return { error: '这个目录节点已经不在了' }
       return update(id, { data: { path } })
     },
 

@@ -1,7 +1,7 @@
 /**
- * project（项目节点）——一条真实磁盘路径的授权声明。
+ * directory（目录节点）——一条真实磁盘路径的授权声明。
  *
- * 项目节点自身只是路径声明；拓扑上和其他节点一样可连上游与下游（每个节点最多一个上游）。
+ * 目录节点自身只是路径声明；拓扑上和其他节点一样可连上游与下游（每个节点最多一个上游）。
  * `pathKind` 由路径推断（与 V3 的 `projects.inferPathKind` 同口径；这里复制一份，
  * 是因为 V3 那个模块间接 import 了渲染层的 storage 门面，V4 不能反向依赖）。
  */
@@ -43,17 +43,17 @@ function toData(raw: unknown, prev: ProjectData | null): ProjectData {
   }
 }
 
-export const projectKind: NodeKindSpec<'project'> = {
-  kind: 'project',
-  label: '项目',
+export const directoryKind: NodeKindSpec<'directory'> = {
+  kind: 'directory',
+  label: '目录',
 
   createData(input) {
     const src = isRecord(input) ? input : {}
     const data = toData(input, null)
-    // 没提交 path = 空白项目卡；显式提交了才要求非空
+    // 没提交 path = 空白目录卡；显式提交了才要求非空
     if (src.path === undefined) return { ok: true, data }
     if (typeof src.path !== 'string' || !data.path) {
-      return { ok: false, error: '项目节点需要 path（@files/…、@workspace/…、@goal/… 或电脑绝对路径）' }
+      return { ok: false, error: '目录节点需要 path（@files/…、@workspace/…、@goal/… 或电脑绝对路径）' }
     }
     if (data.path.startsWith('@') && !parseAlias(data.path)) {
       return { ok: false, error: `未知的路径别名；可用 ${PATH_ALIASES.map((a) => '@' + a).join(' / ')}` }
@@ -63,9 +63,9 @@ export const projectKind: NodeKindSpec<'project'> = {
 
   validateUpdate(prev, patch) {
     if (patch.data === undefined) return { ok: true }
-    if (!isRecord(patch.data)) return { ok: false, error: 'project 的 data 必须是对象' }
+    if (!isRecord(patch.data)) return { ok: false, error: 'directory 的 data 必须是对象' }
     const next = toData(patch.data, prev.data)
-    if (patch.data.path !== undefined && !next.path) return { ok: false, error: '项目节点的 path 不能为空' }
+    if (patch.data.path !== undefined && !next.path) return { ok: false, error: '目录节点的 path 不能为空' }
     if (next.path.startsWith('@') && !parseAlias(next.path)) {
       return { ok: false, error: `未知的路径别名；可用 ${PATH_ALIASES.map((a) => '@' + a).join(' / ')}` }
     }
@@ -77,7 +77,7 @@ export const projectKind: NodeKindSpec<'project'> = {
   },
 
   agentDoc: {
-    summary: '项目节点——一条真实磁盘路径的授权声明（叶子节点，下面不挂知识节点）。',
+    summary: '目录节点——一条真实磁盘路径的授权声明；把目录交给 agent 读写，自己可以挂上游，也可以继续接下游。',
     createFields: 'title、data.path（相对路径用 @files/… / @workspace/… / @goal/…；只有外部目录才用绝对路径）',
     updateFields: 'title、data.path（pathKind 由路径自动推断）',
   },

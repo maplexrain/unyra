@@ -62,8 +62,8 @@ describe('StructureCanvas 节点宇宙 UI 优化测试', () => {
 
     // 2. 验证各个项目只显示图标，不显示常驻的类型 label，而是在 hover tip 中向下弹出
     const items = palette?.querySelectorAll('[data-palette-kind]')
-    // 现在有 10 项（含最后的「网页」待绑定卡与「归纳」卡）
-    expect(items?.length).toBe(10)
+    // 现在有 9 项（笔记节点已删除，含最后的「网页」待绑定卡与「归纳」卡）
+    expect(items?.length).toBe(9)
     // 归纳必须真的在顶部节点列表里，且悬停 tip 能报出名字：它是最右一格，
     // 画布变窄时最容易被 overflow 裁掉（见 topology-chrome.css 的 .topo-dock）
     const groupItem = palette?.querySelector('[data-palette-kind="group"]')

@@ -37,6 +37,13 @@ function node(id: string, kind: string, title: string, goalId = 'g1') {
   }
 }
 
+function fileNode(id: string, title: string, goalId = 'g1') {
+  return {
+    ...node(id, 'file', title, goalId),
+    data: { fileKind: 'local', url: `@files/${title}`, pathBound: true },
+  }
+}
+
 function renderPanel(store: LearnStore, props: Record<string, unknown> = {}) {
   const host = document.createElement('div')
   document.body.appendChild(host)
@@ -178,7 +185,7 @@ describe('全局浮动资源管理器', () => {
       nodes: {
         root: node('root', 'doc', '英语语法总纲'),
         child: node('child', 'doc', '从句'),
-        note: node('note', 'note', '时态笔记'),
+        note: fileNode('note', '时态笔记.md'),
       },
       edges: { e1: { id: 'root->child', from: 'root', to: 'child', kind: 'parent' } },
       resources: { g1: [{ uuid: 'r1', name: '音标图', ext: 'png', bytes: 1, createdAt: 1 }] },

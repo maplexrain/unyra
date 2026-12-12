@@ -365,7 +365,7 @@ tabId 可省略，默认操作本 agent 最近活动的页签；目标支持索�
 截图只在视觉必须亲眼看时用。`,
     [
       a('toast', 'ui.toast(message)', '弹一条吐司', '一句话，≤200 字；不要用它替代正式回复。', `await api.ui.toast('讲义已生成')`),
-      a('point', 'ui.point(path?, tab?)', '打开并定位文档', '把教学文档/笔记在文档区打开并定位；交付后指引用户看这里。', `await api.ui.point('极限')`),
+      a('point', 'ui.point(path?, tab?)', '打开并定位文档', '把教学文档或文件节点在文档区打开并定位；交付后指引用户看这里。', `await api.ui.point('极限')`),
       a('scroll', 'ui.scroll({ to?, by? })', '滚文档区', 'to: top/bottom；by: 像素。滚的是文档区，不是网页。', `await api.ui.scroll({ to: 'top' })`),
       a('screenshot', 'ui.screenshot()', '截文档区', '截图进资源库并挂到下一跳；只在视觉必须亲眼看时用。', `await api.ui.screenshot()`),
       a('superdoc', 'ui.superdoc(超级文档uuid) 或 ui.superdoc(宿主文档uuid, name)', '打开超级文档页签', '用 api.node.update(超级文档uuid, { data: { html } }) 写完正文后，用它让用户看到。**推荐单参**：直接给超级文档节点自己的 uuid（更新回执里带的那个），不用反向拼宿主与名字。', `await api.ui.superdoc('b77079f4-…')`),
@@ -383,7 +383,7 @@ tabId 可省略，默认操作本 agent 最近活动的页签；目标支持索�
 - '@files/**'（当前目标的文件区，文件节点引用的副本）；
 - '@goal/static/**'（静态资源：文档引用的图片与附件字节）；
 - 数据根之外、用户已放行的目录。
-教学文档、笔记、meta、试卷、superdocs、chat.json、state.json、user.yaml、
+教学文档、meta、试卷、superdocs、chat.json、state.json、user.yaml、
 workflow.json、method.json、reading.json 等应用数据一律走对应 api 组；
 files.* 碰到它们会被拒绝，并提示该用哪一组。`,
     [

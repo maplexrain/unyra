@@ -63,13 +63,13 @@ describe('画布空白卡：palette 里每种节点都能建', () => {
     expect(updateNodeInStore(stillBlank.store, stillBlank.node.id, { data: { url: '   ' } }).ok).toBe(false)
   })
 
-  it('createNodeInStore 省略 data 时，exam/superdoc/file/project 落出合法空壳', () => {
+  it('createNodeInStore 省略 data 时，exam/superdoc/file/directory 落出合法空壳', () => {
     let store = storeWithDoc()
-    for (const kind of ['exam', 'superdoc', 'file', 'project'] as const) store = addBlank(store, kind, `k-${kind}`)
+    for (const kind of ['exam', 'superdoc', 'file', 'directory'] as const) store = addBlank(store, kind, `k-${kind}`)
     expect(store.nodes['k-exam'].data).toMatchObject({ questions: [], attempts: [] })
     expect(store.nodes['k-superdoc'].data).toEqual({ html: '' })
     expect(store.nodes['k-file'].data).toMatchObject({ fileKind: 'local', url: '' })
-    expect(store.nodes['k-project'].data).toMatchObject({ path: '', pathKind: 'relative' })
+    expect(store.nodes['k-directory'].data).toMatchObject({ path: '', pathKind: 'relative' })
   })
 })
 
@@ -79,7 +79,7 @@ describe('显式提交内容：坏数据仍拦截', () => {
     expect(createNodeInStore(base, { kind: 'exam', title: 'x', goalId: 'g1', data: { questions: [] } }).ok).toBe(false)
     expect(createNodeInStore(base, { kind: 'superdoc', title: 'x', goalId: 'g1', data: { html: ' ' } }).ok).toBe(false)
     expect(createNodeInStore(base, { kind: 'file', title: 'x', goalId: 'g1', data: { url: '' } }).ok).toBe(false)
-    expect(createNodeInStore(base, { kind: 'project', title: 'x', goalId: 'g1', data: { path: '' } }).ok).toBe(false)
+    expect(createNodeInStore(base, { kind: 'directory', title: 'x', goalId: 'g1', data: { path: '' } }).ok).toBe(false)
   })
 
   it('exam 的空 questions / 坏题型拒存', () => {
@@ -101,7 +101,7 @@ describe('显式提交内容：坏数据仍拦截', () => {
   })
 
   it('project 的显式空 path 拒存，但空白卡仍可只改标题', () => {
-    const store = addBlank(storeWithDoc(), 'project', 'p1')
+    const store = addBlank(storeWithDoc(), 'directory', 'p1')
     expect(updateNodeInStore(store, 'p1', { data: { path: '' } }).ok).toBe(false)
     expect(updateNodeInStore(store, 'p1', { title: '改个名' }).ok).toBe(true)
   })

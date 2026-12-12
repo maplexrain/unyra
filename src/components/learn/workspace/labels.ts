@@ -74,10 +74,7 @@ export function savedTextOf(store: LearnStore, ref: TabRef): string {
     ref.kind === 'draft'
   )
     return ''
-  if (ref.kind === 'note') {
-    const note = getNodeOfKind(store, ref.nodeId, 'note')
-    return note ? note.data.content : ''
-  }
+  if (ref.kind === 'note') return ''
   if (ref.kind === 'super') {
     const superdoc = getNodeOfKind(store, ref.nodeId, 'superdoc')
     return superdoc?.kind === 'superdoc' ? superdoc.data.html : ''

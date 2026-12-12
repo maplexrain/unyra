@@ -44,11 +44,9 @@ export function captureCanvasDelete(store: LearnStore, uuid: string): ExplorerUn
   return captureNodeDelete(store, uuid)
 }
 
-/** 按「宿主文档 + 笔记名」定位投影里的那份笔记，再走统一的节点快照 */
-export function captureNoteDelete(store: LearnStore, nodeId: string, name: string): ExplorerUndo | null {
-  const host = getNode(store, nodeId)
-  const note = host ? getChildren(store, nodeId, 'note').find((x) => x.title === name) : undefined
-  return note ? captureNodeDelete(store, note.id) : null
+/** 笔记节点已删除：旧入口不再产生可撤回的笔记快照。 */
+export function captureNoteDelete(_store: LearnStore, _nodeId: string, _name: string): ExplorerUndo | null {
+  return null
 }
 
 export function captureSuperDelete(store: LearnStore, nodeId: string, name: string): ExplorerUndo | null {

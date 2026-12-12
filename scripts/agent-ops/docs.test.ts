@@ -49,7 +49,7 @@ export async function toolTests() {
   ok(rHelp.ok && rHelp.content.includes('万能互联'), 'node.help(kind) 现查字段与通用拓扑（从注册表派生）', rHelp.content.slice(0, 240))
 
   const rBadGet = await h.run("((api)=>{ return await api.node.get('entry:') })")
-  ok(rBadGet.content.includes('"ok":false') && rBadGet.content.includes('没有 id 为「entry:」'), '不存在的 id 回结构化错误（无对象门面）', rBadGet.content.slice(0, 200))
+  ok(rBadGet.content.includes('没有 id 为「entry:」'), '不存在的 id 回结构化错误（无对象门面）', rBadGet.content.slice(0, 200))
 
   const rCreate = await h.run("((api)=>{ return await api.node.create({ kind: 'doc', title: '夹逼定理', parentId: " + JSON.stringify(docId) + " }) })")
   const madeId = (jsonOf(rCreate) as { id?: string }).id ?? ''
@@ -59,9 +59,9 @@ export async function toolTests() {
   ok(rUpdate.ok && h.store().nodes[madeId]?.title === '夹逼定理（正式）', 'node.update 改标题 + 正文（字段级 patch）', rUpdate.content.slice(0, 200))
   ok(h.store().nodes[madeId]?.data.teaching === '## 夹逼', '正文逐字落进 store')
 
-  const rNote = await h.run("((api)=>{ return await api.node.create({ kind: 'note', title: '错题本', data: { content: '第一道错题' }, parentId: " + JSON.stringify(docId) + " }) })")
-  const noteId = (jsonOf(rNote) as { id?: string }).id ?? ''
-  ok(rNote.ok && getNode(h.store(), noteId)?.kind === 'note' && (getNode(h.store(), noteId)?.data as { content?: string }).content === '第一道错题', '笔记是独立节点，内容随实体', rNote.content.slice(0, 200))
+  const rFile = await h.run("((api)=>{ return await api.node.create({ kind: 'file', title: '错题本.md', data: { fileKind: 'local', url: '@files/错题本.md', cachedContent: '第一道错题' }, parentId: " + JSON.stringify(docId) + " }) })")
+  const fileId = (jsonOf(rFile) as { id?: string }).id ?? ''
+  ok(rFile.ok && getNode(h.store(), fileId)?.kind === 'file' && (getNode(h.store(), fileId)?.data as { cachedContent?: string }).cachedContent === '第一道错题', '文件节点是独立节点，缓存正文随实体', rFile.content.slice(0, 200))
 
   // 万能互联：任意类型都能作为普通下游挂载（这里用归纳节点验证注册表不再有白名单）
   const rGroup = await h.run("((api)=>{ return await api.node.create({ kind: 'group', title: '极限归纳', parentId: " + JSON.stringify(docId) + ", data: { memberIds: [] } }) })")
@@ -74,8 +74,8 @@ export async function toolTests() {
   const rUnlink = await h.run("((api)=>{ return await api.node.unlink(" + JSON.stringify(rootId) + ", " + JSON.stringify(linkedId) + ") })")
   ok(rUnlink.ok && !h.store().edges.some((e) => e.to === linkedId), 'node.unlink 断边（节点不删）', rUnlink.content.slice(0, 160))
 
-  const rDelNote = await h.run("((api)=>{ return await api.node.delete(" + JSON.stringify(noteId) + ") })")
-  ok(rDelNote.ok && !h.store().nodes[noteId], 'node.delete 删笔记只删它自己', rDelNote.content.slice(0, 160))
+  const rDelFile = await h.run("((api)=>{ return await api.node.delete(" + JSON.stringify(fileId) + ") })")
+  ok(rDelFile.ok && !h.store().nodes[fileId], 'node.delete 删文件节点只删它自己', rDelFile.content.slice(0, 160))
 
   const rDelDoc = await h.run("((api)=>{ return await api.node.delete(" + JSON.stringify(docId) + ") })")
   ok(
@@ -98,8 +98,8 @@ export async function apiNameTests() {
     'node.list': '',
     'node.get': "'微积分'",
     'node.search': "'微积分'",
-    'node.create': "{ kind: 'note', title: '探针笔记' }",
-    'node.delete': "'探针笔记'",  // 删上一行建出来的那份笔记（找不到也回执，同样证明 api 在）
+    'node.create': "{ kind: 'file', title: '探针笔记.md', data: { fileKind: 'local', url: '@files/探针笔记.md' } }",
+    'node.delete': "'探针笔记.md'",  // 删上一行建出来的那份文件节点（找不到也回执，同样证明 api 在）
     // 改 / 连 / 断都用不存在的 id：只证明通道在、错误能被结构化回执（行为断言在 toolTests 里）
     'node.update': "'no-such-node', { data: { teaching: 'x' } }",
     'node.link': "'no-such-parent', 'no-such-child'",

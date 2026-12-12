@@ -1,5 +1,5 @@
 /**
- * 注册表契约：10 种类型都能建、各自的专属校验都还在。
+ * 注册表契约：9 种类型都能建、各自的专属校验都还在。
  */
 
 import { describe, expect, it } from 'vitest'
@@ -13,12 +13,10 @@ const SPEECH = { courseId: 'c1', title: '导数的几何意义', scenes: [{ id: 
 
 const valid: Record<string, unknown> = {
   doc: { teaching: '# 极限', description: '趋近' },
-  outline: { intro: '先直觉', children: [{ title: '极限' }, { title: '连续' }] },
-  note: { content: '自己的话', format: 'markdown' },
   superdoc: { html: '<button>点我</button>' },
   exam: { examKind: 'test', minutes: 10, questions: [{ type: 'choice', prompt: '1+1?', options: [{ key: 'A', text: '2' }, { key: 'B', text: '3' }], answer: 'A' }] },
   video: { input: 'https://example.com/v' },
-  project: { path: 'src/chapter1' },
+  directory: { path: 'src/chapter1' },
   file: { fileKind: 'web', url: 'https://example.com/doc' },
   web: { url: 'https://example.com/article' },
   classroom: { course: SPEECH },
@@ -26,8 +24,8 @@ const valid: Record<string, unknown> = {
 }
 
 describe('V4 注册表', () => {
-  it('10 种类型齐全，label 都有', () => {
-    expect(ALL_NODE_KINDS).toHaveLength(10)
+  it('9 种类型齐全，label 都有', () => {
+    expect(ALL_NODE_KINDS).toHaveLength(9)
     expect(ALL_NODE_KINDS).not.toContain('entry')
     for (const kind of ALL_NODE_KINDS) expect(kindLabel(kind)).toBeTruthy()
   })
@@ -67,7 +65,7 @@ describe('V4 注册表', () => {
   })
 
   it('类型注册表不再声明父子白名单，连接统一由图算子判', () => {
-    for (const kind of ['note', 'superdoc', 'exam', 'project', 'group'] as const) {
+    for (const kind of ['file', 'superdoc', 'exam', 'directory', 'group'] as const) {
       const spec = getKindSpec(kind) as unknown as Record<string, unknown>
       expect(spec.maxParents).toBeUndefined()
       expect(spec.allowedChildren).toBeUndefined()
@@ -124,13 +122,13 @@ describe('V4 注册表', () => {
     expect(updateNode(start.state, start.id, { title: '改标题' }).ok).toBe(true)
   })
 
-  it('project：空白壳可建，显式空 path 拒，pathKind 自动推断', () => {
-    expect(createNode(sliceWithGoal(), { kind: 'project', title: '空', goalId: 'g1', data: {} }).ok).toBe(true)
-    expect(createNode(sliceWithGoal(), { kind: 'project', title: '空', goalId: 'g1', data: { path: '' } }).ok).toBe(false)
-    const rel = add(sliceWithGoal(), 'project', '相对', { path: 'src/a' })
-    const abs = add(sliceWithGoal(), 'project', '绝对', { path: 'E:/work/a' })
-    expect((rel.state.nodes[rel.id] as NodeRecord<'project'>).data.pathKind).toBe('relative')
-    expect((abs.state.nodes[abs.id] as NodeRecord<'project'>).data.pathKind).toBe('absolute')
+  it('directory：空白壳可建，显式空 path 拒，pathKind 自动推断', () => {
+    expect(createNode(sliceWithGoal(), { kind: 'directory', title: '空', goalId: 'g1', data: {} }).ok).toBe(true)
+    expect(createNode(sliceWithGoal(), { kind: 'directory', title: '空', goalId: 'g1', data: { path: '' } }).ok).toBe(false)
+    const rel = add(sliceWithGoal(), 'directory', '相对', { path: 'src/a' })
+    const abs = add(sliceWithGoal(), 'directory', '绝对', { path: 'E:/work/a' })
+    expect((rel.state.nodes[rel.id] as NodeRecord<'directory'>).data.pathKind).toBe('relative')
+    expect((abs.state.nodes[abs.id] as NodeRecord<'directory'>).data.pathKind).toBe('absolute')
   })
 
   it('file：web 必须 http(s)，toAgentView 不吐 whitelist/blacklist', () => {

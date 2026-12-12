@@ -26,7 +26,7 @@ export const TOUR_MOCK_CARDS: CardView[] = [
     subtitle: '3 个内嵌节点',
     members: [
       { uuid: 'tour-mock-group-item-1', title: 'TCP 三次握手与状态流转', kind: 'doc', childCount: 1, createdAt: 0 },
-      { uuid: 'tour-mock-group-item-2', title: '滑动窗口与拥塞控制算法', kind: 'note', childCount: 0, createdAt: 0 },
+      { uuid: 'tour-mock-group-item-2', title: '滑动窗口与拥塞控制算法', kind: 'file', childCount: 0, createdAt: 0, fileUrl: '滑动窗口笔记.md' },
       { uuid: 'tour-mock-group-item-3', title: 'UDP 协议与 QUIC / HTTP3 特性', kind: 'file', childCount: 0, createdAt: 0, fileUrl: 'udp.pdf' },
     ],
     x: 580,
@@ -60,10 +60,10 @@ export const TOUR_MOCK_CARDS: CardView[] = [
   },
   {
     uuid: 'tour-mock-note',
-    kind: 'note',
+    kind: 'file',
     title: '三次握手常见面试必背',
-    subtitle: '便签笔记',
-    excerpt: 'Q: 为什么两次握手不行？A: 防止已失效的连接请求报文段突然又传送到了服务端，从而产生错误连接。',
+    subtitle: 'MARKDOWN',
+    file: { fileKind: 'local', url: '三次握手面试笔记.md' },
     x: 920,
     y: 260,
   },

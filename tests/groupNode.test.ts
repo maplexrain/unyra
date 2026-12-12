@@ -5,7 +5,7 @@ import { emptyLearnStore } from '../src/learn/store/empty'
 import type { LearnStore } from '../src/learn/types'
 import { deriveCanvas } from '../src/components/learn/structure/structureView'
 import { getV4Graph } from '../src/learn/v4/selectors'
-import { addGroupMember, linkNodes, unlinkNodes } from '../src/learn/v4/ops'
+import { addGroupMember, linkNodes, reorderGroupMember, unlinkNodes } from '../src/learn/v4/ops'
 import { canConnect } from '../src/learn/v4/graph'
 import { groupCardHeight } from '../src/learn/v4/canvasMetrics'
 import { GroupBody } from '../src/components/learn/structure/cards/GroupBody'
@@ -19,6 +19,8 @@ const docData = () => ({
   origin: 'user' as const,
 })
 
+const fileData = (name: string) => ({ fileKind: 'local' as const, url: `@files/${name}`, pathBound: true })
+
 function makeStore(): LearnStore {
   return {
     ...emptyLearnStore(),
@@ -26,9 +28,9 @@ function makeStore(): LearnStore {
     nodes: {
       r: { id: 'r', goalId: 'g1', kind: 'doc', title: '根文档', createdAt: now, updatedAt: now, data: docData() },
       a: { id: 'a', goalId: 'g1', kind: 'doc', title: '子文档', createdAt: now, updatedAt: now, data: docData() },
-      note1: { id: 'note1', goalId: 'g1', kind: 'note', title: '笔记一', createdAt: now, updatedAt: now, data: { content: '' } },
-      note2: { id: 'note2', goalId: 'g1', kind: 'note', title: '笔记二', createdAt: now, updatedAt: now, data: { content: '' } },
-      note3: { id: 'note3', goalId: 'g1', kind: 'note', title: '笔记三', createdAt: now, updatedAt: now, data: { content: '' } },
+      note1: { id: 'note1', goalId: 'g1', kind: 'file', title: '笔记一', createdAt: now, updatedAt: now, data: fileData('笔记一.md') },
+      note2: { id: 'note2', goalId: 'g1', kind: 'file', title: '笔记二', createdAt: now, updatedAt: now, data: fileData('笔记二.md') },
+      note3: { id: 'note3', goalId: 'g1', kind: 'file', title: '笔记三', createdAt: now, updatedAt: now, data: fileData('笔记三.md') },
       group1: { id: 'group1', goalId: 'g1', kind: 'group', title: '归纳', createdAt: now, updatedAt: now, data: { memberIds: ['note1'] } },
     },
     edges: [
@@ -71,7 +73,7 @@ describe('归纳节点：只做渲染层收纳', () => {
     expect(groupCardHeight(2)).toBeGreaterThan(groupCardHeight(1))
   })
 
-  it('归纳列表按名称→类型→创建时间排序，文件成员带文件名给图标与后缀', () => {
+  it('归纳列表按归纳先后顺序排序，文件成员带文件名给图标与后缀', () => {
     const store = makeStore()
     store.nodes.note1 = { ...store.nodes.note1, title: 'Beta', createdAt: 20 }
     store.nodes.note2 = { ...store.nodes.note2, title: 'Alpha', createdAt: 30 }
@@ -89,7 +91,7 @@ describe('归纳节点：只做渲染层收纳', () => {
       data: { memberIds: ['note1', 'f1', 'note2'] },
     } as never
     const card = deriveCanvas(store, 'g1', undefined).cards.find((c) => c.uuid === 'group1')!
-    expect(card.members?.map((m) => m.title)).toEqual(['Alpha', 'Beta', 'Lecture'])
+    expect(card.members?.map((m) => m.title)).toEqual(['Beta', 'Lecture', 'Alpha'])
     expect(card.members?.find((m) => m.uuid === 'f1')?.fileUrl).toBe('@files/课程/Lecture.pptx')
   })
 
@@ -103,7 +105,9 @@ describe('归纳节点：只做渲染层收纳', () => {
     expect(html).toContain('topo-group-dot is-filled')
     // 行悬停 tip 的骨架与类型信息
     expect(html).toContain('topo-group-tip')
-    expect(html).toContain('笔记')
+    expect(html).toContain('文件')
+    // tip 默认宽度 = 文档卡 4/5
+    expect(html).toContain('width:192px')
     // 行尾圆点就是测量锚，canvasPointer 里 group-dot 优先接管
     expect(html).toContain('aria-label="从归纳卡移除 笔记一"')
   })
@@ -134,7 +138,7 @@ describe('addGroupMember：同父级才收', () => {
     expect(root.ok).toBe(false)
   })
 
-  it('归纳节点自己可以作为普通连线端点', () => {
+  it('归纳节点只能作为下游挂载，不能向下游出线', () => {
     const state = getV4Graph(makeStore())
     const withFree = {
       ...state,
@@ -143,7 +147,7 @@ describe('addGroupMember：同父级才收', () => {
         free: { ...state.nodes.a, id: 'free', title: '游离文档' },
       },
     }
-    expect(canConnect(withFree, 'group1', 'free').ok).toBe(true)
+    expect(canConnect(withFree, 'group1', 'free').ok).toBe(false)
     const freeGroup = {
       ...withFree,
       nodes: {
@@ -152,6 +156,40 @@ describe('addGroupMember：同父级才收', () => {
       },
     }
     expect(canConnect(freeGroup, 'r', 'group2').ok).toBe(true)
+  })
+})
+
+describe('reorderGroupMember：手动排序只动 memberIds', () => {
+  it('把成员拖到指定下标，节点与边都不变', () => {
+    const store = makeStore()
+    store.nodes.group1 = { ...store.nodes.group1, data: { memberIds: ['note1', 'note2', 'note3'] } } as never
+    const state = getV4Graph(store)
+    const r = reorderGroupMember(state, 'group1', 'note3', 0)
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect((r.state.nodes.group1.data as { memberIds: string[] }).memberIds).toEqual(['note3', 'note1', 'note2'])
+    expect(r.state.edges).toEqual(state.edges)
+  })
+
+  it('下标越界夹到首尾，拖回原位是幂等', () => {
+    const store = makeStore()
+    store.nodes.group1 = { ...store.nodes.group1, data: { memberIds: ['note1', 'note2', 'note3'] } } as never
+    const state = getV4Graph(store)
+    const end = reorderGroupMember(state, 'group1', 'note1', 99)
+    expect(end.ok).toBe(true)
+    if (!end.ok) return
+    expect((end.state.nodes.group1.data as { memberIds: string[] }).memberIds).toEqual(['note2', 'note3', 'note1'])
+    const same = reorderGroupMember(state, 'group1', 'note2', 1)
+    expect(same.ok).toBe(true)
+    if (same.ok) expect(same.state).toBe(state)
+  })
+
+  it('不在归纳卡里的成员报错', () => {
+    const state = getV4Graph(makeStore())
+    expect(reorderGroupMember(state, 'group1', 'note2', 0)).toEqual({
+      ok: false,
+      error: expect.stringContaining('不在这张归纳卡'),
+    })
   })
 })
 

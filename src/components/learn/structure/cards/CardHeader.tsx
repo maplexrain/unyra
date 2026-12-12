@@ -98,15 +98,6 @@ export const CardHeader = memo(function CardHeader({
           <AnnotStatsButton variant="card" annotations={annotations} onLocate={onLocate} onEdit={onEdit} />
         </span>
       )}
-      {/*
-        笔记卡的字数与标题**同一行**（行尾对齐，右键菜单里改名/生成总结的是它）：
-        原先独占一行的「{N} 字」纯粹浪费一行卡面。
-      */}
-      {card.kind === 'note' && (
-        <span className="ml-auto shrink-0 pl-1 text-[10.5px] text-ink-faint" title={card.subtitle}>
-          {card.subtitle}
-        </span>
-      )}
     </div>
   )
 })

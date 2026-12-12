@@ -270,6 +270,35 @@ export function removeGroupMember(state: V4GraphSlice, groupId: string, memberId
 }
 
 /**
+ * 手动排序归纳卡里的引用：只改 `memberIds` 的顺序，不动任何节点、边或业务数据。
+ * `toIndex` 是「拖到目标位置后，这个成员应处的下标」；越界自动夹到首尾。
+ */
+export function reorderGroupMember(
+  state: V4GraphSlice,
+  groupId: string,
+  memberId: string,
+  toIndex: number,
+): GroupOpResult {
+  const group = state.nodes[groupId]
+  if (!group || group.kind !== 'group') return { ok: false, error: '归纳节点不存在' }
+  const groupNode = group as NodeRecord<'group'>
+  const data = groupNode.data
+  const from = data.memberIds.indexOf(memberId)
+  if (from < 0) return { ok: false, error: '这个节点不在这张归纳卡里' }
+  const next = data.memberIds.slice()
+  next.splice(from, 1)
+  const at = Math.max(0, Math.min(next.length, Math.round(toIndex)))
+  next.splice(at, 0, memberId)
+  if (next.every((id, i) => id === data.memberIds[i])) return { ok: true, state }
+  const updated: NodeRecord<'group'> = {
+    ...groupNode,
+    data: { ...data, memberIds: next },
+    updatedAt: Date.now(),
+  }
+  return { ok: true, state: { ...state, nodes: { ...state.nodes, [groupId]: updated } } }
+}
+
+/**
  * 删节点：不连坐子节点（它们变成游离），并**一次性**清理跟着它走的 4 处旧泄漏。
  *
  * `knowledge` 的选择：**保留词条、只置空 sourceNodeId**。理由：词条是用户在阅读时积累的

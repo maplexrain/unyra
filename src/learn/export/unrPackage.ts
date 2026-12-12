@@ -23,6 +23,7 @@ import type { Exam } from '../exam'
 import type { CardPos, StructureMap } from '../structure'
 import { fileBaseName } from '../../lib/exportDoc'
 import { isElectron, native } from '../../lib/native'
+import { writeUserText } from '../../lib/storage'
 import { nodesOf } from '../v4/view'
 import { getNode, getNodesByKind, getParent } from '../v4/selectors'
 import { toExam } from '../v4/examOps'
@@ -186,20 +187,11 @@ export function sanitizeGoalForExport(store: LearnStore, goalId: string): UnrGoa
     }
   }
 
-  // 6. 游离挂件池（无宿主的笔记 / 超级文档）
-  const freeNotes = getNodesByKind(store, 'note')
-    .filter((n) => n.goalId === goalId && !getParent(store, n.id))
-    .map((n) => ({
-      id: n.id,
-      name: n.title,
-      content: n.data.content,
-      createdAt: n.createdAt,
-      updatedAt: n.updatedAt,
-    }))
+  // 6. 游离挂件池（无宿主的超级文档）。笔记节点已删除，旧字段只保留空数组兼容包格式。
   const freeSupers = getNodesByKind(store, 'superdoc')
     .filter((n) => n.goalId === goalId && !getParent(store, n.id))
     .map((n) => ({ id: n.id, name: n.title, html: n.data.html, createdAt: n.createdAt, updatedAt: n.updatedAt }))
-  const detached = freeNotes.length || freeSupers.length ? { notes: freeNotes, superdocs: freeSupers } : undefined
+  const detached = freeSupers.length ? { notes: [], superdocs: freeSupers } : undefined
   // 7. 目标级持久化方法
   const methods = store.methods?.[goalId]
 
@@ -342,6 +334,27 @@ export function importGoalFromPackage(
   }
 
   const nodes: NodeRecord[] = []
+  /**
+   * 旧包里的 note 一律落成 file 节点：正文写进 goals/{goalId}/files/notes/{id}.md，
+   * 节点仍用旧 note 的 id（经 newId 映射），所以原来的边与归类关系都能接上。
+   */
+  const importLegacyNote = (note: { id: string; name: string; content?: string; format?: string }) => {
+    const id = newId(note.id)
+    const ext = note.format === 'typst' ? '.typ' : '.md'
+    const fileName = `${id}${ext}`
+    const url = `@files/notes/${fileName}`
+    void writeUserText(`goals/${newGoalId}/files/notes/${fileName}`, note.content ?? '')
+    nodes.push({
+      id,
+      goalId: newGoalId,
+      kind: 'file',
+      title: note.name,
+      createdAt: now,
+      updatedAt: now,
+      data: { fileKind: 'local', url, pathBound: true, cachedContent: note.content ?? '' },
+    } as NodeRecord)
+  }
+
   for (const n of pkg.nodes ?? []) {
     nodes.push({
       id: newId(n.id), goalId: newGoalId, kind: 'doc', title: n.title,
@@ -354,11 +367,7 @@ export function importGoalFromPackage(
       },
     } as NodeRecord)
     for (const note of n.notes ?? []) {
-      nodes.push({
-        id: newId(note.id), goalId: newGoalId, kind: 'note', title: note.name,
-        createdAt: now, updatedAt: now,
-        data: { content: note.content, format: note.format, summary: note.summary },
-      })
+      importLegacyNote(note)
     }
     for (const s of n.superdocs ?? []) {
       nodes.push({
@@ -375,11 +384,7 @@ export function importGoalFromPackage(
     })
   }
   for (const note of pkg.detached?.notes ?? []) {
-    nodes.push({
-      id: newId(note.id), goalId: newGoalId, kind: 'note', title: note.name,
-      createdAt: now, updatedAt: now,
-      data: { content: note.content, format: note.format, summary: note.summary },
-    })
+    importLegacyNote(note)
   }
   for (const s of pkg.detached?.superdocs ?? []) {
     nodes.push({

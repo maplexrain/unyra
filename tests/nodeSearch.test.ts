@@ -69,8 +69,18 @@ describe('node tags 与 node.search', () => {
       tags: ['数学', '重点'],
       data: { teaching: '函数在一点连续的定义，以及求导前的准备。' },
     })
-    node.create({ kind: 'note', title: '导数笔记', tags: ['数学'], data: { content: '求导法则：乘积法则与链式法则。' } })
-    node.create({ kind: 'note', title: '英语单词', tags: ['语言'], data: { content: 'derivative' } })
+    node.create({
+      kind: 'file',
+      title: '导数笔记.md',
+      tags: ['数学'],
+      data: { fileKind: 'local', url: '@files/导数笔记.md', cachedContent: '求导法则：乘积法则与链式法则。' },
+    })
+    node.create({
+      kind: 'file',
+      title: '英语单词.md',
+      tags: ['语言'],
+      data: { fileKind: 'local', url: '@files/英语单词.md', cachedContent: 'derivative' },
+    })
 
     const byTitle = node.search('极限')
     expect(byTitle.ok).toBe(true)
@@ -91,9 +101,9 @@ describe('node tags 与 node.search', () => {
     expect(bySecondTag.count).toBe(1)
     expect(bySecondTag.nodes[0].id).toBe(doc.id)
 
-    const onlyNotes = node.search('法则', { kind: 'note' })
-    expect(onlyNotes.count).toBe(1)
-    expect(onlyNotes.nodes[0].kind).toBe('note')
+    const onlyFiles = node.search('法则', { kind: 'file' })
+    expect(onlyFiles.count).toBe(1)
+    expect(onlyFiles.nodes[0].kind).toBe('file')
   })
 
   it('非法正则回结构化错误；g / y 不参与状态化匹配', () => {

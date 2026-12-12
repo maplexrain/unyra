@@ -79,7 +79,7 @@ export function useProjectTrees({ store }: ProjectTreesDeps) {
   /** 读一个目录进缓存（roots 只随本次调用走：授权边界 = 这枚节点此刻声明的根） */
   const loadProjDir = useCallback(
     async (uuid: string, dirPath: string) => {
-      const rec = getNodeOfKind(store, uuid, 'project')
+      const rec = getNodeOfKind(store, uuid, 'directory')
       if (!rec) return
       const entity = { ...rec.data, id: rec.id, title: rec.title, goalId: rec.goalId }
       const root = resolveProjectRoot(store, entity as never)

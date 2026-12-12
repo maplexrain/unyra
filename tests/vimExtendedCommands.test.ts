@@ -393,15 +393,13 @@ describe('扩展 Vim 命令与纯净阅读模式测试 (vimExtendedCommands)', (
         ...makeV4Store(
           [
             node('n1', 'doc', '英语核心词', { teaching: '', description: '', status: 'learning', annotationIds: [], origin: 'user' }),
-            node('note-1', 'note', '核心笔记', { content: '' }),
             node('super-1', 'superdoc', '语法大辞典', { html: '<p>x</p>' }),
             node('e1', 'exam', '阶段测试', { examKind: 'quiz', level: 'easy', minutes: 0, questions: [], attempts: [{ id: 'att-1', score: 95 }] }),
-            node('fn-1', 'file', '参考资料', { url: '/docs/ref.pdf' }),
+            node('fn-1', 'file', '参考资料', { fileKind: 'local', url: '@files/ref.pdf' }),
             node('vn-1', 'video', '生动讲解视频', {}),
           ],
           [{ id: 'g1', title: '英语', question: '英语', rootNodeId: 'n1', createdAt: 1, updatedAt: 1 }],
           [
-            { from: 'n1', to: 'note-1', createdAt: 1 },
             { from: 'n1', to: 'super-1', createdAt: 1 },
             { from: 'n1', to: 'e1', createdAt: 1 },
           ],
@@ -426,9 +424,8 @@ describe('扩展 Vim 命令与纯净阅读模式测试 (vimExtendedCommands)', (
         newExam: () => {},
       })
 
-      // 验证包含了教学文档、笔记、考试记录、超级文档、视频、文件、项目文件、设置、用量、考试等各品类
+      // 验证包含了教学文档、考试记录、超级文档、视频、文件、项目文件、设置、用量、考试等各品类
       expect(targets.some((t) => t.kind === 'teaching')).toBe(true)
-      expect(targets.some((t) => t.kind === 'note')).toBe(true)
       expect(targets.some((t) => t.kind === 'examRecord')).toBe(true)
       expect(targets.some((t) => t.kind === 'superdoc')).toBe(true)
       expect(targets.some((t) => t.kind === 'video')).toBe(true)
@@ -439,10 +436,10 @@ describe('扩展 Vim 命令与纯净阅读模式测试 (vimExtendedCommands)', (
       expect(targets.some((t) => t.kind === 'usage')).toBe(true)
       expect(targets.some((t) => t.kind === 'examWindow')).toBe(true)
 
-      // 验证点击动作正常触发
-      const noteTarget = targets.find((t) => t.kind === 'note')
-      noteTarget?.action()
-      expect(openedKind).toBe('note')
+      // 验证点击动作正常触发：文件节点开本地文件页签
+      const fileTarget = targets.find((t) => t.id === 'filenode:fn-1')
+      fileTarget?.action()
+      expect(openedKind).toBe('local')
     })
   })
 })

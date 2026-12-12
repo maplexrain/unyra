@@ -228,19 +228,9 @@ export function useCanvasActions({
       const host = getParent(store, card.uuid) ?? null
       // 打开页签要的是「真文档」：沿上游追到最近文档，不能把归纳节点当宿主
       const docHost = findUpstreamDoc(store, card.uuid) ?? (host?.kind === 'doc' ? host : null)
-      // 游离笔记与绑定的笔记**用起来没有任何区别**：同样开笔记页签（页签的实体解析
-      // 认得出游离的，编辑保存走池子）。其余游离实体（超级文档 / 试卷）的页签形态
-      // 依赖宿主，先给一句指路。
-      if (card.kind === 'note' && rec && !host) {
-        docs.onOpenNote(card.uuid, card.title)
-        return
-      }
+      // 游离实体（超级文档 / 试卷）的页签形态依赖宿主，先给一句指路。
       if (rec && (rec.kind === 'superdoc' || rec.kind === 'exam') && !docHost) {
         onToast?.(t('这份{0}还没绑到文档上：拖线连到某张文档卡（或把它拖到文档卡上）之后就能打开', card.kind === 'exam' ? t('试卷') : t('超级文档')))
-        return
-      }
-      if (card.kind === 'note' && rec) {
-        docs.onOpenNote(docHost?.id ?? card.uuid, rec.title)
         return
       }
       if (card.kind === 'superdoc' && rec && docHost) {
@@ -267,10 +257,10 @@ export function useCanvasActions({
         else onToast?.(t('这张视频卡还没有绑定视频'))
         return
       }
-      if (card.kind === 'project') {
-        // 项目卡没有可打开的页签：有路径的给展开（目录树就是它的正文），没路径的指去设置
+      if (card.kind === 'directory') {
+        // 目录卡没有可打开的页签：有路径的给展开（目录树就是它的正文），没路径的指去设置
         if (card.project?.path) toggleProjRoot(card.uuid)
-        else onToast?.(t('这枚项目节点还没有设置路径：右键卡片 →「设置路径」'))
+        else onToast?.(t('这枚目录节点还没有设置路径：右键卡片 →「设置路径」'))
         return
       }
       if (card.kind === 'file' || card.kind === 'web') {
@@ -336,7 +326,7 @@ export function useCanvasActions({
         setMenu(null)
         return
       }
-      if (!onRenameNote || card.kind !== 'note') {
+      if (!onRenameNote) {
         setMenu(null)
         return
       }

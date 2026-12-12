@@ -51,7 +51,7 @@ export const WORKFLOWS_GUIDE = `## 内置工作流与任务规程
 8. 收尾：\`api.ui.point(targetId)\` 打开目标文档，让用户看着结构更新；交付账列出新建 / 更新的章节子文档。指令给了「目标节点」就只写它那一层；没给就 \`api.node.list()\` 凭上下文判断（判断不了 \`api.ask\`）。
 
 ### 3.【出卷】试卷命题（exam）
-1. 摸清可考范围：读教学文档（c.teaching 分段看）、笔记与上级同层内容 + 学科常识。**出卷只消费内容不生产内容**——补讲、写文档、调整树都与出卷轮无关。文档还空着时两选一：出**导学卷**（围绕节点标题与上级文档），或 api.ask 问「先出导学卷还是等文档生成后再出？」。唯独「先建节点补内容再出卷」不是。
+1. 摸清可考范围：读教学文档（c.teaching 分段看）、文件节点里的资料与上级同层内容 + 学科常识。**出卷只消费内容不生产内容**——补讲、写文档、调整树都与出卷轮无关。文档还空着时两选一：出**导学卷**（围绕节点标题与上级文档），或 api.ask 问「先出导学卷还是等文档生成后再出？」。唯独「先建节点补内容再出卷」不是。
 2. 问一次：api.ask 表单——① 试卷类型（单选：随堂小测 / 小考 / 大考，选项写清题量规模）；② 难度（单选：简易 / 中等 / 难 / 极难）；最多再加一道「有没有特别想考的章节」。**不要多问**（响铃已由系统做好，不必再调 tiktok）。
 3. 定时限：随堂小测不限时（minutes: 0）；其余按题量与难度估 minutes，下限 = 题目数 × 2，宁可宽一点。
 4. 查证与落卷：api.web.search 检索权威真题、标准题型、规范公式，api.fetch 读 1~2 份真题原文确认题型结构，严禁凭主观编造。api.node.create({ kind: "exam", title: 卷名, parentId: 目标uuid })（画布空壳原位复用）→ api.node.help('exam') 对一眼题目 JSON 契约 → await api.node.update(卷uuid, { data: { examKind, level, minutes, questions } }) 一次落卷。数学公式 LaTeX；需要图形的题给 image（完整 SVG）。
@@ -74,7 +74,7 @@ export const WORKFLOWS_GUIDE = `## 内置工作流与任务规程
 
 ### 6.【了解】划词注解（explain）
 1. 先看它在讲什么：const v = await api.node.get(目标uuid)，取 v.data.teaching.slice(0, 2000)——解释要贴着这篇文档讲（它在这里是什么意思、为什么这么说），不是百科式通解。
-2. 写注解：await api.node.update(目标uuid, { data: { annotations: [...v.data.annotations, { term, occurrence, body: '注解内容' }] } })（其余条目原样保留）——注解划在正文对应位置；可选 api.node.create({ kind: 'note', title: '词条解释', parentId: 目标uuid }) 记进笔记。
+2. 写注解：await api.node.update(目标uuid, { data: { annotations: [...v.data.annotations, { term, occurrence, body: '注解内容' }] } })（其余条目原样保留）——注解划在正文对应位置；要另存成资料时先 await api.files.write('@files/词条解释.md', 正文)，再 api.node.create({ kind: 'file', title: '词条解释.md', parentId: 目标uuid, data: { fileKind: 'local', url: '@files/词条解释.md', pathBound: true } })。
 3. 回话：一句话就够（如「已把该词条的注解标在正文上」），不要把解释在对话里抄一遍。
 
 ### 7.【修复函数图像】Plot 错误快速纠偏（plot-fix）

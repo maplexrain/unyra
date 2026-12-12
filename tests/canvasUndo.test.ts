@@ -47,16 +47,6 @@ function addNode(s: LearnStore, node: NodeRecord, parent = 'd1'): LearnStore {
 }
 
 describe('captureCanvasDelete：V4 画布删除的每一类节点都能撤回', () => {
-  it('游离笔记：连同正文接回节点表', () => {
-    const note: NodeRecord<'note'> = { id: 'n1', goalId: 'g1', kind: 'note', title: '随手记', createdAt: NOW, updatedAt: NOW, data: { content: '正文' } }
-    const s = addNode(base(), note)
-    const entry = captureCanvasDelete(s, 'n1')
-    expect(entry).toMatchObject({ kind: 'node', label: '随手记' })
-    if (entry?.kind !== 'node') return
-    expect(entry.snapshot.nodes.map((n) => n.id)).toEqual(['n1'])
-    expect(applyUndo(without(s, 'n1'), entry).store.nodes.n1).toMatchObject({ id: 'n1', kind: 'note' })
-  })
-
   it('游离超级文档：连同 HTML 接回节点表', () => {
     const sdoc: NodeRecord<'superdoc'> = { id: 's1', goalId: 'g1', kind: 'superdoc', title: '总结', createdAt: NOW, updatedAt: NOW, data: { html: '<p>正文</p>' } }
     const s = addNode(base(), sdoc)
@@ -75,8 +65,8 @@ describe('captureCanvasDelete：V4 画布删除的每一类节点都能撤回', 
     expect(r.store.edges.some((e: NodeEdge) => e.from === 'd1' && e.to === 'f1')).toBe(true)
   })
 
-  it('项目 / 视频节点：实体与树边都能接回', () => {
-    const project: NodeRecord<'project'> = { id: 'p1', goalId: 'g1', kind: 'project', title: '源码', createdAt: NOW, updatedAt: NOW, data: { path: 'src', pathKind: 'relative' } }
+  it('目录 / 视频节点：实体与树边都能接回', () => {
+    const project: NodeRecord<'directory'> = { id: 'p1', goalId: 'g1', kind: 'directory', title: '源码', createdAt: NOW, updatedAt: NOW, data: { path: 'src', pathKind: 'relative' } }
     const video: NodeRecord<'video'> = { id: 'v1', goalId: 'g1', kind: 'video', title: '视频', createdAt: NOW, updatedAt: NOW, data: { videoId: null, input: '' } }
     let s = addNode(addNode(base(), project), video)
     for (const id of ['p1', 'v1']) {

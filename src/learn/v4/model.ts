@@ -10,14 +10,13 @@ import type { Annotation, AnnotationAnchor, AnnotationKind, AnnotationTurn } fro
 
 /* ---------- 类型身份 ---------- */
 
-/** 9 种节点类型（V4 起正式移除 `entry`：目标入口是 `goal.rootNodeId` 的投影，不再是一条节点） */
+/** 9 种节点类型（`note` 已并入文件节点，`project` 已更名为目录节点） */
 export type NodeKind =
   | 'doc'
-  | 'note'
   | 'superdoc'
   | 'exam'
   | 'video'
-  | 'project'
+  | 'directory'
   | 'file'
   | 'web'
   | 'classroom'
@@ -55,12 +54,6 @@ export interface DocData {
   lastStudiedAt?: number
 }
 
-export interface NoteData {
-  content: string
-  format?: string
-  summary?: string
-}
-
 export interface SuperdocData {
   html: string
 }
@@ -83,7 +76,7 @@ export interface VideoData {
 export interface ProjectData {
   path: string
   pathKind: 'relative' | 'absolute'
-  /** 这条路径是否已经“绑定锁死”（目前只用于文件节点；项目节点保留字段给未来统一） */
+  /** 这条路径是否已经“绑定锁死”（文件节点与目录节点共用） */
   pathBound?: boolean
   /** 路径输入来自拓扑手动创建：未点击标题打开前不自动绑定 */
   manualPath?: boolean
@@ -181,11 +174,10 @@ export interface GroupData {
 /** 类型 → 业务字段的映射；`NodeRecord<K>` 的 `data` 由它取值 */
 export interface NodeDataMap {
   doc: DocData
-  note: NoteData
   superdoc: SuperdocData
   exam: ExamData
   video: VideoData
-  project: ProjectData
+  directory: ProjectData
   file: FileData
   web: WebData
   classroom: ClassroomData

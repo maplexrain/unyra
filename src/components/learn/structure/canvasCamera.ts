@@ -20,7 +20,6 @@ const CAMERA_TRANSITION = 'transform 300ms cubic-bezier(0.16, 1, 0.3, 1)'
 export interface CanvasCameraDeps {
   containerRef: RefObject<HTMLDivElement | null>
   planeRef: RefObject<HTMLDivElement | null>
-  trashRef: RefObject<HTMLDivElement | null>
   goalId: string
   cards: CardView[]
   height: HeightOf
@@ -40,7 +39,6 @@ export interface CanvasCameraDeps {
 export function useCanvasCamera({
   containerRef,
   planeRef,
-  trashRef,
   goalId,
   cards,
   height,
@@ -329,11 +327,6 @@ export function useCanvasCamera({
     }
   }, [containerRef])
 
-  const isOverTrash = useCallback((clientX: number, clientY: number) => {
-    const rect = trashRef.current?.getBoundingClientRect()
-    if (!rect) return false
-    return clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom
-  }, [trashRef])
   return {
     view,
     camera,
@@ -351,6 +344,5 @@ export function useCanvasCamera({
     centerOn,
     focusCard,
     toWorld,
-    isOverTrash,
   }
 }

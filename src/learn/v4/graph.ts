@@ -115,6 +115,7 @@ export function canConnect(state: V4GraphCore, from: string, to: string): Connec
   if (!toNode) return fail(`下游节点 ${to} 不存在`)
   if (from === to) return fail('节点不能连自己')
   if (fromNode.goalId !== toNode.goalId) return fail('跨目标不能连线')
+  if (fromNode.kind === 'group') return fail('归纳节点只能被上级挂载，不能再向下游连线')
   if ((indexOf(state.edges).out.get(from) ?? []).some((e) => e.to === to)) {
     return fail('这条连线已经存在')
   }

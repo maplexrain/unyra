@@ -28,15 +28,13 @@ export interface LinkHandlersDeps {
 
 /**
  * 一个节点对应的页签。节点的「主内容」是什么，就开什么：
- * 文档节点开教学文档、笔记节点开自己那枚笔记、超级文档 / 试卷 / 课堂 / 视频
- * 各开各的页签；文件与网页节点按磁盘路径 / URL 打开；项目节点没有页签。
+ * 文档节点开教学文档、文件节点按磁盘路径打开、超级文档 / 试卷 / 课堂 / 视频
+ * 各开各的页签；网页节点开网页；目录节点没有页签。
  */
 function tabRefForNode(store: LearnStore, node: NodeRecord): TabRef | null {
   switch (node.kind) {
     case 'doc':
       return { kind: 'teach', nodeId: node.id }
-    case 'note':
-      return { kind: 'note', nodeId: node.id }
     case 'superdoc':
       return { kind: 'super', nodeId: node.id }
     case 'exam': {
@@ -100,12 +98,7 @@ export function useLinkHandlers({ getLatest, openTab, onToast }: LinkHandlersDep
         onToast(t('链接指向的节点没有可直接打开的页签'))
         return
       }
-      const content =
-        node.kind === 'doc'
-          ? (node as NodeRecord<'doc'>).data.teaching
-          : node.kind === 'note'
-            ? (node as NodeRecord<'note'>).data.content
-            : ''
+      const content = node.kind === 'doc' ? (node as NodeRecord<'doc'>).data.teaching : ''
       const jump =
         content && (line !== undefined || endLine !== undefined || select)
           ? needleForDoc(content, { line, endLine, select })
@@ -178,10 +171,14 @@ export function useLinkHandlers({ getLatest, openTab, onToast }: LinkHandlersDep
         }
       }
       const name = raw.split(/[\\/]/).pop()?.trim() ?? ''
-      const hit = getAllNodes(s).find((n) => n.kind === 'note' && n.title === name)
-      if (hit) {
-        openTab({ kind: 'note', nodeId: hit.id })
-        return
+      const hit = getAllNodes(s).find((n) => n.kind === 'file' && n.title === name)
+      const file = hit ? getNodeOfKind(s, hit.id, 'file') : undefined
+      if (file) {
+        const path = localPathOfFileNode(s, file)
+        if (path) {
+          openTab({ kind: 'local', path, title: file.title, fileNodeId: file.id, goalId: file.goalId })
+          return
+        }
       }
       onToast(t('没有找到「{0}」这份 Markdown 文件', name))
     })

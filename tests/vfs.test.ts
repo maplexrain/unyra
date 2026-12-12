@@ -259,7 +259,7 @@ describe('VFS 到 LearnStore 的响应式双向同步 (storeSync)', () => {
     expect((nodesOf(next).find((n) => n.kind === 'exam')?.data as { minutes?: number })?.minutes).toBe(10)
   })
 
-  it('教学文档与笔记写入实时同步', () => {
+  it('教学文档写入实时同步', () => {
     const store = createMockStore()
     const nextDoc = syncVfsEventToStore(
       {
@@ -272,20 +272,6 @@ describe('VFS 到 LearnStore 的响应式双向同步 (storeSync)', () => {
       store,
     )
     expect((nextDoc.nodes.node_1?.data as { teaching?: string }).teaching).toBe('# 新教学正文')
-
-    const nextNote = syncVfsEventToStore(
-      {
-        path: 'docs/微积分/导数.notes/错题.md',
-        relativePath: 'docs/微积分/导数.notes/错题.md',
-        content: '错题记录',
-        action: 'write',
-        source: 'vfs',
-      },
-      store,
-    )
-    expect(getAllNodes(nextNote).filter((n) => n.kind === 'note')).toHaveLength(1)
-    expect(getAllNodes(nextNote).find((n) => n.kind === 'note')?.title).toBe('错题')
-    expect((getAllNodes(nextNote).find((n) => n.kind === 'note')?.data as { content?: string })?.content).toBe('错题记录')
   })
 
   it('元数据 .meta.json 实时同步描述与掌握状态', () => {

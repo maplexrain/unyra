@@ -43,7 +43,7 @@ function fromBase64(base64: string): Uint8Array {
 }
 
 const LEGACY_NOTE_HINT =
-  '「笔记/…」「notes/…」快捷路径已废弃：正文改用 api.node.get(笔记 id) 读、api.node.update 写；文件读写请给 @workspace/…、@files/… 或绝对路径'
+  '「笔记/…」「notes/…」快捷路径已退役：笔记已迁移为文件节点，请用 api.node.search 找到对应 file 节点，或直接读写 @files/… 文件'
 
 /** 真实文件系统域：files.read/write/edit/list/stat/mkdir/copy/move/delete（+ files.download 在 workspace 组） */
 export function installFiles(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {

@@ -8,10 +8,10 @@
 
 import { memo, useEffect, useRef, useState } from 'react'
 import type { CSSProperties, HTMLAttributes } from 'react'
-import { Copy, FolderOpen, Lock } from 'lucide-react'
+import { Copy, FolderOpen, Lock, Plus } from 'lucide-react'
 import type { FileNodeKind, LearnStore } from '../../../learn/types'
 import { getNodeOfKind } from '../../../learn/v4/selectors'
-import { uploadGoalFileWithHash } from '../../../learn/v4/fileOps'
+import { createGoalFile, createGoalTextFile, uploadGoalFileWithHash } from '../../../learn/v4/fileOps'
 import { canonicalFileUrl, fileNameFromPath, resolveFileUrlRef } from '../../../learn/pathAliases'
 import { userAbsPath } from '../../../lib/storage'
 import { native } from '../../../lib/native'
@@ -122,6 +122,13 @@ export const VideoCardRow = memo(function VideoCardRow({
 
 type PathCheck = 'unknown' | 'checking' | 'valid' | 'invalid'
 
+/**
+ * 预置 docx 模板：只有一个空段落 + A4 页面设置的最小 OOXML 包。
+ * 不从磁盘读模板，是因为「新建文件」必须离线可用，也不能被用户删掉。
+ */
+const EMPTY_DOCX_BASE64 =
+  'UEsDBBQAAAAIAE+0jF15bjPX7AAAAK0BAAATAAAAW0NvbnRlbnRfVHlwZXNdLnhtbH2Qy07DMBBFf8XyFsUOLBBCcbrgsQQW5QMse5JYtWcsjxvSv0dpSxeosL6Pc3W7zZKimKFwIDTyVrVSADryAUcjP7evzYMUXC16GwnByAOw3PTd9pCBxZIispFTrflRa3YTJMuKMuCS4kAl2cqKyqizdTs7gr5r23vtCCtgberaIfvuGQa7j1W8LBXwtKNAZCmeTsaVZaTNOQZnayDUM/pflOZMUAXi0cNTyHyzpCj1VcKq/A04595nKCV4EB+21DebwEj9RcVrT26fAKv6v+bKThqG4OCSX9tyIQfMAccU1UVJNuDPfn28u/8GUEsDBBQAAAAIAE+0jF1pqRdHzQAAACgBAAARAAAAd29yZC9kb2N1bWVudC54bWxFj9FqxCAQRX9F5r3RtEtIJWbf+lYotP0AV10jqCNqa7ZfX1xY8jLDYS733lnOe/Dk1+TiMAoYBwbERIXaRSvg++vtaQZSqoxaeoxGwM0UOK9L4xrVTzCxkj34WHgTsNWaOKVFbSbIMmAycQ/+ijnIWgbMljbMOmVUphQXbfD0mbGJBukidMsL6lvfifZZjKof+c7284+0HjGOr2wC0vgmYJzmlxnu0mTfZSaNV0wCxtOJdUl2dqsHXrBWDAd7c31c6brQI48+itDjyfUfUEsDBBQAAAAIAE+0jF2b/TfqsQAAACkBAAALAAAAX3JlbHMvLnJlbHONz8FqwzAQBNBfEXuv5eQQQrDsSwjkWtwPENLaFpV2hVZNnb/PJYc49NDrMLxhumFNUd2wSGAysGtaUEiOfaDZwNd4+TiCkmrJ28iEBu4oMPTdJ0ZbA5MsIYtaUyQxsNSaT1qLWzBZaTgjrSlOXJKt0nCZdbbu286o92170OXVgK2prt5AufodqPGe8T82T1NweGb3k5DqHxNvDVCjLTNWA79cvPbPuFlTBN13enOxfwBQSwECFAAUAAAACABPtIxdeW4z1+wAAACtAQAAEwAAAAAAAAAAAAAAAAAAAAAAW0NvbnRlbnRfVHlwZXNdLnhtbFBLAQIUABQAAAAIAE+0jF1pqRdHzQAAACgBAAARAAAAAAAAAAAAAAAAAB0BAAB3b3JkL2RvY3VtZW50LnhtbFBLAQIUABQAAAAIAE+0jF2b/TfqsQAAACkBAAALAAAAAAAAAAAAAAAAABkCAABfcmVscy8ucmVsc1BLBQYAAAAAAwADALkAAADzAgAAAAA='
+
 /** 文件节点相对路径 → 动态算出的磁盘绝对路径；网页 / 绝对路径 / 解析不了的情况返回 null */
 export function absoluteLocalPathOf(url: string, goalId: string, nodeId: string): string | null {
   const ref = resolveFileUrlRef(url, { goalId, nodeId })
@@ -194,6 +201,10 @@ export const FileCardRow = memo(function FileCardRow({
   const [urlVal, setUrlVal] = useState(storedUrl)
   const timerRef = useRef<number | null>(null)
   const [pathCheck, setPathCheck] = useState<PathCheck>('unknown')
+  /** 空白文件卡：创建菜单 / 从磁盘选择 */
+  const [createOpen, setCreateOpen] = useState(false)
+  const [customName, setCustomName] = useState('')
+  const [creating, setCreating] = useState(false)
 
   useEffect(() => {
     setUrlVal(storedUrl)
@@ -291,8 +302,73 @@ export const FileCardRow = memo(function FileCardRow({
     commitUrl(urlVal)
   }
 
-  const handlePickLocalFile = (e: React.MouseEvent) => {
-    e.stopPropagation()
+  const defaultStem = () => {
+    const raw = (fileEntity?.title || card.title || '新建文件').trim()
+    return raw.replace(/\.(md|markdown|txt|tex|docx|html?)$/i, '').trim() || '新建文件'
+  }
+
+  const mimeOfName = (name: string): string => {
+    if (/\.md$/i.test(name)) return 'text/markdown;charset=utf-8'
+    if (/\.tex$/i.test(name)) return 'text/x-tex;charset=utf-8'
+    if (/\.html?$/i.test(name)) return 'text/html;charset=utf-8'
+    if (/\.docx$/i.test(name)) return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+    return 'text/plain;charset=utf-8'
+  }
+
+  const createNamedFile = async (rawName: string) => {
+    const name = rawName.trim()
+    if (!name || creating) return
+    setCreating(true)
+    try {
+      let res: { fileName: string; url: string } | { error: string }
+      if (/\.docx$/i.test(name)) {
+        const bin = atob(EMPTY_DOCX_BASE64)
+        const bytes = new Uint8Array(bin.length)
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+        res = await createGoalFile(store, goalId, name, bytes, mimeOfName(name))
+      } else {
+        res = await createGoalTextFile(store, goalId, name, '', mimeOfName(name))
+      }
+      if ('error' in res) {
+        onToast?.(res.error)
+        return
+      }
+      setUrlVal(res.url)
+      setCreateOpen(false)
+      setCustomName('')
+      const r = onBindFile?.(card.uuid, {
+        fileKind: 'local',
+        url: res.url,
+        title: res.fileName,
+        titleCustomized: true,
+        pathBound: true,
+        manualPath: false,
+      })
+      if (r && typeof r === 'object' && 'error' in r && typeof r.error === 'string') onToast?.(r.error)
+    } catch (err) {
+      console.error('创建文件失败', err)
+      onToast?.(t('创建文件失败'))
+    } finally {
+      setCreating(false)
+    }
+  }
+
+  const createPreset = (ext: string) => {
+    void createNamedFile(`${defaultStem()}${ext}`)
+  }
+
+  const submitCustomName = () => {
+    const name = customName.trim()
+    const dot = name.lastIndexOf('.')
+    if (dot <= 0 || dot === name.length - 1) {
+      onToast?.(t('请输入带后缀的完整文件名，例如 读书笔记.md'))
+      return
+    }
+    void createNamedFile(name)
+  }
+
+  const handlePickLocalFile = (e?: React.MouseEvent) => {
+    e?.stopPropagation()
     const input = document.createElement('input')
     input.type = 'file'
     input.onchange = async () => {
@@ -348,6 +424,101 @@ export const FileCardRow = memo(function FileCardRow({
   const iconName = showInput ? fileNameFromPath(urlVal || 'file') : fileNameFromPath(storedUrl)
   const validUnbound = pathCheck === 'valid' && !isBoundView
   const canReveal = !showInput && !isWeb && !!fileEntity && !!storedUrl
+
+  /* 空白文件节点：先给「创建文件」，不强迫用户先想路径 */
+  if (!storedUrl && !bound) {
+    return (
+      <div className="px-3 pb-2 select-none" onPointerDown={(e) => e.stopPropagation()}>
+        <div className="relative flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation()
+              if (!createOpen) setCustomName(`${defaultStem()}.md`)
+              setCreateOpen((v) => !v)
+            }}
+            title={t('创建文件')}
+            className="flex h-6 items-center gap-1 rounded-md border border-line/70 bg-card px-2 text-[11px] text-ink-soft transition hover:border-seal/45 hover:bg-seal/6 hover:text-seal"
+          >
+            <Plus size={11} />
+            {t('创建文件')}
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation()
+              handlePickLocalFile()
+            }}
+            className="flex h-6 cursor-pointer items-center gap-1 text-[10px] text-ink-faint underline decoration-line/80 underline-offset-2 transition hover:text-seal"
+          >
+            {t('从磁盘选择…')}
+          </button>
+
+          {createOpen && (
+            <div
+              className="topo-menu topo-file-create-menu absolute left-0 top-full z-40 mt-1 w-[232px] p-1.5"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-2 pb-1 pt-0.5 text-[10px] font-medium tracking-wide text-ink-faint">
+                {t('新建')}
+              </div>
+              <div className="flex items-center gap-1 px-1 pb-1">
+                <input
+                  value={customName}
+                  onChange={(e) => setCustomName(e.target.value)}
+                  onFocus={(e) => e.currentTarget.select()}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') submitCustomName()
+                  }}
+                  autoFocus
+                  placeholder={t('完整文件名，含后缀')}
+                  className="h-6 min-w-0 flex-1 rounded border border-line/70 bg-card px-1.5 text-[11px] outline-none focus:border-seal/50"
+                />
+                <button
+                  type="button"
+                  disabled={creating}
+                  onClick={submitCustomName}
+                  className="h-6 shrink-0 rounded bg-seal px-2 text-[10px] font-medium text-white transition hover:bg-seal-deep disabled:opacity-50"
+                >
+                  {t('创建')}
+                </button>
+              </div>
+              <div className="my-1 border-t border-line/70" />
+              {[
+                { ext: '.md', label: 'Markdown' },
+                { ext: '.txt', label: 'TXT' },
+                { ext: '.tex', label: 'TeX' },
+                { ext: '.docx', label: 'Word' },
+              ].map((p) => (
+                <button
+                  key={p.ext}
+                  type="button"
+                  disabled={creating}
+                  onClick={() => createPreset(p.ext)}
+                  className="topo-menu-item"
+                >
+                  <FileTypeIcon name={`x${p.ext}`} size={12} />
+                  <span className="min-w-0 flex-1 truncate">{t(p.label)}</span>
+                  <span className="text-[10px] text-ink-faint">{p.ext}</span>
+                </button>
+              ))}
+              <div className="my-1 border-t border-line/70" />
+              <button
+                type="button"
+                disabled={creating}
+                onClick={handlePickLocalFile}
+                className="topo-menu-item text-ink-soft"
+              >
+                <FolderOpen size={12} />
+                {t('从磁盘选择已有文件…')}
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    )
+  }
 
   if (!showInput) {
     return (

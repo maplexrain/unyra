@@ -1,10 +1,9 @@
 import { useCallback, useMemo, useRef } from 'react'
 import type { DocView, FileNodeKind, KnowledgeNode, LearnStore, TabRef } from '../../../learn/types'
-import { addConversation, markNodeSeenInStore, nodeById, resolveDisplayedConversation, noteById, writeNoteSummary, updateWebNode } from '../../../learn/v4/view'
+import { addConversation, markNodeSeenInStore, nodeById, resolveDisplayedConversation, updateWebNode } from '../../../learn/v4/view'
 import { normalizeWebInput } from '../../../learn/webUrl'
 import { getNodeOfKind, getParent } from '../../../learn/v4/selectors'
 import type { NodeKind } from '../../../learn/v4/types'
-import { generateNoteSummary } from '../../../learn/noteSummary'
 import type { StructureMap } from '../../../learn/structure'
 import { mergeStructure } from '../../../learn/structure'
 import { resolveProjectRoot } from '../../../learn/v4/projectView'
@@ -264,45 +263,6 @@ export function useCanvasChannel({
     [getLatest],
   )
 
-  /**
-   * 「生成总结」（笔记卡右键菜单）：一份笔记的 ≤200 字内容总结，落在笔记卡的卡面上。
-   * 刻意不走导师对话——这是一次请求就答得完的活（内部一次性补全，见 learn/noteSummary）；
-   * 生成完原位落 NoteFile.summary，卡片随 store 更新。
-   */
-  const startNoteSummary = useCallback(
-    (noteId: string) => {
-      const note = noteById(getLatest(), noteId)
-      if (!note) {
-        onToast(t('这份笔记已经不在了'))
-        return
-      }
-      if (!note.content.trim()) {
-        onToast(t('这份笔记还是空的，没有可总结的内容'))
-        return
-      }
-      if (!hasKey) {
-        onToast(t('生成总结需要 AI，请先在设置中填写「{0}」的 API Key', providerName))
-        onOpenSettings()
-        return
-      }
-      onToast(t('正在总结「{0}」…', note.name))
-      void generateNoteSummary({ title: note.name, content: note.content })
-        .then((summary) => {
-          const next = writeNoteSummary(getLatest(), noteId, summary)
-          if (!next) {
-            onToast(t('这份笔记已经不在了'))
-            return
-          }
-          set(next)
-          onToast(t('「{0}」的总结已生成', note.name))
-        })
-        .catch((err: unknown) => {
-          onToast(err instanceof Error ? err.message : t('总结生成失败，稍后再试'))
-        })
-    },
-    [getLatest, set, onToast, hasKey, providerName, onOpenSettings],
-  )
-
   /** 画布统一通道（一个稳定对象：OutlinePane 按 referential equality 冻结比较） */
   const canvasChannel = useMemo(
     () => ({
@@ -312,10 +272,11 @@ export function useCanvasChannel({
       onDisconnect: canvasDisconnect,
       onAddToGroup: canvasAddToGroup,
       onRemoveFromGroup: canvasRemoveFromGroup,
+      onReorderGroupMember: (groupId: string, memberId: string, toIndex: number) =>
+        ops.reorderGroupMember(groupId, memberId, toIndex),
       onCreateChildDoc: createChildDoc,
       onRenameNote: canvasRenameNote,
       onGenerateDoc: generateDocForNode,
-      onGenerateNoteSummary: startNoteSummary,
       // 视频卡的绑定 / 打开：绑定走节点的 editContent（与 agent 动手是同一条路），打开走 openTab 的组联动
       onBindVideo: (nodeUuid: string, videoId: string | null) => ops.bindVideo(nodeUuid, videoId),
       // 项目卡的路径声明：同样走节点对象的 editContent（与 agent 同一条路），拼法由路径
@@ -325,7 +286,7 @@ export function useCanvasChannel({
       onSetProjectPath: async (nodeUuid: string, path: string) => {
         const r = ops.setProjectPath(nodeUuid, path)
         if ('error' in r) return r
-        const rec = getNodeOfKind(getLatest(), nodeUuid, 'project')
+        const rec = getNodeOfKind(getLatest(), nodeUuid, 'directory')
         const entity = rec ? { ...rec.data, id: rec.id, title: rec.title, goalId: rec.goalId } : null
         const root = entity ? resolveProjectRoot(getLatest(), entity as never) : null
         if (root) {
@@ -456,7 +417,7 @@ export function useCanvasChannel({
         ops.updateVideoNode(nodeUuid, patch),
       onGenerateClassroom: (classroomUuid: string) => startGenerateClassroom(classroomUuid),
     }),
-    [canvasCreateNode, canvasDeleteNode, canvasConnect, canvasDisconnect, createChildDoc, canvasRenameNote, generateDocForNode, startGenerateClassroom, startNoteSummary, markNodeSeen, ops, openTab, getLatest, set, store, onToast],
+    [canvasCreateNode, canvasDeleteNode, canvasConnect, canvasDisconnect, createChildDoc, canvasRenameNote, generateDocForNode, startGenerateClassroom, markNodeSeen, ops, openTab, getLatest, set, store, onToast],
   )
 
   return { requestGenerateDoc, updateStructure, canvasChannel }

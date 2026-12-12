@@ -150,8 +150,9 @@ export function getBoundVideoNodes(store: LearnStore, videoId: string): NodeReco
   return getNodesByKind(store, 'video').filter((n) => n.data.videoId === videoId)
 }
 
-export function getNoteNodesOfDoc(store: LearnStore, docId: string): NodeRecord<'note'>[] {
-  return getChildren<'note'>(store, docId, 'note')
+/** 笔记节点已删除：旧调用恒为空，笔记内容在 file 节点（@files/… 的 .md）里。 */
+export function getNoteNodesOfDoc(_store: LearnStore, _docId: string): NodeRecord<'file'>[] {
+  return []
 }
 
 export function getSuperdocsOfDoc(store: LearnStore, docId: string): NodeRecord<'superdoc'>[] {

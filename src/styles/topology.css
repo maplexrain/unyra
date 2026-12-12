@@ -86,7 +86,7 @@
   --tone: var(--topo-video);
 }
 .topo-tone-project,
-.topo-card[data-kind='project'] {
+.topo-card[data-kind='directory'] {
   --tone: var(--topo-project);
 }
 .topo-tone-file,
@@ -202,12 +202,30 @@
 
 /* 提起来的那张：阴影抬一档（不 scale，见文件头） */
 .topo-card.is-lifted {
-  z-index: 30;
+  /* 必须高于「拖到归纳卡上」的缩放态：被拖的卡永远在最上面，
+     否则拖到归纳卡位置时会被目标卡盖住半张。 */
+  z-index: 32;
   translate: 0 -3px;
   border-color: color-mix(in oklab, var(--tone) 80%, var(--color-line));
   box-shadow:
     0 0 0 1px color-mix(in srgb, var(--tone) 30%, transparent),
     0 26px 44px -18px color-mix(in srgb, var(--color-ink) 46%, transparent);
+}
+
+/* 拖着一个节点压在归纳卡上：归纳卡放大到 1.05，明确「松手会收进这里」。
+   只改 scale，不动布局与坐标，松手后回到 1。 */
+.topo-card.is-drop-target {
+  scale: 1.05;
+  z-index: 31;  border-color: color-mix(in oklab, var(--tone) 86%, var(--color-line));
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--tone) 30%, transparent),
+    0 22px 40px -18px color-mix(in srgb, var(--color-ink) 44%, transparent);
+}
+
+/* 空白文件卡的「创建文件」菜单挂在卡片里：卡片自身是 stacking context，
+   子元素的 z-40 压不过连线高亮层（35）。这里把整张卡抬到连线层之上。 */
+.topo-card:has(.topo-file-create-menu) {
+  z-index: 40;
 }
 
 /* 视口外的占位卡：只要一个轮廓，别闪 */
@@ -424,11 +442,55 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  /* 右侧留出移除按钮的位置：菱形接入点已经移到卡片边框外侧，不再占行内空间 */
-  padding: 0 22px 0 6px;
+  /* 左侧留拖拽把手，右侧留移除按钮：菱形接入点已经移到卡片边框外侧，不再占行内空间 */
+  padding: 0 22px 0 16px;
   border-radius: 6px;
   cursor: pointer;
   transition: background-color 140ms ease;
+}
+
+/* 归纳行的拖拽把手：只有从把手按下才进入排序，点行仍然是打开页签 */
+.topo-group-grip {
+  position: absolute;
+  left: 1px;
+  top: 50%;
+  translate: 0 -50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 13px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-ink-faint);
+  opacity: 0;
+  cursor: grab;
+  touch-action: none;
+  z-index: 3;
+  transition: opacity 120ms ease, color 120ms ease;
+}
+
+.topo-group-row:hover .topo-group-grip,
+.topo-group-row.is-dragging .topo-group-grip {
+  opacity: 0.6;
+}
+
+.topo-group-grip:hover {
+  opacity: 1;
+  color: var(--tone);
+}
+
+.topo-group-grip:active {
+  cursor: grabbing;
+}
+
+.topo-group-row.is-dragging {
+  opacity: 0.45;
+}
+
+.topo-group-row.is-drop-at {
+  box-shadow: inset 0 2px 0 var(--tone);
 }
 
 .topo-group-row:hover {
@@ -823,6 +885,19 @@
   font-weight: 600;
   letter-spacing: 0.01em;
   user-select: none;
+}
+
+/* 按住 Ctrl：标题停在原地，变成可点的跳转按钮 */
+.topo-edge-label.is-frozen {
+  pointer-events: all;
+  cursor: pointer;
+  fill: var(--color-seal);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-thickness: 1px;
+}
+.topo-edge-label.is-frozen:hover {
+  fill: var(--color-seal-deep);
 }
 
 /* 跟手的那条橡皮筋 */

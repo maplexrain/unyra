@@ -49,6 +49,23 @@ describe('自动排列：分层折叠 / 纯密铺', () => {
     expect(file.y + view.heightOf(file) / 2).toBeCloseTo(doc.y + view.heightOf(doc) / 2, 5)
   })
 
+  it('分层折叠按列优先排子节点：第一列填满再换下一列', () => {
+    const nodes: NodeRecord[] = [docNode('r', '根文档', 'g1', '正文')]
+    const edges: NodeEdge[] = []
+    for (let i = 0; i < 5; i += 1) {
+      nodes.push(docNode(`c${i}`, `分支${i}`, 'g1', '正文'))
+      edges.push({ from: 'r', to: `c${i}`, createdAt: FIXTURE_NOW })
+    }
+    const store = makeV4Store(nodes, [goalRecord('g1', '目标', 'r')], edges)
+    const view = deriveCanvas(store, 'g1', { version: 2, positions: {}, layoutMode: 'folded' })
+    const children = view.cards
+      .filter((card) => card.uuid.startsWith('c'))
+      // 先按列（x）再按列内行（y）：列优先时顺序应与创建顺序一致
+      .sort((a, b) => a.x - b.x || a.y - b.y)
+      .map((card) => card.uuid)
+    expect(children).toEqual(['c0', 'c1', 'c2', 'c3', 'c4'])
+  })
+
   it('纯密铺与分层折叠产出不同坐标，且两种方式都不让卡片重叠', () => {
     const store = makeLayoutStore()
     const folded = deriveCanvas(store, 'g1', { version: 2, positions: {}, layoutMode: 'folded' })

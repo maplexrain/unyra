@@ -11,7 +11,7 @@
  * 层次纪律：遮罩与面板祖先都**不带 backdrop-blur**——StructureCanvas 里有 fixed 定位的
  * 浮层（画布右键菜单、拖拽影子），带这些属性的祖先会把它们劫持成相对自己定位。
  * 入场 / 退场用 moji-fade 与 moji-struct 两套关键帧：遮罩淡入淡出，面板浮起再落下。
- * 面板比例按用户给的参考（约 91vw × 76vh，居中）。
+ * 面板比例按用户给的参考（90vw × 90vh，居中）。
  */
 import { useCallback, useEffect, useRef } from 'react'
 import type { LearnStore } from '../../../learn/types'
@@ -114,7 +114,7 @@ export default function StructOverlay({ goalId, store, onChangeStructure, docs, 
       <div
         onMouseDown={(e) => e.stopPropagation()}
         onContextMenu={(e) => e.stopPropagation()}
-        className={'topo-window relative flex h-[76vh] w-[91vw] overflow-hidden ' + (closing ? 'moji-struct-out' : open ? 'moji-struct-in' : '')}
+        className={'topo-window relative flex h-[90vh] w-[90vw] overflow-hidden ' + (closing ? 'moji-struct-out' : open ? 'moji-struct-in' : '')}
       >
         <div className="relative min-h-0 flex-1">
           <OutlineView

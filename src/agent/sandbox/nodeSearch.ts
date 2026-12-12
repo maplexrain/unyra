@@ -9,7 +9,6 @@ import type {
   DocData,
   ExamData,
   FileData,
-  NoteData,
   NodeRecord,
   ProjectData,
   SuperdocData,
@@ -41,10 +40,6 @@ export function searchableContent(node: NodeRecord): string {
       const data = node.data as DocData
       return join([data.description, data.teaching])
     }
-    case 'note': {
-      const data = node.data as NoteData
-      return join([data.content, data.summary])
-    }
     case 'superdoc': {
       const data = node.data as SuperdocData
       return stripHtml(data.html)
@@ -61,7 +56,7 @@ export function searchableContent(node: NodeRecord): string {
       const data = node.data as VideoData
       return join([data.input])
     }
-    case 'project': {
+    case 'directory': {
       const data = node.data as ProjectData
       return join([data.path])
     }

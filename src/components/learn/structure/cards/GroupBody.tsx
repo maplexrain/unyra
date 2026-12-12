@@ -6,12 +6,15 @@
  * 数据上就是从被内嵌节点出发，归纳卡不记录、也不接管这条连接。
  */
 
+import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { GripVertical } from 'lucide-react'
 import { KindIcon } from '../CanvasChrome'
 import { FileTypeIcon } from '../../FileTypeIcon'
 import type { CardView } from '../structureView'
 import { SLOT_ROW, toneOf } from '../structureView'
 import { extOf, fileNameOf } from '../../../../learn/tabs'
 import { kindLabel } from '../../../../learn/v4/registry'
+import { CARD_W } from '../../../../learn/v4/canvasMetrics'
 import { t } from '../../../../i18n'
 
 /** 归纳行的创建时间：tip 里只到日，老数据的异常值直接留空 */
@@ -25,11 +28,53 @@ function createdAtText(value?: number | string): string {
 export function GroupBody({
   card,
   onRemoveFromGroup,
+  onReorderMember,
 }: {
   card: CardView
   onRemoveFromGroup?: (groupUuid: string, memberUuid: string) => void
+  onReorderMember?: (groupUuid: string, memberUuid: string, toIndex: number) => void
 }) {
   const members = card.members ?? []
+  const listRef = useRef<HTMLDivElement | null>(null)
+  const dragRef = useRef<{ from: number; pointerId: number } | null>(null)
+  const [dragFrom, setDragFrom] = useState<number | null>(null)
+  const [dropAt, setDropAt] = useState<number | null>(null)
+
+  const endDrag = (commit: boolean) => {
+    const drag = dragRef.current
+    dragRef.current = null
+    if (commit && drag && dropAt != null && dropAt !== drag.from && onReorderMember) {
+      const member = members[drag.from]
+      if (member) onReorderMember(card.uuid, member.uuid, dropAt)
+    }
+    setDragFrom(null)
+    setDropAt(null)
+  }
+
+  const onGripDown = (e: ReactPointerEvent<HTMLButtonElement>, index: number) => {
+    e.preventDefault()
+    e.stopPropagation()
+    e.currentTarget.setPointerCapture(e.pointerId)
+    dragRef.current = { from: index, pointerId: e.pointerId }
+    setDragFrom(index)
+    setDropAt(index)
+  }
+
+  const onGripMove = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    if (!dragRef.current) return
+    e.stopPropagation()
+    const rows = [...(listRef.current?.querySelectorAll<HTMLElement>('[data-group-member]') ?? [])]
+    let next = rows.length - 1
+    for (let i = 0; i < rows.length; i += 1) {
+      const rect = rows[i].getBoundingClientRect()
+      if (e.clientY < rect.top + rect.height / 2) {
+        next = i
+        break
+      }
+    }
+    setDropAt(Math.max(0, Math.min(members.length - 1, next)))
+  }
+
   if (!members.length) {
     return (
       <div className="topo-group-empty">
@@ -39,8 +84,8 @@ export function GroupBody({
     )
   }
   return (
-    <div className="topo-group-list">
-      {members.map((member) => {
+    <div className="topo-group-list" ref={listRef}>
+      {members.map((member, index) => {
         const fileName = member.fileUrl ? fileNameOf(member.fileUrl) : ''
         const iconName = member.kind === 'file' ? (fileName || member.title) : ''
         const ext = iconName ? extOf(iconName) : ''
@@ -56,9 +101,26 @@ export function GroupBody({
         <div
           key={member.uuid}
           data-group-member={member.uuid}
-          className={`topo-group-row ${toneOf(member.kind)}`}
+          className={`topo-group-row ${toneOf(member.kind)}${dragFrom === index ? ' is-dragging' : ''}${
+            dropAt === index && dragFrom != null && dragFrom !== index ? ' is-drop-at' : ''
+          }`}
           style={{ height: SLOT_ROW }}
         >
+          {onReorderMember && (
+            <button
+              type="button"
+              className="topo-group-grip"
+              title={t('拖动调整归纳顺序')}
+              aria-label={t('拖动调整 {0} 的顺序', member.title)}
+              onPointerDown={(e) => onGripDown(e, index)}
+              onPointerMove={onGripMove}
+              onPointerUp={() => endDrag(true)}
+              onPointerCancel={() => endDrag(false)}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <GripVertical size={11} />
+            </button>
+          )}
           <span className={`topo-group-kind ${toneOf(member.kind)}`}>{icon(13)}</span>
           <span className="topo-group-title" title={member.title}>
             {member.title}
@@ -87,7 +149,12 @@ export function GroupBody({
             title="从这里拉线：接的是这个被归纳节点自己的下游"
           />
           {/* 悬停 tip：从行左缘弹出，三角指回这一行；只读展示，不接指针 */}
-          <div className="topo-group-tip" role="tooltip">
+          <div
+            className="topo-group-tip"
+            role="tooltip"
+            // 默认宽度 = 文档节点卡宽的 4/5（CARD_W * 0.8）；长标题与标签仍按此宽度换行。
+            style={{ width: Math.round(CARD_W * 0.8) }}
+          >
             <div className="topo-group-tip-head">
               <span className={`topo-group-kind ${toneOf(member.kind)}`}>{icon(12)}</span>
               <span className="topo-group-tip-title">{member.title}</span>

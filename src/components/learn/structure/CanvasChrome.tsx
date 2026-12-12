@@ -6,7 +6,7 @@
 
 import { memo, useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
-import { Check, ChevronUp, FolderTree, LayoutGrid, Trash2 } from 'lucide-react'
+import { Check, ChevronUp, FolderTree, LayoutGrid } from 'lucide-react'
 import type { StructureMap } from '../../../learn/structure'
 import {
   boundsOf,
@@ -52,14 +52,6 @@ export const KindIcon = memo(function KindIcon({ kind, size = 16 }: { kind: Node
       </svg>
     )
   }
-  if (kind === 'note') {
-    return (
-      <svg {...common}>
-        <path d="M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11l5-5V5a2 2 0 0 0-2-2Z" />
-        <path d="M15 21v-4a2 2 0 0 1 2-2h4" />
-      </svg>
-    )
-  }
   if (kind === 'video') {
     // monitor-play 的同款笔画：屏幕 + 居中播放三角 + 底座（比例对齐 lucide，不自造异形）
     return (
@@ -71,7 +63,7 @@ export const KindIcon = memo(function KindIcon({ kind, size = 16 }: { kind: Node
       </svg>
     )
   }
-  if (kind === 'project') {
+  if (kind === 'directory') {
     // 文件夹 + 内部两行缩进条目：一眼是「一个目录」（比例对齐 lucide，不自造异形）
     return (
       <svg {...common}>
@@ -406,22 +398,6 @@ export function CanvasPalette({ paletteRef }: { paletteRef: RefObject<HTMLDivEle
   )
 }
 
-/**
- * 垃圾桶：**只在拖着节点时出现**（平时它只是一块挡视线的色块），
- * 方形圆角、够大、好瞄准；层级在平面之下，所以被提起的节点永远压在它上面。
- * 删除走统一通道（实体删除），工作区的撤回能退回它。
- */
-export function CanvasTrash({ trashRef, overTrash }: { trashRef: RefObject<HTMLDivElement | null>; overTrash: boolean }) {
-  return (
-    <div
-      ref={trashRef}
-      className={`topo-trash absolute bottom-6 left-1/2 z-20 -translate-x-1/2 ${overTrash ? 'is-over' : ''}`}
-    >
-      <Trash2 size={26} />
-      {overTrash ? t('松手删除') : t('拖到这里删除')}
-    </div>
-  )
-}
 
 /** 从列表拖出来时跟着指针的那张卡（宽度/高度都跟着落地后的种类走：项目卡更宽、网页卡更高） */
 export function CanvasPaletteGhost({ paletteKind, paletteAt }: { paletteKind: NodeKind; paletteAt: { x: number; y: number } }) {

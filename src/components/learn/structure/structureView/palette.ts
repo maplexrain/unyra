@@ -15,11 +15,10 @@ import { OUTLINE_HEAD, SLOT_ROW } from './cardMetrics'
 /** 已经在 topology.css 里给了专属 --tone 的类型；其余走 .topo-tone 兜底（印章色） */
 const TONED_KINDS = new Set<NodeKind>([
   'doc',
-  'note',
   'exam',
   'superdoc',
   'video',
-  'project',
+  'directory',
   'file',
   'web',
   'classroom',
@@ -88,11 +87,10 @@ export function hashToneKey(key: string): number {
  */
 const NODE_HUES: Partial<Record<NodeKind, number>> = {
   doc: 218,
-  note: 148,
   exam: 38,
   superdoc: 278,
   video: 328,
-  project: 172,
+  directory: 172,
   web: 262,
   classroom: 198,
   group: 92,

@@ -9,7 +9,7 @@
  *
  * 约束：
  * - 归纳节点挂在“子节点过多”的父级下，成员与它是同父兄弟；
- * - 归纳节点自己可以有 1 个上游、任意下游（普通连线）；连到它 = 同时绑定它的所有成员；
+ * - 归纳节点自己可以有 1 个上游，但**没有下游接入点**：它只作为父级的挂载目标被连入；
  * - 被内嵌节点必须无父级，或与归纳节点同父级（见 `ops.addGroupMember`）。
  */
 
@@ -18,19 +18,6 @@ import { GROUP_CARD_W, groupCardHeight } from '../canvasMetrics'
 import { isRecord, list } from './shared'
 
 const MAX_MEMBERS = 60
-
-/** 中文名按拼音、数字按数值；同名再比类型，最后比创建时间 */
-const MEMBER_COLLATOR = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' })
-
-/** 创建时间可能是毫秒数或 ISO 串；缺失的排最后，不让排序抖动 */
-function compareCreatedAt(a: number | string | undefined, b: number | string | undefined): number {
-  const at = a === undefined ? Number.POSITIVE_INFINITY : typeof a === 'number' ? a : Date.parse(a)
-  const bt = b === undefined ? Number.POSITIVE_INFINITY : typeof b === 'number' ? b : Date.parse(b)
-  if (Number.isNaN(at) && Number.isNaN(bt)) return 0
-  if (Number.isNaN(at)) return 1
-  if (Number.isNaN(bt)) return -1
-  return at - bt
-}
 
 /** 只收纯 uuid 字符串；去重、保序，非法项丢掉 */
 function toMemberIds(raw: unknown, prev: GroupData | null): string[] {
@@ -69,7 +56,7 @@ export const groupKind: NodeKindSpec<'group'> = {
 
   agentDoc: {
     summary:
-      '归纳节点——挂在“子节点过多的父级”下面，收纳该父级的其他子节点：group 与成员是同级兄弟，只保存 uuid 引用，不改变成员的层级。归纳关系不是边；group 自己也能像普通节点一样连线——当别的节点连到 group 时，group 的所有成员会一起把那个节点绑定为父级（成员原有上游被替换，仍保持单上游）。',
+      '归纳节点——挂在“子节点过多的父级”下面，收纳该父级的其他子节点：group 与成员是同级兄弟，只保存 uuid 引用，不改变成员的层级。归纳关系不是边；group 只接受上游连入，没有自己的下游接入点——当别的节点连到 group 时，group 的所有成员会一起把那个节点绑定为父级（成员原有上游被替换，仍保持单上游）。',
     createFields:
       'title、parentId（必须是“子节点过多的那个父级”的 id；group 与成员同父）、tags、data.memberIds[]（先留空，建好后用 node.groupAdd 逐个收同父兄弟；不要填成员 parentId）',
     updateFields: 'title、data.memberIds（优先用 node.groupAdd / node.groupRemove 维护，避免绕过同父校验）',
@@ -94,6 +81,8 @@ export const groupKind: NodeKindSpec<'group'> = {
       return groupCardHeight(count)
     },
     present(node, ctx) {
+      // 成员顺序 = data.memberIds 的数组顺序 = 用户归纳进来的先后顺序。
+      // 不要再按名称 / 类型 / 时间重排：那会让用户刚拖进来的节点跑到别处。
       const members = node.data.memberIds.flatMap((uuid) => {
         const kind = ctx.kindOf(uuid)
         if (!kind || kind === 'group') return []
@@ -110,13 +99,6 @@ export const groupKind: NodeKindSpec<'group'> = {
           ...(tags?.length ? { tags } : {}),
         }]
       })
-      // 归纳列表是阅读用的目录，顺序必须稳定：名称 → 类型 → 创建时间。
-      members.sort(
-        (a, b) =>
-          MEMBER_COLLATOR.compare(a.title, b.title) ||
-          MEMBER_COLLATOR.compare(a.kind, b.kind) ||
-          compareCreatedAt(a.createdAt, b.createdAt),
-      )
       return {
         title: node.title || '归纳',
         subtitle: members.length ? `归纳了 ${members.length} 个节点` : '把其他节点拖进来',

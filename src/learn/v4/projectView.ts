@@ -29,7 +29,7 @@ export function sortProjectEntries(entries: readonly ProjectDirEntry[]): Project
   })
 }
 
-function toEntity(rec: NodeRecord<'project'>): ProjectNodeEntity {
+function toEntity(rec: NodeRecord<'directory'>): ProjectNodeEntity {
   return {
     id: rec.id,
     goalId: rec.goalId,
@@ -43,11 +43,11 @@ function toEntity(rec: NodeRecord<'project'>): ProjectNodeEntity {
 
 export function projectNodeById(store: LearnStore, id: string): ProjectNodeEntity | undefined {
   const rec = getNode(store, id)
-  return rec?.kind === 'project' ? toEntity(rec as NodeRecord<'project'>) : undefined
+  return rec?.kind === 'directory' ? toEntity(rec as NodeRecord<'directory'>) : undefined
 }
 
 export function projectsOf(store: LearnStore, goalId: string): ProjectNodeEntity[] {
-  return getNodesByKind(store, 'project')
+  return getNodesByKind(store, 'directory')
     .filter((r) => r.goalId === goalId)
     .map((r) => toEntity(r))
 }

@@ -49,7 +49,7 @@ export function getCanvasPerfStats(): Readonly<CanvasPerfStats> {
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FileNodeKind, LearnStore } from '../../../learn/types'
-import { CanvasControls, CanvasPalette, CanvasPaletteGhost, CanvasTrash } from './CanvasChrome'
+import { CanvasControls, CanvasPalette, CanvasPaletteGhost } from './CanvasChrome'
 import { CanvasCards } from './CanvasCards'
 import { CanvasEdges } from './CanvasEdges'
 import { CanvasEdgeOverlay } from './CanvasEdgeOverlay'
@@ -163,6 +163,8 @@ export interface StructureCanvasProps {
   onAddToGroup?: (groupUuid: string, memberUuid: string) => ChannelResult
   /** 从归纳卡里移除一行引用（不动层级与连线） */
   onRemoveFromGroup?: (groupUuid: string, memberUuid: string) => ChannelResult
+  /** 拖拽归纳行手动排序：只改 memberIds 顺序 */
+  onReorderGroupMember?: (groupUuid: string, memberUuid: string, toIndex: number) => ChannelResult
   /** 改笔记名（宿主走笔记节点的 editContent，页签跟着改） */
   onRenameNote?: (noteUuid: string, to: string) => ChannelResult
   /** 视频卡上选一个视频绑到本目标（统一通道：与 agent 的 editContent({ videoId }) 同一条路）；null = 解绑 */
@@ -175,8 +177,6 @@ export interface StructureCanvasProps {
   onUpdateVideoNode?: (nodeUuid: string, patch: { input?: string; title?: string; titleCustomized?: boolean }) => ChannelResult
   /** 给一个空文档卡点「生成文档」：交给 AI 写正文 */
   onGenerateDoc?: (nodeUuid: string, hint?: string) => void
-  /** 笔记卡右键菜单的「生成总结」：内部一次性补全（≤200 字），落在笔记卡上 */
-  onGenerateNoteSummary?: (noteId: string) => void
   /** 视频卡点「生成总览」：交给 AI 根据选集生成总览文档并挂在视频节点子级 */
   /** 项目卡设置 / 修改路径（统一通道：走节点对象的 editContent，与 agent 同一条路）；拼法由路径推断 */
   onSetProjectPath?: (nodeUuid: string, path: string) => ChannelResult | Promise<ChannelResult>
@@ -214,13 +214,13 @@ export const StructureCanvas = memo(function StructureCanvas({
   onDisconnect,
   onAddToGroup,
   onRemoveFromGroup,
+  onReorderGroupMember,
   onRenameNote,
   onBindVideo: _onBindVideo,
   onOpenVideo,
   onOpenVideoNode,
   onUpdateVideoNode,
   onGenerateDoc,
-  onGenerateNoteSummary,
   onSetProjectPath,
   onOpenProjectFile,
   onOpenFileNode,
@@ -263,7 +263,7 @@ export const StructureCanvas = memo(function StructureCanvas({
   const height = useCallback(
     (c: { uuid: string; kind: NodeKind }) => {
       const projPath = (c as CardView).project?.path ?? cards.find((it) => it.uuid === c.uuid)?.project?.path
-      if (c.kind === 'project' && projPath) {
+      if (c.kind === 'directory' && projPath) {
         const rows = projTreeRows(c.uuid)
         const treeH = rows.length ? Math.min(rows.length, PROJ_TREE_MAX_ROWS) * PROJ_TREE_ROW + CARD_PAD_B : 0
         return CARD_H + PROJ_PATH_ROW + treeH
@@ -274,7 +274,6 @@ export const StructureCanvas = memo(function StructureCanvas({
   )
 
   const containerRef = useRef<HTMLDivElement | null>(null)
-  const trashRef = useRef<HTMLDivElement | null>(null)
   /** 左侧节点列表：拖出去必须离开过它，松手才允许落地（见 Gesture.palette.leftList） */
   const paletteRef = useRef<HTMLDivElement | null>(null)
 
@@ -325,11 +324,9 @@ export const StructureCanvas = memo(function StructureCanvas({
     focusPoint,
     focusCard,
     toWorld,
-    isOverTrash,
   } = useCanvasCamera({
     containerRef,
     planeRef,
-    trashRef,
     goalId,
     cards,
     height,
@@ -539,10 +536,11 @@ export const StructureCanvas = memo(function StructureCanvas({
     clearHover,
     hoverEdge,
     hoverEdgeAt,
+    edgeLabelsFrozen,
     hoverNodeId,
     linkFrom,
     linkAt,
-    overTrash,
+    dragOverGroupId,
     marquee,
     paletteAt,
     paletteKind,
@@ -575,7 +573,6 @@ export const StructureCanvas = memo(function StructureCanvas({
     fit,
     focusCard,
     toWorld,
-    isOverTrash,
     report,
     removeNode,
     tryConnect,
@@ -733,6 +730,7 @@ export const StructureCanvas = memo(function StructureCanvas({
           draft={draft}
           flashId={flashId}
           candidateIds={candidateIds}
+          dropTargetGroupId={dragOverGroupId}
           tourOpen={tourOpen}
           viewportBox={viewportBox}
           upstreamEdgeSet={upstreamEdgeSet}
@@ -744,6 +742,7 @@ export const StructureCanvas = memo(function StructureCanvas({
           setMenu={setMenu}
           setMenuText={setMenuText}
           onRemoveFromGroup={onRemoveFromGroup}
+          onReorderGroupMember={onReorderGroupMember}
           onGenerateDoc={onGenerateDoc}
           projExpanded={projExpanded}
           projTrees={projTrees}
@@ -769,6 +768,8 @@ export const StructureCanvas = memo(function StructureCanvas({
           selectedEdge={selectedEdge}
           hoverEdge={hoverEdge}
           hoverEdgeAt={hoverEdgeAt}
+          edgeLabelsFrozen={edgeLabelsFrozen}
+          onOpenNode={openNode}
           linkAt={linkAt}
           linkFrom={linkFrom}
           edgeOrigin={edgeOrigin}
@@ -827,8 +828,6 @@ export const StructureCanvas = memo(function StructureCanvas({
       />
       <CanvasPalette paletteRef={paletteRef} />
 
-      {dragging && <CanvasTrash trashRef={trashRef} overTrash={overTrash} />}
-
       <CanvasControls
         camera={camera}
         cameraRef={cameraRef}
@@ -866,7 +865,6 @@ export const StructureCanvas = memo(function StructureCanvas({
           setMenu={setMenu}
           removeNode={removeNode}
           report={report}
-          onGenerateNoteSummary={onGenerateNoteSummary}
           onOpenVideoNode={onOpenVideoNode}
           onOpenVideo={onOpenVideo}
           onOpenFileNode={onOpenFileNode}

@@ -67,30 +67,7 @@ export function buildOpenTargets(params: BuildOpenTargetsParams): VimOpenTarget[
     })
   }
 
-  // 2. 笔记（绑定的 + 游离的）
-  for (const rec of getNodesByKind(store, 'note')) {
-    if (activeGoalId && rec.goalId !== activeGoalId) continue
-    const host = getParent(store, rec.id)
-    if (host) {
-      targets.push({
-        id: `note:${host.id}:${rec.title}`,
-        title: rec.title,
-        subtitle: `笔记 · ${host.title}`,
-        badge: '笔记',
-        kind: 'note',
-        action: () => openTab({ kind: 'note', nodeId: rec.id }),
-      })
-      continue
-    }
-    targets.push({
-      id: `note:detached:${rec.id}`,
-      title: rec.title,
-      subtitle: `游离笔记`,
-      badge: '笔记',
-      kind: 'note',
-      action: () => openTab({ kind: 'note', nodeId: rec.id }),
-    })
-  }
+  // 2. 笔记节点已删除：旧笔记已迁移成 file 节点，由下面的文件目标打开。
 
   // 4. 考试记录 (Exam attempts)
   const goalExams = getNodesByKind(store, 'exam')

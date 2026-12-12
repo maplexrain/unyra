@@ -10,7 +10,7 @@ import { add, memoryDisk, sliceWithGoal } from './helpers'
 
 function sample(): { state: V4GraphSlice; docId: string; noteId: string } {
   const doc = add(sliceWithGoal(), 'doc', '极限', { teaching: '# 正文' })
-  const note = add(doc.state, 'note', '笔记', { content: '自己的话' }, 'g1', doc.id)
+  const note = add(doc.state, 'file', '资料', { fileKind: 'local', url: '@files/资料.md', pathBound: true }, 'g1', doc.id)
   const state: V4GraphSlice = {
     ...note.state,
     positions: { [doc.id]: { x: 12, y: 30 } },

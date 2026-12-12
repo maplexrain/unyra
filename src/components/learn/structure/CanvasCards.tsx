@@ -17,7 +17,6 @@ import type { NodeKind } from '../../../learn/v4/types'
 import type { ExamActions, NodeDocActions } from '../explorer/types'
 import { t } from '../../../i18n'
 import type { ChannelResult, MenuState } from './canvasTypes'
-import { NOTE_SUMMARY_CARD_H } from './structureView/cardMetrics'
 import type { ProjDirState, ProjRow } from './canvasProjectTrees'
 import { requestAnnotationJump } from '../annotationJump'
 import { toneOf, toneStyleOf, type CardView } from './structureView'
@@ -56,6 +55,8 @@ export interface CanvasCardsProps {
   flashId: string | null
   /** 从列表拖出 / 连线时高亮**能当落点**的卡（null = 没有手势） */
   candidateIds: Set<string> | null
+  /** 拖动节点正压在归纳卡上：归纳卡轻微放大做落点反馈 */
+  dropTargetGroupId?: string | null
   /** 新手教学开着没有（教学假数据要整卡渲染） */
   tourOpen: boolean
   viewportBox: { left: number; top: number; right: number; bottom: number } | null
@@ -71,6 +72,7 @@ export interface CanvasCardsProps {
   setMenuText: Dispatch<SetStateAction<string>>
   /** 从归纳卡移除一行引用（不动节点本身） */
   onRemoveFromGroup?: (groupUuid: string, memberUuid: string) => void
+  onReorderGroupMember?: (groupUuid: string, memberUuid: string, toIndex: number) => void
   onGenerateDoc?: (nodeUuid: string, hint?: string) => void
   projExpanded: Record<string, Set<string>>
   projTrees: Record<string, Record<string, ProjDirState>>
@@ -96,7 +98,7 @@ const TOUR_NODE_ATTR: Record<string, string> = {
   'tour-mock-group': 'group',
   'tour-mock-video': 'video',
   'tour-mock-exam': 'exam',
-  'tour-mock-note': 'note',
+  'tour-mock-note': 'file',
   'tour-mock-superdoc': 'superdoc',
 }
 
@@ -111,6 +113,7 @@ export const CanvasCards = memo(function CanvasCards({
   draft,
   flashId,
   candidateIds,
+  dropTargetGroupId,
   tourOpen,
   viewportBox,
   upstreamEdgeSet,
@@ -122,6 +125,7 @@ export const CanvasCards = memo(function CanvasCards({
   setMenu,
   setMenuText,
   onRemoveFromGroup,
+  onReorderGroupMember,
   onGenerateDoc,
   projExpanded,
   projTrees,
@@ -225,7 +229,9 @@ export const CanvasCards = memo(function CanvasCards({
                 lifted ? 'is-lifted' : ''
               } ${mustRender ? '' : 'is-ghost'} ${flashId === card.uuid ? 'moji-structure-flash' : ''} ${
                 candidateIds?.has(card.uuid) ? 'moji-structure-candidate' : ''
-              } ${dimmed ? 'is-dimmed' : ''}`}
+              } ${dimmed ? 'is-dimmed' : ''} ${
+                dropTargetGroupId === card.uuid ? 'is-drop-target' : ''
+              }`}
               style={(() => {
                 const cached = cardStyleCache.get(card)
                 if (cached && cached.h === h) return cached.style
@@ -234,9 +240,7 @@ export const CanvasCards = memo(function CanvasCards({
                   left: card.x,
                   top: card.y,
                   width: cardWidthOf(card.kind),
-                  // 笔记卡带总结时：高度**随内容长**、250 封顶（maxHeight）——内容少就矮，
-                  // 装不下在卡里滚；其余卡片按内容公式给 minHeight
-                  ...(card.kind === 'note' && card.summary ? { maxHeight: NOTE_SUMMARY_CARD_H } : { minHeight: h }),
+                  minHeight: h,
                   // 悬停不抢光标（箭头就好），拖起来才换成抓住的手——「可拖」由选中态与阴影说
                   cursor: lifted ? 'grabbing' : undefined,
                 }
@@ -267,7 +271,7 @@ export const CanvasCards = memo(function CanvasCards({
                   {card.kind !== 'group' && <CardMeta card={card} />}
 
                   {card.kind === 'group' ? (
-                    <GroupBody card={card} onRemoveFromGroup={onRemoveFromGroup} />
+                    <GroupBody card={card} onRemoveFromGroup={onRemoveFromGroup} onReorderMember={onReorderGroupMember} />
                   ) : card.kind === 'doc' || card.kind === 'classroom' ? (
                     <DocBody
                       card={card}
@@ -302,7 +306,7 @@ export const CanvasCards = memo(function CanvasCards({
                       内部右侧带「选本地文件」按钮（先上传到 files/ 并按 SHA-256 去重，再引用）。
                     */
                     <FileCardRow card={card} store={store} goalId={goalId} onBindFile={onBindFile} onToast={onToast} />
-                  ) : card.kind === 'project' ? (
+                  ) : card.kind === 'directory' ? (
                     <ProjectBody
                       card={card}
                       projExpanded={projExpanded}
@@ -314,22 +318,9 @@ export const CanvasCards = memo(function CanvasCards({
                       setMenu={setMenu}
                       setMenuText={setMenuText}
                     />
-                  ) : card.kind !== 'note' ? (
+                  ) : (
                     <div title={card.subtitle} className="truncate px-3 pb-2 text-[11px] text-ink-soft">
                       {card.subtitle}
-                    </div>
-                  ) : null}
-
-                  {/*
-                    笔记总结（右键「生成总结」生成，≤200 字）：**完整展示、卡内滚动**——
-                    带总结的笔记卡固定 250 高，总结区 flex-1 撑满余下空间，装不下就在卡里滚。
-                  */}
-                  {card.kind === 'note' && card.summary && (
-                    <div
-                      title={card.summary}
-                      className="min-h-0 flex-1 select-none overflow-y-auto border-t border-line/40 px-3 pt-1.5 pb-2 text-[10.5px] leading-snug text-ink-soft"
-                    >
-                      {card.summary}
                     </div>
                   )}
 

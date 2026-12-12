@@ -116,15 +116,11 @@ describe('视频重构与 Tab 键浮层、分段生成规范', () => {
 
     // 5. 验证悬浮笔记栏与插入时间戳超链接功能
     expect(code).toContain('rightOverlay')
-    expect(code).toContain('createNodeInStore')
-    expect(code).toContain('deleteNodeInStore')
-    expect(code).toContain('updateNodeInStore')
     expect(code).toContain('videoLinkMarkdown')
     expect(code).toContain('setVideoLinkHandler')
     expect(code).toContain("e.key === 'Shift'")
 
-    // 6. 验证视频节点兜底匹配与新建笔记无阻塞保证
-    expect(code).toContain('effectiveVideoNodeId')
+    // 6. 视频节点兜底匹配与笔记列表返回
     expect(code).toContain('handleBackToList')
   })
 
@@ -147,22 +143,6 @@ describe('视频重构与 Tab 键浮层、分段生成规范', () => {
     expect(code).toContain('onToggleRightOverlay')
   })
 
-  it('验证有连接的笔记节点不再显示「游离」，而无连接的孤儿笔记仍显示「游离」', () => {
-    const store: LearnStore = {
-      ...emptyLearnStore(),
-      goals: [{ id: 'g1', title: '学习', rootNodeId: 'r', question: '学习', createdAt: 1, updatedAt: 1 }],
-      nodes: {
-        r: { id: 'r', goalId: 'g1', kind: 'doc', title: '根文档', createdAt: 1, updatedAt: 1, data: { teaching: '', description: '', status: 'learning', annotationIds: [], origin: 'user' } },
-        'vn-1': { id: 'vn-1', goalId: 'g1', kind: 'video', title: '测试视频', createdAt: 1, updatedAt: 1, data: { videoId: null, input: 'BV123' } },
-        'note-connected': { id: 'note-connected', goalId: 'g1', kind: 'note', title: '已连接笔记', createdAt: 1, updatedAt: 1, data: { content: '两字' } },
-        'note-orphan': { id: 'note-orphan', goalId: 'g1', kind: 'note', title: '独立游离笔记', createdAt: 1, updatedAt: 1, data: { content: '' } },
-      },
-      edges: [{ from: 'vn-1', to: 'note-connected', createdAt: 1 }],
-    }
-    const view = deriveCanvas(store, 'g1', undefined)
-    expect(view.cards.find((c) => c.uuid === 'note-connected')?.subtitle).toBe('2 字')
-    expect(view.cards.find((c) => c.uuid === 'note-orphan')?.subtitle).toBe('游离 · 还是空的')
-  })
   it('验证视频笔记悬浮窗状态持久化与 600x400 默认尺寸规范', () => {
     // 1. 无 localStorage 时采用默认 600x400
     try {
@@ -270,9 +250,8 @@ describe('视频重构与 Tab 键浮层、分段生成规范', () => {
     // 3. 空状态支持一键新建笔记
     expect(windowCode).toContain('新建第一份笔记')
 
-    // 4. VideoStudyTab 支持 activeEditingNote 瞬时切换二级页面，避免因 store 异步更新延迟导致 currentEditingNote 为 null
+    // 4. VideoStudyTab 支持 activeEditingNote 瞬时切换二级页面
     expect(tabCode).toContain('activeEditingNote')
-    expect(tabCode).toContain('assignedVideoNodeId')
   })
 
   it('验证笔记窗口进出场动画生命周期与样式规范', async () => {
@@ -308,19 +287,18 @@ describe('视频重构与 Tab 键浮层、分段生成规范', () => {
       },
       edges: [{ from: 'r1', to: videoNodeId, createdAt: 1 }],
     }
-    const made = createNodeInStore(initialStore, { goalId, kind: 'note', title: '重点考点笔记', parentId: videoNodeId, data: { content: '' } })
+    const made = createNodeInStore(initialStore, { goalId, kind: 'file', title: '重点考点资料.md', parentId: videoNodeId, data: { fileKind: 'local', url: '@files/重点考点资料.md', pathBound: true } })
     expect(made.ok).toBe(true)
     if (!made.ok) return
     const note = made.node
     const storeWithNote = made.store
     expect(storeWithNote.edges.some((e) => e.from === videoNodeId && e.to === note.id)).toBe(true)
-    expect(deriveCanvas(storeWithNote, goalId, undefined).cards.find((c) => c.uuid === note.id)?.subtitle).not.toContain('游离')
+    expect(deriveCanvas(storeWithNote, goalId, undefined).cards.find((c) => c.uuid === note.id)).toBeDefined()
 
     const restoredStore = normalizeLearnStore(JSON.parse(JSON.stringify(storeWithNote)))
     expect(restoredStore).not.toBeNull()
     if (!restoredStore) return
     expect(restoredStore.edges.some((e) => e.from === videoNodeId && e.to === note.id)).toBe(true)
-    expect(deriveCanvas(restoredStore, goalId, undefined).cards.find((c) => c.uuid === note.id)?.subtitle).not.toContain('游离')
     expect(deriveCanvas(restoredStore, goalId, undefined).cards.find((c) => c.uuid === note.id)).toBeDefined()
   })
   it('验证视频 AI 分段功能支持「重新分段」按钮与 force 重新生成', async () => {

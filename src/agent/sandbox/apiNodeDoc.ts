@@ -2,7 +2,7 @@
  * `api.node` 这一组的**签名与用法**——从 `learn/v4/registry` 实时拼装。
  *
  * 为什么单独一个文件：注册表里不再手写 200 多字的业务规则（那正是代码与文档漂移的来源）。
- * 加一种节点类型 = 在 registry 里加一条，这里的 10 条 api 说明与类型清单跟着变；
+ * 加一种节点类型 = 在 registry 里加一条，这里的 9 条 api 说明与类型清单跟着变；
  * apiRegistry 只负责把这一组塞进展示顺序里。
  */
 
@@ -25,7 +25,7 @@ function kindLine(kind: NodeKind): string {
   return `  - ${kind}（${spec.label}）：create 给 ${spec.agentDoc.createFields}；update 能改 ${spec.agentDoc.updateFields}`
 }
 
-/** 10 行类型清单：一次列全，省掉模型逐个试错 */
+/** 9 行类型清单：一次列全，省掉模型逐个试错 */
 export function nodeKindTable(): string {
   return ALL_NODE_KINDS.map(kindLine).join('\n')
 }
@@ -34,8 +34,8 @@ export function nodeApiGroupSpec(): { intro: string; usage: string; example: str
   const table = nodeKindTable()
   return {
     intro: '扁平节点通道：list 查全图 / search 按正则搜标题、正文与 tags → get(id) 看一个节点（含 data 与上下游）→ create / update / delete / link / unlink / groupAdd / groupRemove，help(kind) 现查字段。',
-    usage: `节点是学习数据的全部骨架：文档 / 笔记 / 试卷 / 超级文档 / 视频 / 项目 / 文件 / 网页 / 课堂 / 归纳。
-**10 种类型同构**：一个 id、一个 title、可选一个 tags 数组、一份 data，关系全部是边（没有嵌套数组、没有对象门面）。
+    usage: `节点是学习数据的全部骨架：文档 / 试卷 / 超级文档 / 视频 / 目录 / 文件 / 网页 / 课堂 / 归纳。
+**9 种类型同构**：一个 id、一个 title、可选一个 tags 数组、一份 data，关系全部是边（没有嵌套数组、没有对象门面）。
 
 ${table}
 
@@ -47,7 +47,7 @@ ${table}
 - **先 list / search 再动手**：id 全部来自 api.node.list() / api.node.search()（uuid，纯 id，没有 \`o:\` / \`entry:\` 前缀的手工拼法）；
 - **update 是字段级 patch**：只给要改的字段（title / tags / data 里的键），不是整份替换；
 - **get 的 data 是整形后的视图**：file 不暴露黑白名单，video 带绑定摘要——按需读，不要凭记忆默写；
-- **万能互联**：任何类型都能互连，没有类型白名单；每个节点最多 1 个上游，下游数量不限，只防自连、跨目标与成环；
+- **万能互联**：任何类型都能互连，没有类型白名单；每个节点最多 1 个上游，下游数量不限，只防自连、跨目标与成环；归纳节点只作为下游被挂载，不能从归纳节点再连出边。
 - 目标 = 工作区，不再有“根文档/首页”概念：新建 doc 不会再自动成为目标入口；\`isRoot\` 仅旧数据兼容字段，新目标恒为 false，不要围着它做设计。`,
     example: `const list = await api.node.list({ kind: 'doc' })
 const doc = list.nodes[0]
@@ -60,7 +60,7 @@ await api.node.update(doc.id, { data: { teaching: view.data.teaching + '\\n\\n##
         summary: '查全图（默认当前目标）',
         usage: '回 { goalId, count, nodes }；每项 { id, kind, title, tags?, goalId, isRoot, detached, parentIds, childIds }。kind 只列一种类型；detached:true 只看游离节点，false 只看有上级的。`isRoot` 仅旧数据兼容，新目标没有入口文档。',
         example: `const docs = await api.node.list({ kind: 'doc' })`,
-        params: 'kind?: 10 种之一；goalId?: 默认当前目标；detached?: boolean',
+        params: 'kind?: 9 种之一；goalId?: 默认当前目标；detached?: boolean',
         returns: '{ goalId, count, nodes: NodeLite[] }',
         trap: '没有 entry 伪节点，也没有“默认根文档”：要看目标全貌就 api.node.list() 一次拿全。',
       },
@@ -70,7 +70,7 @@ await api.node.update(doc.id, { data: { teaching: view.data.teaching + '\\n\\n##
         summary: '按正则搜索节点标题、正文与 tags',
         usage: 'pattern 是正则表达式字符串（也接受 /…/ 字面量）；默认 flags=i，g / y 会自动忽略，避免结果飘。搜索范围是当前目标全部节点的 title、可读正文与 tags，回 { goalId, count, nodes }；每项在 NodeLite 基础上多 matchedFields（title / content / tags）和 content 命中时的 snippet。kind / detached / goalId 可缩小范围；要整份内容再用 node.get(uuid)。',
         example: `const hits = await api.node.search('极限|导数', { kind: 'doc' })\nconst tagged = await api.node.search('待复习', { flags: 'i' })`,
-        params: 'pattern: 正则字符串；flags?: 默认 i；kind?: 10 种之一；goalId?: 默认当前目标；detached?: boolean',
+        params: 'pattern: 正则字符串；flags?: 默认 i；kind?: 9 种之一；goalId?: 默认当前目标；detached?: boolean',
         returns: '{ ok, goalId, pattern, flags, count, nodes: Array<NodeLite & { matchedFields: string[], snippet?: string }> }',
         trap: 'pattern 不是 glob：`*` 要写成 `.*`，特殊字符要转义；空 pattern 会报错，想全量请用 node.list。',
       },
@@ -107,7 +107,7 @@ await api.node.update(doc.id, { data: { teaching: view.data.teaching + '\\n\\n##
         signature: 'node.delete(id)',
         summary: '删节点（不连坐子节点）',
         usage: '删掉这个节点与它身上所有边；子节点**不删**，只是变成游离（detached:true）。同一个事务里级联清理坐标 / 临时变量 / 草稿 / 收藏，释义中来自它的词条只置空来源、保留词条。目标不再有根，删任何文档都不会自动扶正别的节点。回 { ok, deletedId, detachedChildIds }。',
-        example: `const r = await api.node.delete(noteId)\n// r.detachedChildIds 里是断线后需要重新挂的子节点`,
+        example: `const r = await api.node.delete(docId)\n// r.detachedChildIds 里是断线后需要重新挂的子节点`,
         returns: '{ ok, deletedId, detachedChildIds }',
         trap: '删文档不删下游：它们只是断线成游离，要一并删就再逐个调',
       },
@@ -147,7 +147,7 @@ await api.node.update(doc.id, { data: { teaching: view.data.teaching + '\\n\\n##
         name: 'help',
         signature: 'node.help(kind?)',
         summary: '现查类型的字段与拓扑规则',
-        usage: '不给 kind 回 10 种类型的一句话总览；给了就回该类型的 label / summary / createFields / updateFields 与通用拓扑规则，并附通用 tags 字段说明。动手前先看它，别凭记忆默写字段。',
+        usage: '不给 kind 回 9 种类型的一句话总览；给了就回该类型的 label / summary / createFields / updateFields 与通用拓扑规则，并附通用 tags 字段说明。动手前先看它，别凭记忆默写字段。',
         example: `const h = await api.node.help('exam')`,
         trap: 'help 是实时从注册表生成的——字段清单以它为准，不以历史对话为准',
       },

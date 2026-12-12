@@ -1,5 +1,5 @@
 /**
- * 类型注册表：10 种节点的唯一登记处（含只做视觉归纳的 group）。
+ * 类型注册表：9 种节点的唯一登记处（含只做视觉归纳的 group）。
  *
  * V4 的目标是「加一种类型 = 加一个文件 + 这一行」——拓扑、校验、agent 文档、画布
  * 全部跟着 `spec` 走，不再有散在 service / doc / derive 里的 `switch`。
@@ -8,11 +8,10 @@
 
 import type { NodeKind, NodeKindSpec } from './types'
 import { docKind } from './kinds/doc'
-import { noteKind } from './kinds/note'
 import { superdocKind } from './kinds/superdoc'
 import { examKindSpec } from './kinds/exam'
 import { videoKind } from './kinds/video'
-import { projectKind } from './kinds/project'
+import { directoryKind } from './kinds/directory'
 import { fileKindSpec } from './kinds/file'
 import { webKindSpec } from './kinds/web'
 import { classroomKind } from './kinds/classroom'
@@ -23,11 +22,10 @@ type Registry = { [K in NodeKind]: NodeKindSpec<K> }
 
 export const NODE_KIND_REGISTRY: Registry = {
   doc: docKind,
-  note: noteKind,
   superdoc: superdocKind,
   exam: examKindSpec,
   video: videoKind,
-  project: projectKind,
+  directory: directoryKind,
   file: fileKindSpec,
   web: webKindSpec,
   classroom: classroomKind,
@@ -36,11 +34,10 @@ export const NODE_KIND_REGISTRY: Registry = {
 
 export const ALL_NODE_KINDS: readonly NodeKind[] = [
   'doc',
-  'note',
   'superdoc',
   'exam',
   'video',
-  'project',
+  'directory',
   'file',
   'web',
   'classroom',

@@ -12,7 +12,7 @@ import type { CardView } from '../src/components/learn/structure/structureView'
 ;(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true
 
 const note = (uuid: string, x: number): CardView =>
-  ({ uuid, kind: 'note', title: uuid, subtitle: '12 字', x, y: 0 }) as CardView
+  ({ uuid, kind: 'file', title: uuid, subtitle: 'a.md', x, y: 0, file: { fileKind: 'local', url: 'a.md' } }) as CardView
 
 const fileCard = (uuid: string, title: string, url: string): CardView =>
   ({ uuid, kind: 'file', title, subtitle: url, x: 0, y: 0, file: { fileKind: 'local', url } }) as CardView

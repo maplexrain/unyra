@@ -112,7 +112,7 @@ const dict: Record<string, string> = {
   '这个节点还没有工作区目录': 'This node has no workspace folder yet',
   '未能创建项目（那里已经有同名目录）': 'Could not create the project (a folder with that name already exists)',
   '现在打不开这个工作区文件（它不属于任何节点的工作区）': 'Cannot open this workspace file right now (it is not inside any node\u2019s workspace)',
-  '这份工作区文件已经不在了（节点或项目被删掉了）': 'This workspace file is gone (its node or project was deleted)',
+  '这份工作区文件已经不在了（节点或目录被删掉了）': 'This workspace file is gone (its node or directory was deleted)',
   '读不到这个工作区文件': 'Could not read this workspace file',
   '还没有收藏：在页签上右键即可收藏文档与网页': 'No favorites yet — right-click a tab to add documents or pages',
   '还没有最近打开：读过的文档会记在这里': 'Nothing opened recently — documents you read will show up here',

@@ -32,6 +32,9 @@ export interface CanvasEdgeOverlayProps {
   hoverEdge: CanvasEdge | null
   /** 指针在世界坐标里的位置：沿线标签以它为分界 */
   hoverEdgeAt: Point | null
+  /** 按住 Ctrl：标题停在原地并可点击跳转 */
+  edgeLabelsFrozen?: boolean
+  onOpenNode?: (card: CardView) => void
   linkAt: Point | null
   linkFrom: string | null
   edgeOrigin: { x: number; y: number }
@@ -47,6 +50,8 @@ export const CanvasEdgeOverlay = memo(function CanvasEdgeOverlay({
   selectedEdge,
   hoverEdge,
   hoverEdgeAt,
+  edgeLabelsFrozen,
+  onOpenNode,
   linkAt,
   linkFrom,
   edgeOrigin,
@@ -54,6 +59,18 @@ export const CanvasEdgeOverlay = memo(function CanvasEdgeOverlay({
 }: CanvasEdgeOverlayProps) {
   const pathPrefix = useId().replace(/:/g, '')
   if (!bounds) return null
+
+  /** 归纳行背后的真实成员没有独立卡，点击时要把它还原成一张最小卡面再打开 */
+  const resolveNode = (id: string): CardView | null => {
+    const direct = byId.get(id)
+    if (direct) return direct
+    for (const card of byId.values()) {
+      if (card.kind !== 'group') continue
+      const member = card.members?.find((m) => m.uuid === id)
+      if (member) return { ...card, uuid: member.uuid, kind: member.kind, title: member.title, members: undefined }
+    }
+    return null
+  }
 
   const active: CanvasEdge[] = []
   const seen = new Set<string>()
@@ -108,7 +125,17 @@ export const CanvasEdgeOverlay = memo(function CanvasEdgeOverlay({
             {projection && (upstream || downstream) && (
               <>
                 {upstream && (
-                  <text className="topo-edge-label" pointerEvents="none">
+                  <text
+                    className={`topo-edge-label${edgeLabelsFrozen ? ' is-frozen' : ''}`}
+                    pointerEvents={edgeLabelsFrozen ? 'all' : 'none'}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      if (!edgeLabelsFrozen || !onOpenNode) return
+                      e.stopPropagation()
+                      const card = resolveNode(edge.via ?? edge.from)
+                      if (card) onOpenNode(card)
+                    }}
+                  >
                     <textPath
                       href={`#${pathId}`}
                       dy={-3}
@@ -119,7 +146,17 @@ export const CanvasEdgeOverlay = memo(function CanvasEdgeOverlay({
                   </text>
                 )}
                 {downstream && (
-                  <text className="topo-edge-label" pointerEvents="none">
+                  <text
+                    className={`topo-edge-label${edgeLabelsFrozen ? ' is-frozen' : ''}`}
+                    pointerEvents={edgeLabelsFrozen ? 'all' : 'none'}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      if (!edgeLabelsFrozen || !onOpenNode) return
+                      e.stopPropagation()
+                      const card = resolveNode(edge.to)
+                      if (card) onOpenNode(card)
+                    }}
+                  >
                     <textPath href={`#${pathId}`} dy={-3} startOffset={projection.along + EDGE_LABEL_GAP}>
                       {downstream}
                     </textPath>

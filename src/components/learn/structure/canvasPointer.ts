@@ -79,7 +79,6 @@ export interface CanvasPointerDeps {
   fit: () => void
   focusCard: (card: CardView) => void
   toWorld: (clientX: number, clientY: number) => { x: number; y: number }
-  isOverTrash: (clientX: number, clientY: number) => boolean
   /* ---------- useCanvasActions ---------- */
   report: (r: ChannelResult) => boolean
   removeNode: (uuid: string) => void
@@ -129,7 +128,6 @@ export function useCanvasPointer({
   fit,
   focusCard,
   toWorld,
-  isOverTrash,
   report,
   removeNode,
   tryConnect,
@@ -146,13 +144,17 @@ export function useCanvasPointer({
   const lastMiddleDownRef = useRef(0)
   const draftRafRef = useRef<number | null>(null)
   const pendingDraftRef = useRef<{ id: string; x: number; y: number; moves?: Record<string, { x: number; y: number }> } | null>(null)
-  const trashRectRef = useRef<DOMRect | null>(null)
   /** 拉框进行中的那个矩形（世界坐标，已归一成 x/y/width/height） */
   const [marquee, setMarquee] = useState<{ x: number; y: number; width: number; height: number } | null>(null)
   /** 指针停在哪条连线附近（高亮/沿线名称只在此时出现） */
   const [hoverEdge, setHoverEdge] = useState<CanvasEdge | null>(null)
   /** 指针停在连线上的位置：沿线上下游名字以它为分界 */
   const [hoverEdgeAt, setHoverEdgeAt] = useState<Point | null>(null)
+  /**
+   * 按住 Ctrl 冻结的沿线标题：位置和所属连线都停在按下那一刻，
+   * 连线本身继续流动；此时标题变成可点击按钮，跳转到上下游节点。
+   */
+  const [edgeLabelFreeze, setEdgeLabelFreeze] = useState<{ edge: CanvasEdge; at: Point } | null>(null)
   /** 指针悬停的节点（归纳行悬停时是行里的真实节点 uuid）：上下游线据此流动 */
   const [hoverNodeId, setHoverNodeId] = useState<string | null>(null)
   /** 连线中的起点与指针位置（世界坐标）：画那条跟手的线 */
@@ -161,8 +163,8 @@ export function useCanvasPointer({
   /** 从列表拖出来的那一下：指针的屏幕坐标 */
   const [paletteAt, setPaletteAt] = useState<{ x: number; y: number } | null>(null)
   const [paletteKind, setPaletteKind] = useState<NodeKind | null>(null)
-  /** 正拖着一个节点在垃圾桶上方 */
-  const [overTrash, setOverTrash] = useState(false)
+  /** 正被拖到哪张归纳卡上（只做视觉缩放反馈，松手才写归纳引用） */
+  const [dragOverGroupId, setDragOverGroupId] = useState<string | null>(null)
   /** 空格按住时左键也能拖画布（见 onPointerDown） */
   const spaceRef = useRef(false)
   const [spaceDown, setSpaceDown] = useState(false)
@@ -174,6 +176,10 @@ export function useCanvasPointer({
    * 打开靠的是第一下点标题），落点只能认按下那一刻记下的这份。
    */
   const lastDownCardRef = useRef<{ id: string; openTitle: boolean } | null>(null)
+  /** Ctrl 冻结要读到「按下那一刻」的悬停边与位置，不能依赖会随渲染变化的闭包 */
+  const hoverEdgeRef = useRef<CanvasEdge | null>(null)
+  const hoverEdgeAtRef = useRef<Point | null>(null)
+  const edgeLabelFreezeRef = useRef<{ edge: CanvasEdge; at: Point } | null>(null)
   /**
    * 从列表拖出一张卡时高亮**能当它落点**的卡。除归纳卡外，普通节点之间都可互联；
    * 归纳卡只做视觉归纳，通过拖入成员来管理，不参与建边。
@@ -217,6 +223,44 @@ export function useCanvasPointer({
       window.removeEventListener('blur', blur)
     }
   }, [])
+  /* ---------- Ctrl 冻结连线标题 ---------- */
+
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (e.key !== 'Control' && e.key !== 'Meta') return
+      if (edgeLabelFreezeRef.current) return
+      const edge = hoverEdgeRef.current
+      const at = hoverEdgeAtRef.current
+      if (!edge || !at) return
+      const frozen = { edge, at: { x: at.x, y: at.y } }
+      edgeLabelFreezeRef.current = frozen
+      setEdgeLabelFreeze(frozen)
+    }
+    const up = (e: KeyboardEvent) => {
+      if (e.key !== 'Control' && e.key !== 'Meta') return
+      edgeLabelFreezeRef.current = null
+      setEdgeLabelFreeze(null)
+    }
+    // 切走窗口时 keyup 收不到，回来不能一直冻着
+    const blur = () => {
+      edgeLabelFreezeRef.current = null
+      setEdgeLabelFreeze(null)
+    }
+    window.addEventListener('keydown', down)
+    window.addEventListener('keyup', up)
+    window.addEventListener('blur', blur)
+    return () => {
+      window.removeEventListener('keydown', down)
+      window.removeEventListener('keyup', up)
+      window.removeEventListener('blur', blur)
+    }
+  }, [])
+  useEffect(() => {
+    hoverEdgeRef.current = hoverEdge
+  }, [hoverEdge])
+  useEffect(() => {
+    hoverEdgeAtRef.current = hoverEdgeAt
+  }, [hoverEdgeAt])
   /* ---------- 指针 ---------- */
 
   const onPointerDown = useCallback(
@@ -399,10 +443,12 @@ export function useCanvasPointer({
           return
         }
         setHoverNodeId(null)
-        // 指针附近有没有连线
-        const edge = edgeAt(cards, edges, world.x, world.y, 14 / cameraRef.current.zoom, height, edgeStyle, anchorOf, routeOf)
-        setHoverEdge((prev) => (prev?.from === edge?.from && prev?.to === edge?.to ? prev : edge ?? null))
-        setHoverEdgeAt(edge ? { x: world.x, y: world.y } : null)
+        // 指针附近有没有连线。Ctrl 冻结期间保持按下那一刻的线，不再跟着鼠标跑。
+        if (!edgeLabelFreezeRef.current) {
+          const edge = edgeAt(cards, edges, world.x, world.y, 14 / cameraRef.current.zoom, height, edgeStyle, anchorOf, routeOf)
+          setHoverEdge((prev) => (prev?.from === edge?.from && prev?.to === edge?.to ? prev : edge ?? null))
+          setHoverEdgeAt(edge ? { x: world.x, y: world.y } : null)
+        }
         return
       }
       if (g.mode === 'pan') {
@@ -431,9 +477,14 @@ export function useCanvasPointer({
             }
           })
         }
-        const tr = trashRectRef.current
-        const isOver = tr ? e.clientX >= tr.left && e.clientX <= tr.right && e.clientY >= tr.top && e.clientY <= tr.bottom : false
-        setOverTrash((prev) => (prev !== isOver ? isOver : prev))
+
+        const dragged = cards.find((c) => c.uuid === g.id)
+        const hit = hitTest(cards, world.x, world.y, height)
+        const overGroupId =
+          g.moved && !g.group && hit?.kind === 'group' && hit.uuid !== g.id && dragged?.kind !== 'group'
+            ? hit.uuid
+            : null
+        setDragOverGroupId((prev) => (prev === overGroupId ? prev : overGroupId))
         return
       }
       if (g.mode === 'link') {
@@ -460,7 +511,7 @@ export function useCanvasPointer({
         g.leftList = true
       }
     },
-    [anchorOf, cards, edgeStyle, edges, height, isOverTrash, toWorld, routeOf, scheduleCameraUpdate, cameraRef, paletteRef, setDraft],
+    [anchorOf, cards, edgeStyle, edges, height, toWorld, routeOf, scheduleCameraUpdate, cameraRef, paletteRef, setDraft],
   )
 
   const onPointerUp = useCallback(
@@ -480,21 +531,12 @@ export function useCanvasPointer({
       if (!g) return
 
       if (g.mode === 'node') {
-        trashRectRef.current = null
         if (draftRafRef.current != null) {
           cancelAnimationFrame(draftRafRef.current)
           draftRafRef.current = null
         }
         pendingDraftRef.current = null
-        const inTrash = isOverTrash(e.clientX, e.clientY)
-        setOverTrash(false)
-        if (inTrash && g.moved) {
-          // 整组拖进垃圾桶 = 整组删（与 Delete 键删除整个多选同一口径）
-          for (const m of g.group ?? [{ id: g.id }]) removeNode(m.id)
-          setDraft(null)
-          setMultiIds(null)
-          return
-        }
+        setDragOverGroupId(null)
         /*
          * 拖到归纳卡上 = 收进归纳（只写视觉引用）。整组多选拖不接，
          * 避免一次把一堆卡塞进去；归纳卡自己也不能被收进另一张归纳卡。
@@ -611,26 +653,24 @@ export function useCanvasPointer({
           if (!under) writePos(r.uuid, dropAt.x, dropAt.y)
           setSelectedId(r.uuid)
           onToast?.(
-            g.kind === 'note'
-              ? t('已新建笔记「{0}」，点标题就能打开', r.title || '')
-              : g.kind === 'exam'
-                ? t('已放一份空试卷：点卡片上的「生成试卷」让 AI 出题')
-                : g.kind === 'superdoc'
-                  ? t('已放一份空超级文档「{0}」：点「生成超级文档」让 AI 来写', r.title || '')
-                  : g.kind === 'project'
-                    ? t('已建一枚项目节点：右键卡片 →「设置路径」声明一条真实路径，之后 agent 可以读写它下面的所有文件')
-                    : g.kind === 'classroom'
-                      ? t('已建课堂「{0}」：点标题打开 16:9 连续播放课件', r.title || '')
-                      : g.kind === 'group'
-                        ? t('已建一张归纳卡：把非归纳节点拖进来，它只做视觉收纳')
-                        : g.kind === 'file'
-                          ? t('已建文件节点「{0}」', r.title || '')
-                          : t('已建文档「{0}」：点标题打开写正文', r.title || ''),
+            g.kind === 'exam'
+              ? t('已放一份空试卷：点卡片上的「生成试卷」让 AI 出题')
+              : g.kind === 'superdoc'
+                ? t('已放一份空超级文档「{0}」：点「生成超级文档」让 AI 来写', r.title || '')
+                : g.kind === 'directory'
+                  ? t('已建一枚目录节点：右键卡片 →「设置路径」声明一条真实路径，之后 agent 可以读写它下面的所有文件')
+                  : g.kind === 'classroom'
+                    ? t('已建课堂「{0}」：点标题打开 16:9 连续播放课件', r.title || '')
+                    : g.kind === 'group'
+                      ? t('已建一张归纳卡：把非归纳节点拖进来，它只做视觉收纳')
+                      : g.kind === 'file'
+                        ? t('已建文件节点「{0}」', r.title || '')
+                        : t('已建文档「{0}」：点标题打开写正文', r.title || ''),
           )
         }
       }
     },
-    [cards, draft, height, isOverTrash, marquee, onCreateNode, onAddToGroup, onToast, openNode, removeNode, toWorld, tryConnect, writePos, writePositions, setMultiIds, containerRef, flushPendingCamera, setDraft, setSelectedId, paletteRef],
+    [cards, draft, height, marquee, onCreateNode, onAddToGroup, onToast, openNode, removeNode, toWorld, tryConnect, writePos, writePositions, setMultiIds, containerRef, flushPendingCamera, setDraft, setSelectedId, paletteRef],
   )
 
   /* ---------- 双击 ---------- */
@@ -742,6 +782,8 @@ export function useCanvasPointer({
     setHoverEdge(null)
     setHoverEdgeAt(null)
     setHoverNodeId(null)
+    edgeLabelFreezeRef.current = null
+    setEdgeLabelFreeze(null)
   }, [])
   return {
     onPointerDown,
@@ -752,12 +794,13 @@ export function useCanvasPointer({
     onKeyDown,
     spaceDown,
     clearHover,
-    hoverEdge,
-    hoverEdgeAt,
+    hoverEdge: edgeLabelFreeze?.edge ?? hoverEdge,
+    hoverEdgeAt: edgeLabelFreeze?.at ?? hoverEdgeAt,
+    edgeLabelsFrozen: !!edgeLabelFreeze,
     hoverNodeId,
     linkFrom,
     linkAt,
-    overTrash,
+    dragOverGroupId,
     marquee,
     paletteAt,
     paletteKind,

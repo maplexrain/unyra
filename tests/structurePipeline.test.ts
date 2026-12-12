@@ -27,7 +27,7 @@ function fixture(): LearnStore {
     ],
   }
 }
-describe('落盘往返（v2）：坐标表原样进出，笔记与超级文档的 uuid 一起活着回来', () => {
+describe('落盘往返（v2）：坐标表原样进出，文件与超级文档的 uuid 一起活着回来', () => {
   it('归一化往返不丢坐标：structure 位置与便条原样保留', () => {
     const store = fixture()
     const withStructure: LearnStore = {
@@ -37,9 +37,9 @@ describe('落盘往返（v2）：坐标表原样进出，笔记与超级文档�
     const back = normalizeLearnStore(JSON.parse(JSON.stringify(withStructure)))
     expect(back?.structure?.g1.positions).toEqual({ r: { x: 10, y: 20, note: '便条' }, 'note-uuid-1': { x: 30, y: 40 } })
   })
-  it('笔记与超级文档作为独立节点，id 与标题稳定', () => {
+  it('文件与超级文档作为独立节点，id 与标题稳定', () => {
     const back = normalizeLearnStore(JSON.parse(JSON.stringify(fixture())))
-    expect(back?.nodes['note-uuid-1']).toMatchObject({ id: 'note-uuid-1', kind: 'note', title: '错题本' })
+    expect(back?.nodes['note-uuid-1']).toMatchObject({ id: 'note-uuid-1', kind: 'file', title: '错题本' })
     expect(back?.nodes['sdoc-uuid-1']).toMatchObject({ id: 'sdoc-uuid-1', kind: 'superdoc', title: '实验' })
   })
 })

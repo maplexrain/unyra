@@ -59,7 +59,7 @@ function rootsOf(graph: CardGraph): CardNode[] {
   const ranked = parentless
     .slice()
     .sort((a, b) => {
-      const rank = (card: CardNode) => (card.card.kind === 'project' ? 0 : 1)
+      const rank = (card: CardNode) => (card.card.kind === 'directory' ? 0 : 1)
       const byKind = rank(a) - rank(b)
       if (byKind !== 0) return byKind
       return subtreeSize(b) - subtreeSize(a)
@@ -80,8 +80,9 @@ function chooseColumns(blocks: readonly Block[], nodeWidth: number, nodeHeight: 
     const colWidths = Array.from({ length: k }, () => 0)
     const rowHeights = Array.from({ length: rows }, () => 0)
     for (let i = 0; i < blocks.length; i += 1) {
-      const col = i % k
-      const row = Math.floor(i / k)
+      // 列优先：先把第一列填满，再换下一列（阅读顺序自上而下、自左而右）
+      const col = Math.floor(i / rows)
+      const row = i % rows
       colWidths[col] = Math.max(colWidths[col], blocks[i].width)
       rowHeights[row] = Math.max(rowHeights[row], blocks[i].height)
     }
@@ -143,8 +144,8 @@ function makeBlock(graph: CardGraph, node: CardNode, seen: Set<string>, skip: Re
   const colWidths = Array.from({ length: columns }, () => 0)
   const rowHeights = Array.from({ length: rows }, () => 0)
   for (let i = 0; i < childBlocks.length; i += 1) {
-    const col = i % columns
-    const row = Math.floor(i / columns)
+    const col = Math.floor(i / rows)
+    const row = i % rows
     colWidths[col] = Math.max(colWidths[col], childBlocks[i].width)
     rowHeights[row] = Math.max(rowHeights[row], childBlocks[i].height)
   }
@@ -157,8 +158,8 @@ function makeBlock(graph: CardGraph, node: CardNode, seen: Set<string>, skip: Re
 
   const entries: BlockEntry[] = [{ node, x: 0, y: nodeY }]
   for (let i = 0; i < childBlocks.length; i += 1) {
-    const col = i % columns
-    const row = Math.floor(i / columns)
+    const col = Math.floor(i / rows)
+    const row = i % rows
     let x = nodeWidth + GAP_X
     for (let c = 0; c < col; c += 1) x += colWidths[c] + GAP_X
     let y = clusterTop

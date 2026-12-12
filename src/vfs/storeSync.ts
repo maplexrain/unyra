@@ -119,26 +119,7 @@ export function syncVfsEventToStore(event: FileChangeEvent, store: LearnStore): 
     })
   }
 
-  // 3. 笔记：docs/.../:title.notes/:name.md
-  const note = norm.match(/(?:^|\/)docs\/(.+)\.notes\/([^/]+)\.md$/i)
-  if (note) {
-    const host = findNodeByPathOrDir(store, note[1])
-    if (!host) return store
-    const name = decodeURIComponent(note[2])
-    const existing = getChildren(store, host.id, 'note').find((n) => n.title.toLowerCase() === name.toLowerCase())
-    if (event.action === 'delete') {
-      if (!existing) return store
-      const r = deleteNodeInStore(store, existing.id)
-      return r.ok ? r.store : store
-    }
-    const content = typeof event.content === 'string' ? event.content : ''
-    if (existing) {
-      const r = updateNodeInStore(store, existing.id, { data: { ...existing.data, content } })
-      return r.ok ? r.store : store
-    }
-    const made = createNodeInStore(store, { kind: 'note', goalId: host.goalId, parentId: host.id, title: name, data: { content } })
-    return made.ok ? made.store : store
-  }
+  // 3. 笔记节点已删除：旧的 docs/.../:title.notes/ 目录不再同步成节点。
 
   // 4. 教学文档：docs/.../:title.md
   const doc = norm.match(/(?:^|\/)docs\/(.+)\/([^/]+)\.md$/i) || norm.match(/^docs\/([^/]+)\.md$/i)

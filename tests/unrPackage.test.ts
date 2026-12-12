@@ -39,7 +39,7 @@ function createSampleStore(): LearnStore {
         },
       },
       [subNodeId]: { id: subNodeId, goalId, kind: 'doc', title: '夹逼准则', createdAt: 1100, updatedAt: 2100, data: { teaching: '两边夹住...', description: '夹逼定理', status: 'learning', annotationIds: [], origin: 'user' } },
-      'note-1': { id: 'note-1', goalId, kind: 'note', title: '重点笔记', createdAt: 1010, updatedAt: 1020, data: { content: 'ε-δ 定义要重点理解。' } },
+      'note-1': { id: 'note-1', goalId, kind: 'file', title: '重点资料.md', createdAt: 1010, updatedAt: 1020, data: { fileKind: 'local', url: '@files/notes/重点资料.md', pathBound: true } },
       'sd-1': { id: 'sd-1', goalId, kind: 'superdoc', title: '极限可视化', createdAt: 1030, updatedAt: 1040, data: { html: '<canvas id="plot"></canvas>' } },
       [examId]: {
         id: examId, goalId, kind: 'exam', title: '极限阶段测验', createdAt: 1500, updatedAt: 1500,
@@ -53,7 +53,7 @@ function createSampleStore(): LearnStore {
           }],
         },
       },
-      'det-note-1': { id: 'det-note-1', goalId, kind: 'note', title: '草稿', createdAt: 100, updatedAt: 200, data: { content: '待归档' } },
+      'det-note-1': { id: 'det-note-1', goalId, kind: 'file', title: '草稿.md', createdAt: 100, updatedAt: 200, data: { fileKind: 'local', url: '@files/notes/草稿.md', pathBound: true } },
     },
     edges: [
       { from: rootNodeId, to: subNodeId, createdAt: 1200 },
@@ -102,10 +102,8 @@ describe('.unr 目标包导出与脱敏规范', () => {
     const root = pkg.nodes.find((n) => n.id === 'n-limits')!
     expect(root.status).toBe('learning')
     expect(root.lastStudiedAt).toBeUndefined()
-    // 教学正文与笔记保留
+    // 教学正文保留
     expect(root.docs.teaching).toContain('极限思想是一切微积分的基石')
-    expect(root.notes).toHaveLength(1)
-    expect(root.notes[0].content).toContain('ε-δ')
     expect(root.superdocs).toHaveLength(1)
     expect(root.annotations).toHaveLength(1)
 
@@ -199,7 +197,7 @@ describe('目标导入与 ID 重映射机制', () => {
     const { store: nextStore, goal } = importGoalFromPackage(store, pkg)
     expect(nextStore.goals).toHaveLength(1)
     expect(nextStore.activeGoalId).toBe(goal.id)
-    expect(Object.keys(nextStore.nodes)).toHaveLength(6)
+    expect(Object.keys(nextStore.nodes)).toHaveLength(4)
     expect(Object.values(nextStore.nodes).filter((n) => n.kind === 'exam')).toHaveLength(1)
   })
 })

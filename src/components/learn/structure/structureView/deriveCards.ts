@@ -51,7 +51,7 @@ function makeCtx(store: LearnStore, slice: V4GraphSlice): CanvasCtx {
       return v ? { title: v.title, input: v.input } : null
     },
     projectResolved: (id) => {
-      const rec = getNodeOfKind(store, id, 'project')
+      const rec = getNodeOfKind(store, id, 'directory')
       if (!rec) return null
       return resolveProjectRoot(store, { ...rec.data, id: rec.id, title: rec.title, goalId: rec.goalId } as never)
     },
