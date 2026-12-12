@@ -61,6 +61,19 @@
 }
 
 .topo-dock {
+  /*
+   * 11 个类型排一行要 ~538px。这一行是绝对定位 + left:50% 居中的：
+   * width:auto 时 shrink-to-fit 的可用宽度只有容器减去 left 的那一半，
+   * 盒子实际只拿到画布宽度的一半，后面的类型（最后加的「归纳」）就被
+   * `.topo-canvas { overflow:hidden }` 裁掉了。width:max-content 让它先按
+   * 内容撑开，再由 max-width 收住；画布真的窄时允许换行，任何宽度下都能
+   * 看到全部类型，宽画布仍是单行。
+   */
+  width: max-content;
+  max-width: calc(100% - 16px);
+  flex-wrap: wrap;
+  justify-content: center;
+  row-gap: 6px;
   animation: topo-rise 520ms var(--topo-ease) backwards;
 }
 
