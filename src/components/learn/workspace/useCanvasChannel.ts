@@ -7,6 +7,7 @@ import { getNodeOfKind, getParent } from '../../../learn/v4/selectors'
 import type { NodeKind } from '../../../learn/v4/types'
 import { generateNoteSummary } from '../../../learn/noteSummary'
 import type { StructureMap } from '../../../learn/structure'
+import { mergeStructure } from '../../../learn/structure'
 import { resolveProjectRoot } from '../../../learn/v4/projectView'
 import { examAttempted, type Exam } from '../../../learn/exam'
 import { captureCanvasDelete, type ExplorerUndo } from '../../../learn/undo'
@@ -111,17 +112,13 @@ export function useCanvasChannel({
   )
 
   /**
-   * 结构图变了：整张换上去（v2 只剩坐标表）。空表不留在 store 里——
-   * `structure.json` 的空壳没有意义，读盘那一侧按「空 = 还没拖过」处理。
+   * 结构图变了：整张换上去（v2 只剩坐标表）。什么算「值得留下」由 mergeStructure 判——
+   * 坐标表为空、但放了旗 / 选过视图的那份不能当空壳删掉。
    */
   const updateStructure = useCallback(
     (goalId: string, next: StructureMap) => {
       const s = getLatest()
-      const structure = { ...(s.structure ?? {}) }
-      // 坐标可以为空，但 viewMode / treeRootId / layoutMode 是视图选择，必须留下来
-      if (Object.keys(next.positions).length || next.viewMode || next.treeRootId || next.layoutMode) structure[goalId] = next
-      else delete structure[goalId]
-      set({ ...s, structure: Object.keys(structure).length ? structure : undefined })
+      set({ ...s, structure: mergeStructure(s.structure, goalId, next) })
     },
     [getLatest, set],
   )
@@ -226,6 +223,24 @@ export function useCanvasChannel({
   const canvasDisconnect = useCallback(
     (fromUuid: string, toUuid: string) => ops.disconnect(fromUuid, toUuid),
     [ops],
+  )
+
+  const canvasAddToGroup = useCallback(
+    (groupUuid: string, memberUuid: string) => {
+      const r = ops.addToGroup(groupUuid, memberUuid)
+      if ('error' in r) onToast(r.error)
+      return r
+    },
+    [ops, onToast],
+  )
+
+  const canvasRemoveFromGroup = useCallback(
+    (groupUuid: string, memberUuid: string) => {
+      const r = ops.removeFromGroup(groupUuid, memberUuid)
+      if ('error' in r) onToast(r.error)
+      return r
+    },
+    [ops, onToast],
   )
 
   const canvasRenameNote = useCallback(
@@ -403,6 +418,8 @@ export function useCanvasChannel({
       onDeleteNode: canvasDeleteNode,
       onConnect: canvasConnect,
       onDisconnect: canvasDisconnect,
+      onAddToGroup: canvasAddToGroup,
+      onRemoveFromGroup: canvasRemoveFromGroup,
       onCreateChildDoc: createChildDoc,
       onRenameNote: canvasRenameNote,
       onAddOutlineEntry: canvasAddOutlineEntry,

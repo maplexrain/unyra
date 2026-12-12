@@ -22,6 +22,25 @@ export const TAB_GAP = 3
 export const tabIdOf = (tab: LearnTab): string => tab.id
 
 /**
+ * 同一枚页签的两份对象算不算「显示上没变」。
+ *
+ * `focusTabsInGroup` / `stripAppPages` 这类派生会把整批 tab 过滤成新数组；
+ * 若只比对象引用，useTabPresence 会把每一轮渲染都当成名单变化。
+ *
+ * 只比 id 与几个栏上状态：id 已经是 `tabKey(ref)`，同一枚逻辑页签的 ref
+ * 即使被上游重新造壳也还是同一个 id；标题由 titleOf(ref) 按 id 现取，
+ * 网页标题/图标另外走 webMeta，都不依赖这里保留最新那层 ref 壳。
+ * **不要**在这里 JSON 比 ref：ref 里 url 等字段会随导航/加载刷新，逐轮比
+ * 会把 useTabPresence 重新推回自激。
+ */
+export function sameLearnTab(a: LearnTab, b: LearnTab): boolean {
+  return (
+    a === b ||
+    (a.id === b.id && a.view === b.view && a.activity === b.activity && a.pinned === b.pinned)
+  )
+}
+
+/**
  * 按下那一刻量到的一个页签。
  *
  * 量一次就冻住：拖动过程中旁边的页签一直在让位，实时量出来的矩形一直在动，

@@ -68,6 +68,13 @@ describe('role / work 对外一体与汇报纪律', () => {
     expect(text).toContain('不代表有没有交付物')
   })
 
+  it('role 速查把 suggest 放进 chat.send 签名，避免模型只看到长文说明', () => {
+    const text = buildTeacherSystem()
+    expect(text).toContain('title?, suggest?, messageId?')
+    expect(text).toContain('用户口吻，最多 4 条 / 每条 ≤60 字')
+    expect(text).toContain('每轮最终对外回复只要存在自然的下一步')
+  })
+
   it('导师 / 设计提示词不再介绍调研龟，联网改用全员固定 web api', () => {
     for (const text of [buildTeacherSystem(), buildDesignerSystem()]) {
       expect(text).not.toContain('调研龟')
@@ -128,6 +135,12 @@ describe('role / work 对外一体与汇报纪律', () => {
     expect(text).toContain('`topic` 必须写用户提出的具体知识点')
     expect(text).toContain('导入学习资料（import-materials）')
     expect(text).toContain('复制进当前目标的 workspaces')
+    expect(text).toContain('图片转 PDF（images-to-pdf）')
+    expect(text).toContain('同一篇文章的散页图片')
+    expect(text).toContain('绝不逐张图片建节点')
+    const work = buildWorkSystem('tutor')
+    expect(work).toContain('归纳节点挂在父级下，收纳同父兄弟')
+    expect(work).toContain('node.groupAdd(groupId, 同父子节点id)')
   })
 
   it('work 交付文案不把 role/work 分层写给用户看', () => {

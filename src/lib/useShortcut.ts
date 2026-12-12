@@ -28,6 +28,7 @@ export function useShortcut(
     return subscribeShortcut(id, {
       down: (e) => ref.current.down?.(e),
       up: (e) => ref.current.up?.(e),
+      when: (e) => ref.current.when?.(e) !== false,
     })
   }, [id, enabled])
 }

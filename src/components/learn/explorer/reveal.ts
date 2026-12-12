@@ -123,6 +123,7 @@ export function revealOfTab(
     case 'vim':
     case 'guide':
     case 'pluginPage':
+    case 'knowledge':
       return null
     case 'teach':
       return {

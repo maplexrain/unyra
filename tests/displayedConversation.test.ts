@@ -86,3 +86,4 @@ describe('resolveDisplayedConversation', () => {
     expect(result.conversationId).toBe('c1')
   })
 })
+

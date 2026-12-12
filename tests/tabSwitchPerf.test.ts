@@ -22,7 +22,7 @@ describe('文档区 Tab 切换性能基准测试与瓶颈验证', () => {
       notes: [],
       annotations: [],
     })) as unknown as KnowledgeNode[]
-    const mockStore = { nodes: Object.fromEntries(nodes.map((n) => [n.id, { ...n, kind: 'doc', data: { teaching: '', description: '', status: 'learning', annotations: [], origin: 'user' } }])), edges: [], goals: [] } as unknown as LearnStore
+    const mockStore = { nodes: Object.fromEntries(nodes.map((n) => [n.id, { ...n, kind: 'doc', data: { teaching: '', description: '', status: 'learning', annotationIds: [], origin: 'user' } }])), edges: [], goals: [] } as unknown as LearnStore
     const testNode = nodes[0]
 
     const runs = 1000
@@ -119,4 +119,5 @@ describe('文档区 Tab 切换性能基准测试与瓶颈验证', () => {
     console.log(`\n[buildDirectedDistanceMaps 200次执行耗时]: ${elapsed.toFixed(2)} ms`)
   })
 })
+
 

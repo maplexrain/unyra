@@ -7,21 +7,31 @@
  *   直接拿新默认；手动对调到「编辑在左」的文件视觉不变。开合与比例原样保留。
  *   （v2 起「对调」的基准换成编辑在左，落盘记录带 v:2 标记区分新旧语义。）
  */
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import LiveSplitPreview from '../src/components/learn/editor/LiveSplitPreview'
 import { swapEditorPreview } from '../src/components/learn/editor/previewBus'
+import type { LocalImageResolver } from '../src/lib/docImages'
 
 /** 渲一份开着分栏的 LiveSplitPreview（children 是编辑器桩） */
-async function renderSplit(key: string) {
+async function renderSplit(
+  key: string,
+  value = '# 标题',
+  resolveLocalImage?: LocalImageResolver,
+) {
   const host = document.createElement('div')
   document.body.appendChild(host)
   const root = createRoot(host)
   await act(async () => {
     root.render(
-      <LiveSplitPreview value="# 标题" ext=".md" storageKey={key}>
+      <LiveSplitPreview
+        value={value}
+        ext=".md"
+        storageKey={key}
+        resolveLocalImage={resolveLocalImage}
+      >
         <div data-testid="editor-stub">EDITOR_STUB</div>
       </LiveSplitPreview>,
     )
@@ -117,6 +127,25 @@ describe('分栏默认位置与对调 (LiveSplitPreview)', () => {
     const rule = css.match(/\.doc-measure\.split-preview-measure\s*\{([^}]*)\}/)?.[1] ?? ''
     expect(rule).toContain('max-width: none !important')
     expect(rule).toContain('margin-inline: 0 !important')
+    await close(host, root)
+  })
+
+  it('分栏预览复用阅读态的就地图片解析器，图片能水合出来', async () => {
+    localStorage.removeItem('moji:split-preview:pos-image')
+    const image = '../images/93d6dfe7e5cb8a4d6923c178171889747.png'
+    const dataUrl = 'data:image/png;base64,aGVsbG8='
+    const resolveLocalImage = vi.fn(async (src: string) => (src === image ? dataUrl : null))
+    const { host, root } = await renderSplit(
+      'pos-image',
+      `![示意图](${image})`,
+      resolveLocalImage,
+    )
+
+    await vi.waitFor(() => {
+      const img = host.querySelector<HTMLImageElement>('.note-preview img')
+      expect(img?.getAttribute('src')).toBe(dataUrl)
+    })
+    expect(resolveLocalImage).toHaveBeenCalledWith(image)
     await close(host, root)
   })
 })

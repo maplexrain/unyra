@@ -4,7 +4,7 @@
  */
 
 import { useEffect, useState } from 'react'
-import { Volume2, VolumeX, Presentation, Users } from 'lucide-react'
+import { Volume2, VolumeX, Presentation, Users, Library } from 'lucide-react'
 import { DocTypeIcon, WebTabTypeIcon } from '../docTypes'
 import { FileTypeIcon } from '../FileTypeIcon'
 import VimIcon from '../VimIcon'
@@ -107,6 +107,17 @@ export function TabTypeIcon({ tab, favicon, loading }: { tab: TabRef; favicon?: 
         className="flex h-4 w-4 shrink-0 items-center justify-center text-indigo-500 dark:text-indigo-400"
       >
         <Users size={13} />
+      </span>
+    )
+  }
+
+  if (tab.kind === 'knowledge') {
+    return (
+      <span
+        aria-hidden="true"
+        className="flex h-4 w-4 shrink-0 items-center justify-center text-sky-600 dark:text-sky-400"
+      >
+        <Library size={13} />
       </span>
     )
   }

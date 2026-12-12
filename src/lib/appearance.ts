@@ -59,11 +59,11 @@ export interface Appearance {
   /** 全局 UI 字体大小系数，1 = 原大小 */
   uiFontScale?: number
   /**
-   * **全局浮动资源管理器**的宽度（px），默认 400（见 EXPLORER_WIDTH_DEFAULT）。
+   * **全局浮动资源管理器**的宽度（px），默认 330（见 EXPLORER_WIDTH_DEFAULT）。
    * 它不占布局，是一个可拖动、可缩放的浮窗；拉右边缘改宽，松手写进设置。
    */
   explorerWidth: number
-  /** 浮动资源管理器的高度，单位 vh：30 ~ 70，默认 60（见 EXPLORER_HEIGHT_*） */
+  /** 浮动资源管理器的高度，单位 px：420 ~ 1100，默认 750（见 EXPLORER_HEIGHT_*） */
   explorerHeight: number
   /** 浮动资源管理器上次拖动后的左上角（px）；空 = 默认贴左侧 */
   explorerPos?: { x: number; y: number } | null
@@ -210,15 +210,15 @@ export const AGENT_WIDTH_DEFAULT = 600
 /**
  * 全局浮动资源管理器的尺寸范围。
  *
- * 宽度 300 ~ 400：再窄放不下中文标题与缩进，再宽就会挡住正文太多；默认 400。
- * 高度 30vh ~ 70vh：默认 60vh，上不遮顶栏、下不压到底，留出拖动的余地。
+ * 宽度 300 ~ 400：再窄放不下中文标题与缩进，再宽就会挡住正文太多；默认 330。
+ * 高度 420 ~ 1100 px：默认 750px，上不遮顶栏、下不压到底，留出拖动的余地。
  */
 export const EXPLORER_WIDTH_MIN = 300
 export const EXPLORER_WIDTH_MAX = 400
-export const EXPLORER_WIDTH_DEFAULT = 400
-export const EXPLORER_HEIGHT_MIN = 30
-export const EXPLORER_HEIGHT_MAX = 70
-export const EXPLORER_HEIGHT_DEFAULT = 60
+export const EXPLORER_WIDTH_DEFAULT = 330
+export const EXPLORER_HEIGHT_MIN = 420
+export const EXPLORER_HEIGHT_MAX = 1100
+export const EXPLORER_HEIGHT_DEFAULT = 750
 
 /** 夹到范围内并取整（与 clampAgentWidth 同一条：拖拽给的是连续像素，存整数） */
 export function clampExplorerWidth(v: number): number {
@@ -226,10 +226,14 @@ export function clampExplorerWidth(v: number): number {
   return Math.round(Math.min(EXPLORER_WIDTH_MAX, Math.max(EXPLORER_WIDTH_MIN, v)))
 }
 
-/** 高度按 vh 存；取整到 1vh，拖动时不会把设置写成带一串小数的百分比 */
+/** 高度按 px 存；取整到 1px，拖动时不会把设置写成带一串小数的尺寸 */
 export function clampExplorerHeight(v: number): number {
   if (!Number.isFinite(v)) return EXPLORER_HEIGHT_DEFAULT
-  return Math.round(Math.min(EXPLORER_HEIGHT_MAX, Math.max(EXPLORER_HEIGHT_MIN, v)))
+  // 旧设置存的是 vh（30~70）：升级时按当前视口折算一次，避免 60 被当成 60px
+  const px = v > 0 && v <= 80
+    ? (typeof window === 'undefined' ? EXPLORER_HEIGHT_DEFAULT : (v / 100) * window.innerHeight)
+    : v
+  return Math.round(Math.min(EXPLORER_HEIGHT_MAX, Math.max(EXPLORER_HEIGHT_MIN, px)))
 }
 
 /** 夹到范围内并取整：拖拽给的是连续像素，存整数免得设置文件里拖出一串小数 */

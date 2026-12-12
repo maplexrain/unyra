@@ -27,19 +27,24 @@ import {
   type Point,
 } from './structureView'
 
-/**
- * 指针下面是不是合并文件列表里的某一行。
- * 文件卡被 >5 个文件合并后没有独立卡片，但这一行仍要能当「挂下级」的落点：
- * 新建节点从 palette 拖进来、已有节点从圆把手拖线过来，都落到文件 owner 上。
- */
-function bundleFileUnder(clientX: number, clientY: number): { id: string; title: string } | null {
-  if (typeof document === 'undefined' || typeof document.elementFromPoint !== 'function') return null
-  const row = (document.elementFromPoint(clientX, clientY) as HTMLElement | null)?.closest<HTMLElement>(
-    '[data-file-bundle-file-id]',
-  )
-  const id = row?.dataset.fileBundleFileId
-  if (!id) return null
-  return { id, title: row.dataset.fileBundleFileTitle ?? '' }
+/** 从归纳卡的行里反查出那个真实节点的最小卡面（成员卡本身不单独渲染） */
+function memberCardOf(cards: CardView[], memberId: string): CardView | null {
+  for (const card of cards) {
+    if (card.kind !== 'group') continue
+    const member = card.members?.find((m) => m.uuid === memberId)
+    if (member) return { ...card, uuid: member.uuid, kind: member.kind, title: member.title, members: undefined }
+  }
+  return null
+}
+
+/** 指针压在归纳卡的哪一行上：行 DOM 带 data-group-member，返回对应真实节点 */
+function groupMemberAtPoint(group: CardView, clientX: number, clientY: number): CardView | null {
+  if (typeof document === 'undefined') return null
+  const el = document.elementFromPoint(clientX, clientY)?.closest<HTMLElement>('[data-group-member]')
+  const memberId = el?.dataset.groupMember
+  if (!memberId) return null
+  const member = group.members?.find((m) => m.uuid === memberId)
+  return member ? { ...group, uuid: member.uuid, kind: member.kind, title: member.title, members: undefined } : null
 }
 
 /** 指针/手势 hook 需要的宿主状态与邻接动作 */
@@ -91,6 +96,8 @@ export interface CanvasPointerDeps {
   onDeleteOutlineEntry?: (outlineUuid: string, slotKey: string) => void
   /** 断开一条连线（= 解绑 / 拆边；两端实体都不动） */
   onDisconnect?: (fromUuid: string, toUuid: string) => ChannelResult
+  /** 把拖动的节点放进归纳卡（只写视觉引用） */
+  onAddToGroup?: (groupUuid: string, memberUuid: string) => ChannelResult
   /** 节点落地（统一通道）：palette 拖出落地时建实体 */
   onCreateNode?: (
     kind: NodeKind,
@@ -140,6 +147,7 @@ export function useCanvasPointer({
   writePositions,
   onDeleteOutlineEntry,
   onDisconnect,
+  onAddToGroup,
   onCreateNode,
   onToast,
 }: CanvasPointerDeps) {
@@ -151,10 +159,10 @@ export function useCanvasPointer({
   const trashRectRef = useRef<DOMRect | null>(null)
   /** 拉框进行中的那个矩形（世界坐标，已归一成 x/y/width/height） */
   const [marquee, setMarquee] = useState<{ x: number; y: number; width: number; height: number } | null>(null)
-  /** 指针停在哪个节点上（高亮用） */
-  const [hoverId, setHoverId] = useState<string | null>(null)
   /** 指针停在哪条连线附近（小圆点只在此时出现） */
   const [hoverEdge, setHoverEdge] = useState<CanvasEdge | null>(null)
+  /** 指针在连线上的位置：沿线上下游名字以它为分界 */
+  const [hoverEdgeAt, setHoverEdgeAt] = useState<Point | null>(null)
   /** 指针正压在某个小圆点上（换成手型光标） */
   const [hoverDot, setHoverDot] = useState(false)
   /** 连线中的起点与指针位置（世界坐标）：画那条跟手的线 */
@@ -263,6 +271,8 @@ export function useCanvasPointer({
     (e: React.PointerEvent<HTMLDivElement>) => {
       if (tourOpen) return
       flushPendingCamera()
+      // 一按住先收起连线 hover；节点焦点保留到真正的 pointermove 再换，单击不会闪掉上下游
+      setHoverEdge(null)
       const target = e.target as HTMLElement
       const el = containerRef.current
       if (!el) return
@@ -311,6 +321,23 @@ export function useCanvasPointer({
         setPaletteKind(kind)
         setPaletteAt({ x: e.clientX, y: e.clientY })
         return
+      }
+
+      const groupDotEl = target.closest<HTMLElement>('[data-group-member-dot]')
+      if (groupDotEl) {
+        const groupId = groupDotEl.dataset.groupMemberDotParent as string
+        const memberId = groupDotEl.dataset.groupMemberDot as string
+        const group = cards.find((c) => c.uuid === groupId)
+        const member = group?.members?.find((m) => m.uuid === memberId)
+        if (member) {
+          // 这一行是**被内嵌节点自己的接入点**：线从真实节点出发，归纳卡只负责显示。
+          gestureRef.current = { mode: 'link', from: member.uuid, fromKind: member.kind, moved: false }
+          setLinkFrom(member.uuid)
+          setLinkSlot(null)
+          setLinkAt(toWorld(e.clientX, e.clientY))
+          setSelectedId(groupId)
+          return
+        }
       }
 
       const dotEl = target.closest<HTMLElement>('[data-slot-dot]')
@@ -390,7 +417,10 @@ export function useCanvasPointer({
           setMultiIds(null)
         }
         setSelectedEdge(null)
-        const openTitle = !!target.closest('[data-open-title]')
+        // 归纳卡的行指向真实节点：点行（不是行尾菱形、不是 ×）打开那个节点
+        const openMember =
+          card.kind === 'group' ? target.closest<HTMLElement>('[data-group-member]')?.dataset.groupMember : undefined
+        const openTitle = !!openMember || !!target.closest('[data-open-title]')
         lastDownCardRef.current = { id, openTitle }
         gestureRef.current = {
           mode: 'node',
@@ -401,6 +431,7 @@ export function useCanvasPointer({
           origY: card.y,
           moved: false,
           openTitle,
+          ...(openMember ? { openMember } : {}),
           ...(group ? { group } : {}),
         }
         return
@@ -412,7 +443,7 @@ export function useCanvasPointer({
         centerOn(dot.side === 'from' ? dot.edge.to : dot.edge.from)
         return
       }
-      const edge = edgeAt(cards, edges, world.x, world.y, 8 / cameraRef.current.zoom, height, edgeStyle, anchorOf, routeOf)
+      const edge = edgeAt(cards, edges, world.x, world.y, 14 / cameraRef.current.zoom, height, edgeStyle, anchorOf, routeOf)
       if (edge) {
         setSelectedEdge(edge)
         setSelectedId(null)
@@ -433,13 +464,22 @@ export function useCanvasPointer({
     (e: React.PointerEvent<HTMLDivElement>) => {
       const g = gestureRef.current
       if (!g) {
-        // 没有手势：算「指针附近有没有连线」，小圆点只在此时露面
+        // 没有手势：先看指针是否压在节点上；压在节点上就不抢连线的 hover
         const world = toWorld(e.clientX, e.clientY)
+        const node = hitTest(cards, world.x, world.y, height)
+        if (node) {
+          setHoverDot(false)
+          setHoverEdge(null)
+          setHoverEdgeAt(null)
+          return
+        }
+        // 指针附近有没有连线，小圆点只在此时露面
         const dot = edgeDotAt(cards, edges, world.x, world.y, 12 / cameraRef.current.zoom, height, edgeStyle, anchorOf, routeOf)
         const edge =
-          dot?.edge ?? edgeAt(cards, edges, world.x, world.y, 8 / cameraRef.current.zoom, height, edgeStyle, anchorOf, routeOf)
+          dot?.edge ?? edgeAt(cards, edges, world.x, world.y, 14 / cameraRef.current.zoom, height, edgeStyle, anchorOf, routeOf)
         setHoverDot(!!dot)
         setHoverEdge((prev) => (prev?.from === edge?.from && prev?.to === edge?.to ? prev : edge ?? null))
+        setHoverEdgeAt(edge ? { x: world.x, y: world.y } : null)
         return
       }
       if (g.mode === 'pan') {
@@ -476,7 +516,6 @@ export function useCanvasPointer({
       if (g.mode === 'link') {
         g.moved = true
         setLinkAt(world)
-        setHoverId(hitTest(cards, world.x, world.y, height)?.uuid ?? null)
         return
       }
       if (g.mode === 'marquee') {
@@ -489,7 +528,6 @@ export function useCanvasPointer({
         return
       }
       setPaletteAt({ x: e.clientX, y: e.clientY })
-      setHoverId(hitTest(cards, world.x, world.y, height)?.uuid ?? null)
       // 记录「离开过列表」：一直在列表上晃然后松手，是放回去，不是放置
       const listRect = paletteRef.current?.getBoundingClientRect()
       if (
@@ -535,28 +573,32 @@ export function useCanvasPointer({
           return
         }
         /*
-         * 叶子文件被合并进列表后没有独立卡片：把已有节点拖到列表行上，就当「挂到文件下级」。
-         * 成功的落点直接吞掉这次拖拽；失败（类型 / 父级上限）仍按普通移动处理，不吞坐标。
+         * 拖到归纳卡上 = 收进归纳（只写视觉引用）。整组多选拖不接，
+         * 避免一次把一堆卡塞进去；归纳卡自己也不能被收进另一张归纳卡。
          */
-        if (g.moved && !(g.group && g.group.length > 1)) {
-          const bundleFile = bundleFileUnder(e.clientX, e.clientY)
-          if (bundleFile && bundleFile.id !== g.id && tryConnect(bundleFile.id, g.id)) {
-            const childTitle = cards.find((c) => c.uuid === g.id)?.title ?? ''
-            onToast?.(
-              t('已把「{0}」挂到文件「{1}」的下级；点该文件行的「子域」进入查看', childTitle, bundleFile.title),
-            )
+        if (g.moved && !g.group && onAddToGroup) {
+          const world = toWorld(e.clientX, e.clientY)
+          const groupCard = hitTest(cards, world.x, world.y, height)
+          const dragged = cards.find((c) => c.uuid === g.id)
+          if (groupCard?.kind === 'group' && groupCard.uuid !== g.id && dragged && dragged.kind !== 'group') {
+            const r = onAddToGroup(groupCard.uuid, g.id)
+            if ('error' in r) onToast?.(r.error)
             setDraft(null)
+            setSelectedId(groupCard.uuid)
             return
           }
         }
+        /*
+         * 叶子文件现在始终有独立卡片，拖到卡片上就按普通移动处理。
+         */
         if (draft && draft.id === g.id && g.moved) {
           if (g.group && g.group.length > 1 && draft.moves) {
             writePositions(g.group.map((m) => ({ uuid: m.id, x: draft.moves![m.id].x, y: draft.moves![m.id].y })))
           } else {
             writePos(draft.id, draft.x, draft.y)
           }
-        } else if (!g.moved && g.openTitle) {
-          const card = cards.find((c) => c.uuid === g.id)
+        } else if (!g.moved && (g.openTitle || g.openMember)) {
+          const card = g.openMember ? memberCardOf(cards, g.openMember) : cards.find((c) => c.uuid === g.id)
           if (card) openNode(card)
         }
         setDraft(null)
@@ -571,36 +613,18 @@ export function useCanvasPointer({
           setLinkFrom(null)
           setLinkSlot(null)
           setLinkAt(null)
-          setHoverId(null)
           return
         }
-        /*
-         * 拖线落到合并文件列表行：这一行是文件 owner，文件是父、线从谁拉出来谁是子。
-         * 叶子文件没有卡可点，但行仍然是可见的落点。
-         */
-        const bundleFile = bundleFileUnder(e.clientX, e.clientY)
-        if (bundleFile && bundleFile.id !== g.from) {
-          const connected = tryConnect(bundleFile.id, g.from)
-          if (connected) {
-            const childTitle = cards.find((c) => c.uuid === g.from)?.title ?? ''
-            onToast?.(
-              t('已把「{0}」挂到文件「{1}」的下级；点该文件行的「子域」进入查看', childTitle, bundleFile.title),
-            )
-          }
-          setLinkFrom(null)
-          setLinkSlot(null)
-          setLinkAt(null)
-          setHoverId(null)
-          return
-        }
-        const target = hitTest(cards, world.x, world.y, height)
+        const hit = hitTest(cards, world.x, world.y, height)
+        // 落在归纳卡上：如果指针压在某一行的接入点上，连线实际接到那一行的真实节点。
+        const target = hit?.kind === 'group' ? groupMemberAtPoint(hit, e.clientX, e.clientY) : hit
         if (target && target.uuid !== g.from) {
           /*
            * 连线看的是「谁是谁」而不是拖的方向：大纲 ↔ 文档 / 大纲 = 挂进那一层（唯一的长树的手法）；
            * 文档 ↔ 挂件 = 绑定 / 换绑（实体从池子或旧宿主挪过来，内容不动）。
            * 拒绝原因（双边协商的人话）由 report 弹出，这里不再另说。
            */
-          const fromCard = cards.find((c) => c.uuid === g.from)
+          const fromCard = cards.find((c) => c.uuid === g.from) ?? memberCardOf(cards, g.from)
           const toCard = target
           const kinds = [fromCard?.kind, toCard.kind]
           const isPair = (a: NodeKind, b: NodeKind) => kinds.includes(a) && kinds.includes(b)
@@ -663,7 +687,6 @@ export function useCanvasPointer({
         setLinkFrom(null)
         setLinkSlot(null)
         setLinkAt(null)
-        setHoverId(null)
         return
       }
 
@@ -690,7 +713,6 @@ export function useCanvasPointer({
       if (g.mode === 'palette') {
         setPaletteAt(null)
         setPaletteKind(null)
-        setHoverId(null)
         if (!g.leftList) {
           /*
            * 没离开过列表就松手 = 把它放回去了，不建。快速拖一下可能连一次
@@ -718,30 +740,8 @@ export function useCanvasPointer({
            * 松手后卡就跳半个卡高、往右下偏半张宽，看着像「坐标错位」。
            */
           const dropAt = dropAnchorAt(world2, ghostSizeOf(g.kind).width, ghostSizeOf(g.kind).height)
-          const bundleFile = bundleFileUnder(e.clientX, e.clientY)
-          const target = bundleFile ? null : hitTest(cards, world2.x, world2.y, height)
+          const target = hitTest(cards, world2.x, world2.y, height)
           if (!onCreateNode) return
-          /*
-           * 拖进合并文件列表行：这一行就是文件 owner 的落点。新建节点直接挂到文件下；
-           * 文件被合并后它的下级走渲染子域，行上会出现「子域」入口，不生成游离卡。
-           */
-          if (bundleFile) {
-            const r = onCreateNode(
-              g.kind,
-              bundleFile.id,
-              undefined,
-              g.kind === 'file' ? { data: { manualPath: true, pathBound: false } } : undefined,
-            )
-            if ('error' in r) {
-              onToast?.(r.error)
-              return
-            }
-            setSelectedId(r.uuid)
-            onToast?.(
-              t('已把新建节点挂到「{0}」的下级；点该文件行的「子域」进入查看', bundleFile.title),
-            )
-            return
-          }
           // 视频节点：可落在文档之下作为下游，也可拖到空白处独立放置
           if (g.kind === 'video') {
             if (target && target.kind !== 'doc') {
@@ -785,6 +785,9 @@ export function useCanvasPointer({
               under = target.kind === 'doc' ? target.uuid : null
             } else if (g.kind === 'file') {
               under = ['doc', 'note', 'superdoc', 'exam', 'classroom'].includes(target.kind) ? target.uuid : null
+            } else if (g.kind === 'group') {
+              // 归纳卡可以拖到某张卡下面（和它要归纳的节点同一父级），也可以独立放空白处。
+              under = target.kind === 'group' ? null : target.uuid
             } else {
               // 挂件：拖到文档卡或课堂卡 = 绑到它
               under =
@@ -824,14 +827,16 @@ export function useCanvasPointer({
                       ? t('已建一枚项目节点：右键卡片 →「设置路径」声明一条真实路径，之后 agent 可以读写它下面的所有文件')
                       : g.kind === 'classroom'
                         ? t('已建课堂「{0}」：点标题打开 16:9 连续播放课件', r.title || '')
-                        : g.kind === 'file'
+                        : g.kind === 'group'
+                          ? t('已建一张归纳卡：把非大纲节点拖进来，它只做视觉收纳')
+                          : g.kind === 'file'
                           ? t('已建文件节点「{0}」', r.title || '')
                           : t('已建文档「{0}」：点标题打开写正文', r.title || ''),
           )
         }
       }
     },
-    [cards, draft, height, isOverTrash, marquee, onSlotClick, onCreateNode, onToast, openNode, removeNode, toWorld, tryConnect, writePos, writePositions, setMultiIds, containerRef, flushPendingCamera, setDraft, setSelectedId, paletteRef],
+    [cards, draft, height, isOverTrash, marquee, onSlotClick, onCreateNode, onAddToGroup, onToast, openNode, removeNode, toWorld, tryConnect, writePos, writePositions, setMultiIds, containerRef, flushPendingCamera, setDraft, setSelectedId, paletteRef],
   )
 
   /* ---------- 双击 ---------- */
@@ -925,6 +930,11 @@ export function useCanvasPointer({
     },
     [removeNode, multiIds, onDisconnect, report, selectedEdge, selectedId, setMultiIds, setSelectedId, setMenu, setSelectedEdge, tourOpen],
   )
+  const clearHover = useCallback(() => {
+    setHoverEdge(null)
+    setHoverEdgeAt(null)
+    setHoverDot(false)
+  }, [])
   return {
     onPointerDown,
     onPointerMove,
@@ -933,10 +943,10 @@ export function useCanvasPointer({
     onContextMenu,
     onKeyDown,
     spaceDown,
-    hoverId,
-    setHoverId,
+    clearHover,
     hoverDot,
     hoverEdge,
+    hoverEdgeAt,
     linkFrom,
     linkAt,
     linkSlot,

@@ -64,6 +64,25 @@ function flash(spans: HTMLElement[]): void {
 }
 
 /**
+ * 把目标滚到正文滚动区中间。
+ *
+ * 不用 `scrollIntoView`：正文常驻层在隐藏时切换页签，`scrollIntoView` 的平滑动画
+ * 会被同一次激活里的排版 / 滚动恢复打断，最后停在原地（用户只看到闪一下没滚过去）。
+ * 直接量目标与滚动容器的相对位置再写 scrollTop，不受祖先链和动画竞争影响。
+ */
+function scrollToCenter(el: HTMLElement): void {
+  const box = el.closest<HTMLElement>('.doc-reader-scroll')
+  if (!box) {
+    el.scrollIntoView({ block: 'center' })
+    return
+  }
+  const boxRect = box.getBoundingClientRect()
+  const rect = el.getBoundingClientRect()
+  const top = box.scrollTop + (rect.top - boxRect.top) - (box.clientHeight - rect.height) / 2
+  box.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
+}
+
+/**
  * 滚到第 occurrence 处并闪一下。occurrence 越界就退到最后那一处，
  * 全部找不到返回 false。
  */
@@ -73,7 +92,7 @@ export function revealAnnotation(root: HTMLElement | null, term: string, occurre
   const groups = groupAnnotSpans(annotSpansOf(root, t))
   if (!groups.length) return false
   const target = groups[Math.min(Math.max(0, occurrence), groups.length - 1)]
-  target[0].scrollIntoView({ block: 'center', behavior: 'smooth' })
+  scrollToCenter(target[0])
   flash(target)
   return true
 }
@@ -90,7 +109,7 @@ export function revealAnnotationById(root: HTMLElement | null, id: string): bool
     (el) => el.dataset.annoId === id,
   )
   if (!spans.length) return false
-  spans[0].scrollIntoView({ block: 'center', behavior: 'smooth' })
+  scrollToCenter(spans[0])
   flash(spans)
   return true
 }

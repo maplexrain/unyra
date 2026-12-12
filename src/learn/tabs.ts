@@ -13,14 +13,20 @@ import { loadAgentSettings } from '../agent/settings'
  * 2. 后续还有别的入口要开页签（大纲链接、agent、搜索结果），逻辑只该有一份。
  */
 
-/** 能渲染出预览的扩展名：markdown、html 与 typst。别的文本类型只能看源码（见 viewOf） */
-const PREVIEW_EXTS = ['.md', '.markdown', '.html', '.htm', '.typ', '.typst']
+/**
+ * 能渲染出预览的扩展名：markdown、html、typst 与 LaTeX 源码。
+ * 别的文本类型只能看源码（见 viewOf）——给纯文本套一个「预览」是骗人的。
+ */
+const PREVIEW_EXTS = ['.md', '.markdown', '.html', '.htm', '.typ', '.typst', '.tex']
 
 /** 内置 DOCX 编辑器页签：Office Open XML 文档不按文本读，走专用编辑器 */
 const DOCX_EXTS = new Set(['.docx'])
 
 /** 内置 EPUB 浏览器页签：电子书是压缩包，按专用阅读器打开 */
 const EPUB_EXTS = new Set(['.epub'])
+
+/** 内置 PPTX 浏览页：OOXML 演示文稿按幻灯片只读渲染 */
+const PPTX_EXTS = new Set(['.pptx'])
 
 /** 本地文件的**媒体预览**扩展名：图片 / 音频 / 视频（看的是内容本身，不是文本） */
 const MEDIA_EXTS = new Set([
@@ -43,7 +49,7 @@ export function extOf(name: string): string {
   return i > 0 ? base.slice(i).toLowerCase() : ''
 }
 
-/** 这个文件能不能预览（md / html） */
+/** 这个文件能不能预览（md / html / typst / tex） */
 export function isPreviewable(name: string): boolean {
   return PREVIEW_EXTS.includes(extOf(name))
 }
@@ -58,12 +64,17 @@ export function isEpubFile(name: string): boolean {
   return EPUB_EXTS.has(extOf(name))
 }
 
+/** 这是不是一个 PPTX 演示文稿：打开时进专用浏览页（只读） */
+export function isPptxFile(name: string): boolean {
+  return PPTX_EXTS.has(extOf(name))
+}
+
 /**
- * 这批文件有**专用视图**（DOCX 编辑器 / EPUB 浏览器）。
+ * 这批文件有**专用视图**（DOCX 编辑器 / EPUB 浏览器 / PPTX 浏览页）。
  * 它们都不该落到源码编辑器，也不该让 DocFloat 画阅读/编辑切换按钮。
  */
 export function hasDedicatedFileView(name: string): boolean {
-  return isDocxFile(name) || isEpubFile(name)
+  return isDocxFile(name) || isEpubFile(name) || isPptxFile(name)
 }
 
 /** 这个文件是不是走**媒体预览**的（图片 / 音频 / 视频） */
@@ -89,6 +100,8 @@ export function isMediaFile(name: string): boolean {
  */
 /** 全局唯一设置页的页签 id：它在任何目标下都常驻，归属恒为公共 */
 export const SETTINGS_TAB_ID = 'set:settings'
+/** 全局唯一知识库页的页签 id：当前目标只是它的数据源，页签自身归属公共 */
+export const KNOWLEDGE_TAB_ID = 'kb:knowledge'
 
 export function tabKey(ref: TabRef): string {
   if (ref.kind === 'teach') return 't:' + ref.nodeId
@@ -130,6 +143,7 @@ export function tabKey(ref: TabRef): string {
   // 内置提示词页签：同一 agent、同一层、同一份文件只有一枚（外置是 local 页签，不在此列）
   if (ref.kind === 'prompt') return `pm:${ref.agentId}:${ref.layer}:${ref.fileId}`
   if (ref.kind === 'agentTeam') return ref.goalId ? 'team:' + ref.goalId : 'team:all'
+  if (ref.kind === 'knowledge') return KNOWLEDGE_TAB_ID
   if (ref.kind === 'blank') return 'b:' + ref.key
   // 新建文件页签：还没有落点，身份只能是开签那一刻的随机后缀
   if (ref.kind === 'draft') return 'd:' + ref.key
@@ -139,15 +153,21 @@ export function tabKey(ref: TabRef): string {
 }
 
 /**
- * 结构页签（outline）、智能体团队页签（agentTeam）与全局设置页（settings）
- * 始终处于固定状态，不可取消固定。设置页是全局常驻页，切目标也不该消失。
+ * 结构页签（outline）、智能体团队页签（agentTeam）、知识库页签（knowledge）
+ * 与全局设置页（settings）始终处于固定状态，不可取消固定。它们都是应用级页面，
+ * 不参与普通文档页签的活动/关闭语义；设置页还跨目标常驻。
  */
 export function isAlwaysPinnedRef(ref: TabRef): boolean {
-  return ref.kind === 'outline' || ref.kind === 'agentTeam' || ref.kind === 'settings'
+  return (
+    ref.kind === 'outline' ||
+    ref.kind === 'agentTeam' ||
+    ref.kind === 'knowledge' ||
+    ref.kind === 'settings'
+  )
 }
 
 /**
- * 系统固定页签的展示顺序：设置 → 智能体团队 → 结构（大纲）。
+ * 系统固定页签的展示顺序：设置 → 智能体团队 → 知识库 → 结构（大纲）。
  * 新开的固定页签按打开顺序追加，这里统一校正一次。
  */
 export function orderSystemPinnedTabs<T>(tabs: T[], kindOf: (t: T) => TabRef['kind'] | undefined): T[] {
@@ -164,6 +184,15 @@ export function orderSystemPinnedTabs<T>(tabs: T[], kindOf: (t: T) => TabRef['ki
   if (teamIdx >= 0 && outlineIdx >= 0 && teamIdx > outlineIdx) {
     const [team] = out.splice(teamIdx, 1)
     if (team) out.splice(outlineIdx, 0, team)
+  }
+  // 知识库也是固定应用页：排在智能体之后、结构页之前
+  const knowledgeIdx = out.findIndex((t) => kindOf(t) === 'knowledge')
+  if (knowledgeIdx >= 0) {
+    const [knowledge] = out.splice(knowledgeIdx, 1)
+    const nextTeamIdx = out.findIndex((t) => kindOf(t) === 'agentTeam')
+    const nextOutlineIdx = out.findIndex((t) => kindOf(t) === 'outline')
+    const insertAt = nextTeamIdx >= 0 ? nextTeamIdx + 1 : nextOutlineIdx >= 0 ? nextOutlineIdx : out.length
+    out.splice(insertAt, 0, knowledge)
   }
   return out
 }
@@ -242,6 +271,7 @@ export function tabNodeId(ref: TabRef): string | null {
     ref.kind === 'terminal' ||
     ref.kind === 'usage' ||
     ref.kind === 'schedule' ||
+    ref.kind === 'knowledge' ||
     ref.kind === 'mind' ||
     ref.kind === 'agentProfile' ||
     ref.kind === 'prompt' ||
@@ -337,6 +367,7 @@ function rawTabTitle(
     return `${idStr}: ${shell}`
   }
   if (ref.kind === 'usage') return t('用量统计')
+  if (ref.kind === 'knowledge') return t('释义')
   if (ref.kind === 'schedule') return t('日程安排')
   if (ref.kind === 'classroom') return t('课堂')
   if (ref.kind === 'mind') return t('记忆管理')
@@ -400,6 +431,7 @@ export function tabTrail(
     ref.kind === 'terminal' ||
     ref.kind === 'usage' ||
     ref.kind === 'schedule' ||
+    ref.kind === 'knowledge' ||
     // 单智能体设置页：名字里已经带着「是谁」，不需要再缀一条路径
     ref.kind === 'agentProfile' ||
     ref.kind === 'prompt' ||
@@ -428,10 +460,10 @@ export function tabTrail(
  * 这份文档页面此刻该用哪种模式（阅读 preview / 编辑 source）。
  *
  * 默认值按文档类型给（用户口径：**同一页面、左侧按钮切模式**）：
- * - 教学文档与超级文档默认**阅读**（教学文档多半是导师写好给人看的；超级文档是交互页），
- *   切到编辑模式时自动展开分栏预览（见 workspace/EditorPane）；
- * - 笔记、markdown 与 html 默认**编辑**，并自动打开分栏实时预览（LiveSplitPreview 的默认态）；
- * - 其余文本（txt 之类）默认编辑——给一个纯文本文件渲染出一个「预览」是骗人的。
+ * - 教学文档、笔记与超级文档默认**阅读**；切到编辑模式时自动展开分栏预览；
+ * - 所有本地 / 工作区文件默认先给只读预览：markdown 渲染、html 沙箱、txt 原文、
+ *   DOCX/EPUB/PPTX 走各自专用浏览页；要编辑必须手动切到源码模式；
+ * - 媒体（图片 / 音视频 / PDF）进媒体预览，没有源码模式。
  *
  * empty = 这份正文此刻是空的（见 LearnWorkspace 的 emptyNote）：空笔记的预览是一片空白，
  * 而用户打开它就是要往里写，所以默认落到编辑视图，预览按钮也一并置灰。
@@ -442,16 +474,14 @@ export function viewOf(tab: LearnTab, empty = false): DocView {
   // 新建文件页签还没有类型可言：它就是一张用来写的纸，永远进编辑视图
   if (tab.ref.kind === 'draft') return 'source'
   if (empty) return 'source'
-  // 笔记默认进编辑模式（用户指令：笔记默认编辑，且默认打开分栏实时预览）
-  if (tab.ref.kind === 'note') return 'source'
-  // 本地文件与工作区文件同一套默认：媒体进媒体预览，其余文本一律编辑（md/html 也不例外，
-  // 它们的分栏预览由 LiveSplitPreview 默认展开）
+  // 笔记与教学文档默认阅读：打开是读，要改再手动切编辑（tab.view 会记住手动选择）
+  if (tab.ref.kind === 'note') return 'preview'
+  // 本地文件与工作区文件同一套默认：媒体进媒体预览；DOCX/EPUB/PPTX 专用页
+  // 各自由自己的组件做只读浏览；其余文本也先给只读预览，编辑必须手动切换。
   if (tab.ref.kind === 'local' || tab.ref.kind === 'ws') {
     const name = tab.ref.kind === 'local' ? tab.ref.path : tab.ref.seg
     if (isMediaFile(name)) return 'media'
-    // DOCX / EPUB 是专用页：没有源码/预览二选一，交给自己的组件渲染
-    if (hasDedicatedFileView(name)) return 'preview'
-    return 'source'
+    return 'preview'
   }
   return 'preview'
 }
@@ -592,8 +622,8 @@ export function closeTabs(
   // 规矩 1：固定 tab 只能由自身直接关闭（自身关闭按钮/自身右键菜单中的「关闭」），不受非直接关闭方式影响
   // 规矩 2：关闭其他（:tabo / mode === 'others'）不关闭拓扑图大纲页签（大纲为常驻组锚结构，tabo 对其不生效/不关闭它）
   for (const t of tabs) {
-    // 设置页是全局常驻页签：任何关闭方式（自身、force、全部）都不能把它带走
-    if (t.ref.kind === 'settings') {
+    // 设置页与知识库是全局常驻应用页：任何关闭方式（自身、force、全部）都不能把它们带走
+    if (t.ref.kind === 'settings' || t.ref.kind === 'knowledge') {
       closing.delete(t.id)
       continue
     }

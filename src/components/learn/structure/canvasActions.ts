@@ -27,8 +27,6 @@ import type { CardView, CanvasEdge } from './structureView'
 export interface CanvasActionsDeps {
   store: LearnStore
   goalId: string
-  /** 当前渲染子域的根；null = 目标根作用域。自动排列只在当前作用域内铺 */
-  scopeOwnerId?: string | null
   /** 坐标表（store.structure[goalId]），写回的基准 */
   saved: StructureMap | undefined
   /** 坐标表变了（画布自有状态只有坐标与便条） */
@@ -77,7 +75,6 @@ export interface CanvasActionsDeps {
 export function useCanvasActions({
   store,
   goalId,
-  scopeOwnerId,
   saved,
   onChange,
   onToast,
@@ -268,6 +265,10 @@ export function useCanvasActions({
         if (onOpenClassroom) onOpenClassroom(card.uuid)
         return
       }
+      if (card.kind === 'group') {
+        onToast?.(t('归纳节点没有自己的页签：点其中一行打开对应的节点'))
+        return
+      }
       const rec = getNode(store, card.uuid)
       const host = getParent(store, card.uuid) ?? null
       // 打开页签要的是「真文档」：直连或经大纲两跳都要追到最近文档，不能把大纲当宿主
@@ -331,27 +332,20 @@ export function useCanvasActions({
 
   const autoArrange = useCallback((mode?: LayoutMode) => {
     const nextMode = mode ?? layoutModeOf(saved)
-    const fresh = deriveCanvas(store, goalId, undefined, scopeOwnerId, nextMode)
+    const fresh = deriveCanvas(store, goalId, undefined, nextMode)
     const notes = saved?.positions ?? {}
-    // 根作用域照旧整图重排；子域只铺当前作用域，作用域外的坐标必须原样保留，
-    // 否则在子域点一次「自动排列」会把父域/无关节点的位置一起清掉。
-    const positions: StructureMap['positions'] = scopeOwnerId ? { ...notes } : {}
-    // 子域排布整体平移到 owner 原来的坐标：父域里的这张卡不能因为进过一次子域就挪家。
-    const owner = scopeOwnerId ? fresh.cards.find((c) => c.uuid === scopeOwnerId) : undefined
-    const prevOwner = scopeOwnerId ? notes[scopeOwnerId] : undefined
-    const dx = owner && prevOwner ? prevOwner.x - owner.x : 0
-    const dy = owner && prevOwner ? prevOwner.y - owner.y : 0
+    const positions: StructureMap['positions'] = {}
     for (const card of fresh.cards) {
       const prevNote = notes[card.uuid]?.note
       positions[card.uuid] = {
-        x: card.x + dx,
-        y: card.y + dy,
+        x: card.x,
+        y: card.y,
         ...(prevNote ? { note: prevNote } : {}),
       }
     }
     fitNextRef.current = true
     commit({ ...(saved ?? { version: 2 as const, positions: {} }), version: 2, positions, layoutMode: nextMode })
-  }, [store, goalId, scopeOwnerId, saved, commit, fitNextRef])
+  }, [store, goalId, saved, commit, fitNextRef])
 
   /* ---------- 便条与改名 ---------- */
 

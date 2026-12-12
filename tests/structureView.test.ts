@@ -4,10 +4,11 @@ import type { LearnStore } from '../src/learn/types'
 import { outlineUuid } from '../src/learn/outlineId'
 import { CARD_H, CARD_W, COL_GAP, emptyStructure } from '../src/learn/structure'
 import { deriveCanvas, edgeElbow, edgePathD } from '../src/components/learn/structure/structureView'
+import { replaceNodeAnnotations } from '../src/learn/knowledgeAnnotations'
 
 function makeStore(): LearnStore {
   const now = 1
-  const data = (text = '') => ({ teaching: text, description: '', status: 'learning' as const, annotations: [], origin: 'user' as const })
+  const data = (text = '') => ({ teaching: text, description: '', status: 'learning' as const, annotationIds: [], origin: 'user' as const })
   return {
     ...emptyLearnStore(),
     goals: [{ id: 'g1', title: '微积分', rootNodeId: 'r', question: '学微积分', createdAt: now, updatedAt: now }],
@@ -47,13 +48,12 @@ describe('deriveCanvas：卡片由 V4 节点表派生', () => {
     expect(deriveCanvas(store, 'g1', emptyStructure()).cards).toEqual(deriveCanvas(store, 'g1', undefined).cards)
   })
 
-  it('教学文档卡把节点上的注解带给拓扑视图（供注解统计列表使用）', () => {
-    const store = makeStore()
-    const doc = store.nodes.a as { data: { annotations: unknown[] } }
-    doc.data.annotations = [
+  it('教学文档卡把知识库里的注解带给拓扑视图（供注解统计列表使用）', () => {
+    const base = makeStore()
+    const store = replaceNodeAnnotations(base, 'a', [
       { term: '极限', body: '', kind: 'note' },
       { term: 'ε-δ', body: '严格定义', kind: 'understand' },
-    ]
+    ])
     const card = deriveCanvas(store, 'g1', undefined).cards.find((c) => c.uuid === 'a')!
     expect(card.annotations?.map((a) => a.term)).toEqual(['极限', 'ε-δ'])
   })
@@ -69,7 +69,7 @@ describe('deriveCanvas：卡片由 V4 节点表派生', () => {
 
   it('认领接口的文档卡：占位名用接口标题，断线回落自己的标题', () => {
     const store = makeStore()
-    const free = { id: 'free1', goalId: 'g1', kind: 'doc' as const, title: '新文档', createdAt: 1, updatedAt: 1, data: { teaching: '', description: '', status: 'learning' as const, annotations: [], origin: 'user' as const } }
+    const free = { id: 'free1', goalId: 'g1', kind: 'doc' as const, title: '新文档', createdAt: 1, updatedAt: 1, data: { teaching: '', description: '', status: 'learning' as const, annotationIds: [], origin: 'user' as const } }
     const linked = { ...store, nodes: { ...store.nodes, [free.id]: free }, edges: [...store.edges, { from: 'r', to: 'free1', createdAt: 1, slot: 'jixian' }] }
     expect(deriveCanvas(linked, 'g1', undefined).cards.find((c) => c.uuid === 'free1')?.title).toBe('极限')
     // 派生边要带上 slot：连线锚点优先读它，首帧靠反查 childId 会落空
@@ -94,3 +94,4 @@ describe('连线几何（与画布共用一份口径）', () => {
     expect(CARD_H).toBeGreaterThan(0)
   })
 })
+

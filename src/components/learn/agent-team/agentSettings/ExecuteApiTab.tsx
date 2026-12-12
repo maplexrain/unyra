@@ -281,7 +281,7 @@ export function ExecuteApiTab({
       <div className="flex flex-wrap items-center gap-2">
         <div className="min-w-0 flex-1 rounded-lg border border-line/60 bg-paper-deep/25 px-3 py-2 text-[11px] leading-relaxed text-ink-soft">
           {layer === 'role'
-            ? t('role 面由架构固定：对外沟通、调度、记忆与固定联网；领域执行能力在 work 层。api.node 只开放只读 list / get。')
+            ? t('role 面由架构固定：对外沟通、调度、记忆与固定联网；领域执行能力在 work 层。api.node 只开放只读 list / get / search。')
             : t('work 没有人格、不共享 role 对话；由 role 用 work.create / work.send 派出。这里只列它能拿到的执行面。')}
         </div>
         {onChange && (

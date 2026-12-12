@@ -19,6 +19,7 @@ describe('workflow dispatcher', () => {
     // 调研与修复并入导师：浏览器与修图规程现在挂在导师名下
     expect(resolveWorkflowDispatch('browser-use', settings)?.agentId).toBe('tutor')
     expect(resolveWorkflowDispatch('plot-fix', settings)?.agentId).toBe('tutor')
+    expect(resolveWorkflowDispatch('images-to-pdf', settings)?.agentId).toBe('tutor')
   })
 
   it('实体自有工作流按 id 进入分发索引', () => {

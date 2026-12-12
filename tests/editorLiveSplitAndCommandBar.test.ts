@@ -188,9 +188,9 @@ describe('双栏实时对照预览 (LiveSplitPreview) 与 Vim :preview 命令', 
     expect(resNone.message).toBe('[当前没有资源管理器]')
   })
 
-  it('笔记 (kind: note) 默认打开编辑页面 (view: source)', () => {
+  it('笔记 (kind: note) 默认打开预览，要编辑再手动切 (view: preview)', () => {
     const noteTab = makeTab({ kind: 'note', nodeId: 'note-1' }, 100)
-    expect(viewOf(noteTab)).toBe('source')
+    expect(viewOf(noteTab)).toBe('preview')
   })
 
   it('executeVimCommand :agent 支持快捷打开/收起导师栏，并支持带参数直接发送消息', () => {

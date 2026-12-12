@@ -392,7 +392,7 @@ describe('扩展 Vim 命令与纯净阅读模式测试 (vimExtendedCommands)', (
       const dummyStore: any = {
         ...makeV4Store(
           [
-            node('n1', 'doc', '英语核心词', { teaching: '', description: '', status: 'learning', annotations: [], origin: 'user' }),
+            node('n1', 'doc', '英语核心词', { teaching: '', description: '', status: 'learning', annotationIds: [], origin: 'user' }),
             node('note-1', 'note', '核心笔记', { content: '' }),
             node('super-1', 'superdoc', '语法大辞典', { html: '<p>x</p>' }),
             node('e1', 'exam', '阶段测试', { examKind: 'quiz', level: 'easy', minutes: 0, questions: [], attempts: [{ id: 'att-1', score: 95 }] }),
@@ -448,6 +448,7 @@ describe('扩展 Vim 命令与纯净阅读模式测试 (vimExtendedCommands)', (
     })
   })
 })
+
 
 
 

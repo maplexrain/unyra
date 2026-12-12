@@ -12,6 +12,7 @@
 
 import type { GoalRecord, NodeDataMap, NodeEdge, NodeKind, NodeRecord } from './model'
 import type { LayoutMode } from '../structure'
+import type { Annotation } from '../types/node'
 
 export type {
   NodeKind,
@@ -29,6 +30,7 @@ export type {
   FileOcrLine,
   FileOcrPage,
   ClassroomData,
+  GroupData,
   NodeDataMap,
   NodeRecord,
   NodeEdge,
@@ -63,9 +65,14 @@ export interface KnowledgeItem {
   id: string
   term: string
   summary: string
-  /** 来源文档；文档删掉后只置空这一项，词条本身保留 */
+  /** 来源节点；节点删掉后只置空这一项，知识本身保留 */
   sourceNodeId?: string
+  /** 来源节点标题快照 */
+  sourceTitle?: string
   createdAt: number
+  updatedAt?: number
+  /** 完整注解载荷（了解 / 注解 / 标记）；旧词条没有 */
+  annotation?: Annotation
 }
 
 /** 纯图引擎操作的最小不可变状态切片 */
@@ -99,6 +106,8 @@ export interface V4GraphSlice extends V4GraphCore {
 
 export interface NodePatch {
   title?: string
+  /** 语义标签列表；传空数组清除 */
+  tags?: string[]
   data?: unknown
 }
 
@@ -146,6 +155,10 @@ export interface CanvasCtx {
   videoOf?: (videoId: string) => { title: string; input: string } | null
   /** 项目路径解析结果（依赖 LearnStore 的目录根基，桥接层注入） */
   projectResolved?: (nodeId: string) => string | null
+  /** 文件节点绑定的 url（归纳列表按后缀选图标、显示完整后缀） */
+  fileOf?: (id: string) => { fileKind: 'local' | 'web'; url: string } | null
+  /** 节点创建时间（归纳列表第三级排序） */
+  createdAtOf?: (id: string) => number | string | undefined
 }
 
 export interface SlotView extends SlotDecl {
@@ -153,11 +166,22 @@ export interface SlotView extends SlotDecl {
   childId?: string
 }
 
-/** 试卷卡的一行作答记录 */
 export interface AttemptRow {
   n: number
   label: string
   attemptId: string
+}
+
+/** 归纳卡的一行：引用一个真实节点（不复制实体） */
+export interface GroupMemberRow {
+  uuid: string
+  title: string
+  kind: NodeKind
+  childCount: number
+  /** 文件节点：用于选文件类型图标、显示完整后缀 */
+  fileUrl?: string
+  /** 创建时间；没有创建时间的老数据留空 */
+  createdAt?: number | string
 }
 
 /**
@@ -172,6 +196,8 @@ export interface CardPresentation {
   blank?: boolean
   tags?: string[]
   slots?: SlotView[]
+  /** 归纳卡：被内嵌节点的引用行（仅渲染层） */
+  members?: GroupMemberRow[]
   summary?: string
   hasGuide?: boolean
   free?: boolean

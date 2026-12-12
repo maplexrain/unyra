@@ -335,7 +335,7 @@ export const VIM_COMMANDS: readonly VimCommandInfo[] = [
     cmd: 'know',
     aliases: ['understand'],
     name: '了解选中文本',
-    desc: '让 Agent 对选中的文字进行释义并存入目标级知识库，整门目标共用引用',
+    desc: '让 Agent 对选中的文字进行释义并存入目标级释义，整门目标共用引用',
     category: 'visual',
     tag: '选区',
     example: ':know',

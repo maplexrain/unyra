@@ -10,13 +10,13 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import type { HeightOf } from '../../../learn/structure'
 import { STRUCT_MIN_ZOOM_FACTOR, clampZoom, cardWidthOf, type EdgeStyle } from '../../../learn/structure'
-import type { NodeKind } from '../../../learn/v4/types'
 import {
   DOC_LINE_H,
   OUTLINE_HEAD,
   SLOT_ACCENT,
   slotAnchorY,
-  toneVarOf,
+  toneCssOf,
+  toneKeyOf,
   type CanvasEdge,
   type CardView,
   type Point,
@@ -25,20 +25,6 @@ import {
 /** 全景缩略图的窗口大小（屏幕像素） */
 const MINI_W = 248
 const MINI_H = 160
-
-/** 小地图要上色的全部类型（与节点列表同一套） */
-const MINI_KINDS: NodeKind[] = [
-  'outline',
-  'doc',
-  'note',
-  'exam',
-  'superdoc',
-  'video',
-  'project',
-  'file',
-  'web',
-  'classroom',
-]
 
 export interface CanvasMinimapProps {
   /** 节点总包围盒（null = 画布上还没有卡） */
@@ -112,6 +98,16 @@ export function CanvasMinimap({
   const miniBgRef = useRef<HTMLCanvasElement | null>(null)
   const sealColorRef = useRef<string>('#a8432f')
   const toneProbeRef = useRef<HTMLSpanElement | null>(null)
+  /**
+   * 主题解析缓存：小地图是 canvas，读不到 CSS 变量。这里只在挂载/换肤后
+   * 解析一次设计变量与「色调键 → 实际 rgb」，绝不能在每次绘制里反复
+   * getComputedStyle（那会强制样式重算）。
+   */
+  const themeCacheRef = useRef<{
+    seal: string
+    inkFaint: string
+    tones: Map<string, string>
+  } | null>(null)
   const minimapContainerRef = useRef<HTMLDivElement | null>(null)
   const minimapDragRef = useRef(false)
 
@@ -241,14 +237,24 @@ export function CanvasMinimap({
     const px = (x: number): number => (x - m.bounds.x) * sx
     const py = (y: number): number => (y - m.bounds.y) * sy
 
-    const cs = getComputedStyle(document.documentElement)
-    const seal = cs.getPropertyValue('--color-seal').trim() || '#a8432f'
-    sealColorRef.current = seal
-    const inkFaint = cs.getPropertyValue('--color-ink-faint').trim() || '#98928a'
+    let theme = themeCacheRef.current
+    if (!theme) {
+      const cs = getComputedStyle(document.documentElement)
+      theme = {
+        seal: cs.getPropertyValue('--color-seal').trim() || '#a8432f',
+        inkFaint: cs.getPropertyValue('--color-ink-faint').trim() || '#98928a',
+        tones: new Map<string, string>(),
+      }
+      themeCacheRef.current = theme
+      sealColorRef.current = theme.seal
+    }
+    const resolvedTheme = theme
+    const seal = resolvedTheme.seal
+    const inkFaint = resolvedTheme.inkFaint
     /*
-     * 卡片色调跟着主题走（见 styles/topology.css 的 --topo-*），canvas 却只认具体色值：
-     * 借一个探针元素把 `var(--topo-doc)` 这种带 color-mix 的变量解析成 rgb() 再用。
-     * 换肤由下面的 MutationObserver 触发重绘，所以这里不用缓存。
+     * 卡片色调按「类型字符 / 文件后缀」派生（与主画布的 toneStyleOf 同一套），
+     * canvas 只认具体色值：借探针把 color-mix 解析成 rgb。
+     * 同一后缀只解析一次——文件再多，色键也只有 pdf / tex / docx 这几种。
      */
     const probe = toneProbeRef.current ?? (toneProbeRef.current = document.createElement('span'))
     if (!probe.isConnected) {
@@ -257,12 +263,15 @@ export function CanvasMinimap({
       probe.style.pointerEvents = 'none'
       document.documentElement.appendChild(probe)
     }
-    const tone: Partial<Record<NodeKind, string>> = {}
-    for (const kind of MINI_KINDS) {
-      probe.style.color = `var(${toneVarOf(kind)})`
-      tone[kind] = getComputedStyle(probe).color || seal
+    const fillOf = (card: CardView): string => {
+      const key = toneKeyOf(card)
+      const cached = resolvedTheme.tones.get(key)
+      if (cached) return cached
+      probe.style.color = toneCssOf(key)
+      const rgb = getComputedStyle(probe).color || seal
+      resolvedTheme.tones.set(key, rgb)
+      return rgb
     }
-    const fillOf = (kind: NodeKind): string => tone[kind] ?? seal
 
     // --- 连线：照抄主画布的路径点（curved 是四点三次贝塞尔，其余是折线） ---
     ctx.lineWidth = 0.8
@@ -283,7 +292,7 @@ export function CanvasMinimap({
 
     // --- 卡片：底、顶部徽章条、目标项行、文档摘要行 ---
     for (const c of displayCards) {
-      const fill = fillOf(c.kind)
+      const fill = fillOf(c)
       const x = px(c.x)
       const y = py(c.y)
       const w = cardWidthOf(c.kind) * sx
@@ -342,7 +351,8 @@ export function CanvasMinimap({
   }, [mini, miniEdges, displayCards, edgeStyle, dotY, height, hasIncoming])
 
   /**
-   * 画全景缩略图：将缓存底图画上画布，并更新视口框（0.02ms 极速绘制）。
+   * 画全景缩略图：把缓存的静态底图 blit 上来，再画当前视口框。
+   * 相机平移 / 缩放时只走这里，不再重算节点与连线的几何。
    */
   const drawMini = useCallback(() => {
     const canvas = miniRef.current
@@ -386,11 +396,15 @@ export function CanvasMinimap({
     ctx.globalAlpha = 1
   }, [mini, camera.x, camera.y, camera.zoom, view.width, view.height, renderMiniBg])
 
-  // 布局阶段就画底图与视口：首帧不会先亮一块空白。
+  // 静态底图只在节点/布局/主题/尺寸变化时重画一次。
   useLayoutEffect(() => {
     renderMiniBg()
+  }, [renderMiniBg])
+
+  // 相机平移/缩放只重画「底图 + 视口框」，不重画底图本身。
+  useLayoutEffect(() => {
     drawMini()
-  }, [renderMiniBg, drawMini])
+  }, [drawMini])
 
   const refreshMiniRef = useRef(() => {
     renderMiniBg()
@@ -405,7 +419,11 @@ export function CanvasMinimap({
 
   /** 换肤后重绘底图与视口：canvas 不像 SVG 那样跟着 CSS 变量自己变 */
   useLayoutEffect(() => {
-    const watch = new MutationObserver(() => refreshMiniRef.current())
+    const watch = new MutationObserver(() => {
+      // 主题变量换了：上次解析出来的 seal / ink / 色调全部作废，重画时再读一次。
+      themeCacheRef.current = null
+      refreshMiniRef.current()
+    })
     watch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] })
     return () => watch.disconnect()
   }, [])

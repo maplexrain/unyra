@@ -38,7 +38,8 @@ export function paneOpenTarget(
   paneOpen: boolean,
   groupIdHint?: string,
 ): PaneOpenTarget | null {
-  if (ref.kind === 'settings' || ref.kind === 'agentTeam') return null
+  // 设置页、智能体页与知识库都是顶栏常驻应用页：它们必须顶掉副栏，不能开进副栏
+  if (ref.kind === 'settings' || ref.kind === 'agentTeam' || ref.kind === 'knowledge') return null
   const groupId = groupIdHint ?? docArea.focus
   const group = groupOf(docArea, groupId)
   if (!group || !group.active) return null

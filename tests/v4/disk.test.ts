@@ -40,7 +40,7 @@ const NOW = 1700000000000
 const P = (rel: string) => `users/${UID}/${rel}`
 
 function doc(id: string, title: string, teaching = ''): LearnStore['nodes'][string] {
-  return { id, goalId: 'g1', kind: 'doc', title, createdAt: NOW, updatedAt: NOW, data: { teaching, description: '', status: 'learning', annotations: [], origin: 'user' } }
+  return { id, goalId: 'g1', kind: 'doc', title, createdAt: NOW, updatedAt: NOW, data: { teaching, description: '', status: 'learning', annotationIds: [], origin: 'user' } }
 }
 
 function store(): LearnStore {
@@ -109,3 +109,4 @@ describe('saveV4Disk：按引用算脏集', () => {
     expect(manifest.positions.d1).toBeUndefined()
   })
 })
+

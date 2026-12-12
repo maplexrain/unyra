@@ -12,6 +12,7 @@ import {
   addAnnotation,
   updateAnnotation,
 } from '../src/learn/v4/viewSessions'
+import { annotationsOfNode } from '../src/learn/knowledgeAnnotations'
 import {
   hideAnnotationPopup,
   setAnnotationActions,
@@ -60,22 +61,17 @@ describe('了解追问：数据与提示词', () => {
     expect(prompt).toContain('追问')
   })
 
-  it('节点落盘校验保留 thread（文档 / 网页两条持久化路径）', () => {
-    const doc = docKind.createData({
-      teaching: '正文',
-      annotations: [{ term: '一个词', body: '释义', kind: 'understand', thread: threads }],
-    })
+  it('注解 thread 随知识库持久化（节点只留索引）', () => {
+    const doc = docKind.createData({ teaching: '正文', annotationIds: ['a1'] })
     expect(doc.ok).toBe(true)
     if (!doc.ok) return
-    expect(doc.data!.annotations[0]?.thread).toEqual(threads)
+    expect(doc.data).not.toHaveProperty('annotations')
+    expect(doc.data!.annotationIds).toEqual(['a1'])
 
-    const web = webKindSpec.createData({
-      url: 'https://example.com/a',
-      annotations: [{ term: '一个词', body: '释义', kind: 'understand', thread: threads }],
-    })
+    const web = webKindSpec.createData({ url: 'https://example.com/a', annotationIds: ['a1'] })
     expect(web.ok).toBe(true)
     if (!web.ok) return
-    expect(web.data!.annotations?.[0]?.thread).toEqual(threads)
+    expect(web.data).not.toHaveProperty('annotations')
   })
 
   it('注解 thread 能写进 store，重新了解可通过空数组清空', () => {
@@ -87,7 +83,7 @@ describe('了解追问：数据与提示词', () => {
       anchor: { type: 'term', term: '一个需要了解的词', occurrence: 0 },
       thread: threads,
     })
-    const anno1 = (added.nodes.n1.data as { annotations: { id?: string; thread?: typeof threads }[] }).annotations[0]
+    const anno1 = annotationsOfNode(added, 'n1')[0]
     expect(anno1.thread).toHaveLength(3)
     expect(anno1.id).toBeTruthy()
 
@@ -95,7 +91,7 @@ describe('了解追问：数据与提示词', () => {
       body: '第二版释义',
       thread: [],
     })
-    const anno2 = (edited.nodes.n1.data as { annotations: { body: string; thread?: typeof threads }[] }).annotations[0]
+    const anno2 = annotationsOfNode(edited, 'n1')[0]
     expect(anno2.body).toBe('第二版释义')
     expect(anno2.thread).toHaveLength(0)
   })

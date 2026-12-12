@@ -1,7 +1,9 @@
 import type { Dispatch, SetStateAction } from 'react'
 import type { LearnStore } from '../../../learn/types'
-import { focusedGroup } from '../../../learn/groups'
+import { allTabs, focusedGroup, focusedTab } from '../../../learn/groups'
+import { previousTabVisit } from '../../../learn/navHistory'
 import { useShortcut } from '../../../lib/useShortcut'
+import { isVimEnabled } from '../../../lib/vimSettings'
 
 export interface WorkspaceShortcutsDeps {
   saveDocNow: () => Promise<void>
@@ -10,9 +12,18 @@ export interface WorkspaceShortcutsDeps {
   openExport: (groupFocus: string) => void
   getLatest: () => LearnStore
   closeTab: (groupId: string, tabId: string, which: 'self') => void
+  activateTab: (tabId: string) => void
   isWeb: () => boolean
   focusWebAddress: () => void
   openWebTab: (url: string) => void
+}
+
+/** Vim 占着 Ctrl+B：源码编辑器（向上翻页）与阅读体（Browse Vim 向上半屏）。 */
+function vimOwnsCtrlB(e: KeyboardEvent): boolean {
+  if (!isVimEnabled()) return false
+  const target = e.target
+  if (!(target instanceof HTMLElement)) return false
+  return Boolean(target.closest('.cm-editor, .note-preview'))
 }
 
 /**
@@ -25,10 +36,17 @@ export function useWorkspaceShortcuts({
   openExport,
   getLatest,
   closeTab,
+  activateTab,
   isWeb,
   focusWebAddress,
   openWebTab,
 }: WorkspaceShortcutsDeps) {
+  const backToPreviousView = (): void => {
+    const s = getLatest()
+    const openIds = new Set(allTabs(s.docArea).map((tab) => tab.id))
+    const target = previousTabVisit(focusedTab(s.docArea)?.id ?? null, (id) => openIds.has(id))
+    if (target) activateTab(target)
+  }
   // 保存：Ctrl+S
   useShortcut('learn.save', {
     down: () => {
@@ -63,6 +81,12 @@ export function useWorkspaceShortcuts({
       if (!group?.active) return
       closeTab(group.id, group.active, 'self')
     },
+  })
+
+  // Ctrl+B：按实际浏览顺序回到上一个看过的页签（Vim 开着时让给源码 / 阅读体的上翻页）
+  useShortcut('learn.back', {
+    when: (e) => !vimOwnsCtrlB(e),
+    down: backToPreviousView,
   })
 
   // Ctrl+L：新建网页页签

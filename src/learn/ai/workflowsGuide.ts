@@ -30,7 +30,7 @@ export const WORKFLOWS_GUIDE = `## 内置工作流与任务规程
 3. 权威查证（必做）：需要联网检索 / 原文时，直接用固定联网 api：\`api.web.search\` 检索权威来源（经典教材核心定义、高校讲义、官方规范），\`api.fetch\` 读 1~2 篇原文核对；检索与第 4 步摸底表单可以放在同一个 execute，不必等检索回来再发 ask。正文的心智阶梯与启发式推导由你自主设计，严禁照搬网页目录。
 4. 摸底提问：api.ask 出表单，**最多 3 题**——第 1 题问深度（「这一站按零基础铺开讲，还是快速过一遍、只讲容易踩的坑？」），第 2~3 题只挑最可能卡住的前置知识出单选（已掌握 / 会一点 / 完全不会）。需要检索时把 ask 与检索放同一个 execute；表单答完才继续，不要自问自答、不要跳过。
 5. 想清楚再动笔：按摸底定详略——「完全不会」的在文档开头「预备知识」一节先补讲（每条几段讲够用即止），「会一点」的点到为止，「已掌握」的直接用。标题一般不动，明显词不达意才连标题一起改。
-6. 生成：const v = await api.node.get(uuid)——描述空着就把 v.data.description 补成 150~300 字，正文写 v.data.teaching，再 await api.node.update(uuid, { data: { description, teaching } }) 一次落盘。循序渐进（直觉 / 例子引入 → 定义与推导），对摸底暴露的盲点正面讲解；排版按当前「文档格式」策略，结构配方见「排版层级与基础规范」与「结构化组件」，不要交纯文本。
+6. 生成：const v = await api.node.get(uuid)——描述空着就把 v.data.description 补成 150~300 字，正文写 v.data.teaching，再 await api.node.update(uuid, { data: { description, teaching } }) 一次落盘。循序渐进（直觉 / 例子引入 → 定义与推导），对摸底暴露的盲点正面讲解；排版按当前「文档格式」策略，结构配方见「排版层级与基础规范」与「结构化组件」，不要交纯文本。给文档命名或改名时只写知识点本身（短名词短语），不加「第X章 / 专题 / 教程 / 深入理解」等无信息前缀。
 7. 收尾：文末附「## 📚 参考资料与权威来源」（逐条列出标题与 URL，并同步进交付账的 sources）；最终 \`api.host.send({ text, delivery: { files: [{ path: uuid, action: 'updated' }] } })\` 把结论与交付账一起交回，再 api.ui.point(uuid) 把文档打开给用户看（哪步没落上就单独补一次）。
 - 边界：指令给了「目标节点」就只写它；没给就 api.node.list() 凭上下文判断这份讲义该落在哪个节点（判断不了 api.ask）；随指令附带的选段定位上下文以它为准。
 
@@ -39,14 +39,14 @@ export const WORKFLOWS_GUIDE = `## 内置工作流与任务规程
    - 先 \`api.ask\`：最多 2 题，只问「想学到什么程度」和「当前基础」，不要追问细枝末节；
    - ask 答完，再 \`api.web.search\` 检索权威大纲/教材并 \`api.fetch\` 读 1~2 篇核对主干；
    - 建**一篇主教学文档**：\`api.node.create({ kind: 'doc', title: 主题 })\`（不传 parentId、不传 root 标记），同轮写好 \`description\` 与 \`teaching\` 正文；
-   - 在这篇主文档下建**一个大纲节点**：\`api.node.create({ kind: 'outline', title: '大纲', parentId: 主文档uuid })\`，再用 \`api.node.update(大纲uuid, { data: { intro, children, guide } })\` 声明 3~8 个直接阶段的学习路线；
+   - 在这篇主文档下建**一个大纲节点**：\`api.node.create({ kind: 'outline', title: '大纲', parentId: 主文档uuid })\`，再用 \`api.node.update(大纲uuid, { data: { intro, children, guide } })\` 声明 3~8 个直接阶段的学习路线；children 的 title 只写知识点本身，不加章节号或「专题 / 教程 / 深入理解」这类无信息前缀；
    - 交付：\`api.host.send({ text, delivery: { files: [{ path: 主文档uuid, action: 'created', note: '主教学文档' }, { path: 大纲uuid, action: 'created', note: '学习路线大纲' }] } })\`。
    - 冷启动的产物就这两个节点：一篇主教学文档 + 一个声明路线的大纲。章节文档等用户下一步再展开；**禁止废话、禁止钻牛角尖、速度优先**，不要在这个分支里连建章节、不要反复追问。
 1. 识别目标：文档 uuid 或大纲 uuid（list 里 kind 是 outline）；const o = await api.node.get(outlineId)；api.node.help('outline') 看写法。挂在大纲某个目标项下的子大纲从 parents[].slot 读认领的目标项，本次任务是把那一条目标项深度拆解为 3~8 个阶段子目标，范围严格对齐上级交付的任务。
 2. 看现状：o.data（intro / children / guide；**有就整份重写，不要追加**；空数组 = 还没写过）、api.node.list() 看标题与下级节点、扫上级文档 data.teaching 开头与标题结构（slice(0, 2000)，不要整篇读）。
 3. 心智阶梯自拟 + 权威对照（必做）：分析目标的内在逻辑脉络，权衡学习者的心智跨度——哪些概念是前置支柱、哪些适合落地为单篇文档（连文档 port，思想是**讲解这个目标的内容**）、哪些体系庞大需拆子大纲（连大纲 port，思想是**进一步拆分这个目标**）。权威大纲体系的对照直接用固定联网 api：\`api.web.search\` 检索同类主题的权威大纲，\`api.fetch\` 读 1~2 篇原文，防主干遗漏；阶梯由你自主提炼重构，严禁复制粘贴网页目录。已有下级节点的计划要与它们对齐——同一个人同一层不该有两套说法。
-4. 落盘：await api.node.update(outlineId, { data: { intro, children, guide } })——intro 一两段（这层按什么路线走、为什么这么分）；children 每项 { title, summary }，summary 两三句（学什么、为什么排在这个位置）；key 由标题自动生成，不要自己编；guide 200~400 字讲这份大纲本身（这条线教什么、为什么按这个顺序分层、学完这一层能做什么），重写旧大纲时导读一并重写。
-5. **两段边建树铁律**：children 落盘后逐章建文档，必须 \`api.node.create({ kind: 'doc', title, parentId: outlineId, slot: child.key })\`——章节挂大纲、认领对应目标项；**严禁**把已列入大纲的章节再挂到根文档/父文档下（父文档下只留 outline 这一条边）。建完用 api.node.get(outlineId) 对一眼 slots：每条都应 occupied:true，发现悬空立即改挂。
+4. 落盘：await api.node.update(outlineId, { data: { intro, children, guide } })——intro 一两段（这层按什么路线走、为什么这么分）；children 每项 { title, summary }，**title 只写目标项的知识点本身**（短名词短语，不加「第X章 / 专题 / 教程 / 深入理解 / 全面掌握」等无信息前缀），summary 两三句（学什么、为什么排在这个位置）；key 由标题自动生成，不要自己编；guide 200~400 字讲这份大纲本身（这条线教什么、为什么按这个顺序分层、学完这一层能做什么），重写旧大纲时导读一并重写。
+5. **两段边建树铁律**：children 落盘后逐章建文档，必须 \`api.node.create({ kind: 'doc', title, parentId: outlineId, slot: child.key })\`——章节挂大纲、认领对应目标项，**title 直接用该目标项的简洁标题**，不要另加章节号或前缀；**严禁**把已列入大纲的章节再挂到根文档/父文档下（父文档下只留 outline 这一条边）。建完用 api.node.get(outlineId) 对一眼 slots：每条都应 occupied:true，发现悬空立即改挂。
 6. **同级章节禁止首尾串联**：children 的排列顺序就是学习顺序，**禁止** \`api.node.link(第0章, 第1章)\` 或任何同级章节链；只有跨分支、跨大纲的真实前置依赖才允许额外连边。
 7. 层级规矩：只写**直接子层级**一层为止——children 不出现两层以下的东西，summary 也不替孙辈规划。
 8. 收尾：api.ui.point() 打开大纲页，让用户看着路线更新。指令给了「目标节点」就只写它那一层；没给就 api.node.list() 凭上下文判断（判断不了 api.ask）。

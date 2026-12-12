@@ -7,7 +7,7 @@
  */
 
 import type { NodeKindSpec, OutlineData, OutlineItem, SlotDecl } from '../types'
-import { outlineCardHeight } from '../canvasMetrics'
+import { OUTLINE_CARD_W, outlineCardHeight } from '../canvasMetrics'
 import { clip } from '../canvasText'
 import { isRecord, list, trimmed } from './shared'
 
@@ -82,7 +82,7 @@ export const outlineKind: NodeKindSpec<'outline'> = {
   },
 
   canvas: {
-    width: 268,
+    width: OUTLINE_CARD_W,
     measureHeight(node) {
       return outlineCardHeight(node.data.children.length)
     },

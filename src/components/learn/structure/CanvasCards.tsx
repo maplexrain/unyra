@@ -8,8 +8,8 @@
  * 几何（宽度、高度、标题行高度、目标项行高）由 learn/v4/canvasMetrics.ts 说了算，本文件不改。
  */
 
-import { Fragment } from 'react'
-import type { Dispatch, RefObject, SetStateAction } from 'react'
+import { Fragment, memo, useCallback } from 'react'
+import type { CSSProperties, Dispatch, RefObject, SetStateAction } from 'react'
 import type { Annotation, FileNodeKind, LearnStore } from '../../../learn/types'
 import type { HeightOf } from '../../../learn/structure'
 import { cardWidthOf } from '../../../learn/structure'
@@ -21,25 +21,39 @@ import type { ChannelResult, MenuState } from './canvasTypes'
 import { NOTE_SUMMARY_CARD_H } from './structureView/cardMetrics'
 import type { ProjDirState, ProjRow } from './canvasProjectTrees'
 import { requestAnnotationJump } from '../annotationJump'
-import { toneOf, type CanvasEdge, type CardView } from './structureView'
+import { toneOf, toneStyleOf, type CanvasEdge, type CardView } from './structureView'
 import { FileCardRow, VideoCardRow } from './CanvasCardRows'
-import { FileBundleList } from './FileBundleList'
 import { WebCardRow } from './WebCardRow'
-import { CardHeader } from './cards/CardHeader'
+import { CardHeader, CardMeta } from './cards/CardHeader'
 import { CardPorts } from './cards/CardPorts'
+import { NodeFocusButton } from './NodeFocusButton'
 import { DocBody } from './cards/DocBody'
 import { ExamBody } from './cards/ExamBody'
 import { OutlineBody } from './cards/OutlineBody'
+import { GroupBody } from './cards/GroupBody'
 import { ProjectBody } from './cards/ProjectBody'
 import type { SlotEditState } from './cards/types'
 
 export type { SlotEditState }
 
+/** 稳定的空数组：卡片没有注解时不要每次 render 都造一个新的，否则 CardHeader 的 memo 白挂 */
+const EMPTY_ANNOTATIONS: Annotation[] = []
+/**
+ * 卡片根的 inline style 按「卡片对象 + 实际高度」缓存：拖动时只有被拖的卡会换
+ * 对象（displayCards 里那几张被 spread），其余 80 多张复用同一个 style 对象，
+ * React 就不会在每次 dragover 里把 80 多个 host style 全部重写一遍。
+ */
+const cardStyleCache = new WeakMap<CardView, { h: number; style: CSSProperties }>()
+
 export interface CanvasCardsProps {
   displayCards: CardView[]
   selectedId: string | null
+  /** 准星聚焦的根节点；null = 没有聚焦，所有卡片正常 */
+  focusRootId: string | null
+  onFocusNode: (uuid: string) => void
   multiIds: Set<string> | null
-  hoverId: string | null
+  /** 准星聚焦后，根节点的上下游闭包；null = 不聚焦，所有卡片正常 */
+  focusIds: Set<string> | null
   height: HeightOf
   /** 拖动中的节点位置（只在本地，松手才写回坐标表）；整组拖时 moves 带上每一张的新位置 */
   draft: { id: string; x: number; y: number; moves?: Record<string, { x: number; y: number }> } | null
@@ -78,6 +92,8 @@ export interface CanvasCardsProps {
   setMenuText: Dispatch<SetStateAction<string>>
   onRenameOutlineEntry?: (outlineUuid: string, slotKey: string, nextTitle: string) => void
   onDeleteOutlineEntry?: (outlineUuid: string, slotKey: string) => void
+  /** 从归纳卡移除一行引用（不动节点本身） */
+  onRemoveFromGroup?: (groupUuid: string, memberUuid: string) => void
   onGenerateOutline?: (docUuid: string) => void
   onGenerateDoc?: (nodeUuid: string, hint?: string) => void
   projExpanded: Record<string, Set<string>>
@@ -90,10 +106,6 @@ export interface CanvasCardsProps {
   onGenerateClassroom?: (classroomId: string) => void
   /** 打开网页节点页签：注解统计里点条目时先开页，再靠 annotationJump 定位 */
   onOpenFileNode?: (nodeUuid: string) => void
-  /** 合并文件列表的「分离」：复用画布已有的断线通道（父 → 文件） */
-  onDisconnect?: (fromUuid: string, toUuid: string) => ChannelResult
-  /** 进入被合并文件的渲染子域（整棵后代子树） */
-  onEnterScope?: (ownerNodeId: string, ownerTitle: string) => void
   onBindFile?: (nodeUuid: string, patch: { fileKind?: FileNodeKind; url?: string; title?: string; titleCustomized?: boolean; pathBound?: boolean; manualPath?: boolean }) => ChannelResult
   /** 待绑定的网页卡：把卡面输入框里的地址写进节点（写一次就锁死，见 learn/v4/kinds/web） */
   onBindWebUrl?: (nodeUuid: string, raw: string) => ChannelResult
@@ -112,11 +124,13 @@ const TOUR_NODE_ATTR: Record<string, string> = {
   'tour-mock-superdoc': 'superdoc',
 }
 
-export function CanvasCards({
+export const CanvasCards = memo(function CanvasCards({
   displayCards,
   selectedId,
+  focusRootId,
+  onFocusNode,
   multiIds,
-  hoverId,
+  focusIds,
   height,
   draft,
   flashId,
@@ -146,6 +160,7 @@ export function CanvasCards({
   setMenuText,
   onRenameOutlineEntry,
   onDeleteOutlineEntry,
+  onRemoveFromGroup,
   onGenerateOutline,
   onGenerateDoc,
   projExpanded,
@@ -157,43 +172,43 @@ export function CanvasCards({
   onUpdateVideoNode,
   onGenerateClassroom,
   onOpenFileNode,
-  onDisconnect,
-  onEnterScope,
   onBindFile,
   onBindWebUrl,
   onMarkNodeSeen,
   onToast,
 }: CanvasCardsProps) {
+  const onOpenTeach = docs.onOpenTeach
   /**
    * 点拓扑卡上的某条注解：先把请求放进队列，再打开对应页签。
    * 打开是异步的，目标文档 / 网页挂载后会自己消费请求：locate 滚过去闪一下，
    * edit 直接打开这条注解的输入框。
    */
-  const openAnnotation = (card: CardView, annotation: Annotation, action: 'locate' | 'edit'): void => {
-    if (card.kind === 'web') {
-      requestAnnotationJump(card.uuid, annotation, 'web', action)
-      if (onOpenFileNode) onOpenFileNode(card.uuid)
-      else onToast?.(t('无法打开网页节点'))
-      return
-    }
-    if (card.kind === 'file' && card.file?.fileKind === 'local') {
-      requestAnnotationJump(card.uuid, annotation, 'file', action)
-      if (onOpenFileNode) onOpenFileNode(card.uuid)
-      else onToast?.(t('无法打开文件节点'))
-      return
-    }
-    requestAnnotationJump(card.uuid, annotation, 'teaching', action)
-    docs.onOpenTeach(card.uuid)
-  }
-  const locateAnnotation = (card: CardView, annotation: Annotation): void => openAnnotation(card, annotation, 'locate')
-  const editAnnotation = (card: CardView, annotation: Annotation): void => openAnnotation(card, annotation, 'edit')
+  const openAnnotation = useCallback(
+    (card: CardView, annotation: Annotation, action: 'locate' | 'edit'): void => {
+      if (card.kind === 'web') {
+        requestAnnotationJump(card.uuid, annotation, 'web', action)
+        if (onOpenFileNode) onOpenFileNode(card.uuid)
+        else onToast?.(t('无法打开网页节点'))
+        return
+      }
+      if (card.kind === 'file' && card.file?.fileKind === 'local') {
+        requestAnnotationJump(card.uuid, annotation, 'file', action)
+        if (onOpenFileNode) onOpenFileNode(card.uuid)
+        else onToast?.(t('无法打开文件节点'))
+        return
+      }
+      requestAnnotationJump(card.uuid, annotation, 'teaching', action)
+      onOpenTeach(card.uuid)
+    },
+    [onOpenTeach, onOpenFileNode, onToast],
+  )
 
   return (
     <>
       {displayCards.map((card) => {
         const selected = selectedId === card.uuid
         const multi = multiIds?.has(card.uuid) ?? false
-        const isHovered = hoverId === card.uuid
+        const dimmed = focusIds !== null && !focusIds.has(card.uuid)
         const h = height(card)
         const slots = card.slots ?? []
         const lifted = !!draft && (draft.id === card.uuid || (draft.moves !== undefined && card.uuid in draft.moves))
@@ -214,7 +229,7 @@ export function CanvasCards({
         const isWebNode = card.kind === 'web'
         /** 徽章与色调按哪个类型画：文件卡绑了网址就按网页画 */
         const tone: NodeKind = isWebCard ? 'web' : card.kind
-        const annotations = card.annotations ?? []
+        const annotations = card.annotations ?? EMPTY_ANNOTATIONS
         const showAnnotStats = (card.kind === 'doc' || isWebNode || (card.kind === 'file' && card.file?.fileKind === 'local')) && annotations.length > 0
 
         // 视口包围盒裁剪：视口外的普通卡片仅渲染轻量占位容器，削减数千个复杂子 DOM
@@ -228,7 +243,6 @@ export function CanvasCards({
           inView ||
           selected ||
           multi ||
-          isHovered ||
           lifted ||
           flashId === card.uuid ||
           (candidateIds?.has(card.uuid) ?? false) ||
@@ -244,21 +258,28 @@ export function CanvasCards({
               onPointerDownCapture={card.isNew ? () => onMarkNodeSeen?.(card.uuid) : undefined}
               className={`topo-card absolute flex flex-col ${toneOf(tone)} ${card.blank ? 'is-blank' : ''} ${
                 unassigned ? 'is-unassigned' : ''
-              } ${selected ? 'is-selected' : multi ? 'is-multi' : isHovered ? 'is-hover' : ''} ${
+              } ${selected ? 'is-selected' : multi ? 'is-multi' : ''} ${
                 lifted ? 'is-lifted' : ''
               } ${mustRender ? '' : 'is-ghost'} ${flashId === card.uuid ? 'moji-structure-flash' : ''} ${
                 candidateIds?.has(card.uuid) ? 'moji-structure-candidate' : ''
-              }`}
-              style={{
-                left: card.x,
-                top: card.y,
-                width: cardWidthOf(card.kind),
-                // 笔记卡带总结时：高度**随内容长**、250 封顶（maxHeight）——内容少就矮，
-                // 装不下在卡里滚；其余卡片按内容公式给 minHeight
-                ...(card.kind === 'note' && card.summary ? { maxHeight: NOTE_SUMMARY_CARD_H } : { minHeight: h }),
-                // 悬停不抢光标（箭头就好），拖起来才换成抓住的手——「可拖」由选中态与阴影说
-                cursor: lifted ? 'grabbing' : undefined,
-              }}
+              } ${dimmed ? 'is-dimmed' : ''}`}
+              style={(() => {
+                const cached = cardStyleCache.get(card)
+                if (cached && cached.h === h) return cached.style
+                const style: CSSProperties = {
+                  ...toneStyleOf(card),
+                  left: card.x,
+                  top: card.y,
+                  width: cardWidthOf(card.kind),
+                  // 笔记卡带总结时：高度**随内容长**、250 封顶（maxHeight）——内容少就矮，
+                  // 装不下在卡里滚；其余卡片按内容公式给 minHeight
+                  ...(card.kind === 'note' && card.summary ? { maxHeight: NOTE_SUMMARY_CARD_H } : { minHeight: h }),
+                  // 悬停不抢光标（箭头就好），拖起来才换成抓住的手——「可拖」由选中态与阴影说
+                  cursor: lifted ? 'grabbing' : undefined,
+                }
+                cardStyleCache.set(card, { h, style })
+                return style
+              })()}
             >
               {card.isNew && mustRender ? (
                 <span className="topo-new-badge" aria-label={t('新节点')} title={t('新节点：进入视野并关闭拓扑图后自动标记为已读')}>
@@ -267,15 +288,20 @@ export function CanvasCards({
               ) : null}
               {mustRender ? (
                 <>
+                  <NodeFocusButton
+                    uuid={card.uuid}
+                    active={focusRootId === card.uuid}
+                    onFocusNode={onFocusNode}
+                  />
                   <CardHeader
                     card={card}
                     tone={tone}
                     isWebNode={isWebNode}
                     annotations={annotations}
                     showAnnotStats={showAnnotStats}
-                    onLocate={(a) => locateAnnotation(card, a)}
-                    onEdit={(a) => editAnnotation(card, a)}
+                    onOpenAnnotation={openAnnotation}
                   />
+                  {card.kind !== 'outline' && card.kind !== 'group' && <CardMeta card={card} />}
 
                   {card.kind === 'outline' ? (
                     <OutlineBody
@@ -297,6 +323,8 @@ export function CanvasCards({
                       onDeleteOutlineEntry={onDeleteOutlineEntry}
                       onGenerateOutline={onGenerateOutline}
                     />
+                  ) : card.kind === 'group' ? (
+                    <GroupBody card={card} onRemoveFromGroup={onRemoveFromGroup} />
                   ) : card.kind === 'doc' || card.kind === 'classroom' ? (
                     <DocBody
                       card={card}
@@ -364,15 +392,6 @@ export function CanvasCards({
                     </div>
                   )}
 
-                  <FileBundleList
-                    card={card}
-                    goalId={goalId}
-                    onOpenFileNode={onOpenFileNode}
-                    onDisconnect={onDisconnect}
-                    onEnterScope={onEnterScope}
-                    onToast={onToast}
-                  />
-
                   <CardPorts card={card} />
                 </>
               ) : (
@@ -391,7 +410,7 @@ export function CanvasCards({
             */}
             {card.note && (
               <div
-                className="topo-note absolute"
+                className={`topo-note absolute ${dimmed ? 'is-dimmed' : ''}`}
                 style={{ left: card.x, top: card.y + h + 6, width: cardWidthOf(card.kind) }}
                 title={card.note}
               >
@@ -403,4 +422,4 @@ export function CanvasCards({
       })}
     </>
   )
-}
+})

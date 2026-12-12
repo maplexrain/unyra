@@ -117,9 +117,10 @@ export function buildApi(opts: SandboxOptions, log: SandboxCall[] = []): BuiltAp
   installDesign(api, opts, log)
 
   /*
-   * 节点宇宙（api.node）：8 条扁平值通道（list / get / create / update / delete /
-   * link / unlink / help）。全部落在 learn/v4 的算子上（见 sandbox/api/node 与
-   * learn/v4/bridge 的宿主）。放最后：与其它组无依赖，位置只影响调用顺序记录。
+   * 节点宇宙（api.node）：11 条扁平值通道（list / search / get / create / update / delete /
+   * link / unlink / groupAdd / groupRemove / help）。全部落在 learn/v4 的算子上（见
+   * sandbox/api/node 与 learn/v4/bridge 的宿主）。放最后：与其它组无依赖，位置只影响
+   * 调用顺序记录。
    */
   registerV4NodeApi(api, opts.nodes, log)
 

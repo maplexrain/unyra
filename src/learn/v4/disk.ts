@@ -15,6 +15,7 @@ import { listDir, readJson, removePath, scheduleCommit, userRel, writeJson, writ
 import { applyGraph, graphOf } from './storeGraph'
 import { hydrateV4Goals, diffPersistOps, type PersistOp } from './persist'
 import { goalSidecarTexts, mergeGoalSidecars, readGoalSidecars } from './sidecars'
+import { migrateLegacyNodeLinksInStore } from '../../lib/migration/legacyNodeLinks'
 
 const STATE_FILE = 'state.json'
 
@@ -95,11 +96,12 @@ export async function hydrateV4Disk(uid: string): Promise<V4DiskLoaded | null> {
     store = mergeGoalSidecars(store, goal.id, await readGoalSidecars(storage, goal.id))
   }
   const normalized = normalizeLearnStore(store) ?? store
+  const migrated = migrateLegacyNodeLinksInStore(normalized)
   active = true
   prevSlice = slice
-  prevSidecars = sidecarMap(normalized)
+  prevSidecars = sidecarMap(migrated)
   pending = null
-  return { store: normalized, hasData: true }
+  return { store: migrated, hasData: true }
 }
 
 function sidecarMap(store: LearnStore): Map<string, string> {

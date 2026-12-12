@@ -65,17 +65,17 @@ describe('全局浮动资源管理器', () => {
     localStorage.clear()
   })
 
-  it('宽度默认 400、300~400；高度默认 60vh、30~70vh', () => {
-    expect(EXPLORER_WIDTH_DEFAULT).toBe(400)
+  it('宽度默认 330、300~400；高度默认 750px、420~1100px', () => {
+    expect(EXPLORER_WIDTH_DEFAULT).toBe(330)
     expect(EXPLORER_WIDTH_MIN).toBe(300)
     expect(EXPLORER_WIDTH_MAX).toBe(400)
-    expect(EXPLORER_HEIGHT_DEFAULT).toBe(60)
-    expect(EXPLORER_HEIGHT_MIN).toBe(30)
-    expect(EXPLORER_HEIGHT_MAX).toBe(70)
+    expect(EXPLORER_HEIGHT_DEFAULT).toBe(750)
+    expect(EXPLORER_HEIGHT_MIN).toBe(420)
+    expect(EXPLORER_HEIGHT_MAX).toBe(1100)
     expect(clampExplorerWidth(600)).toBe(400)
     expect(clampExplorerWidth(200)).toBe(300)
-    expect(clampExplorerHeight(90)).toBe(70)
-    expect(clampExplorerHeight(10)).toBe(30)
+    expect(clampExplorerHeight(2000)).toBe(1100)
+    expect(clampExplorerHeight(100)).toBe(420)
   })
 
   it('「学习目标」区有新建按钮，点击回调宿主创建目标', () => {
@@ -188,6 +188,8 @@ describe('全局浮动资源管理器', () => {
     const { host, root } = renderPanel(store)
     const expanded = host.querySelector<HTMLElement>('[data-resource-explorer="expanded"]')
     expect(expanded).not.toBeNull()
+    expect(expanded?.style.width).toBe('330px')
+    expect(expanded?.style.height).toBe('750px')
     expect(expanded?.style.animation).toContain('moji-explorer-in')
 
     const text = host.textContent ?? ''

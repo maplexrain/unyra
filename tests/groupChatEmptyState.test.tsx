@@ -27,12 +27,16 @@ describe('GroupChatEmptyState', () => {
     const host = document.createElement('div')
     document.body.appendChild(host)
     const root = createRoot(host)
+    const picked: string[] = []
     act(() => {
-      root.render(createElement(GroupChatEmptyState))
+      root.render(createElement(GroupChatEmptyState, { onPickPrompt: (text) => picked.push(text) }))
     })
 
     expect(host.textContent).toContain('当前还没有群消息')
     expect(host.textContent).toContain('如何制造曲率引擎')
+    expect(host.textContent).toContain('我想学习 []，帮我规划路线')
+    expect(host.textContent).toContain('我想简单了解 []')
+    expect(host.textContent).toContain('导入学习资料到拓扑图，资料来源：[]')
     expect(host.querySelector('[data-empty-typewriter]')?.className).toContain('whitespace-nowrap')
     expect(typedLine(host)).toBe('')
 
@@ -49,6 +53,10 @@ describe('GroupChatEmptyState', () => {
 
     act(() => vi.advanceTimersByTime(GROUP_CHAT_TYPE_INTERVAL_MS))
     expect(typedLine(host)).toBe(Array.from(GROUP_CHAT_EMPTY_LINE_KEYS[1])[0])
+
+    const template = host.querySelector<HTMLButtonElement>('[data-prompt-template]')
+    act(() => template?.click())
+    expect(picked).toEqual(['我想学习 []，帮我规划路线'])
 
     act(() => root.unmount())
     host.remove()

@@ -133,8 +133,13 @@ export function createLocalDocImageResolver(filePath: string): LocalImageResolve
   return async (src) => {
     if (isRelativeImageSrc(src)) {
       const rel = joinUnderDir(dir, src)
-      // 外部文档的资源就是它旁边那些文件：爬出文档目录的一律不读
-      if (!rel || !pathInside(dir, rel)) return null
+      if (!rel) return null
+      /*
+       * 不能再要求 pathInside(dir, rel)：导入的课程仓库常见 markdown/week9.md
+       * 引用 ../images/xxx.png，图片本来就在 markdown 目录的**兄弟目录**。
+       * 旧逻辑把爬出文档目录一律判越界，于是整页图片都渲染成“读取失败”。
+       * joinUnderDir 仍负责把 .. 限制在盘符/根之内，readLocalImage 只放行图片后缀。
+       */
       return readLocalImage(rel)
     }
     const abs = fileUrlToPath(src)?.replace(/\\/g, '/')
@@ -180,7 +185,9 @@ export function hydrateDocImages(root: HTMLElement, resolve: LocalImageResolver)
     img.setAttribute(ORIG_ATTR, orig)
     if (img.hasAttribute('src')) img.removeAttribute('src')
     void once(orig).then((url) => {
-      if (disposed || !root.contains(img)) return
+      // 分片 hydrate 时 root 是离屏临时容器，节点随后会搬进正文：只要 img 还活着
+      // （已挂到正文，或仍在临时容器里）就继续贴图；分片被销毁后 isConnected 为 false。
+      if (disposed || !(img.isConnected || root.contains(img))) return
       if (url) {
         img.setAttribute(STATE_ATTR, 'done')
         img.src = url

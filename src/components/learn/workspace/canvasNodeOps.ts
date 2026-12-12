@@ -9,7 +9,7 @@ import type { LearnStore } from '../../../learn/types'
 import { normalizeKey } from '../../../learn/v4/view'
 import { getV4Graph } from '../../../learn/v4/selectors'
 import { commitGraphInStore, deleteNodeInStore } from '../../../learn/v4/storeOps'
-import { createNode, linkNodes, unlinkNodes, updateNode } from '../../../learn/v4/ops'
+import { addGroupMember, createNode, linkNodes, removeGroupMember, unlinkNodes, updateNode } from '../../../learn/v4/ops'
 import type { NodeKind, NodePatch, OutlineData, V4GraphSlice } from '../../../learn/v4/types'
 import { kindLabel } from '../../../learn/v4/registry'
 import type { ChannelResult } from '../structure/canvasTypes'
@@ -30,6 +30,7 @@ const DEFAULT_TITLE: Partial<Record<NodeKind, string>> = {
   project: '项目',
   file: '文件',
   classroom: '课堂',
+  group: '归纳',
 }
 
 /** 建节点时的空业务数据交给类型自己的 blank 兜底；这里不再预填任何内容字段 */
@@ -100,6 +101,24 @@ export function canvasNodeOps({ getLatest, set }: Ctx) {
       const prev = getLatest()
       const next = unlinkNodes(getV4Graph(prev), from, to)
       commit(prev, next)
+      return { ok: true }
+    },
+
+    /** 把一张非大纲节点收进归纳卡（只写引用 + 必要的同父边，不动业务数据/连线） */
+    addToGroup(groupId: string, memberId: string): ChannelResult {
+      const prev = getLatest()
+      const r = addGroupMember(getV4Graph(prev), groupId, memberId)
+      if (!r.ok) return { error: r.error }
+      commit(prev, r.state)
+      return { ok: true }
+    },
+
+    /** 从归纳卡里移除引用（不动层级与连线） */
+    removeFromGroup(groupId: string, memberId: string): ChannelResult {
+      const prev = getLatest()
+      const r = removeGroupMember(getV4Graph(prev), groupId, memberId)
+      if (!r.ok) return { error: r.error }
+      commit(prev, r.state)
       return { ok: true }
     },
 

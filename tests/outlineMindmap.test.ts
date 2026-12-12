@@ -29,7 +29,7 @@ function legacyNodes(list: KnowledgeNode[]): LearnStore['nodes'] {
   for (const n of list) {
     out[n.id] = {
       id: n.id, goalId: n.goalId ?? 'g1', kind: 'doc', title: n.title, createdAt: n.createdAt, updatedAt: n.updatedAt,
-      data: { teaching: n.docs.teaching, description: n.description, status: n.status, annotations: n.annotations as never, origin: n.origin },
+      data: { teaching: n.docs.teaching, description: n.description, status: n.status, annotationIds: [], origin: n.origin },
     }
     if (n.outline?.children?.length) {
       out['o:' + n.id] = { id: 'o:' + n.id, goalId: n.goalId ?? 'g1', kind: 'outline', title: n.title + '大纲', createdAt: NOW, updatedAt: NOW, data: { intro: n.outline.intro, children: n.outline.children } }
@@ -361,5 +361,6 @@ describe('文档预览节点 (Preview Node)', () => {
     expect(pan.y).toBe(-50)
   })
 })
+
 
 

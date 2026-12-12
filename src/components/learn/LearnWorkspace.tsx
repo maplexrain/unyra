@@ -955,10 +955,8 @@ export default function LearnWorkspace({
   /* ---------- .unr 目标分享包（导出 / 导入 / 全屏拖拽遮罩）：见 workspace/useUnrTransfer ---------- */
   const { handleExportGoal, isDraggingFile } = useUnrTransfer({ getLatest, set, flush, openTab, onToast })
 
-  /*
-   * moji:node / doc / super 三种链接的跳转注册在 useLinkHandlers（workspace/）。
-   */
-  useLinkHandlers({ getLatest, openTab, createNodeNote, onToast })
+  /* unyra 节点 / 超级文档 / 相对文件的链接跳转注册在 useLinkHandlers。 */
+  useLinkHandlers({ getLatest, openTab, onToast })
 
   /* ---------- 选中节点 / 对话 ---------- */
 
@@ -1307,7 +1305,6 @@ export default function LearnWorkspace({
     [openConcept, nodeImageResolver, understandActions, understandConcept, saveAnnotation, deleteAnnotation, onToast, getLatest, patchQuiet, editDocSource, setTabView],
   )
 
-  // 学习工作区全局快捷键（Ctrl+S, Ctrl+F, Ctrl+H, Ctrl+E, Ctrl+W, Ctrl+Q, F11, Ctrl+L 等）
   useWorkspaceShortcuts({
     saveDocNow,
     setFindMode,
@@ -1315,6 +1312,7 @@ export default function LearnWorkspace({
     openExport,
     getLatest,
     closeTab,
+    activateTab,
     isWeb,
     focusWebAddress,
     openWebTab,

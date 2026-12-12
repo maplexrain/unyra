@@ -377,11 +377,12 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
       // 本地文件、工作区内部文件（各自在 LocalDoc 里走 stageLocalDraft）、试卷副本与
       // 大纲页都没有「节点文档」那套暂存：一个自己管落盘，一个只读，一个不是文档
       if (!tab || tab.ref.kind === 'local' || tab.ref.kind === 'ws' || tab.ref.kind === 'exam' || tab.ref.kind === 'outline') return
-      set({ ...s, drafts: stageDraft(s.drafts, tab.id, content, savedTextOf(s, tab.ref)) })
+      const drafts = stageDraft(s.drafts, tab.id, content, savedTextOf(s, tab.ref))
+      if (drafts === s.drafts) return
+      set({ ...s, drafts })
     },
     [getLatest, set],
   )
-
   /**
    * 本地文件 / 工作区内部文件的暂存（见 LocalDoc）：它自己知道磁盘上那一份是什么，
    * 改回去时传 null。
@@ -391,11 +392,12 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
       const s = getLatest()
       const tab = findTab(s.docArea, tabId)
       if (!tab || (tab.ref.kind !== 'local' && tab.ref.kind !== 'ws')) return
-      set({ ...s, drafts: text === null ? dropDraft(s.drafts, tab.id) : putDraft(s.drafts, tab.id, text) })
+      const drafts = text === null ? dropDraft(s.drafts, tab.id) : putDraft(s.drafts, tab.id, text)
+      if (drafts === s.drafts) return
+      set({ ...s, drafts })
     },
     [getLatest, set],
   )
-
   /**
    * 新建文件页签的暂存（见 DraftDoc）：它的基准是**空文档**——还没有落点，
    * 磁盘上什么都没有。因此「改回空串」就等于「又回到没写过」，那一条暂存自己消失，
@@ -406,11 +408,12 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
       const s = getLatest()
       const tab = findTab(s.docArea, tabId)
       if (!tab || tab.ref.kind !== 'draft') return
-      set({ ...s, drafts: stageDraft(s.drafts, tab.id, text, '') })
+      const drafts = stageDraft(s.drafts, tab.id, text, '')
+      if (drafts === s.drafts) return
+      set({ ...s, drafts })
     },
     [getLatest, set],
   )
-
   /**
    * 保存一个页签的暂存改动（Ctrl+S 与「关闭未保存页签」两条路共用这一份）。
    *
@@ -592,7 +595,8 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
           tab.ref.kind === 'vim' ||
           tab.ref.kind === 'guide' ||
           tab.ref.kind === 'classroom' ||
-          tab.ref.kind === 'prompt'
+          tab.ref.kind === 'prompt' ||
+          tab.ref.kind === 'knowledge'
         ) {
           // 这些页签不指向节点，也不参与文档保存：落到这里说明入口走错了，直接不存
           setDocSaving(false)

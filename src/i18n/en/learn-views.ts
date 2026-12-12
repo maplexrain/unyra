@@ -38,6 +38,8 @@ const dict: Record<string, string> = {
   '把前面的对话折成一份交接摘要（旧消息随即失活）': 'Folds the earlier conversation into a handoff summary (older messages are deactivated)',
   '浏览器操作': 'Browser use',
   '替用户操作内置浏览器：截图看页面、模拟鼠标键盘完成任务': 'Drives the built-in browser for you: looks via screenshots, acts via simulated mouse and keyboard',
+  '图片转 PDF': 'Images to PDF',
+  '把同一篇文章的散页图片 / 扫描件合成一份文章级 PDF，只建一个 PDF 文件节点（不逐张建图片节点）': 'Combines loose page images or scans of one article into a single article-level PDF and creates one PDF file node (not one node per image)',
   '下载文章/小型项目至本地建立项目节点，并在生成的教学文档中用 quote 块精准引用原文进行逐段精读': 'Downloads an article or small project locally to create a project node, and references original source text with quote blocks for in-depth explanation',
 
   // ---------- 共享的标签常量（在使用处包 t()：learn/types、learn/learning、learn/review、focus 等） ----------

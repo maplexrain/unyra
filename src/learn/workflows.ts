@@ -161,6 +161,21 @@ const EXPLAIN_INSTRUCTION = ['## 使用「了解」工作流。', '- 目标节�
 const BROWSER_USE_INSTRUCTION = ['## 使用「浏览器操作」工作流。', '- 目标节点: {{target}}'].join('\n')
 
 /**
+ * 「图片转 PDF」：学习资料是一篇文章的散页图片 / 扫描件时，先合成一份文章级 PDF，
+ * 再只建一个 PDF 文件节点——避免图片逐张成为拓扑节点，也避免引用纯图片造成额外渲染。
+ *
+ * 具体分组、页序、产物落点与节点创建由内置 work 工作流 `images-to-pdf` 执行；这里只给
+ * 用户这次的图片清单，并钉住「一篇文章一份 PDF、只建一个文件节点」的边界。
+ */
+const IMAGES_TO_PDF_INSTRUCTION = [
+  '## 使用「图片转 PDF」工作流。',
+  '- 图片路径（按页序）: {{images}}',
+  '- 只合成一份文章级 PDF，只建一个 PDF 文件节点；不要逐张图片建 file 节点。',
+  '- 同一篇文章的图片按阅读顺序排列；若分不清是否同一篇，先问一次用户。',
+  '- 用 `api.workflow.get("images-to-pdf")` 核对参数后，`api.work.send({ workflow })` 派给 work；`title` / `parentId` 按当前上下文补。',
+].join('\n')
+
+/**
  * 内置条目的定义形：没有时间戳（它们不是「登记」出来的），runnable 可以不给（默认能跑）。
  * 思考档位曾经有逐条推荐（effort）与用户的三态配置，2026-10-25 整体删除：
  * 档位全应用只有全局滑条一份（见 learn/effortGuard）。
@@ -291,6 +306,15 @@ const BUILTIN_DEFS: BuiltinDef[] = [  {
     // 操作规程与安全纪律在系统提示词的 api.browser 组速查里
     params: ['target'],
     // 全程看图干活：识别与决策都轻——快才是浏览效率
+  },
+  {
+    id: 'images-to-pdf',
+    name: '图片转 PDF',
+    description: '把同一篇文章的散页图片 / 扫描件合成一份文章级 PDF，只建一个 PDF 文件节点（不逐张建图片节点）',
+    instruction: IMAGES_TO_PDF_INSTRUCTION,
+    // 图片清单由触发方给出；从列表空跑没有可合成的图片
+    params: ['images'],
+    runnable: false,
   },
 ]
 

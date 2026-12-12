@@ -1,7 +1,7 @@
 /**
  * 全局浮动资源管理器：可拖动的窗口位置，以及四边 / 四角的尺寸缩放。
  *
- * 宽度 300~400 px、高度 30~70 vh；窗口不再停靠，拖 header 就能挪到任意位置。
+ * 宽度 300~400 px、高度 420~1100 px；窗口不再停靠，拖 header 就能挪到任意位置。
  * 左 / 右 / 上 / 下四条边与四个角都能改尺寸：拖左、上边时对边固定，窗口不会跳位。
  * 拖动期间只写 DOM，松手才落设置。
  */
@@ -63,17 +63,16 @@ function clampPos(x: number, y: number): { x: number; y: number } {
  * 所以拖到最小尺寸后继续往外拖，窗口只会停在原地，不会整块跟着跑。
  */
 function resizeRect(d: DragState, dx: number, dy: number): Rect {
-  const vh = viewport().h
   let { startLeft: left, startTop: top, startWidth: width, startHeight: height } = d
   if (d.mode.includes('e')) width = clampExplorerWidth(d.startWidth + dx)
   if (d.mode.includes('w')) {
     width = clampExplorerWidth(d.startWidth - dx)
     left = d.startLeft + (d.startWidth - width)
   }
-  if (d.mode.includes('s')) height = clampExplorerHeight(d.startHeight + (dy / vh) * 100)
+  if (d.mode.includes('s')) height = clampExplorerHeight(d.startHeight + dy)
   if (d.mode.includes('n')) {
-    height = clampExplorerHeight(d.startHeight - (dy / vh) * 100)
-    top = d.startTop + ((d.startHeight - height) / 100) * vh
+    height = clampExplorerHeight(d.startHeight - dy)
+    top = d.startTop + (d.startHeight - height)
   }
   return { left: Math.round(left), top: Math.round(top), width, height }
 }
@@ -130,7 +129,7 @@ export function useFloatingExplorerSize() {
     panelRef.current.style.left = r.left + 'px'
     panelRef.current.style.top = r.top + 'px'
     panelRef.current.style.width = r.width + 'px'
-    panelRef.current.style.height = r.height + 'vh'
+    panelRef.current.style.height = r.height + 'px'
   }
 
   const up = (e: React.PointerEvent<HTMLElement>) => {

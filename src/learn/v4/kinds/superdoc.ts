@@ -7,7 +7,7 @@
 
 export const SUPERDOC_MAX_CHARS = 120_000
 import type { NodeKindSpec, SuperdocData } from '../types'
-import { CARD_H } from '../canvasMetrics'
+import { CARD_W, CARD_H } from '../canvasMetrics'
 import { isRecord, trimmed } from './shared'
 
 function toData(raw: unknown, prev: SuperdocData | null): SuperdocData {
@@ -65,7 +65,7 @@ export const superdocKind: NodeKindSpec<'superdoc'> = {
   },
 
   canvas: {
-    width: 208,
+    width: CARD_W,
     measureHeight() {
       return CARD_H
     },

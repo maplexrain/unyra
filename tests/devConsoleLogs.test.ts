@@ -1,7 +1,27 @@
 import { describe, expect, it } from 'vitest'
-import { devLogSnapshot, formatLogText, recordDevLog, subscribeDevLogs } from '../electron/app/devLogs'
+import {
+  devLogSnapshot,
+  formatLogText,
+  isContentVisibilityNoise,
+  recordDevLog,
+  subscribeDevLogs,
+} from '../electron/app/devLogs'
 
 describe('developer console log hub', () => {
+  it('把 Chromium 的 content-visibility 刷屏诊断挡在日志链路外', () => {
+    expect(isContentVisibilityNoise('Rendering was performed in a subtree hidden by content-visibility.')).toBe(true)
+    expect(
+      isContentVisibilityNoise(
+        'Rendering was performed in a subtree hidden by content-visibility. Further messages will be suppressed.',
+      ),
+    ).toBe(true)
+    expect(
+      isContentVisibilityNoise('  Rendering was performed in a subtree hidden by content-visibility. (docDom.ts:63)'),
+    ).toBe(true)
+    expect(isContentVisibilityNoise('写盘失败')).toBe(false)
+    expect(isContentVisibilityNoise('Rendering was performed in a subtree that is fine.')).toBe(false)
+  })
+
   it('把 console 多参数折成可读文本，对象与 Error 不丢', () => {
     expect(formatLogText(['任务 %s', { id: 7 }])).toContain('任务')
     expect(formatLogText([new Error('boom')])).toContain('boom')

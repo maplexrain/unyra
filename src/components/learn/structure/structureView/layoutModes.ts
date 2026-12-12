@@ -52,7 +52,7 @@ function subtreeSize(node: CardNode, seen = new Set<string>()): number {
   return total
 }
 
-/** 当前作用域的布局根。rootNodeId 缺失时，挑无父节点里子树最大的那个，避免整图挤成一列。 */
+/** 当前图的布局根。rootNodeId 缺失时，挑无父节点里子树最大的那个，避免整图挤成一列。 */
 function rootsOf(graph: CardGraph): CardNode[] {
   const explicit = graph.layoutRootId ? graph.byUuid.get(graph.layoutRootId) : undefined
   const parentless = graph.cards.filter((card) => !card.parent)

@@ -6,6 +6,7 @@
  */
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { FileWarning, Loader2, RefreshCw } from 'lucide-react'
+import type { DocView } from '../../../learn/types'
 import { fileNameOf } from '../../../learn/tabs'
 import { readLocalFileBytes, writeLocalFileBytes } from '../../../lib/localFiles'
 import { t } from '../../../i18n'
@@ -17,6 +18,9 @@ export interface DocxDocViewProps {
   path: string
   /** 在眼前吗。第一次激活之后才真正挂编辑器，避免后台页签白吃内存 */
   active: boolean
+  /** preview = 默认只读浏览；source = 用户手动切到编辑 */
+  view: DocView
+  onViewChange: (view: DocView) => void
   /** 外部改动通知版本号：没有脏改动时自动重读 */
   tick?: number
   onToast: (message: string) => void
@@ -33,6 +37,8 @@ export default function DocxDocView({
   tabId,
   path,
   active,
+  view,
+  onViewChange,
   tick = 0,
   onToast,
   onMissing,
@@ -138,6 +144,8 @@ export default function DocxDocView({
         bytes={loaded.bytes}
         title={name}
         active={active}
+        editing={view === 'source'}
+        onViewChange={onViewChange}
         onSaveBytes={saveBytes}
         onToast={onToast}
         onDirtyChange={(dirty) => {

@@ -6,7 +6,7 @@
  */
 
 import type { NodeKindSpec, VideoData } from '../types'
-import { CARD_H } from '../canvasMetrics'
+import { CARD_W, CARD_H } from '../canvasMetrics'
 import { isRecord } from './shared'
 
 function toData(raw: unknown, prev: VideoData | null): VideoData {
@@ -59,7 +59,7 @@ export const videoKind: NodeKindSpec<'video'> = {
   },
 
   canvas: {
-    width: 208,
+    width: CARD_W,
     measureHeight() {
       return CARD_H
     },

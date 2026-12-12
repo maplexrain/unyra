@@ -29,7 +29,7 @@ describe('useWorkflowStarters: startGenerateOutline', () => {
       ...emptyLearnStore(),
       goals: [{ id: 'g1', title: '学习高等数学', question: '学习高等数学', rootNodeId: null, createdAt: 1, updatedAt: 1 }],
       nodes: {
-        n1: { id: 'n1', goalId: 'g1', kind: 'doc', title: '高等数学导论', createdAt: 1, updatedAt: 1, data: { teaching: '', description: '', status: 'learning', annotations: [], origin: 'user' } },
+        n1: { id: 'n1', goalId: 'g1', kind: 'doc', title: '高等数学导论', createdAt: 1, updatedAt: 1, data: { teaching: '', description: '', status: 'learning', annotationIds: [], origin: 'user' } },
         'o:n1': { id: 'o:n1', goalId: 'g1', kind: 'outline', title: '高等数学导论大纲', createdAt: 1, updatedAt: 1, data: { intro: '总览', children: [{ key: 'weijifen', title: '微积分分支', summary: '' }] } },
         'sub-outline-1': { id: 'sub-outline-1', goalId: 'g1', kind: 'outline', title: '微积分细化拆分', createdAt: 1, updatedAt: 1, data: { intro: '', children: [] } },
       },
@@ -104,4 +104,5 @@ describe('useWorkflowStarters: startGenerateOutline', () => {
     expect(onToast).toHaveBeenCalledWith(expect.stringContaining('API Key'))
   })
 })
+
 

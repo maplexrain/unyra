@@ -32,6 +32,8 @@ export interface OutlineEntityView {
 export interface KnowledgeNode {
   id: string
   title: string
+  /** 节点标签列表（可选），与 NodeRecord.tags 同源 */
+  tags?: string[]
   /** 归一化去重键（normalizeKey 生成），在同一目标内唯一 */
   key: string
   /** 概念描述；由 Agent 写，供界面展示与「这是什么」的快速回看 */

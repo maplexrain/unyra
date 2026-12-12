@@ -47,6 +47,8 @@ register('code', [
   'ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'py', 'go', 'rs', 'java', 'kt', 'kts',
   'c', 'h', 'cc', 'cpp', 'cxx', 'cs', 'php', 'rb', 'swift', 'scala', 'sh', 'bash',
   'zsh', 'bat', 'ps1', 'lua', 'pl', 'r', 'html', 'htm', 'css', 'scss', 'sass', 'less',
+  // LaTeX 一族：源码与它的几个「同一项目里的文本」
+  'tex', 'latex', 'sty', 'cls', 'bib',
 ])
 
 /** 扩展名 → 图标分类（没有扩展名或未知类型返回 unknown） */

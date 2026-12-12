@@ -20,6 +20,22 @@ export interface OutlineSlotView {
   childId: string | null
 }
 
+/**
+ * 归纳卡里的一行被内嵌节点。**行就是那张节点的下游接入点**：
+ * 它映射到真实的节点 uuid，连线仍从那个节点出发 / 落到那个节点上。
+ */
+export interface GroupMemberView {
+  uuid: string
+  title: string
+  kind: NodeKind
+  /** 这个被内嵌节点自己有几个直接子级（只用于卡面提示，不参与连线） */
+  childCount: number
+  /** 文件节点：用于选文件类型图标、显示完整后缀 */
+  fileUrl?: string
+  /** 创建时间（归纳列表第三级排序） */
+  createdAt?: number | string
+}
+
 /** 一张卡的视图模型（组件只认它，不碰 store） */
 export interface CardView {
   uuid: string
@@ -33,6 +49,8 @@ export interface CardView {
   /** 用户贴在卡片上的便条（存进坐标表） */
   note?: string  /** 大纲卡的目标项行（kind = outline 时才有） */
   slots?: OutlineSlotView[]
+  /** 归纳卡的被内嵌节点行（kind = group 时才有；`uuid` 是真实节点） */
+  members?: GroupMemberView[]
   /** 这张文档卡是本图的入口（目标的根）——卡片上挂「入口」徽章；一张图有且只有一个 */
   entry?: boolean
   /** 游离大纲卡（独立实体，没有宿主文档）：空卡给「添加目标项」而不是「生成大纲」 */
@@ -49,17 +67,6 @@ export interface CardView {
    */
   project?: { path: string; pathKind: ProjectPathKind; resolved: string | null; pathBound?: boolean }
   file?: { fileKind: FileNodeKind; url: string; pathBound?: boolean }
-  /** 父节点下直接挂载 >5 个文件时，渲染层合并出的文件列表（数据边仍在 store 里） */
-  fileBundle?: {
-    items: Array<{
-      uuid: string
-      title: string
-      url: string
-      fileKind: FileNodeKind
-      /** 这个文件自己有后代：列表行给「子域」，进入后看它的整棵后代子树 */
-      scope?: { ownerNodeId: string; childCount: number }
-    }>
-  }
   /** 网页卡：logo、页面截图，以及地址（空串 = 待绑定，卡面出地址输入框；不显示 url 本身） */
   web?: { url: string; icon?: string; shot?: string; shotAspect?: number }
   video?: { videoId: string | null; input: string; confirmed: boolean }
@@ -70,6 +77,10 @@ export interface CardView {
   annotations?: Annotation[]
   /** 新节点标记：卡片右上角显示 NEW，选中一次后消失 */
   isNew?: boolean
+  /** 节点语义标签：标题下方以小标签展示，也参与 node.search */
+  tags?: string[]
+  /** 节点创建时间：标题下方与 tags 同排展示 */
+  createdAt?: number
   x: number
   y: number
 }
@@ -89,6 +100,12 @@ export interface CanvasEdge {
   to: string
   /** 这条树边认领的是大纲里的哪条目标项；有它就不必再从 target 反查 childId */
   slot?: string
+  /**
+   * 归纳卡的**视觉中转节点**：`from` 是归纳卡、`to` 是某个子级时，`via` 说明
+   * 这条线实际从哪个被内嵌节点出发（连线锚点落在它对应的那一行）。
+   * 数据层没有这条边；它只是派生层为了画线携带的渲染信息。
+   */
+  via?: string
 }
 
 export interface CanvasView {

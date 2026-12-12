@@ -6,7 +6,7 @@ import type { ChipPayload } from '../../lib/docChip'
 import { TAB_EXIT_MS, useTabPresence } from '../../lib/tabPresence'
 import { useHorizontalScrollEdges, horizontalFadeMask } from '../../lib/scrollFade'
 import { buildDirectedDistanceMaps, computeTabRelationWithMaps, type TabRelation } from './tabbar/tabRelation'
-import { tabIdOf } from './tabbar/barGeometry'
+import { sameLearnTab, tabIdOf } from './tabbar/barGeometry'
 import { TabStrip } from './tabbar/TabStrip'
 import { useActiveTabGlider } from './tabbar/useActiveTabGlider'
 import { BarMenu, TabMenu } from './tabbar/TabBarMenu'
@@ -184,7 +184,7 @@ export default function TabBar({
    * 否则 React 一卸载节点，退场动画根本没机会跑。栏上画的是这一份（含正在退场的），
    * 别的逻辑（菜单、拖动落点）仍旧只认活的 `tabs`。
    */
-  const presence = useTabPresence(tabs, tabIdOf, TAB_EXIT_MS)
+  const presence = useTabPresence(tabs, tabIdOf, TAB_EXIT_MS, sameLearnTab)
   /** 固定区（含设置）：设置页按系统顺序排在智能体左边，两者都在左侧常驻 */
   const pinnedPresence = useMemo(
     () => orderSystemPinnedTabs(presence.filter((p) => isTabPinned(p.item)), (p) => p.item.ref.kind),
@@ -236,7 +236,7 @@ export default function TabBar({
     }
     animation.finished.then(clear, clear)
   }, [layout])
-  /** 整条栏共用一条底部高亮，跟着当前页签滑动并补间宽度；滚动溢出时同页签一起裁剪（见 tabbar/useActiveTabGlider 与 tabGliderClip） */
+  /** 整条栏共用一条底部高亮，跟着当前页签滑动并补间宽度；动画只跑 transform（见 tabbar/useActiveTabGlider） */
   const gliderRef = useActiveTabGlider(rootRef, activeId, presence)
   /**
    * 把滚动那条页签条的元素登记进来：本栏的滚动 effect 要用。
@@ -363,8 +363,10 @@ export default function TabBar({
         (snap ? ' moji-tab-snap' : '')
       }
     >
-      {/* 当前页签的顶部高亮：单个元素横滑，宽度跟着目标页签补间 */}
-      <span ref={gliderRef} aria-hidden="true" className="moji-tab-glider" />
+      {/* 当前页签的顶部高亮：外层窗口负责裁剪，内层线只跑 transform 动画 */}
+      <span className="moji-tab-glider-window" aria-hidden="true">
+        <span ref={gliderRef} className="moji-tab-glider" />
+      </span>
       {/* 栏首按钮组：「形态切换」+（副栏形态才有的）「收起副栏」，定在栏的最左边，
           不跟着页签横向滚动。两颗并进一个 gap-1 的组里，与页签条之间仍留 gap-2 */}
       {(leading || afterLeading) && (

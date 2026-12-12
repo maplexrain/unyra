@@ -51,11 +51,12 @@ describe('StructureCanvas 节点宇宙 UI 优化测试', () => {
     const palette = container.querySelector('[data-tour="palette"]') as HTMLDivElement | null
     expect(palette).toBeTruthy()
 
-    // 1. 验证位于顶部居中且水平排列
+    // 1. 验证贴着画布顶部、按内容宽居中；不能铺满整条画布（inset-x-2 会把菜单拉满）
     expect(palette?.className).toContain('top-4')
     expect(palette?.className).toContain('left-1/2')
     expect(palette?.className).toContain('-translate-x-1/2')
-    expect(palette?.className).toContain('items-center')
+    expect(palette?.className).toContain('justify-center')
+    expect(palette?.className).not.toContain('inset-x-2')
 
     // 2. 验证各个项目只显示图标，不显示常驻的类型 label，而是在 hover tip 中向下弹出
     const items = palette?.querySelectorAll('[data-palette-kind]')

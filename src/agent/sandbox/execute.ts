@@ -36,11 +36,11 @@ function foregroundRestrictionOf(name: string): AgentToolResult | null {
   // node 的写通道：只读名册里没有的都是越界（create / update / delete / link ...）
   if (name.startsWith('node.')) {
     const method = name.slice('node.'.length)
-    if (method !== 'list' && method !== 'get') {
+    if (method !== 'list' && method !== 'get' && method !== 'search') {
       return {
         ok: false,
         content:
-          'FOREGROUND_RESTRICTED：前台层只能读节点（api.node.list / api.node.get）。' +
+          'FOREGROUND_RESTRICTED：前台层只能读节点（api.node.list / api.node.get / api.node.search）。' +
           '改结构、改正文、删节点都要派 work：work.send({ id, refMessageIds: [用户原话的 id], text: "在 <节点> 上做 <改动>" })。',
       }
     }

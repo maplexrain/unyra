@@ -42,6 +42,8 @@ const LOCAL_MEDIA_EXTS = new Set([
   // 它们不进 LOCAL_TEXT_EXTS——按 utf-8 读出来只会是一堆乱码。
   '.docx',
   '.epub',
+  // PPTX 浏览页同样要原始 OOXML 包（JSZip 解包读 slides）
+  '.pptx',
 ])
 
 /** 允许写回二进制的外部文件类型：目前只有 DOCX（EPUB 浏览器只读） */

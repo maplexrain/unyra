@@ -15,6 +15,8 @@ import { tabKey, tabNodeId } from '../tabs'
 import { retargetStaticRefs } from '../static/location'
 import { createNode, deleteNode, linkNodes, unlinkNodes, updateNode, type CreateNodeInput } from './ops'
 import type { ExamAttempt } from '../exam/types'
+import type { Annotation } from '../types/node'
+import { replaceNodeAnnotations, sanitizeAnnotationList } from '../knowledgeAnnotations'
 import type { DeleteUndoSnapshot, NodeKind, NodePatch, NodeRecord, OutlineItem, ValidateCtx, V4GraphSlice } from './types'
 export { createGoalInStore, deleteGoalInStore, renameGoalInStore, goalProgressInStore, goalNodeIds } from './goalOps'
 export { ongoingAttemptInStore, findExamAttemptInStore, examsOfNodeInStore, latestExamOfNodeInStore, startExamAttemptInStore, submitExamAttemptInStore, abandonExamAttemptInStore, gradeExamAttemptInStore } from './examOps'
@@ -29,18 +31,35 @@ const fail = (error: string): Fail => ({ ok: false, error })
 const commit = (store: LearnStore, state: V4GraphSlice): LearnStore => applyGraph(store, state)
 const sliceOf = (store: LearnStore): V4GraphSlice => graphOf(store)
 
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return !!v && typeof v === 'object' && !Array.isArray(v)
+}
+
+/**
+ * 兼容旧的 `data.annotations` 写法（agent 工作流 / 外部调用还在用）。
+ * 把注解从节点 data 里摘出来，交给知识库；节点只写 annotationIds。
+ */
+function takeLegacyAnnotations(data: unknown): { data: unknown; annotations?: Annotation[] } {
+  if (!isRecord(data) || !Array.isArray(data.annotations)) return { data }
+  const { annotations, ...rest } = data
+  return { data: rest, annotations: sanitizeAnnotationList(annotations) }
+}
+
 /** 整图算子（画布通道）产出的切片回投；UI 只经 storeOps 拿到新 store */
 export function commitGraphInStore(store: LearnStore, slice: V4GraphSlice): LearnStore {
   return commit(store, slice)
 }
 
 export function createNodeInStore(store: LearnStore, input: CreateNodeInput): StoreWriteResult<{ node: NodeRecord; diagnostics?: string[] }> {
-  const made = createNode(sliceOf(store), input)
+  const legacy = takeLegacyAnnotations(input.data)
+  const made = createNode(sliceOf(store), { ...input, data: legacy.data })
   if (!made.ok) return fail(made.error)
+  let next = commit(store, made.state)
+  if (legacy.annotations?.length) next = replaceNodeAnnotations(next, made.node.id, legacy.annotations)
   return {
     ok: true,
-    store: commit(store, made.state),
-    node: made.node,
+    store: next,
+    node: next.nodes[made.node.id] ?? made.node,
     ...(made.diagnostics ? { diagnostics: made.diagnostics } : {}),
   }
 }
@@ -51,12 +70,16 @@ export function updateNodeInStore(
   patch: NodePatch,
   ctx?: ValidateCtx,
 ): StoreWriteResult<{ node: NodeRecord; diagnostics?: string[] }> {
-  const res = updateNode(sliceOf(store), id, patch, ctx)
+  const legacy = takeLegacyAnnotations(patch.data)
+  const cleanPatch: NodePatch = { ...patch, ...(patch.data !== undefined ? { data: legacy.data } : {}) }
+  const res = updateNode(sliceOf(store), id, cleanPatch, ctx)
   if (!res.ok) return fail(res.error)
+  let next = retargetStaticRefs(commit(store, res.state))
+  if (legacy.annotations) next = replaceNodeAnnotations(next, id, legacy.annotations)
   return {
     ok: true,
-    store: retargetStaticRefs(commit(store, res.state)),
-    node: res.node,
+    store: next,
+    node: next.nodes[id] ?? res.node,
     ...(res.diagnostics ? { diagnostics: res.diagnostics } : {}),
   }
 }
@@ -148,11 +171,14 @@ export function patchNodeDataInStore<K extends NodeKind>(
   const state = sliceOf(store)
   const node = state.nodes[id]
   if (!node || node.kind !== kind) return fail(`节点 ${id} 不是 ${kind}`)
-  const next: NodeRecord<K> = { ...(node as NodeRecord<K>), data, updatedAt: Date.now() }
+  const legacy = takeLegacyAnnotations(data)
+  const next: NodeRecord<K> = { ...(node as NodeRecord<K>), data: legacy.data as NodeRecord<K>['data'], updatedAt: Date.now() }
+  let nextStore = commit(store, { ...state, nodes: { ...state.nodes, [id]: next } })
+  if (legacy.annotations) nextStore = replaceNodeAnnotations(nextStore, id, legacy.annotations)
   return {
     ok: true,
-    store: commit(store, { ...state, nodes: { ...state.nodes, [id]: next } }),
-    node: next,
+    store: nextStore,
+    node: (nextStore.nodes[id] ?? next) as NodeRecord<K>,
   }
 }
 
@@ -271,7 +297,7 @@ export function alignConceptInStore(
     title: term,
     parentId: outline.id,
     slot: entry.key,
-    data: { teaching: '', description: hint ?? '', status: 'learning', annotations: [], origin: 'ai' },
+    data: { teaching: '', description: hint ?? '', status: 'learning', annotationIds: [], origin: 'ai' },
   })
   if (!made.ok) return made
   return {

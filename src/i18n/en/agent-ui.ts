@@ -150,6 +150,10 @@ const dict: Record<string, string> = {
   '系统已自动重试三次仍未成功。这条消息还在群里，选一位 agent 接手即可继续；也可以稍后补 @ 重发。':
     'Automatic retries failed three times. The message is still in the group; pick an agent to continue, or send it again later with an @.',
   '当前还没有群消息': 'No group messages yet',
+  '试试这些提示词模板': 'Try a prompt template',
+  '我想学习 []，帮我规划路线': 'I want to learn [], help me plan a learning path',
+  '我想简单了解 []': 'I want a quick overview of []',
+  '导入学习资料到拓扑图，资料来源：[]': 'Import study materials into the topology; sources: []',
   '选择接手人': 'Choose who takes over',
   '关闭': 'Close',
   '群消息 · {0} 在群里 @了你': 'Group · {0} mentioned you in the group',

@@ -248,7 +248,7 @@ export const WORK_DOMAIN_PLANES: Record<AgentVoice, AgentApiPlane> = {
 /**
  * role 层能力面：所有内置 role 只保留「对外沟通 + 对内调度 + 固定联网」所需的固定面。
  * 除固定 web 组外，领域组（exam / classroom / browser / files …）全部只在 work 面出现；
- * node 只以只读的 list / get 进 role 固定面（看树、读节点，写操作仍在 work）。
+ * node 只以只读的 list / get / search 进 role 固定面（看树、读节点、按正则检索，写操作仍在 work）。
  * **see / compact / fetch 是全员固定基础能力**；`ask` 已不在 role 面（2026-12-02 架构优化）：
  * 前台层是「意识」，不阻塞在表单上；要用户拍板就派 work 用 work 的 ask 去问，role 的 loop 不等答案。
  * `help` 恒在场，渲染时单独补；`agent` 只提供只读名录。
@@ -257,8 +257,8 @@ export const ROLE_FIXED_GROUPS = ['node', 'memory', 'tmp', 'web', 'work', 'chat'
 /** role 固定顶层：上下文压缩交接 + 全员基础能力 see / fetch（ask 已移交 work 层） */
 export const ROLE_FIXED_TOP_LEVEL = ['see', 'compact', 'fetch'] as const
 
-/** role 的 node 组只读：能看树、看单节点，不能改结构或正文 */
-export const ROLE_NODE_READONLY_METHODS = ['list', 'get'] as const
+/** role 的 node 组只读：能看树、看单节点、按正则搜节点，不能改结构或正文 */
+export const ROLE_NODE_READONLY_METHODS = ['list', 'get', 'search'] as const
 
 const ROLE_API_PLANE: AgentApiPlane = {
   groups: ROLE_FIXED_GROUPS,

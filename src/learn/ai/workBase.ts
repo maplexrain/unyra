@@ -29,6 +29,8 @@ export const WORK_BASE_GUIDE = [
   '- 附件为准：图片已在请求中，文件用 `res.read` / `read` 读取，勿以「上游未提供」推诿。',
   '- 产物归位：非文档类产物（文件、项目、代码、报告等）直接写当前节点工作区 `@workspace/…`；要进目标文件区（文件卡引用的副本）则写 `@files/…`。不要先 `api.pathlist()` 拿绝对路径再手工拼 `{nodeId}`。',
   '- **一次装载与批量读**：互不依赖的读调用（拓扑、组件清单、help、画像）放在同一段 `execute` 里并发并全部 `await`，结果写 `api.tmp` 复用；`node.get` 的 `data` 随 `kind` 不同——doc 读 `data.teaching`，outline 读 `data.slots`（不是 `data.children`）；`node.create` 返回的 id/kind 就是断言依据，禁止建完再回读同一节点核对。',
+  '- **建节点必须带 tag**：`api.node.create` 与批量建节点一律写 1~3 个 `tags`（短词、来自内容主题），不要留空；标签是 node.search 与释义归类的入口。',
+  '- **归纳节点挂在父级下，收纳同父兄弟**：`kind: "group"` 不是成员的父级。先 `node.get(父节点id)` 看 `children`；直接子节点超过 5 个时，在**该父节点**下建 group（`parentId=父节点id`），再用 `node.groupAdd(groupId, 同父子节点id)` 逐个收纳。成员原有父子边与连线不变，禁止把成员 `parentId` 改成 group，禁止 `node.link(group, member)`；大纲不归纳，归纳不嵌套。',
   '- 决策确认（`api.ask`）：任务方向、范围、难度、是否继续、产物形态等改变结果的选择，先问清再动手；一次只问阻塞项，未回复前勿重复挂表单。',
   '</execution_rules>',
   '',

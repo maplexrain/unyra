@@ -7,7 +7,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { DocxEditor, type DocxEditorRef } from '@docx-editor.dev/react'
 import { zhCN } from '@docx-editor.dev/i18n'
-import { AlertCircle, RotateCw, X } from 'lucide-react'
+import { AlertCircle, Eye, Pencil, RotateCw, X } from 'lucide-react'
+import type { DocView } from '../../../learn/types'
 import {
   goToHeading as jumpToHeading,
   ZOOM_MAX,
@@ -30,6 +31,9 @@ export interface DocxEditorRuntimeProps {
   title: string
   /** 在眼前吗：Ctrl+S 只在该页签激活时接管 */
   active: boolean
+  /** false = 只读浏览（默认）；true = 用户手动切到编辑 */
+  editing: boolean
+  onViewChange: (view: DocView) => void
   /** 写回原文件；成功返回 null，失败返回一句可直接显示的话 */
   onSaveBytes: (bytes: Uint8Array) => Promise<string | null>
   onToast: (message: string) => void
@@ -48,6 +52,8 @@ export default function DocxEditorRuntime({
   bytes,
   title,
   active,
+  editing,
+  onViewChange,
   onSaveBytes,
   onToast,
   onDirtyChange,
@@ -171,6 +177,7 @@ export default function DocxEditorRuntime({
     <div ref={containerRef} className="unyra-docx relative flex min-h-0 flex-1 bg-paper-deep">
       <DocxSidebar
         dirty={dirty}
+        editing={editing}
         saving={saving}
         saveError={saveError}
         onSave={() => void save()}
@@ -194,7 +201,7 @@ export default function DocxEditorRuntime({
           // 字体替换提示只会打断阅读与编辑，这里直接关掉，不把“缺字体”当成用户要处理的事情。
           fonts={[]}
           fontNotice={false}
-          mode="edit"
+          mode={editing ? 'edit' : 'view'}
           title={title}
           i18n={zhCN}
           locale="zh-CN"
@@ -241,6 +248,17 @@ export default function DocxEditorRuntime({
           </div>
         )}
       </div>
+      {/* 默认只读浏览；编辑是显式动作，按钮常驻在左上/右上，不用去翻菜单 */}
+      <button
+        type="button"
+        className="unyra-docx-mode-toggle"
+        aria-pressed={editing}
+        title={editing ? t('切换到预览模式') : t('切换到编辑模式')}
+        onClick={() => onViewChange(editing ? 'preview' : 'source')}
+      >
+        {editing ? <Eye size={14} /> : <Pencil size={14} />}
+        <span>{editing ? t('预览') : t('编辑')}</span>
+      </button>
     </div>
   )
 }

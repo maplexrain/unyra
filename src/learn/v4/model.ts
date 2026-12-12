@@ -22,6 +22,7 @@ export type NodeKind =
   | 'file'
   | 'web'
   | 'classroom'
+  | 'group'
 
 /** 大纲里的一条子目标（与 V3 的 OutlineEntry 同形，key 由写入方从标题归一得到） */
 export interface OutlineItem {
@@ -53,7 +54,8 @@ export interface DocData {
   teaching: string
   description: string
   status: 'learning' | 'mastered'
-  annotations: DocAnnotation[]
+  /** 指向目标知识库的注解 id；正文与位置不落节点 */
+  annotationIds?: string[]
   notepads?: unknown[]
   aiqaChats?: Record<string, unknown>
   tint?: string
@@ -142,8 +144,8 @@ export interface FileData {
   pureMode?: boolean
   cachedContent?: string
   cachedAt?: number
-  /** 文件阅览产生的标注（PDF 的标记 / 注解 / 了解），与网页 Annotation 同一口径 */
-  annotations?: Annotation[]
+  /** 文件阅览产生的标注 / 标记只存索引，完整数据在目标知识库 */
+  annotationIds?: string[]
   /** PDF 文字层缓存：存在节点上，不在 localStorage */
   ocrCache?: FileOcrCache
 }
@@ -170,12 +172,24 @@ export interface WebData {
   shotAt?: number
   cachedContent?: string
   cachedAt?: number
-  /** 页内标注：与文档页同一套 Annotation 口径（标记 = kind:'note' 且 body 为空），跟着节点落盘 */
-  annotations?: Annotation[]
+  /** 页内标注 / 标记只存索引，完整数据在目标知识库 */
+  annotationIds?: string[]
 }
 
 export interface ClassroomData {
   course: LessonCourse | null
+}
+
+/**
+ * 归纳节点：**只存被归纳节点的引用，不存实体**。
+ *
+ * 归纳节点与被归纳节点在图里是同一父级下的兄弟——这里没有 parent 字段，
+ * 父子关系仍只由 `edges` 表达；`memberIds` 是纯渲染层面的「把这几张卡收进这张卡里」。
+ * 连线、接入点、业务语义都直接落在被归纳节点自己身上，归纳节点不记录接入。
+ */
+export interface GroupData {
+  /** 被内嵌节点的 uuid（顺序即卡面行顺序）；重复 / 失效的引用在派生时滤掉 */
+  memberIds: string[]
 }
 
 /** 类型 → 业务字段的映射；`NodeRecord<K>` 的 `data` 由它取值 */
@@ -190,6 +204,7 @@ export interface NodeDataMap {
   file: FileData
   web: WebData
   classroom: ClassroomData
+  group: GroupData
 }
 
 /* ---------- 唯一的节点 / 边 / 目标 ---------- */
@@ -200,6 +215,8 @@ export interface NodeRecord<K extends NodeKind = NodeKind> {
   goalId: string
   kind: K
   title: string
+  /** 可选的语义标签列表（如 ['数学', '待复习']）：用于 node.search 的 tags 过滤 */
+  tags?: string[]
   createdAt: number
   updatedAt: number
   /**

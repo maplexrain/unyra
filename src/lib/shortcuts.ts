@@ -94,6 +94,12 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
     def: 'Ctrl+W',
   },
   {
+    id: 'learn.back',
+    label: '返回上一浏览页面',
+    hint: '按实际浏览顺序回到刚才看过的页签；连续按可一直往前退，不改变页签的排列',
+    def: 'Ctrl+B',
+  },
+  {
     id: 'view.explorer',
     label: '资源管理器',
     hint: '开 / 关左侧全局浮动资源管理器；顶栏那三条杠按钮是同一个动作',
@@ -312,6 +318,11 @@ export interface ShortcutHandlers {
   down?: (e: KeyboardEvent) => void
   /** 松开（按住型用；点按型可以不传） */
   up?: (e: KeyboardEvent) => void
+  /**
+   * 这次事件该不该由这条快捷键认领。返回 false 时不 preventDefault、不登记按住状态，
+   * 键会照常落到下层（例如源码编辑器的 Vim Ctrl+B 翻页）。
+   */
+  when?: (e: KeyboardEvent) => boolean
 }
 
 const handlers = new Map<string, ShortcutHandlers>()
@@ -390,7 +401,7 @@ function onKeyDown(e: KeyboardEvent): void {
   if (recording) return
   const combo = comboFromEvent(e)
   if (!combo || !shouldFire(combo)) return
-  const ids = idsFor(combo)
+  const ids = idsFor(combo).filter((id) => handlers.get(id)?.when?.(e) !== false)
   if (ids.length) {
     // 认领这次事件：不 preventDefault 的话，Ctrl+S 之类会被浏览器/外壳顺手做掉
     e.preventDefault()
@@ -438,7 +449,10 @@ function onBlur(): void {
 export function fireShortcut(combo: KeyCombo, e?: KeyboardEvent): boolean {
   if (recording) return false
   if (!shouldFire(combo)) return false
-  const ids = idsFor(combo)
+  const ids = idsFor(combo).filter((id) => {
+    const h = handlers.get(id)
+    return !h?.when || !e || h.when(e)
+  })
   if (!ids.length) return false
   for (const id of ids) {
     if (active.has(id)) continue

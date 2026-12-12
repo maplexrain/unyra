@@ -19,7 +19,7 @@ function fixtureStore(): LearnStore {
   const now = 0
   const doc = (id: string, title: string, goalId: string): NodeRecord<'doc'> => ({
     id, title, goalId, kind: 'doc', createdAt: now, updatedAt: now,
-    data: { teaching: '', description: '', status: 'learning', annotations: [], origin: 'user' },
+    data: { teaching: '', description: '', status: 'learning', annotationIds: [], origin: 'user' },
   })
   const nodes: Record<string, NodeRecord> = {}
   for (const n of [doc('rootA', '高等数学', 'gA'), doc('childA', '极限', 'gA'), doc('rootB', '鹈鹕骑自行车 · 3D 动画工程', 'gB'), doc('childB', '骨骼系统', 'gB')]) nodes[n.id] = n
@@ -505,5 +505,6 @@ describe('交付组件与工作区文件引用打开 (Delivery & Workspace Openi
     })
   })
 })
+
 
 

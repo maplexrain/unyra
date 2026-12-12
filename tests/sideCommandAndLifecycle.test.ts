@@ -12,6 +12,7 @@ import {
   goalAgentTeamRef,
   openAnchorOutline,
   openInGroup,
+  reconcileOwners,
   syncGoalAgentTeamTabs,
   unloadAnchoredGroups,
   withOwners,
@@ -31,7 +32,7 @@ function makeBaseStore(): LearnStore {
     title: '极限与连续',
     createdAt: 100,
     updatedAt: 100,
-    data: { teaching: '# 极限', description: '', status: 'learning' as const, annotations: [], origin: 'user' as const },
+    data: { teaching: '# 极限', description: '', status: 'learning' as const, annotationIds: [], origin: 'user' as const },
   }
   const nodeB = {
     id: 'nB',
@@ -40,7 +41,7 @@ function makeBaseStore(): LearnStore {
     title: '矩阵与特征值',
     createdAt: 200,
     updatedAt: 200,
-    data: { teaching: '# 矩阵', description: '', status: 'learning' as const, annotations: [], origin: 'user' as const },
+    data: { teaching: '# 矩阵', description: '', status: 'learning' as const, annotationIds: [], origin: 'user' as const },
   }
   let docs = emptyDocs()
   docs = openAnchorOutline(docs, FIRST_GROUP, { kind: 'outline', nodeId: 'nA', goalId: 'gA' }, (id) => (id === 'nA' ? 'gA' : null), 100)
@@ -66,37 +67,54 @@ function makeBaseStore(): LearnStore {
   } as unknown as LearnStore
 }
 
-describe('设置、结构与智能体团队页签始终固定（不可取消固定）', () => {
-  it('设置页恒为公共固定页签，排在最左且切目标不消失', () => {
+describe('设置、结构、智能体团队与知识库页签始终固定（不可取消固定）', () => {
+  it('设置页与知识库恒为公共固定页签，切目标不消失', () => {
     const oTab = { ...makeTab({ kind: 'outline', nodeId: 'nA', goalId: 'gA' }, 1), pinned: false }
     const teamTab = { ...makeTab({ kind: 'agentTeam', goalId: 'gA' }, 2), pinned: false }
     const setTab = { ...makeTab({ kind: 'settings' }, 3), pinned: false }
-    const teachTab = makeTab({ kind: 'teach', nodeId: 'nA' }, 4)
+    const knowledgeTab = { ...makeTab({ kind: 'knowledge' }, 4), pinned: false }
+    const teachTab = makeTab({ kind: 'teach', nodeId: 'nA' }, 5)
 
     expect(isAlwaysPinnedRef(oTab.ref)).toBe(true)
     expect(isAlwaysPinnedRef(teamTab.ref)).toBe(true)
     expect(isAlwaysPinnedRef(setTab.ref)).toBe(true)
+    expect(isAlwaysPinnedRef(knowledgeTab.ref)).toBe(true)
     expect(isAlwaysPinnedRef(teachTab.ref)).toBe(false)
 
     expect(isTabPinned(setTab)).toBe(true)
+    expect(isTabPinned(knowledgeTab)).toBe(true)
 
     const ordered = reorderTabs(
-      [teachTab, teamTab, oTab, setTab],
-      [teachTab.id, teamTab.id, oTab.id, setTab.id],
+      [teachTab, knowledgeTab, teamTab, oTab, setTab],
+      [teachTab.id, knowledgeTab.id, teamTab.id, oTab.id, setTab.id],
     )
-    expect(ordered.map((t) => t.id)).toEqual([setTab.id, teamTab.id, oTab.id, teachTab.id])
+    expect(ordered.map((t) => t.id)).toEqual([
+      setTab.id,
+      teamTab.id,
+      knowledgeTab.id,
+      oTab.id,
+      teachTab.id,
+    ])
 
-    // 无论谁尝试认领设置页，它都归公共：这样切到别的目标也照样看得见
-    const owners = claimTab(claimTab(undefined, 'gA', setTab.id), 'gB', setTab.id)
-    expect(owners['']).toEqual([setTab.id])
-    expect(owners['gA']).toBeUndefined()
-    expect(owners['gB']).toBeUndefined()
+    // 无论谁尝试认领设置页 / 知识库，它们都归公共：这样切到别的目标也照样看得见
+    for (const id of [setTab.id, knowledgeTab.id]) {
+      const owners = claimTab(claimTab(undefined, 'gA', id), 'gB', id)
+      expect(owners['']).toEqual([id])
+      expect(owners['gA']).toBeUndefined()
+      expect(owners['gB']).toBeUndefined()
+    }
 
-    // 自身关闭 / force / 全部关闭都带不走它
-    for (const mode of ['self', 'force', 'all'] as const) {
-      const r = closeTabs([setTab], setTab.id, mode, setTab.id)
-      expect(r.tabs).toHaveLength(1)
-      expect(r.active).toBe(setTab.id)
+    // 存量状态里曾被错记在目标名下的设置页 / 知识库，读盘校正后回到公共
+    expect(reconcileOwners({ gA: [setTab.id, knowledgeTab.id] }, [setTab, knowledgeTab], () => 'gA')).toEqual({
+      '': [setTab.id, knowledgeTab.id],
+    })
+
+    // 自身关闭 / force / 全部关闭都带不走它们
+    for (const id of [setTab.id, knowledgeTab.id]) {
+      for (const mode of ['self', 'force', 'all'] as const) {
+        const r = closeTabs([setTab, knowledgeTab], id, mode, id)
+        expect(r.tabs.map((t) => t.id)).toContain(id)
+      }
     }
   })
 
@@ -394,4 +412,5 @@ describe('智能体团队响应式布局断点', () => {
     }
   })
 })
+
 

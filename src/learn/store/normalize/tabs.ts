@@ -81,7 +81,7 @@ function normalizeTabRef(raw: unknown, byId: Map<string, KnowledgeNode>): TabRef
     return { kind: 'web', url, key }
   }
   // 设置页、用户页、终端页、用量页与日程表：全局各只有一份，没有需要校验的「指向」，形状对就收下
-  if (r.kind === 'settings' || r.kind === 'user' || r.kind === 'terminal' || r.kind === 'usage' || r.kind === 'schedule') return { kind: r.kind }
+  if (r.kind === 'settings' || r.kind === 'user' || r.kind === 'terminal' || r.kind === 'usage' || r.kind === 'schedule' || r.kind === 'knowledge') return { kind: r.kind }
   // 插件配置页：pluginId 是 uuid 目录名，pageId 是插件内页 id；缺 pluginId 的丢掉
   if (r.kind === 'pluginPage') {
     const pluginId = typeof r.pluginId === 'string' ? r.pluginId.trim() : ''

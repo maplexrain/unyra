@@ -118,7 +118,7 @@ describe('非手写机考时 applyGradeResult 防污染与判分一致性', () =
       nodes: {
         node_test: {
           id: 'node_test', goalId: 'goal_test', kind: 'doc', title: '语法', createdAt: T0, updatedAt: T0,
-          data: { teaching: '', description: '', status: 'learning', annotations: [], origin: 'user' },
+          data: { teaching: '', description: '', status: 'learning', annotationIds: [], origin: 'user' },
         },
         [onlineExam.id]: {
           id: onlineExam.id, goalId: 'goal_test', kind: 'exam', title: onlineExam.title, createdAt: T0, updatedAt: T0,
@@ -181,6 +181,7 @@ describe('非手写机考时 applyGradeResult 防污染与判分一致性', () =
     expect(graded.results?.[1].score).toBe(1)
   })
 })
+
 
 
 

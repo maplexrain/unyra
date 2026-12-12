@@ -82,8 +82,9 @@ export function TabItem({
   const struct = tab.ref.kind === 'outline'
   /** 系统固定页签（设置 / 智能体 / 结构）本来就是固定的：不画「已固定」图钉。 */
   const alwaysPinned = isAlwaysPinnedRef(tab.ref)
-  /** 智能体页与设置页是常驻系统页：栏上不给关闭键，也不允许被关闭。 */
-  const closable = tab.ref.kind !== 'agentTeam' && tab.ref.kind !== 'settings'
+  /** 智能体 / 设置 / 知识库是常驻系统页：栏上不给关闭键，也不允许被关闭。 */
+  const closable =
+    tab.ref.kind !== 'agentTeam' && tab.ref.kind !== 'settings' && tab.ref.kind !== 'knowledge'
   const realTitle = titleOf(tab.ref)
   const termMeta = tab.ref.kind === 'terminal' ? getTerminalMeta((tab.ref as any).termId || tab.id) : null
   const termTitle =

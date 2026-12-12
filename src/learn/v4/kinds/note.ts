@@ -6,7 +6,7 @@
  */
 
 import type { NodeKindSpec, NoteData } from '../types'
-import { noteCardHeight } from '../canvasMetrics'
+import { NOTE_CARD_W, noteCardHeight } from '../canvasMetrics'
 import { isRecord } from './shared'
 
 const FORMATS = ['markdown', 'text', 'html', 'typst']
@@ -66,7 +66,7 @@ export const noteKind: NodeKindSpec<'note'> = {
   },
 
   canvas: {
-    width: 268,
+    width: NOTE_CARD_W,
     measureHeight(node) {
       return noteCardHeight(!!node.data.summary, node.data.summary?.length ?? 0)
     },

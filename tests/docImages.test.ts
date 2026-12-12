@@ -48,6 +48,8 @@ describe('joinUnderDir：按文档目录解析，基准第一段就是顶', () =
     expect(joinUnderDir('docs/微积分/极限.notes', 'hero.png')).toBe('docs/微积分/极限.notes/hero.png')
     expect(joinUnderDir('docs/微积分', './shots/a.png')).toBe('docs/微积分/shots/a.png')
     expect(joinUnderDir('docs/微积分', '../logo.png')).toBe('docs/logo.png')
+    // 外部 md 常见 markdown/week9.md + ../images/x.png：图片在兄弟目录，不能被判越界
+    expect(joinUnderDir('C:/course/markdown', '../images/x.png')).toBe('C:/course/images/x.png')
   })
 
   it('爬出基准（数据树之外）回 null', () => {

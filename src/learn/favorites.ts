@@ -51,7 +51,8 @@ export function favoriteKeyOfTab(ref: TabRef): string | null {
     ref.kind === 'draft' ||
     ref.kind === 'ws' ||
     ref.kind === 'classroom' ||
-    ref.kind === 'agentTeam'
+    ref.kind === 'agentTeam' ||
+    ref.kind === 'knowledge'
   )
     return null
   if (ref.kind === 'web') return ref.url ? favoriteKey(ref) : null
@@ -79,7 +80,8 @@ export function favoriteRefOfTab(ref: TabRef): FavoriteRef | null {
     ref.kind === 'draft' ||
     ref.kind === 'ws' ||
     ref.kind === 'classroom' ||
-    ref.kind === 'agentTeam'
+    ref.kind === 'agentTeam' ||
+    ref.kind === 'knowledge'
   )
     return null
   return ref

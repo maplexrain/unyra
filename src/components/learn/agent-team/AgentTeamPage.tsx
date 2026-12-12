@@ -5,7 +5,7 @@
  * 所有工作流、快速提问与单导师对话统一收口于此。
  */
 
-import { useEffect } from 'react'
+import { memo, useEffect } from 'react'
 import { AgentSlot, type AgentSlotDeps } from '../workspace/AgentSlot'
 
 export interface AgentTeamPageProps {
@@ -19,7 +19,30 @@ export interface AgentTeamPageProps {
   agentSlotDeps: AgentSlotDeps
 }
 
-export default function AgentTeamPage({
+/**
+ * 隐藏的智能体页不需要跟着学习区 store 重渲染。
+ *
+ * Parent（GroupBody）每次切页签都会重建 agentSlotDeps；不比较这个对象的身份，
+ * 藏在 display:none 里的 AgentSlot / GroupChatPanel / AgentRosterSidebar
+ * 会被整棵带着重渲染。active === false 时直接跳过，等它真的重新显示
+ * （active 变 true）再拿最新 deps 渲一次。
+ */
+function sameAgentTeamPage(prev: AgentTeamPageProps, next: AgentTeamPageProps): boolean {
+  if (
+    prev.active !== next.active ||
+    prev.focused !== next.focused ||
+    prev.goalId !== next.goalId ||
+    prev.groupId !== next.groupId ||
+    prev.persistLayout !== next.persistLayout
+  ) {
+    return false
+  }
+  // embedded 宿主（active 未传）语义不明，不做冻结
+  if (next.active === false) return true
+  return prev.agentSlotDeps === next.agentSlotDeps
+}
+
+function AgentTeamPage({
   active,
   focused,
   goalId,
@@ -63,3 +86,5 @@ export default function AgentTeamPage({
     </div>
   )
 }
+
+export default memo(AgentTeamPage, sameAgentTeamPage)

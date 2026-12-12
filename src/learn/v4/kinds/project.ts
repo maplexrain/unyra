@@ -7,7 +7,7 @@
  */
 
 import type { NodeKindSpec, ProjectData } from '../types'
-import { CARD_H } from '../canvasMetrics'
+import { CARD_H, PROJ_CARD_W } from '../canvasMetrics'
 import { clip } from '../canvasText'
 import { isRecord } from './shared'
 import { canonicalProjectPath, parseAlias, PATH_ALIASES } from '../../pathAliases'
@@ -95,7 +95,7 @@ export const projectKind: NodeKindSpec<'project'> = {
   },
 
   canvas: {
-    width: 312,
+    width: PROJ_CARD_W,
     measureHeight() {
       return CARD_H
     },

@@ -38,8 +38,10 @@ import type { WebTranslateRail } from './webTranslateProgress'
  */
 const ALLOW_POPUPS = 'true' as unknown as boolean
 
-/** 挂在页签上的那张卡：本地文件卡或网页卡（两者都自带 cachedContent 这套自足字段） */
-export type BoundWebNode = NodeRecord<'file'> | NodeRecord<'web'>
+/** 挂在页签上的那张卡：本地文件卡或网页卡；annotations 是知识库回填的渲染副本 */
+export type BoundWebNode = (NodeRecord<'file'> | NodeRecord<'web'>) & {
+  annotations?: Annotation[]
+}
 
 /** 页面自己长出来、要写回节点的东西（title / logo / 截图 / 正文快照） */
 export interface WebNodeAutoPatch {

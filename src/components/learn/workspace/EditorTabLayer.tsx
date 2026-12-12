@@ -4,11 +4,13 @@ import { newDraftKey } from '../../../learn/tabs'
 import { draftOf } from '../../../learn/drafts'
 import { sameEditorText } from '../../../lib/editorText'
 import { getNode, getNodeOfKind } from '../../../learn/v4/selectors'
+import { nodeDocPath } from '../../../learn/store/assets'
+import { createNodeDocImageResolver, type LocalImageResolver } from '../../../lib/docImages'
 import { nodeRevealKey } from '../../../lib/docReveal'
 import SourceEditor from '../SourceEditor'
 import LiveSplitPreview from '../editor/LiveSplitPreview'
 import { toggleEditorPreview } from '../editor/previewBus'
-import { paneOf } from './panes'
+import { paneOf, savedContentOfPane } from './panes'
 import { SRC_SCROLL_SUFFIX } from './constants'
 import { t } from '../../../i18n'
 
@@ -60,15 +62,53 @@ export function EditorTabLayer({
     activeSourceTabId ? [activeSourceTabId] : [],
   )
 
+  /**
+   * 只认「页签 id 的集合 / 顺序」变化，不认 tabs 数组引用。
+   *
+   * 编辑一次正文，store 就会换一份，GroupBody 每轮都造一个新的 tabs 数组；
+   * 如果 effect 直接依赖 tabs，并且每轮都 setMountedIds 一个新数组，就会形成
+   * 「渲染 → effect → setState → 渲染」的自激（React 会报 Maximum update depth）。
+   * 这里把 tabs 放进 ref，依赖换成稳定的 id 串；返回数组与旧的一致时不再 set。
+   */
+  const tabsRef = useRef(tabs)
+  tabsRef.current = tabs
+  const mountedRef = useRef(mountedIds)
+  mountedRef.current = mountedIds
+  const tabIdsKey = tabs.map((t) => t.id).join('\n')
+
+  /*
+   * 节点文档的就地图解析器：与阅读态共用 createNodeDocImageResolver 的口径，
+   * 只是把「现取目录」的闭包接到当前 store。解析器按 node/kind/note 缓存，
+   * 否则每次 store 更新都会换一只 resolver，把 MarkdownView 的水合整篇重跑。
+   */
+  const storeRef = useRef(store)
+  storeRef.current = store
+  const imageResolverCacheRef = useRef(new Map<string, LocalImageResolver>())
+  const imageResolverOf = (nodeId: string, kind: 'teaching' | 'note', note?: string) => {
+    const key = `${nodeId}:${kind}:${note ?? ''}`
+    let resolver = imageResolverCacheRef.current.get(key)
+    if (!resolver) {
+      resolver = createNodeDocImageResolver({
+        dirRel: () => {
+          const p = nodeDocPath(storeRef.current, nodeId, { kind, note })
+          return p ? p.replace(/\/[^/]*$/, '') : null
+        },
+      })
+      imageResolverCacheRef.current.set(key, resolver)
+    }
+    return resolver
+  }
+
   useEffect(() => {
     if (!activeSourceTabId) return
-    setMountedIds((prev) => {
-      const filtered = prev.filter(
-        (id) => id !== activeSourceTabId && tabs.some((t) => t.id === id),
-      )
-      return [activeSourceTabId, ...filtered].slice(0, 4)
-    })
-  }, [activeSourceTabId, tabs])
+    const prev = mountedRef.current
+    const live = new Set(tabsRef.current.map((t) => t.id))
+    const filtered = prev.filter((id) => id !== activeSourceTabId && live.has(id))
+    const next = [activeSourceTabId, ...filtered].slice(0, 4)
+    if (next.length === prev.length && next.every((id, i) => id === prev[i])) return
+    mountedRef.current = next
+    setMountedIds(next)
+  }, [activeSourceTabId, tabIdsKey])
 
   return (
     <>
@@ -91,7 +131,18 @@ export function EditorTabLayer({
         }
         const isSuper = !!superDoc
         const draft = draftOf(store.drafts, tab.id)
-        const savedValue = superDoc ? superDoc.html : (pane!.source.content ?? '')
+        /*
+         * 这里必须是**已保存的那一份**，不能拿 pane.source.content：
+         * sourceOf 的语义是「有暂存就用暂存」，于是 draft 与它恒等，
+         * EditorPane 里那条「假暂存清理」会每轮都抬手调 onChange(draft)；
+         * 而 editDocSource 又每次 set 一份新 store，正好把渲染推成自激。
+         * 教学文档回到节点 docs.teaching，笔记回到实体正文，超级文档用 html。
+         */
+        const savedValue = superDoc
+          ? superDoc.html
+          : pane
+            ? savedContentOfPane(store, tab, pane.node)
+            : ''
         const value = draft ?? savedValue
         const noteExt =
           pane?.source.format === 'typst'
@@ -122,6 +173,9 @@ export function EditorTabLayer({
             draft={draft}
             ext={ext}
             storageKey={(isSuper ? 'super:' : 'note:') + tab.id}
+            resolveLocalImage={
+              pane ? imageResolverOf(pane.node.id, pane.source.kind, pane.source.note) : undefined
+            }
             state={docSaving ? 'saving' : draft === undefined ? 'saved' : 'dirty'}
             label={label}
             historyKey={tab.id}
@@ -155,6 +209,8 @@ export interface EditorPaneProps {
   draft?: string
   ext: string
   storageKey: string
+  /** 就地图片解析器（见 lib/docImages）：编辑态分栏预览与阅读态共用同一份文档目录口径 */
+  resolveLocalImage?: LocalImageResolver
   state: 'saving' | 'saved' | 'dirty'
   label: string
   historyKey: string
@@ -193,6 +249,7 @@ const EditorPane = memo(function EditorPane({
   draft,
   ext,
   storageKey,
+  resolveLocalImage,
   state,
   label,
   historyKey,
@@ -224,11 +281,19 @@ const EditorPane = memo(function EditorPane({
    * 旧版本可能把「编辑器把 CRLF 规范成 LF」误记成用户输入，在暂存区里留下一条
    * 只差换行风格的假草稿。Node 文档没有 LocalDoc 那条读取链，清理要放在这里：
    * 只要暂存与已保存正文在编辑器语义下相同，就把它交回 stageDraft 掉。
+   *
+   * onChange 走 ref：它在 EditorTabLayer 里是每轮新建的箭头函数，写进依赖会让
+   * 这个 effect 每轮都跑一遍；配合上面那条错误口径（savedValue 取成了暂存），
+   * 就会每轮都调一次 onChange，形成自激。
    */
+  const changeRef = useRef(onChange)
+  useEffect(() => {
+    changeRef.current = onChange
+  }, [onChange])
   useEffect(() => {
     if (draft === undefined || !sameEditorText(draft, savedValue)) return
-    onChange(draft)
-  }, [draft, savedValue, onChange])
+    changeRef.current(draft)
+  }, [draft, savedValue])
 
   useEffect(() => {
     if (active) {
@@ -263,7 +328,7 @@ const EditorPane = memo(function EditorPane({
       className={active ? 'relative flex min-h-0 flex-1 flex-col' : 'hidden'}
       {...(!active ? { hidden: true } : {})}
     >
-      <LiveSplitPreview value={value} ext={ext} storageKey={storageKey}>
+      <LiveSplitPreview value={value} ext={ext} storageKey={storageKey} resolveLocalImage={resolveLocalImage}>
         <SourceEditor
           value={value}
           onChange={onChange}

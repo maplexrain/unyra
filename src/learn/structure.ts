@@ -176,8 +176,30 @@ export function normalizeStructure(raw: unknown): StructureMap {
 }
 
 /**
+ * 这张结构表值不值得留下来。
+ *
+ * `structure.json` 的空壳（只有 version + 空坐标表）没有意义——读盘按「空 = 还没拖过」处理，
+ * 派生铺排会重新算一遍。但坐标可以为空而别的东西不能丢：视图选择（viewMode / treeRootId /
+ * layoutMode / edgeStyle）与用户放下的那面红旗，都只活在这一份记录里。
+ *
+ * **放旗曾经漏在这里**：一张还没拖过卡片的图（坐标表为空、也没调过视图）里拖旗松手，
+ * 整条记录被当成空壳删掉，旗立刻消失——看起来就是「旗放不到画布上」。读写两侧共用本函数，
+ * 免得再漏第二回。
+ */
+export function keepsStructure(next: StructureMap): boolean {
+  return (
+    Object.keys(next.positions).length > 0 ||
+    !!next.edgeStyle ||
+    !!next.layoutMode ||
+    !!next.viewMode ||
+    !!next.treeRootId ||
+    !!next.flag
+  )
+}
+
+/**
  * 读回来的一整本结构图：目标 id → 那个目标的坐标表。
- * 目标已经不在的直接丢掉；一张坐标都没有的也不留（等于「还没拖过」）。
+ * 目标已经不在的直接丢掉；空壳不留（判据见 keepsStructure）。
  */
 export function normalizeStructureBook(raw: unknown, goalIds: ReadonlySet<string>): Record<string, StructureMap> {
   const out: Record<string, StructureMap> = {}
@@ -185,9 +207,27 @@ export function normalizeStructureBook(raw: unknown, goalIds: ReadonlySet<string
   for (const [goalId, value] of Object.entries(raw as Record<string, unknown>)) {
     if (!goalIds.has(goalId)) continue
     const map = normalizeStructure(value)
-    if (Object.keys(map.positions).length || map.layoutMode || map.viewMode || map.treeRootId || map.flag) out[goalId] = map
+    if (keepsStructure(map)) out[goalId] = map
   }
   return out
+}
+
+/**
+ * 把某张新结构表并进账本，返回并好的整本账。
+ *
+ * 返回 `undefined` = 这本账空了（store 上这个字段该跟着清掉，别留空对象）。
+ * 画布的写回入口（useCanvasChannel 的 updateStructure）只调这一个函数，
+ * 「什么算值得留下」只有 keepsStructure 一份判据。
+ */
+export function mergeStructure(
+  book: Record<string, StructureMap> | undefined,
+  goalId: string,
+  next: StructureMap,
+): Record<string, StructureMap> | undefined {
+  const out = { ...(book ?? {}) }
+  if (keepsStructure(next)) out[goalId] = next
+  else delete out[goalId]
+  return Object.keys(out).length ? out : undefined
 }
 
 /* ---------- 卡片尺寸与包围盒（v1 口径原样保留） ---------- */
@@ -258,11 +298,14 @@ export function freeSpotNear(
 /* ---------- 缩放（v1 口径原样保留） ---------- */
 
 export const STRUCT_MAX_ZOOM = 1.6
-export const STRUCT_MIN_ZOOM_FLOOR = 0.02
 /**
- * 缩放下限 = 「恰好装下全图」的 zoom × 这个系数。1 = 旧口径（缩到全图刚好装满就到底）；
- * 调小它，画布四周就多出成片的空白可拖可看——用户要的「更大范围的可拖拽空间」。
- * 绝对兜底仍是 STRUCT_MIN_ZOOM_FLOOR（再空的画布也不许缩到什么都看不见）。
+ * 绝对缩放下限：用户明确要求的 40%。节点再多也不许缩到更小——
+ * 「适应画布」缩不下整张图时保持 40%，宁可让用户拖动画布看其余部分。
+ */
+export const STRUCT_MIN_ZOOM_FLOOR = 0.4
+/**
+ * 缩放下限 = max(40%,「恰好装下全图」的 zoom × 这个系数)。1 = 旧口径
+ * （缩到全图刚好装满就到底）；调小它，画布四周就多出成片的空白可拖可看。
  */
 export const STRUCT_MIN_ZOOM_FACTOR = 0.6
 export const STRUCT_FIT_PADDING = 96

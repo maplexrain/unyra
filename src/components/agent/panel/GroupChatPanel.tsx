@@ -30,6 +30,7 @@ import { AGENT_ROSTER_META } from '../../learn/agent-team/agentRoster'
 import { AgentAvatarGlyph } from '../../learn/agent-team/AgentAvatarGlyph'
 import { groupThreadIdOf } from '../../../learn/groupChat'
 import { currentRoleIdOf, peerNameOf } from './agentDisplayName'
+import { useGroupChatQuickActions } from './useGroupChatQuickActions'
 import { fadeMask, useScrollEdges } from '../../../lib/scrollFade'
 import { FollowLatestButton } from './MessageBubble'
 import { MessageContextMenu, type MessageMenuItem } from './MessageContextMenu'
@@ -436,21 +437,22 @@ export function GroupChatPanel({
     })
   }
 
-  const submit = async (): Promise<void> => {
+  const submit = async (override?: { text: string; targets: AgentProfileId[] }): Promise<void> => {
     if (sending) return
-    const trimmed = text.trim()
-    const hasAttachments = attach.hasAttachments
+    const sourceText = override?.text ?? text
+    const trimmed = sourceText.trim()
+    const hasAttachments = override ? false : attach.hasAttachments
     if ((!trimmed && !hasAttachments) || disabledReason) return
     // @ 的语法要求名字后保留一个空格；不能在这里把末尾空格 trim 掉，否则
     // `@导师龟 ` 会被自己吃掉分隔符，变成一次失败的艾特。
-    const body = /[ \u3000]$/.test(text) ? trimmed + ' ' : trimmed
+    const body = /[ \u3000]$/.test(sourceText) ? trimmed + ' ' : trimmed
     // 没有 @ 时不指定任何目标：交给幕后的群消息调度 agent 判断；评论串也一样。
-    const targets: AgentProfileId[] = mentioned.length ? mentioned.map((a) => a.id) : []
+    const targets: AgentProfileId[] = override?.targets ?? (mentioned.length ? mentioned.map((a) => a.id) : [])
     if (!targets.length && !agents.length) {
       setError(t('当前群聊里没有可调度的 agent'))
       return
     }
-    if (body.includes('@') && !mentioned.length) {
+    if (!override && body.includes('@') && !mentioned.length) {
       setError(t('@ 没有匹配到成员：请写完整名字，并在 `@名字 ` 后留一个空格'))
       return
     }
@@ -475,7 +477,7 @@ export function GroupChatPanel({
       setForcePicker(false)
       setSuppressPicker(false)
       setError('')
-      attach.clearAttachments()
+      if (!override) attach.clearAttachments()
       // 发出去的消息一定落在最底下：人往上翻着时也把人带回最新，并恢复自动跟随
       restoreFollow()
     } catch (err) {
@@ -600,6 +602,21 @@ export function GroupChatPanel({
       ]
     : []
 
+  const { applyPromptTemplate, suggestToAgent } = useGroupChatQuickActions({
+    inputRef,
+    textRef,
+    caretRef,
+    voiceSpanRef,
+    setText,
+    setCaret,
+    setForcePicker,
+    setSuppressPicker,
+    setActivePick,
+    setError,
+    submit,
+    agents,
+  })
+
   // 消息行的回调盒子：身份稳定，行组件才 memo 得住（见 rowHandlers）
   const rowHandlers = useMessageRowHandlers({
     onAskSubmit,
@@ -617,6 +634,7 @@ export function GroupChatPanel({
       if (el) scrollMsgRefs.current.set(id, el)
       else scrollMsgRefs.current.delete(id)
     },
+    onSuggest: suggestToAgent,
   })
 
   const renderMessageRow = (m: ChannelMessage, stacked = false, footer?: ReactNode) => (
@@ -781,7 +799,7 @@ export function GroupChatPanel({
             })}
           </div>
         ) : (
-          <GroupChatEmptyState />
+          <GroupChatEmptyState onPickPrompt={applyPromptTemplate} />
         )}
         </div>
         </div>

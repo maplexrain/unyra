@@ -14,6 +14,8 @@ import {
   emptyStructure,
   fitZoom,
   freeSpotNear,
+  keepsStructure,
+  mergeStructure,
   minZoomOf,
   normalizeStructure,
   normalizeStructureBook,
@@ -25,17 +27,19 @@ function card(uuid: string, kind: NodeKind, x = 0, y = 0): { uuid: string; kind:
 }
 
 describe('结构图（v2）：包围盒与缩放（几何口径与 v1 一致）', () => {
-  it('卡片宽度：大纲卡加宽至 268px，项目卡独宽，其余普通卡 208px', () => {
+  it('卡片宽度：大纲卡保持 268，项目卡独宽，其余普通卡提升到 240', () => {
     expect(cardWidthOf('outline')).toBe(OUTLINE_CARD_W)
     expect(cardWidthOf('outline')).toBe(268)
     expect(cardWidthOf('project')).toBe(PROJ_CARD_W)
     expect(cardWidthOf('doc')).toBe(CARD_W)
+    expect(CARD_W).toBe(240)
+    expect(cardWidthOf('note')).toBe(CARD_W)
     expect(cardWidthOf('exam')).toBe(CARD_W)
   })
 
   it('包围盒按卡片尺寸算，不是按坐标点算', () => {
     const box = boundsOf([card('a', 'outline', 100, 50), card('b', 'doc', 400, 200)])
-    expect(box).toEqual({ x: 100, y: 50, width: 300 + CARD_W, height: 150 + CARD_H })
+    expect(box).toEqual({ x: 100, y: 50, width: 400 + CARD_W - 100, height: 150 + CARD_H })
   })
 
   it('freeSpotNear：锚点空就原样返回，被占就往下找第一块空位', () => {
@@ -57,19 +61,21 @@ describe('结构图（v2）：包围盒与缩放（几何口径与 v1 一致）'
     expect(boundsOf([])).toBeNull()
   })
 
-  it('缩放下限由内容包围盒算出：内容越散，下限越小', () => {
+  it('缩放下限由内容包围盒算出，但不低于 40%', () => {
     const view = { width: 1000, height: 700 }
     const tight = boundsOf([card('a', 'outline', 0, 0), card('b', 'doc', 100, 0)])
     const wide = boundsOf([card('a', 'outline', 0, 0), card('b', 'doc', 5000, 0)])
     const zTight = minZoomOf(tight, view)
     const zWide = minZoomOf(wide, view)
     expect(zTight).toBeGreaterThan(zWide)
-    // 下限 = 恰好装下的 zoom × 系数：系数小于 1，四周永远留得出空白可拖的区域
-    expect(zTight).toBeCloseTo(fitZoom(tight!, view) * STRUCT_MIN_ZOOM_FACTOR, 6)
-    expect(zWide).toBeCloseTo(fitZoom(wide!, view) * STRUCT_MIN_ZOOM_FACTOR, 6)
-    // 刚好装下：宽高都不溢出视口
+    // 下限 = max(40%, 恰好装下的 zoom × 系数)：系数小于 1，四周留得出空白可拖的区域
+    expect(zTight).toBeCloseTo(
+      Math.max(STRUCT_MIN_ZOOM_FLOOR, fitZoom(tight!, view) * STRUCT_MIN_ZOOM_FACTOR),
+      6,
+    )
+    // 图太散时「适应画布」也停在 40%，宁可让用户拖动看其余部分
+    expect(zWide).toBe(STRUCT_MIN_ZOOM_FLOOR)
     expect(tight!.width * zTight).toBeLessThanOrEqual(view.width)
-    expect(wide!.width * zWide).toBeLessThanOrEqual(view.width)
   })
 
   it('上限固定、下限有绝对兜底', () => {
@@ -185,5 +191,41 @@ describe('结构图（v2）：读盘校验', () => {
     expect(Object.keys(out)).toEqual(['g1', 'g4', 'g5', 'g6'])
     expect(out.g5?.treeRootId).toBe('d2')
     expect(out.g6?.flag).toEqual({ x: 9, y: 11 })
+  })
+
+  it('keepsStructure：只有红旗 / 只有视图选择的图不算空壳，只有 version 的才算', () => {
+    // 一张还没拖过卡片的图里放旗：坐标表为空，但这份记录必须留下（否则松手旗就没了）
+    expect(keepsStructure({ version: 2, positions: {}, flag: { x: 120, y: -8 } })).toBe(true)
+    for (const extra of [
+      { viewMode: 'tree' as const },
+      { treeRootId: 'd1' },
+      { layoutMode: 'dense' as const },
+      { edgeStyle: 'straight' as const },
+    ]) {
+      expect(keepsStructure({ version: 2, positions: {}, ...extra })).toBe(true)
+    }
+    expect(keepsStructure(emptyStructure())).toBe(false)
+    // 与读盘同一判据：写回留下的、读回来也留得住
+    expect(normalizeStructureBook({ g: { version: 2, positions: {}, flag: { x: 1, y: 2 } } }, new Set(['g'])).g?.flag).toEqual({
+      x: 1,
+      y: 2,
+    })
+  })
+
+  it('mergeStructure：空账本里放旗留得住，把旗召回又回到「没有这本账」', () => {
+    // 复现「旗放不到画布上」：一张还没拖过卡片的图里拖旗松手
+    const placed = mergeStructure(undefined, 'g1', { version: 2, positions: {}, flag: { x: 320, y: -40 } })
+    expect(placed?.g1?.flag).toEqual({ x: 320, y: -40 })
+
+    // 放到旗上再拖一次：换个落点，还是这本账
+    const moved = mergeStructure(placed, 'g1', { version: 2, positions: {}, flag: { x: 500, y: 120 } })
+    expect(moved?.g1?.flag).toEqual({ x: 500, y: 120 })
+
+    // 召回（flag=null 落成没有 flag 的空表）：整本账随之清掉，store 上不留空壳
+    expect(mergeStructure(moved, 'g1', { version: 2, positions: {} })).toBeUndefined()
+
+    // 别的目标的账不受影响
+    const two = mergeStructure(placed, 'g2', { version: 2, positions: { a: { x: 0, y: 0 } } })
+    expect(Object.keys(two ?? {})).toEqual(['g1', 'g2'])
   })
 })

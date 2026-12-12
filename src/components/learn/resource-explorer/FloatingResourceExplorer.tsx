@@ -82,6 +82,7 @@ const NODE_ICON: Record<NodeKind, typeof BookOpen> = {
   project: FolderKanban,
   file: FileIcon,
   web: Globe,
+  group: Layers,
 }
 
 function nodeTitle(node: NodeRecord): string {
@@ -560,7 +561,7 @@ export default function FloatingResourceExplorer({
     left: pos.x,
     top: pos.y,
     width,
-    height: `${height}vh`,
+    height: `${height}px`,
     '--explorer-exit-x': `${Math.round(exitX)}px`,
     animation: closing
       ? 'moji-explorer-out 190ms cubic-bezier(0.4, 0, 1, 1) both'

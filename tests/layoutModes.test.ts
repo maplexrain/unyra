@@ -110,10 +110,10 @@ describe('竖向堆叠的连线几何', () => {
     const heights = { r: 84, 'o:r': 318 }
     const height = (card: { uuid: string }) => heights[card.uuid as keyof typeof heights] ?? 84
     const curve = edgeCurve(from, to, height)
-    expect(curve[0]).toEqual({ x: 104, y: 84 })
+    expect(curve[0]).toEqual({ x: 120, y: 84 })
     expect(curve[3]).toEqual({ x: 134, y: 120 })
     const route = edgeRoute(from, to, [from, to], height)
-    expect(route[0]).toEqual({ x: 104, y: 84 })
+    expect(route[0]).toEqual({ x: 120, y: 84 })
     expect(route[route.length - 1]).toEqual({ x: 134, y: 120 })
     expect(route.every((point) => point.y >= 84 && point.y <= 120)).toBe(true)
   })

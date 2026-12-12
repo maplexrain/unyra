@@ -124,8 +124,41 @@ const TUTOR_WORKFLOWS: WorkflowDefinition[] = [
       '一次装载与来源核对：同轮并发 task.list / node.list / node.help() / node.help("doc") / node.help("file") / node.help("outline") / userInfo.get，全部 await。把 {{source}} 按换行拆成路径清单（也接受分号分隔），逐个 files.stat 判断是文件还是目录；只允许“一个目录”或“一个/多个文件”，不要传混合清单。目录用 files.list + files.stat 递归走完整个目录，把相对路径、是否目录、字节数、顶层分组与文件总数写进 api.tmp；文件清单则记下每个文件的绝对路径、文件名与字节数。只记目录结构，不读文件正文，不把内容塞进上下文。来源读不到只发一次 ask 要正确路径，不要猜。',
       '原样复制进 workspaces：目标根用 `@workspaces/imports/<安全短名>-<8位随机>`（标题去空格与非法字符，保证目录不存在；已存在就换后缀）。目录来源用一次 files.copy(来源, 目标根, { overwrite: false }) 递归复制（复制前不要预先建目标根，避免多套一层目录）；文件来源先 files.mkdir 目标根，再把每个文件复制成 `目标根/<原文件名>`，重名时用 `目标根/<序号>-<原文件名>` 区分。复制后用 files.stat 逐个确认顶层存在，并把“来源相对路径 → @workspaces/... 引用”的对照表写进 api.tmp。二进制、PDF、图片也走 files.copy，禁止逐个读文本再写回。',
       '建根文档与目录大纲：node.create doc 建「{{title}}」根文档（data.description 150~300 字，写清来源、目录数、文件数与用法；data.teaching 写一页资料库总览，包含目录树与“从哪个文件开始看”的建议）；再 node.create outline（parentId=根文档 id，title=`{{title}} · 目录`，data.intro 写资料范围，data.children 用 `{ key: "d1", title: 顶层目录名 }` 逐条列出顶层分组；根目录直接有文件或来源是多文件清单时再补 `{ key: "root", title: "根目录资料" }`；keepStructure=no 时只放一条 `{ key: "all", title: "资料库文件" }`）。创建回执的 id/kind 就是断言，禁止建完再回读。',
-      '建目录文档与文件引用节点：按 api.tmp 的目录结构，为每个“直接包含文件”的目录建一个 doc（title=目录名，顶层目录 parentId=大纲 id、slot=大纲里对应的 key（d1/d2…），子目录 parentId=最近的上级目录文档 id；data.description 写该目录是什么，data.teaching 写该目录的文件清单与阅读顺序）；根目录散落的文件与“多文件清单”都归入一个「根目录资料」doc（parentId=大纲 id、slot=root）。然后为清单里的每一个文件建 file 节点（title=文件名，parentId=所属目录文档 id，data.fileKind="local"，data.url=`@workspaces/imports/.../<相对路径>`）。keepStructure={{keepStructure}}；若为 no，只建一个「资料库文件」doc（parentId=大纲 id、slot=all），所有 file 节点直接挂在它下面。文件节点只引用复制后的路径，不引用来源原路径。',
-      '对账与收口：用一次 node.list 读取全部节点，统计大纲下的目录文档数（含嵌套）与 file 节点数，文件节点总数必须与 api.tmp 的文件总数一致；再抽查 3~5 个 file 节点的 data.url 用 files.stat 确认可读。缺文件只补建缺的那几个，不重复建整棵树；不手写画布坐标，拓扑自动铺排。task.list 确认全部 todo 已 flag 后 task.submit，再用 host.send 交根文档 id、目录大纲 id、复制后的 workspaces 位置、目录数、文件数与来源路径；明确说明资料是“复制”不是移动，原目录未改动。',
+      '建目录文档与文件引用节点：按 api.tmp 的目录结构，为每个“直接包含文件”的目录建一个 doc（title=目录名，顶层目录 parentId=大纲 id、slot=大纲里对应的 key（d1/d2…），子目录 parentId=最近的上级目录文档 id；data.description 写该目录是什么，data.teaching 写该目录的文件清单与阅读顺序）；根目录散落的文件与“多文件清单”都归入一个「根目录资料」doc（parentId=大纲 id、slot=root）。**图片先归并再建节点**：同一篇文章的连续图片 / 扫描页（如同一前缀 page-01、page-02，或同一目录下同一份讲义的散图）先用 `api.files.imagesToPdf({ images: 有序路径数组, output: "@workspaces/imports/.../<文章名>.pdf", title })` 合成一份文章级 PDF，再只为这个 PDF 建一个 file 节点；单张独立图片也合成单页 PDF，不建纯图片节点；原图保留在 workspaces 源目录，**禁止逐张图片建 file 节点**；一个目录含多篇文章就按文章各合成一份。然后为非图片文件逐个建 file 节点（title=文件名，parentId=所属目录文档 id，data.fileKind="local"，data.url=`@workspaces/imports/.../<相对路径>`）。keepStructure={{keepStructure}}；若为 no，只建一个「资料库文件」doc（parentId=大纲 id、slot=all），所有 file 节点直接挂在它下面。文件节点只引用复制后的路径，不引用来源原路径。',
+      '对账与收口：用一次 node.list 读取全部节点，统计大纲下的目录文档数（含嵌套）与 file 节点数，file 节点总数必须与 api.tmp 的“逻辑资料数”一致（图片按文章组算一份 PDF，不按原图片张数）；再抽查 3~5 个 file 节点的 data.url 用 files.stat 确认可读。缺文件只补建缺的那几个，不重复建整棵树；不手写画布坐标，拓扑自动铺排。task.list 确认全部 todo 已 flag 后 task.submit，再用 host.send 交根文档 id、目录大纲 id、复制后的 workspaces 位置、目录数、逻辑资料数与来源路径；明确说明资料是“复制”不是移动，原目录未改动。',
+    ],
+  },
+  {
+    id: 'images-to-pdf',
+    name: '图片转 PDF',
+    description:
+      '仅在用户提供的学习资料是**同一篇文章的散页图片 / 扫描件 / 截图**，或明确要求把零散图片整理成一份可阅读资料时使用。做法是：按阅读顺序把图片合成一份文章级 PDF，再只建一个 PDF 文件节点；不要逐张图片建节点。单张图片、无关图片合集或只需要看某张图时不要触发。',
+    params: [
+      {
+        name: 'images',
+        description: '同一篇文章的图片路径清单：绝对路径或 @files/@workspace 路径，多个用换行分隔；数组顺序就是 PDF 页序',
+      },
+      {
+        name: 'title',
+        description: '文章标题，同时作为 PDF 标题与文件节点标题；可省略',
+        default: '图片资料',
+      },
+      {
+        name: 'parentId',
+        description: 'PDF 文件节点要挂到的父节点 uuid；可省略，省略时建独立文件节点',
+        default: '（独立文件节点）',
+      },
+      {
+        name: 'language',
+        description: '文件节点标题与交付说明使用的语言；可省略',
+        default: '中文（zh-CN）',
+      },
+    ],
+    todoList: [
+      '装载与分组：先 task.list / node.help("file") / userInfo.get；把 {{images}} 按换行拆开，逐个 files.stat 确认是图片文件，目录先 files.list。按文章分组：同一前缀的连续页、同一目录的同一份讲义归为一组；**一组只生成一个 PDF**。若用户给的图片明显属于多篇文章，按文章拆成多个 PDF；分不清就先 ask 一次，不要硬拼。把有序图片清单与输出路径写进 api.tmp。',
+      '合成 PDF：用 `api.files.imagesToPdf({ images: 有序路径数组, output: "@files/<安全标题>.pdf", title: "{{title}}" })`；页序严格按 api.tmp，不要按目录遍历顺序重排。只支持 PNG/JPEG，遇到 WebP/GIF 先转格式。合成后用 files.stat 确认 PDF 字节数 > 0，pageCount 必须等于图片数；不要把每张图的 base64 或正文塞进上下文。',
+      '只建一个文件节点：`api.node.create({ kind: "file", title: "{{title}}.pdf", tags: ["资料","PDF"], data: { fileKind: "local", url: "@files/<安全标题>.pdf" } })`，parentId 只有在拿到真实父节点 uuid 时才追加。**禁止**为原图逐张建 file 节点；没有合适父级时让 PDF 文件节点独立存在。已有同名节点先 node.search 复用/更新，不要重复建。',
+      '收口与交付：node.list 抽查本轮只新增了 PDF 文件节点，没有新增图片节点；task.list 确认全部 todo 已 flag 后 task.submit，再用 host.send 交 PDF 路径、页数、文件节点 id 与“原图仅作源文件、未进拓扑”的说明。若发现用户之前已建过图片节点，只说明可清理，不擅自删除。',
     ],
   },
   {

@@ -11,6 +11,8 @@ export interface DocxOutlineHeading {
 
 interface DocxSidebarProps {
   dirty: boolean
+  /** false = 只读浏览，保存入口禁用（编辑必须由右上角按钮显式开启） */
+  editing?: boolean
   saving: boolean
   saveError: string | null
   onSave: () => void
@@ -26,6 +28,7 @@ interface DocxSidebarProps {
  */
 export default function DocxSidebar({
   dirty,
+  editing = true,
   saving,
   saveError,
   onSave,
@@ -71,8 +74,8 @@ export default function DocxSidebar({
         type="button"
         className="unyra-docx-rail__item"
         data-error={saveError ? 'true' : undefined}
-        disabled={saving || (!dirty && !saveError)}
-        title={saveError ?? t('保存')}
+        disabled={!editing || saving || (!dirty && !saveError)}
+        title={!editing ? t('先切换到编辑模式才能保存') : (saveError ?? t('保存'))}
         aria-label={t('保存')}
         onClick={onSave}
       >

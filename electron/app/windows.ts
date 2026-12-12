@@ -13,7 +13,7 @@ import { attachWindowStatePersistence, loadWindowState } from './windowState'
 import { appTaskbarIcon } from './icon'
 import { attachCloseGuard } from './tray'
 import { setMainWindow } from './mainWindow'
-import { attachRendererLogForwarding } from './devLogs'
+import { attachRendererLogForwarding, isContentVisibilityNoise } from './devLogs'
 
 /* ---------- 窗口 ---------- */
 
@@ -190,7 +190,7 @@ function captureRendererStartup(win: BrowserWindow): void {
 export function attachConsoleForwarding(win: BrowserWindow): void {
   win.webContents.on('console-message', (details) => {
     const text = details.message
-    if (!text) return
+    if (!text || isContentVisibilityNoise(text)) return
     const where = details.sourceId
       ? ' (' + String(details.sourceId).split('/').pop() + ':' + (details.lineNumber ?? 0) + ')'
       : ''

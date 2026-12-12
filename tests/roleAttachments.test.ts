@@ -110,3 +110,4 @@ describe('role chat.send URL 图片附件', () => {
     expect(result).toEqual({ error: expect.stringContaining('不在资源库里') })
   })
 })
+

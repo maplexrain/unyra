@@ -1,5 +1,5 @@
 /**
- * 注册表契约：10 种类型都能建、各自的专属校验都还在。
+ * 注册表契约：11 种类型都能建、各自的专属校验都还在。
  */
 
 import { describe, expect, it } from 'vitest'
@@ -22,11 +22,12 @@ const valid: Record<string, unknown> = {
   file: { fileKind: 'web', url: 'https://example.com/doc' },
   web: { url: 'https://example.com/article' },
   classroom: { course: SPEECH },
+  group: { memberIds: ['a', 'b'] },
 }
 
 describe('V4 注册表', () => {
-  it('10 种类型齐全，label 都有', () => {
-    expect(ALL_NODE_KINDS).toHaveLength(10)
+  it('11 种类型齐全，label 都有', () => {
+    expect(ALL_NODE_KINDS).toHaveLength(11)
     expect(ALL_NODE_KINDS).not.toContain('entry')
     for (const kind of ALL_NODE_KINDS) expect(kindLabel(kind)).toBeTruthy()
   })

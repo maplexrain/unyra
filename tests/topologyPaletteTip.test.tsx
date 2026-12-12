@@ -39,13 +39,14 @@ describe('拓扑图顶部节点菜单的类型 tip', () => {
     }
   })
 
-  it('列表按内容宽度撑开，绝对居中时不会被画布裁掉最后几项', () => {
+  it('列表按内容宽居中，窄画布用 max-width + flex 换行兜住，不会被裁掉最后几项', () => {
     const css = readFileSync('src/styles/topology-chrome.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
     const block = css.match(/\.topo-dock\s*\{[^}]*\}/)?.[0] ?? ''
-    // width:auto 时 shrink-to-fit 只拿到 left:50% 后的那一半宽度，
-    // 11 项会从「归纳」这一端被 overflow:hidden 裁掉。
+    // 菜单本体只占图标那一条，不能铺满画布；left:50% 的半宽收缩盒则会把「归纳」裁掉。
     expect(block).toContain('width: max-content')
-    expect(block).toContain('max-width: calc(100% - 16px)')
+    expect(block).toContain('max-width: calc(100% - 1rem)')
     expect(block).toContain('flex-wrap: wrap')
+    expect(block).not.toContain('width: auto')
+    expect(block).not.toContain('max-width: none')
   })
 })

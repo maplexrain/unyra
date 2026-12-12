@@ -6,23 +6,19 @@ import {
   useMemo,
   createContext,
   type ReactNode,
-  type CSSProperties,
 } from 'react'
 import MarkdownView from '../../MarkdownView'
+import type { LocalImageResolver } from '../../../lib/docImages'
 import { renderNoteGfm } from '../../../lib/markdown'
 import { renderTypst } from '../../../lib/typst/render'
+import { renderLatex } from '../../../lib/latex/render'
 import { t } from '../../../i18n'
 import { subscribeEditorPreview, subscribeEditorPreviewSwap } from './previewBus'
-import {
-  useAppearance,
-  getAppearance,
-  setAppearance,
-  clampDocScale,
-  SCALE_ZOOM_STEP,
-  SCALE_HUD_MS,
-} from '../../../lib/appearance'
+import { useAppearance } from '../../../lib/appearance'
+import { useDocZoom } from '../note/useDocView'
 
 import { highlightPreviewElement, type SourceLineInfo } from './previewHighlight'
+import { useDebouncedValue } from '../../../lib/useDebouncedValue'
 
 /**
  * 编辑栏光标同步上下文：编辑栏光标移动时驱动预览画面精准跟随对齐并高亮当前元素
@@ -141,6 +137,11 @@ interface Props {
   children: ReactNode
   /** 持久化记忆与保活专属 key（如 tabId 或文件路径） */
   storageKey?: string
+  /**
+   * 就地图片解析器（见 lib/docImages）：文档里的相对路径图片按这份文档自己的目录读字节。
+   * 编辑栏与阅读栏必须共用同一只，否则阅读态能显示的图，分栏预览里会是一片空白。
+   */
+  resolveLocalImage?: LocalImageResolver
   /** 是否由外部强制控制（可选） */
   open?: boolean
   /** 状态变化回调 */
@@ -162,6 +163,7 @@ export default function LiveSplitPreview({
   ext = '',
   children,
   storageKey,
+  resolveLocalImage,
   open: controlledOpen,
   onOpenChange,
 }: Props) {
@@ -287,45 +289,35 @@ export default function LiveSplitPreview({
   }
 
   /*
-   * 预览列的字号缩放：**与阅读页面共用同一份 docScale**（外观设置里的那个），
-   * Ctrl + 滚轮调，步进与钳制同 lib/appearance 的一套——两处看到的倍速永远一致。
-   * Markdown 分支才有（HTML 分支是 iframe，没有可缩放的正文排版）。
+   * 预览列的字号缩放：**与阅读页面共用同一份 docScale 与同一只钩子**。
+   * Ctrl + 滚轮调，步进与钳制同 lib/appearance 的一套——两处看到的倍速永远一致；
+   * 同一帧的多格合并、逐格实时落地也自动跟阅读页一致。
+   * HTML 分支是 iframe，没有可缩放的正文排版，不接。
    */
   const appearance = useAppearance()
   const isMdPreview = ext !== '.html' && ext !== '.htm'
-  const [zoomHud, setZoomHud] = useState<number | null>(null)
-  const zoomTimerRef = useRef<number | null>(null)
-  useEffect(() => {
-    if (!isOpen || !isMdPreview) return
-    const el = previewScrollRef.current
-    if (!el) return
-    const onWheel = (e: WheelEvent) => {
-      if (!e.ctrlKey && !e.metaKey) return
-      e.preventDefault()
-      // 与浏览页同一套折算：像素模式一格约 100，行模式一格约 3 行，触控板小步按比例
-      const unit = e.deltaMode === 1 ? 3 : 100
-      const notches = Math.max(-3, Math.min(3, -e.deltaY / unit))
-      if (!notches) return
-      const next = clampDocScale(getAppearance().docScale * SCALE_ZOOM_STEP ** notches)
-      setAppearance({ ...getAppearance(), docScale: next })
-      setZoomHud(Math.round(next * 100))
-      if (zoomTimerRef.current !== null) window.clearTimeout(zoomTimerRef.current)
-      zoomTimerRef.current = window.setTimeout(() => {
-        zoomTimerRef.current = null
-        setZoomHud(null)
-      }, SCALE_HUD_MS)
-    }
-    el.addEventListener('wheel', onWheel, { passive: false })
-    return () => {
-      el.removeEventListener('wheel', onWheel)
-      if (zoomTimerRef.current !== null) {
-        window.clearTimeout(zoomTimerRef.current)
-        zoomTimerRef.current = null
-      }
-    }
-  }, [isOpen, isMdPreview])
+  const previewBodyRef = useRef<HTMLDivElement | null>(null)
+  const {
+    zoomPct,
+    zoomHud,
+  } = useDocZoom({
+    rootRef: previewScrollRef,
+    bodyRef: previewBodyRef,
+    scrollRef: previewScrollRef,
+    scale: appearance.docScale,
+    ready: isOpen && isMdPreview,
+    enabled: isOpen && isMdPreview,
+  })
 
-  // 实时编译 Markdown 或 HTML 或 Typst 预览内容
+  // 实时编译 Markdown / HTML / Typst / LaTeX 预览内容
+  /*
+   * 排版整份 Typst / LaTeX 是重活（几百毫秒级别）：编辑栏每敲一个字就重排一遍，
+   * 打字会明显发顿。停手 220ms 再排——预览只慢一拍，键盘手感先保住。
+   * markdown 便宜，照旧每一击键即时更新。
+   */
+  const isHeavyPreview = ext === '.tex' || ext === '.typ' || ext === '.typst'
+  const heavyText = useDebouncedValue(value, 220, isHeavyPreview)
+
   const previewContent = useMemo(() => {
     if (!isOpen) return null
 
@@ -339,15 +331,16 @@ export default function LiveSplitPreview({
     }
 
     const isTypst = ext === '.typ' || ext === '.typst'
-    if (isTypst) {
-      const html = renderTypst(value)
+    const isLatex = ext === '.tex'
+    if (isTypst || isLatex) {
+      const html = isTypst ? renderTypst(heavyText) : renderLatex(heavyText)
       return (
         <div ref={previewScrollRef} className="h-full w-full min-h-0 overflow-y-auto overflow-x-hidden">
           <div
+            ref={previewBodyRef}
             className="note-preview moji-node-note doc-measure split-preview-measure relative px-7 pt-4 pb-10"
-            style={{ '--doc-scale': appearance.docScale } as CSSProperties}
           >
-            <MarkdownView html={html} />
+            <MarkdownView html={html} resolveLocalImage={resolveLocalImage} />
           </div>
         </div>
       )
@@ -366,14 +359,14 @@ export default function LiveSplitPreview({
     return (
       <div ref={previewScrollRef} className="h-full w-full min-h-0 overflow-y-auto overflow-x-hidden">
         <div
+          ref={previewBodyRef}
           className="note-preview moji-node-note doc-measure split-preview-measure relative px-7 pt-4 pb-10"
-          style={{ '--doc-scale': appearance.docScale } as CSSProperties}
         >
-          <MarkdownView html={html} />
+          <MarkdownView html={html} resolveLocalImage={resolveLocalImage} />
         </div>
       </div>
     )
-  }, [isOpen, value, ext, appearance.docScale])
+  }, [isOpen, value, ext, heavyText, resolveLocalImage])
 
   if (!isOpen) {
     return (
@@ -414,9 +407,9 @@ export default function LiveSplitPreview({
       className="relative shrink-0 overflow-hidden flex flex-col h-full min-h-0 min-w-0 bg-paper"
     >
       {/* 「实时对照预览」角标已按用户口径摘除（2026-11-14）：左右两栏是什么一眼可辨，不必贴标签 */}
-      {isMdPreview && zoomHud !== null && (
+      {isMdPreview && zoomHud && (
         <div className="pointer-events-none absolute bottom-2.5 right-3 z-10 select-none rounded border border-line/60 bg-card/85 px-2 py-0.5 text-[11px] font-semibold text-seal shadow-2xs backdrop-blur-xs">
-          {zoomHud}%
+          {zoomPct}%
         </div>
       )}
       {previewContent}

@@ -214,7 +214,7 @@ describe('VFS 到 LearnStore 的响应式双向同步 (storeSync)', () => {
     activeGoalId: 'goal_1',
     activeNodeId: 'node_1',
     nodes: {
-      node_1: { id: 'node_1', goalId: 'goal_1', kind: 'doc', title: '导数', createdAt: 1000, updatedAt: 1000, legacyKey: '导数', data: { teaching: '旧教学内容', description: '导数基础', status: 'learning', annotations: [], origin: 'ai' } },
+      node_1: { id: 'node_1', goalId: 'goal_1', kind: 'doc', title: '导数', createdAt: 1000, updatedAt: 1000, legacyKey: '导数', data: { teaching: '旧教学内容', description: '导数基础', status: 'learning', annotationIds: [], origin: 'ai' } },
     },
     edges: [],
     goals: [{ id: 'goal_1', title: '微积分', rootNodeId: 'node_1', question: '微积分', createdAt: 1000, updatedAt: 1000 }],
@@ -382,6 +382,7 @@ describe('VFS 事件反查节点：旧 o: 节点 id 也必须按落盘编码匹�
     expect(findNodeByPathOrDir(store, 'goals/g1/nodes/o%3ad2.json')).toBeUndefined()
   })
 })
+
 
 
 

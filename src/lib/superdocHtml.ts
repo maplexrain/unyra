@@ -1,4 +1,4 @@
-import { renderNote } from './markdown'
+import { renderNote, ensureKatexMathMl } from './markdown'
 
 /**
  * 超级文档的内置组件：<moji-markdown>…</moji-markdown>。
@@ -82,6 +82,8 @@ export function renderEmbeddedMarkdown(html: string): string {
   for (const el of Array.from(nodes)) {
     const raw = dedentBlock(el.textContent ?? '')
     el.innerHTML = raw ? renderNote(raw) : ''
+    // superdoc iframe 的 CSS 只放 MathML、隐掉 KaTeX HTML：离开应用前补回 MathML
+    if (raw) ensureKatexMathMl(el)
   }
   const out = parsed.documentElement.outerHTML
   // parseFromString('text/html') 会丢掉 doctype：原文有的补回去，别让浏览器落到怪异模式

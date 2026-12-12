@@ -30,6 +30,7 @@ export function useMessageRowHandlers(
       onJumpQuote: (id) => latest.current.onJumpQuote(id),
       onComment: (id) => latest.current.onComment(id),
       onNodeRef: (id, el) => latest.current.onNodeRef(id, el),
+      onSuggest: (m, text) => latest.current.onSuggest?.(m, text),
     }),
     [],
   )

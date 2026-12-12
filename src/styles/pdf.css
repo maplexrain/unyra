@@ -35,7 +35,9 @@
 }
 
 .pdf-text-layer :is(span, br) {
-  color: transparent;
+  color: transparent !important;
+  -webkit-text-fill-color: transparent !important;
+  text-shadow: none !important;
   position: absolute;
   white-space: pre;
   cursor: text;
@@ -57,8 +59,17 @@
   display: contents;
 }
 
-.pdf-text-layer ::selection {
+/*
+ * 选区只留背景色，不把文字画出来：全局 ::selection 会把 color 改成正文墨色，
+ * 文字层本来透明，被选中反而会浮出一层可读的字。这里把 color / fill / shadow
+ * 全部钉回透明；用户看到的仍然是下面画布上的原文。
+ */
+.pdf-text-layer ::selection,
+.pdf-text-layer *::selection {
   background: rgb(180 60 40 / 0.28);
+  color: transparent !important;
+  -webkit-text-fill-color: transparent !important;
+  text-shadow: none !important;
 }
 
 .pdf-find-hit {

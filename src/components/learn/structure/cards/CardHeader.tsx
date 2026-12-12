@@ -12,7 +12,42 @@ import { kindLabel } from '../../../../learn/v4/registry'
 import { t } from '../../../../i18n'
 import { AnnotStatsButton } from '../../AnnotStatsTip'
 import { KindIcon } from '../CanvasChrome'
-import { OUTLINE_HEAD, toneOf, type CardView } from '../structureView'
+import { OUTLINE_HEAD, CARD_META_ROW, fileTypeLabelOf, type CardView } from '../structureView'
+import { memo } from 'react'
+
+function cardDate(ts?: number): string {
+  if (!ts) return ''
+  const d = new Date(ts)
+  if (Number.isNaN(d.getTime())) return ''
+  return `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`
+}
+
+/** 标题下方的元信息：tags + 创建时间。大纲卡的槽位口径不吃这一行，单独不渲染。 */
+export const CardMeta = memo(function CardMeta({ card }: { card: CardView }) {
+  const tags = card.tags ?? []
+  const visible = tags.slice(0, 3)
+  const date = cardDate(card.createdAt)
+  return (
+    <div
+      className="flex shrink-0 items-center gap-1.5 overflow-hidden px-3 pb-1 text-[9px] leading-none text-ink-faint"
+      style={{ height: CARD_META_ROW }}
+    >
+      <span className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
+        {visible.map((tag) => (
+          <span
+            key={tag}
+            title={tag}
+            className="max-w-[74px] shrink-0 truncate rounded-sm bg-seal/[0.07] px-1 py-0.5 text-seal-deep"
+          >
+            #{tag}
+          </span>
+        ))}
+        {tags.length > visible.length && <span className="shrink-0 text-ink-faint/75">+{tags.length - visible.length}</span>}
+      </span>
+      {date && <span className="shrink-0 tabular-nums text-ink-faint/80">{date}</span>}
+    </div>
+  )
+})
 
 export interface CardHeaderProps {
   card: CardView
@@ -22,18 +57,25 @@ export interface CardHeaderProps {
   isWebNode: boolean
   annotations: Annotation[]
   showAnnotStats: boolean
-  /** 点注解统计里的某一条：先排定位请求，再开页（见 CanvasCards 的 locateAnnotation） */
-  onLocate: (a: Annotation) => void
-  /** 修改某一条：同样先排编辑请求，再开页让原文消费 */
-  onEdit: (a: Annotation) => void
+  /** 点注解统计里的某一条：先排定位/编辑请求，再开页让原文消费 */
+  onOpenAnnotation: (card: CardView, annotation: Annotation, action: 'locate' | 'edit') => void
 }
 
-export function CardHeader({ card, tone, isWebNode, annotations, showAnnotStats, onLocate, onEdit }: CardHeaderProps) {
+export const CardHeader = memo(function CardHeader({
+  card,
+  tone,
+  isWebNode,
+  annotations,
+  showAnnotStats,
+  onOpenAnnotation,
+}: CardHeaderProps) {
+  const onLocate = (a: Annotation): void => onOpenAnnotation(card, a, 'locate')
+  const onEdit = (a: Annotation): void => onOpenAnnotation(card, a, 'edit')
   return (
     <div className="topo-head flex shrink-0 items-center" style={{ height: OUTLINE_HEAD }} title={card.title}>
-      <span className={`topo-badge shrink-0 ${toneOf(tone)}`}>
+      <span className="topo-badge shrink-0">
         <KindIcon kind={tone} size={9} />
-        {t(kindLabel(tone))}
+        {tone === 'file' ? fileTypeLabelOf(card) : t(kindLabel(tone))}
       </span>
       {/* 网页卡的站点 logo：加载完成后写进节点数据的 favicon，跟分享走 */}
       {isWebNode && card.web?.icon ? (
@@ -67,4 +109,4 @@ export function CardHeader({ card, tone, isWebNode, annotations, showAnnotStats,
       )}
     </div>
   )
-}
+})

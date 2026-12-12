@@ -24,23 +24,36 @@
 
 /*
  * 当前页签顶部的高亮条：整条栏只有这一个元素（见 tabbar/useActiveTabGlider）。
- * left / top / width 由 JS 按目标页签实时写入——切页签时横滑并补间宽度，
- * 横向滚动时即时贴合、不做补间，所以只有 left/width 需要过渡。
+ *
+ * 分两层：外层窗口是整条栏宽，只负责按滚动区可视边界裁一刀；内层那根线宽度恒为
+ * 1px，位置与目标宽度都写进 transform（translate3d + scaleX）。left / width 会让
+ * 整条页签栏每帧重新布局，切页签时正好撞上正文排版；transform 走合成线程，主线程
+ * 卡住也能把滑动跑完。
  */
-.moji-tab-glider {
+.moji-tab-glider-window {
   position: absolute;
-  bottom: 0;
   left: 0;
-  width: 0;
+  bottom: 0;
+  width: 100%;
   height: 2px;
   z-index: 20;
+  pointer-events: none;
+}
+
+.moji-tab-glider {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 1px;
+  height: 2px;
+  transform-origin: 0 50%;
   pointer-events: none;
   opacity: 0;
   background: color-mix(in oklab, var(--color-seal) 85%, transparent);
   transition:
-    left 200ms cubic-bezier(0.22, 1, 0.36, 1),
-    width 200ms cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: left, width;
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.18s ease;
+  will-change: transform;
 }
 
 /*
@@ -569,6 +582,16 @@
 [data-doc-resizing] [data-doc-float],
 [data-doc-resizing] .moji-chat-layer {
   transition: none !important;
+}
+
+/*
+ * 未激活的常驻正文片：保留 DOM 与滚动位置，但不参与当前绘制和布局。
+ * 用 content-visibility 而不是 display:none——后者会把整棵子树的布局状态丢掉，
+ * 切回来时浏览器只能从零排一遍（教学文档 13,191 个布局对象，单次 1.84s）。
+ * absolute 让它不占 flex 的位置；当前显示的那一片仍是正常流里的 flex-1。
+ */
+.doc-pane-idle {
+  content-visibility: hidden;
 }
 
 /* 聊天列只在副栏形态里被量出宽度；开合时它从满宽压到左列 / 再铺回满宽 */

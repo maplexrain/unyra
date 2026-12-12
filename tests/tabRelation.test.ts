@@ -5,11 +5,11 @@ import type { LearnStore, LearnTab } from '../src/learn/types'
 describe('computeTabRelation', () => {
   const mockStore = {
     nodes: {
-      'node-root': { id: 'node-root', goalId: 'g1', kind: 'doc', title: '根概念', createdAt: 1, updatedAt: 1, data: { teaching: '', description: '', status: 'learning', annotations: [], origin: 'user' } },
-      'node-mid': { id: 'node-mid', goalId: 'g1', kind: 'doc', title: '中间概念', createdAt: 1, updatedAt: 1, data: { teaching: '', description: '', status: 'learning', annotations: [], origin: 'user' } },
-      'node-leaf': { id: 'node-leaf', goalId: 'g1', kind: 'doc', title: '子概念', createdAt: 1, updatedAt: 1, data: { teaching: '', description: '', status: 'learning', annotations: [], origin: 'user' } },
-      'node-subleaf': { id: 'node-subleaf', goalId: 'g1', kind: 'doc', title: '孙概念', createdAt: 1, updatedAt: 1, data: { teaching: '', description: '', status: 'learning', annotations: [], origin: 'user' } },
-      'node-deep': { id: 'node-deep', goalId: 'g1', kind: 'doc', title: '玄孙概念', createdAt: 1, updatedAt: 1, data: { teaching: '', description: '', status: 'learning', annotations: [], origin: 'user' } },
+      'node-root': { id: 'node-root', goalId: 'g1', kind: 'doc', title: '根概念', createdAt: 1, updatedAt: 1, data: { teaching: '', description: '', status: 'learning', annotationIds: [], origin: 'user' } },
+      'node-mid': { id: 'node-mid', goalId: 'g1', kind: 'doc', title: '中间概念', createdAt: 1, updatedAt: 1, data: { teaching: '', description: '', status: 'learning', annotationIds: [], origin: 'user' } },
+      'node-leaf': { id: 'node-leaf', goalId: 'g1', kind: 'doc', title: '子概念', createdAt: 1, updatedAt: 1, data: { teaching: '', description: '', status: 'learning', annotationIds: [], origin: 'user' } },
+      'node-subleaf': { id: 'node-subleaf', goalId: 'g1', kind: 'doc', title: '孙概念', createdAt: 1, updatedAt: 1, data: { teaching: '', description: '', status: 'learning', annotationIds: [], origin: 'user' } },
+      'node-deep': { id: 'node-deep', goalId: 'g1', kind: 'doc', title: '玄孙概念', createdAt: 1, updatedAt: 1, data: { teaching: '', description: '', status: 'learning', annotationIds: [], origin: 'user' } },
     },
     edges: [
       { from: 'node-root', to: 'node-mid', createdAt: 1 },
@@ -93,4 +93,5 @@ describe('computeTabRelation', () => {
     expect(computeTabRelation(tabRootNote, tabLeafDoc, mockStore)).toEqual({ kind: 'none', depth: 0 })
   })
 })
+
 

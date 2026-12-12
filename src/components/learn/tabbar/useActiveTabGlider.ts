@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
-import { tabGliderClipPath } from './tabGliderClip'
+import { tabStripClipPath } from './tabGliderClip'
 
 /**
  * 页签栏底部的高亮条：整条栏只有**一个**元素，跟着当前页签走。
@@ -7,13 +7,17 @@ import { tabGliderClipPath } from './tabGliderClip'
  * 为什么不是每枚页签各画一条：页签宽度随标题变，切换时如果是「旧条灭、新条亮」，
  * 看起来是闪一下；一条单独的 glider 从左滑到右、同时补间宽度，才像「选中框在移动」。
  *
+ * **动画只碰 transform**（translate3d + scaleX），不碰 left / width：
+ * 这两个属性每帧都会让整条页签栏重新布局，切页签时正好撞上正文排版，主线程一堵，
+ * 高亮条就变成跳过去。transform 交给合成线程，主线程再忙也能把这一段滑完。
+ *
+ * 元素分两层：外层是整条栏宽的裁剪窗口，按滚动页签条的可视边界补 clip-path；
+ * 内层才是那根线，宽度恒为 1px，用 scaleX(目标宽度) 补间。裁剪窗口不参与动画，
+ * 所以滚动时每帧只改窗口的 clip-path，线的 transform 动画不会被裁剪坐标拖歪。
+ *
  * 位置用 getBoundingClientRect 相对页签栏根节点算：固定区与滚动区是两条不同的
  * flex 子条，只有根节点是二者共同坐标系；横向滚动时监听 scroll（捕获阶段），
  * 滚动过程即时贴住页签，不做位移动画，避免高亮追不上页签。
- *
- * 但滚动区会把页签裁掉一部分，glider 在根节点上不会被裁——所以位置算完后还要
- * 按滚动区可视边界补一份 clip-path（见 tabGliderClip），否则高亮条会露到滚动区
- * 外面的固定页签 / 栏首按钮上。
  */
 export function useActiveTabGlider(
   rootRef: RefObject<HTMLDivElement | null>,
@@ -28,7 +32,12 @@ export function useActiveTabGlider(
   useLayoutEffect(() => {
     const root = rootRef.current
     const glider = gliderRef.current
-    if (!root || !glider) return
+    /*
+     * 外层窗口不参与动画，只负责裁掉滚动区外的那一截；没有它就不能把
+     * clip-path 和正在缩放的线拆开（见本文件顶部注释）。
+     */
+    const clipWindow = glider?.parentElement
+    if (!root || !glider || !clipWindow) return
 
     const findActive = () => {
       if (!activeId) return null
@@ -40,6 +49,7 @@ export function useActiveTabGlider(
     }
 
     let last: { left: number; width: number; clip: string } | null = null
+    let lastScrollLeft = 0
 
     const write = (animate: boolean): boolean => {
       const tab = findActive()
@@ -62,10 +72,9 @@ export function useActiveTabGlider(
        */
       const strip = tab.closest<HTMLElement>('[data-tab-strip]')
       const clip = strip
-        ? tabGliderClipPath({
-            tabLeft: tabRect.left,
-            tabWidth: tabRect.width,
+        ? tabStripClipPath({
             rootLeft: rootRect.left,
+            rootWidth: rootRect.width,
             stripLeft: strip.getBoundingClientRect().left,
             stripClientLeft: strip.clientLeft,
             stripClientWidth: strip.clientWidth,
@@ -75,16 +84,16 @@ export function useActiveTabGlider(
       // 如果在这里再写一遍「无动画」，会把刚起步的滑动补间按死在起点
       if (last && last.left === left && last.width === width && last.clip === clip) return false
       last = { left, width, clip }
-      if (!animate) glider.style.transition = 'none'
-      glider.style.left = `${left}px`
-      glider.style.width = `${width}px`
-      glider.style.clipPath = clip
+      lastScrollLeft = strip?.scrollLeft ?? 0
+      /*
+       * 只改 transform。不要用 void glider.offsetWidth 去「刷一帧」：那会强制同步布局，
+       * 正好把这次切换最贵的那一下又拉回来。无动画时把 transition 关掉写目标值；
+       * 下一次需要动画时再在写 transform 之前把 transition 还回去。
+       */
+      glider.style.transition = animate ? '' : 'none'
+      glider.style.transform = `translate3d(${left}px, 0, 0) scaleX(${width})`
+      clipWindow.style.clipPath = clip
       glider.style.opacity = '1'
-      if (!animate) {
-        // 先把「无动画」这一帧刷出去，再把 transition 还给样式表
-        void glider.offsetWidth
-        glider.style.transition = ''
-      }
       return true
     }
 
@@ -124,11 +133,27 @@ export function useActiveTabGlider(
         scrollRaf = 0
         // 滚动过程中高亮要贴着页签走，不做补间
         animateNext = false
-        write(false)
+        if (!last || !strip) return
+        /*
+         * 不要在这里再调 getBoundingClientRect：滚动每帧量一次 root / tab / strip，
+         * 等于把整条栏的几何都拉回主线程。滚动只改变 strip.scrollLeft，目标页签的
+         * 宽度和裁剪窗口都不动，按滚动增量平移 last.left 就够。
+         */
+        const delta = strip.scrollLeft - lastScrollLeft
+        if (!delta) return
+        lastScrollLeft = strip.scrollLeft
+        last.left -= delta
+        glider.style.transition = 'none'
+        glider.style.transform = `translate3d(${last.left}px, 0, 0) scaleX(${last.width})`
+        glider.style.opacity = '1'
       })
     }
-    // 捕获阶段：横向滚动发生在内部页签条上，不冒泡到根节点
-    root.addEventListener('scroll', onScroll, true)
+    // 只放行真正会横滚的页签条：根节点 capture 会把正文、代码块的滚动也收进来，
+    // 那些滚动跟高亮条无关，却会白白触发一轮几何计算。
+    const onRootScroll = (event: Event) => {
+      if (event.target === strip) onScroll()
+    }
+    root.addEventListener('scroll', onRootScroll, true)
 
     const activeTab = findActive()
     const strip = activeTab?.closest<HTMLElement>('[data-tab-strip]') ?? null
@@ -145,7 +170,7 @@ export function useActiveTabGlider(
     }
 
     return () => {
-      root.removeEventListener('scroll', onScroll, true)
+      root.removeEventListener('scroll', onRootScroll, true)
       if (strip) strip.removeEventListener('scroll', onScroll)
       ro.disconnect()
       if (scrollRaf) cancelAnimationFrame(scrollRaf)

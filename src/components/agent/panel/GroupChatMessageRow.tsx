@@ -25,6 +25,7 @@ import { DeliveryBlock } from './DeliveryBlock'
 import { stripDeliveryManifest } from '../../../agent/delivery'
 import { MessageMediaGrid } from './MessageMedia'
 import { isVideoFile } from './messageMediaLayout'
+import { MessageSuggestions } from './MessageSuggestions'
 
 interface AgentLike {
   id: string
@@ -47,6 +48,8 @@ export interface GroupChatMessageRowHandlers {
   onJumpQuote: (id: string) => void
   onComment: (id: string) => void
   onNodeRef: (id: string, el: HTMLDivElement | null) => void
+  /** 点气泡下的下一步建议：填输入框并沿群聊通道自动发送（目标是发这条消息的 role） */
+  onSuggest?: (m: ChannelMessage, text: string) => void
 }
 
 export interface GroupChatMessageRowProps {
@@ -97,6 +100,7 @@ function GroupChatMessageRowView({
     onJumpQuote,
     onComment,
     onNodeRef,
+    onSuggest,
   } = handlers
   const fromRole = m.from.kind === 'role'
   const roleId = fromRole ? (currentRoleIdOf(m.from.id) as AgentTeamMode) : undefined
@@ -187,6 +191,7 @@ function GroupChatMessageRowView({
         <ChannelAttachments message={m} onOpenFile={onOpenFile} />
         <ChannelExtraBlock extra={m.extra} names={mentionNames} />
         {m.ask && commentEntry ? <div className="mt-1.5 w-fit">{commentEntry}</div> : null}
+        {!mine ? <MessageSuggestions items={m.suggest} onPick={(text) => onSuggest?.(m, text)} /> : null}
       </div>
     )
   }
@@ -264,6 +269,7 @@ function GroupChatMessageRowView({
         <ChannelAttachments message={m} onOpenFile={onOpenFile} />
         <ChannelExtraBlock extra={m.extra} names={mentionNames} />
         {m.ask && commentEntry ? <div className="mt-1.5 w-fit">{commentEntry}</div> : null}
+        {!mine ? <MessageSuggestions items={m.suggest} onPick={(text) => onSuggest?.(m, text)} /> : null}
         {footer}
       </div>
     </div>

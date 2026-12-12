@@ -20,15 +20,26 @@ function createSampleStore(): LearnStore {
   return {
     ...emptyLearnStore(),
     goals: [{ id: goalId, title: '微积分导论', rootNodeId, question: '如何理解极限与微积分？', createdAt: now, updatedAt: 2000 }],
+    knowledge: {
+      [goalId]: [{
+        id: 'a-1',
+        term: 'ε-δ',
+        summary: '柯西对极限的严格化定义',
+        sourceNodeId: rootNodeId,
+        sourceTitle: '极限概念',
+        createdAt: now,
+        annotation: { id: 'a-1', term: 'ε-δ', body: '柯西对极限的严格化定义', kind: 'understand' },
+      }],
+    },
     nodes: {
       [rootNodeId]: {
         id: rootNodeId, goalId, kind: 'doc', title: '极限概念', createdAt: now, updatedAt: 2000,
         data: {
           teaching: '# 极限概念\n\n极限思想是一切微积分的基石。', description: '极限是微积分的基础', status: 'mastered',
-          annotations: [{ term: 'ε-δ', body: '柯西对极限的严格化定义', kind: 'understand' }], origin: 'ai',
+          annotationIds: ['a-1'], origin: 'ai',
         },
       },
-      [subNodeId]: { id: subNodeId, goalId, kind: 'doc', title: '夹逼准则', createdAt: 1100, updatedAt: 2100, data: { teaching: '两边夹住...', description: '夹逼定理', status: 'learning', annotations: [], origin: 'user' } },
+      [subNodeId]: { id: subNodeId, goalId, kind: 'doc', title: '夹逼准则', createdAt: 1100, updatedAt: 2100, data: { teaching: '两边夹住...', description: '夹逼定理', status: 'learning', annotationIds: [], origin: 'user' } },
       'note-1': { id: 'note-1', goalId, kind: 'note', title: '重点笔记', createdAt: 1010, updatedAt: 1020, data: { content: 'ε-δ 定义要重点理解。' } },
       'sd-1': { id: 'sd-1', goalId, kind: 'superdoc', title: '极限可视化', createdAt: 1030, updatedAt: 1040, data: { html: '<canvas id="plot"></canvas>' } },
       [outlineId]: { id: outlineId, goalId, kind: 'outline', title: '基础知识大纲', createdAt: now, updatedAt: now, data: { intro: '第一部分 极限', children: [{ key: 'squeeze', title: '夹逼准则', summary: '求极限重要定理' }] } },
@@ -195,6 +206,7 @@ describe('目标导入与 ID 重映射机制', () => {
     expect(Object.values(nextStore.nodes).filter((n) => n.kind === 'exam')).toHaveLength(1)
   })
 })
+
 
 
 

@@ -12,6 +12,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { ConversationMessage } from '../src/agent/types'
 import { buildWorkSystem } from '../src/learn/ai/workSystem'
+import { buildTeacherSystem } from '../src/learn/ai/teacherSystem'
 import {
   PROMPT_MODULES,
   missingPromptModules,
@@ -150,6 +151,14 @@ describe('work 系统提示词（紧凑静态注入；role 不再背执行细节
     // 全量手册（示例围栏堆砌）已退役——瘦身验收线
     expect(system).not.toContain('沙箱全部 API 完整参考手册与示例')
     expect(system).not.toContain('示例代码：')
+  })
+
+  it('导师 work 的标题命名规范：只写知识点，禁止无信息前缀', () => {
+    expect(system).toContain('标题与目标项命名')
+    expect(system).toContain('第X章')
+    expect(system).toContain('深入理解')
+    expect(system).toContain('标题不替它们说话')
+    expect(buildTeacherSystem()).toContain('标题与目标项验收')
   })
 
   it('工作流规程不再拼进系统提示词；work 固定持有 task', () => {

@@ -32,6 +32,15 @@ interface UseTabBarDndDeps {
   docPayloadOf?: (ref: TabRef) => ChipPayload | null
 }
 
+type CachedTabRect = TabRect & { top: number }
+
+function readTabRects(container: HTMLDivElement | null): CachedTabRect[] {
+  return [...(container?.querySelectorAll<HTMLElement>('[data-tab]') ?? [])].map((node) => {
+    const r = node.getBoundingClientRect()
+    return { id: node.dataset.tab ?? '', left: r.left, top: r.top, width: r.width }
+  })
+}
+
 export function useTabBarDnd({
   tabs,
   presence,
@@ -62,6 +71,18 @@ export function useTabBarDnd({
   const [snap, setSnap] = useState(false)
   /** 上面那个「下一帧」的把手：卸载、或连着拖两次时要能取消 */
   const raf = useRef(0)
+  /**
+   * 页签矩形缓存：pointerdown 只读缓存，不再同步量一遍所有页签。
+   *
+   * 切页签时正文刚从 content-visibility 里恢复，布局本来就是脏的；按下页签再
+   * 遍历 getBoundingClientRect，会把这轮排版拉进 pointerdown。缓存由 rAF 在
+   * 页签列表变化 / 横向滚动 / 栏尺寸变化后更新，按下时只做一次数组查找。
+   */
+  const rectCache = useRef<{
+    pinned: CachedTabRect[]
+    normal: CachedTabRect[]
+  }>({ pinned: [], normal: [] })
+  const rectsRaf = useRef(0)
   const dragRef = useRef<{
     id: string
     isPinned: boolean
@@ -100,10 +121,53 @@ export function useTabBarDnd({
   /* 卸载时把没跑完的「下一帧」撤掉（它里面是 setState）；拖到一半的影子与输入框高亮一并收掉 */
   useEffect(() => () => {
     if (raf.current) cancelAnimationFrame(raf.current)
+    if (rectsRaf.current) cancelAnimationFrame(rectsRaf.current)
     ghostRef.current?.remove()
     ghostRef.current = null
     docChipHover(-1, -1)
   }, [])
+
+  /* 页签矩形缓存：列表、横向滚动、栏尺寸变化后，在下一帧统一量一次 */
+  useEffect(() => {
+    const readRects = () => {
+      rectCache.current = {
+        pinned: readTabRects(pinnedStripRef.current),
+        normal: readTabRects(stripRef.current),
+      }
+    }
+    const schedule = () => {
+      if (rectsRaf.current) return
+      rectsRaf.current = requestAnimationFrame(() => {
+        rectsRaf.current = 0
+        readRects()
+      })
+    }
+    schedule()
+    const strips = [stripRef.current, pinnedStripRef.current].filter(
+      (el): el is HTMLDivElement => !!el,
+    )
+    strips.forEach((el) => el.addEventListener('scroll', schedule, { passive: true }))
+    window.addEventListener('resize', schedule)
+    const ro =
+      typeof ResizeObserver === 'undefined'
+        ? null
+        : new ResizeObserver(() => schedule())
+    if (ro) {
+      if (rootRef.current) ro.observe(rootRef.current)
+      strips.forEach((el) => ro.observe(el))
+    }
+    return () => {
+      if (rectsRaf.current) {
+        cancelAnimationFrame(rectsRaf.current)
+        rectsRaf.current = 0
+      }
+      strips.forEach((el) => el.removeEventListener('scroll', schedule))
+      window.removeEventListener('resize', schedule)
+      ro?.disconnect()
+    }
+    // 页签列表或常驻列表变化时重算；refs 是稳定对象，不参与依赖
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tabs, presence, pinnedPresence, normalPresence])
 
   /* ---------- 拖动排序 ---------- */
 
@@ -118,24 +182,27 @@ export function useTabBarDnd({
   const onTabDown = (e: React.PointerEvent<HTMLDivElement>, id: string, from: number, isPinned: boolean) => {
     if (e.button !== 0) return
     const el = e.currentTarget
-    const container = isPinned ? pinnedStripRef.current : stripRef.current
-    const rects: TabRect[] = [...(container?.querySelectorAll<HTMLElement>('[data-tab]') ?? [])].map((node) => {
-      const r = node.getBoundingClientRect()
-      return { id: node.dataset.tab ?? '', left: r.left, width: r.width }
-    })
+    let rects = isPinned ? rectCache.current.pinned : rectCache.current.normal
+    if (!rects.length) {
+      // 首帧缓存还没排到（或宿主没触发 effect）：退回一次全量量，保证拖拽仍可用
+      rects = readTabRects(isPinned ? pinnedStripRef.current : stripRef.current)
+      rectCache.current = isPinned ? { ...rectCache.current, pinned: rects } : { ...rectCache.current, normal: rects }
+    }
+    const hit = rects.find((r) => r.id === id)
     justDragged.current = false
     dragRef.current = {
       id,
       isPinned,
       from,
       startX: e.clientX,
-      width: el.getBoundingClientRect().width,
+      // 缓存命中就不再读几何；首帧缓存还没量到（极少数）才退回量这一枚
+      width: hit?.width ?? el.getBoundingClientRect().width,
       rects,
       moved: false,
       to: from,
       dx: 0,
       grabX: 0,
-      grabY: 0,
+      grabY: hit ? e.clientY - hit.top : 0,
       lifted: false,
     }
     el.setPointerCapture(e.pointerId)
@@ -149,9 +216,9 @@ export function useTabBarDnd({
       if (Math.abs(dx) < DRAG_MIN) return
       d.moved = true
       // 抓取点相对页签的偏移量一次：影子此后与指针保持这个相对位置（跟棱形同一条纪律）
-      const r = e.currentTarget.getBoundingClientRect()
-      d.grabX = e.clientX - r.left
-      d.grabY = e.clientY - r.top
+      const cached = d.rects.find((r) => r.id === d.id)
+      if (cached) d.grabX = e.clientX - cached.left
+      // 缓存缺失时 grabY 已经在按下那一刻算好；这里不再读几何，避免拖动首帧强制布局
     }
     /*
      * 在栏内还是在栏外：栏内沿用原来的跟手位移与让位预览；出了栏页签就**真的被拖了出来**

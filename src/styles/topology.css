@@ -30,9 +30,16 @@
   --topo-file: color-mix(in oklab, #3668cc 84%, var(--color-seal));
   --topo-web: color-mix(in oklab, #5657d0 84%, var(--color-seal));
   --topo-classroom: color-mix(in oklab, #1f97c9 84%, var(--color-seal));
+  /* 归纳节点：不抢任何业务类型的颜色，走偏墨绿的“收纳层” */
+  --topo-group: color-mix(in oklab, #5f7f52 82%, var(--color-seal));
 
   --topo-radius: 14px;
   --topo-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* 聚焦变暗要快，撤焦恢复要慢：恢复时才会看见整张图重新亮起来 */
+  --topo-dim-in: 120ms;
+  --topo-dim-out: 360ms;
+  /* 恢复走 ease-in-out：原来的强 ease-out 前 100ms 就快走完了，看起来像瞬间弹回 */
+  --topo-recover-ease: ease-in-out;
 }
 
 /* 深色族（与 lib/appearance.ts 的 DARK_THEMES 一一对应）：同一色相提亮一档 */
@@ -51,6 +58,7 @@
   --topo-file: color-mix(in oklab, #86aef5 84%, var(--color-seal));
   --topo-web: color-mix(in oklab, #9b9cf7 84%, var(--color-seal));
   --topo-classroom: color-mix(in oklab, #6fc8ee 84%, var(--color-seal));
+  --topo-group: color-mix(in oklab, #96b184 84%, var(--color-seal));
 }
 
 /* 类型 → 色调：既认 class（toneOf / badgeOf）也认 data-kind（卡片根） */
@@ -98,20 +106,25 @@
 .topo-card[data-kind='classroom'] {
   --tone: var(--topo-classroom);
 }
+.topo-tone-group,
+.topo-card[data-kind='group'] {
+  --tone: var(--topo-group);
+}
 
 /* ---------- 卡片 ---------- */
 
 .topo-card {
   --tone: var(--color-seal);
   border-radius: var(--topo-radius);
-  border: 1px solid color-mix(in oklab, var(--tone) 26%, var(--color-line));
-  /* 顶部一层极淡的色调晕，往下退成纯卡色：一眼分得出类型，又不把卡面染脏 */
+  border: 1px solid color-mix(in oklab, var(--tone) 44%, var(--color-line));
+  /* 整卡铺一层可辨认的类型底色：顶部浓、往下退，但不能退成纯白，
+     否则 80 张文件卡在缩略视角下又变成同一种颜色。 */
   background:
     linear-gradient(
       180deg,
-      color-mix(in oklab, var(--tone) 11%, var(--color-card)) 0%,
-      color-mix(in oklab, var(--tone) 3%, var(--color-card)) 46%,
-      var(--color-card) 100%
+      color-mix(in oklab, var(--tone) 28%, var(--color-card)) 0%,
+      color-mix(in oklab, var(--tone) 13%, var(--color-card)) 48%,
+      color-mix(in oklab, var(--tone) 5%, var(--color-card)) 100%
     );
   box-shadow:
     0 1px 1px color-mix(in srgb, var(--color-ink) 7%, transparent),
@@ -120,7 +133,8 @@
     translate 200ms var(--topo-ease),
     box-shadow 220ms var(--topo-ease),
     border-color 180ms ease,
-    opacity 180ms ease;
+    opacity var(--topo-dim-out) var(--topo-recover-ease),
+    filter var(--topo-dim-out) var(--topo-recover-ease);
   animation: topo-card-in 420ms var(--topo-ease) backwards;
 }
 
@@ -148,7 +162,7 @@
 
 .topo-card.is-blank {
   border-style: dashed;
-  background: color-mix(in oklab, var(--tone) 4%, var(--color-card));
+  background: color-mix(in oklab, var(--tone) 14%, var(--color-card));
 }
 
 /* 游离文档（还没接进树）：退成半透明 + 虚线，「你还没挂它」 */
@@ -157,6 +171,7 @@
   opacity: 0.72;
 }
 
+.topo-card:hover,
 .topo-card.is-hover {
   translate: 0 -2px;
   border-color: color-mix(in oklab, var(--tone) 52%, var(--color-line));
@@ -203,11 +218,33 @@
 /* 视口外的占位卡：只要一个轮廓，别闪 */
 .topo-card.is-ghost {
   animation: none;
-  background: color-mix(in oklab, var(--tone) 5%, var(--color-card));
+  background: color-mix(in oklab, var(--tone) 12%, var(--color-card));
   box-shadow: none;
 }
 .topo-card.is-ghost::after {
   display: none;
+}
+
+.topo-plane.is-dragging .topo-card,
+.topo-plane.is-dragging .topo-card::after {
+  transition: none;
+  /*
+   * 不要写成 animation:none。卡片入场（topo-card-in）的 animation 一旦被
+   * none 关掉，松手移除 is-dragging 时会重新挂上同一条 animation，浏览器会
+   * 从头再播一遍——看起来就是“拖完放下闪一下/像刷新了”。
+   * 暂停在当前帧，松手只是继续走完剩余进度，不会重新入场。
+   */
+  animation-play-state: paused;
+}
+
+/* 准星聚焦某张节点的上下游链时，链外的卡片退暗；仍保留命中区，点空白退出 */
+.topo-card.is-dimmed {
+  opacity: 0.18;
+  filter: saturate(0.35);
+  /* 变暗走短时长；移除这个 class 后回到基础规则的 360ms 恢复 */
+  transition:
+    opacity var(--topo-dim-in) ease,
+    filter var(--topo-dim-in) ease;
 }
 
 /* 标题行：高度由组件按 OUTLINE_HEAD 钉死，这里只管排版与色调 */
@@ -238,6 +275,59 @@
   box-shadow:
     0 0 0 2px var(--color-card),
     0 3px 8px -3px color-mix(in srgb, var(--color-seal) 70%, transparent);
+}
+
+/*
+ * 节点左上角的准星：上下游变暗的唯一入口。
+ * 压在卡片外沿，不占标题行高度（OUTLINE_HEAD 与目标项圆点位置都依赖那行高度）。
+ */
+.topo-node-focus {
+  position: absolute;
+  top: -10px;
+  left: -10px;
+  z-index: 32;
+  display: flex;
+  height: 21px;
+  width: 21px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px solid color-mix(in oklab, var(--tone) 44%, var(--color-line));
+  background: color-mix(in oklab, var(--color-card) 96%, transparent);
+  color: color-mix(in oklab, var(--tone) 72%, var(--color-ink));
+  box-shadow:
+    0 1px 2px color-mix(in srgb, var(--color-ink) 12%, transparent),
+    0 0 0 3px color-mix(in srgb, var(--color-card) 82%, transparent);
+  cursor: pointer;
+  opacity: 0.82;
+  transform: translateY(1px) scale(0.94);
+  transition:
+    opacity 150ms ease,
+    transform 180ms var(--topo-ease),
+    background-color 150ms ease,
+    color 150ms ease,
+    border-color 150ms ease;
+}
+.topo-card:hover .topo-node-focus,
+.topo-node-focus:hover,
+.topo-node-focus:focus-visible,
+.topo-node-focus.is-active {
+  opacity: 1;
+  transform: none;
+}
+.topo-node-focus:hover,
+.topo-node-focus:focus-visible {
+  border-color: color-mix(in oklab, var(--tone) 62%, var(--color-line));
+  background: color-mix(in oklab, var(--tone) 12%, var(--color-card));
+  color: color-mix(in oklab, var(--tone) 80%, var(--color-ink));
+}
+.topo-node-focus.is-active {
+  border-color: color-mix(in oklab, var(--tone) 82%, var(--color-line));
+  background: color-mix(in oklab, var(--tone) 86%, var(--color-card));
+  color: #fff;
+  box-shadow:
+    0 1px 2px color-mix(in srgb, var(--color-ink) 16%, transparent),
+    0 0 0 3px color-mix(in oklab, var(--tone) 18%, transparent);
 }
 
 .topo-badge {
@@ -425,6 +515,153 @@
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-seal) 20%, transparent);
 }
 
+/* ---------- 归纳卡 ----------
+ * 参考大纲卡的「一行一个接口」阅读节奏，但形态是**收纳行**：没有行首目标项圆点、
+ * 没有加行按钮；行尾菱形贴在卡片右边框上，表示「这一行背后的真实节点从这儿接线」。
+ * 点行本身打开那个真实节点的页签，拖菱形才进入连线手势。
+ */
+
+.topo-group-list {
+  display: flex;
+  flex-direction: column;
+  padding: 2px 6px 8px;
+  gap: 1px;
+}
+
+.topo-group-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 13px 0 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.topo-group-row:hover {
+  background: color-mix(in oklab, var(--tone) 10%, transparent);
+}
+
+.topo-group-kind {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  color: var(--tone);
+  background: color-mix(in oklab, var(--tone) 12%, transparent);
+}
+
+.topo-group-title {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--color-ink);
+  opacity: 0.82;
+}
+
+.topo-group-row:hover .topo-group-title {
+  opacity: 1;
+  color: var(--tone);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+
+.topo-group-ext {
+  color: var(--color-ink-faint);
+  font-size: 0.92em;
+}
+
+.topo-group-count {
+  flex: none;
+  min-width: 14px;
+  padding-inline: 4px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  line-height: 14px;
+  text-align: center;
+  color: var(--color-ink-faint);
+  background: color-mix(in oklab, var(--color-ink) 7%, transparent);
+}
+
+.topo-group-row:hover .topo-group-count {
+  opacity: 0;
+}
+
+.topo-group-remove {
+  position: absolute;
+  right: 17px;
+  top: 50%;
+  translate: 0 -50%;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+  font-size: 13px;
+  line-height: 1;
+  color: var(--color-ink-faint);
+}
+
+.topo-group-row:hover .topo-group-remove {
+  display: inline-flex;
+}
+
+.topo-group-remove:hover {
+  color: #e5484d;
+  background: color-mix(in srgb, #e5484d 14%, transparent);
+}
+
+/* 菱形 = 接入点，位置照大纲卡：圆心压在卡片右边框的中线上。
+ * 行被 .topo-group-list 左右各缩进 6px，所以 right 要补回这 6px，
+ * 否则菱形会飘在卡片里面（截图里那排蓝圆点就是这个偏差）。 */
+.topo-group-dot {
+  right: -6.5px;
+  width: 10px;
+  height: 10px;
+  rotate: 45deg;
+  border-radius: 2.5px;
+  border-width: 2px;
+  border-color: var(--tone);
+  background: var(--color-card);
+}
+
+/* 菱形只有 10px，旋转后实际可抓的面更窄；用一圈透明伪元素把命中区撑到 ~20px */
+.topo-group-dot::before {
+  content: '';
+  position: absolute;
+  inset: -5px;
+}
+
+.topo-group-dot:hover {
+  background: color-mix(in oklab, var(--tone) 26%, var(--color-card));
+  box-shadow: 0 0 0 4px color-mix(in oklab, var(--tone) 22%, transparent);
+}
+
+.topo-group-empty {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  height: 100%;
+  padding: 10px 14px 14px;
+  font-size: 11.5px;
+  color: var(--color-ink-faint);
+}
+
+.topo-group-empty > span {
+  font-size: 10.5px;
+  opacity: 0.7;
+}
+
 /* ---------- 卡片两端的圆把手 ---------- */
 
 .topo-port {
@@ -470,9 +707,20 @@
   font-size: 10.5px;
   line-height: 1.45;
   box-shadow: 0 6px 14px -10px color-mix(in srgb, var(--color-ink) 30%, transparent);
+  transition: opacity var(--topo-dim-out) var(--topo-recover-ease);
+}
+
+.topo-note.is-dimmed {
+  opacity: 0.15;
+  transition: opacity var(--topo-dim-in) ease;
 }
 
 /* ---------- 连线 ---------- */
+
+/* 高亮连线层：DOM 在卡片之后，z-index 再压过抬起卡（30）与准星按钮（32） */
+.topo-edge-overlay {
+  z-index: 35;
+}
 
 .topo-edge {
   fill: none;
@@ -480,39 +728,63 @@
   stroke-linejoin: round;
   transition:
     stroke-width 160ms ease,
-    opacity 160ms ease;
+    opacity var(--topo-dim-out) var(--topo-recover-ease),
+    filter var(--topo-dim-out) var(--topo-recover-ease);
 }
 .topo-edge.is-tree {
   stroke: var(--color-seal);
-  stroke-width: 1.6;
-  opacity: 0.78;
+  stroke-width: 2.4;
+  opacity: 0.86;
 }
 .topo-edge.is-plain {
   stroke: var(--color-ink-faint);
-  stroke-width: 1.5;
-  opacity: 0.6;
+  stroke-width: 2.2;
+  opacity: 0.68;
 }
 .topo-edge.is-hot {
   stroke: var(--color-seal);
-  stroke-width: 2.2;
+  stroke-width: 3.2;
   opacity: 1;
 }
+/* 焦点节点的上下游链以外：线也一起退暗 */
+.topo-edge.is-dimmed {
+  opacity: 0.1;
+  transition:
+    stroke-width 160ms ease,
+    opacity var(--topo-dim-in) ease;
+}
 
-/* 悬停 / 选中时叠一层流动的虚线：方向 = 读图方向（从上游流向下游） */
+/* 悬停 / 选中时叠一层流动的虚线：方向 = 读图方向（从上游流向下游）。
+   虚线要用纸色在实线上「咬」出缺口，否则同色虚线会完全被底下的实线吃掉。 */
 .topo-edge-flow {
   fill: none;
-  stroke: var(--color-seal);
-  stroke-width: 2.2;
+  stroke: var(--color-paper);
+  stroke-width: 4.2;
   stroke-linecap: round;
-  stroke-dasharray: 5 9;
-  opacity: 0.9;
+  stroke-dasharray: 4 10;
+  opacity: 0.95;
   animation: topo-flow 720ms linear infinite;
+  pointer-events: none;
+}
+
+/* 指针停在线上：上游节点名贴在鼠标左侧，下游节点名贴在右侧；
+   textPath 让每个字的基线跟着曲线切线走，像坐在滑梯上。 */
+.topo-edge-label {
+  fill: var(--color-ink-strong);
+  stroke: var(--color-paper);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  paint-order: stroke fill;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  user-select: none;
 }
 
 .topo-edge-dot {
   fill: var(--color-card);
   stroke: var(--color-seal);
-  stroke-width: 1.5;
+  stroke-width: 1.8;
   animation: topo-pop 200ms var(--topo-ease) backwards;
 }
 
@@ -520,7 +792,7 @@
 .topo-edge-rubber {
   fill: none;
   stroke: var(--color-seal);
-  stroke-width: 1.6;
+  stroke-width: 2.2;
   stroke-linecap: round;
   stroke-dasharray: 6 5;
   animation: topo-flow 600ms linear infinite;
@@ -588,6 +860,9 @@
   .topo-card,
   .topo-card.is-hover,
   .topo-card.is-lifted,
+  .topo-node-focus,
+  .topo-note,
+  .topo-edge,
   .topo-btn,
   .topo-slot,
   .topo-slot-dot,

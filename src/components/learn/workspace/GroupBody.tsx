@@ -6,9 +6,9 @@ import { setFocus, focusTabsInGroup, groupOf, promoteActivityTab } from '../../.
 import { resolveDisplayedConversation, setNoteFormat } from '../../../learn/v4/view'
 import { getNode, getNodeOfKind, getNodesByKind, getParent } from '../../../learn/v4/selectors'
 import { patchNodeDataInStore } from '../../../learn/v4/storeOps'
+import { annotationsOfNode } from '../../../learn/knowledgeAnnotations'
 import type { NoteFormat } from '../../../learn/noteFormat'
-import { wsRelOfTab } from '../../../learn/workspace'
-import { userAbsPath } from '../../../lib/storage'
+import { previewKeyOfTab } from './previewKeyOfTab'
 import { getOutlineSlot } from '../../../lib/outline'
 import { isWeb } from '../../../lib/native'
 import { openExternalLink } from '../../../lib/externalLink'
@@ -49,7 +49,8 @@ import { openUnreadEntry, openTeamPage } from './unreadEntryNavigation'
 import { memoryDocKey } from '../../../lib/memoryMode'
 import type { GroupBodyCtx } from './GroupBodyCtx'
 import { stripAppPages } from './groupTabBar'
-import { AppPageEntries, type AppPageKind } from './AppPageEntries'
+import { AppPageEntries, appPageKindOfTab, type AppPageKind } from './AppPageEntries'
+import { GroupKnowledgeTab } from './GroupKnowledgeTab'
 import { effectiveAgentPanePct, setAgentPaneTab } from './agentPane'
 import { PaneStrip } from './PaneStrip'
 import { renderWorkspaceTabBar } from './workspaceTabBar'
@@ -227,20 +228,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
   )
   /** 当前格处于**编辑态**的那枚页签（view 是 source 才有）；阅读态走 DocPane 的 paneActive */
   const gSourceTabId = gTab && dg.view === 'source' ? gTab.id : null
-  /**
-   * 当前页签的分栏预览状态键（与 LiveSplitPreview 的 storageKey 同一份口径）：
-   * DocFloat 的分栏按钮与教学文档的「进编辑自动展开」都点名广播，只作用于眼前这一份。
-   */
-  const gPreviewKey = (() => {
-    if (!gTab) return ''
-    if (gTab.ref.kind === 'super') return 'super:' + gTabId
-    if (gTab.ref.kind === 'local') return 'local:' + gTab.ref.path
-    if (gTab.ref.kind === 'ws') {
-      const rel = wsRelOfTab(store, gTab.ref)
-      return rel ? 'local:' + userAbsPath(rel) : ''
-    }
-    return 'note:' + gTabId
-  })()
+  const gPreviewKey = previewKeyOfTab(store, gTab, gTabId)
   const gNodeId = dg.node?.id ?? (gTab?.ref && 'nodeId' in gTab.ref ? (gTab.ref as { nodeId: string }).nodeId : undefined)
   const relations = gNodeId ? computeRelations(store, gNodeId, gTab?.ref) : undefined
 
@@ -289,12 +277,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
    * （见下面 appEntriesNode）。所以它们的点亮只看全局激活——副栏形态下全局激活
    * 仍是智能体页，智能体那颗照样亮着，这才是「我现在在哪一页」。
    */
-  const appActiveKind: AppPageKind | null =
-    globalActiveTab?.ref.kind === 'settings'
-      ? 'settings'
-      : globalActiveTab?.ref.kind === 'agentTeam'
-        ? 'agentTeam'
-        : null
+  const appActiveKind: AppPageKind | null = appPageKindOfTab(globalActiveTab?.ref)
   const tabBarTarget = isFocused ? topTabsSlot : null
   // 栏首两颗按钮（形态切换 / 收起副栏）与「点亮哪一枚」都在这一处算，见 workspaceTabBar
   const tabBarNode = renderWorkspaceTabBar(ctx, {
@@ -306,19 +289,16 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
     setAgentPaneTab,
     activateTab,
   })
-  /** 两颗应用页入口：与页签同款外观，但**钉在顶栏、排在页签栏前面**，不跟栏走 */
   const appEntriesNode = (
     <AppPageEntries
       active={appActiveKind}
       unread={ctx.agentUnread}
       showUnread={appActiveKind !== 'agentTeam'}
-      // 副栏形态下顶栏只剩这两颗，后面没有文档页签可分隔
       divider={!split}
-      // 智能体页是「对着某个目标聊」：没打开目标就没有这一页，入口也不画
       hasGoal={Boolean(activeGoalId)}
-      // 设置是全局页：开了就该把副栏顶掉（切走即关）；顶栏这颗齿轮永远先落「常规」
       onOpenSettings={() => openSettingsTab(openTab)}
       onOpenAgentTeam={() => openTeamPage({ tabs: group?.tabs, activeGoalId, activateTab, openTab })}
+      onOpenKnowledge={() => openTab({ kind: 'knowledge' })}
       onOpenUnread={(entry) =>
         openUnreadEntry(entry, {
           tabs: group?.tabs, activeGoalId, activateTab, openTab,
@@ -327,6 +307,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
       }
     />
   )
+
   return (
     <div
       key={groupId}
@@ -487,6 +468,17 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
               （ai/usageLog）而不是配置，所以不挤在设置里；页面自己订阅台账重渲染。
             */
             <UsagePanel />
+          ) : gTab?.ref.kind === 'knowledge' ? (
+            /* 知识库：当前目标全部注解与标记的左右双栏阅览台（条目已从节点迁到目标知识库） */
+            <GroupKnowledgeTab
+              store={store}
+              goalId={activeGoalId}
+              getLatest={getLatest}
+              set={set}
+              openTab={openTab}
+              onToast={onToast}
+              canvasChannel={canvasChannel}
+            />
           ) : gTab?.ref.kind === 'video' ? (
             /*
               视频页签：由下面的 VideoTabLayer 常驻层画（切页签只藏不卸，
@@ -782,7 +774,9 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
             <FileTabLayer
               groupId={groupId}
               tabs={gFileTabs}
-              activeTabId={gTab?.id ?? null}
+              activeTabId={
+                gTab && (gTab.ref.kind === 'local' || gTab.ref.kind === 'ws') ? gTab.id : null
+              }
               store={store}
               docScale={docScale}
               editorScale={editorScale}
@@ -900,6 +894,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
             onToggleFavoriteUrl={toggleUrlFavorite}
             fileNodes={getNodesByKind(store, 'file')}
             webNodes={getNodesByKind(store, 'web')}
+            annotationsOf={(nodeId) => annotationsOfNode(store, nodeId)}
             onAutoCache={(node, patch) => applyNodeAutoCache({ getLatest, set }, node, patch)}
             pendingJumpsRef={pendingJumpsRef}
             onEnsureNode={ensureWebNode}

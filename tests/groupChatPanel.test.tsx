@@ -637,4 +637,31 @@ describe('GroupChatPanel', () => {
     })
     host.remove()
   })
+
+  it('空态提示词模板点击后填入输入框，并把 [] 选中给用户替换', async () => {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    act(() => {
+      root.render(createElement(GroupChatPanel, { messages: [], agents, onSend: vi.fn(() => true) }))
+    })
+    const textarea = host.querySelector<HTMLTextAreaElement>('textarea')
+    expect(textarea).not.toBeNull()
+    const template = '我想学习 []，帮我规划路线'
+    const button = Array.from(host.querySelectorAll<HTMLButtonElement>('[data-prompt-template]')).find(
+      (el) => el.textContent === template,
+    )
+    await act(async () => {
+      button?.click()
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+    })
+    expect(textarea?.value).toBe(template)
+    const placeholder = template.indexOf('[]')
+    expect(textarea?.selectionStart).toBe(placeholder)
+    expect(textarea?.selectionEnd).toBe(placeholder + 2)
+    act(() => {
+      root.unmount()
+    })
+    host.remove()
+  })
 })

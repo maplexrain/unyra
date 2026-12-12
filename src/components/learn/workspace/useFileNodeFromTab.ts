@@ -17,6 +17,7 @@ import { ensureFileNodeCopy, localPathOfFileNode } from '../../../learn/fileNode
 import { fileNameOf } from '../../../learn/tabs'
 import { uploadGoalFileWithHash } from '../../../learn/v4/fileOps'
 import { updateFileNode } from '../../../learn/v4/view'
+import { annotationsOfNode } from '../../../learn/knowledgeAnnotations'
 import { readLocalFileBytes } from '../../../lib/localFiles'
 import { mergeOcrCaches } from '../pdf/pdfOcrCache'
 import { requestStructFocus } from './structFocusStore'
@@ -89,7 +90,7 @@ function mergeSeedIntoNode(
   const patch: { annotations?: Annotation[]; ocrCache?: FileOcrCache } = {}
   if (seed.annotations?.length) {
     const byKey = new Map<string, Annotation>()
-    for (const a of node.data.annotations ?? []) byKey.set(annotationKey(a), a)
+    for (const a of annotationsOfNode(store, node.id)) byKey.set(annotationKey(a), a)
     // seed 是当前这次阅览的最新一份：同一身份直接替换
     for (const a of seed.annotations) byKey.set(annotationKey(a), a)
     patch.annotations = Array.from(byKey.values())

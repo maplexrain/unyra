@@ -7,7 +7,7 @@ import { emptyDocs } from '../src/learn/groups'
 function makeTestStore(): LearnStore {
   const doc = (id: string, title: string, status: 'learning' | 'mastered' = 'learning') => ({
     id, goalId: 'goal-1', kind: 'doc' as const, title, createdAt: 1, updatedAt: 1,
-    data: { teaching: title, description: '', status, annotations: [], origin: 'user' as const },
+    data: { teaching: title, description: '', status, annotationIds: [], origin: 'user' as const },
   })
   return {
     ...emptyLearnStore(),
@@ -78,6 +78,7 @@ describe('computeRelations', () => {
     expect(rels.children.map((c) => c.id)).toEqual(['node-d'])
   })
 })
+
 
 
 

@@ -19,7 +19,7 @@ function makeGoal(store: LearnStore, id: string, title: string, rootNodeId: stri
 function makeNode(id: string, title: string, goalId: string): NodeRecord<'doc'> {
   return {
     id, goalId, kind: 'doc', title, createdAt: 1, updatedAt: 1,
-    data: { teaching: '# ' + title, description: '', status: 'learning', annotations: [], origin: 'user' },
+    data: { teaching: '# ' + title, description: '', status: 'learning', annotationIds: [], origin: 'user' },
   }
 }
 
@@ -133,6 +133,7 @@ describe('Agent 反馈优化与摩擦点消除测试', () => {
     }
   })
 })
+
 
 
 

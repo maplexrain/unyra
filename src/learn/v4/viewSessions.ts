@@ -9,6 +9,11 @@ import { getAllNodes, getNode, getParent } from './selectors'
 import { patchNodeDataInStore, updateNodeInStore } from './storeOps'
 import type { NodeRecord } from './types'
 import { annotationKey, createAnnotation, findAnnotationById, type AnnotationInput } from '../annotationModel'
+import {
+  annotationsOfNode,
+  removeNodeAnnotation,
+  replaceNodeAnnotations,
+} from '../knowledgeAnnotations'
 
 type Conversation = LearnStore['conversations'][number]
 import { normalizeKey, nodesOf, viewOf } from './view'
@@ -170,21 +175,19 @@ export function addAnnotation(
   input: AnnotationInput,
 ): LearnStore {
   const rec = getNode(store, nodeId)
-  // 网页卡与文档卡共用 annotations 口径（网页页内标注也走这条路）
-  if (rec?.kind !== 'doc' && rec?.kind !== 'web') return store
+  // 文档 / 网页 / 文件（PDF）共用同一套注解账本；节点只存 id 索引
+  if (rec?.kind !== 'doc' && rec?.kind !== 'web' && rec?.kind !== 'file') return store
   const term = input.term.trim()
   if (!term) return store
   if (input.kind !== 'note' && !input.body.trim()) return store
-  const doc = rec as NodeRecord<'doc' | 'web'>
-  const list = doc.data.annotations ?? []
+  const list = annotationsOfNode(store, nodeId)
   const entry = createAnnotation({ ...input, term })
   const index = list.findIndex((a) => a.id === entry.id || annotationKey(a) === `id:${entry.id}`)
   const next =
     index >= 0
       ? list.map((a, i) => (i === index ? { ...a, ...entry } : a))
       : [...list, entry]
-  const r = patchNodeDataInStore(store, nodeId, doc.kind, { ...doc.data, annotations: next } as never)
-  return r.ok ? r.store : store
+  return replaceNodeAnnotations(store, nodeId, next)
 }
 
 /** 只改释义正文 / 追问记录 / 样式：身份、位置不动 */
@@ -195,9 +198,8 @@ export function updateAnnotation(
   patch: { body?: string; thread?: AnnotationTurn[]; style?: AnnotationStyle | null },
 ): LearnStore {
   const rec = getNode(store, nodeId)
-  if (rec?.kind !== 'doc' && rec?.kind !== 'web') return store
-  const doc = rec as NodeRecord<'doc' | 'web'>
-  const list = doc.data.annotations ?? []
+  if (rec?.kind !== 'doc' && rec?.kind !== 'web' && rec?.kind !== 'file') return store
+  const list = annotationsOfNode(store, nodeId)
   const target = findAnnotationById(list, annotationId)
   if (!target) return store
   const targetKey = annotationKey(target)
@@ -212,23 +214,16 @@ export function updateAnnotation(
     else if (patch.style !== undefined) nextA.style = patch.style
     return nextA
   })
-  const r = patchNodeDataInStore(store, nodeId, doc.kind, { ...doc.data, annotations: next } as never)
-  return r.ok ? r.store : store
+  return replaceNodeAnnotations(store, nodeId, next)
 }
 
 /** 删除指定的一条标注；不要再按 term 批量删除同词条的全部标注 */
 export function removeAnnotation(store: LearnStore, nodeId: string, annotationId: string): LearnStore {
   const rec = getNode(store, nodeId)
-  if (rec?.kind !== 'doc' && rec?.kind !== 'web') return store
-  const doc = rec as NodeRecord<'doc' | 'web'>
-  const target = findAnnotationById(doc.data.annotations ?? [], annotationId)
+  if (rec?.kind !== 'doc' && rec?.kind !== 'web' && rec?.kind !== 'file') return store
+  const target = findAnnotationById(annotationsOfNode(store, nodeId), annotationId)
   if (!target) return store
-  const targetKey = annotationKey(target)
-  const r = patchNodeDataInStore(store, nodeId, doc.kind, {
-    ...doc.data,
-    annotations: (doc.data.annotations ?? []).filter((a) => annotationKey(a) !== targetKey),
-  } as never)
-  return r.ok ? r.store : store
+  return removeNodeAnnotation(store, nodeId, target.id ?? annotationId)
 }
 
 export function goalSubtreeIds(store: LearnStore, goalId: string): Set<string> {

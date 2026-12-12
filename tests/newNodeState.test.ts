@@ -16,7 +16,7 @@ describe('新节点状态', () => {
       kind: 'doc',
       title: '刚创建的节点',
       goalId: 'g1',
-      data: { teaching: '', description: '', status: 'learning', annotations: [], origin: 'user' },
+      data: { teaching: '', description: '', status: 'learning', annotationIds: [], origin: 'user' },
     })
     expect(made.ok).toBe(true)
     if (!made.ok) return
@@ -49,3 +49,4 @@ describe('新节点状态', () => {
     expect(markNodeSeenInStore(store, 'old')).toBe(store)
   })
 })
+

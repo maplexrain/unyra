@@ -80,9 +80,9 @@ export function useConceptActions(deps: ConceptActionsDeps) {
    * 这里**不再预生成描述**：节点当场建出来、界面当场有反馈，Agent 在自己的那一轮里
    * 顺手把标题与描述补上（见内置工作流「开讲」，learn/workflows）。
    *
-   * rewriteLink：是否把宿主文档里该词条改写成指向落地文档的链接（moji:node/<id>）。
-   * moji:learn 链接本身已经是入口，改写反而会把 `[名](moji:learn "说明")`
-   * 替换成 `[名](moji:node/id)`、丢掉说明，因此那种情况传 false。
+   * rewriteLink：是否把宿主文档里该词条改写成指向落地文档的链接（unyra:nodes/<id>）。
+   * unyra:learn 链接本身已经是入口，改写反而会把 `[名](unyra:learn "说明")`
+   * 替换成 `[名](unyra:nodes/id)`、丢掉说明，因此那种情况传 false。
    */
   const openConcept = (parentId: string, term: string, opts?: { hint?: string; at?: string; rewriteLink?: boolean }) => {
     const latest = getLatest()
@@ -114,7 +114,7 @@ export function useConceptActions(deps: ConceptActionsDeps) {
     const goalOf = (id: string) => nodeById(r.store, id)?.goalId ?? null
     const ensured = ensureConversation(r.store, parent.goalId)
     let store = ensured.store
-    // 选词「学习」的词条改写：宿主文档里这个词换成指向落地文档的链接（moji:node/<id>）
+    // 选词「学习」的词条改写：宿主文档里这个词换成指向落地文档的链接（unyra:nodes/<id>）
     if (opts?.rewriteLink !== false) {
       const parentDoc = docOf(parent, 'teaching')
       const linkedContent = replaceTermWithLink(parentDoc, trimmed, r.nodeId)

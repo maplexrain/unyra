@@ -152,7 +152,7 @@ describe('视频重构与 Tab 键浮层、分段生成规范', () => {
       ...emptyLearnStore(),
       goals: [{ id: 'g1', title: '学习', rootNodeId: 'r', question: '学习', createdAt: 1, updatedAt: 1 }],
       nodes: {
-        r: { id: 'r', goalId: 'g1', kind: 'doc', title: '根文档', createdAt: 1, updatedAt: 1, data: { teaching: '', description: '', status: 'learning', annotations: [], origin: 'user' } },
+        r: { id: 'r', goalId: 'g1', kind: 'doc', title: '根文档', createdAt: 1, updatedAt: 1, data: { teaching: '', description: '', status: 'learning', annotationIds: [], origin: 'user' } },
         'vn-1': { id: 'vn-1', goalId: 'g1', kind: 'video', title: '测试视频', createdAt: 1, updatedAt: 1, data: { videoId: null, input: 'BV123' } },
         'note-connected': { id: 'note-connected', goalId: 'g1', kind: 'note', title: '已连接笔记', createdAt: 1, updatedAt: 1, data: { content: '两字' } },
         'note-orphan': { id: 'note-orphan', goalId: 'g1', kind: 'note', title: '独立游离笔记', createdAt: 1, updatedAt: 1, data: { content: '' } },
@@ -303,7 +303,7 @@ describe('视频重构与 Tab 键浮层、分段生成规范', () => {
       ...emptyLearnStore(),
       goals: [{ id: goalId, title: '学习', rootNodeId: 'r1', question: '学习', createdAt: 1, updatedAt: 1 }],
       nodes: {
-        r1: { id: 'r1', goalId, kind: 'doc', title: '根文档', createdAt: 1, updatedAt: 1, data: { teaching: '', description: '', status: 'learning', annotations: [], origin: 'user' } },
+        r1: { id: 'r1', goalId, kind: 'doc', title: '根文档', createdAt: 1, updatedAt: 1, data: { teaching: '', description: '', status: 'learning', annotationIds: [], origin: 'user' } },
         [videoNodeId]: { id: videoNodeId, goalId, kind: 'video', title: '测试视频', createdAt: 1, updatedAt: 1, data: { videoId: null, input: 'BV123' } },
       },
       edges: [{ from: 'r1', to: videoNodeId, createdAt: 1 }],
@@ -344,6 +344,7 @@ describe('视频重构与 Tab 键浮层、分段生成规范', () => {
     expect(tabCode).toContain('onRunChapters={(force) => void runChapters(force)}')
   })
 })
+
 
 
 

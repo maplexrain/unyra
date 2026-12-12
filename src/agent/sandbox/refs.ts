@@ -73,12 +73,12 @@ export function asIndex(v: unknown): number | undefined {
  * ui.point 的行号定位用：把 Markdown **源文的一行**折成渲染文本里找得到的纯文字。
  *
  * 渲染结果里没有语法字符——「## 标题」渲染成「标题」、「**重点**」渲染成「重点」、
- * 「[文字](moji:learn "…")」渲染成「文字」。拿原始源文行去渲染文本里搜，
+ * 「[文字](unyra:learn "…")」渲染成「文字」。拿原始源文行去渲染文本里搜，
  * 除了纯散文行基本搜不到（agent 实测 {line:30} 一律 located:false 就是它）。
  * 链接保留文字、其余语法标记剥掉；纯公式行渲染成 KaTeX（定位扫描会跳过），
  * 这类行本来就只能落到按比例滚动。
  */
 /* plainLineOf / needleForDoc 住在 lib/docDom：它们是「源文 ↔ 渲染结果」的纯文本规则，
-   文档跳转语法（moji:doc/…#L12）与 ui.point 用的是同一套。这里重导出，老的调用方不受影响。 */
+   节点跳转语法（unyra:nodes/…#L12）与 ui.point 用的是同一套。这里重导出，老的调用方不受影响。 */
 export { needleForDoc, plainLineOf } from '../../lib/docDom'
 export type { DocJumpTarget } from '../../lib/docDom'

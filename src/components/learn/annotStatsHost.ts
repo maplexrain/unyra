@@ -51,13 +51,15 @@ function sameAnnotations(a: readonly Annotation[], b: readonly Annotation[]): bo
 export function setAnnotHost(next: AnnotHost | undefined): void {
   if (next === host) return
   /*
-   * 标注内容没变，只换了数组 / 回调身份：静默换掉 host 给下一次读取，
-   * 不通知订阅者。通知只留给「列表真的变了」的那一次。
+   * 标注内容没变，只换了数组 / 回调身份：**保留旧 host 对象**，不通知订阅者。
+   *
+   * 这里不能再写 `host = next`：useSyncExternalStore 会在每次渲染时比对快照，
+   * 静默换对象会让 DocFloat 认为快照变了、再排一轮；NodeNote 又随父级重渲染
+   * 注册新 host，两者一咬合就是 Maximum update depth。
+   * 回调本身都走 NodeNote 的 ref（onWarnRef / editAnnotationRef /
+   * onDeleteAnnotationRef），旧闭包仍然指得到最新函数，保留旧 host 不会变旧。
    */
-  if (host && next && sameAnnotations(host.annotations, next.annotations)) {
-    host = next
-    return
-  }
+  if (host && next && sameAnnotations(host.annotations, next.annotations)) return
   host = next
   for (const fn of subs) fn()
 }

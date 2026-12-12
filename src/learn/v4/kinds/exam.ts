@@ -11,7 +11,7 @@ import { parseQuestions } from '../../exam/parse'
 import { normalizeKind, normalizeLevel, resolveExamMinutes } from '../../exam/view'
 import type { ExamQuestion } from '../../exam/types'
 import type { AttemptRow, ExamData, NodeKindSpec } from '../types'
-import { examCardHeight } from '../canvasMetrics'
+import { CARD_W, examCardHeight } from '../canvasMetrics'
 import { isRecord, list } from './shared'
 
 function parse(input: unknown): { ok: true; questions: ExamQuestion[] } | { ok: false; message: string } {
@@ -97,7 +97,7 @@ export const examKindSpec: NodeKindSpec<'exam'> = {
   },
 
   canvas: {
-    width: 208,
+    width: CARD_W,
     measureHeight(node) {
       return examCardHeight(node.data.attempts.length)
     },

@@ -17,9 +17,11 @@ import type { Annotation } from '../src/learn/types'
 
 let root: ReturnType<typeof createRoot> | null = null
 let renders = 0
+let lastHost: ReturnType<typeof useAnnotHost>
 
 function Probe() {
   const host = useAnnotHost()
+  lastHost = host
   renders++
   return createElement('span', null, host?.annotations.map((a) => a.body).join('|') ?? 'none')
 }
@@ -41,8 +43,9 @@ describe('注解统计 host 的通知粒度', () => {
     act(() => setAnnotHost({ annotations, onLocate: () => {}, onEdit: () => {}, onDelete: () => {} }))
     expect(host.textContent).toBe('第一版')
     const afterFirst = renders
+    const snapshot = lastHost
 
-    // 新数组、新对象、新回调，但内容一样：不该再通知
+    // 新数组、新对象、新回调，但内容一样：不该再通知，快照对象也不能换
     act(() =>
       setAnnotHost({
         annotations: annotations.map((a) => ({ ...a })),
@@ -52,6 +55,7 @@ describe('注解统计 host 的通知粒度', () => {
       }),
     )
     expect(renders).toBe(afterFirst)
+    expect(lastHost).toBe(snapshot)
 
     // 内容真的变了：通知一次
     act(() =>

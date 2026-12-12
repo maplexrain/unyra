@@ -7,43 +7,13 @@
  * 给模型看只会变成无意义的抄写）。
  */
 
-import type { Annotation } from '../../types/node'
 import type { FileData, FileOcrCache, FileOcrLine, FileOcrPage, NodeKindSpec } from '../types'
-import { CARD_H } from '../canvasMetrics'
+import { CARD_W, CARD_H } from '../canvasMetrics'
 import { isRecord, trimmed } from './shared'
 import { canonicalFileUrl, parseAlias, PATH_ALIASES } from '../../pathAliases'
 
-const MAX_ANNOTATIONS = 600
 const MAX_OCR_PAGES = 400
 const MAX_OCR_LINES = 5000
-
-/** 文件节点上的标注：只收结构完整的条目，坏一条不拖垮整张卡 */
-function annotationsOf(raw: unknown, prev: Annotation[] | undefined): Annotation[] | undefined {
-  if (raw === undefined) return prev
-  if (!Array.isArray(raw)) return prev
-  const out: Annotation[] = []
-  for (const item of raw) {
-    if (!isRecord(item) || typeof item.term !== 'string' || !item.term.trim()) continue
-    const rects = Array.isArray(item.rects)
-      ? item.rects
-          .filter(
-            (r): r is { left: number; top: number; width: number; height: number } =>
-              isRecord(r) &&
-              [r.left, r.top, r.width, r.height].every((n) => typeof n === 'number' && Number.isFinite(n)),
-          )
-          .slice(0, 120)
-      : undefined
-    const annotation = item as unknown as Annotation
-    out.push({
-      ...annotation,
-      term: annotation.term.trim(),
-      body: typeof annotation.body === 'string' ? annotation.body : '',
-      ...(rects && rects.length ? { rects } : {}),
-    })
-    if (out.length >= MAX_ANNOTATIONS) break
-  }
-  return out
-}
 
 function ocrLinesOf(raw: unknown): FileOcrLine[] {
   if (!Array.isArray(raw)) return []
@@ -106,7 +76,10 @@ function toData(raw: unknown, prev: FileData | null): FileData {
     : (prev?.fileKind ?? inferredKind)
   const whitelist = strList(src.whitelist) ?? prev?.whitelist
   const blacklist = strList(src.blacklist) ?? prev?.blacklist
-  const annotations = annotationsOf(src.annotations, prev?.annotations)
+  const rawIds = Array.isArray(src.annotationIds) ? src.annotationIds : prev?.annotationIds
+  const annotationIds = Array.isArray(rawIds)
+    ? rawIds.filter((id): id is string => typeof id === 'string' && !!id)
+    : []
   const ocrCache = ocrCacheOf(src.ocrCache, prev?.ocrCache)
   const sourcePath =
     typeof (src.sourcePath ?? prev?.sourcePath) === 'string'
@@ -147,7 +120,7 @@ function toData(raw: unknown, prev: FileData | null): FileData {
       ? { cachedContent: (src.cachedContent ?? prev?.cachedContent) as string }
       : {}),
     ...(typeof (src.cachedAt ?? prev?.cachedAt) === 'number' ? { cachedAt: (src.cachedAt ?? prev?.cachedAt) as number } : {}),
-    ...(annotations ? { annotations } : {}),
+    ...(annotationIds.length ? { annotationIds } : {}),
     ...(ocrCache ? { ocrCache } : {}),
   }
 }
@@ -224,7 +197,7 @@ export const fileKindSpec: NodeKindSpec<'file'> = {
   },
 
   canvas: {
-    width: 208,
+    width: CARD_W,
     measureHeight() {
       return CARD_H
     },

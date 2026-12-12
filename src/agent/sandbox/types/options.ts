@@ -44,7 +44,7 @@ export interface SandboxOptions {
   /** path → 节点 + 文档（ui.point / files 镜像同步还在用 path 这套寻址） */
   resolveDoc: (path: string) => ResolvedDocRef
   /**
-   * 节点宇宙（api.node）：8 条扁平值通道 + 文档正文的读写面（ui.point / files 镜像用）。
+   * 节点宇宙（api.node）：11 条扁平值通道 + 文档正文的读写面（ui.point / files 镜像用）。
    * 实现全部落在 `learn/v4/{ops,graph,registry}` 上（宿主见 learn/v4/bridge）。
    * 不注入就没有这一组。
    */

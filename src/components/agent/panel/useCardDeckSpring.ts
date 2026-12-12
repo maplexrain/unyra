@@ -412,6 +412,7 @@ export function useCardDeckSpring(options: Options): {
     if (!enabled) return
     const deck = deckRef.current
     if (!deck) return
+    let raf = 0
     const measure = () => {
       let tallest = 0
       let maxDepth = 0
@@ -424,15 +425,36 @@ export function useCardDeckSpring(options: Options): {
         deck.style.height = `${tallest + maxDepth * CARD_STACK_LAYER_OFFSET}px`
       }
     }
-    measure()
-    if (typeof ResizeObserver === 'undefined') {
-      window.addEventListener('resize', measure)
-      return () => window.removeEventListener('resize', measure)
+    /*
+     * 这里不能同步 measure。
+     *
+     * 2026-12-12 的切页签 trace 里，这个 layout effect 的 offsetHeight
+     * 正好落在 click 提交里：它把刚切出来的教学文档（13,191 个布局对象）
+     * 连同整个应用一起强制排版，单次 Layout 1.84 秒。牌组高度晚一帧
+     * 再量，视觉上只是极短的回落，比把页签点击卡住值得多。
+     */
+    const schedule = () => {
+      if (raf) return
+      raf = requestAnimationFrame(() => {
+        raf = 0
+        measure()
+      })
     }
-    const ro = new ResizeObserver(measure)
+    schedule()
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', schedule)
+      return () => {
+        if (raf) cancelAnimationFrame(raf)
+        window.removeEventListener('resize', schedule)
+      }
+    }
+    const ro = new ResizeObserver(schedule)
     bodiesRef.current.forEach((body) => ro.observe(body.el))
-    return () => ro.disconnect()
-  }, [enabled, ids])
+    return () => {
+      if (raf) cancelAnimationFrame(raf)
+      ro.disconnect()
+    }
+  }, [enabled, ids, depthOf])
 
   return { registerCard, deckRef }
 }

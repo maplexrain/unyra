@@ -18,7 +18,7 @@ import type {
 } from '../../../learn/types'
 import { docOf, emptyDocs } from '../../../learn/types'
 import { draftOf } from '../../../learn/drafts'
-import { hasDedicatedFileView, isPdfFile, isPreviewable, tabNodeId, tabTitle, viewOf } from '../../../learn/tabs'
+import { hasDedicatedFileView, isMediaFile, isPdfFile, tabNodeId, tabTitle, viewOf } from '../../../learn/tabs'
 import { groupOf, type DocGroup, type DocWorkspace } from '../../../learn/groups'
 import { nodeById } from '../../../learn/v4/view'
 import type { Exam, ExamAttempt } from '../../../learn/exam'
@@ -201,7 +201,8 @@ export function paneInfo(
       tab.ref.kind !== 'draft' &&
       !empty &&
       !dedicatedFileView &&
-      (tab.ref.kind !== 'local' || isPreviewable(tab.ref.path)),
+      // 纯文本也有只读预览（LocalDoc 按原文渲染）；媒体与专用二进制页除外
+      (tab.ref.kind === 'local' ? !isMediaFile(tab.ref.path) : true),
     emptyNote: empty,
   }
 }
@@ -250,6 +251,8 @@ const NO_FLOAT_KINDS: ReadonlySet<TabRef['kind']> = new Set<TabRef['kind']>([
   'classroom',
   // 智能体页：它就是聊天本身
   'agentTeam',
+  // 知识库：应用级双栏阅览台，没有文档式的目录/视图工具
+  'knowledge',
   // 赞助者名单页：它是致谢名册
   'sponsors',
   // 用户中心页：个人与账户配置页
@@ -300,6 +303,20 @@ export function paneOf(store: LearnStore, tab: LearnTab): { node: KnowledgeNode;
   if (!node) return null
   const source = sourceOf(store, tab, node)
   return source ? { node, source } : null
+}
+
+/**
+ * 一片教学文档 / 笔记页签**已保存**的那一份正文。
+ *
+ * 不要用 `paneOf(...).source.content` 代替：`sourceOf` 的口径是「有暂存就用暂存」，
+ * 编辑中的页签拿到的其实是未保存的那一版。编辑器用「暂存 vs 已保存」判断
+ * 「是不是只差 CRLF 的假改动」；拿暂存当基准会让两者恒等，清理 effect 每轮
+ * 都调一次 onChange，正好把编辑路径推成 setState 自激。
+ */
+export function savedContentOfPane(store: LearnStore, tab: LearnTab, node: KnowledgeNode): string {
+  if (tab.ref.kind === 'note') return noteEntityOf(store, tab.ref)?.note.content ?? ''
+  if (tab.ref.kind === 'teach') return docOf(node, 'teaching')
+  return ''
 }
 
 const conceptKeysCache = new WeakMap<KnowledgeNode[], Map<string, Set<string>>>()

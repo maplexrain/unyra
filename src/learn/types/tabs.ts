@@ -166,6 +166,8 @@ export type TabRef =
       fileId: string
       title: string
     }
+  /** 知识库页：当前目标里所有注解 / 标记的统计与清单（全局一枚页签） */
+  | { kind: 'knowledge' }
   /**
    * 智能体团队页签：多智能体协作中心，左右分栏（左侧群聊/私聊，右侧目标智能体列表与协同大厅）
    */

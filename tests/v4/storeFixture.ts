@@ -12,7 +12,7 @@ export function goalRecord(id: string, title: string, rootNodeId: string | null 
 export function docNode(id: string, title: string, goalId = 'g1', text = ''): NodeRecord<'doc'> {
   return {
     id, goalId, kind: 'doc', title, createdAt: FIXTURE_NOW, updatedAt: FIXTURE_NOW,
-    data: { teaching: text, description: '', status: 'learning', annotations: [], origin: 'user' },
+    data: { teaching: text, description: '', status: 'learning', annotationIds: [], origin: 'user' },
   }
 }
 
@@ -46,3 +46,4 @@ export function addV4Edge(store: LearnStore, from: string, to: string, slot?: st
 export function nodeOfKind<K extends NodeKind>(store: LearnStore, kind: K): NodeRecord<K>[] {
   return Object.values(store.nodes).filter((n): n is NodeRecord<K> => n.kind === kind)
 }
+

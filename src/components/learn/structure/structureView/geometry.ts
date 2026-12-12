@@ -11,6 +11,43 @@ import type { CanvasEdge, CardView } from './viewModel'
 
 /* ---------- 命中测试与连线几何（与 v1 同一套，卡片形状换成 CardView） ---------- */
 
+/**
+ * 指针路径上的卡片索引缓存：edgeAt / edgeDotAt 每次 pointermove 都会跑，
+ * 不能在里面重新 `new Map(cards.map(...))`。cards 数组在两次 pointermove 之间
+ * 是同一个引用，WeakMap 命中即可。
+ */
+const cardMapCache = new WeakMap<readonly CardView[], Map<string, CardView>>()
+
+function cardMapOf(cards: readonly CardView[]): Map<string, CardView> {
+  let map = cardMapCache.get(cards)
+  if (!map) {
+    map = new Map(cards.map((card) => [card.uuid, card]))
+    cardMapCache.set(cards, map)
+  }
+  return map
+}
+
+/** 点到折线/贝塞尔采样点的包围盒粗筛：不在附近的边连逐点距离都不用算 */
+function pointsNear(
+  points: readonly Point[],
+  x: number,
+  y: number,
+  pad: number,
+): boolean {
+  if (!points.length) return false
+  let minX = Infinity
+  let minY = Infinity
+  let maxX = -Infinity
+  let maxY = -Infinity
+  for (const p of points) {
+    if (p.x < minX) minX = p.x
+    if (p.y < minY) minY = p.y
+    if (p.x > maxX) maxX = p.x
+    if (p.y > maxY) maxY = p.y
+  }
+  return x >= minX - pad && x <= maxX + pad && y >= minY - pad && y <= maxY + pad
+}
+
 /** 世界坐标落在哪张卡上（拖动连线时指针被容器捕获，只有几何判断可靠） */
 export function hitTest(cards: readonly CardView[], x: number, y: number, height: HeightOf = defaultHeight): CardView | null {
   for (let i = cards.length - 1; i >= 0; i--) {
@@ -389,6 +426,69 @@ function edgePointsOf(
 }
 
 /** 点在哪条连线上（阈值内取最近） */
+export interface EdgeProjection {
+  /** 线上离点最近的位置 */
+  x: number
+  y: number
+  /** 最近点在整条路径上的参数 0..1 */
+  t: number
+  /** 最近点距起点的弧长 */
+  along: number
+  /** 整条路径的弧长 */
+  length: number
+  /** 点到线的距离 */
+  distance: number
+}
+
+/** 把指针投影到一条路径上：沿线标签用它决定「鼠标左右各能放多少字」 */
+export function edgeProjection(
+  points: readonly Point[],
+  x: number,
+  y: number,
+  style: EdgeStyle = 'straight',
+): EdgeProjection {
+  if (!points.length) return { x: 0, y: 0, t: 0, along: 0, length: 0, distance: Infinity }
+  if (points.length === 1) {
+    return {
+      x: points[0].x,
+      y: points[0].y,
+      t: 0,
+      along: 0,
+      length: 0,
+      distance: Math.hypot(x - points[0].x, y - points[0].y),
+    }
+  }
+  const steps = style === 'curved' ? 96 : 72
+  let prev = edgePointAt(points, 0, style)
+  let length = 0
+  let along = 0
+  let best = Infinity
+  let bestPoint = prev
+  let bestT = 0
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps
+    const p = edgePointAt(points, t, style)
+    const dx = p.x - prev.x
+    const dy = p.y - prev.y
+    const seg = Math.hypot(dx, dy)
+    if (seg > 0.0001) {
+      const k = Math.max(0, Math.min(1, ((x - prev.x) * dx + (y - prev.y) * dy) / (seg * seg)))
+      const qx = prev.x + dx * k
+      const qy = prev.y + dy * k
+      const dist = Math.hypot(x - qx, y - qy)
+      if (dist < best) {
+        best = dist
+        bestPoint = { x: qx, y: qy }
+        bestT = t - (1 - k) / steps
+        along = length + seg * k
+      }
+    }
+    length += seg
+    prev = p
+  }
+  return { x: bestPoint.x, y: bestPoint.y, t: bestT, along, length, distance: best }
+}
+
 export function edgeAt(
   cards: readonly CardView[],
   edges: readonly CanvasEdge[],
@@ -400,7 +500,7 @@ export function edgeAt(
   anchorOf?: (edge: CanvasEdge) => { from?: number; to?: number } | undefined,
   routeOf?: (edge: CanvasEdge) => readonly Point[] | undefined,
 ): CanvasEdge | null {
-  const byId = new Map(cards.map((c) => [c.uuid, c]))
+  const byId = cardMapOf(cards)
   let best: CanvasEdge | null = null
   let bestDist = threshold
   for (const edge of edges) {
@@ -408,6 +508,7 @@ export function edgeAt(
     const to = byId.get(edge.to)
     if (!from || !to) continue
     const points = edgePointsOf(cards, edge, from, to, height, style, anchorOf, routeOf)
+    if (!pointsNear(points, x, y, threshold)) continue
     let dist = Infinity
     if (style === 'curved' && points.length === 4) {
       for (let i = 0; i <= 24; i++) {
@@ -444,12 +545,27 @@ export function edgeDotAt(
   anchorOf?: (edge: CanvasEdge) => { from?: number; to?: number } | undefined,
   routeOf?: (edge: CanvasEdge) => readonly Point[] | undefined,
 ): { edge: CanvasEdge; side: 'from' | 'to' } | null {
-  const byId = new Map(cards.map((c) => [c.uuid, c]))
+  const byId = cardMapOf(cards)
   for (const edge of edges) {
     const from = byId.get(edge.from)
     const to = byId.get(edge.to)
     if (!from || !to) continue
-    const dots = edgeDots(edgePointsOf(cards, edge, from, to, height, style, anchorOf, routeOf), style)
+    const a = rectOf(from, height)
+    const b = rectOf(to, height)
+    const pad = threshold + 12
+    // 两颗圆点都贴着卡片边缘；指针不在这两张卡的外扩包围盒里，必然不命中
+    if (
+      x < Math.min(a.x, b.x) - pad ||
+      x > Math.max(a.x + a.width, b.x + b.width) + pad ||
+      y < Math.min(a.y, b.y) - pad ||
+      y > Math.max(a.y + a.height, b.y + b.height) + pad
+    ) {
+      continue
+    }
+    const dots = edgeDots(
+      edgePointsOf(cards, edge, from, to, height, style, anchorOf, routeOf),
+      style,
+    )
     if (Math.hypot(dots.from.x - x, dots.from.y - y) <= threshold) return { edge, side: 'from' }
     if (Math.hypot(dots.to.x - x, dots.to.y - y) <= threshold) return { edge, side: 'to' }
   }

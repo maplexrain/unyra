@@ -38,13 +38,15 @@ const recs = (v: unknown): Array<Record<string, unknown>> => list<Record<string,
 
 function docData(doc: V3Doc): DocData {
   const f: V3NodeFile = doc.file
-  const data: DocData = {
+  const legacyAnnotations = list(f.annotations)
+  const data = {
     teaching: doc.content.teaching,
     description: text(f.description),
     status: f.status === 'mastered' ? 'mastered' : 'learning',
-    annotations: list(f.annotations),
     origin: f.origin === 'user' ? 'user' : 'ai',
-  }
+    // 先原样带过：落盘后首次加载由 normalize 的旧注解迁移写进目标知识库
+    ...(legacyAnnotations.length ? { annotations: legacyAnnotations } : {}),
+  } as unknown as DocData
   if (Array.isArray(f.notepads)) data.notepads = f.notepads
   if (isRecord(f.aiqaChats)) data.aiqaChats = f.aiqaChats
   if (typeof f.tint === 'string') data.tint = f.tint

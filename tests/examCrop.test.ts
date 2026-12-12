@@ -55,7 +55,7 @@ function makeInitialStore(): LearnStore {
     nodes: {
       node_1: {
         id: 'node_1', goalId: 'goal_1', kind: 'doc', title: '微积分', createdAt: T0, updatedAt: T0,
-        data: { teaching: '微积分正文', description: '', status: 'learning', annotations: [], origin: 'user' },
+        data: { teaching: '微积分正文', description: '', status: 'learning', annotationIds: [], origin: 'user' },
       },
       [mockExam.id]: {
         id: mockExam.id, goalId: 'goal_1', kind: 'exam', title: mockExam.title, createdAt: T0, updatedAt: T0,
@@ -468,6 +468,7 @@ describe('Agent 裁切工具与试卷回看贴题关联 (attachCroppedAnswerImag
     expect(att.answers[1].rawImage).toBe('C:/photos/sheet2.jpg')
   })
 })
+
 
 
 

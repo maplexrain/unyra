@@ -14,6 +14,7 @@ import { createNodeInStore } from './v4/storeOps'
 import type { NodeRecord } from './v4/types'
 import { fileNameOf } from './tabs'
 import { canonicalFileUrl } from './pathAliases'
+import { replaceNodeAnnotations } from './knowledgeAnnotations'
 
 export interface FileNodeRequest {
   /** 原文件路径（绝对路径或用户目录相对路径）：只用于去重与兜底标题 */
@@ -74,7 +75,6 @@ export function makeFileNodeFromPath(
       fileKind: 'local' as const,
       url,
       sourcePath: source,
-      ...(annotations?.length ? { annotations } : {}),
       ...(ocrCache && Object.keys(ocrCache.pages).length ? { ocrCache } : {}),
     },
   }
@@ -86,5 +86,8 @@ export function makeFileNodeFromPath(
     made = createNodeInStore(store, detached)
   }
   if (!made.ok) return { ok: false, error: made.error }
-  return { ok: true, store: made.store, nodeId: made.node.id, goalId, created: true }
+  const next = annotations?.length
+    ? replaceNodeAnnotations(made.store, made.node.id, annotations)
+    : made.store
+  return { ok: true, store: next, nodeId: made.node.id, goalId, created: true }
 }

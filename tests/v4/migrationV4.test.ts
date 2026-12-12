@@ -219,3 +219,4 @@ describe('V4 迁移（step 5）', () => {
     expect([...disk.files.keys()].filter((k) => k.includes('/goals/')).length).toBe(0)
   })
 })
+

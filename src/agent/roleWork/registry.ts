@@ -20,6 +20,7 @@ import type {
 import { normalizeAskForm } from '../sandbox/askForm'
 import { normalizeDelivery } from '../delivery'
 import { normalizeWorkTask } from '../work/task'
+import { normalizeSuggest } from './suggest'
 import { splitChatText } from '../../lib/chatText'
 
 /** 旧 subagent 数据（只在迁移时读，旧结构已从类型面移除） */
@@ -101,6 +102,7 @@ export function normalizeChannels(raw: unknown): ChannelMessage[] | undefined {
         : m.text
     const ask = normalizeChannelAsk(m.ask)
     const delivery = normalizeDelivery(m.delivery)
+    const suggest = normalizeSuggest(m.suggest)
     const mention =
       m.mention && typeof m.mention === 'object' && typeof m.mention.id === 'string' && typeof m.mention.kind === 'string'
         ? m.mention
@@ -126,6 +128,7 @@ export function normalizeChannels(raw: unknown): ChannelMessage[] | undefined {
       ...(cc.length ? { cc } : {}),
       ...(mention ? { mention } : {}),
       ...(delivery ? { delivery } : {}),
+      ...(suggest ? { suggest } : {}),
       ...(typeof m.goalId === 'string' && m.goalId ? { goalId: m.goalId } : {}),
       ...(typeof m.threadId === 'string' && m.threadId.includes('>') ? { threadId: m.threadId } : {}),
       ...(typeof m.threadRootId === 'string' && m.threadRootId ? { threadRootId: m.threadRootId } : {}),

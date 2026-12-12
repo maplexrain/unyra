@@ -31,9 +31,9 @@ const SVG_ANIM_ATTRS = ['from', 'to', 'calcMode']
 /**
  * KaTeX 会把公式的 LaTeX 源原样留在 <annotation encoding="application/x-tex"> 里，
  * 而 DOMPurify 的默认 MathML 白名单把 annotation 归在「不允许」那一档。
- * 它只是一段纯文本（没有属性、没有子元素），留着既不增加攻击面，
- * 又让「公式的源」在渲染结果里可查——标题大纲正是靠它把标题里的公式还原出来的
- * （见 lib/outline 的 headingText）。
+ * 应用内的 Markdown 公式现在只产 HTML、源文挂在 data-tex 上；但 LaTeX 预览、
+ * 导出/超级文档补回的 MathML 仍可能带 annotation，放行它既不增加攻击面，
+ * 又让旧 DOM 的「公式源」可查（见 lib/outline 的 headingText）。
  */
 const KATEX_TAGS = ['annotation']
 

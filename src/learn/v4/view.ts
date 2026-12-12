@@ -12,6 +12,7 @@ import { createNodeInStore, deleteNodeInStore, patchNodeDataInStore, updateNodeI
 import type { NodeRecord } from './types'
 import type { Annotation } from '../types/node'
 import type { FileOcrCache } from './model'
+import { annotationsOfNode, replaceNodeAnnotations } from '../knowledgeAnnotations'
 
 export function normalizeKey(title: string): string {
   return title.trim().toLowerCase().replace(/[\s\u3000]+/g, '')
@@ -54,7 +55,7 @@ export function viewOf(store: LearnStore, rec: NodeRecord): KnowledgeNode {
           } as OutlineDoc,
         }
       : {}),
-    annotations: (doc?.annotations ?? []) as never,
+    annotations: annotationsOfNode(store, rec.id) as never,
     ...(doc?.tint ? { tint: doc.tint } : {}),
     status: doc?.status ?? 'learning',
     ...(doc?.lastStudiedAt ? { lastStudiedAt: doc.lastStudiedAt } : {}),
@@ -62,6 +63,7 @@ export function viewOf(store: LearnStore, rec: NodeRecord): KnowledgeNode {
     goalId: rec.goalId,
     createdAt: rec.createdAt,
     updatedAt: rec.updatedAt,
+    ...(rec.tags?.length ? { tags: rec.tags } : {}),
     ...(rec.isNew ? { isNew: true } : {}),
   }
 }
@@ -283,7 +285,6 @@ export function updateFileNode(
     ...(patch.url !== undefined ? { url: patch.url } : {}),
     ...(patch.fileKind !== undefined ? { fileKind: patch.fileKind } : {}),
     ...(patch.sourcePath !== undefined ? { sourcePath: patch.sourcePath } : {}),
-    ...(patch.annotations !== undefined ? { annotations: patch.annotations } : {}),
     ...(patch.ocrCache !== undefined ? { ocrCache: patch.ocrCache } : {}),
     ...(patch.domFilter !== undefined ? { domFilter: patch.domFilter } : {}),
     ...(patch.pureMode !== undefined ? { pureMode: patch.pureMode } : {}),
@@ -294,7 +295,18 @@ export function updateFileNode(
     ...(patch.titleCustomized !== undefined ? { titleCustomized: patch.titleCustomized } : {}),
   }
   const r = updateNodeInStore(store, id, { title: nextTitle, data: data as never })
-  return r.ok ? { store: r.store, entity: { id, ...data } } : { error: r.error }
+  if (!r.ok) return { error: r.error }
+  const nextStore = patch.annotations !== undefined
+    ? replaceNodeAnnotations(r.store, id, patch.annotations)
+    : r.store
+  return {
+    store: nextStore,
+    entity: {
+      id,
+      ...(nextStore.nodes[id]?.kind === 'file' ? (nextStore.nodes[id] as NodeRecord<'file'>).data : data),
+      ...(patch.annotations !== undefined ? { annotations: annotationsOfNode(nextStore, id) } : {}),
+    },
+  }
 }
 
 /**
@@ -337,10 +349,20 @@ export function updateWebNode(
     ...(patch.shotAt !== undefined ? { shotAt: patch.shotAt } : {}),
     ...(patch.cachedContent !== undefined ? { cachedContent: patch.cachedContent } : {}),
     ...(patch.cachedAt !== undefined ? { cachedAt: patch.cachedAt } : {}),
-    ...(patch.annotations !== undefined ? { annotations: patch.annotations } : {}),
   }
   const r = updateNodeInStore(store, id, { title: nextTitle, data: data as never })
-  return r.ok ? { store: r.store, entity: { id, ...data } } : { error: r.error }
+  if (!r.ok) return { error: r.error }
+  const nextStore = patch.annotations !== undefined
+    ? replaceNodeAnnotations(r.store, id, patch.annotations)
+    : r.store
+  return {
+    store: nextStore,
+    entity: {
+      id,
+      ...data,
+      ...(patch.annotations !== undefined ? { annotations: annotationsOfNode(nextStore, id) } : {}),
+    },
+  }
 }
 
 

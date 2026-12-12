@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { Annotation } from '../src/learn/types'
 import { annotationDomKey } from '../src/learn/annotationModel'
 import { addAnnotation, removeAnnotation } from '../src/learn/v4/viewSessions'
+import { annotationsOfNode } from '../src/learn/knowledgeAnnotations'
 import { docNode, makeV4Store } from './v4/storeFixture'
 import { annotationTargetsAtRange, hydrateAnnotations, syncAnnotations } from '../src/lib/annotation'
 
@@ -90,13 +91,13 @@ describe('annotation doc anchor', () => {
       kind: 'note',
       anchor: { type: 'doc', start: 6, end: 8, quote: '甲词' },
     })
-    const list = (second.nodes.n1.data as { annotations: Annotation[] }).annotations
+    const list = annotationsOfNode(second, 'n1')
     expect(list).toHaveLength(2)
     expect(list.map((a) => a.id).filter(Boolean)).toHaveLength(2)
 
     const removed = removeAnnotation(second, 'n1', list[0].id!)
-    expect((removed.nodes.n1.data as { annotations: Annotation[] }).annotations).toHaveLength(1)
-    expect((removed.nodes.n1.data as { annotations: Annotation[] }).annotations[0].anchor).toEqual({
+    expect(annotationsOfNode(removed, 'n1')).toHaveLength(1)
+    expect(annotationsOfNode(removed, 'n1')[0].anchor).toEqual({
       type: 'doc',
       start: 6,
       end: 8,

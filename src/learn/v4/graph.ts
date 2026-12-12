@@ -127,7 +127,14 @@ export function canConnect(state: V4GraphCore, from: string, to: string, slot?: 
   if (from === to) return fail('节点不能连自己')
   if (fromNode.goalId !== toNode.goalId) return fail('跨目标不能连线')
   const fromSpec = getKindSpec(fromNode.kind)
-  if (!fromSpec.allowedChildren.includes(toNode.kind)) {
+  // 归纳节点只做视觉中转，不承载任何数据连线：要接就接它内嵌的真实节点。
+  if (fromNode.kind === 'group') {
+    return fail('归纳节点只做视觉归纳，连线请直接接被归纳的节点')
+  }
+  if (toNode.kind === 'group') {
+    // 归纳节点本身可以有父级（和被归纳节点同父），但不认领任何目标项接口。
+    if (slot !== undefined) return fail('归纳节点没有可认领的接入点，连线请接到被归纳的节点上')
+  } else if (!fromSpec.allowedChildren.includes(toNode.kind)) {
     return fail(`${fromSpec.label}下面不能挂${getKindSpec(toNode.kind).label}`)
   }
   if (indexOf(state.edges).out.get(from)?.some((e) => e.to === to)) {

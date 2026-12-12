@@ -16,22 +16,32 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Bot, Settings2, Users } from 'lucide-react'
+import { Bot, Library, Settings2, Users } from 'lucide-react'
 import { t } from '../../../i18n'
 import type { AgentUnreadEntry, AgentUnreadSummary } from '../../agent/panel/agentUnread'
+import type { TabRef } from '../../../learn/types'
 import { AgentAvatarGlyph } from '../agent-team/AgentAvatarGlyph'
 
 const TIP_WIDTH = 268
 const TIP_GAP = 2
 const TIP_CLOSE_DELAY = 220
 
-export type AppPageKind = 'settings' | 'agentTeam'
+export type AppPageKind = 'settings' | 'agentTeam' | 'knowledge'
+
+/** 当前激活页签落在哪一枚应用入口上（副栏形态仍看全局激活） */
+export function appPageKindOfTab(ref: TabRef | null | undefined): AppPageKind | null {
+  if (ref?.kind === 'settings') return 'settings'
+  if (ref?.kind === 'agentTeam') return 'agentTeam'
+  if (ref?.kind === 'knowledge') return 'knowledge'
+  return null
+}
 
 export interface AppPageEntriesProps {
   /** 哪一页正显示着；null = 这两页都没显示。副栏形态下全局激活仍是智能体页，照常点亮 */
   active: AppPageKind | null
   onOpenSettings: () => void
   onOpenAgentTeam: () => void
+  onOpenKnowledge?: () => void
   /** 后面还跟不跟一条与文档页签分开的细线：副栏形态下顶栏只剩这两颗，后面没东西可分隔 */
   divider?: boolean
   /**
@@ -50,6 +60,14 @@ export interface AppPageEntriesProps {
 /** 与 TabStrip 里的页签同一套外观：高度撑满整条栏、图标 + 标题、激活时抬底色 */
 function entryClass(on: boolean): string {
   return (
+    'moji-tab moji-app-entry moji-press relative flex h-full shrink-0 cursor-pointer items-center gap-1.5 px-1.5 text-[12px] select-none ' +
+    (on ? 'z-10 bg-card font-medium text-ink-strong' : 'text-ink-soft hover:bg-line/50 hover:text-ink')
+  )
+}
+
+/** 知识库是新页签，保留常规左右内边距；设置与智能体按要求收窄 */
+function knowledgeEntryClass(on: boolean): string {
+  return (
     'moji-tab moji-app-entry moji-press relative flex h-full shrink-0 cursor-pointer items-center gap-1.5 px-2.5 text-[12px] select-none ' +
     (on ? 'z-10 bg-card font-medium text-ink-strong' : 'text-ink-soft hover:bg-line/50 hover:text-ink')
   )
@@ -59,6 +77,7 @@ export function AppPageEntries({
   active,
   onOpenSettings,
   onOpenAgentTeam,
+  onOpenKnowledge,
   divider = true,
   hasGoal = true,
   unread,
@@ -144,6 +163,19 @@ export function AppPageEntries({
               )}
             </span>
             <span className="truncate">{t('智能体')}</span>
+          </button>
+        )}
+        {hasGoal && onOpenKnowledge && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={active === 'knowledge'}
+            title={t('释义')}
+            onClick={onOpenKnowledge}
+            className={knowledgeEntryClass(active === 'knowledge')}
+          >
+            <span className="shrink-0 text-sky-600 dark:text-sky-400"><Library size={14} className="shrink-0" /></span>
+            <span className="truncate">{t('释义')}</span>
           </button>
         )}
 

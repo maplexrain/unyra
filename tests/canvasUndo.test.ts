@@ -11,7 +11,7 @@ const NOW = 1700000000000
 function doc(id: string, title: string): NodeRecord<'doc'> {
   return {
     id, goalId: 'g1', kind: 'doc', title, createdAt: NOW, updatedAt: NOW,
-    data: { teaching: title + ' 正文', description: '', status: 'learning', annotations: [], origin: 'user' },
+    data: { teaching: title + ' 正文', description: '', status: 'learning', annotationIds: [], origin: 'user' },
   }
 }
 
@@ -97,4 +97,5 @@ describe('captureCanvasDelete：V4 画布删除的每一类节点都能撤回', 
     }
   })
 })
+
 

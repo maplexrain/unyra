@@ -222,6 +222,11 @@ export interface ChannelMessage {
   text: string
   /** role 手写的一小段标题（≤10 字），同一 agent 连续消息卡牌堆叠时作卡头；空串/缺省用序号 */
   title?: string
+  /**
+   * 下一步建议（用户口吻）：挂在气泡下方；点击后填入输入框，并沿当前通道自动发回给
+   * 发这条消息的 agent。只随 user / group 对外消息，最多 4 条，每条 ≤60 字。
+   */
+  suggest?: string[]
   ts: number
   attachments?: { images?: MessageImage[]; files?: MessageFile[] }
   /** 正文之外的额外数据（可折叠）；Agent 之间的大段结果优先放这里 */

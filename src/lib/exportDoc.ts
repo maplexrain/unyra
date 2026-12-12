@@ -27,7 +27,7 @@ import { t } from '../i18n'
 import { applyAnnotation } from './annotation'
 import { highlightCodeIn } from './codeHighlight'
 import { DOC_TW_CLASS, docTailwindCss } from './docTailwind'
-import { renderNote } from './markdown'
+import { renderNote, ensureKatexMathMl } from './markdown'
 import { escapeHtml } from './htmlEscape'
 import EXPORT_CSS from './export.css?raw'
 
@@ -243,6 +243,8 @@ export interface ExportBody {
 export async function exportBody(input: BodyInput): Promise<ExportBody> {
   const root = document.createElement('div')
   root.innerHTML = renderNote(input.source)
+  // 应用内只产 KaTeX HTML；导出 CSS 靠 MathML 排公式，离开应用前补回那一份
+  ensureKatexMathMl(root)
 
   /* ❶ 代码块高亮：预览里那份颜色是 DOM 提交之后补的，导出件得自己补一次。
      必须**等它做完**再往下走——序列化发生在函数末尾。语法与结果都有缓存，
@@ -310,9 +312,9 @@ export async function exportBody(input: BodyInput): Promise<ExportBody> {
     ...Array.from(root.querySelectorAll<HTMLAnchorElement>('a[href^="' + STATIC_SCHEME + '"]')).map(markLink),
   ])
 
-  /* ④ 内部链接（moji:node / moji:learn / moji:doc）：它们指向应用里的东西，导出件里点不开。
-        去掉 href 只留文字 —— 留着颜色反而骗人。资源链接在 ③ 里已经处理过了 */
-  for (const a of Array.from(root.querySelectorAll<HTMLAnchorElement>('a[href^="moji:"]'))) {
+  /* ④ 内部链接（unyra:nodes / unyra:learn / unyra:super / 旧 moji: 协议）：它们指向应用里的东西，
+        导出件里点不开。去掉 href 只留文字 —— 留着颜色反而骗人。资源链接在 ③ 里已经处理过了 */
+  for (const a of Array.from(root.querySelectorAll<HTMLAnchorElement>('a[href^="unyra:"], a[href^="moji:"]'))) {
     a.removeAttribute('href')
     a.classList.add('moji-x-link')
   }

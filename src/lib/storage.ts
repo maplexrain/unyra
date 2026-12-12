@@ -379,18 +379,57 @@ export interface Commit {
 
 const WRITE_DELAY = 320
 
-const pending = new Map<string, { timer: number; commit: Commit }>()
+interface PendingCommit {
+  timer: number
+  /** 延时到点后如果浏览器支持空闲回调，用这个把手把同步序列化挪出交互帧 */
+  idle?: number
+  commit: Commit
+}
+
+const pending = new Map<string, PendingCommit>()
+
+/** requestIdleCallback 在 Electron/旧内核里不一定有；没有就退回本轮定时器 */
+function requestIdle(fn: () => void): number | null {
+  const w = window as Window & {
+    requestIdleCallback?: (cb: () => void, opts?: { timeout?: number }) => number
+    cancelIdleCallback?: (id: number) => void
+  }
+  return w.requestIdleCallback ? w.requestIdleCallback(fn, { timeout: 1200 }) : null
+}
+
+function cancelIdle(id: number | undefined): void {
+  if (id === undefined) return
+  const w = window as Window & { cancelIdleCallback?: (id: number) => void }
+  w.cancelIdleCallback?.(id)
+}
 
 /**
  * 调度一次提交。同一个 key 连续调用只保留最后一次——
  * 调用方每次都传「当前完整状态」，覆盖式写入，丢掉中间态没有副作用。
+ *
+ * 到点后不立刻序列化：JSON.stringify 在主线程上跑，若正好撞上切页签/拖动，
+ * 会变成那一帧的长任务。先交给 requestIdleCallback，交互帧优先。
  */
 export function scheduleCommit(key: string, commit: Commit, delay = WRITE_DELAY): void {
   const prev = pending.get(key)
-  if (prev) window.clearTimeout(prev.timer)
+  if (prev) {
+    window.clearTimeout(prev.timer)
+    cancelIdle(prev.idle)
+  }
   const timer = window.setTimeout(() => {
-    pending.delete(key)
-    void commit.run().catch((err) => console.warn('[storage] 落盘失败：', key, err))
+    const run = () => {
+      // flushCommits 可能已经先一步写掉并清掉这一项；这里不能再重复跑
+      if (!pending.has(key)) return
+      pending.delete(key)
+      void commit.run().catch((err) => console.warn('[storage] 落盘失败：', key, err))
+    }
+    const idle = requestIdle(run)
+    if (idle !== null) {
+      const cur = pending.get(key)
+      if (cur) cur.idle = idle
+    } else {
+      run()
+    }
   }, delay)
   pending.set(key, { timer, commit })
 }
@@ -399,8 +438,9 @@ export function scheduleCommit(key: string, commit: Commit, delay = WRITE_DELAY)
 export async function flushCommits(): Promise<void> {
   const items = [...pending.values()]
   pending.clear()
-  for (const { timer, commit } of items) {
+  for (const { timer, idle, commit } of items) {
     window.clearTimeout(timer)
+    cancelIdle(idle)
     try {
       await commit.run()
     } catch (err) {
@@ -418,8 +458,9 @@ export function flushCommitsSync(): void {
   if (!items.length) return
   pending.clear()
   const payload: FlushItem[] = []
-  for (const { timer, commit } of items) {
+  for (const { timer, idle, commit } of items) {
     window.clearTimeout(timer)
+    cancelIdle(idle)
     try {
       payload.push(...commit.runSync())
     } catch (err) {

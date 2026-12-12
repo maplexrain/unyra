@@ -13,6 +13,20 @@ import type { DevLogEntry, DevLogLevel, DevLogSource } from '../../shared/ipc'
 const MAX_ENTRIES = 2_000
 const MAX_TEXT = 16_000
 
+/**
+ * Chromium 自己的 `content-visibility` 诊断，不是应用日志。
+ *
+ * 页面里给常驻页签和教学文档顶层块用了 `content-visibility`，某些布局读取会让
+ * Blink 在 display-lock 子树里强制渲染；它每次都会把同一句 warning 打到 console，
+ * Electron 再把 renderer console 原样转发到终端，编辑文档时会刷满屏。Chrome
+ * 自己最多打 50 条后附一句 `Further messages will be suppressed.`，但转发层会
+ * 把这些全收进来。它们不携带应用侧可行动的信息（真正的慢布局看 trace），
+ * 因此在终端和开发者控制台缓冲里统一丢掉。
+ */
+export function isContentVisibilityNoise(text: string): boolean {
+  return text.trimStart().startsWith('Rendering was performed in a subtree hidden by content-visibility.')
+}
+
 let entries: DevLogEntry[] = []
 let nextId = 1
 const listeners = new Set<(entry: DevLogEntry) => void>()
@@ -140,7 +154,7 @@ function originOf(sourceId: string | undefined, line: number | undefined): strin
 export function attachRendererLogForwarding(win: BrowserWindow): void {
   win.webContents.on('console-message', (details) => {
     const text = details.message ?? ''
-    if (!text) return
+    if (!text || isContentVisibilityNoise(text)) return
     recordDevLog('renderer', levelOf(details.level), text, originOf(details.sourceId, details.lineNumber))
   })
 }

@@ -4,7 +4,7 @@
  * 拖拽影子这四块悬浮 UI。全部是展示件：逐项 props + 内联回调，不带自己的状态。
  */
 
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { Check, ChevronUp, FolderTree, LayoutGrid, Trash2 } from 'lucide-react'
 import type { StructureMap } from '../../../learn/structure'
@@ -29,7 +29,7 @@ import { ghostSizeOf } from './canvasCoords'
  * 文档=带折角与行线的纸、大纲=圆点列表、笔记=折角便签、试卷=带勾的夹板、
  * 超级文档=闪光。
  */
-export function KindIcon({ kind, size = 16 }: { kind: NodeKind; size?: number }) {
+export const KindIcon = memo(function KindIcon({ kind, size = 16 }: { kind: NodeKind; size?: number }) {
   const common = {
     width: size,
     height: size,
@@ -130,6 +130,16 @@ export function KindIcon({ kind, size = 16 }: { kind: NodeKind; size?: number })
       </svg>
     )
   }
+  if (kind === 'group') {
+    // 两层堆叠 + 内嵌线条：视觉归纳，不是大纲的列表图标。
+    return (
+      <svg {...common}>
+        <rect x="3" y="5" width="14" height="14" rx="2.4" />
+        <path d="M7 9h6M7 12h4M7 15h5" />
+        <path d="M17 8h2.5a1.5 1.5 0 0 1 1.5 1.5V19a2 2 0 0 1-2 2h-9" />
+      </svg>
+    )
+  }
 
   return (
     <svg {...common}>
@@ -140,7 +150,7 @@ export function KindIcon({ kind, size = 16 }: { kind: NodeKind; size?: number })
       <path d="M5 18H3" />
     </svg>
   )
-}
+})
 
 /**
  * 右下角工具组的图标按钮：文字说明只住在悬停 tip 里，平时零占位。
@@ -383,7 +393,7 @@ export function CanvasPalette({ paletteRef }: { paletteRef: RefObject<HTMLDivEle
     <div
       ref={paletteRef}
       data-tour="palette"
-      className="topo-panel topo-dock absolute top-4 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 p-2"
+      className="topo-panel topo-dock absolute left-1/2 top-4 z-20 flex -translate-x-1/2 items-center justify-center gap-2 p-2"
     >
       {PALETTE.map((kind, i) => (
         <div

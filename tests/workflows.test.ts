@@ -45,6 +45,7 @@ describe('内置工作流', () => {
       'plot-fix',
       'compact',
       'browser-use',
+      'images-to-pdf',
     ])
     for (const r of rows) {
       expect(r.tier).toBe('builtin')
@@ -64,6 +65,16 @@ describe('内置工作流', () => {
     expect(WORKFLOWS_GUIDE).toContain('大纲编写与规划')
     expect(WORKFLOWS_GUIDE).toContain('api.node.update(outlineId, { data: { intro, children, guide } })')
     expect(WORKFLOWS_GUIDE).toContain('直接子层级')
+    expect(WORKFLOWS_GUIDE).toContain('title 只写目标项的知识点本身')
+    expect(WORKFLOWS_GUIDE).toContain('不加章节号')
+  })
+
+  it('图片转 PDF：从列表空跑不可用，必须由图片清单触发', () => {
+    const row = builtinWorkflowRows().find((r) => r.id === 'images-to-pdf')
+    expect(row).toBeTruthy()
+    expect(row?.params).toEqual(['images'])
+    expect(row?.runnable).toBe(false)
+    expect(renderWorkflowInstruction(row!.instruction, { images: 'a.png\nb.png' })).toContain('a.png\nb.png')
   })
 
   it('问询类（开讲/出卷/超级实验室）触发前响铃；阅卷不能从列表直接跑', () => {

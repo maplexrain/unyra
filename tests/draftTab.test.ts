@@ -128,11 +128,11 @@ describe('新建文件页签：保存那一刻换身（draft → local）', () =
     expect(docs.groups[0].tabs).toHaveLength(1)
   })
 
-  it('后缀决定它是什么类型：md/html 进编辑（分栏预览默认展开）、txt 进编辑', () => {
+  it('后缀决定默认视图：markdown 与 txt 都先预览（编辑需手动切）', () => {
     const md: LearnTab = { id: 'l:/a/笔记.md', ref: { kind: 'local', path: '/a/笔记.md' }, createdAt: 1 }
     const txt: LearnTab = { id: 'l:/a/随手记.txt', ref: { kind: 'local', path: '/a/随手记.txt' }, createdAt: 1 }
-    expect(viewOf(md)).toBe('source')
-    expect(viewOf(txt)).toBe('source')
+    expect(viewOf(md)).toBe('preview')
+    expect(viewOf(txt)).toBe('preview')
   })
 
   it('新建的文件进「本地文件」清单，之后还能从那儿再打开它', () => {
@@ -143,3 +143,4 @@ describe('新建文件页签：保存那一刻换身（draft → local）', () =
     expect(again.map((f) => f.name)).toEqual(['随手记.txt', '我的笔记.md'])
   })
 })
+

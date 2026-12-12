@@ -7,7 +7,7 @@
  * 2. 屏幕→世界的比例用「卡片实测宽度 / 卡片应有宽度」，不用相机 zoom。首屏打开时
  *    相机可能还在 300ms 的 transform 过渡里，cameraRef 已是终点、DOM 还是起点。
  */
-import { useCallback, useLayoutEffect } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import { cardWidthOf } from '../../../learn/structure'
 import type { NodeKind } from '../../../learn/v4/types'
@@ -36,7 +36,7 @@ export function measureDotOffsets(
     const scale = expectedWidth > 0 && cardRect.width > 0 ? cardRect.width / expectedWidth : fallbackZoom || 1
     if (!(scale > 0)) continue
     const offset = (rect.top + rect.height / 2 - cardRect.top) / scale
-    if (!Number.isFinite(offset)) continue
+    if (!Number.isFinite(offset) || !(offset > 0)) continue
     next[`${el.dataset.slotDotParent ?? ''}|${el.dataset.slotDot ?? ''}`] = offset
     valid++
   }
@@ -54,26 +54,61 @@ export function useDotYMeasurement({
   displayCards: readonly CardView[]
   cameraRef: RefObject<{ zoom: number }>
   setDotY: Dispatch<SetStateAction<Record<string, number>>>
-  /** 卡片高度等会改变行位置的附加依赖（节点清单变化已由 displayCards 覆盖） */
+  /** 卡片高度等会改变行位置的附加依赖（节点清单变化已由 cardsKey 覆盖） */
   revision: unknown
 }) {
+  /*
+   * 卡片数组可能是每次渲染新造的（布局派生不会原地改卡片），不能拿数组引用当
+   * effect 依赖——否则每次 setDotY 触发的重渲染都会再量一次，量到动画中的抖动
+   * 就会形成 setState → 重渲染 → 再 setState 的嵌套循环。
+   *
+   * 这里把最新卡片放进 ref，只为「会影响圆点位置的字段」算一个稳定签名；effect
+   * 只跟签名走。量到的值也先和上一轮比，真的变了才写 state。
+   */
+  const displayCardsRef = useRef(displayCards)
+  displayCardsRef.current = displayCards
+  const lastDotYRef = useRef<Record<string, number>>({})
+
   const measure = useCallback(() => {
     const root = planeRef.current
     if (!root) return
-    const kindByUuid = new Map(displayCards.map((c) => [c.uuid, c.kind]))
+    const cards = displayCardsRef.current
+    const kindByUuid = new Map(cards.map((c) => [c.uuid, c.kind]))
     const next = measureDotOffsets(root, kindByUuid, cameraRef.current.zoom)
+    const prev = lastDotYRef.current
     if (!next) {
       // 之前若量到过一组坏值（全 0 / 负值），这里要清掉；清空后 anchorOf 会走静态行高兜底。
-      setDotY((prev) => (Object.keys(prev).some((k) => !(prev[k] > 0)) ? {} : prev))
+      if (Object.keys(prev).some((k) => !(prev[k] > 0))) {
+        lastDotYRef.current = {}
+        setDotY({})
+      }
       return
     }
-    setDotY((prev) => {
-      const keys = Object.keys(next)
-      const same =
-        keys.length === Object.keys(prev).length && keys.every((k) => Math.abs((prev[k] ?? -1) - next[k]) < 0.5)
-      return same ? prev : next
-    })
-  }, [displayCards, cameraRef, planeRef, setDotY])
+    const keys = Object.keys(next)
+    const same =
+      keys.length === Object.keys(prev).length && keys.every((k) => Math.abs((prev[k] ?? -1) - next[k]) < 0.5)
+    if (same) return
+    lastDotYRef.current = next
+    setDotY(next)
+  }, [cameraRef, planeRef, setDotY])
+
+  /** 只取会影响圆点纵向位置的内容；卡片 x/y、拖拽草稿和注解数组变化不触发重量。 */
+  const cardsKey = useMemo(
+    () =>
+      displayCards
+        .filter((c) => c.kind === 'outline' || c.kind === 'group')
+        .map((c) => {
+          if (c.kind === 'group') {
+            return `${c.uuid}\u0000${c.title}\u0000${(c.members ?? []).map((m) => `${m.uuid}\u0001${m.title}`).join('\u0002')}`
+          }
+          const slots = (c.slots ?? [])
+            .map((s) => `${s.key}\u0001${s.title}\u0001${s.childId ?? ''}`)
+            .join('\u0002')
+          return `${c.uuid}\u0000${c.title}\u0000${slots}`
+        })
+        .join('\u0003'),
+    [displayCards],
+  )
 
   useLayoutEffect(() => {
     measure()
@@ -93,5 +128,5 @@ export function useDotYMeasurement({
       window.clearTimeout(timer)
       plane?.removeEventListener('transitionend', onEnd)
     }
-  }, [measure, planeRef, revision])
+  }, [measure, planeRef, revision, cardsKey])
 }

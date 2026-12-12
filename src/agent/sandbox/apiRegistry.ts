@@ -397,6 +397,14 @@ files.* 碰到它们会被拒绝，并提示该用哪一组。`,
       a('move', 'files.move(from, to)', '移动/重命名', '两端都必须是非应用数据；应用数据改名走节点通道（api.node.update）。', `await api.files.move('@workspace/a.txt', '@workspace/b.txt')`),
       a('delete', 'files.delete(path)', '删除文件/目录', '只删非应用数据；不可逆，先确认。', `await api.files.delete('@workspace/tmp.txt')`),
       a('download', 'files.download(url, path?)', '下载文件', '从网络下载远程图片、PDF或二进制数据直接保存至指定文件。', `await api.files.download('https://example.com/figure.png', '@workspace/figure.png')`),
+      a(
+        'imagesToPdf',
+        'files.imagesToPdf({ images, output, title?, margin? })',
+        '多张散页图片合成一份 PDF',
+        'images 按**阅读顺序**给路径数组（PNG/JPEG）；支持 @workspace / @files / 绝对路径。每张图一页，按横竖自动用 A4 横/竖版等比居中；标题写入 PDF 元数据。产物只落一个 PDF，拓扑里只建一个 file 节点，禁止逐张图片建节点。',
+        `await api.files.imagesToPdf({ images: ['@workspace/p1.png', '@workspace/p2.png'], output: '@workspace/文章.pdf', title: '文章标题' })`,
+        { trap: '图片顺序就是页序；只支持 PNG/JPEG，WebP/GIF 先转格式。不要传目录，先 files.list 取文件。' },
+      ),
     ],
   ),
   g(
@@ -545,7 +553,7 @@ const done = s.task?.todos.filter((t) => t.flag).length ?? 0`, { trap: 'status �
   g(
     'chat',
     '通道对话',
-    'role 专属：chat.send 把对话发到用户 / Agent / Work / 群聊通道，可带附件；group 的 @ 只抄送上下文，mention 才是唯一激活开关，cc 是抄送名单。',
+    'role 专属：chat.send 把对话发到用户 / Agent / Work / 群聊通道，可带附件；group 的 @ 只抄送上下文，mention 才是唯一激活开关，cc 是抄送名单。suggest 给用户下一步可点的建议，必须以用户口吻写。',
     `role 的所有外部消息都经通道：user（用户私聊）、agent（其他 role 私聊）、group（群聊）、work（自己的 work）。
 每条入站消息由宿主标注来源与时间戳；chat.send 的 text 是**唯一对外内容字段**，不是思维过程。
 **简短 / 详细同段**：交付物完成通知可在 text 里用单独一行 \`---\` 分隔：前面一句话口语化完成通知，后面写具体改动、索引名 / 标识符、专业术语与核验过程。聊天界面默认只显示分隔线前，用户可展开详细。只有用户目的是拿到额外交付物时才用；普通问答、寒暄、进度同步不要用；发给 work 时完整 \`text\` 一起交给 work。
@@ -558,6 +566,7 @@ const done = s.task?.todos.filter((t) => t.flag).length ?? 0`, { trap: 'status �
 3. **纯抄送（不面向用户）**：\`text\` 写 \`@委派方 \`，填 \`cc:["委派方roleId"]\`，不写 \`@用户\`、不填 \`mention\` → 跟随当前有效评论串，没有则一级主楼。
 **要激活某位 role，必须传唯一的 \`mention: "<role id>"\`**，而且目标必须同时被 \`text\` 里的 \`@名字 \` 点到；一条消息只能有一个 mention，被 mention 的 agent 会启动一轮。带 mention 的派活开新任务串或续当前任务串；楼层没有显式字段，由 @用户 / mention / 当前串自动路由。用户消息的首个 @ 由宿主自动解析成 mention；agent 发群消息时不要指望 @ 本身能叫醒谁。旧 \`to\` 在 group 里兼容为 mention，新代码请显式写 mention。
 **work 状态不进正文**：work 的运行 / 暂停 / 停止状态由聊天界面在对应 agent 最后一条消息下方自动渲染；不要在 \`text\` 里写 \`[标题](work: id)\`、work id、状态行或进度行。
+**suggest（下一步建议）**：只随 user / group 对外消息，最多 4 条、每条 ≤60 字；界面会挂在消息气泡下方。点击后用户那句话会先填入输入框，再沿当前消息通道自动发回给你，所以每条都必须是**用户会说的话**（如「帮我把这一章的重点整理成提纲」「继续讲下一节」），不能写成你的回复、自问自答或正文摘要；不确定用户下一步想做什么就留空，不要凑数。
 chat.send 到 work 通道等价于 work.send；到 user 通道不写 to。
 **私聊来源的汇报 + 抄送（仅当任务由其他 role 委派）**：先 user 通道汇报用户；同一结论另发 agent 通道 \`to="委派方roleId"\` + \`silent:true\` 抄送（不写 @用户、不填 mention），不要让委派方替你转达。
 **silent:true 用于进度汇报**：只允许 agent / group 通道，且必须有明确目标 role；消息会落进对方的通道流水与上下文，但**不启动对方一轮**。普通回复不要静默，否则对方不会回应；silent 不能与 mention 同用。
@@ -565,7 +574,7 @@ chat.send 到 work 通道等价于 work.send；到 user 通道不写 to。
 chat.send 成功会回 \`{ ok:true, channel, id, to?, mention? }\`；看到 ok:true 后**禁止重复发送同一条消息**，失败才按 error 修正。
 大段结果（调研原文、日志、JSON）放 \`extra:{title,text}\`，不要塞进 \`text\` 刷屏；用户可点开查看。`,
     [
-      a('send', 'chat.send({ channel, to?, cc?, mention?, text, title?, messageId?, deliveryFrom?, attachments?, extra?, final?, silent? })', '把对话发到指定通道', 'channel 取 user / agent / work / group；agent 要 to=role id，work 要 to=work 会话 id（不是显示名）；group 里 to 兼容为唯一 mention；cc 是抄送名单（string[]，可多位，`text` 必须逐个写 \`@名字 \`，不激活、不跑新一轮）；真正激活某位 role 只用唯一 mention="role id"（只能一个，且 `text` 必须 @ 同一个名字）。**群聊三态**：①只汇报用户=`text` 写 \`@用户 \`，不填 to/cc/mention，落一级主楼；②汇报+抄送委派方=`text` 写 @用户 与 @委派方、填 cc、不填 mention，落一级主楼，委派方只入上下文；③纯抄送=`text` 写 @委派方、填 cc，不写 @用户、不填 mention，跟随当前有效评论串，无串则一级主楼。silent:true 只允许 agent / group，只入上下文、不激活目标，不能带 mention；私聊来源先 user 通道汇报用户，再 agent 通道 to="委派方roleId" + silent:true 抄送；**final:true 表示这条是本轮最终对外回复**，宿主看到成功回执后不再把轮末正文自动补发；中间回执 / 进度 / 讨论不要加，且该标记只表示轮次是否说完，**与 deliveryFrom 的交付账无关，不代表有没有交付物**；**title 是卡头短标题，非必填，硬上限 10 个字符（超出截断）**：同一 agent 连续发多条时界面会把它们叠成卡牌，卡头优先显示 title，缺省用 01 / 02 序号；它只做索引，不替代正文。text 是唯一对外内容字段，交付物完成通知可用单独一行 `---` 分隔：前面一句话口语化完成通知，后面放具体改动 / 索引名 / 标识符 / 专业细节，界面默认只显示短句、用户可展开；普通对话不要用该分隔；attachments 可带图/文件：直接传字符串（moji:static 引用、workspace 路径或 http(s) 图片 URL）也接受，或传 `{ image|file, name? }` 对象；外链图片会先下载转存，最多 4 个。messageId 可引用当前 role 会话里出现过的用户消息（通道抬头 id: 后面的信封 id 也算）；界面会在消息上方显示引用条，点击可跳回原消息；**发到用户 / 群聊气泡的本轮交付账会自动挂载，不需要为了显示而手写 `deliveryFrom`**；`deliveryFrom` 只在转发来源消息上的整份交付账快照时使用（files + sources，不是增量）：work 账按 work 会话累计，role 账按当前一轮。extra={title?,text,format?} 放 `text` 之外的日志 / 原始结果 / 长 JSON，界面折叠展示。返回值至少含 ok；成功时含 channel 与消息 id，to 是实际投递的 role，mention 是实际激活的目标。', `await api.chat.send({ channel: "group", mention: "researcher", title: "核对来源", text: "@调研龟 三条来源已经核过。\\n---\\n1. 官网原文支持……\\n2. 第二条来源与官方口径冲突……\\n3. 引用位置：……", extra: { title: "待查来源", text: sourceList } })`, { trap: '群聊来源的任务不要走私聊委派；只有用户私聊发起的任务才走 agent 通道。@ / cc 只是抄送、不会启动对方，要激活必须带唯一 mention。silent 不是「不发送」：它只入上下文、不激活目标，普通回复别用。`---` 只用于交付物完成通知，不要把普通回答的结论藏进详细段。只有真正结束本轮时才加 final:true；一轮里可能先有回执或进度，最后那条最终回复才标 final。' }),
+      a('send', 'chat.send({ channel, to?, cc?, mention?, text, title?, suggest?, messageId?, deliveryFrom?, attachments?, extra?, final?, silent? })', '把对话发到指定通道', 'channel 取 user / agent / work / group；agent 要 to=role id，work 要 to=work 会话 id（不是显示名）；group 里 to 兼容为唯一 mention；cc 是抄送名单（string[]，可多位，`text` 必须逐个写 \`@名字 \`，不激活、不跑新一轮）；真正激活某位 role 只用唯一 mention="role id"（只能一个，且 `text` 必须 @ 同一个名字）。**群聊三态**：①只汇报用户=`text` 写 \`@用户 \`，不填 to/cc/mention，落一级主楼；②汇报+抄送委派方=`text` 写 @用户 与 @委派方、填 cc、不填 mention，落一级主楼，委派方只入上下文；③纯抄送=`text` 写 @委派方、填 cc，不写 @用户、不填 mention，跟随当前有效评论串，无串则一级主楼。silent:true 只允许 agent / group，只入上下文、不激活目标，不能带 mention；私聊来源先 user 通道汇报用户，再 agent 通道 to="委派方roleId" + silent:true 抄送；**final:true 表示这条是本轮最终对外回复**，宿主看到成功回执后不再把轮末正文自动补发；中间回执 / 进度 / 讨论不要加，且该标记只表示轮次是否说完，**与 deliveryFrom 的交付账无关，不代表有没有交付物**；**title 是卡头短标题，非必填，硬上限 10 个字符（超出截断）**：同一 agent 连续发多条时界面会把它们叠成卡牌，卡头优先显示 title，缺省用 01 / 02 序号；它只做索引，不替代正文。**suggest 是下一步建议（用户口吻）**：只随 user / group 消息，最多 4 条、每条 ≤60 字；界面挂在气泡下方，用户点一下会填入输入框并沿同一通道自动发回给你。写用户会说的话，不要写你的回复或正文摘要；不确定就留空。text 是唯一对外内容字段，交付物完成通知可用单独一行 `---` 分隔：前面一句话口语化完成通知，后面放具体改动 / 索引名 / 标识符 / 专业细节，界面默认只显示短句、用户可展开；普通对话不要用该分隔；attachments 可带图/文件：直接传字符串（moji:static 引用、workspace 路径或 http(s) 图片 URL）也接受，或传 `{ image|file, name? }` 对象；外链图片会先下载转存，最多 4 个。messageId 可引用当前 role 会话里出现过的用户消息（通道抬头 id: 后面的信封 id 也算）；界面会在消息上方显示引用条，点击可跳回原消息；**发到用户 / 群聊气泡的本轮交付账会自动挂载，不需要为了显示而手写 `deliveryFrom`**；`deliveryFrom` 只在转发来源消息上的整份交付账快照时使用（files + sources，不是增量）：work 账按 work 会话累计，role 账按当前一轮。extra={title?,text,format?} 放 `text` 之外的日志 / 原始结果 / 长 JSON，界面折叠展示。返回值至少含 ok；成功时含 channel 与消息 id，to 是实际投递的 role，mention 是实际激活的目标。', `await api.chat.send({ channel: "group", mention: "researcher", title: "核对来源", text: "@调研龟 三条来源已经核过。\\n---\\n1. 官网原文支持……\\n2. 第二条来源与官方口径冲突……\\n3. 引用位置：……", extra: { title: "待查来源", text: sourceList }, suggest: ["帮我把这三条来源整理成表格", "继续核对下一组来源"] })`, { trap: '群聊来源的任务不要走私聊委派；只有用户私聊发起的任务才走 agent 通道。@ / cc 只是抄送、不会启动对方，要激活必须带唯一 mention。silent 不是「不发送」：它只入上下文、不激活目标，普通回复别用。`---` 只用于交付物完成通知，不要把普通回答的结论藏进详细段。只有真正结束本轮时才加 final:true；一轮里可能先有回执或进度，最后那条最终回复才标 final。suggest 只给 user/group，必须以用户口吻写下一步；它不会替你执行，点了会作为用户消息发回来。' }),
     ],
   ),
 

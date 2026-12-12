@@ -6,6 +6,7 @@
  * 线才会正好从把手中心穿出去。
  */
 
+import { memo } from 'react'
 import { t } from '../../../../i18n'
 import type { NodeKind } from '../../../../learn/v4/types'
 import { EDGE_ANCHOR_Y, type CardView } from '../structureView'
@@ -21,7 +22,7 @@ function outTitleOf(kind: NodeKind): string {
   return t('拖出去连到另一个节点')
 }
 
-export function CardPorts({ card }: { card: CardView }) {
+export const CardPorts = memo(function CardPorts({ card }: { card: CardView }) {
   return (
     <>
       {OUT_KINDS.has(card.kind) && (
@@ -35,4 +36,4 @@ export function CardPorts({ card }: { card: CardView }) {
       <div className="topo-port is-in" style={{ top: EDGE_ANCHOR_Y }} />
     </>
   )
-}
+})

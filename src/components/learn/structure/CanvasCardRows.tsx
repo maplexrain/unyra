@@ -6,7 +6,7 @@
  * 供 CanvasCards 与 CanvasMenu 复用；与卡片的头部/目标项渲染（CanvasCards）分离。
  */
 
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import type { HTMLAttributes } from 'react'
 import { FolderOpen, Lock } from 'lucide-react'
 import type { FileNodeKind, LearnStore } from '../../../learn/types'
@@ -47,7 +47,7 @@ export function WheelStop({ className, style, children, ...rest }: HTMLAttribute
  * 上传先走 goals/{goalId}/files/ 并计算 SHA-256 去重注册，若 title 未手动命名则自动填充文件名。
  */
 
-export function VideoCardRow({
+export const VideoCardRow = memo(function VideoCardRow({
   card,
   store,
   goalId: _goalId,
@@ -118,11 +118,11 @@ export function VideoCardRow({
       </div>
     </div>
   )
-}
+})
 
 type PathCheck = 'unknown' | 'checking' | 'valid' | 'invalid'
 
-export function FileCardRow({
+export const FileCardRow = memo(function FileCardRow({
   card,
   store,
   goalId,
@@ -372,4 +372,4 @@ export function FileCardRow({
       </div>
     </div>
   )
-}
+})

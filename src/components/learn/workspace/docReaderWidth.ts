@@ -1,13 +1,14 @@
 /**
- * 教学文档阅读列的宽度约束：最小 800，最大为容器宽 - 400。
+ * 教学文档阅读列的宽度约束：默认 1000，最小 800，最大为容器宽 - 400。
  *
- * 800 是正文可读性的下限（与 typography.css 的 `.doc-reader` 同源）；400 是两侧
- * 竖排划词菜单的落脚位。两者冲突时 **min 优先**：窗口不够宽也保 800，由滚动容器
- * 横向滚动，而不是把正文压到 800 以下。
+ * 1000 是默认阅读列宽（与 typography.css 的 `.doc-measure` 同源）；800 是正文
+ * 可读性的下限；400 是两侧竖排划词菜单的落脚位。三者冲突时 **min 优先**：
+ * 窗口不够宽也保 800，由滚动容器横向滚动，而不是把正文压到 800 以下。
  *
  * 例外：**阅读区容器本身 < 1020px** 时正文满宽，不设上下限，拖拽手柄也隐藏
  * （见 typography.css 的 `@container doc-reader`）。
  */
+export const DOC_READER_DEFAULT_WIDTH = 1000
 export const DOC_READER_MIN_WIDTH = 800
 export const DOC_READER_SIDE_GUTTER = 400
 export const DOC_READER_FULL_WIDTH_BREAKPOINT = 1020

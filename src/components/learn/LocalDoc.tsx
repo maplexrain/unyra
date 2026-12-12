@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { TriangleAlert as FileWarning, Loader2 } from 'lucide-react'
 import type { DocView } from '../../learn/types'
 import type { Annotation } from '../../learn/types'
@@ -7,9 +7,11 @@ import { extOf, fileNameOf, isMediaFile, isPdfFile, isPreviewable } from '../../
 import { readLocalFile, readLocalMediaFile } from '../../lib/localFiles'
 import { renderNoteGfm } from '../../lib/markdown'
 import { renderTypst } from '../../lib/typst/render'
+import { renderLatex } from '../../lib/latex/render'
 import { maskChipTokens, restoreChipTokens } from '../../lib/chipSyntax'
 import { createLocalDocImageResolver } from '../../lib/docImages'
 import { normalizeEditorText, sameEditorText } from '../../lib/editorText'
+import { useDebouncedValue } from '../../lib/useDebouncedValue'
 import { copySelectionAsMarkdown } from '../../lib/copySource'
 import { fadeMask, useScrollEdges } from '../../lib/scrollFade'
 import { readUserImage, readUserText, userAbsPrefix } from '../../lib/storage'
@@ -23,7 +25,8 @@ import { toggleEditorPreview } from './editor/previewBus'
 import { DocContextMenu } from './note/docContextMenu'
 import { useDocContextMenu, type SourceSpan } from './note/useDocContextMenu'
 import ZenResizeHandles from './workspace/ZenResizeHandles'
-import { useDocOutline } from './note/useDocView'
+import { useDocOutline, useDocZoom } from './note/useDocView'
+import { DocZoomHud } from './DocZoomHud'
 import PdfDocView from './pdf/PdfDocView'
 import { t } from '../../i18n'
 
@@ -37,8 +40,8 @@ import { t } from '../../i18n'
  * 见 learn/drafts），落盘只发生在 Ctrl+S。以前这里是自己管防抖写盘的（停手 0.7 秒就存），
  * 那意味着「改了一半」也会被写进用户磁盘上的那个文件——而它可能是别的程序正在用的文件。
  *
- * 预览只支持 markdown 与 html（见 learn/tabs 的 isPreviewable），其余一律源码视图：
- * 给一个纯文本文件渲染出一个「预览」是骗人的。
+ * 预览支持 markdown、html、typst 与 LaTeX 源码（见 learn/tabs 的 isPreviewable），
+ * 其余纯文本给只读原文预览；要编辑必须手动切到源码视图。
  */
 
 interface Props {
@@ -66,8 +69,6 @@ interface Props {
   onMissing: () => void
   /** 大纲句柄槽（见 lib/outline 的 OutlineHandle）：外部 md 同样挂标题大纲（见 DocFloat） */
   outlineSlot?: { current: OutlineHandle | null }
-  /** md 打开时是空的：默认视图会从预览切到编辑（空预览是一片白，用户要的是往里写） */
-  onNeedEdit?: () => void
   /**
    * 正文右键菜单的「定位源码」：把选区在源文里的位置交给上层，由它把这个页签切到源码视图
    * （切视图是页签上的选择，本组件只负责把请求递出去，见 lib/docReveal）。
@@ -108,7 +109,6 @@ export default function LocalDoc({
   saveError,
   onMissing,
   outlineSlot,
-  onNeedEdit,
   onRevealSource,
   onCloseTab,
   onCloseOtherTabs,
@@ -136,6 +136,11 @@ export default function LocalDoc({
   useEffect(() => {
     missingRef.current = onMissing
   }, [onMissing])
+  /** onDraft 在 FileTabLayer 里每轮新建；清理 effect 只该认 draft/base 变化，不该每轮重跑 */
+  const onDraftRef = useRef(onDraft)
+  useEffect(() => {
+    onDraftRef.current = onDraft
+  }, [onDraft])
 
   /*
    * 打开时读一次盘。
@@ -229,14 +234,8 @@ export default function LocalDoc({
   }, [path, media, tick])
 
   /*
-   * md 打开时是空的：把默认视图从预览切到编辑（效果体在下面 base 定义之后，
-   * 那里才是「空与不空」第一次可知的位置）。
+   * 编辑器的基准与暂存（见下面 text / edit）。
    */
-  const needEditRef = useRef(onNeedEdit)
-  useEffect(() => {
-    needEditRef.current = onNeedEdit
-  }, [onNeedEdit])
-  const isMd = /\.(md|markdown)$/i.test(path)
 
   /**
    * 编辑器里的正文：暂存区里有就用它。
@@ -265,18 +264,8 @@ export default function LocalDoc({
   useEffect(() => {
     if (loading || error || draft === undefined) return
     if (!sameEditorText(draft, base)) return
-    onDraft(null)
-  }, [loading, error, draft, base, onDraft])
-
-  /*
-   * md 打开时是空的：把默认视图从预览切到编辑。空预览是一片白，用户打开一个空笔记
-   * 就是要往里写（与节点空笔记的 viewOf(empty) 同一条道理，但本地文件的空与不空
-   * 只有读完才知道，所以在这里补这一下）。用户自己选过视图（tab.view 已设）就听他的。
-   */
-  useEffect(() => {
-    if (view !== 'preview' || !isMd || loading || error || draft !== undefined || base !== '') return
-    needEditRef.current?.()
-  }, [view, isMd, loading, error, draft, base])
+    onDraftRef.current(null)
+  }, [loading, error, draft, base])
 
   const state: SaveState = saving
     ? 'saving'
@@ -289,15 +278,25 @@ export default function LocalDoc({
   // 预览也读暂存区那一份：改了正文切到预览却还是旧的，是最容易让人以为「没生效」的一种。
   // 外部 md 走 GFM 严格语义（软换行不折行）：徽章这类「一行一个」的写法在预览里
   // 要像 GitHub 那样并排流开，而不是被 <br> 摞成一列（见 lib/markdown 的 renderNoteGfm）
+  /*
+   * 排版整份 Typst / LaTeX 是重活，编辑栏却每敲一个字就会把这份正文送下来一次。
+   * 停手 220ms 再排：这一格在分栏编辑时是**藏着的阅读视图**，早排没有任何意义；
+   * 切到阅读视图时若正文刚变过，最多慢一拍出现，换来的是打字不顿。
+   */
+  const isTypesetSource = /\.(typ|typst|tex)$/i.test(path)
+  const typesetText = useDebouncedValue(text, 220, isTypesetSource)
   const html = useMemo(() => {
     if (!previewable) return ''
     if (/\.(typ|typst)$/i.test(path)) {
-      return renderTypst(text)
+      return renderTypst(typesetText)
+    }
+    if (/\.tex$/i.test(path)) {
+      return renderLatex(typesetText)
     }
     if (!path.toLowerCase().endsWith('.md')) return ''
-    const { masked, tokens } = maskChipTokens(text)
+    const { masked, tokens } = maskChipTokens(typesetText)
     return restoreChipTokens(renderNoteGfm(masked), tokens)
-  }, [text, previewable, path])
+  }, [typesetText, previewable, path])
   const isHtml = /\.html?$/i.test(path)
   /**
    * 文档旁边的图片（相对路径引用，如 `![图](hero.png)`）：按这份外部文件**自己的目录**
@@ -314,6 +313,24 @@ export default function LocalDoc({
   const bodyRef = useRef<HTMLDivElement | null>(null)
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const { outline, activeIndex, jumpTo } = useDocOutline({ bodyRef, scrollRef, html })
+
+  /*
+   * 预览态的 Ctrl + 滚轮字号缩放：与节点文档共用同一个外观设置与同一只钩子。
+   * 监听挂在预览区（含滚动容器），不挂在 iframe / 源码编辑器上——那两处各有自己的缩放。
+   * .tex / .typ 的预览也是这条路径，因此它们和 markdown 一样能缩放。
+   */
+  const zoomRootRef = useRef<HTMLDivElement | null>(null)
+  const {
+    zoomPct,
+    zoomHud,
+  } = useDocZoom({
+    rootRef: zoomRootRef,
+    bodyRef,
+    scrollRef,
+    scale,
+    ready: view === 'preview' && !isHtml && previewable && !loading && !!html,
+    enabled: view === 'preview' && !isHtml,
+  })
 
   /*
    * 正文右键菜单（复制 / 粘贴 / 定位源码）：接线与三个动作的落地见 note/useDocContextMenu。
@@ -479,26 +496,39 @@ export default function LocalDoc({
   /*
    * 编辑体与阅读体**都常驻**（合并页面后的模式切换只翻 hidden，不重建）：
    * CodeMirror 与分栏预览的开合比例、阅读态的滚动位置与大纲都原样保留。
-   * 不能预览的文件（txt 之类）没有「阅读」可言，只有编辑体。
+   * 不能渲染 Markdown / HTML 的纯文本也有只读预览：按原文显示，编辑仍需手动切。
    */
   if (!previewable) {
     return (
-      <SourceEditor
-        value={text}
-        onChange={edit}
-        state={state}
-        error={saveError ?? error}
-        label={path}
-        historyKey={'local:' + path}
-        scale={editorScale ?? scale}
-        ext={extOf(path)}
-        // 「定位源码」放下的一次性请求：挂载时按这个身份取走并选中（见 lib/docReveal）
-        revealKey={localRevealKey(path)}
-        onCloseTab={onCloseTab}
-        onCloseOtherTabs={onCloseOtherTabs}
-        onNewTab={onNewTab}
-        onSync={handleSync}
-      />
+      <>
+        <div
+          ref={editorContainerRef}
+          className={view === 'source' ? 'relative flex min-h-0 flex-1 flex-col' : 'hidden'}
+          {...(view !== 'source' ? { hidden: true } : {})}
+        >
+          <SourceEditor
+            value={text}
+            onChange={edit}
+            state={state}
+            error={saveError ?? error}
+            label={path}
+            historyKey={'local:' + path}
+            scale={editorScale ?? scale}
+            ext={extOf(path)}
+            revealKey={localRevealKey(path)}
+            onCloseTab={onCloseTab}
+            onCloseOtherTabs={onCloseOtherTabs}
+            onNewTab={onNewTab}
+            onSync={handleSync}
+          />
+        </div>
+        <div
+          className={view !== 'source' ? 'print-flat relative min-h-0 flex-1 overflow-auto bg-card' : 'hidden'}
+          {...(view === 'source' ? { hidden: true } : {})}
+        >
+          <pre className="doc-plain-preview">{text}</pre>
+        </div>
+      </>
     )
   }
 
@@ -520,7 +550,12 @@ export default function LocalDoc({
         className={view === 'source' ? 'relative flex min-h-0 flex-1 flex-col' : 'hidden'}
         {...(view !== 'source' ? { hidden: true } : {})}
       >
-        <LiveSplitPreview value={text} ext={extOf(path)} storageKey={'local:' + path}>
+        <LiveSplitPreview
+          value={text}
+          ext={extOf(path)}
+          storageKey={'local:' + path}
+          resolveLocalImage={resolveLocalImage}
+        >
           <SourceEditor
             value={text}
             onChange={edit}
@@ -559,6 +594,7 @@ export default function LocalDoc({
         </div>
       ) : (
         <div
+          ref={zoomRootRef}
           className={view !== 'source' ? 'print-flat relative min-h-0 flex-1 flex flex-col bg-card' : 'hidden'}
           {...(view === 'source' ? { hidden: true } : {})}
         >
@@ -570,7 +606,6 @@ export default function LocalDoc({
               <div
                 ref={bodyRef}
                 className="note-preview moji-node-note doc-measure doc-reader relative px-7 pt-2.5 pb-6"
-                style={{ '--doc-scale': scale } as CSSProperties}
                 onCopy={(e) => copySelectionAsMarkdown(e, e.currentTarget, text)}
               >
                 <ZenResizeHandles />
@@ -578,6 +613,9 @@ export default function LocalDoc({
               </div>
             </div>
           </div>
+
+          {/* 字号比例提示：与节点文档一致（Ctrl + 滚轮缩放时亮一下） */}
+          <DocZoomHud visible={zoomHud} pct={zoomPct} />
 
           {/* 正文右键菜单（复制 / 粘贴 / 定位源码）：fixed 定位，挂在预览这一层的外面，
               免得被滚动容器裁掉（见 note/useDocContextMenu） */}

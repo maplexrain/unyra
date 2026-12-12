@@ -42,7 +42,7 @@ const P = (rel: string) => `users/${UID}/${rel}`
 const NOW = 1700000000000
 
 function doc(teaching: string): LearnStore['nodes'][string] {
-  return { id: 'd1', goalId: 'g1', kind: 'doc', title: '微积分', createdAt: NOW, updatedAt: NOW, data: { teaching, description: '', status: 'learning', annotations: [], origin: 'user' } }
+  return { id: 'd1', goalId: 'g1', kind: 'doc', title: '微积分', createdAt: NOW, updatedAt: NOW, data: { teaching, description: '', status: 'learning', annotationIds: [], origin: 'user' } }
 }
 
 const D2: LearnStore['nodes'][string] = { ...doc('# 不动'), id: 'd2', title: '极限' }
@@ -100,6 +100,7 @@ describe('saveLearnStore 提交链', () => {
     expect(mem.written.at(-1)?.endsWith('state.json')).toBe(true)
   })
 })
+
 
 
 
