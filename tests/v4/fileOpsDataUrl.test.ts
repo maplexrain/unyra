@@ -15,4 +15,10 @@ describe('arrayBufferToDataUrl', () => {
       'data:application/octet-stream;base64,AP8=',
     )
   })
+
+  it('空文件也产出合法 data URL，主进程按 0 字节落盘', () => {
+    expect(arrayBufferToDataUrl(new Uint8Array(), 'text/plain;charset=utf-8')).toBe(
+      'data:text/plain;base64,',
+    )
+  })
 })
