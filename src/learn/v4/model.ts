@@ -1,5 +1,5 @@
 /**
- * V4 持久化模型：节点、边、目标，以及 9 种节点类型的 data 形状。
+ * V4 持久化模型：节点、边、目标，以及 11 种节点类型的 data 形状。
  *
  * 这里只放磁盘与算子共用的稳定模型；界面账本、切片与注册表契约留在 `types.ts`。
  */
@@ -10,7 +10,7 @@ import type { Annotation, AnnotationAnchor, AnnotationKind, AnnotationTurn } fro
 
 /* ---------- 类型身份 ---------- */
 
-/** 9 种节点类型（V4 起正式移除 `entry`：目标入口是 `goal.rootNodeId` 的投影，不再是一条节点） */
+/** 11 种节点类型（V4 起正式移除 `entry`：目标入口是 `goal.rootNodeId` 的投影，不再是一条节点） */
 export type NodeKind =
   | 'doc'
   | 'outline'
@@ -22,6 +22,7 @@ export type NodeKind =
   | 'file'
   | 'web'
   | 'classroom'
+  | 'group'
 
 /** 大纲里的一条子目标（与 V3 的 OutlineEntry 同形，key 由写入方从标题归一得到） */
 export interface OutlineItem {
@@ -178,6 +179,17 @@ export interface ClassroomData {
   course: LessonCourse | null
 }
 
+/**
+ * 归纳节点：只做视觉收纳。
+ *
+ * `memberIds` 只保存被收纳节点的引用，不存实体、不存连线；归纳节点与成员在
+ * 数据层仍是同一父级下的兄弟（父子关系只由 `edges` 表达）。被收纳节点照常
+ * 参与业务，连线也直接接在它身上，归纳卡只是在渲染层把它们折进一张卡。
+ */
+export interface GroupData {
+  memberIds: string[]
+}
+
 /** 类型 → 业务字段的映射；`NodeRecord<K>` 的 `data` 由它取值 */
 export interface NodeDataMap {
   doc: DocData
@@ -190,6 +202,7 @@ export interface NodeDataMap {
   file: FileData
   web: WebData
   classroom: ClassroomData
+  group: GroupData
 }
 
 /* ---------- 唯一的节点 / 边 / 目标 ---------- */

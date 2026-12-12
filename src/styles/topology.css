@@ -30,6 +30,8 @@
   --topo-file: color-mix(in oklab, #3668cc 84%, var(--color-seal));
   --topo-web: color-mix(in oklab, #5657d0 84%, var(--color-seal));
   --topo-classroom: color-mix(in oklab, #1f97c9 84%, var(--color-seal));
+  /* 归纳节点：不抢任何业务类型的颜色，走偏墨绿的“收纳层” */
+  --topo-group: color-mix(in oklab, #5f7f52 82%, var(--color-seal));
 
   --topo-radius: 14px;
   --topo-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -51,6 +53,7 @@
   --topo-file: color-mix(in oklab, #86aef5 84%, var(--color-seal));
   --topo-web: color-mix(in oklab, #9b9cf7 84%, var(--color-seal));
   --topo-classroom: color-mix(in oklab, #6fc8ee 84%, var(--color-seal));
+  --topo-group: color-mix(in oklab, #96b184 84%, var(--color-seal));
 }
 
 /* 类型 → 色调：既认 class（toneOf / badgeOf）也认 data-kind（卡片根） */
@@ -97,6 +100,10 @@
 .topo-tone-classroom,
 .topo-card[data-kind='classroom'] {
   --tone: var(--topo-classroom);
+}
+.topo-tone-group,
+.topo-card[data-kind='group'] {
+  --tone: var(--topo-group);
 }
 
 /* ---------- 卡片 ---------- */
@@ -423,6 +430,131 @@
 .topo-slot-dot:hover {
   scale: 1.3;
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-seal) 20%, transparent);
+}
+
+/* ---------- 归纳卡 ----------
+ * 参考大纲卡的「一行一个接口」阅读节奏，但形态是**收纳行**：没有行首目标项圆点、
+ * 没有加行按钮，行尾圆点是环（不是认领菱形），表示「这一行背后的真实节点从这儿接线」。
+ */
+
+.topo-group-list {
+  display: flex;
+  flex-direction: column;
+  padding: 2px 6px 8px;
+  gap: 1px;
+}
+
+.topo-group-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 13px 0 6px;
+  border-radius: 6px;
+  transition: background-color 140ms ease;
+}
+
+.topo-group-row:hover {
+  background: color-mix(in oklab, var(--tone) 10%, transparent);
+}
+
+.topo-group-kind {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  color: var(--tone);
+  background: color-mix(in oklab, var(--tone) 12%, transparent);
+}
+
+.topo-group-title {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--color-ink);
+  opacity: 0.82;
+}
+
+.topo-group-row:hover .topo-group-title {
+  opacity: 1;
+}
+
+.topo-group-count {
+  flex: none;
+  min-width: 14px;
+  padding-inline: 4px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  line-height: 14px;
+  text-align: center;
+  color: var(--color-ink-faint);
+  background: color-mix(in oklab, var(--color-ink) 7%, transparent);
+}
+
+.topo-group-row:hover .topo-group-count {
+  opacity: 0;
+}
+
+.topo-group-remove {
+  position: absolute;
+  right: 17px;
+  top: 50%;
+  translate: 0 -50%;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+  font-size: 13px;
+  line-height: 1;
+  color: var(--color-ink-faint);
+}
+
+.topo-group-row:hover .topo-group-remove {
+  display: inline-flex;
+}
+
+.topo-group-remove:hover {
+  color: #e5484d;
+  background: color-mix(in srgb, #e5484d 14%, transparent);
+}
+
+/* 环 = 普通下游接入点，不是大纲的目标项认领口 */
+.topo-group-dot {
+  right: -0.5px;
+  width: 9px;
+  height: 9px;
+  rotate: 0deg;
+  border-radius: 999px;
+  border-width: 1.8px;
+  border-color: var(--tone);
+}
+
+.topo-group-dot:hover {
+  box-shadow: 0 0 0 4px color-mix(in oklab, var(--tone) 22%, transparent);
+}
+
+.topo-group-empty {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  height: 100%;
+  padding: 10px 14px 14px;
+  font-size: 11.5px;
+  color: var(--color-ink-faint);
+}
+
+.topo-group-empty > span {
+  font-size: 10.5px;
+  opacity: 0.7;
 }
 
 /* ---------- 卡片两端的圆把手 ---------- */

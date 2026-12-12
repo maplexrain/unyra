@@ -17,5 +17,6 @@ export {
   noteCardHeight,
   examCardHeight,
   outlineCardHeight,
+  groupCardHeight,
   docCardHeight,
 } from '../../../../learn/v4/canvasMetrics'

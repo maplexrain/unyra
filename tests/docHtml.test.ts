@@ -52,8 +52,17 @@ describe('HTML 正文的渲染', () => {
     expect(out).toContain('<figcaption>')
     expect(out).toContain('的切线</figcaption>')
     expect(out).toContain('class="katex"')
-    // 公式源码不见了，说明真的渲染过而不是原样透传
+    // 公式源码不见了，说明真的渲染过而不是原样透传；但 data-tex 留住了源文
     expect(out).not.toContain('$y = x^2$')
+    expect(out).toContain('data-tex="y = x^2"')
+  })
+
+  it('公式只产 HTML 一份 DOM，不再带 katex-mathml', () => {
+    const out = renderNote('设 $E=mc^2$，则质量与能量等价。')
+    expect(out).toContain('class="katex"')
+    expect(out).toContain('data-tex="E=mc^2"')
+    expect(out).not.toContain('katex-mathml')
+    expect(out).not.toContain('<math')
   })
 
   it('代码里的 $ 是字面量，不渲染公式', () => {

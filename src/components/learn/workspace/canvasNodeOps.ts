@@ -9,7 +9,7 @@ import type { LearnStore } from '../../../learn/types'
 import { normalizeKey } from '../../../learn/v4/view'
 import { getV4Graph } from '../../../learn/v4/selectors'
 import { commitGraphInStore, deleteNodeInStore } from '../../../learn/v4/storeOps'
-import { createNode, linkNodes, unlinkNodes, updateNode } from '../../../learn/v4/ops'
+import { createNode, linkNodes, unlinkNodes, updateNode, addGroupMember, removeGroupMember } from '../../../learn/v4/ops'
 import type { NodeKind, NodePatch, OutlineData, V4GraphSlice } from '../../../learn/v4/types'
 import { kindLabel } from '../../../learn/v4/registry'
 import type { ChannelResult } from '../structure/canvasTypes'
@@ -30,6 +30,7 @@ const DEFAULT_TITLE: Partial<Record<NodeKind, string>> = {
   project: '项目',
   file: '文件',
   classroom: '课堂',
+  group: '归纳',
 }
 
 /** 建节点时的空业务数据交给类型自己的 blank 兜底；这里不再预填任何内容字段 */
@@ -172,6 +173,23 @@ export function canvasNodeOps({ getLatest, set }: Ctx) {
     createChildDoc(ownerId: string, title: string, slot?: string): string | null {
       const r = create('doc', ownerId, { title, ...(slot ? { portKey: slot } : {}) })
       return 'uuid' in r ? r.uuid : null
+    },
+
+    /** 归纳：只写 group.data.memberIds（必要时补一条同父边），不碰被归纳节点的业务与连线 */
+    addToGroup(groupId: string, memberId: string): ChannelResult {
+      const prev = getLatest()
+      const r = addGroupMember(getV4Graph(prev), groupId, memberId)
+      if (!r.ok) return { error: r.error }
+      commit(prev, r.state)
+      return { ok: true }
+    },
+
+    removeFromGroup(groupId: string, memberId: string): ChannelResult {
+      const prev = getLatest()
+      const r = removeGroupMember(getV4Graph(prev), groupId, memberId)
+      if (!r.ok) return { error: r.error }
+      commit(prev, r.state)
+      return { ok: true }
     },
 
     bindVideo(id: string, videoId: string | null): ChannelResult {

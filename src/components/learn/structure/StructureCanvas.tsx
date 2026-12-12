@@ -126,11 +126,11 @@ import {
   deriveCanvas,
   edgeCurve,
   edgeRoute,
-  slotAnchorY,
   type CanvasEdge,
   type CardView,
   type Point,
 } from './structureView'
+import { edgeAnchorOf } from './structureView/edgeAnchor'
 
 export interface StructureCanvasProps {
   store: LearnStore
@@ -158,6 +158,10 @@ export interface StructureCanvasProps {
   onConnect?: (fromUuid: string, toUuid: string, portKey?: string) => ChannelResult
   /** 断开一条连线（= 解绑 / 拆边；两端实体都不动） */
   onDisconnect?: (fromUuid: string, toUuid: string) => ChannelResult
+  /** 归纳：把非大纲节点拖进归纳卡（只存引用，必要时补同父边） */
+  onAddToGroup?: (groupUuid: string, memberUuid: string) => ChannelResult
+  /** 归纳：从行尾移出引用（不动节点与连线） */
+  onRemoveFromGroup?: (groupUuid: string, memberUuid: string) => ChannelResult
   /** 点大纲目标项：挂一份带标题的空文档（统一通道建实体），返回新文档 uuid */
   onCreateChildDoc?: (ownerNodeId: string, title: string, portKey?: string) => string | null
   /** 改笔记名（宿主走笔记节点的 editContent，页签跟着改） */
@@ -228,6 +232,8 @@ export const StructureCanvas = memo(function StructureCanvas({
   onDeleteNode,
   onConnect,
   onDisconnect,
+  onAddToGroup,
+  onRemoveFromGroup,
   onCreateChildDoc,
   onRenameNote,
   onAddOutlineEntry,
@@ -408,26 +414,11 @@ export const StructureCanvas = memo(function StructureCanvas({
 
 
   /**
-   * 连线的「大纲那一端」对准子级对应的那条目标项，而不是卡片顶部那个固定锚点。
-   * 从大纲卡出发的线都是树边（子级接文档或接大纲）；归属边（文档 → 它的大纲、挂件）没有目标项可言。
+   * 连线的「大纲那一端」对准子级对应的那条目标项；归纳卡则对准被内嵌节点那一行。
+   * 细节与兜底都在 structureView/edgeAnchor（这里只把当前 cards / dotY 绑进去）。
    */
   const anchorOf = useCallback(
-    (edge: CanvasEdge) => {
-      const from = cards.find((c) => c.uuid === edge.from)
-      const to = cards.find((c) => c.uuid === edge.to)
-      if (!from || !to || from.kind !== 'outline') return undefined
-      /*
-       * 优先用边自己带的 slot，再去按 childId 反查。
-       * 反查依赖大纲的 slots 已经填好 childId；首帧（节点数据/认领关系还没摊平）时
-       * 会全部落空，anchor 退到 EDGE_ANCHOR_Y，所有线就从卡片右上角一个点射出去。
-       */
-      const slot = edge.slot
-        ? from.slots?.find((s) => s.key === edge.slot)
-        : from.slots?.find((s) => s.childId === to.uuid)
-      if (!slot) return undefined
-      // 实测的圆点位置优先（DOM 量出来的才是真位置）；没量到就按行号算
-      return { from: dotY[`${from.uuid}|${slot.key}`] ?? slotAnchorY(slot.index) }
-    },
+    (edge: CanvasEdge) => edgeAnchorOf(edge, cards, dotY),
     [cards, dotY],
   )
   /** 连线画法：默认直线（见 learn/structure 的 EDGE_STYLES） */
@@ -676,6 +667,7 @@ export const StructureCanvas = memo(function StructureCanvas({
     onCreateNode: createNodeInScope,
     onToast,
     onDisconnect,
+    onAddToGroup,
   })
 
 
@@ -856,6 +848,7 @@ export const StructureCanvas = memo(function StructureCanvas({
           onGenerateClassroom={onGenerateClassroom}
           onOpenFileNode={onOpenFileNode}
           onDisconnect={onDisconnect}
+          onRemoveFromGroup={onRemoveFromGroup}
           onEnterScope={onEnterScope}
           onBindFile={onBindFile}
           onBindWebUrl={onBindWebUrl}

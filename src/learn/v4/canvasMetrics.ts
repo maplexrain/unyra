@@ -12,6 +12,8 @@ export const CARD_H = 76
 export const PROJ_CARD_W = Math.round(CARD_W * 1.5)
 /** 大纲卡加宽到 268（容纳目标项标题与删除操作） */
 export const OUTLINE_CARD_W = 268
+/** 归纳卡略宽于大纲卡：一行要同时放类型图标、标题和接入点 */
+export const GROUP_CARD_W = 288
 /** 笔记卡与大纲同宽（装得下可滚动的总结） */
 export const NOTE_CARD_W = 268
 
@@ -45,6 +47,16 @@ export function docCardHeight(hasExcerpt: boolean): number {
 export function outlineCardHeight(count: number): number {
   if (!count) return EMPTY_OUTLINE_H
   return Math.max(CARD_FRAME_H + OUTLINE_HEAD + (count + 1) * SLOT_ROW + CARD_PAD_B, CARD_H)
+}
+
+/**
+ * 归纳卡高度：标题行 + 每个被内嵌节点一行 + 底部留白。
+ * 行高复用 SLOT_ROW，接入点的 y 才能和实测的圆点位置对上（同 slotAnchorY）。
+ * 空归纳卡只显示一句「把节点拖进来」，按普通卡高给。
+ */
+export function groupCardHeight(count: number): number {
+  if (!count) return CARD_H
+  return Math.max(CARD_FRAME_H + OUTLINE_HEAD + count * SLOT_ROW + CARD_PAD_B, CARD_H)
 }
 
 export function noteCardHeight(hasSummary: boolean, summaryChars = 0): number {

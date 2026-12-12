@@ -150,10 +150,11 @@ describe('默认视图', () => {
     expect(viewOf(tab(note('n1', '笔记')))).toBe('source')
   })
 
-  it('本地文件按扩展名：md/html 默认编辑（分栏预览由 LiveSplitPreview 默认展开），媒体进媒体预览，其余文本一律编辑', () => {
-    // 合并页面后的口径：笔记 / markdown / html 打开默认进编辑模式并自动展开分栏预览
-    expect(viewOf(tab(local('C:/a/x.md')))).toBe('source')
-    expect(viewOf(tab(local('C:/a/x.markdown')))).toBe('source')
+  it('本地文件按扩展名：markdown 默认预览，html/其余文本默认编辑，媒体进媒体预览', () => {
+    // 用户口径：markdown 文件打开先看排版结果，要改正文再手动切编辑
+    expect(viewOf(tab(local('C:/a/x.md')))).toBe('preview')
+    expect(viewOf(tab(local('C:/a/x.markdown')))).toBe('preview')
+    expect(viewOf(tab(local('C:/a/x.MD')))).toBe('preview')
     expect(viewOf(tab(local('C:/a/x.html')))).toBe('source')
     expect(viewOf(tab(local('C:/a/x.HTML')))).toBe('source')
     // txt 没有渲染器：硬给一个「预览」只会是一片空白

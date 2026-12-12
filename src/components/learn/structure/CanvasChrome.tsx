@@ -130,6 +130,16 @@ export function KindIcon({ kind, size = 16 }: { kind: NodeKind; size?: number })
       </svg>
     )
   }
+  if (kind === 'group') {
+    // 两层堆叠 + 内嵌线条：视觉归纳，不是大纲的列表图标。
+    return (
+      <svg {...common}>
+        <rect x="3" y="5" width="14" height="14" rx="2.4" />
+        <path d="M7 9h6M7 12h4M7 15h5" />
+        <path d="M17 8h2.5a1.5 1.5 0 0 1 1.5 1.5V19a2 2 0 0 1-2 2h-9" />
+      </svg>
+    )
+  }
 
   return (
     <svg {...common}>

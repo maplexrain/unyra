@@ -268,6 +268,10 @@ export function useCanvasActions({
         if (onOpenClassroom) onOpenClassroom(card.uuid)
         return
       }
+      if (card.kind === 'group') {
+        onToast?.(t('归纳节点没有另一份页签：它只做视觉收纳；想打开某个节点，先从行尾把它移出归纳卡'))
+        return
+      }
       const rec = getNode(store, card.uuid)
       const host = getParent(store, card.uuid) ?? null
       // 打开页签要的是「真文档」：直连或经大纲两跳都要追到最近文档，不能把大纲当宿主

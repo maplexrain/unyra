@@ -25,12 +25,14 @@ export {
   examCardHeight,
   EMPTY_OUTLINE_H,
   outlineCardHeight,
+  groupCardHeight,
 } from './structureView/cardMetrics'
 
 export type {
   OutlineSlotView,
   CardView,
   ExamAttemptRow,
+  GroupMemberView,
   CanvasEdge,
   CanvasView,
 } from './structureView/viewModel'

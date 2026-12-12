@@ -20,6 +20,14 @@ export interface OutlineSlotView {
   childId: string | null
 }
 
+/** 归纳卡里的一行：指向真实节点，不是副本 */
+export interface GroupMemberView {
+  uuid: string
+  title: string
+  kind: NodeKind
+  childCount: number
+}
+
 /** 一张卡的视图模型（组件只认它，不碰 store） */
 export interface CardView {
   uuid: string
@@ -62,6 +70,8 @@ export interface CardView {
   }
   /** 网页卡：logo、页面截图，以及地址（空串 = 待绑定，卡面出地址输入框；不显示 url 本身） */
   web?: { url: string; icon?: string; shot?: string; shotAspect?: number }
+  /** 归纳卡：被折进来的真实节点行（渲染层内嵌，数据层仍是兄弟） */
+  members?: GroupMemberView[]
   video?: { videoId: string | null; input: string; confirmed: boolean }
   /**
    * 教学文档 / 网页节点上的全部标注（标记 + 注解 + 了解）。
@@ -89,6 +99,8 @@ export interface CanvasEdge {
   to: string
   /** 这条树边认领的是大纲里的哪条目标项；有它就不必再从 target 反查 childId */
   slot?: string
+  /** 归纳卡出边：原本从哪个被内嵌节点出发（数据边仍以该节点为 from） */
+  via?: string
 }
 
 export interface CanvasView {

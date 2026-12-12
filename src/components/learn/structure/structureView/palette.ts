@@ -24,6 +24,7 @@ const TONED_KINDS = new Set<NodeKind>([
   'file',
   'web',
   'classroom',
+  'group',
 ])
 
 /**

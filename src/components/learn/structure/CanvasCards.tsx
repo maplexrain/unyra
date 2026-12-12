@@ -31,6 +31,7 @@ import { DocBody } from './cards/DocBody'
 import { ExamBody } from './cards/ExamBody'
 import { OutlineBody } from './cards/OutlineBody'
 import { ProjectBody } from './cards/ProjectBody'
+import { GroupBody } from './cards/GroupBody'
 import type { SlotEditState } from './cards/types'
 
 export type { SlotEditState }
@@ -97,6 +98,8 @@ export interface CanvasCardsProps {
   onBindFile?: (nodeUuid: string, patch: { fileKind?: FileNodeKind; url?: string; title?: string; titleCustomized?: boolean; pathBound?: boolean; manualPath?: boolean }) => ChannelResult
   /** 待绑定的网页卡：把卡面输入框里的地址写进节点（写一次就锁死，见 learn/v4/kinds/web） */
   onBindWebUrl?: (nodeUuid: string, raw: string) => ChannelResult
+  /** 归纳卡行尾的 ×：只解除引用，不动节点本身与它的连线 */
+  onRemoveFromGroup?: (groupUuid: string, memberUuid: string) => void
   /** 用户按到一张卡：清掉这张卡的新节点标记（创建时自动选中不算） */
   onMarkNodeSeen?: (nodeUuid: string) => void
   onToast?: (msg: string) => void
@@ -161,6 +164,7 @@ export function CanvasCards({
   onEnterScope,
   onBindFile,
   onBindWebUrl,
+  onRemoveFromGroup,
   onMarkNodeSeen,
   onToast,
 }: CanvasCardsProps) {
@@ -277,7 +281,9 @@ export function CanvasCards({
                     onEdit={(a) => editAnnotation(card, a)}
                   />
 
-                  {card.kind === 'outline' ? (
+                  {card.kind === 'group' ? (
+                    <GroupBody card={card} onRemoveFromGroup={onRemoveFromGroup} />
+                  ) : card.kind === 'outline' ? (
                     <OutlineBody
                       card={card}
                       slots={slots}
