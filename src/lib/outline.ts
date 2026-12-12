@@ -31,15 +31,13 @@ const HEADING_SELECTOR = 'h1, h2, h3, h4, h5, h6'
 /**
  * 标题里的一段公式在渲染结果里长这样：
  *
- *   <span class="katex">
- *     <span class="katex-mathml"><math>…<annotation encoding="application/x-tex">E=mc^2</annotation></math></span>
+ *   <span class="katex" data-tex="E=mc^2">
  *     <span class="katex-html">…渲染好的字形…</span>
  *   </span>
  *
- * 公式的源码只留在 annotation 里，而 textContent 会把 MathML、HTML 两份字形
- * 连同 annotation 一起读出来——直接用它，大纲里出现的会是「E=mc2E=mc^2E=mc2」。
- * 因此遇到 .katex 就取回 LaTeX 源，还原成 $…$：调用方用同一套 Markdown 再渲染一次，
- * 大纲里的公式才与正文里的一模一样。
+ * 公式的源码不再放进 MathML：Markdown 渲染统一走 `output:'html'`，源文挂在
+ * `data-tex` 上（见 lib/markdown 的 markKatexSource）。这里优先读它；旧 DOM、
+ * 导出件里还带 annotation 的，继续走原来的 MathML 分支。
  */
 function textOf(node: Node, out: string[]): void {
   if (node.nodeType === 3 /* TEXT_NODE */) {
@@ -49,7 +47,9 @@ function textOf(node: Node, out: string[]): void {
   if (node.nodeType !== 1 /* ELEMENT_NODE */) return
   const el = node as HTMLElement
   if (el.classList.contains('katex')) {
-    const tex = el.querySelector('annotation[encoding="application/x-tex"]')?.textContent?.trim()
+    const tex =
+      el.getAttribute('data-tex')?.trim() ||
+      el.querySelector('annotation[encoding="application/x-tex"]')?.textContent?.trim()
     if (tex) {
       // 标题里一律按行内公式还原：$$ 会让 marked 渲染成独占一行的块级公式，
       // 那一行就不再是「一行标题」了

@@ -29,6 +29,7 @@ export type {
   FileOcrLine,
   FileOcrPage,
   ClassroomData,
+  GroupData,
   NodeDataMap,
   NodeRecord,
   NodeEdge,
@@ -160,6 +161,14 @@ export interface AttemptRow {
   attemptId: string
 }
 
+/** 归纳卡里的一个成员行：只是真实节点在渲染层的投影，鼠标接入点仍接真实节点 */
+export interface GroupMemberRow {
+  uuid: string
+  title: string
+  kind: NodeKind
+  childCount: number
+}
+
 /**
  * 一张卡的呈现数据（纯文本 + 少量结构化附注）。
  * 结构化附注（attempts / video / project / file）是卡面专属的展示载荷，
@@ -184,6 +193,8 @@ export interface CardPresentation {
    * 卡面不显示 url；`url` 只为「待绑定」判断用（空串 = 还没填地址，卡面给输入框）。
    */
   web?: { url: string; icon?: string; shot?: string; shotAspect?: number }
+  /** 归纳卡：被折进来的成员行（真实节点，不是副本） */
+  members?: GroupMemberRow[]
 }
 
 /** 一种节点类型的全部声明：拓扑 + 数据生命周期 + agent 文档 + 画布 */

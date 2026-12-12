@@ -63,10 +63,84 @@ function buildKatexCharMacros(): Record<string, string> {
 
 export const KATEX_CHAR_MACROS = buildKatexCharMacros()
 
+/**
+ * KaTeX 默认 `htmlAndMathml`：每个公式同时生成 `.katex-html` 与 `.katex-mathml`
+ * 两棵 DOM。教学文档里动辄上百个公式，后者在大纲/复制时只在 `annotation` 里
+ * 用到，却让布局对象近乎翻倍。这里统一只产 HTML，并把 TeX 源放到 `.katex`
+ * 的 `data-tex` 上——`outline.ts` 与复制映射仍能拿回源文，显示层不再排 MathML。
+ */
+function escapeTexAttr(tex: string): string {
+  return tex
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+}
+
+export function markKatexSource(html: string, tex: string): string {
+  const source = ` data-tex="${escapeTexAttr(tex)}"`
+  const marked = html.replace('<span class="katex">', `<span class="katex"${source}>`)
+  // 渲染失败时 KaTeX 会给 `.katex-error`；包一层仍让大纲/复制能找回源文。
+  return marked === html ? `<span data-tex="${escapeTexAttr(tex)}">${html}</span>` : marked
+}
+
+/**
+ * 导出件与超级文档 iframe 的公式仍走浏览器原生 MathML（零字体依赖，见 export.css /
+ * superdocHtml）。应用内为了少一半布局对象只产 HTML，这里在离开应用前按 data-tex
+ * 把 MathML 那一份补回来——只发生在导出/拼 iframe 时，不在每次切页签的路径上。
+ */
+export function ensureKatexMathMl(root: ParentNode): void {
+  const doc = (root as Node).ownerDocument ?? document
+  for (const node of Array.from(root.querySelectorAll<HTMLElement>('.katex[data-tex]'))) {
+    if (node.querySelector(':scope > .katex-mathml')) continue
+    const tex = node.dataset.tex?.trim()
+    if (!tex) continue
+    try {
+      const math = katex.renderToString(tex, {
+        output: 'mathml',
+        displayMode: !!node.closest('.katex-display'),
+        throwOnError: false,
+        strict: 'ignore',
+        macros: KATEX_CHAR_MACROS,
+      })
+      const box = doc.createElement('span')
+      box.innerHTML = math
+      const mathEl = box.querySelector('math')
+      if (!mathEl) continue
+      // output:'mathml' 只给 <span class="katex"><math>…；导出/iframe 的 CSS 认 .katex-mathml
+      const wrapper = doc.createElement('span')
+      wrapper.className = 'katex-mathml'
+      wrapper.appendChild(mathEl)
+      node.insertBefore(wrapper, node.firstChild)
+    } catch {
+      // 导出时个别公式补不上 MathML 不该让整份文档失败；HTML 那份还在
+    }
+  }
+}
+
+function katexExtension() {
+  const extension = markedKatex({
+    throwOnError: false,
+    nonStandard: true,
+    macros: KATEX_CHAR_MACROS,
+    strict: 'ignore',
+    output: 'html',
+  })
+  for (const item of extension.extensions ?? []) {
+    if (!('renderer' in item) || typeof item.renderer !== 'function') continue
+    const render = item.renderer
+    item.renderer = function (token) {
+      const html = render.call(this, token)
+      return html ? markKatexSource(html, (token as { text?: string }).text ?? '') : html
+    }
+  }
+  return extension
+}
+
 // nonStandard：允许公式紧贴中文字符（两侧无空格），符合中文书写习惯
 // strict 关掉：笔记里会往公式里打 emoji / 中文（✅、变量名都是汉字），
 // KaTeX 本来就渲染不出这些字符，默认的 strict:'warn' 只剩下刷控制台的份
-marked.use(markedKatex({ throwOnError: false, nonStandard: true, macros: KATEX_CHAR_MACROS, strict: 'ignore' }))
+marked.use(katexExtension())
 marked.use({ gfm: true, breaks: true })
 
 /* ---------- 围栏 → 内置渲染 ---------- */
@@ -214,13 +288,15 @@ function mathInText(text: string): string {
     const tex = (display ?? inline ?? '').trim()
     if (!tex) return raw
     try {
-      return katex.renderToString(tex, {
+      const html = katex.renderToString(tex, {
         throwOnError: false,
         displayMode: display !== undefined,
         strict: 'ignore',
         // 与 marked-katex 用同一套字符宏，图注里的公式才不会又冒出警告
         macros: KATEX_CHAR_MACROS,
+        output: 'html',
       })
+      return markKatexSource(html, tex)
     } catch {
       // 渲染不出来就原样留着：宁可看到源码，也不要让图注整段消失
       return raw

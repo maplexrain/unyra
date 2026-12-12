@@ -228,6 +228,17 @@ export function useCanvasChannel({
     [ops],
   )
 
+  /** 归纳卡：拖入 / 行尾移出。只改引用，不动层级与被归纳节点的连线。 */
+  const canvasAddToGroup = useCallback(
+    (groupUuid: string, memberUuid: string) => ops.addToGroup(groupUuid, memberUuid),
+    [ops],
+  )
+
+  const canvasRemoveFromGroup = useCallback(
+    (groupUuid: string, memberUuid: string) => ops.removeFromGroup(groupUuid, memberUuid),
+    [ops],
+  )
+
   const canvasRenameNote = useCallback(
     (noteUuid: string, to: string) => ops.renameNote(noteUuid, to),
     [ops],
@@ -403,6 +414,8 @@ export function useCanvasChannel({
       onDeleteNode: canvasDeleteNode,
       onConnect: canvasConnect,
       onDisconnect: canvasDisconnect,
+      onAddToGroup: canvasAddToGroup,
+      onRemoveFromGroup: canvasRemoveFromGroup,
       onCreateChildDoc: createChildDoc,
       onRenameNote: canvasRenameNote,
       onAddOutlineEntry: canvasAddOutlineEntry,
@@ -553,7 +566,7 @@ export function useCanvasChannel({
         ops.updateVideoNode(nodeUuid, patch),
       onGenerateClassroom: (classroomUuid: string) => startGenerateClassroom(classroomUuid),
     }),
-    [canvasCreateNode, canvasDeleteNode, canvasConnect, canvasDisconnect, createChildDoc, canvasRenameNote, canvasAddOutlineEntry, canvasRenameOutlineEntry, canvasDeleteOutlineEntry, generateDocForNode, startPrereqOutline, startGenerateClassroom, startOutlineGuide, openOutlineGuide, startNoteSummary, markNodeSeen, ops, openTab, getLatest, set, store, onToast],
+    [canvasCreateNode, canvasDeleteNode, canvasConnect, canvasDisconnect, canvasAddToGroup, canvasRemoveFromGroup, createChildDoc, canvasRenameNote, canvasAddOutlineEntry, canvasRenameOutlineEntry, canvasDeleteOutlineEntry, generateDocForNode, startPrereqOutline, startGenerateClassroom, startOutlineGuide, openOutlineGuide, startNoteSummary, markNodeSeen, ops, openTab, getLatest, set, store, onToast],
   )
 
   return { requestGenerateDoc, updateStructure, canvasChannel }

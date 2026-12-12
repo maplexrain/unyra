@@ -95,13 +95,18 @@ export const DocPane = memo(function DocPane({
 
   return (
     /*
-      隐藏用 hidden 属性与 hidden 类（display:none）：它彻底移出排版树，不参与样式重算、排版与绘制。
-      拖动两栏分割线改宽度时，未激活的常驻正文完全不参与每帧的几何重排，保证拖拽 60fps 丝滑跟手。
+      隐藏不用 display:none，改用 content-visibility:hidden：
+      两者都不参与当前绘制，但后者保留已经排过的布局/样式状态，切回时不必把整篇
+      教学文档从零再排一遍（trace 里这次重排就是 1.84s）。隐藏片仍占 absolute
+      的一层，pointer-events 关掉，不改变 flex 里正在显示的那一片。
     */
     <div
       data-doc-pane={active ? 'active' : 'idle'}
-      className={active ? 'print-flat relative flex min-h-0 flex-1 flex-col moji-tab-transition' : 'hidden'}
-      {...(!active ? { hidden: true } : {})}
+      className={
+        active
+          ? 'print-flat relative flex min-h-0 flex-1 flex-col moji-tab-transition'
+          : 'doc-pane-idle pointer-events-none absolute inset-0'
+      }
     >
       <NodeNote
         // key 绑「节点 + 文档」：两者任一变化都卸载重挂，注解窗口、选中菜单等

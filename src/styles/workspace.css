@@ -571,6 +571,16 @@
   transition: none !important;
 }
 
+/*
+ * 未激活的常驻正文片：保留 DOM 与滚动位置，但不参与当前绘制和布局。
+ * 用 content-visibility 而不是 display:none——后者会把整棵子树的布局状态丢掉，
+ * 切回来时浏览器只能从零排一遍（教学文档 13,191 个布局对象，单次 1.84s）。
+ * absolute 让它不占 flex 的位置；当前显示的那一片仍是正常流里的 flex-1。
+ */
+.doc-pane-idle {
+  content-visibility: hidden;
+}
+
 /* 聊天列只在副栏形态里被量出宽度；开合时它从满宽压到左列 / 再铺回满宽 */
 .moji-chat-layer {
   transition:

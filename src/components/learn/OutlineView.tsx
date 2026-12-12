@@ -28,6 +28,8 @@ export type CanvasChannelProps = Pick<
   | 'onDeleteNode'
   | 'onConnect'
   | 'onDisconnect'
+  | 'onAddToGroup'
+  | 'onRemoveFromGroup'
   | 'onCreateChildDoc'
   | 'onRenameNote'
   | 'onAddOutlineEntry'

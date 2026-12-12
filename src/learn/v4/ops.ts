@@ -5,8 +5,8 @@
  * 落盘由 `persist.ts` 按引用比对算脏集；撤销由 `undo.ts` 出快照。
  */
 
-import type { KnowledgeItem, NodeEdge, NodeKind, NodePatch, NodeRecord, ValidateCtx, V4GraphSlice } from './types'
-import { canConnect } from './graph'
+import type { GroupData, KnowledgeItem, NodeEdge, NodeKind, NodePatch, NodeRecord, ValidateCtx, V4GraphSlice } from './types'
+import { canConnect, parentsOf } from './graph'
 import { captureDeleteUndo } from './undo'
 import type { DeleteUndoSnapshot } from './types'
 import { getKindSpec } from './registry'
@@ -141,6 +141,94 @@ export function unlinkNodes(state: V4GraphSlice, from: string, to: string): V4Gr
   return edges.length === state.edges.length ? state : { ...state, edges }
 }
 
+type GroupOpResult = { ok: true; state: V4GraphSlice } | { ok: false; error: string }
+
+/**
+ * 把一张非大纲节点收进归纳卡。
+ *
+ * **只改 group.data.memberIds 和必要的「同父」结构，不碰节点的业务数据、连线与下游。**
+ * 归纳节点与被内嵌节点必须是同一父级下的兄弟：
+ * - 两边都游离：直接收；
+ * - 一边已有父级 P、另一边游离：把游离的那个挂到 P 下（只补一条父子边）；
+ * - 两边同父：直接收；
+ * - 两边父级不同：拒绝（不偷偷搬家）。
+ *
+ * 连线仍然从被内嵌节点出发 / 落到被内嵌节点上；归纳卡只是渲染层的中转。
+ */
+export function addGroupMember(state: V4GraphSlice, groupId: string, memberId: string): GroupOpResult {
+  const group = state.nodes[groupId]
+  const member = state.nodes[memberId]
+  if (!group || group.kind !== 'group') return { ok: false, error: '归纳节点不存在' }
+  if (!member) return { ok: false, error: '要归纳的节点不存在' }
+  if (group.goalId !== member.goalId) return { ok: false, error: '跨目标不能归纳' }
+  if (member.kind === 'outline') return { ok: false, error: '大纲节点有自己的目标项接口，不能收进归纳节点' }
+  if (member.kind === 'group') return { ok: false, error: '归纳节点不能嵌套另一个归纳节点' }
+  if (groupId === memberId) return { ok: false, error: '归纳节点不能归纳自己' }
+  if (state.goals.some((g) => g.rootNodeId === memberId)) {
+    return { ok: false, error: '目标根节点不能收进归纳节点' }
+  }
+  const data = group.data as GroupData
+  if (data.memberIds.includes(memberId)) return { ok: true, state }
+
+  // 一张节点只能属于一个归纳卡：先在别的归纳卡里找到它就拒绝，避免引用两份。
+  for (const n of Object.values(state.nodes)) {
+    if (n.kind === 'group' && n.id !== groupId && (n.data as GroupData).memberIds.includes(memberId)) {
+      return { ok: false, error: `「${member.title}」已经在另一张归纳卡里了` }
+    }
+  }
+
+  const groupParents = parentsOf(state, groupId)
+  const memberParents = parentsOf(state, memberId)
+  if (groupParents.length > 1) return { ok: false, error: '归纳节点有多个上级，先理顺层级再归纳' }
+  if (memberParents.length > 1) return { ok: false, error: '这个节点有多个上级，先理顺层级再归纳' }
+  if (groupParents.length && memberParents.length && groupParents[0] !== memberParents[0]) {
+    return { ok: false, error: '这个节点和归纳节点的父级不同：归纳只收同父级或没有父级的节点' }
+  }
+  if (groupParents[0] === memberId) {
+    return { ok: false, error: '不能把归纳节点的上级收进它自己里面' }
+  }
+
+  let next = state
+  const now = Date.now()
+  if (!groupParents.length && memberParents.length) {
+    // 节点已有父级、归纳卡还游离：让归纳卡认这个父级，二者成为兄弟。
+    const check = canConnect(next, memberParents[0], groupId)
+    if (!check.ok) return { ok: false, error: check.reason }
+    next = pushEdge(next, { from: memberParents[0], to: groupId, createdAt: now })
+  } else if (groupParents.length && !memberParents.length) {
+    // 归纳卡已有父级、节点还游离：把节点挂到同一个父级下。
+    const check = canConnect(next, groupParents[0], memberId)
+    if (!check.ok) return { ok: false, error: check.reason }
+    next = pushEdge(next, { from: groupParents[0], to: memberId, createdAt: now })
+  }
+
+  const current = next.nodes[groupId]
+  if (!current || current.kind !== 'group') return { ok: false, error: '归纳节点不存在' }
+  const currentGroup = current as NodeRecord<'group'>
+  const currentData = currentGroup.data
+  const updated: NodeRecord<'group'> = {
+    ...currentGroup,
+    data: { ...currentData, memberIds: [...currentData.memberIds, memberId] },
+    updatedAt: now,
+  }
+  return { ok: true, state: { ...next, nodes: { ...next.nodes, [groupId]: updated } } }
+}
+
+/** 从归纳卡里移除一个引用；不动层级、不动被移除节点的任何连线。 */
+export function removeGroupMember(state: V4GraphSlice, groupId: string, memberId: string): GroupOpResult {
+  const group = state.nodes[groupId]
+  if (!group || group.kind !== 'group') return { ok: false, error: '归纳节点不存在' }
+  const groupNode = group as NodeRecord<'group'>
+  const data = groupNode.data
+  if (!data.memberIds.includes(memberId)) return { ok: true, state }
+  const updated: NodeRecord<'group'> = {
+    ...groupNode,
+    data: { ...data, memberIds: data.memberIds.filter((id) => id !== memberId) },
+    updatedAt: Date.now(),
+  }
+  return { ok: true, state: { ...state, nodes: { ...state.nodes, [groupId]: updated } } }
+}
+
 /**
  * 删节点：不连坐子节点（它们变成游离），并**一次性**清理跟着它走的 4 处旧泄漏。
  *
@@ -154,6 +242,17 @@ export function deleteNode(state: V4GraphSlice, id: string): DeleteResult {
 
   const nodes = { ...state.nodes }
   delete nodes[id]
+  // 被删节点如果被归纳卡引用：只把引用摘掉（不连坐归纳卡，也不动别的行）。
+  for (const [nid, n] of Object.entries(nodes)) {
+    if (n.kind !== 'group') continue
+    const data = n.data as GroupData
+    if (!data.memberIds.includes(id)) continue
+    nodes[nid] = {
+      ...n,
+      data: { ...data, memberIds: data.memberIds.filter((memberId) => memberId !== id) },
+      updatedAt: Date.now(),
+    }
+  }
   const edges = state.edges.filter((e) => e.from !== id && e.to !== id)
 
   // 目标不再有「根文档」：删掉任何节点都只从图里移除它，不自动扶正兄弟节点；

@@ -44,7 +44,6 @@ export function docBodyOf(groupId?: string): HTMLElement | null {
   if (!area) return null
   return (
     area.querySelector<HTMLElement>('[data-doc-pane="active"]') ??
-    area.querySelector<HTMLElement>('[data-doc-pane]:not([hidden])') ??
     area.querySelector<HTMLElement>('[data-file-pane]:not([hidden])') ??
     area
   )
@@ -54,11 +53,11 @@ export function docBodyOf(groupId?: string): HTMLElement | null {
  * **显示着的那一片正文**。
  *
  * 页签常驻之后（见 learn/resident），文档区里同时躺着好几片正文，只有一片是显示的，
- * 其余带 hidden 属性（display:none）。凡是「对着眼前这份文档做的事」——找文字、滚动、
- * ui.dom、导出时抓图——都必须落在这片上：落在整个文档区上会把别的文档里的内容
- * 也扫进来（找错地方、导出张数对不上）。
+ * 其余是 data-doc-pane="idle"（content-visibility:hidden，仍留在 DOM 里保滚动位置）。
+ * 凡是「对着眼前这份文档做的事」——找文字、滚动、ui.dom、导出时抓图——都必须落在这片上：
+ * 落在整个文档区上会把别的文档里的内容也扫进来（找错地方、导出张数对不上）。
  *
- * 没有常驻片时（本地文件、超级文档、试卷副本、空态）回落到文档区本身，行为与从前一致。
+ * 没有 active 的常驻片时（本地文件、超级文档、试卷副本、空态）回落到文档区本身，行为与从前一致。
  */
 export function visibleDocBody(): HTMLElement | null {
   return docBodyOf()

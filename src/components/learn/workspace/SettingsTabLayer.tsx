@@ -1,8 +1,9 @@
 /**
- * 设置页的常驻保活层。
+ * 设置页的宿主层。
  *
- * 设置页签开着就挂在 DOM 里，切去文档 / 聊天只加 hidden，不卸载：
- * 左栏分页、输入框草稿与滚动位置都能保留。当前设置页签由 activeId 决定。
+ * 只挂当前显示的设置页：隐藏时直接卸载，不再让 SettingsPanel / 外观设置
+ * 在 display:none 里跟着学习区每次 store 更新重渲染。设置分页、草稿都落盘/
+ * 存在 localStorage，重新打开会按保存的状态恢复；滚动位置不保留是这个取舍的代价。
  */
 import type { LearnTab } from '../../../learn/types'
 import type { GroupBodyCtx } from './GroupBodyCtx'
@@ -17,20 +18,14 @@ export function SettingsTabLayer({
   activeId: string | null
   ctx: GroupBodyCtx
 }) {
-  if (tabs.length === 0) return null
+  const tab = tabs.find((t) => t.id === activeId)
+  if (!tab) return null
   return (
-    <>
-      {tabs.map((t) => {
-        const visible = t.id === activeId
-        return (
-          <div
-            key={t.id}
-            className={`absolute inset-0 z-10 flex min-h-0 min-w-0 ${visible ? '' : 'hidden pointer-events-none'}`}
-          >
-            <SettingsPage ctx={ctx} />
-          </div>
-        )
-      })}
-    </>
+    <div
+      key={tab.id}
+      className="absolute inset-0 z-10 flex min-h-0 min-w-0"
+    >
+      <SettingsPage ctx={ctx} />
+    </div>
   )
 }

@@ -82,6 +82,7 @@ const NODE_ICON: Record<NodeKind, typeof BookOpen> = {
   project: FolderKanban,
   file: FileIcon,
   web: Globe,
+  group: Layers,
 }
 
 function nodeTitle(node: NodeRecord): string {

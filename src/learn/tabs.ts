@@ -430,7 +430,8 @@ export function tabTrail(
  * 默认值按文档类型给（用户口径：**同一页面、左侧按钮切模式**）：
  * - 教学文档与超级文档默认**阅读**（教学文档多半是导师写好给人看的；超级文档是交互页），
  *   切到编辑模式时自动展开分栏预览（见 workspace/EditorPane）；
- * - 笔记、markdown 与 html 默认**编辑**，并自动打开分栏实时预览（LiveSplitPreview 的默认态）；
+ * - 笔记与 html 默认**编辑**，并自动打开分栏实时预览（LiveSplitPreview 的默认态）；
+ * - markdown 文件默认**预览**：打开先看排版好的内容，要改正文再手动切编辑；
  * - 其余文本（txt 之类）默认编辑——给一个纯文本文件渲染出一个「预览」是骗人的。
  *
  * empty = 这份正文此刻是空的（见 LearnWorkspace 的 emptyNote）：空笔记的预览是一片空白，
@@ -444,13 +445,14 @@ export function viewOf(tab: LearnTab, empty = false): DocView {
   if (empty) return 'source'
   // 笔记默认进编辑模式（用户指令：笔记默认编辑，且默认打开分栏实时预览）
   if (tab.ref.kind === 'note') return 'source'
-  // 本地文件与工作区文件同一套默认：媒体进媒体预览，其余文本一律编辑（md/html 也不例外，
-  // 它们的分栏预览由 LiveSplitPreview 默认展开）
+  // 本地文件与工作区文件同一套默认：媒体进媒体预览，markdown 默认预览，其余文本编辑
   if (tab.ref.kind === 'local' || tab.ref.kind === 'ws') {
     const name = tab.ref.kind === 'local' ? tab.ref.path : tab.ref.seg
     if (isMediaFile(name)) return 'media'
     // DOCX / EPUB 是专用页：没有源码/预览二选一，交给自己的组件渲染
     if (hasDedicatedFileView(name)) return 'preview'
+    const ext = extOf(name)
+    if (ext === '.md' || ext === '.markdown') return 'preview'
     return 'source'
   }
   return 'preview'

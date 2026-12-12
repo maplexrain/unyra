@@ -38,7 +38,7 @@ export interface CardGraph {
   cards: CardNode[]
   byUuid: Map<string, CardNode>
   /** `slot` 是原边上的目标项 key：连线要对准哪一行，不能靠目标卡反查（反查会在首帧丢） */
-  edges: Array<{ from: string; to: string; slot?: string }>
+  edges: Array<{ from: string; to: string; slot?: string; via?: string }>
   heightOf: (c: { uuid: string; kind: NodeKind }) => number
 }
 
@@ -123,10 +123,31 @@ export function buildCardGraph(
   /** 当前作用域的成员集合：算「子域 N」时不能只看当前 byUuid（嵌套 bundle 可能已经删掉更深层的卡） */
   const scopeIds = new Set(ids)
 
+  /*
+   * 归纳节点 → 被内嵌节点：只在**渲染层**生效。被引用节点不单独出卡，
+   * 但它们的出边会被改挂到归纳卡对应行的接入点上（见下方 edges 的 `via`）。
+   * 同一节点被多张归纳卡引用时只认第一张，旧数据也不会画出重影。
+   */
+  const groupOfMember = new Map<string, string>()
+  for (const id of ids) {
+    const n = slice.nodes[id]
+    if (!n || n.kind !== 'group') continue
+    const members = (n.data as { memberIds?: string[] }).memberIds ?? []
+    for (const memberId of members) {
+      if (memberId === id || groupOfMember.has(memberId)) continue
+      const member = slice.nodes[memberId]
+      if (!member || member.goalId !== goalId || !scopeIds.has(memberId)) continue
+      if (member.kind === 'outline' || member.kind === 'group') continue
+      groupOfMember.set(memberId, id)
+    }
+  }
+
   const byUuid = new Map<string, CardNode>()
   for (const id of ids) {
     const node = slice.nodes[id]
     if (!node) continue
+    // 被归纳的节点不单独出卡：它已经在归纳卡的行里。
+    if (groupOfMember.has(id)) continue
     const presented = getKindSpec(node.kind).canvas.present(node, ctx)
     const claimed = node.kind === 'doc' ? claimedTitle(slice, node.id) : undefined
     // 教学文档、网页节点与本地文件节点都把标注存在自己的 data 上；拓扑卡只负责统计与回跳
@@ -148,6 +169,7 @@ export function buildCardGraph(
       ...(presented.file ? { file: presented.file } : {}),
       ...(presented.web ? { web: presented.web } : {}),
       ...(presented.video ? { video: presented.video } : {}),
+      ...(presented.members ? { members: presented.members } : {}),
       ...(annotations && annotations.length ? { annotations } : {}),
       ...(node.isNew ? { isNew: true } : {}),
       ...(node.kind === 'outline' && parentsOf(slice, id).length === 0 ? { free: true } : {}),
@@ -164,9 +186,28 @@ export function buildCardGraph(
   }
 
   /* 连线：切片里的边（已在 bridge 侧把「文档 → 树成员」翻译成「大纲 → 子级」） */
-  let edges: Array<{ from: string; to: string; slot?: string }> = []
+  let edges: Array<{ from: string; to: string; slot?: string; via?: string }> = []
   const seen = new Set<string>()
   for (const e of slice.edges) {
+    const fromGroup = groupOfMember.get(e.from)
+    const toGroup = groupOfMember.get(e.to)
+    // 指向被内嵌节点的入边不在画布上单画：归纳卡与它共享父级，父边已经落在归纳卡上。
+    if (toGroup) continue
+    if (fromGroup) {
+      // 被内嵌节点的出边改从归纳卡画：`via` 记住真实起点，锚点用它对应的那一行。
+      const from = byUuid.get(fromGroup)
+      const to = byUuid.get(e.to)
+      if (!from || !to || fromGroup === e.to) continue
+      const key = `${fromGroup}>${e.to}>${e.from}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      edges.push({ from: fromGroup, to: e.to, via: e.from, ...(e.slot ? { slot: e.slot } : {}) })
+      if (!to.parent) {
+        to.parent = from
+        from.next.push(to)
+      }
+      continue
+    }
     const from = byUuid.get(e.from)
     const to = byUuid.get(e.to)
     if (!from || !to) continue

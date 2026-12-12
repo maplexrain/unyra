@@ -38,8 +38,8 @@ describe('PDF 文档与页签行为规范', () => {
       createdAt: Date.now(),
       ref: { kind: 'local', path: 'C:/test.md' },
     }
-    // 合并页面后的口径：markdown 默认编辑模式（分栏预览由 LiveSplitPreview 默认展开）
-    expect(viewOf(mdTab)).toBe('source')
+    // 2026-12-12 口径：markdown 文件默认预览；要改正文手动切编辑
+    expect(viewOf(mdTab)).toBe('preview')
 
     const txtTab: LearnTab = {
       id: 'local:C:/test.txt',
