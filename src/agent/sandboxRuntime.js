@@ -214,11 +214,11 @@ function makeApi() {
 const DEPRECATED_HINTS = {
   docs: '没有 api.docs 这一组：读正文用 api.node.get(uuid) 的 data.teaching，写用 api.node.update(uuid, { data: { teaching } })。',
   description: 'api.description 已退役：改描述用 api.node.update(uuid, { data: { description } })。',
-  review: '没有 api.review：复习计划写进大纲节点（api.node.list({ kind: \'outline\' }) 找 id 后 api.node.update），学习状态用 api.state.*。',
+  review: '没有 api.review：复习安排写进 api.task.*，掌握状态与错法用 api.state.*。',
   retrieval: '没有 api.retrieval：联网检索请用 api.web.search。',
   note: '没有 api.note 这一组：笔记是节点——api.node.list({ kind: \'note\' }) 查 id，api.node.create / update 读写 content。',
   stats: 'api.stats 不存在：阅读事实用 api.reading.*，注意力用 api.attention.get。',
-  mind: 'api.mind 不存在：知识结构用 api.node.list({ kind: \'outline\' }) / api.node.get(id)，记忆用 api.memory.*。',
+  mind: 'api.mind 不存在：知识结构用 api.node.list() / api.node.get(id)，记忆用 api.memory.*。',
   checkin: 'api.checkin 不存在：没有打卡数据这一组。',
   plot: 'api.plot 不存在：图像请写进教学文档（```plot 围栏），静态素材用 api.res.*。',
   methods: 'api.methods 不存在：方法调用请用 api.method.call(name, ...args)。',

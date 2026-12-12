@@ -1,16 +1,15 @@
 /**
- * 画布通道的节点算子树（V4）：建 / 删 / 连 / 断 / 改名 / 大纲目标项增删改。
+ * 画布通道的节点算子树（V4）：建 / 删 / 连 / 断 / 改名 / 分组 / 绑定。
  *
  * 每个动作都是「现投影 → 算子 → 投影回 store」，与 agent 的 api.node.* 走同一条
  * `learn/v4` 路；这里只把算子回执翻成画布组件认的 `ChannelResult`。
  */
 
 import type { LearnStore } from '../../../learn/types'
-import { normalizeKey } from '../../../learn/v4/view'
 import { getV4Graph } from '../../../learn/v4/selectors'
 import { commitGraphInStore, deleteNodeInStore } from '../../../learn/v4/storeOps'
-import { createNode, linkNodes, unlinkNodes, updateNode, addGroupMember, removeGroupMember } from '../../../learn/v4/ops'
-import type { NodeKind, NodePatch, OutlineData, V4GraphSlice } from '../../../learn/v4/types'
+import { addGroupMember, createNode, linkNodes, removeGroupMember, reorderGroupMember, unlinkNodes, updateNode } from '../../../learn/v4/ops'
+import type { NodeKind, NodePatch, V4GraphSlice } from '../../../learn/v4/types'
 import { kindLabel } from '../../../learn/v4/registry'
 import type { ChannelResult } from '../structure/canvasTypes'
 
@@ -22,12 +21,10 @@ interface Ctx {
 /** 画布拖出来的空节点的默认标题（与 V3 的建卡口径一致） */
 const DEFAULT_TITLE: Partial<Record<NodeKind, string>> = {
   doc: '新文档',
-  outline: '大纲',
-  note: '笔记',
   superdoc: '超级文档',
   exam: '试卷',
   video: '未命名视频',
-  project: '项目',
+  directory: '目录',
   file: '文件',
   classroom: '课堂',
   group: '归纳',
@@ -55,17 +52,11 @@ export function canvasNodeOps({ getLatest, set }: Ctx) {
     const slice = getV4Graph(prev)
     const goalId = slice.nodes[under ?? '']?.goalId ?? prev.activeGoalId ?? ''
     const title = typeof extra?.title === 'string' ? extra.title : (DEFAULT_TITLE[kind] ?? kindLabel(kind))
-    /*
-     * 节点 id 一律用纯 UUID（不传 id 由 createNode 现生成）。
-     * 不能再用 `o:${docId}` 表示附身大纲：Windows 的路径校验会把 `o:` 当成盘符，
-     * 且 NTFS 文件名本身不允许冒号，节点会直接写盘失败。附身关系由父边表达。
-     */
     const r = createNode(slice, {
       kind,
       title,
       goalId,
       ...(under ? { parentId: under } : {}),
-      ...(typeof extra?.portKey === 'string' ? { slot: extra.portKey } : {}),
       data: extra?.data ?? {},
     })
     if (!r.ok) return { error: r.error }
@@ -89,9 +80,9 @@ export function canvasNodeOps({ getLatest, set }: Ctx) {
       return { ok: true }
     },
 
-    connect(from: string, to: string, slot?: string): ChannelResult {
+    connect(from: string, to: string): ChannelResult {
       const prev = getLatest()
-      const r = linkNodes(getV4Graph(prev), from, to, slot)
+      const r = linkNodes(getV4Graph(prev), from, to)
       if (!r.ok) return { error: r.error }
       commit(prev, r.state)
       return { ok: true }
@@ -104,78 +95,7 @@ export function canvasNodeOps({ getLatest, set }: Ctx) {
       return { ok: true }
     },
 
-    renameNote(id: string, title: string): ChannelResult {
-      const slice = getV4Graph(getLatest())
-      if (slice.nodes[id]?.kind !== 'note') return { error: '这份笔记已经不在了' }
-      return update(id, { title })
-    },
-
-    /** 大纲目标项：加一条 / 改一条（连带把认领边的 slot 改成新 key）/ 删一条（连带断边） */
-    addOutlineEntry(id: string, title: string): ChannelResult {
-      const prev = getLatest()
-      const slice = getV4Graph(prev)
-      const rec = slice.nodes[id]
-      if (!rec || rec.kind !== 'outline') return { error: '这份大纲已经不在了' }
-      const data = rec.data as OutlineData
-      const children = data.children ?? []
-      const r = updateNode(slice, id, {
-        data: { intro: data.intro ?? '', children: [...children, { key: normalizeKey(title), title, summary: '' }] },
-      })
-      if (!r.ok) return { error: r.error }
-      commit(prev, r.state)
-      return { ok: true }
-    },
-
-    renameOutlineEntry(id: string, slotKey: string, nextTitle: string): ChannelResult {
-      const trimmedTitle = nextTitle.trim()
-      if (!trimmedTitle) return { ok: true }
-      const prev = getLatest()
-      const slice = getV4Graph(prev)
-      const rec = slice.nodes[id]
-      if (!rec || rec.kind !== 'outline') return { error: '这份大纲已经不在了' }
-      const data = rec.data as OutlineData
-      const children = data.children ?? []
-      const target = children.find((c) => c.key === slotKey || normalizeKey(c.title) === slotKey || c.title === slotKey)
-      if (!target || target.title === trimmedTitle) return { ok: true }
-      const oldKey = target.key
-      const newKey = normalizeKey(trimmedTitle)
-      const nextChildren = children.map((c) => (c === target ? { ...c, title: trimmedTitle, key: newKey } : c))
-      const r = updateNode(slice, id, { data: { intro: data.intro ?? '', children: nextChildren } })
-      if (!r.ok) return { error: r.error }
-      // 认领了旧 slot 的边同步换 slot，连线关系不丢
-      const edges = r.state.edges.map((e) =>
-        e.from === id && (e.slot === slotKey || e.slot === oldKey) ? { ...e, slot: newKey } : e,
-      )
-      commit(prev, { ...r.state, edges })
-      return { ok: true }
-    },
-
-    deleteOutlineEntry(id: string, slotKey: string): ChannelResult {
-      const prev = getLatest()
-      const slice = getV4Graph(prev)
-      const rec = slice.nodes[id]
-      if (!rec || rec.kind !== 'outline') return { error: '这份大纲已经不在了' }
-      const data = rec.data as OutlineData
-      const children = data.children ?? []
-      const target = children.find((c) => c.key === slotKey || normalizeKey(c.title) === slotKey || c.title === slotKey)
-      if (!target) return { ok: true }
-      const r = updateNode(slice, id, {
-        data: { intro: data.intro ?? '', children: children.filter((c) => c !== target) },
-      })
-      if (!r.ok) return { error: r.error }
-      commit(prev, {
-        ...r.state,
-        edges: r.state.edges.filter((e) => !(e.from === id && (e.slot === slotKey || e.slot === target.key))),
-      })
-      return { ok: true }
-    },
-
-    createChildDoc(ownerId: string, title: string, slot?: string): string | null {
-      const r = create('doc', ownerId, { title, ...(slot ? { portKey: slot } : {}) })
-      return 'uuid' in r ? r.uuid : null
-    },
-
-    /** 归纳：只写 group.data.memberIds（必要时补一条同父边），不碰被归纳节点的业务与连线 */
+    /** 把一张非归纳节点收进归纳卡（只写引用 + 必要的同父边，不动业务数据/连线） */
     addToGroup(groupId: string, memberId: string): ChannelResult {
       const prev = getLatest()
       const r = addGroupMember(getV4Graph(prev), groupId, memberId)
@@ -184,12 +104,31 @@ export function canvasNodeOps({ getLatest, set }: Ctx) {
       return { ok: true }
     },
 
+    /** 从归纳卡里移除引用（不动层级与连线） */
     removeFromGroup(groupId: string, memberId: string): ChannelResult {
       const prev = getLatest()
       const r = removeGroupMember(getV4Graph(prev), groupId, memberId)
       if (!r.ok) return { error: r.error }
       commit(prev, r.state)
       return { ok: true }
+    },
+
+    /** 拖拽归纳行手动排序：只改 memberIds 顺序 */
+    reorderGroupMember(groupId: string, memberId: string, toIndex: number): ChannelResult {
+      const prev = getLatest()
+      const r = reorderGroupMember(getV4Graph(prev), groupId, memberId, toIndex)
+      if (!r.ok) return { error: r.error }
+      commit(prev, r.state)
+      return { ok: true }
+    },
+
+    renameNote(_id: string, _title: string): ChannelResult {
+      return { error: '笔记节点已删除；文件节点改名请直接改节点标题' }
+    },
+
+    createChildDoc(ownerId: string, title: string): string | null {
+      const r = create('doc', ownerId, { title })
+      return 'uuid' in r ? r.uuid : null
     },
 
     bindVideo(id: string, videoId: string | null): ChannelResult {
@@ -207,7 +146,7 @@ export function canvasNodeOps({ getLatest, set }: Ctx) {
 
     setProjectPath(id: string, path: string): ChannelResult {
       const slice = getV4Graph(getLatest())
-      if (slice.nodes[id]?.kind !== 'project') return { error: '这个项目节点已经不在了' }
+      if (slice.nodes[id]?.kind !== 'directory') return { error: '这个目录节点已经不在了' }
       return update(id, { data: { path } })
     },
 

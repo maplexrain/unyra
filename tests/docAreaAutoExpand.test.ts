@@ -20,10 +20,6 @@ function computeDocAreaSig(store: LearnStore) {
       const node = getNode(store, ref.nodeId)
       const len = node && node.kind === 'doc' ? (node.data as { teaching: string }).teaching.length : 0
       contentParts.push(`${t.id}:teach:${len}:${node?.updatedAt ?? 0}`)
-    } else if (ref.kind === 'note') {
-      const node = getNode(store, ref.nodeId)
-      const len = node && node.kind === 'note' ? (node.data as { content: string }).content.length : 0
-      contentParts.push(`${t.id}:note:${len}:${node?.updatedAt ?? 0}`)
     }
   }
   return { tabSig, contentSig: contentParts.join(';') }
@@ -105,9 +101,9 @@ describe('文档区在右侧栏收起时的自动弹出机制', () => {
             id: 'main',
             tabs: [
               ...initialStore.docArea.groups[0].tabs,
-              makeTab({ kind: 'note', nodeId: 'note1' }, 2000),
+              makeTab({ kind: 'teach', nodeId: 'n2' }, 2000),
             ],
-            active: 'n:note1',
+            active: 't:n2',
           },
         ],
       },

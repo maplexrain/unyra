@@ -146,7 +146,7 @@ export function Topbar({
               }
             >
               <span className="text-sky-500 dark:text-sky-400"><Menu size={15} /></span>
-              <span className="text-[11px]">资源管理</span>
+              <span className="text-[11px]">资源</span>
             </button>
           )}
           {hasActiveGoal && onToggleTopology && (
@@ -165,7 +165,7 @@ export function Topbar({
               }
             >
               <span className="text-violet-500 dark:text-violet-400"><Network size={14} /></span>
-              <span className="text-[11px]">拓扑图</span>
+              <span className="text-[11px]">拓扑</span>
               {hasNewNodes && (
                 <span
                   data-topo-new-badge="true"

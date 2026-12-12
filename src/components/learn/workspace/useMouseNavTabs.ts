@@ -1,5 +1,6 @@
 import { useCallback, useEffect } from 'react'
 import { allTabs, focusedGroup } from '../../../learn/groups'
+import { recordTabVisit } from '../../../learn/navHistory'
 import type { LearnStore, LearnTab } from '../../../learn/types'
 
 export interface UseMouseNavTabsParams {
@@ -19,6 +20,11 @@ export interface UseMouseNavTabsParams {
  * 并在当前分屏组或工作区全部页签内前后循环切换，自然伴随过场滑入动效。
  */
 export function useMouseNavTabs({ getLatest, activateTab, activeTabId }: UseMouseNavTabsParams) {
+  // 浏览历史只认真正显示出来的焦点页签：Ctrl+B 回退时游标跟着这份记录走。
+  useEffect(() => {
+    if (activeTabId) recordTabVisit(activeTabId)
+  }, [activeTabId])
+
   const stepActiveTab = useCallback(
     (direction: 'back' | 'forward') => {
       const s = getLatest()

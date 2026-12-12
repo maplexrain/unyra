@@ -117,6 +117,18 @@ describe('注解统计：工具栏按钮 + 悬停 tip', () => {
     expect(onEdit.mock.calls[0][0].term).toBe('注解词')
   })
 
+  it('注解正文按 Markdown / LaTeX 渲染，不把源码原样塞进 tip', () => {
+    const annotations: Annotation[] = [
+      { term: '公式', body: '**粗体** 与 $x^2 + y^2$', kind: 'note' },
+    ]
+    const host = render(createElement(AnnotRail, { annotations, onLocate: () => {}, onEdit: () => {}, onDelete: () => {} }))
+    hover(host)
+    const tip = host.querySelector('[data-annot-tip]') as HTMLElement
+    expect(tip.querySelector('strong')?.textContent).toBe('粗体')
+    expect(tip.querySelector('.katex')).toBeTruthy()
+    expect(tip.textContent).not.toContain('$x^2')
+  })
+
   it('移开 480ms 内不收起（从按钮挪到卡片上不该断），过了才收', () => {
     vi.useFakeTimers()
     const host = render(createElement(AnnotRail, { annotations: ANNOTS, onLocate: () => {}, onEdit: () => {}, onDelete: () => {} }))
@@ -236,3 +248,4 @@ describe('文档页定位到标注', () => {
     expect(revealAnnotation(root, '不存在的词', 0)).toBe(false)
   })
 })
+

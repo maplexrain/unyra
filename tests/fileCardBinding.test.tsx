@@ -81,4 +81,28 @@ describe('FileCardRow 路径绑定态', () => {
     )
     expect(host!.querySelector('input')).toBeTruthy()
   })
+
+  it('空文件卡：先显示「创建文件」，菜单含四种预设与完整文件名输入', () => {
+    const emptyCard = {
+      uuid: 'f2',
+      kind: 'file',
+      title: '新建文件',
+      subtitle: '',
+      x: 0,
+      y: 0,
+    } as unknown as CardView
+    const emptyStore = {
+      nodes: { f2: { id: 'f2', kind: 'file', title: '新建文件', data: {} } },
+      edges: [],
+    } as unknown as LearnStore
+
+    mount(<FileCardRow card={emptyCard} store={emptyStore} goalId="g1" />)
+    const createBtn = [...host!.querySelectorAll('button')].find((b) => b.textContent?.includes('创建文件'))
+    expect(createBtn).toBeTruthy()
+    act(() => createBtn!.click())
+
+    const text = host!.textContent ?? ''
+    for (const label of ['Markdown', 'TXT', 'TeX', 'Word']) expect(text).toContain(label)
+    expect(host!.querySelector('input[placeholder="完整文件名，含后缀"]')).toBeTruthy()
+  })
 })

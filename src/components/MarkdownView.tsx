@@ -14,7 +14,6 @@ import { hydrateDocImages, type LocalImageResolver } from '../lib/docImages'
 import {
   markLearnLinks,
   markdownPathFromHref,
-  tryDocLinkFromEvent,
   tryLearnLinkFromEvent,
   tryMarkdownPathFromEvent,
   tryNodeLinkFromEvent,
@@ -27,6 +26,7 @@ import { flashHeading } from '../lib/headingFlash'
 import { headingJumpTarget, headingSlug, headingsOf } from '../lib/outline'
 import { smoothScrollTo } from '../lib/smoothScroll'
 import { hydrateDocumentFences } from '../lib/documentFences'
+import { hydrateLatexMath } from '../lib/latex/hydrate'
 import { hydrateStaticFiles } from '../lib/staticView'
 import { normalizeKey } from '../learn/v4/view'
 import { countFollowUps } from '../../shared/understandFollowUp'
@@ -239,6 +239,7 @@ const MarkdownView = memo(function MarkdownView({
       if (typeof fn === 'function') build.cleanups.push(fn)
     }
     add(hydrateDocumentFences(temp))
+    add(hydrateLatexMath(temp))
     const resolver = resolverRef.current
     if (resolver) add(hydrateDocImages(temp, resolver))
   }
@@ -293,6 +294,7 @@ const MarkdownView = memo(function MarkdownView({
     add(hydrateAnnotations(el, annotationsRef.current ?? [], actionsRef.current, sourceRef.current))
     markLearnLinks(el, knownFrom(learnSigRef.current))
     add(hydrateDocumentFences(el))
+    add(hydrateLatexMath(el))
     add(hydrateStaticFiles(el))
     add(hydrateChipTokens(el))
     appliedRef.current = annotationsRef.current ?? []
@@ -468,15 +470,9 @@ const MarkdownView = memo(function MarkdownView({
           jumpToAnchor(ref.current, decodeAnchorHref(anchorEl.getAttribute('href') ?? ''))
           return
         }
-        // 五类链接都阻止默认（自定义协议本身无意义），命中哪个执行哪个：
-        // unyra:learn 建/跳下级节点、unyra:nodes 开节点页签、moji:doc 跳某一份文档、unyra:super 跳某份超级文档、unyra:video 开视频
-        if (
-          tryVideoLinkFromEvent(e) ||
-          tryDocLinkFromEvent(e) ||
-          trySuperLinkFromEvent(e) ||
-          tryLearnLinkFromEvent(e) ||
-          tryNodeLinkFromEvent(e)
-        ) {
+        // 四类链接都阻止默认（自定义协议本身无意义），命中哪个执行哪个：
+        // unyra:learn 建/跳下级节点、unyra:nodes 开节点页签、unyra:super 跳某份超级文档、unyra:video 开视频
+        if (tryVideoLinkFromEvent(e) || trySuperLinkFromEvent(e) || tryLearnLinkFromEvent(e) || tryNodeLinkFromEvent(e)) {
           e.preventDefault()
           return
         }

@@ -5,6 +5,7 @@
 
 export {
   OUTLINE_HEAD,
+  CARD_META_ROW,
   SLOT_ROW,
   NOTE_ROW,
   CARD_FRAME_H,
@@ -13,10 +14,8 @@ export {
   DOC_LINES,
   DOC_BODY_H,
   NOTE_SUMMARY_CARD_H,
-  EMPTY_OUTLINE_H,
   noteCardHeight,
   examCardHeight,
-  outlineCardHeight,
-  groupCardHeight,
   docCardHeight,
+  groupCardHeight,
 } from '../../../../learn/v4/canvasMetrics'

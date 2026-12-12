@@ -12,13 +12,24 @@ export function goalRecord(id: string, title: string, rootNodeId: string | null 
 export function docNode(id: string, title: string, goalId = 'g1', text = ''): NodeRecord<'doc'> {
   return {
     id, goalId, kind: 'doc', title, createdAt: FIXTURE_NOW, updatedAt: FIXTURE_NOW,
-    data: { teaching: text, description: '', status: 'learning', annotations: [], origin: 'user' },
+    data: { teaching: text, description: '', status: 'learning', annotationIds: [], origin: 'user' },
   }
 }
 
-export function noteNode(id: string, title: string, content: string, goalId = 'g1'): NodeRecord<'note'> {
-  return { id, goalId, kind: 'note', title, createdAt: FIXTURE_NOW, updatedAt: FIXTURE_NOW, data: { content } }
+export function fileNode(id: string, title: string, content = '', goalId = 'g1'): NodeRecord<'file'> {
+  return {
+    id,
+    goalId,
+    kind: 'file',
+    title,
+    createdAt: FIXTURE_NOW,
+    updatedAt: FIXTURE_NOW,
+    data: { fileKind: 'local', url: `@files/${title || id}.md`, pathBound: true, ...(content ? { cachedContent: content } : {}) },
+  }
 }
+
+/** 兼容旧用例的别名：笔记已删除，统一返回文件节点 */
+export const noteNode = fileNode
 
 export function makeV4Store(nodes: NodeRecord[] = [], goals: GoalRecord[] = [], edges: NodeEdge[] = []): LearnStore {
   return {
@@ -46,3 +57,4 @@ export function addV4Edge(store: LearnStore, from: string, to: string, slot?: st
 export function nodeOfKind<K extends NodeKind>(store: LearnStore, kind: K): NodeRecord<K>[] {
   return Object.values(store.nodes).filter((n): n is NodeRecord<K> => n.kind === kind)
 }
+

@@ -7,7 +7,6 @@ import type { LearnStore } from '../types'
 import { getNodesByKind } from './selectors'
 import { FILES_DIR, goalFilesDir as v4GoalFilesDir } from './paths'
 import { readUserJson, writeUserBinary, writeUserJson } from '../../lib/storage'
-
 export function sanitizeFileName(raw: string): string {
   const base = raw.replace(/[\\/]/g, '/').split('/').pop() ?? 'file'
   const cleaned = base.replace(/[<>:"|?*\x00-\x1f]/g, '_').trim()
@@ -72,7 +71,10 @@ export function arrayBufferToDataUrl(data: ArrayBuffer | Uint8Array, mimeType = 
   for (let i = 0; i < bytes.byteLength; i += chunkSize) {
     binary += String.fromCharCode.apply(null, bytes.subarray(i, Math.min(i + chunkSize, bytes.byteLength)) as unknown as number[])
   }
-  return `data:${mimeType};base64,${btoa(binary)}`
+  // 落盘只认 base64 主体；`text/plain;charset=utf-8` 这类带参数的类型会让
+  // 主进程的 data URL 校验失败，所以只保留 MIME 主类型。
+  const mime = (mimeType.split(';')[0] || 'application/octet-stream').trim()
+  return `data:${mime};base64,${btoa(binary)}`
 }
 
 export async function readGoalFilesManifest(store: LearnStore, goalId: string): Promise<FilesManifest> {
@@ -126,6 +128,62 @@ export async function uploadGoalFileWithHash(
   }
   await writeGoalFilesManifest(store, goalId, { version: 1, files: [...manifest.files, entry] })
   return { fileName: targetFileName, url: `@${FILES_DIR}/${targetFileName}`, isDuplicate: false, entry }
+}
+
+function uniqueFileName(desired: string, manifest: FilesManifest): string {
+  const safe = sanitizeFileName(desired)
+  const extMatch = safe.match(/(\.[^.]+)$/)
+  const ext = extMatch ? extMatch[1] : ''
+  const stem = ext ? safe.slice(0, -ext.length) : safe
+  let name = safe
+  let n = 2
+  while (manifest.files.some((f) => f.fileName.toLowerCase() === name.toLowerCase())) {
+    name = `${stem} (${n})${ext}`
+    n++
+  }
+  return name
+}
+
+/**
+ * 在目标 `files/` 下新建一个真实文件（不做内容去重，空文件也能各自独立存在）。
+ * 文件名冲突自动加 `(2)`、`(3)`；返回可直接写进文件节点的 `@files/…` URL。
+ */
+export async function createGoalFile(
+  store: LearnStore,
+  goalId: string,
+  desiredName: string,
+  data: ArrayBuffer | Uint8Array,
+  mimeType = 'application/octet-stream',
+): Promise<{ fileName: string; url: string } | { error: string }> {
+  const filesDir = goalFilesDir(store, goalId)
+  if (!filesDir) return { error: '目标目录不存在' }
+  const manifest = await readGoalFilesManifest(store, goalId)
+  const targetFileName = uniqueFileName(desiredName, manifest)
+  const dataUrl = arrayBufferToDataUrl(data, mimeType)
+  if (!(await writeUserBinary(`${filesDir}/${targetFileName}`, dataUrl))) return { error: '写入文件失败' }
+  const hash = await computeSha256(data)
+  const entry: FileManifestEntry = {
+    hash,
+    fileName: targetFileName,
+    originalName: sanitizeFileName(desiredName),
+    size: data instanceof Uint8Array ? data.byteLength : data.byteLength,
+    createdAt: Date.now(),
+  }
+  const ok = await writeGoalFilesManifest(store, goalId, { version: 1, files: [...manifest.files, entry] })
+  if (!ok) return { error: '更新文件清单失败' }
+  return { fileName: targetFileName, url: `@${FILES_DIR}/${targetFileName}` }
+}
+
+/** 新建文本文件：Markdown / txt / tex / html 等预设都走这里。 */
+export async function createGoalTextFile(
+  store: LearnStore,
+  goalId: string,
+  desiredName: string,
+  content = '',
+  mimeType = 'text/plain;charset=utf-8',
+): Promise<{ fileName: string; url: string } | { error: string }> {
+  const bytes = new TextEncoder().encode(content)
+  return createGoalFile(store, goalId, desiredName, bytes, mimeType)
 }
 
 export function fileNodesOf(store: LearnStore, goalId: string): Array<{ id: string; title: string }> {

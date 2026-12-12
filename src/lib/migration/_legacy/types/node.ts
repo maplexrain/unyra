@@ -16,7 +16,7 @@ export type { NoteFormat }
  * 选中陌生概念后手动创建子节点。因此：
  * - description：概念简述，**由 Agent 自己写**（不再在创建节点时预生成）
  * - docs：一个节点带多份文档——教学文档（AI 撰写）与笔记文档（学习者与 AI 都能读写），
- *   见 DocKind；文档之间可以用 moji:doc 链接互相跳转
+ *   见 DocKind；文档之间可以用 unyra:nodes 链接互相跳转
  * - goalId：归属的学习目标，决定侧栏分组与回溯根的起点
  *
  * 会话（context）的隔离单位是**目标**而不是节点：一个目标一份上下文，
@@ -38,8 +38,8 @@ export type MasteryStatus = 'learning' | 'mastered'
  * - note：笔记。学习者自己那份——摘录、疑问、自己的例子，Agent 也能读写
  *   （「把刚才讲的整理进我的笔记」这类要求就落到这里）。
  *
- * 教学文档与笔记是平级的：各有各的落盘文件、各自被单独改写，因此可以用 `moji:doc`
- * 链接互相跳转（见 lib/docLink）。区别在于**笔记不是一份而是多份**：一个节点可以有
+ * 教学文档与笔记是平级的：各有各的落盘文件、各自被单独改写，因此可以用 `unyra:nodes`
+ * 链接互相跳转（见 lib/nodeLink）。区别在于**笔记不是一份而是多份**：一个节点可以有
  * 任意多份笔记，每份都是一个独立文件（见 NoteFile），可以新建、命名、改名、删除。
  * DocKind 里保留 'note' 是因为 Agent 的 api.doc 仍按这个词寻址（"笔记" / "笔记/名称"）。
  */
@@ -354,7 +354,7 @@ export interface KnowledgeNode {
   /**
    * 思维导图上这个节点自定义的底色（右键节点改色）。
    *
-   * 存的是调色板的**名字**（见 components/learn/outline/mindmapTint 的 TINT_PALETTE），
+   * 存的是调色板的**名字**（见 learn/tint 的 TINT_PALETTE），
    * 不是色值——色值跟着主题走（浅色/深色/纸色几套主题各有一套映射），存色值会在换主题时
    * 变成一块对不上号的颜色。没这一项就是「随分支走」（默认）。
    */

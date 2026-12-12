@@ -1,6 +1,6 @@
 /**
  * 结构画布的视图模型类型：CardView（一张卡的视图模型，组件只认它、不碰 store）、
- * 大纲目标项行、试卷考试记录行、派生连线 CanvasEdge 与整图 CanvasView。
+ * 试卷考试记录行、派生连线 CanvasEdge 与整图 CanvasView。
  * 从 structureView.ts 拆出（纯搬运，逻辑与注释原样）。
  */
 
@@ -10,22 +10,24 @@ import type { HeightOf } from '../../../../learn/structure'
 
 /* ---------- 卡片与目标项 ---------- */
 
-/** 大纲卡片里的一行目标项 */
-export interface OutlineSlotView {
-  /** 目标项的 key（= normalizeKey(标题)） */
-  key: string
-  title: string
-  index: number
-  /** 已经挂上来的子文档 uuid；null = 这个接入点还空着（点一下就挂一份空文档） */
-  childId: string | null
-}
-
-/** 归纳卡里的一行：指向真实节点，不是副本 */
+/**
+ * 归纳卡里的一行被内嵌节点。**行就是那张节点的下游接入点**：
+ * 它映射到真实的节点 uuid，连线仍从那个节点出发 / 落到那个节点上。
+ */
 export interface GroupMemberView {
   uuid: string
   title: string
   kind: NodeKind
+  /** 这个被内嵌节点自己有几个直接子级（只用于卡面提示，不参与连线） */
   childCount: number
+  /** 文件节点：用于选文件类型图标、显示完整后缀 */
+  fileUrl?: string
+  /** 创建时间（归纳列表第三级排序） */
+  createdAt?: number | string
+  /** 卡面副标题：悬停 tip 展示节点具体信息 */
+  subtitle?: string
+  /** 节点语义标签：悬停 tip 展示 */
+  tags?: string[]
 }
 
 /** 一张卡的视图模型（组件只认它，不碰 store） */
@@ -39,14 +41,11 @@ export interface CardView {
   /** 空文档卡：正文还没有，卡片上给一颗「生成」 */
   blank?: boolean
   /** 用户贴在卡片上的便条（存进坐标表） */
-  note?: string  /** 大纲卡的目标项行（kind = outline 时才有） */
-  slots?: OutlineSlotView[]
+  note?: string
+  /** 归纳卡的被内嵌节点行（kind = group 时才有；`uuid` 是真实节点） */
+  members?: GroupMemberView[]
   /** 这张文档卡是本图的入口（目标的根）——卡片上挂「入口」徽章；一张图有且只有一个 */
   entry?: boolean
-  /** 游离大纲卡（独立实体，没有宿主文档）：空卡给「添加目标项」而不是「生成大纲」 */
-  free?: boolean
-  /** 大纲卡：已生成过大纲导读（OutlineDoc/OutlineEntity 的 guide）——右键菜单的「大纲导读」据此出现 */
-  hasGuide?: boolean
   /** 笔记卡：已生成的笔记总结（≤200 字，NoteFile.summary），卡面上直接展示 */
   summary?: string
   /** 试卷卡的考试记录行（kind = exam 时才有；一行一次作答） */
@@ -57,21 +56,8 @@ export interface CardView {
    */
   project?: { path: string; pathKind: ProjectPathKind; resolved: string | null; pathBound?: boolean }
   file?: { fileKind: FileNodeKind; url: string; pathBound?: boolean }
-  /** 父节点下直接挂载 >5 个文件时，渲染层合并出的文件列表（数据边仍在 store 里） */
-  fileBundle?: {
-    items: Array<{
-      uuid: string
-      title: string
-      url: string
-      fileKind: FileNodeKind
-      /** 这个文件自己有后代：列表行给「子域」，进入后看它的整棵后代子树 */
-      scope?: { ownerNodeId: string; childCount: number }
-    }>
-  }
   /** 网页卡：logo、页面截图，以及地址（空串 = 待绑定，卡面出地址输入框；不显示 url 本身） */
   web?: { url: string; icon?: string; shot?: string; shotAspect?: number }
-  /** 归纳卡：被折进来的真实节点行（渲染层内嵌，数据层仍是兄弟） */
-  members?: GroupMemberView[]
   video?: { videoId: string | null; input: string; confirmed: boolean }
   /**
    * 教学文档 / 网页节点上的全部标注（标记 + 注解 + 了解）。
@@ -80,6 +66,10 @@ export interface CardView {
   annotations?: Annotation[]
   /** 新节点标记：卡片右上角显示 NEW，选中一次后消失 */
   isNew?: boolean
+  /** 节点语义标签：标题下方以小标签展示，也参与 node.search */
+  tags?: string[]
+  /** 节点创建时间：标题下方与 tags 同排展示 */
+  createdAt?: number
   x: number
   y: number
 }
@@ -97,9 +87,11 @@ export interface ExamAttemptRow {
 export interface CanvasEdge {
   from: string
   to: string
-  /** 这条树边认领的是大纲里的哪条目标项；有它就不必再从 target 反查 childId */
-  slot?: string
-  /** 归纳卡出边：原本从哪个被内嵌节点出发（数据边仍以该节点为 from） */
+  /**
+   * 归纳卡的**视觉中转节点**：`from` 是归纳卡、`to` 是某个子级时，`via` 说明
+   * 这条线实际从哪个被内嵌节点出发（连线锚点落在它对应的那一行）。
+   * 数据层没有这条边；它只是派生层为了画线携带的渲染信息。
+   */
   via?: string
 }
 

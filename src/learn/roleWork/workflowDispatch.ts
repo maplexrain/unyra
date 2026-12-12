@@ -20,7 +20,6 @@ import { loadAgentSettings, type AgentSettings } from '../../agent/settings'
 export const WORKFLOW_DISPATCH_ALIASES: Readonly<Record<string, string>> = {
   'teach-node': 'teach-doc',
   outline: 'learning-path',
-  'outline-guide': 'teach-doc',
   explain: 'teach-doc',
   exam: 'exam-paper',
   'exam-grade': 'exam-grade',

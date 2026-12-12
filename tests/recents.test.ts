@@ -20,7 +20,7 @@ function node(id: string, title: string, lastStudiedAt?: number): NodeRecord<'do
   return {
     id, goalId: 'g1', kind: 'doc', title, createdAt: 0, updatedAt: 0,
     data: {
-      teaching: '', description: '', status: 'learning', annotations: [], origin: 'user',
+      teaching: '', description: '', status: 'learning', annotationIds: [], origin: 'user',
       ...(lastStudiedAt ? { lastStudiedAt } : {}),
     },
   }
@@ -91,6 +91,7 @@ describe('最近打开', () => {
     expect((after.nodes.n1 as NodeRecord<'doc'>).data.teaching).toBe('正文不能丢')
   })
 })
+
 
 
 

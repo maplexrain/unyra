@@ -296,9 +296,8 @@
 
 /* ---------- 知识节点链接 ---------- */
 
-.moji-node-link,
-.note-preview a[href^='moji:node/'],
-.moji-agent-md a[href^='moji:node/'] {
+.note-preview a[href^='unyra:nodes/'],
+.moji-agent-md a[href^='unyra:nodes/'] {
   color: var(--color-seal);
   font-weight: 600;
   text-decoration: none;
@@ -306,9 +305,8 @@
   cursor: pointer;
   transition: background-color 0.12s ease;
 }
-.moji-node-link:hover,
-.note-preview a[href^='moji:node/']:hover,
-.moji-agent-md a[href^='moji:node/']:hover {
+.note-preview a[href^='unyra:nodes/']:hover,
+.moji-agent-md a[href^='unyra:nodes/']:hover {
   background-color: color-mix(in srgb, var(--color-seal) 12%, transparent);
   border-bottom-color: var(--color-seal);
 }
@@ -317,10 +315,9 @@
    两种状态用类名区分（见 lib/nodeLink.markLearnLinks）：
    - 未创建 (.moji-learn-new)：点击会新建节点 → 印章红、实心标记，像「开始学习」
    - 已创建 (.moji-learn-known)：点击只是跳过去 → 灰调、点状下划线、对勾标记，
-     读起来像「已可进入」，不再抢新任务的注意力 */
-.moji-learn-link,
-.note-preview a[href^='moji:learn'],
-.moji-agent-md a[href^='moji:learn'] {
+     读起来像「已可进入」，不再抢新任务的注意力。
+   href 选择器同时认 unyra:learn 与旧 moji:learn，老文档里的入口不会掉样式。 */
+:is(.note-preview, .moji-agent-md) a:is([href^='unyra:learn'], [href^='moji:learn']) {
   font-weight: 600;
   text-decoration: none;
   cursor: pointer;
@@ -334,14 +331,12 @@
 
 /* 未创建 */
 .moji-learn-new,
-.note-preview a[href^='moji:learn']:not(.moji-learn-known),
-.moji-agent-md a[href^='moji:learn']:not(.moji-learn-known) {
+:is(.note-preview, .moji-agent-md) a:is([href^='unyra:learn'], [href^='moji:learn']):not(.moji-learn-known) {
   color: var(--color-seal-deep);
   border-bottom: 1.5px dashed color-mix(in srgb, var(--color-seal) 55%, transparent);
 }
 .moji-learn-new::after,
-.note-preview a[href^='moji:learn']:not(.moji-learn-known)::after,
-.moji-agent-md a[href^='moji:learn']:not(.moji-learn-known)::after {
+:is(.note-preview, .moji-agent-md) a:is([href^='unyra:learn'], [href^='moji:learn']):not(.moji-learn-known)::after {
   content: '＋';
   font-size: 0.78em;
   vertical-align: 0.1em;
@@ -350,8 +345,7 @@
   opacity: 0.75;
 }
 .moji-learn-new:hover,
-.note-preview a[href^='moji:learn']:not(.moji-learn-known):hover,
-.moji-agent-md a[href^='moji:learn']:not(.moji-learn-known):hover {
+:is(.note-preview, .moji-agent-md) a:is([href^='unyra:learn'], [href^='moji:learn']):not(.moji-learn-known):hover {
   background-color: color-mix(in srgb, var(--color-seal) 14%, transparent);
   border-bottom-style: solid;
   border-bottom-color: var(--color-seal);
@@ -359,14 +353,12 @@
 
 /* 已创建 */
 .moji-learn-known,
-.note-preview a[href^='moji:learn'].moji-learn-known,
-.moji-agent-md a[href^='moji:learn'].moji-learn-known {
+:is(.note-preview, .moji-agent-md) a:is([href^='unyra:learn'], [href^='moji:learn']).moji-learn-known {
   color: var(--color-ink-soft);
   border-bottom: 1.5px dotted color-mix(in srgb, var(--color-ink-soft) 55%, transparent);
 }
 .moji-learn-known::after,
-.note-preview a[href^='moji:learn'].moji-learn-known::after,
-.moji-agent-md a[href^='moji:learn'].moji-learn-known::after {
+:is(.note-preview, .moji-agent-md) a:is([href^='unyra:learn'], [href^='moji:learn']).moji-learn-known::after {
   content: '✓';
   font-size: 0.72em;
   vertical-align: 0.26em;
@@ -375,8 +367,7 @@
   opacity: 0.9;
 }
 .moji-learn-known:hover,
-.note-preview a[href^='moji:learn'].moji-learn-known:hover,
-.moji-agent-md a[href^='moji:learn'].moji-learn-known:hover {
+:is(.note-preview, .moji-agent-md) a:is([href^='unyra:learn'], [href^='moji:learn']).moji-learn-known:hover {
   background-color: color-mix(in srgb, var(--color-ink-soft) 14%, transparent);
   border-bottom-style: solid;
   border-bottom-color: var(--color-ink-soft);

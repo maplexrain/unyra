@@ -131,14 +131,8 @@
   配置里只放地址，图片本体是磁盘上的文件，理由见 data-and-privacy.md）
 - `src/components/learn/` —— 学习页的几块界面：`LearnWorkspace`（工作区与顶栏）/
   `resource-explorer/FloatingResourceExplorer`（全局浮动资源管理器：不占布局，可拖动、可缩放，弹出 / 收起都朝最近一侧滑动，带新建目标按钮，Alt+1 开关）/
-  `OutlineView`（大纲页：目标级的思维导图）/
-  `outline/MindmapView`（导图本体：相机、选中、折叠、连线跳转、节点底栏的文档 tip。
-  **相机的拖动与滚轮不经过 React**：手势期间只改 ref + 直接写那一层的 `style.transform`，
-  松手（或滚轮停下）才提交给 state——一次 mousemove 一次 setState 会让整棵导图每秒重
-  协调上百遍，那是「拖起来卡」的直接原因；同一趟里还会把这层提到合成层，
-  让带 backdrop-blur 的卡片平移时只剩 GPU 上的位移）/
-  `outline/mindmapNav`（导图导航的纯算术：选中后镜头怎么摆、点连线跳到哪一端）/
-  `outline/mindmapTint`（节点自定义颜色的调色板与归一，读盘那一侧也要用，故独立成 .ts）/
+  `OutlineView`（结构页：拓扑画布的宿主）/
+  `structure/`（拓扑画布：卡片派生与布局、连线几何与避障、相机手势；所有节点万能互联，每个节点最多一个上游）/
   `docTypes`（文档类型的图标与配色，页签栏与侧栏共用一份）/
   `TabBar`（**一格自己的**页签栏）/ `agent/StrategyPicker` / `DocFloat`（右上角悬浮组）/
   `NodeStatePanel` / `NodeNote`（文档渲染与选词菜单）/ `SourceEditor` / `LocalDoc` /

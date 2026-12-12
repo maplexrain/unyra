@@ -19,10 +19,9 @@ export function deriveCanvas(
   store: LearnStore,
   goalId: string,
   saved: StructureMap | undefined,
-  scopeOwnerId?: string | null,
   layoutMode?: LayoutMode,
 ): CanvasView {
-  const graph = buildCardGraph(store, goalId, scopeOwnerId)
+  const graph = buildCardGraph(store, goalId)
   if (!graph) return { cards: [], edges: [], heightOf: defaultHeight as HeightOf }
   const laid = layoutCards(graph, saved, layoutMode ?? layoutModeOf(saved))
   return { cards: laid.cards, edges: graph.edges, heightOf: laid.heightOf }

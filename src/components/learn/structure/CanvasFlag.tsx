@@ -7,30 +7,25 @@
  * - 有旗时圆钮里的旗变灰，点圆钮把镜头带到旗的位置，圆钮下方出现「召回」把旗收回。
  *
  * 画布上的旗不经过主画布的指针状态机（否则拖动旗会顺手拖起卡片、拉选框）：
- * 自己捕获指针、自己换算世界坐标，松手才把新坐标交回画布。红旗只有一个，
- * 新落点直接覆盖旧落点，是否允许“再来一面”由数据结构本身保证。
+ * 自己捕获指针、自己换算世界坐标，松手才把新坐标交回画布。抓起来时旗面抬高、
+ * 地面投影留在落点；松手落回盖住影子。红旗只有一个，新落点直接覆盖旧落点，
+ * 是否允许“再来一面”由数据结构本身保证。
  */
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { Undo2 } from 'lucide-react'
 import type { StructureFlag } from '../../../learn/structure'
 import { t } from '../../../i18n'
+import { FLAG_ANCHOR, FlagGlyph, FlagProjectionShadow } from './CanvasFlagArt'
 
-/** 红旗图形：旗杆 + 三角旗面；颜色交给外层 currentColor（放下后红、已放置时灰） */
-export function FlagGlyph({ width = 22, height = 30 }: { width?: number; height?: number }) {
-  return (
-    <svg width={width} height={height} viewBox="0 0 24 32" fill="none" aria-hidden>
-      <path d="M5 30.2V2.2" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
-      <path
-        d="M5.2 3.4c4.4-2 7.8 2.9 13.6 1.2v8.6c-5.8 1.7-9.2-3.2-13.6-1.2z"
-        fill="currentColor"
-        stroke="currentColor"
-        strokeWidth="0.8"
-        strokeLinejoin="round"
-      />
-    </svg>
-  )
-}
+export { FlagGlyph } from './CanvasFlagArt'
+
+/** 画布上那面旗的显示尺寸（宽高比 4:5，与 FlagGlyph 的 viewBox 一致） */
+const MARKER_WIDTH = 36
+const MARKER_HEIGHT = 45
+/** 拖出圆钮时跟着指针走的那面影子 */
+const GHOST_WIDTH = 40
+const GHOST_HEIGHT = 50
 
 type SyncPoint = { x: number; y: number }
 
@@ -142,15 +137,10 @@ export function CanvasFlagButton({ flag, containerRef, toWorld, onPlace, onJump,
         onPointerUp={(event) => endDrag(event, false)}
         onPointerCancel={(event) => endDrag(event, true)}
         onClick={onClick}
-        className={`flex h-12 w-12 cursor-pointer touch-none flex-col items-center justify-center gap-0.5 rounded-full border bg-card/90 shadow-lg backdrop-blur transition select-none hover:bg-card active:scale-95 ${
-          flag
-            ? 'border-line/55 text-ink-faint hover:border-line-strong'
-            : 'border-seal/35 text-seal hover:border-seal/60'
-        }`}
+        className="topo-flag-btn"
       >
-        <FlagGlyph width={20} height={26} />
-        <span className={`text-[8px] font-semibold tracking-[0.14em] ${flag ? 'text-ink-faint' : 'text-seal/85'}`}>
-          FLAG
+        <span className="topo-flag-stage" aria-hidden>
+          <FlagGlyph width={36} height={45} className="topo-flag-art" />
         </span>
       </button>
       {flag && (
@@ -173,11 +163,14 @@ export function CanvasFlagButton({ flag, containerRef, toWorld, onPlace, onJump,
         typeof document !== 'undefined' &&
         createPortal(
           <div
-            className="pointer-events-none fixed z-[100] -translate-x-1/2 -translate-y-full text-seal drop-shadow-lg"
-            style={{ left: ghost.x, top: ghost.y }}
+            className="pointer-events-none fixed z-[100]"
+            style={{
+              left: ghost.x - FLAG_ANCHOR.x * GHOST_WIDTH,
+              top: ghost.y - FLAG_ANCHOR.y * GHOST_HEIGHT,
+            }}
             aria-hidden
           >
-            <FlagGlyph width={30} height={40} />
+            <FlagGlyph width={GHOST_WIDTH} height={GHOST_HEIGHT} />
           </div>,
           document.body,
         )}
@@ -204,6 +197,7 @@ export function CanvasFlagMarker({ flag, toWorld, onChange }: FlagMarkerProps) {
   } | null>(null)
   const [preview, setPreview] = useState<SyncPoint | null>(null)
   const previewRef = useRef<SyncPoint | null>(null)
+  const [picked, setPicked] = useState(false)
 
   useEffect(() => {
     if (dragRef.current) return
@@ -211,9 +205,24 @@ export function CanvasFlagMarker({ flag, toWorld, onChange }: FlagMarkerProps) {
     setPreview(null)
   }, [flag.x, flag.y])
 
+  // 指针在画布外松开、窗口失焦时也要把旗子放下，避免一直停在提起状态
+  useEffect(() => {
+    if (!picked) return
+    const drop = () => setPicked(false)
+    window.addEventListener('pointerup', drop)
+    window.addEventListener('pointercancel', drop)
+    window.addEventListener('blur', drop)
+    return () => {
+      window.removeEventListener('pointerup', drop)
+      window.removeEventListener('pointercancel', drop)
+      window.removeEventListener('blur', drop)
+    }
+  }, [picked])
+
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     event.stopPropagation()
     event.preventDefault()
+    setPicked(true)
     try {
       event.currentTarget.setPointerCapture(event.pointerId)
     } catch {
@@ -239,6 +248,7 @@ export function CanvasFlagMarker({ flag, toWorld, onChange }: FlagMarkerProps) {
   }
 
   const endDrag = (event: ReactPointerEvent<HTMLDivElement>, canceled: boolean) => {
+    setPicked(false)
     const drag = dragRef.current
     if (!drag || drag.pointerId !== event.pointerId) return
     event.stopPropagation()
@@ -259,19 +269,21 @@ export function CanvasFlagMarker({ flag, toWorld, onChange }: FlagMarkerProps) {
   return (
     <div
       data-canvas-flag="true"
+      data-picked={picked ? 'true' : 'false'}
       title={t('拖动红旗可以改位置')}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={(event) => endDrag(event, false)}
       onPointerCancel={(event) => endDrag(event, true)}
-      className="absolute z-40 cursor-grab touch-none select-none active:cursor-grabbing"
-      style={{ left: p.x - 5, top: p.y, transform: 'translateY(-100%)' }}
+      className={`topo-flag-marker absolute z-40 touch-none select-none${picked ? ' is-picked' : ''}`}
+      style={{ left: p.x - FLAG_ANCHOR.x * MARKER_WIDTH, top: p.y - FLAG_ANCHOR.y * MARKER_HEIGHT }}
     >
-      <div className="text-seal drop-shadow-[0_2px_3px_rgba(0,0,0,0.28)]">
-        <FlagGlyph width={26} height={36} />
-      </div>
-      {/* 旗杆底端的小落点：让“插在哪”一眼可见，也方便抓住 */}
-      <div className="absolute -bottom-[2px] left-[3px] h-[5px] w-[5px] -translate-x-1/2 rounded-full bg-seal/80 shadow" />
+      <span className="topo-flag-marker-stage">
+        <FlagProjectionShadow className="topo-flag-marker-shadow" width={44} height={14} />
+        <span className="topo-flag-marker-lift">
+          <FlagGlyph width={MARKER_WIDTH} height={MARKER_HEIGHT} />
+        </span>
+      </span>
     </div>
   )
 }

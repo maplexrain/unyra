@@ -7,7 +7,7 @@
 
 export const SUPERDOC_MAX_CHARS = 120_000
 import type { NodeKindSpec, SuperdocData } from '../types'
-import { CARD_H } from '../canvasMetrics'
+import { CARD_W, CARD_H } from '../canvasMetrics'
 import { isRecord, trimmed } from './shared'
 
 function toData(raw: unknown, prev: SuperdocData | null): SuperdocData {
@@ -18,8 +18,6 @@ function toData(raw: unknown, prev: SuperdocData | null): SuperdocData {
 export const superdocKind: NodeKindSpec<'superdoc'> = {
   kind: 'superdoc',
   label: '超级文档',
-  maxParents: 1,
-  allowedChildren: ['note', 'file', 'web'],
 
   createData(input) {
     const src = isRecord(input) ? input : {}
@@ -65,7 +63,7 @@ export const superdocKind: NodeKindSpec<'superdoc'> = {
   },
 
   canvas: {
-    width: 208,
+    width: CARD_W,
     measureHeight() {
       return CARD_H
     },

@@ -18,7 +18,7 @@ import { vfsBus } from '../../../vfs'
 import { userAbsPath, userAbsPrefix } from '../../../lib/storage'
 import { resolveAliasUserRel } from '../../../learn/pathAliases'
 import { getNativeFiles } from './native'
-import { updateNode } from '../../../learn/v4/ops'
+import { composeImagePdf } from '../../../lib/pdf/imagePdf'
 import type { SandboxCall, SandboxOptions } from '../types'
 
 /** v2 时代的「笔记/」「notes/」快捷路径已在 Phase 2 退役（正文只走 api.node.*） */
@@ -34,8 +34,16 @@ function toBase64(bytes: Uint8Array): string {
   return btoa(out)
 }
 
+/** base64 转字节；分块避免大图把 String.fromCharCode 的参数表撑爆 */
+function fromBase64(base64: string): Uint8Array {
+  const bin = atob(base64)
+  const out = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i)
+  return out
+}
+
 const LEGACY_NOTE_HINT =
-  '「笔记/…」「notes/…」快捷路径已废弃：正文改用 api.node.get(笔记 id) 读、api.node.update 写；文件读写请给 @workspace/…、@files/… 或绝对路径'
+  '「笔记/…」「notes/…」快捷路径已退役：笔记已迁移为文件节点，请用 api.node.search 找到对应 file 节点，或直接读写 @files/… 文件'
 
 /** 真实文件系统域：files.read/write/edit/list/stat/mkdir/copy/move/delete（+ files.download 在 workspace 组） */
 export function installFiles(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {
@@ -77,8 +85,8 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
   /**
    * 落盘成功后把正文同步回内存 store（根治 A2：正文被 UI 空 Store 覆盖清空）。
    *
-   * Phase 2 起不再有 docOps：正文写回一律落 `learn/v4` 的节点算子——
-   * 教学文档 / 笔记走 `nodes.writeDoc`，大纲走 `updateNode('o:{文档 id}')`。
+   * Phase 2 起不再有 docOps：正文写回一律落 `learn/v4` 的节点算子——教学文档 / 笔记
+   * 走 `nodes.writeDoc`。旧 `.outline.json` 文件已随大纲节点移除，写入时直接忽略。
    */
   const syncFileToStore = (filePath: string, content?: string) => {
     if (typeof content !== 'string') return
@@ -87,9 +95,7 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
       const matchDoc = norm.match(/(?:^|\/)docs\/(.+)$/)
       if (!matchDoc) return
       const relDoc = matchDoc[1]
-      const isOutline = relDoc.endsWith('.outline.json')
-      const isMd = relDoc.endsWith('.md')
-      if (!isOutline && !isMd) return
+      if (!relDoc.endsWith('.md')) return
 
       const noteMatch = relDoc.match(/(?:^|\/)([^/]+)\.notes\/([^/]+)\.md$/)
       if (noteMatch) {
@@ -100,27 +106,12 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
         return
       }
 
-      const cleanTarget = relDoc.replace(/\.outline\.json$/, '').replace(/\.md$/, '')
+      const cleanTarget = relDoc.replace(/\.md$/, '')
       const resolved = opts.resolveDoc(cleanTarget)
       if (!resolved.ok) return
       const nodeId = resolved.ref.id
-
-      if (isMd) {
-        const kind = resolved.ref.kind === 'note' ? 'note' : 'teaching'
-        opts.nodes?.writeDoc(nodeId, kind, resolved.ref.note, content)
-      } else if (isOutline && opts.nodes) {
-        try {
-          const parsed = JSON.parse(content) as Record<string, unknown>
-          const outlineId = 'o:' + nodeId
-          const slice = opts.nodes.slice()
-          if (slice.nodes[outlineId]) {
-            const r = updateNode(slice, outlineId, { data: parsed })
-            if (r.ok) opts.nodes.commit(r.state)
-          }
-        } catch {
-          // 忽略非标准 json
-        }
-      }
+      const kind = resolved.ref.kind === 'note' ? 'note' : 'teaching'
+      opts.nodes?.writeDoc(nodeId, kind, resolved.ref.note, content)
     } catch {
       // 容错捕获，保证 files.write/edit 主通道不受干扰
     }
@@ -330,6 +321,78 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
       return { ...write, bytes: buf.length, url: rawUrl }
     } catch (e) {
       return { ok: false, error: e instanceof Error ? e.message : String(e) }
+    }
+  }, log)
+
+  /**
+   * 多张散页图片 → 一份文章级 PDF。
+   *
+   * 工作流不该为每张图片建节点：先把同属一篇文章的图片按阅读顺序合成 PDF，
+   * 拓扑里只挂一个 PDF 文件节点。图片只认 PNG/JPEG 字节；顺序就是入参顺序。
+   * 形如 api.files.imagesToPdf({ images: ['@workspace/p1.png', …], output: '@workspace/文章.pdf', title: '…' })。
+   */
+  wrapApi(api, 'files.imagesToPdf', async (args) => {
+    const first = args[0]
+    const spec = asRecord(first)
+    const rawImages = Array.isArray(spec.images)
+      ? spec.images
+      : Array.isArray(first)
+        ? first
+        : typeof spec.images === 'string'
+          ? spec.images.split(/\r?\n/)
+          : typeof first === 'string'
+            ? first.split(/\r?\n/)
+            : []
+    const images = rawImages.map(asText).map((p) => p.trim()).filter(Boolean)
+    if (!images.length) {
+      return { ok: false, error: 'files.imagesToPdf 至少需要一张图片：images 传路径数组或换行分隔的路径' }
+    }
+    if (images.length > 200) return { ok: false, error: '一次最多合成 200 张图片，请按文章拆分' }
+    const outputRaw = asText(spec.output ?? args[1]).trim()
+    if (!outputRaw) return { ok: false, error: 'files.imagesToPdf 需要 output：合成后的 PDF 路径' }
+    if (!/\.pdf$/i.test(outputRaw)) return { ok: false, error: 'output 必须是 .pdf 路径' }
+    const opts = asRecord(args[2])
+    const title = asText(spec.title ?? opts.title).trim() || undefined
+    const marginRaw = spec.margin ?? opts.margin
+    const margin = typeof marginRaw === 'number' && Number.isFinite(marginRaw) ? marginRaw : undefined
+
+    const nf = getNativeFiles()
+    if (!nf) return { ok: false, error: '当前没有原生文件通道，无法读取图片或落盘 PDF' }
+
+    const pages: Array<{ name: string; bytes: Uint8Array }> = []
+    for (let i = 0; i < images.length; i++) {
+      const raw = images[i]
+      const path = resolveSandboxedPath(raw)
+      const read = await nf.read(path, { encoding: 'base64' })
+      if (!read.ok) {
+        return { ok: false, error: `第 ${i + 1} 张图片读不到「${raw}」：${read.error}` }
+      }
+      if (typeof read.content !== 'string') {
+        return { ok: false, error: `第 ${i + 1} 张图片读不到「${raw}」：读取结果不是 base64` }
+      }
+      const bytes = fromBase64(read.content)
+      if (!bytes.length) return { ok: false, error: `第 ${i + 1} 张图片是空文件：「${raw}」` }
+      pages.push({ name: raw.split(/[\\/]/).pop() || raw, bytes })
+    }
+
+    let composed: Awaited<ReturnType<typeof composeImagePdf>>
+    try {
+      composed = await composeImagePdf(pages, { title, margin })
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    }
+
+    const outputPath = resolveSandboxedPath(outputRaw)
+    const write = await nf.write(outputPath, toBase64(composed.bytes), {
+      encoding: 'base64',
+      overwrite: true,
+    })
+    if (!write.ok) return write
+    return {
+      ...write,
+      pageCount: composed.pageCount,
+      images: images.length,
+      bytes: composed.bytes.length,
     }
   }, log)
 

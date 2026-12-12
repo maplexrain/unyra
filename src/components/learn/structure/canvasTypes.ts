@@ -16,7 +16,7 @@ export type ChannelResult = { ok: true; note?: string } | { error: string }
  * 前置知识大纲走文档卡右键菜单。
  * 网页也在这里：从列表拖出来是一张**待绑定**的网页卡（地址写在卡上，写一次就锁死）。
  */
-export const PALETTE: NodeKind[] = ['doc', 'outline', 'note', 'exam', 'superdoc', 'classroom', 'video', 'project', 'file', 'web', 'group']
+export const PALETTE: NodeKind[] = ['doc', 'exam', 'superdoc', 'classroom', 'video', 'directory', 'file', 'web', 'group']
 
 /** 网格背景的点距（世界坐标 px）：平移/缩放时按相机换算，见画布根的 backgroundImage */
 export const GRID_PX = 28
@@ -46,10 +46,12 @@ export type Gesture =
       moved: boolean
       /** 按下的是标题：没拖动的话松手就打开它 */
       openTitle: boolean
+      /** 归纳卡的行：按下的是这一行，松手要打开它指向的真实节点 */
+      openMember?: string
       /** 多选整组拖：这批卡按下时的原位置（含按下的这张）；单选拖没有它 */
       group?: Array<{ id: string; x: number; y: number }>
     }
-  | { mode: 'link'; from: string; fromKind: NodeKind; slotKey?: string; moved?: boolean }
+  | { mode: 'link'; from: string; fromKind: NodeKind; moved?: boolean }
   | {
       mode: 'palette'
       kind: NodeKind
@@ -81,6 +83,5 @@ export interface MenuState {
   w?: number
   h?: number
   uuid: string
-  slotKey?: string
   mode: 'actions' | 'note' | 'rename' | 'projectPath' | 'fileEdit'
 }

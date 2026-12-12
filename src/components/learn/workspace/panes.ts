@@ -18,12 +18,11 @@ import type {
 } from '../../../learn/types'
 import { docOf, emptyDocs } from '../../../learn/types'
 import { draftOf } from '../../../learn/drafts'
-import { hasDedicatedFileView, isPdfFile, isPreviewable, tabNodeId, tabTitle, viewOf } from '../../../learn/tabs'
+import { hasDedicatedFileView, isMediaFile, isPdfFile, tabNodeId, tabTitle, viewOf } from '../../../learn/tabs'
 import { groupOf, type DocGroup, type DocWorkspace } from '../../../learn/groups'
 import { nodeById } from '../../../learn/v4/view'
 import type { Exam, ExamAttempt } from '../../../learn/exam'
 import { getNodeOfKind, getNodesByGoal, getParent } from '../../../learn/v4/selectors'
-import type { NoteFormat } from '../../../learn/noteFormat'
 import type { DocSource } from '../NodeNote'
 
 /**
@@ -44,25 +43,14 @@ export function sourceOf(store: LearnStore, tab: LearnTab, node: KnowledgeNode):
 }
 
 /**
- * 笔记页签的实体解析：nodeId 是笔记节点 UUID，宿主文档由父边派生。
+ * 笔记节点已删除：旧 note 页签不再解析实体。
+ * 既有笔记内容已迁移到 @files/notes/… 的 .md 文件，由文件页签打开。
  */
 export function noteEntityOf(
-  store: LearnStore,
-  ref: { kind: 'note'; nodeId: string },
+  _store: LearnStore,
+  _ref: { kind: 'note'; nodeId: string },
 ): { note: NoteFile; host: KnowledgeNode | null; goalId: string } | null {
-  const rec = getNodeOfKind(store, ref.nodeId, 'note')
-  if (!rec) return null
-  const hostRec = getParent(store, rec.id)
-  const note: NoteFile = {
-    id: rec.id,
-    name: rec.title,
-    format: (rec.data.format ?? 'markdown') as NoteFormat,
-    content: rec.data.content,
-    createdAt: rec.createdAt,
-    updatedAt: rec.updatedAt,
-    ...(rec.data.summary ? { summary: rec.data.summary } : {}),
-  }
-  return { note, host: hostRec ? (nodeById(store, hostRec.id) ?? null) : null, goalId: rec.goalId }
+  return null
 }
 
 /**
@@ -201,7 +189,8 @@ export function paneInfo(
       tab.ref.kind !== 'draft' &&
       !empty &&
       !dedicatedFileView &&
-      (tab.ref.kind !== 'local' || isPreviewable(tab.ref.path)),
+      // 纯文本也有只读预览（LocalDoc 按原文渲染）；媒体与专用二进制页除外
+      (tab.ref.kind === 'local' ? !isMediaFile(tab.ref.path) : true),
     emptyNote: empty,
   }
 }
@@ -237,19 +226,20 @@ const NO_FLOAT_KINDS: ReadonlySet<TabRef['kind']> = new Set<TabRef['kind']>([
   'settings',
   'usage',
   'schedule',
-  'guide',
   'mind',
   // 单智能体设置页：它自带页头与七个分页，工具条没有可挂的东西
   'agentProfile',
   'outline',
   // 新建文件页：那一条会压住页头右侧的「保存…」按钮（用户报过）
   'draft',
-  // 视频学习页（实验）：大纲/视图切换对播放器没有意义（用户定的）
+  // 视频学习页（实验）：阅读/编辑切换对播放器没有意义（用户定的）
   'video',
   // 互动课堂：沉浸式独立画布与舞台页面
   'classroom',
   // 智能体页：它就是聊天本身
   'agentTeam',
+  // 知识库：应用级双栏阅览台，没有文档式的目录/视图工具
+  'knowledge',
   // 赞助者名单页：它是致谢名册
   'sponsors',
   // 用户中心页：个人与账户配置页
@@ -300,6 +290,20 @@ export function paneOf(store: LearnStore, tab: LearnTab): { node: KnowledgeNode;
   if (!node) return null
   const source = sourceOf(store, tab, node)
   return source ? { node, source } : null
+}
+
+/**
+ * 一片教学文档 / 笔记页签**已保存**的那一份正文。
+ *
+ * 不要用 `paneOf(...).source.content` 代替：`sourceOf` 的口径是「有暂存就用暂存」，
+ * 编辑中的页签拿到的其实是未保存的那一版。编辑器用「暂存 vs 已保存」判断
+ * 「是不是只差 CRLF 的假改动」；拿暂存当基准会让两者恒等，清理 effect 每轮
+ * 都调一次 onChange，正好把编辑路径推成 setState 自激。
+ */
+export function savedContentOfPane(store: LearnStore, tab: LearnTab, node: KnowledgeNode): string {
+  if (tab.ref.kind === 'note') return noteEntityOf(store, tab.ref)?.note.content ?? ''
+  if (tab.ref.kind === 'teach') return docOf(node, 'teaching')
+  return ''
 }
 
 const conceptKeysCache = new WeakMap<KnowledgeNode[], Map<string, Set<string>>>()

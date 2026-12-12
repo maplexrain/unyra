@@ -237,8 +237,8 @@ describe('agentWfGrant（工作流授权面：内置规程面按分工固定 + �
       expect(allow).not.toContain('agentAdmin')
       expect(allow).not.toContain('core')
       expect(allow).toContain('node')
-      // node 组只放 list / get 两道只读口，写操作仍然只在 work 手里
-      expect(agentRuntimeApiMethods(voice)).toEqual({ node: ['list', 'get'] })
+      // node 组只放 list / get / search 三道只读口，写操作仍然只在 work 手里
+      expect(agentRuntimeApiMethods(voice)).toEqual({ node: ['list', 'get', 'search'] })
       expect(allow).not.toContain('exam')
       expect(allow).not.toContain('browser')
       expect(allow).not.toContain('classroom')

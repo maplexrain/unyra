@@ -84,7 +84,7 @@ export function deleteGoalInStore(store: LearnStore, goalId: string): LearnStore
     .filter((t) => {
       const nid = tabNodeId(t.ref)
       return (nid ? removed.has(nid) : false) || goalOwnedTabIds.has(t.id) ||
-        (t.ref.kind === 'outline' || t.ref.kind === 'guide' || t.ref.kind === 'classroom') && t.ref.goalId === goalId
+        (t.ref.kind === 'outline' || t.ref.kind === 'classroom') && t.ref.goalId === goalId
     })
     .map((t) => t.id)
   const owners = { ...(store.docArea.tabOwners ?? {}) }

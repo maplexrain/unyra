@@ -30,6 +30,8 @@ import { outlineToStructure, structureTopology } from './outlineStructure'
 import { nodeFiles } from './v3Nodes'
 import { flattenGoalNodes } from './flattenGoalNodes'
 import { v4FlatGraph } from './v4FlatGraph'
+import { flattenOutlineLayer } from './flattenOutlines'
+import { notesToFilesMigration } from './notesToFiles'
 
 /**
  * 迁移脚本清单。
@@ -42,6 +44,8 @@ export const MIGRATION_SCRIPTS: MigrationScript[] = [
   nodeFiles,
   flattenGoalNodes,
   v4FlatGraph,
+  flattenOutlineLayer,
+  notesToFilesMigration,
 ].sort((a, b) => a.step - b.step)
 
 /**

@@ -98,7 +98,7 @@ export function myCapabilitiesSectionFor(role: AgentProfileId, name?: string): s
     workTops.length ? '顶层函数：' + workTops.join('、') + '。' : '',
     '',
     '### 我不会做的（越界就派，或者如实说办不到）',
-    '- 改节点：`api.node.create / update / delete` 只有 work 有；我只能 `node.list / node.get`。',
+    '- 改节点：`api.node.create / update / delete` 只有 work 有；我只能 `node.list / node.get / node.search`。',
     '- 弹表单等用户：`api.ask` 已从我这层移除。要用户拍板，派 work 用它的 ask 问；我这一轮不挂起，先给用户一句「我去确认」。',
     '- 写文件、跑命令、开浏览器：都在 work 的领域面上。',
     '',

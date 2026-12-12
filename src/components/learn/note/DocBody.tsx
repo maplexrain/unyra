@@ -7,7 +7,7 @@
  * **遮罩层外面**：它是 fixed + 视口坐标，位置不受 DOM 层级影响；留在里面反而会被
  * 两端渐隐的 mask 一起淡掉（它常常正好贴着正文上沿出现）。
  */
-import { memo, type CSSProperties, type ReactNode, type RefObject } from 'react'
+import { memo, type ReactNode, type RefObject } from 'react'
 import { BookOpen, PenLine, Sparkles } from 'lucide-react'
 import MarkdownView from '../../MarkdownView'
 import { TyporaLiveEditor } from './TyporaLiveEditor'
@@ -28,8 +28,6 @@ interface Props {
   scrollRef: RefObject<HTMLDivElement | null>
   /** 正文根节点：选词、注解、引文高亮都在它上面量 */
   bodyRef: RefObject<HTMLDivElement | null>
-  /** 正文字号系数（Ctrl + 滚轮改，见 note/useDocView 的 useDocZoom） */
-  docScale: number
   /** 这份文档还在等 Agent 写：为空时显示等待动画，不给用户一片空白 */
   pending: boolean
   /** 当前 Agent 是否正在运行 */
@@ -100,7 +98,6 @@ function sameAnnotations(a?: Annotation[], b?: Annotation[]): boolean {
 function areDocBodyPropsEqual(prev: Props, next: Props): boolean {
   if (prev.html !== next.html) return false
   if (prev.content !== next.content) return false
-  if (prev.docScale !== next.docScale) return false
   if (prev.pending !== next.pending) return false
   if (prev.agentRunning !== next.agentRunning) return false
   if (prev.onGenerateDoc !== next.onGenerateDoc) return false
@@ -120,7 +117,6 @@ function areDocBodyPropsEqual(prev: Props, next: Props): boolean {
 export const DocBody = memo(function DocBody({
   scrollRef,
   bodyRef,
-  docScale,
   pending,
   agentRunning,
   onGenerateDoc,
@@ -181,7 +177,6 @@ export const DocBody = memo(function DocBody({
             <div
               ref={bodyRef}
               className="note-preview moji-node-note"
-              style={{ '--doc-scale': docScale } as CSSProperties}
               onCopy={(e) => copySelectionAsMarkdown(e, bodyRef.current, content)}
             >
               {kind === 'note' ? (

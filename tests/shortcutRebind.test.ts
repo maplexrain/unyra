@@ -57,6 +57,38 @@ describe('快捷键改键后旧组合失效', () => {
     }
   })
 
+  it('when 返回 false 时不吃键：不 preventDefault，也不触发 down', () => {
+    let fired = 0
+    const unsubscribe = subscribeShortcut('doc.find', {
+      when: (e) => !e.shiftKey,
+      down: () => (fired += 1),
+    })
+    try {
+      const passthrough = new KeyboardEvent('keydown', {
+        key: 'f',
+        ctrlKey: true,
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      })
+      document.dispatchEvent(passthrough)
+      expect(passthrough.defaultPrevented).toBe(false)
+      expect(fired).toBe(0)
+
+      const consumed = new KeyboardEvent('keydown', {
+        key: 'f',
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      })
+      document.dispatchEvent(consumed)
+      expect(consumed.defaultPrevented).toBe(true)
+      expect(fired).toBe(1)
+    } finally {
+      unsubscribe()
+    }
+  })
+
   it('截图改键后把新组合同步给系统级热键，重置再同步回 F1', () => {
     const calls: string[] = []
     const setScreenshotShortcut = vi.fn(async (combo: string) => {

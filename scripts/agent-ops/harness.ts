@@ -36,16 +36,16 @@ export function baseStore(): LearnStore {
       [rootId]: {
         id: rootId, goalId, kind: 'doc', title: '微积分', createdAt: NOW, updatedAt: NOW,
         legacyKey: '微积分',
-        data: { teaching: '# 大纲\n\n目标与边界', description: '微积分是什么', status: 'learning', annotations: [], origin: 'user' },
+        data: { teaching: '# 大纲\n\n目标与边界', description: '微积分是什么', status: 'learning', annotationIds: [], origin: 'user' },
       },
       [childId]: {
         id: childId, goalId, kind: 'doc', title: '极限', createdAt: NOW, updatedAt: NOW,
         legacyKey: '极限',
-        data: { teaching: '极限的正文，先讲直觉。', description: '极限的描述', status: 'learning', annotations: [], origin: 'ai' },
+        data: { teaching: '极限的正文，先讲直觉。', description: '极限的描述', status: 'learning', annotationIds: [], origin: 'ai' },
       },
       'note-probe': {
-        id: 'note-probe', goalId, kind: 'note', title: '笔记', createdAt: NOW, updatedAt: NOW,
-        data: { content: '我自己记的极限笔记' },
+        id: 'note-probe', goalId, kind: 'file', title: '极限笔记.md', createdAt: NOW, updatedAt: NOW,
+        data: { fileKind: 'local', url: '@files/notes/note-probe.md', pathBound: true, cachedContent: '我自己记的极限笔记' },
       },
     },
     edges: [
@@ -186,4 +186,5 @@ export function staticStore(): LearnStore {
   s = addResource(s, goalId, makeResource({ uuid: MD_UUID, name: '公式速查', ext: 'md', bytes: 40, now: NOW }))
   return s
 }
+
 

@@ -38,6 +38,8 @@ const dict: Record<string, string> = {
   '把前面的对话折成一份交接摘要（旧消息随即失活）': 'Folds the earlier conversation into a handoff summary (older messages are deactivated)',
   '浏览器操作': 'Browser use',
   '替用户操作内置浏览器：截图看页面、模拟鼠标键盘完成任务': 'Drives the built-in browser for you: looks via screenshots, acts via simulated mouse and keyboard',
+  '图片转 PDF': 'Images to PDF',
+  '把同一篇文章的散页图片 / 扫描件合成一份文章级 PDF，只建一个 PDF 文件节点（不逐张建图片节点）': 'Combines loose page images or scans of one article into a single article-level PDF and creates one PDF file node (not one node per image)',
   '下载文章/小型项目至本地建立项目节点，并在生成的教学文档中用 quote 块精准引用原文进行逐段精读': 'Downloads an article or small project locally to create a project node, and references original source text with quote blocks for in-depth explanation',
 
   // ---------- 共享的标签常量（在使用处包 t()：learn/types、learn/learning、learn/review、focus 等） ----------
@@ -716,8 +718,14 @@ const dict: Record<string, string> = {
   '修改路径': 'Edit path',
   '改路径': 'Edit',
   '修改这条声明（路径或拼法）': 'Edit this declaration (path or kind)',
-  '修改这条项目声明（声明的路径及其子树对 agent 开放）':
-    'Edit this project declaration (the declared path and its subtree are open to the agent)',
+  '修改这条目录声明（声明的路径及其子树对 agent 开放）':
+    'Edit this directory declaration (the declared path and its subtree are open to the agent)',
+  '目录还没有声明路径': 'This directory has no declared path yet',
+  '目录路径解析不出来：检查声明的目录是否存在':
+    'Cannot resolve the directory path: check that the declared directory exists',
+  '相对别名：@files/… 目标文件区、@workspace/… 本目标自己的工作区；裸相对路径仍按旧 docs 布局解析':
+    'Path aliases: @files/… for the goal file area, @workspace/… for this goal’s workspace; bare relative paths still resolve through the legacy docs layout',
+  '改标题（节点名与文件名一起改）': 'Rename (changes the node title and file name)',
   '声明一条真实路径：相对目标根目录，或电脑上的绝对路径':
     'Declare a real path: relative to the goal root directory, or an absolute path on this machine',
   '相对': 'Relative',
@@ -728,7 +736,7 @@ const dict: Record<string, string> = {
     'Absolute path on this machine (e.g. D:\\projects\\demo or /home/me/demo)',
   '如：代码练习 或 ../共享资料': 'e.g. code-practice or ../shared-materials',
   '如：D:\\projects\\demo': 'e.g. D:\\projects\\demo',
-  '展开 / 收起这个项目的目录': 'Expand / collapse this project\'s directory tree',
+  '展开 / 收起这个目录': 'Expand / collapse this directory',
   '解析到的真实路径': 'Resolved real path',
   '路径此刻解析不出（相对路径越出了用户目录，或数据根未就绪）':
     'Path cannot be resolved right now (a relative path outside the user directory, or the data root is not ready)',

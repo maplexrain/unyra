@@ -320,9 +320,8 @@ export function RowMenu({
             className={MENU_ITEM + ' text-ink hover:bg-line/60'}
           >
             <ListTree size={13} className="shrink-0 text-ink-soft" />
-            {t('让导师重排大纲')}
+            {t('让导师规划结构')}
           </button>
-          <RevealItem onSelect={run(() => docs.onReveal(target.node.id, { kind: 'outline' }))} />
         </>
       )}
 

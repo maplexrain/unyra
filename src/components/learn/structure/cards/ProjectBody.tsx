@@ -83,7 +83,7 @@ export function ProjectBody({
       <div className="flex items-center gap-1.5 px-3" style={{ height: PROJ_PATH_ROW }}>
         <button
           type="button"
-          title={t('展开 / 收起这个项目的目录')}
+          title={t('展开 / 收起这个目录')}
           className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-teal-700 transition-colors hover:bg-teal-500/15 dark:text-teal-300"
           onClick={() => toggleProjRoot(card.uuid)}
         >

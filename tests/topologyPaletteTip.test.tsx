@@ -5,6 +5,7 @@
  */
 import { act, createElement, createRef } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
 import { CanvasPalette } from '../src/components/learn/structure/CanvasChrome'
 import { PALETTE } from '../src/components/learn/structure/canvasTypes'
@@ -36,5 +37,16 @@ describe('拓扑图顶部节点菜单的类型 tip', () => {
       expect(tip, kind).toBeTruthy()
       expect(tip!.textContent).toBe(kindLabel(kind))
     }
+  })
+
+  it('列表按内容宽居中，窄画布用 max-width + flex 换行兜住，不会被裁掉最后几项', () => {
+    const css = readFileSync('src/styles/topology-chrome.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    const block = css.match(/\.topo-dock\s*\{[^}]*\}/)?.[0] ?? ''
+    // 菜单本体只占图标那一条，不能铺满画布；left:50% 的半宽收缩盒则会把「归纳」裁掉。
+    expect(block).toContain('width: max-content')
+    expect(block).toContain('max-width: calc(100% - 1rem)')
+    expect(block).toContain('flex-wrap: wrap')
+    expect(block).not.toContain('width: auto')
+    expect(block).not.toContain('max-width: none')
   })
 })

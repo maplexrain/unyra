@@ -1,19 +1,14 @@
 /**
  * 节点文档的取值小工具（纯搬运自 learn/types.ts，对外仍由 learn/types 门面原名转发）：
- * 带兜底的读取器——notesOf / docOf / superDocsOf / outlineOf。
+ * 带兜底的读取器——notesOf / docOf / superDocsOf。
  * 只 `import type` 依赖 types/node 的类型，没有值级依赖。
  */
 
-import type { DocKind, NodeDocs, NoteFile, OutlineDoc, SuperDocFile } from './node'
+import type { DocKind, NodeDocs, NoteFile, SuperDocFile } from './node'
 
 /** 一个节点的全部超级文档；老节点没有这一项时按空数组处理 */
 export function superDocsOf(node: { superdocs?: SuperDocFile[] }): SuperDocFile[] {
   return node.superdocs ?? []
-}
-
-/** 一个节点的大纲；老节点没有这一项时为 null（交互页据此显示「还没有大纲」） */
-export function outlineOf(node: { outline?: OutlineDoc }): OutlineDoc | null {
-  return node.outline ?? null
 }
 
 /** 一个节点的全部笔记；老数据没有这一项时按空数组处理 */

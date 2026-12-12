@@ -6,12 +6,12 @@
  */
 
 import { latexDamageError } from '../../latexGuard'
-import type { DocAnnotation, DocData, NodeKindSpec, NodeRecord, V4GraphSlice, ValidateResult } from '../types'
-import { docCardHeight } from '../canvasMetrics'
+import type { DocData, NodeKindSpec, ValidateResult } from '../types'
+import { CARD_W, docCardHeight } from '../canvasMetrics'
 import { bodyExcerpt } from '../canvasText'
 import { normalizeTint } from '../../tint'
-import { isRecord, list, text } from './shared'
-import { sanitizeFollowUpThread } from '../../../../shared/understandFollowUp'
+import { isRecord, text } from './shared'
+import { annotationsFromKnowledge } from '../../knowledgeAnnotations'
 
 const STATUSES = ['learning', 'mastered'] as const
 
@@ -43,22 +43,10 @@ function quoteWarnings(teaching: string): string[] {
 
 function toData(raw: unknown, prev: DocData | null): DocData {
   const src = isRecord(raw) ? raw : {}
-  const annotations: DocAnnotation[] = list<DocAnnotation>(src.annotations ?? prev?.annotations ?? [])
-    .filter((a) => a && typeof a.term === 'string' && typeof a.body === 'string')
-    .map((a) => {
-      const thread = sanitizeFollowUpThread(a.thread)
-      return {
-        ...(typeof a.id === 'string' && a.id ? { id: a.id } : {}),
-        term: a.term,
-        body: a.body,
-        ...(typeof a.occurrence === 'number' ? { occurrence: a.occurrence } : {}),
-        ...(a.anchor ? { anchor: a.anchor } : {}),
-        ...(typeof a.kind === 'string' && a.kind ? { kind: a.kind } : {}),
-        ...(a.style ? { style: a.style } : {}),
-        ...(typeof a.createdAt === 'number' ? { createdAt: a.createdAt } : {}),
-        ...(thread ? { thread } : {}),
-      }
-    })
+  const rawIds = Array.isArray(src.annotationIds) ? src.annotationIds : prev?.annotationIds
+  const annotationIds = Array.isArray(rawIds)
+    ? rawIds.filter((id): id is string => typeof id === 'string' && !!id)
+    : []
   const status = STATUSES.includes(text(src.status) as (typeof STATUSES)[number])
     ? (text(src.status) as DocData['status'])
     : (prev?.status ?? 'learning')
@@ -66,7 +54,7 @@ function toData(raw: unknown, prev: DocData | null): DocData {
     teaching: typeof src.teaching === 'string' ? src.teaching : (prev?.teaching ?? ''),
     description: typeof src.description === 'string' ? src.description : (prev?.description ?? ''),
     status,
-    annotations,
+    ...(annotationIds.length ? { annotationIds } : {}),
     ...(Array.isArray(src.notepads ?? prev?.notepads) ? { notepads: (src.notepads ?? prev?.notepads) as unknown[] } : {}),
     ...(isRecord(src.aiqaChats ?? prev?.aiqaChats) ? { aiqaChats: (src.aiqaChats ?? prev?.aiqaChats) as Record<string, unknown> } : {}),
     ...(normalizeTint(src.tint ?? prev?.tint) ? { tint: normalizeTint(src.tint ?? prev?.tint) as string } : {}),
@@ -80,8 +68,6 @@ function toData(raw: unknown, prev: DocData | null): DocData {
 export const docKind: NodeKindSpec<'doc'> = {
   kind: 'doc',
   label: '文档',
-  maxParents: Infinity,
-  allowedChildren: ['outline', 'note', 'superdoc', 'exam', 'video', 'project', 'file', 'web', 'classroom', 'doc'],
 
   createData(input) {
     return { ok: true, data: toData(input, null) }
@@ -121,27 +107,10 @@ export const docKind: NodeKindSpec<'doc'> = {
     return { ok: true, data: next, ...(diagnostics.length ? { diagnostics } : {}) }
   },
 
-  /** 「了解」注解 → 目标知识库（词条是派生物：注解改了，词条跟着改；注解删了，词条跟着撤） */
-  onAfterUpdate(state: V4GraphSlice, prev: NodeRecord<'doc'>, next: NodeRecord<'doc'>): V4GraphSlice {
-    const goalId = next.goalId
-    const kept = (state.knowledge[goalId] ?? []).filter((k) => k.sourceNodeId !== next.id)
-    const derived = next.data.annotations
-      .filter((a) => a.kind === 'understand')
-      .map((a) => ({
-        id: `${next.id}:${a.term}`,
-        term: a.term,
-        summary: a.body,
-        sourceNodeId: next.id,
-        createdAt: prev.updatedAt,
-      }))
-    if (!derived.length && kept.length === (state.knowledge[goalId] ?? []).length) return state
-    return { ...state, knowledge: { ...state.knowledge, [goalId]: [...kept, ...derived] } }
-  },
-
   agentDoc: {
     summary: '文档节点——知识树的讲义页，也是挂件的宿主。node.get 的 data 读正文（teaching），node.update({ data }) 改正文。',
     createFields: 'title（必填）、data.teaching（正文初始内容）、data.description（150~300 字概念简述）',
-    updateFields: 'title、data.teaching、data.description、data.status（learning|mastered）、data.annotations、data.notepads',
+    updateFields: 'title、data.teaching、data.description、data.status（learning|mastered）、data.notepads',
   },
 
   toAgentView(node, state) {
@@ -152,13 +121,13 @@ export const docKind: NodeKindSpec<'doc'> = {
       teaching: node.data.teaching,
       description: node.data.description,
       status: node.data.status,
-      annotations: node.data.annotations,
-      children: state.edges.filter((e) => e.from === node.id).map((e) => ({ uuid: e.to, slot: e.slot ?? null })),
+      annotations: annotationsFromKnowledge(state.knowledge[node.goalId], node.data.annotationIds ?? []),
+      children: state.edges.filter((e) => e.from === node.id).map((e) => ({ uuid: e.to })),
     }
   },
 
   canvas: {
-    width: 208,
+    width: CARD_W,
     measureHeight(node) {
       return docCardHeight(!!node.data.teaching.trim())
     },

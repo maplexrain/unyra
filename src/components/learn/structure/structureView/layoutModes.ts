@@ -52,14 +52,14 @@ function subtreeSize(node: CardNode, seen = new Set<string>()): number {
   return total
 }
 
-/** 当前作用域的布局根。rootNodeId 缺失时，挑无父节点里子树最大的那个，避免整图挤成一列。 */
+/** 当前图的布局根。rootNodeId 缺失时，挑无父节点里子树最大的那个，避免整图挤成一列。 */
 function rootsOf(graph: CardGraph): CardNode[] {
   const explicit = graph.layoutRootId ? graph.byUuid.get(graph.layoutRootId) : undefined
   const parentless = graph.cards.filter((card) => !card.parent)
   const ranked = parentless
     .slice()
     .sort((a, b) => {
-      const rank = (card: CardNode) => (card.card.kind === 'project' ? 0 : 1)
+      const rank = (card: CardNode) => (card.card.kind === 'directory' ? 0 : 1)
       const byKind = rank(a) - rank(b)
       if (byKind !== 0) return byKind
       return subtreeSize(b) - subtreeSize(a)
@@ -68,11 +68,6 @@ function rootsOf(graph: CardGraph): CardNode[] {
   if (ranked.length) return ranked
   // 全是环（理论上不会有）：至少别丢卡
   return graph.cards.length ? [graph.cards[0]] : []
-}
-
-/** 宿主文档 → 大纲 / 项目 → 大纲：竖着落，给后面的文档列腾出横向空间 */
-function isSpinePair(parent: CardNode, child: CardNode): boolean {
-  return child.card.kind === 'outline' && (parent.card.kind === 'doc' || parent.card.kind === 'project')
 }
 
 /** 在 1–6 列里选一个最接近目标宽高比的折法 */
@@ -85,8 +80,9 @@ function chooseColumns(blocks: readonly Block[], nodeWidth: number, nodeHeight: 
     const colWidths = Array.from({ length: k }, () => 0)
     const rowHeights = Array.from({ length: rows }, () => 0)
     for (let i = 0; i < blocks.length; i += 1) {
-      const col = i % k
-      const row = Math.floor(i / k)
+      // 列优先：先把第一列填满，再换下一列（阅读顺序自上而下、自左而右）
+      const col = Math.floor(i / rows)
+      const row = i % rows
       colWidths[col] = Math.max(colWidths[col], blocks[i].width)
       rowHeights[row] = Math.max(rowHeights[row], blocks[i].height)
     }
@@ -129,24 +125,6 @@ function makeBlock(graph: CardGraph, node: CardNode, seen: Set<string>, skip: Re
 
   const childBlocks = children.map((child) => makeBlock(graph, child, nextSeen, skip))
 
-  if (childBlocks.length === 1 && isSpinePair(node, children[0])) {
-    const child = childBlocks[0]
-    const width = Math.max(nodeWidth, child.width)
-    const childX = Math.round((width - child.width) / 2)
-    // 子块里的节点未必在块顶（文档列比大纲高时它会被居中）。
-    // 按「节点顶」对齐留白，而不是按「块顶」硬加一段，否则根上方的空白会叠成整行。
-    const childY = Math.max(0, nodeHeight + GAP_Y - child.nodeY)
-    return {
-      width,
-      height: Math.max(nodeHeight, childY + child.height),
-      nodeY: 0,
-      entries: [
-        { node, x: 0, y: 0 },
-        ...shiftEntries(child.entries, childX, childY),
-      ],
-    }
-  }
-
   if (childBlocks.length === 1) {
     const child = childBlocks[0]
     const height = Math.max(nodeHeight, child.height)
@@ -166,8 +144,8 @@ function makeBlock(graph: CardGraph, node: CardNode, seen: Set<string>, skip: Re
   const colWidths = Array.from({ length: columns }, () => 0)
   const rowHeights = Array.from({ length: rows }, () => 0)
   for (let i = 0; i < childBlocks.length; i += 1) {
-    const col = i % columns
-    const row = Math.floor(i / columns)
+    const col = Math.floor(i / rows)
+    const row = i % rows
     colWidths[col] = Math.max(colWidths[col], childBlocks[i].width)
     rowHeights[row] = Math.max(rowHeights[row], childBlocks[i].height)
   }
@@ -180,8 +158,8 @@ function makeBlock(graph: CardGraph, node: CardNode, seen: Set<string>, skip: Re
 
   const entries: BlockEntry[] = [{ node, x: 0, y: nodeY }]
   for (let i = 0; i < childBlocks.length; i += 1) {
-    const col = i % columns
-    const row = Math.floor(i / columns)
+    const col = Math.floor(i / rows)
+    const row = i % rows
     let x = nodeWidth + GAP_X
     for (let c = 0; c < col; c += 1) x += colWidths[c] + GAP_X
     let y = clusterTop

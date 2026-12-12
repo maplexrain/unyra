@@ -1,8 +1,8 @@
 /**
- * 计算文档区当前节点的关联节点（抹平大纲层）。
+ * 计算文档区当前节点的关联节点。
  *
- * Phase 3B-2a：唯一数据源切成 `v4/selectors`（nodes + edges），不再碰旧分池。
- * 大纲节点作为透明枢纽：附身大纲 `o:{文档 id}` 直接还原宿主文档；其余大纲沿边继续走。
+ * 唯一数据源是 `v4/selectors`（nodes + edges），不再碰旧分池。
+ * 关系只沿真实节点边计算，没有透明枢纽层。
  */
 
 import type { LearnStore, TabRef } from '../../../learn/types'
@@ -49,19 +49,7 @@ export function kindToBadgeLabel(kind: RelationKind): string {
   return label[kind]
 }
 
-const isOutlineId = (store: LearnStore, id: string): boolean =>
-  id.startsWith('o:') || getNode(store, id)?.kind === 'outline'
-
-/** 大纲 id 若是附身形式且宿主文档还在，返回宿主文档 */
-function attachedDocOf(store: LearnStore, id: string): NodeRecord<'doc'> | undefined {
-  if (!id.startsWith('o:')) return undefined
-  const host = getNode(store, id.slice(2)) as NodeRecord<'doc'> | undefined
-  return host?.kind === 'doc' ? host : undefined
-}
-
 function resolveRealNode(store: LearnStore, id: string): RelationItem | null {
-  const host = attachedDocOf(store, id)
-  if (host) return docItem(host)
   const node = getNode(store, id)
   if (!node) return null
   if (node.kind === 'doc') return docItem(node as NodeRecord<'doc'>)
@@ -103,7 +91,7 @@ function docItem(node: NodeRecord<'doc'>): RelationItem {
   }
 }
 
-/** 沿 edges 抹平大纲层，找直接真实邻居（遇真实节点即停） */
+/** 沿 edges 找直接真实邻居（迁移后边已直接挂在真实节点之间） */
 function findDirectRealRelatives(store: LearnStore, start: string, direction: 'up' | 'down'): RelationItem[] {
   const adj = new Map<string, string[]>()
   for (const e of getEdges(store)) {
@@ -113,25 +101,13 @@ function findDirectRealRelatives(store: LearnStore, start: string, direction: 'u
     if (list) list.push(to)
     else adj.set(from, [to])
   }
-  const seeds = new Set([start, 'o:' + start])
-  const queue = [...seeds]
-  const visited = new Set(seeds)
   const result: RelationItem[] = []
   const seen = new Set([start])
-  while (queue.length) {
-    const curr = queue.shift() as string
-    for (const next of adj.get(curr) ?? []) {
-      if (visited.has(next)) continue
-      visited.add(next)
-      const real = resolveRealNode(store, next)
-      if (real) {
-        if (!seen.has(real.nodeId)) {
-          seen.add(real.nodeId)
-          result.push(real)
-        }
-      } else if (isOutlineId(store, next)) {
-        queue.push(next)
-      }
+  for (const next of adj.get(start) ?? []) {
+    const real = resolveRealNode(store, next)
+    if (real && !seen.has(real.nodeId)) {
+      seen.add(real.nodeId)
+      result.push(real)
     }
   }
   return result

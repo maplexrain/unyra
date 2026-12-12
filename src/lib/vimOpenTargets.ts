@@ -1,6 +1,6 @@
 /**
  * Vim :open / :o 命令的目标目录与拼音检索提供者：
- * 支持按拼音首字母、全拼或中文检索当前目标名下的教学文档、大纲导读、笔记、
+ * 支持按拼音首字母、全拼或中文检索当前目标名下的教学文档、笔记、
  * 考试记录、超级文档、视频、文件、项目中的文件、设置页签、用量页签与考试窗口。
  */
 
@@ -15,8 +15,6 @@ const PinyinMatch: { match: (input: string, keys: string) => [number, number] | 
 
 export type VimOpenKind =
   | 'teaching'
-  | 'outline'
-  | 'guide'
   | 'note'
   | 'examRecord'
   | 'superdoc'
@@ -69,50 +67,7 @@ export function buildOpenTargets(params: BuildOpenTargetsParams): VimOpenTarget[
     })
   }
 
-  // 2. 大纲导读
-  for (const node of goalNodes) {
-    targets.push({
-      id: `outline:${node.id}`,
-      title: `${node.title} 大纲`,
-      subtitle: `结构大纲与脑图`,
-      badge: '大纲导读',
-      kind: 'outline',
-      action: () => openTab({ kind: 'outline', nodeId: node.id, goalId: activeGoalId ?? undefined }),
-    })
-    targets.push({
-      id: `guide:${node.id}`,
-      title: `${node.title} 大纲导读`,
-      subtitle: `大纲导读讲解`,
-      badge: '大纲导读',
-      kind: 'guide',
-      action: () => openTab({ kind: 'guide', nodeId: node.id, goalId: activeGoalId ?? undefined }),
-    })
-  }
-
-  // 3. 笔记（绑定的 + 游离的）
-  for (const rec of getNodesByKind(store, 'note')) {
-    if (activeGoalId && rec.goalId !== activeGoalId) continue
-    const host = getParent(store, rec.id)
-    if (host) {
-      targets.push({
-        id: `note:${host.id}:${rec.title}`,
-        title: rec.title,
-        subtitle: `笔记 · ${host.title}`,
-        badge: '笔记',
-        kind: 'note',
-        action: () => openTab({ kind: 'note', nodeId: rec.id }),
-      })
-      continue
-    }
-    targets.push({
-      id: `note:detached:${rec.id}`,
-      title: rec.title,
-      subtitle: `游离笔记`,
-      badge: '笔记',
-      kind: 'note',
-      action: () => openTab({ kind: 'note', nodeId: rec.id }),
-    })
-  }
+  // 2. 笔记节点已删除：旧笔记已迁移成 file 节点，由下面的文件目标打开。
 
   // 4. 考试记录 (Exam attempts)
   const goalExams = getNodesByKind(store, 'exam')

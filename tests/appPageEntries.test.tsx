@@ -14,10 +14,11 @@ import type { AgentUnreadSummary } from '../src/components/agent/panel/agentUnre
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 async function renderEntries(
-  active: 'settings' | 'agentTeam' | null,
+  active: 'settings' | 'agentTeam' | 'knowledge' | null,
   handlers?: {
     onOpenSettings?: () => void
     onOpenAgentTeam?: () => void
+    onOpenKnowledge?: () => void
     onOpenUnread?: (entry: AgentUnreadSummary['entries'][number]) => void
     unread?: AgentUnreadSummary
     showUnread?: boolean
@@ -34,6 +35,7 @@ async function renderEntries(
         active={active}
         onOpenSettings={handlers?.onOpenSettings ?? (() => {})}
         onOpenAgentTeam={handlers?.onOpenAgentTeam ?? (() => {})}
+        onOpenKnowledge={handlers?.onOpenKnowledge}
         onOpenUnread={handlers?.onOpenUnread}
         unread={handlers?.unread}
         showUnread={handlers?.showUnread}
@@ -130,8 +132,18 @@ describe('设置 / 智能体两颗应用页入口', () => {
     await cleanup()
   })
 
-  it('点未读里的某一位，把这一条交给上层去开对应对话', async () => {
-    const onOpenUnread = vi.fn()
+  it('有目标时在智能体右侧给「释义」，点击开释义页', async () => {
+    const onOpenKnowledge = vi.fn()
+    const { entries, cleanup } = await renderEntries(null, { onOpenKnowledge })
+    expect(entries.map((e) => e.textContent?.trim())).toEqual(['设置', '智能体', '释义'])
+    await act(async () => {
+      entries[2].click()
+    })
+    expect(onOpenKnowledge).toHaveBeenCalledTimes(1)
+    await cleanup()
+  })
+
+  it('点未读里的某一位，把这一条交给上层去开对应对话', async () => {    const onOpenUnread = vi.fn()
     const entry = {
       key: 'name:导师龟',
       name: '导师龟',

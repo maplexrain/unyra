@@ -103,23 +103,11 @@ export function deliveryChipOf(file: DeliveryFile, fallbackGoalId?: string): Chi
   }
 
   // 2. 数据树节点：交付账里常只记标题链（不带 nodeId），先按真实节点解析，
-  //    这样「大纲」不会被当成类型后缀砍掉，超级文档也能找到宿主。
+  //    这样同名节点不会被当成类型后缀砍掉，超级文档也能找到宿主。
   const store = liveLearnStore()
   const node = store ? nodeByTitlePath(store, p, goalId) : null
   if (node) {
     if (node.kind === 'doc') return { type: 'doc', nodeId: node.id, path: p, goalId: node.goalId || goalId }
-    if (node.kind === 'outline') {
-      return { type: 'outline', nodeId: node.id, path: p, goalId: node.goalId || goalId }
-    }
-    if (node.kind === 'note') {
-      return {
-        type: 'note',
-        nodeId: node.id,
-        note: node.title,
-        path: p,
-        goalId: node.goalId || goalId,
-      }
-    }
     if (node.kind === 'superdoc') {
       const host = store ? getParent(store, node.id) : undefined
       if (!host) return null

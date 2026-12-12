@@ -46,8 +46,10 @@ export interface ComposerApi {
   /**
    * 发送。把附件交出去，同时**把它们的生命周期也交出去**（见 onSend 的返回值约定）：
    * 直接发的那条由这里放掉预览地址，排队的那条留给队列。
+   * textOverride：用指定文本发送（点下一步建议）；
+   * onlyText：只发这句话，不带上输入区里还没发的附件。
    */
-  submit: () => void
+  submit: (textOverride?: string, onlyText?: boolean) => void
   /** 输入框（contenteditable）的挂载回调。名字不带 Ref：见下面的说明 */
   editorMount: (el: HTMLDivElement | null) => void
   /*
@@ -300,17 +302,22 @@ export function useComposer({
    * 发送。导师没在跑就直接发；正在跑就排进等待队列（由宿主决定，见 ComposerOptions.onSend）——
    * 换句话说「正在跑」不再是发送键的禁用条件：用户想说的事现在不说，等轮到了就不想说了。
    */
-  const submit = () => {
-    const text = value.trim()
+  const submit = (textOverride?: string, onlyText = false) => {
+    const text = (textOverride ?? value).trim()
+    const outgoingImages = onlyText ? [] : images
+    const outgoingFiles = onlyText ? [] : files
     // 只有附件没有字也允许发：贴一张图问「这是什么问题」、丢一份文件说「看看这个」都是常见用法
-    if (!text && !images.length && !files.length) return
-    const outcome = onSend(text, images, files)
+    if (!text && !outgoingImages.length && !outgoingFiles.length) return
+    const outcome = onSend(text, outgoingImages, outgoingFiles)
     // 直接发出去的那条：预览地址此刻就放掉（转存读的是 File 原件，不是它）。
     // 排队的那条放不得——附件还在队列手上，等它跑起来还要用（见 onSend 的说明）。
-    if (outcome !== 'queued') releasePending(images)
+    if (outcome !== 'queued') releasePending(outgoingImages)
     setValue('')
-    setImages([])
-    setFiles([])
+    // 点建议只发这一句：用户还没发的附件留在输入区，不能被顺手清掉。
+    if (!onlyText) {
+      setImages([])
+      setFiles([])
+    }
     // 主动发问就是想看回复：无论刚才读到哪儿，都回到跟随状态
     onSent()
   }

@@ -8,7 +8,14 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { setLocale } from '../src/i18n'
 import { webKindSpec } from '../src/learn/v4/kinds/web'
-import { WEB_CARD_H, webShotHeight } from '../src/learn/v4/canvasMetrics'
+import {
+  CARD_FRAME_H,
+  CARD_META_ROW,
+  CARD_PAD_B,
+  OUTLINE_HEAD,
+  WEB_CARD_H,
+  webShotHeight,
+} from '../src/learn/v4/canvasMetrics'
 import type { NodeRecord } from '../src/learn/v4/types'
 import { WebCardRow } from '../src/components/learn/structure/WebCardRow'
 import type { CardView } from '../src/components/learn/structure/structureView'
@@ -63,7 +70,9 @@ describe('网页卡的呈现', () => {
     const withAspect = node({ shot: 'data:image/jpeg;base64,B', shotAspect: 1.5 })
     const p = webKindSpec.canvas.present(withAspect, {} as never)
     expect(p.web?.shotAspect).toBe(1.5)
-    expect(webKindSpec.canvas.measureHeight(withAspect, {} as never)).toBe(2 + 44 + webShotHeight(1.5) + 8)
+    expect(webKindSpec.canvas.measureHeight(withAspect, {} as never)).toBe(
+      CARD_FRAME_H + OUTLINE_HEAD + CARD_META_ROW + webShotHeight(1.5) + CARD_PAD_B,
+    )
   })
 
   it('待绑定的卡（url 空串）：present 给出空 url，卡面只出地址输入框', () => {
@@ -74,7 +83,7 @@ describe('网页卡的呈现', () => {
   })
 
   it('卡高 = 标题框 + 截图区（截图区按比例撑开）', () => {
-    expect(WEB_CARD_H).toBe(2 + 44 + webShotHeight() + 8)
+    expect(WEB_CARD_H).toBe(CARD_FRAME_H + OUTLINE_HEAD + CARD_META_ROW + webShotHeight() + CARD_PAD_B)
     expect(webKindSpec.canvas.measureHeight(node({}), {} as never)).toBe(WEB_CARD_H)
   })
 

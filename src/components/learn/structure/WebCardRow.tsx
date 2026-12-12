@@ -8,12 +8,12 @@
  * 例外是**待绑定**的卡（从顶部节点列表直接拖出来、还没写地址的）：这时卡面上放一条地址
  * 输入框，写一次就绑死（见 learn/v4/kinds/web 的 validateUpdate），之后才长出截图。
  */
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import { t } from '../../../i18n'
 import type { CardView } from './structureView'
 import { webShotHeight } from '../../../learn/v4/canvasMetrics'
 
-export function WebCardRow({
+export const WebCardRow = memo(function WebCardRow({
   card,
   onBindUrl,
 }: {
@@ -54,7 +54,7 @@ export function WebCardRow({
       )}
     </div>
   )
-}
+})
 
 /** 待绑定：一条地址输入框 + 「绑定」按钮（回车 / 失焦也提交） */
 function WebBindRow({

@@ -1320,3 +1320,4 @@ describe('AgentSlot 对话历史切换回归', () => {
     host.remove()
   })
 })
+

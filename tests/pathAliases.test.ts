@@ -75,11 +75,11 @@ describe('节点路径相对别名', () => {
     expect(boundNode.data.pathBound).toBe(true)
   })
 
-  it('项目节点：别名路径存成 @ 相对声明，未知别名拒绝', () => {
+  it('目录节点：别名路径存成 @ 相对声明，未知别名拒绝', () => {
     const base = makeV4Store([docNode('root', '根', 'g1')], [goalRecord('g1', '目标', 'root')])
     const made = createNodeInStore(base, {
-      kind: 'project',
-      title: '项目',
+      kind: 'directory',
+      title: '目录',
       goalId: 'g1',
       data: { path: '@workspace/demo' },
     })
@@ -87,8 +87,8 @@ describe('节点路径相对别名', () => {
     if (!made.ok) return
     expect(made.store.nodes[made.node.id].data).toMatchObject({ path: '@workspace/demo', pathKind: 'relative' })
     const bad = createNodeInStore(base, {
-      kind: 'project',
-      title: '坏项目',
+      kind: 'directory',
+      title: '坏目录',
       goalId: 'g1',
       data: { path: '@nope/demo' },
     })

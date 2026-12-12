@@ -31,7 +31,7 @@ const IMAGE_MIME: Record<string, string> = {
   '.bmp': 'image/bmp',
 }
 
-const DATA_URL_RE = /^data:([\w.+-]+\/[\w.+-]+);base64,([A-Za-z0-9+/=]+)$/
+const DATA_URL_RE = /^data:([\w.+-]+\/[\w.+-]+);base64,([A-Za-z0-9+/=]*)$/
 
 /** 写一张图；rel 必须以图片扩展名结尾，内容必须是 base64 data URL */
 export async function writeImage(rel: unknown, dataUrl: unknown): Promise<Result> {
@@ -179,8 +179,8 @@ export async function writeBinary(rel: unknown, dataUrl: unknown): Promise<Resul
   const matched = DATA_URL_RE.exec(dataUrl.trim())
   if (!matched) return { ok: false, error: tr('内容不是 base64 data URL') }
   const buf = Buffer.from(matched[2], 'base64')
-  // 空内容多半是上游把二进制读成了空字符串，写下去只会在资源库里留一个 0 字节的谜
-  if (!buf.length) return { ok: false, error: tr('内容为空') }
+  // 空内容是合法的：新建 Markdown / txt / tex 时本来就是一个 0 字节文件。
+  // 这里不替用户判断「空文件有没有意义」，否则空白文件节点永远创建不出来。
   if (buf.length > MAX_BINARY_BYTES) return { ok: false, error: tr('文件超过 32MB') }
   try {
     await fsp.mkdir(path.dirname(t.full), { recursive: true })

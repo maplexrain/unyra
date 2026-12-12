@@ -120,11 +120,12 @@ export function effectiveAgentPanePct(): number {
 /**
  * 这条栏上会出现的那几种页签。
  *
- * 设置与智能体是**应用页**，走顶栏那两颗常驻入口，不进页签条（见 groupTabBar 的
- * stripAppPages）——所以它们既不算「副栏还有东西可看」，也不该被挑进副栏。
+ * 设置、智能体与释义（原知识库）是**应用页**，走顶栏常驻入口，不进页签条
+ * （见 groupTabBar 的 stripAppPages）——所以它们既不算「副栏还有东西可看」，
+ * 也不该被挑进副栏。释义曾经漏在这里，结果点顶栏「释义」时它被塞进智能体副栏。
  */
 export function isPaneTab(ref: TabRef): boolean {
-  return ref.kind !== 'settings' && ref.kind !== 'agentTeam'
+  return ref.kind !== 'settings' && ref.kind !== 'agentTeam' && ref.kind !== 'knowledge'
 }
 
 /**

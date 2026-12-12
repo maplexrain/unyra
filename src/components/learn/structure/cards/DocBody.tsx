@@ -6,19 +6,15 @@
  */
 
 import { t } from '../../../../i18n'
-import { outlineUuid } from '../../../../learn/outlineId'
-import { CARD_PAD_B, DOC_LINES, DOC_LINE_H, type CanvasEdge, type CardView } from '../structureView'
+import { CARD_PAD_B, DOC_LINES, DOC_LINE_H, type CardView } from '../structureView'
 
 export interface DocBodyProps {
   card: CardView
-  /** 整张图按 uuid 查卡（拼「生成文档」的意图时要用上游大纲与它认领的目标项） */
-  byId: Map<string, CardView>
-  edges: CanvasEdge[]
-  onGenerateDoc?: (nodeUuid: string, hint?: string) => void
+  onGenerateDoc?: (nodeUuid: string) => void
   onGenerateClassroom?: (classroomId: string) => void
 }
 
-export function DocBody({ card, byId, edges, onGenerateDoc, onGenerateClassroom }: DocBodyProps) {
+export function DocBody({ card, onGenerateDoc, onGenerateClassroom }: DocBodyProps) {
   if (card.kind === 'doc' && card.excerpt) {
     /*
       有正文：**正好两行**摘要。
@@ -38,7 +34,7 @@ export function DocBody({ card, byId, edges, onGenerateDoc, onGenerateClassroom 
   if (card.kind === 'doc' && card.blank) {
     /*
       空文档：给「生成文档」。实体已就位（点目标项那一刻建的），
-      点击把「父大纲 + 所占目标项」作为意图一并交给 agent 的工作流。
+      点击把这份文档交给 agent 的工作流填充正文。
     */
     return (
       <div className="flex items-center justify-between gap-2 px-3 pb-2">
@@ -47,16 +43,7 @@ export function DocBody({ card, byId, edges, onGenerateDoc, onGenerateClassroom 
           type="button"
           className="topo-btn shrink-0"
           onClick={() => {
-            // 意图：它挂在哪份大纲的哪条目标项下（按 key 对上号的那条）——树边可能落在它的大纲卡上（嵌套接入）
-            const face = byId.has(outlineUuid(card.uuid)) ? outlineUuid(card.uuid) : card.uuid
-            const upstream = edges.find((e) => e.to === face)
-            const upstreamCard = upstream ? byId.get(upstream.from) : undefined
-            const slotTitle = upstreamCard?.slots?.find((s) => s.childId === face)?.title
-            const hint =
-              upstreamCard && slotTitle
-                ? `【本轮是空文档填充】文档节点已就位（uuid ${card.uuid}）：教学文档直接写进它（api.node.get 后用 api.node.update 写 data.teaching），不要创建任何新节点、不要拆下一层大纲。它的定位：大纲「${upstreamCard.title}」里「${slotTitle}」这条目标项的落地文档——正文围绕这条目标项展开，范围与同纲其他目标项错开。`
-                : undefined
-            onGenerateDoc?.(card.uuid, hint)
+            onGenerateDoc?.(card.uuid)
           }}
         >
           {t('生成文档')}

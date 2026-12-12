@@ -1,13 +1,15 @@
 /**
  * group（归纳节点）——**纯视觉归纳**，不承载业务语义。
  *
- * 它只保存被内嵌节点的 uuid 引用（`data.memberIds`），不复制实体、不接管它们的
- * 父子关系，也不记录任何接入 / 连线。数据层面归纳节点与被内嵌节点是同一父级下的
- * 兄弟；派生画布时把被引用节点的卡片收进归纳卡的行里，连线仍从真实节点出发。
+ * 它只保存被内嵌节点的 uuid 引用（`data.memberIds`），不复制实体，也不记录任何
+ * 接入 / 连线。数据层面归纳节点与被内嵌节点是同一父级下的兄弟；派生画布时把被引用
+ * 节点的卡片收进归纳卡的行里，连线仍从真实节点出发。
+ * 归纳关系不是边，**收纳本身不改成员的父子关系**；但 group 作为普通连线端点被连上时，
+ * 成员会一起绑定到那个新父级（见 `ops.linkNodes`）。归纳关系本身仍不产生边。
  *
  * 约束：
- * - 只能归纳非大纲节点（大纲有自己的目标项接口，语义完全不同）；
- * - 归纳节点自己不能作为连线端点（连出去 / 接进来都直接找被内嵌节点）；
+ * - 归纳节点挂在“子节点过多”的父级下，成员与它是同父兄弟；
+ * - 归纳节点自己可以有 1 个上游，但**没有下游接入点**：它只作为父级的挂载目标被连入；
  * - 被内嵌节点必须无父级，或与归纳节点同父级（见 `ops.addGroupMember`）。
  */
 
@@ -41,8 +43,6 @@ function toData(raw: unknown, prev: GroupData | null): GroupData {
 export const groupKind: NodeKindSpec<'group'> = {
   kind: 'group',
   label: '归纳',
-  maxParents: 1,
-  allowedChildren: [],
 
   createData(input) {
     return { ok: true, data: toData(input, null) }
@@ -55,9 +55,11 @@ export const groupKind: NodeKindSpec<'group'> = {
   },
 
   agentDoc: {
-    summary: '归纳节点——纯视觉收纳：只保存若干非大纲节点的 uuid 引用，不改变它们的父子关系与连线；不要用它承载业务语义。',
-    createFields: 'title、data.memberIds[]（被内嵌节点的 uuid，可空）',
-    updateFields: 'title、data.memberIds（被内嵌节点的 uuid 列表）',
+    summary:
+      '归纳节点——挂在“子节点过多的父级”下面，收纳该父级的其他子节点：group 与成员是同级兄弟，只保存 uuid 引用，不改变成员的层级。归纳关系不是边；group 只接受上游连入，没有自己的下游接入点——当别的节点连到 group 时，group 的所有成员会一起把那个节点绑定为父级（成员原有上游被替换，仍保持单上游）。',
+    createFields:
+      'title、parentId（必须是“子节点过多的那个父级”的 id；group 与成员同父）、tags、data.memberIds[]（先留空，建好后用 node.groupAdd 逐个收同父兄弟；不要填成员 parentId）',
+    updateFields: 'title、data.memberIds（优先用 node.groupAdd / node.groupRemove 维护，避免绕过同父校验）',
   },
 
   toAgentView(node) {
@@ -74,24 +76,32 @@ export const groupKind: NodeKindSpec<'group'> = {
     measureHeight(node, ctx) {
       const count = node.data.memberIds.filter((uuid) => {
         const kind = ctx.kindOf(uuid)
-        return !!kind && kind !== 'outline' && kind !== 'group'
+        return !!kind && kind !== 'group'
       }).length
       return groupCardHeight(count)
     },
     present(node, ctx) {
+      // 成员顺序 = data.memberIds 的数组顺序 = 用户归纳进来的先后顺序。
+      // 不要再按名称 / 类型 / 时间重排：那会让用户刚拖进来的节点跑到别处。
       const members = node.data.memberIds.flatMap((uuid) => {
         const kind = ctx.kindOf(uuid)
-        if (!kind || kind === 'outline' || kind === 'group') return []
+        if (!kind || kind === 'group') return []
+        const summary = ctx.summaryOf?.(uuid)
+        const tags = ctx.tagsOf?.(uuid)
         return [{
           uuid,
           title: ctx.titleOf(uuid) || '未命名节点',
           kind,
           childCount: ctx.linksOf?.(uuid).length ?? ctx.childCount(uuid),
+          ...(ctx.fileOf?.(uuid) ? { fileUrl: ctx.fileOf(uuid)!.url } : {}),
+          ...(ctx.createdAtOf?.(uuid) ? { createdAt: ctx.createdAtOf?.(uuid) } : {}),
+          ...(summary ? { subtitle: summary } : {}),
+          ...(tags?.length ? { tags } : {}),
         }]
       })
       return {
         title: node.title || '归纳',
-        subtitle: members.length ? `归纳了 ${members.length} 个节点` : '把非大纲节点拖进来',
+        subtitle: members.length ? `归纳了 ${members.length} 个节点` : '把其他节点拖进来',
         members,
         blank: members.length === 0,
       }

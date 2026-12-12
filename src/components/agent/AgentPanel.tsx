@@ -535,6 +535,21 @@ export default function AgentPanel({
     [composer],
   )
 
+  /**
+   * 点消息气泡下的下一步建议：先把这句话填进输入框（用户能看见自己「要说什么」），
+   * 再走和手动敲回车完全相同的发送面；agent 正在跑时照旧进等待队列。
+   */
+  const handleSuggest = useCallback(
+    (text: string) => {
+      const next = text.trim()
+      if (!next) return
+      composer.setValue(next)
+      focusAgentInput()
+      composer.submit(next, true)
+    },
+    [composer],
+  )
+
   /** 点 work 列表 / 输入区入口：只选中右侧面板里的 work（消息已在时间线里） */
   const openWork = useCallback((workId: string) => {
     setActiveWorkId(workId)
@@ -626,6 +641,7 @@ export default function AgentPanel({
                   onAskExpire={onAskExpireById}
                   onAskHover={onAskHoverById}
                   onOpenFile={onOpenFile}
+                  onSuggest={handleSuggest}
                   work={work}
                   workActions={{
                     ...(onPauseWork ? { onPause: onPauseWork } : {}),

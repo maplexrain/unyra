@@ -1,7 +1,7 @@
 import { useMemo, useState, useEffect, useRef } from 'react'
 import type { WebviewTag } from 'electron'
 import { Loader2 } from 'lucide-react'
-import type { LearnTab, TabRef, WebTabMeta } from '../../../learn/types'
+import type { LearnTab, TabRef, WebTabMeta, Annotation } from '../../../learn/types'
 import type { NodeRecord } from '../../../learn/v4/types'
 import { buildApplyPureModeScript } from '../../../learn/web/guestPureMode'
 import { buildInspectElementPickerScript } from '../../../learn/web/guestInspectPicker'
@@ -54,6 +54,8 @@ interface Props {
   fileNodes?: NodeRecord<'file'>[]
   /** 网页卡（`kind:'web'`）：和文件卡一样能挂在这枚页签背后，字段也同一套自足口径 */
   webNodes?: NodeRecord<'web'>[]
+  /** 按节点回填知识库里的注解（节点 data 只存 id） */
+  annotationsOf?: (nodeId: string) => Annotation[]
   /**
    * 把页面自己长出来的东西写回节点（标题 / logo / 截图 / 正文快照 / 纯净阅读配置）。
    * 本地文件卡与网页卡都走这一个口子，各自的写入口按 kind 分流（见 GroupBody）。
@@ -80,6 +82,7 @@ export default function WebTabLayer({
   onToggleFavoriteUrl,
   fileNodes,
   webNodes,
+  annotationsOf,
   onAutoCache,
   pendingJumpsRef,
   onActivateTab,
@@ -110,7 +113,9 @@ export default function WebTabLayer({
   const boundOf = (tab: WebTab): BoundWebNode | undefined => {
     const id = tab.ref.fileNodeId ?? tab.ref.cacheNodeId
     if (!id) return undefined
-    return fileNodes?.find((f) => f.id === id) ?? webNodes?.find((w) => w.id === id)
+    const node = fileNodes?.find((f) => f.id === id) ?? webNodes?.find((w) => w.id === id)
+    if (!node) return undefined
+    return { ...node, annotations: annotationsOf?.(node.id) ?? [] } as BoundWebNode
   }
   const activePureMode = activeFileNode ? (activeFileNode.data.pureMode !== false) : (active ? (meta[active.id]?.pureMode ?? false) : false)
   const activeDomFilter = activeFileNode?.data.domFilter ?? (active ? (meta[active.id]?.domFilter ?? '') : '')

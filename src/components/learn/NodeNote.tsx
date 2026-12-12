@@ -12,6 +12,7 @@ import { renderNote } from '../../lib/markdown'
 import { maskChipTokens, restoreChipTokens } from '../../lib/chipSyntax'
 import type { OutlineHandle } from '../../lib/outline'
 import { DocBody } from './note/DocBody'
+import { DocZoomHud } from './DocZoomHud'
 import type { NotepadPatch } from './note/DocNotepad'
 import { DocContextMenu } from './note/docContextMenu'
 import { useDocContextMenu, type SourceSpan } from './note/useDocContextMenu'
@@ -42,6 +43,9 @@ export interface DocSource {
   format?: NoteFormat
   content: string
 }
+
+/** 没标注的节点共用一个空数组：每次 `?? []` 会造新身份，把 annotHost 变成每轮新对象 */
+const EMPTY_ANNOTATIONS: Annotation[] = []
 
 interface Props {
   node: KnowledgeNode
@@ -162,7 +166,7 @@ function excerptAround(content: string, term: string, occurrence = 0): string {
  * 于是选中菜单、注解窗口这些「照着某一份文档的选区开的」浮层不会跨文档残留。
  *
  * 一个节点的教学文档与每一份笔记都是平级的：各有各的落盘文件、各自被单独改写，
- * 文档之间用 moji:doc 链接互跳。本组件不区分它们是谁——渲染的就是上层给的那一份。
+ * 文档之间用 unyra:nodes 链接互跳。本组件不区分它们是谁——渲染的就是上层给的那一份。
  *
  * 用解析库（marked + KaTeX + DOMPurify）把源文渲染成静态 HTML，
  * 因此不存在「点击後回落源码」这回事，也没有任何编辑入口。仍支持选中文字：
@@ -202,22 +206,38 @@ export default memo(function NodeNote({
    * 卸载或换节点时撤掉，免得 tip 挂到别的文档上去。
    */
   const editAnnotationRef = useRef<(a: Annotation) => void>(() => {})
+  /**
+   * 回调只走 ref：父组件每次渲染都会现造这些闭包，若把它们放进 useMemo 依赖，
+   * annotHost 每轮都是新对象，effect 就会在每次渲染后重新注册 host，DocFloat
+   * 的 useSyncExternalStore 跟着同步重渲染——正是这次 Maximum update depth 的来源。
+   */
+  const onWarnRef = useRef(onWarn)
+  onWarnRef.current = onWarn
+  const onDeleteAnnotationRef = useRef(onDeleteAnnotation)
+  onDeleteAnnotationRef.current = onDeleteAnnotation
+  /** 没有标注的节点用同一个空数组：`?? []` 每轮新数组同样会把 host 变成新对象 */
+  const annotations = node.annotations ?? EMPTY_ANNOTATIONS
   const annotHost = useMemo<AnnotHost>(
     () => ({
-      annotations: node.annotations ?? [],
+      annotations,
       onLocate: (a: Annotation) => {
         if (!revealAnnotationById(bodyRef.current, annotationDomKey(a)))
-          onWarn?.(t('正文里找不到这一处了'))
+          onWarnRef.current?.(t('正文里找不到这一处了'))
       },
       onEdit: (a: Annotation) => editAnnotationRef.current(a),
-      onDelete: (a: Annotation) => onDeleteAnnotation?.(annotationDomKey(a)),
+      onDelete: (a: Annotation) => onDeleteAnnotationRef.current?.(annotationDomKey(a)),
     }),
-    [node.annotations, onDeleteAnnotation, onWarn],
+    [annotations],
   )
+  /*
+   * 换标注时只覆盖，不先写 undefined：dependency 变化时 cleanup 会先跑，
+   * 那样一次提交里 DocFloat 会连着收两次通知（消失再出现）。undefined 只在
+   * 本组件真正卸载时写一次。
+   */
   useEffect(() => {
     setAnnotHost(annotHost)
-    return () => setAnnotHost(undefined)
   }, [annotHost])
+  useEffect(() => () => setAnnotHost(undefined), [])
   /** 当前文档的正文（由上层给：见 DocSource 的说明） */
   const content = doc.content
   const html = useMemo(() => {
@@ -370,7 +390,7 @@ export default memo(function NodeNote({
    * 三件事各交给一只钩子（见 note/useDocView），这里只做接线。
    */
   const { outline, activeIndex, jumpTo } = useDocOutline({ bodyRef, scrollRef, html })
-  const { docScale, zoomPct, zoomHud } = useDocZoom({ rootRef, bodyRef, scrollRef })
+  const { zoomPct, zoomHud } = useDocZoom({ rootRef, bodyRef, scrollRef })
   useDocScrollMemory({ scrollRef, scrollTop, onScrollTop, active, nodeId: node.id, docKind: doc.kind, docNote: doc.note })
 
   /*
@@ -397,7 +417,7 @@ export default memo(function NodeNote({
    * teaching 请求。
    */
   useEffect(() => {
-    if (doc.kind !== 'teaching') return
+    if (doc.kind !== 'teaching' || !active) return
     return subscribeAnnotationJump((jump) => {
       if (jump.target !== 'teaching' || jump.nodeId !== node.id) return
       if (jump.action === 'edit') {
@@ -417,7 +437,7 @@ export default memo(function NodeNote({
         finishAnnotationJump(jump)
       }
     })
-  }, [content, doc.kind, node.id, onWarn])
+  }, [content, doc.kind, active, node.id, onWarn])
 
   /*
    * 记忆模式（教学文档专属，按钮在 DocFloat 上）：正文里的块元素按持久化的随机种子
@@ -492,13 +512,17 @@ export default memo(function NodeNote({
     openNote(term, at, screenAnchor, menu?.anchor, hit?.id)
   }
 
-  // 聚合目标级知识库（整门目标全局共享并在全文引用）与节点私有笔记/标记
+  // 知识库里的「了解」在全目标正文共享；注解 / 标记只在来源节点显示
   const mergedAnnotations = useMemo(() => {
-    const knowledgeAnnos: Annotation[] = (goalKnowledge ?? []).map((k) => ({
-      term: k.term,
-      body: k.summary,
-      kind: 'understand',
-    }))
+    const knowledgeAnnos: Annotation[] = (goalKnowledge ?? [])
+      .filter((k) => !k.annotation || (k.annotation.kind ?? 'understand') === 'understand')
+      .map((k) => ({
+        ...(k.annotation ?? {}),
+        id: k.annotation?.id ?? k.id,
+        term: k.term,
+        body: k.annotation?.body ?? k.summary,
+        kind: 'understand',
+      }))
     const userNoteTerms = new Set(node.annotations.filter((a) => a.kind === 'note').map((a) => a.term))
     const filteredKnowledge = knowledgeAnnos.filter((k) => !userNoteTerms.has(k.term))
     return [...node.annotations, ...filteredKnowledge]
@@ -606,7 +630,6 @@ export default memo(function NodeNote({
         <DocBody
           scrollRef={scrollRef}
           bodyRef={bodyRef}
-          docScale={docScale}
           pending={pending}
           agentRunning={agentRunning}
           onGenerateDoc={generateDoc}
@@ -679,18 +702,9 @@ export default memo(function NodeNote({
       )}
 
       {/*
-        字号比例提示：贴在文档区右下角、页脚之上。
-        常挂不卸载、只切透明度，进出都平滑，也省掉一套退场时序。
+        字号比例提示：贴在文档区右下角、页脚之上。与本地文件预览共用一份（见 DocZoomHud）。
       */}
-      <div
-        aria-hidden={!zoomHud}
-        className={`no-print pointer-events-none absolute bottom-11 right-4 flex items-baseline gap-1.5 rounded-lg border border-line-strong bg-card/95 px-3 py-1.5 shadow-[0_6px_20px_rgba(31,27,23,0.12)] transition-opacity duration-300 ${
-          zoomHud ? 'opacity-100' : 'opacity-0'
-        }`}
-      >
-        <span className="text-[10.5px] text-ink-faint">{t('字号')}</span>
-        <span className="text-[13px] font-medium tabular-nums text-ink-strong">{zoomPct}%</span>
-      </div>
+      <DocZoomHud visible={zoomHud} pct={zoomPct} />
 
       {understandChat && (
         <UnderstandChatPanel

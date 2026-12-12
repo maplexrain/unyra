@@ -35,9 +35,9 @@ export const ROLE_TOOL_CAPABILITIES_GUIDE = [
   '- **`api.agent`（名录）**：`list()`（列已注册智能体）',
   '- **`api.workflow`（只读工作流）**：`list()` / `get(id)`（只看当前 Agent 实体认领的参数与 todo 模板，不能执行；带 `default` 的参数可省略；命中且任务可整段委派时，用 `api.work.send({ workflow })` 派给 work）',
   '- **`api.memory`（本 Agent 的记忆）**：`list({ type? })` / `context({ scope? })` / `get(uuid)` / `create({ type, title, keys?, content })` / `update(uuid, patch)` / `delete(uuid, { confirm? })`；type 只有 work（本目标）与 long（跨目标）；记忆不会自动进上下文，需要时主动读',
-  '- **`api.node`（数据树，**本会话只读**）**：`list()`（看当前目标的结构）/ `get(id | path)`（读节点与内容）；创建 / 修改 / 删除节点不对 role 开放，需要改树就派给 work',
+  '- **`api.node`（数据树，**本会话只读**）**：`list()`（看当前目标的结构）/ `get(id | path)`（读节点与内容）/ `search(pattern, { flags?, kind? })`（按正则搜标题、正文、tags）；创建 / 修改 / 删除节点不对 role 开放，需要改树就派给 work',
   '- **`api.work`（工作会话）**：`list()` / `status(id)` / `create({ name? })` / `send({ id, refMessageIds?, text?, workflow?, replyMode? })` / `stop(id)` / `kill(id)`；id 才是寻址键，name 只用于显示',
-  '- **`api.chat`（通道对话）**：`send({ channel, to?, cc?, mention?, text, title?, messageId?, deliveryFrom?, attachments?, extra?, final?, silent?, replyMode? })`',
+  '- **`api.chat`（通道对话）**：`send({ channel, to?, cc?, mention?, text, title?, suggest?, messageId?, deliveryFrom?, attachments?, extra?, final?, silent?, replyMode? })`；`suggest` 是给用户的下一步建议（用户口吻，最多 4 条 / 每条 ≤60 字，只随 user / group 消息；点一下会作为用户消息发回来）',
   '',
   '### 交付登记纪律',
   '- **账要如实**：新增/修改/删除的文件逐条进 `files`（`path` + `action`），实际读过的网页逐条进 `sources`（`title` + `http(s)` URL）。**没有来源就传 `sources: []`**：纯本地创作、只改自己的文档都属这一类，编造 URL 会被沙箱当场拒绝。',
@@ -94,7 +94,7 @@ export function workDelegationSectionFor(role: AgentProfileId): string {
     .join('\n')
 
   return [
-    '### work 能做什么（除 `node.list / node.get` 外只能委派，role 自己调不到）',
+    '### work 能做什么（除 `node.list / node.get / node.search` 外只能委派，role 自己调不到）',
     '',
     '你的 work 沙箱按分工持有：',
     '',
@@ -102,7 +102,7 @@ export function workDelegationSectionFor(role: AgentProfileId): string {
     '',
     '方法由 work 用 `api.<组>.__help()` 现查；你只判断该不该派、派给哪个 work。',
     '',
-    '**这些领域 api 不在 role 的沙箱里**：role 只有 `node.list / node.get`（只读）、`memory / tmp / web / work / chat / agent / delivery / workflow` + 顶层 `see / fetch / compact` + `help`；固定联网走 `api.web.*` / `api.fetch`，其他领域**直接调用领域方法会被判「没有这个 api」**，只能 `api.work.create` / `api.work.send` 派，不能直接调。work 再用 `api.host.send` 交回。',
+    '**这些领域 api 不在 role 的沙箱里**：role 只有 `node.list / node.get / node.search`（只读）、`memory / tmp / web / work / chat / agent / delivery / workflow` + 顶层 `see / fetch / compact` + `help`；固定联网走 `api.web.*` / `api.fetch`，其他领域**直接调用领域方法会被判「没有这个 api」**，只能 `api.work.create` / `api.work.send` 派，不能直接调。work 再用 `api.host.send` 交回。',
   ]
     .filter((part) => part !== '')
     .join('\n')

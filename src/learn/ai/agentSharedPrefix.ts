@@ -44,7 +44,7 @@ export function workApiDocKeysFor(role: AgentProfileId): ReadonlySet<string> {
 
 /** 节点 path 寻址口径（只有持有 api.node 组的声部渲染，随 P1 速查附在后面） */
 export const NODE_PATH_NOTE =
-  "- path 寻址：'' = 当前节点；'极限' = 本目标标题；'极限/笔记' = 笔记；'#id' = 直接给节点 id。找不到时回执会列候选，照着改一次就对。"
+  "- path 寻址：'' = 当前节点；'极限' = 本目标标题；'极限/资料.md' = 文件节点；'#id' = 直接给节点 id。找不到时回执会列候选，照着改一次就对。"
 
 /**
  * 全员共同前缀（P0-A）：所有 agent（团队 role、自由对话与外部自定义 role）系统提示词的绝对起始块。

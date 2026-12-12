@@ -19,7 +19,7 @@ import type { NodeRecord } from '../src/learn/v4/types'
 
 const makeNode = (id: string, patch: Partial<NodeRecord<'doc'>> = {}): NodeRecord<'doc'> => ({
   id, title: id, goalId: 'g1', kind: 'doc', createdAt: 0, updatedAt: 0,
-  data: { teaching: id + ' 的正文', description: '', status: 'learning', annotations: [], origin: 'user' },
+  data: { teaching: id + ' 的正文', description: '', status: 'learning', annotationIds: [], origin: 'user' },
   ...patch,
 })
 
@@ -107,4 +107,5 @@ describe('ws chip 的定位（learn/chipRef 的两种写法）', () => {
     expect(wsChipUserRel(s, '')).toBeNull()
   })
 })
+
 

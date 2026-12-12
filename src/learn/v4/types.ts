@@ -4,7 +4,7 @@
  * 与 V3 的三点差别：
  * 1. **只有一张 nodes 表**：9 种类型同构，`data` 装各自的业务字段，不再有
  *    `notes[]` / `superdocs[]` / `outline` / `boundTo[]` 这类嵌套镜像；
- * 2. **只有一张 edges 表**：归属、挂载、大纲槽位都是边（`slot` 记录认领的目标项 key）；
+ * 2. **只有一张 edges 表**：归属与挂载都是边；每个节点最多一个上游，下游不限；
  * 3. **id 是纯 UUID**：`o:` / `entry:` 这类前缀、以及「大纲 id 由宿主文档 id 派生」的耦合都不再存在。
  *
  * 本文件只放类型与常量，不放实现——实现按职责分在 `graph.ts` / `ops.ts` / `persist.ts`。
@@ -12,14 +12,12 @@
 
 import type { GoalRecord, NodeDataMap, NodeEdge, NodeKind, NodeRecord } from './model'
 import type { LayoutMode } from '../structure'
+import type { Annotation } from '../types/node'
 
 export type {
   NodeKind,
-  OutlineItem,
   DocAnnotation,
   DocData,
-  OutlineData,
-  NoteData,
   SuperdocData,
   ExamData,
   VideoData,
@@ -64,9 +62,14 @@ export interface KnowledgeItem {
   id: string
   term: string
   summary: string
-  /** 来源文档；文档删掉后只置空这一项，词条本身保留 */
+  /** 来源节点；节点删掉后只置空这一项，知识本身保留 */
   sourceNodeId?: string
+  /** 来源节点标题快照 */
+  sourceTitle?: string
   createdAt: number
+  updatedAt?: number
+  /** 完整注解载荷（了解 / 注解 / 标记）；旧词条没有 */
+  annotation?: Annotation
 }
 
 /** 纯图引擎操作的最小不可变状态切片 */
@@ -100,6 +103,8 @@ export interface V4GraphSlice extends V4GraphCore {
 
 export interface NodePatch {
   title?: string
+  /** 语义标签列表；传空数组清除 */
+  tags?: string[]
   data?: unknown
 }
 
@@ -126,47 +131,52 @@ export interface ValidateResult<K extends NodeKind = NodeKind> {
   diagnostics?: string[]
 }
 
-export interface SlotDecl {
-  key: string
-  label: string
-}
-
 /** 画布呈现的纯数据计算上下文（不依赖 React；由派生出 `storeToV4Slice(store)` 现造） */
 export interface CanvasCtx {
   kindOf: (id: string) => NodeKind | null
   titleOf: (id: string) => string
   childCount: (id: string) => number
   parentOf: (id: string) => string | null
-  /** 出边（子级 + 它认领的槽位）：仅存档用途，卡面拓扑由派生出边表本身决定 */
-  linksOf?: (id: string) => Array<{ id: string; slot?: string }>
+  /** 出边（下游节点）；仅存档用途，卡面拓扑由派生出边表本身决定 */
+  linksOf?: (id: string) => Array<{ id: string }>
   /** 认领的上级目标项标题：占位名文档（「新文档」）据此显示接口名 */
   claimLabelOf?: (id: string) => string
-  /** 没有任何入边的游离实体（笔记 / 试卷 / 超级文档 / 大纲）：卡面文案带「游离」 */
+  /** 没有任何入边的游离实体（笔记 / 试卷 / 超级文档 / 归纳）：卡面文案带「游离」 */
   isDetached?: (id: string) => boolean
   /** 视频资源（切片里暂无 resources 池，桥接层临时注入）：绑定后补标题与来源 */
   videoOf?: (videoId: string) => { title: string; input: string } | null
-  /** 项目路径解析结果（依赖 LearnStore 的目录根基，桥接层注入） */
+  /** 项目路径解析结果（目录节点；依赖 LearnStore 的目录根基，桥接层注入） */
   projectResolved?: (nodeId: string) => string | null
+  /** 文件节点绑定的 url（归纳列表按后缀选图标、显示完整后缀） */
+  fileOf?: (id: string) => { fileKind: 'local' | 'web'; url: string } | null
+  /** 节点创建时间（归纳列表第三级排序） */
+  createdAtOf?: (id: string) => number | string | undefined
+  /** 节点卡面副标题（归纳行悬停 tip 的具体信息） */
+  summaryOf?: (id: string) => string | undefined
+  /** 节点语义标签（归纳行悬停 tip） */
+  tagsOf?: (id: string) => string[] | undefined
 }
 
-export interface SlotView extends SlotDecl {
-  index: number
-  childId?: string
-}
-
-/** 试卷卡的一行作答记录 */
 export interface AttemptRow {
   n: number
   label: string
   attemptId: string
 }
 
-/** 归纳卡里的一个成员行：只是真实节点在渲染层的投影，鼠标接入点仍接真实节点 */
+/** 归纳卡的一行：引用一个真实节点（不复制实体） */
 export interface GroupMemberRow {
   uuid: string
   title: string
   kind: NodeKind
   childCount: number
+  /** 文件节点：用于选文件类型图标、显示完整后缀 */
+  fileUrl?: string
+  /** 创建时间；没有创建时间的老数据留空 */
+  createdAt?: number | string
+  /** 卡面副标题（悬停 tip 的具体信息） */
+  subtitle?: string
+  /** 节点语义标签（悬停 tip） */
+  tags?: string[]
 }
 
 /**
@@ -180,7 +190,8 @@ export interface CardPresentation {
   excerpt?: string
   blank?: boolean
   tags?: string[]
-  slots?: SlotView[]
+  /** 归纳卡：被内嵌节点的引用行（仅渲染层） */
+  members?: GroupMemberRow[]
   summary?: string
   hasGuide?: boolean
   free?: boolean
@@ -193,20 +204,12 @@ export interface CardPresentation {
    * 卡面不显示 url；`url` 只为「待绑定」判断用（空串 = 还没填地址，卡面给输入框）。
    */
   web?: { url: string; icon?: string; shot?: string; shotAspect?: number }
-  /** 归纳卡：被折进来的成员行（真实节点，不是副本） */
-  members?: GroupMemberRow[]
 }
 
 /** 一种节点类型的全部声明：拓扑 + 数据生命周期 + agent 文档 + 画布 */
 export interface NodeKindSpec<K extends NodeKind = NodeKind> {
   kind: K
   label: string
-  /** 允许的上游数（笔记 / 超级文档 / 试卷为 1，其余为 Infinity） */
-  maxParents: number
-  /** 允许挂到它下面的类型（连线合法性只认这一张表） */
-  allowedChildren: readonly NodeKind[]
-  /** 大纲类节点对外暴露的接口（槽位）；其余类型没有 */
-  getSlots?: (node: NodeRecord<K>) => SlotDecl[]
   createData: (input: unknown) => CreateCheck<K>
   validateUpdate?: (
     prev: NodeRecord<K>,

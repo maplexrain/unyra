@@ -15,10 +15,67 @@ import { cardWidthOf } from '../../../learn/structure'
 import type { NodeKind } from '../../../learn/v4/types'
 import { CARD_H, WEB_CARD_H } from '../../../learn/v4/canvasMetrics'
 
-export function localScale(el: HTMLElement): { sx: number; sy: number; left: number; top: number } {  const r = el.getBoundingClientRect()
+/**
+ * 指针路径上的容器矩形缓存。
+ *
+ * `getBoundingClientRect()` 会触发样式/布局同步；pointermove 里每帧调用一次就够，
+ * 不该在同帧的多次命中测试里反复读。缓存按「帧」失效，另外用 ResizeObserver
+ * 在容器真正变尺寸时立刻作废；scroll/resize 也作废一次。
+ */
+interface LocalScaleValue {
+  sx: number
+  sy: number
+  left: number
+  top: number
+}
+
+const localScaleCache = new WeakMap<HTMLElement, { epoch: number; value: LocalScaleValue }>()
+let localScaleEpoch = 0
+let localScaleRaf: number | null = null
+let localScaleObserver: ResizeObserver | null = null
+const observedElements = new WeakSet<HTMLElement>()
+
+function scheduleLocalScaleTick(): void {
+  if (localScaleRaf !== null || typeof requestAnimationFrame !== 'function') return
+  localScaleRaf = requestAnimationFrame(() => {
+    localScaleRaf = null
+    localScaleEpoch++
+  })
+}
+
+function observeLocalScale(el: HTMLElement): void {
+  if (observedElements.has(el) || typeof ResizeObserver === 'undefined') return
+  observedElements.add(el)
+  if (!localScaleObserver) {
+    localScaleObserver = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.target instanceof HTMLElement) localScaleCache.delete(entry.target)
+      }
+    })
+  }
+  localScaleObserver.observe(el)
+}
+
+if (typeof window !== 'undefined') {
+  const invalidate = () => {
+    localScaleEpoch++
+  }
+  window.addEventListener('scroll', invalidate, true)
+  window.addEventListener('resize', invalidate)
+}
+
+export function localScale(el: HTMLElement): LocalScaleValue {
+  const cached = localScaleCache.get(el)
+  if (cached && cached.epoch === localScaleEpoch) return cached.value
+
+  const r = el.getBoundingClientRect()
   const sx = el.offsetWidth ? r.width / el.offsetWidth : 1
   const sy = el.offsetHeight ? r.height / el.offsetHeight : 1
-  return { sx: sx || 1, sy: sy || 1, left: r.left, top: r.top }
+  const value = { sx: sx || 1, sy: sy || 1, left: r.left, top: r.top }
+  localScaleCache.set(el, { epoch: localScaleEpoch, value })
+  observeLocalScale(el)
+  scheduleLocalScaleTick()
+  return value
 }
 
 /** 视口坐标 → 容器内部坐标（已除掉祖先缩放） */

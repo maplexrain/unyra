@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { clampDocReaderWidth, docReaderWidthLimits, isDocReaderFullWidth, DOC_READER_FULL_WIDTH_BREAKPOINT, DOC_READER_MIN_WIDTH } from '../src/components/learn/workspace/docReaderWidth'
+import { clampDocReaderWidth, docReaderWidthLimits, isDocReaderFullWidth, DOC_READER_DEFAULT_WIDTH, DOC_READER_FULL_WIDTH_BREAKPOINT, DOC_READER_MIN_WIDTH } from '../src/components/learn/workspace/docReaderWidth'
 
 describe('教学文档阅读列宽度约束', () => {
-  it('最小宽度固定 800，最大宽度 = 容器宽 - 400', () => {
+  it('默认宽度 1000，最小宽度固定 800，最大宽度 = 容器宽 - 400', () => {
+    expect(DOC_READER_DEFAULT_WIDTH).toBe(1000)
     expect(DOC_READER_MIN_WIDTH).toBe(800)
     expect(DOC_READER_FULL_WIDTH_BREAKPOINT).toBe(1020)
     expect(docReaderWidthLimits(1600)).toEqual({ minWidth: 800, maxWidth: 1200 })

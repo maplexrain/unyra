@@ -31,15 +31,11 @@ export type TabRef =
    */
   | { kind: 'exam'; nodeId: string; attemptId?: string }
   /**
-   * 某个目标的大纲页（交互页面，见 OutlineDoc）。它不是源码/预览那种文档视图——
-   * 渲染层见到它就走大纲自己的组件，不进 DocPane。
+   * 结构页签（拓扑画布）：`nodeId` 是页面锚点（目标 id 或目标内任意节点），
+   * 它不是文档视图，渲染层见到它就走拓扑画布。内部 kind 仍沿用 `outline`，
+   * 只为兼容已保存页签；与大纲节点已无关。
    */
   | { kind: 'outline'; nodeId: string; goalId?: string }
-  /**
-   * 大纲导读页签（**只读**）：nodeId 是大纲节点 UUID（附身大纲为 `o:{文档 id}`，
-   * 游离大纲为 `o:{实体 id}`）。内容全部从大纲数据派生，页签自己没有状态。
-   */
-  | { kind: 'guide'; nodeId: string; goalId?: string }
   /**
    * 磁盘上的外部文件（绝对路径）。`fileNodeId` + `goalId` 只在「这枚页签就是节点页签」
    * 时出现（从文件卡点开、或右键生成节点后换的那一枚）：标注 / OCR 缓存写回节点，
@@ -166,6 +162,8 @@ export type TabRef =
       fileId: string
       title: string
     }
+  /** 知识库页：当前目标里所有注解 / 标记的统计与清单（全局一枚页签） */
+  | { kind: 'knowledge' }
   /**
    * 智能体团队页签：多智能体协作中心，左右分栏（左侧群聊/私聊，右侧目标智能体列表与协同大厅）
    */
@@ -300,7 +298,7 @@ export type FavoriteRef =
   | { kind: 'super'; nodeId: string }
   /** 试卷节点 + 某次作答（nodeId 是试卷 UUID） */
   | { kind: 'exam'; nodeId: string; attemptId?: string }
-  /** 某个目标的大纲页 */
+  /** 某个目标的结构页（拓扑画布） */
   | { kind: 'outline'; nodeId: string; goalId?: string }
   /** 磁盘上的外部文件（绝对路径） */
   | { kind: 'local'; path: string; title?: string }

@@ -1,0 +1,44 @@
+/*
+ * PPTX 浏览页。库自己把 wrapper 设成黑色底、固定宽高；这里只保证它居中、
+ * 不把宿主滚动条撑成两层，并让错误/加载提示浮在幻灯片上方。
+ */
+.unyra-pptx {
+  background: var(--color-paper-deep);
+}
+
+.unyra-pptx__stage {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 20px 16px 44px;
+}
+
+.unyra-pptx__stage .pptx-preview-wrapper {
+  flex: none;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 18px 42px -18px rgb(0 0 0 / 42%);
+}
+
+.unyra-pptx__status {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--color-paper) 94%, transparent);
+  color: var(--color-ink-soft);
+  font-size: 12px;
+  box-shadow: 0 8px 24px -12px rgb(0 0 0 / 30%);
+}
+
+.unyra-pptx__status--error {
+  color: var(--color-danger, #dc2626);
+  max-width: min(520px, calc(100% - 40px));
+  text-align: center;
+}

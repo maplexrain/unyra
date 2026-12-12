@@ -202,7 +202,7 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
 
   const marksOf = useCallback((): Annotation[] | undefined => {
     const n = ref.current.node()
-    return n && n.kind === 'web' ? n.data.annotations : undefined
+    return n && n.kind === 'web' ? n.annotations : undefined
   }, [])
 
   /** 往 guest 注入定位脚本；页面还没附着时返回 false，交给 dom-ready / 订阅重试 */
@@ -235,7 +235,7 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
     if (jump.action === 'edit') {
       // 节点可能刚挂上、annotations 还没回填：至少用请求里自带的那条把输入框开出来
       const existing =
-        node.data.annotations?.find((a) => annotationDomKey(a) === annotationDomKey(jump.annotation)) ??
+        node.annotations?.find((a) => annotationDomKey(a) === annotationDomKey(jump.annotation)) ??
         jump.annotation
       setDialog({
         term: existing.term,
@@ -288,7 +288,7 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
       }
       if (!p) return
 
-      const list = node.data.annotations ?? []
+      const list = node.annotations ?? []
       const existing = findAtAnchor(list, term, occurrence, anchor)
 
       if (payload.action === 'mark') {
@@ -343,7 +343,7 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
 
   // 标注变了就重画（新增 / 删除 / 了解回来的释义）；键只反映「画出来的东西」变了没有
   const currentNode = deps.node()
-  const annots = currentNode && currentNode.kind === 'web' ? currentNode.data.annotations : undefined
+  const annots = currentNode && currentNode.kind === 'web' ? currentNode.annotations : undefined
   const key = (annots ?? [])
     .map(
       (a) =>
@@ -423,7 +423,7 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
     if (!node || node.kind !== 'web') return
     // 以节点里的最新正文为准；节点还没回填时退回工具栏拿到的这一条
     const existing =
-      node.data.annotations?.find((x) => annotationDomKey(x) === annotationDomKey(a)) ?? a
+      node.annotations?.find((x) => annotationDomKey(x) === annotationDomKey(a)) ?? a
     setDialog({
       term: existing.term,
       occurrence: existing.occurrence ?? 0,
@@ -445,7 +445,7 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
   const openUnderstandChat = (id: string): void => {
     const node = ref.current.node()
     if (!node || node.kind !== 'web') return
-    const a = node.data.annotations?.find((x) => annotationDomKey(x) === id)
+    const a = node.annotations?.find((x) => annotationDomKey(x) === id)
     if (!a) return
     setUnderstandChat({
       id: annotationDomKey(a),
@@ -465,7 +465,7 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
   ): void => {
     const node = ref.current.node()
     if (!node || node.kind !== 'web') return
-    const list = node.data.annotations ?? []
+    const list = node.annotations ?? []
     const next = list.map((a) =>
       annotationDomKey(a) === id
         ? {
@@ -497,7 +497,7 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
       if (!wcId || p.wcId !== wcId) return
       const node = ref.current.node()
       if (!node || node.kind !== 'web') return
-      const a = node.data.annotations?.find(
+      const a = node.annotations?.find(
         (x) =>
           annotationDomKey(x) === p.markId ||
           // 旧页面里已经画出去的卡片仍带 term#occurrence；只作为兼容入口
@@ -592,3 +592,4 @@ export function useWebMarks(deps: WebMarksDeps): ReactNode {
     </>
   )
 }
+

@@ -40,7 +40,7 @@
   border-bottom: 2px solid var(--color-seal);
   transition: opacity 0.18s ease;
   z-index: 0;
-  will-change: transform, width;
+  will-change: transform;
 }
 
 /* ---------- 4. 语音录音呼吸声学光晕（Acoustic Breath Aura） ---------- */

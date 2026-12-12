@@ -6,7 +6,7 @@
  */
 
 import type { NodeKindSpec, VideoData } from '../types'
-import { CARD_H } from '../canvasMetrics'
+import { CARD_W, CARD_H } from '../canvasMetrics'
 import { isRecord } from './shared'
 
 function toData(raw: unknown, prev: VideoData | null): VideoData {
@@ -23,8 +23,6 @@ function toData(raw: unknown, prev: VideoData | null): VideoData {
 export const videoKind: NodeKindSpec<'video'> = {
   kind: 'video',
   label: '视频',
-  maxParents: Infinity,
-  allowedChildren: ['doc', 'note'],
 
   createData(input) {
     // 允许空白壳：画布拖出来的视频卡先是一张「待填来源」的空卡，输入身份后再确认
@@ -59,7 +57,7 @@ export const videoKind: NodeKindSpec<'video'> = {
   },
 
   canvas: {
-    width: 208,
+    width: CARD_W,
     measureHeight() {
       return CARD_H
     },

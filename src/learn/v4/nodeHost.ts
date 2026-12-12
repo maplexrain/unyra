@@ -3,12 +3,12 @@
  * 不再经过任何 V3 投影；写回走 `storeGraph.applyGraph`。
  */
 import type { LearnStore } from '../types'
-import type { DocData, NodeKind, NoteData, V4GraphSlice } from './types'
-import { childrenOf, parentsOf } from './graph'
-import { createNode, updateNode } from './ops'
+import type { DocData, NodeKind, V4GraphSlice } from './types'
+import { parentsOf } from './graph'
+import { updateNode } from './ops'
 import { applyGraph, graphOf } from './storeGraph'
 
-/** 文档种类（与 `agent/sandbox/refs` 的 SandboxDocKind 同形；这里复制一份以免反向依赖） */
+/** 文档种类：笔记节点已删除，只保留教学文档；`note` 仅为旧 API 参数兼容。 */
 export type DocSlotKind = 'teaching' | 'note'
 
 export interface DocWriteResult {
@@ -67,16 +67,6 @@ export function createV4NodeHost(deps: V4HostDeps): V4NodeHost {
     return known ? { knownResourceIds: known } : undefined
   }
 
-  const noteChildren = (s: V4GraphSlice, docId: string) =>
-    childrenOf(s, docId)
-      .map((id) => s.nodes[id])
-      .filter((r): r is NonNullable<typeof r> => !!r && r.kind === 'note')
-
-  const findNote = (s: V4GraphSlice, docId: string, note?: string) => {
-    const list = noteChildren(s, docId)
-    return note ? list.find((r) => r.title.toLowerCase() === note.toLowerCase()) : list[0]
-  }
-
   return {
     slice,
     commit,
@@ -86,51 +76,34 @@ export function createV4NodeHost(deps: V4HostDeps): V4NodeHost {
     ...(deps.afterEdit ? { afterEdit: deps.afterEdit } : {}),
     ...(deps.knownResourceIds ? { knownResourceIds: deps.knownResourceIds } : {}),
 
-    readDoc(nodeId: string, kind: DocSlotKind, note?: string): string {
+    readDoc(nodeId: string, kind: DocSlotKind, _note?: string): string {
       const s = slice()
       const rec = s.nodes[nodeId]
       if (!rec) return ''
       if (kind === 'teaching') return rec.kind === 'doc' ? (rec.data as DocData).teaching ?? '' : ''
-      const hit = findNote(s, nodeId, note)
-      return hit ? ((hit.data as NoteData).content ?? '') : ''
+      // 笔记节点已删除：不要再去旧 note 子节点里找正文。
+      return ''
     },
 
-    writeDoc(nodeId: string, kind: DocSlotKind, note: string | undefined, content: string) {
+    writeDoc(nodeId: string, kind: DocSlotKind, _note: string | undefined, content: string) {
       if (!content.trim()) return { ok: false, content: NO_CONTENT }
+      if (kind === 'note') {
+        return {
+          ok: false,
+          content: '笔记节点已删除：请改用 file 节点（@files/… 下的 .md 文件）或 api.files.write 写入，不再有 api.node(kind=note)。',
+        }
+      }
       const prev = deps.getLatest()
       const s = graphOf(prev)
       if (!s.nodes[nodeId]) return { ok: false, content: '写入失败：这个节点已经不在了' }
-      const reason = deps.guard?.('update', kind === 'teaching' ? 'doc' : 'note', { content })
+      const reason = deps.guard?.('update', 'doc', { content })
       if (reason) return { ok: false, content: reason }
 
-      if (kind === 'teaching') {
-        const res = updateNode(s, nodeId, { data: { teaching: content } }, ctx())
-        if (!res.ok) return { ok: false, content: res.error ?? '写入被拒绝' }
-        deps.set(applyGraph(prev, res.state))
-        deps.afterEdit?.(nodeId, 'doc')
-        return { ok: true, content: '教学文档已整体写入（' + content.length + ' 字）' }
-      }
-
-      const existing = findNote(s, nodeId, note)
-      if (existing) {
-        const prevData = existing.data as NoteData
-        const res = updateNode(s, existing.id, { data: { content, ...(prevData.format ? { format: prevData.format } : {}) } }, ctx())
-        if (!res.ok) return { ok: false, content: res.error ?? '写入被拒绝' }
-        deps.set(applyGraph(prev, res.state))
-        deps.afterEdit?.(existing.id, 'note')
-        return { ok: true, content: '笔记「' + existing.title + '」已整体写入（' + content.length + ' 字）' }
-      }
-      const res = createNode(s, {
-        kind: 'note',
-        title: note || '笔记',
-        goalId: s.nodes[nodeId].goalId,
-        data: { content },
-        parentId: nodeId,
-      })
-      if (!res.ok) return { ok: false, content: res.error ?? '新建笔记失败' }
+      const res = updateNode(s, nodeId, { data: { teaching: content } }, ctx())
+      if (!res.ok) return { ok: false, content: res.error ?? '写入被拒绝' }
       deps.set(applyGraph(prev, res.state))
-      deps.afterEdit?.(res.node.id, 'note')
-      return { ok: true, content: '笔记「' + res.node.title + '」已新建并写入（' + content.length + ' 字）' }
+      deps.afterEdit?.(nodeId, 'doc')
+      return { ok: true, content: '教学文档已整体写入（' + content.length + ' 字）' }
     },
 
     getNode: (id: string) => slice().nodes[id],

@@ -3,7 +3,7 @@
  * 典型 bug 是横向滚动后，页签被裁掉一截，glider 却还画到固定页签 / 栏首按钮上。
  */
 import { describe, expect, it } from 'vitest'
-import { tabGliderClipPath } from '../src/components/learn/tabbar/tabGliderClip'
+import { tabGliderClipPath, tabStripClipPath } from '../src/components/learn/tabbar/tabGliderClip'
 
 const base = {
   rootLeft: 0,
@@ -41,5 +41,47 @@ describe('tabGliderClipPath', () => {
 
   it('滚动区有边框时按 client 边界算，不把边框算进可视区', () => {
     expect(tabGliderClipPath({ ...base, stripClientLeft: 5, tabLeft: 700 })).toBe('inset(0 0 0 5px)')
+  })
+})
+
+describe('tabStripClipPath', () => {
+  const stripBase = {
+    rootLeft: 0,
+    rootWidth: 1000,
+    stripLeft: 700,
+    stripClientLeft: 0,
+    stripClientWidth: 200,
+  }
+
+  it('裁剪窗口对齐滚动区：左侧留出固定区宽度', () => {
+    expect(tabStripClipPath(stripBase)).toBe('inset(0 100px 0 700px)')
+  })
+
+  it('滚动区右侧超出：右边裁到栏右边界', () => {
+    expect(tabStripClipPath(stripBase)).toBe('inset(0 100px 0 700px)')
+  })
+
+  it('滚动区两侧都留白：左右都裁', () => {
+    expect(tabStripClipPath({ ...stripBase, stripLeft: 100, stripClientWidth: 300 })).toBe(
+      'inset(0 600px 0 100px)',
+    )
+  })
+
+  it('滚动区从栏左侧外开始：左边不裁，右边收口', () => {
+    expect(tabStripClipPath({ ...stripBase, stripLeft: -50 })).toBe('inset(0 850px 0 0)')
+  })
+
+  it('两边都超出：左边裁到 0，右边由栏宽收口', () => {
+    expect(tabStripClipPath({ ...stripBase, stripLeft: 50, stripClientWidth: 1200 })).toBe(
+      'inset(0 0 0 50px)',
+    )
+  })
+
+  it('滚动区完全在栏外：整窗裁光', () => {
+    expect(tabStripClipPath({ ...stripBase, stripLeft: 1200 })).toBe('inset(0 0 0 100%)')
+  })
+
+  it('滚动区有边框时按 client 边界算', () => {
+    expect(tabStripClipPath({ ...stripBase, stripClientLeft: 5 })).toBe('inset(0 95px 0 705px)')
   })
 })

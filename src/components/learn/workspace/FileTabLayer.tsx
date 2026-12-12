@@ -1,8 +1,9 @@
-import { memo, useState, useEffect } from 'react'
+import { memo, useState, useEffect, useRef } from 'react'
 import type { Annotation, LearnStore, LearnTab, TabRef } from '../../../learn/types'
 import type { FileOcrCache } from '../../../learn/v4/model'
 import type { NodeRecord } from '../../../learn/v4/types'
-import { isDocxFile, isEpubFile, newDraftKey, viewOf } from '../../../learn/tabs'
+import { annotationsOfNode } from '../../../learn/knowledgeAnnotations'
+import { isDocxFile, isEpubFile, isPptxFile, newDraftKey, viewOf } from '../../../learn/tabs'
 import { isBinaryDocDirty } from '../../../learn/binaryDocs'
 import { wsRelOfTab } from '../../../learn/workspace'
 import { userAbsPath } from '../../../lib/storage'
@@ -13,6 +14,7 @@ import { draftOf } from '../../../learn/drafts'
 import LocalDoc from '../LocalDoc'
 import DocxDocView from '../docx/DocxDocView'
 import EpubDocView from '../epub/EpubDocView'
+import PptxDocView from '../pptx/PptxDocView'
 import { t } from '../../../i18n'
 
 export interface FileTabLayerProps {
@@ -80,13 +82,31 @@ export const FileTabLayer = memo(function FileTabLayer({
   // 冷页签虚拟化：只挂载当前激活与最近激活的至多 5 个文件文档，其余冷休眠避免海量磁盘读取与 DOM 膨胀
   const [mountedIds, setMountedIds] = useState<string[]>(() => (activeTabId ? [activeTabId] : []))
 
+  /**
+   * 依赖只认页签 id 的变化，不认 tabs 数组引用。
+   *
+   * 教学文档每敲一个字都会写一次暂存，GroupBody 随之换一份新 store，并重建
+   * 新的 tabs 数组；原先 effect 依赖 tabs 且每轮无条件 setMountedIds，
+   * 会把「渲染 → effect → setState → 渲染」接成环（日志里的
+   * Maximum update depth at FileTabLayer.tsx:86）。这里用 ref 保存最新 tabs，
+   * 依赖换成稳定的 id 串，并且返回值与旧的一致时不再 set。
+   */
+  const tabsRef = useRef(tabs)
+  tabsRef.current = tabs
+  const mountedRef = useRef(mountedIds)
+  mountedRef.current = mountedIds
+  const tabIdsKey = tabs.map((t) => t.id).join('\n')
+
   useEffect(() => {
     if (!activeTabId) return
-    setMountedIds((prev) => {
-      const filtered = prev.filter((id) => id !== activeTabId && tabs.some((t) => t.id === id))
-      return [activeTabId, ...filtered].slice(0, 5)
-    })
-  }, [activeTabId, tabs])
+    const prev = mountedRef.current
+    const live = new Set(tabsRef.current.map((t) => t.id))
+    const filtered = prev.filter((id) => id !== activeTabId && live.has(id))
+    const next = [activeTabId, ...filtered].slice(0, 5)
+    if (next.length === prev.length && next.every((id, i) => id === prev[i])) return
+    mountedRef.current = next
+    setMountedIds(next)
+  }, [activeTabId, tabIdsKey])
 
   return (
     <>
@@ -112,7 +132,7 @@ export const FileTabLayer = memo(function FileTabLayer({
               key={tab.id}
               className="flex min-h-0 flex-1 items-center justify-center text-[12.5px] text-ink-faint"
             >
-              {t('这份工作区文件已经不在了（节点或项目被删掉了）')}
+              {t('这份工作区文件已经不在了（节点或目录被删掉了）')}
             </div>
           )
         }
@@ -122,7 +142,13 @@ export const FileTabLayer = memo(function FileTabLayer({
         const currentView = viewOf(tab, false)
         const tick = localTicks[validPath] ?? 0
         const dedicated =
-          isDocxFile(validPath) ? 'docx' : isEpubFile(validPath) ? 'epub' : null
+          isDocxFile(validPath)
+            ? 'docx'
+            : isEpubFile(validPath)
+              ? 'epub'
+              : isPptxFile(validPath)
+                ? 'pptx'
+                : null
         // 这枚页签背后的文件节点：标注 / OCR 缓存都从节点读、往节点写
         const fileNode =
           tab.ref.kind === 'local' && tab.ref.fileNodeId
@@ -142,12 +168,22 @@ export const FileTabLayer = memo(function FileTabLayer({
                 tabId={tab.id}
                 path={validPath}
                 active={isActive}
+                view={currentView}
+                onViewChange={(view) => setTabView(tab.id, view === 'source' ? 'source' : 'preview')}
                 tick={tick}
                 onToast={onToast}
                 onMissing={() => closeTab(groupId, tab.id, 'self', { confirm: false })}
               />
             ) : dedicated === 'epub' ? (
               <EpubDocView
+                path={validPath}
+                active={isActive}
+                tick={tick}
+                onToast={onToast}
+                onMissing={() => closeTab(groupId, tab.id, 'self', { confirm: false })}
+              />
+            ) : dedicated === 'pptx' ? (
+              <PptxDocView
                 path={validPath}
                 active={isActive}
                 tick={tick}
@@ -168,7 +204,6 @@ export const FileTabLayer = memo(function FileTabLayer({
                 saveError={docSaveError}
                 onMissing={() => closeTab(groupId, tab.id, 'self', { confirm: false })}
                 outlineSlot={getOutlineSlot(tab.id)}
-                onNeedEdit={() => setTabView(tab.id, 'source')}
                 onRevealSource={(loc) => {
                   requestSourceReveal(localRevealKey(validPath), loc.start, loc.end)
                   setTabView(tab.id, 'source')
@@ -182,7 +217,7 @@ export const FileTabLayer = memo(function FileTabLayer({
                   onPdfCreateNode(p, title, seed, { tabId: tab.id, groupId })
                 }
                 fileNodeId={nodeId}
-                nodeAnnotations={fileNode?.kind === 'file' ? fileNode.data.annotations : undefined}
+                nodeAnnotations={nodeId ? annotationsOfNode(store, nodeId) : undefined}
                 nodeOcrCache={fileNode?.kind === 'file' ? fileNode.data.ocrCache : undefined}
                 onPdfUpdateNode={
                   nodeId && onPatchFileNode ? (patch) => onPatchFileNode(nodeId, patch) : undefined

@@ -54,10 +54,10 @@ describe('ws 页签的身份与展示（learn/tabs）', () => {
     expect(tabTrail(ws('childA', '根文件.md'), () => '极限/childA')).toBe('')
   })
 
-  it('默认视图与本地文件同一套：md 进预览、媒体媒体、其余源码', () => {
+  it('默认视图与本地文件同一套：markdown/文本预览、媒体媒体', () => {
     expect(viewOf(makeTab(ws('childA', '项目A/x.md'), 0))).toBe('preview')
     expect(viewOf(makeTab(ws('childA', '项目A/x.png'), 0))).toBe('media')
-    expect(viewOf(makeTab(ws('childA', '项目A/x.py'), 0))).toBe('source')
+    expect(viewOf(makeTab(ws('childA', '项目A/x.py'), 0))).toBe('preview')
   })
 
   it('是「文档页签」（关闭非文档时不动它）', () => {
@@ -148,6 +148,7 @@ describe('打开内部文件 = 打开关联的 tab 组（openGroupedDoc 接 ws �
     expect(docs.groups[0].active).toBe('ws:childA:项目A/b.md')
   })
 })
+
 
 
 

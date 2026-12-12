@@ -202,14 +202,14 @@ export function useVimGlobalTabOps(params: Params): void {
 
         const kind = tab.ref.kind
         let isPreviewable = false
-        if (kind === 'note' || kind === 'teach' || kind === 'super' || kind === 'draft' || kind === 'guide') {
+        if (kind === 'note' || kind === 'teach' || kind === 'super' || kind === 'draft') {
           isPreviewable = true
         } else if (kind === 'local') {
           const p = tab.ref.path.toLowerCase()
-          isPreviewable = p.endsWith('.md') || p.endsWith('.html') || p.endsWith('.htm') || p.endsWith('.typ') || p.endsWith('.typst') || p.endsWith('.txt')
+          isPreviewable = p.endsWith('.md') || p.endsWith('.html') || p.endsWith('.htm') || p.endsWith('.typ') || p.endsWith('.typst') || p.endsWith('.tex') || p.endsWith('.txt')
         } else if (kind === 'ws') {
           const seg = tab.ref.seg.toLowerCase()
-          isPreviewable = seg.endsWith('.md') || seg.endsWith('.html') || seg.endsWith('.htm') || seg.endsWith('.typ') || seg.endsWith('.typst') || seg.endsWith('.txt')
+          isPreviewable = seg.endsWith('.md') || seg.endsWith('.html') || seg.endsWith('.htm') || seg.endsWith('.typ') || seg.endsWith('.typst') || seg.endsWith('.tex') || seg.endsWith('.txt')
         }
 
         if (!isPreviewable) {
@@ -254,7 +254,7 @@ export function useVimGlobalTabOps(params: Params): void {
         const info = captureOrGetDocSelection(s)
         if (!info) return { success: false, message: '[请先划选文字后再使用 :know]' }
         params.onUnderstand?.(info.nodeId, info.term, info.occurrence, info.text, info.anchor)
-        return { success: true, message: `[已请导师解释「${info.term}」并存入目标知识库]` }
+        return { success: true, message: `[已请导师解释「${info.term}」并存入目标释义]` }
       },
       studySelection: () => {
         const s = getLatest()

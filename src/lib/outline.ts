@@ -46,6 +46,15 @@ function textOf(node: Node, out: string[]): void {
   }
   if (node.nodeType !== 1 /* ELEMENT_NODE */) return
   const el = node as HTMLElement
+  /*
+   * LaTeX 预览里的公式先以占位符落地（见 lib/latex/hydrate），DOM 上还没变成 .katex。
+   * 标题里带着这种占位符时直接从 data-latex 取回源文，大纲里才会是公式而不是一串反斜杠。
+   */
+  const latex = el.getAttribute('data-latex')
+  if (latex !== null) {
+    out.push(`$${latex}$`)
+    return
+  }
   if (el.classList.contains('katex')) {
     const tex =
       el.getAttribute('data-tex')?.trim() ||

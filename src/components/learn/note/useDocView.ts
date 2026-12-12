@@ -13,6 +13,7 @@ import {
   clampDocScale,
   getAppearance,
   setAppearance,
+  subscribeAppearance,
 } from '../../../lib/appearance'
 import { useDocScroll } from '../../../lib/docScroll'
 import { flashHeading } from '../../../lib/headingFlash'
@@ -155,29 +156,136 @@ export function useDocOutline({ bodyRef, scrollRef, html }: Omit<OutlineOpts, 'r
   return { outline, activeIndex, jumpTo }
 }
 
+/** 字号缩放：拖滚轮时改的是整篇的排版，所以这一节写清楚了监听范围与锚点 */
+interface DocZoomOpts extends DocRefs {
+  /** 外部控制的字号系数（本地文件页签用它接外观设置）；不传则自己存一份 */
+  scale?: number
+  /**
+   * 预览容器挂好了没有：本地文件先加载再渲染，加载中 ref 还是 null。
+   * 等它变 true 再挂滚轮，否则 effect 早跑一次就再也挂不上。
+   */
+  ready?: boolean
+  /** 不接滚轮缩放的预览（如 html 的 iframe）传 false */
+  enabled?: boolean
+}
+
 /** 正文字号缩放：返回当前系数与右下角那条比例提示的状态（说明见下面那个 effect） */
-export function useDocZoom({ rootRef, bodyRef, scrollRef }: DocRefs) {
+export function useDocZoom({
+  rootRef,
+  bodyRef,
+  scrollRef,
+  scale: controlledScale,
+  ready = true,
+  enabled = true,
+}: DocZoomOpts) {
   /** 正文文字大小系数：Ctrl + 滚轮调，存在外观设置里，换节点、重开都还在 */
-  const [docScale, setDocScale] = useState(() => getAppearance().docScale)
+  const [localScale, setLocalScale] = useState(() => controlledScale ?? getAppearance().docScale)
+  const docScale = controlledScale ?? localScale
+  /**
+   * 页签是常驻的：其它教学文档页签即使被 hidden 也还挂在 DOM 里。
+   * 一份文档里 Ctrl+滚轮改了全局 docScale，其它页签要立刻跟上；
+   * 否则切过去还是旧字号，看起来就像「这个页签没有实时缩放」。
+   */
+  useEffect(() => {
+    if (controlledScale !== undefined) return
+    return subscribeAppearance(() => {
+      const next = getAppearance().docScale
+      setLocalScale((prev) => (prev === next ? prev : next))
+    })
+  }, [controlledScale])
   /** 右下角的比例提示：显示一会儿再淡出 */
   const [zoomPct, setZoomPct] = useState(100)
   const [zoomHud, setZoomHud] = useState(false)
   const zoomTimer = useRef<number | null>(null)
   /** 缩放前记下当前这一节离容器顶部的距离，缩放后把它贴回原处 */
   const zoomAnchor = useRef<{ index: number; offset: number } | null>(null)
+  /** 这一批缩放是否已经量过锚点：同一帧连滚不重复量，避免中间态强制重排 */
+  const anchorPinned = useRef(false)
+
+  /**
+   * 把倍率写到正文根节点。**不经过 React 的 style**：滚轮里先写、状态随后追，
+   * 两者同值；这样 DocBody / 预览列的重新渲染永远不会把视觉字号打回旧值。
+   * 设置面板改倍率、切文档挂载也走这里，不依赖调用方在 JSX 上再写一次。
+   */
+  useLayoutEffect(() => {
+    bodyRef.current?.style.setProperty('--doc-scale', String(docScale))
+  }, [docScale, ready, bodyRef])
 
   /**
    * Ctrl + 滚轮调正文字号。
    *
    * 只认 Ctrl / Cmd（触控板双指缩放走的也是带 ctrlKey 的 wheel 事件）；
    * 不按修饰键就原样让给滚动，别抢。preventDefault 顺便挡掉浏览器自带的缩放。
+   *
+   * 字号是整篇继承的（`--doc-scale`），改一格就要把正文每个节点重算样式再重新断行，
+   * 大文档一次 400–550ms（性能记录：一万节点 UpdateLayoutTree ≈120ms、Layout ≈256ms）。
+   * 这是排版本身的成本，不能只排一部分，也不能拖到松手才落——那样正文不跟着滚轮动，
+   * 手感是坏的（2026-12-10 的教训）。这里的做法是：**视觉字号在 wheel 事件里当场写进
+   * DOM**（浏览器会把同一帧的多次写入合并成一次样式/排版），React 状态按帧合并；
+   * 鼠标一格当帧可见，触控板小而密的 delta 也不会排一长串状态更新。
    */
   useEffect(() => {
+    if (!enabled || !ready) return
     // 监听挂在整个文档显示区（含左侧目录栏）而不是只挂正文容器：
     // 同一片区域里 Ctrl + 滚轮的行为要一致，不能左边缩放、右边做别的
     const area = rootRef.current
     const box = scrollRef.current
     if (!area || !box) return
+
+    /** 这一帧里攒下的滚轮格数：React 状态同一帧只落一次；视觉字号已随每个事件先写 */
+    let pendingNotches = 0
+    let frame = 0
+
+    /**
+     * 把目标倍率**直接写到正文根节点**，先让字变；React 状态随后按帧合并。
+     *
+     * 为什么不在 `commit` 里只靠 setState：大文档的排版一次 400–500ms，
+     * React 19 会把 rAF 里的默认优先级更新放进并发渲染，滚轮还在继续时
+     * 可能被不断打断——视觉上就像「松手才缩」。先写 CSS 变量，浏览器下一帧
+     * 就会按它排；状态只是把倍率持久化、并驱动 HUD / 锚点。两者值最终一致。
+     */
+    const paintScale = (value: number) => {
+      bodyRef.current?.style.setProperty('--doc-scale', String(value))
+    }
+
+    /**
+     * 一批缩放开始前记一次锚点。同一帧里后续滚轮不再量几何——
+     * 否则每量一次都会按「已经改过字号但还没排完」的中间态强制重排。
+     * 由 layout effect 消费锚点后复位。
+     */
+    const pinAnchor = () => {
+      if (anchorPinned.current) return
+      anchorPinned.current = true
+      const at = activeHeadingAt(bodyRef.current, box)
+      zoomAnchor.current = at
+        ? { index: at.index, offset: at.el.getBoundingClientRect().top - box.getBoundingClientRect().top }
+        : null
+    }
+
+    /** 把这一帧攒的格数落成 React 状态（视觉字号在 wheel 里已经先写了） */
+    const commit = () => {
+      frame = 0
+      const notches = pendingNotches
+      pendingNotches = 0
+      if (!notches) return
+      const prev = getAppearance().docScale
+      const next = clampDocScale(prev * SCALE_ZOOM_STEP ** notches)
+      if (next === prev) {
+        // 到顶/到底：视觉上保持原值，锚点也不需要了
+        paintScale(prev)
+        zoomAnchor.current = null
+        anchorPinned.current = false
+        return
+      }
+      paintScale(next)
+      setAppearance({ ...getAppearance(), docScale: next })
+      setLocalScale(next)
+    }
+
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(commit)
+    }
+
     const onWheel = (e: WheelEvent) => {
       if (!e.ctrlKey && !e.metaKey) return
       e.preventDefault()
@@ -186,20 +294,15 @@ export function useDocZoom({ rootRef, bodyRef, scrollRef }: DocRefs) {
       const unit = e.deltaMode === 1 ? 3 : 100
       const notches = Math.max(-3, Math.min(3, -e.deltaY / unit))
       if (!notches) return
-      const prev = getAppearance().docScale
-      const next = clampDocScale(prev * SCALE_ZOOM_STEP ** notches)
-      // 先记下当前这一节在视口里的位置：字号一变正文就重排，
-      // 不记的话读着读着就会往上漂走（见下面的 layout effect）
-      const at = activeHeadingAt(bodyRef.current, box)
-      zoomAnchor.current = at
-        ? { index: at.index, offset: at.el.getBoundingClientRect().top - box.getBoundingClientRect().top }
-        : null
-      if (next !== prev) {
-        setAppearance({ ...getAppearance(), docScale: next })
-        setDocScale(next)
-      }
+
+      pendingNotches += notches
       // 到顶/到底时数值不再变，但比例提示照给——否则会以为滚轮没生效
-      setZoomPct(Math.round(next * 100))
+      const target = clampDocScale(getAppearance().docScale * SCALE_ZOOM_STEP ** pendingNotches)
+      // 先记锚点再改字号：这一格当场可见，不必等 React 的下一帧
+      pinAnchor()
+      paintScale(target)
+      schedule()
+      setZoomPct(Math.round(target * 100))
       setZoomHud(true)
       if (zoomTimer.current !== null) window.clearTimeout(zoomTimer.current)
       zoomTimer.current = window.setTimeout(() => {
@@ -207,12 +310,26 @@ export function useDocZoom({ rootRef, bodyRef, scrollRef }: DocRefs) {
         setZoomHud(false)
       }, SCALE_HUD_MS)
     }
+
     area.addEventListener('wheel', onWheel, { passive: false })
     return () => {
       area.removeEventListener('wheel', onWheel)
-      if (zoomTimer.current !== null) window.clearTimeout(zoomTimer.current)
+      if (frame) cancelAnimationFrame(frame)
+      frame = 0
+      // 卸载 / 切视图时把还没落地的那一帧写回设置（不 setState，组件可能已经走了）
+      if (pendingNotches) {
+        const prev = getAppearance().docScale
+        const next = clampDocScale(prev * SCALE_ZOOM_STEP ** pendingNotches)
+        pendingNotches = 0
+        if (next !== prev) setAppearance({ ...getAppearance(), docScale: next })
+      }
+      anchorPinned.current = false
+      if (zoomTimer.current !== null) {
+        window.clearTimeout(zoomTimer.current)
+        zoomTimer.current = null
+      }
     }
-  }, [rootRef, bodyRef, scrollRef])
+  }, [rootRef, bodyRef, scrollRef, ready, enabled])
 
   /**
    * 字号变了：把刚才记下的那一节贴回原来的位置。
@@ -221,6 +338,8 @@ export function useDocZoom({ rootRef, bodyRef, scrollRef }: DocRefs) {
   useLayoutEffect(() => {
     const anchor = zoomAnchor.current
     zoomAnchor.current = null
+    // 锚点已消费，下一批滚轮可以重新量当前布局
+    anchorPinned.current = false
     const box = scrollRef.current
     if (!anchor || !box) return
     const head = headingAt(bodyRef.current, anchor.index)

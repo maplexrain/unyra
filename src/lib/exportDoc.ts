@@ -312,9 +312,9 @@ export async function exportBody(input: BodyInput): Promise<ExportBody> {
     ...Array.from(root.querySelectorAll<HTMLAnchorElement>('a[href^="' + STATIC_SCHEME + '"]')).map(markLink),
   ])
 
-  /* ④ 内部链接（moji:node / moji:learn / moji:doc）：它们指向应用里的东西，导出件里点不开。
-        去掉 href 只留文字 —— 留着颜色反而骗人。资源链接在 ③ 里已经处理过了 */
-  for (const a of Array.from(root.querySelectorAll<HTMLAnchorElement>('a[href^="moji:"]'))) {
+  /* ④ 内部链接（unyra:nodes / unyra:learn / unyra:super / 旧 moji: 协议）：它们指向应用里的东西，
+        导出件里点不开。去掉 href 只留文字 —— 留着颜色反而骗人。资源链接在 ③ 里已经处理过了 */
+  for (const a of Array.from(root.querySelectorAll<HTMLAnchorElement>('a[href^="unyra:"], a[href^="moji:"]'))) {
     a.removeAttribute('href')
     a.classList.add('moji-x-link')
   }

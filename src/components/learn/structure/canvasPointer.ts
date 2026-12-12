@@ -1,46 +1,47 @@
 /**
  * 结构画布的指针与手势 hook：画布上全部指针/键盘交互的状态机。
  * 手势（Gesture）：中键或空格+左键平移、节点拖动（含多选整组拖与垃圾桶删除）、
- * 连线（大纲目标项菱形口认领 portKey / 圆把手普通连线）、palette 落地（按类型认宿主，
- * 离开过列表才建节点）、拉框多选。另有双击（适应画布 / 聚焦阅读位）、右键菜单、
- * 键盘（Escape / Delete）、空格抓手、候选落点高亮（candidateIds）。Ctrl+Z 由
- * 工作区的 useExplorerUndo 在 window 上统一接（画布不再自己处理，否则一次按键会撤两步）。
- * port 认领逻辑（portKey 落树边只下游侧）是敏感区，搬运一行未动。
+ * 连线（统一下游端口）、palette 落地（按类型认宿主，离开过列表才建节点）、拉框多选。
+ * 另有双击（适应画布 / 聚焦阅读位）、右键菜单、键盘（Escape / Delete）、空格抓手、
+ * 候选落点高亮（candidateIds）。Ctrl+Z 由工作区的 useExplorerUndo 在 window 上统一接
+ * （画布不再自己处理，否则一次按键会撤两步）。
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import type { HeightOf } from '../../../learn/structure'
 import { cardWidthOf, type EdgeStyle } from '../../../learn/structure'
-import { docIdOfOutlineUuid } from '../../../learn/outlineId'
 import type { NodeKind } from '../../../learn/v4/types'
 import { t } from '../../../i18n'
 import { clientToLocal, dropAnchorAt, ghostSizeOf } from './canvasCoords'
 import { PALETTE, type ChannelResult, type Gesture, type MenuState } from './canvasTypes'
 import {
   edgeAt,
-  edgeDotAt,
   hitTest,
   isTextEntryTarget,
   type CanvasEdge,
   type CardView,
   type Point,
 } from './structureView'
-import { groupMemberAtPoint, memberCardOf } from './canvasGroup'
 
-/**
- * 指针下面是不是合并文件列表里的某一行。
- * 文件卡被 >5 个文件合并后没有独立卡片，但这一行仍要能当「挂下级」的落点：
- * 新建节点从 palette 拖进来、已有节点从圆把手拖线过来，都落到文件 owner 上。
- */
-function bundleFileUnder(clientX: number, clientY: number): { id: string; title: string } | null {
-  if (typeof document === 'undefined' || typeof document.elementFromPoint !== 'function') return null
-  const row = (document.elementFromPoint(clientX, clientY) as HTMLElement | null)?.closest<HTMLElement>(
-    '[data-file-bundle-file-id]',
-  )
-  const id = row?.dataset.fileBundleFileId
-  if (!id) return null
-  return { id, title: row.dataset.fileBundleFileTitle ?? '' }
+/** 从归纳卡的行里反查出那个真实节点的最小卡面（成员卡本身不单独渲染） */
+function memberCardOf(cards: CardView[], memberId: string): CardView | null {
+  for (const card of cards) {
+    if (card.kind !== 'group') continue
+    const member = card.members?.find((m) => m.uuid === memberId)
+    if (member) return { ...card, uuid: member.uuid, kind: member.kind, title: member.title, members: undefined }
+  }
+  return null
+}
+
+/** 指针压在归纳卡的哪一行上：行 DOM 带 data-group-member，返回对应真实节点 */
+function groupMemberAtPoint(group: CardView, clientX: number, clientY: number): CardView | null {
+  if (typeof document === 'undefined') return null
+  const el = document.elementFromPoint(clientX, clientY)?.closest<HTMLElement>('[data-group-member]')
+  const memberId = el?.dataset.groupMember
+  if (!memberId) return null
+  const member = group.members?.find((m) => m.uuid === memberId)
+  return member ? { ...group, uuid: member.uuid, kind: member.kind, title: member.title, members: undefined } : null
 }
 
 /** 指针/手势 hook 需要的宿主状态与邻接动作 */
@@ -67,7 +68,7 @@ export interface CanvasPointerDeps {
   edges: CanvasEdge[]
   height: HeightOf
   edgeStyle: EdgeStyle
-  /** 连线「大纲那一端」对准目标项的锚点（实测 dotY 优先） */
+  /** 归纳卡成员行的连线锚点（实测 dotY 优先） */
   anchorOf: (edge: CanvasEdge) => { from: number } | undefined
   routeOf: (edge: CanvasEdge) => Point[] | undefined
   /* ---------- useCanvasCamera ---------- */
@@ -76,20 +77,15 @@ export interface CanvasPointerDeps {
   flushPendingCamera: () => void
   setAnimating: Dispatch<SetStateAction<boolean>>
   fit: () => void
-  centerOn: (id: string) => void
   focusCard: (card: CardView) => void
   toWorld: (clientX: number, clientY: number) => { x: number; y: number }
-  isOverTrash: (clientX: number, clientY: number) => boolean
   /* ---------- useCanvasActions ---------- */
   report: (r: ChannelResult) => boolean
   removeNode: (uuid: string) => void
-  onSlotClick: (parentId: string, key: string) => void
-  tryConnect: (fromUuid: string, toUuid: string, portKey?: string) => boolean
+  tryConnect: (fromUuid: string, toUuid: string) => boolean
   openNode: (card: CardView) => void
   writePos: (uuid: string, x: number, y: number, note?: string) => void
   writePositions: (entries: Array<{ uuid: string; x: number; y: number }>) => void
-  /** 删除某份大纲中的某项子目标项 */
-  onDeleteOutlineEntry?: (outlineUuid: string, slotKey: string) => void
   /** 断开一条连线（= 解绑 / 拆边；两端实体都不动） */
   onDisconnect?: (fromUuid: string, toUuid: string) => ChannelResult
   /** 把拖动的节点放进归纳卡（只写视觉引用） */
@@ -130,18 +126,14 @@ export function useCanvasPointer({
   flushPendingCamera,
   setAnimating,
   fit,
-  centerOn,
   focusCard,
   toWorld,
-  isOverTrash,
   report,
   removeNode,
-  onSlotClick,
   tryConnect,
   openNode,
   writePos,
   writePositions,
-  onDeleteOutlineEntry,
   onDisconnect,
   onAddToGroup,
   onCreateNode,
@@ -152,25 +144,27 @@ export function useCanvasPointer({
   const lastMiddleDownRef = useRef(0)
   const draftRafRef = useRef<number | null>(null)
   const pendingDraftRef = useRef<{ id: string; x: number; y: number; moves?: Record<string, { x: number; y: number }> } | null>(null)
-  const trashRectRef = useRef<DOMRect | null>(null)
   /** 拉框进行中的那个矩形（世界坐标，已归一成 x/y/width/height） */
   const [marquee, setMarquee] = useState<{ x: number; y: number; width: number; height: number } | null>(null)
-  /** 指针停在哪个节点上（高亮用） */
-  const [hoverId, setHoverId] = useState<string | null>(null)
-  /** 指针停在哪条连线附近（小圆点只在此时出现） */
+  /** 指针停在哪条连线附近（高亮/沿线名称只在此时出现） */
   const [hoverEdge, setHoverEdge] = useState<CanvasEdge | null>(null)
-  /** 指针正压在某个小圆点上（换成手型光标） */
-  const [hoverDot, setHoverDot] = useState(false)
+  /** 指针停在连线上的位置：沿线上下游名字以它为分界 */
+  const [hoverEdgeAt, setHoverEdgeAt] = useState<Point | null>(null)
+  /**
+   * 按住 Ctrl 冻结的沿线标题：位置和所属连线都停在按下那一刻，
+   * 连线本身继续流动；此时标题变成可点击按钮，跳转到上下游节点。
+   */
+  const [edgeLabelFreeze, setEdgeLabelFreeze] = useState<{ edge: CanvasEdge; at: Point } | null>(null)
+  /** 指针悬停的节点（归纳行悬停时是行里的真实节点 uuid）：上下游线据此流动 */
+  const [hoverNodeId, setHoverNodeId] = useState<string | null>(null)
   /** 连线中的起点与指针位置（世界坐标）：画那条跟手的线 */
   const [linkFrom, setLinkFrom] = useState<string | null>(null)
   const [linkAt, setLinkAt] = useState<{ x: number; y: number } | null>(null)
-  /** 这次连线是从哪条目标项拉出来的（跟手的线要从那一行出发） */
-  const [linkSlot, setLinkSlot] = useState<string | null>(null)
   /** 从列表拖出来的那一下：指针的屏幕坐标 */
   const [paletteAt, setPaletteAt] = useState<{ x: number; y: number } | null>(null)
   const [paletteKind, setPaletteKind] = useState<NodeKind | null>(null)
-  /** 正拖着一个节点在垃圾桶上方 */
-  const [overTrash, setOverTrash] = useState(false)
+  /** 正被拖到哪张归纳卡上（只做视觉缩放反馈，松手才写归纳引用） */
+  const [dragOverGroupId, setDragOverGroupId] = useState<string | null>(null)
   /** 空格按住时左键也能拖画布（见 onPointerDown） */
   const spaceRef = useRef(false)
   const [spaceDown, setSpaceDown] = useState(false)
@@ -182,54 +176,22 @@ export function useCanvasPointer({
    * 打开靠的是第一下点标题），落点只能认按下那一刻记下的这份。
    */
   const lastDownCardRef = useRef<{ id: string; openTitle: boolean } | null>(null)
+  /** Ctrl 冻结要读到「按下那一刻」的悬停边与位置，不能依赖会随渲染变化的闭包 */
+  const hoverEdgeRef = useRef<CanvasEdge | null>(null)
+  const hoverEdgeAtRef = useRef<Point | null>(null)
+  const edgeLabelFreezeRef = useRef<{ edge: CanvasEdge; at: Point } | null>(null)
   /**
-   * 从列表拖出一张卡时高亮**能当它落点**的卡。落点认类型：
-   * 文档挂在大纲之下；大纲拖出去有两个落点——文档卡（给那份文档补大纲）
-   * 与大纲卡（在它之下再开一层）；挂件（笔记 / 试卷 / 超级文档）都挂到文档卡。
-   * 连线时同理：从大纲拉出的线高亮文档卡与大纲卡，从文档拉出的线高亮大纲卡。
+   * 从列表拖出一张卡时高亮**能当它落点**的卡。除归纳卡外，普通节点之间都可互联；
+   * 归纳卡只做视觉归纳，通过拖入成员来管理，不参与建边。
    */
   const candidateIds = useMemo(() => {
     if (paletteKind) {
-      const wants: NodeKind[] =
-        paletteKind === 'doc'
-          ? ['outline', 'video', 'file']
-          : paletteKind === 'outline'
-            ? ['doc', 'outline', 'file']
-            : paletteKind === 'video'
-              ? ['doc'] // 视频节点可落在文档之下或空白处
-              : paletteKind === 'classroom'
-                ? ['doc', 'superdoc']
-                : paletteKind === 'file'
-                  ? ['doc', 'note', 'superdoc', 'exam', 'classroom']
-                  : ['doc', 'classroom']
-      return new Set(cards.filter((c) => wants.includes(c.kind)).map((c) => c.uuid))
+      return new Set(cards.filter((c) => c.kind !== 'group').map((c) => c.uuid))
     }
     const g = gestureRef.current
     if (g?.mode === 'link') {
-      // fromKind 收进局部量再比较：ref 只读一次（同一访问模式的警告少一条是一条）
-      const fk = g.fromKind
-      const wants: NodeKind[] | null =
-        fk === 'outline'
-          ? ['doc', 'outline']
-          : fk === 'video'
-            ? ['doc']
-            : fk === 'doc'
-              ? ['outline', 'video', 'project', 'note', 'exam', 'superdoc', 'file', 'classroom']
-              : fk === 'classroom'
-                ? ['note', 'exam', 'superdoc', 'file']
-                : fk === 'project'
-                  ? ['doc'] // 项目只能挂到文档之下：从项目卡拉出去，文档卡是唯一落点
-                  : fk === 'exam' || fk === 'superdoc'
-                    ? ['note', 'file', 'classroom']
-                    : fk === 'note'
-                      ? ['file', 'classroom']
-                      : fk === 'file'
-                        ? ['outline', 'doc', 'note', 'superdoc', 'exam', 'classroom']
-                        : null
-      // 从大纲拉到大纲：自己那张不算落点（连自己没有意义）
-      return wants
-        ? new Set(cards.filter((c) => wants.includes(c.kind) && c.uuid !== g.from).map((c) => c.uuid))
-        : null
+      // 万能互联：归纳卡也能作为落点（落到卡身 = 连整张卡，落到某一行 = 只连那个成员）
+      return new Set(cards.filter((c) => c.uuid !== g.from).map((c) => c.uuid))
     }
     return null
   }, [paletteKind, cards, linkFrom])
@@ -261,12 +223,52 @@ export function useCanvasPointer({
       window.removeEventListener('blur', blur)
     }
   }, [])
+  /* ---------- Ctrl 冻结连线标题 ---------- */
+
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (e.key !== 'Control' && e.key !== 'Meta') return
+      if (edgeLabelFreezeRef.current) return
+      const edge = hoverEdgeRef.current
+      const at = hoverEdgeAtRef.current
+      if (!edge || !at) return
+      const frozen = { edge, at: { x: at.x, y: at.y } }
+      edgeLabelFreezeRef.current = frozen
+      setEdgeLabelFreeze(frozen)
+    }
+    const up = (e: KeyboardEvent) => {
+      if (e.key !== 'Control' && e.key !== 'Meta') return
+      edgeLabelFreezeRef.current = null
+      setEdgeLabelFreeze(null)
+    }
+    // 切走窗口时 keyup 收不到，回来不能一直冻着
+    const blur = () => {
+      edgeLabelFreezeRef.current = null
+      setEdgeLabelFreeze(null)
+    }
+    window.addEventListener('keydown', down)
+    window.addEventListener('keyup', up)
+    window.addEventListener('blur', blur)
+    return () => {
+      window.removeEventListener('keydown', down)
+      window.removeEventListener('keyup', up)
+      window.removeEventListener('blur', blur)
+    }
+  }, [])
+  useEffect(() => {
+    hoverEdgeRef.current = hoverEdge
+  }, [hoverEdge])
+  useEffect(() => {
+    hoverEdgeAtRef.current = hoverEdgeAt
+  }, [hoverEdgeAt])
   /* ---------- 指针 ---------- */
 
   const onPointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
       if (tourOpen) return
       flushPendingCamera()
+      // 一按住先收起连线 hover；节点焦点保留到真正的 pointermove 再换，单击不会闪掉上下游
+      setHoverEdge(null)
       const target = e.target as HTMLElement
       const el = containerRef.current
       if (!el) return
@@ -300,13 +302,14 @@ export function useCanvasPointer({
       if (e.button !== 0) return
       lastDownCardRef.current = null
       // 菜单、按钮、输入框：容器一旦捕获指针，它们就收不到 click 了
-      if (target.closest('button, textarea, input, [data-menu], [data-add-slot], [data-rename-slot]')) return
+      if (target.closest('button, textarea, input, [data-menu]')) return
       if (menu) {
         setMenu(null)
         return
       }
       setAnimating(false)
       el.setPointerCapture(e.pointerId)
+      setHoverNodeId(null)
 
       const paletteEl = target.closest<HTMLElement>('[data-palette-kind]')
       if (paletteEl) {
@@ -327,38 +330,10 @@ export function useCanvasPointer({
           // 这一行是**被内嵌节点自己的接入点**：线从真实节点出发，归纳卡只负责显示。
           gestureRef.current = { mode: 'link', from: member.uuid, fromKind: member.kind, moved: false }
           setLinkFrom(member.uuid)
-          setLinkSlot(null)
           setLinkAt(toWorld(e.clientX, e.clientY))
           setSelectedId(groupId)
           return
         }
-      }
-
-      const dotEl = target.closest<HTMLElement>('[data-slot-dot]')
-      if (dotEl) {
-        const from = dotEl.dataset.slotDotParent as string
-        gestureRef.current = { mode: 'link', from, fromKind: 'outline', slotKey: dotEl.dataset.slotDot as string, moved: false }
-        setLinkFrom(from)
-        setLinkSlot(dotEl.dataset.slotDot as string)
-        setLinkAt(toWorld(e.clientX, e.clientY))
-        setSelectedId(from)
-        return
-      }
-
-      const deleteSlotEl = target.closest<HTMLElement>('[data-delete-slot]')
-      if (deleteSlotEl) {
-        const parentId = deleteSlotEl.dataset.deleteSlotParent as string
-        const slotKey = deleteSlotEl.dataset.deleteSlot as string
-        onDeleteOutlineEntry?.(parentId, slotKey)
-        return
-      }
-
-      
-
-      const slotEl = target.closest<HTMLElement>('[data-slot-key]')
-      if (slotEl) {
-        onSlotClick(slotEl.dataset.slotParent ?? '', slotEl.dataset.slotKey ?? '')
-        return
       }
 
       const handleEl = target.closest<HTMLElement>('[data-link-handle]')
@@ -368,7 +343,6 @@ export function useCanvasPointer({
         if (fromKind) {
           gestureRef.current = { mode: 'link', from, fromKind }
           setLinkFrom(from)
-          setLinkSlot(null)
           setLinkAt(toWorld(e.clientX, e.clientY))
           setSelectedId(from)
         }
@@ -411,7 +385,10 @@ export function useCanvasPointer({
           setMultiIds(null)
         }
         setSelectedEdge(null)
-        const openTitle = !!target.closest('[data-open-title]')
+        // 归纳卡的行指向真实节点：点行（不是行尾菱形、不是 ×）打开那个节点
+        const openMember =
+          card.kind === 'group' ? target.closest<HTMLElement>('[data-group-member]')?.dataset.groupMember : undefined
+        const openTitle = !!openMember || !!target.closest('[data-open-title]')
         lastDownCardRef.current = { id, openTitle }
         gestureRef.current = {
           mode: 'node',
@@ -422,18 +399,14 @@ export function useCanvasPointer({
           origY: card.y,
           moved: false,
           openTitle,
+          ...(openMember ? { openMember } : {}),
           ...(group ? { group } : {}),
         }
         return
       }
 
       const world = toWorld(e.clientX, e.clientY)
-      const dot = edgeDotAt(cards, edges, world.x, world.y, 12 / cameraRef.current.zoom, height, edgeStyle, anchorOf, routeOf)
-      if (dot) {
-        centerOn(dot.side === 'from' ? dot.edge.to : dot.edge.from)
-        return
-      }
-      const edge = edgeAt(cards, edges, world.x, world.y, 8 / cameraRef.current.zoom, height, edgeStyle, anchorOf, routeOf)
+      const edge = edgeAt(cards, edges, world.x, world.y, 14 / cameraRef.current.zoom, height, edgeStyle, anchorOf, routeOf)
       if (edge) {
         setSelectedEdge(edge)
         setSelectedId(null)
@@ -447,20 +420,35 @@ export function useCanvasPointer({
       gestureRef.current = { mode: 'marquee', startX: world.x, startY: world.y }
       setMarquee({ x: world.x, y: world.y, width: 0, height: 0 })
     },
-    [cards, centerOn, edges, height, menu, multiIds, onSlotClick, toWorld, anchorOf, edgeStyle, routeOf, cameraRef, containerRef, setMultiIds, flushPendingCamera, onDeleteOutlineEntry, tourOpen, fit, setSelectedId, setMenu, setSelectedEdge, setAnimating],
+    [cards, edges, height, menu, multiIds, toWorld, anchorOf, edgeStyle, routeOf, cameraRef, containerRef, setMultiIds, flushPendingCamera, tourOpen, fit, setSelectedId, setMenu, setSelectedEdge, setAnimating],
   )
 
   const onPointerMove = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
       const g = gestureRef.current
       if (!g) {
-        // 没有手势：算「指针附近有没有连线」，小圆点只在此时露面
+        // 没有手势：先看指针是否压在节点上；压在节点上就不抢连线的 hover
         const world = toWorld(e.clientX, e.clientY)
-        const dot = edgeDotAt(cards, edges, world.x, world.y, 12 / cameraRef.current.zoom, height, edgeStyle, anchorOf, routeOf)
-        const edge =
-          dot?.edge ?? edgeAt(cards, edges, world.x, world.y, 8 / cameraRef.current.zoom, height, edgeStyle, anchorOf, routeOf)
-        setHoverDot(!!dot)
-        setHoverEdge((prev) => (prev?.from === edge?.from && prev?.to === edge?.to ? prev : edge ?? null))
+        const node = hitTest(cards, world.x, world.y, height)
+        if (node) {
+          /*
+           * 归纳卡的行没有独立卡：把行上的 data-group-member 当成真实节点 id。
+           * 行悬停时，它的出边（via 指向该成员）和归纳卡的父边都会进入流动态。
+           */
+          const target = e.target as HTMLElement | null
+          const memberId = target?.closest?.<HTMLElement>('[data-group-member]')?.dataset.groupMember
+          setHoverNodeId(memberId || node.uuid)
+          setHoverEdge(null)
+          setHoverEdgeAt(null)
+          return
+        }
+        setHoverNodeId(null)
+        // 指针附近有没有连线。Ctrl 冻结期间保持按下那一刻的线，不再跟着鼠标跑。
+        if (!edgeLabelFreezeRef.current) {
+          const edge = edgeAt(cards, edges, world.x, world.y, 14 / cameraRef.current.zoom, height, edgeStyle, anchorOf, routeOf)
+          setHoverEdge((prev) => (prev?.from === edge?.from && prev?.to === edge?.to ? prev : edge ?? null))
+          setHoverEdgeAt(edge ? { x: world.x, y: world.y } : null)
+        }
         return
       }
       if (g.mode === 'pan') {
@@ -489,15 +477,19 @@ export function useCanvasPointer({
             }
           })
         }
-        const tr = trashRectRef.current
-        const isOver = tr ? e.clientX >= tr.left && e.clientX <= tr.right && e.clientY >= tr.top && e.clientY <= tr.bottom : false
-        setOverTrash((prev) => (prev !== isOver ? isOver : prev))
+
+        const dragged = cards.find((c) => c.uuid === g.id)
+        const hit = hitTest(cards, world.x, world.y, height)
+        const overGroupId =
+          g.moved && !g.group && hit?.kind === 'group' && hit.uuid !== g.id && dragged?.kind !== 'group'
+            ? hit.uuid
+            : null
+        setDragOverGroupId((prev) => (prev === overGroupId ? prev : overGroupId))
         return
       }
       if (g.mode === 'link') {
         g.moved = true
         setLinkAt(world)
-        setHoverId(hitTest(cards, world.x, world.y, height)?.uuid ?? null)
         return
       }
       if (g.mode === 'marquee') {
@@ -510,7 +502,6 @@ export function useCanvasPointer({
         return
       }
       setPaletteAt({ x: e.clientX, y: e.clientY })
-      setHoverId(hitTest(cards, world.x, world.y, height)?.uuid ?? null)
       // 记录「离开过列表」：一直在列表上晃然后松手，是放回去，不是放置
       const listRect = paletteRef.current?.getBoundingClientRect()
       if (
@@ -520,7 +511,7 @@ export function useCanvasPointer({
         g.leftList = true
       }
     },
-    [anchorOf, cards, edgeStyle, edges, height, isOverTrash, toWorld, routeOf, scheduleCameraUpdate, cameraRef, paletteRef, setDraft],
+    [anchorOf, cards, edgeStyle, edges, height, toWorld, routeOf, scheduleCameraUpdate, cameraRef, paletteRef, setDraft],
   )
 
   const onPointerUp = useCallback(
@@ -540,21 +531,12 @@ export function useCanvasPointer({
       if (!g) return
 
       if (g.mode === 'node') {
-        trashRectRef.current = null
         if (draftRafRef.current != null) {
           cancelAnimationFrame(draftRafRef.current)
           draftRafRef.current = null
         }
         pendingDraftRef.current = null
-        const inTrash = isOverTrash(e.clientX, e.clientY)
-        setOverTrash(false)
-        if (inTrash && g.moved) {
-          // 整组拖进垃圾桶 = 整组删（与 Delete 键删除整个多选同一口径）
-          for (const m of g.group ?? [{ id: g.id }]) removeNode(m.id)
-          setDraft(null)
-          setMultiIds(null)
-          return
-        }
+        setDragOverGroupId(null)
         /*
          * 拖到归纳卡上 = 收进归纳（只写视觉引用）。整组多选拖不接，
          * 避免一次把一堆卡塞进去；归纳卡自己也不能被收进另一张归纳卡。
@@ -572,28 +554,16 @@ export function useCanvasPointer({
           }
         }
         /*
-         * 叶子文件被合并进列表后没有独立卡片：把已有节点拖到列表行上，就当「挂到文件下级」。
-         * 成功的落点直接吞掉这次拖拽；失败（类型 / 父级上限）仍按普通移动处理，不吞坐标。
+         * 叶子文件现在始终有独立卡片，拖到卡片上就按普通移动处理。
          */
-        if (g.moved && !(g.group && g.group.length > 1)) {
-          const bundleFile = bundleFileUnder(e.clientX, e.clientY)
-          if (bundleFile && bundleFile.id !== g.id && tryConnect(bundleFile.id, g.id)) {
-            const childTitle = cards.find((c) => c.uuid === g.id)?.title ?? ''
-            onToast?.(
-              t('已把「{0}」挂到文件「{1}」的下级；点该文件行的「子域」进入查看', childTitle, bundleFile.title),
-            )
-            setDraft(null)
-            return
-          }
-        }
         if (draft && draft.id === g.id && g.moved) {
           if (g.group && g.group.length > 1 && draft.moves) {
             writePositions(g.group.map((m) => ({ uuid: m.id, x: draft.moves![m.id].x, y: draft.moves![m.id].y })))
           } else {
             writePos(draft.id, draft.x, draft.y)
           }
-        } else if (!g.moved && g.openTitle) {
-          const card = cards.find((c) => c.uuid === g.id)
+        } else if (!g.moved && (g.openTitle || g.openMember)) {
+          const card = g.openMember ? memberCardOf(cards, g.openMember) : cards.find((c) => c.uuid === g.id)
           if (card) openNode(card)
         }
         setDraft(null)
@@ -602,107 +572,17 @@ export function useCanvasPointer({
 
       if (g.mode === 'link') {
         const world = toWorld(e.clientX, e.clientY)
-        // 从圆点上按下但没拖动 = 点了一下这条目标项
-        if (!g.moved && g.slotKey) {
-          onSlotClick(g.from, g.slotKey)
-          setLinkFrom(null)
-          setLinkSlot(null)
-          setLinkAt(null)
-          setHoverId(null)
-          return
-        }
-        /*
-         * 拖线落到合并文件列表行：这一行是文件 owner，文件是父、线从谁拉出来谁是子。
-         * 叶子文件没有卡可点，但行仍然是可见的落点。
-         */
-        const bundleFile = bundleFileUnder(e.clientX, e.clientY)
-        if (bundleFile && bundleFile.id !== g.from) {
-          const connected = tryConnect(bundleFile.id, g.from)
-          if (connected) {
-            const childTitle = cards.find((c) => c.uuid === g.from)?.title ?? ''
-            onToast?.(
-              t('已把「{0}」挂到文件「{1}」的下级；点该文件行的「子域」进入查看', childTitle, bundleFile.title),
-            )
-          }
-          setLinkFrom(null)
-          setLinkSlot(null)
-          setLinkAt(null)
-          setHoverId(null)
-          return
-        }
         const hit = hitTest(cards, world.x, world.y, height)
-        // 落在归纳卡上：如果指针压在某一行的接入点上，连线实际接到那一行的真实节点。
-        const target = hit?.kind === 'group' ? groupMemberAtPoint(hit, e.clientX, e.clientY) : hit
+        // 落在归纳卡上：指针压在某一行的接入点上 = 只接那一行的真实节点；
+        // 压在卡身/标题上 = 接整张归纳卡（服务层会同步给所有成员挂父级）。
+        const member = hit?.kind === 'group' ? groupMemberAtPoint(hit, e.clientX, e.clientY) : null
+        const target = member ?? hit
         if (target && target.uuid !== g.from) {
-          /*
-           * 连线看的是「谁是谁」而不是拖的方向：大纲 ↔ 文档 / 大纲 = 挂进那一层（唯一的长树的手法）；
-           * 文档 ↔ 挂件 = 绑定 / 换绑（实体从池子或旧宿主挪过来，内容不动）。
-           * 拒绝原因（双边协商的人话）由 report 弹出，这里不再另说。
-           */
-          const fromCard = cards.find((c) => c.uuid === g.from) ?? memberCardOf(cards, g.from)
-          const toCard = target
-          const kinds = [fromCard?.kind, toCard.kind]
-          const isPair = (a: NodeKind, b: NodeKind) => kinds.includes(a) && kinds.includes(b)
-          if (isPair('outline', 'doc')) {
-            const outline = fromCard?.kind === 'outline' ? g.from : target.uuid
-            const doc = fromCard?.kind === 'doc' ? g.from : target.uuid
-            // 从目标项圆点拖出来的线 = 认领那个口（与点目标项建文档同一口径）；反方向拖没有口可指
-            tryConnect(outline, doc, fromCard?.kind === 'outline' ? g.slotKey : undefined)
-          } else if (isPair('video', 'doc')) {
-            tryConnect(g.from, target.uuid)
-          } else if (isPair('outline', 'outline')) {
-            /*
-             * 大纲连大纲 = 落点的大纲之下再开一层（上层当分类、下层当指导）。
-             * 从目标项圆点拖出来的线：圆点的大纲是上级并认领那个口；
-             * 从圆把手拖 = 拖着的这一层挂到落点的大纲之下。
-             */
-            if (g.slotKey && fromCard?.kind === 'outline') tryConnect(g.from, target.uuid, g.slotKey)
-            else tryConnect(target.uuid, g.from)
-          } else if (
-            isPair('doc', 'note') ||
-            isPair('doc', 'exam') ||
-            isPair('doc', 'superdoc') ||
-            isPair('doc', 'project') ||
-            isPair('doc', 'classroom') ||
-            isPair('superdoc', 'classroom')
-          ) {
-            const parent = (fromCard?.kind === 'doc' || fromCard?.kind === 'superdoc') ? g.from : target.uuid
-            const child = (fromCard?.kind === 'doc' || fromCard?.kind === 'superdoc') ? target.uuid : g.from
-            tryConnect(parent, child)
-          } else if (
-            isPair('classroom', 'note') ||
-            isPair('classroom', 'exam') ||
-            isPair('classroom', 'superdoc') ||
-            isPair('classroom', 'file')
-          ) {
-            const classroom = fromCard?.kind === 'classroom' ? g.from : target.uuid
-            const child = fromCard?.kind === 'classroom' ? target.uuid : g.from
-            tryConnect(classroom, child)
-          } else if (isPair('exam', 'note')) {
-            const exam = fromCard?.kind === 'exam' ? g.from : target.uuid
-            const note = fromCard?.kind === 'exam' ? target.uuid : g.from
-            tryConnect(exam, note)
-          } else if (isPair('superdoc', 'note')) {
-            const sdoc = fromCard?.kind === 'superdoc' ? g.from : target.uuid
-            const note = fromCard?.kind === 'superdoc' ? target.uuid : g.from
-            tryConnect(sdoc, note)
-          } else if (fromCard?.kind === 'file' || fromCard?.kind === 'web') {
-            if (['outline', 'doc', 'note', 'superdoc', 'exam'].includes(target.kind)) {
-              tryConnect(g.from, target.uuid)
-            }
-          } else if (target.kind === 'file' || target.kind === 'web') {
-            if (['doc', 'note', 'superdoc', 'exam'].includes(fromCard?.kind ?? '')) {
-              tryConnect(g.from, target.uuid)
-            } else if (fromCard?.kind === 'outline') {
-              tryConnect(target.uuid, g.from)
-            }
-          }
-          // 其余组合不响应（没有可建立的关系）——沉默即可，不值得一条吐司
+          // 出线方向就是父子方向；合法性（单上游、防环）统一交给服务层
+          tryConnect(g.from, target.uuid)
         }
         setLinkFrom(null)
-        setLinkSlot(null)
         setLinkAt(null)
-        setHoverId(null)
         return
       }
 
@@ -729,7 +609,6 @@ export function useCanvasPointer({
       if (g.mode === 'palette') {
         setPaletteAt(null)
         setPaletteKind(null)
-        setHoverId(null)
         if (!g.leftList) {
           /*
            * 没离开过列表就松手 = 把它放回去了，不建。快速拖一下可能连一次
@@ -757,90 +636,10 @@ export function useCanvasPointer({
            * 松手后卡就跳半个卡高、往右下偏半张宽，看着像「坐标错位」。
            */
           const dropAt = dropAnchorAt(world2, ghostSizeOf(g.kind).width, ghostSizeOf(g.kind).height)
-          const bundleFile = bundleFileUnder(e.clientX, e.clientY)
-          const target = bundleFile ? null : hitTest(cards, world2.x, world2.y, height)
+          const target = hitTest(cards, world2.x, world2.y, height)
           if (!onCreateNode) return
-          /*
-           * 拖进合并文件列表行：这一行就是文件 owner 的落点。新建节点直接挂到文件下；
-           * 文件被合并后它的下级走渲染子域，行上会出现「子域」入口，不生成游离卡。
-           */
-          if (bundleFile) {
-            const r = onCreateNode(
-              g.kind,
-              bundleFile.id,
-              undefined,
-              g.kind === 'file' ? { data: { manualPath: true, pathBound: false } } : undefined,
-            )
-            if ('error' in r) {
-              onToast?.(r.error)
-              return
-            }
-            setSelectedId(r.uuid)
-            onToast?.(
-              t('已把新建节点挂到「{0}」的下级；点该文件行的「子域」进入查看', bundleFile.title),
-            )
-            return
-          }
-          // 视频节点：可落在文档之下作为下游，也可拖到空白处独立放置
-          if (g.kind === 'video') {
-            if (target && target.kind !== 'doc') {
-              onToast?.(t('视频节点只能挂在文档之下或放在空白处'))
-              return
-            }
-            const r = onCreateNode('video', target ? target.uuid : null, dropAt)
-            if ('error' in r) {
-              onToast?.(r.error)
-              return
-            }
-            writePos(r.uuid, dropAt.x, dropAt.y)
-            setSelectedId(r.uuid)
-            onToast?.(t('已创建视频节点：在第二行输入视频唯一标识，点击标题打开视频 Tab'))
-            return
-          }
-          /*
-           * 大纲拖到大纲卡上 = 在那张大纲之下开一层**纯大纲**（游离子大纲实体 + 树边，
-           * 没有文档——分类层）。其余组合走通用的创建即挂。
-           */
-          if (g.kind === 'outline' && target?.kind === 'outline') {
-            const r = onCreateNode('outline', target.uuid)
-            if ('error' in r) {
-              onToast?.(r.error)
-              return
-            }
-            writePos(r.uuid, dropAt.x, dropAt.y)
-            setSelectedId(r.uuid)
-            onToast?.(t('已在这张大纲之下开了新的一层：目标项写在大纲卡上，往下挂文档或再开一层'))
-            return
-          }
-          let under: string | null = null
-          if (target) {
-            if (g.kind === 'doc') {
-              // 文档能挂进大纲之下，也能挂在视频节点之下（与发光的候选同一口径，见 candidateIds）
-              under = target.kind === 'outline' || target.kind === 'video' ? target.uuid : null
-            } else if (g.kind === 'classroom') {
-              under = target.kind === 'doc' || target.kind === 'superdoc' ? target.uuid : null
-            } else if (g.kind === 'outline') {
-              // 大纲拖到文档上 = 给它补一份附身大纲
-              under = target.kind === 'doc' ? target.uuid : null
-            } else if (g.kind === 'file') {
-              under = ['doc', 'note', 'superdoc', 'exam', 'classroom'].includes(target.kind) ? target.uuid : null
-            } else if (g.kind === 'group') {
-              // 归纳卡可以拖到某张卡下面（和它要归纳的节点同一父级），也可以独立放空白处。
-              under = target.kind === 'group' ? null : target.uuid
-            } else {
-              // 挂件：拖到文档卡或课堂卡 = 绑到它
-              under =
-                target.kind === 'doc' || target.kind === 'classroom'
-                  ? target.uuid
-                  : target.kind === 'outline' && !target.free
-                    ? docIdOfOutlineUuid(target.uuid)
-                    : null
-            }
-            if (!under) {
-              onToast?.(t('这种组合连不成：文档拖到大纲卡上，大纲拖到文档卡或大纲卡上，课堂拖到文档卡上，挂件拖到文档或课堂卡上，再不然拖到空白处'))
-              return
-            }
-          }
+          // 归纳卡不接收建边：它只通过「拖节点进卡」来收纳成员
+          const under = target && target.kind !== 'group' ? target.uuid : null
           const r = onCreateNode(
             g.kind,
             under,
@@ -854,28 +653,24 @@ export function useCanvasPointer({
           if (!under) writePos(r.uuid, dropAt.x, dropAt.y)
           setSelectedId(r.uuid)
           onToast?.(
-            g.kind === 'note'
-              ? t('已新建笔记「{0}」，点标题就能打开', r.title || '')
-              : g.kind === 'exam'
-                ? t('已放一份空试卷：点卡片上的「生成试卷」让 AI 出题')
-                : g.kind === 'superdoc'
-                  ? t('已放一份空超级文档「{0}」：点「生成超级文档」让 AI 来写', r.title || '')
-                  : g.kind === 'outline'
-                    ? t('已建一张独立的大纲卡：目标项写在卡上，往下挂文档或再开一层大纲')
-                    : g.kind === 'project'
-                      ? t('已建一枚项目节点：右键卡片 →「设置路径」声明一条真实路径，之后 agent 可以读写它下面的所有文件')
-                      : g.kind === 'classroom'
-                        ? t('已建课堂「{0}」：点标题打开 16:9 连续播放课件', r.title || '')
-                        : g.kind === 'group'
-                          ? t('已建一张归纳卡：把非大纲节点拖进来，它只做视觉收纳')
-                          : g.kind === 'file'
-                          ? t('已建文件节点「{0}」', r.title || '')
-                          : t('已建文档「{0}」：点标题打开写正文', r.title || ''),
+            g.kind === 'exam'
+              ? t('已放一份空试卷：点卡片上的「生成试卷」让 AI 出题')
+              : g.kind === 'superdoc'
+                ? t('已放一份空超级文档「{0}」：点「生成超级文档」让 AI 来写', r.title || '')
+                : g.kind === 'directory'
+                  ? t('已建一枚目录节点：右键卡片 →「设置路径」声明一条真实路径，之后 agent 可以读写它下面的所有文件')
+                  : g.kind === 'classroom'
+                    ? t('已建课堂「{0}」：点标题打开 16:9 连续播放课件', r.title || '')
+                    : g.kind === 'group'
+                      ? t('已建一张归纳卡：把非归纳节点拖进来，它只做视觉收纳')
+                      : g.kind === 'file'
+                        ? t('已建文件节点「{0}」', r.title || '')
+                        : t('已建文档「{0}」：点标题打开写正文', r.title || ''),
           )
         }
       }
     },
-    [cards, draft, height, isOverTrash, marquee, onSlotClick, onCreateNode, onAddToGroup, onToast, openNode, removeNode, toWorld, tryConnect, writePos, writePositions, setMultiIds, containerRef, flushPendingCamera, setDraft, setSelectedId, paletteRef],
+    [cards, draft, height, marquee, onCreateNode, onAddToGroup, onToast, openNode, removeNode, toWorld, tryConnect, writePos, writePositions, setMultiIds, containerRef, flushPendingCamera, setDraft, setSelectedId, paletteRef],
   )
 
   /* ---------- 双击 ---------- */
@@ -948,6 +743,20 @@ export function useCanvasPointer({
        * 按键会冒上来。不拦的话，写注释时按个退格就会把**当前选中的节点**删掉。
        */
       if (isTextEntryTarget(e.target)) return
+      /*
+       * 指针停在一条线上时：A = 上游，B = 下游。
+       * 归纳卡成员的出边 `via` 记的是真实成员 uuid，跳上游要落到成员，而不是归纳卡。
+       */
+      if (hoverEdge && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const key = e.key.toLowerCase()
+        if (key === 'a' || key === 'b') {
+          e.preventDefault()
+          const targetId = key === 'a' ? (hoverEdge.via ?? hoverEdge.from) : hoverEdge.to
+          const card = cards.find((c) => c.uuid === targetId) ?? memberCardOf(cards, targetId)
+          if (card) openNode(card)
+          return
+        }
+      }
       if (e.key !== 'Delete' && e.key !== 'Backspace') return
       if (selectedEdge) {
         e.preventDefault()
@@ -967,8 +776,15 @@ export function useCanvasPointer({
       setMultiIds(null)
       setMenu(null)
     },
-    [removeNode, multiIds, onDisconnect, report, selectedEdge, selectedId, setMultiIds, setSelectedId, setMenu, setSelectedEdge, tourOpen],
+    [cards, hoverEdge, openNode, removeNode, multiIds, onDisconnect, report, selectedEdge, selectedId, setMultiIds, setSelectedId, setMenu, setSelectedEdge, tourOpen],
   )
+  const clearHover = useCallback(() => {
+    setHoverEdge(null)
+    setHoverEdgeAt(null)
+    setHoverNodeId(null)
+    edgeLabelFreezeRef.current = null
+    setEdgeLabelFreeze(null)
+  }, [])
   return {
     onPointerDown,
     onPointerMove,
@@ -977,14 +793,14 @@ export function useCanvasPointer({
     onContextMenu,
     onKeyDown,
     spaceDown,
-    hoverId,
-    setHoverId,
-    hoverDot,
-    hoverEdge,
+    clearHover,
+    hoverEdge: edgeLabelFreeze?.edge ?? hoverEdge,
+    hoverEdgeAt: edgeLabelFreeze?.at ?? hoverEdgeAt,
+    edgeLabelsFrozen: !!edgeLabelFreeze,
+    hoverNodeId,
     linkFrom,
     linkAt,
-    linkSlot,
-    overTrash,
+    dragOverGroupId,
     marquee,
     paletteAt,
     paletteKind,

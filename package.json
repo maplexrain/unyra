@@ -77,6 +77,7 @@
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^6.4.299",
     "pinyin-match": "^1.2.10",
+    "pptx-preview": "^1.0.7",
     "prettier": "^3.10.1",
     "qrcode": "^1.5.4",
     "react": "^19.3.0",

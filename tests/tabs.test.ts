@@ -2,8 +2,8 @@
  * 自由页签的单元用例。
  *
  * 钉的是「页签的身份、开关之后剩下什么、默认用哪种视图」这三件事。
- * 它们错了界面不会报错：右键「关闭右侧文件」把左边那个也关掉、或者点开一个 txt
- * 却进了预览视图（一片空白），用户只会觉得「这软件怪怪的」，说不出哪里错了。
+ * 它们错了界面不会报错：右键「关闭右侧文件」把左边那个也关掉、或者点开一个 txt 没先进预览
+ * 要编辑却先被丢进编辑器，用户只会觉得「这软件怪怪的」，说不出哪里错了。
  */
 import { describe, expect, it } from 'vitest'
 
@@ -18,6 +18,7 @@ import {
   hasDedicatedFileView,
   isDocxFile,
   isEpubFile,
+  isPptxFile,
   isPreviewable,
   openTab,
   reorderTabs,
@@ -145,20 +146,20 @@ describe('页签的身份', () => {
 })
 
 describe('默认视图', () => {
-  it('教学文档默认看渲染结果；笔记默认进编辑（口径改动：笔记默认编辑与分栏预览）', () => {
+  it('教学文档与笔记默认都看预览；要编辑再手动切', () => {
     expect(viewOf(tab(teach('n1')))).toBe('preview')
-    expect(viewOf(tab(note('n1', '笔记')))).toBe('source')
+    expect(viewOf(tab(note('n1', '笔记')))).toBe('preview')
   })
 
-  it('本地文件按扩展名：markdown 默认预览，html/其余文本默认编辑，媒体进媒体预览', () => {
-    // 用户口径：markdown 文件打开先看排版结果，要改正文再手动切编辑
+  it('本地文件默认都先预览；html/txt 也先给只读视图，媒体进媒体预览', () => {
+    // markdown 打开是读，不是写；用户手动切过编辑后由 tab.view 记住
     expect(viewOf(tab(local('C:/a/x.md')))).toBe('preview')
     expect(viewOf(tab(local('C:/a/x.markdown')))).toBe('preview')
     expect(viewOf(tab(local('C:/a/x.MD')))).toBe('preview')
-    expect(viewOf(tab(local('C:/a/x.html')))).toBe('source')
-    expect(viewOf(tab(local('C:/a/x.HTML')))).toBe('source')
-    // txt 没有渲染器：硬给一个「预览」只会是一片空白
-    expect(viewOf(tab(local('C:/a/x.txt')))).toBe('source')
+    expect(viewOf(tab(local('C:/a/x.html')))).toBe('preview')
+    expect(viewOf(tab(local('C:/a/x.HTML')))).toBe('preview')
+    // txt 没有渲染器：先给只读原文，预览/编辑手动切
+    expect(viewOf(tab(local('C:/a/x.txt')))).toBe('preview')
     // 图片 / 音频 / 视频：没有「源码」可言，直接进媒体预览
     expect(viewOf(tab(local('C:/a/x.png')))).toBe('media')
     expect(viewOf(tab(local('C:/a/x.mp4')))).toBe('media')
@@ -189,20 +190,26 @@ describe('默认视图', () => {
     expect(isPreviewable('x.pdf')).toBe(false)
   })
 
-  it('DOCX / EPUB 是有专用视图的页签：不进源码编辑器，也不给阅读/编辑切换', () => {
+  it('DOCX / EPUB / PPTX 是有专用视图的页签：不进源码编辑器，也不给阅读/编辑切换', () => {
     expect(isDocxFile('C:/a/课程讲义.docx')).toBe(true)
     expect(isDocxFile('C:/a/课程讲义.DOCX')).toBe(true)
     expect(isDocxFile('C:/a/课程讲义.doc')).toBe(false)
     expect(isEpubFile('C:/a/深度工作.epub')).toBe(true)
     expect(isEpubFile('C:/a/深度工作.EPUB')).toBe(true)
     expect(isEpubFile('C:/a/深度工作.pdf')).toBe(false)
+    expect(isPptxFile('C:/a/演示.pptx')).toBe(true)
+    expect(isPptxFile('C:/a/演示.PPTX')).toBe(true)
+    expect(isPptxFile('C:/a/演示.ppt')).toBe(false)
     expect(hasDedicatedFileView('C:/a/课程讲义.docx')).toBe(true)
     expect(hasDedicatedFileView('C:/a/深度工作.epub')).toBe(true)
+    expect(hasDedicatedFileView('C:/a/演示.pptx')).toBe(true)
     // 专用页签的默认 view 仍是 preview：LocalDoc 不会被调用，由 FileTabLayer 分流
     expect(viewOf(tab(local('C:/a/课程讲义.docx')))).toBe('preview')
     expect(viewOf(tab(local('C:/a/深度工作.epub')))).toBe('preview')
+    expect(viewOf(tab(local('C:/a/演示.pptx')))).toBe('preview')
     expect(canTabSwitchToEdit(tab(local('C:/a/课程讲义.docx')))).toBe(false)
     expect(canTabSwitchToEdit(tab(local('C:/a/深度工作.epub')))).toBe(false)
+    expect(canTabSwitchToEdit(tab(local('C:/a/演示.pptx')))).toBe(false)
   })
 })
 
@@ -398,3 +405,7 @@ describe('拖动排序与左右切换', () => {
     expect(dragSlotDelta([100], 0, 2, 3)).toBe(6)
   })
 })
+
+
+
+

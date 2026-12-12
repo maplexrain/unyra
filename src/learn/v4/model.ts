@@ -1,5 +1,5 @@
 /**
- * V4 持久化模型：节点、边、目标，以及 11 种节点类型的 data 形状。
+ * V4 持久化模型：节点、边、目标，以及 9 种节点类型的 data 形状。
  *
  * 这里只放磁盘与算子共用的稳定模型；界面账本、切片与注册表契约留在 `types.ts`。
  */
@@ -10,26 +10,17 @@ import type { Annotation, AnnotationAnchor, AnnotationKind, AnnotationTurn } fro
 
 /* ---------- 类型身份 ---------- */
 
-/** 11 种节点类型（V4 起正式移除 `entry`：目标入口是 `goal.rootNodeId` 的投影，不再是一条节点） */
+/** 9 种节点类型（`note` 已并入文件节点，`project` 已更名为目录节点） */
 export type NodeKind =
   | 'doc'
-  | 'outline'
-  | 'note'
   | 'superdoc'
   | 'exam'
   | 'video'
-  | 'project'
+  | 'directory'
   | 'file'
   | 'web'
   | 'classroom'
   | 'group'
-
-/** 大纲里的一条子目标（与 V3 的 OutlineEntry 同形，key 由写入方从标题归一得到） */
-export interface OutlineItem {
-  key: string
-  title: string
-  summary: string
-}
 
 /* ---------- 各类型的独有业务字段 ---------- */
 
@@ -54,24 +45,13 @@ export interface DocData {
   teaching: string
   description: string
   status: 'learning' | 'mastered'
-  annotations: DocAnnotation[]
+  /** 指向目标知识库的注解 id；正文与位置不落节点 */
+  annotationIds?: string[]
   notepads?: unknown[]
   aiqaChats?: Record<string, unknown>
   tint?: string
   origin: 'ai' | 'user'
   lastStudiedAt?: number
-}
-
-export interface OutlineData {
-  intro: string
-  children: OutlineItem[]
-  guide?: string
-}
-
-export interface NoteData {
-  content: string
-  format?: string
-  summary?: string
 }
 
 export interface SuperdocData {
@@ -96,7 +76,7 @@ export interface VideoData {
 export interface ProjectData {
   path: string
   pathKind: 'relative' | 'absolute'
-  /** 这条路径是否已经“绑定锁死”（目前只用于文件节点；项目节点保留字段给未来统一） */
+  /** 这条路径是否已经“绑定锁死”（文件节点与目录节点共用） */
   pathBound?: boolean
   /** 路径输入来自拓扑手动创建：未点击标题打开前不自动绑定 */
   manualPath?: boolean
@@ -143,8 +123,8 @@ export interface FileData {
   pureMode?: boolean
   cachedContent?: string
   cachedAt?: number
-  /** 文件阅览产生的标注（PDF 的标记 / 注解 / 了解），与网页 Annotation 同一口径 */
-  annotations?: Annotation[]
+  /** 文件阅览产生的标注 / 标记只存索引，完整数据在目标知识库 */
+  annotationIds?: string[]
   /** PDF 文字层缓存：存在节点上，不在 localStorage */
   ocrCache?: FileOcrCache
 }
@@ -171,8 +151,8 @@ export interface WebData {
   shotAt?: number
   cachedContent?: string
   cachedAt?: number
-  /** 页内标注：与文档页同一套 Annotation 口径（标记 = kind:'note' 且 body 为空），跟着节点落盘 */
-  annotations?: Annotation[]
+  /** 页内标注 / 标记只存索引，完整数据在目标知识库 */
+  annotationIds?: string[]
 }
 
 export interface ClassroomData {
@@ -180,25 +160,24 @@ export interface ClassroomData {
 }
 
 /**
- * 归纳节点：只做视觉收纳。
+ * 归纳节点：**只存被归纳节点的引用，不存实体**。
  *
- * `memberIds` 只保存被收纳节点的引用，不存实体、不存连线；归纳节点与成员在
- * 数据层仍是同一父级下的兄弟（父子关系只由 `edges` 表达）。被收纳节点照常
- * 参与业务，连线也直接接在它身上，归纳卡只是在渲染层把它们折进一张卡。
+ * 归纳节点与被归纳节点在图里是同一父级下的兄弟——这里没有 parent 字段，
+ * 父子关系仍只由 `edges` 表达；`memberIds` 是纯渲染层面的「把这几张卡收进这张卡里」。
+ * 连线、接入点、业务语义都直接落在被归纳节点自己身上，归纳节点不记录接入。
  */
 export interface GroupData {
+  /** 被内嵌节点的 uuid（顺序即卡面行顺序）；重复 / 失效的引用在派生时滤掉 */
   memberIds: string[]
 }
 
 /** 类型 → 业务字段的映射；`NodeRecord<K>` 的 `data` 由它取值 */
 export interface NodeDataMap {
   doc: DocData
-  outline: OutlineData
-  note: NoteData
   superdoc: SuperdocData
   exam: ExamData
   video: VideoData
-  project: ProjectData
+  directory: ProjectData
   file: FileData
   web: WebData
   classroom: ClassroomData
@@ -213,6 +192,8 @@ export interface NodeRecord<K extends NodeKind = NodeKind> {
   goalId: string
   kind: K
   title: string
+  /** 可选的语义标签列表（如 ['数学', '待复习']）：用于 node.search 的 tags 过滤 */
+  tags?: string[]
   createdAt: number
   updatedAt: number
   /**
@@ -220,7 +201,7 @@ export interface NodeRecord<K extends NodeKind = NodeKind> {
    * 旧数据没有这个字段，按「不是新节点」处理。
    */
   isNew?: boolean
-  /** 旧数据展示键（迁移期保留，用于大纲槽位对号）；新节点不写 */
+  /** 旧数据展示键（迁移期保留）；新节点不写 */
   legacyKey?: string
   data: NodeDataMap[K]
 }

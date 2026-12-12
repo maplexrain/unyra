@@ -36,6 +36,27 @@ interface Row<T> extends TabPresence<T> {
 }
 
 /**
+ * 默认的「同一个 key 还是不是同一份东西」：先比引用，再浅比一层字段。
+ *
+ * 只比引用是不够的：页签栏的 tabs 是上层过滤出来的新数组，元素也常是
+ * `{ ...tab }`，引用每轮都变，但显示上什么都没变。深比会把这件事变成
+ * 通用 hook 的负担；默认浅比已经能挡住这种「整批换壳」，调用方知道
+ * 自己有哪些嵌套字段，再传自己的比较器（TabBar 的 sameLearnTab）。
+ */
+function sameShallow<T>(a: T, b: T): boolean {
+  if (Object.is(a, b)) return true
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false
+  const ka = Object.keys(a)
+  const kb = Object.keys(b)
+  if (ka.length !== kb.length) return false
+  return ka.every(
+    (k) =>
+      Object.prototype.hasOwnProperty.call(b, k) &&
+      Object.is((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]),
+  )
+}
+
+/**
  * 把一份页签列表加上进出场标记，返回**该画在栏上的那一份**。
  *
  * `keyOf` 请传**稳定的**函数（模块级函数或 useCallback）：它只用来认「哪一枚是哪一枚」，
@@ -45,6 +66,14 @@ export function useTabPresence<T>(
   items: readonly T[],
   keyOf: (item: T) => string,
   ms: number = TAB_EXIT_MS,
+  /**
+   * 同一个 key 的两份 item 算不算「没变」。
+   *
+   * 默认浅比；文档区那一栏的 tabs 会整批换新对象（过滤 / 派生时 map 出来），
+   * 只比引用会把每一轮渲染都当成名单变化，setRows 自我循环。调用方知道自己的
+   * T 哪些字段影响显示，就传一个内容比较。
+   */
+  sameItem: (a: T, b: T) => boolean = sameShallow,
 ): Array<TabPresence<T>> {
   /** 名单指纹：页签的增删与换序都反映在它上面，「只是重渲染」则不变 */
   const signature = items.map(keyOf).join('\u0001')
@@ -57,39 +86,57 @@ export function useTabPresence<T>(
   const [rows, setRows] = useState<Array<Row<T>>>(() =>
     items.map((item) => ({ key: keyOf(item), item, leaving: false, exiting: false, entering: false, deadline: 0 })),
   )
+  /**
+   * 栏上这份的最新值（effect 里读；不在 effect 里 setRows 后再读 state）。
+   *
+   * 关键：effect 的依赖里有 `items`，而文档区每轮渲染都会给一个新数组。若这里
+   * 每轮都无条件 `setRows(...)`，即使 updater 还回原对象，也会把「渲染 → effect →
+   * setRows」串成环（React 19 的 passive effect 会照排下一轮）；必须先在 effect
+   * 外比出「真的变了」再决定要不要 setState。
+   */
+  const rowsRef = useRef(rows)
+  rowsRef.current = rows
 
   /*
    * 把 props 的名单并进栏上这份：新开的标 entering、消失的按成 leaving、留下的换上新对象。
    *
    * `items` 每次渲染都可能是新数组（文档区那一栏就是现算的），所以这一轮每渲染都跑；
-   * 末尾的 sameRows 兜住「其实没变」的情况——还回原对象 React 就不再渲染一轮，
-   * 于是这里不会变成死循环。
+   * 但**只有 sameRows 判定真的变了才 setRows**——不能靠 updater 里还回原对象，
+   * 否则「渲染 → effect → setRows」仍会成环。
    */
   useEffect(() => {
-    setRows((cur) => {
-      const changed = seen.current !== signature
-      seen.current = signature
-      const live = new Set(items.map(keyOf))
-      const had = new Map(cur.map((r) => [r.key, r] as const))
-      // 活着的按 props 的顺序铺（拖动换序因此照旧生效）
-      const out: Array<Row<T>> = items.map((item) => {
-        const key = keyOf(item)
-        const old = had.get(key)
-        if (!old || old.leaving) {
-          // 新开的（或退场途中又被打开了的）：入场动画从挂载那一刻起
-          return { key, item, leaving: false, exiting: false, entering: true, deadline: 0 }
-        }
-        /*
-         * entering 只在**名单真的变了**的下一轮才摘掉：
-         * 那个 class 一摘动画当场中止（animation 跟着 class 走），而重渲染随时都在发生。
-         */
-        const entering = changed ? false : old.entering
-        return old.item === item && old.entering === entering ? old : { ...old, item, entering }
-      })
+    const cur = rowsRef.current
+    /*
+     * changed 必须先算：它同时决定两件事：entering 只摘一轮，以及
+     * **只有名单真的变了才补退场行**。退场行被计时器放走后，下一轮 props
+     * 仍是同一份名单；若每轮都补，放走 → 补回 → 再放走，就成了另一个自激源。
+     */
+    const changed = seen.current !== signature
+    seen.current = signature
+    const live = new Set(items.map(keyOf))
+    const had = new Map(cur.map((r) => [r.key, r] as const))
+    // 活着的按 props 的顺序铺（拖动换序因此照旧生效）
+    const out: Array<Row<T>> = items.map((item) => {
+      const key = keyOf(item)
+      const old = had.get(key)
+      if (!old || old.leaving) {
+        // 新开的（或退场途中又被打开了的）：入场动画从挂载那一刻起
+        return { key, item, leaving: false, exiting: false, entering: true, deadline: 0 }
+      }
       /*
-       * 消失的那几枚按它们**原来的下标**插回去：它在哪儿消失，邻居就从哪儿合过来。
-       * 同时有退场与换序时这个下标是近似的——那一瞬间栏上本来就在重排，差一格看不出来。
+       * entering 只在**名单真的变了**的下一轮才摘掉：
+       * 那个 class 一摘动画当场中止（animation 跟着 class 走），而重渲染随时都在发生。
        */
+      const entering = changed ? false : old.entering
+      return sameItem(old.item, item) && old.entering === entering
+        ? old
+        : { ...old, item, entering }
+    })
+    /*
+     * 消失的那几枚按它们**原来的下标**插回去：它在哪儿消失，邻居就从哪儿合过来。
+     * 同时有退场与换序时这个下标是近似的——那一瞬间栏上本来就在重排，差一格看不出来。
+     */
+    if (changed) {
       for (const r of cur) {
         if (live.has(r.key)) continue
         const at = cur.findIndex((x) => x.key === r.key)
@@ -98,9 +145,17 @@ export function useTabPresence<T>(
           : { ...r, leaving: true, exiting: false, entering: false, deadline: Date.now() + ms }
         out.splice(Math.min(at, out.length), 0, held)
       }
-      return sameRows(cur, out) ? cur : out
-    })
-  }, [items, keyOf, signature, ms])
+    }
+    /*
+     * **没变就一次 setState 都不发。**
+     * 不是「发了再还回原对象」——effect 依赖里有每轮新建的 items，只要这里
+     * 无条件 setRows，React 就会把下一轮渲染接上，effect 再跑，照样成环。
+     */
+    if (sameRows(cur, out)) return
+    rowsRef.current = out
+    // 仍用函数式：effect 排队期间退场计时器可能已经改过 rows，别把那次更新盖掉
+    setRows((prev) => (sameRows(prev, out) ? prev : out))
+  }, [items, keyOf, signature, ms, sameItem])
 
   /*
    * 退场那一批的推进：下一帧打开 exiting（补间的起点是「上一帧正常的样子」），到点之后真的放走。

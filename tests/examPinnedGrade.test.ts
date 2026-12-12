@@ -53,7 +53,7 @@ function makeStore(): LearnStore {
   return {
     ...emptyLearnStore(),
     nodes: {
-      n1: { id: 'n1', goalId: 'g1', kind: 'doc', title: '极限', createdAt: T0, updatedAt: T0, data: { teaching: '', description: '', status: 'learning', annotations: [], origin: 'user' } },
+      n1: { id: 'n1', goalId: 'g1', kind: 'doc', title: '极限', createdAt: T0, updatedAt: T0, data: { teaching: '', description: '', status: 'learning', annotationIds: [], origin: 'user' } },
       eA: exam(paper('eA', T0, [attempt('aA', 'submitted', T0 + 60_000)])),
       eB: exam(paper('eB', T0 + 1000, [attempt('aB', 'submitted', T0 + 120_000)])),
     },
@@ -139,6 +139,7 @@ describe('阅卷对象钉住（PinnedExam）', () => {
     expect(eB.attempts[0].status).toBe('graded')
   })
 })
+
 
 
 

@@ -9,16 +9,17 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import type { HeightOf } from '../../../learn/structure'
 import { boundsOf, cardWidthOf, centerPan, clampZoom, fitZoom } from '../../../learn/structure'
-import { outlineUuid } from '../../../learn/outlineId'
 import { FOCUS_VERTICAL, FOCUS_ZOOM } from './canvasTypes'
 import { clientToLocal } from './canvasCoords'
 import type { CardView } from './structureView'
+
+/** 镜头跳转的过渡：和平面上的 transition-transform 保持一致 */
+const CAMERA_TRANSITION = 'transform 300ms cubic-bezier(0.16, 1, 0.3, 1)'
 
 /** 镜头 hook 需要的宿主能力与共享状态 */
 export interface CanvasCameraDeps {
   containerRef: RefObject<HTMLDivElement | null>
   planeRef: RefObject<HTMLDivElement | null>
-  trashRef: RefObject<HTMLDivElement | null>
   goalId: string
   cards: CardView[]
   height: HeightOf
@@ -38,7 +39,6 @@ export interface CanvasCameraDeps {
 export function useCanvasCamera({
   containerRef,
   planeRef,
-  trashRef,
   goalId,
   cards,
   height,
@@ -85,12 +85,14 @@ export function useCanvasCamera({
       cancelAnimationFrame(wheelRafRef.current)
       wheelRafRef.current = null
     }
+    // 手动拖动 / 滚轮接管之前，先把上一段跳转的 transition 摘掉
+    if (planeRef.current) planeRef.current.style.transition = 'none'
     if (pendingCameraRef.current) {
       const next = pendingCameraRef.current
       pendingCameraRef.current = null
       setCameraSync(next)
     }
-  }, [setCameraSync])
+  }, [planeRef, setCameraSync])
 
   useEffect(() => {
     return () => {
@@ -129,8 +131,10 @@ export function useCanvasCamera({
   /**
    * 镜头跳转：**滑过去**而不是瞬移。
    *
-   * 做法是给平面挂 300ms 的 transition-transform，跳完再摘掉——一直挂着的话，
-   * 手动拖动与滚轮也会变成「带惯性的慢半拍」，那是另一种难受。
+   * 不能只在同一帧里 setAnimating + setCamera：transition 属性和最终 transform
+   * 一起提交时，浏览器可能按「原本没有 transition」处理，结果直接闪过去。
+   * 先在平面上落 transition、强制一次样式 flush，再写目标 transform，最后让
+   * React 的 camera 状态跟上——这样无论从点击、effect 还是初始 fit 进来都稳定。
    */
   const animateCamera = useCallback((next: { x: number; y: number; zoom: number }) => {
     cameraRef.current = next
@@ -139,14 +143,22 @@ export function useCanvasCamera({
       wheelRafRef.current = null
       pendingCameraRef.current = null
     }
+    const plane = planeRef.current
+    if (plane) {
+      plane.style.transition = CAMERA_TRANSITION
+      // 强制浏览器先认下这个 transition，避免 transition + transform 同帧提交
+      void plane.offsetWidth
+      plane.style.transform = `translate(${next.x}px, ${next.y}px) scale(${next.zoom})`
+    }
     setAnimating(true)
     setCamera(next)
     if (animTimer.current !== null) window.clearTimeout(animTimer.current)
     animTimer.current = window.setTimeout(() => {
       animTimer.current = null
       setAnimating(false)
-    }, 320)
-  }, [])
+      if (planeRef.current) planeRef.current.style.transition = ''
+    }, 340)
+  }, [planeRef])
 
   const fit = useCallback(() => {
     const box = boundsOf(cards, height)
@@ -156,15 +168,14 @@ export function useCanvasCamera({
   }, [cards, height, view, animateCamera])
 
   /**
-   * 把世界坐标里的一点带到视口中心（红旗跳转用）。
-   * 保留当前缩放，但至少放到 0.8——缩到全图时一面小旗几乎看不见，
-   * 跳过去却什么都找不着，定位就失去意义了。
+   * 把世界坐标里的一点带到视口中心，并给一个能看清定位标的尺寸。
+   * 默认用双击节点同一档 140%——全图缩到 0.8 时一面小旗只有几十像素，
+   * 跳过去等于没跳。
    */
   const focusPoint = useCallback(
-    (x: number, y: number) => {
+    (x: number, y: number, zoom = FOCUS_ZOOM) => {
       const v = viewRef.current
       if (!v.width || !v.height) return
-      const zoom = Math.max(cameraRef.current.zoom, 0.8)
       animateCamera({ x: v.width / 2 - x * zoom, y: v.height / 2 - y * zoom, zoom })
     },
     [animateCamera],
@@ -253,7 +264,7 @@ export function useCanvasCamera({
      */
     if (!view.width) return
     lastFocusNonce.current = focusTarget.nonce
-    const target = cards.find((c) => c.uuid === outlineUuid(focusTarget.nodeId)) ?? cards.find((c) => c.uuid === focusTarget.nodeId)
+    const target = cards.find((c) => c.uuid === focusTarget.nodeId)
     if (target) {
       const zoom = Math.max(cameraRef.current.zoom, 1)
       animateCamera({ ...centerPan({ x: target.x, y: target.y, width: cardWidthOf(target.kind), height: height(target) }, view, zoom), zoom })
@@ -316,11 +327,6 @@ export function useCanvasCamera({
     }
   }, [containerRef])
 
-  const isOverTrash = useCallback((clientX: number, clientY: number) => {
-    const rect = trashRef.current?.getBoundingClientRect()
-    if (!rect) return false
-    return clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom
-  }, [trashRef])
   return {
     view,
     camera,
@@ -338,6 +344,5 @@ export function useCanvasCamera({
     centerOn,
     focusCard,
     toWorld,
-    isOverTrash,
   }
 }

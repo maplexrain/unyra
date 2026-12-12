@@ -13,8 +13,6 @@
 
 import type { NodeKindSpec } from '../types'
 import type { WebData } from '../model'
-import { sanitizeWebAnnots } from '../../../../shared/webMarks'
-import type { Annotation } from '../../types/node'
 import { webCardHeight, WEB_CARD_W } from '../canvasMetrics'
 import { isRecord, trimmed } from './shared'
 
@@ -42,14 +40,11 @@ function toData(raw: unknown, prev: WebData | null): WebData {
       ? { cachedContent: (src.cachedContent ?? prev?.cachedContent) as string }
       : {}),
     ...(typeof (src.cachedAt ?? prev?.cachedAt) === 'number' ? { cachedAt: (src.cachedAt ?? prev?.cachedAt) as number } : {}),
-    /*
-     * 页内标注：显式给了就整批替换（删除标注也走这里），没给就沿用旧的。
-     * 逐条过 sanitizeMarks——数据可能来自磁盘 / 分享来的拓扑图，不可信。
-     */
-    ...((): { annotations?: Annotation[] } => {
-      if (src.annotations === undefined) return prev?.annotations && prev.annotations.length ? { annotations: prev.annotations } : {}
-      const next = sanitizeWebAnnots(src.annotations)
-      return next ? { annotations: next as Annotation[] } : {}
+    ...((): { annotationIds?: string[] } => {
+      const raw = Array.isArray(src.annotationIds) ? src.annotationIds : prev?.annotationIds
+      if (!Array.isArray(raw)) return {}
+      const ids = raw.filter((id): id is string => typeof id === 'string' && !!id)
+      return ids.length ? { annotationIds: ids } : {}
     })(),
   }
 }
@@ -57,8 +52,6 @@ function toData(raw: unknown, prev: WebData | null): WebData {
 export const webKindSpec: NodeKindSpec<'web'> = {
   kind: 'web',
   label: '网页',
-  maxParents: Infinity,
-  allowedChildren: ['outline', 'doc', 'note', 'superdoc', 'exam'],
 
   createData(input) {
     const data = toData(input, null)
@@ -97,7 +90,7 @@ export const webKindSpec: NodeKindSpec<'web'> = {
     summary:
       '网页节点——一张网页（url 写一次就锁死，之后不可改）。标题、favicon、正文快照与页面截图都会随节点落盘，分享拓扑图也带得走。',
     createFields: 'title、data.url（http(s)；可从空白卡起，之后再绑一次）',
-    updateFields: 'title、data.url（只在原本为空时可绑一次）、data.icon、data.shot、data.cachedContent、data.annotations（整批替换，与文档页同一口径）',
+    updateFields: 'title、data.url（只在原本为空时可绑一次）、data.icon、data.shot、data.cachedContent',
   },
 
   toAgentView(node) {
@@ -109,7 +102,7 @@ export const webKindSpec: NodeKindSpec<'web'> = {
       hasIcon: !!node.data.icon,
       hasShot: !!node.data.shot,
       cached: !!node.data.cachedContent,
-      annotations: node.data.annotations?.length ?? 0,
+      annotations: node.data.annotationIds?.length ?? 0,
     }
   },
 

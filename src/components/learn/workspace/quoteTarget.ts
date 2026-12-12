@@ -33,7 +33,7 @@ export async function resolveQuoteTarget(
     }
   } catch {}
 
-  const projects: ProjectNodeEntity[] = getNodesByKind(s, 'project').map(
+  const projects: ProjectNodeEntity[] = getNodesByKind(s, 'directory').map(
     (rec) => ({ ...rec.data, id: rec.id, title: rec.title, goalId: rec.goalId }) as ProjectNodeEntity,
   )
   const uPrefix = userAbsPrefix()?.replace(/\\/g, '/')

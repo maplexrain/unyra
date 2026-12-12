@@ -55,7 +55,7 @@
 - **字号只能用 em**：正文有一个整篇的字号系数（`--doc-scale`，Ctrl + 滚轮 / 设置里的字号），
   它只等比缩放 em；文档里写死的 px 字号不会跟手，一篇里就会出现「一半字放大了、一半没动」——
   提示词里因此明令字号走 em，间距与图宽照旧 px / rem；
-- 正文列宽是**与提示词之间的约定**：上限 800px、可用约 745px，导师按这个数排多栏与图表（见 `styles/typography.css` 的 `.doc-measure`）；
+- 正文列宽是**与提示词之间的约定**：默认 1000px、可用约 945px，导师按这个数排多栏与图表（见 `styles/typography.css` 的 `.doc-measure`）；
 - 文档自己的 `<style>` 仍是页面级的（DOMPurify 放行 style，见 `lib/sanitize`），提示词要求选择器带前缀、不写 `@apply`；
 - 导出（HTML / PDF）走同一条路：`exportBody` 现算一份 CSS 塞进导出件的 `<style>`，`<main>` 上挂 `.moji-doc-tw`——预览那份是注入 `<head>` 的，带不进文件；
 - 聊天回复、试卷副本、本地 md 文件用的都是同一个 `MarkdownView`，因此工具类在那些地方同样生效。

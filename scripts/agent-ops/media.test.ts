@@ -161,7 +161,7 @@ export function staticTests() {
   ok(resourceRel(s, goalId, findResource(s, goalId, PNG_UUID)!) === PNG_REL, '资源文件名 = uuid + 原后缀', resourceRel(s, goalId, findResource(s, goalId, PNG_UUID)!))
   ok(findResource(s, goalId, PNG_UUID)!.type === 'binary' && findResource(s, goalId, MD_UUID)!.type === 'text', '类型由后缀判定')
   ok(extOf('题图.PNG') === 'png' && extOf('没有后缀') === '' && baseNameOf('题图.PNG') === '题图', '后缀与展示名的解析')
-  ok(uuidFromHref('moji:static/' + PNG_UUID) === PNG_UUID && uuidFromHref('moji:node/x') === null, '从文档链接里取出 uuid')
+  ok(uuidFromHref('unyra:static/' + PNG_UUID) === PNG_UUID && uuidFromHref('unyra:nodes/x') === null, '从文档链接里取出 uuid')
 
   // 清单往返：元数据跟着状态归一化一起读回来
   const round = normalizeLearnStore(JSON.parse(JSON.stringify(s)))?.resources?.[goalId] ?? []

@@ -10,6 +10,7 @@ import type { ChatCallResult, ChatSandboxApi, ChatSendInput } from '../../agent/
 import { GROUP_PEER_ID, inboundEnvelope, outboundEnvelope, peerOf, stampLineOf, userPeer } from '../roleWork/channels'
 import { activeOriginOf } from '../roleWork/origin'
 import { normalizeMessageTitle } from '../../agent/roleWork/messageTitle'
+import { normalizeSuggest } from '../../agent/roleWork/suggest'
 import { deliverInbound } from '../roleWork/dispatch'
 
 export interface ChatOpsDeps {
@@ -58,6 +59,8 @@ export interface ChatOpsDeps {
     text: string
     /** 卡头标题（≤10 字） */
     title?: string
+    /** 下一步建议（用户口吻）：挂在群聊气泡下方 */
+    suggest?: string[]
     /** 抄送上下文的目标（可多位，不激活、不跑新一轮） */
     cc?: string[]
     /** 唯一要激活的 mention（只能一位） */
@@ -131,6 +134,10 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
       const messageId = input.messageId?.trim()
       const deliveryFrom = input.deliveryFrom?.trim()
       const title = normalizeMessageTitle(input.title)
+      const suggest = normalizeSuggest(input.suggest)
+      if (suggest?.length && channel !== 'user' && channel !== 'group') {
+        return { ok: false, error: 'chat.send 的 suggest 只用于 user / group 对外通道' }
+      }
       if (!text && !messageId) return { ok: false, error: 'chat.send 需要 text 或 messageId' }
       const quoted = messageId ? deps.messageOf(messageId) : null
       if (messageId && !quoted) return { ok: false, error: '当前 role 会话里找不到消息「' + messageId + '」' }
@@ -173,6 +180,7 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
           to: deps.userPeer(),
           text: body,
           ...(title ? { title } : {}),
+          ...(suggest ? { suggest } : {}),
           ...(attachments && (attachments.images || attachments.files) ? { attachments } : {}),
           ...(input.extra ? { extra: input.extra } : {}),
           ...(messageId ? { quoteMessageId: messageId } : {}),
@@ -199,6 +207,7 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
         const result = await deps.sendToGroup({
           text: body,
           ...(title ? { title } : {}),
+          ...(suggest ? { suggest } : {}),
           ...(targets.length ? { cc: [...new Set(targets)] } : {}),
           ...(activeMention ? { mention: activeMention } : {}),
           ...(messageId ? { messageId } : {}),

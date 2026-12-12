@@ -8,14 +8,16 @@
 
 import type { LearnStore } from '../types'
 import { applyGraph, graphOf } from './storeGraph'
-import { getEdges, getGoalDocNodes, getNode, getNodeOfKind, getOutlineOfDoc } from './selectors'
+import { getGoalDocNodes, getNode, getNodeOfKind } from './selectors'
 import { deleteGoalInStore } from './goalOps'
 import { allStoredTabs, closeIds, dropTabs, retargetTabRef, withOwners } from '../groups'
 import { tabKey, tabNodeId } from '../tabs'
 import { retargetStaticRefs } from '../static/location'
 import { createNode, deleteNode, linkNodes, unlinkNodes, updateNode, type CreateNodeInput } from './ops'
 import type { ExamAttempt } from '../exam/types'
-import type { DeleteUndoSnapshot, NodeKind, NodePatch, NodeRecord, OutlineItem, ValidateCtx, V4GraphSlice } from './types'
+import type { Annotation } from '../types/node'
+import { replaceNodeAnnotations, sanitizeAnnotationList } from '../knowledgeAnnotations'
+import type { DeleteUndoSnapshot, NodeKind, NodePatch, NodeRecord, ValidateCtx, V4GraphSlice } from './types'
 export { createGoalInStore, deleteGoalInStore, renameGoalInStore, goalProgressInStore, goalNodeIds } from './goalOps'
 export { ongoingAttemptInStore, findExamAttemptInStore, examsOfNodeInStore, latestExamOfNodeInStore, startExamAttemptInStore, submitExamAttemptInStore, abandonExamAttemptInStore, gradeExamAttemptInStore } from './examOps'
 
@@ -29,18 +31,35 @@ const fail = (error: string): Fail => ({ ok: false, error })
 const commit = (store: LearnStore, state: V4GraphSlice): LearnStore => applyGraph(store, state)
 const sliceOf = (store: LearnStore): V4GraphSlice => graphOf(store)
 
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return !!v && typeof v === 'object' && !Array.isArray(v)
+}
+
+/**
+ * 兼容旧的 `data.annotations` 写法（agent 工作流 / 外部调用还在用）。
+ * 把注解从节点 data 里摘出来，交给知识库；节点只写 annotationIds。
+ */
+function takeLegacyAnnotations(data: unknown): { data: unknown; annotations?: Annotation[] } {
+  if (!isRecord(data) || !Array.isArray(data.annotations)) return { data }
+  const { annotations, ...rest } = data
+  return { data: rest, annotations: sanitizeAnnotationList(annotations) }
+}
+
 /** 整图算子（画布通道）产出的切片回投；UI 只经 storeOps 拿到新 store */
 export function commitGraphInStore(store: LearnStore, slice: V4GraphSlice): LearnStore {
   return commit(store, slice)
 }
 
 export function createNodeInStore(store: LearnStore, input: CreateNodeInput): StoreWriteResult<{ node: NodeRecord; diagnostics?: string[] }> {
-  const made = createNode(sliceOf(store), input)
+  const legacy = takeLegacyAnnotations(input.data)
+  const made = createNode(sliceOf(store), { ...input, data: legacy.data })
   if (!made.ok) return fail(made.error)
+  let next = commit(store, made.state)
+  if (legacy.annotations?.length) next = replaceNodeAnnotations(next, made.node.id, legacy.annotations)
   return {
     ok: true,
-    store: commit(store, made.state),
-    node: made.node,
+    store: next,
+    node: next.nodes[made.node.id] ?? made.node,
     ...(made.diagnostics ? { diagnostics: made.diagnostics } : {}),
   }
 }
@@ -51,12 +70,16 @@ export function updateNodeInStore(
   patch: NodePatch,
   ctx?: ValidateCtx,
 ): StoreWriteResult<{ node: NodeRecord; diagnostics?: string[] }> {
-  const res = updateNode(sliceOf(store), id, patch, ctx)
+  const legacy = takeLegacyAnnotations(patch.data)
+  const cleanPatch: NodePatch = { ...patch, ...(patch.data !== undefined ? { data: legacy.data } : {}) }
+  const res = updateNode(sliceOf(store), id, cleanPatch, ctx)
   if (!res.ok) return fail(res.error)
+  let next = retargetStaticRefs(commit(store, res.state))
+  if (legacy.annotations) next = replaceNodeAnnotations(next, id, legacy.annotations)
   return {
     ok: true,
-    store: retargetStaticRefs(commit(store, res.state)),
-    node: res.node,
+    store: next,
+    node: next.nodes[id] ?? res.node,
     ...(res.diagnostics ? { diagnostics: res.diagnostics } : {}),
   }
 }
@@ -126,8 +149,8 @@ export function deleteNodeInStore(store: LearnStore, id: string): StoreWriteResu
   }
 }
 
-export function linkNodesInStore(store: LearnStore, from: string, to: string, slot?: string): StoreWriteResult {
-  const res = linkNodes(sliceOf(store), from, to, slot)
+export function linkNodesInStore(store: LearnStore, from: string, to: string): StoreWriteResult {
+  const res = linkNodes(sliceOf(store), from, to)
   if (!res.ok) return fail(res.error)
   return { ok: true, store: commit(store, res.state) }
 }
@@ -148,11 +171,14 @@ export function patchNodeDataInStore<K extends NodeKind>(
   const state = sliceOf(store)
   const node = state.nodes[id]
   if (!node || node.kind !== kind) return fail(`节点 ${id} 不是 ${kind}`)
-  const next: NodeRecord<K> = { ...(node as NodeRecord<K>), data, updatedAt: Date.now() }
+  const legacy = takeLegacyAnnotations(data)
+  const next: NodeRecord<K> = { ...(node as NodeRecord<K>), data: legacy.data as NodeRecord<K>['data'], updatedAt: Date.now() }
+  let nextStore = commit(store, { ...state, nodes: { ...state.nodes, [id]: next } })
+  if (legacy.annotations) nextStore = replaceNodeAnnotations(nextStore, id, legacy.annotations)
   return {
     ok: true,
-    store: commit(store, { ...state, nodes: { ...state.nodes, [id]: next } }),
-    node: next,
+    store: nextStore,
+    node: (nextStore.nodes[id] ?? next) as NodeRecord<K>,
   }
 }
 
@@ -204,85 +230,37 @@ export function confirmVideoNodeInStore(
   return { ok: true, store: res.store, node: res.node as NodeRecord<'video'> }
 }
 
-const alignKey = (title: string): string => title.trim().toLowerCase().replace(/\s+/g, '-')
-
 /**
- * `moji:learn` 链接落点：确保宿主文档有附身大纲、目标项存在、该槽位有落地文档。
- * 全部经 V4 图算子完成；UI 只拿结果，不感知底层池子。
+ * `moji:learn` 链接落点：确保宿主文档下有一张同名子文档。
+ *
+ * 大纲节点移除后，概念链接不再经过“大纲目标项”，直接挂成宿主文档的子节点；
+ * 目标项 key / 槽位只剩迁移期兼容，不再由这里产生。
  */
 export function alignConceptInStore(
   store: LearnStore,
   hostId: string,
   term: string,
   hint?: string,
-): StoreWriteResult<{ nodeId: string; createdOutline: boolean; createdEntry: boolean; createdDoc: boolean; entryTitle: string }> {
+): StoreWriteResult<{ nodeId: string; createdDoc: boolean; entryTitle: string }> {
   const host = getNode(store, hostId)
   if (!host || host.kind !== 'doc') return fail('宿主文档不存在')
-  let next = store
-  let outline = getOutlineOfDoc(next, hostId)
-  let createdOutline = false
-  if (!outline) {
-    const made = createNodeInStore(next, {
-      kind: 'outline',
-      goalId: host.goalId,
-      parentId: hostId,
-      title: '大纲',
-      data: { intro: '', children: [] },
-    })
-    if (!made.ok) return made
-    next = made.store
-    outline = made.node as NodeRecord<'outline'>
-    createdOutline = true
-  }
+  const title = term.trim()
+  if (!title) return fail('概念名不能为空')
 
-  const key = alignKey(term)
-  let entry: OutlineItem | undefined = outline.data.children.find((c) => c.key === key)
-  let createdEntry = false
-  if (!entry) {
-    const children = [...outline.data.children, { title: term, summary: hint ?? '', key }]
-    const res = updateNodeInStore(next, outline.id, { data: { ...outline.data, children } })
-    if (!res.ok) return res
-    next = res.store
-    outline = res.node as NodeRecord<'outline'>
-    entry = outline.data.children.find((c) => c.key === key)
-    if (!entry) return fail('目标项没能写进大纲')
-    createdEntry = true
-  }
-
-  const claimed = getEdges(next).find((e) => e.from === outline!.id && e.slot === entry!.key)
-  if (claimed) {
-    return { ok: true, store: next, nodeId: claimed.to, createdOutline, createdEntry, createdDoc: false, entryTitle: entry.title }
-  }
-
-  const existing = getGoalDocNodes(next, host.goalId).find((n) => n.title === term && n.id !== hostId)
+  const existing = getGoalDocNodes(store, host.goalId).find((n) => n.id !== hostId && n.title === title)
   if (existing) {
-    const elsewhere = getEdges(next).find((e) => e.to === existing.id && e.slot)
-    if (elsewhere) {
-      return { ok: true, store: next, nodeId: existing.id, createdOutline, createdEntry, createdDoc: false, entryTitle: entry.title }
-    }
-    const linked = linkNodesInStore(next, outline.id, existing.id, entry.key)
-    if (!linked.ok) return { ok: false, error: `目标项「${entry.title}」已被其他文档认领` }
-    return { ok: true, store: linked.store, nodeId: existing.id, createdOutline, createdEntry, createdDoc: false, entryTitle: entry.title }
+    return { ok: true, store, nodeId: existing.id, createdDoc: false, entryTitle: title }
   }
 
-  const made = createNodeInStore(next, {
+  const made = createNodeInStore(store, {
     kind: 'doc',
     goalId: host.goalId,
-    title: term,
-    parentId: outline.id,
-    slot: entry.key,
-    data: { teaching: '', description: hint ?? '', status: 'learning', annotations: [], origin: 'ai' },
+    title,
+    parentId: hostId,
+    data: { teaching: '', description: hint ?? '', status: 'learning', annotationIds: [], origin: 'ai' },
   })
   if (!made.ok) return made
-  return {
-    ok: true,
-    store: made.store,
-    nodeId: made.node.id,
-    createdOutline,
-    createdEntry,
-    createdDoc: true,
-    entryTitle: entry.title,
-  }
+  return { ok: true, store: made.store, nodeId: made.node.id, createdDoc: true, entryTitle: title }
 }
 
 

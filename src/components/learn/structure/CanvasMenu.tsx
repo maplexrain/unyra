@@ -27,13 +27,6 @@ export interface CanvasMenuProps {
   removeNode: (uuid: string) => void
   /** 统一通道的回执 → 吐司（拒绝一定带人话） */
   report: (r: ChannelResult) => boolean
-  onGenerateOutline?: (docUuid: string) => void
-  /** 大纲卡右键菜单的「生成大纲导读」：为**这份大纲本体**写导读（只写 guide），页签当场打开 */
-  onGenerateOutlineGuide?: (outlineUuid: string) => void
-  /** 大纲卡右键菜单的「大纲导读」：打开已有的导读页签（没有导读时说明一句） */
-  onOpenOutlineGuide?: (outlineUuid: string) => void
-  /** 笔记卡右键菜单的「生成总结」：一次性补全 ≤200 字，落在笔记卡上 */
-  onGenerateNoteSummary?: (noteId: string) => void
   onOpenVideoNode?: (nodeUuid: string) => void
   onOpenVideo?: (videoId: string) => void
   onOpenFileNode?: (nodeUuid: string) => void
@@ -41,8 +34,6 @@ export interface CanvasMenuProps {
   onSetProjectPath?: (nodeUuid: string, path: string) => ChannelResult | Promise<ChannelResult>
   /** 换路径 = 旧的目录树缓存整体作废（见 useProjectTrees） */
   clearProjCache: (uuid: string) => void
-  /** 教学文档右键：以这份文档为根打开二级大纲树 */
-  onOpenDocOutlineTree?: (docUuid: string) => void
   saveNote: (uuid: string, card: CardView, text: string) => void
   saveRename: (card: CardView, to: string) => void
   onToast?: (msg: string) => void
@@ -60,10 +51,6 @@ export function CanvasMenu({
   setMenu,
   removeNode,
   report,
-  onGenerateOutline,
-  onGenerateOutlineGuide,
-  onOpenOutlineGuide,
-  onGenerateNoteSummary,
   onOpenVideoNode,
   onOpenVideo,
   onOpenFileNode,
@@ -72,7 +59,6 @@ export function CanvasMenu({
   clearProjCache,
   saveNote,
   saveRename,
-  onOpenDocOutlineTree,
   onToast,
 }: CanvasMenuProps) {
   /*
@@ -115,84 +101,6 @@ export function CanvasMenu({
           >
             {t('注释')}
           </button>
-          {menuCard.kind === 'note' && (
-            <>
-              <button
-                type="button"
-                className="topo-menu-item"
-                onClick={() => {
-                  setMenuText(menuCard.title)
-                  setMenu({ ...menu, mode: 'rename' })
-                }}
-              >
-                {t('改名')}
-              </button>
-              <button
-                type="button"
-                className="topo-menu-item"
-                onClick={() => {
-                  // 生成总结：一次请求答得完的活（≤200 字），不走导师对话
-                  onGenerateNoteSummary?.(menuCard.uuid)
-                  setMenu(null)
-                }}
-              >
-                {t('生成总结')}
-              </button>
-            </>
-          )}
-          {menuCard.kind === 'outline' && (
-            <>
-              {menuCard.hasGuide && onOpenOutlineGuide && (
-                <button
-                  type="button"
-                  className="topo-menu-item"
-                  onClick={() => {
-                    // 大纲导读：打开已有的只读导读页签（没有导读时这项不出现）
-                    onOpenOutlineGuide(menuCard.uuid)
-                    setMenu(null)
-                  }}
-                >
-                  {t('大纲导读')}
-                </button>
-              )}
-              <button
-                type="button"
-                className="topo-menu-item"
-                onClick={() => {
-                  // 生成大纲导读：导读生在**大纲本体**上（只写 guide、不动 intro/children），页签当场打开
-                  onGenerateOutlineGuide?.(menuCard.uuid)
-                  setMenu(null)
-                }}
-              >
-                {t('生成大纲导读')}
-              </button>
-            </>
-          )}
-          {menuCard.kind === 'doc' && (
-            <>
-              <button
-                type="button"
-                className="topo-menu-item"
-                onClick={() => {
-                  onOpenDocOutlineTree?.(menuCard.uuid)
-                  setMenu(null)
-                }}
-              >
-                {t('以该文档为根看大纲树')}
-              </button>
-              <button
-                type="button"
-                className="topo-menu-item"
-                onClick={() => {
-                  // 生成大纲：读这份文档，规划子层级目标项
-                  onGenerateOutline?.(menuCard.uuid)
-                  setMenu(null)
-                }}
-              >
-                {t('生成大纲')}
-              </button>
-            </>
-          )}
           {menuCard.kind === 'video' && (
             <>
               <button
@@ -244,7 +152,7 @@ export function CanvasMenu({
               {t('打开网页')}
             </button>
           )}
-          {menuCard.kind === 'project' && (!menuCard.project?.path || menuCard.project.pathBound === false || !menuCard.project.resolved) && (
+          {menuCard.kind === 'directory' && (!menuCard.project?.path || menuCard.project.pathBound === false || !menuCard.project.resolved) && (
             <button
               type="button"
               className="topo-menu-item"
@@ -343,7 +251,7 @@ export function CanvasMenu({
         */
         <div className="flex flex-col gap-1.5 p-1">
           <div className="text-[10px] text-ink-faint">
-            {menuCard.project?.path ? t('修改这条项目声明（声明的路径及其子树对 agent 开放）') : t('声明一条真实路径：@files/… / @workspace/… / @goal/…，或电脑上的绝对路径')}
+            {menuCard.project?.path ? t('修改这条目录声明（声明的路径及其子树对 agent 开放）') : t('声明一条真实路径：@files/… / @workspace/… / @goal/…，或电脑上的绝对路径')}
           </div>
           <div className="flex items-center gap-1.5">
             <span
@@ -351,7 +259,7 @@ export function CanvasMenu({
               title={
                 inferPathKind(menuText) === 'absolute'
                   ? t('电脑上的绝对路径（如 D:\\projects\\demo 或 /home/me/demo）')
-                  : t('相对别名：@files/… 目标文件区、@workspace/… 本项目自己的工作区；裸相对路径仍按旧 docs 布局解析')
+                  : t('相对别名：@files/… 目标文件区、@workspace/… 本目标自己的工作区；裸相对路径仍按旧 docs 布局解析')
               }
             >
               {inferPathKind(menuText) === 'absolute' ? t('绝对') : t('相对')}
@@ -409,7 +317,7 @@ export function CanvasMenu({
           <div className="text-[10px] text-ink-faint">
             {menu.mode === 'note'
               ? t('写一句注释，贴在卡片底部')
-              : t('改笔记名（文件名一起改）')}
+              : t('改标题（节点名与文件名一起改）')}
           </div>
           <textarea
             autoFocus

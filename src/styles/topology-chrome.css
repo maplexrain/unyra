@@ -42,6 +42,7 @@
 .topo-marquee {
   pointer-events: none;
   position: absolute;
+  z-index: 36;
   border-radius: 6px;
   border: 1px solid var(--color-seal);
   background: color-mix(in srgb, var(--color-seal) 10%, transparent);
@@ -61,6 +62,18 @@
 }
 
 .topo-dock {
+  /*
+   * 菜单本体按内容宽：11 个图标只占中间一条，不能把整条顶栏铺满画布。
+   * 但绝对定位 + left:50% 时，shrink-to-fit 的可用宽度只有画布的一半；所以这里
+   * 显式 width:max-content，再用 max-width 把窄画布压回左右各留 8px——宽度被
+   * 压住后 flex-wrap 仍会换行，最后一项「归纳」不会被 .topo-canvas 裁掉。
+   * 居中交给组件上的 left-1/2 / -translate-x-1/2（动画只碰 scale，不碰 translate）。
+   */
+  width: max-content;
+  max-width: calc(100% - 1rem);
+  flex-wrap: wrap;
+  justify-content: center;
+  row-gap: 6px;
   animation: topo-rise 520ms var(--topo-ease) backwards;
 }
 
@@ -247,36 +260,6 @@
   background: var(--color-line);
 }
 
-/* 垃圾桶 */
-.topo-trash {
-  display: flex;
-  height: 104px;
-  width: 176px;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  border-radius: 26px;
-  border: 2px dashed var(--color-line-strong);
-  background: color-mix(in oklab, var(--color-card) 86%, transparent);
-  color: var(--color-ink-faint);
-  font-size: 12px;
-  backdrop-filter: blur(10px);
-  transition:
-    scale 220ms var(--topo-ease),
-    border-color 180ms ease,
-    background-color 180ms ease,
-    color 180ms ease;
-  animation: topo-rise 260ms var(--topo-ease) backwards;
-}
-.topo-trash.is-over {
-  scale: 1.08;
-  border-style: solid;
-  border-color: #e5484d;
-  background: color-mix(in srgb, #e5484d 16%, var(--color-card));
-  color: #e5484d;
-}
-
 /* 从节点列表拖出来的那张影子 */
 .topo-ghost {
   pointer-events: none;
@@ -291,6 +274,141 @@
   color: var(--color-ink-soft);
   box-shadow: 0 22px 40px -18px color-mix(in srgb, var(--color-ink) 46%, transparent);
   animation: topo-pop 180ms var(--topo-ease) backwards;
+}
+
+/* ---------- 右侧 Flag 圆钮：一面立体红旗立在圆钮里 ---------- */
+
+/*
+ * 旗子本身（底座 / 旗杆 / 飘动的旗面）由 CanvasFlagArt.tsx 画，这里只管圆钮的质感：
+ * 一圈红晕的描边、顶上一抹亮、底下托一层影。红色跟着旗子走（写死的正红），
+ * 底色与阴影仍走主题 token，所以深浅主题下都立得住。
+ */
+.topo-flag-btn {
+  position: relative;
+  display: flex;
+  height: 60px;
+  width: 60px;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, #e5484d 36%, var(--color-line-strong));
+  background:
+    radial-gradient(120% 84% at 50% 0%, color-mix(in srgb, #ff7a66 16%, transparent) 0%, transparent 64%),
+    color-mix(in oklab, var(--color-card) 92%, transparent);
+  box-shadow:
+    0 1px 0 color-mix(in srgb, #fff 55%, transparent) inset,
+    0 12px 26px -14px color-mix(in srgb, var(--color-ink) 50%, transparent),
+    0 0 0 4px color-mix(in srgb, #e5484d 9%, transparent);
+  backdrop-filter: blur(10px);
+  transition:
+    translate 180ms var(--topo-ease),
+    scale 150ms var(--topo-ease),
+    border-color 160ms ease,
+    box-shadow 220ms ease;
+}
+.topo-flag-btn:hover {
+  border-color: color-mix(in srgb, #e5484d 60%, var(--color-line-strong));
+  box-shadow:
+    0 1px 0 color-mix(in srgb, #fff 55%, transparent) inset,
+    0 16px 30px -14px color-mix(in srgb, var(--color-ink) 55%, transparent),
+    0 0 0 5px color-mix(in srgb, #e5484d 15%, transparent);
+}
+.topo-flag-btn:active {
+  scale: 0.95;
+}
+
+/*
+ * 圆钮只负责「拖出去 / 跳过去」：旗子的提起与落下发生在画布上的 .topo-flag-marker，
+ * 不在这个按钮里。这里保留底座和旗面的静态画法。
+ */
+.topo-flag-stage {
+  position: relative;
+  display: flex;
+  height: 49px;
+  width: 48px;
+  align-items: flex-end;
+  justify-content: center;
+}
+.topo-flag-art {
+  position: relative;
+  z-index: 1;
+  display: block;
+  transition:
+    filter 220ms ease,
+    opacity 220ms ease;
+}
+.topo-flag-contact {
+  transition: opacity 160ms ease;
+}
+
+/* 已经有旗：圆钮里这面去色成灰——它不再是「拖出去」，而是「跳过去」 */
+.topo-flag-btn[data-has-flag='true'] {
+  border-color: var(--color-line-strong);
+  background: color-mix(in oklab, var(--color-card) 92%, transparent);
+  box-shadow:
+    0 1px 0 color-mix(in srgb, #fff 55%, transparent) inset,
+    0 12px 26px -14px color-mix(in srgb, var(--color-ink) 50%, transparent);
+}
+.topo-flag-btn[data-has-flag='true'] .topo-flag-art {
+  filter: grayscale(1);
+  opacity: 0.5;
+}
+
+/* 画布上那面旗：压在卡片上时靠一圈细影分离开 */
+.topo-flag-marker {
+  cursor: grab;
+  filter: drop-shadow(0 1px 1.5px color-mix(in srgb, var(--color-mask) 42%, transparent));
+}
+.topo-flag-marker:active {
+  cursor: grabbing;
+}
+/* 提起来之后鼠标指针不再压在旗面上；落下才恢复 grab */
+.topo-flag-marker.is-picked,
+.topo-flag-marker.is-picked * {
+  cursor: none;
+}
+.topo-flag-marker-stage {
+  position: relative;
+  display: block;
+  height: 45px;
+  width: 36px;
+}
+.topo-flag-marker-lift {
+  position: relative;
+  z-index: 1;
+  display: block;
+  transition: transform 220ms var(--topo-ease);
+  will-change: transform;
+}
+.topo-flag-marker-shadow {
+  position: absolute;
+  left: 50%;
+  bottom: 3px;
+  display: block;
+  color: color-mix(in oklab, #8f1f1f 58%, var(--color-mask));
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, 3px) scale(0.72);
+  transform-origin: 50% 100%;
+  transition:
+    opacity 180ms ease,
+    transform 220ms var(--topo-ease);
+}
+/* 抓住 = 提起：画布上的旗面升起，地面投影留在落点；松手后落回盖住影子 */
+.topo-flag-marker.is-picked .topo-flag-marker-lift {
+  transform: translateY(-11px);
+}
+.topo-flag-marker.is-picked .topo-flag-marker-shadow {
+  opacity: 0.62;
+  transform: translate(-50%, 1px) scale(1);
+}
+.topo-flag-marker.is-picked .topo-flag-contact {
+  opacity: 0;
 }
 
 /* 小地图 */
@@ -420,7 +538,6 @@
   .topo-dock-item,
   .topo-controls,
   .topo-minimap,
-  .topo-trash,
   .topo-ghost,
   .topo-menu,
   .topo-empty,
@@ -429,7 +546,11 @@
   }
   .topo-dock-item,
   .topo-ctrl,
-  .topo-trash {
+  .topo-flag-btn,
+  .topo-flag-art,
+  .topo-flag-contact,
+  .topo-flag-marker-lift,
+  .topo-flag-marker-shadow {
     transition: none;
   }
 }

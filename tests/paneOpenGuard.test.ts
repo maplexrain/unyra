@@ -56,9 +56,10 @@ describe('paneOpenTarget', () => {
     expect(wantsPaneByKind({ kind: 'local', path: 'a.md' } as TabRef)).toBe(false)
   })
 
-  it('设置页 / 聊天页自己：直通，不守栏（设置是全局页，本来就该顶掉副栏）', () => {
+  it('设置页 / 聊天页 / 知识库：直通，不守栏（全局应用页本来就该顶掉副栏）', () => {
     expect(paneOpenTarget(docs('team'), { kind: 'settings' }, true)).toBeNull()
     expect(paneOpenTarget(docs('team'), { kind: 'agentTeam', goalId: 'g1' } as TabRef, true)).toBeNull()
+    expect(paneOpenTarget(docs('team'), { kind: 'knowledge' }, true)).toBeNull()
   })
 
   it('全局激活不在聊天页（正看某份文档）：没有副栏可依附，直通', () => {

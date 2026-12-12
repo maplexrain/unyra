@@ -6,22 +6,22 @@
  * 由 `learn/structure.ts` 与 UI 侧 `cardMetrics.ts` 共同 re-export，杜绝第二套数。
  */
 
-export const CARD_W = 208
-export const CARD_H = 76
+export const CARD_W = 240
+export const CARD_H = 94
 /** 项目卡是普通卡的 1.5 倍宽（装路径行与目录树） */
 export const PROJ_CARD_W = Math.round(CARD_W * 1.5)
-/** 大纲卡加宽到 268（容纳目标项标题与删除操作） */
-export const OUTLINE_CARD_W = 268
-/** 归纳卡略宽于大纲卡：一行要同时放类型图标、标题和接入点 */
+/** 归纳卡略宽于普通卡：一行要同时放类型图标、标题和接入点 */
 export const GROUP_CARD_W = 288
-/** 笔记卡与大纲同宽（装得下可滚动的总结） */
-export const NOTE_CARD_W = 268
+/** 笔记卡默认与文档卡同宽：新建笔记和文档看起来是同一档卡片 */
+export const NOTE_CARD_W = CARD_W
 
 /* ---------- 高度公式用到的行高常量 ---------- */
 
 /** 卡片标题行高度（含上下 padding） */
 export const OUTLINE_HEAD = 44
-/** 每一行目标项 / 考试记录的高度 */
+/** 标题下方的 tags + 创建时间行；除归纳卡外都要留这一行 */
+export const CARD_META_ROW = 18
+/** 每一行成员 / 考试记录的高度 */
 export const SLOT_ROW = 22
 /** 卡片底部那条注释标签的高度 */
 export const NOTE_ROW = 20
@@ -33,25 +33,18 @@ export const CARD_PAD_B = 8
 export const DOC_LINE_H = 15
 /** 有正文的文档卡固定两行摘要 */
 export const DOC_LINES = 2
-/** 有正文的文档卡：边框 + 标题行 + 两行摘要 + 底部内边距 = 84 */
-export const DOC_BODY_H = CARD_FRAME_H + OUTLINE_HEAD + DOC_LINES * DOC_LINE_H + CARD_PAD_B
+/** 有正文的文档卡：边框 + 标题行 + 元信息行 + 两行摘要 + 底部内边距 */
+export const DOC_BODY_H = CARD_FRAME_H + OUTLINE_HEAD + CARD_META_ROW + DOC_LINES * DOC_LINE_H + CARD_PAD_B
 /** 带总结的笔记卡最大高度（真实高度由 CSS 决定） */
-export const NOTE_SUMMARY_CARD_H = 250
-/** 空大纲卡：边框 + 标题 + 生成总览行(24) + gap(4) + 添加目标项(22) + 内边距 = 104 */
-export const EMPTY_OUTLINE_H = CARD_FRAME_H + OUTLINE_HEAD + 24 + 4 + SLOT_ROW + CARD_PAD_B
+export const NOTE_SUMMARY_CARD_H = 268
 
 export function docCardHeight(hasExcerpt: boolean): number {
   return hasExcerpt ? DOC_BODY_H : CARD_H
 }
 
-export function outlineCardHeight(count: number): number {
-  if (!count) return EMPTY_OUTLINE_H
-  return Math.max(CARD_FRAME_H + OUTLINE_HEAD + (count + 1) * SLOT_ROW + CARD_PAD_B, CARD_H)
-}
-
 /**
  * 归纳卡高度：标题行 + 每个被内嵌节点一行 + 底部留白。
- * 行高复用 SLOT_ROW，接入点的 y 才能和实测的圆点位置对上（同 slotAnchorY）。
+ * 行高复用 SLOT_ROW，接入点的 y 才能和实测位置对上（同 groupAnchorY）。
  * 空归纳卡只显示一句「把节点拖进来」，按普通卡高给。
  */
 export function groupCardHeight(count: number): number {
@@ -62,12 +55,12 @@ export function groupCardHeight(count: number): number {
 export function noteCardHeight(hasSummary: boolean, summaryChars = 0): number {
   if (!hasSummary) return CARD_H
   const lines = Math.max(1, Math.ceil(summaryChars / 22))
-  return Math.min(NOTE_SUMMARY_CARD_H, OUTLINE_HEAD + 14 + lines * 14 + CARD_FRAME_H)
+  return Math.min(NOTE_SUMMARY_CARD_H, OUTLINE_HEAD + CARD_META_ROW + 14 + lines * 14 + CARD_FRAME_H)
 }
 
 export function examCardHeight(rows: number): number {
   if (!rows) return CARD_H
-  return Math.max(CARD_FRAME_H + OUTLINE_HEAD + (rows + 1) * SLOT_ROW + CARD_PAD_B, CARD_H)
+  return Math.max(CARD_FRAME_H + OUTLINE_HEAD + CARD_META_ROW + (rows + 1) * SLOT_ROW + CARD_PAD_B, CARD_H)
 }
 
 /* ---------- 网页卡 ---------- */
@@ -87,9 +80,9 @@ export function webShotHeight(shotAspect?: number): number {
   const aspect = typeof shotAspect === 'number' && Number.isFinite(shotAspect) && shotAspect > 0 ? shotAspect : WEB_SHOT_ASPECT_FALLBACK
   return Math.max(WEB_SHOT_H, Math.round(WEB_SHOT_W * aspect))
 }
-/** 网页卡总高：边框 + 标题行 + 截图 + 底部留白 */
+/** 网页卡总高：边框 + 标题行 + 元信息行 + 截图 + 底部留白 */
 export function webCardHeight(shotAspect?: number): number {
-  return CARD_FRAME_H + OUTLINE_HEAD + webShotHeight(shotAspect) + CARD_PAD_B
+  return CARD_FRAME_H + OUTLINE_HEAD + CARD_META_ROW + webShotHeight(shotAspect) + CARD_PAD_B
 }
 export const WEB_CARD_H = webCardHeight()
 

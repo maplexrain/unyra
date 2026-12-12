@@ -139,6 +139,42 @@ describe('chat.send 三通道', () => {
     expect(appended[0]!.message.ts).toBeGreaterThan(0)
   })
 
+  it('user 通道：suggest 清洗后落在消息上；agent/work 通道拒绝 suggest', async () => {
+    const { chat, appended } = makeChat()
+    await chat.send({
+      channel: 'user',
+      text: '这一节先讲到这里。',
+      suggest: [' 继续讲下一节 ', '继续讲下一节', '', '帮我整理\n这一章的重点'],
+    })
+    expect(appended[0]!.message.suggest).toEqual(['继续讲下一节', '帮我整理 这一章的重点'])
+
+    const agentError = await chat.send({ channel: 'agent', to: 'examiner', text: '出三道题', suggest: ['继续'] })
+    expect(agentError).toMatchObject({ ok: false })
+    expect(agentError.error).toContain('suggest 只用于 user / group')
+    const workError = await chat.send({ channel: 'work', to: 'work-1', text: '继续', suggest: ['继续'] })
+    expect(workError).toMatchObject({ ok: false })
+    expect(appended).toHaveLength(1)
+  })
+
+  it('group 通道：suggest 随群聊消息一起交给投递层', async () => {
+    let received: { text: string; suggest?: string[] } | null = null
+    const { chat } = makeChat({
+      sendToGroup: (input) => {
+        received = { text: input.text, suggest: input.suggest }
+        return { ok: true, channel: 'group' }
+      },
+    })
+    const r = await chat.send({
+      channel: 'group',
+      text: '@导师龟 这一节讲完了。',
+      suggest: ['继续讲下一节', '帮我出两道练习题'],
+    })
+    expect(r).toMatchObject({ ok: true, channel: 'group' })
+    expect(received).toMatchObject({
+      suggest: ['继续讲下一节', '帮我出两道练习题'],
+    })
+  })
+
   it('user 通道：本轮交付账自动挂到气泡，deliveryFrom 仍优先', async () => {
     const local = {
       files: [{ path: '计算机组成原理/学习路线', action: 'created' as const }],
@@ -278,6 +314,43 @@ describe('chat.send 三通道', () => {
     ).toMatchObject({ ok: true })
     expect(passed!.silent).toBe(true)
     expect(await chat.send({ channel: 'user', text: '偷偷说', silent: true })).toMatchObject({ ok: false })
+  })
+
+  it('沙箱 API 入口：suggest 清洗后带给 chat.send，非 user/group 通道直接拒绝', async () => {
+    let passed: ChatSendInput | null = null
+    const api: Record<string, unknown> = {}
+    installRoleWork(
+      api,
+      {
+        chat: {
+          send: (input: ChatSendInput) => {
+            passed = input
+            return { ok: true, channel: input.channel }
+          },
+        },
+      } as unknown as SandboxOptions,
+      [],
+    )
+    const chat = api.chat as {
+      send: (input: ChatSendInput) => Promise<{ ok: boolean; error?: string }>
+    }
+    expect(
+      await chat.send({
+        channel: 'user',
+        text: '这一节先讲到这里。',
+        suggest: [' 继续讲下一节 ', '继续讲下一节', '帮我整理\n这一章的重点'],
+      }),
+    ).toMatchObject({ ok: true })
+    expect(passed!.suggest).toEqual(['继续讲下一节', '帮我整理 这一章的重点'])
+
+    const rejected = await chat.send({
+      channel: 'agent',
+      to: 'dispatcher',
+      text: '阶段一完成',
+      suggest: ['继续'],
+    })
+    expect(rejected).toMatchObject({ ok: false })
+    expect(rejected.error).toContain('suggest 只用于 user / group')
   })
 
   it('沙箱 API 入口：attachments 接受字符串 URL，不再被静默丢掉', async () => {

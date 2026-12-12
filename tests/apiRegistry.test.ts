@@ -53,7 +53,8 @@ describe('注册表形状', () => {
   it('暴露名单包含全部数据面 api（files 退役后它们是唯一入口）', () => {
     const names = exposedApiNames()
     for (const name of [
-      'node.list', 'node.get', 'node.create', 'node.update', 'node.delete', 'node.link', 'node.unlink', 'node.help',
+      'node.list', 'node.search', 'node.get', 'node.create', 'node.update', 'node.delete', 'node.link', 'node.unlink', 'node.help',
+      'node.groupAdd', 'node.groupRemove',
       'exam.read', 'exam.grade', 'exam.explain',
       'files.write',
       'userInfo.get', 'tmp.set',

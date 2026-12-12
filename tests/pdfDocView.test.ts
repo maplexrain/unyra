@@ -46,6 +46,7 @@ describe('PDF 文档与页签行为规范', () => {
       createdAt: Date.now(),
       ref: { kind: 'local', path: 'C:/test.txt' },
     }
-    expect(viewOf(txtTab)).toBe('source')
+    expect(viewOf(txtTab)).toBe('preview')
   })
 })
+

@@ -11,8 +11,8 @@
 
 import { useCallback, useMemo } from 'react'
 import type { KnowledgeNode, LearnStore } from '../../../learn/types'
-import { nodeById, outlineByMember } from '../../../learn/v4/view'
-import { getNodeOfKind, getNodesByGoal, getSuperdocsOfDoc, findUpstreamDoc } from '../../../learn/v4/selectors'
+import { nodeById } from '../../../learn/v4/view'
+import { getNodeOfKind, getSuperdocsOfDoc, findUpstreamDoc } from '../../../learn/v4/selectors'
 import { listWorkflowRows, removeWorkflow, type WorkflowRow } from '../../../learn/workflows'
 import { examNeedingWork } from './examTools'
 import type { useAgent } from '../../../learn/useAgent'
@@ -171,115 +171,6 @@ export function useWorkflowStarters(deps: WorkflowStartersDeps) {
   }
 
   /**
-   * 前置知识大纲 / 拆层大纲：同一个工作流的两种落点——
-   * - 文档卡（右键菜单 / 空大纲卡的按钮）：读那份文档，把「先要学会什么」落成目标项；
-   * - 游离大纲卡 / 挂在大纲下的子大纲卡：读它认领的目标项与上级上下文，规划这一层怎么拆。
-   * ownerNodeId 收两种：文档 id 或 `o:` 大纲 uuid（工作流的 target 参数原样带着）。
-   */
-  const startGenerateOutline = (nodeId?: string) => {
-    if (!hasKey) {
-      onToast(t('生成大纲需要 AI，请先在设置中填写「{0}」的 API Key', providerName))
-      onOpenSettings()
-      return
-    }
-    const currentStore = getLatest()
-    let outlineTarget = nodeId
-    let targetDocId: string | undefined
-    let targetGoalId: string | undefined
-
-    if (outlineTarget) {
-      // 卡片传的是 V4 节点 id（大纲卡 = outline 节点、文档卡 = doc）：
-      // 先按成员解析，天然覆盖 `o:{docId}` 的附身大纲与独立大纲
-      const found = outlineByMember(currentStore, outlineTarget)
-      if (found?.kind === 'free') {
-        targetGoalId = found.entity.goalId
-        const goal = currentStore.goals.find((g) => g.id === targetGoalId)
-        targetDocId = goal?.rootNodeId || getNodesByGoal(currentStore, targetGoalId)[0]?.id || activeNode?.id
-      } else if (found?.kind === 'attached') {
-        targetDocId = found.docId
-        targetGoalId = found.doc.goalId
-        outlineTarget = found.uuid
-      } else {
-        const doc = nodeById(currentStore, outlineTarget)
-        if (doc) {
-          targetDocId = doc.id
-          targetGoalId = doc.goalId
-          outlineTarget = 'o:' + doc.id
-        }
-      }
-    } else if (activeNode) {
-      targetDocId = activeNode.id
-      targetGoalId = activeNode.goalId
-      outlineTarget = 'o:' + activeNode.id
-    }
-
-    if (!targetGoalId && activeGoal) {
-      targetGoalId = activeGoal.id
-    }
-    if (!targetGoalId && activeGoalId) {
-      targetGoalId = activeGoalId
-    }
-    if (!targetGoalId && targetDocId) {
-      targetGoalId = nodeById(currentStore, targetDocId)?.goalId
-    }
-
-    if (!targetGoalId) {
-      onToast(t('未找到关联的学习目标，无法生成大纲'))
-      return
-    }
-
-    const finalNodeId =
-      targetDocId ||
-      currentStore.goals.find((g) => g.id === targetGoalId)?.rootNodeId ||
-      getNodesByGoal(currentStore, targetGoalId)[0]?.id ||
-      activeNodeId ||
-      undefined
-
-    const finalOutlineTarget = outlineTarget || (finalNodeId ? 'o:' + finalNodeId : '')
-    const outlineEntity = finalOutlineTarget ? outlineByMember(currentStore, finalOutlineTarget) : null
-    const title =
-      outlineEntity?.kind === 'free'
-        ? outlineEntity.entity.title
-        : outlineEntity?.kind === 'attached'
-        ? outlineEntity.doc.title
-        : (finalNodeId ? nodeById(currentStore, finalNodeId)?.title : '大纲')
-
-    // 检查此大纲是否认领了上级大纲的端口（大纲连接大纲port，进一步拆分该目标项）
-    let hint: string | undefined
-    if (finalOutlineTarget) {
-      const rawTarget = finalOutlineTarget.startsWith('o:') ? finalOutlineTarget.slice(2) : finalOutlineTarget
-      const claimEdge = currentStore.edges.find((e) => (e.to === finalOutlineTarget || e.to === rawTarget || e.to === 'o:' + rawTarget) && e.slot)
-      if (claimEdge) {
-        const upOutline = outlineByMember(currentStore, claimEdge.from.startsWith('o:') ? claimEdge.from : 'o:' + claimEdge.from)
-        const entries =
-          upOutline?.kind === 'attached'
-            ? upOutline.outline?.children ?? []
-            : upOutline?.kind === 'free'
-            ? upOutline.entity.children
-            : []
-        const slot = entries.find((c) => c.key === claimEdge.slot)
-        const parentTitle =
-          upOutline?.kind === 'free'
-            ? upOutline.entity.title
-            : upOutline?.kind === 'attached'
-            ? upOutline.doc.title
-            : ''
-        if (slot) {
-          hint = `【子大纲细化拆解】此大纲挂在上级大纲「${parentTitle}」的目标项「${slot.title}」之下。大纲连接大纲port的目的是对该目标项进行进一步细化与拆分。请阅读认领的目标项上下文，规划这一层的阶段性子目标，不要创建新节点。`
-        }
-      }
-    }
-
-    agent.runWorkflow('outline', {
-      nodeId: finalNodeId,
-      params: { target: finalOutlineTarget },
-      hint,
-    })
-    onToast(t('已请导师规划「{0}」这一层的大纲，大纲页会随写入更新', title || '大纲'))
-  }
-  const startPrereqOutline = startGenerateOutline
-
-  /**
    * 生成课堂：为课堂节点生成 16:9 连续播放课件（画面 + DOM 动作流 + 讲解语音）。
    */
   const startGenerateClassroom = (classroomNodeUuid: string) => {
@@ -343,8 +234,6 @@ export function useWorkflowStarters(deps: WorkflowStartersDeps) {
     startSuperLab,
     startBrowserUse,
     startOutline,
-    startGenerateOutline,
-    startPrereqOutline,
     startGenerateClassroom,
     workflowRows,
     runWorkflowRow,

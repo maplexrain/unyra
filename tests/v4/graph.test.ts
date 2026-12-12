@@ -3,7 +3,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { canConnect, childCountOf, isDetached, parentsOf, slotOwnerOf, wouldCreateCycle } from '../../src/learn/v4/graph'
+import { canConnect, childrenOf, isDetached, parentsOf, wouldCreateCycle } from '../../src/learn/v4/graph'
 import { createNode, deleteNode, linkNodes, unlinkNodes } from '../../src/learn/v4/ops'
 import { applyDeleteUndo, captureDeleteUndo } from '../../src/learn/v4/undo'
 import type { V4GraphSlice } from '../../src/learn/v4/types'
@@ -22,23 +22,37 @@ describe('V4 图约束', () => {
     expect(isDetached(child.state, child.id)).toBe(false)
   })
 
-  it('笔记只能有一个上级', () => {
+  it('每个节点只能有一个上游，和类型无关', () => {
     const a = add(sliceWithGoal(), 'doc', 'A', { teaching: '' })
     const b = add(a.state, 'doc', 'B', { teaching: '' })
-    const note = add(b.state, 'note', '我的笔记', { content: 'x' }, 'g1', a.id)
-    const check = canConnect(note.state, b.id, note.id)
+    const file = add(b.state, 'file', '我的资料', { fileKind: 'local', url: 'a.md' }, 'g1', a.id)
+    const check = canConnect(file.state, b.id, file.id)
     expect(check.ok).toBe(false)
-    if (!check.ok) expect(check.reason).toContain('一个上级')
-    expect(parentsOf(note.state, note.id)).toEqual([a.id])
+    if (!check.ok) expect(check.reason).toContain('一个上游')
+    expect(parentsOf(file.state, file.id)).toEqual([a.id])
   })
 
-  it('挂不上的类型被 from 的 allowedChildren 拦住', () => {
-    const note = add(sliceWithGoal(), 'note', '我的笔记', { content: 'x' })
-    const project = add(note.state, 'project', '项目', { path: 'src' })
-    const check = canConnect(project.state, note.id, project.id)
-    expect(check.ok).toBe(false)
-    const freeNote = add(project.state, 'note', '另一页', { content: '' })
-    expect(canConnect(freeNote.state, freeNote.id, note.id).ok).toBe(false)
+  it('万能互联：任意类型都能互连，归纳节点只作为下游被挂载', () => {
+    const file = add(sliceWithGoal(), 'file', '我的资料', { fileKind: 'local', url: 'a.md' })
+    const directory = add(file.state, 'directory', '目录', { path: 'src' })
+    expect(canConnect(directory.state, file.id, directory.id).ok).toBe(true)
+    const linked = linkNodes(directory.state, file.id, directory.id)
+    expect(linked.ok).toBe(true)
+    if (!linked.ok) return
+    const group = add(linked.state, 'group', '归纳', { memberIds: [] })
+    expect(canConnect(group.state, group.id, directory.id).ok).toBe(false) // 归纳节点不能再向下游出线
+    expect(canConnect(group.state, directory.id, group.id).ok).toBe(true)
+    const withGroup = linkNodes(group.state, directory.id, group.id)
+    expect(withGroup.ok).toBe(true)
+  })
+
+  it('上游的下游数量不限', () => {
+    const a = add(sliceWithGoal(), 'doc', 'A', { teaching: '' })
+    let state = a.state
+    for (let i = 0; i < 6; i += 1) {
+      state = add(state, 'file', `n${i}`, { fileKind: 'local', url: `n${i}.md` }, 'g1', a.id).state
+    }
+    expect(childrenOf(state, a.id)).toHaveLength(6)
   })
 
   it('成环被拦住', () => {
@@ -54,25 +68,6 @@ describe('V4 图约束', () => {
     expect(canConnect(linked.state, a.id, a.id).ok).toBe(false)
   })
 
-  it('大纲槽位：key 必须存在，且一个槽位只能一个下游', () => {
-    const outline = add(sliceWithGoal(), 'outline', '第一章', { children: [{ title: '极限' }, { title: '连续' }] })
-    const bad = canConnect(outline.state, outline.id, add(outline.state, 'doc', 'A', { teaching: '' }).id, '不存在')
-    expect(bad.ok).toBe(false)
-
-    const a = add(outline.state, 'doc', 'A', { teaching: '' })
-    const linked = linkNodes(a.state, outline.id, a.id, '极限')
-    expect(linked.ok).toBe(true)
-    if (!linked.ok) return
-    expect(slotOwnerOf(linked.state, outline.id, '极限')).toBe(a.id)
-
-    const b = add(linked.state, 'doc', 'B', { teaching: '' })
-    const conflict = canConnect(b.state, outline.id, b.id, '极限')
-    expect(conflict.ok).toBe(false)
-    if (!conflict.ok) expect(conflict.reason).toContain('已经被别的节点认领')
-    expect(canConnect(b.state, outline.id, b.id, '连续').ok).toBe(true)
-    expect(childCountOf(linked.state, outline.id)).toBe(1)
-  })
-
   it('跨目标不能连线', () => {
     const g = twoGoals()
     const a = add(g, 'doc', 'A', { teaching: '' }, 'g1')
@@ -84,17 +79,17 @@ describe('V4 图约束', () => {
 
   it('unlink 只拆那一条边', () => {
     const a = add(sliceWithGoal(), 'doc', 'A', { teaching: '' })
-    const note = add(a.state, 'note', 'n', { content: '' }, 'g1', a.id)
-    const off = unlinkNodes(note.state, a.id, note.id)
-    expect(parentsOf(off, note.id)).toEqual([])
-    expect(isDetached(off, note.id)).toBe(true)
+    const file = add(a.state, 'file', 'n', { fileKind: 'local', url: 'n.md' }, 'g1', a.id)
+    const off = unlinkNodes(file.state, a.id, file.id)
+    expect(parentsOf(off, file.id)).toEqual([])
+    expect(isDetached(off, file.id)).toBe(true)
   })
 })
 
 describe('V4 删除与撤销', () => {
   function seeded(): { state: V4GraphSlice; docId: string; noteId: string } {
     const a = add(sliceWithGoal(), 'doc', '高数', { teaching: '# 正文' })
-    const note = add(a.state, 'note', '笔记', { content: 'x' }, 'g1', a.id)
+    const note = add(a.state, 'file', '资料', { fileKind: 'local', url: 'x.md' }, 'g1', a.id)
     const docId = a.id
     const noteId = note.id
     const state: V4GraphSlice = {
@@ -164,10 +159,10 @@ describe('V4 删除与撤销', () => {
   })
 
   it('建节点时 parentId 不合法就整体失败（不留半截节点）', () => {
-    const note = add(sliceWithGoal(), 'note', '我的笔记', { content: 'x' })
-    const res = createNode(note.state, { kind: 'project', title: 'p', goalId: 'g1', data: { path: 'src' }, parentId: note.id })
+    const file = add(sliceWithGoal(), 'file', '我的资料', { fileKind: 'local', url: 'x.md' })
+    const res = createNode(file.state, { kind: 'directory', title: 'p', goalId: 'g1', data: { path: 'src' }, parentId: 'missing' })
     expect(res.ok).toBe(false)
     if (!res.ok) return
-    expect(Object.keys(note.state.nodes)).toHaveLength(1)
+    expect(Object.keys(file.state.nodes)).toHaveLength(1)
   })
 })

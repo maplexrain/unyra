@@ -129,7 +129,7 @@ describe('目标结构（大纲）页签唯一性与去重', () => {
       kind: 'doc' as const,
       createdAt: 100,
       updatedAt: 100,
-      data: { teaching: '', description: '', status: 'learning', annotations: [], origin: 'user' },
+      data: { teaching: '', description: '', status: 'learning', annotationIds: [], origin: 'user' },
     }
 
     const legacyRaw = {
@@ -165,3 +165,4 @@ describe('目标结构（大纲）页签唯一性与去重', () => {
     expect(outlineTabs[0].id).toBe('o:' + rootNodeId)
   })
 })
+

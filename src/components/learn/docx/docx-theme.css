@@ -392,3 +392,36 @@
   background: var(--color-paper-deep);
   color: var(--color-ink);
 }
+
+/* DOCX 默认只读；这枚按钮是唯一的编辑入口，不跟正文顶栏抢位置 */
+.unyra-docx-mode-toggle {
+  position: absolute;
+  right: 14px;
+  top: 12px;
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--color-paper) 88%, transparent);
+  color: var(--color-ink-soft);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 3px 12px rgb(0 0 0 / 8%);
+  transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease;
+}
+
+.unyra-docx-mode-toggle:hover {
+  color: var(--color-ink);
+  border-color: var(--color-line-strong);
+  background: var(--color-paper);
+}
+
+.unyra-docx-mode-toggle[aria-pressed='true'] {
+  color: var(--color-seal);
+  border-color: color-mix(in oklab, var(--color-seal) 40%, transparent);
+  background: color-mix(in oklab, var(--color-seal) 10%, var(--color-paper));
+}

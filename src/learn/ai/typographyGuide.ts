@@ -28,7 +28,7 @@ export const SHARED_TYPOGRAPHY_GUIDE = [
   '- **视觉组件**：组件目录内置 `Plot`（函数图像）、`Chart`（Mermaid 图表）、`AIQA`（随文考察）、`Videos`（视频选集链路）、`Quote`（原文引用）、`Pisc`（参数化仿真）。它们的正文写在标签体里，格式由签名中的 `payload` 说明；不要背围栏语法，按 `api.design.component.get` 返回的 example 写。',
   '',
   '### 3. 画布与纸墨风设计令牌',
-  '- 画布尺寸：正文列宽上限 `800px`，内容净宽约 `745px`。',
+  '- 画布尺寸：正文列宽默认 `1000px`，内容净宽约 `945px`。',
   '- 色彩令牌（严禁硬编码刺眼纯色）：',
   '  - 背景：`bg-paper`（底纸）/ `bg-card`（浮起）/ `bg-sunken`（微凹）/ `bg-inset`（深凹槽）/ `bg-mark`（荧光笔底）',
   '  - 墨色：`text-ink-strong`（主标题）/ `text-ink`（正文）/ `text-ink-soft`（次要）/ `text-ink-faint`（注脚）',

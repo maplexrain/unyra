@@ -52,8 +52,8 @@ describe('unyra:super 链接（兼顾兼容 moji:super）', () => {
   })
 
   it('别的协议与空串返回 null', () => {
-    expect(parseSuperHref('moji:node/abc')).toBeNull()
-    expect(parseSuperHref('moji:doc/note')).toBeNull()
+    expect(parseSuperHref('unyra:nodes/abc')).toBeNull()
+    expect(parseSuperHref('unyra:learn')).toBeNull()
     expect(parseSuperHref('')).toBeNull()
     expect(parseSuperHref(null)).toBeNull()
   })

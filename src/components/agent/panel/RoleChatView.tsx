@@ -24,6 +24,7 @@ import { AskBubble } from './AskBubble'
 import { ChannelAttachments, ChannelExtraBlock } from './ChannelExtras'
 import { ChannelQuoteChip, quoteInfoOf, stripChannelQuoteBlock } from './ChannelQuoteChip'
 import { DeliveryBlock } from './DeliveryBlock'
+import { MessageSuggestions } from './MessageSuggestions'
 import { stripDeliveryManifest } from '../../../agent/delivery'
 import { MessageMediaGrid } from './MessageMedia'
 import { isVideoFile } from './messageMediaLayout'
@@ -53,6 +54,7 @@ export function RoleChatView({
   onAskExpire,
   onAskHover,
   onOpenFile,
+  onSuggest,
   work,
   workActions,
 }: {
@@ -77,6 +79,8 @@ export function RoleChatView({
   onAskHover?: (askId: string, hovering: boolean) => void
   /** 交付组件里点开本地文件 */
   onOpenFile?: (pathOrRel: string, title?: string) => void
+  /** 点消息气泡下的下一步建议：填输入框并沿当前私聊通道自动发送 */
+  onSuggest?: (text: string) => void
   /** 当前 role 对话下的全部 work 与实时输出：消息列表末尾的 WorkDock 数据源 */
   work?: WorkInlineSource
   /** WorkDock 上的暂停 / 停止 / 启动 / 删除 */
@@ -278,6 +282,12 @@ export function RoleChatView({
           {bubble}
           <ChannelAttachments message={m} onOpenFile={onOpenFile} />
           <ChannelExtraBlock extra={m.extra} names={mentionNames} />
+          {!mine ? (
+            <MessageSuggestions
+              items={m.suggest}
+              onPick={m.from.id === agentVoice ? onSuggest : undefined}
+            />
+          ) : null}
         </div>
       )
     }
@@ -322,6 +332,12 @@ export function RoleChatView({
           {bubble}
           <ChannelAttachments message={m} onOpenFile={onOpenFile} />
           <ChannelExtraBlock extra={m.extra} names={mentionNames} />
+          {!mine ? (
+            <MessageSuggestions
+              items={m.suggest}
+              onPick={m.from.id === agentVoice ? onSuggest : undefined}
+            />
+          ) : null}
           {footer}
         </div>
       </div>

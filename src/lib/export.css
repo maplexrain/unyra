@@ -478,7 +478,7 @@ body {
   cursor: help;
 }
 
-/* moji:node / moji:learn / moji:doc 这些内部链接在导出件里已经去掉了 href：
+/* unyra:nodes / unyra:learn / unyra:super 这些内部链接在导出件里已经去掉了 href：
    它们指向的是应用里的东西，点不开；留着颜色反而骗人 */
 .moji-x-link {
   color: inherit !important;

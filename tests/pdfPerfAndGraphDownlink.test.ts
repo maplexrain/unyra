@@ -1,5 +1,4 @@
 import { describe, it, expect } from 'vitest'
-import { EMPTY_OUTLINE_H, outlineCardHeight } from '../src/learn/v4/canvasMetrics'
 // @vitest-environment happy-dom
 
 
@@ -48,15 +47,6 @@ describe('PDF阅读页面性能模式与虚拟滚动规则', () => {
 })
 
 import { isTabPinned, makeTab, reorderTabs, closeTabs } from '../src/learn/tabs'
-
-describe('空大纲卡片高度与按钮防溢出', () => {
-  it('空大纲卡片高度返回 EMPTY_OUTLINE_H (104px)，保证添加目标项按钮完整在卡片内', () => {
-    expect(EMPTY_OUTLINE_H).toBe(104)
-    expect(outlineCardHeight(0)).toBe(104)
-    expect(outlineCardHeight(1)).toBe(98)
-    expect(outlineCardHeight(2)).toBe(120)
-  })
-})
 
 
 describe('文档区固定 Tab（Pinned Tab）规则', () => {

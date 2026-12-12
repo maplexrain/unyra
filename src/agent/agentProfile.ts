@@ -23,7 +23,7 @@ import { loadAgentSettings, saveAgentSettings, type AgentSettings } from './sett
 
 /**
  * role id（内置团队 role；interface 的 AgentTeamMode 仍是历史命名）：
- * - tutor       导师：主讲与协调（教学对话、大纲、画像），**并承担联网调研 / 浏览器实操
+ * - tutor       导师：主讲与协调（教学对话、结构规划、画像），**并承担联网调研 / 浏览器实操
  *               与函数图像修复**（2026-12-04 用户指令：调研龟与维修龟的职能并入导师）；
  * - dispatcher  助理龟：**只调度、不执行**；接需求、分派、盯进度、汇报，日程安排由它派出的 work 落地。
  *               外部工作流由工作流分发器按全局注册表认领关系直接派给承接 Agent；
@@ -248,7 +248,7 @@ export const WORK_DOMAIN_PLANES: Record<AgentVoice, AgentApiPlane> = {
 /**
  * role 层能力面：所有内置 role 只保留「对外沟通 + 对内调度 + 固定联网」所需的固定面。
  * 除固定 web 组外，领域组（exam / classroom / browser / files …）全部只在 work 面出现；
- * node 只以只读的 list / get 进 role 固定面（看树、读节点，写操作仍在 work）。
+ * node 只以只读的 list / get / search 进 role 固定面（看树、读节点、按正则检索，写操作仍在 work）。
  * **see / compact / fetch 是全员固定基础能力**；`ask` 已不在 role 面（2026-12-02 架构优化）：
  * 前台层是「意识」，不阻塞在表单上；要用户拍板就派 work 用 work 的 ask 去问，role 的 loop 不等答案。
  * `help` 恒在场，渲染时单独补；`agent` 只提供只读名录。
@@ -257,8 +257,8 @@ export const ROLE_FIXED_GROUPS = ['node', 'memory', 'tmp', 'web', 'work', 'chat'
 /** role 固定顶层：上下文压缩交接 + 全员基础能力 see / fetch（ask 已移交 work 层） */
 export const ROLE_FIXED_TOP_LEVEL = ['see', 'compact', 'fetch'] as const
 
-/** role 的 node 组只读：能看树、看单节点，不能改结构或正文 */
-export const ROLE_NODE_READONLY_METHODS = ['list', 'get'] as const
+/** role 的 node 组只读：能看树、看单节点、按正则搜节点，不能改结构或正文 */
+export const ROLE_NODE_READONLY_METHODS = ['list', 'get', 'search'] as const
 
 const ROLE_API_PLANE: AgentApiPlane = {
   groups: ROLE_FIXED_GROUPS,
@@ -408,13 +408,13 @@ export function variableWorkTopLevelOf(role: AgentProfileId): string[] {
 /**
  * 每位 role 固定可承接的**内置**工作流（设置里只读、不可增删）。口径：这是各 role 的
  * **规程面**——承接工作流分发器按认领关系派进来的活照规程干，不再是触发入口：
- * - 导师：教学主线（开讲 / 大纲 / 导读 / 划词注解）+ 浏览器操作 + 修图；
+ * - 导师：教学主线（开讲 / 结构规划 / 导读 / 划词注解）+ 浏览器操作 + 修图；
  * - 出卷师：出卷与阅卷；设计师：课件与实验；
  * - 调度员没有执行面（它的活主要靠派 work），只有 compact。
  * compact 全员都有：自动压缩不分 role，长会话都要能交接。
  */
 export const AGENT_WORKFLOW_PLANES: Record<AgentVoice, readonly string[]> = {
-  tutor: ['teach-node', 'outline', 'outline-guide', 'explain', 'browser-use', 'plot-fix', 'compact'],
+  tutor: ['teach-node', 'outline', 'explain', 'browser-use', 'plot-fix', 'compact'],
   dispatcher: ['compact'],
   examiner: ['exam', 'exam-grade', 'compact'],
   designer: ['classroom', 'superlab', 'compact'],

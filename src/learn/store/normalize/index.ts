@@ -11,7 +11,10 @@ import type {
 } from '../../types'
 import type { StaticResource } from '../../static'
 import type { GoalKnowledgeItem } from '../../types/knowledge'
+import type { Annotation } from '../../types/node'
+import { sanitizeAnnotationList } from '../../knowledgeAnnotations'
 import { ALL_NODE_KINDS, getKindSpec } from '../../v4/registry'
+import { normalizeTags } from '../../v4/tags'
 import type { NodeEdge, NodeKind, NodeRecord } from '../../v4/types'
 import { emptyLearnStore } from '../empty'
 import { emptyDocs, ensureSettingsTab } from '../../groups'
@@ -44,6 +47,9 @@ function normalizeNode(raw: unknown): NodeRecord | null {
   if (!title) return null
   const checked = getKindSpec(kind).createData(raw.data ?? {})
   if (!checked.ok || checked.data === undefined) return null
+  // `tags` 是现行字段；旧盘里的单数 `tag` 一并读进来，不让已有标签丢。
+  const rawTags = Array.isArray(raw.tags) ? raw.tags : raw.tags != null ? [raw.tags] : []
+  const tags = normalizeTags([...rawTags, ...(typeof raw.tag === 'string' ? [raw.tag] : [])])
   const now = Date.now()
   return {
     id,
@@ -53,6 +59,7 @@ function normalizeNode(raw: unknown): NodeRecord | null {
     createdAt: num(raw.createdAt, now),
     updatedAt: num(raw.updatedAt, now),
     data: checked.data,
+    ...(tags.length ? { tags } : {}),
     ...(raw.isNew === true ? { isNew: true } : {}),
     ...(typeof raw.legacyKey === 'string' && raw.legacyKey ? { legacyKey: raw.legacyKey } : {}),
   }
@@ -111,18 +118,84 @@ function normalizeKnowledge(
       const term = str(item.term).trim()
       if (!id || !term) continue
       const source = str(item.sourceNodeId)
+      const sourceTitle = str(item.sourceTitle)
+      const annotation = isObject(item.annotation)
+        ? sanitizeAnnotationList([{ ...item.annotation, id }])[0]
+        : undefined
       items.push({
         id,
         term,
         summary: str(item.summary),
         ...(source && nodeIds.has(source) ? { sourceNodeId: source } : {}),
+        ...(sourceTitle ? { sourceTitle } : {}),
         createdAt: num(item.createdAt, Date.now()),
         ...(typeof item.updatedAt === 'number' ? { updatedAt: item.updatedAt } : {}),
+        ...(annotation ? { annotation: { ...annotation, id } } : {}),
       })
     }
     if (items.length) out[goalId] = items
   }
   return Object.keys(out).length ? out : undefined
+}
+
+/**
+ * 旧版注解存节点：加载时一次性迁进知识库，节点只留 annotationIds。
+ * id 已有就复用（迁移可重入），没有就按「节点 + 序号」给一个稳定旧 id。
+ */
+function migrateLegacyNodeAnnotations(
+  nodes: Record<string, NodeRecord>,
+  rawNodes: Record<string, unknown>,
+  existing: Record<string, GoalKnowledgeItem[]> | undefined,
+): Record<string, GoalKnowledgeItem[]> | undefined {
+  const knowledge: Record<string, GoalKnowledgeItem[]> = { ...(existing ?? {}) }
+  const now = Date.now()
+  let touched = false
+
+  for (const [nodeId, node] of Object.entries(nodes)) {
+    const raw = rawNodes[nodeId]
+    const rawData = isObject(raw) && isObject(raw.data) ? raw.data : null
+    const legacy = rawData && Array.isArray(rawData.annotations)
+      ? sanitizeAnnotationList(rawData.annotations)
+      : []
+    if (!legacy.length) continue
+
+    const bucket = [...(knowledge[node.goalId] ?? [])]
+    const byId = new Map(bucket.map((item) => [item.id, item] as const))
+    const data = isObject(node.data) ? (node.data as Record<string, unknown>) : {}
+    const ids = new Set<string>(
+      Array.isArray(data.annotationIds)
+        ? data.annotationIds.filter((id): id is string => typeof id === 'string' && !!id)
+        : [],
+    )
+
+    for (let i = 0; i < legacy.length; i += 1) {
+      const annotation: Annotation = legacy[i]
+      const id = annotation.id?.trim() || `legacy-${nodeId}-${i}`
+      const withId: Annotation = { ...annotation, id }
+      const prev = byId.get(id)
+      const item: GoalKnowledgeItem = {
+        id,
+        term: withId.term,
+        summary: withId.kind === 'note' ? withId.body.trim() || '标记' : withId.body,
+        sourceNodeId: node.id,
+        sourceTitle: node.title,
+        createdAt: prev?.createdAt ?? withId.createdAt ?? now,
+        updatedAt: now,
+        annotation: withId,
+      }
+      const at = bucket.findIndex((x) => x.id === id)
+      if (at >= 0) bucket[at] = item
+      else bucket.push(item)
+      byId.set(id, item)
+      ids.add(id)
+    }
+
+    knowledge[node.goalId] = bucket
+    node.data = { ...data, annotationIds: [...ids] } as NodeRecord['data']
+    touched = true
+  }
+
+  return touched ? knowledge : existing
 }
 
 function normalizeStatic(raw: unknown, goalIds: ReadonlySet<string>): Record<string, StaticResource[]> {
@@ -209,6 +282,11 @@ export function normalizeLearnStore(data: unknown): LearnStore | null {
     const edges = normalizeEdges(data.edges, nodes)
     const structure = normalizeStructureBook(data.structure, goalIds)
     const ids = new Set(Object.keys(nodes))
+    const knowledge = migrateLegacyNodeAnnotations(
+      nodes,
+      rawNodes,
+      normalizeKnowledge(data.knowledge, goalIds, ids),
+    )
     const tmp = normalizeTmpStore(data.tmp)
 
     const conversations = normalizeConversations(data.conversations, goalIds, nodes)
@@ -241,7 +319,7 @@ export function normalizeLearnStore(data: unknown): LearnStore | null {
       ...(methods ? { methods } : {}),
       ...(workflows ? { workflows } : {}),
       resources: normalizeStatic(data.resources, goalIds),
-      knowledge: normalizeKnowledge(data.knowledge, goalIds, ids),
+      knowledge,
       schedule: normalizeSchedule(data.schedule),
       videos: Array.isArray(data.videos) ? (data.videos as LearnStore['videos']) : undefined,
       activeGoalId,

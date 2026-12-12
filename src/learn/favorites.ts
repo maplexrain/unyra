@@ -46,12 +46,12 @@ export function favoriteKeyOfTab(ref: TabRef): string | null {
     ref.kind === 'mind' ||
     ref.kind === 'agentProfile' ||
     ref.kind === 'prompt' ||
-    ref.kind === 'guide' ||
     ref.kind === 'blank' ||
     ref.kind === 'draft' ||
     ref.kind === 'ws' ||
     ref.kind === 'classroom' ||
-    ref.kind === 'agentTeam'
+    ref.kind === 'agentTeam' ||
+    ref.kind === 'knowledge'
   )
     return null
   if (ref.kind === 'web') return ref.url ? favoriteKey(ref) : null
@@ -74,12 +74,12 @@ export function favoriteRefOfTab(ref: TabRef): FavoriteRef | null {
     ref.kind === 'mind' ||
     ref.kind === 'agentProfile' ||
     ref.kind === 'prompt' ||
-    ref.kind === 'guide' ||
     ref.kind === 'blank' ||
     ref.kind === 'draft' ||
     ref.kind === 'ws' ||
     ref.kind === 'classroom' ||
-    ref.kind === 'agentTeam'
+    ref.kind === 'agentTeam' ||
+    ref.kind === 'knowledge'
   )
     return null
   return ref
@@ -170,7 +170,8 @@ export function chipPayloadOfFavorite(ref: FavoriteRef): ChipPayload | null {
       // 收藏里只有「某一次的副本」：与页签同一口径，落 attempt 型（opener 开副本页签）
       return { type: 'attempt', nodeId: ref.nodeId, examId: ref.nodeId, attemptId: ref.attemptId ?? '' }
     case 'outline':
-      return { type: 'outline', nodeId: ref.nodeId }
+      // 结构页是目标级的画布页签，不作为可拖拽的文档引用
+      return null
     case 'local':
       return { type: 'local', path: ref.path, title: fileNameOf(ref.path) }
     case 'web':
@@ -201,7 +202,7 @@ export function favoriteTitle(
   if (ref.kind === 'note') return nodeTitle(ref.nodeId) ?? t('已删除的笔记')
   if (ref.kind === 'super') return nodeTitle(ref.nodeId) ?? t('已删除的超级文档')
   if (ref.kind === 'exam') return examTitle?.(ref.nodeId, ref.attemptId ?? '') ?? t('试卷副本')
-  if (ref.kind === 'outline') return (nodeTitle(ref.nodeId) ?? t('已删除的节点')) + t(' · 大纲')
+  if (ref.kind === 'outline') return (nodeTitle(ref.nodeId) ?? t('已删除的节点')) + t(' · 结构')
   if (ref.kind === 'web') {
     // 收藏那一刻记下的页面标题优先；没记下（当时页面还没加载完）退回域名
     if (ref.title) return ref.title

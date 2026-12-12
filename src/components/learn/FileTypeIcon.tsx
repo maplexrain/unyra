@@ -8,10 +8,11 @@
  *
  * `data-file-kind` 是给测试和无障碍调试用的稳定分类，不改变图标的渲染。
  */
+import { memo } from 'react'
 import { FileIcon } from '@react-symbols/icons/utils'
 import { customExtensionIcons, fileIconKind } from './fileIconData'
 
-export function FileTypeIcon({
+export const FileTypeIcon = memo(function FileTypeIcon({
   name,
   size = 16,
   title,
@@ -38,4 +39,4 @@ export function FileTypeIcon({
       />
     </span>
   )
-}
+})

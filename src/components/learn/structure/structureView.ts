@@ -15,6 +15,7 @@
 
 export {
   OUTLINE_HEAD,
+  CARD_META_ROW,
   SLOT_ROW,
   NOTE_ROW,
   CARD_FRAME_H,
@@ -23,16 +24,13 @@ export {
   DOC_LINES,
   DOC_BODY_H,
   examCardHeight,
-  EMPTY_OUTLINE_H,
-  outlineCardHeight,
   groupCardHeight,
 } from './structureView/cardMetrics'
 
 export type {
-  OutlineSlotView,
+  GroupMemberView,
   CardView,
   ExamAttemptRow,
-  GroupMemberView,
   CanvasEdge,
   CanvasView,
 } from './structureView/viewModel'
@@ -40,10 +38,15 @@ export type {
 export {
   toneOf,
   badgeOf,
-  toneVarOf,
+  fileExtensionOf,
+  toneKeyOf,
+  toneHueOf,
+  toneCssOf,
+  toneStyleOf,
+  fileTypeLabelOf,
   SLOT_ACCENT,
   EDGE_ANCHOR_Y,
-  slotAnchorY,
+  groupAnchorY,
   isTextEntryTarget,
 } from './structureView/palette'
 
@@ -58,9 +61,10 @@ export {
   edgeRoute,
   edgePathD,
   edgePointAt,
+  edgeProjection,
   edgeAt,
-  edgeDots,
-  edgeDotAt,
   type Point,
 } from './structureView/geometry'
+
+export { litEdgeOf, relatedNodeIds } from './structureView/focus'
 

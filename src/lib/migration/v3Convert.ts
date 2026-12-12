@@ -12,7 +12,7 @@ import type { Exam } from '../../learn/exam/types'
 import type { DocData, NodeEdge, NodeKind, NodeRecord, V4GraphSlice } from '../../learn/v4/types'
 import { emptySlice } from '../../learn/v4/empty'
 import { examDataFrom } from '../../learn/v4/kinds/exam'
-import { inferPathKind } from '../../learn/v4/kinds/project'
+import { inferPathKind } from '../../learn/v4/kinds/directory'
 import { isRecord, list, text, trimmed } from '../../learn/v4/kinds/shared'
 import type { V3Doc, V3NodeFile, V3Snapshot } from './v3Source'
 
@@ -38,13 +38,15 @@ const recs = (v: unknown): Array<Record<string, unknown>> => list<Record<string,
 
 function docData(doc: V3Doc): DocData {
   const f: V3NodeFile = doc.file
-  const data: DocData = {
+  const legacyAnnotations = list(f.annotations)
+  const data = {
     teaching: doc.content.teaching,
     description: text(f.description),
     status: f.status === 'mastered' ? 'mastered' : 'learning',
-    annotations: list(f.annotations),
     origin: f.origin === 'user' ? 'user' : 'ai',
-  }
+    // 先原样带过：落盘后首次加载由 normalize 的旧注解迁移写进目标知识库
+    ...(legacyAnnotations.length ? { annotations: legacyAnnotations } : {}),
+  } as unknown as DocData
   if (Array.isArray(f.notepads)) data.notepads = f.notepads
   if (isRecord(f.aiqaChats)) data.aiqaChats = f.aiqaChats
   if (typeof f.tint === 'string') data.tint = f.tint
@@ -86,8 +88,16 @@ export function convertV3(snapshot: V3Snapshot): ConvertResult {
     const legacy: Record<string, string> = {}
     legacyAll[goal.id] = legacy
     const id = mapper(legacy)
-    const make = (kind: NodeKind, nid: string, title: string, data: unknown, at: number, upAt: number): void => {
-      nodes[nid] = { id: nid, goalId: goal.id, kind, title, createdAt: at, updatedAt: upAt, data: data as NodeRecord['data'] }
+    const make = (kind: NodeKind | 'outline' | 'note', nid: string, title: string, data: unknown, at: number, upAt: number): void => {
+      nodes[nid] = {
+        id: nid,
+        goalId: goal.id,
+        kind: kind as NodeKind,
+        title,
+        createdAt: at,
+        updatedAt: upAt,
+        data: data as NodeRecord['data'],
+      }
       createdAt.set(nid, at)
     }
     const docs = snapshot.docs.filter((d) => d.goalId === goal.id)
@@ -115,7 +125,15 @@ export function convertV3(snapshot: V3Snapshot): ConvertResult {
       }
       for (const note of doc.content.notes) {
         const nid = id(note.id)
-        make('note', nid, note.name, { content: note.content, ...(note.format ? { format: note.format } : {}), ...(note.summary ? { summary: note.summary } : {}) }, note.createdAt, note.updatedAt)
+        // 先保留旧 note 形状（局部类型），后续 m7 统一把正文落成 files/notes 下的文件。
+        make(
+          'note',
+          nid,
+          note.name,
+          { content: note.content, ...(note.format ? { format: note.format } : {}), ...(note.summary ? { summary: note.summary } : {}) },
+          note.createdAt,
+          note.updatedAt,
+        )
         rawEdges.push({ from: docId, to: nid, createdAt: note.createdAt })
       }
       for (const sdoc of doc.content.superdocs) {
@@ -141,7 +159,14 @@ export function convertV3(snapshot: V3Snapshot): ConvertResult {
     const detached = ledger('detached')
     for (const note of recs(detached?.notes)) {
       const nid = id(text(note.id))
-      make('note', nid, text(note.name), { content: text(note.content), ...(text(note.format) ? { format: text(note.format) } : {}), ...(text(note.summary) ? { summary: text(note.summary) } : {}) }, num(note.createdAt, goal.createdAt), num(note.updatedAt, goal.updatedAt))
+      make(
+        'note',
+        nid,
+        text(note.name),
+        { content: text(note.content), ...(text(note.format) ? { format: text(note.format) } : {}), ...(text(note.summary) ? { summary: text(note.summary) } : {}) },
+        num(note.createdAt, goal.createdAt),
+        num(note.updatedAt, goal.updatedAt),
+      )
     }
     for (const sdoc of recs(detached?.superdocs)) {
       const nid = id(text(sdoc.id))
@@ -168,7 +193,7 @@ export function convertV3(snapshot: V3Snapshot): ConvertResult {
     for (const p of recs(ledger('projects')?.projects)) {
       const nid = id(text(p.id))
       const path = text(p.path)
-      make('project', nid, text(p.title, path), { path, pathKind: text(p.pathKind) || inferPathKind(path) }, num(p.createdAt, goal.createdAt), num(p.updatedAt, goal.updatedAt))
+      make('directory', nid, text(p.title, path), { path, pathKind: text(p.pathKind) || inferPathKind(path) }, num(p.createdAt, goal.createdAt), num(p.updatedAt, goal.updatedAt))
     }
 
     const fileNodes = ledger('file-nodes')
@@ -240,7 +265,7 @@ export function convertV3(snapshot: V3Snapshot): ConvertResult {
   for (const e of rawEdges) {
     if (!nodes[e.from] || !nodes[e.to]) continue
     let from = e.from
-    const toKind = nodes[e.to].kind
+    const toKind = nodes[e.to].kind as string
     if (nodes[from].kind === 'doc' && attached.has(from) && (toKind === 'doc' || toKind === 'outline')) {
       // 附身大纲以自己的 uuid 发声音；但它与宿主之间那条「配对边」要原样保留（doc → outline）
       const alt = attached.get(from) as string

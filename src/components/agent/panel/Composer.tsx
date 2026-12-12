@@ -137,7 +137,7 @@ export function Composer(props: ComposerProps) {
   } = props
   const { value, images, files, submit, setValue, pasteImages, removeImage, removeFile, clearAttachments } = composer
   /** 不可交流声部：输入区整体锁死——发送与 Enter 全部拦下（停止键照常） */
-  const doSubmit = locked ? () => {} : submit
+  const doSubmit = locked ? () => {} : () => submit()
   /**
    * 输入框里有东西吗（文字或附件）：发送键画不画、能不能点都看它。
    * 附件也算——只有一张图、没有字的那条同样发得出去（见 useComposer 的 submit）。

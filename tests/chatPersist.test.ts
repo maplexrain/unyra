@@ -46,7 +46,7 @@ function storeWith(conv: Conversation): LearnStore {
     nodes: {
       n1: {
         id: 'n1', goalId: 'g1', kind: 'doc', title: '导数', createdAt: now, updatedAt: now,
-        data: { teaching: '# 导数', description: '', status: 'learning', annotations: [], origin: 'ai' },
+        data: { teaching: '# 导数', description: '', status: 'learning', annotationIds: [], origin: 'ai' },
       },
     },
     edges: [],
@@ -78,6 +78,25 @@ describe('对话写盘 → 读回', () => {
     // 面板那条判据（见 AgentPanel）：显示的是「非隐藏」+「带 mark 的隐藏」
     const shown = back.messages.filter((m) => !m.hidden || !!m.mark)
     expect(shown.map((m) => m.id)).toEqual(['u1', 'u2'])
+  })
+
+  it('下一步建议活着回来：丢了就只剩正文，气泡下的可点建议全消失', () => {
+    const back = roundTrip({
+      ...convWith([msg('u1', 'user', '讲完了')]),
+      channels: [
+        {
+          id: 'ch1',
+          kind: 'user',
+          direction: 'out',
+          from: { kind: 'role', id: 'tutor', name: '导师龟' },
+          to: { kind: 'user', id: 'user', name: '用户' },
+          text: '这一节先讲到这里。',
+          suggest: ['继续讲下一节', '帮我整理这一章的重点'],
+          ts: now,
+        },
+      ],
+    })
+    expect(back.channels?.[0]?.suggest).toEqual(['继续讲下一节', '帮我整理这一章的重点'])
   })
 
   it('注入类别活着回来：丢了它，重启后人格 / 格式这些提示词会被重新塞回分界条', () => {
@@ -421,4 +440,5 @@ describe('在途轮次：增量落库的形状与中断恢复（见 learn/agent/
     expect(second.inflight).toBeUndefined()
   })
 })
+
 

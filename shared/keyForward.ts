@@ -118,6 +118,7 @@ export const BUILTIN_FORWARD_COMBOS: readonly string[] = [
   'Ctrl+H', // doc.replace 替换
   'Ctrl+E', // doc.export 导出
   'Ctrl+W', // learn.closeTab 关页签
+  'Ctrl+B', // learn.back 返回上一浏览页面
   'Alt+R', // view.explorer 资源管理器
   'F1', // tools.screenshot 截屏
   'F2', // learn.structPopout 拓扑浮层

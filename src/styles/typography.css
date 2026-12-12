@@ -3,16 +3,16 @@
 
 /*
  * 文档区里**正文那一列**的宽度：排法可以一种视图一样，列宽只有一个数——
- * 预览、源码、本地文件、试卷副本都收在这一列里居中。切视图时正文不会从 800
+ * 预览、源码、本地文件、试卷副本都收在这一列里居中。切视图时正文不会从 1000
  * 跳到满宽再跳回来（源码视图从前没有上限，大屏上就是一条 1800px 的长行）。
  *
- * 为什么是 800：一行太长，眼睛回行要横扫；太短则频繁换行，读起来碎。800 配
- * 15.81px 的正文（见下面 .note-preview 的 --doc-scale）一行约 47 个汉字，
- * 是长文里舒服的一档；再宽就该分双栏了，那是另一件事。这也是**阅读列的最小宽度**：
+ * 默认列宽 **1000px**：一行太长，眼睛回行要横扫；太短则频繁换行，读起来碎。
+ * 1000 配 15.81px 的正文（见下面 .note-preview 的 --doc-scale）一行约 59 个汉字，
+ * 是长文里舒服的一档；再宽就该分双栏了，那是另一件事。800 是**阅读列的最小宽度**：
  * 见 `.doc-measure.doc-reader`，窗口不够宽时宁可横向滚动，也不把正文压到 800 以下。
  *
  * **这个数是与导师之间的约定**：正文可能内嵌 HTML + Tailwind 工具类（见
- * lib/docTailwind），导师排版时要按「内容宽度 745px」下尺寸——800 减掉预览的
+ * lib/docTailwind），导师排版时要按「内容宽度 945px」下尺寸——1000 减掉预览的
  * pl-[32px] pr-[22px]（本地文件是 px-7）。改这里就要同步改系统提示词里的那一句
  * （learn/ai/guides 的正文排版规范），否则模型会照着旧数字排宽度，图上就会挤。
  *
@@ -26,24 +26,20 @@
 .doc-measure {
   width: 100%;
   /*
-   * 容器两侧**各留 200px**（合计 400px），不再叠一个 1000px 的行宽上限：
-   * 之前 min(1000px, 100% - 400px) 在大屏上会只取 1000px，左右空白加起来远超 400。
+   * 默认列宽 1000px，同时保证容器两侧**各留 200px**（合计 400px）：
+   * 窄窗口先让出这 400px，宽屏再把正文停回 1000px，而不是无限铺满。
    * 这 400px 是竖向划词菜单的落脚处，宽度必须真的让出来。
+   *
+   * 用户拖过之后，宽度是**这一列自己的行内 width / max-width**（由 ZenResizeHandles 写），
+   * 不经过自定义属性：自定义属性一改，Blink 会把整篇正文标脏重算样式——真实文档八万节点
+   * 一次 `UpdateLayoutTree` 约 300ms、拖动时每帧一次，就是「拖边框卡成幻灯片」；
+   * 即便注册成 `@property inherits: false` 也不够（1.4 万节点仍有 39ms/帧）。
+   * 行内值只脏这一列，样式重算降到个位数元素。上限同样是容器 100% - 400px；
+   * 容器窄于 1020 时由下面 @container 的 `!important` 压回满宽。
    */
-  max-width: calc(100% - 400px);
+  max-width: min(1000px, calc(100% - 400px));
   margin-inline: auto;
   transition: width 300ms cubic-bezier(0.16, 1, 0.3, 1), max-width 300ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-:root[data-zen-resizing='true'] .doc-measure {
-  transition: none !important;
-}
-
-/* 内容宽度可拖拽调节：第一次拖过之后由 --zen-width 接管宽度（上限是容器 100% - 400px） */
-:root[data-doc-resized='true'] .doc-measure {
-  width: var(--zen-width, 100%) !important;
-  max-width: calc(100% - 400px) !important;
-  margin-inline: auto !important;
 }
 
 /*
@@ -51,8 +47,8 @@
  *
  * 预览栏只占文档区的一半，再套 `.doc-measure` 的 `calc(100% - 400px)` 会被压成
  * 一条窄正文，右侧空出大片白。这里把 400px 的横向留白与居中一并撤掉，正文贴着
- * 预览栏的左右内边距排满；顶栏 / 阅读视图不受影响。`data-doc-resized` 那套
- * `!important` 也要一起压过，免得全局拖过的宽度把分栏预览又缩回去。
+ * 预览栏的左右内边距排满；顶栏 / 阅读视图不受影响。阅读列的行内宽度
+ * 与 `!important` 也要一起压过，免得拖过的宽度把分栏预览又缩回去。
  */
 .doc-measure.split-preview-measure {
   width: 100% !important;
@@ -88,10 +84,20 @@
 
 /* 公式块自带横向滚动，隔离成独立布局/样式边界，局部状态变化不牵动整篇正文 */
 .note-preview .katex-display {
+  margin: 1.15em 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.35em 0;
+  background: transparent !important;
+  color: color-mix(in srgb, var(--color-seal-deep) 65%, var(--color-ink) 35%);
+  border-radius: 0 !important;
+  border: none !important;
   contain: layout style;
 }
 
-/* 阅读区自己当容器：窄于 1020 时不看窗口，只看这块正文区实际拿到多少宽度 */
+/*
+ * 阅读区自己当容器：窄于 1020 时不看窗口，只看这块正文区实际拿到多少宽度。
+ */
 .doc-reader-scroll {
   container-type: inline-size;
   container-name: doc-reader;
@@ -99,7 +105,8 @@
 
 /*
  * 阅读容器 < 1020px：文档满宽，取消 800 下限与「容器 100% - 400」上限；
- * 已拖过的 --zen-width 也一并作废，并隐藏两侧拖拽手柄——此时没有可调的宽度。
+ * 已拖过的行内宽度也一并作废（这里的 !important 压过行内值），并隐藏两侧拖拽手柄
+ * ——此时没有可调的宽度。
  */
 @container doc-reader (max-width: 1019.98px) {
   .doc-reader-scroll .doc-measure.doc-reader {
@@ -111,6 +118,23 @@
   .zen-resize-handle {
     display: none !important;
   }
+}
+
+/*
+ * 纯文本只读预览（txt / 代码等没有 Markdown 渲染器的文件）：
+ * 保持等宽与原始换行，不假装成排版后的文章；要改仍走页签上的编辑按钮。
+ */
+.doc-plain-preview {
+  min-height: 100%;
+  margin: 0;
+  padding: 24px 28px 64px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  font-size: 12.5px;
+  line-height: 1.72;
+  color: var(--color-ink);
+  tab-size: 2;
 }
 
 /* ---------- 预览排版 ---------- */
@@ -131,6 +155,33 @@
 .note-preview > :first-child,
 .note-preview > :first-child > :first-child {
   margin-top: 0 !important;
+}
+/*
+ * LaTeX / Typst 预览（.tex、.typ 文件与编辑器的分栏）的尺寸是渲染器里写死的 px
+ * （text-[13px]、text-[24px] 之类），不跟 em 走：只改 --doc-scale 的话，
+ * 页面其余部分放大了，排出来的那张纸纹丝不动。
+ *
+ * 这里让整张纸按同一系数 zoom：块宽仍是容器满宽（zoom 会把自动宽度换算回
+ * 缩放后的坐标），断行与页高一起变，不会横向溢出。font-size 钉在 13px，
+ * 是因为外层 .note-preview 的 font-size 已经乘过 --doc-scale，不钉住的话
+ * 没有显式字号的那部分文字会被缩放两次。
+ */
+.note-preview .latex-document,
+.note-preview .typst-document {
+  font-size: 13px;
+  zoom: var(--doc-scale, 1);
+}
+/* 渲染失败退回源码块时也保持同一倍率 */
+.note-preview .latex-fallback {
+  font-size: 12.5px;
+  zoom: var(--doc-scale, 1);
+}
+@media print {
+  .note-preview .latex-document,
+  .note-preview .typst-document,
+  .note-preview .latex-fallback {
+    zoom: 1;
+  }
 }
 /*
  * 标题的层级靠字号与墨色一起说：
@@ -453,16 +504,6 @@
   color: color-mix(in srgb, var(--color-seal-deep) 65%, var(--color-ink) 35%);
   background: transparent !important;
   padding: 0 0.08em;
-  border-radius: 0 !important;
-  border: none !important;
-}
-.note-preview .katex-display {
-  margin: 1.15em 0;
-  overflow-x: auto;
-  overflow-y: hidden;
-  padding: 0.35em 0;
-  background: transparent !important;
-  color: color-mix(in srgb, var(--color-seal-deep) 65%, var(--color-ink) 35%);
   border-radius: 0 !important;
   border: none !important;
 }

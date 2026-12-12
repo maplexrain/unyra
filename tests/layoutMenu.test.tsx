@@ -15,17 +15,9 @@ function makeStore(): LearnStore {
     goals: [{ id: 'g1', title: '高数', rootNodeId: 'root', question: '高数', createdAt: 1, updatedAt: 1 }],
     nodes: {
       root: docNode('root', '根文档', 'g1', '正文'),
-      'o:root': {
-        id: 'o:root',
-        goalId: 'g1',
-        kind: 'outline',
-        title: '大纲',
-        createdAt: 1,
-        updatedAt: 1,
-        data: { intro: '', children: [{ key: 'k1', title: '第一章', summary: '' }] },
-      },
+      child: docNode('child', '第一章', 'g1', '子文档正文'),
     },
-    edges: [{ from: 'root', to: 'o:root', createdAt: 1 }],
+    edges: [{ from: 'root', to: 'child', createdAt: 1 }],
   }
 }
 

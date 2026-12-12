@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { explainImageRegion } from '../../../learn/ai/annotation'
 import { t } from '../../../i18n'
+import { renderInline, renderNote } from '../../../lib/markdown'
 import { ANNOT_TIP, ANNOT_TIP_CLASS, annotTipWidth } from '../../../../shared/annotationTipDefs'
 import {
   FOLLOW_UP_COUNT_TEXT,
@@ -435,9 +436,12 @@ export function usePdfExplain({
           <div className={ANNOT_TIP_CLASS.body}>
             {hover.kind === 'note' ? (
               <>
-                {hover.text}
+                <div
+                  className="min-w-0 break-words"
+                  dangerouslySetInnerHTML={{ __html: renderNote(hover.text) }}
+                />
                 {hover.annotationId && onEditAnnotation && (
-                  <span className="ml-1.5 inline-flex align-[-4px]">
+                  <span className="mt-1 inline-flex align-[-4px]">
                     <button
                       type="button"
                       title={t('修改注解')}
@@ -456,7 +460,10 @@ export function usePdfExplain({
               </>
             ) : (
               <>
-                {hover.text}
+                <span
+                  className="min-w-0 break-words"
+                  dangerouslySetInnerHTML={{ __html: renderInline(hover.text) }}
+                />
                 {/* 追问入口：与文档侧同一枚 SVG、同一个「N 条追问」口径 */}
                 {hover.annotationId && onFollowUp && (
                   <button

@@ -31,12 +31,11 @@ const store = (workflows?: LearnStore['workflows']): LearnStore => ({
 })
 
 describe('内置工作流', () => {
-  it('内置工作流都在：开讲、生成大纲、出卷、阅卷、了解、超级实验室、修复函数图像、压缩上下文、浏览器操作、生成互动课堂（伪编译已退役）', () => {
+  it('内置工作流都在：开讲、生成结构、出卷、阅卷、了解、超级实验室、修复函数图像、压缩上下文、浏览器操作、生成互动课堂（伪编译已退役）', () => {
     const rows = builtinWorkflowRows()
     expect(rows.map((r) => r.id)).toEqual([
       'teach-node',
       'outline',
-      'outline-guide',
       'classroom',
       'exam',
       'exam-grade',
@@ -45,6 +44,7 @@ describe('内置工作流', () => {
       'plot-fix',
       'compact',
       'browser-use',
+      'images-to-pdf',
     ])
     for (const r of rows) {
       expect(r.tier).toBe('builtin')
@@ -52,18 +52,28 @@ describe('内置工作流', () => {
     }
   })
 
-  it('生成大纲：指令是标准函数调用，规程在系统提示词的 WORKFLOWS_GUIDE 里', () => {
+  it('生成结构：指令是标准函数调用，规程在系统提示词的 WORKFLOWS_GUIDE 里', () => {
     const row = builtinWorkflowRows().find((r) => r.id === 'outline')
     expect(row).toBeTruthy()
     expect(row?.params).toEqual(['target'])
 
     const text = renderWorkflowInstruction(row!.instruction, { target: '极限的定义' })
-    expect(text).toBe('## 使用「生成大纲」工作流。\n- 目标节点: 极限的定义')
+    expect(text).toBe('## 使用「生成结构」工作流。\n- 目标节点: 极限的定义')
 
-    // 内置规程随全量静态提示词在场（不再走模块注入）：大纲的落盘形状与层级规矩必须可见
-    expect(WORKFLOWS_GUIDE).toContain('大纲编写与规划')
-    expect(WORKFLOWS_GUIDE).toContain('api.node.update(outlineId, { data: { intro, children, guide } })')
+    // 内置规程随全量静态提示词在场：直接建子文档，不再建大纲节点
+    expect(WORKFLOWS_GUIDE).toContain('直接子文档规划')
+    expect(WORKFLOWS_GUIDE).toContain("api.node.create({ kind: 'doc', title, parentId: targetId })")
     expect(WORKFLOWS_GUIDE).toContain('直接子层级')
+    expect(WORKFLOWS_GUIDE).toContain('另建其他类型节点承载章节')
+    expect(WORKFLOWS_GUIDE).toContain('不加「第X章')
+  })
+
+  it('图片转 PDF：从列表空跑不可用，必须由图片清单触发', () => {
+    const row = builtinWorkflowRows().find((r) => r.id === 'images-to-pdf')
+    expect(row).toBeTruthy()
+    expect(row?.params).toEqual(['images'])
+    expect(row?.runnable).toBe(false)
+    expect(renderWorkflowInstruction(row!.instruction, { images: 'a.png\nb.png' })).toContain('a.png\nb.png')
   })
 
   it('问询类（开讲/出卷/超级实验室）触发前响铃；阅卷不能从列表直接跑', () => {
@@ -91,7 +101,7 @@ describe('内置工作流', () => {
     expect(workflowPrep('ask')).toEqual({ beep: true })
     // 'show'（伪编译 / 了解）：交付物就在他盯着的地方，响一声让他知道结果在对话里
     expect(workflowPrep('show')).toEqual({ beep: true })
-    // 没有 prep 的（大纲 / 压缩 / 阅卷 / 浏览器操作）：连铃都不响——那是用户自己点出来的
+    // 没有 prep 的（压缩 / 阅卷 / 浏览器操作）：连铃都不响——那是用户自己点出来的
     expect(workflowPrep(undefined)).toEqual({ beep: false })
     // 内置表里对得上：会响铃的就是带 prep 的那几条
     const beeping = builtinWorkflowRows()
@@ -100,7 +110,6 @@ describe('内置工作流', () => {
     expect(beeping).toEqual([
       'teach-node',
       'outline',
-      'outline-guide',
       'classroom',
       'exam',
       'explain',
@@ -262,14 +271,15 @@ describe('读回校验 normalizeWorkflowEntries', () => {
 })
 
 describe('导师冷启动：模糊请求 + 空拓扑', () => {
-  it('大纲规程先 ask、再 search、再主文档 + 大纲，且禁止废话', () => {
+  it('结构规程先 ask、再 search、再主文档 + 章节子文档，且禁止废话', () => {
     const guide = WORKFLOWS_GUIDE
     expect(guide).toContain('冷启动分支（优先判断，命中就整条走完）')
     expect(guide).toContain('没有任何 `kind:\'doc\'` 教学文档节点')
     expect(guide).toContain('先 `api.ask`')
     expect(guide).toContain('再 `api.web.search`')
     expect(guide).toContain('建**一篇主教学文档**')
-    expect(guide).toContain('在这篇主文档下建**一个大纲节点**')
+    expect(guide).toContain('章节子文档')
+    expect(guide).not.toContain('大纲节点')
     expect(guide).toContain('禁止废话、禁止钻牛角尖、速度优先')
   })
 })

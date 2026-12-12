@@ -1,6 +1,6 @@
 /**
  * 这个文件负责什么：页面反馈 api 的装配（ui.*）——toast、把教学文档打开并定位给用户看
- * （ui.point，行号→定位文字+比例兜底的规则与 moji:doc/…#L12 跳转语法共用）、页面滚动、
+ * （ui.point，行号→定位文字+比例兜底的规则与 unyra:nodes/…#L12 跳转语法共用）、页面滚动、
  * 截屏与超级文档打开。docRef / nodeRef 两个寻址闭包原来在 buildApi 顶部，全仓库只有
  * ui.* 用到，随组搬进来。
  * 注意：ui.dom 不在这里注册——回调函数无法穿过 Worker 边界（见 sandboxRuntime 与
@@ -47,7 +47,7 @@ export function installUi(api: Record<string, unknown>, opts: SandboxOptions, lo
         if ('error' in r) return { error: r.error }
         const ref = r.ref
         const content = opts.nodes?.readDoc(ref.id, ref.kind, ref.note) ?? ''
-        // 行号 → 定位文字 + 比例兜底：这一套规则与文档跳转语法（moji:doc/…#L12）共用，
+        // 行号 → 定位文字 + 比例兜底：这一套规则与节点跳转语法（unyra:nodes/…#L12）共用，
         // 见 lib/docDom 的 needleForDoc
         const byLine = needleForDoc(content, { line: asIndex(obj.line) })
         let needle = byLine.needle ?? ''

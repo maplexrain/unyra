@@ -8,6 +8,7 @@ import { wrapApi } from '../wrap'
 import type { SandboxCall, SandboxOptions } from '../types'
 import type { ChatAttachmentInput, ChatSendInput, WorkSendInput } from '../../roleWork/types'
 import { normalizeMessageTitle } from '../../roleWork/messageTitle'
+import { normalizeSuggest } from '../../roleWork/suggest'
 
 function cleanMentions(raw: unknown): string[] {
   if (!Array.isArray(raw)) return []
@@ -156,6 +157,7 @@ export function installRoleWork(api: Record<string, unknown>, opts: SandboxOptio
       const messageId = asText(a.messageId).trim()
       const deliveryFrom = asText(a.deliveryFrom).trim()
       const title = normalizeMessageTitle(a.title)
+      const suggest = normalizeSuggest(a.suggest)
       const cc = cleanMentions(a.cc)
       const mention = asText(a.mention).trim()
       const silent = a.silent === true
@@ -172,11 +174,15 @@ export function installRoleWork(api: Record<string, unknown>, opts: SandboxOptio
       if (channel === 'agent' && !to) return { ok: false, error: 'chat.send 到 agent 通道需要 to（目标 role id）' }
       if (channel === 'work' && !to) return { ok: false, error: 'chat.send 到 work 通道需要 to（work 会话 id，不是显示名）' }
       if (mention && channel !== 'group') return { ok: false, error: 'chat.send 的 mention 只用于 group 通道（唯一激活目标）' }
+      if (suggest?.length && channel !== 'user' && channel !== 'group') {
+        return { ok: false, error: 'chat.send 的 suggest 只用于 user / group 对外通道' }
+      }
       const attachments = cleanAttachments(a.attachments)
       const input: ChatSendInput = {
         channel,
         text,
         ...(title ? { title } : {}),
+        ...(suggest ? { suggest } : {}),
         ...(to ? { to } : {}),
         ...(cc.length ? { cc } : {}),
         ...(mention ? { mention } : {}),

@@ -13,6 +13,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import type { Annotation } from '../../learn/types'
 import { annotationDomKey } from '../../learn/annotationModel'
 import { t } from '../../i18n'
+import { renderInline } from '../../lib/markdown'
 
 /** 鼠标离开按钮与卡片之后再等这么久才算真离开（两段之间的空隙不该让 tip 闪没） */
 const LEAVE_GRACE_MS = 480
@@ -164,7 +165,12 @@ export function AnnotStatsTip({
                 </span>
               ) : null}
             </span>
-            {a.body && <span className="annot-row-body">{a.body}</span>}
+            {a.body && (
+              <span
+                className="annot-row-body"
+                dangerouslySetInnerHTML={{ __html: renderInline(a.body) }}
+              />
+            )}
           </span>
         </button>
         {rowHasActions && (

@@ -16,7 +16,7 @@
  */
 
 import type { LearnTab, TabRef } from '../types'
-import { SETTINGS_TAB_ID } from '../tabs'
+import { KNOWLEDGE_TAB_ID, SETTINGS_TAB_ID } from '../tabs'
 import type { DocWorkspace } from './types'
 
 /** 不属于任何目标的页签（设置 / 用量 / 网页 / 本地文件……）都记在这个键下 */
@@ -48,12 +48,8 @@ export function refOwner(ref: TabRef, goalOfNode: (nodeId: string) => string | n
     case 'ws':
       return goalOfNode(ref.nodeId) ?? PUBLIC_OWNER
     case 'outline':
+      // 结构页按节点归组；目标级锚点自带 goalId
       return (ref as { goalId?: string }).goalId ?? goalOfNode(ref.nodeId) ?? ref.nodeId ?? PUBLIC_OWNER
-    // 大纲导读跟着大纲走（2026-11-14 修：旧口径落 default 成公共页签——「关闭目标
-    // 页签组」时导读孤零零挂着不跟组关）。游离大纲自带 goalId（没挂目标的兜回公共）；
-    // 附身大纲的 outlineId 是宿主文档（节点）id，按节点的目标归组
-    case 'guide':
-      return ref.goalId || goalOfNode(ref.nodeId) || PUBLIC_OWNER
     // 记忆页签本身就是「一枚目标一份」的（见 tabs 的 `m:` + goalId），归属直接照抄
     case 'mind':
       return ref.goalId
@@ -191,8 +187,8 @@ export function isTabVisibleForGoal(
  * 顺序语义：新登记的**排在末尾**。新打开的页签永远在末尾，保持与打开时间一致。
  */
 export function claimTab(owners: TabOwners | undefined, owner: string, tabId: string): TabOwners {
-  // 设置页是全局常驻页签（恒固定、切目标不消失），归属永远是公共，不受调用点传入的 owner 影响
-  const effective = tabId === SETTINGS_TAB_ID ? PUBLIC_OWNER : owner
+  // 设置页与知识库是全局常驻应用页（恒固定、切目标不消失），归属永远是公共，不受调用点传入的 owner 影响
+  const effective = tabId === SETTINGS_TAB_ID || tabId === KNOWLEDGE_TAB_ID ? PUBLIC_OWNER : owner
   const base = dropTab(owners, tabId)
   const list = base[effective] ?? []
   if (list.includes(tabId)) return base
@@ -248,14 +244,11 @@ export function reconcileOwners(
       // 已经不存在的摘掉；同一枚被重复登记在多个目标下的，只认第一条
       if (!live.has(id) || seen.has(id)) continue
       seen.add(id)
-      // 大纲导读的归属是 ref 的**纯函数**（旧版本曾把附身导读错记成公共页签，组关
-      // 了它还孤零零挂着）——登记与推导不一致时以推导为准重登记，存量页签升级即正确。
-      // 设置页则反过来：它必须恒为公共，历史版本曾被错记在当前目标名下，一并纠正。
+      // 设置页与知识库必须恒为公共，历史版本曾被错记在当前目标名下，一并纠正。
       const ref = tabById.get(id)?.ref
-      if (ref?.kind === 'guide' || ref?.kind === 'settings') {
-        const desired = ref.kind === 'settings' ? PUBLIC_OWNER : refOwner(ref, goalOfNode)
-        if (desired !== owner) {
-          out[desired] = [...(out[desired] ?? []), id]
+      if (ref?.kind === 'settings' || ref?.kind === 'knowledge') {
+        if (owner !== PUBLIC_OWNER) {
+          out[PUBLIC_OWNER] = [...(out[PUBLIC_OWNER] ?? []), id]
           changed = true
           continue
         }
@@ -268,9 +261,9 @@ export function reconcileOwners(
   for (const tab of tabs) {
     if (seen.has(tab.id)) continue
     const derived = refOwner(tab.ref, goalOfNode)
-    // 设置页恒为公共；其余无归属页签才跟着当前目标走（否则切目标就看不见了）
+    // 设置页与知识库恒为公共；其余无归属页签才跟着当前目标走（否则切目标就看不见了）
     const owner =
-      tab.ref.kind === 'settings'
+      tab.ref.kind === 'settings' || tab.ref.kind === 'knowledge'
         ? PUBLIC_OWNER
         : derived !== PUBLIC_OWNER
           ? derived

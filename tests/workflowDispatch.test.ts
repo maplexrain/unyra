@@ -11,7 +11,6 @@ describe('workflow dispatcher', () => {
     const settings = normalizeAgentSettings({})
     expect(resolveWorkflowDispatch('teach-node', settings)?.agentId).toBe('tutor')
     expect(resolveWorkflowDispatch('outline', settings)?.agentId).toBe('tutor')
-    expect(resolveWorkflowDispatch('outline-guide', settings)?.agentId).toBe('tutor')
     expect(resolveWorkflowDispatch('exam', settings)?.agentId).toBe('examiner')
     expect(resolveWorkflowDispatch('exam-grade', settings)?.agentId).toBe('examiner')
     expect(resolveWorkflowDispatch('classroom', settings)?.agentId).toBe('designer')
@@ -19,6 +18,7 @@ describe('workflow dispatcher', () => {
     // 调研与修复并入导师：浏览器与修图规程现在挂在导师名下
     expect(resolveWorkflowDispatch('browser-use', settings)?.agentId).toBe('tutor')
     expect(resolveWorkflowDispatch('plot-fix', settings)?.agentId).toBe('tutor')
+    expect(resolveWorkflowDispatch('images-to-pdf', settings)?.agentId).toBe('tutor')
   })
 
   it('实体自有工作流按 id 进入分发索引', () => {

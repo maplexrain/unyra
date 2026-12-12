@@ -194,7 +194,7 @@ describe('workflow 注册表', () => {
     expect(def.todoList[0]).toContain('一次装载')
     expect(def.todoList[1]).toContain('摸底与调研')
     expect(def.todoList[2]).toContain('一次提交')
-    expect(def.todoList[3]).toContain('data.slots')
+    expect(def.todoList[3]).toContain('直接挂在主文档下')
     expect(def.todoList[4]).toContain('收口与交付')
 
     const built = taskFromWorkflow(def, { topic: '英语语法' }, 'task-1')
@@ -204,9 +204,9 @@ describe('workflow 注册表', () => {
       topic: '英语语法',
       language: '中文（zh-CN）',
       dailyMinutes: 30,
-      deliverableScope: expect.stringContaining('outline-only'),
+      deliverableScope: expect.stringContaining('path-only'),
     })
-    expect(built.task.todos[2]?.title).toContain('英语语法')
+    expect(built.task.todos[2]?.title).toContain('node.create doc')
 
     const customized = taskFromWorkflow(def, { topic: '英语语法', dailyMinutes: 45 }, 'task-2')
     expect(customized.ok).toBe(true)
@@ -267,13 +267,14 @@ describe('未提交 task 强制唤醒', () => {
 })
 
 describe('角色内置工作流', () => {
-  it('导师有单篇教学文档与学习路线，教学文档不建大纲', () => {
+  it('导师有单篇教学文档与学习路线，教学文档不展开章节', () => {
     const s = normalizeAgentSettings({})
     // 调研与修复的实体工作流也挂在导师名下（2026-12-04 合并）
     expect(workflowsOfAgent(s, 'tutor').map((w) => w.id)).toEqual([
       'learning-path',
       'teach-doc',
       'import-materials',
+      'images-to-pdf',
       'research',
       'fix-render',
     ])
@@ -282,7 +283,7 @@ describe('角色内置工作流', () => {
     expect(def.params.find((p) => p.name === 'topic')).toBeTruthy()
     expect(def.params.find((p) => p.name === 'docId')).toMatchObject({ default: expect.stringContaining('new') })
     expect(def.todoList).toHaveLength(5)
-    expect(def.todoList.join('')).toContain('不建 outline')
+    expect(def.todoList.join('')).toContain('不建章节节点')
     expect(def.todoList.join('')).toContain('data.teaching')
 
     const built = taskFromWorkflow(def, { topic: '导数' }, 'task-tutor')
@@ -302,13 +303,39 @@ describe('角色内置工作流', () => {
     expect(todos).toContain('files.copy')
     expect(todos).toContain('@workspaces/imports/')
     expect(todos).toContain('data.fileKind="local"')
-    expect(todos).toContain('node.create outline')
-    expect(todos).toContain('文件总数一致')
+    expect(todos).toContain('所有章节都是 doc 子文档')
+    expect(todos).toContain('files.imagesToPdf')
+    expect(todos).toContain('逻辑资料数')
+    expect(todos).toContain('禁止逐张图片建 file 节点')
     // 参数替换后仍是可直接派活的指令，不留模板占位符
     const built = taskFromWorkflow(def, { source: 'E:\\资料\\线代' }, 'task-import')
     expect(built.ok).toBe(true)
     if (!built.ok) throw new Error(built.error)
     expect(JSON.stringify(built.task.todos)).toContain('E:\\\\资料\\\\线代')
+  })
+
+  it('导师有“图片转 PDF”：一组图只建一个 PDF 文件节点', () => {
+    const s = normalizeAgentSettings({})
+    const def = findWorkflowOfAgent(s, 'tutor', 'images-to-pdf')!
+    expect(def.name).toBe('图片转 PDF')
+    expect(def.params.find((p) => p.name === 'images')).toBeTruthy()
+    expect(def.params.find((p) => p.name === 'title')).toMatchObject({ default: '图片资料' })
+    const todos = def.todoList.join('')
+    expect(todos).toContain('files.imagesToPdf')
+    expect(todos).toContain('只建一个文件节点')
+    expect(todos).toContain('禁止')
+    expect(todos).toContain('逐张建 file 节点')
+
+    const built = taskFromWorkflow(
+      def,
+      { images: 'E:\\资料\\p1.png\nE:\\资料\\p2.png', title: '第一章' },
+      'task-images-pdf',
+    )
+    expect(built.ok).toBe(true)
+    if (!built.ok) throw new Error(built.error)
+    expect(built.task.todos).toHaveLength(4)
+    expect(JSON.stringify(built.task.todos)).toContain('p1.png')
+    expect(JSON.stringify(built.task.todos)).toContain('第一章')
   })
 
   it('设计龟有视频课堂与超级文档，课堂包含契约、体检与导演脚本', () => {

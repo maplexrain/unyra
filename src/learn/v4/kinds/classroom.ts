@@ -10,7 +10,7 @@
 import { auditCourse } from '../../classroom/audit'
 import type { LessonCourse } from '../../classroom/types'
 import type { ClassroomData, NodeKindSpec } from '../types'
-import { CARD_H } from '../canvasMetrics'
+import { CARD_W, CARD_H } from '../canvasMetrics'
 import { isRecord } from './shared'
 
 function toData(raw: unknown, prev: ClassroomData | null): ClassroomData {
@@ -23,8 +23,6 @@ function toData(raw: unknown, prev: ClassroomData | null): ClassroomData {
 export const classroomKind: NodeKindSpec<'classroom'> = {
   kind: 'classroom',
   label: '课堂',
-  maxParents: Infinity,
-  allowedChildren: ['note', 'exam', 'superdoc', 'file', 'web'],
 
   createData(input) {
     const data = toData(input, null)
@@ -66,7 +64,7 @@ export const classroomKind: NodeKindSpec<'classroom'> = {
   },
 
   canvas: {
-    width: 208,
+    width: CARD_W,
     measureHeight() {
       return CARD_H
     },

@@ -267,6 +267,8 @@ export function outboundEnvelope(input: {
   text: string
   /** 卡头标题（≤10 字）；只在 role 的连续消息卡牌上显示 */
   title?: string
+  /** 下一步建议（用户口吻）：挂气泡下方，点击填入输入框并自动发回给发信 agent */
+  suggest?: ChannelMessage['suggest']
   /** 宿主指定 id（群聊评论串需要先知道根消息 id）；缺省随机 */
   id?: string
   ts?: number
@@ -298,6 +300,7 @@ export function outboundEnvelope(input: {
     to: input.to,
     text: input.text,
     ...(input.title ? { title: input.title } : {}),
+    ...(input.suggest?.length ? { suggest: input.suggest } : {}),
     ts: input.ts ?? Date.now(),
     ...(input.attachments ? { attachments: input.attachments } : {}),
     ...(input.extra ? { extra: input.extra } : {}),

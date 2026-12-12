@@ -23,6 +23,7 @@ import type { Exam } from '../exam'
 import type { CardPos, StructureMap } from '../structure'
 import { fileBaseName } from '../../lib/exportDoc'
 import { isElectron, native } from '../../lib/native'
+import { writeUserText } from '../../lib/storage'
 import { nodesOf } from '../v4/view'
 import { getNode, getNodesByKind, getParent } from '../v4/selectors'
 import { toExam } from '../v4/examOps'
@@ -102,17 +103,6 @@ export function sanitizeGoalForExport(store: LearnStore, goalId: string): UnrGoa
       createdAt: s.createdAt,
       updatedAt: s.updatedAt,
     })),
-    outline: n.outline
-      ? {
-          intro: n.outline.intro ?? '',
-          children: (n.outline.children ?? []).map((c) => ({
-            key: c.key,
-            title: c.title,
-            summary: c.summary,
-          })),
-          updatedAt: n.outline.updatedAt ?? Date.now(),
-        }
-      : undefined,
     annotations: (n.annotations ?? []).map((a) => ({
       term: a.term,
       body: a.body,
@@ -130,25 +120,7 @@ export function sanitizeGoalForExport(store: LearnStore, goalId: string): UnrGoa
     updatedAt: n.updatedAt,
   }))
 
-  // 2. 游离大纲（没有宿主文档的大纲节点）
-  const outlines: OutlineEntity[] = getNodesByKind(store, 'outline')
-    .filter((o) => o.goalId === goalId)
-    .filter((o) => {
-      const host = getParent(store, o.id)
-      return !host || o.id !== `o:${host.id}`
-    })
-    .map((o) => ({
-      id: o.id.startsWith('o:') ? o.id.slice(2) : o.id,
-      goalId: o.goalId,
-      title: o.title,
-      intro: o.data.intro,
-      children: o.data.children.map((c) => ({ key: c.key, title: c.title, summary: c.summary })),
-      ...(o.data.guide ? { guide: o.data.guide } : {}),
-      createdAt: o.createdAt,
-      updatedAt: o.updatedAt,
-    }))
-
-  // 3. 依赖边（旧包语义：文档之间直连、游离大纲挂在最近的文档祖先上）
+  // 2. 依赖边（旧包语义：文档之间直连）
   const docAncestorOf = (id: string): string | null => {
     let cur = getParent(store, id)
     while (cur) {
@@ -166,15 +138,9 @@ export function sanitizeGoalForExport(store: LearnStore, goalId: string): UnrGoa
       createdAt: n.createdAt,
       portKey: undefined,
     }))
-  const outlineEdges = outlines.map((o) => ({
-    from: docAncestorOf('o:' + o.id) ?? rootDoc ?? '',
-    to: 'o:' + o.id,
-    createdAt: o.createdAt,
-    portKey: undefined,
-  }))
-  const edges = [...nodeEdges, ...outlineEdges].filter((e) => !!e.from)
+  const edges = nodeEdges.filter((e) => !!e.from)
 
-  // 4. 试卷：保留题目、考查范围与时限，但强制剔除 attempts 作答记录以保护隐私
+  // 3. 试卷：保留题目、考查范围与时限，但强制剔除 attempts 作答记录以保护隐私
   const exams = getNodesByKind(store, 'exam')
     .map((r) => toExam(store, r))
     .filter((e) => e.goalId === goalId || nodes.some((n) => n.id === e.nodeId))
@@ -221,20 +187,11 @@ export function sanitizeGoalForExport(store: LearnStore, goalId: string): UnrGoa
     }
   }
 
-  // 6. 游离挂件池（无宿主的笔记 / 超级文档）
-  const freeNotes = getNodesByKind(store, 'note')
-    .filter((n) => n.goalId === goalId && !getParent(store, n.id))
-    .map((n) => ({
-      id: n.id,
-      name: n.title,
-      content: n.data.content,
-      createdAt: n.createdAt,
-      updatedAt: n.updatedAt,
-    }))
+  // 6. 游离挂件池（无宿主的超级文档）。笔记节点已删除，旧字段只保留空数组兼容包格式。
   const freeSupers = getNodesByKind(store, 'superdoc')
     .filter((n) => n.goalId === goalId && !getParent(store, n.id))
     .map((n) => ({ id: n.id, name: n.title, html: n.data.html, createdAt: n.createdAt, updatedAt: n.updatedAt }))
-  const detached = freeNotes.length || freeSupers.length ? { notes: freeNotes, superdocs: freeSupers } : undefined
+  const detached = freeSupers.length ? { notes: [], superdocs: freeSupers } : undefined
   // 7. 目标级持久化方法
   const methods = store.methods?.[goalId]
 
@@ -253,7 +210,6 @@ export function sanitizeGoalForExport(store: LearnStore, goalId: string): UnrGoa
     },
     nodes: sanitizedNodes,
     edges,
-    outlines: outlines.length ? outlines : undefined,
     exams: exams.length ? exams : undefined,
     structure,
     detached: detached ? JSON.parse(JSON.stringify(detached)) : undefined,
@@ -334,7 +290,7 @@ export function uniqueGoalTitle(store: LearnStore, base: string): string {
 /**
  * 将解析出的目标包合并导入进当前 LearnStore。
  * 当检测到任何 ID 冲突时，自动为目标及其子实体分配全局全新 UUID，
- * 并同步映射关系边、大纲、试卷与结构图画布坐标，确保完全隔离且不破坏现有数据。
+ * 并同步映射关系边、试卷与结构图画布坐标，确保完全隔离且不破坏现有数据。
  */
 export function importGoalFromPackage(
   store: LearnStore,
@@ -361,6 +317,7 @@ export function importGoalFromPackage(
     for (const note of n.notes ?? []) newId(note.id)
     for (const s of n.superdocs ?? []) newId(s.id)
   }
+  // 旧包可能带 outlines；保留 id 映射仅为消化旧边，导入时不创建任何大纲节点。
   for (const o of pkg.outlines ?? []) newId(o.id)
   for (const e of pkg.exams ?? []) newId(e.id)
   for (const note of pkg.detached?.notes ?? []) newId(note.id)
@@ -377,6 +334,27 @@ export function importGoalFromPackage(
   }
 
   const nodes: NodeRecord[] = []
+  /**
+   * 旧包里的 note 一律落成 file 节点：正文写进 goals/{goalId}/files/notes/{id}.md，
+   * 节点仍用旧 note 的 id（经 newId 映射），所以原来的边与归类关系都能接上。
+   */
+  const importLegacyNote = (note: { id: string; name: string; content?: string; format?: string }) => {
+    const id = newId(note.id)
+    const ext = note.format === 'typst' ? '.typ' : '.md'
+    const fileName = `${id}${ext}`
+    const url = `@files/notes/${fileName}`
+    void writeUserText(`goals/${newGoalId}/files/notes/${fileName}`, note.content ?? '')
+    nodes.push({
+      id,
+      goalId: newGoalId,
+      kind: 'file',
+      title: note.name,
+      createdAt: now,
+      updatedAt: now,
+      data: { fileKind: 'local', url, pathBound: true, cachedContent: note.content ?? '' },
+    } as NodeRecord)
+  }
+
   for (const n of pkg.nodes ?? []) {
     nodes.push({
       id: newId(n.id), goalId: newGoalId, kind: 'doc', title: n.title,
@@ -389,11 +367,7 @@ export function importGoalFromPackage(
       },
     } as NodeRecord)
     for (const note of n.notes ?? []) {
-      nodes.push({
-        id: newId(note.id), goalId: newGoalId, kind: 'note', title: note.name,
-        createdAt: now, updatedAt: now,
-        data: { content: note.content, format: note.format, summary: note.summary },
-      })
+      importLegacyNote(note)
     }
     for (const s of n.superdocs ?? []) {
       nodes.push({
@@ -401,13 +375,6 @@ export function importGoalFromPackage(
         createdAt: s.createdAt ?? now, updatedAt: s.updatedAt ?? now, data: { html: s.html },
       })
     }
-  }
-  for (const o of pkg.outlines ?? []) {
-    nodes.push({
-      id: newId(o.id), goalId: newGoalId, kind: 'outline', title: o.title,
-      createdAt: o.createdAt ?? now, updatedAt: o.updatedAt ?? now,
-      data: { intro: o.intro ?? '', children: o.children ?? [], guide: o.guide },
-    })
   }
   for (const e of pkg.exams ?? []) {
     nodes.push({
@@ -417,11 +384,7 @@ export function importGoalFromPackage(
     })
   }
   for (const note of pkg.detached?.notes ?? []) {
-    nodes.push({
-      id: newId(note.id), goalId: newGoalId, kind: 'note', title: note.name,
-      createdAt: now, updatedAt: now,
-      data: { content: note.content, format: note.format, summary: note.summary },
-    })
+    importLegacyNote(note)
   }
   for (const s of pkg.detached?.superdocs ?? []) {
     nodes.push({
@@ -430,12 +393,14 @@ export function importGoalFromPackage(
     })
   }
 
-  const edges: NodeEdge[] = (pkg.edges ?? []).map((e) => ({
-    from: newId(e.from.replace(/^[oe]:/, '')),
-    to: newId(e.to.replace(/^[oe]:/, '')),
-    slot: e.portKey,
-    createdAt: e.createdAt ?? now,
-  }))
+  const known = new Set(nodes.map((n) => n.id))
+  const edges: NodeEdge[] = (pkg.edges ?? [])
+    .map((e) => ({
+      from: newId(e.from.replace(/^[oe]:/, '')),
+      to: newId(e.to.replace(/^[oe]:/, '')),
+      createdAt: e.createdAt ?? now,
+    }))
+    .filter((e) => known.has(e.from) && known.has(e.to))
 
   const positions: Record<string, CardPos> = {}
   for (const [k, pos] of Object.entries(pkg.structure?.positions ?? {})) {

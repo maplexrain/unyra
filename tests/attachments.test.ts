@@ -255,7 +255,7 @@ describe('附件与图片在目标改名/重载时的持久化与自愈', () => 
       nodes: {
         'root-1': {
           id: 'root-1', goalId: 'g2', kind: 'doc', title: '量子力学', createdAt: 1000, updatedAt: 1000,
-          data: { teaching: '', description: '', status: 'learning', annotations: [], origin: 'user' },
+          data: { teaching: '', description: '', status: 'learning', annotationIds: [], origin: 'user' },
         },
       },
       goals: [
@@ -423,4 +423,5 @@ describe('固定聊天（自由会话）附件转存 (transferFreePendingFiles &
     }
   })
 })
+
 

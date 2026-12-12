@@ -4,6 +4,7 @@ import React, { act, createRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { SelectionMenuPopup, type SelectionMenu } from '../src/components/learn/note/selectionMenu'
 import { addAnnotation, removeAnnotation } from '../src/learn/v4/viewSessions'
+import { annotationsOfNode } from '../src/learn/knowledgeAnnotations'
 import { docNode, makeV4Store } from './v4/storeFixture'
 
 ;(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true
@@ -163,7 +164,7 @@ describe('SelectionMenuPopup mark action & annotation persistence', () => {
     })
     let node = updated.nodes.n1
     expect(node).toBeDefined()
-    const annotations = (node.data as { annotations: { id?: string; term: string; body: string; kind: string }[] }).annotations
+    const annotations = annotationsOfNode(updated, 'n1')
     expect(annotations.length).toBe(1)
     expect(annotations[0].term).toBe('高亮测试文本')
     expect(annotations[0].body).toBe('')
@@ -173,7 +174,7 @@ describe('SelectionMenuPopup mark action & annotation persistence', () => {
     // 2. 取消标记：按 id 精确删除，不再按词条猜
     const cancelled = removeAnnotation(updated, 'n1', annotations[0].id!)
     node = cancelled.nodes.n1
-    expect(((node.data as { annotations: unknown[] }).annotations).length).toBe(0)
+    expect(annotationsOfNode(cancelled, 'n1').length).toBe(0)
   })
 })
 

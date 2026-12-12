@@ -12,7 +12,7 @@
  *
  * 例外照原样直通、不还原：
  * - 开出来的落在**别的格子**（焦点都走了）：那是「在那边开成页签」，副栏不该抢；
- * - 开出来的是设置这类**应用页**：它们是全局页面，本来就该把副栏顶掉（切走即关）。
+ * - 开出来的是设置 / 智能体 / 知识库这类**应用页**：它们是全局页面，本来就该把副栏顶掉（切走即关）。
  */
 import { activateIn, groupOf } from '../../../learn/groups'
 import type { LearnStore } from '../../../learn/types'
@@ -58,7 +58,13 @@ export function openIntoSidePane(
   const group = groupOf(after.docArea, groupId)
   if (!group) return
   const opened = group.tabs.find((t) => t.id === group.active)
-  if (!opened || opened.ref.kind === 'agentTeam' || opened.ref.kind === 'settings') return
+  if (
+    !opened ||
+    opened.ref.kind === 'agentTeam' ||
+    opened.ref.kind === 'settings' ||
+    opened.ref.kind === 'knowledge'
+  )
+    return
   if (opened.id === chatTabId) return
   io.set({ ...after, ...ctx, docArea: activateIn(after.docArea, groupId, chatTabId) })
   openAgentPane(opened.id)

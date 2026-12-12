@@ -6,9 +6,9 @@ import { setFocus, focusTabsInGroup, groupOf, promoteActivityTab } from '../../.
 import { resolveDisplayedConversation, setNoteFormat } from '../../../learn/v4/view'
 import { getNode, getNodeOfKind, getNodesByKind, getParent } from '../../../learn/v4/selectors'
 import { patchNodeDataInStore } from '../../../learn/v4/storeOps'
+import { annotationsOfNode } from '../../../learn/knowledgeAnnotations'
 import type { NoteFormat } from '../../../learn/noteFormat'
-import { wsRelOfTab } from '../../../learn/workspace'
-import { userAbsPath } from '../../../lib/storage'
+import { previewKeyOfTab } from './previewKeyOfTab'
 import { getOutlineSlot } from '../../../lib/outline'
 import { isWeb } from '../../../lib/native'
 import { openExternalLink } from '../../../lib/externalLink'
@@ -21,7 +21,6 @@ import FindBar from '../FindBar'
 import SuperDocView from '../SuperDocView'
 import DraftDoc from '../DraftDoc'
 import ExamCopyView from '../ExamCopyView'
-import OutlineGuideView from '../OutlineGuideView'
 import DocFloat from '../DocFloat'
 import { computeRelations } from '../docRelations/computeRelations'
 import SponsorsDoc from '../../sponsor/SponsorsDoc'
@@ -49,7 +48,8 @@ import { openUnreadEntry, openTeamPage } from './unreadEntryNavigation'
 import { memoryDocKey } from '../../../lib/memoryMode'
 import type { GroupBodyCtx } from './GroupBodyCtx'
 import { stripAppPages } from './groupTabBar'
-import { AppPageEntries, type AppPageKind } from './AppPageEntries'
+import { AppPageEntries, appPageKindOfTab, type AppPageKind } from './AppPageEntries'
+import { GroupKnowledgeTab } from './GroupKnowledgeTab'
 import { effectiveAgentPanePct, setAgentPaneTab } from './agentPane'
 import { PaneStrip } from './PaneStrip'
 import { renderWorkspaceTabBar } from './workspaceTabBar'
@@ -227,20 +227,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
   )
   /** 当前格处于**编辑态**的那枚页签（view 是 source 才有）；阅读态走 DocPane 的 paneActive */
   const gSourceTabId = gTab && dg.view === 'source' ? gTab.id : null
-  /**
-   * 当前页签的分栏预览状态键（与 LiveSplitPreview 的 storageKey 同一份口径）：
-   * DocFloat 的分栏按钮与教学文档的「进编辑自动展开」都点名广播，只作用于眼前这一份。
-   */
-  const gPreviewKey = (() => {
-    if (!gTab) return ''
-    if (gTab.ref.kind === 'super') return 'super:' + gTabId
-    if (gTab.ref.kind === 'local') return 'local:' + gTab.ref.path
-    if (gTab.ref.kind === 'ws') {
-      const rel = wsRelOfTab(store, gTab.ref)
-      return rel ? 'local:' + userAbsPath(rel) : ''
-    }
-    return 'note:' + gTabId
-  })()
+  const gPreviewKey = previewKeyOfTab(store, gTab, gTabId)
   const gNodeId = dg.node?.id ?? (gTab?.ref && 'nodeId' in gTab.ref ? (gTab.ref as { nodeId: string }).nodeId : undefined)
   const relations = gNodeId ? computeRelations(store, gNodeId, gTab?.ref) : undefined
 
@@ -289,12 +276,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
    * （见下面 appEntriesNode）。所以它们的点亮只看全局激活——副栏形态下全局激活
    * 仍是智能体页，智能体那颗照样亮着，这才是「我现在在哪一页」。
    */
-  const appActiveKind: AppPageKind | null =
-    globalActiveTab?.ref.kind === 'settings'
-      ? 'settings'
-      : globalActiveTab?.ref.kind === 'agentTeam'
-        ? 'agentTeam'
-        : null
+  const appActiveKind: AppPageKind | null = appPageKindOfTab(globalActiveTab?.ref)
   const tabBarTarget = isFocused ? topTabsSlot : null
   // 栏首两颗按钮（形态切换 / 收起副栏）与「点亮哪一枚」都在这一处算，见 workspaceTabBar
   const tabBarNode = renderWorkspaceTabBar(ctx, {
@@ -306,19 +288,16 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
     setAgentPaneTab,
     activateTab,
   })
-  /** 两颗应用页入口：与页签同款外观，但**钉在顶栏、排在页签栏前面**，不跟栏走 */
   const appEntriesNode = (
     <AppPageEntries
       active={appActiveKind}
       unread={ctx.agentUnread}
       showUnread={appActiveKind !== 'agentTeam'}
-      // 副栏形态下顶栏只剩这两颗，后面没有文档页签可分隔
       divider={!split}
-      // 智能体页是「对着某个目标聊」：没打开目标就没有这一页，入口也不画
       hasGoal={Boolean(activeGoalId)}
-      // 设置是全局页：开了就该把副栏顶掉（切走即关）；顶栏这颗齿轮永远先落「常规」
       onOpenSettings={() => openSettingsTab(openTab)}
       onOpenAgentTeam={() => openTeamPage({ tabs: group?.tabs, activeGoalId, activateTab, openTab })}
+      onOpenKnowledge={() => openTab({ kind: 'knowledge' })}
       onOpenUnread={(entry) =>
         openUnreadEntry(entry, {
           tabs: group?.tabs, activeGoalId, activateTab, openTab,
@@ -327,6 +306,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
       }
     />
   )
+
   return (
     <div
       key={groupId}
@@ -487,6 +467,17 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
               （ai/usageLog）而不是配置，所以不挤在设置里；页面自己订阅台账重渲染。
             */
             <UsagePanel />
+          ) : gTab?.ref.kind === 'knowledge' ? (
+            /* 知识库：当前目标全部注解与标记的左右双栏阅览台（条目已从节点迁到目标知识库） */
+            <GroupKnowledgeTab
+              store={store}
+              goalId={activeGoalId}
+              getLatest={getLatest}
+              set={set}
+              openTab={openTab}
+              onToast={onToast}
+              canvasChannel={canvasChannel}
+            />
           ) : gTab?.ref.kind === 'video' ? (
             /*
               视频页签：由下面的 VideoTabLayer 常驻层画（切页签只藏不卸，
@@ -647,17 +638,10 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
             )
           ) : gTab?.ref.kind === 'outline' ? (
             /*
-              大纲页：思维导图采用 keepalive 常驻（见下方的 gOutlineTabs），
+              结构页：思维导图采用 keepalive 常驻（见下方的 gOutlineTabs），
               切去其它页签时仅隐藏保活，切回时零延迟复原相机与状态。这里让出位置。
             */
             null
-          ) : gTab?.ref.kind === 'guide' ? (
-            /*
-              大纲导读页签：一份大纲的「导读」讲解（OutlineDoc/OutlineEntity 的 guide），**只读**。
-              内容从大纲数据现派生（页签没有状态）——「生成大纲导读」工作流写完 guide 的那一刻
-              这里就是成稿；大纲没了或还没写导读时给一句指路。
-            */
-            <OutlineGuideView store={store} outlineId={gTab.ref.nodeId} scale={docScale} />
           ) : gTab?.ref.kind === 'super' && dg.node && dg.superDoc ? (
             /*
               超级文档：一份完整的可交互 HTML，阅读态跑在沙箱化的 iframe 里（见 SuperDocView）。
@@ -739,8 +723,8 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
           })}
 
           {/*
-            大纲页常驻层（keepalive）：只要大纲页签在这一格开着，思维导图就常挂在 DOM 中，
-            切去其它页签时仅藏不卸，切回时零延迟复原导图相机与选中状态。
+            结构页常驻层（keepalive）：只要结构页签在这一格开着，拓扑画布就常挂在 DOM 中，
+            切去其它页签时仅藏不卸，切回时零延迟复原相机与选中状态。
           */}
           {gOutlineTabs.map((tab) => {
             /*
@@ -748,13 +732,13 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
              * 不能再只靠“node 还在 / 它还是 goal.rootNodeId”认出这一页。
              * 少了这一条，删掉根文档时这里会 `return null`，整块结构页直接消失。
              */
-            const goalIdHint = tab.ref.kind === 'outline' || tab.ref.kind === 'guide' ? tab.ref.goalId : undefined
+            const goalIdHint = tab.ref.kind === 'outline' ? tab.ref.goalId : undefined
             const goal = store.goals.find(
               (g) => g.id === goalIdHint || g.id === tab.ref.nodeId || g.rootNodeId === tab.ref.nodeId,
             )
             const oNode = tab.ref.kind === 'outline' ? getNode(store, tab.ref.nodeId) : null
             if (!oNode && !goal) return null
-            const isActive = gTab?.id === tab.id && gTab?.ref.kind !== 'outline' // 结构页已移除：outline 只留作组锚
+            const isActive = gTab?.id === tab.id
             return (
               <OutlinePane
                 key={tab.id}
@@ -782,7 +766,9 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
             <FileTabLayer
               groupId={groupId}
               tabs={gFileTabs}
-              activeTabId={gTab?.id ?? null}
+              activeTabId={
+                gTab && (gTab.ref.kind === 'local' || gTab.ref.kind === 'ws') ? gTab.id : null
+              }
               store={store}
               docScale={docScale}
               editorScale={editorScale}
@@ -900,6 +886,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
             onToggleFavoriteUrl={toggleUrlFavorite}
             fileNodes={getNodesByKind(store, 'file')}
             webNodes={getNodesByKind(store, 'web')}
+            annotationsOf={(nodeId) => annotationsOfNode(store, nodeId)}
             onAutoCache={(node, patch) => applyNodeAutoCache({ getLatest, set }, node, patch)}
             pendingJumpsRef={pendingJumpsRef}
             onEnsureNode={ensureWebNode}

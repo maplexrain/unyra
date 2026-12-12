@@ -44,17 +44,15 @@ export interface GroupTabBarArgs {
 }
 
 /**
- * 栏上范围：**去掉设置与智能体**。
+ * 栏上范围：**去掉设置、智能体与知识库**。
  *
- * 这两页是应用级页面，走了栏首那两颗「长得像页签的入口」（见 workspace/AppPageEntries）。
- * 它们跟着文档页签一起滚动、被右键「全部关闭」扫到、被拖来拖去，本身就是错位；
- * 副栏形态下更是整条栏搬进副栏，它们跟过去就更错位了——所以两种形态都不在这条栏里。
+ * 这些是应用级页面，走了栏首那几颗「长得像页签的入口」（见 workspace/AppPageEntries）。
  */
 export function stripAppPages(tabs: LearnTab[]): LearnTab[] {
-  return tabs.filter((t) => t.ref.kind !== 'settings' && t.ref.kind !== 'agentTeam')
+  return tabs.filter((t) => t.ref.kind !== 'settings' && t.ref.kind !== 'agentTeam' && t.ref.kind !== 'knowledge')
 }
 
-/** 栏上的激活：正显示设置/智能体时栏上没有任何一枚该亮（见 stripAppPages） */
+/** 栏上的激活：正显示设置/智能体/知识库时栏上没有任何一枚该亮（见 stripAppPages） */
 export function stripActiveId(tabs: LearnTab[], activeId: string | null): string | null {
   return activeId && tabs.some((t) => t.id === activeId) ? activeId : null
 }

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { makeFileNodeFromPath } from '../src/learn/fileNode'
 import { fileNodeForLocalPath, localPathOfFileNode } from '../src/learn/fileNodeCopy'
 import { goalFilesDir } from '../src/learn/v4/fileOps'
+import { annotationsOfNode } from '../src/learn/knowledgeAnnotations'
 import type { LearnStore } from '../src/learn/types'
 import type { NodeRecord } from '../src/learn/v4/types'
 import { docNode, goalRecord, makeV4Store } from './v4/storeFixture'
@@ -95,9 +96,12 @@ describe('外部文件页签 → 本地文件节点', () => {
     expect(r.ok).toBe(true)
     if (!r.ok) return
     expect(r.store.nodes[r.nodeId].data).toMatchObject({
-      annotations: [expect.objectContaining({ id: 'm1', term: '标记段', pageNum: 2 })],
+      annotationIds: ['m1'],
       ocrCache: { version: 1, pages: { '2': expect.objectContaining({ isScanned: true }) } },
     })
+    expect(annotationsOfNode(r.store, r.nodeId)).toEqual([
+      expect.objectContaining({ id: 'm1', term: '标记段', pageNum: 2 }),
+    ])
   })
 
   it('显式 goalId 优先于 activeGoalId：复制期间切了目标也不会把卡挂错', () => {

@@ -127,7 +127,7 @@ describe('V4 迁移（step 5）', () => {
       expect(node.id).not.toContain(':')
       expect(node.goalId).toBe('g1')
     }
-    expect([...kinds].sort()).toEqual(['classroom', 'doc', 'exam', 'file', 'note', 'outline', 'project', 'superdoc', 'video'])
+    expect([...kinds].sort()).toEqual(['classroom', 'directory', 'doc', 'exam', 'file', 'note', 'outline', 'superdoc', 'video'])
 
     // 附身大纲：doc → outline；其后 outline → d2 且带槽位（V3 里是 d1 发的声音）
     const docNode = [...disk.files.entries()].find(([k]) => k.startsWith('users/u1/goals/g1/nodes/') && JSON.parse(disk.files.get(k) as string).kind === 'doc' && JSON.parse(disk.files.get(k) as string).title === '高数')
@@ -219,3 +219,4 @@ describe('V4 迁移（step 5）', () => {
     expect([...disk.files.keys()].filter((k) => k.includes('/goals/')).length).toBe(0)
   })
 })
+

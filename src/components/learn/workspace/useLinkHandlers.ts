@@ -1,21 +1,21 @@
 /*
- * 这个文件负责：文档正文里三种「moji:」链接的点击跳转——
- * moji:node（节点链接）、moji:doc（教学文档 / 笔记链接）、moji:super（超级文档链接）。
+ * 这个文件负责：文档正文里自定义协议的点击跳转——
+ * unyra:nodes（节点对应的页签）、unyra:super（超级文档），以及相对路径的 markdown 文件。
  *
  * 渲染层不认识 store 与页签，链接被点时只把解析结果交回来；这一层把结果
- * 落成「开哪个页签、滚到哪里、找不到时说什么」。三个处理器都是 effect 注册、
+ * 落成「开哪个页签、滚到哪里、找不到时说什么」。处理器都是 effect 注册、
  * 卸载时注销的（见 lib/nodeLink 的模块级单槽），宿主传进来的回调变了就重挂。
  */
 
 import { useEffect } from 'react'
 import type { LearnStore, TabRef } from '../../../learn/types'
-import { docOf, notesOf } from '../../../learn/types'
-import { nodeById } from '../../../learn/v4/view'
-import { getAllNodes, getChildren, getNodeOfKind } from '../../../learn/v4/selectors'
+import type { NodeRecord } from '../../../learn/v4/types'
+import { getAllNodes, getChildren, getNode, getNodeOfKind } from '../../../learn/v4/selectors'
 import { focusedTab } from '../../../learn/groups'
+import { localPathOfFileNode } from '../../../learn/fileNodeCopy'
 import { wsRefOfRel, wsRelOfTab } from '../../../learn/workspace'
 import { needleForDoc, locateNeedle } from '../../../lib/docDom'
-import { setNodeLinkHandler, setDocLinkHandler, setSuperLinkHandler, setMarkdownPathHandler } from '../../../lib/nodeLink'
+import { setNodeLinkHandler, setSuperLinkHandler, setMarkdownPathHandler } from '../../../lib/nodeLink'
 import { resolveLocalPath } from '../../../lib/localFiles'
 import { t } from '../../../i18n'
 
@@ -23,72 +23,96 @@ import { t } from '../../../i18n'
 export interface LinkHandlersDeps {
   getLatest: () => LearnStore
   openTab: (ref: TabRef) => void
-  /** moji:doc 指向笔记而一份都没有时，当场建一份再打开 */
-  createNodeNote: (nodeId: string) => void
   onToast: (msg: string) => void
 }
 
-/** 注册三种文档链接的跳转。没有返回值：注册即生效，卸载随 effect 清理。 */
-export function useLinkHandlers({ getLatest, openTab, createNodeNote, onToast }: LinkHandlersDeps) {
-  // 注册节点链接（moji:node/id）的点击跳转：落在该节点的教学文档上
+/**
+ * 一个节点对应的页签。节点的「主内容」是什么，就开什么：
+ * 文档节点开教学文档、文件节点按磁盘路径打开、超级文档 / 试卷 / 课堂 / 视频
+ * 各开各的页签；网页节点开网页；目录节点没有页签。
+ */
+function tabRefForNode(store: LearnStore, node: NodeRecord): TabRef | null {
+  switch (node.kind) {
+    case 'doc':
+      return { kind: 'teach', nodeId: node.id }
+    case 'superdoc':
+      return { kind: 'super', nodeId: node.id }
+    case 'exam': {
+      const exam = node as NodeRecord<'exam'>
+      return {
+        kind: 'exam',
+        nodeId: exam.id,
+        ...(exam.data.attempts[0] ? { attemptId: exam.data.attempts[0].id } : {}),
+      }
+    }
+    case 'classroom':
+      return { kind: 'classroom', nodeId: node.id, goalId: node.goalId }
+    case 'video': {
+      const video = node as NodeRecord<'video'>
+      return video.data.videoId
+        ? { kind: 'video', nodeId: video.id, videoId: video.data.videoId, goalId: video.goalId }
+        : null
+    }
+    case 'file': {
+      const file = node as NodeRecord<'file'>
+      const path = localPathOfFileNode(store, file)
+      return path
+        ? { kind: 'local', path, title: file.title, fileNodeId: file.id, goalId: file.goalId }
+        : null
+    }
+    case 'web': {
+      const web = node as NodeRecord<'web'>
+      return {
+        kind: 'web',
+        url: web.data.url,
+        key: 'fn_' + web.id,
+        fileNodeId: web.id,
+        goalId: web.goalId,
+      }
+    }
+    default:
+      return null
+  }
+}
+
+/** 注册节点 / 超级文档 / markdown 文件链接的跳转。没有返回值：注册即生效，卸载随 effect 清理。 */
+export function useLinkHandlers({ getLatest, openTab, onToast }: LinkHandlersDeps) {
+  /**
+   * 注册节点链接（unyra:nodes/id）的点击跳转：打开这个节点对应的页签。
+   *
+   * 尾巴上的跳转说明（#L12 / #L12-L20 / @选中的文字，见 lib/nodeLink 的 parseNodeHref）：
+   * 「打开那份文档，并滚到那一行、选中那一段」。定位文字按**源文**算（行号说的是源文的行），
+   * 开页签之后交给 locateNeedle——它自带重试，因为换页签到渲染完成有一拍。
+   * 用 fallbackRatio 兜底：表格、代码块这类行拍平之后可能对不上文字，那时按位置滚过去。
+   */
   useEffect(() => {
-    setNodeLinkHandler((nodeId) => {
-      if (!nodeById(getLatest(), nodeId)) {
+    setNodeLinkHandler(({ nodeId, line, endLine, select }) => {
+      const s = getLatest()
+      const node = getNode(s, nodeId)
+      if (!node) {
         onToast(t('链接指向的节点已不存在'))
         return
       }
-      openTab({ kind: 'teach', nodeId })
+      const ref = tabRefForNode(s, node)
+      if (!ref) {
+        onToast(t('链接指向的节点没有可直接打开的页签'))
+        return
+      }
+      const content = node.kind === 'doc' ? (node as NodeRecord<'doc'>).data.teaching : ''
+      const jump =
+        content && (line !== undefined || endLine !== undefined || select)
+          ? needleForDoc(content, { line, endLine, select })
+          : null
+      openTab(ref)
+      if (jump && (jump.needle || jump.fallbackRatio !== undefined)) {
+        void locateNeedle(jump.needle ?? '', jump.fallbackRatio)
+      }
     })
     return () => setNodeLinkHandler(null)
   }, [getLatest, openTab, onToast])
 
   /**
-   * 注册文档链接（moji:doc/…）的点击跳转。
-   * 链接里没写 id 就是「当前节点的这份文档」，写了就跳到那个节点的这份文档。
-   *
-   * 链接只说得清「教学文档 / 笔记」这一级（见 lib/nodeLink）：一个节点有多份笔记时，
-   * 指向笔记的链接打开**第一份**；一份都没有就当场建一份再打开——
-   * 写这种链接的场合（「整理到我的笔记」）本来就意味着「接下来要往笔记里写东西」。
-   */
-  useEffect(() => {
-    setDocLinkHandler(({ nodeId, kind, line, endLine, select }) => {
-      const s = getLatest()
-      const target = nodeId ?? s.activeNodeId
-      const node = target ? nodeById(s, target) : undefined
-      if (!target || !node) {
-        onToast(t('链接指向的节点已不存在'))
-        return
-      }
-      /*
-       * 尾巴上的跳转说明（#L12 / #L12-L20 / @选中的文字，见 lib/nodeLink 的 parseDocHref）：
-       * 「打开那份文档，并滚到那一行、选中那一段」。定位文字按**源文**算（行号说的是源文的行），
-       * 开页签之后交给 locateNeedle——它自带重试，因为换页签到渲染完成有一拍。
-       * 用 fallbackRatio 兜底：表格、代码块这类行拍平之后可能对不上文字，那时按位置滚过去。
-       */
-      const jumpTo = (content: string): void => {
-        const jump = needleForDoc(content, { line, endLine, select })
-        if (!jump.needle && jump.fallbackRatio === undefined) return
-        void locateNeedle(jump.needle ?? '', jump.fallbackRatio)
-      }
-      if (kind === 'teaching') {
-        openTab({ kind: 'teach', nodeId: target })
-        jumpTo(docOf(node, 'teaching'))
-        return
-      }
-      const first = notesOf(node)[0]
-      if (first) {
-        openTab({ kind: 'note', nodeId: first.id })
-        jumpTo(first.content)
-        return
-      }
-      // 一份笔记都没有：建一份再打开（跳转就免了，那是刚建出来的空文件）
-      createNodeNote(target)
-    })
-    return () => setDocLinkHandler(null)
-  }, [getLatest, openTab, createNodeNote, onToast])
-
-  /**
-   * 注册超级文档链接（moji:super/…）的点击跳转。
+   * 注册超级文档链接（unyra:super/…）的点击跳转。
    *
    * 两个来源共用这一个处理器：教学文档 / 笔记渲染里的链接（MarkdownView 拦截），
    * 以及超级文档 iframe 里的链接（BRIDGE 拦截后经 onSuperLink 转回来）。
@@ -147,10 +171,14 @@ export function useLinkHandlers({ getLatest, openTab, createNodeNote, onToast }:
         }
       }
       const name = raw.split(/[\\/]/).pop()?.trim() ?? ''
-      const hit = getAllNodes(s).find((n) => n.kind === 'note' && n.title === name)
-      if (hit) {
-        openTab({ kind: 'note', nodeId: hit.id })
-        return
+      const hit = getAllNodes(s).find((n) => n.kind === 'file' && n.title === name)
+      const file = hit ? getNodeOfKind(s, hit.id, 'file') : undefined
+      if (file) {
+        const path = localPathOfFileNode(s, file)
+        if (path) {
+          openTab({ kind: 'local', path, title: file.title, fileNodeId: file.id, goalId: file.goalId })
+          return
+        }
       }
       onToast(t('没有找到「{0}」这份 Markdown 文件', name))
     })

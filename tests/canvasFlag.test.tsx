@@ -45,6 +45,8 @@ describe('拓扑 Flag 按钮', () => {
     const button = el.querySelector('[data-canvas-flag-button]')
     expect(button?.getAttribute('data-has-flag')).toBe('false')
     expect(el.querySelector('[data-canvas-flag-recall]')).toBeNull()
+    expect(button?.querySelector('.topo-flag-art')).not.toBeNull()
+    expect(button?.textContent).not.toContain('FLAG')
   })
 
   it('从圆钮里拖进画布，松手处换算成世界坐标并交给画布', () => {
@@ -105,11 +107,20 @@ describe('画布里的红旗', () => {
       />,
     )
     const marker = el.querySelector<HTMLDivElement>('[data-canvas-flag]')!
+    expect(marker.getAttribute('data-picked')).toBe('false')
+    expect(marker.querySelector('.topo-flag-marker-shadow')).not.toBeNull()
+    expect(marker.querySelector('.topo-flag-marker-lift')).not.toBeNull()
     act(() => {
       marker.dispatchEvent(pointer('pointerdown', 20, 30))
+    })
+    expect(marker.getAttribute('data-picked')).toBe('true')
+    expect(marker.classList.contains('is-picked')).toBe(true)
+    act(() => {
       marker.dispatchEvent(pointer('pointermove', 80, 90))
       marker.dispatchEvent(pointer('pointerup', 80, 90))
     })
     expect(onChange).toHaveBeenCalledWith({ x: 81, y: 91 })
+    expect(marker.getAttribute('data-picked')).toBe('false')
+    expect(marker.classList.contains('is-picked')).toBe(false)
   })
 })
