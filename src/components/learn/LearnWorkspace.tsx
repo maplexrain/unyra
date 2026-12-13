@@ -57,7 +57,7 @@ import {
   visibleTabs,
   withGroup,
 } from '../../learn/groups'
-import { isAlwaysPinnedRef, isTabPinned, reorderTabs, tabTitle, tabTrail, fileNameOf as localFileNameOf } from '../../learn/tabs'
+import { isAlwaysPinnedRef, isTabPinned, reorderTabs, fileNameOf as localFileNameOf } from '../../learn/tabs'
 import type { BrowserDeps } from '../../learn/web/browserOps'
 import { webviewOf } from '../../learn/web/webviewRegistry'
 import {
@@ -80,7 +80,6 @@ import ExportDialog from './ExportDialog'
 import StructOverlay from './workspace/StructOverlay'
 import { useVimGlobalTabOps } from './workspace/useVimGlobalTabOps'
 import { queueOf, shouldEnqueue } from '../../learn/agentQueue'
-import { nodePathOf } from '../../learn/paths'
 import { nodeDocPath } from '../../learn/store/assets'
 import { createNodeDocImageResolver, type LocalImageResolver } from '../../lib/docImages'
 import { revealLocalFile, revealPath } from '../../lib/storage'
@@ -136,6 +135,7 @@ import { useScreenshotTool } from './workspace/useScreenshotTool'
 import { usePluginWorkspaceHost } from './workspace/usePluginWorkspaceHost'
 import { useMemoryActions } from './workspace/useMemoryActions'
 import { useFavorites } from './workspace/useFavorites'
+import { buildTabTrails } from './workspace/tabTrails'
 import { useUnrTransfer } from './workspace/useUnrTransfer'
 import { useWsActions } from './workspace/useWsActions'
 import { useCanvasChannel } from './workspace/useCanvasChannel'
@@ -411,36 +411,8 @@ export default function LearnWorkspace({
    */
   const webMetaRef = useRef<Record<string, WebTabMeta>>({})
 
-  /**
-   * 同名页签的**路径后缀**（键 = 页签 id）。
-   *
-   * 两份文档可以叫同一个名字：两个节点各有一份「错题本」，两个目录各有一个 notes.md。
-   * 页签上只看名字就分不清点哪个，而名字恰恰是页签唯一说得清的事。
-   *
-   * **只在真有重名时给**：平时每一条都拖着一串路径，等于把一种少见情况摊到每一次阅读上。
-   * 后缀是「它住在哪儿」——节点类取节点到目标的路径（「极限/夹逼定理」），本地文件取所在目录。
-   */
-  const tabTrails = useMemo(() => {
-    const names = tabs.map((t) =>
-      tabTitle(t.ref, (id) => nodeById(store, id)?.title, examTabTitle, (id) => getNode(store, id)?.title ?? store.videos?.find((v) => v.id === id)?.title),
-    )
-    const count = new Map<string, number>()
-    for (const n of names) count.set(n, (count.get(n) ?? 0) + 1)
-    const out: Record<string, string> = {}
-    tabs.forEach((t, i) => {
-      if ((count.get(names[i]) ?? 0) < 2) return
-      out[t.id] = tabTrail(
-        t.ref,
-        (id) => {
-          const node = nodeById(store, id)
-          return node ? nodePathOf(store, node.goalId, id) : ''
-        },
-        // 记忆页签的后缀是目标本身（多个目标各开一枚「记忆管理」时靠它区分）
-        (gid) => store.goals.find((g) => g.id === gid)?.question ?? '',
-      )
-    })
-    return out
-  }, [tabs, store, examTabTitle])
+  /** 同名页签的路径后缀：仅在真有重名时给，规则见 workspace/tabTrails。 */
+  const tabTrails = useMemo(() => buildTabTrails(store, tabs, examTabTitle), [tabs, store, examTabTitle])
 
   /**
    * 焦点格那一份文档的全部派生值（节点、正文、视图、标题、暂存…）。

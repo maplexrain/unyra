@@ -1,4 +1,3 @@
-import { ExternalLink, Globe } from 'lucide-react'
 import type { CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import type { LearnTab } from '../../../learn/types'
@@ -12,7 +11,6 @@ import type { NoteFormat } from '../../../learn/noteFormat'
 import { previewKeyOfTab } from './previewKeyOfTab'
 import { getOutlineSlot } from '../../../lib/outline'
 import { isWeb } from '../../../lib/native'
-import { openExternalLink } from '../../../lib/externalLink'
 import { CHIP_MIME, parseChipJson } from '../../../lib/chipSyntax'
 import { parseSuperHref, handleSuperLink } from '../../../lib/nodeLink'
 import { t } from '../../../i18n'
@@ -28,6 +26,7 @@ import VimCheatSheetView from '../vim/VimCheatSheetView'
 import { PluginPage } from '../../plugins/PluginPage'
 import { SettingsTabLayer } from './SettingsTabLayer'
 import { SuperdocTabView, ClassroomTabView } from './MediaFileViews'
+import { WebUnsupportedPane } from './WebUnsupportedPane'
 import { PromptFileView } from '../agent-team/PromptFileView'
 import UserTabPane from '../../user/UserTabPane'
 import TerminalTabPane from '../../terminal/TerminalTabPane'
@@ -411,25 +410,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
               WebTabLayer 常驻层显示——这里只让出位置，别画任何东西。
               WebUI 模式下不支持内置浏览器，展示在当前浏览器中打开的引导卡片。
             */
-            isWeb() ? (
-              <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-card p-6 text-center select-none">
-                <Globe size={32} className="text-seal/70" />
-                <div className="text-[14px] font-semibold text-ink-strong">{t('WebUI 模式不支持内置浏览器')}</div>
-                <p className="max-w-md text-[12px] text-ink-faint">
-                  {gWebUrl ? t('该网页可在当前浏览器新标签页中打开访问。') : t('WebUI 模式下请直接在当前浏览器中浏览网页。')}
-                </p>
-                {gWebUrl && (
-                  <button
-                    type="button"
-                    onClick={() => void openExternalLink(gWebUrl)}
-                    className="flex items-center gap-1.5 rounded-lg bg-seal px-3 py-1.5 text-[12px] font-medium text-white transition hover:bg-seal-deep cursor-pointer"
-                  >
-                    <ExternalLink size={13} />
-                    {t('在当前浏览器打开')}
-                  </button>
-                )}
-              </div>
-            ) : null
+            isWeb() ? <WebUnsupportedPane url={gWebUrl} /> : null
           ) : gTab?.ref.kind === 'blank' ? (
             /*
               空白页签（底页）：显示无页签引导卡片（打开本地文件 / 浏览网络 / 新建目标），

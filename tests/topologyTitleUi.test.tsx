@@ -75,7 +75,10 @@ describe('拓扑卡标题 UI', () => {
   })
 
   it('标题单行省略，悬停时 overflow 放开且不再省略', () => {
-    const css = readFileSync('src/styles/topology.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    const css = [
+      readFileSync('src/styles/topology.css', 'utf8'),
+      readFileSync('src/styles/topology-cards.css', 'utf8'),
+    ].join('\n').replace(/\/\*[\s\S]*?\*\//g, '')
     const block = css.match(/\.topo-title\s*\{[^}]*\}/)?.[0] ?? ''
     expect(block).toContain('display: block')
     expect(block).toContain('text-overflow: ellipsis')
