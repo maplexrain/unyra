@@ -668,20 +668,11 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
     send: (input: WorkSendInput): WorkCallResult => {
       let w = find(input.id)
       if (!w) {
-        /*
-         * role 有时会把回执照抄的「显示名」当 id 传回来。id 仍然是主口径；
-         * 名称只有在**恰好一个 work 同名**时才兜底，避免静默发错人。
-         */
+        // id 是主口径；显示名只在恰好一个 work 同名时兜底，重名拒绝，避免静默发错人。
         const key = String(input.id ?? '').trim()
         const named = key ? deps.getWorks().filter((x) => x.name === key) : []
         if (named.length === 1) w = named[0]
-        else if (named.length > 1) {
-          return {
-            ok: false,
-            code: 'WORK_NOT_FOUND',
-            error: '有 ' + named.length + ' 个 work 都叫「' + key + '」，不能按名字猜；用 work.list() 里的 id。',
-          }
-        }
+        else if (named.length > 1) return { ok: false, code: 'WORK_NOT_FOUND', error: '有 ' + named.length + ' 个 work 都叫「' + key + '」，不能按名字猜；用 work.list() 里的 id。' }
       }
       if (!w) {
         return {
