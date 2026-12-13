@@ -44,9 +44,9 @@ const TUTOR_WORKFLOWS: WorkflowDefinition[] = [
     ],
     todoList: [
       '一次装载：同轮并发 task.list / node.list / design.component.list() / node.help() / node.help("doc") / userInfo.get；全部 await，读回 doc 的 createFields/updateFields 与可用排版组件，只记录本次要用的组件签名（不凑数全取），拓扑、组件与字段规范写入 api.tmp，后续只读 tmp，禁止重复装载',
-      '摸底与调研：先按 {{language}}、目标「{{goal}}」、每日 {{dailyMinutes}} 分钟核对画像；用 web.search({ need_content: true }) 取材，fetch 只抓选定 URL 并读 content 字段，调研摘要落 api.tmp；再只对真正缺失且影响结果的项发一次 ask，已有默认值不要重问',
+      '摸底与调研：先按 {{language}}、目标「{{goal}}」、每日 {{dailyMinutes}} 分钟核对画像；用 web.search({ query, count: 5 }) 只取摘要（默认 contentMode:"snippet"），选定 1~3 篇再用 fetch 读 content，调研摘要落 api.tmp；再只对真正缺失且影响结果的项发一次 ask，已有默认值不要重问',
       '一次落路线：先 node.list 找当前目标已承载路线的 doc（根节点或主题同名文档）：有就 node.update 同一篇，没有才 node.create 一篇 doc（title、tags 1~3 个、data.description、data.teaching）；正文按学习顺序写 3~8 个章节入口 [章节名](unyra:learn "为什么排在这里")；只建这一篇，禁止为章节 node.create、禁止建空占位；create 返回的 id/kind 就是断言依据',
-      '轻量校验与修正：只读一次 node.list；核对路线正文在 data.teaching、每个章节都是 unyra:learn 入口、没有预建章节子文档或空占位、没有同名重复；只修必要字段，不重复回读同一节点',
+      '轻量校验与修正：node.list 一次查同名冲突，并用 hasTeaching / teachingLength 确认路线正文非空；需要看正文原文再 node.get 一次（合计 2 次读）。核对每个章节都是 unyra:learn 入口、没有预建章节子文档或空占位、没有同名重复；只修必要字段，不重复回读同一节点',
       '收口与交付：交付「学习路线教学文档*1」；task.list 确认全部 todo 已 flag 后 task.submit，再用 host.send 交路线文档 id 与参考来源；明确告诉 role 章节要等学习者点击 learn 入口后才生成，不要在本轮预建或批量写章节正文',
     ],
   },
@@ -83,7 +83,7 @@ const TUTOR_WORKFLOWS: WorkflowDefinition[] = [
     ],
     todoList: [
       '一次装载：同轮并发 task.list / node.list / design.component.list() / node.help() / node.help("doc") / userInfo.get；全部 await，读回 doc 的 createFields/updateFields 与可用排版组件，只留本次要用的组件；结论写 api.tmp，禁止重复装载',
-      '定位与调研：docId={{docId}}；有现成节点就 node.get 一次看 data.teaching 与上级目标，没有就准备新建；用 web.search({ need_content: true }) 查权威来源，fetch 只抓选定 URL 并读 content 字段；按 {{language}}、目标「{{goal}}」、深度「{{depth}}」确定详略',
+      '定位与调研：docId={{docId}}；有现成节点就 node.get 一次看 data.teaching 与上级目标，没有就准备新建；用 web.search({ query, count: 5 }) 只取摘要，选定 1~3 篇再用 fetch 读 content；按 {{language}}、目标「{{goal}}」、深度「{{depth}}」确定详略',
       '一次写透：新建走 node.create doc（title、data.description 150~300 字、data.teaching 正文），已有节点直接 node.update 同一篇；正文按“直觉/例子引入 → 定义与推导 → 例题 → 常见误区 → 小结”展开，**不建章节节点**；标题避开空格与特殊字符，返回的 id/kind 就是断言',
       '轻量校验：只读一次成稿；doc 正文在 data.teaching，核对是否覆盖主题、有例子与来源、没有空段或占位符；只补必要缺口，不重复回读同一节点',
       '收口与交付：task.list 确认全部 todo 已 flag 后 task.submit，再用 host.send 交文档 id、标题与参考来源；明确说明这是单篇教学文档，没有展开章节结构，需要路线再单独规划',

@@ -304,7 +304,7 @@ todo 字段：index（从 0 开始）、title、description、flag（true=已完
 task.submit 默认要求全部 todo 完成；\`force:true\` 可强制提交。`,
     [
       a('create', 'task.create({ title?, description?, todos? })', '创建当前 task', 'todos 可为字符串或 { title, description?, flag?, comment? }；已存在未提交 task 时失败。', `await api.task.create({ title: '整理结构', todos: ['读文档', '写章节'] })`),
-      a('list', 'task.list()', '列当前 task 的 todo', '回 { ok, task, todos }；没有 task 时 task=null。', `const t = await api.task.list()`),
+      a('list', 'task.list()', '列当前 task 的 todo', '回 { ok, task, todos }；没有 task 时 task=null。长 todo 的 title / description / comment 会截断，title 被截断时另给 detail 全文——省上下文，不丢定位。', `const t = await api.task.list()`),
       a('add', 'task.add(todo)', '追加一个 todo', 'todo 至少要有 title；index 自动追加到末尾。', `await api.task.add({ title: '自检遗漏' })`),
       a('delete', 'task.delete(index)', '删除一个 todo', '删除后剩余 todo 自动重排 index。', `await api.task.delete(1)`),
       a('update', 'task.update({ index, title?, description?, flag?, comment? })', '更新 todo 或标记完成', 'flag:true 即标记完成；只改传入字段。', `await api.task.update({ index: 0, flag: true, comment: '已核对' })`),
@@ -335,11 +335,11 @@ role 账按当前一轮；多次登记会合并去重（路径 / URL 各自唯�
 **例外：写的代码要调第三方接口或依赖协议 / 规范 / SDK 行为时必须搜**——查官方文档读原文再落笔，
 接口行为猜不得。一次够用就停。
 查证要真读原文：search 之后挑 1~3 篇最权威的用 fetch 读正文，只看着摘要下笔等于走个形式。
-抓取失败不抛异常（{ ok:false, error }）；搜索默认 5 条，每条约 1.5k~2k 字符。
+抓取失败不抛异常（{ ok:false, error }）；搜索默认 5 条，默认 contentMode:"snippet"（摘要级，不含正文）。
 严禁把多个 query 的原始结果整段塞回上下文——先筛选字段再返回。`,
     [
       a('fetch', 'web.fetch(url | { url })', '抓网页转 Markdown', '与 api.fetch 同义；**8 秒硬超时**，超时或失败就换来源，不要对同一 URL 重试。创作类调研与涉网编码都用它读权威原文（摘要不算依据）。', `const page = await api.web.fetch('https://example.com/spec')`, { trap: '8 秒硬超时：失败就换来源，绝不重试同一 URL' }),
-      a('search', 'web.search({ query, count?, need_content? } | query, opts?)', '联网搜索', '回 { ok, results: [{ title, url, snippet, summary, rerank_score, authority?, content? }] }。宽泛词加领域限定词。**创作类交付（目标 / 结构 / 讲义 / 试卷）与涉网编码（接口 / 协议 / 规范 / SDK）要调**；纯算法、本地调试、计算、格式转换不要调。', `const r = await api.web.search({ query: '夹逼定理 教材 讲解', count: 5 })`, { trap: '创作交付（目标 / 结构 / 讲义 / 试卷）与涉网编码必搜；纯算法、本地调试、格式转换不要搜' }),
+      a('search', 'web.search({ query, count?, contentMode? } | query, opts?)', '联网搜索', '回 { ok, results: [{ title, url, snippet, summary, rerank_score, authority?, content? }] }。默认 contentMode:"snippet"（只给摘要，不返回正文），要读原文用 web.fetch；确实需要在搜索回执里带正文才传 contentMode:"full"。宽泛词加领域限定词。**创作类交付（目标 / 结构 / 讲义 / 试卷）与涉网编码（接口 / 协议 / 规范 / SDK）要调**；纯算法、本地调试、计算、格式转换不要调。', `const r = await api.web.search({ query: '夹逼定理 教材 讲解', count: 5 })`, { trap: '默认只回摘要；正文用 web.fetch 读 1~3 篇最权威的，不靠搜索正文硬塞上下文' }),
     ],
   ),
   g(
@@ -605,7 +605,7 @@ chat.send 成功会回 \`{ ok:true, channel, id, to?, mention? }\`；看到 ok:t
 交付物与正文一体：有文件 / 来源就放在同一次 \`host.send\` 的 \`delivery\` 里，host 会把账挂到消息上，并在正文末尾追加「【交付清单】」告诉 role 这条消息可以用 \`deliveryFrom\` 转发。不要再单独登记交付。
 一轮结束前没调用 host.send 时，宿主会把最后一段正文自动回传并标记 auto，便于 role 兜底。`,
     [
-      a('send', 'host.send({ text, delivery?, messageId?, extra? })', '把交付发回所属 role（可带交付账）', 'text 是给 role 看的结论正文；delivery 固定为 { files?: [{ path, action?: created|updated|deleted, note?, nodeId?, goalId? }], sources?: [{ title, url }] }，与正文一并回传，work 会话内多次调用会按 path / URL 累计去重。path 只认四种写法：节点文档写数据树标题路径（从目标根逐级 / 连接，不要拼 /教学、/讲义），并把 node.create/update 返回的 uuid 放进 nodeId；超级文档写回执 uuid（带 nodeId），试卷 / 考试记录按导出路径原样登记（结尾为 /试卷 /考试 /试卷记录 /作答记录 之一）；工作区文件写 `@workspace/文件.ext`（该节点工作区）或 `@files/文件.ext`（目标文件区），必须带扩展名；外部文件写完整绝对路径。sources 每项必须有 title 与 http(s) URL（没有外部来源就传 []，不许编）。路径定位不到时界面会把该行降级成不可点的纯文本。messageId 可引用 role 发来的任务消息；extra={title?,text,format?} 放原始数据 / 长日志。接收方固定为创建这个 work 的 role。', `await api.host.send({ text: "调研完成：结论写在 @workspace/brief.md。", delivery: { files: [{ path: "@workspace/brief.md", action: "created" }], sources: [{ title: "官方文档", url: "https://example.com/spec" }] }, extra: { title: "原始来源", text: rawNotes } })`, { trap: 'delivery 只允许 files / sources 对象数组，不要写成字符串或 Markdown；节点类必须带 nodeId，path 不要自拼类型后缀；没有外部来源传 sources: []，别编 URL；定位不到的 path 会退化为纯文本' }),
+      a('send', 'host.send({ text, delivery?, messageId?, extra? })', '把交付发回所属 role（可带交付账）', 'text 是给 role 看的结论正文；delivery 固定为 { files?: [{ path, action?: created|updated|deleted, note?, nodeId?, goalId? }], sources?: [{ title, url }] }，与正文一并回传，work 会话内多次调用会按 path / URL 累计去重。path 只认四种写法：节点文档写数据树标题路径（从目标根逐级 / 连接，不要拼 /教学、/讲义），并把 node.create/update 返回的 uuid 放进 nodeId；超级文档写回执 uuid（带 nodeId），试卷 / 考试记录按导出路径原样登记（结尾为 /试卷 /考试 /试卷记录 /作答记录 之一）；工作区文件写 `@workspace/文件.ext`（该节点工作区）或 `@files/文件.ext`（目标文件区），必须带扩展名；外部文件写完整绝对路径。sources 每项必须有 title 与 http(s) URL（没有外部来源就传 []，不许编）。路径定位不到时界面会把该行降级成不可点的纯文本。messageId 可引用 role 发来的任务消息；extra={title?,text,format?} 放原始数据 / 长日志。接收方固定为创建这个 work 的 role。', `await api.host.send({ text: "调研完成：结论写在 @workspace/brief.md。", delivery: { files: [{ path: "@workspace/brief.md", action: "created" }], sources: [{ title: "官方文档", url: "https://example.com/spec" }] }, extra: { title: "原始来源", text: rawNotes } })`, { trap: 'delivery 只允许 files / sources 对象数组，不要写成字符串或 Markdown；节点类必须带 nodeId，path 不要自拼类型后缀；没有外部来源传 sources: []，别编 URL；定位不到的 path 会退化为纯文本。回执里的 thisCall 是本次新增，cumulative（以及兼容字段 files / sources）是 work 会话累计值，别把累计值当成这一条消息的交付数。' }),
     ],
   ),
 

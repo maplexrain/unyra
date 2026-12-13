@@ -93,7 +93,7 @@ export async function apiNameTests() {
   const calls: Record<string, string> = {
     // 顶层路径名册：无参，回一整段文本（prefix + 缩进树；宿主每轮现填上下文）
     pathlist: '',
-    // 节点通道：V4 扁平十条（读 / 搜 / 建 / 改 / 连 / 断 / 删 / 归纳增删 / 查字段）
+    // 节点通道：V4 扁平十二条（读 / 搜 / 建 / 改 / 局部改 / 连 / 断 / 删 / 归纳增删 / 查字段）
     // 行为用例见 toolTests 的「节点通道」与「节点宇宙」两节；这里只问「名字真的注册了吗」
     'node.list': '',
     'node.get': "'微积分'",
@@ -102,6 +102,7 @@ export async function apiNameTests() {
     'node.delete': "'探针笔记.md'",  // 删上一行建出来的那份文件节点（找不到也回执，同样证明 api 在）
     // 改 / 连 / 断都用不存在的 id：只证明通道在、错误能被结构化回执（行为断言在 toolTests 里）
     'node.update': "'no-such-node', { data: { teaching: 'x' } }",
+    'node.edit': "'no-such-node', { append: 'x' }",
     'node.link': "'no-such-parent', 'no-such-child'",
     'node.unlink': "'no-such-parent', 'no-such-child'",
     'node.groupAdd': "'no-such-group', 'no-such-member'",

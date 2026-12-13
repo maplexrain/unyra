@@ -241,6 +241,11 @@ export interface HostCallResult {
   ok: boolean
   /** 只有 delivery 才算「已交付」；discuss / handoff 回 false，role 据此知道还没收口 */
   delivered?: boolean
+  /** 本次调用新登记的交付数（不是 work 会话累计值） */
+  thisCall?: { files: number; sources: number }
+  /** work 会话累计去重后的交付数 */
+  cumulative?: { files: number; sources: number }
+  /** 兼容旧调用方：等于 cumulative */
   files?: number
   sources?: number
   /** 本条的判定性质（缺省 delivery） */

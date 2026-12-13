@@ -31,7 +31,7 @@ export const ROLE_TOOL_CAPABILITIES_GUIDE = [
   '  - `see(url | "moji:static/<uuid>" | 本地路径 | base64 | { url?, base64?, mime?, name? } | { pdf?, page?, name? })`：看图或 PDF 指定页（附入下一步）',
   '- **`api.tmp`（节点临时变量）**：`set({ key, value, ttlMs? })` / `get(key)` / `has(key)` / `del(key)` / `list()` / `clear()`',
   '- **`api.delivery`（交付登记）**：`submit({ files?, sources? })`；两个都可以是空数组（纯本地创作没有来源就传 `sources: []`，不要编 URL）',
-  '- **`api.web`（联网）**：`fetch(url | { url })`（抓网页转 Markdown）；`search({ query, count?, need_content? } | query, opts?)`（联网搜索）',
+  '- **`api.web`（联网）**：`fetch(url | { url })`（抓网页转 Markdown）；`search({ query, count?, contentMode? } | query, opts?)`（联网搜索，默认只回摘要；要正文用 fetch）',
   '- **`api.agent`（名录）**：`list()`（列已注册智能体）',
   '- **`api.workflow`（只读工作流）**：`list()` / `get(id)`（只看当前 Agent 实体认领的参数与 todo 模板，不能执行；带 `default` 的参数可省略；命中且任务可整段委派时，用 `api.work.send({ workflow })` 派给 work）',
   '- **`api.memory`（本 Agent 的记忆）**：`list({ type? })` / `context({ scope? })` / `get(uuid)` / `create({ type, title, keys?, content })` / `update(uuid, patch)` / `delete(uuid, { confirm? })`；type 只有 work（本目标）与 long（跨目标）；记忆不会自动进上下文，需要时主动读',

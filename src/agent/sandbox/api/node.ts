@@ -1,5 +1,5 @@
 /**
- * `api.node.*` —— V4 的**扁平节点通道**：11 个无状态、值返回的函数。
+ * `api.node.*` —— V4 的**扁平节点通道**：12 个无状态、值返回的函数。
  *
  * 与旧 v2 通道的区别（这正是本阶段要消灭的东西）：
  * - 没有节点对象、没有 `invoke` 代调用、没有 `brief` / `finish` 这类一次性仪式；
@@ -43,9 +43,13 @@ interface NodeLite {
   detached: boolean
   parentIds: string[]
   childIds: string[]
+  /** 文档专有摘要：让 list 也能判断正文是不是空的，不必再逐个 get */
+  teachingLength?: number
+  hasTeaching?: boolean
 }
 
 function liteOf(state: V4GraphSlice, node: NodeRecord): NodeLite {
+  const teaching = node.kind === 'doc' ? (node.data as { teaching?: unknown }).teaching : undefined
   return {
     id: node.id,
     kind: node.kind,
@@ -56,6 +60,9 @@ function liteOf(state: V4GraphSlice, node: NodeRecord): NodeLite {
     detached: isDetached(state, node.id),
     parentIds: parentsOf(state, node.id),
     childIds: childrenOf(state, node.id),
+    ...(typeof teaching === 'string'
+      ? { teachingLength: teaching.length, hasTeaching: teaching.trim().length > 0 }
+      : {}),
   }
 }
 
@@ -65,6 +72,91 @@ function relationOf(state: V4GraphSlice, id: string) {
   return n ? { id, kind: n.kind, title: n.title } : { id, kind: 'doc' as NodeKind, title: id }
 }
 
+/** 从目标根到本节点的标题路径；用于交付账里写「目标 / 章节 / 文档」 */
+function pathOf(state: V4GraphSlice, node: NodeRecord): string[] {
+  const titles: string[] = [node.title]
+  const seen = new Set<string>([node.id])
+  let current = node
+  for (;;) {
+    const parentId = parentsOf(state, current.id)[0]
+    if (!parentId || seen.has(parentId)) break
+    const parent = state.nodes[parentId]
+    if (!parent) break
+    titles.unshift(parent.title)
+    seen.add(parentId)
+    current = parent
+  }
+  const goal = state.goals.find((g) => g.id === node.goalId)
+  if (goal?.title && titles[0] !== goal.title) titles.unshift(goal.title)
+  return titles
+}
+
+type ApplyTeachingResult =
+  | { ok: true; teaching: string; replaced: number }
+  | { ok: false; error: string }
+
+/** node.edit 的局部替换：只动指定片段，不再整篇 read-modify-write */
+function applyTeachingEdit(current: string, input: Record<string, unknown>): ApplyTeachingResult {
+  const modes = ['replace', 'edits', 'range', 'append', 'prepend'].filter((k) => input[k] !== undefined)
+  if (modes.length === 0) {
+    return { ok: false, error: 'node.edit 要给 replace / edits / range / append / prepend 之一' }
+  }
+  if (modes.length > 1) {
+    return { ok: false, error: 'node.edit 一次只能用一种编辑方式：' + modes.join(' / ') }
+  }
+
+  const applyOne = (teaching: string, raw: unknown, label: string): ApplyTeachingResult => {
+    const spec = asRecord(raw)
+    const find = asText(spec.find)
+    if (!find) return { ok: false, error: `${label} 要给非空的 find` }
+    const withText = typeof spec.with === 'string' ? spec.with : typeof spec.to === 'string' ? spec.to : null
+    if (withText === null) return { ok: false, error: `${label} 要给 with（替换成什么；可为空字符串）` }
+    const count = teaching.split(find).length - 1
+    if (count === 0) return { ok: false, error: `${label} 没找到要替换的片段：${find.slice(0, 80)}` }
+    if (count > 1 && spec.all !== true) {
+      return { ok: false, error: `${label} 命中 ${count} 处，未写入；确认要全改就加 all: true，否则把 find 写得更精确` }
+    }
+    return { ok: true, teaching: teaching.split(find).join(withText), replaced: spec.all === true ? count : 1 }
+  }
+
+  if (input.replace !== undefined) return applyOne(current, input.replace, 'replace')
+
+  if (input.edits !== undefined) {
+    if (!Array.isArray(input.edits) || input.edits.length === 0) {
+      return { ok: false, error: 'edits 要给非空数组，每项 { find, with, all? }' }
+    }
+    if (input.edits.length > 20) return { ok: false, error: 'edits 一次最多 20 项' }
+    let teaching = current
+    let replaced = 0
+    for (let i = 0; i < input.edits.length; i++) {
+      const one = applyOne(teaching, input.edits[i], `edits[${i}]`)
+      if (!one.ok) return one
+      teaching = one.teaching
+      replaced += one.replaced
+    }
+    return { ok: true, teaching, replaced }
+  }
+
+  if (input.range !== undefined) {
+    const spec = asRecord(input.range)
+    const start = typeof spec.start === 'number' ? spec.start : NaN
+    const end = typeof spec.end === 'number' ? spec.end : NaN
+    if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end < start || end > current.length) {
+      return { ok: false, error: `range 的 start / end 不合法：start=${String(spec.start)} end=${String(spec.end)}，正文长度 ${current.length}` }
+    }
+    const text = typeof spec.text === 'string' ? spec.text : ''
+    return { ok: true, teaching: current.slice(0, start) + text + current.slice(end), replaced: 1 }
+  }
+
+  if (input.append !== undefined) {
+    if (typeof input.append !== 'string') return { ok: false, error: 'append 要给字符串' }
+    return { ok: true, teaching: current + input.append, replaced: 1 }
+  }
+
+  if (typeof input.prepend !== 'string') return { ok: false, error: 'prepend 要给字符串' }
+  return { ok: true, teaching: input.prepend + current, replaced: 1 }
+}
+
 function helpText(kind: NodeKind): Record<string, unknown> {
   const spec = NODE_KIND_REGISTRY[kind]
   return {
@@ -72,13 +164,18 @@ function helpText(kind: NodeKind): Record<string, unknown> {
     label: spec.label,
     summary: spec.agentDoc.summary,
     topology: '万能互联：任何类型都能互连；每个节点最多 1 个上游，下游不限。',
+    get: 'node.get(id) 回扁平对象：{ ok, id, kind, goalId, title, tags?, isRoot, detached, data, parents, children, path, updatedAt }。doc 正文在 res.data.teaching，不是 res.node.data.teaching；path 是标题路径数组。',
+    getExample:
+      'const n = await api.node.get(id)\nconst teaching = n.data.teaching // ✅ doc 正文\nconst where = n.path.join(" / ") // 目标 / 章节 / 文档\n// ❌ n.node.data.teaching 是 undefined',
+    listShape:
+      'node.list() 回 { ok, goalId, goalTitle, rootNodeId, count, nodes }；doc 节点带 teachingLength / hasTeaching，空正文不用再 get。',
     createFields: spec.agentDoc.createFields,
     updateFields: spec.agentDoc.updateFields,
     tags: '所有类型通用：可选字符串数组。node.create / node.update({ tags }) 可写；node.update({ tags: [] }) 清除；node.search 可按 tags 搜索。',
   }
 }
 
-/** 注册 11 条 `api.node.*`（顺序即注册顺序，与注册表里的展示顺序一致） */
+/** 注册 12 条 `api.node.*`（顺序即注册顺序，与注册表里的展示顺序一致） */
 export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost | undefined, log: SandboxCall[]): void {
   if (!host) return
   const state = (): V4GraphSlice => host.slice()
@@ -86,15 +183,28 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
   wrapApi(api, 'node.list', (args) => {
     const f = asRecord(args[0])
     const kind = typeof f.kind === 'string' ? kindOf(f.kind) : null
-    const goalId = typeof f.goalId === 'string' && f.goalId.trim() ? f.goalId.trim() : host.goalId()
+    const explicitGoal = typeof f.goalId === 'string' && f.goalId.trim() ? f.goalId.trim() : ''
+    const goalId = explicitGoal || host.goalId()
     const wantDetached = typeof f.detached === 'boolean' ? f.detached : undefined
     const s = state()
+    const goal = goalId ? s.goals.find((g) => g.id === goalId) : undefined
+    // 显式给了 goalId 却查不到时，不能回一个空数组让调用方猜「目标为空」还是「id 写错」
+    if (explicitGoal && !goal) {
+      return { ok: false, error: `目标 ${explicitGoal} 不存在；先 api.node.list() 不带 goalId 看当前目标` }
+    }
     const nodes = Object.values(s.nodes)
       .filter((n) => (goalId ? n.goalId === goalId : true))
       .filter((n) => (kind ? n.kind === kind : true))
       .filter((n) => (wantDetached === undefined ? true : isDetached(s, n.id) === wantDetached))
       .map((n) => liteOf(s, n))
-    return { goalId: goalId || null, count: nodes.length, nodes }
+    return {
+      ok: true,
+      goalId: goalId || null,
+      goalTitle: goal?.title ?? null,
+      rootNodeId: goal?.rootNodeId ?? null,
+      count: nodes.length,
+      nodes,
+    }
   }, log)
 
   wrapApi(api, 'node.search', (args) => {
@@ -166,6 +276,7 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
       data: view ?? node.data,
       parents,
       children,
+      path: pathOf(s, node),
       updatedAt: node.updatedAt,
     }
   }, log)
@@ -218,6 +329,7 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
         ...(res.node.tags?.length ? { tags: res.node.tags } : {}),
       },
       ...(res.diagnostics ? { diagnostics: res.diagnostics } : {}),
+      ...(res.diagnostics?.length ? { warnings: res.diagnostics } : {}),
     }
   }, log)
 
@@ -249,6 +361,36 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
         ...(res.node.tags?.length ? { tags: res.node.tags } : {}),
       },
       ...(res.diagnostics ? { diagnostics: res.diagnostics } : {}),
+      ...(res.diagnostics?.length ? { warnings: res.diagnostics } : {}),
+    }
+  }, log)
+
+  wrapApi(api, 'node.edit', (args) => {
+    const id = asText(args[0]).trim()
+    if (!id) return { ok: false, error: 'node.edit 要给文档节点 id' }
+    const s = state()
+    const node = s.nodes[id]
+    if (!node) return { ok: false, error: '没有 id 为「' + id + '」的节点（可能刚被删除）' }
+    if (node.kind !== 'doc') return { ok: false, error: 'node.edit 只支持 doc 文档节点；其他类型请用 node.update' }
+    const input = asRecord(args[1])
+    const current = (node.data as { teaching?: unknown }).teaching
+    const teaching = typeof current === 'string' ? current : ''
+    const applied = applyTeachingEdit(teaching, input)
+    if (!applied.ok) return applied
+    const reason = host.guard?.('update', node.kind, { data: { teaching: applied.teaching } })
+    if (reason) return { ok: false, error: reason }
+    const known = host.knownResourceIds?.()
+    const res = updateNode(s, id, { data: { teaching: applied.teaching } }, known ? { knownResourceIds: known } : undefined)
+    if (!res.ok) return { ok: false, error: res.error }
+    host.commit(res.state)
+    host.afterEdit?.(id, node.kind)
+    return {
+      ok: true,
+      id,
+      replaced: applied.replaced,
+      teachingLength: applied.teaching.length,
+      ...(res.diagnostics ? { diagnostics: res.diagnostics } : {}),
+      ...(res.diagnostics?.length ? { warnings: res.diagnostics } : {}),
     }
   }, log)
 

@@ -44,11 +44,12 @@ export function createHostOps(deps: HostOpsDeps): HostSandboxApi {
       // 入参强校验在调用口完成：形状写错当场回错误码，模型 rexecute 一次就能改对
       const checked = input.delivery === undefined ? null : validateDeliverySubmission(input.delivery)
       if (checked && !checked.ok) return { ok: false, code: 'DELIVERY_SCHEMA_INVALID', error: checked.error }
+      const added = checked?.value
       let merged = deps.work.delivery
-      if (checked?.value) {
+      if (added) {
         merged = mergeDelivery(
           merged ? { files: [...merged.files], sources: [...merged.sources] } : emptyDelivery(),
-          checked.value,
+          added,
         )
       }
       const body = merged && hasDelivery(merged) ? text + '\n\n' + renderDeliveryManifest(merged) : text
@@ -90,6 +91,9 @@ export function createHostOps(deps: HostOpsDeps): HostSandboxApi {
       return {
         ok: true,
         delivered: kind === 'delivery',
+        // thisCall 只数本次传入的；files / sources 保留累计值以兼容旧调用方
+        thisCall: { files: added?.files.length ?? 0, sources: added?.sources.length ?? 0 },
+        cumulative: { files: merged?.files.length ?? 0, sources: merged?.sources.length ?? 0 },
         files: merged?.files.length ?? 0,
         sources: merged?.sources.length ?? 0,
         ...(kind !== 'delivery' ? { kind } : {}),
