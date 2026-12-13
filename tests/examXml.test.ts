@@ -1,0 +1,155 @@
+/**
+ * 试卷 XML（`.exam.xml`）的专属语法与解析器：
+ * 卷面必须能脱离 store 单独存在、单独手改，且 Markdown / LaTeX / SVG 不被转义破坏。
+ */
+import { describe, expect, it } from 'vitest'
+import type { ExamPaper } from '../src/learn/exam/xml'
+import { emptyExamXml, parseExamXml, serializeExamXml } from '../src/learn/exam/xml'
+
+const paper: ExamPaper = {
+  examKind: 'test',
+  level: 'hard',
+  minutes: 60,
+  questions: [
+    {
+      id: 'q1',
+      type: 'single',
+      stem: '设 $f(x)=x^2$，求 $f\'(x)$。',
+      options: [
+        { id: 'A', text: '$2x$' },
+        { id: 'B', text: '$x$' },
+      ],
+      answer: ['A'],
+      rubric: '幂函数求导：$(x^n)\'=nx^{n-1}$。',
+      points: 5,
+    },
+    {
+      id: 'q2',
+      type: 'multiple',
+      stem: '下列哪些是奇函数？',
+      options: [
+        { id: 'A', text: '$x^3$' },
+        { id: 'B', text: '$x^2$' },
+        { id: 'C', text: '$\\sin x$' },
+      ],
+      answer: ['A', 'C'],
+      points: 6,
+    },
+    {
+      id: 'q3',
+      type: 'truefalse',
+      stem: '极限若存在则唯一。',
+      options: [
+        { id: 'true', text: '正确' },
+        { id: 'false', text: '错误' },
+      ],
+      answer: ['true'],
+      points: 2,
+    },
+    {
+      id: 'q4',
+      type: 'fill',
+      stem: '$\lim_{x\to 0}\frac{\sin x}{x}=$ ____。',
+      answer: ['1'],
+      points: 3,
+    },
+  ],
+}
+
+describe('试卷 XML 语法', () => {
+  it('序列化 → 解析保持卷面（Markdown / LaTeX / CDATA / 多选 / 对错 / 填空）', () => {
+    const xml = serializeExamXml(paper)
+    expect(xml).toContain('<exam version="1" kind="test" level="hard" minutes="60">')
+    expect(xml).toContain('<stem><![CDATA[设 $f(x)=x^2$')
+    expect(xml).toContain('<option id="A"><![CDATA[$2x$]]></option>')
+
+    const parsed = parseExamXml(xml)
+    expect(parsed.ok, parsed.ok ? '' : parsed.error).toBe(true)
+    if (!parsed.ok) return
+    expect(parsed.paper).toEqual(paper)
+  })
+
+  it('CDATA 里的 ]]> 会被安全拆开，不会截断 XML', () => {
+    const tricky: ExamPaper = {
+      examKind: 'quiz',
+      level: 'medium',
+      minutes: 0,
+      questions: [
+        {
+          id: 'q1',
+          type: 'short',
+          stem: '证明：]]> 不是结束标记。',
+          answer: ['用 CDATA 转义'],
+          points: 1,
+        },
+      ],
+    }
+    const parsed = parseExamXml(serializeExamXml(tricky))
+    expect(parsed.ok, parsed.ok ? '' : parsed.error).toBe(true)
+    if (parsed.ok) expect(parsed.paper.questions[0].stem).toContain(']]>')
+  })
+
+  it('空卷也是合法 XML；没有题目时题量为 0', () => {
+    const parsed = parseExamXml(emptyExamXml())
+    expect(parsed.ok, parsed.ok ? '' : parsed.error).toBe(true)
+    if (parsed.ok) {
+      expect(parsed.paper.questions).toEqual([])
+      expect(parsed.paper.examKind).toBe('quiz')
+    }
+  })
+
+  it('手写别名：<q> / <title> / <option> / <answer> 都能认', () => {
+    const parsed = parseExamXml(`
+      <paper kind="quiz" level="easy" minutes="0" title="手写卷">
+        <q id="1" type="single" points="2">
+          <title>1 + 1 = ?</title>
+          <option id="A">1</option>
+          <option id="B">2</option>
+          <answer>B</answer>
+        </q>
+      </paper>
+    `)
+    expect(parsed.ok, parsed.ok ? '' : parsed.error).toBe(true)
+    if (!parsed.ok) return
+    expect(parsed.paper.questions[0]).toMatchObject({
+      id: '1',
+      type: 'single',
+      stem: '1 + 1 = ?',
+      answer: ['B'],
+      points: 2,
+    })
+  })
+
+  it('题目包在 questions / sections 里也能解析，并带上根 title', () => {
+    const parsed = parseExamXml(`
+      <exam kind="test" level="medium" minutes="30" title="包装卷">
+        <questions>
+          <sections>
+            <part>
+              <question id="q1" type="judge"><stem>极限存在则唯一。</stem><answer>true</answer></question>
+            </part>
+          </sections>
+        </questions>
+      </exam>
+    `)
+    expect(parsed.ok, parsed.ok ? '' : parsed.error).toBe(true)
+    if (!parsed.ok) return
+    expect(parsed.paper.title).toBe('包装卷')
+    expect(parsed.paper.questions).toHaveLength(1)
+    expect(parsed.paper.questions[0]).toMatchObject({ id: 'q1', type: 'truefalse', answer: ['true'] })
+  })
+
+  it('根标签不对 / 单选缺答案时给出可修正的错误', () => {
+    const wrongRoot = parseExamXml('<lesson><question>一</question></lesson>')
+    expect(wrongRoot.ok).toBe(false)
+    if (!wrongRoot.ok) expect(wrongRoot.error).toContain('<exam>')
+
+    const noAnswer = parseExamXml(`
+      <exam kind="quiz" level="medium" minutes="0">
+        <question id="q1" type="single"><stem>一</stem><option id="A">甲</option><option id="B">乙</option></question>
+      </exam>
+    `)
+    expect(noAnswer.ok).toBe(false)
+    if (!noAnswer.ok) expect(noAnswer.error).toContain('缺少 answer')
+  })
+})

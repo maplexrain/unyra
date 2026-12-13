@@ -475,11 +475,11 @@ function fail(el: HTMLElement, stage: HTMLElement, message: string, source: stri
  * 需要时用 `api.design.component.get({ tag: 'Plot' })` 查询。
  *
  * 关于 graphType：function-plot 的采样器由 graphType 决定，默认 graphType 是
- * interval，只支持 linear / implicit。points、parametric、polar 必须显式换成
- * polyline / scatter 才会切到 builtIn 采样器，否则运行时会抛错。
+ * interval，只支持 linear / implicit。points、parametric、polar、vector、implicit
+ * 的 `<Plot>` 插槽转换器会写入合适的默认 graphType；仍可用 attrs.graphType 覆盖。
  * 变量名由采样器固定传参决定：参数曲线用 t，极坐标用 theta。
  */
-export const PLOT_SYNTAX_GUIDE = `函数图像：用三个反引号 + plot 包一段 JSON 插入可交互图像（如 \`\`\`plot { "data": [{ "fn": "x^2" }] } \`\`\`）。
-- 支持 title, xAxis, yAxis, data, annotations；支持 LaTeX 公式。
-- **xAxis / yAxis 是设置对象，不是变量名**：想控制显示范围就写 { "xAxis": { "domain": [-5, 5] } }；写成 "xAxis": "x" 会直接报错。函数变量固定用 x（参数方程用 t，极坐标用 theta），不需要声明。
-- 表达式写明乘号 (*)，开方写 sqrt(x) 或 nthRoot(x, 3)，避免分数指数。极坐标/参数方程等高级形态的写法用 \`api.design.component.get({ tag: 'Plot' })\` 查询。`
+export const PLOT_SYNTAX_GUIDE = `函数图像：用 \`\`\`component 围栏里的 <Plot> 插槽插入可交互图像（如 \`<Plot><div #fn>x^2</div></Plot>\`）。
+- 标签体只写 #插槽：可选 #title、#xAxis、#yAxis、多条 #fn / #parametric / #polar / #points / #vector / #implicit、多条 #annotation。
+- **xAxis / yAxis 是设置插槽，不是变量名**：控制范围写 \`<div #xAxis domain="-5,5"></div>\`；函数变量固定用 x（参数方程用 t，极坐标用 theta），不需要声明。
+- 表达式写明乘号 (*)，开方写 sqrt(x) 或 nthRoot(x, 3)，避免分数指数。参数曲线、极坐标、散点、向量、隐函数等高级形态的完整属性用 \`api.design.component.get({ tag: 'Plot' })\` 查询；旧 JSON 写法仍兼容，但新文档别再写 JSON。`

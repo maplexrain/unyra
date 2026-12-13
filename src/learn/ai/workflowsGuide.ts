@@ -12,20 +12,20 @@ export const WORKFLOWS_GUIDE = `## 内置工作流与任务规程
 
 ### 工作流清单总览
 - **开讲 (\`teach-node\`)**：摸底前置知识盲点后，生成针对性的教学讲义文档（参数: \`target\`）。
-- **生成结构 (\`outline\`)**：为当前知识点规划或重写直接子文档（只列一层，参数: \`target\`）。
-- **前置知识路径**：给尚未展开的文档规划「学它之前要先会什么」（规程同「生成结构」，视角换成前置依赖）。
+- **生成结构 (\`outline\`)**：为当前知识点生成或重写一篇学习路线教学文档，章节用点击学习链接声明，不预建子文档（参数: \`target\`）。
+- **前置知识路径**：给尚未展开的文档规划「学它之前要先会什么」（规程同「生成结构」，视角换成前置依赖，同样只写入口链接）。
 - **出卷 (\`exam\`)**：问清类型与难度，出一份带时限的试卷（参数: \`target\`）。
 - **阅卷 (\`exam-grade\`)**：判分并针对错题编写讲解（参数: \`target\`, \`attemptId\`）。
 - **超级实验室 (\`superlab\`)**：问清想做什么实验，生成可交互超级文档（参数: \`target\`, \`shell\`）。
 - **了解 (\`explain\`)**：就选中的文字写一条两三句的注解，划在正文上（参数: \`target\`, \`term\`, \`occurrence\`, \`snippet\`）。
 - **修复函数图像 (\`plot-fix\`)**：函数图像渲染失败时按报错与区间一次改完（参数: \`target\`, \`nodeTitle\`, \`reason\`, \`range\`, \`start\`, \`end\`, \`source\`）。
 - **浏览器操作 (\`browser-use\`)**：替用户操作智能体浏览器页签（参数: \`target\`）——规矩就是沙箱速查里 api.browser 那组的闭环纪律（index → 读 → 写、看图干活、不可逆先 ask）。
-- **生成课堂 (\`classroom\`)**：为课堂节点生成 16:9 画布动态课件——画面、DOM 视觉动作与语音讲解流（参数: \`target\`）。
+- **生成课堂 (\`classroom\`)**：生成 16:9 画布动态课件——画面、DOM 视觉动作与语音讲解流，落成 files 里的 .lesson.xml + 文件节点（参数: \`target\`）。
 - **压缩上下文 (\`compact\`)**：把前面的对话折成一份高保真交接摘要。
 
 ### 1.【开讲】教学文档生成（teach-node）
 1. 取材先看全图：api.node.list() 拿标题 / 形态 / 上下游，再 api.node.get(目标uuid) 一次看齐 data、parents 与 children（全图已讲过的小节从 children / list 里读，出现过的概念别重讲）；没有目标 uuid 时才只靠 list 判断。
-2. 列出学会这个主题绕不开的前置知识点（一般 3~6 条：太少说明没拆开，太多说明没抓住主干）。前置只进摸底表单与讲义正文，**不落成节点**——树由学习者点「点击学习」入口生长。**目标里还没有任何教学文档时**，走下面「生成结构」的冷启动分支：先建一篇主教学文档，再在它下面直接挂章节子文档；不要为了“有个根”而空建文档。
+2. 列出学会这个主题绕不开的前置知识点（一般 3~6 条：太少说明没拆开，太多说明没抓住主干）。前置只进摸底表单与讲义正文，**不落成节点**——下一层入口由上层路线里的「点击学习」链接生长。这一站只写目标节点自己的正文；需要指向下一站时可以用 \`unyra:learn\` 入口，但**不要**替它预建章节子文档，也不要为了“有个根”而空建文档。
 3. 权威查证（必做）：需要联网检索 / 原文时，直接用固定联网 api：\`api.web.search\` 检索权威来源（经典教材核心定义、高校讲义、官方规范），\`api.fetch\` 读 1~2 篇原文核对；检索与第 4 步摸底表单可以放在同一个 execute，不必等检索回来再发 ask。正文的心智阶梯与启发式推导由你自主设计，严禁照搬网页目录。
 4. 摸底提问：api.ask 出表单，**最多 3 题**——第 1 题问深度（「这一站按零基础铺开讲，还是快速过一遍、只讲容易踩的坑？」），第 2~3 题只挑最可能卡住的前置知识出单选（已掌握 / 会一点 / 完全不会）。需要检索时把 ask 与检索放同一个 execute；表单答完才继续，不要自问自答、不要跳过。
 5. 想清楚再动笔：按摸底定详略——「完全不会」的在文档开头「预备知识」一节先补讲（每条几段讲够用即止），「会一点」的点到为止，「已掌握」的直接用。标题一般不动，明显词不达意才连标题一起改。
@@ -33,28 +33,28 @@ export const WORKFLOWS_GUIDE = `## 内置工作流与任务规程
 7. 收尾：文末附「## 📚 参考资料与权威来源」（逐条列出标题与 URL，并同步进交付账的 sources）；最终 \`api.host.send({ text, delivery: { files: [{ path: uuid, action: 'updated' }] } })\` 把结论与交付账一起交回，再 api.ui.point(uuid) 把文档打开给用户看（哪步没落上就单独补一次）。
 - 边界：指令给了「目标节点」就只写它；没给就 api.node.list() 凭上下文判断这份讲义该落在哪个节点（判断不了 api.ask）；随指令附带的选段定位上下文以它为准。
 
-### 2.【生成结构】直接子文档规划（outline）
+### 2.【生成结构】学习路线文档（outline）
 0. **冷启动分支（优先判断，命中就整条走完）**：用户表达很模糊（例如只说「我想学 X」，没有明确范围、深度或目标节点），并且 \`api.node.list()\` 里**没有任何 \`kind:'doc'\` 教学文档节点**时，不要按常规流程找现成文档，也不要多轮空谈：
    - 先 \`api.ask\`：最多 2 题，只问「想学到什么程度」和「当前基础」，不要追问细枝末节；
    - ask 答完，再 \`api.web.search\` 检索权威教材并 \`api.fetch\` 读 1~2 篇核对主干；
-   - 建**一篇主教学文档**：\`api.node.create({ kind: 'doc', title: 主题 })\`（不传 parentId），同轮写好 \`description\` 与 \`teaching\` 正文；
-   - 在主文档下按学习顺序建 3~8 个**章节子文档**：\`api.node.create({ kind: 'doc', title, parentId: 主文档uuid })\`，每个写 1~2 句 \`description\`；
-   - 交付：\`api.host.send({ text, delivery: { files: [{ path: 主文档uuid, action: 'created', note: '主教学文档' }, …章节子文档 ] } })\`。
-   - 冷启动的产物是「一篇主教学文档 + 一层章节子文档」；章节正文等用户下一步再展开；**禁止废话、禁止钻牛角尖、速度优先**。
-1. 识别目标：文档 uuid；\`const d = await api.node.get(targetId)\`，看标题、\`data.teaching\` 与 \`children\`。若目标是一篇章节文档，本次任务就是把它这一层拆成 3~8 个直接子文档。
-2. 看现状：已有子文档**保留并复用**，标题能对上就更新其 \`description\`，不要重复建同名节点；\`api.node.list()\` 扫全局防同名冲突；上级文档 \`data.teaching\` 只看开头 2000 字，不要整篇读。
-3. 心智阶梯自拟 + 权威对照（必做）：分析目标的内在逻辑脉络，权衡学习者的心智跨度——哪些概念适合独立成篇、哪些只是同一篇里的小节。用 \`api.web.search\` 检索同类主题的权威教材，\`api.fetch\` 读 1~2 篇原文防主干遗漏；阶梯由你自主提炼重构，严禁复制粘贴网页目录。已有下级节点要与新计划对齐——同一个人同一层不该有两套说法。
-4. 落盘：按顺序逐章建文档，\`api.node.create({ kind: 'doc', title, parentId: targetId })\`；\`title\` 只写知识点本身（短名词短语，不加「第X章 / 专题 / 教程 / 深入理解 / 全面掌握」等无信息前缀），\`description\` 两三句（学什么、为什么排在这个位置）。已存在的章节只 \`api.node.update\` 标题 / 描述，不搬家、不重建。
-5. **章节必须直接挂在目标文档下**：\`parentId\` 只能是本次目标文档；**不要**另建其他类型节点承载章节，也不要把章节挂到更上层；子节点超过 5 个时按归纳规范在父级下建 group 收纳同级兄弟。
-6. **同级章节禁止首尾串联**：创建顺序就是学习顺序，**禁止** \`api.node.link(第0章, 第1章)\` 或任何同级章节链；只有跨分支的真实前置依赖才允许额外连边。
-7. 层级规矩：只写**直接子层级**一层为止——不要在这一轮给子文档再建孙辈；\`description\` 也不替孙辈规划。
-8. 收尾：\`api.ui.point(targetId)\` 打开目标文档，让用户看着结构更新；交付账列出新建 / 更新的章节子文档。指令给了「目标节点」就只写它那一层；没给就 \`api.node.list()\` 凭上下文判断（判断不了 \`api.ask\`）。
+   - 建**一篇学习路线教学文档**：\`api.node.create({ kind: 'doc', title: 主题, tags: [...] })\`（不传 parentId），同轮写好 \`description\` 与 \`teaching\` 正文；
+   - 正文按学习顺序写 3~8 个章节入口，每个都写成 \`[章节名](unyra:learn "为什么排在这里")\`；**不要**为章节调用 \`api.node.create\`，也不要建空 doc 占位；
+   - 交付：\`api.host.send({ text, delivery: { files: [{ path: 路线文档uuid, action: 'created', note: '学习路线教学文档' }] } })\`。
+   - 冷启动的产物是「一篇学习路线教学文档」；章节等学习者点击 learn 入口后再生成；**禁止废话、禁止钻牛角尖、速度优先**。
+1. 识别目标：文档 uuid；\`const d = await api.node.get(targetId)\`，看标题、\`data.teaching\` 与 \`children\`。若目标是一篇章节文档，本次任务就是把它这一站的下一层路线写进它自己的正文，而不是拆出子文档。
+2. 看现状：已有子文档**保留**（它们是用户点出来的资产），但本轮**不要新建或重建章节子文档**；正文里的 learn 入口用同名标题，点击时已有节点就直接跳过去。\`api.node.list()\` 只用于核对同名冲突与现有路线文档，不要整篇读上级正文。
+3. 心智阶梯自拟 + 权威对照（必做）：分析目标的内在逻辑脉络，权衡学习者的心智跨度——哪些概念适合独立成篇、哪些只是同一篇里的小节。用 \`api.web.search\` 检索同类主题的权威教材，\`api.fetch\` 读 1~2 篇原文防主干遗漏；阶梯由你自主提炼重构，严禁复制粘贴网页目录。已有同名节点要与新计划对齐——同一个人同一层不该有两套说法。
+4. 落盘：把路线写进目标文档自己的 \`data.teaching\`；目标已经有路线就改写同一篇，**不要另建“主文档”**。按学习顺序写 3~8 个章节入口：\`[章节名](unyra:learn "一句话说明它为什么排在这里")\`。\`章节名\` 只写知识点本身（短名词短语，不加「第X章 / 专题 / 教程 / 深入理解 / 全面掌握」等无信息前缀），它同时也是将来节点的标题，必须与已有同名节点完全一致。
+5. **章节只用入口声明，不建节点（铁律）**：**禁止** \`api.node.create({ kind: 'doc', parentId: targetId })\` 建章节，**禁止**建空 doc 占位，**禁止**用 \`api.node.link\` 把同级章节串成链。路线文档本身就是这一层的唯一载体；链接默认挂在当前路线文档下，跨层指向别的路线时才写 \`[章节名](unyra:learn?at=宿主文档标题 "说明")\`（标题空格写 \`%20\`）。
+6. 内容要求：路线是一篇可读的教学文档，不是目录清单——写清目标与边界、知识地图（依赖与分层）、阶段顺序、每站学什么 / 为什么现在学、1~3 个起点；正文里用 Markdown 标题与段落组织，章节入口嵌在对应阶段下。不要写「待生成」「占位」。
+7. 点击语义：学习者点 learn 入口时，同名节点已存在就跳转，不存在才由系统创建并自动开讲；所以本轮**不预建**任何章节节点，也不要为了保证可点击而建空节点。
+8. 收尾：\`api.ui.point(targetId)\` 打开路线文档，让用户看着路线更新；交付账只列这一篇路线文档。指令给了「目标节点」就只写它；没给就 \`api.node.list()\` 凭上下文判断（判断不了 \`api.ask\`）。
 
 ### 3.【出卷】试卷命题（exam）
 1. 摸清可考范围：读教学文档（c.teaching 分段看）、文件节点里的资料与上级同层内容 + 学科常识。**出卷只消费内容不生产内容**——补讲、写文档、调整树都与出卷轮无关。文档还空着时两选一：出**导学卷**（围绕节点标题与上级文档），或 api.ask 问「先出导学卷还是等文档生成后再出？」。唯独「先建节点补内容再出卷」不是。
 2. 问一次：api.ask 表单——① 试卷类型（单选：随堂小测 / 小考 / 大考，选项写清题量规模）；② 难度（单选：简易 / 中等 / 难 / 极难）；最多再加一道「有没有特别想考的章节」。**不要多问**（响铃已由系统做好，不必再调 tiktok）。
 3. 定时限：随堂小测不限时（minutes: 0）；其余按题量与难度估 minutes，下限 = 题目数 × 2，宁可宽一点。
-4. 查证与落卷：api.web.search 检索权威真题、标准题型、规范公式，api.fetch 读 1~2 份真题原文确认题型结构，严禁凭主观编造。api.node.create({ kind: "exam", title: 卷名, parentId: 目标uuid })（画布空壳原位复用）→ api.node.help('exam') 对一眼题目 JSON 契约 → await api.node.update(卷uuid, { data: { examKind, level, minutes, questions } }) 一次落卷。数学公式 LaTeX；需要图形的题给 image（完整 SVG）。
+4. 查证与落卷：api.web.search 检索权威真题、标准题型、规范公式，api.fetch 读 1~2 份真题原文确认题型结构，严禁凭主观编造。await api.exam.create({ title: 卷名, kind: "quiz"|"test"|"exam", level: "easy"|"medium"|"hard"|"extreme", minutes: 60, questions: [...] }) 一次落卷——它会把卷面写进目标 files/ 下的 .exam.xml 并复用画布空壳；**不要**再 api.node.create({ kind: "exam" })。数学公式 LaTeX；需要图形的题给 image（完整 SVG）。
 5. 收尾：对话里告诉用户试卷已生成并列出名称与题量，请用户开始作答。
 
 ### 4.【阅卷】判分与讲解（exam-grade）
@@ -69,7 +69,10 @@ export const WORKFLOWS_GUIDE = `## 内置工作流与任务规程
 ### 5.【超级实验室】可交互超级文档（superlab）
 1. 问需求：api.ask 一道简答题，给两三个贴合当前节点主题的示例选项帮用户起意。留空等于「你来定」：挑当前节点里最能帮助理解的一个知识点自拟实验，不必再问。
 2. 先想后写：确定实验演示什么规律或验证什么结论、用户怎么交互（按什么、改什么、看什么结果）、界面按什么顺序排。
-3. 落盘：指令给了「超级文档」壳 uuid 就写它；没给就 api.node.create({ kind: 'superdoc', title: 实验名, parentId: 目标uuid })。api.node.help('superdoc') 看格式规范（主题变量、moji-markdown、大小上限都在里面），await api.node.update(壳uuid, { data: { html } }) 写入一份完整可运行的自包含 HTML（名字不含 .html 后缀）。**背景色必须严格跟随主题**：html / body / 主容器用 var(--color-bg) 或 var(--color-sunken) / var(--color-surface)，禁止写死 #fff / white / 浅灰——深色主题下不允许出现一块白底。复杂计算函数用 api.method.create 保存、页面里 api.method.call 调用。
+3. 落盘：超级文档已经变成 **files 里的真实 .html + 文件节点**（viewer = 'superdoc'），不再建 superdoc 节点。
+   - 指令给了「超级文档」壳 uuid：api.node.get(壳uuid) 拿 url，直接 await api.files.write(url, html) 覆盖；
+   - 没给壳：先写 @files/superdocs/<实验名>.html，再 api.node.create({ kind: 'file', title: 实验名, parentId: 目标uuid, data: { fileKind: 'local', url: '@files/superdocs/<实验名>.html', pathBound: true, viewer: 'superdoc' } })。
+   - HTML 必须是完整自包含文档，并在 <head> 里带 <meta name="unyra-viewer" content="superdoc">（少了这个，复制/改名后会退化成普通 HTML 预览）。写前可 api.node.help('file') 看字段。**背景色必须严格跟随主题**：html / body / 主容器用 var(--color-bg) 或 var(--color-sunken) / var(--color-surface)，禁止写死 #fff / white / 浅灰——深色主题下不允许出现一块白底。复杂计算函数用 api.method.create 保存、页面里 api.method.call 调用。
 4. 收尾：\`api.host.send({ text, delivery: { files: [{ path: 实验uuid, action: 'created', note: '一句话说明这个实验' }] } })\` 一并交回，再用一两句话告诉用户这个实验能玩什么。
 
 ### 6.【了解】划词注解（explain）
@@ -102,7 +105,8 @@ export const WORKFLOWS_GUIDE = `## 内置工作流与任务规程
 5. **音效设计美学（Sound as Punctuation）**：
    - **克制原则：音效是标点，不是背景墙**：一幕只给 **1~3 个戏剧转折/顿悟/定论点**配 \`params.sfx\`（或进幕 \`scene.sfx\`），其余动作静默推进。
    - **声画通感对照**：大横幅登场用 \`swell\`，双栏/换幕滑入用 \`whoosh\` / \`swish\`，展卷/翻面用 \`paper\`，步骤/节点逐条用 \`tick\`，核心顿悟用 \`chime\` / \`sparkle\`，追光/流光用 \`glass\` / \`shimmer\` / \`focus\`，误区震颤用 \`error\`，悬念拷问用 \`tension\` / \`heartbeat\`；\`countUp\`（\`count\`）、\`typewriter\`（\`typing\`）、\`stamp\`（\`stamp\`）、\`tada\`（\`success\`）已自带音效，不想响传 \`sfx: "none"\`。
-6. **开场介绍 + 收束提示（必做）**：第一幕必须先介绍本次课堂——主题是什么、为什么要学、将按什么路线展开；先让封面/标题/路线图出现，再开口，不要一上来就讲第一个知识点。最后一幕必须明确收束——用一两句话总结本课要点，并说出「本次课堂到这里，我们下次见」这类结束语；不要说完最后一个知识点就突然停住。讲解不是念 PPT——嘴里讲直觉、类比与设问（「注意看这里」「你发现了吗？」），\`speak.text\` **严禁句号（。和 .）**，每句 8-16 字（上限 20），几乎每句 speak 前都先有 1~2 个 visual 把内容摆出来。用 \`await api.node.update("{{target}}", { data: { course } })\` 一次落盘（标题一并改就加 \`title\`）；回执带 error 必须修好重交，warnings（句号 / 超长句 / 未知音效名 / data-hidden 死锁 / 旧 checkpoint）也一并修净；交付前可 \`api.classroom.check({ target: 课堂uuid })\` 复查，最后 \`api.host.send({ text, delivery: { files: [{ path: 课堂uuid, action: "updated", note: '一句话说明' }] } })\` 一并交回。
+6. **开场介绍 + 收束提示（必做）**：第一幕必须先介绍本次课堂——主题是什么、为什么要学、将按什么路线展开；先让封面/标题/路线图出现，再开口，不要一上来就讲第一个知识点。最后一幕必须明确收束——用一两句话总结本课要点，并说出「本次课堂到这里，我们下次见」这类结束语；不要说完最后一个知识点就突然停住。讲解不是念 PPT——嘴里讲直觉、类比与设问（「注意看这里」「你发现了吗？」），\`speak.text\` **严禁句号（。和 .）**，每句 8-16 字（上限 20），几乎每句 speak 前都先有 1~2 个 visual 把内容摆出来。
+7. **落盘是 XML 文件，不是节点字段**：\`const { xml } = await api.classroom.xml(course)\` → \`await api.files.write('@files/classrooms/{{课堂名}}.lesson.xml', xml)\` → \`api.node.create({ kind: 'file', title: '{{课堂名}}', parentId: '{{target}}', data: { fileKind: 'local', url: '@files/classrooms/{{课堂名}}.lesson.xml', pathBound: true, viewer: 'classroom' } })\`。目标下已有课堂文件时，读它的 url 直接覆盖，不重复建节点。回执带 error 必须修好重交；交付前 \`api.classroom.check({ xml })\` 复查（XML 语法 + auditCourse 一起跑），warnings（句号 / 超长句 / 未知音效名 / data-hidden 死锁 / 旧 checkpoint）也一并修净；最后 \`api.host.send({ text, delivery: { files: [{ path: 课堂文件节点uuid, action: "created", note: '一句话说明' }] } })\` 一并交回。
 `
 
 /**
@@ -194,5 +198,16 @@ export function workflowGuideFor(ids?: ReadonlySet<string> | null): string {
 export function compactWorkflowSection(): string {
   const sec = SECTIONS['compact']
   return '### 【压缩上下文】长会话交接摘要（compact）\n' + (sec?.body ?? '')
+}
+
+/**
+ * 单个内置工作流的规程全文（标题 + 正文），供文件内容生成说明库复用。
+ *
+ * 说明库不能再手抄一份「课堂该长什么样」：这里返回的就是 role / work 首轮看到的
+ * 同一段规程，避免 schema 与真正的工作流纪律漂移。
+ */
+export function workflowSectionFor(id: string): string {
+  const sec = SECTIONS[id]
+  return sec ? `### ${sec.title}\n${sec.body}` : ''
 }
 

@@ -9,8 +9,52 @@ import type { Exam, ExamAnswer, ExamAttempt } from '../exam'
 import { gradeObjectiveAll, isAutoGradable } from '../exam'
 import { newAttempt, settleAttempt } from '../examRecords'
 import { appendExamAttemptInStore, patchNodeDataInStore } from './storeOps'
-import { getNodesByKind, getParent } from './selectors'
+import { getParent } from './selectors'
 import type { NodeRecord } from './types'
+import type { ExamData } from './model'
+
+const EMPTY_EXAM: ExamData = {
+  examKind: 'quiz',
+  level: 'medium',
+  minutes: 0,
+  questions: [],
+  attempts: [],
+}
+
+/** 试卷文件节点：`kind:'file' + data.viewer:'exam'`。旧 `kind:'exam'` 仍兼容。 */
+export function isExamFileNode(node: NodeRecord | undefined): node is NodeRecord<'file'> {
+  if (!node || node.kind !== 'file') return false
+  const data = (node as NodeRecord<'file'>).data
+  return data.viewer === 'exam' || /\.exam\.xml$/i.test(data.url ?? '')
+}
+
+/**
+ * 把「试卷文件」投影成 `NodeRecord<'exam'>` 给旧 UI / 引擎复用。
+ *
+ * 投影保留同一个 id / goalId / 父边 / createdAt，因此 `findUpstreamDoc`、页签、
+ * 作答记录行仍然按同一个节点 id 工作；只是 data 换成 `ExamData`。
+ */
+export function examRecordOf(store: LearnStore, id: string): NodeRecord<'exam'> | undefined {
+  const node = store.nodes[id]
+  if (!node) return undefined
+  if (node.kind === 'exam') return node as NodeRecord<'exam'>
+  if (!isExamFileNode(node)) return undefined
+  return {
+    ...(node as unknown as NodeRecord<'exam'>),
+    kind: 'exam',
+    data: node.data.exam ?? EMPTY_EXAM,
+  } as NodeRecord<'exam'>
+}
+
+/** 全部试卷记录（旧 exam 节点 + 新试卷文件节点），按创建时间稳定排序。 */
+export function examRecordsOf(store: LearnStore): NodeRecord<'exam'>[] {
+  const out: NodeRecord<'exam'>[] = []
+  for (const node of Object.values(store.nodes)) {
+    if (node.kind === 'exam') out.push(node as NodeRecord<'exam'>)
+    else if (isExamFileNode(node)) out.push(examRecordOf(store, node.id) as NodeRecord<'exam'>)
+  }
+  return out.sort((a, b) => a.createdAt - b.createdAt)
+}
 
 export function toExam(store: LearnStore, rec: NodeRecord<'exam'>): Exam {
   return {
@@ -28,12 +72,12 @@ export function toExam(store: LearnStore, rec: NodeRecord<'exam'>): Exam {
 }
 
 export function examByIdInStore(store: LearnStore, examId: string): Exam | undefined {
-  const rec = getNodesByKind(store, 'exam').find((e) => e.id === examId)
+  const rec = examRecordsOf(store).find((e) => e.id === examId)
   return rec ? toExam(store, rec) : undefined
 }
 
 export function examsOfNodeInStore(store: LearnStore, nodeId: string): Exam[] {
-  return getNodesByKind(store, 'exam')
+  return examRecordsOf(store)
     .filter((rec) => getParent(store, rec.id)?.id === nodeId)
     .sort((a, b) => a.createdAt - b.createdAt)
     .map((rec) => toExam(store, rec))
@@ -47,7 +91,7 @@ export function latestExamOfNodeInStore(store: LearnStore, nodeId: string): Exam
 export function ongoingAttemptInStore(
   store: LearnStore,
 ): { exam: Exam; attempt: ExamAttempt } | undefined {
-  for (const rec of getNodesByKind(store, 'exam')) {
+  for (const rec of examRecordsOf(store)) {
     const attempt = rec.data.attempts.find((a) => a.status === 'ongoing')
     if (attempt) return { exam: toExam(store, rec), attempt }
   }
@@ -59,7 +103,7 @@ export function findExamAttemptInStore(
   examId: string,
   attemptId: string,
 ): ExamAttempt | undefined {
-  const rec = getNodesByKind(store, 'exam').find((e) => e.id === examId)
+  const rec = examRecordsOf(store).find((e) => e.id === examId)
   return rec?.data.attempts.find((a) => a.id === attemptId)
 }
 
@@ -70,7 +114,7 @@ export function startExamAttemptInStore(
   at: number,
   forceSubmit: boolean,
 ): LearnStore {
-  const rec = getNodesByKind(store, 'exam').find((e) => e.id === examId)
+  const rec = examRecordsOf(store).find((e) => e.id === examId)
   if (!rec || rec.data.attempts.some((a) => a.status === 'ongoing')) return store
   const r = appendExamAttemptInStore(store, examId, newAttempt(attemptId, at, forceSubmit))
   return r.ok ? r.store : store
@@ -82,7 +126,7 @@ export function submitExamAttemptInStore(
   attemptId: string,
   at: number,
 ): LearnStore {
-  const rec = getNodesByKind(store, 'exam').find((e) => e.id === examId)
+  const rec = examRecordsOf(store).find((e) => e.id === examId)
   const attempt = rec?.data.attempts.find((a) => a.id === attemptId)
   if (!rec || !attempt || attempt.status !== 'ongoing') return store
   const exam = toExam(store, rec)
@@ -101,7 +145,7 @@ export function abandonExamAttemptInStore(
   attemptId: string,
   at: number,
 ): LearnStore {
-  const rec = getNodesByKind(store, 'exam').find((e) => e.id === examId)
+  const rec = examRecordsOf(store).find((e) => e.id === examId)
   const attempt = rec?.data.attempts.find((a) => a.id === attemptId)
   if (!rec || !attempt || attempt.status !== 'ongoing') return store
   const settled = settleAttempt(attempt, toExam(store, rec), { status: 'abandoned', at })
@@ -128,7 +172,7 @@ export function gradeExamAttemptInStore(
   attemptId: string,
   payload: GradePayload,
 ): { store: LearnStore; ok: boolean; message: string } {
-  const rec = getNodesByKind(store, 'exam').find((e) => e.id === examId)
+  const rec = examRecordsOf(store).find((e) => e.id === examId)
   const attempt = rec?.data.attempts.find((a) => a.id === attemptId)
   if (!rec || !attempt) return { store, ok: false, message: '找不到这一次考试' }
   if (attempt.status === 'abandoned') return { store, ok: false, message: '这一次是放弃的，判 0 分、不判分（这是用户的选择）' }

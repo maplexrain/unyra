@@ -30,6 +30,7 @@ import { installPathList } from './api/pathList'
 import { installMcp } from './api/mcp'
 import { installClassroom } from './api/classroom'
 import { installDesign } from './api/design'
+import { installFileSpec } from './api/fileSpec'
 
 /** 把结果裁到上限：宁可给模型一段被截断的内容，也不要它被 413 顶回来 */
 export function clip(text: string, limit = MAX_RESULT_CHARS): string {
@@ -115,6 +116,8 @@ export function buildApi(opts: SandboxOptions, log: SandboxCall[] = []): BuiltAp
   installClassroom(api, opts, log)
   // 文档设计域：component.list / component.get / component.register / component.update / component.delete
   installDesign(api, opts, log)
+  // 文件内容生成说明库：fileSpec.list（清单）/ get（详细 schema）/ validate（写后自检，work 层）
+  installFileSpec(api, opts, log)
 
   /*
    * 节点宇宙（api.node）：11 条扁平值通道（list / search / get / create / update / delete /

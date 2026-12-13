@@ -241,8 +241,8 @@ export const BUILTIN_DOC_COMPONENTS: DocumentComponentDef[] = [
     ],
     example: `<Quiz>
   <div #title>快问快答 · 概念自检</div>
-  <div #question>如果将单摆的摆球质量增加一倍，其固有周期 T 会如何变化？</div>
-  <div #answer>保持不变。周期 T = 2π√(L/g) 仅由摆长与重力加速度决定，与摆球质量无关。</div>
+  <div #question>如果将单摆的摆球质量增加一倍，其固有周期 $T$ 会如何变化？</div>
+  <div #answer>保持不变。周期 $T = 2\\pi\\sqrt{L/g}$ 仅由摆长与重力加速度决定，与摆球质量无关。</div>
 </Quiz>`,
   },
   /* ---------- 原 Markdown 围栏迁移来的 6 个内置视觉组件 ---------- */
@@ -251,18 +251,49 @@ export const BUILTIN_DOC_COMPONENTS: DocumentComponentDef[] = [
     tag: 'Plot',
     name: '函数图像',
     description:
-      '函数、参数曲线、极坐标、散点、向量与隐函数的矢量图。正文写 plot 的 JSON（与旧 ```plot 完全一致）：' +
-      'xAxis/yAxis 为对象；data 每项须为 fn / parametric / polar / points / vector / implicit 之一，' +
-      '其中后五种必须写 graphType。乘号写 *，开方写 sqrt(x)。',
+      '函数、参数曲线、极坐标、散点、向量与隐函数的矢量图。标签体用 #插槽声明坐标轴、曲线与标注；' +
+      '旧文档里直接写 JSON 的写法仍然兼容。乘号写 *，开方写 sqrt(x)，表达式不要包 $。',
     category: 'data',
     source: 'builtin',
     builtinFence: 'plot',
-    payload: '标签体直接写 JSON；不要包 ```plot 围栏，也不要用 #插槽。',
+    payload:
+      '标签体只写 #插槽：可选 #title、#xAxis、#yAxis、多条 #fn / #parametric / #polar / #points / #vector / #implicit、多条 #annotation。' +
+      '曲线标签的正文写表达式（参数曲线也可用 x/y 属性）；不要包 ```plot 围栏，不要写整段 JSON。',
     attrs: [
-      { name: 'title', description: '可选；仅用于设计资源里识别，不覆盖 JSON 内的 title' },
+      { name: 'title', description: '可选；图标题（也可写 #title 插槽）' },
+      { name: 'height', description: '可选；图像高度（px）' },
+      { name: 'width', description: '可选；图像宽度（px）' },
+      { name: 'grid', description: '可选；true/false 是否显示网格' },
+      { name: 'disableZoom', description: '可选；true/false 是否禁用缩放' },
+      { name: 'xDomain', description: '可选；没有 #xAxis 时直接写 x 轴范围，如 "-5,5"' },
+      { name: 'yDomain', description: '可选；没有 #yAxis 时直接写 y 轴范围，如 "-1,10"' },
     ],
-    example: `<Plot>
-{"data":[{"fn":"x^2","color":"#a8432f","derivative":{"fn":"2*x","x0":1}}],"xAxis":{"domain":[-5,5]},"yAxis":{"domain":[-1,10]}}
+    slots: [
+      { name: 'title', description: '图标题；正文写标题文字' },
+      { name: 'xAxis', description: 'x 轴；attrs: domain="[min,max]" label="x" type="linear|log" invert position' },
+      { name: 'yAxis', description: 'y 轴；attrs: domain="[min,max]" label="y" type="linear|log" invert position' },
+      {
+        name: 'fn',
+        description:
+          '函数曲线；正文写表达式（如 x^2）。attrs: color、range="[a,b]"、nSamples、derivative="2*x"、derivativeAt="1"、graphType',
+      },
+      {
+        name: 'parametric',
+        description:
+          '参数曲线；attrs: x="cos(t)" y="sin(t)"（也可在正文写 x=…; y=…）、range="[a,b]"、color、graphType',
+      },
+      { name: 'polar', description: '极坐标曲线；正文写 r 表达式，或 attrs.r="1+cos(theta)"；attrs: range、color、graphType' },
+      { name: 'points', description: '散点；attrs.points="1,1;2,4;3,9"（或正文写点列）、color、graphType' },
+      { name: 'vector', description: '向量；attrs.vector="1,2" offset="0,0"、color、graphType' },
+      { name: 'implicit', description: '隐函数；正文写方程（如 x^2+y^2=1），或 attrs.expr；attrs: color、graphType' },
+      { name: 'curve', description: '通用曲线插槽：用 attrs.type 选 fn/parametric/polar/points/vector/implicit' },
+      { name: 'annotation', description: '图上的文字标注；attrs.x、attrs.y，正文写标注文字' },
+    ],
+    example: `<Plot title="抛物线与其切线" height="360">
+  <div #xAxis domain="-5,5" label="x"></div>
+  <div #yAxis domain="-1,10" label="y"></div>
+  <div #fn derivative="2*x" derivativeAt="1">x^2</div>
+  <div #annotation x="1" y="1">切点 (1, 1)</div>
 </Plot>`,
   },
   {

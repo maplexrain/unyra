@@ -77,7 +77,7 @@ import {
   type StructureMap,
 } from '../../../learn/structure'
 import { t } from '../../../i18n'
-import { GRID_PX, type ChannelResult, type MenuState } from './canvasTypes'
+import { GRID_PX, type ChannelReply, type ChannelResult, type MenuState } from './canvasTypes'
 
 const NO_NEW_CARD_IDS: string[] = []
 export const TOUR_SEEN_KEY = 'unyra:structure:tour-seen'
@@ -150,7 +150,12 @@ export interface StructureCanvasProps {
     at?: { x: number; y: number },
     extra?: Record<string, unknown>,
   ) => { uuid: string; title?: string } | { error: string }
-  onBindFile?: (nodeUuid: string, patch: { fileKind?: FileNodeKind; url?: string; title?: string; titleCustomized?: boolean; pathBound?: boolean; manualPath?: boolean }) => ChannelResult
+  /** 文件二级项：先落真实文件再建节点（异步） */
+  onCreateFilePreset?: (
+    preset: import('./canvasTypes').PalettePreset,
+    under: string | null,
+  ) => Promise<{ uuid: string; title?: string; toast?: string } | { error: string }>
+  onBindFile?: (nodeUuid: string, patch: { fileKind?: FileNodeKind; url?: string; title?: string; titleCustomized?: boolean; pathBound?: boolean; manualPath?: boolean; contentEmpty?: boolean; viewerMeta?: Record<string, number> }) => ChannelResult
   /** 待绑定的网页卡：把卡面输入框的地址写进节点（只写一次，之后锁死） */
   onBindWebUrl?: (nodeUuid: string, raw: string) => ChannelResult
   /** 删除节点（统一通道：删谁只删谁） */
@@ -167,6 +172,8 @@ export interface StructureCanvasProps {
   onReorderGroupMember?: (groupUuid: string, memberUuid: string, toIndex: number) => ChannelResult
   /** 改笔记名（宿主走笔记节点的 editContent，页签跟着改） */
   onRenameNote?: (noteUuid: string, to: string) => ChannelResult
+  /** 通用节点改名：标题行右侧铅笔按钮 / 右键菜单共用 */
+  onRenameNode?: (nodeUuid: string, title: string) => ChannelReply
   /** 视频卡上选一个视频绑到本目标（统一通道：与 agent 的 editContent({ videoId }) 同一条路）；null = 解绑 */
   onBindVideo?: (nodeUuid: string, videoId: string | null) => ChannelResult
   /** 打开绑定的视频（打开它 = 一并打开本目标的页签组，见 LearnWorkspace 的 openTab） */
@@ -188,6 +195,10 @@ export interface StructureCanvasProps {
   onOpenClassroom?: (classroomId: string) => void
   /** 生成互动课堂 */
   onGenerateClassroom?: (classroomId: string) => void
+  /** 文件空壳的内容生成：发到群聊，由对应 agent 查说明库后写回真实文件 */
+  onGenerateFileContent?: (nodeUuid: string) => void
+  /** 开始考试前把 .exam.xml 重新解析进节点缓存（修掉卡面有题、考试 0 题） */
+  onSyncExamFile?: (nodeUuid: string) => Promise<LearnStore | null>
   /** 用户按到一张卡：清掉这张卡的新节点标记 */
   onMarkNodeSeen?: (nodeUuid: string) => void
   /** 新节点进入可视区域：浮层据此记下「这次浏览见过它」，关闭时再批量已读 */
@@ -209,6 +220,7 @@ export const StructureCanvas = memo(function StructureCanvas({
   docs,
   exams,
   onCreateNode,
+  onCreateFilePreset,
   onDeleteNode,
   onConnect,
   onDisconnect,
@@ -216,6 +228,7 @@ export const StructureCanvas = memo(function StructureCanvas({
   onRemoveFromGroup,
   onReorderGroupMember,
   onRenameNote,
+  onRenameNode,
   onBindVideo: _onBindVideo,
   onOpenVideo,
   onOpenVideoNode,
@@ -226,6 +239,8 @@ export const StructureCanvas = memo(function StructureCanvas({
   onOpenFileNode,
   onOpenClassroom,
   onGenerateClassroom,
+  onGenerateFileContent,
+  onSyncExamFile,
   onMarkNodeSeen,
   onNewNodeVisible,
   active = true,
@@ -285,6 +300,8 @@ export const StructureCanvas = memo(function StructureCanvas({
    * 多选目前只服务一件事：Delete 一把删（逐个走统一通道）。
    */
   const [multiIds, setMultiIds] = useState<Set<string> | null>(null)
+  /** 小地图拖视口也算拖镜头：和画布 pan 一样收起左侧节点菜单 */
+  const [minimapPanning, setMinimapPanning] = useState(false)
 
   /** 拖动中的节点位置（只在本地，松手才写回坐标表）；整组拖时 moves 带上每一张的新位置 */
   const [draft, setDraft] = useState<{
@@ -321,6 +338,7 @@ export const StructureCanvas = memo(function StructureCanvas({
     flushPendingCamera,
     animTimer,
     fit,
+    animateCamera,
     focusPoint,
     focusCard,
     toWorld,
@@ -377,12 +395,33 @@ export const StructureCanvas = memo(function StructureCanvas({
     byId, edges, selectedId, setSelectedId, setSelectedEdge, setMultiIds, clearMenu: () => setMenu(null),
   })
 
-  /** 准星：只留上下游 + 复用双击的阅读位（140% / 垂直 40%） */
+  /** 单击聚焦前的镜头快照：退出聚焦时原样还回去；双击聚焦不写这份快照 */
+  const focusCameraRef = useRef<{ x: number; y: number; zoom: number } | null>(null)
+  const prevFocusRootRef = useRef<string | null>(null)
+
+  /** 准星 / 单击：选中 + 上下游聚焦。只有从「未聚焦」进入时才记录镜头。 */
   const focusNodeWithCamera = useCallback((uuid: string) => {
+    if (!focusRootId) focusCameraRef.current = { ...cameraRef.current }
     focusNode(uuid)
     const card = byId.get(uuid)
     if (card) focusCard(card)
-  }, [byId, focusCard, focusNode])
+  }, [byId, cameraRef, focusCard, focusNode, focusRootId])
+
+  /** 双击：只聚焦，不记录也不恢复镜头 */
+  const focusNodeNoRestore = useCallback((card: CardView) => {
+    focusCameraRef.current = null
+    focusNode(card.uuid)
+    focusCard(card)
+  }, [focusCard, focusNode])
+
+  useEffect(() => {
+    const wasFocused = prevFocusRootRef.current
+    prevFocusRootRef.current = focusRootId
+    if (!wasFocused || focusRootId || !focusCameraRef.current) return
+    const saved = focusCameraRef.current
+    focusCameraRef.current = null
+    animateCamera(saved)
+  }, [focusRootId, animateCamera])
 
   // 性能优化：预先构建上游边索引集合与归属缓存，消除卡片渲染时的 O(N*E) 暴力搜索
   const upstreamEdgeSet = useMemo(() => {
@@ -509,6 +548,7 @@ export const StructureCanvas = memo(function StructureCanvas({
     onConnect,
     onCreateNode: createNodeOnCanvas,
     onRenameNote,
+    onRenameNode,
     onBindFile,
     onUpdateVideoNode,
     onOpenVideo,
@@ -545,6 +585,8 @@ export const StructureCanvas = memo(function StructureCanvas({
     marquee,
     paletteAt,
     paletteKind,
+    palettePreset,
+    panning,
     candidateIds,
   } = useCanvasPointer({
     tourOpen,
@@ -572,7 +614,8 @@ export const StructureCanvas = memo(function StructureCanvas({
     flushPendingCamera,
     setAnimating,
     fit,
-    focusCard,
+    onFocusNode: focusNodeWithCamera,
+    onFocusNodeNoRestore: focusNodeNoRestore,
     toWorld,
     report,
     removeNode,
@@ -581,6 +624,7 @@ export const StructureCanvas = memo(function StructureCanvas({
     writePos,
     writePositions,
     onCreateNode: createNodeOnCanvas,
+    onCreateFilePreset,
     onAddToGroup,
     onToast,
     onDisconnect,
@@ -752,7 +796,10 @@ export const StructureCanvas = memo(function StructureCanvas({
           toggleProjDir={toggleProjDir}
           onOpenProjectFile={onOpenProjectFile}
           onUpdateVideoNode={onUpdateVideoNode}
+          onRenameNode={onRenameNode}
           onGenerateClassroom={onGenerateClassroom}
+          onGenerateFileContent={onGenerateFileContent}
+          onSyncExamFile={onSyncExamFile}
           onOpenFileNode={onOpenFileNode}
           onBindFile={onBindFile}
           onBindWebUrl={onBindWebUrl}
@@ -826,8 +873,9 @@ export const StructureCanvas = memo(function StructureCanvas({
         boundsRef={boundsRef}
         viewRef={viewRef}
         scheduleCameraUpdate={scheduleCameraUpdate}
+        onPanningChange={setMinimapPanning}
       />
-      <CanvasPalette paletteRef={paletteRef} />
+      <CanvasPalette paletteRef={paletteRef} hidden={panning || minimapPanning} />
 
       <CanvasControls
         camera={camera}
@@ -847,7 +895,9 @@ export const StructureCanvas = memo(function StructureCanvas({
         onOpenTour={handleOpenTour}
       />
 
-      {paletteKind && paletteAt && <CanvasPaletteGhost paletteKind={paletteKind} paletteAt={paletteAt} />}
+      {paletteKind && paletteAt && (
+        <CanvasPaletteGhost paletteKind={paletteKind} palettePreset={palettePreset} paletteAt={paletteAt} />
+      )}
       {/* 新手教学：全屏遮罩挖洞、逐步指路，随时可退（见 StructureTour） */}
       {tourOpen && <StructureTour onClose={handleCloseTour} />}
 

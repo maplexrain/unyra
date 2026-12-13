@@ -47,9 +47,10 @@ export const superdocKind: NodeKindSpec<'superdoc'> = {
   },
 
   agentDoc: {
-    summary: '超级文档节点——一份可交互 HTML（按钮可回调 api.method / api.node）。标题即名字，改标题不动 md。',
-    createFields: 'title、data.html（非空，≤ 120000 字符）',
-    updateFields: 'title、data.html（整份替换）',
+    summary:
+      '[兼容旧数据] 超级文档已改为 files/superdocs/*.html + file 节点的 viewer=superdoc；新内容不要建 superdoc 节点，node.create 会拒绝。',
+    createFields: '仅旧数据读取；新内容用 api.files.write + node.create({ kind:"file", data:{ viewer:"superdoc" } })',
+    updateFields: '仅旧数据读取；新内容直接改文件（files.write）',
   },
 
   toAgentView(node) {

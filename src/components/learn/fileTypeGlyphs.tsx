@@ -74,3 +74,33 @@ export function EbookFileGlyph(props: GlyphProps) {
     </Paper>
   )
 }
+
+/** 试卷族：琥珀纸页 + 白色题行与勾选 */
+export function ExamFileGlyph(props: GlyphProps) {
+  return (
+    <Paper color="#B45309" {...props}>
+      <path d="M4.2 6.1h5.2M4.2 8.1h5.2M4.2 10.1h3.1" stroke="#fff" strokeWidth=".85" strokeLinecap="round" />
+      <path d="m9.9 9.9 1.1 1.1 2-2.2" fill="none" stroke="#fff" strokeWidth=".95" strokeLinecap="round" strokeLinejoin="round" />
+    </Paper>
+  )
+}
+
+/** 课堂族：青绿纸页 + 白色播放三角 */
+export function ClassroomFileGlyph(props: GlyphProps) {
+  return (
+    <Paper color="#0F766E" {...props}>
+      <rect x="3.8" y="6.2" width="8.4" height="5.4" rx=".9" fill="none" stroke="#fff" strokeWidth=".85" />
+      <path d="M7.1 7.8v2.8l2.6-1.4z" fill="#fff" />
+    </Paper>
+  )
+}
+
+/** 超级文档族：靛蓝纸页 + 白色四角星，和普通 HTML 明确分开 */
+export function SuperdocFileGlyph(props: GlyphProps) {
+  return (
+    <Paper color="#4F46E5" {...props}>
+      <path d="M8 4.9l.85 2.25L11.1 8l-2.25.85L8 11.1l-.85-2.25L4.9 8l2.25-.85z" fill="#fff" />
+      <circle cx="11.2" cy="10.9" r=".65" fill="#fff" opacity=".8" />
+    </Paper>
+  )
+}

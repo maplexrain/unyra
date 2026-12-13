@@ -48,7 +48,7 @@ describe('Migration System', () => {
       expect(RELEASED_SCHEMA_STEP).toBeGreaterThanOrEqual(0)
     })
 
-    it('真脚本在册：1 大纲树→结构图、2 拓扑重建、3 节点文件合并、4 目标节点同级平铺、5 V4 扁平全图、6 抹平大纲、7 笔记转文件', () => {
+    it('真脚本在册：1 大纲树→结构图、2 拓扑重建、3 节点文件合并、4 目标节点同级平铺、5 V4 扁平全图、6 抹平大纲、7 笔记转文件、8 超级文档/课堂转文件、9 试卷转文件', () => {
       expect(MIGRATION_SCRIPTS.map((s) => s.id)).toEqual([
         'm1-outline-to-structure',
         'm2-structure-topology',
@@ -57,8 +57,10 @@ describe('Migration System', () => {
         'm5-v4-flat-graph',
         'm6-flatten-outlines',
         'm7-notes-to-files',
+        'm8-superdocs-classrooms-to-files',
+        'm9-exams-to-files',
       ])
-      expect(MIGRATION_SCRIPTS.map((s) => s.step)).toEqual([1, 2, 3, 4, 5, 6, 7])
+      expect(MIGRATION_SCRIPTS.map((s) => s.step)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9])
     })
 
     it('同一序号或同一 id 不能注册两次（否则执行顺序没有意义）', () => {

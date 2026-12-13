@@ -1,0 +1,163 @@
+/**
+ * `super` / `classroom` 两枚页签的正文：内容来自 files 里的真实文件，
+ * 但页签 id 仍是旧口径（节点 id），因此旧链接、收藏、恢复的页签不需要搬家。
+ */
+
+import { useCallback, useMemo } from 'react'
+import { Loader2, TriangleAlert } from 'lucide-react'
+import type { LearnStore } from '../../../learn/types'
+import type { ClassroomEntity } from '../../../learn/classroom/types'
+import type { NodeRecord } from '../../../learn/v4/types'
+import { getNodeOfKind } from '../../../learn/v4/selectors'
+import { serializeLessonXml } from '../../../learn/classroom/xml'
+import { vfsBus } from '../../../vfs/bus'
+import { t } from '../../../i18n'
+import SuperDocView from '../SuperDocView'
+import ClassroomView from '../classroom/ClassroomView'
+import { useClassroomFile, useSuperdocFile } from './useMediaFileView'
+
+function LoadingPane({ label }: { label: string }) {
+  return (
+    <div className="flex min-h-0 flex-1 items-center justify-center gap-2 text-[12.5px] text-ink-faint">
+      <Loader2 size={15} className="animate-spin" />
+      {label}
+    </div>
+  )
+}
+
+function ErrorPane({ error }: { error: string }) {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-8 text-center">
+      <TriangleAlert size={18} className="text-seal" />
+      <div className="text-[12.5px] text-ink-soft">{error}</div>
+    </div>
+  )
+}
+
+export interface SuperdocTabViewProps {
+  store: LearnStore
+  nodeId: string
+  onMethodCall: (name: string, args: unknown[]) => Promise<unknown>
+  onSuperLink: (href: string) => void
+  onOpenSource?: () => void
+  onToast?: (message: string) => void
+}
+
+export function SuperdocTabView({
+  store,
+  nodeId,
+  onMethodCall,
+  onSuperLink,
+  onOpenSource,
+}: SuperdocTabViewProps) {
+  const state = useSuperdocFile(store, nodeId)
+  if (state.loading) return <LoadingPane label={t('正在读取超级文档…')} />
+  if (state.error) return <ErrorPane error={state.error} />
+  if (!state.html.trim()) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 text-center">
+        <div className="text-[12.5px] text-ink-faint">{t('这份超级文档还是空的')}</div>
+        {onOpenSource && (
+          <button
+            type="button"
+            onClick={onOpenSource}
+            className="rounded-lg border border-line px-3 py-1.5 text-[12px] text-ink-soft transition hover:border-seal/50 hover:text-seal"
+          >
+            {t('编辑 HTML 源码')}
+          </button>
+        )}
+      </div>
+    )
+  }
+  return (
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <SuperDocView html={state.html} onMethodCall={onMethodCall} onSuperLink={onSuperLink} />
+      {onOpenSource && (
+        <button
+          type="button"
+          onClick={onOpenSource}
+          className="absolute right-3 top-3 z-10 rounded-lg border border-line/80 bg-card/90 px-2.5 py-1 text-[11px] font-medium text-ink-soft shadow-sm backdrop-blur transition hover:border-seal/50 hover:text-seal"
+        >
+          {t('编辑源码')}
+        </button>
+      )}
+    </div>
+  )
+}
+
+export interface ClassroomTabViewProps {
+  store: LearnStore
+  nodeId: string
+  onOpenTab: (kind: string, targetId: string, extra?: Record<string, unknown>) => void
+  onOpenSource?: () => void
+  onToast?: (message: string) => void
+}
+
+export function ClassroomTabView({
+  store,
+  nodeId,
+  onOpenTab,
+  onOpenSource,
+  onToast,
+}: ClassroomTabViewProps) {
+  const state = useClassroomFile(store, nodeId)
+  const fileNode = getNodeOfKind(store, nodeId, 'file') as NodeRecord<'file'> | undefined
+
+  const handleUpdate = useCallback(
+    (entity: ClassroomEntity) => {
+      if (!state.path) {
+        onToast?.(t('这份课堂没有可写入的 XML 文件'))
+        return
+      }
+      const xml = serializeLessonXml({
+        ...entity.course,
+        title: entity.course.title || entity.title,
+      })
+      void vfsBus.write(state.path, xml, { source: 'ui' }).then((res) => {
+        if (!res.ok) {
+          onToast?.(res.error || t('课堂 XML 保存失败'))
+          return
+        }
+        onToast?.(t('课堂 XML 已保存'))
+      })
+    },
+    [state.path, onToast],
+  )
+
+  const title = useMemo(
+    () => fileNode?.title || state.course?.title || t('课堂'),
+    [fileNode?.title, state.course?.title],
+  )
+
+  if (state.loading) return <LoadingPane label={t('正在读取课堂 XML…')} />
+  if (state.error) return <ErrorPane error={state.error} />
+  if (!state.course) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 text-center">
+        <div className="text-[12.5px] text-ink-faint">{t('这份课堂还没有画面')}</div>
+        {onOpenSource && (
+          <button
+            type="button"
+            onClick={onOpenSource}
+            className="rounded-lg border border-line px-3 py-1.5 text-[12px] text-ink-soft transition hover:border-seal/50 hover:text-seal"
+          >
+            {t('编辑 XML 源码')}
+          </button>
+        )}
+      </div>
+    )
+  }
+  return (
+    <ClassroomView
+      classroomId={nodeId}
+      store={store}
+      courseOverride={state.course}
+      titleOverride={title}
+      dslFormat="xml"
+      onOpenTab={onOpenTab}
+      onUpdateClassroom={handleUpdate}
+      onEditSource={onOpenSource}
+      onToast={onToast}
+    />
+  )
+}

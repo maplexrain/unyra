@@ -53,6 +53,19 @@ describe('节点 id：不允许冒号进入落盘路径', () => {
     expect(child && child.id.startsWith('o:')).toBe(false)
   })
 
+  it('learn 链接已有同名文档时只跳转，不重复建节点', () => {
+    const first = alignConceptInStore(storeWithDoc(), 'd1', '极限')
+    expect(first.ok).toBe(true)
+    if (!first.ok) return
+
+    const second = alignConceptInStore(first.store, 'd1', '极限')
+    expect(second.ok).toBe(true)
+    if (!second.ok) return
+    expect(second.createdDoc).toBe(false)
+    expect(second.nodeId).toBe(first.nodeId)
+    expect(Object.keys(second.store.nodes)).toHaveLength(Object.keys(first.store.nodes).length)
+  })
+
   it('历史 o: id 仍有可落盘的兼容路径', () => {
     const fileId = nodeFileId('o:d1')
     expect(fileId).not.toContain(':')

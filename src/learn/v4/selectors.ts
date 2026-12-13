@@ -155,12 +155,35 @@ export function getNoteNodesOfDoc(_store: LearnStore, _docId: string): NodeRecor
   return []
 }
 
-export function getSuperdocsOfDoc(store: LearnStore, docId: string): NodeRecord<'superdoc'>[] {
-  return getChildren<'superdoc'>(store, docId, 'superdoc')
+/** 超级文档已经改为 files 里的 .html + 带 viewer 的文件节点；旧 superdoc 节点在迁移前仍兼容展示。 */
+export type SuperdocRef = NodeRecord<'file'> | NodeRecord<'superdoc'>
+
+export function getSuperdocsOfDoc(store: LearnStore, docId: string): SuperdocRef[] {
+  return getChildren(store, docId).filter(
+    (n): n is SuperdocRef =>
+      (n.kind === 'file' && 'viewer' in n.data && n.data.viewer === 'superdoc') || n.kind === 'superdoc',
+  )
 }
 
+/** 超级文档正文长度：新文件看 viewerMeta.chars，旧节点看 html。0 表示还是空壳。 */
+export function superdocCharsOf(node: SuperdocRef): number {
+  return node.kind === 'file' ? (node.data.viewerMeta?.chars ?? 0) : node.data.html.trim().length
+}
+
+/**
+ * 某节点的全部试卷：旧 `kind:'exam'` 与 m9 之后的 `file + viewer:'exam'` 都算。
+ * 返回统一投影成旧 ExamData 形状，资源管理器 / 关系面板 / 画布继续按同一个口径读。
+ */
 export function getExamsOfNode(store: LearnStore, nodeId: string): NodeRecord<'exam'>[] {
-  return getChildren<'exam'>(store, nodeId, 'exam')
+  const legacy = getChildren<'exam'>(store, nodeId, 'exam')
+  const files = getChildren<'file'>(store, nodeId, 'file')
+    .filter((n) => n.data.viewer === 'exam' || /\.exam\.xml$/i.test(n.data.url ?? ''))
+    .map((n): NodeRecord<'exam'> => ({
+      ...(n as unknown as NodeRecord<'exam'>),
+      kind: 'exam',
+      data: n.data.exam ?? { examKind: 'quiz', level: 'medium', minutes: 0, questions: [], attempts: [] },
+    }))
+  return [...legacy, ...files].sort((a, b) => a.createdAt - b.createdAt)
 }
 
 

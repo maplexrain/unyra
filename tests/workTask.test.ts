@@ -186,15 +186,15 @@ describe('workflow 注册表', () => {
     expect(def.description).toContain('具体知识点')
     expect(def.description).toContain('系统学')
     expect(def.description).toContain('单题问答')
-    expect(def.params).toHaveLength(5)
+    expect(def.params).toHaveLength(4)
     expect(def.params[0]).toEqual({ name: 'topic', description: expect.stringContaining('具体知识点') })
     expect(def.params.find((p) => p.name === 'language')).toMatchObject({ default: '中文（zh-CN）' })
     expect(def.params.find((p) => p.name === 'dailyMinutes')).toMatchObject({ default: 30 })
     expect(def.todoList).toHaveLength(5)
     expect(def.todoList[0]).toContain('一次装载')
     expect(def.todoList[1]).toContain('摸底与调研')
-    expect(def.todoList[2]).toContain('一次提交')
-    expect(def.todoList[3]).toContain('直接挂在主文档下')
+    expect(def.todoList[2]).toContain('一次落路线')
+    expect(def.todoList[3]).toContain('轻量校验')
     expect(def.todoList[4]).toContain('收口与交付')
 
     const built = taskFromWorkflow(def, { topic: '英语语法' }, 'task-1')
@@ -204,9 +204,9 @@ describe('workflow 注册表', () => {
       topic: '英语语法',
       language: '中文（zh-CN）',
       dailyMinutes: 30,
-      deliverableScope: expect.stringContaining('path-only'),
     })
-    expect(built.task.todos[2]?.title).toContain('node.create doc')
+    expect(built.task.params).not.toHaveProperty('deliverableScope')
+    expect(built.task.todos[2]?.title).toContain('unyra:learn')
 
     const customized = taskFromWorkflow(def, { topic: '英语语法', dailyMinutes: 45 }, 'task-2')
     expect(customized.ok).toBe(true)

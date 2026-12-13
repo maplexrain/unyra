@@ -114,12 +114,13 @@ export function installUi(api: Record<string, unknown>, opts: SandboxOptions, lo
         if (!name) {
           if (!opts.nodes) return { error: '这一轮没有节点能力（宿主未注入节点通道）' }
           const node = opts.nodes.getNode(r.ref.id)
-          if (node?.kind !== 'superdoc') {
-            return { error: '要给出超级文档的名字：ui.superdoc(宿主文档uuid, name)；或直接 ui.superdoc(超级文档uuid)' }
+          const isSuperFile =
+            node?.kind === 'file' &&
+            (node.data as { viewer?: string } | undefined)?.viewer === 'superdoc'
+          if (node?.kind !== 'superdoc' && !isSuperFile) {
+            return { error: '要给出超级文档的名字：ui.superdoc(宿主文档uuid, name)；或直接 ui.superdoc(超级文档文件节点uuid)' }
           }
-          const up = opts.nodes.parentIds(r.ref.id)[0]
-          if (!up) return { error: '这份超级文档还是游离的（没绑到文档）：拖线绑到文档后才能作为页签打开' }
-          const res = await openSuper({ nodeId: up, name: node.title })
+          const res = await openSuper({ nodeId: node.id, name: node.title })
           return {
             ok: true,
             opened: res.opened,

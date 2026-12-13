@@ -71,8 +71,10 @@ describe('Document Component Registry & Storage', () => {
   it('视觉组件带着原围栏类型与正文格式说明，可由 get 动态查询', () => {
     const plot = getDocumentComponent('Plot')!
     expect(plot.builtinFence).toBe('plot')
-    expect(plot.payload).toContain('JSON')
-    expect(plot.example).toContain('<Plot>')
+    expect(plot.payload).toContain('#插槽')
+    expect(plot.payload).not.toContain('直接写 JSON')
+    expect(plot.example).toContain('<Plot title=')
+    expect(plot.example).toContain('<div #fn')
     expect(renderComponentPreview(plot.example)).toContain('moji-plot')
 
     expect(getDocumentComponent('Chart')?.builtinFence).toBe('mermaid')

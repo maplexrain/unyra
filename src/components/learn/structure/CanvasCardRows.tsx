@@ -8,10 +8,15 @@
 
 import { memo, useEffect, useRef, useState } from 'react'
 import type { CSSProperties, HTMLAttributes } from 'react'
-import { Copy, FolderOpen, Lock, Plus } from 'lucide-react'
+import { createPortal } from 'react-dom'
+import { Copy, FolderOpen, Lock, Plus, Sparkles } from 'lucide-react'
 import type { FileNodeKind, LearnStore } from '../../../learn/types'
 import { getNodeOfKind } from '../../../learn/v4/selectors'
 import { createGoalFile, createGoalTextFile, uploadGoalFileWithHash } from '../../../learn/v4/fileOps'
+import { EMPTY_DOCX_BASE64 } from '../../../learn/v4/emptyDocx'
+import { emptySuperdocHtml } from '../../../learn/superdocFile'
+import { emptyLessonXml } from '../../../learn/classroom/xml'
+import { emptyExamXml } from '../../../learn/exam/xml'
 import { canonicalFileUrl, fileNameFromPath, resolveFileUrlRef } from '../../../learn/pathAliases'
 import { userAbsPath } from '../../../lib/storage'
 import { native } from '../../../lib/native'
@@ -122,13 +127,6 @@ export const VideoCardRow = memo(function VideoCardRow({
 
 type PathCheck = 'unknown' | 'checking' | 'valid' | 'invalid'
 
-/**
- * 预置 docx 模板：只有一个空段落 + A4 页面设置的最小 OOXML 包。
- * 不从磁盘读模板，是因为「新建文件」必须离线可用，也不能被用户删掉。
- */
-const EMPTY_DOCX_BASE64 =
-  'UEsDBBQAAAAIAE+0jF15bjPX7AAAAK0BAAATAAAAW0NvbnRlbnRfVHlwZXNdLnhtbH2Qy07DMBBFf8XyFsUOLBBCcbrgsQQW5QMse5JYtWcsjxvSv0dpSxeosL6Pc3W7zZKimKFwIDTyVrVSADryAUcjP7evzYMUXC16GwnByAOw3PTd9pCBxZIispFTrflRa3YTJMuKMuCS4kAl2cqKyqizdTs7gr5r23vtCCtgberaIfvuGQa7j1W8LBXwtKNAZCmeTsaVZaTNOQZnayDUM/pflOZMUAXi0cNTyHyzpCj1VcKq/A04595nKCV4EB+21DebwEj9RcVrT26fAKv6v+bKThqG4OCSX9tyIQfMAccU1UVJNuDPfn28u/8GUEsDBBQAAAAIAE+0jF1pqRdHzQAAACgBAAARAAAAd29yZC9kb2N1bWVudC54bWxFj9FqxCAQRX9F5r3RtEtIJWbf+lYotP0AV10jqCNqa7ZfX1xY8jLDYS733lnOe/Dk1+TiMAoYBwbERIXaRSvg++vtaQZSqoxaeoxGwM0UOK9L4xrVTzCxkj34WHgTsNWaOKVFbSbIMmAycQ/+ijnIWgbMljbMOmVUphQXbfD0mbGJBukidMsL6lvfifZZjKof+c7284+0HjGOr2wC0vgmYJzmlxnu0mTfZSaNV0wCxtOJdUl2dqsHXrBWDAd7c31c6brQI48+itDjyfUfUEsDBBQAAAAIAE+0jF2b/TfqsQAAACkBAAALAAAAX3JlbHMvLnJlbHONz8FqwzAQBNBfEXuv5eQQQrDsSwjkWtwPENLaFpV2hVZNnb/PJYc49NDrMLxhumFNUd2wSGAysGtaUEiOfaDZwNd4+TiCkmrJ28iEBu4oMPTdJ0ZbA5MsIYtaUyQxsNSaT1qLWzBZaTgjrSlOXJKt0nCZdbbu286o92170OXVgK2prt5AufodqPGe8T82T1NweGb3k5DqHxNvDVCjLTNWA79cvPbPuFlTBN13enOxfwBQSwECFAAUAAAACABPtIxdeW4z1+wAAACtAQAAEwAAAAAAAAAAAAAAAAAAAAAAW0NvbnRlbnRfVHlwZXNdLnhtbFBLAQIUABQAAAAIAE+0jF1pqRdHzQAAACgBAAARAAAAAAAAAAAAAAAAAB0BAAB3b3JkL2RvY3VtZW50LnhtbFBLAQIUABQAAAAIAE+0jF2b/TfqsQAAACkBAAALAAAAAAAAAAAAAAAAABkCAABfcmVscy8ucmVsc1BLBQYAAAAAAwADALkAAADzAgAAAAA='
-
 /** 文件节点相对路径 → 动态算出的磁盘绝对路径；网页 / 绝对路径 / 解析不了的情况返回 null */
 export function absoluteLocalPathOf(url: string, goalId: string, nodeId: string): string | null {
   const ref = resolveFileUrlRef(url, { goalId, nodeId })
@@ -185,6 +183,7 @@ export const FileCardRow = memo(function FileCardRow({
   store,
   goalId,
   onBindFile,
+  onGenerateContent,
   onToast,
 }: {
   card: CardView
@@ -192,8 +191,9 @@ export const FileCardRow = memo(function FileCardRow({
   goalId: string
   onBindFile?: (
     nodeUuid: string,
-    patch: { fileKind?: FileNodeKind; url?: string; title?: string; titleCustomized?: boolean; pathBound?: boolean; manualPath?: boolean },
+    patch: { fileKind?: FileNodeKind; url?: string; title?: string; titleCustomized?: boolean; pathBound?: boolean; manualPath?: boolean; contentEmpty?: boolean; viewerMeta?: Record<string, number> },
   ) => unknown
+  onGenerateContent?: (nodeUuid: string) => void
   onToast?: (msg: string) => void
 }) {
   const fileEntity = getNodeOfKind(store, card.uuid, 'file')
@@ -205,6 +205,46 @@ export const FileCardRow = memo(function FileCardRow({
   const [createOpen, setCreateOpen] = useState(false)
   const [customName, setCustomName] = useState('')
   const [creating, setCreating] = useState(false)
+  /** 菜单挂在 body 上：卡片 / 连线各在自己的层叠上下文里，放在卡内一定会被后排节点盖住 */
+  const [menuPos, setMenuPos] = useState<{ left: number; top: number } | null>(null)
+  const createBtnRef = useRef<HTMLButtonElement | null>(null)
+  /** 「创建文件」菜单的锚点：点菜单外的任何地方都收起，不要求先点一次按钮 */
+  const createMenuRef = useRef<HTMLDivElement | null>(null)
+
+  const openCreateMenu = () => {
+    const rect = createBtnRef.current?.getBoundingClientRect()
+    if (rect) {
+      /* 232 宽 + 8 边距；右侧放不下就向左收，底部放不下就翻到按钮上方 */
+      const left = Math.max(8, Math.min(rect.left, window.innerWidth - 240))
+      const estimated = 300
+      const top = rect.bottom + 4 + estimated > window.innerHeight
+        ? Math.max(8, rect.top - estimated - 4)
+        : rect.bottom + 4
+      setMenuPos({ left, top })
+    }
+    if (!createOpen) setCustomName(`${defaultStem()}${preferredExt()}`)
+    setCreateOpen((v) => !v)
+  }
+
+  useEffect(() => {
+    if (!createOpen) return
+    const onPointerDown = (e: PointerEvent) => {
+      const root = createMenuRef.current
+      if (root && e.target instanceof Node && root.contains(e.target)) return
+      if (createBtnRef.current && e.target instanceof Node && createBtnRef.current.contains(e.target)) return
+      setCreateOpen(false)
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setCreateOpen(false)
+    }
+    // 捕获阶段：卡片自己的 pointerdown 会 stopPropagation，冒泡阶段收不到。
+    document.addEventListener('pointerdown', onPointerDown, true)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [createOpen])
 
   useEffect(() => {
     setUrlVal(storedUrl)
@@ -304,13 +344,24 @@ export const FileCardRow = memo(function FileCardRow({
 
   const defaultStem = () => {
     const raw = (fileEntity?.title || card.title || '新建文件').trim()
-    return raw.replace(/\.(md|markdown|txt|tex|docx|html?)$/i, '').trim() || '新建文件'
+    return raw.replace(/\.(exam\.xml|lesson\.xml|md|markdown|txt|tex|docx|html?)$/i, '').trim() || '新建文件'
+  }
+
+  /** 空文件卡的默认后缀：跟随 viewer / 已有标题；普通文件仍是 .md */
+  const preferredExt = (): string => {
+    const viewer = fileEntity?.data.viewer
+    if (viewer === 'superdoc') return '.html'
+    if (viewer === 'classroom') return '.lesson.xml'
+    if (viewer === 'exam') return '.exam.xml'
+    const raw = (fileEntity?.title || card.title || '').trim()
+    return raw.match(/\.(lesson\.xml|exam\.xml|md|markdown|txt|tex|docx|html?)$/i)?.[0] ?? '.md'
   }
 
   const mimeOfName = (name: string): string => {
     if (/\.md$/i.test(name)) return 'text/markdown;charset=utf-8'
     if (/\.tex$/i.test(name)) return 'text/x-tex;charset=utf-8'
     if (/\.html?$/i.test(name)) return 'text/html;charset=utf-8'
+    if (/\.(lesson|exam)\.xml$/i.test(name)) return 'application/xml'
     if (/\.docx$/i.test(name)) return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
     return 'text/plain;charset=utf-8'
   }
@@ -319,6 +370,7 @@ export const FileCardRow = memo(function FileCardRow({
     const name = rawName.trim()
     if (!name || creating) return
     setCreating(true)
+    let contentIsEmpty = true
     try {
       let res: { fileName: string; url: string } | { error: string }
       if (/\.docx$/i.test(name)) {
@@ -327,7 +379,19 @@ export const FileCardRow = memo(function FileCardRow({
         for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
         res = await createGoalFile(store, goalId, name, bytes, mimeOfName(name))
       } else {
-        res = await createGoalTextFile(store, goalId, name, '', mimeOfName(name))
+        const viewer =
+          fileEntity?.data.viewer ??
+          (/\.exam\.xml$/i.test(name) ? 'exam' : /\.lesson\.xml$/i.test(name) ? 'classroom' : undefined)
+        const content =
+          viewer === 'superdoc'
+            ? emptySuperdocHtml(name.replace(/\.html?$/i, ''))
+            : viewer === 'classroom'
+              ? emptyLessonXml(name.replace(/\.lesson\.xml$/i, ''))
+              : viewer === 'exam'
+                ? emptyExamXml(name.replace(/\.exam\.xml$/i, ''))
+                : ''
+        contentIsEmpty = content.trim().length === 0
+        res = await createGoalTextFile(store, goalId, name, content, mimeOfName(name))
       }
       if ('error' in res) {
         onToast?.(res.error)
@@ -336,6 +400,13 @@ export const FileCardRow = memo(function FileCardRow({
       setUrlVal(res.url)
       setCreateOpen(false)
       setCustomName('')
+      const boundViewer =
+        fileEntity?.data.viewer ??
+        (/\.exam\.xml$/i.test(res.fileName)
+          ? 'exam'
+          : /\.lesson\.xml$/i.test(res.fileName)
+            ? 'classroom'
+            : undefined)
       const r = onBindFile?.(card.uuid, {
         fileKind: 'local',
         url: res.url,
@@ -343,6 +414,14 @@ export const FileCardRow = memo(function FileCardRow({
         titleCustomized: true,
         pathBound: true,
         manualPath: false,
+        ...(boundViewer === 'superdoc'
+          ? { viewerMeta: { chars: 0 } }
+          : boundViewer === 'classroom'
+            ? { viewerMeta: { scenes: 0 } }
+            : boundViewer === 'exam'
+              ? { viewerMeta: { questions: 0 } }
+              : {}),
+        ...(boundViewer ? {} : { contentEmpty: contentIsEmpty }),
       })
       if (r && typeof r === 'object' && 'error' in r && typeof r.error === 'string') onToast?.(r.error)
     } catch (err) {
@@ -431,11 +510,11 @@ export const FileCardRow = memo(function FileCardRow({
       <div className="px-3 pb-2 select-none" onPointerDown={(e) => e.stopPropagation()}>
         <div className="relative flex items-center gap-1.5">
           <button
+            ref={createBtnRef}
             type="button"
             onClick={(e) => {
               e.stopPropagation()
-              if (!createOpen) setCustomName(`${defaultStem()}.md`)
-              setCreateOpen((v) => !v)
+              openCreateMenu()
             }}
             title={t('创建文件')}
             className="flex h-6 items-center gap-1 rounded-md border border-line/70 bg-card px-2 text-[11px] text-ink-soft transition hover:border-seal/45 hover:bg-seal/6 hover:text-seal"
@@ -454,15 +533,29 @@ export const FileCardRow = memo(function FileCardRow({
             {t('从磁盘选择…')}
           </button>
 
-          {createOpen && (
-            <div
-              className="topo-menu topo-file-create-menu absolute left-0 top-full z-40 mt-1 w-[232px] p-1.5"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => e.stopPropagation()}
-            >
+          {createOpen && menuPos && createPortal(
+            <WheelStop className="fixed z-[100]" style={{ left: menuPos.left, top: menuPos.top }}>
+              <div
+                ref={createMenuRef}
+                className="topo-menu w-[232px] p-1.5"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => e.stopPropagation()}
+              >
               <div className="px-2 pb-1 pt-0.5 text-[10px] font-medium tracking-wide text-ink-faint">
                 {t('新建')}
               </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setCreateOpen(false)
+                  onToast?.(t('「内容生成的文件」占位：下一步接入按内容生成文件'))
+                }}
+                className="topo-menu-item"
+              >
+                <Sparkles size={12} />
+                <span className="min-w-0 flex-1 truncate">{t('内容生成的文件')}</span>
+                <span className="text-[10px] text-ink-faint">{t('占位')}</span>
+              </button>
               <div className="flex items-center gap-1 px-1 pb-1">
                 <input
                   value={customName}
@@ -513,7 +606,9 @@ export const FileCardRow = memo(function FileCardRow({
                 <FolderOpen size={12} />
                 {t('从磁盘选择已有文件…')}
               </button>
-            </div>
+              </div>
+            </WheelStop>,
+            document.body,
           )}
         </div>
       </div>
@@ -528,6 +623,21 @@ export const FileCardRow = memo(function FileCardRow({
           <span title={storedUrl} className="min-w-0 flex-1 truncate text-[11px] text-ink-soft">
             {storedUrl}
           </span>
+          {card.file?.empty && onGenerateContent && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                onGenerateContent(card.uuid)
+              }}
+              onPointerDown={(e) => e.stopPropagation()}
+              title={t('让 agent 查询这类文件的写法并生成内容')}
+              className="flex h-5 shrink-0 cursor-pointer items-center gap-0.5 rounded border border-seal/40 bg-seal/8 px-1.5 text-[10px] text-seal transition hover:bg-seal/15"
+            >
+              <Sparkles size={9} />
+              {t('内容生成')}
+            </button>
+          )}
           {canReveal && (
             <button
               type="button"

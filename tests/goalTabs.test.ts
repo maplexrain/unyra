@@ -97,6 +97,14 @@ describe('refOwner', () => {
     expect(refOwner({ kind: 'usage' }, goalOfNode)).toBe(PUBLIC_OWNER)
   })
 
+  it('文件节点打开的本地页签跟目标走：不会把页签留在旧目标的组里', () => {
+    expect(
+      refOwner({ kind: 'local', path: 'B/files/a.html', fileNodeId: 'childA', goalId: 'goalA' }, goalOfNode),
+    ).toBe('goalA')
+    expect(refOwner({ kind: 'local', path: 'B/files/a.html', fileNodeId: 'childA' }, goalOfNode)).toBe('goalA')
+    expect(refOwner({ kind: 'local', path: 'a.txt', fileNodeId: 'ghost' }, goalOfNode)).toBe(PUBLIC_OWNER)
+  })
+
   it('记忆页签按它自己带的 goalId 归属', () => {
     expect(refOwner({ kind: 'mind', goalId: 'goalB' }, goalOfNode)).toBe('goalB')
   })

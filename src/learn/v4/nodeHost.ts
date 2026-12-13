@@ -3,10 +3,11 @@
  * 不再经过任何 V3 投影；写回走 `storeGraph.applyGraph`。
  */
 import type { LearnStore } from '../types'
-import type { DocData, NodeKind, V4GraphSlice } from './types'
+import type { DocData, NodeKind, NodeRecord, V4GraphSlice } from './types'
 import { parentsOf } from './graph'
 import { updateNode } from './ops'
 import { applyGraph, graphOf } from './storeGraph'
+import { deleteFileOfNode } from './fileNodeDelete'
 
 /** 文档种类：笔记节点已删除，只保留教学文档；`note` 仅为旧 API 参数兼容。 */
 export type DocSlotKind = 'teaching' | 'note'
@@ -40,6 +41,8 @@ export interface V4NodeHost {
   getNode: (id: string) => V4GraphSlice['nodes'][string] | undefined
   /** 直接上级（ui.superdoc 找宿主用） */
   parentIds: (id: string) => string[]
+  /** 删除文件节点后清掉对应的真实文件（异步、失败不阻断图删除） */
+  purgeFile: (node: NodeRecord<'file'>) => void
 }
 
 /** `createV4NodeHost` 的依赖：全部来自 `AgentOpsDeps` 已有的那一套 */
@@ -108,6 +111,9 @@ export function createV4NodeHost(deps: V4HostDeps): V4NodeHost {
 
     getNode: (id: string) => slice().nodes[id],
     parentIds: (id: string) => parentsOf(slice(), id),
+    purgeFile: (node: NodeRecord<'file'>) => {
+      void deleteFileOfNode(deps.getLatest(), node)
+    },
   }
 }
 

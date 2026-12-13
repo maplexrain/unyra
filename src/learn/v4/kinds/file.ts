@@ -8,9 +8,12 @@
  */
 
 import type { FileData, FileOcrCache, FileOcrLine, FileOcrPage, NodeKindSpec } from '../types'
-import { CARD_W, CARD_H } from '../canvasMetrics'
+import { CARD_W, CARD_H, examCardHeight } from '../canvasMetrics'
 import { isRecord, trimmed } from './shared'
 import { canonicalFileUrl, parseAlias, PATH_ALIASES } from '../../pathAliases'
+import { examDataFrom } from './exam'
+import { attemptRows } from './exam'
+import { isFileContentEmpty } from '../../fileContent/specs'
 
 const MAX_OCR_PAGES = 400
 const MAX_OCR_LINES = 5000
@@ -66,6 +69,75 @@ function strList(value: unknown): string[] | undefined {
   return out.length ? out : undefined
 }
 
+function viewerOf(raw: unknown, prev: FileData['viewer'] | undefined): FileData['viewer'] | undefined {
+  if (raw === 'superdoc' || raw === 'classroom' || raw === 'exam') return raw
+  if (raw === null) return undefined
+  return prev
+}
+
+function viewerMetaOf(
+  raw: unknown,
+  prev: FileData['viewerMeta'] | undefined,
+): FileData['viewerMeta'] | undefined {
+  if (raw === null) return undefined
+  if (!isRecord(raw)) return prev
+  const chars = typeof raw.chars === 'number' && Number.isFinite(raw.chars) ? Math.max(0, Math.floor(raw.chars)) : prev?.chars
+  const scenes = typeof raw.scenes === 'number' && Number.isFinite(raw.scenes) ? Math.max(0, Math.floor(raw.scenes)) : prev?.scenes
+  const questions =
+    typeof raw.questions === 'number' && Number.isFinite(raw.questions)
+      ? Math.max(0, Math.floor(raw.questions))
+      : prev?.questions
+  const attempts =
+    typeof raw.attempts === 'number' && Number.isFinite(raw.attempts)
+      ? Math.max(0, Math.floor(raw.attempts))
+      : prev?.attempts
+  const examKind =
+    raw.examKind === 'quiz' || raw.examKind === 'test' || raw.examKind === 'exam'
+      ? raw.examKind
+      : prev?.examKind
+  const level =
+    raw.level === 'easy' || raw.level === 'medium' || raw.level === 'hard' || raw.level === 'extreme'
+      ? raw.level
+      : prev?.level
+  const minutes =
+    typeof raw.minutes === 'number' && Number.isFinite(raw.minutes)
+      ? Math.max(0, Math.floor(raw.minutes))
+      : prev?.minutes
+  if (
+    chars === undefined &&
+    scenes === undefined &&
+    questions === undefined &&
+    attempts === undefined &&
+    examKind === undefined &&
+    level === undefined &&
+    minutes === undefined
+  ) {
+    return undefined
+  }
+  return {
+    ...(chars !== undefined ? { chars } : {}),
+    ...(scenes !== undefined ? { scenes } : {}),
+    ...(questions !== undefined ? { questions } : {}),
+    ...(attempts !== undefined ? { attempts } : {}),
+    ...(examKind !== undefined ? { examKind } : {}),
+    ...(level !== undefined ? { level } : {}),
+    ...(minutes !== undefined ? { minutes } : {}),
+  }
+}
+
+function examOf(raw: unknown, prev: FileData['exam'] | undefined): FileData['exam'] | undefined {
+  if (raw === null) return undefined
+  if (raw === undefined) return prev
+  if (!isRecord(raw)) return prev
+  const parsed = examDataFrom(raw)
+  if (!parsed) return prev
+  /*
+   * 卷面更新不覆写历史作答：attempts 只由考试引擎写；补卷时保守沿用 prev。
+   * 新建（prev 为空）与迁移则认原始 attempts。
+   */
+  return { ...parsed, attempts: prev ? prev.attempts : parsed.attempts }
+}
+
 function toData(raw: unknown, prev: FileData | null): FileData {
   const src = isRecord(raw) ? raw : {}
   const rawUrl = (typeof src.url === 'string' ? src.url : (prev?.url ?? '')).trim()
@@ -81,10 +153,19 @@ function toData(raw: unknown, prev: FileData | null): FileData {
     ? rawIds.filter((id): id is string => typeof id === 'string' && !!id)
     : []
   const ocrCache = ocrCacheOf(src.ocrCache, prev?.ocrCache)
+  const viewer = kind === 'local' ? viewerOf(src.viewer, prev?.viewer) : undefined
+  const viewerMeta = viewer ? viewerMetaOf(src.viewerMeta, prev?.viewerMeta) : undefined
+  const exam = viewer === 'exam' ? examOf(src.exam, prev?.exam) : undefined
   const sourcePath =
     typeof (src.sourcePath ?? prev?.sourcePath) === 'string'
       ? ((src.sourcePath ?? prev?.sourcePath) as string).trim()
       : ''
+  const contentEmpty =
+    src.contentEmpty === true
+      ? true
+      : src.contentEmpty === false
+        ? false
+        : prev?.contentEmpty
   const url = kind === 'local' ? canonicalFileUrl(rawUrl) : rawUrl
   const manualPath = src.manualPath === true || (src.manualPath === undefined && prev?.manualPath === true)
   /**
@@ -104,9 +185,13 @@ function toData(raw: unknown, prev: FileData | null): FileData {
   return {
     fileKind: kind,
     url,
+    ...(viewer ? { viewer } : {}),
+    ...(viewerMeta ? { viewerMeta } : {}),
+    ...(exam ? { exam } : {}),
     ...(pathBound ? { pathBound: true } : {}),
     ...(manualPath ? { manualPath: true } : {}),
     ...(sourcePath ? { sourcePath } : {}),
+    ...(contentEmpty !== undefined ? { contentEmpty } : {}),
     ...(src.titleCustomized === true || (src.titleCustomized === undefined && prev?.titleCustomized)
       ? { titleCustomized: true }
       : {}),
@@ -143,6 +228,12 @@ export const fileKindSpec: NodeKindSpec<'file'> = {
     if (data.fileKind === 'local' && data.url.startsWith('@') && !parseAlias(data.url)) {
       return { ok: false, error: `未知的路径别名；可用 ${PATH_ALIASES.map((a) => '@' + a).join(' / ')}` }
     }
+    if (src.viewer !== undefined && src.viewer !== null && src.viewer !== 'superdoc' && src.viewer !== 'classroom' && src.viewer !== 'exam') {
+      return { ok: false, error: "file 的 viewer 只能是 'superdoc' / 'classroom' / 'exam'，普通文件不要写" }
+    }
+    if (data.viewer && data.fileKind !== 'local') {
+      return { ok: false, error: '超级文档 / 课堂 / 试卷查看器只适用于本地文件，网页文件不能带 viewer' }
+    }
     return { ok: true, data }
   },
 
@@ -167,6 +258,12 @@ export const fileKindSpec: NodeKindSpec<'file'> = {
     if (next.fileKind === 'web' && parseAlias(next.url)) {
       return { ok: false, error: '网页节点写网址，不要写 @files / @workspace 别名' }
     }
+    if (patch.data.viewer !== undefined && patch.data.viewer !== null && patch.data.viewer !== 'superdoc' && patch.data.viewer !== 'classroom' && patch.data.viewer !== 'exam') {
+      return { ok: false, error: "file 的 viewer 只能是 'superdoc' / 'classroom' / 'exam'，普通文件不要写" }
+    }
+    if (next.viewer && next.fileKind !== 'local') {
+      return { ok: false, error: '超级文档 / 课堂 / 试卷查看器只适用于本地文件，网页文件不能带 viewer' }
+    }
     const diagnostics: string[] = []
     if (next.fileKind === 'local' && /^(https?|file):/m.test(next.url)) {
       diagnostics.push('local 节点带了 http(s) 链接：读盘时会被当作网页处理')
@@ -175,9 +272,9 @@ export const fileKindSpec: NodeKindSpec<'file'> = {
   },
 
   agentDoc: {
-    summary: '文件节点——本地文件或网页的引用卡；可挂到文档下，也可作为大纲 / 文档的上级。',
-    createFields: 'title、data.fileKind（local|web）、data.url（本地用 @files/… 或 @workspace/…，网页用 http(s)）',
-    updateFields: 'title、data.url、data.domFilter、data.pureMode、data.cachedContent（whitelist/blacklist 不对模型暴露）',
+    summary: '文件节点——本地文件或网页的引用卡；可挂到文档下，也可作为大纲 / 文档的上级。files 里的 .html 可标记为 superdoc 查看器，.lesson.xml 用 classroom 查看器，.exam.xml 用 exam 查看器（出卷走 api.exam.create）。给空文件生成内容前先 api.fileSpec.get(类型id) 查写法，写回同一个文件，不新建节点。',
+    createFields: 'title、data.fileKind（local|web）、data.url（本地用 @files/… 或 @workspace/…，网页用 http(s)）、data.viewer（可选 superdoc|classroom|exam）',
+    updateFields: 'title、data.url、data.viewer、data.viewerMeta、data.contentEmpty（仅普通文件空壳）、data.domFilter、data.pureMode、data.cachedContent（whitelist/blacklist 不对模型暴露）',
   },
 
   toAgentView(node) {
@@ -187,6 +284,18 @@ export const fileKindSpec: NodeKindSpec<'file'> = {
       title: node.title,
       fileKind: node.data.fileKind,
       url: node.data.url,
+      viewer: node.data.viewer ?? null,
+      viewerMeta: node.data.viewerMeta ?? null,
+      contentEmpty: node.data.contentEmpty ?? false,
+      ...(node.data.exam
+        ? {
+            examKind: node.data.exam.examKind,
+            level: node.data.exam.level,
+            minutes: node.data.exam.minutes,
+            questions: node.data.exam.questions,
+            attempts: node.data.exam.attempts.length,
+          }
+        : {}),
       pathBound: node.data.pathBound === true,
       domFilter: node.data.domFilter ?? null,
       pureMode: !!node.data.pureMode,
@@ -196,15 +305,56 @@ export const fileKindSpec: NodeKindSpec<'file'> = {
 
   canvas: {
     width: CARD_W,
-    measureHeight() {
+    measureHeight(node) {
+      if (node.data.viewer === 'exam' || /\.exam\.xml$/i.test(node.data.url)) {
+        return examCardHeight(node.data.exam?.attempts.length ?? node.data.viewerMeta?.attempts ?? 0)
+      }
       return CARD_H
     },
     present(node) {
+      const examFile =
+        node.data.viewer === 'exam' || /\.exam\.xml$/i.test(node.data.url)
+      if (examFile) {
+        /*
+         * data.exam 是缓存，viewerMeta.questions 是 agent 写完文件后先更新的摘要。
+         * 两者可能短暂不一致：缓存旧 0 题、摘要 18 题时不能把卡打回「还没有题」，
+         * 取较大值保住「开始考试」，点开时再由 examFileSync 用 XML 校准。
+         */
+        const count = Math.max(
+          node.data.exam?.questions.length ?? 0,
+          node.data.viewerMeta?.questions ?? 0,
+        )
+        const attempts = node.data.exam?.attempts ?? []
+        return {
+          title: node.title,
+          subtitle: count ? `${count} 题` : '还没有题',
+          ...(count ? {} : { blank: true }),
+          ...(attempts.length ? { attempts: attemptRows(attempts) } : {}),
+          file: {
+            fileKind: node.data.fileKind,
+            url: node.data.url,
+            ...(node.data.pathBound ? { pathBound: true } : {}),
+            viewer: 'exam' as const,
+            ...(count ? {} : { empty: true }),
+          },
+        }
+      }
+      const viewerLabel =
+        node.data.viewer === 'superdoc' ? '超级文档' : node.data.viewer === 'classroom' ? '课堂' : ''
       return {
         title: node.title,
-        subtitle:
-          node.data.fileKind === 'local' ? node.data.url || '未绑定文件' : node.data.url || '未输入网址',
-        file: { fileKind: node.data.fileKind, url: node.data.url, ...(node.data.pathBound ? { pathBound: true } : {}) },
+        subtitle: viewerLabel
+          ? `${viewerLabel} · ${node.data.url || '未绑定文件'}`
+          : node.data.fileKind === 'local'
+            ? node.data.url || '未绑定文件'
+            : node.data.url || '未输入网址',
+        file: {
+          fileKind: node.data.fileKind,
+          url: node.data.url,
+          ...(node.data.pathBound ? { pathBound: true } : {}),
+          ...(node.data.viewer ? { viewer: node.data.viewer } : {}),
+          ...(isFileContentEmpty(node) ? { empty: true } : {}),
+        },
       }
     },
   },

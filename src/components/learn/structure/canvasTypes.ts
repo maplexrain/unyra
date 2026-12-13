@@ -9,14 +9,55 @@ import type { NodeKind } from '../../../learn/v4/types'
 /** 统一通道的回执形状（与 NodeResult 同构；拒绝必须带一句人话） */
 export type ChannelResult = { ok: true; note?: string } | { error: string }
 
+/** 需要碰磁盘的通道动作（文件改名）返回 Promise；纯 store 动作仍同步返回。 */
+export type ChannelReply = ChannelResult | Promise<ChannelResult>
+
 /**
- * 顶部横向节点列表（palette）：挂件 + 视频节点 + 文件 / 网页节点。实体先行：拖到空白处
- * 就走统一通道建真实空实体，卡从落位那刻起就由 store 派生。
- * 入口、文档与大纲不在列表里——入口由目标绑定派生，子文档点大纲目标项，
- * 前置知识大纲走文档卡右键菜单。
- * 网页也在这里：从列表拖出来是一张**待绑定**的网页卡（地址写在卡上，写一次就锁死）。
+ * 左侧悬浮节点列表（palette）：一级项按实体大类分组，文件组展开后给出具体承载。
+ * 实体先行：拖到空白处就走统一通道建真实空实体，卡从落位那刻起就由 store 派生。
+ *
+ * 文档 / 视频已升为一级项（文档排第一）；文件组只放真实文件入口：拖到画布上会先在
+ * 目标 `files/` 下创建对应文件（Markdown / TXT / Tex / Word / 超级文档 HTML / 课堂 XML /
+ * 试卷 XML），再把节点接到那个 URL 上；超级文档 / 课堂 / 试卷通过 `data.viewer` 落到文件查看器。
  */
-export const PALETTE: NodeKind[] = ['doc', 'exam', 'superdoc', 'classroom', 'video', 'directory', 'file', 'web', 'group']
+export type PalettePreset = 'superdoc' | 'classroom' | 'exam' | 'markdown' | 'txt' | 'tex' | 'word'
+
+export interface PaletteTopItem {
+  key: string
+  label: string
+  kind: NodeKind
+  /** 带二级项：行本身仍可拖出普通节点，箭头负责开合 */
+  expandable?: boolean
+}
+
+export interface PaletteFileItem {
+  key: string
+  label: string
+  kind: NodeKind
+  preset?: PalettePreset
+}
+
+export const PALETTE_TOP: PaletteTopItem[] = [
+  { key: 'doc', label: '文档', kind: 'doc' },
+  { key: 'file', label: '文件', kind: 'file', expandable: true },
+  { key: 'video', label: '视频', kind: 'video' },
+  { key: 'directory', label: '目录', kind: 'directory' },
+  { key: 'web', label: '网页', kind: 'web' },
+  { key: 'group', label: '归纳节点', kind: 'group' },
+]
+
+export const PALETTE_FILE_ITEMS: PaletteFileItem[] = [
+  { key: 'exam', label: '试卷', kind: 'file', preset: 'exam' },
+  { key: 'superdoc', label: '超级文档', kind: 'file', preset: 'superdoc' },
+  { key: 'classroom', label: '课堂', kind: 'file', preset: 'classroom' },
+  { key: 'markdown', label: 'Markdown', kind: 'file', preset: 'markdown' },
+  { key: 'txt', label: 'TXT', kind: 'file', preset: 'txt' },
+  { key: 'tex', label: 'Tex', kind: 'file', preset: 'tex' },
+  { key: 'word', label: 'Word', kind: 'file', preset: 'word' },
+]
+
+/** 允许从列表拖出的节点种类（文件组里的二级项归一后也都落在这里） */
+export const PALETTE: NodeKind[] = ['doc', 'exam', 'video', 'directory', 'file', 'web', 'group']
 
 /** 网格背景的点距（世界坐标 px）：平移/缩放时按相机换算，见画布根的 backgroundImage */
 export const GRID_PX = 28
@@ -55,8 +96,17 @@ export type Gesture =
   | {
       mode: 'palette'
       kind: NodeKind
+      /** 按下时的客户端坐标：区分单击开合与拖拽（几像素抖动不算拖） */
+      startX: number
+      startY: number
+      /** 文件组二级项的预设：决定标题 / 后缀提示 / viewer，不改变节点种类 */
+      preset?: PalettePreset
       /** 指针是否离开过列表：没离开过就松手 = 把它放回去了，不建节点 */
       leftList?: boolean
+      /** 指针是否在列表上移动过：原地单击才开合分组 */
+      moved?: boolean
+      /** 点击一级分组行（没拖动）时，松手后点一下它的展开按钮 */
+      groupToggle?: string
     }
   | { mode: 'marquee'; startX: number; startY: number }
   | null

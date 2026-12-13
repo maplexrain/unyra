@@ -16,20 +16,19 @@ import {
   addAnnotation,
   ensureConversation,
   nodeById,
-  normalizeKey,
   removeAnnotation,
   resolveDisplayedConversation,
   updateAnnotation,
   updateDoc,
 } from '../../../learn/v4/view'
-import { getNode, getNodesByGoal, getNoteNodesOfDoc } from '../../../learn/v4/selectors'
+import { getNode, getNoteNodesOfDoc } from '../../../learn/v4/selectors'
 import { claimTab, openGroupedDoc, withOwners } from '../../../learn/groups'
 import { tabKey } from '../../../learn/tabs'
 import { offsetToLineCol } from '../../../learn/text'
 import { replaceTermWithLink, setLearnLinkHandler } from '../../../lib/nodeLink'
 import type { DocSource } from '../NodeNote'
 import type { useAgent } from '../../../learn/useAgent'
-import { alignLearnToHostDoc } from './learnConceptAlign'
+import { alignLearnToHostDoc, resolveLearnHost } from './learnConceptAlign'
 import {
   generateUnderstandExplanation,
   type UnderstandRequest,
@@ -76,8 +75,10 @@ export function useConceptActions(deps: ConceptActionsDeps) {
    * 按归一化键在同目标节点里精确找，找不到回落当前文档并在话术里说明——创建位置由此
    * 严格由 AI 的意图决定，而不是「点击时恰好开着哪个页签」。
    *
-   * 这里**不再预生成描述**：节点当场建出来、界面当场有反馈，Agent 在自己的那一轮里
-   * 顺手把标题与描述补上（见内置工作流「开讲」，learn/workflows）。
+   * 这里**不再预生成描述**：已有同名文档就直接跳过去；否则节点当场建出来、界面当场有反馈，
+   * Agent 在自己的那一轮里顺手把标题与描述补上（见内置工作流「开讲」，learn/workflows）。
+   *
+   * 学习路线只写 `unyra:learn` 入口，不预建章节节点；点击后才走到这里。
    *
    * rewriteLink：是否把宿主文档里该词条改写成指向落地文档的链接（unyra:nodes/<id>）。
    * unyra:learn 链接本身已经是入口，改写反而会把 `[名](unyra:learn "说明")`
@@ -90,14 +91,9 @@ export function useConceptActions(deps: ConceptActionsDeps) {
     const trimmed = term.trim()
     if (!trimmed) return
     const hint = opts?.hint?.trim() || undefined
-    let host = parent
-    let atMissed: string | null = null
-    const at = opts?.at?.trim()
-    if (at) {
-      const found = getNodesByGoal(latest, parent.goalId).find((n) => (n.data as { key?: string }).key === normalizeKey(at))
-      if (found) host = nodeById(latest, found.id) ?? host
-      else atMissed = at
-    }
+    const resolved = resolveLearnHost(latest, parentId, opts?.at)
+    const host = nodeById(latest, resolved.hostId) ?? parent
+    const atMissed = resolved.atMissed
     const r = alignLearnToHostDoc(latest, host.id, trimmed, hint)
     if ('error' in r) {
       onToast(r.error)

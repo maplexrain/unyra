@@ -222,11 +222,8 @@
     0 22px 40px -18px color-mix(in srgb, var(--color-ink) 44%, transparent);
 }
 
-/* 空白文件卡的「创建文件」菜单挂在卡片里：卡片自身是 stacking context，
-   子元素的 z-40 压不过连线高亮层（35）。这里把整张卡抬到连线层之上。 */
-.topo-card:has(.topo-file-create-menu) {
-  z-index: 40;
-}
+/* 空白文件卡的「创建文件」菜单由 CanvasCardRows portal 到 body（z-100），
+   不再依赖卡片自身的 stacking context；旧规则保留会误抬整张卡，已移除。 */
 
 /* 视口外的占位卡：只要一个轮廓，别闪 */
 .topo-card.is-ghost {
@@ -359,6 +356,11 @@
 }
 
 .topo-title {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 11.5px;
   line-height: 1.25;
   letter-spacing: -0.01em;
@@ -366,11 +368,60 @@
   color: var(--color-ink);
   transition: color 160ms ease;
 }
+/* 悬停时保持单行，但不再省略：文字越过标题框铺开，用底色描边压住后面的图标 */
 .topo-title:hover {
+  position: relative;
+  z-index: 4;
+  overflow: visible;
+  text-overflow: clip;
   color: var(--tone);
   text-decoration: underline;
   text-decoration-color: color-mix(in srgb, var(--tone) 50%, transparent);
   text-underline-offset: 2px;
+  text-shadow:
+    0 0 2px var(--color-card),
+    0 0 5px var(--color-card);
+}
+.topo-head:has(.topo-title:hover) .topo-title-edit {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.topo-title-edit {
+  display: inline-flex;
+  width: 15px;
+  height: 15px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--color-ink-faint);
+  opacity: 0.55;
+  cursor: pointer;
+  transition:
+    opacity 140ms ease,
+    color 140ms ease,
+    background-color 140ms ease;
+}
+.topo-title-edit:hover {
+  opacity: 1;
+  background: color-mix(in oklab, var(--tone) 14%, transparent);
+  color: var(--tone);
+}
+
+.topo-title-input {
+  height: 18px;
+  border: 1px solid color-mix(in oklab, var(--tone) 52%, var(--color-line));
+  border-radius: 5px;
+  background: var(--color-card);
+  padding: 0 4px;
+  color: var(--color-ink);
+  font-size: 11.5px;
+  font-weight: 550;
+  line-height: 1;
+  outline: none;
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--tone) 12%, transparent);
 }
 
 /* 卡内的小动作按钮（生成文档 / 开始考试 / 改路径…）：高度锁 20px，卡片高度才不变 */

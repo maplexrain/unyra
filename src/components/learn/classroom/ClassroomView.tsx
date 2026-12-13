@@ -30,6 +30,13 @@ export interface ClassroomViewProps {
   onGenerateClassroom?: (classroomId: string) => void
   onUpdateClassroom?: (entity: ClassroomEntity) => void
   onToast?: (message: string) => void
+  /** 文件课堂：正文来自 XML 文件而不是节点 data.course */
+  courseOverride?: LessonCourse
+  titleOverride?: string
+  /** 文件课堂直接编辑 XML；旧节点课堂仍用 JSON */
+  dslFormat?: 'json' | 'xml'
+  /** 打开原始文件（源码视图） */
+  onEditSource?: () => void
 }
 
 export default function ClassroomView({
@@ -39,20 +46,24 @@ export default function ClassroomView({
   onGenerateClassroom,
   onUpdateClassroom,
   onToast,
+  courseOverride,
+  titleOverride,
+  dslFormat = 'json',
+  onEditSource,
 }: ClassroomViewProps) {
   const rootRef = useRef<HTMLDivElement | null>(null)
   const entity = useMemo<ClassroomEntity>(() => {
     const rec = getNodeOfKind(store, classroomId, 'classroom')
-    const course = rec?.data.course ?? createDefaultLessonCourse('新课堂')
+    const course = courseOverride ?? rec?.data.course ?? createDefaultLessonCourse('新课堂')
     return {
       id: classroomId,
-      title: rec?.title ?? '新课堂',
+      title: titleOverride ?? rec?.title ?? '新课堂',
       createdAt: rec?.createdAt ?? 0,
       updatedAt: rec?.updatedAt ?? 0,
       course,
       childNodeIds: getEdges(store).filter((e) => e.from === classroomId).map((e) => e.to),
     }
-  }, [classroomId, store])
+  }, [classroomId, store, courseOverride, titleOverride])
   const [course, setCourse] = useState<LessonCourse>(() => entity.course)
 
   useEffect(() => {
@@ -264,11 +275,20 @@ export default function ClassroomView({
           <button
             type="button"
             onClick={() => setIsEditorOpen(true)}
-            title={t('编写 DSL')}
+            title={dslFormat === 'xml' ? t('编写 XML') : t('编写 DSL')}
             className="p-1.5 rounded-lg text-ink-soft hover:bg-line/60 hover:text-ink transition cursor-pointer"
           >
             <FileCode size={16} />
           </button>
+          {onEditSource && (
+            <button
+              type="button"
+              onClick={onEditSource}
+              className="rounded-lg px-2.5 py-1 text-[11px] font-medium text-ink-soft transition hover:bg-line/60 hover:text-ink"
+            >
+              {t('编辑源码')}
+            </button>
+          )}
         </div>
       </header>
 
@@ -365,6 +385,7 @@ export default function ClassroomView({
       {isEditorOpen && (
         <ClassroomEditorModal
           course={course}
+          format={dslFormat}
           onClose={() => setIsEditorOpen(false)}
           onSave={handleSaveCourse}
         />

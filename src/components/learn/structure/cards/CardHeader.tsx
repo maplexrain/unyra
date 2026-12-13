@@ -8,12 +8,15 @@
 
 import type { Annotation } from '../../../../learn/types'
 import type { NodeKind } from '../../../../learn/v4/types'
+import type { ChannelReply, ChannelResult } from '../canvasTypes'
 import { kindLabel } from '../../../../learn/v4/registry'
 import { t } from '../../../../i18n'
 import { AnnotStatsButton } from '../../AnnotStatsTip'
+import { FileTypeIcon } from '../../FileTypeIcon'
 import { KindIcon } from '../CanvasChrome'
 import { OUTLINE_HEAD, CARD_META_ROW, fileTypeLabelOf, type CardView } from '../structureView'
-import { memo } from 'react'
+import { memo, useRef, useState } from 'react'
+import { Pencil } from 'lucide-react'
 
 function cardDate(ts?: number): string {
   if (!ts) return ''
@@ -59,6 +62,9 @@ export interface CardHeaderProps {
   showAnnotStats: boolean
   /** 点注解统计里的某一条：先排定位/编辑请求，再开页让原文消费 */
   onOpenAnnotation: (card: CardView, annotation: Annotation, action: 'locate' | 'edit') => void
+  /** 标题后的铅笔：通用改名（文件节点会连同真实文件一起改，所以可能是异步） */
+  onRenameNode?: (nodeUuid: string, title: string) => ChannelReply
+  onToast?: (msg: string) => void
 }
 
 export const CardHeader = memo(function CardHeader({
@@ -68,13 +74,61 @@ export const CardHeader = memo(function CardHeader({
   annotations,
   showAnnotStats,
   onOpenAnnotation,
+  onRenameNode,
+  onToast,
 }: CardHeaderProps) {
   const onLocate = (a: Annotation): void => onOpenAnnotation(card, a, 'locate')
   const onEdit = (a: Annotation): void => onOpenAnnotation(card, a, 'edit')
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState(card.title)
+  const cancelEditRef = useRef(false)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const fileIconName =
+    card.file?.viewer === 'superdoc'
+      ? 'a.superdoc.html'
+      : card.file?.viewer === 'classroom'
+        ? 'a.lesson.xml'
+        : card.file?.viewer === 'exam'
+          ? 'a.exam.xml'
+          : card.file?.url || card.title || 'a.file'
+
+  const beginEdit = (e: React.MouseEvent<HTMLButtonElement>): void => {
+    e.stopPropagation()
+    cancelEditRef.current = false
+    setDraft(card.title)
+    setEditing(true)
+  }
+
+  const commitEdit = (): void => {
+    const next = draft.trim()
+    setEditing(false)
+    if (!next || next === card.title) {
+      setDraft(card.title)
+      return
+    }
+    const r = onRenameNode?.(card.uuid, next)
+    if (r && typeof (r as Promise<ChannelResult>).then === 'function') {
+      // 文件改名要移动磁盘文件：先收起输入框，等回执失败再吐司并还原草稿
+      setEditing(false)
+      setDraft(card.title)
+      void (r as Promise<ChannelResult>).then((res) => {
+        if ('error' in res) {
+          onToast?.(res.error)
+          setDraft(card.title)
+        }
+      })
+      return
+    }
+    if (r && 'error' in r) {
+      onToast?.(r.error)
+      setDraft(card.title)
+    }
+  }
+
   return (
     <div className="topo-head flex shrink-0 items-center" style={{ height: OUTLINE_HEAD }} title={card.title}>
       <span className="topo-badge shrink-0">
-        <KindIcon kind={tone} size={9} />
+        {tone === 'file' ? <FileTypeIcon name={fileIconName} size={11} /> : <KindIcon kind={tone} size={9} />}
         {tone === 'file' ? fileTypeLabelOf(card) : t(kindLabel(tone))}
       </span>
       {/* 网页卡的站点 logo：加载完成后写进节点数据的 favicon，跟分享走 */}
@@ -86,13 +140,64 @@ export const CardHeader = memo(function CardHeader({
           draggable={false}
         />
       ) : null}
-      <span
-        data-open-title={card.uuid}
-        title={isWebNode && card.web?.url ? `${card.title}\n${card.web.url}` : card.title}
-        className="topo-title line-clamp-2 min-w-0 flex-1 break-words"
-      >
-        {card.title}
-      </span>
+      {editing ? (
+        <input
+          ref={inputRef}
+          data-title-input={card.uuid}
+          className="topo-title-input min-w-0 flex-1"
+          value={draft}
+          autoFocus
+          spellCheck={false}
+          onFocus={(e) => e.currentTarget.select()}
+          onChange={(e) => setDraft(e.target.value)}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
+          onBlur={() => {
+            if (cancelEditRef.current) {
+              cancelEditRef.current = false
+              setDraft(card.title)
+              setEditing(false)
+              return
+            }
+            commitEdit()
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              e.currentTarget.blur()
+            } else if (e.key === 'Escape') {
+              e.preventDefault()
+              cancelEditRef.current = true
+              e.currentTarget.blur()
+            }
+          }}
+        />
+      ) : (
+        <>
+          <span
+            data-open-title={card.uuid}
+            title={isWebNode && card.web?.url ? `${card.title}\n${card.web.url}` : card.title}
+            className="topo-title min-w-0 shrink"
+          >
+            {card.title}
+          </span>
+          <button
+            type="button"
+            data-title-edit={card.uuid}
+            className="topo-title-edit shrink-0"
+            title={t('编辑标题')}
+            aria-label={t('编辑标题')}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={beginEdit}
+            onDoubleClick={(e) => e.stopPropagation()}
+          >
+            <Pencil size={10} strokeWidth={1.8} />
+          </button>
+          {/* 标题不再 flex-1：这段空白只负责把右侧统计推到边上，点它不会打开节点 */}
+          <span aria-hidden="true" className="min-w-0 flex-1" />
+        </>
+      )}
       {showAnnotStats && (
         <span className="shrink-0" onPointerDown={(e) => e.stopPropagation()}>
           <AnnotStatsButton variant="card" annotations={annotations} onLocate={onLocate} onEdit={onEdit} />

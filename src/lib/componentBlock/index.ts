@@ -28,6 +28,7 @@ import {
   renderSteps,
 } from './renderers'
 import { renderBuiltinVisualComponent } from './fenceRenderers'
+import { plotComponentToJson } from './plotComponent'
 import { getDocumentComponent } from './registry'
 import type { ComponentNode, ComponentRenderCtx } from './types'
 
@@ -58,8 +59,9 @@ export const COMPONENT_SYNTAX_GUIDE = `### 结构化教学排版组件（\`\`\`c
 7. **哪些文字按 Markdown 解析由组件签名显式声明**：\`markdown\` 数组列出允许 Markdown 的属性 / 插槽，
    \`math\` 数组列出按 LaTeX 公式渲染的字段。未声明的字段一律按纯文本处理——标题里的下划线、
    公式里的 \`_\` 不会被误当成强调。写组件时不要假设「所有正文都支持 Markdown」，按签名写。
-8. **内置视觉组件**：\`Plot\` / \`Chart\` / \`AIQA\` / \`Videos\` / \`Quote\` / \`Pisc\` 的正文直接写在标签体里，
-   格式见签名中的 \`payload\` 与 \`example\`（底层沿用原围栏源码）。不要凭记忆套围栏语法。
+8. **内置视觉组件**：\`Plot\` / \`Chart\` / \`AIQA\` / \`Videos\` / \`Quote\` / \`Pisc\` 的正文格式见签名中的 \`payload\` 与 \`example\`。
+   其中 \`Plot\` 和其他教学组件一样用 \`#插槽\`（\`#xAxis\`、\`#yAxis\`、\`#fn\`、\`#annotation\` 等），不要再写整段 JSON；
+   旧文档的 JSON 写法仍能渲染。其余视觉组件沿用原围栏源码，不要凭记忆套围栏语法。
 
 #### 动态获取组件签名（Execute API）
 排版组件配方已解耦为动态注册中心，使用前请通过沙箱 API 动态获取组件签名：
@@ -75,12 +77,15 @@ function renderSingleComponent(node: ComponentNode, ctx: ComponentRenderCtx): st
   const scopedCtx: ComponentRenderCtx = { ...ctx, markdown: markdownFields, math: mathFields }
 
   /*
-   * 原围栏迁移来的内置视觉组件：正文就是原围栏源码。
-   * ctx.attr 不在这里用，直接把原始 body 交给 plot/mermaid/... 的同一渲染函数，
-   * 产物与 ```plot / ```mermaid 等入口逐字一致。
+   * 原围栏迁移来的内置视觉组件：正文就是原围栏源码；
+   * Plot 已改成 #插槽语法，先由 plotComponentToJson 转成 function-plot JSON 再交给原渲染器；
+   * 其余组件（Chart/AIQA/...）仍原样透传。产物与 ```mermaid 等入口逐字一致。
    */
   if (customDef?.builtinFence) {
-    const body = node.attrs.data ?? node.attrs.source ?? node.rawContent ?? node.rawText
+    const body =
+      customDef.builtinFence === 'plot'
+        ? plotComponentToJson(node)
+        : (node.attrs.data ?? node.attrs.source ?? node.rawContent ?? node.rawText)
     return renderBuiltinVisualComponent(
       customDef.builtinFence,
       body,

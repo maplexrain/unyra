@@ -104,9 +104,43 @@ export interface FileOcrCache {
   pages: Record<string, FileOcrPage>
 }
 
+/** 文件节点可选的专用查看器（超级文档 / 课堂 / 试卷） */
+export type FileViewer = 'superdoc' | 'classroom' | 'exam'
+
+export interface FileViewerMeta {
+  /** superdoc：HTML 字符数（画布副标题） */
+  chars?: number
+  /** classroom：画面数 */
+  scenes?: number
+  /** exam：题目数量 / 历史作答数量（画布副标题与删除确认的轻量摘要） */
+  questions?: number
+  attempts?: number
+  examKind?: 'quiz' | 'test' | 'exam'
+  level?: 'easy' | 'medium' | 'hard' | 'extreme'
+  minutes?: number
+}
+
 export interface FileData {
   fileKind: 'local' | 'web'
   url: string
+  /**
+   * 这份本地文件该用哪个专用查看器打开：
+   * - `superdoc`：可交互 HTML（files 里的 .html，带 unyra-viewer meta）；
+   * - `classroom`：课堂 XML（files 里的 .lesson.xml）；
+   * - `exam`：试卷 XML（files 里的 .exam.xml）。
+   * 缺省 = 普通文件，走 LocalDoc 的文本 / 媒体 / PDF 预览。
+   */
+  viewer?: FileViewer
+  /** 查看器需要的轻量摘要（画布副标题 / 迁移回执用，不参与渲染判断） */
+  viewerMeta?: FileViewerMeta
+  /**
+   * 试卷查看器的卷面与作答缓存。
+   *
+   * 事实源是 `files/…/*.exam.xml`（卷面）与这里的历史 attempts；XML 负责「文件独立、
+   * 可手改」，节点缓存负责「画布、考试窗口、agent 都能同步读到」。更新卷面时两边
+   * 一起写，attempts 只进节点、不写进 XML。
+   */
+  exam?: ExamData
   /**
    * 路径是否已绑定：非拓扑手动创建的文件节点为 true（隐藏输入框）；拓扑里拖出来的
    * 空文件卡为 false，填好路径并点节点标题打开后才置 true。路径失效时界面仍允许改。
@@ -117,6 +151,12 @@ export interface FileData {
   /** 这份文件从哪来（建节点时复制进目标 files 之前的磁盘路径）：同源去重用 */
   sourcePath?: string
   titleCustomized?: boolean
+  /**
+   * 这个文件是「只有骨架、还没有内容」的空壳（普通文本 / Word / HTML）。
+   * 超级文档 / 课堂 / 试卷用 viewerMeta.chars / scenes / questions 判断，不走它。
+   * 用户或 agent 写入内容后置 false；缺省 = 不知道，按非空处理。
+   */
+  contentEmpty?: boolean
   domFilter?: string
   whitelist?: string[]
   blacklist?: string[]

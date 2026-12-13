@@ -33,8 +33,8 @@ const STEPS: TourStep[] = [
   },
   {
     selector: '[data-tour="palette"]',
-    title: '从顶部栏创建节点',
-    body: '新建目标后，画布默认是一张纯净的空白宇宙。按住顶部任意节点类型（文档、试卷、超级文档、视频、目录、文件、网页、课堂、归纳）拖拽到画布空白处，即可创建独立实体；拖到卡片上则能快速建立从属连接。',
+    title: '从左侧栏创建节点',
+    body: '新建目标后，画布默认是一张纯净的空白宇宙。左侧悬浮列表提供目录、文件、网页、归纳节点四个一级项；展开「文件」还能拖出文档、试卷、视频、超级文档、课堂、Markdown、TXT、Tex、Word。拖到画布空白处即可创建独立实体，拖到卡片上则能快速建立从属连接。',
   },
   {
     selector: '[data-tour-node="entry-doc"]',
@@ -49,7 +49,7 @@ const STEPS: TourStep[] = [
   {
     selector: '[data-tour-node="file"]',
     title: '文件节点与资料沉淀',
-    body: '文件节点绑定磁盘上的真实文件：空卡可以直接创建 Markdown / TXT / TeX / Word，也可以粘贴已有路径或从磁盘选择。点击标题默认以预览模式打开，需要修改时再手动切到编辑。',
+    body: '文件节点绑定磁盘上的真实文件：空卡可以直接创建 Markdown / TXT / TeX / Word，也可以从磁盘选择已有文件。点击标题默认以预览模式打开，需要修改时再手动切到编辑。',
   },
   {
     selector: '[data-tour-node="exam"]',

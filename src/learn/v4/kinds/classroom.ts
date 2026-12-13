@@ -46,9 +46,10 @@ export const classroomKind: NodeKindSpec<'classroom'> = {
   },
 
   agentDoc: {
-    summary: '课堂节点——16:9 连续播放课堂（course.scenes[] + 动作序列）；写入前一律过 auditCourse。',
-    createFields: 'title、data.course（{ courseId, title, scenes[] }，可先给 null 占位）',
-    updateFields: 'title、data.course（整份替换，errors 拒存、warnings 回诊断）',
+    summary:
+      '[兼容旧数据] 课堂已改为 files/classrooms/*.lesson.xml + file 节点的 viewer=classroom；新内容不要建 classroom 节点，node.create 会拒绝。',
+    createFields: '仅旧数据读取；新内容用 api.classroom.xml(course) + files.write + node.create({ kind:"file", data:{ viewer:"classroom" } })',
+    updateFields: '仅旧数据读取；新内容直接改 XML 文件并 classroom.check({ xml })',
   },
 
   toAgentView(node) {

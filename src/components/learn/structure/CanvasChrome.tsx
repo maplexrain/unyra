@@ -6,7 +6,7 @@
 
 import { memo, useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
-import { Check, ChevronUp, FolderTree, LayoutGrid } from 'lucide-react'
+import { Check, ChevronDown, ChevronUp, FolderTree, LayoutGrid } from 'lucide-react'
 import type { StructureMap } from '../../../learn/structure'
 import {
   boundsOf,
@@ -19,7 +19,8 @@ import {
 import type { NodeKind } from '../../../learn/v4/types'
 import { kindLabel } from '../../../learn/v4/registry'
 import { t } from '../../../i18n'
-import { ICON_STROKE, PALETTE } from './canvasTypes'
+import { ICON_STROKE, PALETTE_FILE_ITEMS, PALETTE_TOP, type PalettePreset } from './canvasTypes'
+import { FileTypeIcon } from '../FileTypeIcon'
 import { toneOf } from './structureView'
 import { ghostSizeOf } from './canvasCoords'
 
@@ -367,47 +368,131 @@ export function CanvasControls({
   )
 }
 
-/** 顶部节点列表卡：水平排列，只显示图标，悬停向下弹出 tip 显示节点类型 */
-export function CanvasPalette({ paletteRef }: { paletteRef: RefObject<HTMLDivElement | null> }) {
+const paletteItemLabel = (kind: NodeKind, preset?: PalettePreset) =>
+  PALETTE_FILE_ITEMS.find((item) => item.preset === preset)?.label ?? t(kindLabel(kind))
+
+/** 二级文件项按「第二后缀」取图标：.exam.xml / .lesson.xml / .superdoc.html 各自有专属字形 */
+const PALETTE_FILE_ICON: Record<PalettePreset, string> = {
+  superdoc: 'a.superdoc.html',
+  classroom: 'a.lesson.xml',
+  exam: 'a.exam.xml',
+  markdown: 'a.md',
+  txt: 'a.txt',
+  tex: 'a.tex',
+  word: 'a.docx',
+}
+
+function paletteFileIcon(preset: PalettePreset | undefined, size: number) {
+  return <FileTypeIcon name={preset ? PALETTE_FILE_ICON[preset] : 'a.file'} size={size} />
+}
+
+/**
+ * 左侧悬浮节点列表：一级项是实体大类，文件组**默认展开**，行本身拖出普通节点、箭头开合。
+ * 二级项才带 data-palette-kind + preset；拖动镜头（panning）时整块列表收起，松手后再滑回来。
+ */
+export function CanvasPalette({
+  paletteRef,
+  hidden = false,
+}: {
+  paletteRef: RefObject<HTMLDivElement | null>
+  hidden?: boolean
+}) {
+  const [filesOpen, setFilesOpen] = useState(true)
   return (
     <div
       ref={paletteRef}
       data-tour="palette"
-      className="topo-panel topo-dock absolute left-1/2 top-4 z-20 flex -translate-x-1/2 items-center justify-center gap-2 p-2"
+      className={`topo-panel topo-palette absolute left-4 top-[12.25rem] z-20 flex flex-col ${hidden ? 'is-hidden' : ''}`}
     >
-      {PALETTE.map((kind, i) => (
-        <div
-          key={kind}
-          data-palette-kind={kind}
-          className={`topo-dock-item group/palette-item ${toneOf(kind)}`}
-          style={{ animationDelay: `${60 + i * 26}ms` }}
-        >
-          {/* 色签用卡片徽章的同一套配色：只显示图标 */}
-          <span className="topo-badge-chip">
-            <KindIcon kind={kind} size={18} />
-          </span>
-
-          {/* 仅在鼠标经过节点项时向下弹出 tip 显示节点类型；显隐以 topology-chrome.css 为准
-              （未分层的 .topo-tip 规则会压过 utility layer，group-hover 保留作兼容标记） */}
-          <span className="topo-tip top-full pointer-events-none group-hover/palette-item:opacity-100" role="tooltip">
-            {t(kindLabel(kind))}
-          </span>
-        </div>
-      ))}
+      <div className="topo-palette-heading">{t('节点')}</div>
+      {PALETTE_TOP.map((item) =>
+        item.expandable ? (
+          <div key={item.key} className="topo-palette-group">
+            <div
+              data-palette-kind={item.kind}
+              data-palette-group-toggle={item.key}
+              data-palette-top={item.key}
+              title={t(item.label)}
+              className={`topo-palette-item ${toneOf(item.kind)}`}
+            >
+              <span className="topo-palette-icon">
+                <KindIcon kind={item.kind} size={15} />
+              </span>
+              <span className="topo-palette-label">{t(item.label)}</span>
+              <button
+                type="button"
+                data-palette-group={item.key}
+                aria-expanded={filesOpen}
+                aria-label={t('文件节点：展开选择')}
+                title={filesOpen ? t('收起文件节点') : t('展开文件节点')}
+                className="topo-palette-expand"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setFilesOpen((value) => !value)
+                }}
+              >
+                <ChevronDown
+                  size={12}
+                  className={`topo-palette-chevron ${filesOpen ? 'is-open' : ''}`}
+                />
+              </button>
+            </div>
+            {filesOpen && (
+              <div data-palette-sub={item.key} className="topo-palette-sub">
+                {PALETTE_FILE_ITEMS.map((sub) => (
+                  <div
+                    key={sub.key}
+                    data-palette-kind={sub.kind}
+                    data-palette-preset={sub.preset}
+                    data-palette-label={sub.label}
+                    title={sub.label}
+                    className={`topo-palette-item topo-palette-subitem ${toneOf(sub.kind)}`}
+                  >
+                    <span className="topo-palette-icon">
+                      {sub.kind === 'file' ? paletteFileIcon(sub.preset, 13) : <KindIcon kind={sub.kind} size={13} />}
+                    </span>
+                    <span className="topo-palette-label">{sub.label}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div
+            key={item.key}
+            data-palette-kind={item.kind}
+            data-palette-top={item.key}
+            title={t(item.label)}
+            className={`topo-palette-item ${toneOf(item.kind)}`}
+          >
+            <span className="topo-palette-icon">
+              <KindIcon kind={item.kind} size={15} />
+            </span>
+            <span className="topo-palette-label">{t(item.label)}</span>
+          </div>
+        ),
+      )}
     </div>
   )
 }
 
-
-/** 从列表拖出来时跟着指针的那张卡（宽度/高度都跟着落地后的种类走：项目卡更宽、网页卡更高） */
-export function CanvasPaletteGhost({ paletteKind, paletteAt }: { paletteKind: NodeKind; paletteAt: { x: number; y: number } }) {
+/** 从列表拖出来时跟着指针的那张卡（宽度/高度都跟着落地后的种类走：目录卡更宽、网页卡更高） */
+export function CanvasPaletteGhost({
+  paletteKind,
+  palettePreset,
+  paletteAt,
+}: {
+  paletteKind: NodeKind
+  palettePreset?: PalettePreset | null
+  paletteAt: { x: number; y: number }
+}) {
   const size = ghostSizeOf(paletteKind)
   return (
     <div
       className={`topo-ghost fixed z-50 ${toneOf(paletteKind)}`}
       style={{ left: paletteAt.x - size.width / 2, top: paletteAt.y - size.height / 2, width: size.width, height: size.height }}
     >
-      <span className={`topo-badge shrink-0 ${toneOf(paletteKind)}`}>{t(kindLabel(paletteKind))}</span>
+      <span className={`topo-badge shrink-0 ${toneOf(paletteKind)}`}>{paletteItemLabel(paletteKind, palettePreset ?? undefined)}</span>
       <span className="text-ink-soft">{t('松手放下')}</span>
     </div>
   )

@@ -19,6 +19,11 @@ interface Props {
    */
   extraLabel?: string
   onExtra?: () => void
+  /**
+   * 遮罩层级。默认 z-[60]；拓扑浮层是 z-[80]，在浮层里触发的删除确认必须抬到
+   * z-[90]，否则对话框会被浮层盖住，看起来就是「点了删除没反应」。
+   */
+  z?: 'z-50' | 'z-[60]' | 'z-[70]' | 'z-[90]'
 }
 
 /**
@@ -36,6 +41,7 @@ export default function ConfirmDialog({
   onCancel,
   extraLabel,
   onExtra,
+  z = 'z-[60]',
 }: Props) {
   // 取消走退场动画；确认是「已经做完的事」，直接执行，不必等动画
   const { leaving, close } = useLeaving(onCancel)
@@ -129,7 +135,7 @@ export default function ConfirmDialog({
   }, [options, selected, onConfirm, extraLabel, onExtra, close])
 
   return (
-    <ModalScrim z="z-[60]" leaving={leaving} onClose={close}>
+    <ModalScrim z={z} leaving={leaving} onClose={close}>
       <div
         role="alertdialog"
         aria-label={title}

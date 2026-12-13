@@ -55,6 +55,16 @@ function tabRefForNode(store: LearnStore, node: NodeRecord): TabRef | null {
     }
     case 'file': {
       const file = node as NodeRecord<'file'>
+      if (file.data.viewer === 'superdoc') {
+        return { kind: 'super', nodeId: file.id }
+      }
+      if (file.data.viewer === 'classroom') {
+        return { kind: 'classroom', nodeId: file.id, goalId: file.goalId }
+      }
+      if (file.data.viewer === 'exam') {
+        const attempt = file.data.exam?.attempts[0]
+        return { kind: 'exam', nodeId: file.id, ...(attempt ? { attemptId: attempt.id } : {}) }
+      }
       const path = localPathOfFileNode(store, file)
       return path
         ? { kind: 'local', path, title: file.title, fileNodeId: file.id, goalId: file.goalId }
@@ -128,11 +138,20 @@ export function useLinkHandlers({ getLatest, openTab, onToast }: LinkHandlersDep
         onToast(t('链接要落在某个知识点上，先打开一个节点'))
         return
       }
-      // 新链接先按 nodeId 找；老链接里写的是「宿主 + 名字」，按同 goal 的 superdoc 标题兜底
-      const byId = nodeId ? getNodeOfKind(s, nodeId, 'superdoc') : undefined
+      // 新链接先按 nodeId 找；老链接里写的是「宿主 + 名字」，按同 goal 的超级文档文件兜底
+      const byId =
+        (nodeId ? getNodeOfKind(s, nodeId, 'superdoc') : undefined) ??
+        (nodeId
+          ? getNodeOfKind(s, nodeId, 'file')?.data.viewer === 'superdoc'
+            ? getNode(s, nodeId)
+            : undefined
+          : undefined)
       const byName = byId
         ? undefined
-        : getChildren(s, owner, 'superdoc').find((sd) => sd.title === name)
+        : getChildren(s, owner, 'superdoc').find((sd) => sd.title === name) ??
+          getChildren(s, owner, 'file').find(
+            (f) => f.data.viewer === 'superdoc' && f.title === name,
+          )
       const superId = byId?.id ?? byName?.id
       if (!superId) {
         onToast(t('没有叫「{0}」的超级文档', name))

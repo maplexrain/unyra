@@ -39,7 +39,7 @@ describe('role 层：只暴露沟通与调度面', () => {
     it(voice + ': 只有固定组与固定联网面，没有其他领域组', () => {
       const text = build(voice)
       const held = AGENT_API_PLANES[voice].groups
-      expect(held).toEqual(['node', 'memory', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'workflow'])
+      expect(held).toEqual(['node', 'memory', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'workflow', 'fileSpec'])
       // ask 已从 role 面移除（前台层不阻塞等表单，见 2026-12-02 架构优化）
       expect(AGENT_API_PLANES[voice].topLevel).toEqual(['see', 'compact', 'fetch'])
       for (const g of held) expect(text).toContain('api.' + g)
@@ -70,7 +70,7 @@ describe('role 层：只暴露沟通与调度面', () => {
   })
 
   it('role 固定面是所有挂目标 role 的交集：node / memory / tmp / web / work / chat / agent / delivery / workflow + see / fetch / compact', () => {
-    expect(FIXED_API_PLANE.groups).toEqual(['node', 'memory', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'workflow'])
+    expect(FIXED_API_PLANE.groups).toEqual(['node', 'memory', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'workflow', 'fileSpec'])
     expect(FIXED_API_PLANE.topLevel).toEqual(['see', 'compact', 'fetch'])
   })
 })

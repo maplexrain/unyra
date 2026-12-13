@@ -6,7 +6,7 @@
 // @vitest-environment happy-dom
 import { act, type ReactElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FileCardRow } from '../src/components/learn/structure/CanvasCardRows'
 import type { LearnStore } from '../src/learn/types'
 import type { CardView } from '../src/components/learn/structure/structureView'
@@ -82,6 +82,24 @@ describe('FileCardRow 路径绑定态', () => {
     expect(host!.querySelector('input')).toBeTruthy()
   })
 
+  it('只有骨架没有内容：已绑定卡显示「内容生成」，点击派回节点 uuid', () => {
+    const emptyShell = card({ pathBound: true })
+    emptyShell.file = { ...emptyShell.file!, empty: true }
+    const onGenerate = vi.fn()
+    mount(
+      <FileCardRow
+        card={emptyShell}
+        store={store({ pathBound: true })}
+        goalId="g1"
+        onGenerateContent={onGenerate}
+      />,
+    )
+    const btn = [...host!.querySelectorAll('button')].find((b) => b.textContent?.includes('内容生成'))
+    expect(btn).toBeTruthy()
+    act(() => btn!.click())
+    expect(onGenerate).toHaveBeenCalledWith('f1')
+  })
+
   it('空文件卡：先显示「创建文件」，菜单含四种预设与完整文件名输入', () => {
     const emptyCard = {
       uuid: 'f2',
@@ -101,8 +119,33 @@ describe('FileCardRow 路径绑定态', () => {
     expect(createBtn).toBeTruthy()
     act(() => createBtn!.click())
 
-    const text = host!.textContent ?? ''
+    const text = document.body.textContent ?? ''
     for (const label of ['Markdown', 'TXT', 'TeX', 'Word']) expect(text).toContain(label)
-    expect(host!.querySelector('input[placeholder="完整文件名，含后缀"]')).toBeTruthy()
+    expect(document.body.querySelector('input[placeholder="完整文件名，含后缀"]')).toBeTruthy()
+  })
+
+  it('创建文件菜单打开后，点菜单外的任意位置就收起', () => {
+    const emptyCard = {
+      uuid: 'f3',
+      kind: 'file',
+      title: '新建文件',
+      subtitle: '',
+      x: 0,
+      y: 0,
+    } as unknown as CardView
+    const emptyStore = {
+      nodes: { f3: { id: 'f3', kind: 'file', title: '新建文件', data: {} } },
+      edges: [],
+    } as unknown as LearnStore
+
+    mount(<FileCardRow card={emptyCard} store={emptyStore} goalId="g1" />)
+    const createBtn = [...host!.querySelectorAll('button')].find((b) => b.textContent?.includes('创建文件'))
+    act(() => createBtn!.click())
+    expect(document.body.querySelector('input[placeholder="完整文件名，含后缀"]')).toBeTruthy()
+
+    act(() => {
+      document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    })
+    expect(document.body.querySelector('input[placeholder="完整文件名，含后缀"]')).toBeNull()
   })
 })

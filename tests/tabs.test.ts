@@ -2,8 +2,8 @@
  * 自由页签的单元用例。
  *
  * 钉的是「页签的身份、开关之后剩下什么、默认用哪种视图」这三件事。
- * 它们错了界面不会报错：右键「关闭右侧文件」把左边那个也关掉、或者点开一个 txt 没先进预览
- * 要编辑却先被丢进编辑器，用户只会觉得「这软件怪怪的」，说不出哪里错了。
+ * 它们错了界面不会报错：右键「关闭右侧文件」把左边那个也关掉、或者点开一个 txt 没有直接进编辑
+ * 却被丢在只读原文里，用户只会觉得「这软件怪怪的」，说不出哪里错了。
  */
 import { describe, expect, it } from 'vitest'
 
@@ -20,6 +20,7 @@ import {
   isEpubFile,
   isPptxFile,
   isPreviewable,
+  isTextFile,
   openTab,
   reorderTabs,
   replaceTabRef,
@@ -151,15 +152,22 @@ describe('默认视图', () => {
     expect(viewOf(tab(note('n1', '笔记')))).toBe('preview')
   })
 
-  it('本地文件默认都先预览；html/txt 也先给只读视图，媒体进媒体预览', () => {
+  it('有渲染器的文本默认预览；不能预览的文本默认直接进编辑；媒体进媒体预览', () => {
     // markdown 打开是读，不是写；用户手动切过编辑后由 tab.view 记住
     expect(viewOf(tab(local('C:/a/x.md')))).toBe('preview')
     expect(viewOf(tab(local('C:/a/x.markdown')))).toBe('preview')
     expect(viewOf(tab(local('C:/a/x.MD')))).toBe('preview')
     expect(viewOf(tab(local('C:/a/x.html')))).toBe('preview')
     expect(viewOf(tab(local('C:/a/x.HTML')))).toBe('preview')
-    // txt 没有渲染器：先给只读原文，预览/编辑手动切
-    expect(viewOf(tab(local('C:/a/x.txt')))).toBe('preview')
+    // txt 没有渲染器：直接编辑，想只读时再手动切预览
+    expect(viewOf(tab(local('C:/a/x.txt')))).toBe('source')
+    // 其它纯文本（json / py / xml / csv）同理，不能先丢进一块没有渲染意义的原文
+    expect(viewOf(tab(local('C:/a/x.json')))).toBe('source')
+    expect(viewOf(tab(local('C:/a/x.py')))).toBe('source')
+    expect(viewOf(tab(local('C:/a/x.csv')))).toBe('source')
+    // 二进制不因为「不是媒体 / 专用文档」就被误当成文本丢进编辑器
+    expect(viewOf(tab(local('C:/a/x.zip')))).toBe('preview')
+    expect(viewOf(tab(local('C:/a/x.exe')))).toBe('preview')
     // 图片 / 音频 / 视频：没有「源码」可言，直接进媒体预览
     expect(viewOf(tab(local('C:/a/x.png')))).toBe('media')
     expect(viewOf(tab(local('C:/a/x.mp4')))).toBe('media')
@@ -188,6 +196,11 @@ describe('默认视图', () => {
     expect(extOf('C:/a/.gitignore')).toBe('')
     expect(isPreviewable('x.htm')).toBe(true)
     expect(isPreviewable('x.pdf')).toBe(false)
+    expect(isTextFile('x.txt')).toBe(true)
+    expect(isTextFile('x.json')).toBe(true)
+    expect(isTextFile('x.py')).toBe(true)
+    expect(isTextFile('x.zip')).toBe(false)
+    expect(isTextFile('x.docx')).toBe(false)
   })
 
   it('DOCX / EPUB / PPTX 是有专用视图的页签：不进源码编辑器，也不给阅读/编辑切换', () => {

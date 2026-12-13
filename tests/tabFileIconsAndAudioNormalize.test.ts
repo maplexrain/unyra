@@ -3,6 +3,7 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { TabTypeIcon } from '../src/components/learn/tabbar/TabIcons'
 import { fileIconKind } from '../src/components/learn/fileIconData'
+import { FileTypeIcon } from '../src/components/learn/FileTypeIcon'
 import { markdownEditorTheme, IDEA_MONO_FONT } from '../src/lib/cmMarkdown'
 import type { TabRef } from '../src/learn/types'
 
@@ -68,7 +69,28 @@ describe('页签文件图标扩展名映射测试 (TabTypeIcon)', () => {
     expect(fileIconKind('录像.mkv')).toBe('video')
     expect(fileIconKind('备份.7z')).toBe('archive')
     expect(fileIconKind('字体.woff2')).toBe('font')
+    expect(fileIconKind('小测.exam.xml')).toBe('exam')
+    expect(fileIconKind('课件.lesson.xml')).toBe('classroom')
+    expect(fileIconKind('实验.superdoc.html')).toBe('superdoc')
+    expect(fileIconKind('docs/极限/superdocs/实验.html')).toBe('superdoc')
     expect(fileIconKind('随便什么.unknownext')).toBe('unknown')
+  })
+
+  it('XML 家族用第二后缀区分试卷 / 课堂，超级文档不再和普通 HTML 共用图标', () => {
+    const exam = renderToStaticMarkup(React.createElement(FileTypeIcon, { name: '小测.exam.xml' }))
+    expect(exam).toContain('data-file-kind="exam"')
+    expect(exam).toContain('fill="#B45309"')
+
+    const lesson = renderToStaticMarkup(React.createElement(FileTypeIcon, { name: '课件.lesson.xml' }))
+    expect(lesson).toContain('data-file-kind="classroom"')
+    expect(lesson).toContain('fill="#0F766E"')
+
+    const superdoc = renderToStaticMarkup(React.createElement(FileTypeIcon, { name: '实验.superdoc.html' }))
+    expect(superdoc).toContain('data-file-kind="superdoc"')
+    expect(superdoc).toContain('fill="#4F46E5"')
+
+    const plain = renderToStaticMarkup(React.createElement(FileTypeIcon, { name: '普通页面.html' }))
+    expect(plain).toContain('data-file-kind="code"')
   })
 
   it('工作区内部文件 (ws) 根据相对路径中的文件名与后缀显示图标', () => {

@@ -1,5 +1,6 @@
 import { useCallback, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import type { LearnStore, TabRef, WebTabMeta } from '../../../learn/types'
+import type { NodeRecord } from '../../../learn/v4/types'
 import {
   activateIn,
   closeIn,
@@ -136,7 +137,10 @@ export function useChipOpening({
       // uuid：nodeId 认得出课堂就直接开课堂页签——落到下面的文档反查只会误报「已经不在了」
       if (p.nodeId && p.nodeId.startsWith('classroom')) {
         const cl = getNode(s, p.nodeId)
-        if (cl?.kind === 'classroom') {
+        if (
+          cl?.kind === 'classroom' ||
+          (cl?.kind === 'file' && (cl as NodeRecord<'file'>).data.viewer === 'classroom')
+        ) {
           openTab({ kind: 'classroom', nodeId: cl.id, goalId: p.goalId || s.activeGoalId || undefined })
           return
         }
@@ -282,7 +286,7 @@ export function useChipOpening({
         ref = { kind: 'outline', nodeId: goal.rootNodeId ?? ref.nodeId }
       }
     }
-    const nodeId = tabNodeId(ref)
+    const nodeId = tabNodeId(ref) || (ref.kind === 'local' && ref.fileNodeId ? ref.fileNodeId : null)
     const base = nodeId ? retargetNode(s, nodeId) : s
     const goalOf = (id: string) => getNode(base, id)?.goalId ?? null
     /** 「目标 → 根节点」：组锚判据的第二跳（见 groups/tabs 的 isAnchorOutline） */
@@ -294,9 +298,10 @@ export function useChipOpening({
      * 与 openTab 同一条分派：组关联的文档（教学文档 / 工作区内部文件）先过它的「组」——
      * 拖放明确落在哪一格，文档就进哪一格（into 传 groupId；组可以横跨几格，见 groups/goals
      * 的说明）；组锚大纲带着停靠组归队；阶段大纲与其余页签都是普通开法。
+     * 本地文件页签没有 nodeId 字段，不能当组关联文档处理；它只借 nodeId 切目标。
      */
     const docArea =
-      nodeId && ref.kind !== 'outline'
+      nodeId && ref.kind !== 'outline' && ref.kind !== 'local'
         ? openGroupedDoc(base.docArea, ref as TabRef & { nodeId: string }, rootOf(goalOf(nodeId) ?? ''), goalOf, Date.now(), undefined, groupId)
         : ref.kind === 'outline'
           ? isAnchorOutline(ref, goalOf, rootOf)

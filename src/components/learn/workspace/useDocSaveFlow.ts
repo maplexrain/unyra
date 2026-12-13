@@ -33,6 +33,8 @@ import {
   fileNameOf as localFileNameOf,
   type TabCloseMode,
 } from '../../../learn/tabs'
+import { parseExamXml } from '../../../learn/exam/xml'
+import type { NodeRecord } from '../../../learn/v4/types'
 import {
   activateIn,
   allTabs,
@@ -575,6 +577,37 @@ export function useDocSaveFlow(deps: DocSaveFlowDeps) {
          * 规范文本对齐；CRLF 只在写盘那一刻还原，不能让它又流回 UI。
          */
         setLocalSaved({ path: diskPath, text: normalizeEditorText(savedText) })
+        // 文件节点绑定的普通文件：保存出非空正文后撤掉「内容生成」空壳标记
+        if (ref.kind === 'local' && ref.fileNodeId) {
+          const bound = getNode(s, ref.fileNodeId)
+          if (bound?.kind === 'file') {
+            const file = bound as NodeRecord<'file'>
+            const patch: Record<string, unknown> = { contentEmpty: savedText.trim().length === 0 }
+            /*
+             * 试卷源文件是 .exam.xml：用户直接编辑源文件保存后，卡面摘要必须跟着变，
+             * 否则「有题」还挂着内容生成、或「清空」还显示考试。解析失败时不覆盖旧摘要。
+             */
+            const isExam =
+              file.data.viewer === 'exam' || /\.exam\.xml$/i.test(file.data.url ?? '')
+            if (isExam) {
+              const parsed = parseExamXml(savedText)
+              if (parsed.ok) {
+                const attempts = file.data.exam?.attempts ?? []
+                patch.exam = { ...parsed.paper, attempts }
+                patch.viewerMeta = {
+                  ...(file.data.viewerMeta ?? {}),
+                  questions: parsed.paper.questions.length,
+                  attempts: attempts.length,
+                  examKind: parsed.paper.examKind,
+                  level: parsed.paper.level,
+                  minutes: parsed.paper.minutes,
+                }
+              }
+            }
+            const marked = updateNodeInStore(s, ref.fileNodeId, { data: patch })
+            if (marked.ok) set(marked.store)
+          }
+        }
         // 存成了，外部改动已被这一版盖过：冲突标记撤掉
         setRawConflicts((m) => {
           if (!m[diskPath]) return m

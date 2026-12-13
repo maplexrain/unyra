@@ -50,6 +50,7 @@ export function DeleteConfirms({
                 : t('《{0}》还没考过，删掉只是把这份题目丢掉，可以随时让导师重出一份。', pendingExamDelete.title)
           }
           confirmLabel={examDeleteStage === 'warn' ? t('我了解，继续') : t('删除试卷')}
+          z="z-[90]"
           onConfirm={commitRemoveExam}
           onCancel={onCancelExam}
         />
@@ -64,6 +65,7 @@ export function DeleteConfirms({
             pendingNoteDelete.name,
           )}
           confirmLabel={t('删除笔记')}
+          z="z-[90]"
           onConfirm={() => {
             const p = pendingNoteDelete
             onCancelNote()
@@ -81,6 +83,7 @@ export function DeleteConfirms({
             pendingSuperDelete.name,
           )}
           confirmLabel={t('删除超级文档')}
+          z="z-[90]"
           onConfirm={() => {
             const p = pendingSuperDelete
             onCancelSuper()
@@ -99,6 +102,7 @@ export function DeleteConfirms({
               : t('只删除「{0}」本身：与它相连的线一并解开，它的下级文档会留在画布上（成为没有上游的游离卡），挂在该文档上的笔记与超级文档解除绑定、仍留在画布上。删错可按 Ctrl+Z 撤回。', pendingDelete.title)
           }
           confirmLabel={pendingDelete.kind === 'goal' ? t('删除目标') : t('删除')}
+          z="z-[90]"
           onConfirm={commitRemoveNode}
           onCancel={onCancelRemoveNode}
         />

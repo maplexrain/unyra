@@ -22,7 +22,8 @@ import { hasDedicatedFileView, isMediaFile, isPdfFile, tabNodeId, tabTitle, view
 import { groupOf, type DocGroup, type DocWorkspace } from '../../../learn/groups'
 import { nodeById } from '../../../learn/v4/view'
 import type { Exam, ExamAttempt } from '../../../learn/exam'
-import { getNodeOfKind, getNodesByGoal, getParent } from '../../../learn/v4/selectors'
+import { getNodeOfKind, getNodesByGoal } from '../../../learn/v4/selectors'
+import { examRecordOf, toExam } from '../../../learn/v4/examOps'
 import type { DocSource } from '../NodeNote'
 
 /**
@@ -257,22 +258,10 @@ export function examCopyOf(
   tab: LearnTab | null,
 ): { exam: Exam | null; attempt: ExamAttempt | null } {
   if (!tab || tab.ref.kind !== 'exam') return { exam: null, attempt: null }
-  const rec = getNodeOfKind(store, tab.ref.nodeId, 'exam')
+  const rec = examRecordOf(store, tab.ref.nodeId)
   if (!rec) return { exam: null, attempt: null }
   const attemptId = tab.ref.attemptId
-  const host = getParent(store, rec.id)
-  const exam: Exam = {
-    id: rec.id,
-    nodeId: host?.id ?? '',
-    goalId: rec.goalId,
-    title: rec.title,
-    kind: rec.data.examKind,
-    level: rec.data.level,
-    minutes: rec.data.minutes,
-    questions: rec.data.questions,
-    attempts: rec.data.attempts,
-    createdAt: rec.createdAt,
-  }
+  const exam = toExam(store, rec)
   return { exam, attempt: rec.data.attempts.find((a) => a.id === attemptId) ?? null }
 }
 

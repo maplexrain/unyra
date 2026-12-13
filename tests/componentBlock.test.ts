@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { renderNote } from '../src/lib/markdown'
 import { parseAttributes, parseComponentBlock } from '../src/lib/componentBlock/parser'
 import { componentBlock } from '../src/lib/componentBlock'
+import { plotComponentToJson } from '../src/lib/componentBlock/plotComponent'
 
 describe('1. DSL 属性与插槽指令词法解析', () => {
   it('解析 #slot 语法与常规属性', () => {
@@ -287,6 +288,86 @@ describe('3. 各类精装排版配方渲染验证', () => {
     expect(html).toContain('单摆固有周期与摆球质量有关吗？')
     expect(html).toContain('<details')
     expect(html).toContain('无关，仅由摆长与重力加速度决定。')
+  })
+
+  it('Quiz 插槽名后多一个引号时仍能解析出题干和答案', () => {
+    const source = `
+<Quiz>
+  <div #title>自检测评</div>
+  <div #question">求 $\\lim_{x\\to 0}\\frac{\\sin x}{x}$ 的值。</div>
+  <div #answer">极限为 $1$，可用重要极限或洛必达法则。</div>
+</Quiz>
+`
+    const [quiz] = parseComponentBlock(source)
+    expect(quiz?.slots.question?.[0]?.content).toContain('\\lim')
+    expect(quiz?.slots.answer?.[0]?.content).toContain('洛必达')
+
+    const html = componentBlock(source, { escape: (s) => s, attr: (s) => s })
+    expect(html).toContain('class="katex"')
+    expect(html).toContain('data-tex="\\lim')
+    expect(html).toContain('极限为')
+    expect(html).toContain('<details')
+  })
+
+  it('Plot 新插槽语法转换成 function-plot 配置', () => {
+    const source = `
+<Plot title="抛物线与其切线" height="320" grid="true">
+  <div #xAxis domain="-5,5" label="x"></div>
+  <div #yAxis domain="-1,10" label="y"></div>
+  <div #fn color="#a8432f" derivative="2*x" derivativeAt="1">x^2</div>
+  <div #parametric x="cos(t)" y="sin(t)" range="[0,6.28]"></div>
+  <div #polar>1+cos(theta)</div>
+  <div #points points="1,1;2,4"></div>
+  <div #vector vector="1,2" offset="0,0"></div>
+  <div #implicit>x^2+y^2=1</div>
+  <div #annotation x="1" y="1">切点</div>
+</Plot>
+`
+    const [plot] = parseComponentBlock(source)
+    expect(plot).toBeDefined()
+    const options = JSON.parse(plotComponentToJson(plot!)) as Record<string, unknown>
+    expect(options.title).toBe('抛物线与其切线')
+    expect(options.height).toBe(320)
+    expect(options.grid).toBe(true)
+    expect(options.xAxis).toMatchObject({ domain: [-5, 5], label: 'x' })
+    expect(options.yAxis).toMatchObject({ domain: [-1, 10], label: 'y' })
+    expect(options.data).toHaveLength(6)
+    expect(options.data).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ fn: 'x^2', color: '#a8432f', derivative: { fn: '2*x', x0: 1 } }),
+        expect.objectContaining({ x: 'cos(t)', y: 'sin(t)', fnType: 'parametric', graphType: 'polyline' }),
+        expect.objectContaining({ r: '1+cos(theta)', fnType: 'polar' }),
+        expect.objectContaining({ points: [[1, 1], [2, 4]], fnType: 'points' }),
+        expect.objectContaining({ vector: [1, 2], offset: [0, 0], fnType: 'vector' }),
+        expect.objectContaining({ fn: 'x^2+y^2=1', fnType: 'implicit' }),
+      ]),
+    )
+    expect(options.annotations).toEqual([{ text: '切点', x: 1, y: 1 }])
+
+    const html = componentBlock(source, { escape: (s) => s, attr: (s) => s })
+    expect(html).toContain('moji-plot')
+    expect(html).toContain('data-plot=')
+  })
+
+  it('Plot 旧 JSON 写法继续兼容', () => {
+    const [plot] = parseComponentBlock('<Plot>{"data":[{"fn":"x^2"}]}</Plot>')
+    expect(plot).toBeDefined()
+    expect(JSON.parse(plotComponentToJson(plot!))).toEqual({ data: [{ fn: 'x^2' }] })
+  })
+
+  it('Plot 的 #points / #vector 也接受正文点列', () => {
+    const [plot] = parseComponentBlock(`
+<Plot>
+  <div #points>1,1;2,4</div>
+  <div #vector>1,2</div>
+</Plot>
+`)
+    expect(plot).toBeDefined()
+    const options = JSON.parse(plotComponentToJson(plot!)) as { data?: unknown[] }
+    expect(options.data).toEqual([
+      expect.objectContaining({ points: [[1, 1], [2, 4]], fnType: 'points' }),
+      expect.objectContaining({ vector: [1, 2], fnType: 'vector' }),
+    ])
   })
 
   it('AI 常用嵌套写法：Compare 的左/右标题与富正文都能渲染', () => {

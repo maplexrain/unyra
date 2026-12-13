@@ -69,7 +69,7 @@ const CATEGORY_BY_KEY = Object.fromEntries(CATEGORIES.map((c) => [c.key, c])) as
   (typeof CATEGORIES)[number]
 >
 
-const NODE_ICON: Record<NodeKind, typeof BookOpen> = {
+const NODE_ICON: Record<string, typeof BookOpen> = {
   doc: BookOpen,
   superdoc: Layers,
   exam: FileQuestion,
@@ -87,6 +87,15 @@ function nodeTitle(node: NodeRecord): string {
 
 function sortNodes(list: NodeRecord[]): NodeRecord[] {
   return [...list].sort((a, b) => b.updatedAt - a.updatedAt || a.title.localeCompare(b.title, 'zh'))
+}
+
+/** 文件节点带 viewer 时在资源管理器里仍归入「超级文档 / 课堂」分类，而不是普通文件 */
+function categoryKeyOf(node: NodeRecord): CategoryKey {
+  if (node.kind === 'file') {
+    const file = node as NodeRecord<'file'>
+    if (file.data.viewer) return file.data.viewer
+  }
+  return node.kind as CategoryKey
 }
 
 /** 把节点翻成页签引用；项目节点没有页签，返回 null */
@@ -113,7 +122,13 @@ function tabRefOf(node: NodeRecord): TabRef | null {
         goalId,
       }
     case 'file': {
-      const file = node.data as { fileKind?: 'local' | 'web'; url: string }
+      const file = node.data as {
+        fileKind?: 'local' | 'web'
+        url: string
+        viewer?: 'superdoc' | 'classroom'
+      }
+      if (file.viewer === 'superdoc') return { kind: 'super', nodeId: node.id }
+      if (file.viewer === 'classroom') return { kind: 'classroom', nodeId: node.id, goalId }
       return file.fileKind === 'local'
         ? { kind: 'local', path: file.url, title: node.title }
         : { kind: 'web', url: file.url, key: node.id }
@@ -486,9 +501,10 @@ export default function FloatingResourceExplorer({
   const byKind = useMemo(() => {
     const out = new Map<CategoryKey, NodeRecord[]>()
     for (const node of nodes) {
-      const list = out.get(node.kind)
+      const key = categoryKeyOf(node)
+      const list = out.get(key)
       if (list) list.push(node)
-      else out.set(node.kind, [node])
+      else out.set(key, [node])
     }
     return out
   }, [nodes])
@@ -785,10 +801,11 @@ export default function FloatingResourceExplorer({
                           <RowButton
                             key={node.id}
                             icon={(() => {
-                              const NIcon = NODE_ICON[node.kind] ?? FileIcon
+                              const key = categoryKeyOf(node)
+                              const NIcon = NODE_ICON[key] ?? FileIcon
                               return <NIcon size={13} />
                             })()}
-                            iconClass={CATEGORY_BY_KEY[node.kind]?.color}
+                            iconClass={CATEGORY_BY_KEY[categoryKeyOf(node)]?.color}
                             label={nodeTitle(node)}
                             hint={nodeTitle(node)}
                             onClick={() => openNode(node)}

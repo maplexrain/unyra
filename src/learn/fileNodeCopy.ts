@@ -58,14 +58,16 @@ export function fileNodeForLocalPath(
   if (!key) return undefined
   const nodes = Object.values(store.nodes).filter(
     (n): n is NodeRecord<'file'> =>
-      n.kind === 'file' && (n as NodeRecord<'file'>).data.fileKind === 'local',
+      n.kind === 'file' && (n as NodeRecord<'file'>).data.fileKind !== 'web',
   )
-  const hit = nodes.find((n) => {
+  const hits = nodes.filter((n) => {
     if (normalizePath(n.data.url) === key) return true
     if (n.data.sourcePath && normalizePath(n.data.sourcePath) === key) return true
     const abs = localPathOfFileNode(store, n)
     return !!abs && normalizePath(abs) === key
   })
+  // 相对 `@files/…` 会在每个目标里指向不同副本：优先当前目标，避免拿别人的同名文件。
+  const hit = hits.find((n) => n.goalId === store.activeGoalId) ?? hits[0]
   if (hit) return hit
   // 相对 `@files/{名}` 在多个目标里可能重名：先看当前目标，再退回唯一命中
   if (!key.includes('/')) {

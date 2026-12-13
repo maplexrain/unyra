@@ -61,6 +61,10 @@ export function refOwner(ref: TabRef, goalOfNode: (nodeId: string) => string | n
     case 'video':
     case 'web':
       return ref.goalId ?? PUBLIC_OWNER
+    // 文件节点打开的本地页签：有 goalId 就跟着目标；用户从资源管理器直接开的
+    // 外部文件没有 goalId / fileNodeId，仍是公共页签。
+    case 'local':
+      return ref.goalId ?? (ref.fileNodeId ? (goalOfNode(ref.fileNodeId) ?? PUBLIC_OWNER) : PUBLIC_OWNER)
     default:
       return PUBLIC_OWNER
   }
