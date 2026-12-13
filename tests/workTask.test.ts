@@ -138,7 +138,29 @@ describe('task API', () => {
     if (!built.ok) return
     expect(built.task.workflowId).toBe('outline')
     expect(built.task.todos.map((t) => t.title)).toEqual(['读取 doc-9', '为 doc-9 写大纲'])
+    expect(built.task.paramSources).toEqual({ docId: 'explicit' })
     expect(taskFromWorkflow(outline, {}, 'wf-task')).toMatchObject({ ok: false })
+  })
+
+  it('optional 参数缺省落 null，并标明来源是 default', () => {
+    const def: WorkflowDefinition = {
+      id: 'optional',
+      name: '可选参数',
+      description: '',
+      params: [{ name: 'parentId', description: '父节点；null = 不指定', optional: true }],
+      todoList: ['parentId={{parentId}}'],
+    }
+    const built = taskFromWorkflow(def, {}, 't')
+    expect(built.ok).toBe(true)
+    if (!built.ok) return
+    expect(built.task.params).toEqual({ parentId: null })
+    expect(built.task.paramSources).toEqual({ parentId: 'default' })
+    expect(built.task.todos[0]?.title).toBe('parentId=null')
+
+    const explicit = taskFromWorkflow(def, { parentId: 'p1' }, 't2')
+    expect(explicit.ok).toBe(true)
+    if (!explicit.ok) return
+    expect(explicit.task.paramSources).toEqual({ parentId: 'explicit' })
   })
 
   it('载入归一化只保留合法 todo 并重排 index', () => {
@@ -281,7 +303,7 @@ describe('角色内置工作流', () => {
     const def = findWorkflowOfAgent(s, 'tutor', 'teach-doc')!
     expect(def.name).toBe('生成教学文档')
     expect(def.params.find((p) => p.name === 'topic')).toBeTruthy()
-    expect(def.params.find((p) => p.name === 'docId')).toMatchObject({ default: expect.stringContaining('未指定') })
+    expect(def.params.find((p) => p.name === 'docId')).toMatchObject({ optional: true })
     expect(def.todoList).toHaveLength(5)
     expect(def.todoList.join('')).toContain('不建章节节点')
     expect(def.todoList.join('')).toContain('data.teaching')

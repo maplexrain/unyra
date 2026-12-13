@@ -36,8 +36,17 @@ export function installDesign(
     const source = o.source === 'builtin' || o.source === 'external' ? o.source : undefined
     const all = listDocumentComponents({ query, source })
 
+    /*
+     * 选型清单只给「真的能选」的组件：新建模板留下的未命名 external 项
+     * 名字还是占位话术，混进来只会让模型以为有个可用的新组件。
+     */
+    const usable = all.filter((c) => {
+      const name = c.name.trim()
+      return !(c.source === 'external' && (!name || name.startsWith('未命名')))
+    })
+
     // 严控体积：只暴露组件 id、tag、name 与简短 description
-    const components = all.map((c) => ({
+    const components = usable.map((c) => ({
       id: c.id,
       tag: c.tag,
       name: c.name,
@@ -46,7 +55,11 @@ export function installDesign(
       file: c.file,
     }))
 
-    return { ok: true, components }
+    return {
+      ok: true,
+      components,
+      ...(usable.length < all.length ? { hiddenPlaceholders: all.length - usable.length } : {}),
+    }
   }
 
   wrapApi(api, 'design.component.list', handleList, log)

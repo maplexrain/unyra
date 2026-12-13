@@ -59,8 +59,8 @@ export interface WorkCreateInput {
 export interface WorkSendWorkflowInput {
   /** 当前 Agent 实体认领的工作流 id */
   id: string
-  /** 工作流声明的参数；按 params 名称逐个给 */
-  params?: Record<string, string | number>
+  /** 工作流声明的参数；显式 null = 可选参数不指定，禁止用中文占位符代替 */
+  params?: Record<string, string | number | null>
 }
 
 export interface WorkSendInput {

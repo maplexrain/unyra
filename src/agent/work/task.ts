@@ -11,6 +11,7 @@ import {
   renderWorkflowTemplate,
   type WorkflowDefinition,
   type WorkflowParams,
+  type WorkflowParamSource,
 } from '../workflow/types'
 
 export interface TaskTodoInput {
@@ -133,6 +134,11 @@ export function taskFromWorkflow(
 ): { ok: true; task: WorkTask } | { ok: false; error: string } {
   const checked = normalizeWorkflowParams(def, rawParams)
   if (!checked.ok) return checked
+  const paramSources: Record<string, WorkflowParamSource> = {}
+  for (const param of def.params) {
+    const given = rawParams?.[param.name]
+    paramSources[param.name] = given !== undefined && given !== null && String(given).trim() !== '' ? 'explicit' : 'default'
+  }
   const todos: TodoItem[] = []
   for (const template of def.todoList) {
     const rendered = renderWorkflowTemplate(template, checked.params)
@@ -157,6 +163,7 @@ export function taskFromWorkflow(
       source: 'workflow',
       workflowId: def.id,
       params: checked.params,
+      paramSources,
       forceWakes: 0,
     },
   }
@@ -198,7 +205,13 @@ export function normalizeWorkTask(raw: unknown): WorkTask | undefined {
   const params: WorkflowParams = {}
   if (r.params && typeof r.params === 'object') {
     for (const [key, value] of Object.entries(r.params)) {
-      if (typeof value === 'string' || typeof value === 'number') params[key] = value
+      if (typeof value === 'string' || typeof value === 'number' || value === null) params[key] = value
+    }
+  }
+  const paramSources: Record<string, WorkflowParamSource> = {}
+  if (r.paramSources && typeof r.paramSources === 'object') {
+    for (const [key, value] of Object.entries(r.paramSources)) {
+      if (value === 'explicit' || value === 'default') paramSources[key] = value
     }
   }
   return {
@@ -211,6 +224,7 @@ export function normalizeWorkTask(raw: unknown): WorkTask | undefined {
     source,
     ...(typeof r.workflowId === 'string' && r.workflowId ? { workflowId: r.workflowId } : {}),
     ...(Object.keys(params).length ? { params } : {}),
+    ...(Object.keys(paramSources).length ? { paramSources } : {}),
     forceWakes: typeof r.forceWakes === 'number' && Number.isFinite(r.forceWakes) ? Math.max(0, Math.floor(r.forceWakes)) : 0,
     ...(typeof r.submittedAt === 'number' ? { submittedAt: r.submittedAt } : {}),
     ...(r.forced === true ? { forced: true } : {}),

@@ -31,9 +31,17 @@ describe('node 通道契约', () => {
     const { node } = makeApi(goalStore())
     const created = node.create({ kind: 'doc', title: '极限', data: { teaching: 'ε-δ 语言' } })
     expect(created.ok).toBe(true)
+    expect(created).toMatchObject({ placement: 'goal-top-level', parentIds: [], detached: true })
 
     const list = node.list()
-    expect(list).toMatchObject({ ok: true, goalId: 'g1', goalTitle: '微积分', count: 1 })
+    expect(list).toMatchObject({
+      ok: true,
+      goalId: 'g1',
+      goalTitle: '微积分',
+      rootNodeId: null,
+      rootPolicy: expect.stringContaining('no auto root'),
+      count: 1,
+    })
     expect(list.nodes[0]).toMatchObject({ teachingLength: 6, hasTeaching: true })
 
     const empty = node.create({ kind: 'doc', title: '空文档' })
@@ -55,6 +63,7 @@ describe('node 通道契约', () => {
     expect(view.ok).toBe(true)
     expect(view.data.teaching).toBe('正文')
     expect(view.node).toBeUndefined()
+    expect(view.isGoalRoot).toBe(false)
     expect(view.path).toEqual(['微积分', '第一章', '极限'])
     expect(view.parents[0]).toMatchObject({ id: parent.id, title: '第一章' })
   })

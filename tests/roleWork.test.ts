@@ -402,6 +402,83 @@ describe('work.send 与交付', () => {
     expect(deliveries[0]!.text).toContain('deliveryFrom')
   })
 
+  it('第二次交付只把本次新增文件挂到消息，累计账仍保留', async () => {
+    const { stream } = scriptedStream([
+      {
+        match: '第一次',
+        hops: [
+          {
+            content: '',
+            toolCalls: [
+              {
+                id: 't1',
+                name: 'execute',
+                arguments: JSON.stringify({
+                  description: '第一次交付',
+                  body: '((api) => api.host.send({ text: "第一次交付" }))',
+                }),
+              },
+            ],
+          },
+          { content: '第一轮收尾。' },
+        ],
+      },
+      {
+        match: '第二次',
+        hops: [
+          {
+            content: '',
+            toolCalls: [
+              {
+                id: 't2',
+                name: 'execute',
+                arguments: JSON.stringify({
+                  description: '第二次交付',
+                  body: '((api) => api.host.send({ text: "第二次交付" }))',
+                }),
+              },
+            ],
+          },
+          { content: '第二轮收尾。' },
+        ],
+      },
+    ])
+    const calls: string[] = []
+    const sandbox = (c: string[]): SandboxOptions =>
+      ({
+        ...sandboxBase(c),
+        runSandbox: async (req: SandboxRequest): Promise<SandboxReply> => {
+          c.push('host.send')
+          const second = req.body.includes('第二次交付')
+          const delivery = second
+            ? {
+                files: [
+                  { path: 'docs/a.md', action: 'created' as const },
+                  { path: 'docs/b.md', action: 'created' as const },
+                ],
+                sources: [],
+              }
+            : { files: [{ path: 'docs/a.md', action: 'created' as const }], sources: [] }
+          return { ok: true, value: await req.callApi('host.send', [{ text: second ? '第二次交付' : '第一次交付', delivery }]), ms: 1 }
+        },
+      }) as SandboxOptions
+    const { manager, works, deliveries } = makeManager(stream, calls, () => null, {}, sandbox)
+    const created = manager.api.create({ name: '分段交付' }) as { id?: string }
+    manager.api.send({ id: created.id!, text: '第一次' })
+    await tick()
+    await tick()
+    manager.api.send({ id: created.id!, text: '第二次' })
+    await tick()
+    await tick()
+
+    expect(works()[0]!.delivery?.files.map((f) => f.path)).toEqual(['docs/a.md', 'docs/b.md'])
+    expect(deliveries).toHaveLength(2)
+    expect(deliveries[0]!.delivery?.files.map((f) => f.path)).toEqual(['docs/a.md'])
+    expect(deliveries[1]!.delivery?.files.map((f) => f.path)).toEqual(['docs/b.md'])
+    expect(deliveries[1]!.text).toContain('docs/b.md')
+    expect(deliveries[1]!.text).not.toContain('docs/a.md')
+  })
+
   it('运行中补任务：任务消息排在当前 assistant 之后，不会改写已有前缀', async () => {
     const { requests, stream } = scriptedStream([
       {

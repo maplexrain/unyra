@@ -13,7 +13,12 @@ export interface WorkflowParam {
    * 可选默认值：role 没传这个参数时用它补齐。
    * 有默认值的参数不阻塞派单；没有默认值的仍然必须给全。
    */
-  default?: string | number
+  default?: string | number | null
+  /**
+   * 可省略参数：没默认值、role 也没传时落 `null`，而不是把一句中文说明塞进 params。
+   * 缺省值必须是真值；「未指定」的语义放 description，不要伪装成参数值。
+   */
+  optional?: boolean
 }
 
 export interface WorkflowDefinition {
@@ -27,7 +32,8 @@ export interface WorkflowDefinition {
   todoList: string[]
 }
 
-export type WorkflowParams = Record<string, string | number>
+export type WorkflowParams = Record<string, string | number | null>
+export type WorkflowParamSource = 'explicit' | 'default'
 
 /** role 层的只读工作流面（workflow.list / workflow.get）。 */
 export interface WorkflowReadOps {
@@ -59,11 +65,15 @@ export function normalizeWorkflowDefinition(raw: unknown): WorkflowDefinition | 
           ? rawDefault.trim()
           : typeof rawDefault === 'number' && Number.isFinite(rawDefault)
             ? rawDefault
-            : undefined
+            : rawDefault === null
+              ? null
+              : undefined
+      const optional = p.optional === true
       params.push({
         name: pname,
         description: typeof p.description === 'string' ? p.description.trim() : '',
-        ...(fallback !== undefined && String(fallback).trim() ? { default: fallback } : {}),
+        ...(fallback !== undefined ? { default: fallback } : {}),
+        ...(optional ? { optional: true } : {}),
       })
     }
   }
@@ -95,11 +105,11 @@ export function renderWorkflowTemplate(
   const missing = new Set<string>()
   const text = template.replace(/\{\{([a-zA-Z_][a-zA-Z0-9_]*)\}\}/g, (_m, key: string) => {
     const value = params[key]
-    if (value === undefined || value === null || String(value).trim() === '') {
+    if (value === undefined || (typeof value === 'string' && value.trim() === '')) {
       missing.add(key)
       return ''
     }
-    return String(value)
+    return value === null ? 'null' : String(value)
   })
   if (missing.size) return { ok: false, error: '工作流缺少参数：' + [...missing].join('、') }
   return { ok: true, text: text.trim() }
@@ -113,11 +123,13 @@ export function normalizeWorkflowParams(
   const params: WorkflowParams = {}
   for (const param of def.params) {
     const given = raw?.[param.name]
-    const value =
-      given !== undefined && given !== null && String(given).trim() !== ''
-        ? given
-        : param.default
+    const hasGiven = given !== undefined && given !== null && String(given).trim() !== ''
+    const value = hasGiven ? given : param.default
     if (value === undefined || value === null || String(value).trim() === '') {
+      if (param.optional) {
+        params[param.name] = null
+        continue
+      }
       return { ok: false, error: '工作流「' + def.name + '」缺少参数：' + param.name }
     }
     params[param.name] = value

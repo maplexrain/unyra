@@ -17,7 +17,7 @@ import type { AgentProfileId } from '../agentProfile'
 import { createExecuteTools } from '../sandbox/execute'
 import type { AskFormPayload } from '../tools'
 import type { MemoryOps } from '../sandbox/types'
-import { emptyDelivery, hasDelivery, mergeDelivery, renderDeliveryManifest, type DeliveryRecord } from '../delivery'
+import { deliveryDiff, emptyDelivery, hasDelivery, mergeDelivery, renderDeliveryManifest, type DeliveryRecord } from '../delivery'
 import { validateDeliverySubmission } from '../deliverySchema'
 import { buildWorkInboundBody, normalizeRefMessageIds } from '../roleWork/inboundBody'
 import type { HostSendInput, WorkCallResult, WorkCreateInput, WorkSendInput, WorkStatusResult, WorkSummary, WorkSandboxApi } from '../roleWork/types'
@@ -215,14 +215,18 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       const checked = input.delivery === undefined ? null : validateDeliverySubmission(input.delivery)
       if (checked && !checked.ok) return { ok: false, code: 'DELIVERY_SCHEMA_INVALID', error: checked.error }
       const added = checked?.value
-      let merged = work.delivery
+      const before = work.delivery
+      let merged = before
       if (added) {
         merged = mergeDelivery(
           merged ? { files: [...merged.files], sources: [...merged.sources] } : emptyDelivery(),
           added,
         )
       }
-      const body = merged && hasDelivery(merged) ? text + '\n\n' + renderDeliveryManifest(merged) : text
+      // 单条消息只挂本次 diff；work.delivery 仍保留累计账，避免 role 转发时旧项重生。
+      const diff = added && merged ? deliveryDiff(before, merged) : undefined
+      const shown = diff && hasDelivery(diff) ? diff : undefined
+      const body = shown ? text + '\n\n' + renderDeliveryManifest(shown) : text
 
       if (kind === 'delivery') {
         const handle = running.get(workId)
@@ -240,7 +244,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       deps.deliverToRole(work, body, {
         ...(input.messageId ? { quoteMessageId: input.messageId } : {}),
         ...(input.extra ? { extra: input.extra } : {}),
-        ...(merged ? { delivery: merged } : {}),
+        ...(shown ? { delivery: shown } : {}),
         ...(kind !== 'delivery' ? { kind } : {}),
         ...(input.internalNotes?.trim() ? { internalNotes: input.internalNotes.trim() } : {}),
         ...(work.origin ? { originContext: work.origin } : {}),
@@ -248,7 +252,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       return {
         ok: true,
         delivered: kind === 'delivery',
-        thisCall: { files: added?.files.length ?? 0, sources: added?.sources.length ?? 0 },
+        thisCall: { files: shown?.files.length ?? 0, sources: shown?.sources.length ?? 0 },
         cumulative: { files: merged?.files.length ?? 0, sources: merged?.sources.length ?? 0 },
         files: merged?.files.length ?? 0,
         sources: merged?.sources.length ?? 0,

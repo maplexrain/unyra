@@ -43,7 +43,7 @@ const TUTOR_WORKFLOWS: WorkflowDefinition[] = [
       },
     ],
     todoList: [
-      '一次装载：同轮并发 task.list / node.list / node.help() / node.help("doc") / userInfo.get；**本批不要放 design**，组件查询见下一步；全部 await，读回 doc 的 createFields/updateFields，拓扑与字段规范写入 api.tmp，后续只读 tmp，禁止重复装载',
+      '一次装载：同轮并发 task.list / node.list / node.help("doc") / userInfo.get；**本批不要放 design**，组件查询见下一步；全部 await，读回 doc 的 createFields/updateFields，拓扑与字段规范写入 api.tmp，后续只读 tmp，禁止重复装载',
       '可选组件装载 + 摸底与调研：先看 api.design 是否存在：存在就单独 await design.component.list() 取本次要用的组件签名（不凑数全取），不存在就跳过、不重试；再按 {{language}}、目标「{{goal}}」、每日 {{dailyMinutes}} 分钟核对画像；用 web.search({ query, count: 5 }) 只取摘要（默认 contentMode:"snippet"），选定 1~3 篇再用 fetch 读 content，调研摘要落 api.tmp；最后只对真正缺失且影响结果的项发一次 ask，已有默认值不要重问',
       '一次落路线：先 node.list 找当前目标已承载路线的 doc（根节点或主题同名文档）：有就 node.update 同一篇，没有才 node.create 一篇 doc（title、tags 1~3 个、data.description、data.teaching）；正文按学习顺序写 3~8 个章节入口 [章节名](unyra:learn "为什么排在这里")；只建这一篇，禁止为章节 node.create、禁止建空占位；create 返回的 id/kind 就是断言依据',
       '轻量校验与修正：node.list 一次查同名冲突，并用 hasTeaching / teachingLength 确认路线正文非空；需要看正文原文再 node.get 一次（合计 2 次读）。核对每个章节都是 unyra:learn 入口、没有预建章节子文档或空占位、没有同名重复；只修必要字段，不重复回读同一节点',
@@ -62,18 +62,20 @@ const TUTOR_WORKFLOWS: WorkflowDefinition[] = [
       },
       {
         name: 'docId',
-        description: '目标文档节点 id；没有现成节点时省略。省略后 work 先按标题/当前目标查重，有同名讲义就复用，没有才新建，不能直接当成新文档',
-        default: '（未指定：先查重，再决定复用或新建）',
+        description:
+          '目标文档节点 id；null / 省略 = 没有现成节点，work 先按标题/当前目标查重，有同名讲义就复用，没有才新建。不要把“null”当成文档 id。',
+        optional: true,
       },
       {
         name: 'parentId',
-        description: '新建时挂到哪个父节点 id；可省略。省略则挂当前目标根节点，不能因为不知道 docId 就在根上乱开新文档',
-        default: '（未指定：挂当前目标根节点）',
+        description:
+          '新建时挂到哪个父节点 id；null / 省略 = 不指定父级，创建为目标顶层节点。新目标没有自动根，不要把“挂根”当默认。',
+        optional: true,
       },
       {
         name: 'title',
-        description: '新建或查重时使用的标题；可省略，省略用 topic。想写进某一章时同时给 parentId + title',
-        default: '（未指定：用 topic）',
+        description: '新建或查重时使用的标题；null / 省略 = 用 topic。想写进某一章时同时给 parentId + title。',
+        optional: true,
       },
       {
         name: 'language',
@@ -92,9 +94,9 @@ const TUTOR_WORKFLOWS: WorkflowDefinition[] = [
       },
     ],
     todoList: [
-      '一次装载：同轮并发 task.list / node.list / node.help() / node.help("doc") / userInfo.get；**本批不要放 design**，组件查询见下一步；全部 await，读回 doc 的 createFields/updateFields，结论写 api.tmp，禁止重复装载',
-      '可选组件装载 + 定位与调研：先看 api.design 是否存在：存在就单独 await design.component.list() 取本次要用的组件，不存在就跳过、不重试；再按 docId={{docId}}，parentId={{parentId}}，title={{title}} 定位：**docId 是“未指定/空/new”时不能直接新建**，先查重，用 node.list 找当前目标下标题与「{{title}}（未指定则 {{topic}}）」同名的教学文档，有就 node.get 一次复用并更新，没有才准备新建；给了 parentId 就核对父节点存在且不是别的目标；用 web.search({ query, count: 5 }) 只取摘要，选定 1~3 篇再用 fetch 读 content；按 {{language}}、目标「{{goal}}」、深度「{{depth}}」确定详略',
-      '一次写透：新建走 node.create doc（title 优先 {{title}}，未指定则 {{topic}}；parentId 不是“未指定”就带上，否则挂当前目标根节点；data.description 150~300 字、data.teaching 正文），已有节点直接 node.update 同一篇；正文按“直觉/例子引入 → 定义与推导 → 例题 → 常见误区 → 小结”展开，**不建章节节点**；标题避开空格与特殊字符，返回的 id/kind 就是断言',
+      '一次装载：同轮并发 task.list / node.list / node.help("doc") / userInfo.get；**本批不要放 design**，组件查询见下一步；全部 await，读回 doc 的 createFields/updateFields，结论写 api.tmp，禁止重复装载',
+      '可选组件装载 + 定位与调研：先看 api.design 是否存在：存在就单独 await design.component.list() 取本次要用的组件，不存在就跳过、不重试；再按 docId={{docId}}（null=未指定，先查重），parentId={{parentId}}（null=不指定父级，目标没有自动根），title={{title}}（null=用 {{topic}}）定位：**docId 是 null / 空 / new 时不能直接新建**，先查重，用 node.list 找当前目标下标题与「{{title}}（未指定则 {{topic}}）」同名的教学文档，有就 node.get 一次复用并更新，没有才准备新建；给了 parentId 就核对父节点存在且不是别的目标；用 web.search({ query, count: 5 }) 只取摘要，选定 1~3 篇再用 fetch 读 content；按 {{language}}、目标「{{goal}}」、深度「{{depth}}」确定详略',
+      '一次写透：新建走 node.create doc（title 优先 {{title}}，null 用 {{topic}}；parentId={{parentId}}，不是 null 才带上；null 就不带 parentId，建为目标顶层节点，**不要为了“挂根”另建根文档**；data.description 150~300 字、data.teaching 正文），已有节点直接 node.update 同一篇；正文按“直觉/例子引入 → 定义与推导 → 例题 → 常见误区 → 小结”展开，**不建章节节点**；标题避开空格与特殊字符，返回的 id/kind 就是断言',
       '轻量校验：只读一次成稿；doc 正文在 data.teaching，核对是否覆盖主题、有例子与来源、没有空段或占位符；只补必要缺口，不重复回读同一节点',
       '收口与交付：task.list 确认全部 todo 已 flag 后 task.submit，再用 host.send 交文档 id、标题与参考来源；明确说明这是单篇教学文档，没有展开章节结构，需要路线再单独规划',
     ],
@@ -126,7 +128,7 @@ const TUTOR_WORKFLOWS: WorkflowDefinition[] = [
       },
     ],
     todoList: [
-      '一次装载与来源核对：同轮并发 task.list / node.list / node.help() / node.help("doc") / node.help("file") / userInfo.get，全部 await。把 {{source}} 按换行拆成路径清单（也接受分号分隔），逐个 files.stat 判断是文件还是目录；只允许“一个目录”或“一个/多个文件”，不要传混合清单。目录用 files.list + files.stat 递归走完整个目录，把相对路径、是否目录、字节数、顶层分组与文件总数写进 api.tmp；文件清单则记下每个文件的绝对路径、文件名与字节数。只记目录结构，不读文件正文，不把内容塞进上下文。来源读不到只发一次 ask 要正确路径，不要猜。',
+      '一次装载与来源核对：同轮并发 task.list / node.list / node.help("doc") / node.help("file") / userInfo.get，全部 await。把 {{source}} 按换行拆成路径清单（也接受分号分隔），逐个 files.stat 判断是文件还是目录；只允许“一个目录”或“一个/多个文件”，不要传混合清单。目录用 files.list + files.stat 递归走完整个目录，把相对路径、是否目录、字节数、顶层分组与文件总数写进 api.tmp；文件清单则记下每个文件的绝对路径、文件名与字节数。只记目录结构，不读文件正文，不把内容塞进上下文。来源读不到只发一次 ask 要正确路径，不要猜。',
       '原样复制进 workspaces：目标根用 `@workspaces/imports/<安全短名>-<8位随机>`（标题去空格与非法字符，保证目录不存在；已存在就换后缀）。目录来源用一次 files.copy(来源, 目标根, { overwrite: false }) 递归复制（复制前不要预先建目标根，避免多套一层目录）；文件来源先 files.mkdir 目标根，再把每个文件复制成 `目标根/<原文件名>`，重名时用 `目标根/<序号>-<原文件名>` 区分。复制后用 files.stat 逐个确认顶层存在，并把“来源相对路径 → @workspaces/... 引用”的对照表写进 api.tmp。二进制、PDF、图片也走 files.copy，禁止逐个读文本再写回。',
       '建根文档与目录子文档：node.create doc 建「{{title}}」根文档（data.description 150~300 字，写清来源、目录数、文件数与用法；data.teaching 写一页资料库总览，包含目录树与“从哪个文件开始看”的建议）；再为每个顶层目录建一个 doc 子文档（parentId=根文档 id，title=目录名，data.description 写该目录是什么，data.teaching 写该目录的文件清单与阅读顺序）；根目录直接有文件或来源是多文件清单时补一个「根目录资料」子文档，keepStructure=no 时只建一个「资料库文件」子文档。所有章节都是 doc 子文档，直接挂在根文档或上级目录下；创建回执的 id/kind 就是断言，禁止建完再回读。',
       '建目录文档与文件引用节点：按 api.tmp 的目录结构，已建好的顶层目录子文档直接复用；嵌套子目录再建 doc（title=目录名，parentId=最近的上级目录文档 id，data.description 写该目录是什么，data.teaching 写该目录的文件清单与阅读顺序）。**图片先归并再建节点**：同一篇文章的连续图片 / 扫描页（如同一前缀 page-01、page-02，或同一目录下同一份讲义的散图）先用 `api.files.imagesToPdf({ images: 有序路径数组, output: "@workspaces/imports/.../<文章名>.pdf", title })` 合成一份文章级 PDF，再只为这个 PDF 建一个 file 节点；单张独立图片也合成单页 PDF，不建纯图片节点；原图保留在 workspaces 源目录，**禁止逐张图片建 file 节点**；一个目录含多篇文章就按文章各合成一份。然后为非图片文件逐个建 file 节点（title=文件名，parentId=所属目录文档 id，data.fileKind="local"，data.url=`@workspaces/imports/.../<相对路径>`）。keepStructure={{keepStructure}}；若为 no，所有 file 节点直接挂在「资料库文件」子文档下。文件节点只引用复制后的路径，不引用来源原路径。',

@@ -194,9 +194,9 @@ function helpText(kind: NodeKind): Record<string, unknown> {
     getExample:
       'const n = await api.node.get(id)\nconst teaching = n.data.teaching // ✅ doc 正文\nconst where = n.path.join(" / ") // 目标 / 章节 / 文档\n// ❌ n.node.data.teaching 是 undefined',
     rootMeaning:
-      'isRoot / isGoalRoot 都只表示「这个节点是不是它自己 goalId 对应目标的根节点」，不是「当前正在做的目标根」；不要把目标根当成讲义，也不要因为某个节点 isRoot:true 就认为它是当前要写的那篇。当前目标以 node.list 返回的 goalId / goalTitle / rootNodeId 为准。',
+      'isRoot / isGoalRoot 只表示「这个节点是不是它自己 goalId 对应目标的根节点」，不是「当前正在做的目标根」。**新目标没有入口文档，rootNodeId 为 null 是正常状态**；parentIds:[] 只表示它是目标下的顶层节点，不代表“已经挂到根”。node.list 的 rootPolicy 会说明这一点；不要为了挂根另建根文档。',
     listShape:
-      'node.list() 回 { ok, goalId, goalTitle, rootNodeId, count, nodes }；doc 节点带 teachingLength / hasTeaching，空正文不用再 get。',
+      'node.list() 回 { ok, goalId, goalTitle, rootNodeId, rootPolicy, count, nodes }；doc 节点带 teachingLength / hasTeaching，空正文不用再 get。rootNodeId 为 null 时按目标顶层节点处理，不是错误。',
     createFields: spec.agentDoc.createFields,
     updateFields: spec.agentDoc.updateFields,
     tags: '所有类型通用：可选字符串数组。node.create / node.update({ tags }) 可写；node.update({ tags: [] }) 清除；node.search 可按 tags 搜索。',
@@ -230,6 +230,7 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
       goalId: goalId || null,
       goalTitle: goal?.title ?? null,
       rootNodeId: goal?.rootNodeId ?? null,
+      rootPolicy: 'goal-workspace: no auto root; null rootNodeId is normal',
       count: nodes.length,
       nodes,
     }
@@ -300,6 +301,7 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
       title: node.title,
       ...(node.tags?.length ? { tags: node.tags } : {}),
       isRoot: isRootOf(s, node),
+      isGoalRoot: isRootOf(s, node),
       detached: isDetached(s, node.id),
       data: view ?? node.data,
       parents,
@@ -356,6 +358,10 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
         goalId: res.node.goalId,
         ...(res.node.tags?.length ? { tags: res.node.tags } : {}),
       },
+      placement: parentsOf(res.state, res.node.id).length ? 'attached' : 'goal-top-level',
+      parentIds: parentsOf(res.state, res.node.id),
+      detached: isDetached(res.state, res.node.id),
+      rootPolicy: 'goal-workspace: no auto root',
       ...(res.diagnostics ? { diagnostics: res.diagnostics } : {}),
       ...(res.diagnostics?.length ? { warnings: res.diagnostics } : {}),
     }
