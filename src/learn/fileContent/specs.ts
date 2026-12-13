@@ -312,7 +312,9 @@ return r
 - 根属性：kind = quiz|test|exam；level = easy|medium|hard|extreme；minutes 为整数；
   title 是卷面标题（可选；写了之后画布会把「未命名试卷」按它改名）
 - 题目可以放在根下，也可以包在 questions / sections / part 里；解析器会剥掉包装层
-- question 的 type 可选，points 可选；题干在 stem（别名 title/text）
+- question 的 type 只认单字面量：single | multiple | truefalse | fill | short
+  （中文别名「单选 / 多选 / 判断 / 填空 / 简答」也能解析；不要写 listening / reading / choice / 主观题 这类解析器不认的值）。
+  缺省按 single 处理；points 可选；题干在 stem（别名 title/text）
 - 选项写 option，可直接放 question 下或包在 options 里；id 缺省按 A/B/C… 补
 - 答案写一个或多个 answer；判断题写 true / false
 - 解析写 rubric（别名 explanation / analysis）

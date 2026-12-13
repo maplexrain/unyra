@@ -35,14 +35,39 @@ export function installProcess(api: Record<string, unknown>, log: SandboxCall[])
     if (!np) {
       return { ok: true, process_id: 'proc_mock_run', exitCode: 0, signal: null, stdout: '', stderr: '', durationMs: 0 }
     }
-    return await np.run({
-      command: asText(opt.command),
-      args: Array.isArray(opt.args) ? opt.args.map(asText) : undefined,
-      cwd: typeof opt.cwd === 'string' ? opt.cwd : undefined,
-      env: opt.env && typeof opt.env === 'object' ? (opt.env as Record<string, string>) : undefined,
-      timeoutMs: typeof opt.timeoutMs === 'number' ? opt.timeoutMs : undefined,
-      cleanup: typeof opt.cleanup === 'boolean' ? opt.cleanup : undefined,
-    })
+    try {
+      const r = await np.run({
+        command: asText(opt.command),
+        args: Array.isArray(opt.args) ? opt.args.map(asText) : undefined,
+        cwd: typeof opt.cwd === 'string' ? opt.cwd : undefined,
+        env: opt.env && typeof opt.env === 'object' ? (opt.env as Record<string, string>) : undefined,
+        timeoutMs: typeof opt.timeoutMs === 'number' ? opt.timeoutMs : undefined,
+        cleanup: typeof opt.cleanup === 'boolean' ? opt.cleanup : undefined,
+      })
+      /*
+       * 外层 execute 的超时通常比 process.run 的原生默认 60s 短；被外层掐断时
+       * 只会剩一句「执行超时」，模型不知道命令有没有跑、输出在哪。这里把
+       * 「长任务改用后台进程」写成下一步，且把已有输出原样带上。
+       */
+      if (r && typeof r === 'object' && (r as { timedOut?: boolean }).timedOut) {
+        return {
+          ...r,
+          ok: false,
+          error: (r as { error?: string }).error ?? '命令超时，进程已被终止',
+          hint: '长任务不要用 process.run 硬等：先 process.create({ command, args, cwd }) 拿 process_id，再 process.start(process_id)，用 process.wait / process.output 分段取；这样不会占满一次 execute 的 15s。',
+        }
+      }
+      return r
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      return {
+        ok: false,
+        error: message,
+        hint: /超时|timeout/i.test(message)
+          ? '这条命令超过了 process.run 的等待上限。改用 process.create + process.start，再用 process.wait / process.output 分段取输出。'
+          : undefined,
+      }
+    }
   }, log)
 
   wrapApi(api, 'process.wait', async (args) => {

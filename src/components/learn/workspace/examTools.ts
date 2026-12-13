@@ -11,6 +11,7 @@
 import type { LearnStore, TabRef } from '../../../learn/types'
 import type { Exam, ExamAttempt } from '../../../learn/exam'
 import {
+  attemptScore,
   EXAM_KIND_LABEL,
   examDeleteBlock,
   examPhase,
@@ -233,7 +234,7 @@ export function makeExamDeps(host: ExamToolHost, nodeId: string, pinned?: Pinned
      * 又被外层算成一次调用失败。一次真实运行里模型因此又追了一轮才确认卷子建没建成。
      * 没有卷子也是一种答案，一律走正常返回（ok:true）。
      */
-    readExam: (attemptId) => {
+    readExam: (query) => {
       const s = getLatest()
       const list = examsOfNode(s, nodeId)
       const childNodes = prereqIds(s, nodeId)
@@ -245,9 +246,16 @@ export function makeExamDeps(host: ExamToolHost, nodeId: string, pinned?: Pinned
        * 模型不带 attemptId 的 exam.read() 看到的必须是它正在阅的那份（否则读到新卷，
        * 拿新卷的题与答案去判旧卷——判题错乱的另一半现场）。
        */
-      const effective = attemptId ?? ((pinned?.examId || pinned?.attemptId) ? pick(s)?.attempt.id : undefined)
+      const q = typeof query === 'string' ? { attemptId: query } : (query ?? {})
+      const effective = q.attemptId ?? ((pinned?.examId || pinned?.attemptId) ? pick(s)?.attempt.id : undefined)
       // 负载怎么拼、每种状态说什么话，都在 learn/exam 的 examReadPayload 里（纯函数，有测试）
-      return examReadPayload({ exams: list, childNodes, ...(effective ? { attemptId: effective } : {}) })
+      return examReadPayload({
+        exams: list,
+        childNodes,
+        ...(effective ? { attemptId: effective } : {}),
+        ...(typeof q.offset === 'number' ? { offset: q.offset } : {}),
+        ...(typeof q.limit === 'number' ? { limit: q.limit } : {}),
+      })
     },
 
     /**
@@ -295,6 +303,9 @@ export function makeExamDeps(host: ExamToolHost, nodeId: string, pinned?: Pinned
       set(r.store)
       const passed = p.passed === true
       onToast(passed ? t('AI 判定已完全掌握，节点已标记为已掌握') : t('AI 已判分，接着写错题讲解'))
+      const afterExam = examsOfNode(r.store, nodeId).find((e) => e.id === found.exam.id) ?? found.exam
+      const afterAttempt = findAttempt(r.store, found.exam.id, found.attempt.id) ?? found.attempt
+      const score = attemptScore(afterAttempt)
       // 回执里点名下一次调用要带哪个 attemptId：同一份卷子可能考过好几次
       return {
         ok: true,
@@ -302,6 +313,16 @@ export function makeExamDeps(host: ExamToolHost, nodeId: string, pinned?: Pinned
           r.message +
           '（这一次的 attemptId 是 ' + found.attempt.id + '，写错题讲解时带上它）' +
           '下一步：看 api.exam.read() 里的 history 找反复错的点，然后 api.exam.explain({ content, attemptId }) 写讲解。',
+        result: {
+          attemptId: found.attempt.id,
+          examId: found.exam.id,
+          passed,
+          score,
+          maxScore: examTotalPoints(afterExam),
+          questionCount: afterExam.questions.length,
+          gradedCount: Array.isArray(p.results) ? p.results.length : 0,
+          needsExplanation: !afterAttempt.explanation,
+        },
       }
     },
 

@@ -160,7 +160,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
     deps.setWorks((prev) => (prev.some((w) => w.id === next.id) ? prev.map((w) => (w.id === next.id ? next : w)) : [...prev, next]))
   }
 
-  /** work 只按 id 寻址；name 仅用于显示与回执，不参与查找 */
+  /** id 是主口径；显示名只允许在 send 时做**唯一同名**兜底 */
   const find = (raw: string): WorkSession | null => {
     const id = raw.trim()
     return deps.getWorks().find((w) => w.id === id) ?? null
@@ -323,7 +323,8 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
     apiAllow: effectiveAllow,
     apiBrief: apiBriefForGroups(effectiveAllow),
     // role 的 node 只读白名单不能漏进 work：work 要按自己的领域面继续可写
-    apiMethods: undefined,
+    // userInfo 只给 work 读：画像的写入仍归 role / 用户，不由执行层改。
+    apiMethods: { userInfo: ['get'] },
     }
   }
 
@@ -666,6 +667,22 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
 
     send: (input: WorkSendInput): WorkCallResult => {
       let w = find(input.id)
+      if (!w) {
+        /*
+         * role 有时会把回执照抄的「显示名」当 id 传回来。id 仍然是主口径；
+         * 名称只有在**恰好一个 work 同名**时才兜底，避免静默发错人。
+         */
+        const key = String(input.id ?? '').trim()
+        const named = key ? deps.getWorks().filter((x) => x.name === key) : []
+        if (named.length === 1) w = named[0]
+        else if (named.length > 1) {
+          return {
+            ok: false,
+            code: 'WORK_NOT_FOUND',
+            error: '有 ' + named.length + ' 个 work 都叫「' + key + '」，不能按名字猜；用 work.list() 里的 id。',
+          }
+        }
+      }
       if (!w) {
         return {
           ok: false,

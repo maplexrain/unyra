@@ -6,7 +6,7 @@
 
 import type { MethodOps } from '../../agent/tools'
 import type { AgentOpsDeps } from './deps'
-import { findMethod, listMethods, removeMethod, upsertMethod } from '../methods'
+import { findMethod, listMethods, methodSignature, removeMethod, upsertMethod } from '../methods'
 
 /**
  * 目标级持久化函数（method.*）的宿主实现（见 learn/methods）。
@@ -35,13 +35,20 @@ export function createMethodOps(deps: AgentOpsDeps): MethodOps {
       const r = upsertMethod(store0(), goal(), input, Date.now())
       if (!r.ok) return { error: r.error }
       deps.set(r.store)
+      const sig = methodSignature(r.name, String(input.code ?? ''))
       return {
         ok: true,
+        id: r.name,
         name: r.name,
         ...(r.updated ? { updated: true } : { created: true }),
+        apiInjected: sig.apiInjected,
+        parameters: sig.parameters,
+        callWith: sig.callWith,
         note:
           (r.updated ? '已覆盖更新函数「' + r.name + '」' : '已创建函数「' + r.name + '」') +
-          '。编排里 method.call("' + r.name + '", 实参) 执行；超级文档的脚本里写 api.method.call。',
+          '。它只收到 api 之外你声明的参数：' +
+          sig.callWith +
+          '；不需要、也不能再手动传 api。',
       }
     },
 

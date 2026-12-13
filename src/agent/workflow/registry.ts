@@ -219,8 +219,20 @@ const EXAMINER_WORKFLOWS: WorkflowDefinition[] = [
       { name: 'docId', description: '出卷依据的文档节点 id' },
       {
         name: 'count',
-        description: '题目数量；可省略',
+        description: '总题量；未给 objectiveCount / subjectiveCount 时用它。可省略',
         default: 10,
+      },
+      {
+        name: 'objectiveCount',
+        description: '客观题数量（single / multiple / truefalse 合计）；给了就按它，不用 count 猜；可省略',
+        optional: true,
+        default: null,
+      },
+      {
+        name: 'subjectiveCount',
+        description: '主观题数量（fill / short 合计）；给了就按它，不用 count 猜；可省略',
+        optional: true,
+        default: null,
       },
       {
         name: 'examKind',
@@ -255,9 +267,9 @@ const EXAMINER_WORKFLOWS: WorkflowDefinition[] = [
     ],
     todoList: [
       '一次装载：同轮并发 task.list / node.list / node.get({{docId}}) / node.help("exam") / userInfo.get；全部 await，读文档 data.teaching 的分段结构与 children，读回 exam 的 createFields/updateFields 与题目 JSON 契约；只把可考知识点、题型契约写入 api.tmp，禁止重复读文档',
-      '命题方案与查证：按「{{focus}}」、{{count}} 题、{{examKind}}、{{level}}、{{language}} 定题型/分值/覆盖；文档空着时优先出导学卷，只有无法判断范围才发一次 ask；用 web.search({ need_content: true }) 查权威真题与规范题型，fetch 只抓 1~2 份选定 URL 并读 content，题目与答案先写进 api.tmp',
-      '一次落卷：同一段代码算好 minutes（auto 按题量与难度估，quiz 恒 0，非 quiz 不低于 count×2），examId 为 new 时 node.create exam（title、parentId={{docId}}、data.examKind/level/minutes/questions），已有壳直接 node.update；创建返回的 id/kind 即断言，禁止 create 后再 update 两步走',
-      '本地自检：不靠回读节点；核对题目数正好 {{count}}、每题有题干/答案/解析/分值、无重复题、重点覆盖「{{focus}}」、数学公式用 LaTeX、需图形题给完整 SVG；只修失败项，最多一次修正后收口',
+      '命题方案与查证：按「{{focus}}」、客观题 {{objectiveCount}} 道 + 主观题 {{subjectiveCount}} 道（都为 null 时才用 {{count}} 题）、{{examKind}}、{{level}}、{{language}} 定题型/分值/覆盖；文档空着时优先出导学卷，只有无法判断范围才发一次 ask；用 web.search({ need_content: true }) 查权威真题与规范题型，fetch 只抓 1~2 份选定 URL 并读 content，题目与答案先写进 api.tmp',
+      '一次落卷：同一段代码按**实际题数**（objectiveCount + subjectiveCount，未给才用 count）算好 minutes（auto 按题量与难度估，quiz 恒 0，非 quiz 不低于实际题数×2），examId 为 new 时 node.create exam（title、parentId={{docId}}、data.examKind/level/minutes/questions），已有壳直接 node.update；创建返回的 id/kind 即断言，禁止 create 后再 update 两步走',
+      '本地自检：不靠回读节点；核对题型数量与 objectiveCount / subjectiveCount 一致（未给时总数为 {{count}}）、每题有题干/答案/解析/分值、无重复题、重点覆盖「{{focus}}」、数学公式用 LaTeX、需图形题给完整 SVG；只修失败项，最多一次修正后收口',
       '收口与交付：task.list 确认全部 todo 已 flag 后 task.submit，再用 host.send 交试卷 id、卷名、题型、题量、难度与时限；提醒学习者开始作答，不在对话里抄整份题目',
     ],
   },
@@ -280,7 +292,7 @@ const EXAMINER_WORKFLOWS: WorkflowDefinition[] = [
       },
     ],
     todoList: [
-      '一次装载：同轮并发 task.list / exam.__help() / exam.read({{attemptId}}) / node.list；全部 await，读清题目、用户作答、attempt 状态与历次记录；把 answers / inputs / dwell / blurs 当只读事实，严禁改写任何字符',
+      '一次装载：同轮并发 task.list / exam.__help() / exam.read({ attemptId: {{attemptId}}, limit: 30 }) / node.list；全部 await，读清题目、用户作答、attempt 状态与历次记录；若回执带 questionPage.nextOffset，必须用同一个 attemptId 继续 exam.read 读完所有页再判分；把 answers / inputs / dwell / blurs 当只读事实，严禁改写任何字符',
       '手写答卷转正与裁切：只有 attempt 带手写图时才做——先 rotateSheet 转正，再 previewCrop 红框预检（不漏题干、不截公式、不带邻题），确认后 cropAnswer 贴题；没有手写图就跳过，禁止机械判分',
       '判分落账：逐题按「{{standard}}」给 correct/score/maxScore/comment/userAnswer，一条 exam.grade({ attemptId: {{attemptId}}, passed, summary, results }) 落账；每项 comment 写清得分或失分依据，by 用 agent，不要手写数据文件',
       '错题讲解：exam.explain({ attemptId: {{attemptId}}, content }) 写 Markdown 讲解，按题号讲“错在哪一步 → 正确思路 → 下次怎么避免”，语言用 {{language}}；只解释，不替用户改答案',

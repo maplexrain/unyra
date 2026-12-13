@@ -41,7 +41,7 @@ export function makeExamTool(deps: ExamToolDeps): NonNullable<SandboxOptions['ex
       return { ok: r.ok, content: r.message }
     },
     // 读不看阶段：没有卷子是一种答案，不是一次失败（见上面那段说明）
-    read: (attemptId) => ({ ok: true, content: deps.readExam(attemptId) }),
+    read: (query) => ({ ok: true, content: deps.readExam(query) }),
     grade: (payload) => {
       if (!allow.includes('grade')) {
         return {
@@ -50,7 +50,7 @@ export function makeExamTool(deps: ExamToolDeps): NonNullable<SandboxOptions['ex
         }
       }
       const r = deps.gradeExam(payload)
-      return { ok: r.ok, content: r.message }
+      return { ok: r.ok, content: r.message, ...(r.result ? { result: r.result } : {}) }
     },
     rotateSheet: async (payload) => {
       if (!allow.includes('rotateSheet')) {

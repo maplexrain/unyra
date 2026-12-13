@@ -199,6 +199,12 @@ function helpText(kind: NodeKind): Record<string, unknown> {
       'node.list() 回 { ok, goalId, goalTitle, rootNodeId, rootPolicy, count, nodes }；doc 节点带 teachingLength / hasTeaching，空正文不用再 get。rootNodeId 为 null 时按目标顶层节点处理，不是错误。',
     createFields: spec.agentDoc.createFields,
     updateFields: spec.agentDoc.updateFields,
+    ...(kind === 'file'
+      ? {
+          viewerMeta:
+            'file 节点的 data.viewerMeta 只有：chars（超级文档可见正文字符数，**不是 HTML 长度**）、scenes（课堂幕数）、questions / attempts（试卷题数与作答数）、examKind / level / minutes。没有 sources 字段；写了也会被忽略。files.write 写完 .exam.xml / .lesson.xml / 超级文档 HTML 后系统会自动同步这些值，不要手写。',
+        }
+      : {}),
     tags: '所有类型通用：可选字符串数组。node.create / node.update({ tags }) 可写；node.update({ tags: [] }) 清除；node.search 可按 tags 搜索。',
   }
 }

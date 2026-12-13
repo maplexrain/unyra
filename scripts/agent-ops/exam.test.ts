@@ -303,6 +303,24 @@ export async function examTests() {
   ok(freshPayload.questions[0].userAnswer === undefined, '还没考过就不给作答（那是空的，不是「答了空」）')
   ok(freshPayload.gradingNote === undefined, '还没交卷就不给「逐题讲解」那套要求')
 
+  // 大卷默认分页：50 题不再一次顶满上下文，页尾给出下一页的 offset
+  const manyExam: Exam = {
+    ...draft,
+    questions: Array.from({ length: 35 }, (_, i) => ({ ...draft.questions[0], id: 'q' + (i + 1), stem: '第 ' + (i + 1) + ' 题' })),
+  }
+  const page1 = JSON.parse(examReadPayload({ exams: [manyExam], childNodes: [] }))
+  ok(
+    page1.questions.length === 30 && page1.questionPage.nextOffset === 30 && page1.questionPage.total === 35,
+    '35 题默认只回 30 题，并给出 nextOffset=30',
+    page1.questionPage,
+  )
+  const page2 = JSON.parse(examReadPayload({ exams: [manyExam], childNodes: [], offset: 30 }))
+  ok(
+    page2.questions.length === 5 && page2.questions[0].index === 31 && page2.questionPage.nextOffset === null,
+    '第二页从第 31 题开始、回完 5 题后 nextOffset 为 null',
+    page2.questionPage,
+  )
+
   const running: ExamAttempt = {
     ...newAttempt('a1', NOW, true),
     answers: [{ questionId: 'q1', value: ['true'] }],

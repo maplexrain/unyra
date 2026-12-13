@@ -36,6 +36,16 @@ import type { BrowserOps } from './browser'
  * 碰好几个节点（给上一个节点写文档、给这一个改描述、再建一个新节点），全部隐式作用于
  * 「当前节点」的旧接口根本表达不了「改那一个」。path 的语法与解析见 learn/paths。
  */
+export interface WrittenFileSync {
+  nodeId: string
+  kind: 'exam' | 'classroom' | 'superdoc'
+  changed: boolean
+  title: string
+  viewerMeta?: Record<string, number | string | undefined>
+  /** 同步失败时只说明原因，不回滚已落盘的文件 */
+  error?: string
+}
+
 export interface SandboxOptions {
   /** 会话此刻在看哪个节点；path 省略（或写「当前」）时的落点 */
   nodeId: () => string | null
@@ -51,6 +61,11 @@ export interface SandboxOptions {
   nodes?: V4NodeHost
   /** 节点在数据根下的磁盘路径（files.* 空路径兜底与镜像对账用）；不注入就退回按标题拼 */
   docPath?: (nodeId: string) => string | null
+  /**
+   * 写入考试 / 课堂 / 超级文档文件后的摘要同步（files.write / files.edit 用）。
+   * 返回 null 表示这个路径不是这三种文件节点；失败不影响落盘，由回执里的 sync 说明。
+   */
+  fileSync?: (absPath: string) => Promise<WrittenFileSync | null>
   /** 临时变量：拿最新的一份，写入时回调给 store 落盘。作用域是当前节点；不注入就没有 tmp 这一组 */
   tmp?: () => {
     nodeId?: string
@@ -63,8 +78,8 @@ export interface SandboxOptions {
   /** 出题 / 读卷 / 判分 / 写错题讲解 / 删卷；未注入时沙箱里没有 exam 这一组 */
   exam?: {
     create: (payload: Record<string, unknown>) => AgentToolResult
-    /** 读卷：给了 attemptId 就读那一次考试（判分与讲解都要看某一次的历史记录） */
-    read: (attemptId?: string) => AgentToolResult
+    /** 读卷：给了 attemptId 就读那一次考试；offset/limit 分页（默认 30 题一页） */
+    read: (query?: string | { attemptId?: string; offset?: number; limit?: number }) => AgentToolResult
     grade: (payload: Record<string, unknown>) => AgentToolResult
     rotateSheet: (payload: Record<string, unknown>) => Promise<AgentToolResult> | AgentToolResult
     previewCrop: (payload: Record<string, unknown>) => Promise<AgentToolResult> | AgentToolResult

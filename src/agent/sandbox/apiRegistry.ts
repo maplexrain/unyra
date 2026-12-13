@@ -234,7 +234,7 @@ exam.* 同时管**作答侧**：交卷后 exam.read() 看作答，exam.grade(...
 读任何时候都能调；判分与讲解受阶段约束（有卷待收尾时不能删）。用户作答事实（answers/inputs/dwell/blurs）严禁改写。`,
     [
       a('create', 'exam.create({ title, kind, level, minutes, questions })', '新建一份试卷文件', 'questions 每项 { type, stem, options?, answer?, rubric?, points? }；会在 goals/{goalId}/files 下写 .exam.xml，并复用画布上的空试卷壳。', `await api.exam.create({ title: '极限小测', kind: 'quiz', level: 'medium', minutes: 0, questions: [{ type: 'single', stem: '……', options: [{ id: 'A', text: '……' }], answer: ['A'], points: 1 }] })`),
-      a('read', 'exam.read(attemptId?)', '读试卷与作答', '不给 attemptId 读最新一份；回题目、历次 attempts、判分与讲解状态。没有卷子也是一种答案（不是失败）。', `const paper = await api.exam.read()`),
+      a('read', 'exam.read(attemptId? | { attemptId?, offset?, limit? })', '读试卷与作答（默认分页）', '不给 attemptId 读最新一份；默认一次最多 30 题，回 questionPage.nextOffset 就继续读下一页。判分必须逐题读完再交 results；小卷一次给全。', `const paper = await api.exam.read({ limit: 30 })`, { trap: '50 题卷不会一次全回；看到 questionPage.nextOffset 非 null 时，用同一个 attemptId 带 offset 继续读，别直接判分' }),
       a('grade', 'exam.grade({ attemptId?, passed?, summary?, results })', '判分并落账', 'results 每项 { questionId, correct, score, maxScore, comment, by }；passed 决定节点是否标记已掌握。只改评价层，不改用户作答事实。', `await api.exam.grade({ passed: true, summary: '基础题全对，放缩方向还需巩固。', results: [{ questionId: 'q1', correct: true, score: 1, maxScore: 1, comment: '正确', by: 'agent' }] })`, { trap: '只写评价层（status / results / passed / summary / explanation）；用户作答事实（answers / inputs / dwell / blurs）严禁改写' }),
       a('rotateSheet', 'exam.rotateSheet({ sheetIndex?, degrees?, attemptId? })', '顺时针旋转整张手写答卷', '若用户拍照角度横置或颠倒，在裁切前将整张答卷转正（degrees 默认 90，可选 90/180/270）。转正后会自动在下一跳将正向图片附带回给模型确认。', `await api.exam.rotateSheet({ sheetIndex: 0, degrees: 90 })`),
       a('previewCrop', 'exam.previewCrop({ questionId, box, sourceImage?, attemptId? })', '裁切定位红框预检', '在原图上画出拟裁切的醒目红色线框并附带回传给模型视觉审查。模型审查是否存在题干截断、公式缺失或范围偏大/偏小，若不理想继续调整 box 再次预检，满意后再调用 cropAnswer 正式裁切。', `await api.exam.previewCrop({ questionId: 'q1', box: [120, 50, 480, 950] })`),
@@ -277,9 +277,9 @@ role 层只开 list（清单：类型 / 扩展名 / 一句话）；work 层才�
 超级文档里的按钮也只能通过 api.method.call 干活。`,
     [
       a('list', 'method.list()', '列已有函数清单', '回名字、体量与更新时间，不回源码；调用前先看有没有同名函数。', `const fns = await api.method.list()`),
-      a('create', 'method.create({ name, code })', '新建/覆盖函数', 'code 是匿名函数源码，第一个参数是 api；创建时编译校验。', `await api.method.create({ name: '统计句号', code: '((api, path) => { const d = api.files.read; return 0 })' })`, { trap: 'code 是匿名函数源码、第一个参数是 api；同名 create 即覆盖（那是更新，不是重复建）' }),
+      a('create', 'method.create({ name, code })', '新建/覆盖函数', 'code 是匿名函数源码，第一个参数是 api；创建时编译校验。返回 id / parameters / callWith。', `await api.method.create({ name: '统计句号', code: '((api, path) => { const d = await api.files.read(path); return (d.content.match(/。/g) ?? []).length })' })`, { trap: 'code 第一个参数是 api，但 method.call 时**不要传 api**：method.call("名", 其余实参)；create 回执的 callWith 就是正确写法' }),
       a('delete', 'method.delete(name)', '删除一个持久化函数', '不可逆；正在被超级文档按钮调用的函数删掉会失效，删前告知用户。', `await api.method.delete('统计句号')`),
-      a('call', 'method.call(name, ...args)', '执行函数', '注入当前编排的 api；返回函数返回值。', `const n = await api.method.call('统计句号', '极限')`),
+      a('call', 'method.call(name, ...args)', '执行函数', '宿主自动注入 api；...args 从函数第二个参数开始，不要手动传 api。返回不可克隆的值会折成说明，不会让整批 execute 失败。', `const n = await api.method.call('统计句号', '极限')`, { trap: 'method.call 的第一个实参是函数名，第二个才开始对应函数声明里的 api 之后的参数' }),
     ],
   ),
   g(
@@ -435,7 +435,7 @@ files.* 碰到它们会被拒绝，并提示该用哪一组。`,
     [
       a('create', 'process.create({ command, args?, cwd?, env? })', '创建进程任务', 'cwd 必须在可访问目录内；创建后默认不跑。', `const p = await api.process.create({ command: 'python', args: ['main.py'], cwd: 'D:/work' })`),
       a('start', 'process.start(process_id)', '启动进程', '回 pid 与 running。', `await api.process.start(p.process_id)`),
-      a('run', 'process.run({ command, args?, cwd?, env?, timeoutMs?, cleanup? })', '一键式运行短命令并等待完成', '推荐首选！自动创建、启动、事件驱动等待完成并回传输出，自动清理任务记录。杜绝睡眠盲等。', `const r = await api.process.run({ command: 'npx', args: ['tsc'], cwd: 'pelican-bike-3d' })`),
+      a('run', 'process.run({ command, args?, cwd?, env?, timeoutMs?, cleanup? })', '一键式运行短命令并等待完成', '适合 10 秒内能跑完的短命令：自动创建、启动、等完成、回输出、清理。超过一次 execute 的 15s 会被外层掐断，只剩「执行超时」；长任务改用 create + start + wait/output。', `const r = await api.process.run({ command: 'npx', args: ['tsc'], cwd: 'pelican-bike-3d' })`, { trap: '不要用 process.run 跑 dev server / 长构建；它等不到结束会被 execute 超时打断。用 process.create + start，再 process.wait(pid, { matchText })' }),
       a('wait', 'process.wait(process_id, { timeoutMs?, matchText? }?)', '事件驱动等待进程退出或就绪', '毫秒级精准唤醒，杜绝盲等；支持 matchText 匹配输出字符（针对后台常驻服务如 DevServer，就绪即返回且服务在后台保持运行）。', `const w = await api.process.wait(p.process_id, { timeoutMs: 30000 })`),
       a('status', 'process.status(process_id)', '查进程状态', '回 running / exitCode。', `const st = await api.process.status(p.process_id)`),
       a('output', 'process.output(process_id, { offset?, reset? }?)', '读取进程的标准输出与错误', '支持增量读（带 offset 续读）；长输出分段拿，不要一次全量。', `const out = await api.process.output(p.process_id)`),

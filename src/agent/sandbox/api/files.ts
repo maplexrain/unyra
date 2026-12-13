@@ -157,6 +157,32 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
     })
   }, log)
 
+  /**
+   * 写完 .exam.xml / .lesson.xml / 超级文档 HTML 后，立刻让宿主把文件摘要同步回节点。
+   * 这不是界面层的补水：agent 同一轮紧跟着 classroom.check / exam.read 时，store 必须已经更新。
+   * 同步失败不回滚文件，只在回执里说明。
+   */
+  const attachFileSync = async (res: { ok?: boolean }, p: string) => {
+    if (!res.ok || !opts.fileSync) return res
+    try {
+      const sync = await opts.fileSync(p)
+      if (!sync) return res
+      const next =
+        sync.kind === 'exam'
+          ? '卷面已同步：exam.read / node.get 现在能看到题数和作答缓存。后续用 node.get 回读 data.url，再拿它做 fileSpec.validate。'
+          : sync.kind === 'classroom'
+            ? '课堂已同步：classroom.check / node.get 现在能看到幕数。后续用 node.get 回读 data.url。'
+            : '超级文档已同步：viewerMeta.chars 是可见正文字符数（不是 HTML 长度），已由系统写入，不要再手写；节点标题可能按 <title> 改名，继续用 node.get 回读 data.url。'
+      return { ...res, sync, next }
+    } catch (err) {
+      return {
+        ...res,
+        sync: { error: err instanceof Error ? err.message : String(err) },
+        next: '文件已落盘，但节点摘要同步失败；先 node.get 回读，再决定是否重试。',
+      }
+    }
+  }
+
   wrapApi(api, 'files.write', async (args) => {
     const rawP = asText(args[0])
     if (legacyNotePrefix(rawP)) return { ok: false, error: LEGACY_NOTE_HINT }
@@ -189,19 +215,22 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
     if (res.ok) {
       syncFileToStore(rawP, content)
       vfsBus.notifyExternalChange({ path: p, action: 'write', content, source: 'agent' })
+      const synced = await attachFileSync(res, p)
       /*
        * .exam.xml / .lesson.xml 的 title 是节点名的来源：画布会在写入后按文件里的
        * <title> / course.title 自动改名并同步节点 url。回执若只给写入时的 path，
        * agent 拿它去 fileSpec.validate 会 ENOENT，误判成写入失败。这里把下一步写死。
        */
+      if ((synced as { sync?: unknown }).sync) return synced
       if (/\.(?:exam|lesson)\.xml$/i.test(p)) {
         return {
-          ...res,
+          ...synced,
           warnings: [
             '这个文件会按内容里的标题自动改名：本回执的 path 只是写入时的路径。继续操作先 api.node.get(node) 回读 data.url，再用回读到的 url 做 fileSpec.validate；不要拿本 path 直接校验。',
           ],
         }
       }
+      return synced
     }
     return res
   }, log)
@@ -266,6 +295,7 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
         // ignore
       }
       vfsBus.notifyExternalChange({ path: p, action: 'edit', content: latestContent, source: 'agent' })
+      return await attachFileSync(res, p)
     }
     return res
   }, log)

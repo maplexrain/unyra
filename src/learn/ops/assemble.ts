@@ -9,10 +9,16 @@
  */
 
 import type { ResolvedDocRef, ResolvedNodeRef, SandboxDocKind } from '../../agent/sandbox/refs'
+import type { WrittenFileSync } from '../../agent/sandbox/types/options'
 import type { NodeRef, DocRef } from '../../agent/tools'
 import type { AgentOps, AgentOpsDeps } from './deps'
 import { resolveDoc, resolveNode, type PathScope } from '../paths'
 import { docPathOf, nodePathOf } from '../paths'
+import { resolveFileUrlRef } from '../pathAliases'
+import { userAbsPath } from '../../lib/storage'
+import { syncExamFileNode } from '../v4/examFileSync'
+import { syncLessonFileNode } from '../v4/lessonFileSync'
+import { syncSuperdocFileNode } from '../v4/superdocFileSync'
 import { nodeFilePath } from '../v4/paths'
 import { getNode } from '../v4/selectors'
 import { createV4NodeHost } from '../v4/nodeHost'
@@ -73,12 +79,69 @@ export function createAgentOps(deps: AgentOpsDeps): AgentOps {
     },
   })
 
+  /*
+   * files.write / files.edit 之后把 .exam.xml / .lesson.xml / 超级文档 HTML 立刻同步进节点：
+   * 此前只有界面层 useFileContentHydration 在 store 变化后补这一步，agent 同一轮
+   * 写完立刻 classroom.check / exam.read 时读到的还是 0 幕 / 0 题。
+   */
+  const syncWrittenFile = async (absPath: string): Promise<WrittenFileSync | null> => {
+    const target = absPath.replace(/\\/g, '/')
+    for (const node of Object.values(store0().nodes ?? {})) {
+      if (!node || node.kind !== 'file') continue
+      const fileData = node.data as {
+        url?: unknown
+        viewer?: unknown
+        viewerMeta?: Record<string, number | string | undefined>
+      }
+      const url = String(fileData.url ?? '')
+      if (!url) continue
+      const ref = resolveFileUrlRef(url, { goalId: node.goalId, nodeId: node.id })
+      if (!ref) continue
+      const abs = ref.kind === 'absolute' ? ref.path : userAbsPath(ref.path)
+      if (!abs) continue
+      const nodeAbs = abs.replace(/\\/g, '/')
+      if (nodeAbs.toLowerCase() !== target.toLowerCase()) continue
+
+      const lower = target.toLowerCase()
+      const kind: WrittenFileSync['kind'] | null = lower.endsWith('.exam.xml')
+        ? 'exam'
+        : lower.endsWith('.lesson.xml')
+          ? 'classroom'
+          : lower.endsWith('.html')
+            ? 'superdoc'
+            : null
+      if (!kind) return null
+      const r =
+        kind === 'exam'
+          ? await syncExamFileNode(store0(), node.id)
+          : kind === 'classroom'
+            ? await syncLessonFileNode(store0(), node.id)
+            : await syncSuperdocFileNode(store0(), node.id)
+      if (!r.ok) {
+        // 普通 .html 不是超级文档：这不是失败，只是没有需要同步的摘要。
+        if (kind === 'superdoc' && /unyra-viewer/.test(r.error)) return null
+        return { nodeId: node.id, kind, changed: false, title: node.title, error: r.error }
+      }
+      if (r.changed) deps.set(r.store)
+      const after = getNode(r.store, node.id)
+      return {
+        nodeId: node.id,
+        kind,
+        changed: r.changed,
+        title: after?.title ?? node.title,
+        viewerMeta: (after?.data as { viewerMeta?: Record<string, number | string | undefined> } | undefined)?.viewerMeta,
+      }
+    }
+    return null
+  }
+
   return {
     nodeId: deps.nodeId,
     resolveNode: resolveNodeRef,
     resolveDoc: resolveDocRef,
     nodes,
     docPath: nodeDiskPath,
+    fileSync: syncWrittenFile,
 
     // 目标级持久化函数：纯 store 逻辑，总是可用（见 learn/methods）
     methods: createMethodOps(deps),
