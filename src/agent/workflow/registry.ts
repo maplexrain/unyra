@@ -43,8 +43,8 @@ const TUTOR_WORKFLOWS: WorkflowDefinition[] = [
       },
     ],
     todoList: [
-      '一次装载：同轮并发 task.list / node.list / node.help() / node.help("doc") / userInfo.get；组件是可选：仅当 api.design 存在时再调 design.component.list()，不存在就跳过、不重试；全部 await，读回 doc 的 createFields/updateFields 与本次要用的组件签名（不凑数全取），拓扑、组件与字段规范写入 api.tmp，后续只读 tmp，禁止重复装载',
-      '摸底与调研：先按 {{language}}、目标「{{goal}}」、每日 {{dailyMinutes}} 分钟核对画像；用 web.search({ query, count: 5 }) 只取摘要（默认 contentMode:"snippet"），选定 1~3 篇再用 fetch 读 content，调研摘要落 api.tmp；再只对真正缺失且影响结果的项发一次 ask，已有默认值不要重问',
+      '一次装载：同轮并发 task.list / node.list / node.help() / node.help("doc") / userInfo.get；**本批不要放 design**，组件查询见下一步；全部 await，读回 doc 的 createFields/updateFields，拓扑与字段规范写入 api.tmp，后续只读 tmp，禁止重复装载',
+      '可选组件装载 + 摸底与调研：先看 api.design 是否存在：存在就单独 await design.component.list() 取本次要用的组件签名（不凑数全取），不存在就跳过、不重试；再按 {{language}}、目标「{{goal}}」、每日 {{dailyMinutes}} 分钟核对画像；用 web.search({ query, count: 5 }) 只取摘要（默认 contentMode:"snippet"），选定 1~3 篇再用 fetch 读 content，调研摘要落 api.tmp；最后只对真正缺失且影响结果的项发一次 ask，已有默认值不要重问',
       '一次落路线：先 node.list 找当前目标已承载路线的 doc（根节点或主题同名文档）：有就 node.update 同一篇，没有才 node.create 一篇 doc（title、tags 1~3 个、data.description、data.teaching）；正文按学习顺序写 3~8 个章节入口 [章节名](unyra:learn "为什么排在这里")；只建这一篇，禁止为章节 node.create、禁止建空占位；create 返回的 id/kind 就是断言依据',
       '轻量校验与修正：node.list 一次查同名冲突，并用 hasTeaching / teachingLength 确认路线正文非空；需要看正文原文再 node.get 一次（合计 2 次读）。核对每个章节都是 unyra:learn 入口、没有预建章节子文档或空占位、没有同名重复；只修必要字段，不重复回读同一节点',
       '收口与交付：交付「学习路线教学文档*1」；task.list 确认全部 todo 已 flag 后 task.submit，再用 host.send 交路线文档 id 与参考来源；明确告诉 role 章节要等学习者点击 learn 入口后才生成，不要在本轮预建或批量写章节正文',
@@ -92,8 +92,8 @@ const TUTOR_WORKFLOWS: WorkflowDefinition[] = [
       },
     ],
     todoList: [
-      '一次装载：同轮并发 task.list / node.list / node.help() / node.help("doc") / userInfo.get；组件是可选：仅当 api.design 存在时再调 design.component.list()，不存在就跳过、不重试；全部 await，读回 doc 的 createFields/updateFields 与本次要用的组件，结论写 api.tmp，禁止重复装载',
-      '定位与调研：docId={{docId}}，parentId={{parentId}}，title={{title}}；**docId 是“未指定/空/new”时不能直接新建**：先查重，用 node.list 找当前目标下标题与「{{title}}（未指定则 {{topic}}）」同名的教学文档，有就 node.get 一次复用并更新，没有才准备新建；给了 parentId 就核对父节点存在且不是别的目标；用 web.search({ query, count: 5 }) 只取摘要，选定 1~3 篇再用 fetch 读 content；按 {{language}}、目标「{{goal}}」、深度「{{depth}}」确定详略',
+      '一次装载：同轮并发 task.list / node.list / node.help() / node.help("doc") / userInfo.get；**本批不要放 design**，组件查询见下一步；全部 await，读回 doc 的 createFields/updateFields，结论写 api.tmp，禁止重复装载',
+      '可选组件装载 + 定位与调研：先看 api.design 是否存在：存在就单独 await design.component.list() 取本次要用的组件，不存在就跳过、不重试；再按 docId={{docId}}，parentId={{parentId}}，title={{title}} 定位：**docId 是“未指定/空/new”时不能直接新建**，先查重，用 node.list 找当前目标下标题与「{{title}}（未指定则 {{topic}}）」同名的教学文档，有就 node.get 一次复用并更新，没有才准备新建；给了 parentId 就核对父节点存在且不是别的目标；用 web.search({ query, count: 5 }) 只取摘要，选定 1~3 篇再用 fetch 读 content；按 {{language}}、目标「{{goal}}」、深度「{{depth}}」确定详略',
       '一次写透：新建走 node.create doc（title 优先 {{title}}，未指定则 {{topic}}；parentId 不是“未指定”就带上，否则挂当前目标根节点；data.description 150~300 字、data.teaching 正文），已有节点直接 node.update 同一篇；正文按“直觉/例子引入 → 定义与推导 → 例题 → 常见误区 → 小结”展开，**不建章节节点**；标题避开空格与特殊字符，返回的 id/kind 就是断言',
       '轻量校验：只读一次成稿；doc 正文在 data.teaching，核对是否覆盖主题、有例子与来源、没有空段或占位符；只补必要缺口，不重复回读同一节点',
       '收口与交付：task.list 确认全部 todo 已 flag 后 task.submit，再用 host.send 交文档 id、标题与参考来源；明确说明这是单篇教学文档，没有展开章节结构，需要路线再单独规划',
@@ -356,8 +356,8 @@ const DESIGNER_WORKFLOWS: WorkflowDefinition[] = [
       },
     ],
     todoList: [
-      '一次装载：同轮并发 task.list / node.list / node.help("file") / method.list() / userInfo.get；组件是可选：仅当 api.design 存在时再调 design.component.list()，不存在就跳过、不重试；docId 不是 new 时再 node.get({{docId}}) 读一次上下文；superdocId 不是 new 时 node.get 它拿 url，再 files.read 读现有 HTML；全部 await，读清文件节点 viewer=superdoc 的字段、主题变量、字符上限与已有函数/组件，只记录本次要用的部分，结论写 api.tmp',
-      '交互设计与查证：围绕「{{topic}}」定“用户按什么、改什么、看到什么反馈、验证什么规律”；需要真实数据或科学规律时先用 web.search({ need_content: true }) 查证，fetch 1~2 篇并读 content；界面按操作顺序排，状态变化要可见，不堆装饰；脚本与数据先写 api.tmp',
+      '一次装载：同轮并发 task.list / node.list / node.help("file") / method.list() / userInfo.get；**本批不要放 design**，组件查询见下一步；docId 不是 new 时再 node.get({{docId}}) 读一次上下文；superdocId 不是 new 时 node.get 它拿 url，再 files.read 读现有 HTML；全部 await，读清文件节点 viewer=superdoc 的字段、主题变量、字符上限与已有函数，只记录本次要用的部分，结论写 api.tmp',
+      '可选组件装载 + 交互设计与查证：先看 api.design 是否存在：存在就单独 await design.component.list() 取本次要用的组件，不存在就跳过、不重试；再围绕「{{topic}}」定“用户按什么、改什么、看到什么反馈、验证什么规律”；需要真实数据或科学规律时先用 web.search({ need_content: true }) 查证，fetch 1~2 篇并读 content；界面按操作顺序排，状态变化要可见，不堆装饰；脚本与数据先写 api.tmp',
       '一次落盘：先 method.create 保存复杂计算函数，再拼完整自包含 HTML（≤120000 字符，禁止引用外部 http/https 资源，html/body/主容器用 var(--color-bg)/var(--color-sunken)/var(--color-surface) 跟随主题，`<head>` 必须带 `<meta name="unyra-viewer" content="superdoc">`）；superdocId 为 new 时先 files.write("@files/superdocs/<主题>.html", html)，再 node.create({ kind: "file", title, parentId: "{{docId}}", data: { fileKind: "local", url: "@files/superdocs/<主题>.html", pathBound: true, viewer: "superdoc" } })；已有文件节点直接 files.write 它的 url；禁止 node.create("superdoc")',
       '本地自检：不靠 node.get 回读；核对 html 非空、长度≤120000、无外链、viewer meta 存在、主题变量齐全、按钮只调 api.method.call / api.node 且函数已存在、初始状态可交互；只修失败项，最多一次修正后收口',
       '收口与交付：task.list 确认全部 todo 已 flag 后 task.submit，再用 host.send 交超级文档文件节点 id、标题、HTML 路径、怎么玩（2~3 步）与参考来源；说明它是可交互 HTML 文件，不是静态讲义',
