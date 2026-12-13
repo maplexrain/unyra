@@ -189,6 +189,19 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
     if (res.ok) {
       syncFileToStore(rawP, content)
       vfsBus.notifyExternalChange({ path: p, action: 'write', content, source: 'agent' })
+      /*
+       * .exam.xml / .lesson.xml 的 title 是节点名的来源：画布会在写入后按文件里的
+       * <title> / course.title 自动改名并同步节点 url。回执若只给写入时的 path，
+       * agent 拿它去 fileSpec.validate 会 ENOENT，误判成写入失败。这里把下一步写死。
+       */
+      if (/\.(?:exam|lesson)\.xml$/i.test(p)) {
+        return {
+          ...res,
+          warnings: [
+            '这个文件会按内容里的标题自动改名：本回执的 path 只是写入时的路径。继续操作先 api.node.get(node) 回读 data.url，再用回读到的 url 做 fileSpec.validate；不要拿本 path 直接校验。',
+          ],
+        }
+      }
     }
     return res
   }, log)

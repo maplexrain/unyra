@@ -102,7 +102,13 @@ export function runInWorker(req: SandboxRequest): Promise<SandboxReply> {
         finish(msg.ok ? { ok: true, value: msg.value, ms: msg.ms ?? 0 } : { ok: false, error: msg.error ?? '沙箱执行失败' })
       }
     }
-    worker.postMessage({ kind: 'run', body: req.body, timeoutMs: req.timeoutMs })
+    worker.postMessage({
+      kind: 'run',
+      body: req.body,
+      timeoutMs: req.timeoutMs,
+      apiNames: req.apiNames,
+      rootHelp: req.rootHelp,
+    })
   })
 }
 

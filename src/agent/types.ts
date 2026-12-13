@@ -669,6 +669,11 @@ export interface WorkSession {
   roleId: AgentProfileId
   /** 绑定到哪一段 role 会话（work 只对接这一个 role） */
   roleConversationId: string
+  /**
+   * 这个 work 当前绑定的节点（派单时从 role 的当前节点或任务正文 node=… 捕获）。
+   * work 的 exam 组、tmp 作用域都按它装配；不绑定就没有这些能力，而不是给一个空壳。
+   */
+  nodeId?: string
   status: WorkStatus
   /** 已完成的任务轮次 */
   runs: number

@@ -70,6 +70,13 @@ export interface WorkTurnConfig {
   ask?: (workId: string, form: AskFormPayload, signal: AbortSignal) => Promise<unknown>
   /** 这一轮 work 自己的记忆（按 work id 隔离）；由宿主注入 */
   memory?: (workId: string) => MemoryOps
+  /**
+   * 按 work 绑定的节点现造 exam 组。role 轮首的 exam 只属于 role 当前节点，
+   * 不能拿来给 work 用；work 节点不同或轮首没有节点时，必须在这里按 work.nodeId 重造。
+   */
+  examFor?: (nodeId: string) => Parameters<typeof createExecuteTools>[0]['exam']
+  /** 按 work 绑定的节点现造 tmp 作用域；不注入时沿用 role 轮首那份 */
+  tmpFor?: (nodeId: string) => Parameters<typeof createExecuteTools>[0]['tmp']
   /** 实体在 work 固有面之外追加的 API 组（见 AgentProfile.apiAdditions） */
   apiAdditions?: readonly string[]
 }
@@ -245,31 +252,52 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
         cumulative: { files: merged?.files.length ?? 0, sources: merged?.sources.length ?? 0 },
         files: merged?.files.length ?? 0,
         sources: merged?.sources.length ?? 0,
+        ...(kind === 'delivery' && !merged
+          ? {
+              warnings: [
+                '这次没有 delivery 账：role 只收到正文，文件清单是空的。本轮若写过文件，请在 delivery.files 里补上路径再发一次交付说明。',
+              ],
+            }
+          : {}),
         ...(kind !== 'delivery' ? { kind } : {}),
       }
     },
   })
 
-  const workSandbox = (cfg: WorkTurnConfig, workId: string) => ({
+  const workSandbox = (cfg: WorkTurnConfig, work: WorkSession) => {
+    /*
+     * 提示词里的 apiBrief 与实际门面必须同一份：没绑定节点时 exam 组不会装配，
+     * 能力面也要同步摘掉，否则又变成「提示词说有、api.exam 调不到」。
+     */
+    const allow = workRuntimeApiAllow(deps.roleId, cfg.apiAdditions, { sharedOnly: deps.external })
+    const effectiveAllow = work.nodeId ? allow : allow.filter((group) => group !== 'exam')
+    return {
     ...cfg.sandbox,
+    /*
+     * exam / tmp 按**这个 work 的节点**重造，不能沿用 role 轮首的快照：
+     * role 那一轮可能没在看节点，而 work 的任务正文里明确写了 node=…。
+     * 没绑定节点时，tmp 退到 `work:<id>` 这个稳定作用域，至少不会随 role 换节点而丢。
+     */
+    ...(work.nodeId && cfg.examFor ? { exam: cfg.examFor(work.nodeId) } : {}),
+    ...(cfg.tmpFor ? { tmp: cfg.tmpFor(work.nodeId ?? 'work:' + work.id) } : {}),
     // work 不能再派 work、不能发通道、不能审批外部路径；这些组即使基座里有也被 apiAllow 挡死，
     // 这里再把注入字段清掉，避免 buildApi 装配出空壳。
     work: undefined,
     chat: undefined,
     permission: undefined,
     delivery: undefined,
-    memory: cfg.memory?.(workId),
-    host: hostApi(workId),
+    memory: cfg.memory?.(work.id),
+    host: hostApi(work.id),
     task: createTaskOps(
-      () => deps.getWorks().find((w) => w.id === workId)?.task,
-      (task) => patch(workId, (w) => ({ ...w, task, lastActiveAt: Date.now() })),
+      () => deps.getWorks().find((w) => w.id === work.id)?.task,
+      (task) => patch(work.id, (w) => ({ ...w, task, lastActiveAt: Date.now() })),
       () => crypto.randomUUID(),
     ),
-    ...(cfg.ask ? { ask: (form: AskFormPayload) => cfg.ask!(workId, form, running.get(workId)?.ctrl.signal ?? new AbortController().signal) } : {}),
+    ...(cfg.ask ? { ask: (form: AskFormPayload) => cfg.ask!(work.id, form, running.get(work.id)?.ctrl.signal ?? new AbortController().signal) } : {}),
     // wait 与 ask 一样用 work 自己的 run 信号：role 轮早已结束，不能拿 role 的 ctrl 当命。
     wait: (ms: number) =>
       new Promise<void>((resolve, reject) => {
-        const signal = running.get(workId)?.ctrl.signal
+        const signal = running.get(work.id)?.ctrl.signal
         if (signal?.aborted) {
           reject(new Error('等待被用户中止'))
           return
@@ -288,11 +316,12 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
         }
         signal?.addEventListener('abort', onAbort, { once: true })
       }),
-    apiAllow: workRuntimeApiAllow(deps.roleId, cfg.apiAdditions, { sharedOnly: deps.external }),
-    apiBrief: apiBriefForGroups(workRuntimeApiAllow(deps.roleId, cfg.apiAdditions, { sharedOnly: deps.external })),
+    apiAllow: effectiveAllow,
+    apiBrief: apiBriefForGroups(effectiveAllow),
     // role 的 node 只读白名单不能漏进 work：work 要按自己的领域面继续可写
     apiMethods: undefined,
-  })
+    }
+  }
 
   /**
    * work 异常终止时的系统上报：不是用户/role 主动叫停，role 必须知道这轮没有正常交付。
@@ -357,7 +386,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
         messages: work.messages,
         images,
         files,
-        tools: createExecuteTools(workSandbox(cfg, work.id)),
+        tools: createExecuteTools(workSandbox(cfg, work)),
         provider: cfg.provider,
         model: cfg.model,
         ...(cfg.effort ? { effort: cfg.effort } : {}),
@@ -519,8 +548,8 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
   }
 
   /** 建 work 的唯一入口：api.create 与「上下文满后安全回收」共用同一套校验 */
-  const createWork = (rawName?: string): WorkCallResult => {
-    const raw = rawName?.trim()
+  const createWork = (input?: WorkCreateInput): WorkCallResult => {
+    const raw = input?.name?.trim()
     if (raw && !NAME_PATTERN.test(raw)) {
       return { ok: false, error: 'work 名不合法：1–32 字，不能含 / \\ : * ? " < > |' }
     }
@@ -535,6 +564,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       name,
       roleId: deps.roleId,
       roleConversationId: deps.roleConversationId,
+      ...(input?.nodeId?.trim() ? { nodeId: input.nodeId.trim() } : {}),
       status: 'idle',
       runs: 0,
       createdAt: now,
@@ -546,6 +576,18 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       ...(link ? { link } : {}),
     }
     save(work)
+    /*
+     * 回执必须与账本一致：setWorks 在「会话不在当前 store」时是静默 no-op，
+     * 以前这里照样回 ok:true，role 拿着 id 立刻 list/send 就 WORK_NOT_FOUND。
+     * 现在落库后当场回读；看不见就报失败，让 role 知道要修的是通道而不是 id。
+     */
+    if (!deps.getWorks().some((w) => w.id === work.id)) {
+      return {
+        ok: false,
+        code: 'WORK_CREATE_FAILED',
+        error: 'work 没有落进当前会话账本（work.create 未生效）；先确认 role 会话仍在 store 里，再重试。',
+      }
+    }
     return { ok: true, id: work.id, name: work.name }
   }
 
@@ -556,6 +598,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
         return {
           id: w.id,
           name: w.name,
+          ...(w.nodeId ? { nodeId: w.nodeId } : {}),
           status: w.status,
           runs: w.runs,
           runtimeMs: w.runtimeMs + (w.runningSince ? Math.max(0, Date.now() - w.runningSince) : 0),
@@ -573,6 +616,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       return {
         id: w.id,
         name: w.name,
+        ...(w.nodeId ? { nodeId: w.nodeId } : {}),
         status: w.status,
         runs: w.runs,
         runtimeMs: w.runtimeMs + (w.runningSince ? Math.max(0, Date.now() - w.runningSince) : 0),
@@ -597,7 +641,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       return { ok: true, id: w.id, name: w.name, status: 'stopped' }
     },
 
-    create: (input?: WorkCreateInput): WorkCallResult => createWork(input?.name),
+    create: (input?: WorkCreateInput): WorkCallResult => createWork(input),
 
     kill: (id: string): WorkCallResult => {
       const w = find(id)
@@ -627,6 +671,24 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       }
       const text = (input.text ?? '').trim()
       /*
+       * work 的节点绑定：显式 nodeId 优先，其次从任务正文的 `node=<uuid>` 捕获
+       * （内容生成指令就这么写），最后沿用 work 已绑定的节点。work 的 exam / tmp
+       * 都按它装配；不绑定就是真的没有能力，而不是给一个调用必失败的空壳。
+       */
+      const nodeFromText = text.match(
+        /node\s*=\s*["']?([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/,
+      )?.[1]
+      const nodeFromWorkflow = input.workflow?.params?.node ?? input.workflow?.params?.nodeId
+      const boundNodeId =
+        input.nodeId?.trim() ||
+        nodeFromText ||
+        (typeof nodeFromWorkflow === 'string' && nodeFromWorkflow.trim() ? nodeFromWorkflow.trim() : undefined) ||
+        w.nodeId
+      if (boundNodeId && boundNodeId !== w.nodeId) {
+        patch(w.id, (cur) => ({ ...cur, nodeId: boundNodeId }))
+        w = { ...w, nodeId: boundNodeId }
+      }
+      /*
        * 原话透传：`refMessageIds` 里的消息原文由宿主原样带过去（role 改不了），
        * `text` 只作补充。`messageId` 是单条旧口径，并入同一条通道，老提示词不失效。
        */
@@ -636,6 +698,23 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
         const message = deps.roleMessage(id)
         if (!message) return { ok: false, code: 'WORK_SEND_EMPTY', error: '当前 role 会话里找不到消息「' + id + '」' }
         quoted.push(message)
+      }
+      /*
+       * role 也可能不改写正文、只把用户原话通过 refMessageIds 带过来：这时 node=…
+       * 在引用消息里。补一次扫描，否则 work 有任务却拿不到节点，exam / tmp 又变空。
+       */
+      if (!w.nodeId) {
+        const quotedText = quoted
+          .flatMap((m) => m.parts)
+          .map((p) => (p.type === 'text' ? p.text : ''))
+          .join('\n')
+        const fromQuoted = quotedText.match(
+          /node\s*=\s*["']?([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/,
+        )?.[1]
+        if (fromQuoted) {
+          patch(w.id, (cur) => ({ ...cur, nodeId: fromQuoted }))
+          w = { ...w, nodeId: fromQuoted }
+        }
       }
       if (!text && !quoted.length && !input.workflow) {
         return {
@@ -692,7 +771,10 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
         }
         const old = w
         deps.setWorks((prev) => prev.filter((cur) => cur.id !== old.id))
-        const created = createWork(old.name)
+        const created = createWork({
+          name: old.name,
+          ...(old.nodeId ? { nodeId: old.nodeId } : {}),
+        })
         if (!created.ok) return created
         const fresh = find(created.id!)
         if (!fresh) return { ok: false, code: 'WORK_DISPATCH_FAILED', error: '换新 work 失败，请重试' }
@@ -723,12 +805,19 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
 
       const roleName = deps.roleName?.trim() || deps.roleId
       const taskNote = workflowTask ? taskBriefOf(workflowTask) : ''
+      const workflowHint = workflowTask
+        ? '【本任务的 task 已由工作流「' +
+          workflowTask.title +
+          '」落好，上面的清单就是唯一任务；这段正文只是补充，不要再 task.create 另建一条。】\n'
+        : ''
       /*
        * 双区块正文（见 roleWork/inboundBody）：用户原话在前（宿主原样渲染，role 改不了），
        * role 的补充在后。role 忘写补充也照样能派单，只是 work 看到的就是纯原话。
        */
       const body = buildWorkInboundBody({
-        roleText: text || (workflowTask && !quoted.length ? '执行工作流「' + workflowTask.title + '」。' : ''),
+        roleText:
+          workflowHint +
+          (text || (workflowTask && !quoted.length ? '执行工作流「' + workflowTask.title + '」。' : '')),
         roleName,
         referenced: quoted,
         taskNote,

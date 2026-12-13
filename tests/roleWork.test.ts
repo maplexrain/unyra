@@ -123,6 +123,37 @@ const usageAt = (contextTokens: number): MessageUsage => ({
 })
 
 describe('work.create / list / kill', () => {
+  it('创建时绑定 nodeId，list / status 能回读', async () => {
+    const { manager } = makeManager(scriptedStream([]).stream)
+    const created = manager.api.create({ name: '出卷', nodeId: 'node-10142dc2' }) as WorkCallResult
+    expect(created.ok).toBe(true)
+    const listed = manager.api.list() as Array<{ name: string; nodeId?: string }>
+    expect(listed[0]).toMatchObject({ name: '出卷', nodeId: 'node-10142dc2' })
+    expect(manager.api.status(created.id!) as { nodeId?: string }).toMatchObject({ nodeId: 'node-10142dc2' })
+  })
+
+  it('账本没有落库时不得假成功：create 回 WORK_CREATE_FAILED', async () => {
+    let works: WorkSession[] = []
+    const manager = createWorkManager({
+      roleId: 'tutor',
+      roleConversationId: 'missing-conversation',
+      getWorks: () => works,
+      // 模拟 persist 找不到会话时的静默 no-op：以前 create 照样回 ok:true
+      setWorks: () => {},
+      buildSystem: () => 'WORK SYSTEM',
+      roleMessage: () => null,
+      appendOutbound: () => {},
+      deliverToRole: () => {},
+      onEvent: () => {},
+      onRunEnd: () => {},
+      stream: scriptedStream([]).stream,
+    })
+    manager.setTurn({ sandbox: sandboxBase([]), provider, model: 'test-model', contextWindow: 100_000 })
+    const created = manager.api.create({ name: '出卷' })
+    expect(created).toMatchObject({ ok: false, code: 'WORK_CREATE_FAILED' })
+    expect(manager.api.list()).toEqual([])
+  })
+
   it('名称校验、重名拒绝、缺省 work-N、kill 删除', async () => {
     const { manager, works } = makeManager(scriptedStream([]).stream)
     expect(await manager.api.create({ name: 'bad/name' })).toMatchObject({ ok: false })
@@ -143,6 +174,51 @@ describe('work.create / list / kill', () => {
 })
 
 describe('work.send 与交付', () => {
+  it('任务正文里的 node=… 会绑定到 work，exam 组按该节点装配', async () => {
+    const { stream } = scriptedStream([
+      {
+        match: '内容生成',
+        hops: [
+          {
+            content: '',
+            toolCalls: [
+              {
+                id: 't1',
+                name: 'execute',
+                arguments: JSON.stringify({ description: '看考试面', body: 'return true' }),
+              },
+            ],
+          },
+          { content: '完成' },
+        ],
+      },
+    ])
+    let names: string[] | undefined
+    const sandbox = (calls: string[]): SandboxOptions =>
+      ({
+        ...sandboxBase(calls),
+        runSandbox: async (req: SandboxRequest): Promise<SandboxReply> => {
+          names = req.apiNames
+          return { ok: true, value: true, ms: 1 }
+        },
+      }) as SandboxOptions
+    const { manager, works } = makeManager(stream, [], undefined, {}, sandbox)
+    const nodeId = '10142dc2-dba8-4c72-b47e-ebccaf71c1e1'
+    manager.setTurn({
+      sandbox: sandbox([]),
+      provider,
+      model: 'test-model',
+      contextWindow: 100_000,
+      examFor: () => ({ create: () => ({ ok: true }), read: () => ({ ok: true }) }) as never,
+    })
+    const created = manager.api.create({ name: '出卷' }) as WorkCallResult
+    manager.api.send({ id: created.id!, text: '【内容生成】spec=exam node=' + nodeId })
+    await new Promise((r) => setTimeout(r, 80))
+    await tick()
+    expect(works()[0]!.nodeId).toBe(nodeId)
+    expect(names).toContain('exam.read')
+  })
+
   it('send 起一轮，结束后自动把正文回传 role（auto），账本与 status 齐全', async () => {
     const { requests, stream } = scriptedStream([{ match: '查勾股', hops: [{ content: '勾股定理的结论与来源。' }] }])
     const { manager, works, deliveries } = makeManager(stream)

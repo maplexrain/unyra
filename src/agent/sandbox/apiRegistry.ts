@@ -136,7 +136,7 @@ export const API_GROUPS: ApiGroupDoc[] = [
   title: '确认难度',
   questions: [{ type: 'single', prompt: '这次想练哪一档？', options: ['基础', '进阶', '挑战'] }],
 })`,
-      { trap: '用户取消回 { cancelled: true }，超时回 { timedOut: true }——先判这两个再读答案；需求方向 / 范围 / 难度拿不准时先 ask，不要猜' },
+      { trap: '题项字段必须叫 prompt（不是 key / label / title）；single / multiple 的 options 是 2~8 项，写字符串或 { label, value }。用户取消回 { cancelled: true }，超时回 { timedOut: true }——先判这两个再读答案；需求方向 / 范围 / 难度拿不准时先 ask，不要猜' },
       ),
       a('tiktok', 'tiktok()', '响一声系统提示音', '需要把用户视线叫回来时用；不要连续响。', 'await api.tiktok()'),
       a('compact', 'compact({ summary, tasks? })', '提交上下文交接摘要', '只在本轮是压缩轮时调用；summary 是交接摘要内容，tasks 是未完成事项。本轮结束后旧消息才失活。', `await api.compact({ summary: '## 已讲清\\n- 极限的定义', tasks: ['继续讲夹逼定理'] })`, { trap: '只在压缩轮调用；本轮结束后旧消息才失活，别重复调用、别把摘要复述给用户' }),
@@ -557,11 +557,11 @@ role 收到 Work 通道消息后再决定怎么对用户/其他 agent 说。
 新建 work 会从空上下文重新读材料、重新固化提示词；能接上的任务先用 list 找已有 work 续用，别重复开新会话。
 status 回执行轨迹的 execute 标题与当前 task 清单（含每条 todo 的完成标记），不回工具参数与输出；要给 work 补上下文用 send，不要靠翻 status 拼过程。`,
     [
-      a('list', 'work.list()', '列出本 role 的 work 会话', '回 { works: [{ id, name, status, runs, runtimeMs, lastActiveAt }] }；只列当前 role 自己的 work。id 是唯一寻址键，name 只用于显示。', `const { works } = await api.work.list()`),
+      a('list', 'work.list()', '列出本 role 的 work 会话', '回 { works: [{ id, name, nodeId?, status, runs, runtimeMs, lastActiveAt }] }；nodeId 是当前绑定的节点（未绑定就没有）。只列当前 role 自己的 work。id 是唯一寻址键，name 只用于显示。', `const { works } = await api.work.list()`),
       a('status', 'work.status(id)', '查看指定 work 的状态、当前 task 与最近轨迹', '回 { id, name, status, runs, runtimeMs, lastActiveAt, task?, recentExecutes: [{ at, title }], lastDelivery?, lastIssue? }。task 含 title / status(open|submitted) / todos（index、title、description、flag、comment）与来源；未创建 task 时没有该字段。recentExecutes 只含 execute 调用的标题（description），不含参数与输出。', `const s = await api.work.status("8f3a…")
 const done = s.task?.todos.filter((t) => t.flag).length ?? 0`, { trap: 'status 不是对话记录：看不到 work 的中间输出，只能看状态、轮次、时长、execute 标题与 task 清单；入参是 id，不是显示名' }),
       a('stop', 'work.stop(id)', '强制停止当前 work 轮次', '中止正在跑的那一轮，保留 work 的上下文；之后可以再 work.send 续跑。', `await api.work.stop("8f3a…")`),
-      a('create', 'work.create({ name? })', '创建 work 会话', 'name 只是显示名，可省略（省略时系统给 work-N）；回执里的 id 才是后续 status / send / stop / kill 的寻址键。创建时固化该 role 的 work 系统提示词。', `const w = await api.work.create({ name: "调研-1" })
+      a('create', 'work.create({ name?, nodeId? })', '创建 work 会话', 'name 只是显示名，可省略（省略时系统给 work-N）；nodeId 通常由宿主自动带上当前节点，也可显式指定。回执里的 id 才是后续 status / send / stop / kill 的寻址键。创建时固化该 role 的 work 系统提示词。', `const w = await api.work.create({ name: "调研-1", nodeId: "b9d4…" })
 // 后续一律用 w.id，不用 w.name`, { trap: '先 list 看有没有能接上的旧 work；新建会从空上下文重读材料，别把小任务重复开成新会话；把回执的 id 记进 api.tmp' }),
       a('kill', 'work.kill(id)', '删除 work 会话', '先中止当前轮，再把会话与上下文一起删除；不可恢复。', `await api.work.kill("8f3a…")`, { trap: 'kill 是删除，不是停止；只想保留上下文续跑请用 stop。入参是 id' }),
       a('send', 'work.send({ id, text?, messageId?, workflow? })', '给 work 发任务、追问或派工作流', 'id 从 work.list() 或 work.create 的回执取；**不要用显示名**。text 是任务全文；messageId 可直接引用 role 会话里出现过的入站消息（用户发言、其他 role 的调研交付都算；通道抬头 id: 后面的信封 id 也可用），连同附件原样转发并标注来源。work 空闲就起一轮，运行中则排到跳边界注入。**workflow 传 { id, params }**：work 自动用模板+参数构建 task，带 default 的参数可省略、没 default 的必须给；该 work 已有未提交 task 时本次 send 直接失败，不会落消息或起轮。work 的实时进度由聊天界面在消息列表下方自动渲染，**不要把 work 状态写进对外 `text`**。', `await api.work.send({ id: "8f3a…", workflow: { id: "learning-path", params: { topic: "微积分入门" } } })`, { trap: 'messageId 只能引用当前 role 会话里的消息（含通道抬头 id）；workflow 只在没有未提交 task 时可用；work.send 只负责派活，不负责消息级状态展示。' }),
@@ -648,15 +648,29 @@ export function exposedApiNames(): string[] {
 
 /* ---------- 渲染 ---------- */
 
-/** `api.__help()` 的正文 */
-export function renderRootHelp(): string {
+/**
+ * `api.__help()` 的正文。
+ *
+ * `mounted` 给的是**本会话实际装配出来**的组；不给才是全量注册表（设置页目录用）。
+ * 运行时一定要给：否则没挂载的 exam / browser 也会出现在总览里，模型照着调用只会
+ * 得到「沙箱里没有这个 api」，把一次能力缺失误判成名字写错。
+ */
+export function renderRootHelp(mounted?: readonly string[]): string {
+  const visible = mounted ? new Set([...mounted, 'core']) : null
   const lines = ['execute 沙箱 api 集（先查组，再查单条 api）：', '']
   for (const group of API_GROUPS) {
+    if (visible && group.key !== 'core' && !visible.has(group.key)) continue
     lines.push(
       group.key === 'core'
         ? '- 顶层函数 — ' + group.label + '：' + group.intro
         : '- api.' + group.key + ' — ' + group.label + '：' + group.intro,
     )
+  }
+  if (visible) {
+    const hidden = API_GROUPS.filter((group) => group.key !== 'core' && !visible.has(group.key)).map((group) => group.key)
+    if (hidden.length) {
+      lines.push('', '本会话未挂载：' + hidden.map((key) => 'api.' + key).join('、') + '（不在门面上，调不到；不要照注册表猜）')
+    }
   }
   lines.push(
     '',

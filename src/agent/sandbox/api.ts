@@ -103,9 +103,10 @@ export function buildApi(opts: SandboxOptions, log: SandboxCall[] = []): BuiltAp
   // 顶层路径名册：api.pathlist()（应用相关路径清单，公共前缀折叠省 token）
   installPathList(api, opts, log)
 
-  // 自描述 api.help()：与 api.__help() 同义（注册表渲染，避免这里再抄一份组清单）
+  // 自描述 api.help()：与 api.__help() 同义（注册表渲染，避免这里再抄一份组清单）。
+  // 只列本会话真正装配出来的组：没挂载的组不出现在总览里（见 apiNames 的说明）。
   wrapApi(api, 'help', () => {
-    return { ok: true, help: renderRootHelp() }
+    return { ok: true, help: renderRootHelp(Object.keys(api)) }
   }, log)
 
   // 受控进程域：process.*（不走 opts，直接问原生桥）
@@ -127,8 +128,9 @@ export function buildApi(opts: SandboxOptions, log: SandboxCall[] = []): BuiltAp
    */
   registerV4NodeApi(api, opts.nodes, log)
 
-  // 根 help：顶层函数与各组的总览。真沙箱由 sandboxRuntime 再挂一次（同步、不花宿主往返）
-  ;(api as unknown as { __help: () => string }).__help = () => renderRootHelp()
+  // 根 help：顶层函数与各组的总览。真沙箱由 sandboxRuntime 再挂一次（同步、不花宿主往返）。
+  // 这里也按实际装配结果过滤，保持一致口径。
+  ;(api as unknown as { __help: () => string }).__help = () => renderRootHelp(Object.keys(api))
 
   return { api, tmp }
 }
