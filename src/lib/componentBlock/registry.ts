@@ -252,13 +252,15 @@ export const BUILTIN_DOC_COMPONENTS: DocumentComponentDef[] = [
     name: '函数图像',
     description:
       '函数、参数曲线、极坐标、散点、向量与隐函数的矢量图。标签体用 #插槽声明坐标轴、曲线与标注；' +
-      '旧文档里直接写 JSON 的写法仍然兼容。乘号写 *，开方写 sqrt(x)，表达式不要包 $。',
+      '旧文档里直接写 JSON 的写法仍然兼容。乘号写 *，开方写 sqrt(x)，表达式不要包 $。' +
+      '可用函数：sin / cos / tan / asin / acos / atan / exp / log / ln / log10 / sqrt / nthRoot / abs / floor / ceil / round / sign / min / max；常量 pi、e。',
     category: 'data',
     source: 'builtin',
     builtinFence: 'plot',
     payload:
       '标签体只写 #插槽：可选 #title、#xAxis、#yAxis、多条 #fn / #parametric / #polar / #points / #vector / #implicit、多条 #annotation。' +
-      '曲线标签的正文写表达式（参数曲线也可用 x/y 属性）；不要包 ```plot 围栏，不要写整段 JSON。',
+      '曲线标签的正文写表达式（参数曲线也可用 x/y 属性）；不要包 ```plot 围栏，不要写整段 JSON。' +
+      '表达式用 sin(x)、cos(x)、sqrt(x) 这类函数写法，不要写 LaTeX（不要写 \\sin、\\frac）。',
     attrs: [
       { name: 'title', description: '可选；图标题（也可写 #title 插槽）' },
       { name: 'height', description: '可选；图像高度（px）' },
@@ -289,11 +291,11 @@ export const BUILTIN_DOC_COMPONENTS: DocumentComponentDef[] = [
       { name: 'curve', description: '通用曲线插槽：用 attrs.type 选 fn/parametric/polar/points/vector/implicit' },
       { name: 'annotation', description: '图上的文字标注；attrs.x、attrs.y，正文写标注文字' },
     ],
-    example: `<Plot title="抛物线与其切线" height="360">
-  <div #xAxis domain="-5,5" label="x"></div>
-  <div #yAxis domain="-1,10" label="y"></div>
-  <div #fn derivative="2*x" derivativeAt="1">x^2</div>
-  <div #annotation x="1" y="1">切点 (1, 1)</div>
+    example: `<Plot title="正弦曲线与切线" height="360">
+  <div #xAxis domain="-6.28,6.28" label="x"></div>
+  <div #yAxis domain="-2,2" label="y"></div>
+  <div #fn derivative="cos(x)" derivativeAt="0">sin(x)</div>
+  <div #annotation x="1.57" y="1">峰值 (π/2, 1)</div>
 </Plot>`,
   },
   {

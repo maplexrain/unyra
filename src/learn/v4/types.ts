@@ -122,6 +122,8 @@ export interface CreateCheck<K extends NodeKind = NodeKind> {
   ok: boolean
   data?: NodeDataMap[K]
   error?: string
+  /** 「建得成、但不建议」的提醒；与 update 的 diagnostics 同一口径 */
+  diagnostics?: string[]
 }
 
 export interface ValidateResult<K extends NodeKind = NodeKind> {

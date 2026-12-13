@@ -209,6 +209,20 @@ describe('Classroom Component & Animation Registry', () => {
     const compsRes = await classroomApi.components()
     expect(compsRes.ok).toBe(true)
     expect(compsRes.components.length).toBeGreaterThanOrEqual(12)
+    expect(compsRes.components[0].example).toBeUndefined()
+    // 默认清单是给并发装载用的，不能把 31 份 example 一次性顶到 32k 回执上限
+    expect(JSON.stringify(compsRes).length).toBeLessThan(15000)
+    const oneComp = await classroomApi.components({ tag: 'ui-formula' })
+    expect(oneComp.components).toHaveLength(1)
+    expect(oneComp.components[0].tag).toBe('ui-formula')
+    expect(oneComp.components[0].example).toBeTruthy()
+
+    // 新建但未命名的组件模板只留在编辑器仓库里，不进 agent 选型清单
+    const placeholder = await createClassroomComponentFile()
+    expect(placeholder.ok).toBe(true)
+    expect(listClassroomComponents().some((c) => c.name === '未命名课堂组件')).toBe(true)
+    const filteredRes = await classroomApi.components()
+    expect(filteredRes.components.some((c: { name: string }) => c.name === '未命名课堂组件')).toBe(false)
 
     const animsRes = await classroomApi.animations()
     expect(animsRes.ok).toBe(true)

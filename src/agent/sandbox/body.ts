@@ -2,6 +2,7 @@
  * 这个文件负责什么：把模型写的一段「函数体」摆成可执行形状并在交给沙箱前先编译一次——
  * 剥外层括号、补 async、认出匿名函数头，语法错连同最可能的原因直接说给模型。全是纯字符串规则。
  */
+import { transform as sucraseTransform } from 'sucrase'
 
 /* ---------- body 的形状归一化 ---------- */
 
@@ -250,13 +251,32 @@ export type CompileBodyResult = { ok: true; body: string } | { ok: false; conten
  * 执行仍发生在 Worker 沙箱里，沙箱边界一寸不让；类型错误在运行时才暴露，
  * 由各 api 的回执（缺字段 / 字段类型不对的人话）兜底。
  */
-import { transform as sucraseTransform } from 'sucrase'
 
 function stripTypes(src: string): string | null {
   try {
     return sucraseTransform(src, { transforms: ['typescript'] }).code
   } catch {
     return null
+  }
+}
+
+/** 语法错尽量给出行列与片段：不要把「Unexpected identifier 'g'」丢给模型让它全文重扫。 */
+function locateSyntaxError(src: string): string {
+  try {
+    sucraseTransform(src, { transforms: ['typescript'] })
+    return ''
+  } catch (err) {
+    const e = err as { loc?: { line?: number; column?: number }; message?: string }
+    const line = typeof e.loc?.line === 'number' ? e.loc.line : 0
+    const column = typeof e.loc?.column === 'number' ? e.loc.column : 0
+    if (!line || !column) return ''
+    const lines = src.split(/\r?\n/)
+    const text = lines[line - 1] ?? ''
+    const from = Math.max(0, column - 31)
+    const to = Math.min(text.length, column + 30)
+    const excerpt = text.slice(from, to)
+    const caret = ' '.repeat(Math.max(0, column - 1 - from)) + '^'
+    return `\n位置：原 body 第 ${line} 行第 ${column} 列（不是沙箱包装代码）\n  ${excerpt}\n  ${caret}`
   }
 }
 
@@ -293,10 +313,13 @@ function compileJsBody(raw: string): CompileBodyResult {
       ? '\n这不是你代码的问题：当前运行环境的 CSP 不允许执行动态代码，而 execute 本身就是靠 new Function ' +
         '把这段代码编译成函数的。换写法不会有不同结果，请把这句话原样告诉用户（问题在应用侧，见 electron/csp.ts）。'
       : ''
+  const syntaxLike =
+    /Unexpected|SyntaxError|Invalid or unexpected|Unterminated|missing \)|missing \}/i.test(problem)
+  const location = syntaxLike ? locateSyntaxError(raw.trim()) : ''
   return {
     ok: false,
     content:
-      'body 不能用' + (problem ? '（' + problem + '）' : '') + hint +
+      'body 不能用' + (problem ? '（' + problem + '）' : '') + location + hint +
       '\n请写成形如 ((api)=>{ ... return 结果 }) 的匿名函数：参数就是 api，函数体里可以直接用 await。',
   }
 }

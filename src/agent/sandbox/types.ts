@@ -20,7 +20,7 @@ export { EXAM_ACTIONS } from './types/exam'
 export type { CreateExamPayload, ExamToolDeps, ExamAction } from './types/exam'
 
 /* ---------- 总装配 ---------- */
-export type { SandboxOptions } from './types/options'
+export type { SandboxOptions, WrittenFileSync } from './types/options'
 export type { AgentListOps } from './types/agent'
 export type {
   AgentAdminOps,

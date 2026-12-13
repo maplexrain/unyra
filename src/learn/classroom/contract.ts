@@ -33,7 +33,7 @@ export const CLASSROOM_LAYOUT = {
     { name: 'fx-highlight', desc: 'highlight 动词激活时的发光聚焦框（调度器自动挂，别手写）' },
     {
       name: 'ui-* 组件标签',
-      desc: '优先使用 31 种 <ui-*> 组件（新增 <ui-pipeline>/<ui-node> 因果链、<ui-diagram> 蓝图插画框、<ui-breakdown> 比例条等），属性与子节点约定逐条见 api.classroom.components()',
+      desc: '优先使用 31 种 <ui-*> 组件（新增 <ui-pipeline>/<ui-node> 因果链、<ui-diagram> 蓝图插画框、<ui-breakdown> 比例条等），属性与子节点约定逐条见 api.classroom.components({ query })（选中后再用 { tag } 取 example）',
     },
   ] as StagePresetClass[],
   visualNote:
@@ -96,7 +96,7 @@ export function classroomSchemaPayload(): Record<string, unknown> {
       id: 'string，画面唯一 id',
       title: 'string，画面名（时间轴分段导航用）',
       sfx: 'string，可选——进幕转场音效（如 whoosh / swell / paper，清单 api.classroom.sounds()；none 静音）',
-      html: 'string，H5 片段——受控元素必须有唯一 id；初始隐藏的声明 data-hidden；可用预置舞台类与 31 种 <ui-*> 组件（清单 api.classroom.components()）',
+      html: 'string，H5 片段——受控元素必须有唯一 id；初始隐藏的声明 data-hidden；可用预置舞台类与 31 种 <ui-*> 组件（先用 api.classroom.components({ query }) 选型）',
       actions: 'LessonAction[]——动作列表字段名就是 actions，不是 beats；课堂连续播放，只有 speak / visual / wait 三类',
     },
     actions: {
@@ -111,7 +111,7 @@ export function classroomSchemaPayload(): Record<string, unknown> {
       '内置 22 个 WebAudio 实时合成音效（零资源依赖）→ api.classroom.sounds()。原则：一幕只给 1~3 个戏剧节点配音（标点而非背景墙），countUp/typewriter/stamp/tada 已自带贴合音效，快进（seek）会自动保持静音',
     layout: CLASSROOM_LAYOUT,
     components:
-      'ui-* 组件的属性与子节点约定（含 <ui-step> / <ui-option> / <ui-node> / <ui-timeline-item> 子项）逐条见 api.classroom.components() 每条的 description 与 example——课堂 html 手写样式前先查它',
+      'ui-* 组件的属性与子节点约定（含 <ui-step> / <ui-option> / <ui-node> / <ui-timeline-item> 子项）逐条见 api.classroom.components({ query }) 选中后的 description 与 example——课堂 html 手写样式前先查它',
     example: CLASSROOM_COURSE_EXAMPLE,
   }
 }

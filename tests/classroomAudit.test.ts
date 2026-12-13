@@ -102,6 +102,18 @@ describe('classroom course audit（写入校验 + 静态体检）', () => {
     expect(r2.warnings.some((w) => w.includes('appear') && w.includes('question'))).toBe(true)
   })
 
+  it('属性值里含 > 不会截断标签扫描：data-hidden 不被误报成可见', () => {
+    const c = okCourse()
+    const scene = (c.scenes as Array<{ html: string; actions: Array<Record<string, unknown>> }>)[0]
+    scene.html =
+      '<ui-formula id="s3-pow" title="任意幂统一成以 e 为底" ' +
+      'latex="a^{b}=e^{b\\ln a}\\qquad(a>0)" desc="底和指数都在变时，这是唯一的入口" tone="seal" data-hidden></ui-formula>'
+    scene.actions = [{ type: 'visual', verb: 'appear', target: 's3-pow', blocking: true }]
+    const r = auditCourse(c)
+    expect(r.errors).toEqual([])
+    expect(r.warnings.some((w) => w.includes('s3-pow') && w.includes('没声明 data-hidden'))).toBe(false)
+  })
+
   it('有讲解没动效的画面给 warning；course 未知顶层字段给 warning', () => {
     const c = okCourse()
     const scene = (c.scenes as Array<{ actions: Array<Record<string, unknown>> }>)[0]

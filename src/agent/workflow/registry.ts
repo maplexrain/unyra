@@ -43,10 +43,10 @@ const TUTOR_WORKFLOWS: WorkflowDefinition[] = [
       },
     ],
     todoList: [
-      '一次装载：同轮并发 task.list / node.list / design.component.list() / node.help() / node.help("doc") / userInfo.get；全部 await，读回 doc 的 createFields/updateFields 与可用排版组件，只记录本次要用的组件签名（不凑数全取），拓扑、组件与字段规范写入 api.tmp，后续只读 tmp，禁止重复装载',
-      '摸底与调研：先按 {{language}}、目标「{{goal}}」、每日 {{dailyMinutes}} 分钟核对画像；用 web.search({ need_content: true }) 取材，fetch 只抓选定 URL 并读 content 字段，调研摘要落 api.tmp；再只对真正缺失且影响结果的项发一次 ask，已有默认值不要重问',
+      '一次装载：同轮并发 task.list / node.list / node.help("doc") / userInfo.get；**本批不要放 design**，组件查询见下一步；全部 await，读回 doc 的 createFields/updateFields，拓扑与字段规范写入 api.tmp，后续只读 tmp，禁止重复装载',
+      '可选组件装载 + 摸底与调研：先看 api.design 是否存在：存在就单独 await design.component.list() 取本次要用的组件签名（不凑数全取），不存在就跳过、不重试；再按 {{language}}、目标「{{goal}}」、每日 {{dailyMinutes}} 分钟核对画像；用 web.search({ query, count: 5 }) 只取摘要（默认 contentMode:"snippet"），选定 1~3 篇再用 fetch 读 content，调研摘要落 api.tmp；最后只对真正缺失且影响结果的项发一次 ask，已有默认值不要重问',
       '一次落路线：先 node.list 找当前目标已承载路线的 doc（根节点或主题同名文档）：有就 node.update 同一篇，没有才 node.create 一篇 doc（title、tags 1~3 个、data.description、data.teaching）；正文按学习顺序写 3~8 个章节入口 [章节名](unyra:learn "为什么排在这里")；只建这一篇，禁止为章节 node.create、禁止建空占位；create 返回的 id/kind 就是断言依据',
-      '轻量校验与修正：只读一次 node.list；核对路线正文在 data.teaching、每个章节都是 unyra:learn 入口、没有预建章节子文档或空占位、没有同名重复；只修必要字段，不重复回读同一节点',
+      '轻量校验与修正：node.list 一次查同名冲突，并用 hasTeaching / teachingLength 确认路线正文非空；需要看正文原文再 node.get 一次（合计 2 次读）。核对每个章节都是 unyra:learn 入口、没有预建章节子文档或空占位、没有同名重复；只修必要字段，不重复回读同一节点',
       '收口与交付：交付「学习路线教学文档*1」；task.list 确认全部 todo 已 flag 后 task.submit，再用 host.send 交路线文档 id 与参考来源；明确告诉 role 章节要等学习者点击 learn 入口后才生成，不要在本轮预建或批量写章节正文',
     ],
   },
@@ -62,8 +62,20 @@ const TUTOR_WORKFLOWS: WorkflowDefinition[] = [
       },
       {
         name: 'docId',
-        description: '目标文档节点 id；没有现成节点时省略，work 新建',
-        default: 'new（没有现成节点时新建一篇教学文档）',
+        description:
+          '目标文档节点 id；null / 省略 = 没有现成节点，work 先按标题/当前目标查重，有同名讲义就复用，没有才新建。不要把“null”当成文档 id。',
+        optional: true,
+      },
+      {
+        name: 'parentId',
+        description:
+          '新建时挂到哪个父节点 id；null / 省略 = 不指定父级，创建为目标顶层节点。新目标没有自动根，不要把“挂根”当默认。',
+        optional: true,
+      },
+      {
+        name: 'title',
+        description: '新建或查重时使用的标题；null / 省略 = 用 topic。想写进某一章时同时给 parentId + title。',
+        optional: true,
       },
       {
         name: 'language',
@@ -82,9 +94,9 @@ const TUTOR_WORKFLOWS: WorkflowDefinition[] = [
       },
     ],
     todoList: [
-      '一次装载：同轮并发 task.list / node.list / design.component.list() / node.help() / node.help("doc") / userInfo.get；全部 await，读回 doc 的 createFields/updateFields 与可用排版组件，只留本次要用的组件；结论写 api.tmp，禁止重复装载',
-      '定位与调研：docId={{docId}}；有现成节点就 node.get 一次看 data.teaching 与上级目标，没有就准备新建；用 web.search({ need_content: true }) 查权威来源，fetch 只抓选定 URL 并读 content 字段；按 {{language}}、目标「{{goal}}」、深度「{{depth}}」确定详略',
-      '一次写透：新建走 node.create doc（title、data.description 150~300 字、data.teaching 正文），已有节点直接 node.update 同一篇；正文按“直觉/例子引入 → 定义与推导 → 例题 → 常见误区 → 小结”展开，**不建章节节点**；标题避开空格与特殊字符，返回的 id/kind 就是断言',
+      '一次装载：同轮并发 task.list / node.list / node.help("doc") / userInfo.get；**本批不要放 design**，组件查询见下一步；全部 await，读回 doc 的 createFields/updateFields，结论写 api.tmp，禁止重复装载',
+      '可选组件装载 + 定位与调研：先看 api.design 是否存在：存在就单独 await design.component.list() 取本次要用的组件，不存在就跳过、不重试；再按 docId={{docId}}（null=未指定，先查重），parentId={{parentId}}（null=不指定父级，目标没有自动根），title={{title}}（null=用 {{topic}}）定位：**docId 是 null / 空 / new 时不能直接新建**，先查重，用 node.list 找当前目标下标题与「{{title}}（未指定则 {{topic}}）」同名的教学文档，有就 node.get 一次复用并更新，没有才准备新建；给了 parentId 就核对父节点存在且不是别的目标；用 web.search({ query, count: 5 }) 只取摘要，选定 1~3 篇再用 fetch 读 content；按 {{language}}、目标「{{goal}}」、深度「{{depth}}」确定详略',
+      '一次写透：新建走 node.create doc（title 优先 {{title}}，null 用 {{topic}}；parentId={{parentId}}，不是 null 才带上；null 就不带 parentId，建为目标顶层节点，**不要为了“挂根”另建根文档**；data.description 150~300 字、data.teaching 正文），已有节点直接 node.update 同一篇；正文按“直觉/例子引入 → 定义与推导 → 例题 → 常见误区 → 小结”展开，**不建章节节点**；标题避开空格与特殊字符，返回的 id/kind 就是断言',
       '轻量校验：只读一次成稿；doc 正文在 data.teaching，核对是否覆盖主题、有例子与来源、没有空段或占位符；只补必要缺口，不重复回读同一节点',
       '收口与交付：task.list 确认全部 todo 已 flag 后 task.submit，再用 host.send 交文档 id、标题与参考来源；明确说明这是单篇教学文档，没有展开章节结构，需要路线再单独规划',
     ],
@@ -116,7 +128,7 @@ const TUTOR_WORKFLOWS: WorkflowDefinition[] = [
       },
     ],
     todoList: [
-      '一次装载与来源核对：同轮并发 task.list / node.list / node.help() / node.help("doc") / node.help("file") / userInfo.get，全部 await。把 {{source}} 按换行拆成路径清单（也接受分号分隔），逐个 files.stat 判断是文件还是目录；只允许“一个目录”或“一个/多个文件”，不要传混合清单。目录用 files.list + files.stat 递归走完整个目录，把相对路径、是否目录、字节数、顶层分组与文件总数写进 api.tmp；文件清单则记下每个文件的绝对路径、文件名与字节数。只记目录结构，不读文件正文，不把内容塞进上下文。来源读不到只发一次 ask 要正确路径，不要猜。',
+      '一次装载与来源核对：同轮并发 task.list / node.list / node.help("doc") / node.help("file") / userInfo.get，全部 await。把 {{source}} 按换行拆成路径清单（也接受分号分隔），逐个 files.stat 判断是文件还是目录；只允许“一个目录”或“一个/多个文件”，不要传混合清单。目录用 files.list + files.stat 递归走完整个目录，把相对路径、是否目录、字节数、顶层分组与文件总数写进 api.tmp；文件清单则记下每个文件的绝对路径、文件名与字节数。只记目录结构，不读文件正文，不把内容塞进上下文。来源读不到只发一次 ask 要正确路径，不要猜。',
       '原样复制进 workspaces：目标根用 `@workspaces/imports/<安全短名>-<8位随机>`（标题去空格与非法字符，保证目录不存在；已存在就换后缀）。目录来源用一次 files.copy(来源, 目标根, { overwrite: false }) 递归复制（复制前不要预先建目标根，避免多套一层目录）；文件来源先 files.mkdir 目标根，再把每个文件复制成 `目标根/<原文件名>`，重名时用 `目标根/<序号>-<原文件名>` 区分。复制后用 files.stat 逐个确认顶层存在，并把“来源相对路径 → @workspaces/... 引用”的对照表写进 api.tmp。二进制、PDF、图片也走 files.copy，禁止逐个读文本再写回。',
       '建根文档与目录子文档：node.create doc 建「{{title}}」根文档（data.description 150~300 字，写清来源、目录数、文件数与用法；data.teaching 写一页资料库总览，包含目录树与“从哪个文件开始看”的建议）；再为每个顶层目录建一个 doc 子文档（parentId=根文档 id，title=目录名，data.description 写该目录是什么，data.teaching 写该目录的文件清单与阅读顺序）；根目录直接有文件或来源是多文件清单时补一个「根目录资料」子文档，keepStructure=no 时只建一个「资料库文件」子文档。所有章节都是 doc 子文档，直接挂在根文档或上级目录下；创建回执的 id/kind 就是断言，禁止建完再回读。',
       '建目录文档与文件引用节点：按 api.tmp 的目录结构，已建好的顶层目录子文档直接复用；嵌套子目录再建 doc（title=目录名，parentId=最近的上级目录文档 id，data.description 写该目录是什么，data.teaching 写该目录的文件清单与阅读顺序）。**图片先归并再建节点**：同一篇文章的连续图片 / 扫描页（如同一前缀 page-01、page-02，或同一目录下同一份讲义的散图）先用 `api.files.imagesToPdf({ images: 有序路径数组, output: "@workspaces/imports/.../<文章名>.pdf", title })` 合成一份文章级 PDF，再只为这个 PDF 建一个 file 节点；单张独立图片也合成单页 PDF，不建纯图片节点；原图保留在 workspaces 源目录，**禁止逐张图片建 file 节点**；一个目录含多篇文章就按文章各合成一份。然后为非图片文件逐个建 file 节点（title=文件名，parentId=所属目录文档 id，data.fileKind="local"，data.url=`@workspaces/imports/.../<相对路径>`）。keepStructure={{keepStructure}}；若为 no，所有 file 节点直接挂在「资料库文件」子文档下。文件节点只引用复制后的路径，不引用来源原路径。',
@@ -207,8 +219,20 @@ const EXAMINER_WORKFLOWS: WorkflowDefinition[] = [
       { name: 'docId', description: '出卷依据的文档节点 id' },
       {
         name: 'count',
-        description: '题目数量；可省略',
+        description: '总题量；未给 objectiveCount / subjectiveCount 时用它。可省略',
         default: 10,
+      },
+      {
+        name: 'objectiveCount',
+        description: '客观题数量（single / multiple / truefalse 合计）；给了就按它，不用 count 猜；可省略',
+        optional: true,
+        default: null,
+      },
+      {
+        name: 'subjectiveCount',
+        description: '主观题数量（fill / short 合计）；给了就按它，不用 count 猜；可省略',
+        optional: true,
+        default: null,
       },
       {
         name: 'examKind',
@@ -243,9 +267,9 @@ const EXAMINER_WORKFLOWS: WorkflowDefinition[] = [
     ],
     todoList: [
       '一次装载：同轮并发 task.list / node.list / node.get({{docId}}) / node.help("exam") / userInfo.get；全部 await，读文档 data.teaching 的分段结构与 children，读回 exam 的 createFields/updateFields 与题目 JSON 契约；只把可考知识点、题型契约写入 api.tmp，禁止重复读文档',
-      '命题方案与查证：按「{{focus}}」、{{count}} 题、{{examKind}}、{{level}}、{{language}} 定题型/分值/覆盖；文档空着时优先出导学卷，只有无法判断范围才发一次 ask；用 web.search({ need_content: true }) 查权威真题与规范题型，fetch 只抓 1~2 份选定 URL 并读 content，题目与答案先写进 api.tmp',
-      '一次落卷：同一段代码算好 minutes（auto 按题量与难度估，quiz 恒 0，非 quiz 不低于 count×2），examId 为 new 时 node.create exam（title、parentId={{docId}}、data.examKind/level/minutes/questions），已有壳直接 node.update；创建返回的 id/kind 即断言，禁止 create 后再 update 两步走',
-      '本地自检：不靠回读节点；核对题目数正好 {{count}}、每题有题干/答案/解析/分值、无重复题、重点覆盖「{{focus}}」、数学公式用 LaTeX、需图形题给完整 SVG；只修失败项，最多一次修正后收口',
+      '命题方案与查证：按「{{focus}}」、客观题 {{objectiveCount}} 道 + 主观题 {{subjectiveCount}} 道（都为 null 时才用 {{count}} 题）、{{examKind}}、{{level}}、{{language}} 定题型/分值/覆盖；文档空着时优先出导学卷，只有无法判断范围才发一次 ask；用 web.search({ need_content: true }) 查权威真题与规范题型，fetch 只抓 1~2 份选定 URL 并读 content，题目与答案先写进 api.tmp',
+      '一次落卷：同一段代码按**实际题数**（objectiveCount + subjectiveCount，未给才用 count）算好 minutes（auto 按题量与难度估，quiz 恒 0，非 quiz 不低于实际题数×2），examId 为 new 时 node.create exam（title、parentId={{docId}}、data.examKind/level/minutes/questions），已有壳直接 node.update；创建返回的 id/kind 即断言，禁止 create 后再 update 两步走',
+      '本地自检：不靠回读节点；核对题型数量与 objectiveCount / subjectiveCount 一致（未给时总数为 {{count}}）、每题有题干/答案/解析/分值、无重复题、重点覆盖「{{focus}}」、数学公式用 LaTeX、需图形题给完整 SVG；只修失败项，最多一次修正后收口',
       '收口与交付：task.list 确认全部 todo 已 flag 后 task.submit，再用 host.send 交试卷 id、卷名、题型、题量、难度与时限；提醒学习者开始作答，不在对话里抄整份题目',
     ],
   },
@@ -268,7 +292,7 @@ const EXAMINER_WORKFLOWS: WorkflowDefinition[] = [
       },
     ],
     todoList: [
-      '一次装载：同轮并发 task.list / exam.__help() / exam.read({{attemptId}}) / node.list；全部 await，读清题目、用户作答、attempt 状态与历次记录；把 answers / inputs / dwell / blurs 当只读事实，严禁改写任何字符',
+      '一次装载：同轮并发 task.list / exam.__help() / exam.read({ attemptId: {{attemptId}}, limit: 30 }) / node.list；全部 await，读清题目、用户作答、attempt 状态与历次记录；若回执带 questionPage.nextOffset，必须用同一个 attemptId 继续 exam.read 读完所有页再判分；把 answers / inputs / dwell / blurs 当只读事实，严禁改写任何字符',
       '手写答卷转正与裁切：只有 attempt 带手写图时才做——先 rotateSheet 转正，再 previewCrop 红框预检（不漏题干、不截公式、不带邻题），确认后 cropAnswer 贴题；没有手写图就跳过，禁止机械判分',
       '判分落账：逐题按「{{standard}}」给 correct/score/maxScore/comment/userAnswer，一条 exam.grade({ attemptId: {{attemptId}}, passed, summary, results }) 落账；每项 comment 写清得分或失分依据，by 用 agent，不要手写数据文件',
       '错题讲解：exam.explain({ attemptId: {{attemptId}}, content }) 写 Markdown 讲解，按题号讲“错在哪一步 → 正确思路 → 下次怎么避免”，语言用 {{language}}；只解释，不替用户改答案',
@@ -284,10 +308,10 @@ const DESIGNER_WORKFLOWS: WorkflowDefinition[] = [
     description:
       '把一篇教学文档设计成 16:9 视频化课堂：先读文档与课堂契约，再按一幕一焦点的导演脚本落盘，最后用 classroom.check 收口。课堂是连续类视频播放，没有检查点或需要点击才能继续的互动。用户要“生成课堂 / 课堂视频 / 把这节做成能播放的课”时使用。',
     params: [
-      { name: 'docId', description: '课堂依据的文档节点 id' },
+      { name: 'docId', description: '课堂依据的教学文档节点 id，不是课堂壳；只拿到课堂文件节点时，沿 parentId 向上找最近的 doc' },
       {
         name: 'classroomId',
-        description: '已有课堂文件节点 id；没有现成课堂时省略，work 新建并挂到 docId 下',
+        description: '已有课堂文件节点 id（kind:"file" + viewer:"classroom"）；没有现成课堂时省略',
         default: 'new（没有现成课堂文件节点时新建并挂到源文档下）',
       },
       {
@@ -307,11 +331,11 @@ const DESIGNER_WORKFLOWS: WorkflowDefinition[] = [
       },
     ],
     todoList: [
-      '一次装载：同轮并发 task.list / node.get({{docId}}) / node.help("file") / classroom.schema() / classroom.components() / classroom.verbs() / classroom.animations() / classroom.sounds() / userInfo.get；classroomId 不是 new 时 node.get 它拿 url，再 files.read 读现有 XML；全部 await，读清 course.scenes / actions 契约与文档核心概念；只记录本次要用的资产，契约与文档摘要写 api.tmp，禁止重复装载',
-      '导演脚本：按「{{goal}}」、{{sceneCount}} 幕、{{language}} 设计 5~7 幕——第一幕必须先介绍本次课堂的主题、目的与路线，最后一幕必须总结并明确说「本次课堂到这里」，不能直接开讲或突然结束；每幕只留 1 个焦点、留白≥30%、相邻幕版式不重复；每幕 1~3 个主组件，每句 speak 前先用 visual 显现/展开/高亮它要讲的内容（必要时 blocking:true 或 wait 300~600ms 等画面落定），严禁先说话再弹出内容；speak 短句无句号，visual 动作只从 verbs 选，data-anim 只用于换幕入场，音效全片 3~8 个即可；课堂连续播放，禁止 checkpoint、答题、点击继续或任何会卡进度的互动；脚本先写 api.tmp，不落盘',
-      '一次落盘：同一段代码构建完整 course → `const { xml } = await api.classroom.xml(course)` → `files.write("@files/classrooms/<课堂名>.lesson.xml", xml)`；classroomId 为 new 时 `node.create({ kind: "file", title, parentId: "{{docId}}", data: { fileKind: "local", url: "@files/classrooms/<课堂名>.lesson.xml", pathBound: true, viewer: "classroom" } })`，已有文件节点则直接 files.write 它的 url；写入后立即 `classroom.check({ xml })`；禁止 node.create("classroom")',
+      '装载：同轮并发 task.list / node.get({{docId}}) / node.help("file") / userInfo.get；classroom.schema() 单独取一次（大对象）；classroom.components({ query }) 只选 3~5 个，选中后再 { tag } 取 example，不拉全量；verbs / animations / sounds 各取一次；docId 必须是 kind:"doc" 且 data.teaching 非空的真文档——若它等于课堂壳/文件节点，先顺 parentId 向上找最近 doc 再读；classroomId 不是 new 时 node.get 它拿 data.url，再 files.read 读现有 XML；契约与文档摘要写 api.tmp；不重复装载',
+      '导演脚本：按「{{goal}}」、{{sceneCount}} 幕、{{language}} 设计 5~7 幕——第一幕必须先介绍本次课堂的主题、目的与路线，最后一幕必须总结并明确说「本次课堂到这里」，不能直接开讲或突然结束；每幕只留 1 个焦点、留白≥30%、相邻幕版式不重复；每幕 1~3 个主组件，每句 speak 前先用 visual 显现/展开/高亮它要讲的内容（必要时 blocking:true 或 wait 300~600ms 等画面落定），严禁先说话再弹出内容；speak 短句无句号，visual 动作只从 verbs 选，data-anim 只用于换幕入场，音效全片 3~8 个即可；课堂连续播放，禁止 checkpoint、答题、点击继续或任何会卡进度的互动；来源文档的必背清单 / 公式表 / 定义清单逐项进课堂，不删项、不降级，挤就拆幕或两列；零 data-anim 合法，不要为了「有动效」把 data-anim 名当 action.verb；脚本先写 api.tmp，不落盘',
+      '一次落盘：同一段代码构建完整 course → `const { xml } = await api.classroom.xml(course)`；先 node.get 目标：已有课堂文件节点就 `files.write(它的 data.url, xml)`，不按模板另建目录；classroomId 为 new 才 `files.write("@files/classrooms/<课堂名>.lesson.xml", xml)` 并 `node.create({ kind: "file", title, parentId: "{{docId}}", data: { fileKind: "local", url: "@files/classrooms/<课堂名>.lesson.xml", pathBound: true, viewer: "classroom" } })`；文件名最终由 XML 的 course.title 决定，画布会改名并同步节点 url/title——写后必须 node.get 回读，交付只用结算后的实际 url 与标题；随后立即 `classroom.check({ xml })`；禁止 node.create("classroom")',
       '按体检回执修：只针对 check 的 errors / warnings 修 XML 里必要字段（动词白名单、元素 id、data-hidden 死锁、字幕句号、超长句、未知音效名、无动效画面），最多一次 files.write + 一次 check；不要整份重写，也不要回读整篇文档',
-      '收口与交付：task.list 确认全部 todo 已 flag 后 task.submit，再用 host.send 交课堂文件节点 id、标题、幕数、XML 路径、开场/收束说法与来源；说明这是连续播放的视频化课堂，不判分、没有点击继续，可导出 MP4',
+      '收口与交付：task.list 确认全部 todo 已 flag 后 task.submit，再用 host.send 交课堂文件节点 id、标题、幕数、回读后的 XML 实际路径、开场/收束说法与来源；说明这是连续播放的视频化课堂，不判分、没有点击继续，可导出 MP4',
     ],
   },
   {
@@ -346,8 +370,8 @@ const DESIGNER_WORKFLOWS: WorkflowDefinition[] = [
       },
     ],
     todoList: [
-      '一次装载：同轮并发 task.list / node.list / node.help("file") / method.list() / design.component.list() / userInfo.get；docId 不是 new 时再 node.get({{docId}}) 读一次上下文；superdocId 不是 new 时 node.get 它拿 url，再 files.read 读现有 HTML；全部 await，读清文件节点 viewer=superdoc 的字段、主题变量、字符上限与已有函数/组件，只记录本次要用的部分，结论写 api.tmp',
-      '交互设计与查证：围绕「{{topic}}」定“用户按什么、改什么、看到什么反馈、验证什么规律”；需要真实数据或科学规律时先用 web.search({ need_content: true }) 查证，fetch 1~2 篇并读 content；界面按操作顺序排，状态变化要可见，不堆装饰；脚本与数据先写 api.tmp',
+      '一次装载：同轮并发 task.list / node.list / node.help("file") / method.list() / userInfo.get；**本批不要放 design**，组件查询见下一步；docId 不是 new 时再 node.get({{docId}}) 读一次上下文；superdocId 不是 new 时 node.get 它拿 url，再 files.read 读现有 HTML；全部 await，读清文件节点 viewer=superdoc 的字段、主题变量、字符上限与已有函数，只记录本次要用的部分，结论写 api.tmp',
+      '可选组件装载 + 交互设计与查证：先看 api.design 是否存在：存在就单独 await design.component.list() 取本次要用的组件，不存在就跳过、不重试；再围绕「{{topic}}」定“用户按什么、改什么、看到什么反馈、验证什么规律”；需要真实数据或科学规律时先用 web.search({ need_content: true }) 查证，fetch 1~2 篇并读 content；界面按操作顺序排，状态变化要可见，不堆装饰；脚本与数据先写 api.tmp',
       '一次落盘：先 method.create 保存复杂计算函数，再拼完整自包含 HTML（≤120000 字符，禁止引用外部 http/https 资源，html/body/主容器用 var(--color-bg)/var(--color-sunken)/var(--color-surface) 跟随主题，`<head>` 必须带 `<meta name="unyra-viewer" content="superdoc">`）；superdocId 为 new 时先 files.write("@files/superdocs/<主题>.html", html)，再 node.create({ kind: "file", title, parentId: "{{docId}}", data: { fileKind: "local", url: "@files/superdocs/<主题>.html", pathBound: true, viewer: "superdoc" } })；已有文件节点直接 files.write 它的 url；禁止 node.create("superdoc")',
       '本地自检：不靠 node.get 回读；核对 html 非空、长度≤120000、无外链、viewer meta 存在、主题变量齐全、按钮只调 api.method.call / api.node 且函数已存在、初始状态可交互；只修失败项，最多一次修正后收口',
       '收口与交付：task.list 确认全部 todo 已 flag 后 task.submit，再用 host.send 交超级文档文件节点 id、标题、HTML 路径、怎么玩（2~3 步）与参考来源；说明它是可交互 HTML 文件，不是静态讲义',

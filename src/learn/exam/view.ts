@@ -269,6 +269,10 @@ export function examReadPayload(input: {
   attemptId?: string
   /** 现在（毫秒）：正在考的那一次要用它算已用时；注入以便测试 */
   now?: number
+  /** 题目分页：从第几题开始（0 基）；省略 = 0 */
+  offset?: number
+  /** 一次回多少题；省略 = 30。判分要逐题，页尾会告诉你下一页从哪开始 */
+  limit?: number
 }): string {
   const { exams, childNodes, attemptId } = input
   const now = input.now ?? Date.now()
@@ -293,11 +297,19 @@ export function examReadPayload(input: {
     : paper.attempts[paper.attempts.length - 1]
 
   const brief = attempt ? attemptBrief(paper, attempt, now) : null
-  const questions = paper.questions.map((q, i) => {
+  /*
+   * 分页是默认行为：50 题卷连同选项 / 参考答案 / rubric 一次能顶掉半窗上下文。
+   * 小卷（≤30 题）仍然一次给全；大卷由页尾的 nextOffset 指引逐页读。
+   */
+  const totalQuestions = paper.questions.length
+  const limit = Math.max(1, Math.min(Math.round(input.limit ?? 30), totalQuestions || 1))
+  const offset = Math.max(0, Math.min(Math.round(input.offset ?? 0), Math.max(0, totalQuestions - 1)))
+  const page = paper.questions.slice(offset, offset + limit)
+  const questions = page.map((q, i) => {
     const a = attempt?.answers.find((x) => x.questionId === q.id)
     const r = attempt?.results?.find((x) => x.questionId === q.id)
     return {
-      index: i + 1,
+      index: offset + i + 1,
       id: q.id,
       type: q.type,
       stem: q.stem,
@@ -322,6 +334,7 @@ export function examReadPayload(input: {
         : {}),
     }
   })
+  const nextOffset = offset + page.length < totalQuestions ? offset + page.length : null
 
   const history = attemptHistory(exams).map(({ exam, attempt: a, weak }) => {
     const b = attemptBrief(exam, a, now)
@@ -367,6 +380,20 @@ export function examReadPayload(input: {
         : {}),
       totalPapers: exams.length,
       ...(attempt?.handwrittenImages?.length ? { handwrittenImages: attempt.handwrittenImages } : {}),
+      questionPage: {
+        offset,
+        limit,
+        returned: questions.length,
+        total: totalQuestions,
+        nextOffset,
+        ...(nextOffset === null
+          ? {}
+          : {
+              note:
+                '本次只回了第 ' + (offset + 1) + '–' + (offset + questions.length) + ' 题。判分要逐题，' +
+                '继续 api.exam.read({ attemptId, offset: ' + nextOffset + ', limit: ' + limit + ' }) 读完再交 results。',
+            }),
+      },
       questions,
       history,
       childNodes,

@@ -40,6 +40,16 @@ describe('语句体兜底', () => {
   it('真语法错照旧拒绝（不是所有形状都该兜）', () => {
     expect(compileBody('const r = (').ok).toBe(false)
   })
+
+  it('语法错带原 body 行列与片段，方便定点改', () => {
+    const bad = compileBody('((api)=>{ const x = ; return x })')
+    expect(bad.ok).toBe(false)
+    if (bad.ok) return
+    expect(bad.content).toContain('body 不能用')
+    expect(bad.content).toContain('位置：原 body 第 1 行第')
+    expect(bad.content).toContain('const x = ;')
+    expect(bad.content).toContain('^')
+  })
 })
 
 describe('回执折节点对象', () => {

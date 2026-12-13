@@ -6,7 +6,7 @@
  * （正文可能几百行、还带 references/）。页面负责三件事：看清有哪些、看清 frontmatter、
  * 看清目录在哪。
  *
- * 注入口径：work 启动时只把 frontmatter 拼进系统提示词；正文要模型自己 `files.read`。
+ * 注入口径：role 只拿轻量索引（id/名称/别名/短描述）；work 启动时才把完整 frontmatter 拼进系统提示词，正文要模型自己 `files.read`。
  */
 import { useState, useSyncExternalStore } from 'react'
 import { FolderOpen, RefreshCw } from 'lucide-react'
@@ -39,7 +39,7 @@ export function SkillTab({ agentId }: { agentId: AgentProfileId }) {
         <SectionHead title={t('技能（skills）')} />
         <p className="mb-2 text-[11.5px] leading-relaxed text-ink-faint">
           {t(
-            '启动 work 时系统只注入每个 skill 的 YAML frontmatter（名字、描述、目录），正文不进上下文；模型判断要用时，先 pathlist 拿 skills 路径、files 读 SKILL.md 正文，再按正文读 references / 跑 scripts。',
+            'role 层只注入轻量技能索引（id、名称、别名、短描述），用来判断该不该派给 work；启动 work 时系统再注入每个 skill 的 YAML frontmatter（名字、描述、目录），正文不进上下文。work 判断要用时，先 pathlist 拿 skills 路径、files 读 SKILL.md 正文，再按正文读 references / 跑 scripts。',
           )}
         </p>
         <div className="mb-3 flex items-center gap-2 rounded-lg border border-line/70 bg-paper-deep/40 px-3 py-2">

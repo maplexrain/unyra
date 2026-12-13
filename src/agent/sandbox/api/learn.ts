@@ -4,7 +4,7 @@
  * 方法库、工作流、代码块产物、工作区目录、上下文压缩与交付账。
  * 能力本体都在宿主的 learn/* 与 agent/delivery 上，这里只做参数整形与注册。
  */
-import { compileBody } from '../body'
+import { runMethodEntry } from '../../../learn/methods'
 import { asExamPayload, asRecord, asText } from '../refs'
 import { wrapApi } from '../wrap'
 import type { SandboxCall, SandboxOptions } from '../types'
@@ -16,7 +16,20 @@ export function installLearn(api: Record<string, unknown>, opts: SandboxOptions,
     // 出题走 exam.create：在目标 files 下落 .exam.xml 并复用画布空壳；
     // 其余 exam.* 管作答侧：读卷、判分、讲解与删卷。
     wrapApi(api, 'exam.create', (args) => exam.create(asExamPayload(args[0])), log)
-    wrapApi(api, 'exam.read', (args) => exam.read(asText(args[0]).trim() || undefined), log)
+    wrapApi(api, 'exam.read', (args) => {
+      const raw = args[0]
+      if (typeof raw === 'string') return exam.read(raw.trim() || undefined)
+      const q = asRecord(raw)
+      return exam.read(
+        Object.keys(q).length
+          ? {
+              ...(typeof q.attemptId === 'string' && q.attemptId.trim() ? { attemptId: q.attemptId.trim() } : {}),
+              ...(typeof q.offset === 'number' ? { offset: q.offset } : {}),
+              ...(typeof q.limit === 'number' ? { limit: q.limit } : {}),
+            }
+          : undefined,
+      )
+    }, log)
     wrapApi(api, 'exam.grade', (args) => exam.grade(asRecord(args[0])), log)
     wrapApi(api, 'exam.rotateSheet', (args) => exam.rotateSheet(asRecord(args[0])), log)
     wrapApi(api, 'exam.previewCrop', (args) => exam.previewCrop(asRecord(args[0])), log)
@@ -78,7 +91,7 @@ export function installLearn(api: Record<string, unknown>, opts: SandboxOptions,
     wrapApi(api, 'method.list', () => m.list(), log)
     wrapApi(api, 'method.create', (args) => m.create(asRecord(args[0])), log)
     wrapApi(api, 'method.delete', (args) => m.remove(asText(args[0]).trim()), log)
-    wrapApi(api, 'method.call', (args) => {
+    wrapApi(api, 'method.call', async (args) => {
       const name = asText(args[0]).trim()
       const entry = m.find(name)
       if (!entry) {
@@ -91,18 +104,12 @@ export function installLearn(api: Record<string, unknown>, opts: SandboxOptions,
         }
       }
       /**
-       * 执行就发生在宿主这一侧：编译持久化的源码、把**当前这次编排的 api** 交给它。
-       * 函数体里 await api.node.get(uuid) 的 content 用的就是这份 api——它与编排里的其它调用
-       * 看到同一个 store，读写顺序与书写顺序一致。
+       * 执行与超级文档共用同一条通道：runMethodEntry 会 await 异步函数，并把
+       * 「返回了 api / 函数」这类不可结构化克隆的值折成人话——否则 Worker 回包
+       * 会在 postMessage 上炸掉整批 execute，函数却已经存进去了。
        */
-      const compiled = compileBody(entry.code)
-      if (!compiled.ok) return { error: '「' + entry.name + '」的代码编译不过：' + compiled.content }
       try {
-        const fn = new Function('api', 'return (' + compiled.body + ')')() as
-          | ((...a: unknown[]) => unknown)
-          | null
-        if (typeof fn !== 'function') return { error: '「' + entry.name + '」不是一段函数源码' }
-        return fn(api, ...args.slice(1))
+        return await runMethodEntry(entry, api, args.slice(1))
       } catch (err) {
         return { error: '「' + entry.name + '」执行失败：' + (err instanceof Error ? err.message : String(err)) }
       }

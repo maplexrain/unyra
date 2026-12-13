@@ -23,6 +23,8 @@ export type { ChannelKind, ChannelMessage, ChannelPeer, ChannelStamp, WorkExecut
 export interface WorkSummary {
   id: string
   name: string
+  /** 当前绑定的节点；没绑定时缺省（work 不会凭空长出 exam / tmp 能力） */
+  nodeId?: string
   status: WorkStatus
   runs: number
   runtimeMs: number
@@ -47,18 +49,28 @@ export interface WorkStatusResult extends WorkSummary {
 export interface WorkCreateInput {
   /** 仅作显示名；会话的唯一寻址键是创建回执里的 id */
   name?: string
+  /**
+   * 绑定节点。通常由宿主从 role 当前节点自动带上；显式给也接受。
+   * 绑定后 work 的 exam / tmp 才有作用对象。
+   */
+  nodeId?: string
 }
 
 export interface WorkSendWorkflowInput {
   /** 当前 Agent 实体认领的工作流 id */
   id: string
-  /** 工作流声明的参数；按 params 名称逐个给 */
-  params?: Record<string, string | number>
+  /** 工作流声明的参数；显式 null = 可选参数不指定，禁止用中文占位符代替 */
+  params?: Record<string, string | number | null>
 }
 
 export interface WorkSendInput {
   /** work 会话 id（不是显示名） */
   id: string
+  /**
+   * 这次任务要绑定的节点。宿主会自动带 role 当前节点，也会从正文的 `node=<uuid>`
+   * 捕获；work 的 exam / tmp 按它装配，别再让 work 自己从正文猜。
+   */
+  nodeId?: string
   /**
    * role 自己的话：只补语境、转述要求、说明背景。
    * **禁止**在这里重写用户原话——原话由 `refMessageIds` 原样带过去，
@@ -95,6 +107,7 @@ export type WorkCallErrorCode =
   | 'WORK_SEND_EMPTY'
   | 'WORK_NOT_FOUND'
   | 'WORK_DISPATCH_FAILED'
+  | 'WORK_CREATE_FAILED'
 
 export interface WorkCallResult {
   ok: boolean
@@ -241,6 +254,11 @@ export interface HostCallResult {
   ok: boolean
   /** 只有 delivery 才算「已交付」；discuss / handoff 回 false，role 据此知道还没收口 */
   delivered?: boolean
+  /** 本次调用新登记的交付数（不是 work 会话累计值） */
+  thisCall?: { files: number; sources: number }
+  /** work 会话累计去重后的交付数 */
+  cumulative?: { files: number; sources: number }
+  /** 兼容旧调用方：等于 cumulative */
   files?: number
   sources?: number
   /** 本条的判定性质（缺省 delivery） */

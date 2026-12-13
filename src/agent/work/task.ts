@@ -11,6 +11,7 @@ import {
   renderWorkflowTemplate,
   type WorkflowDefinition,
   type WorkflowParams,
+  type WorkflowParamSource,
 } from '../workflow/types'
 
 export interface TaskTodoInput {
@@ -51,10 +52,39 @@ export interface TaskMutationResult {
   pending?: number[]
 }
 
+export interface TaskTodoBrief {
+  index: number
+  title: string
+  /** 原标题被截断时给全文；没截断就没有这个字段 */
+  detail?: string
+  description: string
+  flag: boolean
+  comment: string
+}
+
 export interface TaskListResult {
   ok: true
-  task: WorkTask | null
-  todos: TodoItem[]
+  task: (Omit<WorkTask, 'todos'> & { todos: TaskTodoBrief[] }) | null
+  todos: TaskTodoBrief[]
+}
+
+function briefText(text: string, max: number): { text: string; truncated: boolean } {
+  const clean = text.trim()
+  return clean.length > max
+    ? { text: clean.slice(0, max) + '…', truncated: true }
+    : { text: clean, truncated: false }
+}
+
+function briefTodo(todo: TodoItem): TaskTodoBrief {
+  const title = briefText(todo.title, 60)
+  return {
+    index: todo.index,
+    title: title.text,
+    ...(title.truncated ? { detail: todo.title } : {}),
+    description: briefText(todo.description, 200).text,
+    flag: todo.flag,
+    comment: briefText(todo.comment, 200).text,
+  }
 }
 
 export interface TaskOps {
@@ -104,6 +134,11 @@ export function taskFromWorkflow(
 ): { ok: true; task: WorkTask } | { ok: false; error: string } {
   const checked = normalizeWorkflowParams(def, rawParams)
   if (!checked.ok) return checked
+  const paramSources: Record<string, WorkflowParamSource> = {}
+  for (const param of def.params) {
+    const given = rawParams?.[param.name]
+    paramSources[param.name] = given !== undefined && given !== null && String(given).trim() !== '' ? 'explicit' : 'default'
+  }
   const todos: TodoItem[] = []
   for (const template of def.todoList) {
     const rendered = renderWorkflowTemplate(template, checked.params)
@@ -128,6 +163,7 @@ export function taskFromWorkflow(
       source: 'workflow',
       workflowId: def.id,
       params: checked.params,
+      paramSources,
       forceWakes: 0,
     },
   }
@@ -169,7 +205,13 @@ export function normalizeWorkTask(raw: unknown): WorkTask | undefined {
   const params: WorkflowParams = {}
   if (r.params && typeof r.params === 'object') {
     for (const [key, value] of Object.entries(r.params)) {
-      if (typeof value === 'string' || typeof value === 'number') params[key] = value
+      if (typeof value === 'string' || typeof value === 'number' || value === null) params[key] = value
+    }
+  }
+  const paramSources: Record<string, WorkflowParamSource> = {}
+  if (r.paramSources && typeof r.paramSources === 'object') {
+    for (const [key, value] of Object.entries(r.paramSources)) {
+      if (value === 'explicit' || value === 'default') paramSources[key] = value
     }
   }
   return {
@@ -182,6 +224,7 @@ export function normalizeWorkTask(raw: unknown): WorkTask | undefined {
     source,
     ...(typeof r.workflowId === 'string' && r.workflowId ? { workflowId: r.workflowId } : {}),
     ...(Object.keys(params).length ? { params } : {}),
+    ...(Object.keys(paramSources).length ? { paramSources } : {}),
     forceWakes: typeof r.forceWakes === 'number' && Number.isFinite(r.forceWakes) ? Math.max(0, Math.floor(r.forceWakes)) : 0,
     ...(typeof r.submittedAt === 'number' ? { submittedAt: r.submittedAt } : {}),
     ...(r.forced === true ? { forced: true } : {}),
@@ -233,7 +276,18 @@ export function createTaskOps(
 
     list: () => {
       const task = getTask() ?? null
-      return { ok: true, task, todos: task?.todos ?? [] }
+      if (!task) return { ok: true, task: null, todos: [] }
+      const todos = task.todos.map(briefTodo)
+      return {
+        ok: true,
+        task: {
+          ...task,
+          title: briefText(task.title, 80).text,
+          description: briefText(task.description, 300).text,
+          todos,
+        },
+        todos,
+      }
     },
 
     add: (input) => {

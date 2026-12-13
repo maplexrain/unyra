@@ -56,7 +56,8 @@ const VALIDATOR_HINTS: Record<FileContentSpecId, string> = {
   word: '目标 DOCX 存在且文件大小 > 0',
   html: '完整 html / head / body；非空 title；正文可见字符 > 0；不得带 superdoc 标记',
   superdoc: '完整 html / head / body；unyra-viewer=superdoc 标记；非空 title；正文可见字符 > 0',
-  classroom: 'XML 可解析；auditCourse 无 errors；scene 数 > 0',
+  classroom:
+    'XML 可解析；auditCourse 无 errors；scene 数 > 0；句号 / 超长句 / 未知音效 / data-hidden 死锁 / 废弃 checkpoint 以 warnings 列出',
   exam: 'XML 可解析；题目数 > 0；选项 / 答案合法',
 }
 
@@ -253,9 +254,14 @@ return r
 - 舞台写在 board 的 CDATA 里；HTML 不要包含 </board> 字样
 - 1920×1080 逻辑画布，底部 120px 字幕安全区（padding 56px 80px 120px），基础字号 28px
 - 禁止硬编码死白 / 死黑文字颜色，使用课堂纸墨 stage 令牌，浅纸与深墨主题都要可读
+- 数学公式只进 ui-formula 的 latex 属性（值里不要写 $ / $$ 定界符）；board 的其余文本不要写裸公式，口播把公式读成中文
 - speak.text 是字幕与朗读的唯一源，不另写 subtitle；严禁句号（。和 .），每句 8-16 字（上限 20）`,
     guide: [
       workflowSectionFor('classroom'),
+      '- 课堂是二次创作：先读来源教学文档（指令里的 `doc=`，或沿 parentId 找到的最近 doc 且 data.teaching 非空），按它的知识骨架排幕；找不到正文就 ask 主题与范围，不要凭空另立一门课。',
+      '- 文件名由 XML 的 course.title 决定。已有课堂文件节点时写节点当前 data.url，不按 @files/classrooms/... 另建；新建课堂才走规范路径。写后画布可能按 course.title 改名并同步节点 url/title，交付前必须 node.get 回读，用结算后的实际 url 与标题。',
+      '- 来源文档的必背清单 / 公式表 / 定义清单必须逐项进课堂，一项不删；版面挤就拆幕、两列、缩小字号或分段揭晓，不能降级成口播或 callout。',
+      '- 零 data-anim 完全合法：只用 action.verb 的时间轴动作也能成片；不要为了「有动效」把 data-anim 名塞进 action.verb。',
       '- 用 api.classroom.xml(course) 序列化，再写回同一个 .lesson.xml；不要手拼不稳定的小写标签。',
       '- 画面先画后声；字幕句不写句号，每句 8-16 字（上限 20）。',
     ].join('\n\n'),
@@ -306,7 +312,9 @@ return r
 - 根属性：kind = quiz|test|exam；level = easy|medium|hard|extreme；minutes 为整数；
   title 是卷面标题（可选；写了之后画布会把「未命名试卷」按它改名）
 - 题目可以放在根下，也可以包在 questions / sections / part 里；解析器会剥掉包装层
-- question 的 type 可选，points 可选；题干在 stem（别名 title/text）
+- question 的 type 只认单字面量：single | multiple | truefalse | fill | short
+  （中文别名「单选 / 多选 / 判断 / 填空 / 简答」也能解析；不要写 listening / reading / choice / 主观题 这类解析器不认的值）。
+  缺省按 single 处理；points 可选；题干在 stem（别名 title/text）
 - 选项写 option，可直接放 question 下或包在 options 里；id 缺省按 A/B/C… 补
 - 答案写一个或多个 answer；判断题写 true / false
 - 解析写 rubric（别名 explanation / analysis）
@@ -367,11 +375,18 @@ export function getFileContentSpec(id: string): FileContentSpec | null {
 
 /**
  * 内容生成指令：一条短命令，只带定位参数。
- * 「先查说明 → 写回同一个文件 → 调校验器 → 更新摘要 / 标题」的处理步骤在 work 执行基座里，
- * 不随每条群聊消息重复；类型细节由 api.fileSpec.get(spec) 现查。
+ * 「先查说明 → 读来源文档 → 写回同一个文件 → 调校验器 → 更新摘要 / 标题 → 回读节点」
+ * 的处理步骤在 work 执行基座里，不随每条群聊消息重复；类型细节由 api.fileSpec.get(spec) 现查。
+ * `doc=` 是来源教学文档（最近的真文档祖先），课堂 / 超级文档据此二次创作，不靠 work 猜。
  */
-export function fileContentTaskText(specId: FileContentSpecId, nodeId: string, url: string): string {
-  return `【内容生成】spec=${specId} node=${nodeId} url=${url}`
+export function fileContentTaskText(
+  specId: FileContentSpecId,
+  nodeId: string,
+  url: string,
+  sourceDocId?: string,
+): string {
+  const doc = sourceDocId?.trim()
+  return `【内容生成】spec=${specId} node=${nodeId} url=${url}${doc ? ` doc=${doc}` : ''}`
 }
 
 function normalizedExtOf(raw: string): string {

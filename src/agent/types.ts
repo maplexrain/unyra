@@ -9,7 +9,7 @@
 import type { ChatUsage, ServerToolCall, ServerToolStep } from '../ai/types'
 import type { AgentProfileId, AgentVoice } from './agentProfile'
 import type { DeliveryRecord } from './delivery'
-import type { WorkflowParams } from './workflow/types'
+import type { WorkflowParams, WorkflowParamSource } from './workflow/types'
 import type { AskAnswers, AskFormPayload } from './sandbox/types/ask'
 
 /** 会话里一条消息的组成片段：思考过程、正文回复、一次工具调用、一条运行时提示 */
@@ -655,6 +655,8 @@ export interface WorkTask {
   source: 'agent' | 'workflow' | 'external'
   workflowId?: string
   params?: WorkflowParams
+  /** 每个工作流参数是 role 显式传入，还是工作流默认补齐；关键缺省不能当成需求确认 */
+  paramSources?: Record<string, WorkflowParamSource>
   /** 已强制唤醒次数；一个 task 最多 5 次 */
   forceWakes: number
   submittedAt?: number
@@ -669,6 +671,11 @@ export interface WorkSession {
   roleId: AgentProfileId
   /** 绑定到哪一段 role 会话（work 只对接这一个 role） */
   roleConversationId: string
+  /**
+   * 这个 work 当前绑定的节点（派单时从 role 的当前节点或任务正文 node=… 捕获）。
+   * work 的 exam 组、tmp 作用域都按它装配；不绑定就没有这些能力，而不是给一个空壳。
+   */
+  nodeId?: string
   status: WorkStatus
   /** 已完成的任务轮次 */
   runs: number

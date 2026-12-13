@@ -274,7 +274,7 @@ export const fileKindSpec: NodeKindSpec<'file'> = {
   agentDoc: {
     summary: '文件节点——本地文件或网页的引用卡；可挂到文档下，也可作为大纲 / 文档的上级。files 里的 .html 可标记为 superdoc 查看器，.lesson.xml 用 classroom 查看器，.exam.xml 用 exam 查看器（出卷走 api.exam.create）。给空文件生成内容前先 api.fileSpec.get(类型id) 查写法，写回同一个文件，不新建节点。',
     createFields: 'title、data.fileKind（local|web）、data.url（本地用 @files/… 或 @workspace/…，网页用 http(s)）、data.viewer（可选 superdoc|classroom|exam）',
-    updateFields: 'title、data.url、data.viewer、data.viewerMeta、data.contentEmpty（仅普通文件空壳）、data.domFilter、data.pureMode、data.cachedContent（whitelist/blacklist 不对模型暴露）',
+    updateFields: 'title、data.url、data.viewer、data.viewerMeta、data.contentEmpty（仅普通文件空壳）、data.domFilter、data.pureMode、data.cachedContent（whitelist/blacklist 不对模型暴露）；data.exam 是画布从 .exam.xml 同步的只读缓存，agent 不要写',
   },
 
   toAgentView(node) {

@@ -12,6 +12,7 @@ import { TmpVars, type TmpInfo } from '../../lib/tmpStore'
 import { MAX_RESULT_CHARS } from './limits'
 import { asRecord, asText } from './refs'
 import { renderRootHelp } from './apiRegistry'
+import { visibleGroupKeys } from './apiNames'
 import { registerV4NodeApi } from './api/node'
 import { wrapApi, imagesOf } from './wrap'
 import type { SandboxCall, SandboxOptions } from './types'
@@ -35,7 +36,14 @@ import { installFileSpec } from './api/fileSpec'
 /** 把结果裁到上限：宁可给模型一段被截断的内容，也不要它被 413 顶回来 */
 export function clip(text: string, limit = MAX_RESULT_CHARS): string {
   if (text.length <= limit) return text
-  return text.slice(0, limit) + '\n…（结果过长已截断，共 ' + text.length + ' 字符；可改用临时变量分段处理）'
+  return (
+    text.slice(0, limit) +
+    '\n…（结果过长已截断：共 ' +
+    text.length +
+    ' 字符，单次上限 ' +
+    limit +
+    '；未落盘，请缩小查询或分片读取）'
+  )
 }
 
 /* ---------- 沙箱 api ---------- */
@@ -103,9 +111,10 @@ export function buildApi(opts: SandboxOptions, log: SandboxCall[] = []): BuiltAp
   // 顶层路径名册：api.pathlist()（应用相关路径清单，公共前缀折叠省 token）
   installPathList(api, opts, log)
 
-  // 自描述 api.help()：与 api.__help() 同义（注册表渲染，避免这里再抄一份组清单）
+  // 自描述 api.help()：与 api.__help() 同义（注册表渲染，避免这里再抄一份组清单）。
+  // 只列本会话**真正开放**的组：没挂载或被 apiAllow 挡住的组都不出现在总览里。
   wrapApi(api, 'help', () => {
-    return { ok: true, help: renderRootHelp() }
+    return { ok: true, help: renderRootHelp(visibleGroupKeys(api, opts.apiAllow)) }
   }, log)
 
   // 受控进程域：process.*（不走 opts，直接问原生桥）
@@ -127,8 +136,9 @@ export function buildApi(opts: SandboxOptions, log: SandboxCall[] = []): BuiltAp
    */
   registerV4NodeApi(api, opts.nodes, log)
 
-  // 根 help：顶层函数与各组的总览。真沙箱由 sandboxRuntime 再挂一次（同步、不花宿主往返）
-  ;(api as unknown as { __help: () => string }).__help = () => renderRootHelp()
+  // 根 help：顶层函数与各组的总览。真沙箱由 sandboxRuntime 再挂一次（同步、不花宿主往返）。
+  // 这里也按「实际开放」过滤，保持一致口径。
+  ;(api as unknown as { __help: () => string }).__help = () => renderRootHelp(visibleGroupKeys(api, opts.apiAllow))
 
   return { api, tmp }
 }

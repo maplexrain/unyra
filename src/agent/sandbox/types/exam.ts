@@ -22,9 +22,9 @@ export interface CreateExamPayload {
 export interface ExamToolDeps {
   stage: () => 'idle' | 'grading'
   createExam: (payload: CreateExamPayload) => { ok: boolean; message: string }
-  /** 读卷；给 attemptId 就读那一次考试（判分与讲解时要看某一次的历史记录） */
-  readExam: (attemptId?: string) => string
-  gradeExam: (payload: unknown) => { ok: boolean; message: string }
+  /** 读卷；给 attemptId 就读那一次考试（判分与讲解时要看某一次的历史记录）；offset/limit 分页 */
+  readExam: (query?: string | { attemptId?: string; offset?: number; limit?: number }) => string
+  gradeExam: (payload: unknown) => { ok: boolean; message: string; result?: Record<string, unknown> }
   /** 顺时针旋转整张手写答卷 */
   rotateSheet?: (payload: unknown) => Promise<unknown>
   /** 裁切手写答案定位红框预检 */

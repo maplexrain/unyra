@@ -6,6 +6,7 @@
  */
 
 import { latexDamageError } from '../../latexGuard'
+import { teachingWarnings } from '../../teachingLint'
 import type { DocData, NodeKindSpec, ValidateResult } from '../types'
 import { CARD_W, docCardHeight } from '../canvasMetrics'
 import { bodyExcerpt } from '../canvasText'
@@ -70,7 +71,9 @@ export const docKind: NodeKindSpec<'doc'> = {
   label: '文档',
 
   createData(input) {
-    return { ok: true, data: toData(input, null) }
+    const data = toData(input, null)
+    const diagnostics = teachingWarnings(data.teaching)
+    return { ok: true, data, ...(diagnostics.length ? { diagnostics } : {}) }
   },
 
   validateUpdate(prev, patch, state, ctx): ValidateResult<'doc'> {
@@ -87,6 +90,7 @@ export const docKind: NodeKindSpec<'doc'> = {
       diagnostics.push('description 超过 600 字，建议收敛到 150~300 字')
     }
     if (teachingProvided) {
+      diagnostics.push(...teachingWarnings(next.teaching))
       const bad = quoteWarnings(next.teaching)
       if (bad.length) diagnostics.push(`${bad.length} 处 quote 引用格式异常：${bad.join('；')}`)
       const refs = [...new Set([...next.teaching.matchAll(/moji:static\/([a-zA-Z0-9_-]+)/g)].map((m) => m[1]))]
@@ -108,7 +112,7 @@ export const docKind: NodeKindSpec<'doc'> = {
   },
 
   agentDoc: {
-    summary: '文档节点——知识树的讲义页，也是挂件的宿主。node.get 的 data 读正文（teaching），node.update({ data }) 改正文。',
+    summary: '文档节点——知识树的讲义页，也是挂件的宿主。node.get 的正文在 res.data.teaching（不是 res.node.data.teaching），局部改正文用 node.edit，整篇写用 node.update({ data })。',
     createFields: 'title（必填）、data.teaching（正文初始内容）、data.description（150~300 字概念简述）',
     updateFields: 'title、data.teaching、data.description、data.status（learning|mastered）、data.notepads',
   },

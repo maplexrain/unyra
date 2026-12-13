@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   MAX_DELIVERY_FILES,
+  deliveryDiff,
   emptyDelivery,
   hasDelivery,
   mergeDelivery,
@@ -97,5 +98,44 @@ describe('mergeDelivery', () => {
   it('空记录不算交付（组件不渲染）', () => {
     expect(hasDelivery(emptyDelivery())).toBe(false)
     expect(hasDelivery(undefined)).toBe(false)
+  })
+})
+
+describe('deliveryDiff', () => {
+  it('只返回新增路径与新增来源，不重放历史项', () => {
+    const first = normalizeDelivery({
+      files: [{ path: '高等数学', action: 'created' }],
+      sources: [{ title: 'A', url: 'https://example.com/a' }],
+    })!
+    const merged = mergeDelivery(
+      { files: [...first.files], sources: [...first.sources] },
+      normalizeDelivery({
+        files: [
+          { path: '高等数学', action: 'created' },
+          { path: '高等数学/函数', action: 'created' },
+        ],
+        sources: [
+          { title: 'A', url: 'https://example.com/a' },
+          { title: 'B', url: 'https://example.com/b' },
+        ],
+      })!,
+    )
+
+    expect(deliveryDiff(first, merged)).toEqual({
+      files: [{ path: '高等数学/函数', action: 'created' }],
+      sources: [{ title: 'B', url: 'https://example.com/b' }],
+    })
+  })
+
+  it('同一路径的字段变化算 diff，完全没变则为空', () => {
+    const before = normalizeDelivery({ files: [{ path: 'a' }] })!
+    const same = mergeDelivery({ files: [...before.files], sources: [] }, normalizeDelivery({ files: [{ path: 'a' }] })!)
+    expect(hasDelivery(deliveryDiff(before, same))).toBe(false)
+
+    const enriched = mergeDelivery(
+      { files: [...before.files], sources: [] },
+      normalizeDelivery({ files: [{ path: 'a', nodeId: 'n1' }] })!,
+    )
+    expect(deliveryDiff(before, enriched).files).toEqual([{ path: 'a', action: 'updated', nodeId: 'n1' }])
   })
 })

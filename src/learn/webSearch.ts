@@ -10,6 +10,7 @@
  *    - ori_question?: string (用户原始问题；支持 oriQuestion 别名)
  *    - localization?: string (IP 定位)
  *    - need_content?: boolean (是否返回正文，默认 false；支持 needContent 别名)
+ *    - contentMode?: 'snippet' | 'full'（面向 agent 的语义别名：snippet 默认只留摘要，full 等价 need_content:true）
  *    返回 { ok: true, results: [{ title, url, snippet, summary, rerank_score, authority?, content? }] }
  *    失败返回 { ok: false, results: [], error: string }
  * 
@@ -39,6 +40,8 @@ export interface DeepSeekSearchParams {
   ori_question?: string
   localization?: string
   need_content?: boolean
+  /** snippet：只要摘要（默认搜索行为）；full：带正文。与 need_content 二选一。 */
+  contentMode?: 'snippet' | 'full'
   // 兼容别名
   maxResults?: number
   max_results?: number
@@ -49,6 +52,7 @@ export interface DeepSeekSearchParams {
   keyword?: string
   needContent?: boolean
   oriQuestion?: string
+  content_mode?: 'snippet' | 'full'
 }
 
 export interface DeepSeekSearchResultItem {
@@ -111,12 +115,14 @@ export function normalizeSearchParams(
   ori_question?: string
   localization?: string
   need_content?: boolean
+  contentMode?: 'snippet' | 'full'
 } {
   let rawQuery = ''
   let rawCount: unknown
   let rawOriQuestion: unknown
   let rawLocalization: unknown
   let rawNeedContent: unknown
+  let rawContentMode: unknown
 
   if (typeof queryOrParams === 'object' && queryOrParams !== null) {
     const obj = queryOrParams as Record<string, unknown>
@@ -132,6 +138,7 @@ export function normalizeSearchParams(
     rawOriQuestion = obj.ori_question ?? obj.oriQuestion
     rawLocalization = obj.localization
     rawNeedContent = obj.need_content ?? obj.needContent
+    rawContentMode = obj.contentMode ?? obj.content_mode
   } else {
     rawQuery = String(queryOrParams ?? '')
     if (typeof opts === 'object' && opts !== null) {
@@ -147,6 +154,7 @@ export function normalizeSearchParams(
       rawOriQuestion = optObj.ori_question ?? optObj.oriQuestion
       rawLocalization = optObj.localization
       rawNeedContent = optObj.need_content ?? optObj.needContent
+      rawContentMode = optObj.contentMode ?? optObj.content_mode
     }
   }
 
@@ -172,13 +180,28 @@ export function normalizeSearchParams(
       : undefined
   const need_content =
     typeof rawNeedContent === 'boolean' ? rawNeedContent : undefined
+  const contentMode: 'snippet' | 'full' =
+    rawContentMode === 'snippet'
+      ? 'snippet'
+      : rawContentMode === 'full'
+        ? 'full'
+        : need_content === true
+          ? 'full'
+          : 'snippet'
 
   return {
     query,
     count,
     ...(ori_question ? { ori_question } : {}),
     ...(localization ? { localization } : {}),
-    ...(need_content !== undefined ? { need_content } : {}),
+    ...(contentMode ? { contentMode } : {}),
+    ...(contentMode === 'full'
+      ? { need_content: true }
+      : contentMode === 'snippet'
+        ? { need_content: false }
+        : need_content !== undefined
+          ? { need_content }
+          : {}),
   }
 }
 
@@ -464,7 +487,19 @@ export async function searchForAgent(queryOrParams: unknown, opts?: unknown): Pr
     }
   }
 
-  return await callDeepSeekSearch(normalized)
+  const res = await callDeepSeekSearch(normalized)
+  // snippet 模式只留标题 / 链接 / 摘要：正文动辄上千字，搜索阶段看它纯属烧上下文。
+  if (normalized.contentMode === 'snippet' && res.ok) {
+    return {
+      ...res,
+      results: res.results.map((item) => {
+        const copy = { ...item }
+        delete copy.content
+        return copy
+      }),
+    }
+  }
+  return res
 }
 
 /**

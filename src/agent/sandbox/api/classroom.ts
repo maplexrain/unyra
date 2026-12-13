@@ -29,6 +29,14 @@ import type { SandboxCall, SandboxOptions } from '../types'
 
 const VALID_SFX_CATEGORIES = new Set<SfxCategory>(['transition', 'accent', 'rhythm', 'feedback'])
 
+/** 新建组件模板留下的占位项：未命名、描述还是模板话术，不该进 agent 的选型清单。 */
+function isPlaceholderComponent(component: ClassroomComponentDef): boolean {
+  return (
+    component.name.trim() === '未命名课堂组件' ||
+    (component.tag.startsWith('ui-new-') && component.description.includes('直接编辑这个 TSX 文件'))
+  )
+}
+
 export function installClassroom(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {
   // 1. course 结构契约（写课件前必看）
   wrapApi(api, 'classroom.schema', (): { ok: true; schema: Record<string, unknown> } => {
@@ -49,16 +57,37 @@ export function installClassroom(api: Record<string, unknown>, opts: SandboxOpti
   wrapApi(
     api,
     'classroom.components',
-    (args): { ok: true; components: ClassroomComponentDef[] } => {
+    (args): Record<string, unknown> => {
       const o = asRecord(args[0])
       const source = o.source === 'builtin' || o.source === 'external' ? o.source : undefined
       const query = typeof o.query === 'string' ? o.query : undefined
-      const components = listClassroomComponents({ source, query }).map((component) => {
-        const safe = { ...component } as Record<string, unknown>
-        delete safe.component
-        return safe
-      }) as unknown as ClassroomComponentDef[]
-      return { ok: true, components }
+      const tag = typeof o.tag === 'string' ? o.tag.trim().toLowerCase() : ''
+      /*
+       * 默认只回选型字段：完整 example 一条就可能上千字，31 条并发装载会直接把
+       * execute 的 32k 回执顶满（真实反馈里的 32112 字符截断）。选中组件后再用
+       * { tag: 'ui-xxx' } 或 { detail: true } 取 example。
+       */
+      const detail = o.detail === true || Boolean(tag)
+      const components = listClassroomComponents({ source, query })
+        .filter((component) => !isPlaceholderComponent(component))
+        .filter((component) => !tag || component.tag.toLowerCase() === tag)
+        .map((component) => {
+          const safe = { ...component } as Record<string, unknown>
+          delete safe.component
+          if (!detail) {
+            delete safe.example
+            delete safe.defaultProps
+          }
+          return safe
+        })
+      return {
+        ok: true,
+        components,
+        detail,
+        ...(detail
+          ? {}
+          : { note: '默认只回 tag / name / description / category；选中后传 { tag } 取该组件完整 example 与 defaultProps。' }),
+      }
     },
     log,
   )

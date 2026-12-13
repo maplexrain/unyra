@@ -32,6 +32,29 @@ export function listMethods(store: LearnStore, goalId: string): Array<{ name: st
   return methodsOf(store, goalId).map((m) => ({ name: m.name, chars: m.code.length, updatedAt: m.updatedAt }))
 }
 
+/** 从函数源码里读出参数表与「该怎么调」——省略 api 这件事必须由回执说死，不能靠模型猜。 */
+export function methodSignature(
+  name: string,
+  code: string,
+): { parameters: string[]; callWith: string; apiInjected: boolean } {
+  const compiled = compileBody(code)
+  const src = compiled.ok ? compiled.body : code
+  const head = src.match(/^\s*(?:async\s*)?(?:function\s*[A-Za-z_$][\w$]*\s*)?\(([\s\S]*?)\)\s*(?:=>|\{)/)
+  const single = head ? null : src.match(/^\s*(?:async\s*)?([A-Za-z_$][\w$]*)\s*=>/)
+  const raw = head ? head[1] : single ? single[1] : ''
+  const parameters = raw
+    .split(',')
+    .map((part) => part.replace(/=.*$/s, '').replace(/:.*$/s, '').trim())
+    .filter(Boolean)
+  const apiInjected = parameters[0] === 'api'
+  const callArgs = apiInjected ? parameters.slice(1) : parameters
+  return {
+    parameters,
+    apiInjected,
+    callWith: 'method.call(' + JSON.stringify(name) + (callArgs.length ? ', ' + callArgs.join(', ') : '') + ')',
+  }
+}
+
 /** 新建 / 覆盖：返回新 store 与最终名字；校验不过时返回带原因的错误 */
 export function upsertMethod(
   store: LearnStore,
@@ -79,7 +102,7 @@ export function removeMethod(store: LearnStore, goalId: string, name: string): L
  * 结果必须能结构化克隆（postMessage 要用）；带函数的返回值换成一句说明。
  */
 export async function runMethodEntry(
-  entry: MethodEntry,
+  entry: Pick<MethodEntry, 'name' | 'code'>,
   api: Record<string, unknown>,
   args: unknown[],
 ): Promise<unknown> {
@@ -94,6 +117,10 @@ export async function runMethodEntry(
     structuredClone(value)
     return value
   } catch {
-    return typeof value === 'function' ? '[函数] ' + String(value).slice(0, 200) : String(value)
+    if (typeof value === 'function') return '[函数] ' + String(value).slice(0, 200)
+    if (value && typeof value === 'object') {
+      return '[返回值里有不可结构化克隆的成员（函数 / Promise / 节点对象）：method 只返回纯数据；节点请返回 uuid]'
+    }
+    return String(value)
   }
 }

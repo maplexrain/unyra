@@ -9,13 +9,18 @@ import { describe, expect, it } from 'vitest'
 import vm from 'node:vm'
 import { SANDBOX_SOURCE } from '../src/agent/sandboxWorker'
 import { buildApi } from '../src/agent/sandbox/api'
+import { mountedApiNames, mountedGroupKeys } from '../src/agent/sandbox/apiNames'
+import { renderRootHelp } from '../src/agent/sandbox/apiRegistry'
 import { createAgentOps } from '../src/learn/agentOps'
 import { baseStore } from '../scripts/agent-ops/harness'
 import type { SandboxCall, SandboxOptions } from '../src/agent/sandbox/types'
 import type { LearnStore } from '../src/learn/types'
 
 /** 把沙箱原文装进 vm：self 桩 + 宿主路由。返回跑一段 body 的把手。 */
-function bootProtocol(hostCall: (name: string, args: unknown[]) => Promise<unknown>) {
+function bootProtocol(
+  hostCall: (name: string, args: unknown[]) => Promise<unknown>,
+  options?: { apiNames?: string[]; rootHelp?: string },
+) {
   const calls: Array<{ name: string; args: unknown[] }> = []
   let onDone: ((r: { ok: boolean; value?: unknown; error?: string }) => void) | null = null
 
@@ -123,7 +128,15 @@ function bootProtocol(hostCall: (name: string, args: unknown[]) => Promise<unkno
     run: (body: string): Promise<{ ok: boolean; value?: unknown; error?: string }> =>
       new Promise((resolve) => {
         onDone = resolve
-        sandbox.self.onmessage?.({ data: { kind: 'run', body, timeoutMs: 8000 } })
+        sandbox.self.onmessage?.({
+          data: {
+            kind: 'run',
+            body,
+            timeoutMs: 8000,
+            ...(options?.apiNames ? { apiNames: options.apiNames } : {}),
+            ...(options?.rootHelp ? { rootHelp: options.rootHelp } : {}),
+          },
+        })
       }),
   }
 }
@@ -214,6 +227,77 @@ describe('真 Worker 协议：编排回执不得含不可克隆值', () => {
     const done = await proto.run('(async (api) => { const x = await api.node.list(); return x.nodes.length })')
     expect(done.ok).toBe(true)
     expect(done.value).toBeGreaterThan(0)
+  })
+
+  it('tmp.get 漏 await 直接取 .value 时给第一现场错误，而不是 undefined 崩溃', async () => {
+    let s = store()
+    const first = s.nodes[0]
+    const ops = createAgentOps({
+      getLatest: () => s,
+      set: (n: LearnStore) => {
+        s = n
+      },
+      nodeId: () => first.id,
+      goalId: () => s.goals[0].id,
+    })
+    const log: SandboxCall[] = []
+    const { api } = buildApi(
+      {
+        ...(ops as unknown as Record<string, unknown>),
+        tmp: () => ({ nodeId: '', entries: {}, onChange: () => {} }),
+      } as unknown as SandboxOptions,
+      log,
+    )
+    const proto = bootProtocol(async (name, args) => {
+      let target: unknown = api
+      for (const seg of name.split('.')) {
+        if (!target || (typeof target !== 'object' && typeof target !== 'function')) {
+          target = undefined
+          break
+        }
+        target = (target as Record<string, unknown>)[seg]
+      }
+      const fn = typeof target === 'function' ? (target as (...a: unknown[]) => unknown) : undefined
+      if (!fn) throw new Error('宿主侧没有这个 api：' + name)
+      return await fn(...args)
+    })
+    const done = await proto.run('(async (api) => { const p = api.tmp.get("x"); return p.value })')
+    expect(done.ok).toBe(false)
+    expect(done.error ?? '').toContain('api.tmp.get 返回 Promise')
+    expect(done.error ?? '').toContain('await')
+  })
+
+  it('未挂载的 api 组不会出现在 Worker 门面上（可发现不可调用是假象）', async () => {
+    let s = store()
+    const first = s.nodes[0]
+    const ops = createAgentOps({
+      getLatest: () => s,
+      set: (n: LearnStore) => {
+        s = n
+      },
+      nodeId: () => first.id,
+      goalId: () => s.goals[0].id,
+    })
+    const log: SandboxCall[] = []
+    const { api } = buildApi(ops as unknown as SandboxOptions, log)
+    // createAgentOps 没有注入 exam：门面与根 help 都必须如实说「没有」
+    const proto = bootProtocol(async () => null, {
+      apiNames: mountedApiNames(api),
+      rootHelp: renderRootHelp(mountedGroupKeys(api)),
+    })
+    const done = await proto.run(
+      '(async (api) => {' +
+        ' return { hasExam: !!api.exam, hasNode: !!api.node, root: api.__help() }' +
+        '})',
+    )
+    expect(done.ok).toBe(true)
+    const value = done.value as { hasExam: boolean; hasNode: boolean; root: string }
+    expect(value.hasExam).toBe(false)
+    expect(value.hasNode).toBe(true)
+    expect(value.root).toContain('api.node')
+    expect(value.root).not.toContain('- api.exam')
+    expect(value.root).toContain('本层未开放')
+    expect(value.root).toContain('api.exam')
   })
 })
 

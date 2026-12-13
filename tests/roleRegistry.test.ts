@@ -94,7 +94,7 @@ describe('normalizeWorks', () => {
     const out = normalizeWorks(
       {
         sessions: [
-          { id: 'w1', name: '调研-1', status: 'running', messages: [], runs: 2, runtimeMs: 30 },
+          { id: 'w1', name: '调研-1', status: 'running', messages: [], runs: 2, runtimeMs: 30, nodeId: ' n1 ' },
           { id: 'w2', name: '调研-1', status: 'idle', messages: [] },
           { id: 'w3', name: 'bad/name', messages: [] },
           { name: '没 id', messages: [] },
@@ -104,7 +104,7 @@ describe('normalizeWorks', () => {
       'c1',
     )!
     expect(out).toHaveLength(1)
-    expect(out[0]).toMatchObject({ id: 'w1', name: '调研-1', status: 'interrupted', runs: 2, roleId: 'tutor', roleConversationId: 'c1' })
+    expect(out[0]).toMatchObject({ id: 'w1', name: '调研-1', status: 'interrupted', runs: 2, roleId: 'tutor', roleConversationId: 'c1', nodeId: 'n1' })
   })
 
   it('execTrace 只留合法项与最近 30 条；消息坏条剪掉', () => {

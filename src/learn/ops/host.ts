@@ -10,7 +10,7 @@
 import type { AgentProfileId } from '../../agent/agentProfile'
 import type { ChannelPeer, ConversationMessage, WorkSession } from '../../agent/types'
 import type { HostCallResult, HostSandboxApi, HostSendInput } from '../../agent/roleWork/types'
-import { emptyDelivery, hasDelivery, mergeDelivery, renderDeliveryManifest } from '../../agent/delivery'
+import { deliveryDiff, emptyDelivery, hasDelivery, mergeDelivery, renderDeliveryManifest } from '../../agent/delivery'
 import { validateDeliverySubmission } from '../../agent/deliverySchema'
 import { inboundEnvelope, kindMarkOf, peerOf } from '../roleWork/channels'
 import { deliverInbound } from '../roleWork/dispatch'
@@ -44,14 +44,18 @@ export function createHostOps(deps: HostOpsDeps): HostSandboxApi {
       // 入参强校验在调用口完成：形状写错当场回错误码，模型 rexecute 一次就能改对
       const checked = input.delivery === undefined ? null : validateDeliverySubmission(input.delivery)
       if (checked && !checked.ok) return { ok: false, code: 'DELIVERY_SCHEMA_INVALID', error: checked.error }
-      let merged = deps.work.delivery
-      if (checked?.value) {
+      const added = checked?.value
+      const before = deps.work.delivery
+      let merged = before
+      if (added) {
         merged = mergeDelivery(
           merged ? { files: [...merged.files], sources: [...merged.sources] } : emptyDelivery(),
-          checked.value,
+          added,
         )
       }
-      const body = merged && hasDelivery(merged) ? text + '\n\n' + renderDeliveryManifest(merged) : text
+      const diff = added && merged ? deliveryDiff(before, merged) : undefined
+      const shown = diff && hasDelivery(diff) ? diff : undefined
+      const body = shown ? text + '\n\n' + renderDeliveryManifest(shown) : text
       const from: ChannelPeer = peerOf('work', deps.work.id, deps.work.name)
       const to: ChannelPeer = peerOf('agent', deps.work.roleId as AgentProfileId, deps.roleName)
       const origin = deps.work.origin
@@ -60,7 +64,7 @@ export function createHostOps(deps: HostOpsDeps): HostSandboxApi {
         from,
         to,
         text: body,
-        ...(merged ? { delivery: merged } : {}),
+        ...(shown ? { delivery: shown } : {}),
         ...(kind !== 'delivery' ? { workKind: kind } : {}),
         ...(input.internalNotes?.trim() ? { internalNotes: input.internalNotes.trim() } : {}),
         ...(origin ? { originContext: origin } : {}),
@@ -76,13 +80,13 @@ export function createHostOps(deps: HostOpsDeps): HostSandboxApi {
             to,
             ts: envelope.ts,
             envelopeId: envelope.id,
-            ...(merged ? { delivery: merged } : {}),
+            ...(shown ? { delivery: shown } : {}),
             ...(origin ? { originContext: origin } : {}),
             ...(kind !== 'delivery' ? { workKind: kind } : {}),
             ...(origin?.replyMode === 'internal_assist' ? { replyMode: 'internal_assist' as const } : {}),
           },
           envelopeId: envelope.id,
-          ...(merged ? { delivery: merged } : {}),
+          ...(shown ? { delivery: shown } : {}),
           ...(messageId ? { mark: kindMarkOf(kind === 'delivery' ? undefined : kind) } : {}),
         },
         envelope,
@@ -90,6 +94,9 @@ export function createHostOps(deps: HostOpsDeps): HostSandboxApi {
       return {
         ok: true,
         delivered: kind === 'delivery',
+        // thisCall 只数本次 diff；files / sources 保留累计值以兼容旧调用方
+        thisCall: { files: shown?.files.length ?? 0, sources: shown?.sources.length ?? 0 },
+        cumulative: { files: merged?.files.length ?? 0, sources: merged?.sources.length ?? 0 },
         files: merged?.files.length ?? 0,
         sources: merged?.sources.length ?? 0,
         ...(kind !== 'delivery' ? { kind } : {}),

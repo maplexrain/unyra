@@ -21,6 +21,7 @@ import { createAgentAdminOps } from '../../agent/externalAgentAdmin'
 import { createWorkflowReadOps } from '../../agent/workflow/read'
 import { applyAskToProfile, learnSandboxOps, type AgentRunTarget, type AgentUiDeps } from '../agent/sandboxOps'
 import { createMemoryOps, personalMemoryOf } from '../memory'
+import { tmpEntriesOf, withTmpEntries } from '../../lib/tmpStore'
 import { makeExamTool } from '../agentOps'
 import { saveScreenshot } from '../screenshots'
 import { makeBrowserOps, type BrowserDeps } from '../web/browserOps'
@@ -232,11 +233,32 @@ export function rigTurnTools(io: {
     effort: global.effort,
     contextWindow: window,
     apiAdditions: workAdditions,
+    /*
+     * work 的节点可能不是 role 当前节点（甚至 role 这一轮没有节点）：
+     * exam / tmp 必须按 work 自己绑定的 nodeId 现造，不能只吃 workSandboxBase 里
+     * 那份 role 轮首快照——那正是「提示词说有 exam、work 里 api.exam 调不到」的根因。
+     */
+    examFor: (nodeId) => {
+      const deps = examDeps?.(nodeId, wfParams)
+      return deps ? makeExamTool(deps) : undefined
+    },
+    tmpFor: (nodeId) => () => ({
+      nodeId,
+      entries: tmpEntriesOf(getLatest(), nodeId),
+      onChange: (next) => set(withTmpEntries(getLatest(), nodeId, next)),
+    }),
     ask: (workId, form, signal) =>
       workAskRef.current?.(workId, form, signal) ??
       Promise.resolve({ ok: false, content: '当前宿主没有接上 work 的 ask 通道。' }),
   })
-  sandboxBase.work = workManager.api
+  sandboxBase.work = {
+    ...workManager.api,
+    // role 派单时把当前节点一并带上；没带时由 manager 再从正文 node=… 捕获
+    create: (input) =>
+      workManager.api.create(target.nodeId && !input?.nodeId ? { ...input, nodeId: target.nodeId } : input),
+    send: (input) =>
+      workManager.api.send(target.nodeId && !input.nodeId ? { ...input, nodeId: target.nodeId } : input),
+  }
   // role 共用名录：只读；workSandboxBase 已在上方拍过快照，因此 work 不会拿到这一组
   sandboxBase.agent = { list: () => listRegisteredAgents(agentSettings) }
   const appendChannel = (convId: string, envelope: ChannelMessage): void => {

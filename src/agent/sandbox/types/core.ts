@@ -24,6 +24,13 @@ export interface SandboxRequest {
   body: string
   timeoutMs: number
   callApi: (name: string, args: unknown[]) => Promise<unknown>
+  /**
+   * 本会话实际挂载的 api 名单（含组方法）。真 Worker 只按这份名单建门面——
+   * 没挂载的组不能出现在 api 上，否则会「可发现、不可调用」。
+   */
+  apiNames?: string[]
+  /** 本会话的根 help（已经按挂载面过滤）；Worker 侧 api.__help() 直接返回它 */
+  rootHelp?: string
 }
 
 export type SandboxReply =

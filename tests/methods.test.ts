@@ -12,6 +12,7 @@ import {
   findMethod,
   listMethods,
   METHOD_NAME_MAX,
+  methodSignature,
   removeMethod,
   runMethodEntry,
   upsertMethod,
@@ -136,5 +137,25 @@ describe('runMethodEntry 的执行语义', () => {
 
   it('编译不过抛出带函数名的错误', async () => {
     await expect(runMethodEntry({ ...entry, code: '((api) => { await api' }, {}, [])).rejects.toThrow('加一')
+  })
+
+  it('返回 api 本身也不会让回执爆炸（Worker 克隆守卫）', async () => {
+    const value = await runMethodEntry({ ...entry, code: '((api) => api)' }, { node: { get: () => 1 } }, [])
+    expect(typeof value).toBe('string')
+  })
+})
+
+describe('methodSignature：回执要告诉模型「调用时别再传 api」', () => {
+  it('识别 api 注入参数，callWith 从第二个参数开始', () => {
+    const sig = methodSignature('统计', '((api, path, limit = 10) => path + limit)')
+    expect(sig.apiInjected).toBe(true)
+    expect(sig.parameters).toEqual(['api', 'path', 'limit'])
+    expect(sig.callWith).toBe('method.call("统计", path, limit)')
+  })
+
+  it('不声明 api 时按普通参数原样回', () => {
+    const sig = methodSignature('加一', '(n => n + 1)')
+    expect(sig.apiInjected).toBe(false)
+    expect(sig.callWith).toBe('method.call("加一", n)')
   })
 })

@@ -321,7 +321,9 @@ export function workPlaneOfRole(voice: AgentVoice): AgentApiPlane {
   if (!groups.includes('web')) groups.unshift('web')
   // 文件与进程是 work 的手脚（用户 2026-12-03）：所有 agent 的 work 都持有，
   // 不再按 role 分工裁剪；skill 的正文 / references / scripts 全靠这两组去读去跑。
-  for (const group of ['files', 'process', 'mcp', 'fileSpec'] as const) {
+  // workflow 是**只读规程面**：work 执行 role 派下来的学习路线 / 教学文档时需要
+  // 自己 `workflow.get(id)` 读参数与 todo 模板，不能只靠 role 转述。
+  for (const group of ['userInfo', 'files', 'process', 'mcp', 'fileSpec', 'workflow'] as const) {
     if (!groups.includes(group)) groups.push(group)
   }
   const topLevel = role.topLevel.filter((n) => !WORK_EXCLUDED_TOP_LEVEL.has(n))
@@ -342,11 +344,12 @@ export const WORK_API_PLANES: Record<AgentProfileId, AgentApiPlane> = {
 
 /**
  * work 层固定组（**每个 agent 都持有**）：临时变量 + 固定联网 + 回传 role 的通道
- * + 文件 / 进程 / MCP 三只手（skill 的正文、references、scripts 全靠它们）。
+ * + 文件 / 进程 / MCP 三只手（skill 的正文、references、scripts 全靠它们）
+ * + 学习者画像只读（工作流 todo 里的 userInfo.get 不再落空）。
  * 固定顶层：路径名册 + 等、答、看、抓网页。
  */
 export const WORK_FIXED_PLANE: AgentApiPlane = {
-  groups: ['tmp', 'web', 'task', 'host', 'files', 'process', 'mcp', 'fileSpec'],
+  groups: ['userInfo', 'tmp', 'web', 'task', 'host', 'files', 'process', 'mcp', 'fileSpec', 'workflow'],
   topLevel: ['pathlist', 'wait', 'ask', 'see', 'fetch'],
 }
 

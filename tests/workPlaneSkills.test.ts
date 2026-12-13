@@ -5,21 +5,22 @@
  * 所以 pathlist 一旦不在 plan 里，页面上就「看不见」它——用户报的就是这个。
  */
 import { describe, expect, it } from 'vitest'
-import { WORK_FIXED_PLANE, WORK_API_PLANES, workPlaneOfRole } from '../src/agent/agentProfile'
+import { WORK_FIXED_PLANE, WORK_API_PLANES, workPlaneOfRole, workRuntimeApiAllow } from '../src/agent/agentProfile'
 import { normalizeMcpServers } from '../shared/ipc/mcp'
-import { extractFrontmatter } from '../src/agent/skillStore'
+import { extractFrontmatter, skillIndexBlock, type AgentSkillEntry } from '../src/agent/skillStore'
 
 describe('work 固定能力面', () => {
-  it('固定组含 files / process / mcp，顶层含 pathlist', () => {
-    expect(WORK_FIXED_PLANE.groups).toEqual(expect.arrayContaining(['files', 'process', 'mcp']))
+  it('固定组含 files / process / mcp / workflow，顶层含 pathlist', () => {
+    expect(WORK_FIXED_PLANE.groups).toEqual(expect.arrayContaining(['files', 'process', 'mcp', 'workflow']))
     expect(WORK_FIXED_PLANE.topLevel).toContain('pathlist')
   })
 
-  it('每个 agent 派生出的 work 面都补齐这三组与 pathlist（不按 role 裁剪）', () => {
+  it('每个 agent 派生出的 work 面都补齐这三组、workflow 与 pathlist（不按 role 裁剪）', () => {
     for (const plane of Object.values(WORK_API_PLANES)) {
-      for (const group of ['files', 'process', 'mcp']) expect(plane.groups).toContain(group)
+      for (const group of ['files', 'process', 'mcp', 'workflow']) expect(plane.groups).toContain(group)
       expect(plane.topLevel).toContain('pathlist')
     }
+    expect(workRuntimeApiAllow('tutor')).toContain('workflow')
   })
 
   it('role 侧不开放 mcp（MCP 只给 work）', () => {
@@ -42,6 +43,42 @@ describe('extractFrontmatter', () => {
 
   it('CRLF 也认（Windows 写出来的文件）', () => {
     expect(extractFrontmatter('---\r\nname: a\r\n---\r\n正文')).toContain('name: a')
+  })
+})
+
+describe('role 层技能轻量索引', () => {
+  const skill = (over: Partial<AgentSkillEntry> = {}): AgentSkillEntry => ({
+    agentId: 'designer',
+    dirName: 'process-feedback',
+    relDir: 'agents/designer/skills/process-feedback',
+    absDir: '/Users/x/agents/designer/skills/process-feedback',
+    frontmatter: '---\nname: 流程反馈\ndescription: 反馈 harness 问题\n---',
+    name: '流程反馈',
+    description: '反馈 harness 问题',
+    aliases: ['环境反馈', '复盘'],
+    ...over,
+  })
+
+  it('只给 id / 名称 / 别名 / 短描述，不带绝对路径与正文', () => {
+    const text = skillIndexBlock([skill()])
+    expect(text).toContain('<role_skill_index>')
+    expect(text).toContain('`process-feedback`')
+    expect(text).toContain('流程反馈')
+    expect(text).toContain('环境反馈 / 复盘')
+    expect(text).not.toContain('/Users/x')
+    expect(text).not.toContain('---')
+  })
+
+  it('明确 role 只读、不执行，work 消费正文', () => {
+    const text = skillIndexBlock([skill()])
+    expect(text).toContain('只读')
+    expect(text).toContain('不执行')
+    expect(text).toContain('work')
+    expect(text).toContain('skill=<id>')
+  })
+
+  it('没有技能时返回空串，不注入空壳', () => {
+    expect(skillIndexBlock([])).toBe('')
   })
 })
 

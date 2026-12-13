@@ -85,7 +85,12 @@ export function createNode(state: V4GraphSlice, input: CreateNodeInput): CreateR
   let next: V4GraphSlice = withNode
   if (input.parentId) next = pushEdge(next, { from: input.parentId, to: id, createdAt: now })
   if (legacyAnnotations) next = replaceNodeAnnotations(next, id, legacyAnnotations)
-  return { ok: true, state: next, node: next.nodes[id] ?? node }
+  return {
+    ok: true,
+    state: next,
+    node: next.nodes[id] ?? node,
+    ...(created.diagnostics?.length ? { diagnostics: created.diagnostics } : {}),
+  }
 }
 
 /** 改节点：类型自己的校验 → 换 title/data → 类型自己的善后（如注解派生知识库） */

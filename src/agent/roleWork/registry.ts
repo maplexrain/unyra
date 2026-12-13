@@ -165,6 +165,7 @@ export function normalizeWork(raw: unknown, roleId: AgentProfileId, conversation
     name,
     roleId,
     roleConversationId: conversationId,
+    ...(typeof w.nodeId === 'string' && w.nodeId.trim() ? { nodeId: w.nodeId.trim() } : {}),
     status: status === 'running' ? 'interrupted' : status,
     runs: typeof w.runs === 'number' ? w.runs : 0,
     createdAt: typeof w.createdAt === 'number' ? w.createdAt : Date.now(),

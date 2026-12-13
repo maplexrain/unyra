@@ -7,15 +7,27 @@
  * 两份运行时各自自包含：真沙箱的副本在 sandboxRuntime.js（结构守卫
  * tests/sandboxRuntimeFacade.test.ts 钉住两份都在），本文件服务进程内直调。
  */
-const MAX_NESTED_STRING_CHARS = 1500
+/**
+ * 嵌套字符串的折叠阈值。
+ *
+ * 这个数不是「上下文上限」，只是「单个字段大到不值得原样塞回」的止损线：
+ * - 太小会把 2~5k 的 schema / 文档正文折断，模型被迫反复分片（真实反馈里的 2400 字被折）；
+ * - 太大则一份对象里多个大字段仍可能把整次回执顶到 32k，由 clip 兜底。
+ * 取 6000：常见 schema（约 4.7k）与短讲义（约 5.5k）能一次读完，再大就明确提示分片。
+ */
+const MAX_NESTED_STRING_CHARS = 6000
+
+/** 折叠时保留的首尾长度：够模型判断内容是什么，又不把整段塞回上下文 */
+const FOLD_HEAD_CHARS = 300
+const FOLD_TAIL_CHARS = 100
 
 export function foldNodes(v: unknown, seen: Set<unknown> = new Set(), isRoot: boolean = true): unknown {
   if (!v || typeof v !== 'object') {
     if (typeof v === 'string' && !isRoot && v.length > MAX_NESTED_STRING_CHARS && !v.startsWith('data:image/')) {
       return (
-        v.slice(0, 300) +
-        `\n... [折叠: 字段内容共 ${v.length} 字符，已持久化落盘，回执自动折叠避免撑爆上下文] ...\n` +
-        v.slice(-100)
+        v.slice(0, FOLD_HEAD_CHARS) +
+        `\n... [折叠: 字段内容共 ${v.length} 字符；只保留前 ${FOLD_HEAD_CHARS} / 后 ${FOLD_TAIL_CHARS}，未落盘。需要全文请分片读取或缩小查询] ...\n` +
+        v.slice(-FOLD_TAIL_CHARS)
       )
     }
     return v

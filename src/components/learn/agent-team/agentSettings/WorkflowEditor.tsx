@@ -127,7 +127,7 @@ export function WorkflowEditor({
                   className={inputClass}
                 />
                 <input
-                  value={param.default === undefined ? '' : String(param.default)}
+                  value={param.default === undefined || param.default === null ? '' : String(param.default)}
                   onChange={(e) =>
                     patchParam(index, e.target.value.trim() ? { default: e.target.value } : { default: undefined })
                   }

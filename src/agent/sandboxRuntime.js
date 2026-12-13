@@ -45,7 +45,7 @@ self.onmessage = (ev) => {
     return
   }
   if (msg.kind !== 'run') return
-  run(msg.body, msg.timeoutMs)
+  run(msg.body, msg.timeoutMs, msg.apiNames, msg.rootHelp)
 }
 
 function armTimer() {
@@ -127,26 +127,59 @@ function attachApiHelp(fn, full) {
   return fn
 }
 
-function makeApi() {
+/*
+ * tmp.get 在 Worker 侧一定是 Promise。模型常见的错法是：
+ *   const t = api.tmp.get('x'); t.value
+ * 这时 t.value 是 undefined，后面才炸成「Cannot read properties of undefined」。
+ * 在 Promise 上挂一个 getter，让错误在第一现场就说明「先 await」。
+ * await 取到的是普通回执对象，不受影响。
+ */
+function guardTmpGet(fn) {
+  return (...args) => {
+    const p = fn(...args)
+    if (p && typeof p.then === 'function') {
+      try {
+        Object.defineProperty(p, 'value', {
+          configurable: true,
+          get() {
+            throw new Error(
+              'api.tmp.get 返回 Promise：请写 const { found, value } = await api.tmp.get(key)，不要在未 await 的返回值上直接取 .value。',
+            )
+          },
+        })
+      } catch {}
+    }
+    return p
+  }
+}
+
+function makeApi(names, rootHelp) {
   const api = {}
-  for (const full of API_NAMES) {
+  /*
+   * 只建宿主实际挂载的 api。`names` 由 buildApi 装配结果反向枚举（见 apiNames.ts）；
+   * 老调用方不传时退回全量注册表，保持独立脚本 / 旧测试兼容。
+   */
+  for (const full of names || API_NAMES) {
     // ui.dom 走下面那条特判通道：它要传回调函数，结构化克隆带不过去
     if (full === 'ui.dom') continue
     const segs = full.split('.')
+    const rawFn = (...callArgs) => call(full, callArgs)
+    const apiFn = full === 'tmp.get' ? guardTmpGet(rawFn) : rawFn
     if (segs.length === 1) {
       // 不带点的顶层 api（wait / ask / tiktok…）：直接挂在 api 上
-      api[full] = attachApiHelp((...callArgs) => call(full, callArgs), full)
+      api[full] = attachApiHelp(apiFn, full)
       continue
     }
     let cur = api
     for (let i = 0; i < segs.length - 1; i++) {
+      // api.node 本身就是可调用门面：后面的 node.get 要挂回这个函数，不能把它换成新对象
       cur = cur[segs[i]] || (cur[segs[i]] = {})
     }
     attachGroupHelp(api[segs[0]], segs[0])
-    cur[segs[segs.length - 1]] = attachApiHelp((...callArgs) => call(full, callArgs), full)
+    cur[segs[segs.length - 1]] = attachApiHelp(apiFn, full)
   }
   // 根 help：组总览。api.<组>.__help() 与 api.<组>.<api>.__help() 都是同步返回的
-  api.__help = () => API_HELP.root
+  api.__help = () => rootHelp || API_HELP.root
   // 暴露全局 files 与 process 变量，使得 await files.read(...) 与 await api.files.read(...) 均可直接调用
   if (api.files) {
     globalThis.files = api.files
@@ -163,33 +196,34 @@ function makeApi() {
   if (api.design && api.design.component) {
     api.design.componet = api.design.component
   }
-  api.ui = attachGroupHelp(api.ui || {}, 'ui')
-  /* api.node 已改为 8 条扁平值通道（list/get/create/update/delete/link/unlink/help）：
-     回执是纯 JSON，不需要也不允许再包一层对象门面（wrapManifest / node.invoke 已删除）。 */
-  /**
-   * api.ui.dom(fn)：宿主先建一个「会话」，回调拿到的是一层**门面**（facade）——
-   * 它的每个方法都回到宿主去操作文档区根元素。只暴露选择器级别的读写与点击，
-   * 因为 DOM 节点本身同样无法穿过 Worker 边界。
-   */
-  api.ui.dom = attachApiHelp(async (fn) => {
-    if (typeof fn !== 'function') {
-      throw new Error('api.ui.dom 需要传入一个回调函数：await api.ui.dom(async (root) => { ... })')
-    }
-    const session = await call('ui.dom.session', [])
-    const op = (name, args) => call('ui.dom.op', [session, name, args])
-    const facade = {
-      exists: (sel) => op('exists', [sel]),
-      count: (sel) => op('count', [sel]),
-      query: (sel) => op('query', [sel]),
-      text: (sel, i) => op('text', [sel, i]),
-      // attr 的参数序统一成 (sel, name, i?)，传给宿主前换成 domOp 的 (sel, i, name)
-      attr: (sel, name, i) => op('attr', [sel, i === undefined ? 0 : i, name]),
-      html: (sel, i) => op('html', [sel, i]),
-      rect: (sel, i) => op('rect', [sel, i]),
-      click: (sel, i) => op('click', [sel, i]),
-    }
-    return await fn(facade)
-  }, 'ui.dom')
+  // ui 组没挂载时不要造空壳：否则 api.ui（以及 ui.dom）又是一个「可发现不可调用」的假门面
+  if (api.ui) {
+    attachGroupHelp(api.ui, 'ui')
+    /**
+     * api.ui.dom(fn)：宿主先建一个「会话」，回调拿到的是一层**门面**（facade）——
+     * 它的每个方法都回到宿主去操作文档区根元素。只暴露选择器级别的读写与点击，
+     * 因为 DOM 节点本身同样无法穿过 Worker 边界。
+     */
+    api.ui.dom = attachApiHelp(async (fn) => {
+      if (typeof fn !== 'function') {
+        throw new Error('api.ui.dom 需要传入一个回调函数：await api.ui.dom(async (root) => { ... })')
+      }
+      const session = await call('ui.dom.session', [])
+      const op = (name, args) => call('ui.dom.op', [session, name, args])
+      const facade = {
+        exists: (sel) => op('exists', [sel]),
+        count: (sel) => op('count', [sel]),
+        query: (sel) => op('query', [sel]),
+        text: (sel, i) => op('text', [sel, i]),
+        // attr 的参数序统一成 (sel, name, i?)，传给宿主前换成 domOp 的 (sel, i, name)
+        attr: (sel, name, i) => op('attr', [sel, i === undefined ? 0 : i, name]),
+        html: (sel, i) => op('html', [sel, i]),
+        rect: (sel, i) => op('rect', [sel, i]),
+        click: (sel, i) => op('click', [sel, i]),
+      }
+      return await fn(facade)
+    }, 'ui.dom')
+  }
   api.log = (...args) => {
     const line = args
       .map((a) => {
@@ -224,11 +258,11 @@ const DEPRECATED_HINTS = {
   methods: 'api.methods 不存在：方法调用请用 api.method.call(name, ...args)。',
 }
 
-async function run(body, timeoutMs) {
+async function run(body, timeoutMs, apiNames, rootHelp) {
   const started = Date.now()
   timerMs = timeoutMs
   armTimer()
-  const api = makeApi()
+  const api = makeApi(apiNames, rootHelp)
   try {
     /*
      * 编译成「async 箭头 + 立即执行」的形状：
@@ -253,14 +287,20 @@ async function run(body, timeoutMs) {
      *    回执照样可读，模型要再用这个节点就按 uuid 重新 get。
      * 2. 其余不可克隆的（函数、裸 Promise）：换成一句可读的说明。
      */
-    const MAX_NESTED_STRING_CHARS = 1500
+    /*
+     * 嵌套字符串折叠阈值：见 sandbox/fold.ts 同一份说明。
+     * 6000 以下不折；超过时只留首尾，并明确写「未落盘」——不回一条查不到的路径。
+     */
+    const MAX_NESTED_STRING_CHARS = 6000
+    const FOLD_HEAD_CHARS = 300
+    const FOLD_TAIL_CHARS = 100
     const foldNodes = (v, seen, isRoot = true) => {
       if (!v || typeof v !== 'object') {
         if (typeof v === 'string' && !isRoot && v.length > MAX_NESTED_STRING_CHARS && !v.startsWith('data:image/')) {
           return (
-            v.slice(0, 300) +
-            '\n... [折叠: 字段内容共 ' + v.length + ' 字符，已持久化落盘，回执自动折叠避免撑爆上下文] ...\n' +
-            v.slice(-100)
+            v.slice(0, FOLD_HEAD_CHARS) +
+            '\n... [折叠: 字段内容共 ' + v.length + ' 字符；只保留前 ' + FOLD_HEAD_CHARS + ' / 后 ' + FOLD_TAIL_CHARS + '，未落盘。需要全文请分片读取或缩小查询] ...\n' +
+            v.slice(-FOLD_TAIL_CHARS)
           )
         }
         return v

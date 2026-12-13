@@ -127,8 +127,16 @@ export function mergeDelivery(into: DeliveryRecord, next: DeliveryRecord): Deliv
   for (const f of next.files) {
     const existing = existingByPath.get(f.path)
     if (existing) {
-      if (!existing.nodeId && f.nodeId) existing.nodeId = f.nodeId
-      if (!existing.goalId && f.goalId) existing.goalId = f.goalId
+      const patched = {
+        ...existing,
+        ...(existing.nodeId || !f.nodeId ? {} : { nodeId: f.nodeId }),
+        ...(existing.goalId || !f.goalId ? {} : { goalId: f.goalId }),
+      }
+      if (patched.nodeId !== existing.nodeId || patched.goalId !== existing.goalId) {
+        // 不原地改旧项：调用方可能还拿着 before 快照算 diff
+        into.files[into.files.indexOf(existing)] = patched
+        existingByPath.set(f.path, patched)
+      }
       continue
     }
     existingByPath.set(f.path, f)
@@ -141,6 +149,30 @@ export function mergeDelivery(into: DeliveryRecord, next: DeliveryRecord): Deliv
     if (into.sources.length < MAX_DELIVERY_SOURCES) into.sources.push(s)
   }
   return into
+}
+
+/**
+ * 只取「这次真正新增或变化」的交付项，给单条消息挂账用。
+ *
+ * work 会话要保留累计账，但每条回给 role 的消息不能都挂全量历史：
+ * 否则第二次交付时，上一轮已经登记过的文件会再次出现在气泡里，role 再转发一次，
+ * 用户就会看到同一文件被报成两次「新增」。累计账与消息账分开，界面只消费 diff。
+ */
+export function deliveryDiff(before: DeliveryRecord | undefined, after: DeliveryRecord): DeliveryRecord {
+  const prevFiles = new Map((before?.files ?? []).map((f) => [f.path, f]))
+  const files = after.files.filter((f) => {
+    const old = prevFiles.get(f.path)
+    return (
+      !old ||
+      old.action !== f.action ||
+      old.note !== f.note ||
+      old.goalId !== f.goalId ||
+      old.nodeId !== f.nodeId
+    )
+  })
+  const prevSources = new Set((before?.sources ?? []).map((s) => s.url))
+  const sources = after.sources.filter((s) => !prevSources.has(s.url))
+  return { files, sources }
 }
 
 /** 交付清单在正文里的起始标记；role 侧界面据此裁掉清单，只留气泡与交付块 */

@@ -104,6 +104,71 @@ describe('useWorkflowStarters: startOutline', () => {
     expect(onOpenSettings).toHaveBeenCalled()
     expect(onToast).toHaveBeenCalledWith(expect.stringContaining('API Key'))
   })
+
+  it('文件化课堂壳启动生成：docId 取最近文档，classroomId 才是课堂壳', () => {
+    const baseStore: LearnStore = {
+      ...emptyLearnStore(),
+      goals: [{ id: 'g1', title: '无穷小', question: '无穷小', rootNodeId: 'd1', createdAt: 1, updatedAt: 1 }],
+      nodes: {
+        d1: {
+          id: 'd1',
+          goalId: 'g1',
+          kind: 'doc',
+          title: '无穷小与等价无穷小代换',
+          createdAt: 1,
+          updatedAt: 1,
+          data: {
+            teaching: '等价定义与必背清单',
+            description: '',
+            status: 'learning',
+            annotationIds: [],
+            origin: 'user',
+          },
+        } as any,
+        f1: {
+          id: 'f1',
+          goalId: 'g1',
+          kind: 'file',
+          title: '新课堂',
+          createdAt: 1,
+          updatedAt: 1,
+          data: {
+            fileKind: 'local',
+            url: '@files/新课堂.lesson.xml',
+            pathBound: true,
+            viewer: 'classroom',
+            viewerMeta: { scenes: 0 },
+          },
+        } as any,
+      },
+      edges: [{ from: 'd1', to: 'f1', createdAt: 1 }],
+    }
+    const runWorkflow = vi.fn()
+    const starters = runHook(() =>
+      useWorkflowStarters({
+        getLatest: () => baseStore,
+        set: vi.fn(),
+        onToast: vi.fn(),
+        onOpenSettings: vi.fn(),
+        agent: { runWorkflow } as any,
+        hasKey: true,
+        providerName: 'DeepSeek',
+        activeNode: null,
+        activeNodeId: null,
+        activeGoal: baseStore.goals[0],
+        activeGoalId: 'g1',
+        store: baseStore,
+        setCreating: vi.fn(),
+      }),
+    )
+
+    starters.startGenerateClassroom('f1')
+
+    expect(runWorkflow).toHaveBeenCalledWith('classroom', {
+      nodeId: 'd1',
+      params: { docId: 'd1', classroomId: 'f1' },
+    })
+  })
 })
 
 
