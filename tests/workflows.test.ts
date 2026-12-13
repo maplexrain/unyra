@@ -52,7 +52,7 @@ describe('内置工作流', () => {
     }
   })
 
-  it('生成结构：指令是标准函数调用，规程在系统提示词的 WORKFLOWS_GUIDE 里', () => {
+  it('生成结构：指令是标准函数调用，规程是学习路线文档 + learn 入口，不预建子文档', () => {
     const row = builtinWorkflowRows().find((r) => r.id === 'outline')
     expect(row).toBeTruthy()
     expect(row?.params).toEqual(['target'])
@@ -60,11 +60,11 @@ describe('内置工作流', () => {
     const text = renderWorkflowInstruction(row!.instruction, { target: '极限的定义' })
     expect(text).toBe('## 使用「生成结构」工作流。\n- 目标节点: 极限的定义')
 
-    // 内置规程随全量静态提示词在场：直接建子文档，不再建大纲节点
-    expect(WORKFLOWS_GUIDE).toContain('直接子文档规划')
-    expect(WORKFLOWS_GUIDE).toContain("api.node.create({ kind: 'doc', title, parentId: targetId })")
-    expect(WORKFLOWS_GUIDE).toContain('直接子层级')
-    expect(WORKFLOWS_GUIDE).toContain('另建其他类型节点承载章节')
+    // 内置规程随全量静态提示词在场：路线只写一篇，章节用 learn 入口声明
+    expect(WORKFLOWS_GUIDE).toContain('学习路线文档')
+    expect(WORKFLOWS_GUIDE).toContain('unyra:learn')
+    expect(WORKFLOWS_GUIDE).toContain('不预建')
+    expect(WORKFLOWS_GUIDE).not.toContain('再在它下面直接挂章节子文档')
     expect(WORKFLOWS_GUIDE).toContain('不加「第X章')
   })
 
@@ -271,14 +271,16 @@ describe('读回校验 normalizeWorkflowEntries', () => {
 })
 
 describe('导师冷启动：模糊请求 + 空拓扑', () => {
-  it('结构规程先 ask、再 search、再主文档 + 章节子文档，且禁止废话', () => {
+  it('结构规程先 ask、再 search、再写路线文档，章节用 learn 入口且禁止预建', () => {
     const guide = WORKFLOWS_GUIDE
     expect(guide).toContain('冷启动分支（优先判断，命中就整条走完）')
     expect(guide).toContain('没有任何 `kind:\'doc\'` 教学文档节点')
     expect(guide).toContain('先 `api.ask`')
     expect(guide).toContain('再 `api.web.search`')
-    expect(guide).toContain('建**一篇主教学文档**')
-    expect(guide).toContain('章节子文档')
+    expect(guide).toContain('建**一篇学习路线教学文档**')
+    expect(guide).toContain('unyra:learn')
+    expect(guide).toContain('不要**为章节调用')
+    expect(guide).not.toContain('再在它下面直接挂章节子文档')
     expect(guide).not.toContain('大纲节点')
     expect(guide).toContain('禁止废话、禁止钻牛角尖、速度优先')
   })

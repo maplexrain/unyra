@@ -238,6 +238,6 @@ describe('role / work 对外一体与汇报纪律', () => {
     expect(tutorSurface).toContain('`browser`（智能体浏览器页签）')
     expect(tutorSurface).not.toContain('`exam`（')
     expect(buildTeacherSystem()).toContain('智能体浏览器页签')
-    expect(buildExaminerSystem()).toContain('考试（作答侧）')
+    expect(buildExaminerSystem()).toContain('考试（出卷 / 作答侧）')
   })
 })

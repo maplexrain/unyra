@@ -61,120 +61,146 @@
   backdrop-filter: blur(12px);
 }
 
-.topo-dock {
-  /*
-   * 菜单本体按内容宽：11 个图标只占中间一条，不能把整条顶栏铺满画布。
-   * 但绝对定位 + left:50% 时，shrink-to-fit 的可用宽度只有画布的一半；所以这里
-   * 显式 width:max-content，再用 max-width 把窄画布压回左右各留 8px——宽度被
-   * 压住后 flex-wrap 仍会换行，最后一项「归纳」不会被 .topo-canvas 裁掉。
-   * 居中交给组件上的 left-1/2 / -translate-x-1/2（动画只碰 scale，不碰 translate）。
-   */
-  width: max-content;
-  max-width: calc(100% - 1rem);
-  flex-wrap: wrap;
-  justify-content: center;
-  row-gap: 6px;
+.topo-palette {
+  width: 176px;
+  max-height: calc(100% - 13.5rem);
+  gap: 2px;
+  padding: 7px;
+  overflow-y: auto;
+  border-radius: 10px;
+  transform-origin: left top;
   animation: topo-rise 520ms var(--topo-ease) backwards;
+  transition:
+    opacity 150ms ease,
+    translate 180ms var(--topo-ease);
+}
+/* 拖拽镜头期间整块收起；松手后从左边滑回来 */
+.topo-palette.is-hidden {
+  opacity: 0;
+  translate: -14px 0;
+  pointer-events: none;
 }
 
-.topo-dock-item {
-  position: relative;
+.topo-palette-heading {
+  padding: 1px 8px 5px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--color-ink-faint);
+}
+
+.topo-palette-group {
   display: flex;
-  height: 40px;
-  width: 40px;
-  cursor: grab;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.topo-palette-item {
+  display: flex;
+  width: 100%;
+  min-height: 34px;
   align-items: center;
-  justify-content: center;
-  border-radius: 12px;
+  gap: 8px;
+  border-radius: 7px;
   border: 1px solid transparent;
-  animation: topo-pop 380ms var(--topo-ease) backwards;
+  background: transparent;
+  padding: 0 8px;
+  text-align: left;
+  color: var(--color-ink);
+  cursor: grab;
   transition:
-    translate 180ms var(--topo-ease),
-    background-color 160ms ease,
-    border-color 160ms ease;
+    background-color 150ms ease,
+    border-color 150ms ease,
+    translate 180ms var(--topo-ease);
 }
-.topo-dock-item:hover {
-  translate: 0 -2px;
+.topo-palette-item:hover {
   background: color-mix(in oklab, var(--tone) 10%, transparent);
-  border-color: color-mix(in oklab, var(--tone) 34%, transparent);
+  border-color: color-mix(in oklab, var(--tone) 30%, transparent);
 }
-.topo-dock-item:active {
+.topo-palette-item:active {
   cursor: grabbing;
-  translate: 0 0;
 }
-.topo-dock-item > .topo-badge-chip {
+.topo-palette-expand {
   display: flex;
-  height: 30px;
-  width: 30px;
+  height: 22px;
+  width: 22px;
+  flex: none;
   align-items: center;
   justify-content: center;
-  border-radius: 10px;
+  margin-right: -4px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  cursor: pointer;
+}
+.topo-palette-expand:hover {
+  background: color-mix(in oklab, var(--tone) 16%, transparent);
+}
+
+.topo-palette-icon {
+  display: flex;
+  height: 24px;
+  width: 24px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
   background: color-mix(in oklab, var(--tone) 13%, transparent);
   color: color-mix(in oklab, var(--tone) 86%, var(--color-ink));
-  transition:
-    background-color 160ms ease,
-    scale 180ms var(--topo-ease);
+  transition: background-color 150ms ease;
 }
-.topo-dock-item:hover > .topo-badge-chip {
+.topo-palette-item:hover > .topo-palette-icon {
   background: color-mix(in oklab, var(--tone) 22%, transparent);
-  scale: 1.06;
 }
 
-/* 悬停 tip：从节点下方滑出来。显隐写在这里而不是 Tailwind 的 group-hover ——
- * utility 在 @layer 里，压不过这里未分层的 `.topo-tip { opacity: 0 }`，之前因此看不到。 */
-.topo-tip {
-  pointer-events: none;
-  position: absolute;
-  left: 50%;
-  z-index: 30;
-  margin-top: 10px;
-  translate: -50% 0;
-  scale: 0.96;
-  transform-origin: top center;
-  visibility: hidden;
+.topo-palette-label {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
-  border-radius: 10px;
-  border: 1px solid var(--color-line);
-  background: var(--color-card);
-  padding: 6px 11px;
   font-size: 12px;
   font-weight: 550;
   letter-spacing: 0.01em;
+}
+.topo-palette-chevron {
+  flex: none;
+  color: var(--color-ink-faint);
+  transition: rotate 180ms var(--topo-ease);
+}
+.topo-palette-chevron.is-open {
+  rotate: 180deg;
+}
+
+.topo-palette-sub {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 2px 0 3px 15px;
+  padding-left: 7px;
+  border-left: 1px solid var(--color-line);
+}
+.topo-palette-subitem {
+  min-height: 29px;
+  gap: 7px;
+  padding: 0 7px;
+}
+.topo-palette-subitem .topo-palette-icon {
+  height: 20px;
+  width: 20px;
+  border-radius: 7px;
+  background: transparent;
+}
+.topo-palette-subitem:hover > .topo-palette-icon {
+  background: color-mix(in oklab, var(--tone) 14%, transparent);
+}
+.topo-palette-subitem .topo-palette-label {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--color-ink-soft);
+}
+.topo-palette-subitem:hover .topo-palette-label {
   color: var(--color-ink);
-  box-shadow: 0 10px 24px -12px color-mix(in srgb, var(--color-ink) 44%, transparent);
-  opacity: 0;
-  transition:
-    opacity 150ms ease,
-    translate 180ms var(--topo-ease),
-    scale 180ms var(--topo-ease),
-    visibility 0s linear 180ms;
-}
-/* 小三角指向上面那颗节点；两层叠出描边，免得和画布底纹糊在一起 */
-.topo-tip::before,
-.topo-tip::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  bottom: 100%;
-  translate: -50% 0;
-  border-style: solid;
-  border-color: transparent;
-}
-.topo-tip::before {
-  border-width: 6px;
-  border-bottom-color: var(--color-line);
-}
-.topo-tip::after {
-  margin-bottom: -1px;
-  border-width: 5px;
-  border-bottom-color: var(--color-card);
-}
-.group\/palette-item:hover .topo-tip {
-  visibility: visible;
-  opacity: 1;
-  translate: -50% 4px;
-  scale: 1;
-  transition-delay: 0s;
 }
 
 /* 右下角工具组 */
@@ -413,6 +439,11 @@
 
 /* 小地图 */
 .topo-minimap {
+  /* 缩略图只是一层导航浮标，不铺自己的纸色：透出画布底纹，视觉上更像“贴在图上” */
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
   animation: topo-rise 560ms var(--topo-ease) backwards;
   transition:
     border-color 180ms ease,
@@ -496,7 +527,7 @@
 
 /* 面板：圆角 + 一圈细边 + 分层阴影。**不许**给它们加 backdrop-filter（见 StructOverlay 的层次纪律） */
 .topo-window {
-  border-radius: 20px;
+  border-radius: 12px;
   border: 1px solid color-mix(in oklab, var(--color-line) 78%, var(--color-ink));
   background: var(--color-paper);
   box-shadow:
@@ -534,8 +565,8 @@
 
 /* 尊重系统的「减少动态效果」：入场、脉动一律停掉，只留状态色 */
 @media (prefers-reduced-motion: reduce) {
-  .topo-dock,
-  .topo-dock-item,
+  .topo-palette,
+  .topo-palette-item,
   .topo-controls,
   .topo-minimap,
   .topo-ghost,
@@ -544,7 +575,7 @@
   .topo-empty-ring {
     animation: none;
   }
-  .topo-dock-item,
+  .topo-palette-item,
   .topo-ctrl,
   .topo-flag-btn,
   .topo-flag-art,

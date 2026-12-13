@@ -669,6 +669,20 @@ const dict: Record<string, string> = {
   '节点宇宙是课程的知识全景空间：文档、大纲、视频、便签、测验与超级文档都在这张画布上摆放并自由连线。教学期间展示的是模拟数据，退出后自动恢复您的真实空间。随时按 Esc 或点击「跳过教学」即可退出。':
     'The Node Universe is the panorama of your course: docs, outlines, videos, notes, quizzes, and super docs are laid out and connected freely. Mock data is shown during the tour and restored upon exit. Press Esc or click "Skip tour" to leave at any time.',
   '从左侧栏创建节点': 'Create nodes from the left palette',
+  '节点': 'Nodes',
+  '归纳节点': 'Group node',
+  '文件节点：展开选择': 'File nodes: expand to choose',
+  '展开文件节点': 'Expand file nodes',
+  '收起文件节点': 'Collapse file nodes',
+  '编辑标题': 'Edit title',
+  '新建目标后，画布默认是一张纯净的空白宇宙。左侧悬浮列表提供目录、文件、网页、归纳节点四个一级项；展开「文件」还能拖出文档、试卷、视频、超级文档、课堂、Markdown、TXT、Tex、Word。拖到画布空白处即可创建独立实体，拖到卡片上则能快速建立从属连接。':
+    'After creating a new goal, the canvas starts as a pristine universe. The floating left palette has four top-level groups: Folder, Files, Web, and Group node. Expand Files to drag out Doc, Exam, Video, Super Doc, Classroom, Markdown, TXT, Tex, or Word. Drop on empty canvas to create a standalone entity, or drop onto a card to attach.',
+  '文件节点绑定磁盘上的真实文件：空卡可以直接创建 Markdown / TXT / TeX / Word，也可以从磁盘选择已有文件。点击标题默认以预览模式打开，需要修改时再手动切到编辑。':
+    'File nodes bind to real files on disk: an empty card can create Markdown / TXT / TeX / Word directly, or pick an existing file from disk. Clicking the title opens preview by default; switch to editing manually when needed.',
+  '已放一份空超级文档「{0}」：点「创建文件」补上 .html，再让 AI 来写':
+    'Placed an empty Super Doc "{0}": click "Create file" to add an .html file, then let the AI write it',
+  '已放一份空课堂「{0}」：点「创建文件」补上 .lesson.xml，再让 AI 生成课件':
+    'Placed an empty Classroom "{0}": click "Create file" to add a .lesson.xml file, then let the AI generate the lesson',
   '新建目标后，画布默认是一张纯净的空白宇宙。按住左侧任意节点类型（文档、大纲、笔记、试卷、超级文档、视频）拖拽到画布空白处，即可创建独立实体；拖到卡片上则能快速建立从属连接。':
     'After creating a new goal, the canvas starts as a pristine universe. Drag any node type from the left (Doc, Outline, Note, Exam, SuperDoc, Video) onto empty canvas to create a standalone entity, or drop onto a card to attach.',
   '卡片即学习节点': 'Cards are learning entities',

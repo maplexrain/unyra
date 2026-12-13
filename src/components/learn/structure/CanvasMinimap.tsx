@@ -46,6 +46,8 @@ export interface CanvasMinimapProps {
   boundsRef: RefObject<{ x: number; y: number; width: number; height: number } | null>
   viewRef: RefObject<{ width: number; height: number }>
   scheduleCameraUpdate: (next: { x: number; y: number; zoom: number }) => void
+  /** 正在拖缩略图视口 = 正在拖镜头：宿主据此收起左侧节点菜单 */
+  onPanningChange?: (panning: boolean) => void
 }
 
 export function CanvasMinimap({
@@ -66,6 +68,7 @@ export function CanvasMinimap({
   boundsRef,
   viewRef,
   scheduleCameraUpdate,
+  onPanningChange,
 }: CanvasMinimapProps) {
 
   /* ---------- 全景缩略图 ---------- */
@@ -171,6 +174,7 @@ export function CanvasMinimap({
     e.stopPropagation() // 别让画布把它当成「空地点击」清选择
     e.currentTarget.setPointerCapture(e.pointerId)
     minimapDragRef.current = true
+    onPanningChange?.(true)
     jumpByMinimap(e.clientX, e.clientY)
   }
   const onMinimapPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -180,6 +184,7 @@ export function CanvasMinimap({
   }
   const onMinimapPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
     minimapDragRef.current = false
+    onPanningChange?.(false)
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId)
   }
 

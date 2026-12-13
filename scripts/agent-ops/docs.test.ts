@@ -107,6 +107,14 @@ export async function apiNameTests() {
     'node.groupAdd': "'no-such-group', 'no-such-member'",
     'node.groupRemove': "'no-such-group', 'no-such-member'",
     'node.help': "'doc'",
+    // 文件内容说明库：清单 / 单类型说明 / 内容校验（Node 探针只问名字注册）
+    'fileSpec.list': '',
+    'fileSpec.get': "'exam'",
+    'fileSpec.validate': "{ id: 'exam', content: '<exam version=\"1\"></exam>' }",
+    // 出卷与课堂 XML：注册在 sandbox 的独立能力，行为由 fileContent / classroom 单测钉住
+    'exam.create': "{ title: '探针卷', kind: 'quiz', level: 'easy', minutes: 0, questions: [] }",
+    'classroom.xml': "{}",
+    'classroom.parse': "'<lesson version=\"1\"></lesson>'",
     // 持久化函数（创建/列表/删除/调用）
     'method.list': '',
     'method.create': "{ name: '探针函数', code: '((api)=>{ return 1 })' }",

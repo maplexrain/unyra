@@ -25,30 +25,60 @@ interface ParsedTag {
 export function parseAttributes(attrStr: string): { attrs: Record<string, string>; slotName?: string } {
   const attrs: Record<string, string> = {}
   let slotName: string | undefined
+  if (!attrStr || !attrStr.trim()) return { attrs, slotName }
 
-  if (!attrStr || !attrStr.trim()) {
-    return { attrs, slotName }
-  }
+  /*
+   * 不能再用一条全局正则扫 `#...`：属性值里的颜色 `#a8432f` 也会命中，
+   * 把真正的插槽名覆盖掉（Plot 的 `#fn color="#a8432f"` 就是这么丢的）。
+   * 这里按字符顺序消费：普通 key 的等号后内容整体吃掉，引号里的 # 不再当插槽；
+   * 只有位于属性边界上的 #name 才是插槽。
+   */
+  let i = 0
+  const isNameChar = (ch: string) => /[a-zA-Z0-9_-]/.test(ch)
+  while (i < attrStr.length) {
+    while (i < attrStr.length && /\s/.test(attrStr[i]!)) i++
+    if (i >= attrStr.length) break
 
-  // 匹配 #slotName 或 key="val" / key='val' / key=val / 裸 key。
-  // 引号必须成对：双引号里允许出现单引号（LaTeX 的 f'(x) 不能把属性截断）。
-  const attrRegex =
-    /(?:#([a-zA-Z0-9_-]+)(?:=(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?)|(?:([a-zA-Z0-9_-]+)(?:=(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?)/g
+    const isSlot = attrStr[i] === '#'
+    if (isSlot) i++
+    const nameStart = i
+    while (i < attrStr.length && isNameChar(attrStr[i]!)) i++
+    if (i === nameStart) {
+      i++
+      continue
+    }
+    const name = attrStr.slice(nameStart, i)
+    let value = 'true'
 
-  let match: RegExpExecArray | null
-  while ((match = attrRegex.exec(attrStr)) !== null) {
-    if (match[1]) {
-      // 命中 #slotName
-      const name = match[1]
+    // 等号两侧允许空白；值可为双引号 / 单引号 / 裸 token。
+    const afterName = i
+    while (i < attrStr.length && /\s/.test(attrStr[i]!)) i++
+    if (attrStr[i] === '=') {
+      i++
+      while (i < attrStr.length && /\s/.test(attrStr[i]!)) i++
+      const quote = attrStr[i]
+      if (quote === '"' || quote === "'") {
+        i++
+        const valueStart = i
+        while (i < attrStr.length && attrStr[i] !== quote) i++
+        value = attrStr.slice(valueStart, i)
+        if (i < attrStr.length) i++
+      } else {
+        const valueStart = i
+        while (i < attrStr.length && !/\s/.test(attrStr[i]!)) i++
+        value = attrStr.slice(valueStart, i) || 'true'
+      }
+    } else {
+      // 没有等号：回退到名字末尾，后续 token 继续按普通属性/插槽解析。
+      i = afterName
+    }
+
+    if (isSlot) {
       slotName = name
-      const val = match[2] ?? match[3] ?? match[4] ?? 'true'
-      attrs[`#${name}`] = val
-      attrs[name] = val
-    } else if (match[5]) {
-      // 普通属性 key="value"
-      const key = match[5]
-      const val = match[6] ?? match[7] ?? match[8] ?? 'true'
-      attrs[key] = val
+      attrs[`#${name}`] = value
+      attrs[name] = value
+    } else {
+      attrs[name] = value
     }
   }
 
@@ -57,6 +87,17 @@ export function parseAttributes(attrStr: string): { attrs: Record<string, string
 
 /** 词法扫描所有 HTML-like 标签 */
 function scanTags(source: string): ParsedTag[] {
+  /*
+   * AI 常把插槽写成 `<div #question">…</div>`（#slot 后多一个引号）。
+   *
+   * 这种写法会让下面的标签正则把引号当成属性值的开头，直到下一个引号才闭合，
+   * 结果是**整段插槽标签都扫不到**：Quiz 只剩 title，question 退化成 rawText，
+   * answer 直接消失。插槽名后的孤立引号没有任何合法含义，这里先抹掉再扫。
+   */
+  const normalized = source.replace(/<[^>]*>/g, (tag) =>
+    // 只抹「属性边界上的 #slot 后紧跟引号」；颜色值 "#a8432f" 里的 # 不能被误伤
+    tag.replace(/(?<![\w"'=])(#[a-zA-Z0-9_-]+)["'](?=\s|\/?>)/g, '$1 '),
+  )
   const tags: ParsedTag[] = []
   // 匹配 <tag ...>, </tag>, <tag ... />
   // 属性部分安全匹配引号包裹的内容
@@ -64,7 +105,7 @@ function scanTags(source: string): ParsedTag[] {
     /<(\/)?([a-zA-Z0-9_-]+)((?:\s+(?:[^>"']|"[^"]*"|'[^']*')*?)?)\s*(\/)?>/g
 
   let match: RegExpExecArray | null
-  while ((match = tagRegex.exec(source)) !== null) {
+  while ((match = tagRegex.exec(normalized)) !== null) {
     tags.push({
       isClose: Boolean(match[1]),
       isSelfClose: Boolean(match[4]),

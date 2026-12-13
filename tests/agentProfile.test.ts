@@ -231,14 +231,14 @@ describe('agentWfGrant（工作流授权面：内置规程面按分工固定 + �
   it('运行时 apiAllow：role 固定面 + 固定联网面，领域能力仍在 work', () => {
     for (const voice of AGENT_VOICES) {
       const allow = agentRuntimeApiAllow(voice)
-      const fixed = ['node', 'memory', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'workflow']
+      const fixed = ['node', 'memory', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'workflow', 'fileSpec']
       expect(allow.slice(0, fixed.length)).toEqual(fixed)
       // agentAdmin 只在女娲龟派出的 work 面；role 自己永远调不到
       expect(allow).not.toContain('agentAdmin')
       expect(allow).not.toContain('core')
       expect(allow).toContain('node')
-      // node 组只放 list / get / search 三道只读口，写操作仍然只在 work 手里
-      expect(agentRuntimeApiMethods(voice)).toEqual({ node: ['list', 'get', 'search'] })
+      // node 组只放 list / get / search 三道只读口，fileSpec 只放清单；写操作仍然只在 work 手里
+      expect(agentRuntimeApiMethods(voice)).toEqual({ fileSpec: ['list'], node: ['list', 'get', 'search'] })
       expect(allow).not.toContain('exam')
       expect(allow).not.toContain('browser')
       expect(allow).not.toContain('classroom')
@@ -312,7 +312,7 @@ describe('profiles 声部 id 契约', () => {
     }
     // 所有 role 一样：沟通 + 调度固定面，外加 see / compact / 固定联网
     const dispatcher = agentRuntimeApiAllow('dispatcher')
-    expect(dispatcher).toEqual(['node', 'memory', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'workflow', 'see', 'compact', 'fetch'])
+    expect(dispatcher).toEqual(['node', 'memory', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'workflow', 'fileSpec', 'see', 'compact', 'fetch'])
     expect(dispatcher).toContain('node')
     expect(dispatcher).toContain('web')
     expect(dispatcher).toContain('delivery')

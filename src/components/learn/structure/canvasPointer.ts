@@ -14,7 +14,7 @@ import { cardWidthOf, type EdgeStyle } from '../../../learn/structure'
 import type { NodeKind } from '../../../learn/v4/types'
 import { t } from '../../../i18n'
 import { clientToLocal, dropAnchorAt, ghostSizeOf } from './canvasCoords'
-import { PALETTE, type ChannelResult, type Gesture, type MenuState } from './canvasTypes'
+import { PALETTE, type ChannelResult, type Gesture, type MenuState, type PalettePreset } from './canvasTypes'
 import {
   edgeAt,
   hitTest,
@@ -43,6 +43,41 @@ function groupMemberAtPoint(group: CardView, clientX: number, clientY: number): 
   const member = group.members?.find((m) => m.uuid === memberId)
   return member ? { ...group, uuid: member.uuid, kind: member.kind, title: member.title, members: undefined } : null
 }
+
+/** 文件组二级项落成节点时的初始数据：只决定标题 / viewer，不伪造文件内容 */
+function paletteExtraOf(
+  kind: NodeKind,
+  preset?: PalettePreset,
+): Record<string, unknown> | undefined {
+  if (kind !== 'file') return undefined
+  const blank = { manualPath: true, pathBound: false }
+  switch (preset) {
+    case 'superdoc':
+      return { title: '超级文档', data: { ...blank, viewer: 'superdoc' } }
+    case 'classroom':
+      return { title: '课堂', data: { ...blank, viewer: 'classroom' } }
+    case 'exam':
+      return {
+        title: '未命名试卷',
+        data: {
+          ...blank,
+          viewer: 'exam',
+          exam: { examKind: 'quiz', level: 'medium', minutes: 0, questions: [], attempts: [] },
+        },
+      }
+    case 'markdown':
+      return { title: '未命名.md', data: blank }
+    case 'txt':
+      return { title: '未命名.txt', data: blank }
+    case 'tex':
+      return { title: '未命名.tex', data: blank }
+    case 'word':
+      return { title: '未命名.docx', data: blank }
+    default:
+      return { title: '文件', data: blank }
+  }
+}
+
 
 /** 指针/手势 hook 需要的宿主状态与邻接动作 */
 export interface CanvasPointerDeps {
@@ -77,7 +112,10 @@ export interface CanvasPointerDeps {
   flushPendingCamera: () => void
   setAnimating: Dispatch<SetStateAction<boolean>>
   fit: () => void
-  focusCard: (card: CardView) => void
+  /** 单击节点：选中 + 聚焦（宿主负责记录/恢复镜头） */
+  onFocusNode: (uuid: string) => void
+  /** 双击节点：聚焦但不记录、也不恢复镜头 */
+  onFocusNodeNoRestore: (card: CardView) => void
   toWorld: (clientX: number, clientY: number) => { x: number; y: number }
   /* ---------- useCanvasActions ---------- */
   report: (r: ChannelResult) => boolean
@@ -97,6 +135,11 @@ export interface CanvasPointerDeps {
     at?: { x: number; y: number },
     extra?: Record<string, unknown>,
   ) => { uuid: string; title?: string } | { error: string }
+  /** 文件二级项：先落真实文件再建节点（异步） */
+  onCreateFilePreset?: (
+    preset: PalettePreset,
+    under: string | null,
+  ) => Promise<{ uuid: string; title?: string; toast?: string } | { error: string }>
   onToast?: (msg: string) => void
 }
 
@@ -126,7 +169,8 @@ export function useCanvasPointer({
   flushPendingCamera,
   setAnimating,
   fit,
-  focusCard,
+  onFocusNode,
+  onFocusNodeNoRestore,
   toWorld,
   report,
   removeNode,
@@ -137,6 +181,7 @@ export function useCanvasPointer({
   onDisconnect,
   onAddToGroup,
   onCreateNode,
+  onCreateFilePreset,
   onToast,
 }: CanvasPointerDeps) {
 
@@ -163,6 +208,9 @@ export function useCanvasPointer({
   /** 从列表拖出来的那一下：指针的屏幕坐标 */
   const [paletteAt, setPaletteAt] = useState<{ x: number; y: number } | null>(null)
   const [paletteKind, setPaletteKind] = useState<NodeKind | null>(null)
+  const [palettePreset, setPalettePreset] = useState<PalettePreset | null>(null)
+  /** 拖拽镜头期间左侧节点列表收起，松手后恢复 */
+  const [panning, setPanning] = useState(false)
   /** 正被拖到哪张归纳卡上（只做视觉缩放反馈，松手才写归纳引用） */
   const [dragOverGroupId, setDragOverGroupId] = useState<string | null>(null)
   /** 空格按住时左键也能拖画布（见 onPointerDown） */
@@ -267,6 +315,7 @@ export function useCanvasPointer({
     (e: React.PointerEvent<HTMLDivElement>) => {
       if (tourOpen) return
       flushPendingCamera()
+      setPanning(false)
       // 一按住先收起连线 hover；节点焦点保留到真正的 pointermove 再换，单击不会闪掉上下游
       setHoverEdge(null)
       const target = e.target as HTMLElement
@@ -296,6 +345,7 @@ export function useCanvasPointer({
         }
         el.setPointerCapture(e.pointerId)
         const cam = cameraRef.current
+        setPanning(true)
         gestureRef.current = { mode: 'pan', startX: e.clientX, startY: e.clientY, camX: cam.x, camY: cam.y }
         return
       }
@@ -314,8 +364,18 @@ export function useCanvasPointer({
       const paletteEl = target.closest<HTMLElement>('[data-palette-kind]')
       if (paletteEl) {
         const kind = paletteEl.dataset.paletteKind as NodeKind
-        gestureRef.current = { mode: 'palette', kind }
+        const preset = paletteEl.dataset.palettePreset as PalettePreset | undefined
+        const groupToggle = paletteEl.dataset.paletteGroupToggle
+        gestureRef.current = {
+          mode: 'palette',
+          kind,
+          startX: e.clientX,
+          startY: e.clientY,
+          ...(preset ? { preset } : {}),
+          ...(groupToggle ? { groupToggle } : {}),
+        }
         setPaletteKind(kind)
+        setPalettePreset(preset ?? null)
         setPaletteAt({ x: e.clientX, y: e.clientY })
         return
       }
@@ -502,6 +562,7 @@ export function useCanvasPointer({
         return
       }
       setPaletteAt({ x: e.clientX, y: e.clientY })
+      if (Math.hypot(e.clientX - g.startX, e.clientY - g.startY) > 4) g.moved = true
       // 记录「离开过列表」：一直在列表上晃然后松手，是放回去，不是放置
       const listRect = paletteRef.current?.getBoundingClientRect()
       if (
@@ -517,6 +578,7 @@ export function useCanvasPointer({
   const onPointerUp = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
       flushPendingCamera()
+      setPanning(false)
       const g = gestureRef.current
       gestureRef.current = null
       if (g && g.mode === 'pan') {
@@ -565,6 +627,9 @@ export function useCanvasPointer({
         } else if (!g.moved && (g.openTitle || g.openMember)) {
           const card = g.openMember ? memberCardOf(cards, g.openMember) : cards.find((c) => c.uuid === g.id)
           if (card) openNode(card)
+        } else if (!g.moved) {
+          // 单击卡身（非标题 / 非归纳行）：选中即聚焦；镜头快照由宿主在聚焦前记录
+          onFocusNode(g.id)
         }
         setDraft(null)
         return
@@ -599,6 +664,8 @@ export function useCanvasPointer({
         if (found.length === 1) {
           setSelectedId(found[0].uuid)
           setMultiIds(null)
+          // 选框只圈中一个节点时，和直接点它一样进入聚焦
+          onFocusNode(found[0].uuid)
         } else {
           setMultiIds(new Set(found.map((c) => c.uuid)))
           setSelectedId(null)
@@ -609,19 +676,26 @@ export function useCanvasPointer({
       if (g.mode === 'palette') {
         setPaletteAt(null)
         setPaletteKind(null)
-        if (!g.leftList) {
-          /*
-           * 没离开过列表就松手 = 把它放回去了，不建。快速拖一下可能连一次
-           * pointermove 都没发出来，所以这里按**松手位置**补判一次。
-           */
-          const listRect = paletteRef.current?.getBoundingClientRect()
-          const inList =
-            !!listRect &&
-            e.clientX >= listRect.left &&
-            e.clientX <= listRect.right &&
-            e.clientY >= listRect.top &&
-            e.clientY <= listRect.bottom
-          if (inList) return
+        setPalettePreset(null)
+        /*
+         * 松手还在列表里 = 把它放回去了，不建。快速拖一下可能连一次
+         * pointermove 都没发出来，所以这里按**松手位置**补判一次。
+         */
+        const listRect = paletteRef.current?.getBoundingClientRect()
+        const inList =
+          !!listRect &&
+          e.clientX >= listRect.left &&
+          e.clientX <= listRect.right &&
+          e.clientY >= listRect.top &&
+          e.clientY <= listRect.bottom
+        if (inList) {
+          // 「文件」一级项既能拖出普通文件，也能单击开合二级项
+          if (!g.moved && g.groupToggle) {
+            paletteRef.current
+              ?.querySelector<HTMLButtonElement>(`[data-palette-group="${g.groupToggle}"]`)
+              ?.click()
+          }
+          return
         }
 
         /*
@@ -637,40 +711,59 @@ export function useCanvasPointer({
            */
           const dropAt = dropAnchorAt(world2, ghostSizeOf(g.kind).width, ghostSizeOf(g.kind).height)
           const target = hitTest(cards, world2.x, world2.y, height)
-          if (!onCreateNode) return
           // 归纳卡不接收建边：它只通过「拖节点进卡」来收纳成员
           const under = target && target.kind !== 'group' ? target.uuid : null
+
+          const finish = (r: { uuid: string; title?: string; toast?: string }) => {
+            if (!under) writePos(r.uuid, dropAt.x, dropAt.y)
+            setSelectedId(r.uuid)
+            if (r.toast) {
+              onToast?.(r.toast)
+              return
+            }
+            onToast?.(
+              g.kind === 'directory'
+                ? t('已建一枚目录节点：右键卡片 →「设置路径」声明一条真实路径，之后 agent 可以读写它下面的所有文件')
+                : g.kind === 'group'
+                  ? t('已建一张归纳卡：把非归纳节点拖进来，它只做视觉收纳')
+                  : g.kind === 'file'
+                    ? g.preset === 'exam'
+                      ? t('已创建试卷文件「{0}」：点卡片上的「生成试卷」让 AI 出题', r.title || '')
+                      : t('已创建文件「{0}」', r.title || '')
+                    : g.kind === 'exam'
+                      ? t('已放一份空试卷：点卡片上的「生成试卷」让 AI 出题')
+                      : t('已建文档「{0}」：点标题打开写正文', r.title || ''),
+            )
+          }
+
+          if (g.kind === 'file' && g.preset && onCreateFilePreset) {
+            void onCreateFilePreset(g.preset, under)
+              .then((r) => {
+                if ('error' in r) onToast?.(r.error)
+                else finish(r)
+              })
+              .catch((err: unknown) => {
+                console.error('创建文件失败', err)
+                onToast?.(t('创建文件失败'))
+              })
+            return
+          }
+          if (!onCreateNode) return
           const r = onCreateNode(
             g.kind,
             under,
             under ? undefined : dropAt,
-            g.kind === 'file' ? { data: { manualPath: true, pathBound: false } } : undefined,
+            paletteExtraOf(g.kind, g.preset),
           )
           if ('error' in r) {
             onToast?.(r.error)
             return
           }
-          if (!under) writePos(r.uuid, dropAt.x, dropAt.y)
-          setSelectedId(r.uuid)
-          onToast?.(
-            g.kind === 'exam'
-              ? t('已放一份空试卷：点卡片上的「生成试卷」让 AI 出题')
-              : g.kind === 'superdoc'
-                ? t('已放一份空超级文档「{0}」：点「生成超级文档」让 AI 来写', r.title || '')
-                : g.kind === 'directory'
-                  ? t('已建一枚目录节点：右键卡片 →「设置路径」声明一条真实路径，之后 agent 可以读写它下面的所有文件')
-                  : g.kind === 'classroom'
-                    ? t('已建课堂「{0}」：点标题打开 16:9 连续播放课件', r.title || '')
-                    : g.kind === 'group'
-                      ? t('已建一张归纳卡：把非归纳节点拖进来，它只做视觉收纳')
-                      : g.kind === 'file'
-                        ? t('已建文件节点「{0}」', r.title || '')
-                        : t('已建文档「{0}」：点标题打开写正文', r.title || ''),
-          )
+          finish(r)
         }
       }
     },
-    [cards, draft, height, marquee, onCreateNode, onAddToGroup, onToast, openNode, removeNode, toWorld, tryConnect, writePos, writePositions, setMultiIds, containerRef, flushPendingCamera, setDraft, setSelectedId, paletteRef],
+    [cards, draft, height, marquee, onCreateNode, onCreateFilePreset, onAddToGroup, onToast, openNode, removeNode, toWorld, tryConnect, writePos, writePositions, setMultiIds, containerRef, flushPendingCamera, setDraft, setSelectedId, paletteRef, onFocusNode],
   )
 
   /* ---------- 双击 ---------- */
@@ -696,9 +789,9 @@ export function useCanvasPointer({
       // 双击标题 = 打开（第一下点标题已经把文档开了），不再聚焦
       if (down.openTitle) return
       const card = cards.find((c) => c.uuid === down.id)
-      if (card) focusCard(card)
+      if (card) onFocusNodeNoRestore(card)
     },
-    [fit, cards, focusCard],
+    [fit, cards, onFocusNodeNoRestore],
   )
 
   /* ---------- 右键菜单 ---------- */
@@ -804,6 +897,8 @@ export function useCanvasPointer({
     marquee,
     paletteAt,
     paletteKind,
+    palettePreset,
+    panning,
     candidateIds,
   }
 }

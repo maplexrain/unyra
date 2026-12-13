@@ -57,7 +57,7 @@ import {
   visibleTabs,
   withGroup,
 } from '../../learn/groups'
-import { isAlwaysPinnedRef, isTabPinned, reorderTabs, tabTitle, tabTrail, fileNameOf as localFileNameOf } from '../../learn/tabs'
+import { isAlwaysPinnedRef, isTabPinned, reorderTabs, fileNameOf as localFileNameOf } from '../../learn/tabs'
 import type { BrowserDeps } from '../../learn/web/browserOps'
 import { webviewOf } from '../../learn/web/webviewRegistry'
 import {
@@ -72,6 +72,7 @@ import {
   visibleAgentTabs,
 } from '../../learn/agentTabs'
 import { attemptBrief, examAttempted, examTotalPoints } from '../../learn/exam'
+import { examRecordOf, toExam } from '../../learn/v4/examOps'
 import { useExamBridge } from '../../learn/useExamBridge'
 import { nodeDocRel } from '../../learn/store'
 import { loadAgentSettings, subscribeAgentSettings } from '../../agent/settings'
@@ -79,7 +80,6 @@ import ExportDialog from './ExportDialog'
 import StructOverlay from './workspace/StructOverlay'
 import { useVimGlobalTabOps } from './workspace/useVimGlobalTabOps'
 import { queueOf, shouldEnqueue } from '../../learn/agentQueue'
-import { nodePathOf } from '../../learn/paths'
 import { nodeDocPath } from '../../learn/store/assets'
 import { createNodeDocImageResolver, type LocalImageResolver } from '../../lib/docImages'
 import { revealLocalFile, revealPath } from '../../lib/storage'
@@ -135,9 +135,11 @@ import { useScreenshotTool } from './workspace/useScreenshotTool'
 import { usePluginWorkspaceHost } from './workspace/usePluginWorkspaceHost'
 import { useMemoryActions } from './workspace/useMemoryActions'
 import { useFavorites } from './workspace/useFavorites'
+import { buildTabTrails } from './workspace/tabTrails'
 import { useUnrTransfer } from './workspace/useUnrTransfer'
 import { useWsActions } from './workspace/useWsActions'
 import { useCanvasChannel } from './workspace/useCanvasChannel'
+import { useFileContentHydration } from './workspace/useFileContentHydration'
 import { useTabNodeActions } from './workspace/useTabNodeActions'
 import { useAgentTabActions } from './workspace/useAgentTabActions'
 import { useDeleteFlows } from './workspace/useDeleteFlows'
@@ -390,8 +392,8 @@ export default function LearnWorkspace({
    */
   const examTabTitle = useCallback(
     (examId: string, attemptId: string): string | undefined => {
-      const rec = getNodeOfKind(store, examId, 'exam')
-      const exam = rec ? ({ id: rec.id, nodeId: '', goalId: rec.goalId, title: rec.title, ...rec.data, createdAt: rec.createdAt } as unknown as import('../../learn/exam').Exam) : null
+      const rec = examRecordOf(store, examId)
+      const exam = rec ? toExam(store, rec) : null
       const attempt = exam?.attempts.find((a) => a.id === attemptId)
       if (!exam || !attempt) return undefined
       const when = new Date(attempt.startedAt)
@@ -409,36 +411,8 @@ export default function LearnWorkspace({
    */
   const webMetaRef = useRef<Record<string, WebTabMeta>>({})
 
-  /**
-   * 同名页签的**路径后缀**（键 = 页签 id）。
-   *
-   * 两份文档可以叫同一个名字：两个节点各有一份「错题本」，两个目录各有一个 notes.md。
-   * 页签上只看名字就分不清点哪个，而名字恰恰是页签唯一说得清的事。
-   *
-   * **只在真有重名时给**：平时每一条都拖着一串路径，等于把一种少见情况摊到每一次阅读上。
-   * 后缀是「它住在哪儿」——节点类取节点到目标的路径（「极限/夹逼定理」），本地文件取所在目录。
-   */
-  const tabTrails = useMemo(() => {
-    const names = tabs.map((t) =>
-      tabTitle(t.ref, (id) => nodeById(store, id)?.title, examTabTitle, (id) => getNode(store, id)?.title ?? store.videos?.find((v) => v.id === id)?.title),
-    )
-    const count = new Map<string, number>()
-    for (const n of names) count.set(n, (count.get(n) ?? 0) + 1)
-    const out: Record<string, string> = {}
-    tabs.forEach((t, i) => {
-      if ((count.get(names[i]) ?? 0) < 2) return
-      out[t.id] = tabTrail(
-        t.ref,
-        (id) => {
-          const node = nodeById(store, id)
-          return node ? nodePathOf(store, node.goalId, id) : ''
-        },
-        // 记忆页签的后缀是目标本身（多个目标各开一枚「记忆管理」时靠它区分）
-        (gid) => store.goals.find((g) => g.id === gid)?.question ?? '',
-      )
-    })
-    return out
-  }, [tabs, store, examTabTitle])
+  /** 同名页签的路径后缀：仅在真有重名时给，规则见 workspace/tabTrails。 */
+  const tabTrails = useMemo(() => buildTabTrails(store, tabs, examTabTitle), [tabs, store, examTabTitle])
 
   /**
    * 焦点格那一份文档的全部派生值（节点、正文、视图、标题、暂存…）。
@@ -583,9 +557,9 @@ export default function LearnWorkspace({
   const agent = useAgent({
     afterNodeEdit: (uuid, kind) => {
       // 出卷后的视觉自检：带图题渲染成位图交给模型看，坏图自动重画（见 examImageCheck）
-      if (kind !== 'exam') return
+      if (kind !== 'exam' && kind !== 'file') return
       const s0 = getLatest()
-      const exam = getNodeOfKind(s0, uuid, 'exam')
+      const exam = examRecordOf(s0, uuid)
       if (exam && hasExamFigures(exam.data.questions)) void selfCheckExamFigures({ getLatest, set, onToast }, exam.id, exam.data.questions)
     },
     store,
@@ -614,7 +588,14 @@ export default function LearnWorkspace({
       toast: onToast,
       // ui.superdoc：打开/切到某节点的超级文档页签；删掉的那份打不开（不静默开空页签）
       openSuper: ({ nodeId, name }) => {
-        const target = getSuperdocsOfDoc(getLatest(), nodeId).find((d) => d.title === name); if (!target) return { opened: false }
+        const latest = getLatest()
+        const direct = getNodeOfKind(latest, nodeId, 'file')
+        if (direct?.data.viewer === 'superdoc') {
+          openTabRef.current({ kind: 'super', nodeId: direct.id })
+          return { opened: true }
+        }
+        const target = getSuperdocsOfDoc(latest, nodeId).find((d) => d.title === name)
+        if (!target) return { opened: false }
         openTabRef.current({ kind: 'super', nodeId: target.id })
         return { opened: true }
       },
@@ -1062,7 +1043,7 @@ export default function LearnWorkspace({
         return
       }
       const st = getLatest()
-      const ex = getNodeOfKind(st, examId, 'exam'); const host = ex ? getParent(st, ex.id) : undefined
+      const ex = examRecordOf(st, examId); const host = ex ? getParent(st, ex.id) : undefined
       agent.runWorkflow('exam-grade', {
         nodeId: host?.id,
         params: { target: host?.id ?? '', examId, attemptId },
@@ -1247,6 +1228,9 @@ export default function LearnWorkspace({
     setExamDeleteStage,
     pushUndo,
   })
+
+  /* ---------- 试卷 / 课堂文件：卡面摘要以 .exam.xml / .lesson.xml 为事实源，后台回填缓存 ---------- */
+  useFileContentHydration({ store, set })
 
   const handleOutlineFocusHandled = useCallback(() => setOutlineFocus(null), [])
   const { makeWebNode, makeFileNode, ensureWebNode, patchFileNode } = useTabNodeActions({

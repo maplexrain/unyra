@@ -19,8 +19,9 @@ import { writeUserBinary } from '../../../lib/storage'
 import type { ExamActions, NodeDocActions } from '../explorer/types'
 import type { NodeKind } from '../../../learn/v4/types'
 import { findUpstreamDoc, getNode, getNodeOfKind, getParent } from '../../../learn/v4/selectors'
+import { examRecordOf } from '../../../learn/v4/examOps'
 import { t } from '../../../i18n'
-import type { ChannelResult, MenuState } from './canvasTypes'
+import type { ChannelReply, ChannelResult, MenuState } from './canvasTypes'
 import type { CardView, CanvasEdge } from './structureView'
 
 /** 动作 hook 需要的宿主能力与共享状态 */
@@ -45,7 +46,9 @@ export interface CanvasActionsDeps {
   ) => { uuid: string; title?: string } | { error: string }
   /** 改笔记名（宿主走笔记节点的 editContent） */
   onRenameNote?: (noteUuid: string, to: string) => ChannelResult
-  onBindFile?: (nodeUuid: string, patch: { fileKind?: FileNodeKind; url?: string; title?: string; titleCustomized?: boolean; pathBound?: boolean; manualPath?: boolean }) => ChannelResult
+  /** 通用改名：所有节点标题都走这一条 */
+  onRenameNode?: (nodeUuid: string, title: string) => ChannelReply
+  onBindFile?: (nodeUuid: string, patch: { fileKind?: FileNodeKind; url?: string; title?: string; titleCustomized?: boolean; pathBound?: boolean; manualPath?: boolean; contentEmpty?: boolean; viewerMeta?: Record<string, number> }) => ChannelResult
   onUpdateVideoNode?: (nodeUuid: string, patch: { input?: string; title?: string; titleCustomized?: boolean }) => ChannelResult
   onOpenVideo?: (videoId: string) => void
   onOpenVideoNode?: (nodeUuid: string) => void
@@ -75,6 +78,7 @@ export function useCanvasActions({
   onConnect,
   onCreateNode,
   onRenameNote,
+  onRenameNode,
   onBindFile,
   onUpdateVideoNode,
   onOpenVideo,
@@ -238,7 +242,7 @@ export function useCanvasActions({
         return
       }
       if (card.kind === 'exam') {
-        const exam = getNodeOfKind(store, card.uuid, 'exam')
+        const exam = examRecordOf(store, card.uuid)
         const examHost = exam ? docHost : undefined
         if (exam && !examHost) {
           onToast?.(t('这份试卷还没绑到文档上：拖线连到某张文档卡之后就能开考'))
@@ -312,6 +316,16 @@ export function useCanvasActions({
 
   const saveRename = useCallback(
     (card: CardView, to: string) => {
+      if (onRenameNode) {
+        const reply = onRenameNode(card.uuid, to)
+        if (reply instanceof Promise) {
+          void reply.then((r) => report(r))
+        } else {
+          report(reply)
+        }
+        setMenu(null)
+        return
+      }
       if (card.kind === 'file') {
         if (onBindFile) {
           report(onBindFile(card.uuid, { title: to.trim(), titleCustomized: true }))
@@ -333,7 +347,7 @@ export function useCanvasActions({
       report(onRenameNote(card.uuid, to.trim()))
       setMenu(null)
     },
-    [onRenameNote, report, onBindFile, onUpdateVideoNode, setMenu],
+    [onRenameNode, onRenameNote, report, onBindFile, onUpdateVideoNode, setMenu],
   )
 
   const onCanvasDragOver = useCallback((e: React.DragEvent) => {

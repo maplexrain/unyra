@@ -44,7 +44,7 @@ export function badgeOf(kind: NodeKind): string {
 export interface ToneSourceCard {
   kind: NodeKind
   title: string
-  file?: { fileKind?: string; url?: string }
+  file?: { fileKind?: string; url?: string; viewer?: string }
 }
 
 /** 从文件名或地址里取后缀；查询串 / 锚点 / 目录路径都不算 */
@@ -152,10 +152,17 @@ export function toneStyleOf(card: ToneSourceCard): Record<'--tone', string> {
   return { '--tone': toneCssOf(toneKeyOf(card)) }
 }
 
-/** 文件卡徽章显示真实后缀（PDF / TEX / DOCX），而不是笼统的「文件」 */
+/** 文件卡徽章显示真实后缀（PDF / TEX / DOCX），试卷 / 课堂按第二后缀区分 */
 export function fileTypeLabelOf(card: ToneSourceCard): string {
   if (card.kind !== 'file') return ''
-  const ext = fileExtensionOf(card.file?.url ?? '') || fileExtensionOf(card.title)
+  const viewer = card.file?.viewer
+  if (viewer === 'exam') return 'EXAM'
+  if (viewer === 'classroom') return 'LESSON'
+  if (viewer === 'superdoc') return 'SUPERDOC'
+  const source = card.file?.url ?? card.title
+  if (/\.exam\.xml$/i.test(source)) return 'EXAM'
+  if (/\.lesson\.xml$/i.test(source)) return 'LESSON'
+  const ext = fileExtensionOf(source) || fileExtensionOf(card.title)
   if (ext) return ext.toUpperCase().slice(0, 6)
   return card.file?.fileKind === 'web' ? 'WEB' : 'FILE'
 }

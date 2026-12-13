@@ -55,7 +55,14 @@ export interface CardView {
    * 卡上的目录树展开、授权提示都以它为准；解析失败（null）卡上显示待解析。
    */
   project?: { path: string; pathKind: ProjectPathKind; resolved: string | null; pathBound?: boolean }
-  file?: { fileKind: FileNodeKind; url: string; pathBound?: boolean }
+  file?: {
+    fileKind: FileNodeKind
+    url: string
+    pathBound?: boolean
+    viewer?: 'superdoc' | 'classroom' | 'exam'
+    /** 只有骨架、没有内容：卡面给「内容生成」而不是打开/考试 */
+    empty?: boolean
+  }
   /** 网页卡：logo、页面截图，以及地址（空串 = 待绑定，卡面出地址输入框；不显示 url 本身） */
   web?: { url: string; icon?: string; shot?: string; shotAspect?: number }
   video?: { videoId: string | null; input: string; confirmed: boolean }

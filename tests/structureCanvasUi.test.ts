@@ -31,7 +31,7 @@ function createTestStore(): LearnStore {
   }
 }
 describe('StructureCanvas 节点宇宙 UI 优化测试', () => {
-  it('节点列表卡移到顶部居中水平排列，只显示图标，悬停向下弹出 tip 显示类型', () => {
+  it('节点列表移到左侧纵向悬浮，「文件」展开出具体二级项', () => {
     const container = document.createElement('div')
     document.body.appendChild(container)
     const root = createRoot(container)
@@ -53,37 +53,47 @@ describe('StructureCanvas 节点宇宙 UI 优化测试', () => {
     const palette = container.querySelector('[data-tour="palette"]') as HTMLDivElement | null
     expect(palette).toBeTruthy()
 
-    // 1. 验证贴着画布顶部、按内容宽居中；不能铺满整条画布（inset-x-2 会把菜单拉满）
-    expect(palette?.className).toContain('top-4')
-    expect(palette?.className).toContain('left-1/2')
-    expect(palette?.className).toContain('-translate-x-1/2')
-    expect(palette?.className).toContain('justify-center')
-    expect(palette?.className).not.toContain('inset-x-2')
+    // 1. 左侧悬浮（缩略图下方），不再是顶部居中横排
+    expect(palette?.className).toContain('left-4')
+    expect(palette?.className).toContain('top-[12.25rem]')
+    expect(palette?.className).toContain('topo-palette')
+    expect(palette?.className).not.toContain('left-1/2')
+    expect(palette?.className).not.toContain('-translate-x-1/2')
 
-    // 2. 验证各个项目只显示图标，不显示常驻的类型 label，而是在 hover tip 中向下弹出
-    const items = palette?.querySelectorAll('[data-palette-kind]')
-    // 现在有 9 项（笔记节点已删除，含最后的「网页」待绑定卡与「归纳」卡）
-    expect(items?.length).toBe(9)
-    // 归纳必须真的在顶部节点列表里，且悬停 tip 能报出名字：它是最右一格，
-    // 画布变窄时最容易被 overflow 裁掉（见 topology-chrome.css 的 .topo-dock）
-    const groupItem = palette?.querySelector('[data-palette-kind="group"]')
-    expect(groupItem).toBeTruthy()
-    expect(groupItem?.querySelector('svg')).toBeTruthy()
-    expect(groupItem?.textContent).toContain('归纳')
+    // 2. 六个一级项：文档排第一，文件默认展开，视频 / 目录 / 网页 / 归纳节点随后
+    const topItems = palette?.querySelectorAll('[data-palette-top]') ?? []
+    expect(Array.from(topItems).map((item) => item.textContent?.trim())).toEqual([
+      '文档',
+      '文件',
+      '视频',
+      '目录',
+      '网页',
+      '归纳节点',
+    ])
+    const fileGroup = palette?.querySelector('[data-palette-group="file"]') as HTMLButtonElement | null
+    expect(fileGroup).toBeTruthy()
+    expect(fileGroup?.closest('[data-palette-top]')?.textContent).toContain('文件')
+    expect(fileGroup?.getAttribute('aria-expanded')).toBe('true')
 
-    items?.forEach((item) => {
-      // 包含图标
-      const svg = item.querySelector('svg')
-      expect(svg).toBeTruthy()
+    // 3. 文件组默认展开：试卷 超级文档 课堂 Markdown TXT Tex Word
+    const subItems = Array.from(palette?.querySelectorAll('[data-palette-sub="file"] [data-palette-kind]') ?? [])
+    expect(subItems.map((item) => item.getAttribute('data-palette-label'))).toEqual([
+      '试卷',
+      '超级文档',
+      '课堂',
+      'Markdown',
+      'TXT',
+      'Tex',
+      'Word',
+    ])
+    expect(subItems.every((item) => item.querySelector('svg'))).toBe(true)
 
-      // 按钮主体本身不含常驻 label 文本
-      // tip 存在于 absolute left-1/2 top-full 元素中
-      const tip = item.querySelector('span.pointer-events-none') as HTMLSpanElement | null
-      expect(tip).toBeTruthy()
-      expect(tip?.className).toContain('top-full')
-      expect(tip?.className).toContain('group-hover/palette-item:opacity-100')
-      expect(tip?.textContent?.trim().length).toBeGreaterThan(0)
+    // 4. 箭头仍可收起二级项
+    act(() => {
+      fileGroup?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     })
+    expect(fileGroup?.getAttribute('aria-expanded')).toBe('false')
+    expect(palette?.querySelector('[data-palette-sub="file"]')).toBeNull()
 
     act(() => {
       root.unmount()

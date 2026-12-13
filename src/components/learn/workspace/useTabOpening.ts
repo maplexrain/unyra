@@ -417,7 +417,15 @@ export function useTabOpening({
        */
       const intoPane = paneOpenTarget(s.docArea, ref, getAgentPane().open)
       const nodeId = tabNodeId(ref)
-      const node = nodeId ? nodeById(s, nodeId) : undefined
+      /*
+       * 本地文件页签本身没有 nodeId（tabKey 用 fileNodeId / path），但文件节点点开的
+       * 页签必须把激活节点与目标一起切到文件所属处；否则跨目标点开 HTML/文本时，
+       * 页签落在旧目标的组里，资源管理器还高亮旧节点——看起来就是「跳到别的目标」。
+       */
+      const boundFileNode =
+        ref.kind === 'local' && ref.fileNodeId ? nodeById(s, ref.fileNodeId) : undefined
+      if (ref.kind === 'local' && ref.fileNodeId && !boundFileNode) return
+      const node = nodeId ? nodeById(s, nodeId) : boundFileNode
       if (nodeId && !node && !freeNote && !isGoalOutline) return
       const wasActive = focusedTab(s.docArea)?.id === tabKey(ref)
       const base = node

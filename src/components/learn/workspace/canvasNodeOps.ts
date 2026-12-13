@@ -9,9 +9,10 @@ import type { LearnStore } from '../../../learn/types'
 import { getV4Graph } from '../../../learn/v4/selectors'
 import { commitGraphInStore, deleteNodeInStore } from '../../../learn/v4/storeOps'
 import { addGroupMember, createNode, linkNodes, removeGroupMember, reorderGroupMember, unlinkNodes, updateNode } from '../../../learn/v4/ops'
-import type { NodeKind, NodePatch, V4GraphSlice } from '../../../learn/v4/types'
+import type { NodeKind, NodePatch, NodeRecord, V4GraphSlice } from '../../../learn/v4/types'
 import { kindLabel } from '../../../learn/v4/registry'
 import type { ChannelResult } from '../structure/canvasTypes'
+import { renameFileNodeInStore } from '../../../learn/v4/fileRename'
 
 interface Ctx {
   getLatest: () => LearnStore
@@ -126,6 +127,33 @@ export function canvasNodeOps({ getLatest, set }: Ctx) {
       return { error: '笔记节点已删除；文件节点改名请直接改节点标题' }
     },
 
+    /**
+     * 通用改名：文件节点连同真实文件 / manifest / 已开页签一起改；其它类型只改标题。
+     * 文件改名要走磁盘，因此是 async——调用方必须等回执再判定成败。
+     */
+    async renameNode(id: string, title: string): Promise<ChannelResult> {
+      const slice = getV4Graph(getLatest())
+      const node = slice.nodes[id]
+      if (!node) return { error: '这个节点已经不在了' }
+      const value = title.trim()
+      if (!value) return { error: '节点标题不能为空' }
+      if (node.kind === 'file') {
+        const file = node as NodeRecord<'file'>
+        /* 网页卡与还没绑路径的空文件卡：没有磁盘文件可搬，只改卡面标题 */
+        if (file.data.fileKind === 'web' || !file.data.url) {
+          return update(id, { title: value, data: { titleCustomized: true } })
+        }
+        const r = await renameFileNodeInStore(getLatest(), id, value)
+        if (!r.ok) return { error: r.error }
+        set(r.store)
+        return { ok: true }
+      }
+      if (node.kind === 'video' || node.kind === 'web') {
+        return update(id, { title: value, data: { titleCustomized: true } })
+      }
+      return update(id, { title: value })
+    },
+
     createChildDoc(ownerId: string, title: string): string | null {
       const r = create('doc', ownerId, { title })
       return 'uuid' in r ? r.uuid : null
@@ -150,7 +178,7 @@ export function canvasNodeOps({ getLatest, set }: Ctx) {
       return update(id, { data: { path } })
     },
 
-    bindFile(id: string, patch: { fileKind?: string; url?: string; title?: string; pathBound?: boolean; manualPath?: boolean }): ChannelResult {
+    bindFile(id: string, patch: { fileKind?: string; url?: string; title?: string; pathBound?: boolean; manualPath?: boolean; contentEmpty?: boolean; viewerMeta?: Record<string, number> }): ChannelResult {
       const slice = getV4Graph(getLatest())
       if (slice.nodes[id]?.kind !== 'file') return { error: '这个文件节点已经不在了' }
       const { title, ...data } = patch

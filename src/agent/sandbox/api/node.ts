@@ -174,6 +174,22 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
     const input = asRecord(args[0])
     const kind = typeof input.kind === 'string' ? kindOf(input.kind) : null
     if (!kind) return { ok: false, error: 'kind 必须是：' + ALL_NODE_KINDS.join(' / ') }
+    if (kind === 'superdoc' || kind === 'classroom') {
+      return {
+        ok: false,
+        error:
+          kind === 'superdoc'
+            ? '超级文档已改为 files 里的 .html + file 节点。先 api.files.write 写 HTML（含 <meta name="unyra-viewer" content="superdoc">），再 node.create({ kind:"file", data:{ fileKind:"local", url:"@files/superdocs/…", viewer:"superdoc" } })'
+            : '课堂已改为 files 里的 .lesson.xml + file 节点。先 api.classroom.xml(course) 拿 XML，api.files.write 落盘，再 node.create({ kind:"file", data:{ fileKind:"local", url:"@files/classrooms/….lesson.xml", viewer:"classroom" } })',
+      }
+    }
+    if (kind === 'exam') {
+      return {
+        ok: false,
+        error:
+          '试卷已改为 files 里的 .exam.xml + file 节点。直接 api.exam.create({ title, kind, level, minutes, questions }) 一次落卷；它会把 XML 写在目标 files 下并复用画布上的空试卷壳。',
+      }
+    }
     const title = asText(input.title).trim()
     const reason = host.guard?.('create', kind, input)
     if (reason) return { ok: false, error: reason }
@@ -248,6 +264,8 @@ export function registerV4NodeApi(api: Record<string, unknown>, host: V4NodeHost
     const res = deleteNode(s, id)
     if (!res.ok) return { ok: false, error: res.error }
     host.commit(res.state)
+    // 图删干净后再清真实文件；同一 URL 还被别的文件卡引用时 purgeFile 自己会拒绝
+    if (node.kind === 'file') host.purgeFile(node as NodeRecord<'file'>)
     const detachedChildIds = kids.filter((kid) => isDetached(res.state, kid))
     return { ok: true, deletedId: id, detachedChildIds }
   }, log)

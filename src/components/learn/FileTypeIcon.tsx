@@ -10,7 +10,14 @@
  */
 import { memo } from 'react'
 import { FileIcon } from '@react-symbols/icons/utils'
-import { customExtensionIcons, fileIconKind } from './fileIconData'
+import { customExtensionIcons, fileIconKind, type FileIconKind } from './fileIconData'
+import { ClassroomFileGlyph, ExamFileGlyph, SuperdocFileGlyph } from './fileTypeGlyphs'
+
+const specialGlyphs: Partial<Record<FileIconKind, typeof ExamFileGlyph>> = {
+  exam: ExamFileGlyph,
+  classroom: ClassroomFileGlyph,
+  superdoc: SuperdocFileGlyph,
+}
 
 export const FileTypeIcon = memo(function FileTypeIcon({
   name,
@@ -21,22 +28,28 @@ export const FileTypeIcon = memo(function FileTypeIcon({
   size?: number
   title?: string
 }) {
+  const kind = fileIconKind(name)
+  const Special = specialGlyphs[kind]
   return (
     <span
       aria-hidden="true"
-      data-file-kind={fileIconKind(name)}
+      data-file-kind={kind}
       title={title}
       className="flex shrink-0 items-center justify-center"
       style={{ width: size, height: size }}
     >
-      <FileIcon
-        fileName={name}
-        autoAssign={true}
-        editFileExtensionData={customExtensionIcons}
-        width={size}
-        height={size}
-        className="shrink-0"
-      />
+      {Special ? (
+        <Special width={size} height={size} className="shrink-0" />
+      ) : (
+        <FileIcon
+          fileName={name}
+          autoAssign={true}
+          editFileExtensionData={customExtensionIcons}
+          width={size}
+          height={size}
+          className="shrink-0"
+        />
+      )}
     </span>
   )
 })

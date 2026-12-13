@@ -340,6 +340,7 @@ export function useCanvasCamera({
     flushPendingCamera,
     animTimer,
     fit,
+    animateCamera,
     focusPoint,
     centerOn,
     focusCard,

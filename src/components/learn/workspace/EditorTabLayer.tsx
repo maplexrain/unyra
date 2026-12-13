@@ -3,7 +3,7 @@ import type { DocView, LearnStore, LearnTab, TabRef } from '../../../learn/types
 import { newDraftKey } from '../../../learn/tabs'
 import { draftOf } from '../../../learn/drafts'
 import { sameEditorText } from '../../../lib/editorText'
-import { getNode, getNodeOfKind } from '../../../learn/v4/selectors'
+import { getNode } from '../../../learn/v4/selectors'
 import { nodeDocPath } from '../../../learn/store/assets'
 import { createNodeDocImageResolver, type LocalImageResolver } from '../../../lib/docImages'
 import { nodeRevealKey } from '../../../lib/docReveal'
@@ -116,12 +116,10 @@ export function EditorTabLayer({
         const isMounted = tab.id === activeSourceTabId || mountedIds.includes(tab.id)
         if (!isMounted) return null
 
-        /** 教学文档与笔记的正文（暂存区里那份优先）；超级文档单独取 */
+        /** 教学文档与笔记的正文（暂存区里那份优先）；超级文档 / 课堂已改为文件查看器，不在这里编辑 */
         const pane = tab.ref.kind === 'teach' || tab.ref.kind === 'note' ? paneOf(store, tab) : null
-        const tabNode = getNode(store, tab.ref.kind === 'teach' || tab.ref.kind === 'note' || tab.ref.kind === 'super' ? tab.ref.nodeId : null)
-        const superNode = tab.ref.kind === 'super' ? getNodeOfKind(store, tab.ref.nodeId, 'superdoc') : undefined
-        const superDoc = superNode ? { id: superNode.id, name: superNode.title, html: superNode.data.html, createdAt: superNode.createdAt, updatedAt: superNode.updatedAt } : null
-        if (!pane && !superDoc) {
+        const tabNode = getNode(store, tab.ref.kind === 'teach' || tab.ref.kind === 'note' ? tab.ref.nodeId : null)
+        if (!pane) {
           if (tab.id !== activeSourceTabId) return null
           return (
             <div key={tab.id} className="flex min-h-0 flex-1 items-center justify-center text-[12.5px] text-ink-faint">
@@ -129,36 +127,25 @@ export function EditorTabLayer({
             </div>
           )
         }
-        const isSuper = !!superDoc
         const draft = draftOf(store.drafts, tab.id)
         /*
          * 这里必须是**已保存的那一份**，不能拿 pane.source.content：
          * sourceOf 的语义是「有暂存就用暂存」，于是 draft 与它恒等，
          * EditorPane 里那条「假暂存清理」会每轮都抬手调 onChange(draft)；
          * 而 editDocSource 又每次 set 一份新 store，正好把渲染推成自激。
-         * 教学文档回到节点 docs.teaching，笔记回到实体正文，超级文档用 html。
          */
-        const savedValue = superDoc
-          ? superDoc.html
-          : pane
-            ? savedContentOfPane(store, tab, pane.node)
-            : ''
+        const savedValue = savedContentOfPane(store, tab, pane.node)
         const value = draft ?? savedValue
         const noteExt =
-          pane?.source.format === 'typst'
+          pane.source.format === 'typst'
             ? '.typ'
-            : pane?.source.format === 'html'
+            : pane.source.format === 'html'
               ? '.html'
-              : pane?.source.format === 'text'
+              : pane.source.format === 'text'
                 ? '.txt'
                 : '.md'
-        const ext = isSuper ? '.html' : noteExt
-        const label =
-          tab.ref.kind === 'super'
-            ? tabNode?.title ?? ''
-            : tab.ref.kind === 'note'
-              ? tabNode?.title ?? ''
-              : pane!.node.title
+        const ext = noteExt
+        const label = tab.ref.kind === 'note' ? (tabNode?.title ?? '') : pane.node.title
         const revealKey = pane ? nodeRevealKey(pane.node.id, pane.source.kind, pane.source.note) : undefined
         return (
           <EditorPane
@@ -172,7 +159,7 @@ export function EditorTabLayer({
             savedValue={savedValue}
             draft={draft}
             ext={ext}
-            storageKey={(isSuper ? 'super:' : 'note:') + tab.id}
+            storageKey={'note:' + tab.id}
             resolveLocalImage={
               pane ? imageResolverOf(pane.node.id, pane.source.kind, pane.source.note) : undefined
             }

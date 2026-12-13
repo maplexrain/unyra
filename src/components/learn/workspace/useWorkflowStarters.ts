@@ -12,7 +12,7 @@
 import { useCallback, useMemo } from 'react'
 import type { KnowledgeNode, LearnStore } from '../../../learn/types'
 import { nodeById } from '../../../learn/v4/view'
-import { getNodeOfKind, getSuperdocsOfDoc, findUpstreamDoc } from '../../../learn/v4/selectors'
+import { getNodeOfKind, getSuperdocsOfDoc, superdocCharsOf, findUpstreamDoc } from '../../../learn/v4/selectors'
 import { listWorkflowRows, removeWorkflow, type WorkflowRow } from '../../../learn/workflows'
 import { examNeedingWork } from './examTools'
 import type { useAgent } from '../../../learn/useAgent'
@@ -144,7 +144,7 @@ export function useWorkflowStarters(deps: WorkflowStartersDeps) {
     const superdocs = getSuperdocsOfDoc(getLatest(), target.id)
     const shellUuid = shellName
       ? superdocs.find((d) => d.title === shellName)?.id
-      : (superdocs.find((d) => !d.data.html.trim())?.id ?? undefined)
+      : (superdocs.find((d) => superdocCharsOf(d) === 0)?.id ?? undefined)
     agent.runWorkflow('superlab', {
       nodeId: target.id,
       params: { target: target.id, ...(shellUuid ? { shell: shellUuid } : {}) },
@@ -153,7 +153,8 @@ export function useWorkflowStarters(deps: WorkflowStartersDeps) {
   }
 
   /**
-   * 生成 / 重排一个节点的大纲（内置工作流「生成大纲」，指令见 learn/workflows）。
+   * 生成 / 重排一个节点的学习路线（内置工作流「生成结构」，指令见 learn/workflows）。
+   * 只写这一篇路线正文，章节用 learn 入口声明，不预建子文档。
    *
    * 入口在页头那颗按钮与卡片底栏的「生成」上：那里说的是「眼前这个节点」，
    * 所以必须指名——按可省 nodeId 的同一套口径收参。

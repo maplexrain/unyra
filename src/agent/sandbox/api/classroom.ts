@@ -20,6 +20,7 @@ import {
 import { classroomSchemaPayload } from '../../../learn/classroom/contract'
 import { verbCatalog } from '../../../learn/classroom/verbs'
 import { auditCourse } from '../../../learn/classroom/audit'
+import { parseLessonXml, serializeLessonXml } from '../../../learn/classroom/xml'
 import { listSfx, type SfxCategory, type SfxMeta } from '../../../learn/classroom/sfx/sfxLibrary'
 import type { LessonCourse } from '../../../learn/classroom/types'
 import { asRecord, asText } from '../refs'
@@ -214,18 +215,78 @@ export function installClassroom(api: Record<string, unknown>, opts: SandboxOpti
     log,
   )
 
-  // 8. 静态体检（不渲染画面）：动词白名单 / target 对号 / 字幕纪律 / data-hidden 语义 / sfx 合法性
+  // 8. course ⇄ XML：课堂文件保存在 files/classrooms/*.lesson.xml，Agent 先用
+  //    classroom.xml(course) 拿到文本，再 files.write；读文件时用 classroom.parse(xml) 还原。
+  wrapApi(
+    api,
+    'classroom.xml',
+    (args): Record<string, unknown> => {
+      const o = asRecord(args[0])
+      const course = (o.course ?? o) as LessonCourse
+      if (!course || typeof course !== 'object' || !Array.isArray(course.scenes)) {
+        return { ok: false, message: '要给完整 course（含 scenes 数组），先看 api.classroom.schema()' }
+      }
+      return { ok: true, xml: serializeLessonXml(course), ext: '.lesson.xml' }
+    },
+    log,
+  )
+
+  wrapApi(
+    api,
+    'classroom.parse',
+    (args): Record<string, unknown> => {
+      const o = asRecord(args[0])
+      const xml = asText(o.xml ?? o.text)
+      if (!xml.trim()) return { ok: false, message: '要给 XML 文本：{ xml }' }
+      const parsed = parseLessonXml(xml)
+      if (!parsed.ok) {
+        return { ok: false, message: parsed.error, warnings: parsed.warnings }
+      }
+      return {
+        ok: true,
+        course: parsed.course,
+        warnings: parsed.warnings,
+        audit: auditCourse(parsed.course),
+      }
+    },
+    log,
+  )
+
+  // 9. 静态体检（不渲染画面）：动词白名单 / target 对号 / 字幕纪律 / data-hidden 语义 / sfx 合法性
   wrapApi(
     api,
     'classroom.check',
     (args): Record<string, unknown> => {
-      if (!opts.nodes) return { error: '这一轮没有节点能力（宿主未注入节点通道）' }
       const o = asRecord(args[0])
+      const xml = asText(o.xml ?? o.text)
+      if (xml.trim()) {
+        const parsed = parseLessonXml(xml)
+        if (!parsed.ok) return { ok: false, errors: [parsed.error], warnings: parsed.warnings, summary: parsed.error }
+        const audit = auditCourse(parsed.course)
+        return {
+          ok: true,
+          target: 'xml',
+          ...audit,
+          summary: audit.errors.length
+            ? audit.errors.length + ' 个错误，' + audit.warnings.length + ' 条提醒（改 XML 后重交）'
+            : audit.warnings.length
+              ? '结构通过，' + audit.warnings.length + ' 条提醒'
+              : '体检通过',
+        }
+      }
+      if (!opts.nodes) return { error: '这一轮没有节点能力（宿主未注入节点通道）' }
       const uuid = asText(o.target).trim()
-      if (!uuid) return { error: 'classroom.check 要给课堂节点 uuid：{ target: 课堂uuid }' }
+      if (!uuid) return { error: 'classroom.check 要给 XML 文本 { xml }，或旧课堂节点 uuid：{ target }' }
       const node = opts.nodes.getNode(uuid)
       if (!node) return { error: '没有 uuid 为「' + uuid + '」的节点；先 api.node.list() 查清楚' }
-      if (node.kind !== 'classroom') return { error: '「' + uuid + '」是 ' + node.kind + ' 节点，不是课堂节点' }
+      if (node.kind !== 'classroom') {
+        return {
+          error:
+            node.kind === 'file'
+              ? '课堂已经是 .lesson.xml 文件；用 files.read 读出 XML 后调 classroom.check({ xml })'
+              : '「' + uuid + '」是 ' + node.kind + ' 节点，不是课堂节点',
+        }
+      }
       const content = node.data as { course?: LessonCourse }
       const audit = auditCourse(content?.course)
       const summary = audit.errors.length

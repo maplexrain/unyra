@@ -2,12 +2,13 @@ import { useCallback, useMemo, useRef } from 'react'
 import type { DocView, FileNodeKind, KnowledgeNode, LearnStore, TabRef } from '../../../learn/types'
 import { addConversation, markNodeSeenInStore, nodeById, resolveDisplayedConversation, updateWebNode } from '../../../learn/v4/view'
 import { normalizeWebInput } from '../../../learn/webUrl'
-import { getNodeOfKind, getParent } from '../../../learn/v4/selectors'
+import { getNodeOfKind } from '../../../learn/v4/selectors'
 import type { NodeKind } from '../../../learn/v4/types'
 import type { StructureMap } from '../../../learn/structure'
 import { mergeStructure } from '../../../learn/structure'
 import { resolveProjectRoot } from '../../../learn/v4/projectView'
 import { examAttempted, type Exam } from '../../../learn/exam'
+import { examRecordOf, toExam } from '../../../learn/v4/examOps'
 import { captureCanvasDelete, type ExplorerUndo } from '../../../learn/undo'
 import { ensureFileNodeCopy } from '../../../learn/fileNodeCopy'
 import { fileNameFromPath } from '../../../learn/pathAliases'
@@ -17,6 +18,21 @@ import type { useWorkflowStarters } from './useWorkflowStarters'
 import type { ExamBridgeApi } from '../../../learn/useExamBridge'
 import { t } from '../../../i18n'
 import { canvasNodeOps } from './canvasNodeOps'
+import { createGoalFile, createGoalTextFile } from '../../../learn/v4/fileOps'
+import { EMPTY_DOCX_BASE64 } from '../../../learn/v4/emptyDocx'
+import { emptySuperdocHtml } from '../../../learn/superdocFile'
+import { emptyLessonXml } from '../../../learn/classroom/xml'
+import { createExamFile } from '../../../learn/v4/examFiles'
+import type { PalettePreset } from '../structure/canvasTypes'
+import {
+  fileContentAgentOf,
+  fileContentSpecIdOfNode,
+  fileContentTaskText,
+  getFileContentSpec,
+  isFileContentEmpty,
+} from '../../../learn/fileContent/specs'
+import { sendGroupTask } from '../../../learn/roleWork/groupTask'
+import { syncExamFileNode } from '../../../learn/v4/examFileSync'
 
 type AgentApi = ReturnType<typeof useAgent>
 type StartersApi = ReturnType<typeof useWorkflowStarters>
@@ -164,6 +180,114 @@ export function useCanvasChannel({
     [getLatest, set],
   )
 
+  /**
+   * 从左侧「文件」二级项拖出时**先把真实文件写进 files/**，再建节点。
+   *
+   * 以前是先落一张空文件卡、让用户再点「创建文件」；用户明确要求拖拽落地即建文件。
+   * 这里是异步的（磁盘写入），所以单独一条通道，不改变 onCreateNode 的同步契约。
+   */
+  const canvasCreateFilePreset = useCallback(
+    async (
+      preset: PalettePreset,
+      under: string | null,
+    ): Promise<{ uuid: string; title?: string; toast?: string } | { error: string }> => {
+      const s = getLatest()
+      const goalId = s.nodes[under ?? '']?.goalId ?? s.activeGoalId ?? ''
+      if (!goalId) return { error: t('还没有学习目标，无法建文件') }
+
+      let title = ''
+      let url = ''
+      let data: Record<string, unknown> = {}
+      try {
+        if (preset === 'word') {
+          title = '未命名.docx'
+          const bin = atob(EMPTY_DOCX_BASE64)
+          const bytes = new Uint8Array(bin.length)
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+          const made = await createGoalFile(
+            s,
+            goalId,
+            title,
+            bytes,
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          )
+          if ('error' in made) return { error: made.error }
+          title = made.fileName
+          url = made.url
+          data = { contentEmpty: true }
+        } else if (preset === 'exam') {
+          title = '未命名试卷'
+          const made = await createExamFile(s, goalId, title, {
+            examKind: 'quiz',
+            level: 'medium',
+            minutes: 0,
+            questions: [],
+          })
+          if ('error' in made) return { error: made.error }
+          // 卷子的真实文件名带短尾防重名，但卡片标题保持人话；路径行会显示实际 .exam.xml
+          title = '未命名试卷'
+          url = made.url
+          data = {
+            viewer: 'exam',
+            exam: { examKind: 'quiz', level: 'medium', minutes: 0, questions: [], attempts: [] },
+            viewerMeta: { questions: 0, attempts: 0, examKind: 'quiz', level: 'medium', minutes: 0 },
+          }
+        } else {
+          const spec =
+            preset === 'superdoc'
+              ? { title: '新超级文档', file: '新超级文档.html', mime: 'text/html;charset=utf-8', content: '' }
+              : preset === 'classroom'
+                ? { title: '新课堂', file: '新课堂.lesson.xml', mime: 'application/xml', content: '' }
+                : preset === 'markdown'
+                  ? { title: '未命名.md', file: '未命名.md', mime: 'text/markdown;charset=utf-8', content: '' }
+                  : preset === 'tex'
+                    ? { title: '未命名.tex', file: '未命名.tex', mime: 'text/x-tex;charset=utf-8', content: '' }
+                    : { title: '未命名.txt', file: '未命名.txt', mime: 'text/plain;charset=utf-8', content: '' }
+          const content =
+            preset === 'superdoc'
+              ? emptySuperdocHtml(spec.title)
+              : preset === 'classroom'
+                ? emptyLessonXml(spec.title)
+                : spec.content
+          const made = await createGoalTextFile(s, goalId, spec.file, content, spec.mime)
+          if ('error' in made) return { error: made.error }
+          title = made.fileName
+          url = made.url
+          if (preset === 'superdoc') {
+            // 空壳正文只有 <head> + 空 <body>，不能把整段 HTML 长度当成内容字数
+            data = { viewer: 'superdoc', viewerMeta: { chars: 0 } }
+          } else if (preset === 'classroom') {
+            data = { viewer: 'classroom', viewerMeta: { scenes: 0 } }
+          } else {
+            // 普通文本 / Word 的空壳：卡面据此显示「内容生成」；写入正文后置 false
+            data = { contentEmpty: content.trim().length === 0 }
+          }
+        }
+      } catch (err) {
+        console.error('创建预设文件失败', err)
+        return { error: t('创建文件失败') }
+      }
+
+      const created = ops.create('file', under, {
+        title,
+        data: {
+          fileKind: 'local',
+          url,
+          pathBound: true,
+          manualPath: false,
+          ...data,
+        },
+      })
+      if ('error' in created) return { error: created.error }
+      return {
+        uuid: created.uuid,
+        title: created.title,
+        toast: t('已创建文件「{0}」', created.title || title),
+      }
+    },
+    [getLatest, ops],
+  )
+
   const canvasCreateNode = useCallback(
     (kind: NodeKind, under: string | null, _pos?: { x: number; y: number }, extra?: Record<string, unknown>) =>
       ops.create(kind, under, extra),
@@ -178,10 +302,9 @@ export function useCanvasChannel({
    */
   const canvasDeleteNode = useCallback(
     (uuid: string) => {
-      const rec = getNodeOfKind(getLatest(), uuid, 'exam')
-      const target = rec
-        ? ({ id: rec.id, nodeId: getParent(getLatest(), rec.id)?.id ?? '', goalId: rec.goalId, title: rec.title, ...rec.data, createdAt: rec.createdAt } as never)
-        : null
+      const latest = getLatest()
+      const rec = examRecordOf(latest, uuid)
+      const target = rec ? toExam(latest, rec) : null
       if (target) {
         if (exam.live && exam.live.examId === uuid) {
           onToast(t('有一场考试正在进行，先把它考完或放弃'))
@@ -263,10 +386,70 @@ export function useCanvasChannel({
     [getLatest],
   )
 
+  /**
+   * 文件空壳的「内容生成」：不本地拼内容，直接把任务**发到群聊**并 @ 对应 agent。
+   * agent 先查说明库（fileSpec.get），再写回**同一个文件**；role 拿不到详情时会
+   * 顺着 api.work 派给 work，不在画布侧做第二套生成器。
+   */
+  const generateFileContent = useCallback(
+    (nodeUuid: string) => {
+      if (!hasKey) {
+        onToast(t('内容生成需要 AI，请先在设置中填写「{0}」的 API Key', providerName))
+        onOpenSettings()
+        return
+      }
+      const s = getLatest()
+      const node = getNodeOfKind(s, nodeUuid, 'file')
+      if (!node) {
+        onToast(t('这个文件节点已经不在了'))
+        return
+      }
+      const specId = fileContentSpecIdOfNode(node)
+      const spec = specId ? getFileContentSpec(specId) : null
+      if (!specId || !spec) {
+        onToast(t('这类文件还没有内容生成说明，先手动编辑或换一种文件'))
+        return
+      }
+      if (!isFileContentEmpty(node)) {
+        onToast(t('这个文件已经有内容了，不需要再生成'))
+        return
+      }
+      const role = fileContentAgentOf(specId)
+      const prompt = fileContentTaskText(specId, node.id, node.data.url)
+      const sent = sendGroupTask({
+        store: s,
+        set,
+        goalId: node.goalId,
+        role,
+        text: prompt,
+      })
+      if (!sent) {
+        onToast(t('这条内容生成任务没能发到群聊，请重试'))
+        return
+      }
+      onToast(t('已把「{0}」的内容生成任务发到群聊，@{1}', spec.label, sent.roleName))
+    },
+    [getLatest, hasKey, onOpenSettings, onToast, providerName, set],
+  )
+
+  const syncExamFile = useCallback(
+    async (nodeUuid: string): Promise<LearnStore | null> => {
+      const r = await syncExamFileNode(getLatest(), nodeUuid)
+      if (!r.ok) {
+        onToast(t('试卷解析失败：{0}', r.error))
+        return null
+      }
+      if (r.changed) set(r.store)
+      return r.store
+    },
+    [getLatest, onToast, set],
+  )
+
   /** 画布统一通道（一个稳定对象：OutlinePane 按 referential equality 冻结比较） */
   const canvasChannel = useMemo(
     () => ({
       onCreateNode: canvasCreateNode,
+      onCreateFilePreset: canvasCreateFilePreset,
       onDeleteNode: canvasDeleteNode,
       onConnect: canvasConnect,
       onDisconnect: canvasDisconnect,
@@ -276,7 +459,10 @@ export function useCanvasChannel({
         ops.reorderGroupMember(groupId, memberId, toIndex),
       onCreateChildDoc: createChildDoc,
       onRenameNote: canvasRenameNote,
+      onRenameNode: (nodeId: string, title: string) => ops.renameNode(nodeId, title),
       onGenerateDoc: generateDocForNode,
+      onGenerateFileContent: generateFileContent,
+      onSyncExamFile: syncExamFile,
       // 视频卡的绑定 / 打开：绑定走节点的 editContent（与 agent 动手是同一条路），打开走 openTab 的组联动
       onBindVideo: (nodeUuid: string, videoId: string | null) => ops.bindVideo(nodeUuid, videoId),
       // 项目卡的路径声明：同样走节点对象的 editContent（与 agent 同一条路），拼法由路径
@@ -341,7 +527,8 @@ export function useCanvasChannel({
           })
           return
         }
-        const fileEntity = getNodeOfKind(store, nodeUuid, 'file')
+        const liveStore = getLatest()
+        const fileEntity = getNodeOfKind(liveStore, nodeUuid, 'file')
         if (!fileEntity) {
           onToast(t('这个文件节点已经不在了'))
           return
@@ -372,6 +559,7 @@ export function useCanvasChannel({
           })
           return
         }
+        // 试卷文件节点：标题打开源 .exam.xml；作答从卡面「考试」按钮进入考试窗口
         // 打开前确认副本真的在 goals/{id}/files 或所指工作区：旧节点可能只写了卡没复制
         const latestStore = getLatest()
         const latestFile = getNodeOfKind(latestStore, nodeUuid, 'file') ?? fileEntity
@@ -383,6 +571,15 @@ export function useCanvasChannel({
             return
           }
           if (copy.store !== latestStore) set(copy.store)
+          if (latestFile.data.viewer === 'superdoc' || latestFile.data.viewer === 'classroom') {
+            openTab({
+              kind: latestFile.data.viewer === 'superdoc' ? 'super' : 'classroom',
+              nodeId: latestFile.id,
+              goalId: latestFile.goalId,
+            })
+            return
+          }
+          // 试卷与普通文件（含 HTML）：标题打开源文件；考试从卡面按钮进
           openTab({
             kind: 'local',
             path: copy.absPath,
@@ -417,7 +614,7 @@ export function useCanvasChannel({
         ops.updateVideoNode(nodeUuid, patch),
       onGenerateClassroom: (classroomUuid: string) => startGenerateClassroom(classroomUuid),
     }),
-    [canvasCreateNode, canvasDeleteNode, canvasConnect, canvasDisconnect, createChildDoc, canvasRenameNote, generateDocForNode, startGenerateClassroom, markNodeSeen, ops, openTab, getLatest, set, store, onToast],
+    [canvasCreateNode, canvasCreateFilePreset, canvasDeleteNode, canvasConnect, canvasDisconnect, createChildDoc, canvasRenameNote, generateDocForNode, generateFileContent, syncExamFile, startGenerateClassroom, markNodeSeen, ops, openTab, getLatest, set, store, onToast],
   )
 
   return { requestGenerateDoc, updateStructure, canvasChannel }

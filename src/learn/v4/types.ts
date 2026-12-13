@@ -198,7 +198,7 @@ export interface CardPresentation {
   attempts?: AttemptRow[]
   video?: { videoId: string | null; input: string; confirmed: boolean }
   project?: { path: string; pathKind: 'relative' | 'absolute'; resolved: string | null }
-  file?: { fileKind: 'local' | 'web'; url: string }
+  file?: { fileKind: 'local' | 'web'; url: string; pathBound?: boolean; viewer?: 'superdoc' | 'classroom' | 'exam' }
   /**
    * 网页卡：logo（favicon）、页面截图与**有没有绑地址**，都是节点数据里的东西。
    * 卡面不显示 url；`url` 只为「待绑定」判断用（空串 = 还没填地址，卡面给输入框）。

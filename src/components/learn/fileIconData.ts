@@ -23,6 +23,9 @@ export type FileIconKind =
   | 'video'
   | 'archive'
   | 'font'
+  | 'exam'
+  | 'classroom'
+  | 'superdoc'
   | 'unknown'
 
 const kindByExt: Record<string, FileIconKind> = {}
@@ -51,8 +54,16 @@ register('code', [
   'tex', 'latex', 'sty', 'cls', 'bib',
 ])
 
-/** 扩展名 → 图标分类（没有扩展名或未知类型返回 unknown） */
+/** 第二个后缀也要参与判断：.exam.xml / .lesson.xml 都是 xml，但图标不能一样 */
 export function fileIconKind(name: string): FileIconKind {
+  const norm = name.replace(/\\/g, '/')
+  const base = norm.split('/').pop()?.split(/[?#]/, 1)[0] ?? name
+  if (/\.exam\.xml$/i.test(base)) return 'exam'
+  if (/\.lesson\.xml$/i.test(base)) return 'classroom'
+  if (/\.superdoc\.html?$/i.test(base)) return 'superdoc'
+  // 超级文档的真实落盘目录是 docs/.../superdocs/<name>.html；页面本身没有第二后缀，
+  // 资源管理器看到这个目录时也要给超级文档图标。
+  if (/\/superdocs\/[^/]+\.html?$/i.test(norm)) return 'superdoc'
   const ext = extOf(name).slice(1)
   return kindByExt[ext] ?? 'unknown'
 }

@@ -66,6 +66,29 @@ describe('自动排列：分层折叠 / 纯密铺', () => {
     expect(children).toEqual(['c0', 'c1', 'c2', 'c3', 'c4'])
   })
 
+  it('多列折叠时各列纵向错开：相邻列的行不落在同一水平线上', () => {
+    const nodes: NodeRecord[] = [docNode('r', '根文档', 'g1', '正文')]
+    const edges: NodeEdge[] = []
+    for (let i = 0; i < 6; i += 1) {
+      nodes.push(docNode(`c${i}`, `分支${i}`, 'g1', '正文'))
+      edges.push({ from: 'r', to: `c${i}`, createdAt: FIXTURE_NOW })
+    }
+    const store = makeV4Store(nodes, [goalRecord('g1', '目标', 'r')], edges)
+    const view = deriveCanvas(store, 'g1', { version: 2, positions: {}, layoutMode: 'folded' })
+    const columns = [...new Set(view.cards.filter((card) => card.uuid.startsWith('c')).map((card) => card.x))]
+      .sort((a, b) => a - b)
+      .map((x) => view.cards.filter((card) => card.uuid.startsWith('c') && card.x === x).map((card) => card.y).sort((a, b) => a - b))
+    expect(columns.length).toBeGreaterThan(1)
+    // 每一列的第一行都必须和别的列错开，且后续行也不会恰好共线
+    for (let i = 0; i < columns.length; i += 1) {
+      for (let j = i + 1; j < columns.length; j += 1) {
+        expect(Math.abs(columns[i][0] - columns[j][0])).toBeGreaterThanOrEqual(12)
+        const shared = columns[i].filter((y) => columns[j].some((other) => Math.abs(other - y) < 8))
+        expect(shared).toEqual([])
+      }
+    }
+  })
+
   it('纯密铺与分层折叠产出不同坐标，且两种方式都不让卡片重叠', () => {
     const store = makeLayoutStore()
     const folded = deriveCanvas(store, 'g1', { version: 2, positions: {}, layoutMode: 'folded' })

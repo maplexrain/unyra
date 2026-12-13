@@ -32,6 +32,8 @@ import { flattenGoalNodes } from './flattenGoalNodes'
 import { v4FlatGraph } from './v4FlatGraph'
 import { flattenOutlineLayer } from './flattenOutlines'
 import { notesToFilesMigration } from './notesToFiles'
+import { superdocsClassroomsToFilesMigration } from './superdocsClassroomsToFiles'
+import { examsToFilesMigration } from './examsToFiles'
 
 /**
  * 迁移脚本清单。
@@ -46,6 +48,8 @@ export const MIGRATION_SCRIPTS: MigrationScript[] = [
   v4FlatGraph,
   flattenOutlineLayer,
   notesToFilesMigration,
+  superdocsClassroomsToFilesMigration,
+  examsToFilesMigration,
 ].sort((a, b) => a.step - b.step)
 
 /**

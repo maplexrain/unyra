@@ -6,7 +6,8 @@
 
 import { t } from '../../../../i18n'
 import type { LearnStore } from '../../../../learn/types'
-import { findUpstreamDoc, getNodeOfKind } from '../../../../learn/v4/selectors'
+import { findUpstreamDoc } from '../../../../learn/v4/selectors'
+import { examRecordOf } from '../../../../learn/v4/examOps'
 import type { ExamActions, NodeDocActions } from '../../explorer/types'
 import { SLOT_ROW, type CardView } from '../structureView'
 
@@ -18,12 +19,36 @@ export interface ExamBodyProps {
   /** exam / superdoc 的宿主文档 uuid（空白卡上「生成」按钮用）；null = 还没挂到文档上 */
   leafOwnerNodeId: string | null
   onToast?: (msg: string) => void
+  /** 文件空壳：把任务派给群聊，由对应 agent 生成内容，而不是本地新建另一份文件 */
+  onGenerateFileContent?: (nodeUuid: string) => void
+  /** 开始考试前用 .exam.xml 重新解析节点；返回同步后的 store，失败返回 null */
+  onSyncExamFile?: (nodeUuid: string) => Promise<LearnStore | null>
 }
 
-export function ExamBody({ card, store, docs, exams, leafOwnerNodeId, onToast }: ExamBodyProps) {
-  const startExam = () => {
-    const exam = getNodeOfKind(store, card.uuid, 'exam')
-    const host = exam ? findUpstreamDoc(store, exam.id) : undefined
+export function ExamBody({
+  card,
+  store,
+  docs,
+  exams,
+  leafOwnerNodeId,
+  onToast,
+  onGenerateFileContent,
+  onSyncExamFile,
+}: ExamBodyProps) {
+  const fileExam =
+    card.kind === 'file' &&
+    (card.file?.viewer === 'exam' || /\.exam\.xml$/i.test(card.file?.url ?? ''))
+  const examLike = card.kind === 'exam' || fileExam
+  const fileContentEmpty = fileExam && card.file?.empty === true
+  const startExam = async () => {
+    let current = store
+    if (fileExam && onSyncExamFile) {
+      const synced = await onSyncExamFile(card.uuid)
+      if (!synced) return
+      current = synced
+    }
+    const exam = examRecordOf(current, card.uuid)
+    const host = exam ? findUpstreamDoc(current, exam.id) : undefined
     if (exam && !host) {
       onToast?.(t('这份试卷还没绑到文档上：拖线连到某张文档卡之后就能开考'))
       return
@@ -33,7 +58,26 @@ export function ExamBody({ card, store, docs, exams, leafOwnerNodeId, onToast }:
 
   const attempts = card.attempts ?? []
 
-  if (card.kind === 'exam' && attempts.length > 0) {
+  /* 试卷文件只有骨架没有题：先让 agent 读说明库并把题写进同一个 .exam.xml */
+  if (fileContentEmpty) {
+    return (
+      <div className="flex items-center justify-between gap-2 px-3 pb-2">
+        <span title={card.subtitle} className="min-w-0 flex-1 truncate text-[11px] text-ink-soft">
+          {card.subtitle}
+        </span>
+        <button
+          type="button"
+          className="topo-btn shrink-0"
+          title={t('让 agent 查询试卷文件写法，并把题目写进当前这份 XML')}
+          onClick={() => onGenerateFileContent?.(card.uuid)}
+        >
+          {t('内容生成')}
+        </button>
+      </div>
+    )
+  }
+
+  if (examLike && attempts.length > 0) {
     return (
       <div className="flex flex-col pb-2">
         <div className="flex items-center justify-between border-b border-line/40 px-3 pt-0.5 pb-1">
@@ -53,7 +97,7 @@ export function ExamBody({ card, store, docs, exams, leafOwnerNodeId, onToast }:
             type="button"
             title={t('打开这一次考试的记录（卷子 + 作答 + 判分 + 错题讲解）')}
             onClick={() => {
-              const exam = getNodeOfKind(store, card.uuid, 'exam')
+              const exam = examRecordOf(store, card.uuid)
               const host = exam ? findUpstreamDoc(store, exam.id) : undefined
               if (exam && host) exams.onOpenRecord(host.id, exam.id, row.attemptId)
             }}
@@ -68,7 +112,7 @@ export function ExamBody({ card, store, docs, exams, leafOwnerNodeId, onToast }:
     )
   }
 
-  if (card.kind === 'exam' && !card.blank) {
+  if (examLike && !card.blank) {
     /* 有内容的试卷（还没有作答记录）：显示考试按钮 */
     return (
       <div className="flex items-center justify-between gap-2 px-3 pb-2">
@@ -101,12 +145,12 @@ export function ExamBody({ card, store, docs, exams, leafOwnerNodeId, onToast }:
           type="button"
           className="topo-btn shrink-0"
           onClick={() =>
-            card.kind === 'exam'
+            examLike
               ? docs.onNewExam(leafOwnerNodeId)
               : docs.onNewSuperDoc(leafOwnerNodeId, card.title)
           }
         >
-          {card.kind === 'exam' ? t('生成试卷') : t('生成超级文档')}
+          {examLike ? t('生成试卷') : t('生成超级文档')}
         </button>
       </div>
     )

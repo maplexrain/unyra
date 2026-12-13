@@ -5,9 +5,30 @@
 
 import type { Dispatch, SetStateAction } from 'react'
 import type { LearnStore, LearnTab, TabRef } from '../../../learn/types'
-import { tabNodeId } from '../../../learn/tabs'
+import {
+  closeTabs,
+  isBlankTab,
+  makeBlankTab,
+  tabNodeId,
+  type TabCloseMode,
+} from '../../../learn/tabs'
 import { nodeById } from '../../../learn/v4/view'
-import { isTabVisibleForGoal } from '../../../learn/groups'
+import {
+  activateIn,
+  allTabs,
+  closeIn,
+  dropTabs,
+  focusedGroup,
+  goalToFollow,
+  groupOf,
+  isAnchorOutline,
+  isTabVisibleForGoal,
+  reconcileOwners,
+  servesGoal,
+  unloadAnchoredGroups,
+  withDocs,
+  withOwners,
+} from '../../../learn/groups'
 import { userAbsPath } from '../../../lib/storage'
 import { wsRelOfTab } from '../../../learn/workspace'
 
@@ -118,4 +139,166 @@ export function isVisibleCloseTarget(
   tab: LearnTab,
 ): boolean {
   return tab.ref.kind !== 'outline' && isTabVisibleForGoal(owners, tab.id, store.activeGoalId)
+}
+
+export interface CloseInStoreDeps {
+  retargetNode: (s: LearnStore, nodeId: string) => LearnStore
+  retargetGoal: (s: LearnStore, goalId: string) => LearnStore
+  onGoalsClosed?: (store: LearnStore, goalIds: readonly string[]) => LearnStore
+}
+
+/**
+ * 关闭动作的本体：closeIn 算落点（那一格收了或换了激活项）、节点与会话跟着新落点走。
+ *
+ * 「落点」要在**关完之后**再读一次：那一格关空了就被收掉了（见 groups 的 dropEmpties），
+ * 那时该看的是接管焦点的那一格显示什么，而不是一个已经不存在的组。
+ *
+ * 纯函数式抽在这里，渲染层的 hook 只负责把结果 set 回 store。
+ */
+export function closeInStore(
+  store: LearnStore,
+  group: string,
+  id: string,
+  mode: TabCloseMode,
+  closingIds: string[] | undefined,
+  deps: CloseInStoreDeps,
+): LearnStore {
+  const s = store
+  const beforeGroup = groupOf(s.docArea, group)
+  const beforeTabs = allTabs(s.docArea)
+  /*
+   * 反向同步有两种触发：
+   * - 关闭目标根大纲（组锚）：即使 mode 是 self，整组也会关闭，导师页签应关闭；
+   * - 文档区「全部关闭」：只关闭那些在其它活动组也没有文档的目标。
+   * 阶段大纲不算组锚，关闭它不能误删整个目标导师。
+   */
+  const beforeClose = beforeGroup
+    ? closeTabs(beforeGroup.tabs, id, mode, beforeGroup.active, closingIds)
+    : null
+  const closingTabIds = new Set(
+    (beforeGroup?.tabs ?? [])
+      .filter((tab) => !beforeClose?.tabs.some((kept) => kept.id === tab.id))
+      .map((tab) => tab.id),
+  )
+  const closedAnchorGoalIds = new Set<string>()
+  for (const tab of beforeGroup?.tabs ?? []) {
+    if (!closingTabIds.has(tab.id) || !isAnchorOutline(tab.ref, (nid) => goalOfNodeInStore(s, nid), (gid) => rootNodeOfGoal(s, gid))) continue
+    const goalId = goalOfTabInStore(s, tab)
+    if (goalId) closedAnchorGoalIds.add(goalId)
+  }
+  const allClosedGoalIds =
+    mode === 'all'
+      ? new Set(
+          (beforeGroup?.tabs ?? [])
+            .map((tab) => goalOfTabInStore(s, tab))
+            .filter((goalId): goalId is string => !!goalId),
+        )
+      : new Set<string>()
+  /*
+   * 落点只在「栏上看得见」的页签里挑，判据与页签栏同一套（见 groups/goals 的 visibleTabs）：
+   * 页签实体全住在格子里、栏上只画「公共 + 当前目标」，物理顺序里因此躺着别的目标
+   * 藏起来的页签——照物理顺序落，会落到一枚栏上没有的页签上。
+   *
+   * 归属表必须先按同一套 `reconcileOwners` 补全：渲染层拿到的是补全后的表，
+   * 落点若读存档里的原表，没登记的页签在这里会被当成「看得见」，在栏上却按
+   * `refOwner` 归到别的目标藏起来——「关掉当前页签，正文却换成另一组里早已
+   * 关掉的那一份」正是这条口径差出来的。
+   */
+  const owners = reconcileOwners(s.docArea.tabOwners, beforeTabs, (nid) => goalOfNodeInStore(s, nid), s.activeGoalId)
+  /*
+   * 落点还要排除**结构页（outline）**：它已经不再画在页签栏上（见 settle 的说明），
+   * 落到它上面等于落到一枚「看不见的页签」，而 settle 兜底修 active 时会挑「组里第一枚
+   * agentTeam」——那一枚可能是**别目标**的，眼前当场换成别人的会话（用户 2026-12-02
+   * 二次报障的一部分）。看不见的东西不该成为落点。
+   */
+  const docArea0 = closeIn(s.docArea, group, id, mode, closingIds, (tab) => isVisibleCloseTarget(s, owners, tab))
+  /*
+   * 组锚关闭（见 groups/tabs 的 unloadAnchoredGroups）：这一批里被关掉的若是
+   * **目标根节点的大纲**（组锚），该目标名下还开着的页签一并关闭，不保留缓存。
+   * 被关掉的若是**阶段大纲**（某个子节点的大纲入口），这里什么都不做——
+   * 它只是一枚普通页签。「从别处打开文档 → 关掉另一枚大纲 → 那份文档被弹走」
+   * 正是旧判据（凡是 outline 都算锚）的事故现场。目标已经不在了（连树一起删的）
+   * 也不处理：那组页签本来就该陪葬。
+   */
+  const docArea1 = unloadAnchoredGroups(docArea0, beforeTabs, (nid) => goalOfNodeInStore(s, nid), (gid) => rootNodeOfGoal(s, gid))
+  /*
+   * 归属表跟着页签一起收：页签关掉了，它在这一格（以及任何一格）的条目都不该留着。
+   * 不主动收也不会出错（reconcileOwners 会在下次读盘时扫掉），但那样 state.json 里
+   * 会攒下一串指向空处的 id，切到那个目标时才发现——不如关的这一下就顺手清掉。
+   * （随组锚一并关掉的页签由 unloadAnchoredGroups 处理，不在这里。）
+   */
+  const live = new Set(allTabs(docArea0).map((t) => t.id))
+  const goneIds = beforeTabs.filter((t) => !live.has(t.id)).map((t) => t.id)
+  const docAreaCleaned = goneIds.length > 0 ? withOwners(docArea1, dropTabs(docArea1.tabOwners, goneIds)) : docArea1
+  const docArea = docAreaCleaned
+  const landing = focusedGroup(docArea)
+  const nextRef = landing.tabs.find((t) => t.id === landing.active)?.ref ?? null
+  const remainingGoals = new Set(
+    allTabs(docArea)
+      .map((tab) => goalOfTabInStore(s, tab))
+      .filter((goalId): goalId is string => !!goalId),
+  )
+  const goalsClosed = [...closedAnchorGoalIds]
+  for (const goalId of allClosedGoalIds) {
+    if (!remainingGoals.has(goalId) && !goalsClosed.includes(goalId)) goalsClosed.push(goalId)
+  }
+
+  /*
+   * 落点跟随：
+   * 1. 若当前目标本身被关闭了（组锚被卸载或名下所有页签均已退出活动区）：
+   *    - 若落点落在其它存活目标上，节点与会话切换到该存活目标；
+   *    - 若落点不属于任何目标但仍有其它存活目标，回退到其它存活目标的根节点；
+   *    - 若已无任何存活目标，主动清空 activeGoalId 与 activeNodeId，避免 Topbar / 资源管理器残留已关闭的目标高亮。
+   * 2. 当前目标未被关闭：保持原先门禁，只跟当前目标自己的页签走，不误跳别处。
+   */
+  const isCurrentGoalClosed = Boolean(
+    s.activeGoalId && (!remainingGoals.has(s.activeGoalId) || goalsClosed.includes(s.activeGoalId)),
+  )
+  let base: LearnStore = s
+  let nextDocArea = docArea
+  if (isCurrentGoalClosed) {
+    // tab组从tab栏卸载时，不要让tab组列表中其他的列表顶上，而是留下一个空白（只剩新页签）的tab栏
+    // 且清除 activeGoalId 与 activeNodeId，确保资源管理器与 Topbar 不残留选中状态
+    const g = groupOf(docArea, docArea.focus) ?? docArea.groups[0]
+    if (g) {
+      const existingBlank = g.tabs.find(isBlankTab)
+      if (existingBlank) {
+        nextDocArea = activateIn(docArea, g.id, existingBlank.id)
+      } else {
+        const blank = makeBlankTab()
+        nextDocArea = activateIn(
+          withDocs(docArea, {
+            groups: docArea.groups.map((grp) => (grp.id === g.id ? { ...grp, tabs: [...grp.tabs, blank] } : grp)),
+          }),
+          g.id,
+          blank.id,
+        )
+      }
+    }
+    base = { ...s, activeGoalId: null, activeNodeId: null }
+  } else {
+    const nextNodeId = nextRef && servesGoal(nextRef, (nid) => goalOfNodeInStore(s, nid), s.activeGoalId) ? tabNodeId(nextRef) : null
+    /*
+     * 落点若是**别目标的智能体页签**（agentTeam / mind），目标必须跟着切过去。
+     *
+     * 智能体页里的会话是**按页签绑定的目标**分桶的（AgentTeamPage → AgentSlot 的
+     * tabGoalId），而资源管理器、顶栏、页签栏读的是 `store.activeGoalId`。
+     * 落点停在别目标的智能体页上却不换目标，这两端当场分叉——用户看到的就是
+     * 「关掉文档回到智能体页，聊的是 a 的会话，资源管理器上亮的却是 b」：
+     * 同一次落点写下了两套「当前目标」。
+     *
+     * 落点既然是眼前这一屏，它就是当前目标，这里把 activeGoalId 同步过去。
+     * 只认智能体类页签：别的目标的**节点类**页签不跟（既有口径，见 groups/goals
+     * 的 servesGoal）——跟着走会把整栏页签换成另一套，像是「全组被关掉」。
+     */
+    const landedGoal = goalToFollow(nextRef, s.activeGoalId)
+    if (nextNodeId) base = deps.retargetNode(s, nextNodeId)
+    else if (landedGoal && landedGoal !== s.activeGoalId) base = deps.retargetGoal(s, landedGoal)
+    else base = s
+  }
+
+  const baseWithDocArea: LearnStore = { ...base, docArea: nextDocArea }
+  return deps.onGoalsClosed && goalsClosed.length > 0
+    ? deps.onGoalsClosed(baseWithDocArea, goalsClosed)
+    : baseWithDocArea
 }

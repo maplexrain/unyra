@@ -3,6 +3,7 @@ import { t } from '../i18n'
 import { pluginPageTitle } from '../lib/plugins'
 import { agentNameOf, profileOf } from '../agent/agentProfile'
 import { loadAgentSettings } from '../agent/settings'
+import { typeOfExt } from './static/ext'
 
 /**
  * 自由页签的纯逻辑：怎么算一个页签的身份、开关与左右关闭各留下什么、默认用哪种视图。
@@ -52,6 +53,17 @@ export function extOf(name: string): string {
 /** 这个文件能不能预览（md / html / typst / tex） */
 export function isPreviewable(name: string): boolean {
   return PREVIEW_EXTS.includes(extOf(name))
+}
+
+/**
+ * 这是不是一个能按文本读写的文件。
+ *
+ * 不能拿「不是媒体、不是专用文档」来推断：zip / exe 这类二进制也不满足那两个条件，
+ * 把它们丢进源码编辑器只会读出乱码，还有被整份覆盖的风险。后缀清单与资源库共用一份
+ * （见 learn/static/ext 的 TEXT_EXTS），避免两处认的文件类型渐渐对不上。
+ */
+export function isTextFile(name: string): boolean {
+  return typeOfExt(extOf(name).slice(1)) === 'text'
 }
 
 /** 这是不是一个 DOCX 文件：打开时进内置编辑器，而不是源码编辑器 */
@@ -456,8 +468,9 @@ export function tabTrail(
  *
  * 默认值按文档类型给（用户口径：**同一页面、左侧按钮切模式**）：
  * - 教学文档、笔记与超级文档默认**阅读**；切到编辑模式时自动展开分栏预览；
- * - 所有本地 / 工作区文件默认先给只读预览：markdown 渲染、html 沙箱、txt 原文、
- *   DOCX/EPUB/PPTX 走各自专用浏览页；要编辑必须手动切到源码模式；
+ * - 本地 / 工作区文件：markdown、html、typst、tex 有真正的阅读视图，默认预览；
+ *   DOCX/EPUB/PPTX 走各自专用浏览页；图片 / 音视频 / PDF 进媒体预览；
+ *   **其余文本文件（txt / json / py / xml / csv 等）没有可渲染的阅读视图，默认直接进编辑**；
  * - 媒体（图片 / 音视频 / PDF）进媒体预览，没有源码模式。
  *
  * empty = 这份正文此刻是空的（见 LearnWorkspace 的 emptyNote）：空笔记的预览是一片空白，
@@ -472,10 +485,15 @@ export function viewOf(tab: LearnTab, empty = false): DocView {
   // 笔记与教学文档默认阅读：打开是读，要改再手动切编辑（tab.view 会记住手动选择）
   if (tab.ref.kind === 'note') return 'preview'
   // 本地文件与工作区文件同一套默认：媒体进媒体预览；DOCX/EPUB/PPTX 专用页
-  // 各自由自己的组件做只读浏览；其余文本也先给只读预览，编辑必须手动切换。
+  // 各自由自己的组件做只读浏览；有渲染器的文本进阅读，其余文本直接进编辑。
   if (tab.ref.kind === 'local' || tab.ref.kind === 'ws') {
     const name = tab.ref.kind === 'local' ? tab.ref.path : tab.ref.seg
     if (isMediaFile(name)) return 'media'
+    // 专用页签（docx/epub/pptx）不归 LocalDoc 管，仍给 preview 让 FileTabLayer 分流。
+    if (hasDedicatedFileView(name)) return 'preview'
+    // md/html/typ/tex 有真正的阅读视图；txt/json/py/xml 这些只能看源码，
+    // 打开时若先给「预览」就是一块没有渲染意义的原文，默认直接进编辑。
+    if (isTextFile(name) && !isPreviewable(name)) return 'source'
     return 'preview'
   }
   return 'preview'

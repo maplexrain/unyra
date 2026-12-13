@@ -227,12 +227,13 @@ if (!today.items.some((x) => x.title.includes('复习'))) {
   ),
   g(
     'exam',
-    '考试（作答侧）',
-    '读卷、判分、写错题讲解、删卷——出题走节点通道（api.node.create + api.node.update）。',
-    `试卷是节点宇宙的一员：出题 = api.node.create({ kind: "exam", title: 卷名, parentId: 文档uuid }) 建卷（或复用画布上的空壳）→ api.node.help('exam') 看题目格式 → api.node.update(卷uuid, { data: { questions } }) 落卷。
-exam.* 只管**作答侧**：交卷后 exam.read() 看作答，exam.grade(...) 判分，exam.explain(...) 写讲解。
+    '考试（出卷 / 作答侧）',
+    '出卷、读卷、判分、写错题讲解、删卷。',
+    `试卷是 files 里的 .exam.xml + file 节点的 exam 查看器：出题直接用 api.exam.create({ title, kind, level, minutes, questions })，它会在目标 files 下落一份 XML 并把节点挂到当前知识点下；不要再用 api.node.create({ kind: "exam" })。
+exam.* 同时管**作答侧**：交卷后 exam.read() 看作答，exam.grade(...) 判分，exam.explain(...) 写讲解。
 读任何时候都能调；判分与讲解受阶段约束（有卷待收尾时不能删）。用户作答事实（answers/inputs/dwell/blurs）严禁改写。`,
     [
+      a('create', 'exam.create({ title, kind, level, minutes, questions })', '新建一份试卷文件', 'questions 每项 { type, stem, options?, answer?, rubric?, points? }；会在 goals/{goalId}/files 下写 .exam.xml，并复用画布上的空试卷壳。', `await api.exam.create({ title: '极限小测', kind: 'quiz', level: 'medium', minutes: 0, questions: [{ type: 'single', stem: '……', options: [{ id: 'A', text: '……' }], answer: ['A'], points: 1 }] })`),
       a('read', 'exam.read(attemptId?)', '读试卷与作答', '不给 attemptId 读最新一份；回题目、历次 attempts、判分与讲解状态。没有卷子也是一种答案（不是失败）。', `const paper = await api.exam.read()`),
       a('grade', 'exam.grade({ attemptId?, passed?, summary?, results })', '判分并落账', 'results 每项 { questionId, correct, score, maxScore, comment, by }；passed 决定节点是否标记已掌握。只改评价层，不改用户作答事实。', `await api.exam.grade({ passed: true, summary: '基础题全对，放缩方向还需巩固。', results: [{ questionId: 'q1', correct: true, score: 1, maxScore: 1, comment: '正确', by: 'agent' }] })`, { trap: '只写评价层（status / results / passed / summary / explanation）；用户作答事实（answers / inputs / dwell / blurs）严禁改写' }),
       a('rotateSheet', 'exam.rotateSheet({ sheetIndex?, degrees?, attemptId? })', '顺时针旋转整张手写答卷', '若用户拍照角度横置或颠倒，在裁切前将整张答卷转正（degrees 默认 90，可选 90/180/270）。转正后会自动在下一跳将正向图片附带回给模型确认。', `await api.exam.rotateSheet({ sheetIndex: 0, degrees: 90 })`),
@@ -240,6 +241,20 @@ exam.* 只管**作答侧**：交卷后 exam.read() 看作答，exam.grade(...) �
       a('cropAnswer', 'exam.cropAnswer({ questionId, box, sourceImage?, attemptId? })', '裁切手写答案并贴在对应题目上', '将手机拍摄答卷中的特定题目手写区域裁切下来，贴在对应题目上回看。box 为 [ymin, xmin, ymax, xmax]（0~1000 范围，如 [120, 50, 480, 950]）或 { x, y, width, height }。', `await api.exam.cropAnswer({ questionId: 'q1', box: [100, 50, 450, 950] })`, { trap: 'box 为 [ymin, xmin, ymax, xmax]（0~1000）；正式裁切前先 previewCrop 红框预检' }),
       a('explain', 'exam.explain({ content, attemptId? })', '写错题讲解', '判分之后的第二步，落在同一次考试上；content 是 Markdown 讲解，写完自动打开试卷副本。', `await api.exam.explain({ content: '## 错题解析\\n\\n第 2 题错在……' })`),
       a('delete', 'exam.delete({ id? })', '删一份没考过的卷子', '考过的卷子是学习记录，agent 删不掉；只清理空卷/废稿。', `await api.exam.delete({ id: 'ex_xxx' })`),
+    ],
+  ),
+  g(
+    'fileSpec',
+    '文件内容生成说明库',
+    '告诉 agent 每种文件该怎么写：结构 schema、写法步骤、最小样例，以及写完后怎么自检。',
+    `画布上的文件节点「内容生成」按钮只负责把任务派给 agent；真正动笔前先查这里。
+role 层只开 list（清单：类型 / 扩展名 / 一句话）；work 层才有 get（完整 schema / 写法 / 样例）与 validate（格式自检）。
+同一轮对话里已经取过同一类型说明就沿用，不要反复 get。
+写入一律回到文件节点当前 url 指向的真实文件，不新建文件、不改节点 id / 连线；写完必须 validate，有 errors 先修再复验。`,
+    [
+      a('list', 'fileSpec.list()', '列出可生成内容的文件类型', '只回 id / label / extensions / summary，不含详细 schema；role 层可调。', `const { specs } = await api.fileSpec.list()`),
+      a('get', 'fileSpec.get(id)', '取某类文件的完整写法', '回 schema / guide / example / validator。id 从 list 里取，如 exam / superdoc / classroom / markdown / txt / tex / word / html。work 层可调；role 层会被拦，需先 api.work.send 派给 work。', `const { spec } = await api.fileSpec.get('exam')`, { trap: '只支持清单里的 id；同一轮已经查过同类型说明不要重复调用' }),
+      a('validate', 'fileSpec.validate({ id, url | content })', '生成完成后校验内容格式', '优先传节点当前 url，读真实文件；只有临时内容时才传 content。返回 ok / valid / errors / warnings / stats / summary。校验不通过必须修文件后复验。Word 只检查文件大小。', `const check = await api.fileSpec.validate({ id: 'exam', url: '@files/小测.exam.xml' })`, { trap: 'url 与 content 至少传一个；有 url 时优先读真实文件；errors 非空就是没通过' }),
     ],
   ),
   g(
@@ -368,7 +383,7 @@ tabId 可省略，默认操作本 agent 最近活动的页签；目标支持索�
       a('point', 'ui.point(path?, tab?)', '打开并定位文档', '把教学文档或文件节点在文档区打开并定位；交付后指引用户看这里。', `await api.ui.point('极限')`),
       a('scroll', 'ui.scroll({ to?, by? })', '滚文档区', 'to: top/bottom；by: 像素。滚的是文档区，不是网页。', `await api.ui.scroll({ to: 'top' })`),
       a('screenshot', 'ui.screenshot()', '截文档区', '截图进资源库并挂到下一跳；只在视觉必须亲眼看时用。', `await api.ui.screenshot()`),
-      a('superdoc', 'ui.superdoc(超级文档uuid) 或 ui.superdoc(宿主文档uuid, name)', '打开超级文档页签', '用 api.node.update(超级文档uuid, { data: { html } }) 写完正文后，用它让用户看到。**推荐单参**：直接给超级文档节点自己的 uuid（更新回执里带的那个），不用反向拼宿主与名字。', `await api.ui.superdoc('b77079f4-…')`),
+      a('superdoc', 'ui.superdoc(超级文档文件节点uuid) 或 ui.superdoc(宿主文档uuid, name)', '打开超级文档页签', '超级文档是 files 里的 .html + viewer=superdoc 的文件节点。写完文件后，用**单参**给这个文件节点自己的 uuid 让用户看到（node.create 回执里带的那个）。', `await api.ui.superdoc('b77079f4-…')`),
       a('dom', 'ui.dom(async (root) => { ... })', '受控 DOM 读写', 'root 提供 exists/count/query/text/attr/html/rect/click 等；只用于文档区。', `await api.ui.dom(async (root) => { return await root.text('h1') })`, { trap: '作用域只有文档区——浏览器页签里的网页不在内' }),
     ],
   ),
@@ -464,16 +479,18 @@ stdio 服务器冷启动常要 1s 以上（npx 拉包更久），默认超时 60
 - data-anim="名"：换幕挂载时播一次的入场动效，不受时间轴控制，清单 classroom.animations()；
 - 音效库 classroom.sounds()：内置 WebAudio 合成音效 + doc-design/classroom-sound--*.tsx 外部音效，可在 visual.params.sfx 或 scene.sfx 中按需点缀；
 - 课堂是连续类视频播放：没有 checkpoint、没有答题、没有需要点击才继续的互动；每句 speak 前先用 visual 把要讲的内容摆出来（必要时 blocking:true 或 wait），再开口；
-- 把 data-anim 的名想当然填进 verb 曾经是最高频的静默失败——schema() 里的最小完整示例是唯一标准，
-  api.node.update(课堂uuid, { data: { course } }) 写入时做结构校验（错误拒存并回原因），交付前可 classroom.check() 复查；
+- 课堂文件是 files/classrooms/*.lesson.xml：course 先用 classroom.xml(course) 序列化，再 files.write；读文件用 classroom.parse(xml)。node.create("classroom") 已停用，节点用 file + data.viewer:"classroom"；
+- 写完 XML 交付前用 classroom.check({ xml }) 复查（XML 语法 + 结构体检一起跑）；
 - 组件、动效或音效表达不了的场景，registerComponent / registerAnimation / registerSound 会写外部 TSX 模板文件。`,
     [
       a('schema', 'classroom.schema()', 'course 结构契约一次给齐（写课件前必看）', 'LessonCourse / LessonScene / 三类 action（speak / visual / wait）的完整字段与阻塞默认值、1920×1080 布局常量与预置舞台类、受控元素 id / data-hidden 语义、一份最小完整 course 示例（含开场介绍与结尾收束）。动作列表字段名是 actions，不是 beats。', "const s = await api.classroom.schema()", { trap: '动作列表字段名是 actions，不是 beats；节奏动效只能用 action.verb（verbs()），data-anim 是另一套入场表' }),
+      a('xml', 'classroom.xml(course)', '把 course 序列化成 .lesson.xml 文本', '输出稳定、可手改的 lesson / scene / board / actions 标签语法；拿到 xml 后用 files.write 写入 @files/classrooms/<名字>.lesson.xml，再建 file 节点（viewer:"classroom"）。', 'const { xml } = await api.classroom.xml(course)'),
+      a('parse', 'classroom.parse({ xml })', '把 .lesson.xml 解析回 course 并顺带体检', '用同一个解析器读文件；返回 course / warnings / audit。改 XML 前先 parse，避免在坏结构上继续写。', 'const r = await api.classroom.parse({ xml })'),
+      a('check', 'classroom.check({ xml }) 或 ({ target })', '对课件做静态体检（不渲染画面）', '查 XML 语法、动词白名单、target 与元素 id 对号、字幕句号、每句字数、data-hidden 死锁、音效名合法性与无动效画面；新课堂直接传 XML，旧节点才传 target。', 'const r = await api.classroom.check({ xml })'),
       a('verbs', 'classroom.verbs()', 'action.verb 时间轴动词白名单', '回 state（appear / highlight / move / dimOthers 等 11 个状态动词）与 anime（riseIn / popIn / unfold / stamp / shimmer / spotlight / ripple 等动画动词）两张表，每个动词一行用途。讲解节奏里的显隐强调位移只能从这里选；data-anim 是另一套表（animations()）。', 'const v = await api.classroom.verbs()'),
       a('components', 'classroom.components({ source?, query? }?)', '查询可用教学组件', '返回全部可用教学组件（31 种内置 ui-* 与外部注册）及其标签、说明与语法示例。', 'const r = await api.classroom.components()'),
       a('animations', 'classroom.animations({ source?, query? }?)', '查询 data-anim 入场动效表', '返回全部可用 data-anim 动效（换幕挂载时播一次，不受时间轴控制）及其名称、分类、推荐音效与挂载示例。注意：这不是 action.verb 白名单（那是 verbs()）。', 'const r = await api.classroom.animations()'),
       a('sounds', 'classroom.sounds({ category?, query? }?)', '查询课堂音效库（内置 + 外部 TSX 音效）', '返回实时合成音效的名称、标签、分类（transition|accent|rhythm|feedback）、听感描述与推荐用法；外部音效来自 doc-design/classroom-sound--*.tsx。可在 visual.params.sfx、scene.sfx 中引用，传 none 可关闭自带音。', "const s = await api.classroom.sounds()"),
-      a('check', 'classroom.check({ target })', '对已存课件做静态体检（不渲染画面）', '查动词白名单、target 与元素 id 对号、字幕句号、每句字数、data-hidden 死锁、音效名合法性与无动效画面；api.node.update 之后或自检时调，errors 要修、warnings 建议修。', 'const r = await api.classroom.check({ target: 课堂uuid })'),
       a('registerComponent', 'classroom.registerComponent({ tag, name, description, source?, defaultProps?, example? })', '注册自定义教学组件（写外部 TSX 文件）', 'tag 必须以 ui- 或 x- 开头；会新建 users/{uid}/doc-design/classroom-component--{tag}.tsx 模板并热更新。默认模板直接生成 JSX component；要写完整 React 组件时传 source（TSX，export default { kind:\'classroom-component\', ..., component(props) { return <div>...</div> } }）。', `await api.classroom.registerComponent({ tag: 'ui-experiment', name: '实验展示卡', description: '展示实验器材与反应', source: '...' })`),
       a('registerAnimation', 'classroom.registerAnimation({ verb, name, description, keyframes?, duration?, easing?, source? })', '注册自定义动效（写外部 TSX 文件）', 'verb 为动效动词；会新建 doc-design/classroom-animation--<verb>.tsx 模板。keyframes 为 anime.js 关键帧对象或数组；传 source 可直接给完整 TSX。', `await api.classroom.registerAnimation({ verb: 'spiralZoom', name: '螺旋聚焦', description: '带轻微旋转的快速放大聚焦', keyframes: { scale: [0.3, 1], rotate: [-45, 0], opacity: [0, 1] }, duration: 600 })`),
       a('registerSound', 'classroom.registerSound({ name, label, description, category?, mood?, use?, source?, defaultDuration? })', '注册自定义音效（写外部 TSX 文件）', '会新建 doc-design/classroom-sound--<name>.tsx 模板。音效文件用 play(v, kit) 写 WebAudio：kit.tone({ f, d, peak, type, at, f2, wet }) / kit.noise({ filter, f, d, peak, at, f2, wet })，保存后热更新。', `await api.classroom.registerSound({ name: 'wood-chime', label: '木鱼清响', description: '木质短促的肯定反馈', category: 'feedback', use: '选择题答对' })`),

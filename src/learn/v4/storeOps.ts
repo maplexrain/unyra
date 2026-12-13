@@ -18,6 +18,7 @@ import type { ExamAttempt } from '../exam/types'
 import type { Annotation } from '../types/node'
 import { replaceNodeAnnotations, sanitizeAnnotationList } from '../knowledgeAnnotations'
 import type { DeleteUndoSnapshot, NodeKind, NodePatch, NodeRecord, ValidateCtx, V4GraphSlice } from './types'
+import { deleteFileOfNode } from './fileNodeDelete'
 export { createGoalInStore, deleteGoalInStore, renameGoalInStore, goalProgressInStore, goalNodeIds } from './goalOps'
 export { ongoingAttemptInStore, findExamAttemptInStore, examsOfNodeInStore, latestExamOfNodeInStore, startExamAttemptInStore, submitExamAttemptInStore, abandonExamAttemptInStore, gradeExamAttemptInStore } from './examOps'
 
@@ -96,7 +97,9 @@ export function deleteNodeInStore(store: LearnStore, id: string): StoreWriteResu
   }
   const res = deleteNode(sliceOf(store), id)
   if (!res.ok) return fail(res.error)
+  const deletedNode = store.nodes[id]
   const next = commit(store, res.state)
+  if (deletedNode?.kind === 'file') void deleteFileOfNode(store, deletedNode)
 
   /*
    * 删节点不是「只从图里抠掉一张卡」：页签、activeNodeId 都可能还指着它。
@@ -187,12 +190,45 @@ export function appendExamAttemptInStore(
   examId: string,
   attempt: ExamAttempt,
 ): StoreWriteResult<{ node: NodeRecord<'exam'> }> {
-  const exam = sliceOf(store).nodes[examId] as NodeRecord<'exam'> | undefined
-  if (!exam || exam.kind !== 'exam') return fail(`试卷 ${examId} 不存在`)
-  const attempts = exam.data.attempts.some((a) => a.id === attempt.id)
-    ? exam.data.attempts.map((a) => (a.id === attempt.id ? attempt : a))
-    : [...exam.data.attempts, attempt]
-  return patchNodeDataInStore(store, examId, 'exam', { ...exam.data, attempts })
+  const node = sliceOf(store).nodes[examId]
+  if (!node) return fail(`试卷 ${examId} 不存在`)
+  if (node.kind === 'exam') {
+    const examNode = node as NodeRecord<'exam'>
+    const attempts = examNode.data.attempts.some((a) => a.id === attempt.id)
+      ? examNode.data.attempts.map((a) => (a.id === attempt.id ? attempt : a))
+      : [...examNode.data.attempts, attempt]
+    return patchNodeDataInStore(store, examId, 'exam', { ...examNode.data, attempts })
+  }
+  if (node.kind === 'file') {
+    const fileNode = node as NodeRecord<'file'>
+    if (fileNode.data.viewer !== 'exam') return fail(`试卷 ${examId} 不存在`)
+    const prev = fileNode.data.exam
+    if (!prev) return fail(`试卷 ${examId} 还没有卷面缓存`)
+    const attempts = prev.attempts.some((a) => a.id === attempt.id)
+      ? prev.attempts.map((a) => (a.id === attempt.id ? attempt : a))
+      : [...prev.attempts, attempt]
+    const next = {
+      ...fileNode.data,
+      exam: { ...prev, attempts },
+      viewerMeta: {
+        ...(fileNode.data.viewerMeta ?? {}),
+        questions: prev.questions.length,
+        attempts: attempts.length,
+      },
+    }
+    const r = patchNodeDataInStore(store, examId, 'file', next)
+    if (!r.ok) return fail(r.error)
+    return {
+      ok: true,
+      store: r.store,
+      node: {
+        ...(r.node as unknown as NodeRecord<'exam'>),
+        kind: 'exam',
+        data: next.exam,
+      } as NodeRecord<'exam'>,
+    }
+  }
+  return fail(`试卷 ${examId} 不存在`)
 }
 
 /** 兼容式包装：写失败时原样返回当前 store（观察不到就不改）。 */
@@ -231,10 +267,10 @@ export function confirmVideoNodeInStore(
 }
 
 /**
- * `moji:learn` 链接落点：确保宿主文档下有一张同名子文档。
+ * `moji:learn` 链接落点：已有同名文档就跳到它；没有才确保宿主文档下有一张同名子文档。
  *
- * 大纲节点移除后，概念链接不再经过“大纲目标项”，直接挂成宿主文档的子节点；
- * 目标项 key / 槽位只剩迁移期兼容，不再由这里产生。
+ * 路线文档里的章节只是 learn 入口，不预建节点；点击时才在这里补出落地节点，
+ * 再交给「开讲」生成正文。目标项 key / 槽位只剩迁移期兼容，不再由这里产生。
  */
 export function alignConceptInStore(
   store: LearnStore,

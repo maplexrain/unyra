@@ -16,7 +16,7 @@ import { cardWidthOf } from '../../../learn/structure'
 import type { NodeKind } from '../../../learn/v4/types'
 import type { ExamActions, NodeDocActions } from '../explorer/types'
 import { t } from '../../../i18n'
-import type { ChannelResult, MenuState } from './canvasTypes'
+import type { ChannelReply, ChannelResult, MenuState } from './canvasTypes'
 import type { ProjDirState, ProjRow } from './canvasProjectTrees'
 import { requestAnnotationJump } from '../annotationJump'
 import { toneOf, toneStyleOf, type CardView } from './structureView'
@@ -81,7 +81,13 @@ export interface CanvasCardsProps {
   toggleProjDir: (uuid: string, dirPath: string) => void
   onOpenProjectFile?: (absPath: string) => void
   onUpdateVideoNode?: (nodeUuid: string, patch: { input?: string; title?: string; titleCustomized?: boolean }) => ChannelResult
+  /** 标题行右侧铅笔按钮：通用改名（文件 / 视频 / 网页会锁住自定义标题） */
+  onRenameNode?: (nodeUuid: string, title: string) => ChannelReply
   onGenerateClassroom?: (classroomId: string) => void
+  /** 文件空壳的「内容生成」：派消息给群聊，不本地拼内容 */
+  onGenerateFileContent?: (nodeUuid: string) => void
+  /** 开始考试前把 .exam.xml 重新解析进节点缓存 */
+  onSyncExamFile?: (nodeUuid: string) => Promise<LearnStore | null>
   /** 打开网页节点页签：注解统计里点条目时先开页，再靠 annotationJump 定位 */
   onOpenFileNode?: (nodeUuid: string) => void
   onBindFile?: (nodeUuid: string, patch: { fileKind?: FileNodeKind; url?: string; title?: string; titleCustomized?: boolean; pathBound?: boolean; manualPath?: boolean }) => ChannelResult
@@ -134,7 +140,10 @@ export const CanvasCards = memo(function CanvasCards({
   toggleProjDir,
   onOpenProjectFile,
   onUpdateVideoNode,
+  onRenameNode,
   onGenerateClassroom,
+  onGenerateFileContent,
+  onSyncExamFile,
   onOpenFileNode,
   onBindFile,
   onBindWebUrl,
@@ -194,6 +203,10 @@ export const CanvasCards = memo(function CanvasCards({
             : null
         // 网页节点是独立类型（见 learn/v4/kinds/web）：卡面上只说「哪一页」，不显示 url
         const isWebNode = card.kind === 'web'
+        /* 试卷文件节点除了 data.viewer，也认真实后缀：外部拖进来的 .exam.xml 同样走试卷卡 */
+        const fileExam =
+          card.kind === 'file' &&
+          (card.file?.viewer === 'exam' || /\.exam\.xml$/i.test(card.file?.url ?? ''))
         /** 徽章与色调按哪个类型画：文件卡绑了网址就按网页画 */
         const tone: NodeKind = isWebCard ? 'web' : card.kind
         const annotations = card.annotations ?? EMPTY_ANNOTATIONS
@@ -267,8 +280,10 @@ export const CanvasCards = memo(function CanvasCards({
                     annotations={annotations}
                     showAnnotStats={showAnnotStats}
                     onOpenAnnotation={openAnnotation}
+                    onRenameNode={onRenameNode}
+                    onToast={onToast}
                   />
-                  {card.kind !== 'group' && <CardMeta card={card} />}
+                  {card.kind !== 'group' && !fileExam && <CardMeta card={card} />}
 
                   {card.kind === 'group' ? (
                     <GroupBody card={card} onRemoveFromGroup={onRemoveFromGroup} onReorderMember={onReorderGroupMember} />
@@ -278,7 +293,7 @@ export const CanvasCards = memo(function CanvasCards({
                       onGenerateDoc={onGenerateDoc}
                       onGenerateClassroom={onGenerateClassroom}
                     />
-                  ) : card.kind === 'exam' || card.kind === 'superdoc' ? (
+                  ) : card.kind === 'exam' || card.kind === 'superdoc' || fileExam ? (
                     <ExamBody
                       card={card}
                       store={store}
@@ -286,6 +301,8 @@ export const CanvasCards = memo(function CanvasCards({
                       exams={exams}
                       leafOwnerNodeId={leafOwnerNodeId}
                       onToast={onToast}
+                      onGenerateFileContent={onGenerateFileContent}
+                      onSyncExamFile={onSyncExamFile}
                     />
                   ) : card.kind === 'video' ? (
                     /*
@@ -305,7 +322,14 @@ export const CanvasCards = memo(function CanvasCards({
                       文件卡：两行结构。第二行是响应式输入框（文件 / 网页自动判断），
                       内部右侧带「选本地文件」按钮（先上传到 files/ 并按 SHA-256 去重，再引用）。
                     */
-                    <FileCardRow card={card} store={store} goalId={goalId} onBindFile={onBindFile} onToast={onToast} />
+                    <FileCardRow
+                      card={card}
+                      store={store}
+                      goalId={goalId}
+                      onBindFile={onBindFile}
+                      onGenerateContent={onGenerateFileContent}
+                      onToast={onToast}
+                    />
                   ) : card.kind === 'directory' ? (
                     <ProjectBody
                       card={card}

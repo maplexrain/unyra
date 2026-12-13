@@ -3,25 +3,48 @@ import { X, Check, AlertCircle, Copy } from 'lucide-react'
 import { t } from '../../../i18n'
 import type { LessonCourse } from '../../../learn/classroom/types'
 import { sanitizeCourse } from '../../../learn/classroom/sanitizer'
+import { auditCourse } from '../../../learn/classroom/audit'
+import { parseLessonXml, serializeLessonXml } from '../../../learn/classroom/xml'
 
 export interface ClassroomEditorModalProps {
   course: LessonCourse
   onClose: () => void
   onSave: (nextCourse: LessonCourse) => void
+  /** 文件课堂直接编辑 XML；旧节点课堂仍用 JSON */
+  format?: 'json' | 'xml'
 }
 
 export default function ClassroomEditorModal({
   course,
   onClose,
   onSave,
+  format = 'json',
 }: ClassroomEditorModalProps) {
-  const [jsonText, setJsonText] = useState(() => JSON.stringify(course, null, 2))
+  const isXml = format === 'xml'
+  const [text, setText] = useState(() =>
+    isXml ? serializeLessonXml(course) : JSON.stringify(course, null, 2),
+  )
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
 
   const handleApply = () => {
     try {
-      const parsed = JSON.parse(jsonText)
+      if (isXml) {
+        const parsed = parseLessonXml(text)
+        if (!parsed.ok) {
+          setError(parsed.error)
+          return
+        }
+        const audit = auditCourse(parsed.course)
+        if (audit.errors.length) {
+          setError(audit.errors.join('；'))
+          return
+        }
+        onSave(parsed.course)
+        onClose()
+        return
+      }
+      const parsed = JSON.parse(text)
       if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.scenes)) {
         setError(t('JSON 格式不合法：缺少 scenes 数组'))
         return
@@ -35,7 +58,7 @@ export default function ClassroomEditorModal({
   }
 
   const handleCopy = () => {
-    navigator.clipboard.writeText(jsonText)
+    navigator.clipboard.writeText(text)
     setCopied(true)
     setTimeout(() => setCopied(false), 1500)
   }
@@ -46,9 +69,13 @@ export default function ClassroomEditorModal({
         {/* 标题栏 */}
         <div className="flex items-center justify-between px-5 py-3 border-b border-line bg-paper/60">
           <div className="flex items-center gap-2">
-            <span className="text-[14px] font-bold text-ink-strong">{t('课件 DSL 编辑器 (JSON)')}</span>
+            <span className="text-[14px] font-bold text-ink-strong">
+              {isXml ? t('课件 DSL 编辑器 (XML)') : t('课件 DSL 编辑器 (JSON)')}
+            </span>
             <span className="text-[11px] text-ink-faint">
-              {t('支持直接粘贴 AI 生成的 LessonCourse 结构')}
+              {isXml
+                ? t('标签语法见 lesson / scene / board / actions')
+                : t('支持直接粘贴 AI 生成的 LessonCourse 结构')}
             </span>
           </div>
 
@@ -59,7 +86,7 @@ export default function ClassroomEditorModal({
               className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[12px] font-medium text-ink-soft hover:bg-line/60 hover:text-ink transition cursor-pointer border border-line/40"
             >
               <Copy size={13} />
-              <span>{copied ? t('已复制') : t('复制 JSON')}</span>
+              <span>{copied ? t('已复制') : isXml ? t('复制 XML') : t('复制 JSON')}</span>
             </button>
             <button
               type="button"
@@ -82,9 +109,9 @@ export default function ClassroomEditorModal({
         {/* 编辑区 */}
         <div className="flex-1 min-h-0 p-3 bg-neutral-950">
           <textarea
-            value={jsonText}
+            value={text}
             onChange={(e) => {
-              setJsonText(e.target.value)
+              setText(e.target.value)
               setError(null)
             }}
             spellCheck={false}
@@ -95,7 +122,9 @@ export default function ClassroomEditorModal({
         {/* 底部操作 */}
         <div className="flex items-center justify-between px-5 py-3 border-t border-line bg-paper/60">
           <div className="text-[12px] text-ink-faint">
-            {t('编辑保存后将自动通过 Sanitizer 安全清洗并重新挂载')}
+            {isXml
+              ? t('保存前会跑 XML 解析与课堂结构体检，错误会挡下')
+              : t('编辑保存后将自动通过 Sanitizer 安全清洗并重新挂载')}
           </div>
           <div className="flex items-center gap-2.5">
             <button

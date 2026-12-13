@@ -13,7 +13,7 @@ import type { ReactNode } from 'react'
 
 interface Props {
   /** 遮罩的层级档位：各弹窗原本是 z-50 / z-[60] / z-[70] 三档，原样传进来 */
-  z: 'z-50' | 'z-[60]' | 'z-[70]'
+  z: 'z-50' | 'z-[60]' | 'z-[70]' | 'z-[90]'
   /** 点遮罩（外层）关闭；面板内部的按键各弹窗自己管 */
   onClose: () => void
   /** 正在播退场动画：换 fade-out 并交出点击；不传就是原样的常驻 moji-fade-in */

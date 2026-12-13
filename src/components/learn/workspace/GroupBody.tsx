@@ -1,24 +1,22 @@
-import { ExternalLink, Globe } from 'lucide-react'
 import type { CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import type { LearnTab } from '../../../learn/types'
 import { setFocus, focusTabsInGroup, groupOf, promoteActivityTab } from '../../../learn/groups'
 import { resolveDisplayedConversation, setNoteFormat } from '../../../learn/v4/view'
 import { getNode, getNodeOfKind, getNodesByKind, getParent } from '../../../learn/v4/selectors'
-import { patchNodeDataInStore } from '../../../learn/v4/storeOps'
+import { examRecordOf } from '../../../learn/v4/examOps'
+import { localPathOfFileNode } from '../../../learn/fileNodeCopy'
 import { annotationsOfNode } from '../../../learn/knowledgeAnnotations'
 import type { NoteFormat } from '../../../learn/noteFormat'
 import { previewKeyOfTab } from './previewKeyOfTab'
 import { getOutlineSlot } from '../../../lib/outline'
 import { isWeb } from '../../../lib/native'
-import { openExternalLink } from '../../../lib/externalLink'
 import { CHIP_MIME, parseChipJson } from '../../../lib/chipSyntax'
 import { parseSuperHref, handleSuperLink } from '../../../lib/nodeLink'
 import { t } from '../../../i18n'
 import WebTabLayer, { type WebTab } from '../web/WebTabLayer'
 import VideoTabLayer, { type VideoTab } from '../../video/VideoTabLayer'
 import FindBar from '../FindBar'
-import SuperDocView from '../SuperDocView'
 import DraftDoc from '../DraftDoc'
 import ExamCopyView from '../ExamCopyView'
 import DocFloat from '../DocFloat'
@@ -27,11 +25,12 @@ import SponsorsDoc from '../../sponsor/SponsorsDoc'
 import VimCheatSheetView from '../vim/VimCheatSheetView'
 import { PluginPage } from '../../plugins/PluginPage'
 import { SettingsTabLayer } from './SettingsTabLayer'
+import { SuperdocTabView, ClassroomTabView } from './MediaFileViews'
+import { WebUnsupportedPane } from './WebUnsupportedPane'
 import { PromptFileView } from '../agent-team/PromptFileView'
 import UserTabPane from '../../user/UserTabPane'
 import TerminalTabPane from '../../terminal/TerminalTabPane'
 import UsagePanel from '../../settings/UsagePanel'
-import ClassroomView from '../classroom/ClassroomView'
 import AgentTeamPage from '../agent-team/AgentTeamPage'
 import { SchedulePage } from '../../schedule/SchedulePage'
 import MindPanel from '../../agent/MindPanel'
@@ -411,25 +410,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
               WebTabLayer 常驻层显示——这里只让出位置，别画任何东西。
               WebUI 模式下不支持内置浏览器，展示在当前浏览器中打开的引导卡片。
             */
-            isWeb() ? (
-              <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-card p-6 text-center select-none">
-                <Globe size={32} className="text-seal/70" />
-                <div className="text-[14px] font-semibold text-ink-strong">{t('WebUI 模式不支持内置浏览器')}</div>
-                <p className="max-w-md text-[12px] text-ink-faint">
-                  {gWebUrl ? t('该网页可在当前浏览器新标签页中打开访问。') : t('WebUI 模式下请直接在当前浏览器中浏览网页。')}
-                </p>
-                {gWebUrl && (
-                  <button
-                    type="button"
-                    onClick={() => void openExternalLink(gWebUrl)}
-                    className="flex items-center gap-1.5 rounded-lg bg-seal px-3 py-1.5 text-[12px] font-medium text-white transition hover:bg-seal-deep cursor-pointer"
-                  >
-                    <ExternalLink size={13} />
-                    {t('在当前浏览器打开')}
-                  </button>
-                )}
-              </div>
-            ) : null
+            isWeb() ? <WebUnsupportedPane url={gWebUrl} /> : null
           ) : gTab?.ref.kind === 'blank' ? (
             /*
               空白页签（底页）：显示无页签引导卡片（打开本地文件 / 浏览网络 / 新建目标），
@@ -517,41 +498,48 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
             null
           ) : gTab?.ref.kind === 'classroom' ? (
             /*
-              课堂：16:9 连续播放的教学视频（画面 + 动作 + 字幕 + 导出 MP4）。
+              课堂：课件正文已经是 files 里的 .lesson.xml，查看器按文件内容解析；
+              旧节点（还没迁移）仍回退到 data.course。
             */
-            <ClassroomView
+            <ClassroomTabView
               key={gTab.ref.nodeId}
-              classroomId={gTab.ref.nodeId}
               store={store}
+              nodeId={gTab.ref.nodeId}
               onToast={onToast}
-              onUpdateClassroom={(nextEntity) => {
-                const latest = getLatest()
-                const classroomId = gTab.ref.kind === 'classroom' ? gTab.ref.nodeId : ''
-                if (!classroomId) return
-                const r = patchNodeDataInStore(latest, classroomId, 'classroom', {
-                  course: nextEntity.course ?? null,
-                })
-                if (r.ok) set(r.store)
-              }}
               onOpenTab={(kind, targetId) => {
                 if (kind === 'doc') {
                   openTab({ kind: 'teach', nodeId: targetId })
                 } else if (kind === 'exam') {
-                  const exam = getNodeOfKind(store, targetId, 'exam')
+                  const exam = examRecordOf(store, targetId)
                   if (exam) {
                     openTab({ kind: 'exam', nodeId: exam.id, ...(exam.data.attempts[0] ? { attemptId: exam.data.attempts[0].id } : {}) })
                   }
                 } else if (kind === 'file') {
                   const fn = getNodeOfKind(store, targetId, 'file')
-                  if (fn) {
+                  if (fn?.data.viewer === 'exam') {
+                    openTab({ kind: 'exam', nodeId: fn.id })
+                  } else if (fn) {
                     if (fn.data.fileKind === 'web') openTab({ kind: 'web', url: fn.data.url, key: 'fn_' + fn.id, fileNodeId: fn.id })
-                    else openTab({ kind: 'local', path: fn.data.url, title: fn.title })
+                    else openTab({ kind: 'local', path: fn.data.url, title: fn.title, fileNodeId: fn.id, goalId: fn.goalId })
                   } else {
                     openTab({ kind: 'local', path: targetId })
                   }
                 }
               }}
-              onGenerateClassroom={canvasChannel?.onGenerateClassroom}
+              onOpenSource={(() => {
+                const fn = getNodeOfKind(store, gTab.ref.nodeId, 'file')
+                const abs = fn?.data.fileKind === 'local' ? localPathOfFileNode(store, fn) : null
+                return abs && fn
+                  ? () =>
+                      openTab({
+                        kind: 'local',
+                        path: abs,
+                        title: fn.title,
+                        fileNodeId: fn.id,
+                        goalId: fn.goalId,
+                      })
+                  : undefined
+              })()}
             />
           ) : gTab?.ref.kind === 'agentTeam' || gTab?.ref.kind === 'settings' ? (
             /* 智能体团队 / 设置页：由下方常驻保活层接管，切页签只藏不卸，这里让出位置 */
@@ -642,25 +630,36 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
               切去其它页签时仅隐藏保活，切回时零延迟复原相机与状态。这里让出位置。
             */
             null
-          ) : gTab?.ref.kind === 'super' && dg.node && dg.superDoc ? (
+          ) : gTab?.ref.kind === 'super' ? (
             /*
-              超级文档：一份完整的可交互 HTML，阅读态跑在沙箱化的 iframe 里（见 SuperDocView）。
-              key 绑「节点 + 名字」：换一份就重挂，脚本从头执行、状态归零。
-              编辑态不在这里挂——由下方 EditorTabLayer 常驻层渲染（与阅读层只翻 hidden，
-              CodeMirror 不重建）；**阅读态每次进都重挂是它的语义**：脚本从头执行。
+              超级文档：正文已经是 files 里的 .html，查看器读文件后跑沙箱 iframe。
+              key 绑节点 id：换一份就重挂，脚本从头执行；旧节点仍回退 data.html。
             */
-            dg.view === 'source' ? null : (
-              <SuperDocView
-                key={dg.node.id + ':super:' + (getNode(store, gTab.ref.nodeId)?.title ?? '')}
-                html={dg.superDoc.html}
-                onMethodCall={runSuperMethod}
-                // 文档里的 moji:super 链接：BRIDGE 拦截后转回来，走上面注册的同一个处理器
-                onSuperLink={(href) => {
-                  const target = parseSuperHref(href)
-                  if (target) handleSuperLink(target)
-                }}
-              />
-            )
+            <SuperdocTabView
+              key={gTab.ref.nodeId}
+              store={store}
+              nodeId={gTab.ref.nodeId}
+              onMethodCall={runSuperMethod}
+              onSuperLink={(href) => {
+                const target = parseSuperHref(href)
+                if (target) handleSuperLink(target)
+              }}
+              onOpenSource={(() => {
+                const fn = getNodeOfKind(store, gTab.ref.nodeId, 'file')
+                const abs = fn?.data.fileKind === 'local' ? localPathOfFileNode(store, fn) : null
+                return abs && fn
+                  ? () =>
+                      openTab({
+                        kind: 'local',
+                        path: abs,
+                        title: fn.title,
+                        fileNodeId: fn.id,
+                        goalId: fn.goalId,
+                      })
+                  : undefined
+              })()}
+              onToast={onToast}
+            />
           ) : dg.node && dg.source ? (
             /*
               教学文档与笔记：**阅读与编辑都由常驻层渲染**，这里不再按视图分支挂载——

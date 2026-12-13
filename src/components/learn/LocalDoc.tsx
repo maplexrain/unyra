@@ -496,7 +496,8 @@ export default function LocalDoc({
   /*
    * 编辑体与阅读体**都常驻**（合并页面后的模式切换只翻 hidden，不重建）：
    * CodeMirror 与分栏预览的开合比例、阅读态的滚动位置与大纲都原样保留。
-   * 不能渲染 Markdown / HTML 的纯文本也有只读预览：按原文显示，编辑仍需手动切。
+   * 不能渲染 Markdown / HTML 的纯文本也有只读预览（按原文显示）；默认视图由
+   * tabs 的 viewOf 决定：txt/json 这类直接进编辑，要只读时再手动切。
    */
   if (!previewable) {
     return (

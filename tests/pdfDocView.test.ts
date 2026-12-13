@@ -46,7 +46,8 @@ describe('PDF 文档与页签行为规范', () => {
       createdAt: Date.now(),
       ref: { kind: 'local', path: 'C:/test.txt' },
     }
-    expect(viewOf(txtTab)).toBe('preview')
+    // txt 没有渲染器：打开即编辑，不再先给一块只读原文
+    expect(viewOf(txtTab)).toBe('source')
   })
 })
 

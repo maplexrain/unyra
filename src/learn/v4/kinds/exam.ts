@@ -120,8 +120,8 @@ const ATTEMPT_LABEL: Record<string, string> = {
   abandoned: '已放弃',
 }
 
-/** 考试记录行：一行一次作答，判了分的带分数（与卡面同款文案） */
-function attemptRows(attempts: ExamData['attempts']): AttemptRow[] {
+/** 考试记录行：一行一次作答，判了分的带分数（与卡面同款文案）；试卷文件节点也复用 */
+export function attemptRows(attempts: ExamData['attempts']): AttemptRow[] {
   return attempts.map((a, i) => {
     const score = a.status === 'graded' ? attemptScore(a) : null
     return {

@@ -253,7 +253,7 @@ export const WORK_DOMAIN_PLANES: Record<AgentVoice, AgentApiPlane> = {
  * 前台层是「意识」，不阻塞在表单上；要用户拍板就派 work 用 work 的 ask 去问，role 的 loop 不等答案。
  * `help` 恒在场，渲染时单独补；`agent` 只提供只读名录。
  */
-export const ROLE_FIXED_GROUPS = ['node', 'memory', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'workflow'] as const
+export const ROLE_FIXED_GROUPS = ['node', 'memory', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'workflow', 'fileSpec'] as const
 /** role 固定顶层：上下文压缩交接 + 全员基础能力 see / fetch（ask 已移交 work 层） */
 export const ROLE_FIXED_TOP_LEVEL = ['see', 'compact', 'fetch'] as const
 
@@ -291,10 +291,11 @@ export function agentRuntimeApiAllow(voice: AgentVoice, additions?: readonly str
   ].filter((name, index, all) => all.indexOf(name) === index)
 }
 
-/** role 的组内方法白名单：目前只有 node 只读 */
+/** role 的组内方法白名单：node 只读；fileSpec 只给清单，详细说明留 work */
 export function agentRuntimeApiMethods(voice: AgentVoice): Record<string, string[]> {
   const allow: Record<string, string[]> = {}
   if (AGENT_API_PLANES[voice].groups.includes('node')) allow.node = [...ROLE_NODE_READONLY_METHODS]
+  if (AGENT_API_PLANES[voice].groups.includes('fileSpec')) allow.fileSpec = ['list']
   return allow
 }
 
@@ -320,7 +321,7 @@ export function workPlaneOfRole(voice: AgentVoice): AgentApiPlane {
   if (!groups.includes('web')) groups.unshift('web')
   // 文件与进程是 work 的手脚（用户 2026-12-03）：所有 agent 的 work 都持有，
   // 不再按 role 分工裁剪；skill 的正文 / references / scripts 全靠这两组去读去跑。
-  for (const group of ['files', 'process', 'mcp'] as const) {
+  for (const group of ['files', 'process', 'mcp', 'fileSpec'] as const) {
     if (!groups.includes(group)) groups.push(group)
   }
   const topLevel = role.topLevel.filter((n) => !WORK_EXCLUDED_TOP_LEVEL.has(n))
@@ -345,7 +346,7 @@ export const WORK_API_PLANES: Record<AgentProfileId, AgentApiPlane> = {
  * 固定顶层：路径名册 + 等、答、看、抓网页。
  */
 export const WORK_FIXED_PLANE: AgentApiPlane = {
-  groups: ['tmp', 'web', 'task', 'host', 'files', 'process', 'mcp'],
+  groups: ['tmp', 'web', 'task', 'host', 'files', 'process', 'mcp', 'fileSpec'],
   topLevel: ['pathlist', 'wait', 'ask', 'see', 'fetch'],
 }
 

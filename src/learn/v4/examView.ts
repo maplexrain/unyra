@@ -3,12 +3,20 @@
  */
 import type { LearnStore } from '../types'
 import type { Exam, ExamAttempt } from '../exam'
-import { getNodesByKind, getParent } from './selectors'
-import { gradeExamAttemptInStore, toExam, type GradePayload } from './examOps'
-import { patchNodeDataInStore, createNodeInStore, deleteNodeInStore } from './storeOps'
+import { getParent } from './selectors'
+import {
+  examRecordOf,
+  examRecordsOf,
+  gradeExamAttemptInStore,
+  toExam,
+  type GradePayload,
+} from './examOps'
+import { patchNodeDataInStore, createNodeInStore, deleteNodeInStore, updateNodeInStore, appendExamAttemptInStore } from './storeOps'
+import { examFileUrl, newExamFileName, writeExamFile } from './examFiles'
+import type { NodeRecord } from './types'
 
 export function examsOfNode(store: LearnStore, nodeId: string): Exam[] {
-  return getNodesByKind(store, 'exam')
+  return examRecordsOf(store)
     .filter((r) => getParent(store, r.id)?.id === nodeId)
     .sort((a, b) => a.createdAt - b.createdAt)
     .map((r) => toExam(store, r))
@@ -28,8 +36,7 @@ export function shellExamOf(store: LearnStore, nodeId: string): Exam | undefined
 }
 
 export function findAttempt(store: LearnStore, examId: string, attemptId: string): ExamAttempt | undefined {
-  const exam = getNodesByKind(store, 'exam').find((e) => e.id === examId)
-  return exam?.data.attempts.find((a) => a.id === attemptId)
+  return examRecordOf(store, examId)?.data.attempts.find((a) => a.id === attemptId)
 }
 
 function patchAttempt(
@@ -38,10 +45,11 @@ function patchAttempt(
   attemptId: string,
   fn: (attempt: ExamAttempt) => ExamAttempt,
 ): LearnStore {
-  const rec = getNodesByKind(store, 'exam').find((e) => e.id === examId)
+  const rec = examRecordOf(store, examId)
   if (!rec) return store
-  const attempts = rec.data.attempts.map((a) => (a.id === attemptId ? fn(a) : a))
-  const r = patchNodeDataInStore(store, examId, 'exam', { ...rec.data, attempts })
+  const attempt = rec.data.attempts.find((a) => a.id === attemptId)
+  if (!attempt) return store
+  const r = appendExamAttemptInStore(store, examId, fn(attempt))
   return r.ok ? r.store : store
 }
 
@@ -99,8 +107,39 @@ export function updateHandwrittenImage(store: LearnStore, examId: string, attemp
 }
 
 export function upsertExam(store: LearnStore, exam: Exam): LearnStore {
-  const rec = getNodesByKind(store, 'exam').find((e) => e.id === exam.id)
+  const rec = examRecordOf(store, exam.id)
   if (rec) {
+    const file = store.nodes[exam.id]?.kind === 'file' ? (store.nodes[exam.id] as NodeRecord<'file'>) : null
+    if (file) {
+      const next = {
+        ...file.data,
+        viewer: 'exam' as const,
+        exam: {
+          examKind: exam.kind,
+          level: exam.level,
+          minutes: exam.minutes,
+          questions: exam.questions,
+          attempts: exam.attempts,
+        },
+        viewerMeta: {
+          ...(file.data.viewerMeta ?? {}),
+          questions: exam.questions.length,
+          attempts: exam.attempts.length,
+          examKind: exam.kind,
+          level: exam.level,
+          minutes: exam.minutes,
+        },
+      }
+      const r = updateNodeInStore(store, exam.id, { title: exam.title, data: next })
+      if (!r.ok) return store
+      void writeExamFile(r.store, r.node as NodeRecord<'file'>, {
+        examKind: exam.kind,
+        level: exam.level,
+        minutes: exam.minutes,
+        questions: exam.questions,
+      })
+      return r.store
+    }
     const r = patchNodeDataInStore(store, exam.id, 'exam', {
       examKind: exam.kind,
       level: exam.level,
@@ -110,16 +149,45 @@ export function upsertExam(store: LearnStore, exam: Exam): LearnStore {
     })
     return r.ok ? r.store : store
   }
+
+  /* 没有画布壳：直接建一份试卷文件节点（文件先按固定名字落盘，异步补内容）。 */
+  const fileName = newExamFileName(exam.title, exam.id.replace(/[^a-z0-9]/gi, '').slice(-8) || undefined)
   const made = createNodeInStore(store, {
-    kind: 'exam',
+    kind: 'file',
     id: exam.id,
     goalId: exam.goalId,
     title: exam.title,
     createdAt: exam.createdAt,
     ...(exam.nodeId ? { parentId: exam.nodeId } : {}),
-    data: { examKind: exam.kind, level: exam.level, minutes: exam.minutes, questions: exam.questions, attempts: exam.attempts },
+    data: {
+      fileKind: 'local',
+      url: examFileUrl(fileName),
+      pathBound: true,
+      viewer: 'exam',
+      exam: {
+        examKind: exam.kind,
+        level: exam.level,
+        minutes: exam.minutes,
+        questions: exam.questions,
+        attempts: exam.attempts,
+      },
+      viewerMeta: {
+        questions: exam.questions.length,
+        attempts: exam.attempts.length,
+        examKind: exam.kind,
+        level: exam.level,
+        minutes: exam.minutes,
+      },
+    },
   })
-  return made.ok ? made.store : store
+  if (!made.ok) return store
+  void writeExamFile(made.store, made.node as NodeRecord<'file'>, {
+    examKind: exam.kind,
+    level: exam.level,
+    minutes: exam.minutes,
+    questions: exam.questions,
+  })
+  return made.store
 }
 
 export function removeExam(store: LearnStore, examId: string): LearnStore {

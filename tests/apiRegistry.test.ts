@@ -69,14 +69,15 @@ describe('注册表形状', () => {
     }
   })
 
-  it('旧内容组整组退役（doc / graph / content / outline / sdoc / exam.create 全部不在）', () => {
+  it('旧内容组整组退役（doc / graph / content / outline / sdoc 全部不在；exam 保留出卷 / 作答侧）', () => {
     const names = exposedApiNames()
     expect(names.some((n) => n.startsWith('doc.'))).toBe(false)
     expect(names.some((n) => n.startsWith('graph.'))).toBe(false)
     expect(names.some((n) => n.startsWith('content.'))).toBe(false)
     expect(names.some((n) => n.startsWith('outline.'))).toBe(false)
     expect(names.some((n) => n.startsWith('sdoc.'))).toBe(false)
-    expect(names).not.toContain('exam.create')
+    expect(names).toContain('exam.create')
+    expect(names).toContain('exam.delete')
     // 旧 wf 执行面整组退役；只保留新的只读 workflow + work task
     expect(names.some((n) => n.startsWith('wf.'))).toBe(false)
   })

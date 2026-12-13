@@ -1,0 +1,72 @@
+/**
+ * 试卷文件节点的 XML → 节点缓存同步：
+ * 卡面摘要（viewerMeta）已经有题、data.exam 却是空的旧数据，必须在开始考试前补齐。
+ */
+import { describe, expect, it, vi } from 'vitest'
+
+const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<exam version="1" kind="test" level="medium" minutes="30" title="机器学习小测">
+  <question id="q1" type="single" points="5">
+    <stem><![CDATA[版本空间是什么？]]></stem>
+    <option id="A"><![CDATA[所有样本]]></option>
+    <option id="B"><![CDATA[与训练集一致的假设集合]]></option>
+    <answer>B</answer>
+    <rubric><![CDATA[定义。]]></rubric>
+  </question>
+</exam>`
+
+vi.mock('../../src/lib/localFiles', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/lib/localFiles')>()
+  return { ...actual, readLocalFile: async () => ({ ok: true as const, content: xml }) }
+})
+
+import { syncExamFileNode } from '../../src/learn/v4/examFileSync'
+import { emptyLearnStore } from '../../src/learn/store/empty'
+import type { LearnStore } from '../../src/learn/types'
+import type { NodeRecord } from '../../src/learn/v4/types'
+
+function storeWithExam(title = '机器学习小测'): LearnStore {
+  const store = emptyLearnStore()
+  store.goals = [{ id: 'g1', title: '机器学习', question: '', rootNodeId: null, createdAt: 1, updatedAt: 1 }]
+  const node = {
+    id: 'f1',
+    goalId: 'g1',
+    kind: 'file',
+    title,
+    createdAt: 1,
+    updatedAt: 1,
+    data: {
+      fileKind: 'local',
+      url: 'C:/tmp/未命名试卷.exam.xml',
+      viewer: 'exam',
+      viewerMeta: { questions: 18, attempts: 0, examKind: 'test', level: 'medium', minutes: 30 },
+      pathBound: true,
+    },
+  } as unknown as NodeRecord<'file'>
+  store.nodes[node.id] = node as never
+  return store
+}
+
+describe('syncExamFileNode', () => {
+  it('viewerMeta 有 18 题、data.exam 为空时，用真实 XML 回填卷面', async () => {
+    const r = await syncExamFileNode(storeWithExam(), 'f1')
+    expect(r.ok, r.ok ? '' : r.error).toBe(true)
+    if (!r.ok) return
+    expect(r.changed).toBe(true)
+    expect(r.questionCount).toBe(1)
+    const node = r.store.nodes.f1 as unknown as NodeRecord<'file'>
+    expect(node.data.exam?.questions).toHaveLength(1)
+    expect(node.data.exam?.questions[0].stem).toContain('版本空间')
+    expect(node.data.viewerMeta?.questions).toBe(1)
+    expect(node.data.contentEmpty).toBe(false)
+  })
+
+  it('节点不是试卷文件时明确拒绝，不误改别的文件', async () => {
+    const store = storeWithExam()
+    const node = store.nodes.f1 as unknown as NodeRecord<'file'>
+    node.data.viewer = undefined
+    node.data.url = 'C:/tmp/a.md'
+    const r = await syncExamFileNode(store, 'f1')
+    expect(r.ok).toBe(false)
+  })
+})

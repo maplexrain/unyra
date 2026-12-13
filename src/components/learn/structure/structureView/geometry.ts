@@ -78,6 +78,7 @@ export function edgeCurve(
   to: CardView,
   height: HeightOf = defaultHeight,
   anchor?: { from?: number; to?: number },
+  laneX?: number,
 ): [Point, Point, Point, Point] {
   const fromRect = rectOf(from, height)
   const toRect = rectOf(to, height)
@@ -89,6 +90,17 @@ export function edgeCurve(
   }
   const p0 = { x: fromRect.x + fromRect.width, y: fromRect.y + (anchor?.from ?? EDGE_ANCHOR_Y) }
   const p3 = { x: toRect.x, y: toRect.y + (anchor?.to ?? EDGE_ANCHOR_Y) }
+  /*
+   * 同源多边时，宿主会传入一条扇出车道。把两个控制点都放到车道上，
+   * 曲线就变成「水平出 → 沿车道竖走 → 水平进」的平滑 S 形；不同边用不同
+   * 车道，竖段彼此嵌套，不再各自找中线交叉成一团。
+   */
+  const lane = laneX != null && Number.isFinite(laneX)
+    ? Math.min(Math.max(laneX, p0.x + 8), p3.x - 8)
+    : null
+  if (lane != null && p3.x - p0.x > 24) {
+    return [p0, { x: lane, y: p0.y }, { x: lane, y: p3.y }, p3]
+  }
   const bend = Math.max(48, Math.abs(p3.x - p0.x) * 0.45)
   return [p0, { x: p0.x + bend, y: p0.y }, { x: p3.x - bend, y: p3.y }, p3]
 }
@@ -323,6 +335,7 @@ export function edgeRoute(
   cards: readonly CardView[],
   height: HeightOf = defaultHeight,
   anchor?: { from?: number; to?: number },
+  laneX?: number,
 ): Point[] {
   const fromRect = rectOf(from, height)
   const toRect = rectOf(to, height)
@@ -338,6 +351,17 @@ export function edgeRoute(
     .filter((n) => n.uuid !== from.uuid && n.uuid !== to.uuid)
     .map((n) => inflate(rectOf(n, height), EDGE_CLEARANCE))
   const solids = [...others, fromRect, toRect]
+
+  const lane = !vertical && laneX != null && Number.isFinite(laneX)
+    ? Math.min(Math.max(laneX, start.x + 8), end.x - 8)
+    : null
+  if (lane != null && end.x - start.x > 16) {
+    const laneElbow = [start, { x: lane, y: start.y }, { x: lane, y: end.y }, end]
+    const laneBlocked = solids.some((r) =>
+      laneElbow.some((p, i) => i > 0 && crossesRect(laneElbow[i - 1], p, r)),
+    )
+    if (!laneBlocked) return simplify(laneElbow)
+  }
 
   const elbow = vertical ? edgeVertical(start, end) : edgeElbow(start, end)
   const blocked = solids.some((r) => elbow.some((p, i) => i > 0 && crossesRect(elbow[i - 1], p, r)))
