@@ -5,7 +5,7 @@
 import { domOp } from '../../lib/docDom'
 import { MAX_TOOL_IMAGES, type AgentContext, type AgentTool, type AgentToolResult, type MessageImage } from '../types'
 import { buildApi, clip, imagesOf } from './api'
-import { mountedApiNames, mountedGroupKeys } from './apiNames'
+import { visibleApiNames, visibleGroupKeys } from './apiNames'
 import { apiResultOf } from './wrap'
 import { renderApiHelp, renderGroupHelp, renderRootHelp } from './apiRegistry'
 import { safeJson } from './askForm'
@@ -147,8 +147,8 @@ export function createExecuteTool(opts: SandboxOptions): ExecuteTool {
      * Worker 侧的门面必须与宿主实际装配一致：没挂载的组不能出现。
      * 名单与根 help 都按这一份算（见 apiNames.ts 的说明）。
      */
-    const apiNames = mountedApiNames(api)
-    const rootHelp = renderRootHelp(mountedGroupKeys(api))
+    const apiNames = visibleApiNames(api, opts.apiAllow)
+    const rootHelp = renderRootHelp(visibleGroupKeys(api, opts.apiAllow))
     /**
      * 本次编排里 api 附带的图片（看图 / 读图类 api 会带）。它们不能进 content
      * （文本通道会把 base64 截成乱码），随工具结果的 images 交回运行时，
@@ -177,15 +177,21 @@ export function createExecuteTool(opts: SandboxOptions): ExecuteTool {
         if (name.endsWith('.__help')) {
           const target = name.slice(0, -'.__help'.length)
           const groupKey = target.split('.')[0]
-          const mounted = Object.prototype.hasOwnProperty.call(api, groupKey)
+          const groupAllowed =
+            !opts.apiAllow?.length ||
+            groupKey === 'core' ||
+            groupKey === 'help' ||
+            groupKey === 'log' ||
+            opts.apiAllow.includes(groupKey)
+          const mounted = Object.prototype.hasOwnProperty.call(api, groupKey) && groupAllowed
           const body = target.includes('.') ? renderApiHelp(target) : renderGroupHelp(target)
           return mounted
             ? body
             : body +
                 '\n\n［注意：api.' +
                 groupKey +
-                ' 本会话未挂载，上面的注册表说明不可直接照抄；当前可用的组：' +
-                mountedGroupKeys(api).join('、') +
+                ' 本层未开放（或未挂载），上面的注册表说明不可直接照抄；当前可用的组：' +
+                visibleGroupKeys(api, opts.apiAllow).join('、') +
                 '］'
         }
         /**
@@ -278,9 +284,9 @@ export function createExecuteTool(opts: SandboxOptions): ExecuteTool {
             throw new Error(
               '沙箱里没有这个 api：api.' +
                 groupKey +
-                '（本会话没有挂载这一组；当前可用的组：' +
-                mountedGroupKeys(api).join('、') +
-                '）。这不是名字写错，是当前会话没有这项能力；先 await api.__help() 看当前 api，再按可用的组改路子。',
+                '（本层没有开放这一组；当前可用的组：' +
+                visibleGroupKeys(api, opts.apiAllow).join('、') +
+                '）。这不是名字写错，是当前层没有这项能力；先 await api.__help() 看当前 api，再按可用的组改路子。',
             )
           }
           const methods =

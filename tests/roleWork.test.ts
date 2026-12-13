@@ -174,7 +174,7 @@ describe('work.create / list / kill', () => {
 })
 
 describe('work.send 与交付', () => {
-  it('任务正文里的 node=… 会绑定到 work，exam 组按该节点装配', async () => {
+  it('任务正文里的 node=… 会绑定到 work；role 没开放的 exam 组不会混进门面', async () => {
     const { stream } = scriptedStream([
       {
         match: '内容生成',
@@ -216,7 +216,10 @@ describe('work.send 与交付', () => {
     await new Promise((r) => setTimeout(r, 80))
     await tick()
     expect(works()[0]!.nodeId).toBe(nodeId)
-    expect(names).toContain('exam.read')
+    // tutor 的 work 领域面本来就不含 exam；装配了 exam 实例也不能把它塞进门面。
+    // 这正是「help 有、api 没有」的反面：门面只按 apiAllow 建。
+    expect(names).not.toContain('exam.read')
+    expect(names).toContain('design.component.list')
   })
 
   it('send 起一轮，结束后自动把正文回传 role（auto），账本与 status 齐全', async () => {

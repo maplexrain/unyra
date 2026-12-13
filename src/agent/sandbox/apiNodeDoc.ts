@@ -107,7 +107,8 @@ await api.node.update(doc.id, { data: { teaching: view.data.teaching + '\\n\\n##
       },
       {
         name: 'edit',
-        signature: 'node.edit(id, { replace | edits | range | append | prepend })',
+        signature:
+          'node.edit(id, { replace: { find, with, all? } | edits: [{ find, with, all? }] | range: { start, end, text } | append: string | prepend: string })',
         summary: '文档正文局部编辑（不整篇回写）',
         usage:
           '只对 doc 生效，改完仍走 validateUpdate 的校验与体检。四种写法选一种：' +

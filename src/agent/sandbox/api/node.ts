@@ -39,7 +39,10 @@ interface NodeLite {
   /** 语义标签列表：node.search 可搜，node.list / node.get 会带出 */
   tags?: string[]
   goalId: string
+  /** 兼容字段：等价于 isGoalRoot，保留给旧调用；不要拿它当「当前目标根」 */
   isRoot: boolean
+  /** true = 这个节点是它自己 goalId 对应目标的根节点，不是「当前正在做的目标根」 */
+  isGoalRoot: boolean
   detached: boolean
   parentIds: string[]
   childIds: string[]
@@ -57,6 +60,7 @@ function liteOf(state: V4GraphSlice, node: NodeRecord): NodeLite {
     ...(node.tags?.length ? { tags: node.tags } : {}),
     goalId: node.goalId,
     isRoot: isRootOf(state, node),
+    isGoalRoot: isRootOf(state, node),
     detached: isDetached(state, node.id),
     parentIds: parentsOf(state, node.id),
     childIds: childrenOf(state, node.id),
@@ -97,9 +101,16 @@ type ApplyTeachingResult =
 
 /** node.edit 的局部替换：只动指定片段，不再整篇 read-modify-write */
 function applyTeachingEdit(current: string, input: Record<string, unknown>): ApplyTeachingResult {
+  const shapes =
+    'replace: { find, with, all? }（find 是旧串、with 是新串）；edits: [{ find, with, all? }]（最多 20 项）；' +
+    'range: { start, end, text }（end 不含）；append / prepend: 字符串'
+  const example = 'await api.node.edit(id, { replace: { find: "旧结论", with: "新结论" } })'
   const modes = ['replace', 'edits', 'range', 'append', 'prepend'].filter((k) => input[k] !== undefined)
   if (modes.length === 0) {
-    return { ok: false, error: 'node.edit 要给 replace / edits / range / append / prepend 之一' }
+    return {
+      ok: false,
+      error: 'node.edit 要给 replace / edits / range / append / prepend 之一。正确形状：' + shapes + '。例：' + example,
+    }
   }
   if (modes.length > 1) {
     return { ok: false, error: 'node.edit 一次只能用一种编辑方式：' + modes.join(' / ') }
@@ -108,9 +119,24 @@ function applyTeachingEdit(current: string, input: Record<string, unknown>): App
   const applyOne = (teaching: string, raw: unknown, label: string): ApplyTeachingResult => {
     const spec = asRecord(raw)
     const find = asText(spec.find)
-    if (!find) return { ok: false, error: `${label} 要给非空的 find` }
+    if (!find) {
+      return {
+        ok: false,
+        error:
+          label +
+          ' 要给非空的 find（旧串）。' +
+          (label === 'replace' || label.startsWith('edits[') ? '形状：{ find, with, all? }；例：' + example : ''),
+      }
+    }
     const withText = typeof spec.with === 'string' ? spec.with : typeof spec.to === 'string' ? spec.to : null
-    if (withText === null) return { ok: false, error: `${label} 要给 with（替换成什么；可为空字符串）` }
+    if (withText === null) {
+      return {
+        ok: false,
+        error:
+          label +
+          ' 要给 with（替换成什么；可为空字符串）。replace / edits 的形状是 { find, with, all? }，不是 content / replacement 字段。',
+      }
+    }
     const count = teaching.split(find).length - 1
     if (count === 0) return { ok: false, error: `${label} 没找到要替换的片段：${find.slice(0, 80)}` }
     if (count > 1 && spec.all !== true) {
@@ -164,9 +190,11 @@ function helpText(kind: NodeKind): Record<string, unknown> {
     label: spec.label,
     summary: spec.agentDoc.summary,
     topology: '万能互联：任何类型都能互连；每个节点最多 1 个上游，下游不限。',
-    get: 'node.get(id) 回扁平对象：{ ok, id, kind, goalId, title, tags?, isRoot, detached, data, parents, children, path, updatedAt }。doc 正文在 res.data.teaching，不是 res.node.data.teaching；path 是标题路径数组。',
+    get: 'node.get(id) 回扁平对象：{ ok, id, kind, goalId, title, tags?, isRoot, isGoalRoot, detached, data, parents, children, path, updatedAt }。doc 正文在 res.data.teaching，不是 res.node.data.teaching；path 是标题路径数组。',
     getExample:
       'const n = await api.node.get(id)\nconst teaching = n.data.teaching // ✅ doc 正文\nconst where = n.path.join(" / ") // 目标 / 章节 / 文档\n// ❌ n.node.data.teaching 是 undefined',
+    rootMeaning:
+      'isRoot / isGoalRoot 都只表示「这个节点是不是它自己 goalId 对应目标的根节点」，不是「当前正在做的目标根」；不要把目标根当成讲义，也不要因为某个节点 isRoot:true 就认为它是当前要写的那篇。当前目标以 node.list 返回的 goalId / goalTitle / rootNodeId 为准。',
     listShape:
       'node.list() 回 { ok, goalId, goalTitle, rootNodeId, count, nodes }；doc 节点带 teachingLength / hasTeaching，空正文不用再 get。',
     createFields: spec.agentDoc.createFields,

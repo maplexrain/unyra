@@ -281,10 +281,11 @@ describe('角色内置工作流', () => {
     const def = findWorkflowOfAgent(s, 'tutor', 'teach-doc')!
     expect(def.name).toBe('生成教学文档')
     expect(def.params.find((p) => p.name === 'topic')).toBeTruthy()
-    expect(def.params.find((p) => p.name === 'docId')).toMatchObject({ default: expect.stringContaining('new') })
+    expect(def.params.find((p) => p.name === 'docId')).toMatchObject({ default: expect.stringContaining('未指定') })
     expect(def.todoList).toHaveLength(5)
     expect(def.todoList.join('')).toContain('不建章节节点')
     expect(def.todoList.join('')).toContain('data.teaching')
+    expect(def.todoList.join('')).toContain('先查重')
 
     const built = taskFromWorkflow(def, { topic: '导数' }, 'task-tutor')
     expect(built.ok).toBe(true)

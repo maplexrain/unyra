@@ -286,8 +286,9 @@ role 层只开 list（清单：类型 / 扩展名 / 一句话）；work 层才�
     'workflow',
     '工作流（只读）',
     '查看本 agent 已注册的工作流定义：参数声明 + todo 模板。不能创建、删除或触发。',
-    `工作流不是提示词，也不会自动执行。role 只能 \`list\` / \`get\`，让模型知道有哪些
-可派的任务模板；真正执行要调用 \`api.work.send({ id, workflow: { id, params } })\`，
+    `工作流不是提示词，也不会自动执行。role 与 work 都只读 \`list\` / \`get\`：
+role 用它决定派哪条规程，work 用它读参数与 todo 模板后真正执行；
+真正执行要调用 \`api.work.send({ id, workflow: { id, params } })\`（role 侧），
 由 work 侧构建 task。`,
     [
       a('list', 'workflow.list()', '列当前 Agent 认领的工作流', '回全局注册表里归当前 Agent 实体认领的条目；不同 Agent 看到的不一样。', `const flows = await api.workflow.list()`),
@@ -307,7 +308,7 @@ task.submit 默认要求全部 todo 完成；\`force:true\` 可强制提交。`,
       a('list', 'task.list()', '列当前 task 的 todo', '回 { ok, task, todos }；没有 task 时 task=null。长 todo 的 title / description / comment 会截断，title 被截断时另给 detail 全文——省上下文，不丢定位。', `const t = await api.task.list()`),
       a('add', 'task.add(todo)', '追加一个 todo', 'todo 至少要有 title；index 自动追加到末尾。', `await api.task.add({ title: '自检遗漏' })`),
       a('delete', 'task.delete(index)', '删除一个 todo', '删除后剩余 todo 自动重排 index。', `await api.task.delete(1)`),
-      a('update', 'task.update({ index, title?, description?, flag?, comment? })', '更新 todo 或标记完成', 'flag:true 即标记完成；只改传入字段。', `await api.task.update({ index: 0, flag: true, comment: '已核对' })`),
+      a('update', 'task.update({ index, title?, description?, flag?, comment? })', '更新 todo 或标记完成', 'flag:true 才标记完成；comment 只是备注，不会自动完成，也不会把 flag 一起改。只改传入字段。', `await api.task.update({ index: 0, flag: true, comment: '已核对' })`),
       a('submit', 'task.submit({ force? })', '提交当前 task', '默认要求全部 todo 完成；force:true 强制提交。提交后 task 不再阻塞 work。', `await api.task.submit()`),
     ],
   ),
@@ -669,7 +670,7 @@ export function renderRootHelp(mounted?: readonly string[]): string {
   if (visible) {
     const hidden = API_GROUPS.filter((group) => group.key !== 'core' && !visible.has(group.key)).map((group) => group.key)
     if (hidden.length) {
-      lines.push('', '本会话未挂载：' + hidden.map((key) => 'api.' + key).join('、') + '（不在门面上，调不到；不要照注册表猜）')
+      lines.push('', '本层未开放：' + hidden.map((key) => 'api.' + key).join('、') + '（不在本层能力面 / 门面上，调不到；不要照注册表猜）')
     }
   }
   lines.push(

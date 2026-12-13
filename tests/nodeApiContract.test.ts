@@ -122,4 +122,19 @@ describe('node 通道契约', () => {
     expect(missing.ok).toBe(false)
     expect((store().nodes[doc.id].data as { teaching: string }).teaching).toBe('abc')
   })
+
+  it('edit 失败时直接给出 replace 的完整形状，不只说「缺 find」', () => {
+    const { node } = makeApi(goalStore())
+    const doc = node.create({ kind: 'doc', title: '文档', data: { teaching: 'abc' } })
+
+    const noMode = node.edit(doc.id, { content: 'x' })
+    expect(noMode.ok).toBe(false)
+    expect(noMode.error).toContain('replace: { find, with, all? }')
+    expect(noMode.error).toContain('await api.node.edit')
+
+    const noWith = node.edit(doc.id, { replace: { find: 'abc' } })
+    expect(noWith.ok).toBe(false)
+    expect(noWith.error).toContain('with')
+    expect(noWith.error).toContain('不是 content / replacement 字段')
+  })
 })

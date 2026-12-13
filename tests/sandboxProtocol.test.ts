@@ -296,7 +296,7 @@ describe('真 Worker 协议：编排回执不得含不可克隆值', () => {
     expect(value.hasNode).toBe(true)
     expect(value.root).toContain('api.node')
     expect(value.root).not.toContain('- api.exam')
-    expect(value.root).toContain('本会话未挂载')
+    expect(value.root).toContain('本层未开放')
     expect(value.root).toContain('api.exam')
   })
 })
