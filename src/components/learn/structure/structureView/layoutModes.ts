@@ -16,6 +16,16 @@ const GAP_X = 32
 const GAP_Y = 36
 /** 自动选列的目标宽高比（接近常见横屏画布的可用区域） */
 const TARGET_ASPECT = 1.7
+/**
+ * 多列折叠时，相邻列整体错开的纵向距离。
+ *
+ * 如果每列都从同一条基线开始，左右两列的行会水平对齐；读图时很容易把
+ * 「左边那张的下一行 / 右边那张」误认成父子。错开半张卡左右的距离后，
+ * 列与列之间的行不再成对，兄弟关系不会被看成上下级。
+ */
+const COLUMN_STAGGER_Y = 72
+/** 第 3 列起再错开一点，避免奇偶两列又形成新的对齐节奏 */
+const COLUMN_STAGGER_STEP = 24
 
 interface BlockEntry {
   node: CardNode
@@ -70,26 +80,69 @@ function rootsOf(graph: CardGraph): CardNode[] {
   return graph.cards.length ? [graph.cards[0]] : []
 }
 
+/** 每列错开的纵向起点：0 / 72 / 24 / 96 / 48 / 120……相邻列不会落在同一条基线 */
+function columnStagger(column: number): number {
+  return (column % 2) * COLUMN_STAGGER_Y + Math.floor(column / 2) * COLUMN_STAGGER_STEP
+}
+
+interface ColumnLayout {
+  width: number
+  height: number
+  /** 相对列组左上角；y 已包含该列的错开量 */
+  entries: BlockEntry[]
+}
+
+/**
+ * 把兄弟块按「列优先」装进指定列数。每列独立向下堆叠，不再让所有列共用
+ * 同一组 `rowHeights`——共用行高会把不同列强行对齐，正是兄弟误认成父子的来源。
+ */
+function layoutChildColumns(blocks: readonly Block[], columns: number): ColumnLayout {
+  const rows = Math.ceil(blocks.length / columns)
+  // 5 个块按 2 行折时只会用 3 列，不能为第 4 列白留一条列距
+  const usedColumns = Math.max(1, Math.ceil(blocks.length / rows))
+  const columnWidths = Array.from({ length: usedColumns }, () => 0)
+  const columnBlocks: Block[][] = Array.from({ length: usedColumns }, () => [])
+
+  for (let i = 0; i < blocks.length; i += 1) {
+    // 列优先：先把第一列填满，再换下一列（阅读顺序自上而下、自左而右）
+    const col = Math.floor(i / rows)
+    const block = blocks[i]
+    columnBlocks[col].push(block)
+    columnWidths[col] = Math.max(columnWidths[col], block.width)
+  }
+
+  const entries: BlockEntry[] = []
+  let x = 0
+  let height = 0
+  for (let col = 0; col < usedColumns; col += 1) {
+    const offset = columnStagger(col)
+    let y = offset
+    for (const block of columnBlocks[col]) {
+      entries.push(...shiftEntries(block.entries, x, y))
+      y += block.height + GAP_Y
+    }
+    // 最后一个块后面不留 GAP_Y；offset 本身已经算进这一列的起点
+    height = Math.max(height, y - GAP_Y)
+    x += columnWidths[col] + GAP_X
+  }
+
+  return {
+    width: x - GAP_X,
+    height: Math.max(0, height),
+    entries,
+  }
+}
+
 /** 在 1–6 列里选一个最接近目标宽高比的折法 */
 function chooseColumns(blocks: readonly Block[], nodeWidth: number, nodeHeight: number): number {
   let bestK = 1
   let bestScore = Number.POSITIVE_INFINITY
   const maxK = Math.min(6, blocks.length)
   for (let k = 1; k <= maxK; k += 1) {
-    const rows = Math.ceil(blocks.length / k)
-    const colWidths = Array.from({ length: k }, () => 0)
-    const rowHeights = Array.from({ length: rows }, () => 0)
-    for (let i = 0; i < blocks.length; i += 1) {
-      // 列优先：先把第一列填满，再换下一列（阅读顺序自上而下、自左而右）
-      const col = Math.floor(i / rows)
-      const row = i % rows
-      colWidths[col] = Math.max(colWidths[col], blocks[i].width)
-      rowHeights[row] = Math.max(rowHeights[row], blocks[i].height)
-    }
-    const clusterWidth = colWidths.reduce((sum, width) => sum + width, 0) + GAP_X * (k - 1)
-    const clusterHeight = rowHeights.reduce((sum, height) => sum + height, 0) + GAP_Y * (rows - 1)
-    const width = nodeWidth + GAP_X + clusterWidth
-    const height = Math.max(nodeHeight, clusterHeight)
+    // 列优先的列数只影响分列；真正的行高由每列自己的堆叠结果决定
+    const layout = layoutChildColumns(blocks, k)
+    const width = nodeWidth + GAP_X + layout.width
+    const height = Math.max(nodeHeight, layout.height)
     const ratio = width / Math.max(1, height)
     const score = Math.abs(Math.log(ratio / TARGET_ASPECT))
     if (score < bestScore - 1e-9) {
@@ -140,34 +193,14 @@ function makeBlock(graph: CardGraph, node: CardNode, seen: Set<string>, skip: Re
   }
 
   const columns = chooseColumns(childBlocks, nodeWidth, nodeHeight)
-  const rows = Math.ceil(childBlocks.length / columns)
-  const colWidths = Array.from({ length: columns }, () => 0)
-  const rowHeights = Array.from({ length: rows }, () => 0)
-  for (let i = 0; i < childBlocks.length; i += 1) {
-    const col = Math.floor(i / rows)
-    const row = i % rows
-    colWidths[col] = Math.max(colWidths[col], childBlocks[i].width)
-    rowHeights[row] = Math.max(rowHeights[row], childBlocks[i].height)
-  }
-  const clusterWidth = colWidths.reduce((sum, width) => sum + width, 0) + GAP_X * (columns - 1)
-  const clusterHeight = rowHeights.reduce((sum, height) => sum + height, 0) + GAP_Y * (rows - 1)
-  const width = nodeWidth + GAP_X + clusterWidth
-  const height = Math.max(nodeHeight, clusterHeight)
+  const layout = layoutChildColumns(childBlocks, columns)
+  const width = nodeWidth + GAP_X + layout.width
+  const height = Math.max(nodeHeight, layout.height)
   const nodeY = Math.max(0, Math.round((height - nodeHeight) / 2))
-  const clusterTop = Math.max(0, Math.round((height - clusterHeight) / 2))
+  const clusterTop = Math.max(0, Math.round((height - layout.height) / 2))
 
   const entries: BlockEntry[] = [{ node, x: 0, y: nodeY }]
-  for (let i = 0; i < childBlocks.length; i += 1) {
-    const col = Math.floor(i / rows)
-    const row = i % rows
-    let x = nodeWidth + GAP_X
-    for (let c = 0; c < col; c += 1) x += colWidths[c] + GAP_X
-    let y = clusterTop
-    for (let r = 0; r < row; r += 1) y += rowHeights[r] + GAP_Y
-    const block = childBlocks[i]
-    const rowOffset = Math.max(0, Math.round((rowHeights[row] - block.height) / 2))
-    entries.push(...shiftEntries(block.entries, x, y + rowOffset))
-  }
+  entries.push(...shiftEntries(layout.entries, nodeWidth + GAP_X, clusterTop))
 
   return { width, height, nodeY, entries }
 }

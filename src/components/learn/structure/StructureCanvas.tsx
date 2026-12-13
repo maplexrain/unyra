@@ -459,6 +459,7 @@ export const StructureCanvas = memo(function StructureCanvas({
   const routeOf = useEdgeRoutes({
     cards,
     displayCards,
+    edges,
     byId,
     height,
     anchorOf,

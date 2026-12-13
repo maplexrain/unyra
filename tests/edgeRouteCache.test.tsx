@@ -31,6 +31,7 @@ function Harness({
   const routeOf = useEdgeRoutes({
     cards,
     displayCards,
+    edges: [e1, e2],
     byId: new Map(displayCards.map((c) => [c.uuid, c])),
     height,
     anchorOf,

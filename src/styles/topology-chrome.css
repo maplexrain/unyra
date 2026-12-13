@@ -413,6 +413,11 @@
 
 /* 小地图 */
 .topo-minimap {
+  /* 缩略图只是一层导航浮标，不铺自己的纸色：透出画布底纹，视觉上更像“贴在图上” */
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
   animation: topo-rise 560ms var(--topo-ease) backwards;
   transition:
     border-color 180ms ease,
@@ -496,7 +501,7 @@
 
 /* 面板：圆角 + 一圈细边 + 分层阴影。**不许**给它们加 backdrop-filter（见 StructOverlay 的层次纪律） */
 .topo-window {
-  border-radius: 20px;
+  border-radius: 12px;
   border: 1px solid color-mix(in oklab, var(--color-line) 78%, var(--color-ink));
   background: var(--color-paper);
   box-shadow:
