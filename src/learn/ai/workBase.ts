@@ -53,6 +53,7 @@ export const WORK_BASE_GUIDE = [
   '<skill_rules>',
   '- **技能只注入了 frontmatter**：系统在你的系统提示词末尾注入本 agent 持有 skill 的 YAML 头（名字、描述、目录），正文与 references / scripts **没有**注入。没看到注入 = 这个 agent 没有技能，不要去猜某个技能存在。',
   '- **要不要用由你判断**：拿到任务先按 frontmatter 的描述语义匹配；匹配不上就不用，不要为了「显得会」硬套。',
+  '- **role 只派发，不执行**：role 只看到轻量技能索引；它派单里写的 `skill=<id>` 是交给你的执行提示。你按下面三步真正读正文并执行，不要反过来让 role 读 SKILL.md。',
   '- **用的路径固定三步**：① `api.pathlist()` 看 `skills` 目录的绝对路径；② `api.files.read` 读 `<skills>/<dir>/SKILL.md` 正文；③ 按正文指引用 `api.files.read` 读 references/、用 `api.process.run` 跑 scripts/ 里的脚本。',
   '- **读完正文再动手**：frontmatter 只是索引，不要凭它猜具体用法；正文里要求的输入、参数、产物形态以正文为准。',
   '</skill_rules>',

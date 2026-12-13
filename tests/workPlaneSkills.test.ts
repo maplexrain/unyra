@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest'
 import { WORK_FIXED_PLANE, WORK_API_PLANES, workPlaneOfRole } from '../src/agent/agentProfile'
 import { normalizeMcpServers } from '../shared/ipc/mcp'
-import { extractFrontmatter } from '../src/agent/skillStore'
+import { extractFrontmatter, skillIndexBlock, type AgentSkillEntry } from '../src/agent/skillStore'
 
 describe('work 固定能力面', () => {
   it('固定组含 files / process / mcp，顶层含 pathlist', () => {
@@ -42,6 +42,42 @@ describe('extractFrontmatter', () => {
 
   it('CRLF 也认（Windows 写出来的文件）', () => {
     expect(extractFrontmatter('---\r\nname: a\r\n---\r\n正文')).toContain('name: a')
+  })
+})
+
+describe('role 层技能轻量索引', () => {
+  const skill = (over: Partial<AgentSkillEntry> = {}): AgentSkillEntry => ({
+    agentId: 'designer',
+    dirName: 'process-feedback',
+    relDir: 'agents/designer/skills/process-feedback',
+    absDir: '/Users/x/agents/designer/skills/process-feedback',
+    frontmatter: '---\nname: 流程反馈\ndescription: 反馈 harness 问题\n---',
+    name: '流程反馈',
+    description: '反馈 harness 问题',
+    aliases: ['环境反馈', '复盘'],
+    ...over,
+  })
+
+  it('只给 id / 名称 / 别名 / 短描述，不带绝对路径与正文', () => {
+    const text = skillIndexBlock([skill()])
+    expect(text).toContain('<role_skill_index>')
+    expect(text).toContain('`process-feedback`')
+    expect(text).toContain('流程反馈')
+    expect(text).toContain('环境反馈 / 复盘')
+    expect(text).not.toContain('/Users/x')
+    expect(text).not.toContain('---')
+  })
+
+  it('明确 role 只读、不执行，work 消费正文', () => {
+    const text = skillIndexBlock([skill()])
+    expect(text).toContain('只读')
+    expect(text).toContain('不执行')
+    expect(text).toContain('work')
+    expect(text).toContain('skill=<id>')
+  })
+
+  it('没有技能时返回空串，不注入空壳', () => {
+    expect(skillIndexBlock([])).toBe('')
   })
 })
 

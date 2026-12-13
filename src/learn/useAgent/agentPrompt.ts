@@ -18,6 +18,7 @@ import {
   strategyPromptOf,
 } from '../../agent/strategy'
 import { needsUserInfoAnnounce, userInfoMessage } from '../../agent/userInfo'
+import { skillIndexSection, touchAgentSkills } from '../../agent/skillStore'
 import { activeProfile } from '../../user/store'
 
 /**
@@ -98,9 +99,16 @@ export function assembleTurnEntry(io: {
    * 系统提示词不再固化：每轮都按当前提示词文件顺序与当前策略现拼，用户调整后下一轮立即生效。
    * 代价是系统提示词变化会让服务端前缀缓存失效——这是有意的取舍。
    */
+  /*
+   * role 层也挂一份**轻量技能索引**：只给 id / 名称 / 别名 / 短描述，
+   * 让 role 知道「这单活可以派给哪个 work」，但不把 SKILL.md 正文塞进 role。
+   * 顺手补扫一次，避免用户刚放进 skills/ 的目录在下一轮一直不可见（不阻塞本轮）。
+   */
+  touchAgentSkills()
   const teacherSystem = [
     buildPromptFileSystem(promptAgentId, 'role', agentSettings.promptFiles, agentProfile.prompts ?? []),
     strategyPromptOf(agentProfile, 'role'),
+    skillIndexSection(promptAgentId),
   ]
     .filter(Boolean)
     .join('\n\n')

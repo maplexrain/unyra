@@ -7,6 +7,10 @@
  * 只缓存 **YAML frontmatter**，正文永远不进内存、也不进提示词：模型要用某个 skill
  * 时自己去 `pathlist` 拿 skills 目录、`files.read` 读 SKILL.md 正文，再按需读
  * references、用 `process` 跑 scripts。这样既省 token，又不会把一堆没人用的规程塞进上下文。
+ *
+ * 两层注入：
+ * - role：只拿 `skillIndexBlock` 的轻量索引（id / name / aliases / 短描述），用来判断该不该派给 work；
+ * - work：拿 `skillFrontmatterSection` 的完整 frontmatter 与绝对路径，真正读正文并执行。
  */
 import { listUserDir, readUserText, userAbsPath } from '../lib/storage'
 import { AGENTS_DIR, agentSkillsDirOf, isSafeAgentId } from './agentPaths'
@@ -25,6 +29,8 @@ export interface AgentSkillEntry {
   name: string
   /** frontmatter 里解析出的 description（可空） */
   description: string
+  /** frontmatter 里的 aliases（逗号分隔的短名，给 role 索引做语义匹配） */
+  aliases: string[]
 }
 
 let skills: AgentSkillEntry[] = []
@@ -76,6 +82,34 @@ function scalarOf(frontmatter: string, key: string): string {
   return parts.join(' ').trim()
 }
 
+/** 把 `a, b` / `[a, b]` / 单个别名拆成数组 */
+function splitAliases(raw: string): string[] {
+  return raw
+    .replace(/^\[|\]$/g, '')
+    .split(/[,，]/)
+    .map((item) => item.trim().replace(/^["']|["']$/g, ''))
+    .filter(Boolean)
+}
+
+/** 从 frontmatter 取 aliases：支持 inline（`a, b` / `[a, b]`）与 YAML 块列表 */
+function aliasesOf(frontmatter: string): string[] {
+  const lines = frontmatter.split('\n')
+  const index = lines.findIndex((line) => /^aliases:\s*/.test(line))
+  if (index < 0) return []
+  const first = lines[index].replace(/^aliases:\s*/, '').trim()
+  if (first) return splitAliases(first)
+  const out: string[] = []
+  for (let i = index + 1; i < lines.length; i += 1) {
+    const line = lines[i]
+    if (!line.trim()) continue
+    if (/^\S/.test(line)) break
+    const item = line.match(/^\s*-\s*(.+)$/)
+    if (!item) break
+    out.push(...splitAliases(item[1]))
+  }
+  return out
+}
+
 async function scanAgentSkills(agentId: string): Promise<AgentSkillEntry[]> {
   const dir = agentSkillsDirOf(agentId)
   const entries = await listUserDir(dir)
@@ -92,6 +126,7 @@ async function scanAgentSkills(agentId: string): Promise<AgentSkillEntry[]> {
         frontmatter,
         name: scalarOf(frontmatter, 'name') || dirName,
         description: scalarOf(frontmatter, 'description'),
+        aliases: aliasesOf(frontmatter),
       }
     }),
   )
@@ -159,4 +194,39 @@ export function skillFrontmatterSection(agentId: string): string {
     ].join('\n')
   })
   return [SKILL_RULES, ...blocks].join('\n\n')
+}
+
+/**
+ * role 层只读技能索引：只给 id / name / aliases / 短 description。
+ *
+ * 为什么不复用 skillFrontmatterSection：
+ * - role 的职责是判断「这单活该不该派、派给谁」，不需要完整 frontmatter、绝对路径与正文；
+ * - 绝对路径 + 完整 example 会把 role 的 system 撑大，也会诱导 role 自己去读正文、执行技能；
+ * - 真正的消费在 work：work 仍拿完整 frontmatter，并按 `<skill_rules>` 读 SKILL.md。
+ *
+ * 这段是纯函数，便于单测；运行时由 agentPrompt 的 role system 每轮现拼。
+ */
+export function skillIndexBlock(list: AgentSkillEntry[]): string {
+  if (!list.length) return ''
+  const lines = list.map((skill) => {
+    const desc = (skill.description ?? '').replace(/\s+/g, ' ').trim().slice(0, 180)
+    const aliases = skill.aliases?.length ? '｜别名：' + skill.aliases.join(' / ') : ''
+    return '- `' + skill.dirName + '`｜' + skill.name + aliases + (desc ? '｜' + desc : '')
+  })
+  return [
+    '<role_skill_index>',
+    '**可用技能索引（只读，仅用于判断与派发）**',
+    ...lines,
+    '',
+    '规则：',
+    '- 这些 Skill 对 role 是**只读**的：默认能力面没有 files / pathlist，不要尝试读正文、写入、修改、重命名或删除；需要正文就交给 work。',
+    '- role **不执行 Skill**，也不要把 Skill 正文当 role 提示词；你只根据上面的索引判断是否需要这项能力。',
+    '- 需要时把 `skill=<id>` 与任务一起交给 work；只点能力名，不要展开技能正文、references、步骤或参数。work 会读取自己的 Skill 索引、SKILL.md 正文、references/ 与 scripts/ 并真正执行。派单时写清 id，不要让 work 猜。',
+    '</role_skill_index>',
+  ].join('\n')
+}
+
+/** 某位 agent 的 role 层轻量技能索引；没有技能返回空串 */
+export function skillIndexSection(agentId: string): string {
+  return skillIndexBlock(skillsOfAgent(agentId))
 }
