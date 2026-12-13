@@ -13,11 +13,47 @@ export interface CourseAudit {
 
 const COURSE_FIELDS = new Set(['courseId', 'title', 'description', 'scenes'])
 
-/** 从 html 片段里扫出元素 id 与是否声明 data-hidden（宿主侧无 DOMParser，用标签正则） */
+/**
+ * 从 html 片段里扫出标签。**不能写成 `/<[^>]+>/g`**：属性值里合法地包含 `>`
+ * （例如 `latex="a^{b}=e^{b\\ln a}\\qquad(a>0)"`）时，正则会提前截断标签，
+ * 后面的 `data-hidden` 就看不见，audit 会把本来隐藏的元素误报成可见。
+ * 这里按引号状态找真正的 `>`，并跳过注释。
+ */
+function scanTags(html: string): string[] {
+  const out: string[] = []
+  let i = 0
+  while (i < html.length) {
+    const start = html.indexOf('<', i)
+    if (start < 0) break
+    if (html.startsWith('<!--', start)) {
+      const end = html.indexOf('-->', start + 4)
+      if (end < 0) break
+      i = end + 3
+      continue
+    }
+    let quote: string | null = null
+    let j = start + 1
+    for (; j < html.length; j++) {
+      const ch = html[j]
+      if (quote) {
+        if (ch === quote) quote = null
+        continue
+      }
+      if (ch === '"' || ch === "'") quote = ch
+      else if (ch === '>') break
+    }
+    if (j >= html.length) break
+    out.push(html.slice(start, j + 1))
+    i = j + 1
+  }
+  return out
+}
+
+/** 从 html 片段里扫出元素 id 与是否声明 data-hidden（宿主侧无 DOMParser，用标签扫描） */
 function scanElements(html: string): Map<string, { hidden: boolean }> {
   const out = new Map<string, { hidden: boolean }>()
   const idRe = /\bid\s*=\s*(?:"([^"]+)"|'([^']+)')/i
-  for (const tag of html.match(/<[^>]+>/g) ?? []) {
+  for (const tag of scanTags(html)) {
     const m = tag.match(idRe)
     if (!m) continue
     const id = (m[1] ?? m[2] ?? '').trim()

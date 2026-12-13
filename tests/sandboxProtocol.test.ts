@@ -229,6 +229,44 @@ describe('真 Worker 协议：编排回执不得含不可克隆值', () => {
     expect(done.value).toBeGreaterThan(0)
   })
 
+  it('tmp.get 漏 await 直接取 .value 时给第一现场错误，而不是 undefined 崩溃', async () => {
+    let s = store()
+    const first = s.nodes[0]
+    const ops = createAgentOps({
+      getLatest: () => s,
+      set: (n: LearnStore) => {
+        s = n
+      },
+      nodeId: () => first.id,
+      goalId: () => s.goals[0].id,
+    })
+    const log: SandboxCall[] = []
+    const { api } = buildApi(
+      {
+        ...(ops as unknown as Record<string, unknown>),
+        tmp: () => ({ nodeId: '', entries: {}, onChange: () => {} }),
+      } as unknown as SandboxOptions,
+      log,
+    )
+    const proto = bootProtocol(async (name, args) => {
+      let target: unknown = api
+      for (const seg of name.split('.')) {
+        if (!target || (typeof target !== 'object' && typeof target !== 'function')) {
+          target = undefined
+          break
+        }
+        target = (target as Record<string, unknown>)[seg]
+      }
+      const fn = typeof target === 'function' ? (target as (...a: unknown[]) => unknown) : undefined
+      if (!fn) throw new Error('宿主侧没有这个 api：' + name)
+      return await fn(...args)
+    })
+    const done = await proto.run('(async (api) => { const p = api.tmp.get("x"); return p.value })')
+    expect(done.ok).toBe(false)
+    expect(done.error ?? '').toContain('api.tmp.get 返回 Promise')
+    expect(done.error ?? '').toContain('await')
+  })
+
   it('未挂载的 api 组不会出现在 Worker 门面上（可发现不可调用是假象）', async () => {
     let s = store()
     const first = s.nodes[0]

@@ -57,18 +57,37 @@ export function installClassroom(api: Record<string, unknown>, opts: SandboxOpti
   wrapApi(
     api,
     'classroom.components',
-    (args): { ok: true; components: ClassroomComponentDef[] } => {
+    (args): Record<string, unknown> => {
       const o = asRecord(args[0])
       const source = o.source === 'builtin' || o.source === 'external' ? o.source : undefined
       const query = typeof o.query === 'string' ? o.query : undefined
+      const tag = typeof o.tag === 'string' ? o.tag.trim().toLowerCase() : ''
+      /*
+       * 默认只回选型字段：完整 example 一条就可能上千字，31 条并发装载会直接把
+       * execute 的 32k 回执顶满（真实反馈里的 32112 字符截断）。选中组件后再用
+       * { tag: 'ui-xxx' } 或 { detail: true } 取 example。
+       */
+      const detail = o.detail === true || Boolean(tag)
       const components = listClassroomComponents({ source, query })
         .filter((component) => !isPlaceholderComponent(component))
+        .filter((component) => !tag || component.tag.toLowerCase() === tag)
         .map((component) => {
           const safe = { ...component } as Record<string, unknown>
           delete safe.component
+          if (!detail) {
+            delete safe.example
+            delete safe.defaultProps
+          }
           return safe
-        }) as unknown as ClassroomComponentDef[]
-      return { ok: true, components }
+        })
+      return {
+        ok: true,
+        components,
+        detail,
+        ...(detail
+          ? {}
+          : { note: '默认只回 tag / name / description / category；选中后传 { tag } 取该组件完整 example 与 defaultProps。' }),
+      }
     },
     log,
   )

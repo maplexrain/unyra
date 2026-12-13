@@ -409,7 +409,7 @@ export function createExecuteTool(opts: SandboxOptions): ExecuteTool {
     description: opts.apiBrief
       ? '执行一段 JS/TS 来完成任务：api 按本会话的授权开放（完整签名见参数说明，也可用 api.<组>.__help() 现查）。' +
         '多步、批量、需要判断或循环的活用代码一次做完，不要把中间结果写进对话；' +
-        '体量大的中间数据用 api.tmp.set 暂存或 api.workspace.write 落盘，只把结论带回来。' +
+        '体量大的中间数据用 await api.tmp.set 暂存或 api.workspace.write 落盘，只把结论带回来；api.tmp.get 也必须 await 后再取 .value。' +
         '若执行报错或需局部修正，后续可直接调用伴生的 rexecute 工具进行局部正则替换重试，避免重发完整长代码。'
       : '执行一段 JS/TS 来操作学习数据——**核心执行工具**。节点与内容的读写全走节点宇宙：' +
         'api.node.list() 查全图（带 uuid）→ const n = await api.node.get(uuid) → api.node.help(n.kind) 看这一类节点的字段与通用连接规则（**动态的，别凭记忆写**）→ ' +

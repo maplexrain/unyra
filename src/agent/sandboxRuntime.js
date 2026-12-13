@@ -127,6 +127,32 @@ function attachApiHelp(fn, full) {
   return fn
 }
 
+/*
+ * tmp.get 在 Worker 侧一定是 Promise。模型常见的错法是：
+ *   const t = api.tmp.get('x'); t.value
+ * 这时 t.value 是 undefined，后面才炸成「Cannot read properties of undefined」。
+ * 在 Promise 上挂一个 getter，让错误在第一现场就说明「先 await」。
+ * await 取到的是普通回执对象，不受影响。
+ */
+function guardTmpGet(fn) {
+  return (...args) => {
+    const p = fn(...args)
+    if (p && typeof p.then === 'function') {
+      try {
+        Object.defineProperty(p, 'value', {
+          configurable: true,
+          get() {
+            throw new Error(
+              'api.tmp.get 返回 Promise：请写 const { found, value } = await api.tmp.get(key)，不要在未 await 的返回值上直接取 .value。',
+            )
+          },
+        })
+      } catch {}
+    }
+    return p
+  }
+}
+
 function makeApi(names, rootHelp) {
   const api = {}
   /*
@@ -137,9 +163,11 @@ function makeApi(names, rootHelp) {
     // ui.dom 走下面那条特判通道：它要传回调函数，结构化克隆带不过去
     if (full === 'ui.dom') continue
     const segs = full.split('.')
+    const rawFn = (...callArgs) => call(full, callArgs)
+    const apiFn = full === 'tmp.get' ? guardTmpGet(rawFn) : rawFn
     if (segs.length === 1) {
       // 不带点的顶层 api（wait / ask / tiktok…）：直接挂在 api 上
-      api[full] = attachApiHelp((...callArgs) => call(full, callArgs), full)
+      api[full] = attachApiHelp(apiFn, full)
       continue
     }
     let cur = api
@@ -148,7 +176,7 @@ function makeApi(names, rootHelp) {
       cur = cur[segs[i]] || (cur[segs[i]] = {})
     }
     attachGroupHelp(api[segs[0]], segs[0])
-    cur[segs[segs.length - 1]] = attachApiHelp((...callArgs) => call(full, callArgs), full)
+    cur[segs[segs.length - 1]] = attachApiHelp(apiFn, full)
   }
   // 根 help：组总览。api.<组>.__help() 与 api.<组>.<api>.__help() 都是同步返回的
   api.__help = () => rootHelp || API_HELP.root
@@ -259,14 +287,20 @@ async function run(body, timeoutMs, apiNames, rootHelp) {
      *    回执照样可读，模型要再用这个节点就按 uuid 重新 get。
      * 2. 其余不可克隆的（函数、裸 Promise）：换成一句可读的说明。
      */
-    const MAX_NESTED_STRING_CHARS = 1500
+    /*
+     * 嵌套字符串折叠阈值：见 sandbox/fold.ts 同一份说明。
+     * 6000 以下不折；超过时只留首尾，并明确写「未落盘」——不回一条查不到的路径。
+     */
+    const MAX_NESTED_STRING_CHARS = 6000
+    const FOLD_HEAD_CHARS = 300
+    const FOLD_TAIL_CHARS = 100
     const foldNodes = (v, seen, isRoot = true) => {
       if (!v || typeof v !== 'object') {
         if (typeof v === 'string' && !isRoot && v.length > MAX_NESTED_STRING_CHARS && !v.startsWith('data:image/')) {
           return (
-            v.slice(0, 300) +
-            '\n... [折叠: 字段内容共 ' + v.length + ' 字符，已持久化落盘，回执自动折叠避免撑爆上下文] ...\n' +
-            v.slice(-100)
+            v.slice(0, FOLD_HEAD_CHARS) +
+            '\n... [折叠: 字段内容共 ' + v.length + ' 字符；只保留前 ' + FOLD_HEAD_CHARS + ' / 后 ' + FOLD_TAIL_CHARS + '，未落盘。需要全文请分片读取或缩小查询] ...\n' +
+            v.slice(-FOLD_TAIL_CHARS)
           )
         }
         return v

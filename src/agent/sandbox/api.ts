@@ -35,7 +35,14 @@ import { installFileSpec } from './api/fileSpec'
 /** 把结果裁到上限：宁可给模型一段被截断的内容，也不要它被 413 顶回来 */
 export function clip(text: string, limit = MAX_RESULT_CHARS): string {
   if (text.length <= limit) return text
-  return text.slice(0, limit) + '\n…（结果过长已截断，共 ' + text.length + ' 字符；可改用临时变量分段处理）'
+  return (
+    text.slice(0, limit) +
+    '\n…（结果过长已截断：共 ' +
+    text.length +
+    ' 字符，单次上限 ' +
+    limit +
+    '；未落盘，请缩小查询或分片读取）'
+  )
 }
 
 /* ---------- 沙箱 api ---------- */

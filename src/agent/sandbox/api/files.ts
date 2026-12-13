@@ -218,6 +218,13 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
     const opt = asRecord(args[1])
     const nf = getNativeFiles()
     if (!nf) return { ok: true, path: p, modified: false }
+    if (typeof opt.replace === 'string') {
+      return {
+        ok: false,
+        error:
+          'files.edit 的 replace 必须是对象 { target, replacement }（旧串放 target，新串放 replacement），不能把旧串直接放 replace、新串放 content。多项修改用 edits: [{ target, replacement }]。',
+      }
+    }
     const replaceObj = opt.replace ? asRecord(opt.replace) : undefined
     const editsArr = Array.isArray(opt.edits) ? opt.edits.map(asRecord) : undefined
     const res = await nf.edit(p, {

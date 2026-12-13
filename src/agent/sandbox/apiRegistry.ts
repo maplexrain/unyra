@@ -217,8 +217,8 @@ if (!today.items.some((x) => x.title.includes('复习'))) {
     `tmp.* 按当前节点存放，不进上下文。适合把浏览器/搜索拿到的大 JSON 暂存起来，
 只在编排里取用。不要拿它当长期存储——长期数据用 doc / state / res。`,
     [
-      a('set', 'tmp.set({ key, value, ttlMs? })', '存一个临时值', 'value 可以是任意可结构化克隆的值；ttlMs 到期自动清。', `await api.tmp.set({ key: 'searchRaw', value: results })`),
-      a('get', 'tmp.get(key)', '取一个临时值', '回 { key, found, value }；没有时 found:false，不抛异常。', `const raw = await api.tmp.get('searchRaw')`),
+      a('set', 'tmp.set({ key, value, ttlMs? })', '存一个临时值（异步，必须 await）', 'value 可以是任意可结构化克隆的值；ttlMs 到期自动清。`api.tmp.*` 在沙箱里都是 Promise：漏 await 的 set 仍可能靠副作用落盘，但 get 一定会拿到 Promise。', `await api.tmp.set({ key: 'searchRaw', value: results })`),
+      a('get', 'tmp.get(key)', '取一个临时值（异步，必须 await 再 .value）', '回 { key, found, value }；没有时 found:false，不抛异常。**必须**写 `const { found, value } = await api.tmp.get(key)`；未 await 直接 `.value` 会得到 undefined，Worker 会给出明确报错。', `const { found, value } = await api.tmp.get('searchRaw')`, { trap: '漏 await 时拿到的是 Promise，不是 { value }；不要在未 await 的返回值上取 .value' }),
       a('has', 'tmp.has(key)', '是否存过', '回 { key, found }。', `const hit = await api.tmp.has('searchRaw')`),
       a('del', 'tmp.del(key)', '删一个临时值', '回 { key, deleted }。', `await api.tmp.del('searchRaw')`),
       a('list', 'tmp.list()', '列当前节点的临时值', '回 { items: [{ key, chars, remainingMs, ... }] }。', `const list = await api.tmp.list()`),
@@ -405,7 +405,7 @@ files.* 碰到它们会被拒绝，并提示该用哪一组。`,
     [
       a('read', 'files.read(path, { encoding?, offset?, maxBytes? }?)', '读真实文件', '只读非应用数据；文本支持 offset/maxBytes，二进制用 base64。', `const src = await api.files.read('@workspace/main.py')`),
       a('write', 'files.write(path, content, { encoding?, overwrite? }?)', '写真实文件', '父目录自动建；只写非应用数据。交付物默认写当前节点工作区。', `await api.files.write('@workspace/notes.txt', 'hello')`),
-      a('edit', 'files.edit(path, { replace?, edits?, content?, start?, end? }?)', '改真实文件', '支持字符串替换、多项编辑、区间替换；只改非应用数据。', `await api.files.edit('@workspace/main.py', { replace: { target: 'print(1)', replacement: 'print(2)' } })`),
+      a('edit', 'files.edit(path, { replace?: { target, replacement, all? }, edits?, content?, start?, end? }?)', '改真实文件', '字符串替换用 replace: { target, replacement, all? }（target 是旧串、replacement 是新串，不是 replace+content）；多项编辑用 edits: [{ target, replacement }]；整段区间替换用 start/end（行号，1-based）+ content；只改非应用数据。', `await api.files.edit('@workspace/main.py', { replace: { target: 'print(1)', replacement: 'print(2)' } })`),
       a('list', 'files.list(path?)', '列一个目录的清单', '只列非应用数据目录；应用数据会被拒绝，用 api.node.list()。', `const items = await api.files.list('@workspace')`),
       a('stat', 'files.stat(path)', '查文件或目录的属性', '回大小、类型与时间戳；只查非应用数据。', `const st = await api.files.stat('@workspace/main.py')`),
       a('mkdir', 'files.mkdir(path)', '创建一个目录', '父级自动递归；只建非应用数据目录（`@workspace`、`@files`、外部目录）。', `await api.files.mkdir('@workspace/output')`),
@@ -489,7 +489,7 @@ stdio 服务器冷启动常要 1s 以上（npx 拉包更久），默认超时 60
       a('parse', 'classroom.parse({ xml })', '把 .lesson.xml 解析回 course 并顺带体检', '用同一个解析器读文件；返回 course / warnings / audit。改 XML 前先 parse，避免在坏结构上继续写。', 'const r = await api.classroom.parse({ xml })'),
       a('check', 'classroom.check({ xml }) 或 ({ target })', '对课件做静态体检（不渲染画面）', '查 XML 语法、动词白名单、target 与元素 id 对号、字幕句号、每句字数、data-hidden 死锁、音效名合法性与无动效画面；新课堂直接传 XML，旧节点才传 target。', 'const r = await api.classroom.check({ xml })'),
       a('verbs', 'classroom.verbs()', 'action.verb 时间轴动词白名单', '回 state（appear / highlight / move / dimOthers 等 11 个状态动词）与 anime（riseIn / popIn / unfold / stamp / shimmer / spotlight / ripple 等动画动词）两张表，每个动词一行用途。讲解节奏里的显隐强调位移只能从这里选；data-anim 是另一套表（animations()）。', 'const v = await api.classroom.verbs()'),
-      a('components', 'classroom.components({ source?, query? }?)', '查询可用教学组件', '返回全部可用教学组件（31 种内置 ui-* 与外部注册）及其标签、说明与语法示例。', 'const r = await api.classroom.components()'),
+      a('components', 'classroom.components({ source?, query?, tag?, detail? }?)', '查询可用教学组件（默认轻量清单）', '默认只回 tag / name / description / category，不回完整 example：31 条全量 example 会直接把回执顶到 32k。先按 query 选 3~5 个，再用 { tag: "ui-formula" } 取该组件的完整 example 与 defaultProps；detail:true 才回全部详情。', 'const list = await api.classroom.components({ query: "formula" })\nconst one = await api.classroom.components({ tag: "ui-formula" })'),
       a('animations', 'classroom.animations({ source?, query? }?)', '查询 data-anim 入场动效表', '返回全部可用 data-anim 动效（换幕挂载时播一次，不受时间轴控制）及其名称、分类、推荐音效与挂载示例。注意：这不是 action.verb 白名单（那是 verbs()）。', 'const r = await api.classroom.animations()'),
       a('sounds', 'classroom.sounds({ category?, query? }?)', '查询课堂音效库（内置 + 外部 TSX 音效）', '返回实时合成音效的名称、标签、分类（transition|accent|rhythm|feedback）、听感描述与推荐用法；外部音效来自 doc-design/classroom-sound--*.tsx。可在 visual.params.sfx、scene.sfx 中引用，传 none 可关闭自带音。', "const s = await api.classroom.sounds()"),
       a('registerComponent', 'classroom.registerComponent({ tag, name, description, source?, defaultProps?, example? })', '注册自定义教学组件（写外部 TSX 文件）', 'tag 必须以 ui- 或 x- 开头；会新建 users/{uid}/doc-design/classroom-component--{tag}.tsx 模板并热更新。默认模板直接生成 JSX component；要写完整 React 组件时传 source（TSX，export default { kind:\'classroom-component\', ..., component(props) { return <div>...</div> } }）。', `await api.classroom.registerComponent({ tag: 'ui-experiment', name: '实验展示卡', description: '展示实验器材与反应', source: '...' })`),

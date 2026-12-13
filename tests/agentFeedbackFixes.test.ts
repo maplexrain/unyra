@@ -100,26 +100,31 @@ describe('导师 Agent 反馈修复与防护套件', () => {
   describe('2. 大文本字段折叠保护 (foldNodes)', () => {
     it('顶层短文本和顶层大文本不受影响，但嵌套在对象内部的超长大文本字段被自动折叠保护上下文', () => {
       // 顶层字符串不折叠
-      const bigText = 'A'.repeat(3000)
+      const bigText = 'A'.repeat(7000)
       expect(foldNodes(bigText)).toBe(bigText)
+
+      // 4.7k schema / 5.5k 讲义这类常见正文不折；超过 6k 才折
+      const normal = { schema: 'B'.repeat(4727), teaching: 'C'.repeat(5502) }
+      expect(foldNodes(normal)).toEqual(normal)
 
       // 嵌套对象内的超长大字段被折叠
       const obj = {
         title: '测试文档',
-        content: 'B'.repeat(3000),
+        content: 'B'.repeat(7000),
         status: 'done',
       }
       const folded = foldNodes(obj) as typeof obj
       expect(folded.title).toBe('测试文档')
       expect(folded.status).toBe('done')
       expect(folded.content.length).toBeLessThan(1000)
-      expect(folded.content).toContain('已持久化落盘，回执自动折叠避免撑爆上下文')
-      expect(folded.content).toContain('3000 字符')
+      expect(folded.content).toContain('只保留前 300 / 后 100，未落盘')
+      expect(folded.content).toContain('7000 字符')
+      expect(folded.content).not.toContain('已持久化落盘')
 
       // 嵌套数组内的超长大字段同样受保护
-      const arr = [{ text: 'C'.repeat(2000) }]
+      const arr = [{ text: 'C'.repeat(7000) }]
       const foldedArr = foldNodes(arr) as Array<{ text: string }>
-      expect(foldedArr[0].text).toContain('已持久化落盘')
+      expect(foldedArr[0].text).toContain('未落盘')
     })
   })
 
