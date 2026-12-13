@@ -12,7 +12,7 @@
 import { useCallback, useMemo } from 'react'
 import type { KnowledgeNode, LearnStore } from '../../../learn/types'
 import { nodeById } from '../../../learn/v4/view'
-import { getNodeOfKind, getSuperdocsOfDoc, superdocCharsOf, findUpstreamDoc } from '../../../learn/v4/selectors'
+import { getNode, getSuperdocsOfDoc, superdocCharsOf, findUpstreamDoc } from '../../../learn/v4/selectors'
 import { listWorkflowRows, removeWorkflow, type WorkflowRow } from '../../../learn/workflows'
 import { examNeedingWork } from './examTools'
 import type { useAgent } from '../../../learn/useAgent'
@@ -181,25 +181,31 @@ export function useWorkflowStarters(deps: WorkflowStartersDeps) {
       return
     }
     const store = getLatest()
-    const classroom = getNodeOfKind(store, classroomNodeUuid, 'classroom')
-    if (!classroom) {
+    // 课堂已经文件化：老 data 里是 kind:"classroom"，新 data 是 kind:"file" + viewer:"classroom"。
+    const classroom = getNode(store, classroomNodeUuid)
+    const isClassroom =
+      classroom?.kind === 'classroom' ||
+      (classroom?.kind === 'file' && (classroom.data as { viewer?: string }).viewer === 'classroom')
+    if (!classroom || !isClassroom) {
       onToast(t('未找到关联节点，无法生成课堂'))
       return
     }
-    // 宿主优先按边追溯最近的真文档（支持 doc → outline → classroom 两跳）；
-    // 没有边才退回目标根 / 当前节点。classroom 自己的 uuid 不能当文档上下文。
+    // 来源文档优先按边追溯最近的真文档（支持 doc → outline → classroom 两跳）；
+    // 没有边才退回目标根 / 当前节点。课堂自己的 uuid 不能当文档上下文。
     const goal = store.goals.find((g) => g.id === classroom.goalId)
-    const rootId =
+    const rootNode = getNode(store, goal?.rootNodeId)
+    const activeRaw = activeNode ? getNode(store, activeNode.id) : undefined
+    const docId =
       findUpstreamDoc(store, classroom.id)?.id ||
-      goal?.rootNodeId ||
-      activeNode?.id
-    if (!rootId) {
-      onToast(t('未找到关联节点，无法生成课堂'))
+      (rootNode?.kind === 'doc' ? rootNode.id : undefined) ||
+      (activeRaw?.kind === 'doc' && activeRaw.id !== classroom.id ? activeRaw.id : undefined)
+    if (!docId) {
+      onToast(t('未找到课堂依据的教学文档，无法生成课堂'))
       return
     }
     agent.runWorkflow('classroom', {
-      nodeId: rootId,
-      params: { target: classroomNodeUuid },
+      nodeId: docId,
+      params: { docId, classroomId: classroom.id },
     })
     onToast(t('已为课堂启动课件生成工作流，设计师正在规划连续播放的画面与讲解…'))
   }

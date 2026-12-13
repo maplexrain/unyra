@@ -93,20 +93,26 @@ export const WORKFLOWS_GUIDE = `## 内置工作流与任务规程
 4. api.compact **只在压缩轮调用，且只调一次**；摘要本轮结束后生效。回用户一句「已压好」，不复述摘要、不改文档、不建节点、不出题。
 
 ### 9.【生成课堂】课堂课件生成（classroom）
-1. **契约先行（不凭印象拼标签）**：\`await api.classroom.schema()\` 拿齐 course 结构（画面序列 scenes，动作列表字段名是 **actions**——不是 beats）、1920×1080 逻辑画布与底部 120px 字幕安全区（padding 56px 80px 120px；基础字号 28px）；现查 api.classroom.components()（31 种内置 \`ui-*\`）、api.classroom.verbs()、api.classroom.animations() 与 api.classroom.sounds()（22 种 WebAudio 合成音效）。组件属性与子节点约定以其 description/example 为唯一出处；课堂自有一套基于纸墨令牌的 stage 体系（**严禁硬编码死白/死黑文字颜色**，保证浅纸与深墨主题皆通透可读）。
-2. **连续播放 + 先画后声（铁律）**：课堂是纯粹类视频播放——没有检查点、没有答题、没有需要点击才能继续的互动；\`checkpoint\` 已废弃，\`ui-quiz\` 只能作静态展示，绝不能阻塞播放。每句讲解前，先用 \`visual\` 把这一句要讲的内容显现、展开或高亮；用 \`visual.blocking: true\` 或 \`wait(300~600ms)\` 等画面落定，再排 \`speak\`。**严禁先 \`speak\`、后弹出它正在讲的内容**；同一节拍里 \`speak\` 之后只允许补充强调动作，不允许首次揭示关键内容。动作只能用 \`visual.verb\`（白名单 api.classroom.verbs()），\`data-anim="名"\` 只是换幕挂载播一次、不受时间轴控制；受控元素每个都要有唯一 id；初始隐藏的声明 \`data-hidden\` 并用唤醒动词现身；字幕 = 朗读 = \`speak.text\` 唯一源，不另写 subtitle。
+1. **先定来源与契约（不凭印象拼标签）**：课堂是二次创作，先 \`api.node.get(目标节点)\` 分清它是课堂壳还是文档：壳的来源文档取 \`{{docId}}\`（内容生成指令里是 \`doc=\`），没有就沿 parentId 找最近的 \`kind:"doc"\` 且 \`data.teaching\` 非空；目标本身是文档就用它。找不到正文就 \`api.ask\` 问主题与范围，不要凭空另立一门课。然后 \`await api.classroom.schema()\` 拿齐 course 结构（画面序列 scenes，动作列表字段名是 **actions**——不是 beats）、1920×1080 逻辑画布与底部 120px 字幕安全区（padding 56px 80px 120px；基础字号 28px）；现查 api.classroom.components()（31 种内置 \`ui-*\`）、api.classroom.verbs()、api.classroom.animations() 与 api.classroom.sounds()（22 种 WebAudio 合成音效）。组件属性与子节点约定以其 description/example 为唯一出处；课堂自有一套基于纸墨令牌的 stage 体系（**严禁硬编码死白/死黑文字颜色**，保证浅纸与深墨主题皆通透可读）。
+2. **连续播放 + 先画后声（铁律）**：课堂是纯粹类视频播放——没有检查点、没有答题、没有需要点击才能继续的互动；\`checkpoint\` 已废弃，\`ui-quiz\` 只能作静态展示，绝不能阻塞播放。每句讲解前，先用 \`visual\` 把这一句要讲的内容显现、展开或高亮；用 \`visual.blocking: true\` 或 \`wait(300~600ms)\` 等画面落定，再排 \`speak\`。**严禁先 \`speak\`、后弹出它正在讲的内容**；同一节拍里 \`speak\` 之后只允许补充强调动作，不允许首次揭示关键内容。动作只能用 \`visual.verb\`（白名单 api.classroom.verbs()），\`data-anim="名"\` 只是换幕挂载播一次、不受时间轴控制；受控元素每个都要有唯一 id；初始隐藏的声明 \`data-hidden\` 并用唤醒动词现身；字幕 = 朗读 = \`speak.text\` 唯一源，不另写 subtitle；数学只进 \`ui-formula\` 的 \`latex\` 属性（值里不带 $ / $$ 定界符），board 其余文本不写裸公式，口播把公式读成中文。
 3. **导演级舞台构图与审美纪律（传授的核心美学，务必贯彻）**：
    - **一幕一焦点，留白 ≥ 30%**：宁可多拆 1 幕，绝不把一幕塞成文字墙！单幕主组件 1~3 个为佳，每张卡正文 ≤ 2~3 行短句——**眼睛看结构锚点，耳朵听细节推导**。
    - **视觉降噪与明暗阶梯**：一幕最多 **1 个高饱和主焦点**（如 \`tone="seal"\` 或 \`highlight\`），其余陪衬卡片用 \`tone="sunken"\` 或默认静默底色压暗，善用 \`dimOthers\` + \`resetFocus\` 营造舞台追光景深——「有暗才有亮，全亮等于全不亮」。
    - **拒绝连环同构，版式五幕交替变奏**：严禁连续两幕使用同一种骨架！推荐节奏：① 序幕介绍（\`ui-banner\` 或 \`ui-quote\` 居中大留白说明本课主题与路线）→ ② 直觉vs本质（\`ui-split ratio="3:2"\` 不对称双栏或 \`ui-compare\` 高反差辩析）→ ③ 机制推演（\`ui-pipeline\` 因果链 / \`ui-steps\` 纵向导轨 / \`ui-diagram\` 蓝图画框配 \`drawSvg\`）→ ④ 定量峰值（\`ui-formula\` 点阵公式台 / \`ui-stat\` 数字滚动 / \`ui-breakdown\` 构成条）→ ⑤ 总结收官（\`ui-banner\` 或 \`ui-quote\` 回扣主题、给出下一步）。
+   - **清单完整优先**：来源文档里的「必背清单 / 公式表 / 定义清单」必须逐项进课堂，一项不删；版面挤就拆幕、两列、缩小字号或分段揭晓，不能降级成口播或 callout。清单是这堂课要被记住的骨架，缺项比版面挤更糟。
 4. **动效编排哲学（Motion Choreography）**：
    - **动作要匹配语义性格**：稳重概念/总结用 \`riseIn\`（晨雾浮升）；步骤与展开用 \`unfold\`（书卷展开）；核心定论/证毕用 \`stamp\`（朱印落定）；公式与精华揭示用 \`blurIn\` 或 \`shimmer\`（流光扫面）；核心卡聚焦用 \`spotlight\`（追光抬升）或 \`ripple\`（同心涟漪）；误区警示用 \`shake\`；数据指标用 \`countUp\`；代码板书用 \`typewriter\`。
    - **错拍呼吸，不动衬动**：同幕多个元素严禁齐刷刷用同一个 \`popIn\` 弹出来！穿插短 \`speak\` 或 \`wait(220~380)\` 错拍揭晓，静止的卡片靠 \`spotlight\` / \`dimOthers\` 切换焦点比反复乱跳高级十倍。
+   - **零 data-anim 合法**：全片不用幕挂载动效也能成片；只要 \`action.verb\` 的时间轴动作把节奏做出来即可，别为了「有动效」把 \`data-anim\` 名塞进 \`action.verb\`。
 5. **音效设计美学（Sound as Punctuation）**：
    - **克制原则：音效是标点，不是背景墙**：一幕只给 **1~3 个戏剧转折/顿悟/定论点**配 \`params.sfx\`（或进幕 \`scene.sfx\`），其余动作静默推进。
    - **声画通感对照**：大横幅登场用 \`swell\`，双栏/换幕滑入用 \`whoosh\` / \`swish\`，展卷/翻面用 \`paper\`，步骤/节点逐条用 \`tick\`，核心顿悟用 \`chime\` / \`sparkle\`，追光/流光用 \`glass\` / \`shimmer\` / \`focus\`，误区震颤用 \`error\`，悬念拷问用 \`tension\` / \`heartbeat\`；\`countUp\`（\`count\`）、\`typewriter\`（\`typing\`）、\`stamp\`（\`stamp\`）、\`tada\`（\`success\`）已自带音效，不想响传 \`sfx: "none"\`。
 6. **开场介绍 + 收束提示（必做）**：第一幕必须先介绍本次课堂——主题是什么、为什么要学、将按什么路线展开；先让封面/标题/路线图出现，再开口，不要一上来就讲第一个知识点。最后一幕必须明确收束——用一两句话总结本课要点，并说出「本次课堂到这里，我们下次见」这类结束语；不要说完最后一个知识点就突然停住。讲解不是念 PPT——嘴里讲直觉、类比与设问（「注意看这里」「你发现了吗？」），\`speak.text\` **严禁句号（。和 .）**，每句 8-16 字（上限 20），几乎每句 speak 前都先有 1~2 个 visual 把内容摆出来。
-7. **落盘是 XML 文件，不是节点字段**：\`const { xml } = await api.classroom.xml(course)\` → \`await api.files.write('@files/classrooms/{{课堂名}}.lesson.xml', xml)\` → \`api.node.create({ kind: 'file', title: '{{课堂名}}', parentId: '{{target}}', data: { fileKind: 'local', url: '@files/classrooms/{{课堂名}}.lesson.xml', pathBound: true, viewer: 'classroom' } })\`。目标下已有课堂文件时，读它的 url 直接覆盖，不重复建节点。回执带 error 必须修好重交；交付前 \`api.classroom.check({ xml })\` 复查（XML 语法 + auditCourse 一起跑），warnings（句号 / 超长句 / 未知音效名 / data-hidden 死锁 / 旧 checkpoint）也一并修净；最后 \`api.host.send({ text, delivery: { files: [{ path: 课堂文件节点uuid, action: "created", note: '一句话说明' }] } })\` 一并交回。
+7. **落盘是 XML 文件，不是节点字段；节点 url 才是写入权威**：
+   - 先 \`const { xml } = await api.classroom.xml(course)\`，再 \`api.node.get(目标节点)\`：已有课堂文件节点（\`data.viewer === "classroom"\` 且 \`data.url\` 有值）就 \`await api.files.write(node.data.url, xml)\` 覆盖；**不要**按 \`@files/classrooms/...\` 另建目录，也不要 \`api.node.create\`。
+   - 只有 \`classroomId=new\`（目标是文档、现场没有课堂文件）才写 \`@files/classrooms/<课堂名>.lesson.xml\`，再 \`api.node.create({ kind: "file", title: 课堂名, parentId: docId, data: { fileKind: "local", url: "@files/classrooms/<课堂名>.lesson.xml", pathBound: true, viewer: "classroom" } })\`。
+   - \`course.title\` 才是最终文件名：画布写完会按它同步文件名与节点 title/url。写完立刻 \`api.node.get(目标节点)\` 回读，交付账与回话只用结算后的实际 \`data.url\` 与 \`title\`；不要照抄写入前的路径。
+   - 回执带 error 必须修好重交；交付前 \`api.classroom.check({ xml })\` 复查（XML 语法 + auditCourse 一起跑），warnings（句号 / 超长句 / 未知音效名 / data-hidden 死锁 / 旧 checkpoint）也一并修净；最后 \`api.host.send({ text, delivery: { files: [{ path: 课堂文件节点uuid, action: "created", note: '一句话说明' }] } })\` 一并交回。
 `
 
 /**

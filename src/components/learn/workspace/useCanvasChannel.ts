@@ -2,7 +2,7 @@ import { useCallback, useMemo, useRef } from 'react'
 import type { DocView, FileNodeKind, KnowledgeNode, LearnStore, TabRef } from '../../../learn/types'
 import { addConversation, markNodeSeenInStore, nodeById, resolveDisplayedConversation, updateWebNode } from '../../../learn/v4/view'
 import { normalizeWebInput } from '../../../learn/webUrl'
-import { getNodeOfKind } from '../../../learn/v4/selectors'
+import { getNodeOfKind, findUpstreamDoc } from '../../../learn/v4/selectors'
 import type { NodeKind } from '../../../learn/v4/types'
 import type { StructureMap } from '../../../learn/structure'
 import { mergeStructure } from '../../../learn/structure'
@@ -415,7 +415,9 @@ export function useCanvasChannel({
         return
       }
       const role = fileContentAgentOf(specId)
-      const prompt = fileContentTaskText(specId, node.id, node.data.url)
+      // 把最近的真文档祖先一并带上，agent 不必从课堂/文件壳的 parentId 猜来源。
+      const sourceDoc = findUpstreamDoc(s, node.id)
+      const prompt = fileContentTaskText(specId, node.id, node.data.url, sourceDoc?.id)
       const sent = sendGroupTask({
         store: s,
         set,

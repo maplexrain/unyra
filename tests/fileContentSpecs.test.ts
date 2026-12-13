@@ -71,6 +71,18 @@ describe('fileContentSpecs', () => {
     expect(fileContentTaskText('exam', 'n1', '@files/小测.exam.xml')).toBe(
       '【内容生成】spec=exam node=n1 url=@files/小测.exam.xml',
     )
+    expect(fileContentTaskText('classroom', 'n2', '@files/课.lesson.xml', 'doc-1')).toBe(
+      '【内容生成】spec=classroom node=n2 url=@files/课.lesson.xml doc=doc-1',
+    )
+  })
+
+  it('课堂说明写明来源文档、路径权威、清单完整与零动画合法', () => {
+    const classroom = getFileContentSpec('classroom')
+    expect(classroom?.guide).toContain('doc=')
+    expect(classroom?.guide).toContain('course.title')
+    expect(classroom?.guide).toContain('node.get 回读')
+    expect(classroom?.guide).toContain('必背清单')
+    expect(classroom?.guide).toContain('零 data-anim 完全合法')
   })
 })
 

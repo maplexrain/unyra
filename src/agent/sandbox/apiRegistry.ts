@@ -248,9 +248,10 @@ exam.* 同时管**作答侧**：交卷后 exam.read() 看作答，exam.grade(...
     '文件内容生成说明库',
     '告诉 agent 每种文件该怎么写：结构 schema、写法步骤、最小样例，以及写完后怎么自检。',
     `画布上的文件节点「内容生成」按钮只负责把任务派给 agent；真正动笔前先查这里。
+指令里的 doc= 是来源教学文档；课堂 / 超级文档按它二次创作，不从课堂壳的 parentId 猜。
 role 层只开 list（清单：类型 / 扩展名 / 一句话）；work 层才有 get（完整 schema / 写法 / 样例）与 validate（格式自检）。
 同一轮对话里已经取过同一类型说明就沿用，不要反复 get。
-写入一律回到文件节点当前 url 指向的真实文件，不新建文件、不改节点 id / 连线；写完必须 validate，有 errors 先修再复验。`,
+写入一律回到文件节点当前 url 指向的真实文件，不新建文件、不改节点 id / 连线；写完必须 validate，有 errors 先修再复验；交付前回读节点，文件名可能按内容标题自动改名。`,
     [
       a('list', 'fileSpec.list()', '列出可生成内容的文件类型', '只回 id / label / extensions / summary，不含详细 schema；role 层可调。', `const { specs } = await api.fileSpec.list()`),
       a('get', 'fileSpec.get(id)', '取某类文件的完整写法', '回 schema / guide / example / validator。id 从 list 里取，如 exam / superdoc / classroom / markdown / txt / tex / word / html。work 层可调；role 层会被拦，需先 api.work.send 派给 work。', `const { spec } = await api.fileSpec.get('exam')`, { trap: '只支持清单里的 id；同一轮已经查过同类型说明不要重复调用' }),

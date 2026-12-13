@@ -284,10 +284,10 @@ const DESIGNER_WORKFLOWS: WorkflowDefinition[] = [
     description:
       '把一篇教学文档设计成 16:9 视频化课堂：先读文档与课堂契约，再按一幕一焦点的导演脚本落盘，最后用 classroom.check 收口。课堂是连续类视频播放，没有检查点或需要点击才能继续的互动。用户要“生成课堂 / 课堂视频 / 把这节做成能播放的课”时使用。',
     params: [
-      { name: 'docId', description: '课堂依据的文档节点 id' },
+      { name: 'docId', description: '课堂依据的教学文档节点 id，不是课堂壳；只拿到课堂文件节点时，沿 parentId 向上找最近的 doc' },
       {
         name: 'classroomId',
-        description: '已有课堂文件节点 id；没有现成课堂时省略，work 新建并挂到 docId 下',
+        description: '已有课堂文件节点 id（kind:"file" + viewer:"classroom"）；没有现成课堂时省略',
         default: 'new（没有现成课堂文件节点时新建并挂到源文档下）',
       },
       {
@@ -307,11 +307,11 @@ const DESIGNER_WORKFLOWS: WorkflowDefinition[] = [
       },
     ],
     todoList: [
-      '一次装载：同轮并发 task.list / node.get({{docId}}) / node.help("file") / classroom.schema() / classroom.components() / classroom.verbs() / classroom.animations() / classroom.sounds() / userInfo.get；classroomId 不是 new 时 node.get 它拿 url，再 files.read 读现有 XML；全部 await，读清 course.scenes / actions 契约与文档核心概念；只记录本次要用的资产，契约与文档摘要写 api.tmp，禁止重复装载',
-      '导演脚本：按「{{goal}}」、{{sceneCount}} 幕、{{language}} 设计 5~7 幕——第一幕必须先介绍本次课堂的主题、目的与路线，最后一幕必须总结并明确说「本次课堂到这里」，不能直接开讲或突然结束；每幕只留 1 个焦点、留白≥30%、相邻幕版式不重复；每幕 1~3 个主组件，每句 speak 前先用 visual 显现/展开/高亮它要讲的内容（必要时 blocking:true 或 wait 300~600ms 等画面落定），严禁先说话再弹出内容；speak 短句无句号，visual 动作只从 verbs 选，data-anim 只用于换幕入场，音效全片 3~8 个即可；课堂连续播放，禁止 checkpoint、答题、点击继续或任何会卡进度的互动；脚本先写 api.tmp，不落盘',
-      '一次落盘：同一段代码构建完整 course → `const { xml } = await api.classroom.xml(course)` → `files.write("@files/classrooms/<课堂名>.lesson.xml", xml)`；classroomId 为 new 时 `node.create({ kind: "file", title, parentId: "{{docId}}", data: { fileKind: "local", url: "@files/classrooms/<课堂名>.lesson.xml", pathBound: true, viewer: "classroom" } })`，已有文件节点则直接 files.write 它的 url；写入后立即 `classroom.check({ xml })`；禁止 node.create("classroom")',
+      '一次装载：同轮并发 task.list / node.get({{docId}}) / node.help("file") / classroom.schema() / classroom.components() / classroom.verbs() / classroom.animations() / classroom.sounds() / userInfo.get；docId 必须是 kind:"doc" 且 data.teaching 非空的真文档——若它等于课堂壳/文件节点，先顺 parentId 向上找最近 doc 再读；classroomId 不是 new 时 node.get 它拿 data.url，再 files.read 读现有 XML；全部 await，读清 course.scenes / actions 契约与文档核心概念；只记录本次要用的资产，契约与文档摘要写 api.tmp，禁止重复装载',
+      '导演脚本：按「{{goal}}」、{{sceneCount}} 幕、{{language}} 设计 5~7 幕——第一幕必须先介绍本次课堂的主题、目的与路线，最后一幕必须总结并明确说「本次课堂到这里」，不能直接开讲或突然结束；每幕只留 1 个焦点、留白≥30%、相邻幕版式不重复；每幕 1~3 个主组件，每句 speak 前先用 visual 显现/展开/高亮它要讲的内容（必要时 blocking:true 或 wait 300~600ms 等画面落定），严禁先说话再弹出内容；speak 短句无句号，visual 动作只从 verbs 选，data-anim 只用于换幕入场，音效全片 3~8 个即可；课堂连续播放，禁止 checkpoint、答题、点击继续或任何会卡进度的互动；来源文档的必背清单 / 公式表 / 定义清单逐项进课堂，不删项、不降级，挤就拆幕或两列；零 data-anim 合法，不要为了「有动效」把 data-anim 名当 action.verb；脚本先写 api.tmp，不落盘',
+      '一次落盘：同一段代码构建完整 course → `const { xml } = await api.classroom.xml(course)`；先 node.get 目标：已有课堂文件节点就 `files.write(它的 data.url, xml)`，不按模板另建目录；classroomId 为 new 才 `files.write("@files/classrooms/<课堂名>.lesson.xml", xml)` 并 `node.create({ kind: "file", title, parentId: "{{docId}}", data: { fileKind: "local", url: "@files/classrooms/<课堂名>.lesson.xml", pathBound: true, viewer: "classroom" } })`；文件名最终由 XML 的 course.title 决定，画布会改名并同步节点 url/title——写后必须 node.get 回读，交付只用结算后的实际 url 与标题；随后立即 `classroom.check({ xml })`；禁止 node.create("classroom")',
       '按体检回执修：只针对 check 的 errors / warnings 修 XML 里必要字段（动词白名单、元素 id、data-hidden 死锁、字幕句号、超长句、未知音效名、无动效画面），最多一次 files.write + 一次 check；不要整份重写，也不要回读整篇文档',
-      '收口与交付：task.list 确认全部 todo 已 flag 后 task.submit，再用 host.send 交课堂文件节点 id、标题、幕数、XML 路径、开场/收束说法与来源；说明这是连续播放的视频化课堂，不判分、没有点击继续，可导出 MP4',
+      '收口与交付：task.list 确认全部 todo 已 flag 后 task.submit，再用 host.send 交课堂文件节点 id、标题、幕数、回读后的 XML 实际路径、开场/收束说法与来源；说明这是连续播放的视频化课堂，不判分、没有点击继续，可导出 MP4',
     ],
   },
   {

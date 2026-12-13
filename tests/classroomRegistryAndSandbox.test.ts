@@ -210,6 +210,13 @@ describe('Classroom Component & Animation Registry', () => {
     expect(compsRes.ok).toBe(true)
     expect(compsRes.components.length).toBeGreaterThanOrEqual(12)
 
+    // 新建但未命名的组件模板只留在编辑器仓库里，不进 agent 选型清单
+    const placeholder = await createClassroomComponentFile()
+    expect(placeholder.ok).toBe(true)
+    expect(listClassroomComponents().some((c) => c.name === '未命名课堂组件')).toBe(true)
+    const filteredRes = await classroomApi.components()
+    expect(filteredRes.components.some((c: { name: string }) => c.name === '未命名课堂组件')).toBe(false)
+
     const animsRes = await classroomApi.animations()
     expect(animsRes.ok).toBe(true)
     expect(animsRes.animations.length).toBeGreaterThanOrEqual(16)

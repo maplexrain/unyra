@@ -29,6 +29,14 @@ import type { SandboxCall, SandboxOptions } from '../types'
 
 const VALID_SFX_CATEGORIES = new Set<SfxCategory>(['transition', 'accent', 'rhythm', 'feedback'])
 
+/** 新建组件模板留下的占位项：未命名、描述还是模板话术，不该进 agent 的选型清单。 */
+function isPlaceholderComponent(component: ClassroomComponentDef): boolean {
+  return (
+    component.name.trim() === '未命名课堂组件' ||
+    (component.tag.startsWith('ui-new-') && component.description.includes('直接编辑这个 TSX 文件'))
+  )
+}
+
 export function installClassroom(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {
   // 1. course 结构契约（写课件前必看）
   wrapApi(api, 'classroom.schema', (): { ok: true; schema: Record<string, unknown> } => {
@@ -53,11 +61,13 @@ export function installClassroom(api: Record<string, unknown>, opts: SandboxOpti
       const o = asRecord(args[0])
       const source = o.source === 'builtin' || o.source === 'external' ? o.source : undefined
       const query = typeof o.query === 'string' ? o.query : undefined
-      const components = listClassroomComponents({ source, query }).map((component) => {
-        const safe = { ...component } as Record<string, unknown>
-        delete safe.component
-        return safe
-      }) as unknown as ClassroomComponentDef[]
+      const components = listClassroomComponents({ source, query })
+        .filter((component) => !isPlaceholderComponent(component))
+        .map((component) => {
+          const safe = { ...component } as Record<string, unknown>
+          delete safe.component
+          return safe
+        }) as unknown as ClassroomComponentDef[]
       return { ok: true, components }
     },
     log,
