@@ -11,7 +11,7 @@ import { replaceQuestionImages } from '../../src/learn/v4/view'
 import { newAttempt } from '../../src/learn/examRecords'
 import { normalizeLearnStore } from '../../src/learn/store/normalize'
 import { createNodeInStore } from '../../src/learn/v4/storeOps'
-import { getNodesByKind, getParent } from '../../src/learn/v4/selectors'
+import { getNodesByKind } from '../../src/learn/v4/selectors'
 import { createAgentOps, makeExamTool } from '../../src/learn/agentOps'
 import {
   compileBody,
@@ -213,19 +213,23 @@ export async function examTests() {
   )
   ok(readOk.ok && !readOk.content.includes('没有生效'), 'exam.read 拿到内容时不算失败', readOk.content.slice(0, 160))
 
-  /* 4c) 写失败：出题走节点通道——坏题目在 editContent 被拒，清单点名 node.invoke。
-     用真 ops 的 harness（stub 的节点通道关着，接不了 editContent）。 */
+  /* 4c) 写失败：试卷已迁到 files，node.create 必须拒绝并给出可照做的迁移指引。
+     用真 ops 的 harness（stub 的节点通道关着，接不了 create）。 */
   const h = harness(baseStore(), childId)
   const badCreate = await h.run(
-    "((api)=>{ const r = await api.node.create({ kind: 'exam', title: '坏卷', parentId: '" + childId + "', data: { questions: [{ type: 'single', stem: '1+1=？', options: ['1', '2'], answer: '2' }] } }); return await api.node.update(r.id, { data: { questions: [{ type: 'truefalse', stem: 'x', answer: '嗯' }] } }) })",
+    "((api)=>{ return await api.node.create({ kind: 'exam', title: '坏卷', parentId: '" + childId + "', data: { questions: [] } }) })",
   )
   ok(!badCreate.ok, '写操作没落地时工具级失败（界面上是红的）', badCreate.ok)
   ok(badCreate.content.startsWith('⛔'), '清单顶在结果最前面，不用模型去 result 里翻', badCreate.content.slice(0, 60))
   ok(badCreate.content.includes('node.create'), '清单里点名是哪个 api', badCreate.content.slice(0, 160))
-  ok(badCreate.content.includes('对错题只认 true / false'), '清单里带上「为什么」，一句话就能照着改', badCreate.content.slice(0, 240))
+  ok(
+    badCreate.content.includes('api.exam.create') && badCreate.content.includes('.exam.xml'),
+    '清单里带上「为什么」，并直接给出 exam.create 的正确写法',
+    badCreate.content.slice(0, 240),
+  )
   ok(badCreate.content.includes('不要用 try/catch'), '明说写失败不抛异常：别拿 try/catch 判断成败', badCreate.content.slice(0, 400))
-  // 被驳回的那份没进 store（不留下半份卷子）：harness 的 store 里没有带「嗯」的题
-  ok(!JSON.stringify(getNodesByKind(h.store(), 'exam')).includes('嗯'), '被驳回的那一份根本没有进到宿主（不会留下半份卷子）')
+  // 被驳回的那份没进 store（不留下半份卷子）
+  ok(!JSON.stringify(getNodesByKind(h.store(), 'exam')).includes('坏卷'), '被驳回的那一份根本没有进到宿主（不会留下半份卷子）')
 
   /* 4d) exam.delete：作废走宿主；能不能删的判据在 examDeleteBlock */
   const del = await stub.run({ description: '删除', body: '((api)=>{ return await api.exam.delete() })' }, { nodeId: childId, goalId })
@@ -507,38 +511,29 @@ export async function methodAndSdocTests() {
   const missing = await h.run('((api)=>{ return await api.method.call("数句号") })')
   ok(!missing.ok && missing.content.includes('没有叫'), '删掉之后 call 明确说没有这个函数', missing.content.slice(0, 160))
 
-  // 超级文档是节点宇宙的一员：create（即挂）→ editContent({ html }) 整份写 → content 读回 → delete
-  const doc = '<button id="b">数一数</button><script>void api</script>'
-  const sdocCreated = await h.run("((api)=>{ return await api.node.create({ kind: 'superdoc', title: '句号器', parentId: '" + childId + "', data: { html: '<p>空</p>' } }) })")
-  ok(sdocCreated.ok && sdocCreated.content.includes('句号器'), 'node.create(superdoc) 新建一份空超级文档', sdocCreated.content.slice(0, 160))
-  const sdocUuid = JSON.parse(sdocCreated.content.slice(0, sdocCreated.content.indexOf('\n本次调用'))).id
-  const wrote = await h.run("((api)=>{ return await api.node.update(" + JSON.stringify(sdocUuid) + ", { data: { html: " + JSON.stringify(doc) + " } }) })")
-  ok(wrote.ok && wrote.content.includes('句号器'), '超级文档 editContent({ html }) 落正文', wrote.content.slice(0, 160))
-  const read = await h.run("((api)=>{ const v = await api.node.get(" + JSON.stringify(sdocUuid) + "); return v.data.html })")
-  ok(read.ok && read.content.includes('<button'), '超级文档 content 读回 HTML 原文', read.content.slice(0, 160))
-  const overwrite = await h.run("((api)=>{ return await api.node.update(" + JSON.stringify(sdocUuid) + ", { data: { html: '<p>第二版</p>' } }) })")
+  // 超级文档 / 课堂已迁出节点宇宙：node.create 必须给出「写文件再建 file 节点」的迁移指引
+  const sdocRejected = await h.run("((api)=>{ return await api.node.create({ kind: 'superdoc', title: '句号器', parentId: '" + childId + "', data: { html: '<p>空</p>' } }) })")
   ok(
-    overwrite.ok &&
-      !overwrite.content.includes('没有生效') &&
-      getNodesByKind(h.store(), 'superdoc').find((s) => s.id === sdocUuid)?.data.html === '<p>第二版</p>',
-    '同一个超级文档再写一次是覆盖（盘上只剩第二版）',
-    overwrite.content.slice(0, 160),
-  )
-  const list = await h.run("((api)=>{ return await api.node.list() })")
-  ok(list.ok && list.content.includes('句号器'), 'node.list 带着超级文档清单', list.content.slice(0, 200))
-  const count = getNodesByKind(h.store(), 'superdoc').filter((s) => getParent(h.store(), s.id)?.id === childId).length
-  ok(count === 1, '同名覆盖不会留两份', count)
-  const del = await h.run("((api)=>{ return await api.node.delete(" + JSON.stringify(sdocUuid) + ") })")
-  ok(
-    del.ok && !getNodesByKind(h.store(), 'superdoc').some((s) => s.id === sdocUuid),
-    'node.delete 删掉一份超级文档（按 id 判定，store 里不再有它）',
-    del.content.slice(0, 120),
+    !sdocRejected.ok && sdocRejected.content.includes('.html + file 节点'),
+    'node.create(superdoc) 明确引导改用 files 里的 .html + file 节点',
+    sdocRejected.content.slice(0, 160),
   )
 
-  /* 落盘往返：超级文档进节点 meta、method 进目标目录的 method.json，重启后都得还在 */
+  /* 落盘往返：文件节点进节点 meta、method 进目标目录的 method.json，重启后都得还在 */
   const roundTrip = await (async () => {
     let s = h.store()
-    const w = createNodeInStore(s, { kind: 'superdoc', goalId, parentId: childId, title: '往返件', data: { html: '<p>rt</p>' } })
+    const w = createNodeInStore(s, {
+      kind: 'file',
+      goalId,
+      parentId: childId,
+      title: '往返件.superdoc.html',
+      data: {
+        fileKind: 'local',
+        url: '@files/superdocs/往返件.superdoc.html',
+        pathBound: true,
+        viewer: 'superdoc',
+      },
+    })
     if (!w.ok) return null
     s = w.store
     const m = upsertMethod(s, goalId, { name: '往返函数', code: '((api) => 7)' }, Date.now())
@@ -547,9 +542,11 @@ export async function methodAndSdocTests() {
     return normalizeLearnStore(JSON.parse(JSON.stringify(s)))
   })()
   ok(
-    !!roundTrip && getNodesByKind(roundTrip, 'superdoc').find((s) => s.title === '往返件')?.data.html === '<p>rt</p>',
-    '超级文档随节点文件落盘并读回',
-    getNodesByKind(roundTrip, 'superdoc'),
+    !!roundTrip &&
+      getNodesByKind(roundTrip, 'file').find((s) => s.title === '往返件.superdoc.html')?.data.url ===
+        '@files/superdocs/往返件.superdoc.html',
+    '超级文档文件节点随节点文件落盘并读回',
+    getNodesByKind(roundTrip, 'file'),
   )
   ok(
     !!roundTrip && roundTrip.methods?.[goalId]?.[0]?.name === '往返函数',

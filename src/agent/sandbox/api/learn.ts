@@ -5,7 +5,7 @@
  * 能力本体都在宿主的 learn/* 与 agent/delivery 上，这里只做参数整形与注册。
  */
 import { compileBody } from '../body'
-import { asRecord, asText } from '../refs'
+import { asExamPayload, asRecord, asText } from '../refs'
 import { wrapApi } from '../wrap'
 import type { SandboxCall, SandboxOptions } from '../types'
 
@@ -13,8 +13,9 @@ import type { SandboxCall, SandboxOptions } from '../types'
 export function installLearn(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {
   if (opts.exam) {
     const exam = opts.exam
-    // 出题走节点通道（api.node.create + api.node.update，阶段闸门在 NodeOps.guard）；
-    // exam.* 只留作答侧：读卷、判分、讲解与删卷
+    // 出题走 exam.create：在目标 files 下落 .exam.xml 并复用画布空壳；
+    // 其余 exam.* 管作答侧：读卷、判分、讲解与删卷。
+    wrapApi(api, 'exam.create', (args) => exam.create(asExamPayload(args[0])), log)
     wrapApi(api, 'exam.read', (args) => exam.read(asText(args[0]).trim() || undefined), log)
     wrapApi(api, 'exam.grade', (args) => exam.grade(asRecord(args[0])), log)
     wrapApi(api, 'exam.rotateSheet', (args) => exam.rotateSheet(asRecord(args[0])), log)
