@@ -1,11 +1,14 @@
 /**
  * 正文下方的概念索引：把本文里的 `unyra:learn` 入口按出现顺序列出来。
  *
- * 它只负责展示与转发点击——「已有就跳、没有就建」仍归 useConceptActions 的
+ * 它只负责展示与转发点击——「已有就定位、没有就建了再定位」仍归 useConceptActions 的
  * openConcept（见 workspace/useConceptActions）。链接散落在长文里时，用户不必
  * 回头找；索引给出的顺序也就是 AI 写这份路线时安排的学习顺序。
+ *
+ * 图标是准星不是箭头：点它**不换页签**，只是把节点宇宙的镜头对准这张卡
+ * （见 openConcept 的说明），箭头会让人以为要跳走。
  */
-import { ArrowUpRight, ListTree } from 'lucide-react'
+import { Crosshair, ListTree } from 'lucide-react'
 import type { LearnLinkEntry } from '../../../lib/nodeLink'
 import { normalizeKey } from '../../../learn/v4/view'
 import {
@@ -72,7 +75,7 @@ export function LearnConceptIndex({ entries, knownConceptKeys, onOpen, variant =
                   {entry.count > 1 && (
                     <span className="shrink-0 text-[8.5px] tabular-nums text-ink-faint">×{entry.count}</span>
                   )}
-                  <ArrowUpRight
+                  <Crosshair
                     size={9}
                     className="shrink-0 text-transparent transition group-hover:text-seal"
                   />
@@ -93,7 +96,7 @@ export function LearnConceptIndex({ entries, knownConceptKeys, onOpen, variant =
         <span className="rounded-full bg-seal/10 px-1.5 py-0.5 text-[10px] font-medium text-seal">
           {entries.length}
         </span>
-        <span className="ml-auto text-[10.5px] text-ink-faint">{t('点击即跳转或创建下级节点')}</span>
+        <span className="ml-auto text-[10.5px] text-ink-faint">{t('点击在节点宇宙里定位或创建')}</span>
       </div>
       <ol className="grid grid-cols-1 gap-1.5 md:grid-cols-2">
         {entries.map((entry, index) => {
@@ -133,7 +136,7 @@ export function LearnConceptIndex({ entries, knownConceptKeys, onOpen, variant =
                 >
                   {known ? t('已创建') : t('待创建')}
                 </span>
-                <ArrowUpRight
+                <Crosshair
                   size={12}
                   className="mt-1 shrink-0 text-ink-faint transition group-hover:text-seal"
                 />

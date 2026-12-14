@@ -28,7 +28,7 @@ export type CanvasChannelProps = Pick<
   | 'onOpenVideoNode'
   | 'onUpdateVideoNode'
   | 'onGenerateDoc'
-  | 'onOpenConcept'
+  | 'onLearnConcept'
   | 'onGenerateClassroom'
   | 'onGenerateFileContent'
   | 'onSyncExamFile'

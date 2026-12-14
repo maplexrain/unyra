@@ -28,7 +28,7 @@ const learn: LearnLinkEntry[] = [
   { term: '导数', hint: '变化率', at: '第一章', count: 1 },
 ]
 
-function render(cardLearn: LearnLinkEntry[] | undefined, onOpenConcept = vi.fn()) {
+function render(cardLearn: LearnLinkEntry[] | undefined, onLearnConcept = vi.fn()) {
   const host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)
@@ -40,8 +40,8 @@ function render(cardLearn: LearnLinkEntry[] | undefined, onOpenConcept = vi.fn()
     excerpt: '先看极限，再看导数。',
     ...(cardLearn ? { learn: cardLearn } : {}),
   } as CardView
-  act(() => root!.render(createElement(DocBody, { card, knownConceptKeys: new Set<string>(), onOpenConcept })))
-  return { host, onOpenConcept }
+  act(() => root!.render(createElement(DocBody, { card, knownConceptKeys: new Set<string>(), onLearnConcept })))
+  return { host, onLearnConcept }
 }
 
 describe('拓扑文档卡概念列表', () => {
@@ -53,11 +53,11 @@ describe('拓扑文档卡概念列表', () => {
   })
 
   it('点击固定用这张卡作为父节点，并带出 hint / at', () => {
-    const { host, onOpenConcept } = render(learn)
+    const { host, onLearnConcept } = render(learn)
     act(() => {
       ;(host.querySelectorAll('.moji-learn-index--topo button')[1] as HTMLButtonElement).click()
     })
-    expect(onOpenConcept).toHaveBeenCalledWith('doc-1', '导数', '变化率', '第一章')
+    expect(onLearnConcept).toHaveBeenCalledWith('doc-1', '导数', '变化率', '第一章')
   })
 
   it('没有 learn 链接时不留列表区域', () => {

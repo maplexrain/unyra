@@ -75,7 +75,7 @@ export interface CanvasCardsProps {
   onReorderGroupMember?: (groupUuid: string, memberUuid: string, toIndex: number) => void
   onGenerateDoc?: (nodeUuid: string, hint?: string) => void
   /** 拓扑卡概念列表的点击：固定挂这张卡，走正文 learn 链接同一条入口 */
-  onOpenConcept?: (nodeId: string, term: string, hint?: string, at?: string) => void
+  onLearnConcept?: (nodeId: string, term: string, hint?: string, at?: string) => void
   projExpanded: Record<string, Set<string>>
   projTrees: Record<string, Record<string, ProjDirState>>
   projTreeRows: (uuid: string) => ProjRow[]
@@ -135,7 +135,7 @@ export const CanvasCards = memo(function CanvasCards({
   onRemoveFromGroup,
   onReorderGroupMember,
   onGenerateDoc,
-  onOpenConcept,
+  onLearnConcept,
   projExpanded,
   projTrees,
   projTreeRows,
@@ -302,7 +302,7 @@ export const CanvasCards = memo(function CanvasCards({
                     <DocBody
                       card={card}
                       knownConceptKeys={knownConceptKeys}
-                      onOpenConcept={onOpenConcept}
+                      onLearnConcept={onLearnConcept}
                       onGenerateDoc={onGenerateDoc}
                       onGenerateClassroom={onGenerateClassroom}
                     />

@@ -1017,8 +1017,8 @@ export default function LearnWorkspace({
     agent,
     hasKey,
     providerName,
-    docSource,
-    setCreating,
+    // 概念点击的落点：弹节点宇宙并对准那张卡（见 useConceptActions 的 openConcept）
+    docSource, setCreating, openOverlay: openStructOverlayForGoal,
   })
 
   /**
