@@ -9,7 +9,7 @@
  */
 
 import { useCallback, useEffect, useRef } from 'react'
-import type { AnnotationAnchor, AnnotationStyle, AnnotationTurn, DocKind, LearnStore, TabRef } from '../../../learn/types'
+import type { AnnotationAnchor, AnnotationStyle, AnnotationTurn, DocKind, LearnStore } from '../../../learn/types'
 import { annotationAnchorKey, annotationAnchorOf, annotationDomKey } from '../../../learn/annotationModel'
 import { docOf } from '../../../learn/types'
 import {
@@ -22,10 +22,8 @@ import {
   updateDoc,
 } from '../../../learn/v4/view'
 import { getNode, getNoteNodesOfDoc } from '../../../learn/v4/selectors'
-import { claimTab, openGroupedDoc, withOwners } from '../../../learn/groups'
-import { tabKey } from '../../../learn/tabs'
-import { offsetToLineCol } from '../../../learn/text'
 import { replaceTermWithLink, setLearnLinkHandler } from '../../../lib/nodeLink'
+import { offsetToLineCol } from '../../../learn/text'
 import type { DocSource } from '../NodeNote'
 import type { useAgent } from '../../../learn/useAgent'
 import { alignLearnToHostDoc, resolveLearnHost } from './learnConceptAlign'
@@ -59,23 +57,34 @@ export interface ConceptActionsDeps {
   /** 焦点格那份文档的派生值（Vim `:ask` 的 path / 上下文按它算，见 askAboutSelection） */
   docSource: DocSource | null
   setCreating: (v: boolean) => void
+  /**
+   * 打开节点宇宙浮层并对准某个节点（useStructOverlay 的 openGoal）。
+   * 概念点击不换页签，落点就是这个浮层——见 openConcept 的说明。
+   */
+  openOverlay: (goalId: string, focusNodeId?: string | null) => void
 }
 
 /** 正文选区上的动作。渲染层（NodeNote 的选区菜单）从返回值里拿回调。 */
 export function useConceptActions(deps: ConceptActionsDeps) {
-  const { getLatest, set, onToast, onOpenSettings, agent, hasKey, providerName, docSource, setCreating } = deps
+  const { getLatest, set, onToast, onOpenSettings, agent, hasKey, providerName, docSource, setCreating, openOverlay } = deps
 
   /**
-   * 「学习」一条概念：**先落进节点宇宙，再开讲**。选词「学习」与 AI 写的 moji:learn
-   * 链接共用这一条路（对齐的机械活见 learnConceptAlign）：概念对齐宿主文档下的同名子文档
-   * ——已有就跳转，没有就当场建一张章节子文档；全部落地之后才交给导师开讲。
-   * 同名子文档已存在时只跳转不重开讲（一次归属）。
+   * 「学习」一条概念：**先落进节点宇宙，再把镜头对准它**。选词「学习」、AI 写的
+   * `unyra:learn` 链接、正文下方的概念索引、拓扑卡上的概念列表共用这一条路
+   * （对齐的机械活见 learnConceptAlign）：概念对齐宿主文档下的同名子文档——已有就用它，
+   * 没有就当场建一张章节子文档。
+   *
+   * **不打开文档页签**：点概念是「想看看它在知识结构里挂在哪」，不是「要把书翻到另一页」。
+   * 旧的 openGroupedDoc + activeNodeId/docArea 那一套会把用户正在读的页签换掉，
+   * 关掉浮层回来还得自己找回去；现在一律留在原地，只弹节点宇宙浮层并聚焦这张卡
+   * （openOverlay → structFocusStore → 画布的 focusCard）。想读正文就在浮层里点卡上的标题，
+   * 走拓扑卡自己的「打开文档」。
    *
    * opts.at：链接里写明的宿主（这条概念该挂在谁的文档下）。跨层引用别的计划时 AI 必写；
    * 按归一化键在同目标节点里精确找，找不到回落当前文档并在话术里说明——创建位置由此
    * 严格由 AI 的意图决定，而不是「点击时恰好开着哪个页签」。
    *
-   * 这里**不再预生成描述**：已有同名文档就直接跳过去；否则节点当场建出来、界面当场有反馈，
+   * 这里**不再预生成描述**：已有同名文档就直接定位过去；否则节点当场建出来、界面当场有反馈，
    * Agent 在自己的那一轮里顺手把标题与描述补上（见内置工作流「开讲」，learn/workflows）。
    *
    * 学习路线只写 `unyra:learn` 入口，不预建章节节点；点击后才走到这里。
@@ -100,49 +109,43 @@ export function useConceptActions(deps: ConceptActionsDeps) {
       return
     }
 
-    // 跳过去时一定落在教学文档上：Agent 正要往那里写东西。
-    // 页签照旧只开一次：这个概念已经开着的话，这里只是把它激活。
-    // 走 openGroupedDoc：教学文档要先过它的「组」（对应结构页在就落回那一组，
-    // 不在就先开结构页把组建起来，见 groups/tabs）——「学习」是从正文里点的，
-    // 正是「不是从结构页打开」的那条路。
-    const childRef: TabRef = { kind: 'teach', nodeId: r.nodeId }
-    const goalOf = (id: string) => nodeById(r.store, id)?.goalId ?? null
-    const ensured = ensureConversation(r.store, parent.goalId)
-    let store = ensured.store
+    let store = r.store
     // 选词「学习」的词条改写：宿主文档里这个词换成指向落地文档的链接（unyra:nodes/<id>）
     if (opts?.rewriteLink !== false) {
       const parentDoc = docOf(parent, 'teaching')
       const linkedContent = replaceTermWithLink(parentDoc, trimmed, r.nodeId)
       if (linkedContent !== parentDoc) store = updateDoc(store, parentId, linkedContent)
     }
-    const goal = store.goals.find((g) => g.id === parent.goalId)
-    const opened = openGroupedDoc(
-      store.docArea,
-      childRef,
-      goal ? goal.rootNodeId || goal.id : null,
-      goalOf,
-      Date.now(),
-    )
-    set({
-      ...store,
-      activeGoalId: parent.goalId,
-      activeNodeId: r.nodeId,
-      activeConversationId: ensured.conversationId,
-      // 登记归属：与 openTab 同一行（漏登记的话这枚页签切目标时到处飘、关锚也收不利索）
-      docArea: withOwners(opened, claimTab(opened.tabOwners, parent.goalId, tabKey(childRef))),
-    })
+    /*
+     * 只写 store，不动 activeNodeId / activeConversationId / docArea：开了浮层就走的这条路，
+     * 页签得留在用户原来读的那份文档上（换掉页签等于替他翻书）。
+     */
+    if (store !== latest) set(store)
     setCreating(false)
 
     // at 写了但没找到宿主：流程照走（回落当前文档），话术里说明，AI 下次就会写对
     const fallbackNote = atMissed ? t('；链接指定的宿主「{0}」没找到，已挂在当前文档下', atMissed) : ''
     if (!r.createdDoc) {
-      // 同名节点已在宿主文档下：跳转语义，不重开讲
-      onToast(t('「{0}」已有落地文档，已跳过去', trimmed) + fallbackNote)
-      return
+      // 同名节点已在宿主文档下：只定位，不重开讲
+      onToast(t('已在节点宇宙里定位「{0}」', trimmed) + fallbackNote)
+    } else {
+      onToast(t('已创建子文档「{0}」，已在节点宇宙里定位', trimmed) + fallbackNote)
     }
-    onToast(t('已创建子文档「{0}」', trimmed) + fallbackNote)
+    /*
+     * 先落定再对镜头：浮层要按**新 store**算卡的位置，顺序反了会去聚焦一张还没进图的卡。
+     * 浮层已经开着时这里只是换了个聚焦目标（nonce 递增），不会闪一下再关。
+     */
+    openOverlay(host.goalId, r.nodeId)
 
+    if (!r.createdDoc) return
     if (!hasKey) return
+    /*
+     * 开讲走的是外部触发（viaGroup），真正的会话由 runWorkflow 按认领角色重新 ensure；
+     * 这里的 conversationId 只要求是「这个目标的一份会话」，所以到这一步才备，
+     * 纯定位的点击不会凭空多出一个会话。
+     */
+    const ensured = ensureConversation(store, parent.goalId)
+    if (ensured.store !== store) set(ensured.store)
     // 定位说明（若有）作为额外上下文交给 Agent，其余（标题/描述/正文）由它自己安排
     agent.autoTeach({ goalId: host.goalId, nodeId: r.nodeId, conversationId: ensured.conversationId }, false, hint)
   }

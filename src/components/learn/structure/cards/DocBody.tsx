@@ -14,12 +14,12 @@ export interface DocBodyProps {
   /** 当前目标内已存在节点的 key 集合：给概念列表标「已创建 / 待创建」 */
   knownConceptKeys?: Set<string>
   /** 点拓扑卡上的概念：固定挂这张文档卡，走正文 learn 链接同一条入口 */
-  onOpenConcept?: (nodeId: string, term: string, hint?: string, at?: string) => void
+  onLearnConcept?: (nodeId: string, term: string, hint?: string, at?: string) => void
   onGenerateDoc?: (nodeUuid: string) => void
   onGenerateClassroom?: (classroomId: string) => void
 }
 
-export function DocBody({ card, knownConceptKeys, onOpenConcept, onGenerateDoc, onGenerateClassroom }: DocBodyProps) {
+export function DocBody({ card, knownConceptKeys, onLearnConcept, onGenerateDoc, onGenerateClassroom }: DocBodyProps) {
   if (card.kind === 'doc' && card.excerpt) {
     const learn = card.learn ?? []
     /*
@@ -43,7 +43,7 @@ export function DocBody({ card, knownConceptKeys, onOpenConcept, onGenerateDoc, 
             entries={learn}
             knownConceptKeys={knownConceptKeys}
             variant="topo"
-            onOpen={(entry) => onOpenConcept?.(card.uuid, entry.term, entry.hint || undefined, entry.at || undefined)}
+            onOpen={(entry) => onLearnConcept?.(card.uuid, entry.term, entry.hint || undefined, entry.at || undefined)}
           />
         )}
       </>

@@ -467,7 +467,7 @@ export function useCanvasChannel({
       onRenameNode: (nodeId: string, title: string) => ops.renameNode(nodeId, title),
       onGenerateDoc: generateDocForNode,
       // 拓扑文档卡正文下方的 learn 列表：与正文里的链接同一条落点，固定挂这张卡
-      onOpenConcept: (nodeId: string, term: string, hint?: string, at?: string) =>
+      onLearnConcept: (nodeId: string, term: string, hint?: string, at?: string) =>
         openConcept(nodeId, term, { hint, at, rewriteLink: false }),
       onGenerateFileContent: generateFileContent,
       onSyncExamFile: syncExamFile,

@@ -185,7 +185,7 @@ export interface StructureCanvasProps {
   /** 给一个空文档卡点「生成文档」：交给 AI 写正文 */
   onGenerateDoc?: (nodeUuid: string, hint?: string) => void
   /** 拓扑卡概念列表的点击：固定挂这张卡，走正文 learn 链接同一条入口 */
-  onOpenConcept?: (nodeId: string, term: string, hint?: string, at?: string) => void
+  onLearnConcept?: (nodeId: string, term: string, hint?: string, at?: string) => void
   /** 视频卡点「生成总览」：交给 AI 根据选集生成总览文档并挂在视频节点子级 */
   /** 项目卡设置 / 修改路径（统一通道：走节点对象的 editContent，与 agent 同一条路）；拼法由路径推断 */
   onSetProjectPath?: (nodeUuid: string, path: string) => ChannelResult | Promise<ChannelResult>
@@ -236,7 +236,7 @@ export const StructureCanvas = memo(function StructureCanvas({
   onOpenVideoNode,
   onUpdateVideoNode,
   onGenerateDoc,
-  onOpenConcept,
+  onLearnConcept,
   onSetProjectPath,
   onOpenProjectFile,
   onOpenFileNode,
@@ -792,7 +792,7 @@ export const StructureCanvas = memo(function StructureCanvas({
           onRemoveFromGroup={onRemoveFromGroup}
           onReorderGroupMember={onReorderGroupMember}
           onGenerateDoc={onGenerateDoc}
-          onOpenConcept={onOpenConcept}
+          onLearnConcept={onLearnConcept}
           projExpanded={projExpanded}
           projTrees={projTrees}
           projTreeRows={projTreeRows}
