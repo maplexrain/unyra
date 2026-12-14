@@ -182,6 +182,7 @@ export function createWebNativeBridge(): NativeBridge {
     local: {
       read: (p: string) => apiFetch('/api/base/files/read', { method: 'POST', body: JSON.stringify({ path: p }) }),
       readMedia: (p: string) => apiFetch('/api/storage/readImage', { method: 'POST', body: JSON.stringify({ rel: p }) }),
+      readBytes: (p: string) => apiFetch('/api/storage/readImage', { method: 'POST', body: JSON.stringify({ rel: p }) }),
       write: (p: string, content: string) => apiFetch('/api/base/files/write', { method: 'POST', body: JSON.stringify({ path: p, content }) }),
       writeBytes: (p: string, bytes: Uint8Array) =>
         apiFetch('/api/base/files/write', {

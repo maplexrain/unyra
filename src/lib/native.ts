@@ -123,6 +123,8 @@ export interface NativeBridge {
     read(path: string): Promise<{ ok: true; content: string } | { ok: false; error: string }>
     /** 读本地媒体文件（多媒体预览页签用）：mime + base64 data URL */
     readMedia(path: string): Promise<{ ok: true; mime: string; dataUrl: string } | { ok: false; error: string }>
+    /** 读任意本地文件的原始字节（生成节点复制用）：不限扩展名 */
+    readBytes(path: string): Promise<{ ok: true; mime: string; dataUrl: string } | { ok: false; error: string }>
     write(path: string, content: string): Promise<{ ok: boolean; error?: string }>
     /** 写回二进制（DOCX 编辑器保存用）：原样写字节，不做 utf-8 转码 */
     writeBytes(path: string, bytes: Uint8Array): Promise<{ ok: boolean; error?: string }>

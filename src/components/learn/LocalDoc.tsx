@@ -26,6 +26,9 @@ import { DocContextMenu } from './note/docContextMenu'
 import { useDocContextMenu, type SourceSpan } from './note/useDocContextMenu'
 import { useSurfaceSelection, type SurfaceAnnotationStore } from './surface/useSurfaceSelection'
 import { useLocalDocAnnotations } from './localDocAnnotations'
+import { setAnnotHost, type AnnotHost } from './annotStatsHost'
+import { annotationDomKey, annotationAnchorOf } from '../../learn/annotationModel'
+import { revealAnnotation, revealAnnotationById } from '../../lib/annotation/locate'
 import { excerptAround } from '../../lib/contentSurface'
 import { generateUnderstandExplanation, type UnderstandRequest } from '../../learn/ai/understand'
 import ZenResizeHandles from './workspace/ZenResizeHandles'
@@ -95,6 +98,8 @@ interface Props {
   ) => Promise<{ nodeId: string } | null> | void
   /** 这枚页签背后的文件节点（缺省 = 未绑定，标注只能暂存本地） */
   fileNodeId?: string
+  /** 注解统计的分槽键（页签 id）：同一格 DocFloat 只统计这一份的标注 */
+  annotScope?: string
   nodeAnnotations?: Annotation[]
   nodeOcrCache?: FileOcrCache
   /** 写回文件节点：PDF 标注 / OCR 缓存都存这里 */
@@ -122,6 +127,7 @@ export default function LocalDoc({
   onSync,
   onPdfCreateNode,
   fileNodeId,
+  annotScope,
   nodeAnnotations,
   nodeOcrCache,
   onPdfUpdateNode,
@@ -415,6 +421,47 @@ export default function LocalDoc({
     },
     onToast,
   })
+
+  /*
+   * 注解统计：按钮在左侧 DocFloat 上，数据与「定位 / 修改 / 删除」在这一份正文里。
+   * 与 NodeNote 同一套注册方式，但按页签分槽（annotScope）：一格只看自己这份文件，
+   * 不会因为另一格开着节点文档就把统计串过去。
+   */
+  const editAnnotationRef = useRef<(a: Annotation) => void>(() => {})
+  const deleteAnnotationRef = useRef<(id: string) => void>(() => {})
+  deleteAnnotationRef.current = deleteAnnotation
+  editAnnotationRef.current = (a) =>
+    selection.annotationActions.onEdit?.(annotationDomKey(a), a.term)
+  const viewRef = useRef(view)
+  viewRef.current = view
+  const revealSourceRef = useRef(onRevealSource)
+  revealSourceRef.current = onRevealSource
+  const toastRef = useRef(onToast)
+  toastRef.current = onToast
+  const annotHost = useMemo<AnnotHost>(
+    () => ({
+      annotations,
+      onLocate: (a: Annotation) => {
+        if (viewRef.current === 'preview' && revealAnnotationById(bodyRef.current, annotationDomKey(a)))
+          return
+        const anchor = annotationAnchorOf(a)
+        if (anchor.type === 'doc') {
+          // 源码视图里没有包裹 span：把区间递出去，由上层切到源码并滚动到那一段
+          revealSourceRef.current?.({ start: anchor.start, end: anchor.end })
+          return
+        }
+        if (revealAnnotation(bodyRef.current, a.term, a.occurrence ?? 0)) return
+        toastRef.current?.(t('正文里找不到这一处了'))
+      },
+      onEdit: (a: Annotation) => editAnnotationRef.current(a),
+      onDelete: (a: Annotation) => deleteAnnotationRef.current(annotationDomKey(a)),
+    }),
+    [annotations],
+  )
+  useEffect(() => {
+    setAnnotHost(annotScope, annotHost)
+  }, [annotHost, annotScope])
+  useEffect(() => () => setAnnotHost(annotScope, undefined), [annotScope])
 
   // 监听定位请求（在预览视图中平滑滚动到对应段落）
   useEffect(() => {

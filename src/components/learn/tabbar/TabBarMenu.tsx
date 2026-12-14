@@ -251,8 +251,11 @@ export function TabMenu({
         </button>
       )}
 
-      {/* 生成节点：网页页签建网页卡，外部文件页签建本地文件卡 */}
-      {onMakeNode && (targetTab?.ref.kind === 'web' || targetTab?.ref.kind === 'local') && (
+      {/* 生成节点：网页页签建网页卡，外部文件与工作区文件页签建本地文件卡 */}
+      {onMakeNode &&
+        (targetTab?.ref.kind === 'web' ||
+          targetTab?.ref.kind === 'local' ||
+          targetTab?.ref.kind === 'ws') && (
         <button
           type="button"
           role="menuitem"

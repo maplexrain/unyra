@@ -21,7 +21,7 @@ import {
   writeYaml,
 } from './files'
 import { flushSync } from './flush'
-import { pickLocal, readLocal, readLocalMedia, revealLocal, setLocalWatchList, writeLocal, writeLocalBytes, ensureVimConfig } from './local'
+import { pickLocal, readLocal, readLocalBytes, readLocalMedia, revealLocal, setLocalWatchList, writeLocal, writeLocalBytes, ensureVimConfig } from './local'
 import { setWsWatchList } from './ws'
 import { clearNoticeImageCache, getCachedNoticeImage, saveCachedNoticeImage } from './noticeCache'
 import { closeBehavior, currentRoot, dataRootRiskOf, defaultRoot, loadGlobal, noticeSettings, pickRoot, setCloseBehavior, setNoticeSettings, setRoot } from './settings'
@@ -78,6 +78,8 @@ export function registerStorageIpc(): void {
   // 外部文件：拖进来浏览的那些（绝对路径，见上面的说明）
   ipcMain.handle('local:read', (_e, p: unknown) => readLocal(p))
   ipcMain.handle('local:readMedia', (_e, p: unknown) => readLocalMedia(p))
+  /** 任意扩展名的原始字节（生成节点时复制文件）：仍只收绝对路径 + 真实文件 */
+  ipcMain.handle('local:readBytes', (_e, p: unknown) => readLocalBytes(p))
   ipcMain.handle('local:write', (_e, p: unknown, content: unknown) => writeLocal(p, content))
   // DOCX 保存：原始 ZIP 字节，不能走上面的 utf-8 文本通道
   ipcMain.handle('local:writeBytes', (_e, p: unknown, bytes: unknown) => writeLocalBytes(p, bytes))

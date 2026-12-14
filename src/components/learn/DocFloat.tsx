@@ -36,9 +36,11 @@ import { useAnnotHost } from './annotStatsHost'
  */
 
 interface Props {
-  /** 这一格当前用哪种视图（源码 / 预览）与能不能预览（md / html 才行） */
+  /** 这一格用哪种视图（源码 / 预览）与能不能预览（md / html 才行） */
   view: DocView
   previewable: boolean
+  /** 当前页签 id：注解统计按它分槽，一格只看见自己这份的标注 */
+  annotScope?: string
   /** 预览不可用时的那句说明。「不能预览」有两种情形（文件类型不支持、笔记还是空的），得分开说 */
   previewHint?: string
   /** 当前页签的分栏预览状态键（与 LiveSplitPreview 的 storageKey 同一口径，见 GroupBody） */
@@ -72,6 +74,7 @@ const FOLLOW_MS = 300
 export default function DocFloat({
   view,
   previewable,
+  annotScope,
   previewHint,
   previewKey,
   onSwitchView,
@@ -109,8 +112,8 @@ export default function DocFloat({
     })
   }, [memoryKey])
   const [splitPreviewOpen, setSplitPreviewOpen] = useState(false)
-  /** 这一份文档的标注（NodeNote 注册，见 annotStatsHost）：undefined＝没有学习节点，不画入口 */
-  const annotHost = useAnnotHost()
+  /** 这一份文档的标注（正文组件按页签槽注册，见 annotStatsHost）：undefined＝这枚页签没有可统计的载体 */
+  const annotHost = useAnnotHost(annotScope)
 
   // 点名广播只认眼前这份文档的键：键随页签换，订阅跟着换（换键那一帧旧订阅已退，不会串）
   useEffect(() => {

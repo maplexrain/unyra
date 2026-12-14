@@ -118,6 +118,8 @@ interface Props {
    * 其余一切照旧：DOM 留着、滚动位置留着、注解留着，这正是常驻要的。
    */
   active?: boolean
+  /** 注解统计的分槽键（页签 id）：同一格里 DocFloat 只该看见这一枚页签的标注 */
+  annotScope?: string
   /**
    * 文档栏是不是在中间主位（导师栏占着主位时为 false）。
    *
@@ -175,6 +177,8 @@ export default memo(function NodeNote({
   knownConceptKeys,
   resolveLocalImage,
   active = true,
+  /** 注解统计的分槽键（页签 id）：与同一格 DocFloat 的 scope 对齐 */
+  annotScope,
   scrollTop,
   onScrollTop,
   outlineSlot,
@@ -216,12 +220,12 @@ export default memo(function NodeNote({
   /*
    * 换标注时只覆盖，不先写 undefined：dependency 变化时 cleanup 会先跑，
    * 那样一次提交里 DocFloat 会连着收两次通知（消失再出现）。undefined 只在
-   * 本组件真正卸载时写一次。
+   * 本组件卸载（或换了页签槽）时写一次。
    */
   useEffect(() => {
-    setAnnotHost(annotHost)
-  }, [annotHost])
-  useEffect(() => () => setAnnotHost(undefined), [])
+    setAnnotHost(annotScope, annotHost)
+  }, [annotHost, annotScope])
+  useEffect(() => () => setAnnotHost(annotScope, undefined), [annotScope])
   /** 当前文档的正文（由上层给：见 DocSource 的说明） */
   const content = doc.content
   const html = useMemo(() => {

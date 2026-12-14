@@ -18,9 +18,10 @@ import type { LearnTab, TabRef } from '../../../learn/types'
 import { tabKey, tabTitle } from '../../../learn/tabs'
 import { groupOf, promoteActivityTab } from '../../../learn/groups'
 import { getNode } from '../../../learn/v4/selectors'
+import { wsRelOfTab } from '../../../learn/workspace'
 import { isWeb } from '../../../lib/native'
 import { revealLocalFile } from '../../../lib/localFiles'
-import { revealPath } from '../../../lib/storage'
+import { revealPath, userAbsPath } from '../../../lib/storage'
 import { tabRevealTarget } from '../tabbar/tabReveal'
 import { t } from '../../../i18n'
 import type { GroupBodyCtx } from './GroupBodyCtx'
@@ -125,6 +126,16 @@ export function renderGroupTabBar(
             return
           }
           void makeFileNode(tab.ref.path, title, undefined, { tabId: tab.id, groupId })
+        } else if (tab.ref.kind === 'ws') {
+          // 工作区文件（目标是节点目录里的 workspace）：落成文件卡同样是
+          // 「复制进目标 files + 建 local 文件节点」，只是原路径要现推成绝对路径
+          const rel = wsRelOfTab(store, tab.ref)
+          const abs = rel ? userAbsPath(rel) : null
+          if (!abs) {
+            onToast(t('这个文件所在的节点已经不在了'))
+            return
+          }
+          void makeFileNode(abs, title, undefined, { tabId: tab.id, groupId })
         }
       }}
       // 右键「在资源管理器中打开」：local 走绝对路径，ws 走工作区相对路径；

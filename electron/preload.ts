@@ -186,15 +186,15 @@ const api = {
       return ''
     }
   },
-
   /**
    * 外部文件的读写。走单独的通道而不是 storage:*：后者只认数据根下的相对路径，
    * 而拖进来的文件在用户自己的目录里（见 electron/storage 的 LOCAL_TEXT_EXTS）。
    */
   local: {
     read: (path: string): Promise<LocalReadResult> => ipcRenderer.invoke('local:read', path),
-    /** 读本地媒体文件（多媒体预览页签用）：回 mime + base64 data URL */
+    /** 读本地媒体（预览页签）或任意文件原始字节（生成节点）：mime + base64 data URL */
     readMedia: (path: string): Promise<LocalMediaResult> => ipcRenderer.invoke('local:readMedia', path),
+    readBytes: (path: string): Promise<LocalMediaResult> => ipcRenderer.invoke('local:readBytes', path),
     write: (path: string, content: string): Promise<LocalWriteResult> =>
       ipcRenderer.invoke('local:write', path, content),
     /** 写回 DOCX 原始字节（内置 DOCX 编辑器保存用；文本通道会把 ZIP 写坏） */
