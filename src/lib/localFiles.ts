@@ -61,13 +61,15 @@ export async function readLocalMediaFile(path: string): Promise<LocalMediaRead> 
 
 /**
  * 读外部文件的原始字节（把文件复制进目标 files 目录时用）。
- * 主进程 local:readMedia 限 200MB；base64 解回 Uint8Array 后交给 storage 的二进制写入口。
+ * 走 local:readBytes：**不限扩展名**——任何能打开页签的文件（md / tex / docx / pdf…）
+ * 都该能生成节点；媒体预览的 local:readMedia 只放行能渲染的那几种。
  */
 export async function readLocalFileBytes(
   path: string,
 ): Promise<{ ok: true; bytes: Uint8Array; mime?: string } | { ok: false; error?: string }> {
-  const media = await readLocalMediaFile(path)
-  if (!media.ok || !media.dataUrl) return { ok: false, error: media.error }
+  const media = await native().local.readBytes(path)
+  if (!media.ok) return { ok: false, error: media.error }
+  if (!media.dataUrl) return { ok: false, error: t('这个文件读不出内容') }
   const comma = media.dataUrl.indexOf(',')
   if (comma === -1) return { ok: false, error: t('这个文件读不出内容') }
   try {

@@ -933,6 +933,7 @@ export function renderGroupBody(ctx: GroupBodyCtx) {
             key={groupId + ':' + (dg.node?.id ?? gTabId)}
             view={dg.view}
             previewable={dg.previewable}
+            annotScope={gTabId}
             previewKey={gPreviewKey}
             previewHint={
               dg.emptyNote ? t('这份笔记还是空的：先切到编辑模式写点东西，才有得预览') : undefined

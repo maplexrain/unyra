@@ -194,6 +194,7 @@ export const FileTabLayer = memo(function FileTabLayer({
               <LocalDoc
                 path={validPath}
                 view={currentView}
+                annotScope={tab.id}
                 scale={docScale}
                 editorScale={editorScale}
                 draft={draft}

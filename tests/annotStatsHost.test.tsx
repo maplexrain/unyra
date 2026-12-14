@@ -19,8 +19,8 @@ let root: ReturnType<typeof createRoot> | null = null
 let renders = 0
 let lastHost: ReturnType<typeof useAnnotHost>
 
-function Probe() {
-  const host = useAnnotHost()
+function Probe({ scope }: { scope?: string }) {
+  const host = useAnnotHost(scope)
   lastHost = host
   renders++
   return createElement('span', null, host?.annotations.map((a) => a.body).join('|') ?? 'none')
@@ -68,5 +68,33 @@ describe('注解统计 host 的通知粒度', () => {
     )
     expect(host.textContent).toBe('第二版')
     expect(renders).toBe(afterFirst + 1)
+  })
+
+  it('按页签分槽：一格只看见自己那份文件的标注', () => {
+    const host = document.createElement('div')
+    root = createRoot(host)
+    act(() => root!.render(createElement(Probe, { scope: 'tab-a' })))
+    expect(host.textContent).toBe('none')
+
+    // 别的页签（比如另一格开着的节点文档）注册了标注，不该串到这一格
+    act(() =>
+      setAnnotHost('tab-b', {
+        annotations: [{ id: 'b1', term: '极限', body: '节点文档里的注解', kind: 'note' }],
+        onLocate: () => {},
+        onEdit: () => {},
+        onDelete: () => {},
+      }),
+    )
+    expect(host.textContent).toBe('none')
+
+    act(() =>
+      setAnnotHost('tab-a', {
+        annotations: [{ id: 'a1', term: '连续', body: '这份文件里的注解', kind: 'note' }],
+        onLocate: () => {},
+        onEdit: () => {},
+        onDelete: () => {},
+      }),
+    )
+    expect(host.textContent).toBe('这份文件里的注解')
   })
 })

@@ -103,6 +103,32 @@ export async function readLocalMedia(
   }
 }
 
+/**
+ * 读任意本地文件的原始字节（**不限扩展名**）：给「把这份文件生成节点」的复制用。
+ *
+ * 与 readLocalMedia 分开：媒体预览只放行能渲染的几种，而任何能打开页签的文件
+ * （md / txt / tex / docx / pdf / 图片…）都该能复制进目标 files。边界仍是
+ * 绝对路径 + 真实文件 + 200MB 上限，不提供目录枚举之类的能力。
+ */
+export async function readLocalBytes(
+  raw: unknown,
+): Promise<{ ok: boolean; mime?: string; dataUrl?: string; error?: string }> {
+  const p = typeof raw === 'string' ? raw.trim() : ''
+  if (!p || !path.isAbsolute(p)) return { ok: false, error: t('这个文件类型不能在这里预览') }
+  try {
+    const stat = await fsp.stat(p)
+    if (!stat.isFile()) return { ok: false, error: t('这不是一个文件') }
+    if (stat.size > MEDIA_MAX_BYTES) return { ok: false, error: t('文件太大（超过 200MB），用系统应用打开吧') }
+    const ext = path.extname(p).toLowerCase()
+    const mime = MEDIA_MIME[ext] ?? 'application/octet-stream'
+    const buf = await fsp.readFile(p)
+    return { ok: true, mime, dataUrl: `data:${mime};base64,${buf.toString('base64')}` }
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code
+    return { ok: false, error: code === 'ENOENT' ? t('文件不在了（可能已被移动或删除）') : t('读取失败') }
+  }
+}
+
 export async function readLocal(raw: unknown): Promise<{ ok: boolean; content?: string; error?: string }> {
   const p = localFile(raw)
   if (!p) return { ok: false, error: t('这个文件类型不能在这里编辑（文本类：md / txt / 代码等；媒体文件会自动进预览）') }

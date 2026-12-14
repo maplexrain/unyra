@@ -113,6 +113,7 @@ export const DocPane = memo(function DocPane({
         // 浮层状态自然清空——换了一份文档之后，原来那个选区已经不在眼前了
         key={tabId + ':' + source.kind + ':' + (source.note ?? '')}
         active={active}
+        annotScope={tabId}
         node={node}
         doc={source}
         pending={pending}
