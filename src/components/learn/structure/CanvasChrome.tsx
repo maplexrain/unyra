@@ -6,6 +6,7 @@
 
 import { memo, useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
+import { createPortal } from 'react-dom'
 import { Check, ChevronDown, ChevronUp, FolderTree, LayoutGrid } from 'lucide-react'
 import type { StructureMap } from '../../../learn/structure'
 import {
@@ -386,9 +387,27 @@ function paletteFileIcon(preset: PalettePreset | undefined, size: number) {
   return <FileTypeIcon name={preset ? PALETTE_FILE_ICON[preset] : 'a.file'} size={size} />
 }
 
+/** 悬停 tip：宽度固定、贴在行右侧（见 .topo-palette-tip） */
+const PALETTE_TIP_WIDTH = 248
+const PALETTE_TIP_GAP = 10
+/** 离开一行到进下一行之间留的宽限，免得 tip 闪两下 */
+const PALETTE_TIP_CLOSE_DELAY = 140
+
+interface PaletteTipState {
+  left: number
+  /** 行的垂直中心：tip 以它为中线，CSS 里 translate -50% */
+  top: number
+  label: string
+  hint: string
+  kind: NodeKind
+}
+
 /**
  * 左侧悬浮节点列表：一级项是实体大类，文件组**默认展开**，行本身拖出普通节点、箭头开合。
  * 二级项才带 data-palette-kind + preset；拖动镜头（panning）时整块列表收起，松手后再滑回来。
+ *
+ * 鼠标经过某一项时，右侧弹一张说明这条节点「拿来干什么」的 tip。tip 走 portal 挂到 body：
+ * 列表自身是 overflow-y: auto，绝对定位的子元素会被它裁掉。
  */
 export function CanvasPalette({
   paletteRef,
@@ -398,81 +417,151 @@ export function CanvasPalette({
   hidden?: boolean
 }) {
   const [filesOpen, setFilesOpen] = useState(true)
+  const [tip, setTip] = useState<PaletteTipState | null>(null)
+  const closeTimer = useRef<number | null>(null)
+
+  const cancelClose = (): void => {
+    if (closeTimer.current !== null) {
+      window.clearTimeout(closeTimer.current)
+      closeTimer.current = null
+    }
+  }
+  const closeNow = (): void => {
+    cancelClose()
+    setTip(null)
+  }
+  /** 换行时立刻换内容；离开时留一点宽限，免得在相邻两行之间闪 */
+  const closeSoon = (): void => {
+    cancelClose()
+    closeTimer.current = window.setTimeout(() => {
+      closeTimer.current = null
+      setTip(null)
+    }, PALETTE_TIP_CLOSE_DELAY)
+  }
+  const openTip = (node: HTMLElement, label: string, hint: string, kind: NodeKind): void => {
+    cancelClose()
+    const rect = node.getBoundingClientRect()
+    const left = Math.min(rect.right + PALETTE_TIP_GAP, window.innerWidth - PALETTE_TIP_WIDTH - 8)
+    const top = Math.max(12, Math.min(rect.top + rect.height / 2, window.innerHeight - 24))
+    setTip({ left, top, label, hint, kind })
+  }
+
+  // 收起列表（拖镜头）或卸载时，tip 必须一起走，否则会留在画布上
+  useEffect(() => {
+    if (!hidden) return
+    if (closeTimer.current !== null) {
+      window.clearTimeout(closeTimer.current)
+      closeTimer.current = null
+    }
+    setTip(null)
+  }, [hidden])
+  useEffect(
+    () => () => {
+      if (closeTimer.current !== null) window.clearTimeout(closeTimer.current)
+    },
+    [],
+  )
+
   return (
-    <div
-      ref={paletteRef}
-      data-tour="palette"
-      className={`topo-panel topo-palette absolute left-4 top-[12.25rem] z-20 flex flex-col ${hidden ? 'is-hidden' : ''}`}
-    >
-      <div className="topo-palette-heading">{t('节点')}</div>
-      {PALETTE_TOP.map((item) =>
-        item.expandable ? (
-          <div key={item.key} className="topo-palette-group">
+    <>
+      <div
+        ref={paletteRef}
+        data-tour="palette"
+        className={`topo-panel topo-palette absolute left-4 top-[12.25rem] z-20 flex flex-col ${hidden ? 'is-hidden' : ''}`}
+      >
+        <div className="topo-palette-heading">{t('节点')}</div>
+        {PALETTE_TOP.map((item) =>
+          item.expandable ? (
+            <div key={item.key} className="topo-palette-group">
+              <div
+                data-palette-kind={item.kind}
+                data-palette-group-toggle={item.key}
+                data-palette-top={item.key}
+                title={t(item.label)}
+                className={`topo-palette-item ${toneOf(item.kind)}`}
+                onMouseEnter={(e) => openTip(e.currentTarget, t(item.label), t(item.hint), item.kind)}
+                onMouseLeave={closeSoon}
+                onPointerDown={closeNow}
+              >
+                <span className="topo-palette-icon">
+                  <KindIcon kind={item.kind} size={15} />
+                </span>
+                <span className="topo-palette-label">{t(item.label)}</span>
+                <button
+                  type="button"
+                  data-palette-group={item.key}
+                  aria-expanded={filesOpen}
+                  aria-label={t('文件节点：展开选择')}
+                  title={filesOpen ? t('收起文件节点') : t('展开文件节点')}
+                  className="topo-palette-expand"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setFilesOpen((value) => !value)
+                  }}
+                >
+                  <ChevronDown
+                    size={12}
+                    className={`topo-palette-chevron ${filesOpen ? 'is-open' : ''}`}
+                  />
+                </button>
+              </div>
+              {filesOpen && (
+                <div data-palette-sub={item.key} className="topo-palette-sub">
+                  {PALETTE_FILE_ITEMS.map((sub) => (
+                    <div
+                      key={sub.key}
+                      data-palette-kind={sub.kind}
+                      data-palette-preset={sub.preset}
+                      data-palette-label={sub.label}
+                      title={sub.label}
+                      className={`topo-palette-item topo-palette-subitem ${toneOf(sub.kind)}`}
+                      onMouseEnter={(e) => openTip(e.currentTarget, t(sub.label), t(sub.hint), sub.kind)}
+                      onMouseLeave={closeSoon}
+                      onPointerDown={closeNow}
+                    >
+                      <span className="topo-palette-icon">
+                        {sub.kind === 'file' ? paletteFileIcon(sub.preset, 13) : <KindIcon kind={sub.kind} size={13} />}
+                      </span>
+                      <span className="topo-palette-label">{sub.label}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : (
             <div
+              key={item.key}
               data-palette-kind={item.kind}
-              data-palette-group-toggle={item.key}
               data-palette-top={item.key}
               title={t(item.label)}
               className={`topo-palette-item ${toneOf(item.kind)}`}
+              onMouseEnter={(e) => openTip(e.currentTarget, t(item.label), t(item.hint), item.kind)}
+              onMouseLeave={closeSoon}
+              onPointerDown={closeNow}
             >
               <span className="topo-palette-icon">
                 <KindIcon kind={item.kind} size={15} />
               </span>
               <span className="topo-palette-label">{t(item.label)}</span>
-              <button
-                type="button"
-                data-palette-group={item.key}
-                aria-expanded={filesOpen}
-                aria-label={t('文件节点：展开选择')}
-                title={filesOpen ? t('收起文件节点') : t('展开文件节点')}
-                className="topo-palette-expand"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  setFilesOpen((value) => !value)
-                }}
-              >
-                <ChevronDown
-                  size={12}
-                  className={`topo-palette-chevron ${filesOpen ? 'is-open' : ''}`}
-                />
-              </button>
             </div>
-            {filesOpen && (
-              <div data-palette-sub={item.key} className="topo-palette-sub">
-                {PALETTE_FILE_ITEMS.map((sub) => (
-                  <div
-                    key={sub.key}
-                    data-palette-kind={sub.kind}
-                    data-palette-preset={sub.preset}
-                    data-palette-label={sub.label}
-                    title={sub.label}
-                    className={`topo-palette-item topo-palette-subitem ${toneOf(sub.kind)}`}
-                  >
-                    <span className="topo-palette-icon">
-                      {sub.kind === 'file' ? paletteFileIcon(sub.preset, 13) : <KindIcon kind={sub.kind} size={13} />}
-                    </span>
-                    <span className="topo-palette-label">{sub.label}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        ) : (
+          ),
+        )}
+      </div>
+      {tip &&
+        typeof document !== 'undefined' &&
+        createPortal(
           <div
-            key={item.key}
-            data-palette-kind={item.kind}
-            data-palette-top={item.key}
-            title={t(item.label)}
-            className={`topo-palette-item ${toneOf(item.kind)}`}
+            data-palette-tip=""
+            className={`topo-palette-tip ${toneOf(tip.kind)}`}
+            style={{ left: tip.left, top: tip.top }}
+            role="tooltip"
           >
-            <span className="topo-palette-icon">
-              <KindIcon kind={item.kind} size={15} />
-            </span>
-            <span className="topo-palette-label">{t(item.label)}</span>
-          </div>
-        ),
-      )}
-    </div>
+            <div className="topo-palette-tip-title">{tip.label}</div>
+            <div className="topo-palette-tip-text">{tip.hint}</div>
+          </div>,
+          document.body,
+        )}
+    </>
   )
 }
 
