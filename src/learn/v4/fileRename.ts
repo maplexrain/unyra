@@ -29,6 +29,8 @@ export interface RenameFileNodeOk {
   title: string
   url: string
   absPath: string
+  /** 文件已移动、但有卡没跟上（或清单/页签没同步）时的人话说明；调用方必须把它带进回执 */
+  warnings?: string[]
 }
 
 export type RenameFileNodeResult = RenameFileNodeOk | { ok: false; error: string }
@@ -227,6 +229,7 @@ export async function renameFileNodeInStore(
 
   // 所有指向同一真实文件的文件卡一起换 url；只有被改名的那张改标题
   let state = getV4Graph(store)
+  const warnings: string[] = []
   for (const rec of Object.values(state.nodes)) {
     if (rec.kind !== 'file') continue
     const data = (rec as NodeRecord<'file'>).data
@@ -244,11 +247,29 @@ export async function renameFileNodeInStore(
       },
     }
     const r = updateNode(state, rec.id, patch)
-    if (!r.ok) return { ok: false, error: r.error }
+    if (!r.ok) {
+      /*
+       * 文件已经挪到 newAbs 了，这之后的失败再回 ok:false 会让调用方拿旧 store 落盘，
+       * 节点就永远指向一个不存在的旧路径（用户点开「路径有问题，找不到了」）。
+       * 所以只跳过这一张卡并留痕，不许把已经发生的移动丢掉。
+       */
+      warnings.push(`文件已改名为「${newName}」，但节点 ${rec.id} 的路径没跟上：${r.error}`)
+      continue
+    }
     state = r.state
+  }
+  const patched = state.nodes[nodeId] as NodeRecord<'file'> | undefined
+  const patchedRef = patched ? resolveFileUrlRef(patched.data.url, { goalId: patched.goalId, nodeId: patched.id }) : null
+  const patchedAbs = patchedRef ? (patchedRef.kind === 'absolute' ? patchedRef.path : userAbsPath(patchedRef.path)) : ''
+  if (!patchedAbs || normalizedPath(patchedAbs) !== normalizedPath(newAbs)) {
+    // 连被改名的这张都没跟上：文件已移动，必须让调用方看到真实的错误，而不是假装成功
+    return {
+      ok: false,
+      error: `文件已移动到「${newAbs}」，但节点路径没更新（${warnings[0] ?? '节点写入被拒'}）；请重新选择文件或手动修正路径`,
+    }
   }
 
   let nextStore = commitGraphInStore(store, state)
   nextStore = patchLocalTabs(nextStore, nodeId, oldAbs, newAbs, newTitle)
-  return { ok: true, store: nextStore, title: newTitle, url: newUrl, absPath: newAbs }
+  return { ok: true, store: nextStore, title: newTitle, url: newUrl, absPath: newAbs, ...(warnings.length ? { warnings } : {}) }
 }

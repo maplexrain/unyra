@@ -32,6 +32,10 @@ export interface LessonFileSyncOk {
   store: LearnStore
   changed: boolean
   sceneCount: number
+  /** 同步后的权威 url（改名了就已是新路径）；回执直接给 agent，不必再猜 */
+  url?: string
+  renamed?: boolean
+  warnings?: string[]
 }
 
 export type LessonFileSyncResult = LessonFileSyncOk | { ok: false; error: string }
@@ -76,9 +80,29 @@ export async function syncLessonFileNode(
   if (!written.ok) return { ok: false, error: written.error }
 
   let nextStore = written.store
+  const warnings: string[] = []
+  let renamedUrl: string | undefined
+  let renamed = false
   if (shouldRename && xmlTitle) {
-    const renamed = await renameFileNodeInStore(nextStore, node.id, xmlTitle)
-    if (renamed.ok) nextStore = renamed.store
+    const r = await renameFileNodeInStore(nextStore, node.id, xmlTitle)
+    if (r.ok) {
+      nextStore = r.store
+      renamed = true
+      renamedUrl = r.url
+      if (r.warnings?.length) warnings.push(...r.warnings)
+    } else {
+      // 改名失败不能当作「已同步」：节点还指着旧名，下次打开就是路径找不到
+      warnings.push(`课堂内容已写入，但改名没成功：${r.error}`)
+    }
   }
-  return { ok: true, store: nextStore, changed: true, sceneCount: scenes }
+  const afterUrl = (nextStore.nodes[node.id] as NodeRecord<'file'> | undefined)?.data.url
+  return {
+    ok: true,
+    store: nextStore,
+    changed: true,
+    sceneCount: scenes,
+    ...(renamedUrl ?? afterUrl ? { url: renamedUrl ?? afterUrl } : {}),
+    renamed,
+    ...(warnings.length ? { warnings } : {}),
+  }
 }

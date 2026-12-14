@@ -104,7 +104,10 @@ export interface WorkSendInput {
 export type WorkCallErrorCode =
   | 'WORK_FULL_IN_PROGRESS'
   | 'WORK_HAS_UNSUBMITTED_TASK'
+  /** 什么都没给：text / refMessageIds / workflow 全空 */
   | 'WORK_SEND_EMPTY'
+  /** 给了 refMessageIds / messageId，但在当前会话里找不到那条消息（不是「空」） */
+  | 'WORK_REF_NOT_FOUND'
   | 'WORK_NOT_FOUND'
   | 'WORK_DISPATCH_FAILED'
   | 'WORK_CREATE_FAILED'
@@ -263,8 +266,8 @@ export interface HostCallResult {
   sources?: number
   /** 本条的判定性质（缺省 delivery） */
   kind?: WorkMessageKind
-  /** 结构化错误码：DELIVERY_SCHEMA_INVALID / WORK_SEND_EMPTY / WORK_NOT_FOUND */
-  code?: 'DELIVERY_SCHEMA_INVALID' | 'WORK_SEND_EMPTY' | 'WORK_NOT_FOUND'
+  /** 结构化错误码：DELIVERY_SCHEMA_INVALID / WORK_SEND_EMPTY / WORK_REF_NOT_FOUND / WORK_NOT_FOUND */
+  code?: 'DELIVERY_SCHEMA_INVALID' | 'WORK_SEND_EMPTY' | 'WORK_REF_NOT_FOUND' | 'WORK_NOT_FOUND'
   error?: string
 }
 

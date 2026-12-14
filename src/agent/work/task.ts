@@ -83,7 +83,11 @@ export interface TaskTodoBrief {
 
 export interface TaskListResult {
   ok: true
-  task: (Omit<WorkTask, 'todos'> & { todos: TaskTodoBrief[] }) | null
+  /**
+   * task 本体（不含 todos：清单只在顶层给一份）。
+   * 此前 task.todos 与顶层 todos 是同一份镜像，回执白占一倍上下文。
+   */
+  task: Omit<WorkTask, 'todos'> | null
   todos: TaskTodoBrief[]
   /** 进度，形如 "3/5"；没有 task 时是 "0/0" */
   progress: string
@@ -299,13 +303,15 @@ export function createTaskOps(
       const task = getTask() ?? null
       if (!task) return { ok: true, task: null, todos: [], progress: '0/0' }
       const todos = task.todos.map(briefTodo)
+      /* 顶层 todos 已经是清单本身，task 里再带一份就是纯重复：删掉，省一倍上下文 */
+      const rest: Omit<WorkTask, 'todos'> = { ...task }
+      delete (rest as { todos?: unknown }).todos
       return {
         ok: true,
         task: {
-          ...task,
+          ...rest,
           title: briefText(task.title, 80).text,
           description: briefText(task.description, 300).text,
-          todos,
         },
         todos,
         progress: progressOf(task),

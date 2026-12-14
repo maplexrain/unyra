@@ -23,6 +23,10 @@ export interface ExamFileSyncOk {
   store: LearnStore
   changed: boolean
   questionCount: number
+  /** 同步后的权威 url（改名了就已是新路径）；回执直接给 agent，不必再猜 */
+  url?: string
+  renamed?: boolean
+  warnings?: string[]
 }
 
 export type ExamFileSyncResult = ExamFileSyncOk | { ok: false; error: string }
@@ -104,15 +108,29 @@ export async function syncExamFileNode(store: LearnStore, nodeId: string): Promi
    * 自己起的名字；改失败不影响卷面同步。
    */
   let nextStore = written.store
+  const warnings: string[] = []
+  let renamedUrl: string | undefined
+  let renamed = false
   if (shouldRename && xmlTitle) {
-    const renamed = await renameFileNodeInStore(nextStore, node.id, xmlTitle)
-    if (renamed.ok) nextStore = renamed.store
+    const r = await renameFileNodeInStore(nextStore, node.id, xmlTitle)
+    if (r.ok) {
+      nextStore = r.store
+      renamed = true
+      renamedUrl = r.url
+      if (r.warnings?.length) warnings.push(...r.warnings)
+    } else {
+      // 改名失败不能当作「已同步」：节点还指着旧名，下次打开就是路径找不到
+      warnings.push(`卷面已写入，但改名没成功：${r.error}`)
+    }
   }
-
+  const afterUrl = (nextStore.nodes[node.id] as NodeRecord<'file'> | undefined)?.data.url
   return {
     ok: true,
     store: nextStore,
     changed: true,
     questionCount: parsed.paper.questions.length,
+    ...(renamedUrl ?? afterUrl ? { url: renamedUrl ?? afterUrl } : {}),
+    renamed,
+    ...(warnings.length ? { warnings } : {}),
   }
 }

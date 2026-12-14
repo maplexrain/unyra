@@ -26,6 +26,14 @@ function pathOf(raw: string, opts: SandboxOptions): string | null {
   return ref.kind === 'absolute' ? ref.path : userAbsPath(ref.path)
 }
 
+/** 会被内容标题触发自动改名的文件：拿旧路径校验必然 ENOENT，要给出可行动的下一步 */
+function isAutoRenameExt(p: string): boolean {
+  return /\.(?:exam|lesson)\.xml$/i.test(p) || /\.html?$/i.test(p)
+}
+
+const MISSING_HINT =
+  '如果这个文件刚写过，它可能已经按内容里的标题自动改名：改用 api.node.get 回读 data.url，或直接传 node 让校验器读节点当前路径。'
+
 export function installFileSpec(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {
   wrapApi(api, 'fileSpec.list', () => ({
     ok: true,
@@ -60,9 +68,26 @@ export function installFileSpec(api: Record<string, unknown>, opts: SandboxOptio
     }
 
     const inline = typeof o.content === 'string' ? o.content : null
-    const rawUrl = asText(o.url ?? o.path).trim()
+    /*
+     * url 优先，其次 node：节点是路径的事实源。内容里的标题会自动改名，写完拿旧 path
+     * 来校验必然 ENOENT——传 node 就让这里自己去读节点当前 data.url。
+     */
+    const rawNode = asText(o.node ?? o.nodeId).trim()
+    let rawUrl = asText(o.url ?? o.path).trim()
+    let urlFromNode = false
+    if (!rawUrl && rawNode) {
+      const resolved = opts.resolveNode(rawNode)
+      if (!resolved.ok) return { ok: false, error: resolved.message }
+      const node = opts.nodes?.getNode(resolved.ref.id) as { data?: { url?: unknown } } | undefined
+      const nodeUrl = String(node?.data?.url ?? '').trim()
+      if (!nodeUrl) {
+        return { ok: false, error: `节点「${rawNode}」没有绑定本地文件路径；改用 url 传一个具体文件` }
+      }
+      rawUrl = nodeUrl
+      urlFromNode = true
+    }
     if (!inline && !rawUrl) {
-      return { ok: false, error: '缺少 content 或 url；生成完成后应传节点当前 url，让校验器读真实文件' }
+      return { ok: false, error: '缺少 content、url 或 node；生成完成后应传节点当前 url（或直接传 node），让校验器读真实文件' }
     }
 
     const specId = spec.id
@@ -77,7 +102,9 @@ export function installFileSpec(api: Record<string, unknown>, opts: SandboxOptio
       if (!nf) return { ok: false, error: '当前环境没有原生文件通道，无法检查 DOCX' }
       const stat = await nf.stat(abs)
       if (!stat?.ok) return { ok: false, error: stat?.error || `文件不存在：${rawUrl}` }
-      if (stat.exists === false) return { ok: false, error: `文件不存在：${rawUrl}` }
+      if (stat.exists === false) {
+        return { ok: false, error: `文件不存在：${rawUrl}。${MISSING_HINT}` }
+      }
       const bytes = typeof stat.stat?.size === 'number' ? stat.stat.size : 0
       const ok = bytes > 0
       return {
@@ -98,7 +125,9 @@ export function installFileSpec(api: Record<string, unknown>, opts: SandboxOptio
       const nf = getNativeFiles()
       if (!nf) return { ok: false, error: '当前环境没有原生文件通道，无法读取待校验文件' }
       const read = await nf.read(abs, { encoding: 'utf8', maxBytes: 8 * 1024 * 1024 })
-      if (!read?.ok) return { ok: false, error: read?.error || `读取文件失败：${rawUrl}` }
+      if (!read?.ok) {
+        return { ok: false, error: `${read?.error || '读取文件失败'}：${rawUrl}${isAutoRenameExt(abs) ? '。' + MISSING_HINT : ''}` }
+      }
       content = asText(read.content)
     }
 
@@ -112,6 +141,7 @@ export function installFileSpec(api: Record<string, unknown>, opts: SandboxOptio
       stats: checked.stats,
       summary: checked.summary,
       ...(rawUrl ? { url: rawUrl } : {}),
+      ...(urlFromNode ? { urlFrom: 'node' as const } : {}),
     }
   }, log)
 }

@@ -708,7 +708,10 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       const quoted: ConversationMessage[] = []
       for (const id of refIds) {
         const message = deps.roleMessage(id)
-        if (!message) return { ok: false, code: 'WORK_SEND_EMPTY', error: '当前 role 会话里找不到消息「' + id + '」' }
+        if (!message) {
+          /* 引用找不到 ≠ 空派活：旧码 WORK_SEND_EMPTY 会让 role 补一段正文重试，仍然失败 */
+          return { ok: false, code: 'WORK_REF_NOT_FOUND', error: '当前 role 会话里找不到消息「' + id + '」；refMessageIds 只能引用本会话的消息 id，不确定就把用户原话写进 text 再派单。' }
+        }
         quoted.push(message)
       }
       /*

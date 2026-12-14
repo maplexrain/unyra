@@ -42,6 +42,15 @@ export interface WrittenFileSync {
   changed: boolean
   title: string
   viewerMeta?: Record<string, number | string | undefined>
+  /**
+   * 同步后的权威 url：内容里的标题触发了自动改名时，这里已经是新路径。
+   * agent 下一步要校验 / 交付就直接用它，不要再拿写入时的 path。
+   */
+  url?: string
+  /** 这次同步是否真的把磁盘文件改名了 */
+  renamed?: boolean
+  /** 文件已落盘但节点同步有瑕疵（改名失败、同文件的其它卡没跟上）时的人话说明 */
+  warnings?: string[]
   /** 同步失败时只说明原因，不回滚已落盘的文件 */
   error?: string
 }
