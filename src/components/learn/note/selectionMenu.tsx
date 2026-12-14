@@ -1,6 +1,6 @@
 /**
  * 这个文件负责什么：划词之后弹出来的那一条菜单——它有哪几项、数字键怎么标、注解输入框
- * 长什么样，以及它在视口里怎么摆（位置由 note/useSelectionMenu 量好后写进 style）。
+ * 长什么样，以及它在视口里怎么摆（位置由 surface/useSurfaceSelection 量好后写进 style）。
  *
  * 视觉口径与 PDF 页签的划词菜单一致：顶部一行选中文字预览 + 关闭，下面横排图标动作；
  * 「注解」就在这张卡里就地展开，不再另开底部大弹窗。
@@ -38,6 +38,11 @@ interface Props {
   menu: SelectionMenu | null
   /** 这份文档还在等导师写：此刻让它解释一个词，读到的是半篇 */
   pending: boolean
+  /**
+   * 这一页有没有接「了解」：没接就不画这一项（画了点了没反应，比不画更糟）。
+   * 缺省 true，保持 PDF / 网页这类已有自己动作的旧调用方行为不变。
+   */
+  canUnderstand?: boolean
   /** 菜单容器：定位要量它的尺寸，数字键要按 [data-hotkey] 找按钮 */
   menuRef: RefObject<HTMLDivElement | null>
   /** 注解态的输入框 */
@@ -69,6 +74,7 @@ function titlePreview(text: string): string {
 export function SelectionMenuPopup({
   menu,
   pending,
+  canUnderstand = true,
   menuRef,
   noteRef,
   noting,
@@ -102,9 +108,10 @@ export function SelectionMenuPopup({
   /**
    * 菜单项按共享定义生成（shared/selectionMenuDefs）：顺序、热键、图标形状只在那里写一次，
    * 文档页 / PDF 页 / 浏览器页三处渲染器都从同一份取，这里只补「文案」与「点了做什么」。
-   * **一份数据两处用**：JSX 按它渲染，数字键按 data-hotkey 触发（见上层 useSelectionMenu）。
+   * **一份数据两处用**：JSX 按它渲染，数字键按 data-hotkey 触发（见 surface/useSurfaceSelection）。
    */
-  const items: SelectionMenuItem[] = builtinSelectionItems({ understand: m.concept }).map((def) => ({
+  const hasUnderstandItem = m.concept && canUnderstand
+  const items: SelectionMenuItem[] = builtinSelectionItems({ understand: hasUnderstandItem }).map((def) => ({
     key: def.key,
     label: def.key === 'mark' && m.hasMark ? t(def.labelMarked ?? def.label) : t(def.label),
     title:
@@ -118,9 +125,8 @@ export function SelectionMenuPopup({
     icon: <SelectionIcon paths={def.paths} />,
     // 这份文档还在等导师写：此刻让它解释一个词，读到的是半篇
     disabled: def.key === 'understand' ? pending : false,
-    // 了解不在屏幕上时，标记借用 2 号键（与 useSelectionMenu 的 alt 口径一致）
-    hotkey: def.key === 'mark' ? def.hotkey : undefined,
-    hotkeyAlt: def.key === 'mark' && !m.concept ? def.hotkey - 1 : undefined,
+    // 了解不在屏幕上时，标记直接借它的键位；整行按屏幕位置连续编号
+    hotkey: def.key === 'mark' ? (hasUnderstandItem ? def.hotkey : def.hotkey - 1) : undefined,
     onClick: () => {
       if (def.key === 'note') {
         openNote()
@@ -133,7 +139,7 @@ export function SelectionMenuPopup({
   return (
     <div
       ref={menuRef}
-      // 位置由 useSelectionMenu 量完文档列与自身尺寸后写进 style；初值先移出视口，
+      // 位置由 surface/useSurfaceSelection 量完文档列与自身尺寸后写进 style；初值先移出视口，
       // 避免进场那一帧从屏幕左上角跳过来。
       style={{ left: -9999, top: -9999 }}
       className="fixed z-30"

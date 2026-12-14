@@ -7,7 +7,6 @@ import type { NoteFormat } from '../../learn/noteFormat'
 import { renderTypst } from '../../lib/typst/render'
 import { sanitizeHtml } from '../../lib/sanitize'
 import type { LocalImageResolver } from '../../lib/docImages'
-import { canAnnotate } from '../../lib/annotation'
 import { renderNote } from '../../lib/markdown'
 import { maskChipTokens, restoreChipTokens } from '../../lib/chipSyntax'
 import type { OutlineHandle } from '../../lib/outline'
@@ -16,13 +15,11 @@ import { DocZoomHud } from './DocZoomHud'
 import type { NotepadPatch } from './note/DocNotepad'
 import { DocContextMenu } from './note/docContextMenu'
 import { useDocContextMenu, type SourceSpan } from './note/useDocContextMenu'
-import { useAnnotationLayer } from './note/useAnnotationLayer'
 import { useDocOutline, useDocScrollMemory, useDocZoom } from './note/useDocView'
 import { useQuoteHighlight } from './note/useQuoteHighlight'
 import { useMemoryMode } from './note/useMemoryMode'
 import { memoryDocKey } from '../../lib/memoryMode'
-import { useSelectionMenu } from './note/useSelectionMenu'
-import { SelectionMenuPopup, type MenuAction } from './note/selectionMenu'
+import { useSurfaceSelection, type SurfaceAnnotationStore } from './surface/useSurfaceSelection'
 import { excerptAround } from '../../lib/contentSurface'
 import { t } from '../../i18n'
 import { revealAnnotation, revealAnnotationById } from '../../lib/annotation/locate'
@@ -245,45 +242,6 @@ export default memo(function NodeNote({
     return restoreChipTokens(renderNote(masked), tokens)
   }, [content, doc.format])
 
-  /**
-   * 词条还注解得了吗。两种不放行的情况：
-   * - 词条为空：选区整个落在公式/图形里，一处正文文字都没有；
-   * - 在正文里匹配不上：多是把注解窗口开着的这段时间里，正文被 AI 重写了。
-   *   这种注解存下去会静静地永远不显示，不如当场说清楚。
-   *
-   * 判断必须落在**渲染结果**上：词条是跨元素选出来的，源文里根本没有这一段连续文字
-   * （中间隔着 **、[](…)、公式），早先拿源文 includes 去判，正常选择也会被误拦。
-   */
-  const cannotAnnotate = (term: string): boolean => {
-    const body = bodyRef.current
-    if (!term) {
-      onWarn?.(t('选中的内容里没有可注解的文字'))
-      return true
-    }
-    if (!body || !canAnnotate(body, term)) {
-      onWarn?.(t('该词已不在正文中，无法注解'))
-      return true
-    }
-    return false
-  }
-
-  /*
-   * 选词菜单：状态与全部接线（弹出、收起、定位、数字键）见 note/useSelectionMenu；
-   * 返回的名字与原地的局部变量一一对应，点下去做什么仍在下面那一个 switch 里。
-   */
-  const {
-    menu,
-    menuRef,
-    noteRef,
-    noting,
-    setNoting,
-    note,
-    setNote,
-    menuMounted,
-    menuClosing,
-    dismiss,
-  } = useSelectionMenu({ bodyRef, content, html })
-
   const notepads = useMemo(() => node.notepads ?? [], [node.notepads])
 
   /** 追问窗口：term 非空即打开；request 在打开时冻结，页签上下文不会中途变 */
@@ -438,67 +396,6 @@ export default memo(function NodeNote({
     suspended: agentRunning === true,
   })
 
-  const doUnderstand = () => {
-    if (!menu) return
-    const term = menu.term
-    // 选段一并交给导师：它不必为了看一眼这个词先读整篇（序号仍以 term 为准）
-    const snippet = menu.text
-    const tab: UnderstandTabContext = {
-      kind: doc.kind === 'note' ? 'note' : 'doc',
-      title:
-        doc.kind === 'note' ? `${node.title} · 笔记「${doc.note ?? ''}」` : node.title,
-      detail: doc.kind === 'note' ? '笔记文档' : '教学文档',
-      surroundings: excerptAround(content, term, menu.occurrence),
-    }
-    dismiss()
-    if (cannotAnnotate(term)) return
-    onUnderstand(term, menu.occurrence, snippet, tab, menu.anchor)
-  }
-
-  /**
-   * 一项真正做什么。列表里只放**长相**（名字、图标、提示），动作收在这一个 switch 里：
-   * 它们要读 ref（见 cannotAnnotate）、要改状态，散在数组里既不好读，
-   * 也会让「渲染」与「做事」两份东西各走各的。
-   */
-  const runAction = (key: MenuAction['key']): void => {
-    if (key === 'understand') return doUnderstand()
-    if (key === 'mark') {
-      const term = menu?.term ?? ''
-      const at = menu?.occurrence ?? 0
-      const anchor = menu?.anchor ?? { type: 'term' as const, term, occurrence: at }
-      // 先按菜单里已经量好的精确目标判断，不能等 dismiss() 清空选区后再查 DOM
-      const targets = menu?.targets ?? []
-      dismiss()
-      if (!term) return
-
-      const markTarget = [...targets].reverse().find((target) => target.mark)
-      if (markTarget) {
-        onDeleteAnnotation?.(markTarget.id)
-        onWarn?.(t('已取消标记'))
-        return
-      }
-      // 这里已经有一条普通注解：不要像旧逻辑那样按 term 把它删掉
-      if (targets.some((target) => target.hasBody)) {
-        onWarn?.(t('这里已有注解，请先修改或删除那条注解'))
-        return
-      }
-      onSaveAnnotation?.(term, '', undefined, at, anchor)
-      onWarn?.(t('已标记'))
-      return
-    }
-    // 注解：用 term（按选区 DOM 重取的词条）而不是 text——跨元素选择时 text 里混着
-    // 公式的排版字符，存下来永远匹配不上正文；精确地址用 menu.anchor，occurrence 只做旧数据兜底
-    const term = menu?.term ?? ''
-    const at = menu?.occurrence ?? 0
-    const screenAnchor = menu ? { x: menu.caretX, y: menu.caretY } : undefined
-    // 当前选区命中的本地标注：有 id 就编辑那一条；goalKnowledge 是只读共享条目，不拿它的 id
-    const hit = [...(menu?.targets ?? [])].reverse().find(
-      (target) => node.annotations.some((a) => annotationDomKey(a) === target.id),
-    )
-    dismiss()
-    openNote(term, at, screenAnchor, menu?.anchor, hit?.id)
-  }
-
   // 知识库里的「了解」在全目标正文共享；注解 / 标记只在来源节点显示
   const mergedAnnotations = useMemo(() => {
     const knowledgeAnnos: Annotation[] = (goalKnowledge ?? [])
@@ -562,39 +459,45 @@ export default memo(function NodeNote({
    * 划词菜单里就地写好的注解：与 PDF 页签一样直接保存，不再开底部大弹窗。
    * 已存在本地注解时按 id 更新那一条；没有才用当前选区的精确 anchor 新建。
    */
-  const saveInlineNote = (body: string): boolean => {
-    const term = menu?.term ?? ''
-    if (!term || !body.trim() || !onSaveAnnotation) return false
-    if (cannotAnnotate(term)) return false
-    const hit = [...(menu?.targets ?? [])].reverse().find(
-      (target) => node.annotations.some((a) => annotationDomKey(a) === target.id),
-    )
-    dismiss()
-    onSaveAnnotation?.(
-      term,
-      body.trim(),
-      undefined,
-      hit?.occurrence ?? menu?.occurrence ?? 0,
-      menu?.anchor ?? { type: 'term', term, occurrence: menu?.occurrence ?? 0 },
-      hit?.id,
-    )
-    return true
-  }
-
-  /*
-   * 注解输入区：开合、保存/删除与它自己的 JSX 都在 note/useAnnotationLayer。
-   * 词条校验用上面那个 cannotAnnotate（「了解」那条路也用它，口径只有一份）。
+  /**
+   * 这一页对内容渲染显示层的适配：注解仍写进节点，其余（标记 toggle、
+   * 注解命中哪一条、了解先 dismiss 再校验）全部由通用控制器做。
    */
-  const { dialog: noteDialogEl, openNote, annotationActions } = useAnnotationLayer({
-    annotations: mergedAnnotations,
-    cannotAnnotate,
-    onSaveAnnotation,
-    onDeleteAnnotation,
+  const surfaceStore = useMemo<SurfaceAnnotationStore>(
+    () => ({
+      annotations: mergedAnnotations,
+      save: ({ term, body, style, occurrence, anchor, existingId }) => {
+        onSaveAnnotation?.(term, body, style, occurrence, anchor, existingId)
+      },
+      remove: (id) => onDeleteAnnotation?.(id),
+    }),
+    [mergedAnnotations, onSaveAnnotation, onDeleteAnnotation],
+  )
+
+  const selection = useSurfaceSelection({
+    rootRef: bodyRef,
+    content,
+    html,
+    store: surfaceStore,
+    understand: ({ term, occurrence, text, anchor }) => {
+      const tab: UnderstandTabContext = {
+        kind: doc.kind === 'note' ? 'note' : 'doc',
+        title:
+          doc.kind === 'note' ? `${node.title} · 笔记「${doc.note ?? ''}」` : node.title,
+        detail: doc.kind === 'note' ? '笔记文档' : '教学文档',
+        surroundings: excerptAround(content, term, occurrence),
+      }
+      onUnderstand(term, occurrence, text, tab, anchor)
+    },
+    pending,
+    onToast: onWarn,
     onFollowUp: openUnderstandChat,
   })
+  const { annotationActions } = selection
   // 拓扑卡可能在挂载前就留下一发「直接编辑」请求：这个 ref 必须在订阅 effect 之前就指向真正的开框函数
   editAnnotationRef.current = (a) =>
     annotationActions.onEdit?.(annotationDomKey(a), a.term)
+
 
   /*
    * 交给 DocBody 的「生成教学文档」零参回调。
@@ -637,39 +540,12 @@ export default memo(function NodeNote({
           onDeleteNotepad={handleDeleteNotepad}
           onMoveNotepad={handleMoveNotepad}
           onPatchNotepad={handlePatchNotepad}
-          // 选词菜单浮在正文这一层上：位置与开合仍由本组件管（见 note/useSelectionMenu）
-          overlay={
-            menuMounted && (
-              <SelectionMenuPopup
-                menu={menu}
-                pending={pending}
-                menuRef={menuRef}
-                noteRef={noteRef}
-                noting={noting}
-                note={note}
-                setNote={setNote}
-                setNoting={setNoting}
-                existingNote={
-                  menu
-                    ? mergedAnnotations.find(
-                        (a) =>
-                          a.kind === 'note' &&
-                          !!a.body.trim() &&
-                          !!menu.targets?.some((target) => target.id === annotationDomKey(a)),
-                      )?.body
-                    : ''
-                }
-                onSaveNote={saveInlineNote}
-                menuClosing={menuClosing}
-                runAction={runAction}
-                onClose={dismiss}
-              />
-            )
-          }
+          // 选词菜单浮在正文这一层上：通用控制器给节点，开合与定位都在 surface 层
+          overlay={selection.overlay}
         />
 
         {/* 注解输入区（见 note/useAnnotationLayer）：它占位地待在正文列底部 */}
-        {noteDialogEl}
+        {selection.noteDialog}
       </div>
 
       {/* 正文的右键菜单（复制 / 粘贴 / 定位源码）：fixed 定位，挂在根节点上而不是正文里，
