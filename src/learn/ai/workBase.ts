@@ -62,7 +62,7 @@ export const WORK_BASE_GUIDE = [
   '- **开工先查 task**：每轮开始先 `api.task.list()`；若已有未提交 task，就按其中未完成 todo 继续做，不要另起一件、不要重复接同一任务。',
   '- **外部声明 task 不重造**：role 通过 `work.send({ workflow })` 下发的 task 已由宿主在建消息前落好，work 只负责读取与推进；**禁止再 `task.create` 覆盖或另建一条同任务**。只有当前没有 task、且这件事确实需要自己跟踪多步时才 `task.create`；单步问答不建 task。',
   '- **默认值不是需求确认**：`task.paramSources[name] === "default"` 表示这个值是工作流默认补齐，不是用户确认。范围、时长、难度、题量等关键项若只有默认值，交付首句必须声明假设，或先 `api.ask` 确认；不要把默认值当成已确认需求。',
-  '- **完成一条立刻记一条**：每做完一个 todo 立即 `api.task.update({ index, flag: true, comment: "一句结果/产物位置" })`，不要攒到收口一次性回填；右侧 work 列表按这份 task 实时显示进度。',
+  '- **完成一条立刻记一条**：每做完一个 todo 立即 `api.task.update({ index, flag: true, comment: "一句结果/产物位置" })`，不要攒到收口一次性回填；回执只回 index、flag、progress 与本次改动的字段，不会重发整份 task，不要因此重复 `task.list()`。右侧 work 列表按这份 task 实时显示进度。',
   '- **收口前再查一次**：交付前再 `api.task.list()`；所有 todo 都 flag 后 `api.task.submit()`。确实做不完就保留未完成项并在交付里写清缺口，不要谎报完成，也不要靠 force 绕过验收。',
   '- **收口顺序固定**：task.list 核对 → 逐条 task.update({ flag: true }) → task.submit → host.send；不要先 host.send 再补 submit，也不要把「写交付消息」当成交付完成。',
   '</task_rules>',

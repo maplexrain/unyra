@@ -33,6 +33,22 @@ describe('findLatexDamage：认出 JS 转义吃反斜杠留下的指纹', () => 
     expect(findLatexDamage('正文 `$a\u0009b approx$` 结束')).toEqual([])
   })
 
+  it('回执给出列号与码位，并把事实和推测分开', () => {
+    const damaged = '第一行\n12345\u000crac{净可用空间}{主键长度}'
+    const finding = findLatexDamage(damaged)[0]
+    expect(finding.line).toBe(2)
+    expect(finding.column).toBe(6)
+    expect(finding.codePoint).toBe(0x0c)
+    expect(finding.fact).toContain('换页符 [FF]（U+000C）')
+    expect(finding.guess).toContain('\\frac')
+    expect(finding.reason).not.toContain('多半')
+
+    const error = latexDamageError(damaged) ?? ''
+    expect(error).toContain('第 2 行第 6 列')
+    expect(error).toContain('推测：')
+    expect(error).toContain('按事实定位')
+  })
+
   it('正常公式不误伤：修好的扇出比、\\text 里的英文散文、\\alpha、货币 $', () => {
     const ok = [
       String.raw`$$\text{扇出比 } F \approx \frac{\text{数据页净可用空间}}{\text{主键长度} + \text{指针长度（约 6 字节）}}$$`,

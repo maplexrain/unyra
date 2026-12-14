@@ -47,11 +47,20 @@ const NAKED_COMMAND_RE = new RegExp(
 /** 公式里这些命令的参数是散文（自然语言），里面的英文单词不参与「裸命令」判断 */
 const TEXT_GROUP_OPEN = /\\(?:text|textbf|textit|textrm|textsf|texttt|operatorname)\{/y
 
-/** 一条疑似损坏：行号 + 人话原因 + 附近原文（控制字符已可视化） */
+/** 一条疑似损坏：行/列 + 可分开核对的事实与推测 + 附近原文（控制字符已可视化） */
 export interface LatexFinding {
   line: number
+  /** 1-based 列号，按原文字符计 */
+  column: number
+  /** 观察到的损坏事实，例如「出现换页符 [FF]（U+000C）」 */
+  fact: string
+  /** 成因推测，单独标注；没有把握时为空 */
+  guess?: string
+  /** 兼容字段：事实 + 推测的合并文本 */
   reason: string
   snippet: string
+  /** 控制字符的码位；裸命令没有 */
+  codePoint?: number
 }
 
 const VISIBLE_CONTROL: Record<number, string> = {
@@ -70,20 +79,40 @@ function hex(code: number): string {
   return code.toString(16).toUpperCase().padStart(4, '0')
 }
 
-function controlReason(code: number): string {
+function controlProblem(code: number): { fact: string; guess?: string; codePoint: number } {
   switch (code) {
     case 0x08:
-      return '出现退格符 [BS]——多半是 \\beta、\\begin 的 \\b 被 JavaScript 当成退格'
+      return {
+        fact: '出现退格符 [BS]（U+0008）',
+        guess: '原稿很可能写的是 \\beta 或 \\begin，\\b 被 JavaScript 当成退格',
+        codePoint: code,
+      }
     case 0x09:
-      return '公式里出现制表符 [TAB]——多半是 \\text、\\times、\\theta、\\tau 的 \\t 被当成制表符'
+      return {
+        fact: '公式里出现制表符 [TAB]（U+0009）',
+        guess: '原稿很可能写的是 \\text、\\times、\\theta 或 \\tau，\\t 被当成制表符',
+        codePoint: code,
+      }
     case 0x0b:
-      return '出现垂直制表符 [VT]——多半是 \\vec、\\varphi 的 \\v 被当成转义'
+      return {
+        fact: '出现垂直制表符 [VT]（U+000B）',
+        guess: '原稿很可能写的是 \\vec 或 \\varphi，\\v 被当成转义',
+        codePoint: code,
+      }
     case 0x0c:
-      return '出现换页符 [FF]——多半是 \\frac、\\phi 的 \\f 被当成换页符'
+      return {
+        fact: '出现换页符 [FF]（U+000C）',
+        guess: '原稿很可能写的是 \\frac 或 \\phi，\\f 被当成换页符',
+        codePoint: code,
+      }
     case 0x0d:
-      return '出现孤立的回车 [CR]——多半是 \\rho 的 \\r 被当成回车'
+      return {
+        fact: '出现孤立的回车 [CR]（U+000D）',
+        guess: '原稿很可能写的是 \\rho，\\r 被当成回车',
+        codePoint: code,
+      }
     default:
-      return `出现控制字符 [U+${hex(code)}]`
+      return { fact: `出现控制字符 [U+${hex(code)}]`, codePoint: code }
   }
 }
 
@@ -91,6 +120,12 @@ function lineOf(text: string, index: number): number {
   let line = 1
   for (let i = 0; i < index; i++) if (text.charCodeAt(i) === 10) line++
   return line
+}
+
+/** 1-based 列号：只回行号时，长行里仍要模型自己数，等于没定位 */
+function columnOf(text: string, index: number): number {
+  const lineStart = text.lastIndexOf('\n', index - 1) + 1
+  return index - lineStart + 1
 }
 
 /** 取命中点附近的原文，把换行与控制字符换成可读标记——错误信息要能让 Agent 一眼定位 */
@@ -222,34 +257,50 @@ const MAX_FINDINGS = 20
 /** 扫出全部疑似损坏；空数组表示没看出问题 */
 export function findLatexDamage(teaching: string): LatexFinding[] {
   const findings: LatexFinding[] = []
-  const add = (index: number, reason: string) => {
+  const add = (index: number, fact: string, guess?: string, codePoint?: number) => {
     if (findings.length >= MAX_FINDINGS) return
-    findings.push({ line: lineOf(teaching, index), reason, snippet: snippetAt(teaching, index) })
+    findings.push({
+      line: lineOf(teaching, index),
+      column: columnOf(teaching, index),
+      fact,
+      ...(guess ? { guess } : {}),
+      reason: guess ? `${fact}；推测：${guess}` : fact,
+      snippet: snippetAt(teaching, index),
+      ...(codePoint !== undefined ? { codePoint } : {}),
+    })
   }
 
   for (const m of teaching.matchAll(HARD_CONTROL)) {
     const index = m.index ?? 0
-    add(index, controlReason(teaching.charCodeAt(index)))
+    const problem = controlProblem(teaching.charCodeAt(index))
+    add(index, problem.fact, problem.guess, problem.codePoint)
   }
-  for (const m of teaching.matchAll(BARE_CR)) add(m.index ?? 0, controlReason(0x0d))
+  for (const m of teaching.matchAll(BARE_CR)) {
+    const problem = controlProblem(0x0d)
+    add(m.index ?? 0, problem.fact, problem.guess, problem.codePoint)
+  }
 
   const masked = maskCode(teaching)
   for (const span of findMathSpans(masked)) {
     const cleaned = stripTextGroups(masked.slice(span.start, span.end))
     for (let k = 0; k < cleaned.length; k++) {
-      if (cleaned.charCodeAt(k) === 0x09) add(span.start + k, controlReason(0x09))
+      if (cleaned.charCodeAt(k) === 0x09) {
+        const problem = controlProblem(0x09)
+        add(span.start + k, problem.fact, problem.guess, problem.codePoint)
+      }
     }
     NAKED_COMMAND_RE.lastIndex = 0
     let m: RegExpExecArray | null
     while ((m = NAKED_COMMAND_RE.exec(cleaned))) {
       add(
         span.start + m.index,
-        `公式里的 ${m[0]} 没写反斜杠（裸命令）——渲染器会把它当成一串字母相乘，多半是 \\${m[0]} 的反斜杠被吃掉了`,
+        `公式里的 \`${m[0]}\` 前面没有反斜杠`,
+        `原稿很可能写的是 \`\\${m[0]}\`；反斜杠在 JavaScript 字符串里被吃掉了`,
       )
     }
   }
 
-  findings.sort((a, b) => a.line - b.line)
+  findings.sort((a, b) => a.line - b.line || a.column - b.column)
   return findings
 }
 
@@ -259,14 +310,24 @@ export function findLatexDamage(teaching: string): LatexFinding[] {
 export function latexDamageError(teaching: string): string | null {
   const findings = findLatexDamage(teaching)
   if (!findings.length) return null
-  const shown = findings.slice(0, 3).map((f) => `• 第 ${f.line} 行：${f.reason}\n  附近原文：${f.snippet}`)
+  const shown = findings.slice(0, 3).map((f) =>
+    [
+      `• 第 ${f.line} 行第 ${f.column} 列：${f.fact}`,
+      f.guess ? `  推测：${f.guess}` : '',
+      `  附近原文：${f.snippet}`,
+    ]
+      .filter(Boolean)
+      .join('\n'),
+  )
   const more = findings.length > shown.length ? `\n…另有 ${findings.length - shown.length} 处同类问题。` : ''
   return [
-    `正文未写入：检测到 ${findings.length} 处疑似公式损坏。`,
+    `正文未写入：检测到 ${findings.length} 处疑似公式损坏。下面每条先给事实，再给推测；请按事实定位，不要只按推测改。`,
     ...shown,
     more,
-    '修法：在 execute 脚本里用 String.raw`…` 包住正文（模板里的反引号写成 \\`、美元加大括号写成 \\${），',
-    '或者把 LaTeX 的每个反斜杠都双写成 \\\\；改完重新调用 api.node.update 写回。',
+    '修法（按顺序试）：',
+    '1) 用 String.raw`…` 包住含 LaTeX 的正文；正文里本身有连续三个反引号的代码围栏时，拆成多段 String.raw 用 + 拼接，代码围栏用普通字符串单独放，不要把整篇塞进一个模板。',
+    '2) 或者把 LaTeX 的每个反斜杠都双写成 \\\\。',
+    '改完重新调用 api.node.update 写回。',
   ]
     .filter(Boolean)
     .join('\n')

@@ -295,7 +295,7 @@ export const BUILTIN_DOC_COMPONENTS: DocumentComponentDef[] = [
   <div #xAxis domain="-6.28,6.28" label="x"></div>
   <div #yAxis domain="-2,2" label="y"></div>
   <div #fn derivative="cos(x)" derivativeAt="0">sin(x)</div>
-  <div #annotation x="1.57" y="1">峰值 (π/2, 1)</div>
+  <div #annotation x="1.57" y="1">峰值 (pi/2, 1)</div>
 </Plot>`,
   },
   {
