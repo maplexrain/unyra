@@ -38,8 +38,33 @@ export const DOC_BODY_H = CARD_FRAME_H + OUTLINE_HEAD + CARD_META_ROW + DOC_LINE
 /** 带总结的笔记卡最大高度（真实高度由 CSS 决定） */
 export const NOTE_SUMMARY_CARD_H = 268
 
-export function docCardHeight(hasExcerpt: boolean): number {
-  return hasExcerpt ? DOC_BODY_H : CARD_H
+/* ---------- 拓扑文档卡上的 learn 概念列表 ---------- */
+/** 列表与摘要之间的上间距 */
+export const TOPO_LEARN_MT = 4
+/** 列表上内边距 */
+export const TOPO_LEARN_PAD_T = 4
+/** 「概念」表头高度 */
+export const TOPO_LEARN_HEAD = 14
+/** 每条概念一行的高度 */
+export const TOPO_LEARN_ROW = 16
+/** 列表下内边距（顶替卡片原来的 CARD_PAD_B） */
+export const TOPO_LEARN_PAD_B = CARD_PAD_B
+
+/**
+ * 文档卡上概念列表的总高：上间距 + 1px 分隔线 + 上下内边距 + 表头 + 每条一行。
+ * 渲染件用同一批常量写死行高，派生层的卡高与 DOM 必须一像素不差。
+ */
+export function topoLearnListHeight(count: number): number {
+  if (count <= 0) return 0
+  return TOPO_LEARN_MT + 1 + TOPO_LEARN_PAD_T + TOPO_LEARN_HEAD + count * TOPO_LEARN_ROW + TOPO_LEARN_PAD_B
+}
+
+export function docCardHeight(hasExcerpt: boolean, learnCount = 0): number {
+  if (!hasExcerpt) return CARD_H
+  if (learnCount > 0) {
+    return CARD_FRAME_H + OUTLINE_HEAD + CARD_META_ROW + DOC_LINES * DOC_LINE_H + topoLearnListHeight(learnCount)
+  }
+  return DOC_BODY_H
 }
 
 /**

@@ -8,7 +8,7 @@
  * 几何（宽度、高度、标题行高度、目标项行高）由 learn/v4/canvasMetrics.ts 说了算，本文件不改。
  */
 
-import { Fragment, memo, useCallback } from 'react'
+import { Fragment, memo, useCallback, useMemo } from 'react'
 import type { CSSProperties, Dispatch, SetStateAction } from 'react'
 import type { Annotation, FileNodeKind, LearnStore } from '../../../learn/types'
 import type { HeightOf } from '../../../learn/structure'
@@ -74,6 +74,8 @@ export interface CanvasCardsProps {
   onRemoveFromGroup?: (groupUuid: string, memberUuid: string) => void
   onReorderGroupMember?: (groupUuid: string, memberUuid: string, toIndex: number) => void
   onGenerateDoc?: (nodeUuid: string, hint?: string) => void
+  /** 拓扑卡概念列表的点击：固定挂这张卡，走正文 learn 链接同一条入口 */
+  onOpenConcept?: (nodeId: string, term: string, hint?: string, at?: string) => void
   projExpanded: Record<string, Set<string>>
   projTrees: Record<string, Record<string, ProjDirState>>
   projTreeRows: (uuid: string) => ProjRow[]
@@ -133,6 +135,7 @@ export const CanvasCards = memo(function CanvasCards({
   onRemoveFromGroup,
   onReorderGroupMember,
   onGenerateDoc,
+  onOpenConcept,
   projExpanded,
   projTrees,
   projTreeRows,
@@ -150,6 +153,14 @@ export const CanvasCards = memo(function CanvasCards({
   onMarkNodeSeen,
   onToast,
 }: CanvasCardsProps) {
+  /** 已存在概念的 key：口径与正文链接的 markLearnLinks 一样，按目标内的节点标题算 */
+  const knownConceptKeys = useMemo(() => {
+    const keys = new Set<string>()
+    for (const node of Object.values(store.nodes)) {
+      if (node.goalId === goalId) keys.add(node.title.trim().toLowerCase())
+    }
+    return keys
+  }, [store.nodes, goalId])
   const onOpenTeach = docs.onOpenTeach
   /**
    * 点拓扑卡上的某条注解：先把请求放进队列，再打开对应页签。
@@ -290,6 +301,8 @@ export const CanvasCards = memo(function CanvasCards({
                   ) : card.kind === 'doc' || card.kind === 'classroom' ? (
                     <DocBody
                       card={card}
+                      knownConceptKeys={knownConceptKeys}
+                      onOpenConcept={onOpenConcept}
                       onGenerateDoc={onGenerateDoc}
                       onGenerateClassroom={onGenerateClassroom}
                     />

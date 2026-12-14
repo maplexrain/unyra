@@ -1220,7 +1220,7 @@ export default function LearnWorkspace({
     hasKey,
     providerName,
     onOpenSettings,
-    agent,
+    agent, openConcept,
     startGenerateClassroom,
     goalSubtreeSize,
     setPendingDelete,

@@ -8,6 +8,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { setLocale } from '../src/i18n'
 import { LearnConceptIndex } from '../src/components/learn/note/LearnConceptIndex'
+import { docCardHeight, topoLearnListHeight } from '../src/learn/v4/canvasMetrics'
 import type { LearnLinkEntry } from '../src/lib/nodeLink'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -22,7 +23,12 @@ afterEach(() => {
 
 beforeAll(() => setLocale('zh'))
 
-function render(entries: LearnLinkEntry[], known: string[], onOpen = vi.fn()) {
+function render(
+  entries: LearnLinkEntry[],
+  known: string[],
+  onOpen = vi.fn(),
+  variant: 'doc' | 'topo' = 'doc',
+) {
   const host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)
@@ -32,6 +38,7 @@ function render(entries: LearnLinkEntry[], known: string[], onOpen = vi.fn()) {
         entries,
         knownConceptKeys: new Set(known),
         onOpen,
+        variant,
       }),
     ),
   )
@@ -68,5 +75,27 @@ describe('概念索引', () => {
       ;(host.querySelectorAll('.moji-learn-index button')[1] as HTMLButtonElement).click()
     })
     expect(onOpen).toHaveBeenCalledWith(entries[1])
+  })
+
+  it('拓扑卡变体走紧凑列表，仍保留点击转发与已创建状态', () => {
+    const onOpen = vi.fn()
+    const { host } = render(entries, ['极限'], onOpen, 'topo')
+    const section = host.querySelector('.moji-learn-index--topo') as HTMLElement
+    expect(section).not.toBeNull()
+    expect(section.textContent).toContain('概念')
+    expect(section.textContent).toContain('2')
+    expect(section.querySelectorAll('button')).toHaveLength(2)
+    expect(section.textContent).not.toContain('已创建')
+    act(() => {
+      ;(section.querySelectorAll('button')[1] as HTMLButtonElement).click()
+    })
+    expect(onOpen).toHaveBeenCalledWith(entries[1])
+  })
+
+  it('拓扑卡高度把列表行数算进去，空列表不额外占高', () => {
+    expect(topoLearnListHeight(0)).toBe(0)
+    expect(topoLearnListHeight(2)).toBe(63)
+    expect(docCardHeight(true, 2)).toBe(docCardHeight(true, 0) + topoLearnListHeight(2) - 8)
+    expect(docCardHeight(false, 2)).toBe(docCardHeight(false, 0))
   })
 })

@@ -8,6 +8,13 @@
 import { ArrowUpRight, ListTree } from 'lucide-react'
 import type { LearnLinkEntry } from '../../../lib/nodeLink'
 import { normalizeKey } from '../../../learn/v4/view'
+import {
+  TOPO_LEARN_HEAD,
+  TOPO_LEARN_MT,
+  TOPO_LEARN_PAD_B,
+  TOPO_LEARN_PAD_T,
+  TOPO_LEARN_ROW,
+} from '../../../learn/v4/canvasMetrics'
 import { t } from '../../../i18n'
 
 interface Props {
@@ -15,6 +22,8 @@ interface Props {
   /** 当前目标内已存在节点的 key 集合；判定口径与正文链接一致 */
   knownConceptKeys?: Set<string>
   onOpen: (entry: LearnLinkEntry) => void
+  /** doc = 正文下方的完整索引；topo = 拓扑卡里的紧凑列表 */
+  variant?: 'doc' | 'topo'
 }
 
 function isKnown(term: string, keys?: Set<string>): boolean {
@@ -22,8 +31,60 @@ function isKnown(term: string, keys?: Set<string>): boolean {
   return keys.has(normalizeKey(term)) || keys.has(term.trim().toLowerCase())
 }
 
-export function LearnConceptIndex({ entries, knownConceptKeys, onOpen }: Props) {
+export function LearnConceptIndex({ entries, knownConceptKeys, onOpen, variant = 'doc' }: Props) {
   if (!entries.length) return null
+
+  if (variant === 'topo') {
+    return (
+      <section
+        className="moji-learn-index moji-learn-index--topo border-t border-line/60 px-3"
+        aria-label={t('概念索引')}
+        style={{ marginTop: TOPO_LEARN_MT, paddingTop: TOPO_LEARN_PAD_T, paddingBottom: TOPO_LEARN_PAD_B }}
+      >
+        <div
+          className="flex items-center gap-1 leading-none text-ink-faint"
+          style={{ height: TOPO_LEARN_HEAD }}
+        >
+          <ListTree size={10} className="shrink-0 text-seal" />
+          <span className="text-[9px] font-semibold tracking-[0.06em]">{t('概念')}</span>
+          <span className="rounded-full bg-seal/10 px-1 text-[8.5px] font-medium tabular-nums text-seal">
+            {entries.length}
+          </span>
+        </div>
+        <ol>
+          {entries.map((entry, index) => {
+            const known = isKnown(entry.term, knownConceptKeys)
+            return (
+              <li key={`${entry.term}\u0000${entry.at}\u0000${index}`} style={{ height: TOPO_LEARN_ROW }}>
+                <button
+                  type="button"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={() => onOpen(entry)}
+                  title={entry.hint ? `${entry.term}：${entry.hint}` : entry.term}
+                  className="group flex h-full w-full cursor-pointer items-center gap-1.5 rounded px-0.5 text-left transition hover:bg-seal/[0.06]"
+                >
+                  <span
+                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${known ? 'bg-emerald-500' : 'bg-seal/45'}`}
+                  />
+                  <span className="min-w-0 flex-1 truncate text-[10px] font-medium text-ink-soft group-hover:text-seal-deep">
+                    {entry.term}
+                  </span>
+                  {entry.count > 1 && (
+                    <span className="shrink-0 text-[8.5px] tabular-nums text-ink-faint">×{entry.count}</span>
+                  )}
+                  <ArrowUpRight
+                    size={9}
+                    className="shrink-0 text-transparent transition group-hover:text-seal"
+                  />
+                </button>
+              </li>
+            )
+          })}
+        </ol>
+      </section>
+    )
+  }
+
   return (
     <section className="moji-learn-index mt-7 border-t border-line/70 pt-4" aria-label={t('概念索引')}>
       <div className="mb-2.5 flex flex-wrap items-center gap-x-2 gap-y-1">

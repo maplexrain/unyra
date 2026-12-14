@@ -13,6 +13,7 @@
 import type { GoalRecord, NodeDataMap, NodeEdge, NodeKind, NodeRecord } from './model'
 import type { LayoutMode } from '../structure'
 import type { Annotation } from '../types/node'
+import type { LearnLinkEntry } from '../../lib/nodeLink'
 
 export type {
   NodeKind,
@@ -157,6 +158,8 @@ export interface CanvasCtx {
   summaryOf?: (id: string) => string | undefined
   /** 节点语义标签（归纳行悬停 tip） */
   tagsOf?: (id: string) => string[] | undefined
+  /** 文档正文里的 learn 入口（拓扑卡概念列表与卡高共用；按节点缓存） */
+  learnOf?: (id: string) => LearnLinkEntry[] | undefined
 }
 
 export interface AttemptRow {
@@ -190,6 +193,8 @@ export interface CardPresentation {
   title: string
   subtitle: string
   excerpt?: string
+  /** 文档正文里的 learn 入口（拓扑卡概念列表） */
+  learn?: LearnLinkEntry[]
   blank?: boolean
   tags?: string[]
   /** 归纳卡：被内嵌节点的引用行（仅渲染层） */

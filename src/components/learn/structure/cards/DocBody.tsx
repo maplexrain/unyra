@@ -7,15 +7,21 @@
 
 import { t } from '../../../../i18n'
 import { CARD_PAD_B, DOC_LINES, DOC_LINE_H, type CardView } from '../structureView'
+import { LearnConceptIndex } from '../../note/LearnConceptIndex'
 
 export interface DocBodyProps {
   card: CardView
+  /** 当前目标内已存在节点的 key 集合：给概念列表标「已创建 / 待创建」 */
+  knownConceptKeys?: Set<string>
+  /** 点拓扑卡上的概念：固定挂这张文档卡，走正文 learn 链接同一条入口 */
+  onOpenConcept?: (nodeId: string, term: string, hint?: string, at?: string) => void
   onGenerateDoc?: (nodeUuid: string) => void
   onGenerateClassroom?: (classroomId: string) => void
 }
 
-export function DocBody({ card, onGenerateDoc, onGenerateClassroom }: DocBodyProps) {
+export function DocBody({ card, knownConceptKeys, onOpenConcept, onGenerateDoc, onGenerateClassroom }: DocBodyProps) {
   if (card.kind === 'doc' && card.excerpt) {
+    const learn = card.learn ?? []
     /*
       有正文：**正好两行**摘要。
       外层只负责裁：高度就是两行的行高之和、**不带内边距**（溢出是在 padding box
@@ -23,11 +29,24 @@ export function DocBody({ card, onGenerateDoc, onGenerateClassroom }: DocBodyPro
       内层留着 line-clamp-2 只为一件事：让第二行末尾出现省略号。
     */
     return (
-      <div className="overflow-hidden px-3" style={{ height: DOC_LINES * DOC_LINE_H, marginBottom: CARD_PAD_B }}>
-        <div className="line-clamp-2 text-[11px] text-ink-soft" style={{ lineHeight: `${DOC_LINE_H}px` }}>
-          {card.excerpt}
+      <>
+        <div
+          className="overflow-hidden px-3"
+          style={{ height: DOC_LINES * DOC_LINE_H, marginBottom: learn.length ? 0 : CARD_PAD_B }}
+        >
+          <div className="line-clamp-2 text-[11px] text-ink-soft" style={{ lineHeight: `${DOC_LINE_H}px` }}>
+            {card.excerpt}
+          </div>
         </div>
-      </div>
+        {learn.length > 0 && (
+          <LearnConceptIndex
+            entries={learn}
+            knownConceptKeys={knownConceptKeys}
+            variant="topo"
+            onOpen={(entry) => onOpenConcept?.(card.uuid, entry.term, entry.hint || undefined, entry.at || undefined)}
+          />
+        )}
+      </>
     )
   }
 

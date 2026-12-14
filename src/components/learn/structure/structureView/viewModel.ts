@@ -7,6 +7,7 @@
 import type { Annotation, FileNodeKind, ProjectPathKind } from '../../../../learn/types'
 import type { NodeKind } from '../../../../learn/v4/types'
 import type { HeightOf } from '../../../../learn/structure'
+import type { LearnLinkEntry } from '../../../../lib/nodeLink'
 
 /* ---------- 卡片与目标项 ---------- */
 
@@ -38,6 +39,8 @@ export interface CardView {
   subtitle: string
   /** 文档卡的两行正文摘要 */
   excerpt?: string
+  /** 文档正文里的 learn 入口：拓扑卡在摘要下方给一份紧凑概念列表 */
+  learn?: LearnLinkEntry[]
   /** 空文档卡：正文还没有，卡片上给一颗「生成」 */
   blank?: boolean
   /** 用户贴在卡片上的便条（存进坐标表） */

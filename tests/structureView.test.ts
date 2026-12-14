@@ -4,6 +4,7 @@ import type { LearnStore } from '../src/learn/types'
 import { CARD_H, CARD_W, COL_GAP, emptyStructure } from '../src/learn/structure'
 import { deriveCanvas, edgeElbow, edgePathD } from '../src/components/learn/structure/structureView'
 import { replaceNodeAnnotations } from '../src/learn/knowledgeAnnotations'
+import { docCardHeight } from '../src/learn/v4/canvasMetrics'
 
 function makeStore(): LearnStore {
   const now = 1
@@ -51,6 +52,23 @@ describe('deriveCanvas：卡片由 V4 节点表派生', () => {
     ])
     const card = deriveCanvas(store, 'g1', undefined).cards.find((c) => c.uuid === 'a')!
     expect(card.annotations?.map((a) => a.term)).toEqual(['极限', 'ε-δ'])
+  })
+
+  it('教学文档里的 learn 入口进卡片，并按行数撑高拓扑卡', () => {
+    const base = makeStore()
+    const teaching = '先看[极限](unyra:learn "从数列到函数")，再看[导数](unyra:learn?at=第一章 "变化率")。'
+    const store: LearnStore = {
+      ...base,
+      nodes: {
+        ...base.nodes,
+        a: { ...base.nodes.a, data: { ...base.nodes.a.data, teaching } },
+      },
+    }
+    const view = deriveCanvas(store, 'g1', undefined)
+    const card = view.cards.find((c) => c.uuid === 'a')!
+    expect(card.learn?.map((e) => e.term)).toEqual(['极限', '导数'])
+    expect(card.learn?.[1].at).toBe('第一章')
+    expect(view.heightOf({ uuid: 'a', kind: 'doc' })).toBe(docCardHeight(true, 2))
   })
 
   it('没有父边的节点也在画布上，且不凭空连线', () => {

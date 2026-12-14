@@ -58,6 +58,8 @@ export interface CanvasChannelDeps {
   providerName: string
   onOpenSettings: () => void
   agent: AgentApi
+  /** 正文 learn 链接的统一落点：拓扑卡概念列表也走这一条 */
+  openConcept: (parentId: string, term: string, opts?: { hint?: string; at?: string; rewriteLink?: boolean }) => void
   startGenerateClassroom: StartersApi['startGenerateClassroom']
   goalSubtreeSize: (rootOrGoalId: string) => number
   setPendingDelete: (p: PendingNodeDelete | null) => void
@@ -79,6 +81,7 @@ export function useCanvasChannel({
   providerName,
   onOpenSettings,
   agent,
+  openConcept,
   startGenerateClassroom,
   goalSubtreeSize,
   setPendingDelete,
@@ -463,6 +466,9 @@ export function useCanvasChannel({
       onRenameNote: canvasRenameNote,
       onRenameNode: (nodeId: string, title: string) => ops.renameNode(nodeId, title),
       onGenerateDoc: generateDocForNode,
+      // 拓扑文档卡正文下方的 learn 列表：与正文里的链接同一条落点，固定挂这张卡
+      onOpenConcept: (nodeId: string, term: string, hint?: string, at?: string) =>
+        openConcept(nodeId, term, { hint, at, rewriteLink: false }),
       onGenerateFileContent: generateFileContent,
       onSyncExamFile: syncExamFile,
       // 视频卡的绑定 / 打开：绑定走节点的 editContent（与 agent 动手是同一条路），打开走 openTab 的组联动
@@ -616,7 +622,7 @@ export function useCanvasChannel({
         ops.updateVideoNode(nodeUuid, patch),
       onGenerateClassroom: (classroomUuid: string) => startGenerateClassroom(classroomUuid),
     }),
-    [canvasCreateNode, canvasCreateFilePreset, canvasDeleteNode, canvasConnect, canvasDisconnect, createChildDoc, canvasRenameNote, generateDocForNode, generateFileContent, syncExamFile, startGenerateClassroom, markNodeSeen, ops, openTab, getLatest, set, store, onToast],
+    [canvasCreateNode, canvasCreateFilePreset, canvasDeleteNode, canvasConnect, canvasDisconnect, createChildDoc, canvasRenameNote, generateDocForNode, generateFileContent, syncExamFile, startGenerateClassroom, markNodeSeen, ops, openTab, getLatest, set, store, onToast, openConcept],
   )
 
   return { requestGenerateDoc, updateStructure, canvasChannel }

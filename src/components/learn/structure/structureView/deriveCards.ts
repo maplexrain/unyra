@@ -11,6 +11,8 @@ import { getV4Graph, getNodeOfKind } from '../../../../learn/v4/selectors'
 import { childrenOf, parentsOf } from '../../../../learn/v4/graph'
 import { getKindSpec } from '../../../../learn/v4/registry'
 import { CARD_H } from '../../../../learn/v4/canvasMetrics'
+import { learnLinksInMarkdown } from '../../../../lib/nodeLink'
+import type { LearnLinkEntry } from '../../../../lib/nodeLink'
 import { annotationsFromIndex, knowledgeAnnotationIndex } from '../../../../learn/knowledgeAnnotations'
 import type { CanvasCtx, NodeKind, V4GraphSlice } from '../../../../learn/v4/types'
 import type { CardView } from './viewModel'
@@ -40,6 +42,18 @@ export interface CardGraph {
 /** 画布呈现用的上下文：切片 + 少量 V3 侧辅助（视频资源、项目根） */
 function makeCtx(store: LearnStore, slice: V4GraphSlice): CanvasCtx {
   const node = (id: string) => slice.nodes[id]
+  /* 同一轮派生里，卡高与卡面都要这份判断；按节点缓存，正文再长也只扫一遍 */
+  const learnCache = new Map<string, LearnLinkEntry[]>()
+  const learnOf = (id: string): LearnLinkEntry[] => {
+    const cached = learnCache.get(id)
+    if (cached) return cached
+    const rec = node(id)
+    const data = rec?.data as { teaching?: unknown } | undefined
+    const teaching = typeof data?.teaching === 'string' ? data.teaching : ''
+    const entries = rec?.kind === 'doc' ? learnLinksInMarkdown(teaching) : []
+    learnCache.set(id, entries)
+    return entries
+  }
   const ctx: CanvasCtx = {
     kindOf: (id) => node(id)?.kind ?? null,
     titleOf: (id) => node(id)?.title ?? '',
@@ -74,6 +88,7 @@ function makeCtx(store: LearnStore, slice: V4GraphSlice): CanvasCtx {
       const tags = node(id)?.tags
       return tags?.length ? tags : undefined
     },
+    learnOf,
   }
   return ctx
 }
@@ -127,6 +142,7 @@ export function buildCardGraph(store: LearnStore, goalId: string): CardGraph | n
       createdAt: node.createdAt,
       ...(node.tags?.length ? { tags: node.tags } : {}),
       ...(presented.excerpt ? { excerpt: presented.excerpt } : {}),
+      ...(presented.learn?.length ? { learn: presented.learn } : {}),
       ...(presented.blank ? { blank: true } : {}),
       ...(presented.summary ? { summary: presented.summary } : {}),
       ...(presented.attempts ? { attempts: presented.attempts } : {}),

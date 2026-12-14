@@ -11,6 +11,7 @@ import type { DocData, NodeKindSpec, ValidateResult } from '../types'
 import { CARD_W, docCardHeight } from '../canvasMetrics'
 import { bodyExcerpt } from '../canvasText'
 import { normalizeTint } from '../../tint'
+import { learnLinksInMarkdown } from '../../../lib/nodeLink'
 import { isRecord, text } from './shared'
 import { annotationsFromKnowledge } from '../../knowledgeAnnotations'
 
@@ -132,8 +133,10 @@ export const docKind: NodeKindSpec<'doc'> = {
 
   canvas: {
     width: CARD_W,
-    measureHeight(node) {
-      return docCardHeight(!!node.data.teaching.trim())
+    measureHeight(node, ctx) {
+      const body = node.data.teaching.trim()
+      const learn = ctx.learnOf?.(node.id) ?? learnLinksInMarkdown(body)
+      return docCardHeight(!!body, learn.length)
     },
     present(node, ctx) {
       const body = node.data.teaching.trim()
@@ -141,10 +144,12 @@ export const docKind: NodeKindSpec<'doc'> = {
       const claim = ctx.claimLabelOf?.(node.id) ?? ''
       const title = /^新文档( \d+)?$/.test(node.title) && claim ? claim : node.title
       const excerpt = body ? bodyExcerpt(body) : ''
+      const learn = ctx.learnOf?.(node.id) ?? learnLinksInMarkdown(body)
       return {
         title,
         subtitle: body ? `${body.length} 字` : '还没有正文',
         ...(excerpt ? { excerpt } : {}),
+        ...(learn.length ? { learn } : {}),
         ...(body ? {} : { blank: true }),
       }
     },
