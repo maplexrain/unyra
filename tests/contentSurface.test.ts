@@ -9,7 +9,7 @@
  * - PDF 页文字流用同一套规则，只是「源文」换成这一页的 textContent。
  */
 import { describe, expect, it } from 'vitest'
-import { bindPdfPage, bindTextRanges, pdfPageText, selectionSpan, surfaceTextOf } from '../src/lib/contentSurface'
+import { bindPdfPage, bindTextRanges, docSelection, pdfPageText, selectionSpan, surfaceTextOf } from '../src/lib/contentSurface'
 import { createPreviewSelectionLink } from '../src/components/learn/editor/selectionLink'
 
 const SOURCE = ['# 第一章', '', '连续 是 **连续** 的函数', '', '```', 'const a = 1', '```', ''].join('\n')
@@ -107,6 +107,36 @@ describe('selectionSpan：选区 → surface 区间', () => {
     const range = document.createRange()
     range.selectNodeContents(root.querySelector('p')!)
     expect(selectionSpan(root, range)).toBeNull()
+  })
+})
+
+describe('docSelection：渲染态选区 → SurfaceSelection', () => {
+  it('绑过区间的正文：词条、区间、doc 锚点都在，不会返回 null', () => {
+    const src = '连续 是 **连续** 的函数'
+    const root = mount('<p>连续 是 <strong>连续</strong> 的函数</p>')
+    bindTextRanges(root, src, 'doc')
+    const second = root.querySelector('strong')!.firstChild as Text
+    const range = document.createRange()
+    range.setStart(second, 0)
+    range.setEnd(second, 2)
+    const menu = docSelection(root, range, src, { caretX: 10, caretY: 20 })
+    expect(menu).not.toBeNull()
+    expect(menu!.term).toBe('连续')
+    expect(menu!.loc).toEqual({ start: src.lastIndexOf('连续'), end: src.lastIndexOf('连续') + 2 })
+    expect(menu!.anchor).toMatchObject({ type: 'doc', start: src.lastIndexOf('连续'), quote: '连续' })
+    expect(menu!.text).toBe('连续')
+  })
+
+  it('没绑区间时退回源文匹配，菜单照给（不静默消失）', () => {
+    const root = mount('<p>没绑过的一小段</p>')
+    const text = root.querySelector('p')!.firstChild as Text
+    const range = document.createRange()
+    range.setStart(text, 0)
+    range.setEnd(text, 3)
+    const menu = docSelection(root, range, '没绑过的一小段', { caretX: 10, caretY: 20 })
+    expect(menu).not.toBeNull()
+    expect(menu!.loc).toEqual({ start: 0, end: 3 })
+    expect(menu!.anchor.type).toBe('doc')
   })
 })
 

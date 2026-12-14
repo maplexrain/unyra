@@ -15,7 +15,7 @@
 export { bindTextRanges, markSurface, nearestSurface, selectionSpan, surfaceSpanAt, surfaceTextOf } from './bind'
 export type { SurfaceKind, SurfaceSpan } from './bind'
 export { bindSurface, mountExtras, patchExtras } from './extras'
-export { docSelection, normalizeSelectionText, readWindowSelection } from './doc'
+export { docSelection, excerptAround, normalizeSelectionText, readWindowSelection } from './doc'
 export { bindPdfPage, pdfPageText, pdfSelectionAt } from './pdf'
 export type { PdfPageSelection, PdfTextItemLike } from './pdf'
 export type { SurfaceSelection, SurfaceTarget } from './types'
