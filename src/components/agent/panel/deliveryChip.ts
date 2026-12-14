@@ -13,6 +13,7 @@ import { getNode, getParent } from '../../../learn/v4/selectors'
 import { chipResolveProblem, wsChipUserRel } from '../../../learn/chipRef'
 import { wsRefOfRel } from '../../../learn/workspace'
 import { goalDir } from '../../../learn/v4/paths'
+import { localPathOfFileNode } from '../../../learn/fileNodeCopy'
 import { liveLearnStore } from '../../../learn/store/live'
 import { userAbsPath } from '../../../lib/storage'
 import { resolveAliasUserRel } from '../../../learn/pathAliases'
@@ -51,6 +52,27 @@ function superChipOf(rec: NodeRecord, goalId?: string): ChipPayload {
     name: rec.title,
     goalId: rec.goalId || goalId,
   }
+}
+
+/**
+ * 一条绝对路径落在哪张超级文档文件卡上（没有就是普通文件）。
+ *
+ * 相对 `@files/名字.html` 在没有目标限定时会指向不同副本，所以先认交付账带的 goalId；
+ * 只在唯一命中时才跨目标猜。
+ */
+function superFileNodeAtPath(
+  store: LearnStore,
+  abs: string,
+  goalId?: string,
+): NodeRecord<'file'> | undefined {
+  const key = abs.replace(/\\/g, '/')
+  const hits = Object.values(store.nodes).filter((n): n is NodeRecord<'file'> => {
+    if (n.kind !== 'file') return false
+    const file = n as NodeRecord<'file'>
+    if (file.data.viewer !== 'superdoc') return false
+    return localPathOfFileNode(store, file)?.replace(/\\/g, '/') === key
+  })
+  return hits.find((n) => n.goalId === goalId) ?? (hits.length === 1 ? hits[0] : undefined)
 }
 
 function normPath(path: string): string {
@@ -112,7 +134,17 @@ export function deliveryChipOf(file: DeliveryFile, fallbackGoalId?: string): Chi
       const last = p.split('/').pop() ?? ''
       if (/^@files\//i.test(p) || /^@goal\//i.test(p)) {
         const abs = userAbsPath(rel)
-        if (abs) return { type: 'local', path: abs, title: file.note || last }
+        if (abs) {
+          /*
+            交付里写的可能是超级文档的**源文件**（`@files/x.html`），而不是它的 uuid：
+            这条路径能认出是哪张文件卡时，开查看器——把可交互 HTML 摊在文本编辑器里，
+            用户看到的就是一堆源码，「打不开」的观感和开错页签一样糟。
+          */
+          const store = liveLearnStore()
+          const owner = store ? superFileNodeAtPath(store, abs, goalId) : undefined
+          if (owner) return superChipOf(owner, goalId)
+          return { type: 'local', path: abs, title: file.note || last }
+        }
       }
       return { type: 'ws', path: p, goalId, nodeId: file.nodeId, title: file.note || last }
     }

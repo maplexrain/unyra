@@ -23,6 +23,7 @@ import { setLiveLearnStore } from '../src/learn/store/live'
 import { chipResolveProblem, tabRefFromChip } from '../src/learn/chipRef'
 import { tabRefForNode } from '../src/learn/nodeTab'
 import { deliveryChipOf } from '../src/components/agent/panel/deliveryChip'
+import { refreshStorageRoot, setUserScope } from '../src/lib/storage'
 
 const SD_TITLE = '函数与初等运算：输入边界实验室'
 const SD_ID = 'fc78c3ab-278b-4400-a504-a48d919a00ad'
@@ -127,5 +128,22 @@ describe('超级文档能打开 (superdoc opens)', () => {
 
   it('超级文档自己当 nodeId 的 super chip（新写法）直接开它自己', () => {
     expect(tabRefFromChip(store, { type: 'super', nodeId: SD_ID })).toEqual({ kind: 'super', nodeId: SD_ID })
+  })
+
+  it('交付账写的是超级文档的源文件（@files/x.html）：开查看器，而不是把源码摊进编辑器', async () => {
+    const win = globalThis as unknown as { mojiNative?: unknown }
+    const prev = win.mojiNative
+    win.mojiNative = { storage: { info: async () => ({ root: 'C:/data' }) } }
+    setUserScope('u1')
+    await refreshStorageRoot()
+    setLiveLearnStore(store)
+    try {
+      const chip = deliveryChipOf({ path: `@files/${SD_TITLE}.html`, goalId: 'gA', action: 'updated' })
+      expect(chip).toEqual({ type: 'super', nodeId: HOST_ID, name: SD_TITLE, goalId: 'gA' })
+      expect(chip && tabRefFromChip(store, chip)).toEqual({ kind: 'super', nodeId: SD_ID })
+    } finally {
+      setUserScope(null)
+      win.mojiNative = prev
+    }
   })
 })
