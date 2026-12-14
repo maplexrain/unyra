@@ -26,6 +26,8 @@ export interface PaletteTopItem {
   key: string
   label: string
   kind: NodeKind
+  /** 悬停 tip 里的一句话：这个节点拿来干什么（鼠标经过列表项时在右侧弹出） */
+  hint: string
   /** 带二级项：行本身仍可拖出普通节点，箭头负责开合 */
   expandable?: boolean
 }
@@ -35,25 +37,100 @@ export interface PaletteFileItem {
   label: string
   kind: NodeKind
   preset?: PalettePreset
+  /** 悬停 tip 里的一句话：这种文件拿来干什么 */
+  hint: string
 }
 
 export const PALETTE_TOP: PaletteTopItem[] = [
-  { key: 'doc', label: '文档', kind: 'doc' },
-  { key: 'file', label: '文件', kind: 'file', expandable: true },
-  { key: 'video', label: '视频', kind: 'video' },
-  { key: 'directory', label: '目录', kind: 'directory' },
-  { key: 'web', label: '网页', kind: 'web' },
-  { key: 'group', label: '归纳节点', kind: 'group' },
+  {
+    key: 'doc',
+    label: '文档',
+    kind: 'doc',
+    hint: '写讲解、笔记、总结这类长文本。拖到画布上就新建一份空文档，Agent 的写作与讲解都落在这里，可以逐段标注。',
+  },
+  {
+    key: 'file',
+    label: '文件',
+    kind: 'file',
+    expandable: true,
+    hint: '真实文件的节点：卡面直接对应磁盘上的那个文件，编辑即改盘。展开后可以挑具体承载（试卷 / 超级文档 / 课堂 / Markdown / TXT / Tex / Word）。',
+  },
+  {
+    key: 'video',
+    label: '视频',
+    kind: 'video',
+    hint: '放视频与时间轴笔记。导入本地视频后边看边记，笔记跟着时间点走，回头点笔记能跳回原处。',
+  },
+  {
+    key: 'directory',
+    label: '目录',
+    kind: 'directory',
+    hint: '给节点分组的目录卡。把同一主题的节点收在一处，图上按目录成片展开，节点多了也不散。',
+  },
+  {
+    key: 'web',
+    label: '网页',
+    kind: 'web',
+    hint: '挂一个网址。网页在页签里浏览，正文可以直接选中做标记与注解，不用把内容抄进本地文件。',
+  },
+  {
+    key: 'group',
+    label: '归纳节点',
+    kind: 'group',
+    hint: '把几个节点的共性收成一张卡：列出成员与要点，作为这一组的入口，成员仍然各自独立。',
+  },
 ]
 
 export const PALETTE_FILE_ITEMS: PaletteFileItem[] = [
-  { key: 'exam', label: '试卷', kind: 'file', preset: 'exam' },
-  { key: 'superdoc', label: '超级文档', kind: 'file', preset: 'superdoc' },
-  { key: 'classroom', label: '课堂', kind: 'file', preset: 'classroom' },
-  { key: 'markdown', label: 'Markdown', kind: 'file', preset: 'markdown' },
-  { key: 'txt', label: 'TXT', kind: 'file', preset: 'txt' },
-  { key: 'tex', label: 'Tex', kind: 'file', preset: 'tex' },
-  { key: 'word', label: 'Word', kind: 'file', preset: 'word' },
+  {
+    key: 'exam',
+    label: '试卷',
+    kind: 'file',
+    preset: 'exam',
+    hint: '可作答、可判分的试卷（.exam.xml）。出题、开考、交卷、阅卷都对着同一份文件，题目与作答缓存分开存。',
+  },
+  {
+    key: 'superdoc',
+    label: '超级文档',
+    kind: 'file',
+    preset: 'superdoc',
+    hint: '单文件交互讲义（HTML）。图表、动画、可点的演示都塞在一页里，打开就是成品，不依赖别的文件。',
+  },
+  {
+    key: 'classroom',
+    label: '课堂',
+    kind: 'file',
+    preset: 'classroom',
+    hint: '分幕讲解的课堂（.lesson.xml）。一幕一屏，按讲解节奏演给你看，适合把一段推导拆成几步。',
+  },
+  {
+    key: 'markdown',
+    label: 'Markdown',
+    kind: 'file',
+    preset: 'markdown',
+    hint: '最常用的文本文件（.md）。标题、列表、公式、代码都能写，编辑与预览随时切换。',
+  },
+  {
+    key: 'txt',
+    label: 'TXT',
+    kind: 'file',
+    preset: 'txt',
+    hint: '纯文本（.txt）。只存字、不带格式，适合速记、剪贴与临时草稿。',
+  },
+  {
+    key: 'tex',
+    label: 'Tex',
+    kind: 'file',
+    preset: 'tex',
+    hint: 'LaTeX 源码（.tex）。写数学排版，改源码的同时能看渲染结果，公式多的材料用它。',
+  },
+  {
+    key: 'word',
+    label: 'Word',
+    kind: 'file',
+    preset: 'word',
+    hint: 'Word 文档（.docx）。导入后内嵌编辑，公式、图表与版式保留原样，适合要交出去的正式材料。',
+  },
 ]
 
 /** 允许从列表拖出的节点种类（文件组里的二级项归一后也都落在这里） */

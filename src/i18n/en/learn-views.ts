@@ -674,6 +674,33 @@ const dict: Record<string, string> = {
   '文件节点：展开选择': 'File nodes: expand to choose',
   '展开文件节点': 'Expand file nodes',
   '收起文件节点': 'Collapse file nodes',
+  // ---------- 左侧节点列表的悬停说明（CanvasChrome 的 CanvasPalette，键=中文原文） ----------
+  '写讲解、笔记、总结这类长文本。拖到画布上就新建一份空文档，Agent 的写作与讲解都落在这里，可以逐段标注。':
+    'Long-form writing: explanations, notes, summaries. Dropping it on the canvas creates an empty doc; the agent writes and teaches here, and you can annotate it paragraph by paragraph.',
+  '真实文件的节点：卡面直接对应磁盘上的那个文件，编辑即改盘。展开后可以挑具体承载（试卷 / 超级文档 / 课堂 / Markdown / TXT / Tex / Word）。':
+    'A node for a real file: the card is that file on disk, so editing changes the file itself. Expand it to pick a concrete carrier (Exam / Super Doc / Classroom / Markdown / TXT / Tex / Word).',
+  '放视频与时间轴笔记。导入本地视频后边看边记，笔记跟着时间点走，回头点笔记能跳回原处。':
+    'Holds a video plus timeline notes. Import a local video, take notes while watching; each note is tied to a timestamp and jumps back to that moment.',
+  '给节点分组的目录卡。把同一主题的节点收在一处，图上按目录成片展开，节点多了也不散。':
+    'A folder card for grouping nodes. Keep one topic together so the canvas opens up by folder and stays readable as nodes pile up.',
+  '挂一个网址。网页在页签里浏览，正文可以直接选中做标记与注解，不用把内容抄进本地文件。':
+    'Attaches a web address. The page opens in a tab, and you can select its text to mark and annotate without copying anything into a local file.',
+  '把几个节点的共性收成一张卡：列出成员与要点，作为这一组的入口，成员仍然各自独立。':
+    'Collects what several nodes have in common into one card: it lists members and key points as the entry to the group, while members stay independent.',
+  '可作答、可判分的试卷（.exam.xml）。出题、开考、交卷、阅卷都对着同一份文件，题目与作答缓存分开存。':
+    'A test you can take and have graded (.exam.xml). Authoring, sitting, submitting, and grading all work on the same file; questions and attempt cache are stored separately.',
+  '单文件交互讲义（HTML）。图表、动画、可点的演示都塞在一页里，打开就是成品，不依赖别的文件。':
+    'A single-file interactive handout (HTML). Charts, animations, and clickable demos live on one page; it opens as a finished piece with no other dependencies.',
+  '分幕讲解的课堂（.lesson.xml）。一幕一屏，按讲解节奏演给你看，适合把一段推导拆成几步。':
+    'A scene-by-scene classroom (.lesson.xml). One screen per scene, played at a teaching pace — good for splitting a derivation into steps.',
+  '最常用的文本文件（.md）。标题、列表、公式、代码都能写，编辑与预览随时切换。':
+    'The everyday text file (.md). Headings, lists, formulas, and code all work, and you can switch between editing and preview at any time.',
+  '纯文本（.txt）。只存字、不带格式，适合速记、剪贴与临时草稿。':
+    'Plain text (.txt). Characters only, no formatting — good for quick notes, pasting, and scratch drafts.',
+  'LaTeX 源码（.tex）。写数学排版，改源码的同时能看渲染结果，公式多的材料用它。':
+    'LaTeX source (.tex). Write mathematical typesetting and see the rendered result while editing — use it for formula-heavy material.',
+  'Word 文档（.docx）。导入后内嵌编辑，公式、图表与版式保留原样，适合要交出去的正式材料。':
+    'A Word document (.docx). Edit it inline after importing; formulas, charts, and layout stay intact — good for formal material you hand over.',
   '编辑标题': 'Edit title',
   '新建目标后，画布默认是一张纯净的空白宇宙。左侧悬浮列表提供目录、文件、网页、归纳节点四个一级项；展开「文件」还能拖出文档、试卷、视频、超级文档、课堂、Markdown、TXT、Tex、Word。拖到画布空白处即可创建独立实体，拖到卡片上则能快速建立从属连接。':
     'After creating a new goal, the canvas starts as a pristine universe. The floating left palette has four top-level groups: Folder, Files, Web, and Group node. Expand Files to drag out Doc, Exam, Video, Super Doc, Classroom, Markdown, TXT, Tex, or Word. Drop on empty canvas to create a standalone entity, or drop onto a card to attach.',

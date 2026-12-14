@@ -68,6 +68,14 @@
   padding: 7px;
   overflow-y: auto;
   border-radius: 10px;
+  /*
+   * 面板本身透明：左侧列表只留每一行自己的底色，不再套一层毛玻璃底板。
+   * 底色 / 描边 / 阴影 / 模糊都从 .topo-panel 上卸掉，panning 收起时只剩行淡出。
+   */
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
   transform-origin: left top;
   animation: topo-rise 520ms var(--topo-ease) backwards;
   transition:
@@ -96,6 +104,7 @@
 }
 
 .topo-palette-item {
+  position: relative;
   display: flex;
   width: 100%;
   min-height: 34px;
@@ -103,7 +112,8 @@
   gap: 8px;
   border-radius: 7px;
   border: 1px solid transparent;
-  background: transparent;
+  /* 面板透明了，每一行自己要有底色，才压得住画布上的点阵 */
+  background: color-mix(in oklab, var(--color-card) 94%, transparent);
   padding: 0 8px;
   text-align: left;
   color: var(--color-ink);
@@ -114,7 +124,7 @@
     translate 180ms var(--topo-ease);
 }
 .topo-palette-item:hover {
-  background: color-mix(in oklab, var(--tone) 10%, transparent);
+  background: color-mix(in oklab, var(--tone) 12%, var(--color-card));
   border-color: color-mix(in oklab, var(--tone) 30%, transparent);
 }
 .topo-palette-item:active {
@@ -184,6 +194,8 @@
   min-height: 29px;
   gap: 7px;
   padding: 0 7px;
+  /* 二级项比一级项再淡一档：层级靠底色深浅读出来，不靠缩进 */
+  background: color-mix(in oklab, var(--color-card) 86%, transparent);
 }
 .topo-palette-subitem .topo-palette-icon {
   height: 20px;
@@ -201,6 +213,66 @@
 }
 .topo-palette-subitem:hover .topo-palette-label {
   color: var(--color-ink);
+}
+
+/*
+ * 悬停 tip：挂在 body 上（列表自己 overflow-y: auto，绝对定位会被裁）。
+ * 坐标由 JS 按行矩形算：left = 行右缘 + 10，top = 行垂直中心（这里 -50% 回正）。
+ */
+.topo-palette-tip {
+  position: fixed;
+  /* 必须压过 .topo-overlay（StructOverlay 里的 z-[80]）：tip 挂在 body 上，是它的兄弟层，
+     原来写 60 会被整张画布盖住——DOM 在、样式也对，就是看不见 */
+  z-index: 95;
+  width: 248px;
+  max-width: calc(100vw - 24px);
+  translate: 0 -50%;
+  padding: 9px 11px 10px;
+  border-radius: 10px;
+  /* 描边与底色都掺一点该节点的 tone：纯卡色贴在纸面画布上几乎看不见 */
+  border: 1px solid color-mix(in oklab, var(--tone) 34%, var(--color-line));
+  background: color-mix(in oklab, var(--tone) 5%, var(--color-card));
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--color-ink) 5%, transparent),
+    0 18px 40px -18px color-mix(in srgb, var(--color-ink) 38%, transparent);
+  pointer-events: none;
+  animation: topo-tip-in 140ms var(--topo-ease);
+}
+/* 指向被悬停那一行的小尖角（菱形的一半，底色/描边跟着 tip 走） */
+.topo-palette-tip::before {
+  content: '';
+  position: absolute;
+  left: -5px;
+  top: 50%;
+  height: 8px;
+  width: 8px;
+  translate: 0 -50%;
+  rotate: 45deg;
+  border-left: 1px solid color-mix(in oklab, var(--tone) 34%, var(--color-line));
+  border-bottom: 1px solid color-mix(in oklab, var(--tone) 34%, var(--color-line));
+  background: inherit;
+}
+.topo-palette-tip-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: color-mix(in oklab, var(--tone) 68%, var(--color-ink));
+}
+.topo-palette-tip-text {
+  margin-top: 4px;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--color-ink-soft);
+}
+@keyframes topo-tip-in {
+  from {
+    opacity: 0;
+    translate: -4px -50%;
+  }
+  to {
+    opacity: 1;
+    translate: 0 -50%;
+  }
 }
 
 /* 右下角工具组 */
@@ -567,6 +639,7 @@
 @media (prefers-reduced-motion: reduce) {
   .topo-palette,
   .topo-palette-item,
+  .topo-palette-tip,
   .topo-controls,
   .topo-minimap,
   .topo-ghost,
