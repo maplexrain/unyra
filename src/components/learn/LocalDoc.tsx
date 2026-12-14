@@ -24,12 +24,8 @@ import LiveSplitPreview from './editor/LiveSplitPreview'
 import { toggleEditorPreview } from './editor/previewBus'
 import { DocContextMenu } from './note/docContextMenu'
 import { useDocContextMenu, type SourceSpan } from './note/useDocContextMenu'
-import { useSelectionMenu } from './note/useSelectionMenu'
-import { SelectionMenuPopup, type MenuAction } from './note/selectionMenu'
-import { useAnnotationLayer } from './note/useAnnotationLayer'
+import { useSurfaceSelection, type SurfaceAnnotationStore } from './surface/useSurfaceSelection'
 import { useLocalDocAnnotations } from './localDocAnnotations'
-import { canAnnotate } from '../../lib/annotation'
-import { annotationDomKey } from '../../learn/annotationModel'
 import { excerptAround } from '../../lib/contentSurface'
 import { generateUnderstandExplanation, type UnderstandRequest } from '../../learn/ai/understand'
 import ZenResizeHandles from './workspace/ZenResizeHandles'
@@ -366,7 +362,7 @@ export default function LocalDoc({
   /*
    * 注解层：文件浏览页的标记 / 注解 /「了解」都落在这里（见 localDocAnnotations）。
    * 绑定到文件节点时写节点，未绑定的外部文件退回本地存储——与 PDF 的本地回落同一思路。
-   * 选词菜单本身仍是 note/useSelectionMenu 的那一套：这一层只提供「选区是哪儿」的数据。
+   * 选区菜单与三项动作交给内容渲染显示层的通用控制器，这里只给「存在哪儿」。
    */
   const { annotations, saveAnnotation, deleteAnnotation, upsertUnderstand } = useLocalDocAnnotations({
     path,
@@ -374,144 +370,51 @@ export default function LocalDoc({
     nodeAnnotations,
     onUpdateNode: onPdfUpdateNode,
   })
-  /** 「了解」在途：菜单项先禁用，避免连点两下打两次模型 */
-  const [understanding, setUnderstanding] = useState(false)
 
-  /*
-   * 词条还注解得了吗：与节点文档页同一个口径（term 为空 / 在渲染结果里已经匹配不上）。
-   * 判断落在渲染结果上——词条是跨元素选出来的，源文里没有这段连续文字是正常的。
-   */
-  const cannotAnnotate = (term: string): boolean => {
-    if (!term) {
-      onToast?.(t('选中的内容里没有可注解的文字'))
-      return true
-    }
-    const body = bodyRef.current
-    if (!body || !canAnnotate(body, term)) {
-      onToast?.(t('该词已不在正文中，无法注解'))
-      return true
-    }
-    return false
-  }
-
-  const {
-    menu,
-    menuRef,
-    noteRef,
-    noting,
-    setNoting,
-    note,
-    setNote,
-    menuMounted,
-    menuClosing,
-    dismiss,
-  } = useSelectionMenu({ bodyRef, content: text, html })
-
-  const { dialog: noteDialogEl, openNote, annotationActions } = useAnnotationLayer({
-    annotations,
-    cannotAnnotate,
-    onSaveAnnotation: saveAnnotation,
-    onDeleteAnnotation: deleteAnnotation,
-  })
+  const surfaceStore = useMemo<SurfaceAnnotationStore>(
+    () => ({
+      annotations,
+      save: ({ term, body, style, occurrence, anchor, existingId }) => {
+        saveAnnotation(term, body, style, occurrence, anchor, existingId)
+      },
+      remove: deleteAnnotation,
+      saveUnderstand: upsertUnderstand,
+    }),
+    [annotations, saveAnnotation, deleteAnnotation, upsertUnderstand],
+  )
 
   /**
    * 「了解」：直接用理解 Agent 生成释义，落到同锚点的一条 understand 注解上。
    * 没有追问面板（本地文件没有页签聊天上下文），释义本身仍然可悬停查看。
+   * 边生成边写，释义在正文里是逐段长出来的；抛错由控制器统一提示。
    */
-  const doUnderstand = async (): Promise<void> => {
-    if (!menu) return
-    const picked = menu
-    const term = picked.term
-    const snippet = picked.text
-    const anchor = picked.anchor
-    const occurrence = picked.occurrence
-    dismiss()
-    if (cannotAnnotate(term)) return
-    const request: UnderstandRequest = {
-      term,
-      tab: {
-        kind: 'doc',
-        title: name,
-        detail: path,
-        surroundings: excerptAround(text, term, occurrence),
-      },
-    }
-    setUnderstanding(true)
-    try {
-      await generateUnderstandExplanation({
-        request,
-        onWrite: (body) => upsertUnderstand(term, anchor, body),
-      })
-      onToast?.(t('已了解「{0}」', snippet.length > 24 ? `${snippet.slice(0, 24)}…` : snippet))
-    } catch (err) {
-      onToast?.(err instanceof Error ? err.message : t('了解失败，请重试'))
-    } finally {
-      setUnderstanding(false)
-    }
-  }
-
-  /** 菜单里「注解」输入框的直接保存：命中既有注解就改那一条，否则按精确 anchor 新建 */
-  const saveInlineNote = (body: string): boolean => {
-    if (!menu) return false
-    const term = menu.term ?? ''
-    const occurrence = menu.occurrence ?? 0
-    const hit = [...(menu.targets ?? [])].reverse().find(
-      (target) => annotations.some((a) => annotationDomKey(a) === target.id),
-    )
-    dismiss()
-    saveAnnotation(
-      term,
-      body.trim(),
-      undefined,
-      hit?.occurrence ?? occurrence,
-      menu.anchor ?? { type: 'term', term, occurrence },
-      hit?.id,
-    )
-    onToast?.(hit ? t('已更新「{0}」的注解', term) : t('已为「{0}」添加注解', term))
-    return true
-  }
-
-  /**
-   * 一项真正做什么：与节点文档页的 runAction 同一套语义（标记 toggle、注解开框、了解）。
-   * 动作收在这一个 switch 里，菜单只负责长相与数字键。
-   */
-  const runAction = (key: MenuAction['key']): void => {
-    if (!menu) return
-    if (key === 'understand') {
-      void doUnderstand()
-      return
-    }
-    if (key === 'mark') {
-      const term = menu.term ?? ''
-      const occurrence = menu.occurrence ?? 0
-      const anchor = menu.anchor ?? { type: 'term' as const, term, occurrence }
-      const targets = menu.targets ?? []
-      dismiss()
-      if (!term) return
-      const markTarget = [...targets].reverse().find((target) => target.mark)
-      if (markTarget) {
-        deleteAnnotation(markTarget.id)
-        onToast?.(t('已取消标记'))
-        return
+  const selection = useSurfaceSelection({
+    rootRef: bodyRef,
+    content: text,
+    html,
+    store: surfaceStore,
+    understand: async ({ term, occurrence, text: snippet, anchor }) => {
+      const request: UnderstandRequest = {
+        term,
+        tab: {
+          kind: 'doc',
+          title: name,
+          detail: path,
+          surroundings: excerptAround(text, term, occurrence),
+        },
       }
-      if (targets.some((target) => target.hasBody)) {
-        onToast?.(t('这里已有注解，请先修改或删除那条注解'))
-        return
+      try {
+        await generateUnderstandExplanation({
+          request,
+          onWrite: (body) => upsertUnderstand(term, anchor, body),
+        })
+        onToast?.(t('已了解「{0}」', snippet.length > 24 ? `${snippet.slice(0, 24)}…` : snippet))
+      } catch (err) {
+        onToast?.(err instanceof Error ? err.message : t('了解失败，请重试'))
       }
-      saveAnnotation(term, '', undefined, occurrence, anchor)
-      onToast?.(t('已标记'))
-      return
-    }
-    // 注解：用 term（按选区 DOM 重取的词条），精确位置用 menu.anchor
-    const term = menu.term ?? ''
-    const occurrence = menu.occurrence ?? 0
-    const screenAnchor = { x: menu.caretX, y: menu.caretY }
-    const hit = [...(menu.targets ?? [])].reverse().find(
-      (target) => annotations.some((a) => annotationDomKey(a) === target.id),
-    )
-    dismiss()
-    openNote(term, occurrence, screenAnchor, menu.anchor ?? { type: 'term', term, occurrence }, hit?.id)
-  }
+    },
+    onToast,
+  })
 
   // 监听定位请求（在预览视图中平滑滚动到对应段落）
   useEffect(() => {
@@ -774,7 +677,7 @@ export default function LocalDoc({
                   html={html}
                   resolveLocalImage={resolveLocalImage}
                   annotations={annotations}
-                  annotationActions={annotationActions}
+                  annotationActions={selection.annotationActions}
                   annotationSource={text}
                 />
               </div>
@@ -800,36 +703,11 @@ export default function LocalDoc({
             />
           )}
 
-          {/* 划词菜单（与节点文档页同一份卡片）：位置由 note/useSelectionMenu 量好 */}
-          {menuMounted && (
-            <SelectionMenuPopup
-              menu={menu}
-              pending={understanding}
-              menuRef={menuRef}
-              noteRef={noteRef}
-              noting={noting}
-              note={note}
-              setNote={setNote}
-              setNoting={setNoting}
-              existingNote={
-                menu
-                  ? annotations.find(
-                      (a) =>
-                        a.kind === 'note' &&
-                        !!a.body.trim() &&
-                        !!menu.targets?.some((target) => target.id === annotationDomKey(a)),
-                    )?.body
-                  : ''
-              }
-              onSaveNote={saveInlineNote}
-              menuClosing={menuClosing}
-              runAction={runAction}
-              onClose={dismiss}
-            />
-          )}
+          {/* 划词菜单（与节点文档页同一份卡片）：位置与开合都在内容渲染层 */}
+          {selection.overlay}
 
           {/* 注解输入区（见 note/useAnnotationLayer） */}
-          {noteDialogEl}
+          {selection.noteDialog}
         </div>
       )}
     </>

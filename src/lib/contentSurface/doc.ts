@@ -1,7 +1,7 @@
 /**
  * 文档类 surface（Markdown / TeX / Typst 渲染出来的正文）的选区读取。
  *
- * 从 note/useSelectionMenu 的 mouseup 处理里搬出来的：那段逻辑本来就是「渲染态选区 →
+ * 原先埋在选区菜单 hook 的 mouseup 处理里：那段逻辑本来就是「渲染态选区 →
  * 一份可持久化的 Annotation」，与菜单怎么摆、点下去开哪个面板无关。收进 surface 层之后，
  * 分栏预览、本地文件预览与节点文档页走的是同一套坐标口径。
  */

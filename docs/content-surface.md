@@ -47,8 +47,8 @@
 - `anchor`：持久化位置（doc 区间或 pdf 页码 + 矩形）；
 - `targets` / `hasMark`：选区真正碰到的既有标注（按 id），标记 toggle 只认它。
 
-文档页的选词菜单（`note/useSelectionMenu`）不再自己算这些，改调 `docSelection`；
-菜单卡片本体（`selection/SelectionMenuCard`）与 PDF、网页页签本就是同一份。
+文档页的选区读取复用 `docSelection()`，但**不再自己写菜单与动作**：所有浏览页共用一个
+`components/learn/surface/useSurfaceSelection`（见下节「菜单与动作只有一份」）。
 
 ### 额外信息怎么挂
 
@@ -63,12 +63,31 @@
 新插进来的包裹 span 就是没有区间的一层壳。换主题、换字号、重渲染都不会把标注的内容弄丢，
 也不会因为删一条标注而改动正文。
 
+### 菜单与动作只有一份
+
+`components/learn/surface/useSurfaceSelection` 是这一层的**选区菜单控制器**。页面接上它，
+就同时拥有「选中文字 → 弹菜单 → 标记 / 注解 / 了解」整条链路，不必按文件类型各写一套：
+
+- 页面给 `rootRef` + `content`（+ 渲染结果 `html`），必要时给一个 `read` 读取器
+  （缺省就是文档读取器 `docSelection`，PDF / 网页以后可换成自己的）；
+- 页面给 `SurfaceAnnotationStore`：`annotations` / `save` / `remove` / 可选 `saveUnderstand`。
+  **怎么存是适配器的事**：节点写节点、外部文件写节点或 localStorage、PDF 写页内矩形；
+- 页面给 `SurfaceUnderstandHandler`：返回字符串由控制器落 `saveUnderstand` 并提示；
+  返回 void 表示页面自己处理（节点文档页打开追问面板，本地文件边生成边写入正文）。
+
+控制器统一负责：mouseup / 选区变化、菜单定位、数字键、Esc 与滚动收起、标记的 toggle 语义、
+「已有注解时不允许再标」、注解命中哪一条、了解前先 dismiss 与词条校验。页面里不该再出现
+第二份 `runAction` / `saveInlineNote` / `doUnderstand`。
+
+没接「了解」的页面传 `canUnderstand={false}`（控制器自动判断），菜单不会画出点了没反应的项。
+
 ### 文件浏览页（LocalDoc）也走同一套
 
-本地 / 工作区的 markdown、tex、typ 阅读页（`components/learn/LocalDoc`）不再只有右键菜单：
+本地 / 工作区的 markdown、tex、typ 阅读页（`components/learn/LocalDoc`）与节点文档页共用
+**同一个控制器**：
 
-- 选词菜单（`note/useSelectionMenu` + `SelectionMenuPopup`）与节点文档页是同一份卡片，
-  「标记 / 注解 / 了解」三个动作都在；词条校验也共用 `canAnnotate`。
+- 选词菜单与「标记 / 注解 / 了解」三个动作全部来自 `useSurfaceSelection`，页面只提供
+  `useLocalDocAnnotations` 这一份存储适配器；词条校验也共用 `canAnnotate`。
 - 注解存储见 `components/learn/localDocAnnotations`：**绑定到文件节点时唯一真相在节点上**
   （`onUpdateNode({ annotations })`），未绑定的外部文件退回 localStorage（按路径分键）；
   从未绑定变成已绑定的那一刻，本地那份合并进节点，用户做过的标记不会消失。
@@ -81,7 +100,8 @@
    OCR 挂贴在 `OcrTextOverlay` 里已经按行文字绑好）；
 2. 有额外信息要挂的话，按 `mountExtras` → `bindSurface` 的顺序走；
 3. 选区交给 `selectionSpan(root, range)` 得到区间；
-4. 菜单与写入复用现有的 `SurfaceSelection` 形状；持久化锚点不适用就自己加一个 `type`。
+4. 给这一页接 `surface/useSurfaceSelection`（`read` 换成本载体的读取器，`store` 换成本载体的
+   注解存储），菜单与三项动作即自动具备；持久化锚点不适用就自己加一个 `type`。
 
 ## 分栏预览 → 编辑栏联动
 
