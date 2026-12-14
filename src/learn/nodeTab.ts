@@ -14,6 +14,7 @@
 import type { LearnStore, TabRef } from './types'
 import type { NodeRecord } from './v4/types'
 import { localPathOfFileNode } from './fileNodeCopy'
+import { getNode } from './v4/selectors'
 
 /** 节点 → 页签身份；没有可打开形态的节点（目录、归纳）返回 null */
 export function tabRefForNode(store: LearnStore, node: NodeRecord): TabRef | null {
@@ -62,4 +63,30 @@ export function tabRefForNode(store: LearnStore, node: NodeRecord): TabRef | nul
     default:
       return null
   }
+}
+
+/**
+ * 指向「已经开不出 super 页签的节点」的超级文档页签 id。
+ *
+ * 用途：Agent 把一份超级文档删掉之后，留着指向空处的页签点开是一片空白，得剪掉。
+ * 判据必须是**同一个权威**（tabRefForNode），不能再去认某一种节点形态：
+ * 超级文档有 `superdoc` 节点与 `file` + `viewer:'superdoc'` 两种形态，
+ * 只认其中一种的写法会把另一种的页签当成「文档已删」，刚开出来就关掉。
+ */
+export function deadSuperTabIds(store: LearnStore, docArea: LearnStore['docArea']): string[] {
+  const out: string[] = []
+  for (const group of docArea.groups) {
+    for (const tab of group.tabs) {
+      const ref = tab.ref
+      if (ref.kind !== 'super') continue
+      const node = getNode(store, ref.nodeId)
+      if (!node) {
+        out.push(tab.id)
+        continue
+      }
+      const home = tabRefForNode(store, node)
+      if (!(home && home.kind === 'super' && home.nodeId === ref.nodeId)) out.push(tab.id)
+    }
+  }
+  return out
 }
