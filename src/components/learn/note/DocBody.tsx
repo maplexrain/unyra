@@ -7,10 +7,11 @@
  * **遮罩层外面**：它是 fixed + 视口坐标，位置不受 DOM 层级影响；留在里面反而会被
  * 两端渐隐的 mask 一起淡掉（它常常正好贴着正文上沿出现）。
  */
-import { memo, type ReactNode, type RefObject } from 'react'
+import { memo, useMemo, type ReactNode, type RefObject } from 'react'
 import { BookOpen, PenLine, Sparkles } from 'lucide-react'
 import MarkdownView from '../../MarkdownView'
 import { TyporaLiveEditor } from './TyporaLiveEditor'
+import { LearnConceptIndex } from './LearnConceptIndex'
 import WaveBars from '../../WaveBars'
 import type { Annotation, DocKind, DocNotepadItem } from '../../../learn/types'
 import { annotationAnchorKey, annotationAnchorOf, annotationDomKey } from '../../../learn/annotationModel'
@@ -20,6 +21,7 @@ import { serializeStyle } from '../../../lib/annotationStyle'
 import type { LocalImageResolver } from '../../../lib/docImages'
 import { copySelectionAsMarkdown } from '../../../lib/copySource'
 import { fadeMask, useScrollEdges } from '../../../lib/scrollFade'
+import { learnLinksInMarkdown } from '../../../lib/nodeLink'
 import ZenResizeHandles from '../workspace/ZenResizeHandles'
 import { t } from '../../../i18n'
 
@@ -54,6 +56,8 @@ interface Props {
   resolveLocalImage?: LocalImageResolver
   /** 浮在正文这一层上的东西（选词菜单）：位置与开合由上层管，这里只负责插回原位 */
   overlay?: ReactNode
+  /** 点击正文下方的概念索引：沿用正文 learn 链接的跳转/创建入口 */
+  onLearnConcept?: (term: string, hint?: string, at?: string) => void
   onEditContent?: (next: string) => void
   notepads?: DocNotepadItem[]
   onUpdateNotepad?: (id: string, content: string) => void
@@ -106,6 +110,7 @@ function areDocBodyPropsEqual(prev: Props, next: Props): boolean {
   if (prev.active !== next.active) return false
   if (prev.nodeId !== next.nodeId) return false
   if (prev.overlay !== next.overlay) return false
+  if (prev.onLearnConcept !== next.onLearnConcept) return false
   if (prev.resolveLocalImage !== next.resolveLocalImage) return false
   if (prev.scrollRef !== next.scrollRef || prev.bodyRef !== next.bodyRef) return false
   if (!sameAnnotations(prev.annotations, next.annotations)) return false
@@ -131,6 +136,7 @@ export const DocBody = memo(function DocBody({
   annotationActions,
   resolveLocalImage,
   overlay,
+  onLearnConcept,
   onEditContent,
   notepads,
   onUpdateNotepad,
@@ -141,6 +147,10 @@ export const DocBody = memo(function DocBody({
   /* 两端渐隐：滚到头就摘掉那一端（判据与代价见 lib/scrollFade） */
   const scrollEdges = useScrollEdges(scrollRef)
   const mask = fadeMask(scrollEdges)
+  const learnEntries = useMemo(
+    () => (onLearnConcept ? learnLinksInMarkdown(content) : []),
+    [content, onLearnConcept],
+  )
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
@@ -209,6 +219,15 @@ export const DocBody = memo(function DocBody({
                 )}
               </>)}
             </div>
+
+            {/* 正文下方的概念索引：链接散在长文里时按出现顺序汇总，点击仍走 learn 入口 */}
+            {onLearnConcept && learnEntries.length > 0 && (
+              <LearnConceptIndex
+                entries={learnEntries}
+                knownConceptKeys={knownConceptKeys}
+                onOpen={(entry) => onLearnConcept(entry.term, entry.hint || undefined, entry.at || undefined)}
+              />
+            )}
           </div>
         </div>
       </div>
