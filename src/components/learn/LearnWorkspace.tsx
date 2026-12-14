@@ -86,6 +86,7 @@ import { revealLocalFile, revealPath } from '../../lib/storage'
 import { useAppearance } from '../../lib/appearance'
 import GlobalResourceExplorer, { TOGGLE_EXPLORER_EVENT } from './resource-explorer/GlobalResourceExplorer'
 import { useLearnStore } from '../../learn/useLearnStore'
+import { deadSuperTabIds } from '../../learn/nodeTab'
 
 import { syncProxyHosts } from '../../ai/http'
 import {
@@ -675,16 +676,14 @@ export default function LearnWorkspace({
    * 超级文档被删（多半是 Agent 干的）之后，指向它的页签一并关掉。
    * 留着一个指向空处的页签，点开是一片空白，没人能想到是「文档刚被删了」；
    * 笔记走的也是同一条路（store 归一化与删除入口各自剪），这里补上 Agent 那条路。
+   *
+   * 判据只有一条：**这个节点现在还开不出 super 页签吗**（见 learn/nodeTab 的 tabRefForNode）。
+   * 超级文档有两种形态——老的 `superdoc` 节点、新的 `file` + `data.viewer:'superdoc'` 文件卡；
+   * 只认其中一种，另一种的页签刚开出来就会被这条清理当成「文档已删」关掉，
+   * 用户看到的是「点一下，页签闪一下就没了」。
    */
   useEffect(() => {
-    const doomed = allTabs(store.docArea)
-      .filter((t) => {
-        // 先提一笔再判：属性收窄穿不进内层回调，直接用 t.ref.name 会丢掉 super 这一支
-        const ref = t.ref
-        if (ref.kind !== 'super') return false
-        return !getNodeOfKind(store, ref.nodeId, 'superdoc')
-      })
-      .map((t) => t.id)
+    const doomed = deadSuperTabIds(store, store.docArea)
     if (!doomed.length) return
     const s = getLatest()
     set({ ...s, docArea: closeIds(s.docArea, doomed) })
