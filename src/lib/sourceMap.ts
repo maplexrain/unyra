@@ -27,8 +27,13 @@ function accepts(node: Text): boolean {
   return node.data.length > 0
 }
 
-/** 按文档顺序收集可映射的文本节点 */
-function acceptedTextNodes(root: HTMLElement): Text[] {
+/**
+ * 按文档顺序收集可映射的文本节点。
+ *
+ * 导出给内容渲染显示层（lib/contentSurface）复用：绑定源文区间与「选区 → 源文」
+ * 必须是同一份「什么算正文文字」的口径，两处各写一遍迟早会漂。
+ */
+export function acceptedTextNodes(root: HTMLElement): Text[] {
   const doc = root.ownerDocument
   const walker = doc.createTreeWalker(root, 4 /* SHOW_TEXT */, {
     acceptNode: (n) => (accepts(n as Text) ? 1 /* ACCEPT */ : 2 /* REJECT */),
@@ -46,7 +51,7 @@ function acceptedTextNodes(root: HTMLElement): Text[] {
  * 从 from 起在源文里定位 needle。优先精确匹配；渲染会把源文里的换行/多空格
  * 折叠成单个空格，因此再加一轮「空白不敏感」匹配。
  */
-function findFrom(source: string, needle: string, from: number): Span | null {
+export function findFrom(source: string, needle: string, from: number): Span | null {
   if (!needle) return null
   const direct = source.indexOf(needle, from)
   if (direct >= 0) return { start: direct, end: direct + needle.length }
@@ -62,8 +67,10 @@ function findFrom(source: string, needle: string, from: number): Span | null {
 /**
  * 把节点内的渲染偏移换成源文偏移。渲染文本与源文片段只在空白处有差别，
  * 因此同步推进两个游标：相等就一起走，源文多出的空白单独跳过。
+ *
+ * 导出给内容渲染显示层：它拿同一套规则把选区端点换成源文偏移。
  */
-function offsetWithin(rendered: string, raw: string, offset: number): number {
+export function offsetWithin(rendered: string, raw: string, offset: number): number {
   let ri = 0
   let si = 0
   while (ri < offset && si < raw.length) {
@@ -106,7 +113,7 @@ function lastTextIn(node: Node): Text | null {
 }
 
 /** 锚点容器不是文本节点（如整段/整个标题被选中）时，向邻近找可映射的文本节点 */
-function anchorText(container: Node, offset: number, forward: boolean): Text | null {
+export function anchorTextOf(container: Node, offset: number, forward: boolean): Text | null {
   if (container.nodeType === 3) return container as Text
   const pick = (from: Node | null, back: boolean): Text | null => {
     let n = from
@@ -156,9 +163,9 @@ export function mapRangeToSource(
   const startContainer = range.startContainer
   const endContainer = range.endContainer
   const startNode =
-    startContainer.nodeType === 3 ? (startContainer as Text) : anchorText(startContainer, range.startOffset, true)
+    startContainer.nodeType === 3 ? (startContainer as Text) : anchorTextOf(startContainer, range.startOffset, true)
   const endNode =
-    endContainer.nodeType === 3 ? (endContainer as Text) : anchorText(endContainer, range.endOffset, false)
+    endContainer.nodeType === 3 ? (endContainer as Text) : anchorTextOf(endContainer, range.endOffset, false)
   if (!startNode || !endNode) return null
 
   const startSpan = index.get(startNode)

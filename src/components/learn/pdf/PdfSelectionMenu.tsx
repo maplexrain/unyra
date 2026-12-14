@@ -25,6 +25,11 @@ export interface PdfSelection {
   /** 浮层的视口锚点（选区第一行左下角） */
   x: number
   y: number
+  /**
+   * 选区在本页文字流里的字符区间（见 lib/contentSurface/pdf）。
+   * 持久化仍按目录百分比矩形——缩放、重新渲染都不影响；这一份只说明「选了第几个字」。
+   */
+  loc?: { start: number; end: number } | null
 }
 
 interface Props {

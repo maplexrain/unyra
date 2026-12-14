@@ -2,9 +2,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import type { Annotation } from '../learn/types'
 import {
   endAnnotationPreview,
-  hydrateAnnotations,
   setAnnotationActions,
-  syncAnnotations,
   type AnnotationActions,
 } from '../lib/annotation'
 import { annotationAnchorKey, annotationAnchorOf, annotationDomKey } from '../learn/annotationModel'
@@ -29,6 +27,7 @@ import { hydrateDocumentFences } from '../lib/documentFences'
 import { hydrateLatexMath } from '../lib/latex/hydrate'
 import { hydrateStaticFiles } from '../lib/staticView'
 import { normalizeKey } from '../learn/v4/view'
+import { bindSurface, mountExtras, patchExtras } from '../lib/contentSurface'
 import { countFollowUps } from '../../shared/understandFollowUp'
 import { planDocChunks, totalEstimatedHeight, type DocChunk } from '../lib/docChunks'
 import { DOC_CONTENT_MOUNTED } from '../lib/docRenderEvents'
@@ -271,12 +270,15 @@ const MarkdownView = memo(function MarkdownView({
     }
     // 注解必须等整篇 DOM 到位再套：doc anchor 的源文区间与同一词条的 occurrence
     // 都依赖完整正文。其余围栏/公式在分片挂载时已经处理过。
-    add(hydrateAnnotations(el, parsed, actionsRef.current, sourceRef.current))
+    add(mountExtras(el, parsed, actionsRef.current, sourceRef.current ?? undefined))
     markLearnLinks(el, knownFrom(learnSigRef.current))
     add(hydrateStaticFiles(el))
     add(hydrateChipTokens(el))
     hydrateDocTailwind(el)
     el.style.removeProperty('min-height')
+    // 内容渲染显示层：整篇 DOM 齐了才绑区间（doc anchor 与 occurrence 都依赖完整正文，
+    // 注解也在这一步之后挂上去，绑出来的元素既包括正文也包括注解的包裹 span）
+    if (sourceRef.current) bindSurface(el, sourceRef.current)
     hydratedRef.current = true
     notifyDocContent(el)
   }
@@ -291,13 +293,14 @@ const MarkdownView = memo(function MarkdownView({
       if (typeof fn === 'function') cleanups.push(fn)
     }
     hydrateDocTailwind(el)
-    add(hydrateAnnotations(el, annotationsRef.current ?? [], actionsRef.current, sourceRef.current))
+    add(mountExtras(el, annotationsRef.current ?? [], actionsRef.current, sourceRef.current ?? undefined))
     markLearnLinks(el, knownFrom(learnSigRef.current))
     add(hydrateDocumentFences(el))
     add(hydrateLatexMath(el))
     add(hydrateStaticFiles(el))
     add(hydrateChipTokens(el))
     appliedRef.current = annotationsRef.current ?? []
+    if (sourceRef.current) bindSurface(el, sourceRef.current)
     hydratedRef.current = true
     return () => {
       for (let i = cleanups.length - 1; i >= 0; i -= 1) {
@@ -420,7 +423,9 @@ const MarkdownView = memo(function MarkdownView({
     // 预览会话先收尾：正文不再重建，预览期临时包出来的 span 与写进内联样式的预览值
     // 会留在文档里，必须先还原，再让补丁写进「保存后的真实样式」。
     endAnnotationPreview()
-    syncAnnotations(el, appliedRef.current, next, annotationSource)
+    patchExtras(el, appliedRef.current, next, annotationSource)
+    // 补丁在正文里插了新的包裹 span：区间重绑一遍，新元素才带得上源文索引
+    if (annotationSource) bindSurface(el, annotationSource)
     appliedRef.current = next
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [annoKey])

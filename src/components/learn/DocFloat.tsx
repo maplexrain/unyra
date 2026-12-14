@@ -16,6 +16,7 @@ import type { NodeRelations, RelationItem } from './docRelations/computeRelation
 import { NOTE_FORMAT_META, type NoteFormat } from '../../learn/noteFormat'
 import NoteFormatTip from './NoteFormatTip'
 import { AnnotStatsButton } from './AnnotStatsTip'
+import { SideRail, RailButton } from './surface/SideRail'
 import { useAnnotHost } from './annotStatsHost'
 
 /**
@@ -33,14 +34,6 @@ import { useAnnotHost } from './annotStatsHost'
  * 分栏实时预览开关、Vim 模式卡片、关联节点、标题大纲（悬停向右弹出）。
  * 遵循严格直角规范（rounded-none）。
  */
-
-/** 视图开关按钮样式：严格直角 */
-const VIEW_BTN =
-  'flex h-7 w-7 items-center justify-center rounded-none border transition disabled:opacity-35'
-
-/** 普通图标按钮样式：严格直角 */
-const ICON_BTN =
-  'relative flex h-8 w-8 items-center justify-center rounded-none border border-transparent text-ink-soft transition hover:bg-line/50 hover:text-ink'
 
 interface Props {
   /** 这一格当前用哪种视图（源码 / 预览）与能不能预览（md / html 才行） */
@@ -245,8 +238,7 @@ export default function DocFloat({
   }
 
   return (
-    <div data-doc-float="" className="no-print absolute left-3 top-2.5 z-20">
-      <div className="flex flex-col items-center gap-1">
+    <SideRail variant="float" attrs={{ 'data-doc-float': '' }}>
         {/*
           1. 阅读模式 / 编辑模式切换按钮：
           同一枚页签就地切模式（不再开对偶页签）——编辑态显示 Eye（切去阅读），
@@ -254,8 +246,9 @@ export default function DocFloat({
           没有模式可言，整颗不出现。
         */}
         {view !== 'media' && (
-          <button
-            type="button"
+          <RailButton
+            pressed={view === 'source'}
+            disabled={view === 'source' && !previewable}
             title={
               view === 'source'
                 ? previewable
@@ -263,19 +256,14 @@ export default function DocFloat({
                   : (previewHint ?? t('这份文件不能预览（只支持 Markdown 与 HTML），只能看源码'))
                 : t('切换到编辑模式')
             }
-            aria-pressed={view === 'source'}
-            disabled={view === 'source' && !previewable}
             onClick={() => onSwitchView(view === 'source' ? 'preview' : 'source')}
-            className={
-              VIEW_BTN + ' border-transparent text-ink-soft hover:bg-line/50 hover:text-ink'
-            }
           >
             {view === 'source' ? (
               <Eye size={15} className="transition-colors" />
             ) : (
               <Pencil size={15} className="transition-colors" />
             )}
-          </button>
+          </RailButton>
         )}
 
         {/*
@@ -299,14 +287,14 @@ export default function DocFloat({
           在可预览文档中常驻展示；阅读态下点击 = 切进编辑模式并展开分栏，编辑态下开/关分栏。
         */}
         {view !== 'media' && previewable && (
-          <button
-            type="button"
+          <RailButton
+            pressed={splitPreviewOpen}
+            active={splitPreviewOpen && view === 'source'}
             title={
               splitPreviewOpen
                 ? t('关闭分栏预览 (:preview)')
                 : t('打开分栏实时预览 (:preview)')
             }
-            aria-pressed={splitPreviewOpen}
             onClick={() => {
               if (view !== 'source') {
                 onSwitchView('source')
@@ -315,16 +303,9 @@ export default function DocFloat({
                 toggleEditorPreview(undefined, previewKey)
               }
             }}
-            className={
-              VIEW_BTN +
-              ' transition-all ' +
-              (splitPreviewOpen && view === 'source'
-                ? 'border-seal/50 bg-seal/15 text-seal shadow-xs'
-                : 'border-transparent text-ink-soft hover:bg-line/50 hover:text-ink')
-            }
           >
             <Columns2 size={15} className="transition-colors" />
-          </button>
+          </RailButton>
         )}
 
         {/*
@@ -338,17 +319,13 @@ export default function DocFloat({
             onMouseEnter={openFormatTipNow}
             onMouseLeave={closeFormatTipSoon}
           >
-            <button
-              type="button"
+            <RailButton
+              expanded={formatTipOpen}
               title={t('笔记源码格式：当前为 {0}（鼠标停留展开切换或设置默认）', NOTE_FORMAT_META[noteFormat]?.label ?? noteFormat)}
-              aria-expanded={formatTipOpen}
-              className={
-                VIEW_BTN +
-                ' transition-all border-transparent text-ink-soft hover:bg-line/50 hover:text-ink font-mono text-[10px] font-bold tracking-tight'
-              }
+              className="font-mono text-[10px] font-bold tracking-tight"
             >
               {NOTE_FORMAT_META[noteFormat]?.badge ?? noteFormat.toUpperCase()}
-            </button>
+            </RailButton>
 
             {formatTipOpen && (
               <NoteFormatTip
@@ -370,20 +347,15 @@ export default function DocFloat({
           onMouseEnter={openVimTipNow}
           onMouseLeave={closeVimTipSoon}
         >
-          <button
-            type="button"
+          <RailButton
+            expanded={vimTipOpen}
             title={t('Vim 模式设置与配置')}
-            aria-expanded={vimTipOpen}
-            className={
-              VIEW_BTN +
-              ' transition-all ' +
-              (vimEnabled
-                ? 'border-[#019833]/50 bg-[#019833]/15 text-[#019833] shadow-xs'
-                : 'border-transparent text-ink-soft opacity-60 hover:opacity-100 hover:bg-line/50 hover:text-ink')
-            }
+            active={vimEnabled}
+            activeClassName="border-[#019833]/50 bg-[#019833]/15 text-[#019833] shadow-xs"
+            className={vimEnabled ? '' : 'opacity-60 hover:opacity-100'}
           >
             <VimIcon size={14} className="transition-transform group-hover:scale-105" />
-          </button>
+          </RailButton>
 
           {vimTipOpen && (
             <VimFloatTip
@@ -427,35 +399,27 @@ export default function DocFloat({
               }, LEAVE_GRACE_MS)
             }}
           >
-            <button
-              type="button"
+            <RailButton
+              pressed={memOn}
               title={t('记忆模式：遮住部分内容自测回忆（悬停调范围、换随机分布）')}
-              aria-pressed={memOn}
+              active={memOn}
+              className={memOn ? '' : 'opacity-60 hover:opacity-100'}
               onClick={() => toggleMemoryMode(memoryKey)}
-              className={
-                VIEW_BTN +
-                ' transition-all ' +
-                (memOn
-                  ? 'border-seal/50 bg-seal/15 text-seal shadow-xs'
-                  : 'border-transparent text-ink-soft opacity-60 hover:opacity-100 hover:bg-line/50 hover:text-ink')
-              }
             >
               <Brain size={15} />
-            </button>
+            </RailButton>
             {memTipOpen && <MemoryModeTip docKey={memoryKey} state={loadMemoryMode(memoryKey)} />}
           </div>
         )}
 
         {relations && (
           <div className="relative" onMouseEnter={openRelationsNow} onMouseLeave={closeRelationsSoon}>
-            <button
-              type="button"
+            <RailButton
+              expanded={relPhase === 'open'}
               title={t('关联节点：鼠标停留展开上级、下级与同级节点')}
-              aria-expanded={relPhase === 'open'}
-              className={ICON_BTN}
             >
               <Network size={15} className="transition-colors" />
-            </button>
+            </RailButton>
             {relPhase !== 'closed' && (
               <DocRelations
                 relations={relations}
@@ -473,14 +437,12 @@ export default function DocFloat({
         {/* 3. 标题大纲：树状图标，悬停向右弹出大纲列表卡片 */}
         {view === 'preview' && (
           <div className="relative" onMouseEnter={openNow} onMouseLeave={closeSoon}>
-            <button
-              type="button"
+            <RailButton
+              expanded={phase === 'open'}
               title={t('标题大纲：鼠标停留展开，点一条跳到对应标题')}
-              aria-expanded={phase === 'open'}
-              className={ICON_BTN}
             >
               <ListTree size={15} className="transition-colors" />
-            </button>
+            </RailButton>
             {phase !== 'closed' && snap && (
               <DocOutline
                 items={snap.items}
@@ -492,7 +454,6 @@ export default function DocFloat({
             )}
           </div>
         )}
-      </div>
-    </div>
+    </SideRail>
   )
 }

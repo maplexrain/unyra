@@ -14,10 +14,11 @@
  * （识别按量计费，同一页绝不识别第二次）；OCR 只对接近视口的页放行。
  */
 
-import { memo, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist'
 import { loadPdfjs } from '../../learn/pdfRender'
 import { native, type OcrLineItem, type OcrPageResult } from '../native'
+import { bindTextRanges } from '../contentSurface'
 import { capsCacheGet, capsCacheSet, capsHashKey, docOcrEpoch } from '../capsCache'
 import { ocrEngineOf } from '../capabilities'
 import { detectRowBands, snapLinesToInk } from './ocrInkSnap'
@@ -605,6 +606,18 @@ export const OcrTextOverlay = memo(function OcrTextOverlay({
     observer.observe(el)
     return () => observer.disconnect()
   }, [pageWidth, pageHeight])
+
+  /*
+   * 内容渲染显示层的 OCR 适配：每行一个 span、文字透明，但它是这一页**可选中文字**的全部。
+   * 按行文字拼出页文字流并绑区间（见 lib/contentSurface/bind）：选区因此也能落到
+   * 「这一页的第几个字」，与矢量文字层走同一条路。绑的是 cleanOcrText 之后的字，
+   * 与 span 里画出来的完全一致。
+   */
+  useEffect(() => {
+    const el = hostRef.current
+    if (!el) return
+    bindTextRanges(el, lines.map((line) => cleanOcrText(line.text)).join('\n'), 'pdf')
+  }, [lines])
 
   if (!lines || lines.length === 0) return null
 

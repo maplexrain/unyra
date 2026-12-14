@@ -19,6 +19,7 @@ README 只负责介绍项目（它是什么、能做什么、怎么装）。**�
 | 文档 | 讲什么 |
 | --- | --- |
 | [workspace.md](workspace.md) | 文档区：自由页签、分割、源码 / 预览、暂存区、查找替换、导出、大纲 |
+| [content-surface.md](content-surface.md) | 内容渲染显示层与统一侧边工具栏：元素 ↔ 源文区间、标注挂载、分栏选区联动 |
 | [rendering.md](rendering.md) | 文档内置围栏：七个围栏与统一水合、设计资源组件、代码块高亮 |
 | [plugins.md](plugins.md) | 本地插件：uuid 目录结构、`unyra` 模块、配置页与音视频来源两个注册 API |
 | [code-run.md](code-run.md) | 代码块的伪编译与运行：工作流、运行沙箱、产物寻址 |

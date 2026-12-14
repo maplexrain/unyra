@@ -16,6 +16,8 @@ import { t } from '../../../i18n'
 import { subscribeEditorPreview, subscribeEditorPreviewSwap } from './previewBus'
 import { useAppearance } from '../../../lib/appearance'
 import { useDocZoom } from '../note/useDocView'
+import { bindTextRanges, selectionSpan } from '../../../lib/contentSurface'
+import { createPreviewSelectionLink, PreviewSelectionLinkContext, type PreviewSelectionLink } from './selectionLink'
 
 import { highlightPreviewElement, type SourceLineInfo } from './previewHighlight'
 import { useDebouncedValue } from '../../../lib/useDebouncedValue'
@@ -206,6 +208,21 @@ export default function LiveSplitPreview({
 
   const containerRef = useRef<HTMLDivElement | null>(null)
   const previewScrollRef = useRef<HTMLDivElement | null>(null)
+  /**
+   * 预览内容根：选区映射回源文（surface 区间）与 .txt 的区间绑定都看它。
+   * Markdown / TeX 的根是包着 MarkdownView 的那一层 .note-preview，纯文本就是正文盒本身。
+   */
+  const previewContentRef = useRef<HTMLDivElement | null>(null)
+  /** 字号钩子的正文盒（见 useDocZoom） */
+  const previewBodyRef = useRef<HTMLDivElement | null>(null)
+  /** 这一对分栏自己的选区通道（见 editor/selectionLink） */
+  const linkRef = useRef<PreviewSelectionLink | null>(null)
+  if (!linkRef.current) linkRef.current = createPreviewSelectionLink()
+  /** 预览正文那一层：字号钩子与选区映射共用；用稳定回调，避免每次渲染都换 ref 身份 */
+  const setPreviewContent = useCallback((el: HTMLDivElement | null) => {
+    previewBodyRef.current = el
+    previewContentRef.current = el
+  }, [])
   const [isVertical, setIsVertical] = useState(false)
   const isDraggingRef = useRef(false)
 
@@ -296,7 +313,6 @@ export default function LiveSplitPreview({
    */
   const appearance = useAppearance()
   const isMdPreview = ext !== '.html' && ext !== '.htm'
-  const previewBodyRef = useRef<HTMLDivElement | null>(null)
   const {
     zoomPct,
     zoomHud,
@@ -337,10 +353,10 @@ export default function LiveSplitPreview({
       return (
         <div ref={previewScrollRef} className="h-full w-full min-h-0 overflow-y-auto overflow-x-hidden">
           <div
-            ref={previewBodyRef}
+            ref={setPreviewContent}
             className="note-preview moji-node-note doc-measure split-preview-measure relative px-7 pt-4 pb-10"
           >
-            <MarkdownView html={html} resolveLocalImage={resolveLocalImage} />
+            <MarkdownView html={html} resolveLocalImage={resolveLocalImage} annotationSource={heavyText} />
           </div>
         </div>
       )
@@ -348,7 +364,10 @@ export default function LiveSplitPreview({
 
     if (ext === '.txt') {
       return (
-        <div ref={previewScrollRef} className="h-full w-full min-h-0 overflow-y-auto overflow-x-hidden p-6 font-mono text-sm leading-relaxed text-ink select-text whitespace-pre-wrap">
+        <div
+          ref={setPreviewContent}
+          className="h-full w-full min-h-0 overflow-y-auto overflow-x-hidden p-6 font-mono text-sm leading-relaxed text-ink select-text whitespace-pre-wrap"
+        >
           {value}
         </div>
       )
@@ -359,19 +378,53 @@ export default function LiveSplitPreview({
     return (
       <div ref={previewScrollRef} className="h-full w-full min-h-0 overflow-y-auto overflow-x-hidden">
         <div
-          ref={previewBodyRef}
+          ref={setPreviewContent}
           className="note-preview moji-node-note doc-measure split-preview-measure relative px-7 pt-4 pb-10"
         >
-          <MarkdownView html={html} resolveLocalImage={resolveLocalImage} />
+          <MarkdownView html={html} resolveLocalImage={resolveLocalImage} annotationSource={heavyText} />
         </div>
       </div>
     )
   }, [isOpen, value, ext, heavyText, resolveLocalImage])
 
+  /*
+   * 内容渲染显示层：纯文本预览没有渲染器可挂，这里在正文变化后直接绑一遍区间；
+   * Markdown / TeX 由 MarkdownView 渲染完自己绑（见 components/MarkdownView 的 finishBuild）。
+   */
+  useEffect(() => {
+    if (!isOpen || ext !== '.txt') return
+    const body = previewContentRef.current
+    if (!body) return
+    bindTextRanges(body, value, 'plain')
+  }, [isOpen, ext, value])
+
+  /*
+   * 分栏联动：在预览里选完字（mouseup 时选区已定型）就把 surface 区间发给编辑栏那一栏。
+   * 只认落在预览正文里的选区；编辑栏里自己选自己的字不经过这里，不会自己跟自己。
+   */
+  useEffect(() => {
+    if (!isOpen) return
+    const onUp = (e: MouseEvent) => {
+      if (e.button !== 0) return
+      const body = previewContentRef.current
+      if (!body) return
+      const sel = window.getSelection()
+      if (!sel || sel.isCollapsed || sel.rangeCount === 0) return
+      const range = sel.getRangeAt(0)
+      if (!body.contains(range.commonAncestorContainer)) return
+      const span = selectionSpan(body, range)
+      if (span) linkRef.current?.emit(span)
+    }
+    document.addEventListener('mouseup', onUp)
+    return () => document.removeEventListener('mouseup', onUp)
+  }, [isOpen])
+
   if (!isOpen) {
     return (
       <EditorCursorBindingContext.Provider value={onCursorRatio}>
-        <div className="relative flex flex-col h-full w-full min-h-0 flex-1 overflow-hidden">{children}</div>
+        <PreviewSelectionLinkContext.Provider value={linkRef.current}>
+          <div className="relative flex flex-col h-full w-full min-h-0 flex-1 overflow-hidden">{children}</div>
+        </PreviewSelectionLinkContext.Provider>
       </EditorCursorBindingContext.Provider>
     )
   }
@@ -394,7 +447,9 @@ export default function LiveSplitPreview({
     >
       <div className="relative flex flex-col h-full w-full min-h-0 flex-1">
         <EditorCursorBindingContext.Provider value={onCursorRatio}>
-          {children}
+          <PreviewSelectionLinkContext.Provider value={linkRef.current}>
+            {children}
+          </PreviewSelectionLinkContext.Provider>
         </EditorCursorBindingContext.Provider>
       </div>
     </div>

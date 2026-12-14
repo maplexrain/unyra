@@ -137,6 +137,10 @@
   `TabBar`（**一格自己的**页签栏）/ `agent/StrategyPicker` / `DocFloat`（右上角悬浮组）/
   `NodeStatePanel` / `NodeNote`（文档渲染与选词菜单）/ `SourceEditor` / `LocalDoc` /
   `ExamCopyView` / `NoteDialog` / `DocOutline` / `ExportDialog`
+- `src/lib/contentSurface/` —— 内容渲染显示层：`bind`（渲染后的文字 ↔ 源文区间，元素上写
+  `data-src-start/end`）、`doc`（Markdown/TeX/Typst 选区 → 一份可写入的标注）、`pdf`
+  （pdf.js 文字层的页文字流、页内百分比矩形与页内区间）。文档页 / 分栏预览 / PDF 共用这一份
+  坐标口径，见 [content-surface.md](content-surface.md)
 - `src/lib/tabPresence.ts` —— 两处页签栏（文档区与导师栏）共用的**进出场**：新开的浮上来、
   关掉的那枚按住 160ms 再放走（React 一卸载就没得画了，所以栏上画的是 hook 自己那份名单）
 - `src/components/agent/` —— `AgentPanel.tsx`（agent 栏：消息列表、消息定位条、输入卡片）与

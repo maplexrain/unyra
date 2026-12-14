@@ -11,6 +11,7 @@ import { docNode, makeV4Store } from './v4/storeFixture'
 
 describe('SelectionMenuPopup mark action & annotation persistence', () => {
   const dummyMenu: SelectionMenu = {
+    kind: 'doc',
     anchorTop: 50,
     anchorBottom: 80,
     anchorLeft: 100,
@@ -21,6 +22,8 @@ describe('SelectionMenuPopup mark action & annotation persistence', () => {
     occurrence: 0,
     concept: true,
     loc: { start: 0, end: 6 },
+    anchor: { type: 'doc', start: 0, end: 6, quote: '高亮测试文本' },
+    targets: [],
     hasMark: false,
   }
 

@@ -106,8 +106,10 @@ export function markdownEditorTheme(pad: {
       pointerEvents: 'none !important',
     },
     // 左侧行号栏 (Gutters) - IntelliJ IDEA 风格
+    // 背景：用户口径 2026-12-14「编辑模式的行号侧边栏要有背景色」——行号列是编辑器的
+    // 一条边，浅一层的纸色让它与正文分开，但别做成不透明色块压过正文。
     '.cm-gutters': {
-      backgroundColor: 'transparent',
+      backgroundColor: 'color-mix(in srgb, var(--color-paper-deep) 55%, transparent)',
       color: 'var(--color-ink-faint)',
       borderRight: '1px solid color-mix(in srgb, var(--color-line) 40%, transparent)',
       paddingLeft: (pad.gutterLeft ?? 0) + 'px',
