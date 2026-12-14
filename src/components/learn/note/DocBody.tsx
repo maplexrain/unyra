@@ -164,7 +164,8 @@ export const DocBody = memo(function DocBody({
       <div className="flex min-h-0 flex-1 flex-col" style={{ maskImage: mask, WebkitMaskImage: mask }}>
         <div ref={scrollRef} className="doc-reader-scroll min-h-0 flex-1 overflow-y-auto overflow-x-auto">
           {/* 左侧留白给得多一点：标题定位栏就在旁边，正文（以及跳转高亮的底色）不贴过去 */}
-          <div className="doc-measure doc-reader relative flex min-h-full flex-col pt-2.5 pl-[32px] pr-[22px]">
+          {/* 底部留白：正文末尾与概念索引都要离开视口底边，滚到底时不至于被窗口边缘切掉 */}
+          <div className="doc-measure doc-reader relative flex min-h-full flex-col pt-2.5 pb-20 pl-[32px] pr-[22px]">
             <ZenResizeHandles />
             {/* 教学文档尚未生成或正在生成时的美观静态占位 */}
             {kind === 'teaching' && !content.trim() && (
