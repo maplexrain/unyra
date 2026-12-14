@@ -10,9 +10,10 @@
 import { useEffect } from 'react'
 import type { LearnStore, TabRef } from '../../../learn/types'
 import type { NodeRecord } from '../../../learn/v4/types'
-import { getAllNodes, getChildren, getNode, getNodeOfKind } from '../../../learn/v4/selectors'
+import { getAllNodes, getChildren, getNode, getNodeOfKind, getParent } from '../../../learn/v4/selectors'
 import { focusedTab } from '../../../learn/groups'
 import { localPathOfFileNode } from '../../../learn/fileNodeCopy'
+import { tabRefForNode } from '../../../learn/nodeTab'
 import { wsRefOfRel, wsRelOfTab } from '../../../learn/workspace'
 import { needleForDoc, locateNeedle } from '../../../lib/docDom'
 import { setNodeLinkHandler, setSuperLinkHandler, setMarkdownPathHandler } from '../../../lib/nodeLink'
@@ -24,65 +25,6 @@ export interface LinkHandlersDeps {
   getLatest: () => LearnStore
   openTab: (ref: TabRef) => void
   onToast: (msg: string) => void
-}
-
-/**
- * 一个节点对应的页签。节点的「主内容」是什么，就开什么：
- * 文档节点开教学文档、文件节点按磁盘路径打开、超级文档 / 试卷 / 课堂 / 视频
- * 各开各的页签；网页节点开网页；目录节点没有页签。
- */
-function tabRefForNode(store: LearnStore, node: NodeRecord): TabRef | null {
-  switch (node.kind) {
-    case 'doc':
-      return { kind: 'teach', nodeId: node.id }
-    case 'superdoc':
-      return { kind: 'super', nodeId: node.id }
-    case 'exam': {
-      const exam = node as NodeRecord<'exam'>
-      return {
-        kind: 'exam',
-        nodeId: exam.id,
-        ...(exam.data.attempts[0] ? { attemptId: exam.data.attempts[0].id } : {}),
-      }
-    }
-    case 'classroom':
-      return { kind: 'classroom', nodeId: node.id, goalId: node.goalId }
-    case 'video': {
-      const video = node as NodeRecord<'video'>
-      return video.data.videoId
-        ? { kind: 'video', nodeId: video.id, videoId: video.data.videoId, goalId: video.goalId }
-        : null
-    }
-    case 'file': {
-      const file = node as NodeRecord<'file'>
-      if (file.data.viewer === 'superdoc') {
-        return { kind: 'super', nodeId: file.id }
-      }
-      if (file.data.viewer === 'classroom') {
-        return { kind: 'classroom', nodeId: file.id, goalId: file.goalId }
-      }
-      if (file.data.viewer === 'exam') {
-        const attempt = file.data.exam?.attempts[0]
-        return { kind: 'exam', nodeId: file.id, ...(attempt ? { attemptId: attempt.id } : {}) }
-      }
-      const path = localPathOfFileNode(store, file)
-      return path
-        ? { kind: 'local', path, title: file.title, fileNodeId: file.id, goalId: file.goalId }
-        : null
-    }
-    case 'web': {
-      const web = node as NodeRecord<'web'>
-      return {
-        kind: 'web',
-        url: web.data.url,
-        key: 'fn_' + web.id,
-        fileNodeId: web.id,
-        goalId: web.goalId,
-      }
-    }
-    default:
-      return null
-  }
 }
 
 /** 注册节点 / 超级文档 / markdown 文件链接的跳转。没有返回值：注册即生效，卸载随 effect 清理。 */
@@ -133,7 +75,14 @@ export function useLinkHandlers({ getLatest, openTab, onToast }: LinkHandlersDep
     setSuperLinkHandler(({ nodeId, name }) => {
       const s = getLatest()
       const cur = focusedTab(s.docArea)?.ref
-      const owner = nodeId ?? (cur?.kind === 'super' ? cur.nodeId : s.activeNodeId)
+      /*
+        没写 nodeId 就是「当前这份超级文档所在的节点」——注意是**宿主文档**，不是超级文档自己：
+        超级文档的两种形态里，file+viewer 的那个节点就是正文本身，拿它当 owner 去找兄弟
+        永远找不到（它的子节点里没有超级文档），所以往上取一层。
+      */
+      const curSuper = cur?.kind === 'super' ? getNode(s, cur.nodeId) : undefined
+      const curHost = curSuper ? getParent(s, curSuper.id) : undefined
+      const owner = nodeId ?? curHost?.id ?? (cur?.kind === 'super' ? cur.nodeId : s.activeNodeId)
       if (!owner) {
         onToast(t('链接要落在某个知识点上，先打开一个节点'))
         return
