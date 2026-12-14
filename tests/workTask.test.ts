@@ -122,14 +122,24 @@ describe('task API', () => {
       [0, '读文档'],
       [1, '自检'],
     ])
-    expect(ops.update({ index: 0, flag: true, comment: '核对过' }).ok).toBe(true)
-    expect(ops.submit()).toMatchObject({ ok: false, pending: [1] })
-    expect(ops.submit({ force: true }).ok).toBe(true)
+    const updated = ops.update({ index: 0, flag: true, comment: '核对过' })
+    expect(updated).toMatchObject({ ok: true, index: 0, flag: true, progress: '1/2', comment: '核对过' })
+    expect(updated).not.toHaveProperty('task')
+    expect(ops.list()).toMatchObject({ ok: true, progress: '1/2' })
+    const edited = ops.update({ index: 1, title: '写讲义', description: '按结构写' })
+    expect(edited).toMatchObject({ ok: true, index: 1, flag: false, title: '写讲义', description: '按结构写', progress: '1/2' })
+    expect(edited).not.toHaveProperty('comment')
+    expect(edited).not.toHaveProperty('task')
+    expect(ops.submit()).toMatchObject({ ok: false, pending: [1], progress: '1/2' })
+    const forced = ops.submit({ force: true })
+    expect(forced).toMatchObject({ ok: true, status: 'submitted', progress: '1/2', forced: true, pending: [1] })
+    expect(forced).not.toHaveProperty('task')
     expect(current?.status).toBe('submitted')
     expect(current?.forced).toBe(true)
     // 已提交后允许建新 task
     expect(ops.create({ todos: ['新任务'] }).ok).toBe(true)
     expect(current?.todos.map((t) => t.title)).toEqual(['新任务'])
+    expect(ops.list()).toMatchObject({ ok: true, progress: '0/1' })
   })
 
   it('工作流模板按参数拼接，缺参数直接失败', () => {

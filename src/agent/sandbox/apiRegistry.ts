@@ -305,11 +305,11 @@ todo 字段：index（从 0 开始）、title、description、flag（true=已完
 task.submit 默认要求全部 todo 完成；\`force:true\` 可强制提交。`,
     [
       a('create', 'task.create({ title?, description?, todos? })', '创建当前 task', 'todos 可为字符串或 { title, description?, flag?, comment? }；已存在未提交 task 时失败。', `await api.task.create({ title: '整理结构', todos: ['读文档', '写章节'] })`),
-      a('list', 'task.list()', '列当前 task 的 todo', '回 { ok, task, todos }；没有 task 时 task=null。长 todo 的 title / description / comment 会截断，title 被截断时另给 detail 全文——省上下文，不丢定位。', `const t = await api.task.list()`),
+      a('list', 'task.list()', '列当前 task 的 todo', '回 { ok, task, todos, progress }；没有 task 时 task=null、progress="0/0"。长 todo 的 title / description / comment 会截断，title 被截断时另给 detail 全文——省上下文，不丢定位。', `const t = await api.task.list()`),
       a('add', 'task.add(todo)', '追加一个 todo', 'todo 至少要有 title；index 自动追加到末尾。', `await api.task.add({ title: '自检遗漏' })`),
       a('delete', 'task.delete(index)', '删除一个 todo', '删除后剩余 todo 自动重排 index。', `await api.task.delete(1)`),
-      a('update', 'task.update({ index, title?, description?, flag?, comment? })', '更新 todo 或标记完成', 'flag:true 才标记完成；comment 只是备注，不会自动完成，也不会把 flag 一起改。只改传入字段。', `await api.task.update({ index: 0, flag: true, comment: '已核对' })`),
-      a('submit', 'task.submit({ force? })', '提交当前 task', '默认要求全部 todo 完成；force:true 强制提交。提交后 task 不再阻塞 work。', `await api.task.submit()`),
+      a('update', 'task.update({ index, title?, description?, flag?, comment? })', '更新 todo 或标记完成', 'flag:true 才标记完成；comment 只是备注，不会自动完成，也不会把 flag 一起改。只改传入字段。回执只含 index、flag、progress 与本次真正变化的字段，不重发整份 task。', `await api.task.update({ index: 0, flag: true, comment: '已核对' })`),
+      a('submit', 'task.submit({ force? })', '提交当前 task', '默认要求全部 todo 完成；force:true 强制提交。提交后 task 不再阻塞 work。成功回执只含 status、submittedAt、progress、forced/pending，不重发整份 task。', `await api.task.submit()`),
     ],
   ),
   g(

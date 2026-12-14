@@ -45,11 +45,30 @@ export interface TaskSubmitInput {
 
 export interface TaskMutationResult {
   ok: boolean
+  /** create / add / delete 需要完整 task 初始化；update / submit 不再回全量 */
   task?: WorkTask
+  /** add 回新增的 todo */
   todo?: TodoItem
+  /** update：本次改动的 index 与结果；只回变化字段，不重发整份 task */
+  index?: number
+  flag?: boolean
+  title?: string
+  description?: string
+  comment?: string
+  /** 进度，形如 "3/5"；update / submit / list 都带 */
+  progress?: string
+  status?: WorkTask['status']
+  submittedAt?: number
+  forced?: boolean
   error?: string
   /** submit 失败时：尚未完成的 index */
   pending?: number[]
+}
+
+/** 只算一遍 done/total，避免回执里再让模型自己数 */
+function progressOf(task: WorkTask): string {
+  const done = task.todos.reduce((n, todo) => n + (todo.flag ? 1 : 0), 0)
+  return done + '/' + task.todos.length
 }
 
 export interface TaskTodoBrief {
@@ -66,6 +85,8 @@ export interface TaskListResult {
   ok: true
   task: (Omit<WorkTask, 'todos'> & { todos: TaskTodoBrief[] }) | null
   todos: TaskTodoBrief[]
+  /** 进度，形如 "3/5"；没有 task 时是 "0/0" */
+  progress: string
 }
 
 function briefText(text: string, max: number): { text: string; truncated: boolean } {
@@ -276,7 +297,7 @@ export function createTaskOps(
 
     list: () => {
       const task = getTask() ?? null
-      if (!task) return { ok: true, task: null, todos: [] }
+      if (!task) return { ok: true, task: null, todos: [], progress: '0/0' }
       const todos = task.todos.map(briefTodo)
       return {
         ok: true,
@@ -287,6 +308,7 @@ export function createTaskOps(
           todos,
         },
         todos,
+        progress: progressOf(task),
       }
     },
 
@@ -320,29 +342,51 @@ export function createTaskOps(
         return { ok: false, error: 'task.update 的 index 越界：' + String(index) }
       }
       const current = task.todos[index]!
+      const nextTitle =
+        typeof input.title === 'string' && input.title.trim() ? input.title.trim() : current.title
+      const nextDescription =
+        typeof input.description === 'string' ? input.description.trim() : current.description
+      const nextComment = typeof input.comment === 'string' ? input.comment.trim() : current.comment
+      const nextFlag = typeof input.flag === 'boolean' ? input.flag : current.flag
       const nextTodo: TodoItem = {
         ...current,
-        ...(typeof input.title === 'string' && input.title.trim() ? { title: input.title.trim() } : {}),
-        ...(typeof input.description === 'string' ? { description: input.description.trim() } : {}),
-        ...(typeof input.comment === 'string' ? { comment: input.comment.trim() } : {}),
-        ...(typeof input.flag === 'boolean' ? { flag: input.flag } : {}),
+        title: nextTitle,
+        description: nextDescription,
+        comment: nextComment,
+        flag: nextFlag,
       }
       const todos = task.todos.map((todo, i) => (i === index ? nextTodo : todo))
       const next = { ...task, todos }
       setTask(next)
-      return { ok: true, task: next, todo: nextTodo }
+      return {
+        ok: true,
+        index,
+        flag: nextTodo.flag,
+        progress: progressOf(next),
+        ...(nextTitle !== current.title ? { title: nextTitle } : {}),
+        ...(nextDescription !== current.description ? { description: nextDescription } : {}),
+        ...(nextComment !== current.comment ? { comment: nextComment } : {}),
+      }
     },
 
     submit: (input) => {
       const task = getTask()
       if (!task) return { ok: false, error: '当前没有 task 可提交。' }
-      if (task.status === 'submitted') return { ok: true, task }
+      if (task.status === 'submitted') {
+        return {
+          ok: true,
+          status: task.status,
+          progress: progressOf(task),
+          ...(task.submittedAt ? { submittedAt: task.submittedAt } : {}),
+          ...(task.forced ? { forced: true } : {}),
+        }
+      }
       const pending = task.todos.filter((todo) => !todo.flag).map((todo) => todo.index)
       if (pending.length && input?.force !== true) {
         return {
           ok: false,
           error: '还有 ' + pending.length + ' 个 todo 未完成；完成它们，或 task.submit({ force: true }) 强制提交。',
-          task,
+          progress: progressOf(task),
           pending,
         }
       }
@@ -353,7 +397,13 @@ export function createTaskOps(
         ...(pending.length ? { forced: true } : {}),
       }
       setTask(next)
-      return { ok: true, task: next }
+      return {
+        ok: true,
+        status: next.status,
+        submittedAt: next.submittedAt,
+        progress: progressOf(next),
+        ...(pending.length ? { forced: true, pending } : {}),
+      }
     },
   }
 }
