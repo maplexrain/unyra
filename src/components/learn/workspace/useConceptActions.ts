@@ -26,7 +26,7 @@ import { replaceTermWithLink, setLearnLinkHandler } from '../../../lib/nodeLink'
 import { offsetToLineCol } from '../../../learn/text'
 import type { DocSource } from '../NodeNote'
 import type { useAgent } from '../../../learn/useAgent'
-import { alignLearnToHostDoc, resolveLearnHost } from './learnConceptAlign'
+import { alignLearnToHostDoc, resolveDeclaredHost, resolveLearnHost } from './learnConceptAlign'
 import {
   generateUnderstandExplanation,
   type UnderstandRequest,
@@ -80,9 +80,10 @@ export function useConceptActions(deps: ConceptActionsDeps) {
    * （openOverlay → structFocusStore → 画布的 focusCard）。想读正文就在浮层里点卡上的标题，
    * 走拓扑卡自己的「打开文档」。
    *
-   * opts.at：链接里写明的宿主（这条概念该挂在谁的文档下）。跨层引用别的计划时 AI 必写；
-   * 按归一化键在同目标节点里精确找，找不到回落当前文档并在话术里说明——创建位置由此
-   * 严格由 AI 的意图决定，而不是「点击时恰好开着哪个页签」。
+   * 宿主按三级定：① `opts.at` 写了的，按标题精确找，找不到回落当前文档并在话术里说明；
+   * ② 没写 at 的，先看**上一层路线有没有声明过这个概念**（见 resolveDeclaredHost）——
+   * 章节正文里提「下一站」通常不写 at，而路线里的那一节才是它的家；
+   * ③ 都没命中才挂当前文档。创建位置因此由结构决定，而不是「点击时恰好开着哪个页签」。
    *
    * 这里**不再预生成描述**：已有同名文档就直接定位过去；否则节点当场建出来、界面当场有反馈，
    * Agent 在自己的那一轮里顺手把标题与描述补上（见内置工作流「开讲」，learn/workflows）。
@@ -101,7 +102,13 @@ export function useConceptActions(deps: ConceptActionsDeps) {
     if (!trimmed) return
     const hint = opts?.hint?.trim() || undefined
     const resolved = resolveLearnHost(latest, parentId, opts?.at)
-    const host = nodeById(latest, resolved.hostId) ?? parent
+    /*
+     * 没写 at 时的兜底：上一层的路线里声明过这个概念（章节列表里就是这个词），
+     * 那才是它的家——章节正文里的「下一站」常常不重复写 at，若不查这一步，
+     * 「极限」里的「连续」就会在「极限」下面另开一张，而路线里它其实是「高等数学」的章节。
+     */
+    const declared = opts?.at?.trim() ? null : resolveDeclaredHost(latest, parentId, trimmed)
+    const host = nodeById(latest, declared ?? resolved.hostId) ?? parent
     const atMissed = resolved.atMissed
     const r = alignLearnToHostDoc(latest, host.id, trimmed, hint)
     if ('error' in r) {
