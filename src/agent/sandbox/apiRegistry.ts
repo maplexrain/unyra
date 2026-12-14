@@ -255,7 +255,7 @@ role 层只开 list（清单：类型 / 扩展名 / 一句话）；work 层才�
     [
       a('list', 'fileSpec.list()', '列出可生成内容的文件类型', '只回 id / label / extensions / summary，不含详细 schema；role 层可调。', `const { specs } = await api.fileSpec.list()`),
       a('get', 'fileSpec.get(id)', '取某类文件的完整写法', '回 schema / guide / example / validator。id 从 list 里取，如 exam / superdoc / classroom / markdown / txt / tex / word / html。work 层可调；role 层会被拦，需先 api.work.send 派给 work。', `const { spec } = await api.fileSpec.get('exam')`, { trap: '只支持清单里的 id；同一轮已经查过同类型说明不要重复调用' }),
-      a('validate', 'fileSpec.validate({ id, url | content })', '生成完成后校验内容格式', '优先传节点当前 url，读真实文件；只有临时内容时才传 content。返回 ok / valid / errors / warnings / stats / summary。校验不通过必须修文件后复验。Word 只检查文件大小。', `const check = await api.fileSpec.validate({ id: 'exam', url: '@files/小测.exam.xml' })`, { trap: 'url 与 content 至少传一个；有 url 时优先读真实文件；errors 非空就是没通过' }),
+      a('validate', 'fileSpec.validate({ id, url | node | content })', '生成完成后校验内容格式', 'url 优先；不想自己跟路径就传 node（节点 id / 路径 / 「当前」），校验器自己读节点当前 data.url——写文件后内容标题会自动改名，拿旧 path 校验必然找不到文件。只有临时内容时才传 content。返回 ok / valid / errors / warnings / stats / summary。校验不通过必须修文件后复验。Word 只检查文件大小。', `const check = await api.fileSpec.validate({ id: 'exam', node: '6c45e5b4-c710-48f7-bb93-7ce42fa616fd' })`, { trap: 'url / node / content 至少传一个；errors 非空就是没通过；文件不存在时先看回执里的自动改名提示' }),
     ],
   ),
   g(
@@ -305,7 +305,7 @@ todo 字段：index（从 0 开始）、title、description、flag（true=已完
 task.submit 默认要求全部 todo 完成；\`force:true\` 可强制提交。`,
     [
       a('create', 'task.create({ title?, description?, todos? })', '创建当前 task', 'todos 可为字符串或 { title, description?, flag?, comment? }；已存在未提交 task 时失败。', `await api.task.create({ title: '整理结构', todos: ['读文档', '写章节'] })`),
-      a('list', 'task.list()', '列当前 task 的 todo', '回 { ok, task, todos, progress }；没有 task 时 task=null、progress="0/0"。长 todo 的 title / description / comment 会截断，title 被截断时另给 detail 全文——省上下文，不丢定位。', `const t = await api.task.list()`),
+      a('list', 'task.list()', '列当前 task 的 todo', '回 { ok, task, todos, progress }；清单只在顶层 todos 给一份（task 里不再重复）。没有 task 时 task=null、progress="0/0"。长 todo 的 title / description / comment 会截断，title 被截断时另给 detail 全文——省上下文，不丢定位。', `const t = await api.task.list()`),
       a('add', 'task.add(todo)', '追加一个 todo', 'todo 至少要有 title；index 自动追加到末尾。', `await api.task.add({ title: '自检遗漏' })`),
       a('delete', 'task.delete(index)', '删除一个 todo', '删除后剩余 todo 自动重排 index。', `await api.task.delete(1)`),
       a('update', 'task.update({ index, title?, description?, flag?, comment? })', '更新 todo 或标记完成', 'flag:true 才标记完成；comment 只是备注，不会自动完成，也不会把 flag 一起改。只改传入字段。回执只含 index、flag、progress 与本次真正变化的字段，不重发整份 task。', `await api.task.update({ index: 0, flag: true, comment: '已核对' })`),
@@ -405,7 +405,7 @@ workflow.json、method.json、reading.json 等应用数据一律走对应 api �
 files.* 碰到它们会被拒绝，并提示该用哪一组。`,
     [
       a('read', 'files.read(path, { encoding?, offset?, maxBytes? }?)', '读真实文件', '只读非应用数据；文本支持 offset/maxBytes，二进制用 base64。', `const src = await api.files.read('@workspace/main.py')`),
-      a('write', 'files.write(path, content, { encoding?, overwrite? }?)', '写真实文件', '父目录自动建；只写非应用数据。交付物默认写当前节点工作区。', `await api.files.write('@workspace/notes.txt', 'hello')`),
+      a('write', 'files.write(path, content, { encoding?, overwrite? }?)', '写真实文件', '父目录自动建；只写非应用数据。交付物默认写当前节点工作区。写 .exam.xml / .lesson.xml / 超级文档 HTML 会按内容标题自动改名：回执顶层的 url 就是改完后的权威路径（sync.renamed 说明这次改没改名），后续校验 / 交付都用它，不要再用写入时的 path。', `const w = await api.files.write('@workspace/notes.txt', 'hello')`),
       a('edit', 'files.edit(path, { replace?: { target, replacement, all? }, edits?, content?, start?, end? }?)', '改真实文件', '字符串替换用 replace: { target, replacement, all? }（target 是旧串、replacement 是新串，不是 replace+content）；多项编辑用 edits: [{ target, replacement }]；整段区间替换用 start/end（行号，1-based）+ content；只改非应用数据。', `await api.files.edit('@workspace/main.py', { replace: { target: 'print(1)', replacement: 'print(2)' } })`),
       a('list', 'files.list(path?)', '列一个目录的清单', '只列非应用数据目录；应用数据会被拒绝，用 api.node.list()。', `const items = await api.files.list('@workspace')`),
       a('stat', 'files.stat(path)', '查文件或目录的属性', '回大小、类型与时间戳；只查非应用数据。', `const st = await api.files.stat('@workspace/main.py')`),

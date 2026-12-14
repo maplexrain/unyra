@@ -142,6 +142,24 @@ describe('task API', () => {
     expect(ops.list()).toMatchObject({ ok: true, progress: '0/1' })
   })
 
+  it('list 的 todo 清单只在顶层给一份，task 里不再镜像', () => {
+    let current: WorkTask | undefined
+    const ops = createTaskOps(
+      () => current,
+      (task) => {
+        current = task
+      },
+      () => 'task-list',
+    )
+    ops.create({ title: '整理', todos: ['读文档', '写大纲'] })
+    const listed = ops.list()
+    expect(listed.todos.map((t) => t.title)).toEqual(['读文档', '写大纲'])
+    expect(listed.progress).toBe('0/2')
+    // 同一份清单重复两遍纯属浪费上下文：task 本体不再带 todos
+    expect(listed.task).not.toBeNull()
+    expect(listed.task && 'todos' in listed.task).toBe(false)
+  })
+
   it('工作流模板按参数拼接，缺参数直接失败', () => {
     const built = taskFromWorkflow(outline, { docId: 'doc-9' }, 'wf-task')
     expect(built.ok).toBe(true)
@@ -276,6 +294,20 @@ describe('work.send workflow', () => {
     expect(works()[0]?.task).toBeUndefined()
     expect((await manager.api.send({ id: created.id!, workflow: { id: 'outline', params: {} } })).ok).toBe(false)
     expect(works()[0]?.task).toBeUndefined()
+  })
+
+  it('引用消息找不到时回 WORK_REF_NOT_FOUND，不冒充「空派活」', async () => {
+    const { manager } = makeManager(scriptedStream([]).stream, () => outline)
+    const created = manager.api.create({ name: '大纲' }) as { id?: string }
+    const res = (await manager.api.send({ id: created.id!, refMessageIds: ['m-missing'] })) as {
+      ok: boolean
+      code?: string
+      error?: string
+    }
+    // 引用失效与「什么都没给」是两回事：旧码 WORK_SEND_EMPTY 会让 role 反复补正文重试
+    expect(res.ok).toBe(false)
+    expect(res.code).toBe('WORK_REF_NOT_FOUND')
+    expect(res.error).toContain('找不到消息')
   })
 })
 

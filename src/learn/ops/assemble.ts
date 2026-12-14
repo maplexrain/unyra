@@ -124,12 +124,17 @@ export function createAgentOps(deps: AgentOpsDeps): AgentOps {
       }
       if (r.changed) deps.set(r.store)
       const after = getNode(r.store, node.id)
+      const afterUrl = String((after?.data as { url?: unknown } | undefined)?.url ?? '') || undefined
       return {
         nodeId: node.id,
         kind,
         changed: r.changed,
         title: after?.title ?? node.title,
+        url: afterUrl,
+        // 旧 url 与同步后的 url 不同就是这次同步改的名：回执要如实说，agent 好判断能不能直接用
+        renamed: Boolean(afterUrl && afterUrl !== url),
         viewerMeta: (after?.data as { viewerMeta?: Record<string, number | string | undefined> } | undefined)?.viewerMeta,
+        ...(r.warnings?.length ? { warnings: r.warnings } : {}),
       }
     }
     return null

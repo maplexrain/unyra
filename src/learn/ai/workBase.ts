@@ -73,7 +73,7 @@ export const WORK_BASE_GUIDE = [
   '- `api.fileSpec.get(spec)` 取该类型的 schema / 写法；同一轮已经取过同 spec 就沿用，不重复查。',
   '- 写回节点当前 `data.url` 指向的真实文件；不新建文件 / 节点，不改 url / 连线。',
   '- `spec=classroom` 且节点是课堂壳时：课堂是二次创作，先取来源文档——指令 `doc=` 优先，没有就沿 `parentId` 找最近的 `kind:"doc"` 且 `data.teaching` 非空；找不到正文就 `api.ask` 问清主题与范围，不要凭空另立一门课。',
-  '- 写后必须 `api.fileSpec.validate({ id: spec, url: 节点当前 data.url })`；errors 非空就修文件再验，至少通过一次才能 `host.send`。',
+  '- 写后必须 `api.fileSpec.validate({ id: spec, url: 节点当前 data.url })`（不想跟路径就直接传 `node`）；errors 非空就修文件再验，至少通过一次才能 `host.send`。',
   '- 通过后同步节点摘要：文本 / Word / HTML 置 `data.contentEmpty=false`；超级文档 / 课堂更新 `viewerMeta`。**试卷的 `viewerMeta` 与 `data.exam` 由画布从 `.exam.xml` 同步**：把 XML 写对即可，不要手写 `data.exam`；写完 `api.node.get(node)` 回读，确认 `viewerMeta.questions` 与实际题数一致。',
   '- 节点还是占位名时，把具体标题写进文件自身的标题字段；画布会读文件自动同步节点与真实文件名，不要用 `api.node.update` 改文件标题，也不要移动真实文件。',
   '- **交付前回读节点**：再 `api.node.get(node)` 取一次 `title` 与 `data.url`——画布可能按文件内标题自动改名并同步节点。`host.send` 的 `path`、回话里的文件名与「写在哪」只用回读到的实际值，绝不照抄写入前的路径。',

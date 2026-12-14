@@ -167,13 +167,22 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
     try {
       const sync = await opts.fileSync(p)
       if (!sync) return res
-      const next =
+      /*
+       * 回执必须自带权威路径：内容里的标题会触发自动改名，写入时的 path 之后就不存在了。
+       * 这里直接把同步后的节点 url 交出去，agent 不必再 node.get 猜一遍。
+       */
+      const where = sync.url
+        ? `节点当前 data.url 就是「${sync.url}」${sync.renamed ? '（本次已按文件里的标题改名，旧路径已失效）' : ''}；执行 fileSpec.validate / 交付都用它，不要再用写入时的 path。`
+        : '节点 url 没变，可以继续用你写入的 path。'
+      const said =
         sync.kind === 'exam'
-          ? '卷面已同步：exam.read / node.get 现在能看到题数和作答缓存。后续用 node.get 回读 data.url，再拿它做 fileSpec.validate。'
+          ? '卷面已同步：exam.read / node.get 现在能看到题数和作答缓存。'
           : sync.kind === 'classroom'
-            ? '课堂已同步：classroom.check / node.get 现在能看到幕数。后续用 node.get 回读 data.url。'
-            : '超级文档已同步：viewerMeta.chars 是可见正文字符数（不是 HTML 长度），已由系统写入，不要再手写；节点标题可能按 <title> 改名，继续用 node.get 回读 data.url。'
-      return { ...res, sync, next }
+            ? '课堂已同步：classroom.check / node.get 现在能看到幕数。'
+            : '超级文档已同步：viewerMeta.chars 是可见正文字符数（不是 HTML 长度），已由系统写入，不要再手写。'
+      const warning = sync.warnings?.length ? ' 注意：' + sync.warnings.join('；') : ''
+      const next = said + where + warning
+      return { ...res, ...(sync.url ? { url: sync.url } : {}), sync, next }
     } catch (err) {
       return {
         ...res,
@@ -226,7 +235,7 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
         return {
           ...synced,
           warnings: [
-            '这个文件会按内容里的标题自动改名：本回执的 path 只是写入时的路径。继续操作先 api.node.get(node) 回读 data.url，再用回读到的 url 做 fileSpec.validate；不要拿本 path 直接校验。',
+            '这个文件会按内容里的标题自动改名：本回执的 path 只是写入时的路径。继续操作先 api.node.get(node) 回读 data.url，或直接 api.fileSpec.validate({ id, node })；不要拿本 path 直接校验。',
           ],
         }
       }
