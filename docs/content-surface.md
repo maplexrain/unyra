@@ -63,6 +63,18 @@
 新插进来的包裹 span 就是没有区间的一层壳。换主题、换字号、重渲染都不会把标注的内容弄丢，
 也不会因为删一条标注而改动正文。
 
+### 文件浏览页（LocalDoc）也走同一套
+
+本地 / 工作区的 markdown、tex、typ 阅读页（`components/learn/LocalDoc`）不再只有右键菜单：
+
+- 选词菜单（`note/useSelectionMenu` + `SelectionMenuPopup`）与节点文档页是同一份卡片，
+  「标记 / 注解 / 了解」三个动作都在；词条校验也共用 `canAnnotate`。
+- 注解存储见 `components/learn/localDocAnnotations`：**绑定到文件节点时唯一真相在节点上**
+  （`onUpdateNode({ annotations })`），未绑定的外部文件退回 localStorage（按路径分键）；
+  从未绑定变成已绑定的那一刻，本地那份合并进节点，用户做过的标记不会消失。
+- 「了解」的页签上下文摘录由 `lib/contentSurface` 的 `excerptAround` 统一提供，
+  节点文档页与文件浏览页不再各写一份。
+
 ### 接一种新载体
 
 1. 渲染完成后调 `bindTextRanges(root, 文本, kind)`（PDF 用 `bindPdfPage(host, items)`，

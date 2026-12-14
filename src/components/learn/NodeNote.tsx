@@ -23,6 +23,7 @@ import { useMemoryMode } from './note/useMemoryMode'
 import { memoryDocKey } from '../../lib/memoryMode'
 import { useSelectionMenu } from './note/useSelectionMenu'
 import { SelectionMenuPopup, type MenuAction } from './note/selectionMenu'
+import { excerptAround } from '../../lib/contentSurface'
 import { t } from '../../i18n'
 import { revealAnnotation, revealAnnotationById } from '../../lib/annotation/locate'
 import { setAnnotHost, type AnnotHost } from './annotStatsHost'
@@ -141,26 +142,9 @@ interface Props {
 }
 
 /**
- * 取选段在源文里的一小段前后文（±450 字），交给「了解」Agent 当页签上下文。
- * 源文是 Markdown，位置只用于摘录，不要求与渲染后的偏移完全一致。
+ * 「了解」需要的页签上下文摘录（±450 字）现在由内容渲染显示层统一提供
+ * （见 lib/contentSurface/doc 的 excerptAround）：节点文档与本地文件浏览共用一份口径。
  */
-function excerptAround(content: string, term: string, occurrence = 0): string {
-  const src = content ?? ''
-  const needle = term.trim()
-  if (!src || !needle) return ''
-  let at = -1
-  let from = 0
-  for (let i = 0; i <= occurrence; i++) {
-    at = src.indexOf(needle, from)
-    if (at < 0) break
-    from = at + 1
-  }
-  if (at < 0) at = src.indexOf(needle)
-  if (at < 0) return src.slice(0, Math.min(900, src.length))
-  const start = Math.max(0, at - 450)
-  const end = Math.min(src.length, at + needle.length + 450)
-  return `${start > 0 ? '…' : ''}${src.slice(start, end)}${end < src.length ? '…' : ''}`
-}
 
 /**
  * 节点文档区：单向只读的 Markdown 渲染。文档切换的标签在上面的 DocBar 里，

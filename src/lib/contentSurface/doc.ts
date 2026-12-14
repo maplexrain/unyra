@@ -17,6 +17,28 @@ export function normalizeSelectionText(raw: string): string {
   return raw.replace(/\s+/g, ' ').trim()
 }
 
+/**
+ * 取选段在源文里的一小段前后文（±450 字），交给「了解」当页签上下文。
+ * 位置只用于摘录，不要求与渲染后的偏移完全一致。
+ */
+export function excerptAround(content: string, term: string, occurrence = 0, span = 450): string {
+  const src = content ?? ''
+  const needle = term.trim()
+  if (!src || !needle) return ''
+  let at = -1
+  let from = 0
+  for (let i = 0; i <= occurrence; i++) {
+    at = src.indexOf(needle, from)
+    if (at < 0) break
+    from = at + 1
+  }
+  if (at < 0) at = src.indexOf(needle)
+  if (at < 0) return src.slice(0, Math.min(span * 2, src.length))
+  const start = Math.max(0, at - span)
+  const end = Math.min(src.length, at + needle.length + span)
+  return `${start > 0 ? '…' : ''}${src.slice(start, end)}${end < src.length ? '…' : ''}`
+}
+
 /** 当前 window 选区，且必须落在 root 里面；没选区/在别处就返回 null */
 export function readWindowSelection(
   root: HTMLElement,
