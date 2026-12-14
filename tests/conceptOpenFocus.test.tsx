@@ -15,7 +15,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { setLocale } from '../src/i18n'
 import { useConceptActions } from '../src/components/learn/workspace/useConceptActions'
 import type { LearnStore } from '../src/learn/types'
-import { docNode, goalRecord, makeV4Store } from './v4/storeFixture'
+import { docNode, FIXTURE_NOW, goalRecord, makeV4Store } from './v4/storeFixture'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -122,5 +122,70 @@ describe('点概念落在节点宇宙，而不是页签', () => {
     // 确实写了 store（新节点要落盘），不是空跑
     expect(h.set).toHaveBeenCalled()
     expect(h.set.mock.calls.at(-1)![0].nodes).not.toBe(before.nodes)
+  })
+})
+
+/**
+ * 没写 `at` 的链接该挂哪：上一层的路线声明过这个概念，就回那篇路线。
+ *
+ * 这是用户报的那个错：路线「高等数学」把 `连续` 写成章节，章节「极限」正文里的
+ * 「下一站」只是顺手一提、没写 at，结果 `连续` 被建到了「极限」下面。
+ */
+describe('没写 at 时用上层路线声明的家', () => {
+  function course(routeText: string) {
+    return {
+      ...makeV4Store(
+        [
+          docNode('root', '高等数学', 'g1', routeText),
+          docNode('d1', '极限', 'g1', '下一关是 [连续](unyra:learn "把极限值和函数值作比较")。'),
+        ],
+        [goalRecord('g1', '高数', 'root')],
+        [{ from: 'root', to: 'd1', createdAt: FIXTURE_NOW }],
+      ),
+      activeNodeId: 'd1',
+      activeConversationId: 'conv-keep',
+    }
+  }
+
+  it('上层路线里声明过：挂回上层，不挂在当前章节下', () => {
+    const h = harness(course('1. [函数](unyra:learn "地基")\n2. [极限](unyra:learn "第一关")\n3. [连续](unyra:learn "极限的应用")'))
+    act(() => h.api().openConcept('d1', '连续', { rewriteLink: false }))
+
+    const after = h.store()
+    const made = Object.values(after.nodes).find((n) => n.title === '连续')
+    expect(made).toBeDefined()
+    expect(after.edges.some((e) => e.from === 'root' && e.to === made!.id)).toBe(true)
+    expect(after.edges.some((e) => e.from === 'd1' && e.to === made!.id)).toBe(false)
+    expect(h.openOverlay).toHaveBeenCalledWith('g1', made!.id)
+  })
+
+  it('上层没声明过：仍挂在当前文档下（原有行为不变）', () => {
+    const h = harness(course('1. [函数](unyra:learn "地基")\n2. [极限](unyra:learn "第一关")'))
+    act(() => h.api().openConcept('d1', '连续', { rewriteLink: false }))
+
+    const after = h.store()
+    const made = Object.values(after.nodes).find((n) => n.title === '连续')
+    expect(after.edges.some((e) => e.from === 'd1' && e.to === made!.id)).toBe(true)
+  })
+
+  it('写明了 at 就以 at 为准，上层路线不再抢', () => {
+    const h = harness({
+      ...makeV4Store(
+        [
+          docNode('root', '高等数学', 'g1', '[连续](unyra:learn "极限的应用")'),
+          docNode('d1', '极限', 'g1', ''),
+          docNode('d2', '函数', 'g1', ''),
+        ],
+        [goalRecord('g1', '高数', 'root')],
+        [{ from: 'root', to: 'd1', createdAt: FIXTURE_NOW }],
+      ),
+      activeNodeId: 'd1',
+      activeConversationId: 'conv-keep',
+    })
+    act(() => h.api().openConcept('d1', '连续', { rewriteLink: false, at: '函数' }))
+
+    const after = h.store()
+    const made = Object.values(after.nodes).find((n) => n.title === '连续')
+    expect(after.edges.some((e) => e.from === 'd2' && e.to === made!.id)).toBe(true)
   })
 })

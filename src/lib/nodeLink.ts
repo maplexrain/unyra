@@ -17,8 +17,10 @@ export const NODE_LINK_SCHEME = 'unyra:nodes/'
  * 写一份大纲，每个概念都是一条这样的链接，用户点一下即「创建（或跳转）该概念的落地节点」，
  * 于是可以顺着 AI 排好的路径一路学下去，而不必自己在正文里找名词。
  *
- * `at` 指明这条概念该挂在**谁的大纲**下（那份计划文档的标题）——跨层引用别的计划时
- * 必写，缺省 = 点击时正打开的文档自己的大纲（见 useConceptActions 的 openConcept）。
+ * `at` 指明这条概念该挂在**谁的计划文档**下（那篇文档的标题）。落点三级：
+ * 写了 at 就挂 at；没写 at 时先看**上一层路线有没有用 learn 入口声明过这个词**，
+ * 声明过就挂回那篇路线（见 workspace/learnConceptAlign 的 resolveDeclaredHost）；
+ * 都没命中才挂点击时正打开的那份文档（见 useConceptActions 的 openConcept）。
  *
  * 复用 Markdown 链接的语法与渲染管线（marked 解析、DOMPurify 放行 unyra: / moji: 协议），
  * 链接的 title 作为该节点的初始描述（AI 借此交代「它为什么在这里」）。
