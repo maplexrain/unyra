@@ -9,7 +9,7 @@ import type { ChipPayload } from '../../../lib/chipSyntax'
 import type { LearnStore } from '../../../learn/types'
 import type { NodeRecord } from '../../../learn/v4/types'
 import { nodePathOf } from '../../../learn/paths'
-import { getNodeOfKind, getParent } from '../../../learn/v4/selectors'
+import { getNode, getParent } from '../../../learn/v4/selectors'
 import { chipResolveProblem, wsChipUserRel } from '../../../learn/chipRef'
 import { wsRefOfRel } from '../../../learn/workspace'
 import { goalDir } from '../../../learn/v4/paths'
@@ -20,11 +20,37 @@ import { resolveAliasUserRel } from '../../../learn/pathAliases'
 const DOC_KIND_SUFFIX = /\/(教学|讲义|笔记|大纲|试卷|考试|试卷记录|作答记录)$/
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-function superDocOf(path: string) {
+/**
+ * 超级文档的两种形态都认：老节点 `kind:'superdoc'`，以及新形态——
+ * files 里的 `.html` 文件节点（`kind:'file'` + `data.viewer === 'superdoc'`）。
+ * 只认老形态时，交付里写着自己的 uuid 的超级文档会一路落到「普通节点文档」，
+ * 点开是一张空白教学文档——「明明交付了，却打不开」。
+ */
+function superDocOf(path: string): NodeRecord | null {
   const p = path.replace(/\\/g, '/').trim()
   if (!UUID_RE.test(p)) return null
   const store = liveLearnStore()
-  return store ? getNodeOfKind(store, p, 'superdoc') ?? null : null
+  if (!store) return null
+  const rec = getNode(store, p)
+  if (!rec) return null
+  if (rec.kind === 'superdoc') return rec
+  if (rec.kind === 'file' && (rec as NodeRecord<'file'>).data.viewer === 'superdoc') return rec
+  return null
+}
+
+/**
+ * 超级文档 → chip payload。nodeId 给**宿主**（历史写法，宿主 + 名字还能按名字找）；
+ * 宿主找不到时给超级文档自己——打开侧认节点自身的形态（learn/nodeTab），照样打得开。
+ */
+function superChipOf(rec: NodeRecord, goalId?: string): ChipPayload {
+  const store = liveLearnStore()
+  const host = store ? getParent(store, rec.id) : undefined
+  return {
+    type: 'super',
+    nodeId: host?.id ?? rec.id,
+    name: rec.title,
+    goalId: rec.goalId || goalId,
+  }
 }
 
 function normPath(path: string): string {
@@ -69,19 +95,9 @@ export function deliveryChipOf(file: DeliveryFile, fallbackGoalId?: string): Chi
   if (!p) return null
   const goalId = file.goalId || fallbackGoalId
 
-  // 超级文档：交付账里存的是实验 uuid，按 uuid 反查宿主节点与标题
+  // 超级文档：交付账里存的是它的 uuid，按 uuid 反查（两种形态都认）
   const superDoc = superDocOf(p)
-  if (superDoc) {
-    const store = liveLearnStore()
-    const host = store ? getParent(store, superDoc.id) : undefined
-    if (!store || !host) return null
-    return {
-      type: 'super',
-      nodeId: host.id,
-      name: superDoc.title,
-      goalId: superDoc.goalId || goalId,
-    }
-  }
+  if (superDoc) return superChipOf(superDoc, goalId)
 
   // 1. 磁盘绝对路径：副栏读文件；没有副栏时仍交本地文件打开器
   const isAbs = /^[a-zA-Z]:[/\\]|^[/\\]{2}|^\//.test(p)
@@ -108,10 +124,8 @@ export function deliveryChipOf(file: DeliveryFile, fallbackGoalId?: string): Chi
   const node = store ? nodeByTitlePath(store, p, goalId) : null
   if (node) {
     if (node.kind === 'doc') return { type: 'doc', nodeId: node.id, path: p, goalId: node.goalId || goalId }
-    if (node.kind === 'superdoc') {
-      const host = store ? getParent(store, node.id) : undefined
-      if (!host) return null
-      return { type: 'super', nodeId: host.id, name: node.title, goalId: node.goalId || goalId }
+    if (node.kind === 'superdoc' || (node.kind === 'file' && (node as NodeRecord<'file'>).data.viewer === 'superdoc')) {
+      return superChipOf(node, goalId)
     }
     if (node.kind === 'exam') return { type: 'attempt', path: p, goalId: node.goalId || goalId }
   }

@@ -12,8 +12,9 @@ import type { ChipPayload } from '../lib/chipSyntax'
 
 import { nodeFilePath, DOCS_DIR, WORKSPACE_DIR, GOALS_DIR } from './v4/paths'
 import { nodePathOf } from './paths'
-import { nodeById, nodesOf, normalizeKey, prereqIds, notesOf, superDocsOf } from './v4/view'
-import { getNodesByKind } from './v4/selectors'
+import { nodeById, nodesOf, normalizeKey, prereqIds, notesOf } from './v4/view'
+import { getNode, getNodesByKind, getSuperdocsOfDoc } from './v4/selectors'
+import { tabRefForNode } from './nodeTab'
 import { toExam } from './v4/examOps'
 import { newWebKey } from './tabs'
 import { wsJoin, wsRefOfRel, wsRelOf } from './workspace'
@@ -168,6 +169,21 @@ export function tabRefFromChip(store: LearnStore, p: ChipPayload): TabRef | null
   const want = p.path ? normPath(p.path) : null
 
   /**
+   * chip 的 type 是**登记那一刻怎么写的**，不是「该开什么」。
+   *
+   * 同一份产物可能被写成 doc（导师手里只有节点 id，图省事按文档登记），也可能是 super
+   * （资源管理器 / 拖拽出来的）。真正该开哪种页签由节点自己的 kind / viewer 说了算——
+   * 这条规则只有一份（learn/nodeTab），所以「点了开出一张空白教学文档」这类事不会再因为
+   * 少补一处分支而复发。super 型这里只认它确实指向一份超级文档：否则仍是「宿主 + 名字」，
+   * 继续往下按名字找。
+   */
+  const record = p.nodeId ? getNode(store, p.nodeId) : undefined
+  if (record && (p.type === 'doc' || p.type === 'super')) {
+    const byKind = tabRefForNode(store, record)
+    if (byKind && (p.type === 'doc' || byKind.kind === 'super')) return byKind
+  }
+
+  /**
    * 先按带出来的 nodeId 对号：宿主拖出来的 chip 都带，一次查表就够。
    *
    * **这里不再拿路径去核对**：节点内容合并成一个 `.node.json` 之后，正文/大纲/笔记
@@ -183,7 +199,8 @@ export function tabRefFromChip(store: LearnStore, p: ChipPayload): TabRef | null
       return note ? { kind: 'note', nodeId: note.id } : null
     }
     if (p.type === 'super' && p.name) {
-      const superdoc = superDocsOf(node).find((s) => s.name === p.name)
+      // 超级文档两种形态都算（老 superdoc 节点 / files 里的 .html + viewer），只此一口径
+      const superdoc = getSuperdocsOfDoc(store, node.id).find((s) => s.title === p.name)
       return superdoc ? { kind: 'super', nodeId: superdoc.id } : null
     }
   }
@@ -210,7 +227,7 @@ export function tabRefFromChip(store: LearnStore, p: ChipPayload): TabRef | null
         if (note) return { kind: 'note', nodeId: note.id }
       }
       if (p.type === 'super' && p.name) {
-        const superdoc = superDocsOf(n).find((s) => s.name === p.name)
+        const superdoc = getSuperdocsOfDoc(store, n.id).find((s) => s.title === p.name)
         if (superdoc) return { kind: 'super', nodeId: superdoc.id }
       }
     }
