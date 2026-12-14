@@ -103,6 +103,8 @@ interface Props {
   onRevealSource?: (loc: SourceSpan) => void
   /** 提示一句话（词条已不在正文里等）；由上层接到全局 toast 上 */
   onWarn?: (message: string) => void
+  /** 点击正文下方的概念索引：沿用正文 learn 链接的跳转/创建入口 */
+  onLearnConcept?: (term: string, hint?: string, at?: string) => void
   /** 当前目标内已存在节点的归一化 key 集合：用于区分「已创建/未创建」的学习链接 */
   knownConceptKeys?: Set<string>
   /**
@@ -187,6 +189,7 @@ export default memo(function NodeNote({
   onEditContent,
   onRevealSource,
   onWarn,
+  onLearnConcept,
   goalKnowledge = [],
   knownConceptKeys,
   resolveLocalImage,
@@ -643,6 +646,7 @@ export default memo(function NodeNote({
           knownConceptKeys={knownConceptKeys}
           annotationActions={annotationActions}
           resolveLocalImage={resolveLocalImage}
+          onLearnConcept={onLearnConcept}
           onEditContent={onEditContent}
           notepads={doc.kind === 'teaching' ? notepads : undefined}
           onUpdateNotepad={handleUpdateNotepad}

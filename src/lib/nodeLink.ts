@@ -84,6 +84,108 @@ export function learnTermOf(el: Element): string {
   return (el.textContent ?? '').replace(/\s+/g, ' ').trim()
 }
 
+/** 正文里一条「点击学习」入口；count 是同一概念在同一宿主下的出现次数 */
+export interface LearnLinkEntry {
+  term: string
+  /** 链接 title：新建概念文档时的初始描述 */
+  hint: string
+  /** 链接 ?at= 指定的宿主文档标题；空串表示挂当前文档 */
+  at: string
+  count: number
+}
+
+/** Markdown 链接标签里常见的行内标记，列表按纯文本展示 */
+function plainLearnLabel(raw: string): string {
+  return raw
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/`+([^`]*)`+/g, '$1')
+    .replace(/(\*\*|__)(.*?)\1/g, '$2')
+    .replace(/(\*|_)(.*?)\1/g, '$2')
+    .replace(/~~(.*?)~~/g, '$1')
+    .replace(/<[^>]+>/g, '')
+    .replace(/\\([\\[\]()])/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/** 从 learn href 的查询串取 at（宿主文档标题） */
+function learnAtFromHref(href: string): string {
+  const h = href.trim()
+  const lower = h.toLowerCase()
+  const scheme = lower.startsWith('unyra:learn') ? 'unyra:learn' : 'moji:learn'
+  if (!lower.startsWith(scheme)) return ''
+  const rest = h.slice(scheme.length)
+  if (!rest.startsWith('?')) return ''
+  return (new URLSearchParams(rest.slice(1)).get('at') ?? '').trim()
+}
+
+/** `[概念](unyra:learn "说明")`；兼容旧 moji:learn，title 支持双引号/单引号/括号 */
+const LEARN_LINK_RE =
+  /(?<!!)\[([^\]\n]+)\]\(\s*((?:unyra|moji):learn(?:[?#][^\s)]*)?)\s*(?:"([^"]*)"|'([^']*)'|\(([^)]*)\))?\s*\)/gi
+
+/** 同一行里的行内代码区间：代码示例里的 learn 链接不算概念 */
+function inlineCodeRanges(line: string): Array<{ from: number; to: number }> {
+  const ranges: Array<{ from: number; to: number }> = []
+  const re = /(`+)([\s\S]*?)\1/g
+  for (let m = re.exec(line); m; m = re.exec(line)) {
+    ranges.push({ from: m.index, to: m.index + m[0].length })
+  }
+  return ranges
+}
+
+/**
+ * 统计 Markdown 正文里的「点击学习」链接，按首次出现顺序去重。
+ *
+ * 跳过围栏代码块与行内代码：AI 常在示例里写协议本身，那些不是给用户点的概念。
+ * 同一概念在同一宿主下重复出现时只留一条，count 记录次数。
+ */
+export function learnLinksInMarkdown(source: string): LearnLinkEntry[] {
+  const out: LearnLinkEntry[] = []
+  const byKey = new Map<string, LearnLinkEntry>()
+  let fence: { char: string; len: number } | null = null
+
+  for (const line of source.split(/\r?\n/)) {
+    const fenceMatch = /^\s{0,3}(`{3,}|~{3,})(.*)$/.exec(line)
+    if (fenceMatch) {
+      const char = fenceMatch[1][0]
+      const len = fenceMatch[1].length
+      if (!fence) {
+        fence = { char, len }
+      } else if (fence.char === char && len >= fence.len && !fenceMatch[2].trim()) {
+        fence = null
+      }
+      continue
+    }
+    if (fence) continue
+
+    const codeRanges = inlineCodeRanges(line)
+    LEARN_LINK_RE.lastIndex = 0
+    for (let m = LEARN_LINK_RE.exec(line); m; m = LEARN_LINK_RE.exec(line)) {
+      const from = m.index
+      const to = from + m[0].length
+      if (codeRanges.some((r) => from < r.to && to > r.from)) continue
+      const href = m[2]
+      if (!isLearnHref(href)) continue
+      const term = plainLearnLabel(m[1])
+      if (!term) continue
+      const hint = (m[3] ?? m[4] ?? m[5] ?? '').trim()
+      const at = learnAtFromHref(href)
+      const key = `${term.replace(/\s+/g, '').toLowerCase()}\u0000${at.replace(/\s+/g, '').toLowerCase()}`
+      const existing = byKey.get(key)
+      if (existing) {
+        existing.count += 1
+        if (!existing.hint && hint) existing.hint = hint
+        continue
+      }
+      const entry: LearnLinkEntry = { term, hint, at, count: 1 }
+      byKey.set(key, entry)
+      out.push(entry)
+    }
+  }
+  return out
+}
+
 /**
  * 从一次点击里解析「点击学习」链接并触发；返回是否命中。
  * 词名取链接文字，说明取 title 属性（没有则为空串），at 取 href 查询串（宿主标题，可空）。

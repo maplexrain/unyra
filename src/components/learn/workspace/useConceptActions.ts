@@ -8,7 +8,7 @@
  * 建不建节点、发哪段上下文、没配 Key 时拦不拦，都是与 Agent、store 打交道的活。
  */
 
-import { useEffect } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import type { AnnotationAnchor, AnnotationStyle, AnnotationTurn, DocKind, LearnStore, TabRef } from '../../../learn/types'
 import { annotationAnchorKey, annotationAnchorOf, annotationDomKey } from '../../../learn/annotationModel'
 import { docOf } from '../../../learn/types'
@@ -147,12 +147,25 @@ export function useConceptActions(deps: ConceptActionsDeps) {
     agent.autoTeach({ goalId: host.goalId, nodeId: r.nodeId, conversationId: ensured.conversationId }, false, hint)
   }
 
+  /**
+   * 稳定的外抛入口：页签级动作缓存（LearnWorkspace 的 noteActionsCache）会长期持有
+   * 首次创建时的那份闭包；openConcept 每次渲染现造，直接缓存会冻住当时的 hasKey/agent。
+   * 走 ref 转发，缓存住的回调仍会落到最新一次渲染的实现上。
+   */
+  const openConceptRef = useRef(openConcept)
+  openConceptRef.current = openConcept
+  const stableOpenConcept = useCallback(
+    (parentId: string, term: string, opts?: { hint?: string; at?: string; rewriteLink?: boolean }) =>
+      openConceptRef.current(parentId, term, opts),
+    [],
+  )
+
   // 注册「点击学习」链接：与选词「学习」同一条对齐路径（见 openConcept），at 透传宿主。
   // 不写依赖数组，每次渲染后重挂一次，回调因此始终闭包到最新的 store/agent 状态。
   useEffect(() => {
     setLearnLinkHandler((term, hint, at) => {
       const parentId = getLatest().activeNodeId
-      if (parentId) void openConcept(parentId, term, { hint, at, rewriteLink: false })
+      if (parentId) void stableOpenConcept(parentId, term, { hint, at, rewriteLink: false })
     })
     return () => setLearnLinkHandler(null)
   })
@@ -317,10 +330,12 @@ export function useConceptActions(deps: ConceptActionsDeps) {
   }
 
   /**
-   * 文档区「了解」相关的三条回调：首次释义、追问写回、目标词条本地落副本。
-   * 打包返回，LearnWorkspace 只摊一行，不再为三个回调各写一条解构。
+   * 文档区的节点级动作：了解（释义 / 追问 / 本地副本）与正文概念索引的落点。
+   * 打包返回，LearnWorkspace 只摊一行，不再为每个回调各写一条解构。
    */
   const understandActions = (nodeId: string) => ({
+    onLearnConcept: (term: string, hint?: string, at?: string) =>
+      void stableOpenConcept(nodeId, term, { hint, at, rewriteLink: false }),
     onUnderstand: (
       term: string,
       occurrence: number,
@@ -466,7 +481,7 @@ export function useConceptActions(deps: ConceptActionsDeps) {
   })
 
   return {
-    openConcept,
+    openConcept: stableOpenConcept,
     understandConcept,
     understandActions,
     updateUnderstand,
