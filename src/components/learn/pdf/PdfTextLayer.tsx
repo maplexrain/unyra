@@ -16,6 +16,7 @@
 import { memo, useEffect, useRef } from 'react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { loadPdfjs } from '../../../learn/pdfRender'
+import { bindPdfPage } from '../../../lib/contentSurface'
 
 export const PdfTextLayer = memo(function PdfTextLayer({
   pdfDoc,
@@ -48,6 +49,19 @@ export const PdfTextLayer = memo(function PdfTextLayer({
         const textLayer = new pdfjs.TextLayer({ textContentSource: textContent, container: host, viewport })
         layer = textLayer
         await textLayer.render()
+        if (cancelled) return
+        /*
+         * 内容渲染显示层的 PDF 适配：把这一页的文字流绑到每个 span 上（见 lib/contentSurface/pdf）。
+         * 绑定只是给 span 写 data-src-start/end 与内部索引，不改字、不改样式；
+         * 扫描件没有矢量文字时 items 为空，绑不上也不影响任何现有行为。
+         */
+        bindPdfPage(
+          host,
+          textContent.items.map((item) => ({
+            str: (item as { str?: string }).str,
+            hasEOL: (item as { hasEOL?: boolean }).hasEOL,
+          })),
+        )
       } catch {
         // 取消（RenderingCancelledException）与单页取不到都不该炸掉整页
       }

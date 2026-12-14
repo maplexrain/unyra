@@ -10,45 +10,17 @@
  * 两份东西各走各的。
  */
 import { type ReactNode, type RefObject } from 'react'
-import type { AnnotationAnchor } from '../../../learn/types'
+import type { SurfaceSelection } from '../../../lib/contentSurface'
 import { NO_AUTOFILL } from '../../../lib/autofill'
 import { t } from '../../../i18n'
 import { builtinSelectionItems } from '../../../../shared/selectionMenuDefs'
 import { SelectionIcon, SelectionMenuCard, type SelectionMenuItem } from '../selection/SelectionMenuCard'
 
-export interface SelectionMenu {
-  /** 选区上下边界（视口坐标），用于把菜单贴在选区下沿 / 上沿 */
-  anchorTop: number
-  anchorBottom: number
-  /** 选区左沿（视口坐标）：菜单和 PDF / 网页页签一样贴着选区出现 */
-  anchorLeft: number
-  /** 鼠标松开时的落点（视口坐标）：只留给注解弹窗定位，不再决定菜单摆哪一侧 */
-  caretX: number
-  caretY: number
-  /** 选中的渲染态文字（原样的选区文字，给节点标题与 AI 看） */
-  text: string
-  /**
-   * 注解词条：按选区的 DOM 重新取一遍（见 lib/annotation 的 selectionTerm）。
-   * 与 text 分开是因为跨元素选择时 selection.toString() 会把公式的排版字符、
-   * 块与块之间的换行也带进来，拿它当词条存下去就永远匹配不上正文。
-   */
-  term: string
-  /**
-   * 这次选中的是词条在正文里的第几次出现（从 0 起）。
-   * 新数据用 anchor 精确定位，occurrence 只做旧数据兜底。
-   */
-  occurrence: number
-  /** 是否可给「了解」：非空且不超过 1000 字（句读不再挡住整段解释） */
-  concept: boolean
-  /** 选区映射回 Markdown 源文的字符区间；映射失败为 null */
-  loc: { start: number; end: number } | null
-  /** 这次选区对应的精确锚点（源文区间或 term 兜底） */
-  anchor?: AnnotationAnchor
-  /** 当前选区真正碰到的既有标注（按 id）；不再按 term 猜 */
-  targets?: Array<{ id: string; term: string; occurrence: number; mark: boolean; hasBody: boolean }>
-  /** 选区是否包含或相交了既有标记 */
-  hasMark?: boolean
-}
+/**
+ * 文档页的划词菜单数据就是内容渲染显示层给出的那一次选区（见 lib/contentSurface 的
+ * SurfaceSelection）：区间、词条、既有标注全在那一份里，这里不再另立一套字段。
+ */
+export type SelectionMenu = SurfaceSelection
 
 /** 选中文字菜单的一项。数组顺序 = 显示顺序 = 数字键 1..n（见组件里的 actions） */
 export interface MenuAction {

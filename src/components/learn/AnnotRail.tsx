@@ -8,6 +8,7 @@
  */
 import type { Annotation } from '../../learn/types'
 import { AnnotStatsButton } from './AnnotStatsTip'
+import { SideRail } from './surface/SideRail'
 import { PluginSurfaceTools } from '../plugins/PluginSurfaceTools'
 import { WebTranslateButton } from './web/WebTranslateButton'
 import type { WebTranslateRail } from './web/webTranslateProgress'
@@ -27,15 +28,11 @@ export interface AnnotRailProps {
 
 export default function AnnotRail({ annotations, onLocate, onEdit, onDelete, translation }: AnnotRailProps) {
   return (
-    <div
-      data-annot-rail=""
-      className="no-print relative z-30 flex h-full shrink-0 flex-col items-center gap-1 border-r border-line/70 bg-card/95 py-2 backdrop-blur-sm"
-      style={{ width: ANNOT_RAIL_W }}
-    >
+    <SideRail variant="column" width={ANNOT_RAIL_W} attrs={{ 'data-annot-rail': '' }}>
       <AnnotStatsButton variant="rail" annotations={annotations} onLocate={onLocate} onEdit={onEdit} onDelete={onDelete} />
       {translation && <WebTranslateButton {...translation} />}
       {/* 插件在这条栏上的入口（内置按钮在上，插件按钮顺延） */}
       <PluginSurfaceTools surface="web" />
-    </div>
+    </SideRail>
   )
 }

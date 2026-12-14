@@ -610,7 +610,9 @@ export default function LocalDoc({
                 onCopy={(e) => copySelectionAsMarkdown(e, e.currentTarget, text)}
               >
                 <ZenResizeHandles />
-                <MarkdownView html={html} resolveLocalImage={resolveLocalImage} />
+                {/* annotationSource 让渲染完成的正文带上源文区间（内容渲染显示层），
+                    选中 / 右键「定位源码」都按这份区间走，不必再全文匹配 */}
+                <MarkdownView html={html} resolveLocalImage={resolveLocalImage} annotationSource={text} />
               </div>
             </div>
           </div>

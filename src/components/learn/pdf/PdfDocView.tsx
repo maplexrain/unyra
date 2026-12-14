@@ -73,6 +73,7 @@ import {
 import ConfirmDialog from '../../ConfirmDialog'
 import NoteDialog from '../NoteDialog'
 import { usePdfUnderstandChat } from './usePdfUnderstandChat'
+import { pdfSelectionAt } from '../../../lib/contentSurface'
 
 interface Props {
   path: string
@@ -263,51 +264,15 @@ export const PdfDocView = memo(function PdfDocView({
 
   /**
    * 读当前 DOM 选区：只认 PDF 页面里的文字层（矢量 TextLayer 或 OCR 挂贴）。
-   * 返回的矩形一律转成页面百分比——缩放后标注还贴在同一行字上。
+   * 选区 → 页码 + 页内百分比矩形 + 页文字流区间，全部由内容渲染显示层的 PDF 适配算
+   * （见 lib/contentSurface/pdf）：矩形用于持久化，区间说明选中的是这一页的第几个字。
    */
   const readSelection = useCallback((): PdfSelection | null => {
     const root = scrollRef.current
+    if (!root) return null
     const sel = window.getSelection()
-    if (!root || !sel || sel.rangeCount === 0 || sel.isCollapsed) return null
-    const text = sel.toString().replace(/[ \t]+/g, ' ').trim()
-    if (!text) return null
-    const range = sel.getRangeAt(0)
-    const anchorNode = range.commonAncestorContainer
-    const anchorEl =
-      anchorNode.nodeType === Node.ELEMENT_NODE
-        ? (anchorNode as HTMLElement)
-        : anchorNode.parentElement
-    const pageEl = anchorEl?.closest<HTMLElement>('[data-page-number]')
-    if (!pageEl || !root.contains(pageEl)) return null
-    const pageNum = Number(pageEl.dataset.pageNumber)
-    if (!Number.isFinite(pageNum) || pageNum < 1) return null
-    const pr = pageEl.getBoundingClientRect()
-    if (pr.width <= 0 || pr.height <= 0) return null
-
-    const rawRects = Array.from(range.getClientRects()).filter(
-      (r) => r.width > 0 && r.height > 0 && r.right > pr.left && r.left < pr.right && r.bottom > pr.top && r.top < pr.bottom,
-    )
-    if (rawRects.length === 0) return null
-    const rects = rawRects.slice(0, 80).map((r) => {
-      const left = Math.max(r.left, pr.left)
-      const top = Math.max(r.top, pr.top)
-      const right = Math.min(r.right, pr.right)
-      const bottom = Math.min(r.bottom, pr.bottom)
-      return {
-        left: Number((((left - pr.left) / pr.width) * 100).toFixed(4)),
-        top: Number((((top - pr.top) / pr.height) * 100).toFixed(4)),
-        width: Number((((right - left) / pr.width) * 100).toFixed(4)),
-        height: Number((((bottom - top) / pr.height) * 100).toFixed(4)),
-      }
-    })
-    const first = rawRects[0]
-    return {
-      text: text.slice(0, 4000),
-      pageNum,
-      rects,
-      x: Math.max(8, first.left + 4),
-      y: Math.min(window.innerHeight - 12, first.bottom + 6),
-    }
+    if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return null
+    return pdfSelectionAt(root, sel.getRangeAt(0))
   }, [])
 
   const copyText = useCallback(

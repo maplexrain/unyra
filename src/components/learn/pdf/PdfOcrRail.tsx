@@ -11,6 +11,7 @@ import { AlertTriangle, Check, FileText, Loader2, ScanSearch } from 'lucide-reac
 import { t } from '../../../i18n'
 import type { Annotation } from '../../../learn/types'
 import { AnnotStatsButton } from '../AnnotStatsTip'
+import { SideRail } from '../surface/SideRail'
 import {
   getOcrProgress,
   getOcrProgressVersion,
@@ -152,11 +153,7 @@ export function PdfOcrRail({
   const title = t('OCR 进度：{0}/{1} 页已处理', summary.settled, summary.total)
 
   return (
-    <div
-      data-pdf-ocr-rail=""
-      className="no-print absolute left-0 top-0 bottom-0 z-30 flex w-10 flex-col items-center gap-1 border-r border-line/70 bg-card/95 py-2 backdrop-blur-sm select-none"
-      style={{ width: PDF_RAIL_W }}
-    >
+    <SideRail variant="overlay" width={PDF_RAIL_W} attrs={{ 'data-pdf-ocr-rail': '' }}>
       {/* 注解统计：工具栏第一枚，与文档 / 网页页签的入口顺序一致；点条目按 pageNum 跳页 */}
       <AnnotStatsButton
         variant="rail"
@@ -308,6 +305,6 @@ export function PdfOcrRail({
       >
         <ScanSearch size={14} />
       </button>
-    </div>
+    </SideRail>
   )
 }

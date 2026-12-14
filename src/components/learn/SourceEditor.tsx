@@ -43,6 +43,7 @@ import { takeSourceReveal, subscribeSourceReveal, type SourceReveal } from '../.
 import { useDocScroll } from '../../lib/docScroll'
 import { sameEditorText } from '../../lib/editorText'
 import { EditorCursorBindingContext } from './editor/LiveSplitPreview'
+import { PreviewSelectionLinkContext } from './editor/selectionLink'
 import { t } from '../../i18n'
 
 /**
@@ -218,12 +219,32 @@ export default function SourceEditor({
 }: Props) {
   const hostRef = useRef<HTMLDivElement | null>(null)
   const viewRef = useRef<EditorView | null>(null)
+  /** 分栏预览的选区通道（见 editor/selectionLink）；单栏编辑时为 null */
+  const previewSelectionLink = useContext(PreviewSelectionLinkContext)
   const [vimActive, setVimActive] = useState<boolean>(() => isVimEnabled())
   const [syncing, setSyncing] = useState(false)
   const bridgeActionsRef = useRef({ onCloseTab, onCloseOtherTabs, onNewTab, onSplitView, onCustomSave, onSync })
   useEffect(() => {
     bridgeActionsRef.current = { onCloseTab, onCloseOtherTabs, onNewTab, onSplitView, onCustomSave, onSync }
   }, [onCloseTab, onCloseOtherTabs, onNewTab, onSplitView, onCustomSave, onSync])
+
+  /*
+   * 分栏预览里选完字 → 编辑栏滚到同一段并选中它。
+   * 只 dispatch 选区 + scrollIntoView，**不 focus**：用户还在阅读栏里划词，
+   * 焦点被抢走的话下一次拖选就断了；编辑栏自己选自己的字不会走这条通道。
+   */
+  useEffect(() => {
+    if (!previewSelectionLink) return
+    return previewSelectionLink.subscribe((span) => {
+      const view = viewRef.current
+      if (!view) return
+      const len = view.state.doc.length
+      const anchor = Math.max(0, Math.min(span.start, len))
+      const head = Math.max(0, Math.min(span.end, len))
+      if (head <= anchor) return
+      view.dispatch({ selection: { anchor, head }, scrollIntoView: true })
+    })
+  }, [previewSelectionLink])
   /** 上层给进来的最新 value：updateListener 里只把「用户真的改了」交出去 */
   const valueRef = useRef(value)
   const changeRef = useRef(onChange)
@@ -427,8 +448,9 @@ export default function SourceEditor({
           // 自动缩进：换行继承上一行的缩进，语言有语法的话按语法缩进；缩进单位是两个空格
           indentOnInput(),
           indentUnit.of('  '),
-          // 编辑区域默认不自动换行，长行水平滚动；可通过 :wrap / :nowrap 实时切换
-          wrapComp.of([]),
+          // 文本文件默认**自动换行**（2026-12-14 用户口径：长行不该被水平滚动藏起来）；
+          // 仍可 :nowrap / :wrap 实时切换，两个方向都不改文件内容
+          wrapComp.of(EditorView.lineWrapping),
           vimComp.of(getVimExtensions(isVimEnabled())),
           readOnlyComp.of([]),
           langComp.of(getInitialLanguageExtensions(ext)),
@@ -644,8 +666,32 @@ export default function SourceEditor({
     patchSmoothVimScroll(view)
 
     // 注册应用级 Vim 冒号命令并挂载当前编辑器的动作桥接
-    let isWrapped = false
+    // 默认换行（见协议里的 wrapComp），Vim 的 j/k 跟屏幕行走：gj/gk
+    let isWrapped = true
     registerVimExCommands()
+    /**
+     * 换行状态与 Vim 的 j/k 是绑在一起的：换行时「下一行」= 屏幕下一行（gj/gk），
+     * 不换行时回到真行号。挂载与 :wrap / :nowrap 共用这一份，避免两处各写一遍。
+     */
+    const mapVimWrapKeys = (enable: boolean) => {
+      if (!isVimEnabled()) return
+      if (enable) {
+        Vim.noremap('j', 'gj', 'normal')
+        Vim.noremap('k', 'gk', 'normal')
+        Vim.noremap('j', 'gj', 'visual')
+        Vim.noremap('k', 'gk', 'visual')
+      } else {
+        try {
+          Vim.unmap('j', 'normal')
+          Vim.unmap('k', 'normal')
+          Vim.unmap('j', 'visual')
+          Vim.unmap('k', 'visual')
+        } catch {}
+      }
+    }
+    // 默认换行：先挂上 gj/gk，用户开 Vim 时也是「跟屏幕行」
+    mapVimWrapKeys(true)
+
     setVimEditorBridge({
       getView: () => viewRef.current,
       onSave: (force) => bridgeActionsRef.current.onCustomSave?.(force),
@@ -661,21 +707,7 @@ export default function SourceEditor({
           v.dispatch({
             effects: wrapComp.reconfigure(enable ? EditorView.lineWrapping : []),
           })
-          if (isVimEnabled()) {
-            if (enable) {
-              Vim.noremap('j', 'gj', 'normal')
-              Vim.noremap('k', 'gk', 'normal')
-              Vim.noremap('j', 'gj', 'visual')
-              Vim.noremap('k', 'gk', 'visual')
-            } else {
-              try {
-                Vim.unmap('j', 'normal')
-                Vim.unmap('k', 'normal')
-                Vim.unmap('j', 'visual')
-                Vim.unmap('k', 'visual')
-              } catch {}
-            }
-          }
+          mapVimWrapKeys(enable)
         }
       },
       isWrapEnabled: () => isWrapped,

@@ -6,11 +6,8 @@
  * 这里只管进出与定位，因此不认识任何业务动作，也就不会把菜单和知识树绑在一起。
  */
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { annotationTargetsAtRange, occurrenceAt, selectionTerm } from '../../../lib/annotation'
-import { isUnderstandableSelection } from '../../../../shared/readingLimits'
+import { docSelection } from '../../../lib/contentSurface'
 import { usePresence } from '../../../lib/presence'
-import { mapRangeToSource } from '../../../lib/sourceMap'
-import type { AnnotationAnchor } from '../../../learn/types'
 import type { SelectionMenu } from './selectionMenu'
 
 /** 划词要看的：正文根节点，以及由它渲染出当前 DOM 的那两份源文 */
@@ -68,50 +65,16 @@ export function useSelectionMenu({ bodyRef, content, html }: Opts) {
           setMenuOpen(false)
           return
         }
-        const text = sel.toString().replace(/\s+/g, ' ').trim()
-        if (!text) {
+        /*
+         * 选区 → 一份可写入的标注：词条、第几次出现、源文区间、碰到的既有标注，
+         * 全部由内容渲染显示层算（见 lib/contentSurface）。这里只负责「什么时候弹」。
+         */
+        const surface = docSelection(body, range, content, { caretX: e.clientX, caretY: e.clientY })
+        if (!surface) {
           setMenuOpen(false)
           return
         }
-        // 「了解」允许到 1000 字：词条、整句、整段都能就地解释；输出长度由提示词按内容放宽
-        const concept = isUnderstandableSelection(text)
-        // 立刻在渲染 DOM 上把选区映射回源文偏移（公式/跨行也能正确定位）
-        const loc = mapRangeToSource(body, range, content)
-        // 注解词条另取一份：跨元素选择时 text 不能用来当词条（见 SelectionMenu.term）
-        const term = selectionTerm(range)
-        // 以及「这是第几次出现」：同一个词在正文里出现好几回时，
-        // 只凭词条没法知道用户划的是哪一处，存下来就会标到第一次出现的那处
-        const occurrence = occurrenceAt(body, term, range)
-        // 选区里真实碰到的标注（按 id），标记 toggle 只认它，不再按 term 全删
-        const targets = annotationTargetsAtRange(body, range)
-        const hasMark = targets.some((target) => target.mark)
-        // 新标记的精确锚点：源文区间成功时用 doc anchor；失败才退回 term + occurrence
-        const anchor: AnnotationAnchor = loc
-          ? {
-              type: 'doc',
-              start: loc.start,
-              end: loc.end,
-              quote: term,
-              ...(loc.start > 0 ? { prefix: content.slice(Math.max(0, loc.start - 24), loc.start) } : {}),
-              ...(loc.end < content.length ? { suffix: content.slice(loc.end, Math.min(content.length, loc.end + 24)) } : {}),
-            }
-          : { type: 'term', term, occurrence }
-        const rect = range.getBoundingClientRect()
-        setMenu({
-          anchorTop: rect.top,
-          anchorBottom: rect.bottom,
-          anchorLeft: rect.left,
-          caretX: e.clientX,
-          caretY: e.clientY,
-          text,
-          term,
-          occurrence,
-          concept,
-          loc,
-          anchor,
-          targets,
-          hasMark,
-        })
+        setMenu(surface)
         setMenuOpen(true)
         setNote('')
         setNoting(false)
