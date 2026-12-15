@@ -1,27 +1,29 @@
 /**
- * 这个文件负责「主窗口是哪一个」以及把它叫到前面来。
+ * Owns "which window is the main window" and bringing it to the front.
  *
- * 为什么从 windows.ts 里搬出来：托盘那边要用这两个函数（点托盘图标把窗口叫回来），
- * 而 windows.ts 又要用托盘那边的 attachCloseGuard——两边互相 import 就成环。
- * 这两个函数只依赖 electron 自己，谁都不依赖，放在中间最干净。
+ * Why it was moved out of windows.ts: the tray side needs these two functions (clicking the tray
+ * icon brings the window back), while windows.ts needs the tray side's attachCloseGuard — importing
+ * each other would cycle. These two functions depend only on electron itself, so keeping them in the
+ * middle is cleanest.
  *
- * windows.ts 仍然把原名转出去（`export { mainWindow, showMainWindow } from './mainWindow'`），
- * 从那里取用它们的调用方不受影响。
+ * windows.ts still re-exports the original names (`export { mainWindow, showMainWindow } from './mainWindow'`),
+ * so callers importing from there are unaffected.
  */
 import { BrowserWindow } from 'electron'
 
 let mainWin: BrowserWindow | null = null
 
 /**
- * 注册主窗口引用。
- * 主窗口创建时注入，销毁时置空；使主窗口定位精准可靠，避免辅助窗口
- * （如静默预热的全屏截图窗口、置顶贴图窗口、考试窗口）存在时被 getAllWindows()[0] 误取。
+ * Register the main-window reference.
+ * Injected when the main window is created and cleared on destroy; makes main-window lookup precise
+ * and reliable, so auxiliary windows (e.g. the silently prewarmed fullscreen screenshot window,
+ * pinned sticker window, exam window) are not mistakenly picked via getAllWindows()[0].
  */
 export function setMainWindow(win: BrowserWindow | null): void {
   mainWin = win
 }
 
-/** 主窗口。精准返回主窗口实例 */
+/** Main window. Returns the main-window instance precisely. */
 export function mainWindow(): BrowserWindow | null {
   if (mainWin && !mainWin.isDestroyed()) return mainWin
   const fallback = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed())
@@ -37,15 +39,18 @@ export function showMainWindow(): void {
 }
 
 /*
- * 守卫分心警告的「闪现置顶」：把窗口钉在最上层亮出来，但**不抢焦点**。
+ * "Flash-on-top" for the distraction-guard warning: pin the window to the top and show it, but do
+ * **not steal focus**.
  *
- * 不走 show()+focus() 的原因：Windows 有前台锁（前台进程才有权转移焦点），
- * 守卫发警告时前台多半是别的应用，硬 focus 要么被系统拒掉要么行为不可预期；
- * setAlwaysOnTop + showInactive 不需要焦点许可——窗口就是浮在一切之上，
- * 用户看见、点一下，焦点自然回来。
+ * Why not show()+focus(): Windows has a foreground lock (only the foreground process may transfer
+ * focus); when the guard warns, the foreground is usually another app, and a hard focus is either
+ * rejected by the system or behaves unpredictably. setAlwaysOnTop + showInactive need no focus
+ * permission — the window simply floats above everything; the user sees it, clicks once, and focus
+ * returns naturally.
  *
- * 置顶是**警告**，不是**常态**：拿到焦点（用户已经回来了）或超时（15s，没来）都解除，
- * 不然用户切去别的窗口查个东西，这窗口还一直压在上面。再次警告则重新计时。
+ * On-top is a **warning**, not a **state**: it is released on focus regained (the user is back) or
+ * timeout (15s, did not return); otherwise the window would stay on top while the user switches to
+ * another window to look something up. A new warning restarts the timer.
  */
 let flashTimer: NodeJS.Timeout | null = null
 
@@ -67,7 +72,7 @@ export function flashMainWindow(ms = 15_000): void {
   if (win.isMinimized()) win.restore()
   win.setAlwaysOnTop(true)
   win.showInactive()
-  // 先摘再挂：连续两条警告不堆叠监听；endFlash 幂等，多绕几圈也无害
+  // Detach before re-attaching: two consecutive warnings must not stack listeners; endFlash is idempotent, extra passes are harmless
   win.removeListener('focus', endFlash)
   win.once('focus', endFlash)
   if (flashTimer) clearTimeout(flashTimer)

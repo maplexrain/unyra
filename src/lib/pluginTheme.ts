@@ -1,11 +1,13 @@
 /**
- * `unyra.theme`：把应用主题令牌交给插件。
+ * `unyra.theme`: hands the app's theme tokens to plugins.
  *
- * 颜色值返回 `var(--color-*)` 引用而不是当场解析出的十六进制：插件把值塞进
- * inline style / CSS 变量后，应用切主题时浏览器直接重算，插件不用监听、也不会
- * 出现「插件还是旧配色」的中间态。需要具体值时用 `cssVar(name, fallback)`。
+ * Color values are returned as `var(--color-*)` references instead of resolved hex at call time:
+ * after a plugin puts the value into an inline style / CSS variable, the browser recomputes
+ * directly when the app switches theme — the plugin need not subscribe, and there is no intermediate
+ * state where 'the plugin still keeps the old palette'. For a concrete value, use `cssVar(name, fallback)`.
  *
- * 字体、圆角同理；`mode` / `isDark()` / `subscribe` 给需要按主题做分支的 UI。
+ * Fonts and border radius work the same way; `mode` / `isDark()` / `subscribe` serve UIs that
+ * branch by theme.
  */
 import type { PluginTheme, PluginThemeColors } from './pluginApi'
 
@@ -96,7 +98,7 @@ const THEME: PluginTheme = {
   subscribe,
 }
 
-/** 所有插件共用同一份只读主题对象。 */
+/** All plugins share one read-only theme object. */
 export function pluginTheme(): PluginTheme {
   return THEME
 }

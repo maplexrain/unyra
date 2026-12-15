@@ -1,10 +1,10 @@
 /**
- * 智能体卡片右键菜单（AgentContextMenu）
+ * Agent card context menu (AgentContextMenu).
  *
- * 功能选项：
- * 1. 置顶 / 取消置顶（所有声部一视同仁，没有默认置顶）
- * 2. 打开设置
- * 3. 删除外部智能体（仅外部 agent 出现，删除动作由上层再做一次确认）
+ * Actions:
+ * 1. Pin / unpin (all voices treated equally; nothing is pinned by default)
+ * 2. Open settings
+ * 3. Delete external agent (shown only for external agents; the upper layer confirms the delete once more)
  */
 
 import { useRef } from 'react'
@@ -24,7 +24,7 @@ export interface AgentContextMenuProps {
   isLocked: boolean
   onTogglePin: (agentId: AgentTeamMode) => void
   onOpenSettings?: (agentId: AgentTeamMode) => void
-  /** 仅外部智能体：删除入口（真正的二次确认由外层弹窗负责） */
+  /** External agents only: delete entry (the real second confirmation is handled by the outer dialog) */
   canDelete?: boolean
   onDelete?: (agentId: AgentTeamMode) => void
   onClose: () => void
@@ -57,7 +57,7 @@ export function AgentContextMenu({
       }}
       className="moji-in-soft fixed z-[9999] min-w-[170px] max-w-[220px] rounded-xl border border-line-strong bg-card p-1 shadow-[0_12px_36px_rgba(31,27,23,0.22)]"
     >
-      {/* 置顶 / 取消置顶 */}
+      {/* Pin / unpin */}
       {isLocked ? (
         <button
           type="button"
@@ -103,7 +103,7 @@ export function AgentContextMenu({
         </button>
       )}
 
-      {/* 打开设置 */}
+      {/* Open settings */}
       {onOpenSettings && (
         <>
           <span aria-hidden="true" className="my-1 block h-px bg-line/60" />
@@ -123,7 +123,7 @@ export function AgentContextMenu({
           </button>
         </>
       )}
-      {/* 删除外部智能体：只在外部 agent 的菜单里出现 */}
+      {/* Delete external agent: shown only in the external agent's menu */}
       {canDelete && onDelete && (
         <>
           <span aria-hidden="true" className="my-1 block h-px bg-line/60" />

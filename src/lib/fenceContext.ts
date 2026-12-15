@@ -1,39 +1,41 @@
 /**
- * 文档围栏渲染的公共上下文。
+ * Shared context for document fence rendering.
  *
- * 原来这部分类型跟着「Markdown 文档插件」走；插件类别删除后，内置围栏
- * （plot / mermaid / videos / quote / aiqa / pisc / component）仍需要同一组工具，
- * 于是独立在这里，避免渲染器反过来依赖插件宿主。
+ * These types previously rode along with the 'Markdown document plugin'; after plugin categories were
+ * removed, built-in fences (plot / mermaid / videos / quote / aiqa / pisc / component) still needed
+ * the same set of utilities, so they live separately here to keep the renderer from depending back
+ * on the plugin host.
  */
 import { escapeHtml } from './htmlEscape'
 
 export { escapeHtml }
 
 /**
- * 把一整段源码塞进 data-* 属性。
+ * Stuff a whole source snippet into a data-* attribute.
  *
- * 用 encodeURIComponent 而不是 HTML 转义：源码里什么都有（引号、换行、反引号），
- * 与 HTML 的转义规则互相干扰时最难查；编码之后属性里只剩安全字符，hydrate 再解回来。
+ * encodeURIComponent rather than HTML escaping: the source contains everything (quotes, newlines,
+ * backticks), and mixing it with HTML escape rules is the hardest to debug; after encoding the
+ * attribute holds only safe chars, and hydrate decodes it back.
  */
 export function encodeAttr(s: string): string {
   return encodeURIComponent(s)
 }
 
-/** encodeAttr 的反向操作；属性不在时给空串 */
+/** Inverse of encodeAttr; returns an empty string when the attribute is absent */
 export function decodeAttr(raw: string | null | undefined): string {
   if (!raw) return ''
   try {
     return decodeURIComponent(raw)
   } catch {
-    // 手改过的 HTML 里可能是半截编码：原样返回好过抛异常
+    // Hand-edited HTML may be half-encoded: returning it as-is beats throwing
     return raw
   }
 }
 
-/** parse 期交给内置围栏渲染器的工具 */
+/** Utilities handed to built-in fence renderers at parse time */
 export interface FenceRenderContext {
-  /** 文本转义 */
+  /** Text escaping */
   escape: typeof escapeHtml
-  /** 源码 → 可安全放进属性的字符串 */
+  /** Source → string safe to put in an attribute */
   attr: typeof encodeAttr
 }

@@ -1,4 +1,4 @@
-/** 页签与本地文件列表的反序列化：指向已不存在的东西的页签一律丢掉，本地文件只校验形状、不查磁盘。 */
+/** Deserialization of tabs and the local file list: tabs pointing at things that no longer exist are dropped outright; local files only validate shape, not disk. */
 
 import { isAlwaysPinnedRef, newBlankKey, newWebKey, tabKey } from '../../tabs'
 import type { DocScroll, DocView, FavoriteItem, FavoriteRef, KnowledgeNode, LearnTab, LocalFile, TabRef } from '../../types'
@@ -8,26 +8,28 @@ import { sortLocalFiles } from '../../localfiles'
 import { favoriteKey } from '../../favorites'
 import { isSafeAgentBrowserScope } from '../../../../shared/agentWebScope'
 
-/* ---------- 页签与本地文件列表 ---------- */
+/* ---------- Tabs and local file list ---------- */
 
 /**
- * 校验页签列表：指向不存在的东西的页签一律丢掉。
+ * Validate the tab list: tabs pointing at nonexistent things are dropped outright.
  *
- * 为什么必须校验而不是原样收下：state.json 是会被手改的，节点也可能在别的机器上
- * （或另一个用户的数据目录里）被删过。留着一个指向空处的页签，点开是一片空白，
- * 用户只会以为「文件坏了」——不如当场不认它。
+ * Why validate rather than accept verbatim: state.json can be hand-edited, and a node may have
+ * been deleted on another machine (or another user's data directory). Keeping a tab pointing at
+ * empty space opens to a blank page, and the user only thinks 'the file is broken' — better not
+ * recognize it on the spot.
  *
- * 单个页签的校验抽出来给 learn/groups 的 normalizeDocs 用：分组那一层只管结构
- * （哪个页签在哪一组），「这个页签指向的东西还在不在」是 store 的事。
+ * Per-tab validation is extracted for learn/groups' normalizeDocs: the grouping layer manages
+ * structure only (which tab is in which group); 'does the thing this tab points at still exist'
+ * is the store's job.
  */
 export function normalizeTab(raw: unknown, byId: Map<string, KnowledgeNode>): LearnTab | null {
   if (!raw || typeof raw !== 'object') return null
   const r = raw as Record<string, unknown>
   const ref = normalizeTabRef(r.ref, byId)
   if (!ref) return null
-  // 视图只住在页签上（LearnTab.view）：老 state.json 里的视图（页签层或 ref 层都有，
-  // 对偶页签时代的遗留）在这里收拢到页签层、ref 上的剥掉；页签 id 由 tabKey 重算——
-  // 同一份文档的两枚对偶页签从此撞成同一枚，由 normalizeDocs 的「同 id 只认第一次」去重合并。
+  // View lives only on the tab (LearnTab.view): the view in legacy state.json (both tab layer and ref layer,
+  // a leftover from the dual-tab era) is consolidated here onto the tab layer and stripped from the ref; the tab id is recomputed by tabKey —
+  // the two dual tabs of the same document now collide into one, deduped and merged by normalizeDocs' 'same id, keep first'.
   const rawRef = (r.ref ?? {}) as Record<string, unknown>
   const view: DocView | undefined =
     r.view === 'source' || r.view === 'preview'
@@ -66,31 +68,31 @@ function normalizeTabRef(raw: unknown, byId: Map<string, KnowledgeNode>): TabRef
       ...(typeof r.goalId === 'string' && r.goalId ? { goalId: r.goalId } : {}),
     }
   }
-  // 网页页签不挂节点：只认 http(s) 与空（起始页）；身份 key 缺了现场补一枚（页签各自独立）
+  // Web tabs carry no node: only http(s) and empty (start page) are recognized; a missing identity key is filled on site (tabs are independent)
   if (r.kind === 'web') {
     const url = typeof r.url === 'string' ? r.url : ''
     if (url && !/^https?:\/\//i.test(url)) return null
     const key = typeof r.key === 'string' && r.key ? r.key : newWebKey()
     const owner = r.owner === 'agent' ? 'agent' : undefined
     if (owner === 'agent') {
-      // agent 页签的作用域是数据隔离的根：id 不合法就不收，绝不回落成用户页签
+      // An agent tab's scope is the root of data isolation: an invalid id is not accepted, never falls back to a user tab
       const agentId = typeof r.agentId === 'string' ? r.agentId : ''
       if (!isSafeAgentBrowserScope(agentId)) return null
       return { kind: 'web', url, key, owner: 'agent', agentId }
     }
     return { kind: 'web', url, key }
   }
-  // 设置页、用户页、终端页、用量页与日程表：全局各只有一份，没有需要校验的「指向」，形状对就收下
+  // Settings, user, terminal, usage, and schedule pages: one global copy each, no 'reference' to validate; accepted when shape is right
   if (r.kind === 'settings' || r.kind === 'user' || r.kind === 'terminal' || r.kind === 'usage' || r.kind === 'schedule' || r.kind === 'knowledge') return { kind: r.kind }
-  // 插件配置页：pluginId 是 uuid 目录名，pageId 是插件内页 id；缺 pluginId 的丢掉
+  // Plugin config page: pluginId is the uuid directory name, pageId the in-plugin page id; ones missing pluginId are dropped
   if (r.kind === 'pluginPage') {
     const pluginId = typeof r.pluginId === 'string' ? r.pluginId.trim() : ''
     if (!pluginId) return null
     const pageId = typeof r.pageId === 'string' && r.pageId.trim() ? r.pageId.trim() : undefined
     return { kind: 'pluginPage', pluginId, ...(pageId ? { pageId } : {}) }
   }
-  // 视频学习（实验）：同样全局一份。绑定到目标的视频页签带 goalId（页签组的归属判据，
-  // 见 groups/goals 的 video 分支）；它不是身份（tabKey 只看 videoId），形状不对就丢掉
+  // Video learning (experiment): likewise one global copy. A video tab bound to a goal carries goalId (the group's ownership criterion,
+  // see the video branch in groups/goals); it is not identity (tabKey looks at videoId only), dropped when shape is wrong
   if (r.kind === 'video') {
     const videoId = typeof r.videoId === 'string' && r.videoId.trim() ? r.videoId.trim() : ''
     const nodeId =
@@ -106,13 +108,13 @@ function normalizeTabRef(raw: unknown, byId: Map<string, KnowledgeNode>): TabRef
         ? { kind: 'video', videoId, ...(goalId ? { goalId } : {}) }
         : { kind: 'video' }
   }
-  // 插件文档页签：纯静态文档，没有可校验的指向
-  // 记忆页签一枚目标一份：goalId 缺了（或不是字符串）就没法认领，丢弃
+  // Plugin document tab: pure static document, no reference to validate
+  // Memory tab: one per goal; without goalId (or not a string) it cannot be claimed, dropped
   if (r.kind === 'mind') {
     const goalId = typeof r.goalId === 'string' ? r.goalId : ''
     return goalId ? { kind: 'mind', goalId } : null
   }
-  // 内置提示词只读页签：文件是否还在由页面渲染时判断，这里只校验形状
+  // Built-in prompt read-only tab: whether the file still exists is judged at page render; here shape is validated only
   if (r.kind === 'prompt') {
     const agentId = typeof r.agentId === 'string' ? r.agentId.trim() : ''
     const fileId = typeof r.fileId === 'string' ? r.fileId.trim() : ''
@@ -126,9 +128,9 @@ function normalizeTabRef(raw: unknown, byId: Map<string, KnowledgeNode>): TabRef
       title: title || fileId,
     }
   }
-  // 旧「智能体设置」页签（那枚全局的超级导师设置，kind 已删）：并入统一设置页的智能体分页
+  // Legacy 'agent settings' tab (the global super-tutor settings, kind deleted): merged into the unified settings page's agent subsection
   if (r.kind === 'agentSettings') return { kind: 'settings' }
-  // 单智能体设置页签：agentId 是认领它的全部身份，缺了就没法显示是谁的设置，丢弃
+  // Single-agent settings tab: agentId is the whole identity to claim it; without it the settings' owner cannot be shown, dropped
   if (r.kind === 'agentProfile') {
     const agentId = typeof r.agentId === 'string' ? r.agentId.trim() : ''
     return agentId ? { kind: 'agentProfile', agentId: agentId as AgentProfileId } : null
@@ -150,13 +152,13 @@ function normalizeTabRef(raw: unknown, byId: Map<string, KnowledgeNode>): TabRef
   if (r.kind === 'blank') {
     return { kind: 'blank', key: typeof r.key === 'string' && r.key ? r.key : newBlankKey() }
   }
-  // 旧大纲导读页签：大纲节点已移除，不再恢复这类页签。
+  // Legacy outline guide tab: outline nodes were removed, this tab type is no longer restored.
   const nodeId = typeof r.nodeId === 'string' ? r.nodeId : ''
   if (r.kind === 'outline') {
     const goalId = typeof r.goalId === 'string' && r.goalId ? r.goalId : undefined
     return nodeId ? { kind: 'outline', nodeId, ...(goalId ? { goalId } : {}) } : null
   }
-  // 试卷：nodeId 就是试卷节点；旧形状的 examId 兜底。attemptId 缺失 = 打开卷子原件。
+  // Paper: nodeId is the paper node; legacy-shape examId is a fallback. Missing attemptId = open the original paper.
   if (r.kind === 'exam') {
     const examId =
       nodeId || (typeof r.examId === 'string' && r.examId ? r.examId : '')
@@ -182,9 +184,9 @@ function normalizeTabRef(raw: unknown, byId: Map<string, KnowledgeNode>): TabRef
   const node = byId.get(nodeId)
   if (!node) return null
   if (r.kind === 'teach') return { kind: 'teach', nodeId }
-  // 工作区内部文件：节点在（上面查过）就收下；文件本身在不在磁盘**不查**——
-  // 与本地文件同一条纪律（查存在性要逐个访问磁盘，而这一步在启动的关键路径上），
-  // 点开时读不到会由 LocalDoc 说一句「文件不在了」并关掉页签。seg 是判空的全部要求。
+  // Workspace internal file: accepted if the node exists (checked above); whether the file itself is on disk is **not checked** —
+  // same discipline as local files (checking existence hits disk one by one, and this step is on the startup critical path),
+  // when it cannot be read on open, LocalDoc says 'file gone' and closes the tab. seg is all that null-checking requires.
   if (r.kind === 'ws') {
     const seg = typeof r.seg === 'string' ? r.seg.trim().replace(/\\/g, '/') : ''
     if (!seg || seg.startsWith('/') || seg.split('/').some((s) => !s || s === '.' || s === '..')) return null
@@ -194,12 +196,13 @@ function normalizeTabRef(raw: unknown, byId: Map<string, KnowledgeNode>): TabRef
 }
 
 /**
- * 「读到哪儿了」的那张表：键是页签 id，值是像素位置。
+ * The 'how far read' table: key is tab id, value is pixel position.
  *
- * 只认**有限、非负**的数——手改过的 state.json 里塞进一个 NaN 或负数，
- * 该退回「从头读」，而不是把整份状态读不出来。键不做校验：页签 id 指向的东西
- * 可能已经不在了（那个节点被删了），而那时这张表里多一条没人看的记录并不碍事，
- * 页签自己会在归一化时被丢掉。
+ * Only finite, non-negative numbers are recognized — a hand-edited state.json stuffed with a NaN
+ * or negative should fall back to 'read from the top', instead of making the whole state
+ * unreadable. Keys are not validated: the thing the tab id points at may be gone (that node
+ * deleted), and one extra unread row in this table is harmless; the tab itself is dropped on
+ * normalization.
  */
 export function normalizeDocScroll(raw: unknown): DocScroll {
   if (!raw || typeof raw !== 'object') return {}
@@ -212,10 +215,12 @@ export function normalizeDocScroll(raw: unknown): DocScroll {
 }
 
 /**
- * 本地文件列表：只校验形状（路径非空），**不查文件还在不在**。
+ * Local file list: validate shape only (non-empty path), **do not check whether the file still
+ * exists**.
  *
- * 查存在性要逐个访问磁盘，而这一步在启动的关键路径上；列表里的文件后来被删掉是常态，
- * 点开时报一句「文件不在了」并从列表里摘掉，代价小得多。
+ * Checking existence hits disk one by one, and this step is on the startup critical path; files
+ * in the list being deleted later is normal, and reporting 'file gone' and removing it on open
+ * costs far less.
  */
 export function normalizeLocalFiles(raw: unknown): LocalFile[] {
   if (!Array.isArray(raw)) return []
@@ -234,8 +239,9 @@ export function normalizeLocalFiles(raw: unknown): LocalFile[] {
 }
 
 /**
- * 收藏分组的登记表：只认非空字符串（trim / 64 字上限），同名只留一条，顺序照旧。
- * 组名同时长在成员身上（FavoriteItem.group），这里只登记「组本身」——空组靠它存在。
+ * Registry of favorite groups: non-empty strings only (trim / 64-char cap), one per same name,
+ * order kept. The group name also lives on members (FavoriteItem.group); here the registry records
+ * 'the group itself' — an empty group exists through it.
  */
 export function normalizeFavGroups(raw: unknown): string[] {
   if (!Array.isArray(raw)) return []
@@ -250,9 +256,10 @@ export function normalizeFavGroups(raw: unknown): string[] {
 }
 
 /**
- * 收藏列表：与页签同一条纪律——指向不存在的东西的收藏当场丢掉（节点被删、笔记改名、
- * 考试记录清掉，收藏就成了空指），网页只认 http(s)，本地文件只校验形状（文件后来被删
- * 是常态，点开时再报）。同一身份只留一条，顺序照旧（收藏的先后就是列表的先后）。
+ * Favorites list: same discipline as tabs — favorites pointing at nonexistent things are dropped
+ * on the spot (node deleted, note renamed, exam record cleared, the favorite becomes an empty
+ * pointer); web recognizes http(s) only; local files validate shape only (later deletion is
+ * normal, reported on open). One entry per identity, order kept (favorite order is list order).
  */
 export function normalizeFavorites(
   raw: unknown,
@@ -264,7 +271,7 @@ export function normalizeFavorites(
   const out: FavoriteItem[] = []
   const push = (ref: FavoriteRef, at: number, group?: string): void => {
     if (out.some((f) => favoriteKey(f) === favoriteKey(ref))) return
-    // 分组名是展示与管理用的附件（见 learn/favorites）：形状不对就当没有
+    // Group name is an attachment for display and management (see learn/favorites): treated as absent when shape is wrong
     const g = typeof group === 'string' ? group.trim().slice(0, 64) : ''
     out.push({ ...ref, at: Number.isFinite(at) && at > 0 ? at : now, ...(g ? { group: g } : {}) })
   }
@@ -282,7 +289,7 @@ export function normalizeFavorites(
     if (r.kind === 'web') {
       if (typeof r.url === 'string' && /^https?:\/\//i.test(r.url)) {
         const fav: FavoriteRef = { kind: 'web', url: r.url }
-        // 标题与站点图标是收藏那一刻记下的展示信息（见 types 的 web 分支）；形状不对或超长就弃掉/截断
+        // Title and site icon are display info recorded at favoriting time (see the web branch of types); dropped / truncated when shape is wrong or too long
         if (typeof r.title === 'string' && r.title.trim()) fav.title = r.title.trim().slice(0, 200)
         if (typeof r.icon === 'string' && /^https?:\/\//i.test(r.icon)) fav.icon = r.icon
         push(fav, at, group)

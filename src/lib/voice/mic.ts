@@ -1,63 +1,67 @@
 /**
- * 麦克风采集：把话筒里的声音变成识别引擎要的那一种数据。
+ * Microphone capture: turn the mic sound into the data the recognition engine expects.
  *
- * SenseVoice 只认 **16 kHz 单声道 Float32**（-1..1）。三条路走到这个形状：
+ * SenseVoice accepts only **16 kHz mono Float32** (-1..1). Three paths reach this shape:
  *
- * 1. `new AudioContext({ sampleRate: 16000 })` 让 Chromium 自己重采样——最省事，
- *    实际拿到的可能不是 16000（设备不支持时它会给别的），所以下面还留了一手线性插值；
- * 2. `getUserMedia` 先按「回声消除 + 降噪 + 自动增益」要，**要不到就退回最朴素的约束**。
- *    这一条是踩出来的：某些 Windows / USB / 蓝牙设备在三件套全开时会给出一路**静音**，
- *    而 getUserMedia 本身不报错——用户看到的现象就是「界面在听，一个字都没有」。
- *    这里改成：按最强约束开一次，**1.5 秒内没收到任何采样就换最简约束重开**。
- * 3. 采集节点优先用 **AudioWorklet**（见 pcm-worklet.js），拿不到就退回 ScriptProcessorNode。
- *    worklet 要 `ctx.audioWorklet.addModule(url)`，在 `file://` 页面下不一定成（成了更好，
- *    不成就退回旧的，功能不受影响）。
+ * 1. `new AudioContext({ sampleRate: 16000 })` lets Chromium resample itself — least effort, but the
+ *    actual rate may not be 16000 (unsupported devices get another), so a linear-interpolation fallback
+ *    is kept below;
+ * 2. `getUserMedia` asks first for 'echo cancellation + noise reduction + auto gain', **falling back
+ *    to the plainest constraint if unavailable**. This came from a pitfall: some Windows / USB /
+ *    Bluetooth devices emit a **silent** channel with the trio all on, while getUserMedia does not
+ *    error — the user sees 'the UI is listening, but not a single word'. Here: open once with the
+ *    strongest constraint, **reopen with the simplest constraint if no sample arrives within 1.5s**.
+ * 3. The capture node prefers **AudioWorklet** (see pcm-worklet.js), falling back to ScriptProcessorNode
+ *    otherwise. The worklet needs `ctx.audioWorklet.addModule(url)`, which may not succeed on
+ *    `file://` pages (better if it does; otherwise fall back to the old one, functionality unaffected).
  *
- * 采集到的数据攒在内存里，由外层 `drain()` **一截一截取走**（见 session.ts）：
- * 取走的那一段立刻从缓存里删掉，于是缓存长度由外层控制（转写按段进行，不会越攒越长）。
- * 这一层另外给几个查问题用的读数（收到了多少、什么设备、什么参数）——出问题时
- * 这几行字比任何猜测都值钱。
+ * Captured data accumulates in memory, and the outer `drain()` takes it **one chunk at a time** (see
+ * session.ts): the taken chunk is deleted from the cache immediately, so cache length is controlled
+ * by the outer layer (transcription runs per segment, never growing unboundedly). This layer also
+ * exposes a few diagnostic readings (how much arrived, which device, which parameters) — when
+ * something breaks, these lines beat any guess.
  */
 import { t } from '../../i18n'
 
-/** 识别引擎要的采样率 */
+/** Sample rate the recognition engine expects */
 export const SAMPLE_RATE = 16000
 
-/** 等这么久还没收到任何采样，就换一套约束重开话筒 */
+/** Waits this long with no sample at all, then reopens the mic with a different constraint set */
 const SILENCE_SWITCH_MS = 1500
 
 export interface MicChunk {
-  /** 这一截的采样（16 kHz 单声道） */
+  /** This chunk's samples (16 kHz mono) */
   samples: Float32Array
   /**
-   * 这一截里最大的 RMS（0..1）。
-   * 判断「这一段有没有人声」用它，而不是拿 `level()` 逐帧采样：话筒一块可能是 8ms、
-   * 也可能是 256ms，按拍读最后一个值会漏掉大部分声音。
+   * Largest RMS in this chunk (0..1).
+   * Used to judge 'does this segment have voice', rather than sampling `level()` frame by frame: a mic
+   * block may be 8ms or 256ms; reading the last value per beat misses most of the sound.
    */
   peak: number
 }
 
 export interface MicSession {
   /**
-   * 取走「上次取走之后」新到的全部采样（取完即清空）。
-   * 分段识别靠它：每次送进模型的音频是完整的一段话，缓存不会越攒越长。
+   * Take all samples that arrived 'since the last take' (cleared after).
+   * Per-segment recognition relies on it: each audio batch sent to the model is a complete passage, and
+   * the cache never grows unboundedly.
    */
   drain(): MicChunk
-  /** 已经录了多久（秒） */
+  /** How long it has been recording (seconds) */
   seconds(): number
-  /** 已经收到的采样总数——用来分辨「没声音」与「没在采」 */
+  /** Total samples received — used to tell 'no sound' from 'not capturing' */
   samples(): number
-  /** 当前的音量（0..1 的均方根），界面上的电平条用它 */
+  /** Current volume (0..1 RMS), used by the level meter in the UI */
   level(): number
-  /** 话筒的名字与关键参数（界面上显示，出问题时给人看） */
+  /** Mic name and key parameters (shown in the UI, for people to see when something breaks) */
   device(): string
-  /** 用的是什么采集节点（worklet / script） */
+  /** Which capture node is used (worklet / script) */
   capture(): 'worklet' | 'script'
-  /** 停止采集并释放设备（话筒指示灯熄灭就靠它） */
+  /** Stop capture and release the device (the mic indicator light goes off via this) */
   stop(): void
 }
 
-/** 线性插值重采样；只有 AudioContext 给不到 16 kHz 时才会走到 */
+/** Linear-interpolation resampling; only reached when AudioContext cannot provide 16 kHz */
 function resample(input: Float32Array, from: number, to: number): Float32Array {
   if (from === to) return input
   const ratio = from / to
@@ -73,8 +77,9 @@ function resample(input: Float32Array, from: number, to: number): Float32Array {
 }
 
 /**
- * 三套约束，从「最好的一路」退到「最简单的能出声的一路」。
- * 降噪与自动增益对讲课确实有用，不该一上来就放弃，所以先要全的。
+ * Three constraint sets, stepping back from 'the best channel' to 'the simplest channel that makes
+ * sound'. Noise reduction and auto gain genuinely help lecturing, so they should not be given up up
+ * front; ask for the full set first.
  */
 const CONSTRAINT_SETS: MediaStreamConstraints[] = [
   {
@@ -84,7 +89,7 @@ const CONSTRAINT_SETS: MediaStreamConstraints[] = [
   { audio: true },
 ]
 
-/** 话筒的名字与参数，写进日志与界面：出问题时这几行字最有用 */
+/** Mic name and parameters, written to logs and the UI: these lines are most useful when something breaks */
 export function describeTrack(stream: MediaStream): string {
   const track = stream.getAudioTracks()[0]
   if (!track) return t('没有音轨')
@@ -118,11 +123,11 @@ async function openStream(): Promise<MediaStream> {
   throw new Error(t('打不开麦克风：{0}', last instanceof Error ? last.message : String(last)))
 }
 
-/** 一个采集节点：worklet 或 ScriptProcessor，接口一样（外面不必关心用的是哪个） */
+/** One capture node: worklet or ScriptProcessor, same interface (the outside need not care which) */
 interface Capture {
   kind: 'worklet' | 'script'
   node: AudioNode
-  /** 必须接一个到 destination 的节点，否则整条链不会被驱动；用 0 增益免得声音又放出来 */
+  /** A node connected to destination must be attached, otherwise the whole chain is not driven; use 0 gain so no sound comes back out */
   sink: AudioNode
   stop(): void
 }
@@ -132,7 +137,7 @@ async function attach(ctx: AudioContext, push: (pcm: Float32Array) => void): Pro
   sink.gain.value = 0
   sink.connect(ctx.destination)
 
-  // 优先 AudioWorklet：没有那条废弃警告，也不占主线程
+  // Prefer AudioWorklet: no deprecation warning, and it does not block the main thread
   if (ctx.audioWorklet) {
     try {
       const url = new URL('./pcm-worklet.js', import.meta.url)
@@ -141,7 +146,7 @@ async function attach(ctx: AudioContext, push: (pcm: Float32Array) => void): Pro
       node.port.onmessage = (e: MessageEvent<Float32Array>) => push(e.data)
       return { kind: 'worklet', node, sink, stop: () => node.port.close() }
     } catch (err) {
-      // file:// 下 addModule 可能被拒；不致命，退回 ScriptProcessor 就行
+      // addModule may be rejected under file://; not fatal, fall back to ScriptProcessor
       console.warn('[voice] AudioWorklet 不可用，退回 ScriptProcessor：', err)
     }
   }
@@ -159,11 +164,12 @@ async function attach(ctx: AudioContext, push: (pcm: Float32Array) => void): Pro
 }
 
 /**
- * 把「话筒流 → 采集节点 → 静音 sink」这一小张图接起来。
+ * Wire up the small graph 'mic stream → capture node → silent sink'.
  *
- * 单独抽出来是为了**失败时能把自己接了一半的东西摘掉**：`createMediaStreamSource`
- * 成功、`attach` 失败的话，source 已经挂在流上；反过来也一样。调用方只管在 catch
- * 里释放流与 AudioContext，不必知道接到第几步了。
+ * Split out separately so that **on failure it can unwire what it half-attached**: if
+ * `createMediaStreamSource` succeeds but `attach` fails, the source is already on the stream; and
+ * vice versa. The caller only releases the stream and AudioContext in catch, without knowing how far
+ * along the wiring got.
  */
 async function openGraph(
   ctx: AudioContext,
@@ -180,15 +186,16 @@ async function openGraph(
     try {
       source.disconnect()
     } catch {
-      // 还没接上过：无所谓
+      // Never attached yet: nothing to do
     }
     throw err
   }
 }
 
 /**
- * 打开话筒并开始采集。
- * 返回的会话里带着「收到了多少采样」——外层据此判断是不是一路静音（见 session.ts 的看门狗）。
+ * Open the mic and start capture.
+ * The returned session carries 'how many samples arrived' — the outer layer uses it to judge whether
+ * the channel is silent (see session.ts watchdog).
  */
 export async function startMic(): Promise<MicSession> {
   if (!navigator.mediaDevices?.getUserMedia) {
@@ -197,10 +204,12 @@ export async function startMic(): Promise<MicSession> {
 
   let stream = await openStream()
   /*
-   * 从这一行往下每一步都可能失败，而**失败必须把已经拿到的东西还回去**：
-   * 话筒流不 stop，系统的录制指示灯就一直亮、设备一直被占；AudioContext 不 close，
-   * 它就永远占着一个音频通道（同时存在的 AudioContext 有上限，攒几个之后新建的
-   * 一律挂起，症状正是「点了语音没反应」）。原先 ctx 起不来时直接 throw，两样都留在原地。
+   * From this line down, every step may fail, and **on failure what was already obtained must be
+   * returned**: if the mic stream is not stopped, the system recording light stays on and the device
+   * stays occupied; if the AudioContext is not closed, it keeps holding an audio channel forever (there
+   * is a cap on concurrent AudioContexts; after accumulating a few, new ones all hang, the symptom
+   * being exactly 'clicking voice does nothing'). Previously, when ctx failed to start it threw
+   * outright, leaving both in place.
    */
   let ctx: AudioContext
   try {
@@ -209,17 +218,17 @@ export async function startMic(): Promise<MicSession> {
     for (const track of stream.getTracks()) track.stop()
     throw new Error(t('打不开麦克风：{0}', err instanceof Error ? err.message : String(err)))
   }
-  // Electron 默认不拦自动播放（autoplayPolicy = no-user-gesture-required），但别的壳不一定：
-  // 挂起状态下 process / onaudioprocess 一次都不会来，症状同样是「一个字都没有」
+  // Electron does not block autoplay by default (autoplayPolicy = no-user-gesture-required), but other shells may:
+  // in the suspended state process / onaudioprocess never fires once; the symptom is likewise 'not a single word'
   if (ctx.state === 'suspended') {
     try {
       await ctx.resume()
     } catch {
-      // 恢复不了就下面统一判
+      // If it cannot recover, judge uniformly below
     }
   }
   if (ctx.state !== 'running') {
-    // 先把状态读出来：close() 之后它就不是 running 了
+    // Read the state out first: after close() it is no longer running
     const state = ctx.state
     for (const track of stream.getTracks()) track.stop()
     void ctx.close().catch(() => undefined)
@@ -229,18 +238,18 @@ export async function startMic(): Promise<MicSession> {
   }
 
   const chunks: Float32Array[] = []
-  /** 已经收到的全部采样数（seconds 用，永不回退） */
+  /** Total samples received so far (used by seconds, never rolled back) */
   let total = 0
-  /** 还没被 drain 取走的采样数（缓存里现在有多少） */
+  /** Samples not yet taken by drain (how much is in the cache now) */
   let buffered = 0
   let level = 0
-  /** 自上次 drain 以来见过的最大 RMS：人声门限读它 */
+  /** Largest RMS seen since the last drain: the voice threshold reads this */
   let peak = 0
   let stopped = false
 
   const push = (raw: Float32Array): void => {
     const pcm = resample(raw, ctx.sampleRate, SAMPLE_RATE)
-    // 拷贝一份：调用方给的那块内存下一帧还会被复用
+    // Copy a fresh one: the memory block the caller passes is reused next frame
     chunks.push(new Float32Array(pcm))
     total += pcm.length
     buffered += pcm.length
@@ -257,15 +266,16 @@ export async function startMic(): Promise<MicSession> {
     source = graph.source
     capture = graph.capture
   } catch (err) {
-    // 图没接起来：话筒和 AudioContext 都得还回去（见上面那段说明）
+    // Graph not wired up: both mic and AudioContext must be returned (see the note above)
     for (const track of stream.getTracks()) track.stop()
     void ctx.close().catch(() => undefined)
     throw err
   }
 
   /**
-   * 一路静音就换约束重开一次。
-   * 只在「一段采样都没收到」时换——有声音但很小是另一回事，不该连降噪一起丢掉。
+   * If the channel is silent, reopen once with a different constraint set.
+   * Swap only when 'not a single sample arrived' — quiet-but-present sound is another matter, and the
+   * denoiser should not be thrown away along with it.
    */
   const switchTimer = window.setTimeout(() => {
     if (stopped || total > 0) return
@@ -282,26 +292,26 @@ export async function startMic(): Promise<MicSession> {
         }
         const nextGraph = await openGraph(ctx, opened, push)
         if (stopped) {
-          // 接好之后才发现已经停了：新的一套（含 worklet 的 port）整份还回去
+          // Discovered already stopped after wiring: return the whole new set (including the worklet port)
           try {
             nextGraph.capture.stop()
             nextGraph.source.disconnect()
             nextGraph.capture.node.disconnect()
             nextGraph.capture.sink.disconnect()
           } catch {
-            // 已经断开：无所谓
+            // Already disconnected: nothing to do
           }
           for (const track of opened.getTracks()) track.stop()
           return
         }
-        // 换成功之后才拆旧的：中间那几十毫秒宁可重复，也不要断开
+        // Tear down the old one only after the swap succeeds: prefer a few ms of duplication over disconnecting
         try {
           previous.capture.stop()
           previous.source.disconnect()
           previous.capture.node.disconnect()
           previous.capture.sink.disconnect()
         } catch {
-          // 已经断了：无所谓
+          // Already disconnected: nothing to do
         }
         for (const track of previous.stream.getTracks()) track.stop()
         source = nextGraph.source
@@ -309,7 +319,7 @@ export async function startMic(): Promise<MicSession> {
         stream = opened
         console.info('[voice] 已改用最简约束，设备：', describeTrack(opened))
       } catch (err) {
-        // 新的一路没接上：旧的还在跑，一根线都不能拆；只把刚拿到的那条流还回去
+        // The new channel did not attach: the old one is still running, not a single line may be torn; only return the just-obtained stream
         if (nextStream) for (const track of nextStream.getTracks()) track.stop()
         console.warn('[voice] 换约束重开失败：', err)
       }
@@ -340,15 +350,15 @@ export async function startMic(): Promise<MicSession> {
       if (stopped) return
       stopped = true
       window.clearTimeout(switchTimer)
-      // stop 与三处 disconnect 放进同一个 try：任何一步抛都不能把后面几步连累掉，
-      // 否则话筒指示灯会一直亮着（track 没 stop）、音频通道一直占着（ctx 没 close）
+      // stop and the three disconnects go in one try: any step throwing must not take the later ones down with it,
+      // otherwise the mic light stays on (track not stopped) and the audio channel stays occupied (ctx not closed)
       try {
         capture.stop()
         source.disconnect()
         capture.node.disconnect()
         capture.sink.disconnect()
       } catch {
-        // 已经断开 / 已经关闭：后果与成功执行一样
+        // Already disconnected / already closed: outcome is the same as successful execution
       }
       for (const track of stream.getTracks()) track.stop()
       void ctx.close().catch(() => undefined)

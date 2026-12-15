@@ -1,29 +1,31 @@
 /**
- * 这个文件负责什么：沙箱类型契约的**memory（记忆）**组的宿主实现 MemoryOps
- * （工作 / 长期记忆，见 learn/memory）。
- * 原先与其它组同写在 src/agent/sandbox/types.ts，按 API 能力组拆到这里；形状逐字未动，
- * 对外一律经门面 src/agent/sandbox/types.ts 原样转出，调用方 import 路径不变。
+ * What this file owns: the MemoryOps host implementation for the sandbox type contract's
+ * **memory** group (working / long-term memory, see learn/memory).
+ * It was split out of src/agent/sandbox/types.ts by API capability group. Shapes are
+ * unchanged and everything is re-exported verbatim through the src/agent/sandbox/types.ts
+ * facade, so callers keep their import paths.
  */
 
-/* ---------- memory：记忆（工作 / 长期） ---------- */
+/* ---------- memory: memory (working / long-term) ---------- */
 
 /**
- * memory.*：记忆（见 learn/memory）。
+ * memory.*: memory (see learn/memory).
  *
- * 两类：**工作**（目标级，只有本目标的会话读得到，agent 觉得是负担就能删）与
- * **长期**（跨目标，删除必须 `{ confirm: true }`）。返回普通对象，失败用 { error }
- * （与 res.* 同一约定）。
+ * Two kinds: **working** (goal-level, readable only by this goal's conversation; the agent
+ * can delete it if it feels like a burden) and **long-term** (cross-goal, deletion requires
+ * `{ confirm: true }`). Returns a plain object; failure uses { error } (same convention as
+ * res.*).
  */
 export interface MemoryOps {
-  /** 清单：type 可选过滤；工作记忆只回当前目标那一份 */
+  /** List: type optional filter; working memory returns only the current goal's copy */
   list: (query?: Record<string, unknown>) => unknown
-  /** 读一条全文（uuid）；看不见的条目按「没有」处理 */
+  /** Read one entry in full (uuid); an invisible entry is treated as missing */
   get: (uuid: string) => unknown
-  /** 新建：{ type, title, keys?, content }（type 省略按 work） */
+  /** Create: { type, title, keys?, content } (type omitted defaults to work) */
   create: (payload: Record<string, unknown>) => unknown
-  /** 更新：只改给了的字段（title / keys / content / type） */
+  /** Update: only the given fields change (title / keys / content / type) */
   update: (uuid: string, patch: Record<string, unknown>) => unknown
-  /** 删除：长期记忆需要 { confirm: true } */
+  /** Delete: long-term memory requires { confirm: true } */
   remove: (uuid: string, opts?: Record<string, unknown>) => unknown
 }
 

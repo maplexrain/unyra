@@ -1,7 +1,7 @@
 // @ts-nocheck
-/** 这个文件负责什么：磁盘 → 内存——把读进来的文件集合还原成学习数据（parseDocs），以及一个节点的笔记怎么并回一份列表（readNotes，只服务旧布局）。 */
+/** What this file owns: disk → memory — restore the read file collection into learning data (parseDocs), and how a node's notes merge back into one list (readNotes, serves the old layout only). */
 
-/* ---------- 磁盘 → 内存 ---------- */
+/* ---------- Disk → memory ---------- */
 
 import type { Conversation } from '../../agent/types'
 import { migrateConversation } from '../compact'
@@ -28,20 +28,22 @@ import { NODE_FILE_SUFFIX, contentOfParts, type NodeFile } from './nodeFile'
 import type { LearnState } from './state'
 
 /**
- * 从文件集合还原学习数据；没有可用的文档返回 null。
+ * Restore learning data from the file collection; null when there is no usable document.
  *
- * 两种布局都认：
- * 1. **v3（当前）**：一个节点一个 `{目录名}.node.json`，正文/大纲/笔记/试卷/超级文档都在里面；
- * 2. **v2（旧）**：`{节点}.md` + `.meta.json` + `.notes/` + `superdocs/` + `exams/`。
+ * Both layouts are recognized:
+ * 1. **v3 (current)**: one `{directory name}.node.json` per node; body/outline/notes/exams/
+ *    superdocs all inside it;
+ * 2. **v2 (old)**: `{node}.md` + `.meta.json` + `.notes/` + `superdocs/` + `exams/`.
  *
- * 先试 v3，读不出来再试 v2——迁移没跑完、或者迁移中途失败的用户都还能打开应用。
- * 这条兜底是"单写"策略的降落伞，**别删**（见 docs/refactor-node-model-v3.md 5.1.5）。
+ * Try v3 first, then v2 if it cannot be read — users with a half-finished or failed migration
+ * can still open the app. This fallback is the parachute of the "single-write" strategy;
+ * **do not delete** (see docs/refactor-node-model-v3.md 5.1.5).
  */
 export function parseDocs(files: Map<string, string>, state: unknown): LearnStore | null {
   return parseDocsV3(files, state) ?? parseDocsV2(files, state)
 }
 
-/** 目标级账本（chat / reading / mind / method / workflow / structure）从目标目录读 */
+/** Goal-level ledgers (chat / reading / mind / method / workflow / structure) read from the goal directory */
 function readGoalLedgers(
   files: Map<string, string>,
   goalDir: string,
@@ -55,36 +57,36 @@ function readGoalLedgers(
     structureByGoal: Record<string, StructureMap>
     detachedByGoal: Record<string, DetachedPool>
     resources: Record<string, StaticResource[]>
-    /** 游离大纲（独立实体）+ 以它们为起点的树边，目标目录的 outlines.json */
+    /** Detached outlines (independent entities) + tree edges starting from them; outlines.json in the goal directory */
     outlinesByGoal: Record<string, { outlines: unknown[]; edges: Array<Record<string, unknown>> }>
-    /** 视频节点（目标 × 视频的绑定），目标目录的 video-nodes.json */
+    /** Video nodes (goal × video binding), video-nodes.json in the goal directory */
     videoNodesByGoal: Record<string, unknown[]>
     videoEdgesByGoal: Record<string, Array<Record<string, unknown>>>
-    /** 项目节点（目标 × 真实路径的授权声明），目标目录的 projects.json */
+    /** Project nodes (goal × real-path authorization declaration), projects.json in the goal directory */
     projectsByGoal: Record<string, unknown[]>
-    /** 文件节点（目标 × 本地文件/网页的绑定），目标目录的 file-nodes.json */
+    /** File nodes (goal × local file/web binding), file-nodes.json in the goal directory */
     fileNodesByGoal: Record<string, unknown[]>
     fileEdgesByGoal: Record<string, Array<Record<string, unknown>>>
-    /** 课堂节点（16:9 画布互动教学课堂），目标目录的 classrooms.json */
+    /** Classroom nodes (16:9 canvas interactive teaching classroom), classrooms.json in the goal directory */
     classroomsByGoal: Record<string, unknown[]>
     classroomEdgesByGoal: Record<string, Array<Record<string, unknown>>>
-    /** 目标级知识库（整门课所有文档共享），目标目录的 knowledge.json */
+    /** Goal-level knowledge base (shared by all docs in the course), knowledge.json in the goal directory */
     knowledgeByGoal: Record<string, GoalKnowledgeItem[]>
   },
 ): void {
   const convs = parseJson<{ conversations?: unknown[] }>(files.get(`${goalDir}/chat.json`))
   for (const c of convs?.conversations ?? []) {
     if (!c || typeof c !== 'object') continue
-    // 折算旧结构：throughId 时代的「压到哪一条」变成消息自己的失活标记（见 learn/compact）
+    // Convert the legacy structure: the throughId-era 'which message to compact down to' becomes the message's own inactive mark (see learn/compact)
     out.conversations.push(migrateConversation(c as Conversation))
   }
   const manifest = parseManifest(files.get(`${goalDir}/${STATIC_DIR}/${MANIFEST_FILE}`))
   if (manifest.length) out.resources[goalId] = manifest
   /*
-    记忆只有目标目录一份。两种形状都认：
-    - 新版 { version: 2, work: MemoryItem[] }；
-    - 上一版 { version: 1, minds: MindEntry[] }——折成这个目标的工作记忆。
-  */
+   * Memory lives in one copy in the goal directory. Two shapes recognized:
+   * - new { version: 2, work: MemoryItem[] };
+   * - previous { version: 1, minds: MindEntry[] } — folded into this goal's working memory.
+   */
   const memoryFile = parseJson<{ work?: MemoryItem[]; minds?: unknown[] }>(files.get(`${goalDir}/mind.json`))
   if (Array.isArray(memoryFile?.work) && memoryFile.work.length) out.workMemory[goalId] = memoryFile.work
   else if (Array.isArray(memoryFile?.minds) && memoryFile.minds.length) out.legacyMinds[goalId] = memoryFile.minds
@@ -100,7 +102,7 @@ function readGoalLedgers(
   const structureFile = parseJson<StructureMap>(files.get(`${goalDir}/structure.json`))
   if (structureFile) out.structureByGoal[goalId] = structureFile
 
-  // 游离挂件池（剪了线 / 没绑过的笔记与超级文档；见 learn/detached）
+  // Detached widget pool (snagged / never-bound notes and superdocs; see learn/detached)
   const detachedFile = parseJson<DetachedPool>(files.get(`${goalDir}/detached.json`))
   if (detachedFile && (Array.isArray(detachedFile.notes) || Array.isArray(detachedFile.superdocs))) {
     out.detachedByGoal[goalId] = {
@@ -113,7 +115,7 @@ function readGoalLedgers(
     }
   }
 
-  // 目标级知识库（整门目标所有文档共享，全文出现处均引用）
+  // Goal-level knowledge base (shared by all docs in the goal; referenced wherever it appears)
   const knowledgeFile = parseJson<{ items?: GoalKnowledgeItem[] }>(files.get(`${goalDir}/knowledge.json`))
   if (Array.isArray(knowledgeFile?.items) && knowledgeFile.items.length) {
     out.knowledgeByGoal[goalId] = knowledgeFile.items.filter(
@@ -121,7 +123,7 @@ function readGoalLedgers(
     )
   }
 
-  // 游离大纲池（不依附文档的计划实体）+ 以游离大纲为起点的树边
+  // Detached outline pool (plan entities not attached to a doc) + tree edges starting from detached outlines
   const outlinesFile = parseJson<{ outlines?: unknown[]; edges?: Array<Record<string, unknown>> }>(
     files.get(`${goalDir}/outlines.json`),
   )
@@ -132,7 +134,7 @@ function readGoalLedgers(
     }
   }
 
-  // 视频节点（目标 × 视频的绑定，见 learn/video/nodes）与其树边
+  // Video nodes (goal × video binding, see learn/video/nodes) and their tree edges
   const videoNodesFile = parseJson<{ nodes?: unknown[]; edges?: Array<Record<string, unknown>> }>(files.get(`${goalDir}/video-nodes.json`))
   if (Array.isArray(videoNodesFile?.nodes) && videoNodesFile.nodes.length) {
     out.videoNodesByGoal[goalId] = videoNodesFile.nodes
@@ -141,13 +143,13 @@ function readGoalLedgers(
     out.videoEdgesByGoal[goalId] = videoNodesFile.edges
   }
 
-  // 项目节点（目标 × 真实路径的授权声明，见 learn/projects）
+  // Project nodes (goal × real-path authorization declaration, see learn/projects)
   const projectsFile = parseJson<{ projects?: unknown[] }>(files.get(`${goalDir}/projects.json`))
   if (Array.isArray(projectsFile?.projects) && projectsFile.projects.length) {
     out.projectsByGoal[goalId] = projectsFile.projects
   }
 
-  // 文件节点（目标 × 本地文件/网页的绑定，见 learn/fileNodes）与其树边
+  // File nodes (goal × local file/web binding, see learn/fileNodes) and their tree edges
   const fileNodesFile = parseJson<{ nodes?: unknown[]; edges?: Array<Record<string, unknown>> }>(files.get(`${goalDir}/file-nodes.json`))
   if (Array.isArray(fileNodesFile?.nodes) && fileNodesFile.nodes.length) {
     out.fileNodesByGoal[goalId] = fileNodesFile.nodes
@@ -156,7 +158,7 @@ function readGoalLedgers(
     out.fileEdgesByGoal[goalId] = fileNodesFile.edges
   }
 
-  // 课堂节点（16:9 画布互动教学课堂，见 learn/classroom）与其树边
+  // Classroom nodes (16:9 canvas interactive teaching classroom, see learn/classroom) and their tree edges
   const classroomsFile = parseJson<{ classrooms?: unknown[]; edges?: Array<Record<string, unknown>> }>(files.get(`${goalDir}/classrooms.json`))
   if (Array.isArray(classroomsFile?.classrooms) && classroomsFile.classrooms.length) {
     out.classroomsByGoal[goalId] = classroomsFile.classrooms
@@ -166,20 +168,20 @@ function readGoalLedgers(
   }
 }
 
-/** 用户级（state.json）那一半：与布局无关，v2/v3 共用 */
+/** The user-level half (state.json): layout-independent, shared by v2/v3 */
 function userStateOf(state: unknown): Partial<LearnState> {
   return (state && typeof state === 'object' ? state : {}) as Partial<LearnState>
 }
 
 /**
- * **v3 读盘**：一个节点一个 `{目录名}.node.json`。
+ * **v3 read**: one `{directory name}.node.json` per node.
  *
- * 认节点的判据只有一条：`docs/{…}/{目录名}/{目录名}.node.json` ——
- * 文件名主干必须等于它所在目录的名字。目标目录里的 `chat.json` / `reading.json` 等
- * 账本文件因此不会被误认成节点。
+ * The single node criterion: `docs/{…}/{dir name}/{dir name}.node.json` — the file's stem
+ * must equal its directory name. Ledger files like `chat.json` / `reading.json` in the goal
+ * directory are therefore not mistaken for nodes.
  */
 export function parseDocsV3(files: Map<string, string>, state: unknown): LearnStore | null {
-  /** 目录 → 该目录里的节点文件 */
+  /** Directory → node files in it */
   const nodeFiles = new Map<string, { base: string; file: NodeFile }>()
   for (const [rel, text] of files) {
     if (!rel.endsWith(NODE_FILE_SUFFIX)) continue
@@ -198,7 +200,7 @@ export function parseDocsV3(files: Map<string, string>, state: unknown): LearnSt
   const tmp: Record<string, Record<string, TmpEntry>> = {}
   const goalOfDir = new Map<string, string>()
 
-  // 扫描所有顶层目标目录：docs/{目标}
+  // Scan all top-level goal directories: docs/{goal}
   const topGoalDirs = new Set<string>()
   for (const p of files.keys()) {
     if (!p.startsWith('docs/')) continue
@@ -206,7 +208,7 @@ export function parseDocsV3(files: Map<string, string>, state: unknown): LearnSt
     if (segs.length >= 2) topGoalDirs.add(`docs/${segs[1]}`)
   }
 
-  // 1. 优先从 docs/{目标}/goal.json 读目标元数据
+  // 1. Prefer reading goal metadata from docs/{goal}/goal.json
   for (const goalDir of topGoalDirs) {
     const gJson = parseJson<{
       id?: string
@@ -229,7 +231,7 @@ export function parseDocsV3(files: Map<string, string>, state: unknown): LearnSt
     }
   }
 
-  // 2. 兼容旧格式：自己的节点文件里带着 goal 块的根节点
+  // 2. Legacy format fallback: root node whose own node file carries a goal block
   for (const [dir, { file }] of nodeFiles) {
     if (dir.split('/').length !== 2) continue
     if (goalOfDir.has(dir)) continue
@@ -297,7 +299,7 @@ export function parseDocsV3(files: Map<string, string>, state: unknown): LearnSt
 
     for (const dep of file.dependencies ?? []) {
       if (!dep || typeof dep.to !== 'string' || !dep.to) continue
-      // 旧格式的 toOutline 标记迁到拼法上：接大纲卡的边 to = o:{文档id}（分类链）
+      // Migrate the legacy toOutline mark onto the spelling: edge to the outline card, to = o:{doc id} (classification chain)
       const to = dep.toOutline === true ? 'o:' + dep.to : dep.to
       edges.push({ from: file.id, to, createdAt: dep.createdAt, ...(typeof dep.portKey === 'string' && dep.portKey ? { portKey: dep.portKey } : {}) })
     }
@@ -318,7 +320,7 @@ export function parseDocsV3(files: Map<string, string>, state: unknown): LearnSt
     readGoalLedgers(files, goalDir, goalId, ledgers)
   }
 
-  // 读回根级 exams/*.json（兜底：节点已经不在的试卷）
+  // Read back root-level exams/*.json (fallback: exams whose node is gone)
   for (const [rel, rawJson] of files) {
     if (rel.startsWith('exams/') && rel.endsWith('.json')) {
       const parsedExam = parseJson<Exam>(rawJson)
@@ -330,20 +332,20 @@ export function parseDocsV3(files: Map<string, string>, state: unknown): LearnSt
   goals.sort((a, b) => at(b.createdAt) - at(a.createdAt))
   nodes.sort((a, b) => at(a.createdAt) - at(b.createdAt))
 
-  // 游离大纲与它们的树边并进总账（节点文件里的树边上面已经收过了）
+  // Merge detached outlines and their tree edges into the main ledger (node-file tree edges were collected above)
   const freeOutlines: unknown[] = []
   for (const led of Object.values(ledgers.outlinesByGoal)) {
     freeOutlines.push(...led.outlines)
     edges.push(...led.edges)
   }
-  // 视频节点（目标 × 视频的绑定）与下级树边并进总账
+  // Merge video nodes (goal × video binding) and child tree edges into the main ledger
   const videoNodes: unknown[] = []
   for (const led of Object.values(ledgers.videoNodesByGoal)) videoNodes.push(...led)
   for (const led of Object.values(ledgers.videoEdgesByGoal)) edges.push(...led)
-  // 项目节点（目标 × 真实路径的授权声明）并进总账（挂载边随节点文件已收过）
+  // Merge project nodes (goal × real-path authorization declaration) into the main ledger (mount edges already collected with node files)
   const projects: unknown[] = []
   for (const led of Object.values(ledgers.projectsByGoal)) projects.push(...led)
-  // 文件节点并进总账
+  // Merge file nodes into the main ledger
   const fileNodes: unknown[] = []
   for (const led of Object.values(ledgers.fileNodesByGoal)) fileNodes.push(...led)
   for (const led of Object.values(ledgers.fileEdgesByGoal)) {
@@ -353,7 +355,7 @@ export function parseDocsV3(files: Map<string, string>, state: unknown): LearnSt
       }
     }
   }
-  // 课堂节点并进总账
+  // Merge classroom nodes into the main ledger
   const classrooms: unknown[] = []
   for (const led of Object.values(ledgers.classroomsByGoal)) classrooms.push(...led)
   for (const led of Object.values(ledgers.classroomEdgesByGoal)) {
@@ -406,14 +408,15 @@ export function parseDocsV3(files: Map<string, string>, state: unknown): LearnSt
 }
 
 /**
- * **v2 读盘（旧布局）**：每个目录里的 `{目录名}.meta.json` 就是一个节点，
- * 正文在 `{目录名}.md`、笔记在 `.notes/`、超级文档在 `superdocs/`、试卷在 `exams/`。
+ * **v2 read (old layout)**: each directory's `{dir name}.meta.json` is a node; body in
+ * `{dir name}.md`, notes in `.notes/`, superdocs in `superdocs/`, exams in `exams/`.
  *
- * 迁移跑完之后这里就只剩"降落伞"这一个用途：迁移失败时让用户还能打开应用。
- * 等第 3 次迁移稳定一个版本之后可以删掉（见 P4）。
+ * After migration completes this serves only as the 'parachute': let users still open the app
+ * when migration fails. It can be deleted after the third migration is stable for one
+ * version (see P4).
  */
 export function parseDocsV2(files: Map<string, string>, state: unknown): LearnStore | null {
-  // 每个目录里的 `{目录名}.meta.json` 就是一个节点
+  // Each directory's `{dir name}.meta.json` is a node
   const metas = new Map<string, { base: string; meta: MetaFile }>()
   for (const [rel, text] of files) {
     const parts = rel.split('/')
@@ -430,7 +433,7 @@ export function parseDocsV2(files: Map<string, string>, state: unknown): LearnSt
   const goals: Array<Record<string, unknown>> = []
   const edges: Array<Record<string, unknown>> = []
   const exams: Exam[] = []
-  /** 节点 id → 键 → 条目；只收还认得出来的结构 */
+  /** Node id → key → entry; only recognizable structures are collected */
   const tmp: Record<string, Record<string, TmpEntry>> = {}
 
   const ledgers = {
@@ -453,7 +456,7 @@ export function parseDocsV2(files: Map<string, string>, state: unknown): LearnSt
     knowledgeByGoal: {} as Record<string, GoalKnowledgeItem[]>,
   }
 
-  // 目标目录必须是顶层（docs/{seg}）且自己那份 meta 在：结构不完整就整棵树跳过
+  // The goal directory must be top-level (docs/{seg}) with its own meta present; skip the whole tree if the structure is incomplete
   for (const [dir, { meta }] of metas) {
     if (dir.split('/').length !== 2) continue
     const goalInfo = meta.goal
@@ -483,9 +486,10 @@ export function parseDocsV2(files: Map<string, string>, state: unknown): LearnSt
       readGoalLedgers(files, dir, goal.id, ledgers)
     } else {
       /*
-       * v2 早期每个节点目录各有一份 chat.json：并进所属目标的对话列表（归属单位是目标）。
-       * 不在这里挑拣——nodeId → goalId 的折算与孤儿（已删节点）丢弃由 normalize 统一做
-       * （见 store/normalize/conversation），与目标目录那份走同一条口径。
+       * Early v2 had a chat.json per node directory: merge into the owning goal's conversation list
+       * (the owning unit is the goal). No picking here — the nodeId → goalId conversion and orphan
+       * (deleted node) dropping are done centrally by normalize (see
+       * store/normalize/conversation), on the same convention as the goal-directory copy.
        */
       const nodeChat = parseJson<{ conversations?: unknown[] }>(files.get(`${dir}/chat.json`))
       for (const c of nodeChat?.conversations ?? []) {
@@ -497,7 +501,7 @@ export function parseDocsV2(files: Map<string, string>, state: unknown): LearnSt
     const tmpFile = parseJson<{ entries?: Record<string, TmpEntry> }>(files.get(`${dir}/tmp.json`))
     if (tmpFile?.entries && typeof tmpFile.entries === 'object') tmp[meta.id] = tmpFile.entries
 
-    // 1. 读回超级文档：扫描 ${dir}/superdocs/*.html
+    // 1. Read back superdocs: scan ${dir}/superdocs/*.html
     const superdocsPrefix = `${dir}/superdocs/`
     const sdocsFromFiles: SuperDocFile[] = []
     const sdocSeen = new Set<string>()
@@ -516,7 +520,7 @@ export function parseDocsV2(files: Map<string, string>, state: unknown): LearnSt
         }
       }
     }
-    // 兼容 meta.superdocs 中的旧数据（未在物理文件中的补上）
+    // Compat with old data in meta.superdocs (fill in those not present as physical files)
     if (Array.isArray(meta.superdocs)) {
       for (const d of meta.superdocs as SuperDocFile[]) {
         if (d && typeof d.name === 'string' && !sdocSeen.has(d.name.toLowerCase())) {
@@ -525,7 +529,7 @@ export function parseDocsV2(files: Map<string, string>, state: unknown): LearnSt
       }
     }
 
-    // 2. 读回试卷：扫描 ${dir}/exams/*.json
+    // 2. Read back exams: scan ${dir}/exams/*.json
     const examsPrefix = `${dir}/exams/`
     const examSeen = new Set<string>()
     for (const [rel, rawJson] of files) {
@@ -539,7 +543,7 @@ export function parseDocsV2(files: Map<string, string>, state: unknown): LearnSt
         }
       }
     }
-    // 兼容 meta.exams 中的旧数据（未在物理文件中的补上）
+    // Compat with old data in meta.exams (fill in those not present as physical files)
     if (Array.isArray(meta.exams)) {
       for (const e of meta.exams as Exam[]) {
         if (e && e.id && !examSeen.has(e.id)) exams.push(e)
@@ -566,7 +570,7 @@ export function parseDocsV2(files: Map<string, string>, state: unknown): LearnSt
       ...(content.outline ? { outline: content.outline } : {}),
       annotations: meta.annotations,
       status: meta.status,
-      // 旧数据没有这一项：交给 normalizeLearning 收成 undefined，不进内存
+      // Old data has no such field: normalizeLearning collapses it to undefined, it does not enter memory
       learning: meta.learning,
       origin: meta.origin,
       goalId: goal.id,
@@ -576,13 +580,13 @@ export function parseDocsV2(files: Map<string, string>, state: unknown): LearnSt
 
     for (const dep of meta.dependencies ?? []) {
       if (!dep || typeof dep.to !== 'string' || !dep.to) continue
-      // 旧格式的 toOutline 标记迁到拼法上：接大纲卡的边 to = o:{文档id}（分类链）
+      // Migrate the legacy toOutline mark onto the spelling: edge to the outline card, to = o:{doc id} (classification chain)
       const to = dep.toOutline === true ? 'o:' + dep.to : dep.to
       edges.push({ from: meta.id, to, createdAt: dep.createdAt, ...(typeof dep.portKey === 'string' && dep.portKey ? { portKey: dep.portKey } : {}) })
     }
   }
 
-  // 读回根级 exams/*.json
+  // Read back root-level exams/*.json
   for (const [rel, rawJson] of files) {
     if (rel.startsWith('exams/') && rel.endsWith('.json')) {
       const parsedExam = parseJson<Exam>(rawJson)
@@ -593,24 +597,24 @@ export function parseDocsV2(files: Map<string, string>, state: unknown): LearnSt
   }
 
   const s = userStateOf(state)
-  // 目标按创建时间倒序——新建的目标是插在最前面的（见 LearnWorkspace）
+  // Goals in reverse creation order — newly created goals are inserted at the front (see LearnWorkspace)
   goals.sort((a, b) => at(b.createdAt) - at(a.createdAt))
   nodes.sort((a, b) => at(a.createdAt) - at(b.createdAt))
 
-  // 游离大纲与它们的树边并进总账（旧布局没有 outlines.json，这里恒为空，字段补齐走同一份归一）
+  // Merge detached outlines and their tree edges into the main ledger (old layout has no outlines.json, always empty here; field completion goes through the same normalize)
   const freeOutlines2: unknown[] = []
   for (const led of Object.values(ledgers.outlinesByGoal)) {
     freeOutlines2.push(...led.outlines)
     edges.push(...led.edges)
   }
-  // 视频节点（目标 × 视频的绑定）与下级树边并进总账（旧布局同样恒为空）
+  // Merge video nodes (goal × video binding) and child tree edges into the main ledger (old layout also always empty)
   const videoNodes2: unknown[] = []
   for (const led of Object.values(ledgers.videoNodesByGoal)) videoNodes2.push(...led)
   for (const led of Object.values(ledgers.videoEdgesByGoal)) edges.push(...led)
-  // 项目节点并进总账（旧布局没有 projects.json，这里恒为空，字段补齐走同一份归一）
+  // Merge project nodes into the main ledger (old layout has no projects.json, always empty here; field completion goes through the same normalize)
   const projects2: unknown[] = []
   for (const led of Object.values(ledgers.projectsByGoal)) projects2.push(...led)
-  // 文件节点并进总账
+  // Merge file nodes into the main ledger
   const fileNodes2: unknown[] = []
   for (const led of Object.values(ledgers.fileNodesByGoal)) fileNodes2.push(...led)
   for (const led of Object.values(ledgers.fileEdgesByGoal)) {
@@ -620,7 +624,7 @@ export function parseDocsV2(files: Map<string, string>, state: unknown): LearnSt
       }
     }
   }
-  // 课堂节点并进总账
+  // Merge classroom nodes into the main ledger
   const classrooms2: unknown[] = []
   for (const led of Object.values(ledgers.classroomsByGoal)) classrooms2.push(...led)
   for (const led of Object.values(ledgers.classroomEdgesByGoal)) {
@@ -673,13 +677,17 @@ export function parseDocsV2(files: Map<string, string>, state: unknown): LearnSt
 }
 
 /**
- * 读回一个节点的笔记（**只服务旧布局 v2**）。三处来源，按优先级并成一份列表：
+ * Read back a node's notes (**serves v2 old layout only**). Three sources merge into one list
+ * by priority:
  *
- * 1. meta.notes 里登记的**顺序**（新建的在后）。它决定界面上的排列，必须最稳；
- * 2. `{节点}.notes/*.md` 的正文。meta 里没有登记的文件也收（有人往目录里手丢了一份），
- *    排在已登记的后面并按名字排序——顺序不稳定比丢内容好查得多；
- * 3. 老布局的 `{节点}.笔记.md`：并成一份名为「笔记」的笔记。
- *    它与 (2) 里同名（用户真的建过一份叫「笔记」的笔记）时以后者为准，避免两份内容打架。
+ * 1. The **order** registered in meta.notes (newest last). It decides the UI order and must
+ *    be the most stable;
+ * 2. The body of `{node}.notes/*.md`. Files not registered in meta are also collected (someone
+ *    dropped one into the directory), placed after registered ones and sorted by name —
+ *    unstable order is far easier to diagnose than lost content;
+ * 3. The old layout's `{node}.笔记.md`: merged into one note named '笔记'. When it shares a
+ *    name with a note in (2) (the user really made one called '笔记'), the latter wins, so
+ *    two copies do not fight.
  */
 function readNotes(
   files: Map<string, string>,
@@ -692,7 +700,7 @@ function readNotes(
   for (const [rel, text] of files) {
     if (!rel.startsWith(prefix) || !rel.endsWith('.md')) continue
     const name = rel.slice(prefix.length, -3)
-    // 只认直接放在这个目录下的文件：更深一层说明是用户自己分的子目录，不是一份笔记
+    // Only files directly in this directory count: one level deeper means a subdirectory the user organized, not a note
     if (!name || name.includes('/')) continue
     bodies.set(name, text)
   }
@@ -714,7 +722,7 @@ function readNotes(
     })
     bodies.delete(name)
   }
-  // meta 里没登记的文件（手丢进来的）：按名字排序，顺序才是确定的
+  // Files not registered in meta (dropped in): sorted by name, so the order is determined
   for (const name of [...bodies.keys()].sort()) {
     if (seen.has(name.toLowerCase())) continue
     seen.add(name.toLowerCase())

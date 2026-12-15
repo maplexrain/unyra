@@ -3,20 +3,20 @@ import { animate } from 'animejs'
 import { EASE_NATURAL, EASE_EXIT } from './springPresets'
 
 export interface DialogMotionOptions {
-  /** 进场持续毫秒，默认 260 */
+  /** Enter duration in ms, default 260 */
   enterDuration?: number
-  /** 退场持续毫秒，默认 150 */
+  /** Exit duration in ms, default 150 */
   exitDuration?: number
-  /** 初始 y 轴位移 (px)，默认 14 */
+  /** Initial Y offset (px), default 14 */
   yOffset?: number
-  /** 初始缩放比例，默认 0.96 */
+  /** Initial scale, default 0.96 */
   initialScale?: number
 }
 
 /**
- * 驱动弹窗卡片进退场的弹簧动效。
- * 进场：丝滑上浮 + 微放大 + 渐入；
- * 退场：微下沉 + 缩小 + 快速淡出。
+ * Spring motion driving the dialog card in and out.
+ * Enter: smooth rise + slight scale-up + fade in;
+ * Exit: slight sink + shrink + quick fade out.
  */
 export function useDialogMotion<T extends HTMLElement = HTMLDivElement>(
   closing: boolean,

@@ -1,12 +1,14 @@
 /**
- * 这个文件负责：侧栏里与知识树、右键菜单无关的那几行——本地文件行（LocalRow）、
- * 收藏区（FavoriteSection / FavRow / 右键菜单）、专注报告区，以及**最近打开那一行**
- * （RecentRow）。可折叠分类夹的零件（Section / FolderRow / Collapse / Indent）在 explorer/Folder，
- * 页签定位的广播在 explorer/reveal——这里只管一行行画什么、点了做什么。
+ * This file owns the sidebar rows unrelated to the knowledge tree and context menus: local
+ * file row (LocalRow), favorites area (FavoriteSection / FavRow / context menu), focus-report
+ * area, and the **recently opened row** (RecentRow). Collapsible folder parts (Section /
+ * FolderRow / Collapse / Indent) live in explorer/Folder, and tab-locate broadcast in
+ * explorer/reveal — this file only renders what each row shows and what a click does.
  *
- * 「最近打开」的**区**（RecentSection）已经不在这里了（用户定的）：整区挪去了文档区的
- * 空白页签（见 workspace/chrome 的 EmptyDoc），RecentRow 留在本文件供它复用——
- * 一行「最近打开」的图示、说明与相对时间四处共用，不另起一份。
+ * The 'recently opened' **section** (RecentSection) is no longer here (user decision): the
+ * whole section moved to the empty document tab (see EmptyDoc in workspace/chrome). RecentRow
+ * stays in this file for it to reuse — the row's icon, label, and relative time are shared in
+ * four places, so no second copy is kept.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -26,9 +28,10 @@ import { Collapse, FolderRow, Indent, Section, SectionAction } from './Folder'
 import { subscribeReveal } from './reveal'
 
 /**
- * 最近打开的一行：状态圆点（节点，与节点树同一套写法）/ 文件图标，标题，它在什么里面，
- * 以及相对时间。完整路径放 title——「我打开的是哪一个 notes.md」在这里同样要紧。
- * 现在的消费者是空白页签上的「最近打开」栏（见 workspace/chrome 的 EmptyDoc）。
+ * Recently opened row: status dot (node, same style as the node tree) / file icon, title, what
+ * it lives in, and relative time. The full path goes in title — 'which notes.md did I open'
+ * matters here too. The current consumer is the 'recently opened' list on the empty tab (see
+ * EmptyDoc in workspace/chrome).
  */
 export function RecentRow({
   item,
@@ -39,7 +42,7 @@ export function RecentRow({
   item: RecentOpen
   now: number
   onOpen: () => void
-  /** 从「最近打开」里移除；只删这一条记录，不删除节点或磁盘文件 */
+  /** Remove from 'recently opened'; deletes only this record, not the node or on-disk file */
   onRemove?: () => void
 }) {
   return (
@@ -56,13 +59,14 @@ export function RecentRow({
             <StatusBranch size={11} className={STATUS_META[item.status ?? 'learning'].mark} />
           </span>
         ) : (
-          /* 本地文件的最近打开：图标与页签栏、工作区文件行同一套（按扩展名认类型） */
+          /* Recently opened local files: same icon scheme as the tab bar and workspace file rows (type recognized by extension) */
           <FileTypeIcon name={item.title} />
         )}
         {/*
-          标题与「在什么里面」挤在同一行里一起截断：标题在前，空间不够时先舍说明。
-          分成两栏（标题一栏、说明一栏）会让两条都只剩一半，而这一行里最要紧的
-          永远是「这是哪个东西」——同名的 `导数` 靠后面那句淡淡的说明分辨，完整路径在 title 上。
+          Title and 'where it lives' are truncated together on one line: the title comes first, and the
+          hint is dropped first when space runs out. Splitting into two columns would leave both at half
+          width, and the most important thing on this row is always 'what this is' — same-name items like
+          `derivative` are told apart by the faint hint; the full path lives in title.
         */}
         <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink">
           {item.title}
@@ -86,24 +90,26 @@ export function RecentRow({
   )
 }
 
-/** 组里整行的一项（右键菜单用） */
+/** A full-row item in the group (used by the context menu) */
 const MENU_ROW =
   'flex w-full items-center gap-2 rounded-md py-1.5 pl-2 pr-2.5 text-left text-[12px] text-ink transition hover:bg-line/60 disabled:opacity-40 disabled:hover:bg-transparent'
 
-/** 收藏行拖出引用时额外带的一份身份（拖进分组分类只认它，见 FavRow 的 onDragStart） */
+/** Extra identity carried when a favorite row is dragged out as a reference (drop-into-group classification recognizes only this; see FavRow's onDragStart) */
 const FAV_KEY_MIME = 'application/x-moji-fav'
 
 /**
- * 收藏区：文档与网页的收藏夹（见 learn/favorites）。
+ * Favorites: the bookmark collection for docs and web pages (see learn/favorites).
  *
- * 收藏从别处进来：页签的右键菜单、网页地址栏的星标。这里负责**看、去与整理**——
- * 点一行打开它；整理动作全部收在**右键菜单**里（移入分组 / 重命名 / 删除），
- * 行上不摆按钮：悬停冒出来的一排键会把 flex-1 的标题挤得重排，看过去就是抖一下。
+ * Favorites come in from elsewhere: the tab context menu, the web address-bar star. This area
+ * owns **viewing, opening, and organizing** — click a row to open it; all organizing actions live
+ * in the **context menu** (move to group / rename / delete). Buttons are not placed on the row:
+ * a hover-sprung row of buttons would reflow the flex-1 title, reading as a flicker.
  *
- * **分组文件夹**：组名登记在 store.favGroups（「新建分组」按钮创建的就是它），
- * 成员身上同时带着自己的组名（FavoriteItem.group）。收藏行可以**拖**：
- * 拖到文档区开页签、拖到对话输入框变引用 chip、拖到某个分组行上快速归类。
- * 分组行与树里的目录行是同一种行（FolderRow），成员的缩进与展开动画也同一套。
+ * **Group folders**: group names are registered in store.favGroups (the 'new group' button
+ * creates exactly that), and members carry their own group name (FavoriteItem.group). Favorite
+ * rows can be **dragged**: onto the doc area to open a tab, into the chat input to become a
+ * reference chip, or onto a group row to file it quickly. Group rows and tree directory rows are
+ * the same row kind (FolderRow); member indentation and expand animation are shared too.
  */
 export function FavoriteSection({
   items,
@@ -120,22 +126,22 @@ export function FavoriteSection({
   onCreateGroup,
 }: {
   items: FavoriteItem[]
-  /** 分组登记表（store.favGroups）：空组也在这里 */
+  /** Group registry (store.favGroups): empty groups live here too */
   groups: string[]
   open: boolean
   onToggle: () => void
   titleOf: (ref: FavoriteRef) => string
   onOpen: (ref: FavoriteRef) => void
   onRemove: (ref: FavoriteRef) => void
-  /** 把一条收藏移进分组（null = 移回顶层）；组名不在登记表里就顺手登记 */
+  /** Move a favorite into a group (null = back to top level); register the group name if it is not in the registry yet */
   onSetGroup: (ref: FavoriteRef, group: string | null) => void
-  /** 给分组改名：登记表与成员一起换 */
+  /** Rename a group: registry and members update together */
   onRenameGroup: (from: string, to: string) => void
-  /** 删除分组：成员回到顶层 */
+  /** Delete a group: members return to the top level */
   onRemoveGroup: (group: string) => void
-  /** 改一条网页收藏的显示名（收藏那一刻存的页面标题） */
+  /** Rename a web favorite's display name (the page title saved at favorite time) */
   onRenameTitle: (ref: FavoriteRef, title: string) => void
-  /** 新建分组（登记表追加；同名静默不动） */
+  /** New group (appended to the registry; same name stays put) */
   onCreateGroup: (name: string) => void
 }) {
   if (!items.length && !groups.length) return null
@@ -166,14 +172,14 @@ export function FavoriteSection({
     </Section>
   )
 
-  /** 新建分组的入口在标题行上，而 inline 输入框的 state 在 FavoriteGroups 里：
-      借一个自定义事件把「该出输入框了」递进去（两侧隔着 Section，不值得为它抬 props） */
+  /** The new-group entry sits on the title row, but the inline input's state lives in FavoriteGroups:
+      a custom event passes the 'show the input' signal across (the two sides are separated by Section; props would not be worth it) */
   function onCreateGroupClick(): void {
     window.dispatchEvent(new CustomEvent('moji-fav-new-group'))
   }
 }
 
-/** 顶层与分组两个层次的全部渲染；state 只活在这一块里（分组展开、改名、右键菜单、拖拽高亮） */
+/** Renders both top-level and grouped layers; state lives only in this block (group expand, rename, context menu, drag highlight) */
 function FavoriteGroups({
   items,
   groups,
@@ -197,28 +203,28 @@ function FavoriteGroups({
   onRenameTitle: (ref: FavoriteRef, title: string) => void
   onCreateGroup: (name: string) => void
 }) {
-  /** 收起状态的分组（默认全展开：文件夹存在的意义就是让人一眼看到里面的东西） */
+  /** Collapsed groups (all expanded by default: the point of a folder is to show its contents at a glance) */
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
-  /** 右键菜单：对着一条收藏（key）或一个分组（name） */
+  /** Context menu: targets a favorite (key) or a group (name) */
   const [menu, setMenu] = useState<
     { kind: 'fav'; key: string; x: number; y: number } | { kind: 'group'; name: string; x: number; y: number } | null
   >(null)
-  /** 正在改名的分组 / 网页收藏（inline input，由菜单里的「重命名」触发） */
+  /** Group / web favorite currently being renamed (inline input, triggered by the menu's 'rename') */
   const [renamingGroup, setRenamingGroup] = useState<string | null>(null)
   const [renamingKey, setRenamingKey] = useState<string | null>(null)
-  /** 「新建分组」的 inline 输入框开没有（入口在标题行，经 moji-fav-new-group 事件叫开） */
+  /** Whether the 'new group' inline input is open (entry on the title row, opened via the moji-fav-new-group event) */
   const [creating, setCreating] = useState(false)
-  /** 拖着收藏悬在哪个分组行上（高亮那一行） */
+  /** Group row the dragged favorite hovers over (the highlighted row) */
   const [dropGroup, setDropGroup] = useState<string | null>(null)
 
-  // 「新建分组」按钮在 Section 标题行上（FavoriteSection 里），借事件把输入框叫开
+  // The 'new group' button lives on the Section title row (in FavoriteSection); it opens the input via an event
   useEffect(() => {
     const open = (): void => setCreating(true)
     window.addEventListener('moji-fav-new-group', open)
     return () => window.removeEventListener('moji-fav-new-group', open)
   }, [])
 
-  // 页签定位要落到分组里的一条收藏上：收着的分组在这里被广播叫开（只开不收）
+  // Tab navigation must land on a favorite inside a group: collapsed groups are broadcast open here (open only, never collapse)
   useEffect(
     () =>
       subscribeReveal((req) => {
@@ -234,8 +240,8 @@ function FavoriteGroups({
     [],
   )
 
-  // 顶层（没分组的）与各分组：登记表里的组在前（含空组），成员带出来的野组随后；
-  // 成员保持收藏的先后
+  // Top-level (ungrouped) and per-group: registered groups first (including empty ones), then
+  // stray groups carried by members; members keep their favorite order
   const { top, groupsAll } = useMemo(() => {
     const top: FavoriteItem[] = []
     const byGroup = new Map<string, FavoriteItem[]>()
@@ -268,13 +274,13 @@ function FavoriteGroups({
       return next
     })
 
-  /** 收藏行的右键菜单（打开 / 移入分组 / 重命名 / 删除都在里面） */
+  /** Favorite row context menu (open / move to group / rename / delete all live here) */
   const openFavMenu = (f: FavoriteItem) => (x: number, y: number) =>
     setMenu({ kind: 'fav', key: favoriteKey(f), x, y })
 
   const menuFav = menu?.kind === 'fav' ? (items.find((f) => favoriteKey(f) === menu.key) ?? null) : null
 
-  /** 拖着收藏松手在分组行上：按拖时带出来的收藏身份归类 */
+  /** Drop a favorite onto a group row: file it by the favorite identity carried during the drag */
   const onGroupDrop = (group: string) => (e: React.DragEvent) => {
     e.preventDefault()
     e.stopPropagation()
@@ -285,7 +291,7 @@ function FavoriteGroups({
     if (item && item.group !== group) onSetGroup(item, group)
   }
 
-  /** 拖进分组的悬停高亮：只认带着收藏身份的拖拽，别的拖拽（页签、文件）不理 */
+  /** Hover highlight for drop-into-group: only drags carrying the favorite identity count; other drags (tabs, files) are ignored */
   const onGroupDragOver = (group: string) => (e: React.DragEvent) => {
     if (!e.dataTransfer.types.includes(FAV_KEY_MIME)) return
     e.preventDefault()
@@ -337,8 +343,9 @@ function FavoriteGroups({
             />
           ) : (
             /*
-              拖放落点的三件事（拖过亮起、离开熄掉、松手归类）挂在包住行的那一层，
-              高亮（dropActive）画在行自己身上——行是圆角的，圈也得是圆的。
+              The three drop-handlers (drag-over lights up, leave extinguishes, drop files it) hang on the
+              wrapping row's layer; the highlight (dropActive) draws on the row itself — rows are rounded, so
+              the ring must be rounded too.
             */
             <div
               onDragOver={onGroupDragOver(g.name)}
@@ -357,7 +364,7 @@ function FavoriteGroups({
               />
             </div>
           )}
-          {/* 成员与树里同一层的行共用一条缩进与一条左边线；展开收起同一拍动画 */}
+          {/* Members share one indent and one left border with same-level tree rows; expand/collapse animation is in sync */}
           <Collapse open={!collapsed.has(g.name)}>
             <Indent>{g.items.map((f) => favRow(f))}</Indent>
           </Collapse>
@@ -407,8 +414,8 @@ function FavoriteGroups({
 }
 
 /**
- * 收藏的一行：类型图标 + 标题，**行上没有任何按钮**——打开靠点击，
- * 整理靠右键菜单，拖出去就是引用。完整网址 / 路径放 title，悬停能确认。
+ * One favorite row: type icon + title, **no buttons on the row** — open by click, organize via
+ * the context menu, drag out as a reference. Full URL / path lives in title for hover confirmation.
  */
 function FavRow({
   item,
@@ -421,7 +428,7 @@ function FavRow({
 }: {
   item: FavoriteItem
   title: string
-  /** 正在行内改名：整行让给输入框 */
+  /** Renaming inline: the whole row yields to the input */
   renaming?: boolean
   onRenameCommit: (name: string) => void
   onRenameCancel: () => void
@@ -455,8 +462,8 @@ function FavRow({
       draggable={!!payload}
       onDragStart={(e) => {
         if (!payload) return
-        // 两份都带：CHIP_MIME 给文档区 / 输入框（开页签 / 变引用），FAV_KEY_MIME 给
-        // 分组行（快速归类时要知道拖的是哪一条收藏）
+        // Both are carried: CHIP_MIME for the doc area / input (open tab / become reference),
+        // FAV_KEY_MIME for group rows (they need to know which favorite is being filed)
         e.dataTransfer.setData('application/x-moji-chip', chipJson(payload))
         e.dataTransfer.setData(FAV_KEY_MIME, favoriteKey(item))
         e.dataTransfer.effectAllowed = 'copyMove'
@@ -464,8 +471,9 @@ function FavRow({
       data-reveal={'row:fav:' + favoriteKey(item)}
       className="flex cursor-pointer items-center gap-1.5 rounded-md py-1 pl-1.5 pr-1.5 transition hover:bg-line/40"
     >
-      {/* 网页行显示**站点图标**（收藏那一刻记下的 favicon，与页签栏同一颗组件；没记到退回地球），
-          其余类型用类型图标——同一个东西在页签栏与收藏夹里长得一样。 */}
+      {/* Web rows show the **site icon** (favicon saved at favorite time, same component as the tab
+          bar; falls back to a globe when none was saved); other kinds use the type icon — the same
+          thing looks the same in the tab bar and the favorites list. */}
       {item.kind === 'web' ? (
         <span className="flex h-4 w-4 shrink-0 items-center justify-center">
           <WebTabTypeIcon favicon={item.icon} size={13} />
@@ -478,7 +486,7 @@ function FavRow({
   )
 }
 
-/** 行内改名的一条输入框（收藏行 / 分组行共用；Enter 提交、Esc 取消、失焦提交） */
+/** Inline rename input (shared by favorite rows / group rows; Enter commits, Esc cancels, blur commits) */
 function InlineName({
   initial,
   placeholder,
@@ -510,8 +518,8 @@ function InlineName({
 }
 
 /**
- * 收藏的右键菜单：打开 / 移入分组（已有组逐个列 + 新建分组）/ 重命名 / 删除。
- * 排版与资源管理器行菜单同一套骨架（图标一列 + 左对齐标签）。
+ * Favorite context menu: open / move to group (existing groups listed + new group) / rename /
+ * delete. Layout shares the same skeleton as the explorer row menu (one icon column + left-aligned label).
  */
 function FavMenu({
   menu,
@@ -632,7 +640,7 @@ function FavMenu({
   )
 }
 
-/** 分组行的右键菜单：改名 / 删除（成员回顶层） */
+/** Group row context menu: rename / delete (members return to the top level) */
 function GroupMenu({
   menu,
   onRename,
@@ -682,10 +690,11 @@ function GroupMenu({
 }
 
 /**
- * 本地文件列表里的一行。
+ * One row in the local file list.
  *
- * 显示的是文件名而不是完整路径（路径太长，侧栏只有 288px）；完整路径放 title，
- * 悬停就能看到——「我打开的到底是哪个 notes.md」是这一行最要紧的信息。
+ * Shows the file name, not the full path (the path is too long; the sidebar is only 288px wide);
+ * the full path lives in title, visible on hover — 'which notes.md did I actually open' is the
+ * most important info on this row.
  */
 export function LocalRow({
   file,
@@ -710,7 +719,7 @@ export function LocalRow({
       }}
       title={file.path}
       data-reveal={'row:local:' + file.path}
-      // 拖出去 = 外部文件的引用：拖到页签栏开成 l: 页签，拖到输入框是一枚引用
+      // Drag out = a reference to an external file: drag onto the tab bar to open an l: tab, into the input to become a reference chip
       draggable
       onDragStart={(e) => {
         e.dataTransfer.setData('application/x-moji-chip', chipJson({ type: 'local', path: file.path, title: file.name }))
@@ -725,11 +734,12 @@ export function LocalRow({
 }
 
 /**
- * 「视频」分区里的一行：一个绑定住的视频资源。
+ * One row in the 'video' section: a bound video resource.
  *
- * 点击直接打开它的绑定页签（页签按 video.id 复用，重复点不会开出第二张）。
- * 删除是**两段式**：先在行内换成「删除 / 取消」，避免一个手滑删掉资源——
- * 这条资源里存着插件与创建时填的数据，删了要重填。
+ * Clicking opens its bound tab directly (tabs are reused by video.id; clicking again does not
+ * open a second one). Deletion is **two-step**: the row switches to 'delete / cancel' inline first,
+ * so a slip does not delete the resource — it stores the plugin and the data entered at creation,
+ * and would have to be filled in again after deletion.
  */
 export function VideoRow({
   video,

@@ -1,18 +1,21 @@
 /**
- * 这个文件负责什么：把模型写的一段「函数体」摆成可执行形状并在交给沙箱前先编译一次——
- * 剥外层括号、补 async、认出匿名函数头，语法错连同最可能的原因直接说给模型。全是纯字符串规则。
+ * What this file owns: shape the "function body" the model writes into an executable form and
+ * compile it once before handing it to the sandbox — strip outer parentheses, add async,
+ * recognize anonymous function headers; a syntax error with the most likely cause is stated
+ * directly to the model. All plain string rules.
  */
 import { transform as sucraseTransform } from 'sucrase'
 
-/* ---------- body 的形状归一化 ---------- */
+/* ---------- body shape normalization ---------- */
 
-/** 括号计数可以信任的「上一个有意义的字符」：正则只可能出现在这些后面 */
+/** The "last significant character" the parenthesis count can trust: a regex can only appear after these */
 const REGEX_AFTER = new Set(['(', '[', '{', ',', ';', ':', '=', '!', '&', '|', '?', '+', '-', '*', '%', '<', '>', '~', '^'])
 
 /**
- * 标出「哪些字符是代码」。字符串、模板、注释、正则里的括号与 \`=>\` 都会骗过朴素的字符扫描，
- * 而扫描一错，后面的结论就会以完全无关的报错出现（见 outerParenRange 的注释）。
- * 返回与源码等长的布尔数组：true = 这个字符是代码。
+ * Mark "which characters are code". Parentheses and `=>` inside strings, templates, comments, and
+ * regexes fool a naive character scan; and once the scan errs, the later conclusions surface as
+ * totally unrelated errors (see the outerParenRange note).
+ * Returns a boolean array the same length as the source: true = this character is code.
  */
 function codeMask(src: string): boolean[] {
   const mask: boolean[] = new Array(src.length).fill(true)
@@ -57,7 +60,7 @@ function codeMask(src: string): boolean[] {
       continue
     }
     if (c === '/' && (last === '' || REGEX_AFTER.has(last))) {
-      // 疑似正则：吃到收尾的 /；中途换行说明判断错了，整段还原成代码
+      // Suspected regex: consume through the closing /; a newline midway means the judgment was wrong, restore the whole segment as code
       const from = i
       let inClass = false
       let closed = false
@@ -93,13 +96,16 @@ function codeMask(src: string): boolean[] {
   return mask
 }
 /**
- * 最外层那对「真配对」的括号（((api)=>{…}) → 首尾两个下标）；不是整段被一对括号包着就返回 null。
+ * The outermost "truly paired" parentheses ((api)=>{…} → first and last indexes); not every
+ * segment wrapped in one pair returns null.
  *
- * 为什么必须跳过字符串与注释：一次真实运行里模型在函数体里写了 \`// 1) 换节点…\`，
- * 注释里那个 \`)\` 被朴素的括号计数当成配对括号，于是「剥外层括号」这一步悄悄放弃；
- * 接着补 async 的一步把 async 插到了整段最前面——\`async ((api)=>{…})\` 是
- * 「调用一个叫 async 的函数」，箭头函数自己仍是非 async，里面的 await 于是非法，
- * 沙箱最终抛出一句与模型写法毫无关系的语法错，行号还指向沙箱自己的包装代码。
+ * Why strings and comments must be skipped: in one real run the model wrote `// 1) switch node…`
+ * in the function body; the `)` in the comment was taken as a paired parenthesis by the naive
+ * count, so the "strip outer parentheses" step quietly gave up; then the add-async step inserted
+ * async at the very front of the whole segment — `async ((api)=>{…})` reads as "call a function
+ * named async", the arrow function itself stays non-async, the await inside is therefore illegal,
+ * and the sandbox finally throws a syntax error unrelated to the model's writing, with the line
+ * number pointing at the sandbox's own wrapper code.
  */
 function outerParenRange(text: string, mask: boolean[]): [number, number] | null {
   if (text[0] !== '(') return null
@@ -115,16 +121,17 @@ function outerParenRange(text: string, mask: boolean[]): [number, number] | null
   return null
 }
 
-/** 剥掉最外层真配对的那对括号 */
+/** Strip the outermost truly paired pair of parentheses */
 function stripOuterParens(text: string): string {
   const range = outerParenRange(text, codeMask(text))
   return range ? text.slice(range[0] + 1, range[1]).trim() : text
 }
 
 /**
- * 结尾的自调用括号要去掉：沙箱一定会带着 api 调它一次，留着那对括号只会把参数当成调用实参，
- * 真正执行时 api 是 undefined，报出「Cannot read properties of undefined」这种指错方向的错。
- * 顺手去掉结尾分号——不处理的话它会破坏后面的括号配对判断。
+ * Remove the trailing self-invocation parentheses: the sandbox will call it once with api anyway;
+ * keeping that pair only treats the arguments as call arguments, and at real execution api is
+ * undefined, throwing a misdirected "Cannot read properties of undefined" error. Also remove
+ * the trailing semicolon — otherwise it breaks the later parenthesis-pair judgment.
  */
 function stripTrailingCall(text: string): string {
   const trimmed = text.trim().replace(/;$/, '').trim()
@@ -135,14 +142,14 @@ function stripTrailingCall(text: string): string {
   return before === '}' || before === ')' ? cut.trim() : trimmed
 }
 
-/** 第一个位于代码位置的 \`=>\`（注释与字符串里的不算） */
+/** The first `=>` at a code position (ones in comments and strings do not count) */
 function findArrow(text: string, mask: boolean[], from: number): number {
   for (let i = from; i + 1 < text.length; i++) {
     if (mask[i] && mask[i + 1] && text[i] === '=' && text[i + 1] === '>') return i
   }
   return -1
 }
-/** 从 \`=>\` 往回找形参表的起点：\`(a, b) =>\` 回到 \`(\`，\`api =>\` 回到标识符开头 */
+/** Find the start of the parameter list backward from `=>`: `(a, b) =>` goes back to `(`, `api =>` to the identifier start */
 function paramStartOf(text: string, mask: boolean[], arrow: number): number {
   let i = arrow - 1
   while (i >= 0 && (!mask[i] || /\s/.test(text[i]))) i--
@@ -163,7 +170,7 @@ function paramStartOf(text: string, mask: boolean[], arrow: number): number {
   return i + 1
 }
 
-/** 第一个位于代码位置的 \`function\` 关键字 */
+/** The first `function` keyword at a code position */
 function findFunctionKeyword(text: string, mask: boolean[]): number {
   for (let i = 0; i + 8 <= text.length; i++) {
     if (!mask[i] || !text.startsWith('function', i)) continue
@@ -174,9 +181,10 @@ function findFunctionKeyword(text: string, mask: boolean[]): number {
 }
 
 /**
- * 函数头的起点，以及它是不是已经是 async。
- * start 就是「补 async 时该插在哪里」：形参表或 function 关键字之前。
- * 前缀只允许空白、左括号与一个 async —— \`const f = (x) => x\` 这种语句片段在这里被挡掉。
+ * The function header start, and whether it is already async.
+ * start is "where to insert when adding async": before the parameter list or the function
+ * keyword. The prefix allows only whitespace, a left paren, and one async — a statement fragment
+ * like `const f = (x) => x` is blocked here.
  */
 function functionHead(text: string, mask: boolean[], start: number): { start: number; async: boolean } | null {
   let kept = ''
@@ -190,7 +198,7 @@ function functionHead(text: string, mask: boolean[], start: number): { start: nu
   return null
 }
 
-/** 认出「这是一段匿名函数源码」并把它的头找出来；认不出返回 null */
+/** Recognize "this is a piece of anonymous function source" and find its header; null when unrecognized */
 function bodyHead(text: string): { start: number; async: boolean } | null {
   const mask = codeMask(text)
   const fn = findFunctionKeyword(text, mask)
@@ -202,11 +210,12 @@ function bodyHead(text: string): { start: number; async: boolean } | null {
 }
 
 /**
- * 就地给模型写的函数补上 async。
+ * Add async in place to the model-written function.
  *
- * 关键点：**插在函数头之前**，不是整段最前面。对 ((api)=>{…}) 来说，插在最前面会得到
- * \`async ((api)=>{…})\`——那是「调用一个叫 async 的函数」，箭头函数本身仍是非 async，
- * 里面的 await 依旧非法。真实事故与完整因果见 outerParenRange 的注释。
+ * Key point: **insert before the function header**, not at the very front of the segment. For
+ * ((api)=>{…}), inserting at the front gives `async ((api)=>{…})` — "call a function named
+ * async", the arrow function itself still non-async, its await still illegal. The real incident
+ * and full cause are in the outerParenRange note.
  */
 function makeAsync(text: string): string {
   const head = bodyHead(text)
@@ -215,13 +224,16 @@ function makeAsync(text: string): string {
 }
 
 /**
- * 把 body 规范成一种确定形状：**一段 async 匿名函数源码**（外层括号已剥掉）。
+ * Normalize the body into one fixed shape: **one async anonymous function source** (outer
+ * parentheses stripped).
  *
- * 三步，每一步都只做有把握的事：
- * 1. 去掉结尾的分号与那次自调用（沙箱会带 api 调它一次）；
- * 2. 剥掉最外层**真配对**的那对括号（括号计数跳过字符串与注释，见 outerParenRange）；
- * 3. 若还不是 async，就在函数头之前插一个 async。
- * 编不过就退回更保守的形状，最后原样退回，由 compileBody 报出真正的语法错。
+ * Three steps, each only doing what it is sure of:
+ * 1. Remove the trailing semicolon and that self-invocation (the sandbox calls it once with api);
+ * 2. Strip the outermost **truly paired** parentheses (the parenthesis count skips strings and
+ *    comments, see outerParenRange);
+ * 3. If still not async, insert one async before the function header.
+ * If it does not compile, fall back to a more conservative shape, then verbatim; compileBody
+ * reports the real syntax error.
  */
 export function normalizeBody(raw: string): string {
   const text = stripTrailingCall(raw)
@@ -232,7 +244,7 @@ export function normalizeBody(raw: string): string {
   return text
 }
 
-/** 编译得了、调用得到吗——形状对不对由编译器说了算，不靠字符串规则猜 */
+/** Does it compile and call — shape correctness is decided by the compiler, not guessed by string rules */
 function isCallableBody(text: string): boolean {
   if (!bodyHead(text)) return false
   try {
@@ -242,14 +254,16 @@ function isCallableBody(text: string): boolean {
     return false
   }
 }
-/** compileBody 的结果：失败时的 content 就是直接回给模型的那句话 */
+/** compileBody result: on failure the content is the sentence returned straight to the model */
 export type CompileBodyResult = { ok: true; body: string } | { ok: false; content: string }
 
 /*
- * TypeScript 支持（2026-10-24）：编排代码可以直接写 TS——类型标注、接口、泛型、as、enum
- * 都行。转译在**宿主这一侧、进沙箱之前**完成（sucrase 只做语法剥离，不做类型检查）：
- * 执行仍发生在 Worker 沙箱里，沙箱边界一寸不让；类型错误在运行时才暴露，
- * 由各 api 的回执（缺字段 / 字段类型不对的人话）兜底。
+ * TypeScript support (2026-10-24): orchestration code can write TS directly — type annotations,
+ * interfaces, generics, as, enum all fine. Transpilation happens on the **host side, before
+ * entering the sandbox** (sucrase only strips syntax, does not type-check): execution still
+ * happens in the Worker sandbox; the sandbox boundary does not give an inch. Type errors surface
+ * at runtime, backstopped by each api's receipt (plain words for a missing field / wrong field
+ * type).
  */
 
 function stripTypes(src: string): string | null {
@@ -260,7 +274,7 @@ function stripTypes(src: string): string | null {
   }
 }
 
-/** 语法错尽量给出行列与片段：不要把「Unexpected identifier 'g'」丢给模型让它全文重扫。 */
+/** Give line/column and fragment for a syntax error when possible: do not hand the model "Unexpected identifier 'g'" and make it rescan the whole text. */
 function locateSyntaxError(src: string): string {
   try {
     sucraseTransform(src, { transforms: ['typescript'] })
@@ -280,15 +294,17 @@ function locateSyntaxError(src: string): string {
   }
 }
 
-/** 纯 JS 路径的编译检查（原 compileBody 的全部逻辑） */
+/** Compile check for the pure-JS path (all of the original compileBody logic) */
 function compileJsBody(raw: string): CompileBodyResult {
   const text = raw.trim()
   if (!text) return { ok: false, content: 'body 为空：请给出形如 ((api)=>{ ... }) 的代码' }
   /*
-   * 语句体兜底：模型有时会直接写一段语句（const r = … 开头、自己 return），而上面
-   * 的候选形状全要求「求值成函数」。包一层匿名 async 箭头它就是合法函数体——return
-   * 由模型自己写；没写就得到「没有 return 任何值」的回执，而不是一条形状拒绝。
-   * 排在显式函数形状之后：函数体照旧走原有归一化，只有它们全失败才轮到这层。
+   * Statement-body fallback: the model sometimes writes a plain statement (starting with `const r
+   * = …`, returning itself), while the candidate shapes above all require "evaluate to a function".
+   * Wrap it in one anonymous async arrow and it becomes a legal function body — return is written
+   * by the model; without it the receipt says "no value returned", not a shape rejection.
+   * Ordered after the explicit function shapes: a function body still goes through the original
+   * normalization; this layer is only reached when they all fail.
    */
   const wrapped = '(async (api) => {' + String.fromCharCode(10) + text + String.fromCharCode(10) + '})'
   const candidates = [normalizeBody(raw), stripOuterParens(stripTrailingCall(raw)), wrapped, text]
@@ -304,8 +320,9 @@ function compileJsBody(raw: string): CompileBodyResult {
     }
   }
   /*
-   * 两类「不是模型写错」的失败要单独点出来：不然它只会一遍遍换写法重试，
-   * 而这两条换什么写法都不会通（真实运行里各踩过一次）。
+   * Two failure classes that are "not the model's mistake" are pointed out separately: otherwise it
+   * just retries different spellings over and over, while these two pass with no spelling (hit once
+   * each in real runs).
    */
   const hint = /await is only valid/i.test(problem)
     ? '\n这个问题出在写法上：await 落在了一个非 async 的内层函数里（例如没写 async 的箭头函数）。把它挪到最外层，或给那个内层函数加 async。'
@@ -325,10 +342,11 @@ function compileJsBody(raw: string): CompileBodyResult {
 }
 
 /**
- * 交给沙箱之前的编译检查（含 TypeScript）。
+ * Compile check before handing to the sandbox (TypeScript included).
  *
- * 顺序：先按纯 JS 编（多数编排就是 JS，零开销）；编不过再剥掉 TS 语法重试——
- * 这样 TS 与 JS 共用同一套形状归一化与报错文案，失败信息也从**转译后的代码**里来。
+ * Order: compile as pure JS first (most orchestration is JS, zero overhead); on failure strip TS
+ * syntax and retry — this way TS and JS share one shape normalization and error copy, and failure
+ * info also comes from **transpiled code**.
  */
 export function compileBody(raw: string): CompileBodyResult {
   const direct = compileJsBody(raw)

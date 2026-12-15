@@ -1,6 +1,6 @@
 /**
- * 群聊空态打字机的文案与节奏。单独放这里，组件文件只导出组件，
- * 也让测试可以直接引用同一份行文案。
+ * Copy and rhythm for the group chat empty-state typewriter. Kept here so the component file
+ * exports only the component, and tests can reference the same line copy directly.
  */
 export const GROUP_CHAT_EMPTY_LINE_KEYS = [
   '发消息到群聊里，会有 agent 主动接取你的任务',
@@ -9,7 +9,7 @@ export const GROUP_CHAT_EMPTY_LINE_KEYS = [
   '能接到什么程度，主要取决于你接入的 AI',
 ] as const
 
-/** 每打一个字符的间隔 */
+/** Interval between each typed character */
 export const GROUP_CHAT_TYPE_INTERVAL_MS = 52
-/** 一行打完后停留的时间 */
+/** Dwell time after a whole line finishes */
 export const GROUP_CHAT_HOLD_MS = 1000

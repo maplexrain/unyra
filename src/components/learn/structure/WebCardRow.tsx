@@ -1,12 +1,16 @@
 /**
- * 网页卡的卡面正文：一张**页面截图**（节点数据里的低画质 JPEG），标题行下面是它。
+ * Body of the web card: a **page screenshot** (low-quality JPEG from node data), under the
+ * title row.
  *
- * 卡面刻意不显示 url（那是「从哪来」，不是「是什么」）：这一页的身份由标题 + 站点 logo
- * + 截图三件东西说清，分享给别人/断网时也还是这一屏。
- * 还没有截图时给一块同高的占位（虚线 + 「等待截图」），卡片高度不变，画布不会因此跳一下。
+ * The card deliberately hides the url (that says 'where it came from', not 'what it is'); the
+ * page's identity is stated by title + site logo + screenshot, so the same screen survives
+ * sharing or being offline. When there is no screenshot yet, a same-height placeholder
+ * (dashed border + 'waiting for screenshot') keeps the card height steady so the canvas does
+ * not jump.
  *
- * 例外是**待绑定**的卡（从左侧节点列表直接拖出来、还没写地址的）：这时卡面上放一条地址
- * 输入框，写一次就绑死（见 learn/v4/kinds/web 的 validateUpdate），之后才长出截图。
+ * The exception is an **unbound** card (dragged out of the left node list without an address
+ * yet): it shows an address input row; binding locks in after one entry (see validateUpdate in
+ * learn/v4/kinds/web), and a screenshot appears afterward.
  */
 import { memo, useEffect, useRef, useState } from 'react'
 import { t } from '../../../i18n'
@@ -18,13 +22,13 @@ export const WebCardRow = memo(function WebCardRow({
   onBindUrl,
 }: {
   card: CardView
-  /** 待绑定的卡：把这一行输入框里的地址写进节点（只在 url 为空时给） */
+  /** Unbound card: write the address from this input row into the node (shown only when url is empty) */
   onBindUrl?: (nodeUuid: string, raw: string) => void
 }) {
   const shot = card.web?.shot
   const shotH = webShotHeight(card.web?.shotAspect)
-  // 只有**明确的空串**才是「待绑定」：老数据里没有 url 字段的卡（file 时代留下来的）
-  // 不该突然长出输入框，它们走下面的截图/占位那一支
+  // Only an **explicit empty string** counts as unbound: legacy cards without a url field (left from the file era)
+  // These should not suddenly grow an input; they go through the screenshot / placeholder branch below
   const pending = card.web?.url === ''
   const [val, setVal] = useState('')
 
@@ -56,7 +60,7 @@ export const WebCardRow = memo(function WebCardRow({
   )
 })
 
-/** 待绑定：一条地址输入框 + 「绑定」按钮（回车 / 失焦也提交） */
+/** Unbound state: an address input + a 'bind' button (also submits on Enter / blur) */
 function WebBindRow({
   card,
   val,
@@ -84,7 +88,7 @@ function WebBindRow({
           type="text"
           value={val}
           onChange={(e) => {
-            // 改字就允许再提交一次：写错地址被拒（非 http(s)、已绑定）后不能一次就把路堵死
+            // Editing allows one more submit: after a bad address is rejected (non-http(s), already bound), the way back must not be closed off
             committed.current = false
             setVal(e.target.value)
           }}

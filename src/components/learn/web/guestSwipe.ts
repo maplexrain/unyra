@@ -1,27 +1,30 @@
 /**
- * 网页页签里「按住右键横向拖」的手势判定（纯函数，便于单测）。
+ * Gesture detection for 'hold right button and drag sideways' in web tabs (pure function, for
+ * unit tests).
  *
- * 为什么单独拎出来：网页内容活在 guest 进程里，鼠标事件宿主 DOM 一次也收不到，
- * 只有 electron/guestPreload 上报 + 主进程转发回来的那一串指针事件（见 useGuestInputBridge）。
- * 这串事件不连续、粒度粗，而且拖动过程里会一直冒 pointermove——所以「走了几步」必须
- * 记在一份可复用的台账里，按**累计位移**算，不能每来一条就切一次页签。
+ * Why extracted: web content lives in the guest process, so the host DOM never receives the mouse
+ * events; only the pointer events reported by electron/guestPreload and forwarded back by the main
+ * process arrive (see useGuestInputBridge). That stream is discontinuous and coarse, and pointermove
+ * fires throughout the drag, so 'how many steps' must be kept in a reusable ledger and computed by
+ * **accumulated displacement**, not switching a tab per event.
  *
- * 方向照浏览器习惯：往右拖 = 回上一个（-1），往左拖 = 去下一个（+1）。
- * 主进程侧同一份位移还被用来「划过了就別弹右键菜单」（见 webSession/sessionEvents 的 markDrag），
- * 两处的阈值刻意不同：那边 4px 就算划动（足够区分「想弹菜单」与「想划」），
- * 这边 96px 才算一步（拖一点点不该翻页）。
+ * Direction follows browser habit: drag right = previous (-1), drag left = next (+1). The same
+ * displacement on the main process side also drives 'swiped past, do not pop the context menu' (see
+ * markDrag in webSession/sessionEvents); the two thresholds are deliberately different: there 4px
+ * already counts as a swipe (enough to tell 'want menu' from 'want to swipe'), here 96px counts as
+ * one step (a tiny drag must not turn the page).
  */
 
-/** 走一步要拖多远（像素，页面坐标） */
+/** How far to drag for one step (px, page coords). */
 export const SWIPE_STEP = 96
 
-/** 一次右键横划的台账 */
+/** Ledger for one right-button sideways swipe. */
 export interface SwipeTrack {
-  /** 已经按下右键、手势还活着 */
+  /** Right button already held, gesture alive. */
   armed: boolean
-  /** 按下那一刻的 x（页面坐标） */
+  /** x at press time (page coords). */
   startX: number
-  /** 已经折算出去的步数（正 = 往下翻，负 = 往上翻） */
+  /** Steps already accrued (positive = forward, negative = back). */
   taken: number
 }
 
@@ -29,7 +32,7 @@ export function newSwipeTrack(): SwipeTrack {
   return { armed: false, startX: 0, taken: 0 }
 }
 
-/** 主进程转发回来的一条 guest 指针事件（见 src/lib/native 的 browser.onGuestInput） */
+/** One guest pointer event forwarded back by the main process (see browser.onGuestInput in src/lib/native). */
 export interface GuestPointer {
   type: string
   button: number
@@ -39,14 +42,15 @@ export interface GuestPointer {
 }
 
 /**
- * 吃一条事件，返回**这一次还要再走几步**（-N..+N）。
+ * Consume one event, return **how many more steps this round** (-N..+N).
  *
- * 余额式折算：拖到 2.4 步就一次给 2 步，回拖回去会把已走的步数扣回来（返回负数，
- * 也就是往回切）——这样来回拖的手感是「跟着手指走」，而不是「一碰就到底」。
+ * Balance-style accrual: drag to 2.4 steps and award 2 at once; dragging back claws the accrued
+ * steps back (returns negative, i.e. switch back) — so the back-and-forth feel follows the finger,
+ * not 'jumps to the end at a touch'.
  */
 export function swipeSteps(track: SwipeTrack, p: GuestPointer): number {
   if (p.type === 'pointerdown') {
-    // 只认右键按下：左键是网页自己的（选择、点按钮），中键是滚动
+    // Only a right-button press counts: left is the web page's own (selection, buttons), middle is scroll.
     if (p.button !== 2) {
       reset(track)
       return 0
@@ -61,7 +65,7 @@ export function swipeSteps(track: SwipeTrack, p: GuestPointer): number {
     return 0
   }
   if (p.type !== 'pointermove') return 0
-  // 拖动中途右键必须还按着；松手后迟到的 move 不算手势
+  // The right button must still be held mid-drag; a late move after release does not count as the gesture.
   if (!track.armed || (p.buttons & 2) === 0) return 0
   const steps = -Math.trunc((p.x - track.startX) / SWIPE_STEP)
   if (steps === track.taken) return 0

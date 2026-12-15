@@ -1,43 +1,45 @@
 /**
- * 文档大纲：从「已经渲染好的正文 DOM」里抽取各级标题，供标题定位栏使用。
+ * Document outline: extract headings of every level from the already-rendered body DOM, for the
+ * heading navigation bar.
  *
- * 为什么不解析 Markdown 源文：页面上真正成为标题的东西，只有渲染结果说了算——
- * 围栏代码块里的 `#` 不是标题、正文里手写的 `<h3>` 是标题、公式归一化也会改变行数。
- * 直接读渲染结果，栏里列出的每一项都必然能在页面上找到对应位置。
+ * Why not parse the Markdown source: what actually becomes a heading on the page is decided only by
+ * the render result — `#` in a fenced code block is not a heading, a hand-written `<h3>` in the body
+ * is, and formula normalization also changes line counts. Reading the render result directly, every
+ * listed entry is guaranteed to have a matching position on the page.
  */
 import { t } from '../i18n'
 
 export interface OutlineNode {
-  /** 正文里第几个标题（从 0 起）。用它反查元素，见 headingAt */
+  /** Which heading in the body (from 0). Used to look the element up, see headingAt */
   index: number
-  /** 层级，从 1 起。已按文档实际用到的级别归一（只写 h2/h3 的文档，h2 就是第 1 层） */
+  /** Level, from 1. Normalized by the levels actually used in the doc (a doc with only h2/h3 has h2 as level 1) */
   depth: number
-  /** 标题纯文本（空白已折叠） */
+  /** Heading plain text (whitespace folded) */
   text: string
   children: OutlineNode[]
 }
 
-/** 渲染用的一行：树按当前展开状态拍平，depth 决定缩进 */
+/** One render row: the tree flattened by current expand state, depth decides indentation */
 export interface OutlineRow {
   index: number
   depth: number
   text: string
-  /** 有下级标题：要画展开箭头 */
+  /** Has child headings: render an expand arrow */
   hasChildren: boolean
 }
 
 const HEADING_SELECTOR = 'h1, h2, h3, h4, h5, h6'
 
 /**
- * 标题里的一段公式在渲染结果里长这样：
+ * A formula segment in a heading looks like this in the render result:
  *
  *   <span class="katex" data-tex="E=mc^2">
- *     <span class="katex-html">…渲染好的字形…</span>
+ *     <span class="katex-html">…rendered glyphs…</span>
  *   </span>
  *
- * 公式的源码不再放进 MathML：Markdown 渲染统一走 `output:'html'`，源文挂在
- * `data-tex` 上（见 lib/markdown 的 markKatexSource）。这里优先读它；旧 DOM、
- * 导出件里还带 annotation 的，继续走原来的 MathML 分支。
+ * Formula source no longer goes into MathML: Markdown rendering uniformly uses `output:'html'`, and
+ * the source rides on `data-tex` (see lib/markdown's markKatexSource). Read it there first; old DOM
+ * and exports still carrying annotation keep going down the original MathML branch.
  */
 function textOf(node: Node, out: string[]): void {
   if (node.nodeType === 3 /* TEXT_NODE */) {
@@ -47,8 +49,9 @@ function textOf(node: Node, out: string[]): void {
   if (node.nodeType !== 1 /* ELEMENT_NODE */) return
   const el = node as HTMLElement
   /*
-   * LaTeX 预览里的公式先以占位符落地（见 lib/latex/hydrate），DOM 上还没变成 .katex。
-   * 标题里带着这种占位符时直接从 data-latex 取回源文，大纲里才会是公式而不是一串反斜杠。
+   * Formulas in LaTeX previews land as placeholders first (see lib/latex/hydrate); the DOM is not yet a
+   * .katex. When a heading carries such a placeholder, read the source back straight from data-latex, so
+   * the outline shows the formula rather than a string of backslashes.
    */
   const latex = el.getAttribute('data-latex')
   if (latex !== null) {
@@ -60,8 +63,8 @@ function textOf(node: Node, out: string[]): void {
       el.getAttribute('data-tex')?.trim() ||
       el.querySelector('annotation[encoding="application/x-tex"]')?.textContent?.trim()
     if (tex) {
-      // 标题里一律按行内公式还原：$$ 会让 marked 渲染成独占一行的块级公式，
-      // 那一行就不再是「一行标题」了
+      // Restore headings as inline formulas throughout: $$ makes marked render it as a display-block formula,
+      // and that line is no longer 'one heading line'
       out.push(`$${tex}$`)
       return
     }
@@ -69,7 +72,7 @@ function textOf(node: Node, out: string[]): void {
   for (const child of Array.from(el.childNodes)) textOf(child, out)
 }
 
-/** 标题的可再渲染文本：空白折叠，公式还原成 $…$ */
+/** Re-renderable heading text: whitespace folded, formulas restored to $…$ */
 export function headingText(el: HTMLElement): string {
   const out: string[] = []
   textOf(el, out)
@@ -77,12 +80,13 @@ export function headingText(el: HTMLElement): string {
 }
 
 /**
- * 标题文字 → 锚点 id（GitHub 的 slug 规则）：小写、去掉标点（保留字母数字与
- * 连字符——中文、CJK 全都算字母，原样保留），空白折叠成一个连字符。
+ * Heading text → anchor id (GitHub slug rules): lowercase, strip punctuation (keep alphanumerics and
+ * hyphens — Chinese and CJK all count as letters, kept verbatim), whitespace folded into one hyphen.
  *
- * 正文里 `[文字](#标题)` 这类锚点链接没有可对上的 id（marked 不给标题生成 id，
- * 正文 DOM 还会被注解层整体重写），跳转时拿这个函数把**每个标题现算一遍 slug**
- * 与 href 比对——不往 DOM 上写 id，重写多少遍都不会失配。
+ * Anchor links such as `[text](#heading)` in the body have no matching id (marked generates no heading
+ * id, and the body DOM is rewritten wholesale by the annotation layer); on jump this function
+ * **computes each heading's slug on the spot** and compares against href — no id is written onto the
+ * DOM, so no matter how many times it is rewritten, nothing mismatches.
  */
 export function headingSlug(text: string): string {
   return text
@@ -93,29 +97,30 @@ export function headingSlug(text: string): string {
 }
 
 /**
- * 正文里的全部标题元素（文档顺序）。
+ * All heading elements in the body (document order).
  *
- * 用序号而不是 id 反查元素：正文 DOM 由 MarkdownView 整体重写
- * （注解、学习集变化时都会重写 innerHTML），写在标题上的 id 会被一并抹掉，
- * 而同一份 html 下标题的数量与顺序是稳定的。
+ * Look elements up by index rather than id: the body DOM is rewritten wholesale by MarkdownView
+ * (innerHTML rewritten whenever annotations or study sets change), ids written on headings are wiped
+ * along with it, while under the same html the heading count and order are stable.
  */
 export function headingsOf(root: HTMLElement | null): HTMLElement[] {
   if (!root) return []
   return Array.from(root.querySelectorAll<HTMLElement>(HEADING_SELECTOR))
 }
 
-/** 按正文顺序取第 index 个标题；正文还在变（流式写作）时可能取不到 */
+/** Take the index-th heading in body order; may be unavailable while the body is still changing (streaming) */
 export function headingAt(root: HTMLElement | null, index: number): HTMLElement | null {
   return headingsOf(root)[index] ?? null
 }
 
 /**
- * 跳转的目标位置：把标题放到容器顶往下 gap 像素处。
+ * Jump target position: place the heading gap pixels below the container top.
  *
- * 参数只要求「有 scrollTop 与 getBoundingClientRect」而不要求真是 HTMLElement：
- * 这条式子是跳转的核心，值得在 Node 里钉住——它的关键性质是**结果与「此刻滚到哪」无关**
- * （box.scrollTop 与 head 的视口位置里各有一份 -scrollTop，正好抵消），
- * 所以滚动动画可以每帧重算目标，既不会漂，也不会被中途长高的内容带偏。
+ * The parameter only needs 'a scrollTop and getBoundingClientRect', not an actual HTMLElement: this
+ * formula is the jump core and worth pinning in Node. Its key property is **the result is independent
+ * of where it is currently scrolled** (box.scrollTop and the head's viewport position each carry a
+ * -scrollTop that cancel out), so the scroll animation can recompute the target every frame without
+ * drifting or being pulled off by content growing mid-scroll.
  */
 export function headingJumpTarget(
   box: { scrollTop: number; getBoundingClientRect(): { top: number } },
@@ -125,25 +130,25 @@ export function headingJumpTarget(
   return box.scrollTop + head.getBoundingClientRect().top - box.getBoundingClientRect().top - gap
 }
 
-/** 抽取大纲树；正文里没有标题时返回空数组（调用方据此不渲染这一栏） */
+/** Extract the outline tree; returns an empty array when the body has no headings (the caller skips rendering this bar) */
 export function collectOutline(root: HTMLElement | null): OutlineNode[] {
   const items = headingsOf(root).map((el, index) => ({
     index,
-    // tagName 是 H1…H6，取数字部分当级别；取不到（理论上不会）按 1 层算
+    // tagName is H1…H6; take the numeric part as level; if unavailable (should not happen) count as level 1
     level: Number(el.tagName.slice(1)) || 1,
     text: headingText(el) || t('未命名标题'),
   }))
   if (!items.length) return []
 
-  // 以文档里出现过的最浅级别为第 1 层：只写 ## 与 ### 的文档，
-  // 不该让整份大纲白顶着两级缩进
+  // The shallowest level appearing in the doc is level 1: a doc writing only ## and ###
+  // should not have the whole outline offset by two levels of indentation
   const min = items.reduce((m, it) => Math.min(m, it.level), 6)
 
   const roots: OutlineNode[] = []
   const stack: OutlineNode[] = []
   for (const it of items) {
     const node: OutlineNode = { index: it.index, depth: it.level - min + 1, text: it.text, children: [] }
-    // 回退到第一个比自己浅的标题，作为自己的父级
+    // Fall back to the first heading shallower than itself as its parent
     while (stack.length && stack[stack.length - 1].depth >= node.depth) stack.pop()
     if (stack.length) stack[stack.length - 1].children.push(node)
     else roots.push(node)
@@ -152,7 +157,7 @@ export function collectOutline(root: HTMLElement | null): OutlineNode[] {
   return roots
 }
 
-/** 按展开状态把树拍平成待渲染的行；收起的分支整枝跳过 */
+/** Flatten the tree into render rows by expand state; collapsed branches skip outright */
 export function flattenOutline(
   nodes: OutlineNode[],
   collapsed: ReadonlySet<number>,
@@ -167,7 +172,7 @@ export function flattenOutline(
   return out
 }
 
-/** 结构是否一致：正文流式变化时，用它避免「内容改了但标题没变」也重挂大纲 */
+/** Whether the structure matches: while the body changes in streaming, use it to avoid remounting the outline when 'content changed but headings did not' */
 export function sameOutline(a: OutlineNode[], b: OutlineNode[]): boolean {
   if (a === b) return true
   if (a.length !== b.length) return false
@@ -181,32 +186,35 @@ export function sameOutline(a: OutlineNode[], b: OutlineNode[]): boolean {
 }
 
 /**
- * 一份文档的大纲句柄：渲染组件（NodeNote / LocalDoc）把自己算出来的大纲、
- * 当前读到哪一节、以及「跳到第几个标题」的能力装进这个对象，交还给上层。
+ * One document's outline handle: the render component (NodeNote / LocalDoc) packs its computed outline,
+ * which section is currently read, and the 'jump to nth heading' capability into this object, handed
+ * back upstream.
  *
- * 为什么用 ref 槽而不是 state：大纲跟着滚动时时变化（activeIndex 每跨一节就变），
- * 提成 state 会让整个工作区跟着每次跨节滚动重渲染。装进 ref 槽之后，
- * 只有真正打开悬浮大纲（DocFloat 的按钮）那一刻才会来读它。
+ * Why a ref slot rather than state: the outline changes constantly with scrolling (activeIndex moves
+ * every section crossing); lifting it to state would re-render the whole workspace on each section
+ * scroll. Once in the ref slot, it is read only when the floating outline is actually opened (DocFloat
+ * button).
  */
 export interface OutlineHandle {
   items: OutlineNode[]
-  /** 视口当前落在第几个标题上（-1 = 还没到第一个标题） */
+  /** Which heading the viewport currently sits on (-1 = not at the first heading yet) */
   activeIndex: number
-  /** 跳到第 index 个标题（滚动动画由渲染组件自己实现） */
+  /** Jump to the index-th heading (scroll animation is implemented by the render component itself) */
   jump: (index: number) => void
 }
 
 /*
- * 大纲句柄的登记处：每个页签一格（键是页签 id），渲染组件往里装、悬浮组往外取。
+ * Registry of outline handles: one slot per tab (key is the tab id); render components fill in, the
+ * floating group reads out.
  *
- * 放在模块级而不是组件的 ref 里：槽要作为 prop 在渲染期交给 DocPane / LocalDoc /
- * DocFloat，而组件 ref 的 .current 不能在渲染期读（React Compiler 的纪律，
- * 见 workspace-split-conventions）；普通 Map 没有这条禁忌。条目随页签只增不减，
- * 一个 id 不过一个小对象，不值得为它做回收。
+ * Kept at module level rather than a component ref: the slot is handed as a prop to DocPane /
+ * LocalDoc / DocFloat at render time, while a component ref's .current cannot be read during render
+ * (React Compiler discipline, see workspace-split-conventions); a plain Map has no such prohibition.
+ * Entries only grow with tabs; one id is one small object, not worth recycling.
  */
 const outlineSlots = new Map<string, { current: OutlineHandle | null }>()
 
-/** 取某个页签的大纲句柄槽；没有就现开一格 */
+/** Take a tab's outline handle slot; open a new one on the spot if absent */
 export function getOutlineSlot(tabId: string): { current: OutlineHandle | null } {
   let slot = outlineSlots.get(tabId)
   if (!slot) {
@@ -216,7 +224,7 @@ export function getOutlineSlot(tabId: string): { current: OutlineHandle | null }
   return slot
 }
 
-/** 标题总数（含收起的），栏头显示用 */
+/** Total heading count (including collapsed ones), shown in the bar header */
 export function countOutline(nodes: OutlineNode[]): number {
   return nodes.reduce((n, it) => n + 1 + countOutline(it.children), 0)
 }

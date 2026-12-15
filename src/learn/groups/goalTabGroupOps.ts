@@ -1,10 +1,11 @@
 /**
- * 目标页签组（Goal Tab Group）生命周期与批量操作。
+ * Goal tab group lifecycle and batch operations.
  *
- * 页签组的概念统一收容：
- * - 文档区页签（只记录当前真正开着的页签，不再保留关闭后的缓存）
- * - 归属表（tabOwners）
- * - Agent 区域的对话页签（目标级导师对话）
+ * Tab-group concepts collected in one place:
+ * - document-area tabs (only record currently open tabs; closed-tab cache is no longer
+ *   kept)
+ * - ownership table (tabOwners)
+ * - Agent-area conversation tabs (goal-level tutor conversation)
  */
 
 import type { LearnStore } from '../types'
@@ -17,16 +18,17 @@ import { focusedGroup } from './focus'
 import { removeAgentTabsOfGoals, withAgentTabs } from '../agentTabs'
 
 /**
- * 关闭整个目标页签组：
- * 1. 找到当前活动页签中属于该目标的页签并关闭；
- * 2. 从归属表中移除该目标；
- * 3. 清理导师页签中属于该目标的全部页签；
- * 4. 如果当前激活的目标就是它，清空激活目标与节点，文档区置空白。
+ * Close the whole goal tab group:
+ * 1. find the open tabs belonging to this goal and close them;
+ * 2. remove the goal from the ownership table;
+ * 3. clear all tutor tabs belonging to this goal;
+ * 4. if it is the currently active goal, clear active goal and node, leave the
+ *    document area blank.
  */
 export function closeGoalTabGroupStore(s: LearnStore, goalId: string): LearnStore {
   const goalOfNode = (nodeId: string) => nodeById(s, nodeId)?.goalId ?? (s.goals.some((g) => g.id === nodeId) ? nodeId : null)
 
-  // 1. 找到当前活动页签中属于该目标的页签并关闭
+  // 1. find the open tabs belonging to this goal and close them
   const all = allTabs(s.docArea)
   const victims = goalTabsOf(s.docArea.tabOwners, all, goalOfNode, goalId)
   let docArea = s.docArea
@@ -34,17 +36,17 @@ export function closeGoalTabGroupStore(s: LearnStore, goalId: string): LearnStor
     docArea = closeIds(docArea, victims.map((v) => v.id), { preserveActiveAsBlank: true })
   }
 
-  // 2. 从归属表中移除该目标
+  // 2. remove the goal from the ownership table
   const nextOwners = { ...(docArea.tabOwners ?? {}) }
   delete nextOwners[goalId]
   docArea = withOwners(docArea, nextOwners)
 
-  // 4. 清理导师页签中属于该目标的页签
+  // 4. clear the tutor tabs belonging to this goal
   const removed = removeAgentTabsOfGoals(s.agentTabs ?? [], s.agentActiveTab ?? null, new Set([goalId]))
   let nextStore = withAgentTabs({ ...s, docArea }, removed.tabs, removed.active)
 
-  // 5. 如果当前激活的目标就是它，清空激活目标与节点，文档区置空白；
-  //    但全局设置页与插件配置页不属于任何目标组，必须继续留在栏上
+  // 5. if it is the currently active goal, clear active goal and node, leave the document area blank;
+  //    but the global settings page and plugin config page belong to no goal group and must stay on the bar
   if (nextStore.activeGoalId === goalId) {
     const fg = focusedGroup(docArea)
     if (fg) {

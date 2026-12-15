@@ -1,27 +1,28 @@
 import PinyinModule from 'pinyin-match'
 
 /**
- * Vim 冒号命令的**总目录**：联想补全（GlobalVimCommandBar 的候选列表）与
- * 未来任何「有哪些命令」的展示都从这里取。executeVimCommand 仍然是执行的唯一入口——
- * 这里只管「有什么、说什么」，不管「怎么跑」。
+ * The **master catalog** of Vim colon commands: both the autocomplete candidate list of
+ * GlobalVimCommandBar and any future 'what commands exist' display draw from here. executeVimCommand
+ * remains the only execution entry — here it only manages 'what exists, what it says', not 'how to run'.
  *
- * 新增命令时在 executeVimCommand（与 registerVimExCommands）里登记行为，再来这里
- * 登记一行目录；只改目录不改执行的条目会变成「联想里骗人」的死条目。
+ * When adding a command, register its behavior in executeVimCommand (and registerVimExCommands) first,
+ * then add a catalog line here; an entry changed only in the catalog but not execution becomes a dead
+ * entry that 'lies in autocomplete'.
  */
 export interface VimCommandInfo {
-  /** 主命令名：联想补全补成它 */
+  /** Primary command name: autocomplete completes to it */
   cmd: string
-  /** 别名（同样参与前缀匹配；命中别名仍补全到主名） */
+  /** Alias (also participates in prefix matching; an alias match still completes to the primary name) */
   aliases?: string[]
-  /** 中文名称（速查大全显示） */
+  /** Display name (shown in the cheat-sheet) */
   name?: string
-  /** 一句话功能描述（候选列表与速查大全里显示） */
+  /** One-line feature description (shown in the candidate list and cheat-sheet) */
   desc: string
-  /** 示例 */
+  /** Example */
   example?: string
-  /** 标签 */
+  /** Tags */
   tag?: string
-  /** 分类（默认 'moji'） */
+  /** Category (default 'moji') */
   category?: 'moji' | 'motions' | 'editing' | 'visual' | 'search' | 'window' | 'advanced'
 }
 
@@ -368,8 +369,9 @@ export const VIM_COMMANDS: readonly VimCommandInfo[] = [
 ]
 
 /**
- * 按输入的**第一个 token**（命令名，可带 `!`，支持前导冒号 `:`）做前缀与拼音匹配。
- * 别名命中的条目去重后仍以主名呈现；空输入或仅输入 `:` 时展示全量命令候选。
+ * Prefix and pinyin match against the input's **first token** (command name, may carry `!`, leading
+ * colon `:` allowed). Entries matched by alias are deduplicated and still presented under the primary
+ * name; empty input or `:` alone shows the full command candidate list.
  */
 export function matchVimCommands(input: string): VimCommandInfo[] {
   const raw = input.trim()

@@ -1,9 +1,9 @@
 /*
- * 内置 EPUB 浏览器：ePub.js 负责解包、章节 XHTML 渲染与翻页。
+ * Built-in EPUB reader: ePub.js handles unpacking, chapter XHTML rendering, and paging.
  *
- * 页面只在第一次激活时挂载；之后切走仍保留 rendition，回到页签不用重新解压。
- * EPUB 自带的脚本一律不执行（allowScriptedContent: false）——阅读器只需要排版好的正文，
- * 不需要电子书里可能夹带的脚本。
+ * The page mounts only on first activation; switching away keeps the rendition, so returning
+ * to the tab does not re-unpack. Scripts bundled in the EPUB never run (allowScriptedContent:
+ * false) — the reader only needs the laid-out body, not any scripts the ebook may carry.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import ePub, { type Book, type NavItem, type Rendition } from 'epubjs'
@@ -69,8 +69,8 @@ export default function EpubReaderRuntime({ bytes, title }: EpubReaderRuntimePro
       setLoading(true)
       setError(null)
       try {
-        // epubjs 的 d.ts 只承认 string/BookOptions，运行时构造函数则支持 ArrayBuffer；
-        // 这里显式切出这段字节的 ArrayBuffer，不能直接传 Uint8Array（会被当成 options）。
+        // epubjs's d.ts only admits string/BookOptions, while the runtime constructor supports ArrayBuffer;
+        // here we slice an ArrayBuffer from these bytes explicitly; a Uint8Array cannot be passed directly (it would be treated as options).
         const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
         book = ePub(buffer as unknown as Record<string, never>)
         bookRef.current = book
@@ -142,7 +142,7 @@ export default function EpubReaderRuntime({ bytes, title }: EpubReaderRuntimePro
         setSectionTotal((book.spine as unknown as { length?: number }).length ?? 0)
         setLoading(false)
 
-        // 页码 / 百分比需要先索引整本书；大书会慢一点，放在首屏之后做
+        // Page numbers / percentages need the whole book indexed first; large books are a bit slow, so this runs after the first screen.
         void book.locations
           .generate(1600)
           .then(() => {
@@ -153,7 +153,7 @@ export default function EpubReaderRuntime({ bytes, title }: EpubReaderRuntimePro
             }
           })
           .catch(() => {
-            // 索引失败不影响翻页；进度条退回按章节估算
+            // Indexing failure does not affect paging; the progress bar falls back to a per-chapter estimate.
           })
       } catch (err) {
         if (disposed) return

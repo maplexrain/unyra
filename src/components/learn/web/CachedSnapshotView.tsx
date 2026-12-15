@@ -1,17 +1,20 @@
 /**
- * 网页页签的**缓存兜底视图**：页面打不开（断网、站点下线、要登录、资源过期）时，
- * 显示节点数据里那份上次成功抓取的正文，而不是一屏「无法打开这个地址」。
+ * **Cache fallback view** for web tabs: when the page cannot open (offline, site down, login
+ * required, resource expired), show the last successfully fetched body from node data instead
+ * of a screen saying 'cannot open this address'.
  *
- * 为什么它属于节点而不是浏览器：缓存存在 FileData.cachedContent 里（见 learn/v4/model），
- * 跟着节点数据一起落盘、一起进分享包——所以拓扑图给到别人，对方也能看到这张卡讲的是什么。
+ * Why it belongs to the node, not the browser: the cache lives in FileData.cachedContent (see
+ * learn/v4/model), persists with the node data, and ships in the share package — so when the
+ * topology is handed to someone else, they can still see what this card is about.
  *
- * 版式按「读字」来：一条窄顶栏说清「这是缓存、什么时候抓的、为什么没打开」，
- * 下面是居中、限宽、可滚动的正文；顶栏不滚，滚到哪儿都知道自己在看缓存。
+ * Layout is reading-oriented: a narrow top bar states 'this is a cache, when fetched, why it
+ * did not open', below which sits a centered, width-limited, scrollable body. The top bar does
+ * not scroll, so it stays clear that what is being read is a cache.
  */
 import { RefreshCw } from 'lucide-react'
 import { t } from '../../../i18n'
 
-/** 抓取时刻的短标签：同一年只写月日，跨年才带年份 */
+/** Short label of fetch time: month/day within the same year, year included only across years */
 function cachedAtLabel(at?: number): string {
   if (!at) return t('抓取时间未知')
   const d = new Date(at)
@@ -30,13 +33,13 @@ export default function CachedSnapshotView({
   error,
   onRetry,
 }: {
-  /** 节点上存着的那段正文（纯文本） */
+  /** The body text stored on the node (plain text) */
   content: string
-  /** 抓取时刻 */
+  /** Fetch time */
   cachedAt?: number
-  /** 这一页的地址（顶栏 tooltip 里给出，方便核对缓存是哪一页的） */
+  /** This page's address (shown in the top bar tooltip, to verify which page the cache belongs to) */
   url?: string
-  /** 这次加载失败的原因 */
+  /** Reason this load failed */
   error: string
   onRetry: () => void
 }) {

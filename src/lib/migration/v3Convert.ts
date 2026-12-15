@@ -1,11 +1,14 @@
 /**
- * V3 快照 → V4 图切片（纯函数，不碰磁盘）。
+ * V3 snapshot → V4 graph slice (pure function, no disk access).
  *
- * 三类「折叠」在这里发生：
- * 1. **嵌套 → 边**：`notes[]` / `superdocs[]` / `exam.nodeId` / 附身 `outline` 全部变成标准边；
- * 2. **`o:` 前缀 → 纯 UUID**：`o:{x}` 换新 id 并记进 `legacyIdMap`（旧映射保留，重跑可复用）；
- * 3. **大纲发声 → 显式边**：V3 附身大纲以宿主文档 id 发声（`from = docId`），V4 拆成
- *    `doc → outline` + `outline → 子节点(slot)` 两段——画布不再靠「hub 翻译」猜。
+ * Three kinds of 'folding' happen here:
+ * 1. **Nesting → edges**: `notes[]` / `superdocs[]` / `exam.nodeId` / possessing `outline` all
+ *    become standard edges;
+ * 2. **`o:` prefix → plain UUID**: `o:{x}` gets a fresh id recorded in `legacyIdMap` (the old
+ *    mapping is kept so reruns can reuse it);
+ * 3. **Outline voice → explicit edges**: V3 possessed outlines speak via the host document id
+ *    (`from = docId`); V4 splits this into `doc → outline` + `outline → child node (slot)`, so
+ *    the canvas no longer guesses through a 'hub translation'.
  */
 
 import type { Exam } from '../../learn/exam/types'
@@ -44,7 +47,7 @@ function docData(doc: V3Doc): DocData {
     description: text(f.description),
     status: f.status === 'mastered' ? 'mastered' : 'learning',
     origin: f.origin === 'user' ? 'user' : 'ai',
-    // 先原样带过：落盘后首次加载由 normalize 的旧注解迁移写进目标知识库
+    // Carry over as-is: on first load after persistence, the old annotation migration in normalize writes it into the target knowledge base
     ...(legacyAnnotations.length ? { annotations: legacyAnnotations } : {}),
   } as unknown as DocData
   if (Array.isArray(f.notepads)) data.notepads = f.notepads
@@ -62,7 +65,7 @@ function outlineItems(rawChildren: unknown): Array<{ key: string; title: string;
   })
 }
 
-/** 旧 id → 新 id：只有带 `:` 前缀的才换（其余原样，保住页签 / 坐标 / 链接） */
+/** Old id → new id: only ids with a `:` prefix are replaced (the rest stay as-is, preserving tabs / coordinates / links) */
 function mapper(legacy: Record<string, string>): (old: string) => string {
   return (old) => {
     if (!old) return old
@@ -125,7 +128,7 @@ export function convertV3(snapshot: V3Snapshot): ConvertResult {
       }
       for (const note of doc.content.notes) {
         const nid = id(note.id)
-        // 先保留旧 note 形状（局部类型），后续 m7 统一把正文落成 files/notes 下的文件。
+        // Keep the old note shape for now (local type); a later m7 step persists the body under files/notes.
         make(
           'note',
           nid,
@@ -267,7 +270,7 @@ export function convertV3(snapshot: V3Snapshot): ConvertResult {
     let from = e.from
     const toKind = nodes[e.to].kind as string
     if (nodes[from].kind === 'doc' && attached.has(from) && (toKind === 'doc' || toKind === 'outline')) {
-      // 附身大纲以自己的 uuid 发声音；但它与宿主之间那条「配对边」要原样保留（doc → outline）
+      // The possessed outline speaks under its own uuid; but its 'pair edge' to the host is kept verbatim (doc → outline)
       const alt = attached.get(from) as string
       if (alt !== e.to) from = alt
     }

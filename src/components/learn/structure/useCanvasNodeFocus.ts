@@ -1,8 +1,10 @@
 /**
- * 准星聚焦：节点左上角的准星点下去之后，只保留它自己和上下游闭包。
+ * Crosshair focus: after clicking the crosshair at a node's top-left, keep only the node
+ * itself and its upstream / downstream closure.
  *
- * 这里不监听 hover / selected / edge——那些只是画布自己的悬停和选中视觉，
- * 不再参与节点变暗。点空白或点别的卡会改 selectedId，效果里自动退出聚焦。
+ * This does not listen to hover / selected / edge — those are only the canvas's own hover and
+ * selection visuals and no longer participate in node dimming. Clicking empty space or another
+ * card changes selectedId, and the effect exits focus automatically.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Dispatch, SetStateAction } from 'react'
@@ -27,7 +29,7 @@ export function useCanvasNodeFocus({
 }) {
   const [focusRootId, setFocusRootId] = useState<string | null>(null)
 
-  // 聚焦只能跟着它选中的那张卡：点空白 / 点别的卡 / 卡被删，都退出聚焦。
+  // Focus follows only the card it selected: clicking empty space / another card, or deleting the card, exits focus.
   useEffect(() => {
     if (focusRootId && selectedId !== focusRootId) setFocusRootId(null)
   }, [focusRootId, selectedId])

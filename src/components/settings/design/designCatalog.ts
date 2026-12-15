@@ -1,8 +1,9 @@
 /**
- * 设置 → 设计：四个资源库的统一视图模型。
+ * Settings → Design: unified view model for the four resource libraries.
  *
- * 文档组件、课堂组件、课堂动效、课堂音效原本分散在三处页面；设计页只认这一份
- * `DesignItem` 列表。内置项只读，外部项带 file（doc-design/*.tsx）可在应用文件页签编辑。
+ * Doc components, class components, class animations, class sounds were spread across three
+ * pages; the design page only knows this single `DesignItem` list. Built-in items are
+ * read-only; external items carry a file (doc-design/*.tsx) editable in the app's file tab.
  */
 import {
   listDocumentComponents,

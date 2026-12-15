@@ -1,9 +1,11 @@
 /*
- * 这个文件负责：页签条的**渲染**——两条页签区（固定区 + 横向滚动区）与其中的一枚页签（TabItem）。
+ * What this file owns: the **rendering** of the tab strip — two tab regions
+ * (pinned region + horizontal scroll region) and each tab inside (TabItem).
  *
- * 纯展示组件：自己什么都不持有。拖拽会话（useTabBarDnd）、
- * 右键菜单（TabBarMenu）都在门面（TabBar）那里，要什么回调就递什么回调。
- * 落位与让位按「栏上此刻画着的这一份」算（含退场中的页签，见 lib/tabPresence）。
+ * Pure presentational component: it holds nothing itself. The drag session
+ * (useTabBarDnd) and context menu (TabBarMenu) live on the facade (TabBar); whatever
+ * callbacks are needed are passed in. Landing and yield positions are computed from
+ * 'what is currently drawn on the bar' (including exiting tabs, see lib/tabPresence).
  */
 
 import { BookOpen, Pin, Plus, X } from 'lucide-react'
@@ -45,32 +47,32 @@ export function TabItem({
   onTabMove,
   onEndDrag,
 }: {
-  /** 栏上这一枚的进出场状态（含页签本身）：栏上画的是这一份，不是 props 的列表 */
+  /** This tab's enter/exit state on the bar (including the tab itself): what the bar draws is this copy, not the props list */
   p: TabPresence<LearnTab>
-  /** 它在这条区段（固定区 / 滚动区）里的下标：拖拽落位与让位位移都按它算 */
+  /** Its index in this region (pinned / scroll region): drag landing and yield displacement are computed from it */
   index: number
   isPinned: boolean
   activeId: string | null
-  /** 当前页签那枚页签本身：页签间的关系说明只在真有「当前页签」时才报（见 relationTooltip） */
+  /** The current active tab itself: the relation note between tabs is reported only when there really is a 'current tab' (see relationTooltip) */
   activeTab: LearnTab | null
-  /** 当前页签的标题：页签间的关系说明要报「属于哪一份」 */
+  /** The current tab's title: the relation note between tabs must report 'which document it belongs to' */
   activeTabTitle: string
   drag: DragState | null
   settle: { id: string; offset: number } | null
-  /** 有未保存改动的页签 id：关闭键画成一颗圆点 */
+  /** Ids of tabs with unsaved changes: the close button draws as a dot */
   unsaved: ReadonlySet<string>
-  /** 页签 id → 与当前页签的知识图谱关系（见 tabRelation） */
+  /** Tab id → knowledge-graph relation to the current tab (see tabRelation) */
   relationMap: Map<string, TabRelation>
   titleOf: (ref: TabRef) => string
   trailOf?: (ref: TabRef) => string
   webMetaOf?: (tab: LearnTab) => WebTabMeta | undefined
-  /** 刚刚拖完的那一下不算点击（见 useTabBarDnd 的 justDragged） */
+  /** The last drag release does not count as a click (see useTabBarDnd's justDragged) */
   justDragged: RefObject<boolean>
   onActivate: (id: string) => void
-  /** 活动页签转正（双击页签或其标题）：上层把 activity 清掉 */
+  /** Active tab promotion (double-click the tab or its title): the upper layer clears activity */
   onPromoteActivity?: (id: string) => void
   onClose: (id: string, mode: TabCloseMode, opts?: { closingIds?: string[] }) => void
-  /** 右键某一枚页签：交给门面开它的菜单 */
+  /** Right-click a tab: hand it to the facade to open its menu */
   onMenuOpen: (id: string, x: number, y: number) => void
   onTabDown: (e: React.PointerEvent<HTMLDivElement>, id: string, from: number, isPinned: boolean) => void
   onTabMove: (e: React.PointerEvent<HTMLDivElement>, id: string) => void
@@ -80,9 +82,9 @@ export function TabItem({
   const on = tab.id === activeId
   const wmeta = webMetaOf?.(tab)
   const struct = tab.ref.kind === 'outline'
-  /** 系统固定页签（设置 / 智能体 / 结构）本来就是固定的：不画「已固定」图钉。 */
+  /** System tabs (settings / agents / structure) are pinned by nature: do not draw a 'pinned' pin icon. */
   const alwaysPinned = isAlwaysPinnedRef(tab.ref)
-  /** 智能体 / 设置 / 知识库是常驻系统页：栏上不给关闭键，也不允许被关闭。 */
+  /** Agents / settings / knowledge base are resident system pages: the bar gives no close button, and they cannot be closed. */
   const closable =
     tab.ref.kind !== 'agentTeam' && tab.ref.kind !== 'settings' && tab.ref.kind !== 'knowledge'
   const realTitle = titleOf(tab.ref)
@@ -196,7 +198,7 @@ export function TabItem({
       style={{ transform: offset ? 'translateX(' + offset + 'px)' : undefined }}
       className={cls}
     >
-      {/* 当前页签的顶部高亮由整条栏共用的 glider 负责（见 useActiveTabGlider），这里不再逐枚画 */}
+      {/* The active tab's top highlight is handled by the bar-wide shared glider (see useActiveTabGlider); not drawn per tab here */}
       {isTeachDocTab(tab.ref) && relation.kind === 'parent' ? (
         <div
           className="flex h-4 w-4 shrink-0 items-center justify-center text-amber-500/80 dark:text-amber-400/80"
@@ -317,26 +319,27 @@ export function TabStrip({
   pinnedPresence: TabPresence<LearnTab>[]
   normalPresence: TabPresence<LearnTab>[]
   tabs: LearnTab[]
-  /** 栏上还有没有空白页签：有就不画「新页签」按钮 */
+  /** Whether the bar already has a blank tab: if so, do not render the 'new tab' button */
   hasBlankTab: boolean
   onNewTab?: () => void
-  /** 资源管理器 / 外部拖进来的引用落在这条栏上：还原成页签开在这一格里 */
+  /** A reference dragged in from the explorer or outside lands on this bar: restore it as a tab opening in this slot */
   onDropChip?: (p: ChipPayload) => void
   pinnedStripRef: RefObject<HTMLDivElement | null>
-  /** 登记滚动那条页签条的元素（写 ref + 交给上层，见 TabBar 的 registerStrip） */
+  /** Register the scrollable tab strip element (write the ref and hand it up, see TabBar's registerStrip) */
   registerStrip: (el: HTMLDivElement | null) => void
-  /** 两端渐隐的遮罩（见 lib/scrollFade 的 horizontalFadeMask） */
+  /** Fade masks at both ends (see horizontalFadeMask in lib/scrollFade) */
   tabMask: string | undefined
-  /** 右键点在栏上空白处（不是任何一枚页签）：交给门面开 BarMenu */
+  /** Right-click on empty bar space (not on any tab): hand off to the facade to open the BarMenu */
   onBarMenu: (x: number, y: number) => void
   /**
-   * 左边缘贴齐（副栏顶部那条用）：栏的左侧不再留那 8px 纸色内边距，
-   * 第一枚页签直接压在条的左边界上。顶栏形态必须留——栏是悬在中段里的，
-   * 贴边会让它看起来被窗口切了一刀；副栏形态反过来：左边留着内边距时，
-   * 页签的圆角与那一条纸色合在一起就像**左上角缺了一块**（用户 2026-12-02）。
+   * Flush left edge (used by the sidebar top strip): the 8px paper-colored left padding is gone,
+   * and the first tab sits directly on the strip's left boundary. The top-bar mode must keep the
+   * padding — the bar floats mid-window, and flushing makes it look sliced off by the window edge;
+   * the sidebar mode is the reverse: with left padding kept, the tab's rounded corner and that paper
+   * strip together look like a missing top-left corner (reported by the user 2026-12-02).
    */
   flush?: boolean
-  // —— 下面是 TabItem 的逐项依赖，原样透传 ——
+  // —— The following are the per-item TabItem dependencies, passed through verbatim ——
   activeId: string | null
   activeTab: LearnTab | null
   activeTabTitle: string
@@ -356,7 +359,7 @@ export function TabStrip({
   onTabMove: (e: React.PointerEvent<HTMLDivElement>, id: string) => void
   onEndDrag: (commit: boolean, x?: number, y?: number) => void
 }) {
-  /** 两张地图共用的一套 TabItem 依赖；只有下标与「是否固定区」逐枚不同 */
+  /** The shared set of TabItem dependencies for both maps; only the index and 'pinned region' flag differ per item */
   const tabItemProps = (p: TabPresence<LearnTab>, index: number, isPinned: boolean) => ({
     p,
     index,
@@ -383,7 +386,7 @@ export function TabStrip({
 
   return (
     <>
-      {/* 固定页签区域：常驻在最左侧，脱离水平滚动条 */}
+      {/* Pinned tab region: fixed at the far left, outside the horizontal scroll */}
       {pinnedPresence.length > 0 && (
         <div
           ref={pinnedStripRef}
@@ -400,14 +403,14 @@ export function TabStrip({
         </div>
       )}
 
-      {/* 固定页签与普通滚动页签之间的轻质分隔线 */}
+      {/* Light divider between pinned tabs and the normal scrolling tabs */}
       {pinnedPresence.length > 0 && (
         <div className="flex shrink-0 items-center px-0.5 self-stretch">
           <span aria-hidden="true" className="h-4 w-px bg-line-strong/60" />
         </div>
       )}
 
-      {/* 普通页签条：横向滚动，滚动条藏起来 */}
+      {/* Normal tab strip: horizontal scroll, scrollbar hidden */}
       <div
         ref={registerStrip}
         data-tab-strip=""

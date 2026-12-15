@@ -1,10 +1,12 @@
 /**
- * 探针分组：文档 / 节点 / 执行器的 api 面（原文件第 3、4 节）。
+ * Probe group: document / node / executor api surface (sections 3, 4 of the original file).
  *
- * - toolTests（第 3 节）：用假沙箱执行器把 buildApi + learn/agentOps 整条路跑通；
- * - apiNameTests（第 4 节）：沙箱注入的 api 名单必须与真的注册了的对上，并与 api 目录对账。
+ * - toolTests (section 3): a fake sandbox runner exercises the whole buildApi + learn/agentOps path;
+ * - apiNameTests (section 4): the sandbox-injected api list must match what is actually registered, and
+ *   reconcile against the api directory.
  *
- * 共享 fixture（ok / baseStore / harness / fakeRunner / staticStore 与 uuid 常量）在 ./harness。
+ * Shared fixtures (ok / baseStore / harness / fakeRunner / staticStore and uuid constants) live in
+ * ./harness.
  */
 import { getChildren, getNode } from '../../src/learn/v4/selectors'
 import { createAgentOps } from '../../src/learn/agentOps'
@@ -29,11 +31,11 @@ import {
   staticStore,
 } from './harness'
 
-/* ---------- 3. execute 工具（假沙箱执行器）的行为（执行器与 harness 本身见 ./harness） ---------- */
+/* ---------- 3. Behavior of the execute tool (fake sandbox runner) (runner and harness themselves see ./harness) ---------- */
 export async function toolTests() {
   const h = harness(baseStore(), childId)
 
-  /* 节点宇宙（V4 扁平通道）：list → get → help → create → update → link/unlink → delete */
+  /* Node universe (V4 flat channel): list → get → help → create → update → link/unlink → delete */
   const jsonOf = (r: { content: string }): unknown => JSON.parse(r.content.slice(0, r.content.indexOf('\n本次调用')))
 
   const rList = await h.run("((api)=>{ const l = await api.node.list(); return { count: l.count, doc: l.nodes.find((n)=>n.title==='极限'), rootIsRoot: l.nodes.find((n)=>n.title==='微积分').isRoot } })")
@@ -63,7 +65,7 @@ export async function toolTests() {
   const fileId = (jsonOf(rFile) as { id?: string }).id ?? ''
   ok(rFile.ok && getNode(h.store(), fileId)?.kind === 'file' && (getNode(h.store(), fileId)?.data as { cachedContent?: string }).cachedContent === '第一道错题', '文件节点是独立节点，缓存正文随实体', rFile.content.slice(0, 200))
 
-  // 万能互联：任意类型都能作为普通下游挂载（这里用归纳节点验证注册表不再有白名单）
+  // Universal interlink: any type can be mounted as an ordinary downstream (a summary node here verifies the registry no longer has an allowlist)
   const rGroup = await h.run("((api)=>{ return await api.node.create({ kind: 'group', title: '极限归纳', parentId: " + JSON.stringify(docId) + ", data: { memberIds: [] } }) })")
   const groupId = (jsonOf(rGroup) as { id?: string }).id ?? ''
   ok(rGroup.ok && getChildren(h.store(), docId, 'group').some((n) => n.id === groupId), '任意类型都能挂：归纳节点也能作为普通下游', rGroup.content.slice(0, 200))
@@ -91,16 +93,16 @@ export async function toolTests() {
 
 export async function apiNameTests() {
   const calls: Record<string, string> = {
-    // 顶层路径名册：无参，回一整段文本（prefix + 缩进树；宿主每轮现填上下文）
+    // Top-level path roster: no args, returns one text block (prefix + indented tree; the host fills context each turn)
     pathlist: '',
-    // 节点通道：V4 扁平十二条（读 / 搜 / 建 / 改 / 局部改 / 连 / 断 / 删 / 归纳增删 / 查字段）
-    // 行为用例见 toolTests 的「节点通道」与「节点宇宙」两节；这里只问「名字真的注册了吗」
+    // Node channel: twelve V4 flat calls (read / search / create / update / partial edit / link / unlink / delete / summary add-remove / field lookup)
+    // Behavioral cases are in the 'node channel' and 'node universe' sections of toolTests; here only 'is the name really registered' is asked
     'node.list': '',
     'node.get': "'微积分'",
     'node.search': "'微积分'",
     'node.create': "{ kind: 'file', title: '探针笔记.md', data: { fileKind: 'local', url: '@files/探针笔记.md' } }",
-    'node.delete': "'探针笔记.md'",  // 删上一行建出来的那份文件节点（找不到也回执，同样证明 api 在）
-    // 改 / 连 / 断都用不存在的 id：只证明通道在、错误能被结构化回执（行为断言在 toolTests 里）
+    'node.delete': "'探针笔记.md'",  // Delete the file node created on the line above (receipt even when missing; likewise proves the api is present)
+    // update / link / unlink all use a non-existent id: only proves the channel exists and the error can be reported structurally (behavioral assertions live in toolTests)
     'node.update': "'no-such-node', { data: { teaching: 'x' } }",
     'node.edit': "'no-such-node', { append: 'x' }",
     'node.link': "'no-such-parent', 'no-such-child'",
@@ -108,22 +110,22 @@ export async function apiNameTests() {
     'node.groupAdd': "'no-such-group', 'no-such-member'",
     'node.groupRemove': "'no-such-group', 'no-such-member'",
     'node.help': "'doc'",
-    // 文件内容说明库：清单 / 单类型说明 / 内容校验（Node 探针只问名字注册）
+    // File content description library: listing / single-type description / content validation (the Node probe only asks about name registration)
     'fileSpec.list': '',
     'fileSpec.get': "'exam'",
     'fileSpec.validate': "{ id: 'exam', content: '<exam version=\"1\"></exam>' }",
-    // 出卷与课堂 XML：注册在 sandbox 的独立能力，行为由 fileContent / classroom 单测钉住
+    // Paper and classroom XML: registered as standalone sandbox capabilities; behavior is pinned by fileContent / classroom unit tests
     'exam.create': "{ title: '探针卷', kind: 'quiz', level: 'easy', minutes: 0, questions: [] }",
     'classroom.xml': "{}",
     'classroom.parse': "'<lesson version=\"1\"></lesson>'",
-    // 持久化函数（创建/列表/删除/调用）
+    // Persistence functions (create / list / delete / call)
     'method.list': '',
     'method.create': "{ name: '探针函数', code: '((api)=>{ return 1 })' }",
     'method.delete': "'探针函数'",
     'method.call': "'探针函数', 21",
-    // 自描述能力索引
+    // Self-describing capability index
     'help': '',
-    // 新工作流只读面 + work task 清单
+    // New workflow read-only surface + work task list
     'workflow.list': '',
     'workflow.get': "'probe-flow'",
     'task.create': "{ title: '探针任务', todos: ['第一步'] }",
@@ -133,7 +135,7 @@ export async function apiNameTests() {
     'task.update': "{ index: 0, flag: true }",
     'task.submit': '{}',
     'code.silent': "{ key: '0123456789abcdef', reason: '探针：只有定义' }",
-    // 人机协作与界面：宿主能力是桩（见下面 createExecuteTool 的注入）
+    // Human-machine collaboration and UI: host capabilities are stubs (see the injection below in createExecuteTool)
     'wait': '0',
     'ask': "{ title: '确认', questions: [{ type: 'short', prompt: '怎么继续？' }] }",
     'tiktok': '',
@@ -142,16 +144,16 @@ export async function apiNameTests() {
     'ui.scroll': "{ to: 'top' }",
     'ui.screenshot': '',
     'ui.superdoc': "'微积分', '探针文档'",
-    // ui.dom 走进程内直调通道：回调在宿主拿到门面（真沙箱由 Worker 侧建门面，行为一致）
+    // ui.dom goes through the in-process direct-call channel: the callback gets the facade on the host side (the real sandbox builds the facade on the Worker side; behavior matches)
     'ui.dom': "async (root) => ({ e: await root.exists('p'), c: await root.count('p') })",
-    // 网络搜索与网页抓取（基于 DeepSeek 官方 Search API 与 Fetch API）
+    // Web search and page fetch (based on the official DeepSeek Search API and Fetch API)
     'fetch': "{ url: 'https://example.com/a' }",
     'web.search': "{ query: '勾股定理' }",
-    // 看图（顶层 api）：宿主给一份桩——只问「名字真的注册了吗」，
-    // 取图 / 落库 / 挂下一跳的真行为在渲染层（learn/see，要 DOM 与原生桥，Node 探针跑不了）
+    // Figure reading (top-level api): the host supplies a stub — only 'is the name really registered' is asked,
+    // the real behavior of fetching / storing / hanging off the next hop lives in the renderer (learn/see, needs the DOM and native bridge; the Node probe can't run it)
     'see': "'https://example.com/pic.png'",
-    // 子代理管理（导师专用）：宿主是桩；这组断言只问「api 在不在」——
-    // 并发、等待与介入的行为在 tests/subagent.test.ts 里钉
+    // Subagent management (tutor-only): the host is a stub; this group of assertions only asks 'does the api exist' —
+    // concurrency, waiting, and intervention behavior are pinned in tests/subagent.test.ts
     'subagent.create': "{ key: 'probe', name: '探针代理', system: '探针用的子代理定义，长度足以通过校验。' }",
     'subagent.run': "{ agent: 'probe', task: '探针任务' }",
     'subagent.wait': "{ seconds: 1 }",
@@ -160,13 +162,13 @@ export async function apiNameTests() {
     'subagent.interrupt': "'probe'",
     'subagent.resume': "'probe'",
     'subagent.delete': "'probe'",
-    // 上下文压缩：真实现（纯 store 逻辑）——摘要太短会被拒，所以这里给一段够长的
+    // Context compaction: the real implementation (pure store logic) — an over-short summary gets rejected, so this gives a long enough one
     'compact': "{ summary: '极限的直觉与夹逼定理都讲完了，学习者复述时漏了有界性，已经纠正并记进错题；下一步看导数的定义。', tasks: ['把「导数」那一节的第三节补完'] }",
-    // 交付账：只查「名字真的注册了吗」，登记与落库由宿主管（见 useAgent 的 turnDelivery）
+    // Delivery ledger: only checks 'is the name really registered'; registration and persistence are the host's job (see useAgent's turnDelivery)
     'delivery.submit': "{ files: [{ path: '探针/文档', action: 'updated' }], sources: [{ title: '示例规范', url: 'https://example.com/spec' }] }",
-    // 互动课堂：schema/verbs 是课堂契约自省，components/animations 查组件与入场动效库；
-    // check 走节点服务（探针环境没有注入节点宿主，回「没有节点能力」同样证明注册在）；
-    // register* 在 Node 探针里写内存 fallback（window 未定义），无副作用
+    // Interactive classroom: schema/verbs introspect the classroom contract, components/animations check component and entrance-animation libraries;
+    // check goes through the node service (the probe environment has no injected node host; a 'no node capability' receipt likewise proves registration);
+    // register* writes an in-memory fallback in the Node probe (window is undefined), with no side effects
     'classroom.schema': '',
     'classroom.verbs': '',
     'classroom.components': '',
@@ -177,7 +179,7 @@ export async function apiNameTests() {
     'classroom.registerAnimation': "{ verb: 'probeSpin', name: '探针动效', keyframes: { opacity: [0, 1] } }",
     'classroom.registerSound': "{ name: 'probe-chime', label: '探针音效', description: '探针用音效' }",
     'classroom.unregister': "{ kind: 'sound', id: 'probe-chime' }",
-    // 内置浏览器：webview 元素在真实渲染层，探针给一份假的宿主（见下面 browser 桩）
+    // Built-in browser: the webview element lives in the real renderer; the probe supplies a fake host (see the browser stub below)
     'browser.open': "'https://example.com'",
     'browser.tabs': '',
     'browser.activate': "'w:probe'",
@@ -198,7 +200,7 @@ export async function apiNameTests() {
     'browser.elementImage': "1",
     'browser.elementScreenshot': "1",
     'browser.eval': "'document.title'",
-    // 基础文件系统：真实路径操作（Node 探针下回假桩，真机走主进程 IPC）
+    // Base filesystem: real path operations (under the Node probe a fake stub returns; on a real device it goes through the main-process IPC)
     'files.read': "''",
     'files.write': "'', '内容'",
     'files.edit': "'', { content: '新内容' }",
@@ -210,7 +212,7 @@ export async function apiNameTests() {
     'files.delete': "''",
     'files.download': "'https://example.com/test.png', 'test.png'",
     'files.imagesToPdf': "{ images: [], output: 'probe.pdf' }",
-    // 基础系统进程任务
+    // Base system process tasks
     'process.create': "{ command: 'node' }",
     'process.start': "'proc_test'",
     'process.run': "{ command: 'node' }",
@@ -221,7 +223,7 @@ export async function apiNameTests() {
     'process.list': '',
     'process.get': "'proc_test'",
     'process.delete': "'proc_test'",
-    // MCP：work 固定 api，全部经主进程客户端（Node 探针下无桥，回 ok:false）
+    // MCP: fixed work apis, all via the main-process client (no bridge under the Node probe, returns ok:false)
     'mcp.servers': '',
     'mcp.tools': "'mcp_test'",
     'mcp.call': "'mcp_test', 'echo', { text: 'hi' }",
@@ -232,20 +234,20 @@ export async function apiNameTests() {
     'mcp.ping': "'mcp_test'",
     'mcp.close': "'mcp_test'",
     'mcp.raw': "'mcp_test', 'tools/list', {}",
-    // 专业技能系统
+    // Professional skill system
     'skill.paths': "''",
     'skill.list': '',
     'skill.read': "'test-skill'",
     'skill.run': "'test-skill', 'test.js'",
     'skill.write': "{ id: 'test-skill', name: '测试' }",
     'skill.delete': "'test-skill'",
-    // 视频资源与选集信息
+    // Video resources and episode information
     'video.list': '',
     'video.get': "'v-probe'",
-    // 项目路径（已声明 project 节点的真实路径读写）：名单检查只问「api 在不在」；
-    // 探针里没有真实声明，tree/read 等回「没有这个项目节点」的回执同样证明注册路径在
-    // 名单扩张后补上的那批（数据面回归 api 组）：这批只问「名字真的注册了吗」，
-    // 行为断言由各自领域的小节覆盖（examTests / methodAndSdocTests / workflowTests …）
+    // Project paths (real path read/write of declared project nodes): the list check only asks 'does the api exist';
+    // there is no real declaration in the probe; a 'no such project node' receipt from tree/read likewise proves the registration path exists
+    // The batch added after the list expansion (data-surface regression api group): this batch only asks 'is the name really registered',
+    // behavioral assertions are covered by each domain's own section (examTests / methodAndSdocTests / workflowTests …)
     'node.createTree': "{ tree: [{ title: '临时树节点' }] }",
     'state.read': "''",
     'state.update': "'', { mastery: 60, note: '探针' }",
@@ -273,37 +275,37 @@ export async function apiNameTests() {
     'attention.get': "''",
     'focus.status': '',
     'web.fetch': "{ url: 'https://example.com/a' }",
-    // 记忆：名单检查按注册表顺序跑（list / get 排在 create 之前），所以 store 里先种了一条
-    // uuid 固定的工作记忆（见下面的 seedMemory）；这里只问「这五条真的注册了吗」
+    // Memory: the list check runs in registry order (list / get come before create), so one entry is seeded into the store first
+    // a fixed-uuid working memory (see seedMemory below); here only 'are these five really registered' is asked
     'memory.list': '',
     'memory.get': "'probe-memory'",
     'memory.create': "{ type: 'work', title: '探针记忆二', content: '探针：再记一条' }",
     'memory.update': "'probe-memory', { content: '探针：改过的记忆' }",
     'memory.delete': "'probe-memory'",
-    // 一页纸记忆（行为用例在 tests/agentApiLoopSave.test.ts）
+    // One-page memory (behavioral cases in tests/agentApiLoopSave.test.ts)
     'memory.context': "{ scope: 'work' }",
-    // 日程：同样先种一条 id 固定的（见 seedSchedule），create 之外的几条才有真对象可改
+    // Schedule: likewise seed one with a fixed id first (see seedSchedule); the entries besides create have a real object to modify
     'schedule.list': '',
     'schedule.create': "{ title: '探针新日程', time: '23:30', remindBefore: 5 }",
     'schedule.update': "'probe-schedule', { time: '22:00' }",
     'schedule.complete': "'probe-schedule'",
     'schedule.remove': "'probe-schedule'",
-    // 文档设计域：组件清单 / 查询 / 注册 / 更新 / 删除（注册与更新用不存在的目标，
-    // 只证明 api 真的注册了，不在探针里留外部组件状态）
+    // Document design domain: component listing / query / register / update / delete (register and update use a non-existent target,
+    // only proving the api is really registered; no external component state is left behind in the probe)
     'design.component.list': '',
     'design.component.get': "'Notice'",
     'design.component.register': "{ name: '探针组件', description: '探针' }",
     'design.component.update': "{ id: 'probe-component', description: '探针' }",
     'design.component.delete': "'probe-component'",
-    // 智能体名录：role 共用的只读 list（内置 + 外部 agent 的 id / 名称 / 简介）
+    // Agent directory: the read-only list shared by role (built-in + external agent id / name / summary)
     'agent.list': '',
-    // 女娲龟专属：外部智能体的增删改查（内置 id 拒绝）
+    // nvwa-only: CRUD for external agents (built-in ids are rejected)
     'agentAdmin.list': '',
     'agentAdmin.get': "'probe-agent'",
     'agentAdmin.create': "{ name: '探针造物' }",
     'agentAdmin.update': "'probe-agent', { bio: '探针新简介' }",
     'agentAdmin.remove': "{ id: 'probe-agent', confirm: true }",
-    // role-work：role 的 work.* / chat.*，work 的 host.*（宿主桩在 createAgentOps 里）
+    // role-work: role's work.* / chat.*, work's host.* (host stub lives in createAgentOps)
     'work.list': '',
     'work.status': "'调研-1'",
     'work.stop': "'调研-1'",
@@ -312,7 +314,7 @@ export async function apiNameTests() {
     'work.send': "{ name: '调研-1', text: '探针任务' }",
     'chat.send': "{ channel: 'user', text: '探针：通道检查' }",
     'host.send': "{ text: '探针交付' }",
-    // 智能体团队编排（team.*）：派发器不在场时这些都要优雅应答（不能抛、不能说 api 不存在）
+    // Agent team orchestration (team.*): without the dispatcher present these must answer gracefully (no throw, no 'api does not exist')
     'team.list': '',
     'team.status': "'tutor'",
     'team.delegate': "{ to: 'free', instruction: '探针委托' }",
@@ -321,9 +323,10 @@ export async function apiNameTests() {
   }
   let s = staticStore()
   /*
-   * 名单检查是按**注册表顺序**跑的（list → get → create → update → delete），
-   * 而 memory.get / schedule.update 排在自己的 create 之前。先各料一条 uuid / id 固定的，
-   * 这几条才真的读到、改到东西，而不是只证明「名字注册了」。
+   * The list check runs in **registry order** (list → get → create → update → delete), and
+   * memory.get / schedule.update come before their own create. Seed one entry each with fixed uuid /
+   * id first, so these entries actually read and modify something, rather than only proving 'the name
+   * is registered'.
    */
   const seedAt = Date.now() + 3_600_000
   s = createMemory(s, { type: 'work', goalId, title: '探针记忆', content: '探针：极限讲完了' }, 'probe-memory')
@@ -341,23 +344,23 @@ export async function apiNameTests() {
     set: (n) => { s = n },
     nodeId: () => childId,
     goalId: () => goalId,
-    // 读网页与搜索同样给一份假的：名单检查只问「这两个 api 在不在」
+    // Page reading and search likewise get a fake: the list check only asks 'do these two apis exist'
     web: {
       fetch: async (arg: unknown) => ({ title: '示例页', content: '# 示例页\n\n正文' }),
       search: async (queryOrArgs: unknown) => ({
         results: [{ rank: 1, title: '勾股定理 - 百度百科', url: 'https://example.com/pyth', snippet: '直角三角形边长关系' }],
       }),
     },
-    // 画像同样给一份假的：名单检查只问「这个名字真的注册了吗」
+    // Profile likewise gets a fake: the list check only asks 'is this name really registered'
     userInfo: {
       read: () => ({ ...emptyProfile(), nickname: '探针用户' }),
       update: async (patch) => ({ ...emptyProfile(), nickname: '探针用户', ...patch }),
     },
     tmp: () => ({ nodeId: childId, entries: tmpStore as never, onChange: (next) => { tmpStore = next; if (Object.keys(next).length) sawTmpWrite = true } }),
-    // team.* 的发起方身份（探针 = 导师声部的一段会话）：名单检查只问「这五个 api 在不在」，
-    // 无派发器时 delegate / status 的优雅拒绝与空状态本身就是断言对象
+    // The team.* initiator identity (probe = one turn of the tutor voice): the list check only asks 'do these five apis exist',
+    // without a dispatcher, delegate / status's graceful rejection and empty state are themselves the assertion target
     teamFrom: () => ({ conversationId: 'probe-conv', agent: 'tutor', goalId }),
-    // role-work 三组：工作层不在探针里真跑，只给最小宿主桩证明注册路径在
+    // role-work three groups: the work layer isn't really run in the probe; only a minimal host stub proves the registration path exists
     agent: {
       list: () => [
         { id: 'tutor', name: '导师龟', bio: '探针简介' },
@@ -374,7 +377,7 @@ export async function apiNameTests() {
     },
     chat: { send: (input) => ({ ok: true, channel: input.channel, id: 'probe-chat' }) },
     host: { send: () => ({ ok: true, delivered: true }) },
-    // 桩：这一组只查「名字真的注册了吗」，行为由 examTests 与用例各自覆盖
+    // Stub: this group only checks 'is the name really registered'; behavior is covered by examTests and each case
     exam: {
       create: () => ({ ok: true, content: '（桩）' }),
       explain: () => ({ ok: true, content: '（桩）' }),
@@ -386,12 +389,12 @@ export async function apiNameTests() {
       remove: () => ({ ok: true, content: '（桩）' }),
     },
   })
-  // 人机协作与界面那一组：wait / ask / tiktok / ui 都是桩（行为由界面接线保证），
-  // memory 用真的 createMemoryOps（它是纯 store 逻辑，Node 里就能跑）
+  // Human-machine collaboration and UI group: wait / ask / tiktok / ui are all stubs (behavior guaranteed by the UI wiring),
+  // memory uses the real createMemoryOps (it is pure store logic, runnable in Node)
   let sawToast = ''
   let sawScroll: unknown = null
   let sawOpenSuper: string | null = null
-  // browser 桩：名单检查只问「这九个 api 在不在」，行为断言看下面的 sawBrowserXxx
+  // browser stub: the list check only asks 'do these nine apis exist'; behavioral assertions see the sawBrowserXxx below
   let sawBrowserOpen = ''
   let sawBrowserActivate = ''
   let sawBrowserClose = ''
@@ -406,7 +409,7 @@ export async function apiNameTests() {
   }
   const tool = createExecuteTool({
     ...ops,
-    // 女娲龟的外部智能体管理面：沙箱装配只看 createExecuteTool 的入参，createAgentOps 不转发这一组
+    // nvwa's external agent management surface: sandbox assembly only looks at createExecuteTool's arguments; createAgentOps doesn't forward this group
     agentAdmin: {
       list: () => [],
       get: async () => ({ ok: false, error: '探针里没有外部智能体' }),
@@ -428,9 +431,9 @@ export async function apiNameTests() {
     wait: async () => {},
     ask: async () => ({ ok: true, cancelled: false, answers: [] }),
     tiktok: async () => {},
-    // 看图（顶层 api）：桩——行为断言在渲染层，这里只证明 api 存在且能通
+    // Figure reading (top-level api): stub — behavioral assertions are in the renderer; here only proving the api exists and responds
     see: async () => ({ ok: true, uuid: 'see-probe', name: '探针图', note: '（桩）图片已附在你的下一步里', images: [] }),
-    // 交付账：桩——名单检查只问「这个 api 在不在」，真正的登记与落库在宿主（useAgent 收口）
+    // Delivery ledger: stub — the list check only asks 'does this api exist'; real registration and persistence are on the host (useAgent closes it out)
     delivery: { submit: () => ({ ok: true, files: 0, sources: 0 }) },
     ui: {
       toast: (msg) => { sawToast = msg },
@@ -462,7 +465,7 @@ export async function apiNameTests() {
       toMarkdown: async () => ({ ok: true, markdown: '# 示例', chars: 4, lines: 1 }),
       eval: async () => ({ ok: true, result: '示例' }),
     },
-    // 子代理管理：桩（并发、等待与介入的行为由 tests/subagent.test.ts 用假流钉住）
+    // Subagent management: stub (concurrency, waiting, and intervention behavior are pinned with a fake stream in tests/subagent.test.ts)
     subagent: {
       create: () => ({ ok: true, key: 'probe', name: '探针代理' }),
       run: () => ({ ok: true, agent: 'probe', note: '已启动' }),
@@ -485,18 +488,18 @@ export async function apiNameTests() {
     if (name === 'ui.superdoc' && !r.ok) console.log('DEBUG ui.superdoc →', r.content.slice(0, 300))
     ok(!r.content.includes('沙箱里没有这个 api'), '名单里的 ' + name + ' 真的存在', r.content.slice(0, 120))
   }
-  // 目录对账：设置 → 开发者里那份「api 上下文管理」（agent/apiCatalog）是手工维护的第二份名单，
-  // 漏跟的后果很安静——页面上列着一条不存在的 api，或者新加的 api 谁也不知道它存在。
+  // Directory reconciliation: the 'api context management' list under Settings → Developer (agent/apiCatalog) is a hand-maintained second list,
+  // missing it fails quietly — a non-existent api listed on the page, or no one knowing a newly added api exists.
   const catalogNames = SANDBOX_API_CATALOG.flatMap((g) => g.items.map((i) => i.name))
   const nameSet = new Set<string>(SANDBOX_API_NAMES)
   for (const n of catalogNames) ok(nameSet.has(n), 'api 目录里的 ' + n + ' 真的在沙箱名单里')
   for (const n of SANDBOX_API_NAMES) ok(catalogNames.includes(n), '沙箱名单里的 ' + n + ' 在 api 目录里有一条')
   ok(catalogNames.length === nameSet.size, '目录与名单的条数一致（没有重复、没有漏）', { catalog: catalogNames.length, names: nameSet.size })
 
-  // 新 api 的行为抽两条钉住：ui.dom 的门面真的可用
+  // Two behaviors of the new api are pinned: the ui.dom facade is really usable
   ok(sawToast === '你好' && !!sawScroll, 'ui.toast / ui.scroll 都到了宿主')
   ok(sawOpenSuper === '探针文档', 'ui.superdoc 把要开的文档名递给了宿主', sawOpenSuper)
-  // __help 三级：组 / 单条 / 根。假沙箱把它们当普通调用转回宿主，execute 的 callApi 兜底渲染
+  // __help three levels: group / single entry / root. The fake sandbox turns them into ordinary calls back to the host; execute's callApi falls back to render
   const groupHelp = await tool.run({ description: '组 help', body: '((api)=>{ return await api.node.__help() })' }, { nodeId: childId, goalId })
   ok(groupHelp.ok && groupHelp.content.includes('node.get'), 'api.node.__help() 列出组内 api', groupHelp.content.slice(0, 150))
   const apiHelp = await tool.run({ description: '单条 help', body: '((api)=>{ return await api.node.get.__help() })' }, { nodeId: childId, goalId })
@@ -512,18 +515,18 @@ export async function apiNameTests() {
     'browser 这一组真的到了宿主（开站 / 切页签 / 关页签）',
     { sawBrowserOpen, sawBrowserActivate, sawBrowserClose },
   )
-  // ui.point 的行号定位：源文行要先剥成渲染文本里找得到的纯文字——
-  // agent 实测拿原始源文行去搜渲染结果，除了纯散文行一律 located:false
+  // ui.point line-number location: the source line must first be stripped to plain text findable in the rendered result —
+  // the agent once searched the rendered result with the raw source line, and every non-plain-prose line was located:false
   ok(plainLineOf('## 微积分基本定理') === '微积分基本定理', '标题行剥掉井号', plainLineOf('## 微积分基本定理'))
   ok(plainLineOf('- [导数](moji:learn "变化率") 是基础') === '导数 是基础', '链接行只留链接文字', plainLineOf('- [导数](moji:learn "变化率") 是基础'))
   ok(plainLineOf('1. **重点**：看 `这里`') === '重点：看 这里', '强调与行内代码剥掉标记', plainLineOf('1. **重点**：看 `这里`'))
-  // 选配的组没注入时应当不存在——用另起一个不带 exam 的工具来验，别和上面那份混着用
+  // A non-injected optional group should not exist — verify with a separate tool that doesn't include exam; don't mix with the one above
   const bare = createExecuteTool({ ...ops, exam: undefined, runSandbox: fakeRunner })
   const exam = await bare.run({ description: '名单检查', body: '((api)=>{ return await api.exam.read() })' }, { nodeId: childId, goalId })
   ok(exam.content.includes('沙箱里没有这个 api'), '没注入 exam 时它确实不存在', exam.content.slice(0, 120))
 
-  // 子代理的 api 白名单（apiAllow）是通道口的硬校验，不是提示词君子协定：
-  // 名单外的组当场被拒（报错里写明开放了哪些组），名单内的组照常放行。
+  // The subagent api allowlist (apiAllow) is a hard check at the channel gate, not a prompt gentleman's agreement:
+  // groups outside the list are rejected outright (the error states which groups are open); groups inside pass as usual.
   const sub = createExecuteTool({ ...ops, runSandbox: fakeRunner, apiAllow: ['web', 'tmp'] })
   const denied = await sub.run({ description: '越权取节点', body: '((api)=>{ return await api.node.list() })' }, { nodeId: childId, goalId })
   ok(!denied.ok && denied.content.includes('只开放了'), 'apiAllow 名单外的组当场被拒', denied.content.slice(0, 160))
@@ -532,9 +535,9 @@ export async function apiNameTests() {
   const help = await sub.run({ description: '根 help', body: '((api)=>{ return await api.help() })' }, { nodeId: childId, goalId })
   ok(help.ok && help.content.includes('api.node'), 'api.help 恒在场，不受 apiAllow 限制', help.content.slice(0, 120))
 
-  // 动态提示词注入的触发口已退役（2026-11 全量静态提示词）：execute 不再有 onPromptModule
-  // 通道，规程随系统提示词首轮在场、登记工作流的 prompt 在轮首注入（见 useAgent/hook）。
-  // 这里钉的是新契约：plot 围栏写入本身照常生效（内容嗅探没了，写入语义不变）。
+  // The dynamic prompt injection trigger is retired (2026-11, fully static prompts): execute no longer has an onPromptModule
+  // channel; the protocol is present with the system prompt on the first turn, and the workflow-registering prompt is injected at turn start (see useAgent/hook).
+  // What this pins is the new contract: plot fence writes still take effect as before (content sniffing is gone; write semantics are unchanged).
   const modTool = createExecuteTool({ ...ops, runSandbox: fakeRunner })
   const plotWrite = await modTool.run(
     { description: '内容写入', body: "((api)=>{ return await api.node.update('n2', { data: { description: '', teaching: '看图：\\n\\n```plot\\n{ \"data\": [] }\\n```' } }) })" },

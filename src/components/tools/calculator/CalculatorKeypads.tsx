@@ -148,14 +148,14 @@ export function ProgrammerKeypad({
 
   return (
     <div className="grid grid-cols-5 gap-1.5 p-3 text-[12.5px]">
-      {/* 行 1: 位运算与清屏 */}
+      {/* Row 1: bitwise ops and clear screen */}
       <button type="button" onClick={() => onBitOp('AND')} className={SCI_FN}>AND</button>
       <button type="button" onClick={() => onBitOp('OR')} className={SCI_FN}>OR</button>
       <button type="button" onClick={() => onBitOp('NOT')} className={SCI_FN}>NOT</button>
       <button type="button" onClick={onClear} className={SCI_FN}>C</button>
       <button type="button" onClick={onBackspace} className={SCI_FN}>⌫</button>
 
-      {/* 行 2: 移位与十六进制 A, B */}
+      {/* Row 2: shift and hex A, B */}
       <button type="button" onClick={() => onBitOp('XOR')} className={SCI_FN}>XOR</button>
       <button type="button" onClick={() => onBitOp('LSH')} className={SCI_FN}>Lsh</button>
       <button type="button" onClick={() => onBitOp('RSH')} className={SCI_FN}>Rsh</button>
@@ -176,7 +176,7 @@ export function ProgrammerKeypad({
         B
       </button>
 
-      {/* 行 3: 十六进制 C, D 与 7, 8, 9 */}
+      {/* Row 3: hex C, D and 7, 8, 9 */}
       <button
         type="button"
         disabled={!isHexActive}
@@ -218,7 +218,7 @@ export function ProgrammerKeypad({
         9
       </button>
 
-      {/* 行 4: 十六进制 E, F 与 4, 5, 6 */}
+      {/* Row 4: hex E, F and 4, 5, 6 */}
       <button
         type="button"
         disabled={!isHexActive}
@@ -260,7 +260,7 @@ export function ProgrammerKeypad({
         6
       </button>
 
-      {/* 行 5: 运算符与 1, 2, 3 */}
+      {/* Row 5: operators and 1, 2, 3 */}
       <button type="button" onClick={() => onInput('÷')} className={SCI_OP}>÷</button>
       <button type="button" onClick={() => onInput('×')} className={SCI_OP}>×</button>
       <button type="button" onClick={() => onInput('1')} className={SCI_NUM}>1</button>
@@ -281,7 +281,7 @@ export function ProgrammerKeypad({
         3
       </button>
 
-      {/* 行 6: 减加与 0, =, MOD */}
+      {/* Row 6: subtract/add and 0, =, MOD */}
       <button type="button" onClick={() => onInput('-')} className={SCI_OP}>−</button>
       <button type="button" onClick={() => onInput('+')} className={SCI_OP}>+</button>
       <button type="button" onClick={() => onBitOp('MOD')} className={SCI_FN}>%</button>

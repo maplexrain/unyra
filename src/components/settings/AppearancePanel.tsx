@@ -1,9 +1,11 @@
 /**
- * 设置 → 外观：主题配色、界面语言与教学模式。
+ * Settings → Appearance: theme colors, interface language and teaching mode.
  *
- * 门面组件：保留既有导出（AppearancePanel），集中持有全部状态、防抖草稿与
- * 回调（切换二级 tab 时分区会卸载重挂，状态留在门面才能跨 tab 保留）；
- * 各表单分区的 JSX 拆在同目录的 AppearanceXxxSection.tsx 展示组件里，逐项传 props。
+ * Facade component: keeps the existing export (AppearancePanel), holds all state,
+ * debounced drafts and callbacks centrally (sections unmount and remount when switching
+ * second-level tabs; state stays in the facade so it survives tabs); each form
+ * section's JSX is split into the AppearanceXxxSection.tsx presentational components in
+ * this directory, props passed per item.
  */
 
 import { useEffect, useRef, useState, type ChangeEvent, type CSSProperties } from 'react'
@@ -64,7 +66,7 @@ export function AppearancePanel({
   const [scanningFonts, setScanningFonts] = useState(false)
   const [customFontInput, setCustomFontInput] = useState(appearance.fontFamily || '')
 
-  // 调色盘本地草稿与防抖：避免拖拽选色过程中高频触发全局重绘和存储导致严重卡顿
+  // Local palette draft and debounce: avoid high-frequency global repaint and storage during color drag that causes severe lag
   const [strokeColorDraft, setStrokeColorDraft] = useState(appearance.textStrokeColor || '#1f1b17')
   const [prevStrokeColor, setPrevStrokeColor] = useState(appearance.textStrokeColor)
   if (appearance.textStrokeColor !== prevStrokeColor) {
@@ -73,7 +75,7 @@ export function AppearancePanel({
   }
   const strokeTimerRef = useRef<number | null>(null)
 
-  // 描边厚度本地草稿与防抖 (0.0 - 1.0)
+  // Stroke thickness local draft and debounce (0.0 - 1.0)
   const [strokeWidthDraft, setStrokeWidthDraft] = useState<number>(appearance.textStrokeWidth ?? 1.0)
   const [prevStrokeWidth, setPrevStrokeWidth] = useState(appearance.textStrokeWidth)
   if (appearance.textStrokeWidth !== prevStrokeWidth) {
@@ -111,7 +113,7 @@ export function AppearancePanel({
     if (strokeTimerRef.current) {
       window.clearTimeout(strokeTimerRef.current)
     }
-    // 防抖 350ms：在调色盘拖拽或输入颜色时不立即频繁触发全局重绘和存储，避免卡顿
+    // 350ms debounce: do not fire frequent global repaint and storage while dragging the palette or typing a color, avoiding lag
     strokeTimerRef.current = window.setTimeout(() => {
       onChange({ textStrokeColor: val })
     }, 350)
@@ -120,7 +122,7 @@ export function AppearancePanel({
   const handleStrokeWidthChange = (val: number) => {
     const clamped = Math.round(Math.min(1.0, Math.max(0.0, val)) * 100) / 100
     setStrokeWidthDraft(clamped)
-    // 实时更新当前页面 CSS 变量以获取 60fps 丝滑拖拽手感
+    // Live-update the current page CSS variables for a smooth 60fps drag feel
     if (appearance.textStrokeEnabled) {
       document.documentElement.style.setProperty('--text-stroke-width', `${clamped}px`)
     }
@@ -132,7 +134,7 @@ export function AppearancePanel({
     }, 200)
   }
 
-  // 二级 tab 过滤模式：切换子 tab 时将面板滚动条重置到顶部
+  // Second-level tab filter mode: reset the panel scrollbar to top when switching sub tabs
   useEffect(() => {
     if (containerRef.current) {
       containerRef.current.scrollTop = 0
@@ -145,9 +147,10 @@ export function AppearancePanel({
     PRESET_GROUPS[0]
 
   /*
-   * 缩略图要的 src：配置里存的是地址（`preset:` / `asset:` / 外链），不是图片本身
-   * （见 lib/customBackground 的文件头），所以先解析成能画的 src 再铺。
-   * 只解当前这一组的：别的组等切过去再解。
+   * The thumbnail src needed: the config stores URLs (`preset:` / `asset:` / external
+   * link), not the image itself (see the file header of lib/customBackground), so resolve
+   * into a drawable src before laying it.
+   * Only resolve the current group: other groups wait until switched to.
    */
   const activeGroupImages = activeGroup.images
   const bgSrcs = useBackgroundSrcs(activeGroupImages.map((img) => img.url))
@@ -191,8 +194,8 @@ export function AppearancePanel({
     const newItem: BackgroundImageItem = {
       id: `img-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       name: img.name,
-      // 内置壁纸记 id 引用、上传的记 asset: 地址——地址该长什么样由这里定死，
-      // 别处只负责把图片放好（见 lib/customBackground 的 backgroundRefOf）
+      // Built-in wallpapers record an id reference, uploads an asset: URL — what the URL looks like is fixed here,
+      // elsewhere only place the image properly (see backgroundRefOf in lib/customBackground)
       url: img.isPreset ? presetRef(img.url) : img.url,
       ...(img.isPreset ? { isPreset: true } : {}),
     }
@@ -216,9 +219,10 @@ export function AppearancePanel({
   }
 
   /**
-   * 本地图片走 assets/：图片本身写进 `{user}/assets/`，配置里只留一个 `asset:` 地址
-   * （见 user/background）。从前是 FileReader 读成 data URL 直接塞进配置，
-   * 几张照片就能把 setting.yaml 撑到几 MB。
+   * Local images go under assets/: the image itself is written into `{user}/assets/`, the
+   * config keeps only an `asset:` URL (see user/background). Earlier a FileReader read it
+   * into a data URL packed straight into the config; a few photos could push setting.yaml
+   * to several MB.
    */
   const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -242,8 +246,9 @@ export function AppearancePanel({
     const url = imageUrlInput.trim()
     if (!url) return
     /*
-     * 明确挡掉 data: ——它是图片字节本身，不是地址。这一条既保住了「配置里只有地址」
-     * 的纪律，也顺手把「拷一段 base64 粘进来」这条路堵上（要放本地图，走上面的上传）。
+     * Explicitly block data: — it is the image bytes themselves, not a URL. This rule
+     * keeps the 'config holds only URLs' discipline and also closes the 'paste a copied
+     * base64' path (to use a local image, go through the upload above).
      */
     if (url.startsWith('data:')) {
       onToast(t('这里只能填图片地址（http / https）。本地图片请用上面的「上传图片」'))
@@ -282,7 +287,7 @@ export function AppearancePanel({
 
   return (
     <div ref={containerRef} className={pane(5, true)}>
-      {/* 头部简介 */}
+      {/* Header intro */}
       <div className="flex items-center justify-between border-b border-line pb-3">
         <div>
           <div className="flex items-center gap-2">
@@ -292,7 +297,7 @@ export function AppearancePanel({
         </div>
       </div>
 
-      {/* 主题选择卡片网格 */}
+      {/* Theme selection card grid */}
       {(!activeSubTab || activeSubTab === 'theme') && (
         <AppearanceThemeSection
           theme={appearance.theme}
@@ -303,7 +308,7 @@ export function AppearancePanel({
         />
       )}
 
-      {/* 全局图片背景与幻灯片 */}
+      {/* Global image background and slide stack */}
       {(!activeSubTab || activeSubTab === 'background') && (
         <AppearanceBackgroundSection
           highlighted={isHighlighted('background')}
@@ -335,7 +340,7 @@ export function AppearancePanel({
         />
       )}
 
-      {/* 消息气泡牌堆的 3D 手感 */}
+      {/* 3D feel of the message bubble card stack */}
       {(!activeSubTab || activeSubTab === 'cards') && (
         <AppearanceCardsSection
           depth={appearance.cardStackDepth ?? CARD_STACK_DEPTH_DEFAULT}
@@ -347,7 +352,7 @@ export function AppearancePanel({
         />
       )}
 
-      {/* 全局字体与文字描边 */}
+      {/* Global typography and text outline */}
       {(!activeSubTab || activeSubTab === 'typography') && (
         <AppearanceTypographySection
           highlighted={isHighlighted('typography')}
@@ -370,7 +375,7 @@ export function AppearancePanel({
         />
       )}
 
-      {/* 界面语言 */}
+      {/* Interface language */}
       {(!activeSubTab || activeSubTab === 'locale') && (
         <AppearanceLocaleSection
           locale={locale}

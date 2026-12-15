@@ -35,14 +35,21 @@ interface Pointer {
 }
 
 /**
- * 登录界面专属背景动画：
+ * Login-screen exclusive background animation:
  *
- * 融合「归一 · 逆向回溯」与「古代浑天星盘 × 现代知识网络」的沉浸式动态画布：
- * 1. 【逆行浑天仪星盘 (Retro Astrolabe)】：中心三层同心几何刻度环缓缓反向啮合旋转，代表回溯求本、格物致知的学术意象。
- * 2. 【知识星络引力网 (Constellation Lattice)】：数十个知识节点在二维空间漫游，邻近时自动生成微光引力丝，部分核心节点带有呼吸光晕。
- * 3. 【光标交互涟漪 (Interactive Gravity & Dust)】：鼠标滑过时引起微小引力潮汐，拖出细微发光星尘粒子。
- * 4. 【升腾知识火种 (Ascending Embers)】：自下而上缓缓升起的微亮浮尘，营造深邃静谧的探索氛围。
- * 5. 【自适应纸墨色彩】：深色模式展现星空深邃与琥珀朱砂微光，浅色模式展现宣纸水墨与古金朱印质感。
+ * An immersive dynamic canvas blending "unity · retrospective tracing" with "ancient
+ * armillary star chart × modern knowledge network":
+ * 1. [Retro Astrolabe]: three concentric geometric tick rings at the center slowly mesh and
+ *    rotate counter-clockwise, representing tracing back to fundamentals and seeking
+ *    knowledge through investigation of things.
+ * 2. [Constellation Lattice]: dozens of knowledge nodes roam in 2D space, glowing faint
+ *    gravity threads form between neighbors; some core nodes carry a breathing halo.
+ * 3. [Interactive Gravity & Dust]: mouse sweep raises a faint gravity tide, trailing subtle
+ *    glowing stardust particles.
+ * 4. [Ascending Embers]: faintly glowing dust rising slowly from bottom to top, setting a
+ *    deep, quiet exploratory mood.
+ * 5. [Adaptive paper-and-ink palette]: dark mode shows a deep starfield with amber/cinnabar
+ *    glints; light mode shows rice-paper ink wash with antique gold and vermilion seal texture.
  */
 export default function LoginBackgroundAnimation() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -58,8 +65,8 @@ export default function LoginBackgroundAnimation() {
     let animId: number
     let width = 0
     let height = 0
-    // 背景画布铺在登录页的滚动容器里：宽高取父元素的可见盒子，
-    // 而不是窗口尺寸——容器尺寸变化（滚动条出现、内容切换）时跟着重算。
+    // The background canvas sits in the login page's scroll container: width/height take the parent's visible box,
+    // not the window size — recompute when the container size changes (scrollbar appears, content switches).
     const host = canvas.parentElement
     const onResize = () => {
       if (!canvas) return
@@ -91,7 +98,7 @@ export default function LoginBackgroundAnimation() {
     window.addEventListener('mousemove', onPointerMove, { passive: true })
     window.addEventListener('mouseleave', onPointerLeave, { passive: true })
 
-    // 初始化星络节点
+    // Initialize lattice nodes
     const nodeCount = Math.floor(Math.min(55, Math.max(30, (width * height) / 25000)))
     const nodes: StarNode[] = []
     for (let i = 0; i < nodeCount; i++) {
@@ -112,7 +119,7 @@ export default function LoginBackgroundAnimation() {
       })
     }
 
-    // 初始化上升浮游光尘
+    // Initialize rising floating light dust
     const dustCount = 32
     const dusts: Stardust[] = []
     for (let i = 0; i < dustCount; i++) {
@@ -129,7 +136,7 @@ export default function LoginBackgroundAnimation() {
       })
     }
 
-    // 浑天星盘旋转角度与交互平滑
+    // Astrolabe rotation angle and interaction smoothing
     let astrolabeAngle1 = 0
     let astrolabeAngle2 = 0
     let astrolabeAngle3 = 0
@@ -140,7 +147,7 @@ export default function LoginBackgroundAnimation() {
       const cx = width / 2
       const cy = height / 2
 
-      // 色彩系统（深浅自适应）
+      // Color system (adapts to light/dark)
       const colors = dark
         ? {
             astrolabeRing: 'rgba(215, 145, 95, 0.08)',
@@ -148,10 +155,10 @@ export default function LoginBackgroundAnimation() {
             astrolabeAccent: 'rgba(195, 80, 55, 0.18)',
             line: 'rgba(200, 160, 130, ',
             nodeColors: [
-              'rgba(235, 95, 65, ',   // 印章红
-              'rgba(240, 180, 90, ',  // 琥珀金
-              'rgba(125, 185, 245, ', // 霁蓝
-              'rgba(240, 240, 245, ', // 素白
+              'rgba(235, 95, 65, ',   // Seal red
+              'rgba(240, 180, 90, ',  // Amber gold
+              'rgba(125, 185, 245, ', // Misty blue
+              'rgba(240, 240, 245, ', // Plain white
             ],
             emberColor: 'rgba(240, 175, 105, ',
           }
@@ -161,15 +168,15 @@ export default function LoginBackgroundAnimation() {
             astrolabeAccent: 'rgba(180, 50, 40, 0.14)',
             line: 'rgba(130, 80, 55, ',
             nodeColors: [
-              'rgba(195, 60, 45, ',   // 印章朱砂
-              'rgba(185, 120, 50, ',  // 赭石金
-              'rgba(70, 120, 185, ',  // 晴山蓝
-              'rgba(70, 60, 55, ',    // 墨黑
+              'rgba(195, 60, 45, ',   // Seal cinnabar
+              'rgba(185, 120, 50, ',  // Ochre gold
+              'rgba(70, 120, 185, ',  // Clear-mountain blue
+              'rgba(70, 60, 55, ',    // Ink black
             ],
             emberColor: 'rgba(200, 95, 50, ',
           }
 
-      /* ---------- 1. 浑天星盘 (Retro Astrolabe) 慢速回溯旋转 ---------- */
+      /* ---------- 1. Astrolabe (Retro Astrolabe) slow retrospective rotation ---------- */
       astrolabeAngle1 += 0.00028
       astrolabeAngle2 -= 0.00038
       astrolabeAngle3 += 0.00018
@@ -179,14 +186,14 @@ export default function LoginBackgroundAnimation() {
       ctx.save()
       ctx.translate(cx, cy)
 
-      // 外环 1
+      // Outer ring 1
       ctx.beginPath()
       ctx.arc(0, 0, baseR, 0, Math.PI * 2)
       ctx.strokeStyle = colors.astrolabeRing
       ctx.lineWidth = 1.2
       ctx.stroke()
 
-      // 外环带刻度（顺转）
+      // Outer ring with ticks (clockwise)
       ctx.save()
       ctx.rotate(astrolabeAngle1)
       ctx.beginPath()
@@ -197,7 +204,7 @@ export default function LoginBackgroundAnimation() {
       ctx.stroke()
       ctx.setLineDash([])
 
-      // 4 颗外象天体微点
+      // 4 faint outer celestial dots
       for (let k = 0; k < 4; k++) {
         const theta = (k * Math.PI) / 2
         const ox = Math.cos(theta) * baseR * 0.94
@@ -209,7 +216,7 @@ export default function LoginBackgroundAnimation() {
       }
       ctx.restore()
 
-      // 中环（逆行回溯星弧）
+      // Middle ring (counter-clockwise retrospective arcs)
       ctx.save()
       ctx.rotate(astrolabeAngle2)
       ctx.beginPath()
@@ -218,7 +225,7 @@ export default function LoginBackgroundAnimation() {
       ctx.lineWidth = 1
       ctx.stroke()
 
-      // 12 等分星位刻度线（象征十二时辰/知识周期）
+      // 12 equal star-position ticks (symbolizing the twelve shichen / knowledge cycles)
       for (let i = 0; i < 12; i++) {
         const ang = (i * Math.PI * 2) / 12
         const r1 = baseR * 0.69
@@ -232,7 +239,7 @@ export default function LoginBackgroundAnimation() {
       }
       ctx.restore()
 
-      // 内环（细密虚线几何方格与正切角）
+      // Inner ring (fine dashed geometric grid and tangent angles)
       ctx.save()
       ctx.rotate(astrolabeAngle3)
       ctx.beginPath()
@@ -246,7 +253,7 @@ export default function LoginBackgroundAnimation() {
 
       ctx.restore()
 
-      /* ---------- 2. 升腾浮游光尘 (Ascending Embers) ---------- */
+      /* ---------- 2. Ascending floating light dust (Ascending Embers) ---------- */
       for (let i = 0; i < dusts.length; i++) {
         const d = dusts[i]
         d.wobblePhase += d.wobbleSpeed
@@ -260,7 +267,7 @@ export default function LoginBackgroundAnimation() {
         if (d.x < -10) d.x = width + 10
         if (d.x > width + 10) d.x = -10
 
-        // 呼吸闪烁
+        // Breathing flicker
         const pulse = Math.sin(d.wobblePhase) * 0.5 + 0.5
         const curAlpha = d.alpha + pulse * (d.maxAlpha - d.alpha)
 
@@ -270,17 +277,17 @@ export default function LoginBackgroundAnimation() {
         ctx.fill()
       }
 
-      /* ---------- 3. 知识星络节点运动与互联 (Constellation Lattice) ---------- */
+      /* ---------- 3. Lattice node motion and interconnection (Constellation Lattice) ---------- */
       const maxConnectDist = 135
       const connectDistSq = maxConnectDist * maxConnectDist
 
-      // 位置更新 & 光标引力潮汐
+      // Position update & cursor gravity tide
       for (let i = 0; i < nodes.length; i++) {
         const n = nodes[i]
         n.x += n.vx
         n.y += n.vy
 
-        // 柔和边界反弹
+        // Soft boundary bounce
         if (n.x < 10) {
           n.x = 10
           n.vx *= -1
@@ -296,7 +303,7 @@ export default function LoginBackgroundAnimation() {
           n.vy *= -1
         }
 
-        // 光标吸引与推移微动
+        // Cursor attraction and pushback micro-motion
         if (pointer.active) {
           const pdx = pointer.x - n.x
           const pdy = pointer.y - n.y
@@ -308,11 +315,11 @@ export default function LoginBackgroundAnimation() {
           }
         }
 
-        // 呼吸脉动
+        // Breathing pulse
         n.pulsePhase += n.pulseSpeed
       }
 
-      // 绘制星络连接线（空间距离平方快速剪枝）
+      // Draw lattice links (fast prune by squared spatial distance)
       for (let i = 0; i < nodes.length; i++) {
         const na = nodes[i]
         for (let j = i + 1; j < nodes.length; j++) {
@@ -333,7 +340,7 @@ export default function LoginBackgroundAnimation() {
         }
       }
 
-      // 绘制节点自身与核心光晕
+      // Draw the node itself and its core halo
       for (let i = 0; i < nodes.length; i++) {
         const n = nodes[i]
         const pulse = Math.sin(n.pulsePhase) * 0.35 + 0.65
@@ -341,7 +348,7 @@ export default function LoginBackgroundAnimation() {
         const curRadius = n.baseRadius * (1 + (pulse - 0.65) * 0.3)
         const colPrefix = colors.nodeColors[n.colorIndex]
 
-        // 核心节点带有柔和外光晕
+        // Core nodes carry a soft outer halo
         if (n.isCore) {
           ctx.beginPath()
           ctx.arc(n.x, n.y, curRadius * 2.8, 0, Math.PI * 2)
@@ -349,14 +356,14 @@ export default function LoginBackgroundAnimation() {
           ctx.fill()
         }
 
-        // 实体核心
+        // Solid core
         ctx.beginPath()
         ctx.arc(n.x, n.y, curRadius, 0, Math.PI * 2)
         ctx.fillStyle = `${colPrefix}${curAlpha.toFixed(3)})`
         ctx.fill()
       }
 
-      // 光标处的微妙探索光晕
+      // Subtle exploratory halo at the cursor
       if (pointer.active) {
         const grad = ctx.createRadialGradient(
           pointer.x,

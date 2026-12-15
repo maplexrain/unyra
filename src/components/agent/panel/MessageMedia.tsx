@@ -1,9 +1,12 @@
 /**
- * 气泡内侧底部的图片 / 视频宫格（Telegram 式排布）。
+ * Image / video grid at the inner bottom of a bubble (Telegram-style layout).
  *
- * - 图片字节按引用读（useImageUrl，与私聊气泡同一套缓存与骨架）；
- * - 视频只在有本地路径时按需读成 data URL（主进程 readMedia），不在聊天记录里存字节；
- * - 最多 9 张，1/2/3/4 张各有专门排法，5 张以上 3 列等宽（见 messageMedia 的 mediaGridSpec）。
+ * - Image bytes are read by reference (useImageUrl; same cache and skeleton as the private
+ *   chat bubble).
+ * - Video is read into a data URL on demand only when a local path exists (main process
+ *   readMedia); bytes are not stored in the chat history.
+ * - Up to 9 items; 1/2/3/4 items each have a dedicated layout, 5+ use an equal 3-column
+ *   grid (see messageMedia's mediaGridSpec).
  */
 import { useEffect, useState } from 'react'
 import { Play } from 'lucide-react'
@@ -80,8 +83,9 @@ function MediaImage({ image }: { image: MessageImage }) {
 }
 
 /**
- * 气泡里的视频：有绝对路径（或能由 rel 还原）才读字节。
- * 读不出来就留一张「视频 · 名字」的暗底占位，不假装能播。
+ * Video in a bubble: bytes are read only when there is an absolute path (or one can be
+ * reconstructed from rel).
+ * If it cannot be read, fall back to a dark placeholder with 'video · name'; do not pretend it plays.
  */
 function MediaVideo({ file }: { file: MessageFile }) {
   const path = file.path ?? (file.rel ? userAbsPath(file.rel) : null)

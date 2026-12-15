@@ -15,58 +15,66 @@ import { stepTab } from '../../../learn/tabs'
 import { useWebTranslate } from './useWebTranslate'
 import { setWebTranslatePrefs, useWebTranslatePrefs } from '../../../lib/webTranslatePrefs'
 
-/** web 页签：ref 一定是 web 分支（调用方按 kind 过滤过） */
+/** web tab: the ref is always the web branch (caller filtered by kind) */
 export type WebTab = LearnTab & { ref: Extract<TabRef, { kind: 'web' }> }
 
 /**
- * 内置浏览器的页签层（guest 是 <webview>，主进程侧见 electron/app/webSession）。
+ * The built-in browser's tab layer (guest is <webview>, main-process side see
+ * electron/app/webSession).
  *
- * 为什么是一整层、而不是挂在页签切换的分支里：网页的**会话状态**（滚动、SPA、
- * 前进后退历史）活在 guest 渲染进程里，元素一卸载就没了。所以这一层像常驻预览
- * 一样常挂在格内容区上：切去看文档时整层 visibility 藏起来（guest 照跑、声音照放，
- * 与浏览器的后台页签一致），切回来原地出现。
+ * Why a whole layer rather than hanging in the tab-switch branch: the web page's
+ * **session state** (scroll, SPA, forward/back history) lives in the guest renderer
+ * process; once the element unmounts it is gone. So this layer stays mounted on the
+ * slot content area like a resident preview: switching to a document hides the
+ * whole layer via visibility (guest keeps running, audio keeps playing, same as a
+ * browser background tab), and switching back appears in place.
  *
- * src 只在**挂载那一刻**取一次（useState 冻住），之后一切导航都走 loadURL 或页面
- * 自己点链接——React 重渲染时 src 属性永远不变：变了就等于「重导航」，页面的表单、
- * 滚动会被清空（did-navigate 回写 ref.url 的那一刻就会撞上）。
+ * src is taken only **at mount** (frozen by useState); afterward all navigation goes
+ * through loadURL or the page's own link clicks — the src attribute never changes on
+ * React re-render: changing it would mean 're-navigation', clearing the page's form
+ * and scroll (the moment did-navigate writes back ref.url collides with this).
  *
- * 起始页（ref.url === ''）不挂 webview，只摆提示；地址栏回车把地址定进 ref，
- * WebPage 的 key 随之从 `id:new` 变成 `id`，重挂、此刻才取到真正的 src。
+ * The start page (ref.url === '') does not mount a webview, only a prompt;
+ * address-bar Enter commits the address into ref, WebPage's key changes from
+ * `id:new` to `id`, remounting, and the real src is taken then.
  *
- * 拆分结构：地址栏工具条见 WebAddressBar，单页 webview 宿主见 WebPage，
- * 翻译与动态监听机制见 useWebTranslate，guest 指针事件桥见 useGuestInputBridge。
+ * Split structure: address bar toolbar see WebAddressBar, single-page webview host
+ * see WebPage, translation and dynamic listening see useWebTranslate, guest pointer
+ * event bridge see useGuestInputBridge.
  */
 
 interface Props {
   tabs: WebTab[]
   activeId: string | null
-  /** 页签 id → 活信息（标题/图标/加载态，见 WebTabMeta）；没加载完的页签缺一条 */
+  /** Tab id → live meta (title/icon/loading state, see WebTabMeta); a not-yet-loaded tab misses one */
   meta: Record<string, WebTabMeta>
-  /** 这一格的当前页签不是 web：整层藏起来（但 guest 进程保留） */
+  /** This slot's current tab is not web: hide the whole layer (but keep the guest process) */
   hidden: boolean
   onMeta: (tabId: string, patch: Partial<WebTabMeta>) => void
-  /** 把当前地址回写进页签（主框架导航时，重启回到离开时的那一页） */
+  /** Write the current address back into the tab (on main-frame navigation, restarting returns to the page where you left off) */
   onCommitUrl: (tabId: string, url: string) => void
-  /** 当前地址收藏了没有（地址栏星标的实虚，见 learn/favorites）；不给就藏起这颗按钮 */
+  /** Whether the current address is favorited (address-bar star on/off, see learn/favorites); omit to hide this button */
   favoriteOf?: (url: string) => boolean
-  /** 星标点击：收藏 / 取消收藏当前地址；extra 是这一页的活标题与站点图标（一并记进收藏） */
+  /** Star click: favorite / unfavorite the current address; extra is this page's live title and site icon (recorded into the favorite together) */
   onToggleFavoriteUrl?: (url: string, extra?: { title?: string; icon?: string }) => void
   fileNodes?: NodeRecord<'file'>[]
-  /** 网页卡（`kind:'web'`）：和文件卡一样能挂在这枚页签背后，字段也同一套自足口径 */
+  /** Web card (`kind:'web'`): like file cards it can hang behind this tab, fields use the same self-contained convention */
   webNodes?: NodeRecord<'web'>[]
-  /** 按节点回填知识库里的注解（节点 data 只存 id） */
+  /** Backfill knowledge-base annotations by node (node data stores only the id) */
   annotationsOf?: (nodeId: string) => Annotation[]
   /**
-   * 把页面自己长出来的东西写回节点（标题 / logo / 截图 / 正文快照 / 纯净阅读配置）。
-   * 本地文件卡与网页卡都走这一个口子，各自的写入口按 kind 分流（见 GroupBody）。
+   * Write back what the page itself grew into the node (title / logo / screenshot /
+   * body snapshot / clean-reading config). Local file cards and web cards both go
+   * through this one mouth; each write entry splits by kind (see GroupBody).
    */
   onAutoCache?: (node: BoundWebNode, patch: WebNodeAutoPatch) => void
   pendingJumpsRef?: { current: Map<string, string> }
-  /** 未绑定网页页签的「先建节点」入口：标记闸门在同一动作里建卡并返回节点 */
+  /** 'Create node first' entry for an unbound web tab: the annotation gate creates the card in the same action and returns the node */
   onEnsureNode?: (tab: WebTab) => Promise<{ nodeId: string } | null>
   /**
-   * 点亮某一枚网页页签：网页内容里的「按住右键横向拖」用它换页签（判定见 ./guestSwipe）。
-   * 不给就只是不响应这个手势——鼠标事件本身照样会冒泡到宿主。
+   * Light up a web tab: the 'hold right button and drag horizontally' in web content
+   * uses it to switch tabs (detection see ./guestSwipe). Omit to simply not respond
+   * to this gesture — the mouse event still bubbles to the host as usual.
    */
   onActivateTab?: (tabId: string) => void
 }
@@ -88,10 +96,10 @@ export default function WebTabLayer({
   onActivateTab,
   onEnsureNode,
 }: Props) {
-  // 冷页签虚拟化：至多保活 4 个最近激活的**用户**网页；agent 浏览器页签例外——
-  // 它们由 browser.* 在后台读写，切走 / 副栏收起时也必须保持挂载，否则 guest 拿不到
-  // 渲染后的布局与样式（Element 尺寸、CSS 计算值都会变成 0 / 空）。保活数量不设上限，
-  // 但只对 owner=agent 的那批放开，普通用户页签仍按 4 个封顶。
+  // Cold-tab virtualization: keep at most the 4 most recently active **user** web tabs alive; agent browser tabs are exempt —
+  // they are read/written in the background by browser.* and must stay mounted when switched away / side pane collapsed, otherwise the guest gets no
+  // rendered layout and styles (element size and CSS computed values all become 0 / empty). Keepalive count has no cap,
+  // but the exemption applies only to the owner=agent batch; ordinary user tabs still cap at 4.
   const [mountedIds, setMountedIds] = useState<string[]>(() => (activeId ? [activeId] : []))
 
   useEffect(() => {
@@ -104,12 +112,14 @@ export default function WebTabLayer({
 
   const active = tabs.find((x) => x.id === activeId) ?? null
   /**
-   * 页签 → 背后那张文件卡：`fileNodeId` 是「这枚页签就是节点的那一页」，
-   * `cacheNodeId` 是「顺带把正文快照写进这张卡」（右键「生成节点」之后，见 learn/types 的 web 分支）。
-   * 工具条的纯净阅读只认前者（见 WebPage 里的 pureNode），这里的 activeFileNode 保持原意。
+   * Tab → the card behind it: `fileNodeId` is 'this tab is the page of the node',
+   * `cacheNodeId` is 'also write the body snapshot into this card' (after right-click
+   * 'generate node', see learn/types's web branch). The toolbar's clean reading only
+   * recognizes the former (see pureNode in WebPage); activeFileNode here keeps the
+   * original meaning.
    */
   const activeFileNode = active?.ref.fileNodeId && fileNodes ? fileNodes.find((f) => f.id === active.ref.fileNodeId) : undefined
-  /** 页签背后那张卡：先认 fileNodeId（这枚页签就是节点的页面），再认 cacheNodeId（顺带写缓存的那张） */
+  /** The card behind the tab: first take fileNodeId (this tab is the node's page), then cacheNodeId (the card written alongside for cache) */
   const boundOf = (tab: WebTab): BoundWebNode | undefined => {
     const id = tab.ref.fileNodeId ?? tab.ref.cacheNodeId
     if (!id) return undefined
@@ -179,14 +189,14 @@ export default function WebTabLayer({
       }
     })
   }
-  // webview 元素走模块级登记表（learn/web/webviewRegistry）：browser.* 的宿主实现
-  // 也从那里拿元素，两层看的是同一份，不用各自维护
+  // The webview element goes through the module-level registry (learn/web/webviewRegistry): browser.*'s host implementation
+  // also takes the element from there; both layers see the same copy, no need to maintain their own
   const withActive = (fn: (wv: WebviewTag) => void): void => {
     const wv = active ? webviewOf(active.id) : undefined
     if (wv) fn(wv)
   }
 
-  // 翻译 / 动态监听机制（整页翻译、划词、对照开关、toast），见 useWebTranslate
+  // Translation / dynamic listening (whole-page translation, word selection, contrast toggle, toast), see useWebTranslate
   const {
     translatingTabId,
     pageProgress,
@@ -206,16 +216,16 @@ export default function WebTabLayer({
   useEffect(() => {
     autoReadyRef.current = (tabId, url) => {
       if (!translatePrefs.auto || !/^https?:/i.test(url)) return
-      // agent 自己的浏览页签不自动翻译：页面正文是工具读写的数据源，不能被译文替换。
+      // The agent's own browsing tab does not auto-translate: the body is the data source the tool reads/writes and must not be replaced by the translation.
       if (tabs.some((tab) => tab.id === tabId && tab.ref.owner === 'agent')) return
       const key = tabId + '|' + url
       if (autoSeenRef.current.has(key)) return
       autoSeenRef.current.add(key)
-      // 已手动翻译 / 正在监控的页签不自动重来；失败态则允许这次加载重新尝试。
+      // Already manually translated / currently monitored tabs do not re-run automatically; a failed state allows this load to retry.
       const progress = pageProgress[tabId]
       if (progress && progress.phase !== 'error') return
       if (observingTabIds.has(tabId)) return
-      // 自动触发优先 AI；AI 未配置或网络失败时 useWebTranslate 会回落极速翻译。
+      // Auto-trigger prefers AI; when AI is unconfigured or network fails, useWebTranslate falls back to instant translation.
       void handlePageTranslate(tabId, 'ai', { silent: true, fallback: 'fast' })
     }
   }, [translatePrefs.auto, tabs, pageProgress, observingTabIds, handlePageTranslate])
@@ -225,11 +235,11 @@ export default function WebTabLayer({
     }
     resetObserving(tid)
   }
-  // guest 指针事件桥（guestPreload 上报 → 主进程转发 → 合成 PointerEvent），见 useGuestInputBridge；
-  // 同一条事件流在这里直接喂给「右键横划换页签」的台账（见 guestSwipe）
+  // Guest pointer event bridge (guestPreload reports → main process forwards → synthetic PointerEvent), see useGuestInputBridge;
+  // the same event stream feeds the 'right-button horizontal swipe to switch tabs' ledger directly here (see guestSwipe)
   const swipeRef = useRef(newSwipeTrack())
   const swipeTargets = useRef({ tabs, activeId, onActivateTab })
-  // 写 ref 放在 effect 里（不在渲染期写）：手势回调读的永远是最新一次渲染的这份
+  // Writing ref happens in the effect (not during render): gesture callbacks always read the latest rendered copy
   useEffect(() => {
     swipeTargets.current = { tabs, activeId, onActivateTab }
   })
@@ -238,7 +248,7 @@ export default function WebTabLayer({
     if (!steps) return
     const { tabs: list, activeId: from, onActivateTab: activate } = swipeTargets.current
     if (!activate || list.length < 2) return
-    // 一次可能走了好几步（拖得远）：从当前页签沿栏连续走到位，再一口气点亮
+    // One gesture may cover several steps (dragged far): walk continuously from the current tab along the bar to the position, then light up in one go
     let target: string | null = from
     for (let i = 0; i < Math.abs(steps); i++) {
       const next = stepTab(list, target, steps > 0 ? 1 : -1)

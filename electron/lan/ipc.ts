@@ -12,19 +12,19 @@ function broadcastToWindows(channel: string, ...args: unknown[]): void {
   }
 }
 
-/** 注册局域网互联传输的 IPC 处理函数与广播 */
+/** Register IPC handlers and broadcasts for LAN interconnection transport */
 export function registerLanIpc(): void {
-  // 监听服务器状态变化并广播到所有窗口
+  // Watch server status changes and broadcast to all windows
   lanServer.onStatusChange((status) => {
     broadcastToWindows('lan:status-changed', status)
   })
 
-  // 监听新文件上传
+  // Watch for new file uploads
   lanServer.onFileReceived((file) => {
     broadcastToWindows('lan:file-received', file)
   })
 
-  // 监听设备变动
+  // Watch for device changes
   lanServer.onDeviceChange((devices) => {
     broadcastToWindows('lan:devices-changed', devices)
   })

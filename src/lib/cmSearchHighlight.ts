@@ -2,11 +2,11 @@ import { ViewPlugin, Decoration, type DecorationSet, EditorView, type ViewUpdate
 import type { Extension } from '@codemirror/state'
 
 /**
- * Vim 搜索当前激活匹配项（Active Search Match）高亮扩展：
- * 当处于 Vim 正则匹配搜索状态（通过 `/pattern` 或 `?pattern` 搜索）时，
- * 实时计算并为当前光标所在的匹配项全长注入 `.cm-searchMatch.cm-searchMatch-selected`，
- * 确保用户按 `n` 切换下一个匹配项或按 `N` 切换上一个匹配项时，
- * 目标匹配词呈现高对比度、清晰透亮的外边框与微光背景，光标定位清晰可见。
+ * CodeMirror extension highlighting the active Vim search match.
+ * When in Vim regex search (via `/pattern` or `?pattern`), it computes in real time and adds
+ * `.cm-searchMatch.cm-searchMatch-selected` to the full match under the cursor. As the user
+ * presses `n` for the next match or `N` for the previous one, the target match gets a high-
+ * contrast, crisp outline with a faint background glow, so the cursor position stays visible.
  */
 const activeMatchPlugin = ViewPlugin.fromClass(
   class {
@@ -57,7 +57,7 @@ const activeMatchPlugin = ViewPlugin.fromClass(
           match = cursor.findNext()
         }
       } catch {
-        // 安全容错，防坏正则或边界溢出
+        // Defensive guard: bad regex or out-of-bounds access
       }
 
       return Decoration.none

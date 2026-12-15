@@ -1,14 +1,15 @@
 /**
- * 文件节点 → 专用查看器的内容加载。
+ * Content loading from a file node to its dedicated viewer.
  *
- * 超级文档 / 课堂现在都是 `files/` 里的真实文件，页签仍然沿用旧的 `super` /
- * `classroom` 页签 id（这样旧页签、链接、收藏在迁移后都还能打开），但正文
- * 不再从节点 data 里读：
+ * Super docs / classroom are now real files in `files/`; tabs still use the old `super` /
+ * `classroom` tab ids (so old tabs, links, and favorites still open after migration), but the
+ * body is no longer read from node data:
  *
- * - `superdoc`：读 `.html`，交给 SuperDocView 沙箱渲染；
- * - `classroom`：读 `.lesson.xml`，交给 parseLessonXml 解析成 LessonCourse。
+ * - `superdoc`: read `.html`, render in the SuperDocView sandbox;
+ * - `classroom`: read `.lesson.xml`, parse with parseLessonXml into LessonCourse.
  *
- * 旧节点（还没跑迁移 / 手工构造）仍回退到 data.html / data.course，保证兼容。
+ * Legacy nodes (not yet migrated / hand-built) still fall back to data.html / data.course for
+ * compatibility.
  */
 
 import { useEffect, useMemo, useState } from 'react'
@@ -58,8 +59,8 @@ function useFileText(store: LearnStore, nodeId: string): LoadedText {
     }
   }, [path, tick])
 
-  // 同一条路径被 Agent / 外部编辑后刷新；LocalDoc 保存走文件页签自己的 tick，
-  // 这里至少保证「切回查看器」时能看到磁盘上的最新版。
+  // Refresh after the same path is edited by an agent / externally; LocalDoc saves via the file tab's own tick,
+  // this at least guarantees the latest on-disk version is visible when switching back to the viewer.
   useEffect(() => {
     if (!path) return
     return vfsBus.subscribePath(path, () => setTick((n) => n + 1))

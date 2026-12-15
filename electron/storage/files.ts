@@ -1,22 +1,24 @@
 /**
- * 这个文件负责数据目录内的文本读写与路径校验：相对路径解析（越界即拒）、读 / 写、移动（改名）、
- * 删除、列目录、在系统文件管理器里定位，以及 YAML 与机器本地的会话文件。
+ * Owns text read/write and path validation inside the data directory: relative path resolution
+ * (out-of-bounds rejected), read / write, move (rename), delete, directory listing, locating in the
+ * system file manager, and YAML plus machine-local session files.
  */
 import { shell } from 'electron'
 import fsp from 'node:fs/promises'
 import path from 'node:path'
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
-// 文案函数在这份里叫 tr：下面满地的 const t = target(rel) 会把它遮住
+// The message function here is called tr; the const t = target(rel) everywhere below would shadow it
 import { t as tr } from '../i18n'
 import { markLocalOwnWrite } from './local'
 import { currentRoot, errText, isMissing, sessionPath, type ReadResult, type Result } from './settings'
 
-/* ---------- 路径校验 ---------- */
+/* ---------- Path validation ---------- */
 
 /**
- * 把相对路径解析到 root 之内；越界一律返回 null。
+ * Resolve a relative path inside root; out-of-bounds returns null.
  *
- * 逐段检查而不是靠字符串前缀判断——`root/../x` 这类在 resolve 之后才现形。
+ * Check segment by segment rather than by string prefix — cases like `root/../x` only surface after
+ * resolve.
  */
 export function resolveInside(root: string, rel: unknown): string | null {
   if (typeof rel !== 'string' || rel.includes('\0')) return null
@@ -30,13 +32,13 @@ export function resolveInside(root: string, rel: unknown): string | null {
   return full
 }
 
-/** 统一的入参校验：不合法就回一个错误结果，而不是抛异常到 IPC 边界上 */
+/** Unified input validation: return an error result on invalid input instead of throwing at the IPC boundary */
 export function target(rel: unknown): { full: string } | { error: string } {
   const full = resolveInside(currentRoot(), rel)
   return full ? { full } : { error: tr('路径不合法') }
 }
 
-/* ---------- 读写 ---------- */
+/* ---------- Read / write ---------- */
 
 export async function readText(rel: unknown): Promise<ReadResult> {
   const t = target(rel)
@@ -44,22 +46,23 @@ export async function readText(rel: unknown): Promise<ReadResult> {
   try {
     return { ok: true, content: await fsp.readFile(t.full, 'utf-8') }
   } catch (err) {
-    // 文件不存在是正常情况（首次运行、刚建的用户），当成「空」而不是错误
+    // A missing file is normal (first run, newly created user); treat it as "empty", not an error
     if (isMissing(err)) return { ok: true, content: null }
     return { ok: false, error: errText(err) }
   }
 }
 
 /**
- * 原子写：先落同目录的临时文件、再 rename 到位。
+ * Atomic write: first drop a temp file in the same directory, then rename into place.
  *
- * 直接 writeFile 覆盖旧文件的话，进程死在写的半路上（强杀、断电、崩溃）就留下半个
- * state.json——下次启动读不出来，整个状态被按空处理：教学文档还能从 docs/ 里解析回来，
- * **只存在 state.json 里的东西（收藏、对话、页签布局）就全灭了**，再一保存连盘上的旧数据
- * 一起覆盖掉。rename 在同一目录内是同卷的，本身就是原子操作。
+ * With direct writeFile overwriting the old file, a process that dies mid-write (force kill, power
+ * loss, crash) leaves half a state.json — next startup cannot parse it and treats the whole state as
+ * empty: teaching docs can be parsed back from docs/, but **things that live only in state.json
+ * (favorites, conversations, tab layout) are all lost**, and the next save overwrites the old on-disk
+ * data too. rename within the same directory is same-volume and atomic by itself.
  *
- * 临时名带序号（而不是固定 full + '.tmp'）：万一有写绕过下面的排队，两个写也不会
- * 共享同一个临时文件互相搬走。
+ * Temp names carry a sequence number (not a fixed full + '.tmp'): even if some write bypasses the queue
+ * below, two writes do not share one temp file and move each other's away.
  */
 let tmpSeq = 0
 
@@ -69,8 +72,8 @@ async function atomicWrite(full: string, content: string): Promise<void> {
   try {
     await fsp.rename(tmp, full)
   } catch (err) {
-    // 个别文件系统 / 杀软占用会让 rename 对已存在目标失败：退回「先删再改名」，
-    // 中间丢的窗口只有「已经写好的临时文件还等着就位」的那一瞬间
+    // Some filesystems / antivirus locking make rename fail on an existing target: fall back to "delete then rename",
+    // the only lost window is the instant when the finished temp file waits to be put in place
     if (!isMissing(err)) {
       try {
         await fsp.rm(full, { force: true })
@@ -87,10 +90,12 @@ async function atomicWrite(full: string, content: string): Promise<void> {
 }
 
 /*
- * 同一目标文件的写**排队串行**：并发写同一份文件时，前一次 rename 会把临时文件搬走，
- * 后一次 rename 就 ENOENT——reading-tick.json / state.json 这类高频写最容易撞上，
- * 表现就是控制台里一串「写入失败 … rename … ENOENT」，后写的那份内容被丢掉。
- * 链条只关心「前面的写完成没有」：前一次失败也继续排（这一次照写，失败由自己回）。
+ * Writes to the same target file are **queued serially**: when two writes hit the same file, the earlier
+ * rename moves the temp file away and the later rename gets ENOENT — high-frequency writes like
+ * reading-tick.json / state.json hit this most easily, showing as a console string of "write failed …
+ * rename … ENOENT", with the later content dropped. The chain only cares whether the previous write
+ * finished: it continues queued even if the previous failed (this one writes as usual; its own failure
+ * reports itself).
  */
 const writeChains = new Map<string, Promise<unknown>>()
 
@@ -102,10 +107,11 @@ export async function writeText(rel: unknown, content: unknown): Promise<Result>
       await fsp.mkdir(path.dirname(t.full), { recursive: true })
       await atomicWrite(t.full, typeof content === 'string' ? content : '')
       /*
-       * 应用自己写的：给外部变化监听记一笔（见 local 的 ownWriteAt）——这份文件可能正开着
-       * 页签（本地文件 / 工作区内部文件都走这一条存储通道），不记的话 watcher 会把这次保存
-       * 当成「外部改动」回声回来，页签白白重挂一次（源码视图的滚动位置会跟着跳）。
-       * local:write 那条也有同一笔（记在它自己的读写里）。
+       * Written by the app itself: record it for the external-change watcher (see ownWriteAt in local) —
+       * this file may have an open tab (both local files and internal workspace files go through this
+       * storage channel); without the note the watcher would echo this save back as an "external change"
+       * and remount the tab for nothing (the source view scroll position would jump along). The
+       * local:write path records the same note (in its own read/write).
        */
       markLocalOwnWrite(t.full)
       return { ok: true }
@@ -116,24 +122,28 @@ export async function writeText(rel: unknown, content: unknown): Promise<Result>
   const prev = writeChains.get(t.full) ?? Promise.resolve()
   const job = prev.then(run, run)
   writeChains.set(t.full, job)
-  // 收尾清账：这条链跑完且没有新写接上时，把句柄从表里摘掉（防 Map 无界生长）
+  // Final cleanup: when this chain finishes and no new write attaches, remove the handle from the table (prevent unbounded Map growth)
   void job.finally(() => {
     if (writeChains.get(t.full) === job) writeChains.delete(t.full)
   })
   return job
 }
 
-/* ---------- 移动（改名用） ---------- */
+/* ---------- Move (for rename) ---------- */
 
 /**
- * 校验一次移动的两端。两边都要在数据根之内，并且：
+ * Validate both ends of a move. Both must be inside the data root, and:
  *
- * - 源或目标是根目录本身：把整个数据目录搬走没有意义，只会把 root 变成空壳；
- * - 两端相同：当作**无事发生**而不是报错——改名到同名（标题没变）在调用方
- *   完全可能发生，报错会让它以为自己搞错了什么；
- * - 目标在源之内：rename 本身就会失败（EINVAL），提前拦下是为了给一句人话。
+ * - source or target is the root itself: moving the whole data directory is meaningless, only turning
+ *   root into an empty shell;
+ * - both ends identical: treat as **nothing happened** rather than erroring — renaming to the same name
+ *   (title unchanged) is perfectly possible on the caller side; an error would make it think it messed
+ *   something up;
+ * - target inside source: rename itself fails (EINVAL); blocking early is to give a human-readable
+ *   message.
  *
- * 整条移动路径上一个删除动作都没有（见 movePath），否则这些情况真会毁数据。
+ * The whole move path performs no delete at all (see movePath); otherwise these cases would really
+ * destroy data.
  */
 export function moveTargets(
   fromRel: unknown,
@@ -151,20 +161,24 @@ export function moveTargets(
 }
 
 /**
- * 移动文件或整个目录。
+ * Move a file or whole directory.
  *
- * 为什么需要它：**改标题 = 目录改名**，而文档保存走的是「新路径写、旧路径删」
- * 的差异比对（见 src/learn/files.ts 的 diffDocs），删除收敛到目录一级、主进程
- * 递归删。资源库里的二进制不在差异比对的视野内（那份快照只记文本文件），
- * 不先挪走就会被旧目录的删除一并带走——用户改个节点标题，素材就没了。
+ * Why it is needed: **changing a title = renaming the directory**, while document save goes through a
+ * "write new path, delete old path" diff comparison (see diffDocs in src/learn/files.ts); deletes
+ * converge to the directory level, and the main process deletes recursively. Library binaries are
+ * outside that diff comparison's view (the snapshot records text files only); if not moved first they
+ * are taken away by the old directory's deletion — the user changes a node title and the material is
+ * gone.
  *
- * 用同卷 fsp.rename：两端都在数据根之内，一定同卷，不需要跨设备的拷贝回落。
+ * Uses same-volume fsp.rename: both ends are inside the data root, so they are same-volume; no
+ * cross-device copy fallback is needed.
  *
- * **目标已存在就直接失败，绝不先删**。这里搬的往往是 static / images 这种整个
- * 目录，目标里可能已经有东西（上一次改名留下的，或者用户自己拷进去的）——
- * 为了完成这一次改名把它们删掉，代价远大于「这次没搬成」。返回 ok:false 之后
- * 调用方会记一条警告，资源留在原地：留着总比没了强。
- * （Windows 的 rename 本身就拒绝覆盖已存在的目标，这条规则与平台行为一致。）
+ * **Fail outright if the target already exists; never delete first.** What gets moved here is often a
+ * whole directory like static / images, and the target may already contain things (left from a previous
+ * rename, or copied in by the user) — deleting them to complete this rename costs far more than "this
+ * move failed". After ok:false the caller logs a warning and the resource stays in place: keeping it
+ * beats losing it. (Windows rename itself refuses to overwrite an existing target, so this rule matches
+ * platform behavior.)
  */
 export async function movePath(fromRel: unknown, toRel: unknown): Promise<Result> {
   const m = moveTargets(fromRel, toRel)
@@ -172,15 +186,16 @@ export async function movePath(fromRel: unknown, toRel: unknown): Promise<Result
   if (m.noop) return { ok: true }
   try {
     /*
-     * 目标在不在，必须自己问清楚：POSIX 的 rename 对**同名文件**是静默覆盖的，
-     * 不能指望它替我们挡住；Windows 上则会失败，两边行为还不一样。
+     * Whether the target exists must be checked ourselves: POSIX rename silently overwrites a
+     * **same-name file**, so we cannot rely on it to block; on Windows it fails, and the two behaviors
+     * differ.
      */
     const taken = await fsp
       .access(m.to)
       .then(() => true)
       .catch(() => false)
     if (taken) return { ok: false, error: tr('目标已存在') }
-    // 改名会新建一整层目录（新标题的父目录可能还不存在）
+    // A rename creates a whole new directory level (the parent directory of the new title may not exist yet)
     await fsp.mkdir(path.dirname(m.to), { recursive: true })
     await fsp.rename(m.from, m.to)
     return { ok: true }
@@ -190,9 +205,10 @@ export async function movePath(fromRel: unknown, toRel: unknown): Promise<Result
 }
 
 /**
- * 复制文件或整个目录（工作区拖拽的 Ctrl 分支，见 LearnWorkspace 的 wsActions.transfer）。
- * 目标已存在直接拒绝（调用方会先撞名避开，真撞上了说明有并发，宁可失败也不覆盖）；
- * 目录用 fsp.cp 递归整份拷。
+ * Copy a file or whole directory (the Ctrl branch of workspace drag; see wsActions.transfer in
+ * LearnWorkspace). Refuse outright if the target exists (the caller avoids name clashes first; a real
+ * clash means concurrency — fail rather than overwrite); directories are copied recursively whole via
+ * fsp.cp.
  */
 export async function copyPath(fromRel: unknown, toRel: unknown): Promise<Result> {
   const m = moveTargets(fromRel, toRel)
@@ -215,7 +231,7 @@ export async function copyPath(fromRel: unknown, toRel: unknown): Promise<Result
 export async function removePath(rel: unknown): Promise<Result> {
   const t = target(rel)
   if ('error' in t) return { ok: false, error: t.error }
-  // 根目录本身不给删
+  // The root directory itself cannot be deleted
   if (t.full === path.resolve(currentRoot())) return { ok: false, error: tr('不能删除数据根目录') }
   try {
     await fsp.rm(t.full, { recursive: true, force: true })
@@ -226,10 +242,11 @@ export async function removePath(rel: unknown): Promise<Result> {
 }
 
 /**
- * 新建一个目录。
+ * Create a directory.
  *
- * 已存在同名文件或目录时**拒绝**（新建要的是「多一个东西」，静默合并会让人误以为成功了）；
- * 父目录不存在则连带建起来——工作区里第一次新建时，目标根目录可能还没落过盘。
+ * **Refuse** if a same-name file or directory exists (creation wants "one more thing"; silent merging
+ * would look like success); create missing parent directories along the way — on first creation in the
+ * workspace, the target root directory may not be on disk yet.
  */
 export async function mkdirPath(rel: unknown): Promise<Result> {
   const t = target(rel)
@@ -238,7 +255,7 @@ export async function mkdirPath(rel: unknown): Promise<Result> {
     await fsp.access(t.full)
     return { ok: false, error: tr('同名文件或目录已存在') }
   } catch {
-    // 不存在才往下走
+    // Proceed only if it does not exist
   }
   try {
     await fsp.mkdir(t.full, { recursive: true })
@@ -266,14 +283,14 @@ export async function listDir(rel: unknown): Promise<
 }
 
 /**
- * 在系统文件管理器里定位一个文件。
+ * Reveal a file in the system file manager.
  *
- * 只有主进程拿得到 shell，渲染层因此只能「请求」这件事。路径同样过 resolveInside：
- * 能打开的只限于数据根目录里的东西，不会因为一个手改过的路径就把文件管理器
- * 领到 C:\Windows 去。
+ * Only the main process has shell access, so the renderer can only "request" this. The path also goes
+ * through resolveInside: only things inside the data root can be opened; a hand-edited path cannot lead
+ * the file manager to C:\Windows.
  *
- * 文件还没落盘时（刚建的节点、防抖写入窗口内）退一步打开它所在的最深一层
- * 已存在目录——总比什么都不发生强。
+ * If the file is not on disk yet (newly created node, inside the debounced write window), fall back to
+ * opening its deepest existing ancestor directory — better than nothing.
  */
 export async function revealPath(rel: unknown): Promise<Result> {
   const t = target(rel)
@@ -304,7 +321,7 @@ export async function revealPath(rel: unknown): Promise<Result> {
   return { ok: false, error: tr('文件尚未写入磁盘') }
 }
 
-/** 读 YAML。解析交给主进程：格式细节只在一处，渲染层拿到的就是普通对象 */
+/** Read YAML. Parsing stays in the main process: format details live in one place; the renderer gets a plain object */
 export async function readYaml(rel: unknown): Promise<{ ok: true; data: unknown } | { ok: false; error: string }> {
   const res = await readText(rel)
   if (!res.ok) return res
@@ -317,8 +334,8 @@ export async function readYaml(rel: unknown): Promise<{ ok: true; data: unknown 
 }
 
 /**
- * 写 YAML。lineWidth: 0 关掉折行——折行会把长 Base64（头像）与 URL 切成多行，
- * 既难读也容易在手工编辑时被破坏。
+ * Write YAML. lineWidth: 0 disables wrapping — wrapping would split long Base64 (avatar) and URLs
+ * across lines, hard to read and easy to break when editing by hand.
  */
 export async function writeYaml(rel: unknown, data: unknown): Promise<Result> {
   let text: string
@@ -330,7 +347,7 @@ export async function writeYaml(rel: unknown, data: unknown): Promise<Result> {
   return writeText(rel, text)
 }
 
-/* ---------- 会话（机器本地） ---------- */
+/* ---------- Session (machine-local) ---------- */
 
 export async function readSession(): Promise<{ ok: true; data: unknown } | { ok: false; error: string }> {
   try {
@@ -338,7 +355,7 @@ export async function readSession(): Promise<{ ok: true; data: unknown } | { ok:
     return { ok: true, data: JSON.parse(raw) }
   } catch (err) {
     if (isMissing(err)) return { ok: true, data: null }
-    // 损坏的会话当作未登录，不打断启动
+    // A corrupted session is treated as logged out, without interrupting startup
     return { ok: true, data: null }
   }
 }

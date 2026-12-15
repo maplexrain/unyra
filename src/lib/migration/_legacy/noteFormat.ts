@@ -1,5 +1,5 @@
 // @ts-nocheck
-/** 迁移层私有笔记格式归一。 */
+/** Private note-format normalization for the migration layer. */
 export type NoteFormat = 'markdown' | 'text' | 'html' | 'typst'
 export function normalizeNoteFormat(v: unknown): NoteFormat {
   if (typeof v === 'string') {

@@ -1,4 +1,4 @@
-/** 这个文件负责什么：落盘与清理——附件转存成资源（图片 / 文本）、写正文、删文件、在资源管理器里定位。 */
+/** This file owns: persistence and cleanup — attachments saved as resources (images / text), body writes, file deletion, locating in the explorer. */
 
 import type { MessageFile, MessageImage } from '../../agent/types'
 import type { LearnStore } from '../types'
@@ -21,30 +21,35 @@ import { t } from '../../i18n'
 
 export { formatBytes }
 
-/* ---------- 写文件 ---------- */
+/* ---------- Write file ---------- */
 
 export type SaveResourceResult =
   | {
       ok: true
       resource: StaticResource
       image: MessageImage
-      /** 内容与库里已有的一份相同，直接复用了那条资源（没有再写一个文件） */
+      /** Content matches an existing copy in the library; that resource is reused directly (no second file written) */
       reused?: boolean
     }
   | { ok: false; error: string }
 
-/** 上限与 electron 侧的二进制通道一致；超了当场拒绝，别等 IPC 报错 */
+/** Cap matches the binary channel on the electron side; reject on the spot when exceeded, do not wait for an IPC error */
 export const MAX_RESOURCE_BYTES = 32 * 1024 * 1024
 
 /**
- * 把一张图片**转存**成资源：写进 {目标}/static/{uuid}.{ext}，同时返回给消息用的引用（image）。
+ * **Save** an image as a resource: write to {goal}/static/{uuid}.{ext}, and return the
+ * reference (image) used in the message.
  *
- * **调用时机是「这条消息真的要发出去」的那一刻**（见 learn/useAgent 的 transferPendingImages），
- * 不是贴进输入框的时候——资源库只该收进过上下文的东西：贴了又删、或者没配 Key 发不出去的
- * 那些图不该在目标里留下没人引用的孤儿文件。
+ * **The call timing is the moment "this message is actually going out"** (see
+ * transferPendingImages in learn/useAgent), not when pasted into the input box — the
+ * resource library should only receive things that entered context: images pasted then
+ * deleted, or ones that cannot send without a Key, must not leave unreferenced orphan
+ * files in the goal.
  *
- * 归一化沿用聊天图片那一套（长边超 1568 或体积偏大就缩放重编码，见 images.ts）：
- * 转存后的原件既是资源、也是这一轮要发给模型的那张图，两处对分辨率的要求是一致的。
+ * Normalization follows the chat-image pipeline (scale and re-encode when the long
+ * edge exceeds 1568 or size is large, see images.ts): the saved original is both the
+ * resource and the image sent to the model this turn, so the two resolution
+ * requirements agree.
  */
 export async function saveStaticImage(
   store: LearnStore,
@@ -65,13 +70,13 @@ export async function saveStaticImage(
   } catch {
     return { ok: false, error: t('读取图片失败') }
   }
-  // 内容指纹：同一张图再贴一次不该在库里存第二份
+  // Content fingerprint: the same image pasted again should not be stored a second copy in the library
   const bytes = new Uint8Array(await normalized.blob.arrayBuffer())
   const hash = await hashBytes(bytes)
   const existing = findByHash(store, goalId, hash)
   if (existing) {
     const rel = resourceRel(store, goalId, existing)
-    // 已经在缓存里就顺手把这条路径也认下（同一份字节，两个 rel 指向同一文件时不该重复读盘）
+    // Already in cache: also recognize this path along the way (same bytes, two rels pointing at the same file should not be read from disk twice)
     if (rel && !loadedImage(rel)) {
       const comma = url.indexOf(',')
       rememberImage(rel, { mime: normalized.mime, data: url.slice(comma + 1), url })
@@ -113,19 +118,22 @@ export async function saveStaticImage(
     width: normalized.width,
     height: normalized.height,
   }
-  // 刚存下来的这张已经在手上：进缓存，缩略图与本轮请求都不必再读盘
+  // The just-saved image is already in hand: put it in the cache; thumbnail and this turn's request need no disk read again
   const comma = url.indexOf(',')
   rememberImage(rel, { mime: normalized.mime, data: url.slice(comma + 1), url })
   return { ok: true, resource, image }
 }
 
 /**
- * 把一份**文本**附件存成资源（用户发给导师的文件走这里，见 learn/attachments）。
+ * Save a **text** attachment as a resource (files the user sends the mentor go through
+ * here, see learn/attachments).
  *
- * 与 saveStaticImage 是一对：那个存字节（图片），这个存正文（源码、csv、日志…）。
- * 同样按内容指纹去重——同一份文件发两次，资源库里只留一份，两条消息指向同一个 uuid。
- * 存进资源库而不是塞进 chat.json 有两个好处：会话文件不会被附件撑大（每次改动都要整份重写），
- * 而且导师之后还能用 res.read 把这份附件再读一遍。
+ * A pair with saveStaticImage: that one stores bytes (images), this stores body text
+ * (source, csv, logs…). Dedup by content fingerprint the same way — the same file sent
+ * twice keeps one copy in the library, two messages point at the same uuid. Stored in
+ * the resource library instead of stuffed into chat.json has two benefits: the session
+ * file is not bloated by attachments (every change rewrites the whole file), and the
+ * mentor can read the attachment again later via res.read.
  */
 export async function saveStaticText(
   store: LearnStore,
@@ -150,12 +158,12 @@ export async function saveStaticText(
   return { ok: true, resource, rel, file: messageFileOf(resource, rel, name, text) }
 }
 
-/** 附件在消息里的那份引用：名字、体积、字数与读写用的路径 */
+/** The attachment's reference in the message: name, size, word count, and path for reading / writing */
 export function messageFileOf(resource: StaticResource, rel: string, name: string, text: string): MessageFile {
   return { name, bytes: resource.bytes, uuid: resource.uuid, rel, chars: text.length }
 }
 
-/** 写一份新的文本资源（Agent 用 res.new 时走这里） */
+/** Write a new text resource (the Agent goes through here when using res.new) */
 export async function writeResourceText(
   store: LearnStore,
   goalId: string,
@@ -166,7 +174,7 @@ export async function writeResourceText(
   return rel ? writeUserText(rel, content) : false
 }
 
-/** 删掉资源文件本身（清单项的移除由 store 层负责） */
+/** Delete the resource file itself (removing the list entry is the store layer's job) */
 export async function removeResourceFile(
   store: LearnStore,
   goalId: string,
@@ -176,7 +184,7 @@ export async function removeResourceFile(
   return rel ? removeUserPath(rel) : false
 }
 
-/** 在系统文件管理器里定位这条资源（路径前缀在这一层补，调用方只给 uuid） */
+/** Locate this resource in the system file manager (the path prefix is filled at this layer; the caller gives only the uuid) */
 export async function revealResource(
   store: LearnStore,
   goalId: string,

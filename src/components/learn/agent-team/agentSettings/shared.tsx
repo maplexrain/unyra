@@ -1,6 +1,6 @@
 import { t } from '../../../../i18n'
 
-/** 设置页的通用分节标题：只留标题，不渲染说明性小字 */
+/** Generic section heading for the settings page: title only, no explanatory small print. */
 export function SectionHead({ title }: { title: string; hint?: string }) {
   return (
     <div className="mb-2.5">
@@ -12,7 +12,7 @@ export function SectionHead({ title }: { title: string; hint?: string }) {
 export const selectClass =
   'min-w-0 rounded-lg border border-line bg-card px-2 py-1.5 text-[12px] text-ink-strong outline-none transition hover:border-line-strong focus:border-seal/60'
 
-/** 设置页 tab 的通用空态 */
+/** Generic empty state for settings tabs. */
 export function EmptyHint({ children }: { children: string }) {
   return (
     <p className="rounded-lg border border-line/70 bg-paper-deep/40 px-3 py-2 text-[11.5px] leading-relaxed text-ink-faint">

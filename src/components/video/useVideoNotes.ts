@@ -1,9 +1,10 @@
 /*
- * 视频笔记机制（VideoStudyTab 拆分模块）。
+ * Video notes mechanism (VideoStudyTab split module).
  *
- * 笔记节点已删除：旧的视频笔记已在迁移中变成 @files/notes/… 下的 .md 文件节点，
- * 这里不再创建/读取 note 节点，只保留页签需要的空列表与编辑态占位 API，
- * 避免视频页与悬浮笔记窗口因节点类型移除而崩掉。
+ * Note nodes are removed: old video notes became .md file nodes under @files/notes/… during
+ * migration; this file no longer creates / reads note nodes, only keeps the empty list and
+ * editing-state placeholder API the tab needs, so the video page and floating note window do
+ * not break from the node-type removal.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -12,50 +13,52 @@ import { t } from '../../i18n'
 import { videoLinkMarkdown } from '../../lib/videoLink'
 import type { LearnStore, NoteFile, VideoResource } from '../../learn/types'
 
-/** 笔记机制需要宿主（页签门面）提供的入参 */
+/** Inputs the notes mechanism needs from the host (tab facade) */
 export interface VideoNotesDeps {
-  /** 整个目标的 store */
+  /** The whole target's store */
   store?: LearnStore
-  /** 提交 store 修改 */
+  /** Commit store changes */
   onCommitStore?: (next: LearnStore) => void
-  /** 关联的视频节点 id（如果有） */
+  /** Associated video node id (if any) */
   videoNodeId?: string
-  /** 绑定的视频资源：新建笔记兜底登记视频节点时要它的 id/input/title */
+  /** Bound video resource: when registering a fallback video node for a new note, its id/input/title are needed */
   video: VideoResource | null
-  /** 初始输入（来自视频节点）：兜底匹配视频节点、新建节点补 input/title */
+  /** Initial input (from the video node): fallback match on the video node, new node fills input/title */
   initialInput: string
-  /** 播放器此刻的位置（ms）：时间戳链接用 */
+  /** Player position at this moment (ms): for timestamp links */
   currentMs: number
-  /** 当前解析到的分页（选集）：时间戳链接带 page 用（只读 page 字段） */
+  /** Current resolved page (episode): timestamp links carry page (read-only page field) */
   currentPage?: { page: number }
 }
 
 /**
- * 视频笔记机制：返回笔记列表/编辑态与全部笔记操作回调（悬浮笔记窗口直接用）。
+ * Video notes mechanism: returns the note list / editing state and all note operation callbacks
+ * (the floating note window uses them directly).
  */
 export function useVideoNotes({
   currentMs,
   currentPage,
 }: VideoNotesDeps) {
-  /** 当前在二级页面编辑的笔记 id；null 为列表页 */
+  /** Note id currently edited in the secondary page; null = list page */
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null)
 
-  /** 当前编辑态的笔记对象暂存，保证即时切入二级页面不闪烁 */
+  /** Current editing note object staged, so switching into the secondary page instantly does not flash */
   const [activeEditingNote, setActiveEditingNote] = useState<NoteFile | null>(null)
 
   /**
-   * 笔记节点已删除：视频笔记不再单独建 note 节点。
-   * 旧视频笔记已在迁移中变成 @files/notes/… 下的 .md 文件节点，可在拓扑/文件页签打开。
+   * Note nodes are removed: video notes no longer create a separate note node.
+   * Old video notes became .md file nodes under @files/notes/… during migration, openable in the
+   * topology / file tab.
    */
   const videoNotes = useMemo<NoteFile[]>(() => [], [])
 
-  /** 编辑态的草稿正文（标题直接在列表页中原地重命名） */
+  /** Draft body in editing state (title is renamed in place on the list page directly) */
   const [draftContent, setDraftContent] = useState('')
   const saveTimerRef = useRef<number | null>(null)
 
   const noteTextareaRef = useRef<HTMLTextAreaElement | null>(null)
 
-  /** 当前正在编辑的笔记对象：只要 editingNoteId 有值，永不返回 null */
+  /** Currently edited note object: as long as editingNoteId has a value, never return null */
   const currentEditingNote = useMemo<NoteFile | null>(() => {
     if (!editingNoteId) return null
     const found = videoNotes.find((n) => n.id === editingNoteId)
@@ -81,12 +84,12 @@ export function useVideoNotes({
     }
   }, [currentEditingNote?.id])
 
-  /** 提交笔记正文变更并写回 store：笔记节点已删除，这里不再持久化。 */
+  /** Commit body changes and write back to store: note nodes are removed, nothing is persisted here anymore. */
   const commitNoteDraft = useCallback((_content: string) => {
     return
   }, [])
 
-  /** 在笔记列表中原地重命名某篇笔记：笔记节点已删除，无可重命名实体。 */
+  /** Rename a note in place in the note list: note nodes are removed, there is no entity to rename. */
   const handleRenameNote = useCallback((_noteId: string, _newTitle: string) => {
     return
   }, [])
@@ -99,8 +102,8 @@ export function useVideoNotes({
     }, 400)
   }
 
-  /** 返回笔记列表：有未落盘定时器立即落盘并清空 editingNoteId */
-  /** 点击切换进入某份笔记的二级编辑页 */
+  /** Return to the note list: if there is an unpersisted timer, persist immediately and clear editingNoteId */
+  /** Click to switch into a note's secondary edit page */
   const handleSelectNote = (noteId: string) => {
     const found = videoNotes.find((n) => n.id === noteId)
     if (found) {
@@ -110,7 +113,7 @@ export function useVideoNotes({
     setEditingNoteId(noteId)
   }
 
-  /** 返回笔记列表：有未落盘定时器立即落盘并清空 editingNoteId */
+  /** Return to the note list: if there is an unpersisted timer, persist immediately and clear editingNoteId */
   const handleBackToList = () => {
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current)
@@ -121,7 +124,7 @@ export function useVideoNotes({
     setActiveEditingNote(null)
   }
 
-  /** 在当前光标处（或末尾）插入当前视频时间戳超链接（moji:video 协议） */
+  /** Insert a hyperlink to the current video timestamp (moji:video protocol) at the caret (or end) */
   const handleInsertTimestamp = () => {
     const pageNum = currentPage?.page
     const mdLink = videoLinkMarkdown({ page: pageNum, timeMs: currentMs }) + ' '
@@ -139,19 +142,19 @@ export function useVideoNotes({
     setDraftContent(next)
     commitNoteDraft(next)
 
-    // 光标移到插入的时间戳超链接之后
+    // Move the caret after the inserted timestamp hyperlink
     window.setTimeout(() => {
       textarea.focus()
       textarea.setSelectionRange(start + mdLink.length, start + mdLink.length)
     }, 0)
   }
 
-  /** 新建一条笔记：笔记节点已删除，不再创建。 */
+  /** Create a note: note nodes are removed, not created anymore. */
   const handleCreateNote = () => {
     return
   }
 
-  /** 删除某条笔记：笔记节点已删除，无可删除实体。 */
+  /** Delete a note: note nodes are removed, there is no entity to delete. */
   const handleDeleteNote = (_noteId: string, _e: ReactMouseEvent) => {
     return
   }

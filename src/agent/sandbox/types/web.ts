@@ -1,20 +1,21 @@
 /**
- * 这个文件负责什么：沙箱类型契约的**web（网络搜索与网页抓取）**组——WebOps 的宿主实现
- * （见 learn/webDocs）。
- * 原先与其它组同写在 src/agent/sandbox/types.ts，按 API 能力组拆到这里；形状逐字未动，
- * 对外一律经门面 src/agent/sandbox/types.ts 原样转出，调用方 import 路径不变。
+ * What this file owns: the sandbox type contract's **web (web search and page fetch)** group —
+ * the WebOps host implementation (see learn/webDocs).
+ * It was split out of src/agent/sandbox/types.ts by API capability group. Shapes are unchanged
+ * and everything is re-exported verbatim through the src/agent/sandbox/types.ts facade, so
+ * callers keep their import paths.
  */
 
 /**
 /**
- * 网络搜索与网页抓取（基于 DeepSeek 官方 Search API 与 Fetch API）。
+ * Web search and page fetch (based on the official DeepSeek Search API and Fetch API).
  */
 export interface WebOps {
-  /** 抓一页（完全支持 DeepSeek Fetch API）：url 或 { url } → { title, content } */
+  /** Fetch one page (fully supports the DeepSeek Fetch API): url or { url } → { title, content } */
   fetch: (arg: unknown) => Promise<unknown>
   /**
-   * 网络搜索（完全支持 DeepSeek Search API）：
-   * query/opts 或 { query, count?, ori_question?, localization?, need_content? }
+   * Web search (fully supports the DeepSeek Search API):
+   * query/opts or { query, count?, ori_question?, localization?, need_content? }
    */
   search?: (queryOrArgs: unknown, opts?: Record<string, unknown>) => Promise<unknown>
 }

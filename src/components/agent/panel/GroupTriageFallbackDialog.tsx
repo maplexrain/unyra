@@ -1,6 +1,8 @@
 /**
- * 群消息调度失败兜底：幕后分类器三次重试仍失败时，不静默丢消息，也不伪造 agent
- * 回复，而是让用户在这里显式指定接手人。候选列表就是当前群里的成员。
+ * Fallback for group-message triage failure: when the background classifier still fails after
+ * three retries, messages are not silently dropped and no agent reply is forged; instead the
+ * user explicitly picks the handoff person here. The candidate list is the current group's
+ * members.
  */
 import { createPortal } from 'react-dom'
 import { AlertCircle, X } from 'lucide-react'
@@ -14,7 +16,7 @@ export function GroupTriageFallbackDialog({
   onPick,
   onClose,
 }: {
-  /** 失败那条群消息的原文，只用于确认是哪一句 */
+  /** The original text of the failed group message, only to confirm which line it was */
   message: string
   agents: GroupChatAgent[]
   onPick: (agentId: AgentProfileId) => void

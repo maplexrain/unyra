@@ -1,9 +1,11 @@
 /**
- * 群消息推送点击后，把当前目标对应的 AgentSlot 切到群聊，并把推送里那条消息 id 带过去。
+ * After a group push message is clicked, switch the current target's AgentSlot to the group
+ * chat and carry that message id over.
  *
- * 点击发生在 App 层的全局推送里，页签打开由 useTabOpening 负责；这里只处理
- * 「页签已经落到本目标」之后选中群聊、定位消息。pending 是模块级的，新挂载的 AgentSlot
- * 也要消费一次，否则点击只会打开页签、群聊页仍未选中。
+ * The click happens in the App-layer global push; opening the tab is handled by useTabOpening.
+ * This only selects the group chat and locates the message after the tab has landed on this
+ * target. pending is module-level; a freshly mounted AgentSlot must also consume it, otherwise
+ * the click only opens the tab and the group chat pane stays unselected.
  */
 import { useEffect, useRef } from 'react'
 import { consumeOpenGroupChat, subscribeOpenGroupChat } from '../../../learn/groupChatAttention'

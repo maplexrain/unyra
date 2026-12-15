@@ -1,11 +1,13 @@
 /**
- * 值稳定下来之后再交给下游。
+ * Hand the value to downstream only after it settles.
  *
- * 给的是渲染重活：整份 `.tex` 排版一次要几百毫秒，如果编辑栏每敲一个字就重排一遍，
- * 打字本身就会一顿一顿的（预览追不上、光标也跟着迟）。停手一小会儿再算，
- * 看到的内容没有区别，敲键盘的手感回来了。
+ * This is for heavy rendering work: laying out a whole `.tex` file takes hundreds of milliseconds;
+ * if it were retypeset on every keystroke in the editor, typing itself would stutter (preview cannot
+ * keep up and the cursor lags). Waiting a short pause before computing makes no difference to
+ * what you see, and the typing feel comes back.
  *
- * `enabled` 为假时原样透传，调用方不必为轻量的内容（markdown）也背一个延迟。
+ * When `enabled` is false, the value passes through unchanged; callers do not pay a debounce for
+ * lightweight content (markdown).
  */
 import { useEffect, useState } from 'react'
 

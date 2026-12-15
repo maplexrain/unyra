@@ -1,9 +1,10 @@
 /**
- * PaddleOCR-VL-1.8 的一键安装面板。
+ * One-click install panel for PaddleOCR-VL-1.8.
  *
- * 普通用户只需要选一个目录：主进程依次下载约 1.7 GB 的 GGUF 权重、
- * 约 64 MB 的 llama.cpp 运行时，解压后启动本地 OpenAI 兼容服务。
- * 没有 GPU / Vulkan 时自动退回 CPU 运行时，不要求用户装环境或开终端。
+ * Ordinary users only pick a directory: the main process downloads the ~1.7 GB GGUF
+ * weights and the ~64 MB llama.cpp runtime in turn, unzips and starts the local OpenAI
+ * compatible service. Without GPU / Vulkan it falls back to the CPU runtime automatically;
+ * users need not set up an environment or open a terminal.
  */
 
 import { useEffect, useRef, useState } from 'react'
@@ -49,18 +50,19 @@ export function PaddleOcrPanel({
   const [busy, setBusy] = useState(false)
   const [serviceBusy, setServiceBusy] = useState(false)
   const [error, setError] = useState('')
-  /** 只在下完前保存草稿目录；落盘后以 value.modelDir 为准，避免“选了目录但没下完”就被算作已启用 */
+  /** Save the draft directory only before download completes; after persistence, value.modelDir wins, so 'directory chosen but not finished' does not count as enabled */
   const [draftDir, setDraftDir] = useState('')
   const dirRef = useRef(value?.modelDir ?? '')
-  /** busy 同时镜像到 ref：轮询回调用它判断“这次完成是不是该弹提示”，不依赖闭包里的旧值 */
+  /** busy is mirrored to a ref too: the polling callback uses it to decide whether this completion should pop a notice, not relying on the old closure value */
   const busyRef = useRef(false)
   const sawDownloadRef = useRef(false)
   const announcedRef = useRef(false)
   const cancelRequestedRef = useRef(false)
 
   /**
-   * 开发模式下渲染层热更新、preload 没重建时，旧桥里没有 caps.paddle。
-   * 这里按可选能力处理：显示可操作的提示，而不是让整个设置页崩掉。
+   * In dev mode, when the renderer hot-reloads and preload is not rebuilt, the old bridge
+   * has no caps.paddle. Treat it as an optional capability here: show an actionable hint
+   * instead of crashing the whole settings page.
    */
   const caps = desktop ? native().caps : undefined
   const paddleApi: ReturnType<typeof native>['caps']['paddle'] | undefined = caps?.paddle
@@ -73,14 +75,15 @@ export function PaddleOcrPanel({
   const rememberDir = (nextDir: string): void => {
     dirRef.current = nextDir
     setDraftDir(nextDir)
-    // 一键模式下服务端口/模型名由应用固定，避免用户改出“应用起 8111、OCR 请求 8112”的错位。
+    // In one-click mode the service port / model name are fixed by the app, avoiding a mismatch like app on 8111 but OCR requesting 8112.
     onChange({ modelDir: nextDir, downloadDir: '', baseUrl: PADDLE_OCR_DEFAULT_BASE_URL, model: PADDLE_OCR_SERVED_MODEL })
   }
 
   /**
-   * 把主进程的 status 并进面板状态。关键点：下载任务归主进程所有，面板只是
-   * 一个观察者。挂载时 status.download 非空就恢复进度；轮询到下载消失且已安装，
-   * 才算后台下载完成并落盘目录。
+   * Merge the main process's status into the panel state. Key point: the download task is
+   * owned by the main process; the panel is only an observer. On mount, a non-empty
+   * status.download restores progress; the background download counts as finished and the
+   * directory persists only when polling finds the download gone and it is installed.
    */
   const applyStatus = (next: CapsPaddleModelStatus, targetDir: string, announce: boolean): void => {
     if (!targetDir) return
@@ -108,7 +111,7 @@ export function PaddleOcrPanel({
         return
       }
       if (sawDownloadRef.current) {
-        // 任务从 status 里消失但模型没装完：要么用户取消，要么主进程失败。
+        // The task disappeared from status but the model is not finished: either the user cancelled, or the main process failed.
         busyRef.current = false
         sawDownloadRef.current = false
         setBusy(false)
@@ -130,15 +133,15 @@ export function PaddleOcrPanel({
       next.runtime?.installed &&
       targetDir !== (value?.modelDir?.trim() ?? '')
     ) {
-      // 后台任务在设置页关闭期间装完了：重新打开时把目录从 downloadDir 转成 modelDir，
-      // 否则文件已就绪、能力配置却还停在“没选模型目录”。
+      // The background task finished while the settings page was closed: on reopen, convert the directory from downloadDir to modelDir,
+      // otherwise the files are ready but the capability config still sits at 'no model directory selected'.
       rememberDir(targetDir)
     }
   }
   const applyStatusRef = useRef(applyStatus)
   applyStatusRef.current = applyStatus
 
-  // 挂载 / 换目录时读一次：如果后台还在下载，这里恢复 busy 与进度。
+  // Read once on mount / directory switch: if the background is still downloading, restore busy and progress here.
   useEffect(() => {
     dirRef.current = dir
     if (!desktop || !dir) {
@@ -170,7 +173,7 @@ export function PaddleOcrPanel({
     return paddleApi.onProgress((next) => {
       if (!dirRef.current || next.dir === dirRef.current) {
         setProgress(next)
-        // 进度广播可能比首次 status 更早到达（尤其是重挂载时），这里也把 busy 接上。
+        // Progress broadcasts may arrive before the first status (especially on remount); connect busy here too.
         if (next.percent < 100) {
           busyRef.current = true
           sawDownloadRef.current = true
@@ -180,7 +183,7 @@ export function PaddleOcrPanel({
     })
   }, [desktop, bridgeMissing])
 
-  // 下载期间轮询 status：离开设置页再回来、或漏掉一次进度广播时，仍能收口。
+  // Poll status during download: leaving the settings page and coming back, or missing one progress broadcast, still closes up.
   useEffect(() => {
     if (!desktop || !paddleApi || !busy || !dir) return
     let alive = true
@@ -206,8 +209,8 @@ export function PaddleOcrPanel({
       return
     }
     setError('')
-    // 先把目录写进配置：下载中途离开设置页后，重新挂载还能凭这个目录找回后台任务。
-    // 注意这里不写 modelDir——只有真正装完才把它算作当前模型目录。
+    // Write the directory into the config first: after leaving the settings page mid-download, remounting can still find the background task by this directory.
+    // Note: do not write modelDir here — only once truly installed does it count as the current model directory.
     onChange({ downloadDir: nextDir, baseUrl: PADDLE_OCR_DEFAULT_BASE_URL, model: PADDLE_OCR_SERVED_MODEL })
     busyRef.current = true
     sawDownloadRef.current = true
@@ -270,7 +273,7 @@ export function PaddleOcrPanel({
   const startService = async (): Promise<void> => {
     if (!paddleApi || !dir) return
     setError('')
-    // 一键模式下端口和模型名由应用固定；旧配置里手改过的地址在这里拉回默认，避免起 8111 却请求 8112。
+    // In one-click mode port and model name are fixed by the app; manually edited addresses in old config are pulled back to defaults here, avoiding starting 8111 but requesting 8112.
     onChange({ baseUrl: PADDLE_OCR_DEFAULT_BASE_URL, model: PADDLE_OCR_SERVED_MODEL })
     setServiceBusy(true)
     try {
@@ -311,7 +314,7 @@ export function PaddleOcrPanel({
     }
     setError('')
     try {
-      // 换目录前先停掉旧目录的服务，避免新目录装完却仍连到旧模型。
+      // Stop the old directory's service before switching directories, so the new directory does not finish installed while still connected to the old model.
       if (status?.service?.state === 'running') await paddleApi.stop()
       const picked = await paddleApi.pickDir()
       if (picked.canceled || !picked.dir) return

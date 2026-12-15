@@ -1,12 +1,15 @@
 /**
- * PDF 的 surface 适配：把 pdf.js 官方文字层（或 OCR 挂贴出来的文字元素）接进内容渲染显示层。
+ * Surface adapter for PDF: connects the official pdf.js text layer (or text elements pasted on by
+ * OCR) into the content rendering layer.
  *
- * PDF 没有「一份源文」——它的源码内容就是那一页的文字流。这里按 pdf.js 的 textContent
- * item 顺序拼出页文字（`str` 原样、换行 item 补一个 `\n`），再交给同一个区间绑定器：
- * 每个 span 在文字流里的字符区间因此和 Markdown 正文一样能查到。
+ * A PDF has no 'single source document' — its source content is the page's text flow. Here page
+ * text is assembled in pdf.js textContent item order (`str` verbatim, newline items append a `\n`),
+ * then handed to the same range binder: every span's character range in the text flow can then be
+ * looked up just like Markdown body text.
  *
- * 选区仍然以**页内百分比矩形**持久化（缩放/换渲染都不影响），文字区间只用于
- * 「这一层知道自己在第几个字符」这类同源信息，两者各司其职。
+ * Selections are still persisted as **per-page percentage rectangles** (unaffected by zoom or
+ * re-render); the text range is only for same-source info such as 'this layer knows which character
+ * it is at' — the two each do their own job.
  */
 import type { AnnotationRect } from '../../learn/types'
 import { bindTextRanges, selectionSpan, type SurfaceSpan } from './bind'
@@ -16,7 +19,7 @@ export interface PdfTextItemLike {
   hasEOL?: boolean
 }
 
-/** 页文字流：item 顺序拼起来，换行 item 补 `\n`（与 TextLayer 的 span 顺序一致） */
+/** Page text flow: items joined in order, newline items append a `\n` (same order as the TextLayer spans) */
 export function pdfPageText(items: ReadonlyArray<PdfTextItemLike>): string {
   let out = ''
   for (const item of items) {
@@ -28,8 +31,9 @@ export function pdfPageText(items: ReadonlyArray<PdfTextItemLike>): string {
 }
 
 /**
- * 绑定一页的文字层。`textContent.items` 由调用方从 pdf.js 取来（PdfTextLayer 手里就有）。
- * 返回绑上的文字节点数；0 说明这一页（扫描件）没有可选文字，调用方不必再问区间。
+ * Bind one page's text layer. `textContent.items` are fetched from pdf.js by the caller (PdfTextLayer
+ * already has them). Returns the number of bound text nodes; 0 means this page (scanned) has no
+ * selectable text, and the caller need not ask for a range.
  */
 export function bindPdfPage(
   host: HTMLElement,
@@ -42,16 +46,17 @@ export interface PdfPageSelection {
   text: string
   pageNum: number
   rects: AnnotationRect[]
-  /** 选区第一行左下角的视口锚点（菜单定位用） */
+  /** Viewport anchor at the lower-left corner of the selection's first line (for menu positioning) */
   x: number
   y: number
-  /** 选区这一页文字流里的字符区间；扫描件/绑定失败为 null */
+  /** Character range of the selection in this page's text flow; null for scans / binding failure */
   loc: SurfaceSpan | null
 }
 
 /**
- * 读 PDF 页面里的选区。只认落在某一页容器里的选区（`[data-page-number]`），
- * 矩形一律转成页内百分比——缩放后标注还贴在同一行字上。
+ * Read the selection in a PDF page. Only selections falling inside a page container
+ * (`[data-page-number]`) are recognized; the rectangle is always converted to a per-page
+ * percentage — after zooming, the annotation still sits on the same line of text.
  */
 export function pdfSelectionAt(root: HTMLElement, range: Range): PdfPageSelection | null {
   const selText = range.toString().replace(/[ \t]+/g, ' ').trim()

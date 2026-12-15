@@ -1,12 +1,15 @@
 /**
- * 等待队列：agent 正在跑的时候用户发出去的消息排在这里，摆在输入卡片**上方**。
+ * Wait queue: messages the user sent while the agent is running queue here, placed **above**
+ * the input card.
  *
- * 这一块回答三个问题：排着几条、分别是什么、能不能动。所以每一条上都有
- * 「撤回」（在它跑起来之前收回来）与「立即发送」（不等了，就它先来）。
+ * This block answers three questions: how many are queued, what each is, and whether they can
+ * be moved. So each row has 'withdraw' (take it back before it starts running) and 'send now'
+ * (no more waiting, this one first).
  *
- * 它不持有任何状态：队列在 learn/agentQueue（按会话存），事件往上交给宿主——
- * 这里只负责画。位置贴着输入卡片的上沿（原来是斜杠菜单待的地方）：队列与输入框
- * 是同一件事的两半，「我接着要说的话」与「我已经说了、还没被处理的话」。
+ * It holds no state: the queue lives in learn/agentQueue (per session), events go up to the
+ * host — this component only draws. Positioned against the input card's top edge (where the
+ * slash menu used to be): queue and composer are two halves of the same thing, 'what I am about
+ * to say' and 'what I already said but not yet processed'.
  */
 
 import { Image as ImageIcon, ListOrdered, Paperclip, SendHorizontal, Undo2 } from 'lucide-react'
@@ -15,9 +18,9 @@ import { t } from '../../../i18n'
 
 export interface QueuedMessagesProps {
   items: QueuedMessage[]
-  /** 撤回一条：它还没跑起来，摘掉就是摘掉 */
+  /** Withdraw one: it has not started running, removing it is straightforward */
   onDrop: (id: string) => void
-  /** 立即发送一条：当前这一轮若还在跑，先把它中止 */
+  /** Send one now: if the current turn is still running, abort it first */
   onSendNow: (id: string) => void
 }
 
@@ -29,7 +32,7 @@ export function QueuedMessages({ items, onDrop, onSendNow }: QueuedMessagesProps
         <ListOrdered size={12} className="shrink-0 text-seal" />
         <span className="shrink-0 text-[11px] font-medium text-ink-soft">{t('等待执行')}</span>
         <span className="shrink-0 text-[10.5px] tabular-nums text-ink-faint">{t('{0} 条', items.length)}</span>
-        {/* 这条规矩得写出来：队列会自己往前走，用户不必猜「它还在等什么」 */}
+        {/* This rule must be written out: the queue advances on its own, the user does not have to guess 'what it is still waiting for' */}
         <span className="ml-auto min-w-0 truncate text-[10px] text-ink-faint">{t('当前回答结束后自动按顺序发送')}</span>
       </div>
       <div className="moji-scroll-none max-h-[168px] space-y-1 overflow-y-auto p-1.5">
@@ -38,12 +41,12 @@ export function QueuedMessages({ items, onDrop, onSendNow }: QueuedMessagesProps
             key={m.id}
             className="group flex items-start gap-2 rounded-lg border border-line/60 bg-paper/70 px-2 py-1.5 transition hover:border-line-strong"
           >
-            {/* 序号就是它将要被执行的次序（当前这一轮收口后从 1 开始） */}
+            {/* The sequence number is the order it will run in (starting from 1 after the current turn settles) */}
             <span className="mt-px flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-line/70 text-[9.5px] font-semibold tabular-nums text-ink-soft">
               {i + 1}
             </span>
             <div className="min-w-0 flex-1">
-              {/* 只写没有正文时：附件自己那条也发得出去（见 useComposer 的 submit） */}
+              {/* Only when there is no body: the attachment-only message can be sent too (see submit in useComposer) */}
               <p className="line-clamp-2 text-[12px] leading-snug break-words whitespace-pre-wrap text-ink">
                 {m.text || t('（只有附件）')}
               </p>

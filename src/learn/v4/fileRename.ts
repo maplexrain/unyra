@@ -1,14 +1,18 @@
 /**
- * 文件节点改名 = 节点标题 + 真实文件 + 文件清单 + 已开页签，四处一起改。
+ * Renaming a file node = changing the node title + real file + file manifest + open tabs, all in
+ * four places together.
  *
- * 只处理本地文件；网页节点改名仍只改卡面标题。路径范围支持 `@files/…`、
- * `@workspace/…` 与旧绝对路径——绝对路径只在原目录内改名，不跨目录搬。
+ * Local files only; renaming a web node still changes only the card face title. Path scope
+ * supports `@files/…`, `@workspace/…`, and legacy absolute paths — an absolute path is renamed
+ * only within its original directory, never moved across directories.
  *
- * 关键约束：
- * - 同一真实文件可能被多张文件卡引用：改名后把所有指向它的卡的 url 一起换掉，
- *   不能把别人的引用搞断；
- * - 先移动文件再改 store；移动失败就原样返回错误，节点标题不动；
- * - `@files` 下还要同步 manifest，失败时把文件挪回去，避免「盘上叫 B、清单叫 A」。
+ * Key constraints:
+ * - The same real file may be referenced by multiple file cards: after renaming, all cards
+ *   pointing at it get their url swapped together; others' references must not break;
+ * - Move the file before changing the store; if the move fails, return the error verbatim and do
+ *   not touch the node title;
+ * - The `@files` manifest must sync too; on failure, move the file back, avoiding 'disk says B,
+ *   manifest says A'.
  */
 
 import type { LearnStore } from '../types'
@@ -29,7 +33,7 @@ export interface RenameFileNodeOk {
   title: string
   url: string
   absPath: string
-  /** 文件已移动、但有卡没跟上（或清单/页签没同步）时的人话说明；调用方必须把它带进回执 */
+  /** Human-readable note when the file moved but some cards (or manifest / tabs) did not catch up; the caller must carry it into the reply */
   warnings?: string[]
 }
 
@@ -48,8 +52,9 @@ function stripKnownExt(name: string): string {
 }
 
 /**
- * 用户输入的标题 → 新文件名。
- * 带后缀就按用户写的；不带就继承旧文件后缀（含 `.lesson.xml` / `.exam.xml` 复合后缀）。
+ * User-entered title -> new file name.
+ * Keep the extension as the user wrote it if present; otherwise inherit the old file extension
+ * (including compound suffixes like `.lesson.xml` / `.exam.xml`).
  */
 export function renameTitleToFileName(title: string, oldName: string): string {
   const raw = title.trim().replace(/[\\/]/g, '_').replace(/[<>:"|?*\x00-\x1f]/g, '_').trim()
@@ -58,7 +63,7 @@ export function renameTitleToFileName(title: string, oldName: string): string {
   return hasExt ? safe : `${safe}${extOfName(oldName)}`
 }
 
-/** 卡面标题：结构文件（试卷 / 课堂 / 超级文档）不把扩展名塞进标题，普通文件跟文件名走 */
+/** Card face title: structural files (paper / classroom / super doc) do not put the extension in the title; plain files follow the file name */
 function titleForRenamedFile(fileName: string, viewer: NodeRecord<'file'>['data']['viewer']): string {
   if (viewer) return stripKnownExt(fileName)
   return fileName
@@ -106,7 +111,7 @@ function aliasUrlOf(oldUrl: string, newFileName: string): string {
   return `@${parsed.alias}/${[...parts, newFileName].join('/')}`
 }
 
-/** 页签里指向这份文件的本地页签：路径、标题与页签 id 一起换掉（id 由 tabKey 算出） */
+/** Local tabs pointing at this file: path, title, and tab id swapped together (id derived from tabKey) */
 function patchLocalTabs(store: LearnStore, nodeId: string, oldAbs: string, newAbs: string, title: string): LearnStore {
   const oldKey = normalizedPath(oldAbs)
   const renames = new Map<string, string>()
@@ -191,7 +196,7 @@ export async function renameFileNodeInStore(
     if (!moved.ok) return { ok: false, error: `改名失败：无法移动「${oldName}」${moved.error ? '：' + moved.error : ''}` }
   }
 
-  // `@files` 的清单跟着改；失败就把文件挪回去，保持盘上与清单一致
+  // The `@files` manifest follows the rename; on failure move the file back, keeping disk and manifest in agreement
   if (parseAlias(url)?.alias === 'files') {
     const manifest = await readGoalFilesManifest(store, node.goalId)
     const parsed = parseAlias(url)
@@ -221,13 +226,13 @@ export async function renameFileNodeInStore(
   }
 
   const newUrl = isAbsolutePath(url) || !parseAlias(url) ? newAbs : aliasUrlOf(url, newName)
-  /* URL 已经能说明是结构文件时，即使旧节点漏了 viewer 也不要把 .exam.xml 写进标题 */
+  /* When the URL already shows it is a structural file, do not write .exam.xml into the title even if the old node missed the viewer */
   const viewer =
     node.data.viewer ??
     (/\.exam\.xml$/i.test(newName) ? 'exam' : /\.lesson\.xml$/i.test(newName) ? 'classroom' : undefined)
   const newTitle = titleForRenamedFile(newName, viewer)
 
-  // 所有指向同一真实文件的文件卡一起换 url；只有被改名的那张改标题
+  // All file cards pointing at the same real file swap url together; only the renamed card changes its title
   let state = getV4Graph(store)
   const warnings: string[] = []
   for (const rec of Object.values(state.nodes)) {
@@ -237,7 +242,7 @@ export async function renameFileNodeInStore(
     const recRef = resolveFileUrlRef(data.url, { goalId: rec.goalId, nodeId: rec.id })
     const recAbs = recRef ? (recRef.kind === 'absolute' ? recRef.path : userAbsPath(recRef.path)) : null
     if (!recAbs || normalizedPath(recAbs) !== normalizedPath(oldAbs)) continue
-    // 同一份文件可能被不同写法的卡引用（@files / @workspace / 绝对路径）：各自保留原来的别名。
+    // The same file may be referenced by cards written differently (@files / @workspace / absolute path): each keeps its original alias.
     const recNewUrl = isAbsolutePath(data.url) || !parseAlias(data.url) ? newAbs : aliasUrlOf(data.url, newName)
     const patch: NodePatch = {
       ...(rec.id === nodeId ? { title: newTitle } : {}),
@@ -249,9 +254,10 @@ export async function renameFileNodeInStore(
     const r = updateNode(state, rec.id, patch)
     if (!r.ok) {
       /*
-       * 文件已经挪到 newAbs 了，这之后的失败再回 ok:false 会让调用方拿旧 store 落盘，
-       * 节点就永远指向一个不存在的旧路径（用户点开「路径有问题，找不到了」）。
-       * 所以只跳过这一张卡并留痕，不许把已经发生的移动丢掉。
+       * The file has already moved to newAbs; a later failure returning ok:false would let the caller
+       * persist with the old store, so the node forever points at a nonexistent old path (the user
+       * opens it to 'path problem, not found'). So only skip this one card and leave a trace; the move
+       * already done must not be thrown away.
        */
       warnings.push(`文件已改名为「${newName}」，但节点 ${rec.id} 的路径没跟上：${r.error}`)
       continue
@@ -262,7 +268,7 @@ export async function renameFileNodeInStore(
   const patchedRef = patched ? resolveFileUrlRef(patched.data.url, { goalId: patched.goalId, nodeId: patched.id }) : null
   const patchedAbs = patchedRef ? (patchedRef.kind === 'absolute' ? patchedRef.path : userAbsPath(patchedRef.path)) : ''
   if (!patchedAbs || normalizedPath(patchedAbs) !== normalizedPath(newAbs)) {
-    // 连被改名的这张都没跟上：文件已移动，必须让调用方看到真实的错误，而不是假装成功
+    // Even the renamed card did not catch up: the file has moved, and the caller must see the real error, not a fake success
     return {
       ok: false,
       error: `文件已移动到「${newAbs}」，但节点路径没更新（${warnings[0] ?? '节点写入被拒'}）；请重新选择文件或手动修正路径`,

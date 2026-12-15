@@ -1,10 +1,11 @@
 /**
- * 基于浏览器/Electron 原生 Web Speech API 的 TTS 适配器。
+ * TTS adapter on the browser/Electron native Web Speech API.
  *
- * 特点：
- * - 零依赖、零网络请求、零 API Key；
- * - 纯端侧调用操作系统内置 TTS 引擎（如 Windows SAPI / Microsoft Natural Voices）；
- * - 开箱即用，是响应最快、可用性最高的保底适配器。
+ * Traits:
+ * - zero dependencies, zero network requests, zero API key;
+ * - calls the OS built-in TTS engine purely on-device (e.g. Windows SAPI / Microsoft Natural
+ *   Voices);
+ * - works out of the box; the fastest-responding and most available fallback adapter.
  */
 
 import { cleanTextForSpeech } from '../cleanText'
@@ -28,7 +29,7 @@ export class WebSpeechAdapter implements TTSAdapter {
     const synth = window.speechSynthesis
     let voices = synth.getVoices()
 
-    // Chromium 中 getVoices 首次调用可能为空，需等待 voiceschanged 事件
+    // In Chromium, getVoices may return empty on the first call; wait for the voiceschanged event
     if (voices.length === 0) {
       await new Promise<void>((resolve) => {
         const handler = () => {
@@ -37,7 +38,7 @@ export class WebSpeechAdapter implements TTSAdapter {
           resolve()
         }
         synth.addEventListener('voiceschanged', handler)
-        // 500ms 超时保底
+        // 500ms timeout as fallback
         setTimeout(() => {
           synth.removeEventListener('voiceschanged', handler)
           resolve()
@@ -69,7 +70,7 @@ export class WebSpeechAdapter implements TTSAdapter {
     if (!cleaned) return
 
     const synth = window.speechSynthesis
-    // 某些 Chromium 版本在后台挂起时可能会卡在 paused 状态，先 cancel 彻底复位
+    // Some Chromium versions may hang in paused state while suspended in the background; cancel first to reset fully
     synth.cancel()
 
     const utter = new SpeechSynthesisUtterance(cleaned)
@@ -80,13 +81,13 @@ export class WebSpeechAdapter implements TTSAdapter {
     if (options?.pitch) utter.pitch = Math.max(0.5, Math.min(2.0, options.pitch))
     if (options?.volume) utter.volume = Math.max(0.0, Math.min(1.0, options.volume))
 
-    // 选择音色：若指定了 voiceId 则查找匹配；否则优先选中文自然人声
+    // Pick the voice: look up a match if voiceId is given; otherwise prefer a natural Chinese voice
     const voices = synth.getVoices()
     if (options?.voiceId) {
       const match = voices.find((v) => v.voiceURI === options.voiceId || v.name === options.voiceId)
       if (match) utter.voice = match
     } else {
-      // 优先匹配中文语言的音色（如 Xiaoxiao, Yaoyao, Huihui 或 zh-CN）
+      // Prefer voices matching the Chinese language (e.g. Xiaoxiao, Yaoyao, Huihui, or zh-CN)
       const preferred =
         voices.find((v) => v.lang.startsWith('zh') && (v.name.includes('Natural') || v.name.includes('Xiaoxiao') || v.name.includes('Yunxi'))) ||
         voices.find((v) => v.lang.startsWith('zh')) ||
@@ -107,7 +108,7 @@ export class WebSpeechAdapter implements TTSAdapter {
       }
 
       utter.onerror = (e) => {
-        // 'canceled' / 'interrupted' 通常是用户主动 stop() 触发的，不作为异常抛出
+        // 'canceled' / 'interrupted' are usually triggered by an explicit stop(); do not throw them as exceptions
         if (e.error === 'canceled' || e.error === 'interrupted') {
           this.isSpeaking = false
           this.currentUtterance = null

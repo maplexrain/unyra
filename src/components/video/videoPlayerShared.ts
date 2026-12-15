@@ -1,11 +1,13 @@
 /*
- * 这个文件负责：VideoPlayer 的**常量与本地存储读取**——倍速预设档位、中心播放
- * 气泡时长，以及音量/静音/倍速/字幕字号各项设置的 localStorage key 与容错读取。
- * 原样搬自 VideoPlayer.tsx 的常量区块（注释一并带走），供门面与各子模块共用。
+ * This file owns VideoPlayer's **constants and local-storage reads** — playback-speed preset
+ * tiers, center playback bubble duration, and the localStorage keys and fault-tolerant reads
+ * for volume / mute / speed / subtitle font size.
+ * Moved over unchanged from the constants block in VideoPlayer.tsx (comments came with it),
+ * shared by the facade and the sub-modules.
  */
 
 export const SPEED_PRESETS = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0]
-/** 中心播放/暂停气泡的完整时长（与 motion.css 的 moji-center-pop 对齐：淡入+停留+淡出） */
+/** Full duration of the center play/pause bubble (aligned with moji-center-pop in motion.css: fade-in + hold + fade-out) */
 export const CENTER_FEEDBACK_MS = 700
 export const VOLUME_STORAGE_KEY = 'moji.video.volume'
 export const MUTED_STORAGE_KEY = 'moji.video.muted'
@@ -19,7 +21,7 @@ export const readStoredVolume = (): number => {
       if (Number.isFinite(num) && num >= 0 && num <= 1) return num
     }
   } catch {
-    // 忽略
+    // Ignore the error
   }
   return 1
 }
@@ -40,7 +42,7 @@ export const readStoredRate = (): number => {
       if (Number.isFinite(num) && num >= 0.25 && num <= 3.0) return num
     }
   } catch {
-    // 忽略
+    // Ignore the error
   }
   return 1.0
 }
@@ -54,7 +56,7 @@ export const readStoredSubtitleScale = (): number => {
       if (Number.isFinite(num) && num >= 0.5 && num <= 2.5) return num
     }
   } catch {
-    // 忽略
+    // Ignore the error
   }
   return 0.8
 }

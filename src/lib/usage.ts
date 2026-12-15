@@ -1,15 +1,15 @@
 /**
- * token 用量的展示口径。
+ * Display rules for token usage.
  *
- * 三个数各有用处，别混：
- * - 单条回复：这一轮最后一跳的输入（= 此刻上下文占用）与命中率；
- * - 整个对话：所有回复累加的总量，以及按输入量加权的平均命中率
- *   （直接对每条命中率求平均会让「只发了一句话」的那条与「读了一整篇笔记」
- *   的那条一样重，明显失真）。
+ * The three numbers each serve a purpose; do not mix them:
+ * - Single reply: this round's last-hop input (= current context occupancy) and hit rate;
+ * - Whole conversation: totals accumulated across all replies, and the average hit rate weighted by
+ *   input amount (averaging each reply's hit rate directly makes a one-liner weigh the same as one
+ *   that read a whole note, which is clearly distorted).
  */
 import type { MessageUsage } from '../agent/types'
 
-/** 1234 → 1.2k；1000000 → 1M；不到一千就原样 */
+/** 1234 → 1.2k; 1000000 → 1M; below a thousand, verbatim */
 export function formatTokens(n: number): string {
   if (!Number.isFinite(n) || n <= 0) return '0'
   if (n < 1000) return String(Math.round(n))
@@ -22,7 +22,7 @@ export function formatPercent(rate: number): string {
   return Math.round(rate * 100) + '%'
 }
 
-/** 单条回复的命中率；没有输入就没有命中率 */
+/** Hit rate of a single reply; no input means no hit rate */
 export function hitRateOf(u: MessageUsage): number | null {
   const total = u.cacheReadTokens + u.cacheMissTokens
   return total > 0 ? u.cacheReadTokens / total : null
@@ -39,7 +39,7 @@ export interface UsageTotals {
   messages: number
 }
 
-/** 把一个对话里所有回复的账合起来 */
+/** Combine all replies in one conversation into one account */
 export function totalUsage(list: MessageUsage[]): UsageTotals | null {
   if (!list.length) return null
   const sum: UsageTotals = {
@@ -57,7 +57,7 @@ export function totalUsage(list: MessageUsage[]): UsageTotals | null {
     sum.output += u.outputTokens
     sum.cacheRead += u.cacheReadTokens
     sum.cacheMiss += u.cacheMissTokens
-    // 上下文占用取最后一条：那才是「现在」
+    // Context occupancy takes the last reply: that is 'now'
     sum.contextTokens = u.contextTokens
     if (u.contextWindow) sum.contextWindow = u.contextWindow
     sum.estimated = sum.estimated || u.estimated
@@ -65,13 +65,13 @@ export function totalUsage(list: MessageUsage[]): UsageTotals | null {
   return sum
 }
 
-/** 加权平均命中率：命中量 ÷ 输入量 */
+/** Weighted average hit rate: hits ÷ input amount */
 export function averageHitRate(t: UsageTotals): number | null {
   const total = t.cacheRead + t.cacheMiss
   return total > 0 ? t.cacheRead / total : null
 }
 
-/** 上下文占用百分比；窗口未知时返回 null（界面只显示绝对值） */
+/** Context occupancy percentage; null when the window is unknown (UI shows absolute value only) */
 export function contextRatio(t: { contextTokens: number; contextWindow: number }): number | null {
   if (!t.contextWindow || t.contextTokens <= 0) return null
   return Math.min(1, t.contextTokens / t.contextWindow)

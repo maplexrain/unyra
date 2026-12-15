@@ -1,9 +1,10 @@
 /**
- * 挂在 Agent 实体上的专属提示词。
+ * Dedicated prompts attached to an Agent entity.
  *
- * 它不是提示词文件：正文直接存在 profile.prompts 里，跟着 setting.yaml 一起落盘，
- * 因此可以在这里直接新建 / 编辑 / 删除，不需要打开本地文件页签。按 role / work 分层，
- * 只注入对应层的系统提示词。
+ * This is not a prompt file: the body lives directly in profile.prompts and is persisted
+ * alongside setting.yaml, so prompts can be created / edited / deleted here without opening
+ * a local-file tab. They are split into role / work layers, and only the matching layer's
+ * system prompt is injected.
  */
 import { useState } from 'react'
 import { Check, FileText, PenLine, Plus, Trash2, X } from 'lucide-react'

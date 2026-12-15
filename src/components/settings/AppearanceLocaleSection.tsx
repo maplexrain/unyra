@@ -1,8 +1,9 @@
 /**
- * 设置 → 外观：界面语言分区。
+ * Settings → Appearance: interface language section.
  *
- * 从 AppearancePanel 拆出的展示组件：负责语言卡片网格与语言包目录操作按钮，
- * 状态与回调由门面 AppearancePanel 持有并逐项传入。
+ * Presentational component split out of AppearancePanel: owns the language card grid and the
+ * language-pack directory action button; state and callbacks are held by the AppearancePanel
+ * facade and passed in per item.
  */
 
 import { Check, FilePlus, FolderOpen, Languages, RefreshCw } from 'lucide-react'
@@ -25,9 +26,9 @@ const LOCALE_INFO: Record<string, { sub: string }> = {
 interface Props {
   locale: Locale
   onToast: (msg: string) => void
-  /** 当前子 tab 是否处于高亮态（由门面按 highlightSubTab 计算） */
+  /** Whether the current sub tab is highlighted (computed by the facade from highlightSubTab) */
   highlighted: boolean
-  /** 高亮动画用的 key（由门面按 highlightSubTab 计算） */
+  /** Key for the highlight animation (computed by the facade from highlightSubTab) */
   highlightKey: string
 }
 

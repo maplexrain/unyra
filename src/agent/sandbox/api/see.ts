@@ -1,16 +1,18 @@
 /**
- * 这个文件负责什么：视觉输入 api 的装配（see.*，见 learn/see）——看图 / 看 PDF 页。
- * 字符串、对象与数组批量写法都收（normalizeSeeItem 负责整形），图片本身由宿主挂到
- * 下一跳视觉通道；批量写法里的附图上限（MAX_TOOL_IMAGES）与说明话术是敏感口径。
+ * What this file owns: assembly of the vision input api (see.*, see learn/see) — view an
+ * image / a PDF page. String, object, and array batch forms are all accepted (normalizeSeeItem
+ * shapes them); the images themselves are attached by the host to the next-hop vision channel.
+ * The attached-image cap in the batch form (MAX_TOOL_IMAGES) and the wording are sensitive
+ * rules.
  */
 import { asRecord, asText } from '../refs'
 import { wrapApi } from '../wrap'
 import { MAX_TOOL_IMAGES } from '../../types'
 import type { SandboxCall, SandboxOptions } from '../types'
 
-/** 视觉输入域：see */
+/** Vision input domain: see */
 export function installSee(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {
-  // 看图 / 看 PDF 页（顶层 api）：字符串、对象与数组批量写法都收，图片本身由宿主挂到下一跳（见 learn/see）
+  // View an image / a PDF page (top-level api): string, object, and array batch forms accepted; images themselves are attached by the host to the next hop (see learn/see)
   if (opts.see) {
     const see = opts.see
     const normalizeSeeItem = (item: unknown): any => {

@@ -1,57 +1,65 @@
 /**
- * 这个文件负责什么：沙箱类型契约的**考试（exam）**组——出题载荷、考试工具依赖、
- * 阶段动作与阶段表 EXAM_ACTIONS（全目录唯一的运行时值）。
- * 原先与其它组同写在 src/agent/sandbox/types.ts，按 API 能力组拆到这里；形状逐字未动，
- * 对外一律经门面 src/agent/sandbox/types.ts 原样转出，调用方 import 路径不变。
+ * This file owns the exam group of the sandbox type contract: question payloads,
+ * exam tool dependencies, stage actions, and the EXAM_ACTIONS stage table (the
+ * only runtime value in this directory).
+ *
+ * It was split out of src/agent/sandbox/types.ts by API capability group. Shapes
+ * are unchanged and everything is re-exported verbatim through the
+ * src/agent/sandbox/types.ts facade, so callers keep their import paths.
  */
 
-/** 出题请求：字段一律 unknown，校验交给 learn/exam 的 normalize* */
+/** Exam request: every field stays unknown; validation is delegated to learn/exam's normalize* */
 export interface CreateExamPayload {
   title?: unknown
   kind?: unknown
   level?: unknown
   /**
-   * 时限（分钟）。随堂小测不用给（不限时）；其余必给，且不得低于题目数 × 2——
-   * 下限由 learn/exam 的 resolveExamMinutes 强制，不是提示词里的君子协定。
+   * Time limit (minutes). Quizzes omit it (untimed); every other kind must give
+   * one, no lower than question count × 2 — the floor is enforced by
+   * learn/exam's resolveExamMinutes, not a gentlemen's agreement in the prompt.
    */
   minutes?: unknown
   questions: unknown
 }
 
-/** 考试工具依赖：由学习工作区注入，沙箱本身不直接碰 store 结构 */
+/** Exam tool dependencies: injected by the learning workspace; the sandbox itself never touches the store structure */
 export interface ExamToolDeps {
   stage: () => 'idle' | 'grading'
   createExam: (payload: CreateExamPayload) => { ok: boolean; message: string }
-  /** 读卷；给 attemptId 就读那一次考试（判分与讲解时要看某一次的历史记录）；offset/limit 分页 */
+  /** Read an exam; with attemptId it reads that specific attempt (grading and explanations need one attempt's history); offset/limit pagination */
   readExam: (query?: string | { attemptId?: string; offset?: number; limit?: number }) => string
   gradeExam: (payload: unknown) => { ok: boolean; message: string; result?: Record<string, unknown> }
-  /** 顺时针旋转整张手写答卷 */
+  /** Rotate the whole handwritten answer sheet clockwise */
   rotateSheet?: (payload: unknown) => Promise<unknown>
-  /** 裁切手写答案定位红框预检 */
+  /** Pre-check the crop red box around handwritten answers */
   previewCrop?: (payload: unknown) => Promise<unknown>
-  /** 裁切手写答案图片并贴在对应题目上 */
+  /** Crop the handwritten answer image and paste it onto the matching question */
   cropAnswer?: (payload: unknown) => Promise<{ ok: boolean; message: string; croppedPath?: string }>
-  /** 写错题讲解：判分之后的第二步，落在同一次考试上（显示在试卷副本页签里） */
+  /** Write the explanation for wrong answers: the second step after grading, recorded on the same attempt (the record is an independent HTML file node under the paper) */
   explainExam: (payload: unknown) => { ok: boolean; message: string }
-  /** 删一份试卷；只认「一次都没考过」的，考过的要用户在界面上删，见 learn/exam 的 examDeleteBlock */
+  /** Delete an exam paper; only accepts one that has never been graded — graded papers must be deleted by the user in the UI, see examDeleteBlock in learn/exam */
   deleteExam: (examId?: string) => { ok: boolean; message: string }
 }
 
 export type ExamAction = 'create' | 'grade' | 'cropAnswer' | 'previewCrop' | 'rotateSheet' | 'explain' | 'delete'
 
 /**
- * 阶段只约束**写**（出题 / 判分 / 作废）：有卷待阅时不能再出卷，反之亦然，
- * 模型因此不会在作答途中又出一份新卷，也不会重复阅卷。
+ * Stages constrain only writes (create / grade / void): with papers awaiting
+ * grading, no new paper can be created, and vice versa, so the model neither
+ * produces a fresh paper mid-answer nor grades twice.
  *
- * **读（exam.read）不在这张表里**，任何时候都开放。它原先只在「待阅卷」时可用，
- * 于是刚出完题想核对一下题目、或看看有没有卷子，得到的都是一句「当前没有待阅卷的试卷」
- * ——而这句「没有」还被算成一次调用失败。一次真实运行里模型因此连烧两轮才确认卷子建没建成
- * （见 failureHeader 与 learn/useAgent 里 read 那一段的注释）。
+ * Reads (exam.read) are not in this table and stay open at any time. It used to
+ * be available only while papers awaited grading, so right after generating a
+ * paper, checking the questions or looking for existing papers returned only
+ * a "no paper awaiting grading" message — and that "no" counted as a failed
+ * call. In a real run the model thus burned two extra turns just to confirm
+ * whether the paper was created (see failureHeader and the read comment in
+ * learn/useAgent).
  */
 export const EXAM_ACTIONS: Record<'idle' | 'grading', ExamAction[]> = {
   idle: ['create', 'delete'],
-  // 判分与讲解是一套工作流的两步，必须同一阶段都放行；第二步在第一次调用之后仍是 grading
-  // 判分、手写答卷旋转、红框预检、裁切贴题与讲解是一套工作流的环节，同一阶段都放行
+  // Grading and explanation are two steps of one workflow: both must be allowed in the same stage; the second step stays in grading after the first call
+  // Grading, sheet rotation, crop pre-check, crop-and-paste, and explanation are stages of the same workflow, all allowed in the same stage
   grading: ['grade', 'rotateSheet', 'previewCrop', 'cropAnswer', 'explain'],
 }
 

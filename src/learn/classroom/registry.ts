@@ -1,13 +1,14 @@
 /**
- * 课堂组件 / 动效 / 音效注册中心 (Classroom Registry)
+ * Classroom component / effect / sound registry (Classroom Registry).
  *
- * 内置项在 builtinCatalog 与 sfxLibrary；外部项统一是用户目录 `doc-design/*.tsx` 里的
- * 外部 TSX 文件（由 lib/externalModules 动态加载、保存后热更新），不再写 localStorage。
+ * Built-ins are in builtinCatalog and sfxLibrary; external items are uniformly
+ * external TSX files in the user directory `doc-design/*.tsx` (dynamically loaded by
+ * lib/externalModules, hot-updated after save), no longer written to localStorage.
  *
- * 一个文件声明一种 kind：
- * - classroom-component：React component
- * - classroom-animation：Anime.js keyframes
- * - classroom-sound：play(v, kit) 的 WebAudio 合成配方
+ * One file declares one kind:
+ * - classroom-component: React component
+ * - classroom-animation: Anime.js keyframes
+ * - classroom-sound: a WebAudio synth recipe of play(v, kit)
  */
 import {
   classroomAnimationTemplate,
@@ -33,9 +34,9 @@ export interface ClassroomComponentDef {
   source: 'builtin' | 'external' | 'plugin'
   defaultProps?: Record<string, string>
   example: string
-  /** 外部组件：真正被渲染的 React 组件 */
+  /** External component: the React component actually rendered */
   component?: ExternalClassroomComponentDef['component']
-  /** 外部 TSX 文件（相对当前用户目录） */
+  /** External TSX file (relative to the current user directory) */
   file?: string
   createdAt?: number
 }
@@ -86,7 +87,7 @@ function notify(): void {
 
 subscribeExternalModules(notify)
 
-/** 订阅课堂注册表变化（外部 TSX 热更新也算） */
+/** Subscribe to classroom registry changes (external TSX hot update counts) */
 export function subscribeClassroomRegistry(cb: Listener): () => void {
   listeners.add(cb)
   return () => listeners.delete(cb)
@@ -150,7 +151,7 @@ function externalSounds(): ClassroomSoundDef[] {
   })
 }
 
-/** 查询所有已注册教学组件（包括内置与外部） */
+/** Query all registered teaching components (built-in and external) */
 export type ListedClassroomComponent = Omit<ClassroomComponentDef, 'source'> & {
   source: 'builtin' | 'external'
 }
@@ -176,7 +177,7 @@ export function listClassroomComponents(filter?: {
   return list as ListedClassroomComponent[]
 }
 
-/** 查询所有已注册动效（包括内置与外部） */
+/** Query all registered effects (built-in and external) */
 export function listClassroomAnimations(filter?: {
   source?: 'builtin' | 'external'
   query?: string
@@ -198,7 +199,7 @@ export function listClassroomAnimations(filter?: {
   return list
 }
 
-/** 获取单项组件定义 */
+/** Get a single component definition */
 export function getClassroomComponent(tag: string): ClassroomComponentDef | undefined {
   const cleanTag = tag.trim().toLowerCase()
   return (
@@ -208,7 +209,7 @@ export function getClassroomComponent(tag: string): ClassroomComponentDef | unde
   )
 }
 
-/** 获取单项动效定义 */
+/** Get a single effect definition */
 export function getClassroomAnimation(verb: string): ClassroomAnimationDef | undefined {
   const cleanVerb = verb.trim().toLowerCase()
   return (
@@ -217,7 +218,7 @@ export function getClassroomAnimation(verb: string): ClassroomAnimationDef | und
   )
 }
 
-/** 获取外部音效（内置音效仍从 sfxLibrary 取；重名时外部优先由引擎决定） */
+/** Get an external sound (built-ins still come from sfxLibrary; external wins on name collision, decided by the engine) */
 export function getExternalClassroomSound(name: string): ClassroomSoundDef | undefined {
   const clean = name.trim().toLowerCase()
   return externalSounds().find((s) => s.name.toLowerCase() === clean)
@@ -237,7 +238,7 @@ export function listExternalClassroomSounds(filter?: { query?: string }): Classr
   return list
 }
 
-/** 注册外部自定义教学组件（写 doc-design/classroom-component--<tag>.tsx） */
+/** Register an external custom teaching component (write doc-design/classroom-component--<tag>.tsx) */
 export async function registerClassroomComponent(def: {
   tag: string
   name: string
@@ -270,7 +271,7 @@ export async function registerClassroomComponent(def: {
   return { ok: true, message: `成功注册组件 <${cleanTag}>（${written.file}）`, file: written.file }
 }
 
-/** 注册外部自定义动效（写 doc-design/classroom-animation--<verb>.tsx） */
+/** Register an external custom animation (write doc-design/classroom-animation--<verb>.tsx) */
 export async function registerClassroomAnimation(def: {
   verb: string
   name: string
@@ -307,7 +308,7 @@ export async function registerClassroomAnimation(def: {
   return { ok: true, message: `成功注册动效 ${cleanVerb}（${written.file}）`, file: written.file }
 }
 
-/** 注册外部自定义音效（写 doc-design/classroom-sound--<name>.tsx） */
+/** Register an external custom sound (write doc-design/classroom-sound--<name>.tsx) */
 export async function registerClassroomSound(def: {
   name: string
   label: string
@@ -345,7 +346,7 @@ export async function registerClassroomSound(def: {
   return { ok: true, message: `成功注册音效 ${cleanName}（${written.file}）`, file: written.file }
 }
 
-/** 直接新建课堂组件模板文件（唯一 tag + 可运行模板），调用方打开源码即可编辑。 */
+/** Create a classroom component template file directly (unique tag + runnable template); the caller opens the source to edit. */
 export async function createClassroomComponentFile(): Promise<{ ok: boolean; message?: string; file?: string }> {
   const tag = externalModuleSeed('ui-new').toLowerCase()
   return registerClassroomComponent({
@@ -355,7 +356,7 @@ export async function createClassroomComponentFile(): Promise<{ ok: boolean; mes
   })
 }
 
-/** 直接新建课堂动效模板文件（唯一 verb + Anime.js 关键帧）。 */
+/** Create a classroom animation template file directly (unique verb + Anime.js keyframes). */
 export async function createClassroomAnimationFile(): Promise<{ ok: boolean; message?: string; file?: string }> {
   const verb = externalModuleSeed('new').toLowerCase()
   return registerClassroomAnimation({
@@ -365,7 +366,7 @@ export async function createClassroomAnimationFile(): Promise<{ ok: boolean; mes
   })
 }
 
-/** 直接新建课堂音效模板文件（唯一 name + play(v, kit) 模板）。 */
+/** Create a classroom sound template file directly (unique name + play(v, kit) template). */
 export async function createClassroomSoundFile(): Promise<{ ok: boolean; message?: string; file?: string }> {
   const name = externalModuleSeed('sound').toLowerCase()
   return registerClassroomSound({
@@ -375,14 +376,14 @@ export async function createClassroomSoundFile(): Promise<{ ok: boolean; message
   })
 }
 
-/** 注销外部自定义组件 */
+/** Deregister an external custom component */
 export async function unregisterClassroomComponent(tag: string): Promise<boolean> {  const record = getExternalModule('classroom-component', tag)
   if (!record) return false
   const res = await deleteExternalModuleFile(record.fileName)
   return res.ok
 }
 
-/** 注销外部自定义动效 */
+/** Deregister an external custom animation */
 export async function unregisterClassroomAnimation(verb: string): Promise<boolean> {
   const record = getExternalModule('classroom-animation', verb)
   if (!record) return false
@@ -390,7 +391,7 @@ export async function unregisterClassroomAnimation(verb: string): Promise<boolea
   return res.ok
 }
 
-/** 注销外部自定义音效 */
+/** Deregister an external custom sound */
 export async function unregisterClassroomSound(name: string): Promise<boolean> {
   const record = getExternalModule('classroom-sound', name)
   if (!record) return false

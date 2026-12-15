@@ -1,18 +1,21 @@
 /**
- * 外部文件的读写入口（拖进归一浏览的那些文本、DOCX、EPUB、媒体文件）。
+ * Read/write entry for external files (the text, DOCX, EPUB, and media files dragged into normalized
+ * browsing).
  *
- * 为什么不走 lib/storage：那套 API 的路径一律是**相对数据根**的，由主进程逐段校验
- * 并挡掉越界——而拖进来的文件本来就在用户自己的目录里，套不进去。主进程因此另开了
- * 一组 local:* 通道（见 electron/storage 的 LOCAL_TEXT_EXTS / LOCAL_MEDIA_EXTS），
- * 只认绝对路径，按扩展名放行文本、预览媒体与专用 DOCX/EPUB。
+ * Why not lib/storage: that API's paths are all relative to the data root, validated segment by
+ * segment by the main process, with out-of-bounds blocked — but dropped files already live in the
+ * user's own directories and cannot be fitted in. The main process therefore opens a separate set of
+ * local:* channels (see electron/storage LOCAL_TEXT_EXTS / LOCAL_MEDIA_EXTS), which accept only
+ * absolute paths and admit text, preview media, and dedicated DOCX/EPUB by extension.
  *
- * 这里只做三件事：转发、把「桥都没拿到」这种环境错误收成同一形状的失败、
- * 以及把拖拽事件里的 File 转成路径。调用方一律拿到 { ok, error } 而不是异常。
+ * This file does only three things: forwarding, collapsing environment errors such as 'bridge not
+ * obtained' into one failure shape, and converting a File from a drag event to a path. Callers
+ * always get { ok, error }, never an exception.
  */
 import { t } from '../i18n'
 import { native } from './native'
 
-/** 读取结果：失败时 error 是一句可以直接显示给用户的话 */
+/** Read result: on failure, error is a message ready to show the user directly */
 export interface LocalReadResult {
   ok: boolean
   content: string
@@ -23,15 +26,16 @@ type LocalFileWrittenListener = (path: string) => void
 const localFileWrittenListeners = new Set<LocalFileWrittenListener>()
 
 /**
- * 订阅「外部文本文件写成功」。数据目录里的 prompts/*.xml（兼容旧 .md）也会被当作本地文件编辑，
- * 它们需要知道保存发生了才能重新读回内容（见 agent/promptFileStore）。
+ * Subscribe to 'external text file written successfully'. prompts/*.xml in the data directory
+ * (legacy .md tolerated) are also edited as local files and need to know the save happened to reread
+ * the content (see agent/promptFileStore).
  */
 export function onLocalFileWritten(listener: LocalFileWrittenListener): () => void {
   localFileWrittenListeners.add(listener)
   return () => localFileWrittenListeners.delete(listener)
 }
 
-/** 读一个外部文件的全部文本 */
+/** Read all text of one external file */
 export async function readLocalFile(path: string): Promise<LocalReadResult> {
   try {
     const r = await native().local.read(path)
@@ -41,7 +45,7 @@ export async function readLocalFile(path: string): Promise<LocalReadResult> {
   }
 }
 
-/** 读本地媒体文件的结果（多媒体预览页签用，见 LocalDoc 的 media 视图） */
+/** Result of reading a local media file (used by the media preview tab, see LocalDoc's media view) */
 export interface LocalMediaRead {
   ok: boolean
   mime?: string
@@ -49,7 +53,7 @@ export interface LocalMediaRead {
   error?: string
 }
 
-/** 读一个外部媒体文件（图片 / 音频 / 视频）：回 mime 与 dataUrl，主进程限 200MB */
+/** Read one external media file (image / audio / video): returns mime and dataUrl; the main process caps 200MB */
 export async function readLocalMediaFile(path: string): Promise<LocalMediaRead> {
   try {
     const r = await native().local.readMedia(path)
@@ -60,9 +64,10 @@ export async function readLocalMediaFile(path: string): Promise<LocalMediaRead> 
 }
 
 /**
- * 读外部文件的原始字节（把文件复制进目标 files 目录时用）。
- * 走 local:readBytes：**不限扩展名**——任何能打开页签的文件（md / tex / docx / pdf…）
- * 都该能生成节点；媒体预览的 local:readMedia 只放行能渲染的那几种。
+ * Read raw bytes of an external file (used when copying the file into a target files directory).
+ * Goes through local:readBytes: **no extension restriction** — any file that can open a tab
+ * (md / tex / docx / pdf…) should be able to produce a node; the media-preview local:readMedia
+ * admits only the renderable kinds.
  */
 export async function readLocalFileBytes(
   path: string,
@@ -83,12 +88,14 @@ export async function readLocalFileBytes(
 }
 
 /**
- * 读外部本地文档旁边的一张图（绝对路径）：图片回 data URL，读不到 / 不是图片回 null。
+ * Read an image next to an external local doc (absolute path): image returns a data URL; unreadable /
+ * not an image returns null.
  *
- * 走 local:readAttach 这条通道：它本来就收任意绝对路径（附件选择的回读），图片扩展名
- * 直接给 dataUrl，还有 32MB 的体积上限。storage 那一组不行——它的路径必须落在数据
- * 目录之内，外部文档（在数据目录之外）的图片会被「路径不合法」拒掉。
- * 只被 lib/docImages 的 LocalDoc 解析器使用（边界夹在文档自己的目录内）。
+ * Goes through the local:readAttach channel: it already accepts any absolute path (read-back of
+ * attachment picks), image extensions yield dataUrl directly, with a 32MB size cap. The storage set
+ * cannot do this — its paths must stay inside the data directory, and images of external docs
+ * (outside it) are rejected as 'invalid path'. Used only by lib/docImages' LocalDoc parser (boundary
+ * clamped within the doc's own directory).
  */
 export async function readLocalImage(path: string): Promise<string | null> {
   try {
@@ -100,7 +107,7 @@ export async function readLocalImage(path: string): Promise<string | null> {
   }
 }
 
-/** 写回外部文件；成功返回 null，失败返回一句错误 */
+/** Write back to an external file; null on success, an error message on failure */
 export async function writeLocalFile(path: string, content: string): Promise<string | null> {
   try {
     const r = await native().local.write(path, content)
@@ -113,8 +120,8 @@ export async function writeLocalFile(path: string, content: string): Promise<str
 }
 
 /**
- * 写回外部二进制文件（内置 DOCX 编辑器保存用）。
- * 必须走 writeBytes：DOCX 是 ZIP，按文本写会把压缩包写坏。
+ * Write back an external binary file (built-in DOCX editor save).
+ * Must go through writeBytes: DOCX is a ZIP; writing it as text corrupts the archive.
  */
 export async function writeLocalFileBytes(path: string, bytes: Uint8Array): Promise<string | null> {
   try {
@@ -127,7 +134,7 @@ export async function writeLocalFileBytes(path: string, bytes: Uint8Array): Prom
   }
 }
 
-/** 在系统资源管理器里定位这个文件 */
+/** Locate this file in the system file explorer */
 export async function revealLocalFile(path: string): Promise<boolean> {
   try {
     const r = await native().local.reveal(path)
@@ -137,7 +144,7 @@ export async function revealLocalFile(path: string): Promise<boolean> {
   }
 }
 
-/** 从系统对话框挑几个本地文件；取消返回空数组 */
+/** Pick several local files from the system dialog; cancel returns an empty array */
 export async function pickLocalFiles(): Promise<string[]> {
   try {
     const r = await native().local.pick()
@@ -148,9 +155,10 @@ export async function pickLocalFiles(): Promise<string[]> {
 }
 
 /**
- * 拖拽事件里的 File → 磁盘上的绝对路径；不是磁盘文件（网页里的图、虚拟文件）时返回空串。
+ * File in a drag event → absolute path on disk; returns an empty string when not a disk file
+ * (image in a web page, virtual file).
  *
- * 走 preload 的 webUtils：Electron 32 起 File.path 已经没有了（见 lib/native 的说明）。
+ * Goes through preload's webUtils: since Electron 32 File.path is gone (see lib/native note).
  */
 export function droppedFilePath(file: File): string {
   try {
@@ -161,22 +169,23 @@ export function droppedFilePath(file: File): string {
 }
 
 /**
- * 以 baseFile 所在目录为基准解析一条相对路径（外部 md 里的 `[x](./docs/a.md)`）。
+ * Resolve a relative path against baseFile's directory (`[x](./docs/a.md)` in an external md).
  *
- * 为什么自己写而不用 path 模块：渲染层没有 Node 的 path（浏览器环境），而这条逻辑
- * 只有十几行——按 `/` 与 `\` 都能切（Windows 的绝对路径两种分隔符都可能出现），
- * 逐段消化 `.` 与 `..`，最后用 base 的分隔符拼回去。`..` 越出根时按根算（多退少补）。
+ * Why hand-written rather than the path module: the renderer has no Node path (browser environment),
+ * and this logic is only a dozen lines — split on both `/` and `\` (Windows absolute paths may carry
+ * either separator), consume `.` and `..` segment by segment, and reassemble with base's separator.
+ * `..` beyond the root stays at the root (clamp up or down).
  */
 export function resolveLocalPath(baseFile: string, rel: string): string {
   const sep = baseFile.includes('\\') ? '\\' : '/'
-  // 盘符（C:）算一段根，不吃 `..`：C:\a\.. 退到 C:\，再退也不该把盘符退掉
+  // The drive letter (C:) counts as a root segment and does not eat `..`: C:\a\.. rolls back to C:\, and further rollback must not remove the drive letter
   const isWinDrive = (seg: string) => /^[a-zA-Z]:$/.test(seg)
   const dir = baseFile.slice(0, Math.max(baseFile.lastIndexOf('/'), baseFile.lastIndexOf('\\')))
   const out: string[] = []
   const push = (seg: string) => {
     if (seg === '' || seg === '.') return
     if (seg === '..') {
-      // 退一级；根上（盘符、首段、空栈）就停在那儿
+      // Roll up one level; stop at the root (drive letter, first segment, empty stack)
       if (out.length > 1 || (out.length === 1 && !isWinDrive(out[0]))) out.pop()
       return
     }

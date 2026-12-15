@@ -1,8 +1,9 @@
 /**
- * 聊天副栏对内部组件暴露的打开入口。
+ * The open entry point exposed to internal components by the chat side pane.
  *
- * 单独成文件，避免 ChatSplitPane 同时导出组件与 hook 触发 Fast Refresh 规则；
- * 交付组件只认这个 context，不认识宿主布局。
+ * Kept in its own file so ChatSplitPane does not export both a component and a hook (which
+ * triggers Fast Refresh rules); the delivered components only know this context, not the host
+ * layout.
  */
 import { createContext, useContext } from 'react'
 import type { ChipPayload } from '../../../lib/chipSyntax'

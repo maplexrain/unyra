@@ -1,22 +1,27 @@
 /**
- * 内容渲染显示层（content surface）的**区间绑定**。
+ * **Range binding** for the content rendering surface.
  *
- * 这一层要解决的是同一件事在三种载体上的重复：Markdown 渲染出来的正文、纯文本预览、
- * PDF 文字层。它们都有「画给用户看的文字」和「这段文字在源文里是哪一段」两套坐标，
- * 而选词菜单、注解锚点、分栏跟随都只需要第二套坐标。以前每处自己拿文字去 `indexOf`，
- * 同一个词出现几次就各标各的；这里把它收成一条规则：
+ * This layer solves the duplication of one thing across three carriers: the Markdown-rendered body,
+ * the plain-text preview, and the PDF text layer. All have two coordinate sets — 'the text shown to
+ * the user' and 'which segment of the source this text is' — and the selection menu, annotation
+ * anchors, and column follow all only need the second. Previously each side did its own indexOf on
+ * text, and the same word occurring multiple times was marked each on its own; here it is consolidated
+ * into one rule:
  *
- * - 渲染后按**文档顺序**遍历文字节点，用一个只前进的游标在 surface 文本里各归其位
- *   （同一段文字出现多次也按出现顺序分配，不会都指向第一次）；
- * - 每一个文字节点把区间**向上合并**到它的所有祖先元素，元素上写
- *   `data-src-start` / `data-src-end`——这就是「元素在源码内容里对应的索引范围」；
- * - 选区 → 区间只认这两个属性/这份索引，不再重新全文搜索。
+ * - Walk text nodes in **document order** after rendering, and position each in the surface text
+ *   with a forward-only cursor (duplicate text is assigned by occurrence order, never all pointing to
+ *   the first);
+ * - Each text node **merges its range upward** into all its ancestor elements, which carry
+ *   `data-src-start` / `data-src-end` — 'the index range this element corresponds to in source
+ *   content';
+ * - Selection → range reads only these two attributes / this index; no full re-search.
  *
- * 「源文」对 Markdown 是 md 源码，对 PDF 是这一页的文字流（pdf.js 的 textContent 按
- * 顺序拼出来的那一串）。两者都允许渲染把连续空白折成一个空格，规则同 lib/sourceMap。
+ * 'Source' is the md source for Markdown, and this page's text stream for PDF (the string pdf.js
+ * textContent assembles in order). Both allow rendering to fold consecutive whitespace into one
+ * space, same rule as lib/sourceMap.
  *
- * 绑定是幂等的：重建正文、或者注解补丁在正文里插了新 span，再跑一遍即可；
- * 旧区间会先清掉，免得残留一个指向别处的范围。
+ * Binding is idempotent: after rebuilding the body, or after the annotation patch inserts new spans,
+ * just rerun; old ranges are cleared first so no stale range pointing elsewhere remains.
  */
 import { findFrom, offsetWithin } from '../sourceMap'
 
@@ -28,8 +33,9 @@ export interface SurfaceSpan {
 export type SurfaceKind = 'doc' | 'pdf' | 'plain'
 
 /**
- * 绑定要跳过的结构：公式排版件与图形/仿真组件里的字符与源文不同形，绑上去只会指错；
- * 代码块**不跳过**——它的文字与源文逐字相同，恰恰是最该有精确区间的一类。
+ * Structures the binding skips: typeset formulas and characters inside graphics/simulations differ
+ * from the source, so binding them only mispoints; code blocks are **not** skipped — their text matches
+ * the source verbatim, which is exactly the kind that most needs precise ranges.
  */
 const BIND_SKIP =
   'img, svg, canvas, .katex, .katex-display, .moji-plot, .moji-mermaid, .moji-pisc, [data-src-skip]'
@@ -38,7 +44,7 @@ const textSpans = new WeakMap<Text, SurfaceSpan>()
 const boundByRoot = new WeakMap<HTMLElement, Set<Text>>()
 const surfaceTexts = new WeakMap<HTMLElement, string>()
 
-/** 这个 DOM 是不是内容渲染显示层、是哪一种、对着哪一份文本 */
+/** Whether this DOM is a content rendering surface, which kind, and which text it corresponds to */
 export function markSurface(root: HTMLElement, kind: SurfaceKind, text: string): void {
   root.setAttribute('data-content-surface', kind)
   surfaceTexts.set(root, text)
@@ -90,7 +96,7 @@ function lastTextIn(node: Node): Text | null {
   return last
 }
 
-/** 选区端点落在元素上（整段被选中）时，取邻近的第一个/最后一个可绑定文字节点 */
+/** When a selection endpoint lands on an element (whole segment selected), take the nearest first/last bindable text node */
 function textFor(container: Node, offset: number, forward: boolean): Text | null {
   if (container.nodeType === 3) return container as Text
   const pick = (from: Node | null, back: boolean): Text | null => {
@@ -122,8 +128,8 @@ function mergeInto(el: HTMLElement | null, span: SurfaceSpan, stop: HTMLElement)
 }
 
 function clearRanges(root: HTMLElement): void {
-  // 上一次绑上、这一次没再对上的文字节点，索引必须一起作废：WeakMap 不能枚举，
-  // 但每个 root 记得住自己那份集合（正文重建后旧节点退役，集合跟着换）。
+  // Text nodes bound last time but not matched again must have their index invalidated together: WeakMap cannot be enumerated,
+  // but each root keeps its own set (after a body rebuild old nodes retire and the set is swapped).
   const prev = boundByRoot.get(root)
   if (prev) {
     for (const node of prev) textSpans.delete(node)
@@ -138,10 +144,12 @@ function clearRanges(root: HTMLElement): void {
 }
 
 /**
- * 把渲染后的文字流对回 surface 文本，给沿途每个元素写上源文区间。
+ * Map the rendered text stream back to the surface text, writing source ranges on every element
+ * along the way.
  *
- * 返回成功绑上的文字节点数（0 说明这份 DOM 与文本完全对不上，调用方不该假设有区间）。
- * 绑定失败不会中断后面的节点——一个公式占位、一处被改写过的引用，都只是那一小段没有区间。
+ * Returns the count of successfully bound text nodes (0 means this DOM does not match the text at all;
+ * the caller should not assume ranges exist). A binding failure does not interrupt later nodes — one
+ * formula placeholder or rewritten reference simply leaves that small segment without a range.
  */
 export function bindTextRanges(root: HTMLElement, text: string, kind: SurfaceKind): number {
   markSurface(root, kind, text)
@@ -176,7 +184,7 @@ function spanOfElement(el: Element | null): SurfaceSpan | null {
   return { start, end }
 }
 
-/** 某个 DOM 节点落在 surface 文本的哪一段（元素按最近的已绑定祖先算） */
+/** Which segment of the surface text a DOM node falls in (elements take their nearest bound ancestor) */
 export function surfaceSpanAt(node: Node | null): SurfaceSpan | null {
   if (!node) return null
   if (node.nodeType === 3) {
@@ -189,14 +197,14 @@ export function surfaceSpanAt(node: Node | null): SurfaceSpan | null {
 }
 
 /**
- * 选区 → surface 文本区间。
+ * Selection → surface text range.
  *
- * 起点取「选区第一个文字节点」内的偏移，终点取最后一个；跨段落、跨公式时中间被跳过的
- * 语法/公式自然被区间跨过。两个端点都绑不上（整篇 DOM 还没绑定）时返回 null，
- * 由调用方退回文字匹配或直接不认。
+ * The start offset is taken within the selection's first text node, the end within the last; skipped
+ * syntax/formula in between is naturally spanned by the range. Returns null when neither endpoint
+ * binds (whole DOM not bound yet); the caller falls back to text matching or drops it.
  *
- * `scope` 是调用方认识的容器（正文根、PDF 的页容器）：surface 根可能是它自己，
- * 也可能是它里面那一层渲染器（MarkdownView / PDF 文字层），这里两者都认。
+ * `scope` is the container the caller knows (body root, PDF page container): the surface root may be it
+ * itself, or the renderer layer inside it (MarkdownView / PDF text layer); both are accepted here.
  */
 export function selectionSpan(scope: HTMLElement, range: Range): SurfaceSpan | null {
   if (range.collapsed) return null
@@ -225,8 +233,8 @@ export function selectionSpan(scope: HTMLElement, range: Range): SurfaceSpan | n
   const start = startSpan.start + startOff
   const end = endSpan.start + endOff
   if (end <= start || end > text.length) {
-    // 端点落在同一个元素内、但映射不出字符差（零宽选区那样）时，只认这个元素**自己**
-    // 绑过区间；别再往上找祖先——那会把「只选了公式」放大成整段，标错一整段文字。
+    // When both endpoints fall in the same element but no character difference can be mapped (a zero-width selection), count only this element's own
+    // bound range; do not walk up to ancestors — that would blow up 'only the formula selected' into a whole segment, mis-marking a whole passage.
     const node = range.commonAncestorContainer
     const el = node.nodeType === 1 ? (node as Element) : node.parentElement
     if (el?.hasAttribute('data-src-start')) return spanOfElement(el)
@@ -235,7 +243,7 @@ export function selectionSpan(scope: HTMLElement, range: Range): SurfaceSpan | n
   return { start, end }
 }
 
-/** 选区所在的那一层内容渲染显示层：它自己，或它里面最近的/外层的 surface 根 */
+/** The content surface layer the selection sits in: itself, or the nearest/outermost surface root inside it */
 export function nearestSurface(scope: HTMLElement, node: Node | null): HTMLElement | null {
   const el = node ? (node.nodeType === 1 ? (node as Element) : node.parentElement) : null
   const up = el?.closest<HTMLElement>('[data-content-surface]')

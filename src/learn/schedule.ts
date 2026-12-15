@@ -1,64 +1,80 @@
 /**
- * 日程（schedule）：用户「某天某时间做什么」的提醒清单。
+ * Schedule: the user's reminder list of 'what to do at some time on some day'.
  *
- * 与专注模式的分工（两者都出现在顶栏，但回答的是两件事）：
- * - 专注模式是**守卫**：用户按下开始，它只管这一场学习有没有人盯着；
- * - 日程是**约定**：用户（或导师）先把它写下来，到点由宿主叫他。
+ * Division of labor with focus mode (both appear in the top bar, but answer two
+ * different things):
+ * - focus mode is the **guard**: once the user presses start, it only watches
+ *   whether this study session has someone keeping an eye on it;
+ * - the schedule is the **agreement**: the user (or the tutor) writes it down first,
+ *   and the host calls them when the time comes.
  *
- * 四条定死的规则，改这个文件之前先读一遍：
+ * Four fixed rules; read them once before changing this file:
  *
- * 1. **日程是用户级数据**（不挂目标）：今天几点做什么，与「在学哪门课」无关。
- *    整块存在 `state.json` 里（与专注记录同一套：没有磁盘镜像），目标删掉也不该带走它。
- * 2. **时间就是墙上时间**：不做「学习日」（凌晨 4 点为界）那一套折算——日程上的
- *    「23:30」就该在 23:30 响，而不是被算进第二天的学习日。日界一律按本地日历日。
- * 3. **提醒只响一次**：`remindAt` 到点之后进入「响铃中」，用户确认（完成）或
- *    稍后提醒（把 remindAt 往后推）才算收场。晚到太久的不再响——应用关了一整天，
- *    回来不该被十几条陈年日程轮番轰炸（见 `SCHEDULE_DUE_GRACE_MS`）。
- * 4. **agent 可以排日程**（api.schedule.*）：这是「帮用户安排」而不是「替用户执行」。
- *    到点提醒、确认、稍后提醒都在用户手里；agent 只负责把事项写进这张表。
+ * 1. **Schedule is user-level data** (not attached to a goal): what to do at what
+ *    time today is independent of 'which course I am studying'. The whole block
+ *    lives in `state.json` (same set as focus records: no disk mirror); deleting a
+ *    goal should not take it away.
+ * 2. **Time is wall-clock time**: no 'study day' conversion (4 a.m. boundary) — the
+ *    '23:30' on the schedule should ring at 23:30, not be folded into the next day's
+ *    study day. Day boundary always by the local calendar day.
+ * 3. **A reminder rings once only**: after `remindAt` is reached it enters
+ *    'ringing'; the user confirms (done) or snoozes (push remindAt later) to close
+ *    it. Those overdue too long no longer ring — the app was closed all day; coming
+ *    back should not be bombarded by a dozen stale schedules (see
+ *    `SCHEDULE_DUE_GRACE_MS`).
+ * 4. **The agent may schedule** (api.schedule.*): this is 'helping the user
+ *    arrange', not 'executing for the user'. Reminding, confirming, snoozing at
+ *    the time are all in the user's hands; the agent only writes the items into this
+ *    table.
  *
- * 一个刻意的取舍：日程**不进任何提示词**。系统提示词一字不变是前缀缓存命中的前提
- * （与 memory 同一条纪律），日程该由 agent 需要时自己 `api.schedule.list()` 取。
+ * One deliberate trade-off: the schedule **enters no prompt**. Keeping the system
+ * prompt byte-identical is the precondition for prefix-cache hits (same discipline
+ * as memory); the schedule should be fetched by the agent itself with
+ * `api.schedule.list()` when needed.
  */
 
 import type { LearnStore } from './types'
 import type { ScheduleOps } from '../agent/sandbox/types'
 
-/* ---------- 上限与默认值 ---------- */
+/* ---------- Limits and defaults ---------- */
 
-/** 标题上限：一行话说清「做什么」 */
+/** Title limit: one line saying clearly 'what to do' */
 export const SCHEDULE_TITLE_MAX = 200
-/** 备注上限：日程表里的第二条信息，够写「在哪儿、带什么」即可 */
+/** Note limit: the second piece of info on the schedule; enough for 'where, what to bring' */
 export const SCHEDULE_NOTE_MAX = 2_000
-/** 总条数上限：日程是约定，不是日志；超过时挤掉最久以前的已完成项 */
+/** Total entry limit: a schedule is an agreement, not a log; when exceeded, evict the oldest completed item */
 export const SCHEDULE_MAX_ITEMS = 1_000
 /**
- * 晚到多久还值得响。
+ * How late is still worth ringing.
  *
- * 应用关了一整天再打开时，昨天那几条不该轮番轰炸；而窗口藏在后台、机器睡了一觉
- * 醒来的十几分钟延迟必须照响。30 分钟是这两件事之间的分界。
+ * When the app was closed all day and reopened, yesterday's entries should not
+ * bombard one after another; but a dozen-minute delay from a background-hidden
+ * window or a machine that woke from sleep must still ring. 30 minutes is the
+ * boundary between the two.
  */
 export const SCHEDULE_DUE_GRACE_MS = 30 * 60_000
-/** 稍后提醒的几档（分钟）：界面上三颗按钮，agent 也可以照这三档说 */
+/** Snooze tiers (minutes): three buttons on the UI; the agent may also say one of these three tiers */
 export const SCHEDULE_SNOOZE_CHOICES = [5, 10, 30] as const
-/** 「提前多久提醒」的可选档位（分钟）：0 = 准点 */
+/** Selectable 'how early to remind' tiers (minutes): 0 = on time */
 export const SCHEDULE_REMIND_CHOICES = [0, 5, 10, 15, 30, 60] as const
 
-/* ---------- 铃声 ---------- */
+/* ---------- Ringtone ---------- */
 
 /**
- * 铃声预设：全部由 WebAudio 现场合成，不带音频文件。
+ * Ringtone presets: all synthesized live by WebAudio, no audio file bundled.
  *
- * 为什么不用 mp3：一个几百 KB 的音频文件要进安装包、要处理路径与编解码，而日程提醒
- * 需要的只是「几声不刺耳、听得见」的音——合成器几行代码就够，还能随时调音量。
- * 新增一档就是往这张表里加一个名字（播放实现在 lib/scheduleSound）。
+ * Why not mp3: a several-hundred-KB audio file has to enter the installer and deal
+ * with paths and codecs, while a schedule reminder only needs 'a few non-jarring,
+ * audible' tones — the synthesizer with a few lines of code suffices, and volume
+ * can be tuned anytime. Adding a tier means adding a name to this table (playback
+ * implementation in lib/scheduleSound).
  */
 export const SCHEDULE_SOUND_PRESETS = ['chime', 'bell', 'pulse', 'soft'] as const
 export type ScheduleSoundPreset = (typeof SCHEDULE_SOUND_PRESETS)[number]
 
 export interface ScheduleSound {
   preset: ScheduleSoundPreset
-  /** 音量 0~1（0 = 静音，只留视觉提醒） */
+  /** Volume 0~1 (0 = mute, visual reminder only) */
   volume: number
 }
 
@@ -67,24 +83,24 @@ export const DEFAULT_SCHEDULE_SOUND: ScheduleSound = { preset: 'chime', volume: 
 export const isScheduleSoundPreset = (v: unknown): v is ScheduleSoundPreset =>
   typeof v === 'string' && (SCHEDULE_SOUND_PRESETS as readonly string[]).includes(v)
 
-/* ---------- 数据模型 ---------- */
+/* ---------- Data model ---------- */
 
 export interface ScheduleItem {
   id: string
   title: string
-  /** 备注（可选）：地点、要带的东西、为什么约这一场 */
+  /** Note (optional): location, what to bring, why this meeting is arranged */
   note?: string
-  /** 开始时刻（epoch ms，本地墙上时间） */
+  /** Start time (epoch ms, local wall-clock) */
   startAt: number
-  /** 结束时刻（可选，只用于展示时长；没有就只显示开始时间） */
+  /** End time (optional, used only to show duration; without it only the start time shows) */
   endAt?: number
-  /** 提醒时刻（epoch ms）；默认等于 startAt */
+  /** Reminder time (epoch ms); defaults to startAt */
   remindAt: number
-  /** 完成（确认）时刻；null/缺省 = 还没完成 */
+  /** Completion (confirmation) time; null/omitted = not done yet */
   doneAt?: number
-  /** 稍后提醒过几次（展示用，不参与任何判定） */
+  /** How many times snoozed (display only, not part of any judgment) */
   snoozeCount?: number
-  /** 排这条日程时属于哪个目标（可选，纯标记，不影响可见性） */
+  /** Which goal this entry belonged to when scheduled (optional, plain marker, does not affect visibility) */
   goalId?: string
   createAt: number
   updateAt: number
@@ -100,34 +116,34 @@ export function emptySchedule(): ScheduleStore {
   return { version: 1, items: [], sound: { ...DEFAULT_SCHEDULE_SOUND } }
 }
 
-/** 读侧兜底：旧数据没有 schedule 字段时一律走空库（与 memory / focus 同一口径） */
+/** Read-side fallback: when legacy data has no schedule field, always use an empty store (same convention as memory / focus) */
 export const scheduleOf = (store: Pick<LearnStore, 'schedule'>): ScheduleStore => store.schedule ?? emptySchedule()
 
 export const scheduleSoundOf = (store: Pick<LearnStore, 'schedule'>): ScheduleSound => scheduleOf(store).sound
 
-/* ---------- 日历小工具（本地时区，不做学习日折算） ---------- */
+/* ---------- Calendar helpers (local timezone, no study-day conversion) ---------- */
 
 const pad2 = (n: number): string => String(n).padStart(2, '0')
 
-/** 某个时刻属于哪一天（本地日历日，YYYY-MM-DD） */
+/** Which day some time belongs to (local calendar day, YYYY-MM-DD) */
 export function dayKeyOf(at: number): string {
   const d = new Date(at)
   return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate())
 }
 
-/** 某一天的零点（本地时间） */
+/** Midnight of some day (local time) */
 export function dayStartOf(day: string): number {
   const [y, m, d] = day.split('-').map((x) => Number(x))
   return new Date(y, (m || 1) - 1, d || 1, 0, 0, 0, 0).getTime()
 }
 
-/** 某个时刻的「几点几分」（24 小时制，HH:mm） */
+/** The 'HH:mm' of some time (24-hour, HH:mm) */
 export function timeTextOf(at: number): string {
   const d = new Date(at)
   return pad2(d.getHours()) + ':' + pad2(d.getMinutes())
 }
 
-/** 解析 HH:mm（也收 H:mm）；越界回 null */
+/** Parse HH:mm (also accepts H:mm); out of range returns null */
 export function parseTimeText(text: string): { h: number; m: number } | null {
   const m = /^(\d{1,2}):(\d{2})$/.exec((text ?? '').trim())
   if (!m) return null
@@ -137,7 +153,7 @@ export function parseTimeText(text: string): { h: number; m: number } | null {
   return { h, m: min }
 }
 
-/** 某天某点（本地时间）；时分非法时回 NaN，由调用方判 */
+/** Some day at some hour (local time); NaN when the hour/minute are illegal, judged by the caller */
 export function atDayTime(day: string, time: string): number {
   const t = parseTimeText(time)
   if (!t) return NaN
@@ -145,36 +161,36 @@ export function atDayTime(day: string, time: string): number {
   return base + (t.h * 60 + t.m) * 60_000
 }
 
-/** 往前/往后挪几天（按日历日算，跨月与夏令时都不会错位） */
+/** Shift forward/back N days (by calendar day; no misalignment across months or DST) */
 export function shiftDay(day: string, delta: number): string {
   const [y, m, d] = day.split('-').map((x) => Number(x))
   const next = new Date(y, (m || 1) - 1, (d || 1) + delta, 12, 0, 0, 0)
   return dayKeyOf(next.getTime())
 }
 
-/** 是不是一个合法的 YYYY-MM-DD（形状对、日期真实存在） */
+/** Whether it is a legal YYYY-MM-DD (shape right, date really exists) */
 export function isDayKey(text: unknown): text is string {
   if (typeof text !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(text)) return false
   const at = dayStartOf(text)
   return Number.isFinite(at) && dayKeyOf(at) === text
 }
 
-/* ---------- 查询 ---------- */
+/* ---------- Query ---------- */
 
 const byStart = (a: ScheduleItem, b: ScheduleItem): number => a.startAt - b.startAt || a.createAt - b.createAt
 
-/** 某一天的全部日程（含已完成的；按开始时间升序） */
+/** All entries of some day (completed included; ascending by start time) */
 export function itemsOnDay(store: Pick<LearnStore, 'schedule'>, day: string): ScheduleItem[] {
   return scheduleOf(store)
     .items.filter((it) => dayKeyOf(it.startAt) === day)
     .sort(byStart)
 }
 
-/** 今天的日程 */
+/** Today's entries */
 export const todayItems = (store: Pick<LearnStore, 'schedule'>, now = Date.now()): ScheduleItem[] =>
   itemsOnDay(store, dayKeyOf(now))
 
-/** 接下来还没完成的那一条（含正在响的那条）；没有就 null */
+/** The next not-yet-done one (including the currently ringing one); null when none */
 export function nextItem(store: Pick<LearnStore, 'schedule'>, now = Date.now()): ScheduleItem | null {
   const list = scheduleOf(store)
     .items.filter((it) => !it.doneAt && it.remindAt > now)
@@ -183,10 +199,11 @@ export function nextItem(store: Pick<LearnStore, 'schedule'>, now = Date.now()):
 }
 
 /**
- * 此刻该响的那一条（没有就 null）。
+ * The one that should ring now (null when none).
  *
- * 判据三条：没完成、提醒时刻已到、且没晚过 grace。多条同时到点时按提醒时刻取最早的那条——
- * 一条一条来，用户确认掉一条，下一条自然浮上来。
+ * Three criteria: not done, reminder time reached, and not later than grace. When
+ * several are due at once, take the earliest by reminder time — one at a time;
+ * once the user confirms one, the next surfaces naturally.
  */
 export function dueItem(
   store: Pick<LearnStore, 'schedule'>,
@@ -199,7 +216,7 @@ export function dueItem(
   return list[0] ?? null
 }
 
-/** 这条是不是「已经错过」了（提醒时间过去太久，不会再响） */
+/** Whether it is 'already missed' (reminder time past too long, will not ring again) */
 export function isMissed(
   item: ScheduleItem,
   now = Date.now(),
@@ -208,7 +225,7 @@ export function isMissed(
   return !item.doneAt && now - item.remindAt > graceMs
 }
 
-/* ---------- 写入 ---------- */
+/* ---------- Write ---------- */
 
 export interface ScheduleInput {
   title: string
@@ -239,14 +256,15 @@ const cleanTitle = (raw: unknown): string =>
 const cleanNote = (raw: unknown): string =>
   typeof raw === 'string' ? raw.trim().slice(0, SCHEDULE_NOTE_MAX) : ''
 
-/** 时间戳是否可用（正的有限数） */
+/** Whether the timestamp is usable (positive finite number) */
 const usableAt = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0
 
 /**
- * 超出上限时挤掉谁：先丢「最久以前的已完成项」，再丢最久以前的未完成项。
+ * Who to evict when over the limit: first drop the oldest completed item, then the
+ * oldest not-done item.
  *
- * 不能简单地按创建时间砍——一张排了半年的日程表里，砍掉的可能是下个月那场考试，
- * 留下的全是三个月前已经做完的事。
+ * Cannot simply cut by creation time — in a half-year schedule, what gets cut might
+ * be next month's exam, leaving only things already done three months ago.
  */
 function trimItems(items: ScheduleItem[]): ScheduleItem[] {
   if (items.length <= SCHEDULE_MAX_ITEMS) return items
@@ -260,7 +278,7 @@ function trimItems(items: ScheduleItem[]): ScheduleItem[] {
   return keep.filter((x) => !doomed.has(x.id))
 }
 
-/** 新建一条；`now` 只用于 createAt/updateAt（提醒时刻由调用方算好传进来） */
+/** Create one; `now` is used only for createAt/updateAt (reminder time computed and passed in by the caller) */
 export function addScheduleItem(
   store: LearnStore,
   input: ScheduleInput,
@@ -286,7 +304,7 @@ export function addScheduleItem(
   return { store: { ...store, schedule: { ...s, items: trimItems([...s.items, item]) } }, item }
 }
 
-/** 改一条：只改给了的字段；`done` 是真/假两个方向的开关 */
+/** Update one: only the fields given change; `done` is the switch in both true/false directions */
 export function updateScheduleItem(
   store: LearnStore,
   id: string,
@@ -305,7 +323,7 @@ export function updateScheduleItem(
       : usableAt(patch.endAt) && patch.endAt > startAt
         ? patch.endAt
         : undefined
-  // 提醒时刻：显式给了就用它；否则按「开始时间挪了多少」同步挪，保持原来的提前量
+  // Reminder time: use it when explicitly given; otherwise shift along by 'how much the start time moved', keeping the original lead
   const remindAt =
     patch.remindAt === undefined
       ? prev.remindAt + (startAt - prev.startAt)
@@ -313,8 +331,8 @@ export function updateScheduleItem(
         ? patch.remindAt
         : startAt
   const doneAt = patch.done === undefined ? prev.doneAt : patch.done ? (prev.doneAt ?? now) : undefined
-  // 逐字段重造，而不是 `{ ...prev }` 再覆盖：endAt / note / doneAt 都是**可以被清掉**的，
-  // 展开旧对象会让「清空」变成「原样保留」（写错过一次，用例钉住了）
+  // Rebuild field by field rather than `{ ...prev }` then overwrite: endAt / note / doneAt are all **clearable**,
+  // spreading the old object turns 'clear' into 'keep as-is' (this slipped once; a test pins it)
   const noteText = patch.note === undefined ? (prev.note ?? '') : cleanNote(patch.note)
   const next: ScheduleItem = {
     id: prev.id,
@@ -335,19 +353,19 @@ export function updateScheduleItem(
   }
 }
 
-/** 删一条 */
+/** Delete one */
 export function removeScheduleItem(store: LearnStore, id: string): LearnStore {
   const s = scheduleOf(store)
   if (!s.items.some((it) => it.id === id)) return store
   return { ...store, schedule: { ...s, items: s.items.filter((it) => it.id !== id) } }
 }
 
-/** 完成（用户确认「知道了」）：到点提醒就此收场 */
+/** Done (user confirms 'got it'): the due reminder closes here */
 export function completeScheduleItem(store: LearnStore, id: string, now = Date.now()): LearnStore {
   return updateScheduleItem(store, id, { done: true }, now)
 }
 
-/** 稍后提醒：把提醒时刻推到 now + minutes，未完成状态不变 */
+/** Snooze: push the reminder time to now + minutes; not-done state unchanged */
 export function snoozeScheduleItem(
   store: LearnStore,
   id: string,
@@ -370,14 +388,14 @@ export function snoozeScheduleItem(
   }
 }
 
-/** 改铃声设置（设置页与日程页共用） */
+/** Change ringtone setting (shared by the settings page and the schedule page) */
 export function setScheduleSound(store: LearnStore, patch: Partial<ScheduleSound>): LearnStore {
   const s = scheduleOf(store)
   const sound = normalizeScheduleSound({ ...s.sound, ...patch })
   return { ...store, schedule: { ...s, sound } }
 }
 
-/* ---------- 落盘数据的校验 ---------- */
+/* ---------- Validation of persisted data ---------- */
 
 export function normalizeScheduleSound(raw: unknown): ScheduleSound {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
@@ -386,10 +404,12 @@ export function normalizeScheduleSound(raw: unknown): ScheduleSound {
 }
 
 /**
- * 从磁盘读回日程。
+ * Read the schedule back from disk.
  *
- * 宽容是这里的全部要求：state.json 会被手改、也会来自旧版本。单条坏数据只丢它自己，
- * 不连坐整张表；id 重复的（手改出来的）只留第一条——页签与按钮都按 id 认，重复了会删错。
+ * Tolerance is the whole requirement here: state.json may be hand-edited or come
+ * from an older version. One bad entry drops only itself, not the whole table;
+ * duplicate ids (hand edited) keep the first only — tabs and buttons recognize by
+ * id, duplicates would delete the wrong one.
  */
 export function normalizeSchedule(raw: unknown): ScheduleStore {
   const out = emptySchedule()
@@ -436,16 +456,16 @@ function normalizeScheduleItem(raw: unknown): ScheduleItem | null {
   }
 }
 
-/* ---------- 给模型看的形状 ---------- */
+/* ---------- Shape shown to the model ---------- */
 
-/** 回给模型的时间：到分钟为止（日程不需要秒） */
+/** Time returned to the model: to the minute (schedule needs no seconds) */
 const stamp = (ts: number): string => dayKeyOf(ts) + ' ' + timeTextOf(ts)
 
-/** 提前量（分钟）：提醒时刻与开始时间的差 */
+/** Lead (minutes): difference between reminder time and start time */
 export const remindLeadMinutes = (item: ScheduleItem): number =>
   Math.max(0, Math.round((item.startAt - item.remindAt) / 60_000))
 
-/** 一条日程翻成回执（list / create / update 共用同一套字段名） */
+/** One schedule turned into a receipt (list / create / update share one set of field names) */
 export function scheduleItemView(item: ScheduleItem, now = Date.now()): Record<string, unknown> {
   return {
     id: item.id,
@@ -463,12 +483,12 @@ export function scheduleItemView(item: ScheduleItem, now = Date.now()): Record<s
   }
 }
 
-/* ---------- 沙箱那一组 ---------- */
+/* ---------- The sandbox group ---------- */
 
 export interface ScheduleDeps {
   getLatest: () => LearnStore
   set: (store: LearnStore) => void
-  /** 当前会话的目标（只作为日程上的可选标记，不参与可见性） */
+  /** Current session's goal (optional marker on the schedule only, not part of visibility) */
   goalId: () => string
 }
 
@@ -480,12 +500,14 @@ const asInt = (v: unknown): number | null => {
 }
 
 /**
- * 把 `date` + `time` 解析成一个时刻。
+ * Parse `date` + `time` into one moment.
  *
- * 两条默认（都会写进回执，不偷偷改用户的意思）：
- * - 省略 `date` 就是今天；
- * - 省略 `date` 而那个时间已经过去半小时以上，就顺延到明天——「晚上八点提醒我」
- *   在九点说出口，意思显然是明天晚上八点，不是「现在立刻」。
+ * Two defaults (both written into the receipt; the user's meaning is not silently
+ * changed):
+ * - omit `date` = today;
+ * - omit `date` and that time is already more than half an hour past, roll to
+ *   tomorrow — 'remind me at 8 p.m.' said at 9 p.m. clearly means tomorrow at 8
+ *   p.m., not 'right now'.
  */
 function resolveStart(
   dateRaw: unknown,
@@ -510,10 +532,12 @@ function resolveStart(
 }
 
 /**
- * 装配出沙箱要的 `api.schedule`（见 SandboxOptions.schedule）。
+ * Assemble the `api.schedule` the sandbox needs (see SandboxOptions.schedule).
  *
- * 失败一律回 `{ error }`（与 memory / res 同一约定），成功回普通对象。写操作都走
- * deps.set 落库：日程是**用户的约定**，必须立刻写进 state.json，不能等这一轮结束。
+ * Failure always returns `{ error }` (same convention as memory / res); success
+ * returns a plain object. Writes all go through deps.set to persist: a schedule is
+ * the **user's agreement**, must be written into state.json at once, cannot wait
+ * until this round ends.
  */
 export function createScheduleOps(deps: ScheduleDeps): ScheduleOps {
   const goal = (): string => deps.goalId()
@@ -555,7 +579,7 @@ export function createScheduleOps(deps: ScheduleDeps): ScheduleOps {
         }
       }
       const now = Date.now()
-      // 也收 ISO 的 startAt（模型手上可能已经有一个完整时刻）
+      // Also accepts an ISO startAt (the model may already hold a complete moment)
       let startAt: number
       let rolled = false
       if (usableAt(p.startAt)) {
@@ -569,7 +593,7 @@ export function createScheduleOps(deps: ScheduleDeps): ScheduleOps {
       const minutes = asInt(p.minutes)
       const endAt = minutes && minutes > 0 ? startAt + Math.min(24 * 60, minutes) * 60_000 : null
       const before = Math.min(1440, Math.max(0, asInt(p.remindBefore) ?? 0))
-      // 提前量比「离开始还有多久」还大时，提醒时刻已经过去了：夹到此刻，让它立刻响
+      // When the lead is larger than 'time until start', the reminder time is already past: clamp to now so it rings at once
       const remindAt = Math.max(now, startAt - before * 60_000)
       const out = addScheduleItem(
         deps.getLatest(),
@@ -607,7 +631,7 @@ export function createScheduleOps(deps: ScheduleDeps): ScheduleOps {
       if (!prev) return { error: '没有这条日程：' + key + '。用 api.schedule.list() 核对。' }
       const p = (patch ?? {}) as Record<string, unknown>
       const now = Date.now()
-      // 时间：date / time / startAt 任一给了就重算；只给 time 时沿用原来那一天
+      // Time: recompute when any of date / time / startAt is given; when only time is given, keep the original day
       let startAt = prev.startAt
       if (usableAt(p.startAt)) {
         startAt = p.startAt

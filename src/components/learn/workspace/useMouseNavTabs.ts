@@ -10,17 +10,20 @@ export interface UseMouseNavTabsParams {
 }
 
 /**
- * 鼠标侧键前进 / 后退（Back / Forward 按钮）切换当前显示的页签：
+ * Switch the current tab with mouse side buttons (Back / Forward):
  *
- * 绝大多数五键鼠标带有侧边双键（常见为大拇指侧的前进与后退键）：
- * - 侧键后退（MouseEvent e.button === 3 或系统键盘事件 BrowserBack / AppBack）：向左切换上一个页签；
- * - 侧键前进（MouseEvent e.button === 4 或系统键盘事件 BrowserForward / AppForward）：向右切换下一个页签。
+ * Most five-button mice have a side pair (usually the forward / back keys on the thumb side):
+ * - Side back (MouseEvent e.button === 3, or system keyboard event BrowserBack / AppBack):
+ *   move left to the previous tab;
+ * - Side forward (MouseEvent e.button === 4, or system keyboard event BrowserForward /
+ *   AppForward): move right to the next tab.
  *
- * 全局捕获并 preventDefault() 阻止 Chromium 默认的网页路由历史跳转，
- * 并在当前分屏组或工作区全部页签内前后循环切换，自然伴随过场滑入动效。
+ * Captured globally and preventDefault() blocks Chromium's default web-route history
+ * navigation; cycling back/forth happens within the current split group or all workspace
+ * tabs, with the slide-in transition along the way.
  */
 export function useMouseNavTabs({ getLatest, activateTab, activeTabId }: UseMouseNavTabsParams) {
-  // 浏览历史只认真正显示出来的焦点页签：Ctrl+B 回退时游标跟着这份记录走。
+  // Browse history only recognizes the actually focused tab: when Ctrl+B goes back, the cursor follows this record.
   useEffect(() => {
     if (activeTabId) recordTabVisit(activeTabId)
   }, [activeTabId])
@@ -31,7 +34,7 @@ export function useMouseNavTabs({ getLatest, activateTab, activeTabId }: UseMous
       const group = focusedGroup(s.docArea)
       if (!group) return
 
-      // 1. 若当前焦点格有多个页签，在当前格内循环切换
+      // 1. If the focused pane has multiple tabs, cycle within this pane
       if (group.tabs.length > 1) {
         const curIdx = group.tabs.findIndex((t: LearnTab) => t.id === group.active)
         const idx = curIdx >= 0 ? curIdx : 0
@@ -43,7 +46,7 @@ export function useMouseNavTabs({ getLatest, activateTab, activeTabId }: UseMous
         return
       }
 
-      // 2. 兜底：若当前格仅有 1 个页签，但工作区内有多个页签（跨格分屏时）
+      // 2. Fallback: if this pane has only 1 tab but the workspace has multiple tabs (cross-pane split)
       const all = allTabs(s.docArea)
       if (all.length > 1) {
         const curIdx = all.findIndex((t: LearnTab) => t.id === activeTabId)

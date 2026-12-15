@@ -1,11 +1,12 @@
 /**
- * 智能体页的默认通道：群聊。
+ * Default channel for the agent page: group chat.
  *
- * 组件的初始 groupOpen 只看挂载时的激活页签：从 work 页签直接进来先看 work，
- * 其余情况打开页面先落在群聊。页面已经挂载后再切换激活页签（外部宿主唤起另一段
- * 会话、运行中的 ask 弹回来等）则退出群聊，避免群聊盖住正在等待处理的内容。
+ * The component's initial groupOpen only looks at the active tab at mount: entering directly
+ * from the work tab starts on work; otherwise the page opens in group chat. Switching the active
+ * tab after mount (an external host waking another session, a running ask coming back, etc.)
+ * exits group chat so it does not cover content still awaiting processing.
  *
- * 独立成 hook 是为了守住 AgentSlot 的文件体积红线，不改变行为。
+ * Split into its own hook to stay within AgentSlot's file-size limit; behavior is unchanged.
  */
 import { useEffect, useRef, useState } from 'react'
 import type { AgentTabRef } from '../../../learn/types'

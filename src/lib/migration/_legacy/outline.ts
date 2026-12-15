@@ -1,5 +1,5 @@
 // @ts-nocheck
-/** 迁移层私有大纲归一：只服务旧文件解析，不依赖运行时 V4 模块。 */
+/** Private outline normalization for the migration layer: serves legacy file parsing only, no dependency on runtime V4 modules. */
 export function normalizeOutline(raw: unknown) {
   if (!raw || typeof raw !== 'object') return null
   const r = raw as Record<string, unknown>

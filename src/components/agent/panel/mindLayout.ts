@@ -1,8 +1,9 @@
 /**
- * 思维页右侧状态面板的显示判据。
+ * Display rules for the status panel on the right of the mind page.
  *
- * 页宽按 AgentSlot 量到的整块智能体页面宽度算：宽到 1400 才分左右两栏，
- * 否则右侧面板会把消息列压得比原来还窄，直接隐藏让它独占。
+ * Page width is computed from the whole agent page width measured by AgentSlot: only at
+ * 1400 wide does it split into two columns; otherwise the right panel would squeeze the
+ * message column narrower than before, so it hides and lets the list take the whole space.
  */
 export const MIND_INSPECTOR_MIN_WIDTH = 1400
 

@@ -1,15 +1,18 @@
 /**
- * 运行时脚本·基础环境段（原 browserRuntimeScript.ts 第 12–328 行原样搬运）。
+ * Runtime script · base environment segment (moved verbatim from browserRuntimeScript.ts lines
+ * 12–328).
  *
- * 职责：IIFE 引导与 ready 幂等守卫；标签/噪声类常量集合；__agentNodeMap 节点缓存；
- * safeFormatError / isVisible / cleanText / getDeepText / getItemSummary 等通用工具；
- * 可编辑与可点击核心节点下钻解析（resolveEditableTarget / resolveClickableTarget）；
- * 统一可编辑判定 checkIsEditable 与节点描述符 getDescriptor；
- * Shadow DOM 与同源 iframe 递归穿透查询（deepQuerySelectorAll / deepQuerySelector）；
- * __findAgentNode 全域寻址。模板以 "(() => {" 开场，IIFE 由门面的收尾片段闭合。
+ * Responsibilities: IIFE bootstrap and ready idempotence guard; tag/clutter class constant sets;
+ * __agentNodeMap node cache; shared helpers such as safeFormatError / isVisible / cleanText /
+ * getDeepText / getItemSummary; editable and clickable core node drill-down resolution
+ * (resolveEditableTarget / resolveClickableTarget); the unified editability check checkIsEditable
+ * and node descriptor getDescriptor; recursive penetration through Shadow DOM and same-origin
+ * iframes (deepQuerySelectorAll / deepQuerySelector); __findAgentNode global addressing. The
+ * template opens with "(() => {"; the IIFE is closed by the facade's closing fragment.
  *
- * 纯搬运约定：片段内容与原文件对应行逐字节一致（含全部中文注释），由门面
- * src/learn/web/browserRuntimeScript.ts 按原拼接顺序组装，最终脚本不变。
+ * Verbatim-move convention: the fragment matches the corresponding original lines byte for byte
+ * (including all internal Chinese comments). The facade src/learn/web/browserRuntimeScript.ts
+ * assembles fragments in original order, so the final script is unchanged.
  */
 
 export const RUNTIME_CORE = `(() => {

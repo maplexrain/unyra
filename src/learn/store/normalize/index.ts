@@ -1,6 +1,7 @@
 /**
- * 反序列化入口：只认 V4 单一节点表。节点按注册表校验，边剪掉悬空两端，
- * 界面状态与目标级账本做形状级清洗；旧分池一律不再识别。
+ * Deserialization entry: only the V4 single-node table is recognized. Nodes are validated
+ * against the registry; edges with dangling ends are pruned; UI state and goal-level
+ * ledger get a shape-level cleanup. Old split pools are no longer recognized.
  */
 import type {
   Conversation,
@@ -47,7 +48,7 @@ function normalizeNode(raw: unknown): NodeRecord | null {
   if (!title) return null
   const checked = getKindSpec(kind).createData(raw.data ?? {})
   if (!checked.ok || checked.data === undefined) return null
-  // `tags` 是现行字段；旧盘里的单数 `tag` 一并读进来，不让已有标签丢。
+  // `tags` is the current field; read the legacy singular `tag` from old disks as well, so existing tags are not lost.
   const rawTags = Array.isArray(raw.tags) ? raw.tags : raw.tags != null ? [raw.tags] : []
   const tags = normalizeTags([...rawTags, ...(typeof raw.tag === 'string' ? [raw.tag] : [])])
   const now = Date.now()
@@ -139,8 +140,9 @@ function normalizeKnowledge(
 }
 
 /**
- * 旧版注解存节点：加载时一次性迁进知识库，节点只留 annotationIds。
- * id 已有就复用（迁移可重入），没有就按「节点 + 序号」给一个稳定旧 id。
+ * Legacy annotation storage per node: migrated into the knowledge base once at load; the
+ * node keeps only annotationIds. Reuse the id when present (migration is re-entrant),
+ * otherwise assign a stable legacy id from "node + sequence".
  */
 function migrateLegacyNodeAnnotations(
   nodes: Record<string, NodeRecord>,
@@ -335,9 +337,10 @@ export function normalizeLearnStore(data: unknown): LearnStore | null {
       agentActiveTab: agent.active,
     }
     /*
-     * 读盘也收敛一次「当前目标」（见 groups/currentGoal）：上一版留下的存档里可能就存着
-     * 「眼前是 a 的智能体页、activeGoalId 却是 b」的分叉状态——只在写入口收敛的话，用户
-     * 重启后仍会先看到一眼旧的分叉，得等下一次点按才自愈。
+     * Converge "current goal" once on read too (see groups/currentGoal): an archive left by
+     * the previous version may persist the forked state "a's agent page is on screen but
+     * activeGoalId is b". If convergence only happened at the write entry, after a restart
+     * the user would still see the old fork for a moment until the next tap heals it.
      */
     return reconcileCurrentGoal(fixStaticRefs(built))
   } catch {

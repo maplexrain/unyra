@@ -1,12 +1,15 @@
 /**
- * 单智能体设置 · 技能页：展示 `agents/{id}/skills/` 下已有的 skill。
+ * Per-agent settings · Skills tab: lists existing skills under `agents/{id}/skills/`.
  *
- * **只读**：skill 是「一个目录 + 一份 SKILL.md（带 YAML frontmatter）」的外置资料，
- * 由用户自己放进目录（或由下载/导入流程落盘），这里不做编辑器——避免半套写盘逻辑
- * （正文可能几百行、还带 references/）。页面负责三件事：看清有哪些、看清 frontmatter、
- * 看清目录在哪。
+ * **Read-only**: a skill is external material — a directory plus a SKILL.md (with YAML
+ * frontmatter) — placed here by the user (or landed by a download/import flow). There is no
+ * editor here, to avoid a half-built write path (the body can be hundreds of lines, plus
+ * references/). The page shows three things: what exists, the frontmatter, and where the
+ * directory lives.
  *
- * 注入口径：role 只拿轻量索引（id/名称/别名/短描述）；work 启动时才把完整 frontmatter 拼进系统提示词，正文要模型自己 `files.read`。
+ * Injection: the role only gets a lightweight index (id/name/alias/short description); the full
+ * frontmatter is composed into the system prompt when the work starts, and the model reads the
+ * body itself via `files.read`.
  */
 import { useState, useSyncExternalStore } from 'react'
 import { FolderOpen, RefreshCw } from 'lucide-react'

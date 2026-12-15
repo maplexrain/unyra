@@ -1,8 +1,8 @@
 /**
- * 已注册智能体的只读名录：内置 role + 外部 agent。
+ * Read-only directory of registered agents: built-in roles + external agents.
  *
- * `api.agent.list`、智能体名册与设置页共用同一份 id / 名称 / 简介口径；
- * 外部 agent 只读目录配置，不在这里改任何文件。
+ * `api.agent.list`, the agent roster, and the settings page share one id / name / bio
+ * definition. External agents read the directory config only; no file is edited here.
  */
 import {
   AGENT_ROLE_IDS,
@@ -25,7 +25,7 @@ function builtinEntry(settings: AgentSettings, id: AgentProfileId): AgentDirecto
   return { id, name: agentNameOf(profile, id), bio: bioOf(profile, id) }
 }
 
-/** 当前工作区里可寻址的全部 agent（内置在前，外部在后，顺序稳定） */
+/** All addressable agents in the current workspace (built-in first, then external; order is stable) */
 export function listRegisteredAgents(settings: AgentSettings): AgentDirectoryEntry[] {
   return [
     ...AGENT_ROLE_IDS.map((id) => builtinEntry(settings, id)),

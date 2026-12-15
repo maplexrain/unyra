@@ -1,31 +1,33 @@
 /**
- * 智能体置顶管理与固定顺序（agentPinning）
+ * Agent pinning management and pinned order (agentPinning)
  *
- * 核心规则：
- * 1. 不预设默认置顶：任何声部（包括助理龟）都只在用户手动置顶后进入置顶区。
- * 2. 用户可自由置顶 / 取消置顶所有声部（含外部智能体）。
- * 3. 排序策略：
- *    - 置顶项始终在非置顶项之前；
- *    - 其余不再看消息时间，按固定顺序：内置声部按 AGENT_ROSTER_ORDER，
- *      外部智能体排在内置之后、保持创建顺序；
- *    - 因此外部智能体只要不置顶，就永远在内置声部之下。
+ * Core rules:
+ * 1. No preset default pinning: any voice (including the assistant turtle) enters the
+ *    pinned area only after the user manually pins it.
+ * 2. The user may freely pin / unpin all voices (including external agents).
+ * 3. Sorting strategy:
+ *    - Pinned items always come before unpinned ones;
+ *    - The rest no longer look at message time, but follow a fixed order: built-in
+ *      voices by AGENT_ROSTER_ORDER, external agents after built-ins, keeping creation
+ *      order;
+ *    - So an external agent that is not pinned always ranks below built-in voices.
  */
 
 import { AGENT_ROSTER_ORDER } from './agentRoster'
 import type { AgentTeamMode } from './conversationList'
 
-// v2：旧键里带着「助理龟默认置顶」的历史值，换键后不再把它当成用户偏好继承。
+// v2: legacy keys carry the historical 'assistant turtle pinned by default' value; after the key change it is no longer inherited as a user preference.
 const PINNED_STORAGE_KEY = 'moji:agent-team:pinned:v2'
 
-/** 历史接口保留：当前没有任何「不可撤销置顶」的声部 */
+/** Legacy API kept: currently there is no 'non-unpinnable' voice */
 export const LOCKED_PINNED_AGENTS: readonly AgentTeamMode[] = []
 
-/** 检查某个声部是否为不可撤销置顶（当前恒为 false） */
+/** Check whether a voice is non-unpinnable (currently always false) */
 export function isPinLocked(_agentId: AgentTeamMode): boolean {
   return false
 }
 
-/** 从持久化存储读取当前置顶声部集合（默认空，全部由用户决定） */
+/** Read the current pinned voice set from persistent storage (default empty; all decided by the user) */
 export function loadPinnedAgents(): Set<AgentTeamMode> {
   const set = new Set<AgentTeamMode>()
   try {
@@ -34,7 +36,7 @@ export function loadPinnedAgents(): Set<AgentTeamMode> {
       const arr = JSON.parse(raw) as string[]
       if (Array.isArray(arr)) {
         for (const item of arr) {
-          // 外部智能体的 id 不在内置名单里，但同样允许置顶；只排除空串
+          // External agent ids are not in the built-in roster, but pinning is allowed too; only empty strings are excluded
           if (typeof item === 'string' && item.trim()) {
             set.add(item as AgentTeamMode)
           }
@@ -42,22 +44,22 @@ export function loadPinnedAgents(): Set<AgentTeamMode> {
       }
     }
   } catch {
-    // 忽略异常并使用默认集合
+    // Ignore exceptions and use the default set
   }
   return set
 }
 
-/** 保存置顶声部集合到持久化存储 */
+/** Save the pinned voice set to persistent storage */
 export function savePinnedAgents(pinned: Set<AgentTeamMode>): void {
   try {
     const arr = Array.from(pinned)
     localStorage.setItem(PINNED_STORAGE_KEY, JSON.stringify(arr))
   } catch {
-    // 忽略异常
+    // Ignore exceptions
   }
 }
 
-/** 切换某个声部的置顶状态 */
+/** Toggle a voice's pinned state */
 export function toggleAgentPin(
   current: Set<AgentTeamMode>,
   agentId: AgentTeamMode,
@@ -73,13 +75,14 @@ export function toggleAgentPin(
 }
 
 /**
- * 对声部名册按【置顶优先 + 固定顺序】排序。
+ * Sort the voice roster by [pinned first + fixed order].
  *
- * 不再读取任何消息时间：内置声部按 AGENT_ROSTER_ORDER，外部智能体保持传入顺序
- * （名册侧已按 createdAt 排好），且未置顶的外部永远排在内置之后。
+ * No message time is read anymore: built-in voices by AGENT_ROSTER_ORDER, external
+ * agents keep their input order (the roster side already sorted by createdAt), and
+ * unpinned externals always rank after built-ins.
  *
- * @param items 待排序声部列表（内置在前、外部按创建顺序在后）
- * @param pinnedSet 当前置顶声部集合
+ * @param items voice list to sort (built-ins first, externals after in creation order)
+ * @param pinnedSet current pinned voice set
  */
 export function sortAgentsByPinAndOrder<T extends { id: AgentTeamMode }>(
   items: T[],
@@ -89,11 +92,11 @@ export function sortAgentsByPinAndOrder<T extends { id: AgentTeamMode }>(
     const pinA = pinnedSet.has(a.id)
     const pinB = pinnedSet.has(b.id)
 
-    // 1. 置顶项排在非置顶项前
+    // 1. Pinned items ahead of unpinned ones
     if (pinA && !pinB) return -1
     if (!pinA && pinB) return 1
 
-    // 2. 同区内部固定顺序：内置先于外部，内置按注册表顺序
+    // 2. Fixed order within the same group: built-ins before externals, built-ins by registry order
     const idxA = AGENT_ROSTER_ORDER.indexOf(a.id)
     const idxB = AGENT_ROSTER_ORDER.indexOf(b.id)
     const builtinA = idxA >= 0
@@ -101,7 +104,7 @@ export function sortAgentsByPinAndOrder<T extends { id: AgentTeamMode }>(
     if (builtinA !== builtinB) return builtinA ? -1 : 1
     if (builtinA) return idxA - idxB
 
-    // 3. 外部智能体之间保持传入顺序（稳定排序，创建早的在上）
+    // 3. External agents keep input order among themselves (stable sort; earlier creation on top)
     return 0
   })
 }

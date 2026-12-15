@@ -4,9 +4,10 @@ import { VIM_CATEGORIES, VIM_COMMANDS_DATA, type VimCommandItem, type VimCategor
 import { t } from '../../../i18n'
 
 /**
- * Vim 学习与命令大全——**一份高密度的速查表**，不是一堆卡牌：
- * 按键 | 名称与说明 | 示例 一行一条，分类作薄分节标题，全直角、无卡片框。
- * 空间利用率优先：一行就是一条命令，扫读靠排版不靠装饰。
+ * Vim learning and command reference — **one dense cheat sheet**, not a pile of cards:
+ * key | name and description | example, one entry per line, categories as thin section
+ * headers, all square corners, no card borders. Space efficiency first: one line is one
+ * command; scanning relies on layout, not decoration.
  */
 export default function VimCheatSheetView() {
   const [selectedCat, setSelectedCat] = useState<VimCategory['id']>('all')
@@ -27,7 +28,7 @@ export default function VimCheatSheetView() {
     })
   }, [selectedCat, searchQuery])
 
-  /** 按分类分节（选了单一分类时就是一节，不重复画分节标题） */
+  /** Section by category (when a single category is selected there is one section; section headers are not repeated) */
   const sections = useMemo(() => {
     const order = VIM_CATEGORIES.filter((c) => c.id !== 'all').map((c) => c.id)
     const byCat = new Map<string, VimCommandItem[]>()
@@ -46,7 +47,7 @@ export default function VimCheatSheetView() {
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-card/10">
-      {/* 搜索与分类：一行搜框 + 一行分类文字钮，全是直角 */}
+      {/* Search and category: one row of search box + one row of category text buttons, all square corners */}
       <div className="flex flex-col gap-2 border-b border-line/70 px-6 py-3 bg-card/40">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="relative flex-1 min-w-[240px] max-w-[420px]">
@@ -88,7 +89,7 @@ export default function VimCheatSheetView() {
         </div>
       </div>
 
-      {/* 速查表：一行一条命令 */}
+      {/* Cheat sheet: one command per row */}
       <div className="flex-1 overflow-y-auto px-6 pb-6">
         {filteredCommands.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 text-center">
@@ -106,7 +107,7 @@ export default function VimCheatSheetView() {
           </div>
         ) : (
           <div>
-            {/* 表头：只一条细分隔线，够认列就够了 */}
+            {/* Table header: one thin divider line, enough to tell the columns apart */}
             <div className="flex items-baseline gap-4 border-b border-line py-1.5 text-[11px] text-ink-faint">
               <span className="w-44 shrink-0">{t('按键')}</span>
               <span className="min-w-0 flex-1">{t('名称与说明')}</span>
@@ -126,7 +127,7 @@ export default function VimCheatSheetView() {
               </Fragment>
             ))}
 
-            {/* 组合心法：一段话，不再是卡片 */}
+            {/* Combination pattern: a prose paragraph, no longer a card */}
             <div className="mt-6 border-t border-line pt-3 text-[12px] leading-relaxed text-ink-soft">
               <span className="font-semibold text-ink-strong">
                 {t('Vim 组合心法：动词 + 范围 + 宾语 (Verb + Text Object)')}
@@ -143,7 +144,7 @@ export default function VimCheatSheetView() {
   )
 }
 
-/** 行内的键位小字：单色 mono，不做按键帽 */
+/** Inline key label: plain mono, no key cap */
 function Key({ children }: { children: string }) {
   return (
     <code className="rounded-none border border-line bg-line/30 px-1 py-0.5 font-mono text-[11px] font-bold text-seal">
@@ -152,7 +153,7 @@ function Key({ children }: { children: string }) {
   )
 }
 
-/** 速查表的一行：按键 | 名称与说明 | 示例。细分隔线 + 悬停变色，无框无角 */
+/** A cheat-sheet row: keys | name & description | example. Thin divider + hover highlight, no box, no corners */
 function CommandRow({ item }: { item: VimCommandItem }) {
   return (
     <div className="group flex items-baseline gap-4 border-b border-line/40 py-1.5 transition-colors hover:bg-line/30">

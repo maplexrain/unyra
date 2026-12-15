@@ -1,14 +1,17 @@
 /**
- * 项目节点路径的文件操作实现（project:fs，见 shared/ipc 的契约注释）。
+ * File-operation implementation for project node paths (project:fs; contract comments in shared/ipc).
  *
- * 与 base.files 的差别只有一条：**授权模型**。base.files 走「数据根 + 用户放行白名单」；
- * 这里走「声明即授权」——每次调用随行一份 roots（渲染层从 store 现取的已声明 project 根），
- * 请求路径 resolve 之后必须落在某个根之内才执行。渲染层有一道收口（learn/ops/project），
- * 这里是第二道：两道互不共享状态，改路径、删节点的下一拍就生效。
+ * The only difference from base.files is the **authorization model**. base.files uses "data root +
+ * user-approved allowlist"; here it is "declaration = authorization" — each call carries a roots list
+ * (declared project roots the renderer reads fresh from the store), and the request path, after
+ * resolve, must fall inside some root before it executes. The renderer has one gate (learn/ops/project);
+ * this is the second: the two share no state, and path changes / node deletions take effect on the
+ * next turn.
  *
- * 不做 realpath 复验（与 base.files 同档）：项目目录里的符号链接按普通内容对待——
- * 前端工程 node_modules 里全是链接，把它们当「授权传送门」拦掉反而破坏「完全权限」
- * 的语义。授权根是用户亲手在节点上设置的，边界以它为准。
+ * No realpath re-check (same level as base.files): symlinks inside project directories are treated
+ * as ordinary content — frontend project node_modules are full of links, and blocking them as
+ * "authorization portals" would break the "full access" semantics. The authorized root is what the
+ * user set by hand on the node; the boundary follows it.
  */
 import fsp from 'node:fs/promises'
 import fs from 'node:fs'
@@ -21,7 +24,7 @@ import type {
 
 const errText = (err: unknown): string => (err instanceof Error ? err.message : String(err))
 
-/** resolve 后的路径是否落在某个授权根之内（相等也算——根本身就是可操作对象） */
+/** Whether the resolved path falls inside an authorized root (equality counts — the root itself is an operable target) */
 function withinRoots(resolved: string, roots: string[]): boolean {
   for (const raw of roots) {
     const root = path.resolve(raw)
@@ -31,7 +34,7 @@ function withinRoots(resolved: string, roots: string[]): boolean {
   return false
 }
 
-/** 主入口：校验 + 按 op 分派。所有 fs 操作只认 resolve 过的路径，原样字符串不落 fs。 */
+/** Main entry: validate and dispatch by op. All fs operations accept only resolved paths; raw strings never reach fs. */
 export async function projectFsRun(req: unknown): Promise<ProjectFsResult> {
   if (!req || typeof req !== 'object') return { ok: false, error: 'project:fs 请求为空' }
   const o = req as Record<string, unknown>
@@ -87,7 +90,7 @@ async function listOp(dir: string): Promise<ProjectFsResult> {
         size = s.size
         mtimeMs = s.mtimeMs
       } catch {
-        // 单个条目 stat 失败（竞态删除 / 权限）不影响整目录清单
+        // A single entry failing stat (race deletion / permissions) does not affect the whole directory listing
       }
       return { name: d.name, isDirectory: d.isDirectory(), isFile: d.isFile(), size, mtimeMs }
     }),
@@ -140,7 +143,7 @@ async function readOp(file: string, o: Record<string, unknown>): Promise<Project
 }
 
 async function writeOp(file: string, o: Record<string, unknown>, roots: string[]): Promise<ProjectFsResult> {
-  // 根本身不可覆盖成文件：根在声明里是目录语义，写穿它会让整棵授权树失去锚点
+  // A root cannot be overwritten as a file: roots carry directory semantics in the declaration; writing through one would leave the whole authorized tree without an anchor
   if (roots.some((r) => path.resolve(r) === file)) {
     return { ok: false, error: '目标路径是一个已声明的项目根本身，不能当文件写：写到它下面的某个文件' }
   }
@@ -182,7 +185,7 @@ async function editOp(file: string, o: Record<string, unknown>): Promise<Project
   return { ok: true, op: 'edit', path: file, modified: next !== original }
 }
 
-/** move/copy 的另一端：同样必须落在授权根内（根内互相挪动、挪进来都行，挪出去不行） */
+/** The other end of move/copy: must likewise fall inside an authorized root (moving within or into a root is fine; moving out is not) */
 async function resolveDest(o: Record<string, unknown>, roots: string[]): Promise<string | { error: string }> {
   const to = String(o.to ?? '')
   if (!to) return { error: '缺少目标路径 to' }

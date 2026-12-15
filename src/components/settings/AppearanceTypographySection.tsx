@@ -1,8 +1,9 @@
 /**
- * 设置 → 外观：全局字体与文字描边分区。
+ * Settings → Appearance: global font and text stroke section.
  *
- * 从 AppearancePanel 拆出的展示组件：负责字体选择/扫描与描边颜色、厚度
- * 的展示；防抖草稿等状态与回调由门面 AppearancePanel 持有并逐项传入。
+ * Presentational component split out of AppearancePanel: owns font selection/scan and stroke
+ * color/thickness display; debounced draft state and callbacks are held by the
+ * AppearancePanel facade and passed in per item.
  */
 
 import { RefreshCw, Type } from 'lucide-react'
@@ -29,9 +30,9 @@ const PRESET_FONTS = [
 const STROKE_PRESET_COLORS = ['#1f1b17', '#ffffff', '#a8432f', '#6e665b', '#000000', '#d0705a', '#5c7a3f', '#2f6ea8']
 
 interface Props {
-  /** 当前子 tab 是否处于高亮态（由门面按 highlightSubTab 计算） */
+  /** Whether the current sub tab is highlighted (computed by the facade from highlightSubTab) */
   highlighted: boolean
-  /** 高亮动画用的 key（由门面按 highlightSubTab 计算） */
+  /** Key for the highlight animation (computed by the facade from highlightSubTab) */
   highlightKey: string
   fontFamily?: string
   uiFontScale?: number
@@ -43,9 +44,9 @@ interface Props {
   onCustomFontInputChange: (v: string) => void
   onChange: (patch: Partial<Appearance>) => void
   onScanSystemFonts: () => void
-  /** 描边颜色本地草稿（防抖中尚未提交的值，见门面） */
+  /** Local draft of stroke color (value not yet committed while debouncing, see the facade) */
   strokeColorDraft: string
-  /** 描边厚度本地草稿（防抖中尚未提交的值，见门面） */
+  /** Local draft of stroke thickness (value not yet committed while debouncing, see the facade) */
   strokeWidthDraft: number
   onCommitStrokeColor: (val: string) => void
   onColorPickerChange: (val: string) => void
@@ -95,7 +96,7 @@ export function AppearanceTypographySection({
         </button>
       </div>
 
-      {/* 字体选择下拉与自定义输入 */}
+      {/* Font dropdown and custom input */}
       <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <select
@@ -162,7 +163,7 @@ export function AppearanceTypographySection({
         </div>
       </div>
 
-      {/* 全局 UI 字体大小系数调节 */}
+      {/* Global UI font size factor adjustment */}
       <div className="flex flex-col gap-2 rounded-lg border border-line/60 bg-card/40 p-3 text-[11.5px]">
         <div className="flex items-center justify-between">
           <div>
@@ -214,7 +215,7 @@ export function AppearanceTypographySection({
         </div>
       </div>
 
-      {/* 文字描边 */}
+      {/* Text stroke */}
       <div className="mt-1 border-t border-line/50 pt-2.5 flex flex-col gap-2.5">
         <div className="flex items-center justify-between">
           <div>

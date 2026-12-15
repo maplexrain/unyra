@@ -1,6 +1,7 @@
 /**
- * 网页双语/划词翻译的持久化缓存管理器：按 text 哈希 + 引擎 + 目标语言索引。
- * 同一页面重复打开或二次翻译时直接命中缓存，避免重复消耗网络与 AI Token。
+ * Persistent cache manager for web bilingual / word translation: indexed by text hash + engine +
+ * target language. Repeatedly opening the same page or translating a second time hits the cache
+ * directly, avoiding repeated network and AI token cost.
  */
 
 const STORAGE_KEY = 'unyra:web:translation_cache'
@@ -29,7 +30,7 @@ function getStorage(): Storage | null {
   try {
     if (typeof localStorage !== 'undefined') return localStorage
   } catch {
-    // 单元测试或无宿主环境忽略
+    // Ignored in unit tests or no-host environments
   }
   return null
 }
@@ -51,7 +52,7 @@ function initMemCache(): Map<string, string> {
       }
     }
   } catch {
-    // 忽略格式解析错误
+    // Ignore format parse errors
   }
   return memCache
 }
@@ -65,18 +66,18 @@ function scheduleSave(): void {
     try {
       const s = getStorage()
       if (!s) return
-      // 保持不超过上限（FIFO 截断）
+      // Stay under the cap (FIFO truncation)
       const entries = Array.from(memCache.entries())
       const trimmed = entries.slice(Math.max(0, entries.length - MAX_CACHE_ENTRIES))
       const obj = Object.fromEntries(trimmed)
       s.setItem(STORAGE_KEY, JSON.stringify(obj))
     } catch {
-      // 忽略存储超额异常
+      // Ignore storage quota exceptions
     }
   }, 500)
 }
 
-/** 查询缓存的译文，若不存在返回 null */
+/** Look up a cached translation; returns null if absent */
 export function getCachedTranslation(text: string, engine: TranslationEngine, targetLang = 'zh-CN'): string | null {
   const clean = text.trim()
   if (!clean) return ''
@@ -85,7 +86,7 @@ export function getCachedTranslation(text: string, engine: TranslationEngine, ta
   return cache.get(key) ?? null
 }
 
-/** 写入一条译文到缓存 */
+/** Write one translation into the cache */
 export function setCachedTranslation(
   text: string,
   engine: TranslationEngine,
@@ -102,7 +103,7 @@ export function setCachedTranslation(
   scheduleSave()
 }
 
-/** 清理全部翻译缓存 */
+/** Clear all translation cache */
 export function clearTranslationCache(): void {
   const cache = initMemCache()
   cache.clear()
@@ -115,7 +116,7 @@ export function clearTranslationCache(): void {
   }
 }
 
-/** 获取当前缓存的条数 */
+/** Get the current number of cached entries */
 export function getTranslationCacheCount(): number {
   const cache = initMemCache()
   return cache.size

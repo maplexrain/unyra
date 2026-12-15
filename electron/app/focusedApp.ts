@@ -1,14 +1,14 @@
 import { execFile } from 'node:child_process'
 
 /**
- * 获取当前系统获得焦点的应用名称（窗口/进程名）。
+ * Get the name of the app currently focused by the system (window / process name).
  *
- * 1. 若当前应用（BrowserWindow）处于焦点，直接返回应用自身名称；
- * 2. 若焦点切到了外部其他窗口：
- *    - Windows: 借助 PowerShell 异步查询 GetForegroundWindow 对应的进程名与窗口标题；
- *    - macOS: 借助 osascript 查询 frontmost 进程名；
- *    - Linux: 借助 xdotool/xprop 查询；
- *    - 超时或失败则安全回退，绝不卡死。
+ * 1. If the current app (BrowserWindow) is focused, return the app's own name directly.
+ * 2. If focus moved to an external window:
+ *    - Windows: query the process name and window title for GetForegroundWindow asynchronously via PowerShell;
+ *    - macOS: query the frontmost process name via osascript;
+ *    - Linux: query via xdotool/xprop;
+ *    - fall back safely on timeout or failure; never hang.
  */
 export async function getFocusedAppName(): Promise<string> {
   try {

@@ -1,14 +1,16 @@
 /**
- * LaTeX 的**行内转换**：一段文字（已经过 HTML 转义）→ 一小段 HTML。
+ * LaTeX **inline conversion**: a piece of text (already HTML-escaped) → a short piece of HTML.
  *
- * 只处理「一段话内部」的东西：加粗斜体、脚注、引用编号、链接、图片、符号与重音。
- * 公式不在这里——它在进块级解析之前就换成了占位符（见 render.ts），
- * 代码块也一样（verbatim 的内容不该再被当成命令解析）。
+ * It only handles things 'inside one sentence': bold and italic, footnotes, reference numbers,
+ * links, images, symbols and accents. Formulas are not here — they were replaced by placeholders
+ * before block-level parsing (see render.ts), and code blocks are the same (verbatim content must
+ * not be parsed as commands again).
  *
- * 三条兜底规则，保证「不认识」不会变成「看不见」：
- * - 不认识的命令只丢命令名，后面的 `{...}` 当正文继续排；
- * - 声明类命令（长度、颜色、计数器）连同参数整条丢，参数不是给人看的内容；
- * - 还有剩下的裸花括号一律去掉，它们只是语法噪声。
+ * Three fallback rules keep 'unrecognized' from becoming 'invisible':
+ * - Unknown commands drop only the command name; the following `{...}` continues as body text;
+ * - Declaration commands (length, color, counter) are dropped whole along with their arguments;
+ *   arguments are not content meant for readers;
+ * - Any remaining bare braces are stripped; they are just syntax noise.
  */
 import type { Ctx } from './context'
 import {
@@ -20,7 +22,7 @@ import {
   skipWhitespace,
 } from './scanner'
 
-/** 重音命令：`\'{e}` / `\'e` → e + 组合重音符，字体自己会叠上去 */
+/** Accent commands: `\'{e}` / `\'e` → e + combining accent; the font stacks them itself */
 const ACCENTS: Record<string, string> = {
   "'": '\u0301',
   '`': '\u0300',
@@ -39,7 +41,7 @@ const ACCENTS: Record<string, string> = {
   d: '\u0323',
 }
 
-/** 正文里只丢命令、内容照留的命令 */
+/** Commands that drop only the command in body text, keeping the content */
 const KEEP_CONTENT = new Set([
   'text', 'textrm', 'textsf', 'texttt', 'textnormal', 'textmd', 'textup', 'textsl',
   'mbox', 'hbox', 'fbox', 'textsc', 'textsuperscript', 'textsubscript', 'ensuremath',
@@ -47,7 +49,7 @@ const KEEP_CONTENT = new Set([
   'centerline', 'makebox', 'framebox', 'parbox', 'raisebox',
 ])
 
-/** 正文里连同参数整条丢掉的命令（声明类，参数是长度 / 颜色 / 计数器） */
+/** Commands dropped whole along with arguments (declaration type; arguments are length / color / counter) */
 const DROP_WITH_ARGS: Record<string, number> = {
   vspace: 1,
   hspace: 1,
@@ -103,7 +105,7 @@ export function renderInline(raw: string, ctx: Ctx): string {
   return renderInlineEscaped(escapeHtml(raw), ctx)
 }
 
-/** 内层：入参已经转义过（递归时不能转义第二遍，否则 `&amp;` 会变成 `&amp;amp;`） */
+/** Inner: input is already escaped (do not escape a second time on recursion, or `&amp;` becomes `&amp;amp;`) */
 export function renderInlineEscaped(s: string, ctx: Ctx): string {
   let out = ''
   let i = 0
@@ -133,7 +135,7 @@ export function renderInlineEscaped(s: string, ctx: Ctx): string {
         i = applied.end
         continue
       }
-      // 非字母命令：转义字符、间距、重音
+      // Non-letter commands: escape characters, spacing, accents
       if (next === '%' || next === '&' || next === '_' || next === '#' || next === '$' || next === '{' || next === '}') {
         out += next
         i += 2
@@ -323,11 +325,11 @@ function applyInlineCommand(name: string, s: string, from: number, ctx: Ctx): { 
     if (name === 'newline' || name === 'linebreak') return { html: '<br>', end: from }
     return { html: symbol, end: from }
   }
-  // 不认识的命令：只丢命令名，后面若跟着 `{...}`，内容会当作正文继续排
+  // Unknown command: drop only the command name; if followed by `{...}`, its content continues as body text
   return { html: '', end: from }
 }
 
-/** `\includegraphics[width=0.8\textwidth]` → 内联宽度；认厘米 / 百分比 / 文字宽度 */
+/** `\includegraphics[width=0.8\textwidth]` → inline width; recognizes cm / percentage / text width */
 function imageStyle(options: string): string {
   const width = /width\s*=\s*([\d.]*)\s*\\(?:text|line|column)width/.exec(options)
   if (width) {

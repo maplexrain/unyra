@@ -1,20 +1,22 @@
 /**
- * 这个文件负责什么：学习编排域的 api 装配（exam / memory / schedule / method / wf /
- * code / compact / delivery）——出题作答、长期与工作记忆、日程提醒、
- * 方法库、工作流、代码块产物、工作区目录、上下文压缩与交付账。
- * 能力本体都在宿主的 learn/* 与 agent/delivery 上，这里只做参数整形与注册。
+ * What this file owns: api assembly for the learning-orchestration domain (exam / memory /
+ * schedule / method / wf / code / compact / delivery) — exam authoring and answering,
+ * long-term and working memory, schedule reminders, method library, workflows, code-block
+ * output, workspace directory, context compaction, and delivery ledger.
+ * The capabilities themselves live on the host's learn/* and agent/delivery; this file only
+ * shapes arguments and registers.
  */
 import { runMethodEntry } from '../../../learn/methods'
 import { asExamPayload, asRecord, asText } from '../refs'
 import { wrapApi } from '../wrap'
 import type { SandboxCall, SandboxOptions } from '../types'
 
-/** 学习编排域：exam / memory / schedule / method / wf / task / code / compact / delivery */
+/** Learning-orchestration domain: exam / memory / schedule / method / wf / task / code / compact / delivery */
 export function installLearn(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {
   if (opts.exam) {
     const exam = opts.exam
-    // 出题走 exam.create：在目标 files 下落 .exam.xml 并复用画布空壳；
-    // 其余 exam.* 管作答侧：读卷、判分、讲解与删卷。
+    // Authoring goes through exam.create: persist .exam.xml under the goal files and reuse the canvas shell;
+    // other exam.* own the answering side: read paper, grade, explain, delete paper.
     wrapApi(api, 'exam.create', (args) => exam.create(asExamPayload(args[0])), log)
     wrapApi(api, 'exam.read', (args) => {
       const raw = args[0]
@@ -43,13 +45,14 @@ export function installLearn(api: Record<string, unknown>, opts: SandboxOptions,
     wrapApi(api, 'memory.list', (args) => memory.list(args.length && typeof args[0] === 'object' ? (args[0] as Record<string, unknown>) : undefined), log)
     wrapApi(api, 'memory.get', (args) => memory.get(asText(args[0]).trim()), log)
     wrapApi(api, 'memory.create', (args) => memory.create(asRecord(args[0])), log)
-    // 更新是 (uuid, patch)：两个位置参数，不合并成一个对象——uuid 是身份，patch 是内容
+    // Update is (uuid, patch): two positional arguments, not merged into one object — uuid is identity, patch is content
     wrapApi(api, 'memory.update', (args) => memory.update(asText(args[0]).trim(), asRecord(args[1])), log)
-    // 删除带可选 { confirm }：长期记忆要它，工作记忆不需要（见 learn/memory）
+    // Delete takes optional { confirm }: long-term memory requires it, working memory does not (see learn/memory)
     wrapApi(api, 'memory.delete', (args) => memory.remove(asText(args[0]).trim(), args[1] && typeof args[1] === 'object' ? (args[1] as Record<string, unknown>) : undefined), log)
     /**
-     * 一页纸（开场先看它）：本目标记忆里最近的几条摘要拼成一页，省掉 list + 逐条 get 两步。
-     * 画像、路线这类跨轮不变的东西，本就该在动手前先领一页。
+     * One-page note (read it first on opening): the recent few summaries in this goal's memory
+     * compose one page, saving the two steps of list + per-entry get. Cross-round-unchanging
+     * things such as the profile and route should be handed out as one page before starting.
      */
     wrapApi(api, 'memory.context', async (args) => {
       const q = args[0] && typeof args[0] === 'object' ? (args[0] as Record<string, unknown>) : {}
@@ -75,12 +78,12 @@ export function installLearn(api: Record<string, unknown>, opts: SandboxOptions,
     }, log)
   }
 
-  // 日程：给用户排提醒（见 learn/schedule）。响铃与「确认」在宿主，agent 只写这张表
+  // Schedule: book reminders for the user (see learn/schedule). Ringing and "confirm" live on the host; the agent only writes this table
   if (opts.schedule) {
     const schedule = opts.schedule
     wrapApi(api, 'schedule.list', (args) => schedule.list(args.length && typeof args[0] === 'object' ? (args[0] as Record<string, unknown>) : undefined), log)
     wrapApi(api, 'schedule.create', (args) => schedule.create(asRecord(args[0])), log)
-    // 修改是 (id, patch)：与 memory.update 同一套位置参数写法
+    // Update is (id, patch): same positional-argument style as memory.update
     wrapApi(api, 'schedule.update', (args) => schedule.update(asText(args[0]).trim(), asRecord(args[1])), log)
     wrapApi(api, 'schedule.complete', (args) => schedule.complete(asText(args[0]).trim()), log)
     wrapApi(api, 'schedule.remove', (args) => schedule.remove(asText(args[0]).trim()), log)
@@ -104,9 +107,10 @@ export function installLearn(api: Record<string, unknown>, opts: SandboxOptions,
         }
       }
       /**
-       * 执行与超级文档共用同一条通道：runMethodEntry 会 await 异步函数，并把
-       * 「返回了 api / 函数」这类不可结构化克隆的值折成人话——否则 Worker 回包
-       * 会在 postMessage 上炸掉整批 execute，函数却已经存进去了。
+       * Execution and super-document share one channel: runMethodEntry awaits async functions and
+       * folds non-structurally-cloneable values like "returned an api / function" into plain words
+       * — otherwise the Worker reply blows up the whole batch execute on postMessage, while the
+       * function has already been stored.
        */
       try {
         return await runMethodEntry(entry, api, args.slice(1))
@@ -137,12 +141,12 @@ export function installLearn(api: Record<string, unknown>, opts: SandboxOptions,
     wrapApi(api, 'task.submit', (args) => task.submit(args[0] && typeof args[0] === 'object' ? (args[0] as never) : undefined), log)
   }
 
-  // 上下文压缩：摘要由 agent 自己写（见 learn/compact）
+  // Context compaction: the summary is written by the agent itself (see learn/compact)
   if (opts.compact) {
     const compactOps = opts.compact
     wrapApi(api, 'compact', (args) => compactOps.write(asRecord(args[0])), log)
   }
-  // 这一轮的交付账（文件变动 / 参考引证）：宿主收在本轮消息上，见 agent/delivery
+  // This round's delivery ledger (file changes / references): the host collects it onto this round's message, see agent/delivery
   if (opts.delivery) {
     const delivery = opts.delivery
     wrapApi(api, 'delivery.submit', (args) => delivery.submit(asRecord(args[0])), log)

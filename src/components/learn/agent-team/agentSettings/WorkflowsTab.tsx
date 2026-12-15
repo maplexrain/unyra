@@ -1,9 +1,12 @@
 /**
- * 工作流 tab：工作流挂在当前 Agent 实体上，不再是全局表 + 引用认领。
+ * Workflows tab: workflows are attached to the current Agent entity, no longer a global table
+ * plus reference claim.
  *
- * - 内置规程面由基座 role 决定，只读；
- * - 自定义工作流直接写 `AgentProfile.workflowDefs`，可新建 / 修改 / 删除；
- * - 保存后实体重新载入，分发器索引随之重建，外部触发可直接找到这位 Agent。
+ * - The built-in rule set is determined by the base role and is read-only;
+ * - Custom workflows are written directly to `AgentProfile.workflowDefs` and can be created /
+ *   edited / deleted;
+ * - After saving the entity reloads, the dispatcher index rebuilds, and external triggers can
+ *   find this Agent directly.
  */
 import { useState } from 'react'
 import { ChevronDown, ChevronUp, Pencil, Plus, Trash2 } from 'lucide-react'
@@ -69,7 +72,7 @@ export function WorkflowsTab({
   const [editing, setEditing] = useState<{ id: string | null; draft: WorkflowDraft } | null>(null)
   const [pendingDelete, setPendingDelete] = useState<string | null>(null)
   const baseVoice = baseVoiceOfAgent(agentId, profile)
-  // 外部 Agent 不继承基座 role 的内置工作流：创建后工作流为空白，只展示自己新增的
+  // External agents do not inherit the base role's built-in workflows: their list starts empty and shows only what they added
   const builtin = !isBuiltinAgentId(agentId) ? [] : builtinWorkflowsOfVoice(baseVoice)
   const own = ownWorkflowsOfAgent(settings, agentId)
   const builtinIds = builtin.map((w) => w.id)

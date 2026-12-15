@@ -1,6 +1,7 @@
 /**
- * `super` / `classroom` 两枚页签的正文：内容来自 files 里的真实文件，
- * 但页签 id 仍是旧口径（节点 id），因此旧链接、收藏、恢复的页签不需要搬家。
+ * Body for the `super` / `classroom` tabs: content comes from real files in files, but the tab
+ * ids still use the old scheme (node id), so old links, favorites, and restored tabs do not
+ * need migrating.
  */
 
 import { useCallback, useMemo } from 'react'

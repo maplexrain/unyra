@@ -16,27 +16,30 @@ import { allProviderBaseUrls } from './ai/settings'
 import { syncProxyHosts } from './ai/http'
 
 /**
- * 启动：先把用户、会话与当前用户的数据读进内存，再渲染第一帧。
+ * Startup: read the user, session, and current user's data into memory first, then render the first
+ * frame.
  *
- * 数据在磁盘上（见 lib/boot.ts），这一步是异步的；放到 render 之后再补，
- * 首帧会先空一下再跳出内容。外观（深浅色）也在 bootApp 里就应用好了。
+ * Data lives on disk (see lib/boot.ts); this step is async. If it were filled in after render, the
+ * first frame would flash empty before content appears. Appearance (light/dark) is also applied in
+ * bootApp.
  */
 startupMark('r:module-eval')
 
-/** 注解悬浮卡的几何 / 字号只维护在 shared/annotationTipDefs，启动时落成 CSS 变量 */
+/** Annotation tooltip geometry / font size are maintained only in shared/annotationTipDefs; turned into CSS variables at startup */
 applyAnnotationTipVars()
 
 const root = createRoot(document.getElementById('root')!)
 
 /**
- * 全站禁拖：默认不让任何东西被拖走（拖走的文字/图片会留下半透明拖影，
- * 拖动还常常与点击冲突）。只有三类例外：**文档浏览区**与 **AI 对话列表**
- * （那两处的选中文字与图片是用户可能要拖去别处的），以及**显式声明了
- * `draggable="true"` 的元素**——那是应用自己登记的拖拽源（资源管理器的行，
- * 拖去页签栏 / 对话输入框，见 explorer 与 lib/chipSyntax），浏览器原生的
- * img/a 默认拖拽不携带这个属性，照旧被拦。禁选的范围见 index.css。
+ * Disable dragging site-wide: nothing may be dragged by default (dragged text/images leave a
+ * semi-transparent ghost, and dragging often conflicts with clicks). Three exceptions: the **document
+ * browsing area** and the **AI conversation list** (selected text and images there are things users may
+ * drag elsewhere), plus **elements explicitly marked `draggable="true"`** — those are drag sources the
+ * app itself registered (explorer rows dragged to the tab bar / chat input, see explorer and
+ * lib/chipSyntax). Browser-native img/a default drags don't carry this attribute and stay blocked.
+ * The selection-disable range is in index.css.
  *
- * 挂在捕获阶段：任何组件都不必再自己处理 dragstart。
+ * Attached at capture phase: no component needs to handle dragstart itself.
  */
 document.addEventListener(
   'dragstart',
@@ -49,27 +52,29 @@ document.addEventListener(
 )
 
 /**
- * 考试窗口是**第二个 BrowserWindow**，加载的是同一份渲染产物，靠这个参数分流
- * （见 electron/main.ts 的考试窗口一节）。它同样先 bootApp 一次：外观（主题、字号）
- * 与主窗口得是同一套，否则用户从深色主窗口切进一个亮晃晃的考试窗口。
+ * The exam window is a **second BrowserWindow** loading the same render artifact, split by this argument
+ * (see the exam window section of electron/main.ts). It bootApp once too: appearance (theme, font size)
+ * must match the main window, otherwise the user switches from a dark main window into a glaring exam
+ * window.
  *
- * 数据不在这一侧：索引为 1 的那个窗口一笔都不写，作答全通过 examGuest 发回主窗口
- * （见 learn/useExamBridge）。所以这里不必读学习数据，只求「长得一样、能收发消息」。
+ * Data is not on this side: the window at index 1 writes nothing; answers are all sent back to the main
+ * window through examGuest (see learn/useExamBridge). So this side needn't read study data — it only
+ * needs to 'look the same and send/receive messages'.
  */
 const params = new URLSearchParams(location.search)
 const inExamWindow = params.get('examWindow') === '1'
-/** 开发者控制台窗口（见 electron/app/devConsoleWindow）：主进程 + 主窗口渲染进程日志 */
+/** Developer console window (see electron/app/devConsoleWindow): main-process + main-window renderer logs */
 const inDevConsole = params.get('devConsole') === '1'
-/** 系统全屏截图窗口（见 electron/app/screenshotWindow） */
+/** System fullscreen screenshot window (see electron/app/screenshotWindow) */
 const inScreenshotWindow = params.get('screenshotWindow') === '1'
-/** 系统独立置顶贴图窗口（见 electron/app/pinWindow） */
+/** System standalone always-on-top pin window (see electron/app/pinWindow) */
 const pinWindowId = params.get('pinWindow')
 
-/** 开发者控制台不 bootApp：不读用户数据、不装插件，只订阅主进程的日志缓冲 */
+/** The dev console doesn't bootApp: no user data read, no plugins loaded; it only subscribes to the main process's log buffer */
 if (inDevConsole) {
-  // 控制台固定深色；预览里的 WorkInline 等组件吃语义色，先把根主题设成深色再渲染
+  // The console is fixed to dark; components like WorkInline in the preview consume semantic colors, so set the root theme to dark before rendering
   document.documentElement.dataset.theme = 'dark'
-  // 只读全局语言偏好：控制台不读用户数据，但标题和空态文案应与主窗口同一语言
+  // Read only the global language preference: the console doesn't read user data, but its title and empty-state copy should match the main window's language
   void loadUiLocale().then(() => {
     root.render(
       <StrictMode>
@@ -106,9 +111,9 @@ if (inDevConsole) {
         )
         return
       }
-      // 提供商地址同步给主进程：llm-proxy 只放行白名单内的 host，
-      // 名单晚到一步就会让启动瞬间的请求（如拉模型列表）吃 403。
-      // 此刻当前用户的配置已经读进来了，直接用它算。
+      // Provider hosts are synced to the main process: llm-proxy only allowlists hosts in the allowlist,
+      // A one-step-late list makes startup-time requests (e.g. fetching the model list) get 403.
+      // The current user's config is already loaded at this point, so compute with it directly.
       void syncProxyHosts(allProviderBaseUrls())
 
       root.render(

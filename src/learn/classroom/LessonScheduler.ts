@@ -1,6 +1,7 @@
 /**
- * 确定性课堂运行时调度器 (LessonScheduler)
- * 驱动动作生命周期、维护阻塞/非阻塞双通道并发、执行 0ms 确定性静音快进 (Deterministic Seek)
+ * Deterministic classroom runtime scheduler (LessonScheduler).
+ * Drives action lifecycle, maintains blocking/non-blocking dual-channel concurrency,
+ * and performs 0ms deterministic silent fast-forward (Deterministic Seek).
  */
 import type { ActionCompiler } from './ActionCompiler'
 import type { StageViewport } from './StageViewport'
@@ -46,30 +47,30 @@ export class LessonScheduler {
     this.maintainPreloadBuffer()
   }
 
-  /** 获取时间轴节拍清单 */
+  /** Get the timeline beat list */
   public getBeats(): TimelineBeat[] {
     return this.beats
   }
 
-  /** 更新当前课程（例如流式追加 Scene 时） */
+  /** Update the current course (e.g. when streaming-appending a Scene) */
   public updateCourse(course: LessonCourse): void {
     this.course = course
     this.beats = buildTimelineBeats(this.course)
     this.emitState()
   }
 
-  /** 设置倍速 */
+  /** Set playback speed */
   public setPlaybackRate(rate: number): void {
     this.playbackRate = Math.max(0.5, Math.min(3.0, rate))
     this.emitState()
   }
 
-  /** 获取当前快照 */
+  /** Get the current snapshot */
   public getSnapshot(): SchedulerSnapshot {
     return this.buildSnapshot()
   }
 
-  /** 初始化挂载首个画面 DOM，保持 idle 状态等待手动触发播放（绝对静音） */
+  /** Initialize and mount the first scene DOM, staying idle pending a manual play trigger (fully muted) */
   public mountInitial(): void {
     if (this.course.scenes.length > 0) {
       const scene = this.course.scenes[0]
@@ -82,7 +83,7 @@ export class LessonScheduler {
     }
   }
 
-  /** 开始或恢复播放 */
+  /** Start or resume playback */
   public async play(): Promise<void> {
     if (this.status === 'playing') return
     if (this.status === 'paused') {
@@ -118,7 +119,7 @@ export class LessonScheduler {
         const action = actions[this.actionIndex]
 
         if (action.type === 'checkpoint') {
-          // 旧课件里的 checkpoint 不再暂停：课堂是连续播放，直接跳过，避免卡进度
+          // Checkpoints in legacy courseware no longer pause: the classroom plays continuously, skip directly to avoid stalling progress
           this.actionIndex++
           this.maintainPreloadBuffer()
           continue
@@ -188,7 +189,7 @@ export class LessonScheduler {
     }
   }
 
-  /** 暂停播放 */
+  /** Pause playback */
   public pause(): void {
     if (this.status !== 'playing') return
     this.status = 'paused'
@@ -199,7 +200,7 @@ export class LessonScheduler {
     this.emitState()
   }
 
-  /** 恢复播放 */
+  /** Resume playback */
   public resume(): void {
     if (this.status !== 'paused') return
     this.status = 'playing'
@@ -208,11 +209,11 @@ export class LessonScheduler {
     this.emitState()
   }
 
-  /** 旧接口保留为空操作：课堂已没有会卡住的检查点 */
+  /** Legacy interface kept as a no-op: the classroom no longer has checkpoints that can stall */
   public continueFromCheckpoint(): void {}
 
   /**
-   * 任意节拍跳转 (Deterministic Seek，全程静音快进前置状态)
+   * Jump to any beat (Deterministic Seek, fully muted fast-forward pre-state).
    */
   public seekTo(targetSceneIndex: number, targetActionIndex: number): void {
     this.runToken++
@@ -245,7 +246,7 @@ export class LessonScheduler {
     this.play()
   }
 
-  /** 跳转至下一个节拍 */
+  /** Jump to the next beat */
   public nextBeat(): void {
     const curBeatIdx = findBeatIndex(this.beats, this.sceneIndex, this.actionIndex)
     if (curBeatIdx + 1 < this.beats.length) {
@@ -254,7 +255,7 @@ export class LessonScheduler {
     }
   }
 
-  /** 跳转至上一个节拍 */
+  /** Jump to the previous beat */
   public prevBeat(): void {
     const curBeatIdx = findBeatIndex(this.beats, this.sceneIndex, this.actionIndex)
     if (curBeatIdx - 1 >= 0) {
@@ -266,7 +267,7 @@ export class LessonScheduler {
     }
   }
 
-  /** 维护向后看三句话的 TTS 预加载滑动窗口 */
+  /** Maintain the TTS preload sliding window looking back three sentences */
   public maintainPreloadBuffer(): void {
     const queue: string[] = []
     let s = this.sceneIndex

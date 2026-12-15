@@ -1,9 +1,11 @@
 /**
- * 课堂音效库 (sfxLibrary.ts)：22 个实时合成音效的配方与元数据。
+ * Classroom sound-effect library (sfxLibrary.ts): recipes and metadata for 22 synthesized
+ * effects.
  *
- * 审美原则：纸墨触感 + 木质讲堂声学 + 克制温和的音乐性。
- * 每个配方只描述「这个声音怎么长出来」；音量、混响、去重、开关统一由 sfxEngine 管。
- * 元数据（name / label / category / mood / use）供 api.classroom.sounds() 使用。
+ * Aesthetic line: paper-and-ink feel + wood lecture-hall acoustics + restrained, mild
+ * musicality. Each recipe only describes "how this sound grows"; volume, reverb, dedup,
+ * and on/off are managed centrally by sfxEngine. Metadata (name / label / category / mood
+ * / use) feeds api.classroom.sounds().
  */
 import type { SfxVoice } from './sfxEngine'
 import { listExternalClassroomSounds } from '../registry'
@@ -14,11 +16,11 @@ export interface SfxRecipe {
   name: string
   label: string
   category: SfxCategory
-  /** 听感一句话 */
+  /** One-line description of how it sounds */
   mood: string
-  /** 推荐用法——给提示词与组件作者看的 */
+  /** Recommended use — for prompt and component authors */
   use: string
-  /** 时长型音效的默认时长（毫秒） */
+  /** Default duration (ms) for duration-type effects */
   defaultDuration?: number
   play: (v: SfxVoice) => void
 }
@@ -29,7 +31,7 @@ export interface SfxMeta {
   category: SfxCategory
   mood: string
   use: string
-  /** 外部 TSX 音效的源文件（相对当前用户）；内置音效没有 */
+  /** Source file for external TSX effects (relative to the current user); built-in effects have none */
   file?: string
   source?: 'builtin' | 'external'
 }
@@ -58,7 +60,7 @@ interface NoiseOpts {
   wet?: number
 }
 
-/** 外部音效文件拿到的合成原语：tone / noise 已绑定当前声部 */
+/** Synthesis primitives given to external effect files: tone / noise already bound to the current voice */
 export interface SfxKit {
   tone(opts: unknown): void
   noise(opts: unknown): void
@@ -135,7 +137,7 @@ function noise(v: SfxVoice, o: NoiseOpts): void {
 }
 
 const recipes: SfxRecipe[] = [
-  /* ---------- 转场与空间运动 (transition) ---------- */
+  /* ---------- Transition and spatial motion (transition) ---------- */
   {
     name: 'whoosh',
     label: '清风拂卷',
@@ -212,7 +214,7 @@ const recipes: SfxRecipe[] = [
     },
   },
 
-  /* ---------- 焦点与顿悟强调 (accent) ---------- */
+  /* ---------- Focus and insight emphasis (accent) ---------- */
   {
     name: 'pop',
     label: '露珠轻启',
@@ -297,7 +299,7 @@ const recipes: SfxRecipe[] = [
     },
   },
 
-  /* ---------- 节奏与拟音 (rhythm) ---------- */
+  /* ---------- Rhythm and foley (rhythm) ---------- */
   {
     name: 'tick',
     label: '木鱼轻叩',
@@ -356,7 +358,7 @@ const recipes: SfxRecipe[] = [
     },
   },
 
-  /* ---------- 教学情绪与反馈 (feedback) ---------- */
+  /* ---------- Teaching emotion and feedback (feedback) ---------- */
   {
     name: 'bell',
     label: '雅致课铃',
@@ -418,7 +420,7 @@ const recipes: SfxRecipe[] = [
 
 export const SFX_RECIPES: Record<string, SfxRecipe> = Object.fromEntries(recipes.map((r) => [r.name, r]))
 
-/** 音效清单（纯 JSON，供 api.classroom.sounds() 使用；内置 + 外部 TSX） */
+/** Sound-effect list (pure JSON, for api.classroom.sounds(); built-in + external TSX) */
 export function listSfx(filter?: { category?: SfxCategory; query?: string }): SfxMeta[] {
   let list = recipes
   if (filter?.category) {

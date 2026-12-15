@@ -1,8 +1,9 @@
 /**
- * 通道消息的「正文之外」部分：附加数据与附件。
+ * The 'beyond body' parts of a channel message: extra data and attachments.
  *
- * 大段日志 / JSON 不展开在正文里，默认只露出一行摘要；用户点开才看。
- * 这正是消息字段「正文 / 额外数据 / 附件」三分中的后两项。
+ * Long logs / JSON are not expanded inline; only a one-line summary shows by default, opened
+ * on demand. These are the latter two of the message field's three-way split:
+ * body / extra data / attachments.
  */
 import { ChevronDown, Database, FileText, Paperclip } from 'lucide-react'
 import type { ChannelExtra, ChannelMessage } from '../../../agent/types'
@@ -33,8 +34,8 @@ export function ChannelExtraBlock({ extra, names }: { extra?: ChannelExtra; name
 }
 
 /**
- * 气泡外底侧的文件附件：图片与视频已经在气泡内的宫格里（见 MessageMedia），
- * 这里只列「没有画面」的文件（文本 / PDF / 压缩包 / 二进制…）。
+ * File attachments under the bubble: images and videos already show in the in-bubble grid
+ * (see MessageMedia); only files with no visual are listed here (text / PDF / archives / binaries…).
  */
 export function ChannelAttachments({
   message,

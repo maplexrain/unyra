@@ -1,9 +1,11 @@
 /**
- * Execute API 文档页（智能体设置 → Execute API）。
+ * Execute API docs page (agent settings → Execute API).
  *
- * 数据**只从 apiRegistry 派生**：签名、一句话作用、完整用法、参数、返回与示例都在
- * `src/agent/sandbox/apiRegistry.ts` 登记，这里不做第二份手写文档。页面按组导航 +
- * 搜索过滤，适合当规范文档查阅；legacy 组照常列出并标注「旧写法」。
+ * Data is **derived only from apiRegistry**: signature, one-line purpose, full usage,
+ * parameters, returns and examples are all registered in `src/agent/sandbox/apiRegistry.ts`;
+ * no second hand-written copy of the docs lives here. The page navigates by group + search
+ * filter, suited to reading as a spec; the legacy group is listed as usual and marked 'old
+ * style'.
  */
 import { useMemo, useState, type ReactNode } from 'react'
 import {
@@ -24,12 +26,12 @@ import { t } from '../../i18n'
 
 const GROUPS = exposedGroups()
 
-/** 组键 → 文档里的调用前缀：core 是裸顶层函数，其余是 api.<组> */
+/** Group key → call prefix in the docs: core is bare top-level functions, the rest are api.<group> */
 function apiPrefix(groupKey: string): string {
   return groupKey === 'core' ? 'api' : `api.${groupKey}`
 }
 
-/** 单条 API 的完整可复制名。注册表已经存了 full，这里只做展示，不再二次拼 api. */
+/** The full copyable name of one API. The registry already stores full, this only displays it and does not re-assemble api. */
 function apiName(group: ApiGroupDoc, api: ApiDoc): string {
   return group.key === 'core' ? `api.${api.name}` : `api.${api.full}`
 }

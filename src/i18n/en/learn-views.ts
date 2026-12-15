@@ -1,13 +1,14 @@
 /**
- * 英文字典：学习区视图（components/learn 下除 LearnWorkspace / TabBar 外的组件、
- * explorer/、workspace/、note/）。
+ * English dictionary: learn-area views (components under components/learn except
+ * LearnWorkspace / TabBar, plus explorer/, workspace/, note/).
  *
- * 键 = 界面里的中文原文，逐字节一致（含全角标点）；插值用 {0} {1}。
- * 本文件只由「学习区视图」分片的接入者维护。
- * 已在其它分片登记的键（保存 / 取消 / 删除 / 关闭 / 没有打开的文档 / 主题名等）不在此重复。
+ * Keys are the Chinese source strings byte-exact (including full-width punctuation);
+ * interpolation uses {0} {1}. This file is maintained only by the learn-views slice integrator.
+ * Keys already registered in other slices (save / cancel / delete / close / no open document /
+ * theme names, etc.) are not repeated here.
  */
 const dict: Record<string, string> = {
-  // ---------- 内置工作流的名称与描述（learn/workflows 的 BUILTIN_DEFS，逐字节抄） ----------
+  // ---------- Built-in workflow names and descriptions (copied byte-exact from BUILTIN_DEFS in learn/workflows) ----------
   '开讲': 'Teach',
   '摸底前置知识盲点后，生成针对性的教学文档': 'Sizes up what you already know and where the gaps are, then generates a targeted lesson document',
   '学习大纲': 'Study outline',
@@ -42,7 +43,7 @@ const dict: Record<string, string> = {
   '把同一篇文章的散页图片 / 扫描件合成一份文章级 PDF，只建一个 PDF 文件节点（不逐张建图片节点）': 'Combines loose page images or scans of one article into a single article-level PDF and creates one PDF file node (not one node per image)',
   '下载文章/小型项目至本地建立项目节点，并在生成的教学文档中用 quote 块精准引用原文进行逐段精读': 'Downloads an article or small project locally to create a project node, and references original source text with quote blocks for in-depth explanation',
 
-  // ---------- 共享的标签常量（在使用处包 t()：learn/types、learn/learning、learn/review、focus 等） ----------
+  // ---------- Shared label constants (wrap t() at the use site: learn/types, learn/learning, learn/review, focus, etc.) ----------
   '学习中': 'Learning',
   '已掌握': 'Mastered',
   '未评估': 'Not assessed',
@@ -95,7 +96,7 @@ const dict: Record<string, string> = {
   '单文件网页：排版、公式、图片全部内嵌在里面，双击就能用浏览器打开，也能直接发给别人。': 'A single-file web page: layout, formulas and images are all embedded; double-click to open it in a browser or send it to someone directly.',
   '按纸张分页排好，适合打印或存档；公式用浏览器原生的 MathML 排，不依赖字体文件。': 'Paginated by paper size, good for printing or archiving; formulas use native browser MathML and need no font files.',
 
-  // ---------- 通用 ----------
+  // ---------- General ----------
   '全部': 'All',
   '完成': 'Done',
   '未命名': 'Untitled',
@@ -114,12 +115,12 @@ const dict: Record<string, string> = {
   '错': 'False',
   '清除': 'Clear',
 
-  // ---------- 顶栏 ----------
+  // ---------- Top bar ----------
   '还没开始': 'Not started',
   '{0} 分钟': '{0} min',
   '停止': 'Stop',
 
-  // ---------- 资源管理器侧栏 ----------
+  // ---------- Explorer sidebar ----------
   '学习目标': 'Learning goals',
   '新建目标': 'New goal',
   '新建学习目标': 'New learning goal',
@@ -201,7 +202,7 @@ const dict: Record<string, string> = {
   '考试记录': 'Exam record',
   '重命名': 'Rename',
 
-  // ---------- 文档区（悬浮组 / 源码编辑器 / 本地文件 / 大纲栏 / 查找替换 / 超级文档） ----------
+  // ---------- Document area (floating group / source editor / local files / outline bar / find-replace / super document) ----------
   '回到这个节点的教学文档': 'Back to the study document of this node',
   '预览：看渲染后的样子（现在是源码）': 'Preview: see the rendered look (currently source)',
   '这份文件不能预览（只支持 Markdown 与 HTML），只能看源码': 'This file cannot be previewed (only Markdown and HTML are supported); source only',
@@ -247,7 +248,7 @@ const dict: Record<string, string> = {
   '选中的内容里没有可注解的文字': 'The selection contains no annotatable text',
   '该词已不在正文中，无法注解': 'This term is no longer in the document, so it cannot be annotated',
 
-  // ---------- 内置 DOCX 编辑器 / EPUB 浏览器 ----------
+  // ---------- Built-in DOCX editor / EPUB viewer ----------
   '正在加载 DOCX 编辑器…': 'Loading DOCX editor…',
   '正在加载 EPUB 浏览器…': 'Loading EPUB reader…',
   '这本 EPUB 打不开': "This EPUB can't be opened",
@@ -267,7 +268,7 @@ const dict: Record<string, string> = {
   '编辑器还没有准备好，稍后再试': 'The editor is not ready yet; try again in a moment',
   '文件在外部被修改；当前编辑仍保留，保存会覆盖外部版本': 'The file was changed outside Unyra. Your edits are kept; saving will overwrite the external version',
 
-  // ---------- 划词菜单 / 注解输入区 ----------
+  // ---------- Selection menu / annotation input area ----------
   '学习': 'Learn',
   '深入学习「{0}」：创建一个下级节点并展开讲解': 'Learn "{0}" in depth: create a child node and teach it',
   '了解「{0}」：让导师在正文上划一条注解，不新建节点': 'Explain "{0}": have the tutor underline a note in the document, without creating a node',
@@ -315,7 +316,7 @@ const dict: Record<string, string> = {
   '（正文里同步可见）': '(visible in the document right away)',
   '写点什么…支持 Markdown 与 $LaTeX$ 公式': 'Write something… Markdown and $LaTeX$ formulas are supported',
 
-  // ---------- 导出弹窗 / 导出流 ----------
+  // ---------- Export dialog / export flow ----------
   '导出文档': 'Export document',
   '导出失败': 'Export failed',
   '超级文档「{0}」': 'Super doc "{0}"',
@@ -352,7 +353,7 @@ const dict: Record<string, string> = {
   '另存失败：应用没有跑在 Electron 里': 'Save-as failed: the app is not running in Electron',
   '「{0}」在外部被改动过；保存时会请你选覆盖还是另存': '"{0}" was changed outside the app; on save you will choose overwrite or save-as',
 
-  // ---------- 两列骨架 / 工作区外壳 ----------
+  // ---------- Two-column skeleton / workspace shell ----------
   '拖动调整右侧{0}栏的宽度，双击对调两栏': 'Drag to resize the right {0} pane; double-click to swap the two panes',
   '拖动调整右侧{0}栏的宽度（{1}~{2} px）· 双击对调两栏': 'Drag to resize the right {0} pane ({1}–{2} px) · double-click to swap panes',
   '展开右侧栏': 'Expand the right pane',
@@ -382,11 +383,13 @@ const dict: Record<string, string> = {
   '开始学习（Enter）': 'Start learning (Enter)',
   'Enter 开始 · Shift + Enter 换行': 'Enter to start · Shift + Enter for a new line',
 
-  // ---------- 大纲页 ----------
+  // ---------- Outline page ----------
   /*
-   * 这一块里原来还有九条（掌握度 / 自评 / 最近{0} / 考过 {0} 场 / 待复习 / 下次复习……），
-   * 属于**线性大纲**那一版的左侧信息栏。线性视图已经下线（大纲页只剩思维导图），
-   * 那些文案在代码里再也找不到，留着只会让 i18n 对账一直报一堆假阳性——所以整批删掉。
+   * This block originally held nine more entries (mastery / self-rating / recent {0} / taken
+   * {0} exams / to review / next review …) belonging to the left info bar of the **linear outline**
+   * version. The linear view was retired (the outline page keeps only the mindmap), and those
+   * strings no longer exist anywhere in code; keeping them would only make i18n reconciliation
+   * report a pile of false positives — so they were deleted wholesale.
    */
   '总目标': 'Main goal',
   '阶段目标': 'Stage goal',
@@ -394,9 +397,10 @@ const dict: Record<string, string> = {
   '创建并开讲': 'Create and teach',
 
   /*
-   * 思维导图（components/learn/outline/MindmapView）。
-   * 「教学文档」那一颗按钮已经去掉——标题自己就是链接，所以链接的 tooltip
-   * （'打开「{0}」的教学文档'）是这里唯一说明「标题点了会开什么」的一句。
+   * Mindmap (components/learn/outline/MindmapView).
+   * The 'lesson document' button was removed — the title itself is the link, so the link
+   * tooltip ('Open the lesson document for {0}') is the only line here explaining what clicking
+   * the title opens.
    */
   '打开「{0}」的教学文档': 'Open the study document of "{0}"',
   '请导师给「{0}」规划大纲': 'Ask the tutor to plan the outline of "{0}"',
@@ -445,7 +449,7 @@ const dict: Record<string, string> = {
   '双击空白处 / 中键双击': 'Double-click empty / Double-click middle',
   '节点改色': 'Recolor node',
   '右键点击节点打开改色面板': 'Right-click node for color palette',
-  // 节点底栏的文档按钮与它们的 tip
+  // Document buttons on the node bottom bar and their tips
   '{0}（{1}）—— 点开查看 / 新增 / 删除': '{0} ({1}) — click to view, add or delete',
   '新建': 'New',
   '新建一份笔记': 'New note',
@@ -459,7 +463,7 @@ const dict: Record<string, string> = {
   '还没有超级文档。点右上「新建」开一个。':
     'No super docs yet. Click New at the top right to open one.',
 
-  // ---------- 试卷副本 ----------
+  // ---------- Exam paper copies ----------
   '{0} 年 ': '{0} ',
   '{0}{1} 月 {2} 日 {3}:{4}': '{0}{1}/{2} {3}:{4}',
   '{0} 分 {1} 秒': '{0}m {1}s',
@@ -540,7 +544,7 @@ const dict: Record<string, string> = {
   '未作答 · 得 0 分': 'Unanswered · 0 pts',
   '待判分 · 满分 {0} 分': 'Pending · full score {0} pts',
 
-  // ---------- 删除试卷的连带清单（workspace/labels） ----------
+  // ---------- Linked list when deleting an exam paper (workspace/labels) ----------
   '《{0}》考过 {1} 次，删除会一并移除：': '"{0}" has been taken {1} times; deleting it also removes:',
   '· 这 {0} 次考试的作答、输入顺序、单题耗时与切屏记录': '· the answers, input order, per-question timing and blur records of these {0} attempts',
   '· {0} 份判分结果与导师写的错题讲解（{1} 份）': '· {0} graded results and {1} tutor-written mistake explanations',
@@ -548,20 +552,20 @@ const dict: Record<string, string> = {
   '· 试卷本身（{0} 题，{1}）': '· the exam paper itself ({0} questions, {1})',
   '这些都无法恢复。点「我了解」之后还会再问你一次。': 'None of this can be recovered. After you click "I understand" you will be asked once more.',
 
-  // ---------- 考试工具吐司（workspace/examTools） ----------
+  // ---------- Exam tool toast (workspace/examTools) ----------
   '已生成「{0}」，共 {1} 题': 'Generated "{0}" with {1} questions',
   'AI 判定已完全掌握，节点已标记为已掌握': 'AI judged it fully mastered; the node is now marked Mastered',
   'AI 已判分，接着写错题讲解': 'AI has graded the paper; next it writes the mistake explanations',
   '已写入错题讲解，试卷副本已经打开': 'Mistake explanations saved; the exam copy tab is now open',
 
-  // ---------- 试卷插图自检吐司（workspace/examImageCheck） ----------
+  // ---------- Exam image self-check toast (workspace/examImageCheck) ----------
   '插图自检：{0} 张全部正常': 'Figure self-check: all {0} render fine',
   '插图自检：{0} 张异常，已修复': 'Figure self-check: {0} were broken and have been fixed',
   '插图自检：{0} 张异常，修复了 {1} 张': 'Figure self-check: {0} were broken; {1} fixed',
   '插图自检：{0} 张异常，自动修复没有成功——可以让导师在对话里修图': 'Figure self-check: {0} broken; auto-fix failed — ask the tutor to fix them in chat',
   '插图自检没有完成：{0}': 'Figure self-check did not finish: {0}',
 
-  // ---------- 选区动作 / 资料库动作 / 链接 / 保存流 / 工作流启动器的吐司 ----------
+  // ---------- Toasts for selection actions / library actions / links / save flow / workflow launcher ----------
   '「{0}」已在本目标中，已跳到该节点': '"{0}" already exists in this goal; jumped to its node',
   '已创建节点「{0}」': 'Created node "{0}"',
   '生成释义需要 AI，请先在设置中填写「{0}」的 API Key': 'Explaining needs AI — set the {0} API Key in Settings first',
@@ -622,7 +626,7 @@ const dict: Record<string, string> = {
   '你的选择': 'Your choice',
   '你的作答：': 'Your answer:',
 
-  // ---------- 正文右键菜单（note/docContextMenu） ----------
+  // ---------- Body context menu (note/docContextMenu) ----------
   '定位源码': 'Reveal source',
   '把剪贴板里的内容替换掉选中的这一段': 'Replace the selected passage with the clipboard contents',
   '这一段没能映射回源文，粘贴没有落点': 'This passage could not be mapped back to the source, so there is nothing to paste over',
@@ -633,19 +637,19 @@ const dict: Record<string, string> = {
   '读不到剪贴板里的文字': 'Could not read text from the clipboard',
   '没能在源码里定位到这一段': 'Could not locate this passage in the source',
 
-  // ---------- 通用（原随笔分片的共用键；随笔域已删除） ----------
+  // ---------- General (shared keys from the old notes slice; the notes domain was removed) ----------
   '{0} 条': '{0} entries',
   '今天': 'Today',
   '新增': 'New',
   '已修改': 'Modified',
   '{0} 年 {1} 月 {2} 日': '{0}/{1}/{2}',
   '更新': 'Update',
-  /* ---------- 结构画布：右下角工具组与新手教学（见 structure/StructureCanvas / StructureTour） ---------- */
+  /* ---------- Structure canvas: bottom-right tool group and onboarding tour (see structure/StructureCanvas / StructureTour) ---------- */
   '缩小': 'Zoom out',
   '放大': 'Zoom in',
   '切换为直线': 'Switch to straight lines',
   '切换为曲线': 'Switch to curves',
-  // 「撤回」键已被 agent-ui 分片占用（Withdraw，指消息撤回）；画布的 undo 用独立键
+  // The 'withdraw' key is already taken by the agent-ui slice (Withdraw, meaning message withdrawal); the canvas undo uses its own key
   '撤回上一步': 'Undo last step',
   '适应画布': 'Fit canvas',
   '自动排列': 'Auto arrange',
@@ -674,7 +678,7 @@ const dict: Record<string, string> = {
   '文件节点：展开选择': 'File nodes: expand to choose',
   '展开文件节点': 'Expand file nodes',
   '收起文件节点': 'Collapse file nodes',
-  // ---------- 左侧节点列表的悬停说明（CanvasChrome 的 CanvasPalette，键=中文原文） ----------
+  // ---------- Hover hints for the left node list (CanvasPalette of CanvasChrome; key = Chinese source) ----------
   '写讲解、笔记、总结这类长文本。拖到画布上就新建一份空文档，Agent 的写作与讲解都落在这里，可以逐段标注。':
     'Long-form writing: explanations, notes, summaries. Dropping it on the canvas creates an empty doc; the agent writes and teaches here, and you can annotate it paragraph by paragraph.',
   '真实文件的节点：卡面直接对应磁盘上的那个文件，编辑即改盘。展开后可以挑具体承载（试卷 / 超级文档 / 课堂 / Markdown / TXT / Tex / Word）。':
@@ -736,7 +740,7 @@ const dict: Record<string, string> = {
   '画布辅助工具组': 'Canvas control toolset',
   '右下角工具组支持视口缩放、切换直线/曲线连线风格、撤销操作、一键适应全图居中，以及用「排列方式」菜单在分层折叠和纯密铺之间切换并重排。想重温本教学，随时点击最右侧的问号。':
     'The bottom-right controls provide zoom, line style toggle, undo, fit to screen, and an Arrangement menu for switching between Layered fold and Dense pack and reflowing the graph. To replay this guided tour, click the question mark button anytime.',
-  /* ---------- 结构画布：视频节点（目标 × 视频的绑定，见 learn/video/nodes） ---------- */
+  /* ---------- Structure canvas: video node (goal × video binding, see learn/video/nodes) ---------- */
   '视频节点拖到空白处放下：它不挂进大纲树，只把一个视频绑到这个目标':
     'Drop the video node on empty canvas: it never joins the outline tree — it just binds one video to this goal',
   '已建一张视频卡：点「选择视频」挑一个现有视频绑上': 'Created a video card: click "Pick a video" to bind an existing one',
@@ -749,7 +753,7 @@ const dict: Record<string, string> = {
   '挑一个视频绑到这个目标': 'Pick a video to bind to this goal',
   '还没有可绑的视频：先在侧栏「视频」里新建一个': 'No videos to bind yet: create one in the sidebar "Videos" section first',
   '解绑视频': 'Unbind video',
-  /* ---------- 结构画布：项目节点（目标 × 真实路径的授权声明，见 learn/projects） ---------- */
+  /* ---------- Structure canvas: project node (goal × real-path authorization declaration, see learn/projects) ---------- */
   '项目': 'Project',
   '已建一枚项目节点：右键卡片 →「设置路径」声明一条真实路径，之后 agent 可以读写它下面的所有文件':
     'Created a project node: right-click the card → "Set path" to declare a real path; after that the agent can read and write everything under it',

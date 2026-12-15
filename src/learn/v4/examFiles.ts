@@ -1,10 +1,11 @@
 /**
- * 试卷文件的落盘与命名。
+ * Persistence and naming for exam paper files.
  *
- * 试卷不是节点里的 JSON，而是 `goals/{goalId}/files/*.exam.xml` 的真实文件；
- * 节点只保存 URL、轻量摘要（viewerMeta）与作答缓存（data.exam.attempts）。
- * 这里集中处理「文件名 → @files URL → 真写盘 → manifest 登记」，避免画布、
- * 出卷工具、迁移三处各写一套。
+ * An exam paper is not JSON inside a node, but a real file at
+ * `goals/{goalId}/files/*.exam.xml`; the node stores only the URL, a lightweight summary
+ * (viewerMeta), and answer cache (data.exam.attempts). This file centralizes "filename →
+ * @files URL → real write to disk → manifest registration", so the canvas, paper-making
+ * tool, and migration do not each write their own version.
  */
 
 import type { LearnStore } from '../types'
@@ -32,7 +33,7 @@ export function safeExamStem(raw: string): string {
   return (cleaned || '未命名试卷').slice(0, 72)
 }
 
-/** 出卷 / 迁移用文件名：标题 + 短随机尾巴，避免两卷同名互相覆盖。 */
+/** Filename for paper-making / migration: title + short random tail, so two papers with the same title do not overwrite each other. */
 export function newExamFileName(title: string, seed = Math.random().toString(36).slice(2, 8)): string {
   return `${safeExamStem(title)}-${seed}${EXAM_XML_EXT}`
 }
@@ -41,7 +42,7 @@ export function examFileUrl(fileName: string): string {
   return `@files/${fileName}`
 }
 
-/** 从 `@files/…` URL 取 basename；不是目标 files 区返回 null（不碰工作区 / 外部文件）。 */
+/** Take the basename from a `@files/…` URL; return null if it is not in the goal's files area (workspace / external files are untouched). */
 export function examFileNameOfUrl(url: string): string | null {
   if (!/^@files\//i.test(url)) return null
   const base = url.replace(/^@files\//i, '').split(/[\\/]/).pop() ?? ''
@@ -49,10 +50,11 @@ export function examFileNameOfUrl(url: string): string | null {
 }
 
 /**
- * 把卷面写到节点 URL 指向的真实文件，并登记 manifest。
+ * Write the paper to the real file pointed to by the node URL, and register the manifest.
  *
- * 失败只记日志：节点已经先出现在画布上，下一次改卷 / 迁移还能重写；
- * 不能因为一次磁盘抖动把整次出卷回滚。
+ * On failure, only log: the node has already appeared on the canvas, and the next paper
+ * edit / migration can rewrite it; a single disk hiccup must not roll back the whole
+ * paper-making.
  */
 export async function writeExamFile(
   store: LearnStore,
@@ -91,7 +93,7 @@ export async function writeExamFile(
   return true
 }
 
-/** 新建一份试卷文件（先写盘再建节点 / 或建节点后补写都能用）。 */
+/** Create a new exam file (works whether the file is written first and the node created after, or vice versa). */
 export async function createExamFile(
   store: LearnStore,
   goalId: string,

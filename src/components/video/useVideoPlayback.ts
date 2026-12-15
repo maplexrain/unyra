@@ -1,13 +1,16 @@
 /*
- * 这个文件负责：VideoPlayer 的**播放控制**——播放/进度/缓冲状态、音量与倍速
- * （记忆设置）、全屏与镜像、菜单弹层、控制栏自动隐藏、进度条悬停预览与拖拽跳转、
- * 屏幕快捷键、抓帧（换集幕布/截图共用一套画布逻辑）、页签切走停播，以及把
- * 音量/静音/倍速落到 <video> 元素上的同步 effect。
- * 原样搬自 VideoPlayer.tsx 的播放控制区块（注释一并带走），按仓库惯例收成
- * Deps 单对象的逻辑 hook：门面 JSX 也要挂的同几块 ref 由门面创建后递进来。
- * 字幕系统在 useVideoSubtitles.ts；换集幕布与对外 imperative handle 留在门面。
- * 门面递进来的 ref 都是稳定引用：被 exhaustive-deps 点名的，补进依赖只为过 lint，
- * 行为不变（同 useTabMark 的做法）。
+ * This file owns VideoPlayer's **playback control** — play/progress/buffered state, volume
+ * and speed (settings persisted), fullscreen and mirror, menu popups, control-bar auto-hide,
+ * progress-bar hover preview and drag seek, screen shortcuts, frame capture (the episode-switch
+ * curtain and screenshot share one canvas logic), stop playback when the tab is hidden, and the
+ * sync effect that applies volume/mute/speed to the <video> element.
+ *
+ * Moved out of VideoPlayer.tsx's playback-control block as-is (comments carried along), and
+ * collected into a deps-object logic hook per repo convention: the same refs the facade JSX
+ * needs are created in the facade and passed in. The subtitle system lives in
+ * useVideoSubtitles.ts; the episode-switch curtain and external imperative handle stay in the
+ * facade. Refs passed in from the facade are stable references; those named by exhaustive-deps
+ * are added to deps only to pass lint, behavior unchanged (same approach as useTabMark).
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -24,33 +27,34 @@ import {
   readStoredVolume,
 } from './videoPlayerShared'
 
-/** 播放控制需要宿主提供的最小能力 */
+/** Minimal host capabilities required by playback control */
 export interface VideoPlaybackDeps {
-  /** 视频源地址：把音量/静音/倍速重新落上去的同步 effect 依赖它 */
+  /** Video source URL: the sync effect that re-applies volume/mute/speed depends on it */
   src: string
-  /** 页签此刻是否激活：视频页签 keepalive 只藏不卸，藏起来的时候必须停播 */
+  /** Whether the tab is active right now: the video tab keepalive hides without unmounting; playback must stop while hidden */
   active: boolean
-  /** 入参预估总时长（毫秒）：元数据就绪前先拿它当总长用 */
+  /** Estimated total duration in (ms) from the caller: used as total until metadata is ready */
   propDurationMs?: number
-  /** 截图文件名用的标题 */
+  /** Title used for the screenshot filename */
   title?: string
-  /** 进度条拖拽/点击跳转后回传当前时刻（毫秒） */
+  /** Report back the current time (ms) after progress-bar drag / click seek */
   onSeeked?: (currentMs: number) => void
-  /** 主 <video> 元素挂点：门面 JSX 也要挂（仓库惯例：ref 由门面创建后递进来） */
+  /** Main <video> element mount point: the facade JSX mounts it too (repo convention: ref created in the facade and passed in) */
   videoRef: RefObject<HTMLVideoElement | null>
-  /** 播放器根容器挂点：全屏挂在它身上，自身尺寸监听也量它 */
+  /** Player root container mount point: fullscreen hangs on it, its own size listener measures it too */
   containerRef: RefObject<HTMLDivElement | null>
-  /** 进度条交互区挂点：拖拽/点击 seek 按它的实测矩形换算 */
+  /** Progress-bar interaction area mount point: drag/click seek converts by its measured rectangle */
   progressBarRef: RefObject<HTMLDivElement | null>
-  /** 离屏预览视频挂点：悬停缩略图从它取帧 */
+  /** Offscreen preview video mount point: hover thumbnails take frames from it */
   previewVideoRef: RefObject<HTMLVideoElement | null>
-  /** 悬停帧预览画布挂点 */
+  /** Hover frame preview canvas mount point */
   previewCanvasRef: RefObject<HTMLCanvasElement | null>
 }
 
 /**
- * 播放控制：返回播放/进度/音量/倍速/全屏/镜像/菜单弹层/反馈提示等状态
- * （含 setter——门面 JSX 的事件处理器直接用）与全部控制回调。
+ * Playback control: returns play/progress/volume/speed/fullscreen/mirror/menu popup/feedback
+ * state (including setters — the facade JSX event handlers use them directly) and all control
+ * callbacks.
  */
 export function useVideoPlayback(
   {
@@ -66,35 +70,36 @@ export function useVideoPlayback(
     previewCanvasRef,
   }: VideoPlaybackDeps,
 ) {
-  // 播放与进度状态
+  // Play and progress state
   const [isPlaying, setIsPlaying] = useState(false)
-  const [currentTime, setCurrentTime] = useState(0) // 单位：秒
+  const [currentTime, setCurrentTime] = useState(0) // Unit: seconds
   const [duration, setDuration] = useState(() => (propDurationMs && propDurationMs > 0 ? propDurationMs / 1000 : 0))
-  const [buffered, setBuffered] = useState(0) // 缓冲至几秒
+  const [buffered, setBuffered] = useState(0) // Buffered up to how many seconds
   const [isBuffering, setIsBuffering] = useState(false)
   const [isControlsVisible, setIsControlsVisible] = useState(true)
   const [videoAspect, setVideoAspect] = useState(16 / 9)
 
-  // 音量与倍速
+  // Volume and speed
   const [volume, setVolume] = useState(readStoredVolume)
   const [isMuted, setIsMuted] = useState(readStoredMuted)
-  /** 静音态的即时读数：handle 的 getMuted 要读「现在」的值，不等下一次渲染 */
+  /** Immediate reading of the muted state: handle's getMuted reads the "now" value, not waiting for the next render */
   const isMutedRef = useRef(isMuted)
   useEffect(() => {
     isMutedRef.current = isMuted
   }, [isMuted])
-  /** 外部（页签条快捷静音）写静音：与 toggleMute 同一份状态与持久化；元素属性由同步 effect 落下去 */
+  /** External (tab-bar quick mute) writes mute: same state and persistence as toggleMute; the element attribute is applied by the sync effect */
   const applyMuted = useCallback((muted: boolean) => {
     setIsMuted(muted)
     try {
       localStorage.setItem(MUTED_STORAGE_KEY, muted ? '1' : '0')
     } catch {
-      // 忽略
+      // ignore
     }
   }, [])
   /**
-   * 页签切走就停播：视频页签 keepalive 只藏不卸，display:none 挡不住声音——
-   * 离开页签必须显式 pause。回到页签不自动续播，从暂停处接着看由用户自己按。
+   * Stop playback when the tab switches away: the video tab keepalive hides without unmounting,
+   * and display:none does not stop sound — leaving the tab must explicitly pause. Coming back
+   * does not resume automatically; the user presses play to continue from where it paused.
    */
   useEffect(() => {
     if (active) return
@@ -102,28 +107,28 @@ export function useVideoPlayback(
   }, [active, videoRef])
   const [playbackRate, setPlaybackRate] = useState(readStoredRate)
 
-  // 全屏与镜像
+  // Fullscreen and mirror
   const [isFullscreen, setIsFullscreen] = useState(false)
   const [isMirrored, setIsMirrored] = useState(false)
-  /** 进出全屏的短过渡（真实全屏切换是瞬时的，这层只是把跳变抹平） */
+  /** Short transition entering/exiting fullscreen (the real fullscreen switch is instant; this layer just smooths the jump) */
   const [fsAnimating, setFsAnimating] = useState(false)
   const fsTimerRef = useRef<number | null>(null)
 
-  // 菜单弹层控制
+  // Menu popup control
   const [speedMenuOpen, setSpeedMenuOpen] = useState(false)
   const [subtitleMenuOpen, setSubtitleMenuOpen] = useState(false)
   const [volumeHovered, setVolumeHovered] = useState(false)
 
-  // 播放器自身尺寸（宽、高），确保字幕响应的是播放器尺寸而非屏幕尺寸
+  // The player's own size (width, height), so subtitles respond to player size rather than screen size
   const [playerDimensions, setPlayerDimensions] = useState({ width: 0, height: 0 })
 
-  // 进度条悬停与预览
+  // Progress-bar hover and preview
   const [hoverPercent, setHoverPercent] = useState<number | null>(null)
   const [hoverTime, setHoverTime] = useState<number | null>(null)
   const [hoverPosPx, setHoverPosPx] = useState(0)
   const isDraggingProgress = useRef(false)
 
-  // 反馈与特效
+  // Feedback and effects
   const [flashActive, setFlashActive] = useState(false)
   const [centerIndicator, setCenterIndicator] = useState<'play' | 'pause' | null>(null)
   const [toastMessage, setToastMessage] = useState<string | null>(null)
@@ -142,8 +147,9 @@ export function useVideoPlayback(
   }, [])
 
   /**
-   * 抓当前帧（dataURL JPEG）：给「切换选集」当过渡幕布用。
-   * 与截图同一套画布逻辑（含镜像），只是编码成 JPEG 省内存。
+   * Grab the current frame (dataURL JPEG): used as the transition curtain when switching
+   * episodes. Same canvas logic as screenshot (including mirror), just encoded to JPEG to save
+   * memory.
    */
   const captureFrame = useCallback((): string | null => {
     const video = videoRef.current
@@ -161,12 +167,12 @@ export function useVideoPlayback(
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
       return canvas.toDataURL('image/jpeg', 0.7)
     } catch {
-      // 画布被跨域污染（不该发生：流走 media-relay 同源）：没有幕布也能用
+      // Canvas cross-origin tainted (should not happen: streams go through same-origin media-relay): usable without the curtain too
       return null
     }
   }, [isMirrored, videoRef])
 
-  // 自动重置/同步视频元素属性
+  // Auto reset / sync video element properties
   useEffect(() => {
     const video = videoRef.current
     if (!video) return
@@ -175,7 +181,7 @@ export function useVideoPlayback(
     video.playbackRate = playbackRate
   }, [src, volume, isMuted, playbackRate, videoRef])
 
-  // 监听播放器组件自身尺寸变化（与外部屏幕尺寸解耦）
+  // Listen to the player component's own size changes (decoupled from external screen size)
   useEffect(() => {
     const el = containerRef.current
     if (!el || typeof ResizeObserver === 'undefined') return
@@ -201,10 +207,10 @@ export function useVideoPlayback(
     return () => ro.disconnect()
   }, [containerRef])
 
-  // 有效总时长（优先真实元数据，次选入参预估）
+  // Effective total duration (prefer real metadata, fall back to caller estimate)
   const effectiveDuration = duration > 0 ? duration : (propDurationMs && propDurationMs > 0 ? propDurationMs / 1000 : 0)
 
-  // 控制栏自动隐藏调度
+  // Control-bar auto-hide scheduling
   const scheduleHideControls = useCallback(() => {
     if (hideTimerRef.current) window.clearTimeout(hideTimerRef.current)
     setIsControlsVisible(true)
@@ -226,7 +232,7 @@ export function useVideoPlayback(
     }
   }, [isPlaying, speedMenuOpen, subtitleMenuOpen])
 
-  // 播放/暂停切换
+  // Play/pause toggle
   const togglePlay = useCallback(() => {
     if (speedMenuOpen || subtitleMenuOpen) {
       setSpeedMenuOpen(false)
@@ -251,7 +257,7 @@ export function useVideoPlayback(
   }, [scheduleHideControls, speedMenuOpen, subtitleMenuOpen, videoRef])
 
 
-  // 点击外部区域关闭弹出菜单
+  // Close the popup menu on clicking outside
   useEffect(() => {
     if (!speedMenuOpen && !subtitleMenuOpen) return
     const handleOutsideClick = (e: MouseEvent) => {
@@ -265,7 +271,7 @@ export function useVideoPlayback(
     return () => document.removeEventListener('mousedown', handleOutsideClick)
   }, [speedMenuOpen, subtitleMenuOpen])
 
-  // 倍速设置（限制在 0.25 到 3.0 之间）
+  // Speed setting (clamped between 0.25 and 3.0)
   const changePlaybackRate = useCallback((rate: number) => {
     const clamped = Math.max(0.25, Math.min(3.0, Math.round(rate * 100) / 100))
     const video = videoRef.current
@@ -274,13 +280,13 @@ export function useVideoPlayback(
     try {
       localStorage.setItem(PLAYBACK_RATE_STORAGE_KEY, String(clamped))
     } catch {
-      // 忽略
+      // ignore
     }
     showToast(t('播放倍速：{0}x', String(clamped)))
     setSpeedMenuOpen(false)
   }, [showToast, videoRef])
 
-  // 音量调节
+  // Volume adjustment
   const changeVolume = useCallback((val: number) => {
     const clamped = Math.max(0, Math.min(1, val))
     const video = videoRef.current
@@ -295,7 +301,7 @@ export function useVideoPlayback(
     try {
       localStorage.setItem(VOLUME_STORAGE_KEY, String(clamped))
     } catch {
-      // 忽略
+      // ignore
     }
   }, [videoRef])
 
@@ -308,7 +314,7 @@ export function useVideoPlayback(
     try {
       localStorage.setItem(MUTED_STORAGE_KEY, nextMuted ? '1' : '0')
     } catch {
-      // 忽略
+      // ignore
     }
     if (!nextMuted && volume === 0) {
       changeVolume(0.5)
@@ -316,7 +322,7 @@ export function useVideoPlayback(
     showToast(nextMuted ? t('已静音') : t('已取消静音'))
   }, [changeVolume, volume, showToast, videoRef])
 
-  // 全屏切换
+  // Fullscreen toggle
   const toggleFullscreen = useCallback(async () => {
     const container = containerRef.current
     if (!container) return
@@ -347,7 +353,7 @@ export function useVideoPlayback(
     }
   }, [])
 
-  // 水平镜像翻转
+  // Horizontal mirror flip
   const toggleMirror = useCallback(() => {
     setIsMirrored((v) => {
       const next = !v
@@ -356,7 +362,7 @@ export function useVideoPlayback(
     })
   }, [showToast])
 
-  // 截图当前帧
+  // Capture the current frame
   const takeScreenshot = useCallback(() => {
     const video = videoRef.current
     if (!video || !video.videoWidth || !video.videoHeight) {
@@ -364,7 +370,7 @@ export function useVideoPlayback(
       return
     }
 
-    // 快门闪光效果
+    // Shutter flash effect
     setFlashActive(true)
     window.setTimeout(() => setFlashActive(false), 200)
 
@@ -381,18 +387,18 @@ export function useVideoPlayback(
       }
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
 
-      // 尝试写入剪贴板
+      // Try writing to the clipboard
       canvas.toBlob((blob) => {
         if (blob && navigator.clipboard && window.ClipboardItem) {
           try {
             void navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
           } catch {
-            // 忽略剪贴板写入失败
+            // Ignore clipboard write failure
           }
         }
       }, 'image/png')
 
-      // 触发下载文件
+      // Trigger file download
       const safeTitle = (title || 'video').replace(/[\\/:*?"<>|]/g, '_')
       const clockStr = formatClock(currentTime * 1000).replace(/:/g, '-')
       const filename = `${safeTitle}_${clockStr}.png`
@@ -411,7 +417,7 @@ export function useVideoPlayback(
     }
   }, [currentTime, isMirrored, showToast, title, videoRef])
 
-  // 进度条拖拽与跳转
+  // Progress-bar drag and seek
   const seekToPosition = useCallback(
     (clientX: number) => {
       const bar = progressBarRef.current
@@ -446,13 +452,13 @@ export function useVideoPlayback(
       }
       window.addEventListener('mousemove', onMouseMove)
       window.addEventListener('mouseup', onMouseUp)
-      // 拖到一半窗口被切走：没有 mouseup 可等，就地收尾（否则两条监听会一直挂着）
+      // The window switches away mid-drag: no mouseup to wait for, finish in place (otherwise the two listeners stay attached)
       window.addEventListener('blur', onMouseUp)
     },
     [seekToPosition],
   )
 
-  // 进度条悬停与缩略图预览
+  // Progress-bar hover and thumbnail preview
   const handleProgressMouseMove = useCallback(
     (e: ReactMouseEvent<HTMLDivElement>) => {
       const bar = progressBarRef.current
@@ -464,7 +470,7 @@ export function useVideoPlayback(
       setHoverPercent(percent)
       setHoverTime(timeSec)
 
-      // 缩略图浮层宽度 160px，居中偏移需保留边界避免被裁切
+      // Thumbnail overlay width 160px; the centered offset keeps margins to avoid cropping
       const tooltipHalfWidth = 84
       const clampedX =
         rect.width > tooltipHalfWidth * 2
@@ -472,7 +478,7 @@ export function useVideoPlayback(
           : rect.width / 2
       setHoverPosPx(clampedX)
 
-      // 节流给离屏预览视频 seek（不带加载态：seek 是异步的，加载图标会在滑动时一路闪）
+      // Throttle seeks to the offscreen preview video (no loading state: seek is async, the loading icon would flash throughout the slide)
       const now = Date.now()
       if (now - lastPreviewSeekTimeRef.current > 80) {
         lastPreviewSeekTimeRef.current = now
@@ -488,7 +494,7 @@ export function useVideoPlayback(
     setHoverTime(null)
   }, [])
 
-  // 当离屏预览视频 seek 完毕时，将画面绘制在 previewCanvasRef
+  // When the offscreen preview video finishes seeking, draw the frame onto previewCanvasRef
   const handlePreviewVideoSeeked = useCallback(() => {
     const pVid = previewVideoRef.current
     const canvas = previewCanvasRef.current
@@ -500,10 +506,10 @@ export function useVideoPlayback(
     }
   }, [previewCanvasRef, previewVideoRef])
 
-  // 键盘快捷键监听
+  // Keyboard shortcut listener
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // 如果焦点在输入框或文本域中，不拦截快捷键
+      // If focus is in an input box or textarea, do not intercept shortcuts
       const target = e.target as HTMLElement | null
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
         return
@@ -553,7 +559,7 @@ export function useVideoPlayback(
   }, [changeVolume, effectiveDuration, toggleFullscreen, toggleMute, togglePlay, volume, showToast, videoRef])
 
   return {
-    // 播放与进度
+    // Play and progress
     isPlaying,
     setIsPlaying,
     currentTime,
@@ -568,29 +574,29 @@ export function useVideoPlayback(
     videoAspect,
     setVideoAspect,
     effectiveDuration,
-    // 音量与倍速
+    // Volume and speed
     volume,
     isMuted,
-    /** 静音态的即时读数：handle 的 getMuted 用 */
+    /** Immediate reading of the muted state: used by handle's getMuted */
     isMutedRef,
     applyMuted,
     playbackRate,
-    // 全屏与镜像
+    // Fullscreen and mirror
     isFullscreen,
     isMirrored,
     fsAnimating,
     toggleFullscreen,
     toggleMirror,
-    // 菜单弹层
+    // Menu popup
     speedMenuOpen,
     setSpeedMenuOpen,
     subtitleMenuOpen,
     setSubtitleMenuOpen,
     volumeHovered,
     setVolumeHovered,
-    // 字幕布局
+    // Subtitle layout
     playerDimensions,
-    // 进度条悬停与拖拽
+    // Progress-bar hover and drag
     hoverPercent,
     hoverTime,
     hoverPosPx,
@@ -598,13 +604,13 @@ export function useVideoPlayback(
     handleProgressMouseMove,
     handleProgressMouseLeave,
     handlePreviewVideoSeeked,
-    // 反馈与特效
+    // Feedback and effects
     flashActive,
     centerIndicator,
     setCenterIndicator,
     toastMessage,
     showToast,
-    // 控制回调
+    // Control callbacks
     scheduleHideControls,
     handleMouseMove,
     handleMouseLeave,
@@ -613,7 +619,7 @@ export function useVideoPlayback(
     changeVolume,
     toggleMute,
     takeScreenshot,
-    // 抓帧（门面拼 imperative handle 用）
+    // Frame capture (the facade assembles the imperative handle)
     captureFrame,
   }
 }

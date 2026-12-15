@@ -1,28 +1,29 @@
 /**
- * useShotHistory.ts — 截图标注对象的编辑历史
- * 职责：持有画布上全部标注对象 objects 与当前选中对象 selectedObjectId，
- * 提供「撤销最后一笔」操作（Ctrl+Z / 工具条撤销按钮共用同一逻辑）。
- * 其余 setObjects / setSelectedObjectId 原样透传给交互层使用。
+ * useShotHistory.ts — edit history for screenshot annotation objects.
+ * Holds all annotation objects on canvas (objects) and the current selected object
+ * (selectedObjectId), and provides the 'undo last stroke' action (shared by Ctrl+Z and the
+ * toolbar undo button). The other setObjects / setSelectedObjectId pass through to the
+ * interaction layer as-is.
  */
 import { useState } from 'react'
 import type { AnnotationObject } from './types'
 
 export interface ShotHistoryState {
-  // 所有落在画布上的编辑均为独立对象
+  // Every edit on the canvas is an independent object.
   objects: AnnotationObject[]
   setObjects: React.Dispatch<React.SetStateAction<AnnotationObject[]>>
   selectedObjectId: string | null
   setSelectedObjectId: React.Dispatch<React.SetStateAction<string | null>>
-  /** 撤销最后一笔标注（原 Ctrl+Z / 工具条撤销按钮内的 slice 逻辑） */
+  /** Undo the last annotation stroke (the old slice logic inside Ctrl+Z / the toolbar undo button) */
   undo: () => void
 }
 
 export function useShotHistory(): ShotHistoryState {
-  // 所有落在画布上的编辑均为独立对象
+  // Every edit on the canvas is an independent object.
   const [objects, setObjects] = useState<AnnotationObject[]>([])
   const [selectedObjectId, setSelectedObjectId] = useState<string | null>(null)
 
-  // 撤销最后一笔标注（原键盘 Ctrl+Z 与工具条撤销按钮的重复逻辑，原样收拢）
+  // Undo the last annotation stroke (the old duplicated logic between keyboard Ctrl+Z and the toolbar undo button, folded in as-is).
   const undo = () => {
     setObjects((prev) => prev.slice(0, -1))
     setSelectedObjectId(null)

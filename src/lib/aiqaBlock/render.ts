@@ -27,7 +27,7 @@ export function aiqaBlock(source: string, ctx: FenceRenderContext): string {
   const safeQuestion = parsed.question || t('请回答下列问题：')
   const safeSystem = parsed.system || t('你是一位严谨耐心的老师，请根据学生回答进行点评与引导。')
 
-  // 占位容器：外层仅作为挂载根，内部渲染单层直角卡片（避免双重边框与内外嵌套）
+  // Placeholder container: the outer element is only the mount root; a single-layer square card is rendered inside (avoiding double borders and inner nesting)
   return (
     `<div class="moji-aiqa my-4 font-sans select-text" ` +
     `data-aiqa-id="${ctx.attr(parsed.id)}" ` +

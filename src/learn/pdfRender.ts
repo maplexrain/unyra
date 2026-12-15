@@ -1,25 +1,30 @@
 /**
- * 这个文件负责什么：**PDF 页面栅格化**——把一份 PDF 的指定页渲染成 PNG 字节，
- * 给 api.see 的 pdf 分支用（渲染完仍走图像通道，内容层契约不动）。
+ * What this file owns: **PDF page rasterization** — render a given page of a PDF into PNG bytes
+ * for the pdf branch of api.see (after rendering it still goes through the image channel; the
+ * content-layer contract is unchanged).
  *
- * 两个实现决定：
- * 1. **pdf.js 懒加载**：主包不背这 ~1.5MB——see 的 pdf 分支第一次被调用才动态 import
- *    （pdf.js 本体与 worker 源码各成一个懒加载分块）。worker 源码经 `?raw` 内联，
- *    用时再建 blob URL（与沙箱 worker 同一条已验证的路：生产是 file:// 加载，
- *    直接 `new Worker(file://…)` 会被 Chromium 拒，blob: 在 CSP 的 worker-src 里明确放行）。
- * 2. **字体资源走 moji-pdf:// 协议**：cmap 与 standard_fonts 是 worker 里按 URL fetch 的，
- *    而 worker fetch `file://` 一律被 Chromium 拦——所以它们由主进程的只读协议供着
- *    （见 electron/pdf-protocol.ts）。没配 cmap 时未内嵌字体的 CJK 文档会缺字。
+ * Two implementation decisions:
+ * 1. **pdf.js lazy loading**: the main bundle does not carry this ~1.5MB — the pdf branch of see
+ *    is dynamically imported only on first call (pdf.js itself and the worker source each become
+ *    a lazy chunk). The worker source is inlined via `?raw` and a blob URL is built on use (the
+ *    same proven path as the sandbox worker: production loads over file://, and a direct
+ *    `new Worker(file://…)` is rejected by Chromium; blob: is explicitly allowed in the CSP
+ *    worker-src).
+ * 2. **Font resources go via the moji-pdf:// protocol**: cmap and standard_fonts are fetched by
+ *    URL in the worker, but worker fetch of `file://` is always blocked by Chromium — so they are
+ *    served by the main process's read-only protocol (see electron/pdf-protocol.ts). With no cmap
+ *    configured, CJK documents with non-embedded fonts miss glyphs.
  */
 
 import { pdfResourceUrls } from './pdfSource'
 
-/** 渲染目标长边：与图片归一化的上限一致（learn/images 的 MAX_EDGE），渲染时一步到位 */
+/** Render target long edge: same cap as image normalization (MAX_EDGE in learn/images), done in one pass at render time */
 const TARGET_EDGE = 1568
 
 /**
- * 打开文档时统一要带上的选项：cmap、标准字体、JPX wasm、ICC 描述全走 moji-pdf:// 协议。
- * 页面预览（PdfDocView）与 api.see 的栅格化共用这一份，两边口径不会漂开。
+ * Options always attached when opening the document: cmap, standard fonts, JPX wasm, ICC profile
+ * all go via the moji-pdf:// protocol. Page preview (PdfDocView) and api.see rasterization share
+ * this one, so the two sides' rules do not drift apart.
  */
 export function pdfDocumentOptions(): {
   cMapUrl: string
@@ -39,8 +44,8 @@ export function loadPdfjs(): Promise<typeof import('pdfjs-dist')> {
       import('pdfjs-dist/build/pdf.worker.min.mjs?raw'),
       import('pdfjs-dist'),
     ])
-    // worker 源码自包含（无 import 语句），blob 模块 worker 可直接跑；
-    // pdf.js 自己处理失败回退（fake worker 主线程渲染），这里只把最顺的路铺好
+    // Worker source is self-contained (no import statements), so a blob module worker can run it directly;
+    // pdf.js itself handles failure fallback (fake worker, main-thread rendering); this only paves the smoothest path
     const url = URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' }))
     mod.GlobalWorkerOptions.workerSrc = url
     return mod
@@ -49,9 +54,9 @@ export function loadPdfjs(): Promise<typeof import('pdfjs-dist')> {
 }
 
 export interface PdfPageImage {
-  /** 页码（1 起） */
+  /** Page number (1-based) */
   page: number
-  /** 渲染出的 PNG 字节 */
+  /** Rendered PNG bytes */
   bytes: Uint8Array
 }
 
@@ -60,8 +65,9 @@ export type PdfRenderResult =
   | { ok: false; error: string }
 
 /**
- * 把一份 PDF 的指定页各渲染成一张 PNG。
- * data 会被 pdf.js transfer 走（buffer detach），所以这里先复制一份，调用方的字节不动。
+ * Render each given page of a PDF into one PNG.
+ * data is transferred away by pdf.js (buffer detach), so a copy is made here first; the caller's
+ * bytes are untouched.
  */
 export async function renderPdfPages(
   data: Uint8Array,
@@ -69,7 +75,7 @@ export async function renderPdfPages(
 ): Promise<PdfRenderResult> {
   try {
     const pdfjs = await loadPdfjs()
-    // v6 里 destroy 挂在 loadingTask 上（关掉 worker）；doc 上只有 cleanup
+    // In v6 destroy hangs on the loadingTask (closes the worker); the doc only has cleanup
     const task = pdfjs.getDocument({ data: data.slice(), ...pdfDocumentOptions() })
     const doc = await task.promise
     try {
@@ -80,7 +86,7 @@ export async function renderPdfPages(
         }
         const page = await doc.getPage(n)
         const base = page.getViewport({ scale: 1 })
-        // 长边对齐 1568（图片归一化同款上限）；小页最多放大 2 倍（矢量渲染，锐一点没坏处）
+        // Long edge aligned to 1568 (same cap as image normalization); small pages zoom up to 2x max (vector rendering, a little sharper does no harm)
         const scale = Math.min(2, Math.max(1, TARGET_EDGE / Math.max(base.width, base.height)))
         const viewport = page.getViewport({ scale })
         const canvas = document.createElement('canvas')
@@ -88,7 +94,7 @@ export async function renderPdfPages(
         canvas.height = Math.max(1, Math.ceil(viewport.height))
         const ctx = canvas.getContext('2d')
         if (!ctx) return { ok: false, error: '当前环境无法渲染 PDF 页面（拿不到 2D 画布）' }
-        // pdf.js 对空白区域渲染成透明，PNG 带 alpha 在部分消费方显示为黑底——先铺白
+        // pdf.js renders blank areas transparent; PNG with alpha shows as a black background in some consumers — paint white first
         ctx.fillStyle = '#ffffff'
         ctx.fillRect(0, 0, canvas.width, canvas.height)
         await page.render({ canvas, viewport }).promise

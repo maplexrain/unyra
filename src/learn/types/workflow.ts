@@ -1,27 +1,29 @@
 /**
- * 工作流域类型（纯搬运自 learn/types.ts，对外仍由 learn/types 门面原名转发）：
- * 一条工作流（WorkflowEntry）与工作流登记表（WorkflowBook）。
- * 本文件不依赖其他 types/ 子模块。
+ * Workflow domain types (moved verbatim from learn/types.ts, still forwarded under the original
+ * name by the learn/types facade): one workflow (WorkflowEntry) and the workflow registry
+ * (WorkflowBook). This file depends on no other types/ submodule.
  */
 
 /**
- * 一条工作流（见 learn/workflows）：**不由用户消息直接驱动**的任务模板。
- * 关键边界与 mind 一致——它**不进系统提示词**；被触发时 instruction 才以一条
- * user 消息整段进入上下文（隐藏消息，界面是一条分界条）。
+ * One workflow (see learn/workflows): a task template **not driven directly by a user message**.
+ * The key boundary matches mind — it **does not enter the system prompt**; when triggered, the
+ * instruction enters the context as one whole user message (hidden message, shown as a divider
+ * bar in the UI).
  */
 export interface WorkflowEntry {
-  /** 稳定 id（wf_ 前缀）；触发与删除都认它，名字也能指名（大小写不敏感） */
+  /** Stable id (wf_ prefix); trigger and deletion recognize it, and the name can also designate it (case-insensitive) */
   id: string
-  /** 列表与分界条上显示的名字；同级内唯一，同名登记即覆盖 */
+  /** Name shown in the list and divider bar; unique among siblings, registering a same-name entry overwrites */
   name: string
-  /** 一句话说明它是干什么的（列表展示 + wf.list 给模型看） */
+  /** One-line description of what it does (list display + wf.list for the model) */
   description: string
-  /** 触发时以 user 角色整段进入上下文的完整任务指令 */
+  /** Full task instruction entering the context as a user-role whole segment on trigger */
   instruction: string
   /**
-   * 规程提示词（**可选**，动态提示词注入）：每次触发都要在场的「这套流程怎么干」的稳定知识
-   * 与 instruction 分开——它按 wf:<id> 作键注入，**同一上下文只注一次**；之后再次触发只发
-   * instruction（见 useAgent.runWorkflow 与 learn/ai/promptModules）。没写就没有这一块。
+   * Rule prompt (**optional**, dynamic prompt injection): stable knowledge of 'how this flow works'
+   * that must be present on every trigger, kept separate from the instruction — it is injected
+   * keyed by wf:<id>, **once per context**; later triggers send only the instruction (see
+   * useAgent.runWorkflow and learn/ai/promptModules). This block is absent when not written.
    */
   prompt?: string
   createdAt: number
@@ -29,11 +31,12 @@ export interface WorkflowEntry {
 }
 
 /**
- * 工作流登记表：global 是**跨目标**的一层（跟着用户走，存 state.json）；
- * byGoal 按目标归档（存各自目标目录的 workflow.json，与 method.json 同层同纪律）。
- * 内置工作流不在这里——它们的指令在代码里（learn/workflows 的 BUILTIN_DEFS）。
- * 思考档位曾经有每条工作流的三态配置（workflows.efforts），2026-10-25 删除：
- * 档位全应用只有全局滑条一份（翻面会让服务商整体换缓存，见 learn/effortGuard）。
+ * Workflow registry: global is the **cross-goal** layer (follows the user, stored in state.json);
+ * byGoal is archived per goal (stored in each goal directory's workflow.json, same layer and
+ * discipline as method.json). Built-in workflows are not here — their instructions live in code
+ * (BUILTIN_DEFS in learn/workflows). Effort level once had a per-workflow three-state config
+ * (workflows.efforts), removed 2026-10-25: level is applied only from the global slider (flipping
+ * it makes the provider swap caches wholesale, see learn/effortGuard).
  */
 export interface WorkflowBook {
   global: WorkflowEntry[]

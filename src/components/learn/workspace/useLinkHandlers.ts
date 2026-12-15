@@ -1,10 +1,11 @@
 /*
- * 这个文件负责：文档正文里自定义协议的点击跳转——
- * unyra:nodes（节点对应的页签）、unyra:super（超级文档），以及相对路径的 markdown 文件。
+ * This file owns click jumps for custom protocols in the document body — unyra:nodes (the node's
+ * tab), unyra:super (super doc), and relative-path markdown files.
  *
- * 渲染层不认识 store 与页签，链接被点时只把解析结果交回来；这一层把结果
- * 落成「开哪个页签、滚到哪里、找不到时说什么」。处理器都是 effect 注册、
- * 卸载时注销的（见 lib/nodeLink 的模块级单槽），宿主传进来的回调变了就重挂。
+ * The renderer does not know the store or tabs; on link click it only hands back the parse result,
+ * and this layer turns the result into 'which tab to open, where to scroll, what to say when not
+ * found'. Handlers are registered by effect and unregistered on unmount (see the module-level
+ * single slot in lib/nodeLink); they re-register when the host's callbacks change.
  */
 
 import { useEffect } from 'react'
@@ -20,22 +21,24 @@ import { setNodeLinkHandler, setSuperLinkHandler, setMarkdownPathHandler } from 
 import { resolveLocalPath } from '../../../lib/localFiles'
 import { t } from '../../../i18n'
 
-/** 链接跳转需要的宿主能力（openTab 是文档区「现在看什么」的唯一入口） */
+/** Host capabilities needed by the link jump (openTab is the document area's single entry for 'what to look at now'). */
 export interface LinkHandlersDeps {
   getLatest: () => LearnStore
   openTab: (ref: TabRef) => void
   onToast: (msg: string) => void
 }
 
-/** 注册节点 / 超级文档 / markdown 文件链接的跳转。没有返回值：注册即生效，卸载随 effect 清理。 */
+/** Register jumps for node / super-doc / markdown file links. No return value: registration takes effect immediately; cleanup follows the effect on unmount. */
 export function useLinkHandlers({ getLatest, openTab, onToast }: LinkHandlersDeps) {
   /**
-   * 注册节点链接（unyra:nodes/id）的点击跳转：打开这个节点对应的页签。
+   * Register the click jump for node links (unyra:nodes/id): open that node's tab.
    *
-   * 尾巴上的跳转说明（#L12 / #L12-L20 / @选中的文字，见 lib/nodeLink 的 parseNodeHref）：
-   * 「打开那份文档，并滚到那一行、选中那一段」。定位文字按**源文**算（行号说的是源文的行），
-   * 开页签之后交给 locateNeedle——它自带重试，因为换页签到渲染完成有一拍。
-   * 用 fallbackRatio 兜底：表格、代码块这类行拍平之后可能对不上文字，那时按位置滚过去。
+   * The trailing locator (#L12 / #L12-L20 / @selected text, see parseNodeHref in lib/nodeLink):
+   * 'open that document and scroll to that line, selecting that segment'. The located text is
+   * computed from the **source** (line numbers refer to the source); after the tab opens it goes
+   * to locateNeedle — it retries on its own because rendering completes one beat after the tab
+   * swap. fallbackRatio covers cases where lines do not flatten to text (tables, code blocks); it
+   * scrolls by position then.
    */
   useEffect(() => {
     setNodeLinkHandler(({ nodeId, line, endLine, select }) => {
@@ -64,22 +67,23 @@ export function useLinkHandlers({ getLatest, openTab, onToast }: LinkHandlersDep
   }, [getLatest, openTab, onToast])
 
   /**
-   * 注册超级文档链接（unyra:super/…）的点击跳转。
+   * Register the click jump for super-doc links (unyra:super/…).
    *
-   * 两个来源共用这一个处理器：教学文档 / 笔记渲染里的链接（MarkdownView 拦截），
-   * 以及超级文档 iframe 里的链接（BRIDGE 拦截后经 onSuperLink 转回来）。
-   * 链接里没写 nodeId 就是「当前这份超级文档所在的节点」——超级文档链接最常见的
-   * 用法就是实验之间互相引用；指名不存在的文档给一句明确的话，不开空页签。
+   * Two sources share this handler: links in study doc / note rendering (intercepted by
+   * MarkdownView), and links inside the super-doc iframe (intercepted by BRIDGE, forwarded back via
+   * onSuperLink). A link without a nodeId means 'the node this super doc sits on' — the most common
+   * use of super-doc links is cross-referencing between experiments; naming a nonexistent doc gets
+   * a clear message, not an empty tab.
    */
   useEffect(() => {
     setSuperLinkHandler(({ nodeId, name }) => {
       const s = getLatest()
       const cur = focusedTab(s.docArea)?.ref
       /*
-        没写 nodeId 就是「当前这份超级文档所在的节点」——注意是**宿主文档**，不是超级文档自己：
-        超级文档的两种形态里，file+viewer 的那个节点就是正文本身，拿它当 owner 去找兄弟
-        永远找不到（它的子节点里没有超级文档），所以往上取一层。
-      */
+              No nodeId means 'the node this super doc sits on' — note it is the **host document**, not the
+              super doc itself: in the file+viewer form the node is the body itself, so using it as owner to
+              find siblings never works (its children contain no super doc), so go up one level.
+            */
       const curSuper = cur?.kind === 'super' ? getNode(s, cur.nodeId) : undefined
       const curHost = curSuper ? getParent(s, curSuper.id) : undefined
       const owner = nodeId ?? curHost?.id ?? (cur?.kind === 'super' ? cur.nodeId : s.activeNodeId)
@@ -87,7 +91,7 @@ export function useLinkHandlers({ getLatest, openTab, onToast }: LinkHandlersDep
         onToast(t('链接要落在某个知识点上，先打开一个节点'))
         return
       }
-      // 新链接先按 nodeId 找；老链接里写的是「宿主 + 名字」，按同 goal 的超级文档文件兜底
+      // New links look up by nodeId first; old links carry 'host + name', and fall back to super-doc files in the same goal.
       const byId =
         (nodeId ? getNodeOfKind(s, nodeId, 'superdoc') : undefined) ??
         (nodeId
@@ -112,13 +116,14 @@ export function useLinkHandlers({ getLatest, openTab, onToast }: LinkHandlersDep
   }, [getLatest, openTab, onToast])
 
   /**
-   * 注册相对路径的 markdown 文件链接（`[docs/README.md](docs/README.md)`）。
+   * Register relative-path markdown file links (`[docs/README.md](docs/README.md)`).
    *
-   * 分两种来源：
-   * - **外部文件**（当前页签是本地文件）：相对**它所在目录**解析路径，开一个本地文件
-   *   页签——repo 的 README 互相引用就是这么写的；
-   * - **内部文档**（节点教学文档 / 笔记）：没有「当前目录」可依，改按路径的文件名
-   *   匹配同名笔记，匹配不到就明说——装作能开、开出来却是空的才是最糟的。
+   * Two sources:
+   * - **external files** (current tab is a local file): resolve the path relative to **its
+   *   directory**, open a local-file tab — this is how repo READMEs reference each other;
+   * - **internal docs** (node study doc / note): there is no 'current directory', so match a
+   *   same-name note by filename; if no match, say so plainly — pretending it opens and ending up
+   *   empty is the worst outcome.
    */
   useEffect(() => {
     setMarkdownPathHandler((raw) => {
@@ -129,8 +134,8 @@ export function useLinkHandlers({ getLatest, openTab, onToast }: LinkHandlersDep
         return
       }
       if (cur?.kind === 'ws') {
-        // 工作区内部文件里的相对链接（`[x](src/y.md)`）：按它所在目录解析，
-        // 落点仍是**内部文件页签**——解析出界（不在任何工作区里）就落到下面的兜底
+        // Relative links inside workspace internal files (`[x](src/y.md)`): resolved relative to its directory,
+        // the landing spot is still an **internal file tab** — if the parse escapes bounds (not in any workspace), it falls to the fallback below.
         const rel = wsRelOfTab(s, cur)
         const ref = rel ? wsRefOfRel(s, resolveUserRel(rel, raw)) : null
         if (ref) {
@@ -155,8 +160,9 @@ export function useLinkHandlers({ getLatest, openTab, onToast }: LinkHandlersDep
 }
 
 /**
- * 在「相对当前用户」的路径上解析一条相对链接（工作区文件里的 `[x](src/y.md)`）。
- * 只做纯字符串的目录拼接与 `..` 归并；越出数据根由调用方的反查（wsRefOfRel）兜住。
+ * Resolve a relative link on a path 'relative to the current user' (`[x](src/y.md)` in a workspace
+ * file). Only pure string directory joining and `..` reduction; escaping the data root is covered
+ * by the caller's reverse lookup (wsRefOfRel).
  */
 function resolveUserRel(fromRel: string, raw: string): string {
   const dir = fromRel.slice(0, Math.max(0, fromRel.lastIndexOf('/')))

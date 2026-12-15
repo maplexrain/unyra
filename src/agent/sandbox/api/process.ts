@@ -1,14 +1,15 @@
 /**
- * 这个文件负责什么：受控系统进程 api 的装配（process.*）——进程的创建、启动、状态、
- * 输出、停止、列举与删除，全部经宿主原生桥（见 api/native.ts 的 getNativeProcess）；
- * 无桥环境兜 mock 返回值，让编排照常走通。
+ * What this file owns: assembly of the controlled system process api (process.*) — process
+ * create, start, status, output, stop, list, get, and delete, all via the host native bridge
+ * (see getNativeProcess in api/native.ts); in a no-bridge environment mock return values keep
+ * the orchestration working.
  */
 import { asRecord, asText } from '../refs'
 import { wrapApi } from '../wrap'
 import { getNativeProcess } from './native'
 import type { SandboxCall } from '../types'
 
-/** 受控进程域：process.create/start/status/output/stop/list/get/delete（本组不走 opts，直接问原生桥） */
+/** Controlled process domain: process.create/start/status/output/stop/list/get/delete (this group does not go through opts; it asks the native bridge directly) */
 export function installProcess(api: Record<string, unknown>, log: SandboxCall[]): void {
   wrapApi(api, 'process.create', async (args) => {
     const opt = asRecord(args[0])
@@ -45,9 +46,11 @@ export function installProcess(api: Record<string, unknown>, log: SandboxCall[])
         cleanup: typeof opt.cleanup === 'boolean' ? opt.cleanup : undefined,
       })
       /*
-       * 外层 execute 的超时通常比 process.run 的原生默认 60s 短；被外层掐断时
-       * 只会剩一句「执行超时」，模型不知道命令有没有跑、输出在哪。这里把
-       * 「长任务改用后台进程」写成下一步，且把已有输出原样带上。
+       * The outer execute timeout is usually shorter than process.run's native 60s default; when cut
+       * off by the outer layer, only a "execution timed out" line remains, and the model does not
+       * know whether the command ran or where its output is. Here "switch long tasks to a
+       * background process" is written as the next step, with the existing output carried along
+       * verbatim.
        */
       if (r && typeof r === 'object' && (r as { timedOut?: boolean }).timedOut) {
         return {

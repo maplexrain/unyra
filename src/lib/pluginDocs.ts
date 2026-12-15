@@ -1,19 +1,21 @@
 /**
- * 插件与当前文档之间的桥。
+ * Bridge between plugins and the current document.
  *
- * LearnWorkspace 是唯一知道「焦点格里是哪份文档」的地方；插件 API 在模块层，
- * 不能直接读 React state。这里沿用 pluginHost 的小注册表模式：工作区挂载时
- * 注册一个只读快照 + 一个「插入并进暂存区」的回调，卸载时清空。
+ * LearnWorkspace is the only place that knows which document is in the focused cell; the plugin API
+ * sits in the module layer and cannot read React state directly. Here we reuse pluginHost's small
+ * registry pattern: when the workspace mounts it registers a read-only snapshot plus an 'insert and
+ * stage' callback, clearing on unmount.
  *
- * `insert` 只改暂存区，不直接落盘；用户仍能在源码视图里看到草稿、按 Ctrl+S
- * 才保存。真正的确认框由插件 API 层弹（见 pluginApiExtras）。
+ * `insert` only stages, does not write to disk directly; the user can still see the draft in source
+ * view, and saves only on Ctrl+S. The real confirm dialog pops up in the plugin API layer (see
+ * pluginApiExtras).
  */
 export interface PluginDocSnapshot {
-  /** 页签 id，不是节点 id */
+  /** Tab id, not node id */
   tabId: string
   nodeId: string
   title: string
-  /** teach / note / ...（宿主文档类型） */
+  /** teach / note / ... (host document type) */
   kind: string
   note?: string
   content: string
@@ -23,13 +25,13 @@ export interface PluginDocSnapshot {
 
 export interface PluginDocHost {
   active(): PluginDocSnapshot | null
-  /** 返回是否写进了暂存区；position 只支持 start / end */
+  /** Returns whether it was written to the stage; position only supports start / end */
   insert(text: string, position: 'start' | 'end'): boolean
 }
 
 let docHost: PluginDocHost | null = null
 
-/** 工作区注册文档桥；返回清理函数。 */
+/** Workspace registers the document bridge; returns a cleanup function. */
 export function setPluginDocHost(host: PluginDocHost | null): () => void {
   docHost = host
   return () => {

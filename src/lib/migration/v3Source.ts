@@ -1,9 +1,10 @@
 /**
- * V3 磁盘的**只读解析器**（迁移专用，一次性）。
+ * **Read-only parser** for the V3 on-disk shape (migration-only, one-shot).
  *
- * 为什么不直接调 V3 的 `parseDocs`：那条链会经 `learn/outline → learn/graph → learn/layout`
- * 反向拉进 V4 不需要的模块（归一化层还要拉 UI 常量）。这里只认磁盘形状，
- * 自己解 `parts`，口径与 `files/nodeFile.contentOfParts` 对齐（认不出的段丢掉）。
+ * Why not call V3's `parseDocs` directly: that chain pulls through `learn/outline → learn/graph →
+ * learn/layout` in reverse into modules V4 does not need (the normalization layer also pulls UI
+ * constants). Here only the on-disk shape is recognized, `parts` parsed ourselves, matching the
+ * convention of `files/nodeFile.contentOfParts` (unrecognized segments are dropped).
  */
 
 import type { StorageEntry } from '../native'
@@ -56,7 +57,7 @@ export interface V3Content {
 
 export interface V3Doc {
   goalId: string
-  /** 旧标题目录段（标题树时代的位置，搬迁时要用） */
+  /** Legacy outline entry (position from the heading-tree era; needed on migration) */
   dirName: string
   dir: string
   file: V3NodeFile
@@ -70,18 +71,18 @@ export interface V3Goal {
   rootNodeId: string
   createdAt: number
   updatedAt: number
-  /** 旧目标目录（`docs/{段}`） */
+  /** Legacy target directory (`docs/{segment}`) */
   dir: string
 }
 
 export interface V3Snapshot {
   goals: V3Goal[]
   docs: V3Doc[]
-  /** 目标级账本：文件名（不含 .json）→ 原样 JSON */
+  /** Target-level ledger: file name (without .json) → raw JSON */
   ledgers: Record<string, Record<string, unknown> | null>
-  /** root 级 exams/ 下的游离试卷（V3 运行时不读，迁移原样收编） */
+  /** Orphan exams under root-level exams/ (not read by the V3 runtime; collected as-is on migration) */
   orphanExams: Exam[]
-  /** 旧 state.json（页签 / 草稿 / 收藏等界面态） */
+  /** Legacy state.json (tabs / drafts / favorites and other UI state) */
   state: Record<string, unknown> | null
 }
 
@@ -114,7 +115,7 @@ function parseJson(text: string | null): Record<string, unknown> | null {
 const str = (v: unknown, d = ''): string => (typeof v === 'string' ? v : d)
 const ts = (v: unknown, d: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : d)
 
-/** parts → 内容（口径同 V3 `contentOfParts`：同名只留第一份、缺 id 的挂件现场补） */
+/** parts → content (same convention as V3 `contentOfParts`: duplicates keep only the first; missing-id widgets are filled in on the spot) */
 export function decodeParts(parts: V3Part[] | undefined, base: { createdAt: number; updatedAt: number }): V3Content {
   const out: V3Content = { teaching: '', notes: [], superdocs: [], exams: [] }
   const seen = new Set<string>()
@@ -167,7 +168,7 @@ export function decodeParts(parts: V3Part[] | undefined, base: { createdAt: numb
   return out
 }
 
-/** `docs/{目标段}/{节点段}/{节点段}.node.json` 与根节点 `docs/{目标段}/{目标段}.node.json` */
+/** `docs/{target}/{node}/{node}.node.json` and root node `docs/{target}/{target}.node.json` */
 function isNodeFileName(name: string, dirName: string): boolean {
   return name.endsWith('.node.json') && name.slice(0, -'.node.json'.length) === dirName
 }
@@ -205,7 +206,7 @@ export async function readV3(reader: V3Reader): Promise<V3Snapshot> {
 
     for (const { dirName, file } of files) {
       if (!file.id) continue
-      // 根节点没有自己的子目录：它的 node.json 就在目标目录下，workspace 也在目标目录下
+      // Root nodes have no own subdirectory: their node.json sits in the target directory, and the workspace lives there too
       const rootId = str(goalJson?.rootNodeId) || str(root?.file.id)
       snapshot.docs.push({
         goalId,

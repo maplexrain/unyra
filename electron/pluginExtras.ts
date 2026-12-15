@@ -1,14 +1,14 @@
 /**
- * 插件能力的第二批主进程通道：KV 小存储与通用 HTTP。
+ * Second batch of main-process channels for plugin capabilities: small KV store and generic HTTP.
  *
- * 为什么独立成文件：`electron/plugins.ts` 已经负责目录扫描、源码递送、启用清单、
- * data.jsonl 与 .uxt 安装，再往里塞 KV 和 HTTP 会把它推过体积红线。这里只碰
- * `plugins/{uuid}/kv.json` 与一次性的 HTTP 请求，目录边界复用 plugins.ts 的
- * `pluginDirOf()`，不另写一套 UUID 校验。
+ * Why a separate file: `electron/plugins.ts` already handles directory scanning, source delivery,
+ * enable list, data.jsonl and .uxt installation; stuffing KV and HTTP into it would push it over the
+ * size limit. This file touches only `plugins/{uuid}/kv.json` and one-shot HTTP requests; it reuses
+ * plugins.ts's `pluginDirOf()` for directory boundaries, with no separate UUID validation.
  *
- * 信任模型与插件其余能力一致：插件是用户自己装的本地代码，通道提供的是
- * 「不必让插件自己碰 Node」的便利，不是恶意代码沙箱。网络请求仍只认 http(s)，
- * 请求方法、体积与时间都有硬上限。
+ * Trust model matches the rest of plugin capabilities: plugins are local code installed by the user;
+ * the channels provide the convenience of "no need for the plugin to touch Node itself", not a malicious
+ * code sandbox. Network requests accept http(s) only; method, size, and time all have hard caps.
  */
 import { BrowserWindow, clipboard, dialog, ipcMain } from 'electron'
 import { randomUUID } from 'node:crypto'
@@ -33,24 +33,24 @@ import type {
   PluginKvKeysResult,
 } from '../shared/ipc'
 
-/** kv.json 上限：配置与索引够用，不放行大对象 */
+/** kv.json cap: enough for config and indexes; large objects are not allowed */
 const MAX_KV_BYTES = 2 * 1024 * 1024
-/** 单个键名上限，防止拿超长字符串把文件撑坏 */
+/** Per-key name cap, preventing an overlong string from corrupting the file */
 const MAX_KEY_LENGTH = 200
-/** HTTP 请求体上限 */
+/** HTTP request body cap */
 const MAX_REQUEST_BODY = 1024 * 1024
-/** HTTP 响应读取上限 */
+/** HTTP response read cap */
 const MAX_RESPONSE_BYTES = 8 * 1024 * 1024
 const DEFAULT_TIMEOUT_MS = 20_000
 const MAX_TIMEOUT_MS = 60_000
-/** 插件私有 files/ 整目录上限与单文件上限 */
+/** Per-plugin private files/ directory total cap and per-file cap */
 const FILES_MAX_BYTES = 20 * 1024 * 1024
 const FILE_MAX_BYTES = 5 * 1024 * 1024
-/** 用户选择句柄的有效期；过期后必须重新选，避免长期保留任意路径能力 */
+/** Validity window of the user-selected handle; expired handles must be re-selected, keeping arbitrary-path access from lingering */
 const HANDLE_TTL_MS = 30 * 60 * 1000
 const MAX_HANDLES_PER_PLUGIN = 32
 
-/** hop-by-hop / 由 fetch 自己决定的头，不允许插件覆盖 */
+/** Hop-by-hop headers / those decided by fetch itself; plugins may not override them */
 const BLOCKED_HEADERS = new Set([
   'host',
   'connection',
@@ -68,7 +68,7 @@ const METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'])
 
 const errText = (err: unknown): string => (err instanceof Error ? err.message : String(err))
 
-/** 流式读到上限为止；不能先 arrayBuffer() 再截，大响应会先把内存打爆 */
+/** Stream-read up to the cap; do not arrayBuffer() first and then truncate — large responses would exhaust memory first */
 async function readLimited(res: Response, limit: number): Promise<{ text: string; truncated: boolean }> {
   const reader = res.body?.getReader()
   if (!reader) return { text: '', truncated: false }
@@ -133,10 +133,10 @@ async function readKv(id: unknown): Promise<Record<string, unknown>> {
     const raw = JSON.parse(text) as unknown
     return raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {}
   } catch (err) {
-    // 首次没有文件：空 KV。文件坏了则直接报错，不能默默当空表再覆盖掉原数据。
+    // First run, no file yet: empty KV. A broken file errors out directly; it must not silently be treated as an empty table and overwrite the original data.
     if (typeof err === 'object' && err !== null && (err as NodeJS.ErrnoException).code === 'ENOENT') return {}
-    // 例外：旧版并发写留下过「完整对象 + 末尾垃圾」的文件。前面能救回来就先救，
-    // 下一次 kvSet 会用这份对象原子重写成合法 JSON；救不回来仍按损坏报错。
+    // Exception: old concurrent writes left files with "complete object + trailing garbage". If recoverable above, recover first,
+    // the next kvSet atomically rewrites this object into valid JSON; if unrecoverable, still error as corrupted.
     if (err instanceof SyntaxError) {
       const salvaged = salvageJsonObject(text)
       if (salvaged) {
@@ -166,9 +166,9 @@ async function writeKv(id: unknown, values: Record<string, unknown>): Promise<vo
 }
 
 /**
- * 同一插件的 KV 写「读整份 → 改一个键 → 原子替换」必须串行。
- * 两次并发写会共用 kv.json.tmp：先完成的那次把它 rename 走，后一次就 ENOENT。
- * 队列只认插件 id，不同插件仍可并行。
+ * KV writes for the same plugin — "read whole → change one key → atomic replace" — must be serialized.
+ * Two concurrent writes share kv.json.tmp: the earlier one renames it away, and the later one gets
+ * ENOENT. The queue keys only by plugin id; different plugins still run in parallel.
  */
 const kvWrites = createKeyedQueue()
 
@@ -278,7 +278,7 @@ async function pluginHttp(raw: unknown): Promise<PluginHttpResult> {
   }
 }
 
-/* ---------- 插件私有文件目录 ---------- */
+/* ---------- Plugin private files directory ---------- */
 
 function filesRootOf(id: unknown): string {
   const dir = pluginDirOf(id)
@@ -286,7 +286,7 @@ function filesRootOf(id: unknown): string {
   return path.join(dir, 'files')
 }
 
-/** 相对路径只允许在 files/ 里；空串代表根目录 */
+/** Relative paths are allowed inside files/ only; empty string means the root directory */
 function cleanRelPath(raw: unknown): string {
   const rel = typeof raw === 'string' ? raw.replace(/\\/g, '/').trim() : ''
   if (rel.startsWith('/') || /^[a-zA-Z]:/.test(rel)) throw new Error(t('文件路径必须是相对路径'))
@@ -308,7 +308,7 @@ async function realInside(root: string, full: string): Promise<void> {
   }
 }
 
-/** files/ 根必须是真目录；被用户替换成符号链接时直接拒绝，避免整棵树落在盘外。 */
+/** The files/ root must be a real directory; refuse outright if the user replaced it with a symlink, so the whole tree does not land outside the disk. */
 async function ensureFilesRoot(root: string): Promise<void> {
   await fsp.mkdir(root, { recursive: true })
   const stat = await fsp.lstat(root)
@@ -331,9 +331,10 @@ async function resolveFilesPath(
 }
 
 /**
- * 目标可能还不存在（写新文件 / 新建目录）：从它往上找最近一个已存在的祖先，
- * 用 realpath 确认祖先仍在 files/ 内。这样 `files/link -> /outside` 下的写入
- * 会在 mkdir 之前被拦住，而不是先在外盘建出目录再报错。
+ * The target may not exist yet (new file / new directory): walk up from it to the nearest existing
+ * ancestor, and use realpath to confirm the ancestor is still inside files/. This way a write under
+ * `files/link -> /outside` is blocked before mkdir, rather than creating a directory outside the
+ * disk first and erroring afterward.
  */
 async function existingAncestorInside(root: string, target: string): Promise<void> {
   const resolvedRoot = await fsp.realpath(root)
@@ -412,7 +413,7 @@ async function filesRead(id: unknown, rel: unknown): Promise<PluginFilesTextResu
   }
 }
 
-/** 先写同目录临时文件再 rename，避免写到一半留下半截正文。 */
+/** Write a temp file in the same directory first, then rename, avoiding a half-written body on interruption. */
 async function writeTextAtomic(target: string, text: string): Promise<void> {
   const temp = target + '.tmp-' + randomUUID()
   try {
@@ -454,7 +455,7 @@ async function filesMkdir(id: unknown, rel: unknown): Promise<{ ok: true } | { o
     const { root, full } = await resolveFilesPath(id, rel)
     await existingAncestorInside(root, path.dirname(full))
     await fsp.mkdir(full, { recursive: true })
-    // 建完再确认一次：父链上的符号链接若是在检查后才出现，也不会被当成成功。
+    // Re-confirm after creation: a symlink appearing in the parent chain only after the check does not count as success.
     await realInside(root, full)
     return { ok: true }
   } catch (err) {
@@ -468,8 +469,8 @@ async function filesRemove(
   recursive: unknown,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
-    // 最终目标可能是「指向外盘的符号链接」：它本身仍在 files/ 内，
-    // 允许删链接；只有递归删除真目录时才用 realpath 校验目标。
+    // The final target may be "a symlink pointing outside the disk": it itself still lies inside files/,
+    // deleting the link is allowed; realpath target validation applies only when recursively deleting a real directory.
     const { root, full, rel: pathRel } = await resolveFilesPath(id, rel, true, false)
     if (!pathRel) throw new Error(t('不能删除插件根目录'))
     await existingAncestorInside(root, path.dirname(full))
@@ -485,7 +486,7 @@ async function filesRemove(
   }
 }
 
-/* ---------- 用户选择文件 / 保存文件：token 能力句柄 ---------- */
+/* ---------- User pick / save file: token capability handle ---------- */
 
 interface HandleRecord {
   pluginId: string
@@ -636,7 +637,7 @@ function clipboardWrite(text: unknown): { ok: true } | { ok: false; error: strin
   }
 }
 
-/** 挂在 app ready 之前，与 registerPluginIpc 同一条纪律。 */
+/** Registered before app ready; same rule as registerPluginIpc. */
 export function registerPluginExtrasIpc(): void {
   ipcMain.handle('plugins:kvGet', (_e, id: unknown, key: unknown) => kvGet(id, key))
   ipcMain.handle('plugins:kvSet', (_e, id: unknown, key: unknown, value: unknown) => kvSet(id, key, value))

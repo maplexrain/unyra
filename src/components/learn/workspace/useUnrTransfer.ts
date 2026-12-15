@@ -6,7 +6,7 @@ import { t } from '../../../i18n'
 
 type StoreApi = ReturnType<typeof useLearnStore>
 
-/** .unr 分享包导入导出需要的宿主能力 */
+/** Host capabilities needed for .unr share package import / export */
 export interface UnrTransferDeps {
   getLatest: () => LearnStore
   set: (s: LearnStore) => void
@@ -15,9 +15,9 @@ export interface UnrTransferDeps {
   onToast: (msg: string) => void
 }
 
-/* ---------- .unr 目标分享包（导出 / 导入 / 全屏拖拽遮罩） ---------- */
+/* ---------- .unr goal share package (export / import / full-screen drag overlay) ---------- */
 export function useUnrTransfer({ getLatest, set, flush, openTab, onToast }: UnrTransferDeps) {
-  /** 导出总目标为 .unr 分享包 */
+  /** Export the whole goal as a .unr share package */
   const handleExportGoal = useCallback(
     async (goalId: string) => {
       try {
@@ -42,7 +42,7 @@ export function useUnrTransfer({ getLatest, set, flush, openTab, onToast }: UnrT
     [getLatest, onToast],
   )
 
-  /** 调起文件选择器导入 .unr 目标包 */
+  /** Raise the file picker to import a .unr goal package */
   const handleImportGoal = useCallback(async () => {
     try {
       const file = await pickUnrFile()
@@ -64,34 +64,39 @@ export function useUnrTransfer({ getLatest, set, flush, openTab, onToast }: UnrT
 
   useEffect(() => {
     /**
-     * 判断是否为 .unr 目标包拖拽：
-     * 1. 严格检查是否包含 Files；
-     * 2. 若当前事件阶段能够读取到具体 files，严格校验文件后缀名必须以 .unr 结尾；
-     * 3. 在进入悬停的保护模式（Protected Mode，Chromium出于安全沙盒锁定文件名）下：
-     *    - 排除处于节点宇宙结构画布（StructureCanvas）区域的拖拽，让位于画布自身的文件落点创建节点交互；
-     *    - 排除所有具有已知特定 MIME（如 PDF、图片、文本、音视频、JSON等）的非 .unr 文件；
-     * 4. 最终在 drop 释放鼠标时刻脱离保护模式，再次对真实文件名后缀进行 100% 严格校验。
+     * Determine whether a drag is a .unr goal package:
+     * 1. Strictly check whether it contains Files;
+     * 2. If concrete files can be read at the current event phase, strictly validate the file
+     *    extension ends in .unr;
+     * 3. In hover protected mode (Protected Mode; Chromium locks filenames for sandbox
+     *    security):
+     *    - Exclude drags over the node-universe structure canvas (StructureCanvas), so the
+     *      canvas's own file-drop node-creation interaction wins;
+     *    - Exclude all non-.unr files with a known specific MIME (e.g. PDF, image, text, audio /
+     *      video, JSON);
+     * 4. Finally, at drop (mouse release), leave protected mode and re-run a 100% strict check
+     *    on the real filename extension.
      */
     const isUnrDrag = (e: DragEvent): boolean => {
       const dt = e.dataTransfer
       if (!dt?.types || !Array.from(dt.types).includes('Files')) return false
 
-      // 若处于节点宇宙结构画布（StructureCanvas）区域，不显示全屏导入遮罩，避免遮挡画布视线与落点
+      // If over the node-universe structure canvas (StructureCanvas), do not show the full-screen import overlay, so it does not block the canvas view and drop targets
       const target = e.target as HTMLElement | null
       if (target?.closest?.('[data-structure-canvas]')) return false
 
-      // 若当前能读取到具体 files（例如特定系统环境或非保护模式阶段），严格检查文件后缀是否为 .unr
+      // If concrete files can be read now (e.g. certain system environment or non-protected phase), strictly check the extension is .unr
       if (dt.files && dt.files.length > 0) {
         return Array.from(dt.files).some((f) => (f.name || '').toLowerCase().endsWith('.unr'))
       }
 
-      // 在进入悬停的保护模式下，items 的文件名不可直接读取，但常见文件格式均具备特定系统 MIME
+      // In hover protected mode, item filenames are not directly readable, but common formats carry a specific system MIME
       if (dt.items && dt.items.length > 0) {
         for (let i = 0; i < dt.items.length; i++) {
           const item = dt.items[i]
           if (item.kind === 'file' && item.type) {
             const t = item.type.toLowerCase()
-            // .unr 为自定义格式，没有注册特定 MIME；凡是携带 PDF/图片/纯文本/音视频/JSON 等已知 MIME 的文件，绝不是 .unr
+            // .unr is a custom format with no registered MIME; any file carrying a known MIME such as PDF / image / plain text / audio-video / JSON is definitely not .unr
             if (
               t.startsWith('image/') ||
               t.startsWith('video/') ||

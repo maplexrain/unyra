@@ -1,8 +1,9 @@
 /**
- * 浏览模式正文划词选区快照（DocSelectionSnapshot）：
- * 当用户在正文划选文字后，若呼出 Vim 冒号命令栏或弹窗，焦点转移至输入框会导致
- * window.getSelection() 折叠或丢失；通过此模块在正文选区活跃期间维护最新快照，
- * 供 :mark, :comment, :know, :study, :ask 命令稳定消费。
+ * Snapshot of the body text selection in browse mode (DocSelectionSnapshot): after the user
+ * selects text in the body, raising the Vim colon command bar or a dialog moves focus to the
+ * input and can collapse or lose window.getSelection(); this module maintains the latest
+ * snapshot while the body selection is active, for stable consumption by :mark, :comment,
+ * :know, :study, :ask commands.
  */
 
 import { visibleDocBody } from '../../../lib/docDom'
@@ -17,9 +18,9 @@ export interface DocSelectionSnapshot {
   term: string
   text: string
   occurrence: number
-  /** 选区精确落在哪一段（成功映射到源文时是 doc anchor） */
+  /** Which segment the selection lands in (the doc anchor when mapped to source text successfully) */
   anchor?: AnnotationAnchor
-  /** 选区里真实碰到的那条标记的 id：取消标记只删它，不按词条删 */
+  /** Id of the annotation actually touched in the selection: unmark deletes only it, not by term */
   markId?: string
   hasMark: boolean
   timestamp: number
@@ -27,12 +28,12 @@ export interface DocSelectionSnapshot {
 
 let currentSnapshot: DocSelectionSnapshot | null = null
 
-/** 更新正文选区快照 */
+/** Update the body selection snapshot */
 export function setDocSelectionSnapshot(snapshot: DocSelectionSnapshot | null): void {
   currentSnapshot = snapshot
 }
 
-/** 获取最近保存的正文选区快照（有效期 30 秒，防止跨页面陈旧选区误用） */
+/** Get the last saved body selection snapshot (valid for 30 seconds, to prevent stale selections from other pages being used) */
 export function getDocSelectionSnapshot(): DocSelectionSnapshot | null {
   if (!currentSnapshot) return null
   if (Date.now() - currentSnapshot.timestamp > 30000) {
@@ -42,20 +43,21 @@ export function getDocSelectionSnapshot(): DocSelectionSnapshot | null {
   return currentSnapshot
 }
 
-/** 清除当前正文选区快照 */
+/** Clear the current body selection snapshot */
 export function clearDocSelectionSnapshot(): void {
   currentSnapshot = null
 }
 
 /**
- * 捕获当前正文选区。如果当前正文选区有效，更新并返回最新快照；
- * 如果当前焦点已进入输入框/命令栏且选区已折叠，回退返回上次保存的有效快照。
+ * Capture the current body selection. If it is valid, update and return the latest snapshot; if
+ * focus has entered an input / command bar and the selection is collapsed, fall back to the
+ * last saved valid snapshot.
  */
 export function captureOrGetDocSelection(store: LearnStore): DocSelectionSnapshot | null {
   const body = visibleDocBody()
   const sel = window.getSelection()
 
-  // 1. 尝试从当前真实 DOM 选区捕获
+  // 1. Try to capture from the current real DOM selection
   if (body && sel && !sel.isCollapsed && sel.rangeCount > 0) {
     const range = sel.getRangeAt(0)
     if (body.contains(range.commonAncestorContainer)) {
@@ -73,7 +75,7 @@ export function captureOrGetDocSelection(store: LearnStore): DocSelectionSnapsho
 
         if (nodeId) {
           const occurrence = occurrenceAt(body, term, range)
-          // 选区里真实碰到的 mark span（按 data-anno-id），不再拿 term 去猜
+          // The mark span actually touched in the selection (by data-anno-id), no longer guessing by term
           const targets = annotationTargetsAtRange(body, range)
           const mark = targets.find((target) => target.mark)
           const content = nodeById(store, nodeId)?.docs.teaching ?? ''
@@ -108,6 +110,6 @@ export function captureOrGetDocSelection(store: LearnStore): DocSelectionSnapsho
     }
   }
 
-  // 2. 当前选区无法直接获取（例如焦点处于全局 Vim 命令输入框），回退读取已缓存的快照
+  // 2. Current selection cannot be read directly (e.g. focus in the global Vim command input): fall back to the cached snapshot
   return getDocSelectionSnapshot()
 }

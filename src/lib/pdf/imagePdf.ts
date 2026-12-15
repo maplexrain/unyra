@@ -1,9 +1,11 @@
 /**
- * 把一组散页图片按「文章」合成一份 PDF。
+ * Combine a set of loose page images into one PDF as an 'article'.
  *
- * 只做版式，不碰文件系统：调用方负责按阅读顺序给出图片字节，产物再由调用方落盘。
- * 每张图一页：按图片横竖决定 A4 横/竖版，等比缩放居中，留统一页边距。
- * 仅支持 PDF 能直接内嵌的 PNG / JPEG；遇到其它格式明确报错，不静默丢页。
+ * Layout only, no filesystem access: the caller supplies image bytes in reading order and
+ * persists the result itself. One image per page: pick A4 portrait / landscape from the image
+ * orientation, scale to fit, center, with a uniform margin. Only PNG / JPEG (directly
+ * embeddable by PDF) are supported; other formats error out explicitly instead of silently
+ * dropping pages.
  */
 
 import type { PDFImage } from 'pdf-lib'
@@ -13,14 +15,14 @@ const A4_LONG = 841.89
 const DEFAULT_MARGIN = 28
 
 export interface ImagePdfPageInput {
-  /** 仅用于报错定位，通常传原文件名 */
+  /** Error-location info only; usually pass the original filename */
   name: string
   bytes: Uint8Array
 }
 
 export interface ComposeImagePdfOptions {
   title?: string
-  /** 页边距（pt），默认 28；不能为负，且必须给图片留出正空间 */
+  /** Page margin (pt), default 28; must be non-negative and leave positive space for the image */
   margin?: number
 }
 
@@ -40,7 +42,7 @@ function startsWith(bytes: Uint8Array, head: readonly number[]): boolean {
   return true
 }
 
-/** 图片类型只认字节头：扩展名经常被改，不能拿来赌 pdf-lib 的 embed 分支 */
+/** Image type is read from the byte header only: extensions are often changed, so they cannot be trusted to pick pdf-lib's embed branch */
 export function imageFormatOf(bytes: Uint8Array): 'png' | 'jpeg' | null {
   if (startsWith(bytes, PNG_HEAD)) return 'png'
   if (startsWith(bytes, JPEG_HEAD)) return 'jpeg'

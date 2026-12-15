@@ -4,7 +4,7 @@ const VIM_STORAGE_KEY = 'learn.editor.vim.enabled'
 const VIM_CHANGE_EVENT = 'unyra:vim-mode-change'
 
 /**
- * 读取 Vim 模式是否开启（默认不开启）
+ * Read whether Vim mode is on (default off).
  */
 export function isVimEnabled(): boolean {
   try {
@@ -16,7 +16,8 @@ export function isVimEnabled(): boolean {
 }
 
 /**
- * 切换或设置 Vim 模式开启状态，并向当前窗口内所有监听器广播变更
+ * Toggle or set the Vim mode state, and broadcast the change to all listeners in the
+ * current window.
  */
 export function setVimEnabled(enabled: boolean): void {
   try {
@@ -24,25 +25,25 @@ export function setVimEnabled(enabled: boolean): void {
       localStorage.setItem(VIM_STORAGE_KEY, enabled ? 'true' : 'false')
     }
   } catch {
-    // 忽略 localStorage 写入异常
+    // Ignore localStorage write failures
   }
   if (typeof window !== 'undefined') {
     const win = window
-    // 使用 queueMicrotask 异步派发，彻底脱离 React 当前组件的渲染栈，防止跨组件更新报警
+    // Dispatch asynchronously via queueMicrotask, fully outside React's current component render stack, to prevent cross-component update warnings
     queueMicrotask(() => {
       try {
         if (typeof win !== 'undefined' && win.dispatchEvent) {
           win.dispatchEvent(new CustomEvent(VIM_CHANGE_EVENT, { detail: { enabled } }))
         }
       } catch {
-        // 忽略宿主环境窗口已被卸载的情况
+        // Ignore the case where the host-environment window has already been unmounted
       }
     })
   }
 }
 
 /**
- * 翻转 Vim 开启状态
+ * Flip the Vim on/off state.
  */
 export function toggleVimEnabled(): boolean {
   const next = !isVimEnabled()
@@ -51,7 +52,7 @@ export function toggleVimEnabled(): boolean {
 }
 
 /**
- * 订阅 Vim 开启状态变更
+ * Subscribe to Vim state changes.
  */
 export function subscribeVimEnabled(onChange: (enabled: boolean) => void): () => void {
   if (typeof window === 'undefined') return () => {}
@@ -68,7 +69,7 @@ export function subscribeVimEnabled(onChange: (enabled: boolean) => void): () =>
 }
 
 /**
- * React Hook：响应式获取与设置 Vim 开启状态
+ * React Hook: reactive read and set of the Vim on/off state.
  */
 export function useVimEnabled(): [boolean, (next: boolean | ((prev: boolean) => boolean)) => void] {
   const [enabled, setEnabled] = useState<boolean>(() => isVimEnabled())
@@ -82,7 +83,7 @@ export function useVimEnabled(): [boolean, (next: boolean | ((prev: boolean) => 
   const update = useCallback((next: boolean | ((prev: boolean) => boolean)) => {
     setEnabled((prev) => {
       const val = typeof next === 'function' ? next(prev) : next
-      // 避免在 setState 更新器内执行同步事件副作用
+      // Avoid running synchronous event side effects inside the setState updater
       queueMicrotask(() => {
         setVimEnabled(val)
       })

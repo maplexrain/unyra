@@ -1,10 +1,10 @@
-/** 这个文件负责什么：后缀 / 类型 / mime 的推导与展示名——文件名进来、可编辑与否出去。 */
+/** What this file owns: extension / type / mime derivation and display name — file name in, editable-or-not out. */
 
 import type { ResourceType, StaticResource } from './types'
 
-/* ---------- 后缀 / 类型 / mime ---------- */
+/* ---------- Extension / type / mime ---------- */
 
-/** 认作文本的后缀。判错的代价是「能编辑」变成「不能编辑」，因此这里取常见的那些 */
+/** Extensions recognized as text. A misjudgment turns 'editable' into 'not editable', so only the common ones are taken here */
 const TEXT_EXTS = new Set([
   'md', 'markdown', 'txt', 'text', 'json', 'jsonc', 'csv', 'tsv', 'yaml', 'yml',
   'xml', 'html', 'htm', 'css', 'js', 'mjs', 'cjs', 'ts', 'tsx', 'jsx', 'py',
@@ -40,16 +40,16 @@ const EXT_MIME: Record<string, string> = {
   ts: 'text/plain',
 }
 
-/** 从文件名取后缀：小写、不含点；没有后缀返回空串 */
+/** Take the extension from the file name: lowercased, no dot; empty string when there is no extension */
 export function extOf(fileName: string): string {
   const base = fileName.trim().replace(/[\\/]+/g, '/').split('/').pop() ?? ''
   const dot = base.lastIndexOf('.')
-  // 前导点的隐藏文件（.gitignore）不算「后缀是 gitignore」
+  // A leading-dot hidden file (.gitignore) does not count as 'extension gitignore'
   if (dot <= 0 || dot === base.length - 1) return ''
   return base.slice(dot + 1).toLowerCase().replace(/[^a-z0-9]/g, '')
 }
 
-/** 文件名去后缀（展示名）；粘贴/拖拽来的可能没有名字 */
+/** File name without extension (display name); pasted / dragged entries may have no name */
 export function baseNameOf(fileName: string): string {
   const base = fileName.trim().replace(/[\\/]+/g, '/').split('/').pop() ?? ''
   const dot = base.lastIndexOf('.')
@@ -62,13 +62,13 @@ export const typeOfExt = (ext: string): ResourceType => (TEXT_EXTS.has(ext) ? 't
 export const mimeOfExt = (ext: string): string =>
   EXT_MIME[ext] ?? (typeOfExt(ext) === 'text' ? 'text/plain' : 'application/octet-stream')
 
-/** 图片类资源：文档里能内联渲染、能挂给模型看的就是这一类 */
+/** Image-kind assets: the ones that can be inlined in a document and shown to the model */
 export const isImageExt = (ext: string): boolean => mimeOfExt(ext).startsWith('image/')
 
-/** 清单里的展示名 + 后缀，如 \`题图.png\` */
+/** Display name + extension in the manifest, e.g. \`cover.png\` */
 export function fileNameOf(res: StaticResource): string {
   return res.ext ? res.name + '.' + res.ext : res.name
 }
 
-/** 短 id：清单列表里用它区分同名资源（完整 uuid 太长，读不动） */
+/** Short id: used in the manifest list to tell same-name resources apart (the full uuid is too long to read) */
 export const shortUuid = (uuid: string): string => uuid.slice(0, 8)

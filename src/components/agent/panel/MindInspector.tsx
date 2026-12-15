@@ -1,9 +1,11 @@
 /**
- * 思维页右侧的固定状态面板。
+ * The fixed status panel on the right side of the mind page.
  *
- * 它不是消息列表的一部分，也不跟着列表滚动：页宽够（>= 1400）时挂在列表右侧，
- * 上半是当前 role 的 mind 上下文账，下半是当前 agent 的 work 状态列表与各自的上下文账。
- * 页宽不够时整块隐藏，列表恢复满宽。
+ * It is not part of the message list and does not scroll with it: when the page is wide
+ * enough (>= 1400), it hangs to the right of the list. The top half shows the current role's
+ * mind context tally; the bottom half lists the current agent's work states with their context
+ * tallies. If the page is too narrow, the whole panel is hidden and the list returns to full
+ * width.
  */
 import { Database, ListTodo } from 'lucide-react'
 import type { MessageUsage, WorkSession } from '../../../agent/types'

@@ -1,10 +1,15 @@
 /**
- * Agent 名册的「最近动态」：在思维运行、work 运行与私聊通道消息之间按时间戳取最新的一条。
+ * The agent roster's 'latest activity': pick the newest entry by timestamp among thinking
+ * runs, work runs and private-channel messages.
  *
- * 名册不是任务面板，只占一行副标题；因此这里不拼接历史，只返回一条可直接展示的短句。
- * - 思维运行：取实时 parts 里最后一个可见片段（思考 / 正文 / 工具名）；
- * - work 运行：取 work 实时流，带上 work 名字，避免用户看见「正在调用」却不知道是谁在跑；
- * - 私聊消息：只取 user 通道，正文按聊天气泡同一套短摘要规则压缩。
+ * The roster is not a task panel and occupies only one subtitle line; so here we do not
+ * stitch history together, we return a single short sentence ready to display.
+ * - Thinking run: take the last visible chunk from the live parts (thought / body / tool
+ *   name);
+ * - Work run: take the work live stream, prefixed with the work name, so users see who is
+ *   running instead of just 'calling';
+ * - Private message: only the user channel, body compressed with the same short-summary
+ *   rules as chat bubbles.
  */
 import type { AgentPart, Conversation } from '../../../agent/types'
 import { liveActivityOfParts, workActivityOf, type WorkInlineRun } from '../../../lib/workInline'
@@ -42,10 +47,11 @@ function newer(
 }
 
 /**
- * 从一段 role 的全部会话里取最近动态。
+ * Take the latest activity across all conversations of a role.
  *
- * `streams` 是 useAgent 的会话级流式槽；`running` 只用来给「正在跑但还没吐出第一段」
- * 的思维轮一个兜底文案，避免运行点亮着、副标题却停在旧消息上。
+ * `streams` is useAgent's per-conversation stream slot; `running` only supplies a fallback
+ * copy for a thinking turn that is running but has not emitted its first chunk yet, so a
+ * live activity indicator does not leave the subtitle stuck on an old message.
  */
 export function latestAgentVoiceActivity(args: {
   conversations: readonly Conversation[]

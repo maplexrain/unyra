@@ -10,7 +10,7 @@ export default function ScreenshotApp() {
   useEffect(() => {
     const bridge = native()
 
-    // 1. 页面挂载时获取主进程截取的桌面全分辨率图像
+    // 1. On page mount, fetch the full-resolution desktop image captured by the main process
     const fetchImage = async () => {
       try {
         if (bridge.tools?.getScreenshotImage) {
@@ -24,7 +24,7 @@ export default function ScreenshotApp() {
     }
     void fetchImage()
 
-    // 2. 监听后续每次截图的实时注入推送（复用常驻待命窗口，消灭开窗与页面重载耗时）
+    // 2. Listen for real-time injected pushes on every later capture (reuse the always-on standby window to remove window-open and page-reload latency)
     const unsub = bridge.tools?.onScreenshotUpdate?.((payload) => {
       if (payload && payload.imageSrc) {
         setImageSrc(payload.imageSrc)
@@ -36,7 +36,7 @@ export default function ScreenshotApp() {
   }, [])
 
   const handleReady = () => {
-    // 首帧绘制完成后通知主进程显式展示窗口，消除任何闪烁
+    // After the first frame is drawn, notify the main process to show the window explicitly, removing any flicker
     const bridge = native()
     bridge.tools?.notifyScreenshotReady?.()
   }

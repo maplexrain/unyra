@@ -1,6 +1,4 @@
-/**
- * 注册 base.files.* 与 base.process.* 的主进程 IPC 通道。
- */
+/** Register main-process IPC channels for base.files.* and base.process.*. */
 import { BrowserWindow, dialog, ipcMain } from 'electron'
 import {
   baseFileCopy,
@@ -47,7 +45,7 @@ function broadcastFileChanged(filePath: string, action: 'write' | 'edit' | 'dele
 
 export function registerBaseIpc(): void {
 
-  // base.files.* 通道
+  // base.files.* channels
   ipcMain.handle('base:files:read', (_e, p: unknown, opts: unknown) =>
     baseFileRead(p, opts as { encoding?: 'utf8' | 'base64' | 'binary'; maxBytes?: number }),
   )
@@ -80,7 +78,7 @@ export function registerBaseIpc(): void {
     return res
   })
 
-  // base.process.* 通道
+  // base.process.* channels
   onProcessOutput((processId, text, stream) => {
     for (const win of BrowserWindow.getAllWindows()) {
       if (!win.isDestroyed()) {
@@ -118,15 +116,15 @@ export function registerBaseIpc(): void {
   )
   ipcMain.handle('base:process:delete', (_e, id: unknown) => baseProcessDelete(String(id ?? '')))
 
-  // MCP 客户端通道（stdio 子进程 / Streamable HTTP）：
-  // 渲染进程只递 config + 方法与参数，连接复用与 JSON-RPC 都在主进程里发生
+  // MCP client channels (stdio child process / Streamable HTTP):
+  // The renderer only passes config + method and args; connection reuse and JSON-RPC happen in the main process
   ipcMain.handle('base:mcp:call', (_e, req: unknown) => mcpCall(req as McpCallRequest))
 
-  // 项目节点路径的文件操作（声明即授权，见 electron/base/projectFiles 与 learn/projects）
+  // File operations on project node paths (declaration = authorization; see electron/base/projectFiles and learn/projects)
   ipcMain.handle('project:fs', (_e, req: unknown) => projectFsRun(req))
 
-  // 项目路径的选择对话框：让用户从系统目录选择器里挑一条真实路径，省得手敲
-  // （createDirectory 属性 = macOS 上允许在对话框里新建文件夹）。取消回 { canceled: true }。
+  // Project-path picker dialog: let the user choose a real path in the system directory picker instead of typing it
+  // (createDirectory attribute = allow creating folders in the dialog on macOS). Cancel returns { canceled: true }.
   ipcMain.handle('project:pickDirectory', async () => {
     const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0] ?? undefined
     const { canceled, filePaths } = await dialog.showOpenDialog(win!, {

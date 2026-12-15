@@ -35,17 +35,18 @@ import { t, useLocale } from '../../i18n'
 import { focusAgentInput } from '../../lib/agentFocus'
 
 /**
- * AI Agent 面板：按顺序呈现「思考过程 → 工具调用 → 回复正文」。
- * 支持多对话（每个目标可开多个）、消息编辑与删除；隐藏的内部指令不展示。
+ * AI Agent panel: presents 'thinking process → tool calls → reply body' in order.
+ * Supports multiple conversations (several per goal), message edit and delete; hidden
+ * internal instructions are not shown.
  *
- * 拆到 panel/ 之后的这份文件只剩「读 props → 组织布局 → 接起来」：
- * 滚动跟随见 panel/useScrollFollow、定位条见 panel/useMsgRail + panel/MsgRail、
- * 消息列表见 panel/MessageList、输入区见 panel/Composer（菜单在 panel/PlusMenu）。
+ * After splitting into panel/, this file keeps only 'read props → lay out → wire up':
+ * scroll follow see panel/useScrollFollow, locate rail see panel/useMsgRail + panel/MsgRail,
+ * message list see panel/MessageList, composer see panel/Composer (menu in panel/PlusMenu).
  */
 
 /**
- * 一个 work 会话的 view 数据：会话列表 + 正在跑的实时输出。
- * work 没有人格，界面只画它的任务上下文与过程。
+ * View data for one work session: session list + live running output.
+ * work has no persona; the UI draws only its task context and process.
  */
 interface WorkView {
   sessions: WorkSession[]
@@ -56,99 +57,108 @@ interface WorkView {
 interface Props {
   conversation: Conversation | null
   streaming: AgentPart[] | null
-  /** 空态随 role：role id 与显示名（空白页标题与职责说明跟 role 走） */
+  /** Empty state follows role: role id and display name (blank-page title and duty description follow the role) */
   emptyVoice?: string
   emptyName?: string
-  /** 当前 role 的头像 id（agent profile 覆盖后的）；chat 头与消息行用 */
+  /** Current role's avatar id (after agent profile override); used by the chat header and message rows */
   agentAvatarId?: string
-  /** 全部 role 的显示名 / 头像 id：一条私聊里可能出现别的 role 的回复，要按 from.id 取 */
+  /** Display names / avatar ids of all roles: a private chat may show another role's reply, looked up by from.id */
   agentNames?: Partial<Record<string, string>>
   agentAvatars?: Partial<Record<string, string>>
-  /** 轮次进行中那条回复的 id：它在轮次内就分次进了会话（增量落库），列表里要剔掉防止两边都画 */
+  /** Id of the reply still in progress: it entered the session incrementally (incremental persistence) within the turn; the list must exclude it to avoid drawing both sides */
   streamingMessageId: string | null
   running: boolean
   hasKey: boolean
-  /** 当前提供商的显示名，仅用于「未配置」提示 */
+  /** Current provider display name, used only for the 'not configured' hint */
   providerLabel: string
-  /** 模型选择器改了全局提供商/模型后的回调：外层据此刷新 hasKey 等派生状态 */
+  /** Callback after the model picker changes the global provider/model: the outer layer refreshes derived state such as hasKey accordingly */
   onModelChanged: () => void
-  /** 当前模型收不收图（决定能不能贴图）。见 ai/settings 的 supportsImage */
+  /** Whether the current model accepts images (decides whether images can be pasted). See supportsImage in ai/settings */
   vision: boolean
   /**
-   * 发送。images / files 是**还没落盘**的待发送附件（见 agent/types 的 PendingImage、PendingFile）：
-   * 转存由 learn/useAgent 在真正开始这一轮时做（那时候才知道这条消息发不发得出去）。
+   * Send. images / files are pending attachments **not yet persisted** (see PendingImage,
+   * PendingFile in agent/types): transfer is done by learn/useAgent when this turn actually
+   * starts (only then is the message known to be sendable).
    *
-   * 返回值 = 附件被谁接管（见 learn/agentQueue 的 SendOutcome）：`sent` = 直接发了，
-   * 输入区立刻放掉预览地址；`queued` = 排进了等待队列，附件随条目一起交给队列。
+   * Return value = who takes over the attachments (see SendOutcome in learn/agentQueue):
+   * `sent` = sent directly; the composer releases its preview URL right away; `queued` = went
+   * into the wait queue, attachments handed to the queue along with the entry.
    */
   onSend: (text: string, images: PendingImage[], files: PendingFile[]) => SendOutcome
   /**
-   * 等待队列（agent 正在跑时发出去的那些，按会话存在 learn/useAgent 里）：
-   * 面板把它画在输入框上方，撤回 / 立即发送两条路原样交回去。
+   * Wait queue (those sent while the agent is running, held per session in learn/useAgent):
+   * the panel draws it above the composer; recall / send-now both are passed back untouched.
    */
   queue: QueuedMessage[]
   onQueueDrop: (id: string) => void
   onQueueSendNow: (id: string) => void
-  /** 打开超级导师自己的设置页签（与全局设置不是同一个）；策略入口也用它 */
+  /** Open the super-mentor's own settings tab (not the global settings one); the strategy entry uses it too */
   onOpenAgentSettings: () => void
-  /** 提示一句话（图片不合适、模型不支持图片输入等） */
+  /** Hint line (image unsuitable, model does not accept image input, etc.) */
   onNotice: (message: string) => void
   onStop: () => void
-  /** 「更多 → 压缩」：把当前对话压成任务状态快照（agent 空闲时才放行） */
+  /** 'More → Compress': compress the current conversation into a task-state snapshot (allowed only when the agent is idle) */
   onCompact: () => void
-  /** 正在压缩（入口显示「压缩中…」并禁用） */
+  /** Compressing (entry shows 'Compressing…' and is disabled) */
   compacting?: boolean
   onEditMessage?: (messageId: string, text: string) => void
   onDeleteMessage?: (messageId: string) => void
   /**
-   * 继续被中断的一轮（消息列表中断说明旁的「继续」按钮）。可选：宿主没接就不画按钮。
-   * 面板内走 ref 转发保持回调身份恒定——memo 过的消息行不因它每次渲染换身份而整列重渲染。
+   * Continue an interrupted turn (the 'Resume' button next to the interruption note in the
+   * message list). Optional: if the host does not wire it up, no button is drawn.
+   * Inside the panel it goes through ref forwarding to keep callback identity constant — memoed
+   * message rows do not re-render the whole column just because its identity changes each render.
    */
   onResumeInterrupted?: () => void
   /**
-   * 这一枚面板是不是「眼前那一枚」（agent 栏页签化后所有页签常挂——keepalive）。
-   * 从隐藏切回可见时重新量一遍定位条锚点：display:none 里量到的全是零矩形，
-   * 不补这一遍，消息定位条要等下一次滚动才恢复。
+   * Whether this panel instance is 'the one in front' (after agent bar tabbing, all tabs stay
+   * mounted — keepalive). On switching back from hidden to visible, re-measure the rail anchors:
+   * in display:none every measurement is a zero rect; without this pass the message rail only
+   * recovers on the next scroll.
    */
   active?: boolean
   /**
-   * 待回答的结构化表单（api.ask 发起的）：显示在输入框上方，提交前沙箱一直阻塞着。
-   * id 是这一次表单的身份（重开一张表单时 key 换掉，旧答案不会串）。
+   * Structured form waiting for an answer (raised by api.ask): shown above the composer; the
+   * sandbox stays blocked until submitted.
+   * id is this form's identity (opening a new form swaps the key, old answers do not mix).
    */
   ask: { id: string; form: AskFormPayload } | null
   onAskSubmit: (answers: AskAnswers) => void
   onAskCancel: () => void
-  /** 通道气泡内的 ask（含 work 发起、没有进 pendingAsk 槽的那些）按 id 提交 / 取消 / 到期 */
+  /** Asks inside a channel bubble (including those raised by work, not placed in the pendingAsk slot) are submitted / cancelled / expired by id */
   onAskSubmitById?: (askId: string, answers: AskAnswers) => void
   onAskCancelById?: (askId: string) => void
   onAskExpireById?: (askId: string) => void
-  /** 鼠标在 ask 气泡上悬停 / 移出：暂停或恢复宿主侧的到期计时 */
+  /** Mouse over / out of the ask bubble: pause or resume the host-side expiry timer */
   onAskHoverById?: (askId: string, hovering: boolean) => void
   /**
-   * 最近一跳实测的输出速度（tok/s，运行时掐表测得）。跑着的时候来自实时上报，
-   * 空闲时为 null——状态条会退回用最后一条回复里存的值。
+   * Measured output speed of the last hop (tok/s, timed at runtime). While running it comes from
+   * live reporting; when idle it is null — the status bar falls back to the value stored in the
+   * last reply.
    */
   tps: number | null
-  /** 正在跑的这一轮到目前为止的账（每跳 usage 重算）：圆环的实时数据源，空闲时为 null */
+  /** Account of the running turn so far (recomputed per hop usage): the real-time data source for the ring; null when idle */
   liveUsage?: MessageUsage | null
-  /** 当前 role 对话下的工作会话列表 + 正在跑的实时输出。 */
+  /** Work session list under the current role conversation + live running output. */
   work?: WorkView
   /**
-   * 旧 work 页签带来的初始选中 id：保留兼容，只用于高亮右侧状态面板里的对应 work。
-   * 传 null 就是当前 role 对话本身，不继承上一段的选择。
+   * Initial selected id brought in by an old work tab: kept for compatibility, used only to
+   * highlight the corresponding work in the right status panel.
+   * Passing null means the current role conversation itself; it does not inherit the previous
+   * selection.
    */
   viewWorkId?: string | null
-  /** 终止某个 work 正在跑的这一轮（只停这一个 work，不动 role 的对话） */
+  /** Stop the running turn of a work (stop only this work, leave the role conversation alone) */
   onStopWork?: (workId: string) => void
-  /** 带终止声明：停 loop 后把声明发给 role 并激活它 */
+  /** Stop with a termination statement: after stopping the loop, send the statement to the role and activate it */
   onStopWorkWithStatement?: (workId: string, statement: string) => void
-  /** 暂停某个 work 的当前轮，保留上下文与 task，可再启动 */
+  /** Pause a work's current turn, keeping context and task; can be restarted */
   onPauseWork?: (workId: string) => void
-  /** 对暂停 / 停止 / 空闲的 work 重新下发继续指令 */
+  /** Reissue a continue instruction for a paused / stopped / idle work */
   onStartWork?: (workId: string) => void
-  /** 删除 work 会话（会先停 loop，再移除上下文） */
+  /** Delete a work session (stops the loop first, then removes context) */
   onDeleteWork?: (workId: string) => void
-  /** 点击文件附件时在标签页打开 */
+  /** Open file attachments in a tab when clicked */
   onOpenFile?: (pathOrRel: string, title?: string) => void
   onOpenSettings?: () => void
 }
@@ -198,51 +208,54 @@ export default function AgentPanel({
   onOpenFile,
   onOpenSettings,
 }: Props) {
-  /** 点开看大图的附件。两种来源各一份状态：已进资源库的气泡图与还在内存里的待发送图 */
+  /** Attachments opened for a large preview. One state per source: already-in-library bubble images and in-memory pending images */
   const [preview, setPreview] = useState<PendingImage | null>(null)
   const [bubblePreview, setBubblePreview] = useState<MessageImage | null>(null)
-  /** role 视图分层：全局单例，切换 agent 不重置（见 agentViewMode） */
+  /** Role view layering: global singleton, not reset on agent switch (see agentViewMode) */
   const viewMode = useAgentViewMode()
-  /** 浏览器不再是这里的第三个视图：agent 的网页页签住在文档区，见 workspace/useTabOpening */
+  /** The browser is no longer a third view here: the agent's web tabs live in the document area, see workspace/useTabOpening */
   const activeTab: AgentPanelTab = viewMode
   const selectTab = (tab: AgentPanelTab): void => {
     setAgentViewMode(tab)
   }
-  /** 右侧状态面板里高亮 / 定位的 work；WorkMenu 点选时写入，不等于展开某个窗口 */
+  /** Work highlighted / located in the right status panel; written on WorkMenu selection, not equal to expanding some window */
   const [activeWorkId, setActiveWorkId] = useState<string | null>(null)
-  /** 上下文压缩后的摘要展开着（消息列表里那块分界线上的「看摘要」） */
+  /** Summary after context compression expanded (the 'view summary' on that divider in the message list) */
   const [summaryOpen, setSummaryOpen] = useState(false)
 
   /*
-   * 隐藏指令照旧不显示，**但带 mark 的那种要显示成一条分界条**（出卷 / 阅卷 / 开讲）：
-   * 它们是导师自己发起的动作，对话里没有任何用户消息可以当锚点——不画出来的话，
-   * 「导师带我做的那次练习」在长对话里就再也找不回来了（消息定位条也点不到）。
+   * Hidden instructions stay hidden, **but the marked kind renders as a divider bar** (exam
+   * authoring / grading / lecturing): these are actions the mentor initiated itself; no user
+   * message in the conversation can anchor them — without drawing them, 'the practice the
+   * mentor led me through' can never be found again in a long conversation (the rail cannot
+   * reach it either).
    */
   const messages = useMemo(
     () =>
       (conversation?.messages ?? [])
         .filter((m) => !m.hidden || !!m.mark)
-        // 轮次进行中，那条回复的 store 副本（增量落库写的）不进列表：渲染走 streaming，
-        // 两边都画就重复了；轮次收口后 streaming 清空，store 副本自动接管
+        // During the turn, the reply's store copy (written by incremental persistence) does not enter the list: rendering goes through streaming,
+        // drawing both sides duplicates it; after the turn closes streaming clears and the store copy takes over automatically
         .filter((m) => m.id !== streamingMessageId),
     [conversation, streamingMessageId],
   )
 
-  /** chat 层只画 user 通道（与 RoleChatView 的过滤同一口径）：浏览记录要按这个列表数 */
+  /** The chat layer draws user channel only (same filter as RoleChatView): browse history counts by this list */
   const chatMessages = useMemo(
     () => (conversation?.channels ?? []).filter((m) => m.kind === 'user'),
     [conversation],
   )
 
   /**
-   * 切换 role 会话 / 旧 work 页签时更新右侧面板的选中 work：
-   * 旧 work 页签带着 viewWorkId 进来时高亮对应 work；普通 role 会话不继承上一段的选中。
+   * On switching role conversation / old work tab, update the selected work in the right panel:
+   * an old work tab carrying viewWorkId highlights the corresponding work; an ordinary role
+   * conversation does not inherit the previous selection.
    */
   useEffect(() => {
     setActiveWorkId(viewWorkId ?? null)
   }, [conversation?.id, viewWorkId])
 
-  // work 被删 / 换了一段会话后，选中的 id 不能在右侧面板里悬空。
+  // After a work is deleted / the session switched, the selected id must not dangle in the right panel.
   useEffect(() => {
     if (!activeWorkId) return
     if (work?.sessions.some((w) => w.id === activeWorkId)) return
@@ -250,10 +263,12 @@ export default function AgentPanel({
   }, [work, activeWorkId])
 
   /**
-   * 这个对话里所有回复的 token 账，圆环与浮层据此汇总。
-   * 跑着的时候把**实时账**追加在最后（每跳 usage 重算）：一轮里模型来回好几跳，
-   * 每跳输入都在涨——只等轮末落库，圆环就会在整个编排过程中一动不动。
-   * 轮次结束实时账清空、落库的那份接管，两边口径一致，无缝衔接。
+   * Token account of every reply in this conversation; the ring and popover aggregate from it.
+   * While running, append the **live account** at the end (recomputed per hop usage): a turn
+   * model bounces several hops, each hop's input grows — waiting only for turn-end persistence
+   * leaves the ring frozen through the whole orchestration.
+   * When the turn ends the live account clears and the persisted one takes over; both sides
+   * match, handoff seamless.
    */
   const usages = useMemo(
     () => [
@@ -263,11 +278,14 @@ export default function AgentPanel({
     [messages, liveUsage],
   )
   /**
-   * 失活的分界线：从这一条（下标）起还在上下文里，前面的已经被折进摘要、只作显示。
+   * The inactive divider: from this index onward still in context; earlier ones have been folded
+   * into a summary and are display-only.
    *
-   * 判据是消息自己的 retired 标记（见 learn/compact）——不再有「压到哪一条」的分界点：
-   * 压缩就是「一条原消息都不留 + 摘要成为第一条消息」。全部都失活时给 messages.length
-   * （那时摘要下面还没有新消息，分界线画在列表开头，由上面那句 summary 单独渲染）。
+   * The criterion is the message's own retired flag (see learn/compact) — there is no longer a
+   * 'compressed up to which line' point: compression means 'no original message kept + the
+   * summary becomes the first message'. When everything is inactive, give messages.length (then
+   * no new message sits below the summary, the divider is drawn at the list head, rendered
+   * separately by that summary above).
    */
   const summary = conversation?.summary ?? null
   const summaryStart = useMemo(() => {
@@ -275,14 +293,14 @@ export default function AgentPanel({
     return i < 0 ? messages.length : i
   }, [messages])
 
-  /** work 消息只做 mind 时间线展示：按会话消息原样取，绝不写回 role 的 messages。 */
+  /** Work messages serve the mind timeline display only: taken as-is from the session messages, never written back to the role's messages. */
   const workMessages = useMemo<WorkTimelineMessage[]>(() => {
     const rows: WorkTimelineMessage[] = (work?.sessions ?? []).flatMap((session) =>
       session.messages
         .filter((m) => !m.hidden)
         .map((m, order) => ({ m, workId: session.id, workName: session.name, ts: m.ts, order })),
     )
-    // 正在跑的 work 还没有落库的增量输出：挂在时间线末尾，仍用同一条 work 标识。
+    // The running work's incremental output not yet persisted: appended to the timeline end, still under the same work id.
     for (const live of work?.live ?? []) {
       const session = work?.sessions.find((item) => item.id === live.workId)
       if (!session || !live.parts.length) continue
@@ -302,15 +320,15 @@ export default function AgentPanel({
     return rows
   }, [work])
 
-  /* ---------- 定位条、滚动跟随与字号 ---------- */
-  /** 整块面板：Ctrl + 滚轮的区域就是它（表头、列表、输入区都算，划过哪里都生效） */
+  /* ---------- Rail, scroll follow and font size ---------- */
+  /** The whole panel: the Ctrl + wheel region is it (header, list, composer all count; works wherever the pointer passes) */
   const rootRef = useRef<HTMLDivElement | null>(null)
-  /** 智能体页面宽度：右侧状态面板只在 >= 1400 的宽页出现；窄页把整列让给消息 */
+  /** Agent page width: the right status panel appears only on a wide page >= 1400; narrow pages give the whole column to messages */
   const [panelWidth, setPanelWidth] = useState(0)
   useEffect(() => {
     const el = rootRef.current
     if (!el) return
-    // 阈值按整块智能体页面算；不在 AgentSlot 里的调用方退回面板自身宽度。
+    // Threshold computed against the whole agent page; callers not in AgentSlot fall back to the panel's own width.
     const page = el.closest('[data-agent-slot]')
     const target = page instanceof HTMLElement ? page : el
     const sync = (w: number) => {
@@ -328,25 +346,28 @@ export default function AgentPanel({
     return () => ro.disconnect()
   }, [])
   const showInspector = mindInspectorVisible(viewMode, panelWidth)
-  /** 滚动容器：列表、定位条、缩放共用它的实时几何 */
+  /** Scroll container: list, rail and zoom share its live geometry */
   const scrollRef = useRef<HTMLDivElement | null>(null)
   /**
-   * 滚动容器里那一层内容（带字号 zoom 的 div）。
-   * 交给 useScrollFollow 观察高度：Markdown / 图片 / 工具卡都是**渲染之后**才长高的，
-   * 那几毫秒里没有任何一次 React 渲染会记得再贴一次底（见那边的 ResizeObserver）。
+   * The content layer inside the scroll container (the zoomed div).
+   * Handed to useScrollFollow for height observation: Markdown / images / tool cards grow only
+   * **after rendering**, and in those milliseconds no React render remembers to pin again
+   * (see that ResizeObserver there).
    */
   const contentRef = useRef<HTMLDivElement | null>(null)
-  /** 每条消息的 DOM：定位条靠它算位置，缩放时也靠它把视口顶部那条贴回原处 */
+  /** DOM of each message: the rail computes positions from it; on zoom it also uses it to re-pin the viewport-top message to its place */
   const msgRefs = useRef(new Map<string, HTMLDivElement>())
   /**
-   * 定位条当前的点位：useMsgRail 量完写进来，useScrollFollow 的 onScroll 读它。
+   * Rail's current anchors: useMsgRail writes them after measuring; useScrollFollow's onScroll
+   * reads them.
    *
-   * 为什么不直接把 anchors 传进 useScrollFollow：那两个 hook 的**调用顺序必须与拆分前
-   * 一致**（各自的 useLayoutEffect 谁先跑是有讲究的，见各自的注释），而点位又得先有
-   * 量锚点的那一个。于是走 ref：写的是事件/布局阶段，读的是事件回调，都不参与渲染。
+   * Why not pass anchors straight into useScrollFollow: the two hooks' **call order must match
+   * the pre-split order** (whose useLayoutEffect runs first matters, see each hook's comment), and
+   * anchors must exist only after the measuring one. So it goes through a ref: writes happen in
+   * event / layout phase, reads in event callbacks, neither participates in render.
    */
   const railAnchorsRef = useRef<MsgAnchor[]>([])
-  /** 现在读到哪一条（定位条高亮那一个）：onScroll 写，渲染读 */
+  /** Which line is read now (the rail highlight): onScroll writes, render reads */
   const [railActive, setRailActive] = useState<string | null>(null)
 
   const {
@@ -367,20 +388,22 @@ export default function AgentPanel({
     setRailActive,
   )
 
-  /** resetFollow 每次渲染都是新函数；用 ref 转发，避免把布局 effect 变成每次渲染都跑 */
+  /** resetFollow is a new function every render; forwarded via ref so the layout effect does not run every render */
   const resetFollowRef = useRef(resetFollow)
   useLayoutEffect(() => {
     resetFollowRef.current = resetFollow
   })
-  // 首次打开 / 切换对话 / 切换对话-思维层 / 从隐藏切回：立刻落到最新一条，不播开场动画。
+  // First open / switch conversation / switch conversation-think layer / come back from hidden: drop to the latest line immediately, no opening animation.
   useLayoutEffect(() => {
     resetFollowRef.current()
   }, [viewMode, conversation?.id, active])
 
   /*
-    「回到最新」上的新消息数：按通道记用户读到哪一条（见 panel/messageReadIndex）。
-    chat 层数与 mind 层数是两份不同的浏览进度，通道名分开；贴着底部时恒为 0。
-  */
+   * New-message count on 'back to latest': per channel, track which line the user read to
+   * (see panel/messageReadIndex).
+   * Chat and mind layers are two separate browse progresses; channel names are split; always 0
+   * while pinned to the bottom.
+   */
   const unread = useChatReadIndex(
     `role:${conversation?.id ?? ''}:${viewMode}`,
     viewMode === 'chat' ? chatMessages : messages,
@@ -389,22 +412,26 @@ export default function AgentPanel({
   )
 
   /*
-    列表两端的渐隐：滚到头就摘掉那一端（判据与代价见 lib/scrollFade）。
-    与上面 pinned 是两件事——那个决定要不要跟着最新消息走，这个只回答「那一端还压着内容没有」。
-  */
+   * Fade at both list ends: remove that end once scrolled to its limit (criterion and cost see
+   * lib/scrollFade).
+   * Separate from pinned above — that decides whether to follow the latest message; this only
+   * answers 'is that end still covering content'.
+   */
   const scrollEdges = useScrollEdges(scrollRef)
   const listMask = fadeMask(scrollEdges)
-  /** 两端都到头时 mask 是 undefined：这一层根本不进合成，字形保持次像素清晰 */
+  /** When both ends are at the limit, mask is undefined: this layer does not enter compositing at all, glyphs stay sub-pixel sharp */
   const listMaskStyle = { maskImage: listMask, WebkitMaskImage: listMask }
 
   /**
-   * 跟随状态下，内容每长一点就贴到底部；脱离之后一律不动。
+   * While following, pin to bottom every time content grows; once detached, do not move.
    *
-   * 依赖里除了条数，还有 messages 本身（编辑一条消息、压缩之后换了一整份列表，
-   * 条数可能没变但高度变了）——只认条数会漏掉这些「不增不减、只是变高」的改动。
+   * Besides count, deps include messages itself (after editing a message or compression the
+   * whole list changes; count may be unchanged but height is not) — counting only misses these
+   * 'neither added nor removed, just taller' changes.
    *
-   * 新增可见消息则无条件回到底部：这是「列表出现新消息」的硬要求；
-   * work 消息也混在同一条时间线里，所以角色消息与 work 两个来源的条数都要看。
+   * A newly visible message unconditionally returns to the bottom: that is the hard requirement
+   * for 'a new message appeared in the list'; work messages also mix into the same timeline, so
+   * counts from both role messages and work sources are watched.
    */
   const lastTimelineCountRef = useRef({
     role: messages.reduce((n, m) => n + (m.hidden ? 0 : 1), 0),
@@ -412,7 +439,7 @@ export default function AgentPanel({
     chat: chatMessages.length,
   })
   useEffect(() => {
-    // 隐藏的提示词注入也会进 messages，但它们不上屏；只把可见行算作「新消息」。
+    // Hidden prompt injections also enter messages, but they do not show on screen; only visible rows count as 'new messages'.
     const roleCount = messages.reduce((n, m) => n + (m.hidden ? 0 : 1), 0)
     const prev = lastTimelineCountRef.current
     const grew =
@@ -420,18 +447,18 @@ export default function AgentPanel({
         ? chatMessages.length > prev.chat
         : roleCount > prev.role || workMessages.length > prev.work
     lastTimelineCountRef.current = { role: roleCount, work: workMessages.length, chat: chatMessages.length }
-    // 新消息到达就回到底部：即使之前往上翻过，也让最新一条直接可见。
-    // 内容长高 / 流式输出仍走 pinned 的缓动贴底，不打断正在上方阅读的人。
+    // On new message arrival return to the bottom: even if scrolled up before, the latest line is directly visible.
+    // Content growth / streaming output still go through pinned's eased pin, not interrupting someone reading above.
     if (grew) restoreFollow()
     else stickToBottom()
   }, [chatMessages, messages, restoreFollow, stickToBottom, streaming, running, viewMode, workMessages])
 
-  // 定位条排在后面：它的 useLayoutEffect 与上面那个「贴底」谁先跑与拆分前一致（见各自注释）
+  // Rail comes after: whether its useLayoutEffect and the 'pin to bottom' above run first matches pre-split order (see each comment)
   const { anchors, measureAnchors } = useMsgRail(
     messages,
     { scrollRef, rootRef, msgRefs, railAnchorsRef },
   )
-  // 消息、流式内容一变就重新量一遍（正文还在长，位置一直在动）；容器尺寸变化同理
+  // Re-measure on every message / streaming-content change (body still growing, position moving all the time); container size change likewise
   useLayoutEffect(() => {
     measureAnchors()
   }, [measureAnchors, streaming, running, chatScale])
@@ -445,19 +472,22 @@ export default function AgentPanel({
   })
 
   /*
-   * 两个对外的回调（编辑 / 删除消息）在调用方是内联箭头，每渲染一次就换一个身份。
-   * 消息行是 memo 过的，把它们原样接下去等于流式每一跳都把整列历史消息的 memo 打掉；
-   * 而它们真正要的东西（消息 id 与文本）由行自己带上来，什么时候调用、传什么，与原来逐字相同。
-   * 于是走「最新值 ref」：渲染期只读 props，回调里读 ref——身份恒定，行为不变。
+   * The two outbound callbacks (edit / delete message) are inline arrows in the caller, getting
+   * a new identity each render. Message rows are memoed; wiring them straight through means
+   * every streaming hop drops the whole history column's memo; yet what they really need (message
+   * id and text) is brought up by the row itself — when to call and what to pass is word-for-word
+   * the same as before.
+   * So it goes through a 'latest-value ref': render reads props only, the callback reads the ref —
+   * identity constant, behavior unchanged.
    */
   const messagesApiRef = useRef({ onEditMessage, onDeleteMessage })
-  // 用 layout effect 而不是 effect：它在这次提交里**同步**跑完，于是任何一个点击回调
-  // 读到的都一定是最近一次渲染的那一份 props（被动 effect 要等画完，理论上会差一拍）
+  // Use a layout effect rather than an effect: it runs **synchronously** within this commit, so any click callback
+  // reads the latest rendered props (a passive effect waits until after paint, theoretically one beat behind)
   useLayoutEffect(() => {
     messagesApiRef.current = { onEditMessage, onDeleteMessage }
   })
 
-  /** 「继续」按钮的恒定身份包装（见 Props.onResumeInterrupted 的说明） */
+  /** Constant-identity wrapper for the 'Resume' button (see the Props.onResumeInterrupted note) */
   const resumeRef = useRef(onResumeInterrupted)
   useLayoutEffect(() => {
     resumeRef.current = onResumeInterrupted
@@ -465,9 +495,10 @@ export default function AgentPanel({
   const resumeInterrupted = useCallback(() => resumeRef.current?.(), [])
 
   /*
-   * keepalive：页签从隐藏切回可见的那一刻重新量锚点。display:none 期间量到的全是
-   * 零矩形（元素没有布局），不补这一遍，定位条要等下一次消息或滚动才恢复；
-   * 顺带让跟随状态落回它该在的位置（贴底的照旧贴底，脱离的不动）。
+   * keepalive: on the moment a tab switches back from hidden to visible, re-measure anchors.
+   * During display:none every measurement is a zero rect (element has no layout); without this
+   * pass the rail waits for the next message or scroll to recover; it also puts follow state back
+   * where it belongs (pinned stays pinned, detached stays put).
    */
   useEffect(() => {
     if (!active) return
@@ -478,21 +509,23 @@ export default function AgentPanel({
 
 
   /**
-   * 底部状态条的数据。轮数 = 导师回复（跑着的那一轮也算一条）；
-   * token = 各回复账目的总和。
-   * 都从「消息 + 正在流式的那一份」现推，不另立状态——数据只有一份，不会对不上。
+   * Bottom status bar data. Turn count = mentor replies (the running turn counts as one too);
+   * token = sum of each reply's account.
+   * Both derived live from 'messages + the currently streaming one', no separate state — one copy
+   * of the data, cannot mismatch.
    *
-   * 这三个数都是**纯派生**：只认 messages / streaming / usages / tps。流式写作时逐跳重渲染，
-   * 而这三样里只有 streaming 在变——不缓存就等于每来一个 chunk 都把全部历史消息从头扫一遍
-   * （其中还有一处 [...messages].reverse() 要整份复制数组）。缓存下来，输出与现算逐字相同：
-   * 同样的输入给同样的数，什么时候算、算几次都不影响结果。
+   * These three numbers are **purely derived**: they depend only on messages / streaming / usages
+   * / tps. Streaming writes re-render hop by hop, and only streaming of the three changes — without
+   * caching, every chunk scans the whole history from scratch (including one [...messages].reverse()
+   * that copies the whole array). Cached; output equals the live computation word for word: same
+   * input gives same number; when and how many times it is computed does not affect the result.
    */
   const { turns, tokensTotal, tpsNow } = useMemo(() => {
     const turns = messages.filter((m) => m.role === 'assistant').length + (streaming ? 1 : 0)
     /**
-     * 最后一条带 tps 的导师回复。原来是 [...messages].reverse().find(...)：先整份复制再倒着找，
-     * 这里改成从后往前的 for——找到的是同一条（倒过来之后的第一个 = 原来最后一个），
-     * 也照样跳过 tps 为 0 / 缺失的那些。
+     * Last mentor reply carrying tps. Originally [...messages].reverse().find(...): copy the whole
+     * array then search backward; here changed to a for loop from the end — finds the same line
+     * (the first after reversing = the original last), still skipping tps 0 / missing ones.
      */
     const lastStoredTps = (): number | null => {
       for (let i = messages.length - 1; i >= 0; i--) {
@@ -501,23 +534,25 @@ export default function AgentPanel({
       }
       return null
     }
-    // 实时值优先：跑着的时候读这一轮上报的；空闲时退回最后一条回复里存的存量
+    // Live value first: while running read this turn's report; when idle fall back to the stored value in the last reply
     const tpsNow = tps ?? lastStoredTps()
     return { turns, tokensTotal: usages.reduce((n, u) => n + u.totalTokens, 0), tpsNow }
   }, [messages, streaming, usages, tps])
 
   /**
-   * loop 还在跑时，消息列表末尾那行波浪的说明文字。
-   * 尽量说清现在卡在哪一步——「在读文档」和「模型在想」对用户的体感完全不同，
-   * 后者才需要耐心，前者说明它正在动。
+   * Caption for the wavy line at the message list end while the loop is still running.
+   * Says as clearly as possible where it is stuck now — 'reading a document' and 'the model is
+   * thinking' feel completely different to the user; only the latter needs patience, the former
+   * shows it is moving.
    *
-   * 「已经在吐字」那一档说的不是「继续生成中」而是**导师正在准备**：用户看到的是
-   * 前面那段内容已经写出来了、它还在往下写，用「导师」当主语读起来更像有人在场
-   * （这行字本来就配着一道循环掠过的高光，见 styles/motion.css 的 .moji-sheen）。
+   * The 'already emitting text' tier does not say 'still generating' but **the mentor is
+   * preparing**: what the user sees is that the preceding content is already written, it is still
+   * writing on; reading 'the mentor' as the subject feels more like someone present (this line
+   * already pairs with a looping sweeping highlight, see .moji-sheen in styles/motion.css).
    */
-  // useLocale() 订阅界面语言：语言切换时本组件重渲染，下面的文案函数自然重算。
-  // loopLabel 不进 useMemo：纯字符串拼装，一次渲染算两回也花不了几个钱，
-  // 而把 locale 塞进依赖数组只会换来一条「多余依赖」的 lint 警告。
+  // useLocale() subscribes to UI language: on language switch this component re-renders, and the caption functions below recompute naturally.
+  // loopLabel does not go into useMemo: pure string assembly, computing twice per render costs almost nothing,
+  // and putting locale into the dep array only earns a 'unnecessary dependency' lint warning.
   useLocale()
   const lastStreaming = streaming?.[streaming.length - 1]
   const loopLabel =
@@ -536,8 +571,9 @@ export default function AgentPanel({
   )
 
   /**
-   * 点消息气泡下的下一步建议：先把这句话填进输入框（用户能看见自己「要说什么」），
-   * 再走和手动敲回车完全相同的发送面；agent 正在跑时照旧进等待队列。
+   * Click a next-step suggestion under a message bubble: first fill the line into the composer
+   * (the user sees what they are 'about to say'), then go through the exact same send path as
+   * pressing Enter manually; while the agent is running it still enters the wait queue.
    */
   const handleSuggest = useCallback(
     (text: string) => {
@@ -550,12 +586,12 @@ export default function AgentPanel({
     [composer],
   )
 
-  /** 点 work 列表 / 输入区入口：只选中右侧面板里的 work（消息已在时间线里） */
+  /** Click the work list / composer entry: only select the work in the right panel (messages are already in the timeline) */
   const openWork = useCallback((workId: string) => {
     setActiveWorkId(workId)
   }, [])
 
-  // 消息列表那一段 JSX：状态与回调都在上面，这里只负责把它渲染出来
+  // That JSX segment of the message list: state and callbacks are above, here it only renders it out
   const messageList = useMessageList({
     messages,
     goalId: conversation?.goalId,
@@ -582,41 +618,47 @@ export default function AgentPanel({
   })
 
   return (
-    // relative：定位条贴着这一块的右边挂（它要的是整块面板的坐标，不是消息列的）
+    // relative: the rail hangs against this block's right edge (it wants the whole panel's coordinates, not the message column's)
     <div ref={rootRef} className="relative flex h-full min-h-0 flex-col bg-card/45">
       <AgentViewTabs active={activeTab} onSelect={selectTab} />
-      {/* work 的入口在输入区；消息已经按时间戳并入思维时间线，这里不再占一条壳 */}
+      {/* The work entry lives in the composer; messages already merged into the mind timeline by timestamp, so it takes no shell row here */}
       {/*
-        消息区不再限制整栏宽度：对话列表铺满可用空间，只有用户自己的单条气泡限制 450px；
-        mind 的外部消息与 work 消息铺满整行。顶栏（超级导师 + 人格 + 「正在辅导」）随 agent
-        栏页签化撤掉：页签自己就回答着「现在跟谁在说」。
+        The chat area no longer limits the full column width: the conversation list fills the
+        available space; only the user's own single bubble is capped at 450px;
+        mind external and work messages fill the whole row. The top bar (super-mentor + persona +
+        'currently tutoring') was removed when the agent bar went tabbed: the tabs already answer
+        'who are we talking to now'.
       */}
       <div className="relative flex min-h-0 w-full flex-1 flex-col">
-        {/* 列表与右侧状态面板是横向两栏：少了这一层，它们会在纵向上互相挤，思维页既滚不动也铺不满 */}
+        {/* The list and the right status panel are a horizontal two-column layout; without this layer they squeeze vertically and the mind page can neither scroll nor fill */}
         <div className="flex min-h-0 w-full flex-1">
         <div className="relative min-w-0 flex-1">
-        {/* moji-selectable：聊天列表是全站仅有的两处「可选文字、可拖拽」的区域之一
-            （另一处是左侧文档浏览区），见 index.css 的只读界面规则 */}
-        {/*
-          两端渐隐：mask 挂在这一层，不是滚动容器本身——两者落在同一层时，滚动合成层
-          与遮罩层套在一起，边缘有抖出一像素缝的先例；分开挂就没有这层顾虑，滚动仍在内层。
+        {/* moji-selectable: the chat list is one of only two site-wide regions with selectable,
+          draggable text (the other is the left document browse area); see the read-only UI rules in index.css */}
+      {/*
+        Fade at both ends: the mask hangs on this layer, not the scroll container itself — when both
+        land on the same layer, the scroll compositing layer and mask layer nest together, and there
+        is precedent for a one-pixel seam shaking out at the edge; hanging them separately removes
+        that worry, scrolling still happens in the inner layer.
 
-          这里没有色块可画（旧做法），因为底色取决于底下有没有壁纸：mask 只动 alpha，
-          滚出去的内容淡进「本来就在它背后的那一层」，与壁纸无关。
+        There is no color block to draw here (old approach), because the base color depends on
+        whether a wallpaper is underneath: the mask moves alpha only, and scrolled-out content
+        fades into 'the layer already behind it', independent of the wallpaper.
 
-          顶部那条「内边距不能加在容器上、否则渐隐贴不住滚动口顶端」的约束是旧粘性
-          幕布逼出来的，现在没有了：内边距加在哪一层都不会把渐隐顶歪。
-        */}
+        The old constraint 'padding must not go on the container, or the fade cannot stick to the
+        scroll viewport top' was forced by the sticky curtain, gone now: padding on any layer no
+        longer pushes the fade out of place.
+      */}
         <div className="h-full" style={listMaskStyle}>
           <div
             ref={scrollRef}
             data-message-scroll
             onWheel={onWheel}
             onScroll={onScroll}
-            // 不显示滚动条（moji-scroll-none）；左右内边距交给内容列，保证和输入框同宽
+            // Hide the scrollbar (moji-scroll-none); left/right padding goes to the content column to match the composer width
             className="moji-scroll-none moji-selectable h-full overflow-y-auto pb-3"
           >
-            {/* 字号系数挂在这一层、而不是滚动容器上：滚动条与内边距不该跟着缩放（上边距 20px：列表内容与页签栏之间留一口呼吸） */}
+            {/* Font-size factor hangs on this layer rather than the scroll container: scrollbar and padding must not scale (top margin 20px: a breathing gap between list content and tab bar) */}
             <div
               ref={contentRef}
               className={`moji-chat-column pt-5 ${
@@ -658,10 +700,7 @@ export default function AgentPanel({
         </div>
 
 
-        {/*
-          字号比例提示：贴在列表右下角、那颗「回到最新」的左边。
-          常挂不卸载、只切透明度，进出都平滑（与文档区那颗同一套做法）。
-        */}
+        {/*  * Font-ratio hint: pinned to the list bottom-right, left of the 'back to latest' knob.  * Stays mounted, only opacity toggles; enter and exit smooth (same approach as the document  * area knob).  */}
         <div
           aria-hidden={!zoomHud}
           className={
@@ -691,11 +730,8 @@ export default function AgentPanel({
         </div>
       </div>
 
-      {/* 输入区与列表之间不画分隔线：输入卡片自己那圈边框已经把它分出来了，多一条线只是噪音 */}
-      {/*
-        上内边距为 0：输入卡片与上面的消息列表之间只留卡片自己那圈边框，
-        上面那一条 10px 的空白把「对话」与「我要说的话」切成了两段，而且它一直是空的。
-      */}
+      {/* No divider between composer and list: the input card's own border already separates it; one more line is just noise */}
+      {/*  * Top padding 0: between the input card and the message list above only the card's own border  * remains; that 10px gap above cuts 'the conversation' and 'what I am about to say' into two  * pieces, and it stays empty.  */}
       <div className="moji-chat-column shrink-0 pb-3 pt-0">
         {viewMode === 'chat' && (
           <ComposerUi
@@ -723,7 +759,7 @@ export default function AgentPanel({
           workSlot={
             <WorkMenu sessions={work?.sessions ?? []} onOpen={openWork} />
           }
-          // 智能体策略入口：输入框底行、按当前 Agent 的 profile 读，无策略时不渲染
+          // Agent strategy entry: bottom row of the composer, read from the current Agent's profile; not rendered when there is no strategy
           strategySlot={
             <StrategyPicker
               agentId={conversation?.agentId || conversation?.voice || emptyVoice || 'tutor'}
@@ -731,7 +767,7 @@ export default function AgentPanel({
               onToast={onNotice}
             />
           }
-          // 消息列表定位按钮入口：输入框底部按钮，点击弹出消息列表 tip
+          // Message-list locate button entry: a button at the composer bottom; clicking pops the message-list tip
           msgNavSlot={
             anchors.length > 0 ? (
               <MsgRail
@@ -741,18 +777,21 @@ export default function AgentPanel({
               />
             ) : undefined
           }
-          // keepalive：隐藏面板不登记 chip 落点（模块级单槽，谁最后登记谁赢）
+          // keepalive: a hidden panel does not register the chip slot (module-level single slot, last registrant wins)
           active={active}
           />
         )}
 
-        {/*
-          状态行：输入框底下的一条细字。左边只放**这段对话叫什么**，右边是轮数 / 速度 / token——
-          一行读全：在聊什么、跑到哪、花了多少。
-          （「正在辅导「哪个节点」」已按需求撤掉：页签与左侧目录已经回答了「在学什么」，
-          这一行再写一遍只是重复，还占掉了对话标题的地方。）
-          人格与格式选择器不在这行：它们已经是当前 Agent 自己的策略（见 ComposerUi 的 strategySlot）。
-        */}
+      {/*
+        Status row: the thin line under the composer. Left side holds only **what this conversation
+        is called**; right side holds turn count / speed / token —
+        one line reads it all: what we're chatting about, where it is, how much it cost.
+        ('Currently tutoring which node' was removed per requirement: the tab and left directory
+        already answer 'what is being learned'; repeating it on this line only duplicates and
+        steals the conversation title's space.)
+        The persona and format selectors are not on this row: they are already the current Agent's
+        own strategy (see ComposerUi's strategySlot).
+      */}
         <div className="flex min-w-0 items-center gap-2.5 px-1 pb-1.5 pt-1.5">
           {conversation?.title && (
             <span title={conversation.title} className="min-w-0 truncate text-[11px] leading-none text-ink-soft">
@@ -767,7 +806,7 @@ export default function AgentPanel({
 
 
 
-      {/* 输入框里的附件还没落盘：用 PendingLightbox（内存里的 object URL） */}
+      {/* Composer attachments not yet persisted: use PendingLightbox (in-memory object URL) */}
       {preview && <PendingLightbox image={preview} onClose={() => setPreview(null)} />}
       {bubblePreview && (
         <ImageLightbox image={bubblePreview} onClose={() => setBubblePreview(null)} />

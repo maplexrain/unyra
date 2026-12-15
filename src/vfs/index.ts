@@ -1,5 +1,5 @@
 /**
- * VFS 声明式文件实体与响应式系统导出。
+ * Exports of the VFS declarative file entity and its reactive system.
  */
 export * from './types'
 export * from './registry'

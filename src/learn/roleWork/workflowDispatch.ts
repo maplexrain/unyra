@@ -1,22 +1,25 @@
 /**
- * 工作流分发器（workflow dispatcher）。
+ * Workflow dispatcher.
  *
- * 所有**外部触发**的工作流都先到这里：把旧 instruction 工作流 id 归一成 Agent 实体
- * 自有的工作流 id，再从「实体载入时登记好的索引」里查持有它的 Agent。
+ * All **externally triggered** workflows arrive here first: normalize a legacy
+ * instruction workflow id to the workflow id owned by the Agent entity itself, then look
+ * up the Agent holding it in the index registered when the entity was loaded.
  *
- * 索引由 `workflowDispatcherIndex` 建立：工作流直接挂在 Agent 实体上，不再有全局表
- * 与认领关系；同一 id 由先登记的 Agent 持有。群聊里的 `@` 与隐藏工作流指令都发给它，
- * 调度员不再亲自执行工作流。
+ * The index is built by `workflowDispatcherIndex`: workflows hang directly on the Agent
+ * entity; there is no global table or claim relationship. The same id is held by
+ * whichever Agent registered first. Group-chat `@` mentions and hidden workflow
+ * instructions go to it; the dispatcher no longer executes workflows itself.
  *
- * 映射是必要的：拓扑图节点按钮等旧入口仍然用 `teach-node / outline / exam / superlab`
- * 这些 instruction id，而实体里的定义叫 `teach-doc / learning-path / exam-paper /
- * superdoc`。两边是同一件事，分发器负责把它们对齐。
+ * The mapping is necessary: legacy entries such as topology-graph node buttons still use
+ * the instruction ids `teach-node / outline / exam / superlab`, while the entity
+ * definitions are called `teach-doc / learning-path / exam-paper / superdoc`. They are
+ * the same thing; the dispatcher aligns the two sides.
  */
 import type { AgentVoice } from '../../agent/agentProfile'
 import { agentOwningWorkflow } from '../../agent/workflow/registry'
 import { loadAgentSettings, type AgentSettings } from '../../agent/settings'
 
-/** 旧 instruction 工作流 id → 全局注册表工作流 id。新 id 可直接命中，不必列在这里。 */
+/** Legacy instruction workflow id -> global registry workflow id. New ids hit directly and need not be listed here. */
 export const WORKFLOW_DISPATCH_ALIASES: Readonly<Record<string, string>> = {
   'teach-node': 'teach-doc',
   outline: 'learning-path',
@@ -31,16 +34,17 @@ export const WORKFLOW_DISPATCH_ALIASES: Readonly<Record<string, string>> = {
 }
 
 export interface WorkflowDispatchClaim {
-  /** 归一后命中的实体工作流 id（查不到时等于原 id） */
+  /** The entity workflow id hit after normalization; equals the original id when not found */
   registeredId: string
-  /** 索引里持有这条工作流的 Agent；调用方据此在群聊里 @ 人 */
+  /** The Agent holding this workflow in the index; callers @ that person in group chat based on it */
   agentId: AgentVoice
 }
 
 /**
- * 解析一次外部工作流调用该由谁承接。
+ * Resolve who should take an external workflow call.
  *
- * `ref` 可以是旧 instruction id，也可以是实体工作流 id。返回 null 表示：未登记。
+ * `ref` may be a legacy instruction id or an entity workflow id. null means: not
+ * registered.
  */
 export function resolveWorkflowDispatch(
   ref: string,

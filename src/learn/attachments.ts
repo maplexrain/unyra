@@ -4,41 +4,47 @@ import { formatBytes } from './images'
 import { extOf, typeOfExt } from './static'
 
 /**
- * 文件附件：把一份文件交给超级导师。
+ * File attachments: hand a file to the super mentor.
  *
- * 三类东西走三条路，判据是**内容**而不是扩展名：
- * - 图片：走原来的图片通道（转存进资源库、作为 image 片段发给模型，需要模型收图）；
- * - 文本：正文直接拼进这一条消息（模型要的是内容，不是它在磁盘上的位置）；
- * - 二进制：读不出文本，只把名字与体积告诉模型——至少让它知道「他附了一份 exe」。
+ * Three kinds go three ways; the criterion is **content**, not extension:
+ * - Image: the original image channel (saved into the resource library, sent to the
+ *   model as an image segment; the model must receive images);
+ * - Text: body concatenated straight into this message (the model wants content, not
+ *   its disk location);
+ * - Binary: unreadable as text; tell the model only name and size — at least let it
+ *   know "he attached an exe".
  *
- * 为什么不像图片那样把文本也存进资源库：那要先写盘、再读回来，中间多一次往返，
- * 而文本本来就不大（上限见 ATTACH_MAX_CHARS）。图片不一样：它是字节，
- * 塞进 chat.json 会让每次落盘都变慢（见 agent/types 的 MessageImage）。
+ * Why not store text in the resource library like images: that needs a write to disk
+ * then a read back, one extra round trip, and text is small anyway (cap see
+ * ATTACH_MAX_CHARS). Images differ: they are bytes, and stuffing them into chat.json
+ * slows every persist (see MessageImage in agent/types).
  */
 
 /**
- * 单个文本附件最多带多少字进上下文。
+ * Max chars of a single text attachment brought into context.
  *
- * 6 万字 ≈ 3 万 token：一份源码、一篇长文都装得下，又不会一份附件就把上下文吃掉一半。
- * 超出的部分截断，并在界面与上下文里都注明「只附上了开头一部分」——
- * 悄悄截断会让模型以为文件就这么长，之后所有结论都建立在半份材料上。
+ * 60k chars ≈ 30k tokens: enough for one source file or a long article, without one
+ * attachment eating half the context. The excess is truncated, and both UI and context
+ * note "only the opening part was attached" — silent truncation makes the model
+ * think the file is that short, and every later conclusion rests on half the material.
  */
 export const ATTACH_MAX_CHARS = 60_000
 
 /**
- * 一条消息最多带几个文件附件。
+ * Max file attachments per message.
  *
- * 与图片同一个量级（6 张）：再多，用户自己在输入框上方那一行里也数不清发了什么，
- * 而模型一次能认真读的材料就那么多。
+ * Same order as images (6): beyond that, the user cannot count what they sent in the
+ * row above the input box either, and there is only so much material the model can read
+ * carefully at once.
  */
 export const MAX_FILES = 6
 
-/** 这个文件名看着像文本吗（扩展名判据；内容判据在主进程读过之后，见 readAttach） */
+/** Does this file name look like text (extension criterion; the content criterion runs after the main process reads it, see readAttach) */
 export function isTextName(name: string): boolean {
   return typeOfExt(extOf(name)) === 'text'
 }
 
-/** 附件的标题行：上下文里那一小段说明，包含序号、文件名、大小与用于在应用中定位打开的元信息路径 */
+/** The attachment's title line: the short explanation in context, with sequence number, file name, size, and the metadata path for locating it in the app */
 export function attachHead(f: MessageFile, index = 1, total = 1): string {
   const prefix = total > 1 ? `附件 ${index}（共 ${total} 份）` : `附件 ${index}`
   const size = f.chars ? '共 ' + f.chars + ' 字' + (f.truncated ? '，只附上了开头一部分' : '') : formatBytes(f.bytes)
@@ -51,8 +57,9 @@ export function attachHead(f: MessageFile, index = 1, total = 1): string {
 }
 
 /**
- * 围栏：定界符要比正文里最长的一段反引号还长，否则正文里的一段代码块
- * 会把这个围栏提前关掉，后面所有内容都跑到围栏外面去。
+ * Fence: the delimiter must be longer than the longest backtick run in the body;
+ * otherwise a code block in the body closes this fence early, and everything after it
+ * ends up outside the fence.
  */
 function fenceFor(text: string): string {
   let run = 0
@@ -67,9 +74,10 @@ function fenceFor(text: string): string {
 }
 
 /**
- * 把附件拼成一段文字，接在用户消息的正文之后。
+ * Concatenate attachments into one passage, appended after the user message body.
  *
- * 这段文字会**逐字进入上下文**，包含清晰的序号与路径元信息，方便模型结合文件位置分析并在应用中打开。
+ * This passage enters context **verbatim**, with clear sequence numbers and path
+ * metadata, so the model can analyze by file location and open it in the app.
  */
 export function fileBlock(files: MessageFile[], texts: Map<string, string>): string {
   const parts: string[] = []
@@ -89,21 +97,25 @@ export function fileBlock(files: MessageFile[], texts: Map<string, string>): str
   return parts.length ? parts.join('\n\n') : ''
 }
 
-/** 附件里有多少字要进上下文（估算用） */
+/** How many chars in the attachment go into context (for estimation) */
 export function attachChars(files: MessageFile[]): number {
   return files.reduce((sum, f) => sum + (f.chars ?? 0), 0)
 }
 
 /**
- * 附件元信息块（**只给 role 层**，不带图片字节 / 文件正文）。
+ * Attachment metadata block (**role layer only**, no image bytes / file body).
  *
- * role 是沟通与调度层：它要知道「用户附了什么、有多重」，但不该把几 MB 的图
- * 或整份源码塞进自己的上下文——真正动手读内容的是 work。需要内容时，
- * role 用 `api.work.send({ messageId })` 把原消息（含附件引用）转给 work。
+ * role is the communication and dispatch layer: it needs to know "what the user
+ * attached, how heavy", but must not stuff a few MB image or a whole source file into
+ * its own context — work is the one that actually reads content. When it needs
+ * content, role forwards the original message (with attachment references) to work
+ * via `api.work.send({ messageId })`.
  *
- * 这一块会逐字进入 role 的请求，所以措辞要明确「未挂载」，避免它假装看过图。
- * `opts.messageId` 是通道抬头的信封 id（群聊 `g-...`）：这一行只在真的有附件时出现，
- * 让 role 能把「哪条消息」原样交给 work，而不是猜一个 uuid。
+ * This block enters role's request verbatim, so the wording must say "not mounted"
+ * clearly, to stop it pretending it has seen the image. `opts.messageId` is the
+ * envelope id of the channel header (group chat `g-...`): this line appears only when
+ * there are real attachments, so role can hand "which message" to work verbatim
+ * instead of guessing a uuid.
  */
 export function attachmentMetaBlock(
   images: MessageImage[],
@@ -128,8 +140,8 @@ export function attachmentMetaBlock(
     parts.push(`【附件·文件：${f.name} · ${size}${suffix}】`)
   })
   if (!parts.length) return ''
-  // 模型能看见的是通道抬头的 id（群聊里就是 g-...），不是会话消息内部的 uuid。
-  // 把这枚 id 直接写在附件块里，role 才知道 work.send 该引用什么。
+  // What the model sees is the channel header id (g-... in group chat), not the uuid inside the session message.
+  // Writing this id straight into the attachment block is how role knows what work.send should reference.
   if (opts?.messageId) parts.unshift(`【原消息 id：${opts.messageId}（转给 work 时用这个）】`)
   parts.push(
     opts?.messageId
@@ -141,20 +153,21 @@ export function attachmentMetaBlock(
   return parts.join('\n')
 }
 
-/* ---------- 收集待发送的附件 ---------- */
+/* ---------- Collect attachments to send ---------- */
 
-/** 把一段文本按上限截断，返回截断后的正文与「是否截断过」 */
+/** Truncate a text passage to the cap; return the truncated body and whether it was truncated */
 function clip(text: string): { text: string; truncated: boolean } {
   if (text.length <= ATTACH_MAX_CHARS) return { text, truncated: false }
   return { text: text.slice(0, ATTACH_MAX_CHARS), truncated: true }
 }
 
 /**
- * 拖进来 / 粘贴进来的一份文件。
+ * A file dragged in / pasted in.
  *
- * 图片不在这里读——它走 PendingImage 那条路（见 agent/types）：字节由图片通道处理，
- * 这里只认「能变成文字的东西」。读文本用 File.text()：文件已经在内存/磁盘上，
- * 浏览器自己能读，不必绕主进程一趟。
+ * Images are not read here — they go the PendingImage route (see agent/types): bytes
+ * are handled by the image channel, and this only recognizes "things that can become
+ * text". Read text with File.text(): the file is already in memory / on disk, the
+ * browser can read it itself, no detour through the main process.
  */
 export async function pendingFromFile(file: File): Promise<PendingFile> {
   const id = crypto.randomUUID()
@@ -174,11 +187,13 @@ export async function pendingFromFile(file: File): Promise<PendingFile> {
 }
 
 /**
- * 从本地文件对话框选来的一份（主进程已经把内容读好了，见 readAttach）。
+ * One chosen from the local file dialog (main process already read the content, see
+ * readAttach).
  *
- * 图片在这里还原成 File：图片通道收的是 File（缩放、指纹、转存都在它上面，
- * 见 learn/static 的 saveStaticImage）。data URL 自己解，不走 fetch——
- * 生产环境的 CSP 允许 connect-src 的名单很短，data: 不一定在里面。
+ * Images are restored to File here: the image channel takes a File (scale, fingerprint,
+ * save all run on it, see saveStaticImage in learn/static). Decode the data URL itself,
+ * do not go through fetch — the production CSP allows a short connect-src list, and
+ * data: may not be in it.
  */
 export function pendingFromRead(read: AttachReadResult, path: string): PendingFile | null {
   if (!read.ok || !read.name) return null
@@ -196,7 +211,7 @@ export function pendingFromRead(read: AttachReadResult, path: string): PendingFi
   return { id, name: read.name, bytes, path, binary: true }
 }
 
-/** data URL → File（只用于图片附件；解码失败回 null） */
+/** data URL → File (image attachments only; null on decode failure) */
 function dataUrlToFile(dataUrl: string, name: string): File | null {
   const comma = dataUrl.indexOf(',')
   if (comma < 0) return null

@@ -13,46 +13,48 @@ import Switch from '../Switch'
 import { t } from '../../i18n'
 
 /**
- * 导出文档：Ctrl+E 打开（也在页签栏右侧那颗按钮上）。
+ * Export document: opened with Ctrl+E (also the button on the right side of the tab bar).
  *
- * 与学习状态、试卷那两块 tip 不同，这是一个**模态弹窗**：导出一件事做完就完，
- * 不需要留在屏幕上，也不需要拖动摆放。做完之后弹窗不自己关——把落盘路径留在原地，
- * 顺手给一个「在文件夹中显示」，比关掉再弹一条吐司更有用（吐司几秒就没了，路径记不住）。
+ * Unlike the learning-status and test-paper tips, this is a **modal dialog**: exporting is one
+ * finite action, it does not need to stay on screen or be dragged into place. After it finishes the
+ * dialog does not close itself — leaving the persisted path in place and offering 'show in folder'
+ * is more useful than closing and popping a toast (a toast vanishes in seconds and the path cannot
+ * be remembered).
  *
- * 这里不认识 store，也不认识磁盘：源文怎么读、文件怎么写全在 onExport 里
- * （见 LearnWorkspace 的 runExport）。因此这个组件可以单独看。
+ * It does not know the store or the disk: how the source is read and the file written are all in
+ * onExport (see runExport in LearnWorkspace), so this component can be read standalone.
  */
 
 export interface ExportOptions {
   format: ExportFormat
   theme: ExportTheme
-  /** 附上用户的注解（只有「有注解的节点文档」才给这个开关） */
+  /** Attach the user's annotations (this toggle is only offered for node docs that have annotations). */
   annotations: boolean
-  /** 把资源图片内嵌成 data URL */
+  /** Embed resource images as data URLs. */
   embedImages: boolean
   pageSize: ExportPageSize
-  /** PDF 页脚打页码 */
+  /** Print page numbers in the PDF footer. */
   pageNumbers: boolean
-  /** PDF 横向 */
+  /** PDF landscape. */
   landscape: boolean
 }
 
 export interface ExportResult {
   ok: boolean
-  /** 用户在原生对话框里点了取消：不算失败，什么都不必说 */
+  /** The user clicked cancel in the native dialog: not a failure, say nothing. */
   canceled?: boolean
   path?: string
   error?: string
 }
 
 interface Props {
-  /** 要导出的那份文档的标题（也是建议文件名） */
+  /** The title of the document to export (also the suggested filename). */
   title: string
-  /** 页头标题下面那行元信息（节点路径、文档种类、字数） */
+  /** The meta line under the header title (node path, document kind, word count). */
   meta: string[]
-  /** 这份文档有没有可附上的注解 */
+  /** Whether this document has annotations to attach. */
   hasAnnotations: boolean
-  /** 预览里有没有已经画好的函数图像（没有就不必说「图像会一起导出」） */
+  /** Whether the preview already has a drawn function graph (no need to say 'the graph is exported too' otherwise). */
   hasPlots: boolean
   onExport: (opts: ExportOptions) => Promise<ExportResult>
   onReveal: (path: string) => void
@@ -94,7 +96,7 @@ export default function ExportDialog({
 
   const info = EXPORT_FORMATS.find((f) => f.id === format) ?? EXPORT_FORMATS[0]
   const fileName = exportFileName(title, format)
-  /** 源文件不需要配色与注解（它就是源文本身）；PDF/HTML 才有一堆可选项 */
+  /** The source file needs no color scheme or annotations (it is the source itself); PDF/HTML carry the option list. */
   const rich = format !== 'md'
 
   const run = async (): Promise<void> => {
@@ -113,7 +115,7 @@ export default function ExportDialog({
     }
   }
 
-  // Esc 关闭、回车导出。导出进行中两个都不响应：中途把弹窗摘掉，那次导出就没人收尾了
+  // Esc closes, Enter exports. Neither responds while export is in progress: tearing down the dialog midway would leave that export without a teardown.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (busy) return
@@ -158,7 +160,7 @@ export default function ExportDialog({
         </header>
 
         <div className={pane(3)}>
-          {/* 三种格式：点一下换一种，下面那行说明跟着换 */}
+          {/* Three formats: one click switches, the hint line below switches with it */}
           <div className="grid grid-cols-3 gap-2">
             {EXPORT_FORMATS.map((f) => {
               const on = f.id === format
@@ -303,7 +305,7 @@ export default function ExportDialog({
   )
 }
 
-/** 一行分段选择（配色 / 纸张）：选项少、互斥，用一排小按钮比下拉框快 */
+/** One-row segmented selector (color / paper): few mutually exclusive options, a row of small buttons beats a dropdown. */
 function Seg<T extends string>({
   label,
   note,

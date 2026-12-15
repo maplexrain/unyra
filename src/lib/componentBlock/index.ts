@@ -1,11 +1,11 @@
 /**
- * 结构化教学组件围栏 (```component) 模块入口
+ * Module entry for the structured teaching component fence (```component).
  *
- * 语法规范：
+ * Syntax spec:
  * ```component
  * <Notice type="warn">
- *   <div #title>易错陷阱 · 边界条件</div>
- *   <div #describe>当分母趋近于 0 时，**不能直接代入求值**</div>
+ *   <div #title>Common pitfall · edge cases</div>
+ *   <div #describe>When the denominator approaches 0, **do not substitute directly**</div>
  * </Notice>
  * ```
  */
@@ -33,7 +33,8 @@ import { getDocumentComponent } from './registry'
 import type { ComponentNode, ComponentRenderCtx } from './types'
 
 /**
- * 教学 Agent 的 Component 语法指引（用于排版指南与系统提示词，替代繁琐易错的 HTML 标签）
+ * Component syntax guide for the teaching Agent (used in layout guides and system
+ * prompts, replacing the cumbersome, error-prone HTML tags)
  */
 export const COMPONENT_SYNTAX_GUIDE = `### 结构化教学排版组件（\`\`\`component 围栏）
 
@@ -69,7 +70,7 @@ export const COMPONENT_SYNTAX_GUIDE = `### 结构化教学排版组件（\`\`\`c
 - \`api.design.component.get(idOrTag)\`：获取组件详细签名（标签、可用插槽 slots、属性 attrs、正文格式 payload、Markdown 字段 markdown、公式字段 math 与示例 example）。
 - \`api.design.component.register(...) / update(...) / delete(...)\`：动态注册与管理扩展配方组件。`
 
-/** 根据组件标签名调度对应的渲染器 */
+/** Dispatch the matching renderer by component tag name */
 function renderSingleComponent(node: ComponentNode, ctx: ComponentRenderCtx): string {
   const customDef = getDocumentComponent(node.tag)
   const markdownFields = new Set(customDef?.markdown ?? (customDef ? [] : ['describe', 'content', 'body']))
@@ -77,9 +78,11 @@ function renderSingleComponent(node: ComponentNode, ctx: ComponentRenderCtx): st
   const scopedCtx: ComponentRenderCtx = { ...ctx, markdown: markdownFields, math: mathFields }
 
   /*
-   * 原围栏迁移来的内置视觉组件：正文就是原围栏源码；
-   * Plot 已改成 #插槽语法，先由 plotComponentToJson 转成 function-plot JSON 再交给原渲染器；
-   * 其余组件（Chart/AIQA/...）仍原样透传。产物与 ```mermaid 等入口逐字一致。
+   * Built-in visual components migrated from native fences: the body is the original
+   * fence source; Plot has moved to #slot syntax, converted first to function-plot JSON
+   * by plotComponentToJson before reaching the original renderer; the rest
+   * (Chart/AIQA/...) pass through verbatim. Output is byte-identical to entry points such
+   * as ```mermaid.
    */
   if (customDef?.builtinFence) {
     const body =
@@ -189,7 +192,7 @@ function renderSingleComponent(node: ComponentNode, ctx: ComponentRenderCtx): st
 }
 
 /**
- * component 围栏渲染主函数
+ * Main render function for the component fence.
  */
 export function componentBlock(source: string, ctx: FenceRenderContext, _info?: string): string {
   const clean = source.trim()
@@ -216,7 +219,8 @@ export function componentBlock(source: string, ctx: FenceRenderContext, _info?: 
 }
 
 /**
- * 便捷工具：将 component DSL 源码（如配方 example）渲染为展示用 HTML（供设置面板样式预览）
+ * Convenience utility: render component DSL source (e.g. recipe examples) to display
+ * HTML (for the settings panel style preview).
  */
 export function renderComponentPreview(source: string): string {
   const ctx: FenceRenderContext = {

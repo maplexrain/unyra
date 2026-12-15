@@ -1,11 +1,13 @@
 /**
- * 网页元素可视化拾取器（Inspector Element Picker）脚本。
+ * Visual picker for web elements (Inspector Element Picker) script.
  *
- * 在 webview 中注入交互层：
- * 1. 鼠标滑过时为当前元素绘制高亮黄色/红色线框与半透明遮罩，并显示元素标签与选择器标签；
- * 2. 顶部显示交互提示条与 SVG 图标（按 ESC 键取消退出）；
- * 3. 鼠标点击时阻止页面默认行为，自动推导该元素的最优 CSS 选择器；
- * 4. 自动清理注入的 DOM 与监听器，返回推导出的 selector 与模式。
+ * Injects an interaction layer into the webview:
+ * 1. On hover, draws a highlighted yellow / red outline and translucent overlay over the
+ *    current element, and shows the element tag and selector label;
+ * 2. Shows a top hint bar and SVG icon (ESC cancels and exits);
+ * 3. On click, prevents the page default behavior and derives the best CSS selector for the
+ *    element;
+ * 4. Cleans up the injected DOM and listeners, and returns the derived selector and mode.
  */
 
 export function buildInspectElementPickerScript(mode: 'whitelist' | 'blacklist' = 'whitelist'): string {

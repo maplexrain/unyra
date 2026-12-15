@@ -10,7 +10,7 @@ import { t } from '../../../i18n'
 
 type StoreApi = ReturnType<typeof useLearnStore>
 
-/** 工作区文件域需要的宿主能力 */
+/** Host capabilities needed by the workspace file domain. */
 export interface WsActionsDeps {
   getLatest: () => LearnStore
   flush: StoreApi['flush']
@@ -18,12 +18,14 @@ export interface WsActionsDeps {
   onToast: (msg: string) => void
 }
 
-/* ---------- 工作区文件（节点下「工作区」目录树：定位 / 打开 / 新建改名 / 项目） ---------- */
+/* ---------- Workspace files (the 'workspace' directory tree under a node: locate / open / create-rename / project) ---------- */
 export function useWsActions({ getLatest, flush, openTab, onToast }: WsActionsDeps) {
   /**
-   * 定位工作区目录里的真实文件 / 子目录（节点下「工作区」目录树的点击与右键菜单）。
+   * Locate a real file / subdirectory in the workspace directory (click and context menu in the
+   * 'workspace' directory tree under a node).
    *
-   * 与 revealNodeFile 同一个道理：先 flush 再定位，文件管理器里看到的才是刚写完的那一份。
+   * Same reasoning as revealNodeFile: flush first, then locate, so the file manager shows the
+   * just-written copy.
    */
   const revealWsFile = async (rel: string) => {
     await flush()
@@ -31,11 +33,12 @@ export function useWsActions({ getLatest, flush, openTab, onToast }: WsActionsDe
   }
 
   /**
-   * 工作区文件在页签里打开：rel（相对当前用户）反查成**内部文件页签**（`{kind:'ws'}`，
-   * 见 learn/workspace 的 wsRefOfRel）。它是内部文件而不是外部文件——openTab 会先把它
-   * 所属目标的那一组立起来再进门（见 groups/tabs 的 openGroupedDoc），
-   * 于是「打开项目里的任何一个文件就打开关联的 tab 组」。
-   * 解析不解析看后缀（md/html 有预览，其余看源码，见 learn/tabs 的 viewOf）。
+   * Open a workspace file in a tab: the rel (relative to the current user) is mapped back to an
+   * **internal file tab** (`{kind:'ws'}`, see wsRefOfRel in learn/workspace). It is an internal file,
+   * not an external one — openTab first brings up the group belonging to its target before entering
+   * (see openGroupedDoc in groups/tabs), so 'opening any file in the project opens the associated tab
+   * group'. Whether it previews depends on the extension (md/html preview, otherwise source, see
+   * viewOf in learn/tabs).
    */
   const openWsFile = useCallback(
     (rel: string) => {
@@ -49,15 +52,17 @@ export function useWsActions({ getLatest, flush, openTab, onToast }: WsActionsDe
     [getLatest, openTab, onToast],
   )
 
-  /** 工作区里正在就地改名的那条路径（null = 没有在改名） */
+  /** The path currently being renamed in place in the workspace (null = no rename in progress). */
   const [renamingWs, setRenamingWs] = useState<string | null>(null)
 
   /**
-   * 工作区的新建与改名：**真实地**落在磁盘上（mkdir / 写文件 / move，见 learn/workspace）。
+   * Workspace create and rename: really persisted to disk (mkdir / write file / move, see
+   * learn/workspace).
    *
-   * 动完 notifyWsChanged()，侧栏里展开过的目录各自重列一遍。新建沿用资源管理器的习惯：
-   * 先按「新建目录 / 新建文件.md」避开撞名落一个真名，再当场进输入框让用户起名；
-   * 改名走 move（绝不覆盖已有目标），失败用 toast 把原因说清。
+   * After the change, notifyWsChanged() re-lists each expanded directory in the side bar. Create
+   * follows the explorer habit: first land a real name avoiding collisions ('new directory /
+   * new file.md'), then open the input box for the user to name it. Rename goes through move (never
+   * overwrites an existing target); on failure a toast explains the reason.
    */
   const wsActions = {
     renaming: renamingWs,
@@ -90,8 +95,8 @@ export function useWsActions({ getLatest, flush, openTab, onToast }: WsActionsDe
         notifyWsChanged()
       })()
     },
-    /** 拖拽移动 / 复制（Ctrl）：落到某个目录行上，把文件或整个目录搬（拷）过去。
-        撞名自动避开（「新建文件 2.md」那套习惯）；目录移进它自己当场拒绝。 */
+    /** Drag move / copy (Ctrl): drop onto a directory row to move (copy) the file or whole directory over.
+            Collisions are auto-avoided (the 'new file 2.md' habit); a directory cannot be moved into itself. */
     transfer: (fromRel: string, toDirRel: string, copy: boolean) => {
       if (fromRel === toDirRel || toDirRel.startsWith(fromRel + '/')) {
         onToast(t('不能把目录移进它自己里面'))
@@ -113,14 +118,17 @@ export function useWsActions({ getLatest, flush, openTab, onToast }: WsActionsDe
   }
 
   /**
-   * 新建项目：在目标的工作区目录下开一个**项目目录**（真实落盘），并当场进就地改名。
+   * New project: open a **project directory** under the target's workspace directory (really
+   * persisted), and immediately enter in-place rename.
    *
-   * 「项目」就是工作区里的一层目录（需求原文：「新建项目是在 workspace 目录中增加一个
-   * 项目目录……项目是挂载目标节点下的」）——资源管理器里目标节点展开后看到的那几行目录
-   * 就是它；项目里的文件是**内部文件**（页签是 ws 型，打开就带着目标的 tab 组）。
+   * A 'project' is one layer of directory in the workspace (original requirement: 'a new project
+   * adds a project directory in the workspace dir … projects are mounted under the target node') —
+   * those directory rows shown after expanding the target node in the explorer are it; files in a
+   * project are **internal files** (tab kind ws, opening carries the target's tab group).
    *
-   * 与 wsActions.create('dir') 同一套习惯：先按「新建项目」避开撞名落一个真名，
-   * 再让用户改名（名字就是磁盘上的目录名，改的当场是真实目录）。
+   * Same habit as wsActions.create('dir'): first land a real name avoiding collisions ('new
+   * project'), then let the user rename (the name is the on-disk directory name; the renamed entry
+   * is a real directory).
    */
   const newProject = useCallback(
     (nodeId: string) => {
@@ -144,7 +152,7 @@ export function useWsActions({ getLatest, flush, openTab, onToast }: WsActionsDe
     [getLatest, onToast],
   )
 
-  /** 一枚目标（或它的根节点 id）名下的节点总数（删目标的确认框用） */
+  /** Total node count under one target (or its root node id) — used by the delete-target confirmation. */
   const goalSubtreeSize = useCallback(
     (rootOrGoalId: string): number => {
       const s = getLatest()

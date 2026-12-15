@@ -1,13 +1,16 @@
 /*
- * 视频学习页签的「视频引擎」（VideoStudyTab 拆分模块）：
- * 解析（runResolve：换集幕布抓帧 → resolve → 开 media-relay 中转流）、绑定态
- * 进页自动解析、moji:video 协议超链接跳转处理、播放进度上报与续播、内容语义
- * 分段（手动 + 播放时自动，50,000 字符上限）、页签音频登记（快捷静音按钮）、
- * 字幕行跟随滚动，以及门面 JSX 要挂的几块 ref（播放器 handle、字幕列表/行、
- * 分段列表）。原样搬自 VideoStudyTab.tsx（注释一并带走），按仓库惯例收成
- * Deps 单对象的逻辑 hook；门面 JSX 事件里的进度节流/外挂字幕装载也原样搬成
- * handleTimeUpdate / handleSeeked / applyExternalSubtitle 三个回调，行为不变。
- * 流地址每次解析都重新登记（media-relay 不落盘）；解析结果不随页签持久化。
+ * The video engine of the video-study tab (VideoStudyTab split module):
+ * resolve (runResolve: episode-change curtain → grab frame → resolve → open the media-relay
+ * relay stream), auto-resolve on entry in bound state, moji:video protocol hyperlink jump
+ * handling, playback progress report and resume, content semantic chapters (manual +
+ * automatic on playback, 50,000 char cap), tab audio registration (quick mute button),
+ * subtitle-row follow scrolling, and the refs the facade JSX mounts (player handle, subtitle
+ * list/rows, chapter list). Moved over unchanged from VideoStudyTab.tsx (comments came with it),
+ * reduced to a Deps single-object logic hook per repo convention; the progress throttle /
+ * external-subtitle load in the facade JSX events moved over unchanged as handleTimeUpdate /
+ * handleSeeked / applyExternalSubtitle three callbacks, behavior unchanged.
+ * Stream address is re-registered on every resolve (media-relay does not persist); the resolve
+ * result is not persisted with the tab.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -22,26 +25,27 @@ import type { Transcript, VideoSource } from '../../video/types'
 import type { VideoRecap, VideoResource } from '../../learn/types'
 import type { VideoPlayerHandle } from './VideoPlayer'
 
-/** 视频引擎需要宿主（页签门面）提供的入参 */
+/** Inputs the video engine needs from the host (tab facade) */
 export interface VideoStudyDeps {
-  /** 绑定的视频资源；空 = 创建态（引擎的自动解析只对绑定态生效） */
+  /** Bound video resource; empty = creation state (engine auto-resolve applies to bound state only) */
   video: VideoResource | null
-  /** 页签此刻是否激活：切走时不再接管 moji:video 跳转 */
+  /** Whether this tab is active right now: do not take over moji:video jumps when switched away */
   active: boolean
-  /** 自己的页签 id：音频控制登记的键（页签条的快捷静音按钮按它找上来） */
+  /** Own tab id: key for audio-control registration (the tab strip's quick mute button looks it up) */
   tabId?: string
-  /** 解析成功回写标题（资源列表显示真实标题） */
+  /** Write back the title on resolution success (the resource list shows the real title) */
   onResolved?: (title: string) => void
-  /** 选集切换：把「停在的那一项」写进资源（重开回到同一集） */
+  /** Episode switch: write the 'stationed item' into the resource (reopen returns to the same episode) */
   onSelection?: (source: string, title: string) => void
-  /** 播放进度（毫秒，节流后上报）：工作区写进视频资源，下次打开自动跳回 */
+  /** Playback progress (ms, reported after throttle): the workspace writes it into the video resource, next open jumps back automatically */
   onProgress?: (positionMs: number, source: string) => void
-  /** 视频分段保存：按当前来源写进资源 */
+  /** Video chapter save: written into the resource by current source */
   onSaveRecap?: (source: string, recap: VideoRecap) => void
 }
 
 /**
- * 视频引擎：返回解析/播放/分段的状态（门面 JSX 与侧栏直接用）与全部控制回调。
+ * Video engine: returns resolve / playback / chapter state (used directly by the facade JSX and
+ * sidebar) and all control callbacks.
  */
 export function useVideoStudy({
   video,
@@ -54,24 +58,24 @@ export function useVideoStudy({
 }: VideoStudyDeps) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  /** 解析结果：流地址（media-relay）+ 转录稿 + 元信息；null = 还没解析出来 */
+  /** Resolve result: stream address (media-relay) + transcript + metadata; null = not resolved yet */
   const [relayUrl, setRelayUrl] = useState<string | null>(null)
   const [source, setSource] = useState<VideoSource | null>(null)
   const [transcript, setTranscript] = useState<Transcript | null>(null)
   const [transcriptNote, setTranscriptNote] = useState<string | null>(null)
-  /** 播放器此刻的位置（ms） */
+  /** Player position at this moment (ms) */
   const [currentMs, setCurrentMs] = useState(0)
 
-  /** 当前解析的是哪一项（选集 source） */
+  /** Which item is currently resolved (episode source) */
   const [currentSource, setCurrentSource] = useState(() => video?.selection?.source ?? video?.input ?? '')
 
-  /** 视频分段生成中（禁点、转圈） */
+  /** Chapters generating (disabled, spinner) */
   const [chaptersBusy, setChaptersBusy] = useState(false)
 
-  /** 挂起的跨选集跳转目标时间（毫秒） */
+  /** Pending cross-episode jump target time (ms) */
   const pendingSeekMsRef = useRef<number | null>(null)
 
-  /** 换集幕布 */
+  /** Episode-change curtain */
   const [switchStill, setSwitchStill] = useState<{ token: string; src: string } | null>(null)
 
   const playerRef = useRef<VideoPlayerHandle | null>(null)
@@ -95,22 +99,22 @@ export function useVideoStudy({
   const segments = transcript?.segments ?? []
   const activeIdx = segments.length ? segmentIndexAt(segments, currentMs) : -1
 
-  /** 当前来源的分段行 */
+  /** Current source's chapter rows */
   const recapOfSource = video?.recaps?.[currentSource] ?? null
   const chapterRows = recapOfSource?.chapters ?? []
 
-  /** 当前播放落在哪个分段 */
+  /** Which chapter playback falls in */
   const activeChapterIdx = chapterRows.length
     ? chapterRows.reduce((acc, ch, i) => (currentMs >= ch.startMs ? i : acc), -1)
     : -1
 
-  /** 转录字幕总字符数：用于限制 50,000 字符防爆破上下文 */
+  /** Total transcript subtitle character count: used to cap 50,000 chars to avoid context explosion */
   const totalTranscriptChars = useMemo(() => {
     return segments.reduce((sum, seg) => sum + (seg.text ? seg.text.length : 0), 0)
   }, [segments])
 
   /**
-   * 解析视频来源
+   * Resolve the video source
    */
   const runResolve = useCallback(
     async (text: string, fields?: Record<string, string | number | boolean>) => {
@@ -162,7 +166,7 @@ export function useVideoStudy({
   }, [video, runResolve])
 
   /**
-   * 注册视频超链接（moji:video 协议）跳转处理
+   * Register the video hyperlink (moji:video protocol) jump handler
    */
   useEffect(() => {
     if (!active) return
@@ -200,7 +204,7 @@ export function useVideoStudy({
     }
   }, [active, source?.pages, runResolve, video?.fields])
 
-  /** 进度上报 */
+  /** Progress report */
   useEffect(() => {
     const el = playerRef.current?.getVideoElement()
     if (!el || !onProgress) return
@@ -217,7 +221,7 @@ export function useVideoStudy({
     }
   }, [relayUrl, onProgress])
 
-  /** 续播 */
+  /** Resume playback */
   const resumedRef = useRef<string | null>(null)
   useEffect(() => {
     if (!relayUrl || !video) return
@@ -242,8 +246,9 @@ export function useVideoStudy({
   }, [])
 
   /**
-   * 生成当前视频的内容分段（不再生成视频总结）：
-   * 产出仅为语义分段列表，分段点更新到进度条与浮层分段列表中。
+   * Generate content chapters for the current video (no longer generating a video summary):
+   * output is the semantic chapter list only; chapter points update into the progress bar and
+   * overlay chapter list.
    */
   const runChapters = useCallback(async (force = false) => {
     if (!transcript?.segments?.length || chaptersBusy) return
@@ -271,8 +276,8 @@ export function useVideoStudy({
   })
 
   /**
-   * 视频播放时立即自动生成分段：
-   * 限制 50,000 字符以内，超过 50,000 字符需手动点击生成。
+   * Auto-generate chapters right away when the video plays:
+   * capped at 50,000 characters; beyond 50,000, generation requires a manual click.
    */
   const triggerAutoChaptersOnPlay = useCallback(() => {
     if (!video || !transcript?.segments?.length) return
@@ -287,7 +292,7 @@ export function useVideoStudy({
     void runChaptersRef.current()
   }, [video, transcript, totalTranscriptChars, currentSource, chaptersBusy])
 
-  /** 当前字幕行跟随定位 */
+  /** Current subtitle row follow positioning */
   useEffect(() => {
     const list = listRef.current
     const row = activeIdx >= 0 ? rowRefs.current[activeIdx] : null
@@ -298,7 +303,7 @@ export function useVideoStudy({
     if (target !== list.scrollTop) list.scrollTo({ top: target, behavior: 'smooth' })
   }, [activeIdx, transcript])
 
-  /** VideoPlayer onTimeUpdate：更新当前时刻 + 触发播放时自动分段 + 5 秒节流上报进度（原门面内联回调原样搬入） */
+  /** VideoPlayer onTimeUpdate: update current time + trigger on-playback auto chapters + report progress with 5s throttle (original facade inline callback moved over unchanged) */
   const handleTimeUpdate = (ms: number) => {
     setCurrentMs(ms)
     triggerAutoChaptersOnPlay()
@@ -308,14 +313,14 @@ export function useVideoStudy({
     }
   }
 
-  /** VideoPlayer onSeeked：更新当前时刻并立即上报进度（原门面内联回调原样搬入） */
+  /** VideoPlayer onSeeked: update current time and report progress immediately (original facade inline callback moved over unchanged) */
   const handleSeeked = (ms: number) => {
     setCurrentMs(ms)
     lastProgressRef.current = ms
     onProgress?.(ms, currentSourceRef.current)
   }
 
-  /** VideoPlayer onExternalSubtitleLoaded：外挂字幕装载后替换转录稿并清掉失败提示（原门面内联回调原样搬入） */
+  /** VideoPlayer onExternalSubtitleLoaded: after external subtitle loads, replace the transcript and clear the failure notice (original facade inline callback moved over unchanged) */
   const applyExternalSubtitle = (extTranscript: Transcript) => {
     setTranscript(extTranscript)
     setTranscriptNote(null)
@@ -328,10 +333,10 @@ export function useVideoStudy({
     source,
     transcript,
     transcriptNote,
-    /** 播放器此刻的位置（ms） */
+    /** Player position at this moment (ms) */
     currentMs,
     chaptersBusy,
-    /** 换集幕布 */
+    /** Episode-change curtain */
     switchStill,
     playerRef,
     listRef,

@@ -1,9 +1,11 @@
 /**
- * 聊天正文的「简短 / 详细」双层语法。
+ * The two-layer 'brief / detailed' syntax for chat body text.
  *
- * 约定：单独一行 `---` 作为分隔线；前面是给用户默认看到的口语化短句，后面是
- * 依据、索引名、标识符、专业词汇等详细内容。渲染层默认只显示短句，用户可切换展开。
- * 分隔线在代码围栏（``` / ~~~）里时不算分隔线，避免把代码里的水平线拆开。
+ * Convention: a lone `---` line acts as the separator. Before it is the colloquial short
+ * sentence shown to the user by default; after it go details such as rationale, index names,
+ * identifiers, and technical terms. The renderer shows only the short sentence by default;
+ * the user can expand it. A separator inside a code fence (``` / ~~~) does not count, so a
+ * horizontal rule in code is not split apart.
  */
 export interface ChatTextParts {
   brief: string

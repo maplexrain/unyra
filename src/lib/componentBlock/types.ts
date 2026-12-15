@@ -1,48 +1,48 @@
 /**
- * 结构化教学组件围栏 (```component) 类型定义
+ * Type definitions for the structured teaching component fence (```component)
  */
 
-/** 组件插槽 / 字段节点 */
+/** Component slot / field node */
 export interface ComponentSlotNode {
-  /** 节点标签名（div / p / span 等） */
+  /** Node tag name (div / p / span, etc.) */
   tag: string
-  /** 插槽名（如 #title -> title, #describe -> describe） */
+  /** Slot name (e.g. #title -> title, #describe -> describe) */
   slotName: string
-  /** 节点上携带的键值属性（如 type="warn" label="STAGE 01"） */
+  /** Key-value attributes carried on the node (e.g. type="warn" label="STAGE 01") */
   attrs: Record<string, string>
-  /** 文本或子内容（保留轻量内联 HTML 与 Markdown，由渲染器再加工） */
+  /** Text or child content (kept lightweight inline HTML and Markdown; reprocessed by the renderer) */
   content: string
-  /** 是否由 #slot 显式声明；普通 HTML 子标签（ul/li/strong 等）为 false */
+  /** Declared explicitly via #slot; false for ordinary HTML child tags (ul/li/strong, etc.) */
   explicitSlot?: boolean
 }
 
-/** 顶层组件节点 */
+/** Top-level component node */
 export interface ComponentNode {
-  /** 组件标签名（如 Notice / Compare / Steps 等） */
+  /** Component tag name (e.g. Notice / Compare / Steps, etc.) */
   tag: string
-  /** 顶层组件属性（如 type="warn" ratio="3:2"） */
+  /** Top-level component attributes (e.g. type="warn" ratio="3:2") */
   attrs: Record<string, string>
-  /** 命名插槽字典（按 slotName 索引的列表，支持重复 slot 如多个 #step / #item） */
+  /** Named slot dictionary (list indexed by slotName; supports repeated slots such as multiple #step / #item) */
   slots: Record<string, ComponentSlotNode[]>
-  /** 顺序子节点列表（保持书写顺序） */
+  /** Ordered child node list (kept in written order) */
   children: ComponentSlotNode[]
-  /** 未分配插槽的直接内容 */
+  /** Direct content not assigned to a slot */
   rawText: string
   /**
-   * 开标签与闭标签之间的原始源码（保留换行与 `<` 等字符）。
-   * 内置视觉组件（Plot / Chart / AIQA / Videos / Quote / Pisc）用它当 payload，
-   * 避免解析器把 JSON、Mermaid 或代码里的尖括号当成子标签。
+   * Raw source between the open and close tags (newlines and `<` chars preserved).
+   * Built-in visual components (Plot / Chart / AIQA / Videos / Quote / Pisc) use it as payload,
+   * so the parser does not treat JSON, Mermaid, or angle brackets in code as child tags.
    */
   rawContent?: string
 }
 
-/** 渲染上下文工具接口 */
+/** Renderer context utility interface */
 export interface ComponentRenderCtx {
   escape: (text: string) => string
   renderInline?: (text: string) => string
-  /** 当前组件声明为 Markdown 的字段名（属性名 / 插槽名 / 正文别名）；未声明的文本一律按纯文本处理 */
+  /** Field names this component declares as Markdown (attribute name / slot name / body alias); undeclared text is treated as plain text */
   markdown?: ReadonlySet<string>
-  /** 当前组件声明为数学公式的字段名；与 Markdown 分开，避免 LaTeX 下划线被当成强调 */
+  /** Field names this component declares as math; kept separate from Markdown so LaTeX underscores are not read as emphasis */
   math?: ReadonlySet<string>
 }
 

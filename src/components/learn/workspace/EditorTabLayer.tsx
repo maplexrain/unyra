@@ -15,21 +15,23 @@ import { SRC_SCROLL_SUFFIX } from './constants'
 import { t } from '../../../i18n'
 
 /**
- * 教学文档 / 笔记 / 超级文档的**编辑态常驻层**（keepalive）：
+ * The **resident edit layer** (keepalive) for study docs / notes / super docs:
  *
- * 页签合并之后（同一份文档只有一枚页签，阅读与编辑是页面里的两种模式），编辑器也照
- * FileTabLayer / DocPane 的规矩常驻：只要页签在这一格开着，LiveSplitPreview + SourceEditor
- * 就挂在 DOM 里，切模式、切页签都只翻 hidden——CodeMirror 实例、光标、撤销栈、分栏的
- * 开合与比例全部原样保留，不存在「切回来重建一遍」。
+ * After tabs merged (one tab per document; reading and editing are two modes in the page), the
+ * editor stays resident under the same rules as FileTabLayer / DocPane: as long as the tab is open
+ * in this slot, LiveSplitPreview + SourceEditor stay in the DOM, and switching mode / tab only
+ * flips hidden — CodeMirror instance, caret, undo stack, split-pane open/close and ratio all
+ * survive; there is no 'rebuild on switch back'.
  *
- * 阅读态的常驻在 DocPane（见 panes.ts 的 residentPanes）；两层合起来才是完整的一页。
+ * Reading-state residency lives in DocPane (see residentPanes in panes.ts); the two layers
+ * together are a complete page.
  */
 
 export interface EditorTabLayerProps {
   groupId: string
-  /** 这一格里教学文档 / 笔记 / 超级文档的页签（编辑器只认这三种，见 paneOf 与 super 分支） */
+  /** The study-doc / note / super-doc tabs in this slot (the editor recognizes only these three, see paneOf and the super branch). */
   tabs: LearnTab[]
-  /** 当前格处于编辑态的那枚页签 id（activeTab 的 view 是 source 才有值）；null = 没有编辑态 */
+  /** Id of the tab in edit mode in the current slot (activeTab's view is source, otherwise no value); null = no edit state. */
   activeSourceTabId: string | null
   store: LearnStore
   editorScale: number
@@ -57,18 +59,19 @@ export function EditorTabLayer({
   openTab,
   rememberScroll,
 }: EditorTabLayerProps) {
-  // 冷页签虚拟化：只挂载当前处于编辑态或最近编辑过的至多 4 个编辑器实例，其余后台页签不常驻 CodeMirror
+  // Cold-tab virtualization: mount at most the 4 editor instances currently in edit mode or edited most recently; other background tabs do not keep a CodeMirror resident.
   const [mountedIds, setMountedIds] = useState<string[]>(() =>
     activeSourceTabId ? [activeSourceTabId] : [],
   )
 
   /**
-   * 只认「页签 id 的集合 / 顺序」变化，不认 tabs 数组引用。
+   * Recognize only changes to the 'set / order of tab ids', not the tabs array reference.
    *
-   * 编辑一次正文，store 就会换一份，GroupBody 每轮都造一个新的 tabs 数组；
-   * 如果 effect 直接依赖 tabs，并且每轮都 setMountedIds 一个新数组，就会形成
-   * 「渲染 → effect → setState → 渲染」的自激（React 会报 Maximum update depth）。
-   * 这里把 tabs 放进 ref，依赖换成稳定的 id 串；返回数组与旧的一致时不再 set。
+   * One body edit swaps the store, and GroupBody builds a new tabs array every round; if the effect
+   * depended on tabs directly and setMountedIds a new array each round, it would form the
+   * 'render → effect → setState → render' self-trigger (React reports Maximum update depth). Here
+   * tabs go into a ref, the dep becomes a stable id string; no set when the returned array matches
+   * the old one.
    */
   const tabsRef = useRef(tabs)
   tabsRef.current = tabs
@@ -77,9 +80,10 @@ export function EditorTabLayer({
   const tabIdsKey = tabs.map((t) => t.id).join('\n')
 
   /*
-   * 节点文档的就地图解析器：与阅读态共用 createNodeDocImageResolver 的口径，
-   * 只是把「现取目录」的闭包接到当前 store。解析器按 node/kind/note 缓存，
-   * 否则每次 store 更新都会换一只 resolver，把 MarkdownView 的水合整篇重跑。
+   * In-place image resolver for node docs: same rule as the reading state's createNodeDocImageResolver,
+   * just wiring the 'read current directory' closure to the current store. The resolver is cached by
+   * node/kind/note; otherwise every store update would swap the resolver and rerun MarkdownView's
+   * hydration wholesale.
    */
   const storeRef = useRef(store)
   storeRef.current = store
@@ -116,7 +120,7 @@ export function EditorTabLayer({
         const isMounted = tab.id === activeSourceTabId || mountedIds.includes(tab.id)
         if (!isMounted) return null
 
-        /** 教学文档与笔记的正文（暂存区里那份优先）；超级文档 / 课堂已改为文件查看器，不在这里编辑 */
+        /** Study-doc and note body (the draft-store copy wins); super docs / classroom now use a file viewer and are not edited here. */
         const pane = tab.ref.kind === 'teach' || tab.ref.kind === 'note' ? paneOf(store, tab) : null
         const tabNode = getNode(store, tab.ref.kind === 'teach' || tab.ref.kind === 'note' ? tab.ref.nodeId : null)
         if (!pane) {
@@ -129,10 +133,10 @@ export function EditorTabLayer({
         }
         const draft = draftOf(store.drafts, tab.id)
         /*
-         * 这里必须是**已保存的那一份**，不能拿 pane.source.content：
-         * sourceOf 的语义是「有暂存就用暂存」，于是 draft 与它恒等，
-         * EditorPane 里那条「假暂存清理」会每轮都抬手调 onChange(draft)；
-         * 而 editDocSource 又每次 set 一份新 store，正好把渲染推成自激。
+         * Here it must be **the saved copy**, not pane.source.content:
+         * sourceOf's semantics are 'use the draft if one exists', so the draft is identical to it,
+         * and the 'fake-draft cleanup' in EditorPane calls onChange(draft) on every turn;
+         * editDocSource then sets a fresh store each time, pushing rendering into self-oscillation.
          */
         const savedValue = savedContentOfPane(store, tab, pane.node)
         const value = draft ?? savedValue
@@ -152,8 +156,8 @@ export function EditorTabLayer({
             key={tab.id}
             tabId={tab.id}
             active={tab.id === activeSourceTabId}
-            // 教学文档的口径：切进编辑模式时自动展开分栏预览（笔记 / md / html 的默认展开
-            // 由 LiveSplitPreview 的默认态负责，用户关掉后尊重他的选择，不在这里强开）
+            // Teaching-doc rule: auto-expand the split preview when switching into edit mode (default expansion for notes / md / html
+            // Handled by LiveSplitPreview's default state; after the user closes it, respect their choice and do not force it open here.)
             autoOpenPreview={tab.ref.kind === 'teach'}
             value={value}
             savedValue={savedValue}
@@ -185,18 +189,18 @@ export function EditorTabLayer({
 
 export interface EditorPaneProps {
   tabId: string
-  /** 编辑态在眼前吗（= 这枚页签是当前页签且 view 是 source）。不等于「当前页签」 */
+  /** Is the edit state in view (= this tab is the current tab and view is source). Not equal to 'current tab'. */
   active: boolean
-  /** 教学文档切进编辑模式时自动展开分栏预览（见 tabs 的 viewOf 口径） */
+  /** Auto-expand the split preview when a study doc switches into edit mode (see the viewOf rule in tabs). */
   autoOpenPreview?: boolean
   value: string
-  /** 已保存的那一份：用来识别「只差一个换行风格」的旧假暂存 */
+  /** The saved copy: used to recognize the old fake draft that differs only in line-break style. */
   savedValue: string
-  /** 当前暂存；undefined = 没改过 */
+  /** Current draft; undefined = untouched. */
   draft?: string
   ext: string
   storageKey: string
-  /** 就地图片解析器（见 lib/docImages）：编辑态分栏预览与阅读态共用同一份文档目录口径 */
+  /** In-place image resolver (see lib/docImages): edit-state split preview and reading state share one document-directory rule. */
   resolveLocalImage?: LocalImageResolver
   state: 'saving' | 'saved' | 'dirty'
   label: string
@@ -212,9 +216,9 @@ export interface EditorPaneProps {
 }
 
 /**
- * 隐藏的编辑器要不要跟着 store 重渲染——与 DocPane 的 samePane 同一条纪律：
- * 在眼前的那份永远重渲染；藏着的只在「换了一片」或「正文真的被改了」时才动，
- * 否则学习区每次 store 变化都要把 N 份 CodeMirror 一起重渲染一遍。
+ * Whether hidden editors re-render with the store — same rule as DocPane's samePane: the visible
+ * one always re-renders; hidden ones move only on 'the pane changed' or 'the body actually changed',
+ * otherwise every store change in the study area would re-render all N CodeMirrors together.
  */
 function sameEditor(prev: EditorPaneProps, next: EditorPaneProps): boolean {
   if (prev.active !== next.active || prev.tabId !== next.tabId) return false
@@ -250,10 +254,11 @@ const EditorPane = memo(function EditorPane({
   onNewTab,
 }: EditorPaneProps) {
   /**
-   * 教学文档的口径（tabs 的 viewOf）：切进编辑模式时自动展开分栏预览。
-   * 只在「从别的模式/页签切进来」那一拍发（active 翻假→真）；重启恢复时编辑态本来就在，
-   * 不算「切换」，分栏开合尊重上次存下的选择。点名广播：只展开这一份的分栏，
-   * 别把其它页签上用户收好的分栏状态也一起翻掉。
+   * Study-doc rule (tabs' viewOf): auto-expand the split preview when switching into edit mode.
+   * Fired only on the beat 'switching in from another mode/tab' (active false→true); on restart
+   * restore the edit state already exists, which is not a 'switch', and the split open/close keeps
+   * the last saved choice. Addressed broadcast: only this doc's split expands, do not flip the
+   * split state the user collapsed in other tabs.
    */
   const wasActiveRef = useRef(active)
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -265,13 +270,14 @@ const EditorPane = memo(function EditorPane({
   }, [active, autoOpenPreview, storageKey])
 
   /*
-   * 旧版本可能把「编辑器把 CRLF 规范成 LF」误记成用户输入，在暂存区里留下一条
-   * 只差换行风格的假草稿。Node 文档没有 LocalDoc 那条读取链，清理要放在这里：
-   * 只要暂存与已保存正文在编辑器语义下相同，就把它交回 stageDraft 掉。
+   * Older versions may have mis-recorded 'editor normalizes CRLF to LF' as user input, leaving in
+   * the draft a fake draft differing only in line-break style. Node docs do not have LocalDoc's read
+   * chain, so cleanup goes here: as long as the draft and saved body are equal under editor
+   * semantics, hand it back to stageDraft and drop it.
    *
-   * onChange 走 ref：它在 EditorTabLayer 里是每轮新建的箭头函数，写进依赖会让
-   * 这个 effect 每轮都跑一遍；配合上面那条错误口径（savedValue 取成了暂存），
-   * 就会每轮都调一次 onChange，形成自激。
+   * onChange goes through a ref: it is an arrow function rebuilt each round in EditorTabLayer;
+   * writing it into deps would run this effect every round. Combined with the earlier wrong rule
+   * (savedValue taken from the draft), that would call onChange every round and self-trigger.
    */
   const changeRef = useRef(onChange)
   useEffect(() => {
@@ -284,7 +290,7 @@ const EditorPane = memo(function EditorPane({
 
   useEffect(() => {
     if (active) {
-      // 切换到编辑模式时自动使编辑器获得焦点
+      // When switching to edit mode, give the editor focus automatically.
       const tryFocus = () => {
         const cm = containerRef.current?.querySelector<HTMLElement>('.cm-content')
         if (cm && document.activeElement !== cm) {
@@ -306,9 +312,9 @@ const EditorPane = memo(function EditorPane({
 
   return (
     /*
-      隐藏用 hidden 属性（display:none）：编辑器整体移出排版树，不参与样式重算与绘制，
-      与 DocPane / FileTabLayer 的保活手法一致。
-    */
+          Hidden uses the hidden attribute (display:none): the editor leaves the layout tree entirely,
+          skipping style recalc and paint, same keepalive approach as DocPane / FileTabLayer.
+        */
     <div
       ref={containerRef}
       data-editor-pane={active ? 'active' : 'idle'}
@@ -324,7 +330,7 @@ const EditorPane = memo(function EditorPane({
           historyKey={historyKey}
           scale={scale}
           ext={ext}
-          // 「定位源码」放下的一次性请求：挂载时按这个身份取走并选中（见 lib/docReveal）
+          // One-shot request dropped by 'reveal source': taken and selected on mount by this identity (see lib/docReveal).
           revealKey={revealKey}
           scrollTop={scrollTop}
           onScrollTop={onScrollTop}

@@ -1,5 +1,6 @@
 /**
- * 这个文件负责：带「显示 / 隐藏」眼睛按钮的密钥输入框（API Key 等处共用）。
+ * This file owns the secret-key input field with a 'show / hide' eye button (shared by the API
+ * key and similar places).
  */
 
 import { useState } from 'react'

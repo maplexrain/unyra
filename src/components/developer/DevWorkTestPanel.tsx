@@ -1,11 +1,13 @@
 /**
- * 开发者控制台右侧的「work 状态」测试面板。
+ * 'Work status' test panel on the right of the developer console.
  *
- * 用纯内存 fixture 构造样例，直接交给消息列表下方同一套 `WorkDock` 渲染——
- * 验证的是真实组件，不是另写一份预览样式的假组件。不会读取或写入用户数据。
+ * Samples are built from in-memory fixtures and handed to the same WorkDock rendered below
+ * the message list — the real component is verified, not a fake component with a separate
+ * preview style. It reads and writes no user data.
  *
- * 每次点「渲染测试」切换一个样例：运行中 → 已完成 → 出错，覆盖状态、耗时、
- * 第二行动态行与暂停 / 停止 / 启动按钮；更新 fixture 时组件重新挂载，避免复用上一份状态。
+ * Each 'render test' click switches a sample: running → completed → errored, covering
+ * status, elapsed time, the second dynamic row and the pause / stop / start buttons; when the
+ * fixture updates the component remounts, so the previous state is not reused.
  */
 import { useMemo, useState } from 'react'
 import { FlaskConical, Play } from 'lucide-react'
@@ -128,7 +130,7 @@ export function DevWorkTestPanel() {
   const [testSeq, setTestSeq] = useState(0)
   const current = useMemo(
     () => (caseId ? buildCase(caseId) : null),
-    // testSeq 只用于强制重建样例：同一个状态再次点开时也拿到新的 runningSince
+    // testSeq is only used to force a fixture rebuild: reopening the same state still gets a new runningSince
     [caseId, testSeq],
   )
 

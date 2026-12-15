@@ -1,13 +1,19 @@
 /**
- * Typora 风格所见即所得 Markdown 实时预览编辑器（Live Preview Editor）
+ * Typora-style WYSIWYG Markdown live preview editor (Live Preview Editor)
  *
- * 核心设计：
- * 1. 彻底告别传统块级弹窗/卡片编辑体验，回归 Typora 与 Obsidian Live Preview 的单画布连续编辑体验：
- *    整篇笔记直接作为渲染好的排版文档呈现在眼前，任意位置点击即可直接落光标打字、回车、删除。
- * 2. 语法标记智能隐显（Typora 的核心交互体验）：
- *    - 当光标离开标题、加粗、斜体、行内代码、引用块时，语法符号（如 #、**、*、`、> 等）自动平滑隐去，呈现精美的排版视觉；
- *    - 当光标移入该元素或行时，语法标记自动现形，方便直接进行 Markdown 语法修改与编辑。
- * 3. 严格遵循全局直角规范（rounded-none），无任何圆角类名。
+ * Core design:
+ * 1. Fully move past the traditional block popup / card editing experience, back
+ *    to the single-canvas continuous editing of Typora and Obsidian Live Preview:
+ *    the whole note sits before the eyes as a rendered typeset document; click
+ *    anywhere to place the cursor and type, press Enter, delete.
+ * 2. Syntax markers smartly hide/show (Typora's core interaction):
+ *    - When the cursor leaves a heading, bold, italic, inline code, or quote
+ *      block, the syntax symbols (e.g. #, **, *, `, >) fade out smoothly,
+ *      presenting a clean typeset look;
+ *    - When the cursor enters that element or line, the markers reappear so
+ *      Markdown syntax can be edited directly.
+ * 3. Strictly follow the global square-corner convention (rounded-none); no
+ *    rounded-corner class names.
  */
 
 import { memo, useEffect, useRef } from 'react'
@@ -31,7 +37,7 @@ import { markdownHighlight } from '../../../lib/cmMarkdown'
 import { normalizeEditorText, sameEditorText } from '../../../lib/editorText'
 import { t } from '../../../i18n'
 
-// 1. 行级装饰插件：处理标题字号、引用块左边线、代码块底色、水平分割线与列表排版
+// 1. Line-level decoration plugin: heading font size, quote left border, code block background, horizontal divider and list layout
 export const typoraLinePlugin = ViewPlugin.fromClass(
   class {
     decorations = Decoration.none
@@ -53,7 +59,7 @@ export const typoraLinePlugin = ViewPlugin.fromClass(
         const nonSpace = line.text.search(/\S/)
         if (nonSpace < 0) continue
 
-        // 采集行首非空字符与行末字符位置，向上回溯语法树祖先确定块类型
+        // Collect leading non-space chars and trailing char positions, walk up the syntax-tree ancestors to determine block type
         const checkPositions = [line.from + nonSpace, Math.max(line.from + nonSpace, line.to - 1)]
         let headingLevel = 0
         let isQuote = false
@@ -106,7 +112,7 @@ export const typoraLinePlugin = ViewPlugin.fromClass(
   { decorations: (v) => v.decorations }
 )
 
-// 2. 行内排版样式插件：粗体、斜体、行内代码、删除线、超链接等
+// 2. Inline layout style plugin: bold, italic, inline code, strikethrough, hyperlink, etc.
 export const typoraInlinePlugin = ViewPlugin.fromClass(
   class {
     decorations = Decoration.none
@@ -140,7 +146,7 @@ export const typoraInlinePlugin = ViewPlugin.fromClass(
         },
       })
 
-      // 保证严格从前到后有序插入
+      // Guarantee strict ordered insertion front to back
       items.sort((a, b) => a.from - b.from || b.to - a.to)
       for (const item of items) {
         if (item.from < item.to) {
@@ -153,7 +159,7 @@ export const typoraInlinePlugin = ViewPlugin.fromClass(
   { decorations: (v) => v.decorations }
 )
 
-/** 无序列表圆点原生 Widget：杜绝 CSS 伪元素与零字号导致的 baseline 错位与下沉问题 */
+/** Native widget for unordered-list bullets: avoids baseline misalignment and sinking caused by CSS pseudo-elements and zero font size */
 export class BulletWidget extends WidgetType {
   readonly depth: number
   readonly from: number
@@ -184,7 +190,7 @@ export class BulletWidget extends WidgetType {
   }
 }
 
-/** 任务列表复选框原生 Widget：直角设计，支持直接鼠标点击切换勾选状态 */
+/** Native widget for task-list checkboxes: square-corner design, supports toggling the check state by mouse click directly */
 export class TaskWidget extends WidgetType {
   readonly checked: boolean
   readonly pos: number
@@ -218,7 +224,7 @@ export class TaskWidget extends WidgetType {
   }
 }
 
-// 3. 语法标记隐显插件（Typora 核心交互）：光标未停留时隐去 Markdown 标记并排版化渲染，光标触达时光标就地显形
+// 3. Marker hide/show plugin (Typora core interaction): when the cursor is not resting on it, hide the Markdown markers and render typeset; when the cursor reaches it, the marker appears in place
 export const typoraDelimiterPlugin = ViewPlugin.fromClass(
   class {
     decorations = Decoration.none
@@ -256,8 +262,8 @@ export const typoraDelimiterPlugin = ViewPlugin.fromClass(
 
             let isActive = false
             if (isLineScope) {
-              // 关键：标题与引用只有当光标触及标记区域（行首至标记末尾）时才展开；
-              // 在正文标题内部移动光标或打字时，标记保持隐藏，整行文字不发生左右水平位移跳动
+              // Key: headings and quotes expand only when the cursor touches the marker area (line start to marker end);
+              // while moving the cursor or typing inside the heading body, the marker stays hidden and the whole line does not shift horizontally
               isActive = sel.empty
                 ? sel.from <= to && sel.from >= from
                 : sel.from <= to && sel.to >= from
@@ -292,7 +298,7 @@ export const typoraDelimiterPlugin = ViewPlugin.fromClass(
               to += 1
             }
 
-            // 当光标进入标记区域或选取覆盖标记时显形源码，否则保持优雅排版渲染
+            // Show the source when the cursor enters the marker area or the selection covers the marker; otherwise keep the clean typeset render
             const isMarkActive = sel.empty
               ? sel.from < to && sel.from >= from
               : sel.from < to && sel.to > from
@@ -301,13 +307,13 @@ export const typoraDelimiterPlugin = ViewPlugin.fromClass(
               items.push({ from, to, deco: Decoration.mark({ class: 'cm-typora-mark-active' }) })
             } else {
               if (hasTask) {
-                // 任务列表行：前置 - 标号直接折叠占位，由 TaskMarker 负责呈现勾选框
+                // Task-list row: the leading - marker folds into a placeholder directly; TaskMarker renders the checkbox
                 items.push({ from, to, deco: Decoration.replace({}) })
               } else if (isOrdered) {
-                // 有序列表行：保留数字，高亮显示序号
+                // Ordered-list row: keep the number, highlight the ordinal
                 items.push({ from, to, deco: Decoration.mark({ class: 'cm-typora-ordered-mark' }) })
               } else {
-                // 无序列表行：根据嵌套深度使用原生 BulletWidget 替换显示为圆点 Bullet
+                // Unordered-list row: replace with the native BulletWidget at the nesting depth, shown as a bullet
                 let depth = 1
                 let p = grandParent?.parent
                 while (p && p.name !== 'Document') {
@@ -344,15 +350,15 @@ export const typoraDelimiterPlugin = ViewPlugin.fromClass(
               })
             }
           } else if (node.name === 'Link') {
-            // 超链接 [text](url)：未激活时光标在外，隐去 [ 和 ](url)，仅保留文本；激活时全量展开
+            // Hyperlink [text](url): when inactive with the cursor outside, hide [ and ](url), keep text only; expand fully when active
             const isLinkActive = sel.from <= node.to && sel.to >= node.from
             if (!isLinkActive) {
               const text = state.sliceDoc(node.from, node.to)
               const closingBracket = text.indexOf('](')
               if (closingBracket !== -1) {
-                // 隐去首个 [
+                // Hide the first [
                 items.push({ from: node.from, to: node.from + 1, deco: Decoration.replace({}) })
-                // 隐去 ](...)
+                // Hide ](...)
                 items.push({ from: node.from + closingBracket, to: node.to, deco: Decoration.replace({}) })
               }
             }
@@ -372,7 +378,7 @@ export const typoraDelimiterPlugin = ViewPlugin.fromClass(
   { decorations: (v) => v.decorations }
 )
 
-/** Typora 实时预览专用排版主题与直角规范 */
+/** Layout theme and square-corner convention for Typora live preview */
 const typoraTheme = EditorView.theme({
   '&': {
     height: 'auto',
@@ -414,7 +420,7 @@ const typoraTheme = EditorView.theme({
     marginBottom: '0 !important',
   },
 
-  /* 标题体系（大标题排版） */
+  /* Heading system (large-heading layout) */
   '.cm-typora-h1': {
     fontSize: '1.85em !important',
     fontWeight: '700 !important',
@@ -474,7 +480,7 @@ const typoraTheme = EditorView.theme({
     color: 'var(--color-ink-soft)',
   },
 
-  /* 引用块样式 */
+  /* Quote block style */
   '.cm-typora-quote': {
     borderLeft: '3px solid var(--color-seal)',
     paddingLeft: '14px',
@@ -483,7 +489,7 @@ const typoraTheme = EditorView.theme({
     backgroundColor: 'color-mix(in srgb, var(--color-paper-deep) 35%, transparent)',
   },
 
-  /* 水平分割线：常态下隐藏 markdown 源码 ---，纯净呈现横线；光标移入时浮现编辑标记 */
+  /* Horizontal divider: hide the markdown source --- by default, present a clean line; editing markers surface when the cursor moves in */
   '.cm-typora-hr': {
     position: 'relative',
     minHeight: '1.6em',
@@ -531,7 +537,7 @@ const typoraTheme = EditorView.theme({
     lineHeight: '1.4',
   },
 
-  /* 列表项与嵌套排版 */
+  /* List item and nesting layout */
   '.cm-typora-list-item': {
     paddingLeft: '0.25em',
   },
@@ -545,7 +551,7 @@ const typoraTheme = EditorView.theme({
     paddingLeft: '4em',
   },
 
-  /* 无序列表圆点（Bullet）原生 Widget 排版 */
+  /* Unordered-list bullet native widget layout */
   '.cm-typora-bullet': {
     display: 'inline-block',
     color: 'var(--color-seal)',
@@ -565,7 +571,7 @@ const typoraTheme = EditorView.theme({
     color: 'var(--color-ink-soft)',
   },
 
-  /* 有序列表序号 */
+  /* Ordered-list ordinal */
   '.cm-typora-ordered-mark': {
     display: 'inline-block',
     minWidth: '1.3em',
@@ -574,7 +580,7 @@ const typoraTheme = EditorView.theme({
     fontVariantNumeric: 'tabular-nums',
   },
 
-  /* 任务列表复选框 Widget（严格遵循全站直角规范 rounded-none / borderRadius: 0px） */
+  /* Task-list checkbox widget (strictly follow the site-wide square-corner convention rounded-none / borderRadius: 0px) */
   '.cm-typora-task': {
     display: 'inline-flex',
     alignItems: 'center',
@@ -603,7 +609,7 @@ const typoraTheme = EditorView.theme({
     color: 'var(--color-paper, #ffffff)',
   },
 
-  /* 代码块行底色与等宽字体 */
+  /* Code block row background and monospace font */
   '.cm-typora-code-line': {
     fontFamily: 'var(--font-code, monospace)',
     backgroundColor: 'color-mix(in srgb, var(--color-paper-deep) 70%, transparent)',
@@ -612,7 +618,7 @@ const typoraTheme = EditorView.theme({
     fontSize: '0.9em',
   },
 
-  /* 行内样式 */
+  /* Inline styles */
   '.cm-typora-bold': {
     fontWeight: '700',
     color: 'var(--color-ink-strong)',
@@ -639,7 +645,7 @@ const typoraTheme = EditorView.theme({
     textUnderlineOffset: '3px',
   },
 
-  /* 语法标记隐显控制 */
+  /* Marker hide/show control */
   '.cm-typora-mark-hidden': {
     display: 'inline-block',
     width: '0 !important',
@@ -662,7 +668,7 @@ const typoraTheme = EditorView.theme({
 
 const readOnlyComp = new Compartment()
 
-/** 标记「上层推下来的外部正文同步」，与用户输入区分（见 updateListener） */
+/** Mark 'external body synced from above', distinguishing it from user input (see updateListener) */
 const externalDocSync = Annotation.define<boolean>()
 
 interface Props {
@@ -684,7 +690,7 @@ export const TyporaLiveEditor = memo(function TyporaLiveEditor({
   const changeRef = useRef(onChange)
   changeRef.current = onChange
 
-  // 初始化 CodeMirror 6 实时预览视图
+  // Initialize the CodeMirror 6 live preview view
   useEffect(() => {
     if (!hostRef.current) return
 
@@ -712,7 +718,7 @@ export const TyporaLiveEditor = memo(function TyporaLiveEditor({
             if (update.docChanged) {
               const next = update.state.doc.toString()
               valueRef.current = next
-              // 外部 content 同步不是用户编辑，不能回传 onChange 生成一条假暂存
+              // External content sync is not user editing; cannot send onChange back to generate a fake draft
               const fromUser = update.transactions.some(
                 (tr) => tr.docChanged && !tr.annotation(externalDocSync),
               )
@@ -731,7 +737,7 @@ export const TyporaLiveEditor = memo(function TyporaLiveEditor({
     }
   }, [placeholder])
 
-  // 响应只读状态变化
+  // Respond to read-only state change
   useEffect(() => {
     if (viewRef.current) {
       viewRef.current.dispatch({
@@ -740,12 +746,12 @@ export const TyporaLiveEditor = memo(function TyporaLiveEditor({
     }
   }, [readOnly])
 
-  // 响应外部 content 改动（如撤销暂存、外部写入）
+  // Respond to external content change (e.g. draft undo, external write)
   useEffect(() => {
     const view = viewRef.current
     if (!view) return
-    // 若与本地最新值一致（只差 CRLF / LF 也算一致），说明是父级因内部打字重渲染，
-    // 不能再 dispatch：那会破坏选区，还会被当成一次用户编辑。
+    // If it matches the latest local value (CRLF / LF difference still counts as match), the parent re-rendered due to internal typing,
+    // do not dispatch again: that would break the selection and be treated as a user edit.
     if (sameEditorText(content, valueRef.current)) return
     const currentDoc = view.state.doc.toString()
     const normContent = normalizeEditorText(content)

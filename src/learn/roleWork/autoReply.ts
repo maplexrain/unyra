@@ -6,10 +6,12 @@ import { outboundEnvelope, peerOf, userPeer } from './channels'
 import { activeOriginOf } from './origin'
 
 /**
- * 漏发兜底的消息：role 把回复写成了正文，却没有成功调用 api.chat.send 时，
- * 宿主把最后一段正文补发到用户私聊，并打上 auto 标记（界面显示「自动」）。
+ * Fallback message for a missed send: when the role wrote its reply as body text but
+ * failed to call api.chat.send, the host resends the last body segment to the user's
+ * private chat with an auto marker (UI shows "auto").
  *
- * 只构造信封；append 与「是否允许补发」在 createRoleSendGate 里判断。
+ * Only constructs the envelope; append and "whether a resend is allowed" are decided
+ * in createRoleSendGate.
  */
 export function autoUserReplyEnvelope(input: {
   roleId: AgentProfileId
@@ -32,12 +34,16 @@ export function autoUserReplyEnvelope(input: {
 }
 
 /**
- * role 的发送闸门：
- * - 包一层 chat.send，记录本轮成功发给用户通道的正文（用于判断「最后一段」是否真的发过）；
- * - 记录成功的 final 发送：模型已经明确这是本轮最终回复时，不再让正文兜底二次发送；
- * - 提供 appendAutoReply：只在来源是用户私聊时，把漏发的正文补进 user 通道并标 auto。
+ * The role's send gate:
+ * - Wraps chat.send, recording the body successfully sent to the user channel this
+ *   turn (used to judge whether the "last segment" was actually sent);
+ * - Records successful final sends: once the model has clearly stated this is the final
+ *   reply, the body fallback must not resend it a second time;
+ * - Provides appendAutoReply: only when the source is the user's private chat, append
+ *   the missed body to the user channel and mark auto.
  *
- * 群聊 / agent 私聊 / internal_assist 一律不补——那些轮次的正文不是给用户的。
+ * Group chat / agent private chat / internal_assist are never resent — those turns'
+ * body is not for the user.
  */
 export function createRoleSendGate(input: {
   chat: ChatSandboxApi
@@ -48,7 +54,7 @@ export function createRoleSendGate(input: {
   roleName: string
   goalId?: string | null
   turnDelivery?: () => DeliveryRecord | undefined
-  /** 本轮入站通道；没有来源时用它兜底判断（私聊通常没有 stamp） */
+  /** Inbound channel this turn; when there is no source, use it as fallback (private chat usually has no stamp) */
   channel?: ChannelStamp
 }): {
   chat: ChatSandboxApi
@@ -76,7 +82,7 @@ export function createRoleSendGate(input: {
   const appendAutoReply = (text: string): boolean => {
     const trimmed = text.trim()
     if (!trimmed) return false
-    // 模型已经把本轮最终回复成功发出去，末尾正文只是它的复述，不能再补一遍
+    // The model has already successfully sent this turn's final reply; the trailing body is just its restatement and must not be appended again
     if (sentFinalReply) return false
     const origin = activeOriginOf(input.getConversation()?.channels)
     const incoming = origin?.channel ?? input.channel?.channel
@@ -101,7 +107,7 @@ export function createRoleSendGate(input: {
     get lastUserMessageId() {
       return lastUserMessageId
     },
-    // getter：闸门是每轮一份，但调用方要读的是「此刻」是否已经发过最终回复
+    // Getter: the gate is per-turn, but the caller reads "whether the final reply has been sent right now"
     get sentFinalReply() {
       return sentFinalReply
     },

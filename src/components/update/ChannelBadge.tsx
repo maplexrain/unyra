@@ -1,11 +1,13 @@
 /**
- * 通道徽标：把这个版本属于哪一档标出来（正式版 / 尝鲜版）。
+ * Channel badge: mark which tier this release belongs to (stable / preview).
  *
- * 判据只有一条：版本号里有没有预发布后缀（vX.Y.Z-beta.N 算尝鲜版）——
- * 与发布侧、主进程的判定同源（见 electron/update-core.ts 的 channelOfVersion）。
- * 这里**只负责显示**：收哪一档版本、让不让下载，都由主进程说了算。
+ * The only criterion is whether the version carries a prerelease suffix (vX.Y.Z-beta.N counts
+ * as preview) — same source as the release side and the main process (see channelOfVersion in
+ * electron/update-core.ts). This page **only displays**: which tier to accept and whether to
+ * allow download are decided by the main process.
  *
- * 用在四处：设置 → 更新（当前版本与查到的新版本）、顶栏更新入口的面板、更新确认弹窗。
+ * Used in four places: Settings → Update (current version and found newer version), the top-bar
+ * update-entry panel, and the update confirmation dialog.
  */
 
 import { t } from '../../i18n'
@@ -13,7 +15,7 @@ import { isPrereleaseVersion } from '../../lib/update'
 
 interface Props {
   version?: string
-  /** sm 给顶栏 / 状态行这类小尺寸处用，md 给设置页头部用 */
+  /** sm for small spots like the top bar / status row; md for the settings page header */
   size?: 'sm' | 'md'
 }
 

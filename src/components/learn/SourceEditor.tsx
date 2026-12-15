@@ -47,33 +47,39 @@ import { PreviewSelectionLinkContext } from './editor/selectionLink'
 import { t } from '../../i18n'
 
 /**
- * 源码视图：直接编辑文档源文。编辑器是 **CodeMirror 6**——轻量（按模块打包，
- * 用到的语言解析器才进包）、完全本地（没有一行代码走网络）、markdown 与几十门
- * 语言的开箱高亮全都是现成的。上一版手写的 contenteditable 在「换行该是什么
- * 节点」这类浏览器细节上反复反弹，这类问题正是成熟编辑器的立身之本，不再自造。
+ * Source view: edit the document source directly. The editor is **CodeMirror 6** —
+ * lightweight (bundled per module; only the language parsers used enter the bundle), fully
+ * local (not one line of code goes over the network), with ready-made highlighting for
+ * markdown and dozens of languages. The previous hand-written contenteditable kept
+ * bouncing back on browser details like 'what node a line break should be'; these are
+ * exactly the problems a mature editor is built to solve, so we do not reinvent them.
  *
- * 颜色全部落在 `--color-code-*` 这组 CSS 变量上（与正文代码块同一份配色，
- * 见 styles/code.css）：切主题只是换变量，编辑器里那段文档不必重新解析。
+ * Colors all live on the `--color-code-*` CSS variable group (same palette as body code
+ * blocks, see styles/code.css): switching theme only swaps variables, and the document in
+ * the editor need not be re-parsed.
  *
- * 组件本身**不存内容**：value 由上层给、onChange 交回上层（上层把它记进暂存区，
- * 见 learn/drafts）。value 与编辑器不一致才是外部改动（暂存被撤、外部文件变了），
- * 那时才整段替换。Ctrl+S 不在这里处理：它是一条登记在快捷键注册表里的动作
- * （见 lib/shortcuts 的 learn.save）。
+ * The component itself **holds no content**: value comes from above, onChange hands it back
+ * to above (the parent records it in the draft area, see learn/drafts). Only a mismatch
+ * between value and the editor is an external change (draft discarded, external file
+ * changed); only then is the whole text replaced. Ctrl+S is not handled here: it is an
+ * action registered in the shortcut registry (see learn.save in lib/shortcuts).
  */
 
 export type SaveState = 'saved' | 'dirty' | 'saving' | 'error'
 
-/** 用于标记真实提交折叠、跳过收起动画拦截的事务标记 */
+/** Transaction mark used to flag real committed folds and skip the collapse-animation interception */
 const skipFoldAnim = Annotation.define<boolean>()
 
 /**
- * 上层把 `value` 同步进编辑器时的标记。
+ * Mark applied when the parent syncs `value` into the editor.
  *
- * `updateListener` 里的 `docChanged` 分不清「用户敲了字」和「上层把新正文推下来」；
- * 外部同步（读盘、外部文件变更、保存后基准更新）如果没有这个标记，就会被当成一次
- * 用户编辑交回 `onChange`，凭空生成一条暂存——CRLF 文件一打开就显示「未保存」正是
- * 这条路径。只跳过带这个标记的事务；格式化、Vim 命令等程序化但由用户发起的改动
- * 不带标记，照旧算编辑。
+ * `docChanged` in `updateListener` cannot tell apart 'the user typed' and 'the parent
+ * pushed new body down'; without this mark, external sync (disk read, external file change,
+ * baseline update after save) would be treated as a user edit and handed back to
+ * `onChange`, conjuring a draft out of thin air — a CRLF file showing 'unsaved' as soon as
+ * opened is exactly this path. Only transactions carrying this mark are skipped;
+ * programmatic but user-initiated changes such as formatting and Vim commands carry no
+ * mark and still count as edits.
  */
 const externalDocSync = Annotation.define<boolean>()
 
@@ -92,14 +98,16 @@ const STATE_TONE: Record<SaveState, string> = {
 }
 
 /**
- * 配色与主题在 lib/cmMarkdown：代码正文与行号分隔线保持 14px 舒适内边距。
- * 左侧悬浮工具条（DocFloat）的避让**不在编辑器里做**——旧做法用 gutterLeft:50
- * 给 gutter 加宽，分栏对调（编辑在右）后就成了一条无主的空列；现在让位统一长在
- * GroupBody 的正文盒上（pl-[50px]，画不画工具条同一个条件），编辑器只管正文。
+ * Palette and theme live in lib/cmMarkdown: code body and line-number divider keep a
+ * comfortable 14px padding. Reserving space for the left floating tool strip (DocFloat) is
+ * **not done in the editor** — the old approach widened the gutter with gutterLeft:50,
+ * which after a split swap (edit on the right) became an ownerless empty column; now the
+ * reserved space lives uniformly on GroupBody's body box (pl-[50px], same condition
+ * whether the strip renders), and the editor only handles the body.
  */
 const editorTheme = markdownEditorTheme({ top: 14, bottom: 24, left: 14, right: 24 })
 
-/** 语言按扩展名现配（markdown 内嵌代码块也各自高亮）；其余扩展名交给 language-data 的表 */
+/** Language configured on demand by extension (markdown inline code blocks also highlight individually); other extensions fall back to the language-data table */
 const langComp = new Compartment()
 const readOnlyComp = new Compartment()
 const vimComp = new Compartment()
@@ -128,56 +136,62 @@ async function languageExtensions(ext?: string): Promise<Extension[]> {
 interface Props {
   value: string
   onChange: (next: string) => void
-  /** 保存状态（由上层维护：它才知道内容去哪、存成了没有） */
+  /** Save status (maintained by the parent: only it knows where the content went and whether it was saved) */
   state: SaveState
-  /** 保存失败的原因（state 为 error 时显示） */
+  /** Reason for save failure (shown when state is error) */
   error?: string
-  /** 左下角那句说明：这是哪一份文件 */
+  /** The bottom-left caption: which file this is */
   label: string
-  /** 扩展名（带点，如 '.py'）：按它选语法高亮的语言；认不出就是纯文本 */
+  /** Extension (with dot, e.g. '.py'): the syntax-highlight language is chosen by it; unrecognized means plain text */
   ext?: string
-  /** 只读（比如正在等超级导师写这一节） */
+  /** Read-only (e.g. while waiting for the super mentor to write this section) */
   readOnly?: boolean
   placeholder?: string
-  /** 正文字号系数，与预览视图共用同一个（见 lib/appearance 的 docScale） */
+  /** Body font-size factor, shared with the preview view (see docScale in lib/appearance) */
   scale?: number
-  /** 上一次编辑到哪儿（px）：挂载时恢复一次，见 lib/docScroll */
+  /** Last edit position (px): restored once on mount, see lib/docScroll */
   scrollTop?: number
-  /** 滚动到哪儿了的上报（与预览各记各的：编辑位置与阅读位置是两回事） */
+  /** Scroll-position reporting (kept separately from preview: edit position and reading position are two different things) */
   onScrollTop?: (top: number) => void
   /**
-   * 「定位源码」的取件凭证（见 lib/docReveal）：预览里右键选了「定位源码」时，
-   * 上层先放下「选中哪一段」再切到这个视图，编辑器挂载时凭它取走并选中。
-   * 手动点「源码」按钮进来时槽里没有请求，取到 null，行为与从前一模一样。
+   * Claim voucher for 'reveal source' (see lib/docReveal): when 'reveal source' is chosen
+   * via right-click in the preview, the parent first sets down 'which section is selected'
+   * before switching to this view; on editor mount it claims and selects by it. Entering
+   * via the manual 'source' button leaves the slot empty, claims null, and behaves exactly
+   * as before.
    */
   revealKey?: string
-  /** 允许由 Vim 冒号命令触发的页签关闭、分屏等宿主操作 */
+  /** Allows host actions triggered by Vim colon commands, such as tab close and split */
   onCloseTab?: (force?: boolean) => void
   onCloseOtherTabs?: (force?: boolean, opts?: { skipDirty?: boolean }) => void
   onNewTab?: () => void
   onSplitView?: (direction: 'horizontal' | 'vertical') => void
   onCustomSave?: (force?: boolean) => Promise<boolean | void> | boolean | void
   /**
-   * 手动把当前文件与磁盘对齐（重新读盘）。没有草稿时直接载入磁盘版本；
-   * 有草稿时默认拒绝，force=true（:sync!）才丢弃草稿。
+   * Manually align the current file with disk (re-read from disk). With no draft, load the
+   * disk version directly; with a draft, refuse by default and discard it only when
+   * force=true (:sync!).
    */
   onSync?: (force?: boolean) => Promise<SyncResult> | SyncResult
-  /** 持久化撤销历史的专属 key（例如文件绝对路径或 tabKey） */
+  /** Dedicated key for persisting undo history (e.g. absolute file path or tabKey) */
   historyKey?: string
 }
 
 /**
- * 折叠 / 展开当前代码块的快捷键**不在 CodeMirror 里写死**：设置面板改键后，
- * 这里每次按键都读注册表当前组合（bindingOf），旧组合立刻失效。
+ * The shortcut for folding / expanding the current code block is **not hard-coded in
+ * CodeMirror**: after the binding changes in the settings panel, each keypress here reads
+ * the current combination from the registry (bindingOf), so the old combination stops
+ * working at once.
  *
- * 为什么不用全局 useShortcut：分屏可以同时开多个 SourceEditor，而 lib/shortcuts
- * 的 handlers 每个 id 只留一个订阅；放在每个 EditorView 的 DOM handler 上才能
- * 让焦点所在的那一屏自己折叠，也不和别的编辑器抢注册。
+ * Why not the global useShortcut: a split screen can open multiple SourceEditors at once,
+ * while lib/shortcuts handlers keep only one subscription per id; placing it on each
+ * EditorView's DOM handler lets the focused pane fold itself without competing with other
+ * editors for registration.
  */
 const foldShortcutHandler = EditorView.domEventHandlers({
   keydown: (event, view) => {
     if (event.defaultPrevented || event.isComposing) return false
-    // 只接管带 Ctrl / Alt / Meta 的组合：裸键与 Shift+键是编辑器输入，不能抢。
+    // Take over only combinations with Ctrl / Alt / Meta: bare keys and Shift+keys are editor input, must not be stolen.
     if (!event.ctrlKey && !event.altKey && !event.metaKey) return false
     const combo = comboFromEvent(event)
     if (!combo) return false
@@ -219,7 +233,7 @@ export default function SourceEditor({
 }: Props) {
   const hostRef = useRef<HTMLDivElement | null>(null)
   const viewRef = useRef<EditorView | null>(null)
-  /** 分栏预览的选区通道（见 editor/selectionLink）；单栏编辑时为 null */
+  /** Selection channel for split preview (see editor/selectionLink); null in single-pane edit */
   const previewSelectionLink = useContext(PreviewSelectionLinkContext)
   const [vimActive, setVimActive] = useState<boolean>(() => isVimEnabled())
   const [syncing, setSyncing] = useState(false)
@@ -229,9 +243,10 @@ export default function SourceEditor({
   }, [onCloseTab, onCloseOtherTabs, onNewTab, onSplitView, onCustomSave, onSync])
 
   /*
-   * 分栏预览里选完字 → 编辑栏滚到同一段并选中它。
-   * 只 dispatch 选区 + scrollIntoView，**不 focus**：用户还在阅读栏里划词，
-   * 焦点被抢走的话下一次拖选就断了；编辑栏自己选自己的字不会走这条通道。
+   * After selecting text in the split preview → scroll the edit pane to the same section
+   * and select it. Only dispatch selection + scrollIntoView, **no focus**: the user is
+   * still selecting words in the reading pane; if focus were stolen, the next drag
+   * selection breaks. The edit pane selecting its own text does not go through this channel.
    */
   useEffect(() => {
     if (!previewSelectionLink) return
@@ -245,7 +260,7 @@ export default function SourceEditor({
       view.dispatch({ selection: { anchor, head }, scrollIntoView: true })
     })
   }, [previewSelectionLink])
-  /** 上层给进来的最新 value：updateListener 里只把「用户真的改了」交出去 */
+  /** Latest value passed in from above: in updateListener only 'the user actually changed something' is handed out */
   const valueRef = useRef(value)
   const changeRef = useRef(onChange)
   const labelRef = useRef(label)
@@ -270,8 +285,9 @@ export default function SourceEditor({
   }, [label, ext, readOnly])
 
   /**
-   * 手动同步的唯一入口（按钮与 :sync 共用）。桥接对象在编辑器挂载时只登记一次，
-   * 所以这里用 ref 保存最新回调，避免挂载时捕获到 undefined 的 onSync。
+   * The single entry for manual sync (shared by the button and :sync). The bridge object is
+   * registered once at editor mount, so a ref keeps the latest callback here, avoiding
+   * capturing an undefined onSync at mount.
    */
   const runSync = useCallback(
     async (force = false): Promise<SyncResult> => {
@@ -294,7 +310,7 @@ export default function SourceEditor({
     runSyncRef.current = runSync
   }, [runSync])
 
-  // 双栏实时预览光标位置绑定
+  // Two-pane live preview cursor position binding
   const onCursorRatio = useContext(EditorCursorBindingContext)
   const cursorRatioRef = useRef(onCursorRatio)
   useEffect(() => {
@@ -302,13 +318,16 @@ export default function SourceEditor({
   }, [onCursorRatio])
 
   /**
-   * 「定位源码」的那一次请求（见 lib/docReveal）：**挂载时取一次，之后一直用这一份**。
+   * The one-off 'reveal source' request (see lib/docReveal): **claimed once at mount, this
+   * same copy used thereafter**.
    *
-   * 为什么在渲染期取、还配一个 done 哨兵：
-   * - 要在 useDocScroll 之前知道「这一次是被定位过来的」——那一次**不能**恢复上次的
-   *   编辑位置，否则下一帧就把刚滚到眼前的选区拽回老地方；
-   * - 而 StrictMode 下 effect 会跑两遍（卸载重建一次编辑器），槽里的请求取走就没了，
-   *   第二遍会取到 null、选区当场丢掉。哨兵让两遍拿到同一份。
+   * Why claim during render, with a done sentinel:
+   * - Must know before useDocScroll that 'this time we arrived via reveal' — that time
+   *   **must not** restore the last edit position, otherwise the next frame yanks the
+   *   selection just scrolled into view back to the old place;
+   * - Under StrictMode the effect runs twice (unmount and rebuild the editor once); the
+   *   request in the slot is gone after being claimed, so the second pass would get null
+   *   and drop the selection on the spot. The sentinel lets both passes get the same copy.
    */
   const revealRef = useRef<{ taken: boolean; value: SourceReveal | null }>({ taken: false, value: null })
   if (!revealRef.current.taken) {
@@ -318,16 +337,19 @@ export default function SourceEditor({
   const reveal = revealRef.current.value
 
   /**
-   * 取滚动元素的那只回调必须是**稳定**的：useDocScroll 拿它当 effect 依赖，每轮渲染
-   * 现写的箭头会让滚动监听被反复拆掉重挂——而拆的时候还要补发一次位置上报，等于白写盘。
-   * view 常驻到卸载（语言变化走 compartment 重配，不重建实例），scrollDOM 一直是同一个。
+   * The callback returning the scroll element must be **stable**: useDocScroll takes it as
+   * an effect dependency; an arrow written fresh each render would make the scroll listener
+   * detach and reattach repeatedly — and on detach a position report is also resent,
+   * equal to writing to disk for nothing. The view persists until unmount (language changes
+   * go through a compartment reconfigure, not an instance rebuild), and scrollDOM stays the
+   * same throughout.
    */
   const getScrollEl = useCallback((): HTMLElement | null => viewRef.current?.scrollDOM ?? null, [])
-  // 编辑位置与阅读位置各记各的（键由上层分开）：共用一格的话，切换视图会互相拽。
-  // 「定位源码」过来的那一次不恢复旧位置——落点由下面那个 effect 选中并滚过去
+  // Edit position and reading position are kept separately (keys split by the parent): sharing one slot, switching views would yank each other.
+  // The reveal-source arrival does not restore the old position — the landing point is selected and scrolled to by the effect below
   useDocScroll(getScrollEl, reveal ? undefined : scrollTop, onScrollTop, true)
 
-  // 挂载：创建 view；卸载：销毁
+  // Mount: create the view; unmount: destroy it
   useEffect(() => {
     const foldingKeys = new Set<string>()
     const effectiveHistKey = historyKey || label || ''
@@ -348,14 +370,14 @@ export default function SourceEditor({
             ...closeBracketsKeymap,
             ...foldKeymap,
             ...defaultKeymap,
-            // 剔除 CodeMirror 历史扩展自带的非标 Mod-u (undoSelection) 键位映射，
-            // 彻底防止 Ctrl+U 与 Vim 标准翻半页产生重叠冲突并将翻页误作为撤销执行
+            // Remove the non-standard Mod-u (undoSelection) key binding bundled with CodeMirror's history extension,
+            // to fully prevent Ctrl+U from colliding with standard Vim half-page scrolling and being misfired as undo
             ...historyKeymap.filter((k) => k.key !== 'Mod-u' && k.key !== 'Alt-u'),
           ]),
-          // 左侧代码行号与光标当前行背景突出高亮
+          // Highlight the left code line numbers and the current cursor row background
           lineNumbers(),
           highlightActiveLineGutter(),
-          // 代码块折叠：支持 HTML 标签、JS/TS 函数、类、对象、Markdown 节等多语言代码块折叠，并注入平滑过渡动效
+          // Code block folding: supports HTML tags, JS/TS functions, classes, objects, Markdown sections, and other multilingual block folding; injects smooth transition effects
           foldGutter({
             markerDOM(open) {
               const el = document.createElement('span')
@@ -367,7 +389,7 @@ export default function SourceEditor({
               return el
             },
           }),
-          // 拦截代码块折叠动作，在移除代码行前先执行平滑向上收起消散动效，消除瞬间收起突变感
+          // Intercept the block fold action: run a smooth upward collapse fade before removing the code lines, eliminating the snap of an instant collapse
           EditorState.transactionFilter.of((tr) => {
             if (tr.annotation(skipFoldAnim) || tr.docChanged) return tr
             const foldEff = tr.effects.find((e) => e.is(foldEffect))
@@ -387,7 +409,7 @@ export default function SourceEditor({
             const startLine = doc.lineAt(from).number
             const endLine = doc.lineAt(to).number
 
-            // 对可视视口内即将折叠的行执行平滑向上收缩渐隐动画
+            // Run a smooth upward shrink-fade animation on rows about to fold within the visible viewport
             let maxDuration = 160
             try {
               const totalLines = Math.min(endLine, startLine + 35)
@@ -411,14 +433,14 @@ export default function SourceEditor({
                     )
                   }
                 } catch {
-                  // 视口外节点跳过
+                  // Skip nodes outside the viewport
                 }
               }
             } catch {
               maxDuration = 0
             }
 
-            // 收起动画播完后，正式提交带有跳过动效标记的折叠事务
+            // After the collapse animation finishes, formally commit the fold transaction carrying the skip-animation mark
             window.setTimeout(() => {
               foldingKeys.delete(key)
               const v = viewRef.current
@@ -433,23 +455,23 @@ export default function SourceEditor({
 
             return []
           }),
-          // 专业选区绘制图层：在文本下层渲染平滑发光选区，完好保留各 Token 语法高亮
+          // Professional selection drawing layer: renders a smooth glowing selection under the text, preserving each token's syntax highlight intact
           drawSelection(),
-          // 代码块（当前作用域）与当前光标行背景层次突出高亮
+          // Layered highlight for the code block (current scope) and the current cursor row background
           scopeHighlight(),
           highlightActiveLine(),
-          // 平滑移动的虚拟光标动画
+          // Smoothly moving virtual cursor animation
           smoothCursor(),
-          // 符号自动补全（输入 ( [ { " ' ` 自动带出另一半、跳过与删除成对）与括号配对高亮
+          // Symbol auto-completion (typing ( [ { " ' ` brings the other half, skipping and deleting in pairs) and bracket-pair highlight
           closeBrackets(),
           bracketMatching(),
-          // 为不同行的配对符号（{}、[]、()）绘制连贯美观的辅助连接线，同行配对自动剔除
+          // Draw coherent helper connecting lines for paired symbols across lines ({} [] ()); same-line pairs are excluded automatically
           bracketPairGuides(),
-          // 自动缩进：换行继承上一行的缩进，语言有语法的话按语法缩进；缩进单位是两个空格
+          // Auto-indent: a line break inherits the previous line's indentation; where the language has syntax, indent by it; indent unit is two spaces
           indentOnInput(),
           indentUnit.of('  '),
-          // 文本文件默认**自动换行**（2026-12-14 用户口径：长行不该被水平滚动藏起来）；
-          // 仍可 :nowrap / :wrap 实时切换，两个方向都不改文件内容
+          // Text files wrap **by default** (user convention 2026-12-14: long lines should not be hidden by horizontal scroll);
+          // :nowrap / :wrap can still be toggled live; neither direction changes the file content
           wrapComp.of(EditorView.lineWrapping),
           vimComp.of(getVimExtensions(isVimEnabled())),
           readOnlyComp.of([]),
@@ -461,8 +483,8 @@ export default function SourceEditor({
             if (update.docChanged) {
               const next = update.state.doc.toString()
               valueRef.current = next
-              // 只有「不是上层同步进来的」文档变更才是用户编辑。否则一次读盘同步
-              // 就会写出一条暂存，页签上冒出「未保存」。
+              // Only document changes 'not synced in from above' count as user edits; otherwise a disk-read sync
+              // writes out a draft and shows 'unsaved' on the tab.
               const fromUser = update.transactions.some(
                 (tr) => tr.docChanged && !tr.annotation(externalDocSync),
               )
@@ -471,13 +493,13 @@ export default function SourceEditor({
                 if (effectiveHistKey) {
                   debouncedSaveEditorHistory(effectiveHistKey, update.state)
                 }
-                // 若当前编辑的文件即为 .vimrc，实时热应用最新配置
+                // If the file currently edited is .vimrc, apply the latest config live
                 if (label.endsWith('.vimrc') || label.endsWith('_vimrc') || ext === '.vimrc') {
                   loadAndApplyVimrc(next).catch(() => {})
                 }
               }
             }
-            // 实时光标位置与预览画面绑定联动
+            // Live cursor position bound to and synced with the preview
             if (update.selectionSet || update.docChanged) {
               if (cursorRatioRef.current) {
                 const pos = update.state.selection.main.head
@@ -501,7 +523,7 @@ export default function SourceEditor({
                 })
               }
             }
-            // 监听代码块展开动作，为新展示的代码行注入瀑布级平滑渐显与位移下移动画
+            // Listen for block expand actions, injecting a waterfall-level smooth reveal and downward-shift animation into the newly shown code rows
             for (const tr of update.transactions) {
               for (const effect of tr.effects) {
                 if (effect.is(unfoldEffect)) {
@@ -531,7 +553,7 @@ export default function SourceEditor({
                           )
                         }
                       } catch {
-                        // 视口外行节点静默跳过
+                        // Silently skip row nodes outside the viewport
                       }
                     }
                   })
@@ -549,13 +571,15 @@ export default function SourceEditor({
     })
     viewRef.current = view
     view.focus()
-    // 编辑器里的 : 走全局命令栏（唯一命令输入框）；'/' 搜索提示照旧是原生面板
+    // ':' in the editor goes to the global command bar (the only command input); '/' search hints remain the native panel
     installVimPromptBridge(view)
 
     /*
-     * 输入法自动切换（见 lib/imeSwitch）：vim 模式一动就跟着切——进普通/可视模式
-     * 切回英文直通，回插入模式恢复原输入法。监听挂在这份编辑器的 cm 适配器上；
-     * vim 半路才开（compartment 重配）时 cm 可能是后建的那份，所以每次开关都重新认一遍。
+     * IME auto-switch (see lib/imeSwitch): follows Vim mode changes — entering
+     * normal/visual mode switches back to English direct input, returning to insert mode
+     * restores the original IME. The listener attaches to this editor's cm adapter; when
+     * Vim is turned on midway (compartment reconfigure), the cm may be the later-built
+     * one, so it is re-recognized on every toggle.
      */
     type VimCm = {
       on?: (event: string, fn: (ev?: unknown) => void) => void
@@ -566,9 +590,9 @@ export default function SourceEditor({
     const imeModeHandler = (rawEv?: unknown) => {
       const ev = rawEv as { mode?: string } | undefined
       const mode = ev?.mode
-      // 输入法自动切换：进普通/可视模式切英文直通、回插入模式恢复原输入法（lib/imeSwitch）。
-      // 注意这里**绝不 dispatch**——模式事件在 CM update 中途发出，嵌套 dispatch 会炸掉插件
-      // （血案教训，见 lib/imeSwitch 的说明）
+      // IME auto-switch: normal/visual mode switches to English direct input, insert mode restores the original IME (lib/imeSwitch).
+      // Note: **never dispatch here** — the mode event fires mid CM update; a nested dispatch would crash the plugin
+      // (hard-won lesson, see the note in lib/imeSwitch)
       const typing = mode
         ? mode === 'insert' || mode === 'replace'
         : !!imeCm?.state?.vim?.insertMode
@@ -581,20 +605,21 @@ export default function SourceEditor({
         try {
           imeCm.off('vim-mode-change', imeModeHandler)
         } catch {
-          // 安全容错
+          // Safe fallback
         }
       }
       imeCm = cm
       try {
         cm.on('vim-mode-change', imeModeHandler)
       } catch {
-        // 安全容错
+        // Safe fallback
       }
     }
     attachImeModeListener()
     /*
-     * 「定位源码」：选中那段源文并滚到眼前。之后用户可能立刻开始打字，
-     * 光标该落在他要改的那一段上（取件规矩见上面 revealRef 的说明）。
+     * 'Reveal source': select that source section and scroll it into view. The user may
+     * start typing right after; the cursor should land on the section he wants to edit
+     * (claim rules, see the revealRef note above).
      */
     if (reveal) {
       const len = view.state.doc.length
@@ -603,14 +628,14 @@ export default function SourceEditor({
       view.dispatch({ selection: { anchor: from, head: to }, scrollIntoView: true })
       view.focus()
     }
-    // 增强 Vim 翻页滚动为丝滑过渡动画 (Ctrl+U / Ctrl+D / Ctrl+F / Ctrl+B)
+    // Enhance Vim paging scroll with a smooth transition animation (Ctrl+U / Ctrl+D / Ctrl+F / Ctrl+B)
     const patchSmoothVimScroll = (v: EditorView) => {
       const cm = (v as any).cm
       if (cm && !cm.__smoothScrollPatched) {
         cm.__smoothScrollPatched = true
         let smoothTimer: number | null = null
 
-        // 抑制平滑翻页过程中的瞬间同步 scrollIntoView 突跳
+        // Suppress the instant synchronous scrollIntoView jump during smooth paging
         const origScrollIntoView = cm.scrollIntoView?.bind(cm)
         cm.scrollIntoView = (pos?: any, margin?: any) => {
           if (cm.__isSmoothScrolling) {
@@ -665,13 +690,14 @@ export default function SourceEditor({
 
     patchSmoothVimScroll(view)
 
-    // 注册应用级 Vim 冒号命令并挂载当前编辑器的动作桥接
-    // 默认换行（见协议里的 wrapComp），Vim 的 j/k 跟屏幕行走：gj/gk
+    // Register the app-level Vim colon command and mount the current editor's action bridge
+    // Wrap by default (see wrapComp in the protocol); Vim j/k follow screen lines: gj/gk
     let isWrapped = true
     registerVimExCommands()
     /**
-     * 换行状态与 Vim 的 j/k 是绑在一起的：换行时「下一行」= 屏幕下一行（gj/gk），
-     * 不换行时回到真行号。挂载与 :wrap / :nowrap 共用这一份，避免两处各写一遍。
+     * Wrap state and Vim j/k are bound together: when wrapping, 'next line' = next screen
+     * line (gj/gk); when not wrapping, back to real line numbers. Mount and :wrap /
+     * :nowrap share this copy, avoiding writing it twice in two places.
      */
     const mapVimWrapKeys = (enable: boolean) => {
       if (!isVimEnabled()) return
@@ -689,7 +715,7 @@ export default function SourceEditor({
         } catch {}
       }
     }
-    // 默认换行：先挂上 gj/gk，用户开 Vim 时也是「跟屏幕行」
+    // Wrap by default: attach gj/gk first; when the user enables Vim it also 'follows screen lines'
     mapVimWrapKeys(true)
 
     setVimEditorBridge({
@@ -713,7 +739,7 @@ export default function SourceEditor({
       isWrapEnabled: () => isWrapped,
     })
 
-    // 初始化挂载时若已开启 Vim，立即加载并执行 ~/.vimrc
+    // If Vim is already on at initial mount, load and execute ~/.vimrc immediately
     if (isVimEnabled()) {
       patchSmoothVimScroll(view)
       loadAndApplyVimrc().catch(() => {})
@@ -730,7 +756,7 @@ export default function SourceEditor({
         patchSmoothVimScroll(v)
         loadAndApplyVimrc().catch(() => {})
       }
-      // vim 半路才开时 cm 是后建的那份：重新认一遍输入法监听
+      // When Vim turns on midway, the cm is the later-built one: re-recognize the IME listener
       attachImeModeListener()
     })
 
@@ -742,7 +768,7 @@ export default function SourceEditor({
         try {
           imeCm.off('vim-mode-change', imeModeHandler)
         } catch {
-          // 安全容错
+          // Safe fallback
         }
       }
       if (isWrapped && isVimEnabled()) {
@@ -752,7 +778,7 @@ export default function SourceEditor({
           Vim.unmap('j', 'visual')
           Vim.unmap('k', 'visual')
         } catch {
-          // 容错
+          // Fallback
         }
       }
       setVimEditorBridge(null)
@@ -760,11 +786,11 @@ export default function SourceEditor({
       view.destroy()
       viewRef.current = null
     }
-    // value / onChange / placeholder 都走 ref 或按初值：这只 effect 一辈子只跑一次
+    // value / onChange / placeholder all go through refs or initial values: this effect runs only once in its lifetime
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // 监听实时定位广播（支持已挂载实例再次跳转）
+  // Listen for the live reveal broadcast (supports jumping again for already mounted instances)
   useEffect(() => {
     return subscribeSourceReveal((key, rev) => {
       if (revealKey && key === revealKey && viewRef.current) {
@@ -778,9 +804,9 @@ export default function SourceEditor({
     })
   }, [revealKey])
 
-  // 外部改动（暂存被撤、外部文件被换）：与编辑器当前内容不一致才整段替换。
-  // 只差 CRLF / LF 不算不一致：CodeMirror 内部已经是 LF，重放一遍既会污染撤销栈，
-  // 还会被 updateListener 误当成用户输入（见 externalDocSync）。
+  // External change (draft discarded, external file swapped): replace the whole text only when it mismatches the editor's current content.
+  // A difference of CRLF / LF alone does not count as a mismatch: CodeMirror is internally LF already; replaying it would pollute the undo stack,
+  // and be mistaken for user input by updateListener (see externalDocSync).
   useEffect(() => {
     const view = viewRef.current
     if (!view) return
@@ -791,7 +817,7 @@ export default function SourceEditor({
     })
   }, [value])
 
-  // 只读：走 compartment 重配，不重建实例
+  // Read-only: go through a compartment reconfigure, no instance rebuild
   useEffect(() => {
     const view = viewRef.current
     if (!view) return
@@ -800,7 +826,7 @@ export default function SourceEditor({
     })
   }, [readOnly])
 
-  // 语言：按扩展名加载（异步——语言解析器是本地按需的 ESM 包）
+  // Language: loaded by extension (async — language parsers are local on-demand ESM packages)
   useEffect(() => {
     let alive = true
     void languageExtensions(ext).then((extensions) => {
@@ -812,7 +838,7 @@ export default function SourceEditor({
     }
   }, [ext])
 
-  // 字号系数：直接写在根元素上，与预览共用同一个设置
+  // Font-size factor: written directly on the root element, shared with the preview setting
   useEffect(() => {
     const view = viewRef.current
     if (view) view.dom.style.fontSize = Math.round(14.04 * scale * 10) / 10 + 'px'
@@ -826,7 +852,7 @@ export default function SourceEditor({
     setZoomPct(Math.round((scale ?? 1) * 100))
   }, [scale])
 
-  // Ctrl + 滚轮调节编辑模式源码字号
+  // Ctrl + wheel adjusts the edit-mode source font size
   useEffect(() => {
     const el = hostRef.current
     if (!el) return
@@ -860,13 +886,7 @@ export default function SourceEditor({
 
   return (
     <div className="print-flat relative flex min-h-0 flex-1 flex-col bg-card moji-tab-transition">
-      {/*
-        字数、VIM 指示与保存状态：绝对定位钉在**编辑器底部独占一行**（原右上角，
-        用户口径 2026-11-14 挪到下面）。编辑器的 cm-content 底部内边距 24px 恰好让出
-        这一行——正文滚到底，最后一行也在它上面，永远压不住字。保存状态跟着字数一起
-        搬——它俩本来就是同一条读数（「这份文档现在多大、存了没」），拆两处更难找。
-        编辑模式统计的是源码字符，不是渲染后的可视字数。
-      */}
+      {/*         Word count, VIM indicator, and save status: absolutely pinned to **its own row at         the editor bottom** (was top-right; moved below per user convention 2026-11-14). The         editor's cm-content bottom padding of 24px leaves exactly this row — when the body         scrolls to the bottom, the last line stays above it, never covered. Save status         moved together with the word count — the two are the same reading ('how big this doc         is now, and saved or not'), harder to find when split apart. Edit mode counts source         characters, not the rendered visible word count.       */}
       <div
         title={label}
         className="no-print pointer-events-none absolute inset-x-0 bottom-0 z-20 flex h-6 items-center justify-end gap-1.5 border-t border-line/40 bg-card/85 px-3 text-[11px] text-ink-faint backdrop-blur-xs select-none"

@@ -1,5 +1,6 @@
 /**
- * 内置浏览器（网页页签）的英文分片：键 = 界面里的中文原文（见 src/i18n 的中文键方案）。
+ * English slice for the built-in browser (web tab): keys are the Chinese source strings
+ * (see the Chinese-key scheme in src/i18n).
  */
 const dict: Record<string, string> = {
   '新网页页签': 'New web tab',

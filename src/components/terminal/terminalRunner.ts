@@ -1,12 +1,18 @@
 /**
- * terminalRunner: 负责原生集成终端底层系统进程生命周期管理与实时流式输出调度。
+ * terminalRunner: manages the underlying native integrated terminal system process
+ * lifecycle and schedules live streaming output.
  *
- * 核心机制：
- * 1. 跨平台参数构造：针对 powershell、cmd、bash 正确打包参数与环境变量（FORCE_COLOR=1, PYTHONUNBUFFERED=1, UTF-8代码页）；
- * 2. 毫秒级双工流式输出：监听主进程 onData 事件，逐块清洗 ANSI 并实时推送至终端流缓冲；
- * 3. 强力 PID 绑定与树级中断：真实捕获底层 PID，支持 Ctrl+C 发送任务树级 kill 信号立即中断；
- * 4. 退出状态监听与保底清理：监听 onExit 与心跳轮询，进程退出后自动释放任务资源并归还 Prompt 控制权；
- * 5. 跨平台编码护航：注入 CP65001 与 UTF-8 输入输出编码，彻底杜绝中文乱码。
+ * Core mechanisms:
+ * 1. Cross-platform argument construction: package args and env vars correctly for
+ *    powershell, cmd, bash (FORCE_COLOR=1, PYTHONUNBUFFERED=1, UTF-8 code page);
+ * 2. Millisecond duplex streaming output: listen to the main process onData events,
+ *    clean ANSI per chunk and push to the terminal stream buffer live;
+ * 3. Strong PID binding and tree-level interrupt: capture the real underlying PID,
+ *    support sending a task-tree kill signal on Ctrl+C to interrupt immediately;
+ * 4. Exit-state watch and fallback cleanup: listen to onExit and heartbeat polling;
+ *    after process exit release task resources automatically and return prompt control;
+ * 5. Cross-platform encoding guard: inject CP65001 and UTF-8 I/O encoding, eliminating
+ *    Chinese mojibake.
  */
 
 import { cleanTerminalText } from './ansi'
@@ -53,7 +59,7 @@ export function buildProcessArgs(shell: ShellKind, cmd: string): { command: stri
       args: ['-c', trimmed],
     }
   }
-  // 默认 PowerShell: 强制设定当前控制台输入输出流与代码页为 UTF-8
+  // Default PowerShell: force the current console I/O streams and code page to UTF-8
   const utf8Setup =
     '[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new(); [Console]::InputEncoding = [System.Text.UTF8Encoding]::new(); $OutputEncoding = [System.Text.UTF8Encoding]::new(); chcp 65001 >$null; '
   return {
@@ -63,8 +69,9 @@ export function buildProcessArgs(shell: ShellKind, cmd: string): { command: stri
 }
 
 /**
- * 将增量终端输出合并追加到现有行列表。
- * 若上一行未换行，则合并至上一行；并限制最大缓存行数防止内存溢出。
+ * Merge incremental terminal output and append to the existing row list.
+ * If the last line has not broken, merge into it; cap the max cached rows to prevent
+ * memory overflow.
  */
 export function appendTerminalOutput(prevLines: string[], rawChunk: string): string[] {
   const cleaned = cleanTerminalText(rawChunk)
@@ -80,7 +87,7 @@ export function appendTerminalOutput(prevLines: string[], rawChunk: string): str
   const lastIdx = lines.length - 1
   const lastLine = lines[lastIdx]
 
-  // 若最后一行不以换行符结尾，将其与新内容拼接
+  // If the last line does not end with a newline, append it to the new content
   if (!lastLine.endsWith('\n')) {
     lines[lastIdx] = lastLine + cleaned
   } else {
@@ -105,7 +112,7 @@ export interface RunStreamingCommandParams {
 }
 
 /**
- * 启动一个原生命令并接入实时流式输出
+ * Launch a native command and connect live streaming output
  */
 export async function startStreamingCommand(
   params: RunStreamingCommandParams,
@@ -123,7 +130,7 @@ export async function startStreamingCommand(
       command,
       args,
       cwd: params.cwd || undefined,
-      timeoutMs: 3600000, // 允许常驻 1 小时，由用户 Ctrl+C 自行决定何时中断
+      timeoutMs: 3600000, // Allow resident for 1 hour; the user decides when to interrupt with Ctrl+C
       trusted: true,
       env: {
         FORCE_COLOR: '1',
@@ -144,7 +151,7 @@ export async function startStreamingCommand(
     const processId: string = createRes.process_id
     let isTerminated = false
 
-    // 资源清理器
+    // Resource cleaner
     const cleanup = () => {
       if (isTerminated) return
       isTerminated = true
@@ -154,14 +161,14 @@ export async function startStreamingCommand(
       void np.delete(processId).catch(() => {})
     }
 
-    // 1. 订阅实时流式 stdout / stderr 输出
+    // 1. Subscribe to live streaming stdout / stderr output
     const unsubData = np.onData?.((payload) => {
       if (payload.process_id === processId && payload.text) {
         params.onData(payload.text)
       }
     })
 
-    // 2. 订阅退出事件
+    // 2. Subscribe to exit events
     const unsubExit = np.onExit?.((payload) => {
       if (payload.process_id === processId) {
         cleanup()
@@ -169,7 +176,7 @@ export async function startStreamingCommand(
       }
     })
 
-    // 3. 心跳检测保底轮询（每 400ms 检查是否异常中断或已退出，防止 IPC 事件丢失）
+    // 3. Heartbeat fallback polling (check every 400ms for abnormal interrupt or exit, in case IPC events are lost)
     const pollTimer = setInterval(async () => {
       if (isTerminated) return
       try {
@@ -184,7 +191,7 @@ export async function startStreamingCommand(
       }
     }, 400)
 
-    // 4. 启动进程
+    // 4. Launch the process
     const startRes = await np.start(processId)
     if (!startRes?.ok) {
       cleanup()

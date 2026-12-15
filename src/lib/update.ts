@@ -1,13 +1,17 @@
 /**
- * 自动更新的渲染层入口。
+ * Renderer-side entry for auto-update.
  *
- * 这一层**不做任何判定**——查没查到、下没下完、能不能装，全由主进程说了算
- * （见 electron/update.ts）。这里只做三件界面的事：
+ * This layer **makes no decisions** — whether a check found something, whether the
+ * download finished, whether it can be installed, all up to the main process (see
+ * electron/update.ts). It does three UI things:
  *
- * 1. 把主进程推过来的状态收成一份快照，供组件订阅（桥只订阅一次，几处用都行）；
- * 2. 把失败原因翻译成人话——机器可读的原因归主进程，
- *    该说「检查一下网络」还是「作者还没发布过」，取决于界面上能给出什么动作；
- * 3. 把更新说明（GitHub Release 正文，**是 HTML**）消毒成能安全塞进 DOM 的东西。
+ * 1. Collect the state pushed from the main process into one snapshot for components to
+ *    subscribe (the bridge subscribes once, usable in several places);
+ * 2. Translate failure reasons into plain language — machine-readable reasons stay
+ *    with the main process; whether to say 'check the network' or 'the author hasn't
+ *    released yet' depends on what action the UI can offer;
+ * 3. Sanitize the release notes (GitHub Release body, **HTML**) into something safe to
+ *    stuff into the DOM.
  */
 
 import DOMPurify from 'dompurify'
@@ -17,7 +21,7 @@ import { native, type UpdateChannel, type UpdateFail, type UpdateState } from '.
 
 export type { UpdateChannel, UpdateFail, UpdateState }
 
-/* ---------- 快照 ---------- */
+/* ---------- Snapshot ---------- */
 
 let snapshot: UpdateState | null = null
 const listeners = new Set<() => void>()
@@ -29,13 +33,14 @@ function publish(next: UpdateState): void {
   for (const notify of listeners) notify()
 }
 
-/** 当前是否处于开发者模拟更新状态 */
+/** Whether currently in developer simulated-update state */
 export function isMockUpdateActive(): boolean {
   return mockActive && snapshot?.phase === 'ready'
 }
 
 /**
- * 开发者模式：模拟新版本下载完成推送（用于测试顶栏按钮、Tip 与更新弹窗 UI）。
+ * Developer mode: simulate a new-version download-complete push (for testing the
+ * top-bar button, tip, and update dialog UI).
  */
 export function mockUpdatePush(custom?: Partial<UpdateState>): void {
   mockActive = true
@@ -71,7 +76,7 @@ export function mockUpdatePush(custom?: Partial<UpdateState>): void {
 }
 
 /**
- * 清除开发者模拟更新状态并复位为空闲。
+ * Clear the developer simulated-update state and reset to idle.
  */
 export function clearMockUpdate(): void {
   mockActive = false
@@ -84,11 +89,13 @@ export function clearMockUpdate(): void {
 }
 
 /**
- * 桥只订阅一次。
+ * The bridge subscribes once.
  *
- * 顶栏的入口与确认弹窗都要读这份状态，各订阅一次的话主进程那边会多出一堆
- * 监听器（而且它们迟早会不同步）。这里收成模块级的一份快照，组件用
- * useSyncExternalStore 订阅它——与 lib/closeBehavior、lib/staticView 同一套路。
+ * Both the top-bar entry and the confirmation dialog read this state; subscribing
+ * separately would leave the main process with a pile of listeners (and they'd drift
+ * out of sync sooner or later). Here it's collected into one module-level snapshot,
+ * which components subscribe to via useSyncExternalStore — same scheme as
+ * lib/closeBehavior and lib/staticView.
  */
 function ensureStarted(): void {
   if (started) return
@@ -101,7 +108,7 @@ function ensureStarted(): void {
       .catch((err: unknown) => console.warn('[update] 读取更新状态失败：', err))
     bridge.update.onState(publish)
   } catch (err) {
-    // 不在 Electron 里（比如直接用浏览器打开 dist/index.html）：没有更新这回事
+    // Not inside Electron (e.g. opening dist/index.html directly in a browser): there's no such thing as an update
     console.warn('[update] 没有原生桥，自动更新不可用：', err)
   }
 }
@@ -116,14 +123,14 @@ function subscribe(notify: () => void): () => void {
 
 const getSnapshot = (): UpdateState | null => snapshot
 
-/** 当前更新状态；null = 还没从主进程拿到（第一帧） */
+/** Current update state; null = not yet received from the main process (first frame) */
 export function useUpdateState(): UpdateState | null {
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
 }
 
-/* ---------- 动作 ---------- */
+/* ---------- Actions ---------- */
 
-/** 手动查一次。已经有更新在下载时主进程会原样返回，不会重复下 */
+/** Check manually once. If an update is already downloading, the main process returns as-is; no duplicate download */
 export async function checkForUpdates(): Promise<UpdateState | null> {
   try {
     const next = await native().update.check()
@@ -136,10 +143,11 @@ export async function checkForUpdates(): Promise<UpdateState | null> {
 }
 
 /**
- * 下载查到的那个新版本。
+ * Download the new version that was found.
  *
- * 只有关掉「自动检查更新」之后才会用得上：那时查到新版本会停在「可下载」，
- * 由用户点一下再下。开着自动更新时它已经在下或下好了，调用不会有任何效果。
+ * Only useful after turning off 'automatic check for updates': then a found new version
+ * stops at 'downloadable' and the user clicks to download. With auto-update on it's
+ * already downloading or done, so the call has no effect.
  */
 export async function downloadUpdate(): Promise<UpdateState | null> {
   try {
@@ -152,12 +160,13 @@ export async function downloadUpdate(): Promise<UpdateState | null> {
   }
 }
 
-/* ---------- 自动更新开关（全局设置，跟机器走） ---------- */
+/* ---------- Auto-update toggle (global setting, follows the machine) ---------- */
 
 /**
- * 读一次「自动检查更新」。**没有本地缓存**：这个开关只有一处界面在用，
- * 而真正按它办事的是主进程（启动检查与轮询都在那边），缓存一份只会多一处
- * 可能与主进程不一致的地方。
+ * Read 'automatic check for updates' once. **No local cache**: this toggle is used by
+ * only one UI place, and the main process actually acts on it (startup check and
+ * polling both live there); caching a copy only adds one more place that may drift
+ * from the main process.
  */
 export async function loadAutoUpdate(): Promise<boolean> {
   try {
@@ -168,7 +177,7 @@ export async function loadAutoUpdate(): Promise<boolean> {
   }
 }
 
-/** 改开关；以主进程存盘后返回的值为准 */
+/** Change the toggle; the value returned after the main process persists wins */
 export async function setAutoUpdate(value: boolean): Promise<boolean> {
   try {
     return await native().update.setAuto(value)
@@ -178,12 +187,13 @@ export async function setAutoUpdate(value: boolean): Promise<boolean> {
   }
 }
 
-/* ---------- 更新策略（正式版 / 尝鲜版，全局设置，跟机器走） ---------- */
+/* ---------- Update channel (stable / prerelease, global setting, follows the machine) ---------- */
 
 /**
- * 读一次「更新策略」。与自动更新开关同一套路：**没有本地缓存**——
- * 真正按它办事的是主进程（取哪一档版本、让不让下载都在那边），
- * 缓存一份只会多一处可能与主进程不一致的地方。
+ * Read the 'update channel' once. Same scheme as the auto-update toggle: **no local
+ * cache** — the main process actually acts on it (which channel to take, whether to
+ * allow download); caching a copy only adds one more place that may drift from the
+ * main process.
  */
 export async function loadChannel(): Promise<UpdateChannel> {
   try {
@@ -195,8 +205,9 @@ export async function loadChannel(): Promise<UpdateChannel> {
 }
 
 /**
- * 切更新策略；以主进程存盘后返回的值为准。
- * 主进程那边顺手做的事（清旧状态、按新策略重新认定一次）见 electron/update.ts。
+ * Switch update channel; the value returned after the main process persists wins.
+ * What the main process does along the way (clear old state, re-evaluate once under
+ * the new channel) is in electron/update.ts.
  */
 export async function setChannel(value: UpdateChannel): Promise<UpdateChannel> {
   try {
@@ -208,15 +219,16 @@ export async function setChannel(value: UpdateChannel): Promise<UpdateChannel> {
 }
 
 /**
- * 这个版本号是不是尝鲜版（预发布）。**只用于显示**——真正决定收哪一档版本、
- * 让不让下载的是主进程（见 electron/update-core.ts 的 channelAllowsVersion）。
- * 判据与发布侧同源：版本号里有 `-` 就是尝鲜版（vX.Y.Z-beta.N）。
+ * Whether this version is a prerelease. **Display only** — the main process decides
+ * which channel version to accept and whether to allow download (see channelAllowsVersion
+ * in electron/update-core.ts). The criterion is same-source as the release side: a
+ * `-` in the version number means prerelease (vX.Y.Z-beta.N).
  */
 export function isPrereleaseVersion(version?: string): boolean {
   return !!version && version.includes('-')
 }
 
-/** 立即更新：主进程会关掉应用、静默安装、装完自动启动。返回后界面通常已经没了 */
+/** Update now: the main process closes the app, installs silently, and relaunches when done; after returning, the UI is usually gone */
 export async function installUpdate(): Promise<{ ok: boolean }> {
   try {
     return await native().update.install()
@@ -226,7 +238,7 @@ export async function installUpdate(): Promise<{ ok: boolean }> {
   }
 }
 
-/** 在系统浏览器里打开这次更新的发布页 */
+/** Open this update's release page in the system browser */
 export async function openReleasePage(): Promise<boolean> {
   try {
     return await native().update.openRelease()
@@ -236,19 +248,22 @@ export async function openReleasePage(): Promise<boolean> {
   }
 }
 
-/* ---------- 文案 ---------- */
+/* ---------- Copy ---------- */
 
 /**
- * 更新失败 → 给用户看的一句话。
+ * Update failure → one sentence for the user.
  *
- * 这些原因对应**完全不同的下一步动作**。
- * 「连不上 GitHub」让人去查网络，「仓库里还没有正式发布」是作者那边的事，
- * 而「校验对不上」要认真对待（下载被换过，或者发布时两个文件不同步）。
- * 全部说成「更新失败」，用户只能来问，而卖家也只能猜。
+ * These reasons correspond to **very different next actions**. 'Can't reach GitHub'
+ * sends the user to check the network; 'no stable release in the repo yet' is the
+ * author's side; 'checksum mismatch' must be taken seriously (the download was
+ * tampered with, or the two files were out of sync at release). Calling it all 'update
+ * failed' leaves the user asking, and the seller guessing.
  */
 /*
- * 失败原因 → 人话。静态分支的键已在 shell 分片登记，显示处（更新面板与弹窗）也包了 t()；
- * http 分支是「前缀 + detail」的动态拼接，显示侧包不住，在这里参数化并登记进 lib 分片。
+ * Failure reason → plain language. Static branch keys are already registered in the
+ * shell slice, and display sites (update panel and dialog) wrap t(); the http branch is
+ * a dynamic 'prefix + detail' join the display side can't wrap, so it's parameterized
+ * here and registered in the lib slice.
  */
 export function updateFailText(reason: UpdateFail | undefined, detail?: string): string {
   switch (reason) {
@@ -274,8 +289,9 @@ export function updateFailText(reason: UpdateFail | undefined, detail?: string):
 }
 
 /**
- * 字节数 → 人话。用**十进制**单位（1 MB = 1000 KB）：发布页上 GitHub 显示的就是
- * 这个口径，两处数字对得上，用户不会以为下错了包。
+ * Bytes → plain language. Uses **decimal** units (1 MB = 1000 KB): that's the scheme
+ * GitHub shows on the release page, so the two numbers match and the user won't think
+ * the wrong package was downloaded.
  */
 export function formatBytes(n?: number): string {
   if (typeof n !== 'number' || !Number.isFinite(n) || n <= 0) return '—'
@@ -285,13 +301,13 @@ export function formatBytes(n?: number): string {
   return (n / 1e9).toFixed(2) + ' GB'
 }
 
-/** 下载速度：与 formatBytes 同一口径，后面缀上 /秒 */
+/** Download speed: same scheme as formatBytes, suffixed with /sec */
 export function formatSpeed(n?: number): string {
   const text = formatBytes(n)
   return text === '—' ? text : text + '/s'
 }
 
-/** 「关于」页与弹窗里显示的那行小字：多久之前查的（键已在 shell 分片登记） */
+/** The small line shown in the About page and dialog: how long ago the check ran (key already registered in the shell slice) */
 export function updateCheckedText(checkedAt?: number): string {
   if (!checkedAt) return t('还没有检查过')
   const diff = Date.now() - checkedAt
@@ -303,14 +319,16 @@ export function updateCheckedText(checkedAt?: number): string {
   return t('{0} 天前检查过', Math.floor(hour / 24))
 }
 
-/* ---------- 更新说明 ---------- */
+/* ---------- Release notes ---------- */
 
 /**
- * 更新说明的白名单：只留 GitHub Release 正文里真正会出现的那几样。
+ * Allowlist for release notes: keep only the few things that really appear in the
+ * GitHub Release body.
  *
- * 为什么给这么窄的一张表（而不是复用文档那套宽松配置）：这段 HTML 是从网上取回来的，
- * 而它要贴进的是应用自己的界面。文档那套之所以放行 style/svg，是因为「Agent 写的内容
- * 可信」——那份内容写进的是用户自己的笔记。发布说明没有这个前提。
+ * Why such a narrow table (instead of reusing the document's loose config): this HTML
+ * comes back from the web, yet it's pasted into the app's own UI. The document config
+ * allows style/svg because 'Agent-written content is trusted' — that content goes into
+ * the user's own notes. Release notes have no such premise.
  */
 const NOTES_TAGS = [
   'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
@@ -321,15 +339,17 @@ const NOTES_TAGS = [
   'table', 'thead', 'tbody', 'tr', 'th', 'td',
   'a', 'img',
 ]
-/** href/title 给链接，src/alt 给截图（发布说明里常带对比图）。故意**不放行** target/rel */
+/** href/title for links, src/alt for screenshots (release notes often carry comparison images). target/rel are deliberately **not** allowed */
 const NOTES_ATTR = ['href', 'title', 'src', 'alt']
 
 /**
- * 消毒后的更新说明；没有内容时返回 null（界面上就别占那块地方了）。
+ * Sanitized release notes; null when there's no content (the UI then leaves that area
+ * out).
  *
- * 链接一律补上 target=_blank：主进程给窗口装了 setWindowOpenHandler
- * （见 electron/main.ts），带这个属性的链接会交给系统浏览器打开；
- * 不补的话点一下会让当前页面直接跳走——应用界面被一个网页顶掉。
+ * Links always get target=_blank: the main process installed a setWindowOpenHandler on
+ * the window (see electron/main.ts), so links with this attribute open in the system
+ * browser; without it, a click makes the current page jump away — the app UI replaced
+ * by a web page.
  */
 export function notesHtml(notes?: string): string | null {
   const raw = notes?.trim()

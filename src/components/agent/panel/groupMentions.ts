@@ -1,10 +1,11 @@
 /**
- * 群聊 @ 名单解析（纯函数，单独成文件避免组件文件导出函数触发 fast-refresh 警告）。
+ * Group-chat @ mention parsing (pure function, in its own file so exporting functions from a
+ * component file does not trigger fast-refresh warnings).
  */
 import { hasMentionOf } from '../../../learn/roleWork/groupTargets'
 import type { GroupChatAgent } from './GroupChatPanel'
 
-/** 群聊里一条消息命中了哪些 agent：只认正文里完整出现的 `@名字 `（名字后必须有分隔空格） */
+/** Which agents a group message mentions: only a fully appearing `@name ` in the body (a separating space must follow the name) */
 export function mentionedAgentsOf(text: string, agents: GroupChatAgent[]): GroupChatAgent[] {
   const out: GroupChatAgent[] = []
   for (const agent of agents) {

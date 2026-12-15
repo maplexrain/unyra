@@ -1,8 +1,10 @@
 /**
- * 沙箱 ops 的依赖形状：宿主注入什么能力（磁盘、画像、网页、出题），这一层又向 store 要什么。
+ * Sandbox ops dependency shape: what capabilities the host injects (disk, persona, web, exam
+ * authoring), and what this layer asks from the store.
  *
- * 从 learn/agentOps 拆出来（见 docs/refactor-plan.md 3.5）：每一组 ops 与调用方都要用这些类型，
- * 单独成文件，看形状时不必翻实现。
+ * Split out of learn/agentOps (see docs/refactor-plan.md 3.5): each ops group and its callers
+ * use these types; a separate file means reading the shape without flipping through the
+ * implementation.
  */
 
 import type { SandboxOptions, WebOps } from '../../agent/tools'
@@ -16,100 +18,108 @@ import type { UserProfile } from '../../user/types'
 export interface AgentOpsDeps {
   getLatest: () => LearnStore
   set: (store: LearnStore) => void
-  /** 这一轮冲着哪个节点来（沙箱里的「当前节点」） */
+  /** Which node this turn targets (the 'current node' in the sandbox) */
   nodeId: () => string | null
-  /** 这一轮所属的目标（会话与 path 的基准） */
+  /** The goal this turn belongs to (baseline for session and path) */
   goalId: () => string
   /**
-   * 节点通道的业务守卫（可省）：create / update 之前问一句（回拒绝原因或 null 放行）。
-   * 当前唯一的守卫是出题阶段闸门——有考试等着判分时不许再出新卷（见 workspace 的接线）。
+   * Node-channel business guard (optional): asked before create / update (returns a rejection
+   * reason or null to allow). The only current guard is the exam-authoring phase gate — no new
+   * paper may be authored while a paper waits to be graded (see the wiring in workspace).
    */
   nodeGuard?: (action: 'create' | 'edit', kind: string, payload: unknown) => string | null
-  /** 节点编辑成功后的回调（可省）：出卷后的视觉自检这类宿主动作挂这里 */
+  /** Post-node-edit success callback (optional): host actions like the visual self-check after authoring a paper hang here */
   afterNodeEdit?: (uuid: string, kind: string) => void
-  /** 当前节点的临时变量视图；不注入就没有 tmp 这一组 */
+  /** Current node's temp variable view; no tmp set when not injected */
   tmp?: () => { nodeId?: string; entries: Record<string, TmpEntry>; onChange: (next: Record<string, TmpEntry>) => void }
-  /** 出题 / 读卷 / 阅卷；不注入就没有 exam 这一组 */
+  /** Exam authoring / reading / grading; no exam set when not injected */
   exam?: SandboxOptions['exam']
   /**
-   * 应用路径上下文（api.pathlist 的料）：用户根 / 数据根 / 当前目标 / 当前 agent。
-   * 给的是函数——名册里的 resolver 在调用那一刻才问它。
+   * App path context (input for api.pathlist): user root / data root / current goal / current
+   * agent. Given as a function — the roster's resolver asks it only at call time.
    */
   paths?: () => PathListContext
   /**
-   * 当前 agent 挂的 MCP 服务器（api.mcp 的料）：同样是函数，调用那一刻才问。
-   * 不注入就没有 mcp 这一组（Node 探针与不关心 MCP 的宿主照常跑）。
+   * MCP servers attached to the current agent (input for api.mcp): likewise a function, asked at
+   * call time. No mcp set when not injected (Node probes and hosts that do not care about MCP run
+   * as usual).
    */
   mcp?: () => McpServerConfig[]
-  /** 学习者画像的读写（落在 user/store 上）；不注入就没有 userInfo 这一组 */
+  /** Learner persona read/write (on user/store); no userInfo set when not injected */
   userInfo?: UserInfoIo
   /**
-   * 读网页（web.*）：不注入就没有这一组。
+   * Web reading (web.*): no this set when not injected.
    *
-   * 与 UserInfoIo 同一条道理——抓取要网络、落盘要 storage，
-   * 这里只把界面层给的实现接上去，agentOps 自己仍然可以在 Node 里裸跑。
+   * Same reasoning as UserInfoIo — fetching needs network, persisting needs storage; here only the
+   * implementation the UI layer provides is wired in, and agentOps can still run bare in Node.
    */
   web?: WebOps
   /**
-   * 看图（顶层 api.see，见 learn/see）：不注入就没有这个顶层 api。
+   * Image viewing (top-level api.see, see learn/see): no this top-level api when not injected.
    *
-   * 它要 DOM（归一化图片）与原生桥（取网络图片字节），所以由界面层注入；
-   * Node 探针里用桩补位（名单检查只问「api 在不在」）。
+   * It needs the DOM (normalized image) and the native bridge (fetching network image bytes), so
+   * the UI layer injects it; Node probes fill it with a stub (roster checks only 'is the api
+   * present').
    */
   see?: SandboxOptions['see']
   /**
-   * wf.invoke 的落点（见 WorkflowOps.invoke）：沙箱里触发工作流只是**排队**，
-   * 真正起那一轮的是宿主（一轮对话里就是 useAgent 的 runWorkflow）。
+   * Where wf.invoke lands (see WorkflowOps.invoke): triggering a workflow in the sandbox only
+   * **queues**; the host starts that turn (in one conversation, useAgent's runWorkflow).
    *
-   * 为什么不在这里直接跑：工作流的指令要作为一条新的 user 消息进上下文，
-   * 而调用它的那一轮还在跑——在正在跑的循环底下插一条用户消息是不行的。
-   * 不注入时 wf.invoke 回一句「这个执行环境触发不了」（超级文档的桥那一侧就是如此）。
+   * Why not run it directly here: the workflow's instruction must enter the context as a new user
+   * message, while the turn calling it is still running — inserting a user message under a running
+   * loop is not allowed. When not injected, wf.invoke returns 'this execution environment cannot
+   * trigger it' (the super-doc bridge side is like that).
    */
   invokeWorkflow?: (ref: string, opts: { params?: Record<string, string | number> }) => unknown
-  /** 新只读工作流面（workflow.list/get）；role 注入，work 不注入 */
+  /** New read-only workflow face (workflow.list/get); injected by role, not by work */
   workflow?: WorkflowReadOps
   /**
-   * wf.* 的授权面（智能体团队分工，见 agent/agentProfile 的 AgentWfGrant）：
-   * builtin = 这位声部固定可触发的内置规程；registered = 登记条目的白名单
-   * （null = 全部可用，只对导师成立）。缺省 = 不设限（子代理 / 超级文档桥的老口径）。
-   * 越权触发在 invoke 当场拒绝并说明去哪儿放开。
+   * wf.* authorization face (agent team division, see AgentWfGrant in agent/agentProfile):
+   * builtin = built-in procedures this voice may trigger fixed; registered = whitelist of
+   * registered entries (null = all available, holds for tutor only). Default = unrestricted
+   * (legacy rule for sub-agents / super-doc bridge). Unauthorized triggers are rejected on the
+   * spot in invoke with a note on where to open it up.
    */
   workflowGrant?: AgentWfGrant
   /**
-   * role 层的已注册智能体名录（agent.list）。不注入就没有这一组；
-   * work 层不注入它（work 不需要查团队名册）。
+   * Role-layer registered agent roster (agent.list). No this set when not injected; the work
+   * layer does not inject it (work need not query the team roster).
    */
   agent?: SandboxOptions['agent']
   /**
-   * role 层的 work 管理面（work.*）。不注入就没有这一组；
-   * work 层不注入它（work 不能再派 work）。
+   * Role-layer work management face (work.*). No this set when not injected; the work layer does
+   * not inject it (work cannot dispatch work again).
    */
   work?: SandboxOptions['work']
-  /** role 层的通道发送面（chat.send）。work 层不注入。 */
+  /** Role-layer channel send face (chat.send). Not injected into the work layer. */
   chat?: SandboxOptions['chat']
-  /** work 层的唯一回传面（host.send）。role 层不注入。 */
+  /** Work layer's single return face (host.send). Not injected into the role layer. */
   host?: SandboxOptions['host']
   /**
-   * execute 通道的 api 组放行面（智能体团队分工的运行时清单，见 agent/agentProfile 的
-   * agentRuntimeApiAllow）：组名 + 放行的顶层函数名。不给 = 不设限
-   * （子代理 / 超级文档桥的老口径；导师之外的声音部都给）。
+   * execute-channel api group allow face (runtime roster for agent team division, see
+   * agentRuntimeApiAllow in agent/agentProfile): group name + allowed top-level function names.
+   * Unset = unrestricted (legacy rule for sub-agents / super-doc bridge; given to all voices but
+   * the tutor).
    */
   apiAllow?: readonly string[]
-  /** 组内方法白名单（与 apiAllow 同用；role 的 node 只读靠它硬拦） */
+  /** In-group method whitelist (used alongside apiAllow; the role's node read-only is hard-blocked by it) */
   apiMethods?: Record<string, string[]>
   /**
-   * 前台层标记：越界调用（api.ask、node 写入）在 execute 通道口回
-   * `FOREGROUND_RESTRICTED` + 替代路径（见 agent/sandbox/execute）。work 不设它。
+   * Foreground-layer flag: out-of-bounds calls (api.ask, node writes) return
+   * `FOREGROUND_RESTRICTED` + an alternate path at the execute channel entry (see
+   * agent/sandbox/execute). work does not set it.
    */
   foreground?: boolean
 }
 
 /**
- * 画像的读写能力（见 user/fields、user/store）。
+ * Persona read/write capability (see user/fields, user/store).
  *
- * 与 UserInfoIo 同样的道理：agentOps 要能在 Node 里裸跑（scripts/agent-ops.test.ts），
- * 所以「画像存在哪、怎么写盘」由界面层注入，这里只做校验与措辞。
- * update 回更新后的画像（写盘失败 / 没有当前用户时回 null）。
+ * Same reasoning as UserInfoIo: agentOps must run bare in Node (scripts/agent-ops.test.ts), so
+ * 'where the persona lives, how it persists' is injected by the UI layer; here only validation
+ * and wording are done. update returns the updated persona (null on persist failure / no
+ * current user).
  */
 export interface UserInfoIo {
   read: () => UserProfile | null
@@ -117,17 +127,21 @@ export interface UserInfoIo {
 }
 
 /**
- * 工作区目录的磁盘能力（workspace.*，见 learn/ops/workspace）：由界面层注入。
+ * Workspace directory disk capability (workspace.*, see learn/ops/workspace): injected by the UI
+ * layer.
  *
- * 与 UserInfoIo 同一条纪律：agentOps 要能在 Node 里裸跑（scripts/agent-ops.test.ts 的探针），
- * 磁盘那一层可以换成假的。路径是「相对当前用户」的（docs/…/workspace/…），uid 前缀由实现补；
- * 结果形状与主进程的 storage:list/read/write 一致，错误原样透传给模型。
+ * Same discipline as UserInfoIo: agentOps must run bare in Node (the probe in
+ * scripts/agent-ops.test.ts), and the disk layer can be swapped for a fake one. Paths are
+ * 'relative to current user' (docs/…/workspace/…); the uid prefix is added by the implementation;
+ * result shape matches the main process's storage:list/read/write, errors passed through
+ * verbatim to the model.
  */
 
 
 /**
- * createExecuteTool 需要的宿主能力：沙箱选项里除去 timeoutMs / runSandbox（由调用方给），
- * tmp 与 exam 两组是选配的（没有就不注册，模型调了会得到「沙箱里没有这个 api」）。
+ * Host capabilities createExecuteTool needs: besides timeoutMs / runSandbox (given by the
+ * caller), the tmp and exam sets are optional (not registered when absent; a model call gets
+ * 'this api does not exist in the sandbox').
  */
 export type AgentOps = Omit<SandboxOptions, 'timeoutMs' | 'runSandbox' | 'tmp' | 'exam'> & {
   tmp?: SandboxOptions['tmp']

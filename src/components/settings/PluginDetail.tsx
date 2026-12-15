@@ -1,10 +1,12 @@
 /**
- * 设置 → 插件 → 单个插件详情。
+ * Settings → Plugins → details for a single plugin.
  *
- * 列表里点一行进入这里：上半是 manifest / 目录 / 注册能力，下半是本机环境
- * （node.exe、npm、package.json scripts）。没有 node_modules 时先给「安装依赖」，
- * 装完才列出 scripts；每行一个「运行」按钮，只执行 package.json 里真实存在的
- * 脚本，主进程会再次校验。页面底部提供二次确认的删除入口。
+ * Opening a row in the list lands here: the top half shows manifest / directory / registered
+ * capabilities, the bottom half shows the local environment (node.exe, npm, package.json
+ * scripts). Without node_modules it first offers 'install dependencies', and only after that
+ * lists the scripts; each row has a 'run' button that executes only scripts that really exist
+ * in package.json, and the main process re-validates them. A delete entry with a second
+ * confirmation sits at the bottom of the page.
  */
 import { useEffect, useState } from 'react'
 import {

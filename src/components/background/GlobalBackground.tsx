@@ -1,14 +1,17 @@
 /**
- * 全局图片背景与幻灯片播放组件。
+ * Global image background and slideshow playback component.
  *
- * 挂载在应用视口最底层（z-0 / fixed inset-0），UI 各面板降低透明度以透出背景。
- * 支持单张壁纸、图组轮播播放（顺序/随机）、平滑淡入淡出补间过渡、
- * 缩放填充策略（cover/contain/center/repeat）、高斯模糊与暗度遮罩。
+ * Mounted at the bottom layer of the app viewport (z-0 / fixed inset-0); UI panels lower
+ * their opacity to show the background through. Supports single wallpaper, image-group
+ * slideshow (order / shuffle), smooth cross-fade tween transitions, scale fill strategy
+ * (cover/contain/center/repeat), Gaussian blur and darkening mask.
  *
- * 配置里存的是**地址**（`preset:` / `asset:` / 外链），不是图片本身（见 lib/customBackground
- * 的文件头）。所以这里先把整组的地址解析成能直接用的 src 再画——**整组一起解析**，
- * 而不是轮到哪张才读哪张：轮播每隔几十秒换一张，那时才去读盘会看得见一次白闪，
- * 而一整组也就三五张。
+ * The config stores **URLs** (`preset:` / `asset:` / external link), not the image
+ * itself (see the file header of lib/customBackground). So the whole group's URLs are
+ * resolved into usable srcs before drawing — **the group resolves together**, not per
+ * image when its turn comes: the slideshow switches image every few tens of seconds;
+ * reading disk only then would show a white flash once, while a group is only three to
+ * five images.
  */
 
 import { useEffect, useRef, useState } from 'react'
@@ -35,33 +38,34 @@ export default function GlobalBackground({ customBg }: Props) {
     blur = 0,
   } = cfg
 
-  // 提取当前图组中的图片列表
+  // Extract the image list from the current group
   const activeGroup = groups.find((g) => g.id === activeGroupId) ?? groups[0]
   const groupImages = activeGroup?.images ?? []
 
   /*
-   * 把这一组地址解析成能画的 src（见 useBackgroundSrcs：它按「一组地址」缓存结果）。
-   * 单张模式也得把图组的地址一并解出来——用户随时可能切到幻灯片，而多解几张
-   * 只是几个文件的读取，换来的是一次切换不必等。
+   * Resolve this group's URLs into drawable srcs (see useBackgroundSrcs: it caches results
+   * per URL group). Single-image mode still resolves the group's URLs together — the user
+   * may switch to slideshow anytime, and resolving a few more files buys a switch with no
+   * wait.
    */
   const srcMap = useBackgroundSrcs([
     singleImageUrl,
     ...groupImages.map((img) => img.url),
   ])
-  /** 地址 → 能画的 src；解析不出来的（文件没了）当作没有这张 */
+  /** URL → drawable src; ones that cannot be resolved (file gone) are treated as absent */
   const srcOf = (url: string): string => (url ? (srcMap[url] ?? '') : '')
 
-  // 当前播放的图片索引
+  // Currently playing image index
   const [currentIndex, setCurrentIndex] = useState(0)
 
-  // 决定当前主展示的图片地址（还没解析出来时为空串，两层都不画，就是一片空底）
+  // Decide the current main display image URL (empty string when not resolved yet; neither layer draws, leaving an empty base)
   let targetUrl = srcOf(singleImageUrl)
   if (mode === 'slideshow' && groupImages.length > 0) {
     const safeIdx = currentIndex % groupImages.length
     targetUrl = srcOf(groupImages[safeIdx]?.url ?? '') || targetUrl
   }
 
-  // 双层交叉淡入淡出（Cross-fade）状态管理：A 层与 B 层
+  // Double-layer cross-fade state management: layer A and layer B
   const [layers, setLayers] = useState<{
     front: 'a' | 'b'
     urlA: string
@@ -72,7 +76,7 @@ export default function GlobalBackground({ customBg }: Props) {
     urlB: targetUrl,
   })
 
-  // 当目标 URL 变动时，平滑换层过渡
+  // Smooth layer-switch transition when the target URL changes
   useEffect(() => {
     if (!isEnabled) return
     setLayers((prev) => {
@@ -86,7 +90,7 @@ export default function GlobalBackground({ customBg }: Props) {
     })
   }, [isEnabled, targetUrl])
 
-  // 幻灯片定时器驱动
+  // Driven by the slideshow timer
   const timerRef = useRef<number | null>(null)
   useEffect(() => {
     if (!isEnabled || mode !== 'slideshow' || groupImages.length <= 1) {
@@ -122,14 +126,14 @@ export default function GlobalBackground({ customBg }: Props) {
 
   if (!isEnabled) return null
 
-  // 背景样式计算（根据 fit 策略）
+  // Background style computation (by fit strategy)
   const getBackgroundStyle = (url: string, isVisible: boolean) => {
     const bgStyle: React.CSSProperties = {
       backgroundImage: url ? `url("${url}")` : undefined,
       opacity: isVisible ? 1 : 0,
       transition: 'opacity 1200ms cubic-bezier(0.4, 0, 0.2, 1)',
       filter: blur > 0 ? `blur(${blur}px)` : undefined,
-      // 模糊边缘扩展，消除全屏滤镜白边
+      // Blur edge extension to eliminate fullscreen filter white edges
       transform: blur > 0 ? 'scale(1.05)' : 'none',
     }
 
@@ -146,7 +150,7 @@ export default function GlobalBackground({ customBg }: Props) {
       bgStyle.backgroundPosition = 'top left'
       bgStyle.backgroundRepeat = 'repeat'
     } else {
-      // center 原尺寸居中
+      // center: centered at original size
       bgStyle.backgroundSize = 'auto'
       bgStyle.backgroundPosition = 'center center'
       bgStyle.backgroundRepeat = 'no-repeat'
@@ -160,13 +164,13 @@ export default function GlobalBackground({ customBg }: Props) {
       aria-hidden="true"
       className="pointer-events-none fixed inset-0 z-0 overflow-hidden select-none"
     >
-      {/* 图层 A */}
+      {/* Layer A */}
       <div
         className="absolute inset-0 h-full w-full will-change-[opacity]"
         style={getBackgroundStyle(layers.urlA, layers.front === 'a')}
       />
 
-      {/* 图层 B（用于交叉淡入淡出） */}
+      {/* Layer B (used for cross-fading) */}
       <div
         className="absolute inset-0 h-full w-full will-change-[opacity]"
         style={getBackgroundStyle(layers.urlB, layers.front === 'b')}

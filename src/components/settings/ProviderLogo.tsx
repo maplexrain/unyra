@@ -1,10 +1,10 @@
 /**
- * 提供商官方 Logo 矢量图标组件。
+ * Official logo vector icons for providers.
  *
- * 覆盖当前内置预设与兼容协议的官方品牌标识：
- * - DeepSeek、Kimi (Moonshot)、智谱 GLM、通义千问 (DashScope)、豆包 (火山引擎)、
- *   硅基流动 (SiliconFlow)、OpenRouter、OpenAI、Gemini、xAI Grok、Anthropic、Command Code、Ollama。
- * - 自定义提供商回落为中性精致的 AI 节点标识。
+ * Covers the official brand marks of the built-in presets and compatible protocols:
+ * - DeepSeek, Kimi (Moonshot), Zhipu GLM, Qwen (DashScope), Doubao (Volcengine),
+ *   SiliconFlow, OpenRouter, OpenAI, Gemini, xAI Grok, Anthropic, Command Code, Ollama.
+ * - Custom providers fall back to a neutral refined AI node mark.
  */
 
 interface ProviderLogoProps {
@@ -18,7 +18,7 @@ interface ProviderLogoProps {
 export function ProviderLogo({ id = '', protocol, size = 20, className = '', fallback }: ProviderLogoProps) {
   const normId = id.toLowerCase().replace(/^custom:/, '')
 
-  // 1. DeepSeek 官方
+  // 1. DeepSeek official
   if (normId === 'deepseek' || normId.includes('deepseek')) {
     return (
       <svg
@@ -37,7 +37,7 @@ export function ProviderLogo({ id = '', protocol, size = 20, className = '', fal
     )
   }
 
-  // 2. 月之暗面 Kimi (Moonshot)
+  // 2. Moonshot Kimi (Moonshot)
   if (normId === 'moonshot' || normId.includes('kimi')) {
     return (
       <svg
@@ -52,7 +52,7 @@ export function ProviderLogo({ id = '', protocol, size = 20, className = '', fal
     )
   }
 
-  // 3. 智谱 GLM
+  // 3. Zhipu GLM
   if (normId === 'zhipu' || normId.includes('glm')) {
     return (
       <svg
@@ -71,7 +71,7 @@ export function ProviderLogo({ id = '', protocol, size = 20, className = '', fal
     )
   }
 
-  // 4. 阿里云百炼 / 通义千问 (DashScope / Qwen)
+  // 4. Alibaba Cloud Bailian / Qwen (DashScope / Qwen)
   if (normId === 'dashscope' || normId.includes('qwen') || normId.includes('aliyun')) {
     return (
       <svg
@@ -90,7 +90,7 @@ export function ProviderLogo({ id = '', protocol, size = 20, className = '', fal
     )
   }
 
-  // 5. 火山方舟 / 豆包 (Volcengine / Doubao)
+  // 5. Volcengine Ark / Doubao (Volcengine / Doubao)
   if (normId === 'volcengine' || normId.includes('doubao')) {
     return (
       <svg
@@ -117,7 +117,7 @@ export function ProviderLogo({ id = '', protocol, size = 20, className = '', fal
     )
   }
 
-  // 6. 硅基流动 SiliconFlow
+  // 6. SiliconFlow
   if (normId === 'siliconflow' || normId.includes('silicon')) {
     return (
       <svg
@@ -153,7 +153,7 @@ export function ProviderLogo({ id = '', protocol, size = 20, className = '', fal
     )
   }
 
-  // 8. OpenAI 官方
+  // 8. OpenAI official
   if (normId === 'openai' || normId.includes('chatgpt') || (!normId && protocol === 'openai')) {
     return (
       <svg
@@ -217,7 +217,7 @@ export function ProviderLogo({ id = '', protocol, size = 20, className = '', fal
     )
   }
 
-  // 12. Ollama 本地模型
+  // 12. Ollama local models
   if (normId === 'ollama' || normId.includes('ollama')) {
     return (
       <svg
@@ -250,7 +250,7 @@ export function ProviderLogo({ id = '', protocol, size = 20, className = '', fal
     )
   }
 
-  // 14. 默认 / 自定义提供商标识（精致极简芯片节点，若传了 fallback 则以 fallback 垫底）
+  // 14. Default / custom provider mark (refined minimal chip node; if fallback is passed it sits underneath)
   if (fallback !== undefined) {
     return <>{fallback}</>
   }

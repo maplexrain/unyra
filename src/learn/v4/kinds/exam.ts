@@ -1,9 +1,11 @@
 /**
- * exam（试卷节点）——一次出题一份卷子，作答复发为 attempts。
+ * exam (paper node) — one paper per question round; answers are stored as attempts.
  *
- * 两条硬规则原样保留：
- * 1. **更新卷面绝不覆写作答**：`data.attempts` 只从 prev 取，patch 里带来的 attempts 一律丢弃；
- * 2. 时限走 `resolveExamMinutes`（小测恒 0 分钟，其余有下限），题目走 `parseQuestions` 容错解析。
+ * Two hard rules kept verbatim:
+ * 1. **Updating the paper surface never overwrites answers**: `data.attempts` is taken only
+ *    from prev; attempts carried in the patch are always discarded;
+ * 2. The time limit goes through `resolveExamMinutes` (quizzes always 0 minutes, others have a
+ *    floor), questions go through fault-tolerant parsing by `parseQuestions`.
  */
 
 import { attemptScore } from '../../exam'
@@ -26,7 +28,7 @@ export const examKindSpec: NodeKindSpec<'exam'> = {
     const src = isRecord(input) ? input : {}
     const kind = normalizeKind(src.examKind ?? src.kind)
     const level = normalizeLevel(src.level)
-    // 空白壳：没提交 questions 就不要求题量/时限，允许先上画布再生成
+    // Blank shell: with no questions submitted, no question count / time limit is required; it can land on the canvas first and be generated later
     if (src.questions === undefined) {
       return { ok: true, data: { examKind: kind, level, minutes: 0, questions: [], attempts: [] } }
     }
@@ -68,7 +70,7 @@ export const examKindSpec: NodeKindSpec<'exam'> = {
         level: src.level !== undefined ? normalizeLevel(src.level) : prev.data.level,
         minutes: resolved.minutes,
         questions,
-        // 作答只认已有的（见文件头第 1 条）
+        // Answers recognize only the existing ones (see rule 1 at the file header)
         attempts: prev.data.attempts,
       },
       ...(diagnostics.length ? { diagnostics } : {}),
@@ -120,7 +122,7 @@ const ATTEMPT_LABEL: Record<string, string> = {
   abandoned: '已放弃',
 }
 
-/** 考试记录行：一行一次作答，判了分的带分数（与卡面同款文案）；试卷文件节点也复用 */
+/** Exam record row: one row per attempt; graded ones carry the score (same copy as the card face); reused by paper file nodes too */
 export function attemptRows(attempts: ExamData['attempts']): AttemptRow[] {
   return attempts.map((a, i) => {
     const score = a.status === 'graded' ? attemptScore(a) : null
@@ -132,7 +134,7 @@ export function attemptRows(attempts: ExamData['attempts']): AttemptRow[] {
   })
 }
 
-/** 供迁移与测试复用：把一份 V3 试卷（含 attempts）整体折成 V4 data */
+/** Reused by migration and tests: fold a whole V3 paper (including attempts) into V4 data */
 export function examDataFrom(raw: unknown): ExamData | null {
   if (!isRecord(raw)) return null
   const parsed = parse(raw.questions)

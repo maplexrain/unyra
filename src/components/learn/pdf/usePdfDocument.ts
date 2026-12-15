@@ -1,8 +1,9 @@
 /**
- * PDF 文档装载：moji-pdf:// 流式优先，失败退回字节通道；换文件时收掉旧 loadingTask。
+ * PDF document loading: moji-pdf:// streaming first, fall back to the byte channel; the old
+ * loadingTask is disposed when swapping files.
  *
- * 从 PdfDocView 拆出来的一层，职责只有「把文件变成 PDFDocumentProxy」以及
- * 「页数与第 1 页基准尺寸的预热」——渲染、标注、OCR 都不在这里。
+ * A layer split out of PdfDocView; its only job is turning the file into a PDFDocumentProxy and
+ * prewarming page count and the first-page base size — rendering, annotation and OCR are not here.
  */
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
@@ -23,8 +24,9 @@ export interface PdfDocumentState {
 }
 
 /**
- * 读取 PDF 字节（协议不可用时的退路）：先试外部文件的媒体通道，再试用户目录相对路径。
- * 返回 null 时带上第一条通道的错误文案，交给调用方展示。
+ * Read PDF bytes (fallback when the protocol is unavailable): try the external file media channel
+ * first, then a user-directory relative path. On null, carry the first channel's error message for
+ * the caller to display.
  */
 export async function readPdfBytes(path: string): Promise<{ bytes: Uint8Array | null; error?: string }> {
   const res = await readLocalMediaFile(path)
@@ -38,7 +40,7 @@ export async function readPdfBytes(path: string): Promise<{ bytes: Uint8Array | 
         for (let i = 0; i < binStr.length; i++) u8[i] = binStr.charCodeAt(i)
         return { bytes: u8 }
       } catch {
-        // base64 坏掉就当没读到，继续走第二条通道
+        // A broken base64 counts as unread; continue to the second channel.
       }
     }
   }
@@ -62,7 +64,7 @@ export async function readPdfBytes(path: string): Promise<{ bytes: Uint8Array | 
         for (let i = 0; i < binStr.length; i++) u8[i] = binStr.charCodeAt(i)
         return { bytes: u8 }
       } catch {
-        // 同上
+        // Same as above.
       }
     }
   }
@@ -74,7 +76,7 @@ export function usePdfDocument(path: string, pageMetrics: RefObject<PdfPageMetri
   const [numPages, setNumPages] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  /** 当前这份文档的 loadingTask：换文件 / 卸载时连 worker 一起收掉 */
+  /** This document's loadingTask: dispose it together with the worker on file swap / unmount. */
   const taskRef = useRef<{ destroy: () => Promise<void> } | null>(null)
 
   useEffect(() => {
@@ -82,7 +84,7 @@ export function usePdfDocument(path: string, pageMetrics: RefObject<PdfPageMetri
     setLoading(true)
     setError(null)
 
-    /** 认领一份已解析的文档：登记页数、预热第 1 页的基准尺寸 */
+    /** Claim a parsed document: record page count and prewarm the first page's base size. */
     const adopt = (doc: PDFDocumentProxy) => {
       if (!alive) {
         void doc.cleanup().catch(() => {})
@@ -90,7 +92,7 @@ export function usePdfDocument(path: string, pageMetrics: RefObject<PdfPageMetri
       }
       setPdfDoc(doc)
       setNumPages(doc.numPages)
-      // 先建进度表再让页面挂载：子组件的 loadText 可能在父 effect 之前就写状态
+      // Build the progress table before the page mounts: a child component's loadText may write state before the parent effect.
       initOcrProgress(path, doc.numPages)
       setLoading(false)
       void (async () => {
@@ -106,8 +108,8 @@ export function usePdfDocument(path: string, pageMetrics: RefObject<PdfPageMetri
       try {
         const pdfjs = await loadPdfjs()
 
-        // 1. 绝对路径：走 moji-pdf:// 流式读取。Range 让首屏不必等整份文件，
-        //    也不再经历 base64 → atob → 再复制 的三次拷贝。
+        // 1. Absolute path: read via moji-pdf:// streaming. Range means the first screen does not wait for the whole file,
+        //    and no longer goes through the three copies of base64 → atob → copy again.
         const abs = absolutePdfPath(path)
         if (abs && isElectron()) {
           try {
@@ -121,11 +123,11 @@ export function usePdfDocument(path: string, pageMetrics: RefObject<PdfPageMetri
             adopt(doc)
             return
           } catch {
-            // 协议没注册 / 路径被拒 / 文档加密：退回字节通道，别把预览直接判死
+            // Protocol not registered / path denied / encrypted document: fall back to the byte channel; do not write off the preview outright.
           }
         }
 
-        // 2. 字节通道（工作区相对路径、非 Electron 环境、或协议被策略挡掉时）
+        // 2. Byte channel (workspace relative path, non-Electron environment, or protocol blocked by policy).
         const { bytes, error: readError } = await readPdfBytes(path)
         if (!alive) return
         if (!bytes || !bytes.byteLength) {
@@ -151,7 +153,7 @@ export function usePdfDocument(path: string, pageMetrics: RefObject<PdfPageMetri
 
     return () => {
       alive = false
-      // 换文件时把旧的 loadingTask 收掉：worker 与文档对象都不该挂在内存里
+      // Dispose the old loadingTask on file swap: neither the worker nor the document object should stay in memory.
       const task = taskRef.current
       taskRef.current = null
       void task?.destroy().catch(() => {})

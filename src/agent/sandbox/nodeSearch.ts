@@ -1,8 +1,10 @@
 /**
- * node.search 的正文抽取：把每种节点的业务字段拍平成可正则匹配的纯文本。
+ * Body extraction for node.search: flatten each node type's business fields into plain text that
+ * a regex can match.
  *
- * 搜索面固定为「标题 + 内容 + tags」，不把整个 data JSON 直接 stringify——
- * 否则 `stem` / `teaching` 这类字段名也会被搜到，用户搜知识点却命中 schema。
+ * The search surface is fixed to "title + content + tags"; the whole data JSON is not
+ * stringified directly — otherwise field names like `stem` / `teaching` would also be
+ * searchable, and searching a knowledge point hits the schema instead.
  */
 import type {
   ClassroomData,
@@ -78,18 +80,18 @@ export function searchableContent(node: NodeRecord): string {
       return data.course ? stripHtml(JSON.stringify(data.course)) : ''
     }
     case 'group':
-      // 归纳卡只有标题和自己的引用行；引用目标的正文由目标节点自己可搜。
+      // A group card has only its title and its own reference lines; the referenced target's body is searchable by that target node itself.
       return ''
   }
 }
 
-/** 同一只正则会在多个字段上复用：先清 lastIndex，防止外部带 g 时结果漂。 */
+/** The same regex is reused across several fields: clear lastIndex first, so results do not drift when an external g flag is attached. */
 function testRe(re: RegExp, text: string): boolean {
   re.lastIndex = 0
   return re.test(text)
 }
 
-/** 命中段前后各留一点上下文，列表里能一眼看出为什么命中 */
+/** Keep a bit of context before and after each match, so the list shows at a glance why it matched */
 export function searchSnippet(content: string, re: RegExp): string | undefined {
   const flat = content.replace(/\s+/g, ' ').trim()
   if (!flat) return undefined

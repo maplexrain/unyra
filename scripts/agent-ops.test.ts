@@ -1,30 +1,36 @@
 /**
- * 新架构的回归探针：在 Node 里直接跑，不需要浏览器、不需要 Electron。
+ * Regression probes for the new architecture: run directly in Node, no browser and no Electron needed.
  *
- * 为什么值得单独留一份：这次改动动的都是「看不见的那一层」——一个节点两份文档怎么落盘、
- * 旧数据怎么迁、path 怎么解析、execute 的每个 api 到底有没有真的注册。这些错了界面不会当场报错，
- * 只会在用户写了一大段之后才以「改了个寂寞」的形式暴露出来。
+ * Why keep a separate suite: the changes touched the invisible layer — how a node's two documents are
+ * persisted, how old data migrates, how paths resolve, and whether every execute api is actually
+ * registered. Getting these wrong doesn't fail loudly in the UI; it only surfaces after the user has
+ * written a long note, as if nothing was changed.
  *
- * 覆盖五块：
- * 1. 存储：一节点两文档的落盘/读回，以及旧布局（content 字段 + 节点级 chat.json）的迁移；
- * 2. 路径寻址：path 的各种写法与报错里的候选清单；
- * 3. execute：用假的沙箱执行器把 buildApi + learn/agentOps 整条路跑通，并核对
- *    「沙箱注入的 api 名单」与「真的注册了的 api」是否一致——名单里有、实现里没有，
- *    就是模型照着提示词调用却拿到「沙箱里没有这个 api」的那种事故；
- * 4. 跟随与脱离（lib/scrollFollow）：滚轮折算与两个阈值的边界；
- * 5. 图片输入：中立片段翻译成三家协议的字段、带图历史的逐字节稳定（前缀缓存的前提）、
- *    图片引用在 chat.json 里的往返、以及「模型不收图时该不该放行」。
+ * Covers five areas:
+ * 1. Storage: persist/read-back of a node's two documents, plus migration from the old layout
+ *    (content field + per-node chat.json);
+ * 2. Path addressing: the various path spellings and the candidate lists in errors;
+ * 3. execute: a fake sandbox runner exercises the whole buildApi + learn/agentOps path, and checks
+ *    that the sandbox-injected api list matches the actually registered apis — a list entry with no
+ *    implementation is the kind of failure where the model follows the prompt and gets 'no such api
+ *    in the sandbox';
+ * 4. Follow / detach (lib/scrollFollow): wheel scaling and the two threshold boundaries;
+ * 5. Image input: neutral fragment fields mapped to the three provider protocols, byte-stable history
+ *    with images (a prerequisite for prefix caching), image reference round-trip through chat.json,
+ *    and whether to allow the request when the model does not accept images.
  *
- * 这些大多是肉眼审不出对错的东西：错了界面不会当场报错，只会在真发请求时
- * 收到一个 400，或者更糟——换一家提供商之后前缀缓存整段作废，用户默默多付一次全价。
+ * Most of this can't be checked by eye: a mistake doesn't fail loudly — it surfaces as a 400 on the
+ * real request, or worse, prefix caching is invalidated wholesale after switching providers and the
+ * user silently pays full price again.
  *
- * 跑法：node scripts/run-agent-ops-test.mjs（见 package.json 的 test:agent）
+ * Run: node scripts/run-agent-ops-test.mjs (see test:agent in package.json)
  *
- * 拆分：这个文件原先是一个 1900 多行的巨型单文件，现在按域拆进 scripts/agent-ops/
- * （harness.ts 放模块级 fixture 与 ok() 计数器，五个 *.test.ts 放各组用例）。
- * 这里只剩入口：import 各分组，然后**按原来的顺序**依次跑。
- * 模块求值时就要跑掉的那一段（存储 / 旧布局迁移 / 路径寻址的断言）在 harness.ts 里，
- * 由第一个 import 触发，仍然早于所有测试函数——顺序与副作用时机与拆分前一致。
+ * Split history: this file was one 1900+ line monolith, now split by domain into scripts/agent-ops/
+ * (harness.ts holds module-level fixtures and the ok() counter; the five *.test.ts hold the case
+ * groups). This file is just the entry: it imports each group and runs them in the original order. The
+ * assertions that run at module evaluation time (storage / old-layout migration / path addressing)
+ * live in harness.ts, triggered by the first import, still before all test functions — order and
+ * side-effect timing match the pre-split version.
  */
 import { fails, pass } from './agent-ops/harness'
 import { apiNameTests, toolTests } from './agent-ops/docs.test'
@@ -33,10 +39,11 @@ import { examTests, methodAndSdocTests, userInfoTests, workflowTests } from './a
 import { budgetAndAttachTests, imageTests, staticTests } from './agent-ops/media.test'
 import { cspTests, proxyTests, shortcutTests, themeTokensTests } from './agent-ops/misc.test'
 
-// 名单检查由文件末尾的总链路调用一次（原先这里又调了一次，两组断言都会重复记账）
+// The list check is called once by the overall flow at the end of the file (it used to be called here too, and both assertion groups would double-count)
 toolTests()
 
-/** 各组跑完一起报账：全过才算通过，失败逐条列出来（断言信息里带上下文，便于直接定位） */
+/** Report after all groups finish: pass only if everything passes; list each failure (assertion
+ * messages carry context for direct locating) */
 apiNameTests()
   .then(() => scrollTests())
   .then(() => imageTests())

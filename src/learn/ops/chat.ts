@@ -1,8 +1,9 @@
 /**
- * role 的 chat.send：把对话发到 user / agent / work / group 四种通道。
+ * The role's chat.send: route the conversation to the user / agent / work / group channels.
  *
- * 只有 role 注入这一组；work 注入的是 host.send（见 learn/ops/host）。
- * 通道流水由宿主落账，来源与时间戳由这里写死，模型不能改。
+ * Only roles inject this set; work injects host.send (see learn/ops/host). Channel stream
+ * entries are ledged by the host; origin and timestamp are fixed here, the model cannot change
+ * them.
  */
 import type { AgentProfileId } from '../../agent/agentProfile'
 import type { ChannelMessage, ChannelPeer, Conversation, ConversationMessage } from '../../agent/types'
@@ -20,31 +21,32 @@ export interface ChatOpsDeps {
   goalId?: string
   getConversation: (id: string) => Conversation | null
   appendChannel: (conversationId: string, msg: ChannelMessage) => void
-  /** 用户通道的收件人（界面里的用户） */
+  /** Recipient on the user channel (the user in the UI) */
   userPeer: () => ChannelPeer
-  /** agent 通道解析目标 role 会话；返回 null 时不投递 */
+  /** agent channel resolves the target role session; not delivered when null */
   resolveRoleConversation: (role: AgentProfileId, goalId?: string | null) => string | null
-  /** agent 通道没有现成会话时就地落一段（role-work 的独立会话） */
+  /** When the agent channel has no existing session, persist one in place (role-work's independent session) */
   ensureRoleConversation: (role: AgentProfileId, goalId: string) => string
   roleNameOf: (role: AgentProfileId) => string
-  /** role 会话里的消息（messageId 引用 / 转发） */
+  /** Message in the role session (messageId reference / forward) */
   messageOf: (messageId: string) => ConversationMessage | null
-  /** 按消息 id 取交付账：先找 role 会话消息，再找通道流水（Work 交付） */
+  /** Take the delivery ledger by message id: first the role session message, then the channel stream (Work delivery) */
   deliveryOf?: (messageId: string) => ChannelMessage['delivery'] | undefined
   /**
-   * 本轮已经登记的交付账。用户 / 群聊通道发送时自动挂到这条消息上：
-   * role 的收口消息落库时会带 delivery，聊天层如果只靠 `deliveryFrom` 手动转发，
-   * 就会出现「思维里有交付、气泡上没有」。deliveryFrom 仍优先。
+   * Delivery ledger already registered this turn. When sending on the user / group channel, it
+   * attaches automatically to this message: when the role's close-out message persists it carries
+   * delivery; if the chat layer only forwarded manually via `deliveryFrom`, you get 'delivery in
+   * the thinking, not on the bubble'. deliveryFrom still takes priority.
    */
   turnDelivery?: () => ChannelMessage['delivery'] | undefined
-  /** 附件解析（可异步：外链要先下载）；失败时返回 error，整笔拒绝 */
+  /** Attachment resolution (may be async: external links download first); on failure return error and reject the whole entry */
   resolveAttachments: (
     items: NonNullable<ChatSendInput['attachments']>,
   ) =>
     | { images?: ConversationMessage['images']; files?: ConversationMessage['files'] }
     | { error: string }
     | Promise<{ images?: ConversationMessage['images']; files?: ConversationMessage['files'] } | { error: string }>
-  /** work 通道：委托给管理器（它自己负责落 outbound 流水） */
+  /** work channel: delegate to the manager (it handles persisting the outbound stream itself) */
   sendToWork: (
     name: string,
     text: string,
@@ -52,25 +54,26 @@ export interface ChatOpsDeps {
     attachments?: { images?: ConversationMessage['images']; files?: ConversationMessage['files'] },
   ) => ChatCallResult | Promise<ChatCallResult>
   /**
-   * group 通道：落群聊流水，并把同一句话投给被 @ 的 role（它们各自的 mind 共用一条会话）。
-   * 实现方负责检查正文确有 `@名字`；没有点名时只留在群里（不投给任何 role）。
+   * group channel: persist the group stream entry, and address the same sentence to the @-mentioned
+   * role (their minds share one session). The implementation side checks the body actually has
+   * `@name`; without naming anyone it stays in the group only (not routed to any role).
    */
   sendToGroup: (input: {
     text: string
-    /** 卡头标题（≤10 字） */
+    /** Card header title (≤10 chars) */
     title?: string
-    /** 下一步建议（用户口吻）：挂在群聊气泡下方 */
+    /** Next-step suggestion (user tone): attached under the group bubble */
     suggest?: string[]
-    /** 抄送上下文的目标（可多位，不激活、不跑新一轮） */
+    /** Targets cc'd context (may be several; not activated, no new turn) */
     cc?: string[]
-    /** 唯一要激活的 mention（只能一位） */
+    /** The single mention to activate (only one) */
     mention?: string
     messageId?: string
     attachments?: { images?: ConversationMessage['images']; files?: ConversationMessage['files'] }
     extra?: ChannelMessage['extra']
-    /** 交付账：role 转发 work 交付时带上 */
+    /** Delivery ledger: carried when a role forwards a work delivery */
     delivery?: ChannelMessage['delivery']
-    /** 静默汇报：目标 role 只入上下文，不起轮 */
+    /** Silent report: the target role enters context only, no turn starts */
     silent?: boolean
   }) => ChatCallResult | Promise<ChatCallResult>
 }
@@ -100,9 +103,10 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
         return { ok: false, error: 'chat.send 的 silent 只支持 agent / group 通道（进度汇报用）' }
       }
       /*
-       * 路由以**来源上下文**为准（见 roleWork/origin）：这一轮是哪条通道喊起来的，
-       * 就只许回哪条通道。不再用「最近一条入站 channel」猜——那正是串台的根因
-       * （用户在群里派活、中途私聊一句，交付就被拦进私聊）。
+       * Routing follows the **origin context** (see roleWork/origin): whichever channel woke this
+       * turn, reply only to that channel. No longer guessing with 'latest inbound channel' — that was
+       * the root cause of cross-talk (user dispatched in a group, said something private mid-way, and
+       * the delivery was blocked into private chat).
        */
       const conversation = deps.getConversation(deps.conversationId)
       const origin = activeOriginOf(conversation?.channels)
@@ -114,8 +118,9 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
         }
       }
       /*
-       * 同行协作 RPC（internal_assist）：这句话只是替某位 role 补齐能力，产出只能回给它。
-       * 往用户或群里发就是把内部过程漏出去，所以在调用口硬拦，不靠提示词自觉。
+       * Peer collaboration RPC (internal_assist): this sentence only fills in a capability for one
+       * role; output can only go back to it. Sending to the user or group leaks the internal process,
+       * so it is hard-blocked at the call site, not left to prompt discipline.
        */
       if (origin?.replyMode === 'internal_assist' && channel !== 'agent') {
         return {
@@ -129,7 +134,7 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
       }
       const rawText = input.text
       const trimmedText = rawText.trim()
-      // 群聊 @ 的分隔符就是名字后的空格：末尾的这一个空格不能被 trim 掉。
+      // The group @ separator is the space after the name: that trailing space must not be trimmed.
       const text = trimmedText && /[ \u3000]$/.test(rawText) ? trimmedText + ' ' : trimmedText
       const messageId = input.messageId?.trim()
       const deliveryFrom = input.deliveryFrom?.trim()
@@ -146,15 +151,17 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
         return { ok: false, error: '找不到消息「' + deliveryFrom + '」上的交付账；先核对来源消息 id' }
       }
       /*
-       * 用户 / 群聊的对外气泡自动带上本轮交付账：思维层落库时会挂 delivery，
-       * 聊天层如果只在模型显式写 deliveryFrom 时才挂，就会出现同一轮「思维有、气泡没有」。
-       * 显式转发仍优先（它可能指向 work 的整份快照，而不是本轮增量）。
+       * The user / group external bubble automatically carries this turn's delivery ledger: the
+       * thinking layer attaches delivery on persist; if the chat layer only attaches it when the model
+       * explicitly writes deliveryFrom, you get the same-turn 'thinking has it, bubble does not'.
+       * Explicit forward still wins (it may point to the work's whole snapshot, not this turn's
+       * increment).
        */
       const outgoingDelivery =
         forwardedDelivery ??
         (channel === 'user' || channel === 'group' ? deps.turnDelivery?.() : undefined)
-      // 用户通道的引用由界面引用条单独显示，不再把整段引文重复拼进气泡正文；
-      // agent / group / work 的内部接收方仍需要正文里的引用上下文。
+      // The user channel's references are shown separately by the UI reference bar; the whole quote is no longer repeated into the bubble body;
+      // internal recipients on agent / group / work still need the reference context in the body.
       const body =
         channel === 'user'
           ? text
@@ -192,14 +199,14 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
 
       if (channel === 'group') {
         if (!deps.goalId) return { ok: false, error: '当前 role 会话不挂在目标上，无法进入群聊' }
-        // to / cc 里的目标都是 role；模型偶尔把群 peer 本身写进 to（group），
-        // 那表示“只回群里、不点名”，不能当成一个非法的 role id 去拒绝整条消息。
+        // Targets in to / cc are all roles; the model occasionally writes the group peer itself into to (group),
+        // which means 'reply to the group only, no naming'; it must not be rejected as an illegal role id and drop the whole message.
         const targets = (input.cc ?? [])
           .map((item) => item.trim())
           .filter((item) => item && item !== GROUP_PEER_ID)
         const direct = input.to?.trim()
         if (direct && direct !== GROUP_PEER_ID) targets.push(direct)
-        // 旧 `to` 语义是「交给谁」，与 mention 等价；新代码优先用显式 mention。
+        // Legacy `to` semantics are 'hand to whom', equivalent to mention; new code prefers the explicit mention.
         const activeMention = input.mention?.trim() || (direct && direct !== GROUP_PEER_ID ? direct : undefined)
         if (silent && activeMention) {
           return { ok: false, error: 'silent 静默汇报不能再带 mention：它只入上下文，不激活目标' }
@@ -219,7 +226,7 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
         return result
       }
 
-/* 本轮的协作模式：role 显式声明 internal_assist 时，收件方会据此只回给自己 */
+/* This turn's collaboration mode: when the role explicitly declares internal_assist, the recipient replies only to itself */
       const replyMode = input.replyMode === 'internal_assist' ? ('internal_assist' as const) : ('user_facing' as const)
       const to = input.to as AgentProfileId | undefined
       if (!to) return { ok: false, error: 'chat.send 到 agent 通道需要 to（目标 role id）' }
@@ -227,7 +234,7 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
       const targetConvId =
         deps.resolveRoleConversation(to, deps.goalId) ?? deps.ensureRoleConversation(to, deps.goalId)
       const targetPeer = peerOf('agent', to, deps.roleNameOf(to))
-      // 自己的通道流水也记一条 outbound：对话层要能看见「我发给了谁」
+      // Record an outbound entry on one's own channel stream too: the conversation layer must be able to see 'who I sent to'
       deps.appendChannel(
         deps.conversationId,
         outboundEnvelope({

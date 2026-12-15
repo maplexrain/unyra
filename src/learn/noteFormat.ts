@@ -1,9 +1,9 @@
 /**
- * 笔记源码类型定义与默认偏好管理：
- * - markdown: Markdown 语法（富文本、公式、图表）
- * - text: 普通文本（纯文本、不解析标记）
- * - html: HTML（网页标记、富交互）
- * - typst: Typst（现代科学排版与数学公式）
+ * Note source type definitions and default preference management:
+ * - markdown: Markdown syntax (rich text, formulas, charts)
+ * - text: plain text (no markup parsed)
+ * - html: HTML (web markup, rich interaction)
+ * - typst: Typst (modern scientific typesetting and math formulas)
  */
 
 export type NoteFormat = 'markdown' | 'text' | 'html' | 'typst'
@@ -42,7 +42,7 @@ export const NOTE_FORMAT_META: Record<
 
 const STORAGE_KEY = 'moji:default-note-format'
 
-/** 读取用户设定的新建笔记默认格式；缺省为 markdown */
+/** Read the user's preferred default format for new notes; markdown by default */
 export function getDefaultNoteFormat(): NoteFormat {
   try {
     if (typeof localStorage !== 'undefined') {
@@ -53,7 +53,7 @@ export function getDefaultNoteFormat(): NoteFormat {
   return 'markdown'
 }
 
-/** 保存用户设定的新建笔记默认格式 */
+/** Save the user's preferred default format for new notes */
 export function setDefaultNoteFormat(fmt: NoteFormat): void {
   try {
     if (typeof localStorage !== 'undefined') {
@@ -62,7 +62,7 @@ export function setDefaultNoteFormat(fmt: NoteFormat): void {
   } catch {}
 }
 
-/** 容错归一化笔记格式 */
+/** Tolerant normalization of the note format */
 export function normalizeNoteFormat(v: unknown): NoteFormat {
   if (typeof v === 'string') {
     const lower = v.toLowerCase().trim()

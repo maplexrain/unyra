@@ -1,8 +1,9 @@
 /**
- * 消息列表里的「连续同一位 agent」分组。
+ * Grouping of consecutive messages from the same agent in the list.
  *
- * 只有真正由 role 发出的消息才参与堆叠；用户发言或换人 / 换话题会把当前一组切断。
- * ask 表单也是同一位 agent 的消息，不额外断组。
+ * Only messages actually sent by a role take part in stacking; user messages, agent changes
+ * or topic changes cut the current group. Ask forms are messages of the same agent and do
+ * not split the group.
  */
 export interface StackMessageLike {
   id: string
@@ -24,7 +25,7 @@ export interface StackMessageGroup<T> {
 
 export type MessageGroup<T> = SingleMessageGroup<T> | StackMessageGroup<T>
 
-/** agent 身份：role 才有；用户 / 群 / work 都不参与连续堆叠 */
+/** Agent identity: roles only; user / group / work messages do not take part in consecutive stacking */
 export function stackAgentIdOf(message: StackMessageLike): string | null {
   if (message.from.kind !== 'role') return null
   return message.from.id || null

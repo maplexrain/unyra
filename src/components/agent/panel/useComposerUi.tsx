@@ -1,9 +1,9 @@
 /**
- * 输入区的接线：把 useComposer（草稿与附件）、usePlusMenu（「+」菜单）和 Composer
- * （怎么画）接到一起，外加拖动进来的文件那一点本地状态。
+ * Composer wiring: connects useComposer (draft and attachments), usePlusMenu ('+' menu)
+ * and Composer (how to draw), plus the local state for dragged-in files.
  *
- * 拆成 hook 是因为 Composer.tsx 里只该有 JSX——而这个文件负责「谁知道谁」：
- * 菜单的 ref、拖拽高亮、附件预览开哪一张，都在这里对齐。
+ * Split into a hook because Composer.tsx should hold JSX only — this file owns 'who knows
+ * whom': the menu ref, drag highlight, which attachment preview opens all align here.
  */
 
 import { useState, type ReactNode } from 'react'
@@ -19,47 +19,48 @@ import { CHIP_MIME, parseChipJson } from '../../../lib/chipSyntax'
 export interface ComposerUiProps {
   composer: ComposerApi
   running: boolean
-  /** 锁住输入区（不可交流声部的工作会话）：原样透传给 Composer */
+  /** Lock the input area (non-communicative voice work session): pass through to Composer as-is */
   locked?: boolean
   hasKey: boolean
-  /** 当前提供商的显示名，仅用于「未配置」提示 */
+  /** Current provider's display name, used only for the 'not configured' hint */
   providerLabel: string
-  /** 等待队列（agent 正在跑时发出去的那些）：原样透传给 Composer 画在输入框上方 */
+  /** Wait queue (messages sent while the agent is running): pass through to Composer to draw above the composer */
   queue: QueuedMessage[]
   onQueueDrop: (id: string) => void
   onQueueSendNow: (id: string) => void
   /**
-   * 待回答的结构化表单（api.ask 发起的）：显示在输入框上方，提交前沙箱一直阻塞着。
-   * id 是这一次表单的身份（重开一张表单时 key 换掉，旧答案不会串）。
+   * Structured form waiting to answer (started by api.ask): shown above the composer, the
+   * sandbox stays blocked until submission. The id identifies this form instance (key
+   * changes on reopening a form, old answers do not mix).
    */
   ask: { id: string; form: AskFormPayload } | null
   onAskSubmit: (answers: AskAnswers) => void
   onAskCancel: () => void
   onModelChanged: () => void
   onStop: () => void
-  /** 点开输入框里的缩略图看大图 */
+  /** Open the thumbnail in the composer to see the large image */
   onOpenPreview: (image: PendingImage) => void
-  /** 「更多 → 压缩」：把当前对话压成任务状态快照 */
+  /** 'More → Compact': compress the current conversation into a task-state snapshot */
   onCompact: () => void
-  /** agent / work 忙时压缩入口置灰 */
+  /** Compaction entry grayed out when agent / work is busy */
   compactDisabled?: boolean
-  /** 正在压缩 */
+  /** Compacting in progress */
   compacting?: boolean
-  /** work 模式（见 Composer.workMode 的说明）：面板正看着一个 work 会话 */
+  /** Work mode (see the Composer.workMode note): the panel is viewing a work session */
   workMode?: { name: string; running: boolean }
-  /** work 会话入口（按钮 + 弹出列表），插在模型选择器左侧 */
+  /** Work session entry (button + popup list), inserted to the left of the model selector */
   workSlot?: ReactNode
-  /** 当前 Agent 的 role / work 策略入口：插在模型选择器右侧，与语音同一排 */
+  /** Current Agent's role / work strategy entry: inserted to the right of the model selector, same row as voice */
   strategySlot?: ReactNode
-  /** 这枚面板是不是眼前的页签（原样透传给 Composer：隐藏面板不登记 chip 落点） */
+  /** Whether this panel is the current tab (passed through to Composer as-is: hidden panels do not register the chip landing) */
   active?: boolean
-  /** 消息列表定位按钮入口：插在「+」菜单右侧 */
+  /** Message list locator button entry: inserted to the right of the '+' menu */
   msgNavSlot?: ReactNode
 }
 
 export function ComposerUi(props: ComposerUiProps): ReactNode {
   const { composer } = props
-  /** 拖拽悬停：高亮输入框，告诉用户「松手就放这里」 */
+  /** Drag hover: highlight the composer to tell the user 'drop it here' */
   const [dragOver, setDragOver] = useState(false)
 
   const menu: PlusMenuApi = usePlusMenu({
@@ -72,7 +73,7 @@ export function ComposerUi(props: ComposerUiProps): ReactNode {
   })
 
   const dropInto = (e: React.DragEvent) => {
-    // 资源管理器 / 外部拖进来的引用（HTML5 拖放那一路）：优先于文件——它是对话的一部分
+    // References dragged in from a file manager / externally (HTML5 drag-and-drop path): take priority over files — they are part of the conversation
     const chipRaw = e.dataTransfer.getData(CHIP_MIME)
     if (chipRaw) {
       e.preventDefault()
@@ -97,12 +98,12 @@ export function ComposerUi(props: ComposerUiProps): ReactNode {
       buttonMount={menu.buttonMount}
       toggle={menu.toggle}
       plusButtonClass={menu.plusButtonClass}
-      // 附件入口由输入区提供（见 useComposer）
+      // Attachment entry is provided by the composer (see useComposer)
       onAttach={() => void composer.pickAttachment()}
       dragOver={dragOver}
       onDragOver={(e) => {
-        // 文件与引用都亮起来：拖一段普通文字进来不该有反应。
-        // dropEffect 显式给 copy：拖拽源声明的是 effectAllowed=copy，两处口径要一致
+        // Files and references light up: dragging plain text in should do nothing.
+        // dropEffect explicitly set to copy: the drag source declares effectAllowed=copy; the two sides must agree.
         if (!e.dataTransfer.types.includes('Files') && !e.dataTransfer.types.includes(CHIP_MIME)) return
         e.preventDefault()
         e.dataTransfer.dropEffect = 'copy'

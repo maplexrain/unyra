@@ -1,12 +1,12 @@
 /**
- * 插件模块加载器（渲染层）。
+ * Plugin module loader (renderer).
  *
- * 插件目录不只是 main.tsx 一个文件：`import { x } from './src/foo'` /
- * `import './lib/bar.tsx'` 都按文件路径在这里解析。每个模块用 Sucrase
- * 单独编译成 CJS，成功后缓存；相对 import 不会离开插件目录。
+ * A plugin directory is not just one main.tsx: `import { x } from './src/foo'` and
+ * `import './lib/bar.tsx'` are resolved here by file path. Each module is compiled to CJS with
+ * Sucrase and cached on success; relative imports cannot leave the plugin directory.
  *
- * 外部依赖只交给宿主管理器判断（unyra / react / jsx runtime），这里不认任何
- * 第三方包——插件是单机目录，没有 node_modules。
+ * External dependencies are left to the host manager (unyra / react / jsx runtime); no third-
+ * party package is recognized here — a plugin is a standalone directory with no node_modules.
  */
 import * as React from 'react'
 import { transform } from 'sucrase'
@@ -44,11 +44,11 @@ export interface RunPluginOptions {
   pluginId: string
   entry: string
   files: PluginSourceFile[]
-  /** 非相对 import（unyra / react / jsx runtime） */
+  /** Non-relative imports (unyra / react / jsx runtime) */
   requireExternal: (id: string) => unknown
 }
 
-/** 执行插件入口；返回入口模块的 exports。抛出的错误已带上模块路径。 */
+/** Execute the plugin entry; returns the entry module's exports. Thrown errors already carry the module path. */
 export function runPluginModules({ pluginId, entry, files, requireExternal }: RunPluginOptions): Record<string, unknown> {
   const sources = new Map<string, string>()
   for (const file of files) {

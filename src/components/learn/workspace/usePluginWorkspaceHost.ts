@@ -1,8 +1,10 @@
 /**
- * 插件工作区桥：把焦点文档快照与页签开关事件从 LearnWorkspace 抽出来。
+ * Plugin workspace bridge: pulls the focused document snapshot and tab open/close events out of
+ * LearnWorkspace.
  *
- * 这两件事都只依赖「当前焦点格」与「全部页签」，抽成 hook 后主组件只留一行调用；
- * LearnWorkspace 已在体积台账上，不能再往它身上堆插件细节。
+ * Both only depend on 'the current focused slot' and 'all tabs'; extracted into a hook so the
+ * main component keeps a one-line call. LearnWorkspace is already on the size ledger, so plugin
+ * details must not pile onto it.
  */
 import { useEffect, useRef } from 'react'
 import { setPluginDocHost } from '../../../lib/pluginDocs'
@@ -25,8 +27,8 @@ interface PluginWorkspaceHostArgs {
 export function usePluginWorkspaceHost(args: PluginWorkspaceHostArgs): void {
   const { tabs, activeTab, docNode, docSource, docTitle, unsavedIds, drafts, editDocSource } = args
 
-  // 插件只读事件里的 tab:open / tab:close 只在工作区页签层面发；
-  // 设置页 / 插件页不是文档页签，不混进这条事件流。
+  // tab:open / tab:close in plugin read-only events are emitted only at the workspace tab level;
+  // settings pages / plugin pages are not document tabs and are not mixed into this event stream.
   const pluginTabsRef = useRef(new Map<string, string>())
   useEffect(() => {
     const prev = pluginTabsRef.current
@@ -40,7 +42,7 @@ export function usePluginWorkspaceHost(args: PluginWorkspaceHostArgs): void {
     pluginTabsRef.current = next
   }, [tabs])
 
-  // 文档桥只暴露「节点文档」：本地文件 / 超级文档 / 试卷 / 大纲各有自己的落盘与暂存规则。
+  // The doc bridge only exposes 'node documents': local files / super docs / test papers / outlines each have their own persistence and draft rules.
   useEffect(() => {
     if (!activeTab || !docNode || !docSource) {
       setPluginDocHost(null)

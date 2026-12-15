@@ -1,9 +1,10 @@
 /**
- * 消息气泡下方的「下一步建议」。
+ * 'Next step suggestions' below the message bubble.
  *
- * 数据来自 `chat.send.suggest`，文案必须是**用户口吻**：这里画的是用户接下来可以
- * 直接说出口的话，不是 agent 的第二个回答。点一下 → 宿主把这句话填进输入框并立即
- * 沿当前通道发回给发这条消息的 agent（私聊 / 群聊两个面板共用这个展示件）。
+ * Data comes from `chat.send.suggest`; the copy must be in the user's voice: these are words
+ * the user can say next, not a second answer from the agent. Click one → the host fills the
+ * box with that line and sends it back along the current channel to the agent that sent the
+ * message (shared by the private chat and group chat panels).
  */
 import { CornerDownRight } from 'lucide-react'
 import { t, useLocale } from '../../../i18n'
@@ -13,7 +14,7 @@ export function MessageSuggestions({
   onPick,
 }: {
   items?: readonly string[]
-  /** 点一条：填输入框 + 自动发送（由宿主实现） */
+  /** Click one: fill the box + send automatically (implemented by the host) */
   onPick?: (text: string) => void
 }) {
   useLocale()
@@ -26,7 +27,7 @@ export function MessageSuggestions({
           key={text}
           type="button"
           onClick={(e) => {
-            // 卡牌堆的外壳也吃点击（切到这张卡）；建议是独立动作，别顺手翻卡。
+            // The card stack shell also takes clicks (switch to that card); the suggestion is an independent action — do not flip the card along the way.
             e.stopPropagation()
             onPick(text)
           }}

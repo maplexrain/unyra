@@ -1,47 +1,50 @@
 /**
- * 缓动滚动定位。
+ * Eased scroll locating.
  *
- * 不用 scrollIntoView({ behavior: 'smooth' })：时长与曲线由浏览器定死
- * （Chromium 约 300ms，远距离时就是「唰」地一闪而过），读者看不清自己
- * 是从哪儿跳到哪儿的。这里自己按帧推进：easeInOutCubic 缓入缓出，
- * 时长随距离伸缩，近处利落、远处从容。
+ * scrollIntoView({ behavior: 'smooth' }) is not used: duration and curve are fixed by the browser
+ * (Chromium ~300ms; at long distance it flashes past in one swoop), so the reader cannot see where
+ * they jumped from and to. Here we advance frame by frame ourselves: easeInOutCubic, ease in and out,
+ * duration scales with distance — snappy up close, composed far away.
  *
- * 目标位置用回调每帧重算，而不是开始前算一次：正文里的函数图像是
- * DOM 提交之后才异步画出来的，画完会把下面的标题整体往下推；
- * 只算一次的话，跳转就会停在错的地方。
+ * The target position is recomputed by callback every frame, not once before starting: function
+ * plots in the body are drawn asynchronously after DOM submission, and once drawn they push the headings
+ * below down; computing once leaves the jump stopped at the wrong place.
  *
- * 到位之后还会盯一小会儿（见 SETTLE_MS）：内容晚到（图、资源图片）会把人顶走，
- * 那一刻的位移要当场补回来——「点一次没反应、要点好几次」就是它造成的。
+ * After arrival it watches for a short while (see SETTLE_MS): late-arriving content (plots, resource
+ * images) pushes the person away, and the displacement at that moment is made up on the spot —
+ * 'click once with no response, have to click several times' is caused by this.
  */
 
-/** 缓入缓出：两端慢、中间快，起步和刹车都不突兀 */
+/** Ease in-out: slow at both ends, fast in the middle; takeoff and braking are not abrupt */
 const ease = (t: number): number => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
 
-/** 距离 → 时长：太短看不出移动，太长等得心焦 */
+/** Distance → duration: too short shows no movement, too long leaves waiting impatiently */
 function durationFor(distance: number): number {
   return Math.max(260, Math.min(700, 220 + distance * 0.28))
 }
 
 /**
- * 到位之后再盯这么久。
+ * Keep watching this long after arrival.
  *
- * 为什么需要盯：正文的长度**会变**——函数图像等到空闲时段才画（见 lib/plot），
- * 资源图片要经 IPC 读回字节再挂上去（见 lib/staticView），一张图就是几百像素。
- * 跳转那一刻它们还没有高度，人到了地方又被顶下去，于是成了「点一次没反应」。
- * 盯这一小会儿，位置自己变了就当场补回来。
+ * Why watching is needed: body length **changes** — function plots are drawn in idle time (see
+ * lib/plot), resource images are attached after bytes come back over IPC (see lib/staticView); one
+ * image is hundreds of pixels. At jump time they have no height yet; the person arrives and is pushed
+ * down again, hence 'click once with no response'. Watching this short while, if the position moves on
+ * its own it is made up on the spot.
  */
 const SETTLE_MS = 1000
-/** 误差超过这么多像素才纠正：一两个像素的抖动不值得再动一次滚动条 */
+/** Correct only when the offset exceeds this many pixels; a one-two-pixel jitter is not worth another scroll move */
 const SETTLE_TOL = 2
-/** 位置被人动了这么多，就认为「用户接手了」：让位，绝不去抢滚动条 */
+/** If the position has been moved by this much, consider it 'user took over': yield, never grab the scrollbar */
 const SETTLE_YIELD = 3
 
 /**
- * 把 box 缓动滚到 target() 指出的位置，返回「立刻停下」的函数。
+ * Ease box to the position indicated by target(); returns a function to stop immediately.
  *
- * onArrive：真正滚到位之后回调一次（用来给命中的标题播高亮）。
- * 用户中途自己滚（滚轮 / 触摸 / 拖滚动条）就让位——动画和用户抢滚动条最招人烦，
- * 这种「半路被接管」的情况不算到位，不会回调。
+ * onArrive: callback once after truly arriving (used to play the highlight on the matched heading).
+ * If the user scrolls themselves midway (wheel / touch / drag scrollbar), yield — animation
+ * fighting the user for the scrollbar is the most annoying, and such 'taken over midway' does not
+ * count as arrival, so no callback.
  */
 export function smoothScrollTo(
   box: HTMLElement,
@@ -50,7 +53,7 @@ export function smoothScrollTo(
 ): () => void {
   const clamp = (v: number) => Math.max(0, Math.min(v, box.scrollHeight - box.clientHeight))
   const start = box.scrollTop
-  /** 我们最后写进去的位置：用来分辨「位置自己变了」与「别人动了它」 */
+  /** The position we last wrote in: used to tell 'position moved on its own' from 'someone else moved it' */
   let expected = start
   let settledAt = 0
   let raf = 0
@@ -67,10 +70,11 @@ export function smoothScrollTo(
   }
 
   /**
-   * 到位之后的小段盯梢（见 SETTLE_MS 的说明）。
+   * Short watch after arrival (see the SETTLE_MS note).
    *
-   * 两条判据：位置自己变了就纠正；**位置被别人改了就让位**——用户滚轮、键盘、
-   * 拖滚动条一动，我们立刻收手。跟他抢滚动条，比没跳准更让人恼火。
+   * Two criteria: correct if the position moved on its own; **yield if someone else changed it** —
+   * the moment the user wheels, keys, or drags the scrollbar, we back off immediately. Fighting
+   * them for the scrollbar is more aggravating than an inaccurate jump.
    */
   const settle = () => {
     if (stopped) return
@@ -90,14 +94,14 @@ export function smoothScrollTo(
     raf = requestAnimationFrame(settle)
   }
 
-  /** 到位：先给反馈（高亮那一笔），再开始盯梢。高亮挂在元素上，纠正位置时它跟着走 */
+  /** Arrived: give feedback first (the highlight stroke), then start watching. The highlight hangs on the element and follows when correcting the position */
   const arrive = () => {
     settledAt = performance.now()
     onArrive?.()
     settle()
   }
 
-  // 关掉动效偏好就直接到位：这一栏只是导航，没必要为它破例（位置照样要盯住）
+  // With reduced-motion preference on, arrive directly: this bar is only navigation, no need to break the rule for it (position is still watched)
   const reduce = box.ownerDocument.defaultView?.matchMedia('(prefers-reduced-motion: reduce)').matches
   if (reduce) {
     box.scrollTop = clamp(target())
@@ -114,8 +118,8 @@ export function smoothScrollTo(
     if (stopped) return
     const to = clamp(target())
     const dist = to - start
-    // 帧时间戳可能早于触发那一刻的 performance.now()（这一帧早已在生成中），
-    // 夹一下，别让进度倒着走
+    // The frame timestamp may be earlier than performance.now() at trigger time (this frame was already being generated),
+    // clamp it so progress does not go backward
     const p = Math.max(0, Math.min(1, (now - t0) / durationFor(Math.abs(dist))))
     box.scrollTop = start + dist * ease(p)
     expected = box.scrollTop

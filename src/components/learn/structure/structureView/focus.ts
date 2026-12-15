@@ -1,8 +1,9 @@
 import type { CanvasEdge, CardView } from './viewModel'
 
 /**
- * 当前真正亮着的那条线。聚焦只认线的状态：
- * 指针压线 > 节点 hover（此时不该让选中线抢焦点）> 选中线。
+ * The line currently truly active. Focus resolution only considers line state:
+ * pointer over a line > node hover (the selected line should not steal focus here) >
+ * selected line.
  */
 export function litEdgeOf(
   byId: ReadonlyMap<string, CardView>,
@@ -17,10 +18,11 @@ export function litEdgeOf(
 }
 
 /**
- * 鼠标聚焦拓扑节点 / 连线时的「上下游闭包」。
+ * The 'upstream/downstream closure' when the mouse focuses a topology node / edge.
  *
- * 节点聚焦 = 它自己 + 所有祖先 + 所有后代；
- * 连线聚焦 = 起点的祖先 + 终点的后代 + 两端，避免把同层兄弟分支也带亮。
+ * Node focus = itself + all ancestors + all descendants;
+ * edge focus = start's ancestors + end's descendants + both endpoints, to avoid lighting
+ * up sibling branches on the same level.
  */
 export function relatedNodeIds(
   edges: readonly { from: string; to: string }[],

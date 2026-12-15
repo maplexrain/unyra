@@ -1,20 +1,20 @@
 /**
- * preload：渲染进程与主进程之间唯一的通道。
+ * preload: the only channel between renderer and main process.
  *
- * 渲染进程以 contextIsolation + sandbox 运行，拿不到 Node，也碰不到 ipcRenderer。
- * 这里用 contextBridge 把主进程的能力收敛成一个受控的 `window.mojiNative`，
- * 只暴露必要的方法——不暴露 ipcRenderer 本身，避免渲染层能向任意频道发消息。
+ * The renderer runs with contextIsolation + sandbox: no Node access, no ipcRenderer. Here contextBridge
+ * narrows main-process capabilities into a controlled `window.mojiNative`, exposing only the necessary
+ * methods — ipcRenderer itself is not exposed, so the renderer cannot send messages to arbitrary channels.
  *
- * 通道一览：
- * - `llm-proxy:setHosts` / `llm-proxy:getHosts` —— 同步代理白名单
- * - `file:saveText` / `file:openText` / `file:exportPdf` —— 原生导入导出对话框（退出为 PDF）
- * - `storage:*` —— 全局设置（存储位置）、会话与本机文件读写
- * - `update:*` —— 自动更新状态、手动检查、安装已下载的新版本、更新策略（正式版 / 尝鲜版）
- * - `window:*` —— 窗口最小化/最大化/关闭、收进托盘、关窗询问的回答
- * - `exam:*` —— 考试窗口（第二个 BrowserWindow）的开窗、状态推送与事件转发
- * - `web:fetch` —— 抓一个网页的字节（主进程去取，渲染层受同源策略约束）
- * - `shell:*` —— 关窗行为（全局设置）的读写
- * - `plugins:*` —— 插件目录的列出、读源码与开关（执行在渲染层，见 src/lib/plugins.ts）
+ * Channel list:
+ * - `llm-proxy:setHosts` / `llm-proxy:getHosts` — sync proxy whitelist
+ * - `file:saveText` / `file:openText` / `file:exportPdf` — native import/export dialogs (export as PDF)
+ * - `storage:*` — global settings (storage location), session, and local file read/write
+ * - `update:*` — auto-update state, manual check, install downloaded new version, update channel (stable / beta)
+ * - `window:*` — minimize/maximize/close, minimize to tray, answer to close prompt
+ * - `exam:*` — open the exam window (second BrowserWindow), push state, forward events
+ * - `web:fetch` — fetch a web page's bytes (main process fetches; renderer is bound by same-origin policy)
+ * - `shell:*` — read/write close behavior (global setting)
+ * - `plugins:*` — list plugin directories, read source, toggle on/off (execution in renderer; see src/lib/plugins.ts)
  */
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { createWebExtraBridge } from './preloadWebExtra'
@@ -51,9 +51,9 @@ import type {
 } from '../shared/ipc'
 import type { GuestKeyPayload } from '../shared/keyForward'
 
-// 这些契约形状统一在 shared/ipc.ts（渲染层与主进程共用一份，见该文件顶部）：
-// 两边原先各写一遍、逐字重复，漏改一侧不会编译报错，只会在运行时炸。
-// 这里按原样转出去，外部从 electron/preload 引这些类型的写法不用改。
+// These contract shapes are unified in shared/ipc.ts (one shared copy for renderer and main; see the top of that file):
+// The two sides used to each write a verbatim duplicate; missing one side does not fail compilation, only blows up at runtime.
+// re-exported as-is here; external code importing these types from electron/preload needs no change.
 export type {
   SaveBinaryPayload, SaveBinaryResult,
   AttachReadResult, BaseFileEditResult, BaseFileEntry, BaseFileListResult, BaseFileOpResult, BaseFileReadResult,
@@ -74,7 +74,7 @@ export type {
   DevConsoleOpenResult, DevLogEntry,
 }
 
-/* ---------- 只在 preload 这一侧用到的形状 ---------- */
+/* ---------- Shapes used only on the preload side ---------- */
 
 export interface SaveTextResult {
   ok: boolean
@@ -83,19 +83,19 @@ export interface SaveTextResult {
   error?: string
 }
 
-/** 外部文件（拖进来浏览的本地文件）的读写结果 */
+/** Read/write result for external files (local files dragged in to browse) */
 export type LocalReadResult = { ok: true; content: string } | { ok: false; error: string }
 
-/** 文档区截图（window.capture）的返回：dataUrl 是 PNG */
+/** Return of document-area screenshot (window.capture): dataUrl is PNG */
 export type CaptureResult = { ok: true; dataUrl: string } | { ok: false; error: string }
 export type LocalWriteResult = { ok: boolean; error?: string }
-/** 本地媒体文件的读取结果（多媒体预览页签用） */
+/** Read result for local media files (media preview tabs) */
 export type LocalMediaResult = { ok: true; mime: string; dataUrl: string } | { ok: false; error: string }
 
 export type StorageReadResult = { ok: true; content: string | null } | StorageFail
 export type StorageListResult = { ok: true; entries: StorageEntry[] } | StorageFail
 export type StorageYamlResult = { ok: true; data: unknown } | StorageFail
-/** 读二进制（图片通道与资源库通道共用）：dataUrl 为 null 表示文件不存在（不算错误） */
+/** Read binary (shared by image channel and library channel): dataUrl null means the file does not exist (not an error) */
 export type StorageImageResult = { ok: true; dataUrl: string | null } | StorageFail
 
 const processApi = {
@@ -121,7 +121,7 @@ const processApi = {
   },
 }
 
-/** MCP 客户端桥：一次调用 = 一台服务器上的一个动作（连接由主进程按配置复用） */
+/** MCP client bridge: one call = one action on one server (connections are reused by the main process per config) */
 const mcpApi = {
   call: (req: McpCallRequest): Promise<McpCallResult> => ipcRenderer.invoke('base:mcp:call', req),
 }
@@ -129,32 +129,33 @@ const mcpApi = {
 const webExtra = createWebExtraBridge(ipcRenderer)
 
 const api = {
-  /** 是否运行在 Electron 壳里。渲染层的 http 层据此选择直连还是走主进程 */
+  /** Whether running inside the Electron shell. The renderer http layer chooses direct connection or main-process proxy accordingly */
   isElectron: true as const,
-  /** 当前宿主操作系统平台（'win32' | 'darwin' | 'linux'） */
+  /** Current host OS platform ('win32' | 'darwin' | 'linux') */
   platform: process.platform as 'win32' | 'darwin' | 'linux',
 
   /**
-   * 界面语言（zh / en）。语言状态的拥有者是渲染层：挂载时与每次切换都推一份过来，
-   * 主进程收到后换掉自己的 t() 并重建应用菜单（`ui-locale` 频道，处理器在 app/ipc.ts）。
+   * UI language (zh / en). The renderer owns the language state: it pushes a copy on mount and on every
+   * switch; the main process swaps its own t() and rebuilds the app menu on receipt (`ui-locale` channel;
+   * handler in app/ipc.ts).
    */
   setUiLocale: (l: string) => { ipcRenderer.send('ui-locale', l) },
 
-  /** 启动时读一次存档（global.yaml）：语言跟机器走，见 src/lib/uiLocale 的 loadUiLocale */
+  /** Read once from saved state (global.yaml) at launch: language is machine-bound; see loadUiLocale in src/lib/uiLocale */
   getUiLocale: (): Promise<string> => ipcRenderer.invoke('ui-locale:get'),
 
   /**
-   * 把「允许代理的 host 列表」同步给主进程。
-   * 主进程据此收紧 llm-proxy 白名单——不做开放代理。
+   * Sync the "proxy-allowed host list" to the main process.
+   * The main process tightens the llm-proxy whitelist accordingly — no open proxy.
    */
-  // 每一项是 `协议//host`：改写后的 llm-proxy:// 地址里没有协议，主进程只能从这份名单里取
+  // Each entry is `scheme//host`: rewritten llm-proxy:// addresses carry no scheme, so the main process can only take from this list
   setProxyHosts: (hosts: string[]): Promise<string[]> => ipcRenderer.invoke('llm-proxy:setHosts', hosts),
 
   getProxyHosts: (): Promise<string[]> => ipcRenderer.invoke('llm-proxy:getHosts'),
 
   /**
-   * 原生「保存文件」对话框；用户取消时返回 canceled。
-   * title / filters 用来换对话框的标题与扩展名过滤（导出文档是 md / html）。
+   * Native "save file" dialog; returns canceled when the user cancels.
+   * title / filters set the dialog title and extension filter (exported docs are md / html).
    */
   saveText: (payload: {
     suggestedName?: string
@@ -167,17 +168,18 @@ const api = {
     ipcRenderer.invoke('file:saveBinary', payload),
 
   /**
-   * 导出 PDF：给一份自带样式的 HTML，主进程在隐藏窗口里排版、打印，最后落到用户选的路径。
-   * 返回 bytes 只是为了让界面能说一句「导出了多大」，不参与任何判断。
+   * Export PDF: pass self-styled HTML; the main process lays it out and prints in a hidden window, then
+   * writes to the user-chosen path. bytes in the return only lets the UI say "how big the export was"; it
+   * feeds no decision.
    */
   exportPdf: (payload: ExportPdfPayload): Promise<ExportPdfResult> =>
     ipcRenderer.invoke('file:exportPdf', payload),
 
   /**
-   * 拖进来的文件 → 它的绝对路径。
+   * Dragged-in file → its absolute path.
    *
-   * Electron 32 起 File.path 被删掉了，只剩这条官方替代路：webUtils 只能在 preload 里用，
-   * 因此由这里转一手（渲染层拿到的就是一个 string）。
+   * Since Electron 32 File.path was removed, leaving only this official alternative: webUtils works only
+   * in preload, so it is relayed here (the renderer receives a plain string).
    */
   pathForFile: (file: File): string => {
     try {
@@ -187,17 +189,18 @@ const api = {
     }
   },
   /**
-   * 外部文件的读写。走单独的通道而不是 storage:*：后者只认数据根下的相对路径，
-   * 而拖进来的文件在用户自己的目录里（见 electron/storage 的 LOCAL_TEXT_EXTS）。
+   * Read/write external files. Separate channel rather than storage:*: the latter accepts only relative
+   * paths under the data root, while dragged-in files live in the user's own directories (see
+   * LOCAL_TEXT_EXTS in electron/storage).
    */
   local: {
     read: (path: string): Promise<LocalReadResult> => ipcRenderer.invoke('local:read', path),
-    /** 读本地媒体（预览页签）或任意文件原始字节（生成节点）：mime + base64 data URL */
+    /** Read local media (preview tabs) or raw bytes of any file (node generation): mime + base64 data URL */
     readMedia: (path: string): Promise<LocalMediaResult> => ipcRenderer.invoke('local:readMedia', path),
     readBytes: (path: string): Promise<LocalMediaResult> => ipcRenderer.invoke('local:readBytes', path),
     write: (path: string, content: string): Promise<LocalWriteResult> =>
       ipcRenderer.invoke('local:write', path, content),
-    /** 写回 DOCX 原始字节（内置 DOCX 编辑器保存用；文本通道会把 ZIP 写坏） */
+    /** Write back raw DOCX bytes (built-in DOCX editor save; the text channel would corrupt the ZIP) */
     writeBytes: (path: string, bytes: Uint8Array): Promise<LocalWriteResult> =>
       ipcRenderer.invoke('local:writeBytes', path, bytes),
     reveal: (path: string): Promise<StorageOk | StorageFail> => ipcRenderer.invoke('local:reveal', path),
@@ -205,15 +208,17 @@ const api = {
     pick: (): Promise<{ ok: boolean; canceled?: boolean; paths?: string[] }> =>
       ipcRenderer.invoke('local:pick'),
     /**
-     * 附件通道：**不设扩展名白名单**，读回来的是内容本身（图片给 dataUrl）。
-     * 用户要发给导师的东西不该被「归一只支持这几种文本」那条规则挡住。
+     * Attachment channel: **no extension whitelist**; what comes back is the content itself (images as
+     * dataUrl). What the user sends their mentor should not be blocked by the "notes only support these
+     * text types" rule.
      */
     pickAttach: (): Promise<{ ok: boolean; canceled?: boolean; paths?: string[] }> =>
       ipcRenderer.invoke('local:pickAttach'),
     readAttach: (path: string): Promise<AttachReadResult> => ipcRenderer.invoke('local:readAttach', path),
     /**
-     * 把「开着页签的本地文件」清单推给主进程挂 watcher；文件在外部被改时经
-     * onChanged 推回（渲染层据此同步页签或标记保存冲突）。返回取消订阅函数。
+     * Push the list of "local files with open tabs" to the main process to attach watchers; when a file
+     * changes externally, it is pushed back via onChanged (renderer syncs tabs or marks save conflict
+     * accordingly). Returns an unsubscribe function.
      */
     watch: (paths: string[]): Promise<StorageOk> => ipcRenderer.invoke('local:watch', paths),
     onChanged: (cb: (path: string) => void): (() => void) => {
@@ -224,10 +229,12 @@ const api = {
   },
 
   /**
-   * 工作区目录的外部变化监听（给资源管理器）：渲染层把「此刻展开着的工作区目录」清单
-   * （绝对路径）推过来，主进程按目录挂 fs.watch；目录里一有增删改名就经 onChanged 推回。
-   * 与 local 那条的差别：不带具体路径、也不过滤文件名——重列是幂等的（只刷新列表，
-   * 不重挂编辑器），收到就是「工作区变过」，各层行各自重列。见 electron/storage/ws。
+   * External-change watch for workspace directories (for the file explorer): the renderer pushes the list
+   * of "workspace directories expanded right now" (absolute paths); the main process attaches fs.watch per
+   * directory, and any add/delete/rename inside is pushed back via onChanged. Difference from the local
+   * channel: no concrete paths and no filename filter — re-listing is idempotent (refresh the list only,
+   * do not re-attach editors); receiving means "workspace changed", and each layer re-lists on its own. See
+   * electron/storage/ws.
    */
   ws: {
     watch: (dirs: string[]): Promise<StorageOk> => ipcRenderer.invoke('ws:watch', dirs),
@@ -239,61 +246,61 @@ const api = {
   },
 
   /**
-   * 数据落盘。渲染层传的一律是相对根目录的相对路径，越界由主进程挡掉
-   * （见 electron/storage.ts）。YAML 的解析/序列化留在主进程，
-   * 渲染层拿到的就是普通对象，格式细节只有一处。
+   * Persist data. The renderer always sends paths relative to the root; out-of-bounds paths are blocked by
+   * the main process (see electron/storage.ts). YAML parsing/serialization stays in the main process; the
+   * renderer receives plain objects, so format details live in one place only.
    */
   storage: {
-    /** 当前根目录、默认根目录，以及是否用的默认值 */
+    /** Current root directory, default root directory, and whether the default is in use */
     info: (): Promise<StorageInfo> => ipcRenderer.invoke('storage:info'),
 
-    /** 切换根目录；不传或传空串表示恢复默认。不迁移旧目录数据 */
+    /** Switch root directory; omit or pass empty string to restore default. No migration of old-directory data */
     setRoot: (dir?: string): Promise<StorageRootResult> => ipcRenderer.invoke('storage:setRoot', dir),
 
-    /** 弹原生目录选择框，只返回用户选了什么 */
+    /** Open the native directory picker; returns only what the user chose */
     pickRoot: (): Promise<{ ok: boolean; canceled?: boolean; root?: string; error?: string }> =>
       ipcRenderer.invoke('storage:pickRoot'),
 
     list: (rel: string): Promise<StorageListResult> => ipcRenderer.invoke('storage:list', rel),
 
-    /** 读文本；文件不存在返回 content: null，不算错误 */
+    /** Read text; missing file returns content: null, not an error */
     read: (rel: string): Promise<StorageReadResult> => ipcRenderer.invoke('storage:read', rel),
 
     write: (rel: string, content: string): Promise<StorageOk | StorageFail> =>
       ipcRenderer.invoke('storage:write', rel, content),
 
-    /** 写一张图。走单独的通道：文本通道是 utf-8 的，二进制过不去 */
+    /** Write an image. Separate channel: the text channel is utf-8 and cannot carry binary */
     writeImage: (rel: string, dataUrl: string): Promise<StorageOk | StorageFail> =>
       ipcRenderer.invoke('storage:writeImage', rel, dataUrl),
 
-    /** 读一张图，回 base64 data URL */
+    /** Read an image, return a base64 data URL */
     readImage: (rel: string): Promise<StorageImageResult> => ipcRenderer.invoke('storage:readImage', rel),
 
     /**
-     * 写任意扩展名的二进制（资源库）。与 writeImage 分开：那条通道按扩展名白名单
-     * 只收图片，这条不限类型（见 electron/storage.ts 的 writeBinary）。
+     * Write binary of any extension (library). Separate from writeImage: that channel accepts images only
+     * by extension whitelist; this one has no type limit (see writeBinary in electron/storage.ts).
      */
     writeBinary: (rel: string, dataUrl: string): Promise<StorageOk | StorageFail> =>
       ipcRenderer.invoke('storage:writeBinary', rel, dataUrl),
 
-    /** 读任意扩展名的二进制，回 base64 data URL（mime 由扩展名推） */
+    /** Read binary of any extension, return a base64 data URL (mime inferred from extension) */
     readBinary: (rel: string): Promise<StorageImageResult> => ipcRenderer.invoke('storage:readBinary', rel),
 
-    /** 移动文件或整个目录。改标题时用它把资源库整个挪到新目录下 */
+    /** Move a file or whole directory. Used when renaming to move the whole library under the new directory */
     move: (from: string, to: string): Promise<StorageOk | StorageFail> =>
       ipcRenderer.invoke('storage:move', from, to),
 
-    /** 复制文件或整个目录（工作区拖拽的 Ctrl 分支）；目标已存在时拒绝 */
+    /** Copy a file or whole directory (Ctrl branch of workspace drag); rejects when the target already exists */
     copy: (from: string, to: string): Promise<StorageOk | StorageFail> =>
       ipcRenderer.invoke('storage:copy', from, to),
 
-    /** 删除文件或整个目录 */
+    /** Delete a file or whole directory */
     remove: (rel: string): Promise<StorageOk | StorageFail> => ipcRenderer.invoke('storage:remove', rel),
 
-    /** 新建一个目录（父目录连带建起；已存在同名时拒绝，见 mkdirPath） */
+    /** Create a directory (parents created along the way; rejects on same-name existing; see mkdirPath) */
     mkdir: (rel: string): Promise<StorageOk | StorageFail> => ipcRenderer.invoke('storage:mkdir', rel),
 
-    /** 在系统文件管理器里定位某个文件（节点右键菜单用） */
+    /** Reveal a file in the system file manager (node context menu) */
     reveal: (rel: string): Promise<StorageOk | StorageFail> => ipcRenderer.invoke('storage:reveal', rel),
 
     readYaml: (rel: string): Promise<StorageYamlResult> => ipcRenderer.invoke('storage:readYaml', rel),
@@ -301,23 +308,23 @@ const api = {
     writeYaml: (rel: string, data: unknown): Promise<StorageOk | StorageFail> =>
       ipcRenderer.invoke('storage:writeYaml', rel, data),
 
-    /** 会话是机器本地的登录态，存在 appdata，不属于任何数据目录 */
+    /** The session is machine-local login state, stored in appdata, not part of any data directory */
     readSession: (): Promise<StorageYamlResult> => ipcRenderer.invoke('storage:readSession'),
 
     writeSession: (data: unknown): Promise<StorageOk | StorageFail> =>
       ipcRenderer.invoke('storage:writeSession', data),
 
     /**
-     * 同步写一批（sendSync）。页面卸载前调用：异步写在那时已经排不上队了。
-     * 会阻塞渲染进程几毫秒，只该用在关窗这一类时刻。
+     * Synchronously write a batch (sendSync). Called before page unload: async writes cannot queue by
+     * then. Blocks the renderer for a few milliseconds; use only at close-window moments like this.
      */
     flush: (items: FlushItem[]): { ok: boolean; failed: string[] } =>
       ipcRenderer.sendSync('storage:flush', items),
   },
 
   /**
-   * 插件目录（`{root}/plugins/{uuid}/`）。主进程只递入口源码、封面、开关、
-   * data.jsonl 与 kv.json；执行在渲染层（见 src/lib/plugins：Sucrase 编译 main.tsx）。
+   * Plugin directory (`{root}/plugins/{uuid}/`). The main process passes only entry source, cover, toggle,
+   * data.jsonl and kv.json; execution is in the renderer (see src/lib/plugins: Sucrase compiles main.tsx).
    */
   plugins: {
     list: (): Promise<PluginListResult> => ipcRenderer.invoke('plugins:list'),
@@ -330,7 +337,7 @@ const api = {
     dataReplace: (id: string, values: unknown[]): Promise<StorageOk | StorageFail> =>
       ipcRenderer.invoke('plugins:dataReplace', id, values),
 
-    /** 插件 KV 小存储（plugins/{uuid}/kv.json） */
+    /** Plugin KV small store (plugins/{uuid}/kv.json) */
     kvGet: (id: string, key: string): Promise<PluginKvGetResult> =>
       ipcRenderer.invoke('plugins:kvGet', id, key),
     kvSet: (id: string, key: string, value: unknown): Promise<StorageOk | StorageFail> =>
@@ -339,10 +346,10 @@ const api = {
       ipcRenderer.invoke('plugins:kvDelete', id, key),
     kvKeys: (id: string): Promise<PluginKvKeysResult> => ipcRenderer.invoke('plugins:kvKeys', id),
 
-    /** 通用 HTTP：方法 / 头 / 文本体，主进程执行 */
+    /** Generic HTTP: method / headers / text body, executed by the main process */
     http: (req: PluginHttpRequest): Promise<PluginHttpResult> => ipcRenderer.invoke('plugins:http', req),
 
-    /** 插件私有 files/ 目录：home、列举、文本读写、建目录、删除 */
+    /** Plugin private files/ directory: home, list, text read/write, mkdir, delete */
     filesHome: (id: string): Promise<PluginFilesHomeResult> => ipcRenderer.invoke('plugins:filesHome', id),
     filesList: (id: string, rel?: string): Promise<PluginFilesListResult> =>
       ipcRenderer.invoke('plugins:filesList', id, rel),
@@ -355,7 +362,7 @@ const api = {
     filesRemove: (id: string, rel: string, recursive?: boolean): Promise<StorageOk | StorageFail> =>
       ipcRenderer.invoke('plugins:filesRemove', id, rel, recursive),
 
-    /** 用户通过系统对话框选文件 / 存文件；返回 token 句柄，不直接给任意路径能力 */
+    /** User picks / saves a file via system dialog; returns a token handle, no arbitrary-path capability directly */
     filesPick: (id: string, opts: PluginFilePickerOptions): Promise<PluginFilesPickResult> =>
       ipcRenderer.invoke('plugins:filesPick', id, opts),
     filesHandleRead: (id: string, token: string): Promise<PluginFilesTextResult> =>
@@ -367,51 +374,52 @@ const api = {
     filesHandleRelease: (id: string, token: string): Promise<StorageOk | StorageFail> =>
       ipcRenderer.invoke('plugins:filesHandleRelease', id, token),
 
-    /** 系统剪贴板（只写；读剪贴板不在插件 API 里） */
+    /** System clipboard (write-only; reading the clipboard is not in the plugin API) */
     clipboardWrite: (text: string): Promise<StorageOk | StorageFail> =>
       ipcRenderer.invoke('plugins:clipboardWrite', text),
 
-    /** 开关插件：写 enabled.json；渲染层的管理器随后立即编译 / 卸载 */
+    /** Toggle a plugin: write enabled.json; the renderer manager compiles / unloads immediately afterward */
     setEnabled: (id: string, enabled: boolean): Promise<StorageOk | StorageFail> =>
       ipcRenderer.invoke('plugins:setEnabled', id, enabled),
 
-    /** 在系统文件管理器里打开插件目录（用户往里放 uuid 目录） */
+    /** Open the plugin directory in the system file manager (user drops uuid directories into it) */
     reveal: (id?: string): Promise<StorageOk | StorageFail> => ipcRenderer.invoke('plugins:reveal', id),
 
-    /** 一键创建插件模板目录（manifest / main / src / cover / unyra.d.ts / data.jsonl） */
+    /** One-click create a plugin template directory (manifest / main / src / cover / unyra.d.ts / data.jsonl) */
     create: (name?: string): Promise<PluginCreateResult> => ipcRenderer.invoke('plugins:create', name),
 
-    /** 把内置的 unyra.d.ts 模板写到插件目录（修类型声明/升级模板） */
+    /** Write the built-in unyra.d.ts template into the plugin directory (fix type declarations / upgrade template) */
     writeTypes: (id: string): Promise<PluginWriteTypesResult> => ipcRenderer.invoke('plugins:writeTypes', id),
 
-    /** 插件详情：探测 node / npm，读 package.json scripts */
+    /** Plugin details: probe node / npm, read package.json scripts */
     detail: (id: string): Promise<PluginEnvironmentResult> => ipcRenderer.invoke('plugins:detail', id),
 
-    /** 一键执行 package.json 里的 script（只允许真实存在的脚本名） */
+    /** One-click run a script from package.json (only script names that actually exist are allowed) */
     runScript: (id: string, name: string): Promise<PluginScriptRunResult> =>
       ipcRenderer.invoke('plugins:runScript', id, name),
 
-    /** 插件详情页的 npm install */
+    /** npm install from the plugin details page */
     installDeps: (id: string): Promise<PluginScriptRunResult> =>
       ipcRenderer.invoke('plugins:installDeps', id),
 
-    /** 导入外部 .uxt 包；默认安装但不启用 */
+    /** Import an external .uxt package; installed but disabled by default */
     installUxt: (filePath: string): Promise<PluginInstallResult> =>
       ipcRenderer.invoke('plugins:installUxt', filePath),
 
-    /** 删除插件目录（enabled.json 同步摘除） */
+    /** Delete the plugin directory (enabled.json removed in sync) */
     delete: (id: string): Promise<PluginDeleteResult> => ipcRenderer.invoke('plugins:delete', id),
 
-    /** 读插件专属 webview 分区的 Cookie；主进程会校验插件 id 与 webContents 的 session */
+    /** Read cookies of the plugin's dedicated webview partition; the main process verifies plugin id against the webContents session */
     webviewCookies: (id: string, webContentsId: number, url?: string): Promise<PluginWebViewCookiesResult> =>
       ipcRenderer.invoke('plugins:webviewCookies', id, webContentsId, url),
   },
 
   /**
-   * 模型能力（设置 → 模型 → 能力接入）：TTS / STT / OCR 三个能力的合成与识别、
-   * 结果缓存与 Files API。**网络调用全部在主进程**（见 electron/capabilities/）：
-   * 渲染层 CSP 够不着外网，multipart 表单与二进制音频也由主进程发起更省心。
-   * 接入方式由渲染层读好配置传进来（engine 字段），主进程只分流、不读设置。
+   * Model capabilities (Settings → Models → capability integration): synthesis and recognition for the
+   * TTS / STT / OCR capabilities, result cache, and Files API. **All network calls are in the main process**
+   * (see electron/capabilities/): the renderer CSP cannot reach the external web, and multipart forms plus
+   * binary audio are easier to originate in the main process. The integration method is read from config and
+   * passed in by the renderer (engine field); the main process only routes, it does not read settings.
    */
   caps: {
     ocr: (req: CapsOcrRequest): Promise<CapsOcrResult> => ipcRenderer.invoke('caps:ocr', req),
@@ -428,44 +436,45 @@ const api = {
     paddle: paddleCapsApi,
   },
   /**
-   * 自动更新。渲染层不决定任何事：什么时候查、下没下完、能不能装，
-   * 全由主进程的状态说了算，这里只转发。
+   * Auto-update. The renderer decides nothing: when to check, whether the download finished, whether it
+   * can install — all follow the main process state; this only relays.
    */
   update: {
-    /** 当前状态。挂载时先要一次，之后靠 onState 推 */
+    /** Current state. Fetch once on mount; afterward pushed via onState */
     state: (): Promise<UpdateState> => ipcRenderer.invoke('update:state'),
 
-    /** 手动检查（设置 → 更新里的按钮）。任何时候都能查，哪怕关掉了自动更新 */
+    /** Manual check (button in Settings → Updates). Can check anytime, even with auto-update off */
     check: (): Promise<UpdateState> => ipcRenderer.invoke('update:check'),
 
-    /** 下载查到的那个新版本（关掉自动更新时，这一档要用户自己点） */
+    /** Download the discovered new version (with auto-update off, this tier needs the user to click) */
     download: (): Promise<UpdateState> => ipcRenderer.invoke('update:download'),
 
-    /** 要不要自动检查并下载更新（全局设置，跟机器走） */
+    /** Whether to automatically check and download updates (global setting, machine-bound) */
     getAuto: (): Promise<boolean> => ipcRenderer.invoke('update:getAuto'),
 
-    /** 改这个开关；返回存盘后真正生效的值 */
+    /** Change this toggle; returns the value actually in effect after persisting */
     setAuto: (value: boolean): Promise<boolean> => ipcRenderer.invoke('update:setAuto', value),
 
-    /** 当前更新策略（stable 正式版 / beta 尝鲜版，全局设置，跟机器走） */
+    /** Current update channel (stable / beta, global setting, machine-bound) */
     getChannel: (): Promise<UpdateChannel> => ipcRenderer.invoke('update:getChannel'),
 
     /**
-     * 切更新策略；返回存盘后真正生效的值。
-     * 主进程会顺手按新策略重新认定一次（旧策略查到的版本不再作数），见 electron/update.ts。
+     * Switch update channel; returns the value actually in effect after persisting.
+     * The main process re-evaluates under the new channel at once (the version found under the old channel
+     * no longer counts); see electron/update.ts.
      */
     setChannel: (value: UpdateChannel): Promise<UpdateChannel> =>
       ipcRenderer.invoke('update:setChannel', value),
 
-    /** 立即更新：关掉应用、静默安装、装完自动启动。只在 ready 时有效 */
+    /** Update now: close the app, install silently, auto-launch after. Valid only in ready */
     install: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('update:install'),
 
-    /** 在系统浏览器里打开这次更新的发布页 */
+    /** Open this update's release page in the system browser */
     openRelease: (): Promise<boolean> => ipcRenderer.invoke('update:openRelease'),
 
     /**
-     * 订阅状态变化。返回取消订阅函数——组件卸载时必须调用，
-     * 否则监听会随重挂载越积越多。
+     * Subscribe to state changes. Returns an unsubscribe function — must be called on component unmount,
+     * otherwise listeners accumulate across remounts.
      */
     onState: (cb: (state: UpdateState) => void): (() => void) => {
       const listener = (_e: unknown, state: UpdateState) => cb(state)
@@ -479,76 +488,81 @@ const api = {
     toggleMaximize: () => ipcRenderer.send('window:toggleMaximize'),
     close: () => ipcRenderer.send('window:close'),
     isMaximized: (): Promise<boolean> => ipcRenderer.invoke('window:isMaximized'),
-    /** 打开 / 重新打开开发者工具（已开则先关后开，保证它浮在最上层） */
+    /** Open / reopen devtools (if open, close then reopen so it floats on top) */
     devtools: (): void => ipcRenderer.send('window:devtools'),
     /**
-     * 订阅最大化状态变化（自绘标题栏据此换图标）。
-     * 返回取消订阅函数——组件卸载时必须调用，否则监听会随重挂载越积越多。
+     * Subscribe to maximize-state changes (custom title bar swaps its icon accordingly).
+     * Returns an unsubscribe function — must be called on component unmount, otherwise listeners
+     * accumulate across remounts.
      */
     onMaximizeChange: (cb: (maximized: boolean) => void): (() => void) => {
       const listener = (_e: unknown, maximized: boolean) => cb(maximized)
       ipcRenderer.on('window:maximizeChange', listener)
       return () => ipcRenderer.removeListener('window:maximizeChange', listener)
     },
-    /** 提示音（api.tiktok）：主进程走 Electron 的 beep */
+    /** Notification beep (api.tiktok): the main process uses Electron's beep */
     beep: (): void => ipcRenderer.send('window:beep'),
     /**
-     * 截取窗口内容的一块（文档区截图用）：rect 是相对窗口内容区的 CSS 像素矩形，
-     * 省略则截整窗。返回 PNG data URL。
+     * Capture a region of the window content (document-area screenshot): rect is a CSS-pixel rectangle
+     * relative to the window content area; omitted captures the whole window. Returns a PNG data URL.
      */
     capture: (rect?: { x: number; y: number; width: number; height: number }): Promise<CaptureResult> =>
       ipcRenderer.invoke('window:capture', rect),
-    /** logo.svg 原文（运行时画成壳上图标用，见 lib/appIcon） */
+    /** logo.svg source (drawn as the shell icon at runtime; see lib/appIcon) */
     logoSource: (): Promise<string> => ipcRenderer.invoke('app:logoSource'),
-    /** 把渲染层画好的 PNG 设为窗口（任务栏）与托盘图标 */
+    /** Set the renderer-drawn PNG as the window (taskbar) and tray icon */
     setAppIcon: (dataUrl: string): Promise<boolean> => ipcRenderer.invoke('app:setAppIcon', dataUrl),
     setTrayUnread: (payload: {
       icon: string
       count: number
       entries: Array<{ name: string; count: number }>
     }): Promise<boolean> => ipcRenderer.invoke('app:setTrayUnread', payload),
-    /** 一条系统级通知（Windows toast）：点击把主窗口叫到前台。守卫的警告与熔断用它 */
+    /** A system-level notification (Windows toast): click brings the main window to the foreground. Used by guard warnings and circuit breaks */
     notify: (payload: { title: string; body?: string }): Promise<{ ok: boolean; error?: string }> =>
       ipcRenderer.invoke('notify', payload),
     /**
-     * 主窗口「闪现置顶」：钉在最上层亮出来但不抢焦点，拿到焦点或超时自动解除
-     * （见 electron/app/mainWindow.ts 的 flashMainWindow）。守卫的分心警告用它。
+     * Main window "flash on top": pinned to the top to show without stealing focus; released on focus or
+     * timeout (see flashMainWindow in electron/app/mainWindow.ts). Used by guard distraction warnings.
      */
     flashTop: (): void => ipcRenderer.send('window:flashTop'),
-    /** 获取系统当前获得焦点的应用名称（严格专注守卫用） */
+    /** Get the name of the system app currently in focus (for the strict focus guard) */
     getFocusedApp: (): Promise<string> => ipcRenderer.invoke('window:getFocusedApp'),
   },
 
   /**
-   * 考试窗口的**主窗口那一侧**。
+   * **Main-window side** of the exam window.
    *
-   * 考试窗口是第二个 BrowserWindow，加载的是**同一份渲染产物**（`?examWindow=1` 分支，
-   * 见 electron/main.ts 的 openExamWindow）。主进程在这条链路上只做三件事：开窗、转发、关窗，
-   * **不解释任何考试数据**（载荷一律 unknown 原样中转）。
+   * The exam window is a second BrowserWindow loading the **same renderer bundle** (`?examWindow=1`
+   * branch; see openExamWindow in electron/main.ts). On this path the main process does only three things:
+   * open window, forward, close window; **it does not interpret any exam data** (payloads relayed verbatim
+   * as unknown).
    *
-   * 两侧的分工也照此定死：主窗口是**唯一的数据拥有者**（答案、答题顺序、切屏记录、判分结果
-   * 都由它落盘），考试窗口只发事件、收状态。这样「谁是权威」不靠约定靠结构。
+   * The split between sides is fixed accordingly: the main window is the **sole data owner** (answers,
+   * answer order, screen-switch records, scoring results are all persisted by it); the exam window only
+   * sends events and receives state. Thus "who is authoritative" rests on structure, not convention.
    */
   examHost: {
     /**
-     * 开考试窗口。已经开着就把那一个叫到前面来（reused: true），不另开第二个——
-     * 两个窗口对着同一份试卷各记一份答题时间，事后谁都说不清哪份算数。
+     * Open the exam window. If already open, bring that one to the front (reused: true), do not open a
+     * second — two windows each recording an answer time against the same paper leaves no way afterward to
+     * say which counts.
      *
-     * payload 是「开窗时顺手带过去」的那份状态（主进程不看它，页面加载完后补发一次）。
-     * **不能当可靠投递**：渲染层的 onState 往往比 did-finish-load 挂得晚。
-     * 稳妥的写法是拿到 { ok: true } 之后自己 push 一份，或等考试界面 emit 一个「准备好了」。
+     * payload is the state "carried along on open" (the main process does not read it; it is re-sent after
+     * page load). **Not reliable delivery**: the renderer's onState often attaches later than
+     * did-finish-load. The safe pattern is to push a copy yourself after getting { ok: true }, or wait for
+     * the exam UI to emit a "ready" event.
      */
     open: (payload: unknown): Promise<ExamOpenResult> => ipcRenderer.invoke('exam:open', payload),
 
-    /** 把当前状态推给考试窗口（两边自己约定的形状，主进程不看） */
+    /** Push the current state to the exam window (shape agreed by the two sides; main process does not read it) */
     push: (payload: unknown): void => ipcRenderer.send('exam:push', payload),
 
-    /** 要求关掉考试窗口。走这条路的关闭不再弹确认（主窗口已经问过了） */
+    /** Request closing the exam window. A close through this path shows no confirmation (the main window already asked) */
     close: (): void => ipcRenderer.send('exam:close'),
 
     /**
-     * 订阅考试窗口发来的事件。返回取消订阅函数——组件卸载时必须调用，
-     * 否则监听会随重挂载越积越多。
+     * Subscribe to events sent by the exam window. Returns an unsubscribe function — must be called on
+     * component unmount, otherwise listeners accumulate across remounts.
      */
     onEvent: (cb: (payload: unknown) => void): (() => void) => {
       const listener = (_e: unknown, payload: unknown) => cb(payload)
@@ -557,8 +571,8 @@ const api = {
     },
 
     /**
-     * 考试窗口关掉了（任何原因，含用户确认放弃、主窗口要求、应用退出）。
-     * 主窗口据此收尾：停掉那边的计时、把状态从「考试中」放下来。
+     * The exam window closed (for any reason, including user confirming abandon, main window requesting, app
+     * exit). The main window cleans up accordingly: stop the timer there, drop state from "exam in progress".
      */
     onClosed: (cb: (info: { reason: string }) => void): (() => void) => {
       const listener = (_e: unknown, info: { reason: string }) => cb(info)
@@ -566,7 +580,7 @@ const api = {
       return () => ipcRenderer.removeListener('exam:windowClosed', listener)
     },
 
-    /** 裁切手写答案图片（由 Agent 阅卷工具或考试回看调用） */
+    /** Crop a handwritten answer image (called by the Agent grading tool or exam review) */
     cropImage: (payload: {
       imagePath: string
       box: CropBoxInput
@@ -574,7 +588,7 @@ const api = {
       sheetRotate?: number
     }): Promise<CropImageResult> => ipcRenderer.invoke('exam:cropImage', payload),
 
-    /** 裁切预检：绘制红框回传供模型审查 */
+    /** Crop pre-check: draw the red box and return it for model review */
     previewCrop: (payload: {
       imagePath: string
       box: CropBoxInput
@@ -582,24 +596,25 @@ const api = {
       sheetRotate?: number
     }): Promise<PreviewCropResult> => ipcRenderer.invoke('exam:previewCrop', payload),
 
-    /** 顺时针旋转手写答卷 */
+    /** Rotate the handwritten answer sheet clockwise */
     rotateSheet: (payload: { imagePath: string; degrees: number }): Promise<RotateImageResult> =>
       ipcRenderer.invoke('exam:rotateSheet', payload),
   },
 
   /**
-   * 考试窗口的**考试窗口那一侧**。
+   * **Exam-window side** of the exam window.
    *
-   * 这一侧只能发事件、收状态、要求全屏、放行关闭——**没有任何一条通道能写盘**：
-   * 考试数据一律回主窗口，由它落盘（见上面 examHost 的说明）。
+   * This side can only send events, receive state, request fullscreen, and release close — **no channel
+   * can write to disk**: exam data always goes back to the main window, which persists it (see the
+   * examHost note above).
    */
   examGuest: {
-    /** 向主窗口发一个事件（开始考试、作答、交卷…形状由两侧自己约定，主进程不看） */
+    /** Send an event to the main window (start exam, answer, submit …; shape agreed by the two sides; main process does not read it) */
     emit: (payload: unknown): void => ipcRenderer.send('exam:emit', payload),
-    /** 考试窗口主动获取主进程缓存的初始状态（避免单向通知的竞态时序造成白屏） */
+    /** Exam window actively fetches the initial state cached by the main process (avoids white screen from one-way notification race timing) */
     getInitialState: (): Promise<unknown> => ipcRenderer.invoke('exam:getInitialState'),
 
-    /** 订阅主窗口推来的状态；返回取消订阅函数（组件卸载时必须调用） */
+    /** Subscribe to state pushed by the main window; returns an unsubscribe function (must be called on component unmount) */
     onState: (cb: (payload: unknown) => void): (() => void) => {
       const listener = (_e: unknown, payload: unknown) => cb(payload)
       ipcRenderer.on('exam:state', listener)
@@ -607,11 +622,11 @@ const api = {
     },
 
     /**
-     * 用户试图关窗（系统关闭键 / Alt+F4 / 界面上的退出按钮）。
+     * User tried to close the window (system close button / Alt+F4 / exit button in the UI).
      *
-     * 主进程已经把默认行为挡住了：要不要弹一次「确认放弃」，由考试界面自己决定
-     * （未开始就退出 → 直接 allowClose；考到一半 → 先问）。主进程不问，因为它不知道
-     * 这一场到底开没开始。
+     * The main process already blocked the default behavior: whether to show a "confirm abandon" prompt is
+     * the exam UI's own decision (exit before start → allowClose directly; halfway through → ask first).
+     * The main process does not ask, because it does not know whether this session actually started.
      */
     onConfirmClose: (cb: () => void): (() => void) => {
       const listener = (): void => cb()
@@ -619,13 +634,13 @@ const api = {
       return () => ipcRenderer.removeListener('exam:confirmClose', listener)
     },
 
-    /** 开始考试后全屏（退出全屏传 false） */
+    /** Fullscreen after exam start (pass false to exit fullscreen) */
     setFullscreen: (on: boolean): void => ipcRenderer.send('exam:fullscreen', on === true),
 
     /**
-     * 「确认放弃 / 已交卷」之后放行关闭。放行只是**许可**，真正关窗还要界面自己调
-     * window.close()——这样「先确认、再关」的顺序看得见，不会出现确认框还没画出来
-     * 窗口就没了的情况。
+     * Release close after "confirm abandon / submitted". Release is only **permission**; the actual close
+     * still needs the UI to call window.close() itself — this keeps the "confirm first, then close" order
+     * visible, so the window cannot vanish before the confirmation dialog has rendered.
      */
     allowClose: (): void => ipcRenderer.send('exam:allowClose'),
     cropImage: (payload: {
@@ -647,15 +662,16 @@ const api = {
   },
 
   /**
-   * 开发者控制台：主窗口那侧用 open；控制台窗口那侧用 logs / onEntry。
-   * 日志缓冲在主进程（见 electron/app/devLogs），控制台晚开也能回放之前的日志。
+   * Dev console: the main-window side uses open; the console-window side uses logs / onEntry. The log
+   * buffer lives in the main process (see electron/app/devLogs), so a late-opened console can still replay
+   * earlier logs.
    */
   devConsole: {
-    /** 打开独立控制台窗口；已经开着就聚焦并回 reused */
+    /** Open the standalone console window; if already open, focus it and return reused */
     open: (): Promise<DevConsoleOpenResult> => ipcRenderer.invoke('dev:open'),
-    /** 当前日志快照（仅控制台窗口可读） */
+    /** Current log snapshot (readable only by the console window) */
     logs: (): Promise<DevLogEntry[]> => ipcRenderer.invoke('dev:logs'),
-    /** 订阅实时日志；返回取消订阅函数（组件卸载时必须调用） */
+    /** Subscribe to live logs; returns an unsubscribe function (must be called on component unmount) */
     onEntry: (cb: (entry: DevLogEntry) => void): (() => void) => {
       const listener = (_e: unknown, entry: DevLogEntry) => cb(entry)
       ipcRenderer.on('dev:entry', listener)
@@ -663,39 +679,43 @@ const api = {
     },
   },
 
-  /** 设计预览内置服务：应用启动时已监听，这里只查状态 / 兜底拉起 */
+  /** Design preview built-in server: already listening at app launch; here only query status / start as fallback */
   designPreview: {
     status: (): Promise<DesignPreviewStatus> => ipcRenderer.invoke('designPreview:status'),
     ensure: (): Promise<DesignPreviewStatus> => ipcRenderer.invoke('designPreview:ensure'),
   },
 
   /**
-   * 外壳行为：关窗策略与托盘。
+   * Shell behavior: close policy and tray.
    *
-   * 策略存在主进程（appdata 里的 global.yaml），这里只负责读写：真正拦关窗的是主进程，
-   * 渲染层再存一份迟早会不一致。
+   * The policy lives in the main process (global.yaml in appdata); this only reads/writes it: the main
+   * process is what actually blocks close, and another copy in the renderer would eventually drift.
    */
   /**
-   * 抓网页。渲染层的 fetch 受同源策略约束（抓任意站点一律被 CORS 挡下），
-   * 所以字节由主进程取（见 electron/web）：这里只是那一个频道的转发。
+   * Fetch a web page. The renderer fetch is bound by same-origin policy (fetching arbitrary sites is
+   * always blocked by CORS), so bytes are fetched by the main process (see electron/web): this only relays
+   * that one channel.
    */
   web: {
     fetch: (url: string): Promise<WebFetchResult> => ipcRenderer.invoke('web:fetch', url),
-    /** 抓一个网络二进制（图片/PDF，web:fetchBinary）：字节以 base64 data URL 过 IPC，api.see 的取字节通道 */
+    /** Fetch a network binary (image/PDF, web:fetchBinary): bytes cross IPC as a base64 data URL; the byte-fetch channel for api.see */
     fetchBinary: (url: string): Promise<WebBinaryFetchResult> => ipcRenderer.invoke('web:fetchBinary', url),
     /**
-     * 按 guest 的 webContents id 抓图（web:capture）：主进程走 CDP 强制出一帧，
-     * 所以隐藏/后台的网页也能截（渲染层的 webview.capturePage 在那种状态下回空图）。
+     * Capture an image by guest webContents id (web:capture): the main process forces a frame via CDP, so
+     * hidden/background pages can still be captured (the renderer webview.capturePage returns an empty image
+     * in that state).
      */
     capture: (wcId: number, rect?: WebCaptureRect): Promise<WebCaptureResult> =>
       ipcRenderer.invoke('web:capture', wcId, rect ?? null),
   },
 
   /**
-   * 视频学习（实验）：来源插件的两条通道（见 electron/video-net）。
-   * fetch —— 插件的 API 请求（只读 GET，允许 Referer/Cookie 这类防盗链头）；
-   * openStream —— 把媒体流地址与请求头登记进主进程，换回 media-relay:// 中转地址
-   * 给 `<video>` 用。**每次播放前都要重新 openStream**：平台流地址带签名、会过期。
+   * Video learning (experimental): two channels for source plugins (see electron/video-net).
+   * fetch — the plugin's API request (read-only GET; anti-hotlinking headers such as Referer/Cookie
+   * allowed);
+   * openStream — register the media stream URL and request headers in the main process, in exchange for a
+   * media-relay:// relay address for `<video>`. **Re-openStream before every play**: platform stream URLs
+   * are signed and expire.
    */
   video: {
     fetch: (url: string, headers?: Record<string, string>): Promise<VideoApiFetchResult> =>
@@ -705,17 +725,17 @@ const api = {
   },
 
   /**
-   * 网页页签 / 智能体浏览器（见 src/components/learn/workspace 与 electron/app/webSession）。
-   * 主进程推、渲染层收，都返回取消订阅函数：
-   * - onOpenTab 弹窗 / target=_blank 要开的新页签（wcId 用来判断是不是智能体 guest）；
-   * - onGuestKey 焦点在网页里时按下的应用快捷键（整条组合，见 shared/keyForward），
-   *   渲染层据此**直接按组合调快捷键模块**（不做事件合成：合成事件要赌冒泡路径，
-   *   而这功能就是死在「什么都没发生、也没有报错」上的）；
-   * - setForwardKeys 反向的那一步：宿主把「当前登记着的绑定」推给主进程，
-   *   主进程才知道哪些组合该拦下来转发（改键后要重推）；
-   * - onGuestInput guest 里的鼠标指针事件（electron/guestPreload 上报），
-   *   渲染层据此在 <webview> 元素上合成可冒泡的 PointerEvent；
-   * - onPageMakeNode 页面右键菜单里点了「生成节点」：这张页面要落成拓扑图上的卡。
+   * Web tabs / agent browser (see src/components/learn/workspace and electron/app/webSession). Main
+   * process pushes, renderer receives; all return unsubscribe functions:
+   * - onOpenTab new tab to open from a popup / target=_blank (wcId tells whether it is an agent guest);
+   * - onGuestKey app shortcut pressed while focus is in the web page (whole combo; see shared/keyForward);
+   *   the renderer **invokes the shortcut module directly by combo** (no event synthesis: synthetic events
+   *   bet on the bubbling path, and this feature died exactly on "nothing happened, no error either");
+   * - setForwardKeys the reverse step: the host pushes the "currently registered bindings" to the main
+   *   process, so it knows which combos to intercept and forward (re-push after remapping);
+   * - onGuestInput mouse pointer events in the guest (reported by electron/guestPreload); the renderer
+   *   synthesizes a bubbling PointerEvent on the <webview> element accordingly;
+   * - onPageMakeNode "make node" clicked in the page context menu: this page becomes a card on the graph.
    */
   browser: {
     onOpenTab: (cb: (url: string, wcId?: number) => void): (() => void) => {
@@ -761,62 +781,63 @@ const api = {
     ...webExtra.browserHooks,
     fastTranslate: (text: string, targetLang?: string): Promise<WebFastTranslateResult> =>
       ipcRenderer.invoke('web:fastTranslate', { text, targetLang }),
-    /** 页面快照：Accessibility 树 → 带 ref 的可交互元素清单（browser.* 的「看」通道） */
+    /** Page snapshot: accessibility tree → list of interactive elements with refs (the "observe" channel of browser.*) */
     snapshot: (wcId: number): Promise<WebSnapshotResult> => ipcRenderer.invoke('web:snapshot', wcId),
-    /** 页面滚到目标元素并高亮突出（browser.point） */
+    /** Scroll the page to the target element and highlight it (browser.point) */
     point: (wcId: number, target: { ref: number } | { selector: string }): Promise<WebPointResult> =>
       ipcRenderer.invoke('web:point', wcId, target),
-    /** 对 snapshot 的 ref 执行受控 DOM 操作（browser.dom）：固定函数 + 值参数 */
+    /** Apply a controlled DOM operation to a snapshot ref (browser.dom): fixed functions + value args */
     domOp: (wcId: number, ref: number, op: string, arg?: string): Promise<WebDomOpResult> =>
       ipcRenderer.invoke('web:domOp', wcId, ref, op, arg),
-    /** 拿当前页的整份 DOM HTML（渲染层走 webFetch 同一条 markdown 管线，browser.read） */
+    /** Get the full DOM HTML of the current page (renderer runs the same markdown pipeline as webFetch; browser.read) */
     readHtml: (wcId: number): Promise<WebReadHtmlResult> => ipcRenderer.invoke('web:readHtml', wcId),
-    /** 页签日志清单（折叠去重，见 shared/webLogs）——browser.logs */
+    /** Tab log list (collapsed and deduplicated; see shared/webLogs) — browser.logs */
     logs: (wcId: number, opts?: WebLogsOpts): Promise<WebLogsResult> =>
       ipcRenderer.invoke('web:logs', wcId, opts ?? {}),
-    /** 单条日志详情（完整头/栈/响应体）——browser.logDetail */
+    /** Single log entry details (full headers/stack/response body) — browser.logDetail */
     logDetail: (wcId: number, seq: number, opts?: { maxBody?: number }): Promise<WebLogDetailResult> =>
       ipcRenderer.invoke('web:logDetail', wcId, seq, opts ?? {}),
-    /** 页面上下文直发 HTTP（继承页签登录态；{reqId} 重放捕获的请求）——browser.fetch */
+    /** Direct HTTP in page context (inherits tab login state; {reqId} replays a captured request) — browser.fetch */
     pageFetch: (wcId: number, req: WebPageFetchReq): Promise<WebPageFetchResult> =>
       ipcRenderer.invoke('web:pageFetch', wcId, req),
-    /** 日志录制（start 钉水位 / stop 回区间清单）——browser.record */
+    /** Log recording (start pins watermark / stop returns the interval list) — browser.record */
     record: (wcId: number, action: 'start' | 'stop', opts?: WebLogsOpts): Promise<WebRecordResult> =>
       ipcRenderer.invoke('web:record', wcId, action, opts ?? {}),
-    /** 区域文本（渲染后的 innerText，按 ref/selector 取）——browser.text */
+    /** Region text (rendered innerText, taken by ref/selector) — browser.text */
     text: (wcId: number, target: WebTextTarget): Promise<WebTextResult> =>
       ipcRenderer.invoke('web:text', wcId, target),
-    /** 滚页面（by/to/ref）——browser.scroll */
+    /** Scroll the page (by/to/ref) — browser.scroll */
     scroll: (wcId: number, req: WebScrollReq): Promise<WebScrollResult> =>
       ipcRenderer.invoke('web:scroll', wcId, req),
-    /** 等条件成立（selector/text/urlIncludes/networkIdle/load）——browser.waitFor */
+    /** Wait for a condition (selector/text/urlIncludes/networkIdle/load) — browser.waitFor */
     waitFor: (wcId: number, req: WebWaitReq): Promise<WebWaitResult> =>
       ipcRenderer.invoke('web:waitFor', wcId, req),
   },
 
   shell: {
-    /** 当前关窗行为 */
+    /** Current close behavior */
     getCloseBehavior: (): Promise<CloseBehavior> => ipcRenderer.invoke('shell:getCloseBehavior'),
 
     setCloseBehavior: (value: CloseBehavior): Promise<CloseBehavior> =>
       ipcRenderer.invoke('shell:setCloseBehavior', value),
 
-    /** 回答关窗询问；remember 为真时把这次的选择存成策略 */
+    /** Answer the close prompt; when remember is true, persist this choice as the policy */
     decideClose: (action: CloseAction, remember: boolean): Promise<{ ok: boolean; behavior: CloseBehavior }> =>
       ipcRenderer.invoke('window:closeDecision', action, remember),
 
     /**
-     * 用系统浏览器打开一个地址（http / https / mailto）。
-     * 协议判定在主进程（见 electron/link-core）：渲染层能被开发者工具改，这条边界不能只靠它自觉。
+     * Open a URL in the system browser (http / https / mailto).
+     * Scheme validation is in the main process (see electron/link-core): the renderer can be altered via
+     * devtools, so this boundary cannot rely on its self-discipline alone.
      */
     openExternal: (url: string): Promise<boolean> => ipcRenderer.invoke('shell:openExternal', url),
 
-    /** 立刻收进托盘（设置面板里的按钮） */
+    /** Minimize to tray immediately (button in the settings panel) */
     hideToTray: (): void => ipcRenderer.send('window:hideToTray'),
 
     /**
-     * 订阅「主进程要关窗，问一下」——只在策略是「询问」时才会来。
-     * 返回取消订阅函数，组件卸载时必须调用。
+     * Subscribe to "main process wants to close, asking first" — arrives only when the policy is "ask".
+     * Returns an unsubscribe function; must be called on component unmount.
      */
     onCloseRequested: (cb: () => void): (() => void) => {
       const listener = (): void => cb()
@@ -825,14 +846,14 @@ const api = {
     },
   },
   /**
-   * 远程公告在本机的状态（要不要自动弹、上次弹时的版本号、读过哪些 id）。
-   * 与关窗行为一样属于「跟机器走」的全局设置，落在同一份 global.yaml
-   * （见 electron/storage/settings.ts）；渲染层 src/lib/notice.ts 读写它。
+   * Local state of remote announcements (whether to auto-popup, version at last popup, which ids read).
+   * Like close behavior, this is a machine-bound global setting in the same global.yaml
+   * (see electron/storage/settings.ts); the renderer src/lib/notice.ts reads/writes it.
    */
   notice: {
     get: (): Promise<NoticeSettings> => ipcRenderer.invoke('notice:get'),
 
-    /** 按字段合并着改（只改传进来的那几项） */
+    /** Merge changes by field (change only the fields passed in) */
     set: (patch: Partial<NoticeSettings>): Promise<NoticeSettings> =>
       ipcRenderer.invoke('notice:set', patch),
 
@@ -874,18 +895,19 @@ const api = {
 
   process: processApi,
 
-  /** MCP 客户端（stdio 子进程 / Streamable HTTP）：见 shared/ipc/mcp */
+  /** MCP client (stdio subprocess / Streamable HTTP): see shared/ipc/mcp */
   mcp: mcpApi,
 
   /**
-   * 项目节点路径的文件操作（声明即授权）：请求里随行本次允许的 roots
-   * （渲染层从 store 现取的已声明 project 根），主进程校验路径落根内才执行。
-   * 见 shared/ipc 的 ProjectFsRequest 与 electron/base/projectFiles。
+   * File operations on project-node paths (declaration is authorization): each request carries the roots
+   * allowed this time (declared project roots the renderer reads live from the store); the main process
+   * verifies the path falls inside a root before executing. See ProjectFsRequest in shared/ipc and
+   * electron/base/projectFiles.
    */
   projectFs: (req: ProjectFsRequest): Promise<ProjectFsResult> =>
     ipcRenderer.invoke('project:fs', req),
 
-  /** 系统目录选择器：挑一条真实路径给项目节点（取消回 { canceled: true, path: null }） */
+  /** System directory picker: choose a real path for a project node (cancel returns { canceled: true, path: null }) */
   pickProjectDirectory: (): Promise<{ canceled: boolean; path: string | null }> =>
     ipcRenderer.invoke('project:pickDirectory'),
 
@@ -918,7 +940,7 @@ const api = {
     process: processApi,
     mcp: mcpApi,
   },
-  /** 局域网互联服务器与移动端文件传输 */
+  /** LAN interop server and mobile file transfer */
   lan: {
     startServer: (port?: number): Promise<LanServerStatus> =>
       ipcRenderer.invoke('lan:start', port),
@@ -957,12 +979,12 @@ const api = {
   tools: {
     captureScreen: (): Promise<ScreenCaptureResult> => ipcRenderer.invoke('tools:capture-screen'),
     openScreenshot: (): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('screenshot:open'),
-    /** 把当前截图快捷键同步给系统级热键助手（改键后旧组合必须立即失效） */
+    /** Sync the current screenshot shortcut to the system-level hotkey assistant (the old combo must stop working immediately after remapping) */
     setScreenshotShortcut: (combo: string): Promise<{ ok: boolean; error?: string }> =>
       ipcRenderer.invoke('screenshot:set-shortcut', combo),
     getScreenshotImage: (): Promise<string | null> => ipcRenderer.invoke('screenshot:getImage'),
     getScreenshotSystemRects: (): Promise<Array<{ x: number; y: number; width: number; height: number }>> => ipcRenderer.invoke('screenshot:getSystemRects'),
-    // 输入法自动切换（vim 普通模式切英文直通，见 src/lib/imeSwitch）
+    // IME auto-switch (vim normal mode switches to English passthrough; see src/lib/imeSwitch)
     imeGetActive: (): Promise<number | null> => ipcRenderer.invoke('ime:get'),
     imeSetActive: (hkl: number): Promise<boolean> => ipcRenderer.invoke('ime:set', hkl),
     onScreenshotUpdate: (cb: (payload: { imageSrc: string; systemRects?: Array<{ x: number; y: number; width: number; height: number }> }) => void): (() => void) => {

@@ -1,8 +1,10 @@
 /**
- * 项目卡的卡面：路径行（拼法徽标 + 路径 + 展开钮）+ 懒加载的目录树。
+ * The project card face: a path row (type badge + path + expand button) plus a lazy-loaded
+ * directory tree.
  *
- * 目录树状态（展开 / 已加载数据）是组件自己的，不进派生——高度在宿主的 height 包装里叠加；
- * 树容器是 WheelStop：内容自己滚，滚轮不许冒泡到画布的相机。
+ * Tree state (expanded / loaded data) lives in the component itself, not in derivation — height
+ * stacks inside the host's height wrapper. The tree container is a WheelStop: the content scrolls
+ * itself, and wheel events must not bubble to the canvas camera.
  */
 
 import type { Dispatch, SetStateAction } from 'react'
@@ -44,7 +46,7 @@ export function ProjectBody({
   setMenu,
   setMenuText,
 }: ProjectBodyProps) {
-  /** 路径表单是画布容器里的 absolute：坐标要换成容器内部坐标（见 canvasCoords） */
+  /** The path row is absolute inside the canvas container: coordinates must be converted to inner-container coordinates (see canvasCoords). */
   const openPathForm = (e: React.MouseEvent<HTMLButtonElement>, current: string) => {
     const r = e.currentTarget.getBoundingClientRect()
     const root = e.currentTarget.closest<HTMLElement>('[data-structure-canvas]')
@@ -169,7 +171,7 @@ export function ProjectBody({
                         <Folder size={11} className="shrink-0 text-teal-600 dark:text-teal-400" />
                       )
                     ) : (
-                      /* 文件行也按扩展名认图标（资源管理器 / 页签栏同一套），不再一律画纸页 */
+                      /* File rows also match the icon by extension (same set as explorer / tab bar), no longer a plain page icon for all */
                       <FileTypeIcon name={row.name} size={12} />
                     )}
                     <span className="min-w-0 flex-1 truncate">{row.name}</span>

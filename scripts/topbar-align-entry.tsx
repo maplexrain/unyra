@@ -1,10 +1,11 @@
 // oxlint-disable react/only-export-components -- 开发用夹具：它只在探针里被 esbuild 打一次，没有热更新
 /**
- * 顶栏对齐探针的**夹具入口**（开发用，不进任何构建产物）。
+ * Fixture entry for the topbar alignment probe (dev-only, not included in any build artifact).
  *
- * 它把三颗顶栏入口用**真实组件**渲染出来，交给 scripts/topbar-align.mjs 在 Electron 里
- * 量每段文字的位置。为什么不手抄标记：手抄的副本会与组件漂移，而这里渲染的就是
- * components/learn/*Button.tsx 本人——量到的差异一定是真的。
+ * It renders the three topbar entries with the real components, then hands them to
+ * scripts/topbar-align.mjs to measure each text position in Electron. Why not hand-copy markup: a
+ * hand-written copy drifts from the component; here the rendered elements are the actual
+ * components/learn/*Button.tsx, so any measured difference is real.
  */
 import { createRoot } from 'react-dom/client'
 

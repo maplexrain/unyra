@@ -1,10 +1,11 @@
 /**
- * 「这是不是一个对象」——解析外部 JSON 时的第一道守卫。
+ * 'Is this an object' — the first guard when parsing external JSON.
  *
- * 单独一份：Anthropic / CommandCode / Responses 三家协议与 lib/tmpStore 各抄了一遍，
- * 四份逐字相同。它们面对的都是**外面来的** JSON（网关回帧、磁盘上的旧文件），
- * 每个字段下手前都得先问这一句，判断的口径必须一致——排掉 null 与数组，
- * 只留真正的键值对象。
+ * Kept as a standalone file: the Anthropic / CommandCode / Responses protocols and lib/tmpStore
+ * each copied the same implementation, four verbatim copies. They all face JSON coming from
+ * outside (gateway replies, legacy files on disk), and before touching every field each one must
+ * ask this question; the judgment must stay consistent — reject null and arrays, keep only real
+ * key-value objects.
  */
 export const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)

@@ -1,13 +1,15 @@
 /**
- * 渲染后选区 → Markdown 源文偏移的映射。
+ * Mapping from rendered selection → Markdown source offset.
  *
- * 选区是在渲染后的 DOM 里划出来的，而笔记正文是 Markdown 源文，两者之间隔着：
- * 被解析掉的语法（`#`、`**`、`[]()` 等）、被 KaTeX 渲染的公式、被 `<br>` 折叠的换行。
- * 直接拿渲染文字去源文里 indexOf，遇到公式或跨行就找不到、或者匹配到错误的位置。
+ * The selection is made in the rendered DOM, while the note body is Markdown source; between them
+ * lie: syntax that was parsed away (`#`, `**`, `[]()`, etc.), formulas rendered by KaTeX, line
+ * breaks folded by `<br>`. Taking rendered text to indexOf in the source fails on formulas or
+ * cross-line text, or matches the wrong position.
  *
- * 做法：按文档顺序遍历「可参与映射」的文本节点，在源文里用一个只前进的游标依次
- * 定位每个节点，得到「渲染文本节点 → 源文区间」的索引。选区只需取起止两个锚点
- * 所属节点的映射，再换算节点内偏移；夹在中间的公式/语法被区间自然跨过，不影响结果。
+ * Approach: walk the 'mappable' text nodes in document order, use a cursor that only advances in the
+ * source to locate each node in turn, producing an index of 'rendered text node → source range'. A
+ * selection only needs the mapping of the two anchor nodes, then convert the in-node offset; formulas
+ * / syntax in between are naturally spanned by the range and do not affect the result.
  */
 
 import { SKIP_SELECTOR } from './textNodes'
@@ -28,10 +30,11 @@ function accepts(node: Text): boolean {
 }
 
 /**
- * 按文档顺序收集可映射的文本节点。
+ * Collect mappable text nodes in document order.
  *
- * 导出给内容渲染显示层（lib/contentSurface）复用：绑定源文区间与「选区 → 源文」
- * 必须是同一份「什么算正文文字」的口径，两处各写一遍迟早会漂。
+ * Exported for reuse by the content rendering layer (lib/contentSurface): binding source ranges and
+ * 'selection → source' must use the same rule for what counts as body text; writing it twice in two
+ * places will drift sooner or later.
  */
 export function acceptedTextNodes(root: HTMLElement): Text[] {
   const doc = root.ownerDocument
@@ -48,8 +51,8 @@ export function acceptedTextNodes(root: HTMLElement): Text[] {
 }
 
 /**
- * 从 from 起在源文里定位 needle。优先精确匹配；渲染会把源文里的换行/多空格
- * 折叠成单个空格，因此再加一轮「空白不敏感」匹配。
+ * Locate needle in the source from from. Exact match first; rendering folds newlines / multiple spaces
+ * in the source to a single space, so a second whitespace-insensitive match is added.
  */
 export function findFrom(source: string, needle: string, from: number): Span | null {
   if (!needle) return null
@@ -65,10 +68,12 @@ export function findFrom(source: string, needle: string, from: number): Span | n
 }
 
 /**
- * 把节点内的渲染偏移换成源文偏移。渲染文本与源文片段只在空白处有差别，
- * 因此同步推进两个游标：相等就一起走，源文多出的空白单独跳过。
+ * Convert an in-node rendered offset to a source offset. Rendered text and source fragments differ
+ * only in whitespace, so advance two cursors in sync: move together when equal, skip extra source
+ * whitespace alone.
  *
- * 导出给内容渲染显示层：它拿同一套规则把选区端点换成源文偏移。
+ * Exported to the content rendering layer: it uses the same rules to convert selection endpoints to
+ * source offsets.
  */
 export function offsetWithin(rendered: string, raw: string, offset: number): number {
   let ri = 0
@@ -84,7 +89,7 @@ export function offsetWithin(rendered: string, raw: string, offset: number): num
     } else if (/\s/.test(s)) {
       si++
     } else {
-      // 理论上不会出现在同一文本节点内部；保持同步，避免死循环
+      // Theoretically this does not occur inside one text node; keep the cursors in sync to avoid an infinite loop
       ri++
       si++
     }
@@ -112,7 +117,7 @@ function lastTextIn(node: Node): Text | null {
   return last
 }
 
-/** 锚点容器不是文本节点（如整段/整个标题被选中）时，向邻近找可映射的文本节点 */
+/** When the anchor container is not a text node (e.g. a whole paragraph / heading selected), find a mappable text node nearby */
 export function anchorTextOf(container: Node, offset: number, forward: boolean): Text | null {
   if (container.nodeType === 3) return container as Text
   const pick = (from: Node | null, back: boolean): Text | null => {
@@ -130,9 +135,10 @@ export function anchorTextOf(container: Node, offset: number, forward: boolean):
 }
 
 /**
- * 「渲染文本节点 → 源文区间」的索引：顺序定位，游标只前进，因此同名文字也会按
- * 出现顺序各归其位。**正反两个方向共用它**（选区 → 源文、源文 → 选区）——
- * 两边各算一套的话，同一段文字在两个方向上会落到不同的地方。
+ * Index of 'rendered text node → source range': sequential location, cursor only advances, so
+ * same-name text also lands in its own place by occurrence order. **Shared by both directions**
+ * (selection → source, source → selection) — if each side computed its own, the same text would land
+ * in different places in the two directions.
  */
 function indexNodes(root: HTMLElement, source: string): Map<Text, Span> {
   const index = new Map<Text, Span>()
@@ -148,8 +154,8 @@ function indexNodes(root: HTMLElement, source: string): Map<Text, Span> {
 }
 
 /**
- * 把 root 内的一次选区映射回 source 的字符区间；无法可靠映射时返回 null，
- * 由调用方走兜底逻辑。
+ * Map one selection inside root back to a source character range; null when it cannot be mapped
+ * reliably, and the caller falls back to its own logic.
  */
 export function mapRangeToSource(
   root: HTMLElement,
@@ -181,8 +187,8 @@ export function mapRangeToSource(
 }
 
 /**
- * 节点内的**源文偏移换回渲染偏移**：与 offsetWithin 反向，规则是同一条
- * （渲染把源文里的换行与连续空格折成一个空格，于是同步推进两个游标）。
+ * In-node **source offset back to rendered offset**: the reverse of offsetWithin, same rule
+ * (rendering folds source newlines and runs of spaces into one space, so advance two cursors in sync).
  */
 function renderedOffsetWithin(rendered: string, raw: string, offset: number): number {
   let ri = 0
@@ -198,7 +204,7 @@ function renderedOffsetWithin(rendered: string, raw: string, offset: number): nu
     } else if (/\s/.test(r)) {
       ri++
     } else {
-      // 理论上不会出现在同一文本节点内部；保持同步，避免死循环
+      // Theoretically this does not occur inside one text node; keep the cursors in sync to avoid an infinite loop
       ri++
       si++
     }
@@ -207,17 +213,18 @@ function renderedOffsetWithin(rendered: string, raw: string, offset: number): nu
 }
 
 /**
- * 反方向：源文区间 → 渲染 DOM 里的一次 Range。
+ * Reverse direction: source range → a Range in the rendered DOM.
  *
- * 用途是「回到原处」：对话气泡里的选段引文点一下要闪的那一段，必须与用户当初划的
- * 是**同一处**——同一个词在正文里出现好几回时，拿文字去 indexOf 只会找到第一次，
- * 用户点「定位」得到的却是别处的闪光。源文区间在划词那一刻就量好了（见
- * mapRangeToSource），这里只是把它还原成 DOM。
+ * Purpose is 'go back to the place': a cited segment in a chat bubble, when clicked, must flash the
+ * **same place** the user originally selected — when the same word appears several times in the body,
+ * indexOf by text only finds the first occurrence, so 'locate' would flash a different spot. The source
+ * range was measured at the moment of selection (see mapRangeToSource); here it is just restored to DOM.
  *
- * 区间端点落在被解析掉的语法或公式里（那几段文字根本不参与映射）时，
- * 起点顺延到后面第一段能对上号的文字、终点收到前面最后一段——高亮短一点，
- * 但仍落在用户选的那一处。正文已经被改写、一处都对不上时返回 null，
- * 调用方退回文字匹配。
+ * When range endpoints land in parsed-away syntax or formulas (those segments do not participate in
+ * mapping at all), the start moves forward to the first matching text after it, and the end pulls back
+ * to the last one before — the highlight is a bit shorter, but still lands where the user selected.
+ * When the body has been rewritten and nothing matches, null is returned and the caller falls back to
+ * text matching.
  */
 export function mapSourceToRange(
   root: HTMLElement,

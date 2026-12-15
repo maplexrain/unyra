@@ -10,7 +10,7 @@ import {
   foldedRanges,
 } from '@codemirror/language'
 
-/** 检查指定区间是否已经被折叠 */
+/** Check whether the given range is already folded */
 function isRangeAlreadyFolded(view: EditorView, from: number, to: number): boolean {
   let isFolded = false
   foldedRanges(view.state).between(from, to, (f, t) => {
@@ -22,7 +22,7 @@ function isRangeAlreadyFolded(view: EditorView, from: number, to: number): boole
   return isFolded
 }
 
-/** 查找覆盖当前光标位置的折叠区间 */
+/** Find the fold range covering the current cursor position */
 function findEnclosingFoldedRange(view: EditorView, pos: number): { from: number; to: number } | null {
   let result: { from: number; to: number } | null = null
   foldedRanges(view.state).between(Math.max(0, pos - 1), pos + 1, (f, t) => {
@@ -33,16 +33,18 @@ function findEnclosingFoldedRange(view: EditorView, pos: number): { from: number
 }
 
 /**
- * 智能折叠当前代码块：
- * 1. 优先尝试折叠当前光标所在行（若当前行本身为函数、类、对象、标签等起始行）；
- * 2. 若当前行不可折叠，向上回溯查找包含当前行的最内层代码块起始行并执行折叠；
- * 3. 成功折叠并派发 foldEffect 时返回 true。
+ * Smart-fold the current code block:
+ * 1. Prefer folding the line at the cursor (if the current line starts a function, class,
+ *    object, tag, etc.);
+ * 2. If the current line cannot be folded, walk up to the innermost block that contains it and
+ *    fold that;
+ * 3. Return true when folded and foldEffect was dispatched.
  */
 export function foldCurrentScope(view: EditorView, maxLookback = 180): boolean {
-  // 1. 如果当前光标行本身就是折叠起始行，直接执行官方折叠
+  // 1. If the cursor line itself is a fold start, run the official fold directly
   if (foldCode(view)) return true
 
-  // 2. 否则向上回溯查找包含当前光标行的最内层代码块
+  // 2. Otherwise walk up to the innermost block containing the cursor line
   const { state } = view
   const pos = state.selection.main.head
   const curLine = state.doc.lineAt(pos)
@@ -53,9 +55,9 @@ export function foldCurrentScope(view: EditorView, maxLookback = 180): boolean {
     const fold = foldable(state, line.from, line.to)
     if (fold) {
       const endLine = state.doc.lineAt(fold.to)
-      // 当前光标行必须严格处于该代码块范围内部 [l, endLine.number]
+      // The cursor line must sit strictly inside that block [l, endLine.number]
       if (endLine.number >= curLine.number) {
-        // 确保该范围尚未被折叠
+        // Make sure the range is not already folded
         if (!isRangeAlreadyFolded(view, fold.from, fold.to)) {
           view.dispatch({
             effects: foldEffect.of(fold),
@@ -70,16 +72,17 @@ export function foldCurrentScope(view: EditorView, maxLookback = 180): boolean {
 }
 
 /**
- * 智能展开当前代码块：
- * 1. 优先尝试展开当前行或当前选区内已折叠的代码块；
- * 2. 若当前处于已折叠行的末尾或内部，回溯查找覆盖当前位置的最近折叠区间并执行展开；
- * 3. 成功展开时返回 true。
+ * Smart-unfold the current code block:
+ * 1. Prefer unfolding an already folded block on the current line or within the selection;
+ * 2. If on the tail or inside a folded line, walk up to the nearest fold range covering the
+ *    current position and unfold it;
+ * 3. Return true when unfolded.
  */
 export function unfoldCurrentScope(view: EditorView, maxLookback = 180): boolean {
-  // 1. 优先尝试展开当前行
+  // 1. Prefer unfolding the current line
   if (unfoldCode(view)) return true
 
-  // 2. 查找覆盖当前光标位置的折叠区间并展开
+  // 2. Find the fold range covering the cursor position and unfold it
   const pos = view.state.selection.main.head
   const currentFold = findEnclosingFoldedRange(view, pos)
   if (currentFold) {
@@ -89,7 +92,7 @@ export function unfoldCurrentScope(view: EditorView, maxLookback = 180): boolean
     return true
   }
 
-  // 3. 向上回溯查找最近一处已被折叠的代码块并展开
+  // 3. Walk up to the nearest already-folded block and unfold it
   const { state } = view
   const curLine = state.doc.lineAt(pos)
   const minLine = Math.max(1, curLine.number - maxLookback)

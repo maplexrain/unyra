@@ -1,26 +1,29 @@
 /**
- * 这个文件负责什么：沙箱类型契约的**schedule（日程）**组的宿主实现 ScheduleOps
- * （给用户排日程、改、删、标记完成，见 learn/schedule）。
- * 原先与其它组同写在 src/agent/sandbox/types.ts，按 API 能力组拆到这里；形状逐字未动，
- * 对外一律经门面 src/agent/sandbox/types.ts 原样转出，调用方 import 路径不变。
+ * What this file owns: the ScheduleOps host implementation for the sandbox type contract's
+ * **schedule** group (schedule, edit, delete, and mark complete for the user, see
+ * learn/schedule).
+ * It was split out of src/agent/sandbox/types.ts by API capability group. Shapes are
+ * unchanged and everything is re-exported verbatim through the src/agent/sandbox/types.ts
+ * facade, so callers keep their import paths.
  */
 
 /**
- * schedule.*：日程安排（见 learn/schedule）。
+ * schedule.*: scheduling (see learn/schedule).
  *
- * 时间用 `date`（YYYY-MM-DD）+ `time`（HH:mm）；`date` 省略=今天（时间已过则顺延到明天）。
- * 失败一律回 `{ error }`（与 memory / res 同一约定）。
+ * Time uses `date` (YYYY-MM-DD) + `time` (HH:mm); `date` omitted = today (if the time has
+ * passed, rolls to tomorrow). Failure returns `{ error }` in every case (same convention as
+ * memory / res).
  */
 export interface ScheduleOps {
-  /** 列日程：from / to / days 都可选，默认今天起 7 天 */
+  /** List schedules: from / to / days all optional, defaulting to today plus 7 days */
   list: (query?: Record<string, unknown>) => unknown
-  /** 新建：{ title, date?, time, minutes?, remindBefore?, note? } */
+  /** Create: { title, date?, time, minutes?, remindBefore?, note? } */
   create: (payload: Record<string, unknown>) => unknown
-  /** 修改：只改给了的字段；done 可标记完成 */
+  /** Update: only the given fields change; done can mark complete */
   update: (id: string, patch: Record<string, unknown>) => unknown
-  /** 标记完成（用户确认过的落账） */
+  /** Mark complete (a ledger entry the user confirmed) */
   complete: (id: string) => unknown
-  /** 删除一条 */
+  /** Delete one entry */
   remove: (id: string) => unknown
 }
 

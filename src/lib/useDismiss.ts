@@ -1,39 +1,41 @@
 /**
- * 浮层外壳的两件小事：**什么时候收起来**、**收在哪儿**。
+ * Two small things for popover shells: **when to dismiss** and **where to dock**.
  *
- * 页签右键菜单（components/learn/TabBar 里的 TabMenu）与资源管理器右键菜单
- * （components/learn/explorer/RowMenu）把这两段逐字抄了两遍——连夹取时那个 8px
- * 的余量、连依赖口径都一样。抄两遍的代价不在篇幅，而在**改一处忘一处**：
- * 「视图一动就收起」「菜单不许被视口切掉」是这两张菜单共同的规矩，
- * 只守一半比两处都不守更难看出来。
+ * The tab context menu (TabMenu in components/learn/TabBar) and the explorer context menu
+ * (RowMenu in components/learn/explorer) copied these two sections verbatim twice — including
+ * the 8px inset on clamping and the dependency convention. The cost of two copies is not the
+ * volume, but **fixing one and forgetting the other**: 'dismiss when the view moves' and 'the
+ * menu must not be clipped by the viewport' are shared rules of these two menus, and keeping
+ * only half is harder to spot than keeping neither.
  *
- * 默认值与那两处的现状一字不差：四类信号全开。scroll 挂在**捕获**阶段，
- * 是因为菜单可能开在任意滚动容器里——滚的是谁不重要，视图动了就算。
+ * Defaults match the existing two copies exactly: all four signals on. scroll is attached in
+ * the **capture** phase because a menu may open inside any scroll container — whoever scrolls
+ * does not matter; the view moved, so dismiss.
  */
 
 import { useEffect, useLayoutEffect, type RefObject } from 'react'
 
-/** 收起信号的开关。四项默认全开——原先那两处就是四类信号都收 */
+/** Toggles for dismiss signals. All four on by default — the original two copies dismissed on all four. */
 export interface DismissOptions {
-  /** 收起。引用一变就重挂监听（与原先那两处的依赖口径一致） */
+  /** Dismiss. Re-attaches listeners when the reference changes (same dependency convention as the original two). */
   onClose: () => void
-  /** 点别处（document 的 mousedown） */
+  /** Click outside (document mousedown) */
   mousedown?: boolean
-  /** 滚动（window 捕获阶段） */
+  /** Scroll (window capture phase) */
   scroll?: boolean
-  /** 窗口缩放 */
+  /** Window resize */
   resize?: boolean
-  /** Esc（window 的 keydown） */
+  /** Esc (window keydown) */
   escape?: boolean
 }
 
 /**
- * 点别处 / 滚动 / 缩放 / Esc 就收起：菜单是「此刻对着这个东西」的浮层，
- * 视图一动它指的就不再是原来那个东西了。
+ * Dismiss on outside click / scroll / resize / Esc: a menu is a popover 'pointing at this thing
+ * right now'; once the view moves, it no longer points at the original thing.
  *
- * 收在 **mousedown** 上而不是 click：右键菜单由 contextmenu 打开，
- * 而 contextmenu 之前必定先有一次 mousedown。于是「在别处右键」= 先关旧的、
- * 再由那一行的 contextmenu 开新的，不会出现「新菜单刚挂上就被自己关掉」。
+ * Dismiss on **mousedown**, not click: context menus open via contextmenu, and a mousedown
+ * always precedes contextmenu. So 'right-click elsewhere' = close the old one first, then open
+ * the new one from that row's contextmenu — no 'new menu just attached and closed by itself'.
  */
 export function useDismissOn({
   onClose,
@@ -61,14 +63,18 @@ export function useDismissOn({
 }
 
 /**
- * 把浮层夹进视口：先按「右下边缘留 8px 余量」夹一次，再兜住左上角不许越过 8px。
- * 两步缺一不可——只夹右边，窄窗口下菜单会被推到屏幕外；只夹左边，贴边那一半看不见。
+ * Clamp the popover to the viewport: first clamp by '8px inset from the right/bottom edges',
+ * then hold the top-left so it does not cross 8px. Both steps matter — clamp only the right
+ * and a narrow window pushes the menu off-screen; clamp only the left and the edge half is
+ * invisible.
  *
- * 用 useLayoutEffect 而不是 useEffect：位置要在浏览器绘制**之前**定下来，
- * 否则菜单会先在指针底下闪一帧、再跳到夹取后的地方。
+ * useLayoutEffect rather than useEffect: the position must be settled **before** the browser
+ * paints, otherwise the menu flashes one frame under the pointer then jumps to its clamped
+ * spot.
  *
- * menu 给 null 时不摆（调用方此时通常还没渲染出菜单本体）。
- * 依赖按 menu 的对象身份走：调用方换一个坐标就是换一个对象，与原先两处的口径一致。
+ * When menu is null, do not position (the caller usually has not rendered the menu body yet).
+ * Deps follow the menu object identity: a new coordinate from the caller means a new object,
+ * matching the original two copies' convention.
  */
 export function useClampToViewport(
   ref: RefObject<HTMLElement | null>,

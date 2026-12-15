@@ -1,6 +1,6 @@
 /**
- * esbuild / vite 的 ?raw 导入：拿到文件原文的字符串。
- * 只声明用到的这一种形状，避免把整个 vite/client 的类型拉进来。
+ * esbuild / vite `?raw` import: yields the file's raw source as a string.
+ * Only the shape actually used is declared, to avoid pulling in the whole vite/client types.
  */
 declare module '*?raw' {
   const content: string
@@ -8,9 +8,10 @@ declare module '*?raw' {
 }
 
 /**
- * 资源导入：`?url` 拿到的是**打包后的地址**（开发时指向 dev server，打包后指向 assets/…）。
- * 目前只有 oniguruma 的 wasm 用（见 src/syntax/GrammarRegistry.ts），
- * 与 lib/voice/whisper/runtime.ts 里那份 wasm 的取法一致。
+ * Asset imports: `?url` yields the **bundled address** (in dev it points at the dev server;
+ * after bundling, at assets/...). Currently used only by oniguruma's wasm (see
+ * src/syntax/GrammarRegistry.ts), fetched the same way as the wasm in
+ * lib/voice/whisper/runtime.ts.
  */
 declare module '*?url' {
   const url: string

@@ -1,12 +1,14 @@
 /**
- * 视频笔记悬浮窗口组件：
- * - 悬浮在视频播放器容器内，支持自由拖动（拖动顶部栏）与调节窗口大小（右下角拖拽手柄）；
- * - 纯色半透明背景，不使用消耗性能的模糊滤镜；
- * - 状态持久化到 localStorage（位置 x, y 与尺寸 width, height）；
- * - 默认尺寸为 600x400，默认位置为右侧垂直居中；
- * - 顶部栏按钮采用无文字、无边框、无背景的纯 SVG 图标按钮；
- * - 一级页面支持笔记列表与卡片内直接重命名笔记；
- * - 二级页面去掉标题输入框，提供全高度 Markdown 笔记编辑空间，支持一键插入时间戳跳转链接。
+ * Video notes floating window component:
+ * - Floats inside the video player container; free drag (top bar) and resizable
+ *   (bottom-right drag handle);
+ * - Solid semi-transparent background, no performance-costly blur filter;
+ * - State persisted to localStorage (position x, y and size width, height);
+ * - Default size 600x400, default position right side vertically centered;
+ * - Top-bar buttons are plain SVG icon buttons with no text, border or background;
+ * - First-level page supports note list and direct rename inside cards;
+ * - Second-level page drops the title input, gives full-height Markdown note editing
+ *   space, and supports one-click timestamp jump link insertion.
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react'
@@ -101,15 +103,15 @@ export default function VideoNotesFloatingWindow({
   const [windowState, setWindowState] = useState<WindowState>(loadNotesWindowState)
   const [containerSize, setContainerSize] = useState<{ width: number; height: number }>({ width: 0, height: 0 })
 
-  // 记录拖动与缩放的起始指针状态
+  // Record the starting pointer state for drag and resize
   const dragRef = useRef<{ startX: number; startY: number; initX: number; initY: number } | null>(null)
   const resizeRef = useRef<{ startX: number; startY: number; initW: number; initH: number } | null>(null)
 
-  // 列表页内原地重命名标题的状态
+  // State for in-place title rename on the list page
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [renamingText, setRenamingText] = useState<string>('')
 
-  // 进出场动画生命周期：isRendered 控制 DOM 挂载，isVisible 控制动画样式过渡
+  // Enter/exit animation lifecycle: isRendered controls DOM mount, isVisible controls the animation style transition
   const [isRendered, setIsRendered] = useState(open)
   const [isVisible, setIsVisible] = useState(open)
 
@@ -129,7 +131,7 @@ export default function VideoNotesFloatingWindow({
     }
   }, [open])
 
-  // 监听并获取视频播放器父容器尺寸
+  // Watch and read the video player parent container size
   useEffect(() => {
     const el = windowRef.current
     const parent = el?.parentElement
@@ -149,7 +151,7 @@ export default function VideoNotesFloatingWindow({
     return () => ro.disconnect()
   }, [isRendered])
 
-  // 计算当前有效显示尺寸（不超过父容器）
+  // Compute the current effective display size (no larger than the parent container)
   const effectiveWidth = useMemo(() => {
     const maxW = containerSize.width > 0 ? Math.max(MIN_WINDOW_WIDTH, containerSize.width - 24) : DEFAULT_WINDOW_WIDTH
     return Math.min(maxW, Math.max(MIN_WINDOW_WIDTH, windowState.width))
@@ -160,7 +162,7 @@ export default function VideoNotesFloatingWindow({
     return Math.min(maxH, Math.max(MIN_WINDOW_HEIGHT, windowState.height))
   }, [containerSize.height, windowState.height])
 
-  // 计算默认位置：右侧对齐（右边距 24px）、垂直居中
+  // Compute the default position: right-aligned (24px right margin), vertically centered
   const defaultPos = useMemo(() => {
     if (containerSize.width <= 0 || containerSize.height <= 0) {
       return { x: 24, y: 48 }
@@ -170,7 +172,7 @@ export default function VideoNotesFloatingWindow({
     return { x: defX, y: defY }
   }, [containerSize.width, containerSize.height, effectiveWidth, effectiveHeight])
 
-  // 当前有效位置（若未持久化过位置或位置越界，自动回落并贴合视口）
+  // Current effective position (if never persisted or out of bounds, fall back and fit the viewport automatically)
   const posX = useMemo(() => {
     if (windowState.x === undefined) return defaultPos.x
     if (containerSize.width <= 0) return windowState.x
@@ -185,13 +187,13 @@ export default function VideoNotesFloatingWindow({
     return Math.min(maxY, Math.max(0, windowState.y))
   }, [windowState.y, defaultPos.y, containerSize.height, effectiveHeight])
 
-  // 判断是否点击到了不可拖动的交互元素
+  // Check whether a non-draggable interactive element was clicked
   const isInteractiveTarget = (target: EventTarget | null) => {
     if (!(target instanceof Element)) return false
     return !!target.closest('button, input, textarea, a, select, [data-no-drag]')
   }
 
-  // 顶部栏拖拽开始
+  // Top-bar drag starts
   const handleHeaderPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 || isInteractiveTarget(e.target)) return
     e.preventDefault()
@@ -208,7 +210,7 @@ export default function VideoNotesFloatingWindow({
     } catch {}
   }
 
-  // 拖拽移动
+  // Drag move
   const handleHeaderPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!dragRef.current) return
     e.preventDefault()
@@ -230,7 +232,7 @@ export default function VideoNotesFloatingWindow({
     }))
   }
 
-  // 拖拽结束
+  // Drag ends
   const handleHeaderPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!dragRef.current) return
     dragRef.current = null
@@ -247,7 +249,7 @@ export default function VideoNotesFloatingWindow({
     })
   }
 
-  // 右下角尺寸调节开始
+  // Bottom-right resize starts
   const handleResizePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return
     e.preventDefault()
@@ -264,7 +266,7 @@ export default function VideoNotesFloatingWindow({
     } catch {}
   }
 
-  // 尺寸调节移动
+  // Resize move
   const handleResizePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!resizeRef.current) return
     e.preventDefault()
@@ -286,7 +288,7 @@ export default function VideoNotesFloatingWindow({
     }))
   }
 
-  // 尺寸调节结束
+  // Resize ends
   const handleResizePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!resizeRef.current) return
     resizeRef.current = null
@@ -338,7 +340,7 @@ export default function VideoNotesFloatingWindow({
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
     >
-      {/* 拖动顶部栏 Header（纯图标按钮，无文字无背景无边框） */}
+      {/* Drag the top-bar header (plain icon buttons, no text, background or border) */}
       <div
         onPointerDown={handleHeaderPointerDown}
         onPointerMove={handleHeaderPointerMove}
@@ -347,7 +349,7 @@ export default function VideoNotesFloatingWindow({
         className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 bg-white/[0.04] px-3 py-2 cursor-move select-none"
       >
         {editingNoteId && currentEditingNote ? (
-          /* 二级编辑页顶部栏 */
+          /* Second-level edit page top bar */
           <>
             <div className="flex items-center gap-1 min-w-0" data-no-drag onPointerDown={(e) => e.stopPropagation()}>
               <button
@@ -392,7 +394,7 @@ export default function VideoNotesFloatingWindow({
             </div>
           </>
         ) : (
-          /* 一级列表页顶部栏 */
+          /* First-level list page top bar */
           <>
             <div className="flex items-center gap-2 min-w-0" data-no-drag onPointerDown={(e) => e.stopPropagation()}>
               <BookOpen size={16} className="text-pink-400 shrink-0" />
@@ -427,9 +429,9 @@ export default function VideoNotesFloatingWindow({
         )}
       </div>
 
-      {/* 主体内容区 */}
+      {/* Main content area */}
       {editingNoteId && currentEditingNote ? (
-        /* 二级页面：编辑某份笔记（无标题输入框，全高度正文编辑区） */
+        /* Secondary page: editing one note (no title input; full-height body editor) */
         <div className="flex h-full min-h-0 flex-col animate-in fade-in duration-150">
           <div className="min-h-0 flex-1 p-3.5">
             <textarea
@@ -442,7 +444,7 @@ export default function VideoNotesFloatingWindow({
           </div>
         </div>
       ) : (
-        /* 一级页面：笔记列表（支持在列表项中直接编辑标题） */
+        /* Primary page: note list (titles can be edited inline in list items) */
         <div className="min-h-0 flex-1 overflow-y-auto px-2.5 py-2 animate-in fade-in duration-150">
           {videoNotes.length > 0 ? (
             <div className="flex flex-col gap-2">
@@ -533,7 +535,7 @@ export default function VideoNotesFloatingWindow({
         </div>
       )}
 
-      {/* 右下角调节窗口大小手柄 */}
+      {/* Bottom-right resize handle */}
       <div
         onPointerDown={handleResizePointerDown}
         onPointerMove={handleResizePointerMove}

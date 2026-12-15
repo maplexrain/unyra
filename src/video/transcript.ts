@@ -1,23 +1,28 @@
 /**
- * 转录段的规范格式（canonical format）工具：校验、归一与两个消费端的常用运算。
+ * Canonical-format utilities for transcript segments: validation, normalization, and common
+ * operations for both consumers.
  *
- * 为什么「归一」放在应用侧而不是各插件自己写：插件生态的质量下限由这里托底——
- * 插件只要交出「大致对」的段（毫秒数、纯文本、大致有序），这里统一收口成
- * **绝对合格**的 Transcript（升序、互不重叠、整数毫秒、剔除空文本），不合格整体拒绝。
- * 宽容解析会让脏数据漏进缓存、之后每次分组都遭殃；严格校验 + 这里把容易做对的
- * 部分包掉，两手一起上。
+ * Why normalization lives on the app side rather than in each plugin: the floor of plugin
+ * quality is held up here. A plugin only needs to hand over a roughly right segment (millisecond
+ * values, plain text, roughly ordered); this layer converges it into a **strictly valid**
+ * Transcript (ascending, non-overlapping, integer milliseconds, empty text stripped) and
+ * rejects the whole thing if it is invalid. Lenient parsing would let dirty data into the
+ * cache and every later grouping suffer; strict validation plus wrapping the parts that are
+ * easy to get right here cover both sides.
  */
 
 import { t } from '../i18n'
 import type { Transcript, TranscriptSegment } from './types'
 
-/** 两条段的间隔小于这个值视为重叠（亚毫秒毛刺不算） */
+/** Two segments are treated as overlapping when their gap is below this value (sub-millisecond glitches do not count) */
 const OVERLAP_EPS_MS = 1
 
 /**
- * 归一并校验一份插件交上来的转录。**插件侧的格式险些都算有救**：
- * 浮点/字符串时间、乱序、轻微重叠、空行都归掉；文本里还带着标签/换行的算
- * 插件失职——原样保留会污染下游，直接抛错把话说明白（库抛什么界面显示什么）。
+ * Normalize and validate a transcript handed in by a plugin. Nearly any plugin-side format is
+ * salvageable: floats/strings times, out-of-order, slight overlaps, and blank lines are
+ * normalized away. Text still carrying tags/newlines counts as a plugin failure — keeping it
+ * as-is would pollute downstream, so throw with a clear message (whatever the library throws is
+ * what the UI shows).
  */
 export function normalizeTranscript(raw: Transcript): Transcript {
   if (!raw || typeof raw !== 'object') throw new Error(t('转录稿不是合法对象'))
@@ -55,14 +60,14 @@ export function normalizeTranscript(raw: Transcript): Transcript {
   return out
 }
 
-/** 时间字段收整数毫秒：浮点秒（1.23）与毫秒数都收，其余形状拒绝 */
+/** Time fields are collected as integer milliseconds: float seconds (1.23) and millisecond counts are accepted; other shapes are rejected */
 function toMs(v: unknown): number {
   const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN
   if (!Number.isFinite(n) || n < 0) throw new Error(t('转录段时间不是合法毫秒数：{0}', String(v)))
   return Math.round(n)
 }
 
-/** 二分找「这一刻正在读的段」：没有转录、在段间空隙或时间之外时返回 -1 */
+/** Binary-search for the segment playing at this instant: returns -1 when there is no transcript, the time is in a gap, or it is out of range */
 export function segmentIndexAt(segments: TranscriptSegment[], ms: number): number {
   let lo = 0
   let hi = segments.length - 1
@@ -76,7 +81,7 @@ export function segmentIndexAt(segments: TranscriptSegment[], ms: number): numbe
   return -1
 }
 
-/** 毫秒 → `mm:ss`（满一小时进位成 `h:mm:ss`）：面板的时间码与默认只有这一种写法 */
+/** Milliseconds → `mm:ss` (carries to `h:mm:ss` past an hour): this is the only time-code format used by the panel, by default */
 export function formatClock(ms: number): string {
   const total = Math.max(0, Math.floor(ms / 1000))
   const s = total % 60

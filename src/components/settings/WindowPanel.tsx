@@ -1,5 +1,5 @@
 /**
- * 设置 → 窗口：关窗行为策略与托盘驻留控制。
+ * Settings → Window: close-behavior policy and tray residency control.
  */
 
 import { useEffect, useState } from 'react'
@@ -55,7 +55,7 @@ export function WindowPanel({ onToast }: { onToast: (msg: string) => void }) {
 
   return (
     <div className={pane(5, true)}>
-      {/* 头部简介 */}
+      {/* Header intro */}
       <div className="flex flex-col gap-2 border-b border-line pb-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2">
@@ -72,7 +72,7 @@ export function WindowPanel({ onToast }: { onToast: (msg: string) => void }) {
         </div>
       </div>
 
-      {/* 关闭窗口时的行为卡片组 */}
+      {/* Close-behavior card group */}
       <section className="flex flex-col gap-2.5">
         <div className="text-[13px] font-medium text-ink-strong">
           {t('关闭窗口时')}

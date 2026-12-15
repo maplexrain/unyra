@@ -1,8 +1,10 @@
 /*
- * 这个文件负责：顶栏「实用工具」与「日程」的数据接线（ToolsDock / ScheduleDock）。
+ * This file wires the data for the top-bar 'tools' and 'schedule' docks (ToolsDock /
+ * ScheduleDock).
  *
- * 它是个「自给自足的小块」：时钟只在这一块里走，不会把整个学习区（正文 + 对话栏）
- * 一起带上；数据仍然来自 store（它是唯一真相），这里只负责算成按钮要的形状。
+ * It is a self-contained small block: the clock ticks only here and does not drag the whole study
+ * area (body + chat bar) along. Data still comes from the store (single source of truth); this
+ * layer only shapes it into what the button needs.
  */
 
 import { useMemo } from 'react'
@@ -13,7 +15,7 @@ import { todayItems, type ScheduleItem } from '../../../learn/schedule'
 import { useClock } from '../../../lib/clock'
 
 /**
- * 工具箱入口的数据接线（整合截图、日程与计算器）。
+ * Data wiring for the toolbox entry (screenshot, schedule and calculator integrated).
  */
 export function ToolsDock({
   store,
@@ -51,7 +53,7 @@ export function ToolsDock({
 }
 
 /**
- * 日程入口的数据接线（保留向下兼容）。
+ * Data wiring for the schedule entry (backward compatibility retained).
  */
 export function ScheduleDock({
   store,

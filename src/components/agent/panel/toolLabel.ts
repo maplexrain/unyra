@@ -1,20 +1,21 @@
 /**
- * 工具卡片的标题：把工具名与参数翻成一句人话。
+ * Tool card title: turn the tool name and arguments into a plain sentence.
  *
- * 从 AgentPanel 搬出来（原本就住在那张卡片旁边），这里只有纯函数，没有 React。
+ * Moved out of AgentPanel (it lived next to that card); pure functions here, no React.
  */
 
 import { t } from '../../../i18n'
 
 /**
- * 工具卡片的标题。
+ * Tool card title.
  *
- * 现在只剩一个 execute，光显示「执行代码」等于什么都没说；它的 description
- * 参数本来就是给这一步起的名字，直接拿来当标题。旧会话里存着改造前的工具名，
- * 映射表因此保留——历史消息也要能看懂。
+ * Only one execute remains now; showing just 'run code' says nothing. Its description
+ * argument was meant to name this step, so it is used directly as the title. Sessions saved
+ * the old pre-refactor tool name, so the mapping table is kept — history messages must
+ * still be readable.
  */
 const LEGACY_TOOL_LABEL: Record<string, string> = {
-  /* 中文标签在使用处经 t() 翻译（键即这里的中文原文，登记在 src/i18n/en/agent-ui.ts） */
+  /* Chinese labels are translated at the use site via t() (the key is the Chinese original here, registered in src/i18n/en/agent-ui.ts) */
   'note:read': '读取笔记',
   'note:read_range': '读取笔记片段',
   'note:replace': '更新笔记',
@@ -39,7 +40,7 @@ const LEGACY_TOOL_LABEL: Record<string, string> = {
   grade_exam: '提交阅卷',
 }
 
-/** 工具参数在流式过程中可能还不完整，解析失败就当作没有 */
+/** Tool arguments may still be incomplete mid-stream; treat a parse failure as none */
 function toolArgs(args: string): Record<string, unknown> {
   try {
     const parsed: unknown = JSON.parse(args)

@@ -1,12 +1,15 @@
 /**
- * 顶栏的赞助入口，以及悬停展开的「致谢」浮层。
+ * Top-bar sponsor entry and the hover-expanding 'thanks' overlay.
  *
- * 浮层两栏：
- * - 左栏是**心意**：一句克制的说明、一枚被暖光托着的赞赏码、留名提示，以及进名单页的入口；
- * - 右栏是**致谢**：每位赞助者一行，名字给足宽度不截断，首位与最新各挂一枚小徽记，
- *   默认按日期降序（最近的在最上面），可一键切到「最早在前」。
+ * The overlay has two columns:
+ * - Left is the **gesture**: a restrained note, an appreciation code held in warm
+ *   light, a signature hint, and the entry to the list page;
+ * - Right is the **thanks**: one row per sponsor, name given full width without
+ *   truncation, the first and latest each carry a small badge; default date descending
+ *   (latest on top), with a one-click switch to 'earliest first'.
  *
- * 视觉与动效全部在 styles/sponsor.css 的 `.sponsor-*` 里，这个文件只管数据与结构。
+ * Visuals and animation all live in `.sponsor-*` in styles/sponsor.css; this file owns
+ * data and structure only.
  */
 
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react'
@@ -22,12 +25,12 @@ import {
 } from '../../lib/sponsorDoc'
 import sponsorQr from '../../assets/sponsor-qrcode.png'
 
-/** 指针离开后延后关：按钮与浮层间有缝，避免半路断掉 */
+/** Close after the pointer leaves: there is a gap between button and overlay, so it does not cut off halfway */
 const HOVER_CLOSE_MS = 120
-/** 退场动画时长 */
+/** Exit animation duration */
 const MENU_EXIT_MS = 160
 
-/** 名字的第一个字（按码点切，emoji 与生僻字不会被劈成两半） */
+/** First character of the name (split by code point, so emoji and rare chars are not split in half) */
 function initialOf(name: string): string {
   const trimmed = name.trim()
   return trimmed ? Array.from(trimmed)[0] : '♥'
@@ -40,9 +43,9 @@ export default function SponsorButton() {
     buttonOpens: true,
   })
 
-  // 赞助者名单 Markdown 文本（优先本地缓存秒开，并动态与 GitHub 仓库保持同步）
+  // Sponsor list Markdown text (local cache first for instant open, kept in sync dynamically with the GitHub repo)
   const [sponsorsMd, setSponsorsMd] = useState<string>(() => getInitialSponsorsMarkdown())
-  // 排序模式：默认 'desc' 降序（最新赞助在最上面）
+  // Sort mode: default 'desc' descending (latest sponsor on top)
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc')
   const [syncing, setSyncing] = useState(false)
 
@@ -56,16 +59,16 @@ export default function SponsorButton() {
     })
   }, [])
 
-  // 展开浮层时自动从 GitHub 仓库拉取最新名单
+  // On expanding the overlay, pull the latest list from the GitHub repo
   useEffect(() => {
     if (!mounted) return
     syncFromGitHub()
   }, [mounted, syncFromGitHub])
 
-  // 解析名单为结构化列表
+  // Parse the list into a structured array
   const items = useMemo(() => parseSponsorsMarkdown(sponsorsMd), [sponsorsMd])
 
-  // 最近一次赞助的日期 + 首位赞助者（名单里最早的那一位，单独给一枚「首位」徽记）
+  // Latest sponsor date + first sponsor (the earliest one in the list, given a separate 'first' badge)
   const { latestDate, earliest } = useMemo(() => {
     let latest = ''
     let first: SponsorItem | null = null
@@ -77,7 +80,7 @@ export default function SponsorButton() {
     return { latestDate: latest, earliest: first }
   }, [items])
 
-  // 根据当前排序状态组织展示列表
+  // Organize the display list by current sort state
   const sortedItems = useMemo(() => {
     const list = [...items]
     list.sort((a, b) => {
@@ -112,7 +115,7 @@ export default function SponsorButton() {
             className={`sponsor-pop ${panelProps.className}`}
           >
             <div className="sponsor-pop__grid">
-              {/* 左栏：心意 */}
+              {/* Left column: gesture */}
               <section className="sponsor-pop__give">
                 <header className="sponsor-pop__head">
                   <span className="sponsor-pop__seal" aria-hidden="true">
@@ -130,7 +133,7 @@ export default function SponsorButton() {
                   )}
                 </p>
 
-                {/* 赞赏码：背后一圈缓慢流转的暖光 */}
+                {/* QR code: a slowly drifting warm glow behind it */}
                 <div className="sponsor-pop__qr">
                   <span className="sponsor-pop__qr-halo" aria-hidden="true" />
                   <span className="sponsor-pop__qr-glint" aria-hidden="true" />
@@ -163,7 +166,7 @@ export default function SponsorButton() {
                 </button>
               </section>
 
-              {/* 右栏：致谢 */}
+              {/* Right column: thanks */}
               <section className="sponsor-pop__honor">
                 <header className="sponsor-pop__honor-head">
                   <div className="sponsor-pop__honor-title">
@@ -202,7 +205,7 @@ export default function SponsorButton() {
                   </div>
                 </header>
 
-                {/* 最近一次赞助的日期（名单是活的：同步下来就变） */}
+                {/* Date of the latest sponsorship (the list is live: it changes on sync) */}
                 <div className="sponsor-pop__latest">
                   <span className="sponsor-pop__latest-label">
                     <span className="sponsor-pop__live" aria-hidden="true" />
@@ -212,7 +215,7 @@ export default function SponsorButton() {
                   <span className="sponsor-pop__latest-date">{latestDate || '—'}</span>
                 </div>
 
-                {/* 名单：逐行浮现 */}
+                {/* List: rows fade in one by one */}
                 <div className="sponsor-pop__list">
                   {sortedItems.length === 0 ? (
                     <div className="sponsor-pop__empty">

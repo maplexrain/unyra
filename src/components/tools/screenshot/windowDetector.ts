@@ -1,13 +1,20 @@
 import type { Rect } from './types'
 
 /**
- * 现代开源截图软件（Snipaste / ShareX / PixPin）标准窗口命中与遮挡检测算法：
- * 
- * 1. sysRects 由操作系统原生 API 采集，保持操作系统真实 Z-order 顺序（自顶向下，最上层在前）；
- * 2. 窗口可视与覆盖检测：如果某个下层窗口在当前光标位置被上层窗口遮挡覆盖，则不可视，绝不能自动选取；
- * 3. 嵌套弹窗判定：若无标题纯几何模拟数据中包含内嵌子视口，可作为层级子视口优先匹配；
- * 4. 露出的非遮挡区域：下层窗口只有在未被上层窗口遮挡的露出可视区域，光标移入时才可选取；
- * 5. 兜底回退：若光标位于桌面空白壁纸处（无任何应用窗口覆盖），优雅回退到当前屏幕工作区或全屏视口。
+ * Standard window hit and occlusion detection algorithm used by modern open-source
+ * screenshot tools (Snipaste / ShareX / PixPin):
+ *
+ * 1. sysRects are collected by native OS API and keep the real OS Z-order (top-down,
+ *    topmost first);
+ * 2. Window visibility and coverage detection: if a lower window is covered by an upper
+ *    window at the current cursor position, it is not visible and must not be
+ *    auto-selected;
+ * 3. Nested dialog judgment: if a titleless pure-geometry simulated record contains an
+ *    embedded sub-viewport, it can match first as a hierarchical sub-viewport;
+ * 4. Exposed non-occluded area: a lower window is selectable when the cursor enters only
+ *    its visible area not covered by upper windows;
+ * 5. Fallback: if the cursor is on desktop blank wallpaper (no app window covering),
+ *    fall back gracefully to the current screen workspace or fullscreen viewport.
  */
 export function detectWindowUnderCursor(
   cx: number,
@@ -21,10 +28,10 @@ export function detectWindowUnderCursor(
     return { x: 0, y: 0, width: screenWidth, height: screenHeight }
   }
 
-  // 1. 过滤出尺寸合法的基础窗口
+  // 1. Filter out base windows with valid dimensions
   const validRects = sysRects.filter((r) => r.width >= 40 && r.height >= 30)
 
-  // 2. 区分应用窗口与桌面工作区/全屏底板（工作区和全屏视口作为无窗口区域的底板）
+  // 2. Distinguish app windows from desktop workspace / fullscreen base (workspace and fullscreen viewport serve as the base for windowless areas)
   const isFallbackContainer = (r: Rect) => {
     if (r.title === 'WorkArea' || r.title === 'Screen') return true
     if (!r.title && r.width >= screenWidth - 10 && r.height >= screenHeight - 60) return true
@@ -34,28 +41,28 @@ export function detectWindowUnderCursor(
   const appWindows = validRects.filter((r) => !isFallbackContainer(r))
   const fallbackContainers = validRects.filter((r) => isFallbackContainer(r))
 
-  // 3. 找出所有包含光标 (cx, cy) 的应用窗口
+  // 3. Find all app windows containing the cursor (cx, cy)
   const windowsContainingCursor = appWindows.filter(
     (r) => cx >= r.x && cx <= r.x + r.width && cy >= r.y && cy <= r.y + r.height,
   )
 
   if (windowsContainingCursor.length > 0) {
-    // 检查遮挡覆盖关系：保证窗口可视，如果被覆盖则不能自动选取
-    // 如果窗口 A 在窗口 B 前方（在 appWindows 中下标更小），且窗口 A 覆盖了 (cx, cy)：
-    // 此时 B 在 (cx, cy) 处属于被 A 遮挡覆盖，不可视，不能自动选取！
+    // Check occlusion coverage: ensure the window is visible; if covered, it cannot be auto-selected
+    // If window A is in front of window B (smaller index in appWindows) and A covers (cx, cy):
+    // then B is occluded by A at (cx, cy), not visible, cannot be auto-selected!
     const visibleWindows = windowsContainingCursor.filter((w) => {
       const wIdx = appWindows.indexOf(w)
-      // 检查排在 w 前面的上层窗口
+      // Check upper windows ranked ahead of w
       for (let j = 0; j < wIdx; j++) {
         const higher = appWindows[j]
-        // 如果上层窗口 higher 也包含当前光标 (cx, cy)
+        // If the upper window higher also contains the current cursor (cx, cy)
         if (
           cx >= higher.x &&
           cx <= higher.x + higher.width &&
           cy >= higher.y &&
           cy <= higher.y + higher.height
         ) {
-          // 仅当两者均为无标题的纯几何模拟数据，且 w 严格位于 higher 内部时，视为单窗口内嵌子组件测试
+          // Only when both are titleless pure-geometry simulated records and w is strictly inside higher, treat it as a single-window embedded sub-component test
           const isSyntheticChild =
             !w.title &&
             !higher.title &&
@@ -66,7 +73,7 @@ export function detectWindowUnderCursor(
             w.width * w.height < higher.width * higher.height
 
           if (!isSyntheticChild) {
-            // w 在 (cx, cy) 处被上层窗口 higher 遮挡覆盖，不可视！
+            // w is occluded by upper window higher at (cx, cy), not visible!
             return false
           }
         }
@@ -75,7 +82,7 @@ export function detectWindowUnderCursor(
     })
 
     if (visibleWindows.length > 0) {
-      // 在可视的窗口中，若有嵌套子弹窗，优先匹配面积最小、层级最具体的子弹窗；否则匹配最上层窗口
+      // Among visible windows, if there are nested sub-dialogs, match the smallest-area, most specific sub-dialog first; otherwise match the topmost window
       visibleWindows.sort((a, b) => a.width * a.height - b.width * b.height)
       const best = visibleWindows[0]
       const x = Math.max(0, Math.min(screenWidth - 20, best.x))
@@ -86,7 +93,7 @@ export function detectWindowUnderCursor(
     }
   }
 
-  // 4. 若光标处于桌面空白区域（未命中任何可视应用窗口），回退到系统工作区
+  // 4. If the cursor is on desktop blank area (hit no visible app window), fall back to the system workspace
   const workArea =
     fallbackContainers.find(
       (r) =>
@@ -107,6 +114,6 @@ export function detectWindowUnderCursor(
     }
   }
 
-  // 5. 最终兜底：全屏视口
+  // 5. Final fallback: fullscreen viewport
   return { x: 0, y: 0, width: screenWidth, height: screenHeight }
 }

@@ -13,7 +13,7 @@ interface Props {
 
 export default function VimFloatTip({ enabled, onToggle, onOpenConfig }: Props) {
   const [openingConfig, setOpeningConfig] = useState(false)
-  // 输入法自动切换：进普通模式切回英文直通、回插入模式恢复原输入法（见 lib/imeSwitch）
+  // Auto-switch IME: back to a direct English input in normal mode, restore the original IME on returning to insert mode (see lib/imeSwitch)
   const [imeAuto, setImeAuto] = useVimImeSwitch()
 
   const handleOpen = async () => {
@@ -30,7 +30,7 @@ export default function VimFloatTip({ enabled, onToggle, onOpenConfig }: Props) 
       role="tooltip"
       className="absolute left-full top-0 ml-2 z-30 w-56 rounded-none border border-line-strong/80 bg-card/95 p-3 shadow-xl backdrop-blur select-none animate-in fade-in zoom-in-95 duration-150"
     >
-      {/* 头部：Vim 经典徽标 + 标题 + 开关 Switch */}
+      {/* Header: classic Vim logo + title + toggle Switch */}
       <div className="flex items-center justify-between pb-2 border-b border-line/60">
         <div className="flex items-center gap-1.5">
           <VimIcon size={16} className={enabled ? 'text-[#019833]' : 'text-ink-soft'} />
@@ -39,7 +39,7 @@ export default function VimFloatTip({ enabled, onToggle, onOpenConfig }: Props) 
           </span>
         </div>
 
-        {/* 现代极简 Switch 组件 */}
+        {/* Minimal modern Switch component */}
         <button
           type="button"
           role="switch"
@@ -59,14 +59,14 @@ export default function VimFloatTip({ enabled, onToggle, onOpenConfig }: Props) 
         </button>
       </div>
 
-      {/* 说明文案 */}
+      {/* Description copy */}
       <div className="py-2 text-[11px] leading-relaxed text-ink-faint">
         {enabled
           ? t('已激活：支持 Normal、Insert、Visual 等全套按键')
           : t('未激活：标准现代编辑器光标与按键')}
       </div>
 
-      {/* 输入法自动切换：普通模式英文直通（不然忘了切输入法，j/k/dd 全被组词吃掉） */}
+      {/* Auto-switch IME: English input passes straight through in normal mode (otherwise forgetting to switch the IME leaves j/k/dd swallowed by word composition) */}
       <button
         type="button"
         onClick={() => setImeAuto(!imeAuto)}
@@ -79,7 +79,7 @@ export default function VimFloatTip({ enabled, onToggle, onOpenConfig }: Props) 
         <span className="font-mono text-[10px] text-ink-faint">{imeAuto ? 'ON' : 'OFF'}</span>
       </button>
 
-      {/* 命令大全入口：全量按键与 : 冒号命令的速查表（此前只有 :cheat 一条暗道，界面上找不到） */}
+      {/* Command reference entry: full key bindings and : colon commands cheat sheet (previously only the hidden :cheat back door existed, with no UI to find it) */}
       <button
         type="button"
         onClick={openVimPage}
@@ -92,7 +92,7 @@ export default function VimFloatTip({ enabled, onToggle, onOpenConfig }: Props) 
         <span className="font-mono text-[10px] text-ink-faint">:cheat</span>
       </button>
 
-      {/* 配置文件按钮 */}
+      {/* Config file button */}
       <button
         type="button"
         disabled={openingConfig}

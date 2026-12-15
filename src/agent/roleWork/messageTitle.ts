@@ -1,9 +1,11 @@
 /**
- * 消息标题：给一串连续发言里的一张卡片起名，不是正文摘要。
+ * Message title: name one card in a run of consecutive turns; this is not a body summary.
  *
- * 硬限制 10 个字符：模型很容易顺手写一整句，界面上的卡头只能放下一小段。
- * 这里按 Unicode 码点截断（Array.from），中文、emoji 都按一个字符计；换行 / 连续空格
- * 先压成单个空格，避免把卡头撑成两行。空标题返回 ''，调用方直接省略字段。
+ * Hard limit of 10 characters: the model tends to write a full sentence, but the card header
+ * in the UI can only hold a short snippet. Truncate by Unicode code point here (Array.from),
+ * so Chinese and emoji each count as one character; newlines and repeated spaces are first
+ * collapsed to a single space so the header does not wrap to two lines. An empty title
+ * returns '' and the caller omits the field outright.
  */
 export const MESSAGE_TITLE_MAX = 10
 

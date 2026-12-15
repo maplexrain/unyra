@@ -1,7 +1,7 @@
 /**
- * 工作流登记表（wf.*）这一组 ops 的宿主实现（见 learn/workflows）。
+ * Host implementation for the workflow registry (wf.*) op group (see learn/workflows).
  *
- * 从 learn/agentOps 拆出来（见 docs/refactor-plan.md 3.5），只负责 wf.* 一组。
+ * Split out of learn/agentOps (see docs/refactor-plan.md 3.5); owns only the wf.* group.
  */
 
 import type { WorkflowOps } from '../../agent/tools'
@@ -16,8 +16,9 @@ import {
 } from '../workflows'
 
 /**
- * wf.invoke 的 params：只收字符串与数字（其余丢掉）。
- * 这些值要填进 instruction 的 {{占位符}}，模型偶尔会传对象/数组进来——留着只会渲染成 [object Object]。
+ * Params for wf.invoke: accept strings and numbers only (drop the rest). These values
+ * fill {{placeholders}} in the instruction; the model occasionally passes objects /
+ * arrays — keeping them would only render as [object Object].
  */
 function invokeParams(raw: unknown): Record<string, string | number> {
   const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {}
@@ -29,20 +30,24 @@ function invokeParams(raw: unknown): Record<string, string | number> {
 }
 
 /**
- * 工作流登记表（wf.*）的宿主实现（见 learn/workflows）。
+ * Host implementation for the workflow registry (wf.*) (see learn/workflows).
  *
- * 视角按当前目标裁剪：list 给「内置 + 全局 + 当前目标」三段；create 缺省落目标级，
- * tier: 'global' 才跨目标。内置条目一并列出（带完整指令）——模型得知道有哪些
- * 现成的流程、触发时用户消息里会出现什么，才不会自己再编一套重复的。
+ * View trimmed by the current goal: list gives three segments "built-in + global +
+ * current goal"; create defaults to goal level, and only tier: 'global' crosses goals.
+ * Built-in entries are listed too (with full instruction) — the model must know which
+ * ready-made flows exist and what appears in the user message on trigger, so it does not
+ * invent a duplicate set.
  */
 export function createWorkflowOps(deps: AgentOpsDeps): WorkflowOps {
   const store0 = () => deps.getLatest()
   const goal = () => deps.goalId()
   /**
-   * 授权面（智能体团队分工，见 agent/agentProfile 的 AgentWfGrant）：内置规程按声部的
-   * 固定面对账（分工由架构固定、设置里只读），登记条目按 registered 白名单
-   * （null = 不设限，只有导师是这待遇）。缺省 = 不设限（子代理 / 超级文档桥的老口径）。
-   * 越权触发在 invoke 当场拒绝并说明去哪儿放开。
+   * Authorization surface (agent team division, see AgentWfGrant in agent/agentProfile):
+   * built-in procedures are checked against the fixed surface by voice (division is fixed by
+   * the architecture, read-only in settings); registered entries go by the registered
+   * whitelist (null = no limit; only the mentor gets that). Default = no limit (the old line
+   * for sub-agent / superdoc bridge). An over-privileged trigger is rejected on the spot in
+   * invoke, with a note on where to loosen it.
    */
   const grant = deps.workflowGrant ?? { builtin: BUILTIN_WORKFLOW_IDS, registered: null }
   const allowed = (row: { id: string; tier: string }): boolean =>
@@ -128,12 +133,13 @@ export function createWorkflowOps(deps: AgentOpsDeps): WorkflowOps {
     },
 
     /**
-     * 触发一条工作流（见 WorkflowOps.invoke 与 deps.invokeWorkflow）。
+     * Trigger a workflow (see WorkflowOps.invoke and deps.invokeWorkflow).
      *
-     * **不当场跑**：工作流的指令要作为一条新的 user 消息进上下文，而调用它的这一轮
-     * 还在跑——只能交给宿主排队，本轮收口后由宿主另起一轮。所以这里只做三件事：
-     * 找出这条流程、把意图递上去、把「已排队」说成模型读得懂的话（它很容易顺手
-     * 自己照着流程做一遍，那就成了双份）。
+     * **Not run on the spot**: the workflow instruction must enter context as a new user
+     * message, but the calling turn is still running — it can only be handed to the host to
+     * queue, and the host starts another turn after this one closes. So here are only three
+     * things: find this flow, hand the intent up, and phrase "queued" in a way the model
+     * understands (it would otherwise easily follow the flow itself and produce a duplicate).
      */
     invoke: (ref, opts) => {
       const key = String(ref ?? '').trim().toLowerCase()
@@ -154,11 +160,11 @@ export function createWorkflowOps(deps: AgentOpsDeps): WorkflowOps {
       }
       const params = invokeParams(opts.params)
       const queued = run(hit.id, Object.keys(params).length ? { params } : {})
-      // 宿主可能拒掉（这一轮已经排了一条、链太长…）：它的理由比这里的套话准，原样回给模型
+      // The host may reject it (this turn already queued one, chain too long…): its reason beats the boilerplate here; return it verbatim to the model
       if (queued && typeof queued === 'object' && typeof (queued as { error?: unknown }).error === 'string') {
         return queued
       }
-      // 没给值的占位符会原样留在指令里（见 renderWorkflowInstruction），提前点破
+      // Placeholders without a value stay verbatim in the instruction (see renderWorkflowInstruction); point this out early
       const left = [...new Set(renderWorkflowInstruction(hit.instruction, params).match(/\{\{\w+\}\}/g) ?? [])]
       return {
         ok: true,

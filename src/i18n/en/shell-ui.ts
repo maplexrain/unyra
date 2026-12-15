@@ -1,16 +1,18 @@
 /**
- * 英文字典：应用外壳与通用设置（components 根级、settings/、user/、update/、exam/）。
+ * English dictionary: app shell and general settings (components root level, settings/,
+ * user/, update/, exam/).
  *
- * 键 = 界面里的中文原文，逐字节一致（含全角标点）；插值用 {0} {1}。
- * 本文件由「应用外壳」分片的接入者维护（基础设施预先登记的条目也在这里）。
+ * Keys are the Chinese source strings byte-exact (including full-width punctuation);
+ * interpolation uses {0} {1}. This file is maintained by the app-shell slice integrator
+ * (entries pre-registered by infrastructure live here too).
  */
 const dict: Record<string, string> = {
-  /* ---------- 内置插件名（PluginsPanel 显示处包 t(p.name)，主会话补登） ---------- */
+  /* ---------- Built-in plugin names (wrapped t(p.name) where PluginsPanel shows them; backfilled in the main session) ---------- */
   '函数图像': 'Function plotter',
   '代码块高亮': 'Code block highlighting',
   '代码块编译运行': 'Code block compile & run',
 
-  /* ---------- 基础设施预先登记（SettingsModal 外观页 / 通用按钮） ---------- */
+  /* ---------- Pre-registered by infrastructure (SettingsModal appearance page / general buttons) ---------- */
   设置: 'Settings',
   模型: 'Models',
   外观: 'Appearance',
@@ -34,7 +36,7 @@ const dict: Record<string, string> = {
   请先登录后再使用: 'Please sign in first',
   '{0} 已经创建过了，已打开它的配置': '{0} already exists; opened its settings instead.',
 
-  /* ---------- 外观页 ---------- */
+  /* ---------- Appearance page ---------- */
   主题: 'Theme',
   跟随系统: 'Follow system',
   浅色: 'Light',
@@ -57,7 +59,7 @@ const dict: Record<string, string> = {
   归一: 'Unyra',
   '这一页没有可以导出的内容': 'Nothing to export on this page',
 
-  /* ---------- 通用（components 根级） ---------- */
+  /* ---------- General (components root level) ---------- */
   '应用启动失败': 'Failed to start the app',
   '桌面应用请用 npm run electron:dev 启动。': 'For the desktop app, start it with npm run electron:dev.',
   '关闭窗口': 'Close window',
@@ -80,7 +82,7 @@ const dict: Record<string, string> = {
   '退格': 'Backspace',
   '识别中…': 'Transcribing...',
 
-  /* ---------- 设置 → 插件 → 语音输入（配置页） ---------- */
+  /* ---------- Settings → Plugins → Voice input (config page) ---------- */
   '语音转文字': 'Speech to text',
   '下载失败': 'Download failed',
   '（来自{0}）': ' (from {0})',
@@ -110,7 +112,7 @@ const dict: Record<string, string> = {
   '改完立刻生效，自动保存': 'Changes apply immediately and save automatically',
   '系统已经用掉的组合（Ctrl+C / Ctrl+R / F12 之类）不让绑：拦在这里，总比绑完发现复制不好使强。焦点在输入框里时，不带 Ctrl / Alt / Win 的组合不会触发——否则绑一个字母就把那个字母打不出来了。': 'Combos the system already uses (Ctrl+C, Ctrl+R, F12 and friends) cannot be bound: blocking them here beats discovering your copy is broken afterwards. While focus is in an input, combos without Ctrl / Alt / Win do not trigger — otherwise binding a single letter would make that letter untypeable.',
 
-  /* ---------- lib/shortcuts 的快捷键名与说明（显示在输入页） ---------- */
+  /* ---------- lib/shortcuts shortcut names and descriptions (shown on the input page) ---------- */
   '光标在任意输入框里时按住说话，松开结束；说的字会实时落到光标处': 'Hold to talk while the cursor is in any input; the words land at the cursor in real time',
   '保存文档': 'Save document',
   '把当前这份文档保存下来：源码视图里的改动先进暂存区，这一下才写进文档（本地文件写回原文件）': 'Save the current document: edits made in source view go to a staging area first; this writes the document (local files are written back to the original file)',
@@ -136,7 +138,7 @@ const dict: Record<string, string> = {
   '至少要有一个主键，例如 Ctrl+K': 'At least one main key is required, e.g. Ctrl+K',
   '请带上 Ctrl / Alt / Win，或改用 F1~F12——单独一个字母会和打字冲突': 'Include Ctrl / Alt / Win, or use F1-F12 — a lone letter would clash with typing',
 
-  /* ---------- lib/update 的检查时间与失败原因（显示在更新页与更新弹窗） ---------- */
+  /* ---------- lib/update check time and failure reason (shown on the update page and update dialog) ---------- */
   '还没有检查过': 'Never checked',
   '刚刚检查过': 'Checked just now',
   '{0} 分钟前检查过': 'Checked {0} min ago',
@@ -150,17 +152,17 @@ const dict: Record<string, string> = {
   '安装程序没能拉起来。当前版本仍然可以用；可以自己下载新版本手动安装。': 'The installer could not be launched. The current version still works; you can download the new version and install it manually.',
   '这次检查更新没有成功。不影响当前版本的使用，下次启动会自动再试。': 'This update check did not succeed. The current version is unaffected; it will retry on next launch.',
 
-  /* ---------- lib/plugins 的错误（显示在插件页） ---------- */
+  /* ---------- lib/plugins errors (shown on the plugins page) ---------- */
   '读不到插件文件：应用没有跑在 Electron 里': 'Cannot read the plugin file: the app is not running in Electron',
   '打不开插件目录': 'Could not open the plugins folder',
 
-  /* ---------- lib/closeBehavior 的关窗行为（显示在窗口页） ---------- */
+  /* ---------- lib/closeBehavior close behavior (shown on the window page) ---------- */
   '每次询问': 'Ask every time',
   '点关闭时弹一个对话框，当场选「直接关闭」还是「最小化到托盘」；对话框里可以勾选「不再询问」。': 'Shows a dialog when you click close, choosing to quit or minimize to tray on the spot; the dialog can remember the choice.',
   '点关闭就直接退出程序。': 'Clicking close quits the app right away.',
   '点关闭不退出：窗口收进托盘，程序留在后台继续跑，点托盘图标就能重新打开。': 'Clicking close does not quit: the window goes to the tray and the app keeps running in the background; click the tray icon to reopen.',
 
-  /* ---------- lib/plugins 的错误与状态（显示在插件页） ---------- */
+  /* ---------- lib/plugins errors and status (shown on the plugins page) ---------- */
   '内置': 'Built-in',
   '已装载': 'Loaded',
   '装载失败': 'Failed to load',
@@ -200,7 +202,7 @@ const dict: Record<string, string> = {
   '插件与归一同权': 'Plugins run with the same access as Unyra',
   '启用之后，插件读得到正文与你的全部笔记，也用得上应用与磁盘之间的那条通道。只装自己看得懂、或者来源可信的插件。': 'Once enabled, a plugin can read the documents and all your notes, and can use the channel between the app and the disk. Only install plugins you understand or trust.',
 
-  /* ---------- 设置 → 关于 ---------- */
+  /* ---------- Settings → About ---------- */
   '{0}已复制': '{0} copied',
   '复制失败，请手动选中后复制': 'Copy failed; please select and copy manually',
   '归一 Unyra · 探索式学习': 'Unyra · Exploratory learning',
@@ -211,7 +213,7 @@ const dict: Record<string, string> = {
   '反馈问题时请带上这个版本号；升级时数据目录不动，新旧版本可以混着用。有没有新版本、怎么升级，见「更新」分页。': 'Include this version number when reporting issues; upgrades leave the data folder untouched, so old and new versions can be mixed. To see whether a new version exists and how to upgrade, open the Updates tab.',
   '教学文档、对话与资源全部存在这台机器上（目录见「存储」分页，卸载程序不会删除）。反馈问题时请带上「版本」里的版本号。': 'Teaching documents, conversations and resources all live on this machine (see the Storage tab for the folder; uninstalling does not delete them). Include the version number from the Version section when reporting issues.',
 
-  /* ---------- 设置 → 开发者 ---------- */
+  /* ---------- Settings → Developer ---------- */
   '开发者模式': 'Developer mode',
   '这一页平时不显示。输入口令解锁，解锁后会记住，之后打开设置直接可见。': 'This tab is hidden normally. Enter the passphrase to unlock; it is remembered and the tab stays visible afterwards.',
   '程序里只保存口令的 SHA-256 摘要，校验时把输入折成摘要再比对；解锁凭据存在 localStorage，打开设置时自动读取。': 'Only the SHA-256 digest of the passphrase is stored; verification hashes the input and compares. The unlock credential lives in localStorage and is read automatically when settings open.',
@@ -228,7 +230,7 @@ const dict: Record<string, string> = {
   '隐藏': 'Hide',
   '显示': 'Show',
 
-  /* ---------- 设置 → 模型：提供商列表 ---------- */
+  /* ---------- Settings → Model: provider list ---------- */
   '已配置的提供商': 'Configured providers',
   '已添加的提供商': 'Added providers',
   '未完成配置': 'Configuration incomplete',
@@ -253,7 +255,7 @@ const dict: Record<string, string> = {
   '全局设置，不绑提供商与模型': 'A global setting, not tied to a provider or model',
   '这条提供商配置已不存在。': 'This provider configuration no longer exists.',
 
-  /* ---------- 设置 → 模型：提供商配置页 ---------- */
+  /* ---------- Settings → Model: provider config page ---------- */
   '已经有一条「{0}」配置了，不能再切过来': 'A "{0}" provider already exists; cannot switch to it',
   '已切换为 {0}': 'Switched to {0}',
   '请填写模型 ID': 'Enter a model ID',
@@ -308,7 +310,7 @@ const dict: Record<string, string> = {
   '图像': 'Image',
   '音频': 'Audio',
 
-  /* ---------- ai/providers 的预设名与说明（显示在模型设置页） ---------- */
+  /* ---------- ai/providers preset names and descriptions (shown on the model settings page) ---------- */
   'DeepSeek 官方': 'DeepSeek Official',
   '月之暗面 Kimi': 'Moonshot Kimi',
   '智谱 GLM': 'Zhipu GLM',
@@ -341,7 +343,7 @@ const dict: Record<string, string> = {
   '网关硬上限是 64000，超过会被拒。留空即用 64000。': 'The gateway hard limit is 64000; more is rejected. Leave empty to use 64000.',
   'Go 套餐的 Key 形如 user_…，由官方 CLI 登录后取得。': 'A Go plan Key looks like user_... and comes from signing in with the official CLI.',
 
-  /* ---------- ai/types 的兼容格式（显示在模型设置页） ---------- */
+  /* ---------- ai/types compatibility formats (shown on the model settings page) ---------- */
   'OpenAI 兼容': 'OpenAI-compatible',
   'Anthropic 兼容': 'Anthropic-compatible',
   'Responses 兼容': 'Responses-compatible',
@@ -361,7 +363,7 @@ const dict: Record<string, string> = {
   '选填。部分中转用 openai-beta 或版本查询参数区分接口。': 'Optional. Some relays use openai-beta or a version query parameter to pick the interface.',
   '选填，JSON 对象。部分服务要 OpenAI-Beta 之类的头。': 'Optional, a JSON object. Some services want headers like OpenAI-Beta.',
 
-  /* ---------- 设置 → 存储 ---------- */
+  /* ---------- Settings → Storage ---------- */
   '切换失败：{0}': 'Switch failed: {0}',
   '数据存储位置已切换': 'Data storage location switched',
   '切换失败': 'Switch failed',
@@ -375,14 +377,14 @@ const dict: Record<string, string> = {
   '原目录里的文件不会被移动或删除': 'files in the original folder are not moved or deleted',
   '，想回去的话再选一次即可。': '; pick it again to go back.',
 
-  /* ---------- 设置 → 窗口 ---------- */
+  /* ---------- Settings → Window ---------- */
   '关闭窗口时：{0}': 'On window close: {0}',
   '关闭窗口时': 'When closing the window',
   '托盘': 'Tray',
   '现在收进托盘': 'Minimize to tray now',
   '窗口收进托盘后程序继续在后台运行：点托盘图标重新打开，右键菜单里可以退出。第一次收起来时会有一个气泡提示。': 'With the window in the tray the app keeps running in the background: click the tray icon to reopen, right-click for a quit menu. The first time it minimizes, a balloon tip appears.',
 
-  /* ---------- 设置 → 更新 ---------- */
+  /* ---------- Settings → Update ---------- */
   '这个运行方式不参与自动更新（开发运行，或不是 Windows 打包版本）。': 'This way of running does not take part in auto-update (a dev run, or not a packaged Windows build).',
   '发现新版本 v{0}，还没有下载。': 'New version v{0} found; not downloaded yet.',
   '正在后台下载 v{0}…': 'Downloading v{0} in the background...',
@@ -406,7 +408,7 @@ const dict: Record<string, string> = {
   '已关闭：不会自动检查，也不会自动下载。想升级时来这里点一次「检查最新版本」。': 'Off: no automatic checks, no automatic downloads. When you want to upgrade, come here and click "Check for updates" once.',
   '升级不改动你的数据目录；安装包从公开的发布仓库下载，下载完成后可以自己决定什么时候装。': 'Upgrades leave your data folder untouched; the installer downloads from the public release repository, and you decide when to install it.',
 
-  /* ---------- 更新入口与更新弹窗 ---------- */
+  /* ---------- Update entry and update dialog ---------- */
   '新版本 {0} 已下载完成，点击更新': 'New version {0} downloaded; click to update',
   '归一 v{0}': 'Unyra v{0}',
   '已下载': 'Downloaded',
@@ -424,7 +426,7 @@ const dict: Record<string, string> = {
   '稍后': 'Later',
   '立即更新': 'Update now',
 
-  /* ---------- 登录页与用户 ---------- */
+  /* ---------- Sign-in page and users ---------- */
   '登录后开始你的探索式学习。学习目标、知识节点与对话记录按用户分别保存。': 'Sign in to start exploratory learning. Goals, knowledge nodes and conversations are saved per user.',
   '选择已有用户': 'Choose existing user',
   '新建探索者': 'New explorer',
@@ -515,7 +517,7 @@ const dict: Record<string, string> = {
   '自由职业': 'Freelancer',
   '转行学习中': 'Switching careers',
 
-  /* ---------- 考试窗口 ---------- */
+  /* ---------- Exam window ---------- */
   '已交卷，导师正在判分与讲解…': 'Submitted; the tutor is grading and writing explanations...',
   '已放弃这次考试（记 0 分）。': 'This exam was abandoned (scored 0).',
   '正在打开试卷…': 'Opening the exam...',
@@ -584,7 +586,7 @@ const dict: Record<string, string> = {
   '所有题目均已完成作答。': 'All questions have been answered.',
 
 
-  /* ---------- 设置中心各面板新增词条 ---------- */
+  /* ---------- New entries across settings-center panels ---------- */
   '基于纸墨美学的本地优先探索式笔记与 AI 学习环境': 'A local-first, paper-and-ink exploratory note-taking and AI learning environment',
   '当前版本': 'Current version',
   '复制版本号': 'Copy version number',
@@ -829,7 +831,7 @@ const dict: Record<string, string> = {
   '快捷键安全保护说明': 'Shortcut safety protection',
   '系统底层已占用的全局组合（如 Ctrl+C 复制、Ctrl+V 粘贴、F12 开发者工具等）不可改写，防止关键系统操作失效。此外，当焦点在正文编辑框或导师聊天输入框内时，非修饰键组合将被放行，保证文字打字不受干扰。': 'System global combos (Ctrl+C, Ctrl+V, F12, etc.) cannot be overridden. Non-modifier combos are bypassed when editing text.',
 
-  /* ---------- 外观与自定义背景 ---------- */
+  /* ---------- Appearance and custom background ---------- */
   "全局图片背景": "Global image background",
   "幻灯片模式": "Slideshow mode",
   "单图壁纸": "Single wallpaper",
@@ -891,7 +893,7 @@ const dict: Record<string, string> = {
   "星野夜读": "Starry Night Reading",
   "山河天光": "Mountains & Skies",
 
-  /* ---------- 字体设置、文字描边与顶栏技巧 ---------- */
+  /* ---------- Font settings, text stroke, and top-bar tips ---------- */
   "全局字体与排版": "Global typography & font",
   "扫描操作系统已安装的所有字体": "Scan all fonts installed on the operating system",
   "扫描中…": "Scanning...",
@@ -938,7 +940,7 @@ const dict: Record<string, string> = {
   "立即应用": "Apply now",
   "应用": "Apply",
 
-  /* ---------- 公告弹窗（components/notice/NoticeDialog.tsx）与顶栏入口 ---------- */
+  /* ---------- Announcement dialog (components/notice/NoticeDialog.tsx) and top-bar entry ---------- */
   '公告': 'Announcement',
   '公告：有 {0} 条没看过': 'Announcements: {0} unread',
   '软件公告': 'Software notice',
@@ -952,7 +954,7 @@ const dict: Record<string, string> = {
   '勾选后启动时不再自动弹出公告；更新到新版本后仍会提示一次。':
     'When checked, the announcement will not open automatically at startup; it will still show once after an update.',
 
-  /* ---------- Execute API 文档（components/agent-settings/ApiDocsTab.tsx） ---------- */
+  /* ---------- Execute API docs (components/agent-settings/ApiDocsTab.tsx) ---------- */
   'Execute API 文档': 'Execute API Docs',
   '沙箱 API 文档': 'Sandbox API Docs',
   '从执行沙箱注册表实时生成：签名、边界、参数、返回与可复制示例。写 execute 前先在这里查一次，不要凭印象猜。':

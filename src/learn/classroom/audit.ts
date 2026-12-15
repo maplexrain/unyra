@@ -1,6 +1,7 @@
 /**
- * 课堂 course 的静态校验与体检（不渲染画面）。
- * 统一从 verbs.ts 读取动作白名单与唤醒集合，并校验 sfx 音效名合法性。
+ * Static validation and health check for the classroom course (no frame rendering).
+ * Reads the action whitelist and wake-up set uniformly from verbs.ts, and validates sfx
+ * sound names.
  */
 import { SFX_RECIPES } from './sfx/sfxLibrary'
 import { VISUAL_VERB_WHITELIST, WAKING_VERBS } from './verbs'
@@ -14,10 +15,11 @@ export interface CourseAudit {
 const COURSE_FIELDS = new Set(['courseId', 'title', 'description', 'scenes'])
 
 /**
- * 从 html 片段里扫出标签。**不能写成 `/<[^>]+>/g`**：属性值里合法地包含 `>`
- * （例如 `latex="a^{b}=e^{b\\ln a}\\qquad(a>0)"`）时，正则会提前截断标签，
- * 后面的 `data-hidden` 就看不见，audit 会把本来隐藏的元素误报成可见。
- * 这里按引号状态找真正的 `>`，并跳过注释。
+ * Scan tags out of an html fragment. **Must not be written as `/<[^>]+>/g`**: when an
+ * attribute value legitimately contains `>` (e.g.
+ * `latex="a^{b}=e^{b\\ln a}\\qquad(a>0)"`), the regex cuts the tag early, so the
+ * following `data-hidden` becomes invisible and audit misreports a hidden element as
+ * visible. Here we find the real `>` by quote state and skip comments.
  */
 function scanTags(html: string): string[] {
   const out: string[] = []
@@ -49,7 +51,7 @@ function scanTags(html: string): string[] {
   return out
 }
 
-/** 从 html 片段里扫出元素 id 与是否声明 data-hidden（宿主侧无 DOMParser，用标签扫描） */
+/** Scan element ids and whether data-hidden is declared out of an html fragment (no DOMParser on the host side; tag scan instead) */
 function scanElements(html: string): Map<string, { hidden: boolean }> {
   const out = new Map<string, { hidden: boolean }>()
   const idRe = /\bid\s*=\s*(?:"([^"]+)"|'([^']+)')/i
@@ -69,7 +71,7 @@ function checkSfxName(sfx: unknown, where: string, warnings: string[]): void {
   }
 }
 
-/** 校验完整 course：结构、动词白名单、target 对号、字幕纪律、data-hidden 语义、音效名 */
+/** Validate a full course: structure, verb whitelist, target matching, subtitle discipline, data-hidden semantics, sound names */
 export function auditCourse(course: unknown): CourseAudit {
   const errors: string[] = []
   const warnings: string[] = []
@@ -135,7 +137,7 @@ export function auditCourse(course: unknown): CourseAudit {
         return
       }
       const a = rawA as Record<string, unknown>
-      // 音效可能挂在任意动作的 params 上（不只是 visual），统一先体检一次
+      // Sounds may hang on any action's params (not just visual); run one health check over all of them first
       const anyParams = a.params && typeof a.params === 'object' ? (a.params as Record<string, unknown>) : null
       if (anyParams?.sfx !== undefined) checkSfxName(anyParams.sfx, at2 + '.params.sfx', warnings)
       switch (a.type) {
@@ -188,7 +190,7 @@ export function auditCourse(course: unknown): CourseAudit {
           break
         }
         case 'checkpoint':
-          // 旧课件兼容：播放器会跳过它，但新课件不应再生成
+          // Legacy courseware compatibility: the player skips it, but new courseware should no longer generate it
           warnings.push(at2 + ' 的 checkpoint 已废弃——课堂是连续播放，不再暂停等待点击，请删掉这个动作')
           break
         default:

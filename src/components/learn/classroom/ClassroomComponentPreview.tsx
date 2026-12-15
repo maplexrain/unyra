@@ -16,7 +16,7 @@ export interface ClassroomComponentPreviewProps {
   className?: string
 }
 
-/** 将 HTML 片段内的 LaTeX 公式 ($...$ 和 $$...$$) 编译为 KaTeX 节点 */
+/** Compiles LaTeX formulas in the HTML fragment ($...$ and $$...$$) into KaTeX nodes. */
 function renderMath(rawHtml: string): string {
   let res = rawHtml.replace(/\$\$([\s\S]+?)\$\$/g, (_, tex) => {
     try {
@@ -171,7 +171,7 @@ export default function ClassroomComponentPreview({
         '--accent-purple': '#a78bfa',
       } as React.CSSProperties
     }
-    // 默认深色墨砚黑板
+    // default dark inkstone blackboard
     return {
       '--bg-stage': '#13151b',
       '--bg-card': '#1c1f28',

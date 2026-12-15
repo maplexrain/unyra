@@ -1,16 +1,22 @@
 /**
- * group（归纳节点）——**纯视觉归纳**，不承载业务语义。
+ * group (grouping node) — **pure visual grouping**, carrying no business semantics.
  *
- * 它只保存被内嵌节点的 uuid 引用（`data.memberIds`），不复制实体，也不记录任何
- * 接入 / 连线。数据层面归纳节点与被内嵌节点是同一父级下的兄弟；派生画布时把被引用
- * 节点的卡片收进归纳卡的行里，连线仍从真实节点出发。
- * 归纳关系不是边，**收纳本身不改成员的父子关系**；但 group 作为普通连线端点被连上时，
- * 成员会一起绑定到那个新父级（见 `ops.linkNodes`）。归纳关系本身仍不产生边。
+ * It stores only uuid references to embedded nodes (`data.memberIds`), copies no
+ * entities, and records no attachment / connection. At the data level a grouping node
+ * and its embedded nodes are siblings under the same parent; when deriving canvas, the
+ * referenced nodes' cards are folded into the grouping card's row, and edges still
+ * originate from the real nodes. The grouping relationship is not an edge, **the act
+ * of grouping does not change members' parent-child relations**; but when a group is
+ * connected as an ordinary edge endpoint, its members bind together to that new parent
+ * (see `ops.linkNodes`). The grouping relationship still produces no edge.
  *
- * 约束：
- * - 归纳节点挂在“子节点过多”的父级下，成员与它是同父兄弟；
- * - 归纳节点自己可以有 1 个上游，但**没有下游接入点**：它只作为父级的挂载目标被连入；
- * - 被内嵌节点必须无父级，或与归纳节点同父级（见 `ops.addGroupMember`）。
+ * Constraints:
+ * - a grouping node hangs under a parent with 'too many child nodes'; members are its
+ *   same-parent siblings;
+ * - the grouping node itself may have 1 upstream but **no downstream attachment point**:
+ *   it is only connected in as a mount target for a parent;
+ * - embedded nodes must have no parent, or share the grouping node's parent (see
+ *   `ops.addGroupMember`).
  */
 
 import type { GroupData, NodeKindSpec } from '../types'
@@ -19,7 +25,7 @@ import { isRecord, list } from './shared'
 
 const MAX_MEMBERS = 60
 
-/** 只收纯 uuid 字符串；去重、保序，非法项丢掉 */
+/** Keep pure uuid strings only; de-duplicate, preserve order, drop invalid items */
 function toMemberIds(raw: unknown, prev: GroupData | null): string[] {
   const source = raw === undefined ? (prev?.memberIds ?? []) : raw
   const out: string[] = []
@@ -81,8 +87,8 @@ export const groupKind: NodeKindSpec<'group'> = {
       return groupCardHeight(count)
     },
     present(node, ctx) {
-      // 成员顺序 = data.memberIds 的数组顺序 = 用户归纳进来的先后顺序。
-      // 不要再按名称 / 类型 / 时间重排：那会让用户刚拖进来的节点跑到别处。
+      // Member order = the array order of data.memberIds = the order the user grouped them in.
+      // Do not re-sort by name / type / time: that would move nodes the user just dragged in elsewhere.
       const members = node.data.memberIds.flatMap((uuid) => {
         const kind = ctx.kindOf(uuid)
         if (!kind || kind === 'group') return []

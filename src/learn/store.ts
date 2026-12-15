@@ -1,13 +1,15 @@
 /**
- * 学习数据持久化的对外入口（barrel）：实现按职责拆在 learn/store/ 下，
- * 这里只把原来的导出原样转出去，调用方的 import 一行都不用改。
+ * Public entry (barrel) for learn data persistence: implementation is split by
+ * responsibility under learn/store/; this file only re-exports the original exports
+ * verbatim, so callers' imports need no change.
  *
- * - store/normalize/  反序列化：磁盘或导入文件 → LearnStore
- * - store/empty.ts    空库的形状
- * - store/factories   新建目标 / 会话、合并导入
- * - store/persist.ts  载入 / 保存 / 落盘（模块级缓存只在那里）
- * - store/session.ts  当前用户是谁（persist 与 assets 都要读，单独放以免成环）
- * - store/assets.ts   资源搬迁与资源路径
+ * - store/normalize/  Deserialization: disk or imported file -> LearnStore
+ * - store/empty.ts   Shape of an empty store
+ * - store/factories  Create new goals / sessions, merge imports
+ * - store/persist.ts Load / save / flush (module-level cache lives only here)
+ * - store/session.ts Current user (both persist and assets read it; kept separate to
+ *   avoid a cycle)
+ * - store/assets.ts  Resource relocation and resource paths
  */
 
 export { emptyLearnStore } from './store/empty'

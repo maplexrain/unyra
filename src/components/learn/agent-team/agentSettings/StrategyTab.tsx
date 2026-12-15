@@ -1,9 +1,12 @@
 /**
- * 单 Agent 设置的「策略」页：role 层与 work 层各有一套策略类。
+ * The 'strategy' tab of the single-Agent settings: the role and work layers each have a set
+ * of strategy categories.
  *
- * 一类策略回答同一个问题（例如「导师人格」「文档格式」「执行纪律」），类里可以有
- * 多条可选策略；运行时只注入每条策略类当前选中的那一条。这里只改 AgentProfile，
- * 不做任何运行期注入——注入在 agentPrompt（role）与 work manager（work）里发生。
+ * A category answers one question (e.g. 'mentor persona', 'document format', 'execution
+ * discipline') and may hold several selectable strategies; at runtime only the currently
+ * selected strategy in each category is injected. Here we only modify AgentProfile — no
+ * runtime injection happens here; injection takes place in agentPrompt (role) and the work
+ * manager (work).
  */
 
 import { useMemo, useState } from 'react'

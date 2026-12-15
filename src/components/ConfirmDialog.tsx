@@ -7,31 +7,35 @@ import ModalScrim from './ModalScrim'
 
 interface Props {
   title: string
-  /** 正文说明，可含多行 */
+  /** Body description, may span multiple lines */
   message: string
   confirmLabel?: string
   onConfirm: () => void
   onCancel: () => void
   /**
-   * 第三个（次级）动作：夹在「取消」与主按钮之间的那颗普通按钮。
-   * 给三选一的确认用（如关页签的「放弃改动并关闭」、保存冲突的「另存为…」）；
-   * 不传就没有这颗键，普通的两键确认照旧。
+   * Third (secondary) action: the plain button sandwiched between 'cancel' and the primary
+   * button.
+   * For three-way confirmations (e.g. 'discard changes and close' on tab close, 'save as…' on
+   * save conflict); omit this prop and the button is absent, ordinary two-button confirmation
+   * works as before.
    */
   extraLabel?: string
   onExtra?: () => void
   /**
-   * 遮罩层级。默认 z-[60]；拓扑浮层是 z-[80]，在浮层里触发的删除确认必须抬到
-   * z-[90]，否则对话框会被浮层盖住，看起来就是「点了删除没反应」。
+   * Overlay z-index. Default z-[60]; topology popovers are z-[80], so a delete confirmation
+   * triggered inside a popover must be raised to z-[90], otherwise the dialog is covered by the
+   * popover and looks like 'clicking delete did nothing'.
    */
   z?: 'z-50' | 'z-[60]' | 'z-[70]' | 'z-[90]'
 }
 
 /**
- * 危险操作确认框（已优化大字号与键盘极速流交互）：
+ * Destructive-operation confirmation dialog (large font and fast keyboard-flow interaction):
  *
- * 1. 字体尺寸整体加大，排版呼吸感更强，告别局促；
- * 2. 按钮自带快捷选择提示（[Enter ↵] 确认保存、[D] 放弃改动、[Esc] 取消）；
- * 3. 键盘事件原生接管，按下 Enter / D / Esc 瞬间触发对应动作，彻底免去鼠标操作。
+ * 1. Font size raised overall, more breathing room in layout, no cramped feel;
+ * 2. Buttons carry shortcut hints ([Enter ↵] confirm save, [D] discard changes, [Esc] cancel);
+ * 3. Keyboard events take over natively: pressing Enter / D / Esc fires the matching action the
+ *    instant it is pressed, no mouse needed at all.
  */
 export default function ConfirmDialog({
   title,
@@ -43,12 +47,12 @@ export default function ConfirmDialog({
   onExtra,
   z = 'z-[60]',
 }: Props) {
-  // 取消走退场动画；确认是「已经做完的事」，直接执行，不必等动画
+  // Cancel goes through the exit animation; confirm is 'something already done', execute directly, no need to wait for the animation
   const { leaving, close } = useLeaving(onCancel)
 
   useEscapeKey(close)
 
-  // 选项序列：默认聚焦 confirm 主按钮；支持 Tab / 方向键自由轮换焦点
+  // Option sequence: focus the confirm primary button by default; Tab / arrow keys rotate focus freely
   const options = useMemo<Array<'cancel' | 'extra' | 'confirm'>>(() => {
     return extraLabel && onExtra ? ['cancel', 'extra', 'confirm'] : ['cancel', 'confirm']
   }, [extraLabel, onExtra])
@@ -59,7 +63,7 @@ export default function ConfirmDialog({
   const extraRef = useRef<HTMLButtonElement | null>(null)
   const confirmRef = useRef<HTMLButtonElement | null>(null)
 
-  // 挂载时及当前选中选项变化时，自动将 DOM 焦点锁定到对应选项按钮
+  // On mount and whenever the selected option changes, lock DOM focus onto the matching option button
   useEffect(() => {
     const el =
       selected === 'confirm'
@@ -72,7 +76,7 @@ export default function ConfirmDialog({
     }
   }, [selected])
 
-  // 挂载首帧额外聚焦兜底，确保蒙层渲染完成后焦点立即可用
+  // Extra focus fallback on the first mounted frame, ensuring focus is available right after the overlay finishes rendering
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
       confirmRef.current?.focus()
@@ -80,10 +84,10 @@ export default function ConfirmDialog({
     return () => cancelAnimationFrame(frame)
   }, [])
 
-  // 键盘快捷流：Tab / 方向键自由切换，Enter 确认当前选中的选项，D 键快速放弃
+  // Keyboard shortcut flow: Tab / arrow keys switch freely, Enter confirms the currently selected option, D quickly discards
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // 忽略有输入框聚焦的情况
+      // Ignore when an input field is focused
       const target = e.target as HTMLElement | null
       const isInput =
         target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
@@ -165,7 +169,7 @@ export default function ConfirmDialog({
         </div>
 
         <div className="flex items-center justify-end gap-3 border-t border-line px-6 py-4">
-          {/* 1. 取消按钮 */}
+          {/* 1. Cancel button */}
           <button
             ref={cancelRef}
             type="button"
@@ -190,7 +194,7 @@ export default function ConfirmDialog({
             </kbd>
           </button>
 
-          {/* 2. 次级动作按钮（如放弃改动并关闭） */}
+          {/* 2. Secondary action button (e.g. discard changes and close) */}
           {extraLabel && onExtra && (
             <button
               ref={extraRef}
@@ -217,7 +221,7 @@ export default function ConfirmDialog({
             </button>
           )}
 
-          {/* 3. 确认主按钮（如保存并关闭） */}
+          {/* 3. Confirm primary button (e.g. save and close) */}
           <button
             ref={confirmRef}
             type="button"

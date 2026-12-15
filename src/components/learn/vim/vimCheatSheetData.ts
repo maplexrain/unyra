@@ -27,7 +27,7 @@ export const VIM_CATEGORIES: VimCategory[] = [
   { id: 'advanced', label: '高阶技巧' },
 ]
 
-/** 从 vimCommandCatalog 唯一真实来源自动派生 MOJI 专属冒号指令列表，统一登记源，避免多处维护脱节 */
+/** Derive the MOJI-specific colon command list automatically from the vimCommandCatalog single source of truth; a unified registry avoids drift between copies */
 const CATALOG_MOJI_COMMANDS: VimCommandItem[] = VIM_COMMANDS.map((cmd) => ({
   id: `moji-${cmd.cmd}`,
   keys: [`:${cmd.cmd}`, ...(cmd.aliases ? cmd.aliases.map((a) => `:${a}`) : [])],
@@ -39,7 +39,7 @@ const CATALOG_MOJI_COMMANDS: VimCommandItem[] = VIM_COMMANDS.map((cmd) => ({
 }))
 
 export const VIM_COMMANDS_DATA: VimCommandItem[] = [
-  // --- 1. MOJI 专属指令 (由 vimCommandCatalog 唯一真实来源自动派生) ---
+  // --- 1. MOJI-specific commands (auto-derived from the vimCommandCatalog single source of truth) ---
   ...CATALOG_MOJI_COMMANDS,
   {
     id: 'moji-fold-keys',
@@ -51,7 +51,7 @@ export const VIM_COMMANDS_DATA: VimCommandItem[] = [
     example: '光标处于函数或列表时按 za',
   },
 
-  // --- 2. 光标身法与移动 (Motions) ---
+  // --- 2. Cursor motions and movement (Motions) ---
   {
     id: 'mot-hjkl',
     keys: ['h', 'j', 'k', 'l'],
@@ -126,7 +126,7 @@ export const VIM_COMMANDS_DATA: VimCommandItem[] = [
     example: '按 M 光标瞬间出现在屏幕正中央',
   },
 
-  // --- 3. 编辑与文本对象 (Editing & Text Objects) ---
+  // --- 3. Editing and text objects (Editing & Text Objects) ---
   {
     id: 'edit-insert',
     keys: ['i', 'a', 'I', 'A', 'o', 'O'],
@@ -213,7 +213,7 @@ export const VIM_COMMANDS_DATA: VimCommandItem[] = [
     example: 'gUiw 将变量名快速全大写',
   },
 
-  // --- 4. 可视模式 (Visual Mode) ---
+  // --- 4. Visual mode (Visual Mode) ---
   {
     id: 'vis-char',
     keys: ['v'],
@@ -256,7 +256,7 @@ export const VIM_COMMANDS_DATA: VimCommandItem[] = [
     example: '按 o 跳到选区顶部微调选区起点',
   },
 
-  // --- 5. 查找与替换 (Search & Replace) ---
+  // --- 5. Search and replace (Search & Replace) ---
   {
     id: 'sch-find',
     keys: ['/{pattern}', '?{pattern}'],
@@ -301,7 +301,7 @@ export const VIM_COMMANDS_DATA: VimCommandItem[] = [
     example: ':%s/var/const/gc',
   },
 
-  // --- 6. 分屏与页签调度 (Window & Tab) ---
+  // --- 6. Split panes and tab scheduling (Window & Tab) ---
   {
     id: 'win-sp-vs',
     keys: [':sp', ':vs'],
@@ -335,7 +335,7 @@ export const VIM_COMMANDS_DATA: VimCommandItem[] = [
     example: ':tabnew',
   },
 
-  // --- 7. 高阶技巧 (Advanced) ---
+  // --- 7. Advanced techniques (Advanced) ---
   {
     id: 'adv-marks',
     keys: ['m{a-z}', "'{a-z}", '`{a-z}'],

@@ -1,9 +1,10 @@
 /**
- * 这个文件负责把「还没落盘的附件」在真正发送那一刻转存进资源库：图片（transferPendingImages）、
- * 文本 / 二进制文件（transferPendingFiles），以及把会话里用到的文本附件读回来
- * （loadAttachTexts，与 learn/images 的 loadImagesFor 是一对）。
+ * This file transfers 'attachments not yet persisted' into the asset library at the moment the
+ * message is actually sent: images (transferPendingImages), text / binary files
+ * (transferPendingFiles), and reading back text attachments used in the session (loadAttachTexts,
+ * the pair of learn/images' loadImagesFor).
  *
- * 从 learn/useAgent 拆出（见 docs/refactor-plan.md 3.8）。
+ * Split out of learn/useAgent (see docs/refactor-plan.md 3.8).
  */
 
 import {
@@ -20,18 +21,22 @@ import { blobToDataUrl, MIME_EXT, normalizeImage, rememberImage } from '../image
 import { t } from '../../i18n'
 
 /**
- * 把输入框里**还没落盘**的附件转存进资源库。
+ * Transfer attachments **not yet persisted** in the input box into the asset library.
  *
- * 时机就是这里：消息确认要发出去、真要进上下文的那一刻。
- * - 写文件（`{目标}/static/{uuid}.{ext}`，缩放与内容指纹都在 saveStaticImage 里）
- * - 登记清单（addResource → store，跟着文档一起落盘）
+ * The timing is right here: the moment the message is confirmed to send and really enters the
+ * context.
+ * - Write the file (`{goal}/static/{uuid}.{ext}`; scaling and content fingerprint both live in
+ *   saveStaticImage)
+ * - Register in the manifest (addResource -> store, persisted alongside the document)
  *
- * 之前是「贴进输入框就落盘」，代价是贴了又删、没配 Key 发不出去、中途切走节点
- * 的那些图都会在资源库里留下**永远没人引用的孤儿文件**——而资源库本该只收
- * 真正进过上下文的东西。
+ * Previously it was 'persist as soon as pasted into the input box'; the cost was images pasted
+ * then deleted, ones that could not be sent without a configured key, and ones with the node
+ * switched away mid-way — all leaving **orphan files nobody references** in the library, while
+ * the library should only hold things that actually entered the context.
  *
- * 单张失败不影响其它几张：能转几张是几张，失败原因原样回给界面说一句。
- * 全部失败时不动 store（不留空清单）。
+ * One image failing does not affect the others: transfer as many as possible, and the failure
+ * reason is reported back to the UI verbatim. If all fail, the store is untouched (no empty
+ * manifest left).
  */
 export async function transferPendingImages(
   getLatest: () => LearnStore,
@@ -46,7 +51,7 @@ export async function transferPendingImages(
     const res = await saveStaticImage(store, goalId, p.file, i)
     if (res.ok) {
       images.push(res.image)
-      // 同一批里内容相同的两张图（指纹一致）会拿到同一条资源，addResource 按 uuid 覆盖即可
+      // Two images with identical content in the same batch (same fingerprint) get one shared resource; addResource overwrites by uuid
       store = addResource(store, goalId, res.resource)
     } else {
       error = res.error
@@ -57,14 +62,17 @@ export async function transferPendingImages(
 }
 
 /**
- * 把输入框里还没落盘的**文件**附件转存进资源库（与图片同一时机、同一原则）。
+ * Transfer **file** attachments not yet persisted in the input box into the asset library (same
+ * timing, same principle as images).
  *
- * 文本附件**存进资源库**而不是塞进 chat.json：会话文件每次改动都要整份重写，
- * 几百 KB 的附件塞进去写一次就是几十毫秒；存成资源之后，导师之后还能经资源库引用它
- * 把这份附件再读一遍，而不只是「这一轮瞥了一眼」。
+ * Text attachments go **into the library**, not into chat.json: the session file is rewritten in
+ * full on every change; a few-hundred-KB attachment written in once costs tens of ms. Once stored
+ * as an asset, the tutor can reference it through the library later and read the attachment again,
+ * instead of only 'glancing at it this turn'.
  *
- * 二进制附件（读不出文本的那种）不进资源库：它的字节对模型没有任何用处，
- * 复制一份只是浪费磁盘。留一个名字与体积，让模型知道「他附了一份这种东西」就够了。
+ * Binary attachments (the kind whose text cannot be read) do not enter the library: their bytes
+ * are useless to the model, and copying one just wastes disk. Keeping a name and size so the model
+ * knows 'they attached this kind of thing' is enough.
  */
 export async function transferPendingFiles(
   getLatest: () => LearnStore,
@@ -87,7 +95,7 @@ export async function transferPendingFiles(
       error = res.error
       continue
     }
-    // 同一份内容再发一次会拿到同一条资源（指纹去重），addResource 按 uuid 覆盖即可
+    // Sending the same content again yields the same resource (fingerprint dedup); addResource overwrites by uuid
     store = addResource(store, goalId, res.resource)
     changed = true
     files.push({
@@ -101,11 +109,12 @@ export async function transferPendingFiles(
 }
 
 /**
- * 把会话里用到的文本附件读回来（uuid → 正文）。
+ * Read back text attachments used in the session (uuid -> body).
  *
- * 与 loadImagesFor 是一对：那边读图片字节，这边读文本正文。附件的内容存在资源库里，
- * 每一轮都要读回来拼进上下文，因此结果按 rel 去重、并发读——一轮里同一个附件
- * 可能在好几条消息上出现（用户接着追问同一份文件是常事）。
+ * The pair of loadImagesFor: that reads image bytes, this reads text bodies. Attachment content
+ * lives in the library and must be read back into the context on every turn, so results are
+ * deduped by rel and read concurrently — the same attachment may appear on several messages in
+ * one turn (the user often follows up on the same file).
  */
 export async function loadAttachTexts(messages: ConversationMessage[]): Promise<Map<string, string>> {
   const rels = new Map<string, string>()
@@ -125,11 +134,12 @@ export async function loadAttachTexts(messages: ConversationMessage[]): Promise<
 }
 
 /**
- * 固定聊天（自由会话）的文件附件转存。
+ * File attachment transfer for fixed chat (free session).
  *
- * 自由聊天没有特定的学习目标目录（goalId），因此统一存入用户目录下的 `free/static/{uuid}.{ext}`。
- * 文本附件存盘后，消息带上 uuid 与 rel，供 loadAttachTexts 读取进入模型上下文与回显；
- * 二进制附件不写正文，仅记录名称、体积与路径。
+ * Free chat has no specific study goal directory (goalId), so everything is stored under
+ * `free/static/{uuid}.{ext}` in the user directory. After a text attachment is persisted, the
+ * message carries uuid and rel so loadAttachTexts can read it into the model context and echo it;
+ * binary attachments write no body, only recording name, size, and path.
  */
 export async function transferFreePendingFiles(
   pending: PendingFile[],
@@ -164,8 +174,9 @@ export async function transferFreePendingFiles(
 }
 
 /**
- * 固定聊天（自由会话）的图片附件转存。
- * 统一存入 `free/static/{uuid}.{ext}`，并缓存至内存供 loadImagesFor 还原。
+ * Image attachment transfer for fixed chat (free session).
+ * Stored uniformly under `free/static/{uuid}.{ext}` and cached in memory for loadImagesFor to
+ * restore.
  */
 export async function transferFreePendingImages(
   pending: PendingImage[],

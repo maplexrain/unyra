@@ -9,15 +9,16 @@ import { readLocalFile } from '../../../lib/localFiles'
 import { readUserText, userAbsPrefix } from '../../../lib/storage'
 import { isElectron, native } from '../../../lib/native'
 
-/** 引用块解析成功的那一份：正文 + 现场换算出的页签 */
+/** The successfully parsed quote block: body + the tab computed on the fly */
 export interface ResolvedQuoteTarget {
   content: string
   tabRef: TabRef
 }
 
 /**
- * 原文引用代码块（```quote）的统一解析：绝对路径 / 笔记挂件 / 节点工作区 / 项目目录 /
- * 用户数据目录 / 普通本地文件，六条路按序试，读到即返回（含换算好的页签）。
+ * Unified parsing of source quote code blocks (```quote): absolute path / note widget / node
+ * workspace / project directory / user data directory / ordinary local file — try the six
+ * paths in order and return on the first read (including the computed tab).
  */
 export async function resolveQuoteTarget(
   s: LearnStore,
@@ -39,12 +40,12 @@ export async function resolveQuoteTarget(
   const uPrefix = userAbsPrefix()?.replace(/\\/g, '/')
   const isAbs = (p: string) => /^[a-zA-Z]:[\/]/.test(p) || p.startsWith('/') || p.startsWith('\\\\')
 
-  // 1. 尝试直接读取单条绝对路径
+  // 1. Try reading a single absolute path directly
   const tryReadAbs = async (absP: string): Promise<ResolvedQuoteTarget | null> => {
     if (!absP) return null
     let content: string | null = null
 
-    // 1.1 若落在用户数据根下，优先走 readUserText
+    // 1.1 If under the user data root, prefer readUserText
     if (uPrefix && absP.startsWith(uPrefix)) {
       const rel = absP.slice(uPrefix.length).replace(/^[\/]+/, '')
       try {
@@ -53,7 +54,7 @@ export async function resolveQuoteTarget(
       } catch {}
     }
 
-    // 1.2 readLocalFile 外部文件读
+    // 1.2 readLocalFile for external files
     if (content === null) {
       try {
         const res = await readLocalFile(absP)
@@ -61,7 +62,7 @@ export async function resolveQuoteTarget(
       } catch {}
     }
 
-    // 1.3 projectFs 读取
+    // 1.3 projectFs read
     if (content === null && isElectron()) {
       try {
         const allRoots = projects
@@ -76,7 +77,7 @@ export async function resolveQuoteTarget(
 
     if (content === null) return null
 
-    // 构造有效 TabRef
+    // Build a valid TabRef
     const reveal = wsRevealOfAbs(s, absP, uPrefix ?? null)
     if (reveal) {
       return { content, tabRef: { kind: 'ws', nodeId: reveal.nodeId, seg: reveal.rel } }
@@ -94,7 +95,7 @@ export async function resolveQuoteTarget(
     }
   }
 
-  // 若传入的是绝对路径
+  // If what was passed is an absolute path
   if (isAbs(cleanPath)) {
     const res = await tryReadAbs(cleanPath)
     if (res) return res
@@ -104,7 +105,7 @@ export async function resolveQuoteTarget(
     if (res) return res
   }
 
-  // 收集相关节点
+  // Collect related nodes
   const fRef = focusedTab(s.docArea)?.ref
   const currentViewingId = (fRef ? tabNodeId(fRef) : null) ?? s.activeNodeId
   const activeGoal = s.goals.find((g) => g.id === s.activeGoalId)
@@ -120,7 +121,7 @@ export async function resolveQuoteTarget(
   if (decodedPath !== cleanPath) pathVariants.push(decodedPath)
 
   for (const variant of pathVariants) {
-    // 2. 检查是否为笔记挂件
+    // 2. Check whether it is a note widget
     const noteTarget = variant.replace(/^(?:note|notes|笔记)[\/:]/i, '').replace(/\.md$/i, '').trim()
     for (const nid of relevantNodeIds) {
       const n = nodeById(s, nid)
@@ -138,7 +139,7 @@ export async function resolveQuoteTarget(
     const relPath = variant.replace(/^\.\//, '')
     const relWithoutWs = relPath.startsWith('workspace/') ? relPath.slice('workspace/'.length) : relPath
 
-    // 3. 检查节点工作区目录（workspace/）
+    // 3. Check the node workspace directory (workspace/)
     for (const nid of relevantNodeIds) {
       const wsRel = wsRelOf(s, nid)
       if (!wsRel) continue
@@ -163,7 +164,7 @@ export async function resolveQuoteTarget(
       }
     }
 
-    // 4. 检查已声明的项目节点（Project Nodes）
+    // 4. Check declared project nodes (Project Nodes)
     const candidateProjects: ProjectNodeEntity[] = []
     if (s.activeNodeId) {
       const downEdges = s.edges.filter((e) => e.from === s.activeNodeId)
@@ -193,7 +194,7 @@ export async function resolveQuoteTarget(
       if (absRes) return absRes
     }
 
-    // 5. 用户数据目录直接按相对路径读
+    // 5. Read the user data directory directly by relative path
     const directUserRels = [relPath, `docs/${relPath}`]
     for (const dur of directUserRels) {
       try {
@@ -207,7 +208,7 @@ export async function resolveQuoteTarget(
       } catch {}
     }
 
-    // 6. 最后尝试普通本地文件路径读
+    // 6. Finally try an ordinary local file path read
     try {
       const r = await readLocalFile(relPath)
       if (r.ok && typeof r.content === 'string') {
@@ -222,7 +223,7 @@ export async function resolveQuoteTarget(
   return null
 }
 
-/** 在文档源码里找这段 plot 围栏的 [start, end)：start 指向 ```plot 行首，end 越过收尾的 ``` */
+/** Find the [start, end) of this plot fence in the document source: start points to the ```plot line start, end past the closing ``` */
 export function findPlotFenceRange(content: string, raw: string): { start: number; end: number } | null {
   const body = raw.trim()
   if (!body) return null

@@ -1,8 +1,10 @@
 /**
- * AgentSlot 的页签小动作：打开统一设置页、打开提示词文件页、从提示词页返回。
+ * Small tab actions for AgentSlot: open the unified settings page, open the prompt
+ * file page, return from the prompt page.
  *
- * 从 AgentSlot 抽出来，一是这些动作与名册 / 对话渲染无关，二是 AgentSlot 已接近
- * 仓库的 1000 行硬上限（见 AGENTS.md），新逻辑必须开新模块。
+ * Extracted from AgentSlot: first, these actions are unrelated to roster /
+ * conversation rendering; second, AgentSlot is already near the repo's 1000-line hard
+ * limit (see AGENTS.md), so new logic must go in a new module.
  */
 import { promptFileAbsPath } from '../../../agent/promptFileStore'
 import { setSettingsSection } from '../../settings/section'
@@ -28,8 +30,9 @@ interface ReturnToAgentPageArgs {
 }
 
 /**
- * 从内置提示词只读页返回：优先激活已开着的智能体页，没有就补开一枚；
- * 然后直接关掉提示词页签（只读页没有草稿，不需要确认框）。
+ * Return from the built-in prompt read-only page: prefer activating the already-open
+ * agent page, opening one if missing; then close the prompt tab directly (read-only
+ * page has no draft, no confirm dialog needed).
  */
 export function returnToAgentPage({
   groupId,
@@ -50,10 +53,11 @@ export function returnToAgentPage({
 }
 
 /**
- * 打开**常规设置**（设置页的「常规」分页）。
+ * Open **general** settings (the 'General' section of the settings page).
  *
- * 顶栏那颗齿轮、Vim 的「系统设置」、PDF 的 OCR 引导都走这里；每次打开都显式把
- * section 拨回 general，不能沿用上一次停在「全局智能体」的分页。
+ * The top-bar gear, Vim's 'system settings', and the PDF OCR guide all go through
+ * here; every open explicitly moves section back to general, instead of reusing the
+ * section left on 'global agents' last time.
  */
 export function openSettingsTab(openTab: OpenTab): void {
   setSettingsSection('general')
@@ -61,11 +65,12 @@ export function openSettingsTab(openTab: OpenTab): void {
 }
 
 /**
- * 打开**全局**智能体设置（设置页的「全局智能体」分页）。
+ * Open **global** agent settings (the 'Global agents' section of the settings page).
  *
- * 注意口径（2026-12-02 用户报过接串）：这一颗给的是 `settings` 页签里的全局那份——
- * 它管的是跨 agent 的机制（原生文件权限白名单、提示词文件库、全队记忆总览），
- * **不是某位智能体自己的设置**。后者走下面的 openAgentProfileTab。
+ * Mind the convention (2026-12-02, a user reported cross-wiring): this one opens the
+ * global copy in the `settings` tab — it governs cross-agent mechanisms (native file
+ * permission whitelist, prompt file library, whole-team memory overview), **not one
+ * agent's own settings**. The latter goes through openAgentProfileTab below.
  */
 export function openGlobalAgentSettingsTab(openTab: OpenTab): void {
   setSettingsSection('agent')
@@ -73,16 +78,18 @@ export function openGlobalAgentSettingsTab(openTab: OpenTab): void {
 }
 
 /**
- * 打开**某位智能体自己的**设置页签（kind = agentProfile，按 agent 一枚）。
+ * Open **one agent's own** settings tab (kind = agentProfile, one per agent).
  *
- * 名册头像、右键菜单、聊天里的策略入口与新建外部智能体完成后的那一跳都走这里；
- * 顶栏 / 名册抬头那颗齿轮走上面的全局那份。两处是两份数据，别互相顶替。
+ * Roster avatar, context menu, the strategy entry in chat, and the jump after
+ * creating a new external agent all go here; the top-bar / roster-header gear goes
+ * through the global copy above. The two are separate data; do not substitute one
+ * for the other.
  */
 export function openAgentProfileTab(openTab: OpenTab, agentId: AgentProfileId): void {
   openTab({ kind: 'agentProfile', agentId })
 }
 
-/** 打开一份提示词文件：内置走只读提示词页，外置走 prompts/ 下的本地 xml 页签 */
+/** Open a prompt file: built-ins use the read-only prompt page; external ones open the local xml tab under prompts/ */
 export function openPromptFileTab(
   openTab: OpenTab,
   onToast: (text: string) => void,

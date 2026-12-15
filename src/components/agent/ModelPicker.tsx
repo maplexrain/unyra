@@ -1,17 +1,21 @@
 /**
- * 「提供商 · 模型」选择器：agent 栏右下角的那颗按钮，点开是三层菜单。
+ * 'Provider · model' picker: the button at the agent bar's bottom-right; opening it shows a
+ * three-level menu.
  *
- * 层级按用户的使用频率排：
- *   一级 思考等级（low / high / max）—— 最常调，滑条就地改，不进下一层
- *   二级 提供商列表             —— 换一家服务
- *   三级 该提供商的模型           —— 换具体模型
+ * Levels are ordered by how often the user changes them:
+ *   Level 1  thinking level (low / high / max) — changed most often; the slider edits in place,
+ *            no next level
+ *   Level 2  provider list            — switch provider
+ *   Level 3  models of that provider  — switch the concrete model
  *
- * 两层列表之间用「滑出」过渡：往里走时新面板从左滑入、旧面板向右滑出，
- * 点面包屑返回时方向相反。层级关系因此是看得见的，而不是「啪」地换一屏。
+ * The two list levels transition with a 'slide out': going deeper the new panel slides in from
+ * the left, the old slides out right; clicking the breadcrumb back reverses direction. The
+ * hierarchy stays visible instead of a flat screen swap.
  *
- * 选择会写回「全局默认」（见 ai/settings 的 selectGlobal*），因此这里改一次，
- * 超级导师、描述生成、出题阅卷以及日后的 AI 小功能都跟着变——这正是要求里
- * 「全局提供商 / 全局模型作为基底」的用意。
+ * The choice writes back to the 'global default' (see selectGlobal* in ai/settings), so one
+ * change here also moves super-mentor, description generation, exam authoring/grading and any
+ * future small AI feature — that is exactly what the requirement 'global provider / global model
+ * as the base' intends.
  */
 
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
@@ -44,36 +48,36 @@ import { t } from '../../i18n'
 import EffortSlider from './EffortSlider'
 import { ProviderLogo } from '../settings/ProviderLogo'
 
-/** 三层菜单的层号 */
+/** Level number of the three-level menu */
 type Level = 1 | 2 | 3
-/** 1 = 往里走一层，-1 = 退回上一层；决定滑动方向 */
+/** 1 = go in one level, -1 = go back one level; decides slide direction */
 type Dir = 1 | -1
 
-/** 滑动时长，与 index.css 里的 .moji-slide-* 动画保持一致（略短，动画播完才卸载旧面板） */
+/** Slide duration, kept in sync with the .moji-slide-* animations in index.css (slightly shorter; old panel unmounts after the animation) */
 const SLIDE_MS = 260
-/** 退场时长，与 index.css 的 .moji-bloom-up-out 对齐（略长一点，动画播完才卸载） */
+/** Exit duration, aligned with .moji-bloom-up-out in index.css (slightly longer; unmount after the animation) */
 const PANEL_EXIT_MS = 170
-/** 面板内容最高这么高，再高就在面板内部滚动 */
+/** Panel content max height; beyond that it scrolls inside the panel */
 const PANEL_MAX_H = 300
 
 interface Props {
-  /** 设置变化后通知外层刷新（外层据此更新 hasKey 等派生状态） */
+  /** Notify the outer layer to refresh after settings change (the outer layer updates derived state like hasKey) */
   onChanged: () => void
 }
 
 export default function ModelPicker({ onChanged }: Props) {
-  // 浮层要等退场动画播完才卸载，展开状态交给 useHoverMenu 管（不自带悬停开合：这颗按钮是点开的）
-  // 这一处的外点 / Esc 监听挂在 document 上（原样保留）；StrategyPicker 同款，顶栏那几个挂的是 window
+  // The popover waits for the exit animation before unmounting; open state is managed by useHoverMenu (no built-in hover open/close: this button opens on click)
+  // The outside-click / Esc listener here is mounted on document (kept verbatim); same in StrategyPicker, while the top-bar ones are on window
   const { open, setOpen, mounted, wrapProps, panelProps } = useHoverMenu({
     exitMs: PANEL_EXIT_MS,
     outsideClick: true,
     listenOn: 'document',
   })
   const [level, setLevel] = useState<Level>(1)
-  /** 正在滑出的那一层；动画播完置空，期间与当前层叠在一起 */
+  /** The level currently sliding out; emptied after the animation, overlapping the current level meanwhile */
   const [leaving, setLeaving] = useState<{ level: Level; dir: Dir } | null>(null)
   const [dir, setDir] = useState<Dir>(1)
-  /** 面板区高度：内容随层级变，量出来做高度过渡，展开/收起才不会跳 */
+  /** Panel area height: content changes per level; measured for the height transition so open/close does not jump */
   const [bodyH, setBodyH] = useState<number | null>(null)
   const panelRef = useRef<HTMLDivElement | null>(null)
   const leaveTimer = useRef<number | null>(null)
@@ -88,22 +92,24 @@ export default function ModelPicker({ onChanged }: Props) {
     })
   }, [mounted, open, wrapProps.ref])
   /**
-   * 直接订阅设置，而不是挂载时取一次快照：
-   * 设置面板里加完提供商/模型后，这个组件并没有重新挂载（它是盖在设置面板
-   * 底下的那一层），拿旧快照就会出现「明明配好了，模型菜单里还是旧列表」。
-   * loadAiSettings 返回的是缓存对象本身，引用稳定，适合做快照。
+   * Subscribe to settings directly instead of taking a snapshot on mount:
+   * after adding a provider/model in the settings panel, this component is not remounted (it is
+   * the layer underneath the settings panel), and a stale snapshot would show 'configured, but
+   * the model menu still has the old list'. loadAiSettings returns the cached object itself,
+   * with a stable reference, suited for a snapshot.
    */
   const settings = useSyncExternalStore(subscribeAiSettings, loadAiSettings)
 
-  // 用 globalProvider 取值：它会按「可用性」回退，因此这里显示的永远是实际生效的那家
+  // Take the value via globalProvider: it falls back by availability, so what is displayed here is always the actually active provider
   const provider = globalProvider(settings)
   const model = globalModel(settings)
-  // 按钮上优先显示模型的展示名（配了才有），否则用 ID
+  // The button prefers the model display name (if configured), otherwise the ID
   const modelLabel = provider ? modelEntriesOf(provider).find((m) => m.id === model)?.name || model : ''
   /*
-   * 按钮上只留**模型名那一段**：「deepseek/deepseek-v4」这类带提供商前缀的名字在
-   * 右下角那一排里太占地方，而提供商此刻是哪一家，点开菜单第一层就写着。
-   * 菜单里的行仍然显示全名——在那里前缀是有用的（区分同名的两家）。
+   * The button keeps only the **model-name segment**: a name with a provider prefix like
+   * 'deepseek/deepseek-v4' takes too much room in that bottom-right row, and which provider it
+   * is shows on the first level of the opened menu. Menu rows still show the full name — the
+   * prefix is useful there (distinguishing two same-named providers).
    */
   const shortLabel = modelLabel.includes('/') ? modelLabel.slice(modelLabel.lastIndexOf('/') + 1) : modelLabel
   const effort = globalEffort(settings)
@@ -116,9 +122,10 @@ export default function ModelPicker({ onChanged }: Props) {
   )
 
   /**
-   * 面板高度跟着内容走：面板本身是绝对定位（要叠着做滑动），
-   * 不给外层定高就会塌成 0。用 ResizeObserver 盯住当前面板——
-   * 换层、提供商/模型列表变化都会重新量到，且只在真的变了时才写回 state。
+   * Panel height follows content: the panel itself is absolutely positioned (to stack for
+   * sliding); without a height set on the outer it collapses to 0. A ResizeObserver watches the
+   * current panel — level switch and provider/model list changes re-measure, and state is written
+   * back only when something actually changed.
    */
   useLayoutEffect(() => {
     const el = panelRef.current
@@ -133,7 +140,7 @@ export default function ModelPicker({ onChanged }: Props) {
     return () => ro.disconnect()
   }, [mounted, level, settings])
 
-  /** 换层：记下方向与「正在离开的那一层」，动画结束后再把旧层丢掉 */
+  /** Switch level: record the direction and 'the level leaving'; drop the old level only after the animation ends */
   const go = (next: Level) => {
     if (next === level) return
     const d: Dir = next > level ? 1 : -1
@@ -147,7 +154,7 @@ export default function ModelPicker({ onChanged }: Props) {
     }, SLIDE_MS)
   }
 
-  /** 写回全局默认（settings 模块内部会把结果规范化，比如模型回落），订阅会带来重渲染 */
+  /** Write back to the global default (the settings module normalizes the result internally, e.g. model fallback); subscription brings a re-render */
   const apply = (patch: Partial<AiSettings['global']>) => {
     const cur = loadAiSettings()
     saveAiSettings({ ...cur, global: { ...cur.global, ...patch } })
@@ -157,12 +164,12 @@ export default function ModelPicker({ onChanged }: Props) {
   const pickEffort = (e: ReasoningEffort) => {
     const prev = effort
     apply({ effort: e })
-    // 档位真的变了：已有上下文的对话要提醒一句（下一轮无法命中服务商缓存，见 learn/effortGuard）
+    // The tier really changed: a conversation with existing context needs a heads-up (the next turn cannot hit the provider cache, see learn/effortGuard)
     if (e !== prev) effortSwitched(e, prev)
   }
 
   const pickProvider = (p: ProviderConfig) => {
-    // 换提供商时清空模型，让它回落到该家的第一个
+    // On provider switch, clear the model so it falls back to that provider's first one
     apply({ providerId: p.id, model: '' })
     go(3)
   }
@@ -174,7 +181,7 @@ export default function ModelPicker({ onChanged }: Props) {
 
   const noModels = !provider || modelsOf(provider).length === 0
 
-  /** 一层的内容。抽成函数是因为过渡期间要同时渲染「新来的」和「正走的」两层 */
+  /** One level's content. Extracted as a function because during the transition both the 'incoming' and 'leaving' levels render */
   const renderPanel = (lv: Level) => {
     if (lv === 1) {
       return (
@@ -306,7 +313,7 @@ export default function ModelPicker({ onChanged }: Props) {
           {shortLabel || t('未选模型')}
         </span>
         <span className="inline-flex h-[18px] shrink-0 items-center gap-1 rounded bg-line/70 px-1.5 text-[10.5px] leading-none text-ink-soft">
-          {/* 荧光点与滑条同色：收起状态下也能看出当前开到哪一档，平滑过渡色彩 */}
+          {/* The dot and slider share color: even collapsed you can tell which tier it is on; color transitions smoothly */}
           <span
             className="h-1.5 w-1.5 shrink-0 rounded-full transition-colors duration-300"
             style={{ backgroundColor: REASONING_NEON[effort] }}
@@ -327,11 +334,11 @@ export default function ModelPicker({ onChanged }: Props) {
               zIndex: 90,
             }}
             className={`w-[290px] overflow-hidden rounded-xl border border-line-strong bg-card shadow-[0_16px_44px_rgba(31,27,23,0.22)] ${
-              // 从面板底边中点向上、向左右展开（见 index.css 的 .moji-bloom-up-*）
+              // Expands from the panel bottom-edge midpoint upward and to both sides (see .moji-bloom-up-* in index.css)
               panelProps.className
             }`}
           >
-            {/* 面包屑：点回上一层（滑动方向随之反向） */}
+            {/* Breadcrumb: click back to the previous level (slide direction reverses accordingly) */}
             <div className="flex items-center gap-1 border-b border-line bg-paper-deep/60 px-2.5 py-2 text-[11px]">
               <button
                 type="button"
@@ -360,10 +367,11 @@ export default function ModelPicker({ onChanged }: Props) {
               )}
             </div>
 
-            {/*
-              两层叠着做滑动：当前层在流内（撑出高度），离开的那层绝对定位盖在上面。
-              外层 overflow-hidden 裁掉滑出去的部分，滑完再卸载。
-            */}
+        {/*
+          Two layers stacked for the slide: the current layer is in flow (holds the height), the
+          leaving layer is absolutely positioned on top.
+          The outer overflow-hidden clips the slid-out part; unmount after the slide finishes.
+        */}
             <div
               className="relative overflow-hidden transition-[height] duration-200 ease-out"
               style={bodyH === null ? undefined : { height: bodyH }}

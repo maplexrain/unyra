@@ -1,18 +1,18 @@
 /**
- * Anthropic Messages 兼容协议。
+ * Anthropic Messages-compatible protocol.
  *
- * 与 OpenAI 的差异是结构性的，因此单独一套实现：
- * | 维度 | OpenAI 兼容 | Anthropic Messages |
+ * The difference from OpenAI is structural, so it has its own implementation:
+ * | Dimension | OpenAI-compatible | Anthropic Messages |
  * | --- | --- | --- |
- * | 端点 | POST /chat/completions | POST /v1/messages |
- * | 鉴权 | `Authorization: Bearer` | `x-api-key` |
- * | 版本 | — | `anthropic-version: 2023-06-01` |
- * | 系统提示词 | messages 里的一条 | 顶层 `system` 字符串 |
- * | 内容 | `content` 字符串 | `content` 块数组（text / tool_use / tool_result）|
- * | 工具声明 | `function.parameters` | 顶层 `name` + `input_schema` |
- * | 工具结果 | role:'tool' + tool_call_id | user 消息里的 tool_result 块 |
- * | 流式 | `data:` 帧 + `[DONE]` | 命名事件（message_start / content_block_delta / …）|
- * | 终态 | finish_reason | `message_delta` 的 `stop_reason` |
+ * | Endpoint | POST /chat/completions | POST /v1/messages |
+ * | Auth | `Authorization: Bearer` | `x-api-key` |
+ * | Version | — | `anthropic-version: 2023-06-01` |
+ * | System prompt | one entry in messages | top-level `system` string |
+ * | Content | `content` string | `content` block array (text / tool_use / tool_result) |
+ * | Tool declaration | `function.parameters` | top-level `name` + `input_schema` |
+ * | Tool result | role:'tool' + tool_call_id | tool_result block in a user message |
+ * | Streaming | `data:` frames + `[DONE]` | named events (message_start / content_block_delta / …) |
+ * | Terminal state | finish_reason | `stop_reason` of `message_delta` |
  */
 
 import { endpoint } from './providers'
@@ -32,16 +32,17 @@ import type {
   StreamChatResult,
 } from './types'
 
-/** Anthropic 要求显式给 max_tokens；这是缺省值（单轮输出） */
+/** Anthropic requires max_tokens explicitly; this is the default (single-turn output) */
 const DEFAULT_MAX_TOKENS = 8192
 
 export const ANTHROPIC_VERSION = '2023-06-01'
 
 /**
- * 思考等级 → thinking token 预算。
- * Anthropic 的 extended thinking 用预算而不是档位名，这里做一次映射。
- * 预算必须是正整数，且要留出足够空间给正文，因此取值偏保守。
- * 四档在这里全部有确定落点，不需要 EffortMap（预算对老模型的兼容性也最好）。
+ * Thinking tier → thinking token budget.
+ * Anthropic's extended thinking uses a budget rather than a tier name; this layer maps it.
+ * The budget must be a positive integer and leave enough room for the body, so values are
+ * conservative. All four tiers have a definite landing here; no EffortMap is needed (budgets
+ * also have the best compatibility with older models).
  */
 const THINKING_BUDGET: Record<ReasoningEffort, number> = {
   none: 0,
@@ -51,12 +52,13 @@ const THINKING_BUDGET: Record<ReasoningEffort, number> = {
   max: 32768,
 }
 
-/* ---------- 消息序列化 ---------- */
+/* ---------- Message serialization ---------- */
 
 /**
- * 前缀缓存的断点标记。Anthropic **不会**自动缓存，必须在块上显式声明；
- * 同一段前缀重复出现时按 0.1 倍计价，因此断点位置直接决定省钱与否。
- * 不给 ttl 就用默认 5 分钟——1h 的缓存要额外计费，且部分中转不认这个字段。
+ * Prefix-cache breakpoint markers. Anthropic does **not** cache automatically; the marker must
+ * be declared explicitly on a block. A repeated prefix is billed at 0.1x, so breakpoint placement
+ * directly decides whether savings happen. Without ttl the default 5 minutes is used — the 1h
+ * cache is billed extra, and some relays do not recognize this field.
  */
 const EPHEMERAL = { type: 'ephemeral' } as const
 
@@ -66,24 +68,25 @@ type AnthropicBlock =
   | ({ type: 'text'; text: string } & Partial<CacheControl>)
   | ({ type: 'tool_use'; id: string; name: string; input: unknown } & Partial<CacheControl>)
   | ({ type: 'tool_result'; tool_use_id: string; content: string } & Partial<CacheControl>)
-  // 用户贴的图（多模态输入）：只有 user 消息里有
+  // User-attached image (multimodal input): present only in user messages
   | (AnthropicImageBlock & Partial<CacheControl>)
 
-/** 系统提示词块：只有它需要缓存的可能，直接带上标记 */
+/** System prompt block: the only one that might need caching, so it carries the marker directly */
 type AnthropicSystemBlock = { type: 'text'; text: string; cache_control?: typeof EPHEMERAL }
 
 type AnthropicMessage = { role: 'user' | 'assistant'; content: AnthropicBlock[] }
 
 /**
- * 给消息列表的**最后一块**打上缓存断点：这样从系统提示词到本轮输入的全部前缀
- * 都被缓存，下一轮只要前缀没变就能整段命中。打在中间没有意义——缓存是
- * 前缀匹配，标记之后的内容不会被缓存。
+ * Mark the **last block** of the message list with a cache breakpoint: this caches the whole
+ * prefix from the system prompt to this turn's input, and the next turn hits the whole thing as
+ * long as the prefix is unchanged. Marking in the middle is pointless — caching is prefix match,
+ * and content after the marker is not cached.
  */
 function markCacheBreakpoint(messages: AnthropicMessage[]): void {
   for (let i = messages.length - 1; i >= 0; i--) {
     const blocks = messages[i].content
     for (let j = blocks.length - 1; j >= 0; j--) {
-      // 空 text 块会被服务端拒绝，跳过它继续往前找
+      // Empty text blocks are rejected by the server; skip it and keep looking back
       const b = blocks[j]
       if (b.type === 'text' && !b.text) continue
       blocks[j] = { ...b, cache_control: EPHEMERAL }
@@ -101,14 +104,15 @@ function parseToolInput(raw: string): unknown {
 }
 
 /**
- * 把公共契约的消息列表翻译成 Anthropic 的 messages + system。
+ * Translate the shared contract's message list into Anthropic's messages + system.
  *
- * 三个要点：
- * 1. Anthropic 把系统提示词放在顶层 `system`，不能留在 messages 里；
- * 2. 工具结果不是独立 role，而是 **user 消息里的 tool_result 块**，
- *    且连续的多个结果要并进同一条 user 消息；
- * 3. 顶层 `system` 用块数组（而不是裸字符串）以便挂 cache_control——
- *    字符串形式无法携带缓存断点，整段前缀会按全价重复计费。
+ * Three points:
+ * 1. Anthropic puts the system prompt at top-level `system`; it cannot stay in messages;
+ * 2. A tool result is not a standalone role but a **tool_result block in a user message**, and
+ *    consecutive results are merged into the same user message;
+ * 3. Top-level `system` uses a block array (not a bare string) so cache_control can attach —
+ *    the string form cannot carry the cache breakpoint, and the whole prefix would be billed
+ *    at full price again.
  */
 export function buildAnthropicBody(opts: {
   messages: ChatMessage[]
@@ -121,7 +125,7 @@ export function buildAnthropicBody(opts: {
   const systems: string[] = []
   const messages: AnthropicMessage[] = []
 
-  /** 往最后一条 user 消息里追加块；没有就新建一条 */
+  /** Append blocks to the last user message; create one if there is none */
   const pushUserBlocks = (blocks: AnthropicBlock[]): void => {
     const last = messages[messages.length - 1]
     if (last && last.role === 'user') last.content.push(...blocks)
@@ -146,7 +150,7 @@ export function buildAnthropicBody(opts: {
           input: parseToolInput(call.function.arguments),
         })
       }
-      // Anthropic 不接受空 content，整条空就跳过
+      // Anthropic rejects empty content; skip the whole entry if it is empty
       if (blocks.length) messages.push({ role: 'assistant', content: blocks })
       continue
     }
@@ -155,21 +159,21 @@ export function buildAnthropicBody(opts: {
         {
           type: 'tool_result',
           tool_use_id: m.tool_call_id ?? '',
-          // 空结果会被当成缺失，兜一句占位
+          // An empty result is treated as missing; fall back to a placeholder
           content: plainText(m.content) || '(no output)',
         },
       ])
       continue
     }
-    // user：可能带图，整段交给 content.ts 翻译成「文本块 + 图片块」
+    // user: may carry an image; hand the whole span to content.ts to translate into 'text block + image block'
     pushUserBlocks(toAnthropicBlocks(m.content))
   }
 
   if (!messages.length) messages.push({ role: 'user', content: [{ type: 'text', text: '' }] })
 
-  // 前缀缓存断点：系统提示词 + 工具声明之后一个，整段对话之后一个。
-  // 两个断点覆盖两种长度的会话——只聊了一两句时命中前者，聊深了命中后者。
-  // 前缀短于模型的最小可缓存长度时服务端静默忽略，不会报错。
+  // Prefix-cache breakpoints: one after the system prompt + tool declarations, one after the whole conversation.
+  // The two breakpoints cover two session lengths: the former for a one-two-message chat, the latter once the conversation goes deep.
+  // When the prefix is shorter than the model's minimum cacheable length, the server silently ignores it without error.
   const system: AnthropicSystemBlock[] | undefined = systems.length
     ? [{ type: 'text', text: systems.join('\n\n'), cache_control: EPHEMERAL }]
     : undefined
@@ -190,7 +194,7 @@ export function buildAnthropicBody(opts: {
       input_schema: t.function.parameters,
     }))
   }
-  // extended thinking：预算必须小于 max_tokens，否则服务端直接 400
+  // extended thinking: the budget must be less than max_tokens, otherwise the server returns 400 outright
   if (opts.reasoningEffort === 'none') {
     body.thinking = { type: 'disabled' }
   } else if (opts.reasoningEffort) {
@@ -200,15 +204,15 @@ export function buildAnthropicBody(opts: {
   return body as { system?: AnthropicSystemBlock[]; messages: AnthropicMessage[]; stream: true }
 }
 
-/* ---------- 请求头 ---------- */
+/* ---------- Request headers ---------- */
 
 /**
- * Anthropic 的用量翻译。
+ * Anthropic usage translation.
  *
- * input_tokens 是**没命中缓存的**那部分：真正的上下文规模要把
- * cache_read_input_tokens 与 cache_creation_input_tokens 加回去——
- * 圆环要的是「我这次到底送进去多少」，不是「我这次花了多少钱」。
- * 命中率则单独看 cache_read，所以两者不能混在一起。
+ * input_tokens is the **uncached** portion: the true context size must add back
+ * cache_read_input_tokens and cache_creation_input_tokens — the ring wants 'how much I actually
+ * sent this time', not 'how much I spent'. Hit rate looks at cache_read separately, so the two
+ * must not be mixed.
  */
 function anthropicUsage(
   inFrame: Record<string, unknown> | null,
@@ -235,24 +239,24 @@ export function anthropicHeaders(
   return {
     'content-type': 'application/json',
     accept: 'text/event-stream',
-    // Anthropic 用 x-api-key，不是 Bearer
+    // Anthropic uses x-api-key, not Bearer
     'x-api-key': apiKey.trim(),
-    // 版本头可以由用户在表单里改（预设声明了 apiVersion 字段）
+    // The version header can be changed by the user in the form (the preset declares an apiVersion field)
     'anthropic-version': version?.trim() || ANTHROPIC_VERSION,
-    // 允许浏览器/中间层直连（Anthropic 官方要求显式声明）
+    // Allow direct browser / intermediary connection (Anthropic officially requires an explicit declaration)
     'anthropic-dangerous-direct-browser-access': 'true',
     ...extra,
   }
 }
 
-/* ---------- 事件流 ---------- */
+/* ---------- Event stream ---------- */
 
 interface AnthropicEvent {
   type: string
   [key: string]: unknown
 }
 
-/** stop_reason → OpenAI 词汇（runtime 只认后者） */
+/** stop_reason → OpenAI vocabulary (the runtime recognizes only the latter) */
 function mapStopReason(raw: unknown): string {
   switch (raw) {
     case 'tool_use':
@@ -268,8 +272,8 @@ function mapStopReason(raw: unknown): string {
 }
 
 /**
- * 流式调用 Anthropic Messages 端点。
- * 与 OpenAI 客户端同签名语义：增量回调 + 返回累积结果。
+ * Stream-call the Anthropic Messages endpoint.
+ * Same signature semantics as the OpenAI client: incremental callback + accumulated result.
  */
 export async function anthropicStream(
   cfg: { baseUrl: string; apiKey: string; extraHeaders?: Record<string, string>; apiVersion?: string },
@@ -312,11 +316,11 @@ export async function anthropicStream(
   let reasoning = ''
   let finishReason: string | null = null
   const toolCalls: ChatToolCall[] = []
-  /** 未完成的工具块：Anthropic 的 input 是分片 JSON，要按块累积 */
+  /** Unfinished tool block: Anthropic's input is fragmented JSON, accumulated block by block */
   const openBlocks = new Map<number, { id: string; name: string; json: string }>()
   /**
-   * 用量分两处到达：message_start 给输入的（含缓存读/写），
-   * message_delta 给输出的。两处都要收，缺一个就少一半数据。
+   * Usage arrives in two places: message_start gives the input (including cache read/write),
+   * message_delta gives the output. Both must be collected; missing either loses half the data.
    */
   let usageIn: Record<string, unknown> | null = null
   let usageOut: Record<string, unknown> | null = null
@@ -324,7 +328,7 @@ export async function anthropicStream(
   opts.signal?.addEventListener('abort', onAbort, { once: true })
   let idle: ReturnType<typeof setTimeout> | null = null
 
-  /** 收尾一个工具块：此刻它的 input JSON 才完整 */
+  /** Close out one tool block: its input JSON is complete only at this moment */
   const closeBlock = (index: number): void => {
     const b = openBlocks.get(index)
     if (!b) return
@@ -392,7 +396,7 @@ export async function anthropicStream(
     }
   }
 
-  /** SSE 按「空行分隔的事件块」切分，块内可能有 event: 与 data: 两行 */
+  /** SSE is split into blank-line-separated event blocks; a block may carry event: and data: lines */
   const handleChunk = (text: string): void => {
     buffer += text
     let sep = buffer.indexOf('\n\n')
@@ -407,7 +411,7 @@ export async function anthropicStream(
         try {
           handleEvent(JSON.parse(data) as AnthropicEvent)
         } catch (err) {
-          // handleEvent 里抛的 AiRequestError 要透出去；JSON 解析失败则忽略该行
+          // AiRequestError thrown in handleEvent propagates out; a JSON parse failure ignores the line
           if (err instanceof AiRequestError) throw err
         }
       }
@@ -431,7 +435,7 @@ export async function anthropicStream(
       if (done) break
       handleChunk(decoder.decode(value, { stream: true }))
     }
-    // 收尾残留：最后一块可能没有以空行结束
+    // Trailing remainder: the last block may not end with a blank line
     if (buffer.trim()) handleChunk('\n\n')
   } catch (err) {
     if (opts.signal?.aborted) throw err
@@ -444,7 +448,7 @@ export async function anthropicStream(
     opts.signal?.removeEventListener('abort', onAbort)
   }
 
-  // 流结束时仍未收到 content_block_stop 的工具块：也收进来，避免丢调用
+  // Tool blocks whose content_block_stop never arrived by stream end: collect them too, to avoid losing calls
   for (const index of [...openBlocks.keys()]) closeBlock(index)
 
   return {
@@ -456,7 +460,7 @@ export async function anthropicStream(
   }
 }
 
-/** Anthropic 的错误体是 { error: { type, message } }，翻译成人话 */
+/** Anthropic's error body is { error: { type, message } }; translate it into plain words */
 export function describeAnthropicError(status: number, raw: string): string {
   let detail = ''
   let kind = ''
@@ -467,7 +471,7 @@ export function describeAnthropicError(status: number, raw: string): string {
       if (typeof parsed.error.type === 'string') kind = parsed.error.type
     }
   } catch {
-    // 非 JSON，忽略
+    // Non-JSON, ignored
   }
   const tail = detail ? `：${detail}` : ''
   if (status === 401) return 'API Key 无效或已过期'

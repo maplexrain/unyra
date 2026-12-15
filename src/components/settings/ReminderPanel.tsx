@@ -1,12 +1,13 @@
 /**
- * 设置 → 提醒：日程到点时**怎么叫人**。
+ * Settings → Reminders: how the user is called when a schedule fires.
  *
- * 目前只有一件可调的事——铃声（音色 + 音量）。提醒的方式本身（持续响铃 + 顶栏渐变呼吸 +
- * 弹出事项）是定死的：那是「一定会被看见」的保证，做成可关的开关只会让人某天错过一场考试。
- * 音量拉到 0 是唯一的「静音」入口，此时视觉提醒照常。
+ * Only one thing is adjustable today: the tone (sound + volume). The reminder itself
+ * (repeating ring + top-bar gradient breathing + popup item) is fixed: that is the 'will
+ * definitely be seen' guarantee; making it a switch would only let someone miss an exam some
+ * day. Volume 0 is the only mute entry; visual reminders still show then.
  *
- * 数据只有一份（store.schedule.sound，见 learn/schedule）：日程页底部那条紧凑版改的是
- * 同一个字段，两处永远同步。
+ * Single data source (`store.schedule.sound`, see learn/schedule): the compact version at the
+ * bottom of the schedule page edits the same field, so the two always stay in sync.
  */
 
 import { BellRing, Check, Info } from 'lucide-react'

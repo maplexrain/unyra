@@ -1,6 +1,7 @@
 /**
- * 载入 / 保存门面：V4 `goals/` + `state.json` 是唯一磁盘布局。
- * 旧的 `docs/` 摊平路径与 V3 读盘回退已移除（离线迁移由 boot 的 step 5 处理）。
+ * Load / save facade: V4 `goals/` + `state.json` is the only on-disk layout.
+ * The old flattened `docs/` paths and the V3 read fallback were removed (offline migration
+ * is handled by boot step 5).
  */
 import type { LearnStore } from '../types'
 import { flushCommits, setUserScope } from '../../lib/storage'

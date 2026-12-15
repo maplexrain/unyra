@@ -4,18 +4,21 @@ import { fileNameOf, newWebKey } from './tabs'
 import { t } from '../i18n'
 
 /**
- * 收藏夹的纯逻辑：一条收藏指向什么、怎么认身份、怎么增删。
+ * Pure favorites logic: what one favorite points at, how identity is recognized, how to add /
+ * remove.
  *
- * 单独成模块与 learn/tabs 同一条理由：这些判断全是纯函数，能被单元测试钉住；
- * 而收藏有**三个入口**（页签右键菜单、网页地址栏的星标、侧栏收藏区的移除），
- * 逻辑只该有一份。
+ * Its own module for the same reason as learn/tabs: these judgments are all pure functions,
+ * pin-downable by unit tests; and favorites have **three entries** (tab right-click menu, the star
+ * on the web address bar, the remove button in the sidebar favorites area), so the logic should
+ * live in one place only.
  *
- * 身份与 tabKey 同一套前缀（t:/n:/s:/e:/o:/l:），网页收藏用 **u: + 网址**——
- * 页签的身份是开签那一刻的 key（同一网址可开几枚），收藏的身份是网址本身
- * （收藏的是「这个页面」）。于是「同一个东西只收藏一次」照旧只比字符串。
+ * Identity shares the same prefix set as tabKey (t:/n:/s:/e:/o:/l:); web favorites use **u: +
+ * URL** — a tab's identity is the key at open time (the same URL can open several tabs), while a
+ * favorite's identity is the URL itself (the favorited thing is 'this page'). So 'one thing
+ * favorited once' still compares strings only.
  */
 
-/** 一条收藏的身份（前缀与 tabKey 对齐；网页是 u: + 网址） */
+/** One favorite's identity (prefix aligned with tabKey; web is u: + URL) */
 export function favoriteKey(ref: FavoriteRef): string {
   if (ref.kind === 'teach') return 't:' + ref.nodeId
   if (ref.kind === 'note') return 'n:' + ref.nodeId
@@ -26,12 +29,17 @@ export function favoriteKey(ref: FavoriteRef): string {
   return 'u:' + ref.url
 }
 
-/** 页签指向的东西的收藏身份；起始页（还没有网址）没有可收藏的东西，返回 null。
-    守卫上下文、报告与系统页（设置/用量/记忆/导师设置/新建目标）同样不可收藏（它们不是「某个内容」）。
-    工作区内部文件（ws）也不进收藏：收藏那一套是「外部的东西」的身份体系（需求原文——
-    项目文件「不能当作外部文件看」），内部文件的快速入口是它们的项目本身与最近打开。
-    新建文件页签同样不可收藏：它还没有落点，收藏一个「还不存在的文件」没有意义——
-    保存之后它变成 local 页签，那时才谈得上收藏。 */
+/**
+ * Favorite identity of what the tab points at; the start page (no URL yet) has nothing
+ * favoritable and returns null.
+ * Guard context, report, and system pages (settings / usage / memory / tutor settings / new
+ * goal) are likewise not favoritable (they are not 'some piece of content'). Workspace internal
+ * files (ws) also do not enter favorites: the favorite set is the identity system for 'external
+ * things' (original requirement — project files 'must not be treated as external files'); the
+ * quick entry to internal files is their project itself and recent opens. A new-file tab is also
+ * not favoritable: it has no landing point yet, and favoriting a 'file that does not exist yet'
+ * is meaningless — after saving it becomes a local tab, at which point favoriting applies.
+ */
 export function favoriteKeyOfTab(ref: TabRef): string | null {
   if (
     ref.kind === 'video' ||
@@ -58,7 +66,7 @@ export function favoriteKeyOfTab(ref: TabRef): string | null {
   return favoriteKey(ref)
 }
 
-/** 页签 → 收藏：网页只留网址；起始页与系统页签返回 null（没有可收藏的东西） */
+/** Tab -> favorite: web keeps the URL only; start page and system tabs return null (nothing favoritable) */
 export function favoriteRefOfTab(ref: TabRef): FavoriteRef | null {
   if (ref.kind === 'web') return ref.url ? { kind: 'web', url: ref.url } : null
   if (
@@ -85,33 +93,33 @@ export function favoriteRefOfTab(ref: TabRef): FavoriteRef | null {
   return ref
 }
 
-/** 收藏 → 页签：网页现场开新签（key 是开签那一刻生成的身份，见 learn/tabs） */
+/** Favorite -> tab: web opens a fresh tab on site (key is the identity generated at open time, see learn/tabs) */
 export function tabRefOfFavorite(ref: FavoriteRef): TabRef {
   if (ref.kind === 'web') return { kind: 'web', url: ref.url, key: newWebKey() }
   return ref
 }
 
-/** 收藏 / 取消收藏：收藏过（比身份）就摘掉，没收藏过就排到列表末尾 */
+/** Favorite / unfavorite: if already favorited (compare identity) remove it; otherwise append to the list tail */
 export function toggleFavorite(list: FavoriteItem[], ref: FavoriteRef, at: number): FavoriteItem[] {
   const key = favoriteKey(ref)
   const rest = list.filter((f) => favoriteKey(f) !== key)
   return rest.length === list.length ? [...list, { ...ref, at }] : rest
 }
 
-/** 摘掉一条收藏（侧栏收藏区的移除键） */
+/** Remove one favorite (the remove button in the sidebar favorites area) */
 export function removeFavorite(list: FavoriteItem[], key: string): FavoriteItem[] {
   return list.filter((f) => favoriteKey(f) !== key)
 }
 
-/* ---------- 分组文件夹（网页收藏的管理用） ---------- */
+/* ---------- Group folders (for managing web favorites) ---------- */
 
-/** 组名的清理口径：前后空白去掉、限长；空串视为「没有分组」 */
+/** Group name cleanup rule: trim edges, cap length; empty string means 'no group' */
 const cleanGroup = (raw: string): string | undefined => {
   const name = raw.trim().slice(0, 64)
   return name || undefined
 }
 
-/** 把一条收藏移进分组（group 为 null = 移回顶层）；分组是收藏自己的属性，不在别处登记 */
+/** Move one favorite into a group (group null = back to top level); the group is the favorite's own property, registered nowhere else */
 export function setFavoriteGroup(list: FavoriteItem[], key: string, group: string | null): FavoriteItem[] {
   const next = cleanGroup(group ?? '') ?? undefined
   return list.map((f) => {
@@ -123,14 +131,14 @@ export function setFavoriteGroup(list: FavoriteItem[], key: string, group: strin
   })
 }
 
-/** 给分组改名：成员原样跟着走（组名就是身份，成员上的 group 字符串换一份） */
+/** Rename a group: members follow verbatim (the group name is the identity; the group string on members gets a fresh copy) */
 export function renameFavoriteGroup(list: FavoriteItem[], from: string, to: string): FavoriteItem[] {
   const next = cleanGroup(to)
   if (!next || next === from) return list
   return list.map((f) => (f.group === from ? { ...f, group: next } : f))
 }
 
-/** 拆掉一个分组：成员回到顶层，收藏本身一条不丢 */
+/** Disband a group: members return to top level, no favorite itself is dropped */
 export function removeFavoriteGroup(list: FavoriteItem[], group: string): FavoriteItem[] {
   return list.map((f) => {
     if (f.group !== group) return f
@@ -140,7 +148,7 @@ export function removeFavoriteGroup(list: FavoriteItem[], group: string): Favori
   })
 }
 
-/** 改一条网页收藏的显示名（收藏那一刻存的页面标题，见 types 的 web 分支） */
+/** Rename a web favorite's display name (page title stored at favoriting time, see the web branch of types) */
 export function renameWebFavorite(list: FavoriteItem[], key: string, title: string): FavoriteItem[] {
   const name = title.trim().slice(0, 200)
   if (!name) return list
@@ -148,8 +156,9 @@ export function renameWebFavorite(list: FavoriteItem[], key: string, title: stri
 }
 
 /**
- * 新建一个分组（登记表追加一条）：组名长在成员身上、这里登记的是「组本身」，
- * 空组也由此能存在。已存在的名字原样返回（不重复登记、不报错）。
+ * Create a group (append a registry entry): the group name lives on members; here the registry
+ * records 'the group itself', so an empty group can exist too. An existing name returns as-is
+ * (no duplicate registration, no error).
  */
 export function createFavoriteGroup(groups: string[], name: string): string[] {
   const clean = name.trim().slice(0, 64)
@@ -157,7 +166,7 @@ export function createFavoriteGroup(groups: string[], name: string): string[] {
   return [...groups, clean]
 }
 
-/** 收藏 → chip 引用（拖到对话输入框 / 文档区的 payload，见 lib/chipSyntax）：认不出的给 null */
+/** Favorite -> chip reference (payload dragged to the chat input / document area, see lib/chipSyntax); null when unrecognized */
 export function chipPayloadOfFavorite(ref: FavoriteRef): ChipPayload | null {
   switch (ref.kind) {
     case 'teach':
@@ -167,10 +176,10 @@ export function chipPayloadOfFavorite(ref: FavoriteRef): ChipPayload | null {
     case 'super':
       return { type: 'super', nodeId: ref.nodeId }
     case 'exam':
-      // 收藏里只有「某一次的副本」：与页签同一口径，落 attempt 型（opener 开副本页签）
+      // Favorites hold only 'a one-time copy': same rule as tabs, persisted as attempt type (opener opens a copy tab)
       return { type: 'attempt', nodeId: ref.nodeId, examId: ref.nodeId, attemptId: ref.attemptId ?? '' }
     case 'outline':
-      // 结构页是目标级的画布页签，不作为可拖拽的文档引用
+      // Structural pages are goal-level canvas tabs, not draggable document references
       return null
     case 'local':
       return { type: 'local', path: ref.path, title: fileNameOf(ref.path) }
@@ -179,7 +188,7 @@ export function chipPayloadOfFavorite(ref: FavoriteRef): ChipPayload | null {
   }
 }
 
-/** 网址的 host；解析不开原样返回（chip 的 title 只是展示信息） */
+/** URL host; returned as-is when it cannot be parsed (the chip title is display info only) */
 function hostOf(url: string): string {
   try {
     return new URL(url).host
@@ -189,9 +198,10 @@ function hostOf(url: string): string {
 }
 
 /**
- * 收藏行显示的名字：与 tabTitle 同一个思路——标题全部**现查**（节点名、考试名都是活的），
- * 收藏里不存标题，改名之后收藏跟着新名字走，不会烂在旧标题上。
- * 网页显示域名（页签栏的兜底同款）；本地文件显示文件名。
+ * Name shown on a favorite row: same idea as tabTitle — titles are all looked up **live** (node
+ * name, exam name are alive), favorites store no title, so after a rename the favorite follows
+ * the new name instead of rotting on the old one. Web shows the domain (same fallback as the
+ * tab bar); local files show the file name.
  */
 export function favoriteTitle(
   ref: FavoriteRef,
@@ -204,7 +214,7 @@ export function favoriteTitle(
   if (ref.kind === 'exam') return examTitle?.(ref.nodeId, ref.attemptId ?? '') ?? t('试卷副本')
   if (ref.kind === 'outline') return (nodeTitle(ref.nodeId) ?? t('已删除的节点')) + t(' · 结构')
   if (ref.kind === 'web') {
-    // 收藏那一刻记下的页面标题优先；没记下（当时页面还没加载完）退回域名
+    // Page title recorded at favoriting time wins; if not recorded (page still loading then), fall back to the domain
     if (ref.title) return ref.title
     try {
       return new URL(ref.url).host

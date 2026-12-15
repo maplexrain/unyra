@@ -1,14 +1,17 @@
 /**
- * 日程提醒的铃声设置：**一份实现，两处外壳**。
+ * Sound settings for schedule reminders: one implementation, two shells.
  *
- * - 设置 → 提醒（`variant="panel"`）：完整的四档试听 + 音量；
- * - 日程安排页底部（`variant="inline"`）：一行放得下的紧凑版，边看日程边调。
+ * - Settings → Reminders (`variant="panel"`): full four-tone preview + volume.
+ * - Bottom of the schedule page (`variant="inline"`): compact one-line version, adjustable
+ *   while viewing the schedule.
  *
- * 数据只有一份（`store.schedule.sound`，见 learn/schedule），两边改的是同一个字段，
- * 所以不存在「这里调完那里没变」——它们甚至可能在同一个页面上同时存在。
+ * There is a single data source (`store.schedule.sound`, see learn/schedule); both sides edit
+ * the same field, so there is no 'changed here but not there' — the two can even coexist on
+ * the same page.
  *
- * 组件是纯展示的：声音由 props 传入，改动经 onChange 交出去，试听走 lib/scheduleSound。
- * 音量 0 是一个**有意义的档位**（只留视觉提醒），所以滑块从 0 开始，并在 0 时明说。
+ * The component is presentational: the sound comes via props, changes are handed out through
+ * onChange, and preview goes through lib/scheduleSound. Volume 0 is a meaningful setting
+ * (visual reminder only), so the slider starts at 0 and says so explicitly at 0.
  */
 
 import { BellRing, Play, Volume1, Volume2, VolumeX } from 'lucide-react'
@@ -120,7 +123,7 @@ export function ScheduleSoundSettings({
               type="button"
               onClick={() => {
                 onChange({ preset: p })
-                // 选完当场听一下：四档的区别靠文字说不清
+                // Preview it right away after picking: the four presets are hard to tell apart in words
                 previewScheduleSound({ ...sound, preset: p })
               }}
               className={

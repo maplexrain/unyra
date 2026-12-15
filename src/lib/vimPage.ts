@@ -1,22 +1,24 @@
 /**
- * Vim 命令大全页签的**打开通道**（agentFocus / explorerFocus 同一根模块级的线）：
- * 打开方（:vim / :cheat 命令、文档里的入口）够不着 React 组件，这里登记
- * LearnWorkspace 注入的实现，谁想开页签谁就调 openVimPage。
+ * The **opening channel** for the Vim command cheat-sheet tab (same module-level wire as
+ * agentFocus / explorerFocus): the opener (:vim / :cheat commands, in-page entries) cannot reach
+ * the React components; here it registers the implementation injected by LearnWorkspace, and anyone
+ * who wants to open the tab calls openVimPage.
  *
- * （前身是 vimTutorState——闯关道场随教程功能一并删除，页签里只剩命令大全，
- * 打开通道收敛成无参的一份。）
+ * (It grew out of vimTutorState — the challenge dojo was removed along with the tutorial feature,
+ * leaving only the command cheat-sheet in the tab, so the opening channel converged to a single
+ * zero-arg version.)
  */
 
 type VimPageOpener = () => void
 
 let vimPageOpener: VimPageOpener | null = null
 
-/** 登记页签打开器（由 useTabOpening 注入）；传 null 注销 */
+/** Register the tab opener (injected by useTabOpening); pass null to unregister. */
 export function setVimPageOpener(fn: VimPageOpener | null): void {
   vimPageOpener = fn
 }
 
-/** 打开 Vim 命令大全页签（全局一枚，从哪个入口打开都是切到它）；没人接就静默跳过 */
+/** Open the Vim command cheat-sheet tab (one global instance; opening from any entry switches to it); if no one listens, skip silently. */
 export function openVimPage(): void {
   vimPageOpener?.()
 }

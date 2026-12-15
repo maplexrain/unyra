@@ -15,9 +15,9 @@ export function PromptTab({
   onOpenPromptFile,
 }: {
   agentId: AgentProfileId
-  /** 外部智能体复用的内置 role；内置 agent 省略 */
+  /** Built-in role reused by external agents; omitted for built-in agents */
   builtinAgent?: AgentProfileId
-  /** 挂在 Agent 实体上的专属提示词（不是文件） */
+  /** Dedicated prompt attached to the Agent entity (not a file) */
   profilePrompts?: AgentPrompt[]
   onProfilePromptsChange?: (next: AgentPrompt[]) => void
   promptFiles?: PromptFileSettings

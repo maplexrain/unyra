@@ -1,10 +1,14 @@
 /**
- * useAgent 的「会话分槽」状态落点（从 useAgent.ts 原样搬出）：所有按 **conversationId
- * 分槽**的 state 与会话级 ref 集中在这里声明，useAgent 本体（hook.ts）一次性解构取用。
+ * State landing point for useAgent's 'conversation slots' (moved verbatim out of
+ * useAgent.ts): all state and conversation-level refs split **by conversationId**
+ * are declared here; the useAgent body (hook.ts) destructures and consumes them in
+ * one pass.
  *
- * 为什么按会话分槽：agent 栏页签化之后，几位导师可以同时各跑各的——谁的流式、谁在跑、
- * 谁挂着表单、谁攒着实时账，都各归各；UI 读的是「眼前这一位」的那一份，页签的关闭守卫
- * 读整张表（「导师正在跑」的判定与「眼前看的是哪位」是两回事）。
+ * Why split by conversation: after the agent bar became tabbed, several tutors can
+ * each run their own at the same time — whose stream, who is running, who has a form
+ * pending, who has a live ledger accumulate, each stays separate. The UI reads the one
+ * for 'the current one', while the tab close guard reads the whole table ('tutor is
+ * running' and 'who is being viewed now' are two different judgments).
  */
 
 import { useRef, useState } from 'react'
@@ -13,62 +17,73 @@ import type { AskFormPayload } from '../../agent/tools'
 import type { WorkManager } from '../../agent/work/manager'
 import type { WorkRunSlot } from './session'
 
-/** 流式槽的一格：这一轮回复归属的会话、回复的固定 id 与累计片段 */
+/** One streaming slot: the conversation this reply belongs to, the reply's fixed id, and accumulated fragments */
 export type StreamingSlot = {
   conversationId: string
   messageId: string
   parts: AgentPart[]
 }
 
-/** 声明 useAgent 的全部「会话分槽」state 与 ref（六张槽表 + 子代理实时槽 + 会话级 ref） */
+/** Declare all of useAgent's 'conversation slot' state and refs (six slot tables + sub-agent live slots + conversation-level refs) */
 export function useAgentSlots() {
   const [streaming, setStreaming] = useState<Record<string, StreamingSlot>>({})
   /**
-   * 在跑的轮次按**会话**记（agent 栏页签化之后，几位导师可以同时各跑各的；
-   * 键 = conversationId）。UI 读的是当前会话那一份，页签的关闭守卫读整张表——
-   * 「导师正在跑」的判定与「眼前看的是哪位」是两回事。
+   * In-flight turns recorded **by conversation** (after the agent bar became tabbed,
+   * several tutors can each run their own; key = conversationId). The UI reads the
+   * current conversation's copy, the tab close guard reads the whole table — 'tutor is
+   * running' and 'who is being viewed now' are two different judgments.
    */
   const [running, setRunning] = useState<Record<string, true>>({})
-  /** 每个会话一个中止器：停止按钮只停当前会话，别的导师不受牵连 */
+  /** One abort per conversation: the stop button only stops the current conversation, other tutors are unaffected */
   const abortMapRef = useRef(new Map<string, AbortController>())
-  /** 同一会话的轮次串行化（见 runTurn 的说明）：conversationId → 在途轮次的结束承诺 */
+  /** Serialize turns of the same conversation (see runTurn notes): conversationId -> end promise of the in-flight turn */
   const turnChainRef = useRef(new Map<string, Promise<void>>())
   /**
-   * wf.invoke 的队列（键 = conversationId）：导师在一轮里把活交给某条工作流时先排在这儿，
-   * 这一轮收口后才由宿主起（见 WorkflowOps.invoke 与 wfDrainRef）。几位导师各跑各的，
-   * 谁交的活归谁那一轮。
+   * Queue for wf.invoke (key = conversationId): when the tutor hands work to a
+   * workflow within a turn it queues here first, and the host starts it only after
+   * this turn closes (see WorkflowOps.invoke and wfDrainRef). Several tutors each run
+   * their own; work handed off belongs to that tutor's turn.
    */
   const pendingWfRef = useRef(new Map<string, Array<{ id: string; params?: Record<string, string | number> }>>())
-  /** 这条会话上连着触发了几条工作流（见 MAX_WF_CHAIN）；链一断就归零 */
+  /** How many workflows have been chained to trigger on this conversation (see MAX_WF_CHAIN); resets to zero once the chain breaks */
   const wfChainRef = useRef(new Map<string, number>())
   /**
-   * api.ask 的待回答表单**按会话各挂各的**（表单卡只渲染在发起它的那个会话的输入框上方），
-   * 与它的「收卷人」。ask 在工具执行里阻塞等待，表单提交 / 取消 / 停止按钮三条路
-   * 都要能把它唤醒（见 runTurn 里的装配）；收卷人按表单 id 认领——并发时多个导师
-   * 各问各的，交卷必须落到问话的那一位手里。
+   * Pending answer forms for api.ask are **per conversation** (the form card renders
+   * only above the input box of the conversation that initiated it), along with its
+   * 'collector'. ask blocks waiting inside tool execution; the form submit / cancel /
+   * stop-button paths must all be able to wake it (see assembly in runTurn); the
+   * collector claims by form id — under concurrency several tutors each ask their own,
+   * and the submission must land in the hands of the one who asked.
    */
   const [pendingAsk, setPendingAsk] = useState<Record<string, { id: string; form: AskFormPayload }>>({})
   const askWaitersRef = useRef(new Map<string, (value: unknown) => void>())
   /**
-   * 用户是否展开 / 操作过某张 ask。悬停看题就算「打开过」——取消回执要告诉模型
-   * 它是「看都没看就关了」还是「看过之后才取消」，这两种情形该说的话不一样。
+   * Whether the user expanded / operated on a given ask. Hovering to read the question
+   * counts as 'opened' — the cancel receipt must tell the model whether it was
+   * 'closed without even looking' or 'canceled after reading'; what to say differs
+   * between the two.
    */
   const askExpandedRef = useRef(new Set<string>())
   /**
-   * 最近一跳实测的输出速度（tok/s，见 ChatUsage.tps）。轮次开始时清零，
-   * 每跳 usage 带着它来就更新——输入区的状态条读它（跑完之后回退到消息里的存量）。
+   * Measured output speed of the most recent hop (tok/s, see ChatUsage.tps). Reset at
+   * turn start; updated whenever a hop's usage carries it — the input-area status bar
+   * reads it (after completion it falls back to the existing value in the message).
    */
   const [tps, setTps] = useState<Record<string, number>>({})
   /**
-   * 正在跑的这一轮**到目前为止**的账（每跳 usage 来就重算一份），按会话分开。
-   * 输入区的上下文占用圆环要的是「现在这一跳结束时占了多少」，而不是整轮跑完、
-   * 落进会话的那一份——一轮里模型要来回好几跳，每跳输入都在涨，等轮末才更新
-   * 圆环就错过了全程。轮次结束随落库一起清空（圆环回退到持久化的那份）。
+   * The ledger **so far** for the turn currently running (recomputed on each usage
+   * hop), split by conversation. The input-area context-usage ring wants 'how much is
+   * used at the end of the current hop', not the copy persisted into the conversation
+   * after the whole turn — in one turn the model goes back and forth several hops,
+   * input grows each hop, and waiting until turn end to update the ring misses the
+   * whole journey. Cleared with persistence at turn end (the ring falls back to the
+   * persisted copy).
    */
   const [liveUsage, setLiveUsage] = useState<Record<string, MessageUsage>>({})
   /**
-   * work 会话住在 Conversation.works 上、随 chat.json 落盘（生命周期 = 这段 role 对话）。
-   * 留在内存的只有：并发在跑的 work 实时流式输出，与每段 role 对话一个的 work 管理器。
+   * Work conversations live on Conversation.works and persist with chat.json (lifetime
+   * = this role conversation). What stays in memory only: concurrently running work
+   * live streaming, and one work manager per role conversation.
    */
   const [workRuns, setWorkRuns] = useState<WorkRunSlot[]>([])
   const workManagersRef = useRef(new Map<string, WorkManager>())

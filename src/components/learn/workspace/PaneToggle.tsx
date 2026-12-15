@@ -1,26 +1,37 @@
 /**
- * 页签栏最左边那颗**形态切换**按钮（用户 2026-12-02 引入，2026-12-03 重做图标与动画）。
+ * The leftmost **shape toggle** button on the tab bar (introduced by the user 2026-12-02;
+ * icon and animation redone 2026-12-03).
  *
- * 它改的是「这条栏落在哪」：顶栏形态（页签条悬在文档区上方）⇄ 副栏形态（页签条连同正文
- * 收进右列，左列留给聊天）。按钮**任何页面都常驻且可点**（用户 2026-12-04 改口径：
- * 非智能体页也不再禁用；点下去先切到当前目标的智能体页，随即拉开副栏）。它在两种形态
- * 里都常驻占位，不抽槽，避免每次切页签栏首整排页签左右跳一格。
+ * It changes 'where this bar lands': top-bar shape (tab strip above the document area) ⇄ side
+ * pane shape (tab strip and body collapse into the right column, left column reserved for
+ * chat). The button is **persistent and clickable on every page** (user 2026-12-04 changed
+ * the convention: non-agent pages are no longer disabled either; clicking first switches to
+ * the current goal's agent page, then opens the side pane). It keeps its persistent slot in
+ * both shapes instead of leaving a gap, so the whole leading row of tabs does not jump one
+ * step left or right on each switch.
  *
- * 图标是**动作导向**（不是状态导向）：
- * - 现在在顶栏形态 → 画「右下角箭头 + 右侧竖线」：提示按下去这条栏会往右下收进副栏；
- * - 现在在副栏形态 → 画「左上角箭头 + 顶侧横线」：提示按下去这条栏会回到顶部。
- * 两枚字形常驻 DOM、靠透明度与位移/旋转交叉淡入（`.pane-toggle-glyph`），切换时像仪表
- * 指示灯换挡，配一圈很淡的脉冲光；不引入第二套动画库，纯 CSS transition。
+ * The icon is **action-oriented** (not state-oriented):
+ * - Currently in top-bar shape → draw 'bottom-right arrow + right vertical line': hints that
+ *   the bar will collapse down-right into the side pane;
+ * - Currently in side-pane shape → draw 'top-left arrow + top horizontal line': hints that the
+ *   bar will return to the top.
+ * Both glyphs stay in the DOM, cross-fading via opacity and offset / rotation
+ * (`.pane-toggle-glyph`); switching is like a dashboard indicator shifting gears, with a
+ * faint pulse ring. No second animation library: pure CSS transition.
  *
- * 切到副栏形态时右列看哪一枚，按这个顺序挑：
- * 1. 当前正在看的那枚文档页签（从文档页点按钮时，原页就留在右列）；
- * 2. 上次在副栏里看的那枚还在（`agentPane.tabId`）——「收起来再拉开」原样续上；
- * 3. 最近看过的那枚文档页签（见 learn/resident 的 readRecentTabs）；
- * 4. 这一格的第一枚文档页签；
- * 5. 一枚都没有 —— 开一张空白页塞进副栏（它自己画「打开文件 / 新建目标」那几颗入口）。
+ * Which tab the right column shows when switching to side-pane shape, in this order:
+ * 1. The document tab currently being viewed (when clicking from a document page, the original
+ *    page stays in the right column);
+ * 2. The last tab viewed in the side pane, if still present (`agentPane.tabId`) — 'collapse
+ *    then reopen' resumes as-is;
+ * 3. The most recently viewed document tab (see readRecentTabs in learn/resident);
+ * 4. The first document tab in this pane;
+ * 5. None left — open a blank page into the side pane (it draws its own 'open file / new goal'
+ *    entries).
  *
- * 切回顶栏时不再只换排布：副栏当前那枚正文会**变成全局激活页签**（用户 2026-12-04：
- * 「默认切换到打开的 tab」），于是顶栏那条栏落回去时点亮的正是刚才在右列看的那一枚。
+ * Switching back to top-bar shape does not only change layout: the side pane's current body
+ * **becomes the globally active tab** (user 2026-12-04: 'switch to the open tab by default'),
+ * so when the bar returns to the top it lights the tab just viewed in the right column.
  */
 import type { ReactNode } from 'react'
 import { PanelRightClose } from 'lucide-react'
@@ -35,23 +46,24 @@ import { openIntoSidePane } from './openIntoSidePane'
 import { closePaneToTab } from './paneClose'
 import { beginTabBarMorph, cancelTabBarMorph } from './tabBarMorph'
 
-/** 形态切换的几何动画 0.26s：这段里尺寸每帧都在变，测量先跳过（留 80ms 余量） */
+/** Shape-toggle geometry animation 0.26s: size changes every frame during this stretch, so measurement is skipped first (80ms headroom) */
 const MORPH_HOLD_MS = 340
 
 /**
- * 画这颗按钮。`on` = 现在的形态（true 已是分栏），`enabled` = 这一格能不能接收点击
- * （非焦点格不接；**不再按「是不是智能体页」禁用**）。
+ * Render this button. `on` = current shape (true means already split), `enabled` = whether
+ * this pane can accept clicks (non-focused panes do not; **no longer disabled by 'whether it
+ * is an agent page'**).
  */
 export function renderPaneToggle(
   ctx: GroupBodyCtx,
   args: { on: boolean; enabled: boolean },
 ): ReactNode {
   const { on, enabled } = args
-  // 只在这条栏上真画得出来的那批里挑（别的目标留下的页签藏着，挑中它等于开了个看不见的页签）
+  // Pick only among tabs that actually render on this bar (tabs left by another goal are hidden; picking one would open an invisible tab)
   const tabs = (groupOf(ctx.docs, ctx.groupId)?.tabs ?? []).filter((tab) => ctx.shownTabIds.has(tab.id))
   const paneTabs = tabs.filter((tab) => isPaneTab(tab.ref))
 
-  /** 当前目标的智能体页；没有就开一枚（openTab 会顺手把它激活） */
+  /** The current goal's agent page; open one if absent (openTab activates it along the way) */
   const ensureChatTab = (): string | null => {
     const before = ctx.getLatest()
     const group = groupOf(before.docArea, ctx.groupId)
@@ -64,23 +76,28 @@ export function renderPaneToggle(
 
   const toggle = (): void => {
     if (!enabled) return
-    // 先量旧栏：等状态改完、新落点挂上，TabBar 才拿得到这段旧矩形做 FLIP
+    // Measure the old bar first: once state changes and the new landing is attached, TabBar can use this old rectangle for FLIP
     beginTabBarMorph()
     /*
-     * 开合这一下两列宽度每帧都在变（见 workspace.css 的常驻 transition）：
-     * 聊天列的 ResizeObserver 会每帧跑一趟全页测量，量到的还都是中间帧。
-     * 挂一次「先别量」的门，等动画走完再放；与拖宽各挂各的（门是计数的）。
+     * On this open/close, both column widths change every frame (see the persistent transition
+     * in workspace.css): the chat column's ResizeObserver runs a full-page measurement each
+     * frame, and what it measures is still a mid-frame. Attach a 'do not measure yet' gate,
+     * releasing after the animation finishes; drag-width keeps its own gate (the gate is
+     * counted).
      */
     holdLayout()
-    /** 真改了形态才排释放；提前返回时立刻还门，别把计数留在半空 */
+    /** Schedule release only when the shape really changed; on early return, return the gate immediately so the count does not hang half-open */
     const releaseSoon = () => window.setTimeout(releaseLayout, MORPH_HOLD_MS)
 
     if (getAgentPane().open) {
       /*
-       * 收回顶栏时**不是只换排布**（用户 2026-12-04）：副栏当前正文要变成全局激活页签，
-       * 这样栏落回顶栏后点亮的正是刚才在右列看的那一枚，而不是让用户再点一次。
-       * 收口统一在 paneClose（另一颗「收起副栏」走的是它的 closePaneStaying，不换激活）。
-       * 那一枚已被关掉（状态异常）就只收栏，别把激活指到一个不存在的页签。
+       * Collapsing back to the top bar is **not only a layout change** (user 2026-12-04):
+       * the side pane's current body must become the globally active tab, so after the bar
+       * returns to the top it lights the tab just viewed in the right column instead of making
+       * the user click again. Convergence is in paneClose (the other 'collapse side pane' button
+       * goes through its closePaneStaying, without changing activation). If that tab was already
+       * closed (abnormal state), only collapse the bar; do not point activation at a
+       * nonexistent tab.
        */
       const allTabs = groupOf(ctx.getLatest().docArea, ctx.groupId)?.tabs ?? []
       closePaneToTab((tabId) => {
@@ -103,7 +120,7 @@ export function renderPaneToggle(
       releaseLayout()
       return
     }
-    // 智能体页先成为全局激活，副栏才有宿主；否则 GroupBodyHost 会把刚开的栏又收掉
+    // The agent page becomes globally active first so the side pane has a host; otherwise GroupBodyHost collapses the just-opened bar again
     ctx.activateTab(chatTabId)
     if (pick) {
       openAgentPane(pick)
@@ -137,7 +154,7 @@ export function renderPaneToggle(
         }
       >
         <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false">
-          {/* 字形 A：右下角箭头 + 右侧竖线（按下去 = 收进副栏） */}
+          {/* Glyph A: bottom-right arrow + right vertical line (press = collapse into side pane) */}
           <g
             className="pane-toggle-glyph"
             style={{
@@ -149,7 +166,7 @@ export function renderPaneToggle(
             <path d="M3.1 7.9 L10.4 12.1" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" fill="none" />
             <path d="M6.9 12.6 H11 V8.7" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" fill="none" />
           </g>
-          {/* 字形 B：左上角箭头 + 顶侧横线（按下去 = 回到顶栏） */}
+          {/* Glyph B: top-left arrow + top horizontal line (pressed = back to top bar) */}
           <g
             className="pane-toggle-glyph"
             style={{
@@ -162,7 +179,7 @@ export function renderPaneToggle(
             <path d="M9.1 3.4 H5 V7.3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" fill="none" />
           </g>
         </svg>
-        {/* 换挡时的脉冲：只在可点时出现，禁用态不闪（避免误以为能点） */}
+        {/* Pulse on gear shift: shows only when clickable, not in disabled state (to avoid looking clickable) */}
         {enabled && <span className="pane-toggle-pulse" aria-hidden="true" />}
       </button>
     </div>
@@ -170,13 +187,17 @@ export function renderPaneToggle(
 }
 
 /**
- * 栏首第二枚按钮：**收起副栏**（副栏形态才有，紧跟在形态切换按钮右边）。
+ * Second leading button: **collapse side pane** (side-pane shape only, right after the shape
+ * toggle).
  *
- * 与形态切换按钮**职责不同**（用户 2026-12-04 明确区分，别再把两颗并成一颗）：
- * - 形态切换：收起副栏 **并跳到正在打开的那枚页签**（栏落回顶栏后点亮它）；
- * - 收起副栏：收起副栏 **但人仍停在智能体页**，页签保持原样。
+ * Its duty differs from the shape toggle (user 2026-12-04 explicitly distinguished them; do
+ * not merge the two back into one):
+ * - Shape toggle: collapse the side pane **and jump to the open tab** (lit after the bar
+ *   returns to the top);
+ * - Collapse side pane: collapse the side pane **but stay on the agent page**, tabs unchanged.
  *
- * 所以这里只接 `onClose`（由 GroupBody 接 `closePaneStaying`），不在这里决定激活谁。
+ * So this only wires `onClose` (GroupBody wires `closePaneStaying`); who becomes active is not
+ * decided here.
  */
 export function renderPaneClose(args: { enabled: boolean; onClose: () => void }): ReactNode {
   const { enabled, onClose } = args

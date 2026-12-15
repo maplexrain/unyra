@@ -1,13 +1,16 @@
 /**
- * V4 扁平全图：数据模型与「类型注册表」契约。
+ * V4 flat whole-graph: data model and "type registry" contract.
  *
- * 与 V3 的三点差别：
- * 1. **只有一张 nodes 表**：9 种类型同构，`data` 装各自的业务字段，不再有
- *    `notes[]` / `superdocs[]` / `outline` / `boundTo[]` 这类嵌套镜像；
- * 2. **只有一张 edges 表**：归属与挂载都是边；每个节点最多一个上游，下游不限；
- * 3. **id 是纯 UUID**：`o:` / `entry:` 这类前缀、以及「大纲 id 由宿主文档 id 派生」的耦合都不再存在。
+ * Three differences from V3:
+ * 1. **One nodes table only**: the 9 types are isomorphic, `data` holds each one's business
+ *    fields; no more nested mirrors like `notes[]` / `superdocs[]` / `outline` / `boundTo[]`;
+ * 2. **One edges table only**: both ownership and attachment are edges; each node has at most
+ *    one upstream, downstream unlimited;
+ * 3. **id is a plain UUID**: prefixes like `o:` / `entry:`, and the coupling of "outline id
+ *    derived from the host document id", no longer exist.
  *
- * 本文件只放类型与常量，不放实现——实现按职责分在 `graph.ts` / `ops.ts` / `persist.ts`。
+ * This file holds types and constants only, no implementation — implementation is split by
+ * responsibility into `graph.ts` / `ops.ts` / `persist.ts`.
  */
 
 import type { GoalRecord, NodeDataMap, NodeEdge, NodeKind, NodeRecord } from './model'
@@ -36,7 +39,7 @@ export type {
 } from './model'
 
 
-/** 与节点生命周期联动的精简状态（删节点时一次性清理的那些） */
+/** Slender state tied to node lifecycle (the things cleaned up in one pass when a node is deleted) */
 export interface TmpValue {
   value: unknown
   createdAt: number
@@ -44,7 +47,7 @@ export interface TmpValue {
 }
 
 export interface DraftEntry {
-  /** 正文所属节点（清理依据） */
+  /** Node the body belongs to (cleanup basis) */
   nodeId: string
   text: string
   updatedAt: number
@@ -53,7 +56,7 @@ export interface DraftEntry {
 export interface FavoriteEntry {
   id: string
   goalId: string
-  /** 绑定的节点；网页收藏为 null */
+  /** Bound node; null for web bookmarks */
   nodeId: string | null
   at: number
   group?: string
@@ -63,18 +66,18 @@ export interface KnowledgeItem {
   id: string
   term: string
   summary: string
-  /** 来源节点；节点删掉后只置空这一项，知识本身保留 */
+  /** Source node; after the node is deleted only this field is emptied, the knowledge itself stays */
   sourceNodeId?: string
-  /** 来源节点标题快照 */
+  /** Snapshot of the source node title */
   sourceTitle?: string
   createdAt: number
   updatedAt?: number
-  /** 完整注解载荷（了解 / 注解 / 标记）；旧词条没有 */
+  /** Full annotation payload (known / annotated / flagged); absent on legacy entries */
   annotation?: Annotation
 }
 
-/** 纯图引擎操作的最小不可变状态切片 */
-/** 纯图核：拓扑算子只需要这三张表，`LearnStore` 本身直接可传入（零投影）。 */
+/** Minimal immutable state slice consumed by the pure graph engine */
+/** Pure graph core: topology operators need only these three tables; `LearnStore` itself can be passed in directly (zero projection). */
 export interface V4GraphCore {
   goals: GoalRecord[]
   nodes: Record<string, NodeRecord>
@@ -83,37 +86,39 @@ export interface V4GraphCore {
 
 export interface V4GraphSlice extends V4GraphCore {
   positions: Record<string, { x: number; y: number }>
-  /** 键 = goalId；缺省 / 没选过的目标按 folded 处理 */
+  /** Key = goalId; the default / never-selected goal is treated as folded */
   layoutModes?: Record<string, LayoutMode>
   tmp: Record<string, Record<string, TmpValue>>
-  /** 键 = 草稿 id，值是正文草稿（带 nodeId 以便删节点时清理） */
+  /** Key = draft id, value is the body draft (carries nodeId for cleanup on node deletion) */
   drafts: Record<string, DraftEntry>
-  /** 键 = 节点 id */
+  /** Key = node id */
   docScroll: Record<string, number>
   favorites: FavoriteEntry[]
-  /** 键 = goalId */
+  /** Key = goalId */
   knowledge: Record<string, KnowledgeItem[]>
   /**
-   * 迁移留痕：goalId → { 旧 id: 新 id }。只写给需要换新 id 的实体（`o:` 开头的大纲），
-   * 让迁移可重入（重跑时优先复用这里记下的映射，不另生成一批新 UUID）。
+   * Migration trace: goalId → { legacy id: new id }. Written only for entities needing a new id
+   * (outlines starting with `o:`), making migration reentrant (on rerun the recorded mapping is
+   * reused first, no second batch of new UUIDs generated).
    */
   legacyIdMap?: Record<string, Record<string, string>>
 }
 
-/* ---------- 注册表契约 ---------- */
+/* ---------- Registry contract ---------- */
 
 export interface NodePatch {
   title?: string
-  /** 语义标签列表；传空数组清除 */
+  /** Semantic label list; pass an empty array to clear */
   tags?: string[]
   data?: unknown
 }
 
 /**
- * 校验上下文：算子本身拿不到的「外部世界」事实。
+ * Validation context: "outside world" facts the operators themselves cannot get.
  *
- * `knownResourceIds` 由宿主注入（目标资源库的清单）；没给就只做格式校验——
- * 这是纯图引擎可以离线跑的前提，也是资源归属校验真正闭环的地方。
+ * `knownResourceIds` is injected by the host (the goal resource library manifest); if absent,
+ * format validation only — this is the precondition for the pure graph engine running offline,
+ * and the place where resource-ownership validation truly closes the loop.
  */
 export interface ValidateCtx {
   knownResourceIds?: ReadonlySet<string>
@@ -123,7 +128,7 @@ export interface CreateCheck<K extends NodeKind = NodeKind> {
   ok: boolean
   data?: NodeDataMap[K]
   error?: string
-  /** 「建得成、但不建议」的提醒；与 update 的 diagnostics 同一口径 */
+  /** A "buildable but not recommended" reminder; same line as the update diagnostics */
   diagnostics?: string[]
 }
 
@@ -134,31 +139,31 @@ export interface ValidateResult<K extends NodeKind = NodeKind> {
   diagnostics?: string[]
 }
 
-/** 画布呈现的纯数据计算上下文（不依赖 React；由派生出 `storeToV4Slice(store)` 现造） */
+/** Pure-data computation context for canvas presentation (React-independent; built on the fly by the derived `storeToV4Slice(store)`) */
 export interface CanvasCtx {
   kindOf: (id: string) => NodeKind | null
   titleOf: (id: string) => string
   childCount: (id: string) => number
   parentOf: (id: string) => string | null
-  /** 出边（下游节点）；仅存档用途，卡面拓扑由派生出边表本身决定 */
+  /** Outgoing edges (downstream nodes); archive-only, card topology is decided by the derived edge table itself */
   linksOf?: (id: string) => Array<{ id: string }>
-  /** 认领的上级目标项标题：占位名文档（「新文档」）据此显示接口名 */
+  /** Claimed parent goal item title: placeholder-name documents ('New Document') show the interface name from this */
   claimLabelOf?: (id: string) => string
-  /** 没有任何入边的游离实体（笔记 / 试卷 / 超级文档 / 归纳）：卡面文案带「游离」 */
+  /** Orphan entity with no incoming edge (note / paper / superdoc / induction): card copy carries "orphan" */
   isDetached?: (id: string) => boolean
-  /** 视频资源（切片里暂无 resources 池，桥接层临时注入）：绑定后补标题与来源 */
+  /** Video resource (the slice has no resources pool yet, injected temporarily by the bridge layer): title and source are filled after binding */
   videoOf?: (videoId: string) => { title: string; input: string } | null
-  /** 项目路径解析结果（目录节点；依赖 LearnStore 的目录根基，桥接层注入） */
+  /** Project path resolution result (directory node; depends on LearnStore's directory root, injected by the bridge layer) */
   projectResolved?: (nodeId: string) => string | null
-  /** 文件节点绑定的 url（归纳列表按后缀选图标、显示完整后缀） */
+  /** url bound to a file node (the induction list picks the icon by suffix and shows the full suffix) */
   fileOf?: (id: string) => { fileKind: 'local' | 'web'; url: string } | null
-  /** 节点创建时间（归纳列表第三级排序） */
+  /** Node creation time (third sort level of the induction list) */
   createdAtOf?: (id: string) => number | string | undefined
-  /** 节点卡面副标题（归纳行悬停 tip 的具体信息） */
+  /** Node card subtitle (detail info in the induction row hover tip) */
   summaryOf?: (id: string) => string | undefined
-  /** 节点语义标签（归纳行悬停 tip） */
+  /** Node semantic labels (induction row hover tip) */
   tagsOf?: (id: string) => string[] | undefined
-  /** 文档正文里的 learn 入口（拓扑卡概念列表与卡高共用；按节点缓存） */
+  /** learn entry in the document body (shared by the topology card concept list and card height; cached per node) */
   learnOf?: (id: string) => LearnLinkEntry[] | undefined
 }
 
@@ -168,36 +173,36 @@ export interface AttemptRow {
   attemptId: string
 }
 
-/** 归纳卡的一行：引用一个真实节点（不复制实体） */
+/** One induction card row: references a real node (entity not copied) */
 export interface GroupMemberRow {
   uuid: string
   title: string
   kind: NodeKind
   childCount: number
-  /** 文件节点：用于选文件类型图标、显示完整后缀 */
+  /** File node: used to pick the file-type icon and show the full suffix */
   fileUrl?: string
-  /** 创建时间；没有创建时间的老数据留空 */
+  /** Creation time; left empty for legacy data without one */
   createdAt?: number | string
-  /** 卡面副标题（悬停 tip 的具体信息） */
+  /** Card subtitle (detail info in hover tip) */
   subtitle?: string
-  /** 节点语义标签（悬停 tip） */
+  /** Node semantic labels (hover tip) */
   tags?: string[]
 }
 
 /**
- * 一张卡的呈现数据（纯文本 + 少量结构化附注）。
- * 结构化附注（attempts / video / project / file）是卡面专属的展示载荷，
- * 不参与节点数据本身；组件照着画即可。
+ * Presentation data for one card (plain text + a few structured notes).
+ * Structured notes (attempts / video / project / file) are card-specific display payloads,
+ * not part of the node data itself; the component draws from them as-is.
  */
 export interface CardPresentation {
   title: string
   subtitle: string
   excerpt?: string
-  /** 文档正文里的 learn 入口（拓扑卡概念列表） */
+  /** learn entry in the document body (topology card concept list) */
   learn?: LearnLinkEntry[]
   blank?: boolean
   tags?: string[]
-  /** 归纳卡：被内嵌节点的引用行（仅渲染层） */
+  /** Induction card: reference row of the embedded node (render layer only) */
   members?: GroupMemberRow[]
   summary?: string
   hasGuide?: boolean
@@ -207,13 +212,14 @@ export interface CardPresentation {
   project?: { path: string; pathKind: 'relative' | 'absolute'; resolved: string | null }
   file?: { fileKind: 'local' | 'web'; url: string; pathBound?: boolean; viewer?: 'superdoc' | 'classroom' | 'exam' }
   /**
-   * 网页卡：logo（favicon）、页面截图与**有没有绑地址**，都是节点数据里的东西。
-   * 卡面不显示 url；`url` 只为「待绑定」判断用（空串 = 还没填地址，卡面给输入框）。
+   * Web card: logo (favicon), page screenshot, and **whether an address is bound** are all things
+   * in the node data. The card does not show the url; `url` is used only for the "to bind" check
+   * (empty string = no address filled yet, card shows an input box).
    */
   web?: { url: string; icon?: string; shot?: string; shotAspect?: number }
 }
 
-/** 一种节点类型的全部声明：拓扑 + 数据生命周期 + agent 文档 + 画布 */
+/** Full declaration of one node type: topology + data lifecycle + agent document + canvas */
 export interface NodeKindSpec<K extends NodeKind = NodeKind> {
   kind: K
   label: string
@@ -238,7 +244,7 @@ export interface NodeKindSpec<K extends NodeKind = NodeKind> {
   }
 }
 
-/* ---------- 统一删除撤销 ---------- */
+/* ---------- Unified delete undo ---------- */
 
 export interface DeleteUndoSnapshot {
   nodes: NodeRecord[]

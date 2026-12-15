@@ -1,16 +1,19 @@
 /**
- * 教学文档写入前的轻量体检。
+ * Lightweight check before a teaching document is written.
  *
- * 只做「写得成、但渲染会坏」的静态提醒，不阻断写入：
- * - 已知结构化组件写成裸标签，没包 ```component 围栏；
- * - 公式定界符用了 \(..\) / \[..\]，或 $ 数量不成对、$$ 块没闭合。
+ * Only static warnings for 'it can be written, but rendering breaks'; writing is not
+ * blocked:
+ * - a known structured component written as a bare tag, not wrapped in a ```component
+ *   fence;
+ * - formula delimiters using \(..\) / \[..\], or an unmatched count of $, or an
+ *   unclosed $$ block.
  *
- * 这些错误在 node.create / node.update 的回执里以 warnings / diagnostics 出现。
- * 真正的合法性仍由 latexDamageError 等硬校验负责；这里宁可多提醒一句，
- * 也不要把 agent 已经写好的正文整篇打回。
+ * These errors appear as warnings / diagnostics in the node.create / node.update
+ * receipt. Real legality still belongs to hard checks such as latexDamageError; here we
+ * would rather warn once more than reject the whole body the agent already wrote.
  */
 
-/** 与 componentBlock/registry 的内置 tag 保持一致；外部组件无法静态枚举，不在此列。 */
+/** Keep in sync with the built-in tags of componentBlock/registry; external components cannot be enumerated statically and are not listed here. */
 const BUILTIN_COMPONENT_TAGS = new Set([
   'Notice',
   'Compare',
@@ -30,11 +33,11 @@ const BUILTIN_COMPONENT_TAGS = new Set([
 ])
 
 interface PlainText {
-  /** 去掉围栏代码块与行内代码后的正文，保留换行以便报行号 */
+  /** Body after removing fenced code blocks and inline code, keeping line breaks so line numbers can be reported */
   text: string
 }
 
-/** 把代码块和行内代码替换成空白，避免把示例里的标签/美元符误报 */
+/** Replace code blocks and inline code with blanks, so tags / dollar signs in examples are not false-reported */
 function stripCode(teaching: string): PlainText {
   const lines = teaching.split(/\r?\n/)
   const out: string[] = []
@@ -53,7 +56,7 @@ function stripCode(teaching: string): PlainText {
       }
       continue
     }
-    // 围栏内：整行抹掉；闭合标记必须同字符且不短于开启标记
+    // Inside a fence: wipe the whole line; the closing marker must use the same character and be no shorter than the opening marker
     if (m && m[1][0] === fenceChar && m[1].length >= fenceLen) {
       fenceChar = ''
       fenceLen = 0
@@ -70,13 +73,13 @@ function lineOf(text: string, index: number): number {
   return line
 }
 
-/** 返回给 agent 看的提醒；空数组表示没发现明显格式问题 */
+/** Warnings shown back to the agent; an empty array means no obvious format issue found */
 export function teachingWarnings(teaching: string): string[] {
   if (!teaching.trim()) return []
   const { text } = stripCode(teaching)
   const warnings: string[] = []
 
-  // 1) 裸组件标签：只报内置组件，避免把普通 HTML / 数学尖括号当组件
+  // 1) Bare component tags: report built-in components only, so ordinary HTML / math angle brackets are not treated as components
   const bareTags = new Map<string, number>()
   for (const m of text.matchAll(/<([A-Z][A-Za-z0-9]*)(?=[\s/>])/g)) {
     const tag = m[1]
@@ -90,7 +93,7 @@ export function teachingWarnings(teaching: string): string[] {
     )
   }
 
-  // 2) 公式定界符：\(...\) / \[...\] 不是本项目的公式语法
+  // 2) Formula delimiters: \(...\) / \[...\] are not this project's math syntax
   const latexDelim = text.match(/\\[\[(]/)
   if (latexDelim) {
     warnings.push(
@@ -98,7 +101,7 @@ export function teachingWarnings(teaching: string): string[] {
     )
   }
 
-  // 3) $ / $$ 配对：忽略转义的 \$
+  // 3) $ / $$ pairing: ignore escaped \$
   let dollarCount = 0
   let doubleDollarCount = 0
   for (let i = 0; i < text.length; i++) {

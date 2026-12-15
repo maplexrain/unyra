@@ -1,9 +1,10 @@
 /**
- * LaTeX 渲染的**共享状态**：一份文档从头到尾只建一个。
+ * Shared state for LaTeX rendering: one instance per document, created once from start to finish.
  *
- * 单独成模块是为了打断循环依赖：块级解析要调行内转换，行内转换要往脚注表里丢东西，
- * 表格又要调行内——如果类型定义跟着某一边走，几个模块就会互相 import 成环。
- * 这里只放类型与一个工厂，谁都可以引用，谁也不反过来引用谁。
+ * It is a separate module to break the circular dependency: block parsing calls inline conversion,
+ * inline conversion writes to the footnote table, and tables call inline again — if the type
+ * definitions rode along with one side, the modules would import each other in a cycle. Only types
+ * and a factory live here; everyone can reference it, and nothing references back.
  */
 
 export interface Meta {
@@ -21,9 +22,9 @@ export interface HeadingRecord {
 
 export interface Ctx {
   meta: Meta
-  /** `\label` 键 → 编号（章节 / 公式 / 图表） */
+  /** `\label` key → number (section / formula / figure) */
   labels: Map<string, string>
-  /** `\bibitem` 键 → 序号，供 `\cite` 显示 [1] */
+  /** `\bibitem` key → sequence number, shown as [1] by `\cite` */
   bibKeys: Map<string, number>
   headings: HeadingRecord[]
   footnotes: string[]
@@ -31,7 +32,7 @@ export interface Ctx {
   displayMath: string[]
   codeBlocks: string[]
   inlineCodes: string[]
-  /** part..subparagraph 的计数器，下标与 blocks 里的 HEADING_NAMES 对齐 */
+  /** Counters for part..subparagraph; indices align with HEADING_NAMES in blocks */
   counters: number[]
   theoremCounters: Map<string, number>
   hasChapter: boolean

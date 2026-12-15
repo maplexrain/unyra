@@ -1,23 +1,27 @@
 /**
- * 这个文件负责什么：**api.see 的宿主实现**——把「模型递过来的东西」（网络图片地址、base64、
- * 或一份 PDF 的指定页）转成图片存进目标资源库，并作为工具附带图片挂到**下一跳**，
- * 让模型亲眼看见它。
+ * This file owns: the **host implementation of api.see** — turn "what the model hands over"
+ * (a network image address, base64, or a given page of a PDF) into an image stored in the
+ * goal resource library, and attach it to the **next hop** as a tool image so the model can
+ * see it with its own eyes.
  *
- * 为什么要过资源库而不是把 base64 塞进回执：execute 的返回值走文本通道
- * （safeJson → 裁到 3.2 万字符），一张图的 base64 进去只会剩一段被截断的乱码，
- * 还永久占着上下文。图片走**图像通道**——与 res.read 读资源图、ui.capture 截图、
- * 用户贴图完全同一条路：字节落盘成 `{目标}/static/{uuid}.{ext}`，引用（MessageImage）
- * 挂在返回值的 images 上，由 execute 收集、由运行时作为图片片段送进下一跳
- * （见 agent/types 的 AgentToolResult.images）。
+ * Why go through the resource library instead of stuffing base64 into the receipt: execute's
+ * return value goes over the text channel (safeJson → trimmed to 32k chars); a base64 image
+ * in there leaves only a truncated garble and permanently occupies context. Images go through
+ * the **image channel** — the exact same route as res.read reading a resource image, ui.capture
+ * screenshot, and user pasting: bytes persist as `{goal}/static/{uuid}.{ext}`, the reference
+ * (MessageImage) hangs on the return value's images, collected by execute and sent into the
+ * next hop as an image segment by the runtime (see AgentToolResult.images in agent/types).
  *
- * 落库前过一遍归一化（learn/images 的 normalizeImage）：长边超 1568 或体积偏大就
- * 缩放重编码——与用户贴图同一待遇。模型要的是「看清内容」，一张 8000px 的原图
- * 只会按分辨率多收钱，不会多看清一个像素。PDF 页在渲染时已对齐 1568 长边
- * （见 learn/pdfRender），归一化通常原样保留。
+ * Normalization runs before persistence (normalizeImage in learn/images): scale and re-encode
+ * when the long edge exceeds 1568 or size is large — same treatment as user pastes. The model
+ * wants "see the content clearly"; an 8000px original only costs more by resolution, not one
+ * extra visible pixel. PDF pages are already aligned to the 1568 long edge on render (see
+ * learn/pdfRender), so normalization usually keeps them as-is.
  *
- * **只收「看得见」的东西**：图片与 PDF 页面。文本文件的内容本来就是文字，
- * res.read / workspace.read 直接读比挂附件便宜；音频等其余二进制没有统一可挂的
- * 内容片段（中立内容层只有 text / image 两种，见 ai/content），不做。
+ * **Only receive "visible" things**: images and PDF pages. A text file's content is already
+ * text; res.read / workspace.read read it cheaper than an attachment. Audio and other
+ * binaries have no uniform attachable content segment (the neutral content layer has only
+ * text / image, see ai/content), so they are not done.
  */
 
 import type { MessageImage } from '../agent/types'
@@ -43,29 +47,29 @@ import { t } from '../i18n'
 export type SeeResult =
   | {
       ok: true
-      /** 第一张图的资源 uuid（res.list 里能看到；文档里引用写 ![说明](moji:static/<uuid>)） */
+      /** Resource uuid of the first image (visible in res.list; referenced in a document as ![caption](moji:static/<uuid>)) */
       uuid: string
-      /** 多张（PDF 多页）时的全部 uuid */
+      /** All uuids when multiple (PDF multi-page) */
       uuids?: string[]
-      /** PDF 实际渲染的页码（1 起） */
+      /** PDF page number actually rendered (1-based) */
       pages?: number[]
       rel: string
       name: string
       mime: string
       bytes: number
       note: string
-      /** 由 execute 收集、运行时挂到下一跳；不进回执文本（见文件头） */
+      /** Collected by execute, attached to the next hop by the runtime; does not enter the receipt text (see file header) */
       images: MessageImage[]
     }
   | { ok: false; error: string; images?: undefined }
 
-/** 12MB 原图折成 base64 约为它的 4/3：超出这个长度必不是一张能看的图，先挡掉再解码 */
+/** A 12MB original folds to about 4/3 as base64: beyond this length it cannot be a viewable image; block before decoding */
 const MAX_BASE64_CHARS = MAX_SOURCE_BYTES + (MAX_SOURCE_BYTES >> 1)
 
-/** 一次 see 最多渲染几页 PDF：与 execute 每次编排的挂图上限同口径 */
+/** Max PDF pages rendered per see: same line as the per-orchestration image cap in execute */
 const MAX_PDF_PAGES = MAX_TOOL_IMAGES
 
-/** 从解码后的字节认图片格式；认不出回 null（调用方报错） */
+/** Recognize the image format from decoded bytes; null if unrecognized (caller reports error) */
 function sniffImageMime(head: Uint8Array): string | null {
   const u8 = head instanceof Uint8Array ? head : new Uint8Array(head)
   if (u8.length >= 8 && u8[0] === 0x89 && u8[1] === 0x50 && u8[2] === 0x4e && u8[3] === 0x47) return 'image/png'
@@ -82,7 +86,7 @@ function sniffImageMime(head: Uint8Array): string | null {
   return null
 }
 
-/** PDF 的魔数：%PDF- */
+/** PDF magic number: %PDF- */
 function isPdfBytes(head: Uint8Array): boolean {
   return head.length >= 5 && head[0] === 0x25 && head[1] === 0x50 && head[2] === 0x44 && head[3] === 0x46
 }
@@ -98,19 +102,19 @@ function base64ToBytes(b64: string): Uint8Array | null {
   }
 }
 
-/** 网络地址里抠一个像样的展示名：取路径最后一段，去掉查询串与扩展名前的杂质 */
+/** Extract a presentable display name from a network address: take the last path segment, strip query string and impurities before the extension */
 function nameFromUrl(url: string): string {
   try {
     const u = new URL(url)
     const seg = decodeURIComponent(u.pathname.split('/').filter(Boolean).pop() ?? '').trim()
     if (seg) return seg.replace(/\.(pdf|png|jpe?g|webp|gif|bmp)$/i, '').slice(0, 60)
   } catch {
-    // 不是合法 URL：主进程那边会报「地址读不出来」，这里只影响展示名
+    // Not a legal URL: the main process reports "address unreadable"; here it affects only the display name
   }
   return ''
 }
 
-/** see 的落库管线：归一化 → 指纹去重 → 写盘 → 登记 → 进缓存。图片与 PDF 页共用这一段 */
+/** see's persistence pipeline: normalize → fingerprint dedup → write disk → register → enter cache. Images and PDF pages share this segment */
 async function saveSeenImage(
   deps: { getLatest: () => LearnStore; set: (store: LearnStore) => void; goalId: () => string },
   input: { bytes: Uint8Array; mime: string; name: string; caption?: string; order?: number },
@@ -143,7 +147,7 @@ async function saveSeenImage(
   if (dup) {
     const rel = resourceRel(store0, goalId, dup)
     if (!rel) return { ok: false, error: t('图片与已有资源「{0}」内容相同，但它的文件读不到，请重试或换一张', dup.name) }
-    // 同一份字节已在手上：顺手进缓存，下一跳取图就不用再读盘
+    // Same bytes already in hand: enter the cache along the way, so the next hop fetching the image need not read disk again
     if ((input.caption !== undefined || input.order !== undefined) && (!dup.caption || dup.order === undefined)) {
       deps.set(patchResource(store0, goalId, dup.uuid, {
         ...(input.caption !== undefined && !dup.caption ? { caption: input.caption.trim() } : {}),
@@ -167,7 +171,7 @@ async function saveSeenImage(
   }
   const resource = makeResource({ uuid, name: input.name, ext, bytes: blob.size, hash, type: 'binary', caption: input.caption, order: input.order })
   deps.set(addResource(store0, goalId, resource))
-  // 刚存下来的这张已经在手上：进缓存，本跳请求与缩略图都不必再读盘
+  // The just-saved image is already in hand: enter the cache, this hop's request and thumbnail need no disk read again
   const comma = dataUrl.indexOf(',')
   rememberImage(rel, { mime, data: dataUrl.slice(comma + 1), url: dataUrl })
 
@@ -179,8 +183,9 @@ async function saveSeenImage(
 }
 
 /**
- * see 的宿主实现。createSeeOps 只做装配（与 createWorkspaceOps 同一条纪律：
- * store 与 goalId 现取闭包，本模块不在 Node 探针里裸跑——它要 DOM 与原生桥）。
+ * see's host implementation. createSeeOps only does assembly (same discipline as
+ * createWorkspaceOps: store and goalId are captured fresh in closure; this module does not run
+ * naked in the Node probe — it needs DOM and the native bridge).
  */
 export function createSeeOps(deps: {
   getLatest: () => LearnStore
@@ -195,14 +200,14 @@ export function createSeeOps(deps: {
   }
 }
 
-/* ---------- 图片分支（URL / data URL / 裸 base64） ---------- */
+/* ---------- Image branch (URL / data URL / bare base64) ---------- */
 
 async function seeImage(
   deps: { getLatest: () => LearnStore; set: (store: LearnStore) => void; goalId: () => string },
   input: SeeRequest,
   name: string,
 ): Promise<SeeResult> {
-  /* ---------- 1. 拿到原始字节 ---------- */
+  /* ---------- 1. Get raw bytes ---------- */
   let bytes: Uint8Array | null = null
   let mime = (input.mime ?? '').trim().toLowerCase()
   let label = name
@@ -212,7 +217,7 @@ async function seeImage(
 
   try {
     if (/^https?:\/\//i.test(url) || /^https?:\/\//i.test(raw)) {
-      // 网络图片：主进程去取字节（渲染层的 fetch 被 CORS 与 CSP 拦着，见 electron/web）
+      // Network image: the main process fetches bytes (renderer fetch is blocked by CORS and CSP, see electron/web)
       const target = /^https?:\/\//i.test(url) ? url : raw
       const res = await native().web.fetchBinary(target)
       if (!res.ok) return { ok: false, error: res.error }
@@ -220,7 +225,7 @@ async function seeImage(
       if (!bytes) return { ok: false, error: t('图片字节解码失败') }
       if (!label) label = nameFromUrl(res.finalUrl)
     } else if (/^data:image\//i.test(raw) || /^data:image\//i.test(url)) {
-      // data URL：前缀里自带 mime
+      // data URL: mime is in the prefix
       const target = /^data:image\//i.test(raw) ? raw : url
       const comma = target.indexOf(',')
       if (comma < 0) return { ok: false, error: t('这不是一张合法的 data URL') }
@@ -233,7 +238,7 @@ async function seeImage(
       (raw && findResource(deps.getLatest(), deps.goalId(), raw.trim())) ||
       (url && findResource(deps.getLatest(), deps.goalId(), url.trim()))
     ) {
-      // moji:static/<uuid> 协议引用，或目标资源库中已有的图片资源
+      // moji:static/<uuid> protocol reference, or an image resource already in the goal library
       const ref = raw.startsWith('moji:static/')
         ? raw.slice('moji:static/'.length).trim()
         : url.startsWith('moji:static/')
@@ -259,7 +264,7 @@ async function seeImage(
       if (!mime) mime = sniffedMime
       if (!label) label = res.name
 
-      // 更新已有资源的元数据（caption / order）
+      // Update metadata (caption / order) of an existing resource
       if ((input.caption !== undefined || input.order !== undefined) && (!res.caption || res.order === undefined)) {
         deps.set(
           patchResource(store, gid, res.uuid, {
@@ -289,14 +294,14 @@ async function seeImage(
         images: [img],
       }
     } else if (raw || b64) {
-      // 检查是否为相对文件路径（例如用户/工作区中的本地图片路径）
+      // Check whether it is a relative file path (e.g. a local image path in the user / workspace)
       const candidatePath = (raw || url).trim()
       let diskDataUrl: string | null = null
       if (candidatePath && !b64 && !candidatePath.includes('\n') && candidatePath.length < 500) {
         try {
           diskDataUrl = await readUserBinary(candidatePath)
         } catch {
-          // 不是本地文件，继续走 base64 逻辑
+          // Not a local file, continue the base64 logic
         }
       }
 
@@ -306,7 +311,7 @@ async function seeImage(
         if (!bytes) return { ok: false, error: t('图片字节解码失败') }
         if (!label) label = candidatePath.split('/').pop() || '本地图片'
       } else {
-        // 裸 base64：体积先挡一道（省得解码几千万字符才发现超限）
+        // Bare base64: block size first (avoid decoding tens of millions of chars only to find the limit exceeded)
         const payload = b64 || raw.slice(raw.indexOf(',') + 1)
         if (payload.length > MAX_BASE64_CHARS) {
           return { ok: false, error: t('图片超过 12MB，先换一张小一点的或压缩后再试') }
@@ -335,7 +340,7 @@ async function seeImage(
   }
   if (!label) label = 'Base64 图片'
 
-  /* ---------- 2. 落库并挂到下一跳 ---------- */
+  /* ---------- 2. Persist and attach to the next hop ---------- */
   const saved = await saveSeenImage(deps, { bytes, mime, name: label, caption: input.caption, order: input.order })
   if (!saved.ok) return { ok: false, error: saved.error }
   const img = saved.image
@@ -354,7 +359,7 @@ async function seeImage(
   }
 }
 
-/* ---------- PDF 分支（URL / moji:static/<uuid> / 用户相对路径） ---------- */
+/* ---------- PDF branch (URL / moji:static/<uuid> / user relative path) ---------- */
 
 async function seePdf(
   deps: { getLatest: () => LearnStore; set: (store: LearnStore) => void; goalId: () => string },
@@ -364,7 +369,7 @@ async function seePdf(
   caption?: string,
   order?: number,
 ): Promise<SeeResult> {
-  /* ---------- 1. 页码归一化 ---------- */
+  /* ---------- 1. Page number normalization ---------- */
   const list = Array.isArray(page) ? page : page !== undefined ? [page] : [1]
   const pages = [...new Set(list.map((n) => Math.floor(Number(n)))) ]
     .filter((n) => Number.isFinite(n) && n >= 1)
@@ -377,7 +382,7 @@ async function seePdf(
     }
   }
 
-  /* ---------- 2. 拿到 PDF 字节 ---------- */
+  /* ---------- 2. Get PDF bytes ---------- */
   let bytes: Uint8Array | null = null
   let label = name
   try {
@@ -388,7 +393,7 @@ async function seePdf(
       if (!bytes) return { ok: false, error: t('图片字节解码失败') }
       if (!label) label = nameFromUrl(res.finalUrl)
     } else {
-      // moji:static/<uuid>、裸 uuid、或「相对当前用户」的路径（node.paths() 里取的 workspaceDir 之类）
+      // moji:static/<uuid>, bare uuid, or a "relative to current user" path (workspaceDir from node.paths(), etc.)
       const uuid = pdfRef.startsWith('moji:static/') ? pdfRef.slice('moji:static/'.length).trim() : pdfRef.trim()
       const res = findResource(deps.getLatest(), deps.goalId(), uuid)
       if (res) {
@@ -420,7 +425,7 @@ async function seePdf(
   }
   if (!label) label = 'PDF'
 
-  /* ---------- 3. 渲染 + 落库 ---------- */
+  /* ---------- 3. Render + persist ---------- */
   const rendered = await renderPdfPages(bytes, pages)
   if (!rendered.ok) return { ok: false, error: rendered.error }
 

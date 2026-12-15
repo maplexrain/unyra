@@ -1,12 +1,15 @@
 /**
- * 对话区的滚动跟随：贴底、脱离、回到最新，外加 Ctrl + 滚轮的对话区字号。
+ * Conversation-area scroll follow: pinned to bottom, detach, back to latest, plus the
+ * conversation-area font size on Ctrl + wheel.
  *
- * 从 AgentPanel 那个大函数里整段搬出来，写法一行没动——它读的全是 DOM 的实时几何
- * （scrollTop / clientHeight / getBoundingClientRect），下面这些「为什么」注释
- * 解释的就是同一件事：什么时候读 ref、什么时候用 state，都不许"顺手改成 useEffect"。
+ * Moved out whole from AgentPanel's big function, writing unchanged — it reads live DOM geometry
+ * throughout (scrollTop / clientHeight / getBoundingClientRect), and the 'why' comments below
+ * explain the same thing: when to read refs and when to use state; none may be 'casually
+ * converted to useEffect'.
  *
- * 与定位条的分工：滚动的是不是"往上走"由这里判，高亮哪一条由 useMsgRail 判——
- * onScroll 里算完顺便把结果写回去（getAnchors 读、setRailActive 写）。
+ * Split with the locate rail: whether scrolling 'went up' is judged here, which line is
+ * highlighted by useMsgRail — the result is written back in onScroll (getAnchors reads,
+ * setRailActive writes).
  */
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -24,37 +27,38 @@ import { nowMs } from './preview'
 export interface ScrollFollow {
   onWheel: (e: React.WheelEvent<HTMLDivElement>) => void
   onScroll: () => void
-  /** 是否跟随最新消息（渲染用：决定右下角那颗按钮出不出现） */
+  /** Whether following the latest message (for render: decides whether the bottom-right button appears) */
   pinned: boolean
-  /** 跳到某条消息（定位条点一下走这里），顺带脱离跟随 */
+  /** Jump to a message (rail click goes here), detaching follow along the way */
   jumpToMessage: (id: string) => void
-  /** 回到最新：平滑滚到底并恢复跟随 */
+  /** Back to latest: smooth scroll to bottom and restore follow */
   restoreFollow: () => void
-  /** 换会话：立刻落到底并恢复跟随（无动画） */
+  /** Switch conversation: drop to bottom immediately and restore follow (no animation) */
   resetFollow: () => void
-  /** 跟随状态下，内容每长一点就贴到底部（调用方在条数 / 流式内容 / 在不在跑变化时调） */
+  /** While following, slide to bottom every time content grows (caller calls on count / streaming-content / running change) */
   stickToBottom: () => void
-  /** 新增消息且视口离底部 ≤400px 时主动落底；返回是否滚了 */
+  /** When a new message arrives and the viewport is within 400px of the bottom, drop to bottom proactively; returns whether it scrolled */
   stickToBottomIfNear: () => boolean
-  /** 刚从定位条跳过来的那条消息：闪一下（消息列表据此加类） */
+  /** The message just jumped to from the rail: flash once (message list adds the class accordingly) */
   flashId: string | null
-  /** 对话区文字大小系数（Ctrl + 滚轮调） */
+  /** Conversation-area text size factor (Ctrl + wheel adjusts) */
   chatScale: number
-  /** 右下角的比例提示：显示一会儿再淡出 */
+  /** Bottom-right ratio hint: shows for a while then fades out */
   zoomPct: number
   zoomHud: boolean
 }
 
 /**
- * ref 由调用方（AgentPanel）建好传进来：定位条（useMsgRail）要用同一批 DOM，
- * 而它得排在后面调用——见文件头那段关于顺序的说明。
+ * Refs are built by the caller (AgentPanel) and passed in: the rail (useMsgRail) needs the same
+ * DOM batch, and it must be called afterward — see the order note at the file header.
  *
- * 「内容一变就贴到底部」那个 useEffect 也留在调用方：它要挂在定位条那个 useLayoutEffect
- * **后面**才与拆分前一致（谁先谁后见 AgentPanel 里那一段注释）。
+ * The useEffect that 'pins to bottom on every content change' also stays in the caller: it
+ * must mount **after** the rail's useLayoutEffect to match pre-split order (who comes first,
+ * see that comment segment in AgentPanel).
  *
- * @param messages 当前显示的消息：消息顺序表跟着它走
- * @param railAnchorsRef 定位条当前的点位（measureAnchors 写、onScroll 读）
- * @param setRailActive 把「读到哪一条」写回定位条
+ * @param messages currently displayed messages: the message order table follows it
+ * @param railAnchorsRef the rail's current points (measureAnchors writes, onScroll reads)
+ * @param setRailActive write 'which line is read now' back to the rail
  */
 export function useScrollFollow(
   messages: { id: string }[],
@@ -64,8 +68,9 @@ export function useScrollFollow(
     msgRefs: React.RefObject<Map<string, HTMLDivElement>>
     railAnchorsRef: React.RefObject<{ id: string; top: number }[]>
     /**
-     * 滚动容器里那一层**内容**（带 zoom 的那个 div）。可选：不给就没有
-     * 「内容自己长高也贴底」这一条（见下面那个 ResizeObserver）。
+     * The **content** layer inside the scroll container (the zoomed div). Optional: without it
+     * there is no 'pin to bottom when content grows on its own' rule (see that ResizeObserver
+     * below).
      */
     contentRef?: React.RefObject<HTMLDivElement | null>
   },
@@ -73,52 +78,55 @@ export function useScrollFollow(
 ): ScrollFollow {
   const { scrollRef, rootRef, msgRefs, railAnchorsRef, contentRef } = refs
   /**
-   * 消息的渲染顺序：ref 回调每次渲染都会重挂，按 Map 自己的顺序读会乱
+   * Message render order: the ref callback re-mounts every render; reading by Map's own order
+   * would scramble it
    */
   const msgOrderRef = useRef<string[]>([])
 
   /**
-   * 是否跟随最新消息。
+   * Whether following the latest message.
    *
-   * 状态给渲染用（决定右下角那颗按钮出不出现），ref 给 effect 与事件用——
-   * effect 里读 ref 而不是依赖 state，恢复时才能让平滑滚动跑完：
-   * 若把 pinned 放进依赖，setPinned(true) 会立刻再触发一次「瞬间跳到底」，动画当场被打断。
+   * State is for render (decides whether the bottom-right button appears); ref is for effects and
+   * events — the effect reads the ref rather than depending on state, so the smooth scroll can
+   * finish on restore: if pinned were in deps, setPinned(true) would immediately trigger another
+   * 'instant jump to bottom', interrupting the animation on the spot.
    */
   const [pinned, setPinned] = useState(true)
   const pinnedRef = useRef(true)
-  /** 滚轮累计：短时间内往上滚够了就脱离（判据见 lib/scrollFollow） */
+  /** Wheel accumulation: scroll up enough within a short time to detach (criterion in lib/scrollFollow) */
   const wheelRef = useRef({ last: 0, up: 0 })
-  /** 上一次的滚动位置：用来判断「这次往上走」是不是用户干的 */
+  /** Last scroll position: used to judge whether 'this time it went up' was the user */
   const lastTopRef = useRef(0)
-  /** 上一次看到的内容高度：内容**变矮**时浏览器会把 scrollTop 夹回去，那不是用户在往上翻 */
+  /** Last-seen content height: when content **shrinks** the browser clamps scrollTop back; that is not the user scrolling up */
   const lastHeightRef = useRef(0)
 
-  /** 对话区文字大小系数：Ctrl + 滚轮调，与文档区同一套手感（见 lib/appearance） */
+  /** Conversation-area text size factor: Ctrl + wheel adjusts, same feel as the document area (see lib/appearance) */
   const [chatScale, setChatScale] = useState(() => getAppearance().chatScale)
-  /** 右下角的比例提示：显示一会儿再淡出 */
+  /** Bottom-right ratio hint: shows for a while then fades out */
   const [zoomPct, setZoomPct] = useState(100)
   const [zoomHud, setZoomHud] = useState(false)
   const zoomTimer = useRef<number | null>(null)
-  /** 缩放前记下视口顶部那条消息，字号变了之后照它贴回原处 */
+  /** Remember the viewport-top message before zoom; after the font changes, re-pin it to its original place */
   const zoomAnchor = useRef<{ id: string; offset: number } | null>(null)
 
-  /** 正在等这次跳转「滚完」：滚完才闪（见 jumpToMessage） */
+  /** Currently waiting for this jump to 'finish scrolling': flash only after it does (see jumpToMessage) */
   const flashWait = useRef<{ box: HTMLDivElement; onEnd: () => void; fallback: number } | null>(null)
-  /** 刚从定位条跳过来的那条消息：闪一下，1 秒后自己卸掉 */
+  /** The message just jumped to from the rail: flash once, unmounts itself after 1 second */
   const [flashId, setFlashId] = useState<string | null>(null)
   const flashTimer = useRef<number | null>(null)
 
-  // 顺序表跟着消息走（不在渲染里写 ref：那会让 React Compiler 放弃这个组件）
+  // The order table follows messages (do not write a ref in render: that makes the React Compiler give up on this component)
   useEffect(() => {
     msgOrderRef.current = messages.map((m) => m.id)
   }, [messages])
 
   /**
-   * 记下视口顶部那条消息：Ctrl + 滚轮改字号前调用，字号变了之后照它贴回原处。
-   * 只认 ref，因此这个函数是稳定的，可以安全地放进只挂一次的滚轮监听里。
+   * Remember the viewport-top message: called before Ctrl + wheel changes font size; after the
+   * font changes, re-pin it to its original place. Ref only, so this function is stable and can
+   * safely go into the wheel listener mounted once.
    */
   const captureAnchor = useCallback(() => {
-    // react(refs) 分不清这里在回调体里：读的是 identity 稳定的 ref 的当下值
+    // react(refs) cannot tell it is inside the callback body here: it reads the current value of the identity-stable ref
     // eslint-disable-next-line react/refs
     const box = scrollRef.current
     if (!box) return null
@@ -130,14 +138,15 @@ export function useScrollFollow(
       if (offset >= -4) return { id, offset }
     }
     return null
-    // scrollRef / msgRefs / msgOrderRef 都是 identity 稳定的 ref
+    // scrollRef / msgRefs / msgOrderRef are all identity-stable refs
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   /**
-   * Ctrl + 滚轮调对话区字号。与文档区（NodeNote）同一套写法与手感：
-   * 只认 Ctrl / Cmd（触控板双指缩放走的也是带 ctrlKey 的 wheel 事件）；
-   * 不按修饰键就原样让给滚动。preventDefault 顺便挡掉浏览器自带的缩放。
+   * Ctrl + wheel adjusts conversation-area font size. Same writing and feel as the document area
+   * (NodeNote): only Ctrl / Cmd recognized (trackpad pinch goes through a wheel event with
+   * ctrlKey too); without the modifier it lets the scroll through untouched. preventDefault
+   * also blocks the browser's own zoom.
    */
   useEffect(() => {
     // eslint-disable-next-line react/refs
@@ -146,7 +155,7 @@ export function useScrollFollow(
     const onZoomWheel = (e: WheelEvent) => {
       if (!e.ctrlKey && !e.metaKey) return
       e.preventDefault()
-      // 把各种来源的 delta 折算成「格」：像素模式一格约 100，行模式一格约 3 行
+      // Convert deltas from various sources into 'steps': pixel mode about 100 per step, line mode about 3 lines per step
       const unit = e.deltaMode === 1 ? 3 : 100
       const notches = Math.max(-3, Math.min(3, -e.deltaY / unit))
       if (!notches) return
@@ -157,7 +166,7 @@ export function useScrollFollow(
         setAppearance({ ...getAppearance(), chatScale: next })
         setChatScale(next)
       }
-      // 到顶/到底时数值不再变，但比例提示照给——否则会以为滚轮没生效
+      // At top / bottom the value stops changing, but the ratio hint still shows — otherwise the user thinks the wheel did nothing
       setZoomPct(Math.round(next * 100))
       setZoomHud(true)
       if (zoomTimer.current !== null) window.clearTimeout(zoomTimer.current)
@@ -171,13 +180,13 @@ export function useScrollFollow(
       area.removeEventListener('wheel', onZoomWheel)
       if (zoomTimer.current !== null) window.clearTimeout(zoomTimer.current)
     }
-    // rootRef 是 identity 稳定的 ref：这个监听只挂一次
+    // rootRef is an identity-stable ref: this listener mounts once
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [captureAnchor])
 
   /**
-   * 字号变了：把刚才记下的那条消息贴回原来的位置。
-   * 不贴的话，字号一变大，正在读的那句就被顶到视口外面去了。
+   * Font changed: re-pin the remembered message to its original place.
+   * Without it, as soon as the font grows, the line being read is pushed out of the viewport.
    */
   useLayoutEffect(() => {
     const anchor = zoomAnchor.current
@@ -188,11 +197,11 @@ export function useScrollFollow(
     if (!el) return
     const offset = el.getBoundingClientRect().top - box.getBoundingClientRect().top
     box.scrollTop += offset - anchor.offset
-    // scrollRef / msgRefs 是 identity 稳定的 ref
+    // scrollRef / msgRefs are identity-stable refs
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chatScale])
 
-  /** 收掉还没兑现的那次闪：连着点几下时，只有最后一下算数 */
+  /** Cancel the flash not yet fulfilled: with several rapid clicks, only the last counts */
   const cancelFlashWait = () => {
     const wait = flashWait.current
     if (!wait) return
@@ -202,8 +211,9 @@ export function useScrollFollow(
   }
 
   /**
-   * 跳到某条消息（定位条点一下走这里）。
-   * 顺带脱离「跟随最新」：人都翻到上面去了，再被自动贴回底部就没法读了。
+   * Jump to a message (rail click goes here).
+   * Also detach from 'follow latest': the person has scrolled up; being auto-pinned back to
+   * bottom afterward makes it unreadable.
    */
   const jumpToMessage = (id: string) => {
     const box = scrollRef.current
@@ -213,7 +223,7 @@ export function useScrollFollow(
     const top = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - 10
     box.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
 
-    // 先清掉上一个高亮，再等这一次滚动停下来
+    // Clear the previous highlight first, then wait for this scroll to settle
     cancelFlashWait()
     if (flashTimer.current !== null) {
       window.clearTimeout(flashTimer.current)
@@ -222,11 +232,13 @@ export function useScrollFollow(
     setFlashId(null)
 
     /*
-      闪要等滚动停了才开始。滚动的那几百毫秒里人还在追着屏幕看，
-      这时候闪等于白闪——等它停稳，再指一下「就是这一条」。
-      scrollend 是「滚完了」的正式信号（Chromium 114+）；没有它（或这次压根没滚动）
-      就退回一颗定时器，两边只会兑现一次（onEnd 自己会先 cancel）。
-    */
+     * The flash starts only after scrolling stops. During those few hundred ms the person is still
+     * watching the screen; flashing then is a wasted flash — wait until it settles, then point at
+     * 'this one'.
+     * scrollend is the formal 'finished scrolling' signal (Chromium 114+); without it (or no
+     * scroll this time at all), fall back to a timer, and both fire at most once (onEnd cancels
+     * itself first).
+     */
     const onEnd = () => {
       cancelFlashWait()
       setFlashId(id)
@@ -239,7 +251,7 @@ export function useScrollFollow(
     flashWait.current = { box, onEnd, fallback: window.setTimeout(onEnd, MSG_FLASH_FALLBACK_MS) }
   }
 
-  // 卸载时把那两颗定时器（等滚完的、闪的）都收掉（组件会随「换对话」重挂，见 LearnWorkspace 的 key）
+  // On unmount clear both timers (the one waiting for scroll finish, the flash one); the component remounts on 'switch conversation', see LearnWorkspace's key
   const glideRef = useRef<number | null>(null)
   useEffect(
     () => () => {
@@ -247,24 +259,27 @@ export function useScrollFollow(
       if (flashTimer.current !== null) window.clearTimeout(flashTimer.current)
       if (glideRef.current !== null) cancelAnimationFrame(glideRef.current)
     },
-    // cancelFlashWait 只读 ref，身份每次渲染都会变，这里就要「挂载时那一份」——它读的是同一个 ref
+    // cancelFlashWait reads the ref only; its identity changes every render, so the mount-time copy is needed here — it reads the same ref
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   )
 
   /**
-   * 贴底的**缓动**版：内容长高不再瞬移 scrollTop，而是每帧向底部滑一段。
+   * The **eased** version of pinning to bottom: when content grows, scrollTop no longer teleports,
+   * but glides toward the bottom a stretch each frame.
    *
-   * 为什么要缓动——流式输出时每个 chunk 都让列表长高一点，瞬移贴底意味着视口
-   * 跟着 chunk 的节奏一跳一跳；模型吐字快时，一帧之间还可能落下好几个块级变化
-   * （组标题挂载、正文块边界、思考块换成工具气泡），高度一跳几十像素，看上去
-   * 就是频繁抖动。缓动把「贴底」从跟随 chunk 的节奏解耦成**跟随帧的节奏**：
-   * 每帧只走剩余距离的三成，再快的输出也是一段连续的滑动，跳变被抹平。
-   *
-   * 稳态下的滞后 ≈ 每帧增量 ÷ 0.3，正常吐字速度是几十像素以内——正在长出来的
-   * 那一截本来就在视口下沿，滞后不构成阅读问题；输出一停，滑几帧就精确落底
-   * （dist ≤ 0.5 才停）。已在滑时不重复起循环：本帧的 step 会读到最新的
-   * scrollHeight，下一次调用只是「确认还要继续滑」。
+   * Why easing: while streaming, each chunk grows the list a little; a teleport pin means the
+   * viewport hops along with the chunk's rhythm. When the model outputs fast, several block-level
+   * changes can land between frames (group title mount, body block boundary, thinking block
+   * swapped to a tool bubble), height jumping dozens of pixels, reading as frequent jitter.
+   * Easing decouples 'pin to bottom' from the chunk rhythm into a **frame rhythm**: each frame
+   * covers thirty percent of the remaining distance; however fast the output, the slide is one
+   * continuous motion, jumps smoothed out.
+   * Steady-state lag ≈ per-frame increment ÷ 0.3; normal output speed is within a few dozen
+   * pixels — the growing segment is already at the viewport lower edge, so lag is no reading
+   * problem; once output stops, a few frames glide to the exact bottom (stop only when dist ≤
+   * 0.5). Do not restart the loop while already gliding: this frame's step reads the latest
+   * scrollHeight; the next call is just 'confirm keep gliding'.
    */
   const glide = () => {
     if (glideRef.current !== null) return
@@ -280,22 +295,24 @@ export function useScrollFollow(
     glideRef.current = requestAnimationFrame(step)
   }
 
-  /** 跟随状态下，内容每长一点就向底部滑动；脱离之后一律不动（调用方按内容变化调它） */
+  /** While following, slide toward bottom as content grows; once detached, do not move (caller calls it on content change) */
   const stickToBottom = () => {
     if (!pinnedRef.current) return
     glide()
   }
 
   /**
-   * 内容**自己**长高时也贴底。
+   * Pin to bottom even when content grows **on its own**.
    *
-   * 调用方那个 effect 只在「消息 / 流式内容变了」时敲一下，而这两样之外还有一堆
-   * 会让内容长高的东西：Markdown 渲染完、图片解码完、mermaid 画完、工具卡异步展开、
-   * 字体加载完……它们都发生在 React 提交之后，没有任何一次渲染记得要再贴一次底。
-   * 结果就是「导师明明在跑、列表却停在上一条消息」——用户报的就是这个。
+   * The caller's effect taps only on 'message / streaming-content change'; beyond those there
+   * is a pile of things that grow content: Markdown finished rendering, images decoded, mermaid
+   * drawn, tool cards expanded async, fonts loaded… all happen after React commits, and no render
+   * remembers to pin again. The result was 'the mentor is clearly running, but the list stopped at
+   * the last message' — what the user reported.
    *
-   * 于是观察内容那一层的高度：只要还跟着最新（pinned），长高就继续滑。
-   * 内容变矮（思考块收起、工具卡折叠）不做事——那时底部离得更近，不需要滚。
+   * So observe the content layer's height: still following latest (pinned), keep gliding on
+   * growth. Content shrinking (thinking block collapsed, tool card folded) does nothing — the
+   * bottom is closer then, no scroll needed.
    */
   useEffect(() => {
     const el = contentRef?.current
@@ -304,16 +321,17 @@ export function useScrollFollow(
       const box = scrollRef.current
       if (!box) return
       /*
-        只记「长高」，不记「变矮」：变矮要留给 onScroll 去认——那里拿的是**上一次滚动时**
-        的高度，才知道 scrollTop 是被布局夹回去的。这里若把新高度先记下来，
-        紧接着那次滚动就再也看不出「矮了一截」，误判脱离的老毛病又回来了。
-      */
+       * Record only 'growth', not 'shrink': shrink is left for onScroll to recognize — there it takes
+       * the height **at the last scroll** to know scrollTop was clamped back by layout. If the new
+       * height were recorded here first, the next scroll could no longer tell 'shrank a bit', and the
+       * old false-detach bug comes back.
+       */
       if (box.scrollHeight > lastHeightRef.current) lastHeightRef.current = box.scrollHeight
       if (pinnedRef.current) glide()
     })
     ro.observe(el)
     return () => ro.disconnect()
-    // 这里读的全是 identity 稳定的 ref；glide 只认 ref，挂在首帧那一份上行为不变
+    // Everything read here is identity-stable ref; glide reads refs only, behavior is unchanged mounted on the first-frame copy
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [contentRef])
 
@@ -322,7 +340,7 @@ export function useScrollFollow(
     setPinned(false)
   }
 
-  /** 回到最新：平滑滚到底并恢复跟随 */
+  /** Back to latest: smooth scroll to bottom and restore follow */
   const restoreFollow = () => {
     pinnedRef.current = true
     setPinned(true)
@@ -331,11 +349,13 @@ export function useScrollFollow(
   }
 
   /**
-   * 新增消息专用：当前视口离底部 ≤400px 时，主动落底并恢复跟随。
+   * New-message specific: when the current viewport is within 400px of the bottom, drop to
+   * bottom proactively and restore follow.
    *
-   * 与 stickToBottom 分开：那个只在已 pinned 时动，管的是流式长高；
-   * 这个是一次性的「新消息到了」判据，用户即使已经往上翻了几百像素，只要仍在
-   * 最新内容附近，就该接上新消息，而不是把他留在半路。
+   * Separate from stickToBottom: that one moves only when already pinned, owns streaming growth;
+   * this is a one-time 'new message arrived' criterion — even if the user scrolled up a few
+   * hundred pixels, as long as still near the latest content it should join the new message
+   * rather than being left halfway.
    */
   const stickToBottomIfNear = (): boolean => {
     const el = scrollRef.current
@@ -345,8 +365,9 @@ export function useScrollFollow(
   }
 
   /**
-   * 换会话 / 换频道：**立刻**落到底并恢复跟随（不走平滑动画）。
-   * 新列表的第一帧不该看到一段从顶上滑下来的动画；滚动位置也顺便归位。
+   * Switch conversation / channel: **immediately** drop to bottom and restore follow (no smooth
+   * animation). The first frame of the new list should not see an animation sliding down from the
+   * top; scroll position resets along the way too.
    */
   const resetFollow = () => {
     pinnedRef.current = true
@@ -356,12 +377,13 @@ export function useScrollFollow(
   }
 
   /**
-   * 滚轮累计到阈值就脱离自动滚动。
-   * 往下滚要把累计清零：那说明他正往回走，不该攒着上一次的额度把他踢出去。
+   * Wheel accumulates to the threshold and detaches auto-scroll.
+   * Scrolling down must clear the accumulation: that means the person is going back; the previous
+   * quota should not be kept to kick them out.
    */
   const onWheel = (e: React.WheelEvent<HTMLDivElement>) => {
-    // Ctrl / Cmd + 滚轮是调字号（见上面那个原生监听），不是滚动：
-    // 不拦的话它会被当成「往上滚」，把跟随判掉
+    // Ctrl / Cmd + wheel adjusts font size (see that native listener above), not scroll:
+    // otherwise it is treated as 'scrolling up' and follow is judged off
     if (e.ctrlKey || e.metaKey) return
     if (!pinnedRef.current) return
     const viewport = scrollRef.current?.clientHeight ?? 400
@@ -369,12 +391,14 @@ export function useScrollFollow(
   }
 
   /**
-   * 滚动位置的两种含义，都在这里读：
-   * 1. 回到离底部 32px 以内 → 恢复跟随（「我读完了」最自然的表达，不该逼用户去点那颗按钮；
-   *    留这点余量是因为内容一直在长，卡得刚好贴底会永远差一点点）；
-   * 2. 位置**往上走**了 → 脱离。我们的自动滚动只会往下（贴住底部），所以往上走一定是用户干的：
-   *    滚轮、拖滚动条、PageUp 都算。滚轮那一类交给滚轮自己的累计判据（见 onWheel）——
-   *    那里有「短时间内滚够了」的门槛，在这里再判一次会把触控板的轻微抖动也算成「想上去看」。
+   * Two meanings of scroll position, both read here:
+   * 1. Back within 32px of the bottom → restore follow ('I finished reading' is the most natural
+   *    expression; the user should not be forced to click that button; the margin exists because
+   *    content keeps growing — pinned exactly to bottom always falls a little short);
+   * 2. Position **went up** → detach. Our auto-scroll only goes down (pinned to bottom), so going
+   *    up must be the user: wheel, scrollbar drag, PageUp all count. The wheel kind goes to the
+   *    wheel's own accumulation criterion (see onWheel) — there is a 'enough within a short time'
+   *    threshold; judging again here would count the trackpad's slight jitter as 'want to go up'.
    */
   const onScroll = () => {
     const el = scrollRef.current
@@ -383,16 +407,18 @@ export function useScrollFollow(
     const prev = lastTopRef.current
     lastTopRef.current = top
     /*
-      内容**变矮**时（思考块收起、工具卡折叠、流式段落被合并重排）浏览器会把 scrollTop
-      夹回新的最大值——那是布局干的，不是用户往上翻。不认这一条，导师收口那一下内容
-      缩了一截就会被当成「他想往上看」，跟随从此断掉，此后每一轮都不再自动贴底。
-      阈值 2px：亚像素抖动不算。
-    */
+     * When content **shrinks** (thinking block collapsed, tool card folded, streaming segments
+     * merged and re-laid), the browser clamps scrollTop back to the new maximum — that is layout
+     * doing it, not the user scrolling up. Without recognizing this, the content shrinking a bit
+     * when the mentor wraps would be taken as 'he wants to look up', follow breaks off, and every
+     * later turn no longer pins to bottom automatically.
+     * Threshold 2px: sub-pixel jitter does not count.
+     */
     const height = el.scrollHeight
     const shrank = height < lastHeightRef.current - 2
     lastHeightRef.current = height
 
-    // 定位条：标出「现在读到哪一条」——最后一条已经越过视口顶部一点点的
+    // Locate rail: mark 'which line is read now' — the last one slightly past the viewport top
     let current: string | null = null
     for (const a of railAnchorsRef.current) if (a.top <= top + 24) current = a.id
     setRailActive(current)

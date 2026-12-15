@@ -1,16 +1,16 @@
 /**
- * 课堂的 XML 存储格式（`.lesson.xml`）与解析 / 序列化器。
+ * XML storage format (`.lesson.xml`) for the classroom, plus its parser / serializer.
  *
- * 为什么不是 JSON：课堂课件的正文是「一幕 HTML + 一串按时间排的动作」，
- * JSON 里 HTML 被转义成一整行，人工改一幕要在一屏反斜杠里找位置。XML 让
- * 舞台留在 CDATA、动作按标签一行一条：
+ * Why not JSON: the classroom body is "one HTML scene + a time-ordered action sequence"; in
+ * JSON the HTML is escaped onto one line, and hand-editing a scene means hunting through a
+ * screen of backslashes. XML keeps the stage in CDATA, one action per tag line:
  *
  * ```xml
- * <lesson version="1" id="course_…" title="极限的定义">
- *   <scene id="s1" title="开场" sfx="whoosh">
+ * <lesson version="1" id="course_…" title="Limit definition">
+ *   <scene id="s1" title="Opening" sfx="whoosh">
  *     <board><![CDATA[<div id="stage">…</div>]]></board>
  *     <actions>
- *       <speak>今天看一个反直觉的极限</speak>
+ *       <speak>Today let's look at a counterintuitive limit</speak>
  *       <visual verb="appear" target="stage"/>
  *       <wait duration="600"/>
  *     </actions>
@@ -18,14 +18,16 @@
  * </lesson>
  * ```
  *
- * 约定：
- * - 根标签 `lesson`（也接受 `unyra-lesson` / `classroom`，方便手写）；
- * - 每个 `<scene>` 的 `id` / `title` 必填，`sfx` 可选；
- * - 舞台是 `<board>`（别名 `<html>` / `<stage>`）里的 CDATA / 文本；
- * - 动作只允许 `speak` / `visual` / `wait` / 旧 `checkpoint`；
- * - `visual` 的常用参数写属性（verb/target/duration/x/y/scale/color/...），
- *   任意文本参数用 `<param name="text"><![CDATA[…]]></param>`；
- * - 解析器只做 XML → `LessonCourse`，业务校验仍交给 `auditCourse`。
+ * Conventions:
+ * - Root tag `lesson` (`unyra-lesson` / `classroom` also accepted, for hand-writing);
+ * - Each `<scene>` requires `id` / `title`, `sfx` optional;
+ * - Stage is the CDATA / text inside `<board>` (aliases `<html>` / `<stage>`);
+ * - Actions allow only `speak` / `visual` / `wait` / legacy `checkpoint`;
+ * - Common `visual` parameters are written as attributes
+ *   (verb/target/duration/x/y/scale/color/...),
+ *   arbitrary text parameters go in `<param name="text"><![CDATA[…]]></param>`;
+ * - The parser only does XML → `LessonCourse`; business validation stays with
+ *   `auditCourse`.
  */
 
 import type {
@@ -62,7 +64,7 @@ interface XmlNode {
   name: string
   attrs: Record<string, string>
   children: XmlNode[]
-  /** 直接文本 + CDATA；课堂只读 board / speak / param 的文本，不要求保留子节点顺序 */
+  /** Plain text + CDATA; the classroom only reads text of board / speak / param, node child order need not be preserved */
   text: string
 }
 
@@ -110,7 +112,7 @@ function parseNumber(raw: string): number | undefined {
   return Number.isFinite(n) ? n : undefined
 }
 
-/** `<visual>` 的属性与 `<param>` 子标签都收进同一份 params；数字按契约转 number */
+/** `<visual>` attributes and `<param>` child tags all go into the same params; numbers convert to number per contract */
 function paramsOf(el: XmlNode, warnings: string[], where: string): VisualParams | undefined {
   const out: VisualParams = {}
   let touched = false
@@ -208,9 +210,10 @@ function parseAction(el: XmlNode, warnings: string[], where: string): LessonActi
 }
 
 /**
- * 一个刻意做小的 XML 读取器：课堂格式只用到标签 / 属性 / 文本 / CDATA，
- * 但需要在 Electron 渲染器、测试 Node 环境和 Agent 沙箱里都能跑，所以不依赖
- * DOMParser。遇到未闭合标签、多个根元素、根外文本都会明确报错。
+ * A deliberately small XML reader: the classroom format only uses tags / attributes /
+ * text / CDATA, but it must run in the Electron renderer, the test Node env, and the agent
+ * sandbox, so it does not depend on DOMParser. Unclosed tags, multiple root elements, and
+ * text outside the root all raise an explicit error.
  */
 function parseXmlTree(text: string): { root: XmlNode | null; error?: string } {
   const stack: XmlNode[] = []
@@ -321,8 +324,8 @@ function parseXmlTree(text: string): { root: XmlNode | null; error?: string } {
 }
 
 /**
- * 解析一份课堂 XML。只做结构转换，不判断动词白名单 / target 是否存在 /
- * data-hidden 是否死锁——那些是 `auditCourse` 的活。
+ * Parse a classroom XML. Only structural conversion; it does not judge the verb whitelist
+ * / target existence / data-hidden deadlock — those are `auditCourse`'s job.
  */
 export function parseLessonXml(raw: string): LessonXmlParseResult {
   const warnings: string[] = []
@@ -412,7 +415,7 @@ export function parseLessonXml(raw: string): LessonXmlParseResult {
   }
 }
 
-/* ---------- 序列化 ---------- */
+/* ---------- Serialization ---------- */
 
 function escapeXmlText(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -477,7 +480,7 @@ function serializeAction(action: LessonAction, indent: string): string {
   return `${indent}<checkpoint${attrText('title', checkpoint.title)}${attrText('sfx', checkpoint.sfx)}/>`
 }
 
-/** 序列化成稳定、可手改的 XML；同样的 course 永远得到同样的文本 */
+/** Serialize to stable, hand-editable XML; the same course always yields the same text */
 export function serializeLessonXml(course: LessonCourse): string {
   const lines: string[] = []
   lines.push('<?xml version="1.0" encoding="UTF-8"?>')
@@ -498,7 +501,7 @@ export function serializeLessonXml(course: LessonCourse): string {
   return lines.join('\n') + '\n'
 }
 
-/** 空课堂的合法 XML 壳：用来给「新建课堂文件」和空课堂迁移兜底 */
+/** Legal XML shell for an empty classroom: fallback for "new classroom file" and empty-course migration */
 export function emptyLessonXml(title = '课堂'): string {
   return serializeLessonXml({
     courseId: `course_${Date.now()}`,

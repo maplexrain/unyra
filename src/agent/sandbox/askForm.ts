@@ -1,19 +1,22 @@
 /**
- * 这个文件负责什么：ask（结构化表单）入参的归一化与校验——模型给的自由对象 → AskFormPayload，
- * 以及把结果说给模型听时的 safeJson。校验规则全在这里：认不出就回一句能改的错。
+ * What this file owns: normalization and validation of ask (structured form) input — the free
+ * object the model gives → AskFormPayload, and safeJson for stating the result back to the
+ * model. All validation rules live here: when unrecognized, return an error the model can
+ * fix.
  */
 import { isProfileField, profileFieldList, type ProfileField } from '../../user/fields'
 import { asRecord, asText } from './refs'
 import type { AskFormPayload, AskOption, AskQuestion } from './types'
 
-/* ---------- ask 表单的归一化 ---------- *//** 表单的规模上限：题目超过一屏没人会答完，选项超过一排就该换简答 */
+/* ---------- ask form normalization ---------- *//** Form size cap: beyond one screen of questions nobody finishes them; once options exceed one row, switch to short answer */
 const ASK_MAX_QUESTIONS = 8
 const ASK_MAX_OPTIONS = 8
 
 /**
- * 把模型给的 ask 入参归一化成确定形状。没有 JSON Schema 可靠（execute 的参数是
- * 自由对象），所以校验全在这里：认不出就回一句能改的错——与 exam 的 parseQuestions
- * 同一条经验，报错要写到「第几题、哪个字段、该写成什么」。
+ * Normalize the ask input the model gives into a fixed shape. There is no reliable JSON Schema
+ * (execute's arguments are free objects), so all validation is here: unrecognized returns an
+ * error the model can fix — same lesson as exam's parseQuestions; the error must say "which
+ * question, which field, and what it should be written as".
  */
 export function normalizeAskForm(raw: unknown): { ok: true; form: AskFormPayload } | { ok: false; content: string } {
   const src = asRecord(raw)
@@ -26,7 +29,7 @@ export function normalizeAskForm(raw: unknown): { ok: true; form: AskFormPayload
   }
   const title = asText(src.title).trim().slice(0, 120)
   const questions: AskQuestion[] = []
-  /** 已出现的题目 id：when 只能引用**前面**的题（后面的答案还没发生） */
+  /** Question ids already seen: when may only reference **earlier** questions (later answers have not happened yet) */
   const knownIds = new Set<string>()
   for (const [i, rawQ] of rawQuestions.entries()) {
     const q = asRecord(rawQ)
@@ -57,7 +60,7 @@ export function normalizeAskForm(raw: unknown): { ok: true; form: AskFormPayload
         return { ok: false, content: `第 ${n} 题的 options 最多 ${ASK_MAX_OPTIONS} 项（收到 ${rawOptions.length} 项）` }
       }
       rawOptions.forEach((rawOpt, j) => {
-        // 两种写法都收：'选项文字' 与 { id, label }；id 没给就按 A/B/C 配
+        // Both forms accepted: 'option text' and { id, label }; when no id is given, assign A/B/C
         const label = typeof rawOpt === 'string' ? rawOpt.trim() : asText(asRecord(rawOpt).label).trim()
         const givenId = typeof rawOpt === 'string' ? '' : asText(asRecord(rawOpt).id).trim()
         const id = (givenId || String.fromCharCode(65 + j)).slice(0, 8)
@@ -130,8 +133,8 @@ export function normalizeAskForm(raw: unknown): { ok: true; form: AskFormPayload
     const id = (givenId || 'q' + n).slice(0, 32)
     if (knownIds.has(id)) return { ok: false, content: `第 ${n} 题的 id「${id}」与前面的题目重复了；每道题的 id 要唯一` }
     knownIds.add(id)
-    // userInfo：这一题的答案提交时直接写进画像（见 user/fields）。字段名写错就当场拒——
-    // 悄悄忽略的后果更糟：导师以为问到了，画像里其实一直是空的。
+    // userInfo: this question's answer is written straight into the profile on submit (see user/fields). A wrong field name is rejected on the spot —
+    // the worse outcome of silently ignoring it: the tutor thinks it asked, while the profile stays empty.
     let userInfo: ProfileField | undefined
     const rawField = asText(q.userInfo).trim()
     if (rawField) {
@@ -140,7 +143,7 @@ export function normalizeAskForm(raw: unknown): { ok: true; form: AskFormPayload
       }
       userInfo = rawField
     }
-    // required 字段已废：模型给了也忽略——用户想答哪题答哪题，留空不是错误
+    // The required field is obsolete: ignore it even when the model provides it — the user answers whichever questions they want; leaving blank is not an error
     questions.push({
       id,
       type,

@@ -1,14 +1,17 @@
 /**
- * 顶栏的日程入口（鼠标经过即展开今日日程）+ **到点提醒弹层**。
+ * Top-bar schedule entry (today's schedule expands on hover) + **due-reminder popup**.
  *
- * 两块内容共用一颗按钮，但时机不同：
- * - **悬停 tip**：今天还剩什么，以及「手动安排日程」那颗按钮（点开日程页签）；
- * - **提醒弹层**：到点时自动出现（不靠悬停），上面是事项本身与两颗收场按钮
- *   （知道了 / 隔一阵再提醒）。此时顶栏整体在渐变呼吸（见 styles/workspace.css
- *   的 .moji-schedule-glow，类挂在 Topbar 上，由工作区按 ringing 传下去）。
+ * The two contents share one button, but at different times:
+ * - **Hover tip**: what is left today, and the 'manually schedule' button (opens the
+ *   schedule tab);
+ * - **Reminder popup**: appears automatically when due (not on hover), with the item
+ *   itself and two teardown buttons (got it / remind later). The whole top bar breathes
+ *   with a gradient then (see styles/workspace.css's .moji-schedule-glow; class is on
+ *   Topbar, passed down by the workspace according to ringing).
  *
- * 组件是纯展示的：今日清单、当前时刻、正在响的那一条与全部回调都由 props 传入。
- * 它不读 store、不碰音频——提醒引擎在 workspace/useScheduleFlow，铃声在 lib/scheduleSound。
+ * The component is presentational: today's list, current time, the ringing entry and
+ * all callbacks come via props. It reads no store and touches no audio — the reminder
+ * engine is workspace/useScheduleFlow, the ring tone in lib/scheduleSound.
  */
 
 import { BellRing, CalendarClock, CalendarPlus, Check, ChevronRight, Clock } from 'lucide-react'
@@ -21,25 +24,25 @@ import {
 } from '../../learn/schedule'
 import { t } from '../../i18n'
 
-/** 指针离开后延后这么久再收：按钮与面板之间有一道 pt-1 的缝（与专注模式一致） */
+/** Close this long after the pointer leaves: there is a pt-1 gap between button and panel (same as focus mode) */
 const HOVER_CLOSE_MS = 90
-/** 退场时长，与 index.css 的 .moji-wipe-corner-out 对齐 */
+/** Exit duration, aligned with index.css's .moji-wipe-corner-out */
 const PANEL_EXIT_MS = 160
-/** tip 里最多列几条：再多就不叫「简单显示今日日程」了 */
+/** Max entries listed in the tip: any more stops being 'just show today's schedule' */
 const TIP_ROWS = 5
 
 export interface ScheduleButtonProps {
-  /** 今天的全部日程（含已完成的；按开始时间升序） */
+  /** All of today's schedule (including completed; sorted by start time ascending) */
   today: ScheduleItem[]
-  /** 当前时刻（由工作区每秒推一次；只用来算「已错过 / 进行中」） */
+  /** Current time (pushed once per second by the workspace; only used to compute 'missed / in progress') */
   now: number
-  /** 此刻正在响的那一条；null = 没在响 */
+  /** The entry ringing right now; null = not ringing */
   ringing: ScheduleItem | null
-  /** 打开日程安排页签（tip 里的「手动安排日程」与提醒弹层里的「打开日程表」都走它） */
+  /** Open the schedule tab (both the tip's 'manually schedule' and the reminder popup's 'open schedule' go through it) */
   onOpen: () => void
-  /** 用户确认（知道了） */
+  /** User confirms (got it) */
   onComplete: (id: string) => void
-  /** 隔一阵再提醒（分钟） */
+  /** Remind again after a while (minutes) */
   onSnooze: (id: string, minutes: number) => void
 }
 
@@ -62,7 +65,7 @@ export default function ScheduleButton({
   const rest = today.length - shown.length
 
   return (
-    // no-drag：本组件在顶栏的可拖拽区里；面板是浮层，上面每一寸都该响应指针
+    // no-drag: this component sits in the top bar's draggable region; the panel is an overlay, every inch of it should respond to the pointer
     <div className="no-drag relative shrink-0" {...wrapProps}>
       <button
         type="button"
@@ -91,7 +94,7 @@ export default function ScheduleButton({
                   : 'text-ink-faint group-hover:text-ink'
             }
           />
-          {/* 今日未完成数：一个点太模糊，数字才说得清「还有几件」 */}
+          {/* Today's pending count: a dot is too vague; a number makes 'how many are left' legible */}
           {!ringing && pending.length > 0 && (
             <span className="absolute -top-1.5 -right-2 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-seal px-0.5 text-[8.5px] font-semibold leading-none text-white">
               {pending.length > 9 ? '9+' : pending.length}
@@ -107,7 +110,7 @@ export default function ScheduleButton({
         <span className="shrink-0 text-[12px]">{t('日程')}</span>
       </button>
 
-      {/* ---------- 悬停 tip：今天的清单 ---------- */}
+      {/* ---------- Hover tip: today's list ---------- */}
       {mounted && !ringing && (
         <div className="absolute right-0 top-full z-30 pt-1.5">
           <div
@@ -192,7 +195,7 @@ export default function ScheduleButton({
         </div>
       )}
 
-      {/* ---------- 提醒弹层：到点自动出现 ---------- */}
+      {/* ---------- Reminder popup: appears automatically when the time comes ---------- */}
       {ringing && (
         <div className="absolute right-0 top-full z-40 pt-1.5">
           <div className="moji-in-down w-[344px] rounded-lg border border-seal/45 bg-card/97 p-3.5 shadow-[0_16px_44px_rgba(31,27,23,0.28)] backdrop-blur-md">

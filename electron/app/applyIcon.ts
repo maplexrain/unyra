@@ -1,20 +1,20 @@
 /**
- * 这个文件负责把一枚画好的图标（渲染层由 lib/appIcon 从 logo.svg 画出）应用到窗口与托盘上。
+ * Applies a rendered icon (drawn by the renderer's lib/appIcon from logo.svg) to the window and tray.
  *
- * 为什么从 icon.ts 里搬出来：这一件事要同时碰窗口（任务栏 / Alt-Tab）与托盘，
- * 而 icon.ts 又要给托盘那边提供 appIcon()——两边互相 import 就成环。
- * 拆开之后方向是单向的：applyIcon → tray → icon。
+ * Why it was moved out of icon.ts: this one task touches both the window (taskbar / Alt-Tab) and the
+ * tray, while icon.ts also has to expose appIcon() to the tray side — importing each other would
+ * create a cycle. After the split the dependency direction is one-way: applyIcon → tray → icon.
  *
- * icon.ts 仍然把原名转出去（`export { applyAppIcon } from './applyIcon'`），
- * 从那里取用它的调用方（electron/app/ipc.ts）不受影响。
+ * icon.ts still re-exports the original name (`export { applyAppIcon } from './applyIcon'`), so
+ * callers that import from there (electron/app/ipc.ts) are unaffected.
  */
 import { app, BrowserWindow } from 'electron'
 import { currentTray } from './tray'
 
 /**
- * 把一枚画好的图标同时应用到窗口（任务栏 / Alt-Tab）与托盘。
- * Windows 走窗口图标；macOS 的 dock 图标走 app.dock（按平台惯例任务栏/坞站图标
- * 通常固定，这里听用户的：跟主题一起换）。
+ * Apply a rendered icon to both the window (taskbar / Alt-Tab) and the tray.
+ * On Windows the window icon is used; on macOS the dock icon goes through app.dock (platform
+ * convention usually pins the dock icon, but here it follows the user: it swaps with the theme).
  */
 export function applyAppIcon(image: Electron.NativeImage): void {
   if (process.platform === 'darwin') {
@@ -24,6 +24,6 @@ export function applyAppIcon(image: Electron.NativeImage): void {
   for (const win of BrowserWindow.getAllWindows()) {
     if (!win.isDestroyed()) win.setIcon(image)
   }
-  // 托盘按 16px 出图（与 createTray 的口径一致）
+  // Tray icons are rendered at 16px (same sizing as createTray)
   currentTray()?.setImage(image.resize({ width: 16, height: 16 }))
 }

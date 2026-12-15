@@ -25,7 +25,7 @@ export function InfoTab({
   onToast = () => {},
 }: {
   entity: AgentEntity
-  /** 合并 profile 覆盖；外部智能体的名称 / 描述 / 头像都走这里 */
+  /** Merge profile overrides; the external agent's name / description / avatar all go through here */
   onChange?: (patch: Partial<AgentProfile>) => void
   onToast?: (msg: string) => void
 }) {
@@ -43,7 +43,7 @@ export function InfoTab({
     setEditing(null)
   }, [entity.id, entity.name, entity.bio])
 
-  /** 名称 / 描述保存：profile 立即生效，agent.json 同步一份，重置 profile 后仍能读回 */
+  /** Save name / description: profile takes effect immediately, agent.json is synced as a copy, and after resetting the profile it can still be read back */
   const commitName = (): void => {
     setEditing(null)
     if (!external) return

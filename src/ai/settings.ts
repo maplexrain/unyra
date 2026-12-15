@@ -1,22 +1,24 @@
 /**
- * AI 设置：多提供商 × 每提供商多模型，外加一组「全局」选择。
+ * AI settings: multiple providers × multiple models per provider, plus a set of 'global'
+ * selections.
  *
- * 为什么这样分：
- * - **提供商**是接入单位（一家服务、一把 Key、一个 baseUrl）；
- * - **模型**是它的成员，一家提供商可以配多个模型，随时切换；
- * - **全局提供商 / 全局模型 / 全局思考等级**是「当前默认用什么」，
- *   是所有 AI 功能的共同基底——超级导师、描述生成、短释义、出题阅卷，
- *   以及日后新加的 AI 小功能都从这里取默认值，不需要各自再配一遍。
+ * Why split this way:
+ * - **Provider** is the integration unit (one service, one key, one baseUrl);
+ * - **Model** is its member; one provider may configure several models, switched at any time;
+ * - **global provider / global model / global thinking tier** is 'what is used by default' —
+ *   the common base of every AI feature: super tutor, description generation, short glosses,
+ *   exam authoring and grading, and any future AI feature take defaults from here, no need to
+ *   configure each again.
  *
- * 存储结构（v3）：
+ * Storage shape (v3):
  *   { version, providers: [{ id, label, baseUrl, apiKey, models: string[], extraHeaders }],
  *     global: { providerId, model, effort } }
  *
- * 兼容：老版本（v1 只有 apiKey/chatModel，v2 是 activeId + providers[].chatModel）
- * 都会在加载时迁移过来，用户的 Key 与自定义模型不会丢。
+ * Compatibility: older versions (v1 had only apiKey/chatModel; v2 was activeId +
+ * providers[].chatModel) are migrated on load; the user's key and custom models are not lost.
  *
- * 设置属于「用户级」：跟当前用户走，落在其 setting.yaml 的 ai 一片里
- * （见 lib/userSettings）。
+ * Settings are 'user-level': follow the current user, stored in the ai slice of their
+ * setting.yaml (see lib/userSettings).
  */
 
 import {
@@ -67,26 +69,27 @@ export type {
   FilesApiConfig,
 } from './capabilitySettings'
 
-/** 一个模型条目：不只是模型名，还带请求与展示需要的元信息 */
+/** One model entry: not just the model name, but also the metadata needed for requests and display */
 export interface ModelEntry {
-  /** 请求时发给服务端的模型 ID（如 deepseek-chat、claude-sonnet-4-5） */
+  /** Model ID sent to the server on request (e.g. deepseek-chat, claude-sonnet-4-5) */
   id: string
-  /** 界面显示名；留空则直接用 id */
+  /** Display name in the UI; empty falls back to the id itself */
   name: string
-  /** 上下文窗口（token）；0 表示未知 */
+  /** Context window (tokens); 0 means unknown */
   contextWindow: number
-  /** 支持的输入模态。目前只做能力声明与展示，图片仍按纯文本路径发送 */
+  /** Supported input modalities. For now it is declared and displayed only; images still go over the plain-text path */
   inputModalities: InputModality[]
   /**
-   * 这个模型的思考档位映射（见 EffortMap）。聚合平台一个提供商下混着多家模型，
-   * 各家认的档位不一样——映射就得能配到模型级；同名键覆盖提供商级的配置。
+   * Thinking-tier mapping for this model (see EffortMap). An aggregation platform mixes several
+   * vendors under one provider, each recognizing different tiers — so the mapping must be
+   * configurable at model level; same-named keys override the provider-level config.
    */
   effortMap?: EffortMap
 }
 
 /**
- * 上下文窗口的快捷规格：填模型时一键填入，省得手敲数字。
- * 覆盖当前主流规格（128K / 256K / 1M / 2M）。
+ * Quick context-window presets: filled in one click when entering a model, saving typing the
+ * numbers by hand. Cover the current mainstream sizes (128K / 256K / 1M / 2M).
  */
 export const CONTEXT_PRESETS: Array<{ label: string; value: number }> = [
   { label: '128K', value: 128_000 },
@@ -95,121 +98,130 @@ export const CONTEXT_PRESETS: Array<{ label: string; value: number }> = [
   { label: '2M', value: 2_000_000 },
 ]
 
-/** 单个提供商的配置（内置与自定义共用这一份结构） */
+/** Config of one provider (built-in and custom share this shape) */
 export interface ProviderConfig {
-  /** 内置提供商用预设的固定 id；自定义提供商为 'custom:<uuid>' */
+  /** Built-in providers use the preset's fixed id; custom providers are 'custom:<uuid>' */
   id: string
   /**
-   * provider = 用内置预设；custom = 用户自己配的。
+   * provider = using a built-in preset; custom = configured by the user themselves.
    *
-   * 为什么要显式存这一位、而不靠 id 前缀推断：配置页里可以把「内置」就地改成
-   * 「自定义」（改选自定义兼容格式）。这时若只认 id 前缀，这条配置仍会被当成
-   * 内置，协议与地址又走回预设——用户改了等于没改。以显式字段为准，两种来源
-   * 才不会再混。
+   * Why store this bit explicitly instead of inferring from the id prefix: the config page can
+   * switch a 'built-in' to 'custom' in place (re-pick a custom compatibility format). If only
+   * the id prefix were trusted, that entry would still be treated as built-in, and protocol and
+   * address would go back to the preset — the user's change would be no change. The explicit
+   * field wins, so the two sources no longer mix.
    */
   kind: 'provider' | 'custom'
   /**
-   * 兼容格式 / 协议覆盖。自定义提供商必选其一；内置提供商默认留空，
-   * 只有预设显式声明了 `protocols`（OpenAI 官方的 Chat Completions /
-   * Responses）时才允许用户选一条并记在这里。
+   * Compatibility format / protocol override. A custom provider must pick one; built-in
+   * providers default to empty, and the user is allowed to pick one and record it here only when
+   * the preset explicitly declares `protocols` (official OpenAI's Chat Completions /
+   * Responses).
    */
   compat?: ProviderProtocol
-  /** 自定义提供商的显示名；内置提供商留空则显示预设名 */
+  /** Display name for a custom provider; empty for a built-in shows the preset name */
   label: string
-  /** API 根地址；内置提供商留空表示用预设的默认值 */
+  /** API root address; empty for a built-in means use the preset default */
   baseUrl: string
   apiKey: string
-  /** 该提供商下已配置的模型；第一个作为它的默认模型 */
+  /** Models configured under this provider; the first is its default model */
   models: ModelEntry[]
   /**
-   * API 版本。只有声明了该字段的预设才会用（如 Anthropic 的
-   * anthropic-version）；留空则用协议默认值。
+   * API version. Used only by presets that declare this field (e.g. Anthropic's
+   * anthropic-version); empty uses the protocol default.
    */
   apiVersion?: string
   /**
-   * 单轮输出上限。只有声明了该字段的预设才会用（如 Command Code 网关的硬上限）；
-   * 留空则用预设默认值。
+   * Per-turn output cap. Used only by presets that declare this field (e.g. the Command Code
+   * gateway's hard cap); empty uses the preset default.
    */
   maxTokens?: number
-  /** 额外请求头（部分网关要求 App 标识等） */
+  /** Extra request headers (some gateways require an App identifier, etc.) */
   extraHeaders?: Record<string, string>
-  /** 该提供商的特殊请求参数配置（覆盖预设） */
+  /** This provider's special request parameter config (overrides the preset) */
   quirks?: ProviderQuirks
   /**
-   * 这家提供商的思考档位映射（见 EffortMap）。同名键覆盖内置预设的映射，
-   * 又被模型级（ModelEntry.effortMap）覆盖——级联合成在 resolveProvider / resolveGlobal。
+   * Thinking-tier mapping for this provider (see EffortMap). Same-named keys override the built-in
+   * preset's mapping, and are in turn overridden at model level (ModelEntry.effortMap) — cascade
+   * composition in resolveProvider / resolveGlobal.
    */
   effortMap?: EffortMap
   /**
-   * 服务端工具基础开关（联网搜索 / 阅读链接，DeepSeek 的 server-side tools）。
-   * 只有声明了它的预设（当前仅 DeepSeek）才在设置页展示开关；未设置时回落预设默认值
-   * （DeepSeek 预设兜底全开），别的提供商没有这个字段、开关组件也不渲染。
+   * Base toggle for server-side tools (web search / read URL, DeepSeek's server-side tools).
+   * Only presets that declare it (currently DeepSeek only) show the toggle on the settings page;
+   * when unset it falls back to the preset default (DeepSeek preset defaults to all on); other
+   * providers have no such field and the toggle component is not rendered.
    */
   serverTools?: ServerToolConfig
   /**
-   * Files API 开关（可选能力：有的提供商提供云端文件上传与引用，有的没有）。
-   * 高级配置里始终可以开关；DeepSeek 预设兜底为开（开箱即用），其余默认关。
+   * Files API toggle (optional capability: some providers offer cloud file upload and
+   * reference, some do not). It can always be toggled in advanced config; the DeepSeek preset
+   * defaults to on (out of the box), the rest off.
    */
   files?: FilesApiConfig
 }
 
-/** 全局默认：所有 AI 功能的共同起点 */
+/** Global default: the common starting point of every AI feature */
 export interface GlobalSelection {
-  /** 全局提供商 id */
+  /** Global provider id */
   providerId: string
-  /** 全局模型 ID；空串表示用该提供商的第一个模型 */
+  /** Global model ID; empty string means use that provider's first model */
   model: string
   /**
-   * 思考程度。**全局设置且全应用唯一**，不绑提供商也不绑模型——
-   * 它与模型列表同级，改一处即对所有 AI 功能生效。
-   * 它就是输入框右下角那个滑条：聊天轮与工作流轮都用它（工作流曾经有独立的三态
-   * 配置，2026-10-25 删除——档位翻面会让服务商整体换缓存引擎，见 learn/effortGuard）。
+   * Thinking depth. **Global and unique across the app**, bound to no provider and no model —
+   * it sits at the same level as the model list; changing one place takes effect for every AI
+   * feature. It is the slider at the bottom-right of the input box: both chat turns and
+   * workflow turns use it (the workflow previously had an independent three-state config, removed
+   * 2026-10-25 — flipping the tier makes the vendor switch the whole cache engine, see
+   * learn/effortGuard).
    */
   effort: ReasoningEffort
 }
 
-/** 网络搜索设置：目前仅支持 DeepSeek 官方搜索服务 */
+/** Web search settings: currently supports DeepSeek's official search service only */
 export interface WebSearchSettings {
-  /** 搜索引擎服务商，目前仅支持 deepseek */
+  /** Search-engine vendor; currently supports deepseek only */
   provider: 'deepseek'
-  /** 自定义 API Key。若留空或未填写，则自动复用已配置的 DeepSeek 提供商的 Key */
+  /** Custom API key. When empty or not filled, the configured DeepSeek provider's key is reused automatically */
   apiKey?: string
 }
 
 export interface AiSettings {
-  /** 存储格式版本：1 / 2（历史格式）/ 3（当前） */
+  /** Storage format version: 1 / 2 (legacy format) / 3 (current) */
   version?: number
   providers: ProviderConfig[]
   global: GlobalSelection
   search?: WebSearchSettings
-  /** 能力接入（TTS / STT / OCR，见 ai/capabilitySettings）；缺省回落默认值 */
+  /** Capability integration (TTS / STT / OCR, see ai/capabilitySettings); missing falls back to default */
   capabilities?: AiCapabilities
 }
 
-/** 当前存储格式版本 */
+/** Current storage format version */
 const VERSION = 3
 
 /**
- * 老版本的默认模型名：**只在从旧版本迁移时**视为「用户从未自己选过」而丢弃。
- * 只收历史默认值——deepseek-reasoner 之类是用户主动选的，必须原样保留。
+ * Legacy default model names: treated as 'the user never picked one' and dropped **only when
+ * migrating from an old version**. Only historical defaults are collected — something like
+ * deepseek-reasoner was chosen actively by the user and must be kept verbatim.
  *
- * 这里不能放当前仍在用的模型名，尤其不能放 deepseek-flash：它是建号时预置的
- * 默认模型，一旦进了这个集合就会被规范化顺手删掉。也正因如此，这套规则只能
- * 用在一次性迁移上，不能用在日常读写上（见 normalizeConfig 的 dropLegacyDefaults），
- * 否则用户手填的同名模型也会在保存的一瞬间消失。
+ * Do not put still-used model names here, especially deepseek-flash: it is the default model
+ * pre-set on account creation; once in this set it gets deleted by normalization. That is why
+ * this rule applies to one-time migration only, not daily read/write (see dropLegacyDefaults in
+ * normalizeConfig); otherwise a model the user typed manually also disappears the moment it is
+ * saved.
  */
 const LEGACY_DEFAULT_MODELS = new Set(['deepseek-v4-pro'])
 
-/** 自定义提供商的 id 前缀 */
+/** Id prefix for custom providers */
 export const CUSTOM_PREFIX = 'custom:'
 
-/** 这条配置是不是用户自建的（以内置的 kind 字段为准，不靠 id 前缀猜） */
+/** Whether this config is user-built (per the built-in kind field, not guessed from the id prefix) */
 export const isCustomConfig = (c: ProviderConfig): boolean => c.kind === 'custom'
 
-/** id 是否形如自定义提供商（仅用于生成/识别 id 形态） */
+/** Whether the id looks like a custom provider's (used only to generate/recognize the id shape) */
 export const isCustomId = (id: string): boolean => id.startsWith(CUSTOM_PREFIX)
 
-/* ---------- 构造与规范化 ---------- */
+/* ---------- Construction and normalization ---------- */
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '')
 
@@ -223,7 +235,7 @@ const cleanHeaders = (v: unknown): Record<string, string> | undefined => {
   return Object.keys(out).length ? out : undefined
 }
 
-/** 造一个模型条目：缺的元信息给合理默认值 */
+/** Build a model entry: missing metadata gets reasonable defaults */
 export function makeModelEntry(id: string, patch: Partial<ModelEntry> = {}): ModelEntry {
   return {
     id: id.trim(),
@@ -235,15 +247,17 @@ export function makeModelEntry(id: string, patch: Partial<ModelEntry> = {}): Mod
 }
 
 /**
- * 老版本把预设当成「已内置的提供商」，会直接出现 deepseek / moonshot 等条目。
- * 现在预设只是创建模板，因此这些老条目要转成**用户自己的提供商**：
- * 继承预设的地址与协议（记为 compat），名字也沿用预设名，
- * 这样用户原有的 Key 与模型照旧可用，而列表里不会再有「凭空出现」的提供商。
+ * Older versions treated presets as 'built-in providers', so entries like deepseek / moonshot
+ * appeared directly. Now a preset is only a creation template, so these legacy entries are
+ * converted into **the user's own provider**: inherit the preset's address and protocol
+ * (recorded as compat), and keep the preset's name too — the user's existing key and models
+ * still work, while the list no longer has providers that 'appeared out of thin air'.
  *
- * 注意它只该对旧数据生效（enabled=false 时原样返回）：当前版本里
- * 「从预设创建提供商」本来就会写出一条 id 等于预设 id 的配置，
- * 那是用户自己建的，不能被这里改写成自定义提供商——
- * 改写的后果是设置页里预设不再高亮、还多出一个地址输入框。
+ * Note it should apply to legacy data only (returned as-is when enabled=false): in the current
+ * version 'create a provider from a preset' already writes an entry whose id equals the preset
+ * id; that is the user's own creation and must not be rewritten into a custom provider here —
+ * the consequence would be the preset no longer highlighted on the settings page, plus an extra
+ * address input box.
  */
 function migrateBuiltinToCustom(c: ProviderConfig, enabled: boolean): ProviderConfig {
   if (!enabled || c.kind !== 'provider') return c
@@ -252,7 +266,7 @@ function migrateBuiltinToCustom(c: ProviderConfig, enabled: boolean): ProviderCo
   return {
     ...c,
     kind: 'custom',
-    // 预设的协议直接写成兼容格式；预设都是 openai 兼容，commandcode 除外
+    // The preset's protocol is written directly as the compatibility format; presets are all openai-compatible except commandcode
     compat: preset.protocol === 'commandcode' ? 'openai' : (preset.protocol ?? 'openai'),
     label: c.label.trim() || preset.label,
     baseUrl: c.baseUrl.trim() || preset.baseUrl,
@@ -260,20 +274,23 @@ function migrateBuiltinToCustom(c: ProviderConfig, enabled: boolean): ProviderCo
 }
 
 /**
- * 建号时预置的默认模型：DeepSeek Flash。
- * 元信息（1M 上下文、带视觉）写在预设的 knownModels 里，这里只认 ID，免得两处各写一份。
+ * Default model pre-set on account creation: DeepSeek Flash.
+ * Metadata (1M context, vision) lives in the preset's knownModels; only the ID is recognized
+ * here, so the two places do not each write a copy.
  */
 export const DEFAULT_MODEL_ID = 'deepseek-flash'
 
 /**
- * 建号时填了 Key 就走这条：按默认提供商（DeepSeek 官方）建一条配置，
- * 并预置 deepseek-flash（1M 上下文、带视觉）。
+ * Runs when a key is filled on account creation: build one config from the default provider
+ * (DeepSeek official), and pre-set deepseek-flash (1M context, vision).
  *
- * 形态与设置页「从预设创建提供商」完全一致（id 用预设 id、kind 为 provider、
- * 地址留空交给预设）：这样设置页里预设是高亮的、不会多出一个地址输入框，
- * 「获取模型列表」「测试连接」也都走预设声明的端点。
+ * The shape is exactly the same as 'create provider from preset' on the settings page (id uses
+ * the preset id, kind is provider, address left to the preset): this way the preset is
+ * highlighted on the settings page, no extra address input box appears, and 'fetch model list'
+ * and 'test connection' both go through the endpoint the preset declares.
  *
- * 这是「填了才创建，不填就不创建」的具体实现——见 App.tsx 的 handleCreateUser。
+ * This is the concrete implementation of 'create only when filled, otherwise not' — see
+ * handleCreateUser in App.tsx.
  */
 export function createDefaultProvider(apiKey: string): ProviderConfig {
   const preset = presetOf(DEFAULT_PROVIDER_ID)
@@ -281,7 +298,7 @@ export function createDefaultProvider(apiKey: string): ProviderConfig {
     id: preset?.id ?? DEFAULT_PROVIDER_ID,
     kind: 'provider',
     label: '',
-    // 预设已内置地址，留空即可（baseUrlOf 会取预设的）
+    // The preset already bundles the address; leave it empty (baseUrlOf takes the preset's)
     baseUrl: '',
     apiKey,
     models: [],
@@ -302,8 +319,9 @@ export function createDefaultProvider(apiKey: string): ProviderConfig {
 }
 
 /**
- * 按模型 ID 自动补全元信息（显示名、上下文与模态），供「添加模型」时用。
- * 数据来自当前提供商的预设（或全局预设），查不到就原样返回。
+ * Auto-complete metadata (display name, context, modality) by model ID, for use when adding
+ * a model. Data comes from the current provider's preset (or the global preset); returned
+ * as-is when not found.
  */
 export function withKnownModelMeta(c: ProviderConfig, entry: ModelEntry): ModelEntry {
   const known = knownModelOf(c.id, entry.id)
@@ -323,8 +341,10 @@ export function withKnownModelMeta(c: ProviderConfig, entry: ModelEntry): ModelE
 }
 
 /**
- * 思考档位映射的落盘清洗：键必须是四档之一，值必须是非空字符串（'omit' 也算）。
- * 键拼错、值留空的一律丢掉——半张映射表比没有更糟，缺档会回落协议默认。
+ * Persistence cleaning of the thinking-tier mapping: the key must be one of the four tiers,
+ * the value a non-empty string ('omit' counts). Misspelled keys and empty values are dropped
+ * outright — a half mapping table is worse than none; a missing tier falls back to the protocol
+ * default.
  */
 function cleanEffortMap(raw: unknown): EffortMap | undefined {
   if (!raw || typeof raw !== 'object') return undefined
@@ -341,7 +361,8 @@ function cleanEffortMap(raw: unknown): EffortMap | undefined {
 }
 
 /**
- * 提供商特殊参数（Quirks）的清洗：过滤非法字段与空值，保证落盘与运行时结构一致。
+ * Cleaning of provider special parameters (quirks): filter illegal fields and empty values,
+ * keeping on-disk and runtime structure consistent.
  */
 function cleanQuirks(raw: unknown): ProviderQuirks | undefined {
   if (!raw || typeof raw !== 'object') return undefined
@@ -393,7 +414,7 @@ function cleanQuirks(raw: unknown): ProviderQuirks | undefined {
   return any ? quirks : undefined
 }
 
-/** 把任意来源的数据规范成一个模型条目；字符串视为「只有 ID 的旧数据」 */
+/** Normalize data from any source into a model entry; a string is treated as 'legacy data with ID only' */
 function normalizeModel(raw: unknown): ModelEntry | null {
   if (typeof raw === 'string') {
     const id = raw.trim()
@@ -412,7 +433,7 @@ function normalizeModel(raw: unknown): ModelEntry | null {
       : 0
   let name = str(r.name)
 
-  // 修复历史遗留：deepseek-flash 曾被错误预设为 128k 单模态，自动升级为 1M 视觉多模态
+  // Fix a legacy issue: deepseek-flash was once wrongly preset to 128k single-modality; auto-upgrade to 1M vision multimodal
   if (id === DEFAULT_MODEL_ID) {
     if (contextWindow === 128000 || contextWindow === 0) {
       contextWindow = 1_000_000
@@ -430,17 +451,17 @@ function normalizeModel(raw: unknown): ModelEntry | null {
     id,
     name,
     contextWindow,
-    // 任何模型都至少能收文本；漏填按纯文本处理
+    // Any model can accept text at minimum; a missing entry is treated as plain text
     inputModalities: modalities.length ? [...new Set(modalities)] : ['text'],
     ...(effortMap ? { effortMap } : {}),
   }
 }
 
-/** 一条新配置：字段留空，实际取值回落到预设的默认值 */
+/** A new config: fields left empty, actual values fall back to the preset defaults */
 export function blankConfig(id: string, patch: Partial<ProviderConfig> = {}): ProviderConfig {
   return {
     id,
-    // 预设 id 视为内置；调用方要建自定义请用 newCustomProvider
+    // A preset id counts as built-in; to build a custom one the caller uses newCustomProvider
     kind: isCustomId(id) ? 'custom' : 'provider',
     label: '',
     baseUrl: '',
@@ -450,7 +471,7 @@ export function blankConfig(id: string, patch: Partial<ProviderConfig> = {}): Pr
   }
 }
 
-/** 新建一个自定义提供商（用户点「新增提供商」走这条） */
+/** Create a new custom provider (the user clicks 'add provider' through this) */
 export function newCustomProvider(opts: {
   compat: ProviderProtocol
   label: string
@@ -474,19 +495,19 @@ const COMPAT_LABEL_FALLBACK: Record<ProviderProtocol, string> = {
   commandcode: 'Command Code',
 }
 
-/** 只有填了 Key 才算配置好 */
+/** Only when a key is filled counts as configured */
 export const isConfigured = (c: ProviderConfig | null | undefined): boolean =>
   !!c && c.apiKey.trim() !== ''
 
 /**
- * 该配置的线上协议。
- * 自定义提供商看自己选的兼容格式；内置提供商默认看预设，
- * 但预设显式允许多协议时（目前是 OpenAI 官方的 openai / responses），
- * 用户选过的 compat 优先——这才能在不改预设的情况下切到 Responses。
+ * This config's online protocol. A custom provider looks at its chosen compatibility format;
+ * a built-in provider defaults to the preset, but when the preset explicitly allows multiple
+ * protocols (currently official OpenAI's openai / responses), the user's picked compat wins —
+ * this is how Responses can be switched to without changing the preset.
  */
 export function protocolOf(c: ProviderConfig): ProviderProtocol {
   if (isCustomConfig(c)) {
-    // 老的自定义配置可能没有 compat，按最常见的 openai 兜底
+    // Legacy custom configs may lack compat; fall back to the most common openai
     return c.compat && COMPAT_PROTOCOLS.includes(c.compat) ? c.compat : 'openai'
   }
   const preset = presetOf(c.id)
@@ -494,7 +515,7 @@ export function protocolOf(c: ProviderConfig): ProviderProtocol {
   return preset?.protocol ?? 'openai'
 }
 
-/** 该配置实际使用的 baseUrl：自定义用自己的，内置留空时用预设默认值 */
+/** The baseUrl this config actually uses: a custom provider uses its own; a built-in with an empty field uses the preset default */
 export function baseUrlOf(c: ProviderConfig): string {
   const own = c.baseUrl.trim()
   if (own) return own
@@ -509,7 +530,7 @@ const COMPAT_META_BASE: Record<ProviderProtocol, string> = {
   commandcode: 'https://api.commandcode.ai',
 }
 
-/** 该配置的显示名 */
+/** This config's display name */
 export function labelOf(c: ProviderConfig): string {
   const custom = c.label.trim()
   if (custom) return custom
@@ -517,40 +538,42 @@ export function labelOf(c: ProviderConfig): string {
 }
 
 /**
- * 一个提供商已配置的模型。
+ * A provider's configured models.
  *
- * **只用用户自己配的那些**，不再回落到预设——预设里的模型不算已配置，
- * 否则会出现「预设带的两个模型删不掉」这种怪事（删完又被补回来）。
- * 预设的 knownModels 只在「键入模型 ID 时自动补全元信息」时用。
+ * **Only those the user themselves configured**, no longer falling back to the preset — models
+ * in the preset do not count as configured, otherwise the oddity appears where 'the two models
+ * bundled with the preset cannot be deleted' (deleted, then added back). The preset's
+ * knownModels is used only for auto-completing metadata when a model ID is typed.
  */
 export function modelEntriesOf(c: ProviderConfig): ModelEntry[] {
   return c.models.filter((m) => m.id)
 }
 
-/** 只用 ID 的模型列表：请求侧与选择器都用它 */
+/** Model list by ID only: used by both the request side and the selector */
 export const modelsOf = (c: ProviderConfig): string[] => modelEntriesOf(c).map((m) => m.id)
 
-/** 取某个模型的元信息；找不到返回 undefined */
+/** Get a model's metadata; returns undefined when not found */
 export const modelEntryOf = (c: ProviderConfig, id: string): ModelEntry | undefined =>
   modelEntriesOf(c).find((m) => m.id === id)
 
-/** 该提供商的默认模型：配的第一个；一个都没配就是空串 */
+/** This provider's default model: the first configured one; empty string when none configured */
 export const defaultModelOf = (c: ProviderConfig): string => modelEntriesOf(c)[0]?.id ?? ''
 
 /**
- * 把任意来源的数据规范成一份合法配置。
- * 兼容 v2：那时模型是单数字段 chatModel，这里转成 models 数组。
+ * Normalize data from any source into a valid config.
+ * v2 compatibility: back then the model was the single chatModel field; here it becomes a
+ * models array.
  *
- * `dropLegacyDefaults` 只对**旧版本数据**为 true：那时用户没挑过模型，
- * 配置里的模型名是默认值，丢掉它等于「让用户重新选一次」。
- * 当前版本的数据一律原样保留——规范化会跑在每一次读写上，
- * 在这里删模型等于凭空吃掉用户的数据。
+ * `dropLegacyDefaults` is true for **legacy-version data** only: back then the user had not
+ * picked a model, and the model name in the config was a default; dropping it equals 'let the
+ * user pick again'. Current-version data is kept verbatim — normalization runs on every
+ * read/write, and deleting a model here equals silently eating the user's data.
  */
 function normalizeConfig(raw: unknown, fallbackId: string, dropLegacyDefaults = false): ProviderConfig {
   const parsed = (raw ?? {}) as Partial<ProviderConfig> & { chatModel?: unknown }
   const id = str(parsed.id).trim() || fallbackId
 
-  // 模型：v3 是对象数组，v2 及更早是字符串数组 / 单数 chatModel
+  // Models: v3 is an object array; v2 and earlier are a string array / single chatModel
   const rawModels: unknown[] = Array.isArray(parsed.models) ? parsed.models : []
   const legacy = str(parsed.chatModel).trim()
   const candidates = [...rawModels, ...(legacy ? [legacy] : [])]
@@ -558,7 +581,7 @@ function normalizeConfig(raw: unknown, fallbackId: string, dropLegacyDefaults = 
   for (const item of candidates) {
     const entry = normalizeModel(item)
     if (!entry) continue
-    // 老数据的默认模型名当作「未选过」；当前数据的模型一律留着
+    // Legacy default model names count as 'not picked'; current data's models are all kept
     if (dropLegacyDefaults && LEGACY_DEFAULT_MODELS.has(entry.id)) continue
     if (!byId.has(entry.id)) byId.set(entry.id, entry)
   }
@@ -566,15 +589,16 @@ function normalizeConfig(raw: unknown, fallbackId: string, dropLegacyDefaults = 
   const extraHeaders = cleanHeaders(parsed.extraHeaders)
   const quirks = cleanQuirks(parsed.quirks)
   const effortMap = cleanEffortMap(parsed.effortMap)
-  // 服务端工具与 Files API 的开关：形状不对（半份、类型错）就整个丢掉，回落预设默认
+  // Server-side tool and Files API toggles: wrong shape (half filled, wrong type) drops the whole thing, falls back to the preset default
   const serverTools = cleanServerTools(parsed.serverTools)
   const files = cleanFilesApi(parsed.files)
-  // 兼容格式：自定义提供商必填；内置提供商只有预设允许多协议时才保留
+  // Compatibility format: required for custom providers; kept for built-in only when the preset allows multiple protocols
   const rawCompat = str(parsed.compat).trim() as ProviderProtocol
   const compat = COMPAT_PROTOCOLS.includes(rawCompat) ? rawCompat : undefined
   /**
-   * 来源：优先用显式字段；老数据没有它，按 id 前缀推断
-   * （历史约定就是自定义带 custom: 前缀，因此推断是可靠的）。
+   * Source: prefer the explicit field; legacy data lacks it, infer from the id prefix
+   * (historical convention was that custom carried the custom: prefix, so inference is
+   * reliable).
    */
   const kind: ProviderConfig['kind'] =
     parsed.kind === 'custom' || parsed.kind === 'provider'
@@ -607,7 +631,7 @@ function normalizeConfig(raw: unknown, fallbackId: string, dropLegacyDefaults = 
   }
 }
 
-/** 兼容 v1（顶层 apiKey / chatModel）：迁移成一条 DeepSeek 配置 */
+/** v1 compatibility (top-level apiKey / chatModel): migrate into one DeepSeek config */
 function migrateV1(raw: Record<string, unknown>): AiSettings | null {
   const apiKey = str(raw.apiKey).trim()
   const chatModel = str(raw.chatModel).trim()
@@ -627,31 +651,31 @@ export function normalizeAiSettings(parsed: unknown): AiSettings {
 
   const raw = (parsed ?? {}) as Record<string, unknown>
 
-  // v1 没有 providers 字段
+  // v1 has no providers field
   if (raw.version !== VERSION && !Array.isArray(raw.providers)) {
     const migrated = migrateV1(raw)
     if (migrated) return migrated
   }
 
   const list = Array.isArray(raw.providers) ? raw.providers : []
-  // 迁移只对**旧版本写下的数据**做；当前版本的数据一律原样保留。
-  // 这条判断很要紧：下面两个迁移都会改写用户的配置，而规范化跑在每一次读写上，
-  // 不加这道闸就会把用户刚建好的提供商悄悄改样。
+  // Migration applies to **data written by an old version** only; current-version data is kept verbatim.
+  // This check matters: the two migrations below rewrite the user's config, while normalization runs on every read/write,
+  // without this gate a provider the user just built would be silently altered.
   const fromOldVersion = raw.version !== VERSION
-  // 老数据里直接躺着预设条目（那时预设＝「已内置的提供商」）：转成用户自己的提供商，
-  // 否则列表里会一直有用户没创建过的提供商
+  // Legacy data held preset entries directly (back then a preset = 'built-in provider'): convert into the user's own provider,
+  // otherwise the list keeps providers the user never created
   const providers = list.map((item) =>
     migrateBuiltinToCustom(normalizeConfig(item, DEFAULT_PROVIDER_ID, fromOldVersion), fromOldVersion),
   )
-  // 注意：这里**不**补默认提供商。预设只是创建模板，用户没建就没有——
-  // 早期版本会塞一条空的 DeepSeek 进来，于是「配了别家仍提示先配置 DeepSeek」。
+  // Note: do **not** backfill a default provider here. A preset is only a creation template; if the user did not create one, there is none —
+  // early versions stuffed in an empty DeepSeek, so 'another vendor configured, still prompted to configure DeepSeek first' followed.
 
-  // 全局选择：老格式用 activeId 表达「当前提供商」，这里继承过来
+  // Global selection: the legacy format expressed 'current provider' via activeId; inherit it here
   const g = (raw.global ?? {}) as Partial<GlobalSelection>
   const wantedProvider = str(g.providerId).trim() || str(raw.activeId).trim()
   const providerId = providers.some((p) => p.id === wantedProvider) ? wantedProvider : (providers[0]?.id ?? '')
 
-  // 全局模型必须真的属于该提供商，否则回落到它的默认模型（空串表示「用第一个」）
+  // The global model must truly belong to that provider; otherwise fall back to its default model (empty string means 'use the first')
   const provider = providers.find((p) => p.id === providerId)
   const wantedModel = str(g.model).trim()
   const model = provider && modelsOf(provider).includes(wantedModel) ? wantedModel : ''
@@ -663,10 +687,10 @@ export function normalizeAiSettings(parsed: unknown): AiSettings {
     ...(searchApiKey ? { apiKey: searchApiKey } : {}),
   }
 
-  // 能力接入（TTS/STT/OCR）：老数据没有这一段时按**当前环境**生成默认——
-  // OCR 在 Windows 桌面端默认「系统自带」（其余平台关闭）；TTS/STT 在已配置 DeepSeek
-  // 提供商时默认 DeepSeek 官方（没配就 TTS 回系统原生、STT 关）。normalize 跑在每次
-  // 读写上，所以默认值一经落盘就固化，之后改环境不再漂移，用户显式配置永远优先。
+  // Capability integration (TTS/STT/OCR): when legacy data lacks this slice, generate the default by **current environment** —
+  // OCR defaults to 'system built-in' on Windows desktop (off on other platforms); TTS/STT when a DeepSeek
+  // provider is configured defaults to DeepSeek official (otherwise TTS falls back to system native, STT off). normalize runs on every
+  // read/write, so once the default is persisted it hardens; changing environment afterward no longer drifts, and the user's explicit config always wins.
   const capabilities = normalizeCapabilities(
     raw.capabilities ??
       defaultCapabilities({
@@ -691,10 +715,10 @@ export function normalizeAiSettings(parsed: unknown): AiSettings {
   }
 }
 
-/* ---------- 读写 ---------- */
+/* ---------- Read/write ---------- */
 
-// 模块级缓存：AI 调用每次都会读配置，避免反复解析 YAML。
-// 缓存以「用户 + 配置版本」为标识——切换用户或重新载入配置后自然失效。
+// Module-level cache: AI calls read the config every time, avoiding repeated YAML parsing.
+// The cache is keyed by 'user + config version' — it invalidates naturally after switching users or reloading the config.
 let cache: { key: string; value: AiSettings } | null = null
 
 const cacheKey = (): string => `${settingsUid() ?? ''}#${settingsRevision()}`
@@ -710,19 +734,20 @@ export function saveAiSettings(settings: AiSettings): void {
   const value = normalize(settings)
   cache = { key: cacheKey(), value }
   writeUserSettings('ai', value)
-  // 通知订阅者：设置是模块级状态，不通知的话，拿着旧快照的组件不会重渲染
+  // Notify subscribers: settings are module-level state; without notification, components holding an old snapshot do not re-render
   emitAiSettings()
 }
 
-/* ---------- 变更订阅 ---------- */
+/* ---------- Change subscription ---------- */
 
 /**
- * 配置变更订阅，配合 React 的 useSyncExternalStore 使用。
+ * Config-change subscription, used with React's useSyncExternalStore.
  *
- * 为什么需要它：设置存在模块级缓存里，不是 React state，改了不会触发重渲染。
- * 消费者若「挂载时取一次快照」（`useState(loadAiSettings)`），就会一直拿着
- * 旧列表——在设置面板里加完提供商与模型、回到目标页一看，菜单里还是旧的。
- * 这里给一个最小的订阅口子，让读设置的地方始终跟着最新值走。
+ * Why it is needed: settings live in a module-level cache, not React state, so a change does
+ * not trigger a re-render. If a consumer 'takes one snapshot on mount' (`useState(loadAiSettings)`),
+ * it keeps holding the old list — after adding a provider and model in the settings panel and
+ * going back to the target page, the menu still shows the old one. This exposes a minimal
+ * subscription hook so settings readers always follow the latest value.
  */
 const listeners = new Set<() => void>()
 
@@ -734,8 +759,8 @@ export function subscribeAiSettings(listener: () => void): () => void {
 }
 
 function emitAiSettings(): void {
-  // 异步微任务派发，彻底解耦存储持久化与 React 当前组件的渲染阶段，
-  // 避免在某一组件渲染或状态计算时同步触发其它订阅组件（如 ModelPicker）的更新。
+  // Dispatch asynchronously on a microtask, fully decoupling storage persistence from the React current-component render phase,
+  // and avoiding synchronous updates of other subscribed components (e.g. ModelPicker) while one component renders or computes state.
   if (typeof queueMicrotask === 'function') {
     queueMicrotask(() => {
       for (const listener of [...listeners]) listener()
@@ -745,43 +770,46 @@ function emitAiSettings(): void {
   }
 }
 
-/* ---------- 全局选择（所有 AI 功能的共同基底） ---------- */
+/* ---------- Global selection (common base of every AI feature) ---------- */
 
 /**
- * 用户显式指定的全局提供商（不回退）。可能没配 Key，设置页需要如实展示它。
+ * The global provider explicitly specified by the user (no fallback). It may lack a configured
+ * key; the settings page must show it truthfully.
  */
 export function storedGlobalProvider(settings: AiSettings = loadAiSettings()): ProviderConfig | undefined {
   return settings.providers.find((p) => p.id === settings.global.providerId)
 }
 
 /**
- * 全局选中的提供商配置——AI 调用实际会用的那一条。
- * 一条提供商都没创建时返回 undefined（调用方需自行判断「还没配置」）。
+ * The globally selected provider config — the one AI calls actually use. Returns undefined when
+ * no provider was created (the caller must judge 'not configured' itself).
  *
- * 关键在于「回退」：直接取 providers[0] 会造成一个很隐蔽的错——用户配了 Kimi，
- * 但列表里第一条仍是没填 Key 的 DeepSeek，于是提示语一直说「请先配置 DeepSeek
- * 官方 API Key」，明明别家已经配好了。
+ * The key point is 'fallback': taking providers[0] directly causes a very subtle error — the
+ * user configured Kimi, but the first entry in the list is still DeepSeek without a key filled,
+ * so the prompt keeps saying 'configure the DeepSeek official API key first' even though
+ * another vendor is already set up.
  *
- * 因此回退顺序是：指定的那条 → 第一条**已配置**的 → 列表第一条。
- * 这样「全局」总是尽量指向一个真的能用的提供商。
+ * So the fallback order is: the specified entry → the first **configured** one → the first in
+ * the list. This way 'global' always points, as far as possible, at a provider that actually
+ * works.
  */
 export function globalProvider(settings: AiSettings = loadAiSettings()): ProviderConfig | undefined {
   const providers = settings.providers
   const chosen = storedGlobalProvider(settings)
   if (chosen && isConfigured(chosen)) return chosen
-  // 指定的那条没配（或压根不存在）时，让位给第一条已配置的
+  // When the specified entry is not configured (or does not exist at all), defer to the first configured one
   return providers.find(isConfigured) ?? chosen ?? providers[0]
 }
 
-/** 全局默认是否已经由用户选定并通过回退检查（即真的可用） */
+/** Whether the global default has been selected by the user and passed the fallback check (i.e. actually usable) */
 export function hasGlobalDefault(settings: AiSettings = loadAiSettings()): boolean {
   const chosen = storedGlobalProvider(settings)
   return !!chosen && isConfigured(chosen)
 }
 
 /**
- * 把全局默认指向某家提供商（在设置页配置完一家后调用）。
- * model 传空串表示「用该家的第一个模型」。
+ * Point the global default at a provider (called after configuring one on the settings page).
+ * An empty model string means 'use that provider's first model'.
  */
 export function setGlobalDefault(providerId: string, model = ''): AiSettings {
   const cur = loadAiSettings()
@@ -791,9 +819,10 @@ export function setGlobalDefault(providerId: string, model = ''): AiSettings {
 }
 
 /**
- * 全局选中的模型 ID（空串表示用该提供商的默认模型，或还没配提供商）。
- * 会校验模型确实属于当前生效的提供商——回退到别家时，
- * 旧的 model 可能不属于它，这时回落到该家的第一个模型。
+ * Globally selected model ID (empty string means use that provider's default model, or no
+ * provider configured yet). The model is checked to truly belong to the currently active
+ * provider — when falling back to another vendor, the old model may not belong to it, so it
+ * falls back to that vendor's first model.
  */
 export function globalModel(settings: AiSettings = loadAiSettings()): string {
   const p = globalProvider(settings)
@@ -803,14 +832,15 @@ export function globalModel(settings: AiSettings = loadAiSettings()): string {
   return defaultModelOf(p)
 }
 
-/** 全局思考等级 */
+/** Global thinking tier */
 export const globalEffort = (settings: AiSettings = loadAiSettings()): ReasoningEffort =>
   settings.global.effort
 
 /**
- * 当前生效模型的上下文窗口（token）；没配或用户没填返回 0。
- * 用量圆环要拿它当分母，填 0 时界面就只显示绝对值、不算百分比——
- * 猜一个默认值反而会给出一个看起来很确定、其实错的百分比。
+ * Context window (tokens) of the currently active model; 0 when not configured or not filled by
+ * the user. The usage ring uses it as the denominator; when filled 0 the UI shows the absolute
+ * value only, no percentage — guessing a default would give a percentage that looks certain but
+ * is actually wrong.
  */
 export function globalContextWindow(settings: AiSettings = loadAiSettings()): number {
   const p = globalProvider(settings)
@@ -819,20 +849,22 @@ export function globalContextWindow(settings: AiSettings = loadAiSettings()): nu
   return modelEntriesOf(p).find((m) => m.id === id)?.contextWindow ?? 0
 }
 
-/** 全局配置是否可用（存在一条填了 Key 的提供商） */
+/** Whether the global config is usable (there is one provider with a key filled) */
 export const hasApiKey = (settings: AiSettings = loadAiSettings()): boolean =>
   isConfigured(globalProvider(settings))
 
 /**
- * 当前模型收不收图。
+ * Whether the current model accepts images.
  *
- * 判据只有一条：**模型自己声明了 image 模态**（设置页里每条模型都能勾，
- * 见 ModelEntry.inputModalities）。不按模型名猜——名字里带 vision 的未必收图，
- * 叫 chat 的也未必不收；声明是唯一可信的来源。
+ * There is one criterion only: **the model itself declares the image modality** (each model can
+ * be checked on the settings page, see ModelEntry.inputModalities). Do not guess by model name —
+ * one with vision in the name may not accept images, one called chat may; the declaration is
+ * the only trustworthy source.
  *
- * 四条协议都发得出去图片（见 ai/content 的四个 toXxx），所以这里不必再看协议。
- * 界面据此决定「能不能贴图」：不能贴时按钮是禁用的，并说明为什么，
- * 而不是让用户贴完图再收到一个 400。
+ * All four protocols can send an image (see the four toXxx in ai/content), so the protocol
+ * need not be checked here. The UI decides 'can an image be attached' from this: when not, the
+ * button is disabled with an explanation, rather than letting the user attach an image and then
+ * receive a 400.
  */
 export function supportsImage(settings: AiSettings = loadAiSettings()): boolean {
   const p = globalProvider(settings)
@@ -841,43 +873,44 @@ export function supportsImage(settings: AiSettings = loadAiSettings()): boolean 
   return entry?.inputModalities.includes('image') ?? false
 }
 
-/** 全局提供商的显示名；还没配提供商时给一句中性说法 */
+/** Display name of the global provider; give a neutral phrase when no provider is configured yet */
 export const activeLabel = (settings: AiSettings = loadAiSettings()): string => {
   const p = globalProvider(settings)
   return p ? labelOf(p) : '未配置提供商'
 }
 
-/** 「提供商 · 模型」一行摘要，用于 agent 栏的选择器 */
+/** One-line 'provider · model' summary, for the selector in the agent bar */
 export function globalSummary(settings: AiSettings = loadAiSettings()): string {
   return `${activeLabel(settings)} · ${globalModel(settings) || '未选模型'}`
 }
 
 /**
- * 把全局选择解析成可直接发请求的形式，供 ai/client 使用。
+ * Resolve the global selection into a form ready to send, for ai/client.
  *
- * 这是所有 AI 调用的统一入口：Agent、描述生成、短释义、出题阅卷都走它，
- * 日后新增的 AI 小功能也应当复用它，而不是各自读设置。
- * 一条提供商都没配时抛 AiRequestError——那是可提示给用户的错误，
- * 而不是让调用方拿到半个对象去发请求。
+ * This is the unified entry of every AI call: Agent, description generation, short glosses,
+ * exam authoring and grading all go through it, and future AI features should reuse it rather
+ * than each reading settings themselves. Throws AiRequestError when no provider is configured —
+ * that is an error presentable to the user, rather than letting the caller get half an object
+ * and send a request.
  */
 export function resolveProvider(
   settings: AiSettings = loadAiSettings(),
-  /** 指定提供商覆盖（智能体独立设置用）：找不到这条或没指定时回落全局默认 */
+  /** Provider override (for an agent's independent settings): falls back to the global default when the entry is missing or unspecified */
   wanted?: { providerId?: string },
 ): ResolvedProvider {
   const cfg = (wanted?.providerId && settings.providers.find((p) => p.id === wanted.providerId)) || globalProvider(settings)
   return resolveProviderConfig(cfg)
 }
 
-/** 把一条提供商配置解析成可直接发请求的形态（resolveProvider 与全局覆盖路径共用） */
+/** Resolve one provider config into a request-ready form (shared by resolveProvider and the global override path) */
 function resolveProviderConfig(cfg: ProviderConfig | undefined): ResolvedProvider {
   if (!cfg) throw new AiRequestError('尚未配置任何 AI 提供商，请先在设置里创建')
   const preset = isCustomConfig(cfg) ? undefined : presetOf(cfg.id)
   const quirks = preset?.quirks || cfg.quirks ? { ...preset?.quirks, ...cfg.quirks } : undefined
   const effortMap = preset?.effortMap || cfg.effortMap ? { ...preset?.effortMap, ...cfg.effortMap } : undefined
-  // 服务端工具与 Files API：用户显式设置优先；没设过则回落预设的内置默认
-  // （DeepSeek 预设声明了这两组默认值——服务端工具全开、Files 开箱即用；
-  // 其余预设不声明，字段就不存在，设置页也不渲染对应的开关组件）
+  // Server-side tools and Files API: the user's explicit setting wins; when unset, fall back to the preset's built-in default
+  // (the DeepSeek preset declares these two defaults — server-side tools all on, Files out of the box;
+  // other presets do not declare them, the field is absent, and the corresponding toggle component is not rendered on the settings page)
   const serverTools = cfg.serverTools ?? (preset?.serverTools ? { ...preset.serverTools } : undefined)
   const files = cfg.files ?? (preset?.files ? { ...preset.files } : undefined)
   return {
@@ -887,16 +920,17 @@ function resolveProviderConfig(cfg: ProviderConfig | undefined): ResolvedProvide
     apiKey: cfg.apiKey.trim(),
     extraHeaders: cfg.extraHeaders,
     quirks,
-    // 思考档位映射：预设兜底，用户在提供商级的配置覆盖它
-    // （模型级还有一层，在 resolveGlobal 里覆盖——那里才认得「选中的是哪个模型」）
+    // Thinking-tier mapping: preset fallback, overridden by the user's provider-level config
+    // (there is another layer at model level, overridden in resolveGlobal — that is where 'which model is selected' is known)
     effortMap,
-    // 协议：自定义看它选的兼容格式，内置看预设
+    // Protocol: a custom provider looks at its chosen compatibility format; a built-in looks at the preset
     protocol: protocolOf(cfg),
     modelsPath: preset?.modelsPath,
     /**
-     * 单轮输出上限：预设声明的硬上限（如 Command Code 网关的 64000）必须生效，
-     * 否则请求会被网关拒；用户显式填了值就以用户的为准（可以调小）。
-     * 两者都没有时不设上限，交给服务端默认值。
+     * Per-turn output cap: the preset's declared hard cap (e.g. the Command Code gateway's 64000)
+     * must take effect, otherwise the request is rejected by the gateway; when the user filled a
+     * value explicitly theirs wins (it can be lowered). When neither exists, no cap is set,
+     * leaving it to the server default.
      */
     maxTokens: cfg.maxTokens ?? preset?.maxTokens,
     goPlanOnly: protocolOf(cfg) === 'commandcode',
@@ -906,12 +940,14 @@ function resolveProviderConfig(cfg: ProviderConfig | undefined): ResolvedProvide
   }
 }
 
-/** 全局选择的完整解析结果：一次拿齐提供商、模型、思考等级 */
+/** Full resolution result of the global selection: provider, model, and thinking tier all obtained at once */
 export function resolveGlobal(
   settings: AiSettings = loadAiSettings(),
   /**
-   * 提供商-模型覆盖（智能体独立设置用）：providerId 找不到时回落全局默认；
-   * model 不属于生效提供商时回落该提供商的默认模型；两者都没给时与原行为逐字节一致。
+   * Provider-model override (for an agent's independent settings): falls back to the global
+   * default when providerId is not found; falls back to that provider's default model when model
+   * does not belong to the active provider; byte-identical to the old behavior when neither is
+   * given.
    */
   wanted?: { providerId?: string; model?: string },
 ): {
@@ -930,21 +966,24 @@ export function resolveGlobal(
           ? defaultModelOf(cfg)
           : ''
         : globalModel(settings)
-  // 模型级的映射最后覆盖：聚合平台一个提供商下多家模型，映射按模型配才够细
+  // Model-level mapping overrides last: an aggregation platform has several models under one provider, so the mapping must be per-model to be fine-grained enough
   const entry = cfg?.models.find((m) => m.id === model)
   if (entry?.effortMap) provider.effortMap = { ...provider.effortMap, ...entry.effortMap }
   return { provider, model, effort: globalEffort(settings) }
 }
 
-/* ---------- 编辑 ---------- */
+/* ---------- Editing ---------- */
 
 /**
- * 所有可能需要经主进程转发的地址：**内置预设 ∪ 用户实际配置过的地址**。
+ * Every address that may need forwarding through the main process: **built-in presets ∪
+ * addresses the user actually configured**.
  *
- * 只取已配置的，会让用户刚打开设置页、还没保存的提供商不可用；
- * 只取预设的，会漏掉用户自己填的中转地址。
+ * Taking only configured ones makes providers the user just opened the settings page for and
+ * has not saved unavailable; taking only presets misses the relay addresses the user filled
+ * themselves.
  *
- * 主进程据此收紧 llm-proxy 白名单——见 ai/http.ts 的 syncProxyHosts。
+ * The main process tightens the llm-proxy whitelist from this — see syncProxyHosts in
+ * ai/http.ts.
  */
 export function allProviderBaseUrls(settings: AiSettings = loadAiSettings()): string[] {
   const urls = new Set<string>()
@@ -957,10 +996,10 @@ export function allProviderBaseUrls(settings: AiSettings = loadAiSettings()): st
   return [...urls]
 }
 
-/* ---------- 网络搜索配置助手 ---------- */
+/* ---------- Web search config helper ---------- */
 
 /**
- * 寻找已配置的 DeepSeek 提供商（用于网络搜索自动复用 API Key）
+ * Find the configured DeepSeek provider (for automatically reusing the web search API key)
  */
 export function findReferencedDeepSeekKey(settings: AiSettings = loadAiSettings()): {
   provider: ProviderConfig
@@ -981,9 +1020,9 @@ export function findReferencedDeepSeekKey(settings: AiSettings = loadAiSettings(
 }
 
 /**
- * 解析当前可用的网络搜索 API Key：
- * 优先使用网络搜索中显式配置的自定义 apiKey，
- * 其次自动复用已配置的 DeepSeek 提供商的 apiKey。
+ * Resolve the currently available web search API key:
+ * prefer the custom apiKey explicitly configured in web search,
+ * otherwise reuse the configured DeepSeek provider's apiKey automatically.
  */
 export function resolveSearchApiKey(settings: AiSettings = loadAiSettings()): string {
   const customKey = settings.search?.apiKey?.trim()

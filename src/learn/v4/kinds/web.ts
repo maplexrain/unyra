@@ -1,14 +1,17 @@
 /**
- * web（网页节点）——一张网页自己的卡，**不再是 file 的一种 fileKind**。
+ * web (web node) — a card for a web page itself; **no longer a fileKind of file**.
  *
- * 为什么单独成一种：
- * - 网页的「绑定」语义和文件不一样。文件可以换路径、换 url；网页选定就定了——
- *   地址变了就是另一篇东西，不该在同一张卡上漂移。所以 url 只在创建时写，
- *   `validateUpdate` 明确拒绝改写（这条规则就放在这里，不靠调用方自觉）。
- * - 网页会自己长内容：加载完成后回写标题与 favicon，另有正文快照与页面截图。
- *   这些字段都属于「这张卡自足」的一部分，跟着节点落盘、跟着拓扑图分享走。
+ * Why a separate kind:
+ * - The "binding" semantics of a page differ from a file. A file can switch path / url; a
+ *   page, once chosen, is fixed — a changed address is another thing, and should not drift
+ *   on the same card. So url is written only at creation, and `validateUpdate` explicitly
+ *   rejects rewriting (this rule lives here, not relying on caller discipline).
+ * - A page grows content on its own: after load it writes back title and favicon, and has a
+ *   body snapshot and page screenshot. These fields are part of "this card being
+ *   self-contained": they persist with the node and travel with the topology diagram.
  *
- * 画布上它比普通卡高一截：标题行下面是页面截图（低画质 JPEG），不再显示 url。
+ * On canvas it stands a bit taller than a plain card: under the title row is the page
+ * screenshot (low-quality JPEG); the url is not shown.
  */
 
 import type { NodeKindSpec } from '../types'
@@ -22,7 +25,7 @@ function str(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value.trim() : undefined
 }
 
-/** 把输入整理成 WebData：除 url 外全部可选，且一律以「新的优先、旧的兜底」为准 */
+/** Normalize input into WebData: everything except url is optional, and all follow "new wins, old falls back" */
 function toData(raw: unknown, prev: WebData | null): WebData {
   const src = isRecord(raw) ? raw : {}
   return {
@@ -56,9 +59,10 @@ export const webKindSpec: NodeKindSpec<'web'> = {
   createData(input) {
     const data = toData(input, null)
     /*
-     * 地址**可以留空**：从顶部节点列表拖出来的就是一张「待绑定」的网页卡，
-     * 地址在卡面上那条输入框里写（写一次就锁死，见 validateUpdate）。
-     * 空白卡实体要有意义，所以这里只校验「给了就得是 http(s)」。
+     * The address **may be empty**: dragged out of the top node list, it is a "to be bound"
+     * web card; the address is entered in the input box on the card face (locked once written,
+     * see validateUpdate). A blank card entity must be meaningful, so this only checks "if
+     * given, it must be http(s)".
      */
     if (!trimmed(data.url)) return { ok: true, data }
     if (!URL_RE.test(data.url)) return { ok: false, error: '网页节点的 url 必须是 http(s) 链接' }
@@ -66,9 +70,10 @@ export const webKindSpec: NodeKindSpec<'web'> = {
   },
 
   /**
-   * url 一旦写上就不可改：这是网页节点与文件节点最本质的区别（见文件头）。
-   * 唯一允许的写是「从空到有」——那是把待绑定的卡绑上地址。
-   * 想指向另一个地址就新建一张卡，别让一张卡的历史飘走。
+   * Once the url is written it is immutable: this is the most essential difference between
+   * web nodes and file nodes (see file header). The only allowed write is "empty →
+   * present" — binding the to-be-bound card to an address. To point at another address,
+   * create a new card; do not let one card's history drift.
    */
   validateUpdate(prev, patch) {
     if (patch.data === undefined) return { ok: true }
@@ -114,10 +119,10 @@ export const webKindSpec: NodeKindSpec<'web'> = {
     present(node) {
       return {
         title: node.title,
-        // 不显示 url：卡面上说的是「这是哪一页」（标题 + 截图），不是它从哪来
+        // url is not shown: the card face says "which page this is" (title + screenshot), not where it came from
         subtitle: '',
         web: {
-          // url 只给「待绑定」判断用（空串 → 卡面出地址输入框），卡面并不画它
+          // url is used only for the "to be bound" check (empty string → address input box on the face); the face does not draw it
           url: node.data.url,
           ...(node.data.icon ? { icon: node.data.icon } : {}),
           ...(node.data.shot ? { shot: node.data.shot } : {}),

@@ -1,4 +1,4 @@
-/** 把 `moji:static/<uuid>` 这类资源引用落回真实路径（docs/{目标}/static/{uuid}.{ext}）。 */
+/** Resolve a resource reference such as `moji:static/<uuid>` back to the real path (docs/{goal}/static/{uuid}.{ext}). */
 import type { LearnStore } from '../types'
 import type { StaticResource } from './types'
 import { resourceRel } from './location'
@@ -17,13 +17,15 @@ function uuidOfKey(key: string): string {
 }
 
 /**
- * 解析一条静态资源引用。三种写法都认：
- * - `moji:static/<uuid>`（api.browser.screenshot / see 返回的短引用）；
- * - `moji:static/docs/…/static/<uuid>.<ext>`（带完整相对路径的旧写法）；
- * - 裸 `<uuid>`（历史消息里漏写了路径的破损引用）。
+ * Resolve one static resource reference. All three spellings are accepted:
+ * - `moji:static/<uuid>` (short reference returned by api.browser.screenshot / see);
+ * - `moji:static/docs/…/static/<uuid>.<ext>` (old spelling with a full relative path);
+ * - bare `<uuid>` (a broken reference whose path was dropped in an old message).
  *
- * 只按资源清单查，不去猜后缀：猜错后缀会把 webp 当 png 解码，最后还是空图。
- * 找不到时返回 null，调用方应显式报错/丢弃，而不是落一条永远读不到的空引用。
+ * Look up only against the resource manifest; do not guess the extension: guessing wrong
+ * decodes a webp as png and still ends up empty. Return null when not found; the caller
+ * should report / drop it explicitly rather than persist an empty reference that can never
+ * be read.
  */
 export function resolveStaticResource(
   store: LearnStore,

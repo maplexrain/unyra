@@ -1,18 +1,19 @@
 /**
- * 全局图片背景与幻灯片配置。
+ * Global image background and slideshow configuration.
  *
- * 属于外观设置的一部分，存放在用户的 setting.yaml 中，跟随用户配置走。
- * 提供预设相册、自定义相册管理、本地图片与 URL 导入、显示策略（cover/contain/repeat/center）、
- * 虚化与遮罩调节、以及界面半透明毛玻璃效果。
+ * Part of appearance settings, stored in the user's setting.yaml, following the user's config.
+ * Provides preset album, custom album management, local image and URL import, display strategy
+ * (cover/contain/repeat/center), blur and mask adjustment, and a translucent frosted-glass UI.
  *
- * **配置里只放地址，图片本体放在别处**（用户定的纪律，与头像同一条）：
- * - `asset:bg-1730000000000.png` —— 用户上传的图，落在 `{user}/assets/`（见 user/assets）；
- * - `preset:preset-xuan` —— 内置壁纸，本体是这个文件里的那个 SVG 常量；
- * - `https://…` —— 外链。
+ * **The config stores only references, not image bytes** (the user's discipline, same as avatars):
+ * - `asset:bg-1730000000000.png` — a user-uploaded image in `{user}/assets/` (see user/assets);
+ * - `preset:preset-xuan` — a built-in wallpaper, whose body is the SVG constant in this file;
+ * - `https://…` — an external link.
  *
- * 从前上传的图是用 FileReader 读成 data URL 直接写进配置的，setting.yaml 会被几张照片
- * 撑到几 MB、每次启动都要整份解析。内置壁纸更有意思：它本来就在代码里，配置里却存着
- * **另一份拷贝**——壁纸改了，老用户的配置里还是旧的那张。现在两边都只记一个引用。
+ * Earlier uploads were read by FileReader into data URLs written straight into the config; a few
+ * photos grew setting.yaml to several MB and had to be parsed whole on every launch. Built-in
+ * wallpapers were worse: already in code, yet the config kept **another copy** — after the wallpaper
+ * changed, old users' config still held the old one. Now both sides keep only one reference.
  */
 
 export type BackgroundFit = 'cover' | 'contain' | 'center' | 'repeat'
@@ -21,7 +22,7 @@ export type SlideshowOrder = 'sequence' | 'random'
 export interface BackgroundImageItem {
   id: string
   name: string
-  /** 图片地址：`asset:` / `preset:` / `http(s):`（见文件头），绝不存图片字节 */
+  /** Image reference: `asset:` / `preset:` / `http(s):` (see file header); never stores image bytes */
   url: string
   isPreset?: boolean
 }
@@ -34,33 +35,33 @@ export interface BackgroundGroup {
 }
 
 export interface CustomBackgroundConfig {
-  /** 是否开启全局图片背景 */
+  /** Whether the global image background is enabled */
   enabled: boolean
-  /** 模式：单张图片或图组幻灯片 */
+  /** Mode: single image or image-group slideshow */
   mode: 'single' | 'slideshow'
-  /** 单张图片模式下的选中图片 URL */
+  /** Selected image URL in single-image mode */
   singleImageUrl: string
-  /** 幻灯片当前激活的图组 ID */
+  /** Currently active group ID in the slideshow */
   activeGroupId: string
-  /** 所有图组列表（含预设与自定义） */
+  /** All groups (preset and custom) */
   groups: BackgroundGroup[]
-  /** 幻灯片切换间隔（秒） */
+  /** Slideshow switch interval (seconds) */
   slideshowInterval: number
-  /** 幻灯片播放顺序 */
+  /** Slideshow playback order */
   slideshowOrder: SlideshowOrder
-  /** 图像填充方式 */
+  /** Image fill mode */
   fit: BackgroundFit
-  /** 背景高斯模糊半径 (px, 0~30) */
+  /** Background Gaussian blur radius (px, 0~30) */
   blur: number
-  /** UI 表面不透明度 (%, 50~95) - 降低 UI 颜色不透明度以透出背景 */
+  /** UI surface opacity (%, 50~95) — lower UI color opacity to show the background through */
   uiOpacity: number
-  /** 背景遮罩浓度（已弃用） */
+  /** Background mask strength (deprecated) */
   dim?: number
 }
 
-/* ---------- 内置艺术壁纸预设（矢量 SVG 离线可用，轻量免网） ---------- */
+/* ---------- Built-in art wallpaper presets (offline lightweight vector SVG, no network) ---------- */
 
-/** 1. 仿古宣纸纹理 */
+/** 1. Antique rice-paper texture */
 const SVG_XUAN_PAPER = `data:image/svg+xml;utf8,${encodeURIComponent(`
 <svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600">
   <defs>
@@ -82,7 +83,7 @@ const SVG_XUAN_PAPER = `data:image/svg+xml;utf8,${encodeURIComponent(`
 </svg>
 `)}`
 
-/** 2. 泼墨山峦 */
+/** 2. Ink-wash mountains */
 const SVG_INK_MOUNTAINS = `data:image/svg+xml;utf8,${encodeURIComponent(`
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800">
   <defs>
@@ -113,7 +114,7 @@ const SVG_INK_MOUNTAINS = `data:image/svg+xml;utf8,${encodeURIComponent(`
 </svg>
 `)}`
 
-/** 3. 烟雨竹林 */
+/** 3. Misty bamboo grove */
 const SVG_BAMBOO_MIST = `data:image/svg+xml;utf8,${encodeURIComponent(`
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800">
   <defs>
@@ -147,7 +148,7 @@ const SVG_BAMBOO_MIST = `data:image/svg+xml;utf8,${encodeURIComponent(`
 </svg>
 `)}`
 
-/** 4. 远山青黛 */
+/** 4. Indigo distant peaks */
 const SVG_INDIGO_PEAKS = `data:image/svg+xml;utf8,${encodeURIComponent(`
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800">
   <defs>
@@ -165,7 +166,7 @@ const SVG_INDIGO_PEAKS = `data:image/svg+xml;utf8,${encodeURIComponent(`
 </svg>
 `)}`
 
-/** 5. 晨曦微光 */
+/** 5. Dawn glow */
 const SVG_SERENE_DAWN = `data:image/svg+xml;utf8,${encodeURIComponent(`
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800">
   <defs>
@@ -182,7 +183,7 @@ const SVG_SERENE_DAWN = `data:image/svg+xml;utf8,${encodeURIComponent(`
 </svg>
 `)}`
 
-/** 6. 星野夜读 */
+/** 6. Starry night reading */
 const SVG_STARRY_NIGHT = `data:image/svg+xml;utf8,${encodeURIComponent(`
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800">
   <defs>
@@ -213,63 +214,64 @@ export const PRESET_IMAGES: BackgroundImageItem[] = [
 
 export const PRESET_WALLPAPERS = PRESET_IMAGES
 
-/* ---------- 图片引用：配置里只记地址 ---------- */
+/* ---------- Image references: the config stores only addresses ---------- */
 
 /**
- * 内置壁纸的引用前缀：`preset:preset-xuan`。
+ * Reference prefix for built-in wallpapers: `preset:preset-xuan`.
  *
- * 为什么内置壁纸也要走引用：它本来就住在这个文件里（PRESET_IMAGES 的 url），
- * 配置里再存一份拷贝，就多了一份**会过期的数据**——哪天把那张 SVG 调好看一点，
- * 老用户的配置里还是旧的那张，谁也没法知道该以哪一份为准。记 id 之后，
- * 壁纸永远跟着代码走，配置里那一个短字符串也再不会被误当成「用户自己的图」。
+ * Why even built-in wallpapers go through a reference: it already lives in this file (the
+ * PRESET_IMAGES url); keeping another copy in the config adds a piece of **expiring data** — once
+ * the SVG is tuned nicer, old users' config still holds the old one, and no one knows which to
+ * trust. With an id reference, the wallpaper follows the code, and that short string in the
+ * config can't be mistaken for a user-uploaded image.
  */
 export const PRESET_SCHEME = 'preset:'
 
-/** 内置壁纸 id → 它在配置里的地址 */
+/** Built-in wallpaper id → its address in the config */
 export function presetRef(id: string): string {
   return PRESET_SCHEME + id
 }
 
-/** `preset:xxx` → id；认不出来（不是引用、或没有这张壁纸）时 null */
+/** `preset:xxx` → id; null if unrecognized (not a reference, or no such wallpaper) */
 export function presetIdOf(v: string): string | null {
   if (!v.startsWith(PRESET_SCHEME)) return null
   const id = v.slice(PRESET_SCHEME.length)
   return PRESET_IMAGES.some((p) => p.id === id) ? id : null
 }
 
-/** `preset:xxx` → 那张内置壁纸的 data URL（内置矢量图，常量就是它的本体） */
+/** `preset:xxx` → the data URL of that built-in wallpaper (vector constant, the constant itself is the body) */
 export function presetSrcOf(v: string): string | null {
   const id = presetIdOf(v)
   if (!id) return null
   return PRESET_IMAGES.find((p) => p.id === id)?.url ?? null
 }
 
-/** 这张图该以什么地址进配置：内置壁纸记 id 引用，其余记它自己的 url */
+/** What address this image goes by in the config: built-in wallpapers keep an id reference, the rest keep their own url */
 export function backgroundRefOf(item: BackgroundImageItem): string {
   return presetIdOf(item.url) ? item.url : item.isPreset ? presetRef(item.id) : item.url
 }
 
-/** 老配置里把内置壁纸的整段 SVG 存了进来：按 url 认出来，好换成 id 引用 */
+/** Old configs stored the whole built-in SVG inline: match it by url so it can be swapped to an id reference */
 function presetIdByUrl(url: string): string | null {
   if (!url.startsWith('data:')) return null
   return PRESET_IMAGES.find((p) => p.url === url)?.id ?? null
 }
 
 /**
- * 把一段存下来的地址归一成「引用」形态。
+ * Normalize a stored address into a "reference" shape.
  *
- * 两种改写：
- * - 内置壁纸的整段 SVG（老配置）→ `preset:<id>`——顺手消化掉那份拷贝；
- * - 其余原样留着，**包括 data: 开头的**：用户上传的老图此刻还只是一段 base64，
- *   落盘要读要写（异步），不是这个纯函数该干的事。它由启动时的
- *   reconcileBackgroundAssets 迁进 assets/，在那之前留着至少图还看得见。
+ * Two rewrites:
+ * - the whole built-in SVG (old config) → `preset:<id>`, digesting that copy along the way;
+ * - everything else stays as-is, **including data: URLs**: an old user-uploaded image is still
+ *   just a base64 blob; reading/writing it (async) isn't this pure function's job. It's migrated
+ *   into assets/ by reconcileBackgroundAssets at startup; until then, leaving it keeps the image visible.
  */
 function normalizeImageRef(raw: string): string {
   const byPreset = presetIdByUrl(raw)
   return byPreset ? presetRef(byPreset) : raw
 }
 
-/** 内置图组（配置形态：里面的地址已经是 `preset:` 引用） */
+/** Built-in image groups (config shape: their addresses are already `preset:` references) */
 export const PRESET_GROUPS: BackgroundGroup[] = [
   {
     id: 'group-ink-aesthetic',
@@ -297,11 +299,11 @@ export const DEFAULT_CUSTOM_BACKGROUND: CustomBackgroundConfig = {
   singleImageUrl: presetRef(PRESET_IMAGES[0].id),
   activeGroupId: PRESET_GROUPS[0].id,
   groups: [...PRESET_GROUPS],
-  slideshowInterval: 60, // 默认 1 分钟轮播
+  slideshowInterval: 60, // 1-minute slideshow by default
   slideshowOrder: 'sequence',
   fit: 'cover',
   blur: 0,
-  uiOpacity: 70, // 默认 70% 不透明度
+  uiOpacity: 70, // 70% opacity by default
 }
 
 export function normalizeCustomBackground(raw: unknown): CustomBackgroundConfig {
@@ -335,14 +337,14 @@ export function normalizeCustomBackground(raw: unknown): CustomBackgroundConfig 
               id: typeof iObj.id === 'string' && iObj.id.trim() ? iObj.id : `img-${idx}-${iIdx}`,
               name: typeof iObj.name === 'string' && iObj.name.trim() ? iObj.name : `图片 ${iIdx + 1}`,
               url,
-              // 是不是内置壁纸**由地址说了算**，不看存下来的那个标记：
-              // 老配置里存着整段 SVG 时它可能是空的，而地址迁成 preset: 之后它就是内置的
+              // Whether a wallpaper is built-in is decided by its address, not the stored flag:
+              // when old config stored the whole SVG inline it may be empty, but once the address migrates to preset: it is built-in
               isPreset: presetIdOf(url) !== null,
             }
           }).filter((img) => Boolean(img.url))
         : []
 
-      // 确保组内每张图片 ID 唯一
+      // Ensure every image ID in the group is unique
       const seenImg = new Set<string>()
       const uniqueImages = images.filter((img) => {
         if (!img.id || seenImg.has(img.id)) return false
@@ -359,7 +361,7 @@ export function normalizeCustomBackground(raw: unknown): CustomBackgroundConfig 
     })
   }
 
-  // 强去重：按 ID 严格去重，杜绝任何重复键值
+  // Hard dedup: strict by ID, eliminating any duplicate key
   const seenGroupIds = new Set<string>()
   const uniqueGroups: BackgroundGroup[] = []
   for (const g of groups) {
@@ -369,7 +371,7 @@ export function normalizeCustomBackground(raw: unknown): CustomBackgroundConfig 
     }
   }
 
-  // 补齐缺失的预设图组（仅当确实不存在时补入，避免重复）
+  // Backfill missing preset groups (only when truly absent, to avoid duplicates)
   for (const presetGroup of PRESET_GROUPS) {
     if (!seenGroupIds.has(presetGroup.id)) {
       seenGroupIds.add(presetGroup.id)

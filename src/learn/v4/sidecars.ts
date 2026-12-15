@@ -1,15 +1,16 @@
 /**
- * 目标级附属文件（V4 固定文件名，与 `manifest.json` 同级）。
+ * Goal-level sidecar files (fixed V4 filenames, alongside `manifest.json`).
  *
- * 这些不是节点，也不该按标题分目录：
- * - `chat.json` 对话（目标下所有节点共用上下文）
- * - `mind.json` 工作记忆
- * - `method.json` 目标级函数
- * - `workflow.json` 目标级工作流
- * - `static/manifest.json` 静态资源清单
- * - `tmp.json` 临时变量（按节点分组）
+ * These are not nodes and should not be split into directories by title:
+ * - `chat.json` conversation (all nodes under the goal share context)
+ * - `mind.json` working memory
+ * - `method.json` goal-level functions
+ * - `workflow.json` goal-level workflows
+ * - `static/manifest.json` static resource manifest
+ * - `tmp.json` temporary variables (grouped by node)
  *
- * 形状沿用 V3 的同名文件，迁移可以原样搬、读回不用二次转换。
+ * Shapes follow the V3 files of the same name: migration can move them verbatim, and
+ * read-back needs no second conversion.
  */
 
 import type { LearnStore, MemoryItem, TmpEntry } from '../types'
@@ -26,7 +27,7 @@ import {
 
 export interface GoalSidecars {
   conversations?: LearnStore['conversations']
-  /** 目标内的个人工作记忆：agent id → 条目（旧文件是裸数组，读侧归到导师） */
+  /** Personal working memory within a goal: agent id → entry (legacy files were bare arrays; the read side folds them into the mentor) */
   workMemory?: Record<string, MemoryItem[]>
   methods?: NonNullable<LearnStore['methods']>[string]
   workflows?: NonNullable<LearnStore['workflows']>['byGoal'][string]
@@ -41,8 +42,8 @@ export interface SidecarStorage {
 const json = (v: unknown): string => `${JSON.stringify(v, null, 2)}\n`
 
 /**
- * 目标级附属文件的落盘文本。空集合不写文件（与 V3 同一条纪律：
- * 空清单只会让读代码的人以为这里存过东西）。
+ * Persisted text for goal-level sidecar files. Empty collections are not written (same
+ * discipline as V3: an empty manifest only makes readers think something was stored here).
  */
 export function goalSidecarTexts(store: LearnStore, goalId: string): Map<string, string> {
   const files = new Map<string, string>()
@@ -75,7 +76,7 @@ export function goalSidecarTexts(store: LearnStore, goalId: string): Map<string,
   return files
 }
 
-/** 读回一个目标的三类附属内容；坏文件只跳过那一份 */
+/** Read back a goal's three sidecar kinds; a bad file skips just that one copy */
 export async function readGoalSidecars(storage: SidecarStorage, goalId: string): Promise<GoalSidecars> {
   const chat = await storage.readJson<{ conversations?: GoalSidecars['conversations'] }>(goalChatPath(goalId))
   const mind = await storage.readJson<{ work?: GoalSidecars['workMemory'] | MemoryItem[] }>(goalMindPath(goalId))
@@ -98,7 +99,7 @@ export async function readGoalSidecars(storage: SidecarStorage, goalId: string):
   }
 }
 
-/** 把附属内容并进 store（对话按 id 去重，其它整块替换） */
+/** Merge sidecar content into the store (conversation deduped by id; everything else replaced wholesale) */
 export function mergeGoalSidecars(store: LearnStore, goalId: string, side: GoalSidecars): LearnStore {
   let next = store
   if (side.conversations?.length) {

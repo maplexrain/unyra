@@ -1,11 +1,13 @@
 /**
- * work 的唯一回传通道：host.send。
+ * work's single return channel: host.send.
  *
- * 接收 role 固定为创建这个 work 的 role（由闭包绑定，模型改不了）；
- * 交付进 role 的 Work 通道流水，空闲就起 role 一轮，运行中排到跳边界注入。
+ * The receiving role is fixed to the role that created this work (bound by closure, the model
+ * cannot change it); deliveries enter the role's Work channel stream, start a role turn when
+ * idle, and are injected at jump boundaries while running.
  *
- * 与 `agent/work/manager.ts` 的 hostApi 是**同构实现**：一处改协议，这里必须同步，
- * 否则管理员面与运行时面行为分叉（同一条 host.send 在两个入口给出不同回执）。
+ * This is an isomorphic implementation of hostApi in `agent/work/manager.ts`: if the protocol
+ * changes in one place, this one must follow, otherwise the admin surface and runtime surface
+ * fork (the same host.send gives different replies at the two entries).
  */
 import type { AgentProfileId } from '../../agent/agentProfile'
 import type { ChannelPeer, ConversationMessage, WorkSession } from '../../agent/types'
@@ -18,7 +20,7 @@ import { deliverInbound } from '../roleWork/dispatch'
 export interface HostOpsDeps {
   work: WorkSession
   roleName: string
-  /** role 会话里的消息 id（host.send 回指任务时用） */
+  /** Message id in the role session (used when host.send points back at the task) */
   roleMessage: (messageId: string) => ConversationMessage | null
   appendChannel: (conversationId: string, msg: ReturnType<typeof inboundEnvelope>) => void
 }
@@ -32,7 +34,7 @@ export function createHostOps(deps: HostOpsDeps): HostSandboxApi {
       if (messageId && !deps.roleMessage(messageId)) {
         return { ok: false, code: 'WORK_SEND_EMPTY', error: 'role 会话里找不到消息「' + messageId + '」' }
       }
-      // 回包性质：discuss / handoff 只进上下文，不算交付（role 不能被误判为已收口）
+      // Reply nature: discuss / handoff only enter context, not a delivery (the role must not be misjudged as closed out)
       const kind = input.kind === 'discuss' || input.kind === 'handoff' ? input.kind : 'delivery'
       if (kind === 'handoff' && !input.handoff?.missingCapability?.trim()) {
         return {
@@ -41,7 +43,7 @@ export function createHostOps(deps: HostOpsDeps): HostSandboxApi {
           error: 'kind: "handoff" 必须带 handoff.missingCapability：说清缺哪项能力。',
         }
       }
-      // 入参强校验在调用口完成：形状写错当场回错误码，模型 rexecute 一次就能改对
+      // Input strict validation happens at the call site: a wrong shape returns an error code immediately, so the model can fix it on one rexecute
       const checked = input.delivery === undefined ? null : validateDeliverySubmission(input.delivery)
       if (checked && !checked.ok) return { ok: false, code: 'DELIVERY_SCHEMA_INVALID', error: checked.error }
       const added = checked?.value
@@ -94,7 +96,7 @@ export function createHostOps(deps: HostOpsDeps): HostSandboxApi {
       return {
         ok: true,
         delivered: kind === 'delivery',
-        // thisCall 只数本次 diff；files / sources 保留累计值以兼容旧调用方
+        // thisCall counts only this diff; files / sources keep cumulative values for backward compatibility with older callers
         thisCall: { files: shown?.files.length ?? 0, sources: shown?.sources.length ?? 0 },
         cumulative: { files: merged?.files.length ?? 0, sources: merged?.sources.length ?? 0 },
         files: merged?.files.length ?? 0,

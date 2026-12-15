@@ -1,6 +1,4 @@
-/**
- * Typst 内置函数渲染解析器（#align, #text, #block, #table, #raw 等）
- */
+/** Renderer/parser for built-in Typst functions (#align, #text, #block, #table, #raw, etc.) */
 
 import { parseStyleArgs, splitTopLevel } from './scanner'
 
@@ -9,7 +7,7 @@ export interface TypstRenderContext {
   renderInline: (text: string) => string
 }
 
-/** 渲染单个 Typst 函数调用产物 */
+/** Render the product of a single Typst function call */
 export function renderTypstFunction(
   fn: string,
   args: string | null,
@@ -76,7 +74,7 @@ export function renderTypstFunction(
     return renderTypstTable(args, ctx)
   }
 
-  // 基础修饰块：#strong, #emph, #underline, #strike
+  // Basic inline modifiers: #strong, #emph, #underline, #strike
   if (fn === 'strong') {
     return `<strong class="typst-bold font-bold text-ink-strong">${body ? ctx.renderInline(body) : ''}</strong>`
   }
@@ -93,7 +91,7 @@ export function renderTypstFunction(
   return body ? ctx.renderSub(body) : ''
 }
 
-/** 渲染 Typst 表格 (#table) */
+/** Render a Typst table (#table) */
 export function renderTypstTable(argsStr: string | null, ctx: TypstRenderContext): string {
   const parts = splitTopLevel(argsStr || '')
   let numCols = 1

@@ -1,10 +1,12 @@
 /*
- * 本文件负责：考试窗口的**作答复本**（Draft）——一份答案在考试窗口这一侧的形状
- * （选项 value / 文本 text / 整图 image / 原图 rawImage）、「这题答了没有」的判定
- * isBlank（进度条、答题卡、跳到下一题共用同一口径），以及「还没作答过」的空草稿常量。
+ * This file owns the exam window's **answer draft**: the shape an answer has on the exam-window
+ * side (option value / text / whole-image image / original rawImage), the isBlank check for
+ * 'answered this question or not' (progress bar, answer sheet and next-question jump all share
+ * the same definition), and the empty-draft constant for a question never answered yet.
  *
- * 门面（ExamWindow.tsx）与题卡（ExamQuestionCard.tsx）都要用它，单独成文件
- * 避免两边互相依赖。原样搬自 ExamWindow.tsx（注释一并带走）。
+ * Both the facade (ExamWindow.tsx) and the question card (ExamQuestionCard.tsx) use it; it was
+ * split out so the two sides do not depend on each other. Moved over unchanged from
+ * ExamWindow.tsx (comments came with it).
  */
 import type { ExamQuestion } from '../../learn/exam'
 

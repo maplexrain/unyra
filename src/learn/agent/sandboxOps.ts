@@ -1,9 +1,10 @@
 /**
- * 这个文件负责「学习 store 上的沙箱能力」及它需要的类型：一轮对话冲着谁跑（AgentRunTarget）、
- * 界面侧注入的能力（AgentUiDeps）、整套沙箱 api 的装配（learnSandboxOps），
- * 以及表单答案当场落进画像的 applyAskToProfile。
+ * What this file owns: the sandbox capabilities on the learning store and the types they need:
+ * who a conversation turn targets (AgentRunTarget), capabilities injected by the UI side
+ * (AgentUiDeps), assembly of the whole sandbox api set (learnSandboxOps), and applyAskToProfile,
+ * which writes form answers into the persona on the spot.
  *
- * 从 learn/useAgent 拆出（见 docs/refactor-plan.md 3.8）。
+ * Split out of learn/useAgent (see docs/refactor-plan.md 3.8).
  */
 
 import type { AskAnswers, AskFormPayload, SandboxOptions, UiPointRequest, UiScrollRequest } from '../../agent/tools'
@@ -20,72 +21,75 @@ import { createSeeOps } from '../see'
 import type { PathListContext } from '../../agent/sandbox/pathRegistry'
 
 export interface AgentRunTarget {
-  /** 上下文归属的目标：一个目标一份对话，目标下所有节点共用 */
+  /** Goal the context belongs to: one conversation per goal, shared by all nodes under it */
   goalId: string
-  /** 这一轮冲着哪个节点来：它是沙箱里的「当前节点」，也是考试工具作用的对象；无特定节点时为 null（纯目标级对话） */
+  /** Which node this turn targets: it is the 'current node' in the sandbox and the object exam tools act on; null when no specific node (pure goal-level conversation) */
   nodeId: string | null
   conversationId: string
   /**
-   * 这一轮由哪位 role 来说话（见 agent/agentProfile）：决定系统提示词、api 能力面与工作流面；
-   * 缺省 = 导师（老调用方零改动）。
+   * Which role speaks this turn (see agent/agentProfile): decides the system prompt, api capability
+   * face, and workflow face; default = tutor (legacy callers need no change).
    */
   voice?: AgentVoice
-  /** 外部智能体实体 id；缺省 = 直接用 voice 作为实体 */
+  /** External agent entity id; default = use voice directly as the entity */
   agentId?: string
 }
 
 /**
- * 界面侧的能力（ui.* 与截图）：由学习工作区注入（openTab、两栏交换、文档区 DOM
- * 都在那儿）。不注入就没有 ui 这一组——沙箱里调了会得到「沙箱里没有这个 api」。
+ * UI-side capabilities (ui.* and screenshots): injected by the learning workspace (openTab,
+ * two-pane swap, document-area DOM all live there). No ui set when not injected — a sandbox call
+ * gets 'this api does not exist in the sandbox'.
  */
 export interface AgentUiDeps {
-  /** 打开/切换到某个节点的文档并定位（path 已由工具层解析好） */
+  /** Open / switch to a node's document and locate it (path already resolved by the tool layer) */
   point?: (req: UiPointRequest) => Promise<{ located: boolean }> | { located: boolean }
   scroll?: (req: UiScrollRequest) => void
-  /** 截下文档区：返回 PNG data URL，转存进资源库由这里统一做 */
+  /** Capture the document area: returns a PNG data URL; transfer into the asset library is done here uniformly */
   captureDoc?: () => Promise<{ ok: true; dataUrl: string } | { ok: false; error: string }>
-  /** ui.dom 的根（文档区元素）；没有打开的文档时返回 null */
+  /** Root of ui.dom (document area element); null when no document is open */
   domRoot?: () => Element | null
-  /** 吐司（ui.toast）；界面没给就回落到对话栏自己的提示通道 */
+  /** Toast (ui.toast); falls back to the conversation bar's own notice channel when the UI does not provide one */
   toast?: (message: string) => void
-  /** 打开/切到某节点的一份超级文档页签（ui.superdoc）；opened 说明那份还在不在 */
+  /** Open / switch to a super-doc tab for a node (ui.superdoc); opened says whether that copy still exists */
   openSuper?: (req: { nodeId: string; name: string }) => Promise<{ opened: boolean }> | { opened: boolean }
 }
 
 /**
- * 组装「学习 store 上的全部沙箱能力」（createAgentOps + 磁盘 + 临时变量视图）。
+ * Assemble 'all sandbox capabilities on the learning store' (createAgentOps + disk + temp
+ * variable view).
  *
- * 抽出来是因为它有**两个调用方**：一轮对话（runTurn → createExecuteTool）与
- * 超级文档的桥（LearnWorkspace → buildStandaloneApi 建常驻 api，执行 method 函数）。
- * 两边必须看到同一套能力，分两处装配迟早会对不齐。
+ * Extracted because it has **two callers**: one conversation turn (runTurn -> createExecuteTool)
+ * and the super-doc bridge (LearnWorkspace -> buildStandaloneApi, which builds a persistent api
+ * and runs method functions). Both sides must see the same capability set; assembling in two
+ * places would drift apart sooner or later.
  *
- * 关键性质：返回的对象不持有任何 store 快照——每个 api 都现取 deps.getLatest()，
- * 所以常驻 api 建一次就够了（见 agent/tools 的 buildStandaloneApi）。
+ * Key property: the returned object holds no store snapshot — every api reads deps.getLatest()
+ * fresh, so the persistent api is built once (see buildStandaloneApi in agent/tools).
  */
 export function learnSandboxOps(deps: {
   getLatest: () => LearnStore
   set: (store: LearnStore) => void
-  /** 沙箱里的「当前节点」：path 省略时的落点 */
+  /** 'Current node' in the sandbox: landing point when path is omitted */
   nodeId: () => string | null
-  /** 会话与 path 的基准目标 */
+  /** Baseline goal for session and path */
   goalId: () => string
-  /** 新只读工作流面（workflow.list/get）；只注入给 role */
+  /** New read-only workflow face (workflow.list/get); injected to role only */
   workflow?: SandboxOptions['workflow']
-  /** 旧 wf 触发面（已从沙箱移除；保留兼容字段，避免旧调用方类型中断） */
+  /** Legacy wf trigger face (removed from the sandbox; compatibility field kept so legacy caller types do not break) */
   invokeWorkflow?: (ref: string, opts: { params?: Record<string, string | number> }) => unknown
-  /** wf.* 的授权面（按 role 分工，见 AgentOpsDeps.workflowGrant）：缺省 = 不设限 */
+  /** wf.* authorization face (split by role, see AgentOpsDeps.workflowGrant): default = unrestricted */
   workflowGrant?: AgentWfGrant
-  /** execute 通道的 api 组放行面（见 AgentOpsDeps.apiAllow）：不给 = 不设限 */
+  /** execute-channel api group allow face (see AgentOpsDeps.apiAllow): unset = unrestricted */
   apiAllow?: readonly string[]
-  /** 组内方法白名单（只读开放：node 只给 list / get） */
+  /** In-group method whitelist (read-only open: node only gets list / get) */
   apiMethods?: Record<string, string[]>
-  /** 前台层标记：越界调用回 FOREGROUND_RESTRICTED + 替代路径（见 sandbox/execute） */
+  /** Foreground-layer flag: out-of-bounds calls return FOREGROUND_RESTRICTED + alternate path (see sandbox/execute) */
   foreground?: boolean
-  /** 节点编辑成功后的宿主动作（出卷后的视觉自检等），由界面层注入 */
+  /** Host action after a node edit succeeds (e.g. visual self-check after authoring a paper), injected by the UI layer */
   afterNodeEdit?: (uuid: string, kind: string) => void
-  /** 应用路径名册的料（api.pathlist）；界面层用当前用户 / 目标 / agent 现填 */
+  /** Input for the app path roster (api.pathlist); the UI layer fills it fresh from current user / goal / agent */
   paths?: () => PathListContext
-  /** MCP 服务器清单（api.mcp 的料）：界面层按当前 agent 的 profile 现取 */
+  /** MCP server list (input for api.mcp); the UI layer fetches it fresh from the current agent's profile */
   mcp?: () => McpServerConfig[]
 }): AgentOps {
   return createAgentOps({
@@ -103,15 +107,16 @@ export function learnSandboxOps(deps: {
     ...(deps.paths ? { paths: deps.paths } : {}),
     ...(deps.mcp ? { mcp: deps.mcp } : {}),
     /*
-     * 出题阶段闸门（节点通道的业务守卫）：当前节点有一次考试等着收尾（待判分、或
-     * 判完还缺错题讲解）时，不许再出新卷——先把那一场收完。判分与讲解走 exam.*，
-     * 不受这道闸影响。
+     * Exam-authoring phase gate (node-channel business guard): when the current node has an exam
+     * waiting to be closed out (pending grading, or graded but missing wrong-answer explanation),
+     * no new paper may be authored — finish that one first. Grading and explanation go through
+     * exam.*, unaffected by this gate.
      */
     nodeGuard: (action, kind, payload) => {
       if (kind !== 'exam') return null
       if (action === 'edit') {
         const questions = (payload as { questions?: unknown } | undefined)?.questions
-        // 空写入（壳的初始化）不拦：拦的是「又出一份新卷」
+        // Empty write (shell initialization) is not blocked: what is blocked is 'authoring another new paper'
         if (!Array.isArray(questions) || questions.length === 0) return null
       }
       const nodeId = deps.nodeId()
@@ -129,30 +134,33 @@ export function learnSandboxOps(deps: {
       return null
     },
     /**
-     * 学习者画像的读写：落在 user/store（当前用户那份 user.yaml，见 user/fields）。
+     * Learner persona read/write: persisted on user/store (the current user's user.yaml, see
+     * user/fields).
      *
-     * 为什么就地取、不叫调用方传：learnSandboxOps 有两个调用方（一轮对话、超级文档的
-     * 桥），画像必须是同一份——多传一层就多一处「忘记传于是 agent 读不到画像」的机会。
+     * Why fetched here rather than passed by the caller: learnSandboxOps has two callers (one
+     * conversation turn, the super-doc bridge); the persona must be the same one — one more pass of
+     * arguments is one more place to 'forget to pass, so the agent cannot read the persona'.
      */
     userInfo: {
       read: () => activeProfile(),
       update: async (patch) => {
         const uid = activeUser()?.id
-        // updateUser 回的是整条 User；这一层只要画像（沙箱里也只认画像）
+        // updateUser returns the whole User; this layer only needs the persona (the sandbox recognizes the persona only)
         const next = uid ? await updateUser(uid, patch) : null
         return next?.profile ?? null
       },
     },
     /**
-     * 网络搜索与网页抓取：基于 DeepSeek 官方 Search API 与 Fetch API。
+     * Web search and page fetch: based on the DeepSeek official Search API and Fetch API.
      */
     web: { fetch: fetchForAgent, search: searchForAgent },
     /**
-     * 看图（顶层 api.see）：把模型递来的图片地址 / base64 转存进目标资源库并挂到下一跳。
-     * 与资源库同一套 store/goalId 现取闭包；实现见 learn/see。
+     * Image viewing (top-level api.see): transfer the image address / base64 the model passes into
+     * the goal asset library and attach it to the next hop. Same store/goalId fresh closure as the
+     * asset library; implementation in learn/see.
      */
     see: createSeeOps({ getLatest: deps.getLatest, set: deps.set, goalId: deps.goalId }),
-    // 临时变量按「此刻的当前节点」存取：agent 轮次里是这一轮的节点，超级文档桥里是界面当前节点
+    // Temp variables are stored by 'current node at this moment': in an agent turn it is this turn's node; in the super-doc bridge it is the UI's current node
     tmp: () => {
       const nid = deps.nodeId() ?? ''
       return {
@@ -165,14 +173,17 @@ export function learnSandboxOps(deps: {
 }
 
 /**
- * 用户提交表单之后：把「标了 userInfo 的那些题」的答案直接写进画像。
+ * After the user submits a form: write the answers to 'questions marked userInfo' straight into
+ * the persona.
  *
- * 为什么放在这一步、而不是让导师自己 update：这是这份答案唯一一次既是最新的、
- * 又还没经过模型转述的时刻。让导师拿到答案再写一遍，等于同一件事说两遍，而且
- * 转述会走样（「本科」写成「大学本科学历」、「大三」写成「本科在读三年级」）。
+ * Why at this step rather than letting the tutor update itself: this is the only moment the
+ * answer is both the newest and not yet paraphrased by the model. Having the tutor get the
+ * answer and write it again says the same thing twice, and paraphrasing distorts ('undergrad'
+ * written as 'bachelor's degree', 'junior' as 'third-year undergrad enrolled').
  *
- * 写不进去都不算什么大事：没有当前用户、或写盘失败——回执里说清楚，导师自己决定
- * 要不要用 api.userInfo.update 补一次。取消表单（cancelled）时一个字都不写。
+ * Failing to write is no big deal: no current user, or persist failure — say it clearly in the
+ * reply, and the tutor decides whether to top up with api.userInfo.update. When the form is
+ * cancelled, not a single character is written.
  */
 export async function applyAskToProfile(form: AskFormPayload, value: unknown): Promise<unknown> {
   const v = value as { cancelled?: boolean; answers?: AskAnswers } | null

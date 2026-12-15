@@ -1,25 +1,35 @@
 /**
- * 结构图的领域层（**v2，全图化重构**）：几何与缩放数学 + 落盘形状。
+ * Domain layer for the structure graph (**v2, full-graph refactor**): geometry and
+ * zoom math + persisted shape.
  *
- * ## v2 的契约（对照 v1 的天翻地覆，2026-10-24）
+ * ## v2 contract (compared with the overhaul of v1, 2026-10-24)
  *
- * 画布自有状态**只剩坐标（与贴在卡片上的便条）**：
- * - **卡片就是节点**：坐标表的键是节点 uuid，直接对上 store 里的实体（文档 /
- *   笔记 / 试卷 / 超级文档 / 文件 / 网页 / 课堂 / 归纳），不再有卡片自己的 id、ref 与连线表；
- * - **连线全部派生**：树边（store.edges）画成「父节点 → 子节点」，图上没有任何一条存出来的线；
- * - **删除卡片 = 删除实体**（统一走 V4 的 api.node.delete）：墓碑（hidden）随之退役——
- *   卡片不是派生补出来的，「删了又冒出来」这类对账问题从根上不存在了；
- * - **没有坐标的卡片自动铺排**（structureView 的 deriveCanvas）：按所选排列方式
- *   （默认分层折叠，可切换纯密铺）落位；拖过之后以存下的坐标为准。
+ * The canvas's own state **holds coordinates only (plus notes stuck on cards)**:
+ * - **cards are nodes**: the coordinate table's key is the node uuid, matching the
+ *   entities in the store directly (doc / note / paper / superdoc / file / web /
+ *   classroom / group); there is no longer a card-side id, ref, or edge table;
+ * - **all edges are derived**: tree edges (store.edges) draw as 'parent -> child'; no
+ *   line is stored on the graph;
+ * - **deleting a card = deleting the entity** (unified through V4's
+ *   api.node.delete): the tombstone (hidden) is retired along with it — cards are not
+ *   derived back, so 'deleted but reappeared' reconciliation problems are gone at the
+ *   root;
+ * - **cards without coordinates auto-layout** (structureView's deriveCanvas): placed
+ *   per the chosen arrangement (layered collapse by default, switchable to plain
+ *   tiling); after a drag, the stored coordinate wins.
  *
- * ## 存量 v1（cards + edges + hidden）读盘折算
+ * ## Legacy v1 (cards + edges + hidden) read-back conversion
  *
- * 旧卡片 id 按前缀映射：`d:{id}` → 文档 uuid，`o:{id}` / `entry:{id}` / `e:{examId}` →
- * 原样即新键；`n:{owner}:{name}` / `s:{owner}:{name}` 的坐标放弃（旧身份按名字，新身份
- * 是持久 id），交给自动铺排在宿主文档旁边落位——一次性、纯外观。
+ * Legacy card ids map by prefix: `d:{id}` -> doc uuid; `o:{id}` / `entry:{id}` /
+ * `e:{examId}` -> kept as-is, the new key; coordinates of `n:{owner}:{name}` /
+ * `s:{owner}:{name}` are dropped (legacy identity is by name, new identity is a
+ * persisted id), handed to auto-layout next to the host document — one-time,
+ * appearance-only.
  *
- * 几何常量与函数（卡片尺寸、包围盒、落点、缩放）保持 v1 的口径：布局、拖拽、
- * 「适应画布」全用这一份，两处各写一个数就会出现「算包围盒时按 200 宽、画的时候是 240」。
+ * Geometry constants and functions (card size, bounding box, landing point, zoom)
+ * keep the v1 convention: layout, drag, and 'fit canvas' all use this one copy;
+ * writing a number in each place leads to 'bounding box computed at 200 wide but drawn
+ * at 240'.
  */
 
 import type { NodeKind } from './v4/types'
@@ -29,51 +39,52 @@ import { CARD_W, CARD_H, PROJ_CARD_W, NOTE_CARD_W } from './v4/canvasMetrics'
 export type { NodeKind }
 export { CARD_W, CARD_H, PROJ_CARD_W, NOTE_CARD_W }
 
-/* ---------- 落盘形状 ---------- */
+/* ---------- Persisted shape ---------- */
 
-/** 一张卡的画布状态：坐标 + 用户贴的便条（内容本体永远在 store，不在这里） */
+/** One card's canvas state: coordinates + user-stuck note (the body itself always lives in the store, not here) */
 export interface CardPos {
-  /** 卡片左上角，世界坐标（与缩放无关） */
+  /** Card top-left corner, world coordinates (zoom-independent) */
   x: number
   y: number
-  /** 用户贴在卡片上的便条（右键菜单「注释」）；只属于画布，跟着坐标一起存 */
+  /** Note the user stuck on the card (right-click 'note'); belongs to the canvas only, persisted with coordinates */
   note?: string
 }
 
 /**
- * 画布上唯一的定位红旗：落点就是旗杆底端的世界坐标。
- * 它只属于这张拓扑图（跟着 StructureMap 落盘），不写节点、不参与派生。
+ * The single positioning flag on the canvas: the landing point is the world coordinate
+ * at the flagpole's bottom. It belongs to this topology graph only (persisted with
+ * StructureMap), writes no node, and takes no part in derivation.
  */
 export interface StructureFlag {
   x: number
   y: number
 }
 
-/** 自动铺排方式：分层折叠（默认） / 纯密铺 */
+/** Auto-layout mode: layered collapse (default) / plain tiling */
 export const LAYOUT_MODES = ['folded', 'dense'] as const
 export type LayoutMode = (typeof LAYOUT_MODES)[number]
 
-/** 新图与旧数据没选过时的默认排列方式 */
+/** Default arrangement when neither the new graph nor legacy data has selected one */
 export const DEFAULT_LAYOUT_MODE: LayoutMode = 'folded'
 
 export function isLayoutMode(v: unknown): v is LayoutMode {
   return v === 'folded' || v === 'dense'
 }
 
-/** 读盘 / 派生统一从这里取默认值，避免两处各自写死 */
+/** Read-back / derivation both take the default from here, avoiding two places hardcoding it */
 export function layoutModeOf(saved: Pick<StructureMap, 'layoutMode'> | undefined): LayoutMode {
   return saved?.layoutMode ?? DEFAULT_LAYOUT_MODE
 }
 
-/** 一个目标的结构图（落 `docs/{目标}/structure.json`）——坐标、便条与排列选择 */
+/** One goal's structure graph (persisted at `docs/{goal}/structure.json`) — coordinates, notes, and arrangement choice */
 export interface StructureMap {
   version: 2
   positions: Record<string, CardPos>
-  /** 连线画法（每门课各记各的）；省略 = 直线 */
+  /** Edge drawing style (per course); omitted = straight line */
   edgeStyle?: EdgeStyle
-  /** 自动铺排方式；省略 = 分层折叠 */
+  /** Auto-layout mode; omitted = layered collapse */
   layoutMode?: LayoutMode
-  /** 画布上的定位红旗（全局只有一个；省略 = 未放置） */
+  /** Positioning flag on the canvas (global one only; omitted = not placed) */
   flag?: StructureFlag
 }
 
@@ -81,7 +92,7 @@ export function emptyStructure(): StructureMap {
   return { version: 2, positions: {} }
 }
 
-/* ---------- 连线画法 ---------- */
+/* ---------- Edge drawing style ---------- */
 
 export const EDGE_STYLES = ['straight', 'curved'] as const
 export type EdgeStyle = (typeof EDGE_STYLES)[number]
@@ -90,15 +101,16 @@ export function isEdgeStyle(v: unknown): v is EdgeStyle {
   return v === 'straight' || v === 'curved'
 }
 
-/* ---------- 读盘校验（含 v1 → v2 折算） ---------- */
+/* ---------- Read-back validation (incl. v1 -> v2 conversion) ---------- */
 
 function finiteNum(v: unknown): number | undefined {
   return typeof v === 'number' && Number.isFinite(v) ? v : undefined
 }
 
 /**
- * v1 卡片 id → v2 坐标键。`n:` / `s:` / `o:`（旧名字 / 大纲身份）回 null：坐标放弃、自动铺排。
- * `d:` / `e:` 剥掉前缀即节点 uuid；`entry:` 原样保留（旧数据兼容）。
+ * v1 card id -> v2 coordinate key. `n:` / `s:` / `o:` (legacy name / outline
+ * identity) return null: coordinates dropped, auto-layout. `d:` / `e:` strip the
+ * prefix to the node uuid; `entry:` kept as-is (legacy data compat).
  */
 function v1CardKey(id: string): string | null {
   if (id.startsWith('d:') || id.startsWith('e:')) return id.slice(2) || null
@@ -107,8 +119,9 @@ function v1CardKey(id: string): string | null {
 }
 
 /**
- * 读回来的结构图：v2 直接重建，v1 折算成坐标表。认不出来的一律丢掉——
- * 与 store 的 normalize 同一条纪律（宁少一个坐标，不留一个 NaN）。
+ * Structure graph read back: v2 rebuilt directly; v1 converted into a coordinate
+ * table. Anything unrecognized is dropped outright — same discipline as the store
+ * normalize (rather one fewer coordinate than a NaN left behind).
  */
 export function normalizeStructure(raw: unknown): StructureMap {
   if (!raw || typeof raw !== 'object') return emptyStructure()
@@ -124,7 +137,7 @@ export function normalizeStructure(raw: unknown): StructureMap {
   const out: StructureMap = { version: 2, positions: {} }
 
   if (src.positions && typeof src.positions === 'object' && !Array.isArray(src.positions)) {
-    // v2：坐标表逐键重建
+    // v2: rebuild the coordinate table key by key
     for (const [key, value] of Object.entries(src.positions as Record<string, unknown>)) {
       if (!key || !value || typeof value !== 'object') continue
       const p = value as Record<string, unknown>
@@ -135,7 +148,7 @@ export function normalizeStructure(raw: unknown): StructureMap {
       out.positions[key] = { x, y, ...(note ? { note } : {}) }
     }
   } else if (Array.isArray(src.nodes)) {
-    // v1：卡片表折成坐标表（连线与墓碑不再需要：前者全派生，后者随「删除即删实体」退役）
+    // v1: convert the card table into a coordinate table (edges and tombstones no longer needed: the former are all derived, the latter retired with 'delete = delete entity')
     for (const item of src.nodes) {
       if (!item || typeof item !== 'object') continue
       const n = item as Record<string, unknown>
@@ -162,15 +175,19 @@ export function normalizeStructure(raw: unknown): StructureMap {
 }
 
 /**
- * 这张结构表值不值得留下来。
+ * Whether this structure table is worth keeping.
  *
- * `structure.json` 的空壳（只有 version + 空坐标表）没有意义——读盘按「空 = 还没拖过」处理，
- * 派生铺排会重新算一遍。但坐标可以为空而别的东西不能丢：排列方式（layoutMode / edgeStyle）
- * 与用户放下的那面红旗，都只活在这一份记录里。
+ * An empty shell of `structure.json` (only version + empty coordinate table) is
+ * meaningless — read-back treats 'empty = not dragged yet', and derived layout
+ * recomputes it. But coordinates may be empty while other things must not be lost: the
+ * arrangement mode (layoutMode / edgeStyle) and the flag the user placed live only in
+ * this record.
  *
- * **放旗曾经漏在这里**：一张还没拖过卡片的图（坐标表为空、也没调过视图）里拖旗松手，
- * 整条记录被当成空壳删掉，旗立刻消失——看起来就是「旗放不到画布上」。读写两侧共用本函数，
- * 免得再漏第二回。
+ * **The flag once leaked here**: dragging and releasing the flag in a graph where no
+ * card was dragged yet (empty coordinate table, view never adjusted), the whole
+ * record was treated as an empty shell and deleted, the flag vanished at once —
+ * looking like 'the flag cannot be placed on the canvas'. Both read and write sides
+ * share this function, so it does not leak a second time.
  */
 export function keepsStructure(next: StructureMap): boolean {
   return (
@@ -182,8 +199,9 @@ export function keepsStructure(next: StructureMap): boolean {
 }
 
 /**
- * 读回来的一整本结构图：目标 id → 那个目标的坐标表。
- * 目标已经不在的直接丢掉；空壳不留（判据见 keepsStructure）。
+ * A whole structure graph read back: goal id -> that goal's coordinate table.
+ * Goals that no longer exist are dropped outright; empty shells are not kept
+ * (criterion in keepsStructure).
  */
 export function normalizeStructureBook(raw: unknown, goalIds: ReadonlySet<string>): Record<string, StructureMap> {
   const out: Record<string, StructureMap> = {}
@@ -197,11 +215,12 @@ export function normalizeStructureBook(raw: unknown, goalIds: ReadonlySet<string
 }
 
 /**
- * 把某张新结构表并进账本，返回并好的整本账。
+ * Merge one new structure table into the ledger, return the merged whole.
  *
- * 返回 `undefined` = 这本账空了（store 上这个字段该跟着清掉，别留空对象）。
- * 画布的写回入口（useCanvasChannel 的 updateStructure）只调这一个函数，
- * 「什么算值得留下」只有 keepsStructure 一份判据。
+ * Returns `undefined` = the ledger is empty (this field on the store should be cleared
+ * too, do not leave an empty object). The canvas write-back entry
+ * (useCanvasChannel's updateStructure) calls only this one function; 'what counts as
+ * worth keeping' has the single criterion keepsStructure.
  */
 export function mergeStructure(
   book: Record<string, StructureMap> | undefined,
@@ -214,9 +233,9 @@ export function mergeStructure(
   return Object.keys(out).length ? out : undefined
 }
 
-/* ---------- 卡片尺寸与包围盒（v1 口径原样保留） ---------- */
+/* ---------- Card size and bounding box (v1 convention kept verbatim) ---------- */
 
-/** 一类卡多宽（project、group、note 独宽，其余同宽）：几何、命中、铺排、渲染共用这一份 */
+/** How wide one card type is (project, group, note have their own width; others share one): geometry, hit, layout, and rendering all use this copy */
 export function cardWidthOf(kind: NodeKind): number {
   return getKindSpec(kind).canvas.width
 }
@@ -228,7 +247,7 @@ export interface Rect {
   height: number
 }
 
-/** 一张卡有多高（内容算出来的，不进数据；归纳卡按成员条数长高） */
+/** How tall one card is (computed from content, not persisted; group cards grow with member count) */
 export type HeightOf = (node: { uuid: string; kind: NodeKind }) => number
 
 export const defaultHeight: HeightOf = () => CARD_H
@@ -237,7 +256,7 @@ export function rectOf(node: { uuid: string; kind: NodeKind; x: number; y: numbe
   return { x: node.x, y: node.y, width: cardWidthOf(node.kind), height: heightOf(node) }
 }
 
-/** 全部卡片的包围盒；一张都没有时返回 null（调用方据此不做「适应画布」） */
+/** Bounding box of all cards; null when there are none (the caller skips 'fit canvas' based on it) */
 export function boundsOf(nodes: readonly { uuid: string; kind: NodeKind; x: number; y: number }[], heightOf: HeightOf = defaultHeight): Rect | null {
   if (!nodes.length) return null
   let minX = Infinity
@@ -256,8 +275,9 @@ export function boundsOf(nodes: readonly { uuid: string; kind: NodeKind; x: numb
 }
 
 /**
- * 给一张新卡找一个不与现有卡重叠的落点：从锚点出发往下挪，直到腾出位置。
- * 四周各留 12px 的呼吸空隙，贴着算重叠。
+ * Find a landing point for a new card that does not overlap existing cards: move down
+ * from the anchor until room opens up. Leave a 12px breathing gap on each side;
+ * touching counts as overlap.
  */
 export function freeSpotNear(
   nodes: readonly { uuid: string; kind: NodeKind; x: number; y: number }[],
@@ -279,17 +299,19 @@ export function freeSpotNear(
   return { x: anchor.x, y }
 }
 
-/* ---------- 缩放（v1 口径原样保留） ---------- */
+/* ---------- Zoom (v1 convention kept verbatim) ---------- */
 
 export const STRUCT_MAX_ZOOM = 1.6
 /**
- * 绝对缩放下限：用户明确要求的 40%。节点再多也不许缩到更小——
- * 「适应画布」缩不下整张图时保持 40%，宁可让用户拖动画布看其余部分。
+ * Absolute zoom floor: 40% the user explicitly set. No matter how many nodes, it
+ * must not shrink smaller — when 'fit canvas' cannot fit the whole graph, keep 40%;
+ * better to let the user drag the canvas to see the rest.
  */
 export const STRUCT_MIN_ZOOM_FLOOR = 0.4
 /**
- * 缩放下限 = max(40%,「恰好装下全图」的 zoom × 这个系数)。1 = 旧口径
- * （缩到全图刚好装满就到底）；调小它，画布四周就多出成片的空白可拖可看。
+ * Zoom floor = max(40%, the zoom that 'just fits the whole graph' × this coefficient).
+ * 1 = legacy convention (shrink until the graph just fills); lower it and the canvas
+ * leaves a stretch of blank around the edges to drag and view.
  */
 export const STRUCT_MIN_ZOOM_FACTOR = 0.6
 export const STRUCT_FIT_PADDING = 96
@@ -321,9 +343,9 @@ export function centerPan(bounds: Rect, view: { width: number; height: number },
   }
 }
 
-/* ---------- 行列间距 ---------- */
+/* ---------- Row/column spacing ---------- */
 
-/** 列间距（世界坐标）：卡片宽 + 连线留白 */
+/** Column gap (world coordinates): card width + edge breathing room */
 export const COL_GAP = CARD_W + 112
-/** 同一列里两张卡之间的空（「空」不是「行距」：卡片高度是内容算出来的） */
+/** Gap between two cards in the same column ('gap' is not 'row height': card height is computed from content) */
 export const ROW_GAP = 36

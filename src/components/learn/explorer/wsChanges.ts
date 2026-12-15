@@ -1,30 +1,34 @@
 /**
- * 这个文件负责：「工作区里的真实文件变了」的通知铃 + 「哪些目录要盯着」的登记表。
+ * This file owns the notification bell for 'a real file in the workspace changed' plus the
+ * registry of 'which directories to watch'.
  *
- * 两个来源、一声铃：
- * - **应用内**动作（新建 / 改名 / 拖拽在宿主那头执行，真实落盘之后调 notifyWsChanged）——
- *   挂载过的目录听见就各自重列一遍，缓存才不会说谎；
- * - **应用外**的变化（在系统文件管理器里增删改名）：每家 WsDir / WorkspaceFlat 把自己
- *   那一层登记进 watchedDirs（展开 / 挂载时登记，收起 / 卸载时注销），这份清单推给主进程
- *   按目录挂 fs.watch（见 electron/storage/ws）；目录里一有动静，主进程经 ws:changed
- *   推回来，订阅方（ExplorerSidebar）摇一次同一个铃。
+ * Two sources, one bell:
+ * - **In-app** actions (create / rename / drag run on the host side; notifyWsChanged is
+ *   called after real persistence) — mounted directories re-list themselves on hearing it,
+ *   so caches do not go stale;
+ * - **Out-of-app** changes (add / delete / rename in the system file manager): each WsDir /
+ *   WorkspaceFlat registers its own layer in watchedDirs (registered on expand / mount,
+ *   unregistered on collapse / unmount). This list is pushed to the main process to attach
+ *   fs.watch per directory (see electron/storage/ws); on any change in a directory the main
+ *   process pushes back via ws:changed, and subscribers (ExplorerSidebar) ring the same bell.
  *
- * 为什么清单与推送都在这里：登记方是散在树里的几十个行组件，它们不该各自和 IPC 打交道。
- * 模块级单例：侧栏只有一份，登记随挂随拆。
- * 单独成文件是因为组件文件不能顺手导出函数（react/only-export-components，
- * 见 explorer/types.ts 顶部的说明）。
+ * Why both registry and push live here: the registrants are dozens of row components
+ * scattered in the tree; they should not each talk to IPC. Module-level singleton: the
+ * sidebar has one copy, and registrations attach / detach with mount.
+ * A separate file is required because component files should not export functions in passing
+ * (react/only-export-components; see the note at the top of explorer/types.ts).
  */
 import { native } from '../../../lib/native'
 import { userAbsPath } from '../../../lib/storage'
 
 const listeners = new Set<() => void>()
 
-/** 工作区里有文件 / 目录被新建、改名（真实落盘之后调），或外部变化推回来时调 */
+/** Called when a file / directory in the workspace is created or renamed (after real persistence), or when an external change pushes back */
 export function notifyWsChanged(): void {
   for (const listener of [...listeners]) listener()
 }
 
-/** 订阅那声铃；返回取消订阅的函数（WsDir 卸载时拆掉） */
+/** Subscribe to that bell; returns the unsubscribe function (detach on WsDir unmount) */
 export function subscribeWsChanged(listener: () => void): () => void {
   listeners.add(listener)
   return () => {
@@ -32,17 +36,18 @@ export function subscribeWsChanged(listener: () => void): () => void {
   }
 }
 
-/* ---------- 「哪些工作区目录要盯着」的登记表（主进程 watcher 的清单来源） ---------- */
+/* ---------- Registry of 'which workspace directories to watch' (source list for the main-process watcher) ---------- */
 
-/** 要盯的工作区目录（相对当前用户，如 docs/微积分/workspace/项目A） */
+/** Workspace directories to watch (relative to the current user, e.g. docs/calculus/workspace/project-A) */
 const watchedDirs = new Set<string>()
 let pushTimer: number | undefined
-/** 存储位置没就绪时的重试余额（见 pushWatchList）：试到头就算了，不空转 */
+/** Retry budget when the storage location is not ready yet (see pushWatchList): give up at the limit, no busy loop */
 let retryBudget = 20
 
 /**
- * 登记一个要盯的工作区目录；返回注销函数（放进 effect 的清理里）。
- * 开合 / 挂载卸载频繁时先攒一拍再推（见 schedulePush），差量与去重都在主进程做。
+ * Register a workspace directory to watch; returns the unregister function (put it in the
+ * effect cleanup). With frequent open/close and mount/unmount, accumulate a beat before
+ * pushing (see schedulePush); diffing and dedup are done in the main process.
  */
 export function registerWsWatch(rel: string): () => void {
   watchedDirs.add(rel)
@@ -61,7 +66,7 @@ function schedulePush(delay = 60): void {
   }, delay)
 }
 
-/** 把登记表（换算成绝对路径）推给主进程；存储位置还没就绪的过一会儿再试 */
+/** Push the registry (converted to absolute paths) to the main process; retry later if the storage location is not ready yet */
 function pushWatchList(): void {
   const list: string[] = []
   let unresolved = false
@@ -73,15 +78,15 @@ function pushWatchList(): void {
   try {
     void native().ws.watch(list)
   } catch {
-    // 纯 Web 开发态没有主进程：这个功能整体缺席，不影响其它
+    // Pure-web dev mode has no main process: this feature is absent altogether, without affecting the rest
     return
   }
   if (!unresolved) {
     retryBudget = 20
     return
   }
-  // 存储位置还没就绪（启动头几拍 / 用户还没登录）：过两秒再试一轮——「盯哪些目录」
-  // 本身没变，真就绪了（重挂 / 别的推送）也还会再走一遍。试到头就算了，不空转。
+  // Storage location not ready yet (first beats of startup / user not logged in): retry a round after two seconds — 'which directories to watch'
+  // The list itself has not changed, but once ready (re-mount / another push) it runs again; give up at the limit, no busy loop.
   if (retryBudget > 0) {
     retryBudget -= 1
     schedulePush(2000)

@@ -1,18 +1,22 @@
 /**
- * 把控制权还给主线程，稍后再接着跑。
+ * Yield control back to the main thread and resume later.
  *
- * 用途：把一段「总时长几十毫秒的纯计算」切成几片，片与片之间让浏览器有机会处理输入、
- * 画下一帧。**总工作量不变**，但用户点下去那一下不必等整段跑完——一次 99ms 的硬卡
- * 与十六次 6ms 的让步，对「点下去有没有反应」是两回事。
+ * Use: split a 'pure computation of a few tens of milliseconds' into slices, letting the
+ * browser handle input and draw the next frame between slices. The total work is unchanged, but
+ * the click does not have to wait for the whole thing — one 99ms freeze and sixteen 6ms yields
+ * are very different for whether the click feels responsive.
  *
- * 三条路，按代价从低到高挑：
- * 1. `scheduler.yield()`（Chromium 129+）：把续体插回**当前优先级队列**，不排到定时器
- *    队尾，因此没有最小延迟，也不会被后面的定时器插队；
- * 2. `MessageChannel`：一次宏任务，绕开 `setTimeout` 那道最小延迟（嵌套五层之后涨到 4ms）；
- * 3. `setTimeout(0)`：兜底。
+ * Three paths, chosen by cost from low to high:
+ * 1. `scheduler.yield()` (Chromium 129+): inserts the continuation back into the **current
+ *    priority queue**, not the tail of the timer queue, so there is no minimum delay and later
+ *    timers cannot jump ahead.
+ * 2. `MessageChannel`: one macrotask, bypassing the `setTimeout` minimum delay (which rises to
+ *    4ms after five nested levels).
+ * 3. `setTimeout(0)`: fallback.
  *
- * 每次调用新建一个 MessageChannel 而不是共用一个：共用要维护「谁在等」的队列，
- * 而这里的调用密度（一次保存十几回）远够不上为它做池化。
+ * A fresh MessageChannel is created per call instead of sharing one: sharing would require a
+ * 'who is waiting' queue, and the call density here (a dozen times per save) does not justify
+ * pooling.
  */
 export function yieldToMain(): Promise<void> {
   const s = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler

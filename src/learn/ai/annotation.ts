@@ -1,7 +1,9 @@
 /**
- * 这个文件负责什么：
- * 1. 旧的「了解」一次性释义（generateShortAnnotation，保留兼容；新路径见 ai/understand.ts）；
- * 2. PDF 框选解释（explainImageRegion）——名词/短术语用一两句话说清，段落/长摘录放宽到一段完整解释。
+ * This file owns:
+ * 1. The legacy one-shot "understand" gloss (generateShortAnnotation, kept for
+ *    compatibility; the new path is in ai/understand.ts);
+ * 2. PDF region-selected explanation (explainImageRegion) — nouns / short terms get one or
+ *    two sentences; paragraphs / long excerpts get a full paragraph.
  */
 import { AiRequestError, chatCompleteWith } from '../../ai/client'
 import { imagePart } from '../../ai/content'
@@ -14,11 +16,11 @@ import {
   UNDERSTAND_TERM_MAX_CHARS,
 } from '../../../shared/readingLimits'
 
-/** 「了解」产生的短注解：名词控制在一两句话，段落放宽到一段完整解释 */
+/** Short annotation produced by "understand": nouns kept to one or two sentences, paragraphs relaxed to a full explanation */
 export async function generateShortAnnotation(opts: {
   term: string
   context?: string
-  /** 用户画像：决定释义用什么语言 */
+  /** User profile: decides the language of the gloss */
   profile?: UserProfile
   signal?: AbortSignal
 }): Promise<string> {
@@ -48,8 +50,8 @@ export async function generateShortAnnotation(opts: {
       UNDERSTAND_TERM_MAX_CHARS +
       ' 字）说清一个术语是什么意思，供读者悬停查看。直接输出释义本身，' +
       '不要标题、不要客套话、不要分点；涉及数学时可用行内 LaTeX（$...$）。'
-  // 这一处仍然由调用方把画像递进来：释义是**没有工具的一次性请求**，用不了 api.userInfo.get，
-  // 而它唯一要画像的地方是「用什么语言解释」——取不到就只能猜语言（全文突然变成英文）。
+  // This one still receives the profile from the caller: the gloss is a one-shot request **with no tools**, so api.userInfo.get cannot be used,
+  // and its only profile need is "which language to explain in" — without it the language is guessed (the whole text suddenly turns English).
   const profile = profilePromptBlock(opts.profile)
   const { provider, model, effort } = resolveGlobal(settings)
 
@@ -58,7 +60,7 @@ export async function generateShortAnnotation(opts: {
       { role: 'system', content: profile ? `${base}\n\n${profile}` : base },
       { role: 'user', content: user },
     ],
-    // 释义很短，低档思考就够；提供商与模型仍走全局
+    // The gloss is short; a low thinking tier is enough; provider and model still go global
     reasoningEffort: effort === 'max' ? 'low' : effort,
     temperature: 0.4,
     signal: opts.signal,
@@ -70,10 +72,12 @@ export async function generateShortAnnotation(opts: {
 }
 
 /**
- * PDF 框选解释：把选中的那块页面图交给一次轻量模型请求。
+ * PDF region-selected explanation: send the selected page image to one lightweight model
+ * request.
  *
- * 仍然不走 agent：没有工具、没有多轮，输入一张图 + 一句要求，输出一段短解释。
- * dataUrl 是 PDF 画布裁出来的 JPEG/PNG，调用方已负责缩放与压缩。
+ * Still no agent: no tools, no multi-turn; one image + one instruction in, a short
+ * explanation out. dataUrl is a JPEG/PNG cropped from the PDF canvas; scaling and
+ * compression are already handled by the caller.
  */
 export async function explainImageRegion(dataUrl: string): Promise<string> {
   const settings = loadAiSettings()

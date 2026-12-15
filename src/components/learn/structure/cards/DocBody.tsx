@@ -1,8 +1,10 @@
 /**
- * 文档卡与互动课堂卡的卡面：两行正文摘要 / 空文档的「生成文档」/ 课堂的生成与副标题。
+ * Face of document cards and interactive classroom cards: two-line body summary /
+ * 'generate document' for an empty doc / classroom generation and subtitle.
  *
- * 摘要那一块的高度是**钉死的两行**（DOC_LINES × DOC_LINE_H）：派生层按这个数字算卡高，
- * 碰撞检测与连线锚点都靠它，矮一行或高一行整张图就错位。
+ * The summary area height is a **fixed two lines** (DOC_LINES × DOC_LINE_H): the derive
+ * layer computes card height from this number, and hit testing and edge anchors rely on
+ * it; one line shorter or taller and the whole graph shifts out of place.
  */
 
 import { t } from '../../../../i18n'
@@ -11,9 +13,9 @@ import { LearnConceptIndex } from '../../note/LearnConceptIndex'
 
 export interface DocBodyProps {
   card: CardView
-  /** 当前目标内已存在节点的 key 集合：给概念列表标「已创建 / 待创建」 */
+  /** Key set of nodes already existing in the current goal: marks the concept list as 'created / to be created' */
   knownConceptKeys?: Set<string>
-  /** 点拓扑卡上的概念：固定挂这张文档卡，走正文 learn 链接同一条入口 */
+  /** Click a concept on the topology card: it stays pinned to this document card, going through the same entry as a body learn link */
   onLearnConcept?: (nodeId: string, term: string, hint?: string, at?: string) => void
   onGenerateDoc?: (nodeUuid: string) => void
   onGenerateClassroom?: (classroomId: string) => void
@@ -23,11 +25,12 @@ export function DocBody({ card, knownConceptKeys, onLearnConcept, onGenerateDoc,
   if (card.kind === 'doc' && card.excerpt) {
     const learn = card.learn ?? []
     /*
-      有正文：**正好两行**摘要。
-      外层只负责裁：高度就是两行的行高之和、**不带内边距**（溢出是在 padding box
-      上裁的，留了 pb 就等于在第三行上开了一条 8px 的窗口，让它探出来半截）。
-      内层留着 line-clamp-2 只为一件事：让第二行末尾出现省略号。
-    */
+     * Has body: a summary of **exactly two lines**.
+     * The outer layer only crops: height is the sum of the two line heights, **no padding**
+     * (overflow is cropped on the padding box; leaving pb is like cutting an 8px window on the
+     * third line and letting half of it poke out). The inner layer keeps line-clamp-2 for one
+     * reason only: to show an ellipsis at the end of the second line.
+     */
     return (
       <>
         <div
@@ -52,9 +55,10 @@ export function DocBody({ card, knownConceptKeys, onLearnConcept, onGenerateDoc,
 
   if (card.kind === 'doc' && card.blank) {
     /*
-      空文档：给「生成文档」。实体已就位（点目标项那一刻建的），
-      点击把这份文档交给 agent 的工作流填充正文。
-    */
+     * Empty document: offer 'generate document'. The entity is already in place (created the
+     * moment the goal item was clicked); clicking hands this document to the agent's workflow
+     * to fill in the body.
+     */
     return (
       <div className="flex items-center justify-between gap-2 px-3 pb-2">
         <span className="text-[11px] text-ink-faint">{t('还没有正文')}</span>

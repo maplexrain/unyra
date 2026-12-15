@@ -1,31 +1,37 @@
 /**
- * 渲染层的落盘入口。
+ * Renderer-side persistence entry.
  *
- * 应用的数据不再放 localStorage，而是放在用户数据目录里（见 electron/storage.ts）：
+ * App data no longer lives in localStorage; it sits in the user data directory (see
+ * electron/storage.ts):
  *
- *   {root}/users/{uid}/user.yaml      用户信息
- *   {root}/users/{uid}/setting.yaml   用户配置（外观 + AI）
- *   {root}/users/{uid}/state.json     学习区界面状态
- *   {root}/users/{uid}/docs/…         教学文档（见 learn/files.ts）
+ *   {root}/users/{uid}/user.yaml      user info
+ *   {root}/users/{uid}/setting.yaml   user config (appearance + AI)
+ *   {root}/users/{uid}/state.json     learning area UI state
+ *   {root}/users/{uid}/docs/…         teaching docs (see learn/files.ts)
  *
- * 三条约定：
- * 1. **读在启动、写在平时**。启动时把要用的东西一次性读进内存（见 lib/boot.ts），
- *    之后各存储模块仍然是同步读内存——界面代码不必到处 await。
- * 2. **写是异步 + 防抖的**。设置面板每敲一个字都会调 save，每次都落盘既慢又没必要。
- * 3. **关窗前同步兜底**。页面卸载时异步队列已经排不上队，用 sendSync 把最后一批
- *    写完（`flushCommitsSync`），否则「刚改完就关窗」会丢。
+ * Three conventions:
+ * 1. **Read at startup, write as you go.** Load what is needed into memory once at launch
+ *    (see lib/boot.ts); storage modules then read memory synchronously — UI code does not
+ *    await everywhere.
+ * 2. **Writes are async + debounced.** The settings panel calls save on every keystroke;
+ *    persisting every time is slow and pointless.
+ * 3. **Synchronous fallback before close.** On page unload the async queue cannot make it;
+ *    use sendSync to finish the last batch (`flushCommitsSync`), otherwise 'just edited then
+ *    closed' loses data.
  *
- * 所有失败都只记日志、不抛异常：磁盘出问题不该把界面打断，本次会话内的数据仍然可用。
+ * All failures are logged only, never thrown: a disk problem must not interrupt the UI, and
+ * the current session's data remains usable.
  */
 
 import { native, type FlushItem, type StorageEntry, type StorageInfo } from './native'
 
 /**
- * 「某个用户级文本文件刚被写成功」的通知。
+ * Notification that 'a certain user-level text file was just written successfully'.
  *
- * 磁盘是唯一事实来源的目录（如 prompts/ 下的提示词文件）需要在保存后重新读回内存，
- * 但它们不经过任何一方 store，只能由写入口本身广播。监听者拿用户内相对路径
- * （`prompts/xx.xml`，兼容旧 `prompts/xx.md`）自行判断是否与自己有关。
+ * Directories where the disk is the single source of truth (e.g. prompt files under
+ * prompts/) need to re-read into memory after saving, but they go through no store, so the
+ * write entry itself broadcasts it. Listeners take the user-relative path (`prompts/xx.xml`,
+ * legacy `prompts/xx.md` supported) and decide for themselves whether it concerns them.
  */
 type UserTextWrittenListener = (rel: string) => void
 const userTextWrittenListeners = new Set<UserTextWrittenListener>()
@@ -35,53 +41,57 @@ export function onUserTextWritten(listener: UserTextWrittenListener): () => void
   return () => userTextWrittenListeners.delete(listener)
 }
 
-/** 用户数据根下的相对路径 */
+/** Relative path under the user data root */
 export function userRel(uid: string, ...segments: string[]): string {
   return ['users', uid, ...segments.filter(Boolean)].join('/')
 }
 
-/* ---------- 用户**内**的相对路径 ---------- */
+/* ---------- Paths **relative to the user** ---------- */
 
 /**
- * 当前用户。
+ * Current user.
  *
- * 渲染层里的相对路径有两种，混用就是事故：
- * - **相对数据根**（`users/{uid}/docs/…`）：本模块其余函数的入参，也是主进程的入参，
- *   以及 store 里 `userRel(uid, rel)` 拼出来的那一种；
- * - **相对当前用户**（`docs/{目标}/static/…`）：教学文档、资源清单、图片引用
- *   （agent/types 的 MessageImage.rel）里存的全是这一种——它们不该知道 uid。
+ * Renderer-side relative paths come in two kinds; mixing them is an accident:
+ * - **relative to data root** (`users/{uid}/docs/…`): the parameter of this module's other
+ *   functions, the main process's parameter, and what `userRel(uid, rel)` builds in the
+ *   store;
+ * - **relative to the current user** (`docs/{goal}/static/…`): what teaching docs, resource
+ *   lists, and image references (MessageImage.rel in agent/types) store — they must not know
+ *   the uid.
  *
- * 静态资源与图片字节曾经漏了这一步前缀：直接拿「相对当前用户」的路径调本模块，
- * 于是**文件**落在 `{root}/docs/…`、而**清单**（走 buildDocs → userRel）落在
- * `{root}/users/{uid}/docs/…`——资源与清单就这样分了家。
- * 现在用户内的路径一律走下面这组 `*User*` 包装，前缀只在这里补一次。
+ * Static resources and image bytes once missed this prefix: a 'relative to current user'
+ * path was passed straight to this module, so the **file** landed in `{root}/docs/…` while
+ * the **list** (via buildDocs → userRel) landed in `{root}/users/{uid}/docs/…` — resources
+ * and lists split apart this way. Now user-internal paths all go through the `*User*`
+ * wrappers below; the prefix is added once here.
  */
 let scopeUid: string | null = null
 
-/** 由 learn/store 的 hydrate 调用；未登录传 null */
+/** Called by learn/store's hydrate; null when logged out */
 export function setUserScope(uid: string | null): void {
   scopeUid = uid
-  // 绝对路径换算依赖数据根：登录 / 启动 / 换用户都顺手刷一次（异步，不阻塞 hydrate）
+  // Absolute-path conversion depends on the data root: refresh once on login / launch / user switch (async, does not block hydrate)
   void refreshStorageRoot()
 }
 
-/** 「相对当前用户」→「相对数据根」；未登录返回 null（调用方按中性值处理） */
+/** 'Relative to current user' → 'relative to data root'; null when logged out (caller treats as neutral value) */
 export function userPath(rel: string): string | null {
   return scopeUid ? userRel(scopeUid, rel) : null
 }
 
-/* ---------- 数据根：把「相对当前用户」换算成磁盘绝对路径 ---------- */
+/* ---------- Data root: convert 'relative to current user' to an absolute disk path ---------- */
 
 /**
- * 工作区文件要以 **local 页签**打开（TabRef.path 的语义是磁盘绝对路径，LocalDoc
- * 用它直接读写真实文件），而工作区的 rel 只有「相对当前用户」这一种——中间隔着
- * 数据根（{root}）与 uid 两级。数据根只有 IPC 能问（storage.info），这里拉一次
- * 缓住：setUserScope（启动 / 登录）与换存储位置后各刷一次。
+ * Workspace files must open in a **local tab** (TabRef.path means an absolute disk path;
+ * LocalDoc reads/writes the real file through it), while the workspace rel only has the
+ * 'relative to current user' form — the data root ({root}) and uid sit in between. The data
+ * root can only be queried via IPC (storage.info); it is pulled once and cached here:
+ * refreshed on setUserScope (launch / login) and after switching storage location.
  */
 
 let cachedRoot: string | null = null
 
-/** 拉一次并记住数据根；拿不到就置 null（userAbsPath 随之给出中性失败） */
+/** Pull and remember the data root; null when unavailable (userAbsPath then gives a neutral failure) */
 export async function refreshStorageRoot(): Promise<void> {
   try {
     cachedRoot = (await native().storage.info()).root || null
@@ -91,10 +101,11 @@ export async function refreshStorageRoot(): Promise<void> {
 }
 
 /**
- * 「相对当前用户」→ 磁盘绝对路径（{root}/users/{uid}/{rel}）。
- * 未登录、或数据根还没拉到（启动头几拍）返回 null——调用方按中性值处理；
- * 同步可用（click / 拖放的芯片打开都是同步链），刷新靠 refreshStorageRoot。
- * rel 里带 `..` 的一律拒绝：这条路径要落成真实文件路径，不能给穿目录的口子。
+ * 'Relative to current user' → absolute disk path ({root}/users/{uid}/{rel}).
+ * Null when logged out, or the data root has not been pulled yet (first beats of launch) —
+ * caller treats as neutral value; available synchronously (click / dropped-chip open are
+ * sync chains); refresh via refreshStorageRoot. Any `..` in rel is rejected: this path
+ * becomes a real file path, there must be no directory-traversal hole.
  */
 export function userAbsPath(rel: string): string | null {
   if (!cachedRoot || !scopeUid) return null
@@ -104,22 +115,26 @@ export function userAbsPath(rel: string): string | null {
 }
 
 /**
- * 磁盘路径的**比较键**：统一成正斜杠再比（不落盘、不传主进程，只用于「两次拿到的是不是
- * 同一个文件」这类判断）。
+ * **Comparison key** for disk paths: normalize to forward slashes before comparing (not
+ * persisted, not sent to the main process; only for 'is this the same file as last time'
+ * checks).
  *
- * 为什么必须有它：工作区内部文件的绝对路径是 userAbsPath 拼出来的**混血形**
- * （反斜杠的根 + 斜杠的后半段），而主进程 watcher 报回来的路径是 path.join 的**原生形**
- * （Windows 上全是反斜杠）——同一份文件、两种写法，直接相等永远对不上。少这一步，
- * 「外部删掉 / 改了文件，页签没反应」就是它。
+ * Why it is needed: a workspace internal file's absolute path is the **mixed shape** built
+ * by userAbsPath (backslash root + slash tail), while the path reported by the main process
+ * watcher is path.join's **native shape** (all backslashes on Windows) — same file, two
+ * spellings, straight equality never matches. Without this step, 'external delete / edit the
+ * file, tab does not react' comes from here.
  */
 export function diskPathKey(p: string): string {
   return p.replace(/\\/g, '/')
 }
 
 /**
- * 用户目录的**公共前缀**（{root}/users/{uid}）：userAbsPath 的反查方向——
- * 拿一条磁盘绝对路径问「这是不是我们管的工作区文件」时，先剥掉这一截再对 docs 布局
- * （见 learn/workspace 的 wsRevealOfAbs）。未登录 / 数据根没拉到时 null，同 userAbsPath。
+ * The **common prefix** of the user directory ({root}/users/{uid}): the reverse-lookup
+ * direction for userAbsPath — when taking an absolute disk path and asking 'is this our
+ * workspace file', strip this segment first before matching the docs layout (see
+ * wsRevealOfAbs in learn/workspace). Null when logged out / data root not pulled, same as
+ * userAbsPath.
  */
 export function userAbsPrefix(): string | null {
   if (!cachedRoot || !scopeUid) return null
@@ -127,15 +142,15 @@ export function userAbsPrefix(): string | null {
 }
 
 /**
- * 当前数据存储的绝对根目录。未就绪或未选择时返回 null。
+ * Absolute root directory of the current data storage. Null when not ready or not selected.
  */
 export function storageRoot(): string | null {
   return cachedRoot
 }
 
 /**
- * 将「相对数据根目录」的路径解析为宿主真实绝对路径（{root}/{rel}，例如 users/ 等）。
- * rel 里带 `..` 的一律拒绝，保障安全防穿透。
+ * Resolve a 'relative to data root' path to the host's real absolute path ({root}/{rel},
+ * e.g. users/…). Any `..` in rel is rejected, to prevent traversal.
  */
 export function storageAbsPath(rel: string): string | null {
   if (!cachedRoot) return null
@@ -146,7 +161,7 @@ export function storageAbsPath(rel: string): string | null {
 }
 
 
-/* ---------- 基本读写 ---------- */
+/* ---------- Basic read/write ---------- */
 
 export async function storageInfo(): Promise<StorageInfo> {
   return native().storage.info()
@@ -164,7 +179,7 @@ export async function pickRoot(): Promise<{ ok: boolean; canceled?: boolean; roo
   return r
 }
 
-/** 读文本；不存在返回 null */
+/** Read text; null if absent */
 export async function readText(rel: string): Promise<string | null> {
   const res = await native().storage.read(rel)
   if (!res.ok) {
@@ -183,15 +198,15 @@ export async function readYaml<T>(rel: string): Promise<T | null> {
   return (res.data ?? null) as T | null
 }
 
-/** 读 JSON；不存在或损坏返回 null */
+/** Read JSON; null if absent or corrupt */
 export async function readJson<T>(rel: string): Promise<T | null> {
   const text = await readText(rel)
   if (!text) return null
   try {
     return JSON.parse(text) as T
   } catch (err) {
-    // 解析失败 = 文件多半被截断过（非原子写时代的遗留、或磁盘问题）：
-    // 把错误对象一起打出来，修数据才有线索
+    // Parse failure = the file was likely truncated (legacy from the non-atomic-write era, or a disk problem):
+    // log the error object too, so there is a clue for fixing the data
     console.warn('[storage] JSON 解析失败：', rel, err)
     return null
   }
@@ -209,15 +224,15 @@ export async function writeYaml(rel: string, data: unknown): Promise<boolean> {
   return res.ok
 }
 
-/** 写 JSON。结构化数据用 JSON、配置用 YAML，与各自的文件后缀对齐 */
+/** Write JSON. Structured data uses JSON, config uses YAML, matching their file extensions */
 export async function writeJson(rel: string, data: unknown): Promise<boolean> {
   return writeText(rel, `${JSON.stringify(data, null, 2)}\n`)
 }
 
 /**
- * 写一张图。内容用 base64 data URL 传，落盘的是真实二进制
- * （见 electron/storage.ts 的 writeImage），用 33% 的传输体积换一个
- * 「数据目录里就是能双击打开的 png」。
+ * Write an image. Content passes as a base64 data URL; what persists is the real binary (see
+ * writeImage in electron/storage.ts), trading 33% transfer size for 'a png that opens on
+ * double-click in the data directory'.
  */
 export async function writeImage(rel: string, dataUrl: string): Promise<boolean> {
   const res = await native().storage.writeImage(rel, dataUrl)
@@ -225,7 +240,7 @@ export async function writeImage(rel: string, dataUrl: string): Promise<boolean>
   return res.ok
 }
 
-/** 读一张图的 data URL；文件不存在返回 null */
+/** Read an image as a data URL; null if the file does not exist */
 export async function readImage(rel: string): Promise<string | null> {
   const res = await native().storage.readImage(rel)
   if (!res.ok) {
@@ -236,9 +251,10 @@ export async function readImage(rel: string): Promise<string | null> {
 }
 
 /**
- * 写任意扩展名的二进制（资源库）。与 writeImage 分开：那条通道按扩展名白名单
- * 只收图片，这条不限类型（见 electron/storage.ts 的 writeBinary）。
- * 内容同样是 base64 data URL，落盘的仍是真实二进制。
+ * Write binary of any extension (resource library). Separate from writeImage: that channel
+ * accepts only images by extension whitelist; this one has no type limit (see writeBinary in
+ * electron/storage.ts). Content is also a base64 data URL; what persists is still the real
+ * binary.
  */
 export async function writeBinary(rel: string, dataUrl: string): Promise<boolean> {
   const res = await native().storage.writeBinary(rel, dataUrl)
@@ -246,7 +262,7 @@ export async function writeBinary(rel: string, dataUrl: string): Promise<boolean
   return res.ok
 }
 
-/** 读任意扩展名的二进制的 data URL；文件不存在返回 null，mime 由扩展名推 */
+/** Read binary of any extension as a data URL; null if absent, mime inferred from the extension */
 export async function readBinary(rel: string): Promise<string | null> {
   const res = await native().storage.readBinary(rel)
   if (!res.ok) {
@@ -265,7 +281,7 @@ export async function listDir(rel: string): Promise<StorageEntry[]> {
   return res.entries
 }
 
-/** 删除文件或整个目录（用户级清理用） */
+/** Delete a file or a whole directory (user-level cleanup) */
 export async function removePath(rel: string): Promise<boolean> {
   const res = await native().storage.remove(rel)
   if (!res.ok) console.warn('[storage] 删除失败：', rel, res.error)
@@ -273,9 +289,9 @@ export async function removePath(rel: string): Promise<boolean> {
 }
 
 /**
- * 新建一个目录（父目录连带建起）。
- * 已存在同名文件 / 目录时主进程拒绝（新建要的是「多一个东西」，不静默合并），
- * 这里回 false，调用方给一句人话即可。
+ * Create a directory (parent directories created along the way).
+ * The main process rejects an existing same-name file / directory (creating means 'one more
+ * thing', not silent merge); this returns false and the caller gives a plain message.
  */
 export async function mkdir(rel: string): Promise<boolean> {
   const res = await native().storage.mkdir(rel)
@@ -284,12 +300,13 @@ export async function mkdir(rel: string): Promise<boolean> {
 }
 
 /**
- * 移动文件或整个目录。
+ * Move a file or whole directory.
  *
- * 改名（改标题）时用它把节点目录下的资源整个挪到新位置：文档保存走的是
- * 「新路径写、旧路径删」，而旧路径的删除是递归的——不先挪走，static 里的
- * 素材会跟着旧目录一起没（见 electron/storage.ts 的 movePath）。
- * 目标已存在时主进程会拒绝（不删任何东西），这里返回 false，调用方记一条警告即可。
+ * On rename (heading change), use it to move the node directory's resources to the new
+ * location: doc save works by 'write new path, delete old path', and the old-path deletion
+ * is recursive — without moving them first, static assets disappear with the old directory
+ * (see movePath in electron/storage.ts). The main process rejects when the target exists
+ * (deleting nothing); this returns false and the caller logs a warning.
  */
 export async function movePath(from: string, to: string): Promise<boolean> {
   const res = await native().storage.move(from, to)
@@ -297,14 +314,14 @@ export async function movePath(from: string, to: string): Promise<boolean> {
   return res.ok
 }
 
-/** 相对当前用户目录的两条路径（movePath 的用户内包装，工作区拖拽复制用） */
+/** Two paths relative to the current user directory (user-internal wrapper for movePath, used by workspace drag-copy) */
 export async function copyUserPath(from: string, to: string): Promise<boolean> {
   const a = userPath(from)
   const b = userPath(to)
   return a && b ? copyPath(a, b) : false
 }
 
-/** 复制文件或整个目录（工作区拖拽的 Ctrl 分支）。目标已存在时主进程拒绝，这里返回 false */
+/** Copy a file or whole directory (workspace drag's Ctrl branch). The main process rejects when the target exists; this returns false */
 export async function copyPath(from: string, to: string): Promise<boolean> {
   const res = await native().storage.copy(from, to)
   if (!res.ok) console.warn('[storage] 复制失败：', from, '→', to, res.error)
@@ -312,14 +329,17 @@ export async function copyPath(from: string, to: string): Promise<boolean> {
 }
 
 /**
- * 在系统文件管理器里定位某个文件（知识节点右键菜单的「在资源管理器中打开」）。
- * 返回是否成功——失败只提示，不抛出：磁盘上的事不该把界面打断。
+ * Locate a file in the system file manager (the knowledge node context menu's 'Open in
+ * Explorer'). Returns whether it succeeded — failures are only surfaced, not thrown: a disk
+ * matter must not interrupt the UI.
  */
 /**
- * 在系统文件管理器里定位一个**绝对路径**的文件（导出之后的「打开所在文件夹」）。
+ * Locate a file by **absolute path** in the system file manager ('open containing folder'
+ * after export).
  *
- * 与 revealPath 的区别只有一处：那个接的是数据根下的相对路径，这个接的是
- * 用户在原生对话框里亲自选出来的路径——它当然不在数据目录里，后缀也未必是 md。
+ * One difference from revealPath: that takes a relative path under the data root; this takes a
+ * path the user picked themselves in the native dialog — it is of course outside the data
+ * directory, and its extension need not be md.
  */
 export async function revealLocalFile(abs: string): Promise<boolean> {
   if (!abs.trim()) return false
@@ -336,7 +356,7 @@ export async function revealPath(rel: string): Promise<boolean> {
   return true
 }
 
-/** 递归列出某目录下的全部文件（相对根目录的路径） */
+/** Recursively list all files under a directory (path relative to the root) */
 export async function listFilesRecursive(rel: string): Promise<string[]> {
   const out: string[] = []
   const walk = async (dir: string): Promise<void> => {
@@ -350,7 +370,7 @@ export async function listFilesRecursive(rel: string): Promise<string[]> {
   return out
 }
 
-/* ---------- 会话（appdata，机器本地） ---------- */
+/* ---------- Session (appdata, machine-local) ---------- */
 
 export async function readSessionFile<T>(): Promise<T | null> {
   const res = await native().storage.readSession()
@@ -363,14 +383,15 @@ export async function writeSessionFile(data: unknown): Promise<boolean> {
   return res.ok
 }
 
-/* ---------- 提交调度 ---------- */
+/* ---------- Commit scheduling ---------- */
 
 /**
- * 一次「把某个文件写成它该有的样子」。给出两个版本：
- * 平时的异步版，和关窗前的同步版。
+ * One 'write a file into its intended shape'. Two versions: the usual async one, and the
+ * sync one before close.
  *
- * 之所以不是简单的「写字符串」：教学文档一次保存会牵动多个文件（新增、改动、删除），
- * 写什么得等真要落盘时才知道，所以这里存的是动作而不是内容。
+ * Why not a simple 'write string': saving a teaching doc touches several files at once
+ * (add, change, delete); what to write is known only at persist time, so this stores an
+ * action, not content.
  */
 export interface Commit {
   run(): Promise<void>
@@ -381,14 +402,14 @@ const WRITE_DELAY = 320
 
 interface PendingCommit {
   timer: number
-  /** 延时到点后如果浏览器支持空闲回调，用这个把手把同步序列化挪出交互帧 */
+  /** After the delay, if the browser supports idle callbacks, use this handle to move synchronous serialization out of the interaction frame */
   idle?: number
   commit: Commit
 }
 
 const pending = new Map<string, PendingCommit>()
 
-/** requestIdleCallback 在 Electron/旧内核里不一定有；没有就退回本轮定时器 */
+/** requestIdleCallback may be absent in Electron/old kernels; fall back to this round's timer */
 function requestIdle(fn: () => void): number | null {
   const w = window as Window & {
     requestIdleCallback?: (cb: () => void, opts?: { timeout?: number }) => number
@@ -404,11 +425,13 @@ function cancelIdle(id: number | undefined): void {
 }
 
 /**
- * 调度一次提交。同一个 key 连续调用只保留最后一次——
- * 调用方每次都传「当前完整状态」，覆盖式写入，丢掉中间态没有副作用。
+ * Schedule one commit. Repeated calls with the same key keep only the last one — the caller
+ * passes the 'current full state' each time; overwriting writes, dropping intermediate
+ * states has no side effects.
  *
- * 到点后不立刻序列化：JSON.stringify 在主线程上跑，若正好撞上切页签/拖动，
- * 会变成那一帧的长任务。先交给 requestIdleCallback，交互帧优先。
+ * It does not serialize right away: JSON.stringify runs on the main thread; if it hits a tab
+ * switch / drag, it becomes that frame's long task. Hand it to requestIdleCallback first,
+ * interaction frames take priority.
  */
 export function scheduleCommit(key: string, commit: Commit, delay = WRITE_DELAY): void {
   const prev = pending.get(key)
@@ -418,7 +441,7 @@ export function scheduleCommit(key: string, commit: Commit, delay = WRITE_DELAY)
   }
   const timer = window.setTimeout(() => {
     const run = () => {
-      // flushCommits 可能已经先一步写掉并清掉这一项；这里不能再重复跑
+      // flushCommits may have written and cleared this entry first; do not rerun it here
       if (!pending.has(key)) return
       pending.delete(key)
       void commit.run().catch((err) => console.warn('[storage] 落盘失败：', key, err))
@@ -434,7 +457,7 @@ export function scheduleCommit(key: string, commit: Commit, delay = WRITE_DELAY)
   pending.set(key, { timer, commit })
 }
 
-/** 立刻把待写的内容落盘（切用户、手动保存时用） */
+/** Persist pending content immediately (used on user switch, manual save) */
 export async function flushCommits(): Promise<void> {
   const items = [...pending.values()]
   pending.clear()
@@ -450,8 +473,9 @@ export async function flushCommits(): Promise<void> {
 }
 
 /**
- * 同步落盘：页面卸载前调用。
- * 用 sendSync 走主进程的同步写——此刻再排队就来不及了。
+ * Synchronous persist: called before page unload.
+ * sendSync goes through the main process's synchronous write — queuing would be too late
+ * now.
  */
 export function flushCommitsSync(): void {
   const items = [...pending.values()]
@@ -476,13 +500,14 @@ export function flushCommitsSync(): void {
   }
 }
 
-/* ---------- 用户内的读写：入参是「相对当前用户」的路径 ---------- */
+/* ---------- User-internal read/write: paths passed in are 'relative to current user' ---------- */
 
 /**
- * 下面这一组的入参都相对**当前用户目录**（`docs/…`），前缀由 userPath 补。
- * learn/* 里凡是拿资源清单或图片引用里的路径来读写磁盘的，都必须走这一组——
- * 直接调上面那些函数就会写进 `{root}/docs/…`（就是资源与清单分家的原因）。
- * 未登录时统一返回中性值：读回 null/空数组，写回 false。
+ * This group's parameters are all relative to the **current user directory** (`docs/…`);
+ * the prefix is added by userPath. Everything in learn/* that reads/writes disk using a
+ * resource list or image reference path must go through this group — calling the functions
+ * above directly writes into `{root}/docs/…` (that is why resources and lists split apart).
+ * When logged out, return neutral values uniformly: read null/empty array, write false.
  */
 
 export async function readUserText(rel: string): Promise<string | null> {
@@ -549,11 +574,12 @@ export async function mkdirUserPath(rel: string): Promise<boolean> {
 }
 
 /**
- * 确保用户目录存在（幂等）。
+ * Ensure the user directory exists (idempotent).
  *
- * `mkdir` 对「已存在」是失败语义（工作区新建文件夹需要撞名提示），但启动期
- * 的目录准备只关心最终在不在。这里先试建，失败再列一次目录确认它确实是目录；
- * 已存在不打印警告，避免每次启动都刷一条假错误。
+ * `mkdir` fails on 'already exists' (workspace new-folder needs a name-collision prompt), but
+ * startup directory prep only cares whether it ends up present. Try creating first; on
+ * failure, list the directory once to confirm it really is a directory; existing ones print
+ * no warning, avoiding a fake error on every launch.
  */
 export async function ensureUserDir(rel: string): Promise<boolean> {
   const p = userPath(rel)
@@ -572,7 +598,7 @@ export async function moveUserPath(from: string, to: string): Promise<boolean> {
   return a && b ? movePath(a, b) : false
 }
 
-/** 在系统文件管理器里定位用户内的文件 */
+/** Locate a user-internal file in the system file manager */
 export async function revealUserPath(rel: string): Promise<boolean> {
   const p = userPath(rel)
   return p ? revealPath(p) : false

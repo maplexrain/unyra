@@ -1,6 +1,7 @@
 /**
- * 自定义工作流编辑器：填写 id / 名称 / 说明、参数与 todo 模板。
- * 只产出 WorkflowDefinition，保存动作由 WorkflowsTab 写回 AgentProfile.workflowDefs。
+ * Custom workflow editor: fill in id / name / description, parameters and the todo
+ * template. It only produces a WorkflowDefinition; the save action writes it back to
+ * AgentProfile.workflowDefs in WorkflowsTab.
  */
 import { Plus, Save, Trash2, X } from 'lucide-react'
 import type { WorkflowDefinition, WorkflowParam } from '../../../../agent/workflow/types'
@@ -47,7 +48,7 @@ export function WorkflowEditor({
   onCancel,
 }: {
   draft: WorkflowDraft
-  /** 已被内置面占用的 id：自定义工作流不允许覆盖内置规程 */
+  /** An id already taken by a built-in facet: custom workflows may not override built-in procedures */
   builtinIds: readonly string[]
   onChange: (next: WorkflowDraft) => void
   onSave: () => void

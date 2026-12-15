@@ -1,10 +1,14 @@
 /**
- * chat.send 的附件解析：把模型给的「图片/文件地址」变成会话里的 MessageImage / MessageFile。
+ * Attachment parsing for chat.send: turn the model's 'image/file URL' into a
+ * MessageImage / MessageFile in the session.
  *
- * 只接受三种来源（与 api 文档一致）：
- * - `moji:static/<rel>` 或裸相对路径：已经落在资源库里的图 / 文件；
- * - 工作区绝对路径：按图片扩展名收成图片引用（不复制字节，仍指向原文件）；
- * - http(s)：现取字节再按普通图片转存（有大小上限，见 learn/agent/transfer）。
+ * Only three sources are accepted (matching the API docs):
+ * - `moji:static/<rel>` or a bare relative path: an image / file already in the asset
+ *   library;
+ * - an absolute workspace path: collected as an image reference by image extension (bytes
+ *   are not copied; it still points at the original file);
+ * - http(s): fetch the bytes now and store as a normal image (size cap applies, see
+ *   learn/agent/transfer).
  */
 import type { MessageFile, MessageImage, PendingImage } from '../../agent/types'
 import { transferFreePendingImages, transferPendingImages } from '../agent/transfer'
@@ -50,7 +54,7 @@ export async function resolveChatAttachments(
     const raw = (item.image ?? item.file ?? '').trim()
     if (!raw) continue
     const isImage = Boolean(item.image) || IMAGE_EXT.test(raw)
-    // 外链图可能没有扩展名（CDN 签名 URL 很常见）：先放过，下载后看 Content-Type。
+    // External images may lack an extension (common on CDN signed URLs): let it pass here and check Content-Type after download.
     if (isImage && !IMAGE_EXT.test(raw) && !raw.startsWith('moji:static/') && !/^https?:/i.test(raw)) {
       return { error: 'chat.send 的图片附件需要可识别的图片扩展名：' + raw }
     }
@@ -76,7 +80,7 @@ export async function resolveChatAttachments(
           file,
           previewUrl: '',
         }
-        // 自由聊天没有目标目录：外链图落到用户级 free/static；挂目标的 role 走目标资源库。
+        // Free chat has no target directory: external images land in the user-level free/static; a role bound to a target goes through the target asset library.
         const saved = io.goalId
           ? await transferPendingImages(io.getLatest, io.set, io.goalId, [pending])
           : await transferFreePendingImages([pending])

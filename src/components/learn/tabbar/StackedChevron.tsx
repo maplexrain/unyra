@@ -1,7 +1,8 @@
 /*
- * 这个文件负责：页签上按**相距层级**叠加显示的矢量折角图标（1-4 个箭头叠加）。
- * 父级文档朝上叠、子级文档朝下叠，层数越深箭头越多——一眼看出「这份文档挂在哪里」。
- * 纯展示组件：给方向与层数，画 SVG，别的不沾。
+ * This file owns the chevron vector icons stacked on a tab by ancestor distance (1–4 arrows
+ * stacked). Parent docs stack upward, child docs downward; the deeper the level, the more arrows
+ * — so you see at a glance where this document hangs. Pure presentational: given direction and
+ * depth, it draws the SVG, nothing else.
  */
 
 function chevronPath(direction: 'up' | 'down', apexY: number, span = 4.2, wingH = 2.8): string {
@@ -19,7 +20,7 @@ function chevronPath(direction: 'up' | 'down', apexY: number, span = 4.2, wingH 
 }
 
 /**
- * 依据相距层级叠加显示的矢量折角图标（1-4 个箭头叠加）
+ * Chevron vector icon stacked by ancestor distance (1–4 arrows stacked).
  */
 export function StackedChevron({
   direction,

@@ -78,14 +78,14 @@ export default function UserTabPane({
   const [busy, setBusy] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<User | null>(null)
 
-  // 新建用户面板展开态
+  // New user panel expanded state
   const [newOpen, setNewOpen] = useState(false)
   const [newNickname, setNewNickname] = useState('')
   const [newKey, setNewKey] = useState('')
   const [showNewKey, setShowNewKey] = useState(false)
   const fileRef = useRef<HTMLInputElement | null>(null)
 
-  // 保证 editingId 始终有效
+  // Keep editingId always valid
   useEffect(() => {
     if (!users.some((u) => u.id === editingId) && users.length > 0) {
       const fallback = users.find((u) => u.id === activeUserId) ?? users[0]
@@ -114,7 +114,7 @@ export default function UserTabPane({
     onToast(t('用户资料已保存，导师讲解将据此定制'))
   }
 
-  // Ctrl+S 快捷保存
+  // Ctrl+S quick save
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
@@ -164,7 +164,7 @@ export default function UserTabPane({
 
   return (
     <div className="relative flex h-full w-full flex-col overflow-hidden bg-paper selection:bg-seal/15">
-      {/* 顶部 Hero Header 区 */}
+      {/* Top Hero Header area */}
       <header className="relative shrink-0 border-b border-line/70 bg-paper-deep/50 px-8 py-5 backdrop-blur-sm">
         <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-5">
           <div className="flex items-center gap-4">
@@ -234,7 +234,7 @@ export default function UserTabPane({
             </div>
           </div>
 
-          {/* 右侧动作按钮区 */}
+          {/* Right-side action buttons */}
           <div className="flex items-center gap-2.5">
             <button
               type="button"
@@ -258,9 +258,9 @@ export default function UserTabPane({
         </div>
       </header>
 
-      {/* 主体双栏区域：左侧导航与右侧内容一体化展开，彻底消除失衡与厚重卡牌 */}
+      {/* Main two-column area: left navigation and right content expand together, dropping the unbalanced heavy-card look */}
       <div className="mx-auto flex h-full w-full max-w-7xl flex-1 overflow-hidden">
-        {/* 左侧栏：用户列表与切换 */}
+        {/* Left rail: user list and switcher */}
         <aside className="flex w-72 shrink-0 flex-col justify-between border-r border-line/60 bg-paper-deep/20 p-5 lg:w-80">
           <div className="flex flex-col overflow-hidden">
             <div className="mb-3 flex items-center justify-between pb-2 border-b border-line/50">
@@ -285,7 +285,7 @@ export default function UserTabPane({
               </button>
             </div>
 
-            {/* 新建用户轻量表单 */}
+            {/* Lightweight new-user form */}
             {newOpen && (
               <div className="mb-3 rounded-lg border border-seal/30 bg-card p-3 shadow-xs animate-in fade-in">
                 <div className="mb-2 flex items-center gap-1.5 text-[11.5px] font-semibold text-ink">
@@ -351,7 +351,7 @@ export default function UserTabPane({
               </div>
             )}
 
-            {/* 用户列表条目 */}
+            {/* User list entries */}
             <div className="space-y-1 overflow-y-auto pr-0.5">
               {users.map((u) => {
                 const isSelected = u.id === editing?.id
@@ -412,10 +412,10 @@ export default function UserTabPane({
           </div>
         </aside>
 
-        {/* 右侧：用户信息与学习画像表单，摒弃圆角卡牌，采用流式工整工作台设计 */}
+        {/* Right: profile and learning-persona form; no rounded cards, a clean flowing workbench layout */}
         <main className="flex-1 overflow-y-auto px-8 py-7">
           <div className="max-w-3xl space-y-8">
-            {/* 1. 基本信息区域 */}
+            {/* 1. Basic info */}
             <section>
               <div className="mb-4 flex items-center justify-between border-b border-line/60 pb-2.5">
                 <div className="flex items-center gap-2">
@@ -489,7 +489,7 @@ export default function UserTabPane({
               </div>
             </section>
 
-            {/* 2. 学习画像与超级导师定制 */}
+            {/* 2. Learning persona and super-tutor customization */}
             <section>
               <div className="mb-4 flex items-center justify-between border-b border-line/60 pb-2.5">
                 <div className="flex items-center gap-2">
@@ -591,7 +591,7 @@ export default function UserTabPane({
               </div>
             </section>
 
-            {/* 3. 危险区域 */}
+            {/* 3. Danger zone */}
             <section className="border-t border-line/60 pt-6">
               <div className="flex items-center justify-between gap-4">
                 <div>
@@ -616,7 +616,7 @@ export default function UserTabPane({
         </main>
       </div>
 
-      {/* 隐藏的头像文件上传 input */}
+      {/* Hidden avatar file upload input */}
       <input
         ref={fileRef}
         type="file"
@@ -629,7 +629,7 @@ export default function UserTabPane({
         }}
       />
 
-      {/* 删除二次确认弹窗 */}
+      {/* Delete confirmation dialog */}
       {pendingDelete && (
         <ConfirmDialog
           title={t('确认删除用户？')}

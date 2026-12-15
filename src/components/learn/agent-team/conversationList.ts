@@ -1,20 +1,21 @@
 /**
- * 智能体团队视图的纯逻辑辅助函数：
- * - Agent 模式分类（仅聊天 | 导师）
- * - 对话时间戳解析与按对话时间降序排序
- * - 历史侧栏标题、消息计数与时间格式化
+ * Pure-logic helpers for the agent team view:
+ * - Agent mode classification (chat only | mentor)
+ * - Conversation timestamp parsing and descending sort by conversation time
+ * - History sidebar title, message count and time formatting
  */
 
 import type { Conversation } from '../../../agent/types'
 import type { AgentProfileId } from '../../../agent/agentProfile'
 import { t } from '../../../i18n'
 
-/** agent team 左栏的声部 id（与 agent/agentProfile 的 AgentProfileId 同形） */
+/** Voice id of the agent team left column (same shape as agent/agentProfile's AgentProfileId) */
 export type AgentTeamMode = AgentProfileId
 
 /**
- * 解析一段对话的「最近对话时间」（毫秒时间戳）：
- * 综合 updatedAt、createdAt 与最后一条消息的 ts，兼容缺少 updatedAt 的历史数据。
+ * Parse a conversation's 'latest activity time' (ms timestamp):
+ * combines updatedAt, createdAt and the last message's ts; compatible with legacy
+ * data missing updatedAt.
  */
 export function conversationTimeOf(conv: Conversation): number {
   let latestMsgTs = 0
@@ -28,7 +29,7 @@ export function conversationTimeOf(conv: Conversation): number {
   return Math.max(updated, created, latestMsgTs)
 }
 
-/** 按对话时间降序排列（最近活跃 / 新建的排在最前面），时间相同按创建时间与 id 稳定排序 */
+/** Sort descending by conversation time (most recently active / created first); ties broken stably by creation time and id */
 export function sortConversationsByTimeDesc(list: readonly Conversation[]): Conversation[] {
   return [...list].sort((a, b) => {
     const dt = conversationTimeOf(b) - conversationTimeOf(a)
@@ -40,16 +41,18 @@ export function sortConversationsByTimeDesc(list: readonly Conversation[]): Conv
 }
 
 /**
- * 把一段消息文本压成**纯文本摘要**：HTML / SVG / 围栏代码这类渲染态内容
- * 不能以原文落在聊天列表里——带图题与讲解里最常见的整段 `<svg>`、课堂与
- * 超级文档的 HTML 片段、代码围栏，进了预览与标题就是一串标签原文。
- * 处理顺序：围栏代码 → `<svg>` 整段 → Markdown 图片 → 链接留文字 →
- * HTML 注释与其余标签 → 常用实体 → 空白折叠。
- * 标签剥离只认「`<` 后紧跟字母」的形状：`a < b > c` 这类比较文本不受影响。
+ * Compress a message text into a **plain-text summary**: rendered content such as HTML
+ * / SVG / fenced code must not land in the chat list as-is — whole `<svg>` blocks common
+ * in image captions and explanations, HTML fragments in classrooms and super
+ * documents, code fences, become a string of raw tags once in the preview and title.
+ * Order: fenced code → whole `<svg>` → Markdown image → link keeps text → HTML comments
+ * and other tags → common entities → whitespace collapse.
+ * Tag stripping only recognizes the shape '`<` immediately followed by a letter':
+ * comparison text like `a < b > c` is unaffected.
  */
 export function plainPreview(text: string): string {
   let s = text
-  // 围栏代码块：按 ``` 切段，奇数段都是代码（未闭合的尾巴也算代码）
+  // Fenced code blocks: split on ```; odd segments are code (an unclosed tail counts as code too)
   s = s
     .split(/```/)
     .map((seg, i) => (i % 2 === 1 ? ` ${t('[代码]')} ` : seg))
@@ -65,14 +68,14 @@ export function plainPreview(text: string): string {
     .replace(/&gt;/gi, '>')
     .replace(/&quot;/gi, '"')
     .replace(/&amp;/gi, '&')
-  // 剥标签会在中文标点前留下悬空空格（「定冠词 ？」），贴回去
+  // Stripping tags leaves dangling spaces before Chinese punctuation (e.g. 'word ？'); glue them back
   return s
     .replace(/ ([，。？；：！、）】」』])/g, '$1')
     .replace(/\s+/g, ' ')
     .trim()
 }
 
-/** 解析侧栏展示用的对话标题：已起名标题 > 首条可见用户消息 > 最近工作流标记 > 新对话 */
+/** Parse the sidebar display title: named title > first visible user message > latest workflow marker > new conversation */
 export function displayConversationTitle(conv: Conversation): string {
   const named = conv.title?.trim()
   if (named) return named
@@ -96,7 +99,7 @@ export function displayConversationTitle(conv: Conversation): string {
   return t('新对话')
 }
 
-/** 提取对话最近一条可见消息摘要，供联系人卡片副标题展示 */
+/** Extract the latest visible message summary for the contact card subtitle */
 export function lastMessagePreview(conv: Conversation | undefined | null): string {
   if (!conv) return ''
   for (let i = conv.messages.length - 1; i >= 0; i--) {
@@ -118,7 +121,7 @@ function pad2(n: number): string {
   return n < 10 ? `0${n}` : String(n)
 }
 
-/** 将对话时间戳格式化为简洁可读的本地时间标签 */
+/** Format the conversation timestamp into a concise, readable local-time label */
 export function formatConversationTime(ts: number, now = Date.now()): string {
   if (!Number.isFinite(ts) || ts <= 0) return ''
   const diff = now - ts

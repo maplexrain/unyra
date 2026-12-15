@@ -1,12 +1,14 @@
 /**
- * 开发者控制台窗口（独立的第四个 BrowserWindow，`?devConsole=1` 分支）。
+ * Dev console window (a separate fourth BrowserWindow, the `?devConsole=1` branch).
  *
- * 这个窗口只做一件事：把主进程与**主窗口渲染进程**的 console 日志实时摊开。
- * 它加载与主窗口同一份渲染产物，但 main.tsx 在 bootApp 之前就分流到
- * DevConsoleWindow，所以不会读用户数据、不会装插件、也不会改写任何落盘内容。
+ * This window does one thing: surface console logs from the main process and the **main-window
+ * renderer** in real time. It loads the same renderer bundle as the main window, but main.tsx
+ * branches to DevConsoleWindow before bootApp, so it does not read user data, load plugins, or
+ * rewrite anything on disk.
  *
- * 日志来源见 devLogs.ts：主进程 console 在启动最早处被捕获，主窗口渲染层由
- * windows.ts 在页面加载前挂 console-message。控制台晚开时先回放环形缓冲。
+ * Log sources: see devLogs.ts. Main-process console is captured at the earliest startup point; the
+ * main-window renderer's console-message is attached by windows.ts before page load. When the
+ * console opens late, the ring buffer is replayed first.
  */
 import { BrowserWindow, ipcMain } from 'electron'
 import path from 'node:path'
@@ -25,13 +27,14 @@ function sendToDevConsole(channel: string, payload: unknown): void {
   try {
     win.webContents.send(channel, payload)
   } catch {
-    // 页面正在销毁 / 重载时 send 可能抛；日志推送失败不该影响开窗本身
+    // send may throw while the page is being destroyed / reloaded; a failed log push must not affect opening the window
   }
 }
 
 /**
- * 打开开发者控制台。已经开着就恢复、聚焦，回 reused: true（不另开第二个，
- * 否则同一条日志会在两个窗口里各刷一遍，开发者分不清哪个是当前）。
+ * Open the dev console. If already open, restore and focus it, returning reused: true (do not open a
+ * second one, or the same log line would appear in both windows and the developer could not tell
+ * which is current).
  */
 export async function openDevConsoleWindow(): Promise<DevConsoleOpenResult> {
   if (devConsoleWindow && !devConsoleWindow.isDestroyed()) {
@@ -80,7 +83,7 @@ export async function openDevConsoleWindow(): Promise<DevConsoleOpenResult> {
     if (devConsoleWindow === win) devConsoleWindow = null
   })
 
-  // 页面加载完补一次快照：控制台渲染层的订阅可能晚于 did-finish-load 挂上
+  // Re-snapshot after the page loads: the console renderer's subscription may attach after did-finish-load
   win.webContents.once('did-finish-load', () => {
     sendToDevConsole('dev:logs', devLogSnapshot())
   })
@@ -103,7 +106,7 @@ export async function openDevConsoleWindow(): Promise<DevConsoleOpenResult> {
   }
 }
 
-/** 开发者控制台的 IPC：开窗只许主窗口发起，日志快照只许控制台窗口读取。 */
+/** Dev console IPC: only the main window may open it; only the console window may read the log snapshot. */
 export function registerDevConsoleIpc(): void {
   ipcMain.handle('dev:open', (event) => {
     const host = mainWindow()

@@ -1,13 +1,18 @@
 /**
- * 群聊与宿主 store 的桥：把群聊流水订阅、按目标过滤、用户发言投递从 AgentSlot 拆出来。
+ * Bridge between group chat and the host store: group-chat feed subscription, goal filtering, and
+ * user-message delivery extracted out of AgentSlot.
  *
- * 群聊是独立账本（learn/groupChat），role 的私聊 / mind 是另一套会话；这里只负责：
- * - 读群聊流水并按当前目标过滤；
- * - 用户群聊发言时先落群流水，再给被 @ 的 role 各投一条 `channel:'group'` 入站消息；
- * - 没有 @ 时不指定默认 role：先在输入框上方静默问「派给谁」，3 秒不选才交给
- *   幕后的群消息调度 agent 判断，再投给选中的 role。
+ * Group chat is a separate ledger (learn/groupChat); the role's private chat / mind is another
+ * session set. This file handles only:
+ * - read the group-chat feed and filter by the current goal;
+ * - on a user group message, first append to the group feed, then deliver one `channel:'group'`
+ *   inbound message to each @-mentioned role;
+ * - with no @, no default role: silently ask 'who to assign to' above the input box first; if
+ *   nothing is picked in 3 seconds, hand it to the background group-message dispatch agent to judge,
+ *   then deliver to the selected role.
  *
- * 放在独立模块是为了让 AgentSlot 保持「读 props → 组织布局」的薄壳，不把通道细节堆回去。
+ * A separate module keeps AgentSlot a thin shell of 'read props → arrange layout', without piling
+ * channel details back in.
  */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ChannelMessage, PendingFile, PendingImage } from '../../../agent/types'
@@ -22,41 +27,44 @@ import { appendGroupMessage, getGroupChatMessages, getGroupName, groupThreadIdOf
 import { maybeAutoNameGoal } from '../../../learn/goalTitle'
 import type { GroupChatAgent } from '../../agent/panel/GroupChatPanel'
 
-/** 分类三次重试仍失败时，交给用户手动指定目标。 */
+/** After three classification retries still fail, hand it to the user to specify the target manually. */
 export interface GroupTriageFallback {
   message: ChannelMessage
   agents: GroupChatAgent[]
 }
 
 /**
- * 用户没 @ 人时先静默问一句「派给谁」：消息已经落在群里，界面在输入框上方
- * 弹一条轻提示让他挑；不理会就按 AI 调度自动派发。
+ * When the user did not @ anyone, silently ask 'who to assign to' first: the message already landed
+ * in the group; the UI shows a light prompt above the input box to pick; if ignored, dispatch
+ * automatically by the AI scheduler.
  */
 export interface GroupDispatchAsk {
   message: ChannelMessage
   agents: GroupChatAgent[]
 }
 
-/** 静默询问的等待窗口：这段时间内没选人，就交给调度 agent 决定 */
+/** Wait window for the silent ask: within this window no one picked, so it goes to the dispatch agent. */
 export const GROUP_DISPATCH_ASK_MS = 3000
 
-/** 群聊待发送附件（还没落盘；发送那一刻由桥转存进目标资源库） */
+/** Pending group-chat attachment (not on disk yet; on send it is transferred into the goal resource library by the bridge). */
 export interface GroupSendAttachments {
   images?: PendingImage[]
   files?: PendingFile[]
 }
 
 export interface GroupChatBridge {
-  /** 当前目标下的群聊消息（从旧到新；一级主楼与评论区回复都在里面，界面自行分层） */
+  /** Group-chat messages under the current goal (old to new; top-level main posts and comment replies are all here, the UI layers them itself). */
   messages: ChannelMessage[]
-  /** 当前目标自己的群名（没改过 = 群聊） */
+  /** The current goal's own group name (unrenamed = the default group label). */
   groupName: string
   /**
-   * 用户群聊发言：@ 指定成员；没有 @ 时交给群消息调度 agent 判断（不默认助理龟）。
-   * 传 threadId 时落到该评论串（索引 `通道id>消息id`），回复仍投给被点名/调度选中的成员。
-   * 带附件时返回 Promise：先转存图片/文件，再把带引用的消息落账；转存失败会拒绝，
-   * 不会退化成一条没有附件的消息。
-   * 返回 false = 拒绝发送；返回 true = 消息已落群流水，无 @ 的投递在后台异步完成。
+   * User group message: @ picks members; with no @ it goes to the group-message dispatch agent (no
+   * default assistant turtle). When threadId is passed, it lands in that comment thread (index
+   * `channelId>messageId`); the reply still goes to the mentioned / dispatch-selected member. With
+   * an attachment, returns a Promise: first transfer the image/file, then write the referenced
+   * message to the ledger; transfer failure rejects — it must not degrade into an attachment-less
+   * message. Returns false = send rejected; true = message already in the group feed, the no-@
+   * delivery finishes async in the background.
    */
   send: (
     text: string,
@@ -64,15 +72,15 @@ export interface GroupChatBridge {
     threadId?: string,
     attachments?: GroupSendAttachments,
   ) => boolean | Promise<boolean>
-  /** 调度自动重试仍失败：由群聊面板弹出选择，用户显式指定接手人 */
+  /** Scheduled auto retry still failed: the group-chat panel pops a selection, the user explicitly specifies who takes over. */
   triageFallback: GroupTriageFallback | null
   assignTriageFallback: (agentId: GroupChatAgent['id']) => void
   dismissTriageFallback: () => void
-  /** 无 @ 消息已落群流水，正等用户点名接手人（3 秒内不选就自动派发） */
+  /** The no-@ message is in the group feed, waiting for the user to name a taker (auto-dispatched if not picked within 3 seconds). */
   dispatchAsk: GroupDispatchAsk | null
-  /** 用户在静默询问条里选了谁：立刻投给这位，不再走调度 */
+  /** Who the user picked in the silent-ask bar: deliver to this one immediately, no dispatch. */
   assignDispatch: (agentId: GroupChatAgent['id']) => void
-  /** 用户把选择权交回 AI：跳过等待，马上走调度 */
+  /** User hands the choice back to the AI: skip the wait, dispatch now. */
   letDispatchAuto: () => void
 }
 
@@ -87,7 +95,7 @@ export function useGroupChatBridge({
   agents: GroupChatAgent[]
   getLatest: () => LearnStore
   set: (s: LearnStore) => void
-  /** 无 @ 静默询问的等待窗口；测试可缩短，生产用默认 3 秒 */
+  /** Wait window for the no-@ silent ask; tests may shorten it, production defaults to 3 seconds. */
   dispatchWaitMs?: number
 }): GroupChatBridge {
   const all = useSyncExternalStore(subscribeGroupChat, getGroupChatMessages, getGroupChatMessages)
@@ -101,27 +109,30 @@ export function useGroupChatBridge({
     [all, goalId],
   )
   /**
-   * 无 @ 消息的调度串行队列：两条消息紧挨着发出时，先让第一条分类完、投递完，
-   * 第二条再基于已落账的群聊判断；否则两条分类会同时读到同一份历史并互相插队。
+   * Serial dispatch queue for no-@ messages: when two messages go out back to back, finish
+   * classifying and delivering the first before the second judges from the already-written group
+   * chat; otherwise the two classifications read the same history at once and jump the queue.
    */
   const triageQueue = useRef<Promise<void>>(Promise.resolve())
   const [triageFallback, setTriageFallback] = useState<GroupTriageFallback | null>(null)
-  // 换目标时不要把上一个目标的失败弹窗带过来；消息本身仍留在它自己的群流水里。
+  // On goal switch, do not carry over the previous goal's failure popup; the message itself stays in its own group feed.
   const currentFallback =
     triageFallback && triageFallback.message.goalId === goalId ? triageFallback : null
   /**
-   * 静默询问「派给谁」：无 @ 的消息先落群流水，再在输入框上方问 3 秒；
-   * 用户选了就直接投给那位，没理会才交给调度 agent。
+   * Silent ask 'who to assign to': the no-@ message lands in the group feed first, then asks above
+   * the input box for 3 seconds; if the user picks, deliver directly to that one; ignored only then
+   * goes to the dispatch agent.
    */
   const [dispatchAsk, setDispatchAsk] = useState<GroupDispatchAsk | null>(null)
   const dispatchAskRef = useRef<GroupDispatchAsk | null>(null)
   const dispatchTimerRef = useRef<number | null>(null)
 
   /**
-   * 把一条已落账的群消息投给某位 role。
+   * Deliver one ledger-written group message to a role.
    *
-   * `activate` 决定这一跳是否真是「激活」：只有唯一目标会起轮，其他 @ 只抄送上下文。
-   * 群消息本体不带 `mention` 字段，避免界面把调度器选出的目标伪装成用户 @ 了谁。
+   * `activate` decides whether this hop is truly an 'activation': only the sole target starts a turn;
+   * other @s only cc the context. The group message body carries no `mention` field, so the UI does
+   * not disguise the scheduler's chosen target as someone the user @-mentioned.
    */
   const deliverGroupInbound = (
     message: ChannelMessage,
@@ -183,7 +194,7 @@ export function useGroupChatBridge({
       dispatchTimerRef.current = null
     }
   }
-  // 组件卸载 / 换目标时不留下悬着的计时器（消息本身已在群里，不会丢）
+  // On component unmount / goal switch, leave no dangling timers (the message itself is already in the group, not lost).
   useEffect(() => clearDispatchTimer, [])
 
   const closeDispatchAsk = (): void => {
@@ -193,8 +204,9 @@ export function useGroupChatBridge({
   }
 
   /**
-   * 交给群消息调度 agent：串行排队，避免两条无 @ 消息同时分类、互相插队。
-   * 三次重试仍失败时不伪造回复，转成「手动指定接手人」的兜底弹窗。
+   * Hand to the group-message dispatch agent: serial queue, so two no-@ messages do not classify at
+   * once and jump each other. After three retries still failing, do not fabricate a reply; fall back
+   * to a 'specify taker manually' popup.
    */
   const runTriage = (ask: GroupDispatchAsk): void => {
     const targetGoalId = ask.message.goalId
@@ -217,24 +229,25 @@ export function useGroupChatBridge({
         deliverGroupInbound(ask.message, { id: target.id, name: target.name, duty: target.duty }, true)
       })
       .catch((err: unknown) => {
-        // 三次重试仍失败：不伪造一条群消息，弹出显式选择让用户指定接手人。
+        // Three retries still failed: do not fabricate a group message; pop an explicit selection for the user to name the taker.
         console.warn('[group-triage] 无 @ 群消息调度失败，等待用户手动指定', err)
         setTriageFallback({ message: ask.message, agents: triageAgents })
       })
   }
 
   /**
-   * 无 @ 消息先问一句「派给谁」：3 秒内用户点了就投给那位，
-   * 超时（或用户明确交给 AI）再走调度 agent。消息此刻已经落在群里。
+   * Ask 'who to assign to' for a no-@ message first: within 3 seconds the user picks and that one
+   * gets it; on timeout (or when the user hands it to AI explicitly) it goes to the dispatch agent.
+   * The message is already in the group by then.
    */
   const askWhoToDispatch = (ask: GroupDispatchAsk): void => {
-    // 上一条还在等选择时又来一条：把上一条立刻交给调度，别让它被静默顶掉
+    // A second message arrives while the first still waits for a pick: hand the first to dispatch immediately, do not let it be silently crowded out.
     const prev = dispatchAskRef.current
     if (prev) {
       closeDispatchAsk()
       runTriage(prev)
     }
-    // 群里只有一位可调度成员时没有歧义，直接投给他
+    // With only one dispatchable member in the group there is no ambiguity; deliver straight to him.
     if (ask.agents.length === 1) {
       const only = ask.agents[0]!
       deliverGroupInbound(ask.message, only, true)
@@ -252,7 +265,7 @@ export function useGroupChatBridge({
     }, dispatchWaitMs)
   }
 
-  /** 用户从静默询问条里选了人：立刻投给他，并撤掉计时器 */
+  /** User picked someone from the silent-ask bar: deliver immediately, clear the timer. */
   const assignDispatch = (agentId: GroupChatAgent['id']): void => {
     const ask = dispatchAskRef.current
     if (!ask) return
@@ -262,7 +275,7 @@ export function useGroupChatBridge({
     deliverGroupInbound(ask.message, target, true)
   }
 
-  /** 用户不要自己选：跳过剩余等待，马上交给调度 agent */
+  /** User does not want to pick: skip the remaining wait, hand to the dispatch agent at once. */
   const letDispatchAuto = (): void => {
     const ask = dispatchAskRef.current
     if (!ask) return
@@ -281,10 +294,11 @@ export function useGroupChatBridge({
   }
 
   /**
-   * 先把「发得出去吗」判完，再动磁盘。
+   * Judge 'can it be sent' first, then touch the disk.
    *
-   * 顺序很重要：@ 写错时不能先把图片转存进资源库——那会留下永远没人引用的孤儿。
-   * 所以校验与落账分成两步，附件转存只发生在 plan 已确定之后。
+   * Order matters: a wrong @ must not transfer the image into the resource library first — that
+   * leaves an orphan nobody ever references. So validation and ledger-writing are two steps;
+   * attachment transfer happens only after the plan is settled.
    */
   const buildSendPlan = (
     text: string,
@@ -293,14 +307,15 @@ export function useGroupChatBridge({
     hasAttachments: boolean,
   ): SendPlan | null => {
     const trimmed = text.trim()
-    // 群聊 @ 的分隔符就是名字后的空格：末尾的这一个空格不能被 trim 掉。
+    // The group-chat @ delimiter is the space after the name: this trailing space must not be trimmed.
     const body = trimmed && /[ \u3000]$/.test(text) ? trimmed + ' ' : trimmed
     if ((!body && !hasAttachments) || !goalId) return null
     const threadRootId = threadId ? threadRootIdOf(threadId) : null
     if (threadId && (!threadRootId || threadId !== groupThreadIdOf(goalId, threadRootId))) return null
     /*
-     * 和 role 侧同一条纪律：正文里的 `@名字` 比调用方传的 targetIds 更可信。
-     * 这样即使 UI / 模型把目标算错，@导师龟 也只会投给导师龟，不会误投设计龟。
+     * Same discipline as the role side: the `@name` in the body is more trustworthy than the
+     * targetIds the caller passes. This way even if the UI / model computes the target wrong,
+     * @turtle-tutor only routes to the tutor, never misdelivered to the designer.
      */
     const mentionRoles: MentionRole[] = agents.map((agent) => ({
       id: agent.id,
@@ -308,7 +323,7 @@ export function useGroupChatBridge({
     }))
     const mentionedIds = mentionedRoleIdsOf(body, mentionRoles)
     const explicitMentions = mentionedIds.length > 0
-    // 正文里出现 @ 却解析不到任何成员时拒绝，避免误投；正文完全没有 @ 时才进入调度。
+    // Reject when the body contains @ but no member parses out, to avoid misdelivery; enter dispatch only when the body has no @ at all.
     if (!explicitMentions && body.includes('@')) return null
     const targets = [
       ...new Set((explicitMentions ? mentionedIds : targetIds).filter((id) => agents.some((a) => a.id === id))),
@@ -316,8 +331,9 @@ export function useGroupChatBridge({
     const activeId = explicitMentions ? firstMentionedRoleIdOf(body, mentionRoles) : targets[0]
     const active = activeId ? agents.find((a) => a.id === activeId) : undefined
     /*
-     * 没 @ 且调用方也没给目标 = 这条消息要交给群消息调度 agent；先落群流水，
-     * 再异步分类投递。有 @ / 显式目标时仍走同步投递，保持原来的严格 @ 语义。
+     * No @ and no caller-provided target = this message goes to the group-message dispatch agent;
+     * write to the group feed first, then classify and deliver async. With an @ / explicit target,
+     * still deliver synchronously, keeping the original strict @ semantics.
      */
     const needsTriage = !explicitMentions && targets.length === 0
     if (!needsTriage && !active) return null
@@ -332,7 +348,7 @@ export function useGroupChatBridge({
     }
   }
 
-  /** plan 已确定后的落账与投递：正文、@、评论串索引都在这里定形 */
+  /** Ledger-writing and delivery after the plan is settled: body, @s, comment-thread index all take shape here. */
   const commitSend = (
     plan: SendPlan,
     attachments?: ChannelMessage['attachments'],
@@ -367,12 +383,13 @@ export function useGroupChatBridge({
     }
     appendGroupMessage(message)
     /*
-     * 目标还叫「新目标 [n]」时，用用户这条群聊的首句起个正式名字。
-     * 放在落群之后、投递之前：投递会触发 role 轮次，标题已经就位时界面不会先闪一帧占位名。
-     * 异步生成、失败兜底，不阻塞发送。
+     * When the goal is still called 'new goal [n]', use the first line of this user's group message
+     * to give it a proper name. Placed after the group write, before delivery: delivery triggers a
+     * role turn; with the title in place the UI does not flash a placeholder name for a frame.
+     * Generated async, with a fallback on failure, non-blocking for send.
      */
     void maybeAutoNameGoal({ getLatest, set, goalId, text: plan.body })
-    // 一级主楼先被评论时补上 threadId（它仍是一级消息，因为 threadRootId 只在评论里出现）。
+    // Backfill threadId when a top-level main post gets a comment first (it is still a top-level message, since threadRootId appears only in comments).
     if (plan.threadId && plan.threadRootId) patchGroupMessage(plan.threadRootId, { threadId: plan.threadId })
 
     if (!plan.needsTriage) {
@@ -383,15 +400,16 @@ export function useGroupChatBridge({
     }
 
     /*
-     * 没有 @ 也没有显式目标：消息已经落群，先静默问用户「派给谁」。
-     * 他不理会（默认 3 秒）才交给幕后的群消息调度 agent，不再默认投给助理龟。
+     * No @ and no explicit target: the message is already in the group; first silently ask the user
+     * 'who to assign to'. If ignored (default 3 seconds), hand it to the background group-message
+     * dispatch agent; no longer defaults to the assistant turtle.
      */
     if (!agents.length) return true
     askWhoToDispatch({ message, agents })
     return true
   }
 
-  /** 发送那一刻才把附件落盘：只存引用进群消息，字节在目标资源库 */
+  /** Attachment lands on disk only at send time: only the reference is stored in the group message; the bytes live in the goal resource library. */
   const saveAttachments = async (
     pending: GroupSendAttachments,
   ): Promise<ChannelMessage['attachments'] | undefined> => {
@@ -408,9 +426,10 @@ export function useGroupChatBridge({
         )
       : { files: [], error: undefined }
     /**
-     * 转存失败不能静默降级成「一条没有附件的消息」：用户明明选了图，气泡与 role
-     * 信封却什么都没有，看起来就像根本没上传。这里直接拒绝发送，让输入区保留附件
-     * 与原话，并由 GroupChatPanel 把真实原因显示出来。
+     * Transfer failure must not silently degrade into 'an attachment-less message': the user clearly
+     * picked an image, but the bubble and role envelope have nothing — it looks like nothing was
+     * uploaded. Here the send rejects outright; the input area keeps the attachment and original
+     * text, and GroupChatPanel shows the real reason.
      */
     const error = savedImages.error ?? savedFiles.error
     if (error) throw new Error(error)
@@ -459,7 +478,7 @@ export function useGroupChatBridge({
     triageFallback: currentFallback,
     assignTriageFallback,
     dismissTriageFallback,
-    // 只把当前目标的那条询问给界面：切走再回来不会弹上一个目标的
+    // Give the UI only the current goal's ask: switching away and back does not pop the previous goal's.
     dispatchAsk: dispatchAsk && dispatchAsk.message.goalId === goalId ? dispatchAsk : null,
     assignDispatch,
     letDispatchAuto,

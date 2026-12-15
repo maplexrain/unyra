@@ -1,22 +1,26 @@
 /**
- * 这个文件负责什么：一轮对话「交付了什么」的记录——改了哪些文件、引用了哪些来源。
+ * What this file owns: a record of "what this round of conversation delivered" — which
+ * files changed, which sources were cited.
  *
- * 为什么单独做成一份结构化记录，而不是让模型在正文里复述：正文里的「## 参考资料」
- * 与 chip 是**叙述**，模型每次写得都不一样（有的漏、有的格式各异），界面也没法据此
- * 做统一展示。把交付单独登记成数据，界面才能在消息底部固定展示一行一条，且能随会话落盘。
+ * Why a separate structured record instead of letting the model restate it in the body: the
+ * body's "## References" and chips are **narration**, written differently each time (some
+ * omit, some vary in format), and the UI cannot build a uniform display from it. Registering
+ * the delivery as data separately lets the UI render one entry per line fixed at the bottom
+ * of the message and persist it with the session.
  *
- * 只记「结果」，不记「过程」：文件变动是这次产出/修改的产物，参考引证是这次真正读过并
- * 引用到的来源。工具调用日志不进来（那是过程，见 tool 部分）。
+ * Only the "result", not the "process", is recorded: file changes are the product of this
+ * round's output/edit, and references are sources actually read and cited this round.
+ * Tool-call logs do not enter (that is the process, see the tool section).
  */
 
-/** 文件变动类型：新增 / 修改 / 删除 */
+/** File change type: added / modified / deleted */
 export type DeliveryAction = 'created' | 'updated' | 'deleted'
 
 export interface DeliveryFile {
-  /** 面向用户的路径：数据树路径（如「微积分/极限」）或工作区相对路径 */
+  /** User-facing path: data-tree path (e.g. 'calculus/limits') or workspace-relative path */
   path: string
   action: DeliveryAction
-  /** 一句话说明改了什么（可省） */
+  /** One-line note of what changed (optional) */
   note?: string
   goalId?: string
   nodeId?: string
@@ -32,7 +36,7 @@ export interface DeliveryRecord {
   sources: DeliverySource[]
 }
 
-/** 单条消息最多记多少：组件一行一条，溢出的交给省略号与 title，不铺满屏 */
+/** Max entries recorded per message: one line per entry in the component; overflow goes to ellipsis and title, not filling the screen */
 export const MAX_DELIVERY_FILES = 12
 export const MAX_DELIVERY_SOURCES = 12
 
@@ -40,7 +44,7 @@ export function emptyDelivery(): DeliveryRecord {
   return { files: [], sources: [] }
 }
 
-/** 有没有东西可展示（空记录不渲染组件） */
+/** Whether there is anything to display (an empty record renders no component) */
 export function hasDelivery(d?: DeliveryRecord | null): boolean {
   return !!d && (d.files.length > 0 || d.sources.length > 0)
 }
@@ -52,17 +56,18 @@ function str(v: unknown): string {
   return typeof v === 'string' ? v.trim() : ''
 }
 
-/** 只收 http(s)：组件里的来源是可点的，别的协议点开没有意义 */
+/** Only http(s) accepted: sources in the component are clickable; other protocols have no meaning when opened */
 function httpUrl(v: unknown): string {
   const s = str(v)
   return /^https?:\/\//i.test(s) ? s : ''
 }
 
 /**
- * 读盘时的归一化：形状钉死，长度截断，按路径 / URL 去重。
+ * Normalization on read: shape fixed, length truncated, deduped by path / URL.
  *
- * 与其它 normalize 同一条纪律：老数据没有这个字段、或手改坏了，这里一律回 undefined
- * 或空记录，绝不让界面拿到一个奇怪形状（组件按数组遍历，缺一项就整块炸）。
+ * Same discipline as other normalize: legacy data with no such field, or corrupted by hand,
+ * falls back to undefined or an empty record here; the UI must never receive a weird shape
+ * (the component iterates as an array and one missing entry blows up the whole block).
  */
 export function normalizeDelivery(raw: unknown): DeliveryRecord | undefined {
   if (!raw || typeof raw !== 'object') return undefined
@@ -119,8 +124,10 @@ export function normalizeDelivery(raw: unknown): DeliveryRecord | undefined {
 }
 
 /**
- * 把一次 submit 并进本轮的总账：同一轮里分几次登记（先写完文件、再补来源）也只有一个组件。
- * 同一路径 / 同一 URL 只留第一次，后到的 note 不覆盖先到的判断。
+ * Merge one submit into this round's total ledger: registered in several batches within the
+ * same round (write files first, add sources later) still produces one component. The same
+ * path / same URL keeps only the first entry; a later note does not override the earlier
+ * judgment.
  */
 export function mergeDelivery(into: DeliveryRecord, next: DeliveryRecord): DeliveryRecord {
   const existingByPath = new Map(into.files.map((f) => [f.path, f]))
@@ -133,7 +140,7 @@ export function mergeDelivery(into: DeliveryRecord, next: DeliveryRecord): Deliv
         ...(existing.goalId || !f.goalId ? {} : { goalId: f.goalId }),
       }
       if (patched.nodeId !== existing.nodeId || patched.goalId !== existing.goalId) {
-        // 不原地改旧项：调用方可能还拿着 before 快照算 diff
+        // Do not mutate the old entry in place: the caller may still hold a before snapshot to compute a diff
         into.files[into.files.indexOf(existing)] = patched
         existingByPath.set(f.path, patched)
       }
@@ -152,11 +159,14 @@ export function mergeDelivery(into: DeliveryRecord, next: DeliveryRecord): Deliv
 }
 
 /**
- * 只取「这次真正新增或变化」的交付项，给单条消息挂账用。
+ * Take only the delivery items "actually added or changed this time", for attaching to one
+ * message.
  *
- * work 会话要保留累计账，但每条回给 role 的消息不能都挂全量历史：
- * 否则第二次交付时，上一轮已经登记过的文件会再次出现在气泡里，role 再转发一次，
- * 用户就会看到同一文件被报成两次「新增」。累计账与消息账分开，界面只消费 diff。
+ * The work session keeps the cumulative ledger, but every message back to the role must not
+ * carry the full history: otherwise on the second delivery, files already registered the
+ * previous round appear again in the bubble, and the role forwards them again, so the user
+ * sees the same file reported as "added" twice. Cumulative ledger and message ledger are
+ * separate; the UI consumes only the diff.
  */
 export function deliveryDiff(before: DeliveryRecord | undefined, after: DeliveryRecord): DeliveryRecord {
   const prevFiles = new Map((before?.files ?? []).map((f) => [f.path, f]))
@@ -175,7 +185,7 @@ export function deliveryDiff(before: DeliveryRecord | undefined, after: Delivery
   return { files, sources }
 }
 
-/** 交付清单在正文里的起始标记；role 侧界面据此裁掉清单，只留气泡与交付块 */
+/** Starting marker of the delivery list in the body; the role-side UI cuts the list by it, keeping only the bubble and delivery block */
 export const DELIVERY_MANIFEST_HEAD = '【交付清单】'
 
 const ACTION_LABEL: Record<DeliveryAction, string> = {
@@ -185,8 +195,10 @@ const ACTION_LABEL: Record<DeliveryAction, string> = {
 }
 
 /**
- * work 通过 host.send 回传时追加在正文末尾的清单：既告诉 role「这条消息带交付物」，
- * 也把 deliveryFrom 的用法写清楚。结构化账同时挂在信封上，清单只是给模型看的索引。
+ * List appended to the body end when work reports back via host.send: it both tells the
+ * role "this message carries deliverables" and spells out the deliveryFrom usage. The
+ * structured ledger is also attached to the envelope; the list is only an index for the
+ * model.
  */
 export function renderDeliveryManifest(delivery: DeliveryRecord): string {
   const lines = [
@@ -204,7 +216,7 @@ export function renderDeliveryManifest(delivery: DeliveryRecord): string {
   return lines.join('\n')
 }
 
-/** 从正文裁掉交付清单：界面已有 DeliveryBlock，不再把同一份账以纯文本展示一遍 */
+/** Cut the delivery list from the body: the UI already has the DeliveryBlock, so the same ledger is not shown again as plain text */
 export function stripDeliveryManifest(text: string): string {
   const at = text.lastIndexOf('\n\n' + DELIVERY_MANIFEST_HEAD)
   if (at < 0) return text

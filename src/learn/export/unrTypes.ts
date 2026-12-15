@@ -1,18 +1,19 @@
 /**
- * `.unr` 分享包的旧 DTO 形状。
+ * Legacy DTO shapes for the `.unr` share package.
  *
- * 这些类型只服务导出/导入兼容，不是 LearnStore 持久化模型。运行时节点一律用
- * `v4/types` 的 NodeRecord / NodeEdge；新代码不要从这里 import。
+ * These types only serve export/import compatibility; they are not the LearnStore
+ * persistence model. Runtime nodes always use NodeRecord / NodeEdge from `v4/types`;
+ * new code must not import from here.
  */
 import type { NoteFile, OutlineEntry, SuperDocFile } from '../types/node'
 
-/** 旧游离挂件池（仅导出包形状兼容；运行时已没有 detached 分池）。 */
+/** Legacy free-floating widget pool (export-package shape compat only; the runtime no longer has a detached sub-pool). */
 export interface DetachedPool {
   notes: NoteFile[]
   superdocs: SuperDocFile[]
 }
 
-/** 旧游离大纲实体（仅导出包形状兼容；运行时已无大纲节点，导入时忽略） */
+/** Legacy free-floating outline entity (export-package shape compat only; there are no outline nodes at runtime, ignored on import) */
 export interface OutlineEntity {
   id: string
   goalId: string
@@ -24,7 +25,7 @@ export interface OutlineEntity {
   updatedAt: number
 }
 
-/** 旧依赖边（仅导出包形状兼容；运行时统一为 NodeEdge）。 */
+/** Legacy dependency edge (export-package shape compat only; the runtime unifies on NodeEdge). */
 export interface DependencyEdge {
   from: string
   to: string

@@ -1,11 +1,12 @@
 import { t } from '../../i18n'
 
 /**
- * 文档右下角的字号比例提示（Ctrl + 滚轮缩放时亮一下）。
+ * Font-size ratio hint at the bottom-right of the document (flashes when zooming with
+ * Ctrl + wheel).
  *
- * 节点文档（NodeNote）与本地文件预览（LocalDoc，含 .tex）共用这一份：
- * 两处缩放的是同一个外观设置，读数样式也该一模一样。
- * 常挂不卸载、只切透明度，进出都平滑，也省掉一套退场时序。
+ * Shared by node docs (NodeNote) and local file preview (LocalDoc, including .tex): both zoom
+ * the same appearance setting, so the readout should look identical. It stays mounted and
+ * only switches opacity — smooth in and out, and one less exit transition to manage.
  */
 export function DocZoomHud({ visible, pct }: { visible: boolean; pct: number }) {
   return (

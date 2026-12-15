@@ -2,46 +2,53 @@ import type { ConversationMessage } from './types'
 import { t } from '../i18n'
 
 /**
- * 导师人格：三种「怎么教、怎么说话」的模式。
+ * Tutor persona: three "how to teach, how to speak" modes.
  *
- * **它不进系统提示词，而是以一条隐藏的 user 消息进入上下文**——这正是工作流的做法
- * （见 learn/workflows 的说明）。这么安排有两个不能让步的理由：
+ * **It does not enter the system prompt; it enters context as one hidden user message** —
+ * this is exactly how workflows work (see the note in learn/workflows). This arrangement
+ * rests on two non-negotiable reasons:
  *
- * 1. **前缀缓存**：系统提示词是整段上下文的最前面。人格写进去，用户每换一次人格，
- *    从第一个 token 起就与上一轮不同，服务端缓存整段作废——而人格恰恰是「一边聊一边换」
- *    的东西。做成中途插进历史的一条消息，换人格只影响它之后的部分，前面的照旧命中缓存。
- * 2. **不重发历史**：人格变了不必把之前的对话重讲一遍，只需在切换到的那一刻补一句
- *    「从现在起按这个人格来」，之后的历史里的人格的指令就留在那儿了。
+ * 1. **Prefix cache**: the system prompt sits at the very front of context. Writing the
+ *    persona in means every persona switch differs from the first token, invalidating the
+ *    whole server cache — yet the persona is precisely something switched mid-chat. As a
+ *    message inserted into history midway, switching the persona only affects what comes
+ *    after it; the prefix before it still hits cache.
+ * 2. **No history resend**: when the persona changes, the prior conversation need not be
+ *    retold; just add one line at the switch moment "from now on use this persona", and the
+ *    persona instructions in later history stay there.
  *
- * 代价是「什么时候补这一句」要有个准头：一条对话里只补一次（见 needsPersonaAnnounce），
- * 而且被压缩掉之后要能补回来——否则长对话聊到一半，导师会悄悄变回默认语气。
+ * The cost is that "when to add this line" needs a rule: once per conversation (see
+ * needsPersonaAnnounce), and it must be re-added after compaction — otherwise halfway
+ * through a long chat the tutor quietly reverts to the default tone.
  */
 
-/** 人格 id。内置 concise | standard | adhd，支持自定义扩展 */
+/** Persona id. Built-in concise | standard | adhd; custom extensions supported */
 export type PersonaId = string
 
 export interface Persona {
   id: PersonaId
-  /** 列表里的名字：简洁导师 / 标准导师 / ADHD 导师 */
+  /** Name in the list: concise tutor / standard tutor / ADHD tutor */
   label: string
-  /** 标题后面括号里那个短名 */
+  /** The short name in parentheses after the title */
   short: string
-  /** 一句话的角色定位（副标题） */
+  /** One-line role positioning (subtitle) */
   role: string
-  /** 三种人格的核心区别，一句话 */
+  /** The core difference among the three personas, in one sentence */
   tagline: string
-  /** 进入上下文的那一整段指令（含共同底线，自足：模型看不到别的解释） */
+  /** The whole instruction segment entering context (shared baseline included, self-contained: the model sees no other explanation) */
   instruction: string
-  /** 是否为用户自定义人格 */
+  /** Whether it is a user-defined persona */
   isCustom?: boolean
 }
 
 /**
- * 共同底线：三种人格都成立，写在每一段指令的末尾。
+ * Shared baseline: holds for all three personas, written at the end of each instruction
+ * segment.
  *
- * 为什么每一段都重复一遍而不是只在某处说一次：这段指令是**自足**的——它作为一条用户消息
- * 进上下文，模型眼里没有「另一份共同说明」。人格之间来回切换时，最后生效的那一条
- * 也必须把底线带全。
+ * Why repeat it in every segment instead of stating it once somewhere: this instruction is
+ * **self-contained** — it enters context as one user message, and the model has no "other
+ * shared note" in view. When switching between personas, the last effective entry must carry
+ * the full baseline too.
  */
 const BASELINE = [
   '共同底线（三种人格都成立，任何时候不许破）：',
@@ -204,41 +211,45 @@ export const PERSONAS: Persona[] = [
   },
 ]
 
-/** 默认人格。老设置文件里没有这一项时按它走 */
+/** Default persona. Used when a legacy settings file has no such entry */
 export const DEFAULT_PERSONA: PersonaId = 'standard'
 
-/** 获取所有人格列表（内置 + 自定义） */
+/** Get the full persona list (built-in + custom) */
 export function allPersonas(customPersonas?: Persona[]): Persona[] {
   return [...PERSONAS, ...(customPersonas ?? [])]
 }
 
-/** 认一个 id（手改过的设置文件、旧数据里可能是别的字符串）；认不出就给默认的那个 */
+/** Recognize an id (a hand-edited settings file / legacy data may carry another string); unrecognized falls back to the default one */
 export function personaOf(id: unknown, customPersonas?: Persona[]): Persona {
   const all = allPersonas(customPersonas)
   return all.find((p) => p.id === id) ?? PERSONAS[1]
 }
 
 /**
- * 这一段对话里，当前人格**交代过了没有**。
+ * Whether the current persona has already been stated in this conversation.
  *
- * 判据是「活着的消息里有没有一条带着这个人格 id」——失活的（已经折进摘要）不算：
- * 那些消息不再进上下文，模型根本看不见它们。所以压缩之后人格会自动补一次，
- * 长对话聊到一半不会悄悄变回默认语气。
+ * Criterion: "is there one live message carrying this persona id" — inactive ones (already
+ * folded into the summary) do not count: those messages no longer enter context, the model
+ * cannot see them at all. So after compaction the persona is re-added automatically; halfway
+ * through a long chat it does not quietly revert to the default tone.
  */
 export function needsPersonaAnnounce(messages: ConversationMessage[], id: PersonaId): boolean {
   return !messages.some((m) => !m.retired && m.persona === id)
 }
 
 /**
- * 那条「从现在起按这个人格来」的隐藏消息。
+ * That hidden message: "from now on use this persona".
  *
- * hidden + mark：它是一条**提示词注入**（inject: 'prompt'）——不分割轮次，
- * 界面上与思考、工具调用逐项平铺（见 agent/messageKind 的说明）；
- * 正文只在上下文里。id 由调用方给（宿主那一层才有 crypto.randomUUID）。
+ * hidden + mark: it is a **prompt injection** (inject: 'prompt') — it does not split turns,
+ * and is laid out item by item alongside thoughts and tool calls in the UI (see the note in
+ * agent/messageKind); the body lives in context only. The id is supplied by the caller (only
+ * the host layer has crypto.randomUUID).
  *
- * **role 是 assistant**：人格是「怎么做」的**声明**（函数声明），不是「做什么」的指令
- * （函数调用）——声明只能出现一次、内容固定，归 assistant 边；指令（工作流、用户消息）
- * 才是 user。这与系统提示词固化（Conversation.systemPrompt）是同一条分工的两半。
+ * **role is assistant**: the persona is a **declaration** of "how to do it" (a function
+ * declaration), not an instruction of "what to do" (a function call) — a declaration appears
+ * once with fixed content and belongs to the assistant side; instructions (workflows, user
+ * messages) are user. This is the other half of the same division as the frozen system prompt
+ * (Conversation.systemPrompt).
  */
 export function personaMessage(
   id: PersonaId,

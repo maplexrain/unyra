@@ -20,12 +20,12 @@ export default function CalculatorWindow() {
   const [isOpen, setIsOpen] = useState(() => getCalculatorState().isOpen)
   const [mode, setMode] = useState<CalculatorMode>(() => getCalculatorState().mode)
 
-  // 视口浮窗拖拽位置与瞬时引用（直接更新 DOM 实现 0ms 延迟硬件加速拖拽）
+  // Floating viewport drag position and transient reference (DOM updated directly for 0ms-latency hardware-accelerated drag)
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null)
   const posRef = useRef<{ x: number; y: number }>({ x: 120, y: 80 })
   const windowRef = useRef<HTMLDivElement | null>(null)
 
-  // 计算器内部运算状态
+  // Calculator internal computation state
   const [display, setDisplay] = useState('0')
   const [expression, setExpression] = useState('')
   const [isRad, setIsRad] = useState(true)
@@ -35,7 +35,7 @@ export default function CalculatorWindow() {
   const [progPrevVal, setProgPrevVal] = useState<bigint | null>(null)
   const [shouldResetDisplay, setShouldResetDisplay] = useState(false)
 
-  // 监听全局打开/关闭与模式切换广播
+  // Listen for global open/close and mode-switch broadcasts
   useEffect(() => {
     const unsubscribe = subscribeCalculator(() => {
       const state = getCalculatorState()
@@ -45,14 +45,14 @@ export default function CalculatorWindow() {
     return unsubscribe
   }, [])
 
-  // 保持 posRef 与 pos 同步
+  // Keep posRef and pos in sync
   useEffect(() => {
     if (pos) {
       posRef.current = pos
     }
   }, [pos])
 
-  // 初始居中定位（尺寸加大后按新宽度居中）
+  // Initial centered position (recenter by the new width after resizing)
   useEffect(() => {
     if (isOpen && pos === null) {
       const w = mode === 'scientific' ? 500 : mode === 'programmer' ? 460 : 380
@@ -64,7 +64,7 @@ export default function CalculatorWindow() {
     }
   }, [isOpen, mode, pos])
 
-  // 模式切换时边界收拢，防止切换到宽模式时超出视口右侧
+  // Clamp bounds on mode switch, so switching to wide mode does not go past the viewport right edge
   useEffect(() => {
     if (pos) {
       const currentWidth = mode === 'scientific' ? 500 : mode === 'programmer' ? 460 : 380
@@ -80,7 +80,7 @@ export default function CalculatorWindow() {
     }
   }, [mode, pos])
 
-  // 窗口高性能 GPU 拖拽（使用 PointerCapture 与 translate3d 直接操作 DOM，彻底剔除 CSS 过渡与 React 重绘卡顿）
+  // High-performance GPU window drag (PointerCapture and translate3d operate the DOM directly, removing CSS transitions and React repaint lag)
   const handlePointerDownHeader = (e: React.PointerEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest('button')) return
     e.preventDefault()
@@ -128,7 +128,7 @@ export default function CalculatorWindow() {
     window.addEventListener('pointercancel', onPointerUp, true)
   }
 
-  // 字符输入
+  // Character input
   const handleInput = useCallback((char: string) => {
     if (mode === 'programmer') {
       const currentDigits = shouldResetDisplay ? '' : display
@@ -146,7 +146,7 @@ export default function CalculatorWindow() {
       return
     }
 
-    // 标准与科学模式
+    // Standard and scientific modes
     if (shouldResetDisplay) {
       if (['+', '-', '×', '÷'].includes(char)) {
         setExpression(display + ' ' + char + ' ')
@@ -179,7 +179,7 @@ export default function CalculatorWindow() {
     }
   }, [display, mode, progBase, shouldResetDisplay])
 
-  // 退格
+  // Backspace
   const handleBackspace = useCallback(() => {
     if (mode === 'programmer') {
       if (display.length <= 1) {
@@ -208,7 +208,7 @@ export default function CalculatorWindow() {
     }
   }, [display, mode, progBase])
 
-  // 全部清空 (C)
+  // Clear all (C)
   const handleClear = useCallback(() => {
     setDisplay('0')
     setExpression('')
@@ -218,13 +218,13 @@ export default function CalculatorWindow() {
     setShouldResetDisplay(false)
   }, [])
 
-  // 清除输入 (CE)
+  // Clear input (CE)
   const handleClearEntry = useCallback(() => {
     setDisplay('0')
     if (mode === 'programmer') setProgValue(0n)
   }, [mode])
 
-  // 正负号切换 (±)
+  // Sign toggle (±)
   const handleInvertSign = useCallback(() => {
     if (mode === 'programmer') {
       const next = -progValue
@@ -238,7 +238,7 @@ export default function CalculatorWindow() {
     }
   }, [display, mode, progBase, progValue])
 
-  // 执行求值 (=)
+  // Evaluate (=)
   const handleCalculate = useCallback(() => {
     if (mode === 'programmer') {
       if (progOp && progPrevVal !== null) {
@@ -276,7 +276,7 @@ export default function CalculatorWindow() {
         .replace(/π/g, `${Math.PI}`)
         .replace(/\be\b/g, `${Math.E}`)
 
-      // 仅允许基础算术字符防止注入
+      // Only allow basic arithmetic characters to prevent injection
       if (/[^0-9+\-*/().\s*%eE]/.test(sanitized)) {
         setDisplay('Error')
         return
@@ -292,7 +292,7 @@ export default function CalculatorWindow() {
     }
   }, [display, expression, mode, progBase, progOp, progPrevVal, progValue])
 
-  // 特殊函数与运算 (sqrt, 1/x, sin, cos 等)
+  // Special functions and operations (sqrt, 1/x, sin, cos, etc.)
   const handleFunction = useCallback((fn: string) => {
     const val = parseFloat(display)
     if (Number.isNaN(val)) return
@@ -333,7 +333,7 @@ export default function CalculatorWindow() {
     setShouldResetDisplay(true)
   }, [display, isRad])
 
-  // 程序员模式运算符
+  // Programmer mode operators
   const handleBitOp = useCallback((op: string) => {
     if (op === 'NOT') {
       const next = ~progValue
@@ -347,11 +347,11 @@ export default function CalculatorWindow() {
     setShouldResetDisplay(true)
   }, [display, progBase, progValue])
 
-  // 物理键盘支持（优先 capture 捕获，彻底杜绝 Vim 模式拦截 0 键）
+  // Physical keyboard support (capture phase first, eliminating any Vim mode intercept of the 0 key)
   useEffect(() => {
     if (!isOpen) return
     const onKeyDown = (e: KeyboardEvent) => {
-      // 忽略真实表单输入框打字（如设置页、登录页、命令框）
+      // Ignore typing in real form inputs (settings page, login page, command box, etc.)
       const tag = (e.target as HTMLElement)?.tagName
       const isInput = tag === 'INPUT' || tag === 'TEXTAREA' || (e.target as HTMLElement)?.isContentEditable
       const inCalc = (e.target as HTMLElement)?.closest?.('[data-calculator-window="true"]')
@@ -381,7 +381,7 @@ export default function CalculatorWindow() {
         return
       }
 
-      // 数字键 0-9 以及小键盘 Numpad0-Numpad9（精准放行 0，阻止 Vim 拦截）
+      // Digit keys 0-9 and numpad Numpad0-Numpad9 (let 0 through precisely, block Vim intercept)
       if (/^[0-9]$/.test(key) || /^Numpad[0-9]$/.test(code)) {
         e.preventDefault()
         e.stopPropagation()
@@ -432,7 +432,7 @@ export default function CalculatorWindow() {
       }
     }
 
-    // 在 capture 捕获阶段优先截获，防止下层 Vim 冒号命令或浏览模式阻止传播
+    // Capture first in the capture phase, preventing the lower Vim colon command or browse mode from stopping propagation
     window.addEventListener('keydown', onKeyDown, true)
     return () => window.removeEventListener('keydown', onKeyDown, true)
   }, [isOpen, handleCalculate, handleBackspace, handleInput, mode, progBase])
@@ -455,7 +455,7 @@ export default function CalculatorWindow() {
       } as React.CSSProperties}
       className={`no-drag fixed left-0 top-0 z-[99999] flex flex-col rounded-xl border border-line-strong bg-card shadow-[0_20px_50px_rgba(0,0,0,0.4)] select-none text-ink overflow-hidden ${windowWidthClass}`}
     >
-      {/* 标题栏与拖拽把柄（标定 no-drag 与捕获拖拽，彻底杜绝主应用窗口拖拽） */}
+      {/* Title bar and drag handle (marked no-drag and capture drag, eliminating any main-window drag) */}
       <div
         onPointerDown={handlePointerDownHeader}
         style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
@@ -467,7 +467,7 @@ export default function CalculatorWindow() {
           <Move size={12} className="text-ink-faint opacity-50" />
         </div>
 
-        {/* 模式选择 */}
+        {/* Mode selector */}
         <div className="flex items-center gap-1 rounded-md bg-line/40 p-0.5 text-[11.5px]">
           <button
             type="button"
@@ -498,7 +498,7 @@ export default function CalculatorWindow() {
           </button>
         </div>
 
-        {/* 关闭按钮 */}
+        {/* Close button */}
         <button
           type="button"
           onClick={closeCalculator}
@@ -509,7 +509,7 @@ export default function CalculatorWindow() {
         </button>
       </div>
 
-      {/* 运算显示屏（加大幅面与大号字体） */}
+      {/* Expression display (larger area and bigger font) */}
       <div className="flex flex-col items-end justify-end px-4.5 pt-4 pb-2 border-b border-line/40 bg-card/60 min-h-[96px]">
         <div className="text-[13px] font-mono text-ink-faint h-5 truncate max-w-full">
           {expression}
@@ -519,7 +519,7 @@ export default function CalculatorWindow() {
         </div>
       </div>
 
-      {/* 程序员模式：多进制面板 */}
+      {/* Programmer mode: multi-base panel */}
       {mode === 'programmer' && (
         <div className="flex flex-col border-b border-line/40 bg-paper/30 px-4 py-2 text-[12px] font-mono space-y-1">
           {(['HEX', 'DEC', 'OCT', 'BIN'] as ProgrammerBase[]).map((b) => (
@@ -543,7 +543,7 @@ export default function CalculatorWindow() {
         </div>
       )}
 
-      {/* 键盘区域 */}
+      {/* Keypad area */}
       {mode === 'standard' && (
         <StandardKeypad
           onInput={handleInput}

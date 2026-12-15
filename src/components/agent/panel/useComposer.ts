@@ -1,13 +1,15 @@
 /**
- * 输入区的状态：草稿文字、待发送的图片与文件、拖进来的东西、发送（含交棒）。
+ * Composer state: draft text, pending images and files, dragged-in items, send (including handoff).
  *
- * 「待发送」这四个字是这一块的关键：附件**只在内存里**（见 agent/types 的 PendingImage），
- * 贴进来不落盘、不进资源库，真正发送时才由 learn/useAgent 转存——所以放掉预览地址、
- * 卸载时清一遍都归这里管。画出来的是 Composer.tsx，菜单是 PlusMenu.tsx。
+ * 'Pending' is the key word here: attachments live **in memory only** (see PendingImage in
+ * agent/types) — pasted in, not persisted, not in the resource library; they are re-stored by
+ * learn/useAgent only on actual send. So releasing preview URLs and clearing on unmount both
+ * live here. What draws it is Composer.tsx; the menu is PlusMenu.tsx.
  *
- * 导师正在跑时发送**不再是禁用**：那条消息排进等待队列（见 learn/agentQueue），
- * 这里只按 onSend 的返回值决定附件的去留——直接发出去的就地放掉预览地址，排队的
- * 交给队列持有（见 submit）。
+ * Sending is **no longer disabled** while the mentor is running: the message goes into the wait
+ * queue (see learn/agentQueue); here the attachment's fate is decided only by onSend's return
+ * value — one sent directly releases its preview URL in place; one queued is held by the queue
+ * (see submit).
  */
 
 import { useEffect, useRef, useState } from 'react'
@@ -23,43 +25,45 @@ import { MENU_EXIT_MS } from './constants'
 import { t } from '../../../i18n'
 
 export interface ComposerApi {
-  /** 草稿文字 */
+  /** Draft text */
   value: string
   setValue: (next: string) => void
-  /** 待发送的图片（只在内存里） */
+  /** Pending images (in memory only) */
   images: PendingImage[]
   setImages: React.Dispatch<React.SetStateAction<PendingImage[]>>
-  /** 待发送的文件（文本 / 二进制） */
+  /** Pending files (text / binary) */
   files: PendingFile[]
-  /** 从剪贴板粘进来的图：不进输入框（否则会粘成一串文件名），只当附件 */
+  /** Image pasted from the clipboard: does not enter the composer (otherwise it pastes as a string of file names), attachment only */
   pasteImages: (e: React.ClipboardEvent) => void
-  /** 外面拖进来的一批文件：图片与文本都从这一条路进 */
+  /** A batch of files dragged in from outside: both images and text come through this path */
   addDropped: (list: File[]) => Promise<void>
   removeImage: (id: string) => void
   removeFile: (id: string) => void
-  /** 清空待发送附件：预览地址一并放掉（见 releasePending） */
+  /** Clear pending attachments: release preview URLs too (see releasePending) */
   clearAttachments: () => void
-  /** 「更多 → 文件」用的那一套：把一批已经进来的文件收纳成附件 */
+  /** The set used by 'More → Files': take a batch of already-arrived files into attachments */
   addPendingFiles: (list: PendingFile[]) => void
-  /** 「更多 → 文件」：走系统对话框，把选中的文件读成待发送的附件（见 PlusMenu） */
+  /** 'More → Files': go through the system dialog, read selected files into pending attachments (see PlusMenu) */
   pickAttachment: () => Promise<void>
   /**
-   * 发送。把附件交出去，同时**把它们的生命周期也交出去**（见 onSend 的返回值约定）：
-   * 直接发的那条由这里放掉预览地址，排队的那条留给队列。
-   * textOverride：用指定文本发送（点下一步建议）；
-   * onlyText：只发这句话，不带上输入区里还没发的附件。
+   * Send. Hand the attachments over, and **hand their lifecycle over too** (see onSend's return
+   * convention): the one sent directly releases its preview URL here; the queued one is left to
+   * the queue.
+   * textOverride: send with the given text (clicking a next-step suggestion);
+   * onlyText: send just this line, without the attachments not yet sent in the composer.
    */
   submit: (textOverride?: string, onlyText?: boolean) => void
-  /** 输入框（contenteditable）的挂载回调。名字不带 Ref：见下面的说明 */
+  /** Composer (contenteditable) mount callback. The name carries no Ref: see the note below */
   editorMount: (el: HTMLDivElement | null) => void
   /*
-   * 三个挂载回调（不叫 xxxRef 是有意的）：它们把节点登记到 hook 内部的 ref 上，
-   * 传给 JSX 的是函数本身。react(refs) 规则会把名字里带 Ref 的标识符一律当成
-   * 「渲染期访问 ref」，于是这里按「挂载时回调」命名——语义也更准。
+   * Three mount callbacks (deliberately not named xxxRef): they register the node onto an
+   * internal hook ref; what is passed to the JSX is the function itself. The react(refs) rule
+   * treats any identifier with Ref in its name as 'ref access during render', so these are
+   * named 'on-mount callback' — the semantics are more accurate too.
    */
-  /** 「+」菜单那颗按钮：判断点在不在「自己人」身上（见 PlusMenu） */
+  /** The '+' menu button: judge whether the click is on 'our own side' (see PlusMenu) */
   onMenuButtonMount: (el: HTMLButtonElement | null) => void
-  /** 弹出来的那一块自己：同上 */
+  /** The popped-up block itself: same as above */
   onMenuPanelMount: (el: HTMLDivElement | null) => void
   menuOpen: boolean
   menuMounted: boolean
@@ -68,25 +72,26 @@ export interface ComposerApi {
 }
 
 export interface ComposerOptions {
-  /** 当前模型收不收图（决定能不能贴图）。见 ai/settings 的 supportsImage */
+  /** Whether the current model accepts images (decides whether images can be pasted). See supportsImage in ai/settings */
   vision: boolean
   /**
-   * 发送。**返回附件被谁接管**（见 learn/agentQueue 的 SendOutcome）：
+   * Send. **Returns who takes over the attachments** (see SendOutcome in learn/agentQueue):
    *
-   * - `sent`：这条直接发出去了。输入区立刻放掉预览地址——转存读的是 File 原件，
-   *   地址只服务于预览，留着就是内存泄漏；
-   * - `queued`：导师正在跑，这条排进了等待队列。队列**持有附件**（那张图要等到
-   *   它真正跑起来才转存），所以这里绝不能放——放了，轮到时发出去的就是一张空图。
+   * - `sent`: this one went out directly. The composer releases its preview URL right away — the
+   *   transfer reads the File original, the URL serves preview only; keeping it is a memory leak;
+   * - `queued`: the mentor is running, this one went into the wait queue. The queue **holds the
+   *   attachment** (the image is transferred only when it actually starts running), so here it
+   *   must not be released — if released, what goes out when its turn comes is an empty image.
    *
-   * 这个返回值不是为了好看：它是「谁负责放掉预览地址」的唯一判据，漏掉一边就是
-   * 要么泄漏、要么把用户的图弄丢。
+   * This return value is not for show: it is the only criterion for 'who releases the preview
+   * URL'; missing one side means either a leak or losing the user's image.
    */
   onSend: (text: string, images: PendingImage[], files: PendingFile[]) => SendOutcome
-  /** 提示一句话（图片不合适、模型不支持图片输入等） */
+  /** Hint line (image unsuitable, model does not accept image input, etc.) */
   onNotice: (message: string) => void
-  /** 主动发问就是想看回复：发送后回到跟随状态（见 useScrollFollow 的 restoreFollow） */
+  /** Asking actively means wanting the reply: after send return to follow state (see restoreFollow in useScrollFollow) */
   onSent: () => void
-  /** 是否处于激活可见状态（keepalive 隐藏面板不抢全局聚焦与消息发送句柄） */
+  /** Whether active and visible (a keepalive hidden panel does not steal global focus and the message-send handle) */
   active?: boolean
 }
 
@@ -99,23 +104,27 @@ export function useComposer({
 }: ComposerOptions): ComposerApi {
   const [value, setValue] = useState('')
   /**
-   * 待发送的图片附件。**只在内存里**（见 agent/types 的 PendingImage）：
-   * 贴进来不落盘、不进资源库，等真正发送时才转存（见 learn/useAgent）。
-   * 代价是切走节点/关掉应用会丢草稿附件——换来的是资源库里不再有没人引用的孤儿。
+   * Pending image attachment. **In memory only** (see PendingImage in agent/types): pasted in,
+   * not persisted, not in the resource library; transferred only on actual send (see
+   * learn/useAgent).
+   * The cost: draft attachments are lost on node switch / app close — the trade-off is that the
+   * resource library no longer has unreferenced orphans.
    */
   const [images, setImages] = useState<PendingImage[]>([])
   /**
-   * 待发送的**文件**附件（文本 / 二进制；图片不进这里，它走上面那条图片通道）。
+   * Pending **file** attachment (text / binary; images do not go here, they use the image
+   * channel above).
    *
-   * 与图片一样只在内存里：发出去的那一刻才决定它进不进上下文、要不要落到资源库
-   * （见 learn/attachments）。
+   * Same as images, in memory only: only at the moment of send is it decided whether it enters
+   * context and whether it lands in the resource library (see learn/attachments).
    */
   const [files, setFiles] = useState<PendingFile[]>([])
   /**
-   * 输入框左下角那颗「+」弹出的菜单（见 PlusMenu）。
+   * The menu popped up from the '+' at the composer's bottom-left (see PlusMenu).
    *
-   * 展开状态交给 usePresence：收起时先播退场动画再卸载（与全站浮层同一条规矩）。
-   * 菜单有**两级**（工作流 / 对话历史各是一层），层级状态收在 PlusMenu 里。
+   * Open state goes through usePresence: on collapse the exit animation plays first, then unmount
+   * (same rule as site-wide popovers). The menu has **two levels** (workflow / conversation
+   * history each a level); level state lives in PlusMenu.
    */
   const {
     open: menuOpen,
@@ -124,18 +133,20 @@ export function useComposer({
     closing: menuClosing,
   } = usePresence(false, MENU_EXIT_MS)
   const menuBtnRef = useRef<HTMLButtonElement | null>(null)
-  /** 弹出来的那一块自己：点在它上面不算「点别处」（见 PlusMenu 里那个 effect） */
+  /** The popped-up block itself: clicking on it is not 'outside click' (see that effect in PlusMenu) */
   const menuRef = useRef<HTMLDivElement | null>(null)
   const inputRef = useRef<HTMLElement | null>(null)
-  // contenteditable 的 div 自己会随内容长高（长到 max-h 后改为内部滚动），
-  // 不再像 textarea 那样要逐值量一次高度。
+  // The contenteditable div grows with content itself (after reaching max-h it scrolls inside),
+  // no longer measures height value by value like a textarea.
 
   /*
-   * Ctrl+Q 要「把光标放进输入框」，而它住在上面的学习区里（见 lib/agentFocus）。
-   * 登记一次就够：ref 的 identity 是稳定的，回调每次现读 .current。
+   * Ctrl+Q must 'put the caret in the composer', which lives in the learning area above (see
+   * lib/agentFocus). Registering once is enough: the ref identity is stable, the callback reads
+   * .current fresh each time.
    *
-   * 这段原先住在 AgentPanel 里（拆分成 panel/ 时漏掉了）：登记的是**输入框**，
-   * 输入框现在归这里管，所以登记也跟着过来。
+   * This segment used to live in AgentPanel (missed when splitting into panel/): what is
+   * registered is the **composer**; the composer now lives here, so the registration moved over
+   * too.
    */
   const submitRef = useRef<() => void>(() => {})
 
@@ -144,7 +155,7 @@ export function useComposer({
     const disposeFocus = setAgentFocusHandler(() => {
       const el = inputRef.current
       if (!el) return
-      // 光标放到末尾：那是「接着写」的位置，而选中的一段旧文字会让人一敲就删掉它。
+      // Place the caret at the end: that is the 'continue writing' position; a selected old snippet would be deleted on the first keystroke.
       placeCaretEnd(el)
     })
     const disposeMessenger = setAgentMessenger((msg) => {
@@ -165,14 +176,15 @@ export function useComposer({
   }, [active])
 
   /**
-   * 把一批图片加进待发送列表。
+   * Add a batch of images to the pending list.
    *
-   * 这里**只进内存**：留着 File 原件与一个预览用的 object URL，不落盘、不登记资源。
-   * 转存推迟到真正发送的那一刻（见 learn/useAgent 的 transferPendingImages），
-   * 于是「贴了又删」「没配 Key 发不出去」的图不会在目标资源库里留下孤儿文件。
+   * **Memory only here**: keep the File original and one preview object URL; no persist, no
+   * resource registration. Transfer is postponed to the actual send moment (see
+   * transferPendingImages in learn/useAgent), so images 'pasted then deleted' or 'cannot send
+   * without a Key' leave no orphan file in the target resource library.
    *
-   * 四道闸按顺序：是不是图片 → 模型收不收图 → 还能放几张 → 单张体积。
-   * 任何一道没过都只说一句话，不打断用户正在写的内容。
+   * Four gates in order: is it an image → does the model accept images → how many more fit →
+   * single size. Any gate failing says one line only, does not interrupt what the user is writing.
    */
   const addImages = (files: File[] | null) => {
     const pics = (files ?? []).filter((f) => f.type.startsWith('image/'))
@@ -189,7 +201,7 @@ export function useComposer({
     if (pics.length > room) onNotice(t('最多 {0} 张图，多出来的没有添加', MAX_IMAGES))
     const added: PendingImage[] = []
     for (const [i, file] of pics.slice(0, room).entries()) {
-      // 体积在这里就拦下：等发送时才报错，用户已经写完一大段话了
+      // Size is blocked here: waiting to report at send means the user has already written a long line
       if (file.size > MAX_SOURCE_BYTES) {
         onNotice(t('「{0}」超过 12MB，没有添加', file.name || t('粘贴的图片')))
         continue
@@ -199,7 +211,7 @@ export function useComposer({
     if (added.length) setImages((prev) => [...prev, ...added])
   }
 
-  /** 从剪贴板粘进来的图：不进输入框（否则会粘成一串文件名），只当附件 */
+  /** Image pasted from the clipboard: does not enter the composer (otherwise it pastes as a string of file names), attachment only */
   const pasteImages = (e: React.ClipboardEvent) => {
     const data = e.clipboardData
     if (!data) return
@@ -213,8 +225,9 @@ export function useComposer({
   }
 
   /**
-   * 收纳一批「刚进来的文件」：图片并进图片那条路（视觉、张数、体积四道闸都在 addImages 里），
-   * 其余进文件列表。两个入口（更多 → 文件、从外面拖进来）共用它。
+   * Take in a batch of 'just-arrived files': images merge into the image path (the visual,
+   * count and size gates are all in addImages), the rest into the file list. The two entries
+   * (More → Files, drag-in from outside) share it.
    */
   const addPendingFiles = (list: PendingFile[]) => {
     if (!list.length) return
@@ -231,7 +244,7 @@ export function useComposer({
     setFiles((prev) => [...prev, ...docs.slice(0, room)])
   }
 
-  /** 拖进来的文件：图片与文本都从这一条路进（判据在 pendingFromFile 里） */
+  /** Dragged-in files: both images and text come through this path (criterion in pendingFromFile) */
   const addDropped = async (list: File[]) => {
     const pending: PendingFile[] = []
     for (const file of list) pending.push(await pendingFromFile(file))
@@ -239,12 +252,14 @@ export function useComposer({
   }
 
   /**
-   * 「更多 → 文件」：走系统对话框，**不设扩展名过滤**。
+   * 'More → Files': go through the system dialog, **no extension filter** set.
    *
-   * 内容由主进程读好（见 electron/storage 的 readAttach）：图片给 dataUrl、文本给正文、
-   * 其余只报体积。这里只负责把它变成待发送的附件。
+   * Content is read by the main process (see readAttach in electron/storage): images as dataUrl,
+   * text as body, the rest reports size only. This component only turns it into a pending
+   * attachment.
    *
-   * （菜单收在 PlusMenu 里，所以这一支由那边拿着用：pickAttachment 作为 prop 传下去。）
+   * (The menu lives in PlusMenu, so this branch is held and used there: pickAttachment is passed
+   * down as a prop.)
    */
   const pickAttachment = async () => {
     const res = await native().local.pickAttach()
@@ -271,7 +286,7 @@ export function useComposer({
 
   const removeFile = (id: string) => setFiles((prev) => prev.filter((f) => f.id !== id))
 
-  /** 清空待发送附件：预览地址一并放掉（见 releasePending） */
+  /** Clear pending attachments: release preview URLs too (see releasePending) */
   const clearAttachments = () => {
     releasePending(images)
     setImages([])
@@ -279,13 +294,14 @@ export function useComposer({
   }
 
   /**
-   * 卸载时放掉还没发出去的附件的预览地址。
+   * Release preview URLs of attachments not yet sent on unmount.
    *
-   * 现在这些图只在内存里，没有「磁盘孤儿」要清（那正是改成延迟转存要解决的问题）；
-   * 但 object URL 自己不回收，切对话、切目标、关面板都会走到这里。
+   * These images are in memory only now; there is no 'disk orphan' to clean (that is the problem
+   * delayed transfer solved); but the object URL itself is not reclaimed, and switching
+   * conversation, switching goal or closing the panel all reach here.
    *
-   * 用 ref 存一份当前列表：清理只在卸载时跑一次，若把 images 写进依赖，
-   * 每贴一张图都会跑一遍清理。
+   * Keep a copy of the current list in a ref: cleanup runs once on unmount; if images were put
+   * into deps, every pasted image would run cleanup again.
    */
   const pendingRef = useRef<PendingImage[]>([])
   useEffect(() => {
@@ -299,26 +315,28 @@ export function useComposer({
   );
 
   /**
-   * 发送。导师没在跑就直接发；正在跑就排进等待队列（由宿主决定，见 ComposerOptions.onSend）——
-   * 换句话说「正在跑」不再是发送键的禁用条件：用户想说的事现在不说，等轮到了就不想说了。
+   * Send: send directly if the mentor is not running; if running, go into the wait queue
+   * (decided by the host, see ComposerOptions.onSend) — in other words 'running' is no longer a
+   * send-button disable condition: what the user wants to say now, if not said now, will not be
+   * said when its turn comes.
    */
   const submit = (textOverride?: string, onlyText = false) => {
     const text = (textOverride ?? value).trim()
     const outgoingImages = onlyText ? [] : images
     const outgoingFiles = onlyText ? [] : files
-    // 只有附件没有字也允许发：贴一张图问「这是什么问题」、丢一份文件说「看看这个」都是常见用法
+    // Allow sending attachments with no text either: pasting an image to ask 'what is this problem' or dropping a file to say 'look at this' are common uses
     if (!text && !outgoingImages.length && !outgoingFiles.length) return
     const outcome = onSend(text, outgoingImages, outgoingFiles)
-    // 直接发出去的那条：预览地址此刻就放掉（转存读的是 File 原件，不是它）。
-    // 排队的那条放不得——附件还在队列手上，等它跑起来还要用（见 onSend 的说明）。
+    // The one sent directly: release its preview URL right now (transfer reads the File original, not it).
+    // The queued one must not be released — the attachment is still held by the queue, needed when it starts running (see the onSend note).
     if (outcome !== 'queued') releasePending(outgoingImages)
     setValue('')
-    // 点建议只发这一句：用户还没发的附件留在输入区，不能被顺手清掉。
+    // Clicking a suggestion sends just this line: attachments the user has not sent stay in the composer, must not be cleared by the way.
     if (!onlyText) {
       setImages([])
       setFiles([])
     }
-    // 主动发问就是想看回复：无论刚才读到哪儿，都回到跟随状态
+    // Asking actively means wanting the reply: wherever it was read just now, return to follow state
     onSent()
   }
   submitRef.current = submit

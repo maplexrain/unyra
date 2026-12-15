@@ -1,18 +1,19 @@
 /**
- * videos 围栏：解析文档中的 ```videos 代码块为链路视频选集的展示组件。
+ * videos fence: parse ```videos code blocks in the document into a linked-video-selection display
+ * component.
  *
- * 语法格式：
+ * Syntax:
  * ```videos
  * {{videoNodeUUID}}
  * {{ range }}
  * ```
- * 第一行：视频节点的 UUID。
- * 第二行：选集范围，例如 `1-20, 23, 29-30` 或 `all`。
+ * First line: the video node's UUID.
+ * Second line: selection range, e.g. `1-20, 23, 29-30` or `all`.
  */
 import { t } from '../i18n'
 import type { FenceRenderContext } from './fenceContext'
 
-/** 视频选集围栏语言 */
+/** videos selection fence language */
 export const VIDEOS_LANG = 'videos'
 
 export interface VideoEpisodeItem {
@@ -60,7 +61,8 @@ export function subscribeVideoBlockHost(cb: () => void): () => void {
 }
 
 /**
- * 清洗模型或手写的视频节点 UUID，去除模板包裹 {{ }}、前缀（uuid:、videoNodeUUID:）及引号
+ * Sanitize a model- or hand-written video node UUID: strip template wrappers {{ }}, prefixes
+ * (uuid:, videoNodeUUID:) and quotes.
  */
 export function cleanVideoNodeUuid(raw: string): string {
   let s = (raw ?? '').trim()
@@ -72,7 +74,7 @@ export function cleanVideoNodeUuid(raw: string): string {
 }
 
 /**
- * 清洗选集范围字符串，去除模板包裹 {{ }}、前缀（range:、选集:）等
+ * Sanitize a selection range string: strip template wrappers {{ }}, prefixes (range:, selection:), etc.
  */
 export function cleanRangeText(raw: string): string {
   let s = (raw ?? '').trim()
@@ -88,18 +90,18 @@ function isRangeOnly(str: string): boolean {
 }
 
 /**
- * 解析选集范围字符串：例如 `1-20, 23, 29-30` 或 `1~5, 8` 或 `all`
+ * Parse a selection range string: e.g. `1-20, 23, 29-30` or `1~5, 8` or `all`.
  */
 export function parseEpisodeRange(rangeText: string): number[] | 'all' {
   const raw = cleanRangeText(rangeText)
   if (!raw || raw.toLowerCase() === 'all' || raw === '*') return 'all'
 
-  // 按逗号、分号或空白分隔
+  // Split on comma, semicolon, or whitespace
   const tokens = raw.split(/[,，;；\s]+/).map((s) => s.trim()).filter(Boolean)
   const numbers = new Set<number>()
 
   for (const token of tokens) {
-    // 匹配范围表达式如 1-20, 1~20, 1至20, 1到20, P1-P20
+    // Match range expressions such as 1-20, 1~20, 1 to 20, 1 through 20, P1-P20
     const rangeMatch = token.match(/^[Pp]?(\d+)\s*[-~至到]\s*[Pp]?(\d+)$/)
     if (rangeMatch) {
       const start = parseInt(rangeMatch[1], 10)
@@ -112,7 +114,7 @@ export function parseEpisodeRange(rangeText: string): number[] | 'all' {
       continue
     }
 
-    // 匹配单个数字（支持 P1, p2）
+    // Match a single number (supports P1, p2)
     const singleMatch = token.match(/^[Pp]?(\d+)$/)
     if (singleMatch) {
       const n = parseInt(singleMatch[1], 10)
@@ -125,7 +127,7 @@ export function parseEpisodeRange(rangeText: string): number[] | 'all' {
 }
 
 /**
- * 解析 videos 围栏源码
+ * Parse the videos fence source.
  */
 export function parseVideosBlock(source: string): {
   videoNodeUuid: string
@@ -141,12 +143,12 @@ export function parseVideosBlock(source: string): {
   let line0 = lines[0] ?? ''
   let line1 = lines.slice(1).join(', ')
 
-  // 容错：如果只有 1 行且这行是选集范围（如 1-20）
+  // Tolerance: if there is only 1 line and it is a selection range (e.g. 1-20)
   if (lines.length === 1 && isRangeOnly(line0)) {
     line1 = line0
     line0 = ''
   } else if (lines.length >= 2 && isRangeOnly(line0) && !isRangeOnly(line1)) {
-    // 容错：两行写反时互换
+    // Tolerance: swap the two lines if reversed
     const tmp = line0
     line0 = line1
     line1 = tmp
@@ -160,7 +162,7 @@ export function parseVideosBlock(source: string): {
 }
 
 /**
- * 同步产出占位容器
+ * Synchronously produce the placeholder container.
  */
 export function videosBlock(source: string, ctx: FenceRenderContext): string {
   const { videoNodeUuid, rangeText } = parseVideosBlock(source)
@@ -179,14 +181,14 @@ export function videosBlock(source: string, ctx: FenceRenderContext): string {
   )
 }
 
-/** 内存缓存，避免频繁切页签或重渲染时重复解析 */
+/** In-memory cache, avoiding repeated parsing when switching tabs or re-rendering frequently */
 const videoDataCache = new Map<string, { data: VideoBlockData | null; at: number }>()
 const inFlightRequests = new Map<string, Promise<VideoBlockData | null>>()
 const CACHE_TTL_MS = 60_000
 const CACHE_ERROR_TTL_MS = 3_000
 
 /**
- * DOM 提交后异步挂载可交互的选集链路组件
+ * Mount the interactive selection-link component asynchronously after DOM submission.
  */
 export function hydrateVideos(root: HTMLElement): () => void {
   let unsub: (() => void) | null = null
@@ -243,7 +245,7 @@ export function hydrateVideos(root: HTMLElement): () => void {
           return
         }
 
-        // 渲染卡片头部
+        // Render the card header
         const headerHtml =
           `<div class="flex items-center justify-between gap-2 border-b border-line/50 pb-2 mb-2">` +
           `<div class="flex items-center gap-2 min-w-0">` +
@@ -257,7 +259,7 @@ export function hydrateVideos(root: HTMLElement): () => void {
           `</span>` +
           `</div>`
 
-        // 渲染选集网格
+        // Render the selection grid
         const grid = document.createElement('div')
         grid.className = 'grid grid-cols-1 sm:grid-cols-2 gap-1.5'
 
@@ -342,7 +344,7 @@ export function hydrateVideos(root: HTMLElement): () => void {
 }
 
 /**
- * 教学 Agent 的 videos 语法指引（用于系统提示词与指引）。
+ * videos syntax guide for the teaching agent (used in the system prompt and guides).
  */
 export const VIDEOS_SYNTAX_GUIDE = `视频选集链路：用三个反引号 + videos 插入绑定视频节点的选集导航组件。
 语法格式：

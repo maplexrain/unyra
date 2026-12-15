@@ -1,9 +1,9 @@
 /**
- * WebUI 运行环境下的原生桥适配器 (WebNativeBridge)。
+ * Native bridge adapter for the WebUI runtime environment (WebNativeBridge).
  *
- * 当 Unyra 运行在常规现代浏览器（Safari, Chrome, Edge, Firefox, iPad 等）而非 Electron 桌面壳中时，
- * 此适配器接管 window.mojiNative 的全部能力，通过标准 HTTP fetch 与 WebSocket 将调用
- * 路由到本地 Node.js 微服务 (http://localhost:3800)。
+ * When Unyra runs in a regular modern browser (Safari, Chrome, Edge, Firefox, iPad, etc.) rather than
+ * the Electron desktop shell, this adapter takes over all window.mojiNative capabilities, routing calls
+ * through standard HTTP fetch and WebSocket to the local Node.js microservice (http://localhost:3800).
  */
 
 import type {
@@ -62,13 +62,13 @@ import { PADDLE_OCR_TOTAL_BYTES } from '../../shared/paddleOcr'
 
 import { t } from '../i18n'
 
-// 本地微服务的基础地址（同一主机端口，或跨端口开发调试时指定）
+// Base address of the local microservice (same host/port, or specified when debugging across ports)
 const getApiBase = (): string => {
   if (typeof window === 'undefined') return 'http://127.0.0.1:3800'
   return ''
 }
 
-/** Uint8Array → base64：分块拼接，避免大文档一次性展开成几万个参数 */
+/** Uint8Array → base64: chunked concatenation, avoiding large documents being expanded into tens of thousands of arguments at once */
 function bytesToBase64(bytes: Uint8Array): string {
   let binary = ''
   const chunk = 0x8000
@@ -94,7 +94,7 @@ const apiFetch = async <T>(path: string, options: RequestInit = {}): Promise<T> 
   return res.json() as Promise<T>
 }
 
-// 单例 WebSocket 实例
+// Singleton WebSocket instance
 let wsClient: WebSocket | null = null
 const wsChangeListeners = new Set<() => void>()
 
@@ -128,7 +128,7 @@ export function createWebNativeBridge(): NativeBridge {
 
   const bridge: NativeBridge = {
     isElectron: true as const,
-    platform: 'darwin', // 在 Web 模式下默认行为采用标准类 Unix/Mac 习惯 (无窗口右上角自绘按钮)
+    platform: 'darwin', // In Web mode the default behavior follows standard Unix/Mac conventions (no self-drawn window top-right button)
 
     setProxyHosts: (hosts: string[]): Promise<string[]> =>
       apiFetch<{ ok: boolean; hosts: string[] }>('/api/proxy/setHosts', {
@@ -275,8 +275,9 @@ export function createWebNativeBridge(): NativeBridge {
     },
 
     /**
-     * 模型能力（WebUI 模式）：网络调用转发给自托管服务端的 /api/caps/*（服务端与桌面端
-     * 共用同一套分流逻辑，见 server/routes/capabilities.ts）。samples 数组化过线。
+     * Model capabilities (WebUI mode): network calls are forwarded to the self-hosted server's /api/caps/*
+     * (server and desktop share the same routing logic, see server/routes/capabilities.ts). The samples
+     * array is serialized across the wire.
      */
     caps: {
       ocr: (req: CapsOcrRequest) => apiFetch<CapsOcrResult>('/api/caps/ocr', { method: 'POST', body: JSON.stringify(req) }),
@@ -384,7 +385,7 @@ export function createWebNativeBridge(): NativeBridge {
       allowClose: () => {},
     },
 
-    // 开发者控制台同样是 Electron 独立窗口；Web 模式没有主进程日志可读
+    // The devtools console is also a standalone Electron window; in Web mode there is no main-process log to read
     devConsole: {
       open: () => Promise.resolve({ ok: false, error: t('开发者控制台仅桌面端可用') }),
       logs: () => Promise.resolve([]),
@@ -434,13 +435,13 @@ export function createWebNativeBridge(): NativeBridge {
 
     web: {
       fetch: (url: string) => apiFetch('/api/web/fetch', { method: 'POST', body: JSON.stringify({ url }) }),
-      // Web 模式没有主进程的二进制图片通道；see(url) 在这一模式下会拿到这句明确回执
+      // Web mode has no main-process binary image channel; see(url) gets this explicit receipt in this mode
       fetchBinary: async () => ({ ok: false as const, error: 'Web 模式暂不支持抓取网络二进制（图片/PDF），可改用 base64 传入' }),
-      // 后台抓图靠主进程的 CDP 截图（Electron 专属），Web 模式给一句可读的兜底
+      // Background capture relies on the main process's CDP screenshot (Electron-only); Web mode gives a readable fallback
       capture: async () => ({ ok: false as const, error: 'Web 模式不支持后台抓图' }),
     },
 
-    // 视频学习（实验）在 Web 模式不可用：媒体中转协议只存在于桌面端主进程里
+    // Video learning (experimental) is unavailable in Web mode: the media relay protocol lives only in the desktop main process
     video: {
       fetch: async () => ({ ok: false as const, error: '视频学习仅桌面端可用' }),
       openStream: async () => ({ ok: false as const, error: '视频学习仅桌面端可用' }),
@@ -499,18 +500,18 @@ export function createWebNativeBridge(): NativeBridge {
       delete: (id) => apiFetch('/api/base/process/delete', { method: 'POST', body: JSON.stringify({ id }) }),
     },
 
-    // MCP 客户端：Web 模式没有主进程可起子进程，明确回不可用（不假装成功）
+    // MCP client: Web mode has no main process to spawn a subprocess; report unavailable explicitly (no false success)
     mcp: {
       call: (req): Promise<McpCallResult> =>
         Promise.resolve({ ok: false, error: 'Web 模式不支持 MCP（stdio 需要本机主进程）：' + req.config.id }),
     },
 
-    // 项目路径的文件操作（Web 模式走服务端同款端点；服务端没实现时回中性错误）
+    // Project-path file operations (Web mode goes through the same server endpoints; neutral error when the server has not implemented it)
     projectFs: (req): Promise<ProjectFsResult> =>
       apiFetch<ProjectFsResult>('/api/project/fs', { method: 'POST', body: JSON.stringify({ req }) }).catch(
         () => ({ ok: false, error: 'Web 模式暂不支持项目路径的文件操作（project:fs）' }) as ProjectFsResult,
       ),
-    // 目录选择器：Web 模式没有系统对话框（浏览器拿不到绝对路径），明说不可用
+    // Directory picker: Web mode has no system dialog (the browser cannot obtain absolute paths); report unavailable explicitly
     pickProjectDirectory: async () => ({ canceled: true, path: null }),
 
     base: {
@@ -538,7 +539,7 @@ export function createWebNativeBridge(): NativeBridge {
         get: (id) => apiFetch('/api/base/process/get', { method: 'POST', body: JSON.stringify({ id }) }),
         delete: (id) => apiFetch('/api/base/process/delete', { method: 'POST', body: JSON.stringify({ id }) }),
       },
-      // 与顶层 mcp 同一份实现（两处挂法都要齐全，桥的调用方可能走任一处）
+      // Same implementation as the top-level mcp (both mounting points must be complete; bridge callers may use either)
       mcp: {
         call: (req): Promise<McpCallResult> =>
           Promise.resolve({ ok: false, error: 'Web 模式不支持 MCP（stdio 需要本机主进程）：' + req.config.id }),
@@ -551,7 +552,7 @@ export function createWebNativeBridge(): NativeBridge {
           const res = await apiFetch<ScreenCaptureResult>('/api/tools/capture-screen')
           if (res.ok && res.dataUrl) return res
         } catch {
-          // 服务端截屏未成功时，自动尝试浏览器原生屏幕共享捕获
+          // When the server screenshot fails, automatically fall back to the browser's native screen-share capture
         }
 
         if (typeof navigator !== 'undefined' && navigator.mediaDevices?.getDisplayMedia) {

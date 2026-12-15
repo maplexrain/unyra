@@ -7,20 +7,23 @@ import { flushCommitsSync } from '../lib/storage'
 import { initVfsStoreSync, registerStoreSyncListener } from '../vfs'
 
 /**
- * 学习数据的 React 状态容器：单一 store state、500ms 防抖落盘、卸载/关闭页签前兜底保存。
- * 持久化进度不单独建 React state，避免保存完成时把整棵学习区再渲染一次。
+ * React state container for learning data: single store state, 500ms debounced
+ * persist, fallback save before unmount / tab close. Persist progress keeps no
+ * separate React state, to avoid re-rendering the whole learning area when saving
+ * finishes.
  *
- * 数据在启动时就已经读进内存（见 lib/boot.ts），所以这里的初始值仍是同步取的，
- * 界面不必等一个「载入中」。写盘是异步的，防抖窗口内的最后一次改动由
- * beforeunload 里的同步落盘兜住。
+ * Data is already read into memory at startup (see lib/boot.ts), so the initial value
+ * here is still taken synchronously; the UI need not wait on a "loading". Writing
+ * disk is async; the last change inside the debounce window is covered by the
+ * synchronous persist in beforeunload.
  *
- * 只暴露「读取 + 通用更新 + 立即保存」，具体的图操作与 AI 流程留在
- * LearnWorkspace 里编排，保持这里足够薄。
+ * Exposes only "read + generic update + save now"; concrete graph operations and AI
+ * flows stay orchestrated in LearnWorkspace, keeping this layer thin enough.
  */
 export function useLearnStore() {
   const [store, setStore] = useState<LearnStore>(() => loadLearnStore() ?? emptyLearnStore())
 
-  // ref 只在 set 里同步更新（不在 render 期赋值）：异步流程 await 之后能拿到最新快照
+  // ref updates synchronously only in set (not assigned during render): async flows after await get the latest snapshot
   const storeRef = useRef(store)
   const firstRender = useRef(true)
 
@@ -31,9 +34,10 @@ export function useLearnStore() {
     }
     const t = window.setTimeout(() => {
       /*
-       * 落盘是**整份 store 的 JSON 序列化**（trace 里单次 10.7ms），插在任意一帧中间
-       * 就是一次可见的掉帧（2026-12-04 性能优化）。防抖到 500ms 之后再等浏览器空闲，
-       * 别和动画/输入抢主线程；`timeout` 兜住「一直不空闲」的情况，不会把数据拖着不写。
+       * Persistence is **JSON serialization of the whole store** (10.7ms single in trace);
+       * inserted mid-frame it is a visible dropped frame (2026-12-04 perf optimization).
+       * Debounce to 500ms, then wait for browser idle, do not fight the animation / input for
+       * the main thread; `timeout` covers "never goes idle", so data is not left unsaved.
        */
       const write = (): void => {
         saveLearnStore(storeRef.current)
@@ -48,15 +52,15 @@ export function useLearnStore() {
   }, [store])
 
   useEffect(() => {
-    // 给「不认识 store、却要按 id 反查实体」的深层组件一条只读通路（见 store/live）。
-    // 不在这里注销：组件重挂时新实例会立刻覆盖；留一份旧引用只是内存里多一个指针，
-    // 但能避免「新实例已挂、旧实例卸载把通路置空」的竞态。
+    // A read-only path for deep components that "do not know the store but need to reverse-lookup an entity by id" (see store/live).
+    // Do not deregister here: the new instance overwrites at once when the component remounts; keeping one old reference is just one extra pointer in memory,
+    // but it avoids the race where "new instance mounted, old instance unmounted and nulled the path".
     setLiveLearnStore(storeRef.current)
   }, [])
 
   useEffect(() => {
-    // 关窗前：先把当前状态排进队列，再同步落盘。
-    // 异步写在这一刻已经排不上队了，所以必须走同步的那条路（见 lib/storage）。
+    // Before window close: queue the current state first, then persist synchronously.
+    // Async writes cannot queue at this point, so the synchronous path must be used (see lib/storage).
     const flush = () => {
       saveLearnStore(storeRef.current)
       flushCommitsSync()
@@ -75,34 +79,38 @@ export function useLearnStore() {
   }, [])
 
   /**
-   * 直接写入新 store。图操作会生成 UUID / 时间戳，属于非纯逻辑；
-   * 不能放进 setState 的 updater（StrictMode 会重复调用），
-   * 因此调用方先在最新快照上算好结果，再整体替换。
+   * Write a new store directly. Graph operations generate UUIDs / timestamps, non-pure
+   * logic; they cannot go into a setState updater (StrictMode calls it twice), so the
+   * caller computes the result on the latest snapshot first, then replaces wholesale.
    */
-  /** 上一次渲染用的那份快照：set 靠它判断调用方「动没动过」旁路写入的字段 */
+  /** The snapshot used on last render: set uses it to judge whether the caller touched the side-written fields */
   const renderedRef = useRef(store)
   useEffect(() => {
     renderedRef.current = store
   }, [store])
 
   /**
-   * 直接写入新 store。图操作会生成 UUID / 时间戳，属于非纯逻辑；
-   * 不能放进 setState 的 updater（StrictMode 会重复调用），
-   * 因此调用方先在最新快照上算好结果，再整体替换。
+   * Write a new store directly. Graph operations generate UUIDs / timestamps, non-pure
+   * logic; they cannot go into a setState updater (StrictMode calls it twice), so the
+   * caller computes the result on the latest snapshot first, then replaces wholesale.
    *
-   * **旁路字段要护一下**：阅读记录是 patchQuiet 写的（只改 ref、不重渲染），
-   * 所以「渲染期那份快照」里它可能是旧的。谁拿那份快照算出 next 再交回来
-   * （界面里大量 `set(updateNode(store, …))` 就是这种写法），就会把这两次渲染之间
-   * 读进去的那几十秒悄悄抹掉——对象身份是唯一能分辨「他没动过这个字段」的线索：
-   * 交回来的还是渲染期那个对象，就说明他没动，以 ref 上的最新一份为准。
+   * **Side fields need a guard**: reading records are written by patchQuiet (ref only,
+   * no re-render), so they may be old in the "render-time snapshot". Whoever takes
+   * that snapshot to compute next and hands it back (lots of `set(updateNode(store,
+   * …))` in the UI are this pattern) would silently wipe the tens of seconds read in
+   * between these two renders — object identity is the only clue to tell "he did not
+   * touch this field": if what comes back is still the render-time object, he did not
+   * touch it, and the latest ref copy wins.
    */
   const set = useCallback((next: LearnStore) => {
     /*
-     * 「当前目标」在**唯一写入口**收敛（见 groups/currentGoal）：tab 组里所有目标的页签
-     * 住在同一格，页签栏 / 资源管理器 / 顶栏读 activeGoalId，智能体页的会话却按页签自己
-     * 绑的目标分桶——中间那些 goal-blind 的落点（settle 修 active、切目标取「本目标第一枚
-     * 页签」）只要挑到别目标的智能体页，同屏就出现两套「当前目标」。逐个写入口对齐是
-     * 补不完的，放在这里一次收口。
+     * "Current goal" converges at the **single write entry** (see
+     * groups/currentGoal): tabs of every goal in a tab group live in the same slot; tab
+     * bar / explorer / top bar read activeGoalId, while agent-page sessions bucket by
+     * the goal bound to the tab itself — the goal-blind landing points in between
+     * (settle fixing active, switching goals taking "first tab of this goal") land on
+     * another goal's agent page and two sets of "current goal" appear on screen.
+     * Aligning every write entry point is endless; close it in one place here.
      */
     const reconciled = reconcileCurrentGoal(next)
     storeRef.current = reconciled
@@ -110,15 +118,18 @@ export function useLearnStore() {
     setStore(reconciled)
   }, [])
 
-  /** 读取最新已提交的 store，供 await 之后的异步流程取基准 */
+  /** Read the latest committed store, for async flows after await to take a baseline */
   const getLatest = useCallback(() => storeRef.current, [])
 
   /**
-   * 安静地改一次 store：只更新 ref 并排队落盘，**不触发 React 重渲染**。
+   * Change the store quietly once: update ref only and queue persist, **no React
+   * re-render**.
    *
-   * 阅读记录是秒级累加、每 30 秒结算一次的数据：走 set() 就是每半分钟把整个学习区
-   * 重渲染一遍，而落盘只需要 store 对象是最新的。能用它的前提也在这里——**这个字段
-   * 不参与渲染**。以后若有界面要实时显示阅读时长，就得改回 set() 或另开一条订阅。
+   * Reading records accumulate per second and settle every 30s: going through set()
+   * would re-render the whole learning area every half minute, while persist only
+   * needs the store object to be latest. The premise for using it is also here —
+   * **this field does not take part in rendering**. If a UI later shows reading time
+   * live, it must go back to set() or open a separate subscription.
    */
   const patchQuiet = useCallback((fn: (s: LearnStore) => LearnStore) => {
     storeRef.current = fn(storeRef.current)
@@ -126,7 +137,7 @@ export function useLearnStore() {
     saveLearnStore(storeRef.current)
   }, [])
 
-  /** 立即落盘（Ctrl+S）；等真的写完再让调用方提示「已保存」 */
+  /** Persist immediately (Ctrl+S); let the caller show "saved" only after the write truly finishes */
   const flush = useCallback(async () => {
     saveLearnStore(storeRef.current)
     await flushLearnStore()

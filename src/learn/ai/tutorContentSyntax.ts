@@ -1,9 +1,12 @@
 /**
- * 导师 work 的领域语法 SSOT：只保留 Markdown 生态内的教学入口、根节点学习结构与富媒体动画。
+ * Domain syntax SSOT for the tutor work: keeps only teaching entry points inside the
+ * Markdown ecosystem, root-node learning structure, and rich-media animations.
  *
- * 函数图像、图表、AIQA、视频选集、原文引用、PISC 已迁入设计资源的文档组件目录，
- * 不再在提示词里维护领域语法；使用前由 agent 调 `api.design.component.list/get` 取签名。
- * 外层由 workSystem 用 `<content_syntax>` 包住，常量本身不再带标签。
+ * Function graphs, charts, AIQA, video collections, source citations, and PISC have moved
+ * to the design-resource document component directory; their domain syntax is no longer
+ * maintained in the prompt. The agent fetches signatures via
+ * `api.design.component.list/get` before use. The outer layer wraps this in
+ * `<content_syntax>` via workSystem; the constant itself carries no tag.
  */
 export const TUTOR_CONTENT_SYNTAX_GUIDE = [
   '### 1. 交互链接、跳转与根节点学习结构',

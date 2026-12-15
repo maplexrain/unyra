@@ -1,16 +1,19 @@
 /**
- * 插件投放的浮层宿主：贴在网页页签右上角（`unyra.ui.surface.panel` 的落点）。
+ * Popover host placed by plugins: attached to the top-right of the web page tab (the drop point
+ * of `unyra.ui.surface.panel`).
  *
- * 为什么由宿主画而不是插件自己 portal：页签是常驻挂载、切走只藏不卸的，
- * 插件 portal 到 body 就会在切走以后还浮在最上层。挂在这里就跟着页签一起藏。
+ * Why the host draws it rather than the plugin portaling itself: tabs are resident-mounted;
+ * switching away only hides, does not unmount, so a plugin portal to body would keep floating on
+ * top after switching away. Mounted here it hides along with the tab.
  *
- * 外层容器 `pointer-events-none`：浮层区不能挡住整页的点击，只有面板本体接管事件。
+ * The outer container is `pointer-events-none`: the popover area must not block page-wide
+ * clicks; only the panel body takes over events.
  */
 import { usePluginSurface, panelsOf, type PluginSurfaceId } from '../../lib/pluginSurface'
 
 export function PluginSurfacePanels({ surface }: { surface: PluginSurfaceId }) {
   usePluginSurface()
-  // hover 面板跟着工具条按钮长（见 PluginSurfaceTools），不占右上角
+  // The hover panel follows the toolbar button in size (see PluginSurfaceTools), and does not take the top-right corner
   const panels = panelsOf(surface).filter((p) => p.open && p.trigger !== 'hover')
   if (!panels.length) return null
   return (

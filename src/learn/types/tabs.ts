@@ -1,75 +1,92 @@
 /**
- * 页签域类型（纯搬运自 learn/types.ts，对外仍由 learn/types 门面原名转发）：
- * 自由页签（TabRef）、agent 栏页签（AgentTabRef）、文档视图（DocView）、
- * web 页签的活信息（WebTabMeta）、打开的页签（LearnTab）、本地文件（LocalFile）
- * 与收藏（FavoriteRef / FavoriteItem）。本文件不依赖其他 types/ 子模块。
+ * Tab domain types (purely moved from learn/types.ts; still re-exported under the
+ * original name by the learn/types facade): free tabs (TabRef), agent-bar tabs
+ * (AgentTabRef), document view (DocView), live web-tab info (WebTabMeta), open tabs
+ * (LearnTab), local files (LocalFile) and favorites (FavoriteRef / FavoriteItem).
+ * This file depends on no other types/ submodule.
  */
 import type { AgentProfileId } from '../../agent/agentProfile'
 import type { PromptFileLayer } from '../../agent/promptFiles'
 
-/* ---------- 自由页签（像 vscode 那样） ---------- */
+/* ---------- Free tabs (like vscode) ---------- */
 
 /**
- * 一个页签指向什么。
+ * What one tab points to.
  *
- * 三种来源平级地摆在同一条页签栏上：节点的教学文档、节点的某一份笔记、以及磁盘上
- * 任意一个外部文件（拖进来或从本地文件列表点开的）。「页签」是**视图**的概念，
- * 与知识树没有从属关系——关掉一个教学文档的页签，节点本身照旧在树里。
+ * Three sources sit side by side on one tab bar: a node's teaching doc, a node's
+ * note, and any external file on disk (dragged in or opened from the local file
+ * list). 'Tab' is a **view** concept, with no subordination to the knowledge tree —
+ * closing a teaching-doc tab leaves the node itself in the tree.
  */
 export type ShellKind = 'powershell' | 'cmd' | 'bash'
 
 export type TabRef =
-  /** 某个节点的教学文档 */
+  /** A node's teaching doc */
   | { kind: 'teach'; nodeId: string }
-  /** 笔记页签：nodeId 是笔记节点自身 UUID（名字从节点标题实时取，不再存 note） */
+  /** Note tab: nodeId is the note node's own UUID (name taken live from the node title; note no longer stored) */
   | { kind: 'note'; nodeId: string }
-  /** 超级文档页签：nodeId 是超级文档节点自身 UUID（名字从节点标题实时取，不再存 name） */
+  /** Superdoc tab: nodeId is the superdoc node's own UUID (name taken live from the node title; name no longer stored) */
   | { kind: 'super'; nodeId: string }
   /**
-   * 某一次考试的只读副本：nodeId 是试卷节点 UUID，attemptId 指定那份作答；
-   * 宿主文档由 `getParent(store, nodeId)` 派生。
+   * Read-only copy of one exam attempt: nodeId is the paper node UUID, attemptId
+   * picks that answer; the host doc is derived via `getParent(store, nodeId)`.
    */
   | { kind: 'exam'; nodeId: string; attemptId?: string }
   /**
-   * 结构页签（拓扑画布）：`nodeId` 是页面锚点（目标 id 或目标内任意节点），
-   * 它不是文档视图，渲染层见到它就走拓扑画布。内部 kind 仍沿用 `outline`，
-   * 只为兼容已保存页签；与大纲节点已无关。
+   * Structure tab (topology canvas): `nodeId` is the page anchor (goal id or any node
+   * within the goal); it is not a document view — the render layer routes to the
+   * topology canvas when it sees this. The internal kind still uses `outline`, only
+   * to stay compatible with saved tabs; it is unrelated to outline nodes now.
    */
   | { kind: 'outline'; nodeId: string; goalId?: string }
   /**
-   * 磁盘上的外部文件（绝对路径）。`fileNodeId` + `goalId` 只在「这枚页签就是节点页签」
-   * 时出现（从文件卡点开、或右键生成节点后换的那一枚）：标注 / OCR 缓存写回节点，
-   * 去重也认它；缺省表示这是一枚还没绑节点的普通外部文件浏览页签。
+   * External file on disk (absolute path). `fileNodeId` + `goalId` appear only when
+   * 'this tab IS the node tab' (opened from the file card, or the one swapped in
+   * after right-click generated a node): annotations / OCR cache write back to the
+   * node, and dedup recognizes it; omitted means this is a plain external-file
+   * browsing tab not yet bound to a node.
    */
   | { kind: 'local'; path: string; title?: string; fileNodeId?: string; goalId?: string }
   /**
-   * 工作区（项目）里的**内部文件**：nodeId 是它的工作区所属的节点（目标根节点就是
-   * `docs/{目标}/workspace/`），seg 是**相对那个工作区目录**的路径（如 `项目A/README.md`）。
+   * **Internal file** in the workspace (project): nodeId is the node this workspace
+   * belongs to (the goal root node is `docs/{goal}/workspace/`), seg is the path
+   * **relative to that workspace directory** (e.g. `ProjectA/README.md`).
    *
-   * 为什么存相对段而不是完整磁盘路径：节点目录会随标题改名跟着搬（见 learn/workspace）——
-   * 存相对段，名字怎么改都还指得准。它与 local 的本质区别是**归属**：内部文件属于那个节点
-   * 的目标（见 groups/goals 的 refOwner），打开时先过它的组（openGroupedDoc），
-   * 跟着切目标收起 / 归队；外部文件不属于任何目标，也不进「本地文件」那套账。
+   * Why store a relative segment rather than the full disk path: the node directory
+   * moves along when the title is renamed (see learn/workspace) — with a relative
+   * segment it still points correctly however the name changes. Its essential
+   * difference from local is **ownership**: an internal file belongs to that node's
+   * goal (see refOwner in groups/goals); on open it first passes through its group
+   * (openGroupedDoc), collapses / rejoins along with goal switching; an external
+   * file belongs to no goal and does not enter the 'local files' ledger.
    */
   | { kind: 'ws'; nodeId: string; seg: string }
   /**
-   * 内置浏览器的网页页签（<webview>，见 electron/app/webSession 与 components/learn/web）。
-   * url 是**当前**地址——页面每次主框架导航都回写进来，重启回到离开时的那一页；
-   * key 是开签那一刻生成的唯一身份（learn/tabs 的 newWebKey），导航不换：
-   * 同一个网址可以开两枚页签，空地址（起始页，url === ''）也可以同时开好几枚。
+   * Web tab of the built-in browser (<webview>, see electron/app/webSession and
+   * components/learn/web). url is the **current** address — written back on every
+   * main-frame navigation, restarting returns to the page left at; key is the unique
+   * identity generated when the tab opens (learn/tabs's newWebKey), unchanged by
+   * navigation: the same URL may open two tabs, and an empty address (start page,
+   * url === '') may also open several at once.
    *
-   * `owner` 是这枚页签的**所有权**：缺省 / `'user'` = 用户从地址栏或链接开出来的普通网页；
-   * `'agent'` = 智能体通过 `api.browser.open` 开出来的浏览器页签，`agentId` 是它的作用域
-   * 标识符（webview 走 `persist:agent-{agentId}`，见 shared/agentWebScope）。两者用同一个
-   * 页签组件与同一个 WebTabLayer，区别只在所有权：用户页签归用户，agent 页签归那只 agent
-   * （用户仍可看、可点、可关），browser.* 只认自己作用域里的那一批。
+   * `owner` is this tab's **ownership**: omitted / `'user'` = a plain web page the
+   * user opened from the address bar or a link; `'agent'` = a browser tab the agent
+   * opened via `api.browser.open`, `agentId` its scope identifier (webview uses
+   * `persist:agent-{agentId}`, see shared/agentWebScope). Both use the same tab
+   * component and the same WebTabLayer, differing only in ownership: user tabs
+   * belong to the user, agent tabs to that agent (the user can still view, click,
+   * close), and browser.* recognizes only the batch in its own scope.
    *
-   * `fileNodeId` 与 `cacheNodeId` 都是「这枚页签背后有哪张文件卡」，区别在**身份**：
-   * - `fileNodeId`：这枚页签**就是**节点的那一页（从画布点开节点时开出来的，tabKey 认它，
-   *   同一张卡永远只有一枚页签）——纯净阅读、黑白名单也由节点数据说了算；
-   * - `cacheNodeId`：一枚普通网页页签**顺带**把正文快照写进某张节点（右键「生成节点」之后）。
-   *   它不进 tabKey：页签还是原来那枚（不换身份、不丢 webMeta、不重挂 webview），
-   *   只是加载成功后顺手刷新节点上的缓存、加载失败时用节点上的缓存兜底。
+   * `fileNodeId` and `cacheNodeId` both record 'which file card stands behind this
+   * tab', differing in **identity**:
+   * - `fileNodeId`: this tab **IS** the node's page (opened when the node was opened
+   *   from the canvas; tabKey recognizes it; one card always has one tab) — pure
+   *   reading, whitelist/blacklist are also governed by the node data;
+   * - `cacheNodeId`: a plain web tab that **incidentally** writes the body snapshot
+   *   into some node (after right-click 'generate node'). It does not enter tabKey:
+   *   the tab stays the same one (identity unchanged, webMeta kept, webview not
+   *   re-attached); it just refreshes the node's cache on successful load, and
+   *   falls back to the node's cache on load failure.
    */
   | {
       kind: 'web'
@@ -82,78 +99,97 @@ export type TabRef =
       agentId?: string
     }
   /**
-   * 视频页签（见 components/video/VideoStudyTab）。两种形态：
-   * - 带 nodeId：**绑定**到一个视频节点（节点 UUID），页里没有输入组件，打开即自动解析；
-   * - 只带 videoId：打开视频库里尚未绑定的资源（创建态）。
-   * goalId（可选）：这份视频被某个视频节点绑到那个目标名下时，页签跟着归进
-   * 那个目标的页签组（见 groups/goals 的 refOwner）。
+   * Video tab (see components/video/VideoStudyTab). Two forms:
+   * - with nodeId: **bound** to a video node (node UUID); the page has no input
+   *   component, resolves automatically on open;
+   * - videoId only: opens a resource not yet bound in the video library (creation
+   *   state).
+   * goalId (optional): when this video is bound by some video node under that goal,
+   * the tab joins that goal's tab group (see refOwner in groups/goals).
    */
   | { kind: 'video'; nodeId?: string; videoId?: string; goalId?: string }
-  /** 赞助者名单页签：展示赞助者致谢列表与赞助方式（见 components/sponsor/SponsorsDoc） */
+  /** Sponsors list tab: shows the sponsors thank-you list and sponsorship ways (see components/sponsor/SponsorsDoc) */
   | { kind: 'sponsors' }
-  /** Vim 命令大全页签：全量按键与命令速查文档（见 components/learn/vim/VimCheatSheetView） */
+  /** Vim command cheat-sheet tab: full key/command quick-reference doc (see components/learn/vim/VimCheatSheetView) */
   | { kind: 'vim' }
   /**
-   * 设置面板：文档区的一枚页签（不再是弹窗）。全局只有一份（tabKey 恒定），
-   * 从哪个入口打开都是切到它；面板本身见 components/settings/SettingsPanel。
-   * 它跟着 docArea 持久化——重启后还开在那儿，与「上次开着哪些页签」同一句话。
+   * Settings panel: one tab in the document area (no longer a dialog). Globally one
+   * copy (tabKey constant); opening from any entry switches to it; the panel itself
+   * see components/settings/SettingsPanel. It persists with docArea — still open
+   * there after restart, same sentence as 'which tabs were open last time'.
    */
   | { kind: 'settings' }
   /**
-   * 插件配置页：完全由插件自己注册的 React 组件渲染（见 lib/plugins 的
-   * registerSettingsPage 与 components/plugins/PluginPage）。
-   * pluginId 是插件目录的 uuid；pageId 是插件内页 id（一个插件只有一页时可省略）。
+   * Plugin config page: rendered entirely by the plugin's own registered React
+   * component (see registerSettingsPage in lib/plugins and
+   * components/plugins/PluginPage). pluginId is the plugin directory uuid; pageId
+   * is the in-plugin page id (omittable when a plugin has one page only).
    */
   | { kind: 'pluginPage'; pluginId: string; pageId?: string }
   /**
-   * 用户中心页签：切换用户 / 创建用户 / 删除用户 / 编辑用户画像 / 退出登录
+   * User center tab: switch user / create user / delete user / edit user profile /
+   * sign out
    */
   | { kind: 'user' }
   /**
-   * 终端控制台页签：命令行终端与进程执行器，独立于任何目标页签组
+   * Terminal console tab: command-line terminal and process executor, independent of
+   * any goal tab group
    */
   | { kind: 'terminal'; termId?: string; shell?: ShellKind; title?: string }
   /**
-   * 课堂页签：nodeId 是课堂节点 UUID；不再区分 classroomId 与 nodeId。
+   * Classroom tab: nodeId is the classroom node UUID; classroomId and nodeId are no
+   * longer distinguished.
    */
   | { kind: 'classroom'; nodeId: string; goalId?: string }
   /**
-   * 用量统计页：同样全局一枚页签（入口在顶栏用户菜单）。它读的是「台账」
-   * （ai/usageLog）而不是配置，所以不从设置里走；页面自己订阅台账重渲染。
+   * Usage stats page: likewise one global tab (entry in the top-bar user menu). It
+   * reads the **ledger** (ai/usageLog) rather than config, so it does not go
+   * through settings; the page subscribes to the ledger and re-renders itself.
    */
   | { kind: 'usage' }
   /**
-   * 日程安排页：同样全局一枚页签（入口在顶栏日历按钮的悬停 tip，以及提醒弹层）。
-   * 数据是用户级的 schedule（state.json，见 learn/schedule），不挂任何节点；
-   * 它跟着 docArea 持久化——重启后还开在那儿，与「上次开着哪些页签」同一句话。
+   * Schedule page: likewise one global tab (entry in the top-bar calendar button's
+   * hover tip and the reminder popover). Data is the user-level schedule
+   * (state.json, see learn/schedule), attached to no node; it persists with docArea —
+   * still open there after restart, same sentence as 'which tabs were open last
+   * time'.
    */
   | { kind: 'schedule' }
   /**
-   * 记忆管理页：导师写下的记忆（learn/memory 的 store.memory）的查看与编辑，
-   * 入口在 agent 栏输入框的「+」菜单。**页签也按目标一枚**（tabKey = 'm:' + goalId）：
-   * 打开时默认筛到该目标的工作记忆；长期记忆跨目标，这一页同样看得到。
-   * 目标删掉时它的记忆页签一起关。kind 仍叫 'mind'——改名会让老用户开着的这枚页签
-   * 在升级后凭空消失，而它承载的只是界面状态，不值得为名字付这个代价。
+   * Memory management page: view and edit the memory the tutor wrote (store.memory in
+   * learn/memory); entry in the agent-bar input box's '+' menu. **The tab is also
+   * one per goal** (tabKey = 'm:' + goalId): on open it filters by default to that
+   * goal's working memory; long-term memory crosses goals and is visible on this page
+   * too. When the goal is deleted its memory tab closes along. The kind is still
+   * called 'mind' — renaming would make this tab open by legacy users vanish out of
+   * nowhere after upgrade, and it carries UI state only, not worth paying that
+   * price for the name.
    */
   | { kind: 'mind'; goalId: string }
   /**
-   * **单个智能体自己的设置页**：按 agent 一枚页签（tabKey = `ap:` + agentId），
-   * 七页分别是身份 / 模型 / 策略 / 记忆 / Execute API / 工作流 / 提示词
-   * （见 components/learn/agent-team/AgentSettingsView）。
+   * **One agent's own settings page**: one tab per agent (tabKey = `ap:` +
+   * agentId), seven pages being identity / model / policy / memory / Execute API /
+   * workflow / prompt (see components/learn/agent-team/AgentSettingsView).
    *
-   * 它与设置页里的「全局智能体」分页（components/AgentSettingsPanel）是**两份数据、
-   * 两个页面**，别接串了（2026-12-02 用户报过：点头像开出来的是全局那份）：
-   * - 这里问「**它自己是谁、用什么跑**」——数据是 agent/settings 的 profiles[agentId]；
-   * - 那边问「跨 agent 的机制」——原生文件权限、提示词文件库、全队记忆总览。
+   * It and the 'global agent' page in the settings
+   * (components/AgentSettingsPanel) are **two datasets, two pages** — do not wire
+   * them together (the user reported 2026-12-02: clicking the avatar opened the
+   * global one):
+   * - here asks '**who it itself is, what it runs on**' — data is profiles[agentId]
+   *   in agent/settings;
+   * - there asks 'cross-agent mechanisms' — native file permissions, prompt file
+   *   library, whole-team memory overview.
    *
-   * 入口也因此分两处：名册头像 / 右键菜单 / 聊天里的策略入口开这里；
-   * 顶栏那颗齿轮与名册抬头那颗齿轮开设置页。
+   * The entry is therefore split two places: roster avatar / context menu / policy
+   * entry in chat open here; the top-bar gear and the roster header gear open the
+   * settings page.
    */
   | { kind: 'agentProfile'; agentId: AgentProfileId }
   /**
-   * 内置提示词文件页签（只读）：设置页里的某个内置提示词分段被点开时打开。
-   * 外置提示词不在这里——它就是 prompts/ 下的普通 md，直接用 local 页签编辑。
-   * title 参与显示但不参与身份（tabKey 只看 agent/layer/fileId）。
+   * Built-in prompt file tab (read-only): opened when some built-in prompt section
+   * in the settings page is clicked. External prompts are not here — they are plain
+   * md under prompts/, edited directly with a local tab. title participates in
+   * display but not identity (tabKey looks only at agent/layer/fileId).
    */
   | {
       kind: 'prompt'
@@ -162,73 +198,87 @@ export type TabRef =
       fileId: string
       title: string
     }
-  /** 知识库页：当前目标里所有注解 / 标记的统计与清单（全局一枚页签） */
+  /** Knowledge base page: statistics and list of all annotations / marks in the current goal (one global tab) */
   | { kind: 'knowledge' }
   /**
-   * 智能体团队页签：多智能体协作中心，左右分栏（左侧群聊/私聊，右侧目标智能体列表与协同大厅）
+   * Agent team tab: multi-agent collaboration center, split left/right (group/
+   * private chat on the left, goal agent list and collaboration hall on the right)
    */
   | { kind: 'agentTeam'; goalId?: string }
-  /** 空白页签（底页）：显示无页签引导卡片，用于快捷新建或作为保底页签 */
+  /** Blank tab (back page): shows the no-tab guidance card; used for quick new creation or as a fallback tab */
   | { kind: 'blank'; key: string }
   /**
-   * **新建文件**页签：在空白页签上点「新建文件」得到的一枚临时编辑页。
+   * **New file** tab: a temporary editing page obtained by clicking 'new file' on
+   * the blank tab.
    *
-   * 它**还没有类型、也没有落点**——用户在空白页上点那一下说的只是「我要写点东西」，
-   * 此刻答不上来「存成什么」。答案在保存那一步：选路径 + 文件名 + 后缀（默认 `.txt`），
-   * 后缀一确定，它当场换成指向那个文件的 `local` 页签（见 useDocSaveFlow 的 draft 分支），
-   * 于是「是什么类型」由后缀说话，不必在这里预设。
+   * It **has no type yet and no landing** — that click on the blank page only says
+   * 'I want to write something'; at this moment it cannot answer 'save as what'.
+   * The answer comes at the save step: pick path + file name + suffix (default
+   * `.txt`); once the suffix is fixed, it swaps on the spot into a `local` tab
+   * pointing at that file (see the draft branch in useDocSaveFlow), so 'what type' is
+   * spoken by the suffix, not preset here.
    *
-   * 正文住在**暂存区**（learn/drafts，键就是页签 id），基准是空串：改一个字就出现
-   * 「未保存」的圆点，保存则是一次明确的动作（Ctrl+S → 另存对话框）。它随 state.json
-   * 一起落盘，所以关掉应用再打开，没保存的那半篇还在。
+   * The body lives in the **drafts area** (learn/drafts, the key is the tab id),
+   * baseline empty string: changing one character shows the 'unsaved' dot; saving
+   * is one explicit action (Ctrl+S -> save-as dialog). It lands on disk together
+   * with state.json, so after closing and reopening the app, the half-written piece
+   * is still there.
    */
   | { kind: 'draft'; key: string }
 
 /**
- * agent 栏的页签指向什么（见 learn/agentTabs 与 components/agent/AgentTabStrip）。
+ * What an agent-bar tab points to (see learn/agentTabs and
+ * components/agent/AgentTabStrip).
  *
- * 目标级 role：一个目标一枚页签——上下文按目标隔离（graph/conversations），页签里
- * 可以在目标的几段对话之间切换（conversationId 记的是**当前展示**的那一段，
- * 为 null 表示还没有会话，激活时现场建）。
- * work 会话：页签随时可关（work 在后台继续跑，见 agent/work/manager），所以
- * conversationId + workId 都要存——work 的渲染数据住在它所属的那段 role 对话上。
+ * Goal-level role: one tab per goal — context isolated by goal
+ * (graph/conversations); the tab may switch between that goal's conversations
+ * (conversationId records the **currently shown** segment; null means no
+ * conversation yet, created on activation). work session: the tab may close anytime
+ * (work keeps running in the background, see agent/work/manager), so both
+ * conversationId + workId are stored — work's render data lives on the role
+ * conversation it belongs to.
  */
 export type AgentTabRef =
   | { kind: 'goal'; goalId: string; conversationId: string | null }
   | { kind: 'work'; conversationId: string; workId: string }
 
-/** 文档区的视图：源码（可编辑）、预览（渲染后）与媒体预览（图片 / 音频 / 视频的本地文件） */
+/** Document-area view: source (editable), preview (rendered), and media preview (local files of image / audio / video) */
 export type DocView = 'source' | 'preview' | 'media'
 
 /**
- * web 页签的**活信息**：只活在会话里、不落盘（learn/state 的 buildState 不挑它）。
- * 标题与图标要等页面事件来了才有，页签栏拿 tabTitle 兜底出的域名先顶着（见 learn/tabs）。
+ * **Live info** of a web tab: lives only in the session, not persisted (buildState
+ * in learn/state does not pick it). Title and icon come only when page events
+ * arrive; the tab bar first tops up with the domain from tabTitle (see
+ * learn/tabs).
  */
 export interface WebTabMeta {
   url: string
   /**
-   * DOM 元素过滤选择器（如 'article, main, .post-content'）。
-   * 设置后在纯净阅读模式下只保留该元素显示，消除周围噪声。
+   * DOM element filter selector (e.g. 'article, main, .post-content'). Once set,
+   * pure reading mode keeps only that element visible, removing surrounding noise.
    */
   domFilter?: string
   /**
-   * 白名单选择器列表（纯净模式下仅保留匹配这些选择器的元素显示）
+   * Whitelist selector list (in pure mode, keep only elements matching these
+   * selectors visible)
    */
   whitelist?: string[]
   /**
-   * 黑名单选择器列表（在页面中隐藏匹配这些选择器的元素，如广告、侧边栏、页眉等）
+   * Blacklist selector list (hide elements matching these selectors on the page,
+   * e.g. ads, sidebars, headers)
    */
   blacklist?: string[]
   /**
-   * 是否启用纯净阅读模式（默认 true，保留切换回原页面阅读的开关）
+   * Whether pure reading mode is enabled (default true; keeps a switch back to the
+   * original page reading)
    */
   pureMode?: boolean
   /**
-   * 自动缓存的页面 Markdown/纯文本内容
+   * Auto-cached page Markdown / plain-text content
    */
   cachedContent?: string
   /**
-   * 缓存生成时间戳
+   * Cache generation timestamp
    */
   cachedAt?: number
 
@@ -241,78 +291,91 @@ export interface WebTabMeta {
 }
 
 /**
- * 一个打开的页签。
+ * One open tab.
  *
- * id 由 tabKey(ref) 算出（见 learn/tabs），因此「同一个目标」在列表里只可能出现一次——
- * 重复打开只是把它激活，不会多出一个页签。
+ * id is computed from tabKey(ref) (see learn/tabs), so 'the same goal' can appear
+ * in the list only once — reopening just activates it, no extra tab.
  */
 export interface LearnTab {
-  /** 稳定 key（tabKey 的结果），页签列表与激活态都按它比对 */
+  /** Stable key (result of tabKey); the tab list and active state both compare by it */
   id: string
   ref: TabRef
   /**
-   * 这份文档页面当前停在哪种视图（阅读 = preview、编辑 = source）。省略 = 按文件类型给
-   * 默认值（教学文档/超级文档默认阅读；笔记、markdown 与 html 默认编辑，见 viewOf）。
-   * 记在页签上而不是全局一个开关：同一份文档只有一枚页签（阅读与编辑是**同一页面里的
-   * 两种模式**，左侧按钮组切换），在 a.md 上切到阅读，不该让 b.md 也跟着变。
+   * Which view this document page currently rests on (read = preview, edit =
+   * source). Omitted = default by file type (teaching doc/superdoc default read;
+   * notes, markdown and html default edit, see viewOf). Stored on the tab rather
+   * than one global switch: the same document has one tab only (read and edit are
+   * **two modes in the same page**, toggled by the left button group); switching
+   * to read on a.md must not make b.md follow.
    */
   view?: DocView
   /**
-   * 活动页签（预览页签）：资源管理器单击打开、还没被用户确认留下的页签。
-   * 新活动页签会顶掉同格里的旧活动页签；双击页签标题，或在文档里发生交互后转正。
+   * Active tab (preview tab): opened with a single click in the explorer, not yet
+   * confirmed to stay by the user. A new active tab displaces the old active tab in
+   * the same pane; promoted by double-clicking the tab title, or after interaction
+   * happens in the document.
    */
   activity?: boolean
   createdAt: number
-  /** 是否固定标签页：固定tab永远显示在最前面，不受tab栏滚动和非直接关闭影响 */
+  /** Whether the tab is pinned: a pinned tab always shows at the front, unaffected by bar scrolling and non-direct close */
   pinned?: boolean
 }
 
 /**
- * 本地文件列表里的一条：拖进归一浏览过的外部文件。
+ * One entry in the local file list: an external file dragged in and browsed
+ * through.
  *
- * 只记路径与「最近打开时间」，**不复制文件内容**：拖进来的文件仍然住在原处，
- * 归一只是打开它看一眼、必要时改一改（源码视图）。把它拷进数据目录会造成
- * 两份内容各自演化，用户下次在原文件里改的东西就再也对不上了。
+ * Records only the path and 'last opened time', **does not copy file content**: a
+ * dragged-in file still lives in its original place; normalization only opens it
+ * for a look, editing it when needed (source view). Copying it into the data
+ * directory makes two copies of the content evolve separately, and what the user
+ * changes next time in the original file never matches up again.
  */
 export interface LocalFile {
-  /** 绝对路径：这份文件的唯一身份 */
+  /** Absolute path: this file's unique identity */
   path: string
-  /** 文件名（含扩展名），列表里显示它 */
+  /** File name (with extension); the list shows it */
   name: string
-  /** 最近一次打开的时间；列表按它倒序 */
+  /** Last opened time; the list sorts by it descending */
   openedAt: number
 }
 
 /**
- * 收藏夹里的一条指向什么（见 learn/favorites）。
+ * What one entry in the favorites points to (see learn/favorites).
  *
- * 与 TabRef 同构，只有网页不同：收藏认**网址**而不是开签那一刻的 key——
- * 收藏的是「这个页面」，同一网址开几枚页签、关了再开，都是同一条收藏。
+ * Isomorphic to TabRef, only the web differs: a favorite recognizes the **URL**
+ * not the key at open time — what is favorited is 'this page'; however many tabs
+ * of the same URL, close and reopen, it is the same favorite entry.
  */
 export type FavoriteRef =
-  /** 某个节点的教学文档 */
+  /** A node's teaching doc */
   | { kind: 'teach'; nodeId: string }
-  /** 笔记节点（nodeId 是笔记自身 UUID，标题实时取） */
+  /** Note node (nodeId is the note's own UUID, title taken live) */
   | { kind: 'note'; nodeId: string }
-  /** 超级文档节点（nodeId 是超级文档自身 UUID，标题实时取） */
+  /** Superdoc node (nodeId is the superdoc's own UUID, title taken live) */
   | { kind: 'super'; nodeId: string }
-  /** 试卷节点 + 某次作答（nodeId 是试卷 UUID） */
+  /** Paper node + one attempt (nodeId is the paper UUID) */
   | { kind: 'exam'; nodeId: string; attemptId?: string }
-  /** 某个目标的结构页（拓扑画布） */
+  /** Some goal's structure page (topology canvas) */
   | { kind: 'outline'; nodeId: string; goalId?: string }
-  /** 磁盘上的外部文件（绝对路径） */
+  /** External file on disk (absolute path) */
   | { kind: 'local'; path: string; title?: string }
   /**
-   * 一个网页（内置浏览器；认网址）。收藏那一刻顺手记下页面的**标题与站点图标**——
-   * 网页标题没有活的数据源可查（文档改名有节点可查，页面标题只在打开时才知道），
-   * 收藏夹里要显示它们就只能存（见 learn/favorites）。缺了（页面还没加载完就收藏了）
-   * 显示域名兜底；两者都不参与身份（favoriteKey 只比网址）。
+   * One web page (built-in browser; recognized by URL). At favorite time the
+   * page's **title and favicon** are recorded along — the web title has no live
+   * data source to query (a doc rename has a node to query; a page title is known
+   * only when opened), so to display them in the favorites it can only be stored
+   * (see learn/favorites). If missing (favorited before the page finished loading),
+   * fall back to the domain; neither participates in identity (favoriteKey compares
+   * URL only).
    */
   | { kind: 'web'; url: string; title?: string; icon?: string }
 
 /**
- * 一条收藏：指向什么 + 什么时候收藏的（列表按收藏先后排）。
- * group 是**分组文件夹**的名字（网页收藏的管理用，见 learn/favorites）：缺了 = 没有分组、
- * 躺在收藏区顶层。它不参与身份（favoriteKey 只比指向），改组名只是原地换字符串。
+ * One favorite: what it points to + when it was favorited (list ordered by
+ * favoriting order). group is the **folder group** name (used for managing web
+ * favorites, see learn/favorites): omitted = no group, lying at the top level of
+ * the favorites area. It does not participate in identity (favoriteKey compares
+ * the pointer only); renaming the group just swaps the string in place.
  */
 export type FavoriteItem = FavoriteRef & { at: number; group?: string }

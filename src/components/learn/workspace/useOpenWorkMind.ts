@@ -1,9 +1,10 @@
 /**
- * 聊天气泡里的 work 状态块 → 对应 role 的 mind 列表。
+ * Work status block in a chat bubble → the mind list for the corresponding role.
  *
- * 状态块只派发一个 `moji:open-work-mind` 事件，不直接认识 AgentSlot；这里负责收事件，
- * 并且只在当前活动的 AgentSlot 里生效（多个分栏不会同时抢着切页签）。
- * 真正的「切目标 / 切会话 / 切 mind」留给调用方，因为那要读 store，属于宿主状态。
+ * The status block only dispatches a `moji:open-work-mind` event and does not know AgentSlot
+ * directly; this module receives the event and acts only in the currently active AgentSlot (so
+ * multiple panes do not fight over tab switching). The actual 'switch target / session / mind'
+ * is left to the caller, since that reads the store and belongs to host state.
  */
 import { useEffect, useRef } from 'react'
 

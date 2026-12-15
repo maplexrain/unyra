@@ -1,4 +1,4 @@
-/** 资源判定与节点文件路径：V4 落盘后不再有标题目录 / .node.json。 */
+/** Asset judgment and node file paths: after V4 persistence there are no title directories / .node.json. */
 import type { DocKind, LearnStore } from '../types'
 import { nodeFilePath } from '../v4/paths'
 import { userRel } from '../../lib/storage'
@@ -14,7 +14,7 @@ export function isAssetBinary(rel: string): boolean {
   return parts.some((seg) => (ASSET_DIRS as readonly string[]).includes(seg))
 }
 
-/** 节点文件（V4 JSON）在用户目录下的相对路径；UI 打开/定位用。 */
+/** Node file (V4 JSON) relative path under the user directory; for UI open/locate. */
 export function nodeDocPath(
   store: LearnStore,
   nodeId: string,
@@ -24,7 +24,7 @@ export function nodeDocPath(
   return node ? nodeFilePath(node.goalId, node.id) : null
 }
 
-/** 节点在数据根下的相对路径（V4：goals/{goalId}/nodes/{nodeId}.json）。 */
+/** Node relative path under the data root (V4: goals/{goalId}/nodes/{nodeId}.json). */
 export function nodeDocRel(
   store: LearnStore,
   nodeId: string,

@@ -1,8 +1,10 @@
 /**
- * agentAdmin 组：女娲龟专属的外部智能体管理面。
+ * agentAdmin group: nvwa's dedicated external-agent management surface.
  *
- * 与只读的 `agent` 名录分开：这里能改 users/ 下的外部 agent 配置，内置 id 一律拒绝。
- * 实现由宿主注入（见 learn/useAgent/toolRig），沙箱只负责参数形状与日志。
+ * Kept separate from the read-only `agent` directory: here external agent config under
+ * users/ can be modified; built-in ids are always rejected. The implementation is injected
+ * by the host (see learn/useAgent/toolRig); the sandbox only owns the parameter shape and
+ * logging.
  */
 import { wrapApi } from '../wrap'
 import type { SandboxCall, SandboxOptions } from '../types'

@@ -1,56 +1,60 @@
-/** 这个文件负责什么：资源库的数据形状——一条资源（StaticResource）、它属于文本还是二进制，以及「哪份文档引用了它」（ResourceRef）。 */
+/** This file owns: asset-library data shapes — one asset (StaticResource), whether it is text or binary, and 'which document references it' (ResourceRef). */
 
 /**
- * 资源类型只有两类。
+ * Only two asset types.
  *
- * 「文本 / 二进制」这个粗分类是给**行为**用的：文本能读能改内容（改完回写文件），
- * 二进制的元数据（名称、描述）能改、内容不能。界面据此决定给不给「编辑」。
- * 更细的类型（图片 / PDF / 音频）由后缀推 mime 得到，不单独存字段——
- * 存了就要维护，而它完全可以从 ext 推出来。
+ * This coarse 'text / binary' split is for **behavior**: text can read and edit
+ * content (write back the file after edit), binary's metadata (name, description) can
+ * change but content cannot. The UI decides whether to offer 'edit' based on this.
+ * Finer types (image / PDF / audio) derive mime from extension, no separate field
+ * stored — storing one means maintaining it, and it can be fully derived from ext.
  */
 export type ResourceType = 'text' | 'binary'
 
-/** 一条资源。字段与清单文件里的键一一对应（清单是给人看的，键名不改写）。 */
+/** One asset. Fields map one-to-one to the keys in the manifest file (the manifest is for humans; key names are not rewritten). */
 export interface StaticResource {
-  /** 标识，同时就是磁盘上的文件名（不含后缀） */
+  /** Identifier, which is also the file name on disk (without extension) */
   uuid: string
-  /** 展示名：原文件名去后缀；粘贴来的图给「粘贴的图片 N」 */
+  /** Display name: original filename minus extension; pasted images get 'Pasted image N' */
   name: string
-  /** 后缀，小写、不含点；文件就是 \`{uuid}.{ext}\` */
+  /** Extension, lowercase, without dot; file is `{uuid}.{ext}` */
   ext: string
   type: ResourceType
-  /** 一句话说明（Agent 或用户在界面上写），可空 */
+  /** One-line description (written by the Agent or user in the UI), may be empty */
   description: string
-  /** 上传日期 */
+  /** Upload date */
   createdAt: number
-  /** 修改日期：改内容、改名、改描述都会动它 */
+  /** Modification date: changes on content edit, rename, or description edit */
   updatedAt: number
   bytes: number
-  /** 图片题注或配图说明（由 see 或 res 入库提供） */
+  /** Image caption or alt description (provided by see or res on ingest) */
   caption?: string
-  /** 排序序号（由 see 或 res 入库提供，如 1, 2, 3） */
+  /** Sort order (provided by see or res on ingest, e.g. 1, 2, 3) */
   order?: number
   /**
-   * 内容指纹（SHA-256 十六进制；环境不支持时退回 fnv1a-…）。
+   * Content fingerprint (SHA-256 hex; falls back to fnv1a-… when the environment does
+   * not support it).
    *
-   * 用来**避免同一份内容存两遍**：转存同内容的图会先算它，
-   * 命中同目标里已有的资源就直接复用那条（uuid 不变、文件不重写）。
-   * 老清单里没有这一项，读回来是空串（此时不参与去重，不影响其它字段）。
+   * Used to **avoid storing the same content twice**: re-storing an image with the
+   * same content computes it first; if an existing asset in the same goal matches, that
+   * entry is reused directly (uuid unchanged, file not rewritten). Legacy manifests
+   * lack this item; read back as an empty string (then it does not participate in
+   * de-dup, other fields unaffected).
    */
   hash: string
 }
 
-/** 一处引用：哪份文档的哪个位置引用了这条资源 */
+/** One reference: which document, at which location, references this asset */
 export interface ResourceRef {
   nodeId: string
-  /** 节点的可读路径（如「极限/夹逼定理」） */
+  /** Node's readable path (e.g. 'Limits/Squeeze Theorem') */
   path: string
   title: string
-  /** 引用了它的文档 */
+  /** Document that references it */
   doc: 'teaching' | 'note'
   docLabel: string
-  /** 出现次数 */
+  /** Occurrence count */
   count: number
-  /** 引用发生在别的目标里（跨目标引用是允许的，但值得提醒） */
+  /** Reference occurred in another goal (cross-goal references are allowed but worth flagging) */
   foreign: boolean
 }

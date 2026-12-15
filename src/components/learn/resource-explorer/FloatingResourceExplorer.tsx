@@ -1,16 +1,17 @@
 /**
- * 全局浮动资源管理器。
+ * Global floating resource explorer.
  *
- * 不占布局：一个可拖动、可缩放的浮窗，拖 header 挪位置，四条边与四角都能改尺寸。
- * 上下两块：
- * - 上：全局目标列表（所有目标平铺，不分层级）；
- * - 下：当前目标的资源分类（教学文档 / 超级文档 / 试卷 / 笔记 / 课堂 / 视频 /
- *   工作区项目 / 文件 / 静态资源）。节点宇宙里的父子关系在这里不参与展示——
- *   同类的资源一律平级。唯一的例外是「工作区项目」：它声明的是真实目录，
- *   按磁盘层级递归展开才看得见里面的文件。
+ * Takes no layout: a draggable, resizable floating window; drag the header to move it, all four
+ * edges and four corners resize. Two sections:
+ * - top: global goal list (all goals flat, no hierarchy);
+ * - bottom: the current goal's resource categories (study docs / super docs / test papers / notes /
+ *   classroom / videos / workspace projects / files / static assets). The parent-child relation in
+ *   the node universe does not show here — same-category resources are all siblings. The only
+ *   exception is 'workspace project': it declares a real directory, whose files are only visible
+ *   when expanded recursively by disk hierarchy.
  *
- * 宽度 300~400、默认 400；高度 30~70vh、默认 60vh（见 lib/appearance）；
- * 收起时朝最近的一侧滑出并淡出，不再留窄轨。
+ * Width 300–400, default 400; height 30–70vh, default 60vh (see lib/appearance); when collapsed
+ * it slides out toward the nearest side and fades, leaving no narrow rail.
  */
 import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { createPortal } from 'react-dom'
@@ -89,7 +90,7 @@ function sortNodes(list: NodeRecord[]): NodeRecord[] {
   return [...list].sort((a, b) => b.updatedAt - a.updatedAt || a.title.localeCompare(b.title, 'zh'))
 }
 
-/** 文件节点带 viewer 时在资源管理器里仍归入「超级文档 / 课堂」分类，而不是普通文件 */
+/** A file node with a viewer still falls under 'super docs / classroom' here, not plain files. */
 function categoryKeyOf(node: NodeRecord): CategoryKey {
   if (node.kind === 'file') {
     const file = node as NodeRecord<'file'>
@@ -98,7 +99,7 @@ function categoryKeyOf(node: NodeRecord): CategoryKey {
   return node.kind as CategoryKey
 }
 
-/** 把节点翻成页签引用；项目节点没有页签，返回 null */
+/** Map a node to its tab reference; project nodes have no tab, return null. */
 function tabRefOf(node: NodeRecord): TabRef | null {
   const goalId = node.goalId
   switch (node.kind) {
@@ -113,7 +114,7 @@ function tabRefOf(node: NodeRecord): TabRef | null {
     case 'video':
       return { kind: 'video', nodeId: node.id, goalId }
     case 'web':
-      // 网页节点：打开它绑定的那一页（fileNodeId 让页签回写标题/favicon/截图）
+      // Web node: open the page it binds to (fileNodeId lets the tab write back title / favicon / screenshot).
       return {
         kind: 'web',
         url: (node.data as { url: string }).url,
@@ -181,14 +182,14 @@ function RowButton({
   )
 }
 
-/* ---------- 目标行：打开 + 删除 ---------- */
+/* ---------- Goal row: open + delete ---------- */
 
 /**
- * 目标项比普通资源多一个删除入口。
+ * A goal entry has one extra delete entry beyond a normal resource.
  *
- * 删除按钮不能嵌在 RowButton 里面（button 不能套 button），所以这里把「打开」
- * 与「删除」拆成同一行的两个并列按钮；删除只负责发出请求，真正的二次确认
- * 由宿主的 DeleteConfirms 完成。
+ * The delete button cannot be nested inside RowButton (a button cannot wrap a button), so
+ * 'open' and 'delete' are split into two side-by-side buttons on the same row; delete only
+ * sends the request, and the real second confirmation is done by the host's DeleteConfirms.
  */
 function GoalRow({
   goalId,
@@ -244,7 +245,7 @@ function GoalRow({
   )
 }
 
-/* ---------- 工作区项目：真实目录的递归树 ---------- */
+/* ---------- Workspace items: recursive tree of the real directory ---------- */
 
 type DirEntry = { name: string; isDirectory: boolean }
 
@@ -394,7 +395,7 @@ function ProjectItem({
   )
 }
 
-/* ---------- 分类区 ---------- */
+/* ---------- Category section ---------- */
 
 function Category({
   label,
@@ -410,7 +411,7 @@ function Category({
   children: React.ReactNode
 }) {
   const [open, setOpen] = useState(true)
-  // 空分类不占地方；只有一项时直接显示那一行，不再套一层「分类夹」
+  // Empty categories take no space; with only one entry, show that row directly instead of wrapping a 'category group' layer
   if (count === 0) return null
   if (count === 1) return <div className="pb-0.5">{children}</div>
   return (
@@ -448,13 +449,13 @@ export interface FloatingResourceExplorerProps {
   closing: boolean
   onCollapse: () => void
   onNewGoal: () => void
-  /** 学习目标右键菜单：就地重命名（空标题会被忽略） */
+  /** Learning-goal context menu: inline rename (an empty title is ignored) */
   onRenameGoal?: (goalId: string, title: string) => void
-  /** 学习目标删除（右键或行内删除按钮）：由上层弹二次确认，不在这里动手 */
+  /** Learning-goal deletion (context menu or inline delete button): the host layer shows the second confirmation; no action taken here */
   onDeleteGoal?: (goalId: string) => void
   onOpenGoal: (goalId: string) => void
   onOpenTab: (ref: TabRef) => void
-  /** 活动页签入口（预览）：资源管理器单击时用，落成可被下一枚预览顶掉的页签 */
+  /** Active tab entry (preview): used on single-click in the explorer, landing on a tab that can be displaced by the next preview */
   onPreviewTab?: (ref: TabRef) => void
   onToast?: (msg: string) => void
 }
@@ -484,11 +485,13 @@ export default function FloatingResourceExplorer({
     onPointerUp,
   } = useFloatingExplorerSize()
   /*
-   * 「当前目标」的读口径要和智能体页一致：智能体页签里显示哪一段会话，由**页签自己绑定的
- * 目标**决定（AgentTeamPage → AgentSlot 的 tabGoalId），而 activeGoalId 是顶栏 / 资源管理器
- * 的判据。写入口已经对齐（打开、激活、关闭落点都会把 activeGoalId 带过去，见 goalToFollow），
- * 这里再加一层读时兜底：眼前这屏是某个目标的智能体页，就以它为准——否则两条口径一旦错开，
- * 用户看到的就是「页面在聊 a 的会话，资源管理器却亮着 b」。
+   * The read path for 'current goal' must match the agent page: which conversation the agent
+   * tab shows is decided by **the goal bound to that tab itself** (AgentTeamPage → AgentSlot's
+   * tabGoalId), while activeGoalId is the criterion for the top bar / explorer. The write paths
+   * are already aligned (open, activate and close destinations all carry activeGoalId over, see
+   * goalToFollow); here we add a read-time fallback: if the screen in view is some goal's agent
+   * page, take that as the source — otherwise once the two paths diverge, the user sees 'the page
+   * chats with a's conversation while the explorer highlights b'.
    */
   const shownGoalId = goalOfAgentPageInView(store.docArea)
   const activeGoalId = shownGoalId ?? store.activeGoalId
@@ -509,7 +512,7 @@ export default function FloatingResourceExplorer({
     return out
   }, [nodes])
   const statics = currentGoalId ? (store.resources?.[currentGoalId] ?? []) : []
-  /** 目标行右键菜单与就地重命名：菜单只存坐标与目标 id，改名在行内完成 */
+  /** Goal row context menu and inline rename: the menu only stores coordinates and goal id; renaming happens inline */
   const [goalMenu, setGoalMenu] = useState<{ x: number; y: number; goalId: string } | null>(null)
   const [editingGoalId, setEditingGoalId] = useState<string | null>(null)
   const [goalDraft, setGoalDraft] = useState('')
@@ -565,7 +568,7 @@ export default function FloatingResourceExplorer({
 
   const vw = typeof window === 'undefined' ? 1280 : window.innerWidth
   const center = pos.x + width / 2
-  // 收起 / 弹出都朝离窗口中心更近的那一侧滑；方向交给 CSS 变量，两段关键帧共用
+  // Collapse / expand both slide toward the side closer to the window center; the direction is delegated to a CSS variable shared by both keyframe sets
   const exitX = center < vw / 2 ? -(pos.x + width + 32) : vw - pos.x + 32
   const panelStyle: React.CSSProperties = {
     left: pos.x,
@@ -587,7 +590,7 @@ export default function FloatingResourceExplorer({
       style={panelStyle}
       className="fixed z-40 flex flex-col overflow-hidden rounded-xl border border-line-strong bg-card/95 shadow-[0_18px_60px_rgba(31,27,23,0.24)] backdrop-blur"
     >
-      {/* 四边 */}
+      {/* Four edges */}
       <div
         role="separator"
         aria-orientation="vertical"
@@ -628,7 +631,7 @@ export default function FloatingResourceExplorer({
         onPointerCancel={onPointerUp}
         className="absolute left-3 right-3 top-0 z-10 h-1.5 cursor-row-resize bg-transparent transition hover:bg-seal/25"
       />
-      {/* 四角：盖在边线上，优先接管斜向缩放 */}
+      {/* Four corners: overlap the edge lines, taking over diagonal resizing first */}
       {(
         [
           ['nw', 'cursor-nwse-resize left-0 top-0'],
@@ -680,7 +683,7 @@ export default function FloatingResourceExplorer({
         </button>
       </header>
 
-      {/* 上：全局目标 */}
+      {/* Top: global goals */}
       <section className="flex min-h-0 flex-col border-b border-line/70" style={{ flex: '0 0 34%' }}>
         <div className="flex shrink-0 items-center justify-between px-3 py-2">
           <span className="text-[11px] font-semibold text-ink-soft">{t('学习目标')}</span>
@@ -730,9 +733,10 @@ export default function FloatingResourceExplorer({
                   label={goalLabel(goal)}
                   hint={t('切换到「{0}」（右键：重命名 / 删除）', goalLabel(goal))}
                   /*
-                   * 高亮只认 activeGoalId。currentGoalId 带着 `?? goals[0]` 的兜底，
-                   * 用它判高亮会在「当前目标已空」（例如刚把某个目标的页签整组关掉）时
-                   * 凭空点亮第一个目标——智能体页面那边没有任何目标，资源管理器却亮着一个。
+                   * Highlighting only recognizes activeGoalId. currentGoalId carries the `?? goals[0]`
+                   * fallback; using it to judge highlight would, when the current goal is empty
+                   * (e.g. just closed some goal's whole tab group), light up the first goal out of
+                   * nowhere — the agent page has no goal there, yet the explorer shows one highlighted.
                    */
                   active={goal.id === activeGoalId}
                   onOpen={() => onOpenGoal(goal.id)}
@@ -748,7 +752,7 @@ export default function FloatingResourceExplorer({
         </div>
       </section>
 
-      {/* 下：当前目标资源 */}
+      {/* Bottom: current goal resources */}
       <section className="flex min-h-0 flex-1 flex-col">
         <div className="flex shrink-0 items-center gap-2 px-3 py-2">
           <span className="min-w-0 flex-1 truncate text-[11px] font-semibold text-ink-soft">

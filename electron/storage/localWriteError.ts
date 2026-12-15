@@ -1,11 +1,12 @@
 /**
- * 把 Node 的写入错误翻成用户能据以行动的文案。
+ * Translate Node write errors into actionable messages for the user.
  *
- * Windows 上「文件被 Word / WPS 打开」不是权限问题，而是共享冲突（EBUSY / ETXTBSY）；
- * 只说“保存失败”用户不知道该关哪个程序。这里单独成纯函数，主进程和测试共用。
+ * On Windows, "file open in Word / WPS" is not a permission problem but a sharing lock
+ * (EBUSY / ETXTBSY); saying only "save failed" does not tell the user which program to close.
+ * Kept as a standalone pure function shared by the main process and tests.
  */
 export interface LocalWriteFailure {
-  /** 中文原文即键，与 electron/i18n 的约定一致 */
+  /** The Chinese source text is the key, matching the convention in electron/i18n */
   key: string
   params?: Array<string | number>
 }

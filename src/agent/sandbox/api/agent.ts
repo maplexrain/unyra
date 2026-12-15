@@ -1,6 +1,7 @@
 /**
- * agent 组：role 共用的只读智能体名录。
- * 只回 id / 名称 / 简介，不提供任何写操作；未注入就没有这一组。
+ * agent group: read-only agent directory shared by roles.
+ * Returns only id / name / bio; no write operation is exposed. This group is absent when not
+ * injected.
  */
 import { wrapApi } from '../wrap'
 import type { SandboxCall, SandboxOptions } from '../types'

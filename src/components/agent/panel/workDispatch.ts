@@ -1,10 +1,11 @@
 /**
- * 从一条 mind 消息判断「这次 execute 是否启动了 work」。
+ * Decide from a mind message whether this execute started a work.
  *
- * 现在唯一的执行工具是 `execute`（旧会话里可能是 `rexecute`）：真正的派发发生在
- * 代码体的 `api.work.create` / `api.work.send`，以及等价的 `api.chat.send({ channel: "work" })`。
- * 这里只做**界面观察点**判断，不解析投递结果，也不改写消息；误判的代价只是多插一块
- * 只读列表，不会影响上下文。
+ * The only execution tool now is `execute` (older sessions may have `rexecute`): the real
+ * dispatch happens in the code body's `api.work.create` / `api.work.send`, and the
+ * equivalent `api.chat.send({ channel: "work" })`. This is only a UI observation point:
+ * it does not parse delivery results or rewrite the message; a false positive only inserts
+ * one extra read-only list block and does not affect the context.
  */
 import type { ConversationMessage } from '../../../agent/types'
 
@@ -15,20 +16,20 @@ function bodyOf(args: string): string {
       return (parsed as { body: string }).body
     }
   } catch {
-    // 流式过程里参数可能还不完整：按原文扫，扫不到就算了
+    // Arguments may still be incomplete mid-stream: scan the original text; if not found, let it be.
   }
   return args
 }
 
-/** 这段执行代码是否在派 work（create / send，或 chat.send 到 work 通道） */
+/** Whether this execution snippet dispatches work (create / send, or chat.send to the work channel) */
 export function isWorkDispatchCode(args: string): boolean {
   const body = bodyOf(args)
   if (/\bapi\.work\.(create|send)\s*\(/.test(body)) return true
-  // chat.send 到 work 通道：channel 与 work 可能隔着别的字段，只要求同一段调用里同时出现
+  // chat.send to the work channel: channel and work may be separated by other fields; only require both in the same call snippet.
   return /\bapi\.chat\.send\s*\(/.test(body) && /channel\s*:\s*(['"])work\1/.test(body)
 }
 
-/** 这条消息是否包含一次启动 work 的 execute 调用（用来在它后面插观察列表） */
+/** Whether this message carries an execute call that starts a work (used to insert an observation list right after it) */
 export function isWorkDispatchMessage(m: ConversationMessage): boolean {
   return m.parts.some(
     (p) => p.type === 'tool' && (p.name === 'execute' || p.name === 'rexecute') && isWorkDispatchCode(p.args),

@@ -40,7 +40,7 @@ function RelationRow({
       title={`${item.badgeLabel} · ${item.title}`}
       className="group/row moji-outline-row flex w-full items-center gap-2 rounded-none px-2 py-1.5 text-left transition hover:bg-line/45 active:scale-[0.99] cursor-pointer"
     >
-      {/* 类型徽标：直角紧凑，前置图标 + 类型文字（如 文档/笔记/超级文档/试卷） */}
+      {/* Type badge: square-cornered and compact; leading icon + type label (e.g. document / note / super doc / exam) */}
       <span
         className={`flex shrink-0 items-center gap-1 rounded-none border px-1.5 py-0.5 text-[10.5px] font-medium leading-none select-none ${badgeStyle}`}
       >
@@ -48,12 +48,12 @@ function RelationRow({
         <span>{t(item.badgeLabel)}</span>
       </span>
 
-      {/* 节点标题 */}
+      {/* Node title */}
       <span className="min-w-0 flex-1 truncate text-[12px] text-ink-soft transition-colors group-hover/row:text-ink font-sans">
         {item.title}
       </span>
 
-      {/* 试卷额外信息（如有） */}
+      {/* Extra paper info (if any) */}
       {item.kind === 'exam' && item.attemptsCount !== undefined && (
         <span className="shrink-0 text-[10px] text-ink-faint">
           {item.attemptsCount > 0 ? t('{0}次', item.attemptsCount) : t('未考')}
@@ -96,8 +96,9 @@ function Section({
 }
 
 /**
- * 关联节点浮层（悬停在 DocFloat 的关系按钮上展开）。
- * 抹平大纲层，按照上级、下级、同级分类，每项前标识属于什么类型（文档/笔记/超级文档/试卷等）。
+ * Related-nodes popover (opens on hovering DocFloat's relation button).
+ * Flattens the outline layer into parent / child / sibling groups, with each item prefixed by its
+ * type (doc / note / super doc / paper, etc.).
  */
 export default function DocRelations({ relations, closing = false, onSelect, onDismiss }: Props) {
   const pCount = relations.parents.length
@@ -109,13 +110,13 @@ export default function DocRelations({ relations, closing = false, onSelect, onD
         closing ? 'moji-outline-out' : 'moji-outline-pop'
       }`}
     >
-      {/* 尖角指示器：直角纸质美学 */}
+      {/* Pointing indicator: square-cornered paper aesthetic */}
       <span
         aria-hidden="true"
         className="absolute -left-[5px] top-2.5 z-10 h-2.5 w-2.5 rotate-45 border-l border-b border-line bg-card"
       />
       <div className="flex max-h-[min(65vh,500px)] w-[290px] flex-col overflow-hidden rounded-none border border-line bg-card shadow-[0_10px_30px_rgba(31,27,23,0.16)]">
-        {/* 标题栏 */}
+        {/* Header bar */}
         <header className="flex shrink-0 items-center gap-1.5 border-b border-line px-2.5 py-2 select-none">
           <Network size={13} className="shrink-0 text-seal" />
           <span className="truncate text-[11.5px] font-medium tracking-wide text-ink">{t('关联节点')}</span>
@@ -124,7 +125,7 @@ export default function DocRelations({ relations, closing = false, onSelect, onD
           </span>
         </header>
 
-        {/* 关系分类列表（上级 / 下级 / 同级） */}
+        {/* Relation group list (parent / child / sibling) */}
         <nav className="min-h-0 flex-1 overflow-y-auto px-1.5 py-1.5">
           <Section
             title={t('上级')}

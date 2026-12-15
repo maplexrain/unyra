@@ -1,19 +1,20 @@
 /**
- * 模型级兼容判断：有些 OpenAI 推理模型只接受默认 temperature（1），
- * 传 0.5 会直接 400。这个判断同时服务于 Chat Completions 与 Responses，
- * 避免两条协议各自维护一份模型名单。
+ * Model-level compatibility check: some OpenAI reasoning models only accept the default
+ * temperature (1); sending 0.5 yields a straight 400. This check serves both Chat
+ * Completions and Responses, so the two protocols do not each maintain their own model list.
  */
 
 /**
- * 是否是 OpenAI 系「温度锁定」的推理模型。
+ * Whether this is an OpenAI-family reasoning model with a locked temperature.
  *
- * 覆盖：
- * - o1 / o1-mini / o1-preview、o3 / o3-mini、o4-mini …
- * - gpt-5 / gpt-5.1 / gpt-5-codex、gpt-6 / gpt-6.2-astra …
- * - codex-mini-latest 这类独立 codex 模型
+ * Covers:
+ * - o1 / o1-mini / o1-preview, o3 / o3-mini, o4-mini ...
+ * - gpt-5 / gpt-5.1 / gpt-5-codex, gpt-6 / gpt-6.2-astra ...
+ * - standalone codex models such as codex-mini-latest
  *
- * 允许带 OpenRouter 风格的 `openai/` 前缀；大小写不敏感。
- * 只按模型名判断，不绑定提供商 id——中转站与官方同名的模型规则一致。
+ * An OpenRouter-style `openai/` prefix is allowed; matching is case-insensitive.
+ * The decision is based on the model name only, not the provider id — relay hosts and the
+ * official API follow the same rules for models with the same name.
  */
 export function isOpenAiReasoningModel(model: string): boolean {
   const id = model.trim().toLowerCase().split('/').pop() ?? ''
@@ -24,7 +25,7 @@ export function isOpenAiReasoningModel(model: string): boolean {
   )
 }
 
-/** temperature 是否应该整个不发：显式 quirk 优先，其次按推理模型自动判断 */
+/** Whether temperature should be omitted entirely: explicit quirks take priority, otherwise reason from the reasoning-model check */
 export function shouldOmitTemperature(model: string, omit?: boolean): boolean {
   return omit === true || isOpenAiReasoningModel(model)
 }

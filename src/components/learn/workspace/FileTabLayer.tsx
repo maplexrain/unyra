@@ -29,7 +29,7 @@ export interface FileTabLayerProps {
   localSaved?: { path: string; text: string } | null
   localTicks: Record<string, number>
   stageLocalDraft: (tabId: string, text: string | null) => void
-  /** 手动与磁盘同步：读盘而不是保存；有草稿默认拒绝，force 才丢弃 */
+  /** Manual sync with disk: read from disk instead of saving; drafts are rejected by default, discarded only with force */
   onSyncFile?: (tabId: string, force?: boolean) => Promise<SyncResult> | SyncResult
   closeTab: (
     groupId: string,
@@ -41,22 +41,24 @@ export interface FileTabLayerProps {
   setTabView: (tabId: string, view: 'source' | 'preview') => void
   getOutlineSlot: (tabId: string) => { current: OutlineHandle | null }
   onToast: (msg: string) => void
-  /** PDF 右键「创建节点」：复制入 files/、建卡、换页签；返回节点给标记闸门续写 */
+  /** PDF right-click 'create node': copy into files/, create the card, switch tabs; returns the node for the annotation gate to continue */
   onPdfCreateNode: (
     path: string,
     title: string,
     seed?: { annotations: Annotation[]; ocrCache?: FileOcrCache },
     ctx?: { tabId?: string; groupId?: string },
   ) => Promise<{ nodeId: string } | null> | void
-  /** 文件节点数据回写（PDF 标注 / OCR 缓存） */
+  /** File-node data write-back (PDF annotations / OCR cache) */
   onPatchFileNode?: (nodeId: string, patch: { annotations?: Annotation[]; ocrCache?: FileOcrCache }) => void
 }
 
 /**
- * 本地与工作区文件常驻层（Keepalive）：
- * 只要文件页签在当前分屏格中处于打开状态，其 DOM 与 CodeMirror 实例即保活在 DOM 中。
- * 切去其它页签时仅添加 hidden（display:none）挂起，切回时零延迟唤醒，
- * 彻底避免重新读取磁盘、重新初始化编辑器实例与重渲染导致的白屏闪烁，完整保留选区、光标和撤销栈。
+ * Persistent layer (Keepalive) for local and workspace files:
+ * as long as a file tab is open in the current split slot, its DOM and CodeMirror
+ * instance are kept alive in the DOM. Switching to other tabs only adds a hidden
+ * (display:none) suspend; switching back wakes it with zero delay, fully avoiding
+ * white-screen flicker from re-reading disk, re-initializing the editor instance and
+ * re-rendering, and preserving selection, cursor and undo stack.
  */
 export const FileTabLayer = memo(function FileTabLayer({
   groupId,
@@ -79,17 +81,18 @@ export const FileTabLayer = memo(function FileTabLayer({
   onPdfCreateNode,
   onPatchFileNode,
 }: FileTabLayerProps) {
-  // 冷页签虚拟化：只挂载当前激活与最近激活的至多 5 个文件文档，其余冷休眠避免海量磁盘读取与 DOM 膨胀
+  // Cold-tab virtualization: mount only the currently active and up to 5 most recently active file documents; other cold ones sleep to avoid massive disk reads and DOM bloat
   const [mountedIds, setMountedIds] = useState<string[]>(() => (activeTabId ? [activeTabId] : []))
 
   /**
-   * 依赖只认页签 id 的变化，不认 tabs 数组引用。
+   * The dependency tracks only tab-id changes, not the tabs array reference.
    *
-   * 教学文档每敲一个字都会写一次暂存，GroupBody 随之换一份新 store，并重建
-   * 新的 tabs 数组；原先 effect 依赖 tabs 且每轮无条件 setMountedIds，
-   * 会把「渲染 → effect → setState → 渲染」接成环（日志里的
-   * Maximum update depth at FileTabLayer.tsx:86）。这里用 ref 保存最新 tabs，
-   * 依赖换成稳定的 id 串，并且返回值与旧的一致时不再 set。
+   * A teaching document writes a draft on every keystroke; GroupBody replaces the store
+   * and rebuilds a fresh tabs array. The old effect depended on tabs and
+   * unconditionally setMountedIds every round, closing a 'render → effect → setState →
+   * render' loop (the Maximum update depth log at FileTabLayer.tsx:86). Here a ref holds
+   * the latest tabs, the dependency is the stable id string, and when the return value
+   * matches the old one we do not set again.
    */
   const tabsRef = useRef(tabs)
   tabsRef.current = tabs
@@ -112,8 +115,8 @@ export const FileTabLayer = memo(function FileTabLayer({
     <>
       {tabs.map((tab) => {
         const isActive = tab.id === activeTabId
-        // DOCX 有未保存改动时不能被“最近 5 个”的虚拟化淘汰：文本有暂存区，
-        // 二进制编辑器的撤销栈只在实例里，卸载就等于丢。
+        // A DOCX with unsaved changes cannot be evicted by the 'most recent 5' virtualization: text has a draft area,
+        // while the binary editor's undo stack lives only in the instance; unmounting means losing it.
         const isMounted = isActive || mountedIds.includes(tab.id) || isBinaryDocDirty(tab.id)
         if (!isMounted) return null
 
@@ -149,7 +152,7 @@ export const FileTabLayer = memo(function FileTabLayer({
               : isPptxFile(validPath)
                 ? 'pptx'
                 : null
-        // 这枚页签背后的文件节点：标注 / OCR 缓存都从节点读、往节点写
+        // The file node behind this tab: annotation / OCR cache reads from and writes to this node
         const fileNode =
           tab.ref.kind === 'local' && tab.ref.fileNodeId
             ? ((store.nodes[tab.ref.fileNodeId] as NodeRecord<'file'> | undefined) ?? undefined)

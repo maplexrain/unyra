@@ -1,12 +1,14 @@
 /**
- * 当前 role 的 work 状态列表。
+ * Work status list for the current role.
  *
- * 它不是一条消息、不写进会话，也不参与上下文：从宿主当前 role 的
- * `WorkSession[]` 现推，挂在思维页右侧状态面板（或私聊消息列表）里，让用户一眼看到
- * 「这个 role 手上有哪些活、各自跑到哪、占了多少上下文」。
+ * It is not a message, is not written into the session, and does not take part in the
+ * context: derived live from the host's current role `WorkSession[]`, hung in the right
+ * status panel of the mind page (or the private-chat message list), so the user sees at a
+ * glance 'what jobs this role has, how far each got, and how much context it took'.
  *
- * 点击卡片主体进入对应 work 消息；右侧是删除 / 终止两个动作。
- * 两个动作都先弹确认框：终止尤其要用户写清声明，写不了就只能强制终止。
+ * Click the card body to enter that work's messages; on the right are delete / terminate.
+ * Both actions first open a confirm dialog: terminate especially requires the user to write
+ * a statement; if they cannot, only force stop is allowed.
  */
 import { useMemo, useState } from 'react'
 import { ChevronRight, GitBranch, ListTodo, Square, Trash2 } from 'lucide-react'
@@ -18,8 +20,8 @@ import { WorkStopDialog } from './WorkStopDialog'
 
 function usagesOf(work: WorkSession): MessageUsage[] {
   const done = work.messages.flatMap((m) => (m.role === 'assistant' && m.usage ? [m.usage] : []))
-  // 跑动中最后一笔请求已完成、但 assistant 消息还没收口：用 runUsage 补上，
-  // 右栏才能在每次请求结束时实时前进，而不是等整个 loop 结束。
+  // While running, the last request finished but the assistant message has not closed up: backfill with runUsage,
+  // so the right column advances live at each request end instead of waiting for the whole loop to finish.
   return work.runUsage ? [...done, work.runUsage] : done
 }
 
@@ -53,13 +55,13 @@ export function WorkDispatchList({
   works: WorkSession[]
   onOpenWork?: (workId: string) => void
   activeWorkId?: string | null
-  /** 私聊里用「当前 agent 的 work」，mind 里保留旧标题 */
+  /** Private chat uses 'current agent's work'; the mind keeps the old title */
   title?: string
-  /** 嵌在状态面板里时不再画自己的卡片外壳 */
+  /** Embedded in the status panel: do not draw its own card shell */
   embedded?: boolean
-  /** 强制终止：只关 loop，不向 role 发说明 */
+  /** Force stop: close the loop only, send no statement to the role */
   onStopWork?: (workId: string) => void
-  /** 带声明终止：关 loop 后把声明发给 role 并激活它 */
+  /** Stop with statement: close the loop, send the statement to the role and activate it */
   onStopWorkWithStatement?: (workId: string, statement: string) => void
   onDeleteWork?: (workId: string) => void
 }) {

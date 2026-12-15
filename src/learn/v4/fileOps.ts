@@ -1,7 +1,9 @@
 /**
- * 文件节点写工具：安全文件名 / 本地 URL 校验 / 目标 files 清单 / 上传去重。
+ * File node write helpers: safe file name / local URL validation / goal files list / upload
+ * dedup.
  *
- * 只从 V4 节点推导目标目录，不再读写 `store.fileNodes` 或 `learn/layout`。
+ * The goal directory is derived only from V4 nodes; `store.fileNodes` or `learn/layout` are no
+ * longer read or written.
  */
 import type { LearnStore } from '../types'
 import { getNodesByKind } from './selectors'
@@ -31,9 +33,10 @@ export function goalFilesDir(store: LearnStore, goalId: string): string | null {
   const goal = store.goals.find((g) => g.id === goalId)
   if (!goal) return null
   /*
-   * 必须跟 V4 的落盘位置一致：`goals/{goalId}/files`。
-   * 旧实现按目标标题拼 `docs/{标题}/files`，复制过去的 PDF 与拓扑卡里的
-   * `@files/{名}` 根本不是同一个目录——资源管理器里看不到，节点也打不开。
+   * Must match the V4 persistence location: `goals/{goalId}/files`.
+   * The old implementation built `docs/{title}/files` from the goal title; copied PDFs and
+   * `@files/{name}` in topology cards were not the same directory at all — invisible in the file
+   * explorer, and nodes would not open.
    */
   return v4GoalFilesDir(goalId)
 }
@@ -71,8 +74,8 @@ export function arrayBufferToDataUrl(data: ArrayBuffer | Uint8Array, mimeType = 
   for (let i = 0; i < bytes.byteLength; i += chunkSize) {
     binary += String.fromCharCode.apply(null, bytes.subarray(i, Math.min(i + chunkSize, bytes.byteLength)) as unknown as number[])
   }
-  // 落盘只认 base64 主体；`text/plain;charset=utf-8` 这类带参数的类型会让
-  // 主进程的 data URL 校验失败，所以只保留 MIME 主类型。
+  // Persistence accepts only the base64 body; a parameterized type like `text/plain;charset=utf-8` would make
+  // the main process's data URL validation fail, so only the MIME main type is kept.
   const mime = (mimeType.split(';')[0] || 'application/octet-stream').trim()
   return `data:${mime};base64,${btoa(binary)}`
 }
@@ -145,8 +148,9 @@ function uniqueFileName(desired: string, manifest: FilesManifest): string {
 }
 
 /**
- * 在目标 `files/` 下新建一个真实文件（不做内容去重，空文件也能各自独立存在）。
- * 文件名冲突自动加 `(2)`、`(3)`；返回可直接写进文件节点的 `@files/…` URL。
+ * Create a real file under the goal's `files/` (no content dedup; empty files can each exist
+ * independently). Name collisions get `(2)`, `(3)` appended automatically; returns an
+ * `@files/…` URL ready to write into a file node.
  */
 export async function createGoalFile(
   store: LearnStore,
@@ -174,7 +178,7 @@ export async function createGoalFile(
   return { fileName: targetFileName, url: `@${FILES_DIR}/${targetFileName}` }
 }
 
-/** 新建文本文件：Markdown / txt / tex / html 等预设都走这里。 */
+/** Create a text file: Markdown / txt / tex / html and other presets all go through here. */
 export async function createGoalTextFile(
   store: LearnStore,
   goalId: string,

@@ -1,5 +1,5 @@
-// 该包的 package.json 将未编译的 src/index.ts 直接作为类型入口，
-// 会被本项目的 noUnusedLocals 检查报错，这里用声明文件替代其类型。
+// This package's package.json points its type entry at the uncompiled src/index.ts,
+// which trips the project's noUnusedLocals check; this declaration file replaces its types.
 import type { KatexOptions } from 'katex'
 import type { MarkedExtension } from 'marked'
 

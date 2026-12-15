@@ -4,12 +4,13 @@ import { rerollMemorySeed, setMemoryPercent, subscribeMemoryMode, type MemoryMod
 import { t } from '../../i18n'
 
 /**
- * 记忆模式的悬停 tip（DocFloat 的记忆模式按钮）：一根 slider 调覆盖范围
- * （最左 = 不遮任何元素，最右 = 全覆盖）+「刷新随机分布」换一颗种子重排遮罩。
- * 种子与范围都按文档存（localStorage），重开应用还是同一批遮罩。
+ * Hover tip for memory mode (the memory-mode button in DocFloat): one slider sets the coverage
+ * range (far left = covers no element, far right = full coverage) plus a reshuffle button that
+ * reseeds and re-randomizes the mask. Seed and range are stored per document (localStorage),
+ * so reopening the app keeps the same mask.
  */
 export default function MemoryModeTip({ docKey, state }: { docKey: string; state: MemoryModeState }) {
-  // state 只作挂载初值；之后的一切变化（slider、刷新、开关）都经广播回流，订阅自己跟上
+  // state only serves as the initial mount value; every later change (slider, reshuffle, toggle) flows back through the broadcast, and the subscription follows on its own
   const [view, setView] = useState<MemoryModeState>(state)
   useEffect(() => subscribeMemoryMode((key, s) => {
     if (key === docKey) setView(s)

@@ -1,9 +1,10 @@
 /**
- * execute 沙箱: classroom.* api 实现
+ * execute sandbox: classroom.* api implementation
  *
- * 查询 course 结构契约（schema）、时间轴动词白名单（verbs）、可用组件与动效
- * （components / animations）、实时合成音效库（sounds）、课件静态体检（check），
- * 并支持动态创作与注册新组件与新动效（registerComponent / registerAnimation）。
+ * Query the course structure contract (schema), timeline verb whitelist (verbs), available
+ * components and animations (components / animations), real-time synthesized sound library
+ * (sounds), and static deck check (check); also supports dynamic creation and registration
+ * of new components and animations (registerComponent / registerAnimation).
  */
 import {
   listClassroomComponents,
@@ -29,7 +30,7 @@ import type { SandboxCall, SandboxOptions } from '../types'
 
 const VALID_SFX_CATEGORIES = new Set<SfxCategory>(['transition', 'accent', 'rhythm', 'feedback'])
 
-/** 新建组件模板留下的占位项：未命名、描述还是模板话术，不该进 agent 的选型清单。 */
+/** Placeholder left by the new-component template: unnamed, description still template wording; it should not enter the agent's selection list. */
 function isPlaceholderComponent(component: ClassroomComponentDef): boolean {
   return (
     component.name.trim() === '未命名课堂组件' ||
@@ -38,12 +39,12 @@ function isPlaceholderComponent(component: ClassroomComponentDef): boolean {
 }
 
 export function installClassroom(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {
-  // 1. course 结构契约（写课件前必看）
+  // 1. course structure contract (must read before writing a deck)
   wrapApi(api, 'classroom.schema', (): { ok: true; schema: Record<string, unknown> } => {
     return { ok: true, schema: classroomSchemaPayload() }
   }, log)
 
-  // 2. action.verb 时间轴动词白名单（与 data-anim 是两套表）
+  // 2. action.verb timeline verb whitelist (a separate table from data-anim)
   wrapApi(api, 'classroom.verbs', (): Record<string, unknown> => {
     const catalog = verbCatalog()
     return {
@@ -53,7 +54,7 @@ export function installClassroom(api: Record<string, unknown>, opts: SandboxOpti
     }
   }, log)
 
-  // 3. 查询可用组件
+  // 3. Query available components
   wrapApi(
     api,
     'classroom.components',
@@ -63,9 +64,10 @@ export function installClassroom(api: Record<string, unknown>, opts: SandboxOpti
       const query = typeof o.query === 'string' ? o.query : undefined
       const tag = typeof o.tag === 'string' ? o.tag.trim().toLowerCase() : ''
       /*
-       * 默认只回选型字段：完整 example 一条就可能上千字，31 条并发装载会直接把
-       * execute 的 32k 回执顶满（真实反馈里的 32112 字符截断）。选中组件后再用
-       * { tag: 'ui-xxx' } 或 { detail: true } 取 example。
+       * By default only selection fields are returned: one full example can be a thousand
+       * characters, and loading 31 concurrently would directly fill execute's 32k receipt (real
+       * case truncated at 32112 characters). After selecting a component, fetch the example with
+       * { tag: 'ui-xxx' } or { detail: true }.
        */
       const detail = o.detail === true || Boolean(tag)
       const components = listClassroomComponents({ source, query })
@@ -92,7 +94,7 @@ export function installClassroom(api: Record<string, unknown>, opts: SandboxOpti
     log,
   )
 
-  // 4. 查询可用动效（data-anim 入场表，不是 action.verb 白名单）
+  // 4. Query available animations (data-anim entrance table, not the action.verb whitelist)
   wrapApi(
     api,
     'classroom.animations',
@@ -106,7 +108,7 @@ export function installClassroom(api: Record<string, unknown>, opts: SandboxOpti
     log,
   )
 
-  // 5. 查询可用音效库（WebAudio 实时合成）
+  // 5. Query available sound library (WebAudio real-time synthesis)
   wrapApi(
     api,
     'classroom.sounds',
@@ -127,7 +129,7 @@ export function installClassroom(api: Record<string, unknown>, opts: SandboxOpti
     log,
   )
 
-  // 6. 注册新教学组件
+  // 6. Register a new teaching component
   wrapApi(
     api,
     'classroom.registerComponent',
@@ -160,7 +162,7 @@ export function installClassroom(api: Record<string, unknown>, opts: SandboxOpti
     log,
   )
 
-  // 7. 注册新动效
+  // 7. Register a new animation
   wrapApi(
     api,
     'classroom.registerAnimation',
@@ -197,7 +199,7 @@ export function installClassroom(api: Record<string, unknown>, opts: SandboxOpti
     log,
   )
 
-  // 8. 注册新音效（外部 TSX 文件：doc-design/classroom-sound--<name>.tsx）
+  // 8. Register a new sound (external TSX file: doc-design/classroom-sound--<name>.tsx)
   wrapApi(
     api,
     'classroom.registerSound',
@@ -227,7 +229,7 @@ export function installClassroom(api: Record<string, unknown>, opts: SandboxOpti
     log,
   )
 
-  // 9. 注销外部注册项（内置组件 / 动效 / 音效不可删）
+  // 9. Unregister an externally registered entry (built-in components / animations / sounds cannot be deleted)
   wrapApi(
     api,
     'classroom.unregister',
@@ -244,8 +246,8 @@ export function installClassroom(api: Record<string, unknown>, opts: SandboxOpti
     log,
   )
 
-  // 8. course ⇄ XML：课堂文件保存在 files/classrooms/*.lesson.xml，Agent 先用
-  //    classroom.xml(course) 拿到文本，再 files.write；读文件时用 classroom.parse(xml) 还原。
+  // 8. course ⇄ XML: classroom files are saved under files/classrooms/*.lesson.xml; the Agent first
+  //    gets the text with classroom.xml(course), then files.write; on reading, restore it with classroom.parse(xml).
   wrapApi(
     api,
     'classroom.xml',
@@ -281,7 +283,7 @@ export function installClassroom(api: Record<string, unknown>, opts: SandboxOpti
     log,
   )
 
-  // 9. 静态体检（不渲染画面）：动词白名单 / target 对号 / 字幕纪律 / data-hidden 语义 / sfx 合法性
+  // 9. Static check (no frame rendered): verb whitelist / target pairing / subtitle discipline / data-hidden semantic / sfx validity
   wrapApi(
     api,
     'classroom.check',

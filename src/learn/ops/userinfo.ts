@@ -1,7 +1,8 @@
 /**
- * 学习者画像（userInfo.*）这一组 ops 的宿主实现（见 user/fields）。
+ * Host implementation for the user profile (userInfo.*) ops group (see user/fields).
  *
- * 从 learn/agentOps 拆出来（见 docs/refactor-plan.md 3.5），只负责 userInfo.* 一组。
+ * Split out of learn/agentOps (see docs/refactor-plan.md 3.5); it handles only the
+ * userInfo.* group.
  */
 
 import type { UserInfoOps } from '../../agent/tools'
@@ -17,14 +18,17 @@ import {
 import type { UserProfile } from '../../user/types'
 
 /**
- * 学习者画像（userInfo.*）的宿主实现（见 user/fields）。
+ * Host implementation for the learner profile (userInfo.*) (see user/fields).
  *
- * 两条边界写在这里：
- * 1. **头像不出门**：profileForModel 已经把它摘掉（一段 data URL 上限 256KB，
- *    进上下文就是几十万字符的灾难），这一层不要再把整个 profile 原样递出去。
- * 2. **写不进去要说清楚**：认不出的字段、越界的年龄、认不出的性别逐条回报，
- *    **不因为一个字段不合法就整单丢掉**——导师看到 skipped 才知道该换个问法，
- *    否则它会以为「画像已经补全了」，下一轮又问一遍同样的东西。
+ * Two boundaries are written here:
+ * 1. **Avatar never leaves**: profileForModel already strips it (a data URL is capped at
+ *    256KB; entering context would be a disaster of hundreds of thousands of characters),
+ *    so this layer must not hand the whole profile out verbatim again.
+ * 2. **Fail to write must be reported clearly**: unrecognized fields, out-of-range age,
+ *    and unrecognized gender are reported item by item; **a single invalid field must not
+ *    drop the whole record** — the tutor sees `skipped` to know it should rephrase its
+ *    question; otherwise it would assume 'the profile is already complete' and ask the
+ *    same thing again next turn.
  */
 export function createUserInfoOps(io: UserInfoIo): UserInfoOps {
   return {

@@ -1,27 +1,29 @@
 /**
- * 这个文件负责什么：沙箱类型契约的**method（目标级持久化函数）**组的宿主实现 MethodOps
- * （见 learn/methods）。
- * 原先与其它组同写在 src/agent/sandbox/types.ts，按 API 能力组拆到这里；形状逐字未动，
- * 对外一律经门面 src/agent/sandbox/types.ts 原样转出，调用方 import 路径不变。
+ * What this file owns: the MethodOps host implementation for the sandbox type contract's
+ * **method (goal-level persisted function)** group (see learn/methods).
+ * It was split out of src/agent/sandbox/types.ts by API capability group. Shapes are
+ * unchanged and everything is re-exported verbatim through the src/agent/sandbox/types.ts
+ * facade, so callers keep their import paths.
  */
 
-/* ---------- method：目标级持久化函数 ---------- */
+/* ---------- method: goal-level persisted function ---------- */
 
 /**
- * method.* 的宿主实现（见 learn/methods）。
+ * Host implementation of method.* (see learn/methods).
  *
- * 与 memory 的分界：memory 存的是「判断与事实」（文本，给人与模型读）；
- * method 存的是**可执行的函数源码**——它存在的意义是被调用（agent 的编排里、
- * 以及超级文档的按钮经 api.method.call）。name 就是身份，create 同名覆盖。
+ * Boundary with memory: memory stores "judgments and facts" (text, for people and the model
+ * to read); method stores **executable function source** — its reason to exist is to be called
+ * (in the agent's orchestration, and via api.method.call from the super-document's buttons).
+ * name is the identity; create overwrites by same name.
  */
 export interface MethodOps {
-  /** 清单：名字、体量、更新时间（不带代码本身） */
+  /** List: name, size, update time (no code itself) */
   list: () => unknown
-  /** 新建 / 覆盖；校验（含语法编译）失败回 { error } */
+  /** Create / overwrite; validation (including syntax compilation) failure returns { error } */
   create: (input: { name?: unknown; code?: unknown }) => unknown
-  /** 按 name 删一条 */
+  /** Delete one by name */
   remove: (name: string) => unknown
-  /** 按 name 取一份源码；没有回 null */
+  /** Fetch one source by name; null when absent */
   find: (name: string) => { name: string; code: string } | null
 }
 

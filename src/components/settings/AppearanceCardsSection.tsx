@@ -1,8 +1,8 @@
 /**
- * 设置 → 外观：消息实体牌堆的 3D 手感。
+ * Settings → Appearance: the 3D feel of the message card deck.
  *
- * 只负责展示；值存在 Appearance 里（见 lib/appearance），聊天面板读同一份设置。
- * 参数与卡牌原型对齐：纵深、翻牌轨迹、弹性手感。
+ * Display only; the value lives in Appearance (see lib/appearance), and the chat panel reads the
+ * same settings. Parameters align with the card prototype: depth, flip trajectory, spring feel.
  */
 
 import { Layers3 } from 'lucide-react'

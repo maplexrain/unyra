@@ -1,6 +1,7 @@
 /**
- * 16:9 课堂沙箱画布容器 (StageViewport)
- * 严格锁定 1920x1080 逻辑坐标系，通过 CSS transform 等比自适应任何宿主视口
+ * 16:9 classroom sandbox canvas container (StageViewport).
+ * Strictly locked to the 1920x1080 logical coordinate system; adapts proportionally to
+ * any host viewport via CSS transform.
  */
 import katex from 'katex'
 import { expandClassroomComponents } from './components'
@@ -21,7 +22,7 @@ export class StageViewport {
     this.canvasEl = document.createElement('div')
     this.canvasEl.className = 'lesson-stage-canvas'
 
-    // 锁定 1920x1080 绝对逻辑分辨率与中心对齐缩放
+    // Locked to the 1920x1080 absolute logical resolution with center-aligned scaling
     Object.assign(this.canvasEl.style, {
       width: '1920px',
       height: '1080px',
@@ -43,7 +44,7 @@ export class StageViewport {
     this.recalculateScale()
   }
 
-  /** 计算并应用当前最适宜的等比缩放系数 */
+  /** Compute and apply the currently best-fit proportional scale factor */
   public recalculateScale(): void {
     const { clientWidth, clientHeight } = this.wrapperEl
     if (!clientWidth || !clientHeight) return
@@ -51,9 +52,9 @@ export class StageViewport {
     this.canvasEl.style.transform = `translate(-50%, -50%) scale(${scale})`
   }
 
-  /** 将 HTML 片段内的 LaTeX 公式 ($...$ 和 $$...$$) 预先编译为 KaTeX 节点 */
+  /** Pre-compile LaTeX formulas ($...$ and $$...$$) in the HTML fragment into KaTeX nodes */
   private renderMathFormulas(html: string): string {
-    // 块级公式 $$...$$
+    // Block formula $$...$$
     let res = html.replace(/\$\$([\s\S]+?)\$\$/g, (_, tex) => {
       try {
         return katex.renderToString(tex.trim(), { displayMode: true, throwOnError: false })
@@ -62,7 +63,7 @@ export class StageViewport {
       }
     })
 
-    // 行内公式 $...$（避免匹配到货币符号，要求前后有定界或字符）
+    // Inline formula $...$ (avoid matching currency signs; delimiter or char required on both sides)
     res = res.replace(/(^|[^\\])\$([^\$\n]+?)\$/g, (_, prefix, tex) => {
       try {
         const rendered = katex.renderToString(tex.trim(), { displayMode: false, throwOnError: false })
@@ -75,7 +76,7 @@ export class StageViewport {
     return res
   }
 
-  /** 挂载新画面初始 DOM，作为本画面的状态基准点 */
+  /** Mount the new frame's initial DOM as the state baseline for this frame */
   public mountScene(html: string): void {
     this.cleanupAnimations?.()
     this.cleanupAnimations = null
@@ -88,10 +89,10 @@ export class StageViewport {
     this.recalculateScale()
   }
 
-  /** 获取画布内指定 ID 的受控元素 */
+  /** Get the controlled element with the given id inside the canvas */
   public getElement(id: string): HTMLElement | null {
     if (!id) return null
-    // 去除误带的 #
+    // Strip a leading # if present
     const cleanId = id.replace(/^#/, '')
     try {
       return this.canvasEl.querySelector(`#${CSS.escape(cleanId)}`)
@@ -100,17 +101,17 @@ export class StageViewport {
     }
   }
 
-  /** 获取外层容器 */
+  /** Get the outer container */
   public getWrapper(): HTMLElement {
     return this.wrapperEl
   }
 
-  /** 获取宿主容器（ClassroomStage 的舞台外层，导出视频时连字幕一起截） */
+  /** Get the host container (the stage outer layer of ClassroomStage; captured together with subtitles when exporting video) */
   public getHost(): HTMLElement {
     return this.hostEl
   }
 
-  /** 获取内层画布容器 */
+  /** Get the inner canvas container */
   public getCanvas(): HTMLElement {
     return this.canvasEl
   }

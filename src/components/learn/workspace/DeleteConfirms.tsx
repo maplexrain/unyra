@@ -4,7 +4,7 @@ import { examAttempted, type Exam } from '../../../learn/exam'
 import type { PendingNodeDelete } from './useCanvasChannel'
 import { t } from '../../../i18n'
 
-/** 四枚删除确认框需要的状态与动作（状态与提交动作住 useDeleteFlows） */
+/** State and actions needed by the four delete confirm dialogs (state and submit actions live in useDeleteFlows) */
 export interface DeleteConfirmsProps {
   pendingDelete: PendingNodeDelete | null
   commitRemoveNode: () => void
@@ -21,7 +21,7 @@ export interface DeleteConfirmsProps {
   onCancelSuper: () => void
 }
 
-/** 删除类确认框的集中渲染：删目标/节点、删试卷（两档）、删笔记、删超级文档 */
+/** Centralized rendering of delete confirm dialogs: delete target/node, delete exam (two levels), delete note, delete super doc */
 export function DeleteConfirms({
   pendingDelete,
   commitRemoveNode,

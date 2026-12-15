@@ -1,8 +1,9 @@
 /**
- * 统一的删除撤销：**一种快照，不再有 12 种变体**。
+ * Unified delete undo: one snapshot shape, no longer 12 variants.
  *
- * 快照只记「被删的那一个节点 + 它的边 + 它的坐标 + 受影响的目标根锚点」，
- * 子节点不连坐（它们只是变成游离），所以不需要把整棵子树塞进快照。
+ * The snapshot records only the deleted node + its edges + its coordinates + the affected goal root
+ * anchors; children are not punished with it (they just become detached), so the whole subtree
+ * need not be stuffed into the snapshot.
  */
 
 import type { DeleteUndoSnapshot, NodeEdge, V4GraphSlice } from './types'

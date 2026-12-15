@@ -1,13 +1,14 @@
 /**
- * `<Plot>` 的插槽语法 → function-plot JSON。
+ * `<Plot>` slot syntax → function-plot JSON.
  *
- * 历史文档把 JSON 直接写在标签体里（`<Plot>{"data":[...]}</Plot>`），新语法改成
- * 和其他教学组件一致：标签体只写 `#插槽`，由这里在进入渲染器前转成旧 JSON。
- * 旧写法继续兼容，避免已写好的文档变砖。
+ * Historical docs wrote the JSON directly in the tag body (`<Plot>{"data":[...]}</Plot>`);
+ * the new syntax matches the other teaching components: the tag body only holds
+ * `#slots`, which this file converts to the old JSON before reaching the renderer.
+ * The old form stays compatible so already-written docs don't break.
  *
- * 新语法示例：
+ * New syntax example:
  * ```component
- * <Plot title="抛物线" height="360">
+ * <Plot title="parabola" height="360">
  *   <div #xAxis domain="-5,5" label="x"></div>
  *   <div #yAxis domain="-1,10" label="y"></div>
  *   <div #fn derivative="2*x" derivativeAt="1">x^2</div>
@@ -34,7 +35,7 @@ function lowerName(name: string): string {
   return name.trim().toLowerCase()
 }
 
-/** 按插槽名取所有同名项；兼容大小写和 xAxis / x-axis 两种写法 */
+/** Collect all same-named items by slot name; case-insensitive and compatible with both xAxis / x-axis spellings */
 function slotsOf(node: ComponentNode, names: string[]): ComponentSlotNode[] {
   const wanted = new Set(names.map(lowerName))
   const out: ComponentSlotNode[] = []
@@ -52,7 +53,7 @@ function textOf(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''
 }
 
-/** 插槽名会把自己写成 attrs[key]='true'；这种占位值不能盖掉正文 */
+/** Slot names write themselves as attrs[key]='true'; this placeholder value mustn't overwrite the body */
 function attrOrContent(attrs: Record<string, string>, key: string, content: string): string {
   const value = textOf(attrs[key])
   return value && value !== 'true' ? value : content
@@ -85,7 +86,7 @@ function numbersIn(value: unknown): number[] {
     .filter((n) => Number.isFinite(n))
 }
 
-/** 数值对：支持 `[1,2]`、`1,2`、`1..2`、`1 2` */
+/** Numeric pair: supports `[1,2]`, `1,2`, `1..2`, `1 2` */
 function pairOf(value: unknown): [number, number] | undefined {
   if (Array.isArray(value)) {
     const nums = numbersIn(value)
@@ -100,13 +101,13 @@ function pairOf(value: unknown): [number, number] | undefined {
       return nums.length >= 2 ? [nums[0]!, nums[1]!] : undefined
     }
   } catch {
-    // 不是 JSON，继续按数字列表解析
+    // Not JSON; continue parsing as a number list
   }
   const nums = numbersIn(text)
   return nums.length >= 2 ? [nums[0]!, nums[1]!] : undefined
 }
 
-/** 点列：支持 `[[1,1],[2,4]]`、`1,1;2,4`、`1 1 2 4` */
+/** Point list: supports `[[1,1],[2,4]]`, `1,1;2,4`, `1 1 2 4` */
 function pointsOf(value: unknown): [number, number][] {
   if (Array.isArray(value)) {
     const out: [number, number][] = []
@@ -130,7 +131,7 @@ function pointsOf(value: unknown): [number, number][] {
         if (fromJson.length) return fromJson
       }
     } catch {
-      // 回落按数字流解析
+      // Fall back to parsing as a number stream
     }
   }
   const nums = numbersIn(text)
@@ -139,7 +140,7 @@ function pointsOf(value: unknown): [number, number][] {
   return out
 }
 
-/** 从 `x=cos(t); y=sin(t)` 这种正文里抽命名表达式 */
+/** Extract named expressions from a body like `x=cos(t); y=sin(t)` */
 function namedExprs(content: string): Record<string, string> {
   const out: Record<string, string> = {}
   for (const part of content.split(/[;\n]+/)) {
@@ -156,7 +157,7 @@ function parseDerivative(attrs: Record<string, string>): unknown {
     try {
       return JSON.parse(raw) as unknown
     } catch {
-      // 不是合法对象就按表达式处理
+      // Treat as an expression if it isn't a valid object
     }
   }
   const x0 = numberOf(attrs.derivativeAt ?? attrs.x0)
@@ -204,7 +205,7 @@ function seriesOf(slot: ComponentSlotNode, fallbackType: string): Record<string,
   const item: Record<string, unknown> = {}
 
   if (type === 'fn' || type === 'function') {
-    // 注意 attrs.fn 可能是 `#fn` 插槽自身留下的 "true"，正文优先。
+    // Note attrs.fn may be the "true" left behind by the #fn slot itself; body takes precedence.
     const fn = content || textOf(attrs.expr) || (textOf(attrs.fn) === 'true' ? '' : textOf(attrs.fn))
     if (!fn) return undefined
     item.fn = fn
@@ -277,14 +278,15 @@ function isPlotSlot(name: string): boolean {
 }
 
 /**
- * 把 `<Plot>` 节点转成 function-plot 的 JSON 字符串。
+ * Convert the `<Plot>` node to a function-plot JSON string.
  *
- * 没有新插槽时原样返回标签体（历史 JSON 写法）；有插槽时只输出识别到的配置。
+ * Return the tag body verbatim when there are no new slots (historical JSON form);
+ * with slots, output only the recognized configuration.
  */
 export function plotComponentToJson(node: ComponentNode): string {
   const hasSlots = Object.keys(node.slots).some(isPlotSlot)
   if (!hasSlots) {
-    // 没有新插槽就完全保持旧路径：JSON 原样交给 plotBlock；空内容交给它报「内容为空」。
+    // No new slots: keep the old path entirely — JSON goes to plotBlock verbatim; empty content is handed to it for its 'empty content' report.
     return (node.attrs.data ?? node.attrs.source ?? node.rawContent ?? node.rawText ?? '').trim()
   }
 

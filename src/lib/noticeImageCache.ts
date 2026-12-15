@@ -1,42 +1,47 @@
 /**
- * 公告配图缓存系统。
+ * Notice image cache system.
  *
- * 核心目的：
- * 公告内的图片通常托管在 GitHub Pages 或外部 CDN 上（如 https://maplexrain.github.io/unyra-notice/images/...），
- * 在国内或网络不稳定环境下极易遇到超时、裂图或长期加载不出的问题。
+ * Core purpose:
+ * Images in notices are usually hosted on GitHub Pages or an external CDN (e.g.
+ * https://maplexrain.github.io/unyra-notice/images/...); under domestic or unstable-network
+ * conditions they easily hit timeouts, broken images, or long-load failures.
  *
- * 方案设计：
- * 1. 【内存 + 磁盘二级缓存】：
- *    - 内存中用 Map 维护已加载的 base64 data URL，极速秒开；
- *    - 磁盘利用主进程 notice-image-cache/ 持久化存储（与 global.yaml 同源，重启与离线依然可用）；
- * 2. 【静默后台预加载】：
- *    - 启动时拉取到 notice 列表后，自动对所有公告内容中的图片发起静默预加载并缓存到本地；
- * 3. 【渲染时无缝代换】：
- *    - NoticeDialog 渲染 Markdown 前，将已命中的远程图片地址直接替换为本地 data URL；
- *    - 若尚未缓存完成，边以原地址降级渲染，边由主进程 fetchBinary（自带反爬与重试）拉取并落盘，
- *      一旦拿到即通过响应式总线自动无缝刷新为高质量本地缓存。
+ * Design:
+ * 1. [Memory + disk two-level cache]:
+ *    - A Map in memory holds loaded base64 data URLs for instant open;
+ *    - Disk persists under the main process notice-image-cache/ (same source as global.yaml,
+ *      still available after restart and offline);
+ * 2. [Silent background preload]:
+ *    - After fetching the notice list at startup, silently preload and locally cache all images
+ *      in every notice;
+ * 3. [Seamless substitution at render]:
+ *    - Before NoticeDialog renders Markdown, replace hit remote image addresses directly with local
+ *      data URLs;
+ *    - If not cached yet, degrade-render at the original address while the main process fetchBinary
+ *      (with anti-scraping and retries) fetches and persists; once obtained, a reactive bus refreshes
+ *      seamlessly to the high-quality local cache.
  */
 import { useEffect, useState } from 'react'
 import { isElectron, native } from './native'
 import type { RemoteNotice } from './notice'
 
-/* ---------- 纯函数：提取与替换图片地址 ---------- */
+/* ---------- Pure functions: extract and replace image addresses ---------- */
 
-/** 判定是否为远程 HTTP/HTTPS 地址 */
+/** Judge whether an address is a remote HTTP/HTTPS URL */
 export function isRemoteHttpUrl(url: string): boolean {
   if (typeof url !== 'string') return false
   return /^https?:\/\//i.test(url.trim())
 }
 
 /**
- * 从 Markdown 文本中提取所有远程配图地址（去重）。
- * 覆盖 Markdown 语法 `![alt](url)`、带标题的 `![alt](url "title")` 以及 HTML `<img src="url">`。
+ * Extract all remote image addresses from Markdown text (deduped).
+ * Covers the Markdown syntax `![alt](url)`, titled `![alt](url "title")`, and HTML `<img src="url">`.
  */
 export function extractNoticeImageUrls(markdown: string): string[] {
   if (!markdown || typeof markdown !== 'string') return []
   const urls: string[] = []
 
-  // 1. Markdown 图片语法：![alt](url "title")
+  // 1. Markdown image syntax: ![alt](url "title")
   const mdImgRegex = /!\[[^\]]*\]\(([^)\s]+)(?:\s+["'][^"']*["'])?\)/g
   let match: RegExpExecArray | null
   while ((match = mdImgRegex.exec(markdown)) !== null) {
@@ -46,7 +51,7 @@ export function extractNoticeImageUrls(markdown: string): string[] {
     }
   }
 
-  // 2. HTML <img> 标签语法
+  // 2. HTML <img> tag syntax
   const htmlImgRegex = /<img\b[^>]*?\bsrc=["']([^"']+)["'][^>]*>/gi
   while ((match = htmlImgRegex.exec(markdown)) !== null) {
     const raw = match[1]?.trim()
@@ -59,8 +64,8 @@ export function extractNoticeImageUrls(markdown: string): string[] {
 }
 
 /**
- * 将 Markdown 内容中已缓存的远程图片地址替换为本地 data URL。
- * 未缓存的地址保持原状，确保不影响初次或网络良好时的正常显示。
+ * Replace cached remote image addresses in Markdown content with local data URLs.
+ * Uncached addresses stay as-is, so normal display on first view or good network is unaffected.
  */
 export function injectCachedNoticeImages(
   markdown: string,
@@ -72,7 +77,7 @@ export function injectCachedNoticeImages(
     return cacheMap[url]
   }
 
-  // 1. 替换 Markdown 里的图片语法
+  // 1. Replace image syntax in Markdown
   let res = markdown.replace(
     /!\[([^\]]*)\]\(([^)\s]+)(\s+["'][^"']*["'])?\)/g,
     (full, alt, rawUrl, title) => {
@@ -85,7 +90,7 @@ export function injectCachedNoticeImages(
     },
   )
 
-  // 2. 替换 HTML <img> 的 src
+  // 2. Replace HTML <img> src
   res = res.replace(
     /(<img\b[^>]*?\bsrc=["'])([^"']+)(["'][^>]*>)/gi,
     (full, prefix, rawUrl, suffix) => {
@@ -101,7 +106,7 @@ export function injectCachedNoticeImages(
   return res
 }
 
-/* ---------- 缓存管理与网络拉取 ---------- */
+/* ---------- Cache management and network fetch ---------- */
 
 const memoryCache = new Map<string, string>()
 const inflight = new Map<string, Promise<string | null>>()
@@ -120,12 +125,12 @@ function notifySubscribers(url: string, dataUrl: string): void {
     try {
       fn(url, dataUrl)
     } catch {
-      // 订阅者内部错误不扩散
+      // Subscriber internal errors do not propagate
     }
   }
 }
 
-/** 供测试与调试用的内存缓存操作 */
+/** Memory cache operations for tests and debugging */
 export function getNoticeImageMemCache(): Map<string, string> {
   return memoryCache
 }
@@ -138,26 +143,26 @@ export function clearNoticeImageMemCache(): void {
 }
 
 /**
- * 获取或抓取单张公告图片：
- * 1. 优先读内存缓存；
- * 2. 其次读磁盘缓存（native.notice.getCachedImage）；
- * 3. 都没有则启动抓取（优先主进程 fetchBinary，回退 web fetch），
- *    抓取成功后同时存入内存与磁盘缓存并通知监听器。
+ * Get or fetch one notice image:
+ * 1. Check memory cache first;
+ * 2. Then check disk cache (native.notice.getCachedImage);
+ * 3. Neither: start a fetch (main-process fetchBinary first, web fetch fallback); on success store
+ *    to both memory and disk cache and notify listeners.
  */
 export async function getOrFetchNoticeImage(rawUrl: string): Promise<string | null> {
   const url = rawUrl.trim()
   if (!isRemoteHttpUrl(url)) return null
 
-  // 1. 内存命中
+  // 1. Memory hit
   const mem = memoryCache.get(url)
   if (mem) return mem
 
-  // 2. 并发防重（同一 URL 仅执行一次 IO / 网络流程）
+  // 2. Concurrency dedup (one URL runs the IO / network flow once only)
   const ongoing = inflight.get(url)
   if (ongoing) return ongoing
 
   const p = (async (): Promise<string | null> => {
-    // 3. 检查磁盘缓存
+    // 3. Check disk cache
     try {
       const diskCached = await native().notice?.getCachedImage?.(url)
       if (diskCached) {
@@ -166,14 +171,14 @@ export async function getOrFetchNoticeImage(rawUrl: string): Promise<string | nu
         return diskCached
       }
     } catch {
-      // 忽略磁盘读取异常
+      // Ignore disk read exceptions
     }
 
-    // 4. 网络拉取
+    // 4. Network fetch
     const dataUrl = await fetchImageDataUrl(url)
     if (dataUrl) {
       memoryCache.set(url, dataUrl)
-      // 异步写磁盘，不阻塞返回
+      // Async disk write, non-blocking return
       void native()
         .notice?.cacheImage?.(url, dataUrl)
         .catch(() => {})
@@ -189,9 +194,9 @@ export async function getOrFetchNoticeImage(rawUrl: string): Promise<string | nu
   return p
 }
 
-/** 实际抓取图片并转为 data URL */
+/** Actually fetch the image and convert to a data URL */
 async function fetchImageDataUrl(url: string): Promise<string | null> {
-  // A. Electron 主进程通道（绕过 CORS、带重试与 User-Agent 伪装）
+  // A. Electron main process channel (bypass CORS, with retries and User-Agent disguise)
   try {
     if (isElectron() && native().web?.fetchBinary) {
       const res = await native().web.fetchBinary(url)
@@ -200,10 +205,10 @@ async function fetchImageDataUrl(url: string): Promise<string | null> {
       }
     }
   } catch {
-    // 忽略并尝试降级
+    // Ignore and try degradation
   }
 
-  // B. Web 浏览器 fetch 降级（或纯网页模式）
+  // B. Web browser fetch fallback (or pure web mode)
   if (typeof fetch !== 'undefined') {
     try {
       const resp = await fetch(url)
@@ -219,7 +224,7 @@ async function fetchImageDataUrl(url: string): Promise<string | null> {
         })
       }
     } catch {
-      // 忽略网络异常
+      // Ignore network exceptions
     }
   }
 
@@ -227,8 +232,8 @@ async function fetchImageDataUrl(url: string): Promise<string | null> {
 }
 
 /**
- * 批量预加载多条公告中的所有图片。
- * 当公告列表刷新或应用启动时调用，静默在后台完成缓存。
+ * Batch-preload all images in several notices.
+ * Called when the notice list refreshes or the app starts; caching completes silently in the background.
  */
 export async function precacheNoticeImages(notices: RemoteNotice[]): Promise<void> {
   if (!Array.isArray(notices) || !notices.length) return
@@ -244,7 +249,7 @@ export async function precacheNoticeImages(notices: RemoteNotice[]): Promise<voi
   await Promise.allSettled(Array.from(allUrls).map((url) => getOrFetchNoticeImage(url)))
 }
 
-/* ---------- React Hook：供 NoticeDialog 渲染订阅 ---------- */
+/* ---------- React hook: for NoticeDialog render subscription ---------- */
 
 export function useNoticeContent(rawContent: string | null | undefined): {
   resolvedContent: string
@@ -254,20 +259,20 @@ export function useNoticeContent(rawContent: string | null | undefined): {
   const content = rawContent ?? ''
   const [, setTick] = useState(0)
 
-  // 提取当前内容中的所有图片 URL
+  // Extract all image URLs in the current content
   const urls = extractNoticeImageUrls(content)
 
   useEffect(() => {
     if (!urls.length) return
 
-    // 检查是否有尚未加载完成的图片，有则在后台逐个请求
+    // Check for images not loaded yet; request them one by one in the background if any
     for (const u of urls) {
       if (!memoryCache.has(u)) {
         void getOrFetchNoticeImage(u)
       }
     }
 
-    // 监听缓存到达事件，如果到达的是当前内容的图片，触发重渲染
+    // Listen for cache-arrival events; if the arrived image belongs to current content, trigger re-render
     const unsub = subscribeNoticeImageCache((url) => {
       if (urls.includes(url)) {
         setTick((t) => t + 1)
@@ -276,7 +281,7 @@ export function useNoticeContent(rawContent: string | null | undefined): {
     return unsub
   }, [content, urls.join('|')])
 
-  // 构建当前已命中的缓存映射
+  // Build the current hit cache mapping
   const cachedMap = new Map<string, string>()
   let missing = false
   for (const u of urls) {

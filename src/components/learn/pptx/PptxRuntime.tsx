@@ -1,9 +1,9 @@
 /*
- * PPTX 的真正渲染层：只在打开 .pptx 时懒加载。
+ * The real PPTX render layer: lazy-loaded only when a .pptx is opened.
  *
- * pptx-preview 自己会解 OOXML 包、把每页幻灯片铺成绝对定位的 HTML；
- * 这里只负责把容器尺寸交给它，并在换文件/卸载时销毁它注册的 ECharts 实例，
- * 不让后台页签留下图表计时器。
+ * pptx-preview unpacks the OOXML package itself and lays each slide out as absolutely positioned
+ * HTML. This layer only hands it the container size and destroys the ECharts instances it
+ * registered on file swap / unmount, so background tabs do not keep chart timers alive.
  */
 import { useEffect, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
@@ -31,8 +31,9 @@ export default function PptxRuntime({
     setError(null)
 
     /*
-     * 演示文稿固定 16:9 的话宽高取容器；4:3 的文稿让 pptx-preview 自己在
-     * viewPort 里等比留白（它按 slide 尺寸缩放，不会拉伸文字）。
+     * For a fixed 16:9 presentation the dimensions follow the container; for 4:3 decks let
+     * pptx-preview keep proportional padding inside the viewPort (it scales to the slide size,
+     * it does not stretch the text).
      */
     const width = Math.min(1180, Math.max(420, host.clientWidth - 32))
     const height = Math.round(width * (9 / 16))

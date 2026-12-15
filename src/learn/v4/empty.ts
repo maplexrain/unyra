@@ -1,5 +1,6 @@
 /**
- * 空切片常量：新建一张图、测试与 hydrate 的起点。
+ * Empty slice constants: the starting point for creating a new graph, tests, and
+ * hydration.
  */
 
 import type { V4GraphSlice } from './types'

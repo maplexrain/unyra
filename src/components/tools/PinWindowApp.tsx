@@ -14,7 +14,7 @@ export default function PinWindowApp({ pinId }: PinWindowAppProps) {
   const zoomFactorRef = useRef(1.0)
   zoomFactorRef.current = zoomFactor
 
-  // JS 拖拽窗口平移（不依赖 -webkit-app-region: drag，彻底解除 Chromium 拦截 wheel 和 dblclick 事件的限制）
+  // JS drag-to-pan the window (does not rely on -webkit-app-region: drag, fully removing Chromium's block on wheel and dblclick events)
   const dragStartRef = useRef<{ screenX: number; screenY: number } | null>(null)
 
   useEffect(() => {
@@ -28,7 +28,7 @@ export default function PinWindowApp({ pinId }: PinWindowAppProps) {
             return
           }
         }
-        // WebUI / sessionStorage 兜底
+        // WebUI / sessionStorage fallback
         const cached = sessionStorage.getItem(`pin_${pinId}`)
         if (cached) {
           setPinData(JSON.parse(cached))
@@ -40,13 +40,13 @@ export default function PinWindowApp({ pinId }: PinWindowAppProps) {
     void fetchData()
   }, [pinId])
 
-  // 首帧图片加载就绪后，通知主进程无缝呈现贴图并关闭截图全屏窗口
+  // After the first-frame image is ready, tell the main process to show the sticky image seamlessly and close the screenshot fullscreen window
   const handleImageLoaded = () => {
     const bridge = native()
     bridge.tools?.notifyPinReady?.(pinId)
   }
 
-  // 键盘快捷键监听
+  // Keyboard shortcut listener
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -69,7 +69,7 @@ export default function PinWindowApp({ pinId }: PinWindowAppProps) {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [pinId, pinData])
 
-  // 鼠标拖动窗口实现（纯原生 JS 坐标，跨屏无级平滑移动）
+  // Mouse drag window implementation (pure native JS coordinates, smooth non-linear movement across screens)
   const handleMouseDown = (e: React.MouseEvent) => {
     if (e.button !== 0) return
     if ((e.target as HTMLElement).closest('button')) return
@@ -136,7 +136,7 @@ export default function PinWindowApp({ pinId }: PinWindowAppProps) {
     } catch {}
   }
 
-  // 鼠标滚轮缩放贴图窗口
+  // Mouse wheel resizes the sticky-image window
   const handleWheel = (e: React.WheelEvent) => {
     e.preventDefault()
     e.stopPropagation()
@@ -168,7 +168,7 @@ export default function PinWindowApp({ pinId }: PinWindowAppProps) {
         draggable={false}
       />
 
-      {/* 悬停浮现的操作条 */}
+      {/* Hover-revealed action bar */}
       <div
         className="absolute top-2 right-2 flex items-center gap-1 rounded-full border border-white/20 bg-slate-950/85 px-1.5 py-0.5 shadow-xl backdrop-blur-md opacity-0 group-hover:opacity-100 transition-opacity duration-150"
       >
@@ -209,7 +209,7 @@ export default function PinWindowApp({ pinId }: PinWindowAppProps) {
         </button>
       </div>
 
-      {/* 贴图尺寸与缩放徽标 */}
+      {/* Pinned-image size and scale badge */}
       <div
         className="pointer-events-none absolute bottom-1 right-1.5 flex items-center gap-1 rounded bg-black/70 px-1 py-0.2 font-mono text-[9px] text-sky-400/90 opacity-0 group-hover:opacity-100 transition-opacity"
       >

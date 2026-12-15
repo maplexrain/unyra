@@ -1,9 +1,10 @@
 /**
- * 结构画布的写回与统一通道动作 hook：坐标表撤回栈（commit/undo）、拖动落点写回
- * （writePos/writePositions）、统一通道回执→吐司（report）、删除节点（removeNode）、
- * 连线（tryConnect）、打开内容（openNode）、自动排列
- * （autoArrange）、便条与改名（saveNote/saveRename）、外部文件拖入落图（onCanvasDrop）。
- * 画布自有状态只有坐标与便条；建/删/连/改名一律走宿主的统一通道（V4 算子）。
+ * Write-back and unified-channel actions hook for the structure canvas: coordinate-table undo stack
+ * (commit/undo), drag-position write-back (writePos/writePositions), unified-channel receipt → toast
+ * (report), node deletion (removeNode), connect (tryConnect), open content (openNode), auto arrange
+ * (autoArrange), note and rename (saveNote/saveRename), external file drop onto canvas (onCanvasDrop).
+ * The canvas's own state is only coordinates and notes; create/delete/connect/rename all go through
+ * the host's unified channel (V4 operators).
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -24,29 +25,29 @@ import { t } from '../../../i18n'
 import type { ChannelReply, ChannelResult, MenuState } from './canvasTypes'
 import type { CardView, CanvasEdge } from './structureView'
 
-/** 动作 hook 需要的宿主能力与共享状态 */
+/** Host capabilities and shared state the action hook needs. */
 export interface CanvasActionsDeps {
   store: LearnStore
   goalId: string
-  /** 坐标表（store.structure[goalId]），写回的基准 */
+  /** Coordinate table (store.structure[goalId]), the baseline for write-back. */
   saved: StructureMap | undefined
-  /** 坐标表变了（画布自有状态只有坐标与便条） */
+  /** Coordinate table changed (the canvas's own state is only coordinates and notes). */
   onChange: (next: StructureMap) => void
   onToast?: (msg: string) => void
-  /** 删除节点（统一通道：删谁只删谁） */
+  /** Delete a node (unified channel: delete only what it says). */
   onDeleteNode?: (uuid: string) => ChannelResult
-  /** 连线（双边协商在服务层） */
+  /** Connect (two-sided negotiation in the service layer). */
   onConnect?: (fromUuid: string, toUuid: string) => ChannelResult
-  /** 节点落地（统一通道） */
+  /** Node lands (unified channel). */
   onCreateNode?: (
     kind: NodeKind,
     under: string | null,
     at?: { x: number; y: number },
     extra?: Record<string, unknown>,
   ) => { uuid: string; title?: string } | { error: string }
-  /** 改笔记名（宿主走笔记节点的 editContent） */
+  /** Rename a note (host goes through the note node's editContent). */
   onRenameNote?: (noteUuid: string, to: string) => ChannelResult
-  /** 通用改名：所有节点标题都走这一条 */
+  /** Generic rename: every node title goes through this one. */
   onRenameNode?: (nodeUuid: string, title: string) => ChannelReply
   onBindFile?: (nodeUuid: string, patch: { fileKind?: FileNodeKind; url?: string; title?: string; titleCustomized?: boolean; pathBound?: boolean; manualPath?: boolean; contentEmpty?: boolean; viewerMeta?: Record<string, number> }) => ChannelResult
   onUpdateVideoNode?: (nodeUuid: string, patch: { input?: string; title?: string; titleCustomized?: boolean }) => ChannelResult
@@ -56,9 +57,9 @@ export interface CanvasActionsDeps {
   onOpenClassroom?: (classroomId: string) => void
   docs: NodeDocActions
   exams: ExamActions
-  /** 项目卡展开（useProjectTrees）：项目卡没有页签，打开 = 展开目录树 */
+  /** Project card expand (useProjectTrees): project cards have no tab; open = expand the directory tree. */
   toggleProjRoot: (uuid: string) => void
-  /** 下一次 cards 变了之后要不要自动对镜头（自动排列之后用），宿主持有 */
+  /** Whether to reframe the camera after the next cards change (used after auto arrange); held by the host. */
   fitNextRef: RefObject<boolean>
   setDraft: Dispatch<SetStateAction<{ id: string; x: number; y: number; moves?: Record<string, { x: number; y: number }> } | null>>
   setSelectedId: Dispatch<SetStateAction<string | null>>
@@ -97,12 +98,12 @@ export function useCanvasActions({
   toWorld,
 }: CanvasActionsDeps) {
 
-  /* ---------- 写回（画布自有状态 = 坐标表；实体走统一通道） ---------- */
+  /* ---------- Write-back (canvas own state = coordinate table; entities go through the unified channel) ---------- */
 
   /**
-   * 撤回栈：坐标表自己的历史（拖动 / 便条 / 连线画法）。
-   * 实体操作（建 / 删 / 连 / 改名）走统一通道，归工作区那边的撤回管——两类动作
-   * 不混在同一个栈里，各退各的。
+   * Undo stack: the coordinate table's own history (drag / note / connect drawing).
+   * Entity operations (create / delete / connect / rename) go through the unified channel, owned by
+   * the workspace's undo — the two action kinds do not mix in one stack; each undoes its own.
    */
   const historyRef = useRef<StructureMap[]>([])
   const [canUndo, setCanUndo] = useState(false)
@@ -122,7 +123,7 @@ export function useCanvasActions({
     const prevMap = historyRef.current.pop()
     if (!prevMap) return
     setCanUndo(historyRef.current.length > 0)
-    // 撤回本身不再进栈，否则 Ctrl+Z 会在两版之间来回弹
+    // The undo itself does not go onto the stack, otherwise Ctrl+Z would bounce back and forth between the two versions.
     onChange(prevMap)
     setDraft(null)
     setSelectedId(null)
@@ -130,13 +131,13 @@ export function useCanvasActions({
     setMultiIds(null)
   }, [onChange, setDraft, setSelectedId, setSelectedEdge, setMultiIds])
 
-  /** 换目标就清空：A 课的撤回不该退到 B 课去 */
+  /** Clear on goal switch: goal A's undo should not roll back into goal B. */
   useEffect(() => {
     historyRef.current = []
     setCanUndo(false)
   }, [goalId])
 
-  /** 写一张卡的位置（便条跟着位置走，拖动不能把它弄丢） */
+  /** Write one card's position (the note follows the position; drag must not lose it). */
   const writePos = useCallback(
     (uuid: string, x: number, y: number, note?: string) => {
       const base = saved ?? { version: 2 as const, positions: {} }
@@ -149,7 +150,7 @@ export function useCanvasActions({
     [saved, commit],
   )
 
-  /** 一次提交写一批位置（多选整组拖的落点）：一笔进撤回栈，Ctrl+Z 一次退整组 */
+  /** Commit a batch of positions at once (drop of a multi-select group drag): one entry on the undo stack, Ctrl+Z undoes the whole group at once. */
   const writePositions = useCallback(
     (entries: Array<{ uuid: string; x: number; y: number }>) => {
       const base = saved ?? { version: 2 as const, positions: {} }
@@ -163,7 +164,7 @@ export function useCanvasActions({
     [saved, commit],
   )
 
-  /** 放置 / 移动 / 召回画布上唯一的定位红旗；一笔进撤回栈 */
+  /** Place / move / recall the single locating red flag on the canvas; one entry on the undo stack. */
   const writeFlag = useCallback(
     (flag: StructureFlag | null) => {
       const base = saved ?? { version: 2 as const, positions: {} }
@@ -177,7 +178,7 @@ export function useCanvasActions({
     [saved, commit],
   )
 
-  /** 统一通道的回执 → 吐司（拒绝一定带人话） */
+  /** Unified-channel receipt → toast (rejection always carries human-readable wording). */
   const report = useCallback(
     (r: ChannelResult) => {
       if ('error' in r) onToast?.(r.error)
@@ -193,8 +194,8 @@ export function useCanvasActions({
         onToast?.(t('这个画布没有接入删除通道'))
         return
       }
-      // 节点没有“根”身份：删一张卡只删这个节点，绝不顺带删目标；目标删除走显式目标入口
-      // 通道里会转接两档确认（与资源管理器同一条路），这里照常走统一通道
+      // A node has no 'root' identity: deleting one card deletes only that node, never the goal along with it; goal deletion goes through the explicit goal entry.
+      // The channel relays two confirmation tiers (same path as the explorer); here we go through the unified channel as usual.
       report(onDeleteNode(uuid))
       setSelectedId(null)
       setMenu(null)
@@ -202,7 +203,7 @@ export function useCanvasActions({
     [onDeleteNode, report, onToast, setSelectedId, setMenu],
   )
 
-  /* ---------- 连线（两端都由服务层统一校验） ---------- */
+  /* ---------- Connect (both ends validated centrally by the service layer) ---------- */
 
   const tryConnect = useCallback(
     (fromUuid: string, toUuid: string) => {
@@ -212,7 +213,7 @@ export function useCanvasActions({
     [onConnect, report],
   )
 
-  /* ---------- 打开内容 ---------- */
+  /* ---------- Open content ---------- */
 
   const openNode = useCallback(
     (card: CardView) => {
@@ -230,9 +231,9 @@ export function useCanvasActions({
       }
       const rec = getNode(store, card.uuid)
       const host = getParent(store, card.uuid) ?? null
-      // 打开页签要的是「真文档」：沿上游追到最近文档，不能把归纳节点当宿主
+      // Opening a tab needs the 'real document': follow upstream to the nearest document; a summary node must not serve as host.
       const docHost = findUpstreamDoc(store, card.uuid) ?? (host?.kind === 'doc' ? host : null)
-      // 游离实体（超级文档 / 试卷）的页签形态依赖宿主，先给一句指路。
+      // The tab shape of loose entities (super doc / paper) depends on the host; give a direction line first.
       if (rec && (rec.kind === 'superdoc' || rec.kind === 'exam') && !docHost) {
         onToast?.(t('这份{0}还没绑到文档上：拖线连到某张文档卡（或把它拖到文档卡上）之后就能打开', card.kind === 'exam' ? t('试卷') : t('超级文档')))
         return
@@ -262,7 +263,7 @@ export function useCanvasActions({
         return
       }
       if (card.kind === 'directory') {
-        // 目录卡没有可打开的页签：有路径的给展开（目录树就是它的正文），没路径的指去设置
+        // Directory cards have no openable tab: those with a path expand (the tree is its body), those without point to settings.
         if (card.project?.path) toggleProjRoot(card.uuid)
         else onToast?.(t('这枚目录节点还没有设置路径：右键卡片 →「设置路径」'))
         return
@@ -277,7 +278,7 @@ export function useCanvasActions({
     [docs, exams, onToast, onOpenVideo, onOpenVideoNode, onOpenFileNode, onOpenClassroom, store, toggleProjRoot],
   )
 
-  /* ---------- 自动排列（清掉坐标、交给派生铺排；便条保留） ---------- */
+  /* ---------- Auto arrange (clear coordinates, hand off to derived layout; notes retained) ---------- */
 
   const autoArrange = useCallback((mode?: LayoutMode) => {
     const nextMode = mode ?? layoutModeOf(saved)
@@ -296,7 +297,7 @@ export function useCanvasActions({
     commit({ ...(saved ?? { version: 2 as const, positions: {} }), version: 2, positions, layoutMode: nextMode })
   }, [store, goalId, saved, commit, fitNextRef])
 
-  /* ---------- 便条与改名 ---------- */
+  /* ---------- Note and rename ---------- */
 
   const saveNote = useCallback(
     (uuid: string, card: CardView, text: string) => {
@@ -400,9 +401,9 @@ export function useCanvasActions({
               { x: Math.round(world.x + offsetX), y: Math.round(world.y + offsetY) },
               {
                 title: file.name,
-                // 注意：这里必须把文件信息放进 `data`——create 通道只认 `extra.data` 这一层
-                //（见 workspace/canvasNodeOps 的 create）。以前写成平铺字段，结果只落了标题，
-                // 卡片上「文件路径」永远是空的（用户 2026-12-03 报的 bug）。
+                // Note: the file info must go into `data` here — the create channel only recognizes the `extra.data` layer.
+                // (see create in workspace/canvasNodeOps). It was once written as flat fields, and only the title landed;
+                // the card's 'file path' stayed empty forever (bug reported by the user on 2026-12-03).
                 data: { fileKind: 'local', url: `@files/${fileName}` },
               },
             )

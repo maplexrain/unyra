@@ -1,9 +1,11 @@
 /**
- * 插件确认框 / 输入框的宿主。
+ * Host for plugin confirm dialogs / input boxes.
  *
- * 插件 API 只能拿到 Promise，真正的 UI 必须在 React 树里；这个组件把
- * `setPluginDialogHost` 注册给 App，队列串行处理，避免多个插件同时弹框时
- * 互相盖住。确认框复用应用现有的 ConfirmDialog，输入框沿用同一套视觉。
+ * The plugin API only receives a Promise; the real UI must live in the React tree. This
+ * component registers `setPluginDialogHost` with the App and processes the queue serially,
+ * so dialogs from multiple plugins do not cover each other when several open at once. The
+ * confirm dialog reuses the app's existing ConfirmDialog; the input box follows the same
+ * visuals.
  */
 import { useEffect, useRef, useState } from 'react'
 import ConfirmDialog from '../ConfirmDialog'
@@ -38,7 +40,7 @@ export default function PluginDialogHost() {
     })
   }, [])
 
-  // 处理器随每次渲染重建，捕获的是当下队首请求；出队后队列变化会再触发渲染。
+  // The handler is rebuilt on every render, capturing the current head-of-queue request; after dequeueing the queue changes and another render triggers.
   const settle = (value: boolean | string | null) => {
     const req = current
     if (!req) return

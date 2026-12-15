@@ -1,20 +1,29 @@
 /**
- * 智能体页里**副栏**的顶部：**同一条页签栏搬下来的落点** + 两列之间的拖宽条。
+ * Top of the **side pane** in the agents page: **the landing point where the same
+ * tab bar moves down** + the drag-width bar between the two columns.
  *
- * 口径（用户 2026-12-02 四轮纠正后的最终版，2026-12-04 再调一次）：
- * - 全应用**同时只有一条页签栏**：副栏开着时它整条搬到副栏顶部，顶栏中段只留那两颗
- *   应用入口（设置 / 智能体，它们钉在顶栏、不跟栏走）；关掉副栏再搬回去。
- *   所以这里不画自己的 <TabBar>，只把它接在 `children` 里落地——条里是**文档页签**，
- *   不会出现「顶栏一份、副栏一份」；
- * - 条要**水平放在副栏顶部**，不是竖排左列（上一版做成左侧竖排列表被明确否掉）；
- * - 条里点亮的是**副栏自己的激活**（agentPane.tabId），与全局激活分离；
- * - 「收起副栏」按钮**不在右上角了**（用户 2026-12-04）：它搬到栏首、紧跟在形态切换
- *   按钮后面（见 PaneToggle 的 renderPaneClose 与 TabBar 的 afterLeading）。这颗按钮
- *   与形态切换**职责不同**：形态切换收栏后跳到正在打开的那枚页签，它收栏后人还留在
- *   智能体页。所以这里不再有右上角那颗，条一直铺到右边界；
- * - 高度必须**撑满**这 40px（`items-stretch`，不是 `items-center`）：栏里的页签是
- *   `h-full` 撑高的，容器一旦按内容高度对齐，页签就只剩二十来像素，下边框也跟着浮在半空
- *   （用户 2026-12-02「侧边栏时 tab 没有满高」）。
+ * Convention (final after the user's four rounds of correction on 2026-12-02,
+ * tweaked again 2026-12-04):
+ * - There is **only one tab bar app-wide**: while the side pane is open it moves
+ *   wholesale to the side pane top, leaving only the two app entries in the top bar
+ *   middle (settings / agents; they are pinned to the top bar and do not follow the
+ *   strip); close the side pane and it moves back. So this file does not draw its own
+ *   <TabBar>; it only connects it in `children` — the strip holds **document tabs**,
+ *   no 'one copy in top bar, one in side pane';
+ * - The strip sits **horizontally at the side pane top**, not as a vertical left
+ *   column (the previous version's left vertical list was explicitly rejected);
+ * - The lit entry in the strip is the **side pane's own activation**
+ *   (agentPane.tabId), separate from global activation;
+ * - The 'collapse side pane' button is **no longer top-right** (user 2026-12-04):
+ *   it moved to the bar head, right after the mode-switch button (see PaneToggle's
+ *   renderPaneClose and TabBar's afterLeading). This button and the mode switch have
+ *   **different duties**: the mode switch jumps to the open tab after collapsing the
+ *   bar, while this one leaves the user on the agents page after collapse. So there
+ *   is no top-right button here; the strip runs all the way to the right edge;
+ * - Height must **fill** these 40px (`items-stretch`, not `items-center`): tabs in
+ *   the bar are `h-full`; once the container aligns by content height, tabs drop to
+ *   ~20px and the bottom border floats in mid-air too (user 2026-12-02 'tabs not
+ *   full-height in sidebar').
  */
 import type { ReactNode } from 'react'
 import { useRef } from 'react'
@@ -29,12 +38,12 @@ import {
 } from './paneDragGeometry'
 
 export interface PaneStripArgs {
-  /** 那条页签栏（由 GroupBody 现算后交进来，与顶栏形态是同一个元素；栏首两颗按钮都在里面） */
+  /** That tab bar (computed fresh by GroupBody and passed in; same element as the top-bar mode; the two bar-head buttons are inside it) */
   children: ReactNode
 }
 
 export function PaneStrip({ children }: PaneStripArgs) {
-  /** 拖宽时要把这条栏自己的 left 一起跟着写（见 paneDragGeometry） */
+  /** While dragging width, this bar's own left must be written along (see paneDragGeometry) */
   const stripRef = useRef<HTMLDivElement | null>(null)
   return (
     <>
@@ -42,21 +51,27 @@ export function PaneStrip({ children }: PaneStripArgs) {
         ref={stripRef}
         data-doc-pane-strip=""
         className="absolute top-0 right-0 z-20 flex h-10 items-stretch gap-1 border-b border-line/60 bg-paper"
-        // 左边界由 CSS 变量给（左列宽，见 workspace.css 的 [data-doc-split]）
+        // Left edge comes from the CSS variable (left column width, see workspace.css's [data-doc-split])
         style={{ left: 'var(--moji-pane-left)' }}
       >
-        {/* 栏本体：与顶栏里那块 `.topbar-tabs` 同一种容器职责——给这条栏一个确定宽度，
-            页签多了就在条内横向滚动。栏首两颗按钮（形态切换 / 收起副栏）在 children 里。
-            这里**不能 overflow-hidden**：切形态时栏会从旧容器一路飞进来，裁在副栏左边界上
-            就只能看到它最后突然出现（见 workspace/tabBarMorph）。页签自身的溢出由 TabStrip
-            的 overflow-x-auto 收住，TabBar 根节点再用 max-w-full 把宽度压在栏内。 */}
+        {/*
+         * Bar body: same container duty as `.topbar-tabs` in the top bar — give this
+         * strip a definite width; when tabs overflow, scroll horizontally inside the
+         * strip. The two bar-head buttons (mode switch / collapse pane) are in
+         * children. **No overflow-hidden here**: on mode switch the bar flies in from
+         * the old container, and clipping at the side pane's left edge leaves only its
+         * sudden final appearance (see workspace/tabBarMorph). Tabs' own overflow is
+         * held by TabStrip's overflow-x-auto, and the TabBar root node presses width
+         * into the strip with max-w-full.
+         */}
         <div className="flex h-full min-w-0 flex-1 items-stretch overflow-visible">{children}</div>
       </div>
 
       {/*
-        两列之间的抓取条：拖动改宽度（只改百分比，收口在 agentPane 的 clamp 里）。
-        窄窄一条，压在两列的分界线上，不挡正文里的选择与点击。
-      */}
+       * Grab bar between the two columns: drag to change width (only the percentage
+       * changes, clamped in agentPane). A narrow strip pressed on the column boundary,
+       * not blocking selection and clicks in the body.
+       */}
       <div
         data-doc-pane-grab=""
         title={t('拖动调整副栏宽度')}
@@ -69,31 +84,37 @@ export function PaneStrip({ children }: PaneStripArgs) {
           const width = box.getBoundingClientRect().width
           if (width <= 0) return
           const startX = e.clientX
-          // 上一次拖宽可能还没还原完（提交排在空闲、还原排在 rAF），先结清再取原值
+          // The last width drag may not have finished restoring (commit queued to idle, restore queued to rAF); settle it before taking the original value
           flushPendingPaneGeometry(box)
-          // 起点读模块里的实时值：松手那次提交可能还排在空闲队列里，props 里的 pct 已经过时
+          // Start point reads the live value in the module: the release commit may still be in the idle queue, so the pct in props is stale
           const startPct = effectiveAgentPanePct()
           e.currentTarget.setPointerCapture(e.pointerId)
           /*
-           * 拖动期间关掉两列的几何补间（见 workspace.css 的 [data-doc-resizing]）：
-           * 每一帧都在改 --moji-pane-left，带 0.26s 缓动会变成「跟着手慢慢飘」。
+           * Turn off geometry tweening for both columns during the drag (see
+           * workspace.css's [data-doc-resizing]): every frame changes --moji-pane-left; a
+           * 0.26s easing would become 'drifting slowly after the hand'.
            */
           box.setAttribute('data-doc-resizing', '')
           /*
-           * 「先别量」：聊天列的 useMsgRail 每帧都会被 ResizeObserver 叫醒、跑一趟全页测量，
-           * 量到的还是中间帧（见 lib/layoutHold 的说明）。拖动期间关门，松手放门，
-           * 那次收尾测量照常补上。
+           * 'Do not measure yet': the chat column's useMsgRail is woken every frame by
+           * ResizeObserver and runs a full-page measurement, reading intermediate frames
+           * (see lib/layoutHold's note). Close the door during drag, open it on release; that
+           * final measurement runs as usual.
            */
           holdLayout()
 
           /*
-           * **拖动只写这几十个元素的 inline 几何，既不写 store，也不改 CSS 变量**
-           * （2026-12-03 报「拖宽卡顿」，2026-12-04 用 trace 定位到真凶）：
-           * - 写 store：setAgentPanePct 一 emit，整棵 GroupBody 重渲染，pointermove 扛不住；
-           * - 改 `--moji-pane-left`：它是**继承属性**，每帧一改，Blink 就把整棵树标记成
-           *   「继承变了」，实测**每帧 35ms 全量样式重算**（Layout 只有 0.2ms）。
-           * 现在每帧只写 [data-doc-right] / [data-doc-right-flex] / .moji-chat-layer 等
-           * 几处几何（见 paneDragGeometry），重算范围收敛到这几十个节点。
+           * **The drag writes inline geometry for only these few dozen elements — neither
+           * the store nor the CSS variables** (2026-12-03 report of 'width drag stutter';
+           * 2026-12-04 trace located the real cause):
+           * - Writing the store: setAgentPanePct emits, the whole GroupBody re-renders,
+           *   pointermove cannot keep up;
+           * - Changing `--moji-pane-left`: it is an **inherited property**; changing it every
+           *   frame makes Blink mark the whole tree 'inheritance changed', measured at
+           *   **35ms full style recalc per frame** (Layout only 0.2ms).
+           *   Now only the geometry of a few spots such as [data-doc-right] /
+           *   [data-doc-right-flex] / .moji-chat-layer is written per frame (see
+           *   paneDragGeometry), and recalc scope narrows to these few dozen nodes.
            */
           const geom = collectPaneGeometry(box, stripEl, e.currentTarget)
           let livePct = startPct
@@ -101,11 +122,11 @@ export function PaneStrip({ children }: PaneStripArgs) {
           const paint = () => {
             frame = 0
             paintPaneGeometry(geom, `${100 - livePct}%`)
-            // 同时也写进模块级：拖到一半若有别处重渲染，GroupBody 读到的是这一份，不会弹回旧宽度
+            // Also write into module level: if another re-render happens mid-drag, GroupBody reads this copy, not bouncing back to the old width
             setAgentPaneLivePct(livePct)
           }
           const move = (ev: PointerEvent) => {
-            // 往左拖 = 副栏变宽：位移取反，再按格子宽度换算成百分比
+            // Dragging left = side pane widens: invert the displacement, then convert to percentage by slot width
             livePct = clampAgentPanePct(startPct + ((startX - ev.clientX) / width) * 100)
             if (!frame) frame = requestAnimationFrame(paint)
           }
@@ -118,15 +139,17 @@ export function PaneStrip({ children }: PaneStripArgs) {
             window.removeEventListener('pointerup', up)
             window.removeEventListener('pointercancel', up)
             /*
-             * 松手这一下**别卡在手指抬起的那一刻**：提交 pct 会让 GroupBody 重渲染一遍
-             * （trace 里 68ms），同步跑就是把这段全算在 pointerup 上。画面此刻已经是对的
-             * （inline 几何早就写好了），所以先让手指抬起这件事立刻结束，提交排到浏览器
-             * 空闲时；之后再摘 inline 几何，把几何权还给 `--moji-pane-left`。
+             * On release **do not get stuck at the finger-lifted moment**: committing pct
+             * re-renders GroupBody once (68ms in the trace); running it synchronously puts all of
+             * that on pointerup. The frame is already correct (inline geometry was written long
+             * ago), so let the finger release finish immediately and queue the commit to
+             * browser idle; afterward remove the inline geometry and hand geometry control back
+             * to `--moji-pane-left`.
              */
             const commit = () => {
               if (livePct !== startPct) setAgentPanePct(livePct)
               setAgentPaneLivePct(null)
-              // 等 React 把新占比写进变量、值追上来了，再把几何权还给它（否则会跳回旧宽度）
+              // Wait until React writes the new percentage into the variable and the value catches up, then hand geometry control back (otherwise it jumps back to the old width)
               handBackPaneGeometry(box, geom, `${100 - livePct}%`)
             }
             if (typeof window.requestIdleCallback === 'function') {

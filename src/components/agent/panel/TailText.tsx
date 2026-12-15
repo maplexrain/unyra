@@ -1,9 +1,12 @@
 /**
- * 单行尾巴文本：文本超出可用宽度时，**固定左边界、显示末尾**。
+ * Single-line tail text: when text overflows the available width, keep the left edge fixed
+ * and show the end.
  *
- * 普通 `truncate` 会裁掉末尾，流式输出里用户看到的一直是开头，等于信息停在旧位置。
- * 这里量出 overflow 后把内层整体左移，末尾正好落在容器左边界，新字继续往左推——
- * 视觉上就是「一行字从左边持续滚出当前行最后几个字」。
+ * Plain `truncate` cuts the end off; in streaming output the user keeps seeing the start, so
+ * information stays at the old position. Here, after measuring overflow, the inner block
+ * shifts left so the tail lands exactly on the container's left edge and new characters keep
+ * pushing left — visually a line that keeps scrolling the newest tail characters out on the
+ * left.
  */
 import { useLayoutEffect, useRef, useState } from 'react'
 

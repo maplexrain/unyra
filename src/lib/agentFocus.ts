@@ -1,9 +1,9 @@
 import { triggerShortcutAction } from './shortcuts'
 
 /**
- * 「导师输入框聚焦、侧栏展开与消息发送」的全局接线：
+ * Global wiring for 'focus the mentor input, expand the sidebar, and send a message':
  *
- * 供 Vim 冒号命令 :agent 以及各处调用。
+ * Used by the Vim :agent colon command and call sites elsewhere.
  */
 let target: (() => void) | null = null
 let agentToggle: (() => void) | null = null
@@ -11,7 +11,7 @@ let agentExpand: (() => void) | null = null
 let messageSender: ((msg: string) => void) | null = null
 let pendingMessage: string | null = null
 
-/** 登记聚焦实现；返回带身份校验的清理函数（传 null 注销） */
+/** Register the focus implementation; returns an identity-checked cleanup function (pass null to unregister) */
 export function setAgentFocusHandler(fn: (() => void) | null): () => void {
   target = fn
   return () => {
@@ -19,20 +19,20 @@ export function setAgentFocusHandler(fn: (() => void) | null): () => void {
   }
 }
 
-/** 请求把光标放进输入框；返回是否真的有人接 */
+/** Request moving the caret into the input; returns whether someone actually handled it */
 export function focusAgentInput(): boolean {
   if (!target) return false
   target()
   return true
 }
 
-/** 登记侧栏展开与切换实现（通常由 LearnWorkspace 注入） */
+/** Register the sidebar expand/toggle implementation (usually injected by LearnWorkspace) */
 export function setAgentToggleHandler(handlers: { toggle?: () => void; expand?: () => void } | null): void {
   agentToggle = handlers?.toggle ?? null
   agentExpand = handlers?.expand ?? null
 }
 
-/** 登记消息发送实现（通常由 Composer 注入）；返回带身份校验的清理函数 */
+/** Register the message-send implementation (usually injected by Composer); returns an identity-checked cleanup function */
 export function setAgentMessenger(fn: ((msg: string) => void) | null): () => void {
   messageSender = fn
   if (messageSender && pendingMessage) {
@@ -45,7 +45,7 @@ export function setAgentMessenger(fn: ((msg: string) => void) | null): () => voi
   }
 }
 
-/** 切换导师栏展开 / 收起 */
+/** Toggle the mentor panel expanded / collapsed */
 export function toggleAgentPanel(): boolean {
   if (agentToggle) {
     agentToggle()
@@ -54,7 +54,7 @@ export function toggleAgentPanel(): boolean {
   return triggerShortcutAction('agent.focus')
 }
 
-/** 确保导师栏展开 */
+/** Ensure the mentor panel is expanded */
 export function expandAgentPanel(): void {
   if (agentExpand) {
     agentExpand()
@@ -63,7 +63,7 @@ export function expandAgentPanel(): void {
   }
 }
 
-/** 直接向导师发送消息（自动展开侧栏并提交） */
+/** Send a message directly to the mentor (auto-expands the sidebar and submits) */
 export function sendAgentMessage(msg: string): boolean {
   expandAgentPanel()
   focusAgentInput()

@@ -1,16 +1,18 @@
 /**
- * 从拓扑图的「注解统计」跳回原文：请求先落在一条进程内的小队列里，
- * 目标文档 / 网页挂载并准备好之后再来取。这样点击卡片上的注解时，
- * 不要求对应页签已经开着，也不依赖打开页签的调用是同步的。
+ * Jump back to the source from the topology diagram's 'annotation stats': the request
+ * first lands in an in-process small queue, and is picked up after the target document /
+ * web page mounts and is ready. This way, when clicking an annotation on a card, the
+ * matching tab need not already be open, and opening the tab does not have to be a
+ * synchronous call.
  *
- * 队列只保留最后一次请求；请求带 TTL，避免用户只是点开列表后很久才打开页面，
- * 却突然被带到一条旧标注上。
+ * The queue keeps only the latest request; requests carry a TTL, so a user who opened
+ * the list long ago and only later opened the page is not suddenly taken to an old mark.
  */
 import type { Annotation } from '../../learn/types'
 
-/** 标注落在哪种原文里：教学文档、网页节点，还是本地文件节点（PDF） */
+/** What kind of source the mark lives in: teaching document, web node, or local file node (PDF) */
 export type AnnotationJumpTarget = 'teaching' | 'web' | 'file'
-/** 到原文后做什么：滚过去闪一下，还是直接打开这条注解的编辑框 */
+/** What to do after reaching the source: scroll over and flash, or open this annotation's editor box directly */
 export type AnnotationJumpAction = 'locate' | 'edit'
 
 export interface AnnotationJump {
@@ -31,7 +33,7 @@ function alive(jump: AnnotationJump | null): jump is AnnotationJump {
   return !!jump && Date.now() - jump.createdAt <= JUMP_TTL_MS
 }
 
-/** 发起一次定位请求；打开页签与这里解耦，目标组件就位后会自己消费 */
+/** Issue a locate request; opening the tab is decoupled from this; the target component consumes it once in place */
 export function requestAnnotationJump(
   nodeId: string,
   annotation: Annotation,
@@ -51,7 +53,7 @@ export function requestAnnotationJump(
   return jump
 }
 
-/** 目标组件当前可见时拿来试试；过期或没有请求返回 null */
+/** Try when the target component is currently visible; returns null if expired or there is no request */
 export function currentAnnotationJump(): AnnotationJump | null {
   if (!alive(pending)) {
     pending = null
@@ -60,12 +62,12 @@ export function currentAnnotationJump(): AnnotationJump | null {
   return pending
 }
 
-/** 定位完成：只清掉自己那一发，避免把后来的一次请求误删 */
+/** Locate done: clear only this own entry, so a later request is not mistakenly deleted */
 export function finishAnnotationJump(jump: AnnotationJump): void {
   if (pending?.nonce === jump.nonce) pending = null
 }
 
-/** 订阅新请求；订阅时如果已经有一发待处理，会立刻收到 */
+/** Subscribe to new requests; if one is already pending at subscribe time, it is delivered immediately */
 export function subscribeAnnotationJump(listener: (jump: AnnotationJump) => void): () => void {
   listeners.add(listener)
   const now = currentAnnotationJump()
@@ -75,7 +77,7 @@ export function subscribeAnnotationJump(listener: (jump: AnnotationJump) => void
   }
 }
 
-/** 测试用：清空队列与订阅 */
+/** Test utility: clear the queue and subscriptions */
 export function resetAnnotationJumpForTest(): void {
   pending = null
   listeners.clear()

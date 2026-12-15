@@ -1,10 +1,11 @@
 /**
- * 开发者控制台的日志中枢：主进程 console 捕获、主窗口渲染进程 console 转发、
- * 环形缓冲与实时订阅。
+ * Log hub for the dev console: main-process console capture, main-window renderer console forwarding,
+ * ring buffer, and real-time subscriptions.
  *
- * 这个文件**不碰窗口生命周期**（开窗在 devConsoleWindow.ts）：主窗口渲染进程的
- * console-message 从 windows.ts 挂上来，主进程的 console 在 main.ts 启动最早期
- * 装一次。这样控制台晚开也能从缓冲里回放之前的日志，开窗期间则实时推送。
+ * This file **does not touch window lifecycle** (opening windows lives in devConsoleWindow.ts): the
+ * main-window renderer's console-message is attached from windows.ts, and the main-process console is
+ * installed once at the earliest point in main.ts startup. The console can thus replay earlier logs
+ * from the buffer when opened late, and pushes them in real time while open.
  */
 import { format } from 'node:util'
 import type { BrowserWindow } from 'electron'
@@ -14,14 +15,15 @@ const MAX_ENTRIES = 2_000
 const MAX_TEXT = 16_000
 
 /**
- * Chromium 自己的 `content-visibility` 诊断，不是应用日志。
+ * Chromium's own `content-visibility` diagnostics, not app logs.
  *
- * 页面里给常驻页签和教学文档顶层块用了 `content-visibility`，某些布局读取会让
- * Blink 在 display-lock 子树里强制渲染；它每次都会把同一句 warning 打到 console，
- * Electron 再把 renderer console 原样转发到终端，编辑文档时会刷满屏。Chrome
- * 自己最多打 50 条后附一句 `Further messages will be suppressed.`，但转发层会
- * 把这些全收进来。它们不携带应用侧可行动的信息（真正的慢布局看 trace），
- * 因此在终端和开发者控制台缓冲里统一丢掉。
+ * The page uses `content-visibility` for persistent tabs and top-level blocks in teaching documents;
+ * certain layout reads make Blink force-render inside a display-locked subtree. It logs the same
+ * warning to console every time, and Electron forwards the renderer console verbatim to the terminal,
+ * flooding the screen while editing documents. Chrome itself caps at 50 messages followed by
+ * `Further messages will be suppressed.`, but the forwarding layer pulls all of them in. They carry
+ * no actionable app-side information (real slow layouts are seen in the trace), so they are dropped
+ * uniformly in both the terminal and the dev console buffer.
  */
 export function isContentVisibilityNoise(text: string): boolean {
   return text.trimStart().startsWith('Rendering was performed in a subtree hidden by content-visibility.')
@@ -32,12 +34,12 @@ let nextId = 1
 const listeners = new Set<(entry: DevLogEntry) => void>()
 let mainCaptureInstalled = false
 
-/** 截断过长日志，避免一条巨大的对象 inspect 把环形缓冲撑爆。 */
+/** Truncate over-long logs, so a giant object inspect does not overflow the ring buffer. */
 function clip(text: string): string {
   return text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}…` : text
 }
 
-/** 把 console 的多参数按 util.format 的规则折成一条（%s、对象、Error 都能读）。 */
+/** Fold multiple console arguments into one line per util.format rules (%s, objects, Error all readable). */
 export function formatLogText(args: unknown[]): string {
   if (args.length === 0) return ''
   try {
@@ -48,8 +50,9 @@ export function formatLogText(args: unknown[]): string {
 }
 
 /**
- * 写入一条日志。导出给日志捕获与测试用；空消息不占缓冲。
- * 订阅者异常不能反过来把主进程日志链路打挂——这里静默丢掉那一份。
+ * Write one log entry. Exported for log capture and tests; empty messages do not take buffer space.
+ * A subscriber error must not break the main-process log chain in return — that entry is dropped
+ * silently here.
  */
 export function recordDevLog(
   source: DevLogSource,
@@ -73,18 +76,18 @@ export function recordDevLog(
     try {
       listener(entry)
     } catch {
-      // 订阅方（窗口已销毁 / 页面重载）自己收不到就算了，不能让日志链路断
+      // If the subscriber (window destroyed / page reloaded) cannot receive it, that is fine; the log chain must not break
     }
   }
   return entry
 }
 
-/** 当前缓冲的快照。控制台窗口打开时先回放这一份，再靠订阅接后续。 */
+/** Snapshot of the current buffer. The console window replays this first on open, then receives updates via subscription. */
 export function devLogSnapshot(): DevLogEntry[] {
   return entries.map((entry) => ({ ...entry }))
 }
 
-/** 订阅新日志。返回取消函数，窗口关闭时必须调用。 */
+/** Subscribe to new logs. Returns an unsubscribe function; must be called when the window closes. */
 export function subscribeDevLogs(listener: (entry: DevLogEntry) => void): () => void {
   listeners.add(listener)
   return () => {
@@ -93,14 +96,15 @@ export function subscribeDevLogs(listener: (entry: DevLogEntry) => void): () => 
 }
 
 /**
- * 主进程 console → 日志缓冲。
+ * Main-process console → log buffer.
  *
- * 不替换 stdout/stderr：主进程里几乎所有模块都走 console，替换这几个方法足够，
- * 也不会影响 Electron 自己的终端输出。重复调用是幂等的。
+ * stdout/stderr are not replaced: almost every module in the main process goes through console;
+ * replacing these methods suffices and does not affect Electron's own terminal output. Repeated calls
+ * are idempotent.
  *
- * `[renderer] ...` 是 windows.ts 的 attachConsoleForwarding 把**渲染进程**日志
- * 回声到主进程终端的那一份；真正的渲染层日志已经由 attachRendererLogForwarding
- * 直接收下，这里跳过它，否则每条会在控制台里出现两遍。
+ * `[renderer] ...` is the copy attachConsoleForwarding in windows.ts echoes **renderer-process**
+ * logs to the main-process terminal; real renderer logs are already captured directly by
+ * attachRendererLogForwarding. It is skipped here, otherwise every entry appears twice in the console.
  */
 export function installMainLogCapture(): void {
   if (mainCaptureInstalled) return
@@ -124,7 +128,7 @@ export function installMainLogCapture(): void {
   }
 }
 
-/** 渲染进程 console-message 的新签名：单个 details 事件对象。 */
+/** New signature of renderer console-message: a single details event object. */
 type RendererConsoleDetails = {
   message?: string
   level?: 'debug' | 'info' | 'warning' | 'error'
@@ -139,7 +143,7 @@ function levelOf(level: RendererConsoleDetails['level']): DevLogLevel {
   return 'debug'
 }
 
-/** 只给源文件名和行号，不带整条本地绝对路径——开发者控制台一行放得下。 */
+/** Keep only source file name and line number, not the full local absolute path — one line of the dev console fits. */
 function originOf(sourceId: string | undefined, line: number | undefined): string | undefined {
   if (!sourceId) return undefined
   const clean = sourceId.split(/[?#]/)[0]
@@ -148,8 +152,8 @@ function originOf(sourceId: string | undefined, line: number | undefined): strin
 }
 
 /**
- * 主窗口渲染进程 console → 日志缓冲。只给主窗口挂（卫星窗口不在这里出现），
- * 必须在页面 load 之前调用，才能把启动早期的报错也收进来。
+ * Main-window renderer console → log buffer. Attached to the main window only (satellite windows do
+ * not appear here); must be called before the page loads, so early startup errors are captured too.
  */
 export function attachRendererLogForwarding(win: BrowserWindow): void {
   win.webContents.on('console-message', (details) => {

@@ -1,6 +1,7 @@
 /**
- * doubleShiftListener: 全局双击 Shift 键检测器（类似 IntelliJ IDEA Search Everywhere）。
- * 在 400ms 内快速连按两次 Shift 键（且中间未按下任何其他键），呼出全局 Vim 命令行的 open 模式。
+ * doubleShiftListener: global double-Shift detector (like IntelliJ IDEA Search Everywhere).
+ * Press Shift twice quickly within 400ms (with no other key in between) to open the global Vim
+ * command bar in open mode.
  */
 
 import { openGlobalCommandBar } from './commandBarFocus'
@@ -13,8 +14,9 @@ export function initDoubleShiftListener(): () => void {
   if (typeof window === 'undefined') return () => {}
 
   /*
-   * 网页页签里按下的那两下 Shift 走这条：guest preload 在页面里数好之后报上来
-   * （见 src/lib/doubleMod 与 electron/guestPreload）。宿主自己的键盘仍然走下面的监听。
+   * Shift presses inside a web tab go through this path: the guest preload counts
+   * them in the page and reports back (see src/lib/doubleMod and electron/guestPreload).
+   * The host's own keyboard still uses the listener below.
    */
   const offGuest = subscribeDoubleMod('Shift', () => {
     openGlobalCommandBar({ mode: ':', prefill: 'open ' })
@@ -22,13 +24,13 @@ export function initDoubleShiftListener(): () => void {
 
   const handleKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Shift') {
-      // 忽略持续长按 Shift 触发的 repeat 事件
+      // Ignore repeat events from holding Shift down
       if (e.repeat) return
 
       const now = Date.now()
       const delta = now - lastShiftTime
 
-      // 50ms <= delta <= 400ms 且期间未发生其他任何按键
+      // 50ms <= delta <= 400ms, with no other key pressed in between
       if (!hadInterveningKey && delta >= 50 && delta <= 400) {
         lastShiftTime = 0
         hadInterveningKey = false
@@ -41,7 +43,7 @@ export function initDoubleShiftListener(): () => void {
       lastShiftTime = now
       hadInterveningKey = false
     } else {
-      // 任何其他按键按下均重置双击判定，确保诸如 Shift+A 组合键不误触发
+      // Any other key resets the double-press detection, so a Shift+A combo does not fire it by mistake
       hadInterveningKey = true
       lastShiftTime = 0
     }

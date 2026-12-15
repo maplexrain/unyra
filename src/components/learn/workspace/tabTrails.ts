@@ -5,12 +5,13 @@ import { getNode } from '../../../learn/v4/selectors'
 import { nodePathOf } from '../../../learn/paths'
 
 /**
- * 同名页签的路径后缀（键 = 页签 id）。
+ * Path suffixes for same-name tabs (keyed by tab id).
  *
- * 两份文档可以叫同一个名字：两个节点各有一份「错题本」，两个目录各有一个 notes.md。
- * 页签上只看名字就分不清点哪个，而名字恰恰是页签唯一说得清的事。只在真有重名时给，
- * 避免把一种少见情况摊到每一次阅读上。后缀是「它住在哪儿」——节点类取节点到目标的
- * 路径（「极限/夹逼定理」），本地文件取所在目录。
+ * Two documents can share a name: two nodes each have a wrong-answer notebook, two directories
+ * each have a notes.md. The label alone cannot tell which tab was clicked, yet the name is all
+ * the tab can say. The suffix is added only on a real collision, so a rare case is not pushed
+ * onto every read. It says 'where it lives': node-type tabs use the node-to-target path
+ * ('Limits / Squeeze Theorem'), local files use their directory.
  */
 export function buildTabTrails(
   store: LearnStore,

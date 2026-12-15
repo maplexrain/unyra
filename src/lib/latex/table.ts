@@ -1,12 +1,13 @@
 /**
- * `tabular` 一族 → HTML 表格。
+ * `tabular` family → HTML tables.
  *
- * LaTeX 表格的骨架只有三样东西：列格式（`{lcr}` / `p{3cm}`）、行分隔 `\\`、列分隔 `&`。
- * 横线（`\hline`、booktabs 的三条 rule）不是画出来的，而是当作「表头到此为止」的信号：
- * 紧挨在一条横线下面的那一行如果是第一条数据行，它就是表头。
+ * A LaTeX table's skeleton has only three parts: column spec (`{lcr}` / `p{3cm}`), row separator
+ * `\\`, column separator `&`. Horizontal rules (`\hline`, the three booktabs rules) are not drawn;
+ * they act as a 'header ends here' signal: the first data row directly under a rule is the header.
  *
- * 单元格内容交给行内转换（inline.ts），因此单元格里的公式、粗体、引用照常工作；
- * 一眼认不出的东西（`\multicolumn` 之外的排版命令）按行内那套兜底规则处理。
+ * Cell content goes through inline conversion (inline.ts), so formulas, bold and links inside cells
+ * still work; unrecognized constructs (layout commands beyond `\multicolumn`) follow the inline
+ * fallback rules.
  */
 import type { Ctx } from './context'
 import { renderInline } from './inline'
@@ -18,7 +19,7 @@ import {
   skipWhitespace,
 } from './scanner'
 
-/** 块级表格线：遇到就记为「此处有一条横线」，同时从单元格文本里去掉 */
+/** Block-level table rule: record 'a horizontal rule is here' when hit, and strip it from cell text */
 const RULE_COMMANDS = new Set(['hline', 'toprule', 'midrule', 'bottomrule', 'cline', 'cmidrule', 'hdashline', 'Xhline', 'addlinespace'])
 
 function parseColumnSpec(spec: string): ('left' | 'center' | 'right')[] {
@@ -43,7 +44,7 @@ function parseColumnSpec(spec: string): ('left' | 'center' | 'right')[] {
       const group = readGroup(spec, skipWhitespace(spec, i + 1))
       i = group ? group.end : i + 1
     } else if (c === '*') {
-      // `*{3}{c}`：重复后面的列定义；这里只跳过，不展开（展开与否不影响列对齐）
+      // `*{3}{c}`: repeat the following column spec; skipped here only, not expanded (expansion does not affect column alignment)
       const times = readGroup(spec, skipWhitespace(spec, i + 1))
       const inner = times ? readGroup(spec, skipWhitespace(spec, times.end)) : null
       i = inner ? inner.end : i + 1
@@ -157,7 +158,7 @@ const ALIGN_CLASS: Record<string, string> = {
   right: 'text-right',
 }
 
-/** `inner` 从 `\begin{tabular}` 之后开始，**可能还带着列格式**（`{lcr}` / `{width}{lcr}`） */
+/** `inner` starts after `\begin{tabular}`, and **may still carry the column spec** (`{lcr}` / `{width}{lcr}`) */
 export function renderTable(inner: string, ctx: Ctx): string {
   let rest = inner
   let spec = ''
@@ -165,7 +166,7 @@ export function renderTable(inner: string, ctx: Ctx): string {
   if (first) {
     spec = first.value
     rest = rest.slice(first.end)
-    // tabular* / tabularx 是「宽度 + 列格式」两组，第二组才是列格式
+    // tabular* / tabularx carry two groups, 'width + column spec'; the second group is the column spec.
     const second = readGroup(rest, skipWhitespace(rest, 0))
     if (second && /^[lcrpmb|@{}>\s*]+$/.test(second.value.trim())) {
       spec = second.value

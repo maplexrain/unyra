@@ -1,14 +1,19 @@
 /**
- * work 的宿主管理器：一段 role 对话一个实例（useAgent 按 conversationId 持有，跨轮存活）。
+ * The work host manager: one instance per role conversation (held by useAgent per conversationId,
+ * alive across rounds).
  *
- * - role 侧通过 WorkSandboxApi 调 list/status/stop/create/kill/send；
- * - work 侧只有 HostSandboxApi：host.send 把交付写回 role 的 Work 通道；
- * - 多个 work 可并发；一个 work 同一时刻只跑一轮，运行中 send 进跳边界注入；
- * - work 没有人格、没有 role 的上下文；系统提示词每轮由 buildSystem 现拼，不读创建时快照。
+ * - The role side calls list/status/stop/create/kill/send through WorkSandboxApi;
+ * - The work side has only HostSandboxApi: host.send writes the delivery back to the role's Work
+ *   channel;
+ * - Multiple works may run concurrently; one work runs only one round at a time, an in-flight send
+ *   is injected at the jump boundary;
+ * - work has no persona, no role context; the system prompt is assembled fresh each round by
+ *   buildSystem, no creation-time snapshot read.
  *
- * 会话账本住在 Conversation.works 上（随 chat.json 落盘、随 role 对话删除消失）；
- * 管理器自己只留内存态：在跑句柄、注入队列。进程被杀后 running 复位为 interrupted
- * （registry 载入归一化），注入队列随进程消失。
+ * The session ledger lives on Conversation.works (persisted with chat.json, gone with the role
+ * conversation's deletion); the manager itself keeps only in-memory state: running handles,
+ * injection queues. After the process is killed, running resets to interrupted (registry load
+ * normalization), the injection queue vanishes with the process.
  */
 import { countTokens, type ReasoningEffort, type StreamFn } from '../../ai/types'
 import type { ResolvedProvider } from '../../ai/client'
@@ -31,29 +36,31 @@ import { loadImagesFor } from '../../learn/images'
 import { loadAttachTexts } from '../../learn/agent/transfer'
 
 const NAME_PATTERN = /^[^\s/\\:*?"<>|]{1,32}$/
-/** 一个未提交 task 最多把 work 强制唤醒几次 */
+/** Max times one unsubmitted task may force-wake the work */
 const MAX_TASK_FORCE_WAKES = 5
 /**
- * work 可继续复用的上下文上限（token）。到线就不再续派，由 `send` 在安全时删旧建新；
- * work 层没有压缩：满上下文只能弃用，不能把摘要塞回同一个 work。
+ * Context upper bound (token) the work can keep reusing. At the line it is no longer dispatched;
+ * `send` deletes the old one and creates a new one when safe. The work layer has no compaction:
+ * a full context can only be retired, not pushed a summary back into the same work.
  */
 export const WORK_CONTEXT_LIMIT = 100_000
 
 /**
- * work 回传给 role 的一条消息账：正文之外的全部协议字段。
- * 集中成一个类型，是因为 manager 与 learn/ops/host 两处实现必须同构（否则管理员面
- * 与运行时面行为分叉），共享一份形状比各自手写对象字面量可靠。
+ * One message ledger the work sends back to the role: all protocol fields beyond the body.
+ * Collected into one type because the manager and learn/ops/host implementations in two places
+ * must be isomorphic (otherwise the admin surface and runtime surface fork); sharing one shape is
+ * more reliable than each hand-writing an object literal.
  */
 export interface WorkDeliveryMeta {
   quoteMessageId?: string
   auto?: boolean
   extra?: ChannelExtra
   delivery?: DeliveryRecord
-  /** 回包性质：delivery（缺省）/ discuss / handoff */
+  /** Reply packet nature: delivery (default) / discuss / handoff */
   kind?: 'delivery' | 'discuss' | 'handoff'
-  /** 给 role 的内部笔记（为什么这么做、哪里绕了） */
+  /** Internal note for the role (why done this way, where the detour was) */
   internalNotes?: string
-  /** 派单时绑定的来源通道：由 work 自己带着走，role 据此路由 */
+  /** Source channel bound at dispatch: carried along by the work itself, the role routes by it */
   originContext?: WorkOriginContext
 }
 
@@ -64,49 +71,52 @@ export interface WorkTurnConfig {
   effort?: ReasoningEffort
   contextWindow: number
   /**
-   * work 的 api.ask：工作层不经过 role 的头脑，但问询要借 role 的身份落进它当前通道。
-   * 由宿主注入；没有就退回沙箱基座里 role 自己的 ask（通常更短命，不推荐）。
+   * work's api.ask: the work layer does not go through the role's mind, but the inquiry must
+   * enter the role's current channel under the role's identity. Injected by the host; absent falls
+   * back to the role's own ask in the sandbox base (usually shorter-lived, not recommended).
    */
   ask?: (workId: string, form: AskFormPayload, signal: AbortSignal) => Promise<unknown>
-  /** 这一轮 work 自己的记忆（按 work id 隔离）；由宿主注入 */
+  /** This round's work memory (isolated by work id); injected by the host */
   memory?: (workId: string) => MemoryOps
   /**
-   * 按 work 绑定的节点现造 exam 组。role 轮首的 exam 只属于 role 当前节点，
-   * 不能拿来给 work 用；work 节点不同或轮首没有节点时，必须在这里按 work.nodeId 重造。
+   * Build the exam group fresh by the node bound to the work. The role-round exam belongs only to
+   * the role's current node, cannot be reused for work; when the work node differs or there is no
+   * node at round start, it must be rebuilt here by work.nodeId.
    */
   examFor?: (nodeId: string) => Parameters<typeof createExecuteTools>[0]['exam']
-  /** 按 work 绑定的节点现造 tmp 作用域；不注入时沿用 role 轮首那份 */
+  /** Build the tmp scope fresh by the node bound to the work; when not injected, reuse the role round-start copy */
   tmpFor?: (nodeId: string) => Parameters<typeof createExecuteTools>[0]['tmp']
-  /** 实体在 work 固有面之外追加的 API 组（见 AgentProfile.apiAdditions） */
+  /** API groups added by the entity beyond work's inherent surface (see AgentProfile.apiAdditions) */
   apiAdditions?: readonly string[]
 }
 
 export interface WorkManagerDeps {
   roleId: AgentProfileId
-  /** 外部智能体的 work 只保留固有 API 面；额外能力走 apiAdditions */
+  /** An external agent's work keeps only the inherent API surface; extra capability goes through apiAdditions */
   external?: boolean
-  /** role 的显示名：写进 Work 通道的元信息，避免模型/界面只看到 role id */
+  /** The role's display name: written into the Work channel metadata, so the model/UI does not see only the role id */
   roleName?: string
   roleConversationId: string
   goalId?: string
   getWorks: () => WorkSession[]
   setWorks: (update: (prev: WorkSession[]) => WorkSession[]) => void
-  /** 每轮取当前提示词文件顺序现拼的系统提示词（无任何人设）；第二参为实体追加 API 组 */
+  /** The system prompt assembled fresh each round from the current prompt-file order (no persona); the second arg is the entity's added API groups */
   buildSystem: (roleId: AgentProfileId, apiAdditions?: readonly string[]) => string
-  /** role 会话里按 messageId 找一条用户消息（转发用） */
+  /** Find a user message in the role session by messageId (for forwarding) */
   roleMessage: (messageId: string) => ConversationMessage | null
-  /** 把一条 outbound work 通道消息记到 role 的通道流水 */
+  /** Record one outbound work channel message into the role's channel stream */
   appendOutbound: (work: WorkSession, text: string, meta: WorkDeliveryMeta) => void
-  /** host.send / 自动兜底：把交付写回 role（宿主负责写通道 + 注入/起轮） */
+  /** host.send / automatic fallback: write the delivery back to the role (the host owns channel write + injection/round start) */
   deliverToRole: (work: WorkSession, text: string, meta: WorkDeliveryMeta) => void
   /**
-   * 本轮 loop 的来源通道（Runtime 绑定）：派单时快照到 WorkSession.origin，
-   * work 回包时原样带回。宿主不注入时退回 work 自己的 link 快照。
+   * This loop's source channel (bound by Runtime): snapshotted to WorkSession.origin at dispatch,
+   * carried back verbatim in the work reply. When the host does not inject, fall back to the work's
+   * own link snapshot.
    */
   originOf?: () => WorkOriginContext | null
-  /** 按该 role 的注册表解析工作流；不注入时带 workflow 的 send 失败 */
+  /** Resolve the workflow by that role's registry; a send with workflow fails when not injected */
   resolveWorkflow?: (id: string) => WorkflowDefinition | null
-  /** 当前会话的通道强关联（本 work 创建时拷一份快照，决定面板出现在哪条通道） */
+  /** This session's strong channel association (a snapshot copied at this work's creation, deciding which channel the panel appears on) */
   link?: () => ChannelLink | undefined
   onEvent?: (workId: string, runId: string, e: AgentEvent) => void
   onRunEnd?: (workId: string, runId: string) => void
@@ -118,36 +128,37 @@ export interface WorkManager {
   setTurn(config: WorkTurnConfig): void
   abortAll(): void
   hasRunning(): boolean
-  /** UI 专用：暂停当前轮，保留 work 与 task；状态记为 paused，可用 start 继续。 */
+  /** UI only: pause the current round, keep work and task; state recorded as paused, resumable via start. */
   pause(id: string): WorkCallResult
-  /** UI 专用：对暂停 / 停止 / 空闲的 work 下发一条继续指令并重新开跑。 */
+  /** UI only: send a continue instruction to a paused / stopped / idle work and run again. */
   start(id: string, text?: string): WorkCallResult
   /**
-   * UI 专用：带终止声明的停止。先关闭当前 loop，再把声明作为 Work 通道消息
-   * 发给 role 并激活它；没有声明时调用方应走 api.stop（强制终止，不通知 role）。
+   * UI only: stop with a termination statement. Close the current loop first, then send the
+   * statement as a Work channel message to the role and activate it; without a statement the caller
+   * should use api.stop (hard terminate, no role notification).
    */
   stopWithStatement(id: string, statement: string): WorkCallResult
 }
 
 interface PendingInjection {
   text: string
-  /** 被注入的任务消息：等当前一段 parts 落库之后再 append，保持 user/assistant 的真实顺序 */
+  /** The injected task message: append after the current parts land, preserving the real user/assistant order */
   message: ConversationMessage
 }
 
 interface RunHandle {
   runId: string
   ctrl: AbortController
-  /** role 在跑动中补的指令，连同任务消息一起排队 */
+  /** Instructions the role added mid-run, queued together with the task message */
   injections: PendingInjection[]
   stopRequested: boolean
-  /** 用户写下的终止声明；有它时收口说明写成「用户终止」，不是 role 强制停止 */
+  /** The user's written termination statement; with it, the closing note reads "user terminated", not role hard stop */
   stopStatement?: string
-  /** UI 暂停：停止本轮但保留 work 与 task，收口状态记 paused */
+  /** UI pause: stop this round but keep work and task; closing state recorded as paused */
   pauseRequested: boolean
-  /** 宿主级联停止（role 停止 / 卸载）导致的中断，不要再反过来给 role 上报 */
+  /** Interruption caused by host-level cascade stop (role stop / unload); do not report back to the role */
   hostAborted: boolean
-  /** 本轮是否已经显式 host.send */
+  /** Whether this round has already explicitly host.sent */
   delivered: boolean
   startedAt: number
 }
@@ -160,7 +171,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
     deps.setWorks((prev) => (prev.some((w) => w.id === next.id) ? prev.map((w) => (w.id === next.id ? next : w)) : [...prev, next]))
   }
 
-  /** id 是主口径；显示名只允许在 send 时做**唯一同名**兜底 */
+  /** id is the primary criterion; the display name is allowed only as a **unique same-name** fallback at send time */
   const find = (raw: string): WorkSession | null => {
     const id = raw.trim()
     return deps.getWorks().find((w) => w.id === id) ?? null
@@ -194,9 +205,10 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       if (!text) return { ok: false, code: 'WORK_SEND_EMPTY', error: 'host.send 需要 text' }
 
       /*
-       * 回包性质决定它算不算「交付」：discuss（商量 / 反驳 / 请示）与 handoff（干不了、
-       * 申请转交）都要回到 role 的上下文里，但**不能**把 handle.delivered 标成 true，
-       * 否则 role 会以为任务已经收口，用户再也等不到最终答复。
+       * The reply packet nature decides whether it counts as "delivery": discuss (consult / rebuttal /
+       * request) and handoff (cannot do it, request transfer) must go back into the role's context, but
+       * **must not** mark handle.delivered true, otherwise the role thinks the task is closed and the
+       * user never gets a final answer.
        */
       const kind = input.kind === 'discuss' || input.kind === 'handoff' ? input.kind : 'delivery'
       if (kind === 'handoff' && !input.handoff?.missingCapability?.trim()) {
@@ -208,9 +220,10 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       }
 
       /*
-       * 交付并入回传（入参强校验在调用口，不在提示词）：
-       * 校验失败当场回结构化错误码，模型 rexecute 一次就能改对；通过后与本 work 的
-       * 累计账合并，正文末尾追加清单，role 才知道可以用 chat.send({ deliveryFrom }) 转发。
+       * Delivery merged into the return packet (strong validation at the call mouth, not in the
+       * prompt): validation failure returns a structured code on the spot, the model re-executes once
+       * to fix it; on pass it merges with this work's cumulative ledger, appends the list to the body
+       * end, and the role knows it can forward via chat.send({ deliveryFrom }).
        */
       const checked = input.delivery === undefined ? null : validateDeliverySubmission(input.delivery)
       if (checked && !checked.ok) return { ok: false, code: 'DELIVERY_SCHEMA_INVALID', error: checked.error }
@@ -223,7 +236,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
           added,
         )
       }
-      // 单条消息只挂本次 diff；work.delivery 仍保留累计账，避免 role 转发时旧项重生。
+      // A single message carries only this diff; work.delivery keeps the cumulative ledger, so old items do not resurface when the role forwards.
       const diff = added && merged ? deliveryDiff(before, merged) : undefined
       const shown = diff && hasDelivery(diff) ? diff : undefined
       const body = shown ? text + '\n\n' + renderDeliveryManifest(shown) : text
@@ -238,7 +251,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
           ...(merged ? { delivery: merged } : {}),
         }))
       } else {
-        // 商量 / 转交只是这条线的一份进展，不覆盖上一份交付正文，也不改 delivered
+        // discuss / handoff is just one progress on this line, does not overwrite the previous delivery body, nor change delivered
         patch(workId, (w) => ({ ...w, lastActiveAt: Date.now(), ...(merged ? { delivery: merged } : {}) }))
       }
       deps.deliverToRole(work, body, {
@@ -270,22 +283,24 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
 
   const workSandbox = (cfg: WorkTurnConfig, work: WorkSession) => {
     /*
-     * 提示词里的 apiBrief 与实际门面必须同一份：没绑定节点时 exam 组不会装配，
-     * 能力面也要同步摘掉，否则又变成「提示词说有、api.exam 调不到」。
+     * The apiBrief in the prompt and the actual facade must be the same copy: with no bound node the
+     * exam group is not assembled, and the capability surface must be dropped in step — otherwise it
+     * becomes "prompt says it exists, api.exam cannot be called" again.
      */
     const allow = workRuntimeApiAllow(deps.roleId, cfg.apiAdditions, { sharedOnly: deps.external })
     const effectiveAllow = work.nodeId ? allow : allow.filter((group) => group !== 'exam')
     return {
     ...cfg.sandbox,
     /*
-     * exam / tmp 按**这个 work 的节点**重造，不能沿用 role 轮首的快照：
-     * role 那一轮可能没在看节点，而 work 的任务正文里明确写了 node=…。
-     * 没绑定节点时，tmp 退到 `work:<id>` 这个稳定作用域，至少不会随 role 换节点而丢。
+     * exam / tmp are rebuilt by **this work's node**, the role round-start snapshot cannot be reused:
+     * that role round may not be looking at a node, while the work task body explicitly writes
+     * node=…. When no node is bound, tmp falls back to the stable scope `work:<id>`, at least not
+     * lost when the role switches nodes.
      */
     ...(work.nodeId && cfg.examFor ? { exam: cfg.examFor(work.nodeId) } : {}),
     ...(cfg.tmpFor ? { tmp: cfg.tmpFor(work.nodeId ?? 'work:' + work.id) } : {}),
-    // work 不能再派 work、不能发通道、不能审批外部路径；这些组即使基座里有也被 apiAllow 挡死，
-    // 这里再把注入字段清掉，避免 buildApi 装配出空壳。
+    // work cannot dispatch work further down, cannot send channels, cannot approve external paths; even if these groups exist in the base they are blocked dead by apiAllow,
+    // here the injection fields are cleared again, so buildApi does not assemble an empty shell.
     work: undefined,
     chat: undefined,
     permission: undefined,
@@ -298,7 +313,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       () => crypto.randomUUID(),
     ),
     ...(cfg.ask ? { ask: (form: AskFormPayload) => cfg.ask!(work.id, form, running.get(work.id)?.ctrl.signal ?? new AbortController().signal) } : {}),
-    // wait 与 ask 一样用 work 自己的 run 信号：role 轮早已结束，不能拿 role 的 ctrl 当命。
+    // wait, like ask, uses work's own run signal: the role round ended long ago, the role's ctrl cannot be relied on as life-or-death.
     wait: (ms: number) =>
       new Promise<void>((resolve, reject) => {
         const signal = running.get(work.id)?.ctrl.signal
@@ -322,15 +337,16 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       }),
     apiAllow: effectiveAllow,
     apiBrief: apiBriefForGroups(effectiveAllow),
-    // role 的 node 只读白名单不能漏进 work：work 要按自己的领域面继续可写
-    // userInfo 只给 work 读：画像的写入仍归 role / 用户，不由执行层改。
+    // The role's node read-only whitelist must not leak into work: work must stay writable along its own domain surface.
+    // userInfo is given to work read-only: profile writes still belong to the role / user, not changed by the execution layer.
     apiMethods: { userInfo: ['get'] },
     }
   }
 
   /**
-   * work 异常终止时的系统上报：不是用户/role 主动叫停，role 必须知道这轮没有正常交付。
-   * 它走普通 Work 通道消息，role 空闲就起一轮、在跑就在跳边界注入。
+   * System report on abnormal work termination: not a user/role stop-by-choice, the role must know
+   * this round did not deliver normally. It goes through an ordinary Work channel message: the role
+   * starts a round when idle, injects at the jump boundary when running.
    */
   const reportAbnormal = (work: WorkSession, issue: string, kind: 'error' | 'interrupted' | 'incomplete' | 'unavailable'): void => {
     const label =
@@ -380,7 +396,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
   const drive = async (cfg: WorkTurnConfig, work: WorkSession, handle: RunHandle): Promise<void> => {
     let outcome: WorkRunOutcome
     try {
-      // role 转发来的图片 / 文件正文必须随 work 历史一起还原，否则 work 只看到文件名。
+      // Images / file bodies forwarded by the role must be restored together with the work history, otherwise work sees only file names.
       const [images, files] = await Promise.all([
         loadImagesFor(work.messages),
         loadAttachTexts(work.messages),
@@ -407,7 +423,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
           }
           deps.onEvent?.(work.id, handle.runId, e)
         },
-        // 每完成一次请求就更新 live 账，右栏不用等整个 loop 收口
+        // The live ledger is updated after each completed request, so the right panel need not wait for the whole loop to close.
         onUsage: (usage) => {
           patch(work.id, (w) => ({ ...w, runUsage: usage, lastActiveAt: Date.now() }))
         },
@@ -418,9 +434,10 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
           },
           flush: (ps) => flushParts(work.id, ps),
           /*
-           * 任务消息不能在 send 时先落库：当前这一轮可能还有 parts 没 flush，
-           * 先落会变成「user 任务在 assistant 回复之前」，下一次还原历史时前缀就分叉了。
-           * 这里等 flush 完再 append，保证落库顺序与实发顺序一致。
+           * The task message must not land at send time: this round may still have unflushed parts;
+           * landing first becomes "user task before assistant reply", and the prefix forks on the next
+           * history restore. Here we append after flush completes, keeping the persisted order consistent
+           * with the actual send order.
            */
           append: (injection) => injection.commit?.(),
         },
@@ -479,16 +496,18 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
     }))
     if (outcome.parts.length) flushParts(work.id, outcome.parts, outcome.usage ?? undefined)
     /*
-     * 收口时还排着的注入没有机会再进跳边界：按「先 assistant 收口、再 user 任务」的顺序
-     * 补落库，至少不把任务和已经实发的回复倒过来；下一轮 send 可以接着处理它们。
+     * Injections still queued at close have no chance to enter the jump boundary again: persist them
+     * in the order "assistant closes first, then user task", at least not reversing the task and the
+     * already-sent reply; next round's send can keep processing them.
      */
     for (const pending of handle.injections.splice(0)) appendMessage(work.id, pending.message)
     deps.onRunEnd?.(work.id, handle.runId)
 
     /*
-     * 未提交 task 的强制唤醒：模型正常收口 / 输出不完整时，只要 task 还 open，
-     * 就把提醒作为一条新的 user 消息落进历史并再跑一轮。一个 task 最多 5 次；
-     * 第 6 次收口仍没提交时按异常上报，不再无限循环。主动停止 / 级联中断不唤醒。
+     * Forced wake-up for an unsubmitted task: when the model closes normally / output is incomplete,
+     * as long as the task is still open, the reminder lands in history as a new user message and
+     * another round runs. At most 5 times per task; on the 6th close still unsubmitted, report as
+     * abnormal and stop looping infinitely. Active stop / cascade interruption do not wake.
      */
     const latestAfterRun = deps.getWorks().find((w) => w.id === work.id) ?? work
     const openTask = latestAfterRun.task?.status === 'open' ? latestAfterRun.task : null
@@ -523,7 +542,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       return
     }
 
-    // host.send 是主路径；漏了就把最后一段正文自动回传（标记 auto），role 仍能收口。
+    // host.send is the main path; if missed, the last body segment is auto-returned (marked auto), the role can still close.
     if (!handle.delivered && !handle.stopRequested && outcome.delivery && outcome.status !== 'interrupted' && outcome.status !== 'error') {
       const latest = deps.getWorks().find((w) => w.id === work.id) ?? work
       deps.deliverToRole(latest, outcome.delivery, {
@@ -533,10 +552,11 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
     }
 
     /*
-     * 异常终止与「用户/role 主动停止」分开：主动停止已经由 stopWithStatement / api.stop
-     * 负责（后者明确不通知 role），只有出错、非主动中断、输出不完整或无法启动才由系统
-     * 自动上报，避免停止操作反过来又激活 role。hostAborted 是 role 停止 / 页面卸载时
-     * 的级联中断，也排除。
+     * Abnormal termination is separated from "user/role active stop": active stop is already handled
+     * by stopWithStatement / api.stop (the latter explicitly does not notify the role); only errors,
+     * non-active interruption, incomplete output, or failure to start are auto-reported by the
+     * system, so the stop operation does not in turn activate the role. hostAborted is the cascade
+     * interruption on role stop / page unload, also excluded.
      */
     if (
       !handle.stopRequested &&
@@ -552,7 +572,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
     }
   }
 
-  /** 建 work 的唯一入口：api.create 与「上下文满后安全回收」共用同一套校验 */
+  /** The single entry for creating work: api.create and "safe reclaim after context full" share the same validation */
   const createWork = (input?: WorkCreateInput): WorkCallResult => {
     const raw = input?.name?.trim()
     if (raw && !NAME_PATTERN.test(raw)) {
@@ -582,9 +602,10 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
     }
     save(work)
     /*
-     * 回执必须与账本一致：setWorks 在「会话不在当前 store」时是静默 no-op，
-     * 以前这里照样回 ok:true，role 拿着 id 立刻 list/send 就 WORK_NOT_FOUND。
-     * 现在落库后当场回读；看不见就报失败，让 role 知道要修的是通道而不是 id。
+     * The receipt must match the ledger: setWorks is a silent no-op when "the conversation is not in
+     * the current store"; previously it still returned ok:true here, and the role holding the id
+     * immediately list/send got WORK_NOT_FOUND. Now it reads back on the spot after persisting;
+     * invisible reports failure, so the role knows what to fix is the channel, not the id.
      */
     if (!deps.getWorks().some((w) => w.id === work.id)) {
       return {
@@ -651,7 +672,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
     kill: (id: string): WorkCallResult => {
       const w = find(id)
       if (!w) return { ok: false, error: '没有 id 为「' + id + '」的 work' }
-      // 删除会丢掉在跑轮的产物与未提交 task：先拒绝，等收口或显式停止后再删
+      // Deletion discards in-flight round products and unsubmitted tasks: reject first, delete after close or explicit stop.
       if (running.has(w.id)) {
         return { ok: false, error: 'work「' + w.name + '」正在运行；先等它收口或 stop，再删除。' }
       }
@@ -668,7 +689,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
     send: (input: WorkSendInput): WorkCallResult => {
       let w = find(input.id)
       if (!w) {
-        // id 是主口径；显示名只在恰好一个 work 同名时兜底，重名拒绝，避免静默发错人。
+        // id is the primary criterion; the display name falls back only when exactly one work shares the name, duplicate names are rejected, avoiding silently sending to the wrong person.
         const key = String(input.id ?? '').trim()
         const named = key ? deps.getWorks().filter((x) => x.name === key) : []
         if (named.length === 1) w = named[0]
@@ -683,9 +704,10 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       }
       const text = (input.text ?? '').trim()
       /*
-       * work 的节点绑定：显式 nodeId 优先，其次从任务正文的 `node=<uuid>` 捕获
-       * （内容生成指令就这么写），最后沿用 work 已绑定的节点。work 的 exam / tmp
-       * 都按它装配；不绑定就是真的没有能力，而不是给一个调用必失败的空壳。
+       * Work node binding: explicit nodeId first, then capture from `node=<uuid>` in the task body
+       * (that is how content-generation instructions are written), finally reuse the node already
+       * bound to the work. Work's exam / tmp are all assembled per it; unbound means truly no
+       * capability, not handing an empty shell that fails on every call.
        */
       const nodeFromText = text.match(
         /node\s*=\s*["']?([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/,
@@ -701,22 +723,24 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
         w = { ...w, nodeId: boundNodeId }
       }
       /*
-       * 原话透传：`refMessageIds` 里的消息原文由宿主原样带过去（role 改不了），
-       * `text` 只作补充。`messageId` 是单条旧口径，并入同一条通道，老提示词不失效。
+       * Original-word pass-through: the original text of messages in `refMessageIds` is carried over
+       * verbatim by the host (the role cannot change it), `text` is supplement only. `messageId` is the
+       * single-message legacy criterion, merged into the same channel, old prompts stay valid.
        */
       const refIds = normalizeRefMessageIds({ refMessageIds: input.refMessageIds, messageId: input.messageId })
       const quoted: ConversationMessage[] = []
       for (const id of refIds) {
         const message = deps.roleMessage(id)
         if (!message) {
-          /* 引用找不到 ≠ 空派活：旧码 WORK_SEND_EMPTY 会让 role 补一段正文重试，仍然失败 */
+          /* Reference not found ≠ empty dispatch: the old WORK_SEND_EMPTY code made the role add a body and retry, still failing */
           return { ok: false, code: 'WORK_REF_NOT_FOUND', error: '当前 role 会话里找不到消息「' + id + '」；refMessageIds 只能引用本会话的消息 id，不确定就把用户原话写进 text 再派单。' }
         }
         quoted.push(message)
       }
       /*
-       * role 也可能不改写正文、只把用户原话通过 refMessageIds 带过来：这时 node=…
-       * 在引用消息里。补一次扫描，否则 work 有任务却拿不到节点，exam / tmp 又变空。
+       * The role may also not rewrite the body and just bring the user's original words through
+       * refMessageIds: then node=… is in the referenced message. Scan once more, otherwise the work has
+       * a task but no node, and exam / tmp go empty again.
        */
       if (!w.nodeId) {
         const quotedText = quoted
@@ -761,9 +785,11 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       }
 
       /*
-       * 上下文满 100k：work 层不压缩，只能弃用。删除前必须确认它不在跑、也没有未提交
-       * task——这两样都会随删除一起丢。安全时删旧建新，本次派单落到新 work（名字沿用，
-       * 回执的 id 是新的）；不安全时拒绝，让 role 先收口/提交或显式停止。
+       * Context full at 100k: the work layer does not compact, it can only retire. Before deletion it
+       * must confirm the work is not running and has no unsubmitted task — both are discarded with the
+       * deletion. When safe, delete the old and create the new; this dispatch lands on the new work
+       * (name kept, receipt id is new); when unsafe, reject, and let the role close/submit or stop
+       * explicitly first.
        */
       let recycledFrom: string | undefined
       const contextTokens = workContextTokens(w)
@@ -798,14 +824,15 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       }
 
       if (workflowTask) {
-        // 先落 task 再落消息：消息一进入 history，模型就能看到对应清单
+        // Persist the task before the message: once the message enters history, the model sees the matching list.
         patch(w.id, (cur) => ({ ...cur, task: workflowTask, lastActiveAt: Date.now() }))
       }
 
       /*
-       * 来源上下文：Runtime 在本轮 loop 里绑定（哪条通道喊的这一轮）。
-       * 派单时快照到 WorkSession.origin，之后 work 每一次 host.send 都把它原样带回，
-       * role 于是永远知道「这条任务该回哪条通道」——不再靠翻最近一条入站消息猜。
+       * Source context: bound by Runtime in this round's loop (which channel called this round).
+       * Snapshotted to WorkSession.origin at dispatch; afterward every work host.send carries it back
+       * verbatim, so the role always knows "which channel this task should go back to" — no longer
+       * guessing from the latest inbound message.
        */
       const boundOrigin: WorkOriginContext | null =
         deps.originOf?.() ?? null
@@ -826,8 +853,9 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
           '」落好，上面的清单就是唯一任务；这段正文只是补充，不要再 task.create 另建一条。】\n'
         : ''
       /*
-       * 双区块正文（见 roleWork/inboundBody）：用户原话在前（宿主原样渲染，role 改不了），
-       * role 的补充在后。role 忘写补充也照样能派单，只是 work 看到的就是纯原话。
+       * Two-block body (see roleWork/inboundBody): user original words first (rendered verbatim by the
+       * host, the role cannot change them), role supplement after. The role can still dispatch even if
+       * it forgets the supplement; work just sees the pure original words.
        */
       const body = buildWorkInboundBody({
         roleText:
@@ -851,7 +879,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
           originContext: origin,
           replyMode: origin.replyMode,
         },
-        // 引用消息的附件全部并进来：work 要能直接读用户发的图 / 文件，不必再向 role 索要
+        // Merge in all referenced messages' attachments: work must read the user's images / files directly, no need to ask the role again.
         ...(quoted.some((m) => m.images?.length)
           ? { images: quoted.flatMap((m) => m.images ?? []) }
           : {}),
@@ -865,8 +893,8 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
       deps.appendOutbound(w, body, { ...(quoted[0] ? { quoteMessageId: quoted[0].id } : {}) })
       const recycled = recycledFrom ? { recycledFrom } : {}
       if (handle) {
-        // 运行中：任务消息不能先落库，和注入一起排队；到跳边界 flush 完当前 parts 再 append。
-        // 否则本次已实发的 assistant 消息会被新任务挤到后面，下次重建历史时前缀从中间分叉。
+        // Running: the task message cannot land first, it queues with the injection; append at the jump boundary after the current parts flush.
+        // otherwise this already-sent assistant message gets pushed behind the new task, and the prefix forks mid-way on the next history rebuild.
         handle.injections.push({ text: body, message: task })
         patch(w.id, (cur) => ({ ...cur, lastActiveAt: Date.now() }))
         return { ok: true, id: w.id, name: w.name, mode: 'queued', ...recycled }
@@ -956,7 +984,7 @@ export function createWorkManager(deps: WorkManagerDeps): WorkManager {
   }
 }
 
-/** 从 work 的历史里读上下文占用：优先实时 runUsage，其次最近一条带 usage 的 assistant 消息 */
+/** Read context occupancy from the work history: prefer the live runUsage, then the latest assistant message carrying usage */
 export function workContextTokens(w: WorkSession): number {
   const live = w.runUsage?.contextTokens
   if (typeof live === 'number' && live > 0) return live
@@ -964,7 +992,7 @@ export function workContextTokens(w: WorkSession): number {
     const used = w.messages[i]?.usage?.contextTokens
     if (typeof used === 'number' && used > 0) return used
   }
-  // 没有任何服务端 usage（本地假流 / 个别中转）时按字符粗估；宁大勿小，避免误复用满上下文
+  // No server usage at all (local fake stream / some relays): coarse char estimate; err large rather than small, avoiding mistakenly reusing a full context.
   const body = w.messages.map((m) => m.parts.map(partTextOf).join('\n')).join('\n')
   return countTokens(w.systemPrompt) + countTokens(body)
 }

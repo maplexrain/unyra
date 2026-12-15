@@ -1,13 +1,17 @@
 /**
- * 视频页签·左侧浮层（VideoStudyTab 拆分模块）：
- * 按 Tab 展开/收起：
- * - 高度收缩：top-[40px] bottom-[56px]，彻底避开顶部标题栏与底部控制栏，防止重叠；
- * - 样式：无圆角、无边框、无遮罩渐变，背景模糊降至 2px；
- * - 三行垂直切分，高度权重比为 1:1:1，均分高度（1选集列表，1字幕列表，1视频分段）。
+ * Video tab · left overlay (VideoStudyTab split module):
+ * expanded / collapsed by tab:
+ * - Height shrink: top-[40px] bottom-[56px], fully clearing the top title bar and bottom
+ *   control bar to avoid overlap;
+ * - Style: no radius, no border, no mask gradient, background blur down to 2px;
+ * - Three vertical rows split, height weight ratio 1:1:1, equal height (1 episode list, 1
+ *   subtitle list, 1 video chapters).
  *
- * 原样搬自 VideoStudyTab.tsx 的 leftOverlay 区块（注释一并带走），收成逐项 props
- * 的展示组件；切来源/seek/生成分段走门面内联回调——onResolveSource 由门面补上
- * video.fields 再走 runResolve；三块列表挂点 ref 由 useVideoStudy 拥有、递进来挂。
+ * Moved over unchanged from the leftOverlay block in VideoStudyTab.tsx (comments came with it),
+ * reduced to a presentational component with props item by item; source switch / seek /
+ * chapter generation go through facade inline callbacks — onResolveSource has video.fields
+ * filled by the facade before runResolve; the three list mount refs are owned by useVideoStudy
+ * and passed in to mount.
  */
 
 import type { RefObject } from 'react'
@@ -19,41 +23,41 @@ import type { TranscriptSegment, VideoSource } from '../../video/types'
 import type { VideoChapter } from '../../learn/types'
 
 interface Props {
-  /** 浮层是否展开（Tab 切换 / 播放器按钮切换） */
+  /** Whether the overlay is expanded (tab switch / player button switch) */
   open: boolean
-  /** 当前解析结果：选集/分页列表与标题 */
+  /** Current resolution result: episode / page list and title */
   source: VideoSource | null
-  /** 解析中：切换选集/分页的按钮禁用 */
+  /** Resolving: disable the episode / page switch buttons */
   busy: boolean
-  /** 转录段 */
+  /** Transcript segment */
   segments: TranscriptSegment[]
-  /** 当前播放落在哪一行字幕 */
+  /** Which subtitle row the playback is on */
   activeIdx: number
-  /** 当前来源的分段行 */
+  /** Current source's chapter rows */
   chapterRows: VideoChapter[]
-  /** 当前播放落在哪个分段 */
+  /** Which chapter playback falls in */
   activeChapterIdx: number
-  /** 分段生成中（禁点、转圈） */
+  /** Chapters generating (disabled, spinner) */
   chaptersBusy: boolean
-  /** 转录字幕总字符数：用于限制 50,000 字符防爆破上下文 */
+  /** Total transcript subtitle character count: used to cap 50,000 chars to avoid context explosion */
   totalTranscriptChars: number
-  /** 有没有可用字幕 */
+  /** Whether usable subtitles exist */
   hasTranscript: boolean
-  /** 字幕获取失败/缺失的提示话术；null = 没有额外提示 */
+  /** Notice copy for subtitle fetch failure / missing; null = no extra notice */
   transcriptNote: string | null
-  /** 字幕列表滚动容器挂点：字幕行跟随定位滚动用 */
+  /** Subtitle list scroll-container mount point: used for subtitle-follow scrolling */
   listRef: RefObject<HTMLDivElement | null>
-  /** 字幕行挂点（按行序） */
+  /** Subtitle row mount point (by row order) */
   rowRefs: RefObject<Array<HTMLDivElement | null>>
-  /** 分段列表容器挂点 */
+  /** Chapter list container mount point */
   chapterListRef: RefObject<HTMLDivElement | null>
-  /** 收起浮层 */
+  /** Collapse the overlay */
   onClose: () => void
-  /** 切换到某条来源（合集项 / 分 P）：门面补上 video.fields 再走 runResolve */
+  /** Switch to a source (collection item / split P): the facade fills video.fields then runs runResolve */
   onResolveSource: (source: string) => void
-  /** 跳转到指定毫秒 */
+  /** Jump to the given millisecond */
   onSeekMs: (ms: number) => void
-  /** 手动生成分段或重新分段 */
+  /** Manually generate chapters or re-chapter */
   onRunChapters: (force?: boolean) => void
 }
 
@@ -85,7 +89,7 @@ export default function VideoStudySidebar({
       }
       onPointerDown={(e) => e.stopPropagation()}
     >
-      {/* 第一行（权重 1）：选集列表 */}
+      {/* First row (weight 1): episode list */}
       <div className="flex flex-1 min-h-0 flex-col bg-white/[0.02]">
         <div className="flex shrink-0 items-center justify-between px-3 pt-2 pb-1 bg-white/[0.02]">
           <div className="flex items-center gap-1.5 min-w-0">
@@ -183,7 +187,7 @@ export default function VideoStudySidebar({
         </div>
       </div>
 
-      {/* 第二行（权重 1）：字幕列表 */}
+      {/* Second row (weight 1): subtitle list */}
       <div className="flex flex-1 min-h-0 flex-col border-t border-white/10">
         <div className="flex shrink-0 items-center justify-between px-3 pt-2 pb-1 bg-white/[0.02]">
           <div className="flex items-center gap-1.5 min-w-0">
@@ -236,7 +240,7 @@ export default function VideoStudySidebar({
         </div>
       </div>
 
-      {/* 第三行（权重 1）：视频分段 */}
+      {/* Third row (weight 1): video chapters */}
       <div className="flex flex-1 min-h-0 flex-col border-t border-white/10 bg-white/[0.01]">
         <div className="flex shrink-0 items-center justify-between px-3 pt-2 pb-1 bg-white/[0.02]">
           <div className="flex items-center gap-1.5 min-w-0">

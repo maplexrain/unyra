@@ -1,9 +1,10 @@
 /**
- * 网页翻译与动态监听机制（拆自 WebTabLayer）：
- * 整页双语翻译、划词翻译、对照开关、译文清除，以及 MutationObserver
- * 动态内容监听（滚动加载 / SPA 跳转后的增量翻译）。「正在翻译」状态与
- * 提示 toast 也在这里；主进程右键菜单发起的翻译指令订阅同样归此。
- * 宿主侧（WebTabLayer）只消费返回的状态与回调。
+ * Web translation and dynamic listening mechanism (split out of WebTabLayer): whole-page
+ * bilingual translation, selection translation, side-by-side toggle, clearing translations,
+ * and MutationObserver dynamic-content listening (incremental translation after scroll
+ * loading / SPA navigation). The 'translating' state and prompt toast live here too;
+ * subscription to translation commands initiated by the main-process context menu belongs
+ * here as well. The host side (WebTabLayer) only consumes the returned state and callbacks.
  */
 import { useEffect, useRef, useState } from 'react'
 import { isElectron, native, type WebTranslatePayload } from '../../../lib/native'
@@ -24,7 +25,7 @@ import {
 import type { WebTab } from './WebTabLayer'
 import type { PageTranslateProgress } from './webTranslateProgress'
 
-/** 翻译机制需要的宿主数据：右键翻译指令按 wcId 反查不到元素时，兜底落到当前页签 */
+/** Host data needed by the translation mechanism: when a right-click translate command cannot look up an element by wcId, fall back to the current tab */
 export interface WebTranslateDeps {
   tabs: WebTab[]
   active: WebTab | null
@@ -32,12 +33,12 @@ export interface WebTranslateDeps {
 
 export function useWebTranslate({ tabs, active }: WebTranslateDeps) {
   const [translatingTabId, setTranslatingTabId] = useState<string | null>(null)
-  /** 每个页签最近一次整页翻译的进度：派发完不能清，左侧工具栏要一直能看到做到哪了 */
+  /** Progress of the last whole-page translation per tab: do not clear after dispatch; the left toolbar must keep showing how far it got */
   const [pageProgress, setPageProgress] = useState<Record<string, PageTranslateProgress>>({})
   const [transToast, setTransToast] = useState<string | null>(null)
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  // 每次整页翻译 / 清除 / 导航都换一个 run；旧任务的回调不能覆盖新状态
+  // Each whole-page translate / clear / navigation swaps in a new run; old task callbacks must not overwrite the new state
   const pageRunRef = useRef<Map<string, number>>(new Map())
   const beginRun = (tabId: string): number => {
     const run = (pageRunRef.current.get(tabId) ?? 0) + 1
@@ -66,7 +67,7 @@ export function useWebTranslate({ tabs, active }: WebTranslateDeps) {
     })
   }
 
-  // 记录开启动态内容变动监听的页签及所使用的翻译引擎
+  // Record tabs that have dynamic-content change listening enabled and the translation engine used
   const observingMapRef = useRef<Map<string, { engine: TranslationEngine }>>(new Map())
   const [observingTabIds, setObservingTabIds] = useState<Set<string>>(new Set())
 
@@ -78,7 +79,7 @@ export function useWebTranslate({ tabs, active }: WebTranslateDeps) {
     }, 3500)
   }
 
-  /** 当页面 DOM 发生变动（滚动加载、SPA 跳转、动态渲染等）时触发增量翻译 */
+  /** Trigger incremental translation when the page DOM changes (scroll loading, SPA navigation, dynamic rendering, etc.) */
   const handleDomMutation = async (tabId: string) => {
     const state = observingMapRef.current.get(tabId)
     if (!state) return
@@ -93,7 +94,7 @@ export function useWebTranslate({ tabs, active }: WebTranslateDeps) {
       } | null
       const candidates = extractRes?.candidates || []
       if (candidates.length > 0) {
-        // 出多少，翻多少，独立并发派送，无需统计进度
+        // Translate whatever appears, dispatched independently and concurrently; no progress tracking needed
         void translateBatch(candidates, state.engine, {
           targetLang,
           onChunkReady: (batch) => {
@@ -105,7 +106,7 @@ export function useWebTranslate({ tabs, active }: WebTranslateDeps) {
         }).catch(() => {})
       }
     } catch {
-      // 增量动态翻译静默容错
+      // Silent fault tolerance for incremental dynamic translation
     }
   }
 
@@ -120,14 +121,14 @@ export function useWebTranslate({ tabs, active }: WebTranslateDeps) {
     const current = (): boolean => isCurrentRun(tabId, run)
     const fallback = (): boolean => {
       if (!options.fallback || options.fallback === engine) return false
-      // 自动翻译先走 AI；AI 未配置 / 网络失败时回落极速，不让自动翻译卡死在错误里
+      // Auto-translate goes through AI first; fall back to instant when AI is unconfigured / the network fails, so auto-translation does not stall on an error
       void handlePageTranslate(tabId, options.fallback, { silent: options.silent })
       return true
     }
     try {
       setTranslatingTabId(tabId)
       patchPageProgress(tabId, { tabId, engine, phase: 'extracting', done: 0, total: 0, error: undefined })
-      // 若当前页面此前已存在译文或状态残留，先清除旧译文及标记，确保换引擎或重译时能完整扫描整页
+      // If the current page already has leftover translations or state, clear old translations and marks first, so an engine switch or retranslation can scan the whole page completely
       await runGuestScript(wv, buildClearTranslationsScript())
 
       const targetLang = getLocale() === 'zh' ? 'zh-CN' : getLocale()
@@ -157,7 +158,7 @@ export function useWebTranslate({ tabs, active }: WebTranslateDeps) {
 
       let translation: Promise<unknown> = Promise.resolve()
       if (candidates.length > 0) {
-        // 全并发立即发出翻译任务，哪个好了就立刻挂载；进度只用来画左侧按钮，不阻塞出译文
+        // Dispatch all translation tasks concurrently at once; mount whichever finishes first. Progress only drives the left-side button and does not block output
         translation = translateBatch(candidates, engine, {
           targetLang,
           onProgress: (done, total) => {
@@ -179,7 +180,7 @@ export function useWebTranslate({ tabs, active }: WebTranslateDeps) {
         })
       }
 
-      // 自动开启动态内容变动监听（MutationObserver）；不要等整批翻译完，新内容从现在就接上
+      // Enable dynamic-content change listening (MutationObserver) automatically; do not wait for the whole batch to finish — attach new content from now on
       await runGuestScript(wv, buildStartDomObserverScript())
       observingMapRef.current.set(tabId, { engine })
       setObservingTabIds(new Set(observingMapRef.current.keys()))
@@ -278,8 +279,8 @@ export function useWebTranslate({ tabs, active }: WebTranslateDeps) {
   }
 
   /*
-    订阅主进程右键菜单发起的翻译指令
-  */
+      Subscribe to translation commands initiated by the main-process context menu
+    */
   useEffect(() => {
     if (!isElectron()) return
     return native().browser.onTranslate((payload: WebTranslatePayload) => {
@@ -306,8 +307,8 @@ export function useWebTranslate({ tabs, active }: WebTranslateDeps) {
     })
   }, [active, tabs])
 
-  /** 页签重新导航（WebPage 的 did-start-loading / did-navigate 回调注入）：
-   *  清掉该页签的动态监听记录，新页面的 DOM 要重新开始观察 */
+  /** Tab re-navigation (injected via WebPage's did-start-loading / did-navigate callbacks):
+   *  clear that tab's dynamic listening record; the new page's DOM starts being observed afresh */
   const resetObserving = (tid: string) => {
     beginRun(tid)
     dropPageProgress(tid)

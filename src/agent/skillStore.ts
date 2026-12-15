@@ -1,42 +1,49 @@
 /**
- * 外部 skill 库：`users/{uid}/agents/{agentId}/skills/<skill 目录>/SKILL.md`。
+ * External skill library: `users/{uid}/agents/{agentId}/skills/<skill
+ * directory>/SKILL.md`.
  *
- * 与提示词文件库同一套机制：磁盘是唯一事实来源，启动时扫一遍进内存，界面订阅，
- * work 装配提示词时**同步读缓存**（不能等 IO——那是每轮都要拼的系统提示词）。
+ * Same mechanism as the prompt file library: disk is the single source of truth, scanned
+ * once into memory on boot, the UI subscribes, and work reads the cache **synchronously**
+ * when assembling prompts (cannot wait on IO — that is a system prompt composed every
+ * round).
  *
- * 只缓存 **YAML frontmatter**，正文永远不进内存、也不进提示词：模型要用某个 skill
- * 时自己去 `pathlist` 拿 skills 目录、`files.read` 读 SKILL.md 正文，再按需读
- * references、用 `process` 跑 scripts。这样既省 token，又不会把一堆没人用的规程塞进上下文。
+ * Only the **YAML frontmatter** is cached; the body never enters memory or the prompt: when
+ * the model needs a skill it itself fetches the skills directory from `pathlist`,
+ * `files.read`s the SKILL.md body, then reads references as needed and runs scripts via
+ * `process`. This saves tokens and avoids stuffing a pile of unused procedures into
+ * context.
  *
- * 两层注入：
- * - role：只拿 `skillIndexBlock` 的轻量索引（id / name / aliases / 短描述），用来判断该不该派给 work；
- * - work：拿 `skillFrontmatterSection` 的完整 frontmatter 与绝对路径，真正读正文并执行。
+ * Two-layer injection:
+ * - role: only the light `skillIndexBlock` index (id / name / aliases / short description),
+ *   used to decide whether to dispatch to work;
+ * - work: the full `skillFrontmatterSection` frontmatter and absolute path, actually reads
+ *   the body and executes.
  */
 import { listUserDir, readUserText, userAbsPath } from '../lib/storage'
 import { AGENTS_DIR, agentSkillsDirOf, isSafeAgentId } from './agentPaths'
 
 export interface AgentSkillEntry {
   agentId: string
-  /** skills/ 下的目录名（就是 skill 的 id） */
+  /** Directory name under skills/ (which is the skill's id) */
   dirName: string
-  /** 相对用户根的路径：agents/{id}/skills/{dirName} */
+  /** Path relative to the user root: agents/{id}/skills/{dirName} */
   relDir: string
-  /** 绝对路径（给提示词里的「去哪读」用） */
+  /** Absolute path (for "where to read" in the prompt) */
   absDir: string | null
-  /** SKILL.md 的 YAML frontmatter 原文（含两侧 ---），没有就是空串 */
+  /** Raw YAML frontmatter of SKILL.md (including the --- on both sides); empty string when absent */
   frontmatter: string
-  /** frontmatter 里解析出的 name（缺省 = 目录名） */
+  /** name parsed from frontmatter (default = directory name) */
   name: string
-  /** frontmatter 里解析出的 description（可空） */
+  /** description parsed from frontmatter (may be empty) */
   description: string
-  /** frontmatter 里的 aliases（逗号分隔的短名，给 role 索引做语义匹配） */
+  /** aliases from frontmatter (comma-separated short names, for semantic matching by the role index) */
   aliases: string[]
 }
 
 let skills: AgentSkillEntry[] = []
 const listeners = new Set<() => void>()
 let hydrateEpoch = 0
-/** 上次扫描完成时刻与「正在扫」标记：touch 用的节流（见 touchAgentSkills） */
+/** Last scan completion time and an "scanning" mark: throttle used by touch (see touchAgentSkills) */
 let lastScanAt = 0
 let scanning = false
 
@@ -49,7 +56,7 @@ export function subscribeAgentSkills(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
-/** 某位 agent 持有的 skill（同步读缓存；没 hydrate 过就是空数组） */
+/** Skills held by one agent (synchronous cache read; empty array when not hydrated) */
 export function skillsOfAgent(agentId: string): AgentSkillEntry[] {
   return skills.filter((s) => s.agentId === agentId)
 }
@@ -58,7 +65,7 @@ export function allAgentSkills(): AgentSkillEntry[] {
   return skills
 }
 
-/** 取 SKILL.md 的 YAML 头：`---` 开头到下一个 `---`，没有就空串 */
+/** Take the YAML header of SKILL.md: from the leading `---` to the next `---`; empty string when absent */
 export function extractFrontmatter(markdown: string): string {
   const text = markdown.replace(/\r\n/g, '\n')
   if (!text.startsWith('---')) return ''
@@ -67,7 +74,7 @@ export function extractFrontmatter(markdown: string): string {
   return text.slice(0, end + 4).trim()
 }
 
-/** 从 frontmatter 里取一个顶层标量（支持 `key: value` 与折行的续行） */
+/** Take one top-level scalar from frontmatter (supports `key: value` and folded continuation lines) */
 function scalarOf(frontmatter: string, key: string): string {
   const lines = frontmatter.split('\n')
   const index = lines.findIndex((line) => new RegExp('^' + key + ':\\s*').test(line))
@@ -82,7 +89,7 @@ function scalarOf(frontmatter: string, key: string): string {
   return parts.join(' ').trim()
 }
 
-/** 把 `a, b` / `[a, b]` / 单个别名拆成数组 */
+/** Split `a, b` / `[a, b]` / a single alias into an array */
 function splitAliases(raw: string): string[] {
   return raw
     .replace(/^\[|\]$/g, '')
@@ -91,7 +98,7 @@ function splitAliases(raw: string): string[] {
     .filter(Boolean)
 }
 
-/** 从 frontmatter 取 aliases：支持 inline（`a, b` / `[a, b]`）与 YAML 块列表 */
+/** Take aliases from frontmatter: supports inline (`a, b` / `[a, b]`) and YAML block lists */
 function aliasesOf(frontmatter: string): string[] {
   const lines = frontmatter.split('\n')
   const index = lines.findIndex((line) => /^aliases:\s*/.test(line))
@@ -132,7 +139,7 @@ async function scanAgentSkills(agentId: string): Promise<AgentSkillEntry[]> {
   )
 }
 
-/** 重新扫描全部 agent 的 skills/；设置页点「刷新」、boot、改文件后都走它 */
+/** Rescan all agents' skills/; called when the settings page hits "refresh", on boot, and after file changes */
 export async function refreshAgentSkills(): Promise<void> {
   const epoch = ++hydrateEpoch
   lastScanAt = Date.now()
@@ -147,10 +154,13 @@ export async function refreshAgentSkills(): Promise<void> {
 }
 
 /**
- * 轻量「顺手对个账」：建 work 提示词时调一下，防止用户刚丢进目录的 skill 一直不被发现。
+ * Lightweight "quick reconciliation": called when building the work prompt, so a skill the
+ * user just dropped into the directory is not left undiscovered.
  *
- * 只做**后台**补扫（10 秒节流、不并发），所以本次拼提示词仍可能用旧缓存——
- * 下一轮就在了。不在这里 await：buildSystem 是同步的，等 IO 等于每轮都多一次磁盘往返。
+ * Only a **background** supplemental scan (10-second throttle, no concurrency), so this
+ * round's prompt may still use the old cache — it is there next round. No await here:
+ * buildSystem is synchronous, and waiting on IO means one extra disk round-trip every
+ * round.
  */
 export function touchAgentSkills(): void {
   if (scanning || Date.now() - lastScanAt < 10_000) return
@@ -160,7 +170,7 @@ export function touchAgentSkills(): void {
   })
 }
 
-/** 切换用户作用域时载入；uid 为 null 则清空 */
+/** Load when switching user scope; clears when uid is null */
 export async function hydrateAgentSkills(uid: string | null): Promise<void> {
   hydrateEpoch++
   skills = []
@@ -177,10 +187,12 @@ const SKILL_RULES = [
 ].join('\n')
 
 /**
- * 拼进 work 系统提示词的那一段（**只含 frontmatter**）。
+ * The segment composed into the work system prompt (**frontmatter only**).
  *
- * 返回空串 = 这位 agent 没有 skill（调用方直接拼空即可）。
- * 目录写绝对路径：模型拿去就能直接 files.read，不用再拼一次。
+ * Empty string returned = this agent has no skill (the caller just composes an empty
+ * entry).
+ * The directory writes an absolute path: the model can files.read it directly, no second
+ * composition needed.
  */
 export function skillFrontmatterSection(agentId: string): string {
   const list = skillsOfAgent(agentId)
@@ -197,14 +209,18 @@ export function skillFrontmatterSection(agentId: string): string {
 }
 
 /**
- * role 层只读技能索引：只给 id / name / aliases / 短 description。
+ * Role-layer read-only skill index: only id / name / aliases / short description.
  *
- * 为什么不复用 skillFrontmatterSection：
- * - role 的职责是判断「这单活该不该派、派给谁」，不需要完整 frontmatter、绝对路径与正文；
- * - 绝对路径 + 完整 example 会把 role 的 system 撑大，也会诱导 role 自己去读正文、执行技能；
- * - 真正的消费在 work：work 仍拿完整 frontmatter，并按 `<skill_rules>` 读 SKILL.md。
+ * Why not reuse skillFrontmatterSection:
+ * - The role's job is to decide "should this job be dispatched, and to whom"; it does
+ *   not need the full frontmatter, absolute path, and body;
+ * - Absolute path + full example would bloat the role's system and also tempt the role to
+ *   read the body and execute the skill itself;
+ * - The real consumer is work: work still takes the full frontmatter and reads SKILL.md
+ *   per `<skill_rules>`.
  *
- * 这段是纯函数，便于单测；运行时由 agentPrompt 的 role system 每轮现拼。
+ * This segment is a pure function for easy unit tests; at runtime the role system in
+ * agentPrompt composes it fresh each round.
  */
 export function skillIndexBlock(list: AgentSkillEntry[]): string {
   if (!list.length) return ''
@@ -226,7 +242,7 @@ export function skillIndexBlock(list: AgentSkillEntry[]): string {
   ].join('\n')
 }
 
-/** 某位 agent 的 role 层轻量技能索引；没有技能返回空串 */
+/** One agent's role-layer light skill index; empty string when there are no skills */
 export function skillIndexSection(agentId: string): string {
   return skillIndexBlock(skillsOfAgent(agentId))
 }

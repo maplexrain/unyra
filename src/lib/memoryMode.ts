@@ -1,27 +1,31 @@
 /**
- * 教学文档的**记忆模式**（DocFloat 的记忆模式按钮）：把正文里一部分块元素盖上遮罩，
- * 鼠标停在遮罩上才显示原文——主动回忆的自测模式。
+ * **Memory mode** for teaching docs (the memory-mode button in DocFloat): cover part
+ * of the body's block elements with a mask; the original text shows only when the
+ * mouse hovers over the mask — self-test via active recall.
  *
- * 三个量都记在 localStorage（**按文档各存一份**）：开没开、盖多大的范围（percent，
- * 0 = 全显示 / 100 = 全覆盖）、以及**随机种子**——盖住哪几块由种子决定，持久化后
- * 重开应用还是同一批遮罩，用户点「刷新随机分布」才换一批（换种子不换范围）。
+ * Three values are kept in localStorage (**one copy per document**): whether it's on,
+ * how wide the cover range is (percent, 0 = show all / 100 = full cover), and the
+ * **random seed** — which blocks are covered is decided by the seed; persisted, so
+ * reopening the app shows the same mask batch, and a new batch only appears when the
+ * user clicks 'refresh random distribution' (seed changes, range doesn't).
  *
- * 状态变化的广播走 window CustomEvent（与 vimSettings 同一套口径）：按钮（DocFloat）
- * 与正文（useMemoryMode 的标记 effect）是两棵子树，谁改了对方都要跟上。
+ * State changes broadcast over a window CustomEvent (same scheme as vimSettings): the
+ * button (DocFloat) and the body (useMemoryMode's marking effect) are two subtrees;
+ * whichever side changes must keep up.
  */
 
 export interface MemoryModeState {
-  /** 记忆模式开着吗 */
+  /** Is memory mode on? */
   on: boolean
-  /** 覆盖范围（%）：0 = 不遮任何元素，100 = 全覆盖 */
+  /** Cover range (%): 0 = cover no element, 100 = full cover */
   percent: number
-  /** 随机种子：决定盖住哪几块；持久化，刷新按钮换新种子 */
+  /** Random seed: decides which blocks are covered; persisted; the refresh button draws a new seed */
   seed: number
 }
 
 const EVENT = 'unyra:memory-mode'
 
-/** 一份文档的记忆键（教学文档专用）：节点 id + 文档种类。按钮与正文各算一次，必须对得上 */
+/** Memory key for one document (teaching docs only): node id + doc kind. The button and the body each compute it once and they must match */
 export function memoryDocKey(nodeId: string, kind: string, note?: string): string {
   return `${nodeId}:${kind}${note ? ':' + note : ''}`
 }
@@ -32,7 +36,7 @@ function storageKey(docKey: string): string {
 
 const DEFAULT_PERCENT = 70
 
-/** 读一份文档的记忆状态；没存过给默认值（70% 覆盖、随机种子） */
+/** Read one document's memory state; default values (70% cover, random seed) when nothing was saved */
 export function loadMemoryMode(docKey: string): MemoryModeState {
   try {
     const raw = localStorage.getItem(storageKey(docKey))
@@ -47,7 +51,7 @@ export function loadMemoryMode(docKey: string): MemoryModeState {
       }
     }
   } catch {
-    // 容错：坏数据当没存过
+    // Tolerance: treat bad data as unsaved
   }
   return { on: false, percent: DEFAULT_PERCENT, seed: (Math.random() * 0xffffffff) >>> 0 }
 }
@@ -56,14 +60,14 @@ export function saveMemoryMode(docKey: string, state: MemoryModeState): void {
   try {
     localStorage.setItem(storageKey(docKey), JSON.stringify({ ...state, seed: state.seed >>> 0 }))
   } catch {
-    // 忽略 localStorage 写入异常
+    // Ignore localStorage write failures
   }
   if (typeof window !== 'undefined') {
     queueMicrotask(() => {
       try {
         window.dispatchEvent(new CustomEvent(EVENT, { detail: { docKey, state } }))
       } catch {
-        // 忽略宿主环境窗口已被卸载的情况
+        // Ignore the case where the host-environment window has already been unmounted
       }
     })
   }
@@ -91,14 +95,14 @@ export function setMemoryPercent(docKey: string, percent: number): MemoryModeSta
   return next
 }
 
-/** 换一批随机分布：只换种子，范围（percent）保持用户调的值 */
+/** Draw a new random distribution: swap only the seed; the range (percent) keeps the user's chosen value */
 export function rerollMemorySeed(docKey: string): MemoryModeState {
   const next = { ...loadMemoryMode(docKey), seed: (Math.random() * 0xffffffff) >>> 0 }
   saveMemoryMode(docKey, next)
   return next
 }
 
-/** mulberry32：小而稳的种子随机（30 位内部状态，够这里用） */
+/** mulberry32: small, stable seeded RNG (30-bit internal state, enough here) */
 export function memoryRandom(seed: number): () => number {
   let a = seed >>> 0
   return () => {
@@ -110,7 +114,7 @@ export function memoryRandom(seed: number): () => number {
   }
 }
 
-/** 种子 + 盐 → 一条独立的随机流（每个块/每个文本节点各用各的，互不干扰） */
+/** Seed + salt → one independent random stream (each block / each text node uses its own, no interference) */
 export function memoryHash(seed: number, salt: number): number {
   let h = (seed ^ Math.imul(salt + 1, 0x9e3779b9)) >>> 0
   h = Math.imul(h ^ (h >>> 16), 0x45d9f3b) >>> 0
@@ -119,7 +123,8 @@ export function memoryHash(seed: number, salt: number): number {
 }
 
 /**
- * 种子驱动的洗牌：0..n-1 均匀随机打散。取前 k 个 = 在全部候选里**均匀随机**挑 k 个。
+ * Seed-driven shuffle: evenly randomize 0..n-1. Taking the first k = pick k **uniformly
+ * at random** from all candidates.
  */
 export function memoryShuffle(n: number, seed: number): number[] {
   const rand = memoryRandom(seed)
@@ -133,7 +138,7 @@ export function memoryShuffle(n: number, seed: number): number[] {
 
 let segmenter: Intl.Segmenter | null | undefined
 
-/** Intl.Segmenter（Chromium 内建分词器）：中/英/日按词切，零依赖——切片就用它 */
+/** Intl.Segmenter (built into Chromium): splits CJK/English/Japanese by word, zero dependencies — the splitter uses it */
 function segmenterOf(): Intl.Segmenter | null {
   if (segmenter === undefined) {
     try {
@@ -153,9 +158,11 @@ export interface MemChunk {
 }
 
 /**
- * 把一段文本切成**若干份**（词组片）：Intl.Segmenter 按词切开，连续 2~4 个词并成一片
- * （片长由种子随机），标点与空白跟在词尾巴上。没有 Segmenter 的环境整段当一片。
- * rand 来自调用方的种子流：同一种子对同一段文本永远切出同样的片。
+ * Split a text into **segments** (word chunks): Intl.Segmenter cuts by word, and 2~4
+ * consecutive words merge into a chunk (chunk length randomized by seed); punctuation
+ * and whitespace trail the word. Environments without Segmenter treat the whole text
+ * as one chunk. rand comes from the caller's seed stream: the same seed on the same
+ * text always yields the same chunks.
  */
 export function chunkIntoPieces(text: string, rand: () => number): MemChunk[] {
   const seg = segmenterOf()
@@ -181,10 +188,13 @@ export function chunkIntoPieces(text: string, rand: () => number): MemChunk[] {
 }
 
 /**
- * **平均的随机取样**：n 片里选 k 片——把 [0, n) 按 k 个**整数格**等分（stride ≥ 1 时
- * 相邻格严格不重叠），每格内部用种子抖动落点。盖住的片平均散布在整段里，
- * **同一片绝不会被选中两次**（旧实现用浮点步长，相邻格会撞出同一下标——同一片被包
- * 两次，文本原地重复），同一种子永远同一批落点。
+ * **Average random sampling**: pick k of n chunks — divide [0, n) into k **integer
+ * slots** (when stride ≥ 1 adjacent slots don't overlap strictly), and jitter the
+ * landing point inside each slot with the seed. Covered chunks spread evenly across
+ * the whole segment; **the same chunk can never be picked twice** (the old
+ * implementation used a float step, so adjacent slots could collide on the same index
+ * — the same chunk wrapped twice, repeating text in place); the same seed always
+ * yields the same landing batch.
  */
 export function pickSpaced(n: number, k: number, rand: () => number): number[] {
   if (k <= 0 || n <= 0) return []
@@ -192,8 +202,8 @@ export function pickSpaced(n: number, k: number, rand: () => number): number[] {
   const stride = n / count
   const out: number[] = []
   for (let j = 0; j < count; j++) {
-    // 格子是 [floor(j*stride), floor((j+1)*stride)) 的整数区间：stride ≥ 1 时相邻格
-    // 不重叠，落点天然互不相同
+    // A slot is the integer interval [floor(j*stride), floor((j+1)*stride)): when stride ≥ 1 adjacent slots
+    // don't overlap, so landing points are naturally distinct
     const start = Math.floor(j * stride)
     const end = Math.min(n, Math.floor((j + 1) * stride))
     out.push(Math.min(end - 1, start + Math.floor(rand() * (end - start))))

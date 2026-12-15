@@ -1,8 +1,9 @@
 /**
- * 这个文件负责主进程的通用 IPC：代理白名单、窗口控制、原生打开/保存对话框、截图、开发者工具，
- * 以及导出 PDF 那两条通道。各分模块的 registerXxxIpc 都在这里被接上。
+ * Generic main-process IPC: proxy allowlist, window control, native open/save dialogs, screenshots,
+ * devtools, and the two PDF export channels. Each submodule's registerXxxIpc is wired up here.
  *
- * 通道名与 preload 暴露的形状是一对（见 electron/preload.ts），改动前先看那边。
+ * Channel names pair with the shapes exposed in preload (see electron/preload.ts); check there before
+ * changing them.
  */
 import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, nativeImage, Notification, screen, session, shell } from 'electron'
 import fs from 'node:fs'
@@ -44,7 +45,7 @@ function targetWindow(event?: Electron.IpcMainEvent | Electron.IpcMainInvokeEven
 }
 
 export function registerIpc(): void {
-  // 渲染进程同步提供商名单，主进程据此收紧 llm-proxy 白名单
+  // Renderer syncs the provider list; the main process tightens the llm-proxy allowlist accordingly
   ipcMain.handle('llm-proxy:setHosts', (_e, hosts: unknown) => {
     if (!Array.isArray(hosts)) return allowedHostList()
     setAllowedHosts(hosts as string[])
@@ -53,10 +54,11 @@ export function registerIpc(): void {
   ipcMain.handle('llm-proxy:getHosts', () => allowedHostList())
 
   /**
-   * 界面语言变化（`ui-locale`，见 preload 的 setUiLocale）。语言状态的拥有者是渲染层，
-   * 这里跟着换（setLocale 让主进程侧的 t() 生效，再重建应用菜单与托盘菜单——
-   * 两边都是幂等的，重复调用没有代价），并顺手落盘：语言跟机器走（global.yaml），
-   * 下次启动渲染层直接来读，不必等这里再推一次。
+   * UI language change (`ui-locale`; see setUiLocale in preload). The renderer owns the language state;
+   * this follows along (setLocale activates the main-process t(), then rebuilds the app menu and tray
+   * menu — both idempotent, repeated calls are free), and persists it on the way: language is
+   * machine-bound (global.yaml), so next launch the renderer reads it directly instead of waiting for
+   * another push here.
    */
   ipcMain.on('ui-locale', (_e, l: string) => {
     setLocale(l)
@@ -64,33 +66,34 @@ export function registerIpc(): void {
     rebuildAppMenu()
     rebuildTrayMenu()
   })
-  // 启动时渲染层读一次存档（见 src/lib/uiLocale 的 loadUiLocale）
+  // The renderer reads the stored value once at launch (see loadUiLocale in src/lib/uiLocale)
   ipcMain.handle('ui-locale:get', () => uiLocale())
 
   /**
-   * 输入法自动切换（vim 的普通模式要英文直通，见 src/lib/imeSwitch）：
-   * 走常驻的 screenHelper（认**前台窗口**的键盘布局 HKL——就是宿主窗口自己），
-   * 读回/切换都只是投递；助手不在场（非 win32、WebUI）时回 null/false。
+   * IME auto-switch (vim normal mode wants English passthrough; see src/lib/imeSwitch): goes through the
+   * resident screenHelper (recognizes the **foreground window's** keyboard layout HKL — the host window
+   * itself); read-back / switch are dispatch only; returns null/false when the helper is absent
+   * (non-win32, WebUI).
    */
   ipcMain.handle('ime:get', () => queryImeViaHelper())
   ipcMain.handle('ime:set', (_e, hkl: unknown) =>
     setImeViaHelper(typeof hkl === 'number' && Number.isFinite(hkl) ? hkl : 0),
   )
 
-  // 全局设置与本机文件读写（window.mojiNative.storage）
+  // Global settings and local file read/write (window.mojiNative.storage)
   registerStorageIpc()
-  // 插件目录：列出 / 读源码 / 开关（window.mojiNative.plugins，见 electron/plugins.ts）
+  // Plugin directory: list / read source / toggle (window.mojiNative.plugins; see electron/plugins.ts)
   registerPluginIpc()
-  // 插件第二批通道：KV 小存储与通用 HTTP（见 electron/pluginExtras.ts）
+  // Second batch of plugin channels: small KV store and generic HTTP (see electron/pluginExtras.ts)
   registerPluginExtrasIpc()
-  // 模型能力（TTS / STT / OCR / Files API，见 electron/capabilities/）：三个能力接入
-  // DeepSeek 或用户自架的本地适配器后，网络调用都由主进程发起（渲染层 CSP 够不着外网）
+  // Model capabilities (TTS / STT / OCR / Files API; see electron/capabilities/): three integrations
+  // after DeepSeek or a user-hosted local adapter, network calls originate in the main process (renderer CSP cannot reach the external network)
   registerCapabilitiesIpc()
 
-  // 自动更新（window.mojiNative.update）
+  // Auto-update (window.mojiNative.update)
   registerUpdateIpc()
 
-  // 考试窗口（第二个 BrowserWindow）：开窗、状态推送、事件转发（见「考试窗口」一节）
+  // Exam window (second BrowserWindow): open window, state push, event forwarding (see the "exam window" section)
   registerExamIpc()
 
   ipcMain.handle('window:isMaximized', (event) => targetWindow(event)?.isMaximized() ?? false)
@@ -104,18 +107,20 @@ export function registerIpc(): void {
   ipcMain.on('window:close', (event) => targetWindow(event)?.close())
 
   /*
-   * 守卫分心警告的「闪现置顶」（见 mainWindow.ts 的 flashMainWindow）：
-   * 发送型（send）就够——有没有钉上不需要回执，警告该做的事渲染层已经做了。
+   * Guard distraction warning "flash on top" (see flashMainWindow in mainWindow.ts): send-type is
+   * enough — whether pinned needs no receipt; whatever the warning must do, the renderer already did.
    */
   ipcMain.on('window:flashTop', () => flashMainWindow())
   ipcMain.handle('window:getFocusedApp', () => getFocusedAppName())
 
   /**
-   * 渲染层明确要求「用系统浏览器打开这个地址」。
+   * The renderer explicitly asks to "open this URL in the system browser".
    *
-   * 与 hardenLinks 那三条是同一件事的两端：那边拦的是**意外**（点了个链接就把界面换掉），
-   * 这边给的是**明确的意图**（组件自己知道这个地址该出去），省掉一次「先导航再被拦」。
-   * 地址照样要先过 canOpenExternal：渲染层能被开发者工具改，这条边界不能只靠它自觉。
+   * Two ends of the same thing as the three hardenLinks rules: those block **accidents** (clicking a
+   * link and swapping the UI), this one carries **explicit intent** (the component knows this URL should
+   * go out), saving a "navigate then get blocked" round trip. The URL still goes through canOpenExternal
+   * first: the renderer can be modified via devtools, so this boundary cannot rely on its good behavior
+   * alone.
    */
   ipcMain.handle('shell:openExternal', (_e, url: unknown) => {
     if (typeof url !== 'string' || !canOpenExternal(url)) return false
@@ -124,16 +129,19 @@ export function registerIpc(): void {
   })
 
   /**
-   * 一条系统级通知。守卫 agent 的分心警告与隐私熔断用它：用户分心时多半正在
-   * 别的应用里（守卫也正是因此才拍得到分心的画面），应用内的弹窗那时候看不见。
+   * One system-level notification. Used by the guard agent's distraction warnings and privacy cutoffs:
+   * when the user is distracted they are usually in another app (that is how the guard captures the
+   * distracted scene), and in-app popups are invisible then.
    *
-   * Windows 走托盘气泡（showTrayBalloon）：WinRT toast 要 AUMID 注册过才亮，
-   * dev 未打包的实例上会被系统静默丢弃；气泡 dev 与打包都亮，点它同样把主窗口
-   * 叫到前台。其他平台走 Notification，点了 showMainWindow。
+   * Windows uses the tray balloon (showTrayBalloon): WinRT toast needs a registered AUMID to show, and is
+   * silently dropped on a dev unpackaged instance; balloons show in both dev and packaged, and clicking
+   * them also brings the main window to the front. Other platforms use Notification, clicking calls
+   * showMainWindow.
    *
-   * 推出去的同时 shell.beep() 发一声系统提示音：toast 默认不出声，而分心场景里
-   * 用户盯着的是别的应用，声音才是真正叫得到人的那一半。兜底的 Notification
-   * 自己可能带声（macOS/Windows 都有默认音），置 silent 交给 beep 统一发，免得叠两响。
+   * Together with the push, shell.beep() plays a system cue: toast is silent by default, and in a
+   * distraction scenario the user is watching another app, so sound is the half that actually reaches
+   * them. The fallback Notification may carry its own sound (macOS/Windows both have defaults); set
+   * silent and let beep play it uniformly, to avoid two overlapping chimes.
    */
   ipcMain.handle('notify', (_e, payload: unknown) => {
     const p = (payload ?? {}) as { title?: unknown; body?: unknown }
@@ -151,8 +159,9 @@ export function registerIpc(): void {
   })
 
   /**
-   * 运行时画图标（lib/appIcon）：主进程出 SVG 原文、收渲染层画好的 PNG，
-   * 绘制发生在渲染层画布上（主进程没有 DOM，nativeImage 也解不了 SVG）。
+   * Runtime icon drawing (lib/appIcon): the main process sends the raw SVG and receives the rendered
+   * PNG; drawing happens on the renderer canvas (the main process has no DOM, and nativeImage cannot
+   * parse SVG either).
    */
   ipcMain.handle('app:logoSource', () => {
     try {
@@ -169,8 +178,9 @@ export function registerIpc(): void {
     return true
   })
   /**
-   * 托盘未读：图标由渲染层画好（红点、主题底板都在那边），主进程只负责设置与
-   * tooltip / 右键菜单。count=0 时走普通图标并清空未读摘要。
+   * Tray unread: the icon is drawn by the renderer (red dot, themed plate both there); the main
+   * process only handles setting it, tooltip, and context menu. On count=0 it uses the normal icon and
+   * clears the unread summary.
    */
   ipcMain.handle('app:setTrayUnread', (_e, payload: unknown) => {
     if (!payload || typeof payload !== 'object') return false
@@ -197,8 +207,9 @@ export function registerIpc(): void {
   })
 
   /**
-   * 渲染层对关窗询问的回答。
-   * remember（对话框里勾了「不再询问」）为真时，把这次的选择直接存成策略，下次不再问。
+   * The renderer's answer to the close prompt.
+   * When remember ("don't ask again" checked in the dialog) is true, store this choice directly as the
+   * policy and do not ask next time.
    */
   ipcMain.handle('window:closeDecision', (_e, action: unknown, remember: unknown) => {
     clearCloseFallback()
@@ -208,18 +219,19 @@ export function registerIpc(): void {
     return { ok: true as const, behavior: closeBehavior() }
   })
 
-  /** 设置面板里的「现在收进托盘」：与关窗策略无关，什么时候都能用 */
+  /** "Minimize to tray now" in the settings panel: unrelated to close policy, available anytime */
   ipcMain.on('window:hideToTray', () => hideToTray())
 
-  /** 提示音（api.tiktok）：Electron 自带的 shell.beep，把用户的注意力请回来 */
+  /** Cue sound (api.tiktok): Electron's built-in shell.beep, to call the user's attention back */
   ipcMain.on('window:beep', () => {
     shell.beep()
   })
 
   /**
-   * 文档区截图（api.ui.screenshot）：渲染层给一个相对窗口内容区的矩形，
-   * capturePage 按它截（坐标是 DIP，与 getBoundingClientRect 的 CSS 像素同标度）。
-   * 不传矩形就截整窗。返回 PNG 的 data URL，转存进资源库由渲染层负责。
+   * Document-area screenshot (api.ui.screenshot): the renderer supplies a rectangle relative to the
+   * window content area, and capturePage captures by it (coordinates are DIP, same scale as
+   * getBoundingClientRect CSS pixels). No rectangle captures the whole window. Returns a PNG data URL;
+   * saving into the resource library is the renderer's job.
    */
   ipcMain.handle('window:capture', async (event, rect: unknown) => {
     const win = targetWindow(event)
@@ -243,7 +255,8 @@ export function registerIpc(): void {
   })
 
   /**
-   * 工具箱：全屏/桌面截图（支持主进程多显示器桌面采集与主窗口兜底）
+   * Toolbox: fullscreen / desktop screenshot (supports main-process multi-monitor desktop capture and
+   * main-window fallback).
    */
   ipcMain.handle('tools:capture-screen', async () => {
     try {
@@ -283,14 +296,14 @@ export function registerIpc(): void {
   })
 
   /**
-   * 工具箱：将截图图片直接写入系统原生剪贴板
+   * Toolbox: write the screenshot image directly to the native system clipboard.
    */
   ipcMain.handle('tools:copy-image', async (_e, dataUrl: string) => {
     return copyDataUrlToClipboard(dataUrl)
   })
 
   /**
-   * 工具箱：保存截图到本地文件系统
+   * Toolbox: save the screenshot to the local filesystem.
    */
   ipcMain.handle('tools:save-image', async (event, payload: { suggestedName?: string; dataUrl: string }) => {
     try {
@@ -314,18 +327,19 @@ export function registerIpc(): void {
   })
 
   /**
-   * 工具箱：录屏工具占位
+   * Toolbox: screen-recorder placeholder.
    */
   ipcMain.handle('tools:record-screen', async () => {
     return { ok: false as const, error: t('录屏工具占位中') }
   })
 
   /**
-   * 开发者工具（设置里的「开发者」分页）。
+   * Devtools ("Developer" tab in settings).
    *
-   * 已经开着的话先关再开：独立的 devtools 窗口被别的窗口盖住之后，
-   * 单纯 focus() 并不能可靠地把它提到最前；关掉重开则一定是新窗口、一定在最上层。
-   * 关闭是异步的，因此要等 devtools-closed 再开——立刻 open 会被忽略。
+   * If already open, close first then reopen: after a detached devtools window is covered by another
+   * window, focus() alone cannot reliably bring it to the front; closing and reopening guarantees a new
+   * window, definitely on top. Close is async, so wait for devtools-closed before opening — an immediate
+   * open is ignored.
    */
   ipcMain.on('window:devtools', (event) => {
     const win = targetWindow(event)
@@ -343,7 +357,7 @@ export function registerIpc(): void {
     }
   })
 
-  // 原生「保存文件」：渲染进程给出建议文件名与内容，落盘路径交给系统对话框
+  // Native "save file": the renderer gives the suggested filename and content; the on-disk path is left to the system dialog
   ipcMain.handle(
     'file:saveText',
     async (
@@ -356,7 +370,7 @@ export function registerIpc(): void {
       const { canceled, filePath } = await dialog.showSaveDialog(win ?? undefined!, {
         title,
         defaultPath: suggestedName,
-        // 扩展名过滤由调用方给（导出文档要 md / html）；不给就还是 JSON，行为与从前一致
+        // Extension filter comes from the caller (export docs want md / html); without it the result is still JSON, matching the old behavior
         filters: saveFilters(payload?.filters) ?? [
           { name: 'JSON', extensions: ['json'] },
           { name: t('全部文件'), extensions: ['*'] },
@@ -365,7 +379,7 @@ export function registerIpc(): void {
       if (canceled || !filePath) return { ok: false as const, canceled: true as const }
       try {
         await fsp.writeFile(filePath, String(payload?.content ?? ''), 'utf-8')
-        // 另存的目标可能恰好也在监听清单里（覆盖同名文件）：记一笔，watcher 别把它当外部改动
+        // The save-as target may happen to be in the watched list (overwriting a same-name file): record it so the watcher does not treat it as an external change
         markLocalOwnWrite(filePath)
         return { ok: true as const, path: filePath }
       } catch (err) {
@@ -374,7 +388,7 @@ export function registerIpc(): void {
     },
   )
 
-  // 原生「保存二进制文件」（如 .unr 目标包）
+  // Native "save binary file" (e.g. .unr target package)
   ipcMain.handle(
     'file:saveBinary',
     async (
@@ -405,19 +419,22 @@ export function registerIpc(): void {
   )
 
   /*
-   * 导出 PDF：渲染进程给一份自带样式的 HTML，主进程在**隐藏窗口**里排一遍再打印成 PDF。
+   * Export PDF: the renderer sends a self-styled HTML; the main process lays it out once in a **hidden
+   * window** and prints to PDF.
    *
-   * 为什么不用渲染进程的 window.print()：那打的是整个应用界面（侧栏、对话栏、页签都在），
-   * 而且要用户选打印机、拿到的是纸不是文件。printToPDF 是「一份 HTML 进、一个 PDF 缓冲区出」，
-   * 可控得多，也不打扰用户。
+   * Why not the renderer's window.print(): that prints the whole app UI (sidebar, chat bar, tabs all
+   * included), requires the user to pick a printer, and yields paper not a file. printToPDF is "one HTML
+   * in, one PDF buffer out" — far more controllable and non-disruptive.
    *
-   * 三个细节都是踩出来的：
-   * - HTML 先落临时文件再 loadFile：文件小则无所谓，但内嵌了图片的导出件轻松超过
-   *   两兆，而 Chromium 对 data: URL 导航就卡在这个数上；
-   * - 隐藏窗口用**独立 session**（moji-export，内存态、不落盘）：生产环境的 CSP 注入
-   *   只挂在默认 session 上（见 installLocalFileCsp），导出件不必去受应用那份约束；
-   * - 窗口不跑脚本（javascript: false）：导出件里本来就没有脚本，少一条通道少一份风险。
-   *   注意 did-finish-load 与 printToPDF 与页面脚本无关，关掉它不影响出图。
+   * Three details were all learned the hard way:
+   * - drop the HTML to a temp file before loadFile: small files do not matter, but exports with embedded
+   *   images easily exceed 2 MB, and Chromium stalls data: URL navigation at that size;
+   * - the hidden window uses a **separate session** (moji-export, in-memory, not persisted): the production
+   *   CSP injection attaches only to the default session (see installLocalFileCsp), so exports need not
+   *   be bound by the app's constraints;
+   * - the window runs no scripts (javascript: false): exports have no script to begin with; one less
+   *   channel, one less risk. Note did-finish-load and printToPDF are unrelated to page scripts;
+   *   disabling it does not affect output.
    */
   ipcMain.handle('file:exportPdf', async (event, payload: ExportPdfPayload) => {
     const html = typeof payload?.html === 'string' ? payload.html : ''
@@ -452,7 +469,7 @@ export function registerIpc(): void {
         },
       })
       await sheet.loadFile(tmp)
-      // 图片是 data: URL，会跟着文档一起解析完；这里再等一拍，让字体度量与分页落定
+      // Images are data: URLs and finish parsing with the document; wait one more beat here so font metrics and pagination settle
       await new Promise((resolve) => setTimeout(resolve, 120))
       const data = await sheet.webContents.printToPDF({
         printBackground: true,

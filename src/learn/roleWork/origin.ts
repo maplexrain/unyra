@@ -1,26 +1,31 @@
 /**
- * 本轮 loop 的**来源通道**（originContext）：role 该往哪条通道回话，由 Runtime 绑定。
+ * This loop turn's **origin channel** (originContext): which channel the role should reply to,
+ * bound by the Runtime.
  *
- * 从前 `chat.send` 靠「最近一条入站不是 work 的消息」猜该回哪条通道 —— 用户在群里派活、
- * 中途有人在私聊说一句，交付回来就被拦成「必须走 group 通道」。通道是**派单时的事实**，
- * 不是收包时再推断的概率：work 回包信封里带着 `originContext`，它比任何入站顺序都权威。
+ * Previously `chat.send` guessed the channel from 'the latest inbound message that is not a
+ * work' — when the user dispatched in a group and someone said something in private mid-way,
+ * the delivery came back and was blocked to 'must go via the group channel'. A channel is a
+ * fact at dispatch time, not a probability inferred on receipt: the work reply envelope carries
+ * `originContext`, which beats any inbound order.
  *
- * 判据（从新到旧扫通道流水）：
- * 1. 遇到 work 入站且带 `originContext` → 直接用它（这是当前这一轮的派单来源）；
- * 2. 遇到 agent 入站且 `replyMode = internal_assist` → 内部协作 RPC，只能回委派方；
- * 3. 遇到任何其它外部入站（user / group / agent）→ 它就是来源；
- * 4. 一条外部入站都没有 → 没有来源（不拦）。
+ * Criteria (scan the channel stream from newest to oldest):
+ * 1. Work inbound carrying `originContext` -> use it directly (this is the dispatch source of
+ *    the current turn);
+ * 2. Agent inbound with `replyMode = internal_assist` -> internal collaboration RPC, reply
+ *    only to the delegator;
+ * 3. Any other external inbound (user / group / agent) -> it is the origin;
+ * 4. No external inbound at all -> no origin (do not block).
  */
 import type { ChannelMessage, ChannelKind, ReplyMode } from '../../agent/types'
 
 export interface ActiveOrigin {
-  /** 这一轮是从哪条通道来的 */
+  /** Which channel this turn came from */
   channel: ChannelKind
-  /** 给用户看还是只回委派方 */
+  /** Visible to the user, or reply only to the delegator */
   replyMode: ReplyMode
-  /** agent 通道的来源 role（internal_assist 时回它） */
+  /** Origin role on the agent channel (reply to it on internal_assist) */
   delegatorRoleId?: string
-  /** 来源信封 id（群聊就是你看到的那个 id，可以原样用于 threadId 推断） */
+  /** Origin envelope id (in a group chat this is the id you see, usable verbatim for threadId inference) */
   originMessageId?: string
 }
 
@@ -28,7 +33,7 @@ export function activeOriginOf(channels: ChannelMessage[] | undefined): ActiveOr
   for (const message of [...(channels ?? [])].reverse()) {
     if (message.direction !== 'in') continue
     if (message.kind === 'work') {
-      // work 回包：它自己记得是替谁办的，直接采信，不再往下猜
+      // Work reply: it remembers who it did the work for; trust it directly, do not guess further
       if (message.originContext) {
         return {
           channel: message.originContext.channel,
@@ -37,7 +42,7 @@ export function activeOriginOf(channels: ChannelMessage[] | undefined): ActiveOr
           ...(message.originContext.originMessageId ? { originMessageId: message.originContext.originMessageId } : {}),
         }
       }
-      // 老数据没有 originContext：work 不是外部来源，继续往前找
+      // Legacy data has no originContext: work is not an external origin; keep looking back
       continue
     }
     return {

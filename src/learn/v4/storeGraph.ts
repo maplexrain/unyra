@@ -1,8 +1,10 @@
 /**
- * LearnStore ⇄ V4GraphSlice 的适配层：不做实体翻译，只摊平/回投界面账本。
+ * Adaptation layer between LearnStore and the V4GraphSlice: no entity translation — only flatten
+ * / project UI ledgers.
  *
- * LearnStore 本身就是 V4 节点表 + 边表；这里只把「目标级坐标 / 草稿 / 滚动 /
- * 收藏 / 知识库」摊成纯图算子需要的切片形状，再把算子结果落回原字段。
+ * LearnStore itself is the V4 node table + edge table; here the goal-level coordinates / drafts
+ * / scroll / favorites / knowledge base are flattened into the slice shape pure graph operators
+ * need, and operator results are projected back onto the original fields.
  */
 import type { LearnStore } from '../types'
 import type { CardPos, LayoutMode, StructureMap } from '../structure'
@@ -129,7 +131,7 @@ export function applyGraph(store: LearnStore, next: V4GraphSlice): LearnStore {
   }
 }
 
-/** 新库从 V4 切片直接组装；不再有旧分池。 */
+/** A new store assembles directly from the V4 slice; there is no old separate pool. */
 export function storeFromSlice(base: LearnStore, slice: V4GraphSlice): LearnStore {
   const zero: LearnStore = { ...base, nodes: {}, edges: [], goals: [] }
   return applyGraph(zero, slice)

@@ -1,12 +1,15 @@
 /**
- * 设置页的统一外壳：常规设置与**全局**智能体设置合并成一枚文档页签。
+ * The unified shell of the settings page: regular settings and **global** agent settings merged
+ * into one document tab.
  *
- * 「常规 / 全局智能体」的切换住在两套面板自己的左栏顶部（见 SettingsSectionSwitch），
- * 所以外壳只负责 section 状态与页面底色。面板铺满可用宽度，实际控件列由面板自己限宽。
+ * The 'regular / global agent' switch lives in each panel's own top-left bar (see
+ * SettingsSectionSwitch), so the shell only owns section state and the page background color.
+ * Panels fill the available width; the actual control column is width-limited by the panel itself.
  *
- * 注意：这里的「全局智能体」是跨 agent 的机制（原生文件权限、提示词文件库、全队记忆总览）；
- * **单个智能体自己的设置**是另一枚页签（kind = agentProfile，见 workspace/AgentProfileTab），
- * 入口在智能体名册的头像上——两者别接串（2026-12-02 用户报过）。
+ * Note: the 'global agent' here is the cross-agent mechanism (native file permissions, prompt
+ * library, whole-team memory overview); **a single agent's own settings** are a different tab
+ * (kind = agentProfile, see workspace/AgentProfileTab), entered from the agent roster avatar —
+ * do not wire the two together (reported by a user on 2026-12-02).
  */
 
 import { useSyncExternalStore } from 'react'

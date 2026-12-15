@@ -1,11 +1,12 @@
 /**
- * 这个文件负责什么：宿主原生桥（window.mojiNative）上「真实文件系统」与「受控进程」
- * 两条通道的取用函数。原内联在 api.ts 的 buildApi 里，被 files.* / process.* 两组共用，
- * 提出来做模块级共享；只做窗口探测，不持有快照，无桥时回 null，
- * 由各 api 自己兜 mock 实现。
+ * What this file owns: accessor functions for the "real filesystem" and "controlled process"
+ * channels on the host native bridge (window.mojiNative). Originally inlined in api.ts's
+ * buildApi and shared by the files.* / process.* groups; lifted out for module-level reuse. It
+ * only probes the bridge, holds no snapshot, returns null when there is no bridge, and each
+ * api supplies its own mock fallback.
  */
 
-/** 取宿主注入的真实文件系统通道（files.* 用） */
+/** Get the real filesystem channel injected by the host (used by files.*) */
 export const getNativeFiles = () => {
   if (typeof window !== 'undefined') {
     if (window.mojiNative?.files) return window.mojiNative.files
@@ -14,7 +15,7 @@ export const getNativeFiles = () => {
   return null
 }
 
-/** 取宿主注入的受控进程通道（process.* 用） */
+/** Get the controlled-process channel injected by the host (used by process.*) */
 export const getNativeProcess = () => {
   if (typeof window !== 'undefined') {
     if (window.mojiNative?.process) return window.mojiNative.process
@@ -23,7 +24,7 @@ export const getNativeProcess = () => {
   return null
 }
 
-/** 取宿主注入的 MCP 客户端桥（mcp.* 用）：连接复用与 JSON-RPC 都在主进程侧发生 */
+/** Get the MCP client bridge injected by the host (used by mcp.*): connection reuse and JSON-RPC both happen on the main-process side */
 export const getNativeMcp = () => {
   if (typeof window !== 'undefined') {
     if (window.mojiNative?.mcp) return window.mojiNative.mcp

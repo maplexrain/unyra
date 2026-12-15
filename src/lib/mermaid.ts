@@ -1,11 +1,13 @@
 /**
- * Mermaid 图表渲染。
+ * Mermaid diagram rendering.
  *
- * marked 把 ```mermaid 围栏渲染成占位容器（见 lib/documentFences.ts），
- * 这里在 DOM 提交后把容器变成真正的 SVG 图表。分两步的原因：
- * - renderNote 是同步纯函数，只产出 HTML 字符串，产不出图；
- * - 绘图库（mermaid 解包 ~2MB）按需动态加载，
- *   文档里没有图表时完全不会加载它。
+ * marked renders the ```mermaid fence into a placeholder container (see
+ * lib/documentFences.ts); here, after the DOM commits, the container becomes the
+ * real SVG diagram. Two steps because:
+ * - renderNote is a synchronous pure function that only produces an HTML string, can't
+ *   produce the diagram;
+ * - the drawing library (mermaid unpacks ~2MB) loads on demand; it isn't loaded at
+ *   all when the document has no diagrams.
  */
 import { t } from '../i18n'
 import { openMermaidModal } from './mermaidModal'
@@ -101,7 +103,8 @@ function isDarkModeActive(): boolean {
 }
 
 /**
- * 计算并保留 Mermaid 图表的自然固有尺寸，防止小尺寸图表被强制撑大至 100% 容器宽度导致巨大拉伸
+ * Compute and preserve the Mermaid diagram's natural intrinsic size, preventing a
+ * small diagram from being forced to 100% container width and hugely stretched.
  */
 export function computeMermaidSvgMaxWidth(
   styleMaxWidth?: string | null,
@@ -129,34 +132,39 @@ export function computeMermaidSvgMaxWidth(
   return '100%'
 }
 
-/* ---------- 超高图表先折起 ---------- */
+/* ---------- Fold tall diagrams first ---------- */
 
 /**
- * 一张图最多先露这么高：超了就折起，给一颗「展开图表」。
+ * Max height a diagram shows before folding: beyond this, fold it up behind an
+ * 'expand diagram' button.
  *
- * 为什么要有这一条：竖链图的高度随节点数线性长——十来节就是**一屏多**。正文被它整段
- * 顶走，想读下一节得先滚过一整张图；而它横向只占半边，空出来的地方全是留白。
- * 折起之后一屏里还看得见上下文，想细看再展开。
+ * Why this exists: a vertical chain diagram grows linearly with node count — a dozen
+ * nodes are **more than one screen**. It pushes the body off for a whole segment, and
+ * you must scroll past a whole diagram before reading the next section; yet it only
+ * takes half the width, leaving blank space elsewhere. After folding, the context
+ * still fits one screen; expand for a closer look.
  *
- * 阈值是「窗口的六成，且不超过 460px」：窗口高就多看一点，窗口矮也不会把正文挤没。
- * CSS 里的 max-height 必须与这里同值（见 styles/code.css 的 .moji-mermaid-tall）。
+ * The threshold is '60% of the window, capped at 460px': a tall window shows more, a
+ * short one doesn't squeeze out the body. The CSS max-height must match this value
+ * (see .moji-mermaid-tall in styles/code.css).
  */
 export const MERMAID_FOLD_MAX_PX = 460
 export const MERMAID_FOLD_VIEWPORT_RATIO = 0.58
 
-/** 这一刻允许露出的高度（px）：纯函数，窗口高度由调用方给，便于钉住 */
+/** Height allowed to show at this moment (px): pure function, window height supplied by the caller, easy to pin down */
 export function mermaidFoldLimit(viewportHeight: number): number {
   return Math.min(MERMAID_FOLD_MAX_PX, Math.round(viewportHeight * MERMAID_FOLD_VIEWPORT_RATIO))
 }
 
-/** 这张图要不要折起 */
+/** Whether this diagram should be folded */
 export function shouldFoldMermaid(contentHeight: number, viewportHeight: number): boolean {
   return contentHeight > mermaidFoldLimit(viewportHeight)
 }
 
 /**
- * 量一次高度，超高就折起。返回 false 表示**还没排版、量不出来**（常驻但隐藏的那一片
- * 是 display:none，scrollHeight 是 0）——调用方据此等它真的显示出来再量。
+ * Measure once; fold if too tall. false means **not laid out yet, can't measure** (the
+ * resident but hidden slice is display:none, scrollHeight 0) — the caller waits until
+ * it actually shows before measuring.
  */
 function foldIfTall(el: HTMLElement, stage: HTMLElement): boolean {
   const height = stage.scrollHeight
@@ -164,7 +172,7 @@ function foldIfTall(el: HTMLElement, stage: HTMLElement): boolean {
   if (!shouldFoldMermaid(height, window.innerHeight)) return true
 
   el.classList.add('moji-mermaid-tall')
-  // 同一张图被重复挂载时不留第二颗按钮（幂等）
+  // Don't leave a second button when the same diagram mounts again (idempotent)
   el.querySelector('.moji-mermaid-fold')?.remove()
   const btn = document.createElement('button')
   btn.type = 'button'
@@ -183,14 +191,18 @@ function foldIfTall(el: HTMLElement, stage: HTMLElement): boolean {
   return true
 }
 
-/* ---------- 标签折行宽度 ---------- */
+/* ---------- Label wrapping width ---------- */
 
 /**
- * 标签折行宽度（px）：**图表高矮真正的旋钮**（见 initialize 里 flowchart 那段说明）。
+ * Label wrapping width (px): the **real knob for diagram height** (see the flowchart
+ * note in initialize).
  *
- * 默认 120 会把一行字从中间掰成两行，节点跟着长高一行；放宽到「容器宽度减去内边距」，
- * 一行放得下的就不折，节点从三行回到两行。上限 320——再宽只是留白（最长的一行本来也
- * 没那么长）；下限 200 兜住很窄的分栏。量不到容器宽度（隐藏着的常驻页）时退回 240。
+ * The default 120 breaks a line of text in the middle into two, and the node grows a
+ * line; widening to 'container width minus padding' keeps one-line text on one line,
+ * shrinking nodes back from three lines to two. Upper bound 320 — wider is just blank
+ * space (the longest line isn't that long anyway); lower bound 200 covers very narrow
+ * panes. Fall back to 240 when the container width can't be measured (resident hidden
+ * tab).
  */
 export const MERMAID_WRAP_MIN = 200
 export const MERMAID_WRAP_MAX = 320
@@ -198,7 +210,7 @@ export const MERMAID_WRAP_FALLBACK = 240
 
 export function mermaidWrapWidth(containerWidth: number): number {
   if (!(containerWidth > 0)) return MERMAID_WRAP_FALLBACK
-  // 56 = 图表块左右内边距（12×2）+ 箭头与框线要的那点余量
+  // 56 = diagram block left/right padding (12×2) + the little margin arrows and box lines need
   return Math.round(Math.min(MERMAID_WRAP_MAX, Math.max(MERMAID_WRAP_MIN, containerWidth - 56)))
 }
 
@@ -213,7 +225,7 @@ function hydrateOne(el: HTMLElement): (() => void) | null {
   }
 
   let disposed = false
-  /** 「等它显示出来再量高度」那只观察者（见 foldIfTall）：卸载时要一起断开 */
+  /** The observer that 'waits until it shows before measuring height' (see foldIfTall): disconnect it on unmount too */
   let foldCleanup: (() => void) | null = null
 
   const render = async () => {
@@ -236,25 +248,28 @@ function hydrateOne(el: HTMLElement): (() => void) | null {
         fontFamily: 'inherit',
         fontSize: 13,
         /**
-         * 流程图排版：**把每一行字放得下**，是让图变矮最有效的一招。
+         * Flowchart layout: **letting every line of text fit** is the most effective way to
+         * shrink the diagram.
          *
-         * 教学文档里的流程图多半是一条竖链——十个节点、每个两三行字。默认
-         * `wrappingWidth: 120` 会把「水、糖、脂、蛋白质、核酸」从中间掰成两行
-         * （「水、糖、脂、蛋」/「白质、核酸」），每个节点凭空多一行；十来个节点摞起来
-         * 就是一屏多。放宽到「容器宽度减去内边距」之后，一行放得下的不再折，
-         * 节点从三行回到两行——实测那条 10 节点的竖链从 1201px 降到 1006px，
-         * 而且不再断在词中间（见 mermaidWrapWidth）。
+         * Flowcharts in teaching docs are mostly a vertical chain — ten nodes, two or three
+         * lines each. The default `wrappingWidth: 120` breaks a long label ('water, sugar,
+         * fat, protein, nucleic acid') mid-word ('water, sugar, fat, pro' / 'tein, nucleic acid'), adding a line to each node; a dozen
+         * nodes stacked are more than one screen. After widening to 'container width minus
+         * padding', text that fits on one line no longer wraps, and nodes go back from three
+         * lines to two — the measured 10-node chain dropped from 1201px to 1006px, and words no
+         * longer break in the middle (see mermaidWrapWidth).
          *
-         * `nodeSpacing` / `rankSpacing` / `padding` **不在这里调**：mermaid 12.x 的
-         * dagre 布局用 `data4Layout` 上那份带 `|| 50` 兜底的默认值把 flowchart 的这几个
-         * 键整个遮蔽了（见源码 prepareLayoutForDagre 的取值顺序与 #7932），设了也不生效
-         * ——试过 0 到 160，节点间距一动不动，全是 40px。
+         * `nodeSpacing` / `rankSpacing` / `padding` are **not tuned here**: mermaid 12.x's
+         * dagre layout uses the defaults on data4Layout (with `|| 50` fallback) that shadow
+         * these flowchart keys entirely (see prepareLayoutForDagre's lookup order in source
+         * and #7932); setting them has no effect — tried 0 to 160, node spacing didn't move,
+         * all 40px.
          */
         flowchart: {
           useMaxWidth: true,
           htmlLabels: true,
           curve: 'basis',
-          // 按这一格此刻的宽度算：宽栏里一行放得下就不折，窄栏里也不至于折得过碎
+          // Compute from this cell's current width: wide pane keeps one line if it fits, narrow pane doesn't wrap too finely
           wrappingWidth: mermaidWrapWidth(el.clientWidth),
         },
         sequence: {
@@ -286,7 +301,7 @@ function hydrateOne(el: HTMLElement): (() => void) | null {
       }
       bindFunctions?.(stage)
 
-      // 右上角全屏放大与平移查看按钮
+      // Top-right fullscreen zoom and pan-view buttons
       el.querySelector('.moji-mermaid-zoom')?.remove()
       const zoomBtn = document.createElement('button')
       zoomBtn.type = 'button'
@@ -299,8 +314,10 @@ function hydrateOne(el: HTMLElement): (() => void) | null {
       }
       el.appendChild(zoomBtn)
       /*
-       * 超高就折起（见 foldIfTall）。量不出高度（这一片此刻是 display:none 的常驻页）
-       * 就等它真的显示出来再量——否则后台写好的长图，切过去时照样把正文顶走一屏。
+       * Fold if too tall (see foldIfTall). If the height can't be measured (this slice is a
+       * resident page that's display:none right now), wait until it actually shows before
+       * measuring — otherwise a long diagram written in the background still pushes the
+       * body off a screen when switched to.
        */
       if (!foldIfTall(el, stage)) {
         const io = new IntersectionObserver((entries) => {
@@ -313,7 +330,7 @@ function hydrateOne(el: HTMLElement): (() => void) | null {
       }
     } catch (err) {
       if (disposed) return
-      // 清理 mermaid.render 失败时可能残留在 body 上的临时节点
+      // Clean up temporary nodes that may remain on body after mermaid.render fails
       const dangling = document.getElementById(id) ?? document.getElementById(`d${id}`)
       dangling?.remove()
       const msg = err instanceof Error ? err.message : String(err)
@@ -330,7 +347,7 @@ function hydrateOne(el: HTMLElement): (() => void) | null {
 }
 
 /**
- * 挂载 root 内所有 mermaid 占位容器；返回清理函数。
+ * Mount every mermaid placeholder container in the root; returns a cleanup function.
  */
 export function hydrateMermaid(root: HTMLElement): () => void {
   const cleanups: Array<() => void> = []
@@ -344,7 +361,7 @@ export function hydrateMermaid(root: HTMLElement): () => void {
 }
 
 /**
- * 教学 Agent 的 Mermaid 语法指引（用于系统提示词与指引）。
+ * Mermaid syntax guide for the teaching Agent (used in system prompts and guides).
  */
 export const MERMAID_SYNTAX_GUIDE = `图表与流程图：用三个反引号 + mermaid 插入图表（如 \`\`\`mermaid\nflowchart TD\n    A[开始] --> B[处理]\n\`\`\`）。
 - 支持流程图 (flowchart / graph)、序列图 (sequenceDiagram)、状态图 (stateDiagram-v2)、类图 (classDiagram)、实体关系图 (erDiagram)、甘特图 (gantt)、饼图 (pie) 等标准 Mermaid 语法。

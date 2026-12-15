@@ -1,17 +1,20 @@
 /**
- * work 基座（唯一来源）：身份、执行纪律、沙箱工具与交付通道。
+ * work base (single source): identity, execution discipline, sandbox tools, delivery channel.
  *
- * 2026-12-02 二次定稿后的分工（用户给的三份模板）：
- * - 工具机制、沙箱回执、通用纪律这类「所有 agent 都为真」的内容只在 `<agent_common>`
- *   一处（见 agentCommonGuide，由 workSystem 作为第一段注入）——本文件不再复述，
- *   免得两份措辞不同的纪律互相打架；
- * - 说话方式不进 work：work 不对外说话（唯一对外交互口是 `api.ask`），口吻那一段
- *   属于 role 侧的 `<speaking_style>`；
- * - 这里只留 **work 独有** 的东西：它是内部工作会话、要按 task 推进、只有一个回传口
- *   host.send、联网策略要看本轮工具面。
+ * Division after the 2026-12-02 second pass (per the three templates the user provided):
+ * - Tool mechanics, sandbox receipts, and general discipline — content true for every agent —
+ *   live in one place under `<agent_common>` (see agentCommonGuide, injected by workSystem as
+ *   the first segment). This file does not repeat them, to avoid two differently worded
+ *   disciplines fighting;
+ * - Speaking style does not enter work: work does not speak externally (the only external
+ *   interaction port is `api.ask`); that tone segment belongs to role-side `<speaking_style>`;
+ * - Kept here: what is unique to work — it is an internal working session that advances by
+ *   task, with one report-back port host.send, and web policy depending on this turn's tool
+ *   surface.
  *
- * 提示词里固定的「服务端检索工具名」已移除（执行书 3.3）：改用按本轮工具清单自适应的
- * `<web_search_policy>`，不绑定任何一家提供商的函数名。
+ * The hardcoded "server-side search tool names" were removed (execution book 3.3): replaced
+ * by `<web_search_policy>`, which adapts to this turn's tool list and does not bind to any
+ *   provider's function names.
  */
 export const WORK_BASE_GUIDE = [
   '<role>',

@@ -1,18 +1,25 @@
 /**
- * 「把一份东西**开进副栏**」这一段动作，两处入口共用：
+ * The 'open something **into the side pane**' action, shared by two entries:
  *
- * - 聊天里的交付项（AgentSlot 的 openDelivery，见 agent/DeliveryBlock）；
- * - 副栏正文里点开的引用（关系、超级链接等，GroupBody 的正文分支）。
+ * - A delivery item in chat (AgentSlot's openDelivery, see agent/DeliveryBlock);
+ * - A reference opened from the side-pane body (relations, hyperlinks, etc.,
+ *   GroupBody's body branch).
  *
- * 为什么不是「先开页签、再把副栏拉开」这么直白：`openTab` 只有「开 + 激活」一条路，
- * 而副栏依附在智能体页上——激活一挪走，聊天页就被顶掉、副栏也该收。所以这里反过来做：
- * 照常开页签（它会激活），随后把**全局激活还原回聊天页**，再把新页签交给**副栏自己的
- * 激活**（openAgentPane 的 tabId）。两步都写 store，同一个事件里连续两次 set，
- * React 只渲染一次，中间那一帧看不到。
+ * Why not the plain 'open the tab first, then pull the side pane out': `openTab` has
+ * only one path — 'open + activate' — while the side pane attaches to the agents page;
+ * once activation moves away, the chat page is pushed out and the side pane should
+ * close too. So we do it in reverse: open the tab normally (it activates), then
+ * **restore global activation back to the chat page**, then hand the new tab to the
+ * side pane's **own activation** (openAgentPane's tabId). Both steps write the store;
+ * two sets in the same event, React renders once, the intermediate frame is not
+ * visible.
  *
- * 例外照原样直通、不还原：
- * - 开出来的落在**别的格子**（焦点都走了）：那是「在那边开成页签」，副栏不该抢；
- * - 开出来的是设置 / 智能体 / 知识库这类**应用页**：它们是全局页面，本来就该把副栏顶掉（切走即关）。
+ * Exceptions pass straight through, no restore:
+ * - What opens lands in **another slot** (focus already gone away): that is 'open as
+ *   a tab over there'; the side pane should not grab it;
+ * - What opens is an **app page** such as settings / agents / knowledge base: these
+ *   are global pages and should push the side pane out anyway (closed when switched
+ *   away).
  */
 import { activateIn, groupOf } from '../../../learn/groups'
 import type { LearnStore } from '../../../learn/types'
@@ -26,24 +33,27 @@ export interface SidePaneIO {
 export function openIntoSidePane(
   io: SidePaneIO,
   args: {
-    /** 副栏所在的格子 */
+    /** The slot the side pane lives in */
     groupId: string
-    /** 这一格里的聊天页（副栏依附的就是它） */
+    /** The chat page in this slot (the side pane attaches to it) */
     chatTabId: string
-    /** 真正执行「打开」的那一步（openTab / openChipRef 都行） */
+    /** The step that actually performs the 'open' (openTab / openChipRef both work) */
     open: () => void
   },
 ): void {
   const { groupId, chatTabId, open } = args
   /*
-   * 打开前的「全局上下文」先记下来：`open` 若是**别目标**的文档，openTab 会
-   * `retargetNode` —— 把 activeGoalId / activeNodeId / activeConversationId / agent 页签
-   * 一起挪到那份文档的目标上。副栏这条路的语义是「正文在副栏、聊天页原地不动」，
-   * 所以下面把激活还原回聊天页时，这几样也必须一起还原。
+   * Record the 'global context' before opening: if `open` is a document of **another
+   * goal**, openTab will `retargetNode` — moving activeGoalId / activeNodeId /
+   * activeConversationId / agents tab together onto that document's goal. This
+   * side-pane path's semantics are 'body in the side pane, chat page stays put', so
+   * when restoring activation to the chat page below, these must be restored together
+   * too.
    *
-   * 只还原激活、不还原目标，就是那个状态 bug：聊天页是 b 的智能体页（会话按页签绑的
-   * b 分桶），activeGoalId 却留在 a 上——智能体页聊 b、资源管理器亮 a（或反之），
-   * 同一屏两套「当前目标」；关掉这份文档时也是它把两套状态又各自写了一遍。
+   * Restoring activation but not the goal is that state bug: the chat page is goal b's
+   * agents page (conversation bucketed by b per tab), while activeGoalId stays on a —
+   * agents page chats b, explorer lights a (or vice versa); two 'current goals' on one
+   * screen; closing this document writes the two states separately again.
    */
   const before = io.getLatest()
   const ctx = {

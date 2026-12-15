@@ -1,5 +1,5 @@
 /**
- * 英文字典：设置 → 通知（智能体消息提示音）与顶栏未读提示。
+ * English dictionary: Settings → Notifications (agent message alert sounds) and top-bar unread badge.
  */
 export default {
   '通知': 'Notifications',

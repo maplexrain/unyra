@@ -1,12 +1,15 @@
 /**
- * 分栏预览 → 编辑栏的选区联动（单向：在阅读栏里选，编辑栏跟过去）。
+ * Selection sync from the split-pane preview to the editor bar (one-way: select in the
+ * reader pane, the editor follows).
  *
- * 为什么不用全局事件：分屏可以同时开好几份文档，广播出去会让别的编辑器跟着滚。
- * 这里发的是**这一对分栏**自己的通道——LiveSplitPreview 建一条，套在源码那一栏上，
- * 只有这一栏里的 SourceEditor 收得到（见 editor/LiveSplitPreview 的 Provider）。
+ * Why not a global event: several documents can be open side by side, and broadcasting
+ * would make other editors scroll along. This sends a channel owned by **this pane pair**
+ * — LiveSplitPreview creates one and wraps it around the source pane, so only the
+ * SourceEditor in that pane receives it (see the Provider in editor/LiveSplitPreview).
  *
- * 传的是 surface 文本区间（见 lib/contentSurface），不是文字：同一个词出现几回时，
- * 只有区间能指到用户真正划的那一处。
+ * What is passed is a surface text range (see lib/contentSurface), not the text: when the
+ * same word occurs several times, only a range can point to the exact spot the user
+ * selected.
  */
 import { createContext } from 'react'
 
@@ -44,5 +47,5 @@ export function createPreviewSelectionLink(): PreviewSelectionLink {
   }
 }
 
-/** 一对分栏自己的通道；没有分栏（单栏编辑）时为 null，编辑器不接任何联动 */
+/** The channel owned by one pane pair; null when there is no split (single-pane editing), so the editor takes no sync input */
 export const PreviewSelectionLinkContext = createContext<PreviewSelectionLink | null>(null)

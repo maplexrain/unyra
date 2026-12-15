@@ -1,14 +1,18 @@
 /**
- * 思维层的一行：**先回答「谁从哪条通道说了什么」，再决定过程要不要铺开**。
+ * One row in the mind layer: first answer 'who said what through which channel', then decide
+ * whether to expand the process.
  *
- * 页面重构后的口径：
- * - 头部固定暴露渠道、发信人、收信人、时间与这一跳的上下文占用；raw 信封元信息
- *   只在无障碍层里保留（排查时可读，但不占视觉噪声）；
- * - 正文（回复文本 / 交付 / 提示 / 附件）永远直接铺开；
- * - **一条消息内部的思考 / 工具 / 正文都拆成独立行**，与同一条消息的其它 part 平级；
- *   每条消息只有首行带发信人抬头，避免每个工具行重复一遍「调研龟 00:13」。
+ * Post-refactor conventions:
+ * - The header always exposes channel, sender, recipient, time and this hop's context
+ *   usage; raw envelope metadata is kept only in the a11y layer (readable when debugging,
+ *   but no visual noise);
+ * - The body (reply text / deliverable / hint / attachment) always expands directly;
+ * - Thinking / tool / body parts inside one message each split into independent rows, level
+ *   with the message's other parts; only the first row of each message carries the sender
+ *   header, so every tool row does not repeat 'research agent 00:13'.
  *
- * 历史消息与 work 视图共用：work 的消息就是 role 派给它的任务 + 它的执行过程。
+ * Shared by history messages and the work view: a work's messages are the task the role
+ * assigned to it plus its execution process.
  */
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -43,7 +47,7 @@ const CHANNEL_STYLE: Record<
   reply: { label: '回复', className: 'bg-seal/10 text-seal-deep', icon: MessagesSquare },
 }
 
-/** 思维列表里这条消息属于哪只 work；只用于显示标识，不参与上下文 */
+/** Which work this message belongs to in the mind list; display marker only, not part of the context */
 export interface MindWorkMessageMeta {
   id: string
   name: string
@@ -71,8 +75,9 @@ function isExternal(m: ConversationMessage, work?: MindWorkMessageMeta): boolean
 }
 
 /**
- * work 通道里的收发方向。role 派给 work 的任务与 work 回给 role 的交付
- * 必须一眼分开：前者是「收到」，后者是「发出」。
+ * Send/receive direction in the work channel. The task the role assigns to the work and the
+ * deliverable the work sends back to the role must be separable at a glance: the former is
+ * 'received', the latter 'sent'.
  */
 type WorkTransfer = 'work-in' | 'work-out'
 
@@ -84,7 +89,7 @@ function workTransferOf(m: ConversationMessage): WorkTransfer | null {
   return null
 }
 
-/** 一条消息拆出来的最小展示单位；`null` 用于只有附件 / 交付、没有 part 的消息 */
+/** Smallest display unit split out of a message; `null` for messages with only attachments / deliverables and no part */
 type MindUnit = PartItem | null
 
 function unitsOf(m: ConversationMessage, prelude: InjectItem[] | undefined): MindUnit[] {
@@ -169,12 +174,12 @@ function unitMessage(m: ConversationMessage, part: AgentPart | null, first: bool
   return {
     ...m,
     parts: part ? [part] : [],
-    // 附件、引用只在首行出现；交付挂在末行，避免同一条消息的多个 part 重复显示。
+    // Attachments and references appear only on the first row; the delivery marker hangs on the last row, so the parts of one message are not repeated.
     images: first ? m.images : undefined,
     files: first ? m.files : undefined,
     quote: first ? m.quote : undefined,
     delivery: last ? m.delivery : undefined,
-    // usage 只进本消息首行的抬头，不交给正文渲染。
+    // usage goes only into the header of this message's first row; it is not handed to the body renderer.
     usage: undefined,
   }
 }
@@ -214,13 +219,13 @@ function MindUnitRow({
   const isUser = m.role === 'user' || m.channel?.from.kind === 'user'
   const isBody = part?.type === 'text' || part?.type === 'notice' || item?.type === 'inject'
   const isWorkRow = channelKey === 'work'
-  /** 同一条 work 消息拆出来的每一行都要带 work 标识；首行用抬头里的渠道徽标，后续行用这里的小徽标 */
+  /** Every row split out of one work message carries the work marker: the first row uses the channel badge in the header, the rest use the small badge here */
   const workLabel = work?.name || m.channel?.from.name?.trim() || m.channel?.to.name?.trim() || ''
   /**
-   * 左侧色条：
-   * - work 收 / 发两个方向各一种颜色，避免同一条时间线里混淆；
-   * - 用户消息与正文另给一条较淡的边，让「谁在说话」先于内容被看见；
-   * - 工具行不叠边框，它已经有自己的折叠壳。
+   * Left edge bar:
+   * - one color each for work in / work out, so the two directions do not blur together in one timeline;
+   * - user messages and body get a lighter edge, so 'who is speaking' reads before the content;
+   * - tool rows add no border: they already have their own collapse shell.
    */
   const edgeClass = transfer
     ? transfer === 'work-in'
@@ -235,8 +240,8 @@ function MindUnitRow({
   const usage = first ? m.usage : undefined
   const ratio = usage ? contextRatio(usage) : null
   /**
-   * 外部消息的正文才需要 400px 折叠；思考 / 工具本身已有自己的折叠壳，
-   * 再套一层会让一个工具出现两个「展开」按钮。
+   * Only external message bodies need the 400px collapse; thinking / tool rows already have their
+   * own collapse shell, and wrapping another layer would give one tool two 'expand' buttons.
    */
   const collapseText = external && (part?.type === 'text' || part?.type === 'notice' || item?.type === 'inject')
   const [expanded, setExpanded] = useState(false)
@@ -359,11 +364,11 @@ export const MindMessageRow = memo(function MindMessageRow({
   work,
   ...rest
 }: MessageRowProps & {
-  /** 当前 role 的显示名；用户消息则显示用户模块的昵称 */
+  /** Display name of the current role; for user messages this is the user module's nickname */
   agentName: string
-  /** work 消息：标出所属 work，并用独立背景色与 role 消息区分 */
+  /** Work message: marks the owning work and distinguishes it from role messages with a separate background */
   work?: MindWorkMessageMeta
-  /** 流式中的临时消息没有真实落库时间，抬头不画时间 */
+  /** Streaming temp messages have no real persisted time, so the header omits the timestamp */
   hideTime?: boolean
 }) {
   useLocale()

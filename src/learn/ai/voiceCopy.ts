@@ -1,33 +1,40 @@
 /**
- * 各执行角色的**身份定位 / 分工 / 语法 / 纪律**文案（系统提示词与设置页预览的唯一来源）。
+ * **Identity positioning / division of labor / syntax / discipline** copy for each
+ * execution role (single source for the system prompt and the settings-page preview).
  *
- * 2026-11 重构：角色提示词只表达**自己的身份与职责边界**，不写死团队名册、排行或
- * 「其他 agent 是谁」。需要跨角色协作时先调 `api.agent.list()` 查当前已注册的 id / 名称 /
- * 简介，按简介选人；这样以后新增或替换 agent 时，提示词不需要跟着改。
+ * 2026-11 refactor: the role prompt expresses only **its own identity and responsibility
+ * boundaries**; it does not hardcode the team roster, ranking, or 'who the other agents
+ * are'. When cross-role collaboration is needed, call `api.agent.list()` first to look up
+ * currently registered ids / names / bios and pick by bio; adding or replacing an agent
+ * later then does not require changing the prompt.
  *
- * 全员机械纪律（不调领域工具 / 不 wait / 不轮询 / 派完回执 / 运行中 work 状态行 /
- * 需要用户回答必须委派 work 发 ask）只保留在 ROLE_WORK_GUIDE 一处，不在每个 role 复述。
+ * Universal mechanical discipline (do not call domain tools / no wait / no polling /
+ * receipt after dispatch / work status line while running / questions needing a user
+ * answer must be delegated to a work that sends ask) is kept in ROLE_WORK_GUIDE only,
+ * not repeated per role.
  *
- * 文案按角色逐字定稿；`duty` 第一行就是小节标题，整段以 '\n' 连；
- * `syntax` 是注入 `content_syntax` 的领域语法块：导师只有排版内核一块（函数图语法不静态背，
- * 修复时由 work 现查 `api.design.component.get({ tag: "Plot" })`），其余 role 按需给块。
+ * Copy is finalized verbatim per role; the `duty` first line is the section title, the
+ * whole section joined by '\n'; `syntax` is the domain-syntax block injected into
+ * `content_syntax`: the tutor has only the layout-core block (function-graph syntax is
+ * not memorized statically; at fix time the work looks it up via
+ * `api.design.component.get({ tag: "Plot" })`), other roles get blocks as needed.
  */
 import { TUTOR_CONTENT_SYNTAX_GUIDE } from './tutorContentSyntax'
 import { NVWA_PROMPT_SPEC } from './nvwaPromptSpec'
 import type { AgentVoice } from '../../agent/agentProfile'
 
 export interface VoiceCopy {
-  /** 身份定位（逐行，空行也是元素） */
+  /** Identity positioning (line by line; blank lines are elements too) */
   role: string[]
-  /** 你的分工（第一行是小节标题） */
+  /** Your division of labor (first line is the section title) */
   duty: string[]
-  /** 角色专属语法（块间空行；空数组 = 该角色不需要）。共用排版内核见 typographyGuide */
+  /** Role-specific syntax (blank line between blocks; empty array = this role does not need it). Shared layout core: see typographyGuide */
   syntax: string[]
-  /** 角色专属纪律（第一行是小节标题；通用纪律在共同前缀） */
+  /** Role-specific discipline (first line is the section title; general discipline is in the common prefix) */
   discipline: string[]
 }
 
-/** 跨角色协作的统一口径：不背名册，现查简介再选人 */
+/** Unified cross-role collaboration view: do not carry a roster, look up bios and pick on demand */
 const ROSTER_RULE =
   '跨角色协作先 `api.agent.list()` 查当前名册（id / 名称 / 简介），按简介选覆盖该能力的一位，按当前任务来源通道发任务；名册里没有合适的人就如实说明，不要凭记忆假设有谁。'
 

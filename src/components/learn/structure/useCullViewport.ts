@@ -1,9 +1,10 @@
 /**
- * 裁剪视口：相机平移时只按 192px 的屏幕网格更新。
+ * Culling viewport: the camera pans only on a 192px screen grid.
  *
- * 卡片与连线都按这个盒子决定「要不要渲染完整 DOM」。如果盒子跟着每一像素平移变，
- * 每帧都会让成千上万个卡片重新比对；按网格吸附后，只有跨过一小段距离才换一批。
- * 500px 世界缓冲垫远大于吸附步长，所以边缘不会闪。
+ * Both cards and edges use this box to decide whether to render the full DOM. If the box moved
+ * with every pixel of pan, tens of thousands of cards would be re-checked each frame; snapping
+ * to the grid means a new batch only swaps after crossing a small distance. The 500px world
+ * buffer pad is far larger than the snap step, so edges do not flicker.
  */
 
 import { useRef } from 'react'

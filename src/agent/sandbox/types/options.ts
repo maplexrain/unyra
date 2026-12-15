@@ -1,8 +1,10 @@
 /**
- * 这个文件负责什么：沙箱类型契约的**总装配**——SandboxOptions，宿主向沙箱注入的
- * 全部能力面（各组的可选字段分别指向同目录各能力组文件里的接口）。
- * 原先与其它组同写在 src/agent/sandbox/types.ts，拆到这里；形状逐字未动，
- * 对外一律经门面 src/agent/sandbox/types.ts 原样转出，调用方 import 路径不变。
+ * What this file owns: the sandbox type contract's **total assembly** — SandboxOptions, the whole
+ * capability surface the host injects into the sandbox (each group's optional field points to the
+ * interface in the matching capability-group file in this directory).
+ * It was split out of src/agent/sandbox/types.ts. Shapes are unchanged and everything is
+ * re-exported verbatim through the src/agent/sandbox/types.ts facade, so callers keep their
+ * import paths.
  */
 import type { AgentToolResult } from '../../types'
 import type { TmpEntry } from '../../../learn/types'
@@ -30,11 +32,13 @@ import type { UiOps } from './ui'
 import type { BrowserOps } from './browser'
 
 /**
- * 沙箱要用的全部宿主能力。
+ * All host capabilities the sandbox uses.
  *
- * 关键变化：**一切按 path 寻址**。会话上下文改成目标级之后，一次编排里 Agent 会同时
- * 碰好几个节点（给上一个节点写文档、给这一个改描述、再建一个新节点），全部隐式作用于
- * 「当前节点」的旧接口根本表达不了「改那一个」。path 的语法与解析见 learn/paths。
+ * Key change: **everything addressed by path**. After the session context became goal-level, one
+ * orchestration touches several nodes at once (write the document for the previous node, edit the
+ * description for this one, create a new node); the old interface, where everything implicitly
+ * acted on "the current node", could not express "change that one". path syntax and resolution
+ * see learn/paths.
  */
 export interface WrittenFileSync {
   nodeId: string
@@ -43,51 +47,54 @@ export interface WrittenFileSync {
   title: string
   viewerMeta?: Record<string, number | string | undefined>
   /**
-   * 同步后的权威 url：内容里的标题触发了自动改名时，这里已经是新路径。
-   * agent 下一步要校验 / 交付就直接用它，不要再拿写入时的 path。
+   * The authoritative url after sync: if a title in the content triggered an auto rename, this is
+   * already the new path.
+   * The agent's next step — validate / deliver — uses it directly, not the write-time path.
    */
   url?: string
-  /** 这次同步是否真的把磁盘文件改名了 */
+  /** Whether this sync actually renamed the on-disk file */
   renamed?: boolean
-  /** 文件已落盘但节点同步有瑕疵（改名失败、同文件的其它卡没跟上）时的人话说明 */
+  /** Plain-words note when the file landed on disk but node sync has a flaw (rename failed, other cards of the same file not caught up) */
   warnings?: string[]
-  /** 同步失败时只说明原因，不回滚已落盘的文件 */
+  /** On sync failure, state the cause only; do not roll back the file already on disk */
   error?: string
 }
 
 export interface SandboxOptions {
-  /** 会话此刻在看哪个节点；path 省略（或写「当前」）时的落点 */
+  /** Which node the session is looking at right now; the landing spot when path is omitted (or says "current") */
   nodeId: () => string | null
-  /** path → 节点；解析失败时 message 直接作为结果回给模型 */
+  /** path → node; on resolution failure the message is returned to the model directly as the result */
   resolveNode: (path: string) => ResolvedNodeRef
-  /** path → 节点 + 文档（ui.point / files 镜像同步还在用 path 这套寻址） */
+  /** path → node + document (ui.point / files mirror sync still uses this path addressing) */
   resolveDoc: (path: string) => ResolvedDocRef
   /**
-   * 节点宇宙（api.node）：11 条扁平值通道 + 文档正文的读写面（ui.point / files 镜像用）。
-   * 实现全部落在 `learn/v4/{ops,graph,registry}` 上（宿主见 learn/v4/bridge）。
-   * 不注入就没有这一组。
+   * Node universe (api.node): 11 flat value channels + the document body read-write surface (used by
+   * ui.point / files mirror).
+   * Implementations all land on `learn/v4/{ops,graph,registry}` (host see learn/v4/bridge).
+   * This group is absent when not injected.
    */
   nodes?: V4NodeHost
-  /** 节点在数据根下的磁盘路径（files.* 空路径兜底与镜像对账用）；不注入就退回按标题拼 */
+  /** The node's on-disk path under the data root (used for files.* empty-path fallback and mirror reconciliation); not injected falls back to assembling by title */
   docPath?: (nodeId: string) => string | null
   /**
-   * 写入考试 / 课堂 / 超级文档文件后的摘要同步（files.write / files.edit 用）。
-   * 返回 null 表示这个路径不是这三种文件节点；失败不影响落盘，由回执里的 sync 说明。
+   * Summary sync after writing exam / classroom / super-document files (files.write / files.edit).
+   * Returning null means this path is not one of these three file nodes; failure does not affect
+   * the on-disk write, noted in the receipt's sync field.
    */
   fileSync?: (absPath: string) => Promise<WrittenFileSync | null>
-  /** 临时变量：拿最新的一份，写入时回调给 store 落盘。作用域是当前节点；不注入就没有 tmp 这一组 */
+  /** Temp variables: take the latest copy, persist to the store via callback on write. Scope is the current node; absent when not injected — no tmp group */
   tmp?: () => {
     nodeId?: string
     entries: Record<string, TmpEntry>
     onChange: (next: Record<string, TmpEntry>) => void
   }
   /**
-   * 未注入时沙箱里没有 state 这一组。
+   * The state group is absent in the sandbox when not injected.
    */
-  /** 出题 / 读卷 / 判分 / 写错题讲解 / 删卷；未注入时沙箱里没有 exam 这一组 */
+  /** Set questions / read papers / grade / write wrong-question explanations / delete papers; absent when not injected — no exam group */
   exam?: {
     create: (payload: Record<string, unknown>) => AgentToolResult
-    /** 读卷：给了 attemptId 就读那一次考试；offset/limit 分页（默认 30 题一页） */
+    /** Read paper: an attemptId reads that one attempt; offset/limit pagination (default 30 questions per page) */
     read: (query?: string | { attemptId?: string; offset?: number; limit?: number }) => AgentToolResult
     grade: (payload: Record<string, unknown>) => AgentToolResult
     rotateSheet: (payload: Record<string, unknown>) => Promise<AgentToolResult> | AgentToolResult
@@ -97,130 +104,146 @@ export interface SandboxOptions {
     remove: (payload: Record<string, unknown>) => AgentToolResult
   }
   /**
-   * 记忆（memory.*，见 learn/memory）；未注入时沙箱里没有 memory 这一组。
-   * 记忆**不会**被拼进系统提示词——agent 需要时必须主动 list/get，这是这条边界的一半；
-   * 另一半（什么时候该记、记哪一类）写在提示词里。
+   * Memory (memory.*, see learn/memory); absent when not injected — no memory group.
+   * Memory is **not** spliced into the system prompt — the agent must actively list/get when it
+   * needs it; that is half of this boundary. The other half (when to remember, which category to
+   * remember) lives in the prompt.
    */
   memory?: MemoryOps
   /**
-   * 日程（schedule.*，见 learn/schedule）：给用户排日程、改、删、标记完成。
+   * Schedule (schedule.*, see learn/schedule): schedule the user, edit, delete, mark done.
    *
-   * 边界：agent 负责**写**这张表，响铃与确认都在用户手里——它不能替用户「确认」。
-   * 与 memory 同一条纪律：日程绝不自动进上下文，需要时自己 list。
+   * Boundary: the agent owns **writing** this table; the chime and confirmation stay with the user
+   * — it cannot "confirm" for the user. Same discipline as memory: a schedule never auto-enters
+   * context; list it yourself when needed.
    */
   schedule?: ScheduleOps
   /**
-   * 目标级持久化函数（method.*，见 learn/methods）；未注入就没有 method 这一组。
+   * Goal-level persistence functions (method.*, see learn/methods); absent when not injected — no
+   * method group.
    *
-   * find 返回的是**源码**而不是执行结果：执行发生在 buildApi 的 method.call 里——
-   * 那里才能拿到「当前这次编排的 api」注入给函数（函数体里 await api.node.get(uuid) 的 content
-   * 用的就是它）。测试探针与超级文档的桥各自拿到的 api 不同，但执行语义一致。
+   * find returns **source code**, not an execution result: execution happens in buildApi's
+   * method.call — that is where the "current orchestration's api" can be handed to the function
+   * (the content the function body's `await api.node.get(uuid)` uses comes from it). Test probes and
+   * the super-document bridge each get a different api, but execution semantics are the same.
    */
   methods?: MethodOps
-  /** 工作流登记表（wf.*，见 learn/workflows）；未注入就没有 wf 这一组 */
+  /** Workflow registry (wf.*, see learn/workflows); absent when not injected — no wf group */
   workflows?: WorkflowOps
-  /** 新的只读工作流面（workflow.list / workflow.get）；role 专用，work 不注入 */
+  /** New read-only workflow surface (workflow.list / workflow.get); role-only, not injected into work */
   workflow?: WorkflowReadOps
-  /** work 的 task 清单（task.*）；绑定到当前 WorkSession，role 不注入 */
+  /** work's task list (task.*); bound to the current WorkSession, not injected into role */
   task?: TaskOps
   /**
-   * 学习者画像（userInfo.*，见 user/fields 与 learn/agentOps）；未注入就没有这一组。
+   * Learner profile (userInfo.*, see user/fields and learn/agentOps); absent when not injected.
    *
-   * 与 memory 同一条边界：**画像不会被拼进系统提示词**——导师需要时自己 get。
-   * 头像不走这条路（它是几百 KB 的 data URL，进上下文就是灾难）。
+   * Same boundary as memory: **the profile is not spliced into the system prompt** — the tutor gets
+   * it itself when needed. The avatar does not go through this route (it is a several-hundred-KB
+   * data URL, a disaster to put in context).
    */
-  /** 读网页（web.*，见 learn/webDocs）；未注入就没有这一组 */
+  /** Read web pages (web.*, see learn/webDocs); absent when not injected */
   web?: WebOps
   /**
-   * 看图（see，顶层 api，见 learn/see）：把一张「模型递过来的图」转存进资源库并挂到
-   * 下一跳。未注入就没有这个顶层 api（自由聊天、子代理都没有——前者没有目标资源库，
-   * 后者刻意不敞）。
+   * See an image (see, top-level api, see learn/see): save a "handed over by the model" image into
+   * the asset library and attach it to the next hop. Absent when not injected (free chat and
+   * subagents have none — the former has no goal asset library, the latter is deliberately not
+   * opened).
    *
-   * 与读图类 api 是**同一条图像通道**：图片不进返回值文本（文本通道会把 base64
-   * 截成乱码），宿主存好图后在返回值上挂 images，由 execute 收集、运行时送上下一跳。
+   * Same image channel as read-image apis: the image does not go into the return text (the text
+   * channel truncates base64 into garble); after the host saves the image it attaches images on
+   * the return value, and execute collects them to hand to the next hop at runtime.
    */
   see?: (input: SeeRequest) => Promise<unknown>
-  /** 上下文压缩（compact，见 learn/compact）；未注入就没有它 */
+  /** Context compaction (compact, see learn/compact); absent when not injected */
   compact?: CompactOps
   userInfo?: UserInfoOps
-  /** 交付账（delivery.submit，见 agent/delivery）；由当轮宿主注入，未注入就没有这一组 */
+  /** Delivery ledger (delivery.submit, see agent/delivery); injected by the round's host, absent when not injected */
   delivery?: DeliveryOps
-  /** 阻塞等待（wait，毫秒）；未注入就没有 wait */
+  /** Blocking wait (wait, milliseconds); absent when not injected */
   wait?: (ms: number) => Promise<void>
-  /** 结构化表单询问（ask）：显示表单并阻塞到用户提交/取消；未注入就没有 ask */
+  /** Structured-form ask: show the form and block until the user submits / cancels; absent when not injected */
   ask?: (form: AskFormPayload) => Promise<unknown>
-  /** 提示音（tiktok）：响一声系统提示音，提醒用户来看 */
+  /** Chime (tiktok): play one system chime to remind the user to look */
   tiktok?: () => Promise<void> | void
   /**
-   * 界面操作（ui.*）：交换主栏、吐司、定位文档、滚动、截图、DOM 交互。
-   * 这些 api 都要「界面在场」——文档区没有打开的文档时，部分调用会明确失败。
+   * UI operations (ui.*): swap the main panel, toast, locate document, scroll, screenshot, DOM
+   * interaction.
+   * These apis all need "the UI present" — with no open document in the document area, some calls
+   * fail explicitly.
    */
   ui?: UiOps
   /**
-   * 智能体浏览器页签（browser.*，见 learn/web/browserOps）：本 agent 作用域页签、页面读取与操作。
-   * 会话在全局 host 里运行，不占文档区页签；依赖界面注入（webview 元素在渲染层），
-   * 未注入就没有这一组。
+   * Agent browser tabs (browser.*, see learn/web/browserOps): this agent's scope tabs, page reads
+   * and operations. The session runs in the global host, not occupying a document-area tab; depends
+   * on UI injection (the webview element is in the render layer); absent when not injected.
    */
   browser?: BrowserOps
   /**
-   * 应用路径上下文（api.pathlist 的料）：宿主每轮现填用户根 / 当前目标 / 当前 agent。
-   * 给的是**函数**不是值——名册里的 resolver 在调用那一刻才问它，切换之后不会拿到旧路径。
+   * App path context (material for api.pathlist): the host fills user root / current goal / current
+   * agent each round.
+   * What is given is a **function**, not a value — the roster's resolver asks it at call time, so
+   * after switching it does not get an old path.
    */
   paths?: () => PathListContext
   /**
-   * 当前 agent 挂的 MCP 服务器（api.mcp 的料）：同样是**函数**，每次调用现取——
-   * 用户在设置页改完服务器，下一轮就生效，不用重启 work。
+   * MCP servers attached to the current agent (material for api.mcp): likewise a **function**,
+   * fetched fresh each call — after the user edits servers on the settings page it takes effect
+   * next round, no work restart needed.
    */
   mcp?: () => McpServerConfig[]
-  /** 一次编排的中止信号：用户点「停止」时，正在等用户的 ask 等调用要能立刻退出 */
+  /** One orchestration's abort signal: when the user hits "stop", calls like ask waiting on the user must be able to exit immediately */
   signal?: AbortSignal
   timeoutMs?: number
-  /** 测试可注入一个假的沙箱执行器，从而不依赖浏览器 Worker */
+  /** Tests may inject a fake sandbox executor, so there is no dependency on the browser Worker */
   runSandbox?: (req: SandboxRequest) => Promise<SandboxReply>
   /**
-   * api 组白名单（子代理专用）：给出时，名单外的组在 callApi 通道口被当场拒绝——
-   * 「execute 的 api 按需开放」的硬闸（不是提示词君子协定）。不设就是全量（导师）。
+   * Api group whitelist (subagent-only): when given, groups outside the list are rejected on the
+   * spot at the callApi channel — the hard gate of "execute's api opened on demand" (not a prompt
+   * gentlemen's agreement). Unset means full set (the tutor).
    */
   apiAllow?: string[]
   /**
-   * 组内方法白名单：给出时只允许这些方法（如 role 的 `{ node: ['list', 'get'] }`），
-   * 同组其它方法在 execute 通道口被当场拒绝。用于「只读开放一个域」。
+   * In-group method whitelist: when given, only these methods are allowed (e.g. the role's
+   * `{ node: ['list', 'get'] }`); other methods of the same group are rejected on the spot at the
+   * execute channel. Used for "open one domain read-only".
    */
   apiMethods?: Record<string, string[]>
   /**
-   * 前台层（role）标记：给出时，越界调用（api.ask、node 写入）在通道口回
-   * `FOREGROUND_RESTRICTED` + 替代路径，而不是只丢一句「沙箱里没有这个 api」。
-   * work 层不设它（work 才是真正该 ask / 写节点的那一层）。
+   * Foreground-layer (role) marker: when given, out-of-bounds calls (api.ask, node writes) return
+   * `FOREGROUND_RESTRICTED` + an alternative path at the channel, instead of just dropping a
+   * "no such api in sandbox" line. The work layer does not set it (work is the layer that should
+   * really ask / write nodes).
    */
   foreground?: boolean
   /**
-   * execute 参数说明里的 api 清单（子代理专用）：给了就替换默认的那份全量说明，
-   * 让子代理只看到它真有的 api（清单从 apiCatalog 按组生成，见 subagent/groups）。
+   * The api list in the execute parameter description (subagent-only): when given it replaces the
+   * default full list, so the subagent sees only the apis it actually has (the list is generated
+   * by group from apiCatalog, see subagent/groups).
    */
   apiBrief?: string
   /**
-   * role 层的已注册智能体名录（api.agent.list）。
-   * 只读；work 层不注入它。
+   * The role layer's registered agent directory (api.agent.list).
+   * Read-only; not injected into the work layer.
    */
   agent?: AgentListOps
   /**
-   * 女娲龟专属：外部智能体的创建 / 读取 / 修改 / 删除。
-   * 只注入 role 层，且只对 nvwa 开放；work 层没有这一组。
+   * nvwa-only: create / read / modify / delete external agents.
+   * Injected only into the role layer, and open only to nvwa; the work layer has no this group.
    */
   agentAdmin?: AgentAdminOps
   /**
-   * role 层的 work 管理面（list / status / stop / create / kill / send）。
-   * work 层不注入它——work 不能再往下派 work。
+   * The role layer's work management surface (list / status / stop / create / kill / send).
+   * Not injected into the work layer — work cannot dispatch work further down.
    */
   work?: WorkSandboxApi
   /**
-   * role 层的通道发送面（chat.send）。
-   * work 层不注入它——work 只能 host.send。
+   * The role layer's channel-send surface (chat.send).
+   * Not injected into the work layer — work can only host.send.
    */
   chat?: ChatSandboxApi
   /**
-   * work 层的唯一回传面（host.send）。
-   * role 层不注入它。
+   * The work layer's single return surface (host.send).
+   * Not injected into the role layer.
    */
   host?: HostSandboxApi
 }

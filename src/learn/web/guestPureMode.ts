@@ -1,14 +1,19 @@
 /**
- * 网页纯净阅读与 DOM 元素过滤注入脚本。
+ * Pure web reading and DOM element filtering injection script.
  *
- * 核心原理：
- * 1. 支持黑白名单列表：
- *    - 黑名单（blacklist）：无条件隐藏所匹配的干扰元素（广告、弹窗、冗余侧边栏、页眉页脚等）；
- *    - 白名单（whitelist）：若存在白名单，仅放行所选目标及其子树，隐藏其祖先链外的兄弟分支；
- *      若白名单为空，则显示全文，仅应用黑名单规则；
- * 2. 杜绝误伤：严格仅在祖先分支上隐藏非目标同级节点，绝不破坏目标内部任何子元素（段落、图片、代码等）的展示，
- *    且不暴力覆写祖先元素的 margin/padding/display，完整保留原有网站排版与上下文；
- * 3. 关闭时一键清理注入的 style 标签与标记类，无损还原原网页。
+ * Core principles:
+ * 1. Blocklists and allowlists supported:
+ *    - blacklist: unconditionally hide matching clutter elements (ads, popups, redundant
+ *      sidebars, headers/footers, etc.);
+ *    - whitelist: when present, only the chosen targets and their subtrees are kept, and sibling
+ *      branches outside their ancestor chain are hidden; if the whitelist is empty, the whole page
+ *      is shown and only blacklist rules apply;
+ * 2. No collateral damage: non-target sibling nodes are hidden strictly on the ancestor branch,
+ *    never breaking the display of any child inside the target (paragraphs, images, code, etc.);
+ *    ancestor margin/padding/display are not force-overwritten, so the original page layout and
+ *    context stay intact;
+ * 3. On close, one click cleans up injected style tags and marker classes, restoring the original
+ *    page losslessly.
  */
 
 export interface WebFilterConfig {

@@ -1,44 +1,46 @@
 /**
- * 记忆域类型。
+ * Memory domain types.
  *
- * 两条作用域，互不混用：
- * - `work`：工作记忆，只属于某个 Agent 实体，并且只在它当前目标里可见；
- * - `long`：长期记忆，只属于某个 Agent 实体，但对这个 Agent 的所有目标可见。
+ * Two scopes, never mixed:
+ * - `work`: working memory, belongs to one Agent entity and visible only within its current
+ *   goal;
+ * - `long`: long-term memory, belongs to one Agent entity but visible across all that agent's
+ *   goals.
  *
- * 没有公共记忆：记忆一律挂在 Agent 实体上，由 role 层读写。
+ * No shared memory: memory always hangs on an Agent entity, read / written by the role layer.
  */
 
 export type MemoryType = 'work' | 'long'
 
-/** 一条记忆（见 learn/memory）；type 与它所在的分区保持一致 */
+/** One memory entry (see learn/memory); its type matches the partition it lives in */
 export interface MemoryItem {
-  /** 唯一标识：api.memory.update / delete 都按它认条目 */
+  /** Unique identifier: api.memory.update / delete recognize entries by it */
   uuid: string
-  /** 关键词：检索与展示用（一条记忆可以挂多个） */
+  /** Keywords: for retrieval and display (one memory can carry several) */
   keys: string[]
-  /** 标题：一行说清这条记忆是什么 */
+  /** Title: one line saying what this memory is */
   title: string
-  /** 详细内容（Markdown 纯文本，给人与模型读） */
+  /** Body (Markdown plain text, for people and the model) */
   content: string
-  /** 创建时间（毫秒） */
+  /** Creation time (ms) */
   createAt: number
-  /** 最后更新时间（毫秒） */
+  /** Last update time (ms) */
   updateAt: number
   type: MemoryType
 }
 
-/** 单个 agent 的个人记忆：长期跨目标 + 工作按目标 */
+/** One agent's personal memory: long-term cross-goal + working per goal */
 export interface PersonalMemory {
   long: MemoryItem[]
   work: Record<string, MemoryItem[]>
 }
 
 /**
- * 记忆库：按 Agent id 分，每个 role 一份，内部再分 `long` 与 `work`。
+ * Memory store: split by Agent id, one per role, internally split into `long` and `work`.
  *
- * `AgentEntity.memory` 就是这里的单个 `PersonalMemory`；role 层的 memory API
- * 只读写当前实体这一份。落盘时长期记忆进 state.json，工作记忆按目标归档进
- * `docs/{目标}/mind.json`。
+ * `AgentEntity.memory` is the single `PersonalMemory` here; the role-layer memory API only
+ * reads / writes this current entity's copy. On persistence, long-term memory goes into
+ * state.json, working memory is archived per goal into `docs/{goal}/mind.json`.
  */
 export interface MemoryStore {
   personal: Record<string, PersonalMemory>

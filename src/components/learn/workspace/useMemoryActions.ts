@@ -8,19 +8,20 @@ import {
 } from '../../../learn/memory'
 import type { LearnStore } from '../../../learn/types'
 
-/** 记忆写入口需要的宿主能力 */
+/** Host capabilities required by the memory write entry. */
 export interface MemoryActionsDeps {
   getLatest: () => LearnStore
   set: (s: LearnStore) => void
 }
 
 /*
- * 记忆的写入口（见 learn/memory）：**目标由调用方给**——工作记忆落进哪个目标，
- * 由页签携带的 goalId 或设置页里的选择决定，不随活动目标漂移；长期记忆跨目标，
- * 根本没有归属这回事。
+ * The memory write entry (see learn/memory): **the target is supplied by the caller** — which
+ * target holds working memory is decided by the goalId carried by the tab or the settings-page
+ * selection, it does not drift with the active target; long-term memory spans targets and has no
+ * ownership at all.
  *
- * 四个回调都是「纯函数 + set」：校验、上限、作用域搬家全在 learn/memory 里，
- * 界面只管把用户填的东西交下去（与 workflows 同一套做法）。
+ * All four callbacks are 'pure function + set': validation, cap and scope move live in
+ * learn/memory; the UI only passes through what the user enters (same approach as workflows).
  */
 export function useMemoryActions({ getLatest, set }: MemoryActionsDeps) {
   const memoryCreate = (input: MemoryInput) => {

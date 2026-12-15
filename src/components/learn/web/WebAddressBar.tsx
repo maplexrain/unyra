@@ -1,8 +1,10 @@
 /**
- * 地址栏工具条（拆自 WebTabLayer 的「地址栏工具条」一节）：
- * 后退 / 前进 / 刷新停止、地址输入与历史补全下拉、双语翻译菜单、
- * 纯净阅读（白 / 黑名单）面板、收藏星标、系统浏览器打开。
- * 展示组件：逐项 props + 内联回调；导航与翻译等页签操作回调由 WebTabLayer 注入。
+ * Address bar toolbar (split out of WebTabLayer's 'address bar toolbar' section):
+ * back / forward / refresh-stop, address input and history autocomplete dropdown,
+ * bilingual translation menu, clean-reading (white / black list) panel, favorite
+ * star, open in system browser.
+ * Presentational component: props per item + inline callbacks; navigation, translation
+ * and other tab-operation callbacks are injected by WebTabLayer.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Bot, Crosshair, ExternalLink, Eye, EyeOff, Globe, Languages, ListFilter, Loader2, Plus, RotateCw, Sparkles, Star, Trash2, X, Zap } from 'lucide-react'
@@ -49,7 +51,7 @@ export default function WebToolbar({
   onReload: () => void
   onStop: () => void
   onAddress: (url: string) => void
-  /** 当前地址收藏了没有；起始页（没有网址）这颗按钮置灰 */
+  /** Whether the current address is favorited; this button is grayed out on the start page (no URL) */
   favorited: boolean
   onToggleFavorite: () => void
   translating?: boolean
@@ -126,7 +128,7 @@ export default function WebToolbar({
     document.addEventListener('mousedown', handleClickOutside)
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [openTranslateMenu])
-  // 展示值：页签自己的活 url 优先，还没收到过事件的（刚重启回来）拿 ref.url 兜底
+  // Displayed value: the tab's live url wins; a tab that has never received an event (fresh after restart) falls back to ref.url
   const url = m?.url ?? tab.ref.url
   const [draft, setDraft] = useState(url)
   const [prevUrl, setPrevUrl] = useState(url)
@@ -139,7 +141,7 @@ export default function WebToolbar({
   const [selectedIndex, setSelectedIndex] = useState(-1)
   const [historyKey, setHistoryKey] = useState(0)
 
-  // 历史补全待选项
+  // History autocomplete candidates
   const suggestions = useMemo(() => {
     if (!openSuggestions) return []
     return searchWebHistory(draft, 8)
@@ -160,7 +162,7 @@ export default function WebToolbar({
     setHistoryKey((k) => k + 1)
   }
 
-  // Ctrl+L 的落点：光标进地址栏并全选（见 addressFocus）
+  // Ctrl+L landing point: move the cursor into the address bar and select all (see addressFocus)
   useEffect(() => {
     setAddressFocus(() => {
       inputRef.current?.focus()
@@ -193,7 +195,7 @@ export default function WebToolbar({
         </button>
       )}
 
-      {/* 地址栏与补全下拉框容器 */}
+      {/* Container for the address bar and autocomplete dropdown */}
       <div className="relative min-w-0 flex-1">
         <input
           ref={inputRef}
@@ -247,7 +249,7 @@ export default function WebToolbar({
           className="h-7 w-full rounded-md border border-line bg-paper/60 px-2.5 text-[12px] text-ink outline-none transition placeholder:text-ink-faint focus:border-seal/60"
         />
 
-        {/* 自动补全待选列表浮层 */}
+        {/* Autocomplete candidate list overlay */}
         {openSuggestions && suggestions.length > 0 && (
           <div className="absolute left-0 right-0 top-full z-50 mt-1 max-h-72 overflow-y-auto rounded-xl border border-line-strong/60 bg-card p-1 shadow-[0_12px_28px_rgba(31,27,23,0.18)]">
             <div className="flex items-center justify-between px-2 py-1 text-[10px] font-medium text-ink-faint">

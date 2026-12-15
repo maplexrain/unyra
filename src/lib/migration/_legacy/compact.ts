@@ -3,43 +3,46 @@ import type { ContextSummary, Conversation, ConversationMessage } from '../../..
 import { t } from '../../../i18n'
 
 /**
- * 上下文压缩（compaction）：**由 agent 自己写一份交接摘要**。
+ * Context compaction: **the agent writes a handoff summary itself**.
  *
- * 与上一版的分别（需求定的）：
- * - 以前是宿主另起一次「读旧稿写新稿」的模型请求（把整段历史渲染成稿子再让模型总结），
- *   压完保留最近 N 条原话；
- * - 现在是**一个工作流 + 一个 execute api**：导师本来就看得到整段上下文，让它直接把摘要写出来
- *   （api.compact），不再为了压缩多花一次「把历史再发一遍」的钱；
- *   压完全部旧消息**失活**（retired），一条原消息都不留——摘要就是第一条消息。
+ * Difference from the previous version (as required):
+ * - Previously the host fired a separate model request 'read old draft, write new draft' (rendering
+ *   the whole history into a draft then asking the model to summarize), keeping the last N verbatim
+ *   messages after compaction;
+ * - Now it is **one workflow + one execute api**: the tutor already sees the whole context, so it
+ *   writes the summary directly (api.compact), no longer spending another 'send the history again'
+ *   round-trip on compression; after compaction all old messages are **retired**, no verbatim
+ *   message kept — the summary is the first message.
  *
- * 三条边界：
- * 1. **应用时机**：api.compact 只把摘要写进会话（pending: true）。把上下文从正在跑的循环底下
- *    抽走是不行的，所以真正的「失活 + 摘要成为第一条消息」发生在**本轮 agent loop 结束后**
- *    （见 useAgent 的 finally 与 applyCompaction）。
- * 2. **系统提示词不动**：摘要是一条 user 消息，拼在消息的最前面、系统提示词之后
- *    （见 summaryBlock 与 useAgent 的 toChatHistory）。系统提示词仍然固定在目标一级，
- *    服务端的前缀缓存才不会因为压缩而整段作废。
- * 3. **没做完的事要高保真**：摘要分两半——\`tasks\`（还没交付的事，逐条、带文件名/节点/卡在哪一步）
- *    与 \`text\`（正文摘要）。任务细节是压缩里最容易丢、也最要命的部分，所以它单独一个字段、
- *    拼进上下文时排在正文前面（见 summaryBlock）。
+ * Three boundaries:
+ * 1. **Timing**: api.compact only writes the summary into the session (pending: true). The context
+ *    cannot be pulled out from under the running loop, so the real 'retire + summary becomes the first
+ *    message' happens **after this round's agent loop ends** (see useAgent's finally and applyCompaction).
+ * 2. **System prompt untouched**: the summary is one user message, prepended to the messages after the
+ *    system prompt (see summaryBlock and useAgent's toChatHistory). The system prompt stays fixed at
+ *    the target level, so the server's prefix cache is not invalidated whole by compaction.
+ * 3. **Unfinished work must stay high-fidelity**: the summary has two halves — `tasks` (undelivered
+ *    items, one per line, with file / node / where it stopped) and `text` (body summary). Task detail
+ *    is the easiest and most fatal part to lose in compaction, so it is its own field, placed before
+ *    the body when assembled into context (see summaryBlock).
  */
 
-/** 摘要至少这么长才算数：几十个字的「摘要」只说明它没干这件事 */
+/** The summary counts only at this length; a few dozen-char 'summary' just means it did not do the job */
 export const MIN_SUMMARY_CHARS = 80
-/** 正文摘要的上限；超了截断（任务那半不截） */
+/** Body summary cap; truncated above it (the task half is not truncated) */
 export const MAX_SUMMARY_CHARS = 6000
-/** 未完成的事最多几条、每条多少字 */
+/** Max number of unfinished items and chars per item */
 export const MAX_TASKS = 20
 export const MAX_TASK_CHARS = 400
 /**
- * 活着的消息少于这个数就别压了。
+ * Do not compact when fewer than this many messages are alive.
  *
- * 压一次要起一轮工作流（要花钱），而三四条消息本来就占不了多少上下文——
- * 压了省不下什么，还把刚说过的话变成了转述。
+ * A compaction starts a workflow round (costs money), while three or four messages take little
+ * context anyway — compressing saves nothing and turns what was just said into a paraphrase.
  */
 export const MIN_ACTIVE_MESSAGES = 4
 
-/** 一条消息有多少字（正文 + 工具结果 + 注入的模块全文；工具参数不算——它是过程，不是内容） */
+/** Message length (body + tool results + injected module full text; tool parameters do not count — they are process, not content) */
 export function messageChars(m: ConversationMessage): number {
   let n = 0
   for (const p of m.parts) {
@@ -50,21 +53,22 @@ export function messageChars(m: ConversationMessage): number {
   return n
 }
 
-/** 还活着的消息（没失活的）——真正进上下文的就是这些 */
+/** Still-alive messages (not retired) — these are what actually enter the context */
 export function activeMessages(messages: ConversationMessage[]): ConversationMessage[] {
   return messages.filter((m) => !m.retired)
 }
 
-/** 到阈值了、而且确实有东西可压：才值得起一轮压缩 */
+/** At threshold, and something worth compacting: only then is a compaction round worth starting */
 export function shouldCompact(activeCount: number, ratio: number, threshold: number): boolean {
   return ratio >= threshold && activeCount >= MIN_ACTIVE_MESSAGES
 }
 
 /**
- * api.compact 的入参校验与摘要成形。
+ * api.compact input validation and summary shaping.
  *
- * 摘要太短直接拒绝：模型偶尔会「我压好了」然后交一句空话——那种摘要一旦生效，
- * 前文就真的没了。宁可让它重写一次（错误信息里说清楚要写什么）。
+ * A too-short summary is rejected outright: the model occasionally says 'I'm compacted' then hands
+ * over an empty sentence — once that summary takes effect, the preceding context is really gone.
+ * Better to make it rewrite once (the error message says what to write).
  */
 export function buildSummary(
   input: { summary?: unknown; tasks?: unknown },
@@ -91,11 +95,11 @@ export function buildSummary(
 }
 
 /**
- * 应用一次压缩：**所有还活着的消息失活**，摘要成为第一条消息。
+ * Apply one compaction: **all still-alive messages retire**, the summary becomes the first message.
  *
- * 由宿主在**本轮 loop 结束后**调用（见 useAgent）。返回的 label 给界面用。
- * 没有 pending 的摘要时原样返回（幂等：重复调用不会把新消息也一起标掉——
- * 判据是 summary.pending，应用过一次就清了）。
+ * Called by the host **after this round's loop ends** (see useAgent). The returned label is for the UI.
+ * Returns as-is when there is no pending summary (idempotent: repeated calls do not mark off new
+ * messages too — the criterion is summary.pending, cleared after one application).
  */
 export function applyCompaction(conv: Conversation): { conv: Conversation; label: string } {
   const summary = conv.summary
@@ -108,14 +112,17 @@ export function applyCompaction(conv: Conversation): { conv: Conversation; label
 }
 
 /**
- * 摘要以一条 **user 消息**的形式接在历史最前面（系统提示词之后）。
+ * The summary is prepended to history as one **user message** (after the system prompt).
  *
- * 不用 system：Anthropic 的中间系统消息不被接受，而这段摘要要跟着整段历史走，
- * 换协议就得换写法；也不用两条（用户+助手应答）——那会凭空多出一轮假对话。
- * 措辞里点明「原始消息已不再提供」，模型才不会去找「你上面说的第三点」。
+ * system is not used: Anthropic does not accept intermediate system messages, and this summary must
+ * follow the whole history; switching protocol would require switching spelling. Two messages
+ * (user + assistant reply) are also not used — that would fabricate an extra fake conversation round.
+ * The wording notes that 'the original messages are no longer available', so the model does not go
+ * looking for 'the third point above you said'.
  *
- * **未完成的事排在正文前面**：压缩之后最容易出事的就是「上次做到一半的那件事」，
- * 把它放在摘要正文之前，模型读完前几行就知道该接着干什么。
+ * **Unfinished work goes before the body**: after compaction the thing most likely to go wrong is
+ * 'the item left half-done last time'; putting it before the summary body, the model knows what to
+ * continue after the first few lines.
  */
 export function summaryBlock(s: ContextSummary): string {
   const head =
@@ -128,7 +135,7 @@ export function summaryBlock(s: ContextSummary): string {
   return head + tasks + '\n\n' + s.text.trim()
 }
 
-/** 界面上那条说明（对话顶部那张摘要卡与压缩完成的提示都用它） */
+/** The UI note (used by the summary card at the top of the chat and the compaction-complete prompt) */
 export function compactLabel(s: ContextSummary): string {
   const k = Math.max(1, Math.round(s.chars / 1000))
   const head = t('上下文已压缩：前面 {0} 条消息（约 {1}k 字）已折进摘要，只在对话里留作查看', s.messages, k)
@@ -136,22 +143,24 @@ export function compactLabel(s: ContextSummary): string {
 }
 
 /**
- * 读回一段对话时的**迁移**：把旧结构（throughId 那条分界）折算成新的「失活」标记。
+ * **Migration** when reading a conversation back: fold the old structure (the throughId boundary)
+ * into the new 'retired' marker.
  *
- * 不做全字段校验——对话消息的形状由写入方保证（这是项目里既有的约定，见 files.ts）。
- * 老的 ContextSummary 没有 tasks / pending：折算之后一律当作「已应用」。
+ * No full-field validation — the conversation message shape is guaranteed by the writer (existing
+ * project convention, see files.ts). Old ContextSummary has no tasks / pending: after folding, all
+ * count as 'already applied'.
  */
-/* ---------- role 字段的载入修复 ---------- */
+/* ---------- Load-time fix for the role field ---------- */
 
-/** 确定性会话 id 里自带的 role 段（cv:<role>:<goalId>，见 learn/roleWork/roles） */
+/** The role segment built into the deterministic session id (cv:<role>:<goalId>, see learn/roleWork/roles) */
 const CV_VOICE_RE = /^cv:([a-z]+):/
 
-/** 承接 role 固化提示词里的角色行：中间版本漏标 voice 的老会话据此修一次 */
+/** Carries the role line from the persisted prompt: old sessions missing the voice tag are fixed once from this */
 const VOICE_ROLE_MARKERS: ReadonlyArray<readonly [RegExp, AgentVoice]> = [
   [/的命题官（examiner）：专精试卷命题/, 'examiner'],
-  // 判卷官已并入命题官：老会话的固化提示词签名映射到承接者
+  // The grader has merged into the examiner: old sessions' persisted prompt signature maps to the successor
   [/的判卷官（grader）：专精判分/, 'examiner'],
-  // 调研员 2026-12-04 并入导师：老会话的固化提示词签名映射到承接者
+  // The researcher merged into the tutor on 2026-12-04: old sessions' persisted prompt signature maps to the successor
   [/的资料员（researcher）：专精联网调研/, 'tutor'],
 ]
 
@@ -159,14 +168,16 @@ function voiceFromId(id: string): AgentVoice | undefined {
   const seg = CV_VOICE_RE.exec(id)?.[1]
   if (!seg) return undefined
   if ((AGENT_VOICES as readonly string[]).includes(seg)) return seg as AgentVoice
-  return LEGACY_VOICE_ALIAS[seg]  // 已退役声部（grader / researcher / fixer）映射到承接者
+  return LEGACY_VOICE_ALIAS[seg]  // Retired voices (grader / researcher / fixer) map to their successor
 }
 
 /**
- * 漏标 voice 的会话在载入时就地修复（幂等）：确定性 id 自带的 role 段最可信（它就是
- * role 会话的地址），其次是固化系统提示词里的角色行（中间版本创建的 uuid 会话）。
- * 不修的后果：承接会话被归进导师桶，用户的对话以导师身份进入一段命题官提示词的
- * 会话——界面身份与模型身份分裂（2026-11-21 真机踩过）。
+ * Sessions missing the voice tag are fixed in place on load (idempotent): the role segment built into
+ * the deterministic id is most trustworthy (it is the role session's address), then the role line in
+ * the persisted system prompt (uuid sessions created by intermediate versions).
+ * Consequence of not fixing: a carried session falls into the tutor bucket, and the user's
+ * conversation enters an examiner-prompt session as tutor — UI identity and model identity split
+ * (hit on a real device 2026-11-21).
  */
 function healConversationVoice(raw: Conversation): Conversation {
   if (raw.voice) return raw
@@ -186,7 +197,7 @@ export function migrateConversation(raw: Conversation): Conversation {
   if (!s || typeof s !== 'object') return raw
   const old = s as Record<string, unknown>
   if (typeof old.throughId !== 'string') {
-    // 已经是新结构：只保证 tasks 是数组（界面与 summaryBlock 都直接读它）
+    // Already the new structure: only ensure tasks is an array (UI and summaryBlock read it directly)
     return { ...raw, summary: { ...(s as ContextSummary), tasks: Array.isArray(old.tasks) ? (old.tasks as string[]) : [] } }
   }
   const at = raw.messages.findIndex((m) => m.id === old.throughId)

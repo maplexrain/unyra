@@ -1,9 +1,11 @@
 /**
- * 女娲龟的提示词编写规范：只给**造物 work** 看，不放进 role 层。
+ * Prompt-writing spec for the Nvwa Turtle: visible only to the 'creation work', not the
+ * role layer.
  *
- * 外部 agent 的 role / work 执行基座已经由系统内置，女娲龟写的是「追加在基座之后」的
- * 专属提示词。这里把「写什么、放哪一层、怎么写、什么不许写」定死，避免它按自己的
- * 想象编一套人格或 API 说明。
+ * The external agent's role / work execution base is built in by the system; Nvwa writes
+ * a dedicated prompt appended after that base. This fixes what to write, which layer it
+ * goes in, how to write it, and what must not be written, so it does not invent a
+ * personality or API docs of its own.
  */
 export const NVWA_PROMPT_SPEC = `## 女娲龟提示词编写规范（写外部 agent 的 prompt 必须逐条遵守）
 

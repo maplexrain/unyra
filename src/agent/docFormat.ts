@@ -2,48 +2,55 @@ import type { ConversationMessage } from './types'
 import { t } from '../i18n'
 
 /**
- * 文档格式策略：教学文档「怎么排、用什么写」的三种模式。
+ * Document format strategy: three modes for "how to lay out, what to write with" the
+ * teaching document.
  *
- * **与导师人格同一套机制**（见 agent/persona 顶部那段说明）：不进系统提示词，
- * 而是以一条隐藏的 user 消息进入上下文。这么安排的理由与人格相同：
+ * **Same mechanism as the tutor persona** (see the note at the top of agent/persona): it does
+ * not enter the system prompt; it enters context as one hidden user message. The reason is
+ * the same as for the persona:
  *
- * 1. **前缀缓存**：系统提示词是上下文最前面那一段。格式写进去，用户每换一次格式，
- *    从第一个 token 起就与上一轮不同，服务端缓存整段作废——而格式恰恰是
- *    「一边聊一边换」的东西（这篇想要纯 Markdown，下一篇又想要排版丰富的讲义）。
- * 2. **不重发历史**：格式变了只需在切换到的那一刻补一句「从现在起按这种格式来」，
- *    之前的对话一条都不用重讲。
+ * 1. **Prefix cache**: the system prompt is the segment at the very front of context.
+ *    Writing the format in means every format switch differs from the first token,
+ *    invalidating the whole server cache — yet the format is precisely something switched
+ *    mid-chat (this piece wants plain Markdown, the next a richly laid-out handout).
+ * 2. **No history resend**: when the format changes, just add one line at the switch moment
+ *    "from now on use this format"; no prior conversation needs retelling.
  *
- * 系统提示词里那份固定的排版规范（SHARED_TYPOGRAPHY_GUIDE，运行时包成 `<content_layout>`）
- * 是固定的、不能动的——所以「纯 Markdown / 纯 HTML」这两种覆盖态尤其依赖这里
- * 的指令在上下文里把口径掰过来：指令里明确写了「覆盖系统提示词的排版规范」。
+ * The fixed typography guide in the system prompt (SHARED_TYPOGRAPHY_GUIDE, wrapped into
+ * `<content_layout>` at runtime) is fixed and immutable — so the "plain Markdown / plain
+ * HTML" override states especially rely on the instructions here bending the rule back in
+ * context: the instruction explicitly states "override the system prompt's typography
+ * guide".
  *
- * 代价与人格一样：「什么时候补这一句」要有个准头（见 needsDocFormatAnnounce）——
- * 一条对话里只补一次，被压缩掉之后要能补回来。
+ * The cost is the same as for the persona: "when to add this line" needs a rule (see
+ * needsDocFormatAnnounce) — once per conversation, and re-added after compaction.
  */
 
-/** 格式 id。内置 hybrid | markdown | html，支持自定义扩展 */
+/** Format id. Built-in hybrid | markdown | html; custom extensions supported */
 export type DocFormatId = string
 
 export interface DocFormat {
   id: DocFormatId
-  /** 列表里的名字：混合（Markdown 为主） / 纯 Markdown / 纯 HTML */
+  /** Name in the list: hybrid (Markdown-first) / plain Markdown / plain HTML */
   label: string
-  /** 短名：按钮提示与空间紧张处用 */
+  /** Short name: for button hints and tight spaces */
   short: string
-  /** 一句话说明（二级菜单里的副标题） */
+  /** One-line description (subtitle in the secondary menu) */
   desc: string
-  /** 进入上下文的那一整段指令（自足：模型看不到别的解释） */
+  /** The whole instruction segment entering context (self-contained: the model sees no other explanation) */
   instruction: string
-  /** 是否为用户自定义格式策略 */
+  /** Whether it is a user-defined format strategy */
   isCustom?: boolean
 }
 
 /**
- * 混合（默认/推荐）：Markdown 为主、HTML 只作补充——**Markdown 能实现的一律用 Markdown**，
- * HTML 留给交互与复杂结构（两栏对照、提示框、时间轴、图表容器）。
+ * Hybrid (default/recommended): Markdown-first, HTML only as supplement — **anything
+ * Markdown can do stays Markdown**; HTML is reserved for interaction and complex structure
+ * (two-column comparison, callout box, timeline, chart container).
  *
- * 它也要有自己的指令文本（而不是「默认就不注入」）：用户从别的格式切回来时，
- * 必须有一条新的指令把口径掰回默认，否则上下文里最后生效的还是旧格式的要求。
+ * It still needs its own instruction text (not "no injection by default"): when the user
+ * switches back from another format, a new instruction must bend the rule back to the
+ * default, otherwise the last effective requirement in context is still the old format's.
  */
 const HYBRID = [
   '【文档格式 · 混合（Markdown 为主）】',
@@ -54,12 +61,14 @@ const HYBRID = [
 ].join('\n')
 
 /**
- * 纯 Markdown：整篇只用标准 Markdown 语法（含 LaTeX 与 ```plot），不写任何 HTML 元素。
+ * Plain Markdown: the whole piece uses only standard Markdown syntax (including LaTeX and
+ * ```plot), no HTML element written.
  *
- * 指令里必须显式声明「覆盖系统提示词」——否则模型两头看到相反的要求，
- * 会在文档里折中出一锅夹生饭（半套 HTML 半套 Markdown）。
- * 「主流编辑器兼容」是这一档的硬要求：除了本应用的渲染器，写出来的正文
- * 还要能在 Obsidian / Typora / GitHub 这类地方原样渲染。
+ * The instruction must explicitly declare "override the system prompt" — otherwise the
+ * model sees opposite requirements on both sides and compromises into half-cooked prose
+ * (half HTML, half Markdown). "Mainstream editor compatibility" is a hard requirement of
+ * this tier: besides this app's renderer, the written body must still render verbatim in
+ * places like Obsidian / Typora / GitHub.
  */
 const MARKDOWN = [
   '【文档格式 · 纯 Markdown】',
@@ -72,8 +81,8 @@ const MARKDOWN = [
 ].join('\n')
 
 /**
- * 纯 HTML：整篇用 HTML 表达（本项目此前版本的默认排版策略），
- * 唯一例外是数学公式——保持 $…$ / $$…$$ 的 LaTeX 形式。
+ * Plain HTML: the whole piece expressed in HTML (this project's previous default layout
+ * strategy); the only exception is math formulas — kept in $…$ / $$…$$ LaTeX form.
  */
 const HTML = [
   '【文档格式 · 纯 HTML】',
@@ -108,38 +117,41 @@ export const DOC_FORMATS: DocFormat[] = [
   },
 ]
 
-/** 默认格式。老设置文件里没有这一项时按它走 */
+/** Default format. Used when a legacy settings file has no such entry */
 export const DEFAULT_DOC_FORMAT: DocFormatId = 'hybrid'
 
-/** 获取所有文档格式策略列表（内置 + 自定义） */
+/** Get all document format strategies (built-in + custom) */
 export function allDocFormats(customDocFormats?: DocFormat[]): DocFormat[] {
   return [...DOC_FORMATS, ...(customDocFormats ?? [])]
 }
 
-/** 认一个 id（手改过的设置文件、旧数据里可能是别的字符串）；认不出就给默认的那个 */
+/** Recognize an id (a hand-edited settings file / legacy data may carry another string); unrecognized falls back to the default one */
 export function docFormatOf(id: unknown, customDocFormats?: DocFormat[]): DocFormat {
   const all = allDocFormats(customDocFormats)
   return all.find((f) => f.id === id) ?? DOC_FORMATS[0]
 }
 
 /**
- * 这一段对话里，当前格式**交代过了没有**。
+ * Whether the current format has already been stated in this conversation.
  *
- * 与 needsPersonaAnnounce 同一条判据：活着的消息里有没有一条带着这个格式 id 的——
- * 失活的（已经折进摘要）不算，那些消息不再进上下文，模型根本看不见它们。
- * 所以压缩之后格式会自动补一次，长对话聊到一半不会悄悄变回默认排版。
+ * Same criterion as needsPersonaAnnounce: is there one live message carrying this format
+ * id — inactive ones (already folded into the summary) do not count; those messages no
+ * longer enter context, the model cannot see them. So after compaction the format is
+ * re-added automatically; halfway through a long chat it does not quietly revert to the
+ * default layout.
  */
 export function needsDocFormatAnnounce(messages: ConversationMessage[], id: DocFormatId): boolean {
   return !messages.some((m) => !m.retired && m.docFormat === id)
 }
 
 /**
- * 那条「从现在起按这种格式写」的隐藏消息。
+ * That hidden message: "from now on write in this format".
  *
- * hidden + mark：与 personaMessage 同一个形状家族，也是一条**提示词注入**
- * （inject: 'prompt'，不画分界条、并进过程组——见 agent/messageKind）。
- * id 由调用方给（宿主那一层才有 crypto.randomUUID）。
- * **role 是 assistant**：格式是「怎么做」的声明（见 personaMessage 的分工说明）。
+ * hidden + mark: same shape family as personaMessage, also a **prompt injection**
+ * (inject: 'prompt', no divider bar, merged into the process group — see agent/messageKind).
+ * The id is supplied by the caller (only the host layer has crypto.randomUUID).
+ * **role is assistant**: the format is a declaration of "how to do it" (see the division
+ * note in personaMessage).
  */
 export function docFormatMessage(
   id: DocFormatId,
@@ -161,22 +173,28 @@ export function docFormatMessage(
 }
 
 /**
- * 整篇写入教学文档的排版提醒：正文里一处排版痕迹都没有时，在回执里点一句。
+ * Layout reminder for the whole teaching document written: when the body carries no layout
+ * trace at all, note one line in the receipt.
  *
- * 为什么值得写在回执里：文档的质量**看不见**。模型交出一篇没有版式的纯文本，
- * 拿到的回执同样只是「正文 N 字」——它没有任何信号说明自己做砸了什么。
- * 提示词里的规范会被长对话冲淡，而回执是每一轮都摆在眼前的东西。
+ * Why it belongs in the receipt: document quality is **invisible**. The model hands over a
+ * plain text with no layout, and the receipt likewise only says "body N chars" — it has no
+ * signal about what it did wrong. The prompt's guide gets diluted over a long chat, while the
+ * receipt sits in view every round.
  *
- * **格式策略参与判定**：纯 Markdown 那一档整体不提——它的正文本来就不该有
- * class，提醒只会把模型往反方向推；混合与纯 HTML 下，HTML 的 class 与 Markdown
- * 的结构痕迹（引用 / 表格 / 图表围栏）都算「有排版」，一样都没有才算草稿。
+ * **The format strategy participates in the judgment**: the plain Markdown tier says
+ * nothing overall — its body should carry no class anyway, and the reminder would only push
+ * the model the wrong way; under hybrid and plain HTML, HTML classes and Markdown
+ * structural traces (quote / table / code fence) all count as "has layout", and a draft is
+ * one with none of them.
  *
- * 三条边界，都是「别唠叨」：只认教学文档（笔记是学习者自己写的地方）；
- * 只认整篇写入（追加一段散文、改一处措辞本来就不该带排版）；太短的不算（先占个位很正常）。
- * format 由调用方传入（loadAgentSettings().docFormat）——本文件不能反过来依赖 settings。
+ * Three boundaries, all "do not nag": only teaching documents count (notes are where the
+ * learner writes); only whole-document writes count (appending a prose paragraph, changing a
+ * wording should not carry layout); too-short ones do not count (taking a placeholder spot is
+ * normal). format is passed in by the caller (loadAgentSettings().docFormat) — this file
+ * cannot depend back on settings.
  */
 
-/** Markdown 侧的结构痕迹：行首引用块、表格行、plot / pisc 围栏（与 HTML 的 class 一起算「有排版」） */
+/** Markdown-side structural traces: leading quote blocks, table rows, plot / pisc fences (counted together with HTML classes as "has layout") */
 const MD_STRUCTURE = /(?:^>|^\s*\|.*\||^```(?:plot|pisc))/m
 
 export function layoutHintOf(kind: 'teaching' | 'note', content: string, format: DocFormatId): string {

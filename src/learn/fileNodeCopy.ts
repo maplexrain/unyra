@@ -1,12 +1,15 @@
 /**
- * 文件节点的「副本自愈」：卡上写的是 `@files/{名}`，磁盘上却可能没有这个文件。
+ * "Copy self-healing" for file nodes: the card says `@files/{name}`, but the file may be
+ * missing on disk.
  *
- * 两种来路会缺副本：
- * - 旧版「生成节点」只写了卡、没有复制（或复制到了旧 `docs/{目标}/files`）；
- * - 用户手动清了目标 files 目录。
+ * Copies are missing for two reasons:
+ * - Legacy "generate node" wrote only the card without copying (or copied to the old
+ *   `docs/{goal}/files`);
+ * - The user manually cleared the goal's files directory.
  *
- * 只要节点还留着 `sourcePath`，打开前就能从原文件补一份回来；补完顺带把卡上的
- * `url` 校正成实际文件名（哈希去重时可能换名）。
+ * As long as the node keeps `sourcePath`, a copy can be restored from the original before
+ * opening; afterward the card's `url` is also corrected to the actual file name (dedup
+ * by hash may rename it).
  */
 import type { LearnStore } from './types'
 import type { NodeRecord } from './v4/types'
@@ -31,7 +34,7 @@ function normalizePath(p: string): string {
   return canonicalFileUrl(p).replace(/\\/g, '/').toLowerCase()
 }
 
-/** 文件 URL（`@files/…` / `@workspace/…` / 旧绝对路径）→ 磁盘绝对路径 */
+/** File URL (`@files/…` / `@workspace/…` / legacy absolute path) → absolute disk path */
 export function localPathOfFileNode(_store: LearnStore, node: NodeRecord<'file'>): string | null {
   const ref = resolveFileUrlRef(node.data.url, { goalId: node.goalId, nodeId: node.id })
   if (!ref) return null
@@ -39,16 +42,17 @@ export function localPathOfFileNode(_store: LearnStore, node: NodeRecord<'file'>
   return userAbsPath(ref.path) ?? ref.path
 }
 
-/** 文件 URL 是否走目标 files 区：只有这个区能自动从 sourcePath 补副本 */
+/** Whether a file URL goes through the goal files area: only this area can self-heal a copy from sourcePath */
 function filesRelOf(url: string): string | null {
   const canonical = canonicalFileUrl(url)
   return FILES_URL.test(canonical) ? canonical.replace(FILES_URL, '') : null
 }
 
 /**
- * 这条本地路径属于哪张文件卡？打开页签前用它补上 `fileNodeId`——
- * 少了这层，从资源管理器 / 关联跳转打开 `goals/{id}/files/x.pdf` 会变成一枚
- * 普通外部文件页签，PDF 便读不到节点上的标注与 OCR 缓存（看起来就是「缓存丢了」）。
+ * Which file card does this local path belong to? Fill `fileNodeId` with it before opening
+ * the tab — without this layer, opening `goals/{id}/files/x.pdf` from the explorer /
+ * relation jump becomes a plain external-file tab, and the PDF cannot read the node's
+ * annotations and OCR cache (looks exactly like "cache lost").
  */
 export function fileNodeForLocalPath(
   store: LearnStore,
@@ -66,10 +70,10 @@ export function fileNodeForLocalPath(
     const abs = localPathOfFileNode(store, n)
     return !!abs && normalizePath(abs) === key
   })
-  // 相对 `@files/…` 会在每个目标里指向不同副本：优先当前目标，避免拿别人的同名文件。
+  // Relative `@files/…` points to a different copy in each goal: prefer the current goal, avoid taking someone else's same-named file.
   const hit = hits.find((n) => n.goalId === store.activeGoalId) ?? hits[0]
   if (hit) return hit
-  // 相对 `@files/{名}` 在多个目标里可能重名：先看当前目标，再退回唯一命中
+  // Relative `@files/{name}` may collide across goals: check the current goal first, then fall back to the unique hit
   if (!key.includes('/')) {
     const sameName = nodes.filter((n) => normalizePath(n.data.url) === normalizePath('@files/' + key))
     return (
@@ -80,7 +84,7 @@ export function fileNodeForLocalPath(
   return undefined
 }
 
-/** 打开文件节点前的落点检查：缺副本就用 sourcePath 补，补不上返回可展示的原因 */
+/** Landing check before opening a file node: heal a missing copy from sourcePath; return a displayable reason if healing fails */
 export async function ensureFileNodeCopy(
   store: LearnStore,
   node: NodeRecord<'file'>,
@@ -89,7 +93,7 @@ export async function ensureFileNodeCopy(
   const ref = resolveFileUrlRef(url, { goalId: node.goalId, nodeId: node.id })
   if (!ref) return { error: '这个文件节点的路径解析不出来；路径失效了，请重新设置' }
 
-  // 旧口径 / 手动声明的绝对文件：原样打开，只做存在性确认
+  // Legacy line / manually declared absolute file: open as-is, only confirm existence
   if (ref.kind === 'absolute') {
     try {
       const stat = await native().files.stat(ref.path)
@@ -104,10 +108,12 @@ export async function ensureFileNodeCopy(
   const fileName = filesRelOf(url)
 
   /*
-   * 先按解析后的真实磁盘路径做存在性确认。
+   * Confirm existence against the parsed real disk path first.
    *
-   * 不能只扫目标 files 的根目录：`@files/…` 从「只放一份副本」扩展成可带子目录后，
-   * `@files/高等数学/上册/….pdf` 这种嵌套路径在根目录里永远找不到，会被误判成缺副本。
+   * Scanning only the goal files root is not enough: after `@files/…` expanded from "one
+   * copy only" to allowing subdirectories, a nested path like
+   * `@files/Calculus/Vol-1/….pdf` is never found in the root and would be misjudged as a
+   * missing copy.
    */
   try {
     const stat = await native().files.stat(absPath)
@@ -116,7 +122,7 @@ export async function ensureFileNodeCopy(
     return { store, absPath }
   }
 
-  // 不是 `@files/…` 的别名只做存在性检查，没有「从 sourcePath 补副本」的语义
+  // An alias that is not `@files/…` gets only an existence check; it has no "heal copy from sourcePath" semantics
   if (fileName === null) {
     return { error: '这个文件节点指向的文件已经不在了；请重新设置路径' }
   }
@@ -133,8 +139,10 @@ export async function ensureFileNodeCopy(
     return { error: bytes.error ?? '原文件读不到了，无法补回副本' }
   }
   /*
-   * 自动补副本统一落回 `@files/{文件名}` 平铺口径：旧数据里的嵌套 `@files/…`
-   * 缺文件时没有原始相对目录可还原，至少保证「能打开」，并把卡上的 url 校正成实际落点。
+   * Auto-healed copies uniformly land back in the flat `@files/{file name}` line: legacy
+   * nested `@files/…` has no original relative directory to restore from when the file is
+   * missing; at least "openable" is guaranteed, and the card's url is corrected to the
+   * actual landing point.
    */
   const uploadName = fileNameFromPath(url) || fileNameOf(sourcePath) || 'file'
   const uploaded = await uploadGoalFileWithHash(store, node.goalId, {

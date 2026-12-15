@@ -1,12 +1,13 @@
 /**
- * 这个文件负责：插件列表里那一行说明文字的拼装（什么版本、入口多大、做了什么、此刻什么状态）。
+ * This file owns assembling the hint line for each plugin-list row (version, entry size, what
+ * it does, current state).
  */
 
 import { formatBytes } from '../../lib/update'
 import { t } from '../../i18n'
 import { type PluginStatus } from '../../lib/plugins'
 
-/** 一行说明：版本、入口大小、注册了什么、此刻什么状态 */
+/** One hint line: version, entry size, what registered, current state */
 export function pluginHint(p: PluginStatus): string {
   const parts: string[] = []
   if (p.version) parts.push('v' + p.version)

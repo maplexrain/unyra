@@ -1,10 +1,12 @@
 /**
- * 基础进程管理服务 (base.process.*)。
+ * Basic process management service (base.process.*).
  *
- * 核心设计：
- * 1. 进程任务创建后默认处于待运行状态（默认不执行），需经 start 显式触发启动；
- * 2. 捕获 stdout 与 stderr 供增量读取；
- * 3. 严格绑定应用生命周期：应用退出、断电、关窗、崩溃等任何终止事件均触发级联清理，绝不残留孤儿进程。
+ * Core design:
+ * 1. A process task starts in pending state by default (does not run); start must explicitly trigger
+ *    launch;
+ * 2. Captures stdout and stderr for incremental reading;
+ * 3. Strictly bound to the app lifecycle: any termination event — app exit, power loss, window close,
+ *    crash — triggers cascading cleanup; no orphan process survives.
  */
 import { spawn, type ChildProcess, execSync } from 'node:child_process'
 import { existsSync, statSync } from 'node:fs'
@@ -74,7 +76,7 @@ export function onProcessExit(listener: ProcessExitListener): () => void {
 
 
 /**
- * 杀死进程及其子进程树（跨平台防孤儿进程）
+ * Kill the process and its child tree (cross-platform orphan prevention).
  */
 function killProcessTree(pid: number, signal: 'SIGTERM' | 'SIGKILL' = 'SIGKILL'): void {
   try {
@@ -89,12 +91,12 @@ function killProcessTree(pid: number, signal: 'SIGTERM' | 'SIGKILL' = 'SIGKILL')
       }
     }
   } catch {
-    // 进程可能已自行退出，忽略异常
+    // The process may have exited on its own; ignore the error
   }
 }
 
 /**
- * 级联清理所有正在运行的活动进程
+ * Cascading cleanup of all running active processes.
  */
 export function cleanupAllProcesses(): void {
   for (const proc of processes.values()) {
@@ -112,7 +114,7 @@ export function cleanupAllProcesses(): void {
   }
 }
 
-// 绑定 Node 进程退出钩子，保证进程级连带清理
+// Bind the Node process exit hook to guarantee process-level cascading cleanup
 process.once('exit', cleanupAllProcesses)
 process.once('SIGINT', cleanupAllProcesses)
 process.once('SIGTERM', cleanupAllProcesses)
@@ -134,7 +136,8 @@ function toProcessInfo(p: ManagedProcess): BaseProcessInfo {
 }
 
 /**
- * base.process.create: 创建进程任务，定义执行程序、参数、工作目录与环境变量。默认不执行。
+ * base.process.create: create a process task; define executable, arguments, working directory, and
+ * environment variables. Does not run by default.
  */
 export async function baseProcessCreate(opts: BaseProcessCreateOpts): Promise<BaseProcessCreateResult> {
   const command = String(opts?.command || '').trim()
@@ -143,11 +146,11 @@ export async function baseProcessCreate(opts: BaseProcessCreateOpts): Promise<Ba
   }
 
   const rawCwd = opts?.cwd ? String(opts.cwd).trim() : currentRoot()
-  // 权限面已整体拆掉（用户 2026-12-02 要求文件读写彻底放开）：绝对路径原样，相对按当前用户根
+  // The permission layer was removed wholesale (user requested full open file read/write on 2026-12-02): absolute paths as-is, relative paths resolved against the current user root
   const finalCwdRaw = path.isAbsolute(rawCwd) ? path.resolve(rawCwd) : path.resolve(currentRoot(), rawCwd)
   let finalCwd = finalCwdRaw
   if (!existsSync(finalCwd)) {
-    // 智能容错：Agent 在拼接路径时容易漏掉 /workspace/ 这一层（例如把 docs/目标/节点/子项目 写漏了 workspace）
+    // Smart tolerance: agents often miss the /workspace/ layer when assembling paths (e.g. writing docs/target/node/subproject without workspace)
     let detectedWorkspacePath: string | null = null
     const parts = finalCwd.split(path.sep)
     const docsIdx = parts.findIndex((p) => p.toLowerCase() === 'docs')
@@ -213,7 +216,7 @@ export async function baseProcessCreate(opts: BaseProcessCreateOpts): Promise<Ba
 }
 
 /**
- * base.process.start: 启动已创建的任务，返回 process_id 与 pid
+ * base.process.start: start the created task; returns process_id and pid.
  */
 function createStreamDecoder() {
   const utf8Decoder = new StringDecoder('utf8')
@@ -249,7 +252,7 @@ export async function baseProcessStart(processId: string): Promise<BaseProcessSt
   }
 
   try {
-    // 处理参数：脱去可能残留的外层单引号（Linux 传参习惯），避免 Windows 原生进程收到非法的单引号包裹
+    // Process arguments: strip any leftover outer single quotes (Linux argument habit), so native Windows processes do not receive illegal single-quote wrapping
     const sanitizedArgs = proc.args.map((arg) => {
       if (typeof arg === 'string' && arg.startsWith("'") && arg.endsWith("'") && arg.length >= 2) {
         return arg.slice(1, -1)
@@ -260,8 +263,8 @@ export async function baseProcessStart(processId: string): Promise<BaseProcessSt
     const isWindows = process.platform === 'win32'
     const ext = path.extname(proc.command).toLowerCase()
     const isBatchScript = ext === '.cmd' || ext === '.bat'
-    // 在 Windows 下，npm/npx/yarn/pnpm/tsc/vite 等常见前端 CLI 工具在 PATH 中实际为 .cmd 批处理脚本，
-    // 若未显式加扩展名，底层 CreateProcessW 找不到可执行文件抛 spawn ENOENT，需经 shell 唤起
+    // On Windows, common frontend CLI tools such as npm/npx/yarn/pnpm/tsc/vite are actually .cmd batch scripts in PATH,
+    // without an explicit extension, the underlying CreateProcessW cannot find the executable and throws spawn ENOENT; must be launched through the shell
     const isCliBatch = isWindows && !ext && /^(npm|npx|yarn|pnpm|tsc|vite)$/i.test(proc.command)
     const needsShell = isWindows && (isBatchScript || isCliBatch)
 
@@ -353,7 +356,7 @@ export async function baseProcessStart(processId: string): Promise<BaseProcessSt
 }
 
 /**
- * base.process.status: 查询进程是否正在运行、是否已退出，以及退出码与信号
+ * base.process.status: query whether the process is running or exited, plus exit code and signal.
  */
 export async function baseProcessStatus(processId: string): Promise<BaseProcessStatusResult> {
   const proc = processes.get(processId)
@@ -364,7 +367,7 @@ export async function baseProcessStatus(processId: string): Promise<BaseProcessS
 }
 
 /**
- * base.process.output: 读取标准输出和标准错误，支持增量读取
+ * base.process.output: read stdout and stderr; supports incremental reading.
  */
 export async function baseProcessOutput(
   processId: string,
@@ -396,7 +399,7 @@ export async function baseProcessOutput(
 }
 
 /**
- * base.process.stop: 请求终止进程，支持超时后的强制终止策略
+ * base.process.stop: request process termination; supports forced kill after timeout.
  */
 export async function baseProcessStop(
   processId: string,
@@ -422,14 +425,14 @@ export async function baseProcessStop(
     return { ok: true, process_id: processId, stopped: true }
   }
 
-  // 先优雅请求中断
+  // First request graceful interrupt
   try {
     proc.child?.kill('SIGTERM')
   } catch {
     // ignore
   }
 
-  // 超时后强制杀死
+  // Force kill after timeout
   await new Promise<void>((resolve) => {
     let waited = 0
     const interval = setInterval(() => {
@@ -451,7 +454,7 @@ export async function baseProcessStop(
 }
 
 /**
- * base.process.list: 列出当前 Agent 有权访问的进程
+ * base.process.list: list processes the current agent may access.
  */
 export async function baseProcessList(): Promise<BaseProcessListResult> {
   const list = [...processes.values()].map(toProcessInfo)
@@ -459,7 +462,7 @@ export async function baseProcessList(): Promise<BaseProcessListResult> {
 }
 
 /**
- * base.process.get: 根据 process_id 获取进程详情
+ * base.process.get: fetch process details by process_id.
  */
 export async function baseProcessGet(processId: string): Promise<BaseProcessGetResult> {
   const proc = processes.get(processId)
@@ -470,7 +473,8 @@ export async function baseProcessGet(processId: string): Promise<BaseProcessGetR
 }
 
 /**
- * base.process.delete: 销毁并删除已结束或运行中的进程记录（若在运行则强制杀死）
+ * base.process.delete: destroy and remove the record of a finished or running process (force kill if
+ * running).
  */
 export async function baseProcessDelete(processId: string): Promise<BaseProcessDeleteResult> {
   const proc = processes.get(processId)
@@ -489,7 +493,8 @@ export async function baseProcessDelete(processId: string): Promise<BaseProcessD
 }
 
 /**
- * base.process.wait: 事件驱动等待进程执行完毕或输出特定就绪字符，毫秒级即刻唤醒，杜绝睡眠盲等
+ * base.process.wait: event-driven wait for the process to finish or output a specific ready marker;
+ * wakes in milliseconds, no blind sleep polling.
  */
 export async function baseProcessWait(
   processId: string,
@@ -500,7 +505,7 @@ export async function baseProcessWait(
     return { ok: false, error: `找不到进程任务：${processId}` }
   }
 
-  // 1. 若进程已经退出，毫秒级直接返回当前完成状态
+  // 1. If the process already exited, return the current completed state directly in milliseconds
   if (proc.exited) {
     return {
       ok: true,
@@ -514,7 +519,7 @@ export async function baseProcessWait(
     }
   }
 
-  // 2. 若配置了 matchText 且当前输出已满足条件，立即返回
+  // 2. If matchText is configured and current output already satisfies the condition, return immediately
   const match = opts?.matchText?.trim()
   if (match && (proc.stdout.includes(match) || proc.stderr.includes(match))) {
     return {
@@ -530,7 +535,7 @@ export async function baseProcessWait(
     }
   }
 
-  // 3. 挂起事件驱动等待 Promise
+  // 3. Suspend on the event-driven wait Promise
   return new Promise<BaseProcessWaitResult>((resolve) => {
     const timeoutMs = typeof opts?.timeoutMs === 'number' ? opts.timeoutMs : 60000
     let timer: NodeJS.Timeout | undefined
@@ -563,7 +568,8 @@ export async function baseProcessWait(
 }
 
 /**
- * base.process.run: 一键式运行受控任务（创建 -> 启动 -> 等待完成 -> 收集输出 -> 自动清理）
+ * base.process.run: one-shot controlled task run (create -> start -> wait for completion -> collect
+ * output -> auto cleanup).
  */
 export async function baseProcessRun(opts: BaseProcessRunOpts): Promise<BaseProcessRunResult> {
   const createRes = await baseProcessCreate({

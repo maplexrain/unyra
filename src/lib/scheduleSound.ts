@@ -1,68 +1,72 @@
 /**
- * 日程提醒铃声：**现场合成**，不带任何音频文件。
+ * Schedule reminder chime: **synthesized on site**, no audio files at all.
  *
- * 为什么不塞一个 mp3 进安装包：提醒只需要「几声不刺耳、一定听得见」的音，
- * 而音频文件要处理路径、编解码、打包体积与授权；WebAudio 几行振荡器就能给出
- * 四档风格，音量还能当场调。代价是音色朴素——提醒铃声本来也不该喧宾夺主。
+ * Why no mp3 in the package: a reminder only needs a few unobtrusive, clearly audible notes;
+ * an audio file means handling paths, codec, bundle size, and licensing. A few WebAudio
+ * oscillators give four styles here, with volume adjustable on the spot. The tradeoff is a
+ * plain timbre — reminder chimes should not take the stage anyway.
  *
- * 三条纪律：
- * 1. **只在一处出声**：响铃的循环（start/stop）只有这个模块管，宿主那边只按
- *    「有没有正在响的日程」调用它——重复 start 会先停掉上一条，不会叠成一片。
- * 2. **音量 0 就是静音**：视觉提醒（顶栏渐变呼吸 + 弹层）始终在，声音是加分项。
- * 3. **浏览器的自动播放策略**：AudioContext 可能停在 suspended。这里会尝试 resume，
- *    并挂一次性指针/键盘监听解锁——真解不开也不报错，只是没有声音。
+ * Three rules:
+ * 1. **One place makes sound only**: the chime loop (start/stop) is managed by this module
+ *    alone; the host only calls it based on 'whether a schedule is ringing'. A repeated
+ *    start stops the previous one first, so they do not stack into a blob.
+ * 2. **Volume 0 means silent**: the visual reminder (top bar gradient breathing + popover)
+ *    stays on; sound is a bonus.
+ * 3. **Browser autoplay policy**: the AudioContext may be suspended. We try to resume here
+ *    and attach one-off pointer/keyboard listeners to unlock; if it truly cannot unlock, no
+ *    error — just no sound.
  */
 
 import type { ScheduleSound, ScheduleSoundPreset } from '../learn/schedule'
 
 interface Tone {
-  /** 频率（Hz） */
+  /** Frequency (Hz) */
   freq: number
-  /** 相对这一轮开头的起点（秒） */
+  /** Start point relative to the start of this round (seconds) */
   at: number
-  /** 单音时长（秒） */
+  /** Single note duration (seconds) */
   dur: number
-  /** 起音时间（秒）：短 = 敲击感，长 = 柔和 */
+  /** Attack time (seconds): short = percussive, long = soft */
   attack: number
-  /** 相对音量（0~1，再乘用户音量） */
+  /** Relative volume (0~1, then multiplied by user volume) */
   gain: number
   type: OscillatorType
 }
 
-/** 四档铃声的音型。改音色就改这张表，别在播放逻辑里加分支 */
+/** Note shapes of the four chimes. Change this table to change the timbre; do not add branches in the playback logic */
 const PATTERNS: Record<ScheduleSoundPreset, Tone[]> = {
-  // 双音风铃：E5 → A5，清亮但不尖
+  // Two-note wind chime: E5 → A5, bright but not sharp
   chime: [
     { freq: 659.25, at: 0, dur: 1.1, attack: 0.008, gain: 0.5, type: 'sine' },
     { freq: 880, at: 0.22, dur: 1.3, attack: 0.008, gain: 0.42, type: 'sine' },
   ],
-  // 钟声：三角波 + 上方五度，尾音长
+  // Bell: triangle wave + upper fifth, long tail
   bell: [
     { freq: 523.25, at: 0, dur: 1.8, attack: 0.012, gain: 0.45, type: 'triangle' },
     { freq: 783.99, at: 0.01, dur: 1.6, attack: 0.012, gain: 0.22, type: 'triangle' },
     { freq: 1046.5, at: 0.02, dur: 1.2, attack: 0.01, gain: 0.12, type: 'sine' },
   ],
-  // 三连短促提示：像校铃，隔着房间也听得见
+  // Three short beeps: like a school bell, audible across a room
   pulse: [
     { freq: 880, at: 0, dur: 0.1, attack: 0.004, gain: 0.42, type: 'square' },
     { freq: 880, at: 0.2, dur: 0.1, attack: 0.004, gain: 0.42, type: 'square' },
     { freq: 880, at: 0.4, dur: 0.1, attack: 0.004, gain: 0.42, type: 'square' },
   ],
-  // 柔和两音：低八度、慢起音，适合安静环境
+  // Soft two notes: lower octave, slow attack, for quiet environments
   soft: [
     { freq: 392, at: 0, dur: 1.6, attack: 0.14, gain: 0.4, type: 'sine' },
     { freq: 523.25, at: 0.34, dur: 1.7, attack: 0.14, gain: 0.32, type: 'sine' },
   ],
 }
 
-/** 一轮响完到下一轮开头的间隔（毫秒）：比最长尾音略长，不叠音 */
+/** Gap from one round to the next (ms): slightly longer than the longest tail, so notes do not overlap */
 const LOOP_MS = 2_600
 
 let ctx: AudioContext | null = null
 let loopTimer: number | null = null
-/** 当前是否处于「持续响铃」状态（stop 之后到点的 interval 不再出声） */
+/** Currently in 'ringing continuously' state (after stop, the due interval no longer sounds) */
 let ringing = false
-/** 自动播放解锁只挂一次 */
+/** Autoplay unlock attached once only */
 let unlockBound = false
 
 function audioContext(): AudioContext | null {
@@ -81,7 +85,7 @@ function audioContext(): AudioContext | null {
   }
 }
 
-/** 试着解锁音频：解不开就算了（静音也能靠视觉提醒） */
+/** Try to unlock audio; give up if it fails (silence still has the visual reminder) */
 function unlock(ac: AudioContext): void {
   if (ac.state !== 'suspended') return
   void ac.resume().catch(() => {})
@@ -96,7 +100,7 @@ function unlock(ac: AudioContext): void {
   document.addEventListener('keydown', onGesture, true)
 }
 
-/** 放一轮（不循环）：试听与响铃共用 */
+/** Play one round (non-looping): shared by preview and ringing */
 export function playScheduleSound(sound: ScheduleSound): void {
   if (!sound || sound.volume <= 0) return
   const ac = audioContext()
@@ -118,17 +122,17 @@ export function playScheduleSound(sound: ScheduleSound): void {
       osc.start(start + tone.at)
       osc.stop(start + tone.at + tone.dur + 0.05)
     } catch {
-      // 单个音失败不该让整轮停掉（设备被独占之类）
+      /** One note failing must not stop the whole round (e.g. device exclusive) */
     }
   }
 }
 
-/** 试听：设置页里点一下听一下，与响铃共用同一套音型 */
+/** Preview: click in settings to hear; shares the same note shapes as ringing */
 export function previewScheduleSound(sound: ScheduleSound): void {
   playScheduleSound(sound)
 }
 
-/** 开始持续响铃：立刻放一轮，之后每 LOOP_MS 一轮，直到 stop */
+/** Start continuous ringing: play one round immediately, then one round every LOOP_MS until stop */
 export function startScheduleRing(sound: ScheduleSound): void {
   stopScheduleRing()
   ringing = true
@@ -138,7 +142,7 @@ export function startScheduleRing(sound: ScheduleSound): void {
   }, LOOP_MS)
 }
 
-/** 停止响铃（确认 / 稍后提醒 / 组件卸载都会走到这里） */
+/** Stop ringing (acknowledge / snooze / component unmount all reach here) */
 export function stopScheduleRing(): void {
   ringing = false
   if (loopTimer !== null) {

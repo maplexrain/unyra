@@ -1,51 +1,53 @@
 /**
- * 「询问」引文的定位与高亮。
+ * Locate and highlight for 'explain' quotes.
  *
- * 用户消息气泡里显示选段引文（可点击），点击后回到笔记中把对应文字闪一下，
- * 让读者立刻知道这条消息在问什么。笔记组件与消息组件之间隔了好几层，
- * 沿用节点链接那套模块级回调注册：笔记组件挂载时登记，气泡点击时调用。
+ * A message bubble in the user chat shows a clickable cited segment; clicking returns to the note
+ * and flashes the corresponding text, so the reader immediately knows what this message asks about.
+ * Note and message components are separated by several layers, so the same module-level callback
+ * registry as node links is used: registered when the note component mounts, called on bubble click.
  *
- * 定位有两条路：**源文区间**（划词那一刻量好的坐标，见 lib/sourceMap）与
- * **文字匹配**（兜底）。前者优先——同一个词在正文里出现好几回时，
- * 文字匹配只会命中第一次，用户点第二处的引文却闪到第一处去。
+ * Location has two paths: **source range** (coordinates measured at selection time, see lib/sourceMap)
+ * and **text matching** (fallback). The former wins — when the same word appears several times in the
+ * body, text matching hits only the first, and clicking the second citation flashes the first spot.
  */
 
 import { mapSourceToRange } from './sourceMap'
 import { SKIP_SELECTOR } from './textNodes'
 
 export interface QuoteRef {
-  /** 选中的渲染态文字；也是位置量不出来时的兜底定位依据 */
+  /** Selected rendered text; also the fallback location basis when position cannot be measured */
   text: string
-  /** 这段在 Markdown 源文里的字符区间（划词那一刻由 mapRangeToSource 量出） */
+  /** This segment's character range in the Markdown source (measured at selection time by mapRangeToSource) */
   start?: number
   end?: number
 }
 
 let handler: ((q: QuoteRef) => void) | null = null
 
-/** 登记当前笔记的高亮实现；返回清理用（传 null 注销） */
+/** Register the current note's highlight implementation; returns a cleanup (pass null to unregister) */
 export function setQuoteFocusHandler(fn: ((q: QuoteRef) => void) | null): void {
   handler = fn
 }
 
-/** 请求高亮一段引文；当前没有可定位的笔记时静默忽略 */
+/** Request highlight of one citation; silently ignored when no locatable note exists */
 export function focusQuote(q: QuoteRef): boolean {
   if (!handler) return false
   handler(q)
   return true
 }
 
-/** 这些结构里的文字不参与定位：公式渲染后字形与源文不同，代码块也不宜高亮 */
+/** Text in these structures does not participate in locating: formula glyphs differ from source after rendering, and code blocks should not be highlighted either */
 
 const FLASH_CLASS = 'moji-quote-flash'
 const FLASH_MS = 1600
 
 /**
- * 在 root 中定位 needle 对应的文字并播放一次高亮动画。
+ * Locate the text for needle in root and play one highlight animation.
  *
- * 选区可能跨多个文本节点/元素，因此先把文本节点拍平成一条字符串（空白折叠）
- * 再查找，并映射回 (node, offset) 构造 Range。动画用绝对定位的覆盖层而非
- * 包裹元素——root 的内容由 React 之外的代码托管，包裹会留下结构改动。
+ * A selection may span multiple text nodes / elements, so text nodes are first flattened into one
+ * string (whitespace folded) before searching, then mapped back to (node, offset) to build the Range.
+ * The animation uses an absolutely positioned overlay rather than a wrapping element — root's content
+ * is hosted by code outside React, and wrapping would leave structural changes.
  */
 export function flashText(root: HTMLElement, needle: string): boolean {
   const target = needle.replace(/\s+/g, ' ').trim()
@@ -54,7 +56,7 @@ export function flashText(root: HTMLElement, needle: string): boolean {
   const win = doc.defaultView
   if (!win) return false
 
-  // 拍平：flat 的每个字符都记下它来自哪个文本节点、哪个字符偏移
+  // Flatten: each char of the flat string records which text node and which char offset it came from
   const walker = doc.createTreeWalker(root, 4 /* SHOW_TEXT */, {
     acceptNode(node) {
       const parent = node.parentElement
@@ -85,7 +87,7 @@ export function flashText(root: HTMLElement, needle: string): boolean {
     n = walker.nextNode()
   }
 
-  // 选段若跨过公式/代码（被跳过），整串匹配会落空，退回较短的可靠前缀
+  // If the selection crosses formulas / code (skipped), the whole-string match misses; fall back to the shorter reliable prefix
   const candidates = [target]
   if (target.length > 24) candidates.push(target.slice(0, 24))
   let idx = -1
@@ -109,11 +111,12 @@ export function flashText(root: HTMLElement, needle: string): boolean {
 }
 
 /**
- * 高亮一条引文：**优先按源文区间回到原处**，量不出来才退回文字匹配。
+ * Highlight one citation: **return to the place by source range first**, falling back to text matching
+ * only when it cannot be measured.
  *
- * 区间是划词那一刻量好的，说的是「用户划的是这一处」；文字说的是「正文里有这么一段
- * 字」。同一个词出现好几回时只有前者分得清——这正是「询问的引用总落在最前面那处」
- * 那个 bug 的根子。
+ * The range was measured at selection time and says 'the user selected this place'; the text says
+ * 'there is such a string in the body'. When a word appears several times, only the former can tell
+ * them apart — this is the root of the bug where 'explain citations always land on the first spot'.
  */
 export function flashQuote(root: HTMLElement, source: string, q: QuoteRef): boolean {
   if (typeof q.start === 'number' && typeof q.end === 'number' && q.end > q.start) {
@@ -123,7 +126,7 @@ export function flashQuote(root: HTMLElement, source: string, q: QuoteRef): bool
   return flashText(root, q.text)
 }
 
-/** 把一段 Range 带到眼前并闪一下：两条定位路径共用它（滚动与作画只该有一份） */
+/** Bring one Range into view and flash it: both location paths share it (scrolling and painting should exist in one copy) */
 function reveal(root: HTMLElement, range: Range): boolean {
   const win = root.ownerDocument.defaultView
   if (!win) return false
@@ -131,7 +134,7 @@ function reveal(root: HTMLElement, range: Range): boolean {
   const visible = rect.top >= 8 && rect.bottom <= win.innerHeight - 8
   if (!visible) range.startContainer.parentElement?.scrollIntoView({ block: 'center' })
 
-  // scrollIntoView（非平滑）同步完成，下一帧 rect 已是滚动后的位置
+  // scrollIntoView (non-smooth) completes synchronously; the next frame's rect is already the scrolled position
   const draw = () => drawFlash(root.ownerDocument, win, range)
   if (typeof win.requestAnimationFrame === 'function') win.requestAnimationFrame(draw)
   else win.setTimeout(draw, 16)

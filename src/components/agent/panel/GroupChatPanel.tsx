@@ -1,9 +1,11 @@
 /**
- * 群聊面板：只有对话列表，没有思维层、没有单个 work 的过程。
+ * Group chat panel: only the conversation list, no thought layer, no single-work process.
  *
- * 群聊流水存在 groupChat 里（users/{uid}/group-chat.json）；正文显式 @ 某个 agent
- * 时投给被点名的 role；没有 @ 时先在输入框上方静默问「派给谁」，3 秒不选才交给
- * 幕后的群消息调度 agent 判断，不再默认投给助理龟。
+ * Group chat flow lives in groupChat (users/{uid}/group-chat.json); an explicit @ of an agent
+ * in the body delivers to the named role; without an @, the "who to assign" question is asked
+ * quietly above the input box first, and after 3 seconds with no pick the message goes to the
+ * background group-message scheduling agent to decide — it is no longer defaulted to the
+ * assistant turtle.
  */
 import {
   Fragment,
@@ -59,19 +61,19 @@ import { MentionPicker, MentionedAgentChips } from './GroupMentionMenu'
 export interface GroupChatAgent {
   id: AgentProfileId
   name: string
-  /** 群消息调度 agent 判断时看到的职责一句话 */
+  /** One-line responsibility shown to the group-message scheduling agent when it decides */
   duty?: string
-  /** 默认角色名等别名：用户仍可用默认名 @ 到已改名的 agent */
+  /** Default role name and other aliases: users can still @ a renamed agent by its default name */
   aliases?: string[]
   avatarId?: string
   running?: boolean
 }
 
 /**
- * 当前光标是否处在一个**还没结束的 @ 片段**里。
+ * Whether the caret is currently inside an @ segment that has **not ended yet**.
  *
- * 不是「正文里出现过 @」也不是「文本以 @ 结尾」：删掉 @ 后不能继续弹，
- * 在 @ 后面打了一个空格（名字已经选定 / 放弃）也立刻收起。
+ * Not "an @ appeared in the body" and not "text ends with @": the popup must not reopen after
+ * deleting the @; a space typed after the name (name picked / abandoned) collapses it at once.
  */
 export function mentionContextAt(text: string, caret: number): { start: number; query: string } | null {
   const before = text.slice(0, Math.max(0, Math.min(caret, text.length)))
@@ -87,10 +89,10 @@ function nameOfPeer(m: ChannelMessage, agents: GroupChatAgent[]): string {
   return peerNameOf(m.from, agents, t('用户'), t('群聊'))
 }
 
-/** 群聊没有消息定位条：useScrollFollow 的高亮回调给一个稳定的空实现 */
+/** Group chat has no message locator bar: useScrollFollow's highlight callback gets a stable empty implementation */
 const noopSetRailActive = (_id: string | null): void => undefined
 
-/** 右键菜单当前指向的那条消息：开菜单时就把当时可不可评论定下来 */
+/** The message the context menu currently points to: whether it can be commented is settled when the menu opens */
 interface MessageMenuState {
   x: number
   y: number
@@ -126,50 +128,50 @@ export function GroupChatPanel({
 }: {
   messages: ChannelMessage[]
   agents: GroupChatAgent[]
-  /** 当前目标自己的群名；缺省显示「群聊」 */
+  /** The current target's own group name; defaults to "group chat" */
   groupName?: string
   onRenameGroup?: (name: string) => void
-  /** 没有目标上下文 / 可调度成员时群聊不可发送；显示在输入区上方 */
+  /** No target context / schedulable members: group chat cannot send; shown above the input area */
   disabledReason?: string
-  /** 返回 false 表示发送失败（输入区保留内容）；threadId 非空时发到对应评论串；带附件时异步转存后返回 */
+  /** Return false means send failed (input area keeps content); non-empty threadId sends to that comment thread; with attachments, transfers async then returns */
   onSend: (
     text: string,
     targetIds: AgentProfileId[],
     threadId?: string,
     attachments?: { images?: PendingImage[]; files?: PendingFile[] },
   ) => boolean | Promise<boolean>
-  /** 切换目标 / 群聊时重置最近窗口 */
+  /** Reset the recent window when switching target / group chat */
   resetKey?: string
   onAskSubmit?: (askId: string, answers: AskAnswers) => void
   onAskCancel?: (askId: string) => void
   onAskExpire?: (askId: string) => void
   onAskHover?: (askId: string, hovering: boolean) => void
-  /** 交付组件里点开本地文件；不传时只处理节点 / 工作区路径 */
+  /** Open a local file in the delivery component; when omitted, only node / workspace paths are handled */
   onOpenFile?: (pathOrRel: string, title?: string) => void
-  /** 无 @ 调度自动重试仍失败：弹出候选让用户指定接手人 */
+  /** Retry after the no-@ dispatch still fails: pop candidates so the user picks the receiver */
   triageFallback?: { message: ChannelMessage; agents: GroupChatAgent[] } | null
   onAssignTriageFallback?: (agentId: AgentProfileId) => void
   onDismissTriageFallback?: () => void
   /**
-   * 无 @ 消息的静默询问：这条消息已进群，正等用户点名接手人。
-   * 不选就由宿主在倒计时结束后交给调度 agent。
+   * Silent ask for a no-@ message: this message has entered the group, waiting for the user to
+   * name a receiver. If no pick, the host hands it to the scheduling agent after the countdown.
    */
   dispatchAsk?: { message: ChannelMessage; agents: GroupChatAgent[] } | null
   onAssignDispatch?: (agentId: AgentProfileId) => void
   onDispatchAuto?: () => void
-  /** 静默询问的等待时长（毫秒），与宿主计时保持一致 */
+  /** Silent-ask wait duration (ms), kept in sync with the host timer */
   dispatchWaitMs?: number
-  /** 轻提示（复制消息、附件失败等） */
+  /** Light hint (message copy, attachment failure, etc.) */
   onToast?: (message: string) => void
-  /** 当前面板是否可见：语音转录只登记可见面板的落字器 */
+  /** Whether the current panel is visible: voice transcription only registers the visible panel's locator */
   composerActive?: boolean
-  /** 全局 @ 推送带过来的消息 id：打开后滚到它、闪一下 */
+  /** Message id pushed by the global @: open then scroll to it and flash it */
   focusMessageId?: string | null
-  /** 定位完成的通知（宿主据此清掉待定位 id，避免下次重开又滚一遍） */
+  /** Locating-complete notice (host clears the pending-locate id from this, so reopening does not scroll again) */
   onFocusMessageHandled?: () => void
   /**
-   * 群聊里每个 agent 的 work 面板：按 role id 取它在该目标下的 work 账本与动作。
-   * 只挂在「这个 agent 的最后一条消息」下面，不写进正文。
+   * Each agent's work panel in the group chat: by role id, its work ledger and actions under
+   * this target. Mounted only below "this agent's last message", not written into the body.
    */
   workDockOf?: (roleId: string) => { source: WorkInlineSource; actions?: WorkDockActions } | undefined
 }) {
@@ -178,20 +180,20 @@ export function GroupChatPanel({
   const [forcePicker, setForcePicker] = useState(false)
   const [suppressPicker, setSuppressPicker] = useState(false)
   const [activePick, setActivePick] = useState(0)
-  /** 静默询问条上键盘高亮的那一行（独立于 @ 选择器） */
+  /** The keyboard-highlighted row on the silent-ask bar (independent of the @ selector) */
   const [dispatchPick, setDispatchPick] = useState(0)
   const [error, setError] = useState('')
-  /** 气泡右键菜单：坐标 + 那一条消息（portal 渲染，见 MessageContextMenu） */
+  /** Bubble context menu: coordinates + that message (portal render, see MessageContextMenu) */
   const [menu, setMenu] = useState<MessageMenuState | null>(null)
-  /** 正在发送（带附件时先转存再落账）：挡住重复点击 */
+  /** Sending in progress (attachments transfer before landing): block repeat clicks */
   const [sending, setSending] = useState(false)
-  /** 点开待发送图片看大图 */
+  /** Open the pending-send image to see the large version */
   const [previewImage, setPreviewImage] = useState<PendingImage | null>(null)
-  /** 深链定位的那条气泡闪一下 */
+  /** Flash the deep-linked bubble once */
   const [flashId, setFlashId] = useState<string | null>(null)
   const attach = useGroupAttachments({ onNotice: (msg) => onToast?.(msg) })
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
-  /** 语音落字的替换区间：一段话整段替换，而不是一个字一个字追加 */
+  /** Voice text replacement range: replace a whole segment, not append character by character */
   const voiceSpanRef = useRef<{ start: number; end: number } | null>(null)
   const textRef = useRef('')
   const caretRef = useRef(0)
@@ -199,13 +201,13 @@ export function GroupChatPanel({
   const userName = user ? displayName(user.profile, t('未命名用户')) : t('未命名用户')
   const [threadRootId, setThreadRootId] = useState<string | null>(null)
   const workingAgents = useMemo(() => agents.filter((a) => a.running), [agents])
-  /** 一级群聊：评论串里的回复（有 threadRootId）不重复出现在主列表 */
+  /** First-level group chat: replies in a comment thread (with threadRootId) do not reappear in the main list */
   const topMessages = useMemo(() => messages.filter((m) => !m.threadRootId), [messages])
   const threadRoot = useMemo(
     () => (threadRootId ? messages.find((m) => m.id === threadRootId) ?? null : null),
     [messages, threadRootId],
   )
-  /** 当前评论串里的回复；根消息单独渲染，永远在主楼位置 */
+  /** Replies in the current comment thread; the root message renders alone, always at the main-thread position */
   const threadComments = useMemo(
     () => (threadRoot ? messages.filter((m) => m.threadRootId === threadRoot.id) : []),
     [messages, threadRoot],
@@ -216,7 +218,7 @@ export function GroupChatPanel({
     setMenu(null)
   }, [resetKey])
 
-  // 评论串根消息被容量裁掉时退回一级列表，避免停在一个空壳页面。
+  // If the comment-thread root message is cut off by capacity, fall back to the first-level list, so the user does not stop on an empty shell page.
   useEffect(() => {
     if (threadRootId && !threadRoot) {
       setThreadRootId(null)
@@ -228,18 +230,18 @@ export function GroupChatPanel({
   const viewKey = resetKey + (threadRootId ? '|' + threadRootId : '')
   const groupQuotedById = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages])
   const [quoteFocusId, setQuoteFocusId] = useState<string | null>(null)
-  /** 要定位的那条在当前列表里的位置：负值 = 不在这一层（可能在评论串里，等切换后再算） */
+  /** Position of the message to locate in the current list: negative = not on this level (may be in a comment thread, recounted after switching) */
   const focusIndex = useMemo(() => {
     const id = quoteFocusId ?? focusMessageId
     return id ? listMessages.findIndex((m) => m.id === id) : -1
   }, [focusMessageId, listMessages, quoteFocusId])
   const { start, hasOlder, sentinelRef } = useRecentWindow(listMessages.length, viewKey, focusIndex)
   const visible = listMessages.slice(start)
-  /** 评论串视图里根消息永远单独占第一条；它不计入评论窗口 */
+  /** In the thread view the root message always occupies the first entry alone; it does not count toward the comment window */
   const rendered = threadRoot ? [threadRoot, ...visible] : visible
   /**
-   * 每个 agent 在当前列表里**最后一条**消息的 id：work 面板只挂在那一条下面，
-   * 同一个 agent 连着说几句也只出现一次。
+   * Id of each agent's **last** message in the current list: the work panel mounts only below
+   * that one; several consecutive messages from the same agent appear only once.
    */
   const lastMessageOfRole = new Map<string, string>()
   for (const m of rendered) {
@@ -247,7 +249,7 @@ export function GroupChatPanel({
     const roleId = m.from.id
     if (roleId) lastMessageOfRole.set(roleId, m.id)
   }
-  /** 这条消息是不是该 role 的最后一条；是就把它的 work 面板接在后面 */
+  /** Whether this message is that role's last; if so, attach its work panel after it */
   const workDockAfter = (m: ChannelMessage) => {
     if (!workDockOf || m.from.kind !== 'role' || !m.from.id) return null
     if (lastMessageOfRole.get(m.from.id) !== m.id) return null
@@ -256,12 +258,12 @@ export function GroupChatPanel({
     return <WorkDock source={dock.source} actions={dock.actions} />
   }
   const scrollRef = useRef<HTMLDivElement | null>(null)
-  /** 滚动容器里的内容层：高度自己长高时（Markdown / 交付块渲染完）也要继续贴底 */
+  /** Content layer inside the scroll container: keep sticking to the bottom even when its own height grows (after Markdown / delivery blocks render) */
   const contentRef = useRef<HTMLDivElement | null>(null)
   const edges = useScrollEdges(scrollRef)
   /*
-    群聊没有消息定位条，也没有 Ctrl + 滚轮调字号：只借 useScrollFollow 的
-    「贴底 / 脱离 / 回到底部」这套判据，锚点与根节点给空 ref（它们的监听不会挂上）。
+    The group chat has no anchor rail or Ctrl+wheel font scaling; it only borrows useScrollFollow's
+    'stick to bottom / detach / return to bottom' criteria, with anchor and root refs left empty (their listeners never attach).
   */
   const scrollWheelScopeRef = useRef<HTMLDivElement | null>(null)
   const scrollMsgRefs = useRef(new Map<string, HTMLDivElement>())
@@ -278,11 +280,11 @@ export function GroupChatPanel({
     noopSetRailActive,
   )
 
-  /** 浏览记录按通道分开：主群聊与每条评论串各记各的 */
+  /** Read history is split per channel: the main group and each comment thread keep their own */
   const channelKey = `group:${resetKey}${threadRootId ? ':thread:' + threadRootId : ''}`
   const unread = useChatReadIndex(channelKey, listMessages, pinned, composerActive)
 
-  // 换目标 / 进评论串：立刻落到底并恢复跟随（不走平滑动画）
+  // Switching target / entering a thread: drop straight to the bottom and restore follow (no smooth animation)
   const resetFollowRef = useRef(resetFollow)
   useLayoutEffect(() => {
     resetFollowRef.current = resetFollow
@@ -291,7 +293,7 @@ export function GroupChatPanel({
     resetFollowRef.current()
   }, [viewKey])
 
-  // 新消息无条件回到底部；仅内容变高（流式 / 渲染完成）时沿用 pinned 的缓动贴底。
+  // New messages always jump back to the bottom; only when the content grows taller (streaming / render complete) does the pinned eased bottom-stick carry over.
   const lastListCountRef = useRef(listMessages.length)
   useEffect(() => {
     const grew = listMessages.length > lastListCountRef.current
@@ -301,8 +303,9 @@ export function GroupChatPanel({
   }, [listMessages, restoreFollow, stickToBottom])
 
   /**
-   * 全局 @ 推送的深链：先保证那条消息在眼前这一层。
-   * 它如果是评论串里的回复，就切进对应评论串；是一级主楼则退回主列表。
+   * Deep link from a global @: first ensure that message is on the current level. If it is a
+   * reply in a comment thread, switch into that thread; if it is a first-level main-thread
+   * message, fall back to the main list.
    */
   useEffect(() => {
     if (!focusMessageId) return
@@ -315,7 +318,7 @@ export function GroupChatPanel({
     }
   }, [focusMessageId, messages, threadRootId])
 
-  /** 定位完成一次：居中滚过去、闪一下，然后让宿主清掉待定位 id */
+  /** Locate once: center-scroll over, flash once, then let the host clear the pending-locate id */
   const focusDoneRef = useRef<string | null>(null)
   useEffect(() => {
     if (!focusMessageId) focusDoneRef.current = null
@@ -334,7 +337,7 @@ export function GroupChatPanel({
     return () => cancelAnimationFrame(raf)
   }, [focusMessageId, listMessages.length, start, threadRootId, onFocusMessageHandled])
 
-  /** 引用跳转：先切到目标所在的评论串，滚过去并闪一下；不需要通知宿主清待定位 id。 */
+  /** Reference jump: first switch to the comment thread containing the target, scroll over and flash once; no notice to the host to clear the pending-locate id. */
   useEffect(() => {
     if (!quoteFocusId) return
     const target = messages.find((m) => m.id === quoteFocusId)
@@ -374,15 +377,16 @@ export function GroupChatPanel({
   const mention = mentionContextAt(text, caret)
   const pickerOpen = (Boolean(mention) || forcePicker) && !suppressPicker
   /*
-    静默询问只在输入区空闲时露面：用户一旦开始写下一句，就视为不再挑人选，
-    立刻把上一条交给调度 agent（否则提示会一直挂在那儿，回复迟迟不出去）。
-  */
+      The silent ask shows only when the input area is idle: once the user starts writing the
+      next sentence, the pick is considered dropped and the previous message goes to the
+      scheduling agent at once (otherwise the hint hangs there and the reply never goes out).
+    */
   const dispatchOpen = Boolean(dispatchAsk?.agents.length) && !text.trim() && !attach.hasAttachments
-  // 换了一条待派发消息 / 关掉再开：高亮回到第一位
+  // New pending dispatch / close and reopen: highlight returns to the first position
   useEffect(() => {
     setDispatchPick(0)
   }, [dispatchAsk?.message.id])
-  // 用户开始写下一句：不再等他挑人，立刻交给调度，别让上一条一直挂着
+  // User starts writing the next sentence: stop waiting for a pick, dispatch at once, do not leave the previous message hanging
   useEffect(() => {
     if (dispatchAsk && text.trim()) onDispatchAuto?.()
   }, [dispatchAsk, text, onDispatchAuto])
@@ -394,7 +398,7 @@ export function GroupChatPanel({
   const pickIndex = Math.min(activePick, Math.max(0, filteredAgents.length - 1))
   const canSend = (Boolean(text.trim()) || attach.hasAttachments) && !disabledReason
 
-  /** 气泡里 @ 的解析名单：成员真名 + 所有 role 的默认名，改名前后都能认 */
+  /** Resolved @ roster in a bubble: members' real names + every role's default name, recognized before and after renaming */
   const mentionNames = useMemo(() => {
     const names = ['用户', userName, ...agents.flatMap((a) => [a.name.trim(), ...(a.aliases ?? []).map((x) => x.trim())])]
     for (const id of AGENT_ROLE_IDS) names.push(DEFAULT_AGENT_NAME[id])
@@ -411,7 +415,7 @@ export function GroupChatPanel({
       while (tokenEnd < text.length && !/\s/.test(text[tokenEnd])) tokenEnd += 1
       const before = text.slice(0, m.start)
       const after = text.slice(tokenEnd)
-      // token 本身已经带一个分隔空格，尾部不能再补一个；去掉 after 开头原有的空白即可。
+      // The token itself already carries one separating space; do not add another at the tail; just strip the leading whitespace of after.
       next = before + token + after.replace(/^\s+/, '')
       nextCaret = before.length + token.length
     } else {
@@ -443,10 +447,10 @@ export function GroupChatPanel({
     const trimmed = sourceText.trim()
     const hasAttachments = override ? false : attach.hasAttachments
     if ((!trimmed && !hasAttachments) || disabledReason) return
-    // @ 的语法要求名字后保留一个空格；不能在这里把末尾空格 trim 掉，否则
-    // `@导师龟 ` 会被自己吃掉分隔符，变成一次失败的艾特。
+    // The @ syntax requires a space after the name; the trailing space must not be trimmed here, otherwise
+    // `@导师龟 ` eats its own separator and becomes a failed @.
     const body = /[ \u3000]$/.test(sourceText) ? trimmed + ' ' : trimmed
-    // 没有 @ 时不指定任何目标：交给幕后的群消息调度 agent 判断；评论串也一样。
+    // With no @, no target is specified: hand to the background group-message scheduling agent to decide; same in comment threads.
     const targets: AgentProfileId[] = override?.targets ?? (mentioned.length ? mentioned.map((a) => a.id) : [])
     if (!targets.length && !agents.length) {
       setError(t('当前群聊里没有可调度的 agent'))
@@ -458,7 +462,7 @@ export function GroupChatPanel({
     }
     setSending(true)
     try {
-      // 没有附件时保持三参调用；有附件时桥会先转存再落账。
+      // Without attachments keep the three-argument call; with attachments the bridge transfers first before landing.
       const ok = hasAttachments
         ? await onSend(body, targets, threadId ?? undefined, {
             ...(attach.images.length ? { images: attach.images } : {}),
@@ -478,10 +482,10 @@ export function GroupChatPanel({
       setSuppressPicker(false)
       setError('')
       if (!override) attach.clearAttachments()
-      // 发出去的消息一定落在最底下：人往上翻着时也把人带回最新，并恢复自动跟随
+      // A sent message always lands at the bottom: brings the user back to the latest while they scroll up, and restores auto-follow
       restoreFollow()
     } catch (err) {
-      // 附件转存失败时桥会带着真实原因拒绝发送；不要再盖成一句无信息量的「稍后再试」
+      // When attachment transfer fails the bridge rejects with the real reason; do not paper over it with an information-free "try again later"
       setError(err instanceof Error && err.message ? err.message : t('发送失败，请稍后再试'))
     } finally {
       setSending(false)
@@ -513,7 +517,7 @@ export function GroupChatPanel({
     }
   }
 
-  /** 群聊输入框同样支持语音：一段话整段替换上一次落进输入框的同一段 */
+  /** The group chat input box supports voice too: a segment replaces the previous same segment that landed in the input box wholesale */
   const makeVoiceSink = useCallback((): VoiceSink | null => {
     if (!inputRef.current) return null
     return {
@@ -548,8 +552,9 @@ export function GroupChatPanel({
     : undefined
 
   /**
-   * 这条消息能不能开评论串。ask 可能继承任务串（threadId 指向别的根）：它仍在一级，
-   * 但不在这里开新串；已经在评论串视图里时也不再对评论开串。
+   * Whether this message can open a comment thread. An ask may inherit a task thread (threadId
+   * points to another root): it stays first-level but does not open a new thread here; already in
+   * a thread view, do not thread a comment either.
    */
   const canCommentOf = (m: ChannelMessage): boolean => {
     if (threadRoot || m.threadRootId) return false
@@ -564,7 +569,7 @@ export function GroupChatPanel({
     setMenu({ x: e.clientX, y: e.clientY, message: m, allowComment: canCommentOf(m) })
   }
 
-  /** 复制完整正文：分隔线前后都带上，粘出去才是完整的一条消息 */
+  /** Copy the full body: include both sides of the divider, so pasting out is a complete message */
   const copyMessage = async (m: ChannelMessage): Promise<void> => {
     const body = m.text.trim()
     if (!body) return
@@ -617,7 +622,7 @@ export function GroupChatPanel({
     agents,
   })
 
-  // 消息行的回调盒子：身份稳定，行组件才 memo 得住（见 rowHandlers）
+  // Callback container for message rows: a stable identity lets row components memo (see rowHandlers)
   const rowHandlers = useMessageRowHandlers({
     onAskSubmit,
     onAskCancel,
@@ -885,7 +890,7 @@ export function GroupChatPanel({
                     setActivePick((i) => Math.max(0, i - 1))
                     return
                   }
-                  // Enter / Tab 都采用当前高亮候选；Shift+Tab 留给焦点前后移动，不吞掉。
+                  // Enter / Tab accept the current highlighted candidate; Shift+Tab is left for moving focus, not swallowed.
                   if (isMentionAcceptKey(e)) {
                     e.preventDefault()
                     insertMention(filteredAgents[pickIndex])
@@ -904,7 +909,7 @@ export function GroupChatPanel({
                     setDispatchPick((i) => Math.max(0, i - 1))
                     return
                   }
-                  // 输入框此刻是空的：Enter 就是「确认接手人」，不是发新消息
+                  // The composer is empty right now: Enter means 'confirm the assignee', not sending a new message
                   if (e.key === 'Enter' && !e.shiftKey) {
                     e.preventDefault()
                     const picked = list[Math.min(dispatchPick, list.length - 1)]
