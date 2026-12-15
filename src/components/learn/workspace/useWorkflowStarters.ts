@@ -1,12 +1,12 @@
 /*
- * 这个文件负责：一切「把一件事交给导师的工作流去跑」的启动按钮——
- * 出卷、补判分、超级实验室、浏览器操作、大纲，以及设置里工作流列表的
- * 直接运行 / 删除。外加学习状态里两个纯本地的小动作
- * （改自评、删错误记忆），它们与工作流共享「作用于哪个节点」的同一套收参口径：
- * 可省的 nodeId 一律「省 = 当前节点，指名 = 右键的那一个」。
+ * This file owns all the buttons that hand a task to a tutor workflow: exam generation, regrading,
+ * super lab, browser action, outline, and direct run / delete of workflows in the settings list.
+ * Plus two pure-local actions in learning status (change self-eval, delete wrong memory), which
+ * share the same parameter rule for 'which node it acts on' as workflows: an optional nodeId
+ * always means 'omitted = current node, named = the one right-clicked'.
  *
- * 没配 Key 的统一口径也在这里：拦下、说明、顺手打开设置——每个入口自己再写一遍
- * 迟早有一处忘了。
+ * The unified 'no API key configured' rule also lives here: intercept, explain, and open
+ * settings — writing it per entry would sooner or later leave one out.
  */
 
 import { useCallback, useMemo } from 'react'
@@ -20,7 +20,7 @@ import { t } from '../../../i18n'
 
 type AgentApi = ReturnType<typeof useAgent>
 
-/** 工作流启动器需要的宿主能力与现成的派生值 */
+/** Host capabilities and ready-derived values needed by the workflow starters. */
 export interface WorkflowStartersDeps {
   getLatest: () => LearnStore
   set: (s: LearnStore) => void
@@ -29,7 +29,7 @@ export interface WorkflowStartersDeps {
   agent: AgentApi
   hasKey: boolean
   providerName: string
-  /** 当前节点 / 目标：可省的 nodeId 的默认值，工作流列表的裁剪基准 */
+  /** Current node / goal: the default for the optional nodeId, and the trim basis for the workflow list. */
   activeNode: KnowledgeNode | null
   activeNodeId: string | null
   activeGoal: LearnStore['goals'][number] | null
@@ -39,8 +39,9 @@ export interface WorkflowStartersDeps {
 }
 
 /**
- * 导师工作流的启动器集合。
- * 返回的动作被三处消费：资源管理器右键菜单、文档区悬浮组、对话栏的斜杠命令与更多菜单。
+ * The tutor workflow starter set.
+ * The returned actions are consumed in three places: explorer context menu, document-area float
+ * group, and the chat bar's slash command and more menu.
  */
 export function useWorkflowStarters(deps: WorkflowStartersDeps) {
   const {
@@ -59,9 +60,9 @@ export function useWorkflowStarters(deps: WorkflowStartersDeps) {
     setCreating,
   } = deps
 
-  /** 浏览器操作：交给导师用内置浏览器代办（看=截图、输入=模拟鼠标键盘），低档推理走快流程 */
+  /** Browser action: hand to the tutor via the built-in browser (view = screenshot, input = simulated mouse/keyboard); low-tier reasoning takes the fast flow. */
   const startBrowserUse = useCallback((nodeId?: string) => {
-    // 指名的节点（keepalive 的页签面板）优先；缺省 = 当前节点
+    // The named node (kept-alive tab panel) wins; omitted = current node.
     const named = nodeId ? nodeById(getLatest(), nodeId) : null
     const nid = named?.id ?? activeNodeId ?? activeGoal?.rootNodeId ?? null
     if (!nid) return
@@ -74,12 +75,13 @@ export function useWorkflowStarters(deps: WorkflowStartersDeps) {
   }, [activeGoal, activeNodeId, agent, getLatest, hasKey, onToast, onOpenSettings, providerName])
 
   /**
-   * 新增一份试卷：**不先问类型与难度**，直接跑内置工作流「出卷」——导师会自己 ask 用户
-   * （类型 / 难度由它问、时限由它按题量与难度估，见 learn/workflows 的 EXAM_INSTRUCTION）。
+   * Add a test paper: **do not ask type and difficulty first**, run the built-in 'exam generation'
+   * workflow directly — the tutor asks the user itself (type / difficulty asked by it, time limit
+   * estimated from question count and difficulty, see EXAM_INSTRUCTION in learn/workflows).
    */
   const newExam = (nodeId?: string) => {
-    // 可省的 nodeId：文档区那几块 tip 说的是「当前节点」，资源管理器的右键菜单说的是
-    // 「我右击的那一个」——后者必须指名，否则在 A 上右键、卷子出到 B 上去了
+    // Optional nodeId: the document-area tips say 'current node', while the explorer context menu says
+    // 'the one I right-clicked' — the latter must be named, otherwise right-clicking on A puts the exam on B.
     const target = nodeId ? nodeById(getLatest(), nodeId) : activeNode
     if (!target) return
     if (!hasKey) {
@@ -92,16 +94,17 @@ export function useWorkflowStarters(deps: WorkflowStartersDeps) {
       return
     }
     setCreating(false)
-    // 交付边界随指令钉一遍：这是「往目标文档下面出一份卷」的轮次，不是建树。
-    // 画布上有空壳时 api.node.create 会原位复用（同 id 吸收），没有就现建——两条路都是它。
+    // Pin the delivery boundary with the instruction: this round produces a paper under the target doc, not a tree.
+    // When an empty shell exists on the canvas, api.node.create reuses it in place (same-id absorption); otherwise it creates fresh — both paths are it.
     agent.runWorkflow('exam', { nodeId: target.id, params: { target: target.id } })
   }
 
   /**
-   * 手动重跑「判分 + 讲解」：导师中途断了、或当时没配 Key，都靠它补。
-   * 收 nodeId 与 examId：入口在资源管理器的试卷行右键菜单里，那里说的是**某一份**卷子——
-   * examId 随工作流实参带出去，钉住这一轮的阅卷对象（同一节点多份卷子等着收尾时，
-   * 不带它就会全落到「最新」那份上，右键 A 判了 B）。
+   * Manually rerun 'grading + explanation': for when the tutor dropped mid-way or no key was
+   * configured then. Takes nodeId and examId: the entry is the explorer test-paper row context menu,
+   * which refers to **one specific** paper — examId goes out with the workflow arguments to pin this
+   * round's grading target (when several papers of the same node await closure, omitting it lands
+   * everything on the 'latest' one: right-click A, grade B).
    */
   const requestGrading = (nodeId?: string, examId?: string) => {
     const target = nodeId ? nodeById(getLatest(), nodeId) : activeNode
@@ -122,12 +125,13 @@ export function useWorkflowStarters(deps: WorkflowStartersDeps) {
   }
 
   /**
-   * 超级实验室：让导师问清「想做什么实验 / 需要什么功能」后生成一份可交互的超级文档
-   * （内置工作流「超级实验室」）。它是个问询类工作流：触发即响铃、对话栏切到主位，
-   * 表单压在输入框上方等需求。
+   * Super lab: after the tutor clarifies 'what experiment / feature you want', generate an
+   * interactive super doc (built-in 'super lab' workflow). It is an inquiry workflow: triggers and
+   * rings, the chat bar moves to main position, and the form presses above the input awaiting the
+   * request.
    */
   const startSuperLab = (nodeId?: string, shellName?: string) => {
-    // 与 newExam 同一条：可省的 nodeId 让「右键某一个节点新建」落到那一个节点上
+    // Same as newExam: the optional nodeId lets 'create from right-clicking a node' land on that node.
     const target = nodeId ? nodeById(getLatest(), nodeId) : activeNode
     if (!target) {
       onToast(t('超级实验室的实验要绑在一个知识点上，先选一个节点'))
@@ -138,9 +142,9 @@ export function useWorkflowStarters(deps: WorkflowStartersDeps) {
       onOpenSettings()
       return
     }
-    // 指令从节点派生就要带上节点信息：填内容是**在这份超级文档上填**，不是再建一份。
-    // 壳的来源两条：画布空壳卡指名道姓（shellName）；文档菜单没指名时，目标下已有的
-    // 那份空壳自动顶上（有内容的绝不顶——那是要覆盖交付物的意思）。
+    // Instruction derived from a node must carry the node info: filling content is **on this super doc**, not creating another.
+    // The shell has two sources: the empty-shell card on the canvas names it (shellName); when the document menu does not name one, the existing
+    // empty shell under the target steps up automatically (one with content never steps up — that would mean overwriting the deliverable).
     const superdocs = getSuperdocsOfDoc(getLatest(), target.id)
     const shellUuid = shellName
       ? superdocs.find((d) => d.title === shellName)?.id
@@ -153,11 +157,12 @@ export function useWorkflowStarters(deps: WorkflowStartersDeps) {
   }
 
   /**
-   * 生成 / 重排一个节点的学习路线（内置工作流「生成结构」，指令见 learn/workflows）。
-   * 只写这一篇路线正文，章节用 learn 入口声明，不预建子文档。
+   * Generate / reorder one node's learning route (built-in 'generate structure' workflow, see
+   * instructions in learn/workflows). It writes only this one route body; chapters are declared via
+   * learn entries, no sub-docs are pre-created.
    *
-   * 入口在页头那颗按钮与卡片底栏的「生成」上：那里说的是「眼前这个节点」，
-   * 所以必须指名——按可省 nodeId 的同一套口径收参。
+   * The entry is the header button and the 'generate' on the card bottom bar: it refers to 'the node
+   * in front', so it must be named — parameters follow the same optional-nodeId rule.
    */
   const startOutline = (nodeId?: string) => {
     const target = nodeId ? nodeById(getLatest(), nodeId) : activeNode
@@ -172,7 +177,8 @@ export function useWorkflowStarters(deps: WorkflowStartersDeps) {
   }
 
   /**
-   * 生成课堂：为课堂节点生成 16:9 连续播放课件（画面 + DOM 动作流 + 讲解语音）。
+   * Generate classroom: produce a 16:9 continuous-play slideshow for the classroom node (visuals +
+   * DOM action flow + narration voice).
    */
   const startGenerateClassroom = (classroomNodeUuid: string) => {
     if (!hasKey) {
@@ -181,7 +187,7 @@ export function useWorkflowStarters(deps: WorkflowStartersDeps) {
       return
     }
     const store = getLatest()
-    // 课堂已经文件化：老 data 里是 kind:"classroom"，新 data 是 kind:"file" + viewer:"classroom"。
+    // Classroom is file-based now: old data has kind:"classroom", new data is kind:"file" + viewer:"classroom".
     const classroom = getNode(store, classroomNodeUuid)
     const isClassroom =
       classroom?.kind === 'classroom' ||
@@ -190,8 +196,8 @@ export function useWorkflowStarters(deps: WorkflowStartersDeps) {
       onToast(t('未找到关联节点，无法生成课堂'))
       return
     }
-    // 来源文档优先按边追溯最近的真文档（支持 doc → outline → classroom 两跳）；
-    // 没有边才退回目标根 / 当前节点。课堂自己的 uuid 不能当文档上下文。
+    // The source doc traces the nearest real document by edge first (supports the two-hop doc → outline → classroom);
+    // without an edge, fall back to the target root / current node. The classroom's own uuid cannot serve as document context.
     const goal = store.goals.find((g) => g.id === classroom.goalId)
     const rootNode = getNode(store, goal?.rootNodeId)
     const activeRaw = activeNode ? getNode(store, activeNode.id) : undefined
@@ -211,8 +217,9 @@ export function useWorkflowStarters(deps: WorkflowStartersDeps) {
   }
 
   /**
-   * 工作流列表（超级导师设置 → 工作流）：三级并成一张，当前目标裁剪。
-   * 从列表直接跑的入口也在这里：内置条目里能直接从列表跑的都不带占位参数。
+   * Workflow list (super tutor settings → workflows): the three levels merged into one, trimmed
+   * by the current goal. Direct-run entries from the list live here too: built-in entries runnable
+   * from the list carry no placeholder args.
    */
   const workflowRows = useMemo(() => listWorkflowRows(store, activeGoalId), [store, activeGoalId])
   const runWorkflowRow = (row: WorkflowRow) => {
@@ -225,11 +232,11 @@ export function useWorkflowStarters(deps: WorkflowStartersDeps) {
       onToast(t('先选一个知识点：工作流要在它的上下文里跑'))
       return
     }
-    // 外部触发统一交给 runWorkflow 里的工作流分发器，按全局注册表的认领关系分派。
+    // External triggers go to the workflow dispatcher in runWorkflow, dispatched by the global registry's claim relation.
     agent.runWorkflow(row.id, { nodeId: activeNode.id })
     onToast(t('已启动「{0}」', t(row.name)))
   }
-  /** 设置里的删除（FlowTab 先弹过确认框）：只删登记的，内置的到不了这里 */
+  /** Delete in settings (FlowTab shows the confirmation dialog first): only registered entries are deleted; built-ins cannot reach here. */
   const removeWorkflowRow = (row: WorkflowRow) => {
     set(removeWorkflow(getLatest(), row.id))
     onToast(t('已删除工作流「{0}」', t(row.name)))

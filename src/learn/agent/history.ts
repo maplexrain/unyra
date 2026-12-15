@@ -1,9 +1,12 @@
 /**
- * 这个文件负责「已存会话 → 模型对话历史」的全部纯逻辑：送进模型的字符预算
- * （MAX_HISTORY_CHARS）、逐字节忠实的还原（toChatHistory）、残缺工具调用的清理
- * （dropOrphans）、超预算时从最旧一轮开始丢（withinBudget）与隐藏上下文拼接（withContext）。
+ * This file owns all pure logic for 'saved conversation -> model chat history': the
+ * character budget sent to the model (MAX_HISTORY_CHARS), byte-faithful restoration
+ * (toChatHistory), cleanup of incomplete tool calls (dropOrphans), dropping from the
+ * oldest turn when over budget (withinBudget), and hidden context assembly
+ * (withContext).
  *
- * 从 learn/useAgent 拆出（见 docs/refactor-plan.md 3.8）；不依赖 React，可单独测。
+ * Split out of learn/useAgent (see docs/refactor-plan.md 3.8); no React dependency,
+ * testable on its own.
  */
 
 import {
@@ -21,54 +24,67 @@ import { summaryBlock } from '../compact'
 import { channelTextOf } from '../roleWork/channels'
 
 /**
- * 送入模型的历史预算（字符数）。不是「最近 N 条」——按条数裁剪会让前缀每轮都变：
- * 只要有一轮超出了 N 条，之后每次请求的开头都往前挪一格，服务端的前缀缓存
- * （OpenAI / DeepSeek / Anthropic 都是前缀匹配）**全部落空**，每一轮都要全价重算。
- * 按字符预算裁剪则多数会话根本不会触发裁剪，触发后也会稳定在同一个起点上。
+ * History budget sent to the model (character count). Not 'latest N messages' —
+ * trimming by count makes the prefix change every turn: once any turn exceeds N,
+ * every later request's head shifts forward one slot, and the server-side prefix
+ * cache (OpenAI / DeepSeek / Anthropic all match by prefix) **misses wholesale**, and
+ * every turn pays full recompute. Trimming by character budget, most sessions never
+ * trigger it, and once triggered it stays at a stable starting point.
  *
- * 20 万字符 ≈ 单轮十万 token 量级的上限，够一般会话跑很久；
- * 超出后从最旧的一轮开始整轮丢弃。
+ * 200K characters ≈ the order of a 100K-token single-turn ceiling, enough for an
+ * ordinary session for a long while; over it, whole turns are dropped starting from
+ * the oldest.
  */
 const MAX_HISTORY_CHARS = 200_000
 
 /**
- * 把已存会话还原成模型的对话历史。
+ * Restore the saved conversation into the model's chat history.
  *
- * 关键在于**忠实**：工具调用按原样还原成 assistant.tool_calls 与配对的 tool 消息，
- * 而不是折叠成一句「我使用了工具：…」。折叠过的历史与上一轮真正发出去的那份不同，
- * 服务端的前缀缓存从第一个对不上的位置起就整段作废——而 Agent 每轮都会调工具读笔记，
- * 折叠就等于把整段对话都变成缓存盲区。
+ * The key is **faithfulness**: tool calls are restored verbatim as
+ * assistant.tool_calls and paired tool messages, not folded into a 'I used tools: …'
+ * sentence. Folded history differs from what was actually sent last turn; the server
+ * prefix cache invalidates wholesale from the first mismatch — and the Agent calls
+ * tools to read notes every turn, so folding turns the whole conversation into a
+ * cache blind spot.
  *
- * 导出是为了让验证脚本能直接检查这份还原是否逐字节稳定（前缀缓存能否命中的唯一判据）。
+ * Exported so the verification script can directly check whether this restoration is
+ * byte-stable (the only criterion for prefix cache hits).
  *
- * images 是「图片 id → base64」的表（见 learn/images 的 loadImagesFor）：
- * 图片字节不进 chat.json，只在这里按引用拼回内容片段。取不到就按纯文本发——
- * 少一张图远好过整轮请求失败。
+ * images is a 'image id -> base64' table (see learn/images's loadImagesFor): image
+ * bytes do not enter chat.json, they are stitched back into content fragments here by
+ * reference only. Unavailable ones are sent as plain text — one fewer image is far
+ * better than failing the whole request.
  */
 export function toChatHistory(
   messages: ConversationMessage[],
   images?: Map<string, { mime: string; data: string }>,
   /**
-   * 额外的两块料：
-   * - files：附件 uuid → 正文（文本附件的内容存在资源库里，见 learn/attachments）；
-   * - summary：上下文压缩的结果（见 learn/compact）。
-   * 做成一个选项对象而不是第三、第四个位置参数：这一层已经有两个可选参数了，
-   * 再加位置参数，调用点上就分不清哪个是哪个。
+   * Two extra inputs:
+   * - files: attachment uuid -> body (text-attachment content lives in the asset
+   *   library, see learn/attachments);
+   * - summary: the compaction result (see learn/compact).
+   * Made into one options object rather than a third/fourth positional parameter: this
+   * layer already has two optional params; adding positional ones makes the call site
+   * unable to tell which is which.
    */
   opts?: {
     files?: Map<string, string>
     summary?: ContextSummary
     /**
-     * role 层专用：用户消息只带附件元信息，不把图片字节与文件正文挂进请求。
-     * work 拿原消息引用去读实际内容；role 想知道内容只能把消息交给 work。
+     * Role-layer only: user messages carry attachment metadata only; image bytes and
+     * file bodies are not hung on the request. Work takes the original message
+     * reference to read actual content; the role can only learn content by handing the
+     * message to work.
      */
     omitUserAttachments?: boolean
   },
 ): ChatMessage[] {
   /*
-   * 压缩过的历史：**失活的消息一条都不发**，摘要作为第一条用户消息接在最前面
-   * （系统提示词由调用方拼在它之前——这是「摘要不动系统提示词」的约定，见 learn/compact）。
-   * 判据只有 m.retired 一条：不再有「压到哪一条」的分界点，压缩就是「全压 + 摘要」。
+   * Compacted history: **no retired message is sent**, the summary attaches to the
+   * front as the first user message (the caller stitches the system prompt before it —
+   * this is the 'summary does not touch the system prompt' convention, see
+   * learn/compact). The only criterion is m.retired: there is no longer a 'compacted
+   * up to which entry' dividing line; compaction is 'compact all + summary'.
    */
   const out: ChatMessage[] = []
   if (opts?.summary) out.push({ role: 'user', content: summaryBlock(opts.summary) })
@@ -81,8 +97,8 @@ export function toChatHistory(
         : (m.images ?? [])
             .map((img) => images?.get(img.id))
             .filter((p): p is { mime: string; data: string } => !!p)
-      // 附件的正文接在用户那句话之后、位置说明之前：先看他问了什么、附了什么，再看「此刻在哪个节点」
-      // role 层只接元信息（文件名 / 体积 / 尺寸），图片字节与文件全文一律不挂。
+      // Attachment body attaches after the user sentence, before the location note: first see what they asked and attached, then 'which node is current'
+      // Role layer attaches metadata only (file name / size / dimensions); image bytes and file full text are never hung on.
       const attach = opts?.omitUserAttachments
         ? attachmentMetaBlock(m.images ?? [], m.files ?? [], {
             totalFiles: m.files?.length ?? 0,
@@ -93,7 +109,7 @@ export function toChatHistory(
           : ''
       const stamped = m.channel ? channelTextOf(m.channel, text) : text
       const body = withContext([stamped, attach].filter(Boolean).join('\n\n'), m.context)
-      // 片段顺序：先文字后图片。顺序一旦定下就不能再改——历史要逐字节稳定
+      // Fragment order: text first, image after. Once order is fixed it cannot change again — history must stay byte-stable
       out.push({
         role: 'user',
         content: pics.length ? [textPart(body), ...pics.map((p) => imagePart(p.mime, p.data))] : body,
@@ -101,26 +117,33 @@ export function toChatHistory(
       continue
     }
     /**
-     * 一轮回复还原成**与线上实发完全相同**的结构——「完全相同」要精确到**每一跳**：
-     * runtime 在循环里逐跳 push（一条 assistant，content 与 tool_calls 并存，紧跟本跳的
-     * tool 消息与附图，见 agent/runtime 的 messages.push），下一跳的请求带着前几跳的
-     * 这些消息一起发出去。历史因此必须按跳边界（hop 片段：runtime 发、applyEvent 记）
-     * 切开、逐跳重放——整轮折叠成一条 assistant 的话，从第二跳起就与实发对不上，
-     * 服务端的前缀缓存整段作废。这个文件里的两条教训都出在这里：把 text 拆成独立的
-     * assistant 消息（单跳结构与实发不符）、忽略跳边界（多跳回合折叠还原），
-     * 全是缓存命中率极低的元凶。
+     * Restore one reply into a structure **identical to what was actually sent
+     * online** — 'identical' must be precise to **every hop**: runtime pushes hop by
+     * hop in the loop (one assistant, content and tool_calls coexisting, followed by
+     * that hop's tool messages and attached images, see agent/runtime's
+     * messages.push), and the next-hop request sends out together the messages from
+     * previous hops. History must therefore be cut at hop boundaries (hop fragments:
+     * runtime sends, applyEvent records) and replayed hop by hop — folding the whole
+     * turn into one assistant message mismatches what was sent from the second hop on,
+     * and the server prefix cache invalidates wholesale. Both lessons in this file
+     * come from here: splitting text into a standalone assistant message (single-hop
+     * structure mismatches what was sent), ignoring hop boundaries (multi-hop turn
+     * folded), all are prime causes of low cache hit rate.
      *
-     * 没有 hop 标记的旧数据按「整轮一段」兜底还原：它只影响跨重启后的还原形状——
-     * 重启后服务端缓存也早已过期，不构成破坏。
+     * Legacy data without a hop marker falls back to 'whole turn one segment'
+     * restoration: it only affects the restoration shape after a restart — after
+     * restart the server cache has already expired, so it causes no damage.
      */
     for (const seg of hopSegments(m.parts)) {
       const text = seg.filter((p) => p.type === 'text').map((p) => p.text).join('')
       const calls = seg.filter((p): p is Extract<AgentPart, { type: 'tool' }> => p.type === 'tool')
       const webs = seg.filter((p): p is Extract<AgentPart, { type: 'web' }> => p.type === 'web')
       /**
-       * 本跳的思考原文：思考模型的回传契约（GLM/DeepSeek V4 缺了直接 400）。各 delta
-       * 按到达顺序合并，与 agent/runtime 实发 push 的 result.reasoning 逐字节一致；
-       * 键序（content 之后、tool_calls 之前）也要一致——服务端前缀缓存认的就是这份字节。
+       * This hop's reasoning verbatim: the reasoning-model return contract
+       * (GLM/DeepSeek V4 return 400 directly without it). Deltas are merged in
+       * arrival order, byte-identical to the result.reasoning pushed by
+       * agent/runtime; key order (after content, before tool_calls) must match too —
+       * the server prefix cache recognizes exactly these bytes.
        */
       const thinking = seg.filter((p) => p.type === 'thinking').map((p) => p.text).join('')
       if (text || calls.length || webs.length) {
@@ -142,12 +165,14 @@ export function toChatHistory(
         if (calls.length) {
           for (const t of calls) out.push({ role: 'tool', tool_call_id: t.id, content: t.result })
           /**
-           * 工具附带的图片（Agent 看图时附带的那张）：还原成工具结果之后的**一条 user 消息**。
+           * Tool-attached image (the one the Agent attached when viewing an image):
+           * restored as **one user message** after the tool result.
            *
-           * 这里必须与 agent/runtime 实发的那一条逐字节一致——说明文字、去重、张数上限、
-           * 顺序任何一处不同，下一轮的历史就从这里开始与上一轮对不上，服务端的前缀缓存
-           * 整段作废（见 TOOL_IMAGE_NOTE 的说明）。因此这段逻辑与 runtime 里那段是**镜像**的，
-           * 改一处就要改另一处。
+           * This must be byte-identical to the one actually sent by agent/runtime —
+           * any difference in note text, dedup, count cap, or order, the next turn's
+           * history mismatches last turn starting here, and the server prefix cache
+           * invalidates wholesale (see TOOL_IMAGE_NOTE's note). This logic and the one
+           * in runtime are a **mirror**: change one and change the other.
            */
           const shots: MessageImage[] = []
           const seenShot = new Set<string>()
@@ -168,28 +193,31 @@ export function toChatHistory(
           }
         }
       } else {
-        // 整跳没有正文也没有调用（只有 thinking，或干脆为空）：占位一条，与既有行为一致
+        // A whole hop with neither body nor call (thinking only, or outright empty): place a placeholder, consistent with existing behavior
         out.push({ role: 'assistant', content: '（已处理）', ...(thinking ? { reasoning_content: thinking } : {}) })
       }
       /**
-       * 动态注入的提示词模块（learn/ai/prompt-modules）：它发生在跳的边界——线上实发
-       * 是「这一跳的消息 + 一条模块 **assistant** 消息」（模块是「怎么做」的声明，归
-       * assistant 边，见 agent/runtime 的介入通道），所以还原时按它在片段里的位置补发，
-       * role 与实发一致。逐字节镜像纪律与上面的图片消息同一条：差一个字符，前缀缓存
-       * 从这里整段作废。
+       * Dynamically injected prompt module (learn/ai/prompt-modules): it happens at
+       * the hop boundary — what was sent online is 'this hop's message + one module
+       * **assistant** message' (the module is a 'how to do it' declaration, on the
+       * assistant side, see agent/runtime's intervention channel), so on restoration it
+       * is re-sent at its position in the fragment, keeping role identical to what was
+       * sent. Byte-mirror discipline is the same as the image message above: one
+       * character off and the prefix cache invalidates wholesale from here.
        */
       for (const p of seg) {
         if (p.type === 'prompt-module') {
-          // 实发侧（agent/runtime 的 pushInjection）有降级规则：assistant 注入的前一条
-          // 不是 user 时降为 user（DeepSeek 严格要求 assistant 前一条是 user）。
-          // 还原时按同一规则对 out 的尾部判定，保证逐字节镜像。
+          // The sent side (agent/runtime's pushInjection) has a degradation rule: the entry before an assistant injection
+          // when not user, degrades to user (DeepSeek strictly requires the entry before assistant to be user).
+          // On restoration, judge the tail of out by the same rule, guaranteeing a byte mirror.
           const prev = out[out.length - 1]
           const role = prev && prev.role === 'user' ? 'assistant' : 'user'
           out.push({ role, content: p.text })
         }
         /**
-         * 通道消息（role-work 的 Work / Agent 通道）：实发侧按 user 角色 push
-         * （pushInjection 对 user 恒不降级），还原同样恒为 user——逐字节镜像。
+         * Channel message (role-work's Work / Agent channel): the sent side pushes
+         * as user role (pushInjection never degrades user), restoration is likewise
+         * always user — byte mirror.
          */
         if (p.type === 'channel-message') {
           out.push({ role: 'user', content: p.text })
@@ -201,9 +229,11 @@ export function toChatHistory(
 }
 
 /**
- * 把一条回复的 parts 按跳边界切成若干段，每段对应 runtime 实发的一条 assistant 消息。
- * 段内顺序即事件顺序：思考/正文片段、若干次工具调用；'hop' 标记本身不进任何一段。
- * 连着的标记（不该出现，防御一下）只算一个边界，不产生空段。
+ * Slice one reply's parts at hop boundaries into segments, each matching one
+ * assistant message actually sent by runtime. In-segment order is event order:
+ * reasoning/body fragments, several tool calls; the 'hop' marker itself enters no
+ * segment. Consecutive markers (should not appear, defensive) count as one boundary,
+ * producing no empty segment.
  */
 function hopSegments(parts: AgentPart[]): AgentPart[][] {
   const segs: AgentPart[][] = [[]]
@@ -218,9 +248,11 @@ function hopSegments(parts: AgentPart[]): AgentPart[][] {
 }
 
 /**
- * 把界面上的 web 片段还原成服务端 `server_tool_calls` 的步骤结构。
- * 同一步的多个呼叫按出现顺序合并；`reasoning` 是服务端给这一步的思考原文，
- * 回传时不能丢——signature 与它一起决定上一轮读过的网页还在不在上下文里。
+ * Restore the UI web fragment into the server-side `server_tool_calls` step
+ * structure. Multiple calls in the same step are merged in occurrence order;
+ * `reasoning` is the reasoning verbatim the server gave this step and must not be
+ * lost on return — signature together with it decides whether the webpage read last
+ * turn is still in context.
  */
 function serverStepsOf(webs: Array<Extract<AgentPart, { type: 'web' }>>): ServerToolStep[] {
   const steps = new Map<number, ServerToolStep>()
@@ -237,10 +269,12 @@ function serverStepsOf(webs: Array<Extract<AgentPart, { type: 'web' }>>): Server
 }
 
 /**
- * 砍掉配不成对的工具调用/返回。
+ * Remove tool calls/returns that cannot pair up.
  *
- * 两种残缺都会让服务端直接报错：只有 tool_calls 没有返回（上一轮出错或被打断），
- * 或只有 tool 消息没有对应的调用（旧数据）。宁可少还原一段，也不能让请求发不出去。
+ * Both kinds of incompleteness make the server error outright: only tool_calls with
+ * no return (last turn errored or was interrupted), or only a tool message with no
+ * matching call (legacy data). Better to restore one fewer segment than let the request
+ * fail to send.
  */
 function dropOrphans(history: ChatMessage[]): ChatMessage[] {
   const called = new Set<string>()
@@ -261,7 +295,7 @@ function dropOrphans(history: ChatMessage[]): ChatMessage[] {
     }
     const paired = m.tool_calls.filter((c) => answered.has(c.id))
     if (!paired.length) {
-      // 调用全被丢掉了，这条 assistant 只剩正文（思考原文照旧带上）
+      // All calls dropped: this assistant leaves only body (reasoning verbatim still attached as before)
       out.push({
         role: 'assistant',
         content: m.content,
@@ -276,13 +310,14 @@ function dropOrphans(history: ChatMessage[]): ChatMessage[] {
 }
 
 /**
- * 超出预算时从最旧的一轮开始丢，直到装得下。
- * 丢弃不会破坏前缀——被留下的那一段在下一轮仍然逐字节相同。
+ * When over budget, drop from the oldest turn until it fits.
+ * Dropping does not break the prefix — the retained segment is still byte-identical
+ * next turn.
  */
 function withinBudget(history: ChatMessage[]): ChatMessage[] {
-  // 图片按 base64 长度计入：一张图往往比一整段文字还重，先丢它才划算
-  // 图片按张数折算，不按 base64 长度——否则一张大图就能把整段历史（含本次提问）顶掉
-  // server_tool_calls 里的 signature 也是实打实占上下文，按 JSON 长度计入
+  // Images count by base64 length: one image often weighs more than a whole text passage; dropping it first is the trade that pays off
+  // Images are weighted by count, not base64 length — otherwise one large image could push out the whole history (including this question)
+  // The signature inside server_tool_calls also occupies real context, counted by JSON length
   const size = (m: ChatMessage) =>
     budgetChars(m.content) + (m.server_tool_calls ? JSON.stringify(m.server_tool_calls).length : 0)
   let chars = history.reduce((sum, m) => sum + size(m), 0)
@@ -290,7 +325,7 @@ function withinBudget(history: ChatMessage[]): ChatMessage[] {
   while (start < history.length && chars > MAX_HISTORY_CHARS) {
     chars -= size(history[start])
     start++
-    // 起点必须落在一轮的开头，否则会把工具返回和它的调用拆散
+    // The starting point must fall at a turn boundary, otherwise a tool return and its call are split apart
     while (start < history.length && history[start].role === 'tool') {
       chars -= size(history[start])
       start++
@@ -299,7 +334,7 @@ function withinBudget(history: ChatMessage[]): ChatMessage[] {
   return start ? history.slice(start) : history
 }
 
-/** 把附加上下文并进用户消息：模型能读到位置说明，界面仍只显示正文 */
+/** Merge attached context into the user message: the model can read the location note, while the UI still shows body only */
 function withContext(text: string, context?: string): string {
   return context?.trim() ? `${text}\n\n${context.trim()}` : text
 }

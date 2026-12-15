@@ -1,11 +1,13 @@
 /**
- * 消息列表下方的 work 状态块（每个 work 一行）。
+ * The work status block below the message list (one row per work).
  *
- * - 第一行：标题 + work 名 + 运行状态 + 累计耗时 + 当前可执行动作；
- * - 第二行：只显示 work 当前最后一步（思考流 / execute 标题 / 正文），单行省略。
+ * - First row: title + work name + running state + elapsed time + currently available actions;
+ * - Second row: only the work's latest step (thinking stream / execute title / body), truncated
+ *   to one line.
  *
- * 第二行换步骤时做一次 3D 立方体向后翻面：旧面绕 X 轴向后倒，新面从前方立起来。
- * 同一个步骤内部流式增长不触发翻面，否则每个 token 都会闪一下。
+ * When the second row changes step, a 3D cube flips backward once: the old face tips back
+ * around the X axis and the new face rises from the front. Streaming growth within the same
+ * step does not trigger the flip, otherwise it would flash on every token.
  */
 import { useEffect, useRef, useState } from 'react'
 import { Brain, GitBranch, Pause, Play, Square, Trash2, Wrench } from 'lucide-react'
@@ -86,7 +88,7 @@ function ActivityLine({ activity }: { activity: WorkInlineActivity }) {
   )
 }
 
-/** 单行高度的翻面容器：旧面倒下去、新面立起来，新步骤覆盖旧步骤。 */
+/** One-line-height flip container: old face tips down, new face rises, the new step covers the old */
 function FlipLine({ activity }: { activity: WorkInlineActivity }) {
   const [current, setCurrent] = useState(activity)
   const [leaving, setLeaving] = useState<WorkInlineActivity | null>(null)
@@ -184,7 +186,7 @@ export function WorkInline({
   title: string
   workRef: string
   source?: WorkInlineSource
-  /** 挂在消息列表下方：行之间用细线分隔，不再自带外边距 */
+  /** Hangs below the message list: rows separated by thin lines, no longer carrying their own margins */
   docked?: boolean
   actions?: WorkInlineActions
 }) {

@@ -1,22 +1,23 @@
 /**
- * 网页正文：**与 DOM 无关的那一半**（纯函数，Node 里跑得动，用例钉得住）。
+ * Web page body: **the half unrelated to the DOM** (pure functions, runnable in Node, pin-able by tests).
  *
- * 整条链是：主进程抓字节（electron/web）→ 渲染层用 DOMParser 变成一棵简树
- * （lib/web/dom）→ 这里把树写成 markdown、切出标题大纲与每一节的字数 →
- * 短的回给模型，长的落盘再用 web.read 按节读。
+ * The whole chain: main process fetches bytes (electron/web) → renderer turns them into a simple tree
+ * with DOMParser (lib/web/dom) → here the tree is written to markdown, heading outline and per-section
+ * word counts are cut out → short ones return to the model; long ones are persisted to disk and read
+ * by section via web.read.
  *
- * 为什么要把「树 → markdown」这一步单独拿出来：它是这条链上唯一有判断的地方
- * （哪些标签成段、列表怎么编号、表格怎么排、代码块语言取哪个），而它恰好完全不需要
- * 浏览器——一棵手写的树就能把所有分支钉住。
+ * Why the 'tree → markdown' step is pulled out separately: it is the only place in this chain with
+ * judgment (which tags form paragraphs, how lists number, how tables lay out, which code block
+ * language to take), and it happens to need no browser at all — a hand-written tree can pin every branch.
  */
 
-/** 解析出来的一棵树：元素带标签与属性，文本节点只有 text */
+/** Parsed tree: elements carry tag and attributes, text nodes only carry text */
 export type WebElement = { tag: string; attrs: Record<string, string>; children: WebNode[] }
 export type WebNode = { text: string } | WebElement
 
 /**
- * 整块丢掉的标签：对「读懂这一页」没有价值，留着只会把上下文撑满。
- * nav/aside/footer 这一类是**版面**，不是内容——正文提取的第一刀就砍它们。
+ * Tags dropped wholesale: no value for 'understanding this page'; keeping them only fills the context.
+ * nav/aside/footer and such are **layout**, not content — the first cut of body extraction removes them.
  */
 export const DROP_TAGS = new Set([
   'script',
@@ -49,14 +50,15 @@ export const DROP_TAGS = new Set([
 ])
 
 /**
- * class / id 里出现这些词，多半是导航、广告、评论、推荐位——整块丢掉。
- * 词边界用「非字母」来划，所以 `${...}` 这类拼出来的类名不会误伤 sidebar-ish 之类的真内容；
- * 宁可少丢（留下一点噪声）也不要多丢（把正文啃掉一块）。
+ * Words appearing in class / id: mostly navigation, ads, comments, recommendation slots — dropped whole.
+ * Word boundaries are cut by 'non-letter', so constructed class names like `${...}` do not misfire on
+ * real content like sidebar-ish; better to drop less (leave a little noise) than drop more (bite a
+ * chunk out of the body).
  */
 export const DROP_HINT =
   /(^|[^a-z])(nav|navbar|menu|sidebar|side-bar|footer|banner|advert|ads|promo|sponsor|comment|cookie|popup|modal|share|social|related|recommend|breadcrumb|pagination|subscribe|newsletter|toolbar|masthead)([^a-z]|$)/i
 
-/** 段与段之间要断开的标签 */
+/** Tags that break between segments */
 const BLOCK_TAGS = new Set([
   'address',
   'article',
@@ -100,7 +102,7 @@ export function isElement(n: WebNode): n is WebElement {
   return 'tag' in n
 }
 
-/** 树里所有文字拼起来（空白折叠）。用于「这一块有多少字」的判断 */
+/** All text in the tree joined (whitespace folded). Used for the 'how many words in this block' judgment */
 export function textOf(nodes: WebNode[]): string {
   const out: string[] = []
   for (const n of nodes) {
@@ -110,12 +112,12 @@ export function textOf(nodes: WebNode[]): string {
   return out.join('').replace(/\s+/g, ' ').trim()
 }
 
-/* ---------- 树 → markdown ---------- */
+/* ---------- Tree → markdown ---------- */
 
 interface Ctx {
-  /** 列表缩进与序号：ol 要自己编号 */
+  /** List indentation and numbering: ol numbers itself */
   listDepth: number
-  /** 当前在 ol 里，第几项（从 1 起） */
+  /** Current item number inside an ol (from 1) */
   index: number
 }
 
@@ -175,7 +177,7 @@ function render(nodes: WebNode[], base: string, ctx: Ctx): string {
         const marker = n.attrs.__ol === '1' ? index + '. ' : '- '
         const pad = '  '.repeat(Math.max(0, ctx.listDepth - 1))
         const body = render(n.children, base, { listDepth: ctx.listDepth, index: 0 }).trim()
-        // 列表项里可能还有子列表（渲染出来自带换行）：只给第一行上标记，其余按缩进对齐
+        // A list item may contain a sub-list (renders with its own line break); mark only the first line, align the rest by indent
         const lines = body.split('\n')
         const head = pad + marker + (lines[0] ?? '')
         const rest = lines.slice(1).map((l) => (l.trim() ? pad + '  ' + l : l))
@@ -198,7 +200,7 @@ function render(nodes: WebNode[], base: string, ctx: Ctx): string {
   return parts.join('')
 }
 
-/** 行内内容：只管粗体/斜体/代码/链接/图片，其余按文字走 */
+/** Inline content: bold/italic/code/link/image only; the rest goes through as text */
 function inline(nodes: WebNode[], base: string): string {
   const out: string[] = []
   for (const n of nodes) {
@@ -240,14 +242,14 @@ function inline(nodes: WebNode[], base: string): string {
       case 'a': {
         const text = body.trim()
         if (!text) break
-        // 页内锚点（#…）退成纯文字：它只会把人带到同一页的另一处，模型不需要
+        // In-page anchors (#…) degrade to plain text: they only bring the reader to another spot on the same page, which the model does not need
         const raw = (n.attrs.href ?? '').trim()
         const href = raw.startsWith('#') ? '' : absolute(raw, base)
         out.push(href ? '[' + text + '](' + href + ')' : text)
         break
       }
       default:
-        // 块级元素混进行内时（真实网页里很常见）：当成一个空格，别把两句话粘成一句
+        // A block-level element mixed into inline (common on real web pages): treat as one space, do not glue two sentences together
         out.push(BLOCK_TAGS.has(tag) ? ' ' + body + ' ' : body)
     }
   }
@@ -305,10 +307,10 @@ function firstTag(n: WebNode, tag: string): WebElement | null {
 }
 
 /**
- * 相对地址补全成绝对地址（模型要能顺着链接继续读）。
+ * Complete relative addresses to absolute (the model must be able to follow links to keep reading).
  *
- * 只认 http/https：javascript:、mailto:、data: 这些对「顺着读下去」毫无用处，
- * 留在正文里只会让模型浪费一次调用去试。补不出来就当成没有链接。
+ * Only http/https recognized: javascript:, mailto:, data: are useless for 'reading on', and leaving
+ * them in the body only wastes a model call trying. Unresolvable links count as no link.
  */
 export function absolute(href: string, base: string): string {
   const raw = href.trim()
@@ -322,8 +324,8 @@ export function absolute(href: string, base: string): string {
 }
 
 /**
- * 收尾：太多空行、行尾空格、列表前后粘在一起——都是网页转过来最常见的毛病。
- * 只做「不会改变意思」的整理。
+ * Cleanup: too many blank lines, trailing spaces, lists glued together — the most common defects from
+ * web conversion. Only organize things that 'do not change meaning'.
  */
 function tidy(md: string): string {
   return md
@@ -334,21 +336,21 @@ function tidy(md: string): string {
     .replace(/\s+$/, '')
 }
 
-/* ---------- 标题大纲与每一节的字数 ---------- */
+/* ---------- Heading outline and per-section word counts ---------- */
 
 export interface WebHeading {
-  /** 第几级（1~6） */
+  /** Level (1~6) */
   level: number
-  /** 标题文字（去掉了 markdown 记号的纯文本） */
+  /** Heading text (plain text with markdown marks removed) */
   text: string
-  /** 标题行在正文里的起止偏移 */
+  /** Heading line's start/end offset in the body */
   start: number
   bodyStart: number
-  /** 这一节**自己的**正文有多少字（不含子节的正文） */
+  /** How many words this section's **own** body has (excluding subsections' body) */
   chars: number
 }
 
-/** 标题行的纯文本：去掉 #、行内记号与链接壳，只留能对得上的字 */
+/** Heading line plain text: strip #, inline marks and link shell, keep only the matching words */
 export function headingPlain(text: string): string {
   return text
     .replace(/!?\[[^\]]*\]\([^)]*\)/g, (m) => (/^!/.test(m) ? '' : m.replace(/^\[|\]\([^)]*\)$/g, '')))
@@ -358,10 +360,10 @@ export function headingPlain(text: string): string {
 }
 
 /**
- * 扫出所有标题（跳过围栏代码块与行内代码）。
+ * Scan out every heading (skip fenced code blocks and inline code).
  *
- * 为什么跳过代码块：文档里常有一段 shell 注释 `# 安装`，那不是标题——
- * 大纲里混进这种东西，agent 会去读一段根本不存在的章节。
+ * Why skip code blocks: docs often have a shell comment `# 安装`, which is not a heading — mixing such
+ * things into the outline makes the agent read a section that does not exist.
  */
 export function headingsOf(markdown: string): WebHeading[] {
   const lines = markdown.split('\n')
@@ -386,7 +388,7 @@ export function headingsOf(markdown: string): WebHeading[] {
       chars: 0,
     })
   }
-  // 每一节的字数：从它的正文起点，到下一个「同级或更高级」标题之前，扣掉子标题那一行
+  // Per-section word count: from its body start to before the next 'same-level or higher' heading, minus the subheading line
   for (let i = 0; i < out.length; i++) {
     let end = markdown.length
     for (let j = i + 1; j < out.length; j++) {
@@ -396,7 +398,7 @@ export function headingsOf(markdown: string): WebHeading[] {
       }
     }
     const own = markdown.slice(out[i].bodyStart, end)
-    // 子节整段扣掉：只留这一节自己的正文
+    // Subsection whole segment subtracted: keep only this section's own body
     let cut = own
     for (let j = i + 1; j < out.length; j++) {
       if (out[j].level <= out[i].level) break
@@ -411,7 +413,7 @@ export function headingsOf(markdown: string): WebHeading[] {
   return out
 }
 
-/** 标题树 → 一行一节的文本（给模型看的那种：`# 一级标题 - 10`） */
+/** Heading tree → one-section-per-line text (the kind for the model: `# Level-1 heading - 10`) */
 export function outlineLines(markdown: string, maxDepth = 6): string[] {
   return headingsOf(markdown)
     .filter((h) => h.level <= maxDepth)
@@ -419,10 +421,11 @@ export function outlineLines(markdown: string, maxDepth = 6): string[] {
 }
 
 /**
- * 按「一级/二级」这样的路径切出一节。
+ * Cut out one section by a path like 'level-1/level-2'.
  *
- * 匹配规则（从宽到严，够用就好）：先按纯文本全等，再按包含（大小写不敏感）。
- * 找不到就把大纲回给调用方——模型据此换一个说法再试，而不是瞎猜一个近似的节。
+ * Matching rules (loose to strict, good enough): first exact plain-text equality, then containment
+ * (case-insensitive). If not found, return the outline to the caller — the model rephrases and tries
+ * again, rather than guessing a near-approximate section.
  */
 export function sliceSection(
   markdown: string,
@@ -447,7 +450,7 @@ export function sliceSection(
       }
     }
     hit = found
-    // 下一段只能在它的子树里找：同名的二级标题在别的章里很常见
+    // The next segment can only be searched in its subtree: a same-name level-2 heading in another chapter is common
     scope = subtreeOf(heads, found)
   }
   if (!hit) return { ok: false, error: '没有找到这一节', outline }
@@ -470,11 +473,12 @@ export function sliceSection(
 }
 
 /**
- * 找标题：先全等，再「标题里包含它」。
+ * Find a heading: exact equality first, then 'heading contains it'.
  *
- * **故意不做反向包含**（「要查的名字里包含某个标题」）：那种宽松匹配会让
- * 「没有这一节」命中标题「一」，于是模型以为自己读到了想要的那一节，
- * 实际上读的是别处——错得还很安静。找不到就把大纲回给它，让它换个说法。
+ * **Reverse containment is deliberately not done** ('the looked-up name contains some heading'): that
+ * loose match makes 'no such section' hit the heading '一', so the model thinks it read the wanted
+ * section when it actually read elsewhere — and the error is quiet. If not found, return the outline
+ * to it and let it rephrase.
  */
 function matchHeading(heads: WebHeading[], want: string): WebHeading | null {
   const w = want.toLowerCase()
@@ -492,11 +496,12 @@ function subtreeOf(heads: WebHeading[], root: WebHeading): WebHeading[] {
   return out
 }
 
-/* ---------- 阈值：短的直接给，长的落盘 ---------- */
+/* ---------- Threshold: short given directly, long persisted to disk ---------- */
 
 /**
- * 多长算「长」：超过它就不把全文塞回模型，而是落盘 + 只给大纲树
- * （阈值是拍出来的：一次 execute 的观察里塞两万字以上，后面的正题就没地方了）。
+ * How long counts as 'long': beyond it, the whole text is not stuffed back to the model; instead
+ * persisted to disk and only the outline tree given (the threshold is a guess: observing one execute
+ * stuffing 20k+ chars leaves no room for the main topic below).
  */
 export const WEB_INLINE_LIMIT = 24_000
 
@@ -504,7 +509,7 @@ export function needsFile(markdown: string): boolean {
   return markdown.length > WEB_INLINE_LIMIT
 }
 
-/** 落盘文件的正文头：让「用记事本打开这个 md」也能看出它是哪一页 */
+/** Body header of the persisted file: so 'open this md in Notepad' still shows which page it is */
 export function fileHeader(meta: { url: string; title: string; fetchedAt: number }): string {
   return (
     '<!-- 归一 Unyra 抓取的网页正文：' + meta.title + ' -->\n' +

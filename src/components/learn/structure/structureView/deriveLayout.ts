@@ -1,9 +1,12 @@
 /**
- * 自动铺排入口：没有存量坐标时按所选方式（默认分层折叠 / 纯密铺）铺整图；
- * 有存量坐标时走旧的「按深度落列 + 父卡旁避让」补位算法，只给新卡找空位。
+ * Auto-layout entry: with no existing coordinates, lay out the whole graph by the chosen mode
+ * (default layered folding / pure packing); with existing coordinates, use the old
+ * 'depth-based column placement + avoid beside parent card' fill algorithm, finding slots only
+ * for new cards.
  *
- * 两套新算法的几何在 layoutModes.ts：它们只在整图重排时生效，不会因为打开老图
- * 就无条件覆盖手拖过的坐标。
+ * The geometry of the two new algorithms lives in layoutModes.ts: they apply only on
+ * full-graph re-layout and do not unconditionally overwrite hand-dragged coordinates when
+ * opening an old graph.
  */
 
 import { COL_GAP, ROW_GAP, freeSpotNear, cardWidthOf, type CardPos, type HeightOf, type LayoutMode, type StructureMap } from '../../../../learn/structure'
@@ -11,7 +14,7 @@ import { autoLayoutPositions } from './layoutModes'
 import type { CardView } from './viewModel'
 import type { CardGraph, CardNode } from './deriveCards'
 
-/** 深度松弛：父 → 子至少深一层 */
+/** Depth slack: child at least one level deeper than parent */
 function relaxDepths(graph: CardGraph): void {
   let changed = true
   let rounds = 0
@@ -31,7 +34,7 @@ function relaxDepths(graph: CardGraph): void {
   }
 }
 
-/** 已存坐标优先；没有的按所选自动铺排方式落位 */
+/** Existing coordinates take priority; missing ones are placed by the chosen auto-layout mode */
 export function layoutCards(
   graph: CardGraph,
   saved: StructureMap | undefined,
@@ -40,8 +43,8 @@ export function layoutCards(
   const positions: Record<string, CardPos> = saved?.positions ?? {}
   const heightOf: HeightOf = (c) => graph.heightOf(c)
 
-  // 一张卡都没存过坐标 → 走菜单选中的自动铺排（默认分层折叠）。
-  // 只要存过至少一张就继续走「存量坐标优先、缺的补位」，避免打开老图时被强制重排。
+  // No card has stored coordinates → use the menu-selected auto layout (default layered folding).
+  // Once at least one card is stored, keep 'existing coordinates first, fill the missing ones' to avoid a forced re-layout when opening an old graph.
   const hasSavedPosition = graph.cards.some((p) => positions[p.card.uuid])
   if (!hasSavedPosition) {
     const laid = autoLayoutPositions(graph, mode)
@@ -78,7 +81,7 @@ export function layoutCards(
     cards.push(card)
     placed.set(p.card.uuid, card)
 
-    // 子级围绕父卡中心对称分布
+    // Children distribute symmetrically around the parent card center
     const children = p.next.filter((c) => !c.placed)
     if (children.length) {
       const curH = heightOf({ uuid: card.uuid, kind: card.kind })
@@ -101,7 +104,7 @@ export function layoutCards(
 
   const root = graph.layoutRootId ? byUuid.get(graph.layoutRootId) : undefined
   if (root) place(root)
-  // 没连进树的（游离文档 / 游离挂件）：按深度升序补铺，父先于子就位
+  // Nodes not connected into the tree (orphan docs / widgets): fill in ascending depth, parent before children
   const rest = graph.cards.filter((p) => !p.placed)
   rest.sort((a, b) => a.depth - b.depth)
   for (const p of rest) if (!p.placed) place(p)

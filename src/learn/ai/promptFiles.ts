@@ -1,12 +1,14 @@
 /**
- * 提示词文件运行时：把「内置只读分段 + 用户显式加入当前 agent 的外置文件」按设置页定下的顺序
- * 拼成系统提示词。
+ * Prompt file runtime: assembles the system prompt from 'built-in read-only sections + external
+ * files the user explicitly added to the current agent', in the order set on the settings page.
  *
- * 外置文件只是候选库：共用文件在 `prompts/`，agent 专属文件在 `agents/{id}/prompts/`；
- * 只有出现在该 agent 该层的 order 数组里，才会进入这一层。新建文件不会自动全部应用。
+ * External files are only a candidate pool: shared files live in `prompts/`, agent-specific
+ * files in `agents/{id}/prompts/`; a file enters a layer only if it appears in that layer's
+ * order array for the agent. New files are not applied automatically.
  *
- * 每次调用都重新取一遍当前设置与外置文件库，不做模块级缓存：用户调整顺序、启停，
- * 或在本地文件页签里编辑了某个 xml 之后，下一轮立即生效。
+ * Current settings and the external file pool are re-read on every call, with no module-level
+ * cache: reordering, enabling/disabling, or editing an xml on the local files page takes effect
+ * on the next turn.
  */
 import type { AgentProfileId, AgentPrompt } from '../../agent/agentProfile'
 import type { PromptFileSettings, PromptFileLayer } from '../../agent/promptFiles'
@@ -23,20 +25,20 @@ export interface PromptFileItem {
   name: string
   layer: PromptFileLayer
   builtin: boolean
-  /** 外置文件在 prompts/ 下的文件名（含 .xml；兼容旧 .md） */
+  /** File name of the external file under prompts/ (including .xml; legacy .md accepted) */
   fileName?: string
-  /** 外置文件的相对路径（含 .xml；页签打开本地文件时用） */
+  /** Relative path of the external file (including .xml; used when the local files tab opens it) */
   relPath?: string
-  /** 外置文件的归属：共用 / 某 agent 专属 */
+  /** Ownership of the external file: shared / specific to one agent */
   scope?: PromptFileScope
-  /** 专属文件的 agent id */
+  /** Agent id for an agent-specific file */
   agentId?: string
-  /** 当前顺序，从 1 开始 */
+  /** Current order, starting at 1 */
   order: number
   enabled: boolean
-  /** 基座段：始终置顶且不可停用 */
+  /** Base section: always pinned to the top, cannot be disabled */
   pinned?: boolean
-  /** 挂在 Agent 实体上的专属提示词（不是文件） */
+  /** Dedicated prompt attached to the Agent entity (not a file) */
   inline?: boolean
   content: string
 }
@@ -72,8 +74,8 @@ function builtinParts(agent: AgentProfileId, layer: PromptFileLayer): FilePart[]
 }
 
 /**
- * 当前 agent 能看到的候选外置文件：共用 + 该 agent 的专属。
- * 是否真正注入由各层 order 决定，见 listPromptFiles。
+ * Candidate external files visible to the current agent: shared + that agent's own. Whether they
+ * are actually injected is decided by each layer's order; see listPromptFiles.
  */
 function externalParts(agent: AgentProfileId): FilePart[] {
   return getExternalPromptFiles(agent).map((file) => ({
@@ -96,7 +98,7 @@ function disabledIds(
   return new Set(Array.isArray(list) ? list : [])
 }
 
-/** 实体上的专属提示词：按层过滤，始终追加在文件之后（不占用文件顺序表） */
+/** Entity-specific prompt: filtered by layer, always appended after files (does not occupy the file order table) */
 function inlineParts(layer: PromptFileLayer, prompts: AgentPrompt[]): FilePart[] {
   return prompts
     .filter((prompt) => (prompt.layer ?? 'role') === layer && prompt.content.trim())
@@ -109,11 +111,13 @@ function inlineParts(layer: PromptFileLayer, prompts: AgentPrompt[]): FilePart[]
 }
 
 /**
- * 当前 agent 在某一层的全部文件（含停用项），按注入顺序排列。
+ * All files for the current agent in one layer (including disabled ones), ordered by injection
+ * order.
  *
- * 内置分段始终在这一层里；外置文件只有显式出现在 order 中才算「已加入」。
- * 顺序表里没有的新内置分段会自动补到末尾；外置文件不会自动补——这正是
- * 「选择加入」与旧「建了文件就全部应用」的区别。
+ * Built-in sections are always in this layer; an external file counts as 'added' only when it
+ * explicitly appears in the order. A new built-in section absent from the order table is auto-
+ * appended at the end; external files are not auto-applied — that is the difference between
+ * opt-in and the old 'once a file exists it is all applied' behavior.
  */
 export function listPromptFiles(
   agent: AgentProfileId,
@@ -121,8 +125,9 @@ export function listPromptFiles(
   settings: PromptFileSettings,
   inlinePrompts: AgentPrompt[] = [],
   /**
-   * 内置分段的归属 Agent。默认等于 agent 自身：内置 role 走完整角色面，外部 Agent
-   * 走“只有共享执行基座”的空白面；外置文件与顺序始终按 agent 自己的 id 算。
+   * Owning Agent for a built-in section. Defaults to the agent itself: built-in roles get the full
+   * role face, external agents get the blank 'shared execution base only' face; external files and
+   * order are always computed by the agent's own id.
    */
   builtinAgent: AgentProfileId = agent,
 ): PromptFileItem[] {
@@ -132,7 +137,7 @@ export function listPromptFiles(
   const byId = new Map(all.map((part) => [part.id, part]))
   const configured = settings.order?.[agent]?.[layer]
   const ordered: FilePart[] = []
-  // 基座段永远置顶：先放内置的 pinned 段，再认用户顺序，最后补其余内置段
+  // Base sections are always on top: built-in pinned sections first, then the user order, then the remaining built-in sections
   for (const part of builtin) {
     if (part.pinned && byId.has(part.id)) {
       ordered.push(part)
@@ -148,14 +153,14 @@ export function listPromptFiles(
       }
     }
   }
-  // 内置分段必须在；没被 order 提到就按默认顺序补齐。外置文件不补。
+  // Built-in sections must be present; ones not listed in order are filled in by default order. External files are not filled in.
   for (const part of builtin) {
     if (byId.has(part.id)) {
       ordered.push(part)
       byId.delete(part.id)
     }
   }
-  // 实体专属提示词不是文件：不参与 order / disabled，直接追加在本层末尾。
+  // Entity-specific prompts are not files: they do not take part in order / disabled, and are appended straight to the end of this layer.
   ordered.push(...inlineParts(layer, inlinePrompts))
   const disabled = disabledIds(agent, layer, settings)
   return ordered.map((part, idx) => ({
@@ -175,7 +180,7 @@ export function listPromptFiles(
   }))
 }
 
-/** 按当前文件顺序与启停拼系统提示词；空内容的文件跳过。 */
+/** Assemble the system prompt from the current file order and enable/disable state; skip empty-content files. */
 export function buildPromptFileSystem(
   agent: AgentProfileId,
   layer: PromptFileLayer,

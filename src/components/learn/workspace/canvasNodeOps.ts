@@ -1,8 +1,10 @@
 /**
- * 画布通道的节点算子树（V4）：建 / 删 / 连 / 断 / 改名 / 分组 / 绑定。
+ * Canvas-channel node operator tree (V4): create / delete / connect / disconnect /
+ * rename / group / bind.
  *
- * 每个动作都是「现投影 → 算子 → 投影回 store」，与 agent 的 api.node.* 走同一条
- * `learn/v4` 路；这里只把算子回执翻成画布组件认的 `ChannelResult`。
+ * Each action is 'project now → operator → project back into the store', going
+ * through the same `learn/v4` path as the agent's api.node.*; here we only turn the
+ * operator receipt into the `ChannelResult` the canvas components recognize.
  */
 
 import type { LearnStore } from '../../../learn/types'
@@ -19,7 +21,7 @@ interface Ctx {
   set: (s: LearnStore) => void
 }
 
-/** 画布拖出来的空节点的默认标题（与 V3 的建卡口径一致） */
+/** Default title for an empty node dragged out of the canvas (same card-creation convention as V3) */
 const DEFAULT_TITLE: Partial<Record<NodeKind, string>> = {
   doc: '新文档',
   superdoc: '超级文档',
@@ -31,7 +33,7 @@ const DEFAULT_TITLE: Partial<Record<NodeKind, string>> = {
   group: '归纳',
 }
 
-/** 建节点时的空业务数据交给类型自己的 blank 兜底；这里不再预填任何内容字段 */
+/** Empty business data on node creation is left to the type's own blank fallback; no content field is pre-filled here */
 
 export function canvasNodeOps({ getLatest, set }: Ctx) {
   const commit = (prev: LearnStore, next: V4GraphSlice): void => set(commitGraphInStore(prev, next))
@@ -70,9 +72,11 @@ export function canvasNodeOps({ getLatest, set }: Ctx) {
 
     delete(id: string): ChannelResult {
       /*
-       * 画布删除必须走 storeOps 的完整写门面，不能在这里直捣 `deleteNode` 纯算子：
-       * 纯算子只图里删节点，结构页签 / activeNodeId 仍指着它，页面就会渲染成空画布。
-       * storeOps 会顺带收页签、改挂结构页、回退活动节点——与资源管理器那条删除流同口径。
+       * Canvas deletion must go through storeOps's full write facade, not directly into the
+       * pure `deleteNode` operator here: the pure operator only deletes the node from the
+       * graph, while the structure tab / activeNodeId still point at it, and the page would
+       * render an empty canvas. storeOps also cleans up the tab, reattaches the structure
+       * page, and rolls back the active node — same convention as the explorer delete flow.
        */
       const prev = getLatest()
       const r = deleteNodeInStore(prev, id)
@@ -96,7 +100,7 @@ export function canvasNodeOps({ getLatest, set }: Ctx) {
       return { ok: true }
     },
 
-    /** 把一张非归纳节点收进归纳卡（只写引用 + 必要的同父边，不动业务数据/连线） */
+    /** Fold a non-summary node into a summary card (write only the reference + necessary same-parent edge; no business data / edges touched) */
     addToGroup(groupId: string, memberId: string): ChannelResult {
       const prev = getLatest()
       const r = addGroupMember(getV4Graph(prev), groupId, memberId)
@@ -105,7 +109,7 @@ export function canvasNodeOps({ getLatest, set }: Ctx) {
       return { ok: true }
     },
 
-    /** 从归纳卡里移除引用（不动层级与连线） */
+    /** Remove the reference from the summary card (hierarchy and edges untouched) */
     removeFromGroup(groupId: string, memberId: string): ChannelResult {
       const prev = getLatest()
       const r = removeGroupMember(getV4Graph(prev), groupId, memberId)
@@ -114,7 +118,7 @@ export function canvasNodeOps({ getLatest, set }: Ctx) {
       return { ok: true }
     },
 
-    /** 拖拽归纳行手动排序：只改 memberIds 顺序 */
+    /** Manual sort by dragging a summary row: only the memberIds order changes */
     reorderGroupMember(groupId: string, memberId: string, toIndex: number): ChannelResult {
       const prev = getLatest()
       const r = reorderGroupMember(getV4Graph(prev), groupId, memberId, toIndex)
@@ -128,8 +132,9 @@ export function canvasNodeOps({ getLatest, set }: Ctx) {
     },
 
     /**
-     * 通用改名：文件节点连同真实文件 / manifest / 已开页签一起改；其它类型只改标题。
-     * 文件改名要走磁盘，因此是 async——调用方必须等回执再判定成败。
+     * Generic rename: a file node is renamed together with its real file / manifest / open
+     * tab; other types only rename the title. File rename goes through disk, so it is
+     * async — the caller must wait for the receipt before judging success.
      */
     async renameNode(id: string, title: string): Promise<ChannelResult> {
       const slice = getV4Graph(getLatest())
@@ -139,7 +144,7 @@ export function canvasNodeOps({ getLatest, set }: Ctx) {
       if (!value) return { error: '节点标题不能为空' }
       if (node.kind === 'file') {
         const file = node as NodeRecord<'file'>
-        /* 网页卡与还没绑路径的空文件卡：没有磁盘文件可搬，只改卡面标题 */
+        /* Web cards and empty file cards with no bound path: no disk file to move, only the card title changes */
         if (file.data.fileKind === 'web' || !file.data.url) {
           return update(id, { title: value, data: { titleCustomized: true } })
         }

@@ -18,7 +18,7 @@ export interface WorkspaceShortcutsDeps {
   openWebTab: (url: string) => void
 }
 
-/** Vim 占着 Ctrl+B：源码编辑器（向上翻页）与阅读体（Browse Vim 向上半屏）。 */
+/** Vim owns Ctrl+B: source editor (page up) and reading body (Browse Vim half-screen up). */
 function vimOwnsCtrlB(e: KeyboardEvent): boolean {
   if (!isVimEnabled()) return false
   const target = e.target
@@ -27,7 +27,8 @@ function vimOwnsCtrlB(e: KeyboardEvent): boolean {
 }
 
 /**
- * 学习工作区的全局快捷键编排（登记在快捷键注册表中，支持改键和冲突检测）。
+ * Global shortcut layout for the study workspace (registered in the shortcut registry, supporting
+ * rebinding and conflict detection).
  */
 export function useWorkspaceShortcuts({
   saveDocNow,
@@ -47,14 +48,14 @@ export function useWorkspaceShortcuts({
     const target = previousTabVisit(focusedTab(s.docArea)?.id ?? null, (id) => openIds.has(id))
     if (target) activateTab(target)
   }
-  // 保存：Ctrl+S
+  // Save: Ctrl+S
   useShortcut('learn.save', {
     down: () => {
       void saveDocNow()
     },
   })
 
-  // 文档区查找（Ctrl+F）与替换（Ctrl+H）
+  // Document area find (Ctrl+F) and replace (Ctrl+H)
   useShortcut('doc.find', {
     down: () => {
       setFindMode('find')
@@ -68,12 +69,12 @@ export function useWorkspaceShortcuts({
     },
   })
 
-  // 导出文档（Ctrl+E）：导的是焦点格那一篇
+  // Export document (Ctrl+E): exports the one in the focused pane
   useShortcut('doc.export', {
     down: () => openExport(getLatest().docArea.focus),
   })
 
-  // Ctrl+W：关掉焦点格里正看着的那个页签
+  // Ctrl+W: close the tab currently viewed in the focused pane
   useShortcut('learn.closeTab', {
     down: () => {
       const s = getLatest()
@@ -83,13 +84,13 @@ export function useWorkspaceShortcuts({
     },
   })
 
-  // Ctrl+B：按实际浏览顺序回到上一个看过的页签（Vim 开着时让给源码 / 阅读体的上翻页）
+  // Ctrl+B: go back to the last viewed tab in actual browse order (yields to source / reading body page-up when Vim is on)
   useShortcut('learn.back', {
     when: (e) => !vimOwnsCtrlB(e),
     down: backToPreviousView,
   })
 
-  // Ctrl+L：新建网页页签
+  // Ctrl+L: new web tab
   useShortcut('web.newTab', {
     down: () => {
       if (isWeb()) return

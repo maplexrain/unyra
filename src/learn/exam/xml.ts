@@ -1,31 +1,35 @@
 /**
- * 试卷的 XML 存储格式（`.exam.xml`）与解析 / 序列化器。
+ * XML storage format for exam papers (`.exam.xml`) and its parser / serializer.
  *
- * 试卷从节点字段搬进 `files/` 之后，卷面必须能脱离 store 单独存在、单独手改。
- * JSON 里的 Markdown / LaTeX / SVG 会被转义成一整行反斜杠，所以这里用 XML：
+ * After the paper moved from node fields into `files/`, the surface must exist and be
+ * hand-editable on its own, independent of the store. Markdown / LaTeX / SVG in JSON get
+ * escaped into one long line of backslashes, so XML is used here:
  *
  * ```xml
  * <exam version="1" kind="test" level="medium" minutes="60">
  *   <question id="q1" type="single" points="5">
- *     <stem><![CDATA[设 $f(x)=x^2$，求 $f'(x)$。]]></stem>
+ *     <stem><![CDATA[Given $f(x)=x^2$, find $f'(x)$.]]></stem>
  *     <option id="A"><![CDATA[$2x$]]></option>
  *     <option id="B"><![CDATA[$x$]]></option>
  *     <answer>A</answer>
- *     <rubric><![CDATA[幂函数求导法则。]]></rubric>
+ *     <rubric><![CDATA[Power function differentiation rule.]]></rubric>
  *   </question>
  * </exam>
  * ```
  *
- * 约定：
- * - 根标签 `exam`（也接受 `unyra-exam` / `paper`，方便手写）；
- * - 根属性保存 `kind`（quiz|test|exam）、`level`、`minutes`；
- * - 每个 `<question>` 的 `type` / `points` 可选，题干在 `<stem>`（别名 `<title>` / `<text>`）；
- * - 选项写在 `<option>`（可直接放 `<question>` 下，也可包在 `<options>` 里），
- *   `id` 可选，缺省按 A/B/C… 补；选项正文放 CDATA；
- * - 答案写一个或多个 `<answer>`（多选、填空都支持），对错题写 `true` / `false`；
- * - 解析写 `<rubric>`（别名 `<explanation>` / `<analysis>`）；
- * - 配图写 `<image><![CDATA[<svg …>…</svg>]]></image>`；
- * - 解析器只做 XML → `ExamPaper`，题型归一化 / 选项补 id / 答案匹配仍交给 `parseQuestions`。
+ * Conventions:
+ * - Root tag `exam` (`unyra-exam` / `paper` also accepted for hand writing);
+ * - Root attributes hold `kind` (quiz|test|exam), `level`, `minutes`;
+ * - Each `<question>`'s `type` / `points` are optional; the stem is in `<stem>` (aliases
+ *   `<title>` / `<text>`);
+ * - Options go in `<option>` (directly under `<question>`, or wrapped in `<options>`); `id` is
+ *   optional, defaulted to A/B/C…; option body goes in CDATA;
+ * - One or more `<answer>` entries (multi-choice and fill-in both supported); correct / wrong
+ *   entries write `true` / `false`;
+ * - Explanation goes in `<rubric>` (aliases `<explanation>` / `<analysis>`);
+ * - Illustration goes in `<image><![CDATA[<svg …>…</svg>]]></image>`;
+ * - The parser only does XML -> `ExamPaper`; question-type normalization / option id backfill /
+ *   answer matching still go to `parseQuestions`.
  */
 
 import type { ExamAttempt, ExamOption, ExamQuestion, ExamQuestionType } from './types'
@@ -38,8 +42,9 @@ export const EXAM_XML_EXT = '.exam.xml'
 export const EXAM_XML_ROOT = 'exam'
 
 /**
- * 卷面（不含作答记录）。`title` 不是节点的缓存字段，而是 XML 根上的可选卷名：
- * agent 写卷时顺手写一个具体标题，画布同步时可据此给「未命名试卷」改名。
+ * Paper surface (no attempt records). `title` is not a cached node field, but an optional paper
+ * name on the XML root: the agent writes a concrete title when authoring, and canvas sync can
+ * rename an 'untitled paper' from it.
  */
 export type ExamPaper = Omit<ExamData, 'attempts'> & { title?: string }
 
@@ -61,7 +66,7 @@ interface XmlNode {
   name: string
   attrs: Record<string, string>
   children: XmlNode[]
-  /** 直接文本 + CDATA */
+  /** Plain text + CDATA */
   text: string
 }
 
@@ -197,11 +202,13 @@ function firstChildNamed(parent: XmlNode, names: string[]): XmlNode | null {
 }
 
 /**
- * 递归找某一类子元素，但**匹配到就不再往里钻**（题目里不会再有题目）。
+ * Recursively find a class of child elements, but **stop drilling in once matched** (a question
+ * cannot contain another question).
  *
- * 真实模型很爱在 `<exam>` 和 `<question>` 之间加 `<questions>` / `<sections>` /
- * `<part>` 这类包装层；只认根的直接子元素会把整张卷子解析成 0 题。这里按文档顺序
- * 把包装层剥掉，仍然只收真正的题目节点。
+ * Real models love adding wrapper layers like `<questions>` / `<sections>` / `<part>` between
+ * `<exam>` and `<question>`; recognizing only direct children of the root would parse the whole
+ * paper as 0 questions. Here wrappers are peeled in document order, still collecting only real
+ * question nodes.
  */
 function descendantsNamed(parent: XmlNode, names: string[]): XmlNode[] {
   const out: XmlNode[] = []
@@ -273,7 +280,7 @@ function questionOf(question: XmlNode, index: number): Record<string, unknown> {
   }
 }
 
-/** 解析一份试卷 XML。只做结构转换，题型 / 答案合法性仍交给 `parseQuestions`。 */
+/** Parse one exam paper XML. Structure conversion only; question type / answer legality still go to `parseQuestions`. */
 export function parseExamXml(raw: string): ExamXmlParseResult {
   const warnings: string[] = []
   const text = raw.replace(/^\uFEFF/, '').trim()
@@ -328,7 +335,7 @@ const TYPE_LABEL: Record<ExamQuestionType, string> = {
   short: 'short',
 }
 
-/** 把一份卷面序列化成可手改的 XML（不合作答记录；attempts 只存在节点 / 引擎侧）。 */
+/** Serialize one paper surface to hand-editable XML (no attempt records; attempts live only on the node / engine side). */
 export function serializeExamXml(paper: ExamPaper): string {
   const lines: string[] = [
     '<?xml version="1.0" encoding="UTF-8"?>',
@@ -359,7 +366,7 @@ export function serializeExamXml(paper: ExamPaper): string {
   return lines.join('\n')
 }
 
-/** 空卷：画布上拖出来的试卷文件先落这一份，AI 再往里写题。 */
+/** Empty paper: a paper file dragged onto the canvas starts with this one; the AI writes questions into it later. */
 export function emptyExamXml(title?: string): string {
   return serializeExamXml({
     examKind: 'quiz',
@@ -370,7 +377,7 @@ export function emptyExamXml(title?: string): string {
   })
 }
 
-/** 从节点缓存 / 旧数据里取一份可序列化的卷面。 */
+/** Take a serializable paper surface from the node cache / legacy data. */
 export function paperOfExamData(data: ExamData): ExamPaper {
   return {
     examKind: data.examKind,
@@ -380,12 +387,12 @@ export function paperOfExamData(data: ExamData): ExamPaper {
   }
 }
 
-/** 题目条数 / 尝试条数这类摘要，统一从 `ExamData` 派生。 */
+/** Summaries such as question count / attempt count are all derived from `ExamData`. */
 export function examCounts(data: ExamData | undefined): { questions: number; attempts: number } {
   return { questions: data?.questions.length ?? 0, attempts: data?.attempts.length ?? 0 }
 }
 
-/** 供迁移与测试复用：把历史 attempts 原样保留在数据层，XML 只存卷面。 */
+/** Reused by migration and tests: historical attempts are kept verbatim in the data layer; XML stores only the surface. */
 export function examDataWithAttempts(paper: ExamPaper, attempts: ExamAttempt[] = []): ExamData {
   return { ...paper, attempts }
 }

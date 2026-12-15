@@ -19,7 +19,7 @@ export interface SearchResult {
   wrapped?: boolean
 }
 
-/** 收集容器内所有可见文本节点及其全局字符偏移量 */
+/** Collect all visible text nodes in the container and their global character offsets */
 export function collectDocTextChunks(root: HTMLElement): { fullText: string; chunks: TextChunk[] } {
   const chunks: TextChunk[] = []
   let fullText = ''
@@ -56,11 +56,11 @@ export function collectDocTextChunks(root: HTMLElement): { fullText: string; chu
 }
 
 /**
- * 在文本中查找所有匹配项：
- * 1. 尝试以正则表达式进行全局匹配 (gi)；
- * 2. 使用拼音库 pinyin-match 查找拼音与汉字匹配；
- * 3. 普通文本不区分大小写匹配；
- * 4. 合并去重并按 start 升序排序。
+ * Find all matches in the text:
+ * 1. Try a global regex match (gi);
+ * 2. Use the pinyin-match library to match pinyin and Han characters;
+ * 3. Plain text case-insensitive match;
+ * 4. Merge and deduplicate, sorted ascending by start.
  */
 export function findSearchMatches(fullText: string, pattern: string): MatchSpan[] {
   const trimmed = pattern.trim()
@@ -78,7 +78,7 @@ export function findSearchMatches(fullText: string, pattern: string): MatchSpan[
     }
   }
 
-  // 1. 正则匹配尝试
+  // 1. Regex match attempt
   try {
     const regex = new RegExp(trimmed, 'gi')
     let match: RegExpExecArray | null
@@ -94,10 +94,10 @@ export function findSearchMatches(fullText: string, pattern: string): MatchSpan[
       }
     }
   } catch {
-    // pattern 包含不合法正则语法，继续后续拼音与子串匹配
+    // The pattern has invalid regex syntax; continue to pinyin and substring matching
   }
 
-  // 2. 拼音匹配（全拼、简拼匹配汉字内容）
+  // 2. Pinyin match (full pinyin, initials match Han content)
   try {
     const cjkRegex = /[\u4e00-\u9fa5]+/g
     let cjkMatch: RegExpExecArray | null
@@ -120,7 +120,7 @@ export function findSearchMatches(fullText: string, pattern: string): MatchSpan[
         off += mStart + 1
       }
     }
-    // 全文兜底扫描一次
+    // One full-text fallback scan
     let offset = 0
     let rem = fullText
     let guard = 0
@@ -135,10 +135,10 @@ export function findSearchMatches(fullText: string, pattern: string): MatchSpan[
       rem = fullText.slice(offset)
     }
   } catch {
-    // pinyin-match 异常降级
+    // pinyin-match degraded on exception
   }
 
-  // 3. 普通字面量大小写不敏感匹配
+  // 3. Plain literal, case-insensitive match
   const lowerFull = fullText.toLowerCase()
   const lowerPattern = trimmed.toLowerCase()
   let subIdx = lowerFull.indexOf(lowerPattern)
@@ -152,7 +152,7 @@ export function findSearchMatches(fullText: string, pattern: string): MatchSpan[
   return spans.sort((a, b) => a.start - b.start || a.end - b.end)
 }
 
-/** 将匹配全局偏移量映射为 DOM Range */
+/** Map match global offsets to DOM Ranges */
 export function createRangeFromSpan(chunks: TextChunk[], span: MatchSpan): Range | null {
   if (chunks.length === 0) return null
 
@@ -173,12 +173,12 @@ export function createRangeFromSpan(chunks: TextChunk[], span: MatchSpan): Range
     }
   }
 
-  // 边界保护：若首部未命中但有 chunks，兜底到首个 chunk
+  // Boundary guard: if the head does not match but chunks exist, fall back to the first chunk
   if (!startNode && chunks.length > 0) {
     startNode = chunks[0].node
     startOffset = 0
   }
-  // 边界保护：若尾部未命中或跨越至末尾，兜底至末尾 chunk
+  // Boundary guard: if the tail does not match or reaches the end, fall back to the last chunk
   if (startNode && !endNode && chunks.length > 0) {
     const last = chunks[chunks.length - 1]
     endNode = last.node
@@ -199,7 +199,7 @@ export function createRangeFromSpan(chunks: TextChunk[], span: MatchSpan): Range
   }
 }
 
-/** 浏览模式下 Vim 搜索状态管理单例 */
+/** Singleton for Vim search state in browse mode */
 class BrowseVimSearchState {
   private pattern = ''
   private root: HTMLElement | null = null
@@ -208,7 +208,7 @@ class BrowseVimSearchState {
   private currentIndex = -1
   private backward = false
 
-  /** 在指定容器执行新搜索 */
+  /** Run a new search in the given container */
   search(root: HTMLElement, pattern: string, backward = false): SearchResult {
     this.root = root
     this.pattern = pattern.trim()
@@ -229,7 +229,7 @@ class BrowseVimSearchState {
       return { total: 0, index: -1, range: null, pattern: this.pattern }
     }
 
-    // 默认落在第一处匹配（反向则落在最后一处）
+    // Default to the first match (the last one when going backward)
     this.currentIndex = backward ? this.spans.length - 1 : 0
     const span = this.spans[this.currentIndex]
     const range = createRangeFromSpan(this.chunks, span)
@@ -243,12 +243,12 @@ class BrowseVimSearchState {
     }
   }
 
-  /** 跳转至下一处匹配 (n) */
+  /** Jump to the next match (n) */
   next(fallbackRoot?: HTMLElement): SearchResult {
     return this.step(this.backward ? -1 : 1, fallbackRoot)
   }
 
-  /** 跳转至上一处匹配 (N) */
+  /** Jump to the previous match (N) */
   prev(fallbackRoot?: HTMLElement): SearchResult {
     return this.step(this.backward ? 1 : -1, fallbackRoot)
   }
@@ -290,7 +290,7 @@ class BrowseVimSearchState {
     }
   }
 
-  /** 通过 CSS Custom Highlight API 实时为文档中的全部命中 Range 绘制高亮 */
+  /** Highlight all matched Ranges in the document in real time via the CSS Custom Highlight API */
   private updateCssHighlights(activeRange: Range | null): void {
     if (typeof CSS === 'undefined' || !('highlights' in CSS)) return
     const H = (globalThis as unknown as { Highlight?: new (...ranges: Range[]) => unknown }).Highlight
@@ -323,7 +323,7 @@ class BrowseVimSearchState {
         css.delete('browse-vim-search-active')
       }
     } catch {
-      // 容错降级
+      // Fault-tolerant fallback
     }
   }
 

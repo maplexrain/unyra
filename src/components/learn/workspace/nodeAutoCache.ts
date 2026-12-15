@@ -1,12 +1,14 @@
 /**
- * 网页页签 → 节点的回写分流：页面自己长出来的东西（标题 / logo / 截图 / 正文快照 /
- * 纯净阅读配置）要落到「页签背后那张卡」上，而那张卡现在有两种：
+ * Write-back split for web tab → node: things the page itself produces (title / logo /
+ * screenshot / body snapshot / clean-reading config) must land on 'the card behind the tab',
+ * and that card now comes in two kinds:
  *
- * - `kind:'file'`：老的本地文件卡 / 老的 fileKind:'web' 卡；
- * - `kind:'web'`：网页卡（2026-12-05 从文件节点里分出来的独立类型）。
+ * - `kind:'file'`: legacy local file cards / legacy fileKind:'web' cards;
+ * - `kind:'web'`: web cards (a standalone type split out of file nodes on 2026-12-05).
  *
- * 两种卡的字段口径不同（网页卡没有 url 写入这一路——url 绑定即定死，见 kinds/web），
- * 所以这里按 kind 分流，把「谁认哪些字段」收在一处，宿主只管把 patch 递进来。
+ * The two kinds have different field conventions (web cards have no url write path —
+ * binding a url fixes it once and for all, see kinds/web), so split by kind here and
+ * collect 'which side owns which fields' in one place; the host just passes the patch in.
  */
 import type { LearnStore } from '../../../learn/types'
 import { updateFileNode, updateWebNode } from '../../../learn/v4/view'
@@ -17,7 +19,7 @@ export interface AutoCacheDeps {
   set: (s: LearnStore) => void
 }
 
-/** 把一份 patch 写进页签背后的那张卡；卡已经不在了就静默丢弃 */
+/** Write a patch into the card behind the tab; if the card no longer exists, drop it silently */
 export function applyNodeAutoCache(deps: AutoCacheDeps, node: BoundWebNode, patch: WebNodeAutoPatch): void {
   const latest = deps.getLatest()
   const r =

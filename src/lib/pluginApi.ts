@@ -1,18 +1,18 @@
 /**
- * `import * as unyra from 'unyra'` 的公共契约。
+ * Public contract for `import * as unyra from 'unyra'`.
  *
- * 插件入口是 main.js / jsx / ts / tsx，由宿主用 Sucrase 编译成 CJS 后执行；
- * 编译时把 `unyra` 这个模块 id 指向这里定义的 API 对象。插件能拿到的外部能力
- * 全部收在 `UnyraApi` 里：没有文件系统、没有窗口、没有其他插件的数据。
+ * Plugin entry is main.js / jsx / ts / tsx, compiled to CJS by the host with Sucrase before execution;
+ * at compile time the `unyra` module id points to the API object defined here. Every external capability
+ * a plugin can get lives in `UnyraApi`: no file system, no window, no other plugin's data.
  *
- * 注册类 API：
- * - registerPage / registerSettingsPage：插件页面（可多页，旧名保留）；
- * - registerMediaSource：音视频来源，给「视频学习」页签提供流与字幕；
- * - commands.register：插件命令，出现在顶栏插件菜单里。
+ * Registration APIs:
+ * - registerPage / registerSettingsPage: plugin pages (multi-page allowed; legacy names kept);
+ * - registerMediaSource: audio/video source, providing stream and subtitles for the 'video learning' tab;
+ * - commands.register: plugin commands, appearing in the top-bar plugin menu.
  *
- * 运行时能力：`storage`（data.jsonl + kv）、`theme`、`asset()`、`http.request`、
- * `fetch`（旧只读 GET）、`ui`（toast / 通知 / 打开浏览器）、`pages.open`、
- * `log` 与 `onDispose`。权限声明见 manifest.permissions。
+ * Runtime capabilities: `storage` (data.jsonl + kv), `theme`, `asset()`, `http.request`,
+ * `fetch` (legacy read-only GET), `ui` (toast / notification / open browser), `pages.open`,
+ * `log` and `onDispose`. Permission declarations are in manifest.permissions.
  */
 import type { ComponentType, CSSProperties, ReactNode, RefAttributes } from 'react'
 import type { ExternalComponentProps } from './externalModules/types'
@@ -28,15 +28,14 @@ import type {
 } from '../../shared/ipc'
 import type { Transcript, VideoSource } from '../video/types'
 
-/** 宿主当前暴露的 unyra API 大版本；与 manifest.apiVersion 比较。
- * 4：新增 page（页面上下文/装饰）、ui.surface（界面插槽）、speech（朗读）。 */
+/** Major version of the unyra API currently exposed by the host; compared against manifest.apiVersion. * 4: added page (page context/decoration), ui.surface (interface slot), speech (read-aloud). */
 export const PLUGIN_API_VERSION = '4'
 
 export type { PluginHttpRequest, PluginHttpResult, PluginPermission }
 
 export type PluginSettingType = 'text' | 'password' | 'number' | 'select' | 'boolean' | 'textarea' | 'static'
 
-/** 音视频来源创建时逐条填写的字段（如画质、课程密码）。 */
+/** Fields filled per audio/video source creation (e.g. quality, course password). */
 export interface PluginSettingField {
   key: string
   type: PluginSettingType
@@ -48,48 +47,48 @@ export interface PluginSettingField {
   required?: boolean
 }
 
-/** 插件配置页：插件自己提供一个 React 组件，宿主只负责开页签与给容器。 */
+/** Plugin settings page: the plugin provides a React component itself; the host only opens the tab and gives the container. */
 export interface PluginSettingsPageDef {
-  /** 页内 id；同一插件不能重复，省略时补成 'settings' */
+  /** In-page id; cannot repeat within the same plugin; defaults to 'settings' when omitted */
   id?: string
   title: string
   description?: string
-  /** 真正渲染的 React 组件；插件可用 hooks、事件与自己的样式 */
+  /** The React component actually rendered; the plugin may use hooks, events and its own styles */
   component: ComponentType
 }
 
-/** 注册后由宿主补齐 pluginId 的配置页记录。 */
+/** Settings page record filled in by the host with pluginId after registration. */
 export interface PluginSettingsPage extends PluginSettingsPageDef {
   pluginId: string
-  /** 注册后一定有 id（省略时补成 'settings'） */
+  /** Always has an id after registration (defaults to 'settings' when omitted) */
   id: string
 }
 
 export type PluginMediaSourceKind = 'video' | 'audio'
 export type PluginMediaProvides = 'stream' | 'transcript'
 
-/** `unyra.registerMediaSource({...})` 的入参。 */
+/** Input to `unyra.registerMediaSource({...})`. */
 export interface PluginMediaSourceDef {
-  /** 来源 id；插件只有一路来源时可省略 */
+  /** Source id; may be omitted when the plugin has only one source */
   id?: string
   name?: string
-  /** 默认 ['video'] */
+  /** Default ['video'] */
   kinds?: PluginMediaSourceKind[]
-  /** 默认 ['stream'] */
+  /** Default ['stream'] */
   provides?: PluginMediaProvides[]
-  /** 创建视频时逐条填写的字段 */
+  /** Fields filled when creating a video */
   createFields?: PluginSettingField[]
-  /** 认领输入；不认识的返回 null */
+  /** Claim the input; null when unrecognized */
   match(input: string): { input: string } | null
-  /** 解析流与字幕；失败抛 Error，原话直达界面 */
+  /** Resolve stream and subtitles; throws Error on failure, the message reaches the UI verbatim */
   resolve(ctx: UnyraApi, matched: { input: string }): Promise<VideoSource>
-  /** 只取转录（合集批量导出用）；省略时宿主用 resolve 后挑 transcript */
+  /** Transcript only (for batch collection export); omitted: the host picks the transcript after resolve */
   resolveTranscript?(ctx: UnyraApi, matched: { input: string }): Promise<Transcript>
-  /** 可选：插件自己的连接测试，宿主不强制调用 */
+  /** Optional: the plugin's own connection test; the host does not force a call */
   onTest?(ctx: UnyraApi): Promise<{ ok: boolean; message?: string }>
 }
 
-/** 注册后由宿主补齐 pluginId 的来源记录。 */
+/** Source record filled in by the host with pluginId after registration. */
 export interface PluginMediaSource extends PluginMediaSourceDef {
   pluginId: string
   pluginName: string
@@ -99,23 +98,23 @@ export interface PluginMediaSource extends PluginMediaSourceDef {
   provides: PluginMediaProvides[]
 }
 
-/** 插件私有数据：`plugins/{uuid}/data.jsonl`，一行一个 JSON 值；kv 是键值小存储。 */
+/** Plugin private data: `plugins/{uuid}/data.jsonl`, one JSON value per line; kv is a small key-value store. */
 export interface PluginStorage {
   read<T = unknown>(): Promise<T[]>
-  /** 整份替换（等价于旧 data.replace） */
+  /** Whole replacement (equivalent to legacy data.replace) */
   write(values: unknown[]): Promise<void>
   append(value: unknown): Promise<void>
   readonly kv: PluginKvStore
 }
 
-/** 旧名 `data` 的形状；运行时与 storage 是同一份数据。 */
+/** Shape of the legacy `data` name; runtime shares the same data as storage. */
 export interface PluginDataStore extends PluginStorage {
   replace(values: unknown[]): Promise<void>
 }
 
 /**
- * 键值存储：`plugins/{uuid}/kv.json`，适合配置、游标、缓存索引这类小对象。
- * 值必须能 JSON 序列化；整份文件上限 2 MB，超了写入失败。
+ * Key-value store: `plugins/{uuid}/kv.json`, suited to small objects like config, cursors, cache indexes.
+ * Values must be JSON-serializable; the whole file caps at 2 MB, writes fail above that.
  */
 export interface PluginKvStore {
   get<T = unknown>(key: string): Promise<T | undefined>
@@ -124,7 +123,7 @@ export interface PluginKvStore {
   keys(): Promise<string[]>
 }
 
-/** `commands.register({...})` 的入参；run 可以返回 Promise，异常会回到调用方。 */
+/** Input to `commands.register({...})`; run may return a Promise, errors return to the caller. */
 export interface PluginCommandDef {
   id: string
   title: string
@@ -132,18 +131,18 @@ export interface PluginCommandDef {
   run(): void | Promise<void>
 }
 
-/** 注册后由宿主补齐插件信息的命令记录。 */
+/** Command record filled in by the host with plugin info after registration. */
 export interface PluginCommand extends PluginCommandDef {
   pluginId: string
   pluginName: string
 }
 
-/** `ui.toast` 的可选动作；点击后关闭气泡并执行回调。 */
+/** Optional action for `ui.toast`: closes the bubble and runs the callback on click. */
 export interface PluginToastOptions {
   action?: { label: string; onClick: () => void }
 }
 
-/** `ui.notify` 的 action：只有带 action 时才走应用内 toast（系统通知无法跨平台回传按钮）。 */
+/** Action for `ui.notify`: only entries with an action go through the in-app toast (system notifications cannot relay buttons cross-platform). */
 export interface PluginNotifyAction {
   label: string
   onClick: () => void
@@ -166,12 +165,12 @@ export interface PluginPromptOptions {
   cancelLabel?: string
 }
 
-/** 插件日志级别；`log(...)` 本身等价 info。 */
+/** Plugin log level; `log(...)` itself is equivalent to info. */
 export type PluginLogLevel = 'debug' | 'info' | 'warn' | 'error'
 
 /**
- * 插件运行日志。除 DevTools 外还会进入宿主内存环形缓冲，
- * 在插件详情页「运行日志」里可见；不落盘。
+ * Plugin runtime log. Besides DevTools it also enters the host in-memory ring buffer,
+ * visible in the plugin detail page's 'run log'; not persisted to disk.
  */
 export interface PluginLogger {
   (...args: unknown[]): void
@@ -181,42 +180,42 @@ export interface PluginLogger {
   error(...args: unknown[]): void
 }
 
-/** 插件 UI 通道：提示、系统通知、宿主确认框与打开浏览器。 */
+/** Plugin UI channel: prompts, system notifications, host confirm dialog, open browser. */
 export interface PluginUi {
-  /** 应用内 toast；未挂载宿主时退回 console */
+  /** In-app toast; falls back to console when the host is not mounted */
   toast(message: string, opts?: PluginToastOptions): void
-  /** 系统通知；带 action 时退化为可点击的应用内 toast（跨平台一致） */
+  /** System notification; with an action degrades to a clickable in-app toast (consistent cross-platform) */
   notify(payload: { title: string; body?: string; action?: PluginNotifyAction }): Promise<{ ok: boolean; error?: string }>
-  /** 宿主确认框；返回用户是否确认 */
+  /** Host confirm dialog; returns whether the user confirmed */
   confirm(opts: PluginConfirmOptions | string): Promise<boolean>
-  /** 宿主输入框；取消返回 null */
+  /** Host input box; null on cancel */
   prompt(opts: PluginPromptOptions | string): Promise<string | null>
-  /** 用系统浏览器打开 http(s) / mailto；需要声明 openExternal */
+  /** Open http(s) / mailto in the system browser; openExternal must be declared */
   openExternal(url: string): Promise<void>
-  /** 宿主界面插槽：工具条按钮、页签浮层、划词菜单项；需要声明 page */
+  /** Host interface slot: toolbar button, tab overlay, selection-menu item; page must be declared */
   readonly surface: PluginSurface
 }
 
-/** 插件页面导航：打开自己的某个页面页签。 */
+/** Plugin page navigation: open one of its own page tabs. */
 export interface PluginPages {
-  /** 打开本插件的页面；不传 id 时打开第一页。返回是否找到了宿主入口 */
+  /** Open this plugin's page; opens the first page when id omitted. Returns whether a host entry was found */
   open(id?: string): boolean
-  /** 当前插件已注册的页面 id */
+  /** Ids of pages registered by the current plugin */
   list(): string[]
 }
 
-/** 插件私有 files/：相对路径，根目录外一律拒绝。 */
+/** Plugin private files/: relative paths, anything outside the root directory is rejected. */
 export interface PluginFiles {
-  /** 返回 files/ 的绝对目录与配额（只用于展示；读写仍只接受相对路径） */
+  /** Return the files/ absolute directory and quota (display only; reads/writes still accept relative paths only) */
   home(): Promise<{ root: string; maxBytes: number; fileMaxBytes: number }>
   list(relPath?: string): Promise<PluginFileEntry[]>
   readText(relPath: string): Promise<string>
   writeText(relPath: string, text: string): Promise<void>
   mkdir(relPath: string): Promise<void>
   remove(relPath: string, opts?: { recursive?: boolean }): Promise<void>
-  /** 打开系统对话框；返回用户选中的句柄，不返回任意路径读写能力 */
+  /** Open the system dialog; returns the selected handle, not arbitrary read/write access to any path */
   pick(opts?: PluginFilePickerOptions): Promise<PluginFileHandle[]>
-  /** pick({mode:'save'}) 的快捷方式；取消返回 null */
+  /** Shortcut for pick({mode:'save'}); null on cancel */
   save(opts?: Omit<PluginFilePickerOptions, 'mode' | 'multiple'>): Promise<PluginFileHandle | null>
 }
 
@@ -230,7 +229,7 @@ export interface PluginFileHandle {
   release(): Promise<void>
 }
 
-/** 当前文档的只读快照；content 是保存过的那一份，不含未保存草稿。 */
+/** Read-only snapshot of the current document; content is the saved copy, without unsaved drafts. */
 export interface PluginDocSnapshot {
   tabId: string
   nodeId: string
@@ -243,19 +242,19 @@ export interface PluginDocSnapshot {
 }
 
 export interface PluginDocs {
-  /** 当前焦点格的文档；没有文档时 null */
+  /** Document in the current focused cell; null when there is no document */
   active(): PluginDocSnapshot | null
-  /** 在文档末尾/开头插入文本；会先弹宿主确认，写入暂存区而不是直接落盘 */
+  /** Insert text at document end/start; first prompts host confirmation, writes to the stage rather than persisting directly */
   insert(text: string, opts?: { position?: 'start' | 'end' }): Promise<boolean>
 }
 
-/** 插件只读事件；返回取消订阅函数。 */
+/** Plugin read-only event; returns the unsubscribe function. */
 export interface PluginEvents {
   on(name: string, listener: (payload: unknown) => void): () => void
   readonly names: readonly string[]
 }
 
-/** 插件文档组件：在 ```component 围栏里用 <Tag>。 */
+/** Plugin document component: use <Tag> inside ```component fences. */
 export interface PluginDocComponentDef {
   tag: string
   name: string
@@ -269,7 +268,7 @@ export interface PluginDocComponentDef {
   component: (props: ExternalComponentProps) => ReactNode
 }
 
-/** 插件课堂视图：一个可在课堂 HTML 里用的 <ui-*> / <x-*> 组件。 */
+/** Plugin classroom view: a <ui-*> / <x-*> component usable in classroom HTML. */
 export interface PluginClassroomViewDef {
   tag: string
   name: string
@@ -280,7 +279,7 @@ export interface PluginClassroomViewDef {
   component: NonNullable<ClassroomComponentDef['component']>
 }
 
-/** 插件课堂动作：时间轴 visual 动作的自定义 verb。 */
+/** Plugin classroom action: custom verb for timeline visual actions. */
 export interface PluginClassroomActionDef {
   verb: string
   name: string
@@ -299,17 +298,17 @@ export interface PluginClassroom {
 }
 
 export interface PluginMedia {
-  /** 顶层 registerMediaSource 的别名 */
+  /** Alias of top-level registerMediaSource */
   registerSource(source: PluginMediaSourceDef): void
   list(): Array<{ pluginId: string; id: string; name: string; kinds: PluginMediaSourceKind[]; provides: PluginMediaProvides[] }>
-  /** 调来源自己的 onTest；来源没有提供测试时返回 ok:false */
+  /** Call the source's own onTest; ok:false when the source provided no test */
   test(sourceId?: string): Promise<{ ok: boolean; message?: string }>
-  /** 认领并解析一个输入；没有来源认领返回 null */
+  /** Claim and resolve an input; null when no source claims it */
   resolve(input: string): Promise<VideoSource | null>
 }
 
 export interface PluginClipboard {
-  /** 只写；读剪贴板不开放 */
+  /** Write-only; clipboard read is not exposed */
   writeText(text: string): Promise<void>
 }
 
@@ -342,8 +341,9 @@ export interface PluginThemeColors {
 }
 
 /**
- * 应用主题的只读视图。颜色 / 字体是 CSS 变量引用（`var(--color-*)`），
- * 插件 inline style 直接使用时切主题实时生效；`subscribe` 给需要 JS 分支的 UI。
+ * Read-only view of the app theme. Colors / fonts are CSS variable references (`var(--color-*)`),
+ * taking effect live on theme switch when used directly in plugin inline style; `subscribe` serves
+ * UIs needing JS branching.
  */
 export interface PluginTheme {
   readonly colors: Readonly<PluginThemeColors>
@@ -355,15 +355,15 @@ export interface PluginTheme {
   subscribe(listener: () => void): () => void
 }
 
-/** `unyra.WebView` 的 ref：只暴露跳转与读取 Cookie 两件事。 */
+/** Ref of `unyra.WebView`: exposes only navigation and Cookie reading. */
 export interface PluginWebViewHandle {
-  /** 跳到指定 http(s) 地址；非法地址会抛错 */
+  /** Jump to the given http(s) address; throws on invalid address */
   navigate(url: string): void
-  /** 读当前 webview 所在分区、指定 URL 的 Cookie；不传 URL 则读全部分区 Cookie */
+  /** Read the Cookie for the given URL in the current webview's partition; reads all partition cookies when no URL given */
   getCookies(url?: string): Promise<PluginWebViewCookie[]>
 }
 
-/** `unyra.WebView` 的 props；分区由宿主按插件 uuid 固定，不能由插件指定。 */
+/** Props of `unyra.WebView`; the partition is fixed by the host by plugin uuid, cannot be specified by the plugin. */
 export interface PluginWebViewProps {
   src?: string
   title?: string
@@ -376,14 +376,15 @@ export type PluginWebViewComponent = ComponentType<PluginWebViewProps & RefAttri
 export type PluginFetchResult = PluginHttpResult
 
 /* ------------------------------------------------------------------ *
- * 泛化能力（v4）：页面上下文 / 页面装饰 / 界面插槽 / 朗读
+ * Generalized capabilities (v4): page context / page decoration / interface slot / speech
  *
- * 这四组都不绑定某个插件：任何插件都能读「用户正在看的网页、划了哪段词」，
- * 都能往页面上加自己的标记，都能在宿主已有的工具条/浮层/划词菜单里占一格。
- * 需要 manifest.permissions 声明 page（前三组）与 speech（朗读）。
+ * These four groups are not bound to one plugin: any plugin can read 'the web page the user is
+ * looking at, which segment was selected', add its own marks to the page, and take a slot in the
+ * host's existing toolbar / overlay / selection menu.
+ * Requires manifest.permissions to declare page (first three groups) and speech (read-aloud).
  * ------------------------------------------------------------------ */
 
-/** 插件可以投放的宿主界面；现在只有网页页签，将来文档页/画布加值时形状不变 */
+/** Host interface the plugin may place into; currently only the web page tab, shape unchanged when doc pages / canvas add values later */
 export type PluginSurfaceId = 'web'
 
 export interface PluginPageInfo {
@@ -392,15 +393,15 @@ export interface PluginPageInfo {
   title: string
 }
 
-/** 一次划词：text 是原样选中，term 是归一化词条（去首尾标点、压缩空白） */
+/** One selection: text is the selected original, term is the normalized entry (strip leading/trailing punctuation, fold whitespace) */
 export interface PluginPageSelection extends PluginPageInfo {
   text: string
   term: string
-  /** 同一页里第几次出现（宿主在 guest 里数的，插件不用自己找） */
+  /** Occurrence number in the same page (counted by the host in the guest; the plugin need not find it itself) */
   occurrence: number
 }
 
-/** 标记卡片上的一枚按钮 */
+/** One button on the mark card */
 export interface PluginMarkAction {
   id: string
   label: string
@@ -413,13 +414,13 @@ export interface PluginMarkCard {
 }
 
 /**
- * 一条页面标记。`term` 是锚点：宿主在正文里找这个词（第 occurrence 次出现）并包一层 span。
- * 找不到就整条不画，不会退化成浮层。
+ * One page mark. `term` is the anchor: the host finds this word in the body (the occurrence-th match)
+ * and wraps a span. If not found, the whole mark is not drawn; it does not degrade into an overlay.
  */
 export interface PluginMarkDef {
   term: string
   occurrence?: number
-  /** 悬停卡片的正文（也可以只给 card.body） */
+  /** Hover card body (may also give only card.body) */
   body?: string
   card?: PluginMarkCard
 }
@@ -429,32 +430,32 @@ export interface PluginMark extends PluginMarkDef {
 }
 
 export interface PluginPageMarks {
-  /** 在当前网页页签上加一条；返回 id（同一插件内唯一）。没有打开的网页时抛错 */
+  /** Add one to the current web page tab; returns id (unique within the plugin). Throws when no web page is open */
   add(def: PluginMarkDef): string
-  /** 改颜色/正文/卡片；term 改了会重画 */
+  /** Change color / body / card; changing term redraws */
   update(id: string, patch: Partial<PluginMarkDef>): void
   remove(id: string): void
-  /** 当前页上本插件加的全部标记 */
+  /** All marks this plugin added on the current page */
   list(): PluginMark[]
   clear(): void
-  /** 标记卡片上的按钮被点；返回取消订阅函数 */
+  /** A button on the mark card clicked; returns the unsubscribe function */
   onAction(cb: (markId: string, actionId: string) => void): () => void
 }
 
 export interface PluginPage {
-  /** 当前激活的网页页签；焦点不在网页上时 null */
+  /** Current active web page tab; null when focus is not on a web page */
   active(): PluginPageInfo | null
-  /** 该页签上最近一次划词；没划过或不是同一页时 null */
+  /** Most recent selection on that tab; null if none or not the same page */
   selection(): PluginPageSelection | null
-  /** 页面装饰（只画在当前激活页签上） */
+  /** Page decoration (drawn only on the active tab) */
   readonly marks: PluginPageMarks
 }
 
 export interface PluginToolButtonDef {
-  /** 同一插件内唯一 */
+  /** Unique within the same plugin */
   id: string
   title: string
-  /** 内联 SVG 字符串（16×16，用 currentColor） */
+  /** Inline SVG string (16×16, using currentColor) */
   icon?: string
   active?: boolean
   onClick?: () => void
@@ -467,16 +468,16 @@ export interface PluginToolButtonHandle {
 
 export interface PluginPanelDef {
   id: string
-  /** 浮在页签右上角（默认）还是贴右边缘；trigger='hover' 时忽略 */
+  /** Float at the tab's top-right (default) or flush right edge; ignored when trigger='hover' */
   placement?: 'top-right' | 'right'
   /**
-   * 怎么出现：
-   * - `click`（默认）：插件自己调 handle.open()，或工具条按钮的 onClick 打开；
-   * - `hover`：鼠标经过**同 id 的工具条按钮**时贴着按钮弹出（像「注解统计」），
-   *   离开按钮和卡片后自动收起。此时面板不再占用页签右上角。
+   * How it appears:
+   * - `click` (default): the plugin calls handle.open() itself, or the toolbar button's onClick opens;
+   * - `hover`: pops up next to the **same-id toolbar button** on mouse hover (like 'annotation stats'),
+   *   auto-collapses after leaving button and card. The panel no longer occupies the tab top-right.
    */
   trigger?: 'click' | 'hover'
-  /** 面板宽度，默认 320 */
+  /** Panel width, default 320 */
   width?: number
   openInitially?: boolean
   component: ComponentType
@@ -490,22 +491,22 @@ export interface PluginPanelHandle {
   dispose(): void
 }
 
-/** 往划词菜单里加一项（内置三项之后顺延；数字键 1~3 仍归内置） */
+/** Add an item to the selection menu (after the built-in three; number keys 1~3 still belong to built-ins) */
 export interface PluginSelectionActionDef {
   id: string
   title: string
   icon?: string
-  /** 只在短词条时出现（≤40 字且不含句读），避免整段话也弹「加入单词本」 */
+  /** Show only for short entries (≤40 chars, no punctuation), so a whole sentence does not pop 'add to word book' */
   shortOnly?: boolean
   onPick(sel: { text: string; term: string; occurrence: number }): void
 }
 
 export interface PluginSurface {
-  /** 左侧竖工具条加一枚按钮；返回句柄用于切换选中态/撤销 */
+  /** Add a button to the left vertical toolbar; returns a handle for toggling selected state / undo */
   toolButton(def: PluginToolButtonDef): PluginToolButtonHandle
-  /** 页签右上角开一块浮层；返回句柄用于开关 */
+  /** Open an overlay block at the tab top-right; returns a handle for open/close */
   panel(def: PluginPanelDef): PluginPanelHandle
-  /** 划词菜单加一项；返回取消注册函数 */
+  /** Add an item to the selection menu; returns the unregister function */
   selectionAction(def: PluginSelectionActionDef): () => void
 }
 
@@ -527,7 +528,7 @@ export interface PluginSpeechVoice {
 
 export interface PluginSpeech {
   voices(): Promise<PluginSpeechVoice[]>
-  /** 宿主统一排队：后念的会掐掉前一段 */
+  /** Host queues uniformly: a later read-aloud cuts the previous segment off */
   speak(text: string, opts?: PluginSpeechOptions): Promise<void>
   stop(): void
   pause(): void
@@ -536,82 +537,82 @@ export interface PluginSpeech {
 }
 
 /**
- * 插件运行时 API。`fields` 只在音视频来源的 resolve 里按视频合并；
- * 配置页里它永远是空对象。
+ * Plugin runtime API. `fields` merge per video only inside the audio/video source resolve;
+ * it is always an empty object on the settings page.
  */
 export interface UnyraApi {
-  /** 宿主当前 unyra API 版本（如 "2"） */
+  /** Host's current unyra API version (e.g. "2") */
   readonly apiVersion: string
-  /** 应用版本号，如 "1.2.3"；用于插件提示与兼容判断 */
+  /** App version number, e.g. "1.2.3"; for plugin prompts and compatibility judgment */
   readonly appVersion: string
-  /** 当前界面语言（zh / en） */
+  /** Current UI language (zh / en) */
   readonly locale: string
-  /** 宿主平台（win32 / darwin / linux；非 Electron 环境为 web） */
+  /** Host platform (win32 / darwin / linux; web in non-Electron environments) */
   readonly platform: string
-  /** manifest.json 的内容（只读） */
+  /** manifest.json content (read-only) */
   readonly manifest: Readonly<PluginManifest>
-  /** 视频创建时填写的字段（仅 resolve 时有值） */
+  /** Fields filled when creating a video (only valued in resolve) */
   readonly fields: Readonly<Record<string, string | number | boolean>>
-  /** 读写 data.jsonl：read / write / append；另有 storage.kv */
+  /** Read/write data.jsonl: read / write / append; storage.kv also available */
   readonly storage: PluginStorage
-  /** @deprecated 旧名；运行时与 storage 等价（read / append / replace） */
+  /** @deprecated legacy name; runtime equivalent to storage (read / append / replace) */
   readonly data: PluginDataStore
-  /** 应用主题令牌（颜色是 CSS 变量引用） */
+  /** App theme tokens (colors are CSS variable references) */
   readonly theme: PluginTheme
   /**
-   * 插件专属网页窗口。固定使用 `persist:plugin-{插件 uuid}` 分区；
-   * 当前只提供 navigate / getCookies，无任意分区或任意 session 入口。
+   * Plugin-specific web window. Fixed to the `persist:plugin-{plugin uuid}` partition;
+   * currently only navigate / getCookies are provided, no arbitrary-partition or arbitrary-session entry.
    */
   readonly WebView: PluginWebViewComponent
-  /** 插件页面导航与已注册页面查询 */
+  /** Plugin page navigation and registered page lookup */
   readonly pages: PluginPages
-  /** 插件命令：注册与执行 */
+  /** Plugin commands: register and execute */
   readonly commands: {
     register(command: PluginCommandDef): void
     execute(id: string): Promise<void>
     list(): Array<{ id: string; title: string; description?: string }>
   }
-  /** 应用内提示、系统通知、确认框与打开浏览器 */
+  /** In-app prompt, system notification, confirm dialog and open browser */
   readonly ui: PluginUi
-  /** 宿主页面的上下文与装饰（网页页签的选中、标记）；需要声明 page */
+  /** Host page context and decoration (web tab selection, marks); page must be declared */
   readonly page: PluginPage
-  /** 宿主朗读管线；需要声明 speech */
+  /** Host read-aloud pipeline; speech must be declared */
   readonly speech: PluginSpeech
-  /** 插件私有 files/ 目录与用户选择句柄；需要 manifest.permissions 声明 files */
+  /** Plugin private files/ directory and user-selected handle; files must be declared in manifest.permissions */
   readonly files: PluginFiles
-  /** 只写系统剪贴板；需要声明 clipboard */
+  /** Write-only system clipboard; clipboard must be declared */
   readonly clipboard: PluginClipboard
-  /** 当前文档只读快照与插入；需要声明 docs */
+  /** Current document read-only snapshot and insertion; docs must be declared */
   readonly docs: PluginDocs
-  /** 宿主只读事件 */
+  /** Host read-only events */
   readonly events: PluginEvents
-  /** 注册文档组件（运行时，不落 TSX 文件） */
+  /** Register a document component (runtime, no TSX file on disk) */
   readonly design: PluginDesign
-  /** 注册课堂视图和自定义动作 */
+  /** Register classroom views and custom actions */
   readonly classroom: PluginClassroom
-  /** 音视频来源的查询、测试与解析 */
+  /** Audio/video source lookup, test and resolve */
   readonly media: PluginMedia
-  /** 通用 HTTP 请求（方法、头、文本体）；需要 manifest.permissions 声明 network */
+  /** Generic HTTP request (method, headers, text body); network must be declared in manifest.permissions */
   readonly http: { request(req: PluginHttpRequest): Promise<PluginHttpResult> }
-  /** assets/ 下的只读地址：`unyra-plugin://{uuid}/assets/foo.png` */
+  /** Read-only address under assets/: `unyra-plugin://{uuid}/assets/foo.png` */
   asset(path: string): string
-  /** @deprecated 只读 GET 的旧通道；需要方法/请求体时用 http.request */
+  /** @deprecated legacy read-only GET channel; use http.request when a method / request body is needed */
   fetch(
     url: string,
     opts?: { headers?: Record<string, string> },
   ): Promise<PluginFetchResult>
-  /** 运行日志：写 DevTools，同时进插件详情页的内存档 */
+  /** Run log: writes DevTools, also enters the plugin detail page's in-memory archive */
   log: PluginLogger
-  /** 注册插件页面；可多次调用，不同页面必须用不同 id。返回取消注册函数。 */
+  /** Register a plugin page; may be called multiple times, different pages must use different ids. Returns the unregister function. */
   registerPage(page: PluginSettingsPageDef): () => void
-  /** @deprecated 旧名，等价于 registerPage；现在也支持多页。 */
+  /** @deprecated legacy name, equivalent to registerPage; multi-page supported now. */
   registerSettingsPage(page: PluginSettingsPageDef): void
   registerMediaSource(source: PluginMediaSourceDef): void
-  /** 卸载 / 重新加载时执行清理；返回取消注册函数 */
+  /** Run cleanup on unload / reload; returns the unregister function */
   onDispose(fn: () => void): () => void
 }
 
-/** 管理器给一次插件编译提供的注册落点。 */
+/** Registration landing point the manager provides for one plugin compilation. */
 export interface PluginRegistrationHost {
   registerPage(pluginId: string, page: PluginSettingsPageDef): void
   unregisterPage?(pluginId: string, pageId: string): void

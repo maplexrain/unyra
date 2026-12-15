@@ -1,19 +1,19 @@
 /**
- * DeepSeek 官方的三能力端点 + Files API（api.deepseek.com）。
+ * DeepSeek official three-capability endpoints + Files API (api.deepseek.com).
  *
- * 端点契约（api-docs.deepseek.com，2026-11 抓取）：
- * - OCR  `POST /v1/tools/ocr`      multipart `file`（带文件名）+ `purpose`
+ * Endpoint contract (api-docs.deepseek.com, fetched 2026-11):
+ * - OCR  `POST /v1/tools/ocr`      multipart `file` (with file name) + `purpose`
  *        → `{ pages: [{ index, text, finish_reason }], page_count, usage }`
  * - TTS  `POST /v1/tools/tts`      JSON `{ text, voice_id?, format?, filter_markdown? }`
- *        → 音频二进制流（wav = 24 kHz 16 位单声道；响应 Content-Type audio/wav）
- * - ASR  `POST /v1/tools/asr`      multipart `file`（16 位 PCM WAV 或 Ogg Opus）
+ *        → audio binary stream (wav = 24 kHz 16-bit mono; response Content-Type audio/wav)
+ * - ASR  `POST /v1/tools/asr`      multipart `file` (16-bit PCM WAV or Ogg Opus)
  *        → `{ request_id, text, duration_ms }`
- * - Files `POST /files`（multipart：purpose 必须在 file 之前）`GET /files`
+ * - Files `POST /files` (multipart: purpose must precede file) `GET /files`
  *        `GET /files/:id` `DELETE /files/:id`
  *
- * 所有调用都是一次性 HTTP：鉴权 Bearer（与网络搜索同源的 Key），
- * 失败把状态码 + 服务端 message 透传回渲染层——错误文案在 UI 一侧拼，
- * 这里不吞错也不重试（计费能力，重试要由用户来决定）。
+ * Every call is one-shot HTTP: Bearer auth (same key as web search). On failure, the status code +
+ * server message are passed through to the renderer — error copy is assembled on the UI side; this
+ * layer neither swallows errors nor retries (pay-per-use capability; retries are the user's call).
  */
 
 import type {
@@ -41,15 +41,16 @@ function headers(engine: CapsDeepseekEngine): Record<string, string> {
 }
 
 /**
- * 三能力端点的请求类型里 engine 是联合（渲染层同一个入口传上来），
- * 分流发生在 electron/capabilities/index —— 到这里的一定是 DeepSeek 引擎。
+ * In the three-capability endpoint request types, engine is a union (passed up from the single
+ * renderer entry); dispatch happens in electron/capabilities/index — anything reaching here must be
+ * the DeepSeek engine.
  */
 function dsEngine(engine: CapsEngine): CapsDeepseekEngine {
   if (engine.kind !== 'deepseek') throw new Error('引擎类型错误：此处只接受 DeepSeek')
   return engine
 }
 
-/** 非 sabotaging 的错误文本：优先服务端 JSON 的 message，其次原文 */
+/** Non-sabotaging error text: prefer the message in the server JSON, then the raw text */
 async function errorText(res: Response): Promise<string> {
   const raw = await res.text().catch(() => '')
   if (!raw) return `HTTP ${res.status}`
@@ -61,7 +62,7 @@ async function errorText(res: Response): Promise<string> {
   }
 }
 
-/** data URL → { bytes, mime }；不是 data URL 就按原样当 base64（防御调用方变形） */
+/** data URL → { bytes, mime }; if not a data URL, treat it as base64 as-is (defensive against caller shape changes) */
 function decodeDataUrl(dataUrl: string): { bytes: Buffer; mime: string } {
   const match = /^data:([^;,]+)[^,]*,(.*)$/.exec(dataUrl)
   if (match) return { bytes: Buffer.from(match[2], 'base64'), mime: match[1] }
@@ -77,7 +78,7 @@ const MIME_EXT: Record<string, string> = {
   'image/tiff': 'tiff',
 }
 
-/** Files API 返回的 file 对象（服务端原样，id 必有） */
+/** File object returned by the Files API (verbatim from server; id always present) */
 interface DsFileEntry {
   id?: string
   object?: string
@@ -108,7 +109,7 @@ export async function deepseekOcr(req: CapsOcrRequest): Promise<CapsOcrResult> {
   const { bytes, mime } = decodeDataUrl(req.imageDataUrl)
   const ext = MIME_EXT[mime] ?? 'jpg'
   const form = new FormData()
-  // purpose 必须在 file 之前（官方 create-file 端点的表单约定，OCR 同风格）
+  // purpose must precede file (form convention of the official create-file endpoint; OCR follows the same style)
   form.append('purpose', req.purpose)
   form.append('file', new Blob([new Uint8Array(bytes)], { type: mime }), `page.${ext}`)
   let res: Response
@@ -124,7 +125,7 @@ export async function deepseekOcr(req: CapsOcrRequest): Promise<CapsOcrResult> {
   } | null
   const pages = parsed?.pages ?? []
   if (pages.length === 0) return { ok: false, error: 'OCR 未返回任何页面文本' }
-  // finish_reason === 'length' 的页文本不完整（达到上限被截断）：拼合时如实保留，由缓存层记账
+  // Page text with finish_reason === 'length' is incomplete (hit the cap and was truncated): keep it verbatim when assembling; the cache layer records it
   const text = pages.map((p) => (p.text ?? '').trim()).filter(Boolean).join('\n')
   return { ok: text.length > 0, text: text || undefined }
 }
@@ -142,7 +143,7 @@ export async function deepseekTts(req: CapsTtsRequest): Promise<CapsTtsResult> {
         text: req.text,
         voice_id: req.voiceId || 'stella',
         format: 'wav',
-        // 朗读前去 Markdown：播放侧的 cleanTextForSpeech 已清一遍，这里双保险（默认 true，显式传）
+        // Strip Markdown before speech: the playback-side cleanTextForSpeech already cleans once; this is a second safety net (default true, passed explicitly)
         filter_markdown: true,
       }),
     })
@@ -177,7 +178,7 @@ export async function deepseekAsr(req: CapsSttRequest, wav: Buffer): Promise<Cap
 export async function deepseekFilesCreate(req: CapsFilesCreateRequest): Promise<CapsFilesCreateResult> {
   const bytes = Buffer.from(req.dataBase64, 'base64')
   const form = new FormData()
-  // 官方约定：purpose 字段必须放在 file 之前
+  // Official convention: the purpose field must precede file
   form.append('purpose', req.purpose)
   if (typeof req.expiresAfterSeconds === 'number' && req.expiresAfterSeconds >= 3600) {
     form.append('expires_after[anchor]', 'created_at')

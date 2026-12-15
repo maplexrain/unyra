@@ -1,9 +1,10 @@
 /**
- * work 的 task（任务清单）纯数据逻辑。
+ * Pure data logic for work's task (to-do list).
  *
- * task 属于某个 WorkSession，而不是 role：role 只通过 `work.send({ workflow })`
- * 从外部投递，work 自己通过 `api.task.*` 建 / 改 / 提交。`flag` 是 todo 的完成标记
- * （true = 已完成），`comment` 是给 todo 的备注。index 从 0 开始、删除后自动重排。
+ * A task belongs to a WorkSession, not the role: the role only dispatches from outside via
+ * `work.send({ workflow })`; work itself creates / edits / submits via `api.task.*`.
+ * `flag` is the todo's completion mark (true = done); `comment` is a note on the todo.
+ * Index starts at 0 and is resequenced automatically after deletion.
  */
 import type { TodoItem, WorkTask, WorkTaskStatus } from '../types'
 import {
@@ -24,9 +25,9 @@ export interface TaskTodoInput {
 export interface TaskCreateInput {
   title?: string
   description?: string
-  /** 初始 todo；字符串等价于 { title } */
+  /** Initial todos; a string is equivalent to { title } */
   todos?: Array<TaskTodoInput | string>
-  /** `todos` 的兼容别名 */
+  /** Compatibility alias for `todos` */
   todoList?: Array<TaskTodoInput | string>
 }
 
@@ -39,33 +40,33 @@ export interface TaskUpdateInput {
 }
 
 export interface TaskSubmitInput {
-  /** 未全部完成时也提交 */
+  /** Submit even when not all completed */
   force?: boolean
 }
 
 export interface TaskMutationResult {
   ok: boolean
-  /** create / add / delete 需要完整 task 初始化；update / submit 不再回全量 */
+  /** create / add / delete need full task initialization; update / submit no longer return the full set */
   task?: WorkTask
-  /** add 回新增的 todo */
+  /** add returns the newly added todo */
   todo?: TodoItem
-  /** update：本次改动的 index 与结果；只回变化字段，不重发整份 task */
+  /** update: index and result of this change; only changed fields are returned, the whole task is not resent */
   index?: number
   flag?: boolean
   title?: string
   description?: string
   comment?: string
-  /** 进度，形如 "3/5"；update / submit / list 都带 */
+  /** Progress, shaped like "3/5"; update / submit / list all carry it */
   progress?: string
   status?: WorkTask['status']
   submittedAt?: number
   forced?: boolean
   error?: string
-  /** submit 失败时：尚未完成的 index */
+  /** On submit failure: indexes not yet completed */
   pending?: number[]
 }
 
-/** 只算一遍 done/total，避免回执里再让模型自己数 */
+/** Compute done/total once, so the model need not count again in the receipt */
 function progressOf(task: WorkTask): string {
   const done = task.todos.reduce((n, todo) => n + (todo.flag ? 1 : 0), 0)
   return done + '/' + task.todos.length
@@ -74,7 +75,7 @@ function progressOf(task: WorkTask): string {
 export interface TaskTodoBrief {
   index: number
   title: string
-  /** 原标题被截断时给全文；没截断就没有这个字段 */
+  /** Full text when the original title was truncated; this field is absent when not truncated */
   detail?: string
   description: string
   flag: boolean
@@ -84,12 +85,13 @@ export interface TaskTodoBrief {
 export interface TaskListResult {
   ok: true
   /**
-   * task 本体（不含 todos：清单只在顶层给一份）。
-   * 此前 task.todos 与顶层 todos 是同一份镜像，回执白占一倍上下文。
+   * Task body (excluding todos: the list is given once at the top level).
+   * Previously task.todos and the top-level todos were the same mirror, wasting twice the
+   * context in receipts.
    */
   task: Omit<WorkTask, 'todos'> | null
   todos: TaskTodoBrief[]
-  /** 进度，形如 "3/5"；没有 task 时是 "0/0" */
+  /** Progress, shaped like "3/5"; "0/0" when there is no task */
   progress: string
 }
 
@@ -150,7 +152,7 @@ function reindex(todos: TodoItem[]): TodoItem[] {
   return todos.map((todo, index) => ({ ...todo, index }))
 }
 
-/** 把 workflow 的 `todoList` 模板 + 参数拼成一个待执行 task。 */
+/** Assemble the workflow's `todoList` template + parameters into one executable task. */
 export function taskFromWorkflow(
   def: WorkflowDefinition,
   rawParams: WorkflowParams | undefined,
@@ -194,7 +196,7 @@ export function taskFromWorkflow(
   }
 }
 
-/** 当前 task 是否还卡着 work（未提交）。 */
+/** Whether the current task still blocks work (not submitted). */
 export function taskIsOpen(task: WorkTask | undefined | null): boolean {
   return !!task && task.status === 'open'
 }
@@ -203,7 +205,7 @@ export function openTaskTodoCount(task: WorkTask): number {
   return task.todos.filter((todo) => !todo.flag).length
 }
 
-/** 载入归一化：字段不完整就整条丢弃，不把半截 task 当成阻塞条件。 */
+/** Load normalization: an incomplete field drops the whole entry; a half task is not treated as a blocking condition. */
 export function normalizeWorkTask(raw: unknown): WorkTask | undefined {
   if (!raw || typeof raw !== 'object') return undefined
   const r = raw as Partial<WorkTask>
@@ -303,7 +305,7 @@ export function createTaskOps(
       const task = getTask() ?? null
       if (!task) return { ok: true, task: null, todos: [], progress: '0/0' }
       const todos = task.todos.map(briefTodo)
-      /* 顶层 todos 已经是清单本身，task 里再带一份就是纯重复：删掉，省一倍上下文 */
+      /* The top-level todos are already the list itself; carrying another copy in the task is pure duplication: delete it, saving half the context */
       const rest: Omit<WorkTask, 'todos'> = { ...task }
       delete (rest as { todos?: unknown }).todos
       return {
@@ -414,7 +416,7 @@ export function createTaskOps(
   }
 }
 
-/** 工作流任务投递时附在 user 消息里的清单快照（模型第一跳就能看到，不必先猜再 list）。 */
+/** Snapshot of the list attached to the user message on workflow-task dispatch (the model sees it on the first hop, no guess-then-list needed). */
 export function taskBriefOf(task: WorkTask): string {
   const lines = [
     '【当前 task】' + task.title + (task.description ? '：' + task.description : ''),
@@ -424,7 +426,7 @@ export function taskBriefOf(task: WorkTask): string {
   return lines.join('\n')
 }
 
-/** 给强制唤醒用的提醒正文。 */
+/** Reminder body used for forced wake-up. */
 export function taskWakeReminder(task: WorkTask, attempt: number, max: number): string {
   const pending = task.todos.filter((todo) => !todo.flag)
   return [

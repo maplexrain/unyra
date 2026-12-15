@@ -1,9 +1,11 @@
 /**
- * agent 消息列表末尾的 work 面板：列出该 role 的全部 work（不只运行中的），
- * 每行提供暂停 / 停止 / 启动 / 删除；点行本身打开对应 work 的思维消息列表。
+ * Work panel at the end of an agent's message list: lists every work for that role (not only
+ * running ones), each row offering pause / stop / start / delete; clicking the row opens that
+ * work's mind message list.
  *
- * 这里替代旧的正文内嵌语法 `[标题](work: id)`：work 状态不再由模型写进
- * 回复正文，而是由前端按账本统一渲染，避免漏写、重复写或写错 id。
+ * This replaces the old inline `[title](work: id)` syntax: work status is no longer written
+ * into the reply body by the model; the frontend renders it uniformly from the ledger,
+ * avoiding missing, duplicate, or wrong ids.
  */
 import { useMemo } from 'react'
 import type { WorkSession } from '../../../agent/types'

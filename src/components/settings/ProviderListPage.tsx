@@ -1,5 +1,6 @@
 /**
- * 模型设置的一级页面：已配置的提供商列表、创建提供商（官方 Logo 预设展示）、默认提供商与思考程度。
+ * First-level settings page: configured provider list, create provider (official Logo
+ * presets shown), default provider and thinking level.
  */
 
 import { useState } from 'react'
@@ -169,7 +170,7 @@ export function ProviderListPage({
           </ul>
         )}
 
-        {/* 弹出/展开的预设选择面板 */}
+        {/* Preset selection panel, opened/expanded */}
         {creating && (
           <div className="mt-3 rounded-2xl border border-seal/30 bg-card/90 p-4 shadow-sm">
             <div className="mb-2.5 flex items-center justify-between">
@@ -225,7 +226,7 @@ export function ProviderListPage({
                 )
               })}
 
-              {/* 无预设自定义（与预设同级） */}
+              {/* No-preset custom option (same level as the presets) */}
               <button
                 type="button"
                 onClick={() => {
@@ -267,7 +268,7 @@ export function ProviderListPage({
         )}
       </section>
 
-      {/* 默认模型与全局思考等级 */}
+      {/* Default model and global thinking level */}
       <section className="rounded-xl border border-seal/25 bg-seal/[0.03] p-4">
         <div className="mb-2.5 flex items-center gap-1.5">
           <Star size={13} className="text-seal" />
@@ -315,7 +316,7 @@ export function ProviderListPage({
         )}
       </section>
 
-      {/* 思考等级滑块 */}
+      {/* Thinking level slider */}
       <section className="rounded-xl border border-line bg-card/60 p-4">
         <div className="mb-2 flex items-center gap-1.5">
           <Sparkles size={13} className="text-seal" />
@@ -324,7 +325,7 @@ export function ProviderListPage({
         <EffortSlider value={draft.global.effort} onChange={onEffort} />
       </section>
 
-      {/* 网络搜索配置 */}
+      {/* Web search configuration */}
       <section id="settings-section-search" className="rounded-xl border border-line bg-card/60 p-4 scroll-mt-4">
         <div className="mb-3 flex items-center justify-between">
           <div className="flex items-center gap-1.5">

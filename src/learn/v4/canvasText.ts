@@ -1,17 +1,18 @@
 /**
- * 画布卡面上的文字压缩（纯函数，不进数据）。
+ * Text compression on the canvas card face (pure function, not persisted).
  *
- * 派生层只负责把 store 里的正文压成「一眼能认出这是哪一篇」的一两行；
- * 完整正文永远在文档里，卡面摘要不承担阅读职责。
+ * The derived layer only flattens the store's body into one or two lines that let you recognize
+ * at a glance which piece it is; the full body always lives in the document, and the card
+ * summary carries no reading responsibility.
  */
 
-/** 压成单行并截断（默认 46 字） */
+/** Flatten to one line and truncate (default 46 chars) */
 export function clip(text: string, max = 46): string {
   const s = text.replace(/\s+/g, ' ').trim()
   return s.length > max ? `${s.slice(0, max)}…` : s
 }
 
-/** 把常见 LaTeX 定界符 / 命令压成适合小字号预览的普通文字（不改变正文数据） */
+/** Compress common LaTeX delimiters / commands into plain text suitable for small-font preview (does not change body data) */
 export function stripLatex(src: string): string {
   const SYMBOL: Record<string, string> = {
     cdot: '·', times: '×', div: '÷', pm: '±', mp: '∓',
@@ -34,7 +35,7 @@ export function stripLatex(src: string): string {
     .replace(/[{}]/g, '')
 }
 
-/** 把 Markdown / HTML 正文压成一段能塞进卡片两行的纯文字 */
+/** Flatten Markdown / HTML body into one plain-text paragraph that fits two card lines */
 export function plainText(md: string): string {
   return stripLatex(md)
     .replace(/```[\s\S]*?```/g, ' ')
@@ -56,7 +57,7 @@ export function plainText(md: string): string {
     .trim()
 }
 
-/** 正文摘要：先压平再截断（压完为空时退回粗暴截断，不让卡片整行空着） */
+/** Body summary: flatten first, then truncate (when the flattened result is empty, fall back to crude truncation so the card line is never left blank) */
 export function bodyExcerpt(body: string, max = 120): string {
   const flat = plainText(body)
   return flat ? flat.slice(0, max) : body.replace(/\s+/g, ' ').slice(0, max)

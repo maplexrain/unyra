@@ -1,24 +1,35 @@
 /**
- * MCP（Model Context Protocol）客户端在沙箱里的门面：`api.mcp.*`。
+ * Facade in the sandbox for the MCP (Model Context Protocol) client: `api.mcp.*`.
  *
- * 这是 **work 层固定 api**（所有 agent 都持有，role 层不给）：客户端本身在主进程
- * （stdio 要 child_process，见 electron/base/mcp.ts），这里只做三件事：
- * 1. 从 `opts.mcp()` 现取本 agent 配置的服务器（每次调用现算，改设置立刻生效）；
- * 2. 把「哪台服务器 + 要干什么」递过原生桥，拿主进程的回执；
- * 3. 把错误收成 `{ ok:false, error }`，并把**密钥（env / headers）留在主进程**，
- *    回执里只出现 id / name / transport。
+ * This is a **work-layer fixed api** (held by every agent, not given to the role layer): the
+ * client itself is in the main process (stdio needs child_process, see electron/base/mcp.ts);
+ * this file only does three things:
+ * 1. Fetch the servers configured for this agent from `opts.mcp()` on demand (computed per
+ *    call, settings changes take effect immediately);
+ * 2. Pass "which server + what to do" across the native bridge, taking the main-process
+ *    receipt;
+ * 3. Collect errors into `{ ok:false, error }`, and keep **secrets (env / headers) on the
+ *    main process**; only id / name / transport appear in the receipt.
  *
- * 2026-12-03 按 agent 实测反馈重做（research.md 那份「api.mcp 组实测」）：
- * - **入参归一化修正**：`wrapApi` 传进来的是**一个参数数组**，这里必须按 `args[0]`、
- *   `args[1]` 取；上一版把回调写成 `(server, tool, args)` 平铺签名，拿到的永远是整个数组，
- *   于是 `call / readResource / prompt` 一律回「要指定…」，连传来的值都没看。
- * - 位置形态与对象形态都支持，取不到才报错，并且**回显收到了什么**，不再把锅甩给调用方。
- * - `server` 严格校验：给了就必须是字符串且真的存在；拼错 / 传数字一律报错并列出现有 id。
- * - 列表类统一 `{ ok, server, items }`（servers / tools / resources / prompts），
- *   动作类统一 `{ ok, server, result }`（call / readResource / prompt / ping / close / raw）。
- * - 工具返回 `isError:true` 记为 `ok:false`：错误文本进 `error`，原始回包仍留在 `result`。
- * - 工具调用失败时附一份可用工具名清单，省掉一次 `tools()` 往返。
- * - 新增 `mcp.raw`：直接递一个 JSON-RPC method + params，封装出问题时的逃生口。
+ * Rebuilt on 2026-12-03 from agent-tested feedback (the "api.mcp group field test" in
+ * research.md):
+ * - **Input normalization fix**: `wrapApi` passes in **one argument array**; here we must
+ *   read `args[0]`, `args[1]`; the previous version wrote the callback as a flat `(server,
+ *   tool, args)` signature, and always received the whole array, so `call / readResource /
+ *   prompt` all returned "must specify…" without even looking at the passed values.
+ * - Both positional and object forms are supported; error only when nothing can be read, and
+ *   **echo what was received**, no longer shifting blame to the caller.
+ * - `server` is strictly validated: if given it must be a string and actually exist; a
+ *   misspelling / number errors out and lists existing ids.
+ * - List calls unify `{ ok, server, items }` (servers / tools / resources / prompts); action
+ *   calls unify `{ ok, server, result }` (call / readResource / prompt / ping / close /
+ *   raw).
+ * - A tool returning `isError:true` is recorded as `ok:false`: error text goes into `error`,
+ *   the raw reply stays in `result`.
+ * - On tool-call failure, a list of available tool names is attached, saving one `tools()`
+ *   round-trip.
+ * - Added `mcp.raw`: pass a JSON-RPC method + params directly, an escape hatch when the
+ *   wrapper has a problem.
  */
 import { wrapApi } from '../wrap'
 import { getNativeMcp } from './native'
@@ -26,13 +37,13 @@ import type { SandboxCall, SandboxOptions } from '../types'
 import type { McpCallResult, McpMethod, McpServerConfig } from '../../../../shared/ipc/mcp'
 
 type Rec = Record<string, unknown>
-/** 失败回执：错误 + 可选上下文（server / got / hint / result…） */
+/** Failure receipt: error + optional context (server / got / hint / result…) */
 type McpFail = { ok: false; error: string } & Rec
 
 const isRec = (v: unknown): v is Rec => Boolean(v) && typeof v === 'object' && !Array.isArray(v)
 const textOf = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
 
-/** 回显「实际收到了什么」：字符串加引号，对象截断，undefined 直说 —— 失败时能自查 */
+/** Echo "what was actually received": string quoted, object truncated, undefined stated plainly — self-checkable on failure */
 function gotOf(...values: unknown[]): string {
   return values
     .map((v) => {
@@ -53,7 +64,7 @@ function fail(error: string, extra?: Rec): McpFail {
   return { ok: false, error, ...(extra ?? {}) }
 }
 
-/** 工具回包里的文本（isError 时当错误文案） */
+/** Text in the tool reply (used as error copy when isError) */
 function contentTextOf(content: unknown): string {
   if (!Array.isArray(content)) return ''
   const parts = content
@@ -67,9 +78,10 @@ export function installMcp(api: Record<string, unknown>, opts: SandboxOptions, l
   const servers = (): McpServerConfig[] => (opts.mcp?.() ?? []).filter((s) => s && s.id && s.enabled !== false)
 
   /**
-   * 选定一台服务器（严格版）：
-   * - 没给 → 只有一台就用它；多台必须指定；
-   * - 给了 → 必须是字符串，且 id 真的存在；否则报错并列出现有 id（不再静默落到第一台）。
+   * Select one server (strict version):
+   * - not given → use the only one; with multiple, one must be specified;
+   * - given → must be a string, and the id really exists; otherwise error out and list existing
+   *   ids (no longer silently fall to the first).
    */
   const pick = (raw: unknown): { cfg?: McpServerConfig; fail?: McpFail } => {
     const list = servers()
@@ -111,7 +123,7 @@ export function installMcp(api: Record<string, unknown>, opts: SandboxOptions, l
         }
   }
 
-  /** 递一次调用给主进程；无桥时明确说不可用（不假装成功） */
+  /** Pass one call to the main process; when there is no bridge, say unavailable plainly (do not fake success) */
   const bridge = async (
     cfg: McpServerConfig,
     method: McpMethod,
@@ -126,7 +138,7 @@ export function installMcp(api: Record<string, unknown>, opts: SandboxOptions, l
     }
   }
 
-  /** 列表类回执：把主进程回包里的某个数组字段摊成 items */
+  /** List-call receipt: flatten some array field from the main-process reply into items */
   const listOf = async (cfg: McpServerConfig, method: McpMethod, field: string): Promise<Rec> => {
     const r = await bridge(cfg, method)
     if (!r.ok) return fail(r.error ?? '列取失败', { server: cfg.id })
@@ -135,7 +147,7 @@ export function installMcp(api: Record<string, unknown>, opts: SandboxOptions, l
     return { ok: true, server: cfg.id, items }
   }
 
-  /** 失败时顺带列一下这台服务器有哪些工具（拿不到就算了，不能在错误路径上再抛） */
+  /** On failure, list which tools this server has as a courtesy; if unavailable, drop it — do not throw again on the error path */
   const toolsHintOf = async (cfg: McpServerConfig): Promise<string> => {
     const r = await bridge(cfg, 'tools')
     if (!r.ok) return ''
@@ -158,7 +170,7 @@ export function installMcp(api: Record<string, unknown>, opts: SandboxOptions, l
           code: 'MCP_NONE',
         })
       }
-      // 只回身份，不回 env / headers：里面有密钥
+      // Return identity only, not env / headers: they carry secrets
       return {
         ok: true,
         items: list.map((s) => ({ id: s.id, name: s.name ?? s.id, transport: s.transport })),
@@ -184,10 +196,10 @@ export function installMcp(api: Record<string, unknown>, opts: SandboxOptions, l
     'mcp.call',
     async (args) => {
       /*
-       * 两种写法都认：
+       * Both spellings accepted:
        *   mcp.call(server, tool, args)
        *   mcp.call({ server, tool, arguments })
-       * 注意这里拿到的是**参数数组**（见 wrapApi），不是平铺参数。
+       * Note what is received here is an **argument array** (see wrapApi), not flat arguments.
        */
       const obj = isRec(args[0]) ? args[0] : null
       const rawServer = obj ? obj.server ?? obj.id : args[0]
@@ -219,7 +231,7 @@ export function installMcp(api: Record<string, unknown>, opts: SandboxOptions, l
         return fail(r.error ?? '工具调用失败', { server: cfg.id, tool: name, ...(hint ? { hint } : {}) })
       }
       const result = isRec(r.result) ? r.result : {}
-      // 工具自己报错（MCP 规范里的 isError）：这是失败，但原始回包要留着给模型看
+      // The tool errors itself out (isError in the MCP spec): this is a failure, but keep the raw reply for the model to see
       if (result.isError === true) {
         const hint = await toolsHintOf(cfg)
         return fail(contentTextOf(result.content) || '工具返回 isError（没有文本内容）', {
@@ -343,8 +355,10 @@ export function installMcp(api: Record<string, unknown>, opts: SandboxOptions, l
     'mcp.raw',
     async (args) => {
       /*
-       * 逃生口：封装层出问题时，至少还能按 JSON-RPC 原样递一条请求。
-       * 只堵两条：握手（initialize）与通知（notifications/…），那些会破坏连接状态。
+       * Escape hatch: when the wrapper layer has a problem, at least one request can still be
+       * passed verbatim per JSON-RPC.
+       * Only two are blocked: handshake (initialize) and notifications (notifications/…), which
+       * would break connection state.
        */
       const obj = isRec(args[0]) ? args[0] : null
       const rawServer = obj ? obj.server ?? obj.id : args[0]

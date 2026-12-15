@@ -1,8 +1,8 @@
 /**
- * AI 消息气泡上的 TTS 朗读按钮。
+ * The TTS read-aloud button on an AI message bubble.
  *
- * 点击一键调用统一的 TTS 适配器管理器进行朗读；
- * 朗读中状态呈动态高亮与律动提示，再次点击即可停止。
+ * One click calls the unified TTS adapter manager to speak; while speaking the state shows a
+ * dynamic highlight and rhythmic cue, and clicking again stops it.
  */
 
 import { memo } from 'react'

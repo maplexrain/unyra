@@ -1,4 +1,4 @@
-/** 这个文件负责：每格的页签列——开关、激活、顺序、常驻名额，以及跨格拖动与拖出去分割 */
+/** What this file owns: each slot's tab list — open/close, activate, order, resident quota, and cross-slot drag and drag-out splitting */
 
 import type { DocView, LearnTab, TabRef } from '../types'
 import { closeTabs, isBlankTab, makeBlankTab, makeTab, reorderTabs, tabKey, type TabCloseMode } from '../tabs'
@@ -9,10 +9,11 @@ import { groupIdsOf, insertBeside, newId, replaceLeaf } from './layout'
 import type { DocGroup, DocLayout, DocWorkspace, SplitDir } from './types'
 
 /**
- * 全部页签，按**布局顺序**排（左格那一排在前，右格的接上）。
+ * All tabs, in **layout order** (the left slot's row first, the right slot's after).
  *
- * 全局顺序从此由布局说了算：每一格各排各的，这一份只是「渲染时怎么走一遍」，
- * 不再是一份要跟着重排的状态（旧版 store.tabs 那种「一条大列表」到这里就散了）。
+ * Global order now follows the layout: each slot orders its own; this list is only 'a pass
+ * through at render time', no longer a state that must be reordered alongside (the old
+ * store.tabs 'one big list' disperses here).
  */
 export function allTabs(docs: DocWorkspace): LearnTab[] {
   const out: LearnTab[] = []
@@ -24,18 +25,19 @@ export function allTabs(docs: DocWorkspace): LearnTab[] {
 }
 
 /**
- * 工作区里所有仍被状态持有的页签。
+ * All tabs in the workspace still held by state.
  *
- * 页签组不再保留「关掉后缓存」的页签：组锚关闭时同组其它页签一并关闭，
- * 下次打开从大纲 / 智能体入口重新加载。因此这里等同于当前布局里的页签。
+ * Tab groups no longer keep closed-and-cached tabs: closing the group anchor closes the rest of
+ * that group's tabs together; next open reloads from the outline / agent entry. So this equals
+ * the tabs in the current layout.
  */
 export function allStoredTabs(docs: DocWorkspace): LearnTab[] {
   return allTabs(docs)
 }
 
 /**
- * 每一格当前显示的那一个页签 id（渲染与常驻名单都要它：同一时刻可能有好几片正文在眼前）。
- * 布局顺序，空格子跳过。
+ * The tab id each slot currently shows (rendering and resident list both need it: several bodies
+ * may be in view at once). Layout order; empty slots skipped.
  */
 export function activeIdsOf(docs: DocWorkspace): string[] {
   const out: string[] = []
@@ -46,7 +48,7 @@ export function activeIdsOf(docs: DocWorkspace): string[] {
   return out
 }
 
-/** 改一个页签自己的字段（视图选择）；找不到就原样返回 */
+/** Change one tab's own field (view selection); returned unchanged when not found */
 export function patchTab(docs: DocWorkspace, tabId: string, patch: Partial<LearnTab>): DocWorkspace {
   let hit = false
   const groups = docs.groups.map((g) => {
@@ -57,7 +59,7 @@ export function patchTab(docs: DocWorkspace, tabId: string, patch: Partial<Learn
   return hit ? settle(withDocs(docs, { groups })) : docs
 }
 
-/** 把某个页签从一种 ref 换成另一种（新建文件保存成 local 这类真实形态变化；改名不走它） */
+/** Swap one tab from one ref kind to another (a real shape change like a new file saved as local; rename does not go through it) */
 export function retargetTabRef(docs: DocWorkspace, from: TabRef, to: TabRef): DocWorkspace {
   const fromId = tabKey(from)
   const toId = tabKey(to)
@@ -83,15 +85,18 @@ export function retargetTabRef(docs: DocWorkspace, from: TabRef, to: TabRef): Do
 }
 
 /**
- * 打开（或激活）一个页签。
+ * Open (or activate) a tab.
  *
- * 已经在**任意一格**里开着就切到那一格去（vscode 的规矩：同一个文件不会开出两份），
- * 否则落在指定那一格的末尾。指定的那一格已经不在了（刚被收掉）就退回焦点组。
+ * Already open in **any slot**, switch to that slot (vscode rule: the same file never opens
+ * twice); otherwise land at the end of the given slot. If the given slot no longer exists (just
+ * collapsed), fall back to the focus group.
  *
- * goalOfNode（可选）：归属现算的入口（见 groups/goals 的 refOwner）。传了它，
- * 「空白占位让位」就按**栏上看得见什么**判（见 blankYieldsTo）——教学文档组联动
- * （openTeachDoc）、拖入 chip 这类「从别处开页签」的调用方都该给这份上下文；
- * 不传则退回老判据（整格只有一枚页签且是空白），归队、就地替换的补开等内部路径照旧。
+ * goalOfNode (optional): the entry for on-the-fly ownership computation (see refOwner in
+ * groups/goals). Passing it, 'blank placeholder yields' judges by **what is visible on the
+ * bar** (see blankYieldsTo) — teaching-doc group linkage (openTeachDoc), chip-drag and other
+ * 'open a tab from elsewhere' callers should pass this context; omitted, it falls back to the
+ * old criterion (the slot has one tab and it is blank), and internal paths like regrouping and
+ * in-place replacement fill-in stay as-is.
  */
 export function openInGroup(
   docs: DocWorkspace,
@@ -101,7 +106,7 @@ export function openInGroup(
   view?: DocView,
   goalOfNode?: (nodeId: string) => string | null,
   activity = false,
-  /** false = 静默开：页签落进格里，但**不动这一格的激活**，也不把焦点从别处抢过来 */
+  /** false = silent open: the tab lands in the slot, but **does not move that slot's activation** or steal focus from elsewhere */
   activate = true,
 ): DocWorkspace {
   const id = tabKey(ref)
@@ -160,10 +165,11 @@ export function openInGroup(
     }
   }
   /*
-   * 「一个页签栏有且只有一枚新页签」：这一格已经有空白占位了就直接切过去，
-   * 不再追加第二枚。判据是**这一格**而不是栏上看得见什么——页签实体一直住在格子里，
-   * 栏上画哪些由目标过滤决定（见 groups/goals 的 visibleTabs）；第二枚占位一旦落进格子，
-   * 切回那个目标时两枚就会一起冒出来。
+   * 'A tab bar has exactly one new tab': if this slot already has a blank placeholder, switch to
+   * it directly instead of appending a second one. The criterion is **this slot**, not what is
+   * visible on the bar — tab entities always live in the slot, and what the bar draws is decided
+   * by goal filtering (see visibleTabs in groups/goals); once a second placeholder lands in the
+   * slot, switching back to that goal surfaces both.
    */
   if (ref.kind === 'blank') {
     const existing = groupOf(docs, target)?.tabs.find(isBlankTab)
@@ -171,14 +177,14 @@ export function openInGroup(
   }
   const newTab = { ...makeTab(ref, at, view), ...(activity ? { activity: true } : {}) }
   const next = withGroup(docs, target, (g) => {
-    // 静默打开不许让空白占位消失：用户正看着那张空白页，撤掉它等于替他切了页。
-    // 让位只属于「本次就要激活新页签」的路径。
+    // A silent open must not make the blank placeholder disappear: the user is looking at that blank page; removing it amounts to switching the page for them.
+    // Yielding belongs only to the path that activates the new tab this time.
     const baseTabs =
       activate && blankYieldsTo(docs, g, ref, goalOfNode)
-        ? // 空白占位让位：清掉这一格的全部占位，新页签顶上（其余页签原地不动）
+        ? // blank placeholder yields: clear all placeholders in this slot, the new tab takes over (other tabs stay put)
           [...g.tabs.filter((t) => t.ref.kind !== 'blank'), newTab]
         : [...g.tabs, newTab]
-    // 活动页签只留一枚：新预览顶掉同格里的旧预览；普通打开不碰它
+    // Keep one active tab: the new preview kicks out the old preview in the same slot; a normal open does not touch it
     const kept = activity ? baseTabs.filter((t) => !t.activity || t.id === newTab.id) : baseTabs
     return {
       ...g,
@@ -190,8 +196,9 @@ export function openInGroup(
 }
 
 /**
- * 活动页签转正：双击页签标题、或用户与文档内容发生交互时调用。
- * 已经是普通页签就原样返回（保持引用相等，避免无意义的重渲染）。
+ * Promote the active tab to normal: called on double-click of the tab title, or when the user
+ * interacts with the document body. Returned unchanged if already a normal tab (keeps reference
+ * equality, avoiding meaningless re-render).
  */
 export function promoteActivityTab(docs: DocWorkspace, tabId: string): DocWorkspace {
   const tab = findTab(docs, tabId)
@@ -203,7 +210,7 @@ export function promoteActivityTab(docs: DocWorkspace, tabId: string): DocWorksp
   }))
 }
 
-/** 将刚打开的页签标成活动页签：同一格里的旧活动页签被顶掉（活动页签始终只有一枚） */
+/** Mark the just-opened tab active: the slot's old active tab is kicked out (there is always one active tab) */
 export function markActivityTab(docs: DocWorkspace, tabId: string): DocWorkspace {
   const tab = findTab(docs, tabId)
   const home = groupIdOfTab(docs, tabId)
@@ -217,20 +224,22 @@ export function markActivityTab(docs: DocWorkspace, tabId: string): DocWorkspace
 }
 
 /**
- * 空白占位该不该给新来的这枚页签让位。
+ * Whether the blank placeholder should yield to the incoming tab.
  *
- * 需求原文：「如果当前 tab 栏只有新标签页，那么此时从其他地方打开一个新的 tab，
- * 默认的新标签页就得消失。」
+ * Original requirement: 'if the current tab bar has only the new-tab page, then when a new tab
+ * is opened from elsewhere, the default new-tab page must disappear.'
  *
- * 判据是**栏上看得见什么**，不是格子里物理躺着什么：页签实体一直住在格子里，
- * 栏上只画「公共 + 当前目标」（见 groups/goals 的 visibleTabs）——切到 B 目标时，
- * 同一个格子里其实还躺着 A 目标的一排页签，只是没画出来。拿物理数量去判，
- * 「栏上只剩一枚空白占位、格子里却还有三枚」这种局面（关过大纲、切过目标的日常）
- * 就不肯让位了。
+ * The criterion is **what is visible on the bar**, not what physically lies in the slot: tab
+ * entities always live in the slot; the bar draws only 'public + current goal' (see visibleTabs
+ * in groups/goals) — when switching to goal B, the same slot still holds goal A's row of tabs,
+ * just not drawn. Judging by physical count, the situation 'one blank placeholder on the bar,
+ * but three in the slot' (an everyday scenario after closing an outline and switching goals)
+ * would refuse to yield.
  *
- * 所以：归属为「别目标」、又不是这一格正在看的那一片（分屏保底，见 visibleTabs 的
- * pinned）的页签，一律当作看不见；除空白外一枚都看不见，就让位。
- * 没给 goalOfNode 的调用方退回老判据（整格只有一枚页签且是空白）。
+ * So: tabs owned by 'another goal', and not the one this slot is viewing (split-screen
+ * fallback, see pinned in visibleTabs), count as invisible; if none but blanks are visible,
+ * yield. Callers without goalOfNode fall back to the old criterion (one tab in the slot and it
+ * is blank).
  */
 function blankYieldsTo(
   docs: DocWorkspace,
@@ -251,28 +260,29 @@ function blankYieldsTo(
     })
 }
 
-/** 激活某一格里的某个页签，并把焦点挪到那一格（点页签栏、链接跳转、大纲都走它） */
+/** Activate a tab in a slot and move focus to that slot (tab bar click, link jump, outline all go through it) */
 export function activateIn(docs: DocWorkspace, groupId: string, tabId: string): DocWorkspace {
   const g = groupOf(docs, groupId)
   if (!g || !g.tabs.some((t) => t.id === tabId)) return docs
   return settle(withDocs(withGroup(docs, groupId, (cur) => ({ ...cur, active: tabId })), { focus: groupId }))
 }
 
-/** 按给定顺序重排某一格的页签（栏内拖动排序；跨格的拖动见 moveTab） */
+/** Reorder a slot's tabs in the given order (in-bar drag sort; cross-slot drag see moveTab) */
 export function reorderIn(docs: DocWorkspace, groupId: string, ids: string[]): DocWorkspace {
   const g = groupOf(docs, groupId)
   if (!g) return docs
   return settle(withGroup(docs, groupId, (cur) => ({ ...cur, tabs: reorderTabs(cur.tabs, ids) })))
 }
 
-/* ---------- 写：关掉、移动、分割 ---------- */
+/* ---------- Write: close, move, split ---------- */
 
 /**
- * 关掉某一格里的页签（右键菜单那五种关法都走它）。
+ * Close a tab in a slot (all five close methods in the right-click menu go through it).
  *
- * 「只剩一格时空格子留着，多于一格时空格子立刻消失」——这是 vscode 的行为，也是这里的
- * 取舍：留着是为了让「一个页签都没有」的那一屏还有块地方放空态（空库、全关掉了）；
- * 多于一组时它只是一块碍事的空白，收掉它，兄弟那一格自然铺满。
+ * 'Keep an empty slot when only one remains; the empty slot disappears immediately when more
+ * than one' — this is vscode's behavior and the tradeoff here: keeping it gives the screen
+ * with no tabs somewhere to put the empty state (empty store, all closed); with more than one
+ * group it is just obstructive blank, so collapsing it lets the sibling slot fill naturally.
  */
 export function closeIn(
   docs: DocWorkspace,
@@ -292,10 +302,10 @@ export function closeIn(
 }
 
 /**
- * 按 id 关掉若干个页签（节点被删、笔记没了、超级文档没了都走它）。
+ * Close several tabs by id (node deleted, note gone, super-doc gone all go through it).
  *
- * 与 closeIn 的差别只有一处：这里的页签可能同时躺在好几格里（agent 删掉一棵子树），
- * 所以逐格过滤，只把**因此空掉**的那几格收掉。
+ * The only difference from closeIn: these tabs may lie in several slots at once (agent deletes
+ * a subtree), so filter per slot and collapse only the slots that **become empty as a result**.
  */
 export function closeIds(
   docs: DocWorkspace,
@@ -311,8 +321,9 @@ export function closeIds(
     let tabs = g.tabs.filter((t) => !doomed.has(t.id))
     let active = g.active && doomed.has(g.active) ? (tabs[tabs.length - 1]?.id ?? null) : g.active
     /*
-     * 强制关闭关联文档时，不能把同一格里不相关的文档顶到眼前：那会表现成「关 Agent
-     * 却自动打开了另一份文档」。保留一个明确的空白落点，其他文档仍留在页签栏里。
+     * When force-closing a related document, unrelated documents in the same slot must not be
+     * pushed to the front: that would look like 'closed the Agent but another document opened
+     * automatically'. Keep one explicit blank landing; other documents stay in the tab bar.
      */
     if (options?.preserveActiveAsBlank && g.active && doomed.has(g.active) && tabs.length > 0) {
       const blank = makeBlankTab()
@@ -327,11 +338,12 @@ export function closeIds(
 }
 
 /**
- * 摘掉一个页签之后，这一格该激活谁。
+ * Who this slot activates after a tab is removed.
  *
- * 与关页签（learn/tabs 的 closeTabs）同一条落点规则：**先往右找最近的一个还留着的**，
- * 右边没有了才往左。「拖走的正好是当前看的那一份」是常事，落点若给了 null，
- * 那一格就会显示空态——而它的页签栏里明明还有别的页签。
+ * Same landing rule as close-tab (closeTabs in learn/tabs): **look right first for the nearest
+ * remaining one**, then left if none right. 'The dragged one happens to be what is currently
+ * viewed' is common; if the landing is null, that slot shows the empty state — while its tab
+ * bar clearly still has other tabs.
  */
 export function landingAfter(before: LearnTab[], removedId: string, kept: LearnTab[]): string | null {
   const idx = before.findIndex((t) => t.id === removedId)
@@ -345,10 +357,11 @@ export function landingAfter(before: LearnTab[], removedId: string, kept: LearnT
 }
 
 /**
- * 把一个页签挪到另一格（也可以是同一格的另一个位置）。
+ * Move one tab to another slot (or another position in the same slot).
  *
- * index 为 null = 落在末尾。原格只剩这一个页签时原格随之消失——
- * 「把最后一份文档拖走」之后那一格不该还空在那里。
+ * index null = land at the end. When the source slot has only this one tab left, the source slot
+ * disappears too — after 'dragging away the last document', that slot should not sit empty
+ * there.
  */
 export function moveTab(docs: DocWorkspace, tabId: string, toGroup: string, index: number | null): DocWorkspace {
   const tab = findTab(docs, tabId)
@@ -363,7 +376,7 @@ export function moveTab(docs: DocWorkspace, tabId: string, toGroup: string, inde
   const groups = docs.groups.map((g) => {
     if (g.id === from) {
       const tabs = g.tabs.filter((t) => t.id !== tabId)
-      // 拖走的正好是它在看的那一份：按关页签那条落点规则挑一个接上（见 landingAfter）
+      // The dragged one happens to be what it is viewing: pick a replacement by the close-tab landing rule (see landingAfter)
       const active = g.active === tabId ? landingAfter(g.tabs, tabId, tabs) : g.active
       return { ...g, active, tabs }
     }
@@ -378,19 +391,23 @@ export function moveTab(docs: DocWorkspace, tabId: string, toGroup: string, inde
 }
 
 /**
- * 把某一格**拆开**：拖来的那个页签落进新格，新格摆在原格的某一侧。
+ * **Split** a slot: the dragged tab lands in a new slot placed on one side of the source slot.
  *
- * side = 'before' / 'after' 说的是新格摆在哪一侧（左右看 row，上下看 col）。
+ * side = 'before' / 'after' says which side the new slot sits on (left/right by row, top/bottom
+ * by col).
  *
- * 页签是**必须**的：拆出一个空格子只会在界面上多一块空白（页签栏空着、正文写着
- * 「没有打开的文档」，那一格还谁也点不动）——那正是「空分割区」的来源。
- * 要找的页签找不到（拖动那一头同时被关掉了）就原样返回：宁可这一次拖动没生效，
- * 也不留一个空格子下来。
+ * The tab is **required**: splitting an empty slot only adds a chunk of blank on the UI (tab
+ * bar empty, body saying 'no document open', that slot still unclickable) — that is exactly how
+ * the 'empty split region' arises. If the wanted tab is not found (the drag source closed it at
+ * the same time), return as-is: better this drag does not take effect than leave an empty slot
+ * behind.
  *
- * 两种落法：
- * - 拖的是目标格**仅有的**那一个页签：目标格让出位置，新格顶替它原来的地方
- *   （不然会先收掉目标格，再往一个已经不存在的位置上插）；
- * - 否则先把页签从原格摘掉（原格空了就收掉），再往目标那一侧插进新格。
+ * Two landing cases:
+ * - The dragged tab is the target slot's **only** tab: the target slot yields its place, the new
+ *   slot takes its original spot (otherwise the target slot would collapse first, then insert
+ *   into a position that no longer exists);
+ * - Otherwise remove the tab from the source slot first (collapse the source if emptied), then
+ *   insert the new slot on the target side.
  */
 export function splitWith(
   docs: DocWorkspace,
@@ -406,7 +423,7 @@ export function splitWith(
   const from = groupIdOfTab(docs, tab.id)
   if (!from) return docs
   const id = newId('g')
-  // 拖的是目标格仅有的那个页签：位置不变，变的只是它属于哪一格
+  // The dragged tab is the target slot's only one: position unchanged, only which slot it belongs to changes
   if (from === target && targetGroup.tabs.length === 1) {
     return settle(
       withDocs(docs, {
@@ -416,7 +433,7 @@ export function splitWith(
       }),
     )
   }
-  // 先把它从原格摘掉（原格因此空了就收掉）：落点与关页签同一条规则，见 landingAfter
+  // Remove it from the source slot first (collapse the source if emptied as a result): landing follows the close-tab rule, see landingAfter
   const groups = docs.groups.map((g) => {
     if (g.id !== from) return g
     const tabs = g.tabs.filter((t) => t.id !== tab.id)
@@ -434,24 +451,25 @@ export function splitWith(
   )
 }
 
-/* ---------- 大纲页 = 组锚 ---------- */
+/* ---------- Outline page = group anchor ---------- */
 
 /**
- * 这枚大纲是不是**组锚**——它所属目标**根节点**的那一份。
+ * Whether this outline is the **group anchor** — the one of its owning goal's **root node**.
  *
- * 「大纲是目标级的，一个目标只有一份」（根节点那一份，见 docs/learning.md），
- * 但侧栏每个节点都挂着大纲入口，打开的是那一支的「阶段大纲」——两种大纲页签都合法存在，
- * 只有**锚**的开关牵动整组：
- * - 开锚 = 只重新加载这份大纲，旧组页签按需再开（openAnchorOutline）；
- * - 关锚 = 整组关闭，不留缓存（unloadAnchoredGroups）；
- * - 阶段大纲只是一枚普通页签，开关都不影响任何一组。
+ * 'The outline is goal-level, one per goal' (the root node's one, see docs/learning.md), but
+ * the sidebar hangs an outline entry on every node; what opens is that branch's 'stage outline'
+ * — both outline tabs are legal; only the **anchor**'s open/close affects the whole group:
+ * - Open anchor = reload only this outline; old group tabs reopen on demand (openAnchorOutline);
+ * - Close anchor = close the whole group, no cache kept (unloadAnchoredGroups);
+ * - A stage outline is just a normal tab; open/close affects no group.
  *
- * 这条判据是被一串混乱倒逼出来的：「从别处打开文档 → 再打开其他大纲 → 关掉大纲，
- * 那份文档被弹走」——从前「凡是 outline 都算锚」，于是关掉**任何一个**节点的大纲，
- * 都会把该目标名下还开着的页签整组卷走，连刚打开的文档一起弹走。
+ * This criterion was forced by a string of confusion: 'open a document from elsewhere -> open
+ * another outline -> close the outline, that document gets bounced out'. Previously 'any outline
+ * counted as anchor', so closing **any** node's outline rolled up the whole group of tabs still
+ * open under that goal, bouncing the just-opened document along with them.
  *
- * 判据是「节点 → 目标」与「目标 → 根节点」两跳查表，两个查表函数都由调用方传进来
- * （纯函数层不认识 store）。
+ * The criterion looks up two hops, 'node -> goal' and 'goal -> root node'; both lookup functions
+ * are passed in by the caller (the pure-function layer knows no store).
  */
 export function isAnchorOutline(
   ref: TabRef,
@@ -469,9 +487,10 @@ export function isAnchorOutline(
 }
 
 /**
- * 开一枚**大纲页**（普通开法）：落进指定那一格、置前，并把它的归属当场登记
- * （查不到目标就不登记——节点刚被删的那个瞬间）。**不碰其它页签**：
- * 只有组锚才牵动整组，见 openAnchorOutline 与 isAnchorOutline。
+ * Open an **outline page** (normal open): land in the given slot, bring to front, and register
+ * its ownership on the spot (not registered when no goal is found — the moment the node was
+ * just deleted). **Touch no other tabs**: only the group anchor affects the whole group, see
+ * openAnchorOutline and isAnchorOutline.
  */
 export function openOutlineTab(
   docs: DocWorkspace,
@@ -487,8 +506,9 @@ export function openOutlineTab(
 }
 
 /**
- * 开**组锚**（目标根节点的大纲页）。组关闭后不再保留其它页签缓存，
- * 所以这里与普通大纲同一条开法：只把大纲本身打开，其它资源按需重新加载。
+ * Open the **group anchor** (the goal root node's outline page). After group close no other tab
+ * cache is kept, so this follows the same open path as a normal outline: only open the outline
+ * itself; other resources reload on demand.
  */
 export function openAnchorOutline(
   docs: DocWorkspace,
@@ -501,12 +521,13 @@ export function openAnchorOutline(
 }
 
 /**
- * 关页签之后的**组锚卸载**结算：这一批关掉的每一枚**锚**（isAnchorOutline），
- * 把该目标名下还开着的页签一并关闭——不留页签组缓存。下次再开大纲 / 智能体，
- * 页面按需重新加载。
+ * **Group anchor unload** settlement after tab close: for each **anchor** (isAnchorOutline) in
+ * this closed batch, close all other tabs still open under that goal — no tab-group cache kept.
+ * Next time the outline / agent opens, the page reloads on demand.
  *
- * `docs` 是**已经关完**的工作区（closeIn 之后的那一份），`beforeTabs` 是关之前布局顺序的
- * 全部页签——拿它找「这一批里被关掉的那几枚锚」。被关掉的若是阶段大纲，这里什么都不做。
+ * `docs` is the workspace **already closed** (the copy after closeIn); `beforeTabs` is all tabs
+ * in layout order before close — use it to find 'the few anchors closed in this batch'. If what
+ * closed was a stage outline, nothing happens here.
  */
 export function unloadAnchoredGroups(
   docs: DocWorkspace,
@@ -527,35 +548,45 @@ export function unloadAnchoredGroups(
 }
 
 /**
- * 打开一枚**节点关联的文档**（教学文档、笔记、超级文档、试卷副本、工作区内部文件）：
- * 先把它对应的「组」立起来，文档再进门。
+ * Open a **node-linked document** (teaching doc, note, super-doc, paper copy, workspace internal
+ * file): first raise its corresponding 'group', then the document enters.
  *
- * 需求原文（教学文档）：「优化文档打开，如果教学文档不是从大纲打开的，那么打开时需要查看
- * 是否已有该教学文档对应的大纲。如果存在就直接进门。如果不存在就先打开一个大纲创建 tab 组，
- * 然后再打开文档。」
- * 需求原文（工作区内部文件）：「项目中的任何文件都是内部文件……只要打开其中一个文件
- * 就会打开关联的 tab 组。」——两者是同一条规矩，所以共用一个入口。
+ * Original requirement (teaching doc): 'optimize document opening; if the teaching doc was not
+ * opened from the outline, on opening check whether the outline for that teaching doc already
+ * exists. If present, enter directly. If not, first open an outline to create the tab group, then
+ * open the document.' Original requirement (workspace internal file): 'any file in the project
+ * is an internal file … opening one file opens the associated tab group.' — same rule, so they
+ * share one entry.
  *
- * 「对应的大纲」= 目标根节点那一份（大纲是目标级的，一个目标只有一份，见 docs/learning.md），
- * 页签组关闭后不再保留缓存，所以只认**本栏此刻有没有这份大纲**：
- * - 大纲开着（任何一格）：组就在眼前——文档落进**它所在的那一格**并置前，
- *   「把该 tab 组打开」就是这一下（焦点跟着过去；那一格在分屏的另一半时也一样）；
- * - 大纲没开着：先 openAnchorOutline 把它开出来，再让文档进门；旧组里的其它页签
- *   按需重新加载，不会随大纲一起复活。
+ * 'The corresponding outline' = the goal root node's one (the outline is goal-level, one per
+ * goal, see docs/learning.md); after group close no cache is kept, so only check whether **this
+ * bar has that outline right now**:
+ * - Outline open (in any slot): the group is in sight — the document lands in **the slot it
+ *   lives in** and comes to front; 'open that tab group' is this action (focus follows; same
+ *   when that slot is the other half of a split);
+ * - Outline not open: openAnchorOutline it first, then let the document enter; other tabs in
+ *   the old group reload on demand and do not resurrect along with the outline.
  *
- * 从大纲里点进来（OutlineView 的 onOpenNode）也走这里：大纲就在焦点格、恒等落回原处，
- * 与改前一致——所以不必分辨来路，「不是从大纲打开的」那几条路（侧栏节点、面包屑、
- * 链接、导师 point、拖入的引用）才是真正被修好的。rootNodeId 拿不到时（目标刚没）
- * 退回普通开法，不把文档扣下。
+ * Coming in from the outline (OutlineView's onOpenNode) goes here too: the outline is in the
+ * focus slot and identity lands back as before, unchanged from before the refactor — so there
+ * is no need to tell apart the entry path; the 'not opened from the outline' paths (sidebar
+ * node, breadcrumb, link, tutor point, dragged reference) are the ones actually fixed. When
+ * rootNodeId cannot be obtained (goal just gone), fall back to normal open, do not hold the
+ * document.
  *
- * `into`（可选）：明确指定的落点（拖放落在哪一格）。大纲已在别格时，拖放要听用户的
- * ——文档落进他指的那一格（组可以横跨几格，见 groups/goals 的说明）；没指时跟大纲一格。
+ * `into` (optional): explicitly specified landing slot (which slot the drop lands in). When
+ * the outline is already in another slot, the drop follows the user — the document lands in
+ * the slot he pointed to (a group may span several slots, see the note in groups/goals);
+ * unspecified, it follows the outline's slot.
  */
 /**
- * 修复旧状态里「节点文档在场、但目标根大纲不在场」的孤儿页签。
+ * Repair orphan tabs in legacy state where 'the node document is present but the goal root
+ * outline is not'.
  *
- * 正常打开路径都应走 openGroupedDoc；这里再提供一次读盘兜底，覆盖历史版本留下的状态、
- * 手工改过的 state.json，以及曾经绕过分组入口的旧调用。已有根大纲的目标不会被改动。
+ * Normal open paths should go through openGroupedDoc; this provides one more read-back
+ * fallback, covering state left by historical versions, hand-edited state.json, and old
+ * callers that once bypassed the grouping entry. Goals that already have the root outline are
+ * untouched.
  */
 export function ensureAnchorOutlines(
   docs: DocWorkspace,
@@ -586,8 +617,8 @@ export function ensureAnchorOutlines(
     const anchorNodeId = rootNodeId || goalId
     next = openAnchorOutline(next, next.focus, { kind: 'outline', nodeId: anchorNodeId, goalId }, goalOfNode, Date.now())
   }
-  // 修复只补结构，不改变用户上次正在看的正文；openAnchorOutline 内部会把新锚激活，
-  // 这里把原来的 active 恢复回去，避免读盘后「只是补一个大纲，却突然打开另一份文档」。
+  // The repair only fills structure, does not change the body the user was last viewing; openAnchorOutline activates the new anchor internally,
+  // here the original active is restored, avoiding 'only filling an outline on read-back, yet suddenly opening another document'.
   for (const [groupId, active] of activeBefore) {
     if (!active) continue
     const g = groupOf(next, groupId)
@@ -607,7 +638,7 @@ export function openGroupedDoc(
   view?: DocView,
   into?: string,
 ): DocWorkspace {
-  /** 兜底落点：明确指了某一格就听它的，否则焦点格 */
+  /** Fallback landing slot: follow the explicitly specified slot if given, otherwise the focus slot */
   const fallback = into && groupOf(docs, into) ? into : docs.focus
   if (rootNodeId) {
     const gid = goalOfNode(ref.nodeId) ?? goalOfNode(rootNodeId) ?? undefined
@@ -624,10 +655,13 @@ export function openGroupedDoc(
 }
 
 /**
- * 校验并同步所有目标的结构（outline）页签：
- * 1. 一个目标全局至多存在 1 枚大纲页签；若因历史遗留或并发开出多枚（例如根节点更新前后的两枚），强制去重保留 1 枚。
- * 2. 将保留的页签身份与 nodeId 对齐到当前最新的根节点（rootNodeId || goalId）。
- * 3. 关联的激活态（group.active）与 tabOwners 同步迁移或清理；组缓存已取消。
+ * Validate and sync all goals' structure (outline) tabs:
+ * 1. At most 1 outline tab per goal globally; if history or concurrency produced several
+ *    (e.g. two around root node update), force-dedup to keep 1.
+ * 2. Align the kept tab's identity and nodeId to the current latest root node (rootNodeId ||
+ *    goalId).
+ * 3. Related active state (group.active) and tabOwners migrate or clean up in sync; group cache
+ *    is removed.
  */
 export function syncGoalOutlineTabs(
   docs: DocWorkspace,
@@ -662,7 +696,7 @@ export function syncGoalOutlineTabs(
     }
 
     if (matches.length === 0) {
-      // 组关闭后不再保留页签缓存，锚不在场就没有可迁移的东西
+      // After group close no tab cache is kept; with no anchor present there is nothing to migrate
       continue
     }
 

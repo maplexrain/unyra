@@ -1,15 +1,20 @@
 /**
- * Agent 列表侧栏：团队角色阵容的名册（导师 / 调度员 / 出卷师 / 设计师 / 调研员 / 维修员）。
- * 两种形态（variant）：
- * - side（默认）：左侧竖栏，上方是 role 名册；工作上下文列表已移到 agent 对话列表底部，
- *   这里只在名册下方保留导师的目标选择器；可整体折叠成 48px 轨（forceCollapsed 时锁定不可展开）；
- * - top：容器宽度 < 800 时由 AgentSlot 切换的顶部横栏——横排 role 按钮、
- *   右侧展示当前 role 的近况摘要，不再有折叠语义（横排本身就是收起形态）。
+ * Agent list sidebar: the roster of team roles (mentor / dispatcher / exam writer /
+ * designer / researcher / maintainer). Two variants:
+ * - side (default): left vertical rail, role roster on top; the work-context list
+ *   moved to the bottom of the agent conversation list, so below the roster only
+ *   the mentor's goal picker stays. The rail can collapse wholesale into a 48px
+ *   track (locked unexpendable when forceCollapsed);
+ * - top: a top horizontal bar switched to by AgentSlot when the container width <
+ *   800 — role buttons in a row, current role's recent summary on the right, no
+ *   collapse semantics (the row layout itself is the collapsed form).
  *
- * role 的角色标签 / 兜底图标 / 配色在 agentRoster.ts 的注册表里；名字与头像来自
- * 各自的 profile（智能体独立设置）。role 层每个 agent 只有一段会话；真正被派出去
- * 执行、需要被看见的是 work，它们显示在对应 agent 对话列表的最下方。
- * 设置入口在名册卡的**头像**上：点头像直接开这位 role 的独立设置（AgentSettingsView）。
+ * Role labels / fallback icons / palette live in agentRoster.ts's registry; name and
+ * avatar come from each profile (agent independent settings). Each role-layer agent
+ * has one conversation; what actually gets dispatched and needs to be seen is work,
+ * shown at the bottom of the matching agent's conversation list. The settings entry
+ * is on the roster card's **avatar**: clicking the avatar opens this role's
+ * standalone settings (AgentSettingsView).
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
@@ -62,44 +67,44 @@ export interface AgentRosterSidebarProps {
   mode: AgentTeamMode
   onSelectMode: (mode: AgentTeamMode) => void
   activeGoalTitle: string | null
-  /** 各声部的近况（运行点 / 表单 / 预览 / 时间 / 未读数），键 = 声部 id */
+  /** Each voice's recent activity (run slot / form / preview / time / unread count), key = voice id */
   voiceStats: Record<string, AgentVoiceStats>
-  /** 容器宽度 < 800 时强制收起且禁用展开按钮（不写入全局持久化） */
+  /** Force collapsed and disable the expand button when container width < 800 (not written to global persistence) */
   forceCollapsed?: boolean
-  /** 是否把手动折叠状态持久化到 localStorage；传送栏等临时宿主置为 false，避免影响原页签 */
+  /** Whether to persist the manual collapse state to localStorage; set false for temporary hosts such as the delivery bar, to avoid disturbing the original tabs */
   persistCollapsed?: boolean
-  /** 形态：side=左侧竖栏（默认）；top=窄宽度（容器 <800）下的顶部横栏 */
+  /** Variant: side = left vertical rail (default); top = top horizontal bar at narrow width (container <800) */
   variant?: 'side' | 'top'
-  /* ---------- 名册底部：导师目标选择器（work 列表已移到思维页右侧状态面板） ---------- */
-  /** 导师声部的作用域目标 */
+  /* ---------- Roster bottom: mentor goal picker (the work list moved to the right status panel of the thinking page) ---------- */
+  /** The mentor voice's scoped goal */
   activeGoalId?: string | null
-  /** 固定目标的页签里目标不可切换 */
+  /** Goal not switchable in a pinned-goal tab */
   goalLocked?: boolean
   goals?: LearningGoal[]
   goalTitleOf?: (goalId: string) => string
   onSelectGoal?: (goalId: string) => void
-  /** 打开某位声部**自己的**设置页签（名册卡头像与抬头那颗齿轮的入口，见 AgentSettingsView） */
+  /** Open a voice's **own** settings tab (entry on the roster card avatar and header gear, see AgentSettingsView) */
   onOpenSettings?: (agentId: AgentTeamMode) => void
-  /** 打开**全局**智能体设置（设置页签的「全局智能体」分页：跨 agent 的权限、提示词文件库） */
+  /** Open **global** agent settings (the 'Global agents' section of the settings tab: cross-agent permissions, prompt file library) */
   onOpenGlobalSettings?: () => void
-  /** 名册上的轻提示（创建外部智能体等） */
+  /** Light hint on the roster (create external agent etc.) */
   onToast?: (msg: string) => void
-  /** 各声部的自定义显示名（智能体独立设置的身份）；空串 = 用默认名 */
+  /** Each voice's custom display name (identity set in the agent's independent settings); empty string = default name */
   agentNames?: Partial<Record<AgentTeamMode, string>>
-  /** 各声部的头像 id（AGENT_AVATARS 目录）；缺省 = 默认声部图标 */
+  /** Each voice's avatar id (AGENT_AVATARS catalog); missing = default voice icon */
   agentAvatars?: Partial<Record<AgentTeamMode, string>>
-  /** 各声部的简介（profile.bio）；空 = 用注册表的职责文案 */
+  /** Each voice's bio (profile.bio); empty = registry's duty line */
   agentBios?: Partial<Record<AgentTeamMode, string>>
-  /** 名册里固定多出来的「群聊」入口：群聊只有对话列表，通道为 group */
+  /** The extra fixed 'group chat' entry in the roster: group chat has only a conversation list, channel group */
   groupActive?: boolean
   groupName?: string
-  /** 群头像的卡牌成员（取前三位叠放） */
+  /** Group avatar card members (first three stacked) */
   groupAgents?: readonly GroupAvatarAgent[]
-  /** 群聊改名；空串 = 恢复默认「群聊」 */
+  /** Group chat rename; empty string = restore default 'Group Chat' */
   onRenameGroup?: (name: string) => void
   groupPreview?: string
   onOpenGroup?: () => void
-  /** 外部智能体删除完成：上层负责关掉它的设置态、必要时切回声部 */
+  /** External agent deletion done: the upper layer closes its settings state and switches back to the voice if needed */
   onDeletedAgent?: (agentId: AgentTeamMode) => void
 }
 
@@ -138,7 +143,7 @@ export function AgentRosterSidebar({
   const [deleteTarget, setDeleteTarget] = useState<{ id: AgentTeamMode; name: string } | null>(null)
   const [listMenu, setListMenu] = useState<{ x: number; y: number } | null>(null)
   const [createBusy, setCreateBusy] = useState(false)
-  /** React 状态要等下一轮渲染才生效；同一次点击/连点里先用 ref 把重入挡住 */
+  /** React state takes another render round to take effect; within the same click / rapid clicks, a ref blocks re-entry first */
   const createBusyRef = useRef(false)
   const [renamingGroup, setRenamingGroup] = useState(false)
   const [groupDraft, setGroupDraft] = useState('')
@@ -153,7 +158,7 @@ export function AgentRosterSidebar({
     setRenamingGroup(false)
   }
 
-  /** 列表空白处右键 → 创建新智能体：目录 + 默认 profile 一起落，随后直接进它的设置页 */
+  /** Right-click empty list area → create new agent: catalog + default profile land together, then go straight into its settings page */
   const createAgent = async (): Promise<void> => {
     if (createBusyRef.current) return
     createBusyRef.current = true
@@ -178,7 +183,7 @@ export function AgentRosterSidebar({
     }
   }
 
-  /** 删除外部智能体：目录与 profile 一并清掉，然后通知上层退出它的设置态 */
+  /** Delete an external agent: clear catalog and profile together, then notify the upper layer to exit its settings state */
   const confirmDeleteAgent = async (): Promise<void> => {
     if (!deleteTarget) return
     const target = deleteTarget
@@ -213,7 +218,7 @@ export function AgentRosterSidebar({
       const meta = AGENT_ROSTER_META[id]
       const st = statsOf(id)
       const bio = agentBios?.[id]?.trim()
-      // 用户写了简介就优先显示它；导师没写时兜底当前目标，其余声部用注册表的职责一句话
+      // If the user wrote a bio, show it first; the mentor falls back to the current goal, other voices to the registry's one-line duty
       const idleSubtitle = bio || (id === 'tutor' ? activeGoalTitle || t(meta.blurb) : t(meta.blurb))
       const activityText = st.activity?.text?.trim()
       return {
@@ -234,7 +239,7 @@ export function AgentRosterSidebar({
         hasAsk: st.hasAsk,
       }
     })
-    // 外部智能体：同一条名册链，按用户数据目录里的 agent.json 动态追加；基座与内置 tutor 同面
+    // External agents: same roster chain, appended dynamically per agent.json in the user data directory; base and built-in tutor share the same surface
     const baseMeta = AGENT_ROSTER_META.tutor
     for (const agent of externalAgents) {
       const id = agent.id as unknown as AgentTeamMode
@@ -263,9 +268,10 @@ export function AgentRosterSidebar({
   }, [activeGoalTitle, agentAvatars, agentNames, agentBios, pinnedAgents, statsOf, externalAgents])
 
   /**
-   * 顶栏形态下不显示目标切换；侧栏底部保留一个紧凑目标选择器：
-   * 工作上下文列表已经挪到 agent 对话列表最下方（见 AgentPanel/useMessageList），
-   * 名册下方不再挂 work 列表，但导师的目标作用域仍需要入口。
+   * In top-bar variant no goal switch is shown; the sidebar bottom keeps a compact
+   * goal picker: the work-context list moved to the bottom of the agent conversation
+   * list (see AgentPanel/useMessageList), and no work list hangs below the roster
+   * anymore, but the mentor's goal scope still needs an entry.
    */
   const goalPicker =
     mode === 'tutor' && !goalLocked && (goals?.length ?? 0) > 1 && onSelectGoal ? (
@@ -338,8 +344,8 @@ export function AgentRosterSidebar({
     </>
   ) : null
 
-  // 顶部横栏不显示滚动条：竖向滚轮在栏内改为横向滚动，触控板横向手势保持原样。
-  // wheel 需要 non-passive 才能 preventDefault，React 的合成事件不保证这一点，所以挂原生监听。
+  // The top bar shows no scrollbar: vertical wheel becomes horizontal scroll within the bar; trackpad horizontal gestures stay as-is.
+  // wheel needs non-passive to preventDefault; React's synthetic events do not guarantee that, so a native listener is mounted.
   useEffect(() => {
     if (variant !== 'top') return
     const el = topBarRef.current
@@ -353,8 +359,8 @@ export function AgentRosterSidebar({
     return () => el.removeEventListener('wheel', onWheel)
   }, [variant])
 
-  // 顶部栏形态（容器宽度 < 800 时切换）：横排声部按钮 + 当前声部的近况。
-  // 没有折叠语义——横排本身就是收起形态（data-roster-top 供样式与测试识别）。
+  // Top-bar variant (switched at container width < 800): row of voice buttons + current voice's recent activity.
+  // No collapse semantics — the row itself is the collapsed form (data-roster-top for styles and tests to identify).
   if (variant === 'top') {
     const activeAgent = agents.find((item) => item.id === mode) ?? agents[0]!
     return (
@@ -462,7 +468,7 @@ export function AgentRosterSidebar({
             <Settings2 size={14} />
           </button>
         )}
-        {/* 当前声部的近况：预览与未读数，行内截断（窄宽度下的信息位） */}
+        {/* Current voice's recent activity: preview and unread count, truncated inline (the info slot under narrow widths) */}
         <span className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-1.5">
           <span
             title={groupActive ? groupPreview : activeAgent.subtitle}
@@ -645,7 +651,7 @@ export function AgentRosterSidebar({
         </div>
       </header>
 
-      {/* 声部名册：只放名册卡；各声部的工作上下文统一挂在对话列表最下方 */}
+      {/* Voice roster: only roster cards live here; each voice's working context hangs at the bottom of the conversation list */}
       <div
         role="tablist"
         aria-orientation="vertical"
@@ -751,7 +757,7 @@ export function AgentRosterSidebar({
                     : 'border-transparent text-ink-soft hover:border-line/60 hover:bg-card/55 hover:text-ink')
                 }
               >
-                {/* 头像即设置入口：点它开**这位自己**的设置页签（kind = agentProfile，与设置页的「全局智能体」分页两份数据） */}
+                {/* Avatar is the settings entry: clicking it opens this agent's own settings tab (kind = agentProfile; separate data from the 'global agents' tab in the settings page) */}
                 {onOpenSettings ? (
                   <button
                     type="button"
@@ -834,7 +840,7 @@ export function AgentRosterSidebar({
                   onClick={() => onSelectMode(item.id)}
                   className="flex min-w-0 flex-1 items-center gap-3 text-left"
                 >
-              {/* 联系人信息：名称、角色标签、最近时间与消息预览 */}
+              {/* Contact info: name, role tag, last time and message preview */}
               <span className="min-w-0 flex-1">
                 <span className="flex items-center justify-between gap-1.5">
                   <span className="flex min-w-0 items-center gap-1.5">
@@ -889,7 +895,7 @@ export function AgentRosterSidebar({
       {goalPicker ? <div className="shrink-0 border-t border-line/50 p-2.5">{goalPicker}</div> : null}
         </div>
       )}
-      {/* 智能体卡片右键菜单 */}
+      {/* Agent card context menu */}
       <AgentContextMenu
         menu={contextMenu}
         isPinned={contextMenu ? pinnedAgents.has(contextMenu.agentId) : false}

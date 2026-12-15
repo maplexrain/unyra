@@ -12,34 +12,44 @@ import { initDoubleShiftListener } from '../../../lib/doubleShiftListener'
 import { t } from '../../../i18n'
 
 /**
- * 全局 Vim 冒号命令输入栏——**唯一的命令输入框**，编辑页与非编辑页同一组件：
+ * Global Vim colon-command input bar — the **single command input box**, same
+ * component on edit pages and non-edit pages:
  *
- * 1. 非编辑页面按 Shift+: 唤起；编辑器里的 `:` 也被接管到这（见 lib/commandBarFocus 的桥，
- *    '/' 搜索提示仍走 CodeMirror 原生面板）；
- * 2. 前缀联想：候选（命令 + 一句话描述）列在下方，方向键选择，输入框里用**幽灵文字**
- *    预览补全后的样子，Tab 一次补全；
- * 3. 按 Enter 执行（提示符模式下把文本交回编辑器的 vim 命令行）；Esc / 空输入按回格 /
- *    点遮罩 / 焦点溜出弹层都收口——提示符模式下收口一律**取消**，把 vim 的命令行状态
- *    还回去（不然编辑器卡在「命令行开着」，按键全部落空，正是「忘切输入框」的冲突）；
- * 4. 位置定于距顶 10vh 居中微光卡片（2026-12-05 从 14vh 再上移一档：候选列表会把卡片
- *    往下撑，14vh 时最后几行容易压到窗口下沿），与编辑器视觉统一。
+ * 1. On non-edit pages invoke with Shift+: the editor's `:` is also taken over
+ *    here (see lib/commandBarFocus's bridge; the '/' search prompt still goes
+ *    through CodeMirror's native panel);
+ * 2. Prefix suggestion: candidates (command + one-line description) listed below,
+ *    navigate with arrow keys, the input box previews the completed form in
+ *    **ghost text**, Tab completes once;
+ * 3. Enter executes (in prompt mode, hands the text back to the editor's vim
+ *    command line); Esc / empty input backspace / clicking the mask / focus
+ *    slipping out all close it — in prompt mode closing always **cancels**,
+ *    returning the vim command-line state (otherwise the editor sticks at
+ *    'command line open', all keypresses fall through — exactly the 'forgot to
+ *    switch input box' conflict);
+ * 4. Positioned as a centered faint-glow card 10vh from the top (moved up another
+ *    step from 14vh on 2026-12-05: the candidate list pushes the card down, and
+ *    at 14vh the last rows easily pressed against the window bottom edge),
+ *    visually unified with the editor.
  */
 export default function GlobalVimCommandBar() {
   const [open, setOpen] = useState(false)
   const [mode, setMode] = useState<':' | '/' | '?'>(':')
   const [value, setValue] = useState('')
   /**
-   * 编辑器 Vim 命令行的**交回通道**：有它 = 这一次输入是编辑器里的 `:` 或 `/`、`?` 唤起的（提示符模式）。
-   * Enter 时把最终文本交回 vim 执行（processCommand → 注册的 Ex 命令或搜索），命令栏不重复执行；
-   * 取消时交回 undefined（桥那头借 vim 自己的 Esc 分支清状态）。
+   * The **hand-back channel** for the editor's Vim command line: present = this
+   * input was invoked by `:` or `/`, `?` in the editor (prompt mode). On Enter,
+   * hand the final text back to vim to execute (processCommand → registered Ex
+   * command or search); the command bar does not execute it twice. On cancel, hand
+   * back undefined (the bridge side uses vim's own Esc branch to clear state).
    */
   const finishRef = useRef<((input?: string) => void) | null>(null)
-  /** 实时输入同步通道：搜索模式下输入时实时通知 Vim/浏览模式高亮与定位 */
+  /** Live input sync channel: in search mode, notify Vim/browse-mode highlight and location in real time as you type */
   const queryChangeRef = useRef<((input: string) => void) | null>(null)
   const inputRef = useRef<HTMLInputElement | null>(null)
-  /** 正在关闭标记：提交或关闭过程中防止 handleInputBlur 触发无实参的 close(false) 清空搜索状态 */
+  /** Closing-in-progress marker: prevent handleInputBlur from firing a no-arg close(false) that clears search state during submit or close */
   const closingRef = useRef(false)
-  /** open 的镜像（窗口键盘监听里要用）：开着就不再响应 Shift+:，别把挂着的 vim 提示符冲掉 */
+  /** Mirror of open (used in the window keyboard listener): while open, do not respond to Shift+: again, and do not wash away the attached vim prompt */
   const openRef = useRef(false)
   useEffect(() => {
     openRef.current = open
@@ -48,12 +58,12 @@ export default function GlobalVimCommandBar() {
     }
   }, [open])
 
-  // 全局双击 Shift 键检测唤起 :open 模式
+  // Global double-Shift detection to invoke :open mode
   useEffect(() => {
     return initDoubleShiftListener()
   }, [])
 
-  /* ---------- 搜索模式（/ 与 ?）、:open 目标、:terminal 类型与 :calc 类型判断 ---------- */
+  /* ---------- Search mode (/ and ?), :open target, :terminal type and :calc type detection ---------- */
   const isSearchMode = mode === '/' || mode === '?'
   const openMatch = !isSearchMode && value.match(/^:?\s*(?:open\b\s*(.*)|o\s+(.*))$/i)
   const isOpenMode = !isSearchMode && Boolean(openMatch)
@@ -79,18 +89,19 @@ export default function GlobalVimCommandBar() {
     return filterCalcOptions(calcArg)
   }, [isCalcMode, calcArg])
 
-  /* ---------- 前缀联想：候选与幽灵补全 ---------- */
+  /* ---------- Prefix suggestion: candidates and ghost completion ---------- */
   const matches = useMemo(
     () => (isOpenMode || isTerminalMode || isCalcMode || isSearchMode ? [] : matchVimCommands(value)),
     [isOpenMode, isTerminalMode, isCalcMode, isSearchMode, value]
   )
   const [selected, setSelected] = useState(-1)
-  /** 幽灵预览的目标项：方向键选中的那一个；没选过就看第一个候选 */
+  /** Ghost preview target: the one selected with arrow keys; if none selected, take the first candidate */
   const ghostIdx = selected >= 0 && selected < matches.length ? selected : matches.length ? 0 : -1
   const ghostItem: VimCommandInfo | null = ghostIdx >= 0 ? (matches[ghostIdx] ?? null) : null
   /**
-   * 幽灵文字：只补第一个 token（命令名），参数是自由文本不猜。
-   * 支持前缀带冒号 `:` 的情形对齐补全。
+   * Ghost text: complete only the first token (command name); arguments are free
+   * text, not guessed. Supports aligned completion when the prefix carries a
+   * colon `:`.
    */
   const ghostText = (() => {
     if (isOpenMode || isTerminalMode || isCalcMode || isSearchMode) return null
@@ -102,10 +113,10 @@ export default function GlobalVimCommandBar() {
     return ghostItem.cmd.slice(typed.length)
   })()
 
-  // 全局键盘监听 Shift+: 唤起（编辑器内的 : 走 commandBarFocus 的桥，不经这里）
+  // Global keyboard listener Shift+: invokes (the editor's : goes through commandBarFocus's bridge, not here)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // 忽略正在打字的原生可编辑元素
+      // Ignore native editable elements currently being typed in
       const target = e.target as HTMLElement | null
       const isInput =
         target &&
@@ -116,7 +127,7 @@ export default function GlobalVimCommandBar() {
 
       if (isInput) return
 
-      // 如果当前界面已经有 CodeMirror 原生的 vim 命令面板正在展示，交由 CodeMirror 原生处理
+      // If a CodeMirror native vim command panel is already shown, hand it over to CodeMirror native handling
       if (document.querySelector('.cm-vim-panel input')) {
         return
       }
@@ -125,8 +136,8 @@ export default function GlobalVimCommandBar() {
       if (isColon && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault()
         e.stopPropagation()
-        // 已经开着就不重开：重开会把 finishRef 清掉，编辑器 vim 还挂着等待的命令行
-        // 却再也等不到交回（焦点与 vim 状态从此打架）。开着时 : 不做事。
+        // Do not reopen if already open: reopening would clear finishRef, and the editor's vim still holds the waiting command line
+        // but never gets the hand-back afterward (focus and vim state fight from then on). While open, : does nothing.
         if (openRef.current) return
         setMode(':')
         setValue('')
@@ -140,7 +151,7 @@ export default function GlobalVimCommandBar() {
     return () => window.removeEventListener('keydown', handleKeyDown, true)
   }, [])
 
-  // 登记唤起通道（编辑器 : 桥、以及将来任何想唤起命令栏的调用方都走它）
+  // Register the invocation channel (editor : bridge, and any future caller that wants to invoke the command bar, all go through it)
   useEffect(() => {
     setGlobalCommandBarOpener((opts) => {
       let m: ':' | '/' | '?' = opts?.mode ?? ':'
@@ -165,7 +176,7 @@ export default function GlobalVimCommandBar() {
     return () => setGlobalCommandBarOpener(null)
   }, [])
 
-  // 弹窗打开后自动聚焦并保持背景正文选区样式
+  // After the popup opens, autofocus and keep the background body selection style
   useEffect(() => {
     if (open) {
       preserveCurrentSelection()
@@ -178,7 +189,7 @@ export default function GlobalVimCommandBar() {
     }
   }, [open])
 
-  // 实时匹配 (Incremental Search)：输入改变时实时高亮与滚动定位
+  // Live match (Incremental Search): highlight and scroll-locate in real time as input changes
   useEffect(() => {
     if (!open) return
     if (mode === '/' || mode === '?') {
@@ -190,7 +201,7 @@ export default function GlobalVimCommandBar() {
       } else {
         browseVimSearch.clear()
       }
-      // 保持输入框聚焦，防止在增量搜索期间因 DOM 变更丢失输入焦点
+      // Keep the input box focused; prevent losing input focus during incremental search due to DOM changes
       if (inputRef.current && document.activeElement !== inputRef.current) {
         inputRef.current.focus({ preventScroll: true })
       }
@@ -198,10 +209,13 @@ export default function GlobalVimCommandBar() {
   }, [open, mode, value])
 
   /**
-   * 收口：无论从哪条路退出（Esc、空回格、点遮罩、焦点溜走），都走这一份。
-   * **提示符模式下收口 = 取消**：把 undefined 交回桥，桥借 vim 自己的 Esc 分支清掉
-   * 命令行状态、把焦点还给编辑器——少了这一步，用户点一下别处，vim 就卡在
-   * 「命令行开着」的状态里，后续按键全部落空（这正是「忘了切输入框」的冲突来源）。
+   * Close: whichever exit path (Esc, empty backspace, mask click, focus slip),
+   * all go through this copy. **Closing in prompt mode = cancel**: hand
+   * undefined back to the bridge; the bridge uses vim's own Esc branch to clear
+   * the command-line state and return focus to the editor — without this step,
+   * one click elsewhere leaves vim stuck at 'command line open', and subsequent
+   * keypresses all fall through (this is the source of the 'forgot to switch
+   * input box' conflict).
    */
   const close = (committed = false) => {
     closingRef.current = true
@@ -213,9 +227,9 @@ export default function GlobalVimCommandBar() {
         finish?.(undefined)
       }
     } catch {
-      // 取消路径不抛：vim 那头自己兜底
+      // The cancel path does not throw: vim on its side handles the fallback
     }
-    // 未确认提交的取消关闭时，清除浏览模式实时搜索高亮
+    // On cancel-close without a confirmed submit, clear browse-mode live search highlight
     if (!committed) {
       browseVimSearch.clear()
     }
@@ -226,9 +240,11 @@ export default function GlobalVimCommandBar() {
   }
 
   /**
-   * 焦点逃逸护栏：
-   * 外部点击由 handleOutsidePointer 负责安全收口，Esc 键由 handleKeyDown 负责退出；
-   * 这里不主动强制 close()，避免在输入增量匹配或 DOM 联动时因微小焦点抖动误关面板。
+   * Focus-escape guard:
+   * outside clicks are safely closed by handleOutsidePointer, the Esc key exits
+   * by handleKeyDown; here we do not actively force close(), to avoid
+   * accidentally closing the panel on a tiny focus jitter during incremental
+   * matching or DOM linkage.
    */
   const handleInputBlur = (_e: React.FocusEvent<HTMLInputElement>) => {
     if (closingRef.current) return
@@ -237,7 +253,7 @@ export default function GlobalVimCommandBar() {
   const activeMatchRef = useRef<HTMLButtonElement | null>(null)
   const barRef = useRef<HTMLDivElement | null>(null)
 
-  // 点击外部收起命令框（无全屏背景遮罩时，保证点击任意外部区域均自然收起并允许交互）
+  // Click outside to collapse the command box (without a fullscreen background mask, guarantee any outside click collapses naturally and stays interactive)
   useEffect(() => {
     if (!open) return
     const handleOutsidePointer = (e: MouseEvent | TouchEvent) => {
@@ -268,8 +284,10 @@ export default function GlobalVimCommandBar() {
     }
 
     /*
-     * 空输入按回格 = 不想打命令了：顺手退出（与 Vim 命令行空输入按 Backspace 中止同一直觉）。
-     * 输入法组字中的回格是在删组字内容，不算退出（isComposing 放行）。
+     * Empty input on backspace = no command to type: exit along the way (same
+     * intuition as aborting an empty Vim command line with Backspace). A backspace
+     * while composing with the IME deletes composed text, not an exit (isComposing
+     * lets it through).
      */
     if (e.key === 'Backspace' && !e.nativeEvent.isComposing && value.length === 0) {
       e.preventDefault()
@@ -278,7 +296,7 @@ export default function GlobalVimCommandBar() {
       return
     }
 
-    // 方向键与 Ctrl+Vim 导航键（Ctrl+J 向下、Ctrl+K 向上）在候选里切换，选中的选项自动滚入可视区
+    // Arrow keys and Ctrl+Vim nav keys (Ctrl+J down, Ctrl+K up) switch among candidates; the selected option scrolls into view automatically
     const isDown = e.key === 'ArrowDown' || (e.ctrlKey && (e.key === 'j' || e.key === 'J'))
     const isUp = e.key === 'ArrowUp' || (e.ctrlKey && (e.key === 'k' || e.key === 'K'))
 
@@ -313,7 +331,7 @@ export default function GlobalVimCommandBar() {
       }
     }
 
-    // Tab：把幽灵预览的那份补全落进输入框（补完命令名，留一个空格好接参数）
+    // Tab: drop the ghost-preview completion into the input box (command name completed, leave a space for arguments)
     if (e.key === 'Tab' && ghostItem && ghostText !== null) {
       e.preventDefault()
       e.stopPropagation()
@@ -326,7 +344,7 @@ export default function GlobalVimCommandBar() {
       e.preventDefault()
       e.stopPropagation()
 
-      // 搜索模式（/ 与 ?）：直接调用浏览模式搜索或交回编辑器
+      // Search mode (/ and ?): call browse-mode search directly or hand back to the editor
       if (isSearchMode) {
         const query = value.trim()
         if (isPrompt) {
@@ -346,7 +364,7 @@ export default function GlobalVimCommandBar() {
         return
       }
 
-      // :open / :o 模式直接执行选中的目标（执行后立刻关闭）
+      // :open / :o mode executes the selected target directly (closes immediately after)
       if (isOpenMode) {
         if (openTargets.length > 0) {
           const idx = selected >= 0 && selected < openTargets.length ? selected : 0
@@ -357,7 +375,7 @@ export default function GlobalVimCommandBar() {
         return
       }
 
-      // :terminal 模式直接执行选中的终端类型
+      // :terminal mode executes the selected terminal type directly
       if (isTerminalMode) {
         const option = termOptions[selected >= 0 && selected < termOptions.length ? selected : 0]
         const shellArg = option ? option.kind : termArg.trim()
@@ -366,7 +384,7 @@ export default function GlobalVimCommandBar() {
         return
       }
 
-      // :calc 模式直接执行选中的计算器类型
+      // :calc mode executes the selected calculator type directly
       if (isCalcMode) {
         const option = calcOptions[selected >= 0 && selected < calcOptions.length ? selected : 0]
         const modeArg = option ? option.kind : calcArg.trim()
@@ -375,7 +393,7 @@ export default function GlobalVimCommandBar() {
         return
       }
 
-      // 方向键选中的候选 ≠ 已输文本时，Enter 提交的就是幽灵预览的那份（看到的即所得）
+      // When the arrow-key-selected candidate ≠ entered text, Enter submits the ghost-preview copy (what you see is what you get)
       const typedCmd = value.replace(/^:+/, '').trim()
       const picked =
         selected >= 0 && ghostItem && ghostItem.cmd.toLowerCase() !== typedCmd.toLowerCase()
@@ -387,20 +405,20 @@ export default function GlobalVimCommandBar() {
         return
       }
       if (isPrompt) {
-        // 编辑器的 : ：交回 vim 执行。立刻关闭
+        // Editor's : hand back to vim to execute. Close immediately
         const finish = finishRef.current
         finishRef.current = null
         queryChangeRef.current = null
         try {
           finish?.(cmd)
         } catch {
-          // vim 对坏输入自己兜底
+          // vim handles bad input on its own
         }
         close(true)
         return
       }
 
-      // 非编辑器模式：立即关闭弹层并执行命令
+      // Non-editor mode: close the popup immediately and execute the command
       close(true)
       executeVimCommand(cmd)
     }
@@ -417,7 +435,7 @@ export default function GlobalVimCommandBar() {
     try {
       target.action()
     } catch {
-      // 容错
+      // Fault tolerance
     }
   }
 
@@ -434,7 +452,7 @@ export default function GlobalVimCommandBar() {
         ref={barRef}
         className="pointer-events-auto flex w-[min(680px,calc(100vw-48px))] flex-col rounded-2xl bg-[color-mix(in_srgb,var(--color-card,#161722)_96%,transparent)] backdrop-blur-2xl border border-line-strong/60 dark:border-white/15 shadow-[0_24px_64px_-8px_rgba(0,0,0,0.65),0_0_0_1px_rgba(255,255,255,0.06)] overflow-hidden animate-in fade-in zoom-in-95 duration-150"
         onMouseDown={(e) => {
-          // 点击候选按钮或内联空白时，阻止输入框产生非预期失焦
+          // When clicking a candidate button or inline blank, prevent the input box from losing focus unexpectedly
           if (
             e.target !== inputRef.current &&
             (e.target as HTMLElement).tagName !== 'BUTTON' &&
@@ -498,7 +516,7 @@ export default function GlobalVimCommandBar() {
               }
               className="w-full bg-transparent text-ink placeholder:text-ink-faint/70 outline-none font-mono text-[14px] border-none p-0 focus:ring-0 leading-normal"
             />
-            {/* 幽灵补全预览 */}
+            {/* Ghost completion preview */}
             {ghostText !== null && (
               <span
                 aria-hidden="true"
@@ -512,7 +530,7 @@ export default function GlobalVimCommandBar() {
         </div>
 
         {/*
-          下拉内容：:open / :o 下拉候选列表 vs :terminal 下拉候选 vs 普通 Vim 命令补全列表
+          Dropdown content: :open / :o candidate list, :terminal candidates, or the plain Vim command completion list
         */}
         {isOpenMode ? (
           <VimOpenDropdown
@@ -579,7 +597,7 @@ export default function GlobalVimCommandBar() {
           )
         )}
 
-        {/* 底部快捷键操作指引 */}
+        {/* Bottom shortcut-key guide */}
         <div className="flex items-center justify-between px-4 py-2 border-t border-line/30 bg-card/35 text-[11px] text-ink-faint select-none">
           <div className="flex items-center gap-3">
             <span>

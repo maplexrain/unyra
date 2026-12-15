@@ -1,8 +1,10 @@
 /**
- * 思维导图节点自定义颜色的领域层定义：调色板 + 色名合法性。
+ * Domain-layer definition for custom mind-map node colors: palette plus color-name
+ * validity.
  *
- * 数据归一化（`learn/store/normalize`）与渲染都必须认同一套色名，因此色值表放在领域层，
- * 组件只负责画。这里不依赖 React / 旧分池。
+ * Data normalization (`learn/store/normalize`) and rendering must agree on one set of
+ * color names, so the value table lives in the domain layer; components only draw. This
+ * layer does not depend on React or the old pooling.
  */
 
 export interface TintSwatch {

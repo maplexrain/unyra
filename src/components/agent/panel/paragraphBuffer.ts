@@ -1,16 +1,20 @@
 /**
- * 消息正文分段缓冲切分。
+ * Message body paragraph buffering and splitting.
  *
- * 优化点：
- * 1. 分段缓冲渲染：在流式生成期间，内容每累加一段（换行符分割段落）就解析输出一段；
- * 2. 块级完整性：代码围栏（``` / ~~~）、独立 KaTeX 公式块（$$）、Markdown 表格（|...|）
- *    以及引用块（>）内部的换行被完整保护，不被误切；
- * 3. 独立性：每个段落是独立的渲染单元，新段落追加时历史段落 0 重渲染；
- * 4. 渐进动效：新段落挂载时带有 CSS 不透明度与轻微位移进场动画。
+ * Optimizations:
+ * 1. Buffered paragraph rendering: during streaming, each accumulated paragraph (split by
+ *    newline) parses and outputs a segment;
+ * 2. Block integrity: code fences (``` / ~~~), standalone KaTeX blocks ($$), Markdown
+ *    tables (|...|) and blockquotes (>) keep their internal newlines intact, not split by
+ *    mistake;
+ * 3. Independence: each paragraph is a standalone render unit; appending a new paragraph
+ *    re-renders historical paragraphs zero times;
+ * 4. Progressive animation: a newly mounted paragraph enters with CSS opacity and a slight
+ *    offset animation.
  */
 
 export interface SplitParagraphOptions {
-  /** 是否处于流式生成中。若为 true，末尾尚未遇到换行符的半句会留在缓冲区中，等待后续 token 凑成整段 */
+  /** Whether streaming is in progress. If true, the trailing half-sentence without a newline stays in the buffer, waiting for later tokens to form a whole paragraph */
   streaming?: boolean
 }
 
@@ -20,7 +24,7 @@ const FENCE_CLOSE_REGEX = /^(\s*)(`{3,}|~{3,})\s*$/
 export function splitParagraphs(text: string, options?: SplitParagraphOptions): string[] {
   if (!text) return []
   const streaming = options?.streaming ?? false
-  // 统一回车换行符
+  // Normalize carriage return / line feed
   const normalized = text.replace(/\r\n/g, '\n')
   const lines = normalized.split('\n')
   const hasTrailingNewline = normalized.endsWith('\n')
@@ -37,10 +41,10 @@ export function splitParagraphs(text: string, options?: SplitParagraphOptions): 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]
     const isLast = i === lines.length - 1
-    // 如果是最后一行，且处于流式中，且文本末尾没有换行符，说明该行还在生成中，尚未成段
+    // If this is the last line, still streaming, and there is no trailing newline, the line is still being generated and has not formed a paragraph
     const isLineComplete = !isLast || !streaming || hasTrailingNewline
 
-    // 1. 处于代码围栏内部
+    // 1. Inside a code fence
     if (inCode) {
       current.push(line)
       const closeMatch = line.match(FENCE_CLOSE_REGEX)
@@ -54,7 +58,7 @@ export function splitParagraphs(text: string, options?: SplitParagraphOptions): 
       continue
     }
 
-    // 2. 处于独立 KaTeX 公式块内部 ($$)
+    // 2. Inside a standalone KaTeX block ($$)
     if (inMath) {
       current.push(line)
       if (line.trim() === '$$') {
@@ -67,7 +71,7 @@ export function splitParagraphs(text: string, options?: SplitParagraphOptions): 
       continue
     }
 
-    // 3. 代码围栏开启
+    // 3. Code fence opens
     const openFenceMatch = line.match(FENCE_START_REGEX)
     if (openFenceMatch) {
       if (current.length > 0) {
@@ -81,7 +85,7 @@ export function splitParagraphs(text: string, options?: SplitParagraphOptions): 
       continue
     }
 
-    // 4. 独立公式块开启
+    // 4. Standalone formula block opens
     if (line.trim() === '$$') {
       if (current.length > 0) {
         segments.push(current.join('\n'))
@@ -92,7 +96,7 @@ export function splitParagraphs(text: string, options?: SplitParagraphOptions): 
       continue
     }
 
-    // 5. 空行（段落分隔）：终结当前积攒的内容
+    // 5. Blank line (paragraph separator): end the currently accumulated content
     if (line.trim() === '') {
       if (current.length > 0) {
         segments.push(current.join('\n'))
@@ -103,7 +107,7 @@ export function splitParagraphs(text: string, options?: SplitParagraphOptions): 
       continue
     }
 
-    // 6. Markdown 表格行 (|...|)
+    // 6. Markdown table row (|...|)
     const isTableRow = line.trim().startsWith('|') && line.trim().endsWith('|')
     if (isTableRow) {
       if (!inTable && current.length > 0) {
@@ -119,7 +123,7 @@ export function splitParagraphs(text: string, options?: SplitParagraphOptions): 
       current = []
     }
 
-    // 7. 引用行 (>...)
+    // 7. Blockquote line (>...)
     const isQuoteRow = line.trim().startsWith('>')
     if (isQuoteRow) {
       if (!inQuote && current.length > 0) {
@@ -135,14 +139,14 @@ export function splitParagraphs(text: string, options?: SplitParagraphOptions): 
       current = []
     }
 
-    // 8. 缩进延续行（列表或代码缩进），与上一行保持同一块
+    // 8. Indented continuation line (list or code indent), kept in the same block as the previous line
     const isIndented = /^(\s{2,}|\t)\S/.test(line)
     if (isIndented && current.length > 0) {
       current.push(line)
       continue
     }
 
-    // 9. 普通单行 / 段落
+    // 9. Ordinary single line / paragraph
     if (current.length > 0) {
       segments.push(current.join('\n'))
       current = []
@@ -154,7 +158,7 @@ export function splitParagraphs(text: string, options?: SplitParagraphOptions): 
     }
   }
 
-  // 流式结束（或静态历史消息），把缓冲区内残余内容全部作为最后一段输出
+  // Streaming ends (or static history messages): flush all remaining buffer content as the last paragraph
   if (!streaming && current.length > 0) {
     segments.push(current.join('\n'))
   }

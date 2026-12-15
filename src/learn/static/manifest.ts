@@ -1,21 +1,23 @@
-/** 这个文件负责什么：资源清单的序列化与反序列化——manifestText 写出、parseManifest 读回（认不出的条目丢掉，不猜）。 */
+/** This file owns: resource manifest serialization and deserialization — manifestText writes, parseManifest reads back (unrecognized entries dropped, not guessed). */
 
 import { typeOfExt } from './ext'
 import type { StaticResource } from './types'
 
 /**
- * 资源目录名与清单文件名的常量在 files.ts——那里是磁盘布局的唯一出处，
- * 而且顶层读循环依赖那一侧的绑定会在某些求值顺序下直接 TDZ 崩掉（见那边的说明）。
+ * Constants for the resource directory name and manifest file name live in files.ts —
+ * that is the single source of the on-disk layout; and reading the circular-dependency
+ * bindings on that side from the top level would directly TDZ-crash under some evaluation
+ * orders (see the note there).
  */
-/** 清单版本；结构变了才好迁移 */
+/** Manifest version; so migration can proceed when the structure changes */
 export const MANIFEST_VERSION = 1
 
-/* ---------- 清单（序列化） ---------- */
+/* ---------- Manifest (serialization) ---------- */
 
 export const manifestText = (resources: StaticResource[]): string =>
   JSON.stringify({ version: MANIFEST_VERSION, resources }, null, 2) + '\n'
 
-/** 清单字段可能被人手改过；认不出来的项直接丢掉，不猜 */
+/** Manifest fields may be hand-edited; unrecognized entries are dropped directly, not guessed */
 function normalizeResource(raw: unknown): StaticResource | null {
   if (!raw || typeof raw !== 'object') return null
   const r = raw as Record<string, unknown>
@@ -28,7 +30,7 @@ function normalizeResource(raw: unknown): StaticResource | null {
     uuid,
     name: typeof r.name === 'string' && r.name.trim() ? r.name.trim() : uuid.slice(0, 8),
     ext,
-    // 类型一律由后缀推：手改过的清单里 type 最容易写错，而后缀是文件的客观事实
+    // Type is inferred from the extension everywhere: in a hand-edited manifest type is the most easily written wrong, while the extension is an objective fact of the file
     type: typeOfExt(ext),
     description: typeof r.description === 'string' ? r.description : '',
     createdAt: createdAt || num(r.updatedAt),
@@ -38,7 +40,7 @@ function normalizeResource(raw: unknown): StaticResource | null {
   }
 }
 
-/** 一份资源列表（来自磁盘清单或导入数据）→ 合法条目；认不出的丢掉，不猜 */
+/** A resource list (from on-disk manifest or imported data) → valid entries; unrecognized dropped, not guessed */
 export function normalizeResourceList(raw: unknown): StaticResource[] {
   if (!Array.isArray(raw)) return []
   return raw.map(normalizeResource).filter((r): r is StaticResource => r !== null)

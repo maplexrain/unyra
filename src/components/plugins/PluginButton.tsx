@@ -1,14 +1,17 @@
 /**
- * 顶栏「插件」按钮：悬停列出所有已启用的插件，点一项打开它的页面页签；
- * 插件注册的命令以小字条目排在它下面，点一下直接执行。
+ * Top-bar 'Plugins' button: on hover it lists all enabled plugins; clicking one opens its
+ * page tab; plugin-registered commands appear as small entries below it, executed directly
+ * on click.
  *
- * 按钮只读插件管理器，不持有插件状态；开页签的动作由宿主经 onOpenPage 传进来。
- * 它同时把 onOpenPage 注册给 lib/pluginHost，供插件内部的 pages.open 使用。
+ * The button only reads the plugin manager, holding no plugin state; opening a tab is handed
+ * in by the host through onOpenPage. It also registers onOpenPage with lib/pluginHost, for
+ * the plugin's internal pages.open to use.
  *
- * 开合时序走 useHoverMenu（与工具菜单同一个钩子）：指针离开后延后一点再收，
- * 面板在按钮下方有一道 pt-1.5 的承接区。早先这里是「一离开就立刻关」，
- * 配上进场时 scale(0.97) 的缩放，指针从按钮划到面板的途中会短暂落在两者之外，
- * 面板就自己消失了——手感与工具菜单对不上，问题全在这条时序上。
+ * Open/close timing goes through useHoverMenu (the same hook as the tools menu): it closes a
+ * little after the pointer leaves, and the panel has a pt-1.5 landing area below the button.
+ * Earlier it closed immediately on leave; combined with the entrance scale(0.97), moving the
+ * pointer from button to panel briefly landed outside both, and the panel vanished — the feel
+ * did not match the tools menu; the problem was all in this timing.
  */
 import { useEffect, useSyncExternalStore } from 'react'
 import { Puzzle, Settings2 } from 'lucide-react'
@@ -24,9 +27,9 @@ import { pluginToast, setPluginPageOpener } from '../../lib/pluginHost'
 import { saveTab } from '../settings/tabs'
 import { t } from '../../i18n'
 
-/** 指针离开后延后这么久再收：按钮与面板之间有一道 pt-1.5 的缝（与工具菜单一致） */
+/** Close this long after the pointer leaves: there is a pt-1.5 gap between button and panel (same as the tools menu) */
 const HOVER_CLOSE_MS = 90
-/** 退场时长，与 index.css 的 .moji-wipe-corner-out 对齐 */
+/** Exit duration, aligned with .moji-wipe-corner-out in index.css */
 const PANEL_EXIT_MS = 160
 
 function usePlugins(): number {

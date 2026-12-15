@@ -1,71 +1,78 @@
 // @ts-nocheck
-/** 这个文件负责什么：界面状态（state.json）的形状与写出——「上次看到哪儿」、页签、暂存区与本地文件那一份。 */
+/** What this file owns: the shape and serialization of UI state (state.json) — 'last seen where', tabs, drafts, and the local-file copy. */
 
 import type { Drafts } from '../drafts'
 import { DEFAULT_SCHEDULE_SOUND } from '../schedule'
 import type { DocKind, DocScroll, FavoriteItem, FixSideState, LearnStore, LearnTab, LocalFile, MemoryItem, WorkflowEntry } from '../types'
 
 /**
- * 界面状态（相对用户目录的 state.json）。
+ * UI state (state.json relative to the user directory).
  *
- * 它装的是「上次看到哪儿」：当前目标 / 节点 / 对话，以及**打开着哪些页签**、
- * 拖进来过哪些本地文件。与教学文档分开存：这些不是学习数据，丢了不影响学过的东西，
- * 但不该每次启动都从头来一遍——重开应用，上次开着的几个文档还在，这是页签的意义。
+ * It holds 'last seen where': current target / node / conversation, **which tabs are open**,
+ * and which local files were dragged in. Stored separately from teaching docs: these are not
+ * learning data; losing them does not affect what was learned, but it should not restart
+ * from scratch every launch — reopening the app, the docs last open should still be there;
+ * that is what tabs are for.
  *
- * 存进来的一律是原始值，校验交给 store 的 normalizeLearnStore：手改过的 state.json
- * 指向一个已经删掉的节点，是必须有兜底的（否则启动就白屏）。
+ * Everything stored is raw values; validation goes through the store's
+ * normalizeLearnStore: a hand-edited state.json pointing to a deleted node must have a
+ * fallback (otherwise the app whitescreens on launch).
  */
 export interface LearnState {
   activeGoalId: string | null
   activeNodeId: string | null
   activeConversationId: string | null
-  /** 文档区：分组 + 分割（见 learn/groups 的 DocWorkspace） */
+  /** Document area: groups + split (see DocWorkspace in learn/groups) */
   docArea?: unknown
-  /** 旧字段：文档区只有一排页签时的平铺列表。保留只为读回旧文件（写出时不写） */
+  /** Legacy field: flat list when the document area has only one row of tabs. Kept only to read old files (not written out) */
   tabs?: LearnTab[]
-  /** 旧字段：那一排页签里激活的一个。理由同上 */
+  /** Legacy field: the active one in that row of tabs. Same reason */
   activeTab?: string | null
-  /** 暂存区：改了还没保存的正文，键是页签 id（见 learn/drafts） */
+  /** Drafts: edited but unsaved body, keyed by tab id (see learn/drafts) */
   drafts?: Drafts
-  /** 每一份文档读到哪儿了（键 = 页签 id；见 learn/types 的 DocScroll） */
+  /** How far each document was read (key = tab id; see DocScroll in learn/types) */
   docScroll?: DocScroll
-  /** 最近打开过的本地文件 */
+  /** Recently opened local files */
   localFiles?: LocalFile[]
-  /** 收藏夹：文档与网页（见 learn/favorites） */
+  /** Favorites: docs and web pages (see learn/favorites) */
   favorites?: FavoriteItem[]
-  /** 收藏分组的登记表（空组也要能存在；见 learn/favorites 的分组段） */
+  /** Registry of favorite groups (empty groups must exist; see the groups section in learn/favorites) */
   favGroups?: string[]
   /**
-   * 全局工作流（跨目标、跟着用户走；目标级的在各自目录的 workflow.json）。
-   * 曾经还存过每条工作流的思考档位（efforts），2026-10-25 删除：档位全应用只有
-   * 全局滑条一份。旧文件里的 efforts 键读回时直接忽略（见 parseDocs）。
+   * Global workflows (cross-target, follow the user; target-level ones live in each directory's
+   * workflow.json). It once also stored each workflow's effort level (efforts); removed
+   * 2026-10-25: there is only one global slider per app. The efforts key in old files is
+   * ignored on read (see parseDocs).
    */
   workflows?: { global?: WorkflowEntry[] }
   /**
-   * 记忆库里的**长期**那一半（见 learn/memory）。
+   * The **long-term** half of the memory store (see learn/memory).
    *
-   * 长期记忆跨目标、跟着用户走，不属于任何一个目标的目录，所以和全局工作流一样存在这里；
-   * 工作记忆按目标落在各自目录的 mind.json（见 buildDocs）。
+   * Long-term memory is cross-target and follows the user, so it does not belong to any target
+   * directory and lives here like global workflows; working memory lands in each target's
+   * mind.json (see buildDocs).
    */
   memory?: { long?: MemoryItem[] }
   /**
-   * 视频资源（见 learn/types 的 VideoResource）：用户级，整块存在这里。
-   * 新字段进 state.json 要同时改三处：buildState（写）/ parseDocs（搬）/ normalize（读），
-   * 少任何一处都是「写下去了、读不回来」——videos 就是在中间这层漏过。
+   * Video resources (see VideoResource in learn/types): user-level, stored whole here. Adding
+   * a new field to state.json requires changing three places at once: buildState (write) /
+   * parseDocs (move) / normalize (read); missing any one means 'written but cannot be read
+   * back' — videos is what slipped through the middle layer.
    */
   videos?: unknown
   /**
-   * 日程（见 learn/schedule）：提醒清单 + 铃声设置。同样**整块**存在这里——
-   * 它是用户级数据（不挂目标），漏一个字段就等于「写下去了、读不回来」。
+   * Schedule (see learn/schedule): reminder list + chime settings. Also stored **whole** here
+   * — it is user-level data (not tied to a target); missing a field equals 'written but
+   * cannot be read back'.
    */
   schedule?: unknown
-  /** 旧字段：页签之前，「文档区在看教学文档还是笔记」。保留只为读回旧文件 */
+  /** Legacy field: before tabs, 'whether the document area shows teaching docs or notes'. Kept only to read old files */
   activeDoc?: DocKind
-  /** agent 栏的页签（见 learn/agentTabs）。原样落盘，校验交给 normalizeLearnStore */
+  /** Agent bar tabs (see learn/agentTabs). Persisted verbatim, validation via normalizeLearnStore */
   agentTabs?: unknown
-  /** agent 栏当前激活的页签（agentTabKey 的结果） */
+  /** Agent bar's currently active tab (result of agentTabKey) */
   agentActiveTab?: unknown
-  /** Vim `:fixside` 固定外侧栏状态（原样落盘，校验交给 normalizeLearnStore） */
+  /** Vim `:fixside` side bar state (persisted verbatim, validation via normalizeLearnStore) */
   fixSide?: FixSideState
 }
 
@@ -75,48 +82,53 @@ export function buildState(store: LearnStore): Record<string, unknown> {
     activeGoalId: store.activeGoalId,
     activeNodeId: store.activeNodeId,
     activeConversationId: store.activeConversationId,
-    // 文档区（分组 + 分割，见 learn/groups）。旧版这里是平铺的 tabs / activeTab，
-    // 写出的一律是新结构；旧文件由 groups 的 normalizeDocs 在读回来的路上折成单组
+    // Document area (groups + split, see learn/groups). The old version had flat tabs / activeTab here,
+    // the written shape is always the new structure; old files are folded into a single group on the read-back path by groups' normalizeDocs
     docArea: store.docArea,
     drafts: store.drafts,
-    // 读到哪儿了：空表不写（与专注同一条纪律——空字段只会让读代码的人以为这里存过东西）
+    // Read progress: empty table is not written (same rule as focus — an empty field only makes readers think something was stored here)
     ...(Object.keys(store.docScroll ?? {}).length ? { docScroll: store.docScroll } : {}),
     localFiles: store.localFiles,
-    // 收藏夹只在真有东西时写：空清单只会让人以为收藏过什么（与 workflows 同一条纪律）
+    // Favorites are written only when non-empty: an empty list only suggests something was favorited (same rule as workflows)
     ...(store.favorites?.length ? { favorites: store.favorites } : {}),
-    // 分组登记表只在真有组时写（与 favorites 同一条纪律）
+    // Group registry written only when there are real groups (same rule as favorites)
     ...(store.favGroups?.length ? { favGroups: store.favGroups } : {}),
-    // 全局工作流没有就不写：空清单只会让人以为登记过东西（与 mind.json / method.json 同一条纪律）。
+    // Global workflows omitted when none: an empty list only suggests something was registered (same rule as mind.json / method.json).
     ...(store.workflows?.global?.length ? { workflows: { global: store.workflows.global } } : {}),
     /*
-     * 长期记忆：只在真有条目时写（与 workflows 同一条纪律——空清单只会让人以为存过什么）。
-     * 工作记忆不在这里：它按目标写在各自目录的 mind.json（见 buildDocs）。
+     * Long-term memory: written only when there are real entries (same rule as workflows — an
+     * empty list only suggests something was stored). Working memory is not here: it goes per
+     * target into each directory's mind.json (see buildDocs).
      */
     ...(store.memory?.long?.length ? { memory: { long: store.memory.long } } : {}),
-    // 日程：有条目、或铃声被改过才写（默认铃声不值得占字段；改过就得记住）
+    // Schedule: write only when there are entries, or the chime was changed (the default chime does not deserve a field; a change must be remembered)
     ...(hasSchedule(store.schedule) ? { schedule: store.schedule } : {}),
     /*
-     * 视频资源（见 learn/types 的 VideoResource）：与日程同一条纪律——有才写。
-     * **这一行曾经漏过**：资源只在内存里，一落盘就没了（用户报「选集和进度不生效」）。
-     * 新字段进 LearnStore 时记得同时补到这里，归一那头在 normalize/index。
+     * Video resources (see VideoResource in learn/types): same rule as schedule — write only
+     * when present. **This line was once missed**: resources lived only in memory and were
+     * gone on persist (users reported 'selection and progress do not take effect'). When adding
+     * a new field to LearnStore, remember to add it here; the normalize side is in
+     * normalize/index.
      */
     ...(store.videos?.length ? { videos: store.videos } : {}),
     /*
-     * agent 栏的页签：只在真有页签时写（与 favorites 同一条纪律）。
-     * 激活项跟着页签走——没有页签时的 null 是默认值，不值得占一个字段。
+     * Agent bar tabs: written only when there are real tabs (same rule as favorites). The active
+     * entry follows the tabs — the null when there are no tabs is a default, not worth a field.
      */
     ...(store.agentTabs?.length ? { agentTabs: store.agentTabs } : {}),
     ...(store.agentActiveTab ? { agentActiveTab: store.agentActiveTab } : {}),
     ...(store.fixSide ? { fixSide: store.fixSide } : {}),
-    // 随笔窗口的位置与大小：拖过一次才写（没拖过就是默认值，不占字段）
+    // Note-editor window position and size: written once dragged (no drag = default, no field)
   }
 }
 
 /**
- * 日程要不要写进 state.json：有条目，或者铃声不是默认那一档。
+ * Whether to write schedule into state.json: there are entries, or the chime is not the
+ * default.
  *
- * 与上面同一条纪律（空结构不写），但多认一个条件：日程表可以是空的，
- * 而「我把铃声换成了钟声」这件事必须记住——它只活在这份文件里。
+ * Same rule as above (empty structure omitted), with one extra condition: the schedule list
+ * may be empty, but 'I changed the chime to the bell' must be remembered — it lives only in
+ * this file.
  */
 const hasSchedule = (s?: { items: unknown[]; sound?: { preset?: string; volume?: number } }): boolean =>
   !!s &&

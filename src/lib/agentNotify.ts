@@ -1,12 +1,15 @@
 /**
- * 智能体消息提示音：偏好（开关 / 内置音色 / 音量 / 自定义音频）与播放。
+ * Agent message notification sound: preferences (on/off, built-in timbre, volume, custom audio)
+ * and playback.
  *
- * 与日程铃声分开存：
- * - 日程铃声是用户级数据（跟着目标与用户目录走，见 learn/schedule）；
- * - 这是「这台机器上怎么提醒我」的界面偏好，放 localStorage，不进课程数据。
+ * Stored separately from schedule chimes:
+ * - schedule chimes are user-level data (follow the goal and user directory, see learn/schedule);
+ * - this is the UI preference for 'how this machine alerts me', kept in localStorage, not
+ *   course data.
  *
- * 内置音色复用 scheduleSound 的合成配方，不额外带音频文件；自定义音频走
- * native.local.readMedia 读成 data URL 再播，文件被移动 / 删除时回落内置音色。
+ * Built-in timbres reuse scheduleSound's synthesis recipes and carry no extra audio files;
+ * custom audio is read via native.local.readMedia into a data URL before playing, falling back
+ * to the built-in timbre when the file is moved or deleted.
  */
 import { useSyncExternalStore } from 'react'
 import type { ScheduleSoundPreset } from '../learn/schedule'
@@ -18,11 +21,11 @@ export type AgentNotifyPreset = ScheduleSoundPreset | 'custom'
 export interface AgentNotifySettings {
   enabled: boolean
   preset: AgentNotifyPreset
-  /** 0..1；0 等于静音 */
+  /** 0..1; 0 is silent */
   volume: number
-  /** 自定义音频的绝对路径；空 = 没选 */
+  /** Absolute path to the custom audio; empty = none selected */
   customPath: string
-  /** 只用于界面显示的文件名 */
+  /** Filename for UI display only */
   customName: string
 }
 
@@ -87,7 +90,7 @@ export function setAgentNotifySettings(patch: Partial<AgentNotifySettings>): Age
   try {
     if (typeof localStorage !== 'undefined') localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
   } catch {
-    // 存不下不影响本次播放；下次启动回到默认
+    // If it cannot be persisted it does not affect this playback; next launch returns to default
   }
   for (const listener of [...listeners]) listener()
   return next
@@ -106,8 +109,8 @@ function builtinPreset(preset: AgentNotifyPreset): ScheduleSoundPreset {
 }
 
 /**
- * 播放一次。自定义音频读不到（文件没了 / 类型不支持）就回落内置音色，
- * 不让「我设了声音却永远没声」成为静默故障。
+ * Play once. If the custom audio cannot be read (file gone / unsupported type), fall back to
+ * the built-in timbre, so 'I set a sound but never hear it' does not become a silent failure.
  */
 export async function playAgentNotify(settings = loadAgentNotifySettings()): Promise<void> {
   if (!settings.enabled || settings.volume <= 0) return
@@ -121,13 +124,13 @@ export async function playAgentNotify(settings = loadAgentNotifySettings()): Pro
         return
       }
     } catch {
-      // 自动播放被拦 / 文件损坏：走内置音色
+      // Autoplay blocked / file corrupt: use the built-in timbre
     }
   }
   playScheduleSound({ preset: builtinPreset(settings.preset), volume: settings.volume })
 }
 
-/** 设置页试听：与真正收到消息时同一套播放口径 */
+/** Preview on the settings page: same playback path as a real incoming message */
 export function previewAgentNotify(settings: AgentNotifySettings): void {
   void playAgentNotify(settings)
 }

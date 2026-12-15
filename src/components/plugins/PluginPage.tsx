@@ -1,8 +1,9 @@
 /**
- * 插件页面：页签里的一块完全由插件自己控制的 React 区域。
+ * A plugin page: a React region in the tab that the plugin controls entirely itself.
  *
- * 宿主只做三件事：按 pluginId + pageId 找到插件注册的 component、给它一个可滚动
- * 容器、用错误边界兜住插件渲染异常（坏插件不该把整个工作区白屏）。
+ * The host does only three things: look up the component the plugin registered by pluginId +
+ * pageId, give it a scrollable container, and catch render exceptions with an error boundary (a
+ * broken plugin must not blank the whole workspace).
  */
 import { Component, useSyncExternalStore, type ReactNode } from 'react'
 import { Puzzle, TriangleAlert } from 'lucide-react'

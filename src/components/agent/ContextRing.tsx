@@ -1,12 +1,16 @@
 /**
- * 上下文占用圆环：挂在输入框底下那行状态里（累计 token 的右边），一眼看出这个对话有多满。
+ * Context usage ring: hangs in the status row under the composer (right of cumulative tokens),
+ * so how full this conversation is shows at a glance.
  *
- * 分子是最近一条回复的输入量（= 下一句话要送进去的规模），分母是模型的上下文窗口。
- * 窗口没填时不算百分比，只画一个灰环——宁可不显示，也不给一个看起来确定、其实错的数。
+ * The numerator is the latest reply's input amount (= the size the next message will send); the
+ * denominator is the model's context window. When the window is not filled in, no percentage is
+ * computed — only a gray ring: better to show nothing than a number that looks certain but is
+ * wrong.
  *
- * 悬停展开的浮层里给三样东西：上下文进度条、这个对话的累计 token、平均缓存命中率。
- * 平均是**按输入量加权**算的，不是各条命中率的算术平均：只发一句话的那条与读了一整篇
- * 文档的那条，权重显然不该一样。
+ * The hover-expanded popover gives three things: context progress bar, this conversation's
+ * cumulative tokens, average cache hit rate. The average is **weighted by input amount**, not the
+ * arithmetic mean of per-message hit rates: a message that sends one line and one that reads a
+ * whole document clearly should not carry the same weight.
  */
 import type { MessageUsage } from '../../agent/types'
 import { averageHitRate, contextRatio, formatPercent, formatTokens, totalUsage } from '../../lib/usage'
@@ -14,18 +18,19 @@ import { usePresence } from '../../lib/presence'
 import { t } from '../../i18n'
 
 /**
- * 圆环尺寸：外径 12、线宽 1.5。
+ * Ring size: outer diameter 12, stroke width 1.5.
  *
- * 它现在住在底部状态行里（轮数 / 速度 / 累计 token 那一排，见 PaceStrip），
- * 同行那几个图标都是 lucide 的 12px——圆环按同一个口径量，这一行才是齐的
- * （它是这一排里唯一不能按 size 缩的图形：线宽要跟着外径按比例收，16/2 收到 12/1.5）。
+ * It now lives in the bottom status row (the turns / speed / cumulative-tokens row, see
+ * PaceStrip); the icons on that row are all lucide 12px — the ring is measured by the same
+ * definition so the row lines up (it is the only shape in this row that cannot shrink by size:
+ * stroke width scales with the outer diameter, 16/2 down to 12/1.5).
  */
 const SIZE = 12
 const STROKE = 1.5
 const RADIUS = (SIZE - STROKE) / 2
 const CIRC = 2 * Math.PI * RADIUS
 
-/** 占用越高越要提醒：过半转黄，九成转红 */
+/** The higher the usage, the louder the warning: past half turns yellow, past ninety percent red */
 function ratioColor(ratio: number): string {
   if (ratio >= 0.9) return 'var(--color-seal)'
   if (ratio >= 0.5) return 'var(--color-warn)'
@@ -33,7 +38,7 @@ function ratioColor(ratio: number): string {
 }
 
 export default function ContextRing({ usages }: { usages: MessageUsage[] }) {
-  // 展开状态整个交给 usePresence：它同时管着「渲染不渲染」与进退场动画
+  // The expanded state is handed entirely to usePresence: it owns both 'render or not' and the enter/exit animation
   const { open, setOpen, mounted, closing } = usePresence(false, 150)
   const totals = totalUsage(usages)
   const ratio = totals ? contextRatio(totals) : null
@@ -43,11 +48,7 @@ export default function ContextRing({ usages }: { usages: MessageUsage[] }) {
 
   return (
     <div className="relative flex items-center" onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
-      {/*
-        可见的格子就是圆环自己的 12px（与同行的图标等高，这一行才不会被它撑高）；
-        可点的范围靠一层透明伪元素补到 24px（before:-inset-1.5）——不占布局，
-        也不会让状态行长高。
-      */}
+      {/* The visible box is the ring's own 12px (same height as the row's icons, so the row is not stretched); the clickable area is extended to 24px by a transparent pseudo-element (before:-inset-1.5) — it takes no layout space and does not make the status row grow. */}
       <button
         type="button"
         aria-label={ratio === null ? t('上下文占用未知') : t('上下文已用 {0}%', percent)}
@@ -72,7 +73,7 @@ export default function ContextRing({ usages }: { usages: MessageUsage[] }) {
         </svg>
       </button>
 
-      {/* open 与 mounted 都要：前者决定「该不该显示」，后者让退场动画有机会播完 */}
+      {/* Both open and mounted are needed: the former decides 'should it show', the latter lets the exit animation finish */}
       {open && mounted && totals && (
         <div
           className={

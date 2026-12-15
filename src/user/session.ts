@@ -2,19 +2,22 @@ import { getUser, setActiveUserScope } from './store'
 import { readSessionFile, writeSessionFile } from '../lib/storage'
 
 /**
- * 会话与登录态。
+ * Session and sign-in state.
  *
- * 本地实现：登录即「选定本机某个用户」，登出清除会话。没有密码——
- * 数据本来就都在同一台电脑上，假密码只会制造安全错觉。
+ * Local implementation: signing in means 'selecting one of this machine's users'; signing out
+ * clears the session. There is no password — the data is all on the same computer anyway, and a
+ * fake password would only create a false sense of security.
  *
- * 会话存在 **appdata**（session.json），而不是用户数据目录：它是「这台机器上
- * 现在是谁在用」的易失状态，不属于任何一位用户的数据。换个数据目录，用户列表
- * 跟着换，但没必要因此把人踢下线。
+ * The session lives in **appdata** (session.json), not the user data directory: it is volatile
+ * state for 'who is using this machine right now', not data belonging to any one user. Switching
+ * the data directory swaps the user list, but there is no need to kick the user offline for it.
  *
- * 将来接账号体系时：
- *   - 把 signIn 的入参扩展为凭据（如 { userId, password } 或 { token }）；
- *   - 由远端校验后返回用户与 token，这里只负责保存会话与设置作用域；
- *   - 导航守卫不变——它只关心「是否已登录」，与凭据形式无关（见 lib/route）。
+ * When the account system is integrated later:
+ *   - extend signIn's arguments to credentials (e.g. { userId, password } or { token });
+ *   - the remote side validates and returns the user and token; this layer only saves the
+ *     session and sets the scope;
+ *   - route guards are unchanged — they only care whether the user is signed in, independent of
+ *     the credential form (see lib/route).
  */
 
 export interface Session {
@@ -22,10 +25,10 @@ export interface Session {
   signedInAt: number
 }
 
-/** 内存中的会话；signIn / signOut / restoreSession 维护 */
+/** In-memory session; maintained by signIn / signOut / restoreSession */
 let current: Session | null = null
 
-/* ---------- 持久化 ---------- */
+/* ---------- Persistence ---------- */
 
 function normalizeSession(raw: unknown): Session | null {
   if (!raw || typeof raw !== 'object') return null
@@ -37,14 +40,14 @@ function normalizeSession(raw: unknown): Session | null {
   }
 }
 
-/* ---------- 登录 / 登出 ---------- */
+/* ---------- Sign in / sign out ---------- */
 
 /**
- * 登录：设置数据作用域并持久化会话。
- * 返回会话对象（供调用方取 userId 等）。
+ * Sign in: set the data scope and persist the session.
+ * Returns the session object (for callers to read userId etc.).
  */
 export async function signIn(userId: string): Promise<Session> {
-  // 作用域先切，后续的读写（教学文档、AI 设置、外观）才会落到该用户
+  // Switch the scope first, so later reads and writes (lesson docs, AI settings, appearance) land in that user
   setActiveUserScope(userId)
   const session: Session = { userId, signedInAt: Date.now() }
   current = session
@@ -52,7 +55,7 @@ export async function signIn(userId: string): Promise<Session> {
   return session
 }
 
-/** 登出：清除会话与作用域——之后任何读写都会退化为「无用户」状态 */
+/** Sign out: clear the session and scope — any later read or write degrades to the 'no user' state */
 export async function signOut(): Promise<void> {
   current = null
   await writeSessionFile(null)
@@ -60,15 +63,16 @@ export async function signOut(): Promise<void> {
 }
 
 /**
- * 启动时恢复会话。会话里的用户已被删除（或文件损坏）时视为未登录，
- * 顺带把作用域清干净，避免落到错误的数据上。
+ * Restore the session at startup. If the session's user has been deleted (or the file is
+ * corrupted), treat as signed out and clear the scope along the way, to avoid landing on the
+ * wrong data.
  *
- * 必须在 bootstrapUsers() 之后调用：校验会话需要用户列表。
+ * Must be called after bootstrapUsers(): validating the session needs the user list.
  */
 export async function restoreSession(): Promise<Session | null> {
   const session = normalizeSession(await readSessionFile<unknown>())
   if (!session) {
-    // 未登录：清作用域，避免沿用上一次的 activeUserId 读到别人的数据
+    // Signed out: clear the scope, to avoid reusing the previous activeUserId and reading someone else's data
     setActiveUserScope(null)
     return null
   }
@@ -81,16 +85,16 @@ export async function restoreSession(): Promise<Session | null> {
   return session
 }
 
-/** 当前会话；未登录为 null */
+/** Current session; null when signed out */
 export function currentSession(): Session | null {
   return current
 }
 
-/** 当前是否已登录。以内存会话为准，避免与文件读写不同步 */
+/** Whether currently signed in. Based on the in-memory session, to stay in sync with file reads and writes */
 export function isSignedIn(): boolean {
   return current !== null
 }
 
 /*
- * 导航守卫（guardRoute / Route）已搬到 src/lib/route.ts。
+ * Route guards (guardRoute / Route) have moved to src/lib/route.ts.
  */

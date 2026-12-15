@@ -1,12 +1,15 @@
 /**
- * 提示词文件的持久化描述。
+ * Persistence description of prompt files.
  *
- * - 内置文件是编译进代码的系统提示词分段（role / work 两层各一组），只读；
- * - 外置文件是 `users/{uid}/prompts/*.xml` 里的共用文件（兼容旧 .md，见 agent/promptFileStore），
- *   内容住在磁盘上，不在这份设置里；
- * - 每个 agent、每一层各有一份顺序表：顺序就是注入顺序。`disabled` 里的 id 不注入。
+ * - Built-in files are system prompt segments compiled into code (one set each for the role /
+ *   work layers), read-only;
+ * - External files are shared files under `users/{uid}/prompts/*.xml` (legacy .md supported,
+ *   see agent/promptFileStore); the content lives on disk, not in these settings;
+ * - Each agent and each layer has its own order list: order is injection order. Ids in
+ *   `disabled` are not injected.
  *
- * 这里只放纯类型与归一化，不 import 任何提示词内容；运行时装配在 learn/ai/promptFiles。
+ * Only pure types and normalization live here; no prompt content is imported. Runtime assembly
+ * is in learn/ai/promptFiles.
  */
 import type { AgentProfileId } from './agentProfile'
 
@@ -18,9 +21,9 @@ export interface PromptFileOrder {
 }
 
 export interface PromptFileSettings {
-  /** agentId -> 层 -> 有序 id 列表；缺省 = 内置默认顺序 */
+  /** agentId -> layer -> ordered id list; missing = built-in default order */
   order?: Partial<Record<AgentProfileId, PromptFileOrder>>
-  /** agentId -> 层 -> 停止注入的 id 列表 */
+  /** agentId -> layer -> list of ids that stop being injected */
   disabled?: Partial<Record<AgentProfileId, PromptFileOrder>>
 }
 

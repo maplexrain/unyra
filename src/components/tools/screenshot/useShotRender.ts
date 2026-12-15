@@ -1,7 +1,9 @@
 /**
- * useShotRender.ts — 截图主画布渲染
- * 职责：把选区遮罩、候选窗口高亮、标注对象与选区手柄绘制到主画布（DPR 适配），
- * 监听重绘时机（状态变化 / 首帧就绪 / 窗口缩放），并把渲染器回填到 drawMainRef 挂点。
+ * useShotRender.ts — screenshot main canvas rendering.
+ * Responsibilities: draw the selection mask, candidate-window highlight, annotation
+ * objects and selection handles onto the main canvas (DPR-aware); watch repaint timing
+ * (state change / first-frame ready / window resize), and backfill the renderer to the
+ * drawMainRef hook.
  */
 import { useCallback, useEffect, useRef } from 'react'
 import type { AnnotationObject, Rect, ToolType } from './types'
@@ -16,9 +18,9 @@ export interface ShotRenderDeps {
   selectedObjectId: string | null
   tool: ToolType
   isLoaded: boolean
-  /** 离屏原图画布：马赛克取样的像素来源（来自 useShotAssets） */
+  /** Offscreen original-image canvas: pixel source for mosaic sampling (from useShotAssets) */
   offscreenCanvasRef: React.RefObject<HTMLCanvasElement | null>
-  /** 晚绑定挂点：由 useShotAssets 创建，首帧就绪后调用本渲染器 */
+  /** Late-binding hook: created by useShotAssets; this renderer is called once the first frame is ready */
   drawMainRef: React.RefObject<() => void>
 }
 
@@ -37,7 +39,7 @@ export function useShotRender(deps: ShotRenderDeps) {
   } = deps
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
-  // 画布主渲染逻辑
+  // Main canvas render logic
   const drawMainCanvas = useCallback(() => {
     const canvas = canvasRef.current
     if (!canvas) return
@@ -58,11 +60,11 @@ export function useShotRender(deps: ShotRenderDeps) {
     ctx.clearRect(0, 0, canvas.width, canvas.height)
     ctx.scale(dpr, dpr)
 
-    // 1. 已选区状态：选区外部绘制黑色半透明遮罩，聚焦指示当前选框
+    // 1. Selected state: draw a semi-transparent black mask outside the selection, focus on the current selection box
     if (selection && (selection.width > 0 || selection.height > 0)) {
       const { x, y, width, height } = selection
 
-      // 选区外部黑色半透明遮罩（聚焦突出当前选区位置，选区内部保持原色清晰）
+      // Semi-transparent black mask outside the selection (highlight the current selection, keep the inside clear in original color)
       ctx.save()
       ctx.fillStyle = 'rgba(0, 0, 0, 0.45)'
       ctx.beginPath()
@@ -71,18 +73,18 @@ export function useShotRender(deps: ShotRenderDeps) {
       ctx.fill('evenodd')
       ctx.restore()
 
-      // 选区边框（精致天蓝边线）
+      // Selection border (refined sky-blue edge)
       ctx.strokeStyle = '#38bdf8'
       ctx.lineWidth = 2
       ctx.strokeRect(x, y, width, height)
 
-      // 限制绘制在选区之内
+      // Restrict drawing to inside the selection
       ctx.save()
       ctx.beginPath()
       ctx.rect(x, y, width, height)
       ctx.clip()
 
-      // 绘制所有对象
+      // Draw all objects
       for (const obj of objects) {
         renderAnnotationObject(ctx, obj, obj.id === selectedObjectId, offscreenCanvasRef.current)
       }
@@ -92,12 +94,12 @@ export function useShotRender(deps: ShotRenderDeps) {
 
       ctx.restore()
 
-      // 绘制选区四周调节手柄
+      // Draw the resize handles around the selection
       if (tool === 'none') {
         drawSelectionHandles(ctx, selection)
       }
     } else if (hoveredWindowRect && !isSelecting) {
-      // 2. 悬停在窗口上时：高亮指示该窗口，无任何变色与暗化
+      // 2. When hovering a window: highlight that window, no color change or darkening
       ctx.strokeStyle = '#38bdf8'
       ctx.lineWidth = 2
       ctx.strokeRect(
@@ -107,14 +109,14 @@ export function useShotRender(deps: ShotRenderDeps) {
         hoveredWindowRect.height,
       )
     }
-    // deps：offscreenCanvasRef 为稳定 ref 对象，列入仅为满足 exhaustive-deps（行为不变）
+    // deps: offscreenCanvasRef is a stable ref object; listed only to satisfy exhaustive-deps (behavior unchanged)
   }, [selection, hoveredWindowRect, isSelecting, objects, draftObject, selectedObjectId, tool, isLoaded, offscreenCanvasRef])
 
   useEffect(() => {
     drawMainRef.current = drawMainCanvas
   }, [drawMainCanvas, drawMainRef])
 
-  // 监听画面重绘与窗口缩放
+  // Watch repaint and window resize
   useEffect(() => {
     drawMainCanvas()
   }, [drawMainCanvas, isLoaded])

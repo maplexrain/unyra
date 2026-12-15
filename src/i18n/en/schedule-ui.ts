@@ -1,9 +1,10 @@
 /**
- * 英文字典的「日程 / 提醒」分片：日程页、顶栏入口、提醒弹层与铃声设置。
- * 键 = 界面里的中文原文（与其余分片同一条规矩：同一个键的译法必须一致）。
+ * The 'schedule / reminders' slice of the English dictionary: schedule page, top-bar entry,
+ * reminder panel, and ringtone settings. Keys are the Chinese source strings (same rule as the
+ * other slices: one consistent translation per key).
  */
 export default {
-  // 顶栏入口与提醒弹层（ScheduleButton）
+  // Top-bar entry and reminder panel (ScheduleButton)
   '日程': 'Schedule',
   '日程提醒：{0}': 'Schedule reminder: {0}',
   '今天还有 {0} 项日程（悬停查看）': '{0} schedule items left today (hover to view)',
@@ -21,7 +22,7 @@ export default {
   '{0} 分钟后': 'In {0} min',
   '打开日程表': 'Open schedule',
 
-  // 日程页（SchedulePage）
+  // Schedule page (SchedulePage)
   '日程安排': 'Schedule',
   '到点响铃提醒，也可以在顶栏悬停查看今天': 'Rings when due — hover the top bar to see today',
   '前一天': 'Previous day',
@@ -80,7 +81,7 @@ export default {
   '保存修改': 'Save changes',
   '排进日程': 'Add to schedule',
 
-  // 铃声设置（ScheduleSoundSettings / ReminderPanel）
+  // Ringtone settings (ScheduleSoundSettings / ReminderPanel)
   '提醒铃声': 'Reminder sound',
   '试听': 'Preview',
   '试听当前铃声': 'Preview current sound',
@@ -111,6 +112,6 @@ export default {
   '晚到超过 30 分钟的日程不再响铃（避免开机被一堆旧提醒轰炸），但仍会留在日程表里标为已错过。':
     'Items more than 30 minutes late stop ringing (so booting up is not flooded with old reminders) but stay in the list marked as missed.',
 
-  // 设置分页
+  // Settings sub-page
   '提醒': 'Reminders',
 }

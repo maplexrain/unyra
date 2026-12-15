@@ -1,22 +1,27 @@
 /**
- * 内置浏览器的会话与守门（网页页签，渲染层见 src/components/learn/web）。
+ * Session and guard for the built-in browser (web tabs; renderer side in src/components/learn/web).
  *
- * 网页页签用的是 <webview>：guest 是独立进程、默认全沙箱（无 node、无预载脚本），
- * 这里管它周围的三件事——
- * 1. 会话：内置浏览器用 `persist:web`；agent 浏览器页签用 `persist:agent-{agentId}`，
- *    每只 agent 一份，互不串登录态（见 shared/agentWebScope）。
- *    UA 一律伪装成正常 Chrome（Electron 默认 UA 里的 Electron/… 会被 Google 登录这类站点直接拒掉）。
- * 2. 权限：定位、通知、摄像头一概拒绝；只放行剪贴板写入（网页的「复制」按钮）与网页全屏。
- * 3. 出口：guest 的 window.open / target=_blank / 中键新开，一律拦下来开成应用里的
- *    新 web 页签（渲染层 openWebTab / openAgentWebTab 接住）；mailto 交给系统。应用级快捷键（Ctrl+Q/W/L）
- *    焦点在网页里时 DOM 层收不到，从 before-input-event 拦下来转发给主窗口。
+ * Web tabs use <webview>: the guest is a separate process, fully sandboxed by default (no node, no
+ * preload script). This file manages three things around it:
+ * 1. Session: the built-in browser uses `persist:web`; agent browser tabs use
+ *    `persist:agent-{agentId}`, one per agent, with logins not mixed (see shared/agentWebScope).
+ *    The UA always poses as a normal Chrome (the Electron/… token in Electron's default UA is
+ *    outright rejected by sites like Google login).
+ * 2. Permissions: geolocation, notifications, camera all denied; only clipboard write (the page's
+ *    "copy" button) and page fullscreen are allowed.
+ * 3. Egress: the guest's window.open / target=_blank / middle-click-open are all intercepted and
+ *    opened as new in-app web tabs (handled by renderer openWebTab / openAgentWebTab); mailto goes to
+ *    the system. App-level shortcuts (Ctrl+Q/W/L) cannot reach the DOM layer when focus is in the
+ *    page, so they are intercepted from before-input-event and forwarded to the main window.
  *
- * 下载不挂 will-download：Electron 默认弹系统「另存为」，够用。
+ * No will-download handler: Electron's default system Save As dialog suffices.
  *
- * 本文件是**门面**：保留全部既有导出与装配入口（setupWebBrowser），机制拆在 ./webSession/ 下——
- * sessionPartition（persist:web 分区常量）/ sessionCdp（CDP 调试通道地基 + 采集环形缓冲）/
- * sessionSnapshot（页面快照与受控 DOM 操作）/ sessionLogs（日志四 api + waitFor/fastTranslate 入口）/
- * sessionTranslate（翻译分发器与极速翻译核心）/ sessionEvents（指针事件桥 / 新窗口 / 右键菜单 / 快捷键）。
+ * This file is the **facade**: all existing exports and assembly entry (setupWebBrowser) are kept;
+ * mechanisms are split under ./webSession/ —
+ * sessionPartition (persist:web partition constant) / sessionCdp (CDP debug-channel base + capture ring
+ * buffer) / sessionSnapshot (page snapshot and controlled DOM ops) / sessionLogs (four log APIs +
+ * waitFor/fastTranslate entry) / sessionTranslate (translation dispatcher and fast core) /
+ * sessionEvents (pointer event bridge / new windows / context menu / shortcuts).
  */
 import { join } from 'node:path'
 import { app, session } from 'electron'
@@ -30,13 +35,13 @@ import { registerLogIpc } from './webSession/sessionLogs'
 import { attachGuestEventHandlers, registerGuestInputIpc } from './webSession/sessionEvents'
 import { registerCaptureIpc } from './webSession/sessionCapture'
 
-// 既有导出面保持不变：WEB_PARTITION 装配时本文件也要用；翻译两个导出只转发。
+// Existing exports stay unchanged: this file also uses WEB_PARTITION during assembly; the two translate exports only forward.
 export { WEB_PARTITION }
 export { getTranslationDispatcher, fastTranslateCore } from './webSession/sessionTranslate'
 
-/** 内置浏览器、插件网页与 agent 浏览器分区共用的「像正常 Chrome」与权限白名单。 */
+/** Shared "normal Chrome"-like setup and permission allowlist for the built-in browser, plugin web, and agent browser partitions. */
 function applyBrowserProfile(ses: Session): void {
-  // 只摘掉 Electron/… 尾巴，版本号用真实 Chromium 的，其余照抄正常 Chrome 的桌面 UA
+  // Strip only the Electron/… suffix; use the real Chromium version, copy the rest of a normal Chrome desktop UA
   ses.setUserAgent(
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/' +
       process.versions.chrome +
@@ -54,9 +59,10 @@ const pluginSessions = new Set<string>()
 const agentSessions = new Set<string>()
 
 /**
- * agent 专属分区第一次挂载时也套同一份 UA / 权限白名单。
- * 分区不同不等于浏览器行为不同——agent 打开的网站也要能登录、复制、全屏；
- * 只是 Cookie / 缓存各用自己的一份。每个 agent id 只装配一次，避免重复权限监听。
+ * Apply the same UA / permission allowlist when the agent-specific partition mounts for the first
+ * time. A different partition does not mean different browser behavior — sites the agent opens must
+ * still log in, copy, and go fullscreen; only cookies / cache are kept separately. Assembled once per
+ * agent id to avoid duplicate permission listeners.
  */
 function ensureAgentSession(partition: string): void {
   if (agentSessions.has(partition)) return
@@ -64,7 +70,7 @@ function ensureAgentSession(partition: string): void {
   applyBrowserProfile(session.fromPartition(partition))
 }
 
-/** 插件分区在第一次挂载时套用同一套 UA / 权限白名单；每个 uuid 只做一次。 */
+/** The plugin partition gets the same UA / permission allowlist on first mount; once per uuid. */
 function ensurePluginSession(partition: string): void {
   if (pluginSessions.has(partition)) return
   applyBrowserProfile(session.fromPartition(partition))
@@ -81,23 +87,23 @@ export function setupWebBrowser(): void {
   applyBrowserProfile(ses)
 
   app.on('web-contents-created', (_e, contents) => {
-    // 宿主（主窗口 / 考试窗口）：webview 挂上来之前收掉一切特权——纵深防御，
-    // 就算渲染层被人改了属性，guest 也拿不到 node 与主窗口那份预载脚本
+    // Host (main window / exam window): strip all privileges before the webview attaches — defense in depth,
+    // even if the renderer's properties were tampered with, the guest cannot reach node or the main window's preload script
     if (contents.getType() === 'window') {
       contents.on('will-attach-webview', (_e2, webPreferences, params) => {
-        // 预载换成我们自己的**最小脚本**（electron/guestPreload：上报指针事件，
-        // 外加一个只发动作名的右键菜单回执）。node 照旧关死，contextIsolation 默认开着，
-        // 页面世界摸不到预载世界里的 ipcRenderer。
+        // Preload replaced with our own **minimal script** (electron/guestPreload: reports pointer events,
+        // plus a context-menu callback that sends only the action name). node stays off, contextIsolation is on by default,
+        // the page world cannot reach the preload world's ipcRenderer.
         webPreferences.preload = join(__dirname, 'guestPreload.cjs')
         webPreferences.nodeIntegration = false
 
-        // 插件网页只能落到它自己的 persist:plugin-{uuid}；智能体浏览器页签
-        // 只能落到它自己的 persist:agent-{agentId}（作用域按 agent 隔离，见 shared/agentWebScope）；
-        // 其余未知分区一律回到内置浏览器分区，避免随手传一个字符串就另开一份无主 session。
+        // Plugin web can only land in its own persist:plugin-{uuid}; agent browser tabs
+        // only in their own persist:agent-{agentId} (scope isolated per agent; see shared/agentWebScope);
+        // any other unknown partition falls back to the built-in browser partition, so a stray string does not open an orphan session.
         if (isPluginWebPartition(params.partition)) {
           ensurePluginSession(params.partition)
         } else if (isAgentWebPartition(params.partition)) {
-          // 每只 agent 一份持久化分区：登录态 / Cookie / 缓存与用户浏览器、别的 agent 都不串
+          // One persistent partition per agent: login state / cookies / cache are not mixed with the user's browser or other agents
           ensureAgentSession(params.partition)
         } else {
           params.partition = WEB_PARTITION
@@ -107,17 +113,17 @@ export function setupWebBrowser(): void {
     }
     if (contents.getType() !== 'webview') return
 
-    // 智能体浏览器会常驻在全局 host 里、Dock 收起时也保持后台运行；
-    // 不关掉 Chromium 的后台节流，隐藏后的 waitFor 与页面定时器会被降频。
+    // The agent browser stays resident in the global host and keeps running in the background when the Dock collapses;
+    // do not disable Chromium's background throttling, or hidden waitFor and page timers would be downscaled.
     contents.setBackgroundThrottling(false)
 
-    // 页签一挂上就开日志采集（Runtime/Log/Network → 环形缓冲），页签销毁时随台账一起清
+    // Start log capture as soon as the tab attaches (Runtime/Log/Network → ring buffer); cleared with the ledger when the tab is destroyed
     startCapture(contents)
 
-    // 页签销毁：ref 台账随手摘掉（台账按 wcId 记，留着也是幽灵键）
+    // Tab destroyed: detach the ref ledger on the way (keyed by wcId; keeping it would leave ghost keys)
     contents.once('destroyed', () => snapshotRefs.delete(contents.id))
 
-    // 新窗口拦截 / 右键菜单 / 快捷键转发：webview 的事件面（sessionEvents）
+    // New-window interception / context menu / shortcut forwarding: the webview event surface (sessionEvents)
     attachGuestEventHandlers(contents)
   })
 }

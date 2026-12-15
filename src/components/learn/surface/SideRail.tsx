@@ -1,23 +1,28 @@
 /**
- * 统一的侧边工具栏外壳（文件浏览页共用）。
+ * Shared shell for the side toolbar (used by file browsing pages).
  *
- * 三个页面原本各画一条竖栏：文档页的 DocFloat（浮在页签左上）、PDF 的 PdfOcrRail、
- * 网页页签的 AnnotRail——宽度都是 40px、都是一列 28px 的图标，但容器样式与位置各写一遍，
- * 改一处宽度/描边要改三个文件。这里只收**外壳**：
+ * The three pages each drew their own vertical rail: DocFloat for the document page
+ * (floating top-left of the tab), PdfOcrRail for PDFs, AnnotRail for web tabs — all 40px
+ * wide, all a column of 28px icons, but container style and position were written three
+ * times; changing one width or stroke touched three files. Here we collect only the
+ * **shell**:
  *
- * - `float`：浮在页签左上（文档页），不占正文一列；
- * - `column`：页面布局里实打实的一列（网页页签），占住宽度、不遮正文；
- * - `overlay`：贴在页面左缘的一条覆盖层（PDF，正文仍从 0 起排，栏压在最左侧）。
+ * - `float`: floats top-left of the tab (document page), taking no body column;
+ * - `column`: a real column in the page layout (web tab), holding the width and not
+ *   covering the body;
+ * - `overlay`: a strip overlaying the left edge of the page (PDF; body still starts at 0,
+ *   rail pressed against the far left).
  *
- * 栏里放什么是各页自己的事（注解统计、OCR 进度、模式切换……），但按钮的尺寸、
- * 直角、悬停与按下态在这里统一。`RailButton` 给普通图标按钮用；带进度环、
- * 特殊配色的按钮仍由各页自绘，套在 SideRail 里即可。
+ * What goes in the rail is each page's own business (annotation stats, OCR progress, mode
+ * switch…), but button size, square corners, hover and pressed states are unified here.
+ * `RailButton` is for ordinary icon buttons; buttons with a progress ring or special
+ * colors are still drawn by each page and placed inside SideRail.
  */
 import type { CSSProperties, MouseEvent, ReactNode } from 'react'
 
 export type SideRailVariant = 'float' | 'column' | 'overlay'
 
-/** 产品口径：三条栏同宽 */
+/** Product convention: the three rails share the same width */
 export const SIDE_RAIL_W = 40
 
 const SHELL: Record<SideRailVariant, string> = {
@@ -39,7 +44,7 @@ export function SideRail({
   width?: number
   className?: string
   style?: CSSProperties
-  /** 各页自己的 data-* 标记（拖拽几何、测试与样式锚点都认它） */
+  /** Each page's own data-* markers (drag geometry, tests and style anchors all read them) */
   attrs?: Record<string, string>
   children: ReactNode
 }) {
@@ -62,7 +67,7 @@ export function SideRail({
   )
 }
 
-/** 普通图标按钮：直角、28px、悬停淡底、按下态描边+印章色 */
+/** Plain icon button: square corners, 28px, faint hover background, pressed state with outline + seal color */
 const BASE =
   'relative flex h-7 w-7 items-center justify-center rounded-none border transition disabled:cursor-not-allowed'
 const IDLE = 'border-transparent text-ink-soft hover:bg-line/50 hover:text-ink'
@@ -87,9 +92,9 @@ export function RailButton({
   disabled?: boolean
   expanded?: boolean
   pressed?: boolean
-  /** 特殊配色（如 Vim 的绿）只在按下时替换 ACTIVE，空闲仍是统一那套 */
+  /** Special color (e.g. Vim's green) replaces ACTIVE only when pressed; idle keeps the unified scheme */
   activeClassName?: string
-  /** 附加类（字号徽标这类只在个别按钮上的东西） */
+  /** Extra classes (things like a size badge that only some buttons carry) */
   className?: string
   onClick?: (e: MouseEvent<HTMLButtonElement>) => void
   onMouseEnter?: () => void

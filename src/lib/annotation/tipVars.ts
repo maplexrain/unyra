@@ -1,8 +1,10 @@
 /**
- * 把注解悬浮卡的几何 / 字号从 shared/annotationTipDefs 写进 documentElement 的 CSS 变量。
+ * Writes the annotation popover card's geometry / font sizes from shared/annotationTipDefs into
+ * documentElement CSS variables.
  *
- * 为什么不在 CSS 里直接写数字：网页页签的注入脚本只能拿字面量，
- * 数字留在 TS 一处，CSS 只引用变量，改一次三边一起变（见 annotation.css 的 --annot-tip-*）。
+ * Why numbers are not hard-coded in CSS: the web page-tab injection script only receives literals.
+ * The numbers live in TS in one place; CSS only references the variables, so one change updates
+ * all three sides (see --annot-tip-* in annotation.css).
  */
 import { annotTipCssVars } from '../../../shared/annotationTipDefs'
 

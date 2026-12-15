@@ -1,8 +1,10 @@
 /**
- * doc（文档节点）——知识树里的讲义页，也是所有挂件的宿主。
+ * doc (document node) — the handout page in the knowledge tree, also the host of all
+ * widgets.
  *
- * 与 V3 的差异：正文、描述、注解、便签、AIQA 会话全在 `data` 里；
- * 「自己的大纲 / 笔记 / 超级文档 / 试卷」都不再是字段，而是图上的子节点。
+ * Difference from V3: body, description, annotations, notes, and AIQA sessions all live in
+ * `data`; "own outline / notes / superdocs / exam papers" are no longer fields but child
+ * nodes on the graph.
  */
 
 import { latexDamageError } from '../../latexGuard'
@@ -17,7 +19,7 @@ import { annotationsFromKnowledge } from '../../knowledgeAnnotations'
 
 const STATUSES = ['learning', 'mastered'] as const
 
-/** ```quote 引用块的格式校验（与 V3 validateDocReferences 的第二段同一口径） */
+/** Format check for ```quote quote blocks (same rule as the second segment of V3 validateDocReferences) */
 function quoteWarnings(teaching: string): string[] {
   const bad: string[] = []
   for (const block of teaching.matchAll(/```quote\s*([\s\S]*?)```/g)) {
@@ -98,7 +100,7 @@ export const docKind: NodeKindSpec<'doc'> = {
       if (refs.length) {
         const known = ctx?.knownResourceIds
         if (known) {
-          // 宿主给了资源库清单：缺席的那几条是**真问题**（图里指着一个不存在的资源）
+          // The host gave the resource manifest: the absent entries are a **real problem** (the graph points at a resource that does not exist)
           const missing = refs.filter((id) => !known.has(id))
           if (missing.length) {
             diagnostics.push(`正文引用了 ${missing.length} 个资源库里不存在的资源：${missing.join(', ')}（api.res 里查清单，或换成现有 uuid）`)
@@ -140,7 +142,7 @@ export const docKind: NodeKindSpec<'doc'> = {
     },
     present(node, ctx) {
       const body = node.data.teaching.trim()
-      // 认领了上级目标项的文档：自己还是占位名（「新文档 / 新文档 2」）就显示接口名
+      // A document that claimed a parent goal item: still showing its placeholder name ("New document / New document 2") falls back to the interface name
       const claim = ctx.claimLabelOf?.(node.id) ?? ''
       const title = /^新文档( \d+)?$/.test(node.title) && claim ? claim : node.title
       const excerpt = body ? bodyExcerpt(body) : ''

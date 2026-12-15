@@ -1,12 +1,16 @@
 /**
- * 思维层顶部的上下文账。
+ * The context tally at the top of the thinking layer.
  *
- * 用户看 mind 是为了判断「它现在还记得多少、为这段执行烧了多少」：
- * - **当前占用**取最近一跳的输入量 ÷ 上下文窗口（下一句话要送进去的规模）；
- * - **累计消耗**把所有跳的输入与输出分别加总（编排里的每一跳都单独计费）。
+ * Users look at mind to judge 'how much it still remembers and how much this execution has
+ * burned':
+ * - **Current usage** = latest hop's input amount ÷ context window (the size the next message
+ *   will send);
+ * - **Cumulative cost** sums every hop's input and output separately (each hop in orchestration
+ *   is billed on its own).
  *
- * 这里只做展示，数据由 AgentPanel 从当前会话 / 当前 work 的 usage 现推。
- * role mind 与 work 二级页共用这一块，口径完全一致。
+ * Display only; data is derived live by AgentPanel from the current session / current work
+ * usage. The role mind and the work secondary page share this block, with the exact same
+ * definition.
  */
 import { useMemo } from 'react'
 import { Database, Sigma } from 'lucide-react'
@@ -14,7 +18,7 @@ import type { MessageUsage } from '../../../agent/types'
 import { averageHitRate, contextRatio, formatPercent, formatTokens, totalUsage } from '../../../lib/usage'
 import { t, useLocale } from '../../../i18n'
 
-/** 占用越高越醒：与 ContextRing 同一套阈值 */
+/** Higher usage, louder warning: same threshold set as ContextRing */
 function ratioColor(ratio: number): string {
   if (ratio >= 0.9) return 'var(--color-seal)'
   if (ratio >= 0.5) return 'var(--color-warn)'
@@ -27,9 +31,9 @@ export function MindContextSummary({
   embedded = false,
 }: {
   usages: MessageUsage[]
-  /** 这段账属于谁：role 名 / work 名；只用于标题，不改变计算 */
+  /** Who this tally belongs to: role name / work name; title only, does not change the computation */
   subject?: string
-  /** 嵌在右侧状态面板里：不吸顶、不画边框/圆角/投影，只承担内容 */
+  /** Embedded in the right status panel: not sticky, no border / radius / shadow, content only */
   embedded?: boolean
 }) {
   useLocale()

@@ -1,7 +1,7 @@
 // @ts-nocheck
-/** 这个文件负责什么：内存 → 磁盘——把整份学习数据摊成「相对路径 → 文件内容」（buildDocs），以及某个节点的文件在数据根下的落点（nodeDocPath）。 */
+/** What this file owns: memory → disk — flattening the whole study data into 'relative path → file content' (buildDocs), and the landing path of one node's file under the data root (nodeDocPath). */
 
-/* ---------- 内存 → 磁盘 ---------- */
+/* ---------- Memory → disk ---------- */
 
 import type { DependencyEdge, DocKind, KnowledgeNode, LearnStore } from '../types'
 import type { Exam } from '../exam'
@@ -14,16 +14,21 @@ import { NODE_FILE_SUFFIX, NODE_FILE_VERSION, partsOfNode, type NodeFile } from 
 import { yieldToMain } from '../../../yieldToMain'
 
 /**
- * 一个节点上一次序列化出来的**整份文件文本**（见 buildDocs 里的复用判断）。
+ * The **whole file text** last serialized from one node (see the reuse check in
+ * buildDocs).
  *
- * 为什么可以复用：`JSON.stringify` 是整份摊平里最贵的一笔，而一次保存里绝大多数节点
- * 一个字都没动。凭据是**节点对象本身 + 派生它的那三份 store 级数组**：
- * store 是不可变的（图操作一律返回新 store，数组只换不原地改），这四样全同就意味着
- * 这一份文件的每个字段都同、JSON 文本逐字节相同。
+ * Why it can be reused: `JSON.stringify` is the most expensive part of flattening
+ * the whole thing, and in one save the vast majority of nodes didn't change a word.
+ * The credentials are the **node object itself + the three store-level arrays it
+ * derives from**: stores are immutable (graph ops always return a new store, arrays
+ * are swapped not mutated in place); if all four match, every field of this file
+ * matches and the JSON text is byte-identical.
  *
- * 注意与旧版的差别：旧版缓存的是很小的 meta.json（正文在单独的 .md 里，直接取字符串即可）；
- * 合并成单文件之后，**正文也在缓存里**——缓存命中与否直接决定"这次保存要不要重新序列化
- * 一整篇正文"，所以它比以前更要紧，别删。
+ * Note the difference from the old version: the old one cached a small meta.json (the
+ * body was in a separate .md and the string was taken directly); after merging into a
+ * single file, **the body is cached too** — a cache hit directly decides whether
+ * 'this save must re-serialize a whole body', so it matters more than before; don't
+ * delete it.
  */
 interface NodeFileCacheEntry {
   node: LearnStore['nodes'][number]
@@ -35,7 +40,7 @@ interface NodeFileCacheEntry {
 
 let nodeFileCache = new Map<string, NodeFileCacheEntry>()
 
-/** 凭据全同 ⇒ 上一份文件文本可以原样再用（理由见 NodeFileCacheEntry） */
+/** Credentials all match ⇒ the previous file text can be reused verbatim (rationale in NodeFileCacheEntry) */
 function cacheReusable(
   cached: NodeFileCacheEntry | undefined,
   node: NodeFileCacheEntry['node'],
@@ -51,14 +56,15 @@ function cacheReusable(
 }
 
 /**
- * 把整份学习数据摊成「相对路径 → 文件内容」。
+ * Flatten the whole study data into 'relative path → file content'.
  *
- * 路径是**相对用户根目录**的，必须以 `docs/` 开头——读（parseDocs）、写
- * （store 的 userRel）、差异比对（diffDocs）三处共用同一套路径，
- * 少一层前缀就会「写得进去、读不回来」。
+ * Paths are **relative to the user root** and must start with `docs/` — read
+ * (parseDocs), write (store's userRel), and diff (diffDocs) share one set of paths;
+ * missing one prefix level means 'writes in, can't read back'.
  *
- * 它是**生成器**：每处理完一个节点就 `yield` 一次，由调用方决定要不要真的把主线程
- * 让出去（见下面的 buildDocs / buildDocsChunked）。
+ * It's a **generator**: after each node is processed it `yield`s, and the caller
+ * decides whether to actually yield the main thread (see buildDocs / buildDocsChunked
+ * below).
  */
 function writeGoalFiles(goal: LearnStore['goals'][number], store: LearnStore, files: Map<string, string>, byId: Map<string, KnowledgeNode>): void {
   const root = goal.rootNodeId ? byId.get(goal.rootNodeId) : undefined
@@ -155,9 +161,11 @@ function writeGoalFiles(goal: LearnStore['goals'][number], store: LearnStore, fi
   }
 
   /*
-   * 项目节点（目标 × 真实路径的授权声明）：实体单独落 projects.json。挂载边
-   * （from 文档 to 项目）不用在这里存——from 是文档，随那份文档的节点文件走
-   * （与视频节点相反：视频的边 from 视频自己，没有节点文件可挂，才要单独收）。
+   * Project nodes (target × real-path authorization declaration): entities are
+   * persisted separately in projects.json. Mount edges (from doc to project) aren't
+   * stored here — from is the doc, which travels with that doc's node file (unlike
+   * video nodes: a video's edge from is the video itself, with no node file to mount
+   * on, so it must be collected separately).
    */
   const goalProjects = (store.projects ?? []).filter((p) => p.goalId === goal.id)
   if (goalProjects.length) {
@@ -207,7 +215,7 @@ function* buildDocsSteps(store: LearnStore): Generator<void, Map<string, string>
   const files = new Map<string, string>()
   const byId = new Map(store.nodes.map((n) => [n.id, n]))
 
-  // 依赖边按来源分组：写进各自的节点文件
+  // Group dependency edges by source: write into their own node files
   const deps = new Map<string, DependencyEdge[]>()
   for (const e of store.edges) {
     const dl = deps.get(e.from)
@@ -215,7 +223,7 @@ function* buildDocsSteps(store: LearnStore): Generator<void, Map<string, string>
     else deps.set(e.from, [e])
   }
 
-  /** 检验记录按节点分组、目标按 id 查表：都搬到按节点循环的**外面**做一次 */
+  /** Test records grouped by node, targets looked up by id: both are done once outside the per-node loop */
   const examsOf = new Map<string, Exam[]>()
   for (const e of store.exams) {
     const list = examsOf.get(e.nodeId)
@@ -225,7 +233,7 @@ function* buildDocsSteps(store: LearnStore): Generator<void, Map<string, string>
   const goalById = new Map<string, LearnStore['goals'][number]>()
   for (const g of store.goals) if (!goalById.has(g.id)) goalById.set(g.id, g)
 
-  /** 这一轮还要复用的文件文本；循环结束后整张换上去（见 NodeFileCacheEntry） */
+  /** File text still reused this round; the whole set is swapped in after the loop (see NodeFileCacheEntry) */
   const nextCache = new Map<string, NodeFileCacheEntry>()
 
   for (const goal of store.goals) {
@@ -262,7 +270,7 @@ function* buildDocsSteps(store: LearnStore): Generator<void, Map<string, string>
         ...(node.tint !== undefined ? { tint: node.tint } : {}),
         dependencies: (deps.get(node.id) ?? []).map((e) => ({ to: e.to, createdAt: e.createdAt, ...(e.portKey ? { portKey: e.portKey } : {}) })),
         parts: partsOfNode(node, examsOf.get(node.id) ?? []),
-        // 目标信息只写在根节点的文件里：一个目标一份文档，根节点就是那份文档
+        // Target info is written only in the root node's file: one document per target, and the root node is that document
         ...(goal && id === goal.rootNodeId
           ? {
               goal: {
@@ -286,14 +294,16 @@ function* buildDocsSteps(store: LearnStore): Generator<void, Map<string, string>
     files.set(`${path}/${base}${NODE_FILE_SUFFIX}`, text)
 
     /**
-     * 目标级账本写在**目标目录**里（一个目标一份上下文）。目标目录同时就是根节点的目录，
-     * 所以判据是「这个节点是不是根」而不是「这个节点有没有对话」。
+     * Target-level ledgers live in the **target directory** (one context per target). The
+     * target directory is also the root node's directory, so the criterion is 'is this
+     * node the root', not 'does this node have chat'.
      */
 
 
     /**
-     * 临时变量（Agent 的大块中间数据）仍是**一个节点一个文件**：
-     * 它不是节点内容，是随时可丢的草稿，塞进节点文件只会让每次保存都重写一大坨无关数据。
+     * Temp variables (Agent's large intermediate data) are still **one file per node**:
+     * it isn't node content; it's disposable draft, and stuffing it into a node file would
+     * make every save rewrite a big pile of unrelated data.
      */
     const tmp = tmpText(store.tmp?.[node.id])
     if (tmp) files.set(`${path}/tmp.json`, tmp)
@@ -301,7 +311,7 @@ function* buildDocsSteps(store: LearnStore): Generator<void, Map<string, string>
     yield
   }
 
-  // 兜底未匹配到节点的试卷（写入根级 exams/{id}.json）
+  // Fallback for exams whose node didn't match (written to root-level exams/{id}.json)
   const placedExamIds = new Set<string>()
   for (const node of store.nodes) {
     for (const exam of examsOf.get(node.id) ?? []) placedExamIds.add(exam.id)
@@ -310,12 +320,12 @@ function* buildDocsSteps(store: LearnStore): Generator<void, Map<string, string>
     if (!placedExamIds.has(exam.id)) files.set(`exams/${exam.id}.json`, jsonText(exam))
   }
 
-  // 整张换上去：这一轮没走到的节点（删掉的、读不出来的）自然就从缓存里消失了
+  // Swap the whole set in: nodes not visited this round (deleted, unreadable) naturally drop out of the cache
   nodeFileCache = nextCache
   return files
 }
 
-/** 同步摊平：一次跑完，中途不让出主线程 */
+/** Synchronous flatten: run through once without yielding the main thread */
 export function buildDocs(store: LearnStore): Map<string, string> {
   const steps = buildDocsSteps(store)
   let step = steps.next()
@@ -323,17 +333,19 @@ export function buildDocs(store: LearnStore): Map<string, string> {
   return step.value
 }
 
-/** 一次摊平里，两片之间最多连着跑多久 */
+/** In one flatten, max continuous run time between slices (ms) */
 const SLICE_BUDGET_MS = 6
 
-/** 节点很少时，分片本身比工作更贵，直接走同步路径避免一次无意义的让出。 */
+/** When there are few nodes, slicing itself costs more than the work; go straight down the synchronous path to avoid a pointless yield. */
 const SMALL_STORE_MAX_NODES = 3
 
 /**
- * 分片摊平：每片最多连着跑 `budgetMs` 毫秒，片间 `await yieldToMain()`。
+ * Chunked flatten: each chunk runs at most `budgetMs` continuously, with `await
+ * yieldToMain()` between chunks.
  *
- * 为什么还要它：合并成单文件后，**一个节点的序列化体积变大了**（正文也在里面），
- * 整份摊平更容易一次性占住主线程，所以分片比旧版更有必要。
+ * Why it's still needed: after merging into a single file, **one node's serialized
+ * size grew** (the body is in there too), so a whole flatten is more likely to hold
+ * the main thread at once; chunking is more necessary than in the old version.
  */
 export async function buildDocsChunked(store: LearnStore, budgetMs = SLICE_BUDGET_MS): Promise<Map<string, string>> {
   if (store.nodes.length <= SMALL_STORE_MAX_NODES) return buildDocs(store)
@@ -351,12 +363,15 @@ export async function buildDocsChunked(store: LearnStore, budgetMs = SLICE_BUDGE
 }
 
 /**
- * 某个节点在数据根下的相对路径；节点不在任何目标里时返回 null。
+ * One node's relative path under the data root; null when the node isn't in any
+ * target.
  *
- * **合并之后所有内容都指向同一个文件**（正文 / 大纲 / 笔记 / 试卷 / 超级文档都在里面），
- * 所以 `target` 只用来做一次存在性判断（要指的那份笔记还在不在），不再影响路径。
- * 调用方（资源管理器里打开、chip 反查）因此都会落到这个 `.node.json` 上——
- * 这是合并落点的直接代价，可读性由「导出 md」兜底。
+ * **After the merge, all content points to the same file** (body / outline / notes /
+ * exams / superdoc are all inside), so `target` is only used for one existence check
+ * (does the referenced note still exist) and no longer affects the path. Callers
+ * (open in the explorer, chip reverse lookup) therefore all land on this `.node.json`
+ * — the direct cost of the merged landing point; readability is covered by 'export
+ * md'.
  */
 export function nodeDocPath(
   store: LearnStore,
@@ -374,14 +389,14 @@ export function nodeDocPath(
   return [DOCS_DIR, ...entry.dir, `${entry.base}${NODE_FILE_SUFFIX}`].join('/')
 }
 
-/** 某个节点的临时变量文件（Agent 的中间数据），与节点文件同目录 */
+/** One node's temp-variable file (Agent's intermediate data), in the same directory as the node file */
 export function nodeTmpPath(store: LearnStore, nodeId: string): string | null {
   const entry = nodeLayout(store).get(nodeId)
   if (!entry) return null
   return [DOCS_DIR, ...entry.dir, 'tmp.json'].join('/')
 }
 
-/** 临时变量的版本号：写盘时由 tmpText 使用（保留出口给需要自己拼的地方） */
+/** Temp variable version number: used by tmpText when persisting (kept as an exit for places that need to compose their own) */
 export { TMP_VERSION }
 
 

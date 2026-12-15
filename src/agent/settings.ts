@@ -4,15 +4,17 @@ import { DEFAULT_DOC_FORMAT, type DocFormat } from './docFormat'
 import { migrateTutorStrategies, normalizeAgentStrategies } from './strategy'
 
 /**
- * 超级导师自己的设置（与全局设置分开）。
+ * The super tutor's own settings (separate from global settings).
  *
- * 为什么另立一份而不是塞进 ai/settings：那一片回答的是「用哪家的哪个模型、Key 是什么」——
- * 是全站所有 AI 功能（描述生成、阅卷、短释义）的共同基底；这一片只回答「这个 Agent
- * 怎么跑」：它能碰哪些目录、有哪些提示词文件、每个实体用哪个模型。
- * 前者换一次影响一大片，后者只影响对话区。界面上也因此是两个窗口。
+ * Why a separate set instead of folding into ai/settings: that slice answers "which
+ * provider's which model, and what the Key is" — the common base for all site-wide AI
+ * features (description generation, grading, short definitions); this slice only answers
+ * "how this Agent runs": which directories it can touch, which prompt files it has, which
+ * model each entity uses. The former affects a broad area when changed once; the latter
+ * only affects the conversation area. The UI therefore has two windows too.
  *
- * 存在同一个用户配置文件里（setting.yaml 的 agent 段）：它同样是「跟着用户走」的东西，
- * 同一份文件、同一个生命周期，分开的只是模块。
+ * It lives in the same user config file (the agent section of setting.yaml): it is likewise
+ * "follows the user" — same file, same lifecycle; only the module is separate.
  */
 
 import { REASONING_EFFORTS, type ReasoningEffort } from '../ai/types'
@@ -23,18 +25,21 @@ import { normalizeWorkflowDefinitions } from './workflow/types'
 export interface AgentSettings {
   version?: number
   /**
-   * 提示词文件（见 agent/promptFiles）：内置分段只读，外置文件可写；
-   * order / disabled 按 agent × role|work 层保存注入顺序与开关。
+   * Prompt files (see agent/promptFiles): built-in segments read-only, external files
+   * writable; order / disabled save the injection order and on/off per agent × role|work
+   * layer.
    */
   promptFiles: PromptFileSettings
   /**
-   * 基础原生工具安全权限配置：
-   * 目标数据目录默认完全放行；外部真实系统目录需在此白名单放行。
+   * Base native-tool security permission config:
+   * target data directories are fully allowed by default; external real-system directories
+   * must be whitelisted here.
    */
   /**
-   * 智能体的独立设置（per-agent profile，见 agent/agentProfile）：
-   * agent team 里每位声部（内置 role 与外部智能体）自己的名字、头像、api 附加组、
-   * 工作流、提供商-模型与思考档位。缺省字段 = 跟随全局默认。
+   * The agent's standalone settings (per-agent profile, see agent/agentProfile): in the agent
+   * team, each voice (built-in role and external agent) has its own name, avatar, api
+   * additions, workflow, provider-model, and thinking level. Missing fields = follow the
+   * global default.
    */
   profiles?: Record<string, AgentProfile>
 }
@@ -46,12 +51,13 @@ export const DEFAULT_AGENT_SETTINGS: AgentSettings = {
 }
 
 /**
- * 归一化。存进来的可能是旧版本、手改过的 YAML，也可能是别的版本写的——
- * 一律按「缺什么补什么、越界就夹回去」处理，绝不抛异常：设置读不出来不该让应用起不来。
+ * Normalize. What is stored may be an old version, a hand-edited YAML, or written by
+ * another version — treat all as "fill what's missing, clamp what's out of range", never
+ * throwing: if settings cannot be read, the app must not fail to start.
  */
 export function normalizeAgentSettings(raw: unknown): AgentSettings {
   const src = (raw && typeof raw === 'object' ? raw : {}) as Partial<AgentSettings>
-  /** 已下线的旧字段：只用于一次性迁移，读写都从 legacy 走 */
+  /** Retired legacy field: used only for one-time migration; both read and write go through legacy */
   const legacy = src as Partial<AgentSettings> & {
     persona?: string
     docFormat?: string
@@ -77,8 +83,10 @@ export function normalizeAgentSettings(raw: unknown): AgentSettings {
       )
     : []
   /**
-   * 智能体独立设置（profiles）：内置 role 与外部智能体共用这张表。
-   * 逐字段白名单重建，形状不对的整条丢弃、空壳不存；键只接受安全 id（无路径分隔符）。
+   * Agent standalone settings (profiles): built-in roles and external agents share this
+   * table.
+   * Rebuilt field-by-field against a whitelist; a whole entry with a wrong shape is dropped,
+   * shells are not stored; keys accept only safe ids (no path separator).
    */
   const profiles: Record<string, AgentProfile> = {}
   if (src.profiles && typeof src.profiles === 'object') {
@@ -87,19 +95,19 @@ export function normalizeAgentSettings(raw: unknown): AgentSettings {
       if (!value || typeof value !== 'object') continue
       const rec = value as Partial<AgentProfile>
       const next: AgentProfile = {}
-      // 身份字段存非空值：空串与缺省同义（显示侧回落默认名/头像），不落盘
+      // Identity fields store non-empty values: empty string and missing are synonymous (the display side falls back to default name/avatar), not persisted
       if (typeof rec.name === 'string' && rec.name.trim()) next.name = rec.name
       if (typeof rec.avatar === 'string' && rec.avatar.trim()) next.avatar = rec.avatar
       if (typeof rec.bio === 'string' && rec.bio.trim()) next.bio = rec.bio.trim()
       if (rec.external === true) next.external = true
       if (typeof rec.baseRole === 'string') {
-        // 已退役声部（researcher / fixer）的老 baseRole 映射到承接者，不静默丢成「无基座」
+        // The old baseRole of retired voices (researcher / fixer) maps to the successor, not silently dropped to "no base"
         const base = (AGENT_VOICES as readonly string[]).includes(rec.baseRole)
           ? (rec.baseRole as (typeof AGENT_VOICES)[number])
           : LEGACY_VOICE_ALIAS[rec.baseRole]
         if (base) next.baseRole = base as AgentProfile['baseRole']
       }
-      // 实体专属提示词：不走文件库，正文与分层直接随 profile 落盘
+      // Entity-specific prompts: do not go through the file library; body and layering persist with the profile directly
       if (Array.isArray(rec.prompts)) {
         const seenIds = new Set<string>()
         const prompts: NonNullable<AgentProfile['prompts']> = []
@@ -118,10 +126,10 @@ export function normalizeAgentSettings(raw: unknown): AgentSettings {
         }
         if (prompts.length) next.prompts = prompts
       }
-      // 工作流直接挂在实体上；不再有 workflowRefs / 全局 workflowRegistry
+      // Workflows hang on the entity directly; there is no more workflowRefs / global workflowRegistry
       const defs = normalizeWorkflowDefinitions(rec.workflowDefs)
       if (defs.length) next.workflowDefs = defs
-      // 追加 API：只收合法的 role/work 层与非空组名
+      // API additions: accept only valid role/work layers and non-empty group names
       if (Array.isArray(rec.apiAdditions)) {
         const seen = new Set<string>()
         const additions: NonNullable<AgentProfile['apiAdditions']> = []
@@ -150,9 +158,12 @@ export function normalizeAgentSettings(raw: unknown): AgentSettings {
     }
   }
   /**
-   * 导师龟的既有「人格 / 文档格式」是策略迁移的起点：
-   * - 旧设置里选过的人格、文档格式与自定义项，全部折进 tutor 的 role / work 策略类；
-   * - 只有 tutor 没有 strategies 字段时才做；之后用户删空策略也会被尊重（不会自动复活）。
+   * The tutor's existing "persona / document format" is the starting point for strategy
+   * migration:
+   * - Personas, document formats, and custom items selected in old settings are all folded
+   *   into the tutor's role / work strategy classes;
+   * - Only done when tutor has no strategies field; afterward if the user clears strategies
+   *   it is respected (no auto-resurrection).
    */
   if (!profiles.tutor?.strategies) {
     const strategies = migrateTutorStrategies({
@@ -171,9 +182,9 @@ export function normalizeAgentSettings(raw: unknown): AgentSettings {
   }
 }
 
-/* ---------- 读写 ---------- */
+/* ---------- read / write ---------- */
 
-// 与 ai/settings 同一套缓存口径：键是「用户 + 配置版本」，切换用户或重新载入自然失效
+// Same caching scheme as ai/settings: the key is "user + config version", naturally invalidated on user switch or reload
 let cache: { key: string; value: AgentSettings } | null = null
 
 const cacheKey = (): string => `${settingsUid() ?? ''}#${settingsRevision()}`
@@ -192,11 +203,11 @@ export function saveAgentSettings(next: AgentSettings): void {
   for (const listener of [...listeners]) listener()
 }
 
-/* ---------- 变更订阅 ---------- */
+/* ---------- change subscription ---------- */
 
 const listeners = new Set<() => void>()
 
-/** 供 useSyncExternalStore 用：agent 设置是模块级状态，不通知的话界面拿着旧快照 */
+/** For useSyncExternalStore: agent settings are module-level state; without notification the UI holds a stale snapshot */
 export function subscribeAgentSettings(listener: () => void): () => void {
   listeners.add(listener)
   return () => {

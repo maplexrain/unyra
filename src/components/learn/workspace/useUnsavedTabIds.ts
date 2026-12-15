@@ -3,8 +3,9 @@ import type { LearnStore } from '../../../learn/types'
 import { binaryDirtySnapshot, subscribeBinaryDirty } from '../../../learn/binaryDocs'
 
 /**
- * 页签栏的未保存圆点：文本暂存在 store.drafts，二进制文档（DOCX/EPUB）脏标记
- * 走模块级订阅。合并成一份 Set，页签栏只认这一份。
+ * Unsaved dot on the tab bar: text drafts live in store.drafts; binary documents
+ * (DOCX/EPUB) dirty state flows through a module-level subscription. Merged into one Set, the
+ * tab bar only reads this one.
  */
 export function useUnsavedTabIds(drafts: LearnStore['drafts']): Set<string> {
   const dirtyBinaryTabs = useSyncExternalStore(

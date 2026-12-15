@@ -1,22 +1,26 @@
 /**
- * `moji-pdf://` 只读协议：PDF 原文流式读取 + pdf.js 的 cmap / 标准字体资源。
+ * `moji-pdf://` read-only protocol: streaming read of PDF source plus pdf.js cmap / standard font
+ * resources.
  *
- * 为什么需要它（两个各自独立的理由）：
- * 1. **加载**：以前 PDF 走 `local:readMedia` 回 base64 dataUrl，一份 100MB 的扫描书要
- *    经历「读文件 → base64 → atob 逐字节还原 → 再复制一份给 pdf.js」；主进程还有
- *    200MB 上限。pdf.js 直接吃 URL 就会按 Range 分段请求，首屏不必等整份文件，
- *    内存也不再翻三倍。
- * 2. **字体资源**：cMap 与 standard_fonts 是 pdf.js worker 里**按 URL fetch** 的，
- *    而 worker 里 fetch `file://` 一律被 Chromium 拦（见 learn/pdfRender 顶部的注释）。
- *    没有 cmap，未内嵌字体的 CJK PDF 会缺字；没有标准字体，未嵌入的西文字体退化成
- *    替代字体。这两个目录随包带着，只是缺一个能 fetch 的地址。
+ * Why it is needed (two independent reasons):
+ * 1. **Loading**: previously PDFs went through `local:readMedia` back to a base64 dataUrl; a 100 MB
+ *    scanned book went through "read file → base64 → atob byte-by-byte restore → copy another
+ *    version for pdf.js", and the main process had a 200 MB cap. If pdf.js consumes a URL directly,
+ *    it requests in Range segments: the first screen need not wait for the whole file, and memory no
+ *    longer triples.
+ * 2. **Font resources**: cMap and standard_fonts are **fetched by URL** inside the pdf.js worker,
+ *    and fetching `file://` in a worker is always blocked by Chromium (see the comment at the top of
+ *    learn/pdfRender). Without cmap, CJK PDFs with non-embedded fonts lose glyphs; without standard
+ *    fonts, non-embedded Latin fonts degrade to substitutes. Both directories ship with the package;
+ *    they only lacked a fetchable URL.
  *
- * 两条路由：
- * - `moji-pdf://doc/<encodeURIComponent(绝对路径)>` —— `application/pdf`，支持 Range；
- * - `moji-pdf://res/cmaps/<文件名>` 与 `moji-pdf://res/fonts/<文件名>` —— 随包资源。
+ * Two routes:
+ * - `moji-pdf://doc/<encodeURIComponent(absolute path)>` — `application/pdf`, Range supported;
+ * - `moji-pdf://res/cmaps/<file name>` and `moji-pdf://res/fonts/<file name>` — packaged resources.
  *
- * 安全边界与 `local:readMedia` 同一把尺子：doc 只认**绝对路径 + .pdf 后缀 + 真实文件**；
- * res 只认 pdfjs-dist 目录下、文件名不含路径分隔符的那两类资源。别的什么都拿不到。
+ * Security boundary uses the same ruler as `local:readMedia`: doc accepts only an **absolute path +
+ * .pdf suffix + real file**; res accepts only those two resource kinds under the pdfjs-dist
+ * directory, with file names containing no path separators. Nothing else is reachable.
  */
 import { app, protocol } from 'electron'
 import { createReadStream } from 'node:fs'
@@ -26,22 +30,23 @@ import { Readable } from 'node:stream'
 
 const notFound = (): Response => new Response('Not found', { status: 404 })
 
-/** 随包的 pdfjs-dist 目录：dev 是仓库根，打包后是 asar 根（pdfjs-dist 是运行时依赖） */
+/** Packaged pdfjs-dist directory: the repo root in dev, the asar root after packaging (pdfjs-dist is a runtime dependency) */
 function pdfjsRoot(): string {
   return path.join(app.getAppPath(), 'node_modules', 'pdfjs-dist')
 }
 
 /**
- * 资源目录白名单：路由名 → pdfjs-dist 下的真实目录。
- * 只开放 pdf.js 真正会去 fetch 的四类：预定义 CMap、未嵌入字体的兜底、JPX 解码 wasm、
- * ICC 色彩描述（后两者不配时，含 JPEG2000 图或非 sRGB 文档的页会渲染失败或偏色）。
+ * Resource directory allowlist: route name → real directory under pdfjs-dist.
+ * Only the four kinds pdf.js actually fetches are opened: predefined CMaps, fallback for non-embedded
+ * fonts, JPX decode wasm, ICC color profiles (without the latter two, pages with JPEG2000 images or
+ * non-sRGB documents fail to render or render with wrong colors).
  */
 const RES_DIRS: Record<string, string> = { cmaps: 'cmaps', fonts: 'standard_fonts', wasm: 'wasm', iccs: 'iccs' }
 
-/** 文件名白名单：不允许任何路径成分（`..`、分隔符、盘符都进不来） */
+/** File-name allowlist: no path components allowed (`..`, separators, drive letters cannot get through) */
 const SAFE_NAME = /^[A-Za-z0-9._-]+$/
 
-/** wasm 必须给 application/wasm，`WebAssembly.compileStreaming` 认 MIME */
+/** wasm must be served as application/wasm; `WebAssembly.compileStreaming` checks the MIME type */
 const RES_TYPES: Record<string, string> = { wasm: 'application/wasm', ttf: 'font/ttf', otf: 'font/otf' }
 
 function resType(name: string): string {
@@ -49,8 +54,9 @@ function resType(name: string): string {
 }
 
 /**
- * 读一个文件并回 Response。带 Range 时回 206 —— pdf.js 靠这个做分段加载：
- * 先取尾部的交叉引用表，再按需取页，扫描书首屏才不用等整份文件。
+ * Read a file and return a Response. Reply 206 when a Range is present — this is how pdf.js does
+ * segmented loading: fetch the cross-reference table at the tail first, then pages on demand, so the
+ * first screen of a scanned book need not wait for the whole file.
  */
 async function serveFile(full: string, rangeHeader: string | null, contentType: string): Promise<Response> {
   let stat: Awaited<ReturnType<typeof fsp.stat>>
@@ -62,7 +68,7 @@ async function serveFile(full: string, rangeHeader: string | null, contentType: 
   if (!stat.isFile()) return notFound()
   const size = stat.size
   const m = rangeHeader ? /^bytes=(\d*)-(\d*)$/.exec(rangeHeader.trim()) : null
-  // 多段 Range（逗号分隔）不处理：整份回给对方，语义仍然正确
+  // Multi-part Range (comma-separated) is not handled: return the whole file; semantics remain correct
   if (m && (m[1] || m[2])) {
     const start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]))
     const end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1
@@ -92,7 +98,7 @@ async function serveFile(full: string, rangeHeader: string | null, contentType: 
   })
 }
 
-/** `moji-pdf://doc/<编码后的绝对路径>`：只认绝对路径的 .pdf */
+/** `moji-pdf://doc/<encoded absolute path>`: absolute-path .pdf only */
 async function serveDoc(url: URL, request: Request): Promise<Response> {
   let abs: string
   try {
@@ -104,7 +110,7 @@ async function serveDoc(url: URL, request: Request): Promise<Response> {
   return serveFile(abs, request.headers.get('range'), 'application/pdf')
 }
 
-/** `moji-pdf://res/{cmaps|fonts|wasm|iccs}/<文件名>` */
+/** `moji-pdf://res/{cmaps|fonts|wasm|iccs}/<file name>` */
 async function serveRes(url: URL): Promise<Response> {
   let parts: string[]
   try {

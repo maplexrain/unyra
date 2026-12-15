@@ -1,8 +1,9 @@
 /**
- * 节点左上角的准星：拓扑变暗的唯一入口。
+ * Crosshair at the node's top-left: the only entry that dims the topology.
  *
- * 这是一个独立的 `<button>`，不参与卡片的拖拽手势——canvasPointer 在 pointerdown
- * 阶段看到 button 就直接让路，点击只做「选中这张卡 + 上下游聚焦」。
+ * It is a standalone `<button>` and does not take part in card drag gestures — canvasPointer
+ * yields to it at pointerdown; a click only selects this card and focuses its upstream /
+ * downstream closure.
  */
 import { memo } from 'react'
 import { t } from '../../../i18n'
@@ -13,7 +14,7 @@ export const NodeFocusButton = memo(function NodeFocusButton({
   onFocusNode,
 }: {
   uuid: string
-  /** 当前卡是不是准星聚焦的根节点 */
+  /** Whether this card is the root node of the crosshair focus */
   active: boolean
   onFocusNode: (uuid: string) => void
 }) {

@@ -7,14 +7,17 @@ import { t } from '../../i18n'
 import { installUpdate, notesHtml, openReleasePage, updateFailText, useUpdateState } from '../../lib/update'
 
 /**
- * 更新确认弹窗。
+ * Update confirmation dialog.
  *
- * 由 App 渲染（不在顶栏里，理由见 UpdateButton 的说明）。它只在用户**主动点了**
- * 更新入口之后才出现——下载完成不会自己弹出来。
+ * Rendered by the App (not in the top bar; see the note on UpdateButton). It appears only
+ * after the user actively clicks the update entry — it does not pop up once the download
+ * finishes.
  *
- * 点「立即更新」之后：主进程拉起安装程序并关掉应用，装完自动重新打开。
- * 这个弹窗在那半秒里改成「正在更新…」，让用户知道是自己点的那一下起了作用；
- * 万一没拉起来（极少数），状态会落到 error，弹窗当场把原因说出来，应用还开着。
+ * After clicking 'update now': the main process launches the installer and closes the app,
+ * then reopens it automatically after install. For that half-second the dialog changes to
+ * 'Updating…', so the user knows their click took effect; if the installer fails to launch
+ * (rare), the state falls to error, the dialog shows the reason on the spot, and the app
+ * stays open.
  */
 interface Props {
   onClose: () => void
@@ -28,7 +31,7 @@ export default function UpdateDialog({ onClose }: Props) {
   const notes = state?.notes
   const html = useMemo(() => notesHtml(notes), [notes])
 
-  // 正在安装时不给关：那半秒里按 Escape 只会让人以为取消掉了，其实安装程序已经拉起来了
+  // Do not allow closing while installing: pressing Escape during that half-second would look like a cancel, but the installer has already been launched.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !installing) close()

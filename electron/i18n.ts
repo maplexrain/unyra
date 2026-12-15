@@ -1,32 +1,35 @@
 /**
- * 这个文件负责什么：主进程侧的界面语言（zh / en）与文案函数 t()。
+ * What this file owns: main-process UI locale (zh / en) and the message function t().
  *
- * 与渲染层（src/i18n）是同一个方案——「**中文原文即键**」：源码里写的中文就是键，
- * zh 档下 t() 原样返回（零查询、零字典，现有文案一个字都不用动），en 档查
- * electron/i18n-strings 的字典，查不到也原样返回。插值同样用 {0} {1} 数字占位，
- * 逻辑与渲染层一字不差——两边唯一的区别是这里不碰 document / navigator：
- * 主进程说不了 React 的语言，语言变化由渲染层经 preload 的 setUiLocale 推过来
- * （`ui-locale` 频道，处理器在 app/ipc.ts，收到后 setLocale() 并重建应用菜单）。
+ * Same scheme as the renderer (src/i18n) — "**the Chinese source text is the key**": the Chinese
+ * written in source is the key; under zh, t() returns it verbatim (no lookup, no dictionary, no
+ * existing string needs changing); under en it looks up the dictionary in electron/i18n-strings, and
+ * passes through verbatim if not found. Interpolation uses the same numeric {0} {1} placeholders,
+ * logic identical to the renderer. The only difference: this side does not touch document /
+ * navigator — the main process does not speak React's language. Locale changes are pushed from the
+ * renderer through preload's setUiLocale (`ui-locale` channel; handler in app/ipc.ts, which calls
+ * setLocale() and rebuilds the app menu on receipt).
  *
- * 默认语言用 Electron 的 app.getLocale() 猜：英文系统给英文，其余（含中文）一律中文。
- * 打包版在 app ready 之前 getLocale() 不保证可靠，所以默认值**惰性**求——第一次
- * getLocale() 时才探测；而 t() 的调用点（建菜单、弹对话框）都在 ready 之后。
+ * The default locale is guessed from Electron's app.getLocale(): English for English systems,
+ * Chinese for everything else (including Chinese). In packaged builds getLocale() is not reliable
+ * before app ready, so the default is resolved **lazily** — probed on the first getLocale() call;
+ * t() call sites (menu construction, dialogs) all run after ready.
  */
 import { app } from 'electron'
 import dict from './i18n-strings'
 
-/** 界面语言。'zh' 是源文案（中文即键，无字典查询），'en' 查表 */
+/** UI locale. 'zh' is the source copy (Chinese is the key, no dictionary lookup); 'en' looks up the table */
 export type Locale = 'zh' | 'en' | (string & {})
 
 let current: Locale | null = null
 const listeners = new Set<() => void>()
 
-/** 没收到渲染层的偏好前按系统语言猜：/^en/ 开头（en-US、en-GB…）给英文，其余中文 */
+/** Before a renderer preference arrives, guess from the system locale: /^en/ prefix (en-US, en-GB…) → English; otherwise Chinese */
 function detectLocale(): Locale {
   try {
     return /^en/.test(app.getLocale()) ? 'en' : 'zh'
   } catch {
-    // 探测不出来（极端时机）：按中文兜底，与源文案一致，总不会更糟
+    // Probe failed (edge timing): fall back to Chinese, matching the source copy; it cannot be worse
     return 'zh'
   }
 }
@@ -42,7 +45,7 @@ export function setLocale(l: Locale): void {
   for (const fn of [...listeners]) fn()
 }
 
-/** 订阅语言变化（主进程里暂时没有订阅方，留着与渲染层同一套接口） */
+/** Subscribe to locale changes (no subscriber in the main process yet; kept to match the renderer's interface) */
 export function subscribeLocale(fn: () => void): () => void {
   listeners.add(fn)
   return () => {
@@ -51,9 +54,9 @@ export function subscribeLocale(fn: () => void): () => void {
 }
 
 /**
- * 文案函数：中文原文即键。与渲染层的 t() 同一套逻辑：
- * zh 档原样返回，en 档查表（查不到透传——用户数据从显示层经过时天然透传），
- * 参数按顺序填进 {0} {1} 占位。
+ * Message function: Chinese source text is the key. Same logic as the renderer's t():
+ * zh returns verbatim; en looks up the table (pass-through on miss — user data naturally passes
+ * through when traversing the display layer); arguments fill the {0} {1} placeholders in order.
  */
 export function t(s: string, ...params: Array<string | number>): string {
   const raw = getLocale() === 'zh' ? s : (dict[s] ?? s)

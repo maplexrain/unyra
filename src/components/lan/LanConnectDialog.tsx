@@ -29,7 +29,7 @@ export default function LanConnectDialog({ open, onClose, onToast }: Props) {
   const [copied, setCopied] = useState(false)
   const autoCloseTimerRef = useRef<NodeJS.Timeout | null>(null)
 
-  // 处理关闭弹窗
+  // Handle dialog close
   const handleUserClose = () => {
     if (autoCloseTimerRef.current) {
       clearTimeout(autoCloseTimerRef.current)
@@ -39,19 +39,19 @@ export default function LanConnectDialog({ open, onClose, onToast }: Props) {
     onClose()
   }
 
-  // Esc 键关闭
+  // Close on Esc key
   useEscapeKey(() => {
     if (open) handleUserClose()
   })
 
-  // 默认打开弹窗且服务未启动时，自动尝试启动局域网服务
+  // When the dialog opens by default and the service is not started, try starting the LAN service automatically
   useEffect(() => {
     if (open && !status.running && !loading) {
       void start()
     }
   }, [open, status.running, loading, start])
 
-  // 生成二维码
+  // Generate the QR code
   useEffect(() => {
     let active = true
     if (!open || !status.running || !status.qrUrl) {
@@ -80,7 +80,7 @@ export default function LanConnectDialog({ open, onClose, onToast }: Props) {
     }
   }, [open, status.running, status.qrUrl])
 
-  // 检测到设备连接时，给用户短暂的视觉反馈（显示已连接），随后自动关闭窗口
+  // When a device connection is detected, give the user brief visual feedback (show connected), then close the window automatically
   useEffect(() => {
     if (open && status.devices.length > 0) {
       if (!autoCloseTimerRef.current) {
@@ -105,7 +105,7 @@ export default function LanConnectDialog({ open, onClose, onToast }: Props) {
     }
   }, [open, status.devices.length, onClose])
 
-  // 复制直连地址
+  // Copy the direct-connect address
   const handleCopyUrl = async () => {
     if (!status.qrUrl) return
     try {
@@ -130,7 +130,7 @@ export default function LanConnectDialog({ open, onClose, onToast }: Props) {
         aria-label={t('手机扫码连接')}
         className="moji-dialog-in flex w-full max-w-[370px] flex-col overflow-hidden rounded-2xl border border-line-strong bg-paper p-5 shadow-[0_20px_50px_rgba(0,0,0,0.32)]"
       >
-        {/* 顶部标题栏 */}
+        {/* Top title bar */}
         <div className="flex items-center justify-between pb-3">
           <div className="flex items-center gap-2">
             <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-sky-500/12 text-sky-500">
@@ -149,11 +149,11 @@ export default function LanConnectDialog({ open, onClose, onToast }: Props) {
           </button>
         </div>
 
-        {/* 二维码卡片与扫描提醒 */}
+        {/* QR code card and scan reminder */}
         <div className="flex flex-col items-center py-2 text-center">
           {status.running ? (
             <>
-              {/* 二维码展示区 */}
+              {/* QR code display area */}
               <div className="relative flex h-[216px] w-[216px] items-center justify-center rounded-2xl bg-white p-3 shadow-sm border border-line/60">
                 {qrCodeDataUrl ? (
                   <img
@@ -169,7 +169,7 @@ export default function LanConnectDialog({ open, onClose, onToast }: Props) {
                 )}
               </div>
 
-              {/* 扫码与网络提示 */}
+              {/* Scan and network notice */}
               <div className="mt-4 space-y-1">
                 <p className="text-[13px] font-semibold text-ink-strong">
                   {t('请使用手机系统相机、微信或浏览器扫码')}
@@ -179,7 +179,7 @@ export default function LanConnectDialog({ open, onClose, onToast }: Props) {
                 </p>
               </div>
 
-              {/* 连接状态反馈 */}
+              {/* Connection status feedback */}
               <div className="mt-4 w-full">
                 {isConnected ? (
                   <div className="flex items-center justify-center gap-2 rounded-xl bg-emerald-500/12 py-2.5 text-[12px] font-medium text-emerald-600 dark:text-emerald-400 animate-in fade-in zoom-in-95 duration-200">
@@ -201,7 +201,7 @@ export default function LanConnectDialog({ open, onClose, onToast }: Props) {
                 )}
               </div>
 
-              {/* 辅助操作：多网卡与直连链接复制 */}
+              {/* Auxiliary actions: multiple NICs and direct-link copy */}
               <div className="mt-4 flex w-full flex-col gap-1.5 border-t border-line/60 pt-3 text-[11px] text-ink-soft">
                 {status.ipList.length > 1 && (
                   <div className="flex items-center justify-between gap-1">

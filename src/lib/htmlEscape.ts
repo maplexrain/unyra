@@ -1,17 +1,20 @@
 /**
- * HTML 文本转义：一处口径，两处使用。
+ * HTML text escaping: one source of truth, used in two places.
  *
- * exportDoc（导出一份能拿走的 .html）与文档围栏（parse 期拼出的 HTML 片段）
- * 各带了一份逐字相同的实现与映射表，于是收在这里。
+ * exportDoc (producing a portable .html) and document fences (HTML fragments assembled at parse time)
+ * each carried a verbatim copy of the implementation and mapping table, so they are consolidated
+ * here.
  *
- * 为什么 syntax/Theme 那一份**不并过来**：它自己写明是有意重复——语法层不该反过来
- * 依赖渲染层那些模块。这里只放导出与围栏共用的这一份。
+ * Why the syntax/Theme copy is **not** merged in: it states it is intentionally duplicated — the
+ * syntax layer should not depend back on those renderer modules. Only the copy shared by export and
+ * fences lives here.
  *
- * 转义表只有这五个字符（& < > " '）：够用在两处——文本节点里，以及带引号的属性值里。
+ * The escape table covers just these five chars (& < > " '): sufficient for both places — text
+ * nodes, and quoted attribute values.
  */
 export const HTML_ESCAPE: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
 
-/** 文本转义：插进正文里的字面量都该先过它 */
+/** Text escaping: any literal inserted into the body should go through it first */
 export function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => HTML_ESCAPE[c] as string)
 }

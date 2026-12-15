@@ -1,9 +1,9 @@
 /**
- * 插件专属网页会话的命名规则。
+ * Naming rules for a plugin's dedicated web session.
  *
- * 每个插件一个持久化分区：`persist:plugin-{插件 uuid}`。插件只能通过
- * `unyra.WebView` 使用自己这一份 session，登录态不会串到别的插件，也不会
- * 碰应用内置浏览器的 `persist:web`。
+ * One persistent partition per plugin: `persist:plugin-{plugin uuid}`. A plugin can only use its own
+ * session through `unyra.WebView`, so logins never leak into another plugin, and never touch the
+ * built-in browser's `persist:web`.
  */
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 

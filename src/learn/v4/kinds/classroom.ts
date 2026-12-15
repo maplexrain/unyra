@@ -1,10 +1,13 @@
 /**
- * classroom（课堂节点）——16:9 逻辑画布上的连续播放课堂（scenes + 动作序列）。
+ * classroom (classroom node) — a continuously playing classroom on the 16:9 logical canvas
+ * (scenes + action sequence).
  *
- * 两处修正：
- * 1. **存在性按 nodes 表判**：V3 的 `ClassroomGNode.exists()` 恒 true（读不到课件就给默认壳），
- *    V4 起节点存在与否只由 `state.nodes[id]` 决定，不再有「幽灵课堂」；
- * 2. 写入前一律走 `auditCourse`：errors 拒存，warnings 作为 diagnostics 回给调用方。
+ * Two fixes:
+ * 1. **Existence judged by the nodes table**: V3's `ClassroomGNode.exists()` was always
+ *    true (missing courseware fell back to a default shell); from V4 onward a node's
+ *    existence is decided solely by `state.nodes[id]` — no more "ghost classrooms";
+ * 2. Everything goes through `auditCourse` before writing: errors reject the save, warnings
+ *    are returned to the caller as diagnostics.
  */
 
 import { auditCourse } from '../../classroom/audit'

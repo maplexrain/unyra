@@ -7,26 +7,28 @@ import UserAvatar from './UserAvatar'
 
 interface Props {
   user: User | null
-  /** 打开用户弹窗（用户列表 + 画像表单） */
+  /** Open the user dialog (user list + profile form) */
   onOpenUser: () => void
-  /** 打开设置（AI / 外观） */
+  /** Open settings (AI / appearance) */
   onOpenSettings: () => void
-  /** 打开用量统计页签（文档区的一枚页签，见 learn/types 的 kind 'usage'） */
+  /** Open the usage-stats tab (a document-area tab, see kind 'usage' in learn/types) */
   onOpenUsage: () => void
   onSignOut: () => void
-  /** 菜单项：是否显示「用户」（登录页无此入口） */
+  /** Menu item: whether to show 'Users' (no this entry on the login page) */
   showProfile?: boolean
 }
 
-/** 指针离开后延后这么久再收：菜单与头像之间有一道缝，立刻收会在半路上被关掉 */
+/** Delay this long after the pointer leaves before closing: there is a gap between menu and avatar; closing immediately would shut it halfway */
 const HOVER_CLOSE_MS = 90
-/** 退场时长，与 index.css 的 .moji-wipe-corner-out 对齐（略长一点，动画播完才卸载） */
+/** Exit duration, aligned with .moji-wipe-corner-out in index.css (slightly longer; unmount after the animation finishes) */
 const MENU_EXIT_MS = 160
 
 /**
- * 顶栏的账号入口：头像 + 昵称，**鼠标经过即展开**，移开就收起。
- * 展开是从右上角向左下「擦」出来的一块（见 index.css 的 .moji-wipe-corner-*）。
- * 目前只有学习页顶栏用它；showProfile 留着给没有用户管理入口的页面复用。
+ * The account entry in the top bar: avatar + nickname, **expands on hover**, closes on leave.
+ * The expansion is a block 'wiped' out from the top-right toward bottom-left (see
+ * .moji-wipe-corner-* in index.css).
+ * Currently only the learning page top bar uses it; showProfile is kept for reuse by pages
+ * without a user-management entry.
  */
 export default function UserMenu({
   user,
@@ -36,7 +38,7 @@ export default function UserMenu({
   onSignOut,
   showProfile = true,
 }: Props) {
-  // 浮层要等退场动画播完才卸载，所以展开状态交给 useHoverMenu 管（与顶栏那几个入口同一套时序）
+  // The popover waits for the exit animation to finish before unmounting, so open state is managed by useHoverMenu (same timing as the other top-bar entries)
   const { open, setOpen, mounted, wrapProps, buttonProps, panelProps } = useHoverMenu({
     closeMs: HOVER_CLOSE_MS,
     exitMs: MENU_EXIT_MS,
@@ -44,8 +46,8 @@ export default function UserMenu({
   })
 
   return (
-    // no-drag：本组件在顶栏的可拖拽区里。菜单是浮层，面板上的每一寸都该响应指针，
-    // 否则移到菜单上会变成拖窗口（按钮虽有全局的 no-drag 兜底，面板空白处没有）
+    // no-drag: this component sits in the top bar's draggable area. The menu is a popover; every inch of the panel should respond to the pointer,
+    // otherwise moving onto the menu becomes a window drag (buttons have a global no-drag fallback, but the panel blank area does not)
     <div className="no-drag relative shrink-0" {...wrapProps}>
       <button
         type="button"

@@ -1,30 +1,35 @@
 /**
- * 插件往宿主界面「投放」的三种东西 —— 插槽注册表（`unyra.ui.surface` 的渲染层实现）。
+ * The three things plugins can 'drop into' the host UI — the slot registry (renderer
+ * implementation of `unyra.ui.surface`).
  *
- * 为什么要有它：插件跑在应用渲染树里，但工具条、浮层、划词菜单都是宿主画在特定位置的
- * 组件；插件自己 `createPortal` 到 `body` 会跑出页签容器（切页签不跟着收、层级也乱）。
- * 这里只登记「往哪个 surface 放什么」，真正的摆放由宿主的组件决定：
- * - `web`：网页页签左侧的 40px 竖工具条 + 页签右上角的浮层区 + 划词菜单项。
+ * Why it exists: plugins run inside the app's render tree, but toolbars, overlays, and
+ * selection menus are host-drawn components at specific positions; a plugin calling its
+ * own `createPortal` to `body` escapes the tab container (doesn't close with the tab,
+ * and z-order gets messy). This only registers 'what goes to which surface'; the host
+ * component decides the actual placement:
+ * - `web`: the 40px vertical toolbar on the left of web tabs, the overlay area at the
+ *   top-right of the tab, and selection menu items.
  *
- * 三种贡献彼此独立：一个工具栏按钮可以由自己的点击回调开自己的浮层，
- * 也可以只是执行一条命令；划词菜单项则只回传「选中了什么」。
+ * The three contributions are independent: a toolbar button can open its own overlay
+ * via its own click callback, or just run a command; a selection menu item only
+ * reports 'what was selected'.
  */
 import { useSyncExternalStore } from 'react'
 import type { ComponentType } from 'react'
 import { native } from './native'
 import type { WebSelectionPayload } from '../../shared/webMarks'
 
-/** 现在只有网页页签这一面；将来文档页 / 画布各加一个值即可（API 形状不变） */
+/** Only the web-tab surface today; later a value per doc page / canvas can be added (API shape unchanged) */
 export type PluginSurfaceId = 'web'
 
 export type PluginPanelPlacement = 'top-right' | 'right'
 export type PluginPanelTrigger = 'click' | 'hover'
 
 export interface PluginToolButtonDef {
-  /** 同一插件内唯一 */
+  /** Unique within the same plugin */
   id: string
   title: string
-  /** 内联 SVG 字符串（14~16px，stroke:currentColor） */
+  /** Inline SVG string (14~16px, stroke:currentColor) */
   icon?: string
   active?: boolean
   onClick?: () => void
@@ -33,9 +38,9 @@ export interface PluginToolButtonDef {
 export interface PluginPanelDef {
   id: string
   placement?: PluginPanelPlacement
-  /** click（默认）由句柄/按钮开关；hover 贴着同 id 的工具条按钮，鼠标经过时出现 */
+  /** click (default) toggled by the handle/button; hover sticks to the toolbar button with the same id and appears on mouseover */
   trigger?: PluginPanelTrigger
-  /** 面板宽度（px），默认 320 */
+  /** Panel width (px), default 320 */
   width?: number
   openInitially?: boolean
   component: ComponentType
@@ -44,9 +49,9 @@ export interface PluginPanelDef {
 export interface PluginSelectionActionDef {
   id: string
   title: string
-  /** 内联 SVG 字符串；省略时菜单里只有文字 */
+  /** Inline SVG string; menu shows text only when omitted */
   icon?: string
-  /** 只在短词条（≤40 字、无句读）时出现 */
+  /** Show only on short terms (≤40 chars, no punctuation) */
   shortOnly?: boolean
   onPick: (sel: { text: string; term: string; occurrence: number }) => void
 }
@@ -98,7 +103,7 @@ export function usePluginSurface(): number {
 
 const keyOf = (pluginId: string, id: string): string => `${pluginId}:${id}`
 
-/** 内联 SVG 是字符串进 DOM：去掉 script 与 on* 事件属性（与划词菜单项同一条规则） */
+/** Inline SVG enters the DOM as a string: strip script and on* event attributes (same rule as selection menu items) */
 function cleanIcon(icon?: string): string | undefined {
   if (!icon) return undefined
   return String(icon)
@@ -147,7 +152,7 @@ export function registerPanel(pluginId: string, surface: PluginSurfaceId, def: P
   }
 }
 
-/** 开/关某一块面板；hover tip 宿主也走这里，这样插件自己调 close() 能关掉悬停面板 */
+/** Toggle one panel block; hover tips go through here too, so the plugin calling close() itself can dismiss the hover panel */
 export function setPanelOpen(key: string, open: boolean): void {
   const cur = panels.get(key)
   if (!cur || cur.open === open) return
@@ -173,7 +178,7 @@ export function panelsOf(surface: PluginSurfaceId): Panel[] {
   return [...panels.values()].filter((p) => p.surface === surface)
 }
 
-/** 插件卸载：三种贡献一起撤掉（不依赖插件自己记得 dispose） */
+/** Plugin unload: retract all three contributions together (doesn't rely on the plugin remembering to dispose) */
 export function clearPluginSurfaces(pluginId: string): void {
   let changed = false
   for (const map of [toolButtons, panels, selectionActions] as Array<Map<string, { pluginId: string }>>) {
@@ -191,8 +196,10 @@ export function clearPluginSurfaces(pluginId: string): void {
 }
 
 /**
- * 把插件贡献的菜单项推给主进程（菜单画在 guest 页面里，只能由主进程注入）。
- * 每次变化整份重推：主进程按 action 前缀分辨插件项，不做增量协议。
+ * Push the plugin's contributed menu items to the main process (the menu is drawn in
+ * the guest page and can only be injected by the main process). Re-push the whole set
+ * on every change: the main process distinguishes plugin items by action prefix, no
+ * incremental protocol.
  */
 let lastPushed = ''
 function syncSelectionItems(): void {
@@ -208,7 +215,7 @@ function syncSelectionItems(): void {
   try {
     native().browser.setPluginSelectionItems(items)
   } catch {
-    // Web 模式 / 宿主不在：没有划词菜单可加，忽略
+    // Web mode / no host: there's no selection menu to add, ignore
   }
 }
 
@@ -229,16 +236,16 @@ function ensureSelectionBridge(): void {
       }
     })
   } catch {
-    // 没有宿主桥（Web 预览 / 测试环境）：插件项点了也没人接，注册本身不该失败
+    // No host bridge (Web preview / test env): plugin items have nobody listening when clicked, but registration itself mustn't fail
   }
 }
 
-/** 注册任何贡献时调一次：把「插件菜单项被点」的通道接上 */
+/** Called once when registering any contribution: connect the 'plugin menu item clicked' channel */
 export function ensureSurfaceBridge(): void {
   ensureSelectionBridge()
 }
 
-/** 测试用 */
+/** For tests */
 export function __resetPluginSurfaces(): void {
   toolButtons.clear()
   panels.clear()

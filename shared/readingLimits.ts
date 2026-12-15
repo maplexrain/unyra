@@ -1,26 +1,27 @@
 /**
- * 划词「了解」的统一口径：文档页、网页页签、AI 释义提示词共用这一份数字，
- * 避免三处各写一个 40/60/200 后再次走散。
+ * One shared definition of the selection 'understand' limits: the document page, the web tab and the
+ * AI explanation prompts all use these numbers, so nobody re-invents 40/60/200 in three places and
+ * lets them drift again.
  */
 
-/** 可以点「了解」的最大选区字符数（含段落；中文一个字按 1 计） */
+/** Largest selectable character count that still offers 'understand' (paragraphs included; one Chinese character counts as 1) */
 export const UNDERSTAND_SELECTION_MAX_CHARS = 1000
 
-/** 名词/短术语的释义目标：一两句话 */
+/** Explanation target for a noun or short term: one or two sentences */
 export const UNDERSTAND_TERM_MAX_CHARS = 60
 
-/** 段落/长摘录的释义目标：可以放宽到一段完整解释 */
+/** Explanation target for a paragraph or long excerpt: may widen to a full paragraph */
 export const UNDERSTAND_PARAGRAPH_MAX_CHARS = 200
 
-/** 这个选区是否值得给「了解」：非空且不超过上限（句读不再作为门槛） */
+/** Whether this selection deserves an 'understand' affordance: non-empty and within the cap (punctuation is no longer a gate) */
 export function isUnderstandableSelection(text: string): boolean {
   const n = text.trim().length
   return n > 0 && n <= UNDERSTAND_SELECTION_MAX_CHARS
 }
 
 /**
- * 按「段落」而不是「名词」来解释的启发式：超过一个术语的长度，或本身带句读/换行。
- * 只影响提示词怎么写，不影响菜单是否出现。
+ * Heuristic for explaining a 'paragraph' rather than a 'term': longer than one term, or carrying
+ * punctuation / line breaks. It only affects prompt wording, not whether the menu appears.
  */
 export function isParagraphSelection(text: string): boolean {
   const t = text.trim()

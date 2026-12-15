@@ -1,18 +1,21 @@
 /**
- * 搜索引擎结果页（SERP）的解析：**需要 DOM 的那一半**（只在渲染层跑，与 lib/web/dom
- * 同一条分工——字节由主进程取，解析在这里）。判断性的活儿（引擎表、地址拼装）也是纯函数，
- * 用例见 tests/webSerp.test.ts（happy-dom 环境）。
+ * Search-engine results page (SERP) parsing: **the half that needs the DOM** (runs in the renderer
+ * only, same split as lib/web/dom — bytes fetched by the main process, parsing here). Judgmental
+ * work (engine table, URL assembly) is also pure functions; cases in tests/webSerp.test.ts
+ * (happy-dom environment).
  *
- * 为什么按引擎一张表：五家引擎的结果块结构各不相同，但都是「结果容器 → 标题链接 + 摘要」
- * 的形状。每家给一组选择器与一条链接清洗规则，解析循环共用一份。选择器会随站点改版失效
- * ——失效的表现是解析出 0 条结果，调用方把「换一个引擎」写进回执，不会静默吞掉。
+ * Why a table per engine: the five engines' result blocks differ in structure, but all are the
+ * 'result container → title link + snippet' shape. Each engine gets a selector set and one link-clean
+ * rule, and the parse loop shares one copy. Selectors break when sites redesign — the symptom is 0
+ * results parsed; the caller writes 'try another engine' into the receipt instead of silently
+ * swallowing it.
  */
 
 export type SearchEngine = 'baidu' | 'bing' | 'google' | 'yandex' | 'wikipedia'
 
 export const SEARCH_ENGINES: SearchEngine[] = ['baidu', 'bing', 'google', 'yandex', 'wikipedia']
 
-/** 一条搜索结果：摘要已裁到 SNIPPET_MAX（进观察通道，太长会把正题挤没） */
+/** One search result: snippet trimmed to SNIPPET_MAX (enters the observation channel; too long pushes the topic out) */
 export interface SerpResult {
   title: string
   url: string
@@ -21,27 +24,27 @@ export interface SerpResult {
 
 export const SNIPPET_MAX = 320
 
-/** 缺省引擎顺位（中文网络下最稳的两家）：engines 全挂时的自动降级顺序 */
+/** Default engine order (the two most reliable on the Chinese web): automatic fallback order when all engines are down */
 export const FALLBACK_ENGINES: SearchEngine[] = ['baidu', 'bing']
 
-/** 引擎全挂时的降级计划：缺省引擎里还没试过的那几家（都试过了就认命，不再重试） */
+/** Fallback plan when all engines are down: the default engines not yet tried (if all tried, accept it and do not retry) */
 export function planFallback(tried: SearchEngine[]): SearchEngine[] {
   return FALLBACK_ENGINES.filter((e) => !tried.includes(e))
 }
 
-/** 「成功但没摘要」的引擎：结果只剩标题与链接（安全验证或解析质量差），细节必须 webFetch 核实 */
+/** Engines that 'succeeded but have no snippet': results are title + link only (captcha or poor parse quality); details must be verified via webFetch */
 export function weakEngines(good: Array<{ engine: SearchEngine; results: SerpResult[] }>): SearchEngine[] {
   return good
     .filter((g) => g.results.length > 0 && g.results.every((r) => !r.snippet.trim()))
     .map((g) => g.engine)
 }
 
-/** 每家引擎的解析规则：容器选择器 → 标题链接 → 摘要（按可信度从高到低，逐个试） */
+/** Parsing rules per engine: container selector → title link → snippet; tried in order of confidence, high to low */
 interface EngineRule {
   item: string
   link: string
   snippet: string[]
-  /** 链接清洗：有的引擎给跳转链/相对链/带包装参数的链，各回各家 */
+  /** Link cleaning: some engines give redirect / relative / wrapped-param links; each returns to its own form */
   clean?: (href: string) => string
 }
 
@@ -49,14 +52,15 @@ const BAIDU: EngineRule = {
   item: 'div.result, div.c-container',
   link: 'h3 a',
   snippet: ['.c-abstract', '[class*="content-right"]', '.c-span9'],
-  // 百度的链接常是它自己的跳转链：原样交给 webFetch 就能跟到真页
+  // Baidu links are often its own redirect links: handing them to webFetch as-is still reaches the real page
   clean: (href) => (href.startsWith('/') ? 'https://www.baidu.com' + href : href),
 }
 
 /**
- * bing 的跳转链形如 /ck/a?!&p=…&u=a1aHR0cHM6…&ntb=1：u 参数去掉 a1 前缀后是
- * base64url 的真实地址。解开它，读原文就不必再经过 bing 的跳转器——
- * 那里对无 cookie 的抓取动不动回 403，是「搜索成功、抓取全挂」的常见元凶。
+ * Bing redirect links look like /ck/a?!&p=…&u=a1aHR0cHM6…&ntb=1: after stripping the a1 prefix,
+ * the u param is a base64url real address. Decoding it avoids the bing redirector when reading the
+ * source — that one often returns 403 to cookie-less crawlers, a common culprit for 'search
+ * succeeded, all fetches failed'.
  */
 function cleanBing(href: string): string {
   const u = /[?&]u=a1([A-Za-z0-9_-]+)/.exec(href)?.[1]
@@ -82,7 +86,7 @@ const GOOGLE: EngineRule = {
   item: 'div.g, div.tF2Cxc, div.Gx5Zad',
   link: 'a',
   snippet: ['.VwiC3b', '.BNeawe', '.st', 'span'],
-  // 免 JS 版（gbv=1）的链接是 /url?q=真地址&…：把真地址抠出来
+  // The no-JS (gbv=1) link is /url?q=realAddress&…: extract the real address
   clean: (href) => {
     if (href.startsWith('/url?')) {
       const q = new URLSearchParams(href.split('?')[1] ?? '').get('q')
@@ -106,8 +110,8 @@ const RULES: Record<Exclude<SearchEngine, 'wikipedia'>, EngineRule> = {
 }
 
 /**
- * 搜索地址（纯函数）。baidu / bing / google / yandex 抓 HTML 结果页；
- * wikipedia 走官方 API（JSON），lang 缺省 zh。
+ * Search URL (pure function). baidu / bing / google / yandex fetch the HTML results page;
+ * wikipedia goes through the official API (JSON), lang defaults to zh.
  */
 export function serpUrl(engine: SearchEngine, query: string, opts?: { lang?: string }): string {
   const q = encodeURIComponent(query)
@@ -117,7 +121,7 @@ export function serpUrl(engine: SearchEngine, query: string, opts?: { lang?: str
     case 'bing':
       return 'https://www.bing.com/search?q=' + q + '&count=20'
     case 'google':
-      // gbv=1 是「免 JS 的基础版」：没有它，谷歌给脚本化页面的概率大得多
+      // gbv=1 is the 'no-JS basic version': without it, Google is far more likely to serve a scripted page
       return 'https://www.google.com/search?q=' + q + '&num=20&gbv=1&hl=' + (opts?.lang === 'en' ? 'en' : 'zh-CN')
     case 'yandex':
       return 'https://yandex.com/search/?text=' + q
@@ -131,9 +135,10 @@ export function serpUrl(engine: SearchEngine, query: string, opts?: { lang?: str
 }
 
 /**
- * 解析一份 SERP 的 HTML（或 wikipedia 的 JSON），回结果列表。
- * 解析不出（验证码、需要浏览器的页面、改版）就回空数组——由调用方说「换一家」。
- * lang 只对 wikipedia 生效（结果链接要落到对应语言的站点上）。
+ * Parse one SERP's HTML (or wikipedia's JSON), returning the result list.
+ * If nothing parses (captcha, browser-required page, redesign), return an empty array — the caller
+ * says 'try another engine'.
+ * lang applies to wikipedia only (result links must land on the site in that language).
  */
 export function parseSerp(engine: SearchEngine, html: string, opts?: { lang?: string }): SerpResult[] {
   if (engine === 'wikipedia') return parseWikipedia(html, opts?.lang ?? 'zh')
@@ -166,7 +171,7 @@ export function parseSerp(engine: SearchEngine, html: string, opts?: { lang?: st
   return out
 }
 
-/** wikipedia 的官方 API：JSON 里的 snippet 是一段 HTML，标签剥掉就是摘要 */
+/** wikipedia's official API: the JSON snippet is a block of HTML; stripping tags yields the summary */
 function parseWikipedia(html: string, lang: string): SerpResult[] {
   let parsed: { query?: { search?: Array<{ title?: unknown; snippet?: unknown }> } }
   try {

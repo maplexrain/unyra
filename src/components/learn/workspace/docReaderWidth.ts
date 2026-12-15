@@ -1,12 +1,16 @@
 /**
- * 教学文档阅读列的宽度约束：默认 1000，最小 800，最大为容器宽 - 400。
+ * Width constraint for the teaching-document reading column: default 1000, min 800, max
+ * container width - 400.
  *
- * 1000 是默认阅读列宽（与 typography.css 的 `.doc-measure` 同源）；800 是正文
- * 可读性的下限；400 是两侧竖排划词菜单的落脚位。三者冲突时 **min 优先**：
- * 窗口不够宽也保 800，由滚动容器横向滚动，而不是把正文压到 800 以下。
+ * 1000 is the default reading-column width (same source as typography.css's
+ * `.doc-measure`); 800 is the body readability floor; 400 is the landing room for the two
+ * side word-selection menus. When the three conflict, **min wins**: keep 800 even if the
+ * window is not wide enough, and let the scroll container scroll horizontally instead of
+ * squeezing the body below 800.
  *
- * 例外：**阅读区容器本身 < 1020px** 时正文满宽，不设上下限，拖拽手柄也隐藏
- * （见 typography.css 的 `@container doc-reader`）。
+ * Exception: when **the reading-area container itself is < 1020px** the body is full
+ * width, with no lower or upper bound, and the drag handle is hidden (see
+ * typography.css's `@container doc-reader`).
  */
 export const DOC_READER_DEFAULT_WIDTH = 1000
 export const DOC_READER_MIN_WIDTH = 800
@@ -18,7 +22,7 @@ export interface DocReaderWidthLimits {
   maxWidth: number
 }
 
-/** 容器 < 1020：阅读列满宽，不再套 800 下限与 100%-400 上限 */
+/** Container < 1020: reading column full width, no longer bound by the 800 floor or the 100%-400 ceiling */
 export function isDocReaderFullWidth(containerWidth: number): boolean {
   return Number.isFinite(containerWidth) && containerWidth < DOC_READER_FULL_WIDTH_BREAKPOINT
 }
@@ -32,7 +36,7 @@ export function docReaderWidthLimits(containerWidth: number): DocReaderWidthLimi
   }
 }
 
-/** 先按 max 收，再按 min 抬：CSS 的 min-width 同样压过 max-width，两处口径一致 */
+/** Clip by max first, then raise by min: CSS min-width likewise overrides max-width; the two conventions match */
 export function clampDocReaderWidth(width: number, limits: DocReaderWidthLimits): number {
   const safe = Number.isFinite(width) ? width : limits.minWidth
   return Math.max(limits.minWidth, Math.min(limits.maxWidth, Math.round(safe)))

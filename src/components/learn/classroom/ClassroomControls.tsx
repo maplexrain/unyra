@@ -70,7 +70,7 @@ export default function ClassroomControls({
 
   return (
     <div className="relative z-40 flex items-center justify-between px-4 py-2 border-t border-line/40 bg-card/90 backdrop-blur-md select-none shrink-0">
-      {/* 左侧：播放核心控制组 */}
+      {/* Left: core playback controls */}
       <div className="flex items-center gap-1.5">
         <button
           type="button"
@@ -110,7 +110,7 @@ export default function ClassroomControls({
           <SkipForward size={16} />
         </button>
 
-        {/* 状态指示小字 */}
+        {/* Status indicator caption */}
         <div className="ml-2 text-[12px] font-mono text-ink-faint">
           {status === 'playing'
             ? t('正在演播...')
@@ -122,9 +122,9 @@ export default function ClassroomControls({
         </div>
       </div>
 
-      {/* 右侧：倍速与功能工具 */}
+      {/* Right: playback speed and functional tools */}
       <div className="flex items-center gap-2">
-        {/* 倍速切换 */}
+        {/* Speed switch */}
         <div className="flex items-center rounded-lg bg-line/40 p-0.5 text-[11px] font-semibold border border-line/30">
           {SPEED_OPTIONS.map((rate) => (
             <button
@@ -142,7 +142,7 @@ export default function ClassroomControls({
           ))}
         </div>
 
-        {/* 字幕开关与白字黑描边样式菜单 */}
+        {/* Subtitle toggle and white-text black-outline style menu */}
         <ClassroomSubtitleMenu
           showSubtitle={showSubtitle}
           onToggleSubtitle={onToggleSubtitle}
@@ -150,10 +150,10 @@ export default function ClassroomControls({
           onChangeSubtitleStyle={onChangeSubtitleStyle}
         />
 
-        {/* 音效开关与主音量控制 */}
+        {/* Sound effect toggle and main volume control */}
         <ClassroomSfxMenu />
 
-        {/* 关联子资源坞开关 */}
+        {/* Related sub-resources dock toggle */}
         <button
           type="button"
           onClick={onToggleResources}
@@ -169,7 +169,7 @@ export default function ClassroomControls({
           {hasResources && <span className="w-1.5 h-1.5 rounded-full bg-seal" />}
         </button>
 
-        {/* 课件 DSL JSON 查看与编辑 */}
+        {/* Courseware DSL JSON view and edit */}
         <button
           type="button"
           onClick={onOpenEditor}
@@ -179,7 +179,7 @@ export default function ClassroomControls({
           <FileCode size={15} />
         </button>
 
-        {/* 导出视频：从头完整播放一遍，录成 MP4（环境不支持时退 WebM） */}
+        {/* Export video: play through once from the start and record to MP4 (fall back to WebM if unsupported) */}
         <button
           type="button"
           onClick={exportState === 'recording' ? onCancelExport : onExportVideo}
@@ -207,7 +207,7 @@ export default function ClassroomControls({
           )}
         </button>
 
-        {/* 全屏切换 */}
+        {/* Fullscreen toggle */}
         <button
           type="button"
           onClick={onToggleFullscreen}

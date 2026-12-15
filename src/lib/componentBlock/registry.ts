@@ -1,15 +1,17 @@
 /**
- * 文档排版配方组件注册中心 (Document Component Registry)
+ * Document layout recipe component registry (Document Component Registry)
  *
- * 内置 15 个：9 个出版级排版配方 + 6 个由原 Markdown 围栏迁移过来的视觉组件
- * （Plot / Chart / AIQA / Videos / Quote / Pisc）。视觉组件的正文沿用原围栏源码，
- * 渲染交给 componentBlock/fenceRenderers，与 ```plot / ```mermaid 等入口共用同一实现。
+ * 15 built-in: 9 publishing-grade layout recipes + 6 visual components migrated from the original
+ * Markdown fences (Plot / Chart / AIQA / Videos / Quote / Pisc). Visual component bodies keep the
+ * original fence source; rendering goes to componentBlock/fenceRenderers, sharing one implementation
+ * with ```plot / ```mermaid entries.
  *
- * 另有用户目录里的外部 TSX 组件（`users/<uid>/doc-design/*.tsx`）。外部组件不再存 localStorage：
- * 注册 / 更新 = 新建或改写一个外部 TSX 文件，加载器动态编译，保存后热更新。提供：
- * 1. listDocumentComponents: 简洁清单（供 api.design.component.list）
- * 2. getDocumentComponent: 完整签名（供 api.design.component.get / 渲染器）
- * 3. register / update / delete: 管理外部 TSX 文件
+ * There are also external TSX components in the user dir (`users/<uid>/doc-design/*.tsx`). External
+ * components are no longer stored in localStorage: register / update = create or rewrite an external
+ * TSX file, the loader compiles dynamically, and it hot-updates after save. Provided:
+ * 1. listDocumentComponents: concise list (for api.design.component.list)
+ * 2. getDocumentComponent: full signature (for api.design.component.get / the renderer)
+ * 3. register / update / delete: manage external TSX files
  */
 import {
   deleteExternalModuleFile,
@@ -47,29 +49,31 @@ export interface DocumentComponentDef {
   slots?: ComponentSlotMeta[]
   attrs?: ComponentAttrMeta[]
   /**
-   * 显式声明哪些字段（属性名 / 插槽名 / 正文别名）的文字可以按 Markdown 解析。
-   * 没声明的字段一律按纯文本处理——标题里的下划线、公式里的 LaTeX 不会被误当强调。
+   * Explicitly declare which fields (property names / slot names / body aliases) have text parseable
+   * as Markdown. Undeclared fields are treated as plain text — underscores in titles, LaTeX in
+   * formulas are not mistaken for emphasis.
    */
   markdown?: string[]
-  /** 显式声明哪些字段按数学公式渲染（与 Markdown 分开，LaTeX 里 `_` 不会被当斜体） */
+  /** Explicitly declare which fields render as math formulas (separate from Markdown; `_` in LaTeX is not treated as italic) */
   math?: string[]
   example: string
-  /** 外部组件：真正被渲染的 React 组件 */
+  /** External component: the React component actually rendered */
   component?: ExternalDocComponentDef['component']
-  /** 外部组件所在的 TSX 文件（相对当前用户目录），内置组件没有 */
+  /** The TSX file holding the external component (relative to the current user dir); built-in components have none */
   file?: string
   /**
-   * 内置视觉组件对应的原围栏类型（plot / mermaid / aiqa / videos / quote / pisc）。
-   * 有它时渲染交给 fenceRenderers，正文直接写原围栏源码。
+   * The original fence type corresponding to a built-in visual component (plot / mermaid / aiqa /
+   * videos / quote / pisc). When present, rendering goes to fenceRenderers and the body writes the
+   * original fence source directly.
    */
   builtinFence?: BuiltinVisualKind
-  /** 视觉组件的正文格式说明（告诉 agent 标签体里该写什么） */
+  /** Body format description for the visual component (tells the agent what to write in the tag body) */
   payload?: string
   createdAt?: number
   updatedAt?: number
 }
 
-/** 9 个内置出版级排版配方组件 */
+/** 9 built-in publishing-grade layout recipe components */
 export const BUILTIN_DOC_COMPONENTS: DocumentComponentDef[] = [
   {
     id: 'notice',
@@ -245,7 +249,7 @@ export const BUILTIN_DOC_COMPONENTS: DocumentComponentDef[] = [
   <div #answer>保持不变。周期 $T = 2\\pi\\sqrt{L/g}$ 仅由摆长与重力加速度决定，与摆球质量无关。</div>
 </Quiz>`,
   },
-  /* ---------- 原 Markdown 围栏迁移来的 6 个内置视觉组件 ---------- */
+  /* ---------- 6 built-in visual components migrated from the original Markdown fences ---------- */
   {
     id: 'plot',
     tag: 'Plot',
@@ -391,7 +395,7 @@ frame()
   },
 ]
 
-/* ---------- 外部 TSX 组件：从 doc-design/ 动态加载 ---------- */
+/* ---------- External TSX components: dynamically loaded from doc-design/ ---------- */
 
 type Listener = () => void
 
@@ -406,7 +410,7 @@ function notify(): void {
 const listeners = new Set<Listener>()
 subscribeExternalModules(notify)
 
-/** 订阅配方组件变更事件（内置不变；外部文件保存 / 删除后触发） */
+/** Subscribe to recipe component change events (built-in do not change; fired after external file save / delete) */
 export function onDocumentComponentsChange(cb: Listener): () => void {
   listeners.add(cb)
   return () => {
@@ -447,7 +451,7 @@ function externalDocumentComponents(): DocumentComponentDef[] {
   return listExternalModules('doc-component').map(toDocumentComponent)
 }
 
-/** 查询全部已注册的文档组件（内置 + 外部 TSX） */
+/** Query every registered document component (built-in + external TSX) */
 export type ListedDocumentComponent = Omit<DocumentComponentDef, 'source'> & {
   source: 'builtin' | 'external'
 }
@@ -481,7 +485,7 @@ export function listDocumentComponents(opts: {
   return all as ListedDocumentComponent[]
 }
 
-/** 兼容旧写法 / 语义别名的标签映射（用于查签名与 Markdown 声明） */
+/** Tag mapping for legacy spellings / semantic aliases (used to look up signatures and Markdown declarations) */
 const DOC_TAG_ALIASES: Record<string, string> = {
   callout: 'notice',
   alert: 'notice',
@@ -506,7 +510,7 @@ const DOC_TAG_ALIASES: Record<string, string> = {
   question: 'quiz',
 }
 
-/** 查特定组件（按 id 或 tag，不区分大小写）；兼容旧标签别名 */
+/** Look up a specific component (by id or tag, case-insensitive); legacy tag aliases supported */
 export function getDocumentComponent(idOrTag: string): DocumentComponentDef | undefined {
   if (!idOrTag) return undefined
   const target = idOrTag.trim().toLowerCase()
@@ -529,11 +533,11 @@ export interface RegisterDocumentComponentInput {
   markdown?: string[]
   math?: string[]
   example?: string
-  /** 直接提供完整 TSX 源码（外部组件以文件为源；给了就忽略上面其它字段生成的模板） */
+  /** Provide the full TSX source directly (external components take the file as source; if given, the template generated from other fields above is ignored) */
   source?: string
 }
 
-/** 注册 / 覆盖一个外部文档组件：写 doc-design/<kind>--<id>.tsx，随后热更新 */
+/** Register / overwrite an external document component: write doc-design/<kind>--<id>.tsx, then hot-update */
 export async function registerDocumentComponent(
   def: RegisterDocumentComponentInput,
 ): Promise<{ ok: boolean; component?: DocumentComponentDef; file?: string; error?: string }> {
@@ -570,11 +574,11 @@ export async function registerDocumentComponent(
 }
 
 export interface UpdateDocumentComponentPatch extends Partial<Omit<DocumentComponentDef, 'id' | 'source' | 'createdAt' | 'file' | 'component'>> {
-  /** 直接替换外部 TSX 源码；不传则按元数据重新生成模板（会丢失自定义组件） */
+  /** Replace the external TSX source directly; omitted regenerates the template from metadata (custom components are lost) */
   source?: string
 }
 
-/** 更新外部文档组件。以 TSX 文件为源：自定义 component 的组件必须传 source。 */
+/** Update an external document component. The TSX file is the source: a custom component must pass source. */
 export async function updateDocumentComponent(
   id: string,
   patch: UpdateDocumentComponentPatch,
@@ -613,7 +617,7 @@ export async function updateDocumentComponent(
   return { ok: true, component: record ? toDocumentComponent(record) : undefined, file: written.file }
 }
 
-/** 删除外部文档组件：删 doc-design/ 下对应的 TSX 文件 */
+/** Delete an external document component: remove the corresponding TSX file under doc-design/ */
 export async function deleteDocumentComponent(id: string): Promise<{ ok: boolean; error?: string }> {
   if (!id) return { ok: false, error: '缺少组件 id' }
   if (BUILTIN_DOC_COMPONENTS.some((b) => b.id === id)) {
@@ -625,10 +629,11 @@ export async function deleteDocumentComponent(id: string): Promise<{ ok: boolean
 }
 
 /**
- * 直接新建一个带完整模板的外部组件 TSX 文件。
+ * Create a new external component TSX file with a full template.
  *
- * 设置面板的「新建」不再弹表单：这里生成唯一 id / tag，写入可运行的 TSX 模板；
- * 调用方拿到 file 后直接用应用内文件页签打开编辑。文件保存后由 loader 热更新。
+ * The settings panel's 'New' no longer opens a form: here a unique id / tag is generated and a
+ * runnable TSX template is written; the caller opens it in the in-app file tab to edit after getting
+ * the file. The loader hot-updates after the file is saved.
  */
 export async function createDocumentComponentFile(): Promise<{
   ok: boolean

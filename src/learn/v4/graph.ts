@@ -1,9 +1,11 @@
 /**
- * 图查询与连接约束——**拓扑的单一真相**。
+ * Graph queries and connection constraints — **single truth of the topology**.
  *
- * 只有一张 `edges` 数组，索引按数组引用挂在 WeakMap 上（数组不可变，引用一变就是新的一份）。
- * 连接规则只有一条拓扑约束：**每个节点最多一个上游，下游不限**；任何类型之间都能连。
- * 另外守住三条底线：不连自己、不跨目标、不成环。
+ * There is one `edges` array; the index hangs on a WeakMap by array reference (arrays
+ * are immutable: a changed reference means a new copy). The connection rule has one
+ * topology constraint: **each node has at most one upstream, downstream unlimited**;
+ * any type may connect. Three bottom lines are also held: no self-connection, no
+ * cross-goal, no cycle.
  */
 
 import type { NodeEdge, NodeKind, NodeRecord, V4GraphCore } from './types'
@@ -37,24 +39,24 @@ export function indexOf(edges: NodeEdge[]): AdjacencyIndex {
   return built
 }
 
-/** 出边（我指向谁） */
+/** Outgoing edges (who I point to) */
 export function outEdgesOf(state: V4GraphCore, id: string): readonly NodeEdge[] {
   return indexOf(state.edges).out.get(id) ?? []
 }
 
-/** 入边（谁指向我） */
+/** Incoming edges (who points to me) */
 export function inEdgesOf(state: V4GraphCore, id: string): readonly NodeEdge[] {
   return indexOf(state.edges).in.get(id) ?? []
 }
 
-/** 直接上级（去重、按边序） */
+/** Direct parents (de-duplicated, in edge order) */
 export function parentsOf(state: V4GraphCore, id: string): string[] {
   const seen = new Set<string>()
   for (const e of inEdgesOf(state, id)) seen.add(e.from)
   return [...seen]
 }
 
-/** 直接下级（去重、按边序） */
+/** Direct children (de-duplicated, in edge order) */
 export function childrenOf(state: V4GraphCore, id: string): string[] {
   const seen = new Set<string>()
   for (const e of outEdgesOf(state, id)) seen.add(e.to)
@@ -73,7 +75,7 @@ export function kindOf(state: V4GraphCore, id: string): NodeKind | null {
   return state.nodes[id]?.kind ?? null
 }
 
-/** 游离 = 没有上游且不是目标根文档（目标入口是投影，不是边） */
+/** Free-floating = no upstream and not a goal root document (the goal entry is a projection, not an edge) */
 export function isDetached(state: V4GraphCore, id: string): boolean {
   const node = state.nodes[id]
   if (!node) return false
@@ -82,7 +84,7 @@ export function isDetached(state: V4GraphCore, id: string): boolean {
   return goal?.rootNodeId !== id
 }
 
-/** 从 from 往下走能不能走回 from（新增 from→to 会不会成环） */
+/** Can walking down from from get back to from (would adding from→to form a cycle) */
 export function wouldCreateCycle(state: V4GraphCore, from: string, to: string): boolean {
   if (from === to) return true
   const seen = new Set<string>([from])
@@ -105,8 +107,9 @@ export type ConnectCheck = { ok: true } | { ok: false; reason: string }
 const fail = (reason: string): ConnectCheck => ({ ok: false, reason })
 
 /**
- * 连接合法性：节点存在、不连自己、同目标、不成环、不重复；
- * **下游最多一个上游，上游的下游数量不限**。类型之间没有白名单。
+ * Connection legality: node exists, no self-connection, same goal, no cycle, no
+ * duplicate; **downstream has at most one upstream, the upstream's downstream count is
+ * unlimited**. There is no type whitelist.
  */
 export function canConnect(state: V4GraphCore, from: string, to: string): ConnectCheck {
   const fromNode = state.nodes[from]

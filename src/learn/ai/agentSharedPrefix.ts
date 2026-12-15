@@ -1,19 +1,26 @@
 /**
- * 挂目标 role 系统提示词的**共同前缀（P0）**。
+ * **Shared prefix (P0)** hung on a goal-bound role system prompt.
  *
- * 取舍纪律（用户定稿）：**提示词里暴露的 api 与工作流，取决于该 role 实际持有哪些**——
- * 不为了前缀缓存往 P0 里塞多余的组。所以 P0 只装「对当前所有 role 逐字为真」的内容：
- * 执行机制与沙箱纪律、通用纪律、说话方式、role 协作、通道、compact 规程。
+ * Selection discipline (finalized by the user): the APIs and workflows exposed in the
+ * prompt depend on which ones that role actually holds — no extra groups are stuffed into
+ * P0 for prefix caching. So P0 holds only what is verbatim true for every current role:
+ * execution mechanism and sandbox discipline, general discipline, speaking style, role
+ * collaboration, channels, and the compact procedure.
  *
- * api 速查**不塞进 P0**，而是紧随 P0 拆成两段：
- * - **固定组**（help + see / ask / fetch / compact + node / memory / tmp / web / work / chat / agent /
- *   delivery / workflow）是所有 role 的交集，
- *   逐字节一致，跨 role 缓存前缀能从 P0 一路命中到固定组末尾；
- * - **非固定组**按 AGENT_API_PLANES 的实际持面渲染（apiDocKeysFor），没持有的组连索引都
- *   不出现；交付纪律（DELIVERY_LEDGER_GUIDE）跟着持有拼在后面。
+ * The API cheat sheet is **not packed into P0**; it is split into two sections right after
+ * P0:
+ * - **fixed groups** (help + see / ask / fetch / compact + node / memory / tmp / web /
+ *   work / chat / agent / delivery / workflow) are the intersection of all roles,
+ *   byte-identical, so a cross-role prefix cache hits continuously from P0 through the end
+ *   of the fixed group;
+ * - **non-fixed groups** are rendered per the actual planes held in AGENT_API_PLANES
+ *   (apiDocKeysFor); a group not held does not even appear in the index; the delivery
+ *   discipline (DELIVERY_LEDGER_GUIDE) is appended after the held ones.
  *
- * 顺序纪律不变：越不可变越靠前——P0 与固定组对相应 role 逐字节一致，专属能力面
- * 按 role 分化，末尾才是会随设置变化的附加提示词。改这里任何一行，所有 role 提示词前缀同时变。
+ * Ordering discipline is unchanged: the more immutable, the further front — P0 and the
+ * fixed group are byte-identical for the relevant role, dedicated capability planes
+ * diverge by role, and variable additions come last. Changing any line here changes
+ * every role's prompt prefix at once.
  */
 
 import { AGENT_API_PLANES, WORK_API_PLANES, type AgentProfileId, type AgentVoice } from '../../agent/agentProfile'
@@ -27,44 +34,54 @@ import {
 import { promptBlock } from './promptFrames'
 
 /**
- * 一位声部的速查文档键 = **它实际持有的组 + 放行的顶层函数名 + core 展示组**。
- * 渲染走 apiRegistry 的 allow 口径：组块按组名裁剪，core 顶层按裸函数名裁剪
- * （help 恒在场）——提示词速查与运行时 apiAllow 从同一份分工面算出，永不对不上。
+ * A voice's doc keys = **the groups it actually holds + the top-level functions allowed +
+ * core display groups**. Rendering follows apiRegistry's allow view: blocks are trimmed by
+ * group name, core top-level by bare function name (help is always present) — the prompt
+ * cheat sheet and the runtime apiAllow are computed from the same division-of-labor plane
+ * and can never fall out of sync.
  */
 export function apiDocKeysFor(voice: AgentVoice): ReadonlySet<string> {
   const plane = AGENT_API_PLANES[voice]
   return new Set<string>([...plane.groups, ...plane.topLevel, 'core'])
 }
 
-/** work 的速查文档键：work 面（host / tmp / 领域组）+ 放行顶层 + core 展示组 */
+/** Work doc keys: the work plane (host / tmp / domain groups) + allowed top level + core display groups */
 export function workApiDocKeysFor(role: AgentProfileId): ReadonlySet<string> {
   const plane = WORK_API_PLANES[role]
   return new Set<string>([...plane.groups, ...plane.topLevel, 'core'])
 }
 
-/** 节点 path 寻址口径（只有持有 api.node 组的声部渲染，随 P1 速查附在后面） */
+/** Node path addressing view (rendered only for voices holding the api.node group, appended after the P1 cheat sheet) */
 export const NODE_PATH_NOTE =
   "- path 寻址：'' = 当前节点；'极限' = 本目标标题；'极限/资料.md' = 文件节点；'#id' = 直接给节点 id。找不到时回执会列候选，照着改一次就对。"
 
 /**
- * 全员共同前缀（P0-A）：所有 agent（团队 role、自由对话与外部自定义 role）系统提示词的绝对起始块。
- * **这里不能出现任何具体身份**（团队名、排行、角色名、职责路由都不行）：本段要原样套给外部自定义 agent。
- * 全部内容对所有 role 逐字为真，通篇不提未开放 API 组，确保从 token 0 起全员命中缓存。
+ * Universal shared prefix (P0-A): the absolute starting block of every agent's system
+ * prompt (team roles, free chat, and external custom roles). **No concrete identity may
+ * appear here** (team name, ranking, role name, responsibility routing — none): this
+ * section is applied verbatim to external custom agents. Everything here is verbatim true
+ * for all roles and never mentions an unreleased API group, so the cache hits for everyone
+ * from token 0.
  */
 export const ALL_AGENTS_COMMON_PREFIX = promptBlock('agent_common', AGENT_COMMON_GUIDE)
 
 /**
- * 角色层共同前缀全文（P0）：所有 role 的系统提示词都以它开头（逐字节一致）。
+ * Role-layer shared prefix in full (P0): every role's system prompt starts with it
+ * (byte-identical).
  *
- * 块序（2026-12-02 三份模板定稿）：全员通用前缀 → **说话方式** → 对外协作 → 通道 →
- * compact 会话压缩规程。
+ * Block order (three templates finalized 2026-12-02): universal prefix -> **speaking
+ * style** -> outbound collaboration -> channels -> compact session-compression procedure.
  *
- * 为什么说话方式排在协作之前、且仍在 P0：它是所有 role 逐字节相同的一段（口吻、`---`
- * 展开），放进 P0 只会让共享前缀更长、缓存命中面更大；同时 work 不对外说话，所以它
- * 不进 `<agent_common>`（那边只留对所有 agent 都为真的执行纪律）。
+ * Why speaking style sits before collaboration and still in P0: it is a byte-identical
+ * section for all roles (tone, `---` expansion); putting it in P0 only lengthens the
+ * shared prefix and widens cache hit coverage. Meanwhile work does not speak outbound, so
+ * it does not go into `<agent_common>` (only execution discipline true for all agents
+ * stays there).
  *
- * P0 之后只紧跟**固定工具速查**（所有 role 逐字节一致），再往后是能力自述与身份定位；
- * 领域 API、排版、语法、工作流规程只进 work 提示词，不再进 role（固定联网面 web / fetch 除外）。
+ * Right after P0 comes only the **fixed tool cheat sheet** (byte-identical for all roles),
+ * then capability self-description and identity positioning; domain APIs, layout, syntax,
+ * and workflow procedures enter the work prompt only, not the role (except the fixed
+ * networking plane web / fetch).
  */
 export const SHARED_AGENT_PREFIX = [
   ALL_AGENTS_COMMON_PREFIX,

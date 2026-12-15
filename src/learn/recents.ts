@@ -2,59 +2,68 @@ import type { KnowledgeNode, LearnStore, MasteryStatus } from './types'
 import { nodeById, nodesOf } from './v4/view'
 
 /**
- * 「最近打开」：把**跨类型**的最近动作并成一条列表（左侧栏那个区用它）。
+ * "Recently opened": merge **cross-type** recent actions into one list (the area in
+ * the left bar uses it).
  *
- * 为什么值得单独一个区：知识节点与本地文件各有自己的区，那两个区回答的是「我有什么」；
- * 「我刚才在看什么」是另一件事——它可能是一个节点、也可能是一张磁盘上的文件，用户脑子里
- * 没有这个分类，找东西时也不该先想它属于哪一类。
+ * Why a separate area: knowledge nodes and local files each have their own area, and
+ * those two answer "what do I have"; "what was I just looking at" is another
+ * matter — it may be a node, or a file on disk; the user has no this category in mind,
+ * and should not first decide which class it belongs to when looking for something.
  *
- * 数据是现成的，不另存一份：
- * - 节点：node.lastStudiedAt。打开节点、它的笔记、它的超级文档都会刷新它
- *   （入口只有 openTab 一个，见 graph 的 touchNode）。**粒度是天**：同一天里重复打开
- *   不刷新时间戳（见 graph 的 touchNode——不然每点一下节点都要重写 meta.json），
- *   所以同一天打开过的几个节点之间，顺序是「这天里第一次打开」的先后，不是最后一次的先后。
- * - 本地文件：file.openedAt，每次打开都刷新（见 localfiles 的 addLocalFile）。
+ * Data already exists; no second copy stored:
+ * - Node: node.lastStudiedAt. Opening the node, its notes, or its superdocs refreshes
+ *   it (the only entry is openTab, see touchNode in graph). **Granularity is a day**:
+ *   reopening on the same day does not refresh the timestamp (see touchNode in graph —
+ *   otherwise every node tap rewrites meta.json), so among nodes opened the same day,
+ *   order is "first open this day", not last-open order.
+ * - Local file: file.openedAt, refreshed on every open (see addLocalFile in
+ *   localfiles).
  *
- * 上限 RECENT_LIMIT：这是「接着看」的入口，不是收藏夹。
+ * Cap RECENT_LIMIT: this is a "continue where you left off" entry, not a favorites
+ * folder.
  */
 export const RECENT_LIMIT = 12
 
 export interface RecentOpen {
-  /** node = 知识节点（含它的笔记/超级文档）；local = 磁盘上拖进来的文件 */
+  /** node = knowledge node (with its notes / superdocs); local = a file dragged in from disk */
   kind: 'node' | 'local'
-  /** 节点 id，或本地文件的路径 */
+  /** Node id, or the local file's path */
   id: string
   title: string
-  /** 节点的掌握状态：列表里那枚小圆点与节点树同一套写法 */
+  /** Node mastery state: the small dot in the list uses the same writing as the node tree */
   status?: MasteryStatus
-  /** 「在什么里面」：节点的直属上级 / 文件所在的目录名。空串表示没有（顶层 / 根目录） */
+  /** "Inside what": the node's direct parent / the file's directory name. Empty string means none (top level / root) */
   hint: string
-  /** 悬停时的完整说明：节点的整条路径 / 文件的完整路径 */
+  /** Full description on hover: the node's whole path / the file's full path */
   tip: string
   at: number
 }
 
-/** 按最近打开倒序，取前 limit 条 */
+/** Sort by recent-open desc, take the first limit entries */
 export function recentOpens(store: LearnStore, limit = RECENT_LIMIT): RecentOpen[] {
   /**
-   * 分两步：先只收「谁、什么时候打开过」，hint / tip 等**截断之后**再补。
+   * Two steps: collect "who opened when" first, then fill hint / tip **after
+   * truncation**.
    *
-   * 为什么值得分开：这两个字段每算一个节点都要扫一遍全图——parentTitle 扫全部依赖边、
-   * trail 走一遍 pathToRoot（它每层又各扫一遍边）。对每个打开过的节点都算，
-   * 整份列表就是 O(节点数 × 边数)，而这个区只显示前 RECENT_LIMIT 条。
+   * Why worth separating: these two fields scan the whole graph for every node —
+   * parentTitle scans all dependency edges, trail walks pathToRoot (which scans edges at
+   * each level). Computing it for every opened node makes the whole list O(nodes ×
+   * edges), while this area shows only the first RECENT_LIMIT entries.
    *
-   * 为什么输出不变：排序只读 at（比较函数一个字没动，sort 本身是稳定的），
-   * 而 hint / tip 只由那一个节点与 store 决定，与它排在列表第几、旁边是谁都无关。
-   * 于是「先排后补」与「先补后排」逐字段相同，少的只是那些根本显示不到的节点的计算。
+   * Why output unchanged: sorting reads at only (the comparator is untouched, sort
+   * itself is stable), and hint / tip depend on that one node and the store only,
+   * unrelated to its list position or neighbors. So "sort then fill" and "fill then
+   * sort" match field by field; only the computation for nodes that never display is
+   * saved.
    */
   const pending: Array<{ open: RecentOpen; node: KnowledgeNode | null }> = []
   for (const node of nodesOf(store)) {
     const at = node.lastStudiedAt ?? 0
-    // 没打开过的（只有 AI 建出来的那种）不进这个列表：它回答的是「我最近在学什么」
+    // Never-opened ones (the kind created only by the AI) do not enter this list: it answers "what have I been learning recently"
     if (!at) continue
     pending.push({
       node,
-      // hint / tip 先留空，等下面截断之后再补
+      // Leave hint / tip empty first, fill them after the truncation below
       open: {
         kind: 'node',
         id: node.id,
@@ -67,7 +76,7 @@ export function recentOpens(store: LearnStore, limit = RECENT_LIMIT): RecentOpen
     })
   }
   for (const f of store.localFiles ?? []) {
-    // 本地文件这两个字段只是路径切片，本来就不要钱，照旧当场算
+    // For local files these two fields are just path slices, already free; compute them on the spot as usual
     pending.push({
       node: null,
       open: { kind: 'local', id: f.path, title: f.name, hint: dirName(f.path), tip: f.path, at: f.openedAt },
@@ -82,7 +91,7 @@ export function recentOpens(store: LearnStore, limit = RECENT_LIMIT): RecentOpen
   return top.map(({ open }) => open)
 }
 
-/** 从最顶层到本节点的标题链（含自己）：列表里那一行悬停时给人看 */
+/** Title chain from the top level to this node (including itself): shown to the person on the list row's hover */
 function trail(store: LearnStore, node: KnowledgeNode, title: string): string {
   const chain: string[] = []
   const seen = new Set<string>()
@@ -97,7 +106,7 @@ function trail(store: LearnStore, node: KnowledgeNode, title: string): string {
   return [...titles, title].join(' / ')
 }
 
-/** 直属上级的标题；根节点（学习目标本身）没有上级 */
+/** Direct parent's title; root nodes (the learning goal itself) have no parent */
 function parentTitle(store: LearnStore, node: KnowledgeNode): string {
   const parent = store.edges
     .filter((e) => e.to === node.id)
@@ -106,7 +115,7 @@ function parentTitle(store: LearnStore, node: KnowledgeNode): string {
   return parent?.title ?? ''
 }
 
-/** 路径里最后一级目录名（Windows 与 POSIX 两种分隔符都认） */
+/** Last directory name in the path (both Windows and POSIX separators recognized) */
 function dirName(p: string): string {
   const at = Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\'))
   if (at <= 0) return ''

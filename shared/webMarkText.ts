@@ -1,11 +1,12 @@
-// 取选区 / 定位 / 绘制三处共用的页面小工具（纯字符串，注入 guest 页面执行）。
+// Small page helpers shared by selection capture / anchor positioning / drawing (plain strings, injected into the guest page).
 //
 /**
- * 把整页文本按 DOM 顺序摊平，并记住每个 text node 落在哪个区间。
+ * Flatten the whole page's text in DOM order, remembering which range each text node occupies.
  */
 /**
- * 页面里的公用小工具：把整页文本按 DOM 顺序摊平，并记住每个 text node 落在哪个区间。
- * 取选区、定位标注、绘制三处共用同一份源码（三处口径必须一致，否则就会「标到别处」）。
+ * The shared in-page helper: flatten the page's text in DOM order and remember which range each text
+ * node occupies. Selection capture, annotation anchoring and drawing all share this one source (the
+ * three must agree, or marks land in the wrong place).
  */
 export const TEXT_MAP_UTIL = `
   const unyraTextMap = () => {

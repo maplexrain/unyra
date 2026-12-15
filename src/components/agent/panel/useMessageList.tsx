@@ -1,15 +1,17 @@
 /**
- * 消息列表那一段 JSX：空状态、摘要分界线、每条消息（含隐藏指令的分界条）、
- * 流式内容与思考中的波浪条。
+ * The message list JSX segment: empty state, summary divider, each message (including the
+ * hidden-instruction divider), streaming content and the thinking ellipsis bar.
  *
- * 从 AgentPanel 的 return 里整段搬出来，只把「谁调用了它」换成 props：编辑 / 删除 /
- * 打开大图依旧回调上去，编辑框与操作按钮仍旧在原本的位置。
- * 定位条那一份 DOM 不在这里——它是挂在整块面板上的，见 MsgRail.tsx。
+ * Moved out whole from AgentPanel's return, only swapping 'who calls it' for props: edit /
+ * delete / open-large-image still callback up; the edit box and action buttons stay in their
+ * original positions. The locate-rail DOM is not here — it mounts on the whole panel, see
+ * MsgRail.tsx.
  *
- * 拆成 hook（而不是直接写成组件）是为了满足 oxlint 的 fast-refresh 规则：
- * 一个 .tsx 只导出组件，别的东西（这里是 MessageListProps）另放 MessageList.tsx。
+ * Split into a hook (rather than a component directly) to satisfy oxlint's fast-refresh rule:
+ * one .tsx exports the component only; other things (here MessageListProps) go in MessageList.tsx.
  *
- * 每条消息本身（画法与 memo）在 MessageBubble.tsx 的 MessageRow 里，这里只把它们排成一列。
+ * Each message itself (drawing and memo) lives in MessageRow in MessageBubble.tsx; here they
+ * are only laid in a column.
  */
 
 import { useMemo, useRef } from 'react'
@@ -26,24 +28,28 @@ import { isPromptInject } from '../../../agent/messageKind'
 import { t } from '../../../i18n'
 
 /**
- * 把消息列切成渲染段。
+ * Slice the message list into render segments.
  *
- * 两类隐藏消息在界面上**去向不同**（判据见 agent/messageKind）：
- * - **工作流指令**（出卷 / 阅卷 / 开讲 / 压缩…）：按**相邻**归成一段，画一条分界条。
- *   相邻的融成一条——工作流连着触发两下，各画各的就是两条紧贴的横线。
- * - **提示词注入**（人格 / 文档格式 / 技能库 / 提示词模块）：不画分界条，攒起来交给
- *   **紧接着的那条导师回复**，排在最前面逐项平铺。它们与思考、工具调用是同一层的
- *   东西（这一轮凭什么这么答），从前挤在分界条上会把那行字挤爆。
+ * The two kinds of hidden messages go to **different places** in the UI (criterion in
+ * agent/messageKind):
+ * - **Workflow instructions** (paper / grading / lecture / compress…): grouped by **adjacency**
+ *   into one segment, drawn with a divider bar. Adjacent ones merge into one — a workflow
+ *   firing twice in a row, drawn separately, would be two tight horizontal lines.
+ * - **Prompt injections** (persona / document format / skill library / prompt module): no
+ *   divider bar; collected and handed to **the immediately following mentor reply**, laid out
+ *   item by item at the front. They are on the same layer as thinking and tool calls (why this
+ *   turn answers as it does); cramming them onto the divider line used to overflow that line.
  *
- * 攒着的那几条若碰上一条**用户自己发的**消息，就继续往下带：它们是为「这一轮的回答」
- * 注入的，跟着回答走才说得通。整段消息里都没有回复（用户刚发出去、导师还没开口）时
- * 由调用方交给正在流式的那一段（见返回的 pending）。
+ * If the collected ones hit a message **sent by the user themselves**, they carry on down: they
+ * were injected for 'this turn's answer', so following the answer makes sense. If there is no
+ * reply in the whole segment (user just sent it, mentor has not spoken), the caller hands them
+ * to the streaming segment in progress (see the returned pending).
  */
 type Segment =
   | { kind: 'marks'; msgs: ConversationMessage[]; start: number }
   | { kind: 'row'; m: ConversationMessage; at: number; prelude?: InjectItem[] }
 
-/** 思维列表的展示顺序：role 的分段与 work 消息按时间戳混排，后者不参与上下文 */
+/** Mind list display order: role segments and work messages mixed by timestamp; the latter do not participate in context */
 type TimelineItem =
   | { kind: 'segment'; key: string; ts: number; seq: number; seg: Segment }
   | {
@@ -52,11 +58,11 @@ type TimelineItem =
       ts: number
       seq: number
       item: WorkTimelineMessage
-      /** 稳定的 work 标识对象：免得每次渲染都新建，把 memo 过的 MindMessageRow 整棵打掉 */
+      /** Stable work identity object: avoid rebuilding on every render and wiping the memoized MindMessageRow subtree */
       work: { id: string; name: string }
     }
 
-/** 隐藏消息 → 过程行里那一条（标签取 mark，正文取它进上下文的原文） */
+/** Hidden message → the one in the process row (label takes mark, body takes the original text that entered context) */
 function toInjectItem(m: ConversationMessage): InjectItem {
   return {
     type: 'inject',
@@ -68,7 +74,7 @@ function toInjectItem(m: ConversationMessage): InjectItem {
 
 function toSegments(messages: ConversationMessage[]): { segments: Segment[]; pending: InjectItem[] } {
   const segments: Segment[] = []
-  /** 已经攒下、还没交给任何一条回复的提示词注入 */
+  /** Prompt injections collected but not yet handed to any reply */
   let pending: InjectItem[] = []
   for (let i = 0; i < messages.length; i++) {
     const m = messages[i]
@@ -93,8 +99,9 @@ function toSegments(messages: ConversationMessage[]): { segments: Segment[]; pen
 }
 
 /**
- * 空态文案表（键 = role id）：标题、一句话职责、可选的「可以这样对我说」建议。
- * 可交流 role 给建议（用户能直接输入）；工作流驱动的 role 不给建议（输入区是锁着的）。
+ * Empty-state copy table (key = role id): title, one-line purpose, optional 'you can say it
+ * this way' suggestion. Conversable roles get a suggestion (the user can type directly);
+ * workflow-driven roles do not (the input area is locked).
  */
 const EMPTY_COPY: Record<string, { ready: string; body: string; suggestions?: string[] }> = {
   tutor: {
@@ -133,7 +140,7 @@ export function useMessageList({
   onOpenFile,
   onSelectPrompt,
   goalId,
-  /** 空态随 role：voice id（role id）与显示名；不给 = 导师口径（老调用方零改动） */
+  /** Empty state per role: voice id (role id) and display name; omit for the mentor definition (old callers need no change) */
   emptyVoice,
   emptyName,
   mind = false,
@@ -142,17 +149,19 @@ export function useMessageList({
   resetKey = '',
 }: MessageListProps) {
   /*
-   * work 标识对象按 workId 缓存：work 的 task 一更新，上游会重建整个 workMessages /
-   * timeline 数组；如果每条都新建 `{id,name}`，memo 过的 MindMessageRow 会被整片打掉。
+   * Work identity objects cached by workId: whenever the work task updates, the upstream rebuilds
+   * the whole workMessages / timeline array; if `{id,name}` were built for each, the memoized
+   * MindMessageRows would be wiped wholesale.
    */
   const workMetaRef = useRef<Map<string, { id: string; name: string }>>(new Map())
   /*
-   * 分段只在 messages 变了之后重算：流式写作时 messages 身份不变（正在长的那一段
-   * 走 streaming，见 AgentPanel），于是 prelude 数组的身份也稳定——memo 过的消息行
-   * 不会因为每个 chunk 重渲染一次而被打掉。
+   * Segments are recomputed only after messages change: while streaming, the messages identity
+   * stays stable (the growing segment goes through streaming, see AgentPanel), so the prelude
+   * array identity is stable too — memoized message rows are not wiped by a re-render on every
+   * chunk.
    */
   const { segments, pending } = useMemo(() => toSegments(messages), [messages])
-  /** work 消息只做展示：过滤隐藏项，按时间戳插进 role 消息之间，绝不写回 messages。 */
+  /** Work messages are display-only: filter hidden items, insert between role messages by timestamp, never write back to messages. */
   const workRows = useMemo(
     () => (mind ? workMessages.filter(({ m }) => !m.hidden) : []),
     [mind, workMessages],
@@ -166,8 +175,9 @@ export function useMessageList({
       return next
     }
     /*
-     * 严格按原始 ts 混排：work 与 role 共用一条时间线，不按 work 分组、也不为保持
-     * 某个 work 的会话顺序而改写排序值。同 ts 时按进入时间线的先后稳定排。
+     * Mix strictly by original ts: work and role share one timeline, no grouping by work and no
+     * rewriting sort values to preserve some work's conversation order. Equal ts are ordered
+     * stably by entry order in the timeline.
      */
     const items: TimelineItem[] = []
     segments.forEach((seg, index) => {
@@ -192,9 +202,11 @@ export function useMessageList({
     return items.sort((a, b) => a.ts - b.ts || a.seq - b.seq)
   }, [segments, workRows])
   /*
-   * 只挂最近一屏：完整 messages / workMessages 仍在 store 里（搜索/定位/导出照旧），
-   * 但 DOM 里不再一次铺几万条。思维列表与群聊共用同一套窗口策略，窗口单位是
-   * 「已经混排好的时间线条目」——这样 work 消息再多也只会挂最近一页。
+   * Only the recent screen is mounted: full messages / workMessages still live in the store
+   * (search / locate / export as before), but the DOM no longer lays tens of thousands at once.
+   * The mind list and group chat share the same window strategy; the window unit is the
+   * 'already-mixed timeline entry' — however many work messages there are, only the recent page
+   * mounts.
    */
   const { start, hasOlder, sentinelRef } = useRecentWindow(timeline.length, resetKey)
   const visibleTimeline = timeline.slice(start)
@@ -234,7 +246,7 @@ export function useMessageList({
         </div>
       )}
 
-      {/* 顶部哨兵：进入视口前 120px 就补上一页；真源仍在 store，滚回去还能继续加载 */}
+      {/* Top sentinel: load another page 120px before entering the viewport; source still in the store, scrolling back can keep loading */}
       {hasOlder ? (
         <div className="mb-2 flex items-center justify-center text-[10.5px] text-ink-faint">
           向上滚动加载更早的消息…
@@ -242,7 +254,7 @@ export function useMessageList({
       ) : null}
       <div ref={sentinelRef} aria-hidden="true" className="h-px w-full" />
 
-      {/* 摘要卡永远在最上面：压缩之后它就是第一条消息（旧消息全部失活、只作显示） */}
+      {/* Summary card always on top: after compression it is the first message (old messages all inactive, display only) */}
       {summary && (
         <CompactionDivider summary={summary} open={summaryOpen} onToggle={() => setSummaryOpen((v) => !v)} />
       )}
@@ -267,12 +279,12 @@ export function useMessageList({
         }
 
         const seg = item.seg
-        /*
-         * 一条消息一行，行自己 memo 过（见 MessageBubble 的 MessageRow）：
-         * 能变的东西（消息本体、是否失活、是否在闪、是否待确认删除、正在编辑的文本、
-         * 以及并进过程组的那几条提示词注入）都在 props 里，流式逐跳重渲染时
-         * 没变过的那些就整棵子树跳过。
-         */
+/*
+ * One message per row, the row itself memoed (see MessageRow in MessageBubble):
+ * what can change (the message body, inactive state, flash state, pending-delete state,
+ * editing text, and the prompt injections merged into the process group) is all in props;
+ * on streaming hop-by-hop re-render, the unchanged ones skip the whole subtree.
+ */
         if (seg.kind === 'marks') {
           return (
             <HiddenDivider
@@ -324,15 +336,16 @@ export function useMessageList({
           />
         ) : (
           <div className="mb-4">
-            {/*
-              还没落库的那一轮：攒下的提示词注入交给它——与落库之后并进回复是同一个位置，
-              用户不会在这一轮收口时看到那几行「跳」一下。
-            */}
+      {/*
+ * The turn not yet persisted: accumulated prompt injections go here — same position as
+ * merging into the reply after persistence, so the user does not see those lines 'jump'
+ * when this turn closes.
+*/}
             <Parts parts={streaming} prelude={pending.length ? pending : undefined} streaming={true} />
           </div>
         ))}
 
-      {/* 没有流式内容、也没有回复可挂的注入（极少见：用户刚发出、导师还没开口）：自己成一组 */}
+      {/* Injection with no streaming content and no reply to attach to (rare: user just sent, mentor has not spoken): forms its own group */}
       {pending.length > 0 && !(streaming && streaming.length > 0) && (
         <div className="mb-4">
           <Parts parts={[]} prelude={pending} />
@@ -340,18 +353,19 @@ export function useMessageList({
       )}
 
       {/*
-        loop 进行中的波浪条：挂在最后一条消息（或正在流式输出的那段）下方。
-        这里的意义是「证明没卡」——思考与工具执行都可能安静十几秒，
-        没有这个反馈，用户会以为坏了。running 一结束就随之卸载。
-      */}
+ * Wavy bar while the loop runs: hangs below the last message (or the currently streaming
+ * segment). Its point is to 'prove it is not stuck' — thinking and tool execution can be
+ * quiet for ten-plus seconds; without this feedback the user thinks it broke. Unmounts as
+ * soon as running ends.
+*/}
         {running && (
           <div className="moji-in-soft mb-4 flex items-center gap-2.5 text-[12.5px] text-ink-faint">
             <WaveBars className="text-seal" />
-            {/*
-              moji-sheen：文字上有一道循环掠过的高光（见 styles/motion.css）。
-              它自己带字色（渐变裁进字里），所以这里不必再给 text-* 类；
-              关掉动效偏好时那一条会把颜色退回 ink-faint。
-            */}
+      {/*
+ * moji-sheen: a looping highlight sweeping across the text (see styles/motion.css).
+ * It carries its own text color (gradient clipped into the glyphs), so no text-* class is
+ * needed here; when the reduce-motion preference is off, that line falls back to ink-faint.
+*/}
             <span className="moji-sheen">{loopLabel}</span>
           </div>
         )}

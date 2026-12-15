@@ -1,14 +1,15 @@
 /**
- * useShotSelection.ts — 截图选区与窗口自动吸附状态
- * 职责：持有当前选区、拉框 / 移动 / 缩放选区的交互状态、系统窗口矩形列表与
- * 悬停候选窗口（用于单击自动吸附窗口）。纯状态层，不含鼠标事件处理。
+ * useShotSelection.ts — screenshot selection rect and window auto-snap state.
+ * Owns: the current selection, the drag-box / move / resize selection interaction state, the
+ * system window rectangle list and hovered candidate window (for single-click auto snap).
+ * Pure state layer, no mouse-event handling.
  */
 import { useEffect, useRef, useState } from 'react'
 import type { Rect } from './types'
 import { native } from '../../../lib/native'
 
 export interface ShotSelectionState {
-  // 选区与窗口自动吸附
+  // Selection rect and window auto snap
   selection: Rect | null
   setSelection: React.Dispatch<React.SetStateAction<Rect | null>>
   isSelecting: boolean
@@ -28,7 +29,7 @@ export interface ShotSelectionState {
 }
 
 export function useShotSelection(): ShotSelectionState {
-  // 选区与窗口自动吸附
+  // Selection rect and window auto snap
   const [selection, setSelection] = useState<Rect | null>(null)
   const [isSelecting, setIsSelecting] = useState(false)
   const isSelectingRef = useRef(false)
@@ -41,7 +42,7 @@ export function useShotSelection(): ShotSelectionState {
   const [isMovingSelection, setIsMovingSelection] = useState(false)
   const [selectionMoveStart, setSelectionMoveStart] = useState<{ x: number; y: number; orig: Rect } | null>(null)
 
-  // 获取系统已存在窗口与工作区边界，用于自动窗口捕捉
+  // Fetch existing system windows and workspace bounds, used for automatic window capture
   useEffect(() => {
     const fetchRects = async () => {
       try {

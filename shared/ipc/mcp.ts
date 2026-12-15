@@ -1,47 +1,47 @@
 /**
- * MCP（Model Context Protocol）的跨进程契约：配置形状、可调用的方法、回执形状。
+ * Cross-process contract for MCP (Model Context Protocol): config shape, callable methods, receipt shape.
  *
- * 两侧共用这一份：
- * - 主进程（electron/base/mcp.ts）按 `config` 起进程 / 建 HTTP 会话，真正说 JSON-RPC；
- * - 渲染进程（src/agent/sandbox/api/mcp.ts）只把 config 与意图经 IPC 递过去。
+ * Both sides share this one file:
+ * - the main process (electron/base/mcp.ts) spawns processes / opens HTTP sessions from `config` and talks JSON-RPC;
+ * - the renderer (src/agent/sandbox/api/mcp.ts) only forwards config and intent over IPC.
  *
- * `config` 里可能带密钥（env / headers），所以**不要**把它原样回给模型：
- * 沙箱侧只暴露 id / name / transport（见 api.mcp.servers）。
+ * `config` may carry secrets (env / headers), so **never** hand it back to the model: the sandbox side
+ * exposes only id / name / transport (see api.mcp.servers).
  */
 
-/** MCP 传输方式：本地子进程（stdio）或远端 HTTP（Streamable HTTP） */
+/** MCP transport: local subprocess (stdio) or remote HTTP (Streamable HTTP) */
 export type McpTransportKind = 'stdio' | 'http'
 
-/** 一台 MCP 服务器的配置（挂在 Agent 实体上，随 profile 落盘） */
+/** Config of one MCP server (attached to an agent entity, persisted with its profile) */
 export interface McpServerConfig {
-  /** 稳定 id：沙箱里 api.mcp.* 用它指服务器 */
+  /** Stable id: api.mcp.* in the sandbox uses it to address the server */
   id: string
-  /** 展示名（缺省 = id） */
+  /** Display name (defaults to the id) */
   name?: string
-  /** 缺省视为启用；false 时不进沙箱配置 */
+  /** Treated as enabled by default; false keeps it out of the sandbox config */
   enabled?: boolean
   transport: McpTransportKind
-  /** stdio：可执行文件 / 命令（Windows 下经 shell 解析 npx.cmd 这类） */
+  /** stdio: executable / command (resolved through the shell on Windows so npx.cmd works) */
   command?: string
-  /** stdio：参数 */
+  /** stdio: arguments */
   args?: string[]
-  /** stdio：追加环境变量（会与当前进程环境合并） */
+  /** stdio: extra environment variables (merged over the current process env) */
   env?: Record<string, string>
-  /** http：服务器地址（Streamable HTTP） */
+  /** http: server URL (Streamable HTTP) */
   url?: string
-  /** http：附加请求头（如 Authorization） */
+  /** http: extra request headers (e.g. Authorization) */
   headers?: Record<string, string>
 }
 
-/** 服务器提供的工具（tools/list 的条目） */
+/** Tools the server exposes (tools/list entries) */
 export interface McpToolInfo {
   name: string
   description?: string
-  /** JSON Schema（原样透传，模型自己看得懂） */
+  /** JSON Schema (passed through as-is; the model reads it) */
   inputSchema?: unknown
 }
 
-/** 服务器暴露的资源（resources/list 的条目） */
+/** Resources the server exposes (resources/list entries) */
 export interface McpResourceInfo {
   uri: string
   name?: string
@@ -49,14 +49,14 @@ export interface McpResourceInfo {
   mimeType?: string
 }
 
-/** 服务器提供的提示词（prompts/list 的条目） */
+/** Prompts the server exposes (prompts/list entries) */
 export interface McpPromptInfo {
   name: string
   description?: string
   arguments?: Array<{ name: string; description?: string; required?: boolean }>
 }
 
-/** 主进程侧支持的方法（一次调用只做一件事，连接在进程内按 config 复用） */
+/** Methods the main process supports (one call does one thing; connections are reused per config inside the process) */
 export type McpMethod =
   | 'ping'
   | 'tools'
@@ -66,24 +66,24 @@ export type McpMethod =
   | 'prompts'
   | 'getPrompt'
   | 'close'
-  /** 逃生口：按 JSON-RPC 原样递 { method, params }（见 api.mcp.raw） */
+  /** Escape hatch: pass { method, params } straight through as JSON-RPC (see api.mcp.raw) */
   | 'raw'
 
-/** IPC 请求：config + 方法 + 参数（params 的形状由 McpMethod 决定） */
+/** IPC request: config + method + params (params shape is decided by McpMethod) */
 export interface McpCallRequest {
   config: McpServerConfig
   method: McpMethod
   params?: unknown
 }
 
-/** IPC 回执：成功带 result，失败带 error（错误文案里不含密钥） */
+/** IPC receipt: success carries result, failure carries error (error text never contains secrets) */
 export interface McpCallResult {
   ok: boolean
   result?: unknown
   error?: string
 }
 
-/** 只留字符串键值对（env / headers 用；非字符串值整条丢弃，不猜类型） */
+/** Keep string key/value pairs only (for env / headers; non-string values are dropped whole, never coerced) */
 function stringPairsOf(raw: unknown): Record<string, string> | undefined {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
   const out: Record<string, string> = {}
@@ -95,10 +95,12 @@ function stringPairsOf(raw: unknown): Record<string, string> | undefined {
 }
 
 /**
- * 落盘前的规范化：id 去重、传输方式合法、stdio 必须有命令、http 必须有 URL，
- * 其余字段只收正确类型。**空壳整条丢掉**——宁可少一台，也不要留一条跑不起来的。
+ * Normalization before persisting: de-duplicate ids, validate the transport, require a command for stdio
+ * and a URL for http, and accept the remaining fields only at the right type. **Empty shells are dropped
+ * entirely** — better one server fewer than a row that cannot start.
  *
- * 设置页编辑完就调它，反序列化（src/agent/settings.ts）也调它，两处同一套判据。
+ * The settings page calls it after editing, and deserialization (src/agent/settings.ts) calls it too, so
+ * both go through the same judgement.
  */
 export function normalizeMcpServers(raw: unknown): McpServerConfig[] {
   if (!Array.isArray(raw)) return []

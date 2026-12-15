@@ -1,20 +1,23 @@
-/** 本文件负责：出题入参的容错解析——把模型写出来的题型 / 选项 / 答案的各种写法归一化成 ExamQuestion（解析的两条原则见本文件末尾 parseQuestions 上方的长注释）。 */
+/** This file owns: fault-tolerant parsing of exam input — normalize the various ways the model writes question type / options / answers into ExamQuestion (the two parsing principles are in the long comment above parseQuestions at the end of this file). */
 
 import type { ExamOption, ExamQuestion, ExamQuestionType } from './types'
 import { sanitizeExamSvg } from './svg'
 
-/* ---------- 出题入参：能认就认，认不出就说清楚是哪里 ---------- */
+/* ---------- Exam input: recognize what can be recognized, and say clearly what it cannot ---------- */
 
-/** 解析结果：失败时的 message 直接回给模型看，所以它必须是「改哪里、改成什么」而不是一句结论 */
+/** Parse result: on failure the message goes straight back to the model, so it must be 'where to change and to what', not a one-line conclusion */
 export type QuestionsParse = { ok: true; questions: ExamQuestion[] } | { ok: false; message: string }
 
 /**
- * 规范写法。工具说明、出题指令与错误信息共用这一句——改的时候只有这一处。
+ * Canonical form. Tool docs, exam instruction, and error messages share this one
+ * sentence — one place to change.
  *
- * 为什么必须写在模型看得见的地方：沙箱没有 JSON Schema 级校验（见 agent/tools 开头），
- * 一次真实运行里模型手上没有任何 schema 可依，只能猜——它猜了 55 次、19 种题型名、
- * 8 种选项写法，每次都只拿到同一句「题目格式不合法」，最后交白卷
- * （事故与回归用例见 scripts/agent-ops.test.ts 的「出题入参」一节）。
+ * Why it must be somewhere the model can see: the sandbox has no
+ * JSON-Schema-level validation (see agent/tools opening); in a real run the model has
+ * no schema to lean on and can only guess — it guessed 55 times, 19 question-type
+ * names, 8 option forms, each time getting only the same 'question format invalid',
+ * and finally handed in a blank paper (incident and regression cases see the 'exam
+ * input' section of scripts/agent-ops.test.ts).
  */
 export const EXAM_SHAPE_HINT =
   '{ title:"试卷标题", kind:"quiz"|"test"|"exam", level:"easy"|"medium"|"hard"|"extreme", ' +
@@ -28,7 +31,7 @@ export const EXAM_SHAPE_HINT =
 
 const TYPE_LIST = 'single（单选）/ multiple（多选）/ truefalse（对错）/ fill（填空）/ short（简答）'
 
-/** 题型同义词：模型看不见 schema，写出来的是「英语常识 + 中文直译」，意图唯一就认下来 */
+/** Question-type synonyms: the model sees no schema and writes 'English common sense + literal Chinese'; accept when the intent is unambiguous */
 const TYPE_ALIASES: Record<string, ExamQuestionType> = {
   single: 'single',
   singlechoice: 'single',
@@ -69,10 +72,10 @@ const TYPE_ALIASES: Record<string, ExamQuestionType> = {
   '问答': 'short',
 }
 
-/** single_choice / true-false / 判断题 这类写法先揉成一个键再查表 */
+/** Forms like single_choice / true-false / judge are first folded into one key before lookup */
 const aliasKey = (s: string) => s.toLowerCase().replace(/[\s_\-·]/g, '')
 
-/** 错误信息要回显「你给的是什么」——模型看不到自己的入参，只有这句话能帮它定位 */
+/** The error message must echo 'what you gave' — the model cannot see its own input; only this sentence helps it locate */
 function describeValue(v: unknown): string {
   if (v === undefined) return '没给'
   if (v === null) return 'null'
@@ -90,14 +93,15 @@ function pickString(r: Record<string, unknown>, keys: string[]): string {
   return ''
 }
 
-/** 自动选项 id：A、B、C…（超过 26 个就 O27）。判分只认 id，所以每个选项都必须有稳定的 id */
+/** Auto option id: A, B, C… (O27 past 26). Grading recognizes id only, so every option must have a stable id */
 const optionLetter = (i: number) => (i < 26 ? String.fromCharCode(65 + i) : 'O' + (i + 1))
 
 /**
- * 选项归一化。这些写法在一次真实运行里全都出现过，不能只认规范的那一种：
- * ['甲','乙']、[{id,text}]、[{key,value}]、[{label,text}]、[{text,correct:true}]、
- * 带 "A. " 前缀的字符串、以及被写成一整段文字的字符串。
- * 前缀里的字母会被剥下来当 id——模型在 answer 里写的正是那个字母。
+ * Option normalization. These forms all appeared in one real run; the canonical one
+ * cannot be the only accepted shape: ['label1','label2'], [{id,text}],
+ * [{key,value}], [{label,text}], [{text,correct:true}], strings with an "A. "
+ * prefix, and a string written as one whole paragraph. The letter in the prefix is
+ * peeled off as the id — the model writes exactly that letter in the answer.
  */
 function parseOptions(
   raw: unknown,
@@ -144,14 +148,14 @@ function parseOptions(
     const label = pickString(o, ['label'])
     const body = text || label
     if (!body) return { ok: false, message: '有个选项没有文字：要写 { id:"A", text:"…" }，或直接写字符串' }
-    // {label:'A', text:'甲'} 里 label 是 id；{label:'甲'} 里 label 是文字
+    // In {label:'A', text:'opt'} label is the id; in {label:'opt'} label is the text
     const finalId = push(text ? id || label : id, body)
     if (o.correct === true || o.isCorrect === true || o.answer === true) correct.push(finalId)
   }
   return { ok: true, options, correct }
 }
 
-/** 答案里的一项对到哪个选项 id；对不上返回 null（由调用方给出「该写什么」的提示） */
+/** Which option id an answer item maps to; null on mismatch (the caller gives the 'what to write' hint) */
 function matchOption(token: string, type: ExamQuestionType, options: ExamOption[]): string | null {
   const lower = token.toLowerCase()
   if (type === 'truefalse') {
@@ -161,13 +165,15 @@ function matchOption(token: string, type: ExamQuestionType, options: ExamOption[
   }
   const byId = options.find((o) => o.id.toLowerCase() === lower)
   if (byId) return byId.id
-  // 答案写成选项原文也认——这比 id 更不容易错，没理由不接受
+  // Answer written as the option original text is accepted too — easier to get right than an id, no reason not to accept
   return options.find((o) => o.text === token)?.id ?? null
 }
 
 /**
- * 答案归一化。收字符串、字符串数组、布尔（对错题）、选项原文、以及 "A,B,C" 这种连写。
- * **不收数字**：0 起算还是 1 起算分不清，猜错会直接把用户判错，宁可让它改成 answer:["A"]。
+ * Answer normalization. Accepts a string, string array, boolean (true/false
+ * question), option original text, and a joined "A,B,C". **Numbers are not
+ * accepted**: 0-based or 1-based cannot be distinguished, and a wrong guess grades the
+ * user outright; better to have it change to answer:["A"].
  */
 function parseAnswer(
   raw: unknown,
@@ -196,8 +202,8 @@ function parseAnswer(
       return { ok: false, message: 'answer 里有 ' + describeValue(item) + '，只认字符串' }
     }
     if (type === 'fill' || type === 'short') {
-      // 填空与简答的答案是一段话，逗号句号都可能是答案的一部分，整段收下不拆。
-      // 简答虽然交给 Agent 判分，但这份参考答案要原样留着（readExam 会把它交给阅卷的模型）
+      // Fill-in and short-answer answers are a paragraph; comma and period may be part of the answer, take the whole paragraph, do not split.
+      // Short-answer is graded by the Agent, but this reference answer is kept verbatim (readExam hands it to the grading model)
       if (item.trim()) tokens.push(item.trim())
       continue
     }
@@ -232,9 +238,10 @@ function parseAnswer(
 }
 
 /**
- * 单题归一化。
- * 顺序：题型（认同义词，没写就按字段推断）→ 题干（认同义词）→ 选项（认各种写法）
- * → 答案（认 id / 原文 / 布尔）→ 解析与分值。
+ * Per-question normalization.
+ * Order: question type (accept synonyms; infer from fields when omitted) -> stem
+ * (accept synonyms) -> options (accept various forms) -> answer (accept id /
+ * original text / boolean) -> explanation and score.
  */
 function parseOneQuestion(
   raw: unknown,
@@ -263,8 +270,8 @@ function parseOneQuestion(
   const stem = pickString(r, ['stem', 'question', 'content', 'title', 'text', 'prompt', 'q'])
   if (!stem) return { ok: false, message: '没有题干：要写 stem（question / content / title 也认）' }
 
-  // 配图（image / svg / figure 都认）：必须能抠出一段 <svg>…</svg>，入库前消毒（见 ./svg）。
-  // 认不出不硬吞——错误信息回给模型，它改一次就对（与题型/答案的容错同一原则）。
+  // Illustration (image / svg / figure all recognized): must be able to extract an <svg>…</svg>; sanitized before ingest (see ./svg).
+  // Do not force-swallow what cannot be recognized — the error message goes back to the model, it fixes it in one pass (same principle as type/answer fault tolerance).
   const rawImage = r.image ?? r.svg ?? r.figure ?? r.illustration
   let image: string | undefined
   if (rawImage !== undefined && rawImage !== null && rawImage !== '') {
@@ -284,7 +291,7 @@ function parseOneQuestion(
   let options: ExamOption[] | undefined
   let correct: string[] = []
   if (type === 'truefalse') {
-    // 对错题的选项是固定的两项，模型不用（也不该）自己给
+    // A true/false question's options are the fixed two; the model need not (and must not) supply its own
     options = [
       { id: 'true', text: '正确' },
       { id: 'false', text: '错误' },
@@ -297,7 +304,7 @@ function parseOneQuestion(
   }
 
   if (!type) {
-    // 没写题型就按字段推断：有选项=单选（标了多个 correct 就是多选），有答案无选项=填空，都没有=简答
+    // No type given => infer from fields: has options = single choice (multiple correct marked = multiple choice), has answer no options = fill-in, neither = short-answer
     if (options?.length) type = correct.length > 1 ? 'multiple' : 'single'
     else if (r.answer !== undefined || r.reference !== undefined) type = 'fill'
     else type = 'short'
@@ -316,11 +323,11 @@ function parseOneQuestion(
   const parsedAnswer = parseAnswer(rawAnswer, type, options ?? [])
   if (!parsedAnswer.ok) return { ok: false, message: parsedAnswer.message }
   let answer = parsedAnswer.answer
-  // 没给答案、但选项上标了 correct:true —— 意图唯一，收下
+  // No answer given but options marked correct:true — intent unambiguous, accept
   if (!answer.length && correct.length) answer = correct
-  // 没写题型、答案却有好几个：那是多选，不是「单选给了多个答案」
+  // No type written but several answers: that is multiple choice, not 'single choice with multiple answers'
   if (!explicit && type === 'single' && answer.length > 1) type = 'multiple'
-  // 「没给」要排在「给多了」前面，否则缺答案时会得到「answer 给了 0 个」这种废话
+  // 'not given' must rank before 'gave too many', otherwise a missing answer gets the nonsense 'answer gave 0'
   if ((type === 'single' || type === 'multiple' || type === 'truefalse') && !answer.length) {
     return {
       ok: false,
@@ -355,7 +362,7 @@ function parseOneQuestion(
   return { ok: true, question }
 }
 
-/** questions 认得的几种容器：数组、被 JSON.stringify 过的数组、{questions|items:[]}、单个题目对象 */
+/** Containers questions recognizes: array, JSON.stringify'd array, {questions|items:[]}, a single question object */
 function collectQuestions(raw: unknown): { ok: true; items: unknown[] } | { ok: false; message: string } {
   if (Array.isArray(raw)) {
     if (!raw.length) return { ok: false, message: 'questions 是空数组：一份试卷至少要有一道题' }
@@ -366,7 +373,7 @@ function collectQuestions(raw: unknown): { ok: true; items: unknown[] } | { ok: 
       const parsed: unknown = JSON.parse(raw)
       if (Array.isArray(parsed)) return collectQuestions(parsed)
     } catch {
-      // 不是 JSON：落到下面统一报错
+      // Not JSON: fall through to the unified error below
     }
     return { ok: false, message: 'questions 是字符串：它必须是题目对象数组，不能是 JSON 文本或整段题目文字' }
   }
@@ -387,16 +394,22 @@ function collectQuestions(raw: unknown): { ok: true; items: unknown[] } | { ok: 
 }
 
 /**
- * 解析 Agent 给的题目。
+ * Parse the questions given by the Agent.
  *
- * 为什么不再是「能/不能」的布尔：一次真实运行里模型写对了全部 10 道题，
- * 只是字段名与系统不同（type:'judge'、question 而不是 stem、options 是字符串数组、
- * answer:'B' 连写），系统一律回「题目格式不合法，请检查后重试」——它据此猜了 55 次也没猜到，
- * 最后整份卷没出成。校验器把二十来种不同的毛病压成一句话，等于没给任何信息。
+ * Why no longer a yes/no boolean: in one real run the model wrote all 10 questions
+ * correctly, only the field names differed from the system (type:'judge', question
+ * instead of stem, options a string array, answer:'B' joined); the system replied
+ * uniformly 'question format invalid, please check and retry' — it guessed 55 times
+ * and still missed, finally the whole paper failed. Collapsing twenty-some different
+ * faults into one sentence gave no information at all.
  *
- * 所以这里两条原则：
- * 1. **能认就认**：意图唯一的写法一律归一化，不逼模型改（它拿到的报错越具体，下一轮越省 token）；
- * 2. **认不出就点明**：第几题、哪个字段、收到了什么、该写成什么——这是模型唯一的修正依据。
+ * So two principles here:
+ * 1. **Recognize when possible**: normalize forms with unambiguous intent, do not
+ *    force the model to change (the more specific the error it gets, the fewer tokens
+ *    the next turn spends);
+ * 2. **Point out what cannot be recognized**: which question, which field, what was
+ *    received, what it should be written as — this is the model's only basis for
+ *    fixing.
  */
 export function parseQuestions(raw: unknown): QuestionsParse {
   const list = collectQuestions(raw)
@@ -413,9 +426,10 @@ export function parseQuestions(raw: unknown): QuestionsParse {
 }
 
 /**
- * 旧签名：认不出来给 null。
- * 落盘数据读回（store.ts）与老调用方还在用它；它现在也走容错解析，
- * 而规范写法解析后是恒等的，所以磁盘上的历史试卷不会因此变形。
+ * Legacy signature: return null when unrecognized.
+ * Persisted data read-back (store.ts) and legacy callers still use it; it now also
+ * goes through fault-tolerant parsing, and the canonical form parses identically, so
+ * historical papers on disk do not deform because of this.
  */
 export function normalizeQuestions(raw: unknown): ExamQuestion[] | null {
   const r = parseQuestions(raw)

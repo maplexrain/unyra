@@ -1,40 +1,45 @@
 /**
- * 这个文件负责：把「把某一题滚进可视区」算成一个纯函数。
+ * This file owns turning 'scroll a given question into the visible area' into a pure function.
  *
- * 为什么不用 `el.scrollIntoView()`：
- * 它按规范要把**所有祖先滚动容器**都滚一遍。考试窗口里题目流是自己滚的，而根滚动元素
- * （html）即便写着 overflow:hidden，Chromium 仍然接受脚本滚动——答到最后几题时，
- * 一次 scrollIntoView 能把整页顶上去几百像素，页面底下留出一大片空白
- * （也就是「选完对错题，卷面突然空了一大块」那个 bug）。
+ * Why not `el.scrollIntoView()`: per spec it scrolls **every ancestor scroll container**. In
+ * the exam window the question stream scrolls on its own, and even though the root scroll
+ * element (html) has overflow:hidden, Chromium still accepts scripted scroll — when answering
+ * the last few questions, one scrollIntoView can push the whole page up several hundred pixels,
+ * leaving a big blank area at the bottom of the page (that is the bug 'after picking a
+ * true/false answer, the sheet suddenly has a big blank chunk').
  *
- * 所以这里只算题目流自己的 scrollTop，位移不许溢出到外层容器。纯函数不碰 DOM，
- * 边界（刚好可见、在上方、在下方、比可视区还高）都在 tests/examScroll.test.ts 里钉住。
+ * So only the question stream's own scrollTop is computed here; the displacement must not leak
+ * to the outer container. The pure function touches no DOM; the boundary cases (just visible,
+ * above, below, taller than the viewport) are pinned down in tests/examScroll.test.ts.
  */
 
 export interface ScrollBoxMetrics {
-  /** 当前滚动位置 */
+  /** Current scroll position */
   scrollTop: number
-  /** 可视高度（不含边框） */
+  /** Visible height (excluding border) */
   clientHeight: number
-  /** 内容总高度 */
+  /** Total content height */
   scrollHeight: number
 }
 
 export interface RectMetrics {
-  /** 元素顶部在**滚动内容坐标系**里的位置（不是视口坐标） */
+  /** Element top position in the **scroll-content coordinate system** (not viewport coordinates) */
   contentTop: number
   height: number
 }
 
 /**
- * 让元素「刚好露出来」所需的 scrollTop，语义对齐 `scrollIntoView({ block: 'nearest' })`：
+ * scrollTop needed to 'just reveal' the element; semantics align with
+ * `scrollIntoView({ block: 'nearest' })`:
  *
- * - 已经完整可见（含 margin 留白）→ 原地不动，不做无谓的跳动；
- * - 在可视区上方 → 顶部对齐（留 margin）；
- * - 在可视区下方 → 底部对齐（留 margin）；
- * - 比可视区还高 → 一律顶部对齐，否则题目开头被切掉，得自己往上找。
+ * - Already fully visible (including margin breathing) → leave in place, no pointless jump;
+ * - Above the viewport → align top (leave margin);
+ * - Below the viewport → align bottom (leave margin);
+ * - Taller than the viewport → always align top, otherwise the question opening is cut off and
+ *   you have to scroll up to find it.
  *
- * 结果夹在 `[0, scrollHeight - clientHeight]`：滚不出内容范围。
+ * The result is clamped to `[0, scrollHeight - clientHeight]`: cannot scroll out of content
+ * range.
  */
 export function nearestScrollTop(box: ScrollBoxMetrics, el: RectMetrics, margin = 0): number {
   const max = Math.max(0, box.scrollHeight - box.clientHeight)

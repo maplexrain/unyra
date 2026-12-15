@@ -1,16 +1,20 @@
 /**
- * 沙箱 api 的宿主实现：把「文档 / 节点 / 描述」这些动作落到学习 store 上。
+ * Host implementation for the sandbox API: it lands the 'document / node / description'
+ * actions on the learn store.
  *
- * 单独成一个模块（而不是留在 useAgent 里）有两个原因：
- * 1. 它是一段纯粹的 store 逻辑，与 React 无关——抽出来才能被直接用 Node 跑通的测试覆盖
- *    （见 scripts/agent-ops.test.ts 那种探针）；
- * 2. useAgent 已经很长了，把「一轮对话怎么跑」和「每个 api 怎么落到数据上」分开更好读。
+ * It lives in its own module (instead of inside useAgent) for two reasons:
+ * 1. It is pure store logic, unrelated to React; extracting it lets Node-only tests cover
+ *    it (see the probe-style scripts/agent-ops.test.ts);
+ * 2. useAgent is already long; keeping 'how a turn runs' separate from 'how each API
+ *    lands on the data' is easier to read.
  *
- * 所有读取都**现取** deps.getLatest()：一轮编排里模型可能连着调好几次 api，
- * 每次都必须看到上一次的结果，拿到旧快照就会出现「写了个寂寞」。
+ * Every read fetches deps.getLatest() fresh: within one orchestration the model may call
+ * the API several times in a row, and each call must see the previous result; a stale
+ * snapshot leads to writes that go nowhere.
  *
- * 实现已按职责拆到 learn/ops/ 下（见 docs/refactor-plan.md 3.5）：这个文件现在只是 barrel，
- * 把原来的公开符号原样转出去，调用方的 import 一行都不用改。
+ * Responsibilities are split under learn/ops/ (see docs/refactor-plan.md 3.5); this file
+ * is now just a barrel that re-exports the original public symbols verbatim, so callers'
+ * imports need no change.
  */
 export { clipText } from './ops/text'
 export type { AgentOpsDeps, AgentOps, UserInfoIo } from './ops/deps'

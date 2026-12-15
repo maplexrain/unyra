@@ -1,22 +1,24 @@
 /**
- * 结构化教学组件渲染器 (HTML 生成)
+ * Structured teaching component renderers (HTML generation).
  *
- * 对应「排版配方」的 9 种出版级精装教学卡片与通用组件：
- * 1. Notice / Callout   带眉标的提示框（核心结论 / 易错警示 / 思考锚点）
- * 2. Compare / Duel     双栏概念交锋 / 正误辨析
- * 3. Formula / Anatomy  定理 / 核心公式解剖卡
- * 4. Steps / Timeline   带贯穿引导线的步骤轴
- * 5. Pipeline / Chain   横向机制推导链
- * 6. Stat / Dashboard   关键指标 / 参数看板
- * 7. Concept / Term     词典式术语名片
- * 8. Breakdown          分段式构成条
- * 9. Quiz / Check       随堂微测 / 自检折叠卡
- * 10. Card / Generic    通用卡片兜底
+ * Correspond to the 9 publication-grade teaching card types plus generic components in
+ * the 'layout recipes':
+ * 1. Notice / Callout   tip box with an eyebrow label (core conclusion / pitfall /
+ *    thinking anchor)
+ * 2. Compare / Duel     two-column concept clash / right-wrong breakdown
+ * 3. Formula / Anatomy  theorem / core formula anatomy card
+ * 4. Steps / Timeline   step axis with a connecting guide line
+ * 5. Pipeline / Chain   horizontal mechanism derivation chain
+ * 6. Stat / Dashboard   key metric / parameter board
+ * 7. Concept / Term     dictionary-style term card
+ * 8. Breakdown          segmented composition bar
+ * 9. Quiz / Check       in-class micro quiz / self-check collapsible card
+ * 10. Card / Generic    generic card fallback
  */
 
 import type { ComponentNode, ComponentRenderCtx } from './types'
 
-/** 辅助获取插槽文本 */
+/** Helper to get slot text */
 function getSlotText(node: ComponentNode, ...slotNames: string[]): string {
   for (const name of slotNames) {
     const list = node.slots[name]
@@ -27,7 +29,7 @@ function getSlotText(node: ComponentNode, ...slotNames: string[]): string {
   return ''
 }
 
-/** 组件正文里允许少量结构化 HTML：列表折成紧凑的「•」行，段落/div 折成换行 */
+/** The component body allows a small amount of structured HTML: lists collapse to compact '•' lines, paragraphs/divs to line breaks */
 function normalizeRichText(text: string): string {
   if (!text.includes('<')) return text
   return text
@@ -39,13 +41,13 @@ function normalizeRichText(text: string): string {
     .trim()
 }
 
-/** 辅助处理文本：只有组件定义显式声明的字段才走 Markdown，其余按纯文本转义 */
+/** Text helper: only fields explicitly declared by the component definition go through Markdown; the rest are escaped as plain text */
 function fmt(text: string, ctx: ComponentRenderCtx, field?: string): string {
   if (!text) return ''
   const normalized = normalizeRichText(text)
   if (!normalized) return ''
   if (!field || !ctx.markdown?.has(field) || !ctx.renderInline) return ctx.escape(normalized)
-  // 卡片正文是行内层：逐行渲染再拼 <br>，避免多行内容被 markdown 包成 <p>/<ul>。
+  // Card body is inline-level: render line by line then join with <br>, so multi-line content isn't wrapped by markdown into <p>/<ul>.
   return normalized
     .split(/\r?\n/)
     .map((line) => line.trim())
@@ -60,7 +62,7 @@ function fmt(text: string, ctx: ComponentRenderCtx, field?: string): string {
     .join('<br>')
 }
 
-/** 公式字段：显式声明为 math 时交给数学渲染；未声明则按纯文本处理 */
+/** Formula field: hand to math rendering when declared math explicitly; otherwise treat as plain text */
 function fmtMath(text: string, ctx: ComponentRenderCtx, field: string): string {
   if (!text) return ''
   if (!ctx.math?.has(field) || !ctx.renderInline) return fmt(text, ctx)
@@ -74,7 +76,7 @@ function fmtMath(text: string, ctx: ComponentRenderCtx, field: string): string {
   }
 }
 
-/** 语义色调样式映射 */
+/** Semantic tone style mapping */
 function toneColors(tone?: string): {
   borderL: string
   text: string
@@ -137,7 +139,7 @@ function toneColors(tone?: string): {
   }
 }
 
-/** 1. 配方一：带眉标的提示框 (Notice / Callout) */
+/** 1. Recipe one: tip box with an eyebrow label (Notice / Callout) */
 export function renderNotice(node: ComponentNode, ctx: ComponentRenderCtx): string {
   const tone = toneColors(node.attrs.type || node.attrs.tone || 'seal')
   const title = node.attrs.title || getSlotText(node, 'title', 'badge', 'eyebrow') || '核心提示'
@@ -157,7 +159,7 @@ export function renderNotice(node: ComponentNode, ctx: ComponentRenderCtx): stri
   )
 }
 
-/** 2. 配方二：双栏概念交锋 / 正误辨析 (Compare / Duel / Split) */
+/** 2. Recipe two: two-column concept clash / right-wrong breakdown (Compare / Duel / Split) */
 export function renderCompare(node: ComponentNode, ctx: ComponentRenderCtx): string {
   const leftSlots = node.slots.left || []
   const rightSlots = node.slots.right || []
@@ -196,7 +198,7 @@ export function renderCompare(node: ComponentNode, ctx: ComponentRenderCtx): str
   )
 }
 
-/** 3. 配方三：定理 / 核心公式解剖卡 (Formula / Anatomy) */
+/** 3. Recipe three: theorem / core formula anatomy card (Formula / Anatomy) */
 export function renderFormula(node: ComponentNode, ctx: ComponentRenderCtx): string {
   const title = node.attrs.title || getSlotText(node, 'title', 'badge') || '核心公式解剖'
   const expr = node.attrs.expr || getSlotText(node, 'expr', 'formula') || node.rawText
@@ -233,7 +235,7 @@ export function renderFormula(node: ComponentNode, ctx: ComponentRenderCtx): str
   )
 }
 
-/** 4. 配方四：带贯穿引导线的步骤轴 (Steps / Timeline) */
+/** 4. Recipe four: step axis with a connecting guide line (Steps / Timeline) */
 export function renderSteps(node: ComponentNode, ctx: ComponentRenderCtx): string {
   const stepNodes = node.slots.step || node.slots.item || node.children.filter((c) => c.slotName === 'step' || c.slotName === 'item')
   const steps = stepNodes.length > 0 ? stepNodes : node.children
@@ -265,7 +267,7 @@ export function renderSteps(node: ComponentNode, ctx: ComponentRenderCtx): strin
   )
 }
 
-/** 5. 配方五：横向机制推导链 (Pipeline / Chain) */
+/** 5. Recipe five: horizontal mechanism derivation chain (Pipeline / Chain) */
 export function renderPipeline(node: ComponentNode, ctx: ComponentRenderCtx): string {
   const stages = node.slots.stage || node.slots.item || node.children
 
@@ -299,7 +301,7 @@ export function renderPipeline(node: ComponentNode, ctx: ComponentRenderCtx): st
   )
 }
 
-/** 6. 配方六：关键指标 / 参数看板 (Stat / Dashboard) */
+/** 6. Recipe six: key metric / parameter board (Stat / Dashboard) */
 export function renderStat(node: ComponentNode, ctx: ComponentRenderCtx): string {
   const items = node.slots.item || node.slots.stat || node.children
   const colCount = Math.max(1, Math.min(items.length, 4))
@@ -328,7 +330,7 @@ export function renderStat(node: ComponentNode, ctx: ComponentRenderCtx): string
   )
 }
 
-/** 7. 配方七：词典式术语名片 (Concept / Term) */
+/** 7. Recipe seven: dictionary-style term card (Concept / Term) */
 export function renderConcept(node: ComponentNode, ctx: ComponentRenderCtx): string {
   const term = node.attrs.term || getSlotText(node, 'term', 'title') || '概念术语'
   const en = node.attrs.en || getSlotText(node, 'en', 'subtitle') || ''
@@ -349,7 +351,7 @@ export function renderConcept(node: ComponentNode, ctx: ComponentRenderCtx): str
   )
 }
 
-/** 8. 配方八：分段式构成条 (Breakdown / Segments) */
+/** 8. Recipe eight: segmented composition bar (Breakdown / Segments) */
 export function renderBreakdown(node: ComponentNode, ctx: ComponentRenderCtx): string {
   const title = node.attrs.title || getSlotText(node, 'title') || '构成比例拆解'
   const total = node.attrs.total || getSlotText(node, 'total') || '总计 100%'
@@ -390,7 +392,7 @@ export function renderBreakdown(node: ComponentNode, ctx: ComponentRenderCtx): s
   )
 }
 
-/** 9. 配方九：随堂微测 / 自检折叠卡 (Quiz / Check) */
+/** 9. Recipe nine: in-class micro quiz / self-check collapsible card (Quiz / Check) */
 export function renderQuiz(node: ComponentNode, ctx: ComponentRenderCtx): string {
   const title = node.attrs.title || getSlotText(node, 'title') || '快问快答 · 概念自检'
   const question = getSlotText(node, 'question', 'q', 'stem') || node.rawText
@@ -418,7 +420,7 @@ export function renderQuiz(node: ComponentNode, ctx: ComponentRenderCtx): string
   )
 }
 
-/** 10. 通用卡片兜底 (Card / Generic Tag) */
+/** 10. Generic card fallback (Card / Generic Tag) */
 export function renderGenericCard(node: ComponentNode, ctx: ComponentRenderCtx): string {
   const title = node.attrs.title || getSlotText(node, 'title', 'header')
   const eyebrow = node.attrs.eyebrow || getSlotText(node, 'eyebrow', 'badge')

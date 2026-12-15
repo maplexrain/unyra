@@ -21,8 +21,8 @@ const lanModalListeners = new Set<LanQrModalCallback>()
 const lanModalCancelCallbacks = new Set<() => void>()
 
 /**
- * 弹出局域网扫码连接窗口。
- * @param onCancel 若用户主动关闭弹窗（未扫码连接）时的回调
+ * Open the LAN QR-code pairing window.
+ * @param onCancel Callback when the user closes the window on their own (no scanned connection)
  */
 export function openLanQrModal(onCancel?: () => void): void {
   if (onCancel) lanModalCancelCallbacks.add(onCancel)
@@ -32,8 +32,8 @@ export function openLanQrModal(onCancel?: () => void): void {
 }
 
 /**
- * 关闭局域网扫码连接窗口。
- * @param isUserCancel 是否为用户主动点击关闭（若为主动关闭且有等待连接的请求，将触发取消）
+ * Close the LAN QR-code pairing window.
+ * @param isUserCancel Whether the close was user-initiated; if so and a connection request is pending, it is cancelled
  */
 export function closeLanQrModal(isUserCancel = false): void {
   if (isUserCancel) {
@@ -48,7 +48,7 @@ export function closeLanQrModal(isUserCancel = false): void {
 }
 
 /**
- * 订阅扫码弹窗的打开/关闭事件（用于驱动全局弹窗渲染）
+ * Subscribe to the pairing window open/close events (drives the global dialog rendering)
  */
 export function subscribeLanQrModal(cb: LanQrModalCallback): () => void {
   lanModalListeners.add(cb)
@@ -58,15 +58,16 @@ export function subscribeLanQrModal(cb: LanQrModalCallback): () => void {
 }
 
 /**
- * 软件内部核心 API：向连接的局域网移动设备发布获取文件的意图。
- * 如果调用时没有建立连接，自动启动服务并弹出二维码窗口；
- * 手机扫码连接成功后，二维码窗口自动关闭，无缝继续发送意图并等待回传文件。
+ * Internal core API: publish a file-fetch intent to the connected LAN mobile device.
+ * If no connection exists when called, start the service and open the QR window automatically;
+ * once the phone pairs successfully, the QR window closes automatically and the intent continues
+ * seamlessly while waiting for the file to come back.
  *
  * @example
  * ```ts
- * const res = await requestDeviceFile({ prompt: '请拍照上传笔记草稿', accept: 'image/*' })
+ * const res = await requestDeviceFile({ prompt: 'Photograph the note draft and upload it', accept: 'image/*' })
  * if (res.ok && res.file) {
- *   console.log('收到手机上传的文件:', res.file.path)
+ *   console.log('File uploaded from phone:', res.file.path)
  * }
  * ```
  */
@@ -78,24 +79,24 @@ export async function requestDeviceFile(
     return { ok: false, error: '当前环境不支持局域网服务' }
   }
 
-  // 1. 确保局域网服务已启动
+  // 1. Ensure the LAN service has started
   let currentStatus = await bridge.getStatus()
   if (!currentStatus || !currentStatus.running) {
     currentStatus = await bridge.startServer()
   }
 
-  // 2. 检查是否有在线移动设备
+  // 2. Check whether any mobile device is online
   const hasConnectedDevice = !!(currentStatus && currentStatus.devices && currentStatus.devices.length > 0)
 
   if (!hasConnectedDevice) {
-    // 未连接移动设备：先保留请求并弹出二维码窗口，若用户主动关闭弹窗则取消保留的请求
+    // No connected device: keep the request pending and open the QR window; if the user closes it on their own, cancel the pending request
     openLanQrModal(() => {
       void bridge.cancelRequests?.('用户关闭了扫码连接窗口')
     })
   }
 
-  // 无论是已有连接设备，还是未连接时保留请求，统一通过 waitForDevice: true 提交给服务端；
-  // 服务端在无设备时会保留此请求；移动端设备扫码连接后，服务端会自动将保留的请求发出！
+  // Whether a device is already connected or the request is kept pending for a new one, submit it uniformly to the server with waitForDevice: true;
+  // the server keeps the request when there is no device; after a mobile device pairs by scanning, the server sends the kept request automatically!
   return await bridge.requestDeviceFile({
     ...options,
     waitForDevice: true,
@@ -140,7 +141,7 @@ export async function showLanFileInFolder(filePath: string): Promise<void> {
   await native().lan?.showInFolder(filePath)
 }
 
-// 注册到全局 window，方便开发者随时在控制台或外部脚本调用与测试
+// Registered on the global window, so developers can call and test it anytime from the console or external scripts
 if (typeof window !== 'undefined') {
   ;(window as unknown as { requestDeviceFile: typeof requestDeviceFile }).requestDeviceFile = requestDeviceFile
 }
@@ -156,7 +157,7 @@ const DEFAULT_STATUS: LanServerStatus = {
 }
 
 /**
- * React Hook：订阅局域网服务运行状态、已连接设备列表与上传文件列表
+ * React Hook: subscribes to the LAN service status, the connected device list, and the uploaded file list
  */
 export function useLanServer() {
   const [status, setStatus] = useState<LanServerStatus>(DEFAULT_STATUS)

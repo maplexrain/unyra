@@ -1,9 +1,11 @@
 /**
- * manifest.json 的清洗：主进程扫描插件目录时用它，测试也直接测它。
+ * manifest.json sanitizing: the main process uses it while scanning the plugin directory, and tests
+ * exercise it directly.
  *
- * 权限白名单只有一份（PLUGIN_PERMISSIONS）。之前主进程另抄了一份旧表，
- * 结果 v4 的 page / speech 在渲染层是合法权限、在主进程却被当未知项丢掉，
- * 插件一加载就报「没有声明权限 page」。这里把这件事收在一个纯函数里。
+ * There is exactly one permission allowlist (PLUGIN_PERMISSIONS). The main process used to keep its
+ * own older copy, so v4's page / speech were valid in the renderer but dropped as unknown in the
+ * main process, and a plugin failed at load with 'permission page not declared'. That is now closed
+ * up in one pure function.
  */
 import { PLUGIN_PERMISSIONS, type PluginManifest, type PluginPermission } from './ipc/plugins'
 

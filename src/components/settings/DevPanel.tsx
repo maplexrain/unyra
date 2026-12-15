@@ -1,5 +1,5 @@
 /**
- * 设置 → 开发者：口令解锁与开发者工具调试。
+ * Settings → Developer: passcode unlock and developer tool debugging.
  */
 
 import { useState } from 'react'
@@ -89,7 +89,7 @@ export function DevPanel({ onUnlocked }: { onUnlocked: () => void }) {
 
   return (
     <div className={pane(5, true)}>
-      {/* 头部简介与已解锁徽标 */}
+      {/* Header intro and unlocked badge */}
       <div className="flex flex-col gap-2 border-b border-line pb-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2">
@@ -107,7 +107,7 @@ export function DevPanel({ onUnlocked }: { onUnlocked: () => void }) {
         </div>
       </div>
 
-      {/* 开发者控制台卡片 */}
+      {/* Developer console card */}
       <section className="rounded-xl border border-line bg-card/60 p-3.5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-2.5">
@@ -139,7 +139,7 @@ export function DevPanel({ onUnlocked }: { onUnlocked: () => void }) {
         )}
       </section>
 
-      {/* 开发者工具卡片 */}
+      {/* DevTools card */}
       <section className="rounded-xl border border-line bg-card/60 p-3.5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-2.5">
@@ -165,7 +165,7 @@ export function DevPanel({ onUnlocked }: { onUnlocked: () => void }) {
         </div>
       </section>
 
-      {/* 系统通知测试卡片 */}
+      {/* System notification test card */}
       <section className="rounded-xl border border-line bg-card/60 p-3.5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-2.5">
@@ -203,7 +203,7 @@ export function DevPanel({ onUnlocked }: { onUnlocked: () => void }) {
         )}
       </section>
 
-      {/* 自动更新 UI 调试与模拟推送卡片 */}
+      {/* Auto-update UI debug and simulated push card */}
       <section className="rounded-xl border border-line bg-card/60 p-3.5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-2.5">
@@ -264,7 +264,7 @@ export function DevPanel({ onUnlocked }: { onUnlocked: () => void }) {
         )}
       </section>
 
-      {/* 底部提示 */}
+      {/* Footer hint */}
       <div className="flex items-center gap-1.5 rounded-lg border border-line bg-card/50 px-3 py-2 text-[11px] text-ink-soft">
         <Check size={12} className="text-ok-deep stroke-[2.5]" />
         <span>{t('开发者功能仅在当前设备调试时使用，不影响常规笔记和文档。')}</span>

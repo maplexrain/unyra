@@ -1,7 +1,8 @@
 /**
- * VimTerminalDropdown: :terminal / :term 命令参数下拉候选组件。
- * 当用户在命令行输入 :terminal 时，呈现可选的终端类型（PowerShell、CMD、Bash），
- * 支持键盘上下方向键 / Ctrl+J / Ctrl+K 切换选取与鼠标点击执行。
+ * VimTerminalDropdown: dropdown candidates for the :terminal / :term command argument.
+ * When the user types :terminal on the command line, it lists available terminal types
+ * (PowerShell, CMD, Bash), with keyboard up/down / Ctrl+J / Ctrl+K selection and mouse
+ * click to execute.
  */
 
 import { useEffect, useRef } from 'react'

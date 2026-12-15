@@ -1,8 +1,10 @@
 /**
- * 群聊输入框右侧的全局设置组：提供商 / 模型 / 思考等级与语音输入。
+ * Global settings group to the right of the group composer: provider / model / thinking level
+ * and voice input.
  *
- * 策略不再有全局版本：群聊同时面对多位 Agent，输入框只保留全局模型控件与语音；
- * 单个 Agent 的 role / work 策略在各自对话的输入框里切换（见 StrategyPicker）。
+ * Strategy no longer has a global version: the group chat faces multiple agents, so the
+ * composer keeps only global model controls and voice; per-agent role / work strategy is
+ * switched in that conversation's own composer (see StrategyPicker).
  */
 import type { VoiceSink } from '../../../lib/voice/session'
 import ModelPicker from '../ModelPicker'

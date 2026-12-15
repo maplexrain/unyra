@@ -1,19 +1,24 @@
 /**
- * 第 8 次迁移：**超级文档 / 课堂从节点字段搬到 files 里的真实文件**。
+ * Migration 8: **superdocs / classrooms move from node fields to real files under
+ * files**.
  *
- * 旧模型：
- * - 超级文档 = `kind:'superdoc'` 节点 + `data.html`；
- * - 课堂 = `kind:'classroom'` 节点 + `data.course`（JSON）。
+ * Old model:
+ * - superdoc = `kind:'superdoc'` node + `data.html`;
+ * - classroom = `kind:'classroom'` node + `data.course` (JSON).
  *
- * 新模型：
- * - 两份内容都写进 `goals/{goalId}/files/`；
- * - 原节点 **保留 id / 画布坐标 / 边 / 归纳引用 / 页签引用**，只把 kind 改成 `file`，
- *   并带上 `data.viewer`，于是旧页签点开仍能找回同一份内容；
- * - 超级文档写 `.html`，并在 `<head>` 里补 `unyra-viewer=superdoc` 自描述标记；
- * - 课堂写 `.lesson.xml`，用 `serializeLessonXml` 落成可手改的标签语法。
+ * New model:
+ * - both contents are written to `goals/{goalId}/files/`;
+ * - the original node **keeps its id / canvas coords / edges / summary references / tab
+ *   references**; only kind changes to `file`, with `data.viewer` attached, so opening an
+ *   old tab still finds the same content;
+ * - superdoc writes `.html`, adding a `unyra-viewer=superdoc` self-describing marker in
+ *   `<head>`;
+ * - classroom writes `.lesson.xml`, serialized with `serializeLessonXml` as editable tag
+ *   syntax.
  *
- * 幂等：没有 superdoc / classroom 节点时直接跳过；文件写成功后才写图，
- * 重跑不会覆盖已有文件（只补齐缺失的）。
+ * Idempotent: skip outright when there are no superdoc / classroom nodes; the graph is
+ * written only after the files succeed. Re-running doesn't overwrite existing files
+ * (only fills in what's missing).
  */
 
 import type { MigrationContext, MigrationScript, MigrationStepResult } from './types'
@@ -51,7 +56,7 @@ export interface SuperdocsClassroomsToFilesResult {
   classrooms: number
 }
 
-/** Windows / macOS / Linux 都不接受的文件名字符，统一换成下划线 */
+/** Filename characters rejected by Windows / macOS / Linux, replaced uniformly with underscores */
 function safeStem(raw: string): string {
   const cleaned = raw
     .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_')
@@ -81,7 +86,7 @@ function fileNameOf(title: string, suffix: string, used: Set<string>, fallback: 
   return name
 }
 
-/** 收集目标里已经占用的文件名（比较 basename，避免覆盖别的目录里的同名文件） */
+/** Collect filenames already taken in the target (compare basename, to avoid overwriting same-named files in other directories) */
 function usedNamesOf(state: V4GraphSlice, goalId: string): Set<string> {
   const used = new Set<string>()
   for (const node of Object.values(state.nodes)) {
@@ -131,7 +136,7 @@ function normalizeAction(raw: unknown): LessonAction | null {
   return null
 }
 
-/** 迁移只保证「能序列化」；动词白名单 / target 对号仍由打开时的 auditCourse 报 */
+/** The migration only guarantees 'serializable'; verb allowlist / target matching are still reported by auditCourse on open */
 function normalizeCourseForXml(raw: unknown, fallbackTitle: string): LessonCourse {
   if (!isRecord(raw) || !Array.isArray(raw.scenes)) {
     return { courseId: `course_${Date.now()}`, title: fallbackTitle, description: '', scenes: [] }
@@ -179,7 +184,8 @@ function fileNodeData(viewer: 'superdoc' | 'classroom', url: string, meta: Recor
 }
 
 /**
- * 纯函数：算出迁移后的图与待写文件。不碰磁盘，方便单测断言。
+ * Pure function: compute the post-migration graph and files to write. Doesn't touch
+ * disk, for easy unit-test assertions.
  */
 export function migrateSuperdocsClassroomsToFiles(
   state: V4GraphSlice,
@@ -301,7 +307,7 @@ export const superdocsClassroomsToFilesMigration: MigrationScript = {
       }
     }
 
-    // 先写正文：文件写失败时图保持原样，下一次启动还能重试。
+    // Write the body first: if the file write fails, the graph stays as-is and the next launch can retry.
     for (const file of result.files) {
       const ok = await ctx.storage.writeText(`${ctx.userDir}/${file.rel}`, file.content)
       if (!ok) {
@@ -310,7 +316,7 @@ export const superdocsClassroomsToFilesMigration: MigrationScript = {
       modifiedFiles.push(file.rel)
     }
 
-    // 同时登记进目标 files/manifest.json：以后新建同名文件会看到这些名字并自动让路。
+    // Also register in the target files/manifest.json: later new same-name files will see these names and yield automatically.
     const byGoal = new Map<string, MediaFilePlan[]>()
     for (const file of result.files) {
       const list = byGoal.get(file.goalId) ?? []

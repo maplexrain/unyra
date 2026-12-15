@@ -1,12 +1,15 @@
 /**
- * 单智能体设置 · MCP 页：编辑这位 agent 自己的 `agents/{id}/mcp.json`。
+ * Single-agent settings · MCP page: edit this agent's own `agents/{id}/mcp.json`.
  *
- * 存储形态由用户 2026-12-03 定：**不再挂 profile**，而是一个 agent 一份 json 文件——
- * 这样用户能用外部编辑器直接改、别的脚本能生成，也能顺着 pathlist 的 `mcp` 路径找到。
- * 本页只是这份文件的一个可视化编辑器：每次改动即落盘（`saveMcpConfig`），再以文件为准回填。
+ * Storage shape decided by the user on 2026-12-03: **no longer attached to the profile**;
+ * instead one json file per agent — so users can edit it directly in an external editor,
+ * other scripts can generate it, and it can be found along the pathlist's `mcp` path. This
+ * page is only a visual editor for that file: every change persists (`saveMcpConfig`), then
+ * the file is the source for refilling the form.
  *
- * 不存连通状态：连接由主进程按需建、按配置复用（见 electron/base/mcp.ts）。
- * 密钥类（env / headers）留在本机，沙箱层 `api.mcp.servers()` 的回执看不到它们。
+ * Connection state is not stored: connections are created on demand and reused per config by
+ * the main process (see electron/base/mcp.ts). Secrets (env / headers) stay on this machine;
+ * they are not visible in the sandbox layer's `api.mcp.servers()` response.
  */
 import { useEffect, useRef, useState } from 'react'
 import { Plus, Server, Trash2 } from 'lucide-react'
@@ -21,7 +24,7 @@ import { EmptyHint, SectionHead, selectClass } from './shared'
 const inputClass =
   'min-w-0 flex-1 rounded-lg border border-line bg-card px-2 py-1.5 text-[12px] text-ink-strong outline-none transition placeholder:text-ink-faint hover:border-line-strong focus:border-seal/60'
 
-/** `KEY=VALUE` 每行一条 ↔ Record；空行与没有 `=` 的行丢掉（不猜） */
+/** One `KEY=VALUE` per line ↔ Record; blank lines and lines without `=` are dropped (no guessing) */
 function parsePairs(text: string): Record<string, string> {
   const out: Record<string, string> = {}
   for (const line of text.split('\n')) {
@@ -41,13 +44,13 @@ function pairsText(pairs?: Record<string, string>): string {
 }
 
 function newServer(): McpServerConfig {
-  // id 必须唯一且稳定：它是 `mcp.call` 的第一个寻址参数，重命名不许换 id
+  // The id must be unique and stable: it is the first addressing argument of `mcp.call`, and renaming must not change the id
   return {
     id: `mcp-${Date.now().toString(36)}`,
     name: t('新 MCP 服务器'),
     enabled: true,
     transport: 'stdio',
-    // 预填 npx：落盘规范化要求 stdio 必须有命令，空命令的新条目会被当成空壳丢掉
+    // Pre-fill npx: persistence normalization requires stdio to have a command; a new entry with an empty command is dropped as an empty shell
     command: 'npx',
     args: [],
   }
@@ -61,10 +64,10 @@ export function McpTab({
   onToast?: (msg: string) => void
 }) {
   const [servers, setServers] = useState<McpServerConfig[]>([])
-  /** 已经读到**哪个** agent 的文件（null = 还没读到）。换 agent 后要等新文件回来才允许落盘 */
+  /** Which agent's file has been read (null = not read yet). After switching agent, wait for the new file to arrive before persisting */
   const [loadedFor, setLoadedFor] = useState<AgentProfileId | null>(null)
 
-  // 打开这一页（或换 agent）就读一次文件；写盘之后再以文件为准回填
+  // Read the file once when opening this page (or switching agent); after persisting, refill from the file as source
   useEffect(() => {
     let alive = true
     void reloadMcpConfig(agentId).then((next) => {
@@ -80,8 +83,9 @@ export function McpTab({
   const write = (next: McpServerConfig[]) => setServers(next)
 
   /*
-   * 落盘防抖：输入框每敲一个字都写一次 json 太浪费（还要过规范化）。
-   * 停手 400ms 才写；组件卸载/换 agent 时把待写的那次立刻补上，避免丢改动。
+   * Persistence debounce: writing the json on every keystroke is wasteful (and runs normalization).
+   * Write after a 400ms pause; on unmount / agent switch, flush the pending write immediately to
+   * avoid losing changes.
    */
   const pending = useRef<McpServerConfig[] | null>(null)
   useEffect(() => {
@@ -93,7 +97,7 @@ export function McpTab({
       pending.current = null
       void saveMcpConfig(agentId, snapshot).then((r) => {
         if (!r.ok && r.error) onToast?.(r.error)
-        // 规范化可能丢掉空壳条目：以文件为准回填界面（会再触发一次防抖，但内容已稳定）
+        // Normalization may drop empty-shell entries: refill the UI from the file as source (this re-triggers the debounce once, but content is stable)
         else setServers((cur) => (JSON.stringify(cur) === JSON.stringify(r.servers) ? cur : r.servers))
       })
     }, 400)
@@ -105,7 +109,7 @@ export function McpTab({
         void saveMcpConfig(agentId, snapshot)
       }
     }
-    // servers 变了才需要重排定时器；其余依赖是为闭包取到「这次」的 agentId / toast
+    // Rearrange the timer only when servers changes; the other deps are so the closure gets this round's agentId / toast
   }, [servers, loadedFor, agentId, onToast])
   const patchOf = (id: string, patch: Partial<McpServerConfig>) =>
     write(servers.map((s) => (s.id === id ? { ...s, ...patch } : s)))
@@ -145,8 +149,8 @@ export function McpTab({
                   value={server.transport}
                   onChange={(e) => {
                     const transport = e.target.value as McpTransportKind
-                    // 切到 http 时补一个占位 URL：规范化要求 http 必须有地址，
-                    // 否则这一条会在下次读文件时被当成空壳丢掉
+                    // When switching to http, fill in a placeholder URL: normalization requires http to have an address,
+                    // otherwise this entry is dropped as an empty shell on the next file read.
                     patchOf(server.id, transport === 'http' ? { transport, url: server.url || 'http://' } : { transport })
                   }}
                   className={selectClass}

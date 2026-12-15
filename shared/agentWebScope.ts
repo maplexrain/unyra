@@ -1,16 +1,17 @@
 /**
- * 智能体浏览器作用域的命名规则。
+ * Naming rules for an agent's browser scope.
  *
- * 每一枚 agent 开出来的网页页签都活在自己的持久化分区：
- * `persist:agent-{agent id}`。这与用户内置浏览器的 `persist:web` 完全隔离，
- * 也与别的 agent 隔离——登录态、Cookie、缓存都不会串。
+ * Every page tab an agent opens lives in its own persistent partition: `persist:agent-{agent id}`.
+ * That is fully isolated from the user's built-in browser (`persist:web`), and from other agents —
+ * logins, cookies and cache never leak across.
  *
- * agent id 就是作用域标识符：同一只 agent 在 A 目标 / B 目标、这段对话 / 那段对话
- * 里开的浏览器页签共用一份作用域；换 agent 就换一份。
+ * The agent id is the scope identifier: the same agent's tabs share one scope across target A /
+ * target B and across conversations; a different agent gets a different one.
  *
- * 目录名约束（见 agent/agentPaths 的 isSafeAgentId）保证 id 只含字母、数字、下划线与短横，
- * 但历史数据 / 外部工具仍可能塞进奇怪字符，所以这里再做一层白名单收敛，并把空串与
- * 超长 id 拒掉：分区名只是一个内部字符串，不能让它变成任意路径或任意作用域。
+ * The directory-name rules (isSafeAgentId in agent/agentPaths) guarantee ids of letters, digits,
+ * underscores and dashes only, but legacy data and external tooling can still smuggle in odd
+ * characters, so a second allowlist pass happens here and empty or over-long ids are rejected: a
+ * partition name is an internal string and must not become an arbitrary path or scope.
  */
 export const AGENT_WEB_PARTITION_PREFIX = 'persist:agent-'
 const SAFE_SCOPE_RE = /^[A-Za-z0-9_-]{1,64}$/
@@ -19,7 +20,7 @@ export function isSafeAgentBrowserScope(agentId: string): boolean {
   return SAFE_SCOPE_RE.test(agentId)
 }
 
-/** agent id → 专属持久化分区；不合法就直接报错，绝不回落到用户分区。 */
+/** agent id → its dedicated persistent partition; invalid ids throw instead of falling back to the user partition. */
 export function agentWebPartition(agentId: string): string {
   if (!isSafeAgentBrowserScope(agentId)) {
     throw new Error('智能体 id 不合法，不能建立专属浏览器作用域：' + agentId)
@@ -27,7 +28,7 @@ export function agentWebPartition(agentId: string): string {
   return AGENT_WEB_PARTITION_PREFIX + agentId
 }
 
-/** 分区名 → agent id（主进程校验 / 测试用） */
+/** Partition name → agent id (main-process validation / tests) */
 export function agentIdFromWebPartition(partition: string): string | null {
   if (!partition.startsWith(AGENT_WEB_PARTITION_PREFIX)) return null
   const id = partition.slice(AGENT_WEB_PARTITION_PREFIX.length)

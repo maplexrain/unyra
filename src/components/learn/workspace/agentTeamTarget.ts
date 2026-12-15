@@ -1,20 +1,23 @@
 /**
- * 顶栏那颗「智能体」入口该打开哪一枚页签。
+ * Which tab the top-bar 'agent' entry should open.
  *
- * 由来（用户 2026-12-02 二次报障的入口之一）：这颗按钮原先写的是
- * `group?.tabs.find((t) => t.ref.kind === 'agentTeam')`——**按组里第一枚智能体页签找**，
- * 与「当前目标是哪个」毫无关系。而复用 tab 组的机制决定了同一格里可以同时躺着好几个
- * 目标的智能体页（`ensureGoalAgentTeamTab` 把固定页签开在锚点大纲所在那一格，见
- * groups/goalAgentTeam）；于是一个人在 b 上点「智能体」，点开的是组里第一枚——很可能是
- * a 的：会话列表当场变成 a 的，而 activeGoalId 还是 b，资源管理器还亮着 b。
+ * Origin (one of the entry points behind the user's 2026-12-02 second report): this button
+ * originally ran `group?.tabs.find((t) => t.ref.kind === 'agentTeam')` — it found the first
+ * agent-team tab in the group, with no relation to which target is current. The tab-group reuse
+ * mechanism allows several targets' agent tabs to sit in the same slot
+ * (`ensureGoalAgentTeamTab` opens the fixed tab in the slot holding the anchor outline, see
+ * groups/goalAgentTeam). So clicking 'agent' on b opened the group's first tab — likely a's:
+ * the session list switched to a's, while activeGoalId was still b and the explorer still
+ * highlighted b.
  *
- * 判据只有一条：这颗入口属于**当前目标**，就该打开当前目标的那一枚；只有当前目标没有
- * 自己的智能体页（旧存档 / 目标刚建）时才退回组里任意一枚，再不济才新开一张。
+ * The only criterion: this entry belongs to the **current target**, so it opens that target's
+ * tab. Only when the current target has no agent tab of its own (old archive / just-created
+ * goal) does it fall back to any group tab, and only then open a new one.
  */
 
 import type { LearnTab } from '../../../learn/types'
 
-/** 组里属于 goalId 的智能体页签 id；没有就退回组里第一枚智能体页签；都没有返回 null */
+/** The agent-team tab id in the group belonging to goalId; fall back to the group's first agent-team tab, or null if none. */
 export function agentTeamTabIdFor(
   tabs: readonly LearnTab[] | undefined,
   goalId: string | null | undefined,

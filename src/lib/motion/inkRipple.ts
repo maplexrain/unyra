@@ -2,23 +2,24 @@ import { animate } from 'animejs'
 import { EASE_NATURAL } from './springPresets'
 
 export interface InkRippleOptions {
-  /** 涟漪颜色，默认使用印章朱红（含透明度）或文字淡色 */
+  /** Ripple color; default is seal vermilion (with alpha) or a muted text tone */
   color?: string
-  /** 扩散时长 (ms)，默认 350ms */
+  /** Spread duration (ms), default 350ms */
   duration?: number
-  /** 最大尺寸限制，默认根据元素对角线动态计算 */
+  /** Max size limit; default computed dynamically from the element diagonal */
   maxRadius?: number
 }
 
 /**
- * 触发一次墨韵微水波微交互（Ink Ripple）。
- * 在可点击元素（如复制按钮、操作图标、主按钮）上点击时，自指针点击原点荡开一层温润淡雅的涟漪。
+ * Trigger one ink-ripple micro-interaction (Ink Ripple).
+ * On clicking a clickable element (copy button, action icon, primary button), a soft, understated
+ * ripple spreads from the pointer origin.
  */
 export function spawnInkRipple(e: React.MouseEvent<HTMLElement> | MouseEvent, options: InkRippleOptions = {}): void {
   const target = (e.currentTarget || e.target) as HTMLElement | null
   if (!target) return
 
-  // 确保父容器具备相对定位与溢出裁切
+  // Ensure the parent has relative positioning and overflow clipping
   const rect = target.getBoundingClientRect()
   if (!rect.width || !rect.height) return
 
@@ -31,7 +32,7 @@ export function spawnInkRipple(e: React.MouseEvent<HTMLElement> | MouseEvent, op
   const x = e.clientX - rect.left
   const y = e.clientY - rect.top
 
-  // 计算覆盖整个矩形所需的最大半径
+  // Compute the max radius needed to cover the whole rectangle
   const dX = Math.max(x, rect.width - x)
   const dY = Math.max(y, rect.height - y)
   const radius = options.maxRadius ?? Math.sqrt(dX * dX + dY * dY) * 1.8
@@ -64,7 +65,7 @@ export function spawnInkRipple(e: React.MouseEvent<HTMLElement> | MouseEvent, op
       },
     })
   } catch {
-    // 降级兜底
+    // Degradation fallback
     ripple.remove()
   }
 }

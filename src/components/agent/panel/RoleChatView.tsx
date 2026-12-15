@@ -1,12 +1,14 @@
 /**
- * role 的 **chat 层**：只画「用户 ↔ 当前 role」的私聊消息。
+ * The role **chat layer**: draws only 'user ↔ current role' private-chat messages.
  *
- * 视角是**当前用户**，不是 role：用户自己说的话在右侧，agent 的回复在左侧。
- * 名字与头像都来自应用的真实身份模块——用户走 user/profile，agent 走 agent profile；
- * 每个消息按 `from.id` 找自己的 role 头像，不能一律拿当前页签的头像硬套。
+ * The viewpoint is the **current user**, not the role: the user's own words are on the right,
+ * agent replies on the left. Names and avatars come from the app's real identity modules —
+ * users go through user/profile, agents through agent profile; each message finds its role
+ * avatar by `from.id`, the current tab's avatar cannot be applied uniformly.
  *
- * 私聊层不再显示 Agent 通道的内部转交；那属于思维层，群聊则另有群聊页。
- * 工具、思考、work 的内部过程也不进这里。
+ * The private-chat layer no longer shows the Agent channel's internal handoffs; that belongs to
+ * the mind layer, and group chat has its own group page. Tool, thinking and work internal
+ * processes do not enter here either.
  */
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { AskAnswers } from '../../../agent/tools'
@@ -44,7 +46,7 @@ export function RoleChatView({
   agentName,
   agentAvatarId,
   agentVoice = 'tutor',
-  /** 当前 role 是否正在工作；私聊气泡的名字后展示「工作中 / 空闲」 */
+  /** Whether the current role is working; 'working / idle' shows after the private-chat bubble name */
   agentRunning,
   agentNames,
   agentAvatars,
@@ -59,37 +61,37 @@ export function RoleChatView({
   workActions,
 }: {
   channels: ChannelMessage[]
-  /** 当前 role 的显示名（agent profile 覆盖后的真名） */
+  /** Current role display name (real name after agent profile override) */
   agentName: string
-  /** 当前 role 的头像 id（AGENT_AVATARS 目录） */
+  /** Current role avatar id (AGENT_AVATARS directory) */
   agentAvatarId?: string
-  /** 兜底头像要跟 role 走 */
+  /** The fallback avatar must follow the role */
   agentVoice?: string
-  /** 当前 role 的工作状态；true = 工作中，false = 空闲，undefined = 不展示 */
+  /** Current role work state; true = working, false = idle, undefined = hidden */
   agentRunning?: boolean
-  /** 全部 role 的显示名：一条私聊里可能出现别的 role 的回复，名字要按 from.id 取 */
+  /** Display names of all roles: a private chat may contain replies from another role; the name is taken by from.id */
   agentNames?: Partial<Record<string, string>>
-  /** 全部 role 的头像 id：同理，不能拿当前页签的头像硬套 */
+  /** Avatar ids of all roles: same reason, the current tab's avatar cannot be applied uniformly */
   agentAvatars?: Partial<Record<string, string>>
-  /** 切换会话时重置最近窗口 */
+  /** Reset the recent window on session switch */
   resetKey?: string
   onAskSubmit?: (askId: string, answers: AskAnswers) => void
   onAskCancel?: (askId: string) => void
   onAskExpire?: (askId: string) => void
   onAskHover?: (askId: string, hovering: boolean) => void
-  /** 交付组件里点开本地文件 */
+  /** Open a local file from the delivery component */
   onOpenFile?: (pathOrRel: string, title?: string) => void
-  /** 点消息气泡下的下一步建议：填输入框并沿当前私聊通道自动发送 */
+  /** Click the next-step suggestion under the bubble: fill the composer and auto-send along the current private-chat channel */
   onSuggest?: (text: string) => void
-  /** 当前 role 对话下的全部 work 与实时输出：消息列表末尾的 WorkDock 数据源 */
+  /** All works and live output under the current role conversation: data source for the WorkDock at the message list end */
   work?: WorkInlineSource
-  /** WorkDock 上的暂停 / 停止 / 启动 / 删除 */
+  /** WorkDock pause / stop / start / delete */
   workActions?: WorkDockActions
 }) {
   const user = activeUser()
   const userName = user ? displayName(user.profile, t('未命名用户')) : t('未命名用户')
 
-  /** 气泡里 @ 的解析名单：当前 role 真名 + 所有 role 的 profile / 默认名 */
+  /** Resolution roster for @ in the bubble: current role real name + all roles' profiles / default names */
   const mentionNames = useMemo(() => {
     const names: string[] = ['用户', agentName.trim(), userName.trim()]
     for (const id of AGENT_ROLE_IDS) {
@@ -105,7 +107,7 @@ export function RoleChatView({
   const [quoteFocus, setQuoteFocus] = useState<{ id: string; index: number } | null>(null)
   const [quoteFlashId, setQuoteFlashId] = useState<string | null>(null)
 
-  /** 私聊层只保留 user 通道：Agent 通道的内部转交不在这里出现 */
+  /** The private-chat layer keeps only the user channel: Agent-channel internal handoffs do not appear here */
   const allVisible = useMemo(() => channels.filter((m) => m.kind === 'user'), [channels])
   const { start, hasOlder, sentinelRef } = useRecentWindow(
     allVisible.length,
@@ -124,7 +126,7 @@ export function RoleChatView({
     setQuoteFlashId(null)
   }, [resetKey])
 
-  /** 引用的目标可能落在最近窗口外：先把窗口撑到它，再滚动 + 闪一下。 */
+  /** The quoted target may fall outside the recent window: expand the window to it first, then scroll + flash once. */
   useEffect(() => {
     if (!quoteFocus) return
     const root = rootRef.current
@@ -205,8 +207,9 @@ export function RoleChatView({
   }
 
   /**
-   * 气泡上方 `> xxx` 的收件人：用户发给当前 role 的，用 role 真名；
-   * agent 发给用户的，用用户昵称；私聊里不再出现内部 Agent 通道的别人。
+   * Recipient above the bubble, `> xxx`: user-to-current-role uses the role's real name;
+   * agent-to-user uses the user's nickname; other internal Agent-channel people no longer show
+   * in a private chat.
    */
   const recipientOf = (m: ChannelMessage): string => {
     if (m.to.kind === 'user') return userName

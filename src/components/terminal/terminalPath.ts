@@ -1,5 +1,6 @@
 /**
- * terminalPath: VS Code / IntelliJ IDEA 级集成终端的路径解析、工作目录维护与原生 Tab 补全引擎。
+ * terminalPath: path resolution, working directory maintenance and native Tab completion
+ * engine for VS Code / IntelliJ IDEA class integrated terminals.
  */
 
 export function isWindowsPlatform(): boolean {
@@ -11,15 +12,15 @@ export function isWindowsPlatform(): boolean {
   return typeof navigator !== 'undefined' && /win/i.test(navigator.userAgent || '')
 }
 
-/** 规范化路径显示与比较 */
+/** Normalize path display and comparison */
 export function normalizeTerminalPath(p: string, isWin = isWindowsPlatform()): string {
   if (!p) return ''
   let trimmed = p.trim()
   if (isWin) {
     trimmed = trimmed.replace(/\//g, '\\')
-    // 盘符大写归一化 (e:\ -> E:\)
+    // Normalize drive letter to uppercase (e:\ → E:\)
     trimmed = trimmed.replace(/^([a-zA-Z]):\\?/, (_m, d) => `${d.toUpperCase()}:\\`)
-    // 去除末尾冗余反斜杠（但保留根盘符如 E:\）
+    // Strip trailing redundant backslashes (but keep root drive like E:\)
     if (/^[A-Z]:\\.+/.test(trimmed)) {
       trimmed = trimmed.replace(/\\+$/, '')
     }
@@ -33,7 +34,7 @@ export function normalizeTerminalPath(p: string, isWin = isWindowsPlatform()): s
   return trimmed
 }
 
-/** 解析 cd 目标路径为绝对路径 */
+/** Resolve a cd target path to an absolute path */
 export function resolveCdTarget(
   currentCwd: string,
   rawTarget: string,
@@ -41,26 +42,26 @@ export function resolveCdTarget(
   isWin = isWindowsPlatform(),
 ): string {
   let target = rawTarget.trim()
-  // 去除 Windows CMD 的 /d 参数
+  // Strip the Windows CMD /d parameter
   if (/^\/d\s+/i.test(target)) {
     target = target.replace(/^\/d\s+/i, '').trim()
   }
-  // 去除首尾成对引号
+  // Strip paired leading/trailing quotes
   if ((target.startsWith('"') && target.endsWith('"')) || (target.startsWith("'") && target.endsWith("'"))) {
     target = target.slice(1, -1).trim()
   }
 
-  // 1. 空或 ~: 切换到用户主目录
+  // 1. Empty or ~: switch to the user home directory
   if (!target || target === '~') {
     return normalizeTerminalPath(homeDir || currentCwd, isWin)
   }
 
-  // 2. Windows 盘符切换 (如 D:, d:, E:)
+  // 2. Windows drive switch (e.g. D:, d:, E:)
   if (isWin && /^[a-zA-Z]:$/i.test(target)) {
     return `${target[0].toUpperCase()}:\\`
   }
 
-  // 3. 切换到根目录 (/ 或 \)
+  // 3. Switch to root directory (/ or \)
   if (target === '/' || target === '\\') {
     if (isWin) {
       const drive = (currentCwd.match(/^([a-zA-Z]):/) || [])[1] || 'C'
@@ -69,7 +70,7 @@ export function resolveCdTarget(
     return '/'
   }
 
-  // 4. 绝对路径
+  // 4. Absolute path
   const isAbs = isWin
     ? /^[a-zA-Z]:[\\/]/.test(target) || /^\\\\/.test(target)
     : target.startsWith('/')
@@ -78,7 +79,7 @@ export function resolveCdTarget(
     return normalizeTerminalPath(target, isWin)
   }
 
-  // 5. 相对路径 (含 .. 和 .)
+  // 5. Relative path (including .. and .)
   const base = currentCwd || (isWin ? 'C:\\' : '/')
   const parts = base.split(/[\\/]/).filter(Boolean)
   const targetSegs = target.split(/[\\/]/).filter(Boolean)
@@ -106,7 +107,7 @@ export function resolveCdTarget(
   return '/' + parts.join('/')
 }
 
-/** 格式化 cd 失败时的原生 Shell 错误提示 */
+/** Format the native Shell error message when cd fails */
 export function formatCdError(target: string, shell: 'powershell' | 'cmd' | 'bash'): string {
   if (shell === 'powershell') {
     return `Set-Location : 找不到路径“${target}”，因为该路径不存在。`
@@ -125,7 +126,8 @@ export interface TabCompletionResult {
 }
 
 /**
- * 终端动态 Tab 补全：智能嗅探当前光标前的输入词法与物理文件系统
+ * Terminal dynamic Tab completion: smart-sniff the input lexeme before the cursor and the
+ * physical file system
  */
 export async function computeTabCompletions(
   inputVal: string,
@@ -135,10 +137,10 @@ export async function computeTabCompletions(
 ): Promise<TabCompletionResult | null> {
   if (cursorPos < 0 || cursorPos > inputVal.length) return null
 
-  // 提取光标前的文本
+  // Extract the text before the cursor
   const beforeCursor = inputVal.slice(0, cursorPos)
 
-  // 寻找当前词的起始位置（考虑未闭合引号或空格）
+  // Find the start of the current word (accounting for unclosed quotes or spaces)
   let tokenStart = 0
   let inQuote: '"' | "'" | null = null
   for (let i = 0; i < beforeCursor.length; i++) {
@@ -159,7 +161,7 @@ export async function computeTabCompletions(
   const cleanToken = rawToken.replace(/^["']/, '')
   const tokenEnd = cursorPos
 
-  // 分离目录部分与文件名/前缀部分
+  // Split the directory part and the filename/prefix part
   const lastSepIdx = Math.max(cleanToken.lastIndexOf('\\'), cleanToken.lastIndexOf('/'))
 
   let dirPart = ''
@@ -169,7 +171,7 @@ export async function computeTabCompletions(
     filePrefix = cleanToken.slice(lastSepIdx + 1)
   }
 
-  // 计算用于列取目录内容的绝对路径
+  // Compute the absolute path used to list the directory contents
   let lookupDir = currentCwd
   if (dirPart) {
     lookupDir = resolveCdTarget(currentCwd, dirPart, '', isWin)
@@ -191,7 +193,7 @@ export async function computeTabCompletions(
 
     if (matches.length === 0) return null
 
-    // 目录优先排序，其次按字母排序
+    // Directories sort first, then alphabetical
     matches.sort((a: { isDirectory: boolean; name: string }, b: { isDirectory: boolean; name: string }) => {
       if (a.isDirectory && !b.isDirectory) return -1
       if (!a.isDirectory && b.isDirectory) return 1
@@ -203,7 +205,7 @@ export async function computeTabCompletions(
       const fullPathPart = dirPart ? `${dirPart}${sep}${m.name}` : m.name
       const suffix = m.isDirectory ? sep : ''
       const completed = `${fullPathPart}${suffix}`
-      // 若包含空格且原输入无引号，则添加引号包裹
+      // If it contains a space and the original input has no quotes, wrap it in quotes
       if (completed.includes(' ') && !rawToken.startsWith('"') && !rawToken.startsWith("'")) {
         return `"${completed}"`
       }

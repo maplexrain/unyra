@@ -1,14 +1,18 @@
 /**
- * 聊天列表的「最近一屏」窗口：只挂载最近 N 条，滚到顶部附近再往上补 M 条。
+ * The message list's 'recent screen' window: only the recent N entries are mounted; scroll near
+ * the top loads M more entries.
  *
- * 参考 Telegram / IM 的加载方式，而不是一次性把所有历史消息都塞进 DOM：
- * - 初始只渲染最近 INITIAL 条；总数少于此就全渲染（没有「加载更早」按钮）；
- * - 顶部放一条 1px 哨兵，IntersectionObserver 在离顶 120px 时触发 loadOlder；
- * - 补历史前记下 scrollHeight / scrollTop，渲染后用 scrollTop += 新增高度，
- *   视线不会因为上面插入一屏而跳走；
- * - 新消息到来时始终取尾部窗口，所以「永远显示最近的消息」。
+ * Follows Telegram / IM loading rather than stuffing all history into the DOM at once:
+ * - Initially only the recent INITIAL entries render; if the total is smaller, all render (no
+ *   'load older' button);
+ * - A 1px sentinel sits at the top; IntersectionObserver fires loadOlder within 120px of the
+ *   top;
+ * - Before prepending history, record scrollHeight / scrollTop; after render use
+ *   scrollTop += added height, so the view does not jump when a screen is inserted above;
+ * - New messages always take the tail window, so 'the latest message is always shown'.
  *
- * 这是纯展示窗口：数据仍在 store 里，搜索 / 定位 / 导出都不受切片影响。
+ * This is a pure display window: data still lives in the store; search / locate / export are
+ * unaffected by slicing.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
@@ -25,9 +29,9 @@ export function useRecentWindow(total: number, resetKey: string, focusIndex = -1
   }, [resetKey])
 
   /**
-   * 深链定位：要跳到的那条可能在初始 30 条之外。
-   * 把窗口一次撑到「从它开始算起的所有消息」，否则它根本不在 DOM 里，
-   * scrollIntoView 找不到目标。
+   * Deep-link locate: the target line may be outside the initial 30 entries.
+   * Expand the window to 'all messages from it onward' in one pass; otherwise it is simply not in
+   * the DOM and scrollIntoView cannot find the target.
    */
   useEffect(() => {
     if (focusIndex < 0) return
@@ -46,7 +50,7 @@ export function useRecentWindow(total: number, resetKey: string, focusIndex = -1
     setCount((n) => Math.min(total, n + STEP))
   }, [hasOlder, total])
 
-  // 在 DOM 长高之后补回滚动位置：先记住旧高度，再让浏览器按新高度重新布局。
+  // Restore scroll position after the DOM grows: record the old height first, then let the browser re-layout at the new height.
   useLayoutEffect(() => {
     const anchor = anchorRef.current
     if (!anchor) return

@@ -1,6 +1,6 @@
 /**
- * Vim 冒号命令执行器（供全局命令行与快捷键调度）：
- * 执行 :w, :q, :wq, :edit, :browser, :fullscreen, :open 等全局 Ex 命令。
+ * Vim colon-command executor (for the global command line and shortcut dispatch):
+ * runs global Ex commands such as :w, :q, :wq, :edit, :browser, :fullscreen, :open.
  */
 
 import { triggerShortcutAction } from './shortcuts'
@@ -14,13 +14,13 @@ import { normalizeWebInput } from '../learn/webUrl'
 import { toggleCalculator, openCalculator, type CalculatorMode } from './calculatorState'
 
 /**
- * 统一执行 Vim 冒号命令（供全局命令栏或快捷键调用）
+ * Execute a Vim colon command uniformly (called by the global command bar or shortcuts)
  */
 export function executeVimCommand(rawCmd: string): { success: boolean; message?: string } {
   const line = rawCmd.trim()
   if (!line) return { success: false }
 
-  // 剔除开头的冒号 ':'
+  // Strip the leading colon ':'
   const clean = line.startsWith(':') ? line.slice(1).trim() : line
   if (!clean) return { success: false }
 

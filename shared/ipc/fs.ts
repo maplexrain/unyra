@@ -1,12 +1,13 @@
 /**
- * 这个文件负责什么：IPC 契约的**基础文件系统与 project:fs**通道组——base.files.* 的
- * 目录项/stat/读/写/编辑/清单结果，以及项目节点路径的文件操作（project:fs，见
- * learn/projects 与 electron/base/projectFiles）。
- * 原先与其它组同写在 shared/ipc.ts，按通道组拆到这里；形状逐字未动，
- * 对外一律经门面 shared/ipc.ts 原样转出，调用方 import 路径不变。
+ * This file owns the IPC contract for the **base filesystem and project:fs** channel group:
+ * base.files.* directory entries / stat / read / write / edit / list results, plus file operations
+ * on project node paths (project:fs, see learn/projects and electron/base/projectFiles).
+ *
+ * It was split out of shared/ipc.ts by channel group. Shapes are unchanged and everything is
+ * re-exported verbatim through the shared/ipc.ts facade, so callers keep their import paths.
  */
 
-/* ---------- 基础文件系统与进程管理 (base.files.* / base.process.*) ---------- */
+/* ---------- Base filesystem and process management (base.files.* / base.process.*) ---------- */
 
 export interface BaseFileEntry {
   name: string
@@ -83,14 +84,16 @@ export type BaseFileOpResult =
   | { ok: true }
   | { ok: false; error: string }
 
-/* ---------- 项目节点路径的文件操作（project:fs，见 learn/projects 与 electron/base/projectFiles） ----------
+/* ---------- File operations on project node paths (project:fs, see learn/projects and electron/base/projectFiles) ----------
  *
- * 谁在用：主进程 electron/base/projectFiles.ts（project:fs handler），渲染层 src/lib/projectFs
- * （画布的目录树展开 + agent 的 api.project.*）。
+ * Used by: electron/base/projectFiles.ts (the project:fs handler) and src/lib/projectFs in the renderer
+ * (canvas directory expansion and the agent's api.project.*).
  *
- * 授权模型：**声明即授权**——渲染层每次调用随行一份 roots（此刻已声明并解析成功的
- * project 根），主进程把请求路径 resolve 后校验「落在某个根之内」才执行。两道校验
- * （渲染层收口 + 主进程白名单）之间不共享状态，roots 每次现取，节点删了/改路径立刻生效。
+ * Authorization model: **declaring is authorizing**. Every renderer call carries a roots snapshot
+ * (the project roots that are declared and resolved at that moment); the main process resolves the
+ * requested path and runs it only if it falls inside one of those roots. The two checks (renderer
+ * narrowing + main-process whitelist) share no state: roots are read fresh each time, so deleted
+ * nodes or moved paths take effect immediately.
  */
 
 export type ProjectFsOp =
@@ -105,7 +108,7 @@ export type ProjectFsOp =
   | { op: 'delete'; path: string }
 
 export type ProjectFsRequest = ProjectFsOp & {
-  /** 本次调用允许的授权根（绝对路径；渲染层从 store 现取） */
+  /** Authorization roots for this call (absolute paths; the renderer reads them from the store each time) */
   roots: string[]
 }
 

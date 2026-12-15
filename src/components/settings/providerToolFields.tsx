@@ -1,14 +1,17 @@
 /**
- * 提供商配置页的两组能力开关（见 ai/providers 的 ProviderPreset.serverTools / files）：
+ * The two capability switch groups on the provider config page (see ProviderPreset.serverTools /
+ * files in ai/providers):
  *
- * - **服务端工具**（ServerToolsFields，基础配置）：联网搜索 deepseek_web_search 与
- *   阅读链接 deepseek_read_url——都在 DeepSeek 服务端执行，请求体的 tools 数组里
- *   声明即可（见 ai/client 的 serverToolDecls）。只有**预设声明了 serverTools** 的
- *   提供商（当前仅 DeepSeek）才渲染这个组件；运行时也只对 work 层传
- *   `enableServerTools`，role / 自由对话不会把联网能力绕出去。
- * - **Files API**（FilesApiFields，高级配置）：云端文件上传/引用的可选能力——
- *   不是每家都提供，所以对**所有**提供商都渲染开关（默认关），由用户自己判断；
- *   DeepSeek 预设兜底为开（开箱即用），用户显式关闭后以用户为准。
+ * - **Server tools** (ServerToolsFields, basic config): web search deepseek_web_search and link
+ *   reading deepseek_read_url — both run on the DeepSeek server side, declared in the request
+ *   body's tools array (see serverToolDecls in ai/client). This component renders only for
+ *   providers whose preset declares serverTools (currently DeepSeek only); at runtime
+ *   `enableServerTools` is passed to the work layer only, so role / free chat never leaks the
+ *   web capability.
+ * - **Files API** (FilesApiFields, advanced config): optional cloud file upload / reference
+ *   capability — not every provider offers it, so the switch renders for **all** providers (off
+ *   by default) for the user to judge; the DeepSeek preset defaults to on (works out of the
+ *   box), and once the user turns it off explicitly the user's choice wins.
  */
 
 import { t } from '../../i18n'
@@ -40,7 +43,7 @@ function SwitchRow({
   )
 }
 
-/** 基础配置：服务端工具的两个开关（preset.serverTools 存在才挂载） */
+/** Basic config: the two server-tool toggles (mounted only when preset.serverTools exists) */
 export function ServerToolsFields({
   cfg,
   preset,
@@ -51,7 +54,7 @@ export function ServerToolsFields({
   patchProvider: (id: string, patch: Partial<ProviderConfig>) => void
 }) {
   if (!preset?.serverTools) return null
-  // 默认值与 resolveProvider 的合成同源：用户没显式设置时回落预设（DeepSeek 全开）
+  // Defaults share the same source as resolveProvider synthesis: when the user sets nothing explicitly, fall back to the preset (DeepSeek all on)
   const current = cfg.serverTools ?? preset.serverTools
   const patch = (p: Partial<typeof current>) => patchProvider(cfg.id, { serverTools: { ...current, ...p } })
   return (
@@ -75,7 +78,7 @@ export function ServerToolsFields({
   )
 }
 
-/** 高级配置：Files API 开关（所有提供商都渲染；DeepSeek 预设默认开） */
+/** Advanced config: Files API toggle (rendered for all providers; DeepSeek preset defaults on) */
 export function FilesApiFields({
   cfg,
   preset,

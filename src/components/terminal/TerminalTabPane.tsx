@@ -1,15 +1,22 @@
 /**
- * TerminalTabPane: VS Code / IntelliJ IDEA 级原生集成终端工作台。
+ * TerminalTabPane: VS Code / IntelliJ IDEA-grade native integrated terminal workbench.
  *
- * 核心特性：
- * 1. 单终端独占页签：彻底移除终端内部子 Tab，一个终端一枚顶层页签，与工作区完全融为一体；
- * 2. 颜色全量跟随系统主题：背景、文字、提示符与 ANSI 语法高亮无缝适配浅色/深色模式；
- * 3. 动态标题与实时运行状态：空闲时显示序号与 Shell 类型（如 1: pwsh），运行中实时展示命令与状态；
- * 4. 真实系统工作路径：接入真实物理 CWD，支持 cd 智能跳转、相对路径与 Windows 盘符切换（D:、E:）；
- * 5. 真实 Tab 目录与文件补全：按下 Tab 动态扫描当前物理工作目录并就地完成文件名补全与循环轮转；
- * 6. 真实原生交互契约：Ctrl+C 中断/选区复制、Ctrl+L 清屏、Up/Down 历史翻滚、行内光标精准联动；
- * 7. 毫秒级双工流式输出：逐块实时流式打印（Streaming Output），实时追踪 PID 与 Ctrl+C 任务树级中断；
- * 8. 中文编码保护：彻底杜绝中文乱码。
+ * Core features:
+ * 1. One terminal per tab: internal terminal sub-tabs removed entirely; one terminal per top-level
+ *    tab, fully merged into the workspace;
+ * 2. Full color follows the system theme: background, text, prompt and ANSI syntax highlight
+ *    adapt seamlessly to light / dark mode;
+ * 3. Dynamic title and live running state: idle shows the index and Shell type (e.g. 1: pwsh),
+ *    running shows the command and state in real time;
+ * 4. Real system working path: connected to the real physical CWD, supports cd smart jump,
+ *    relative paths and Windows drive switching (D:, E:);
+ * 5. Real tab directory and file completion: pressing Tab dynamically scans the current physical
+ *    working directory and completes file names in place with cycle rotation;
+ * 6. Real native interaction contract: Ctrl+C interrupt / selection copy, Ctrl+L clear screen,
+ *    Up/Down history roll, in-line caret precise sync;
+ * 7. Millisecond duplex streaming output: block-by-block real-time streaming print, tracks PID
+ *    live and Ctrl+C interrupts the task tree;
+ * 8. Chinese encoding protection: eliminates Chinese garbling once and for all.
  */
 
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
@@ -68,7 +75,7 @@ export default function TerminalTabPane({
   const homeDirRef = useRef<string>('')
   const handleRef = useRef<StreamingExecutionHandle | null>(null)
 
-  // 终端会话状态（单终端实例）
+  // Terminal session state (single terminal instance)
   const [session, setSession] = useState<TerminalSession>(() => {
     const startupBanner =
       targetShell === 'powershell' && isWindows
@@ -94,7 +101,7 @@ export default function TerminalTabPane({
   const outputScrollRef = useRef<HTMLDivElement | null>(null)
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
 
-  // 初始化获取宿主真实系统工作目录与注册元信息
+  // Initialize: fetch the host's real system working directory and registration metadata
   useEffect(() => {
     let unmounted = false
 
@@ -106,7 +113,7 @@ export default function TerminalTabPane({
       currentCommand: null,
     })
 
-    // 销毁并清除可能残留的浏览模式虚拟光标
+    // Destroy and clear any leftover browse-mode virtual caret
     document
       .querySelectorAll('.moji-browse-virtual-cursor, .moji-browse-cursor-trail')
       .forEach((el) => el.remove())
@@ -131,7 +138,7 @@ export default function TerminalTabPane({
     }
   }, [effectiveTermId, isWindows])
 
-  // 组件卸载时释放所有未完成的执行句柄
+  // Release all unfinished execution handles when the component unmounts
   useEffect(() => {
     return () => {
       if (handleRef.current) {
@@ -141,7 +148,7 @@ export default function TerminalTabPane({
     }
   }, [])
 
-  // 自动滚至最新输出
+  // Auto-scroll to the latest output
   const scrollToBottom = useCallback(() => {
     if (outputScrollRef.current) {
       outputScrollRef.current.scrollTop = outputScrollRef.current.scrollHeight
@@ -152,7 +159,7 @@ export default function TerminalTabPane({
     scrollToBottom()
   }, [session.lines, session.inputVal, session.runningPid, scrollToBottom])
 
-  // 终端全屏任意点击即聚焦虚拟输入框
+  // Click anywhere in the terminal screen to focus the virtual input box
   const focusTerminal = () => {
     const sel = window.getSelection()
     if (!sel || sel.isCollapsed) {
@@ -172,7 +179,7 @@ export default function TerminalTabPane({
     }
   }, [active, scrollToBottom])
 
-  // 计算 Prompt 提示符
+  // Compute the Prompt
   const getPromptString = (s: TerminalSession) => {
     const pathStr = s.cwd || (isWindows ? 'C:\\' : '~')
     if (s.shell === 'powershell') {
@@ -185,7 +192,7 @@ export default function TerminalTabPane({
     return `${base} $ `
   }
 
-  // 终止正在运行的命令或清空当前输入 (Ctrl+C)
+  // Terminate the running command or clear the current input (Ctrl+C)
   const handleInterrupt = async () => {
     keyNav.resetTabCycle()
 
@@ -223,7 +230,7 @@ export default function TerminalTabPane({
         title: `${effectiveTermId}: ${shortShell}`,
       })
     } else {
-      // 原生终端直觉：无活动任务时按 Ctrl+C，打印 ^C 并换新行给出新 Prompt
+      // Native terminal intuition: with no active task, Ctrl+C prints ^C and a new line for a fresh Prompt
       setSession((s) => ({
         ...s,
         lines: [...s.lines, `${getPromptString(s)}${s.inputVal}^C\n`],
@@ -234,14 +241,14 @@ export default function TerminalTabPane({
     setTimeout(() => inputRef.current?.focus(), 10)
   }
 
-  // 执行命令
+  // Execute command
   const executeCommand = async (rawCmd: string) => {
     keyNav.resetTabCycle()
     const cmd = rawCmd
     const trimmed = cmd.trim()
     const prompt = getPromptString(session)
 
-    // 内置命令支持：clear / cls
+    // Built-in command support: clear / cls
     if (trimmed === 'clear' || trimmed === 'cls') {
       setSession((s) => ({
         ...s,
@@ -264,7 +271,7 @@ export default function TerminalTabPane({
       return
     }
 
-    // 记录 Prompt 行与更新命令历史
+    // Record the Prompt line and update command history
     const commandLine = `${prompt}${cmd}\n`
     setSession((s) => ({
       ...s,
@@ -275,7 +282,7 @@ export default function TerminalTabPane({
       historyIdx: -1,
     }))
 
-    // 目录变更 cd 或 Windows 盘符切换（如 D:）原生跟踪
+    // Native tracking of directory change cd or Windows drive switch (e.g. D:)
     const isDriveSwitch = isWindows && /^[a-zA-Z]:$/i.test(trimmed)
     const isCd = /^\s*cd(\s+.*)?$/i.test(trimmed) || isDriveSwitch
 
@@ -288,7 +295,7 @@ export default function TerminalTabPane({
         isWindows,
       )
 
-      // 验证目标物理目录是否存在且为目录
+      // Verify the target physical directory exists and is a directory
       const files = getNativeFiles()
       let isValidDir = false
       if (files?.stat) {
@@ -319,14 +326,14 @@ export default function TerminalTabPane({
       return
     }
 
-    // 更新页签状态为运行中，标题展示命令
+    // Update tab state to running; the title shows the command
     const curCmdName = trimmed.slice(0, 24)
     setTerminalMeta(effectiveTermId, {
       title: `${effectiveTermId}: ${curCmdName}`,
       currentCommand: curCmdName,
     })
 
-    // 启动原生流式执行
+    // Start native streaming execution
     const handle = await startStreamingCommand({
       shell: session.shell,
       cmd: trimmed,
@@ -380,7 +387,7 @@ export default function TerminalTabPane({
     }
   }
 
-  // 包装单 session 与 useTerminalKeyNav 兼容
+  // Wrap single session and useTerminalKeyNav compatibly
   const setSessionsWrapper: Dispatch<SetStateAction<TerminalSession[]>> = useCallback((updater) => {
     setSession((prev) => {
       const arr = typeof updater === 'function' ? updater([prev]) : updater
@@ -388,7 +395,7 @@ export default function TerminalTabPane({
     })
   }, [])
 
-  // 键盘与输入联动 Hook
+  // Keyboard and input sync hook
   const keyNav = useTerminalKeyNav({
     activeSession: session,
     setSessions: setSessionsWrapper,
@@ -409,7 +416,7 @@ export default function TerminalTabPane({
       onClick={focusTerminal}
       className="flex h-full w-full flex-col bg-card text-ink font-mono text-[13px] leading-[1.35] select-text overflow-hidden"
     >
-      {/* 终端屏幕输出流 */}
+      {/* Terminal screen output stream */}
       <div
         ref={outputScrollRef}
         className="flex-1 overflow-y-auto px-4 py-3 leading-[1.4] selection:bg-seal/20 dark:selection:bg-sky-500/30 selection:text-ink-strong scrollbar-thin"
@@ -420,7 +427,7 @@ export default function TerminalTabPane({
           </div>
         ))}
 
-        {/* 屏幕活动状态：运行中显示原生终端光标；空闲时显示 Prompt 与彩色高亮输入 */}
+        {/* Screen active state: native terminal cursor while running; idle shows Prompt and colored highlighted input */}
         {session.runningPid ? (
           <div className="flex items-center text-ink-soft font-mono mt-1 select-none">
             <span className="inline-block w-2 h-4.5 bg-ink text-paper animate-pulse mr-2" />
@@ -440,7 +447,7 @@ export default function TerminalTabPane({
         )}
       </div>
 
-      {/* 隐藏的透明按键捕获区 */}
+      {/* Hidden transparent key-capture area */}
       <textarea
         ref={inputRef}
         data-terminal-input="true"

@@ -1,11 +1,12 @@
 /**
- * 这个文件负责什么：把「引文高亮」的登记口接上——点对话气泡里的选段时，回到文档中把对应
- * 文字闪一下（见 lib/quoteFocus）。登记的是这一份正文，所以正文一换就要重新登记。
+ * This file owns wiring up the 'quote highlight' registration: clicking a selection in a chat
+ * bubble flashes the matching text back in the document (see lib/quoteFocus). The registered body
+ * is this one, so it must be re-registered whenever the body changes.
  */
 import { useEffect, type RefObject } from 'react'
 import { flashQuote, setQuoteFocusHandler } from '../../../lib/quoteFocus'
 
-/** 闪的是正文根节点里的字，定位靠源文内容（区间从引文里带过来） */
+/** What flashes is text in the body root node; locating relies on the source content (the range comes over from the quote). */
 export function useQuoteHighlight({
   bodyRef,
   content,
@@ -15,14 +16,14 @@ export function useQuoteHighlight({
   content: string
   html: string
 }) {
-  // 注册引文高亮：点击对话气泡里的选段时，回到文档中把对应文字闪一下。
-  // 依赖 html，重渲染后（DOM 已更新）重新登记，拿到的是最新的正文。
+  // Register quote highlight: clicking a selection in a chat bubble flashes the matching text back in the document.
+  // Depends on html; re-register after re-render (DOM updated) to get the latest body.
   useEffect(() => {
     setQuoteFocusHandler((q) => {
       const body = bodyRef.current
       if (body) flashQuote(body, content, q)
     })
     return () => setQuoteFocusHandler(null)
-    // content 与 html 同源（html 由它渲染而来）：按源文区间定位要拿到它
+    // content and html share a source (html is rendered from it): source-range lookup needs it.
   }, [html, content, bodyRef])
 }

@@ -1,12 +1,14 @@
 /**
- * 启动期自动数据迁移调度器。
+ * Startup-time automatic data migration scheduler.
  *
- * 当应用更新到新版本启动时，若检测到用户数据落后于当前代码的迁移序号，
- * 在加载教学文档 (hydrateLearnStore) **之前**自动触发链式迁移，实现无感升级；
- * 避免用户因未手动进入设置页执行迁移而导致新代码读旧结构报错。
+ * When the app updates and starts on a new version, if the user's data lags behind the migration
+ * index of the current code, trigger the chained migration automatically before loading the
+ * teaching docs (hydrateLearnStore), for a seamless upgrade. This avoids new code failing to read
+ * the old structure because the user never opened the settings page to run the migration manually.
  *
- * 失败**不阻断启动**：只记日志并返回 `migrated: false`。旧数据原样留在盘上，
- * 旧解析器照常能读——这条是迁移安全的最后一道保险，别改成抛错。
+ * Failure does not block startup: it only logs and returns `migrated: false`. The old data stays
+ * on disk as-is and the old parser can still read it — this is the last safety net for migration,
+ * do not turn it into a throw.
  */
 
 import { planChain, runChain } from './engine'
@@ -21,8 +23,8 @@ export interface AutoMigrateResult {
 }
 
 /**
- * 在用户作用域初始化时自动检查并执行迁移。
- * 默认开启自动迁移，可通过 schema.json 中的 autoMigrate: false 关闭。
+ * Check and run migrations automatically when the user scope initializes.
+ * Auto-migration is on by default; it can be disabled with autoMigrate: false in schema.json.
  */
 export async function autoMigrateIfNeeded(
   uid: string,
@@ -34,7 +36,7 @@ export async function autoMigrateIfNeeded(
     const { step: currentStep, meta } = await detectSchemaStep(uid)
     const targetStep = latestStep()
 
-    // 用户显式关闭了自动迁移
+    // The user explicitly disabled auto-migration
     if (meta?.autoMigrate === false) {
       logger(`用户已配置关闭自动迁移 (autoMigrate=false)，保持当前数据序号 #${currentStep}`)
       return { migrated: false, fromStep: currentStep, toStep: currentStep }
@@ -43,8 +45,10 @@ export async function autoMigrateIfNeeded(
     const plan = planChain(currentStep, targetStep)
 
     /**
-     * 数据比代码还新：降级装了旧版本，或者本机跑过某个未发布的序号、之后又被合并掉了。
-     * **不能静默当成"已是最新"**——代码可能读不懂这份数据，得让人看见。
+     * Data is newer than the code: the install was downgraded to an older version, or this machine
+     * once ran an unpublished index that was later merged out.
+     * It must not be silently treated as 'already up to date' — the code may not understand this
+     * data, so it has to be visible to the user.
      */
     if (plan.dataAhead) {
       logger(

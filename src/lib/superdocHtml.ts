@@ -1,28 +1,30 @@
 import { renderNote, ensureKatexMathMl } from './markdown'
 
 /**
- * 超级文档的内置组件：<moji-markdown>…</moji-markdown>。
+ * Super-doc built-in component: <moji-markdown>…</moji-markdown>.
  *
- * 元素里直接写 markdown，渲染时按节点文档同一套管线（marked + DOMPurify，见
- * lib/markdown）解析成排版好的正文——标题、列表、代码块、表格、moji: 链接都认。
- * 这让「一段说明文字」不必退回手写 HTML：<p>、<strong> 一个个拼太费劲，
- * 也最容易写歪。
+ * Markdown is written directly inside the element; at render time it is parsed through the same
+ * pipeline as node docs (marked + DOMPurify, see lib/markdown) into laid-out body — headings, lists,
+ * code blocks, tables, moji: links are all recognized. This means a 'piece of explanatory text' need
+ * not fall back to hand-written HTML: assembling <p>, <strong> one by one is tedious and most prone
+ * to go wrong.
  *
- * 变换只发生在**渲染时刻**（SuperDocView 拼 srcDoc 与导出之前）：
- * 存进 store 的 HTML 原文一个字不动，用户在源码视图里看到的仍是自己写的
- * markdown——关掉渲染再看源码，内容不会「被替换掉」。
+ * The transform happens **at render time only** (before SuperDocView assembles srcDoc and exports):
+ * the HTML original stored in the store does not change by a single character; what the user sees in
+ * source view is still their own markdown — toggle rendering off and look at source again, the
+ * content is not 'replaced away'.
  *
- * 两个纪律（生成侧由提示词约定，见 learn/ai 的超级文档一节）：
- * - 内容**顶格写**：HTML 里缩进排版的 markdown，四格起会被当成代码块；
- *   渲染前这里还是会把公共缩进剥掉一道（dedentBlock），留一道保险。
- * - 内容里不要有裸的 `<`（要写 &lt;）：markdown 正文先要过一遍 HTML 解析，
- *   裸的 `<` 会被当成标签吃掉。
+ * Two disciplines (agreed on the generation side by the prompt; see the super-doc section in learn/ai):
+ * - Write content **flush left**: markdown indented inside HTML, four spaces or more, is treated as a
+ *   code block; before render, a common-indent strip (dedentBlock) removes one pass as a safety net.
+ * - No bare `<` in content (write &lt;): markdown body first passes an HTML parse, and a bare `<`
+ *   gets eaten as a tag.
  */
 
 export const UNYRA_MARKDOWN_TAG = 'unyra-markdown'
 export const MOJI_MARKDOWN_TAG = 'unyra-markdown'
 
-/** 去掉首尾空行与各行公共缩进；空块回空串 */
+/** Strip leading/trailing blank lines and the common indent of each line; empty block returns empty string */
 export function dedentBlock(raw: string): string {
   const lines = raw.replace(/\r\n/g, '\n').split('\n')
   while (lines.length && !lines[0].trim()) lines.shift()
@@ -39,29 +41,32 @@ export function dedentBlock(raw: string): string {
 }
 
 /**
- * 注入超级文档 iframe 的 KaTeX 样式：**去掉 @font-face，改用浏览器原生 MathML 排**。
+ * KaTeX styles injected into the super-doc iframe: **drop @font-face and fall back to native browser
+ * MathML layout**.
  *
- * 为什么必须这么改（两件事，缺一条都还是错的）：
- * 1. **字体根本加载不到**。iframe 是 sandbox 出来的 opaque origin（见 SuperDocView），
- *    而 katex.min.css 里的 `src:url(fonts/KaTeX_*.woff2)` 是**相对**地址——抄进 iframe 的
- *    文档之后它按宿主页面的地址解析：dev 下打到 Vite 的 SPA 回退（响应 200，内容却是
- *    index.html），打包版（file://）下直接打不开。控制台那一串
- *    「blocked by CORS policy / net::ERR_FAILED」就是它。
- * 2. 就算把地址补成绝对的也没用：opaque origin 的字体请求必须过 CORS，而 file://
- *    没有响应头可发。**所以要做的不是补地址，而是不要字体。**
+ * Why this change is required (two things; missing either one it is still wrong):
+ * 1. **The fonts cannot load at all.** The iframe is a sandboxed opaque origin (see SuperDocView),
+ *    while `src:url(fonts/KaTeX_*.woff2)` in katex.min.css is a **relative** address — after copying
+ *    into the iframe document it resolves against the host page's address: in dev it hits Vite's SPA
+ *    fallback (200 response, but content is index.html), and in the packaged build (file://) it simply
+ *    cannot open. That console string of 'blocked by CORS policy / net::ERR_FAILED' is it.
+ * 2. Even making the address absolute does not help: font requests to an opaque origin must pass CORS,
+ *    and file:// has no response headers to send. **So what to do is not to fix the address, but to
+ *    have no fonts.**
  *
- * 办法与导出件（lib/export.css）一模一样，那边的理由已经写过一遍：
- * KaTeX 默认同时产出 `.katex-html`（靠它自己那 20 多个 woff2 才排得对）与
- * `.katex-mathml`（浏览器原生 MathML）。这里把前者隐掉、后者放出来——**零字体依赖**，
- * 公式由浏览器自己排，度量与字形都是对的。不隐掉 `.katex-html` 更糟：
- * 字体缺失时它不是「回落到衬线体」，而是散成一堆上下错位的 span。
+ * The approach is identical to the export artifact (lib/export.css), whose rationale is written there
+ * already: KaTeX by default produces both `.katex-html` (needs its own 20-odd woff2 to lay out right)
+ * and `.katex-mathml` (native browser MathML). Here the former is hidden and the latter released —
+ * **zero font dependency**, the browser lays out the formula itself, metrics and glyphs are correct.
+ * Not hiding `.katex-html` is worse: with missing fonts it does not 'fall back to serif' but scatters
+ * into a pile of misaligned spans.
  */
 export function katexIframeCss(raw: string): string {
-  // katex.min.css 里的 @font-face 都是平铺的单层块（没有嵌套的 {}），整块删掉即可
+  // Every @font-face in katex.min.css is a flat single-level block (no nested {}); delete the whole block.
   return raw.replace(/@font-face\s*\{[^}]*\}/gi, '') + IFRAME_KATEX_MATHML
 }
 
-/** 与 lib/export.css 同一套规则（那边已验证过：导出的 HTML 在任何浏览器里都排得对） */
+/** Same rules as lib/export.css (validated there: exported HTML lays out correctly in any browser) */
 const IFRAME_KATEX_MATHML = [
   '.katex-html{display:none !important}',
   '.katex-mathml{position:static;clip:auto;width:auto;height:auto;overflow:visible;display:inline-block}',
@@ -71,8 +76,9 @@ const IFRAME_KATEX_MATHML = [
 ].join('')
 
 /**
- * 把 html 里所有 <moji-markdown> 的内容渲染成 markdown。
- * 没有这类元素时原样返回（绝大多数文档零开销）；DOM 解析在渲染进程里做。
+ * Render the content of every <moji-markdown> in the html to markdown.
+ * Returned verbatim when there are no such elements (zero overhead for most documents); DOM parsing
+ * happens in the renderer process.
  */
 export function renderEmbeddedMarkdown(html: string): string {
   if (!html || !new RegExp('<(?:unyra|moji)-markdown[\\s>/]', 'i').test(html)) return html
@@ -82,10 +88,10 @@ export function renderEmbeddedMarkdown(html: string): string {
   for (const el of Array.from(nodes)) {
     const raw = dedentBlock(el.textContent ?? '')
     el.innerHTML = raw ? renderNote(raw) : ''
-    // superdoc iframe 的 CSS 只放 MathML、隐掉 KaTeX HTML：离开应用前补回 MathML
+    // The superdoc iframe CSS ships MathML only and hides KaTeX HTML: MathML is put back before leaving the app
     if (raw) ensureKatexMathMl(el)
   }
   const out = parsed.documentElement.outerHTML
-  // parseFromString('text/html') 会丢掉 doctype：原文有的补回去，别让浏览器落到怪异模式
+  // parseFromString('text/html') drops the doctype: put it back if the original had one, so the browser does not fall into quirks mode
   return /<!doctype/i.test(html) ? '<!DOCTYPE html>\n' + out : out
 }

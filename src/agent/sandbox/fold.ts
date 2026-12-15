@@ -1,23 +1,29 @@
 /**
- * 回执折节点对象：节点对象（__node 门面）的 content 是吐 Promise 的 getter、方法都是
- * 函数——结构化克隆必炸（真沙箱），进 safeJson 也只会变成 {}（进程内）。返回值里遇到
- * 就折成一份**纯数据快照**（uuid/kind/title/relations）：回执照样可读，模型要再用这个
- * 节点就按 uuid 重新 get。
+ * Fold node objects in receipts: a node object (the __node facade) has a Promise-returning
+ * getter for content and methods that are functions — structured cloning breaks (real
+ * sandbox), and even safeJson turns it into {} (in-process). On encountering one in a return
+ * value, fold it into a **plain data snapshot** (uuid/kind/title/relations): the receipt is
+ * still readable, and if the model needs the node again it calls get by uuid.
  *
- * 两份运行时各自自包含：真沙箱的副本在 sandboxRuntime.js（结构守卫
- * tests/sandboxRuntimeFacade.test.ts 钉住两份都在），本文件服务进程内直调。
+ * The two runtimes are each self-contained: the real sandbox copy is in sandboxRuntime.js (a
+ * structure guard in tests/sandboxRuntimeFacade.test.ts pins that both exist); this file serves
+ * in-process direct calls.
  */
 /**
- * 嵌套字符串的折叠阈值。
+ * Fold threshold for nested strings.
  *
- * 这个数不是「上下文上限」，只是「单个字段大到不值得原样塞回」的止损线：
- * - 太小会把 2~5k 的 schema / 文档正文折断，模型被迫反复分片（真实反馈里的 2400 字被折）；
- * - 太大则一份对象里多个大字段仍可能把整次回执顶到 32k，由 clip 兜底。
- * 取 6000：常见 schema（约 4.7k）与短讲义（约 5.5k）能一次读完，再大就明确提示分片。
+ * This number is not a "context limit", only a stop-loss line for "a single field too large
+ * to paste back verbatim":
+ * - too small breaks up 2~5k schemas / document body, forcing the model to repeatedly shard
+ *   (a real case folded at 2400 characters);
+ * - too large, several big fields in one object can still push the whole receipt to 32k, with
+ *   clip as the backstop.
+ * 6000 is chosen: common schemas (~4.7k) and short handouts (~5.5k) read in one pass; anything
+ * larger explicitly prompts sharding.
  */
 const MAX_NESTED_STRING_CHARS = 6000
 
-/** 折叠时保留的首尾长度：够模型判断内容是什么，又不把整段塞回上下文 */
+/** Leading / trailing length kept when folding: enough for the model to judge what the content is, without pasting the whole segment back into context */
 const FOLD_HEAD_CHARS = 300
 const FOLD_TAIL_CHARS = 100
 
@@ -32,14 +38,14 @@ export function foldNodes(v: unknown, seen: Set<unknown> = new Set(), isRoot: bo
     }
     return v
   }
-  // __node 判定放在 seen 之前：节点对象折成快照就返回（终结点），不进路径也不该挡后面再次出现
+  // The __node check goes before seen: a folded node object returns right there (terminal point), does not enter the path, and should not block a later reappearance
   if ((v as { __node?: unknown }).__node === true) {
     const n = v as { uuid?: unknown; kind?: unknown; title?: unknown; relations?: unknown }
     return { __node: true, uuid: n.uuid, kind: n.kind, title: n.title, relations: n.relations }
   }
   if (seen.has(v)) return '［循环引用］'
   seen.add(v)
-  // seen 记的是「当前路径」而不是「见过的全部」：同一对象出现两次是重复，不是循环
+  // seen records the "current path", not "everything ever seen": the same object appearing twice is a duplicate, not a cycle
   if (Array.isArray(v)) {
     const out = v.map((x) => foldNodes(x, seen, false))
     seen.delete(v)

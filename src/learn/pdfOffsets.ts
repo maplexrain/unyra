@@ -1,15 +1,20 @@
 /**
- * PDF 连续滚动模式的**页高换算表**（PdfDocView 专用）：
+ * **Page-height conversion table** for continuous PDF scroll mode (PdfDocView only):
  *
- * 「滚动位置 ↔ 页码」只有这一个换算器——旧做法 onScroll 用「均匀页高估算」页码、
- * IntersectionObserver 又用精确页码回写，两个写者对不上号时活跃窗口抖动，页面
- * 反复挂载/卸载（滚动卡顿的主因之一）。现在 currentPage 只由 onScroll 经这张表
- * 推导（观察器只负责触发渲染与文字提取，不再写页码），混合页面尺寸（横版/混纸）
- * 也按**已量测的基準尺寸**精确累计——量不到的页用第 1 页/回退尺寸占位，与占位
- * DOM 的实际高度一致，估算永远追得上真实布局。
+ * There is one converter for 'scroll position ↔ page number'. The old approach had
+ * onScroll estimate page number from a uniform page height while IntersectionObserver
+ * wrote back exact page numbers; when the two writers disagreed the active window
+ * jittered and pages mounted / unmounted repeatedly (one main cause of scroll stutter).
+ * Now currentPage is derived only by onScroll through this table (the observer only
+ * triggers rendering and text extraction, no longer writes page numbers), and mixed
+ * page sizes (landscape / mixed paper) accumulate precisely by **measured baseline
+ * size**; pages that cannot be measured use page 1 / the fallback size as placeholder,
+ * matching the placeholder DOM's actual height, so the estimate always keeps up with
+ * the real layout.
  *
- * 关键性质：表里存的是 **scale=1 基准高度**的前缀和，zoom 只在查询时乘上去——
- * 缩放不需要重建表（CSS 的页间距 my-4 与容器 padding 不随缩放，是常数项）。
+ * Key property: the table stores prefix sums of **baseline height at scale=1**; zoom is
+ * only multiplied at query time — scaling does not require rebuilding the table (CSS
+ * page gap my-4 and container padding do not scale, they are constant terms).
  */
 
 export interface PdfPageSize {
@@ -17,17 +22,17 @@ export interface PdfPageSize {
   height: number
 }
 
-/** 页块之间的间距：页面本身的 my-4（16 + 16） */
+/** Gap between page blocks: the page's own my-4 (16 + 16) */
 const BLOCK_GAP = 32
-/** 表头常数：容器 p-4 的上 padding（16）+ 首页 my-4 的上 margin（16） */
+/** Table-header constant: container p-4 top padding (16) + first page my-4 top margin (16) */
 const LEAD = 32
 
 export class PdfPageMetrics {
-  /** 已量测页的 scale=1 基准尺寸（页面挂载时上报，跨 zoom 复用） */
+  /** Measured page's baseline size at scale=1 (reported when the page mounts, reused across zoom) */
   private base = new Map<number, PdfPageSize>()
-  /** 量不到的页的回退基准尺寸（默认取第 1 页，加载后 setFallback） */
+  /** Fallback baseline size for pages that cannot be measured (defaults to page 1; setFallback after load) */
   private fallback: PdfPageSize = { width: 595, height: 842 }
-  /** 基准高度前缀和：S[p] = 第 1..p 页基准高度之和（zoom 无关） */
+  /** Baseline height prefix sum: S[p] = sum of baseline heights of pages 1..p (zoom-independent) */
   private S: number[] = [0]
   private dirty = true
 
@@ -35,15 +40,16 @@ export class PdfPageMetrics {
     if (fallback) this.fallback = fallback
   }
 
-  /** 文档加载后更新回退尺寸（第 1 页的基准尺寸） */
+  /** Update the fallback size after document load (page 1's baseline size) */
   setFallback(size: PdfPageSize): void {
     this.fallback = size
     this.dirty = true
   }
 
   /**
-   * 登记一页的基准尺寸。返回 true = 有变化（调用方据此刷新依赖尺寸的视图）；
-   * 同值重复上报（React 重挂等）不算变化，不触发任何失效。
+   * Register one page's baseline size. Returns true = changed (the caller refreshes
+   * size-dependent views based on it); a duplicate report of the same value (React
+   * remount, etc.) counts as no change and triggers no invalidation.
    */
   setBase(pageNum: number, size: PdfPageSize): boolean {
     const prev = this.base.get(pageNum)
@@ -53,12 +59,12 @@ export class PdfPageMetrics {
     return true
   }
 
-  /** 某页的基准尺寸；量不到回落到回退尺寸（与占位 DOM 的取值口径一致） */
+  /** A page's baseline size; falls back to the fallback size when unmeasurable (same convention as the placeholder DOM) */
   sizeOf(pageNum: number): PdfPageSize {
     return this.base.get(pageNum) ?? this.fallback
   }
 
-  /** 确保前缀和覆盖到 numPages（惰性重建：尺寸登记后第一次查询时算一次 O(n)） */
+  /** Ensure the prefix sum covers numPages (lazy rebuild: one O(n) computation on first query after sizes are registered) */
   private ensure(numPages: number): void {
     if (!this.dirty && this.S.length - 1 >= numPages) return
     const S: number[] = [0]
@@ -69,15 +75,16 @@ export class PdfPageMetrics {
     this.dirty = false
   }
 
-  /** 第 p 页块顶的滚动坐标（含页间距与表头常数；需要 S[p-1]，先确保前缀和覆盖） */
+  /** Scroll coordinate of the top of page p's block (including page gap and header constant; needs S[p-1], ensure prefix sum covered first) */
   pageTop(pageNum: number, zoom: number): number {
     this.ensure(Math.max(0, pageNum - 1))
     return LEAD + this.S[Math.max(0, pageNum - 1)] * zoom + (pageNum - 1) * BLOCK_GAP
   }
 
   /**
-   * 滚动锚点 y（通常取 scrollTop + clientHeight * 0.3，即视口上 1/3 处）落在哪一页。
-   * 二分查找，O(log n)——onScroll 每帧调用也不构成负担。
+   * Which page the scroll anchor y (usually scrollTop + clientHeight * 0.3, i.e. the
+   * upper third of the viewport) lands on. Binary search, O(log n) — no burden even
+   * when onScroll calls it every frame.
    */
   pageAt(y: number, zoom: number, numPages: number): number {
     if (numPages <= 0) return 1

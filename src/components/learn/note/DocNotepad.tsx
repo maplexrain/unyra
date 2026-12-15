@@ -6,10 +6,10 @@ import { DOC_TW_CLASS } from '../../../lib/docTailwind'
 import { DOC_CONTENT_MOUNTED } from '../../../lib/docRenderEvents'
 import { t } from '../../../i18n'
 
-/** 形态 / 浮动侧 / 宽度的补丁；宽度在拖拽结束时提交（拖拽中直改 DOM，不进 React） */
+/** Patches for shape / float side / width; the width commits at drag end (during drag it mutates the DOM directly, not React) */
 export type NotepadPatch = Partial<Pick<DocNotepadItem, 'mode' | 'float' | 'width'>>
 
-/** 行内形态只落进文本容器：在围栏、表格、列表壳里浮一张卡没有意义 */
+/** Inline shape lands only in the text container: floating a card inside a fenced block, table, or list shell makes no sense */
 const INLINE_BLOCK_TAGS = new Set(['P', 'BLOCKQUOTE', 'LI', 'DD', 'DT'])
 const INLINE_MIN_WIDTH = 160
 const INLINE_DEFAULT_WIDTH = 240
@@ -39,10 +39,10 @@ export const DocNotepadRow = memo(function DocNotepadRow({
   const inline = item.mode === 'inline'
   const floatSide = item.float === 'right' ? 'right' : 'left'
 
-  // 行内形态下卡片 portaled 在浮动壳里：壳就是这张卡的宽度载体
+  // In inline shape the card is portaled into the float shell; the shell is this card's width carrier
   const wrapperEl = () => rootRef.current?.parentElement ?? null
 
-  // 外部 content 变化时（如从其他端或历史恢复，仅在不同步时更新）
+  // When external content changes (e.g. restored from another client or history; update only when out of sync)
   useEffect(() => {
     if (item.content !== latestContentRef.current) {
       latestContentRef.current = item.content
@@ -50,7 +50,7 @@ export const DocNotepadRow = memo(function DocNotepadRow({
     }
   }, [item.content])
 
-  // 立即将最新的文本持久化至上层
+  // Persist the latest text to the parent immediately
   const flushChange = useCallback(
     (text: string) => {
       if (timerRef.current) {
@@ -63,7 +63,7 @@ export const DocNotepadRow = memo(function DocNotepadRow({
     [item.id, onUpdate],
   )
 
-  // 组件卸载时若有未提交的改动立即保存
+  // On unmount, save any uncommitted changes immediately
   useEffect(() => {
     return () => {
       if (timerRef.current) {
@@ -74,7 +74,7 @@ export const DocNotepadRow = memo(function DocNotepadRow({
     }
   }, [item.id, onUpdate])
 
-  // 自动根据内容伸缩高度
+  // Auto-resize height to content
   useEffect(() => {
     const el = textareaRef.current
     if (!el) return
@@ -82,7 +82,7 @@ export const DocNotepadRow = memo(function DocNotepadRow({
     el.style.height = `${Math.max(el.scrollHeight, 36)}px`
   }, [content])
 
-  // 本地响应式输入：平滑 60fps 输入，防抖 300ms 写盘
+  // Local responsive input: smooth 60fps typing, debounce 300ms before writing to disk
   const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const next = e.target.value
     latestContentRef.current = next
@@ -100,9 +100,10 @@ export const DocNotepadRow = memo(function DocNotepadRow({
   }
 
   /*
-   * 行内宽度拉伸：拖拽中直改浮动壳的 width（绕开 React，重排零开销），
-   * 松手才把最终值经 patch 记到节点上。float 左卡手柄在右缘（右拖加宽），
-   * 右卡手柄在左缘（左拖加宽），所以 dx 按 float 侧翻一次符号。
+   * Inline width stretch: during drag, mutate the float shell's width directly (bypassing React,
+   * zero re-layout overhead); on release, commit the final value to the node via patch. For a
+   * left-floated card the handle is on the right edge (drag right to widen); for a right-floated
+   * card the handle is on the left edge (drag left to widen), so dx flips sign by float side.
    */
   const handleResizeStart = (e: React.PointerEvent<HTMLDivElement>) => {
     const wrap = wrapperEl()
@@ -132,7 +133,7 @@ export const DocNotepadRow = memo(function DocNotepadRow({
     try {
       e.currentTarget.releasePointerCapture(e.pointerId)
     } catch {
-      /* 指针已释放时忽略 */
+      /* Ignore when the pointer has already been released */
     }
     const wrap = wrapperEl()
     if (wrap) onPatch(item.id, { width: Math.round(wrap.offsetWidth) })
@@ -163,7 +164,7 @@ export const DocNotepadRow = memo(function DocNotepadRow({
       )}
 
       <div className="mb-1 flex items-center gap-1.5 select-none">
-        {/* 拖动手柄：块级换块位、行内换宿主段落 */}
+        {/* Drag handle: block mode moves the block slot, inline mode moves the host paragraph */}
         <div
           draggable
           onDragStart={(e) => onDragStart?.(e, item.id)}
@@ -174,10 +175,10 @@ export const DocNotepadRow = memo(function DocNotepadRow({
         </div>
 
         <StickyNote size={13} className="shrink-0 text-ink-soft/70" />
-        {/* 行内卡片窄，标题省字：图标与按钮已经说明身份 */}
+        {/* The inline card is narrow, so the title saves words: icon and buttons already show the identity */}
         {!inline && <span className="text-[11px] font-medium text-ink-soft">{t('随文笔记')}</span>}
 
-        {/* 块级 ⇄ 行内形态切换 */}
+        {/* Block ⇄ inline mode toggle */}
         <button
           type="button"
           onClick={() => onPatch(item.id, { mode: inline ? 'block' : 'inline' })}
@@ -187,7 +188,7 @@ export const DocNotepadRow = memo(function DocNotepadRow({
           {inline ? <Square size={12} /> : <TextWrap size={12} />}
         </button>
 
-        {/* 行内形态的浮动侧切换 */}
+        {/* Float-side toggle for inline mode */}
         {inline && (
           <button
             type="button"
@@ -231,7 +232,7 @@ interface DocNotepadLayerProps {
   onPatchNotepad: (id: string, patch: NotepadPatch) => void
 }
 
-/** 辅助获取真实的文档内容容器 */
+/** Helper: get the real document content container */
 function getDocContainer(body: HTMLElement): HTMLElement {
   return (body.querySelector(`.${DOC_TW_CLASS}`) as HTMLElement) ||
     (body.querySelector('.markdown-body') as HTMLElement) ||
@@ -240,7 +241,7 @@ function getDocContainer(body: HTMLElement): HTMLElement {
 
 const DROP_INDICATOR_ATTR = 'data-notepad-drop-indicator'
 
-/** 获取或创建拖拽时的实时落点占位元素 */
+/** Get or create the live drop indicator placeholder for dragging */
 function getOrCreateDropIndicator(container: HTMLElement): HTMLElement {
   let el = container.querySelector(`[${DROP_INDICATOR_ATTR}]`) as HTMLElement | null
   if (!el) {
@@ -251,13 +252,13 @@ function getOrCreateDropIndicator(container: HTMLElement): HTMLElement {
   return el
 }
 
-/** 清除拖拽落点占位元素 */
+/** Remove the drag drop indicator placeholder */
 function removeDropIndicator(container: HTMLElement) {
   const el = container.querySelector(`[${DROP_INDICATOR_ATTR}]`)
   if (el) el.remove()
 }
 
-/** 过滤出正文真实的块级子元素 */
+/** Filter out the body's real block-level children */
 function getDocBlockChildren(container: HTMLElement): HTMLElement[] {
   return Array.from(container.children).filter(
     (el) =>
@@ -268,8 +269,9 @@ function getDocBlockChildren(container: HTMLElement): HTMLElement[] {
 }
 
 /**
- * 行内形态的宿主块解析：blockIndex 对准文本容器；不满足（围栏/表格壳等）时回落 null，走块级插槽。
- * blockIndex 的口径是「插在第几个块之后」，行内就取它对准的那一块当宿主。
+ * Resolve the host block for inline mode: blockIndex aligns to the text container; when that fails
+ * (fence / table shell etc.) fall back to null and use the block slot.
+ * blockIndex means 'insert after which block'; inline mode takes that aligned block as the host.
  */
 function resolveInlineHost(item: DocNotepadItem, children: HTMLElement[]): HTMLElement | null {
   if (item.mode !== 'inline' || children.length === 0) return null
@@ -277,15 +279,16 @@ function resolveInlineHost(item: DocNotepadItem, children: HTMLElement[]): HTMLE
   return anchor && INLINE_BLOCK_TAGS.has(anchor.tagName) ? anchor : null
 }
 
-/** 清掉某个元素上「行内宿主」的标记（类名与 flow-root 都是挂上去的，都要摘干净） */
+/** Strip the 'inline host' marks off an element (both the class and the flow-root display were added here, so remove them cleanly) */
 function unmarkInlineHost(el: Element): void {
   el.classList.remove('doc-notepad-inline-host')
   ;(el as HTMLElement).style.display = ''
 }
 
 /**
- * 将节点上的便签列表挂载到教学文档 DOM 中：
- * 块级便签插在对应 blockIndex 的插槽内，行内便签以浮动壳落在宿主块内部、正文环绕。
+ * Mount the node's notepad list into the teaching document DOM:
+ * block notepads insert into the slot at the matching blockIndex; inline notepads land as a float
+ * shell inside the host block, with the body wrapping around.
  */
 export function DocNotepadLayer({
   containerRef,
@@ -296,20 +299,20 @@ export function DocNotepadLayer({
   onPatchNotepad,
 }: DocNotepadLayerProps) {
   const [slots, setSlots] = useState<{ id: string; element: HTMLElement }[]>([])
-  /** 正文分片挂载不会换 notepads 数组，但块数变了，插槽要重新按块位找 */
+  /** Body fragment remount does not replace the notepads array, but when the block count changes, slots are re-located by block position */
   const [layoutVersion, setLayoutVersion] = useState(0)
   const draggedIdRef = useRef<string | null>(null)
-  /** 拖的是不是行内便签：拖拽过程的落点指示与 drop 语义都跟着它分叉 */
+  /** Whether the dragged notepad is inline: drop indicator and drop semantics both branch on it during the drag */
   const draggedInlineRef = useRef(false)
   const hintedBlockRef = useRef<HTMLElement | null>(null)
 
-  // 计算结构指纹（块位/形态/浮动侧变化才重排插槽；输入内容与拖宽都不触发重排）
+  // Compute the structural fingerprint (slots re-layout only when block position / mode / float side changes; input content and dragged width do not trigger it)
   const layoutFingerprint = useMemo(
     () => notepads.map((n) => `${n.id}:${n.blockIndex}:${n.mode ?? 'block'}:${n.float ?? 'left'}`).join('|'),
     [notepads],
   )
 
-  // 正文分片挂载：块位变多后重新找插槽，否则后半篇的便签会一直找不到宿主
+  // Body fragment remount: re-locate slots after more blocks appear, otherwise later notepads never find a host
   useEffect(() => {
     const body = containerRef.current
     if (!body) return
@@ -318,7 +321,7 @@ export function DocNotepadLayer({
     return () => body.removeEventListener(DOC_CONTENT_MOUNTED, sync)
   }, [containerRef])
 
-  // 扫描渲染内容并在对应位置挂载插槽（块级）或浮动壳（行内）
+  // Scan the rendered content and mount slots (block) or float shells (inline) at the matching positions
   useEffect(() => {
     const body = containerRef.current
     if (!body) return
@@ -342,7 +345,7 @@ export function DocNotepadLayer({
     existingFloats.forEach((el, id) => {
       if (!activeIds.has(id)) el.remove()
     })
-    // 行内宿主标记全量摘除，下面按本轮归属重挂（模式/锚点切换后不留残迹）
+    // Strip all inline-host marks, then re-attach per this round's ownership (no residue after mode / anchor switch)
     docContainer.querySelectorAll('.doc-notepad-inline-host').forEach(unmarkInlineHost)
 
     const children = getDocBlockChildren(docContainer)
@@ -352,7 +355,7 @@ export function DocNotepadLayer({
       const inlineHost = resolveInlineHost(item, children)
 
       if (inlineHost) {
-        // 换成行内形态：块级残留的旧插槽收走
+        // Switched to inline mode: collect the leftover old block slot
         existingSlots.get(item.id)?.remove()
         existingSlots.delete(item.id)
 
@@ -364,10 +367,10 @@ export function DocNotepadLayer({
           existingFloats.set(item.id, wrap)
         }
         wrap.style.float = item.float === 'right' ? 'right' : 'left'
-        // 文字侧留出呼吸距离，底部留缝避免下一块贴着卡片底
+        // Leave breathing room on the text side, and a gap at the bottom so the next block does not stick to the card bottom
         wrap.style.margin = item.float === 'right' ? '0 0 6px 10px' : '0 10px 6px 0'
         wrap.style.width = `${Math.round(item.width ?? INLINE_DEFAULT_WIDTH)}px`
-        // flow-root 把浮动壳框进宿主块：正文在块内环绕，卡片再高也不会压到后续内容
+        // flow-root frames the float shell inside the host block: body wraps within the block, and however tall the card, it will not press on later content
         inlineHost.classList.add('doc-notepad-inline-host')
         inlineHost.style.display = 'flow-root'
         if (wrap.parentElement !== inlineHost) {
@@ -378,7 +381,7 @@ export function DocNotepadLayer({
         return
       }
 
-      // 换成块级形态（或本来就是）：行内残留的旧浮动壳收走
+      // Switched to block mode (or already there): collect the leftover old inline float shell
       existingFloats.get(item.id)?.remove()
       existingFloats.delete(item.id)
 
@@ -389,7 +392,7 @@ export function DocNotepadLayer({
         slot.className = 'block-notepad-slot my-1'
       }
 
-      // 根据 blockIndex 确定挂载位置
+      // Determine the mount position from blockIndex
       if (item.blockIndex < 0 || children.length === 0) {
         if (docContainer.firstChild !== slot) {
           docContainer.insertBefore(slot, docContainer.firstChild)
@@ -409,14 +412,14 @@ export function DocNotepadLayer({
     setSlots(newSlots)
 
     return () => {
-      // 卸载时清理所有插槽与浮动壳，宿主标记也要摘
+      // On unmount, clean up all slots and float shells; the host marks must be removed too
       docContainer.querySelectorAll('[data-doc-notepad-slot],[data-doc-notepad-float]').forEach((el) => el.remove())
       docContainer.querySelectorAll('.doc-notepad-inline-host').forEach(unmarkInlineHost)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [containerRef, layoutFingerprint, layoutVersion])
 
-  // 行内便签宽度的外部同步（如撤销/其他端改动）：指纹不含宽度，这里按值对齐浮动壳
+  // External sync of inline notepad width (e.g. undo / changes from another side): the fingerprint excludes width, so here the float shell is aligned by value
   useEffect(() => {
     const body = containerRef.current
     if (!body) return
@@ -430,7 +433,7 @@ export function DocNotepadLayer({
     }
   }, [containerRef, notepads])
 
-  // 为正文各块挂载拖拽放置监听：块级拖拽出块间落点线，行内拖拽高亮宿主块、松手换宿主
+  // Attach drag-and-drop listeners to each body block: block drags show an inter-block drop line; inline drags highlight the host block and swap host on release
   useEffect(() => {
     const body = containerRef.current
     if (!body) return
@@ -452,7 +455,7 @@ export function DocNotepadLayer({
       return children.length - 1
     }
 
-    // 行内拖拽：算鼠标悬在哪一块上（不分上下半，块本身就是落点）
+    // Inline drag: work out which block the pointer is over (no top/bottom half split; the block itself is the drop target)
     const calculateHoveredIndex = (e: globalThis.DragEvent): number => {
       const children = getDocBlockChildren(docContainer)
       for (let i = 0; i < children.length; i++) {
@@ -462,7 +465,7 @@ export function DocNotepadLayer({
       return children.length - 1
     }
 
-    // 行内落点高亮：outline 直改内联样式，不碰 className（markdown 块的类不能动）
+    // Inline drop highlight: outline goes straight to inline styles, className is untouched (markdown block classes must not change)
     const clearInlineHint = () => {
       const el = hintedBlockRef.current
       if (el) {
@@ -480,7 +483,7 @@ export function DocNotepadLayer({
       hintedBlockRef.current = el
     }
 
-    // 行内落点必须仍是文本容器；不是就不接（不给 hint、drop 不生效）
+    // An inline drop target must still be a text container; otherwise it is rejected (no hint, drop does not apply)
     const inlineDropTarget = (e: globalThis.DragEvent): HTMLElement | null => {
       const children = getDocBlockChildren(docContainer)
       const el = children[calculateHoveredIndex(e)]
@@ -519,7 +522,7 @@ export function DocNotepadLayer({
     }
 
     const handleDragLeave = (e: globalThis.DragEvent) => {
-      // 当离开容器边界时移除占位线与落点高亮
+      // Remove the placeholder line and drop highlight when leaving the container boundary
       if (!body.contains(e.relatedTarget as Node)) {
         removeDropIndicator(docContainer)
         clearInlineHint()
@@ -535,7 +538,7 @@ export function DocNotepadLayer({
       e.preventDefault()
 
       if (wasInline) {
-        // 行内落点：悬在哪块就换哪块当宿主（非法容器在 dragover 已被拦住，这里再对账一次）
+        // Inline drop: whichever block is hovered becomes the host (invalid containers were already blocked in dragover; this double-checks here)
         const children = getDocBlockChildren(docContainer)
         const idx = calculateHoveredIndex(e)
         const el = children[idx]

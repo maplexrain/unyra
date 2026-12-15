@@ -1,9 +1,11 @@
 /**
- * 图片附件：从「还没发出去的缩略图」到「气泡里那张」再到「点开看大图」。
+ * Image attachments: from the 'thumbnail not sent yet' to 'the one in the bubble' to 'open
+ * the large image'.
  *
- * 两条来源在这里合流——已经转存进资源库的按引用去读磁盘缓存（useImageUrl），
- * 还在内存里的直接用贴进来时建的 object URL；两者的遮罩、Esc、点击关闭
- * 都走同一个 LightboxFrame，只写一遍。
+ * The two sources converge here: ones already stored in the resource library are read from
+ * disk cache by reference (useImageUrl); ones still in memory use the object URL created
+ * when pasted. Their backdrop, Esc and click-to-close all go through the same LightboxFrame,
+ * written once.
  */
 
 import { useEffect, useState } from 'react'
@@ -18,14 +20,15 @@ import {
 } from '../../../learn/images'
 import { t } from '../../../i18n'
 
-/* ---------- 图片附件 ---------- */
+/* ---------- Image attachments ---------- */
 
 /**
- * 把一张附件的 data URL 取出来。
+ * Extract an attachment's data URL.
  *
- * 图片字节在磁盘上，读是异步的；这里先给缓存里的（多数情况第一帧就有——
- * 刚贴进来的图存盘时就顺手进了缓存），没有就去读，读完由 subscribeImages
- * 通知所有在等这张图的组件重画。
+ * Image bytes are on disk; reading is async. Here the cached one is given first (in most
+ * cases it is there on the first frame — a just-pasted image enters the cache when saved);
+ * if absent, read it, then subscribeImages notifies every component waiting on that image to
+ * repaint.
  */
 export function useImageUrl(image: MessageImage): string | null {
   const [url, setUrl] = useState(() => cachedImageUrl(image))
@@ -42,16 +45,17 @@ export function useImageUrl(image: MessageImage): string | null {
   return url
 }
 
-/** 等图读回来时占位：一块磨砂的方块，与内容骨架同一套观感 */
+/** Placeholder while the image loads: a frosted block, same look as the content skeleton */
 export function ThumbPlaceholder({ className = '' }: { className?: string }) {
   return <div className={`moji-skeleton ${className}`} aria-hidden="true" />
 }
 
 /**
- * 输入框上方那一列里的缩略图。
+ * Thumbnails in the row above the composer.
  *
- * 点一下看大图（图小的时候想确认里面写了什么，只能点开看），
- * 右上角那颗 × 是移除——它就是「对附件做管理」的全部动作。
+ * Click one to see the large image (when the image is small, opening it is the only way to
+ * check what it shows); the × in the top-right removes it — that is the whole action for
+ * managing an attachment.
  */
 export function ImageThumb({
   image,
@@ -62,7 +66,7 @@ export function ImageThumb({
   onOpen: () => void
   onRemove: () => void
 }) {
-  // 还没落盘，没有磁盘缓存可查：直接用贴进来时建的那个 object URL
+  // Not persisted yet, no disk cache to look up: use the object URL created when pasted.
   const url = image.previewUrl
   return (
     <div className="group relative h-14 w-14 shrink-0 overflow-hidden rounded-lg border border-line bg-paper">
@@ -90,12 +94,13 @@ export function ImageThumb({
   )
 }
 
-/** 气泡里的附件：比输入框里的大一点，点开同样能看大图 */
+/** Attachment in the bubble: slightly larger than the composer's; tapping it opens the same lightbox */
 /**
- * 待发送的文件附件：一个名字 + 体积 + 移除键。
+ * Pending file attachment: a name + size + remove button.
  *
- * 不做缩略图（文本没有可看的图），也不显示路径——文件名是用户认得的那个东西，
- * 路径太长，说出来只是噪声（完整路径在 title 里，想看的时候能看到）。
+ * No thumbnail (plain text has nothing to see) and no path shown — the filename is
+ * what the user recognizes; a full path is too long and just noise (it lives in the
+ * title, available when they want it).
  */
 export function FileChip({ file, onRemove }: { file: PendingFile; onRemove: () => void }) {
   const note = file.binary
@@ -144,7 +149,8 @@ export function BubbleImage({ image, onOpen }: { image: MessageImage; onOpen: ()
 }
 
 /**
- * 气泡里的外部文件附件回显：展示文件名、体积/字数，点击在标签页打开。
+ * Echo of an external file attachment in the bubble: shows name and size/char count;
+ * opens in a tab on click.
  */
 export function BubbleFile({ file, onOpen }: { file: MessageFile; onOpen: () => void }) {
   const note = file.binary
@@ -185,17 +191,19 @@ export function BubbleFile({ file, onOpen }: { file: MessageFile; onOpen: () => 
 }
 
 /**
- * 看大图。
+ * Lightbox.
  *
- * 自己画而不是丢给系统看图程序：贴进来的图常常只是要「看清上面写了什么」，
- * 跳出去看一眼再回来会把输入框里没发出去的草稿晾在那儿，容易出事。
- * 背景用遮罩而不是纯黑——它是盖在应用上的一层，不是另一个应用。
+ * Drawn in-house instead of delegating to the system image viewer: pasted images
+ * often just need to be read more clearly, and jumping out and back leaves the
+ * unsent composer draft hanging. The backdrop is a mask, not plain black — it is a
+ * layer over the app, not another app.
  */
 /**
- * 看大图的本体：只认「一张已经拿得到 url 的图」。
+ * The lightbox body: takes a single image whose url is already available.
  *
- * 单独分出来是因为图有两个来源——已经转存进资源库的（按引用去读磁盘缓存）与
- * 还没发出去的（输入框里的 object URL）。遮罩、Esc、点任意处关闭这些只该写一遍。
+ * Split out because images come from two sources — those already stored in the
+ * library (read from the disk cache by reference) and those not yet sent (object
+ * URLs from the composer). The mask, Esc, and click-anywhere-close are written once.
  */
 function LightboxFrame({
   url,
@@ -247,14 +255,15 @@ function LightboxFrame({
     </div>
   )
   /**
-   * 必须挂到 body 上：消息流/面板里一串 overflow-hidden、transform、backdrop-filter
-   * 会把 position:fixed 变成「相对祖先定位」，大图于是被聊天区的裁切边截掉。
-   * 预览是盖在应用之上的一层，不属于任何一条消息的 DOM。
+   * Must be mounted on body: a chain of overflow-hidden, transform, and backdrop-filter
+   * in the message stream/panels turns position:fixed into ancestor-relative positioning,
+   * so the lightbox gets clipped by the chat area's crop edge. The preview is a layer
+   * over the app, not part of any message's DOM.
    */
   return typeof document === 'undefined' ? frame : createPortal(frame, document.body)
 }
 
-/** 已经进资源库的附件（消息气泡里那张）：按引用取字节 */
+/** Attachment already in the library (the one in the message bubble): fetch bytes by reference */
 export function ImageLightbox({ image, onClose }: { image: MessageImage; onClose: () => void }) {
   const url = useImageUrl(image)
   return (
@@ -269,9 +278,9 @@ export function ImageLightbox({ image, onClose }: { image: MessageImage; onClose
   )
 }
 
-/** 还没发出去的附件（输入框里那张）：直接用内存里的 object URL */
+/** Attachment not yet sent (the one in the composer): use the in-memory object URL directly */
 export function PendingLightbox({ image, onClose }: { image: PendingImage; onClose: () => void }) {
   return <LightboxFrame url={image.previewUrl} name={image.name} bytes={image.bytes} onClose={onClose} />
 }
 
-/* 建图与放图那两个配套动作住在 learn/images（本文件只导出「看得见的东西」：组件） */
+/* The two paired actions that create and place images live in learn/images (this file exports only what is visible: components) */

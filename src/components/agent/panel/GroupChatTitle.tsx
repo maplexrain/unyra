@@ -1,6 +1,7 @@
 /**
- * 群聊抬头的身份块：卡牌式多 agent 头像 + 可改的群名 + 空闲成员头像。
- * 从 GroupChatPanel 拆出，改名状态只在这里维护，面板只管消息流。
+ * Identity block of the group chat header: card-style multi-agent avatars + editable group
+ * name + idle member avatars. Split out of GroupChatPanel; the rename state lives only here,
+ * the panel owns just the message stream.
  */
 import { useState } from 'react'
 import { MessageSquare, Pencil } from 'lucide-react'

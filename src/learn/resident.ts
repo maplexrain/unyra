@@ -1,29 +1,33 @@
 /**
- * 页签常驻：切页签不重建正文，靠的就是把 DOM 留着。
+ * Tab residency: switching tabs does not rebuild the body, and that relies on keeping the
+ * DOM.
  *
- * 为什么值得这么做（实测，见 tests/markdownPerf.test.ts）：切页签时真正贵的是
- * 「把 markdown 产出的那几千个元素重新塞进 DOM + 四类 hydrate 各扫一遍 + 几处强制排版」。
- * 解析本身早就不要钱了——renderNote 按源文缓存，切回来是 0.00 ms（见 lib/markdown）。
- * 换句话说是：**贵在 DOM，不在解析**，而 DOM 只有留着才省得下来。
+ * Why it is worth it (measured, see tests/markdownPerf.test.ts): when switching tabs, what
+ * is expensive is "re-stuffing the thousands of markdown-produced elements into the DOM
+ * + four hydrate passes + a few forced layouts". Parsing itself has long been free —
+ * renderNote caches by source, and switching back is 0.00 ms (see lib/markdown). In
+ * short: **the cost is the DOM, not the parse**, and the DOM is only saved by keeping it.
  *
- * 为什么必须有上限：一篇教学文档的正文 DOM 是几千个元素（3.9 KB 的文档 → 5122 个），
- * 每片都常驻就是几十 MB 内存。所以只留最近用过的几片，其余照旧卸载重挂——
- * 收益的大头（来回切的那几片）拿到了，内存有界。
+ * Why there must be a cap: one teaching document's body DOM is thousands of elements (a
+ * 3.9 KB document → 5122); keeping every slice resident is tens of MB of memory. So only
+ * keep the most recently used slices, unmounting the rest as usual — the bulk of the
+ * gain (the few switched back and forth) is kept, and memory stays bounded.
  *
- * 三条规则：
- * 1. **每一格**当前显示的那一片永远常驻（它们就在眼前，卸载等于每次切回来都重建）；
- * 2. 其余按「最近激活过」排，最新的优先；
- * 3. 已经关掉的页签立刻不再常驻——列表里不留幽灵。
+ * Three rules:
+ * 1. The slice currently displayed in **each slot** is always resident (it is on screen;
+ *    unmounting means rebuilding every switch back);
+ * 2. The rest are ordered by "most recently activated", newest first;
+ * 3. Already closed tabs stop being resident immediately — no ghosts in the list.
  *
- * 这里全是纯函数，规则可以单独验（见 tests/resident.test.ts）。
+ * All pure functions here; the rules can be verified separately (see tests/resident.test.ts).
  */
 
 import { useSyncExternalStore } from 'react'
 
-/** 常驻几片。默认 8 片，兼顾多页签切换；支持一键释放或动态收敛以降低内存与 DOM 负荷 */
+/** How many slices are resident. Default 8, balanced for multi-tab switching; supports one-click release or dynamic trimming to lower memory and DOM load */
 export const RESIDENT_MAX = 8
 
-/** 记一次激活：最新的排最前，去重，超出上限的丢掉 */
+/** Record an activation: newest first, deduped, entries over the cap dropped */
 export function markActive(recent: readonly string[], id: string, cap: number = RESIDENT_MAX): string[] {
   if (cap <= 0 || !id) return []
   const next = [id, ...recent.filter((x) => x !== id)]
@@ -31,10 +35,10 @@ export function markActive(recent: readonly string[], id: string, cap: number = 
 }
 
 /**
- * 这一轮该常驻哪几片。
+ * Which slices should be resident this round.
  *
- * 返回的是**页签栏顺序**（不是优先级顺序）：DOM 里的位置因此不会随着「最近用过谁」跳来跳去，
- * React 也不用为了换个顺序搬节点。
+ * Returns the **tab-bar order** (not priority order): so DOM positions do not jump around
+ * with "who was used recently", and React does not move nodes to reorder.
  */
 export function residentIds(
   openIds: readonly string[],
@@ -44,8 +48,9 @@ export function residentIds(
 ): string[] {
   const open = new Set(openIds)
   /*
-   * 每一格当前显示的那一片都常驻（文档区能分割之后，同一时刻可能有好几片在眼前），
-   * 已经关掉的那些跳过——切换的那一帧会短暂出现，谁都不常驻，等 store 落定就好。
+   * The slice currently displayed in each slot is resident (after the document area could
+   * split, several slices may be on screen at once); already closed ones are skipped — the
+   * switching frame appears briefly, nobody resident, fine once the store settles.
    */
   const keep = new Set(activeIds.filter((id) => open.has(id)))
   if (!keep.size || cap <= 0) return []
@@ -56,20 +61,22 @@ export function residentIds(
   return openIds.filter((id) => keep.has(id))
 }
 
-/* ---------- 「最近激活过谁」这一小份状态放哪 ---------- */
+/* ---------- Where the small "who was most recently activated" state lives ---------- */
 
 /**
- * 为什么不放在组件的 state 里、用一个 effect 去记：那正是「effect 里 setState」——
- * 每次切页签都要多渲染一轮，React 的规则也不允许（本仓库开了 react-compiler 的检查）。
- * 记「最近用过谁」本来也不是渲染的事，它是**外部状态**：由正文那一层在它真的显示出来时
- * 登记（见 LearnWorkspace 的 DocPane），界面再订回来。与阅读脉搏、时钟是同一个写法
- * （见 lib/readingPulse.ts、lib/clock.ts）。
+ * Why it is not in component state with an effect recording it: that is exactly
+ * "setState in an effect" — every tab switch needs one extra render round, and React
+ * rules disallow it (this repo has the react-compiler checks on). Recording "who was
+ * used recently" is not a rendering job anyway; it is **external state**: registered by
+ * the body layer when it actually shows (see DocPane in LearnWorkspace), and read back by
+ * the UI. Same pattern as reading pulse and clock (see lib/readingPulse.ts,
+ * lib/clock.ts).
  */
 let recent: readonly string[] = []
 let snapshot: readonly string[] = []
 const listeners = new Set<() => void>()
 
-/** 登记一次「这一片现在在眼前」。值没变就不通知，避免白渲染 */
+/** Record "this slice is on screen now". No notification when the value did not change, to avoid a wasted render */
 export function touchRecent(id: string, cap: number = RESIDENT_MAX): void {
   const next = markActive(recent, id, cap)
   if (next.length === recent.length && next.every((v, i) => v === next[i])) return
@@ -89,12 +96,12 @@ export function readRecentTabs(): readonly string[] {
   return snapshot
 }
 
-/** 最近激活过的页签（新的在前）；需要响应排序变化的调用方才订阅它 */
+/** Most recently activated tabs (newest first); callers that need to respond to order changes subscribe to it */
 export function useRecentTabs(): readonly string[] {
   return useSyncExternalStore(subscribeRecent, readRecentTabs)
 }
 
-/** 清除所有非激活的常驻页签 DOM（性能监控面板或内存告警时一键释放） */
+/** Clear all non-active resident tab DOM (one-click release from the performance monitor panel or on memory alert) */
 export function clearResidentTabs(keepId?: string): void {
   const next = keepId ? [keepId] : []
   recent = next
@@ -102,7 +109,7 @@ export function clearResidentTabs(keepId?: string): void {
   for (const listener of listeners) listener()
 }
 
-/** 获取常驻页签统计数据 */
+/** Get resident tab statistics */
 export function getResidentStats(): { count: number; max: number; ids: readonly string[] } {
   return {
     count: snapshot.length,

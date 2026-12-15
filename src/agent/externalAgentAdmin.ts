@@ -1,11 +1,14 @@
 /**
- * 女娲龟的 agentAdmin 宿主实现：外部智能体的增删改查。
+ * nvwa's agentAdmin host implementation: create / read / update / delete for external agents.
  *
- * 两个事实源必须一起写：
- * - `users/<uid>/agents/<id>/agent.json` 与目录（身份 / 头像文件 / 提示词文件的事实来源）；
- * - `setting.yaml` 的 profiles（AgentProfile：名称 / 简介 / 提示词 / API 追加 / 工作流 / 模型）。
+ * Two sources of truth must be written together:
+ * - `users/<uid>/agents/<id>/agent.json` and its directory (source of truth for identity /
+ *   avatar file / prompt file);
+ * - `setting.yaml` profiles (AgentProfile: name / bio / prompt / API additions / workflow /
+ *   model).
  *
- * 内置 id 一律拒绝；删除是不可逆整目录删除，调用方必须先拿到用户明确同意。
+ * Built-in ids are always rejected; deletion is an irreversible whole-directory removal, so
+ * the caller must first obtain the user's explicit consent.
  */
 import {
   AGENT_AVATARS,

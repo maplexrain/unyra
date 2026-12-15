@@ -1,10 +1,13 @@
 /**
- * 这个文件负责什么：文档区的「视图状态」——正文大纲与当前读到哪一节、
- * Ctrl + 滚轮的正文字号缩放，以及滚动位置的恢复与上报（useDocScroll 的调用点）。
+ * What this file owns: the document area's 'view state' — body outline and current section
+ * being read, Ctrl + wheel body font-size zoom, and scroll-position restore and reporting
+ * (the useDocScroll call site).
  *
- * 三只钩子按职责分开，正文渲染在 DocBody 里、与它们无关：useDocOutline（大纲 + 跳转）、
- * useDocZoom（字号）、useDocScrollMemory（读到哪儿了）。判定口径 activeHeadingAt 单独
- * 放在文件头——滚动高亮与缩放锚点共用它，两处才不会各说各话（原本就在 NodeNote 里）。
+ * Three hooks are split by responsibility; body rendering lives in DocBody and is unrelated
+ * to them: useDocOutline (outline + jump), useDocZoom (font size), useDocScrollMemory
+ * (reading position). The activeHeadingAt criterion is kept alone at the top of the file —
+ * scroll highlight and zoom anchor share it, so the two do not drift apart (it originally
+ * lived in NodeNote).
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import {
@@ -29,15 +32,16 @@ import { smoothScrollTo } from '../../../lib/smoothScroll'
 import { DOC_CONTENT_MOUNTED } from '../../../lib/docRenderEvents'
 import type { DocKind } from '../../../learn/types'
 
-/** 点目录跳转时，标题落在容器顶部往下这么多像素处：别贴着上沿，也别离太远 */
+/** When jumping from the outline, the heading lands this many px below the container top: not flush to the top edge, nor too far */
 const JUMP_GAP = 16
-/** 判定「已经滚到这一节」时，允许标题越过容器顶部这么多像素 */
+/** When judging 'scrolled to this section', how many px the heading may pass the container top */
 const ACTIVE_SLACK = 84
-/* 字号缩放的手感（一格多少、提示亮多久）与对话区共用一份，见 lib/appearance */
+/* Font-size zoom feel (step size, how long the hint shows) is shared with the chat area, see lib/appearance */
 
 /**
- * 正文里当前读到第几个标题：最后一个越过容器顶部的。
- * 滚动高亮与缩放锚点共用这一个口径，两处才不会各说各话。
+ * Which heading in the body is currently being read: the last one to pass the container top.
+ * Scroll highlight and zoom anchor share this single criterion, so the two do not drift
+ * apart.
  */
 function activeHeadingAt(
   root: HTMLElement | null,
@@ -47,54 +51,57 @@ function activeHeadingAt(
   const top = box.getBoundingClientRect().top
   let found: { index: number; el: HTMLElement } | null = null
   for (let i = 0; i < heads.length; i++) {
-    // 要越过顶部一段才算「到了这一节」：刚好压线时人眼还在读上一节
+    // It must pass the top a ways to count as 'reached this section': right on the line the eye is still reading the previous section
     if (heads[i].getBoundingClientRect().top - top > ACTIVE_SLACK) break
     found = { index: i, el: heads[i] }
   }
   return found
 }
 
-/** 文档区的三只锚点元素：正文相对它们量尺寸、滚动与定位，由上层原样传进来 */
+/** The document area's three anchor elements: the body measures size, scrolls, and positions relative to them; passed in as-is from above */
 interface DocRefs {
   rootRef: RefObject<HTMLDivElement | null>
   scrollRef: RefObject<HTMLDivElement | null>
   bodyRef: RefObject<HTMLDivElement | null>
 }
 
-/** 抽大纲与跳转要看的：正文 HTML */
+/** What outline extraction and jumping read from: the body HTML */
 interface OutlineOpts extends DocRefs {
   html: string
 }
 
 /**
- * 正文大纲 + 当前读到哪一节。
+ * Body outline + current section being read.
  *
- * 返回的 outline / activeIndex / jumpTo 由渲染组件装进 OutlineHandle 交给上层
- * （悬浮大纲的入口在 DocFloat，见 components/learn/DocOutline 的说明）。
+ * The returned outline / activeIndex / jumpTo are packed into an OutlineHandle by the
+ * rendering component and handed upward (the floating outline entry is in DocFloat, see
+ * the note in components/learn/DocOutline).
  */
 export function useDocOutline({ bodyRef, scrollRef, html }: Omit<OutlineOpts, 'rootRef'>) {
-  /** 正在跑的跳转动画的「立刻停下」；新一轮跳转、卸载时都要先停掉旧的 */
+  /** 'Stop now' for the running jump animation; a new jump and unmount must stop the old one first */
   const cancelScroll = useRef<(() => void) | null>(null)
-  /** 正文大纲；正文里没有标题时为空 */
+  /** Body outline; empty when the body has no headings */
   const [outline, setOutline] = useState<OutlineNode[]>([])
-  /** 当前读到第几个标题（-1 = 还没到第一个） */
+  /** Which heading is currently read (-1 = not yet at the first) */
   const [activeIndex, setActiveIndex] = useState(-1)
 
   /**
-   * 正文落地后再抽大纲。放在 layout effect 里是因为子组件的 layout effect
-   * 先于父组件执行——MarkdownView 正是在那时把 html 写进容器的，
-   * 走到这里 DOM 已是最终内容；晚一帧才抽的话，大纲会先空一下再冒出来。
+   * Extract the outline after the body lands. It lives in a layout effect because child
+   * layout effects run before the parent's — MarkdownView writes the html into the
+   * container right then, so by here the DOM is final content; if extraction waited one
+   * frame later, the outline would flash empty before appearing.
    */
   useLayoutEffect(() => {
     const next = collectOutline(bodyRef.current)
-    // AI 逐字写作时正文每变一次都会走到这里，标题没变就别换数组引用，
-    // 免得下面的滚动监听跟着反复重挂
+    // On AI word-by-word writing this runs every time the body changes; if the headings are unchanged, do not swap the array reference,
+    // so the scroll listener below does not keep reattaching
     setOutline((prev) => (sameOutline(prev, next) ? prev : next))
   }, [html, bodyRef])
 
   /**
-   * 正文分片挂载：首片/补完不会改 html，layout effect 收不到。
-   * 监听 MarkdownView 在 DOM 落定后发的本地事件，重新抽一次大纲。
+   * Body incremental mount: first chunk / completion do not change the html, so the layout
+   * effect does not catch it. Listen for the local event MarkdownView fires once the DOM
+   * settles, and re-extract the outline.
    */
   useLayoutEffect(() => {
     const root = bodyRef.current
@@ -107,7 +114,7 @@ export function useDocOutline({ bodyRef, scrollRef, html }: Omit<OutlineOpts, 'r
     return () => root.removeEventListener(DOC_CONTENT_MOUNTED, sync)
   }, [bodyRef])
 
-  /** 正文滚动时标出当前读到哪一节：取最后一个越过容器顶部的标题 */
+  /** On body scroll, mark the current section: take the last heading to pass the container top */
   useEffect(() => {
     const box = scrollRef.current
     if (!box || !outline.length) return
@@ -127,7 +134,7 @@ export function useDocOutline({ bodyRef, scrollRef, html }: Omit<OutlineOpts, 'r
     }
   }, [outline, bodyRef, scrollRef])
 
-  // 卸载（切节点会重挂本组件）时停掉还在跑的滚动动画
+  // On unmount (switching node remounts this component), stop any still-running scroll animation
   useEffect(
     () => () => {
       cancelScroll.current?.()
@@ -135,7 +142,7 @@ export function useDocOutline({ bodyRef, scrollRef, html }: Omit<OutlineOpts, 'r
     [],
   )
 
-  /** 点目录里的标题：缓动滚到那一节，到位后把标题高亮一下 */
+  /** Click a heading in the outline: ease-scroll to that section and highlight the heading on arrival */
   const jumpTo = (index: number) => {
     const box = scrollRef.current
     if (!box) return
@@ -144,11 +151,11 @@ export function useDocOutline({ bodyRef, scrollRef, html }: Omit<OutlineOpts, 'r
       box,
       () => {
         const head = headingAt(bodyRef.current, index)
-        // 标题暂时取不到（正文正在被整体重写）就停在原地，别把读者甩到别处
+        // If the heading cannot be fetched yet (body is being rewritten wholesale), stay put; do not throw the reader elsewhere
         if (!head) return box.scrollTop
         return headingJumpTarget(box, head, JUMP_GAP)
       },
-      // 停在半路时（用户自己接手滚动）不闪：闪了反而像在催人
+      // Do not flash when stopped midway (the user takes over scrolling); flashing would look like pushing them onward
       () => flashHeading(headingAt(bodyRef.current, index)),
     )
   }
@@ -156,20 +163,21 @@ export function useDocOutline({ bodyRef, scrollRef, html }: Omit<OutlineOpts, 'r
   return { outline, activeIndex, jumpTo }
 }
 
-/** 字号缩放：拖滚轮时改的是整篇的排版，所以这一节写清楚了监听范围与锚点 */
+/** Font-size zoom: dragging the wheel changes the whole document's layout, so this section spells out the listener scope and anchors */
 interface DocZoomOpts extends DocRefs {
-  /** 外部控制的字号系数（本地文件页签用它接外观设置）；不传则自己存一份 */
+  /** Externally controlled font-size factor (local file tabs use it to hook appearance settings); if omitted, keeps its own copy */
   scale?: number
   /**
-   * 预览容器挂好了没有：本地文件先加载再渲染，加载中 ref 还是 null。
-   * 等它变 true 再挂滚轮，否则 effect 早跑一次就再也挂不上。
+   * Whether the preview container has mounted: local files load before rendering, so during
+   * loading the ref is still null. Wait for it to become true before attaching the wheel
+   * listener; otherwise the effect runs once early and never reattaches.
    */
   ready?: boolean
-  /** 不接滚轮缩放的预览（如 html 的 iframe）传 false */
+  /** Pass false for previews that do not support wheel zoom (e.g. the html iframe) */
   enabled?: boolean
 }
 
-/** 正文字号缩放：返回当前系数与右下角那条比例提示的状态（说明见下面那个 effect） */
+/** Body font-size zoom: returns the current factor and the status of the bottom-right ratio hint (see the effect below) */
 export function useDocZoom({
   rootRef,
   bodyRef,
@@ -178,13 +186,14 @@ export function useDocZoom({
   ready = true,
   enabled = true,
 }: DocZoomOpts) {
-  /** 正文文字大小系数：Ctrl + 滚轮调，存在外观设置里，换节点、重开都还在 */
+  /** Body text-size factor: adjusted with Ctrl + wheel, stored in appearance settings, persists across node switches and reopen */
   const [localScale, setLocalScale] = useState(() => controlledScale ?? getAppearance().docScale)
   const docScale = controlledScale ?? localScale
   /**
-   * 页签是常驻的：其它教学文档页签即使被 hidden 也还挂在 DOM 里。
-   * 一份文档里 Ctrl+滚轮改了全局 docScale，其它页签要立刻跟上；
-   * 否则切过去还是旧字号，看起来就像「这个页签没有实时缩放」。
+   * Tabs are persistent: other teaching-doc tabs stay mounted in the DOM even when hidden.
+   * When Ctrl+wheel changes the global docScale in one document, other tabs must follow
+   * immediately; otherwise switching there still shows the old size, looking like 'this
+   * tab has no live zoom'.
    */
   useEffect(() => {
     if (controlledScale !== undefined) return
@@ -193,65 +202,75 @@ export function useDocZoom({
       setLocalScale((prev) => (prev === next ? prev : next))
     })
   }, [controlledScale])
-  /** 右下角的比例提示：显示一会儿再淡出 */
+  /** Bottom-right ratio hint: shows for a while then fades out */
   const [zoomPct, setZoomPct] = useState(100)
   const [zoomHud, setZoomHud] = useState(false)
   const zoomTimer = useRef<number | null>(null)
-  /** 缩放前记下当前这一节离容器顶部的距离，缩放后把它贴回原处 */
+  /** Before zoom, record this section's distance from the container top; after zoom, restore it to that position */
   const zoomAnchor = useRef<{ index: number; offset: number } | null>(null)
-  /** 这一批缩放是否已经量过锚点：同一帧连滚不重复量，避免中间态强制重排 */
+  /** Whether this zoom batch has already measured the anchor: repeated wheel turns in the same frame do not re-measure, avoiding forced relayout from the intermediate state */
   const anchorPinned = useRef(false)
 
   /**
-   * 把倍率写到正文根节点。**不经过 React 的 style**：滚轮里先写、状态随后追，
-   * 两者同值；这样 DocBody / 预览列的重新渲染永远不会把视觉字号打回旧值。
-   * 设置面板改倍率、切文档挂载也走这里，不依赖调用方在 JSX 上再写一次。
+   * Write the factor to the body root node. **Not through React style**: write in the wheel
+   * first, state catches up right after, both holding the same value; this way re-renders
+   * of DocBody / the preview column never push the visual size back to the old value.
+   * Changing the factor in the settings panel and mounting on document switch also go
+   * through here, no relying on the caller to write it again on the JSX.
    */
   useLayoutEffect(() => {
     bodyRef.current?.style.setProperty('--doc-scale', String(docScale))
   }, [docScale, ready, bodyRef])
 
   /**
-   * Ctrl + 滚轮调正文字号。
+   * Ctrl + wheel adjusts the body font size.
    *
-   * 只认 Ctrl / Cmd（触控板双指缩放走的也是带 ctrlKey 的 wheel 事件）；
-   * 不按修饰键就原样让给滚动，别抢。preventDefault 顺便挡掉浏览器自带的缩放。
+   * Only Ctrl / Cmd are recognized (trackpad two-finger pinch also goes through a ctrlKey
+   * wheel event); without a modifier, let the event through to scroll as-is, do not steal
+   * it. preventDefault also blocks the browser's own zoom.
    *
-   * 字号是整篇继承的（`--doc-scale`），改一格就要把正文每个节点重算样式再重新断行，
-   * 大文档一次 400–550ms（性能记录：一万节点 UpdateLayoutTree ≈120ms、Layout ≈256ms）。
-   * 这是排版本身的成本，不能只排一部分，也不能拖到松手才落——那样正文不跟着滚轮动，
-   * 手感是坏的（2026-12-10 的教训）。这里的做法是：**视觉字号在 wheel 事件里当场写进
-   * DOM**（浏览器会把同一帧的多次写入合并成一次样式/排版），React 状态按帧合并；
-   * 鼠标一格当帧可见，触控板小而密的 delta 也不会排一长串状态更新。
+   * The size is inherited document-wide (`--doc-scale`); one step recomputes styles and
+   * re-breaks lines for every body node, 400–550ms per pass on large docs (perf record: 10k
+   * nodes UpdateLayoutTree ≈120ms, Layout ≈256ms). This is the layout cost itself; you
+   * cannot lay out only a part, nor delay applying until release — otherwise the body does
+   * not follow the wheel and the feel is broken (lesson from 2026-12-10). The approach here:
+   * **write the visual size into the DOM on the spot in the wheel event** (the browser
+   * merges same-frame writes into one style/layout pass), React state merges per frame; a
+   * mouse step is visible in frame, and the trackpad's small dense deltas do not queue a
+   * long string of state updates.
    */
   useEffect(() => {
     if (!enabled || !ready) return
-    // 监听挂在整个文档显示区（含左侧目录栏）而不是只挂正文容器：
-    // 同一片区域里 Ctrl + 滚轮的行为要一致，不能左边缩放、右边做别的
+    // The listener attaches to the whole document display area (including the left outline bar), not just the body container:
+    // Ctrl + wheel must behave the same across the same region; it cannot zoom on the left and do something else on the right
     const area = rootRef.current
     const box = scrollRef.current
     if (!area || !box) return
 
-    /** 这一帧里攒下的滚轮格数：React 状态同一帧只落一次；视觉字号已随每个事件先写 */
+    /** Wheel steps accumulated this frame: React state lands once per frame; the visual size was already written with each event */
     let pendingNotches = 0
     let frame = 0
 
     /**
-     * 把目标倍率**直接写到正文根节点**，先让字变；React 状态随后按帧合并。
+     * Write the target factor **directly to the body root node**, changing the type first;
+     * React state merges per frame after.
      *
-     * 为什么不在 `commit` 里只靠 setState：大文档的排版一次 400–500ms，
-     * React 19 会把 rAF 里的默认优先级更新放进并发渲染，滚轮还在继续时
-     * 可能被不断打断——视觉上就像「松手才缩」。先写 CSS 变量，浏览器下一帧
-     * 就会按它排；状态只是把倍率持久化、并驱动 HUD / 锚点。两者值最终一致。
+     * Why not rely on setState alone in `commit`: large-document layout takes 400–500ms
+     * per pass; React 19 puts default-priority rAF updates into concurrent rendering, and
+     * they may be interrupted repeatedly while the wheel continues — visually like 'it
+     * zooms only on release'. Write the CSS variable first; the browser lays out by it
+     * next frame. State only persists the factor and drives the HUD / anchor. The two end up
+     * with the same value.
      */
     const paintScale = (value: number) => {
       bodyRef.current?.style.setProperty('--doc-scale', String(value))
     }
 
     /**
-     * 一批缩放开始前记一次锚点。同一帧里后续滚轮不再量几何——
-     * 否则每量一次都会按「已经改过字号但还没排完」的中间态强制重排。
-     * 由 layout effect 消费锚点后复位。
+     * Record the anchor once before a zoom batch starts. Later wheel turns in the same frame
+     * do not re-measure geometry — otherwise every measurement forces a relayout under the
+     * intermediate state 'size changed but layout not finished yet'. Reset after the layout
+     * effect consumes the anchor.
      */
     const pinAnchor = () => {
       if (anchorPinned.current) return
@@ -262,7 +281,7 @@ export function useDocZoom({
         : null
     }
 
-    /** 把这一帧攒的格数落成 React 状态（视觉字号在 wheel 里已经先写了） */
+    /** Land this frame's accumulated steps into React state (the visual size was already written in the wheel) */
     const commit = () => {
       frame = 0
       const notches = pendingNotches
@@ -271,7 +290,7 @@ export function useDocZoom({
       const prev = getAppearance().docScale
       const next = clampDocScale(prev * SCALE_ZOOM_STEP ** notches)
       if (next === prev) {
-        // 到顶/到底：视觉上保持原值，锚点也不需要了
+        // At top/bottom: keep the original value visually; the anchor is no longer needed
         paintScale(prev)
         zoomAnchor.current = null
         anchorPinned.current = false
@@ -289,16 +308,16 @@ export function useDocZoom({
     const onWheel = (e: WheelEvent) => {
       if (!e.ctrlKey && !e.metaKey) return
       e.preventDefault()
-      // 把各种来源的 delta 折算成「格」：像素模式一格约 100，行模式一格约 3 行；
-      // 触控板双指缩放的 delta 小而密，按比例折算手感才和滚轮一致
+      // Convert deltas from various sources into 'steps': pixel mode ≈100 per step, line mode ≈3 lines per step;
+      // Trackpad pinch deltas are small and dense; proportional conversion keeps the feel consistent with the wheel
       const unit = e.deltaMode === 1 ? 3 : 100
       const notches = Math.max(-3, Math.min(3, -e.deltaY / unit))
       if (!notches) return
 
       pendingNotches += notches
-      // 到顶/到底时数值不再变，但比例提示照给——否则会以为滚轮没生效
+      // At top/bottom the value stops changing, but the ratio hint still shows — otherwise it looks like the wheel did nothing
       const target = clampDocScale(getAppearance().docScale * SCALE_ZOOM_STEP ** pendingNotches)
-      // 先记锚点再改字号：这一格当场可见，不必等 React 的下一帧
+      // Record the anchor before changing the size: this step is visible on the spot, no waiting for React's next frame
       pinAnchor()
       paintScale(target)
       schedule()
@@ -316,7 +335,7 @@ export function useDocZoom({
       area.removeEventListener('wheel', onWheel)
       if (frame) cancelAnimationFrame(frame)
       frame = 0
-      // 卸载 / 切视图时把还没落地的那一帧写回设置（不 setState，组件可能已经走了）
+      // On unmount / view switch, write the not-yet-landed frame back to settings (no setState; the component may already be gone)
       if (pendingNotches) {
         const prev = getAppearance().docScale
         const next = clampDocScale(prev * SCALE_ZOOM_STEP ** pendingNotches)
@@ -332,13 +351,14 @@ export function useDocZoom({
   }, [rootRef, bodyRef, scrollRef, ready, enabled])
 
   /**
-   * 字号变了：把刚才记下的那一节贴回原来的位置。
-   * 放在 layout effect 里（DOM 已按新字号重排、但还没上屏），所以看不见跳动。
+   * Size changed: restore the recorded section to its original position. It lives in a
+   * layout effect (DOM relaid out at the new size but not yet on screen), so no jump is
+   * visible.
    */
   useLayoutEffect(() => {
     const anchor = zoomAnchor.current
     zoomAnchor.current = null
-    // 锚点已消费，下一批滚轮可以重新量当前布局
+    // Anchor consumed; the next wheel batch may re-measure the current layout
     anchorPinned.current = false
     const box = scrollRef.current
     if (!anchor || !box) return
@@ -351,10 +371,11 @@ export function useDocZoom({
 }
 
 /**
- * 读到哪儿了：切文档回到顶部，滚动时报给上层（节流在上层那层钩子里）。
+ * Reading position: back to top on document switch; report to the parent on scroll (throttle
+ * lives in the parent-level hook).
  *
- * 常驻的正文在 display:none 时设不住 scrollTop，所以恢复的时机是「第一次显示出来」
- * （useDocScroll 内部那套，见 lib/docScroll）。
+ * A persistent body cannot set scrollTop under display:none, so restore happens on 'first
+ * shown' (the mechanism inside useDocScroll, see lib/docScroll).
  */
 export function useDocScrollMemory({
   scrollRef,
@@ -366,31 +387,33 @@ export function useDocScrollMemory({
   docNote,
 }: {
   scrollRef: RefObject<HTMLDivElement | null>
-  /** 上一次读到哪儿（px）与滚动到哪儿了的上报：见 lib/docScroll */
+  /** Last reading position (px) and scroll-position reporting: see lib/docScroll */
   scrollTop?: number
   onScrollTop?: (top: number) => void
   active: boolean
-  /** 文档身份三件套（node.id / doc.kind / doc.note）：换一样就回到顶部 */
+  /** Document identity triple (node.id / doc.kind / doc.note): any change goes back to top */
   nodeId: string
   docKind: DocKind
   docNote?: string
 }) {
-  // 新挂载时回到顶部。切节点、切文档都会换掉本组件的 key（见 LearnWorkspace），
-  // 所以这里实际只在挂载时跑一次；保留它，是为了不依赖上层那个 key 也仍然从头读起。
+  // Back to top on fresh mount. Switching node or document changes this component's key (see LearnWorkspace),
+  // so this actually runs once at mount; it is kept so reading still starts from the top without relying on that parent key.
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: 0 })
-    // 换笔记也要回到顶部：同一个节点的两份笔记是两份不同的内容
+    // Switching note also goes back to top: two notes of the same node are two different contents
   }, [nodeId, docKind, docNote, scrollRef])
 
   /*
-   * 读到哪儿了：滚一下报一次（节流在上层那层钩子里），下一次打开回到这一段。
-   * 常驻的正文在 display:none 时设不住 scrollTop，所以恢复的时机是「第一次显示出来」。
+   * Reading position: report once per scroll (throttle in the parent-level hook); next open
+   * returns to this section. A persistent body cannot set scrollTop under display:none, so
+   * restore happens on 'first shown'.
    */
   /**
-   * 取滚动容器的那只回调必须是**稳定**的：useDocScroll 拿它当 effect 依赖，
-   * 每轮渲染现写的箭头会让滚动监听被反复拆掉重挂（而拆的时候还要补发一次位置上报，
-   * 等于每次重渲染都往 store 里写一次滚动位置）。容器本身是常驻的（见上面的 scrollRef），
-   * 所以它可以一直取同一个。
+   * The callback that returns the scroll container must be **stable**: useDocScroll takes it
+   * as an effect dependency; an arrow written fresh each render would make the scroll
+   * listener repeatedly detach and reattach (and on detach a position report is also sent,
+   * equal to writing the scroll position to the store on every re-render). The container
+   * itself is persistent (see scrollRef above), so the same one can be returned throughout.
    */
   const scrollBox = useCallback(() => scrollRef.current, [scrollRef])
   useDocScroll(scrollBox, scrollTop, onScrollTop, active)

@@ -1,24 +1,30 @@
 /**
- * 这个文件负责什么：内容形态的排版 / 写法规范文本（doc-html、rich-animation）。
+ * This file owns: the layout / writing spec text for content shapes (doc-html,
+ * rich-animation).
  *
- * 架构现状（2026-11 瘦身重构后）：这两份规范**随系统提示词首轮静态注入**，
- * 它们是「写教学文档 / 动画」的高频配套。函数图像等视觉组件已迁入设计资源目录，
- * 由 agent 动态查询 `api.design.component`，不再维护静态领域语法模块。
+ * Architecture state after the 2026-11 slim-down refactor: these two specs are
+ * **statically injected with the system prompt on the first turn**; they are the
+ * high-frequency companion for 'writing teaching docs / animations'. Visual components
+ * such as function graphs have moved to the design-resource directory, queried
+ * dynamically by the agent via `api.design.component`; static domain-syntax modules are
+ * no longer maintained.
  *
- * 纪律：
- * - **文本与实现对账**：渲染器改了写法，这里的说明也要改；示例里的类名是 load-bearing 的，
- *   压缩文案不许动 class 串。
- * - 图表等视觉组件一律走组件目录（Plot / Chart / ...），HTML 配方不承载图表。
+ * Discipline:
+ * - **Keep text in sync with implementation**: if the renderer changes the writing, the
+ *   note here changes too; class names in examples are load-bearing — compressing copy
+ *   must not alter the class string.
+ * - Charts and other visual components always go through the component directory (Plot /
+ *   Chart / …); the HTML recipe carries no charts.
  */
 import type { ConversationMessage } from '../../agent/types'
 import { t } from '../../i18n'
 
 export interface PromptModule {
-  /** 稳定标识 */
+  /** Stable identifier */
   key: string
-  /** 界面分界条上显示的名字（mark = 提示词模块 · {title}） */
+  /** Name shown on the interface divider bar (mark = prompt module · {title}) */
   title: string
-  /** 注入上下文的完整文本 */
+  /** Full text injected into context */
   text: string
 }
 
@@ -64,12 +70,15 @@ export const PROMPT_MODULES: PromptModule[] = [
 ]
 
 /**
- * 一条模块消息：隐藏 **assistant** 消息，promptModule 供去重。
+ * One module message: a hidden **assistant** message; promptModule serves
+ * de-duplication.
  *
- * 模块是「怎么做」的**声明**（排版配方、规程）——固定内容、声明一次、同上下文不重复，
- * 归 assistant 边；「做什么」的指令（工作流、用户消息）才是 user。与 personaMessage
- * 同一个形状家族，也是一条**提示词注入**（inject: 'prompt'）：它不分割轮次，界面上
- * 与思考、工具调用逐项平铺（见 agent/messageKind 与 panel/partGroups）。
+ * A module is a **declaration** of 'how to do it' (layout recipe, procedure) — fixed
+ * content, declared once, not repeated in the same context, on the assistant side; the
+ * instruction of 'what to do' (workflow, user message) is user. Same shape family as
+ * personaMessage, also a **prompt injection** (inject: 'prompt'): it does not split
+ * turns; in the UI it is laid out item by item alongside thoughts and tool calls (see
+ * agent/messageKind and panel/partGroups).
  */
 export function promptModuleMessage(mod: PromptModule, uuid: string, at: number): ConversationMessage {
   return {
@@ -85,14 +94,17 @@ export function promptModuleMessage(mod: PromptModule, uuid: string, at: number)
 }
 
 /**
- * 去重判据：keys 里哪些模块**还没有**出现在活着的上下文里。
+ * De-duplication criterion: which modules in keys are **not yet** present in the live
+ * context.
  *
- * 两种形态都算「已注入」：
- * - 回复里的 prompt-module 片段（mid-loop 边界注入，见 agent/types）；
- * - 轮开始时注入的独立隐藏消息（工作流触发，字段在消息上）。
- * 只统计 !retired——被压缩折掉的不再进上下文，必须允许重新注入
- * （与 needsPersonaAnnounce 的判据同一口径）。
- * 调用方传的消息列表必须与「这次请求真正会发的历史」同源（同一份 Conversation.messages）。
+ * Both shapes count as 'already injected':
+ * - a prompt-module fragment in a reply (mid-loop boundary injection, see agent/types);
+ * - a standalone hidden message injected at turn start (workflow trigger; the field is
+ *   on the message).
+ * Only !retired count — something folded away by compression no longer enters context
+ * and must be allowed to re-inject (same criterion as needsPersonaAnnounce). The message
+ * list the caller passes must share the same source as the history actually sent this
+ * request (the same Conversation.messages).
  */
 export function missingPromptModules(messages: ConversationMessage[], keys: string[]): string[] {
   const alive = new Set<string>()
@@ -107,16 +119,17 @@ export function missingPromptModules(messages: ConversationMessage[], keys: stri
 }
 
 /**
- * 界面显示用：一个模块 key 的标题。未知 key（老对话的历史残留——已退役模块、
- * 被删掉的规程）返回 null，调用方回退 key 本身；'wf:<id>' 是登记工作流的
- * prompt 模块（见 learn/workflows 的 workflowModules）。
+ * UI display: the title of one module key. Unknown keys (leftovers from legacy
+ * conversations — retired modules, deleted procedures) return null; the caller falls
+ * back to the key itself; 'wf:<id>' is the prompt module of a registered workflow (see
+ * learn/workflows's workflowModules).
  */
 export function promptModuleTitleOf(key: string): string | null {
   if (key.startsWith('wf:')) return '工作流规程'
   return PROMPT_MODULES.find((m) => m.key === key)?.title ?? null
 }
 
-/** 取出一个模块的完整文本（找不到抛错） */
+/** Fetch one module's full text (throws when not found) */
 export function moduleTextOf(key: string): string {
   const mod = PROMPT_MODULES.find((m) => m.key === key)
   if (!mod) throw new Error('未知的提示词模块：' + key)

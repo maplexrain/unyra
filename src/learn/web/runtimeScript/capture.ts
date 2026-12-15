@@ -1,12 +1,16 @@
 /**
- * 运行时脚本·元素截图分片段（原 browserRuntimeScript.ts 第 1050–1289 行原样搬运）。
+ * Runtime script: element capture slice (ported verbatim from lines 1050-1289 of the
+ * former browserRuntimeScript.ts).
  *
- * 职责：__captureTokens 截图会话表；__agentPrepareElementCapture 防遮挡隔离与折叠展开；
- * __agentGetCaptureSlice 视口分片定位；__agentCleanupElementCapture 现场恢复；
- * __agentElementToImage 元素转图片（canvas 直提与 SVG foreignObject 兜底）。
+ * Responsibilities: __captureTokens capture session table; __agentPrepareElementCapture
+ * occlusion isolation and collapse/expand; __agentGetCaptureSlice viewport slice
+ * location; __agentCleanupElementCapture scene restore; __agentElementToImage
+ * element-to-image (direct canvas extraction with SVG foreignObject fallback).
  *
- * 纯搬运约定：片段内容与原文件对应行逐字节一致（含全部中文注释），由门面
- * src/learn/web/browserRuntimeScript.ts 按原拼接顺序组装，最终脚本不变。
+ * Pure-port contract: the slice content is byte-identical to the corresponding lines of
+ * the original file (including all Chinese comments); the facade
+ * src/learn/web/browserRuntimeScript.ts assembles it in the original order, so the
+ * final script is unchanged.
  */
 
 export const RUNTIME_CAPTURE = `

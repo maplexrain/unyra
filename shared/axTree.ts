@@ -1,13 +1,14 @@
 /**
- * Accessibility.getFullAXTree 的原始 AX 节点 → 「带 ref 的可交互元素清单」。
+ * Accessibility.getFullAXTree's raw AX nodes → 'the interactive elements, with refs'.
  *
- * 这是 browser-use 一类库喂给 LLM 的同款表示：不把整棵树倒给模型，只留**可交互的**
- * （button / link / textbox / 带 clickable 的 generic…）加上少量帮它「认出自己在哪」的
- * 结构（heading、image），每枚编一个 ref 号——模型按号指名，宿主再解析回真实节点
- * （electron/app/webSession 的 refPoint：滚进视野 + 取元素四边形中心）。
+ * This is the same representation browser-use-style libraries feed an LLM: never dump the whole
+ * tree on the model, keep only the **interactive** nodes (button / link / textbox / generic with
+ * clickable …) plus a little structure that helps it 'know where it is' (heading, image), and give
+ * each a ref number — the model names a number, the host resolves it back to the real node
+ * (refPoint in electron/app/webSession: scroll into view + take the center of the element's quad).
  *
- * 纯函数、零依赖（连 electron 类型都不 import）：主进程转换用它，Node 里的探针与
- * 单测也用它——这份表示法只该有一份。
+ * Pure functions, zero dependencies (not even electron types): the main process uses it for
+ * conversion, Node probes and unit tests use it too — this representation deserves exactly one copy.
  */
 
 export interface AxRawNode {
@@ -20,19 +21,19 @@ export interface AxRawNode {
 }
 
 export interface AxSnapshotElement {
-  /** 编号（每次快照从 1 重新数）；click / type 的目标可写成 { ref } 按号指名 */
+  /** Number (restarts at 1 per snapshot); click / type targets can be written as { ref } */
   ref: number
-  /** 无障碍角色：button / link / textbox / heading … */
+  /** Accessibility role: button / link / textbox / heading … */
   role: string
-  /** 无障碍名称（按钮文字、链接文字、输入框的标签…） */
+  /** Accessibility name (button text, link text, input label …) */
   name: string
-  /** 输入框的当前值（只有文本框类才有） */
+  /** Current value of an input (text fields only) */
   value?: string
-  /** 主进程内部用（DOM 域按它定位），不回给沙箱 */
+  /** Main-process internal (the DOM domain locates by it); never returned to the sandbox */
   backendNodeId?: number
 }
 
-/** 有语义的可交互角色；generic 只有带 clickable 属性才收 */
+/** Semantic interactive roles; generic is kept only when it carries a clickable attribute */
 const INTERACTIVE_ROLES = new Set([
   'button',
   'link',
@@ -52,10 +53,10 @@ const INTERACTIVE_ROLES = new Set([
   'treeitem',
 ])
 
-/** 不是可交互、但帮模型「认出自己在哪」的结构 */
+/** Not interactive, but helps the model 'know where it is' */
 const CONTEXT_ROLES = new Set(['heading', 'image'])
 
-/** 一页最多列这么多：超了先截断（模型可以滚动后再 snapshot 看后面的） */
+/** Most entries listed per page: truncate beyond it (the model can scroll and snapshot again) */
 export const MAX_SNAPSHOT_ELEMENTS = 200
 
 export function axNodesToElements(

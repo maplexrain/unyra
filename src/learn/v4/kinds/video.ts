@@ -1,8 +1,10 @@
 /**
- * video（视频节点）——目标 × 视频的绑定声明；可游离，也可挂在文档 / 大纲下。
+ * video (video node) — the goal × video binding declaration; it may be free-standing or
+ * attached under a document / outline.
  *
- * `confirmed` 是向后兼容的分界线：用户确认过来源之后，`input` 再改就是换片，
- * 一律拒绝（要换片就新建一个节点）。
+ * `confirmed` is the backward-compatibility dividing line: after the user confirms the
+ * source, changing `input` again means swapping the clip and is rejected outright (to
+ * swap the clip, create a new node).
  */
 
 import type { NodeKindSpec, VideoData } from '../types'
@@ -25,7 +27,7 @@ export const videoKind: NodeKindSpec<'video'> = {
   label: '视频',
 
   createData(input) {
-    // 允许空白壳：画布拖出来的视频卡先是一张「待填来源」的空卡，输入身份后再确认
+    // Empty shells are allowed: a video card dragged out on canvas starts as an empty 'source to fill' card, and is confirmed after the source identity is entered.
     return { ok: true, data: toData(input, null) }
   },
 

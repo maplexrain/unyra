@@ -1,7 +1,9 @@
 /*
- * 文件类型图标的纯数据：扩展名 → 分类，以及 `@react-symbols/icons` 缺的几族映射。
+ * Pure data for file-type icons: extension → category, plus the few mapping families
+ * missing from `@react-symbols/icons`.
  *
- * 单独放纯 TS 文件，不让组件文件导出常量 / 纯函数——保持 Fast Refresh 只导出组件。
+ * Kept in a standalone .ts file: component files do not export constants / pure
+ * functions — Fast Refresh should export components only.
  */
 import type { FC, SVGProps } from 'react'
 import type { ExtensionType } from '@react-symbols/icons/utils'
@@ -50,25 +52,25 @@ register('code', [
   'ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'py', 'go', 'rs', 'java', 'kt', 'kts',
   'c', 'h', 'cc', 'cpp', 'cxx', 'cs', 'php', 'rb', 'swift', 'scala', 'sh', 'bash',
   'zsh', 'bat', 'ps1', 'lua', 'pl', 'r', 'html', 'htm', 'css', 'scss', 'sass', 'less',
-  // LaTeX 一族：源码与它的几个「同一项目里的文本」
+  // LaTeX family: source and its few 'same-project text' companions
   'tex', 'latex', 'sty', 'cls', 'bib',
 ])
 
-/** 第二个后缀也要参与判断：.exam.xml / .lesson.xml 都是 xml，但图标不能一样 */
+/** The second suffix also participates in detection: .exam.xml / .lesson.xml are both xml, but icons must differ */
 export function fileIconKind(name: string): FileIconKind {
   const norm = name.replace(/\\/g, '/')
   const base = norm.split('/').pop()?.split(/[?#]/, 1)[0] ?? name
   if (/\.exam\.xml$/i.test(base)) return 'exam'
   if (/\.lesson\.xml$/i.test(base)) return 'classroom'
   if (/\.superdoc\.html?$/i.test(base)) return 'superdoc'
-  // 超级文档的真实落盘目录是 docs/.../superdocs/<name>.html；页面本身没有第二后缀，
-  // 资源管理器看到这个目录时也要给超级文档图标。
+  // The super document's real on-disk directory is docs/.../superdocs/<name>.html; the page itself has no second suffix,
+  // and the explorer must also show the super-document icon when it sees this directory.
   if (/\/superdocs\/[^/]+\.html?$/i.test(norm)) return 'superdoc'
   const ext = extOf(name).slice(1)
   return kindByExt[ext] ?? 'unknown'
 }
 
-/** `@react-symbols/icons` 缺的几族：扩展名不带点 */
+/** The few families missing from `@react-symbols/icons`: extension without the dot */
 export const customExtensionIcons: ExtensionType = {
   doc: WordFileGlyph,
   docx: WordFileGlyph,
@@ -109,5 +111,5 @@ export const customExtensionIcons: ExtensionType = {
   djvu: EbookFileGlyph,
 }
 
-/** 给测试 / 调试用的导出，避免测试自己复制一份映射表 */
+/** Export for tests / debugging, so tests do not copy their own mapping table */
 export const fileTypeIconGlyphs: Record<string, FC<SVGProps<SVGSVGElement>>> = customExtensionIcons

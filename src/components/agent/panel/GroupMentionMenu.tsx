@@ -1,8 +1,9 @@
 /**
- * 群聊输入框上方的 @ 选择器与已选成员 chips。
+ * The @ picker and selected-member chips above the group composer.
  *
- * 从 GroupChatPanel 抽出的纯展示件：面板负责 caret / query / 键盘选择，
- * 这里只按 pickIndex 高亮并回调，避免主文件继续膨胀（文件体积门禁）。
+ * Pure presentational pieces extracted from GroupChatPanel: the panel owns caret / query /
+ * keyboard selection; this component only highlights by pickIndex and calls back, to keep the
+ * main file from growing further (file size gate).
  */
 import { MessageSquare, Search } from 'lucide-react'
 import { AgentAvatarGlyph } from '../../learn/agent-team/AgentAvatarGlyph'
@@ -18,7 +19,7 @@ export interface MentionAgent {
   avatarId?: string
 }
 
-/** @ 候选列表：输入框上方浮层，↑↓ 由面板控制 pickIndex */
+/** @ candidate list: a floating layer above the composer; ↑↓ pickIndex is driven by the panel */
 export function MentionPicker({
   agents,
   mentionedIds,
@@ -71,7 +72,7 @@ export function MentionPicker({
   )
 }
 
-/** 输入框里已 @ 到的成员：小圆片，不占正文 */
+/** Members already @-mentioned in the composer: small chips, not taking body space */
 export function MentionedAgentChips({ agents }: { agents: MentionAgent[] }) {
   if (!agents.length) return null
   return (

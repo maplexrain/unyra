@@ -1,6 +1,8 @@
 /**
- * 群聊里的 sender 显示名：历史消息只存了当时的 from.name，改名后不能继续把旧名
- * 当成现在的人。优先按 from.id 找当前名册，其次按默认名，最后才回落到历史名。
+ * Sender display name in group chat: historical messages store only the from.name at the time;
+ * after a rename the old name must not keep being treated as the current person. Look up the
+ * current roster by from.id first, then the default name, and fall back to the historical name
+ * only last.
  */
 import type { ChannelMessage } from '../../../agent/types'
 import { DEFAULT_AGENT_NAME, LEGACY_VOICE_ALIAS } from '../../../agent/agentProfile'
@@ -10,7 +12,7 @@ export interface NamedAgent {
   name: string
 }
 
-/** 老 role 映射到承接它的现役 role（researcher / fixer → tutor） */
+/** Old role maps to the active role that takes it over (researcher / fixer → tutor) */
 export function currentRoleIdOf(id: string): string {
   return LEGACY_VOICE_ALIAS[id] ?? id
 }

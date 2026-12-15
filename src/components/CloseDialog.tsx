@@ -1,9 +1,10 @@
 /**
- * 关窗询问对话框：点关闭时问一次「直接关闭还是收进托盘」。
+ * Close confirmation dialog: on close, ask once 'close directly or minimize to tray'.
  *
- * 只在关窗行为是「询问」时出现，弹不弹由主进程决定（见 electron/main.ts 的 attachCloseGuard）。
- * 勾上「不再询问」再选一次，这次的选择就会被存成策略——存的是「直接关闭」还是
- * 「最小化到托盘」由点的那颗按钮决定，不是另设一项。
+ * It only appears when the close behavior is 'ask'; whether it shows is decided by the main
+ * process (see attachCloseGuard in electron/main.ts). Checking 'do not ask again' before
+ * choosing saves this choice as the policy — whether it saves 'close directly' or
+ * 'minimize to tray' depends on the button clicked, there is no separate setting.
  */
 
 import { useState } from 'react'
@@ -14,14 +15,14 @@ import { t } from '../i18n'
 import ModalScrim from './ModalScrim'
 
 interface Props {
-  /** 用户的选择：cancel 表示这次不关，窗口留着 */
+  /** User's choice: cancel means do not close this time, keep the window open */
   onDecide: (action: CloseAction, remember: boolean) => void
 }
 
 export default function CloseDialog({ onDecide }: Props) {
   const [remember, setRemember] = useState(false)
 
-  // Esc 与右上角的 X、点遮罩一致：这次不关
+  // Esc matches the top-right X and the scrim click: do not close this time
   useEscapeKey(() => onDecide('cancel', false))
 
   return (

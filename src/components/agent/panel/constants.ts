@@ -1,46 +1,51 @@
 /**
- * 「+」菜单与消息定位条的几何 / 时长常量。
+ * Geometry / duration constants for the '+' menu and the message locate rail.
  *
- * 这些数字以前长在 AgentPanel 顶上，和一大堆状态混在一起；搬出来单独一处，
- * 改时长或改命中区高度时不必先读两千行。
+ * These numbers used to live at the top of AgentPanel mixed in with a pile of state; moved out
+ * to a single place so changing a duration or hit-area height does not require reading two
+ * thousand lines first.
  */
 
-/** 二级菜单滑动时长，与 index.css 的 .moji-slide-* 对齐（动画播完才卸载旧的那一层） */
+/** Secondary-menu slide duration, aligned with .moji-slide-* in index.css (the old layer unmounts only after the animation finishes) */
 export const MENU_SLIDE_MS = 260
-/** 菜单退场时长，与 index.css 的 .moji-bloom-up-out 对齐（略长一点，动画播完才卸载） */
+/** Menu exit duration, aligned with .moji-bloom-up-out in index.css (slightly longer; unmount after the animation finishes) */
 export const MENU_EXIT_MS = 170
 
 /**
- * 定位条里两点之间的距离，同时也是**每一项命中区的高度**。
+ * Distance between two points on the rail, and also **each item's hit-area height**.
  *
- * 命中区首尾相接、中间不留缝（见下面那条 rail 的写法）：鼠标顺着条子上下走时
- * 不会在两点之间「踩空」，预览浮层也就不会半路消失。视觉上仍然是分开的几道线，
- * 因为线画在伪元素上、只有 3px——剩下的十几像素就是看着分开的那段空白，
- * 而它们照样落在命中区里：「看着分开，摸着连着」。
- * 14：点要密——间距再大，几条消息就把整条子拖得老长，扫一眼找不着哪句在哪；
- * 命中区还有 14px 高，鼠标走起来依旧踩不空。
+ * Hit areas meet head to tail with no seam (see the rail implementation below): as the mouse
+ * travels up and down the rail it never 'falls between' two points, and the preview popover
+ * never vanishes halfway. Visually they still read as separate lines because the line is drawn
+ * on a pseudo-element and only 3px wide — the remaining dozen pixels are the visible gap, yet
+ * they still fall inside the hit area: 'looks separate, feels connected'.
+ * 14: points should be dense — any wider a gap and a few messages stretch the whole rail long,
+ * and you cannot glance at it to find which line is where; the hit area still has 14px height,
+ * so the mouse never misses.
  */
 export const RAIL_PITCH = 14
-/** 定位条上下各留的空白：点的命中区不至于贴到列表边缘 */
+/** Blank space above and below the rail: so a point's hit area does not touch the list edge */
 export const RAIL_PAD = 16
 /**
- * 导师栏窄于这个宽度就不显示定位条。
- * 它连同命中区要占掉 20px，窄栏里那点地方该留给消息本身——那才是要读的东西。
+ * Below this width the mentor bar does not show the rail.
+ * It plus the hit area takes 20px; that little space in a narrow bar should go to the message
+ * itself — that is what you actually read.
  */
 export const RAIL_MIN_WIDTH = 320
 /*
- * 定位条的横向几何（三处得一起改）：
+ * Rail horizontal geometry (the three places must change together):
  *
- *   面板右边 │←12px(right-3)→│ 点 12~18px │←6px→│ 正文右边缘（滚动容器 pr-9 = 36px）
+ *   Panel right edge │←12px(right-3)→│ point 12~18px │←6px→│ body right edge (scroll container pr-9 = 36px)
  *
- * 换句话说：轨道离面板右边 12px，最宽的点右边距 12px、左边离正文 6px。
- * 想让点更宽或者离边更远，pr-9 要跟着加，否则那个最宽的点会压到正文上。
+ * In other words: the track is 12px from the panel right edge; the widest point has a 12px
+ * right margin and its left side is 6px from the body. If points are made wider or farther from
+ * the edge, pr-9 must grow along, otherwise that widest point presses onto the body.
  *
- * 纵向不在这一组里：命中区高度就是 RAIL_PITCH（见上），按钮上下相接、不留缝，
- * 所以那条子看着是断续的几道线，摸着却是一整条。
+ * Vertical is not in this group: hit-area height is RAIL_PITCH (see above), buttons meet top and
+ * bottom with no seam, so the rail reads as broken lines but feels like one continuous bar.
  */
 
-/** 跳过去的那条消息闪多久（与 index.css 的 moji-msg-flash 时长是一对，改一个记得改另一个） */
+/** How long the jumped-to message flashes (paired with the moji-msg-flash duration in index.css; change one, remember the other) */
 export const MSG_FLASH_MS = 1100
-/** 等「滚动结束」的上限：没有 scrollend（或这次没滚动）时，等这么久就直接闪 */
+/** Upper bound for waiting for 'scroll end': without scrollend (or no scroll this time), wait this long then flash directly */
 export const MSG_FLASH_FALLBACK_MS = 700

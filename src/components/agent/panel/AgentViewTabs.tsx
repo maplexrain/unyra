@@ -1,9 +1,10 @@
 /**
- * 智能体面板顶部的两个视图入口：对话 / 思维。
+ * Two view tabs at the top of the agent panel: chat / mind.
  *
- * 浏览器的「网页」不再是智能体面板里的第三个视图——用户口径（2026-12-04）：
- * agent 的浏览器就是**文档区里的一枚网页页签**（所有权归 agent，作用域按 agent id 隔离），
- * 不再在聊天面板里挂第二个浏览器实例。所以这里只剩 chat / mind。
+ * The browser 'web page' is no longer a third view in the agent panel (user direction,
+ * 2026-12-04): the agent's browser is a single web tab inside the document area (owned by the
+ * agent, scoped per agent id), not a second browser instance hanging in the chat panel. So
+ * only chat / mind remain here.
  */
 import { Brain, MessageSquare } from 'lucide-react'
 import { t } from '../../../i18n'

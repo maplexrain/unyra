@@ -1,9 +1,10 @@
 /**
- * 设置 → 外观：全局图片背景与幻灯片分区。
+ * Settings → Appearance: global image background and slideshow section.
  *
- * 从 AppearancePanel 拆出的展示组件：负责背景开关、播放模式、透明度/虚化、
- * 填充策略、幻灯片参数、图组管理与壁纸画廊的展示；上传/图组/URL 等状态与
- * 回调由门面 AppearancePanel 持有并逐项传入。
+ * Presentational component split out of AppearancePanel: owns background toggle, play
+ * mode, opacity/blur, fill strategy, slideshow parameters, image-group management and
+ * wallpaper gallery display; upload/group/URL state and callbacks are held by the
+ * AppearancePanel facade and passed in per item.
  */
 
 import {
@@ -52,17 +53,17 @@ const FIT_OPTIONS: Array<{ key: BackgroundFit; label: string }> = [
 ]
 
 interface Props {
-  /** 当前子 tab 是否处于高亮态（由门面按 highlightSubTab 计算） */
+  /** Whether the current sub tab is highlighted (computed by the facade from highlightSubTab) */
   highlighted: boolean
-  /** 高亮动画用的 key（由门面按 highlightSubTab 计算） */
+  /** Key for the highlight animation (computed by the facade from highlightSubTab) */
   highlightKey: string
   customBg: CustomBackgroundConfig
-  /** 当前激活的图组（由门面按 activeGroupId 解析，含兜底） */
+  /** Currently active image group (resolved by the facade from activeGroupId, with fallback) */
   activeGroup: BackgroundGroup
-  /** 把配置里的地址解析成可绘制的 src 后铺背景（解析逻辑在门面的 useBackgroundSrcs） */
+  /** Resolve configured URLs into drawable srcs, then lay the background (resolution logic in the facade's useBackgroundSrcs) */
   bgStyle: (url: string) => CSSProperties
   updateCustomBg: (patch: Partial<CustomBackgroundConfig>) => void
-  /** 隐藏文件输入框的 ref：input 本体在本组件里渲染，上传动作由门面触发 */
+  /** Hidden file input's ref: the input itself renders in this component; the upload action is triggered by the facade */
   fileInputRef: RefObject<HTMLInputElement | null>
   onFileChange: (e: ChangeEvent<HTMLInputElement>) => void
   isCreatingGroup: boolean
@@ -73,7 +74,7 @@ interface Props {
   onDeleteGroup: (groupId: string) => void
   onAddImage: (groupId: string, img: { name: string; url: string; isPreset?: boolean }) => void
   onRemoveImage: (groupId: string, imageId: string) => void
-  /** 点「上传本地图片」：门面记录目标图组并触发隐藏 input */
+  /** Click 'upload local image': the facade records the target group and triggers the hidden input */
   onUploadClick: () => void
   isAddingUrl: boolean
   onAddingUrlChange: (v: boolean) => void
@@ -110,7 +111,7 @@ export function AppearanceBackgroundSection({
 }: Props) {
   return (
     <section id="settings-section-background" className="flex flex-col gap-4 rounded-xl border border-line bg-card/60 p-4 scroll-mt-4">
-      {/* 隐藏的文件输入框 */}
+      {/* Hidden file input */}
       <input
         ref={fileInputRef}
         type="file"
@@ -119,7 +120,7 @@ export function AppearanceBackgroundSection({
         onChange={onFileChange}
       />
 
-      {/* 开关头部 */}
+      {/* Toggle header */}
       <div className="flex items-start justify-between gap-4">
         <div className="flex gap-2.5">
           <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-line bg-card text-seal">
@@ -155,7 +156,7 @@ export function AppearanceBackgroundSection({
 
       {customBg.enabled && (
         <div className="flex flex-col gap-4 border-t border-line/60 pt-3">
-          {/* 1. 播放模式选择器（单张壁纸 vs 图组幻灯片） */}
+          {/* 1. Play mode selector (single wallpaper vs image-group slideshow) */}
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between text-[12px] font-medium text-ink-strong">
               <span>{t('背景显示模式')}</span>
@@ -188,9 +189,9 @@ export function AppearanceBackgroundSection({
             </div>
           </div>
 
-          {/* 2. 界面透明度与滤镜调节 */}
+          {/* 2. UI opacity and blur controls */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 rounded-lg border border-line/50 bg-paper/30 p-3">
-            {/* 界面不透明度 */}
+            {/* UI opacity */}
             <div className="flex flex-col gap-1.5">
               <div className="flex items-center justify-between text-[11.5px]">
                 <span className="text-ink-soft">{t('界面不透明度')}</span>
@@ -207,7 +208,7 @@ export function AppearanceBackgroundSection({
               />
             </div>
 
-            {/* 背景虚化 */}
+            {/* Background blur */}
             <div className="flex flex-col gap-1.5">
               <div className="flex items-center justify-between text-[11.5px]">
                 <span className="text-ink-soft">{t('背景虚化模糊')}</span>
@@ -225,7 +226,7 @@ export function AppearanceBackgroundSection({
             </div>
           </div>
 
-          {/* 3. 填充策略 (Fit) */}
+          {/* 3. Fit strategy */}
           <div className="flex flex-col gap-1.5">
             <span className="text-[11.5px] font-medium text-ink-soft">{t('填充策略')}</span>
             <div className="grid grid-cols-4 gap-1.5">
@@ -246,7 +247,7 @@ export function AppearanceBackgroundSection({
             </div>
           </div>
 
-          {/* 4. 幻灯片专属参数 (轮播间隔 + 顺序) */}
+          {/* 4. Slideshow-specific settings (interval + order) */}
           {customBg.mode === 'slideshow' && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-seal/20 bg-seal/[0.03] p-2.5">
               <div className="flex items-center gap-2">
@@ -295,9 +296,9 @@ export function AppearanceBackgroundSection({
             </div>
           )}
 
-          {/* 5. 图组管理与壁纸画廊 */}
+          {/* 5. Group management and wallpaper gallery */}
           <div className="flex flex-col gap-3 rounded-xl border border-line/70 bg-card/40 p-3">
-            {/* 图组标签条 */}
+            {/* Group tab strip */}
             <div className="flex items-center justify-between border-b border-line/50 pb-2">
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
                 <Layers size={13} className="shrink-0 text-seal mr-1" />
@@ -361,7 +362,7 @@ export function AppearanceBackgroundSection({
                 )}
               </div>
 
-              {/* 当前图组操作（删除） */}
+              {/* Current group actions (delete) */}
               {customBg.groups.length > 1 && (
                 <button
                   type="button"
@@ -375,7 +376,7 @@ export function AppearanceBackgroundSection({
               )}
             </div>
 
-            {/* 当前图组内的图片网格 */}
+            {/* Image grid of the current group */}
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4">
               {Array.from(new Map(activeGroup.images.map((img) => [img.id, img])).values()).map((img) => {
                 const isCurrentSingle = customBg.singleImageUrl === img.url
@@ -388,7 +389,7 @@ export function AppearanceBackgroundSection({
                         : 'border-line hover:border-line-strong hover:shadow-xs'
                     }`}
                   >
-                    {/* 图片缩略图预览 */}
+                    {/* Image thumbnail preview */}
                     <div
                       onClick={() => {
                         updateCustomBg({ singleImageUrl: img.url })
@@ -404,7 +405,7 @@ export function AppearanceBackgroundSection({
                       )}
                     </div>
 
-                    {/* 图片名与移除按钮 */}
+                    {/* Image name and remove button */}
                     <div className="mt-1 flex items-center justify-between px-1">
                       <span className="truncate text-[11px] font-medium text-ink" title={t(img.name)}>
                         {t(img.name)}
@@ -422,7 +423,7 @@ export function AppearanceBackgroundSection({
                 )
               })}
 
-              {/* 添加图片操作卡片 */}
+              {/* Add-image action card */}
               <div className="flex flex-col justify-center gap-1.5 rounded-xl border border-dashed border-line bg-card/40 p-2 text-center">
                 <button
                   type="button"
@@ -443,7 +444,7 @@ export function AppearanceBackgroundSection({
               </div>
             </div>
 
-            {/* 输入网络图片 URL 的小弹层 */}
+            {/* Popover for entering a web image URL */}
             {isAddingUrl && (
               <div className="flex items-center gap-1.5 rounded-lg border border-line bg-card p-2">
                 <input
@@ -475,7 +476,7 @@ export function AppearanceBackgroundSection({
               </div>
             )}
 
-            {/* 预设壁纸快捷添加到图组 */}
+            {/* Quick-add preset wallpapers to the group */}
             <div className="mt-1 border-t border-line/40 pt-2">
               <div className="flex items-center justify-between text-[11px] text-ink-faint mb-1.5">
                 <div className="flex items-center gap-1">
@@ -486,8 +487,9 @@ export function AppearanceBackgroundSection({
               <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
                 {PRESET_WALLPAPERS.map((preset) => {
                   /*
-                   * 内置壁纸在配置里记的是 `preset:<id>` 引用（见 lib/customBackground）——
-                   * 图组里的那一份与这张卡片上的是同一张，所以比对的是引用而不是那段 SVG。
+                   * Built-in wallpapers are stored in the config as a `preset:<id>` reference (see
+                   * lib/customBackground): the copy in the group and the one on this card are the same
+                   * image, so comparison matches the reference, not that SVG blob.
                    */
                   const ref = presetRef(preset.id)
                   const alreadyInGroup = activeGroup.images.some((img) => img.url === ref)
@@ -500,7 +502,7 @@ export function AppearanceBackgroundSection({
                           updateCustomBg({ singleImageUrl: ref })
                           onToast(t('已设为当前壁纸：{0}', t(preset.name)))
                         } else {
-                          // 传 id 而不是 url：本体的 data URL 只在本文件里当图用，不进配置
+                          // Pass the id, not the url: the body data URL is used as an image only in this file and does not enter the config
                           onAddImage(activeGroup.id, {
                             name: preset.name,
                             url: preset.id,

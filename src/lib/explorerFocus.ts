@@ -1,20 +1,23 @@
 /**
- * 「切换左侧资源管理器展开 / 收起」的全局接线（与 agentFocus 同一路数）：
+ * Global wiring for 'toggle the left explorer sidebar expanded / collapsed' (same pattern as
+ * agentFocus):
  *
- * 资源管理器的收起 / 展开状态（窄条 ↔ 完整栏）住在 ExplorerSidebar 内部，
- * 而调用方（Vim 冒号命令 :resources）在 lib 层、够不到组件状态——
- * 于是一根模块级的线：侧栏挂载时把「切换」动作登记进来，命令随时喊。
+ * The sidebar's collapsed / expanded state (narrow bar ↔ full panel) lives inside ExplorerSidebar,
+ * while the caller (the Vim :resources command) sits in the lib layer and cannot reach component
+ * state — so a module-level wire: the sidebar registers its toggle action on mount, and the
+ * command invokes it at any time.
  */
 let toggler: (() => boolean) | null = null
 
-/** 登记切换实现（由 ExplorerSidebar 注入）；返回值 = 切换后是否展开。传 null 注销 */
+/** Register the toggle implementation (injected by ExplorerSidebar); the return value is whether it is expanded after toggling. Pass null to unregister. */
 export function setExplorerToggleHandler(fn: (() => boolean) | null): void {
   toggler = fn
 }
 
 /**
- * 切换资源管理器的窄条 ↔ 完整栏。
- * 返回切换后的展开与否；侧栏不在场（纯阅读等场景）返回 null——调用方好说清「没人接」。
+ * Toggle the explorer sidebar between narrow bar and full panel.
+ * Returns the expanded state after toggling; returns null when the sidebar is not mounted (pure
+ * reading scenarios) — callers can then report 'no one is listening'.
  */
 export function toggleExplorer(): boolean | null {
   return toggler ? toggler() : null

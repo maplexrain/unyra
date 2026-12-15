@@ -1,10 +1,11 @@
 /*
- * 这个文件负责：工作区的两块「外壳」视图——
- * 顶栏（Topbar）、文档列里的节点提示与空态（NodeHints / EmptyDoc）、
- * 以及还没有任何目标时的初始页（GoalInput）。
+ * This file owns two workspace 'shell' views —
+ * the top bar (Topbar), node hints and empty state in the document column (NodeHints / EmptyDoc),
+ * and the initial page when there are no goals yet (GoalInput).
  *
- * 它们都是纯展示：数据与回调全部由 props 传入，不读 store 的派生逻辑、也不碰磁盘。
- * 原先它们与工作区本体挤在同一个文件里，搬出来之后「改顶栏一颗按钮」不必再翻三千行正文。
+ * They are all pure presentational: data and callbacks all come via props; no derived store logic,
+ * no disk access. They used to be squeezed into the workspace main file; after the move, 'change one
+ * top-bar button' no longer means scrolling through three thousand lines of body.
  */
 
 import { useMemo, useRef, useState, type ReactNode } from 'react'
@@ -59,56 +60,57 @@ export function Topbar({
   hasActiveGoal,
   onTabsSlot,
 }: {
-  /** 日程入口（若单独传入） */
+  /** Schedule entry (if passed separately). */
   schedule?: ReactNode
-  /** 工具入口（截图、录屏等实用工具箱，见 ToolsButton） */
+  /** Tools entry (practical toolbox: screenshot, screen recording, etc., see ToolsButton). */
   tools?: ReactNode
-  /** 有日程正在响：顶栏整体渐变呼吸（样式见 styles/workspace.css 的 .moji-schedule-glow） */
+  /** A schedule is ringing: the whole top bar breathes with a gradient (style: .moji-schedule-glow in styles/workspace.css). */
   scheduleRinging?: boolean
-  /** 顶栏资源管理器按钮：开 / 关全局浮动窗（Alt+R 同一个动作，见 lib/shortcuts） */
+  /** Top-bar explorer button: toggle the global floating window (Alt+R is the same action, see lib/shortcuts). */
   onToggleExplorer?: () => void
-  /** 资源管理器是否正开着：开时按钮保持按下态，不再只靠 hover 提示 */
+  /** Whether the explorer is open: when open the button stays pressed, not just a hover hint. */
   explorerOpen?: boolean
-  /** 顶栏拓扑图按钮：开 / 关节点宇宙浮层（与双击 Ctrl 同一个动作） */
+  /** Top-bar topology button: toggle the node-universe floating panel (same action as double-click Ctrl). */
   onToggleTopology?: () => void
-  /** 拓扑浮层是否正开着：开时按钮保持按下态 */
+  /** Whether the topology panel is open: when open the button stays pressed. */
   topologyOpen?: boolean
-  /** 当前目标还有没被选中过的新节点：拓扑图按钮右上角显示 NEW */
+  /** Current goal still has unselected new nodes: the topology button shows NEW at its top-right. */
   hasNewNodes?: boolean
-  /** 当前是否真的有激活目标：没有目标时不显示拓扑图入口 */
+  /** Whether there is really an active goal: with no goal, the topology entry is hidden. */
   hasActiveGoal?: boolean
-  /** 顶栏中段的页签栏挂载点：聚焦格把自己的页签栏 portal 到这里（空白区就是页签栏） */
+  /** Mount point for the tab bar in the middle of the top bar: the focused slot portals its own tab bar here (the empty area is the tab bar). */
   onTabsSlot?: (el: HTMLDivElement | null) => void
   user: User | null
   onOpenUser: () => void
   onSignOut: () => void
   onOpenSettings: () => void
-  /** 打开用量统计页签（入口在用户菜单，见 UserMenu） */
+  /** Open the usage-stats tab (entry in the user menu, see UserMenu). */
   onOpenUsage: () => void
   onOpenUpdate: () => void
-  /** 打开公告弹窗（弹窗由 App 渲染，理由见 components/notice/NoticeDialog） */
+  /** Open the announcement dialog (rendered by App, rationale in components/notice/NoticeDialog). */
   onOpenNotice: () => void
-  /** 打开局域网互联传输弹窗 */
+  /** Open the LAN interconnection transfer dialog. */
   onOpenLan?: () => void
-  /** 顶栏插件列表项：打开插件自己注册的配置页 */
+  /** Top-bar plugin entry: open the plugin's own registered config page. */
   onOpenPluginPage?: (pluginId: string, pageId?: string) => void
-  /** 顶栏那几个「还没做好」的按钮据此说明一句，而不是点了没反应 */
+  /** The top bar's 'not ready yet' buttons explain a line here, instead of doing nothing when clicked. */
   onToast: (msg: string) => void
 }) {
   const appearance = useAppearance()
-  /** 主题按钮的右键菜单：完整主题列表弹在这；null = 没弹 */
+  /** Context menu for the theme button: the full theme list pops here; null = closed. */
   const [themeMenu, setThemeMenu] = useState<{ x: number; y: number } | null>(null)
 
   return (
     <>
       {/*
-        这一层必须自带 z-index：backdrop-blur 会让顶栏成为层叠上下文，
-      于是里面那个 z-30 的下拉菜单被封在顶栏这一层里，只能按「顶栏的位置」
-      参与绘制。而 AI 面板里助手消息那层是 position: relative（z-index auto），
-      在 DOM 里排在顶栏之后——同层级里靠后者压前者，菜单就被消息盖住了。
-      给顶栏一个正数 z-index，整个顶栏（连同菜单）才真正浮在正文之上。
-      取 20 是留出层次：正文浮层（z-30）在它上面，移动端抽屉与其遮罩（z-30/40）、
-        各类弹窗（z-50/60）也在它上面。
+        This layer must carry its own z-index: backdrop-blur turns the top bar into a stacking
+      context, so the z-30 dropdown inside it is sealed into the top bar's layer and draws only
+      relative to the top bar's position. The assistant-message layer in the AI panel is
+      position: relative (z-index auto) and comes after the top bar in the DOM: at the same level,
+      the later one covers the earlier, so the menu was hidden under messages. Giving the top bar a
+      positive z-index lifts the whole bar (with its menu) truly above the body. 20 leaves room: body
+      overlays (z-30) sit above it, as do the mobile drawer and its mask (z-30/40) and the various
+        dialogs (z-50/60).
       */}
       <div
         className={
@@ -117,13 +119,14 @@ export function Topbar({
         }
       >
       {/*
-        日程到点的呼吸层：铺在顶栏背景之上、所有按钮之下。负 z-index 的子孙只压在
-        父级背景与边框之上——前提是**父级自己成层叠上下文**（isolate 就是为了这个：
-        顶栏虽然有 backdrop-blur，但那是一条容易被后来改样式时弄丢的隐含依赖）。
-        pointer-events-none 保证它不吃任何点击——它是光，不是控件。
+        Schedule-ring breathing layer: laid above the top bar's background, under all buttons.
+        Negative-z-index descendants only stack on the parent's background and border — provided the
+        **parent itself forms a stacking context** (isolate exists for this: the top bar does have
+        backdrop-blur, but that is an implicit dependency easy to lose when restyling later).
+        pointer-events-none guarantees it eats no clicks — it is light, not a control.
       */}
       {scheduleRinging && <div aria-hidden="true" className="moji-schedule-glow pointer-events-none absolute inset-0 -z-10" />}
-      {/* 三大块：左侧 300px 身份区（logo 与按钮组各靠一端）/ 中段按内容宽度的页签 / 右侧按内容收缩 */}
+      {/* Three blocks: left 300px identity area (logo and button group at either end) / middle tabs by content width / right side shrinks to content. */}
       <div className="flex w-[300px] shrink-0 items-center justify-between gap-2">
         <div className="flex shrink-0 items-center gap-1.5 rounded-lg px-1 py-0.5">
           <Logo size={20} />
@@ -180,37 +183,40 @@ export function Topbar({
         </div>
       </div>
 
-      {/* 顶栏不再画面包屑：当前位置由页签标题表达，顶栏只留应用入口与全局入口 */}
+      {/* No breadcrumbs in the top bar: the current position is expressed by the tab title; the top bar keeps only app and global entries. */}
 
-      {/* 中段页签容器默认按内容宽度（flex-initial），不再用 flex-1 占满：
-          页签右侧的空白留给顶栏本身（可拖动窗口），不当成一条点不动的假页签栏 */}
+      {/* The middle tab container defaults to content width (flex-initial), no longer flex-1 full:
+          the blank space right of the tabs belongs to the top bar itself (window draggable), not a dead fake tab bar */}
       <div
         ref={onTabsSlot}
-        // 顶栏整条是 app-drag（拖窗口），而页签本体是 role="tab" 的 div：
-        // 全局 no-drag 兜底只认 button/a/input/role=button，不认 role=tab，
-        // 所以这一片必须自己声明 no-drag，否则按下页签会被当成拖窗口。
-        // items-stretch：页签栏要占满顶栏的 40px。
+        // The whole top bar is app-drag (draggable window), while the tab itself is a role="tab" div:
+        // The global no-drag fallback only recognizes button/a/input/role=button, not role=tab,
+        // so this strip must declare no-drag itself, otherwise pressing a tab would be treated as dragging the window.
+        // items-stretch: the tab bar fills the top bar's 40px.
         className="topbar-tabs no-drag flex min-w-0 max-w-full flex-initial items-stretch self-stretch"
       />
 
-      {/* 页签栏中段之后不再挂应用页入口：设置 / 智能体已经做成「长得像页签的应用入口」，
-          常驻在这块中段的最前面（同样 portal 进来，见 workspace/AppPageEntries），
-          页签栏搬去副栏时它们**留在顶栏原地**——不跟着那条栏跑（用户 2026-12-02） */}
+      {/* No app-page entry hangs after the middle of the tab bar: settings / agent are already 'tab-looking
+          app entries', resident at the very front of this middle section (also portal-ed in, see
+          workspace/AppPageEntries); when the tab bar moves to the side rail they **stay put in the top
+          bar** — they do not follow that bar (user 2026-12-02) */}
 
-      {/* 右侧：更新 / 赞助 / 插件 / 工具 / 账号 / 窗口控制。保存状态、「新建目标」与「新页签」都不在顶栏——
-          数据本就是实时保存的；新建目标与知识节点栏右上角那颗按钮是同一件事；
-          新页签搬去了它真正长出来的地方（文档区页签栏最后一枚页签后面，见 TabBar 的 onNewTab） */}
+      {/* Right: update / sponsor / plugins / tools / account / window controls. Save state, 'new goal' and
+          'new tab' are not in the top bar — data saves in real time anyway; the new-goal entry is the
+          same button as the one at the knowledge-node column's top right; the new tab moved to where it
+          actually grows (after the last tab in the document-area tab bar, see onNewTab in TabBar) */}
       <div className="ml-auto flex shrink-0 items-center gap-1">
-        {/* 更新入口：只有新版本**下载完成**之后它才存在，见 components/update/UpdateButton */}
+        {/* Update entry: exists only after the new version **downloads**, see components/update/UpdateButton. */}
         <UpdateButton onOpenUpdate={onOpenUpdate} />
-        {/* 赞助支持独立开发入口：排在「插件」左边（用户 2026-12-06 定的位置）——
-            悬停浮出赞赏码与致谢名单，见 components/sponsor/SponsorButton */}
+        {/* Sponsor entry supporting independent development: sits left of 'plugins' (position set by the
+            user on 2026-12-06) — hover shows the thank-you code and acknowledgment list, see
+            components/sponsor/SponsorButton */}
         <SponsorButton />
-        {/* 插件入口：悬停列出所有已启用插件，点一项打开插件自己画的配置页 */}
+        {/* Plugin entry: hover lists all enabled plugins; clicking one opens the plugin's own drawn config page. */}
         {onOpenPluginPage && (
           <PluginButton onOpenPage={onOpenPluginPage} onOpenSettings={onOpenSettings} />
         )}
-        {/* 工具入口：已整合截图、日程与计算器 */}
+        {/* Tools entry: screenshot, schedule and calculator are integrated here. */}
         {tools}
         <UserMenu
           user={user}
@@ -221,22 +227,24 @@ export function Topbar({
         />
 
         {/*
-          主题：点一下在「跟随系统 → 浅色 → 深色」之间轮换。
-          为什么是轮换而不是弹出三选一：它是个高频的小动作（夜里换成深色、白天换回来），
-          轮换两次之内一定能到想要的档位，而菜单要「展开 → 选 → 收起」三步。
-          图标本身就是当前档位（显示器 / 太阳 / 月亮），不必再解释。
+          Theme: one click cycles 'system → light → dark'. Why a cycle instead of a three-choice menu:
+          it is a high-frequency small action (switch to dark at night, back in the daytime); the wanted
+          mode is within two cycles, while a menu needs 'expand → pick → collapse' three steps. The
+          icon itself shows the current mode (monitor / sun / moon), no further explanation needed.
         */}
         {/*
-          主题：快速按钮只在「跟随系统 → 浅色 → 深色」之间轮换（高频的小动作）；
-          粉 / 蓝 / 绿 / 纯白 / 纯黑这些独立配色是低频选择，入口归设置页——
-          从扩展主题点这一下会先落到浅色，再点就是熟悉的三档轮换。
+          Theme: the quick button only cycles 'system → light → dark' (high-frequency small action);
+          standalone schemes such as pink / blue / green / pure white / pure black are low-frequency
+          picks, entered from the settings page — from an extended theme this first click lands on
+          light, then it is the familiar three-tier cycle.
         <div className="mx-0.5 h-4 w-px bg-line/60" />
 
         <button
           type="button"
           title={t('主题：{0}（点击切换，右键看全部主题）', t(THEME_LABEL[appearance.theme]))}
           onContextMenu={(e) => {
-            // 右键不弹系统的，弹完整的主题列表（低频的扩展配色走这条路，左键仍是三档快切）
+            // Right-click does not open the system menu; it opens the full theme list (low-frequency
+            // extended schemes go this way; left click stays the three-tier quick cycle)
             e.preventDefault()
             setThemeMenu({ x: e.clientX, y: e.clientY })
           }}
@@ -262,10 +270,11 @@ export function Topbar({
           )}
         </button>
 
-        {/* 公告：这里原先占位的是「文档」按钮（那个入口一直没做，现在整颗删掉，
-            位置让给公告）。按钮自己订阅公告状态、自己画那颗未读红点（见
-            components/notice/NoticeButton）——顶栏这一层保持纯展示。 */}
-        {/* 局域网互联传输：手机扫码直连与意图文件传输 */}
+        {/* Announcement: this slot used to hold the 'document' button (that entry was never built; now
+            removed entirely, the spot goes to the announcement). The button subscribes to announcement
+            state itself and draws its own unread dot (see components/notice/NoticeButton) — this top-bar
+            layer stays purely presentational. */}
+        {/* LAN interconnection transfer: phone scan-code direct connect and file transfer by intent. */}
         <LanButton onOpen={onOpenLan || (() => {})} />
 
         <NoticeButton onOpen={onOpenNotice} />
@@ -276,8 +285,9 @@ export function Topbar({
       </div>
 
       {/*
-        主题菜单必须渲染在顶栏那个 div **外面**：顶栏的 backdrop-blur 会把自己变成
-        fixed 定位的包含块，菜单的 fixed 坐标会被解释成「相对顶栏」，弹到视口外去。
+        The theme menu must render **outside** the top bar's div: the top bar's backdrop-blur turns it
+        into a fixed-position containing block, so the menu's fixed coordinates resolve 'relative to the
+        top bar' and pop outside the viewport.
       */}
       {themeMenu && (
         <ThemeMenu
@@ -295,12 +305,13 @@ export function Topbar({
 }
 
 /**
- * 主题按钮的右键菜单：全部主题（含左键轮换里轮不到的扩展配色）一次列全。
+ * Context menu for the theme button: lists all themes at once (including the extra color schemes the
+ * left-click cycle never reaches).
  *
- * 左键仍是「跟随系统 → 浅色 → 深色」的三档快切（高频动作，两次之内必到）；
- * 暖纸、石墨、纯黑这些低频选择归这条菜单——不用再绕去设置页。
- * 每行左侧一枚小色板（这套主题的纸色 + 强调色圆点，见 lib/appearance 的 THEME_SWATCH），
- * 当前档位带一枚勾。
+ * Left click stays the three-tier 'system → light → dark' quick cycle (high-frequency, reached within
+ * two); low-frequency picks such as warm paper, graphite, pure black belong to this menu — no detour
+ * to the settings page. Each row starts with a small swatch (this theme's paper color + accent-color
+ * dot, see THEME_SWATCH in lib/appearance); the current mode carries a check mark.
  */
 function ThemeMenu({
   menu,
@@ -341,7 +352,7 @@ function ThemeMenu({
               (on ? 'font-medium text-ink-strong' : 'text-ink')
             }
           >
-            {/* 色板：纸色打底、强调色一枚圆点——不看名字也能认出是哪套配色 */}
+            {/* Swatch: paper color base, one accent-color dot — recognize the scheme without reading the name. */}
             <span
               aria-hidden="true"
               className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-line-strong"
@@ -358,43 +369,47 @@ function ThemeMenu({
   )
 }
 
-/* ---------- 文档列里的节点提示 / 空态 ---------- */
+/* ---------- Node hints / empty state in the document column ---------- */
 
 /**
- * 节点关系提示：还差哪些前置没掌握。
+ * Node-relation hint: which prerequisites are still not mastered.
  *
- * 它原先挤在文档栏那一行里（与文档标签、试卷入口同一行）。页签接管那一行之后，
- * 这一块单独留在这里：它说的是**当前这个节点**的处境，与「正开着哪份文档」无关，
- * 因此不跟着页签走，也不必占页签栏的地方。不常出现，出现时才多占一行。
+ * It used to be squeezed into the document bar's row (same row as document labels and paper entry).
+ * After the tabs took over that row, this block stays here on its own: it describes the **current
+ * node's** situation, independent of 'which document is open', so it does not follow the tabs and
+ * need not take tab-bar space. It rarely appears; only when present does it add a row.
  *
- * 「前置已就绪，可以回溯」那一条**删掉了**（用户定的）：节点掌握之后，这一格顶上
- * 就冒出一条提示加一串跳转按钮，而掌握本身就是「可以往下走了」——该去哪儿由学习状态
- * 与那棵树说了算（状态现在是侧栏标题前的那颗标记）。一句每次都冒出来的提示，
- * 只会把正文往下挤。
+ * The 'prerequisites ready, can go back' line was **removed** (user decision): after mastering a
+ * node, this slot would sprout a hint plus a string of jump buttons, but mastering itself means 'can
+ * go on' — where to go is up to learning status and that tree (status is now the mark before the
+ * sidebar title). A hint that pops up every time only pushes the body down.
  */
 export function NodeHints(_props: { node?: KnowledgeNode; store?: LearnStore }) {
   return null
 }
 
 /**
- * 一个页签都没有时的文档区，同时也是「新页签」开出来的那一页（空白页签）。
+ * The document area when there is not a single tab, also the page a 'new tab' opens on (blank tab).
  *
- * 页签是可以全部关掉的（右键菜单里就有「全部关闭」），那时给一句话说清去哪儿找东西，
- * 而不是留一片白——空白面板看起来像坏了。
+ * Tabs can all be closed (the context menu has 'close all'); then a line explains where to find
+ * things, rather than leaving a blank — a blank panel looks broken.
  *
- * 它**没有卡片外壳**（用户定的）：它是画布上的落墨处，不是一张浮起来的卡片。
- * 版式按设计稿定的四条：
- * - 整体**上移**（不再垂直居中），从上方一块留白起步；
- * - 顶部是**应用标志**：不带徽章边框与底色，就是 logo 本身；
- * - 快捷入口的图标**加大、去掉边框与背景**，悬停反馈落在图标与文字的颜色上；
- * - 底部上下两栏：**收藏**在上、**最近打开**在下（原资源管理器侧栏的「最近打开」区挪到这里，
- *   见 learn/recents）；两栏都空时各自给一句「去哪儿攒」的说明。
+ * It has **no card shell** (user decision): it is the landing place on the canvas, not a floating
+ * card. Layout follows four design-spec rules:
+ * - shifted **up** overall (no longer vertically centered), starting from a top margin;
+ * - the top is the **app logo**: no badge border or background, the logo itself;
+ * - quick-entry icons are **larger, borderless and backgroundless**, hover feedback on the icon and
+ *   text color;
+ * - two columns at the bottom: **favorites** above, **recently opened** below (the sidebar's
+ *   'recently opened' area moved here, see learn/recents); when both are empty, each gets a line on
+ *   'where to collect'.
  *
- * 快捷入口按用户定的顺序排：**新建目标 / 新建文件 / 本地文件 / 浏览网页**。
- * 「新建文件」就地换成一枚新建文件页签（还没有类型，保存时才定，见 learn/types 的 draft 分支），
- * 「新建目标」则开出一枚目标创建页——两者都在这张纸上就地发生，不弹窗。
+ * Quick entries follow the user-set order: **new goal / new file / local file / browse web**.
+ * 'New file' becomes a new-file tab in place (no type yet, decided on save, see the draft branch in
+ * learn/types); 'new goal' opens a goal-creation page — both happen in place on this sheet, no dialog.
  *
- * 数据与回调全部由 props 传入（收藏、最近打开、四个入口、拖拽提示），组件自己不读 store。
+ * Data and callbacks all come via props (favorites, recently opened, four entries, drag hint); the
+ * component does not read the store itself.
  */
 export function EmptyDoc({
   onNewFile,
@@ -409,36 +424,36 @@ export function EmptyDoc({
   onOpenRecent,
   onRemoveRecent,
 }: {
-  /** 新建文件：就地换成一枚临时编辑页签（见 learn/types 的 draft） */
+  /** New file: turns into a temporary editing tab in place (see draft in learn/types). */
   onNewFile?: () => void
   onPickLocal: () => void
   onOpenWeb?: () => void
   onNewGoal?: () => void
-  /** 是否已有目标：没有时高亮新建目标入口，引导用户创建首个目标 */
+  /** Whether a goal exists: when none, highlight the new-goal entry to guide the user to create the first goal. */
   hasGoals?: boolean
-  /** 收藏栏的数据：store.favorites（按收藏时间倒序展示，见下） */
+  /** Favorites column data: store.favorites (shown in reverse favorite-time order, see below). */
   favorites?: FavoriteItem[]
-  /** 收藏行的标题（节点名 / 考试名要现查，与侧栏收藏区共用一份） */
+  /** Favorite row title (node name / exam name looked up on demand, shared with the sidebar favorites area). */
   favoriteTitleOf?: (ref: FavoriteRef) => string
   onOpenFavorite?: (ref: FavoriteRef) => void
-  /** 最近打开栏的数据：recentOpens(store) 的那一份 */
+  /** Recently-opened column data: the recentOpens(store) copy. */
   recents?: RecentOpen[]
   onOpenRecent?: (item: RecentOpen) => void
-  /** 从最近打开里移除一条（节点只清最近时间，本地文件只移出列表，都不删本体） */
+  /** Remove one entry from recently opened (node clears only the recent time; local file only leaves the list; neither deletes the body). */
   onRemoveRecent?: (item: RecentOpen) => void
 }) {
-  /** 那一列相对时间（「刚刚」→「3 分钟前」）要跟着真实时间走：时钟只订在这一页上 */
+  /** The relative-time column ('just now' → '3 min ago') must follow real time: the clock is subscribed only on this page. */
   const now = useClock(30_000)
-  /** 收藏按收藏时间倒序：这一栏是「快速入口」，刚收进来的排前面 */
+  /** Favorites in reverse favorite-time order: this column is a 'quick entry', freshly collected ones come first. */
   const favs = useMemo(() => [...favorites].sort((a, b) => b.at - a.at), [favorites])
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto p-6 text-center select-none animate-in fade-in duration-300">
-      {/* 整体上移：从上方一块留白（8vh）起步，不再垂直居中 */}
+      {/* Shifted up overall: start from a top margin (8vh), no longer vertically centered. */}
       <div className="flex w-full max-w-[680px] flex-col items-center pt-[8vh] pb-10">
-        {/* 应用标志：不带边框与底色，就是 logo 本身 */}
+        {/* App logo: no border or background, the logo itself. */}
         <Logo size={52} />
 
-        {/* 标题与副标题 */}
+        {/* Title and subtitle */}
         <h3 className="mt-4 text-[16px] font-medium tracking-wide text-ink-strong">
           {t('书卷未启 · 随思落墨')}
         </h3>
@@ -446,11 +461,12 @@ export function EmptyDoc({
           {t('点选左侧目录知识点开启研读，或通过下方快捷入口探索文件与网络。')}
         </p>
 
-        {/* 快捷操作组：图标加大、去掉边框与背景，悬停反馈落在图标与文字上。
-            四个入口**排成一行**（用户定的）：容器宽 680 时四张的说明文字都放得下，
-            更窄时说明自动折行、卡片等高，不会挤坏；小屏退回一列。
-            顺序也是用户定的：**新建目标 → 新建文件 → 本地文件 → 浏览网页**——
-            从「开一门课」到「写点东西」「收一份文件」「看一个网页」，正好是从大到小四件事 */}
+        {/* Quick-action group: icons larger, borderless and backgroundless; hover feedback on icon and
+            text. The four entries **sit in one row** (user decision): at 680px container width all four
+            hints fit; narrower, hints wrap automatically, cards stay equal height, no breakage; small
+            screens fall back to one column. The order is also user-set: **new goal → new file → local
+            file → browse web** — from 'start a course' to 'write something', 'collect a file', 'view a
+            web page', the four things in descending size */}
         <div className="mt-8 grid w-full grid-cols-1 gap-3 sm:grid-cols-4">
           {onNewGoal && (
             <QuickEntry
@@ -485,7 +501,7 @@ export function EmptyDoc({
           )}
         </div>
 
-        {/* 收藏 / 最近打开 两栏（用户定的：原侧栏的「最近打开」区挪到空白页上，上下排列，收藏在上、最近打开在下） */}
+        {/* Favorites / recently-opened two columns (user decision: the sidebar's 'recently opened' area moved to the blank page, stacked top-bottom, favorites above, recently opened below). */}
         <div className="mt-8 flex w-full flex-col gap-5 text-left">
           <BlankColumn title={t('收藏')} icon={<Star size={12} />}>
             {favs.length ? (
@@ -522,7 +538,7 @@ export function EmptyDoc({
           </BlankColumn>
         </div>
 
-        {/* 底部拖拽与快捷操作提示 */}
+        {/* Bottom drag-and-drop and quick-action hint */}
         <div className="mt-6 flex items-center gap-1.5 text-[11px] text-ink-faint">
           <Sparkles size={11} className="text-seal/70" />
           <span>{t('小提示：可直接拖动外部文档或图片至窗口中任意位置查看')}</span>
@@ -532,7 +548,7 @@ export function EmptyDoc({
   )
 }
 
-/** 空白页上的快捷入口：图标加大、无边框无底色，悬停时图标与文字一起染上印章色 */
+/** Quick entry on the blank page: larger icon, no border or background; on hover the icon and text take on the seal color together. */
 function QuickEntry({
   icon,
   label,
@@ -576,7 +592,7 @@ function QuickEntry({
   )
 }
 
-/** 空白页底部两栏共同的骨架：一枚小图标 + 栏名 + 内容（或空态说明） */
+/** Shared skeleton for the two bottom columns on the blank page: one small icon + column name + content (or empty-state note). */
 function BlankColumn({ title, icon, children }: { title: string; icon: ReactNode; children: ReactNode }) {
   return (
     <section className="min-w-0">
@@ -589,14 +605,15 @@ function BlankColumn({ title, icon, children }: { title: string; icon: ReactNode
   )
 }
 
-/** 栏空着时的一句话：说清「去哪儿攒」，而不是干摆一个空壳 */
+/** The one line shown when a column is empty: explains 'where to collect', rather than an empty shell. */
 function BlankColumnEmpty({ text }: { text: string }) {
   return <div className="px-2 py-2 text-[11px] leading-relaxed text-ink-faint/80">{text}</div>
 }
 
 /**
- * 收藏一行的紧凑版：侧栏 FavRow 的轻装（这里不打右键菜单、不拖拽，点一下就开）。
- * 图示与侧栏同一套：网页用站点图标，其余类型用类型图标——同一个东西在哪儿都长一样。
+ * Compact favorite row: the sidebar FavRow's lightweight version (no context menu here, no drag;
+ * one click opens). Icons match the sidebar set: web pages use the site icon, other types use the
+ * type icon — the same thing looks the same everywhere.
  */
 function FavoriteRow({ item, title, onOpen }: { item: FavoriteItem; title: string; onOpen?: () => void }) {
   return (

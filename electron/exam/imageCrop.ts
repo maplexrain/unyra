@@ -46,11 +46,11 @@ export interface BoundingBoxOptions {
 }
 
 /**
- * 将任意格式的 box 转换为图像像素级别的 { x, y, width, height }
- * 兼容：
- * - [ymin, xmin, ymax, xmax] (0~1000 范围，大模型常用格式)
- * - [ymin, xmin, ymax, xmax] (0~1 比例)
- * - [x, y, width, height] (绝对像素)
+ * Convert a box in any format to image-pixel { x, y, width, height }.
+ * Supported:
+ * - [ymin, xmin, ymax, xmax] (0~1000 range, common LLM format)
+ * - [ymin, xmin, ymax, xmax] (0~1 ratio)
+ * - [x, y, width, height] (absolute pixels)
  * - { x, y, width, height }
  * - { ymin, xmin, ymax, xmax }
  */
@@ -69,7 +69,7 @@ export function normalizeCropRect(
     const maxVal = Math.max(a, b, c, d)
 
     if (maxVal <= 1) {
-      // 0~1 比例的 [ymin, xmin, ymax, xmax]
+      // [ymin, xmin, ymax, xmax] in 0~1 ratio
       const ymin = Math.max(0, a * imgHeight)
       const xmin = Math.max(0, b * imgWidth)
       const ymax = Math.min(imgHeight, c * imgHeight)
@@ -79,7 +79,7 @@ export function normalizeCropRect(
       width = Math.max(1, xmax - xmin)
       height = Math.max(1, ymax - ymin)
     } else if (maxVal <= 1000) {
-      // 0~1000 范围的 [ymin, xmin, ymax, xmax] (大模型通用视觉检测格式)
+      // [ymin, xmin, ymax, xmax] in 0~1000 range (common LLM visual detection format)
       const ymin = Math.max(0, (a / 1000) * imgHeight)
       const xmin = Math.max(0, (b / 1000) * imgWidth)
       const ymax = Math.min(imgHeight, (c / 1000) * imgHeight)
@@ -89,7 +89,7 @@ export function normalizeCropRect(
       width = Math.max(1, xmax - xmin)
       height = Math.max(1, ymax - ymin)
     } else {
-      // 认为是 [x, y, width, height] 或 [xmin, ymin, xmax, ymax]
+      // Treat as [x, y, width, height] or [xmin, ymin, xmax, ymax]
       if (c > a && d > b && c <= imgWidth && d <= imgHeight) {
         // [xmin, ymin, xmax, ymax]
         x = a
@@ -122,7 +122,7 @@ export function normalizeCropRect(
     height = box.height
   }
 
-  // 边界约束
+  // Clamp to bounds
   x = Math.max(0, Math.min(imgWidth - 1, Math.round(x)))
   y = Math.max(0, Math.min(imgHeight - 1, Math.round(y)))
   width = Math.max(1, Math.min(imgWidth - x, Math.round(width)))
@@ -132,7 +132,7 @@ export function normalizeCropRect(
 }
 
 /**
- * 旋转 32 位 RGBA/BGRA 像素缓冲区（顺时针 90°、180°、270°）
+ * Rotate a 32-bit RGBA/BGRA pixel buffer (90°, 180°, 270° clockwise).
  */
 export function rotateBitmap(
   buffer: Buffer,
@@ -202,8 +202,8 @@ export function rotateBitmap(
 }
 
 /**
- * 在 32 位位图像素缓冲区上绘制醒目的矩形红框，用于大模型视觉裁切预检
- * 兼容 BGRA (Windows/macOS) 与 RGBA (Linux)
+ * Draw a prominent red rectangle on a 32-bit bitmap pixel buffer, for LLM visual crop pre-check.
+ * Supports BGRA (Windows/macOS) and RGBA (Linux).
  */
 export function drawBoundingBoxBitmap(
   buffer: Buffer,
@@ -219,12 +219,12 @@ export function drawBoundingBoxBitmap(
   const bIdx = isBgra ? 0 : 2
   const aIdx = 3
 
-  // 默认醒目红框：RGB(255, 0, 51)
+  // Default prominent red frame: RGB(255, 0, 51)
   const borderColor = options.borderColor ?? { r: 255, g: 0, b: 51, a: 255 }
-  // 内部微弱半透明淡红高亮：RGB(255, 0, 51)，透明度约 15%
+  // Faint semi-transparent light-red highlight inside: RGB(255, 0, 51), ~15% opacity
   const fillColor = options.fillColor ?? { r: 255, g: 0, b: 51, a: 38 }
 
-  // 线宽按图像尺寸自适应，最小 3px，最大 10px
+  // Line width adapts to image size: min 3px, max 10px
   const bw =
     options.borderWidth ??
     Math.max(3, Math.min(10, Math.round(Math.min(width, height) / 250)))
@@ -265,7 +265,7 @@ export function drawBoundingBoxBitmap(
 }
 
 /**
- * 顺时针旋转整张手写答卷图片（90°、180°、270°）并保存
+ * Rotate the whole handwritten answer sheet clockwise (90°, 180°, 270°) and save.
  */
 export async function rotateExamSheet(
   imagePath: string,
@@ -325,7 +325,7 @@ export async function rotateExamSheet(
 }
 
 /**
- * 生成带红色边框的裁切预检图，交由大模型审视是否存在截断或偏差
+ * Generate a crop pre-check image with a red border, for the LLM to review for truncation or offset.
  */
 export async function previewExamCropBox(
   imagePath: string,
@@ -349,7 +349,7 @@ export async function previewExamCropBox(
       return { ok: false, error: '无法读取源图片或图片已损坏' }
     }
 
-    // 若需要先旋转整张图（例如横置拍照转正）
+    // Rotate the whole image first if needed (e.g. upright a landscape photo)
     const rotation = (options?.sheetRotate || options?.rotate || 0) % 360
     if (rotation !== 0) {
       const size = image.getSize()
@@ -371,7 +371,7 @@ export async function previewExamCropBox(
       height: size.height,
     })
 
-    // 若图像长边超过 1600px，进行等比压缩，防止大模型视觉上下文超限
+    // If the long edge exceeds 1600px, scale down proportionally to keep the LLM visual context within limits
     const maxEdge = Math.max(size.width, size.height)
     if (maxEdge > 1600) {
       const scale = 1600 / maxEdge
@@ -395,7 +395,7 @@ export async function previewExamCropBox(
 
     const dataUrl = markedImage.toDataURL()
 
-    // 换算回标准 0~1000 范围的 [ymin, xmin, ymax, xmax] 供模型精细调优参考
+    // Convert back to standard 0~1000 range [ymin, xmin, ymax, xmax] for the model's fine-tuning reference
     const ymin = Math.round((rect.y / size.height) * 1000)
     const xmin = Math.round((rect.x / size.width) * 1000)
     const ymax = Math.round(((rect.y + rect.height) / size.height) * 1000)
@@ -414,7 +414,8 @@ export async function previewExamCropBox(
 }
 
 /**
- * 裁剪手写答案图片并存储到用户数据目录（支持顺时针旋转修正）
+ * Crop the handwritten answer image and store it in the user data directory (clockwise rotation
+ * correction supported).
  */
 export async function cropExamAnswerImage(
   imagePath: string,
@@ -438,7 +439,7 @@ export async function cropExamAnswerImage(
       return { ok: false, error: '无法读取源图片或图片已损坏' }
     }
 
-    // 若指定了先旋转整图
+    // If rotating the whole image first was specified
     if (options?.sheetRotate && options.sheetRotate % 360 !== 0) {
       const initialSize = image.getSize()
       const raw = image.toBitmap()

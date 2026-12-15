@@ -1,5 +1,6 @@
 /**
- * useTerminalKeyNav: 集成终端键盘导航、Tab补全轮换、历史翻滚与行内光标联动 Hook。
+ * useTerminalKeyNav: hook integrating terminal keyboard navigation, Tab-completion cycling,
+ * history scrolling and in-line caret sync.
  */
 
 import { useRef, type Dispatch, type SetStateAction } from 'react'
@@ -25,7 +26,7 @@ export function useTerminalKeyNav({
   onClearScreen,
   onBlur,
 }: UseTerminalKeyNavParams) {
-  // Tab 补全循环状态跟踪
+  // Track Tab completion cycle state
   const tabCycleRef = useRef<{
     tokenStart: number
     tokenEnd: number
@@ -39,7 +40,7 @@ export function useTerminalKeyNav({
   }
 
   const handleKeyDown = async (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    // 若当前正在执行前台命令，仅允许 Ctrl+C 中断，屏蔽其余输入
+    // If a foreground command is currently running, allow Ctrl+C interrupt only; block other input
     if (activeSession.runningPid) {
       if (e.ctrlKey && (e.key === 'c' || e.key === 'C')) {
         e.preventDefault()
@@ -48,7 +49,7 @@ export function useTerminalKeyNav({
       return
     }
 
-    // Escape: 将焦点从终端虚拟输入框转移出来，方便触发全局 Vim 命令输入框
+    // Escape: move focus out of the terminal virtual input, to make the global Vim command input easier to trigger
     if (e.key === 'Escape') {
       e.preventDefault()
       tabCycleRef.current = null
@@ -56,12 +57,12 @@ export function useTerminalKeyNav({
       return
     }
 
-    // Tab: 原生文件名与目录自动补全
+    // Tab: native filename and directory auto-completion
     if (e.key === 'Tab') {
       e.preventDefault()
       e.stopPropagation()
 
-      // 若处于轮换补全状态中，继续向后/向前轮换候选
+      // If in cycling-completion state, keep cycling candidates backward / forward
       if (tabCycleRef.current && tabCycleRef.current.candidates.length > 1) {
         const state = tabCycleRef.current
         const delta = e.shiftKey ? -1 : 1
@@ -82,7 +83,7 @@ export function useTerminalKeyNav({
         return
       }
 
-      // 首次触发 Tab 补全
+      // First Tab completion trigger
       const comp = await computeTabCompletions(
         activeSession.inputVal,
         activeSession.cursorPos,
@@ -113,10 +114,10 @@ export function useTerminalKeyNav({
       return
     }
 
-    // 非 Tab 键清空当前补全轮换状态
+    // Non-Tab keys clear the current completion cycle state
     tabCycleRef.current = null
 
-    // Ctrl+C: 如果页面有文字选区则放行复制；否则触发终端中断
+    // Ctrl+C: if the page has a text selection, let copy through; otherwise trigger terminal interrupt
     if (e.ctrlKey && (e.key === 'c' || e.key === 'C')) {
       const sel = window.getSelection()
       if (sel && !sel.isCollapsed) {
@@ -127,7 +128,7 @@ export function useTerminalKeyNav({
       return
     }
 
-    // Ctrl+L: 清屏
+    // Ctrl+L: clear screen
     if (e.ctrlKey && (e.key === 'l' || e.key === 'L')) {
       e.preventDefault()
       onClearScreen()
@@ -140,7 +141,7 @@ export function useTerminalKeyNav({
       return
     }
 
-    // Up: 历史向前
+    // Up: history backward
     if (e.key === 'ArrowUp') {
       e.preventDefault()
       if (activeSession.history.length === 0) return
@@ -159,7 +160,7 @@ export function useTerminalKeyNav({
       return
     }
 
-    // Down: 历史向后
+    // Down: history forward
     if (e.key === 'ArrowDown') {
       e.preventDefault()
       if (activeSession.history.length === 0 || activeSession.historyIdx < 0) return
@@ -185,7 +186,7 @@ export function useTerminalKeyNav({
       return
     }
 
-    // 左右键与 Home/End 实时同步行内光标
+    // Left / right keys and Home / End sync the in-line caret in real time
     if (e.key === 'ArrowLeft') {
       const nextPos = Math.max(0, activeSession.cursorPos - 1)
       setSessions((prev) =>

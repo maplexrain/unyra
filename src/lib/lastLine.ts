@@ -1,9 +1,11 @@
 /**
- * 从长正文里取最后一行，给「思考中 / work 正在做什么」这类单行预览用。
+ * Take the last line of a long body, used for one-line previews such as 'thinking / work in
+ * progress'.
  *
- * 末尾空白先剥掉——模型常以换行收尾，不剥的话「最后一行」永远是空的。
- * 只在末尾一个窗口里找，并最多留 240 字：思考正文可能是一条几十万字、没有换行的
- * 长串，整串参与排版会让浏览器为一个巨大的行盒算宽度，而可见的只有最后几十个字。
+ * Strip trailing whitespace first — models often end with a newline; otherwise the 'last line'
+ * is always empty. Only search within a trailing window, capped at 240 characters: a thinking
+ * body can be a huge single line with no breaks; laying it all out forces the browser to size a
+ * giant line box when only the last few dozen characters are visible.
  */
 const TAIL_KEEP = 240
 const TAIL_WINDOW = 4000

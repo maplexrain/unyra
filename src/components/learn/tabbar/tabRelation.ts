@@ -1,10 +1,11 @@
 /*
- * 这个文件负责：页签与页签之间的**知识图谱关系**——沿 store.edges 算两个节点的
- * 最短拓扑距离，再据此给一枚页签定性（父级 / 子级 / 同节点 / 无关）。
+ * This file owns the **knowledge-graph relation** between tabs: along store.edges, compute
+ * the shortest topological distance between two nodes, then classify a tab accordingly
+ * (parent / child / same node / unrelated).
  *
- * 吃这份结果的有两处：页签上的折角图标与悬停说明（TabStrip 的 TabItem）、
- * 右键菜单里的「关闭父级 / 子级 / 无关联」（TabBarMenu）。纯函数、无 React；
- * 两次 BFS 的结果按 edges + 基准节点缓存（WeakMap），菜单与栏共用一份。
+ * Two consumers: the corner icon and hover note on the tab (TabItem in TabStrip), and the
+ * context menu's 'close parent / child / unrelated' (TabBarMenu). Pure functions, no React;
+ * the two BFS results are cached by edges + base node (WeakMap), shared by menu and bar.
  */
 
 import type { LearnStore, LearnTab, TabRef } from '../../../learn/types'
@@ -13,9 +14,10 @@ import type { NodeEdge } from '../../../learn/v4/types'
 import { getEdges } from '../../../learn/v4/selectors'
 
 /**
- * 沿 store.edges 的有向边计算从 fromNodeId 到 toNodeId 的最短拓扑距离。
- * edge.from 为父级（上位节点），edge.to 为子级（下位节点）。
- * 相邻父子为 1，爷孙为 2，曾祖孙为 3，以此类推；若不可达则返回 null。
+ * Shortest topological distance from fromNodeId to toNodeId along the directed edges in
+ * store.edges. edge.from is the parent (upstream node), edge.to the child (downstream node).
+ * Adjacent parent-child is 1, grandparent-grandchild 2, great-grandparent 3, and so on; returns
+ * null if unreachable.
  */
 export function directedDistance(
   store: LearnStore,
@@ -26,7 +28,7 @@ export function directedDistance(
   const edges = getEdges(store)
   if (!edges.length) return null
 
-  // 建立邻接表索引，避免在 BFS 的每一步线性扫描全图边集
+  // Build an adjacency-list index to avoid a linear scan of the whole edge set on every BFS step
   const adj = new Map<string, string[]>()
   for (const edge of edges) {
     let list = adj.get(edge.from)
@@ -70,8 +72,9 @@ export function isTeachDocTab(ref: TabRef): boolean {
 }
 
 /**
- * 一次性计算基准节点与知识图谱中所有节点的拓扑关系距离。
- * 使用正向和反向邻接表各执行一次单源 BFS，时间复杂度 O(V + E)，避免对 N 个页签重复进行 2*N 次全图遍历。
+ * Compute the topological relation distance between the base node and every node in the
+ * knowledge graph in one pass. Run one single-source BFS each over the forward and reverse
+ * adjacency lists, O(V + E), avoiding 2*N full-graph traversals repeated for N tabs.
  */
 const distanceMapsCache = new WeakMap<
   readonly NodeEdge[],
@@ -116,7 +119,7 @@ export function buildDirectedDistanceMaps(
     rList.push(edge.from)
   }
 
-  // 1. 正向 BFS：从 baseNodeId 往下找子代（descendant）
+  // 1. Forward BFS: descend from baseNodeId to find descendants
   const descQueue: Array<[string, number]> = [[baseNodeId, 0]]
   const descVisited = new Set<string>([baseNodeId])
   while (descQueue.length > 0) {
@@ -133,7 +136,7 @@ export function buildDirectedDistanceMaps(
     }
   }
 
-  // 2. 反向 BFS：从 baseNodeId 往上找祖先（ancestor）
+  // 2. Reverse BFS: ascend from baseNodeId to find ancestors
   const ancQueue: Array<[string, number]> = [[baseNodeId, 0]]
   const ancVisited = new Set<string>([baseNodeId])
   while (ancQueue.length > 0) {
@@ -167,12 +170,12 @@ export function computeTabRelationWithMaps(
   const tNodeId = tabNodeId(targetTab.ref)
   if (!bNodeId || !tNodeId) return { kind: 'none', depth: 0 }
 
-  // 同一节点的外围页签（如大纲、笔记、试卷记录、超级文档等）
+  // Peripheral tabs of the same node (e.g. outline, notes, exam record, super doc)
   if (tNodeId === bNodeId) {
     return { kind: 'same-node', depth: 0 }
   }
 
-  // 跨节点箭头与层级仅适用于教学文档（TabRef 中的 kind === 'teach'）
+  // Cross-node arrows and levels apply only to teaching docs (kind === 'teach' in TabRef)
   if (!isTeachDocTab(targetTab.ref)) {
     return { kind: 'none', depth: 0 }
   }
@@ -201,23 +204,23 @@ export function computeTabRelation(
   const tNodeId = tabNodeId(targetTab.ref)
   if (!bNodeId || !tNodeId) return { kind: 'none', depth: 0 }
 
-  // 同一节点的外围页签（如大纲、笔记、试卷记录、超级文档等）
+  // Peripheral tabs of the same node (e.g. outline, notes, exam record, super doc)
   if (tNodeId === bNodeId) {
     return { kind: 'same-node', depth: 0 }
   }
 
-  // 跨节点箭头与层级仅适用于教学文档（TabRef 中的 kind === 'teach'）
+  // Cross-node arrows and levels apply only to teaching docs (kind === 'teach' in TabRef)
   if (!isTeachDocTab(targetTab.ref)) {
     return { kind: 'none', depth: 0 }
   }
 
-  // 上位节点（父级、爷级、曾祖等）：沿 edges 存在从 tNodeId 到 bNodeId 的路径
+  // Upstream node (parent, grandparent, great-grandparent, etc.): a path from tNodeId to bNodeId exists along edges
   const ancestorDist = directedDistance(store, tNodeId, bNodeId)
   if (ancestorDist !== null && ancestorDist > 0) {
     return { kind: 'parent', depth: Math.min(ancestorDist, 4) }
   }
 
-  // 下位节点（子级、孙级、曾孙等）：沿 edges 存在从 bNodeId 到 tNodeId 的路径
+  // Downstream node (child, grandchild, great-grandchild, etc.): a path from bNodeId to tNodeId exists along edges
   const descendantDist = directedDistance(store, bNodeId, tNodeId)
   if (descendantDist !== null && descendantDist > 0) {
     return { kind: 'child', depth: Math.min(descendantDist, 4) }

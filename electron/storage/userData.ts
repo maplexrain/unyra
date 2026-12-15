@@ -3,30 +3,30 @@ import path from 'node:path'
 
 let customUserDataDir: string | null = null
 
-/** 设置自定义用户数据目录（Web 服务端或脚本指定数据目录时使用） */
+/** Set a custom user data directory (used when a web server or script specifies the data dir) */
 export function setUserDataDir(dir: string): void {
   customUserDataDir = dir
 }
 
 /**
- * 获取当前用户数据目录。
+ * Get the current user data directory.
  *
- * 优先顺序：
- * 1. 自定义设置的目录（通过 setUserDataDir 或命令行传参）；
- * 2. Electron 运行时由 app.getPath('userData') 提供的路径；
- * 3. 独立 Node.js 运行时按操作系统规范回落（Win: %APPDATA%/unyra, Mac: ~/Library/Application Support/unyra, Linux: ~/.config/unyra）。
+ * Precedence:
+ * 1. Custom directory set (via setUserDataDir or a CLI argument);
+ * 2. The path provided by app.getPath('userData') in the Electron runtime;
+ * 3. Standalone Node.js runtime falls back per OS convention (Win: %APPDATA%/unyra, Mac: ~/Library/Application Support/unyra, Linux: ~/.config/unyra).
  */
 export function getUserDataDir(): string {
   if (customUserDataDir) return customUserDataDir
   try {
-    // 动态检查 Electron 运行时
+    // Check whether running in the Electron runtime
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const electron = require('electron')
     if (electron?.app?.getPath) {
       return electron.app.getPath('userData')
     }
   } catch {
-    // 处于纯 Node.js 服务端环境
+    // In a plain Node.js server environment
   }
 
   if (process.platform === 'win32') {

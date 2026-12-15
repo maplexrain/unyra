@@ -1,7 +1,9 @@
 /**
- * 节点宇宙新手教学假数据：
- * 仅在新手教学模式开启时注入画布展示，教学结束后立即清除并恢复用户真实数据。
- * 展示核心学习网络全貌：入口文档、归纳卡、子文档、试卷测验、便笺笔记及实况视频。
+ * Node-universe onboarding tutorial mock data:
+ * injected into the canvas only while tutorial mode is on; cleared right after the
+ * tutorial and the user's real data restored. Shows the core learning network at a
+ * glance: entry document, summary card, subdocuments, exam papers, note cards and live
+ * videos.
  */
 
 import { CARD_H, type HeightOf } from '../../../learn/structure'
@@ -102,7 +104,7 @@ export const tourMockHeightOf: HeightOf = (node: { uuid: string; kind: string })
   return CARD_H
 }
 
-/** 获取教学假数据画布视图 */
+/** Get the tutorial mock-data canvas view */
 export function getTourMockCanvas(): CanvasView {
   return {
     cards: TOUR_MOCK_CARDS,
@@ -111,7 +113,7 @@ export function getTourMockCanvas(): CanvasView {
   }
 }
 
-/** 教学开启时计算的最佳居中相机视角 */
+/** Best centered camera view computed while the tutorial is on */
 export function getTourCamera(
   containerW: number,
   containerH: number,
@@ -119,7 +121,7 @@ export function getTourCamera(
   const w = containerW || 1200
   const h = containerH || 700
   const zoom = Math.min(Math.max(w / 1750, 0.58), 0.85)
-  // 假数据中心大致在 x: 880, y: 240
+  // Mock data center is roughly at x: 880, y: 240
   return {
     x: Math.round(w / 2 - 880 * zoom),
     y: Math.round(h / 2 - 240 * zoom),

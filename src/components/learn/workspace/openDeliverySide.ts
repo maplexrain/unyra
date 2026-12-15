@@ -1,11 +1,15 @@
 /**
- * 聊天交付项的打开动作：**先把页签栏转成副栏形态，再把交付物开进去**。
+ * Open action for chat delivery items: **turn the tab bar into a side pane first, then open
+ * the deliverable into it**.
  *
- * 用户 2026-12-07 更正了 12-02 的口径：点交付卡片不是「在当前栏里开一枚普通页签」，
- * 而是让聊天页留在左边、交付物在右边副栏里打开。具体开法复用 openIntoSidePane：
- * 先照常打开并激活目标页签，再把全局激活还原聊天页，最后把这枚页签交给副栏。
+ * The user corrected the 12-02 scheme on 2026-12-07: clicking a delivery card is not 'open a
+ * normal tab in the current pane'; the chat page stays on the left and the deliverable opens
+ * in the right side pane. The open path reuses openIntoSidePane: open and activate the target
+ * tab as usual, restore global activation to the chat page, then hand that tab to the side
+ * pane.
  *
- * 找不到聊天页（例如交付卡片被别的宿主复用）时不硬造副栏，退回普通打开。
+ * If the chat page cannot be found (e.g. the delivery card is reused by another host), do not
+ * force a side pane; fall back to a normal open.
  */
 import { groupOf } from '../../../learn/groups'
 import type { LearnStore } from '../../../learn/types'
@@ -14,7 +18,7 @@ import { openIntoSidePane, type SidePaneIO } from './openIntoSidePane'
 export function openDeliveryInSidePane(
   io: SidePaneIO,
   args: {
-    /** 聊天页所在的格子；不传时用当前焦点格 */
+    /** The pane holding the chat page; defaults to the currently focused pane when omitted */
     groupId?: string
     open: () => void
   },

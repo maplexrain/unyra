@@ -1,8 +1,8 @@
 /**
- * 页签日志四 api 与等待/直译入口 IPC：browser.logs / logDetail / record / fetch
- * （环形缓冲的查询、条目详情、录制水位、页面上下文固定函数 fetch：{ reqId } 重放 +
- * toTmp 全文），外加 browser.waitFor（固定谓词轮询）与 web:fastTranslate 入口
- * （核心在 sessionTranslate）。
+ * Tab-log four APIs and the wait / direct-translation entry IPC: browser.logs / logDetail / record /
+ * fetch (ring buffer query, entry details, recording level, page-context fixed-function fetch:
+ * { reqId } replay + toTmp full text), plus browser.waitFor (fixed-predicate polling) and the
+ * web:fastTranslate entry (core in sessionTranslate).
  */
 import { ipcMain } from 'electron'
 import type {
@@ -29,9 +29,10 @@ import {
 import { cdp, ensureDebugger, guestOf, logBuffers, netInflight, recMarks } from './sessionCdp'
 import { fastTranslateCore } from './sessionTranslate'
 
-/** browser.fetch 在页面上下文跑的固定函数：参数是值（JSON 注入），函数体是死的——
- *  与 DOM_OPS 同一条纪律，没有任意 JS 的口子。credentials: 'include' 是「以这个页签
- *  登录态的身份」语义；同源 API 调用无 CORS 问题，跨域照样受页面自己的 CORS 约束。 */
+/** Fixed function browser.fetch runs in the page context: arguments are values (JSON-injected), the
+ *  body is fixed — same rule as DOM_OPS, no arbitrary JS hole. credentials: 'include' means "as this
+ *  tab's logged-in identity"; same-origin API calls have no CORS issue; cross-origin still follows
+ *  the page's own CORS constraints. */
 const PAGE_FETCH_FN =
   'async function (spec) {' +
   '  const ctrl = new AbortController();' +
@@ -59,7 +60,7 @@ const PAGE_FETCH_FN =
   '  }' +
   '}'
 
-/** 日志查询与直发请求的四个通道（browser.logs / logDetail / fetch / record） */
+/** The four channels for log queries and direct requests (browser.logs / logDetail / fetch / record) */
 export function registerLogIpc(): void {
   ipcMain.handle('web:logs', (_e, wcId: number, opts: unknown): WebLogsResult => {
     const buf = logBuffers.get(Number(wcId))
@@ -76,7 +77,7 @@ export function registerLogIpc(): void {
       if (!detail) {
         return { error: '缓冲里没有这条（太旧被挤掉了，或条目号不对）——api.browser.logs 重拿现行清单' }
       }
-      // 响应体按缓冲里存的回；不够长再向页面现查一次（缓冲淘汰后查不回，尽力而为）
+      // Return the body as stored in the buffer; if too short, query the page once more live (after buffer eviction it cannot be retrieved; best effort)
       const maxBody = (() => {
         const v = (opts as { maxBody?: unknown } | null | undefined)?.maxBody
         return typeof v === 'number' && Number.isFinite(v) ? Math.min(Math.max(Math.floor(v), 200), WEB_LOG_DETAIL_BODY_MAX) : WEB_LOG_DETAIL_BODY_MAX
@@ -102,12 +103,12 @@ export function registerLogIpc(): void {
                 }
               }
             } catch {
-              /* 页面变了/体已被回收：保留缓冲里那份（可能没有） */
+              /* Page changed / body reclaimed: keep the copy in the buffer (may be absent) */
             }
           }
         }
-        // 详情瘦身（实测教训：GraphQL 的全量 URL 单条 3000+ 字符，agent 只是想拿个地址）：
-        // 头每值截 500；补一个「host + 路径 + 参数名」的短形态，全量 url 仍在
+        // Slim down details (lesson from production: a full GraphQL URL runs 3000+ chars per entry, while the agent only wants an address):
+        // Truncate each header value to 500; add a short "host + path + param names" form; the full url stays
         const headers = detail.requestHeaders as Record<string, string> | undefined
         if (headers) {
           const trimmed: Record<string, string> = {}
@@ -118,7 +119,7 @@ export function registerLogIpc(): void {
           try {
             detail.urlPath = new URL(detail.url).host + apiPathKey(detail.url)
           } catch {
-            /* url 不合法就不补短形态 */
+            /* Do not add the short form if the url is invalid */
           }
         }
       }
@@ -203,9 +204,11 @@ export function registerLogIpc(): void {
           return { error: '页面里请求失败：拿不到响应' }
         }
         /*
-         * **请求级失败不抛异常**：没拿到响应（CSP/CORS/超时/中止）回值 { status:0, failed, reason }，
-         * agent 按值分支；只有参数/页签类错误才走上面的 error（抛给 execute）。
-         * 实测教训：跨域被拒时 throw 会把整批 execute 连带已成功的结果一起带走。
+         * **Request-level failures do not throw**: when no response is obtained (CSP/CORS/timeout/abort),
+         * return { status:0, failed, reason } and the agent branches on the value; only argument/tab
+         * errors go through the error above (thrown to execute).
+         * Lesson from production: throwing on cross-origin rejection drags the whole execute batch
+         * down along with already-successful results.
          */
         if (v.error) {
           const reason = String(v.error)
@@ -225,7 +228,7 @@ export function registerLogIpc(): void {
         const offset = typeof req.offset === 'number' && Number.isFinite(req.offset)
           ? Math.min(Math.max(Math.floor(req.offset), 0), Math.max(text.length - 1, 0))
           : 0
-        // offset 越过末尾不再静默回空：带一句说明（实测教训：agent 以为分段坏了白试一轮）
+        // An offset past the end no longer returns empty silently: include an explanatory note (lesson: the agent assumed paging was broken and wasted a turn retrying)
         const pastEnd = offset >= text.length
         const body = pastEnd ? '' : text.slice(offset, offset + maxBody)
         const nextOffset = offset + body.length < text.length ? offset + body.length : undefined
@@ -258,9 +261,9 @@ export function registerLogIpc(): void {
     },
   )
 
-  // 等条件成立（browser.waitFor）：「wait 一下、再取一次、还是空」循环的替代品。
-  // 谓词全是固定原语——selector/text/url 在页面里跑固定表达式，networkIdle 数挂起台账，
-  // agent 传不进自由 JS。250ms 轮询到成立或超时，超时回执带页面现状（url）供判断下一步。
+  // Wait until a condition holds (browser.waitFor): replacement for the "wait, fetch once more, still empty" loop.
+  // Predicates are all fixed primitives — selector/text/url run fixed expressions in the page, networkIdle counts the pending ledger,
+  // the agent cannot pass free JS. Poll every 250ms until satisfied or timeout; the timeout receipt carries the current page state (url) for deciding the next step.
   ipcMain.handle('web:waitFor', async (_e, wcId: number, raw: unknown): Promise<WebWaitResult> => {
     const wc = guestOf(wcId)
     if (!wc) return { error: '这一页签的网页已经不在了' }
@@ -286,7 +289,7 @@ export function registerLogIpc(): void {
       try {
         return ensureDebugger(wc)
       } catch {
-        return null // DevTools 占着插槽：selector/text 等不了，load/url/networkIdle 照样能等
+        return null // DevTools holds the slot: selector/text cannot wait, but load/url/networkIdle still can
       }
     })()
     for (;;) {
@@ -300,7 +303,7 @@ export function registerLogIpc(): void {
           })
           if (r.result?.value === true) matched = 'selector'
         } catch {
-          /* 页面正在跳转的瞬间会失败：当作还没满足，下一拍再试 */
+          /* Fails during the moment the page navigates: treat as not satisfied yet, retry next tick */
         }
       }
       if (!matched && text && dbg) {
@@ -311,7 +314,7 @@ export function registerLogIpc(): void {
           })
           if (r.result?.value === true) matched = 'text'
         } catch {
-          /* 同上 */
+          /* Same as above */
         }
       }
       if (!matched && urlIncludes && wc.getURL().includes(urlIncludes)) matched = 'url'
@@ -344,7 +347,7 @@ function clampTimeout(v: unknown): number {
   return typeof v === 'number' && Number.isFinite(v) ? Math.min(Math.max(Math.floor(v), 1000), 60_000) : 15_000
 }
 
-/** 页面侧采文本上限：toTmp 全文模式把默认 64k 放宽（wrap 侧只在 toTmp 时设置） */
+/** Page-side text capture cap: the toTmp full-text mode relaxes the default 64k (the wrap side sets it only in toTmp) */
 function maxTextOf(req: WebPageFetchReq): number | undefined {
   return typeof req.maxText === 'number' && Number.isFinite(req.maxText)
     ? Math.min(Math.max(Math.floor(req.maxText), 65_536), 262_144)

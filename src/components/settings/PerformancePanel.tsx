@@ -1,10 +1,14 @@
 /**
- * 设置 → 性能：全链路性能监控与瓶颈实时诊断看板。
+ * Settings → Performance: full-chain performance monitoring and real-time bottleneck diagnosis
+ * dashboard.
  *
- * 职责：
- * 1. 实时监测核心性能指标（FPS、JS 堆内存、活跃 DOM 节点数、连续运行时长）；
- * 2. 深度跟踪可能引起卡顿的核心诱因（VFS 批处理消峰、结构画布视口裁剪、常驻页签 DOM 堆叠、缓存池）；
- * 3. 提供一键急救与优化工具（释放常驻 DOM、清理缓存池、强制回收）。
+ * Owns:
+ * 1. Real-time monitoring of core metrics (FPS, JS heap memory, active DOM node count,
+ *    continuous runtime);
+ * 2. Deep tracking of core causes that may cause jank (VFS batch smoothing, structure-canvas
+ *    viewport clipping, resident-tab DOM stacking, cache pool);
+ * 3. One-click rescue and optimization tools (release resident DOM, clear cache pool, force
+ *    reclaim).
  */
 
 import { useEffect, useRef, useState } from 'react'
@@ -29,7 +33,7 @@ import { getCanvasPerfStats } from '../learn/structure/StructureCanvas'
 import { clearResidentTabs, getResidentStats } from '../../learn/resident'
 import { clearCodeBlockCache } from '../../lib/codeHighlight'
 
-// 启动时刻打点
+// Startup timestamp marker
 const BOOT_TIME = Date.now()
 
 interface MemoryInfo {
@@ -78,7 +82,7 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
   const [residentStats, setResidentStats] = useState(() => getResidentStats())
   const [vfsCacheStats, setVfsCacheStats] = useState(() => vfsBus.getCacheStats())
 
-  // FPS 采样帧计数
+  // FPS sample frame count
   const frameCountRef = useRef(0)
   const lastFpsTimeRef = useRef(performance.now())
 
@@ -99,7 +103,7 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
     return () => cancelAnimationFrame(animId)
   }, [])
 
-  // 1 秒定时刷新综合指标
+  // 1-second periodic refresh of combined metrics
   useEffect(() => {
     const updateMetrics = () => {
       if (typeof document !== 'undefined') {
@@ -118,14 +122,14 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
     return () => clearInterval(timer)
   }, [])
 
-  // 一键释放常驻页签 DOM
+  // One-click release of resident tab DOM
   const handleClearResidentTabs = () => {
     clearResidentTabs()
     setResidentStats(getResidentStats())
     onToast(t('已释放后台常驻页签，隐藏 DOM 节点已回收'))
   }
 
-  // 一键清空内存缓存
+  // One-click clear of memory cache
   const handleClearCaches = () => {
     clearCodeBlockCache()
     vfsBus.clearAllCache()
@@ -133,23 +137,23 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
     onToast(t('已清空代码高亮与 VFS 内存缓存'))
   }
 
-  // 软重载
+  // Soft reload
   const handleReload = () => {
     if (typeof window !== 'undefined') {
       window.location.reload()
     }
   }
 
-  // 健康度评估状态
+  // Health evaluation state
   const fpsStatus = fps >= 50 ? 'good' : fps >= 30 ? 'warn' : 'bad'
   const domStatus = domCount < 4000 ? 'good' : domCount < 8000 ? 'warn' : 'bad'
   const memStatus = !memory ? 'good' : memory.percent < 60 ? 'good' : memory.percent < 85 ? 'warn' : 'bad'
 
   return (
     <div className={pane(5, true)}>
-      {/* 顶部实时健康度雷达卡片 */}
+      {/* Top real-time health radar card */}
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {/* 1. FPS 实时帧率 */}
+        {/* 1. FPS real-time frame rate */}
         <div className="flex flex-col border-t border-line/50 pt-3">
           <div className="flex items-center justify-between text-ink-soft">
             <span className="text-[12px] font-medium">{t('实时帧率')}</span>
@@ -176,7 +180,7 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
           </div>
         </div>
 
-        {/* 2. JS 堆内存 */}
+        {/* 2. JS heap memory */}
         <div className="flex flex-col border-t border-line/50 pt-3">
           <div className="flex items-center justify-between text-ink-soft">
             <span className="text-[12px] font-medium">{t('JS 堆内存')}</span>
@@ -206,7 +210,7 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
           </div>
         </div>
 
-        {/* 3. 活跃 DOM 节点数 */}
+        {/* 3. Active DOM node count */}
         <div className="flex flex-col border-t border-line/50 pt-3">
           <div className="flex items-center justify-between text-ink-soft">
             <span className="text-[12px] font-medium">{t('DOM 节点总数')}</span>
@@ -233,7 +237,7 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
           </div>
         </div>
 
-        {/* 4. 连续运行时间 */}
+        {/* 4. Continuous uptime */}
         <div className="flex flex-col border-t border-line/50 pt-3">
           <div className="flex items-center justify-between text-ink-soft">
             <span className="text-[12px] font-medium">{t('连续运行时间')}</span>
@@ -255,7 +259,7 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
         </div>
       </section>
 
-      {/* 核心卡顿原因深度监测看板 */}
+      {/* Deep monitor board for core jank causes */}
       <section className="flex flex-col gap-3 border-t border-line/60 pt-4">
         <h3 className="text-[14px] font-bold text-ink-strong flex items-center gap-2">
           <Zap size={16} className="text-seal" />
@@ -263,7 +267,7 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
         </h3>
 
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {/* A. VFS 文件事件与微批处理消峰 */}
+          {/* A. VFS file events and micro-batch peak smoothing */}
           <div className="flex flex-col justify-between border-t border-line/50 pt-3">
             <div>
               <div className="flex items-center justify-between">
@@ -296,7 +300,7 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
             </div>
           </div>
 
-          {/* B. 结构画布视口裁剪状态 */}
+          {/* B. Structure canvas viewport culling state */}
           <div className="flex flex-col justify-between border-t border-line/50 pt-3">
             <div>
               <div className="flex items-center justify-between">
@@ -327,7 +331,7 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
             </div>
           </div>
 
-          {/* C. 常驻页签负荷监控 */}
+          {/* C. Resident tab load monitor */}
           <div className="flex flex-col justify-between border-t border-line/50 pt-3">
             <div>
               <div className="flex items-center justify-between">
@@ -355,7 +359,7 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
             </div>
           </div>
 
-          {/* D. 全局内存缓存池 */}
+          {/* D. Global memory cache pool */}
           <div className="flex flex-col justify-between border-t border-line/50 pt-3">
             <div>
               <div className="flex items-center justify-between">
@@ -389,7 +393,7 @@ export function PerformancePanel({ onToast }: { onToast: (msg: string) => void }
         </div>
       </section>
 
-      {/* 性能急救与快速恢复工具箱 */}
+      {/* Performance first-aid and quick-recovery toolbox */}
       <section className="flex flex-col gap-3 border-t border-line/60 pt-4">
         <h3 className="text-[14px] font-bold text-ink-strong flex items-center gap-2">
           <Sparkles size={16} className="text-seal" />

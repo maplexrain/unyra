@@ -1,5 +1,6 @@
 /**
- * 内置浏览器历史记录管理：存储在 localStorage，供地址栏实时搜索与自动补全。
+ * Built-in browser history management: stored in localStorage, for address-bar live
+ * search and autocomplete.
  */
 
 export interface WebHistoryEntry {
@@ -24,7 +25,7 @@ function getStorage(): Storage | null {
   return null
 }
 
-/** 读取全部历史记录（按最近访问倒序） */
+/** Read all history entries (most recent visit first) */
 export function loadWebHistory(): WebHistoryEntry[] {
   try {
     const storage = getStorage()
@@ -47,18 +48,18 @@ export function loadWebHistory(): WebHistoryEntry[] {
   }
 }
 
-/** 保存历史记录到 localStorage */
+/** Persist history to localStorage */
 function saveWebHistory(entries: WebHistoryEntry[]): void {
   try {
     const storage = getStorage()
     if (!storage) return
     storage.setItem(STORAGE_KEY, JSON.stringify(entries.slice(0, MAX_HISTORY_ENTRIES)))
   } catch {
-    // 忽略存储超额异常
+    // Ignore storage-quota-exceeded errors
   }
 }
 
-/** 记录一次访问或更新标题/图标 */
+/** Record a visit or update title/icon */
 export function recordWebHistory(url: string, title?: string, favicon?: string): void {
   const trimmedUrl = url.trim()
   if (!trimmedUrl || !/^https?:\/\//i.test(trimmedUrl)) return
@@ -76,7 +77,7 @@ export function recordWebHistory(url: string, title?: string, favicon?: string):
       lastVisited: now,
       visitCount: (existing.visitCount || 1) + 1,
     }
-    // 移到最前
+    // Move to the front
     list.splice(existingIndex, 1)
     list.unshift(updated)
   } else {
@@ -93,7 +94,7 @@ export function recordWebHistory(url: string, title?: string, favicon?: string):
   saveWebHistory(list)
 }
 
-/** 仅更新某个已存在网页的标题或图标（不重复累加 visitCount） */
+/** Update only an existing web page's title or icon (does not re-add visitCount) */
 export function updateWebHistoryMeta(url: string, meta: { title?: string; favicon?: string }): void {
   const trimmedUrl = url.trim()
   if (!trimmedUrl) return
@@ -117,7 +118,7 @@ export function updateWebHistoryMeta(url: string, meta: { title?: string; favico
   }
 }
 
-/** 根据输入关键词匹配历史记录 */
+/** Match history entries by the input keyword */
 export function searchWebHistory(query: string, maxResults = 8): WebHistoryEntry[] {
   const q = query.trim().toLowerCase()
   const list = loadWebHistory()
@@ -130,13 +131,13 @@ export function searchWebHistory(query: string, maxResults = 8): WebHistoryEntry
       return urlMatch || titleMatch
     })
     .sort((a, b) => {
-      // 优先前缀命中
+      // Prefix hit first
       const aUrlStarts = a.url.toLowerCase().startsWith(q) || a.url.toLowerCase().replace(/^https?:\/\//, '').startsWith(q)
       const bUrlStarts = b.url.toLowerCase().startsWith(q) || b.url.toLowerCase().replace(/^https?:\/\//, '').startsWith(q)
       if (aUrlStarts && !bUrlStarts) return -1
       if (!aUrlStarts && bUrlStarts) return 1
 
-      // 其次访问次数
+      // Then visit count
       if ((b.visitCount || 1) !== (a.visitCount || 1)) {
         return (b.visitCount || 1) - (a.visitCount || 1)
       }
@@ -145,19 +146,19 @@ export function searchWebHistory(query: string, maxResults = 8): WebHistoryEntry
     .slice(0, maxResults)
 }
 
-/** 删除单条历史记录 */
+/** Delete one history entry */
 export function removeWebHistoryEntry(url: string): void {
   const list = loadWebHistory().filter((x) => x.url !== url)
   saveWebHistory(list)
 }
 
-/** 清空全部历史记录 */
+/** Clear all history entries */
 export function clearAllWebHistory(): void {
   try {
     const storage = getStorage()
     if (!storage) return
     storage.removeItem(STORAGE_KEY)
   } catch {
-    // 忽略异常
+    // Ignore errors
   }
 }

@@ -1,6 +1,7 @@
 /**
- * 群聊「下一步建议」的发送载荷：从建议气泡所属消息找到发信 role，
- * 拼出「@建议者 + 用户那句话」。点击后的状态填充与发送仍由面板负责。
+ * The send payload for group 'next-step suggestions': find the sending role from the message
+ * the suggestion bubble belongs to, and compose '@suggester + the user's line'. State fill-in
+ * and sending after the click are still the panel's job.
  */
 import type { ChannelMessage } from '../../../agent/types'
 import type { AgentProfileId } from '../../../agent/agentProfile'

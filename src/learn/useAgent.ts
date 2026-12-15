@@ -1,18 +1,23 @@
 /**
- * useAgent 的**入口门面**：原本住在这里的巨型 hook（六单槽会话状态机 + 流式循环 +
- * 工具分发）已按职责拆进 useAgent/ 目录——
- * - hook.ts       useAgent 本体（发送 / 停止 / 工作流 / 手动与自动压缩 / ask 表单与实时账）
- * - slots.ts      会话分槽状态（streaming / running / pendingAsk / tps / liveUsage / work 实时槽）
- * - agentPrompt.ts 一轮的入口组装（用户消息 + 人格 / 格式 / 画像 补发）
- * - toolRig.ts    工具装配（沙箱基座、wf.invoke 排队、work 管理器、MCP、ask、交付登记……）
- * - streamLoop.ts 流式循环（runAgent 调用、token 账、缓存哨兵、流式槽更新）
- * - turnClose.ts  轮次收口（落库、清槽、工作流出队、压缩应用）
- * - freeTurn.ts   自由聊天的一轮
- * - queue.ts      等待队列（排队 / 撤回 / 立即发送 / 收口派发）
+ * useAgent's entry facade: the giant hook that used to live here (six-slot session state machine +
+ * streaming loop + tool dispatch) has been split by responsibility into the useAgent/ directory:
+ * - hook.ts          the useAgent body (send / stop / workflows / manual and auto compaction / ask
+ *   form and live account)
+ * - slots.ts         per-slot session state (streaming / running / pendingAsk / tps / liveUsage /
+ *   work live slots)
+ * - agentPrompt.ts   one-turn entry assembly (user message + persona / format / persona re-injection)
+ * - toolRig.ts       tool assembly (sandbox base, wf.invoke queueing, work manager, MCP, ask,
+ *   delivery registration, ...)
+ * - streamLoop.ts    streaming loop (runAgent call, token accounting, cache sentinel, streaming slot
+ *   updates)
+ * - turnClose.ts     turn close-out (persist, clear slots, workflow dequeue, apply compaction)
+ * - freeTurn.ts      one free-chat turn
+ * - queue.ts         wait queue (enqueue / withdraw / send now / close-out dispatch)
  *
- * 这几行是**入口不变的保证**：这些符号原先就从这个文件导出（路径与名字都没动），
- * 实现搬走之后在这里原样再导出一次——LearnWorkspace 与 scripts/tests 的探针照旧
- * 从 './learn/useAgent' 取，零改动。
+ * These lines guarantee an unchanged entry: these symbols were already exported from this file
+ * (paths and names untouched); after the implementation moved out, they are re-exported verbatim
+ * here — LearnWorkspace and the scripts/tests probes still import from './learn/useAgent' with no
+ * changes.
  */
 
 export { toChatHistory } from './agent/history'

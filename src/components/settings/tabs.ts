@@ -1,5 +1,6 @@
 /**
- * 这个文件负责：设置窗口的页签清单与「上次停在哪一页」的本地记忆（TABS / DEV_TAB / 存取页签）。
+ * This file owns the settings window's tab list and the local memory of 'which page was left
+ * on' (TABS / DEV_TAB / get-set tab).
  */
 
 import {
@@ -37,8 +38,9 @@ export interface SettingsTabItem {
 }
 
 /**
- * 上次停在哪一页：记在 localStorage。开发者分页只有解锁过才允许作为「上次的选择」
- * 回来——凭据没了（换机器、清了存储）就不能凭一个存下来的键绕过口令。
+ * Last page left on: stored in localStorage. The developer tab may return as 'last choice'
+ * only if unlocked — without credentials (machine swap, storage cleared) a persisted key must
+ * not bypass the password.
  */
 const TAB_STORAGE_KEY = 'moji:settings:tab'
 
@@ -60,7 +62,7 @@ export const saveTab = (key: TabKey): void => {
   try {
     localStorage.setItem(TAB_STORAGE_KEY, key)
   } catch {
-    // 存不下就算了：分页选择本来就是个「记得最好」的东西
+    // If it cannot be stored, let it go: the tab choice is a 'nice to remember' thing anyway
   }
 }
 
@@ -92,29 +94,29 @@ const ALL_TABS: SettingsTabItem[] = [
     label: '设计',
     icon: Layers,
   },
-  // 「输入」= 键盘与麦克风：改键、语音转文字。它们都是「怎么把话喂进这个应用」，
-  // 放在一起才找得到（教学模式那个开关在外观里，它管的是显示）
+  // 'Input' = keyboard and microphone: rebinding, speech-to-text. Both are 'how words are fed into this app',
+  // and grouping them together makes them findable (the tutoring-mode toggle lives in Appearance; it governs display)
   { key: 'input', label: '输入', icon: Keyboard },
-  // 「提醒」= 日程到点怎么叫人。它既不是外观也不是输入：声音是**约定被履行**的凭据，
-  // 与界面长什么样无关，所以单列一页（日程页底部还有一条紧凑入口，改的是同一份数据）
+  // 'Reminders' = how to call the person when a schedule time arrives. It is neither appearance nor input: sound is the proof that an agreement was kept,
+  // unrelated to how the interface looks, so it is its own page (a compact entry at the bottom of the schedule page edits the same data)
   { key: 'reminder', label: '提醒', icon: Bell },
-  // 「通知」= 智能体在后台发来消息时怎么叫人：提示音开关 / 音色 / 自定义音频。
-  // 与日程提醒分开：一份是「约定的时间到了」，一份是「有人找你了」。
+  // 'Notifications' = how to call the person when an agent messages in the background: alert-sound toggle / tone / custom audio.
+  // Separate from schedule reminders: one is 'the agreed time arrived', the other is 'someone is looking for you'.
   { key: 'notify', label: '通知', icon: BellRing },
-  // 「性能」= 实时监控帧率、JS堆内存、活跃DOM数与卡顿诱因排查
+  // 'Performance' = real-time monitoring of frame rate, JS heap memory, active DOM count and jank-cause diagnosis
   { key: 'performance', label: '性能', icon: Activity },
-  // 「窗口」与「存储」都是**全局**设置：跟机器走、不属于任何用户，
-  // 与前两项（跟着用户走、存在用户目录里）不是一回事，所以分开列在后面
+  // 'Window' and 'Storage' are both **global** settings: follow the machine, belong to no user,
+  // unlike the previous two (which follow the user, stored in the user directory), so they are listed separately afterward
   { key: 'window', label: '窗口', icon: AppWindow },
   { key: 'storage', label: '存储', icon: HardDrive },
   { key: 'migration', label: '数据迁移', icon: Database },
-  // 插件自成一类：用户插件跟着数据目录走（{root}/plugins/{uuid}/）。
-  // 这一页是插件管理列表；插件自己的配置页由插件注册，从顶栏「插件」打开。
+  // Plugins are their own category: user plugins follow the data directory ({root}/plugins/{uuid}/).
+  // This page is the plugin management list; a plugin's own config page is registered by the plugin, opened from the top-bar 'Plugins'.
   { key: 'plugins', label: '插件', icon: PlugZap },
-  // 更新：开关、手动检查、安装包与下载进度都在这儿。
-  // 顶栏那颗入口只在**下载完成之后**才出现，平时要问「有没有新版本」只能来这里
+  // Update: toggle, manual check, installer and download progress all live here.
+  // The top-bar entry appears **only after the download finishes**; ordinarily, to ask 'is there a newer version' you must come here
   { key: 'update', label: '更新', icon: RefreshCw },
-  // 版本号与「这份副本是谁的」都在这儿：出问题时用户能报出准确版本
+  // Version number and 'whose copy this is' both live here: when reporting a problem the user can state the exact version
   { key: 'about', label: '关于', icon: Info },
 ]
 
@@ -124,8 +126,8 @@ export const TABS: SettingsTabItem[] = isWeb()
 
 
 /**
- * 「开发者」分页不常驻：解锁过（凭据在 localStorage 里）或这次对标题三击过，
- * 它才会出现在左侧分页列表里。见 lib/devMode。
+ * The 'Developer' tab is not resident: it appears in the left tab list only if unlocked
+ * (credentials in localStorage) or the title was triple-clicked this session. See lib/devMode.
  */
 export const DEV_TAB: SettingsTabItem = {
   key: 'dev',

@@ -1,37 +1,40 @@
 /**
- * 启动耗时追踪。
+ * Startup timing trace.
  *
- * 为什么要专门有这么一小块：启动快慢是「感觉」，凭感觉优化只会优化错地方。
- * 打开它跑一次，就能看到时间到底花在哪一段——
+ * Why this small piece exists: startup speed is a "feeling", and optimizing by feeling only optimizes
+ * the wrong place. Turn it on and run once to see where the time actually went:
  *
- *   main:eval      Electron 引导 + 主进程整包的解析与求值（所有 import 都在这一步）
- *   main:ready     app ready（协议、托盘、IPC 注册都在它之前）
- *   main:window    窗口对象建好（还没加载页面）
- *   main:loadFile  页面 did-finish-load（渲染层脚本已跑完、bootApp 已经 await 过）
- *   main:shown     ready-to-show → 窗口真正显示（用户「看见东西」的时刻）
- *   渲染层的各段见 src/lib/startupTrace.ts，随 webContents 一起回传
+ *   main:eval      Electron bootstrap + parsing and evaluating the whole main-process bundle (all
+ *                  imports land in this step)
+ *   main:ready     app ready (protocol, tray, IPC registration all happen before it)
+ *   main:window    window object constructed (page not loaded yet)
+ *   main:loadFile  page did-finish-load (renderer scripts have finished; bootApp has been awaited)
+ *   main:shown     ready-to-show → window actually displayed (the moment the user "sees something")
+ *   renderer segments: see src/lib/startupTrace.ts, sent back with the webContents
  *
- * 默认完全不做事（一次 `process.env` 读取）。要看的时候把 MOJI_STARTUP_TRACE 指向一个文件：
+ * By default it does nothing at all (one `process.env` read). To inspect it, point MOJI_STARTUP_TRACE
+ * at a file:
  *
  *   $env:MOJI_STARTUP_TRACE="$PWD\startup.json"; npm start
- *   # 打包版：设好环境变量再启动 exe 即可
- *   # 加上 MOJI_STARTUP_TRACE_EXIT=1 会在写完之后自己退出（给 scripts/startup-trace.mjs 用）
+ *   # packaged build: set the env var then launch the exe
+ *   # add MOJI_STARTUP_TRACE_EXIT=1 to exit itself after writing (for scripts/startup-trace.mjs)
  *
- * 为什么是写文件而不是打印：Windows 上的 GUI 进程没有父控制台，stdout 抓不住；
- * 写成 JSON 还方便脚本读进来做「改进前 / 改进后」的对照。
+ * Why write a file instead of printing: GUI processes on Windows have no parent console, so stdout
+ * cannot be captured; writing JSON also lets scripts read it back for "before / after" comparison.
  */
 import { writeFileSync } from 'node:fs'
 
 export interface StartupMark {
-  /** 阶段名 */
+  /** Stage name */
   label: string
   /**
-   * performance.now() 读数。注意它的零点（performance.timeOrigin）**不是**进程启动时刻，
-   * 实测比进程启动晚约 70 ms（Electron 引导期间才建起 Node 的性能时间线），
-   * 所以它只能用来算**段与段之间**的差；要看「离用户双击过了多久」得用 wall。
+   * performance.now() reading. Note its zero point (performance.timeOrigin) is **not** process start;
+   * observed ~70 ms after process launch (Node's performance timeline is built during Electron
+   * bootstrap), so it can only measure **deltas between stages**; to see "how long since the user
+   * double-clicked", use the wall clock.
    */
   ms: number
-  /** 墙钟（Date.now()）：与外部观测脚本同一个时钟，能直接算出「相对进程创建」的时间 */
+  /** Wall clock (Date.now()): same clock as external observation scripts; can compute time "relative to process creation" directly */
   wall: number
 }
 
@@ -45,22 +48,22 @@ export function startupTraced(): boolean {
   return enabled
 }
 
-/** 打开追踪。必须在任何 lap 之前调用（main.ts 的第一件事） */
+/** Enable tracing. Must be called before any lap (first thing in main.ts) */
 export function initStartupTrace(): boolean {
   if (!target) return false
   enabled = true
-  // 第一笔就记在这里：能记到的最早时刻就是主进程模块求值的最后一行
+  // The first lap is recorded here: the earliest moment recordable is the last line of main-process module evaluation
   lap('main:eval')
   return true
 }
 
-/** 打一个点。没开追踪时什么也不做（调用点在热路径上也没有代价） */
+/** Record a lap. Does nothing when tracing is off (no cost even on hot-path call sites) */
 export function lap(label: string): void {
   if (!enabled) return
   marks.push({ label, ms: performance.now(), wall: Date.now() })
 }
 
-/** 渲染层回传的那一份（形状见 src/lib/startupTrace.ts），原样存着 */
+/** The copy sent back by the renderer (shape in src/lib/startupTrace.ts), stored verbatim */
 export function setRendererMarks(payload: unknown): void {
   if (!enabled || rendererMarks) return
   rendererMarks = payload
@@ -70,7 +73,7 @@ export function startupSpent(): number {
   return marks.length ? marks[marks.length - 1].ms : 0
 }
 
-/** 落盘。写失败就算了——为了测时间把应用弄挂是最蠢的失败模式 */
+/** Write to disk. A write failure is ignored — breaking the app just to measure time is the dumbest failure mode. */
 export function flushStartupTrace(note?: string): void {
   if (!enabled || flushed) return
   flushed = true

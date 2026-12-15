@@ -1,15 +1,15 @@
 /**
- * 响应式 VFS 总线（Reactive VFS Bus）。
+ * Reactive VFS bus.
  *
- * 核心机制：
- * 1. 0ms 乐观内存缓存（Read/Write-Through）；
- * 2. 基于 Hash 与时间戳的防回环拦截网（Anti-Echo Filter）；
- * 3. 实体级与路径级细粒度响应式订阅广播。
+ * Core mechanism:
+ * 1. 0ms optimistic in-memory cache (read/write-through);
+ * 2. Anti-echo interception net based on hash and timestamp;
+ * 3. Fine-grained reactive subscription broadcast at entity and path level.
  */
 import type { FileChangeEvent, FileChangeCallback } from './types'
 import { matchEntity, normalizeRelativePath } from './registry'
 
-/** 轻量快速字符串 Hash（用于防回环对比） */
+/** Lightweight fast string hash (for anti-echo comparison) */
 export function quickHash(str: string): string {
   let hash = 5381
   for (let i = 0; i < str.length; i++) {
@@ -26,13 +26,13 @@ interface RecentWrite {
 }
 
 export class ReactiveVfsBus {
-  /** 内存数据缓存：normalizedPath -> parsedData (LRU 封顶) */
+  /** In-memory data cache: normalizedPath -> parsedData (LRU capped) */
   private cache = new Map<string, unknown>()
 
-  /** 原始文本缓存：normalizedPath -> rawContent (LRU 封顶) */
+  /** Raw text cache: normalizedPath -> rawContent (LRU capped) */
   private rawCache = new Map<string, string>()
 
-  /** 内存缓存最大条目上限，防止长时间运行导致老生代内存膨胀 */
+  /** Max in-memory cache entry count, to avoid old-generation memory growth after long runs */
   private static readonly MAX_CACHE_ENTRIES = 300
 
   private setRawCacheEntry(norm: string, rawStr: string): void {
@@ -59,7 +59,7 @@ export class ReactiveVfsBus {
     }
   }
 
-  /** 获取当前 VFS 缓存指标 */
+  /** Get current VFS cache metrics */
   public getCacheStats(): { dataCount: number; rawCount: number; maxEntries: number } {
     return {
       dataCount: this.cache.size,
@@ -68,25 +68,25 @@ export class ReactiveVfsBus {
     }
   }
 
-  /** 手动清空所有内存缓存 */
+  /** Manually clear all in-memory caches */
   public clearAllCache(): void {
     this.cache.clear()
     this.rawCache.clear()
   }
 
-  /** 实体级订阅者：entityId -> Set<Callback> */
+  /** Entity-level subscribers: entityId -> Set<Callback> */
   private entityListeners = new Map<string, Set<FileChangeCallback>>()
 
-  /** 路径级精确订阅者：normalizedPath -> Set<Callback> */
+  /** Path-level exact subscribers: normalizedPath -> Set<Callback> */
   private pathListeners = new Map<string, Set<FileChangeCallback>>()
 
-  /** 全局通配订阅者 */
+  /** Global wildcard subscribers */
   private globalListeners = new Set<FileChangeCallback>()
 
-  /** 近期自发写入队列（用于防回环拦截） */
+  /** Recent self-write queue (for anti-echo interception) */
   private recentWrites: RecentWrite[] = []
 
-  /** 防回环时间窗口（毫秒） */
+  /** Anti-echo time window (ms) */
   private echoWindowMs = 3500
 
   constructor() {
@@ -94,7 +94,7 @@ export class ReactiveVfsBus {
   }
 
   /**
-   * 清理过期的防回环记录
+   * Clean up expired anti-echo records
    */
   private setupAutoPrune() {
     if (typeof setInterval !== 'undefined') {
@@ -111,7 +111,7 @@ export class ReactiveVfsBus {
   }
 
   /**
-   * 记录自发写入（打上防回环印记）
+   * Record a self-write (stamped with the anti-echo marker)
    */
   private recordSelfWrite(normPath: string, hash: string, txId: string) {
     this.recentWrites.push({
@@ -120,19 +120,19 @@ export class ReactiveVfsBus {
       timestamp: Date.now(),
       txId,
     })
-    // 保持队列体积紧凑
+    // Keep the queue compact
     if (this.recentWrites.length > 200) {
       this.recentWrites.shift()
     }
   }
 
   /**
-   * 判断某个变动事件是否属于自发写入的回声（Echo）
+   * Whether a change event is an echo of a self-write
    */
   public isEcho(rawPath: string, content?: string): boolean {
     const norm = normalizeRelativePath(rawPath)
     if (!content) {
-      // 无内容时按近期相同路径放行/拦截判断
+      // With no content, allow/intercept by the recent same path
       const now = Date.now()
       return this.recentWrites.some(
         (w) => w.path === norm && now - w.timestamp < 1200,
@@ -146,7 +146,7 @@ export class ReactiveVfsBus {
   }
 
   /**
-   * 订阅指定实体的所有文件变更
+   * Subscribe to all file changes of the given entity
    */
   public subscribeEntity<T = unknown>(
     entityId: string,
@@ -164,7 +164,7 @@ export class ReactiveVfsBus {
   }
 
   /**
-   * 订阅指定相对路径的精确变更
+   * Subscribe to exact changes of the given relative path
    */
   public subscribePath<T = unknown>(
     rawPath: string,
@@ -183,7 +183,7 @@ export class ReactiveVfsBus {
   }
 
   /**
-   * 订阅全局文件变更
+   * Subscribe to global file changes
    */
   public subscribeAll(callback: FileChangeCallback): () => void {
     this.globalListeners.add(callback)
@@ -193,7 +193,7 @@ export class ReactiveVfsBus {
   }
 
   /**
-   * 获取内存中已缓存的实体数据
+   * Get the entity data cached in memory
    */
   public getCached<T = unknown>(rawPath: string): T | undefined {
     const norm = normalizeRelativePath(rawPath)
@@ -201,7 +201,7 @@ export class ReactiveVfsBus {
   }
 
   /**
-   * 获取内存中已缓存的原始文本
+   * Get the raw text cached in memory
    */
   public getRawCached(rawPath: string): string | undefined {
     const norm = normalizeRelativePath(rawPath)
@@ -209,7 +209,7 @@ export class ReactiveVfsBus {
   }
 
   /**
-   * 解析文本为结构化数据
+   * Parse text into structured data
    */
   private parseContent<T>(content: string, format?: string, fallback?: () => T): T {
     if (format === 'json') {
@@ -223,7 +223,8 @@ export class ReactiveVfsBus {
   }
 
   /**
-   * 写入文件（同时打标自发凭证、更新乐观缓存并派发变更事件）
+   * Write a file (stamp the self-write token, update the optimistic cache, and dispatch the
+   * change event)
    */
   public async write<T = unknown>(
     rawPath: string,
@@ -260,11 +261,11 @@ export class ReactiveVfsBus {
     const hash = quickHash(rawStr)
     this.recordSelfWrite(norm, hash, txId)
 
-    // 0ms 乐观更新缓存
+    // Optimistically update the cache at 0ms
     this.setCacheEntry(norm, parsedData)
     this.setRawCacheEntry(norm, rawStr)
 
-    // 派发事件给本端订阅者
+    // Dispatch the event to local subscribers
     const event: FileChangeEvent<T> = {
       path: rawPath,
       relativePath: norm,
@@ -278,7 +279,7 @@ export class ReactiveVfsBus {
     }
     this.emit(event)
 
-    // 真正落盘
+    // Persist to disk for real
     try {
       if (typeof window !== 'undefined' && window.mojiNative?.files?.write) {
         const res = await window.mojiNative.files.write(rawPath, rawStr, {
@@ -293,7 +294,7 @@ export class ReactiveVfsBus {
   }
 
   /**
-   * 处理外界（Agent IPC / 磁盘 Watcher）传来的文件变动通知
+   * Handle file change notifications coming from outside (Agent IPC / disk watcher)
    */
   public notifyExternalChange(payload: {
     path: string
@@ -304,7 +305,7 @@ export class ReactiveVfsBus {
     const norm = normalizeRelativePath(payload.path)
     const content = payload.content
 
-    // 防回环拦截：如果是我们刚刚自己写出的同一内容，不进行无效的二次广播
+    // Anti-echo interception: if it is the same content we just wrote ourselves, skip the redundant second broadcast
     if (this.isEcho(norm, content)) {
       return
     }
@@ -341,10 +342,10 @@ export class ReactiveVfsBus {
   }
 
   /**
-   * 派发变更事件
+   * Dispatch the change event
    */
   private emit(event: FileChangeEvent): void {
-    // 1. 实体级监听器
+    // 1. Entity-level listeners
     if (event.entity) {
       const entitySet = this.entityListeners.get(event.entity.id)
       if (entitySet) {
@@ -358,7 +359,7 @@ export class ReactiveVfsBus {
       }
     }
 
-    // 2. 路径级监听器
+    // 2. Path-level listeners
     const pathSet = this.pathListeners.get(event.relativePath)
     if (pathSet) {
       for (const cb of pathSet) {
@@ -370,7 +371,7 @@ export class ReactiveVfsBus {
       }
     }
 
-    // 3. 全局监听器
+    // 3. Global listeners
     for (const cb of this.globalListeners) {
       try {
         cb(event)
@@ -381,7 +382,7 @@ export class ReactiveVfsBus {
   }
 
   /**
-   * 销毁或清空
+   * Destroy or clear
    */
   public clear(): void {
     this.cache.clear()
@@ -393,5 +394,5 @@ export class ReactiveVfsBus {
   }
 }
 
-/** 单例导出的默认 VFS 总线 */
+/** Default VFS bus exported as a singleton */
 export const vfsBus = new ReactiveVfsBus()

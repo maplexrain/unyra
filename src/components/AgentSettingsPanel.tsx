@@ -9,38 +9,41 @@ import { ApiDocsTab } from './agent-settings/ApiDocsTab'
 import { t } from '../i18n'
 
 /**
- * 超级导师设置。文档区的一枚页签，数据与全局设置分开（见 agent/settings）：
- * 全局设置管「模型与 API Key」，这里管「这个 Agent 自身具备哪些能力」。
+ * Super-mentor settings. A tab in the document area, data kept separate from global settings
+ * (see agent/settings): global settings own 'model and API key', this one owns 'which
+ * capabilities this Agent itself has'.
  *
- * 分页只剩三页——都是**用得上的东西**：
- * - 「记忆」：导师跨对话记下的东西——工作记忆（目标级）与长期记忆（跨目标）(Memory)。
- * - 「Execute API」：智能体能调用的那套 API 的签名手册。
- * - 「权限」：真实文件系统访问白名单与安全沙箱边界授权。
+ * Only three tabs remain — all **things actually used**:
+ * - 'Memory': what the mentor remembers across conversations — working memory (goal-level) and
+ *   long-term memory (cross-goal) (Memory).
+ * - 'Execute API': the signature manual for the API set the agent can call.
+ * - 'Permissions': real filesystem access whitelist and sandbox boundary authorization.
  *
- * 原先还有「对话（压缩阈值）/ 对外 MCP 服务 / 工具与上下文 / 开发者模式」四页：
- * 要么是没人配一次就不会再看的旋钮（压缩阈值），要么整套业务已经下线（对外 MCP 服务、
- * 上下文健康检测与前缀门禁），要么是调试开关寄生在这里（开发者模式）——一并删掉，
- * 不再留只在设置页里活着的那半个功能。
+ * Four tabs were removed earlier — 'chat (compression threshold) / external MCP service / tools
+ * and context / developer mode': either knobs nobody configures once and never looks at again
+ * (compression threshold), or whole features retired (external MCP service, context health
+ * check and prefix gate), or debug switches parasitic here (developer mode) — all deleted, no
+ * half-feature kept alive only in the settings page.
  */
 
 interface Props {
   settings: AgentSettings
   hasKey: boolean
-  /** 「提供商 · 模型」，说明这些设置作用在谁身上 */
+  /** 'Provider · model', showing who these settings apply to */
   model: string
   onChange: (next: AgentSettings) => void
-  /** 学习目标清单（记忆管理页用） */
+  /** Learning goal list (used by the memory management page) */
   goals?: LearningGoal[]
-  /** 记忆库：长期跨目标 + 工作按目标（见 learn/memory） */
+  /** Memory store: long-term cross-goal + working per-goal (see learn/memory) */
   memory?: MemoryStore
-  /** 当前目标：新建工作记忆时的默认归属 */
+  /** Current goal: default owner when creating a new working memory */
   activeGoalId?: string | null
   onMemoryCreate?: (input: MemoryInput) => void
   onMemoryUpdate?: (uuid: string, patch: MemoryPatch) => void
   onMemoryDelete?: (uuid: string) => void
   onMemoryClearWork?: (goalId: string) => void
   onToast?: (msg: string) => void
-  /** 左栏顶部的「常规 / 智能体」切换（由 SettingsPage 注入） */
+  /** The 'regular / agent' switch at the top of the left column (injected by SettingsPage) */
   sectionSwitch?: ReactNode
 }
 
@@ -53,7 +56,7 @@ const TABS: Array<{ key: TabKey; label: string; icon: typeof Brain }> = [
   { key: 'api-docs', label: 'Execute API', icon: BookOpen },
 ]
 
-/** 每一页抬头那句话（正文各自在里面再写细的） */
+/** The heading line on each page (the body goes into finer detail per page) */
 const TITLE: Record<TabKey, string> = {
   memory: '导师记忆管理 (Memory)',
   'api-docs': 'Execute API 文档',
@@ -62,10 +65,10 @@ const TITLE: Record<TabKey, string> = {
 const savedTab = (): TabKey => {
   try {
     const v = localStorage.getItem(TAB_KEY)
-    // 老版本存下来的是已删掉的分页（chat / serve / tools / dev）：不认识就回落到记忆
+    // Older versions stored now-deleted tabs (chat / serve / tools / dev): fall back to memory if unrecognized
     if (v === 'memory' || v === 'api-docs') return v
   } catch {
-    // localStorage 不可用时回落到第一页
+    // Fall back to the first page when localStorage is unavailable
   }
   return 'memory'
 }
@@ -74,7 +77,7 @@ const rememberTab = (key: TabKey): void => {
   try {
     localStorage.setItem(TAB_KEY, key)
   } catch {
-    // ignore
+    // Ignore the error
   }
 }
 
@@ -98,7 +101,7 @@ export default function AgentSettingsPanel({
     rememberTab(key)
   }
 
-  /** 记忆分页的徽标：每个 Agent 实体的长期与工作记忆 */
+  /** Memory tab badge: each Agent entity's long-term and working memory */
   const totalMemoryCount = Object.values(memory.personal ?? {}).reduce(
     (acc, p) =>
       acc + (p.long?.length ?? 0) + Object.values(p.work ?? {}).reduce((n, items) => n + items.length, 0),
@@ -107,10 +110,10 @@ export default function AgentSettingsPanel({
 
   return (
     <div className="settings-flat flex h-full min-h-0 w-full min-w-0 bg-paper">
-      {/* 左侧导航栏 */}
+      {/* Left navigation bar */}
       <nav className="flex w-[196px] shrink-0 flex-col gap-1 border-r border-line bg-paper-deep px-3 py-3.5 overflow-y-auto select-none">
         {sectionSwitch ? <div className="mb-1.5 shrink-0">{sectionSwitch}</div> : null}
-        {/* Tab 导航项 */}
+        {/* Tab nav item */}
         <div className="flex flex-col gap-1 pt-1">
           {TABS.map((tb) => {
             let badgeText: string | number | undefined
@@ -141,7 +144,7 @@ export default function AgentSettingsPanel({
           })}
         </div>
 
-        {/* 底部当前生效模型微卡片 */}
+        {/* Bottom current-active-model mini card */}
         <div className="mt-auto border-t border-line/60 pt-3">
           <div className="rounded-xl border border-line bg-card/60 p-2.5 shadow-2xs">
             <div className="flex items-center gap-1.5 text-[10px] font-medium text-ink-faint">
@@ -161,16 +164,16 @@ export default function AgentSettingsPanel({
         </div>
       </nav>
 
-      {/* 右侧内容展示区 */}
+      {/* Right content display area */}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        {/* 头部标题与自动保存状态 */}
+        {/* Header title and auto-save state */}
         <header className="flex shrink-0 items-center justify-between border-b border-line px-6 py-3.5 bg-paper">
           <div>
             <h2 className="text-[15px] font-bold text-ink-strong">{t(TITLE[tab])}</h2>
           </div>
         </header>
 
-        {/* 内容视图路由 */}
+        {/* Content view routing */}
         <div className={`settings-page-body ${tab === 'api-docs' ? 'flex-1 min-h-0 overflow-hidden' : 'flex-1 min-h-0 overflow-y-auto'}`}>
           {tab === 'memory' ? (
             <MemoryTab

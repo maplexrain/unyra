@@ -40,8 +40,9 @@ import {
 } from './agentWebTabs'
 
 /**
- * browser.* 的宿主实现（沙箱里 api.browser.* 的真身，见 agent/sandbox/types 的 BrowserOps）。
- * 涵盖网页页签生命周期（open / tabs / activate / close）与基础读写（index / text / inspect / click / fill / press / scroll）。
+ * Host implementation of browser.* (the real body of api.browser.* in the sandbox; see
+ * BrowserOps in agent/sandbox/types). Covers web tab lifecycle (open / tabs / activate / close)
+ * and basic read/write (index / text / inspect / click / fill / press / scroll).
  */
 export interface BrowserCapturedImage {
   dataUrl: string
@@ -52,20 +53,21 @@ export interface BrowserCapturedImage {
 export interface BrowserDeps {
   getLatest: () => LearnStore
   set: (s: LearnStore) => void
-  /** 开一个网页页签（url 在里面归一），回页签 id */
+  /** Open a web tab (url normalized inside); returns the tab id */
   openWebTab: (url: string) => string
   activateTab: (tabId: string) => void
   closeTab: (groupId: string, tabId: string, mode: 'self', opts?: { confirm?: boolean }) => void
-  /** web 页签的活信息（真标题/加载态）；每次渲染都是最新的一份 */
+  /** Live info for web tabs (real title / loading state); the latest copy on every render */
   webMeta: Record<string, WebTabMeta>
-  /** 在指定网页访客环境（guest）中执行 JavaScript 并获取返回值 */
+  /** Execute JavaScript in the given web guest environment (guest) and get the return value */
   execJs?: (tabId: string, script: string) => Promise<unknown>
   /**
-   * 打开 / 复用一枚 agent 浏览器页签（agentId 是作用域 id）。
-   * `revealed` 表示是否真的被放到副栏；非智能体页时静默落栏。
+   * Open / reuse one agent browser tab (agentId is the scope id).
+   * `revealed` says whether it was really placed in the side bar; for non-agent pages it lands
+   * silently.
    */
   openAgentWebTab?: (agentId: string, url: string) => { tabId: string; revealed: boolean }
-  /** 等页签挂上 guest；不接也能工作，只是 open 后立刻读写可能撞到尚未挂载 */
+  /** Wait for the tab to mount guest; it works without it, but read/write right after open may hit an unmounted state */
   waitAgentWebTabReady?: (tabId: string) => Promise<boolean>
 }
 
@@ -124,10 +126,12 @@ async function stitchSlicesToDataUrl(
 
 export function makeBrowserOps(deps: BrowserDeps, goalId?: string, owner?: AgentBrowserOwner): BrowserOps {
   /**
-   * agent 模式与“用户看网页”模式走的是同一批 docArea web 页签；agent 模式只多两道守门：
-   * 1. 只解析 `owner:'agent' && agentId === owner.agentId` 的页签；
-   * 2. open 出来的页签落进该 agent 的专属 webview 分区（见 WebPage / shared/agentWebScope）。
-   * 于是 browser.* 完全管不到用户网页，也管不到别的 agent。
+   * Agent mode and 'user viewing web' mode share the same batch of docArea web tabs; agent mode
+   * adds only two gates:
+   * 1. Only parse tabs with `owner:'agent' && agentId === owner.agentId`;
+   * 2. Tabs opened land in that agent's dedicated webview partition (see WebPage /
+   *    shared/agentWebScope).
+   * So browser.* cannot reach user web pages, nor other agents.
    */
   const agentMode = Boolean(owner)
   const agentId = owner?.agentId ?? ''
@@ -135,7 +139,7 @@ export function makeBrowserOps(deps: BrowserDeps, goalId?: string, owner?: Agent
   const titleOf = (tabId: string, ref: WebTabRef): string =>
     deps.webMeta?.[tabId]?.title ?? (ref.url ? hostOf(ref.url) : '（起始页）')
 
-  /** 用户网页页签：给 tabId 就查；不给就取焦点格正在看着的那个网页页签 */
+  /** User web tab: look up by tabId; without one, take the web tab the focus slot is currently viewing */
   const resolveUserTab = (tabId?: string): { tabId: string; ref: WebTabRef } => {
     const s = deps.getLatest()
     if (tabId) {
@@ -153,7 +157,7 @@ export function makeBrowserOps(deps: BrowserDeps, goalId?: string, owner?: Agent
     return { tabId: tab.id, ref: tab.ref }
   }
 
-  /** agent 页签：显式 id 必须是本作用域的；省略就取 activity 索引 / 焦点格 / 最新一枚 */
+  /** Agent tab: explicit id must belong to this scope; omitted -> activity index / focus slot / newest one */
   const resolveAgentTab = (tabId?: string): { tabId: string; ref: WebTabRef } => {
     const s = deps.getLatest()
     if (tabId) {
@@ -177,7 +181,7 @@ export function makeBrowserOps(deps: BrowserDeps, goalId?: string, owner?: Agent
   const resolveTarget = (tabId?: string): { tabId: string; ref: WebTabRef } =>
     agentMode ? resolveAgentTab(tabId) : resolveUserTab(tabId)
 
-  /** 在页面访客进程中执行代码并拿到返回值 */
+  /** Execute code in the page guest process and get the return value */
   const executeInPage = async <T>(tabId: string | undefined, fnCall: string): Promise<T> => {
     const script = buildRuntimeExecScript(fnCall)
     try {
@@ -209,10 +213,10 @@ export function makeBrowserOps(deps: BrowserDeps, goalId?: string, owner?: Agent
           return { dataUrl: img.toDataURL(), width: size.width, height: size.height }
         }
       } catch {
-        // 隐藏 / 未出帧时 capturePage 会抛或回空图，落到 CDP 兜底
+        // Hidden / not painted: capturePage throws or returns an empty image; fall back to CDP
       }
     }
-    // 隐藏 / 未出帧时 capturePage 会抛或回空图，走主进程 CDP 强制出一帧
+    // Hidden / not painted: capturePage throws or returns an empty image; force a frame via main-process CDP
     if (!isElectron() || !wv || typeof (wv as any).getWebContentsId !== 'function') return null
     const res = await native().web.capture((wv as any).getWebContentsId(), rect)
     return res.ok ? { dataUrl: res.dataUrl, width: res.width, height: res.height } : null
@@ -327,9 +331,10 @@ export function makeBrowserOps(deps: BrowserDeps, goalId?: string, owner?: Agent
         await new Promise((resolve) => setTimeout(resolve, opts.waitAfterMs))
       }
       /*
-       * target=_blank 由主进程拦下、推回渲染层，agent 页签会接回同一作用域（见 useTabOpening
-       * 的 onOpenTab）。这里比较前后页签集合，把新开的那枚回填给 openedTabId——两条路径
-       * （用户页签 / agent 页签）语义一致，不再有后台 session 分支。
+       * target=_blank is intercepted by the main process and pushed back to the renderer; the agent
+       * tab receives it back into the same scope (see onOpenTab in useTabOpening). Here the before and
+       * after tab sets are compared, and the newly opened one is filled back into openedTabId — the
+       * two paths (user tab / agent tab) share semantics, with no background session branch left.
        */
       const sAfter = deps.getLatest()
       const tabsAfter = sAfter.docArea.groups.flatMap((g) => g.tabs).map((t) => t.id)
@@ -412,7 +417,7 @@ export function makeBrowserOps(deps: BrowserDeps, goalId?: string, owner?: Agent
         return { ok: false, error: '未找到网页视图实例（页签可能未激活或未渲染）' }
       }
 
-      // 1. 准备截图会话：穿透 Shadow DOM、消除遮挡（anti-occlusion）、计算坐标尺寸
+      // 1. Prepare the capture session: penetrate Shadow DOM, remove occlusion (anti-occlusion), compute coordinates and size
       const prep = await executeInPage<{
         ok: boolean
         token?: string
@@ -437,7 +442,7 @@ export function makeBrowserOps(deps: BrowserDeps, goalId?: string, owner?: Agent
       const saveGoalId = goalId || s.goals?.[0]?.id
       const imgName = opts?.name || (prep.tag ? `DOM元素截图 [${prep.tag}]` : 'DOM元素长图')
 
-      // 2. 如果是 canvas 等原生直接产出无损图
+      // 2. If it is a canvas etc. that natively produces a lossless image
       if (prep.directDataUrl) {
         if (saveGoalId) {
           const saved = await saveScreenshot(deps.getLatest, deps.set, saveGoalId, prep.directDataUrl, imgName)
@@ -470,7 +475,7 @@ export function makeBrowserOps(deps: BrowserDeps, goalId?: string, owner?: Agent
         const viewportH = prep.viewportH || 800
         const isSingle = totalHeight <= viewportH || opts?.full === false
 
-        // 3. 单屏高度或不展开长图：单次捕获
+        // 3. Single-screen height or no long-image expansion: single capture
         if (isSingle) {
           const sliceInfo = await executeInPage<{
             ok: boolean
@@ -509,7 +514,7 @@ export function makeBrowserOps(deps: BrowserDeps, goalId?: string, owner?: Agent
           return { ok: true, url: 'webview:captured', width: prep.totalWidth, height: totalHeight, tag: prep.tag, slices: 1 }
         }
 
-        // 4. 多屏超长文章：分段滚动捕获并无缝拼接为长图
+        // 4. Multi-screen overlong article: segmented scroll capture, stitched seamlessly into a long image
         const slices: Array<{ dataUrl: string; width: number; height: number }> = []
         let currentOffsetY = 0
         const maxLoops = 60
@@ -526,7 +531,7 @@ export function makeBrowserOps(deps: BrowserDeps, goalId?: string, owner?: Agent
 
           if (!sliceInfo || !sliceInfo.ok) break
 
-          // 适度防抖等待页面渲染/懒加载
+          // Moderate debounce waiting for page render / lazy loading
           await new Promise((r) => setTimeout(r, 45))
 
           const nativeImg = await captureTarget(resolved, sliceInfo.rect)
@@ -580,7 +585,7 @@ export function makeBrowserOps(deps: BrowserDeps, goalId?: string, owner?: Agent
           slices: slices.length,
         }
       } finally {
-        // 确保无论成功失败，页面受阻样式和滚动位置 100% 还原
+        // Ensure that on success or failure, the page obstruction style and scroll position are restored 100%
         try {
           await executeInPage(pinnedId, `window.__agentCleanupElementCapture(${JSON.stringify(token)})`)
         } catch (e) {}

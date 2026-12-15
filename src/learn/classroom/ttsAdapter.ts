@@ -1,6 +1,7 @@
 /**
- * 对接宿主环境统一 TTS 系统的课堂音频适配器
- * 支持三句滑动窗口预加载（Preload Buffer），实现 0ms 延迟即时播放与音画精准同步
+ * Classroom audio adapter bridging the host environment's unified TTS system.
+ * Supports a three-sentence sliding-window preload (Preload Buffer) for instant
+ * 0ms-latency playback and precise audio/visual sync.
  */
 import { ttsManager } from '../../lib/tts/manager'
 import { cleanTextForSpeech } from '../../lib/tts/cleanText'
@@ -19,25 +20,25 @@ interface PreloadEntry {
 export class ClassroomTTSAdapter implements ITTSAdapter {
   private preloadCache = new Map<string, PreloadEntry>()
   private maxCacheSize = 12
-  /** 导出视频时，把课堂 TTS 音频接到同一个 WebAudio 图上，MediaRecorder 才能录到声音 */
+  /** On video export, wire the classroom TTS audio onto the same WebAudio graph so MediaRecorder can capture sound */
   private captureCtx: AudioContext | null = null
   private captureDest: MediaStreamAudioDestinationNode | null = null
   private captureSources = new Map<HTMLAudioElement, MediaElementAudioSourceNode>()
 
   /**
-   * 预加载指定文本的音频数据，填充三句话缓冲区
+   * Preload the audio data for the given text, filling the three-sentence buffer.
    */
   public async preload(text: string, _rate: number = 1.0): Promise<void> {
     const cleaned = cleanTextForSpeech(text)
     if (!cleaned) return
 
-    // 优先从持久化缓存尝试获取音频数据
+    // Try the persisted cache first for audio data
     const engineCfg = ttsEngineOf()
     const mode = loadCapabilities().tts.mode
     const voiceId = engineCfg?.voiceId ?? ''
     const key = await capsHashKey('tts', mode, voiceId, cleaned)
     
-    // 检查是否已经在 preloadCache 中
+    // Check whether it is already in preloadCache
     if (this.preloadCache.has(cleaned)) {
       return this.preloadCache.get(cleaned)!.readyPromise
     }
@@ -52,7 +53,7 @@ export class ClassroomTTSAdapter implements ITTSAdapter {
       readyPromise,
     }
 
-    // 维护缓存容量
+    // Maintain cache capacity
     if (this.preloadCache.size >= this.maxCacheSize) {
       const oldest = this.preloadCache.keys().next().value
       if (oldest) this.preloadCache.delete(oldest)
@@ -85,7 +86,7 @@ export class ClassroomTTSAdapter implements ITTSAdapter {
         this.routeCapture(audio)
       }
     } catch {
-      // 容错降级
+      // Fault-tolerant degradation
     } finally {
       resolveReady()
     }
@@ -94,8 +95,9 @@ export class ClassroomTTSAdapter implements ITTSAdapter {
   }
 
   /**
-   * 开始把 TTS 音频接到可录制的 MediaStream。
-   * 同一个 AudioContext 只建一次，避免重复导出时对同一个 <audio> 再次 createMediaElementSource 抛错。
+   * Start wiring TTS audio into a recordable MediaStream.
+   * The same AudioContext is created only once, so re-exporting does not call
+   * createMediaElementSource again on the same <audio> and throw.
    */
   public beginAudioCapture(): MediaStream | null {
     if (typeof window === 'undefined') return null
@@ -123,24 +125,24 @@ export class ClassroomTTSAdapter implements ITTSAdapter {
     return this.captureDest.stream
   }
 
-  /** 把某个预加载音频接入导出总线；重复调用是幂等的 */
+  /** Plug a preloaded audio into the export bus; repeated calls are idempotent */
   private routeCapture(audio: HTMLAudioElement): void {
     if (!this.captureCtx || !this.captureDest || this.captureSources.has(audio)) return
     try {
       const source = this.captureCtx.createMediaElementSource(audio)
       source.connect(this.captureDest)
-      // createMediaElementSource 会接管元素原有输出；再接回扬声器，导出时用户仍能听到
+      // createMediaElementSource takes over the element's original output; wiring back to the speaker keeps the user hearing it during export
       source.connect(this.captureCtx.destination)
       this.captureSources.set(audio, source)
     } catch {
-      // 老浏览器 / 已被别的上下文接管的元素：不影响正常播放，只是导出的视频没有这段声音
+      // Legacy browsers / elements already taken over by another context: normal playback is unaffected, only the exported video lacks this segment's sound
     }
   }
 
   public speak(text: string, rate: number = 1.0): TTSPlaybackHandle {    const cleaned = cleanTextForSpeech(text) || text
     const cachedEntry = this.preloadCache.get(cleaned)
 
-    // 若命中预加载的高性能音频缓冲
+    // If a preloaded high-performance audio buffer hits
     if (cachedEntry?.audio) {
       const audio = cachedEntry.audio
       let resolveFinished!: () => void
@@ -193,7 +195,7 @@ export class ClassroomTTSAdapter implements ITTSAdapter {
       }
     }
 
-    // 缺省回退到统一 ttsManager
+    // Default fallback to the unified ttsManager
     let hasEnded = false
     let resolveFn!: () => void
     let rejectFn!: (err: unknown) => void

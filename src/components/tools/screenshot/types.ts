@@ -38,7 +38,7 @@ export interface ArrowObject extends BaseObject {
   y1: number
   x2: number
   y2: number
-  /** 连接在非箭头端（起点 (x1, y1)）的带边框文本 */
+  /** Bordered label attached at the non-arrow end (start point (x1, y1)) */
   text?: string
 }
 

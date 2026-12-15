@@ -20,55 +20,56 @@ import { SideRail, RailButton } from './surface/SideRail'
 import { useAnnotHost } from './annotStatsHost'
 
 /**
- * 文档区左侧的悬浮工具条（垂直排列）——一格一套。
+ * Floating tool strip on the left of the document area (vertical) — one set per pane.
  *
- * 它锚定在**页签容器**上（GroupBody 的 relative 那一层），不属于编辑列：
- * 编辑列与预览列对调（:preview switch / 双击分割线）时它保持原位不动——
- * 它是**这一页的模式开关**（阅读 ↔ 编辑），不是编辑栏的一部分。
+ * It anchors to the **tab container** (GroupBody's relative layer), not to the editing column:
+ * when editing and preview columns swap (:preview switch / double-click divider), it stays
+ * put — it is this page's **mode switch** (read ↔ edit), not part of the edit bar.
  *
- * 它的让位（左列空间）也长在容器层：GroupBody 的正文盒按「画不画工具条」
- * 同一个条件（hasDocFloat）加 pl-[50px]，正文整体从它后面起排——分栏对调后
- * 最左那栏（编辑或预览）都不会被它压住，也不会剩一条无主的空列。
+ * Its reserved space (left-column gap) also lives at the container layer: GroupBody's body
+ * box adds pl-[50px] under the same condition ('whether the strip renders', hasDocFloat),
+ * and the body starts after it — after a column swap, neither leftmost column (edit or
+ * preview) is covered, and no ownerless empty column is left behind.
  *
- * 包含：阅读/编辑模式切换（同一枚页签就地切，图标反转显示目标动作）、
- * 分栏实时预览开关、Vim 模式卡片、关联节点、标题大纲（悬停向右弹出）。
- * 遵循严格直角规范（rounded-none）。
+ * Includes: read/edit mode toggle (same tab switches in place, icon inverted to show the
+ * target action), split-pane live preview toggle, Vim mode card, related nodes, and title
+ * outline (pops right on hover). Follows the strict square-corner spec (rounded-none).
  */
 
 interface Props {
-  /** 这一格用哪种视图（源码 / 预览）与能不能预览（md / html 才行） */
+  /** Which view this pane uses (source / preview) and whether preview is available (md / html only) */
   view: DocView
   previewable: boolean
-  /** 当前页签 id：注解统计按它分槽，一格只看见自己这份的标注 */
+  /** Current tab id: annotation stats are slotted by it; a pane sees only its own annotations */
   annotScope?: string
-  /** 预览不可用时的那句说明。「不能预览」有两种情形（文件类型不支持、笔记还是空的），得分开说 */
+  /** The message shown when preview is unavailable. 'Cannot preview' has two cases (unsupported file type, empty note) and must be stated separately */
   previewHint?: string
-  /** 当前页签的分栏预览状态键（与 LiveSplitPreview 的 storageKey 同一口径，见 GroupBody） */
+  /** Split-pane preview state key for the current tab (same convention as LiveSplitPreview's storageKey, see GroupBody) */
   previewKey?: string
   onSwitchView: (view: DocView) => void
   /**
-   * 眼前这份文档的大纲句柄槽（见 lib/outline 的 OutlineHandle）。
+   * Outline handle slot for the current document (see OutlineHandle in lib/outline).
    */
   outlineSlot?: { current: OutlineHandle | null }
-  /** 打开 Vim 配置文件页签 */
+  /** Open the Vim config file tab */
   onOpenVimConfig?: (path: string) => void
-  /** 记忆模式的文档键（教学文档才有）：按钮与 tip 都按它读写这份文档的状态 */
+  /** Memory-mode document key (teaching docs only): button and tip read/write this document's state by it */
   memoryKey?: string
-  /** 与当前节点关联的节点分类表（上级/下级/同级） */
+  /** Categorized nodes related to the current node (parent / child / sibling) */
   relations?: NodeRelations
-  /** 点击打开关联节点 */
+  /** Click to open the related node */
   onOpenRelation?: (ref: TabRef, item?: RelationItem) => void
-  /** 笔记源码格式（仅在笔记页签下存在） */
+  /** Note source format (exists only on the note tab) */
   noteFormat?: NoteFormat
-  /** 切换笔记源码格式 */
+  /** Switch the note source format */
   onChangeNoteFormat?: (fmt: NoteFormat) => void
 }
 
-/** 鼠标离开按钮/浮层后，再等这么久才算真离开：两段之间的空隙不该让浮层闪没 */
+/** After the pointer leaves the button/overlay, wait this long before treating it as truly left: a gap between the two must not make the overlay flash away */
 const LEAVE_GRACE_MS = 180
-/** 退场动画的时长（与 motion.css 的 moji-tip-out 一致）：播完才卸载 */
+/** Exit animation duration (matches moji-tip-out in motion.css): unmount only after it plays out */
 const HIDE_MS = 150
-/** 浮层开着时跟随「当前读到哪一节」的刷新节奏（activeIndex 变了才动） */
+/** While the overlay is open, follow the 'current section being read' refresh cadence (moves only when activeIndex changes) */
 const FOLLOW_MS = 300
 
 export default function DocFloat({
@@ -87,10 +88,11 @@ export default function DocFloat({
   onChangeNoteFormat,
 }: Props) {
   /**
-   * 浮层三态：closed（不挂载）→ open（展开）→ closing（退场动画中）→ closed。
+   * Overlay three states: closed (not mounted) → open (expanded) → closing (exit animation) →
+   * closed.
    */
   const [phase, setPhase] = useState<'closed' | 'open' | 'closing'>('closed')
-  /** 快照在打开那一刻取一次，开着的时候定时跟句柄对齐 */
+  /** Snapshot taken once at open; while open, periodically align with the handle */
   const [snap, setSnap] = useState<{ items: OutlineHandle['items']; activeIndex: number } | null>(null)
   const [vimEnabled, setVimEnabled] = useVimEnabled()
   const [vimTipOpen, setVimTipOpen] = useState(false)
@@ -100,7 +102,7 @@ export default function DocFloat({
   const timers = useRef<{ leave?: number; hide?: number; follow?: number }>({})
   const [relPhase, setRelPhase] = useState<'closed' | 'open' | 'closing'>('closed')
   const relTimers = useRef<{ leave?: number; hide?: number }>({})
-  /** 记忆模式开没开（按钮的按下态）：按文档键订阅，tip 里改范围/换种子时按钮一起跟 */
+  /** Whether memory mode is on (button pressed state): subscribed by document key; the button follows when the range/seed changes in the tip */
   const [memOn, setMemOn] = useState(() => (memoryKey ? loadMemoryMode(memoryKey).on : false))
   const [memTipOpen, setMemTipOpen] = useState(false)
   const memLeaveTimer = useRef<number | undefined>(undefined)
@@ -112,10 +114,10 @@ export default function DocFloat({
     })
   }, [memoryKey])
   const [splitPreviewOpen, setSplitPreviewOpen] = useState(false)
-  /** 这一份文档的标注（正文组件按页签槽注册，见 annotStatsHost）：undefined＝这枚页签没有可统计的载体 */
+  /** Annotations for this document (body components register by tab slot, see annotStatsHost): undefined = this tab has no countable carrier */
   const annotHost = useAnnotHost(annotScope)
 
-  // 点名广播只认眼前这份文档的键：键随页签换，订阅跟着换（换键那一帧旧订阅已退，不会串）
+  // The mention broadcast only recognizes the current document's key: the key switches with the tab, and the subscription follows (the old subscription has detached by the key-switch frame, no cross-talk)
   useEffect(() => {
     return subscribeEditorPreview((force, key) => {
       if (key !== undefined && key !== previewKey) return
@@ -169,7 +171,7 @@ export default function DocFloat({
     }, LEAVE_GRACE_MS)
   }
 
-  /** 走退场：先播收回动画，播完才把浮层从 DOM 里摘掉 */
+  /** Exit path: play the collapse animation first, remove the overlay from the DOM only after it ends */
   const beginClose = () => {
     if (timers.current.hide !== undefined) return
     if (timers.current.follow !== undefined) window.clearInterval(timers.current.follow)
@@ -242,12 +244,7 @@ export default function DocFloat({
 
   return (
     <SideRail variant="float" attrs={{ 'data-doc-float': '' }}>
-        {/*
-          1. 阅读模式 / 编辑模式切换按钮：
-          同一枚页签就地切模式（不再开对偶页签）——编辑态显示 Eye（切去阅读），
-          阅读态显示 Pencil（切去编辑）。媒体预览（图片 / 音频 / 视频 / PDF）
-          没有模式可言，整颗不出现。
-        */}
+        {/*           1. Read / edit mode toggle button:           the same tab switches mode in place (no longer opens a paired tab) — edit state shows           Eye (switch to read), read state shows Pencil (switch to edit). Media previews (image           / audio / video / PDF) have no mode, so the whole button does not appear.         */}
         {view !== 'media' && (
           <RailButton
             pressed={view === 'source'}
@@ -270,10 +267,11 @@ export default function DocFloat({
         )}
 
         {/*
-          注解统计：这一份文档身上所有标注（标记 / 注解 / 了解）的入口。
-          悬停弹 tip 列出全部（见 AnnotStatsTip），按钮上不带数字。
-          标注与「定位 / 修改 / 删除」都只有 NodeNote 拿得到，经 annotStatsHost 注册过来；
-          没有学习节点（本地文件）就没有标注可言，不出这枚。
+          Annotation stats: entry to every mark on this document (highlight / note / recall).
+          Hovering opens a tip listing them all (see AnnotStatsTip); the button itself shows
+          no count. Location / edit / delete are available only through NodeNote, registered
+          via annotStatsHost; with no learning node (local file) there are no annotations,
+          so the button is not rendered.
         */}
         {annotHost && (
           <AnnotStatsButton
@@ -285,10 +283,7 @@ export default function DocFloat({
           />
         )}
 
-        {/*
-          2. 常驻分栏对照预览按钮（用户指定常驻）：
-          在可预览文档中常驻展示；阅读态下点击 = 切进编辑模式并展开分栏，编辑态下开/关分栏。
-        */}
+        {/*           2. Persistent split-pane side-by-side preview button (user specified persistent):           stays on previewable documents; in read state clicking = switch to edit mode and           expand the split pane; in edit state it toggles the split pane.         */}
         {view !== 'media' && previewable && (
           <RailButton
             pressed={splitPreviewOpen}
@@ -312,9 +307,10 @@ export default function DocFloat({
         )}
 
         {/*
-          笔记源码类型按钮（仅在笔记页签下展示）：
-          显示当前格式（MD / TXT / HTML / TYP）。鼠标经过弹出 Tip，
-          可选普通文本/markdown/html/typst，并可将任意一项设为之后新建笔记的默认格式。
+          Note source-format button (shown only on the note tab):
+          shows the current format (MD / TXT / HTML / TYP). Hovering opens a tip to pick
+          plain text / markdown / html / typst, and to set any of them as the default
+          format for newly created notes.
         */}
         {noteFormat && onChangeNoteFormat && (
           <div
@@ -341,10 +337,7 @@ export default function DocFloat({
           </div>
         )}
 
-        {/*
-          Vim 模式卡片：鼠标经过弹出 tip，显示一键开关组件与配置文件 (.vimrc) 打开按钮。
-          经典绿色斜方盾牌 Vim 徽标，辨识度高。
-        */}
+        {/*           Vim mode card: hovering pops a tip showing the one-toggle switch and the config           file (.vimrc) open button. Classic green angled-shield Vim logo, high recognizability.         */}
         <div
           className="relative"
           onMouseEnter={openVimTipNow}
@@ -377,12 +370,13 @@ export default function DocFloat({
 
         
         {/*
-          2. 关系按钮：排在源码 / 预览视图切换按钮下方。
-          鼠标经过时弹出与当前节点相关的节点列表 tip，分类显示上级/下级/同级。
+          2. Relations button: sits below the source/preview toggle.
+          Hovering opens a tip listing related nodes, grouped as parent / child / sibling.
         */}
         {/*
-          记忆模式（教学文档专属）：把正文里一部分块元素按持久化的随机种子盖上遮罩，
-          悬停揭示——主动回忆的自测。按钮点击开/关，悬停弹 slider 调范围、换随机分布。
+          Memory mode (teaching docs only): masks some block elements of the body under a
+          persistent random seed; hover reveals them — a self-test of active recall. The
+          button toggles it; hovering opens a slider to adjust coverage and random layout.
         */}
         {view === 'preview' && memoryKey && (
           <div
@@ -437,7 +431,7 @@ export default function DocFloat({
           </div>
         )}
 
-        {/* 3. 标题大纲：树状图标，悬停向右弹出大纲列表卡片 */}
+        {/* 3. Headings outline: tree icon; hovering pops the outline list card to the right */}
         {view === 'preview' && (
           <div className="relative" onMouseEnter={openNow} onMouseLeave={closeSoon}>
             <RailButton

@@ -1,23 +1,25 @@
 /**
- * 插件目录（`{root}/plugins/`）：目录扫描、入口递送、封面、启用清单与插件数据。
+ * Plugin directory (`{root}/plugins/`): directory scan, entry delivery, cover, enable list, and plugin
+ * data.
  *
- * 2026-12 起一个插件是一个目录，目录名就是插件的 uuid：
+ * Since 2026-12 a plugin is one directory whose name is its uuid:
  *   plugins/{uuid}/
- *     manifest.json          展示信息（name / version / description / author / apiVersion / permissions）
- *     main.{js|jsx|ts|tsx}   插件入口（编译执行在渲染层）
- *     src/ 等子目录          插件自己的模块（入口 + 模块源码一次性递送）
- *     unyra.d.ts             unyra 模块类型声明（可由设置页重建）
+ *     manifest.json          display info (name / version / description / author / apiVersion / permissions)
+ *     main.{js|jsx|ts|tsx}   plugin entry (compiled and executed in the renderer)
+ *     src/ and other subdirs  the plugin's own modules (entry + module source delivered together)
+ *     unyra.d.ts             unyra module type declarations (rebuildable from the settings page)
  *     cover.{png|jpg|jpeg|webp|svg}
- *     assets/                插件静态资源（由 unyra-plugin: 协议只读提供）
- *     data.jsonl             插件私有数据（一行一个 JSON 值）
- *     kv.json                插件键值小存储（由 pluginExtras 读写）
+ *     assets/                plugin static assets (served read-only via the unyra-plugin: protocol)
+ *     data.jsonl             plugin private data (one JSON value per line)
+ *     kv.json                plugin small KV store (read/written by pluginExtras)
  *
- * 为什么归主进程：插件是代码。目录结构、启用状态与数据文件属于应用，
- * 渲染层在这里只能「列出 / 读入口 / 开关 / 读写 data.jsonl / 打开目录」。
- * 真正的执行在渲染层（见 src/lib/plugins.ts），主进程只把源码安全地递过去。
+ * Why in the main process: plugins are code. Directory layout, enable state, and data files belong to
+ * the app; the renderer can here only "list / read entry / toggle / read-write data.jsonl / open
+ * directory". Actual execution is in the renderer (see src/lib/plugins.ts); the main process only
+ * delivers the source safely.
  *
- * 只认 uuid 目录与固定入口名：`..`、盘符、任意嵌套路径一律拒绝——这条通道
- * 只该碰到 plugins/ 下的一层 uuid 目录。
+ * Only uuid directories and fixed entry names are accepted: `..`, drive letters, and arbitrary nested
+ * paths are all rejected — this channel should touch only one level of uuid directories under plugins/.
  */
 import { ipcMain, session, shell, webContents } from 'electron'
 import { randomUUID } from 'node:crypto'
@@ -52,31 +54,31 @@ import type {
 
 export type { PluginDataResult, PluginEntry, PluginListResult, PluginManifest, PluginSourceResult }
 
-/** 数据根下的插件目录名 */
+/** Plugin directory name under the data root */
 export const PLUGINS_DIR = 'plugins'
-/** 启用清单的文件名（就放在插件目录里，跟着数据目录走） */
+/** Enable-list filename (kept in the plugin directory, traveling with the data directory) */
 const ENABLED_FILE = 'enabled.json'
-/** 入口源码上限：不是安全边界，是防呆（往这里拖错整包时当场说清楚） */
+/** Entry source cap: not a security boundary, just a guardrail (makes it clear on the spot when a wrong whole package is dragged here) */
 const MAX_PLUGIN_BYTES = 2 * 1024 * 1024
-/** 单个模块上限 */
+/** Per-module cap */
 const MAX_MODULE_BYTES = 512 * 1024
-/** 一次递给渲染层的源码总量与文件数上限 */
+/** Total source size and file count delivered to the renderer in one batch */
 const MAX_SOURCE_TOTAL = 6 * 1024 * 1024
 const MAX_SOURCE_FILES = 300
-/** 封面上限：列表里要转成 data URL，太大拖慢设置页与顶栏 */
+/** Cover cap: converted to a data URL in the list; too large slows the settings page and top bar */
 const MAX_COVER_BYTES = 1.5 * 1024 * 1024
-/** data.jsonl 上限 */
+/** data.jsonl cap */
 const MAX_DATA_BYTES = 8 * 1024 * 1024
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const MAIN_RE = /^main\.(js|jsx|ts|tsx)$/i
 const MAIN_PRIORITY = ['main.tsx', 'main.ts', 'main.jsx', 'main.js']
 const COVER_RE = /^cover\.(png|jpg|jpeg|webp|svg)$/i
-/** 可被模块加载器 import 的文件；.d.ts 只是给编辑器看的，不进运行时 */
+/** Files importable by the module loader; .d.ts is editor-facing only and does not enter the runtime */
 const SOURCE_RE = /\.(js|jsx|ts|tsx|mjs|cjs|json)$/i
 const SKIP_FILES = new Set(['manifest.json', 'data.jsonl', 'kv.json', 'enabled.json', 'package.json', 'tsconfig.json', 'README.md'])
 
-/** 允许写入 manifest 的权限；真实白名单在 shared/pluginManifest.ts（与 shared 同一张表）。 */
+/** Permissions allowed in the manifest; the real allowlist is in shared/pluginManifest.ts (same table as shared). */
 
 type Result = { ok: true } | { ok: false; error: string }
 
@@ -85,10 +87,10 @@ const errText = (err: unknown): string => (err instanceof Error ? err.message : 
 const isMissing = (err: unknown): boolean =>
   typeof err === 'object' && err !== null && (err as NodeJS.ErrnoException).code === 'ENOENT'
 
-/** 插件目录的绝对路径 */
+/** Absolute path of a plugin directory */
 export const pluginsDir = (): string => path.join(currentRoot(), PLUGINS_DIR)
 
-/** 插件 id（uuid）→ 绝对目录；不合法返回 null。也供 unyra-plugin: 资源协议做边界校验。 */
+/** Plugin id (uuid) → absolute directory; null if invalid. Also used by the unyra-plugin: asset protocol for boundary validation. */
 export function pluginDirOf(id: unknown): string | null {
   if (typeof id !== 'string') return null
   const name = id.trim()
@@ -98,7 +100,7 @@ export function pluginDirOf(id: unknown): string | null {
   return path.dirname(full) === base ? full : null
 }
 
-/** 插件目录内一个固定文件名 → 绝对路径。 */
+/** A fixed filename inside a plugin directory → absolute path. */
 function pluginFileOf(id: unknown, fileName: string): string | null {
   const dir = pluginDirOf(id)
   if (!dir) return null
@@ -112,7 +114,7 @@ async function ensureDir(): Promise<string> {
   return dir
 }
 
-/* ---------- 启用清单 ---------- */
+/* ---------- Enable list ---------- */
 
 async function readEnabled(): Promise<string[]> {
   try {
@@ -123,7 +125,7 @@ async function readEnabled(): Promise<string[]> {
       ? raw.enabled.filter((id): id is string => typeof id === 'string' && UUID_RE.test(id))
       : []
   } catch {
-    // 首次、手改坏了、或者还是旧的「单文件插件」清单：一律当一个都没启用
+    // First run, hand-edited broken, or still the old "single-file plugin" list: treat none as enabled
     return []
   }
 }
@@ -139,7 +141,7 @@ async function writeEnabled(list: string[]): Promise<Result> {
   }
 }
 
-/* ---------- 目录扫描 ---------- */
+/* ---------- Directory scan ---------- */
 
 async function readManifest(dir: string): Promise<PluginManifest> {
   try {
@@ -149,7 +151,7 @@ async function readManifest(dir: string): Promise<PluginManifest> {
   }
 }
 
-/** 在插件目录里找入口：manifest.main 优先，否则按 main.tsx → ts → jsx → js。 */
+/** Find the entry in the plugin directory: manifest.main first, otherwise main.tsx → ts → jsx → js. */
 function pickMain(names: string[], manifest: PluginManifest): { main: string | null; error?: string } {
   if (manifest.main) {
     const wanted = manifest.main.trim()
@@ -220,7 +222,7 @@ async function entryOf(id: string, enabled: Set<string>): Promise<PluginEntry | 
   }
 }
 
-/** 列出 plugins/ 下所有 uuid 目录。 */
+/** List all uuid directories under plugins/. */
 async function listPlugins(): Promise<PluginListResult> {
   let dir: string
   try {
@@ -245,14 +247,15 @@ async function listPlugins(): Promise<PluginListResult> {
   }
 }
 
-/* ---------- 入口与模块源码 ---------- */
+/* ---------- Entry and module source ---------- */
 
 const isSourceName = (name: string): boolean =>
   SOURCE_RE.test(name) && !name.endsWith('.d.ts') && !SKIP_FILES.has(name) && !COVER_RE.test(name)
 
 /**
- * 递归收插件目录里的源码：入口 + src/ 等任意子目录里的 .ts/.tsx/.js/.jsx/.json。
- * assets/、隐藏目录、node_modules 不进来——它们是资源/依赖，不是要编译的模块。
+ * Recursively collect source in the plugin directory: entry + .ts/.tsx/.js/.jsx/.json in src/ and any
+ * other subdirectories. assets/, hidden directories, and node_modules are excluded — they are
+ * assets/dependencies, not modules to compile.
  */
 async function collectSources(
   dir: string,
@@ -333,7 +336,7 @@ async function readPluginSource(id: unknown): Promise<PluginSourceResult> {
   }
 }
 
-/* ---------- 脚手架与类型声明 ---------- */
+/* ---------- Scaffold and type declarations ---------- */
 
 function pluginDisplayName(raw: unknown): string {
   if (typeof raw !== 'string') return '新插件'
@@ -376,7 +379,7 @@ async function writePluginTypes(id: unknown): Promise<PluginWriteTypesResult> {
   }
 }
 
-/* ---------- 开关 ---------- */
+/* ---------- Toggle ---------- */
 
 async function setPluginEnabled(id: unknown, enabled: unknown): Promise<Result> {
   const dir = pluginDirOf(id)
@@ -407,7 +410,7 @@ async function readPluginData(id: unknown): Promise<PluginDataResult> {
       try {
         values.push(JSON.parse(line))
       } catch {
-        // 坏行跳过：插件数据是用户可手改的，不让一行脏数据把整份配置锁死
+        // Skip bad lines: plugin data can be hand-edited; one dirty line must not lock the whole config
       }
     }
     return { ok: true, values }
@@ -465,7 +468,7 @@ async function replacePluginData(id: unknown, values: unknown): Promise<Result> 
   }
 }
 
-/** 探测 PATH 里能否直接调用某个命令，并拿版本号。 */
+/** Probe whether a command is directly callable in PATH and get its version. */
 function probeTool(
   command: string,
   args: string[],
@@ -488,7 +491,7 @@ function probeTool(
   })
 }
 
-/** 读插件目录的 package.json；不存在 / 坏掉都如实报告，不阻断详情页。 */
+/** Read package.json in the plugin directory; report missing / broken honestly without blocking the details page. */
 async function readPackageEnvironment(
   dir: string,
 ): Promise<{ exists: boolean; path: string; scripts: PluginScript[]; error?: string }> {
@@ -514,7 +517,7 @@ async function readPackageEnvironment(
   }
 }
 
-/** 插件详情页的环境探测：node / npm / package.json scripts。 */
+/** Environment probe for the plugin details page: node / npm / package.json scripts. */
 async function pluginEnvironment(id: unknown): Promise<PluginEnvironmentResult> {
   const dir = typeof id === 'string' ? pluginDirOf(id.trim()) : null
   if (!dir) return { ok: false, error: t('插件 id 不合法') }
@@ -531,7 +534,7 @@ async function pluginEnvironment(id: unknown): Promise<PluginEnvironmentResult> 
   return { ok: true, env }
 }
 
-/** 在插件目录里跑 npm，收集输出；安装与 scripts 共用。 */
+/** Run npm in the plugin directory and collect output; shared by install and scripts. */
 function runNpm(cwd: string, args: string[]): Promise<PluginScriptRunResult> {
   return new Promise((resolve) => {
     const isWindows = process.platform === 'win32'
@@ -574,7 +577,7 @@ function runNpm(cwd: string, args: string[]): Promise<PluginScriptRunResult> {
   })
 }
 
-/** 只允许执行 package.json 里真实存在的 script，脚本名限制为 npm 常见安全字符。 */
+/** Allow only scripts that really exist in package.json; script names are restricted to common safe npm characters. */
 async function runPluginScript(id: unknown, scriptName: unknown): Promise<PluginScriptRunResult> {
   const dir = typeof id === 'string' ? pluginDirOf(id.trim()) : null
   if (!dir) return { ok: false, code: -1, output: '', error: t('插件 id 不合法') }
@@ -590,7 +593,7 @@ async function runPluginScript(id: unknown, scriptName: unknown): Promise<Plugin
   return runNpm(dir, ['run', name])
 }
 
-/** 详情页「安装依赖」：只在插件目录存在 package.json 时执行 npm install。 */
+/** Details page "install dependencies": runs npm install only when package.json exists in the plugin directory. */
 async function installPluginDependencies(id: unknown): Promise<PluginScriptRunResult> {
   const dir = typeof id === 'string' ? pluginDirOf(id.trim()) : null
   if (!dir) return { ok: false, code: -1, output: '', error: t('插件 id 不合法') }
@@ -599,7 +602,7 @@ async function installPluginDependencies(id: unknown): Promise<PluginScriptRunRe
   return runNpm(dir, ['install'])
 }
 
-/** 外部 .uxt：先解压到临时目录，校验通过再改名为 plugins/{uuid}/。不自动启用。 */
+/** External .uxt: extract to a temp directory first; rename to plugins/{uuid}/ only after validation. Not enabled automatically. */
 async function installUxt(filePath: unknown): Promise<PluginInstallResult> {
   if (typeof filePath !== 'string' || !filePath.trim()) {
     return { ok: false, error: t('没有选择插件包') }
@@ -648,7 +651,7 @@ async function installUxt(filePath: unknown): Promise<PluginInstallResult> {
   }
 }
 
-/** 删除插件目录，并从 enabled.json 里摘掉它。 */
+/** Delete the plugin directory and remove it from enabled.json. */
 async function deletePlugin(id: unknown): Promise<PluginDeleteResult> {
   const dir = typeof id === 'string' ? pluginDirOf(id.trim()) : null
   if (!dir) return { ok: false, error: t('插件 id 不合法') }
@@ -666,7 +669,7 @@ async function deletePlugin(id: unknown): Promise<PluginDeleteResult> {
   }
 }
 
-/** 在系统文件管理器里打开插件根目录，或某个插件的目录。 */
+/** Open the plugin root directory, or a specific plugin's directory, in the system file manager. */
 async function revealPlugins(id?: unknown): Promise<Result> {
   try {
     const dir = typeof id === 'string' && id.trim() ? pluginDirOf(id.trim()) : await ensureDir()
@@ -678,14 +681,14 @@ async function revealPlugins(id?: unknown): Promise<Result> {
   }
 }
 
-/* ---------- IPC 注册 ---------- */
+/* ---------- IPC registration ---------- */
 
 /**
- * 读插件专属 webview 的 Cookie。
+ * Read cookies of the plugin-specific webview.
  *
- * 只允许「插件 id 合法 + 调用方是 webview + 该 webview 的 session 正好是
- * persist:plugin-{id}」这一种组合；返回的 Cookie 也只从这份 session 里取。
- * Cookie 值不回显到日志，避免把 SESSDATA 之类的东西漏进终端。
+ * Only the combination "valid plugin id + caller is a webview + that webview's session is exactly
+ * persist:plugin-{id}" is allowed; returned cookies are taken from that session only. Cookie values are
+ * not echoed to logs, to avoid leaking SESSDATA-like tokens into the terminal.
  */
 async function readPluginWebviewCookies(
   id: unknown,

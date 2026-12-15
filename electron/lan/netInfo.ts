@@ -17,7 +17,7 @@ const VIRTUAL_ADAPTER_KEYWORDS = [
   'zerotier',
 ]
 
-/** 判断是否为局域网私网 IP (RFC 1918) */
+/** Check whether an IP is a LAN private address (RFC 1918) */
 function isPrivateIpv4(ip: string): boolean {
   if (ip.startsWith('192.168.')) return true
   if (ip.startsWith('10.')) return true
@@ -35,8 +35,8 @@ export interface LanNetInfo {
 }
 
 /**
- * 扫描本机网卡并返回局域网 IPv4 地址。
- * 智能过滤回环网卡与各种虚拟网卡，优先返回物理局域网 IP（192.168.x.x / 10.x.x.x 等）。
+ * Scan local NICs and return LAN IPv4 addresses.
+ * Filters out loopback and various virtual NICs; prefers physical LAN IPs (192.168.x.x / 10.x.x.x, etc.).
  */
 export function getLanIpList(): LanNetInfo {
   const interfaces = os.networkInterfaces()
@@ -49,10 +49,10 @@ export function getLanIpList(): LanNetInfo {
     const isVirtual = VIRTUAL_ADAPTER_KEYWORDS.some((kw) => lowerName.includes(kw))
 
     for (const addr of addrs) {
-      // 仅检查 IPv4 且非回环
+      // IPv4 only, non-loopback
       if (addr.family !== 'IPv4' && (addr as { family: number | string }).family !== 4) continue
       if (addr.internal || addr.address === '127.0.0.1' || addr.address === '0.0.0.0') continue
-      // 排除 169.254.x.x 链路本地地址
+      // Exclude 169.254.x.x link-local addresses
       if (addr.address.startsWith('169.254.')) continue
 
       if (isVirtual) {
@@ -63,7 +63,7 @@ export function getLanIpList(): LanNetInfo {
     }
   }
 
-  // 物理网卡中优先排序私网 IP
+  // Sort private IPs first among physical NICs
   const sortedPhysical = physicalIps.sort((a, b) => {
     const aPri = isPrivateIpv4(a) ? 1 : 0
     const bPri = isPrivateIpv4(b) ? 1 : 0

@@ -1,6 +1,7 @@
 /*
- * PPTX 页签的加载层：和 DOCX 一样先按二进制读原文件，再把重渲染器懒加载进来。
- * 演示文稿没有编辑入口：浏览页只读，避免用户以为能改幻灯片。
+ * Loading layer for PPTX tabs: like DOCX, read the original file as binary first, then lazily
+ * load the re-renderer. Presentations have no edit entry: the browse page is read-only, so
+ * users do not assume slides can be edited.
  */
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { FileWarning, Loader2, RefreshCw } from 'lucide-react'
@@ -12,9 +13,9 @@ const LazyPptxRuntime = lazy(() => import('./PptxRuntime'))
 
 export interface PptxDocViewProps {
   path: string
-  /** 在眼前吗：第一次激活后才读盘 */
+  /** On-screen: read from disk only after the first activation */
   active: boolean
-  /** 外部改动通知版本号：只读页，直接重读 */
+  /** External-change notification version: read-only page, re-read directly */
   tick?: number
   onToast: (message: string) => void
   onMissing: () => void
@@ -68,7 +69,7 @@ export default function PptxDocView({
     if (!active || !loaded) return
     if (tick === lastTickRef.current) return
     lastTickRef.current = tick
-    // 只读页没有“本地未保存编辑”要保护：外部一变就重读
+    // Read-only pages have no local unsaved edits to protect: re-read on any external change
     setReloadKey((n) => n + 1)
   }, [active, loaded, tick])
 

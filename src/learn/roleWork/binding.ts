@@ -1,22 +1,27 @@
 /**
- * 通道强关联的活台账：「本轮 agent loop 从哪条通道启动」。
+ * Live ledger for channel strong association: 'which channel this turn's agent loop started
+ * from'.
  *
- * 规则（与产品的说法对齐）：**从哪启动就关联哪**。role 的每一轮 loop 开始时，
- * 宿主把入站信封（ChannelStamp）折算成 ChannelLink 写在这里；工作区里由程序
- * 自动发出/更新的通道消息（例如浏览器窗口气泡）与 work 状态面板都只认这条关联。
+ * Rule (aligned with the product wording): associate where it started from. At the start of
+ * each role loop turn, the host folds the inbound envelope (ChannelStamp) into a ChannelLink
+ * written here; channel messages the workspace emits / updates automatically (e.g. browser
+ * window bubbles) and the work status panel all recognize only this association.
  *
- * 生命周期：**本轮 loop 开始 → 下一轮 loop 开始之前**。所以这里只在起点覆盖、
- * 不做「loop 结束即清除」：一轮收口后到下一轮开始前，程序仍要能按同一条关联
- * 补发消息（比如 work 还在跑、浏览器还在动）。下一轮从别的通道进来时会被换掉。
+ * Lifetime: 'start of this loop turn -> before the next loop turn starts'. So this only
+ * overwrites at the start, and does not clear 'when the loop ends': between one turn's close-out
+ * and the next turn's start, programs must still be able to resend messages along the same
+ * association (e.g. work still running, browser still moving). It is replaced when the next
+ * turn comes in from another channel.
  *
- * 只存内存：关联不是持久属性，重启后第一轮 loop 会重新写。work 在创建时
- * 拷一份快照进 WorkSession（见 agent/work/manager），它比这张活台账活得久。
+ * Memory only: association is not a persistent property; the first loop after restart rewrites
+ * it. work copies a snapshot into WorkSession at creation (see agent/work/manager), which
+ * outlives this live ledger.
  */
 import type { ChannelLink, ChannelStamp } from '../../agent/types'
 
 const links = new Map<string, ChannelLink>()
 
-/** 入站信封 → 关联。没有信封（用户点按钮直接开的一轮）按私聊通道算 */
+/** Inbound envelope -> association. With no envelope (a turn opened directly by the user clicking a button), treat as the private chat channel */
 export function linkOfStamp(stamp: ChannelStamp | undefined, now = Date.now()): ChannelLink {
   if (!stamp) return { channel: 'user', since: now }
   return {
@@ -28,7 +33,7 @@ export function linkOfStamp(stamp: ChannelStamp | undefined, now = Date.now()): 
   }
 }
 
-/** loop 开始时写入（覆盖上一轮） */
+/** Written at loop start (overwrites the previous turn's) */
 export function setConversationLink(conversationId: string, link: ChannelLink): void {
   if (!conversationId) return
   links.set(conversationId, link)
@@ -38,18 +43,20 @@ export function conversationLink(conversationId: string): ChannelLink | undefine
   return links.get(conversationId)
 }
 
-/** 会话被删 / 测试收尾时摘掉 */
+/** Remove when the session is deleted / test teardown */
 export function clearConversationLink(conversationId: string): void {
   links.delete(conversationId)
 }
 
 /**
- * 面板/气泡该不该出现在这条通道：
- * - 关联按通道类别比（user 私聊 / group 群聊 / agent / work）；
- * - 两边都有目标时再比目标（群聊按目标分开）；
- * - 两边都有评论串时再比评论串（在这一串里起的任务只回这一串）。
+ * Whether the panel / bubble should appear on this channel:
+ * - Compare association by channel kind (user private / group chat / agent / work);
+ * - When both sides have a goal, compare the goal next (group chats split by goal);
+ * - When both sides have a comment thread, compare the thread next (a task started in this
+ *   thread replies only to this thread).
  *
- * 老数据没有 link：一律按「哪都能显示」处理，避免升级后历史 work 面板集体消失。
+ * Legacy data has no link: treat all as 'showable anywhere', so historical work panels do not
+ * vanish in bulk after upgrade.
  */
 export function linkMatchesChannel(
   link: ChannelLink | undefined,
@@ -64,20 +71,27 @@ export function linkMatchesChannel(
 }
 
 /**
- * role 面板口径：这条 work 该不该出现在「它所属的那一页」（思维消息列表 + 右侧 work 状态面板）。
+ * Role panel rule: whether this work should appear on 'its own page' (thinking message list +
+ * right-side work status panel).
  *
- * 与 linkMatchesChannel 只差一件事：**不比通道类别**。这不是放松纪律，而是原判据在这
- * 一页上会把整片 work 藏掉——
+ * It differs from linkMatchesChannel in one thing: **no channel-kind comparison**. This is not
+ * loosening discipline, but the original criterion would hide the whole set of works on this
+ * page —
  *
- * - work 的 link 是它**创建那一轮**的入站快照（见 agent/work/manager 的 `link()`）；
- * - 而一位 role 的同一段会话会被私聊输入、群聊 @、work 回包轮番唤醒。新架构下派活几乎
- *   都发生在群聊那一轮（用户 @ 它、它再 `api.work.send`），快照落成 `channel: 'group'`；
- * - 面板却一律按 `{ channel: 'user' }` 比，于是「群聊里派出去的 work」在角色这一页上
- *   集体消失：思维时间线没有 work 行，右侧状态面板也空——而这两处正是用户唯一能看到、
- *   打开与停止 work 的入口。
+ * - work's link is the inbound snapshot of the turn that **created it** (see `link()` in
+ *   agent/work/manager);
+ * - but one role's same session is woken in rotation by private input, group @, and work
+ *   replies. Under the new architecture, dispatching almost always happens in the group-chat
+ *   turn (the user @ it, then it calls `api.work.send`), so the snapshot lands as
+ *   `channel: 'group'`;
+ * - yet the panel compares everything against `{ channel: 'user' }`, so 'works dispatched in
+ *   the group chat' vanish in bulk on the role page: no work row in the thinking timeline, and
+ *   the right status panel empty — and these two are the only entries where the user can see,
+ *   open, and stop a work.
  *
- * 所以这一页只按**目标归属**：同一个目标的 work 都归这一页；跨目标的不显示。
- * 真正的「消息该回哪条通道」由 channel 判据担当（群聊气泡、评论串），与这里无关。
+ * So this page compares only by **goal ownership**: works of the same goal belong to this page;
+ * cross-goal ones are hidden. The real 'which channel a message should reply to' is the
+ * channel criterion's job (group bubbles, comment threads), unrelated to here.
  */
 export function linkInRolePanel(link: ChannelLink | undefined, goalId: string | null | undefined): boolean {
   if (!link) return true

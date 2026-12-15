@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { AlertCircle, ListTree, Loader2, Save } from 'lucide-react'
 import { t } from '../../../i18n'
 
-/** `getOutline()` 的一行：标题文本、绝对层级、用于跳转的 blockId */
+/** One row of getOutline(): title text, absolute level, and the blockId used for navigation */
 export interface DocxOutlineHeading {
   text: string
   level: number
@@ -11,20 +11,21 @@ export interface DocxOutlineHeading {
 
 interface DocxSidebarProps {
   dirty: boolean
-  /** false = 只读浏览，保存入口禁用（编辑必须由右上角按钮显式开启） */
+  /** false = read-only browsing; the save entry is disabled (editing must be explicitly enabled via the top-right button) */
   editing?: boolean
   saving: boolean
   saveError: string | null
   onSave: () => void
   outline: DocxOutlineHeading[]
-  /** 悬停导航按钮时再读一次目录，避免每次键入都扫全文 */
+  /** Re-read the outline when hovering the nav button, instead of scanning the whole document on every keystroke */
   onRefreshOutline: () => void
   onGoTo: (blockId: string) => void
 }
 
 /**
- * DOCX 页签左侧的窄工具栏，模仿浏览器左侧的竖向标签栏：
- * 保存、导航两个入口常驻；导航不展开成左侧面板，而是悬停时弹一枚 tip 窗口。
+ * Narrow toolbar on the left of the DOCX tab, mimicking the vertical tab rail on the
+ * left side of a browser: save and navigation entries are always visible; navigation does
+ * not expand into a left panel but pops a tip window on hover.
  */
 export default function DocxSidebar({
   dirty,

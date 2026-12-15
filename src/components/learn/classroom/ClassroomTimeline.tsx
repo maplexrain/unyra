@@ -22,7 +22,7 @@ export default function ClassroomTimeline({
   const total = beats.length
   const isPlaying = status === 'playing'
 
-  // 计算当前已完成进度的百分比
+  // Compute the percentage of current completion progress
   const progressPercent =
     total <= 1 ? (activeBeatIndex >= 0 ? 100 : 0) : (activeBeatIndex / (total - 1)) * 100
 
@@ -38,27 +38,27 @@ export default function ClassroomTimeline({
 
   return (
     <div className="relative z-20 w-full border-t border-line/60 bg-card/90 backdrop-blur-md px-6 py-2 select-none flex flex-col justify-center shrink-0">
-      {/* 轴线容器 */}
+      {/* Axis container */}
       <div ref={trackRef} className="relative w-full h-8 flex items-center">
-        {/* 轨道内槽（两侧预留 16px 留白） */}
+        {/* Track inner slot (16px padding reserved on both sides) */}
         <div className="relative mx-4 w-[calc(100%-32px)] h-1.5 flex items-center">
-          {/* 背景底槽 */}
+          {/* Background base slot */}
           <div className="absolute inset-0 rounded-full bg-line/60" />
 
-          {/* 进度条 */}
+          {/* Progress bar */}
           <div
             className="absolute left-0 top-0 bottom-0 rounded-full bg-seal transition-all duration-150"
             style={{ width: `${Math.min(100, Math.max(0, progressPercent))}%` }}
           />
 
-          {/* 均分分布的动作节拍节点 */}
+          {/* Evenly spaced action beat nodes */}
           {beats.map((beat, index) => {
             const isActive = index === activeBeatIndex
             const isPassed = index < activeBeatIndex
             const isHovered = index === hoveredIndex
             const percent = total <= 1 ? 50 : (index / (total - 1)) * 100
 
-            // 边缘自适应保护：处于左右边缘时 Tooltip 贴边对齐，绝不超出视口被截断！
+            // Edge-aware guard: near the left/right edge the Tooltip aligns to the edge, never overflowing the viewport and being clipped!
             const isNearLeft = percent < 18
             const isNearRight = percent > 82
 
@@ -70,7 +70,7 @@ export default function ClassroomTimeline({
                 onMouseEnter={() => setHoveredIndex(index)}
                 onMouseLeave={() => setHoveredIndex(null)}
               >
-                {/* 交互圆点按钮 */}
+                {/* Interactive dot button */}
                 <button
                   type="button"
                   onClick={() => onSeek(beat.sceneIndex, beat.startActionIndex)}
@@ -82,14 +82,14 @@ export default function ClassroomTimeline({
                       : 'w-2.5 h-2.5 bg-card border-2 border-line-strong hover:border-seal hover:scale-140 hover:bg-seal/10'
                   }`}
                 >
-                  {/* 演播中水波纹扩散动效 */}
+                  {/* Ripple spread animation while playing */}
                   {isActive && isPlaying && (
                     <span className="absolute -inset-1 rounded-full bg-seal/40 animate-ping pointer-events-none" />
                   )}
                   <span className="sr-only">{beat.label}</span>
                 </button>
 
-                {/* 鼠标悬停弹出片段概要 Tooltip（边缘自适应对齐，永不被截断） */}
+                {/* Hover Tooltip showing the segment summary (edge-aware alignment, never clipped) */}
                 {isHovered && (
                   <div
                     className={`absolute bottom-full mb-3.5 z-50 pointer-events-none min-w-[220px] max-w-[320px] p-3 rounded-xl bg-slate-900/95 text-slate-100 border border-white/15 shadow-2xl backdrop-blur-md animate-in fade-in zoom-in-95 duration-150 text-left ${
@@ -100,7 +100,7 @@ export default function ClassroomTimeline({
                         : 'left-1/2 -translate-x-1/2'
                     }`}
                   >
-                    {/* 下拉小三角指示箭头（跟随贴边方向对齐） */}
+                    {/* Dropdown triangle indicator (aligned following the edge direction) */}
                     <div
                       className={`absolute top-full border-4 border-transparent border-t-slate-900/95 ${
                         isNearLeft
@@ -111,7 +111,7 @@ export default function ClassroomTimeline({
                       }`}
                     />
 
-                    {/* 顶部画面标签与序号 */}
+                    {/* Top scene label and index */}
                     <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-1.5 mb-2">
                       <span className="text-[11px] font-bold text-sky-400 truncate max-w-[170px]">
                         {beat.sceneTitle}
@@ -121,13 +121,13 @@ export default function ClassroomTimeline({
                       </span>
                     </div>
 
-                    {/* 片段口语 / 动作概要正文 */}
+                    {/* Snippet / action summary body */}
                     <div className="text-[12.5px] text-slate-200 leading-snug line-clamp-3 font-medium flex items-start gap-1.5">
                       <Volume2 size={13} className="text-sky-400 shrink-0 mt-0.5" />
                       <span>{beat.snippet || beat.label}</span>
                     </div>
 
-                    {/* 包含的视觉动画详情 */}
+                    {/* Included visual animation details */}
                     {beat.visualDetails && beat.visualDetails.length > 0 && (
                       <div className="mt-2 pt-1.5 border-t border-white/10 flex flex-wrap gap-1">
                         {beat.visualDetails.map((v, vIdx) => (
@@ -142,7 +142,7 @@ export default function ClassroomTimeline({
                       </div>
                     )}
 
-                    {/* 交互提示 */}
+                    {/* Interaction hint */}
                     <div className="mt-2 flex items-center justify-between text-[10px] text-slate-400">
                       <span className="flex items-center gap-1">
                         <Sparkles size={10} className="text-seal" />

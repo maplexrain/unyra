@@ -1,18 +1,23 @@
 /**
- * 图片字节的取用与清理。**写入不在这里**——附件转存走 learn/static 的 saveStaticImage，
- * 它把图写进 `{目标}/static/{uuid}.{ext}` 的资源库（见 learn/static 的文件头说明）。
+ * Image byte fetching and cleanup. **Writing is not here** — attachment transfer goes through
+ * learn/static's saveStaticImage, which writes the image into the `{goal}/static/{uuid}.{ext}`
+ * asset library (see the file header note in learn/static).
  *
- * 三件事在这个模块里：
- * 1. **取**：发请求前把历史里引用到的图读回来，拼成中立的 content 片段（见 ai/content）。
- *    读回来的 base64 进缓存——同一张图每一轮都要重放，不缓存就每轮读一次盘；
- * 2. **共用**：这份缓存是全应用**唯一**的一份图字节，键是 rel。聊天气泡、文档里的
- *    `moji:static` 引用、Agent 看图（api.see）都走它（见 learn/static 的 loadImageByRel）；
- * 3. **清**：删消息 / 删对话之后，把 `{目标}/images/` 里没人再引用的图删掉（pruneImages）。
- *    那已经是**旧目录**：新附件一律转存进 static/ 的资源库，成为目标的资产，
- *    不跟着消息的增删走。这里的清理只为迁移前的老数据保留。
+ * Three things live in this module:
+ * 1. **Fetch**: before sending the request, read back images referenced in history and assemble
+ *    neutral content fragments (see ai/content). The read-back base64 enters the cache — the same
+ *    image is replayed every turn; without caching it would hit disk once per turn;
+ * 2. **Shared**: this cache is the app's **only** copy of image bytes, keyed by rel. Chat
+ *    bubbles, `moji:static` references in documents, and the Agent viewing images (api.see) all
+ *    go through it (see loadImageByRel in learn/static);
+ * 3. **Cleanup**: after deleting a message / conversation, delete images in `{goal}/images/`
+ *    that nobody references anymore (pruneImages). That is the **legacy directory**: new
+ *    attachments all transfer into the static/ asset library as goal assets, not following
+ *    message add/remove. This cleanup is kept only for pre-migration old data.
  *
- * 缓存按 `rel` 做键。图片一旦落盘就不再改写（id 唯一、不覆盖），所以缓存
- * 不会读到旧内容——这也是「换个模型重发一次，前缀仍然逐字节相同」的前提。
+ * The cache is keyed by `rel`. Images are never rewritten once persisted (unique id, no
+ * overwrite), so the cache cannot read stale content — this is also the premise for 'resending
+ * with a different model, the prefix stays byte-identical'.
  */
 
 import type { ConversationMessage, MessageImage, PendingImage } from '../agent/types'
@@ -23,24 +28,24 @@ import { listUserDir, readUserImage, removeUserPath } from '../lib/storage'
 import { t } from '../i18n'
 
 /**
- * 一条消息最多带几张图：与消息气泡里的九宫格同数（9 张）。
- * 再多模型也看不过来，token 更吃不消；界面上也正好排满 3×3。
+ * Max images per message: same number as the message bubble's 3×3 grid (9). More than that, the
+ * model cannot take them in, and tokens suffer more; the UI also fills exactly 3×3.
  */
 export const MAX_IMAGES = 9
 
-/** 单张原图上限。超过就拒绝，而不是硬压——几千万像素的图压起来也要几秒 */
+/** Single original-image cap. Over it, reject rather than hard-compress — compressing a tens-of-megapixel image also takes seconds */
 export const MAX_SOURCE_BYTES = 12 * 1024 * 1024
 
 /**
- * 长边上限。1568 是 Anthropic 的推荐上限，OpenAI 那一路也在同一量级：
- * 比这更大的图不会带来更多信息，只会按分辨率多收钱。
+ * Long-edge cap. 1568 is Anthropic's recommended cap, and the OpenAI route is in the same
+ * range: a larger image adds no information, only charges more by resolution.
  */
 const MAX_EDGE = 1568
 
-/** 小于这个体积的小图原样保存：重新编码一次反而可能更大 */
+/** Small images below this size are kept as-is: re-encoding once may actually make them larger */
 const KEEP_ORIGINAL_BYTES = 900 * 1024
 
-/** 后缀表：转存资源时要用它把 mime 折回一个后缀（见 learn/static 的 saveStaticImage） */
+/** Extension table: used to fold mime back to an extension when transferring assets (see saveStaticImage in learn/static) */
 export const MIME_EXT: Record<string, string> = {
   'image/png': 'png',
   'image/jpeg': 'jpg',
@@ -49,32 +54,33 @@ export const MIME_EXT: Record<string, string> = {
   'image/bmp': 'bmp',
 }
 
-/** 重新编码统一用 webp：同画质下比 jpeg 小、比 png 小得多，三家协议都收 */
+/** Re-encoding uniformly uses webp: smaller than jpeg at the same quality, far smaller than png; all three protocol families accept it */
 const REENCODE_MIME = 'image/webp'
 
-/** 一个目标里的图片目录：`goals/{goalId}/images`（V4 UUID 路径，与标题无关） */
+/** Image directory for one goal: `goals/{goalId}/images` (V4 UUID path, unrelated to title) */
 export function goalImagesDir(store: LearnStore, goalId: string): string | null {
   return store.goals.some((g) => g.id === goalId) ? `${goalDir(goalId)}/${IMAGES_DIR}` : null
 }
 
 export interface Loaded {
   mime: string
-  /** 不含 data: 前缀的 base64 */
+  /** base64 without the data: prefix */
   data: string
-  /** 完整的 data URL，界面里直接当 src 用 */
+  /** Full data URL, used directly as src in the UI */
   url: string
 }
 
 /**
- * 读回来的图片缓存。上限 16 张：一张图几百 KB，留太多会白占几十 MB 内存；
- * 超了按插入顺序丢最老的（历史里最老的那些图，通常也已经滚出上下文了）。
+ * Read-back image cache. Cap 16 images: one image is a few hundred KB; keeping too many wastes
+ * tens of MB of memory; past the cap, evict the oldest by insertion order (the oldest images in
+ * history have usually rolled out of context anyway).
  */
 const CACHE_MAX = 16
 const cache = new Map<string, Loaded>()
 const inflight = new Map<string, Promise<Loaded | null>>()
 const listeners = new Set<() => void>()
 
-/** 订阅「有图读回来了」，界面据此重画缩略图；返回取消订阅函数 */
+/** Subscribe to 'an image was read back'; the UI redraws thumbnails from this; returns an unsubscribe function */
 export function subscribeImages(cb: () => void): () => void {
   listeners.add(cb)
   return () => {
@@ -82,7 +88,7 @@ export function subscribeImages(cb: () => void): () => void {
   }
 }
 
-/** 缓存里已有的 data URL；没有就返回 null（界面显示占位，等 subscribeImages 通知） */
+/** data URL already in the cache; null if absent (UI shows a placeholder, waits for subscribeImages notice) */
 export function cachedImageUrl(image: MessageImage): string | null {
   return cache.get(image.rel)?.url ?? null
 }
@@ -98,19 +104,19 @@ export function rememberImage(rel: string, loaded: Loaded): void {
   for (const cb of listeners) cb()
 }
 
-/** 缓存里已有的那张图（同步取，渲染时用）；没有就返回 null */
+/** The image already in the cache (synchronous read, for rendering); null if absent */
 export function loadedImage(rel: string): Loaded | null {
   return cache.get(rel) ?? null
 }
 
-/** 读一张图（带缓存与并发去重）。文件不在了返回 null——消息照发，只是没有这张图 */
+/** Read one image (with cache and concurrency dedup). Returns null if the file is gone — the message still sends, just without this image */
 export function loadImageData(image: MessageImage): Promise<Loaded | null> {
   const hit = cache.get(image.rel)
   if (hit) return Promise.resolve(hit)
   const pending = inflight.get(image.rel)
   if (pending) return pending
   const task = (async (): Promise<Loaded | null> => {
-    // image.rel 是「相对当前用户」的路径（docs/…），前缀由 storage 那一层补
+    // image.rel is the 'relative to current user' path (docs/…); the prefix is added by the storage layer
     const url = await readUserImage(image.rel)
     if (!url) return null
     const comma = url.indexOf(',')
@@ -129,9 +135,9 @@ export function loadImageData(image: MessageImage): Promise<Loaded | null> {
 }
 
 /**
- * 把一段历史里引用到的图全部读进缓存，返回 id → 片段数据的表。
- * 送模型前调用（见 learn/useAgent 的 runTurn）：只有整段历史都带图，
- * 模型才看得见前几轮聊的那张图。
+ * Read every image referenced in a history segment into the cache, return an id -> fragment data
+ * table. Called before sending to the model (see runTurn in learn/useAgent): only when the whole
+ * history carries images can the model see the image chatted about a few turns back.
  */
 export async function loadImagesFor(
   messages: ConversationMessage[],
@@ -140,8 +146,9 @@ export async function loadImagesFor(
   for (const m of messages) {
     for (const img of m.images ?? []) all.push(img)
     /**
-     * 工具附带回的图（Agent 用 res.read 看的那张）也要读回来：
-     * 历史还原时它们同样是「工具结果之后那一条 user 消息」里的图片片段。
+     * Images attached back by tools (the one the Agent views with res.read) must be read back too:
+     * on history restore they are likewise image fragments in the 'user message after the tool
+     * result'.
      */
     for (const p of m.parts) {
       if (p.type === 'tool' && p.images) all.push(...p.images)
@@ -150,7 +157,7 @@ export async function loadImagesFor(
   return loadImagesById(all)
 }
 
-/** 按引用把字节读回来（带缓存与并发去重）；读不到的条目不出现在结果里 */
+/** Read bytes back by reference (with cache and concurrency dedup); entries unreadable do not appear in results */
 export async function loadImagesById(
   images: MessageImage[],
 ): Promise<Map<string, { mime: string; data: string }>> {
@@ -166,13 +173,14 @@ export async function loadImagesById(
   return out
 }
 
-/* ---------- 归一化（转存时由 learn/static 调用） ---------- */
+/* ---------- Normalization (called by learn/static on transfer) ---------- */
 
 /**
- * 把一张图规范化：长边超过 MAX_EDGE 或体积偏大就缩放重编码，否则原样保留。
+ * Normalize one image: scale and re-encode when the long edge exceeds MAX_EDGE or the size is
+ * large; otherwise keep as-is.
  *
- * 保留原样这一条不是省事：截图里的文字被重新编码一次就会发糊，
- * 而截图往往本来就压得很好。
+ * Keeping as-is is not laziness: text in a screenshot gets fuzzy after one re-encode, and
+ * screenshots are usually already well compressed.
  */
 export async function normalizeImage(
   file: Blob,
@@ -207,7 +215,7 @@ export async function normalizeImage(
   const blob = await new Promise<Blob | null>((resolve) =>
     canvas.toBlob(resolve, REENCODE_MIME, 0.92),
   )
-  // 重编码反而更大（本来就压得很好的小图）：用原来的
+  // Re-encoding makes it larger (a small image already well compressed): use the original
   if (!blob || blob.size >= file.size) return { blob: file, mime, width, height }
   return { blob, mime: REENCODE_MIME, width: w, height: h }
 }
@@ -220,14 +228,16 @@ export const blobToDataUrl = (blob: Blob): Promise<string> =>
     reader.readAsDataURL(blob)
   })
 
-/* ---------- 清 ---------- */
+/* ---------- Cleanup ---------- */
 
 /**
- * 删掉这个目标里没人再引用的图片。
+ * Delete images in this goal that nobody references anymore.
  *
- * 删除消息 / 删除对话之后调用：图片是独立文件，跟着消息走的只有一条引用，
- * 引用没了文件不会自己消失。判据是「全store 的所有对话里还有没有这条 rel」，
- * 而不是「这条消息还有没有图」——同一张图若被复制到别处，不能误删。
+ * Called after deleting a message / conversation: images are independent files; only one
+ * reference follows the message, and without it the file does not disappear on its own. The
+ * criterion is 'does any conversation in the whole store still reference this rel', not 'does this
+ * message still have images' — if the same image was copied elsewhere, it must not be wrongly
+ * deleted.
  */
 export async function pruneImages(store: LearnStore, goalId: string): Promise<number> {
   const dir = goalImagesDir(store, goalId)
@@ -244,12 +254,12 @@ export async function pruneImages(store: LearnStore, goalId: string): Promise<nu
     if (alive.has(rel)) continue
     if (await removeUserPath(rel)) removed++
   }
-  // 目录空了就一并收掉：数据目录里不该留下一个空壳
+  // Remove the directory once empty: no empty shell should be left in the data directory
   if (removed && (await listUserDir(dir)).length === 0) await removeUserPath(dir)
   return removed
 }
 
-/** 图片的体积说明，气泡与附件列表上都用（KB / MB） */
+/** Size label for an image, used on both bubbles and attachment lists (KB / MB) */
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
@@ -257,14 +267,17 @@ export function formatBytes(bytes: number): string {
 }
 
 /*
- * 待发送图片的一对配套动作：建一个（贴进来时）、放掉一个（移除 / 清空 / 发送 / 卸载时）。
+ * The paired actions for a pending-to-send image: create one (when pasted), release one (on
+ * remove / clear / send / unmount).
  *
- * 它们住在这里而不是输入区组件里（原先是 agent/panel/imagePending.ts）：**待发送队列
- * 也要用**——排队等执行的消息攥着同样的 PendingImage，撤回时要放地址、发出去时才算交棒。
- * 队列住在 learn/（见 agentQueue），组件目录不能反过来被它 import，所以往下挪了一层。
+ * They live here rather than in the input component (originally agent/panel/imagePending.ts): the
+ * **pending-to-send queue** needs them too — a message queued waiting to run holds the same
+ * PendingImage; on withdraw the address is released, on send it counts as handed off. The queue
+ * lives in learn/ (see agentQueue), and the component directory must not be imported back by it,
+ * so this moved down one layer.
  */
 
-/** 贴进来的一张图：只占内存，发送时才转存（见 agent/types 的 PendingImage） */
+/** One pasted image: memory only, transferred on send (see PendingImage in agent/types) */
 export function makePendingImage(file: File, index: number): PendingImage {
   return {
     id: crypto.randomUUID(),
@@ -275,7 +288,7 @@ export function makePendingImage(file: File, index: number): PendingImage {
   }
 }
 
-/** 放掉待发送图片的预览地址：移除、清空、发送、卸载都要走它，否则 object URL 会一直攒着 */
+/** Release a pending image's preview address: remove, clear, send, and unmount all go through it, otherwise object URLs pile up forever */
 export function releasePending(list: PendingImage[]): void {
   for (const p of list) URL.revokeObjectURL(p.previewUrl)
 }

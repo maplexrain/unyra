@@ -1,9 +1,11 @@
 /**
- * execute 沙箱的 api 目录：**从 apiRegistry 派生**，不再手工维护第二份名单。
+ * The api catalog for the execute sandbox: **derived from apiRegistry**, no hand-maintained
+ * second list.
  *
- * 消费方是 work 的 apiBrief（work/groups，把该面可用的签名渲染成 execute 参数说明）、
- * role 提示词的工作流委派摘要，以及外部智能体的 api 组校验。注册表是唯一入口：
- * 签名、用法、示例都在 `sandbox/apiRegistry.ts` 里，这里只做一次投影。
+ * Consumers are work's apiBrief (work/groups, which renders the available signatures of that
+ * plane into execute parameter docs), the role prompt's workflow delegation summary, and the
+ * external-agent api group validation. The registry is the single entry point: signatures,
+ * usage, and examples live in `sandbox/apiRegistry.ts`; this file only projects them once.
  */
 import { catalogGroups } from './sandbox/apiRegistry'
 
@@ -20,7 +22,7 @@ export interface ApiGroup {
   items: ApiEntry[]
 }
 
-/** 设置页与 work brief 共用的目录视图（与 Worker 名单同源，探针对账） */
+/** Catalog view shared by the settings page and the work brief (same source as the Worker list, reconciled by probes) */
 export const SANDBOX_API_CATALOG: ApiGroup[] = catalogGroups().map((group) => ({
   key: group.key,
   label: group.label,

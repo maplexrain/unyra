@@ -1,10 +1,13 @@
 /**
- * 删除文件节点时，连带删掉它在目标 `files/` 里的真实文件。
+ * When deleting a file node, also remove its real file in the goal's `files/`.
  *
- * 只处理托管区（`@files/…`）且没有别的文件节点引用同一路径的情况：
- * - `@workspace/…` 是用户自己的工作区，不归节点所有；
- * - 绝对路径 / 网页地址可能是外部文件，误删代价太高；
- * - 同一份文件被两张卡引用时，删一张卡不能把另一张卡的文件抽走。
+ * Only managed area (`@files/…`) cases with no other file node referencing the same path
+ * are handled:
+ * - `@workspace/…` is the user's own workspace, not owned by any node;
+ * - an absolute path / web URL may be an external file, and mistakingly deleting it
+ *   costs too much;
+ * - when the same file is referenced by two cards, deleting one card must not pull the
+ *   file out from under the other.
  */
 
 import type { LearnStore } from '../types'
@@ -36,7 +39,7 @@ function absOf(url: string, goalId: string, nodeId: string): string | null {
   return ref.kind === 'absolute' ? ref.path : (userAbsPath(ref.path) ?? ref.path)
 }
 
-/** 是否还有别的文件节点引用同一个真实文件（含同 URL、同绝对路径两种写法）。 */
+/** Whether another file node still references the same real file (both same-URL and same-absolute-path forms count). */
 function referencedByOther(store: LearnStore, node: NodeRecord<'file'>): boolean {
   const selfUrl = canonicalKey(node.data.url)
   const selfAbs = absOf(node.data.url, node.goalId, node.id)
@@ -53,14 +56,15 @@ function referencedByOther(store: LearnStore, node: NodeRecord<'file'>): boolean
 }
 
 /**
- * 删除文件节点对应的真实文件。异步但不需要等待：节点已经从图里消失，
- * 磁盘清理失败最多留下一个孤儿文件，下次同名创建会按 manifest 让路。
+ * Delete the real file backing the file node. Async but no need to await: the node has
+ * already left the graph; a failed disk cleanup leaves at most an orphan file, and the
+ * next same-name creation yields to it per manifest.
  */
 export async function deleteFileOfNode(store: LearnStore, node: NodeRecord): Promise<boolean> {
   if (node.kind !== 'file') return false
   const file = node as NodeRecord<'file'>
   if (file.data.fileKind === 'web') return false
-  /* 早期文件节点没有 fileKind；只要不是网页，就按本地文件处理 */
+  /* Early file nodes had no fileKind: unless it is a web page, treat it as a local file */
 
   const rel = relOfUrl(file.data.url)
   const fileName = fileNameOfUrl(file.data.url)

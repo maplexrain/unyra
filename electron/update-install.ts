@@ -1,24 +1,25 @@
 /**
- * 应用内更新落盘前的「安装位置接力」。
+ * "Install-location handoff" before the in-app update lands.
  *
- * NSIS 安装包不是用 `/D` 决定升级目录的：它先读
- * `HKCU\Software\<APP_GUID>\InstallLocation`（per-user 安装）。而 electron-updater
- * 的 `installDirectory` 会把 `/D=` 塞在 `--package-file` **前面**，NSIS 要求 `/D`
- * 必须是最后一个参数，靠它有把安装路径写坏的风险。所以这里直接从当前 exe 的目录
- * 出发，在「卸载」注册表项里找到同一个 GUID，再回写安装项，保证升级沿用旧目录。
+ * NSIS installers do not decide the upgrade directory via `/D`: they first read
+ * `HKCU\Software\<APP_GUID>\InstallLocation` (per-user install). electron-updater's
+ * `installDirectory` puts `/D=` **before** `--package-file`, while NSIS requires `/D` to be the last
+ * argument, so relying on it risks corrupting the install path. Here we instead start from the
+ * current exe's directory, find the same GUID in the "uninstall" registry entry, and write it back
+ * to the install entry, so the upgrade reuses the old directory.
  */
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 
 export interface RegistryEntry {
-  /** HKEY_CURRENT_USER / HKEY_LOCAL_MACHINE，保留 reg query 的原始根 */
+  /** HKEY_CURRENT_USER / HKEY_LOCAL_MACHINE; keep the reg query original root */
   root: string
-  /** 完整键路径（含根） */
+  /** Full key path (including root) */
   key: string
   values: Record<string, string>
 }
 
-/** 解析 `reg query <root> /s` 的文本输出；只收带值的键。 */
+/** Parse the text output of `reg query <root> /s`; keep only keys carrying values. */
 export function parseRegistryDump(output: string): RegistryEntry[] {
   const entries: RegistryEntry[] = []
   let current: RegistryEntry | null = null
@@ -46,8 +47,9 @@ function uninstallLeaf(entry: RegistryEntry): string | null {
 }
 
 /**
- * 从卸载项里挑出当前这份安装对应的 GUID，返回 Electron Builder 的安装项键
- * （与卸载项同 hive、同 GUID）。优先匹配 DisplayIcon 的目录，其次匹配产品名。
+ * Pick the GUID matching this installation out of the uninstall entries, and return the Electron
+ * Builder install entry key (same hive, same GUID as the uninstall entry). Prefer matching the
+ * DisplayIcon directory, then the product name.
  */
 export function installRegistryKeyFor(
   entries: RegistryEntry[],
@@ -86,8 +88,8 @@ function queryUninstall(hive: 'HKCU' | 'HKLM'): RegistryEntry[] {
 }
 
 /**
- * 把当前 exe 所在目录写回 NSIS 的安装项。返回 false 表示没找到/写不进去，
- * 调用方可以退回 electron-updater 的 installDirectory。
+ * Write the current exe's directory back to the NSIS install entry. Returns false when not found or
+ * unwritable; the caller can fall back to electron-updater's installDirectory.
  */
 export function rememberInstallLocation(execPath: string, productName: string): boolean {
   if (process.platform !== 'win32') return false

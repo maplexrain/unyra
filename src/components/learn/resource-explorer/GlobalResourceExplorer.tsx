@@ -1,12 +1,15 @@
 /**
- * 全局浮动资源管理器的宿主：自己管理开 / 关，不占页面布局，也不把这些状态塞进 LearnWorkspace。
+ * Host for the global floating resource explorer: manages its own open / close, takes no page
+ * layout, and does not push this state into LearnWorkspace.
  *
- * 入口有两个：
- * - 顶栏按钮派发 `moji:toggle-explorer`；
- * - 快捷键 `view.explorer`（默认 Alt+R，设置 → 输入里可改键）。
+ * Two entries:
+ * - The top bar button dispatches `moji:toggle-explorer`;
+ * - The shortcut `view.explorer` (default Alt+R, rebindable in Settings → Input).
  *
- * 浮窗本身自由拖动，尺寸和位置由 FloatingResourceExplorer 持久化。
- * 进退场都由 CSS 关键帧完成，方向是「离窗口中心最近的那一侧」；收起动画结束后才从 DOM 摘掉。
+ * The floating window drags freely; its size and position are persisted by
+ * FloatingResourceExplorer. Enter / exit animations are CSS keyframes, directed toward the
+ * side nearest the window center; it is removed from the DOM only after the collapse
+ * animation ends.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { LearnStore } from '../../../learn/types'
@@ -17,21 +20,21 @@ import FloatingResourceExplorer from './FloatingResourceExplorer'
 
 export const TOGGLE_EXPLORER_EVENT = 'moji:toggle-explorer'
 
-/** 收起动画 190ms；多留 30ms，避免动画没走完就拆 DOM */
+/** Collapse animation 190ms; keep 30ms extra so the DOM is not torn down before the animation finishes */
 const CLOSE_MS = 220
 
 export interface GlobalResourceExplorerProps {
   store: LearnStore
   onOpenTab: (ref: TabRef) => void
-  /** 活动页签（预览）入口；不给就退回普通打开 */
+  /** Active tab (preview) entry; falls back to a normal open when absent */
   onPreviewTab?: (ref: TabRef) => void
   onNewGoal: () => void
-  /** 学习目标右键菜单：重命名落盘后把新 store 交回宿主 */
+  /** Study-goal context menu: after rename persists, hand the new store back to the host */
   onStoreChange?: (store: LearnStore) => void
-  /** 学习目标右键菜单或行内删除按钮：删除由上层走确认流 */
+  /** Study-goal context menu or inline delete button: deletion goes through the upper-layer confirm flow */
   onDeleteGoal?: (goalId: string) => void
   onToast?: (msg: string) => void
-  /** 开关状态回报顶栏，用作按钮的打开态高亮 */
+  /** Report open / close state to the top bar, used to highlight the button's active state */
   onOpenChange?: (open: boolean) => void
 }
 
@@ -50,7 +53,7 @@ export default function GlobalResourceExplorer({
   const hideTimer = useRef<number | null>(null)
   const toggleRef = useRef<() => void>(() => {})
 
-  // 目标行内重命名：store 落盘与 toast 都在这里收口，宿主只负责把新 store 接回去
+  // Inline goal rename: store persistence and toast converge here; the host only receives the new store back
   const renameGoal = useCallback((goalId: string, title: string) => {
     const r = renameGoalInStore(store, goalId, title)
     if (r.ok) onStoreChange?.(r.store)
@@ -77,7 +80,7 @@ export default function GlobalResourceExplorer({
   const toggle = useCallback(() => {
     if (open) {
       if (closing) {
-        // 出场途中再按一次：撤销收起，从当前位置滑回来
+        // Press again during exit: undo the collapse and slide back from the current position
         clearHide()
         setClosing(false)
         return
@@ -98,7 +101,7 @@ export default function GlobalResourceExplorer({
     onOpenChange?.(open && !closing)
   }, [open, closing, onOpenChange])
 
-  // 全局快捷键统一走 lib/shortcuts 注册表：默认 Alt+R，用户可在「设置 → 输入」改键
+  // Global shortcuts go through the lib/shortcuts registry: default Alt+R, rebindable under Settings → Input
   useShortcut('view.explorer', { down: () => toggleRef.current() })
 
   useEffect(() => {

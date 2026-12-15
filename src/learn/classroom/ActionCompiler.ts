@@ -1,7 +1,8 @@
 /**
- * 动作任务封装与 WAAPI 动作编译器 (ActionCompiler)
- * 将声明式 VisualVerb / Speak / Wait / Checkpoint 编译为具备可控句柄的 RunningTask，
- * 并与 WebAudio 音效引擎（sfxEngine）协同实现确定性音画同步（快进静音）。
+ * Action task wrapper and WAAPI action compiler (ActionCompiler)
+ * Compiles declarative VisualVerb / Speak / Wait / Checkpoint into a RunningTask with a
+ * controllable handle, and coordinates with the WebAudio sound engine (sfxEngine) for
+ * deterministic audio-visual sync (muted on fast-forward).
  */
 import type { StageViewport } from './StageViewport'
 import { runAnimeAnimation } from './animations'
@@ -25,7 +26,7 @@ const INTRINSIC_VERB_SFX: Record<string, string> = {
 }
 
 export interface CompileOptions {
-  /** 静音编译（用于 seekTo 快进重演，绝不发出音效） */
+  /** Muted compilation (for seekTo fast-forward replay; never emits a sound) */
   silent?: boolean
 }
 
@@ -51,7 +52,7 @@ export class ActionCompiler {
       return this.compileWait(action, playbackRate)
     }
     if (action.type === 'checkpoint') {
-      // 兼容旧课件：检查点只作为被忽略的占位，返回已完成任务，绝不等待点击
+      // Legacy courseware compatibility: checkpoints are treated as ignored placeholders, returning a finished task and never waiting for a click
       return {
         pause: () => {},
         resume: () => {},
@@ -63,14 +64,14 @@ export class ActionCompiler {
     return this.compileVisual(action, playbackRate, opts)
   }
 
-  /** 后台预加载口语讲解音频 */
+  /** Preload narration audio in the background */
   public preloadSpeak(text: string, rate: number = 1.0): void {
     if (this.tts.preload) {
       void this.tts.preload(text, rate)
     }
   }
 
-  /** 编译口语讲解动作 */
+  /** Compile a narration action */
   private compileSpeak(
     action: SpeakAction,
     rate: number,
@@ -100,7 +101,7 @@ export class ActionCompiler {
     }
   }
 
-  /** 编译气口停顿动作 */
+  /** Compile a breath-pause action */
   private compileWait(action: WaitAction, rate: number): RunningTask {
     let timerId: number | null = null
     let remaining = Math.max(0, action.duration / rate)
@@ -143,7 +144,7 @@ export class ActionCompiler {
     }
   }
 
-  /** 编译语义视觉动词 */
+  /** Compile a semantic visual verb */
   private compileVisual(action: VisualAction, rate: number, opts?: CompileOptions): RunningTask {
     const el = this.stage.getElement(action.target)
     const noop: RunningTask = {
@@ -155,8 +156,8 @@ export class ActionCompiler {
     }
     if (!el) return noop
 
-    // 插件自定义动作：直接交给插件 run(target, params)，时长只控制时间轴推进；
-    // 不提供 pause/resume（插件内部若要支持，自己按 params 处理），保证不进核心动画通道。
+    // Plugin custom action: handed straight to the plugin run(target, params); duration only controls timeline progress;
+    // no pause/resume provided (if the plugin needs it, handle it itself via params), so it never enters the core animation channel.
     const pluginAction = getPluginClassroomAction(action.verb)
     if (pluginAction) {
       const ms = Math.max(50, (action.params?.duration ?? pluginAction.duration ?? 300) / rate)
@@ -191,7 +192,7 @@ export class ActionCompiler {
       resolvedAnim === 'typewriter' ? 1200 : resolvedAnim === 'countUp' ? 1100 : ANIME_ACTION_VERBS.has(action.verb) ? 620 : 480
     const duration = Math.max(50, (action.params?.duration ?? defaultMs) / rate)
 
-    // 确定此动作是否伴随音效（快进模式 silent=true 时严格静音）
+    // Determine whether this action carries a sound effect (strictly muted in fast-forward mode, silent=true)
     let sfxHandle: SfxHandle | null = null
     if (!opts?.silent) {
       const explicitSfx = action.params?.sfx
@@ -206,7 +207,7 @@ export class ActionCompiler {
       }
     }
 
-    // 动画动词交由 runAnimeAnimation 处理
+    // Animation verbs go through runAnimeAnimation
     if (ANIME_ACTION_VERBS.has(action.verb)) {
       const task = runAnimeAnimation(el, resolvedAnim, duration, action.params as Record<string, unknown> | undefined)
       return {
@@ -227,7 +228,7 @@ export class ActionCompiler {
     let anim: Animation | null = null
     let fallbackTimer: number | null = null
 
-    // 0ms 终态应用（供 instantFinish 与动画完成后调用）
+    // 0ms final-state application (for instantFinish and after animation completes)
     const applyFinalState = () => {
       switch (action.verb) {
         case 'appear':

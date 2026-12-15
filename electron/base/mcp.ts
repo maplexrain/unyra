@@ -1,15 +1,19 @@
 /**
- * MCP 客户端（主进程侧）：真正起子进程 / 发 HTTP，与服务器说 JSON-RPC 2.0。
+ * MCP client (main-process side): actually spawns the subprocess / sends HTTP, speaking JSON-RPC 2.0
+ * with the server.
  *
- * 为什么放在主进程：stdio 需要 `child_process`，渲染进程里的沙箱 worker 没有；
- * 且连接要按「服务器配置」复用（每次工具调用都重连一次会慢到不能用）。
+ * Why in the main process: stdio needs `child_process`, which sandboxed renderer workers lack; and
+ * connections must be reused per "server config" (reconnecting on every tool call would be too slow to
+ * be usable).
  *
- * 生命周期：
- * - 首次 `mcpCall` 按 config 建连接（并发共享同一个启动 Promise，只握手一次）；
- * - 之后每次调用复用它，空闲 10 分钟由清扫器关掉；
- * - config 变了（key 不同）就换一条连接，旧的自然被清扫。
+ * Lifecycle:
+ * - first `mcpCall` builds the connection per config (concurrent calls share one startup Promise,
+ *   handshake once);
+ * - later calls reuse it; after 10 min idle the sweeper closes it;
+ * - if config changes (different key), a new connection is made and the old one is swept naturally.
  *
- * 错误一律收成 `{ ok:false, error }`，不把 env / headers 里的密钥带回渲染进程。
+ * Errors are all collected as `{ ok:false, error }`; secrets from env / headers are not brought back
+ * to the renderer.
  */
 import { spawn, type ChildProcess } from 'node:child_process'
 import type { McpCallRequest, McpCallResult, McpServerConfig } from '../../shared/ipc/mcp'
@@ -27,7 +31,7 @@ interface PendingCall {
   resolve: (value: unknown) => void
   reject: (err: Error) => void
   timer: NodeJS.Timeout
-  /** 等着回包的那个 JSON-RPC 方法：-32601 之类要把它翻译进错误文案里 */
+  /** The JSON-RPC method awaiting a reply; codes like -32601 must be translated into the error message */
   method: string
 }
 
@@ -36,7 +40,7 @@ const PROTOCOL_VERSION = '2024-11-05'
 const REQUEST_TIMEOUT_MS = 60_000
 const IDLE_CLOSE_MS = 10 * 60_000
 
-/** 一条与 MCP 服务器的连接：统一收口 stdio 与 http 两种传输 */
+/** One connection to an MCP server: a unified seam for both stdio and http transports */
 class McpConnection {
   readonly key: string
   private cfg: McpServerConfig
@@ -49,7 +53,7 @@ class McpConnection {
   private initialized = false
   private closed = false
   private sessionId: string | null = null
-  /** initialize 回包里声明的能力（tools / resources / prompts…）：调之前先看它 */
+  /** Capabilities declared in the initialize reply (tools / resources / prompts…): check before calling */
   private capabilities: Record<string, unknown> = {}
   lastUsed = Date.now()
 
@@ -62,23 +66,23 @@ class McpConnection {
     return Date.now() - this.lastUsed
   }
 
-  /** 服务器 id（错误文案里要用它说清是哪一台） */
+  /** Server id (used in error messages to say which one) */
   get id(): string {
     return this.cfg.id
   }
 
-  /** initialize 里声明的能力名，拼成一行给错误文案用 */
+  /** Capability names declared in initialize, joined into one line for error messages */
   get capabilityNames(): string {
     const names = Object.keys(this.capabilities)
     return names.length ? names.join(' / ') : '无'
   }
 
-  /** 这台服务器声明了某个能力吗（tools / resources / prompts） */
+  /** Did this server declare a given capability (tools / resources / prompts) */
   supports(cap: 'tools' | 'resources' | 'prompts'): boolean {
     return Boolean(this.capabilities[cap])
   }
 
-  /** 首次使用才握手；并发调用共享同一个 Promise（不重复 initialize） */
+  /** Handshake only on first use; concurrent calls share one Promise (no repeated initialize) */
   async ensureReady(): Promise<void> {
     if (this.initialized) return
     if (!this.started) {
@@ -111,7 +115,7 @@ class McpConnection {
     const child = spawn(command, this.cfg.args ?? [], {
       env: { ...process.env, ...(this.cfg.env ?? {}) },
       stdio: ['pipe', 'pipe', 'pipe'],
-      // Windows 上 npx / uvx 这类是 .cmd：经 shell 才能解析；类 Unix 直接 exec
+      // On Windows, npx / uvx and the like are .cmd: resolved through the shell; on Unix-like systems exec directly
       shell: process.platform === 'win32',
     })
     this.child = child
@@ -148,9 +152,9 @@ class McpConnection {
     try {
       msg = JSON.parse(line) as JsonRpcMessage
     } catch {
-      return // 非 JSON 的输出（服务器日志）直接忽略
+      return // Non-JSON output (server logs) is ignored directly
     }
-    // 服务器的反向请求（sampling 等）：本客户端不支持，明确回错误，别让它一直等
+    // Reverse requests from the server (sampling etc.): this client does not support them; reply with an explicit error rather than letting it wait
     if (msg.method && typeof msg.id === 'number') {
       this.post({ jsonrpc: '2.0', id: msg.id, error: { code: -32601, message: '客户端不支持该方法' } }).catch(() => {})
       return
@@ -165,8 +169,9 @@ class McpConnection {
   }
 
   /**
-   * JSON-RPC 错误翻译：-32601「Method not found」在 MCP 里几乎总是「服务器没声明这个能力」，
-   * 原样抛给模型没人看得懂（用户实测反馈里 B7 就是这句裸错误）。
+   * JSON-RPC error translation: -32601 "Method not found" in MCP almost always means "the server did
+   * not declare this capability"; throwing it verbatim to the model is unintelligible (B7 in user
+   * field feedback was this bare error).
    */
   private describeRpcError(message: string | undefined, method: string): string {
     const text = message || 'MCP 调用失败'
@@ -192,10 +197,10 @@ class McpConnection {
       ...(this.sessionId ? { 'mcp-session-id': this.sessionId } : {}),
     }
     const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(message) })
-    // 会话 id 由服务器在 initialize 的响应头里给出，后续请求必须带上
+    // The session id is given by the server in the initialize response headers; subsequent requests must carry it
     const sid = res.headers.get('mcp-session-id')
     if (sid) this.sessionId = sid
-    if (message.id === undefined) return // 通知没有回包
+    if (message.id === undefined) return // Notifications have no reply
     const type = res.headers.get('content-type') ?? ''
     if (!res.ok) throw new Error('MCP HTTP 请求失败（' + String(res.status) + '）')
     if (type.includes('text/event-stream')) {
@@ -210,7 +215,7 @@ class McpConnection {
             return
           }
         } catch {
-          // 事件里的非 JSON 片段忽略
+          // Non-JSON fragments in events are ignored
         }
       }
       throw new Error('MCP HTTP 响应里没有找到回包')
@@ -259,14 +264,14 @@ class McpConnection {
     try {
       child?.kill()
     } catch {
-      // 进程已经没了，无所谓
+      // The process is already gone; no matter
     }
   }
 }
 
 const connections = new Map<string, McpConnection>()
 
-/** 配置指纹：同一台服务器改了命令 / 地址就算另一条连接 */
+/** Config fingerprint: changing command / address for the same server counts as a different connection */
 function keyOf(cfg: McpServerConfig): string {
   return JSON.stringify([cfg.transport, cfg.command ?? '', cfg.args ?? [], cfg.url ?? ''])
 }
@@ -277,7 +282,7 @@ function connOf(cfg: McpServerConfig): McpConnection {
   if (!conn) {
     const fresh = new McpConnection(key, cfg)
     connections.set(key, fresh)
-    // 连不上时别把死连接留在池子里，下次重新试
+    // On failure to connect, do not leave the dead connection in the pool; retry fresh next time
     fresh.ensureReady().catch(() => {
       fresh.close()
       if (connections.get(key) === fresh) connections.delete(key)
@@ -288,8 +293,9 @@ function connOf(cfg: McpServerConfig): McpConnection {
 }
 
 /**
- * 能力协商前置：服务器没声明 resources / prompts，就别把请求发过去等它回 -32601
- * （用户实测 B7：这种情况只回一句「Method not found」，看不出是哪台、缺什么能力）。
+ * Capability negotiation up front: if the server did not declare resources / prompts, do not send the
+ * request and wait for a -32601 (user field test B7: this case returns only "Method not found", with no
+ * clue which server or which capability is missing).
  */
 function requireCapability(conn: McpConnection, cap: 'resources' | 'prompts', method: string): void {
   if (conn.supports(cap)) return
@@ -298,14 +304,14 @@ function requireCapability(conn: McpConnection, cap: 'resources' | 'prompts', me
   )
 }
 
-/** 按方法分发：把 MCP 的原始协议收成沙箱能直接用的形状 */
+/** Dispatch by method: collect the raw MCP protocol into a shape the sandbox can use directly */
 async function dispatch(conn: McpConnection, method: McpCallRequest['method'], params: unknown): Promise<unknown> {
   const p = (params ?? {}) as Record<string, unknown>
   switch (method) {
     case 'ping':
       return await conn.request('ping', {})
     case 'tools': {
-      // 分页最多翻 5 页：工具特别多的服务器也不至于把上下文撑爆
+      // Paginate at most 5 pages: even servers with very many tools cannot blow up the context
       const items: unknown[] = []
       let cursor: string | undefined
       for (let page = 0; page < 5; page += 1) {
@@ -353,7 +359,7 @@ async function dispatch(conn: McpConnection, method: McpCallRequest['method'], p
       })
     }
     case 'raw': {
-      // 逃生口：原样递一条 JSON-RPC（见 api.mcp.raw）。握手与通知不走这条，免得把连接状态搞坏
+      // Escape hatch: pass through one JSON-RPC verbatim (see api.mcp.raw). Handshake and notifications do not go through this, to avoid corrupting connection state
       const m = String(p.method ?? '').trim()
       if (!m) throw new Error('raw 缺少 method')
       if (m === 'initialize' || m.startsWith('notifications/')) {
@@ -368,7 +374,7 @@ async function dispatch(conn: McpConnection, method: McpCallRequest['method'], p
   }
 }
 
-/** IPC 入口：一次调用 = 一台服务器上的一个动作 */
+/** IPC entry: one call = one action on one server */
 export async function mcpCall(req: McpCallRequest): Promise<McpCallResult> {
   const cfg = req?.config
   if (!cfg || !cfg.id || !cfg.transport) return { ok: false, error: 'MCP 配置不完整（缺 id / transport）' }
@@ -379,7 +385,7 @@ export async function mcpCall(req: McpCallRequest): Promise<McpCallResult> {
     return { ok: false, error: 'http 服务器缺少 url' }
   }
   if (req.method === 'close') {
-    // 真关没关要说实话：池子里没有这条连接时不能回 closed:true（用户实测 B4 的空关闭）
+    // Be honest about whether it really closed: do not return closed:true when the connection is not in the pool (user field test B4's empty close)
     const conn = connections.get(keyOf(cfg))
     if (!conn) {
       return { ok: true, result: { closed: false, note: '当前没有在跑的连接，下次调用会重新握手' } }
@@ -398,7 +404,7 @@ export async function mcpCall(req: McpCallRequest): Promise<McpCallResult> {
   }
 }
 
-/** 空闲连接清扫：应用退出或长时间没人用就关掉子进程，别留孤儿 */
+/** Idle connection sweeper: close the subprocess on app exit or after long disuse; leave no orphan */
 export function cleanupMcpConnections(force = false): void {
   for (const [key, conn] of connections) {
     if (force || conn.idleFor > IDLE_CLOSE_MS) {

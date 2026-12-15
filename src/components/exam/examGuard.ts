@@ -1,26 +1,29 @@
 /*
- * 本文件负责：考试期间的**切屏监听**——window 的 blur / focus 两个事件。
+ * This file owns the exam-period screen-focus monitoring — the window blur / focus events.
  *
- * 记录语义（敏感区）：只有 `running`（正在考试）期间的失焦与回焦才算切屏，每次都把
- * 时间戳原样 emit 回主窗口（blurStart / blurEnd）落盘；次数与时长都由主窗口那边
- * 记录、留给导师看——这一侧不汇总、不下结论、也不打扰用户。intro（还没开考）与
- * settled（已收尾）阶段的焦点变化不记录。
+ * Semantics recorded (sensitive area): only focus loss and refocus during `running` (exam
+ * in progress) count as a screen switch; each timestamp is emitted back to the main window
+ * as-is (blurStart / blurEnd) for persistence. Count and duration are recorded on the
+ * main-window side for the mentor to review — this side does not aggregate, conclude, or
+ * disturb the user. Focus changes in intro (exam not started) and settled (wrapped up)
+ * stages are not recorded.
  *
- * 原样搬自 ExamWindow.tsx 的「切屏监听」区块（注释一并带走），按本仓库惯例收成
- * XxxDeps 单对象的逻辑 hook；宿主（useExamSession）把桥与 running 传进来。
+ * Moved verbatim from the 'screen monitoring' block in ExamWindow.tsx (comments carried
+ * along), folded into a XxxDeps single-object logic hook per this repo's convention; the
+ * host (useExamSession) passes the bridge and running in.
  */
 import { useEffect, useRef } from 'react'
 import type { NativeBridge } from '../../lib/native'
 
-/** 切屏守卫需要宿主提供的最小能力 */
+/** Minimum capabilities the host must provide to the focus guard */
 export interface ExamGuardDeps {
-  /** 考试窗口那一侧的桥：blurStart / blurEnd 从这里 emit 回主窗口 */
+  /** Bridge on the exam window side: blurStart / blurEnd are emitted back to the main window through here */
   guest: NativeBridge['examGuest'] | null
-  /** 是否正在考试（只有 running 期间的焦点变化才算切屏） */
+  /** Whether an exam is in progress (only focus changes during running count as a screen switch) */
   running: boolean
 }
 
-/* ---------- 切屏监听 ---------- */
+/* ---------- Screen focus monitoring ---------- */
 
 export function useExamGuard({ guest, running }: ExamGuardDeps): void {
   const focusedRef = useRef(true)

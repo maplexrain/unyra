@@ -1,49 +1,53 @@
 /**
- * 这个文件负责什么：沙箱的「引用与取值」——path 解析出来的 NodeRef / DocRef，
- * 以及把模型给的任意参数收成确定形状的小工具（asRecord / asText / asIndex…）。
- * 文档跳转那套纯文本规则（lib/docDom 的 needleForDoc / plainLineOf）也从这里中转出去，
- * 老的调用方（从 agent/tools 取它们的地方）不受影响。
+ * What this file owns: the sandbox's "references and value extraction" — NodeRef / DocRef
+ * parsed from a path, plus small helpers that shape whatever argument the model gives into a
+ * fixed form (asRecord / asText / asIndex…). The plain-text doc-jump rules (needleForDoc /
+ * plainLineOf in lib/docDom) are relayed out through here too, so older callers (where they
+ * take these from agent/tools) are unaffected.
  */
 /**
- * 文档类型（与 learn/types 的 DocKind 一致；这里只放类型，避免 agent 层依赖 learn 的实现）。
+ * Document type (matches DocKind in learn/types; only the type goes here, to keep the agent
+ * layer from depending on learn's implementation).
  *
- * 它住在这一边而不是 ./types：DocRef 要用它，而 types 里的 ResolvedNodeRef / ResolvedDocRef
- * 又来自这里——定义放在任意一边，两个文件的类型都会互相引用成环。
+ * It lives on this side rather than ./types: DocRef uses it, while ResolvedNodeRef /
+ * ResolvedDocRef in types come from here — putting the definition on either side makes the two
+ * files reference each other into a cycle.
  */
 export type SandboxDocKind = 'teaching' | 'note'
 
-/** path 解析出来的节点 */
+/** Node parsed from a path */
 export interface NodeRef {
   id: string
   title: string
-  /** 人类可读的路径（如「极限/夹逼定理」），回给模型确认动的是哪一个 */
+  /** Human-readable path (e.g. 'limits/squeeze theorem'), returned to the model to confirm which one it touched */
   label: string
 }
 
-/** path 解析出来的文档 */
+/** Document parsed from a path */
 export interface DocRef extends NodeRef {
   kind: SandboxDocKind
   /**
-   * 要哪一份笔记（kind 为 'note' 时才有）。省略 = 这个节点的第一份；
-   * 一份都没有时由写入方按这个名字新建（见 learn/agentOps 的 writeDocText）。
+   * Which note to use (only when kind is 'note'). Omitted = this node's first note; when there
+   * is none, the writer creates one under this name (see writeDocText in learn/agentOps).
    */
   note?: string
-  /** 文档的完整路径（如「极限/夹逼定理/笔记/错题本」） */
+  /** Document's full path (e.g. 'limits/squeeze theorem/note/error book') */
   docLabel: string
 }
 
 export type ResolvedNodeRef = { ok: true; ref: NodeRef } | { ok: false; message: string }
 export type ResolvedDocRef = { ok: true; ref: DocRef } | { ok: false; message: string }
 
-/* ---------- 参数与返回值的小工具 ---------- */
+/* ---------- helpers for arguments and return values ---------- */
 
 export const asRecord = (v: unknown): Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {}
 
 export const asText = (v: unknown): string => (typeof v === 'string' ? v : '')
 /**
- * 「可选路径」参数：模型经常把缺省参数写成 null / '' / 'undefined'，
- * 一律当成「没给」——否则解析会拿到一个空路径，报出一句莫名其妙的「找不到节点」。
+ * "Optional path" argument: the model often writes a missing argument as null / '' /
+ * 'undefined', all treated as "not given" — otherwise parsing gets an empty path and reports
+ * a baffling "node not found".
  */
 export const asOptionalPath = (v: unknown): string | undefined => {
   const s = asText(v).trim()
@@ -51,8 +55,10 @@ export const asOptionalPath = (v: unknown): string | undefined => {
 }
 
 /**
- * exam.create 的入参：对象照收；直接给了数组（或一段文本）时按 questions 理解——
- * 模型常把 questions 直接当参数传，asRecord 会把数组悄悄变成 {}，报出「没有 questions」这种误导。
+ * exam.create input: an object is accepted as-is; when an array (or a piece of text) is given
+ * directly, it is understood as questions — the model often passes questions straight as the
+ * argument, and asRecord would quietly turn the array into {}, reporting the misleading "no
+ * questions".
  */
 export function asExamPayload(v: unknown): Record<string, unknown> {
   if (Array.isArray(v)) return { questions: v }
@@ -62,7 +68,7 @@ export function asExamPayload(v: unknown): Record<string, unknown> {
   return rec
 }
 
-/** 把 undefined / NaN / 负数 / 小数统一收成可选整数 */
+/** Coerce undefined / NaN / negative / decimal into an optional integer */
 export function asIndex(v: unknown): number | undefined {
   if (v === undefined || v === null || v === '') return undefined
   const n = Math.floor(Number(v))
@@ -70,15 +76,16 @@ export function asIndex(v: unknown): number | undefined {
 }
 
 /**
- * ui.point 的行号定位用：把 Markdown **源文的一行**折成渲染文本里找得到的纯文字。
+ * Used for ui.point line-number location: fold **one line of the Markdown source** into plain
+ * text findable in the rendered text.
  *
- * 渲染结果里没有语法字符——「## 标题」渲染成「标题」、「**重点**」渲染成「重点」、
- * 「[文字](unyra:learn "…")」渲染成「文字」。拿原始源文行去渲染文本里搜，
- * 除了纯散文行基本搜不到（agent 实测 {line:30} 一律 located:false 就是它）。
- * 链接保留文字、其余语法标记剥掉；纯公式行渲染成 KaTeX（定位扫描会跳过），
- * 这类行本来就只能落到按比例滚动。
+ * The render result has no syntax characters — "## heading" renders as "heading",
+ * "**emphasis**" renders as "emphasis", "[text](unyra:learn "…")" renders as "text".
+ * Searching the raw source line in the rendered text mostly finds nothing except plain prose
+ * lines (agent-tested {line:30} all located:false for exactly this reason). Links keep their
+ * text, other syntax markers are stripped; a pure formula line renders as KaTeX (the locating
+ * scan skips it), so such lines can only fall back to ratio scroll.
  */
-/* plainLineOf / needleForDoc 住在 lib/docDom：它们是「源文 ↔ 渲染结果」的纯文本规则，
-   节点跳转语法（unyra:nodes/…#L12）与 ui.point 用的是同一套。这里重导出，老的调用方不受影响。 */
+/* plainLineOf / needleForDoc live in lib/docDom: they are the "source ↔ render result" plain-text rules, and the node jump syntax (unyra:nodes/…#L12) and ui.point use the same set. Re-exported here so older callers are unaffected. */
 export { needleForDoc, plainLineOf } from '../../lib/docDom'
 export type { DocJumpTarget } from '../../lib/docDom'

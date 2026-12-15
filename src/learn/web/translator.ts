@@ -1,8 +1,11 @@
 /**
- * 双模翻译服务：支持「极速翻译（免费公用）」与「AI 深度翻译（当前模型）」。
- * 配合持久化缓存层，先查缓存再发网络，实现零多余 Token 消耗。
- * 极速翻译单项独立且高并发派发，出多少翻多少；AI 深度翻译进行合理分块与并发限制并严禁思维链。
- * 翻译目标语言默认跟随当前 UI 语言设置。
+ * Dual-mode translation service: "fast translation (free public)" and "AI deep
+ * translation (current model)". Together with the persistent cache layer, check
+ * cache first then send network, achieving zero extra token consumption. Fast
+ * translation is per-item independent and dispatched at high concurrency, translating
+ * however many come out; AI deep translation does reasonable chunking and concurrency
+ * limits and forbids chain-of-thought. The target language follows the current UI
+ * language setting by default.
  */
 
 import { isElectron, native } from '../../lib/native'
@@ -36,14 +39,14 @@ export interface TranslatedResult {
 export interface TranslateBatchOptions {
   targetLang?: string
   onProgress?: (done: number, total: number) => void
-  /** 实时挂载回调：当有缓存命中或某个段落/批次翻译就绪时立刻触发，无需等待全部完成 */
+  /** Live mount callback: fires as soon as a cache hit or a segment / batch is ready, no waiting for everything */
   onChunkReady?: (results: TranslatedResult[]) => void
-  /** 失败通知回调：当翻译出错或无有效译文时触发，用于解除 DOM 节点的正在翻译锁定 */
+  /** Failure notification callback: fires on translation error or no valid result, used to release the DOM node's translating lock */
   onFailed?: (failedIds: string[]) => void
   signal?: AbortSignal
 }
 
-/** 智能解析当前翻译目标语言代码：未传时跟随当前 UI 使用的语言 */
+/** Smart-resolve the current target language code: follows the current UI language when omitted */
 export function resolveTargetLang(lang?: string): string {
   if (typeof lang === 'string' && lang.trim()) return lang.trim()
   const loc = getLocale()
@@ -51,7 +54,7 @@ export function resolveTargetLang(lang?: string): string {
   return loc
 }
 
-/** 目标语言代码转换为用于 AI 提示词的可读名称 */
+/** Convert the target language code to a readable name for the AI prompt */
 function getTargetLangLabel(targetLang: string): string {
   if (targetLang === 'zh-CN' || targetLang === 'zh') return '简体中文'
   if (targetLang === 'en') return '英文 (English)'
@@ -65,8 +68,9 @@ function getTargetLangLabel(targetLang: string): string {
 }
 
 /**
- * 高性能并发任务执行池：
- * 限制同时活跃的异步任务上限为 concurrency，随着任务完成立即执行下一个任务。
+ * High-concurrency task pool:
+ * cap active async tasks at concurrency, running the next one as soon as a task
+ * finishes.
  */
 async function mapConcurrent<T, R>(
   items: T[],
@@ -92,7 +96,7 @@ async function mapConcurrent<T, R>(
   return results
 }
 
-/** 翻译单段文本（带缓存检测） */
+/** Translate one text segment (with cache check) */
 export async function translateSingle(
   text: string,
   engine: TranslationEngine,
@@ -102,7 +106,7 @@ export async function translateSingle(
   if (!clean) return ''
   const target = resolveTargetLang(targetLang)
 
-  // 1. 优先查缓存
+  // 1. Check cache first
   const cached = getCachedTranslation(clean, engine, target)
   if (cached !== null) return cached
 
@@ -122,7 +126,7 @@ export async function translateSingle(
   return ''
 }
 
-/** 批量翻译多段文本（优先命中缓存，未命中部分分批并发请求） */
+/** Batch-translate multiple segments (cache hits first; misses requested in concurrent batches) */
 export async function translateBatch(
   items: TranslationItem[],
   engine: TranslationEngine,
@@ -134,7 +138,7 @@ export async function translateBatch(
   const missing: TranslationItem[] = []
   const cachedBatch: TranslatedResult[] = []
 
-  // 1. 批量命中本地缓存
+  // 1. Batch local cache hits
   for (const item of items) {
     const cached = getCachedTranslation(item.text, engine, target)
     if (cached !== null) {
@@ -146,7 +150,7 @@ export async function translateBatch(
     }
   }
 
-  // 命中的缓存内容第一时间立刻挂载，零等待呈现
+  // Mount hit cache content at once, zero-wait presentation
   if (cachedBatch.length > 0) {
     onChunkReady?.(cachedBatch)
   }
@@ -160,9 +164,9 @@ export async function translateBatch(
     return results
   }
 
-  // 2. 处理未命中的部分
+  // 2. Handle the misses
   if (engine === 'fast') {
-    // 免费公用极速翻译：每个待翻译项完全独立（不合成一段），20 路高并发同时派送，哪个完成就立刻挂载哪个
+    // Free public fast translation: each item fully independent (not synthesized into one passage), 20-way high concurrency dispatched, whichever finishes mounts first
     const CONCURRENCY_FAST = 20
     await mapConcurrent(
       missing,
@@ -180,7 +184,7 @@ export async function translateBatch(
           results.push(itemRes)
           onChunkReady?.([itemRes])
         } catch {
-          // 翻译失败时绝不能将原文作为译文挂载，通知页面解除正在翻译锁定以供后续重试
+          // On translation failure, never mount the original text as the result; notify the page to release the translating lock for later retry
           opts.onFailed?.([item.id])
         } finally {
           completedCount++
@@ -192,7 +196,7 @@ export async function translateBatch(
       signal,
     )
   } else {
-    // AI 深度翻译：只有 AI 翻译才进行动态合并打包与并发限制（控制 token 开销与 API 限频）
+    // AI deep translation: only AI translation does dynamic merge-packing and concurrency limits (control token cost and API rate limits)
     const MAX_CHUNK_ITEMS = 6
     const MAX_CHUNK_CHARS = 1200
     const chunks: TranslationItem[][] = []
@@ -245,7 +249,7 @@ export async function translateBatch(
             opts.onFailed?.(failedIds)
           }
         } catch {
-          // 若打包解析异常，降级逐条翻译并即刻挂载
+          // If packed parsing fails, fall back to translating item by item and mount at once
           for (const item of chunk) {
             try {
               const trans = await translateViaAi(item.text, target)
@@ -276,7 +280,7 @@ export async function translateBatch(
   return results
 }
 
-/** 极速翻译通道实现 */
+/** Fast translation channel implementation */
 async function translateViaFast(text: string, targetLang: string): Promise<string> {
   if (isElectron()) {
     const res = await native().browser.fastTranslate(text, targetLang)
@@ -288,7 +292,7 @@ async function translateViaFast(text: string, targetLang: string): Promise<strin
     }
   }
 
-  // 纯浏览器端回退调用：MyMemory 不支持 auto，需检测源语言并过滤错误响应
+  // Pure browser-side fallback call: MyMemory does not support auto; detect source language and filter error responses
   try {
     const srcLang = detectSourceLanguage(text, targetLang)
     const normSrc = normalizeLangForMyMemory(srcLang)
@@ -317,7 +321,7 @@ async function translateViaFast(text: string, targetLang: string): Promise<strin
   throw new Error(t('极速翻译公用接口连接异常，请稍后重试或切换至 AI 深度翻译'))
 }
 
-/** AI 翻译通道单条实现 */
+/** Single-item AI translation channel implementation */
 async function translateViaAi(text: string, targetLang: string): Promise<string> {
   const provider = globalProvider()
   const model = globalModel()
@@ -345,7 +349,7 @@ async function translateViaAi(text: string, targetLang: string): Promise<string>
   return result.trim()
 }
 
-/** AI 打包多段翻译实现 */
+/** AI packed multi-segment translation implementation */
 async function translateChunkWithAi(
   chunk: TranslationItem[],
   targetLang: string,
@@ -379,7 +383,7 @@ ${paragraphsText}`
     purpose: 'translate',
   })
 
-  // 尝试解析 JSON
+  // Try parsing JSON
   try {
     const startIdx = raw.indexOf('{')
     const endIdx = raw.lastIndexOf('}')
@@ -397,7 +401,7 @@ ${paragraphsText}`
     // ignore
   }
 
-  // 降级：正则按 [1] / [2] 或行拆分
+  // Fallback: split by [1] / [2] or line
   const lines = raw.split(/\n+/).map((l) => l.replace(/^\[\d+\]\s*/, '').trim()).filter(Boolean)
   if (lines.length === chunk.length) {
     return chunk.map((c, i) => ({

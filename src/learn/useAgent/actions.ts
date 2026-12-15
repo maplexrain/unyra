@@ -1,11 +1,13 @@
 /**
- * useAgent 的**动作入口**（从 useAgent.ts 原样搬出）：界面能叫动的那些「起一轮」的入口——
- * send（向当前会话发消息）、runWorkflow（触发工作流）、compactNow（手动压缩）、
- * autoTeach（建节点后自动开讲）、runHidden（隐藏指令）与 resumeInterrupted（继续被
- * 中断的一轮），外加自动压缩 / 工流出队两个收口 ref 的装填。
+ * useAgent's **action entry** (moved verbatim from useAgent.ts): the "start a turn" entry points
+ * the UI can invoke — send (message to the current conversation), runWorkflow (trigger a
+ * workflow), compactNow (manual compact), autoTeach (auto open lecture after node creation),
+ * runHidden (hidden instruction), and resumeInterrupted (continue an interrupted turn), plus
+ * filling the two closing refs for auto-compaction / workflow dequeue.
  *
- * 它们都落在 runTurn 之上（工作流与隐藏指令也是一轮 runTurn，只是 hidden + mark）；
- * 收口点见 hook 本体与 queue。声明顺序由 hook 本体保证：这里在 runTurn 之后才被调用。
+ * They all sit on runTurn (workflows and hidden instructions are also a runTurn, just hidden +
+ * mark); closing points see the hook body and queue. Declaration order is guaranteed by the hook
+ * body: these are called only after runTurn.
  */
 
 import { useCallback, useEffect, useState } from 'react'
@@ -26,21 +28,21 @@ import { CONTEXT_COMPRESSION_COMMAND, MIN_ACTIVE_MESSAGES, activeMessages } from
 import { t } from '../../i18n'
 import type { LearnStore } from '../types'
 
-/** send / 工作流 / 压缩 / 隐藏指令等动作入口（runTurn 由 hook 本体传入） */
+/** Action entry points: send / workflow / compact / hidden instruction etc. (runTurn is passed in by the hook body) */
 export function useAgentActions(deps: {
   getLatest: () => LearnStore
   set: (store: LearnStore) => void
   goalId: string | null
   nodeId: string | null
   conversationId: string | null
-  /** 整张「谁在跑」的表（见 slots）：compactNow 与 resumeInterrupted 据此挡正在跑的会话 */
+  /** Whole "who is running" table (see slots): compactNow and resumeInterrupted block running conversations by it */
   running: Record<string, true>
   onNoticeRef: { current: ((message: string) => void) | undefined }
   pendingWfRef: { current: Map<string, Array<{ id: string; params?: Record<string, string | number> }>> }
   wfChainRef: { current: Map<string, number> }
-  /** 到阈值自动压缩的触发口（ref 本体在 hook 本体声明，这里只装填，见下） */
+  /** Trigger point for threshold-based auto-compaction (the ref itself is declared in the hook body; filled here only, see below) */
   autoCompactRef: { current: ((ratio: number) => void) | null }
-  /** wf.invoke 的出队口（ref 本体在 hook 本体声明，这里只装填，见下） */
+  /** Dequeue point for wf.invoke (the ref itself is declared in the hook body; filled here only, see below) */
   wfDrainRef: { current: ((target: AgentRunTarget) => boolean) | null }
   runTurn: (
     target: AgentRunTarget,
@@ -55,18 +57,20 @@ export function useAgentActions(deps: {
     modules?: PromptModule[],
     wfParams?: Record<string, string | number>,
     channel?: ChannelStamp,
-    /** 已经落过盘的附件引用（群聊 / 渠道入站；与 runTurn 同名参数对齐） */
+    /** Attachment references already persisted (group chat / channel inbound; aligned with runTurn's same-named param) */
     known?: { images?: MessageImage[]; files?: MessageFile[] },
-    /** 手动「压缩」轮：不给工具，输出纯正文快照（见 hook 的同名参数） */
+    /** Manual "compact" turn: no tools given, output a plain-body snapshot (see the hook's same-named param) */
     compressionMode?: boolean,
   ) => Promise<void>
 }) {
   const { getLatest, set, goalId, nodeId, conversationId, running, onNoticeRef, pendingWfRef, wfChainRef, autoCompactRef, wfDrainRef, runTurn } = deps
 
   /**
-   * 向当前会话发送用户消息。
-   * context 只进模型上下文、不显示在气泡里；images 是随消息带出去的图片附件。
-   * 参数用对象而不是位置参数：能带的东西已经有三样，位置参数太容易传错位。
+   * Send a user message to the current conversation.
+   * context enters the model context only, not shown in the bubble; images are image
+   * attachments sent along with the message.
+   * Params are an object rather than positional: there are three things carryable already,
+   * positional args are too easy to pass in the wrong slot.
    */
   const send = useCallback(
     (
@@ -76,11 +80,12 @@ export function useAgentActions(deps: {
         quote?: MessageQuote
         images?: PendingImage[]
         files?: PendingFile[]
-        /** 这条用户消息的来源通道（写进消息，history 据此补来源/时间戳） */
+        /** Source channel of this user message (written into the message; history adds source / timestamp from it) */
         channel?: ChannelStamp
         /**
-         * 显式目标：keepalive 的页签面板各自绑定自己的会话——后台页签的输入框
-         * 发出去也要落到它自己那一段对话上，不能借用「眼前激活的页签」。
+         * Explicit target: each keepalive tab panel binds its own conversation — an input box in a
+         * background tab must land on its own conversation segment, not borrow "the currently active
+         * tab".
          */
         target?: AgentRunTarget
       },
@@ -99,7 +104,7 @@ export function useAgentActions(deps: {
             (s.goals.find((g) => g.id === effectiveGoalId)?.rootNodeId || getAllNodes(s).find((n) => n.goalId === effectiveGoalId)?.id || null)
 
           if (effectiveConvId) {
-            // 声部随会话走（agent team 分工）：当前显示的可能是承接声部的工作会话
+            // The voice follows the conversation (agent team division): the currently displayed one may be a working conversation carrying another voice
             t = {
               goalId: effectiveGoalId,
               nodeId: effectiveNodeId || null,
@@ -129,52 +134,58 @@ export function useAgentActions(deps: {
   )
 
   /**
-   * 手动压缩的状态槽（输入区「更多 → 压缩」）。
+   * Manual compact state slot (input area "More → Compact").
    *
-   * 正在压的是哪一段会话（null = 没在压）：keepalive 后多个面板要各认各的。
-   * 跑着的时候不让压：这一轮结束时还要往会话里写回复，中途把历史换掉，
-   * 那一轮的结果就落在一份已经作废的历史上了。
+   * Which segment is being compacted (null = not compacting): after keepalive multiple panels
+   * each recognize their own. Block compaction while a run is going: that turn still writes a
+   * reply into the conversation at its end; swapping the history midway leaves that turn's
+   * result on an already-discarded history.
    */
   const [compactingConv, setCompactingConv] = useState<string | null>(null)
 
   /**
-   * 触发一个工作流（内置或登记过的）。指令以 **user 角色**整段进入上下文（隐藏消息，
-   * 带名字作分界条），不碰系统提示词——这是「工作流」与「提示词」的分界，登记表也照此语义存储。
+   * Trigger a workflow (built-in or registered). The instruction enters context whole as a **user
+   * role** message (hidden message, with name as divider bar), not touching the system prompt —
+   * this is the line between "workflow" and "prompt"; the registry stores the same semantics.
    *
-   * target 缺省**按节点归属解析**（与 runHidden 同一条口径）：nodeId 所属目标的会话收这条指令——
-   * agent 栏页签化之后，「眼前看的是哪位导师」与「这件事该归哪位导师」是两回事；
-   * 节点属于当前会话的目标时才直接用当前会话。autoTeach 那类「节点刚建、状态还没切过去」
-   * 的调用方传显式 target。
+   * target resolves **by node ownership** by default (same line as runHidden): the conversation
+   * of the goal owning the node receives this instruction — after the agent panel was tabbed out,
+   * "which mentor is in front" and "which mentor this belongs to" are two different things; the
+   * current conversation is used directly only when the node belongs to its goal. Callers in the
+   * "node just created, state not switched over yet" case like autoTeach pass an explicit target.
    *
-   * 触发前的响铃**只有带 prep 的才做**（见 workflowPrep）；主栏不再由这里切——
-   * agent 栏页签化之后，「眼前看的是哪位导师」由用户自己决定。
+   * The pre-trigger bell rings **only when prep says so** (see workflowPrep); the main panel no
+   * longer switches here — after the agent panel was tabbed out, "which mentor is in front" is
+   * decided by the user.
    *
-   * 外部触发统一交给工作流分发器（learn/roleWork/workflowDispatch）按认领关系分派；
-   * 调度员只调度，不做任何工作流执行。
+   * External triggers go uniformly to the workflow dispatcher (learn/roleWork/workflowDispatch),
+   * which assigns by claim relation; the dispatcher only schedules, does no workflow execution.
    */
   const runWorkflow = useCallback(
     (
       ref: string,
       opts?: {
-        /** 冲着哪个节点来（缺省 = 当前节点） */
+        /** Which node this is aimed at (default = current node) */
         nodeId?: string
-        /** 指令里 {{占位符}} 的实参（如回忆的 title、出卷的类型等级） */
+        /** Args for {{placeholders}} in the instruction (e.g. the title for recall, the type/level for paper generation) */
         params?: Record<string, string | number>
-        /** 跟着这条指令进上下文的额外说明（如大纲里那句定位） */
+        /** Extra note entering context along with this instruction (e.g. the locating sentence in the outline) */
         hint?: string
-        /** 显式目标：节点刚创建、hook 状态还没跟上时用 */
+        /** Explicit target: used when the node was just created and hook state has not caught up */
         target?: AgentRunTarget
         /**
-         * 兼容旧调用方的 role 提示；**外部工作流不再用它决定承接者**——统一由
-         * `resolveWorkflowDispatch` 按全局注册表认领关系分派。显式 target 的内部续跑才留在私聊。
-         * compact 不给 voice：压缩是当前会话的维护操作，也不经分发器。
+         * role hint for legacy callers; **external workflows no longer use it to decide the carrier** —
+         * assignment goes uniformly through `resolveWorkflowDispatch` by the global registry claim
+         * relation. Only internal continuation with an explicit target stays in private chat.
+         * compact takes no voice: compaction is a maintenance operation on the current conversation,
+         * and does not go through the dispatcher either.
          */
         voice?: AgentVoice
-        /** 附带的图片附件 */
+        /** Attached image attachments */
         images?: PendingImage[]
-        /** 附带的文件附件 */
+        /** Attached file attachments */
         files?: PendingFile[]
-        /** 显式要求从群聊进入（外部触发但带来了固定 target 的工作流，如报错修复） */
+        /** Explicitly request entry from group chat (an externally triggered workflow that carries a fixed target, e.g. error fix) */
         viaGroup?: boolean
       },
     ) => {
@@ -190,9 +201,9 @@ export function useAgentActions(deps: {
           (s.goals.find((g) => g.id === targetGoalId)?.rootNodeId || getAllNodes(s).find((n) => n.goalId === targetGoalId)?.id || null)
 
         if (targetGoalId && opts?.voice && opts.voice !== 'tutor') {
-          // 旧调用方指定了 role：先落它的会话作为 base target；外部触发随后会被
-          // 工作流分发器覆盖成真正认领这条工作流的 Agent。
-          //（没有就给确定性 id，首轮启动落库，见 learn/roleWork/roles）
+          // A legacy caller specified a role: land on its conversation first as the base target; the external trigger will then be
+          // overridden by the workflow dispatcher to the Agent that actually claims this workflow.
+          // (if none, give a deterministic id; first-turn startup persists it, see learn/roleWork/roles)
           target = {
             goalId: targetGoalId,
             nodeId: nid || null,
@@ -201,7 +212,7 @@ export function useAgentActions(deps: {
             voice: opts.voice,
           }
         } else if (targetGoalId) {
-          // 外部触发的工作流必须优先使用当前显示的上下文（正在交互的导师会话）
+          // An externally triggered workflow must prefer the currently displayed context (the mentor conversation being interacted with)
           const convId =
             (conversationId && conversationById(s, conversationId)?.goalId === targetGoalId
               ? conversationId
@@ -220,32 +231,38 @@ export function useAgentActions(deps: {
         onNoticeRef.current?.(t('没有叫「{0}」的工作流（列表见超级导师设置）', ref))
         return
       }
-      // 响铃：workflowPrep 说该响就响一声（提醒用户「导师要问你东西了」）
+      // Bell: ring once if workflowPrep says so (remind the user "the mentor has something to ask you")
       if (workflowPrep(found.prep).beep) {
         try {
           native().window.beep()
         } catch {
-          // 测试环境没有 native 桥：提醒本来就是「尽力」
+          // Test env has no native bridge: the reminder was "best effort" to begin with
         }
       }
-      // 档位全应用唯一（全局滑条）：聊天轮与工作流轮同档，绝不自动翻面（见 learn/effortGuard）。
-      // 把这一轮的 promise 交回给调用方：手动压缩要知道「这一轮什么时候跑完」（见 compactNow）
+      // Effort level applies globally once (global slider): chat turns and workflow turns share the level, never auto-flip (see learn/effortGuard).
+      // Hand this turn's promise back to the caller: manual compaction needs to know "when this turn finishes" (see compactNow)
       const instruction = renderWorkflowInstruction(found.instruction, opts?.params)
       /*
-       * 外部入口（新目标 / 出卷 / 阅卷 / 开讲 / 超级实验室 / 联网调研 / 释义 / 大纲导读…）
-       * 统一走工作流分发器：先查全局注册表的认领者，再落一条 `@认领者` 的群流水，
-       * 并把同一件事以隐藏工作流指令投给该 role。
-       * 群消息是用户可见的任务票；隐藏指令保留模块 / 参数 / 兜底，目标 role 的回复因为
-       * recent inbound = group 会回到群里。调度员只调度，不再承接执行。
+       * External entries (new goal / paper generation / grading / open lecture / super lab / web
+       * research / gloss / outline guide…) go uniformly through the workflow dispatcher: first look
+       * up the claimer in the global registry, then post a `@claimer` group flow entry, and deliver
+       * the same thing to that role as a hidden workflow instruction.
+       * The group message is a user-visible ticket; the hidden instruction keeps module / params /
+       * fallback, and the target role's reply returns to the group because recent inbound = group.
+       * The dispatcher only schedules, no longer takes on execution.
        *
-       * 内部续跑（wfDrain / 手动压缩）带显式 target，或属于 compact 维护轮，
-       * 走私聊闭环，不能在用户没要求时凭空往群里塞消息；外部触发但带固定 target 的入口
-       * （自动开讲、报错修复）用 opts.viaGroup 显式要求进群——绝不直接写目标 role 的 mind 或走私聊。
+       * Internal continuation (wfDrain / manual compact) carries an explicit target, or belongs to
+       * the compact maintenance turn, and runs the private-chat closed loop; it must not stuff a
+       * message into the group unprompted. Entries externally triggered but with a fixed target (auto
+       * open lecture, error fix) use opts.viaGroup to request entering the group explicitly — never
+       * write the target role's mind directly or run the private chat.
        */
       const external = found.id !== 'compact' && (opts?.viaGroup ?? !opts?.target)
       /*
-       * 工作流分发器：外部触发不按调用方传的 voice 走，而是统一查全局注册表的认领关系。
-       * 认领者就是承接者；未注册 / 无人认领就明确拒绝，绝不把活落回调度员自己执行。
+       * Workflow dispatcher: external triggers do not follow the voice passed by the caller; they
+       * uniformly look up the claim relation in the global registry. The claimer is the carrier;
+       * unregistered / unclaimed means an explicit refusal, never landing the work back on the
+       * dispatcher itself to execute.
        */
       const dispatched = external ? resolveWorkflowDispatch(found.id) : null
       if (external && !dispatched) {
@@ -288,7 +305,7 @@ export function useAgentActions(deps: {
           extra: { title: `工作流指令 · ${label}`, text: detail },
         })
         appendGroupMessage(groupMessage)
-        // 群聊入站信封落进目标 role 的通道：chat.send 的「从哪来回哪去」与兜底都读最近入站。
+        // The group-chat inbound envelope lands in the target role's channel: chat.send's "reply to where it came from" and fallback both read the most recent inbound.
         const current = conversationById(getLatest(), groupTarget.conversationId)
         if (current) {
           const inbound = inboundEnvelope({
@@ -335,27 +352,30 @@ export function useAgentActions(deps: {
         opts?.images,
         opts?.files,
         found.name,
-        // 压缩轮跑完不再触发自动压缩（否则写不成摘要时会一轮接一轮，见 isCompactTurn 的说明）
+        // After a compact turn finishes, do not trigger auto-compaction again (otherwise when writing the summary fails it loops turn after turn, see the isCompactTurn note)
         found.id === 'compact',
-        // 触发时随指令注入的提示词模块（内置 promptModule / 登记的 prompt；
-        // 同一上下文只注一次，重复触发靠活消息上的标记去重）
+        // Prompt module injected with the instruction at trigger time (built-in promptModule / registered prompt;
+        // injected once per same context; repeat triggers are deduped by the marker on the live message)
         workflowModules(found),
-        // 启动实参随指令落库：分界条展开时画参数行、高亮指令里对应的文字
+        // Startup args persist with the instruction: the divider bar draws the args row on expansion and highlights the corresponding text in the instruction
         opts?.params,
       )
     },
-    // onNoticeRef 是跨渲染稳定的 ref：列进依赖不改变记忆化行为
-    // （goalId 维持不列——原实现如此，见 lint 的既有告警）
+    // onNoticeRef is a cross-render stable ref: listing it in deps does not change memoization behavior
+    // (goalId stays unlisted — the original implementation does so, see the existing lint warning)
     [nodeId, conversationId, getLatest, runTurn, onNoticeRef],
   )
 
   /**
-   * 手动「压缩」：输入框「更多 → 压缩」触发。
+   * Manual "compact": triggered by the input box "More → Compact".
    *
-   * 与自动压缩（workflow `compact` + api.compact）不同，这里按产品要求的快照方案跑：
-   * 1. 只在 agent 空闲、且没有任何 running / 未完成任务 的 work 时放行；
-   * 2. 发一条固定的系统指令（CONTEXT_COMPRESSION_COMMAND），这一轮**不挂任何工具**；
-   * 3. 模型输出纯正文；收口时把这份正文装成摘要，全部旧消息失活（见 settleTurn）。
+   * Unlike auto-compaction (workflow `compact` + api.compact), this runs the snapshot plan the
+   * product requires:
+   * 1. Only allowed when the agent is idle and there is no running / unfinished-task work;
+   * 2. Send a fixed system instruction (CONTEXT_COMPRESSION_COMMAND); this turn **attaches no
+   *    tools**;
+   * 3. The model outputs plain body; on closing, pack this body into a summary and inactivate all
+   *    old messages (see settleTurn).
    */
   const compactNow = useCallback(async (convId?: string) => {
     const id = convId ?? conversationId
@@ -406,23 +426,23 @@ export function useAgentActions(deps: {
     } finally {
       setCompactingConv(null)
     }
-    // onNoticeRef 是跨渲染稳定的 ref：列进依赖不改变记忆化行为
+    // onNoticeRef is a cross-render stable ref: listing it in deps does not change memoization behavior
   }, [conversationId, running, getLatest, runTurn, onNoticeRef])
 
-  // 下面两个 ref 的**本体**在 hook 本体里、早于 runTurnUnchecked 声明（runTurn 的 finally
-  // 要读它们）；这里在每次渲染装填最新的一份闭包（runWorkflow 在本文件、晚于 runTurn，
-  // 前面的闭包追不到它——挂 ref 每渲染刷新正是为此）。
+  // The **bodies** of the two refs below are in the hook body, declared before runTurnUnchecked (runTurn's finally
+  // reads them); here the latest closure is filled on every render (runWorkflow is in this file, later than runTurn,
+  // so the earlier closure cannot reach it — attaching to a ref refreshed per render is exactly for this).
   useEffect(() => {
     autoCompactRef.current = (ratio: number, target?: AgentRunTarget) => {
       onNoticeRef.current?.(t('上下文已用到 {0}%，正在压缩前面的对话…', Math.round(ratio * 100)))
-      // target = 刚收口的这一轮：承接声部的会话压的是它自己（target.voice 随目标走），
-      // 不给 target = 导师当前显示的那段（老口径）
+      // target = the just-closed turn: the carrying-voice conversation compacts its own (target.voice follows the goal),
+      // no target given = the segment the mentor currently displays (legacy line)
       void runWorkflow('compact', target ? { target } : {})
     }
     wfDrainRef.current = (target: AgentRunTarget) => {
       const q = pendingWfRef.current.get(target.conversationId)
       if (!q || !q.length) {
-        // 链断了（这一轮没再交活）：这条会话的触发计数归零，下次重新数
+        // The chain broke (no further handoff this turn): this conversation's trigger counter resets to zero, recount next time
         wfChainRef.current.delete(target.conversationId)
         return false
       }
@@ -435,21 +455,27 @@ export function useAgentActions(deps: {
   })
 
 /**
- * 新建普通节点 / 学习目标后的隐藏指令（「开讲」与「学习大纲」两个**内置工作流**）。
+ * Hidden instruction after creating a new plain node / learning goal (the two **built-in
+ * workflows** "open lecture" and "study outline").
  *
- * 节点现在是**先建出来、再交给 Agent 收拾**的：标题先用用户选中的原词占位，
- * 描述与教学文档都由 Agent 来写。这么做是为了让用户点一下就立刻得到反馈——
- * 旧流程要先等一次「生成描述」的模型请求，描述回来了 Agent 才开始工作，
- * 用户盯着空文档要多等好几秒，那几秒里他看不到任何东西在发生。
+ * Nodes are now **created first, then handed to the Agent to tidy up**: the title first holds the
+ * user's selected original word as placeholder; description and teaching document are both
+ * written by the Agent. This is so a click gets immediate feedback — the old flow waited for a
+ * "generate description" model request first, and only after the description came back did the
+ * Agent start working; the user staring at an empty document waited several extra seconds with
+ * nothing visible happening.
  *
- * 指令文本本体在 learn/workflows（与其它内置工作流统一管理；autoTeach 只是
- * 「带显式目标触发一次工作流」的旧入口）。
+ * The instruction text itself lives in learn/workflows (managed uniformly with other built-in
+ * workflows; autoTeach is just the legacy entry for "trigger a workflow with an explicit target
+ * once").
  */
 
   /**
-   * 创建节点后自动开讲（隐藏指令，不展示给用户）；目标节点走大纲指令。
-   * extra 是额外上下文（如 AI 大纲里那句定位说明），跟着这一轮进模型。
-   * attachments 是目标创建或新建节点时带进来的图片与文件附件。
+   * Auto open lecture after node creation (hidden instruction, not shown to the user); goal nodes
+   * go the outline instruction.
+   * extra is extra context (e.g. the locating note in the AI outline), entering the model with
+   * this turn. attachments are the image and file attachments brought in when the goal or new
+   * node was created.
    */
   const autoTeach = useCallback(
     (
@@ -460,8 +486,8 @@ export function useAgentActions(deps: {
     ) => {
       runWorkflow('teach-node', {
         target,
-        // 建节点后自动开讲是**外部触发**：先以用户身份在群通道落一条 @助理龟 的任务票，
-        // 再由隐藏工作流指令进入助理龟的上下文；不要借显式 target 直接走私聊 / 只写 mind。
+        // Auto open lecture after node creation is an **external trigger**: first post a @turtle-dispatcher ticket in the group channel as the user,
+        // then enter the dispatcher's context via the hidden workflow instruction; do not borrow an explicit target to run private chat / write mind only.
         viaGroup: true,
         hint: extra,
         params: target.nodeId ? { target: target.nodeId } : {},
@@ -473,13 +499,15 @@ export function useAgentActions(deps: {
   )
 
   /**
-   * 发起一次隐藏指令（交卷后的自动阅卷、一键出题）。
-   * nodeId 可覆盖：这些指令有时是冲着刚切过去的那个节点发的，
-   * 但那一帧 store.activeNodeId 还没更新。
+   * Start a hidden instruction (auto grading after submission, one-click paper generation).
+   * nodeId may override: these instructions sometimes aim at the just-switched node,
+   * but in that frame store.activeNodeId has not updated yet.
    *
-   * 目标归属**按节点算**，不再借用当前会话：agent 栏页签化之后，「眼前看的是哪位导师」
-   * 与「这件事该归哪位导师」是两回事——交卷的节点属于目标 B 时，哪怕页签停在 A 的
-   * 导师上，阅卷也得进 B 的会话。目标没有会话时现场建一段（addConversation 不换激活态）。
+   * Ownership is **by node**, no longer borrowing the current conversation: after the agent panel
+   * was tabbed out, "which mentor is in front" and "which mentor this belongs to" are two things —
+   * when the submitted node belongs to goal B, even if the tab rests on A's mentor, grading must
+   * go into B's conversation. If the goal has no conversation, create one on the spot (addConversation
+   * does not switch the active state).
    */
   const runHidden = useCallback(
     (text: string, on?: string, mark?: string) => {
@@ -487,7 +515,7 @@ export function useAgentActions(deps: {
       const target = on ?? nodeId
       const node = target ? nodeById(s, target) : null
       if (!node) return
-      // 节点属于当前会话的目标时直接用当前会话；否则落到该目标当前显示的上下文（没有就新建）
+      // Use the current conversation directly when the node belongs to its goal; otherwise land in that goal's currently displayed context (create one if none)
       const conv =
         (conversationId && conversationById(s, conversationId)?.goalId === node.goalId
           ? conversationId
@@ -518,17 +546,20 @@ export function useAgentActions(deps: {
   )
 
   /**
-   * 继续「应用退出时被中断」的那一轮（消息列表中断说明旁的「继续」按钮）。
-   * target 缺省按当前会话；keepalive 的页签面板各自传自己的目标。
+   * Continue the turn "interrupted when the app exited" (the "Continue" button beside the
+   * interruption note in the message list).
+   * target defaults to the current conversation; keepalive tab panels each pass their own goal.
    *
-   * 走一条**隐藏指令**起一轮新的 loop：被中断的那条回复已经收口（恢复是载入时做的，
-   * inflight 标记已清），旧轮次本身救不回来——能做的是让导师读到中断说明后接着做。
-   * 指令不显示（中断说明本身已经把事情讲清楚了，再来一个用户气泡只会占地方），
-   * 但带 mark：对话里落一条「继续」分界条，这一轮在长对话里找得回来。
+   * A new loop starts via a **hidden instruction**: the interrupted reply has already closed
+   * (recovery happens at load, the inflight marker is cleared); the old turn itself cannot be
+   * saved back — what can be done is let the mentor read the interruption note and continue.
+   * The instruction is not shown (the interruption note already explains things; another user
+   * bubble only takes space), but carries a mark: a "Continue" divider bar lands in the
+   * conversation, so this turn is findable in a long chat.
    */
   const resumeInterrupted = useCallback(
     (override?: AgentRunTarget) => {
-      // 局部变量避开 t：外层那个 t 是 i18n 函数，指令文本要用它
+      // Local variable avoids t: the outer t is the i18n function, which the instruction text must use
       const tgt =
         override ??
         (goalId && conversationId
@@ -555,7 +586,7 @@ export function useAgentActions(deps: {
         t('继续'),
       )
     },
-    // onNoticeRef 是跨渲染稳定的 ref：列进依赖不改变记忆化行为
+    // onNoticeRef is a cross-render stable ref: listing it in deps does not change memoization behavior
     [goalId, nodeId, conversationId, running, runTurn, onNoticeRef, getLatest],
   )
 

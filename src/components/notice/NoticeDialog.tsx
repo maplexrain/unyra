@@ -1,31 +1,39 @@
 /**
- * 公告弹窗（**竖屏比例**，546 × 818）。
+ * Notice dialog (**portrait ratio**, 546 × 818).
  *
- * 尺寸是量出来的，不是拍脑袋：把界面上这颗弹窗截下来，按标注框量到 546 × 818
- * （宽高比 2:3）。截图与窗口是 1:1 的——同一张图里当前弹窗量到 380 × 656，
- * 与代码里的 max-w-[380px] / min(78vh, 660px) 对得上，所以标注框的像素数就是
- * CSS 像素数。小窗口下用 min() 收一收，别把弹窗顶出屏幕。
+ * The size was measured, not guessed: crop the dialog from the UI and measure the
+ * annotation box to 546 × 818 (aspect 2:3). The screenshot and window are 1:1 — in the
+ * same image the current dialog measures 380 × 656, matching the code's max-w-[380px] /
+ * min(78vh, 660px), so the annotation box's pixels are CSS pixels. On small windows
+ * min() trims it so the dialog is not pushed off screen.
  *
- * 为什么是竖屏而不是常见的横条弹窗：公告是「一条一条读下去」的东西——标题、日期、
- * 几段正文、可能还有一张图。横条弹窗在宽屏上会把每行拉得很长（阅读时眼睛要来回扫），
- * 而竖屏的窄栏一行十来个字，接近手机上读一条通知的手感，长正文滚起来也自然。
+ * Why portrait rather than the common horizontal bar: notices are read one by one —
+ * title, date, several paragraphs, maybe an image. A horizontal bar stretches each line
+ * long on a wide screen (eyes scan back and forth while reading); the portrait's narrow
+ * column of a dozen chars per line feels like reading a notification on a phone, and
+ * long body scrolls naturally.
  *
- * 多条公告用**页签**摊开（见 lib/notice 的 NoticeFeed）：打开时先落在「第一条没读过的」
- * 那一页，而不是永远回到第一页——新发的那条往往不在开头，每次都把用户丢回第一页，
- * 等于让他自己去找。
+ * Multiple notices open in **tabs** (see NoticeFeed in lib/notice): on open it lands
+ * on the first unread one instead of always returning to page one — the new one is
+ * often not at the top; dumping the user back to page one every time makes them search
+ * themselves.
  *
- * 这个组件只做「画」：公告内容与失败原因都来自 lib/notice 的快照（useNotice），
- * 本组件不自己取、也不自己判断要不要弹——判定只有一处，在 lib/notice 的 shouldAutoShow。
+ * This component only draws: notice content and failure reasons come from the lib/notice
+ * snapshot (useNotice); it does not fetch itself or decide whether to pop up — the only
+ * judgment is shouldAutoShow in lib/notice.
  *
- * 正文走 renderNote（marked + DOMPurify 消毒，见 lib/markdown / lib/sanitize）再交给
- * MarkdownView：**公告是从网上取回来的**，绝不能当 HTML 直接执行，也不能当 JS 执行。
- * 用 MarkdownView 而不是裸的 dangerouslySetInnerHTML，还顺带拿到「外链交给系统浏览器」
- * 的点击处理——公告里的链接点一下不该把应用界面顶掉。
+ * Body goes through renderNote (marked + DOMPurify sanitize, see lib/markdown /
+ * lib/sanitize) then MarkdownView: **notices are fetched from the web**; they must
+ * never execute as HTML or JS. Using MarkdownView instead of bare dangerouslySetInnerHTML
+ * also gives the 'external links go to the system browser' click handling — a link in a
+ * notice should not push the app UI away.
  *
- * 图片：公告里的图是**远程图**（放在公告仓库里、由 GitHub Pages 提供，正文用完整
- * https 地址引用）。为什么不能把图塞进公告 JSON：GitHub 的 Secret 有 48 KB 硬上限，
- * 一张截图 base64 之后轻松几十上百 KB，塞不下。CSP 的 img-src 已放行 https:（见
- * electron/csp.ts），宽度约束见 styles/markdown.css 的 .moji-agent-md img。
+ * Images: notice images are **remote** (hosted in the notice repo, served by GitHub
+ * Pages, referenced in body with full https URLs). Why images cannot be packed into the
+ * notice JSON: GitHub Secrets have a hard 48 KB cap; one screenshot after base64 is
+ * easily tens to hundreds of KB, which does not fit. CSP img-src already allows https:
+ * (see electron/csp.ts); width constraints are in .moji-agent-md img in
+ * styles/markdown.css.
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -41,27 +49,27 @@ import { firstUnreadIndex, markNoticesRead, noticeFailText, optOutOfNotices, ref
 import { useNoticeContent } from '../../lib/noticeImageCache'
 
 interface Props {
-  /** 关闭弹窗。自动弹出与手动打开走的是同一条路（弹窗由 App 渲染） */
+  /** Close the dialog. Auto-popup and manual open go through the same path (the dialog is rendered by the App) */
   onClose: () => void
 }
 
-/** 弹窗尺寸：标注框量到的就是这两个数（见文件头）。min() 只为小窗口兜底 */
+/** Dialog size: these two numbers are what the annotation box measured (see file header). min() only backs off small windows. */
 const PANEL_W = 'min(546px, 92vw)'
 const PANEL_H = 'min(818px, 88vh)'
 
 export default function NoticeDialog({ onClose }: Props) {
   const { notices, store, loading, fail, failDetail } = useNotice()
   const { leaving, close: leave } = useLeaving(onClose)
-  /** 「不再自动弹出」：先只改本地，真正落盘在关闭那一下（见 close） */
+  /** 'Do not auto-popup again': change locally first, real persistence happens on close (see close) */
   const [noAuto, setNoAuto] = useState(false)
-  /** 当前看的是第几页 */
+  /** Which page is currently viewed */
   const [active, setActive] = useState(0)
 
   /**
-   * 首次拿到公告时把页签落在「第一条没读过的」。
+   * On first fetch, land the tab on the first unread notice.
    *
-   * 只做一次（initialised 挡住后续）：公告列表因为重取而换了个数组引用时，
-   * 不该把用户已经翻到的页签又拽回去。
+   * Done once (initialised blocks later): when the notice list gets a new array reference
+   * on refetch, the user's already-opened tab must not be yanked back.
    */
   const initialised = useRef(false)
   useEffect(() => {
@@ -70,16 +78,17 @@ export default function NoticeDialog({ onClose }: Props) {
     setActive(firstUnreadIndex(notices, store))
   }, [notices, store])
 
-  // 列表变短时（重取、或某条被停用）别把下标指到界外
+  // When the list shrinks (refetch or a notice disabled), do not let the index point out of bounds.
   const index = Math.min(active, Math.max(notices.length - 1, 0))
   const current = notices[index] ?? null
   const currentId = current?.id ?? null
 
   /**
-   * 显示出来的这条立刻记成已读——顶栏那颗红点据此熄灭。
+   * Mark the displayed notice read immediately — that is what puts out the top-bar red dot.
    *
-   * 放在 effect 里而不是渲染期：写盘是副作用。切页签时也会走这里，
-   * 所以「翻过哪几条」就是「哪几条不亮了」，页签上的小圆点会跟着实时消失。
+   * In an effect, not during render: writing to disk is a side effect. Switching tabs
+   * also goes through here, so 'which were flipped' is 'which no longer light up', and the
+   * small dots on the tabs disappear live.
    */
   useEffect(() => {
     if (currentId) void markNoticesRead([currentId])
@@ -89,19 +98,19 @@ export default function NoticeDialog({ onClose }: Props) {
   const html = useMemo(() => (resolvedContent ? renderNote(resolvedContent) : ''), [resolvedContent])
 
   /**
-   * 关闭的唯一出口：记已读 → 需要时落盘「不再自动弹出」→ 播退场动画。
-   * 右上角的 ✕、底部按钮、Esc、点遮罩四条路径全部走它——
-   * 少走一条，那条路径上的勾选就会被悄悄丢掉。
+   * The only close exit: mark read → persist 'do not auto-popup' if needed → play exit
+   * animation. The top-right ✕, bottom button, Esc and backdrop click all go through it
+   * — miss one path and the checkbox on that path is silently dropped.
    *
-   * 关掉弹窗时把**这次看到的所有公告**都记成已读：用户已经有机会看过了，
-   * 红点不该在他关掉之后还亮着。新到的公告（轮询取回来的）不在这次列表里，
-   * 所以红点该亮还是会亮。
+   * On close, mark **all notices seen this time** read: the user has had a chance to
+   * read them, so the red dot should not stay lit after closing. Newly arrived notices
+   * (polled back) are not in this list, so the dot still lights if it should.
    */
   const close = () => {
     const ids = notices.map((n) => n.id)
     if (ids.length) {
-      // 勾了「不再自动弹出」时走 optOut——它自己也会把这几条记成已读，
-      // 一次写盘搞定两件事，不必再调一次 markNoticesRead 去和它抢同一个字段
+      // When 'do not auto-popup' is checked, go through optOut — it also marks these read,
+      // one persistence write handles both, no second markNoticesRead call to race the same field.
       if (noAuto) void optOutOfNotices(ids)
       else void markNoticesRead(ids)
     }
@@ -114,7 +123,7 @@ export default function NoticeDialog({ onClose }: Props) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-    // close 每次都重建（闭包里带着 noAuto / notices），这里只关心「挂上 / 摘下」这一对
+    // close is rebuilt every time (closure carries noAuto / notices); here only the attach / detach pair matters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [noAuto, notices])
 
@@ -154,14 +163,14 @@ export default function NoticeDialog({ onClose }: Props) {
   )
 }
 
-/* ---------- 头部：印章色的一小条 + 标题栏 ---------- */
+/* ---------- Header: small seal-colored strip + title bar ---------- */
 
 function NoticeHeader({ count, onClose }: { count: number; onClose: () => void }) {
   return (
     <div className="relative shrink-0 border-b border-line bg-gradient-to-b from-seal/12 to-transparent">
-      {/* 顶上一条印章色渐变：一眼认得出「这是一条公告」，又不靠大面积上色（那在深色主题上不好读） */}
+      {/* A seal-colored gradient strip at the top: instantly recognizable as an announcement, without a large area of color (that reads poorly on dark themes) */}
       <div className="h-1 w-full bg-gradient-to-r from-seal via-seal-deep to-seal" />
-      {/* 角上两团柔光，纯装饰，不参与布局也不吃点击 */}
+      {/* Two soft glows at the corners, pure decoration: no layout, no click capture */}
       <div className="pointer-events-none absolute -right-10 -top-8 h-28 w-28 rounded-full bg-seal/10 blur-xl" />
       <div className="pointer-events-none absolute -left-8 top-6 h-20 w-20 rounded-full bg-seal/5 blur-xl" />
 
@@ -188,7 +197,7 @@ function NoticeHeader({ count, onClose }: { count: number; onClose: () => void }
   )
 }
 
-/* ---------- 页签：多条公告时才有 ---------- */
+/* ---------- Tabs: only when there are multiple notices ---------- */
 
 function NoticeTabs({
   notices,
@@ -218,7 +227,7 @@ function NoticeTabs({
               (on ? 'bg-seal/15 font-medium text-seal-deep' : 'text-ink-soft hover:bg-line/60 hover:text-ink')
             }
           >
-            {/* 没读过的那几条点一个小红点：一眼看出「还有哪条没看」 */}
+            {/* Unread ones get a small red dot: at a glance you can see which one hasn't been read */}
             {unread && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-seal" />}
             <span className="truncate">{n.title}</span>
           </button>
@@ -228,7 +237,7 @@ function NoticeTabs({
   )
 }
 
-/* ---------- 正文：加载 / 失败 / 空 / 内容 ---------- */
+/* ---------- Body: loading / failed / empty / content ---------- */
 
 function NoticeBody({
   loading,
@@ -278,7 +287,7 @@ function NoticeBody({
         {fail ? (
           <>
             <p className="text-[12px] leading-relaxed text-warn-deep">
-              {/* noticeFailText 内部已经过 t()，这里不再包一层 */}
+              {/* noticeFailText already goes through t() internally; no wrapper here */}
               {noticeFailText(fail, failDetail)}
             </p>
             <button
@@ -324,7 +333,7 @@ function NoticeBody({
   )
 }
 
-/* ---------- 底部：不再自动弹出 + 知道了 ---------- */
+/* ---------- Footer: don't auto-pop up again + got it ---------- */
 
 function NoticeFooter({
   noAuto,

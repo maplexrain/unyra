@@ -24,7 +24,7 @@ interface Props {
 }
 
 /**
- * 将图片顺时针旋转 90 度并返回新 data URL
+ * Rotate the image 90° clockwise and return the new data URL.
  */
 async function rotateImage90(src: string): Promise<string> {
   let targetSrc = src
@@ -53,9 +53,10 @@ async function rotateImage90(src: string): Promise<string> {
 }
 
 /**
- * 统一手写答卷上传卡片：
- * 位于卷面首部，支持手机扫码拍照与本地选择多张答题卷/答题卡照片，
- * 支持顺时针旋转修正方向，交卷后由 AI 导师亲自审阅与裁切贴题。
+ * Unified handwritten answer-sheet upload card:
+ * sits at the top of the answer sheet; supports taking photos by phone scan-code and selecting
+ * multiple answer-sheet / answer-card photos locally; supports clockwise rotation to fix
+ * orientation; after submission the AI tutor reviews and crops them onto questions personally.
  */
 const UnifiedHandwrittenSheetsCard = forwardRef<HTMLDivElement, Props>(function UnifiedHandwrittenSheetsCard(
   { images, onAddImage, onUpdateImage, onRemoveImage, onPreviewImage, onOpenLan: _onOpenLan },
@@ -112,7 +113,7 @@ const UnifiedHandwrittenSheetsCard = forwardRef<HTMLDivElement, Props>(function 
       ref={ref}
       className="rounded-lg border border-line-strong/80 bg-card p-3.5 shadow-2xs transition-colors scroll-mt-14"
     >
-      {/* 头部标题与说明 */}
+      {/* Header title and description */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/40 pb-2.5">
         <div className="flex items-center gap-2">
           <div className="flex h-6 w-6 items-center justify-center rounded bg-seal/10 text-seal">
@@ -126,7 +127,7 @@ const UnifiedHandwrittenSheetsCard = forwardRef<HTMLDivElement, Props>(function 
           </div>
         </div>
 
-        {/* 右侧动作按钮组 */}
+        {/* Right action button group */}
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -161,7 +162,7 @@ const UnifiedHandwrittenSheetsCard = forwardRef<HTMLDivElement, Props>(function 
         </div>
       </div>
 
-      {/* 答卷缩略图展示列表 */}
+      {/* Answer-sheet thumbnail display list */}
       {images.length > 0 ? (
         <div className="mt-3">
           <div className="flex flex-wrap gap-2.5">

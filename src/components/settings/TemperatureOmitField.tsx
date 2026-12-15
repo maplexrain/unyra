@@ -1,8 +1,9 @@
 /**
- * 「不发送 temperature」开关。
+ * The 'do not send temperature' toggle.
  *
- * 独立成小组件是体积纪律：提供商配置页已经接近 1000 行硬上限，
- * 这类单字段控件不再继续往 ConfigBody 里堆。
+ * Split into its own small component as a size-discipline measure: the provider config page is
+ * already close to the 1000-line hard limit, so single-field controls like this are no longer
+ * piled into ConfigBody.
  */
 import { t } from '../../i18n'
 import type { ProviderPreset } from '../../ai/providers'

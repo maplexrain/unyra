@@ -1,9 +1,10 @@
 /**
- * 卡片头部：类型徽章（含自绘小图标）+ 站点 logo + 标题（点它打开）+ 注解统计 / 笔记字数。
+ * Card header: type badge (with hand-drawn small icon) + site logo + title (click to open) +
+ * annotation stats / note word count.
  *
- * 高度**必须**等于 OUTLINE_HEAD：目标项圆点的 y 是按这个常量算的
- * （slotAnchorY = OUTLINE_HEAD + 行号 × 行高），这里一旦改成 minHeight 或加 padding，
- * 圆点就会和它那一行错开——真错过一次。
+ * The height **must** equal OUTLINE_HEAD: the outline target dot's y is computed from this
+ * constant (slotAnchorY = OUTLINE_HEAD + lineNumber × lineHeight). Changing this to minHeight
+ * or adding padding would shift the dot off its row — this has already happened once.
  */
 
 import type { Annotation } from '../../../../learn/types'
@@ -25,7 +26,7 @@ function cardDate(ts?: number): string {
   return `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`
 }
 
-/** 标题下方的元信息：tags + 创建时间。 */
+/** Meta info under the title: tags + creation time. */
 export const CardMeta = memo(function CardMeta({ card }: { card: CardView }) {
   const tags = card.tags ?? []
   const visible = tags.slice(0, 3)
@@ -54,15 +55,15 @@ export const CardMeta = memo(function CardMeta({ card }: { card: CardView }) {
 
 export interface CardHeaderProps {
   card: CardView
-  /** 徽章与色调按哪个类型画（文件卡绑了网址就按网页画） */
+  /** Badge and tone follow this kind (a file card bound to a URL renders as a web node) */
   tone: NodeKind
-  /** 网页节点：标题前放站点 logo，title 里带上地址 */
+  /** Web node: site logo before the title, address attached to the title */
   isWebNode: boolean
   annotations: Annotation[]
   showAnnotStats: boolean
-  /** 点注解统计里的某一条：先排定位/编辑请求，再开页让原文消费 */
+  /** Click an annotation stat entry: queue locate/edit requests first, then open the page for the source to consume */
   onOpenAnnotation: (card: CardView, annotation: Annotation, action: 'locate' | 'edit') => void
-  /** 标题后的铅笔：通用改名（文件节点会连同真实文件一起改，所以可能是异步） */
+  /** Pencil after the title: generic rename (file nodes rename the real file too, so it may be async) */
   onRenameNode?: (nodeUuid: string, title: string) => ChannelReply
   onToast?: (msg: string) => void
 }
@@ -108,7 +109,7 @@ export const CardHeader = memo(function CardHeader({
     }
     const r = onRenameNode?.(card.uuid, next)
     if (r && typeof (r as Promise<ChannelResult>).then === 'function') {
-      // 文件改名要移动磁盘文件：先收起输入框，等回执失败再吐司并还原草稿
+      // Renaming a file moves the on-disk file: close the input first; on a failed receipt, toast and restore the draft
       setEditing(false)
       setDraft(card.title)
       void (r as Promise<ChannelResult>).then((res) => {
@@ -131,7 +132,7 @@ export const CardHeader = memo(function CardHeader({
         {tone === 'file' ? <FileTypeIcon name={fileIconName} size={11} /> : <KindIcon kind={tone} size={9} />}
         {tone === 'file' ? fileTypeLabelOf(card) : t(kindLabel(tone))}
       </span>
-      {/* 网页卡的站点 logo：加载完成后写进节点数据的 favicon，跟分享走 */}
+      {/* Site logo of the web card: the favicon written into the node data once loaded, carried along with sharing */}
       {isWebNode && card.web?.icon ? (
         <img
           src={card.web.icon}
@@ -194,7 +195,7 @@ export const CardHeader = memo(function CardHeader({
           >
             <Pencil size={10} strokeWidth={1.8} />
           </button>
-          {/* 标题不再 flex-1：这段空白只负责把右侧统计推到边上，点它不会打开节点 */}
+          {/* Title no longer flex-1: this empty space only pushes the right-side stats to the edge; clicking it does not open the node */}
           <span aria-hidden="true" className="min-w-0 flex-1" />
         </>
       )}

@@ -1,55 +1,58 @@
 /**
- * 这个文件负责什么：教学文档里的 **Tailwind 运行时**——把 Agent 写在正文里的工具类
- * （`class="grid grid-cols-2 gap-4"`）在渲染进程里现算成一份 CSS、注入 <head>，
- * 并把它**限定在文档正文这一块**里。导出（lib/exportDoc）与预览（components/MarkdownView）
- * 用的是这里同一份编译器。
+ * What this file owns: the **Tailwind runtime** in teaching docs — turn the utility classes the Agent
+ * writes in the body (`class="grid grid-cols-2 gap-4"`) into a CSS stylesheet compiled in the renderer
+ * and injected into <head>, **scoped to the document body only**. Export (lib/exportDoc) and preview
+ * (components/MarkdownView) use the same compiler here.
  *
- * ## 为什么必须运行时算
+ * ## Why it must compile at runtime
  *
- * 文档是 Agent 在用户机器上现写的：类名不在任何源码文件里，构建期的 Tailwind 扫描
- * （@tailwindcss/vite 只扫 src/**）根本看不到它们。构建期能生成的只有「应用自己用过的那几十个类」，
- * 文档里写 bg-sunken 会一点样式都没有——这正是「提示词让模型用 Tailwind，界面上却没反应」的坑。
- * Tailwind 的核心编译器（tailwindcss/dist/lib.mjs）是纯 JS、不碰任何 node 内建模块，
- * 可以直接进渲染进程：初次 compile() 约 20ms（一次），之后每多一批类名 build() 只要几毫秒。
+ * Docs are written live by the Agent on the user's machine: class names live in no source file, and
+ * the build-time Tailwind scan (@tailwindcss/vite scans src/** only) cannot see them. What build time
+ * can generate is only the few dozen classes the app itself uses; writing bg-sunken in a doc yields
+ * no style at all — the 'prompt tells the model to use Tailwind, but the UI does nothing' pitfall.
+ * Tailwind's core compiler (tailwindcss/dist/lib.mjs) is pure JS and touches no Node built-in module,
+ * so it can run directly in the renderer: the first compile() is about 20ms (once); each later batch
+ * of classes costs only a few ms in build().
  *
- * ## 三件必须做对的事
+ * ## Three things that must be done right
  *
- * 1. **限定作用域**。算出来的 CSS 落在应用自己的页面上，不限定就会作用到整个界面
- *    （.flex / .grid / .p-4 满大街都是）。这里给正文容器挂上 DOC_TW_CLASS，
- *    再把每条选择器前缀成 `.moji-doc-tw.moji-doc-tw <原选择器>`：
- *    - 前缀里的那个类把作用范围钉死在文档正文里；
- *    - 同一个类**写两遍是有意的**：特异性抬到 (0,2,0)，
- *      压得住 .note-preview 那一层元素排版（.note-preview h2 是 (0,1,1)）。
- *      不抬这一档，`<h2 class="text-[19px]">` 的字号会被 .note-preview h2 盖掉——
- *      「写了 class 却没反应」里最难查的一类。
- * 2. **拆掉 @layer 的壳**。Tailwind 把工具类放进 @layer utilities，而 CSS 的层叠顺序是
- *    「无层级的规则赢过所有分层规则」：不拆壳，特异性再高也白搭。见 scopeDocCss。
- * 3. **主题跟着应用走**。文档里该写 bg-paper / text-ink / border-line 这些**应用自己的令牌**
- *    （深色模式自动跟随，见 styles/theme.css），所以编译器吃的是那份 @theme 块 + Tailwind 默认主题，
- *    而不是只有默认调色板。
+ * 1. **Scope it**. The compiled CSS lands on the app's own pages; unscoped it hits the whole UI
+ *    (.flex / .grid / .p-4 are everywhere). Here the body container gets DOC_TW_CLASS, and every
+ *    selector is prefixed `.moji-doc-tw.moji-doc-tw <original>`:
+ *    - that first class pins the scope to the document body;
+ *    - the same class **written twice is deliberate**: specificity raised to (0,2,0), enough to
+ *      beat the .note-preview layer's element layout (.note-preview h2 is (0,1,1)). Without this
+ *      bump, `<h2 class="text-[19px]">`'s font size would be overridden by .note-preview h2 — the
+ *      hardest to diagnose kind of 'wrote a class but no effect'.
+ * 2. **Strip the @layer shell**. Tailwind puts utilities in @layer utilities, and CSS cascade says
+ *    'unlayered rules beat all layered rules': without stripping, high specificity is for nothing.
+ *    See scopeDocCss.
+ * 3. **Theme follows the app**. Docs should write the app's own tokens such as bg-paper / text-ink /
+ *    border-line (dark mode follows automatically, see styles/theme.css), so the compiler consumes that
+ *    @theme block + Tailwind's default theme, not just the default palette.
  */
 import DOC_THEME_CSS from './doc-theme.css?raw'
 import APP_THEME_CSS from '../styles/theme.css?raw'
 import TW_THEME_CSS from 'tailwindcss/theme.css?raw'
 import TW_UTILITIES_CSS from 'tailwindcss/utilities.css?raw'
 
-/** 挂在正文容器上的作用域类（MarkdownView 与导出件的 <main> 都带它） */
+/** Scope class on the body container (both MarkdownView and the export <main> carry it) */
 export const DOC_TW_CLASS = 'moji-doc-tw'
 
 /**
- * 选择器前缀：同一个类写两遍是有意的，见文件头第 1 条。
- * 前缀与工具类自己那一个类相加是 (0,3,0)，比文档区里现有的一切规则都高。
+ * Selector prefix: the same class twice is deliberate, see point 1 in the file header. Prefix plus the
+ * utility's own class add to (0,3,0), higher than every existing rule in the document area.
  */
 const SCOPE_SELECTOR = '.' + DOC_TW_CLASS + '.' + DOC_TW_CLASS
 
-/* ---------- 编译入口 ---------- */
+/* ---------- Compile entry ---------- */
 
 /**
- * 从应用主题文件里取出 `@theme { … }` 那一块。
+ * Take the `@theme { … }` block out of the app theme file.
  *
- * 为什么要「取出来」而不是整份塞进去：theme.css 里还有深色覆盖、各套扩展主题
- * （:root[data-theme='dark'] 这些），它们不该被复刻进文档那份样式表——
- * 文档里的颜色靠 var() 现取，深色模式由应用自己那套规则负责。
+ * Why 'take it out' rather than stuffing the whole file in: theme.css also holds dark overrides and
+ * extended themes (:root[data-theme='dark'] etc.), which should not be replicated into the document's
+ * stylesheet — colors in the doc are read live via var(), and dark mode is the app's own rules' job.
  */
 function themeBlockOf(css: string): string {
   const at = /(^|\n)[ \t]*@theme[ \t]*\{/.exec(css)
@@ -62,12 +65,12 @@ function themeBlockOf(css: string): string {
 const APP_THEME = themeBlockOf(APP_THEME_CSS)
 
 /**
- * 编译器的入口 CSS。顺序有讲究：
- * - 两条 @import 必须在最前（CSS 的规矩），默认主题先来；
- * - 应用主题在后，覆盖掉默认的 --font-sans 这类同名令牌；
- * - 文档附加主题（动画）最后。
- * 只 import theme 与 utilities，**不 import preflight**：应用自己那份 index.css 已经
- * 带了一份 preflight，再来一份只会把文档区的默认边距重置两遍。
+ * The compiler's entry CSS. Order matters:
+ * - the two @imports must come first (CSS rules), default theme first;
+ * - app theme next, overriding same-name tokens such as the default --font-sans;
+ * - doc extra theme (animations) last.
+ * Only theme and utilities are imported, **not preflight**: the app's own index.css already carries a
+ * preflight; another pass only resets the document area's default margins twice.
  */
 const ENTRY_CSS = [
   '@import "tailwindcss/theme.css" layer(theme);',
@@ -81,10 +84,11 @@ interface TwCompiler {
 }
 
 /**
- * 起一个编译器实例。
+ * Spin up one compiler instance.
  *
- * **两条 @import 的内容由构建期以 ?raw 带进来**：渲染进程里没有文件系统可读，
- * Tailwind 默认那套「按路径找文件」在这里行不通，loadStylesheet 必须自己答。
+ * **The two @imports' contents are brought in at build time via ?raw**: there is no filesystem to
+ * read in the renderer, so Tailwind's default 'find file by path' does not work here; loadStylesheet
+ * must answer itself.
  */
 async function makeCompiler(): Promise<TwCompiler> {
   const { compile } = await import('tailwindcss')
@@ -99,10 +103,11 @@ async function makeCompiler(): Promise<TwCompiler> {
 }
 
 /**
- * 会话共用的那一个。
+ * The one shared for the session.
  *
- * 文档一篇篇打开，类名只增不减，而编译器自己带着增量：每多一批类名只要几毫秒。
- * 模块本身按需分包，加载只做一次（见文件末尾的预热）。
+ * Docs open one after another, class names only grow, and the compiler carries its own incrementality:
+ * each extra batch of classes costs a few ms. The module itself splits on demand; loading happens once
+ * (see the warm-up at file end).
  */
 let shared: Promise<TwCompiler> | null = null
 function loadCompiler(): Promise<TwCompiler> {
@@ -110,14 +115,15 @@ function loadCompiler(): Promise<TwCompiler> {
   return shared
 }
 
-/* ---------- 候选类名 ---------- */
+/* ---------- Candidate class names ---------- */
 
 /**
- * 正文里出现过的类名。
+ * Class names that appeared in the body.
  *
- * 从 DOM 上取而不是拿正则扫 HTML 源文：源文里还带着 `<style>`、`<script>`、
- * 被转义的代码示例，扫出来一半是噪音；DOM 上留下的就是**真的会参与样式**的那些。
- * （代价是插件渲染期写进 class 的类名也要单独收，见 MarkdownView 里调用的时机。）
+ * Read from the DOM rather than regex-scanning the HTML source: the source still carries `<style>`,
+ * `<script>`, escaped code samples, half of what a scan finds is noise; what remains on the DOM is the
+ * set that **actually participates in styling**. (Cost: class names a plugin writes into class at
+ * render time must be collected separately, see the call timing in MarkdownView.)
  */
 export function docClassCandidates(root: Element): string[] {
   const out = new Set<string>()
@@ -131,7 +137,7 @@ export function docClassCandidates(root: Element): string[] {
   return [...out]
 }
 
-/* ---------- 注入 ---------- */
+/* ---------- Injection ---------- */
 
 let injected: HTMLStyleElement | null = null
 function styleElement(): HTMLStyleElement {
@@ -143,16 +149,17 @@ function styleElement(): HTMLStyleElement {
   return el
 }
 
-/** 已经交给主编译器的类名：新的一批只把差集递进去（build 是增量的，回的是全量 CSS） */
+/** Class names already handed to the main compiler: only the new batch's difference is passed in (build is incremental, returning full CSS) */
 const known = new Set<string>()
 let pending: string[] = []
 let flushing = false
 
 /**
- * 把一批新类名交给编译器，产物写回那一块 <style>。
+ * Hand a batch of new class names to the compiler, writing the product back into that one <style>.
  *
- * 共用一个 <style> 而不是一篇文档一块：同一批工具类在不同文档里必须**同序**，
- * 拆成多块之后 p-2 与 px-4 谁赢就取决于哪篇文档先渲染了。
+ * One shared <style> rather than one per doc: the same utility classes must keep **identical order**
+ * across docs; split into multiple blocks, and whether p-2 or px-4 wins depends on which doc renders
+ * first.
  */
 function flush(): void {
   if (flushing) return
@@ -166,7 +173,7 @@ function flush(): void {
         styleElement().textContent = scopeDocCss(compiler.build(batch))
       }
     } catch (err) {
-      // 样式算不出来不该让文档渲染不出来：正文照旧显示，只是没有 Tailwind 那层样式
+      // If styles cannot compile, the doc must not fail to render: the body still shows, just without the Tailwind layer
       console.warn('[doc-tailwind] 文档 Tailwind 编译失败', err)
     } finally {
       flushing = false
@@ -175,10 +182,10 @@ function flush(): void {
 }
 
 /**
- * 正文（重新）渲染之后调一次：收类名、按需重算样式。
+ * Called once after the body (re)renders: collect class names, recompile styles on demand.
  *
- * 同步返回，编译在后台跑——渲染那一帧不该等它。首次调用会触发编译器分包加载，
- * 因此模块导入时就先热一下（见文件末尾）。
+ * Returns synchronously; compilation runs in the background — that render frame must not wait for it.
+ * The first call triggers compiler chunk loading, so the module is warmed on import (see file end).
  */
 export function hydrateDocTailwind(root: Element): void {
   const fresh = docClassCandidates(root).filter((c) => !known.has(c))
@@ -189,8 +196,8 @@ export function hydrateDocTailwind(root: Element): void {
 }
 
 /**
- * 一篇文档用到的 Tailwind CSS（导出用，见 lib/exportDoc）：**独占编译**，
- * 产物只有这一篇的类名，不带会话里攒下的其它文档。
+ * Tailwind CSS used by one doc (for export, see lib/exportDoc): **exclusive compile**, the product
+ * holds only this doc's classes, not other docs' accumulated in the session.
  */
 export async function docTailwindCss(root: Element): Promise<string> {
   const candidates = docClassCandidates(root)
@@ -199,16 +206,16 @@ export async function docTailwindCss(root: Element): Promise<string> {
   return scopeDocCss(compiler.build(candidates))
 }
 
-/* ---------- CSS 后处理 ---------- */
+/* ---------- CSS post-processing ---------- */
 
 interface CssNode {
-  /** 规则头：选择器，或 `@media …` 这类 at-rule 的前奏；可能带前导空白与注释 */
+  /** Rule head: selector, or the prelude of an at-rule such as `@media …`; may carry leading whitespace and comments */
   prelude: string
-  /** 花括号里的内容；null = 以分号收尾的语句（`@layer a, b;`） */
+  /** Content inside braces; null = statement ending in a semicolon (`@layer a, b;`) */
   body: string | null
 }
 
-/** 配平花括号：返回 open 位置上那个 `{` 对应的 `}` 下标；找不到返回 -1 */
+/** Brace matching: return the index of the `}` matching the `{` at open; -1 if not found */
 function matchBrace(css: string, open: number): number {
   let depth = 0
   for (let i = open; i < css.length; i++) {
@@ -230,10 +237,10 @@ function matchBrace(css: string, open: number): number {
 }
 
 /**
- * 把一段 CSS 切成「头 + 块」的序列。
+ * Cut a CSS block into a 'head + block' sequence.
  *
- * 手写而不是上解析器：这里的输入只有 Tailwind 自己的产物（结构固定、没有嵌套声明），
- * 需要处理的字符状态就三种——注释、字符串、花括号。
+ * Hand-written rather than a parser: the input here is only Tailwind's own product (fixed structure,
+ * no nested declarations), and only three char states to handle — comments, strings, braces.
  */
 function parseCss(css: string): CssNode[] {
   const nodes: CssNode[] = []
@@ -283,23 +290,24 @@ function parseCss(css: string): CssNode[] {
   return nodes
 }
 
-/** 前导空白与注释：加前缀时要把它们留在原位，别塞到选择器后面去 */
+/** Leading whitespace and comments: keep them in place when prefixing, do not push them after the selector */
 const TRIVIA = /^(?:\s|\/\*[\s\S]*?\*\/)*/
 
 /**
- * 一条规则头「真正说的东西」：剥掉前导注释与空白之后剩下的部分。
+ * What a rule head 'actually says': the remainder after stripping leading comments and whitespace.
  *
- * 判「这是不是 at-rule」必须用它，不能用 trim()——Tailwind 的产物第一行是它的版权注释，
- * 那条注释会并进紧随其后的 @layer theme 的规则头里；拿整段去 startsWith('@') 会判成普通选择器，
- * 于是 :root 那一块被加上文档作用域前缀，写成 `.moji-doc-tw.moji-doc-tw @layer theme {…}`——
- * 浏览器整块丢弃（@layer 不能出现在选择器后面），主题变量一个都不生效，
- * bg-paper 这种「工具类算了但变量没定义」的样式就会静默失效。
+ * At-rule detection must use this, not trim() — Tailwind's product first line is its copyright comment,
+ * which merges into the following @layer theme rule head; starting the whole segment with
+ * startsWith('@') judges it a plain selector, and the :root block gets the doc scope prefix, written
+ * `.moji-doc-tw.moji-doc-tw @layer theme {…}` — the browser drops the block outright (@layer cannot
+ * follow a selector), theme variables all fail to apply, and bg-paper-style 'utility compiled but
+ * variable undefined' styles silently break.
  */
 function headOf(prelude: string): string {
   return prelude.slice((TRIVIA.exec(prelude)?.[0] ?? '').length).trim()
 }
 
-/** 顶层逗号切分选择器列表（`:is(a, b)` 与 `[a=","]` 里的逗号不算） */
+/** Split the selector list at top-level commas (commas in `:is(a, b)` and `[a=","]` do not count) */
 function splitSelectors(selector: string): string[] {
   const out: string[] = []
   let depth = 0
@@ -333,10 +341,10 @@ function splitSelectors(selector: string): string[] {
 }
 
 /**
- * 一条规则头 → 带上作用域前缀的规则头。
+ * Rule head → rule head with the scope prefix.
  *
- * 前后空白与注释留在原位（产物照样是人能读的 CSS，将来要排查样式时不必先过一道格式化），
- * 只给选择器本身加前缀。
+ * Leading/trailing whitespace and comments stay in place (the product still reads as human CSS, so
+ * future style inspection needs no formatting pass); only the selector itself gets prefixed.
  */
 function scopedPrelude(prelude: string): string {
   const leading = TRIVIA.exec(prelude)?.[0] ?? ''
@@ -350,11 +358,11 @@ function scopedPrelude(prelude: string): string {
   return leading + prefixed + trailing
 }
 
-/** 这些 at-rule 的内容不是选择器（`0% { … }`、`from { … }` 之类），不许加前缀 */
+/** These at-rule bodies are not selectors (`0% { … }`, `from { … }`, etc.) and must not be prefixed */
 const OPAQUE_AT_RULES =
   /^@(?:-[a-z]+-)?(?:keyframes|font-face|font-feature-values|property|counter-style|page|viewport)\b/i
 
-/** 递归给工具类加前缀；at-rule 只往下钻「里面还是选择器」的那几种 */
+/** Recursively prefix utilities; at-rules descend only into the kinds whose body is still a selector */
 function scopeRules(css: string): string {
   let out = ''
   for (const node of parseCss(css)) {
@@ -374,14 +382,16 @@ function scopeRules(css: string): string {
 }
 
 /**
- * Tailwind 的产物 → 只作用于文档正文的那一份。
+ * Tailwind's product → the copy that applies to the document body only.
  *
- * - `@layer utilities { … }` **去壳**再逐条加前缀（去壳的理由见文件头第 2 条）；
- * - 其余顶层块（@layer theme 的 :root 令牌、@property、@keyframes、@layer properties 的
- *   `*` 重置）原样留着：主题变量必须落在 :root 上，深色模式的覆盖才盖得住它；
- *   这些规则与文档区无关，全局生效反而与应用自己那份产物完全一致。
- * - 兜底：万一将来 Tailwind 把某条工具类吐在层外，顶层选择器同样加前缀——
- *   宁可多限定一层，也不要让它作用到整个界面。
+ * - `@layer utilities { … }` is **unwrapped** then prefixed rule by rule (unwrapping reason, point 2 in
+ *   the file header);
+ * - other top-level blocks (:root tokens of @layer theme, @property, @keyframes, the `*` reset of
+ *   @layer properties) stay as-is: theme variables must land on :root so dark-mode overrides can cover
+ *   them; these rules are unrelated to the document area, and global effect matches the app's own
+ *   product exactly.
+ * - Fallback: if a future Tailwind emits some utility outside a layer, top-level selectors are
+ *   prefixed too — prefer one extra scope layer over letting it hit the whole UI.
  */
 export function scopeDocCss(css: string): string {
   let out = ''
@@ -405,12 +415,12 @@ export function scopeDocCss(css: string): string {
   return out
 }
 
-/* ---------- 预热 ---------- */
+/* ---------- Warm-up ---------- */
 
 /**
- * 导入即热一次编译器：文档是应用的主界面，第一次打开就在眼前，
- * 而那一次分包加载（约 200KB JS）落在渲染那一帧上是看得见的卡顿。
- * 空闲时先把它拉起来，真正要编译时只剩几毫秒的 build。
+ * Warm the compiler once on import: docs are the app's main surface, the first open is right in front
+ * of the user, and that chunk load (~200KB JS) on the render frame is visible hitch. Pull it up during
+ * idle time; when compilation really happens only a few ms of build remain.
  */
 if (typeof requestIdleCallback === 'function') requestIdleCallback(() => void loadCompiler().catch(() => {}))
 else setTimeout(() => void loadCompiler().catch(() => {}), 1500)

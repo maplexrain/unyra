@@ -1,10 +1,12 @@
 /**
- * 节点宇宙浮层的开 / 关状态。
+ * Open / close state for the node-universe overlay.
  *
- * 结构页已经移除，浮层的入口变成三处共用：双击 Ctrl、快捷键、顶栏拓扑按钮，
- * 另外「打开大纲」的旧入口也从 useTabOpening 转到这里。收起不卸 DOM——保留挂载后
- * 再打开，画布镜头、选中态和展开状态都还在；只先标 closing 播 140ms 退场（见
- * styles/motion.css），160ms 后隐藏。
+ * The structure page is gone; the overlay's entry is now shared by three places:
+ * double-click Ctrl, shortcut, top-bar topology button; the old 'open outline' entry
+ * also moved here from useTabOpening. Closing does not unmount the DOM — keep it
+ * mounted so reopening still has the camera, selection and expanded state; it only
+ * marks closing first and plays the 140ms exit (see styles/motion.css), hiding after
+ * 160ms.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { LearnStore, TabRef } from '../../../learn/types'
@@ -16,9 +18,10 @@ import { useShortcut } from '../../../lib/useShortcut'
 import { clearStructFocus, requestStructFocus } from './structFocusStore'
 
 /**
- * 页签真正挂在哪张卡上：普通文档/工作区文件看 `tabNodeId`；
- * local / web 这两类虽然 `tabNodeId` 返回 null，但 `fileNodeId` 存在时
- * 它就是节点本身的那一页（例如从文件卡点开的 PDF）。
+ * Which card the tab actually hangs on: normal document / workspace file look at
+ * `tabNodeId`; local / web kinds return null for `tabNodeId`, but when
+ * `fileNodeId` exists it is the page of the node itself (e.g. a PDF opened from the
+ * file card).
  */
 function tabOwningNodeId(ref: TabRef | null | undefined): string | null {
   if (!ref) return null
@@ -27,20 +30,21 @@ function tabOwningNodeId(ref: TabRef | null | undefined): string | null {
 }
 
 export interface StructOverlayState {
-  /** 当前浮层对应的目标；首次打开后保留（keepalive，关闭不卸载） */
+  /** The goal this overlay corresponds to; retained after first open (keepalive, closing does not unmount) */
   goalId: string | null
-  /** 浮层是否真的显示在用户眼前（closing 期间仍为 false） */
+  /** Whether the overlay is actually shown to the user (still false during closing) */
   open: boolean
-  /** 正在播退场动画，宿主据此保留 DOM */
+  /** Playing the exit animation; the host keeps the DOM accordingly */
   closing: boolean
   /**
-   * 指定目标直接弹（大纲类旧入口走这里）；第二个参数是要对准的节点。
-   * `null` = 明确不带焦点（沿用上次镜头），`undefined` = 保留调用方已排队的聚焦请求。
+   * Open directly for a specified goal (old outline-type entries go here); the second
+   * argument is the node to aim at. `null` = explicitly no focus (keep last camera),
+   * `undefined` = keep the focus request the caller has already queued.
    */
   openGoal: (goalId: string, focusNodeId?: string | null) => void
-  /** 收起：先动画，结束再隐藏（保留挂载与镜头） */
+  /** Close: animate first, hide after (keep mount and camera) */
   close: () => void
-  /** 双击 Ctrl / 快捷键 / 顶栏按钮共用 */
+  /** Shared by double-click Ctrl / shortcut / top-bar button */
   toggle: () => void
 }
 
@@ -73,8 +77,8 @@ export function useStructOverlay({
       setClosing(false)
       setGoalId(gid)
       setOpen(true)
-      // null 表示这次开窗明确不带焦点（当前页签不属于任何节点），清掉旧请求让镜头留在原地；
-      // undefined 表示调用方自己已经排好聚焦请求（如网页「生成节点」），不要抢着清。
+      // null means this open explicitly carries no focus (the current tab belongs to no node); clear the old request so the camera stays put;
+      // undefined means the caller has already queued the focus request itself (e.g. web 'generate node'); do not rush to clear it.
       if (focusNodeId === null) clearStructFocus()
       else if (focusNodeId) requestStructFocus(gid, focusNodeId)
     },

@@ -1,12 +1,15 @@
 /**
- * 源码编辑器（CodeMirror 6）的**外观**：Markdown 语法高亮配色 + 编辑器主题。
+ * **Appearance** for the source editor (CodeMirror 6): Markdown syntax highlight
+ * colors + editor theme.
  *
- * 从 components/learn/SourceEditor 搬出来的（那边只剩接线）：随笔窗口（components/learn/essay）
- * 也要一个带 Markdown 高亮的输入框，而两处的配色必须**是同一套**——同一份 Markdown 在
- * 文档源码里是那几个颜色、在随笔里换成另一套，看起来就像两个应用。
+ * Moved out of components/learn/SourceEditor (which keeps only wiring): the essay
+ * window (components/learn/essay) also needs an input box with Markdown highlight, and
+ * the two must use the **same** palette — the same Markdown in document source and in
+ * the essay with two different palettes looks like two apps.
  *
- * 颜色全部落在 `--color-code-*` 这组变量上（与正文代码块同一份配色，见 styles/code.css）：
- * 切主题只是换变量，编辑器里那段文字不必重新解析。
+ * Colors all land on the `--color-code-*` variable group (same palette as body code
+ * blocks, see styles/code.css): switching theme only swaps variables; the editor text
+ * needn't be re-parsed.
  */
 
 import { HighlightStyle } from '@codemirror/language'
@@ -14,7 +17,7 @@ import type { Extension } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { tags } from '@lezer/highlight'
 
-/** 语法高亮配色：tags → `--color-code-*`（与 .tok-* 的映射一字不差，见 styles/code.css） */
+/** Syntax highlight colors: tag → `--color-code-*` (mapping to .tok-* verbatim, see styles/code.css) */
 export const markdownHighlight = HighlightStyle.define([
   { tag: tags.comment, color: 'var(--color-code-comment)', fontStyle: 'italic' },
   { tag: [tags.string, tags.special(tags.string)], color: 'var(--color-code-string)' },
@@ -41,17 +44,19 @@ export const markdownHighlight = HighlightStyle.define([
 ])
 
 /**
- * IntelliJ IDEA 风格等宽代码字体栈：
- * 优先采用 JetBrains Mono，回落到 Cascadia Code / Fira Code / Consolas
+ * IntelliJ IDEA-style monospace code font stack:
+ * JetBrains Mono first, falling back to Cascadia Code / Fira Code / Consolas.
  */
 export const IDEA_MONO_FONT =
   "'JetBrains Mono', 'Cascadia Code', 'Fira Code', 'Cascadia Mono', Consolas, 'Sarasa Mono SC', Menlo, Monaco, monospace"
 
 /**
- * 编辑器主题：底色透明（贴着面板走）、字体跟应用，内边距由调用方给。
+ * Editor theme: transparent background (follows the panel), app font; padding is
+ * supplied by the caller.
  *
- * 内边距必须能配：文档源码视图的正文左右留白是按 `doc-measure` 那一列调的
- * （上 20 / 下 20 / 左 10 / 右 22），而随笔窗口里是一块小面板，同样的留白会显得很空。
+ * Padding must be configurable: the document source view's body side margins follow the
+ * `doc-measure` column (top 20 / bottom 20 / left 10 / right 22), while the essay
+ * window is a small panel where the same margins look too airy.
  */
 export function markdownEditorTheme(pad: {
   top: number
@@ -79,7 +84,7 @@ export function markdownEditorTheme(pad: {
     },
     '&.cm-focused': { outline: 'none' },
     '.cm-placeholder': { color: 'var(--color-ink-faint)' },
-    // 现代专业 IDE 风格文字选中样式：清爽轻透的发光遮罩层，保持语法高亮 100% 完好，视觉轻盈不压抑
+    // Modern professional-IDE text selection style: a clean, light translucent glowing overlay; syntax highlight stays 100% intact, visually light and not oppressive
     '.cm-selectionBackground': {
       backgroundColor: 'color-mix(in srgb, var(--color-seal, #38bdf8) 14%, rgba(56, 189, 248, 0.15)) !important',
       borderRadius: '2px',
@@ -87,14 +92,14 @@ export function markdownEditorTheme(pad: {
     '&.cm-focused .cm-selectionBackground': {
       backgroundColor: 'color-mix(in srgb, var(--color-seal, #38bdf8) 18%, rgba(56, 189, 248, 0.20)) !important',
     },
-    // 原生选中伪元素：完全透明背景（交给底层的 cm-selectionBackground 渲染），
-    // 强制 color: currentColor 锁定各 Token 自带的语法高亮颜色，绝不被任何全局选中样式变成白字
+    // Native selection pseudo-element: fully transparent background (left to the underlying cm-selectionBackground to render),
+    // Force color: currentColor to lock each token's own syntax-highlight color; never turned white by any global selection style
     '.cm-content ::selection, .cm-content *::selection, .cm-editor ::selection, .cm-editor *::selection': {
       backgroundColor: 'transparent !important',
       color: 'currentColor !important',
       WebkitTextFillColor: 'currentColor !important',
     },
-    // 彻底隐藏原生光标、拖放光标与静态 fat-cursor，统一由平滑虚拟光标独占渲染，绝对避免双光标重叠
+    // Fully hide the native caret, drag caret, and static fat-cursor; the smooth virtual cursor owns rendering exclusively, absolutely avoiding double-caret overlap
     '.cm-cursor, .cm-dropCursor, .cm-fat-cursor': {
       display: 'none !important',
       opacity: '0 !important',
@@ -105,9 +110,9 @@ export function markdownEditorTheme(pad: {
       boxShadow: 'none !important',
       pointerEvents: 'none !important',
     },
-    // 左侧行号栏 (Gutters) - IntelliJ IDEA 风格
-    // 背景：用户口径 2026-12-14「编辑模式的行号侧边栏要有背景色」——行号列是编辑器的
-    // 一条边，浅一层的纸色让它与正文分开，但别做成不透明色块压过正文。
+    // Left line-number gutter — IntelliJ IDEA style
+    // Background: per user request 2026-12-14 'the line-number sidebar in edit mode needs a background color' — the number column is an edge of the
+    // editor; a one-shade-lighter paper color separates it from the body, but don't make an opaque block that overwhelms the body.
     '.cm-gutters': {
       backgroundColor: 'color-mix(in srgb, var(--color-paper-deep) 55%, transparent)',
       color: 'var(--color-ink-faint)',
@@ -116,7 +121,7 @@ export function markdownEditorTheme(pad: {
       userSelect: 'none',
       fontFamily: IDEA_MONO_FONT,
     },
-    // 行号单元格：仅针对 lineNumbers 栏生效，右侧保留适度呼吸间距，绝不污染折叠栏
+    // Number cell: applies only to the lineNumbers gutter, keeping a moderate breathing gap on the right, never polluting the fold gutter
     '.cm-lineNumbers .cm-gutterElement': {
       padding: '0 8px 0 10px !important',
       minWidth: '38px !important',
@@ -129,11 +134,11 @@ export function markdownEditorTheme(pad: {
       color: 'var(--color-ink-faint)',
       boxSizing: 'border-box',
       lineHeight: 'inherit',
-      // 行号样式变化平滑过渡动效，时长 300ms（响应光标移动与作用域进出）
+      // Smooth transition for line-number style changes, 300ms (responding to caret movement and scope enter/leave)
       transition:
         'color 300ms cubic-bezier(0.2, 0, 0.2, 1), opacity 300ms cubic-bezier(0.2, 0, 0.2, 1), transform 300ms cubic-bezier(0.2, 0, 0.2, 1), font-weight 300ms ease',
     },
-    // 代码块折叠栏 (Fold Gutter) - 紧凑内嵌在行号与右边框之间，完全居中偏左排布，绝不压线或出界
+    // Code block fold gutter — compact, embedded between the number column and right border, centered slightly left, never on a line or out of bounds
     '.cm-foldGutter': {
       width: '18px',
       minWidth: '18px',
@@ -158,7 +163,7 @@ export function markdownEditorTheme(pad: {
       transform: 'none !important',
       boxSizing: 'border-box',
     },
-    // 折叠小图标与平滑旋转动效：收起向右（0deg），展开向下（90deg），200ms 丝滑过渡
+    // Fold icon and smooth rotation animation: collapsed points right (0deg), expanded down (90deg), 200ms smooth transition
     '.cm-fold-marker': {
       display: 'inline-flex',
       alignItems: 'center',
@@ -169,7 +174,7 @@ export function markdownEditorTheme(pad: {
       cursor: 'pointer',
       color: 'var(--color-seal, #38bdf8)',
       backgroundColor: 'transparent !important',
-      // 向左微移 2px，彻底避开右侧边框线条，完整舒展展示小箭头
+      // Shift left 2px to fully clear the right border line, showing the small arrow fully extended
       transform: 'translateX(-2px)',
       transition: 'opacity 0.15s ease, color 0.15s ease, transform 0.15s ease',
     },
@@ -177,7 +182,7 @@ export function markdownEditorTheme(pad: {
       display: 'block',
       transformOrigin: 'center center',
     },
-    // 展开状态标记平时清晰可见（0.85），小箭头朝下，触发时带有平滑转动动画
+    // Expanded-state marker clearly visible at rest (0.85), small arrow down, with a smooth rotation animation on trigger
     '.cm-fold-marker-open': {
       opacity: '0.85',
     },
@@ -196,7 +201,7 @@ export function markdownEditorTheme(pad: {
     '.cm-fold-marker:active': {
       transform: 'translateX(-2px) scale(0.9)',
     },
-    // 折叠状态标记醒目常驻，小箭头朝右（0度）
+    // Collapsed-state marker stays prominent, small arrow right (0deg)
     '.cm-fold-marker-folded': {
       opacity: '1 !important',
       color: 'var(--color-seal, #38bdf8) !important',
@@ -213,7 +218,7 @@ export function markdownEditorTheme(pad: {
       '0%': { transform: 'rotate(90deg)' },
       '100%': { transform: 'rotate(0deg)' },
     },
-    // 折叠后的行尾占位胶囊（...）：带有美观的弹出过渡动画，点击即可一键展开
+    // Trailing fold placeholder capsule (...): with a polished pop transition; click to expand in one step
     '.cm-foldPlaceholder': {
       display: 'inline-flex',
       alignItems: 'center',
@@ -252,7 +257,7 @@ export function markdownEditorTheme(pad: {
         transform: 'scale(1)',
       },
     },
-    // 当前所处代码块作用域的行号样式：颜色与当前行对调为淡墨色，比普通行略清晰、比当前行更淡、沉浸不抢戏
+    // Line-number style for the current code-block scope: color swapped to light ink against the current line, slightly clearer than an ordinary line but paler than the current line, immersive without stealing focus
     '.cm-lineNumbers .cm-scope-gutter': {
       color: 'var(--color-ink-strong) !important',
       opacity: '0.65 !important',
@@ -260,12 +265,12 @@ export function markdownEditorTheme(pad: {
       transform: 'scale(1.02)',
       transformOrigin: 'right center',
     },
-    // 确保折叠列在作用域高亮下不受放大或背景色影响
+    // Ensure the fold column isn't affected by magnification or background color under scope highlight
     '.cm-foldGutter .cm-scope-gutter': {
       backgroundColor: 'transparent !important',
       transform: 'none !important',
     },
-    // IDEA 风格：当前行行号核心聚焦，颜色对调为醒目的天青高亮色，显著放大且全粗体
+    // IDEA style: the current line's number is the core focus, color swapped to a striking sky-blue highlight, noticeably enlarged and fully bold
     '.cm-lineNumbers .cm-activeLineGutter': {
       color: 'var(--color-seal, #38bdf8) !important',
       backgroundColor: 'transparent !important',
@@ -274,21 +279,21 @@ export function markdownEditorTheme(pad: {
       transform: 'scale(1.16)',
       transformOrigin: 'right center',
     },
-    // 确保折叠列在当前行绝不受到放大或背景色影响
+    // Ensure the fold column is never affected by magnification or background color on the current line
     '.cm-foldGutter .cm-activeLineGutter': {
       backgroundColor: 'transparent !important',
       transform: 'none !important',
     },
-    // 当前行整行带状底色高亮（加深对比，与作用域突出形成分明层次）
+    // Whole-line banded background highlight for the current line (deeper contrast, forming a clear layer with the scope emphasis)
     '.cm-activeLine': {
       backgroundColor: 'color-mix(in srgb, var(--color-ink) 7.5%, transparent) !important',
     },
-    // 当前光标所在代码块（当前作用域）轻微背景高亮突出（比当前行更浅，视觉柔和沉浸）
+    // Slight background emphasis on the code block under the caret (current scope) (paler than the current line, soft and immersive)
     '.cm-scope-active-line': {
       backgroundColor: 'color-mix(in srgb, var(--color-ink) 2.8%, transparent)',
       transition: 'background-color 140ms ease',
     },
-    // Vim 模式支持：静态 fat-cursor 彻底透明隐形，统一由 cmSmoothCursor 接管平滑方块光标与位移拖尾
+    // Vim mode support: the static fat-cursor is fully transparent and invisible; cmSmoothCursor owns the smooth block caret and movement trail
     '.cm-fat-cursor': {
       opacity: '0 !important',
       backgroundColor: 'transparent !important',
@@ -312,7 +317,7 @@ export function markdownEditorTheme(pad: {
       overflow: 'visible !important',
       pointerEvents: 'none !important',
     },
-    // 普通 Vim 底部状态展示（无输入框时的通知条）
+    // Ordinary Vim bottom status display (notification bar when there's no input box)
     '.cm-vim-panel': {
       backgroundColor: 'var(--color-card, #1e1e2e) !important',
       color: 'var(--color-ink, #cdd6f4) !important',
@@ -321,7 +326,7 @@ export function markdownEditorTheme(pad: {
       borderTop: '1px solid var(--color-line, rgba(255,255,255,0.1)) !important',
       padding: '4px 8px !important',
     },
-    // 现代 Command Palette 悬浮命令输入卡片：页面水平居中、垂直下移至代码区红框指定位置（top: 120px），沉浸微光毛玻璃质感
+    // Modern Command Palette floating command input card: horizontally centered on the page, moved vertically down to the position marked in the code-area red box (top: 120px), immersive faint-glass texture
     '.cm-vim-panel:has(input)': {
       position: 'fixed !important',
       top: '120px !important',
@@ -375,14 +380,14 @@ export function markdownEditorTheme(pad: {
       caretColor: 'var(--color-seal, #38bdf8) !important',
       letterSpacing: '0.02em',
     },
-    // Vim 正则搜索所有匹配项通用高亮样式：低饱和微光底色与柔和边框
+    // Shared highlight style for all Vim regex search matches: low-saturation faint-glow background and soft border
     '.cm-searchMatch': {
       backgroundColor: 'color-mix(in srgb, var(--color-seal, #38bdf8) 22%, transparent) !important',
       borderRadius: '2px !important',
       outline: '1px solid color-mix(in srgb, var(--color-seal, #38bdf8) 45%, transparent) !important',
       transition: 'background-color 100ms ease, outline 100ms ease',
     },
-    // 当前激活匹配项（按 n 切换下一个匹配项、按 N 切换上一个匹配项时聚焦的目标）：高亮发光外框与透亮背景
+    // Active match (the focused target when pressing n for next / N for previous): glowing outer highlight frame and translucent background
     '.cm-searchMatch.cm-searchMatch-selected, .cm-searchMatch-selected': {
       backgroundColor: 'color-mix(in srgb, var(--color-seal, #38bdf8) 55%, transparent) !important',
       outline: '1.5px solid var(--color-seal, #38bdf8) !important',

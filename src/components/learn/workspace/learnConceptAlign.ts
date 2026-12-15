@@ -1,11 +1,13 @@
 /**
- * `moji:learn` 链接的「对齐」落点：点击创建先落进节点宇宙，才允许开讲。
+ * Alignment target for `moji:learn` links: on click-to-create it lands in the node universe
+ * before the explanation can start.
  *
- * 实现在 `learn/v4/storeOps` 的 `alignConceptInStore`：UI 只负责把结果转成
- * 旧调用方认识的形状，不再接触任何分池字段。
+ * Implementation lives in `alignConceptInStore` in `learn/v4/storeOps`: the UI only shapes the
+ * result into what legacy callers expect and no longer touches any split-pool fields.
  *
- * 宿主有两级：链接写了的 `at` 优先；没写时先问「上一层的路线声明过这个概念吗」
- * （见 resolveDeclaredHost），都没命中才回落点击时正打开的文档。
+ * Two host levels: the link's `at` takes priority; if absent, first ask 'did the parent route
+ * declare this concept' (see resolveDeclaredHost); if neither hits, fall back to the document
+ * open at click time.
  */
 import type { LearnStore } from '../../../learn/types'
 import type { NodeRecord } from '../../../learn/v4/types'
@@ -22,19 +24,20 @@ export interface LearnAlignResult {
 }
 
 export interface LearnHostResolution {
-  /** 实际承载新文档的宿主；at 找不到时回落当前文档 */
+  /** Host that actually carries the new document; falls back to the current document when at is not found */
   hostId: string
-  /** at 写了却没落到 doc 上时保留原值，调用方用它提示并让 Agent 下次写准 */
+  /** Keep the original value when at is set but did not land on a doc; callers use it to prompt and have the Agent write it accurately next time */
   atMissed: string | null
 }
 
 /**
- * 解析 `unyra:learn?at=<节点标题>` 指定的宿主。
+ * Resolve the host specified by `unyra:learn?at=<node title>`.
  *
- * `at` 是 AI 在正文里声明的节点标题，不是 id。旧实现从 `data.key` 读，
- * 但 v4 的展示 key 由 `viewOf` 在 KnowledgeNode 顶层现算，NodeRecord 上没有这个字段，
- * 所有 at 都会静默失效并挂到当前文档。这里直接按标题（含迁移期 legacyKey）归一化匹配；
- * 只有 doc 能当宿主（概念 doc 必须挂在另一篇 doc 下）。
+ * `at` is the node title the AI declares in the body, not an id. The old implementation read it
+ * from `data.key`, but in v4 the display key is computed by `viewOf` at the top of KnowledgeNode
+ * and does not exist on NodeRecord; every at would silently fail and attach to the current
+ * document. Here we match by normalized title (including the migration-period legacyKey)
+ * directly; only a doc can be a host (a concept doc must hang under another doc).
  */
 export function resolveLearnHost(store: LearnStore, parentId: string, at?: string): LearnHostResolution {
   const parent = getNode(store, parentId)
@@ -43,8 +46,8 @@ export function resolveLearnHost(store: LearnStore, parentId: string, at?: strin
   if (!parent || !wanted) return { hostId: fallback, atMissed: null }
 
   const normalized = normalizeKey(wanted)
-  // getNodesByGoal 返回 NodeRecord；key 只存在于 viewOf 生成的 KnowledgeNode 顶层。
-  // 这里直接按标题（以及迁移期保留的 legacyKey）归一化匹配，避免再读错层。
+  // getNodesByGoal returns NodeRecord; key exists only at the top of the viewOf-generated KnowledgeNode.
+  // here we match by normalized title (and the legacyKey kept for migration) directly, avoiding reading the wrong layer again.
   const found = getNodesByGoal(store, parent.goalId).find(
     (n) => n.legacyKey === normalized || normalizeKey(n.legacyKey ?? n.title) === normalized || n.id === wanted,
   )
@@ -53,15 +56,17 @@ export function resolveLearnHost(store: LearnStore, parentId: string, at?: strin
 }
 
 /**
- * 链接没写 `at` 时，先问「上一层的路线声明过这个概念吗」。
+ * When the link has no `at`, first ask 'did the parent route declare this concept'.
  *
- * 学习路线文档把章节写成 learn 入口，那一节就是这个概念在知识树里的家；而章节文档
- * 正文里的「下一站」往往只是顺手一提，不会重复写 at。于是「极限」里提到「连续」时
- * 会落回「高等数学」那一层的章节列表里，而不是在「极限」下面另开一个家
- * （同一概念全目标只有一个家，见提示词里那条）。
+ * A study-route document writes chapters as learn entries; that chapter is this concept's home
+ * in the knowledge tree. The 'next stop' inside a chapter doc's body is often just a passing
+ * mention and does not repeat an at. So mentioning 'continuity' in 'limits' lands back in the
+ * 'advanced mathematics' level's chapter list, rather than opening another home under
+ * 'limits' (the same concept has only one home across the goal, per the prompt rule).
  *
- * 只沿祖先往上找、不扫全目标：跨分支的同名概念仍由 at 指明，
- * 免得点一下把节点搬去别的枝上。从最近的父文档开始，命中即返回。
+ * Search only upward along ancestors, not the whole goal: same-named concepts across branches
+ * are still pointed to by at, so a click does not move the node to another branch. Start from
+ * the nearest parent document and return on the first hit.
  */
 export function resolveDeclaredHost(store: LearnStore, parentId: string, term: string): string | null {
   const wanted = normalizeKey(term)

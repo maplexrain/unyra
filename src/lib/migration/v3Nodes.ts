@@ -1,28 +1,33 @@
 /**
- * 第 3 次迁移：**把一个节点的七份文件合并成一份**。
+ * Migration 3: **merge a node's seven files into one**.
  *
- * ## 为什么是一次性迁移，而不是读盘时顺手兼容
+ * ## Why a one-time migration rather than on-read compatibility
  *
- * 旧布局里一个节点散成 `{节点}.md` + `{节点}.meta.json` + `{节点}.outline.json` +
- * `{节点}.notes/*.md` + `superdocs/*.html` + `exams/*.json`；新布局只有一个
- * `{节点}.node.json`。如果把这套折算写进 parseDocs 的日常路径，就会变成永远删不掉的
- * 兼容分支——每加一种挂件都要再问一次「老的怎么算」。所以按仓库既定的路子：
- * **迁移脚本一次搬完，业务代码只认新形状**（旧解析器只留作迁移失败时的降落伞）。
+ * In the old layout a node was spread into `{node}.md` + `{node}.meta.json` + `{node}.outline.json` +
+ * `{node}.notes/*.md` + `superdocs/*.html` + `exams/*.json`; the new layout has only one
+ * `{node}.node.json`. If this folding were written into parseDocs' daily path, it would become a
+ * compatibility branch that can never be removed — every new widget would require asking again how
+ * legacy ones count. So follow the repo's established route: **the migration script moves everything
+ * once, and business code only recognizes the new shape** (the old parser stays only as a parachute
+ * if migration fails).
  *
- * ## 搬法
+ * ## How it moves
  *
- * 不自己重写一套读盘：直接复用 `parseDocsV2` 把旧树读成内存 store，再用 `buildDocs`
- * 摊成新布局——**与运行时同源**，不会出现"迁移写的和运行读的不一样"。
- * 写完新文件之后，把旧文件里"新布局不再产出"的那些删掉（`.md` / `.meta.json` /
- * `.outline.json` / `.notes/` / `superdocs/` / `exams/`）。
+ * It does not rewrite its own reader: it reuses `parseDocsV2` to read the old tree into an in-memory
+ * store, then flattens it into the new layout with `buildDocs` — **same source as the runtime**, so
+ * there is no 'what the migration wrote differs from what runtime reads'. After writing the new
+ * files, delete the old files the new layout no longer produces (`.md` / `.meta.json` /
+ * `.outline.json` / `.notes/` / `superdocs/` / `exams/`).
  *
- * 二进制（`static/` / `images/` / `workspace/`）**不在这条通道里**：它们本来就不进
- * 文本 map，既不会被读、也不会被删——目录名不变，资源原地不动。
+ * Binary assets (`static/` / `images/` / `workspace/`) are **not in this channel**: they never
+ * entered the text map, so they are neither read nor deleted — directory names unchanged, assets
+ * stay in place.
  *
- * ## 幂等
+ * ## Idempotency
  *
- * 已经迁移过的用户，`parseDocsV2` 找不到 `*.meta.json`，直接返回 null → 跳过。
- * 迁移中途失败的用户重跑也没问题：新文件是覆盖写，旧文件删不干净下次接着删。
+ * For users already migrated, `parseDocsV2` finds no `*.meta.json` and returns null directly → skip.
+ * Rerunning after a mid-migration failure is fine: new files are overwritten, and old files that
+ * were not fully deleted get deleted next time.
  */
 
 import type { MigrationContext, MigrationScript, MigrationStepResult } from './types'
@@ -31,7 +36,7 @@ import { DOCS_DIR } from './_legacy/layout'
 import { buildDocs } from './_legacy/files/build'
 import { parseDocsV2, parseDocsV3 } from './_legacy/files/parse'
 
-/** 递归列出某个目录下的全部文件（相对用户目录），目录本身不返回 */
+/** Recursively list all files under a directory (relative to the user dir); the directory itself is not returned */
 async function listFiles(ctx: MigrationContext, dir: string): Promise<string[]> {
   const out: string[] = []
   const walk = async (rel: string): Promise<void> => {
@@ -67,7 +72,7 @@ export async function migrateNodeFiles(ctx: MigrationContext): Promise<Migration
   for (const rel of textFiles) {
     const text = await ctx.storage.readText(rel)
     if (text === null) continue
-    // parseDocs 认的是「相对用户目录」的路径
+    // parseDocs recognizes paths relative to the user dir
     files.set(rel.slice(prefix.length), text)
   }
 
@@ -78,10 +83,10 @@ export async function migrateNodeFiles(ctx: MigrationContext): Promise<Migration
   }
   ctx.log(`读到 ${store.goals.length} 个目标、${store.nodes.length} 个节点`)
 
-  // 与运行时同源：摊成新布局
+  // Same source as runtime: flatten into the new layout
   const desired = buildDocs(store)
 
-  // 1. 写新文件（覆盖写，可重跑）
+  // 1. Write new files (overwrite, rerunnable)
   const modifiedFiles: string[] = []
   for (const [rel, text] of desired) {
     const ok = await ctx.storage.writeText(`${prefix}${rel}`, text)
@@ -90,7 +95,7 @@ export async function migrateNodeFiles(ctx: MigrationContext): Promise<Migration
   }
   ctx.log(`写出 ${modifiedFiles.length} 个新文件`)
 
-  // 2. 删掉新布局不再产出的旧文件（.md / .meta.json / .notes/ / superdocs/ / exams/ …）
+  // 2. Delete old files the new layout no longer produces (.md / .meta.json / .notes/ / superdocs/ / exams/ …)
   const keep = new Set(desired.keys())
   const stale = [...files.keys()].filter((rel) => !keep.has(rel))
   for (const rel of stale) {
@@ -99,7 +104,7 @@ export async function migrateNodeFiles(ctx: MigrationContext): Promise<Migration
   }
   ctx.log(`清掉 ${stale.length} 个旧文件`)
 
-  // 3. 自查：新布局必须能被读回来，且节点一个不少
+  // 3. Self-check: the new layout must be readable back, with no node missing.
   const written = new Map<string, string>()
   for (const rel of modifiedFiles) written.set(rel, desired.get(rel) ?? '')
   const reread = parseDocsV3(written, state)

@@ -1,8 +1,9 @@
 /**
- * work 入口：role 输入框底行的一枚按钮 + 弹出列表。
+ * The work entry point: one button on the bottom row of the role input + a popup list.
  *
- * work 没有人格，列表只显示名字、状态、轮次与最近交付预览；点开把它的页签置前
- * （work 的消息列表与角色对话同一套渲染，见 AgentPanel 的 work 视图）。
+ * Work has no persona, so the list shows only name, status, turn count and recent deliverable
+ * preview; opening one brings its tab forward (work message lists and role chat share the same
+ * rendering, see the AgentPanel work view).
  */
 import { useState } from 'react'
 import { Bot, ChevronUp } from 'lucide-react'

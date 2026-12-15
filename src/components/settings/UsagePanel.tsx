@@ -1,9 +1,9 @@
 /**
- * 用量统计页：token 花在哪、花得值不值，一页看完。
+ * Usage stats page: where tokens went and whether it was worth it, read in one page.
  *
- * 数据源是 ai/usageLog 的逐请求台账（每次完成的请求记一条：谁、哪个模型、
- * 干什么、多少 token、多久）。这一页是纯读的：过滤（时间 / 提供商 / 模型 / 用途）
- * → 聚合（总量卡、按天、按模型、按用途）→ 画出来。
+ * Data source is the per-request ledger in ai/usageLog (one entry per completed request: who,
+ * which model, what for, how many tokens, how long). This page is read-only: filter (time /
+ * provider / model / purpose) → aggregate (total card, by day, by model, by purpose) → draw.
  */
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
@@ -35,7 +35,7 @@ import {
 import type { UsagePurpose } from '../../ai/types'
 import { t } from '../../i18n'
 
-/** 用途的展示名（台账里存的是键，给人看的名字在这里） */
+/** Display name for a purpose (the ledger stores the key; the human-readable name lives here) */
 const PURPOSE_LABEL: Record<UsagePurpose, string> = {
   chat: '导师对话',
   guard: '专注守卫',
@@ -47,7 +47,7 @@ const PURPOSE_LABEL: Record<UsagePurpose, string> = {
   other: '其他',
 }
 
-/** 用途标签的主题配色（与 theme.css 语义色适配） */
+/** Theme color for the purpose tag (adapted to theme.css semantic colors) */
 const PURPOSE_STYLE: Record<UsagePurpose, string> = {
   chat: 'bg-seal/12 text-seal-deep border-seal/30',
   guard: 'bg-warn/15 text-warn-deep border-warn/30',
@@ -59,7 +59,7 @@ const PURPOSE_STYLE: Record<UsagePurpose, string> = {
   other: 'bg-line/50 text-ink-faint border-line/60',
 }
 
-/** 用途进度条专属色板（更丰富的视觉层次） */
+/** Dedicated palette for purpose progress bars (richer visual layers) */
 const PURPOSE_COLOR: Record<UsagePurpose, string> = {
   chat: '#d97706',
   guard: '#ea580c',
@@ -71,12 +71,12 @@ const PURPOSE_COLOR: Record<UsagePurpose, string> = {
   other: '#64748b',
 }
 
-/** 时间范围的粒度与每日图的补零天数（null = 「全部」，只画有数据的天） */
+/** Time-range granularity and zero-filled days for the daily chart (null = 'all', only days with data are drawn) */
 type Range = 'today' | '7d' | '30d' | 'all'
 const RANGE_LABEL: Record<Range, string> = { today: '今天', '7d': '近 7 天', '30d': '近 30 天', all: '全部' }
 const RANGE_DAYS: Record<Range, number | null> = { today: 1, '7d': 7, '30d': 30, all: null }
 
-/** 「今天」= 本地时区的零点起；「近 N 天」含今天在内往回数 N 天（与每日图的补零口径一致） */
+/** 'Today' = from local-midnight; 'last N days' counts N days back including today (same zero-fill definition as the daily chart) */
 const sinceOf = (range: Range, now: number): number | null => {
   if (range === 'all') return null
   const start = new Date(now)
@@ -85,7 +85,7 @@ const sinceOf = (range: Range, now: number): number | null => {
   return start.getTime() - ((range === '7d' ? 7 : 30) - 1) * 86_400_000
 }
 
-/** 量级感优先：1234 → 1.2k，12345678 → 12M（统计页要一眼看大小，不是逐位读数） */
+/** Magnitude first: 1234 → 1.2k, 12345678 → 12M (the stats page needs a glance at size, not digit-by-digit reading) */
 const fmtTok = (n: number): string => {
   if (n >= 10_000_000) return (n / 1_000_000).toFixed(0) + 'M'
   if (n >= 1_000_000) return (n / 1_000_000).toFixed(1) + 'M'
@@ -99,7 +99,7 @@ const fmtPct = (r: number | null): string => (r === null ? '—' : (r * 100).toF
 const fmtMs = (ms: number): string =>
   ms >= 60_000 ? `${Math.floor(ms / 60_000)}m${Math.round((ms % 60_000) / 1000)}s` : `${(ms / 1000).toFixed(1)}s`
 
-/** yyyy-mm-dd → M-d（图轴上嫌年份与补零占地方） */
+/** yyyy-mm-dd → M-d (year and zero-padding take too much room on the chart axis) */
 const fmtDay = (day: string): string => {
   const [, m, d] = day.split('-')
   return `${Number(m)}-${Number(d)}`
@@ -111,7 +111,7 @@ const fmtClock = (ts: number): string => {
   return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
 }
 
-/** 模型明细表的列（键对应 ModelSortKey；label 在组件里现取——语言切换要跟着走） */
+/** Columns of the model detail table (keys map to ModelSortKey; label is taken in the component — must follow language switching) */
 const MODEL_COLS: Array<{ key: ModelSortKey | 'tokens'; sort: ModelSortKey | null }> = [
   { key: 'model', sort: 'model' },
   { key: 'requests', sort: 'requests' },
@@ -227,9 +227,9 @@ export default function UsagePanel() {
   return (
     <div className="relative min-h-0 min-w-0 flex-1 bg-paper/30">
       <div className="absolute inset-0 flex flex-col overflow-hidden">
-        {/* 顶部过滤控制台 */}
+        {/* Top filter console */}
         <header className="flex shrink-0 flex-wrap items-center gap-2.5 border-b border-line/80 bg-card/75 px-5 py-2.5 shadow-2xs backdrop-blur-md">
-          {/* 时间范围分段药丸 */}
+          {/* Time-range segmented pills */}
           <div className="flex items-center rounded-lg border border-line/70 bg-paper/70 p-0.5 shadow-2xs">
             {(Object.keys(RANGE_LABEL) as Range[]).map((r) => (
               <button
@@ -249,7 +249,7 @@ export default function UsagePanel() {
 
           <div className="h-4 w-px bg-line/60 mx-0.5 hidden sm:block" />
 
-          {/* 提供商筛选 */}
+          {/* Provider filter */}
           <select
             value={providerId}
             onChange={(e) => pickProvider(e.target.value)}
@@ -263,7 +263,7 @@ export default function UsagePanel() {
             ))}
           </select>
 
-          {/* 模型筛选 */}
+          {/* Model filter */}
           <select
             value={model}
             onChange={(e) => pickModel(e.target.value)}
@@ -277,7 +277,7 @@ export default function UsagePanel() {
             ))}
           </select>
 
-          {/* 用途筛选 */}
+          {/* Purpose filter */}
           <select
             value={purpose}
             onChange={(e) => pickPurpose(e.target.value as '' | UsagePurpose)}
@@ -291,7 +291,7 @@ export default function UsagePanel() {
             ))}
           </select>
 
-          {/* 清空台账 */}
+          {/* Clear ledger */}
           <button
             type="button"
             onClick={() => {
@@ -320,7 +320,7 @@ export default function UsagePanel() {
           </div>
         ) : (
           <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-6 py-5">
-            {/* 总量卡组 */}
+            {/* Total card row */}
             <div className="grid shrink-0 grid-cols-2 gap-3.5 lg:grid-cols-4">
               <Stat
                 icon={<Layers size={16} className="text-seal" />}
@@ -352,7 +352,7 @@ export default function UsagePanel() {
               />
             </div>
 
-            {/* 每日用量图表 */}
+            {/* Daily usage chart */}
             <section className="shrink-0 rounded-2xl border border-line bg-card/80 p-4.5 shadow-2xs backdrop-blur-xs">
               <header className="mb-3.5 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
@@ -368,9 +368,9 @@ export default function UsagePanel() {
               <DayChart buckets={buckets} />
             </section>
 
-            {/* 模型与用途分布 */}
+            {/* Model and purpose distribution */}
             <div className="grid shrink-0 gap-4 lg:grid-cols-2">
-              {/* 按模型分布 */}
+              {/* By model distribution */}
               <section className="rounded-2xl border border-line bg-card/80 p-4.5 shadow-2xs">
                 <div className="flex items-center gap-2 mb-3">
                   <Cpu size={15} className="text-seal" />
@@ -420,7 +420,7 @@ export default function UsagePanel() {
                 </div>
               </section>
 
-              {/* 按用途分布 */}
+              {/* By purpose distribution */}
               <section className="rounded-2xl border border-line bg-card/80 p-4.5 shadow-2xs">
                 <div className="flex items-center gap-2 mb-3">
                   <Sparkles size={15} className="text-seal" />
@@ -457,7 +457,7 @@ export default function UsagePanel() {
               </section>
             </div>
 
-            {/* 模型明细表格 */}
+            {/* Model detail table */}
             <section className="shrink-0 overflow-hidden rounded-2xl border border-line bg-card/80 shadow-2xs">
               <header className="border-b border-line/70 bg-card/50 px-4.5 py-3">
                 <h3 className="text-[13px] font-semibold text-ink-strong">{t('模型明细')}</h3>
@@ -511,7 +511,7 @@ export default function UsagePanel() {
               </div>
             </section>
 
-            {/* 最近请求：台账流水列表 */}
+            {/* Recent requests: ledger flow list */}
             <section className="shrink-0 overflow-hidden rounded-2xl border border-line bg-card/80 shadow-2xs">
               <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line/70 bg-card/50 px-4.5 py-3">
                 <div className="flex items-center gap-2">
@@ -566,7 +566,7 @@ export default function UsagePanel() {
   )
 }
 
-/** 表头文案集中在这里：排序键与「总计」这类纯展示列共用一张表 */
+/** Header text collected here: sort keys and display-only columns like 'Total' share one table */
 const SORT_LABEL: Record<ModelSortKey, string> = {
   model: '模型',
   requests: '请求数',
@@ -606,7 +606,7 @@ function Stat({
   )
 }
 
-/** 图例的一枚色点 + 名字；color 传 'seal' 用主题强调色，其余用固定色值 */
+/** Legend color dot + name; passing 'seal' as color uses the theme accent, otherwise a fixed color value */
 function Legend({ color, label }: { color: string; label: string }) {
   return (
     <span className="flex items-center gap-1.5 text-[11px] text-ink-faint">
@@ -621,14 +621,15 @@ function Legend({ color, label }: { color: string; label: string }) {
 }
 
 /**
- * 每日堆叠柱：一段一根 div，高度按当日总量占满纵轴的百分比。
+ * Daily stacked bar: one div per segment, height as the percentage of the daily total filling
+ * the vertical axis.
  */
 function DayChart({ buckets }: { buckets: DayBucket[] }) {
   const max = Math.max(1, ...buckets.map((b) => b.cacheRead + b.inputFresh + b.output))
   const step = Math.max(1, Math.ceil(buckets.length / 8))
   return (
     <div className="relative">
-      {/* 刻度背景参考虚线 */}
+      {/* Tick background reference dashed line */}
       <div className="pointer-events-none absolute inset-x-0 bottom-6 top-0 flex flex-col justify-between opacity-20">
         <div className="border-b border-dashed border-ink" />
         <div className="border-b border-dashed border-ink" />
@@ -650,7 +651,7 @@ function DayChart({ buckets }: { buckets: DayBucket[] }) {
                   fmtTok(b.output),
                 )}
               >
-                {/* 三段自上而下：输出 / 新算输入 / 缓存命中 */}
+                {/* Three segments top to bottom: output / newly computed input / cache hit */}
                 <div className="flex h-full w-full flex-col justify-end gap-0.5">
                   <div className="w-full rounded-t-[3px] bg-seal shadow-2xs" style={{ height: pct(b.output) }} />
                   <div className="w-full bg-[#98928a]/90" style={{ height: pct(b.inputFresh) }} />

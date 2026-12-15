@@ -1,14 +1,17 @@
 /**
- * 内置提示词文件页：把某个内置分段当作一份**只读文档**打开。
+ * Built-in prompt file page: opens one built-in section as a **read-only document**.
  *
- * 内容与设置页列表同源（learn/ai/promptFiles → promptSections / workSystem），
- * 因此这里不做任何二次拼装，只按 agent + 层 + 文件 id 取回原段正文。
- * 外置提示词不走这里：它们本身就是 prompts/ 下的 xml（兼容旧 md），用普通本地文件页签编辑。
+ * Content shares its source with the settings list (learn/ai/promptFiles → promptSections /
+ * workSystem), so there is no second assembly here; it just fetches the original section body by
+ * agent + layer + file id. External prompts do not go through here: they are XML under prompts/
+ * (compatible with old md) and edited in a normal local file tab.
  *
- * 预览与「编辑（只读）」共用同一份正文：后者只是把源码铺进 SourceEditor，
- * 保留行号、折叠与 Vim 浏览，写入事务被 readOnly 挡住，不会产生草稿。
+ * Preview and 'edit (read-only)' share the same body: the latter just lays the source into the
+ * SourceEditor, keeping line numbers, folding and Vim browsing; write transactions are blocked by
+ * readOnly, so no draft is produced.
  *
- * 预览按 XML 顶层标签切块：左侧目录列出每块，点击滚到对应块；没有标签时整篇一块。
+ * The preview chunks the body by XML top-level tags: the left outline lists each block, clicking
+ * scrolls to it; without tags the whole body is one block.
  */
 import { useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { ArrowLeft, Check, Copy, FileText, ListTree, Lock } from 'lucide-react'
@@ -34,11 +37,11 @@ export function PromptFileView({
   agentId: AgentProfileId
   layer: PromptFileLayer
   fileId: string
-  /** 顶部「返回智能体页面并关闭当前页面」；不传就不画这枚按钮 */
+  /** Top 'back to agent page and close this page'; the button is not rendered when no target is passed. */
   onBack?: () => void
 }) {
   const settings = useSyncExternalStore(subscribeAgentSettings, loadAgentSettings, loadAgentSettings)
-  // 内置 Agent 用自身 id 的内置面；外部 Agent 用同一 id 走“只有共享执行基座”的空白面
+  // Built-in agents use the built-in face under their own id; external agents use the same id on the blank face that only shares the execution base.
   const builtinAgent = agentId
   const file = useMemo(
     () => listPromptFiles(agentId, layer, settings.promptFiles, [], builtinAgent).find((item) => item.id === fileId),
@@ -81,7 +84,7 @@ export function PromptFileView({
       setCopied(true)
       window.setTimeout(() => setCopied(false), 1500)
     } catch {
-      // 剪贴板被系统拒绝时保持原文可选中，不伪造「已复制」
+      // When the clipboard is refused by the system, keep the source selectable; do not fake 'copied'.
     }
   }
 

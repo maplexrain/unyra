@@ -1,11 +1,12 @@
 import type { AgentPart } from '../../agent/types'
 
 /**
- * 取本轮最后一跳末尾的连续正文。
+ * Take the continuous plain text at the tail of this turn's last hop.
  *
- * 只认最后一个 hop 之后、末尾连续排着的 text 片段：模型在工具调用前说的
- * 「我这就去查」、工具卡片后面的过程说明，都不能被当成最终答复补发。
- * 末尾若是 tool / notice / thinking，说明这一轮不是正常收口，返回空串。
+ * Only text fragments after the last hop, stacked consecutively at the end, count: pre-tool
+ * phrases such as "let me look that up" and progress notes after tool cards are not sent
+ * back as the final answer. If the tail is tool / notice / thinking, this turn did not close
+ * normally; return an empty string.
  */
 export function trailingTextOf(parts: AgentPart[]): string {
   let hopAt = -1

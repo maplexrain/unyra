@@ -7,13 +7,13 @@ import { parseScreenshotHotkey, type ScreenshotHotkey } from './screenshotHotkey
 let hookProcess: ChildProcess | null = null
 let triggerCallback: (() => void) | null = null
 let isStarting = false
-/** 当前生效的全局截图热键。默认 F1，渲染层启动后会用用户改过的绑定覆盖。 */
+/** Currently active global screenshot hotkey. Default F1; overridden by the user's modified binding after the renderer starts. */
 let currentHotkey: ScreenshotHotkey = { vk: 0x70, mods: 0 }
 let windowQueryResolvers: Array<(rects: Array<{ x: number; y: number; width: number; height: number; title?: string }>) => void> = []
 let snapResolvers: Array<(res: { imagePath: string; windows: Array<{ x: number; y: number; width: number; height: number; title?: string }> } | null) => void> = []
-/** IME_GET 的应答队列（前台窗口当前键盘布局 HKL；读不到 = null） */
+/** Reply queue for IME_GET (current keyboard layout HKL of the foreground window; null if unreadable) */
 let imeGetResolvers: Array<(hkl: number | null) => void> = []
-/** IME_SET 的应答队列（投递成功与否；超时/出错 = false） */
+/** Reply queue for IME_SET (whether delivery succeeded; timeout/error = false) */
 let imeSetResolvers: Array<(ok: boolean) => void> = []
 let activeSnapPath: string | null = null
 
@@ -51,13 +51,14 @@ function sendHotkeyToHelper(proc: ChildProcess): void {
   try {
     proc.stdin.write(`SETKEY ${currentHotkey.vk} ${currentHotkey.mods}\n`)
   } catch {
-    // helper 刚退出时写管道会报错；下次启动会重新下发
+    // Writing the pipe right after the helper exits errors out; it is re-dispatched on next launch
   }
 }
 
 /**
- * 更新系统级截图热键。渲染层改键后立即调用；helper 还没启动时先记下，
- * 等 spawn 成功再补发，避免启动早期仍按默认 F1 抢旧键。
+ * Update the system-level screenshot hotkey. Called immediately after the renderer rebinds; if the
+ * helper is not up yet, remember it and re-send after spawn succeeds, so early startup does not still
+ * grab the old binding under default F1.
  */
 export function setGlobalScreenshotShortcut(combo: string): { ok: boolean; error?: string } {
   const parsed = parseScreenshotHotkey(combo)
@@ -69,12 +70,13 @@ export function setGlobalScreenshotShortcut(combo: string): { ok: boolean; error
 }
 
 /**
- * 确保 screenHelper.exe 原生助手存在；不存在或源码比产物新时，
- * 自动调用系统内置 csc 瞬时编译（.cs 改过而 exe 还是旧的，就必须重编，否则会一直跑过期逻辑）
+ * Ensure the screenHelper.exe native helper exists; if absent or newer source than artifact,
+ * compile on the fly with the built-in system csc (the .cs changed but the exe is old must be
+ * rebuilt, otherwise stale logic keeps running).
  */
 function ensureHelperExe(): Promise<boolean> {
   const exePath = getHelperExePath()
-  // 打包模式下安装目录通常只读且不可直接写入，若预置已解压的 exe 存在则直接使用，不走运行时 csc
+  // In packaged mode the install directory is usually read-only; if a pre-unpacked exe exists, use it directly and skip runtime csc
   if (app.isPackaged && fs.existsSync(exePath)) {
     return Promise.resolve(true)
   }
@@ -91,7 +93,7 @@ function ensureHelperExe(): Promise<boolean> {
       CSC_PATH,
       ['/nologo', '/optimize+', '/target:winexe', '/r:System.Drawing.dll', `/out:${exePath}`, csPath],
       () => {
-        // 编译失败但旧 exe 还在时退回旧版：助手熄火比版本旧半拍更伤
+        // Fall back to the old exe when compilation fails but it still exists: a dead helper hurts more than a half-step-old version
         resolve(fs.existsSync(exePath))
       },
     )
@@ -99,12 +101,13 @@ function ensureHelperExe(): Promise<boolean> {
 }
 
 /**
- * 启动全局截图快捷键监听与高速窗口探测助手：
- * - 纯底层低级键盘钩子，无条件调用 CallNextHookEx，绝不拦截/吃掉按键；
- * - 热键由 `setGlobalScreenshotShortcut` 动态下发，默认 F1，改键后旧键立即失效；
- * - 最小化、失焦、全屏游戏或任何应用中均能瞬间感应；
- * - 原生 BitBlt 毫秒级全屏高清硬件截屏，彻底杜绝 WebRTC 黑屏；
- * - 内置高性能 DWM 真实视口枚举，天然保持原生 Z-order。
+ * Launch the global screenshot hotkey listener and high-speed window probe helper:
+ * - Pure low-level keyboard hook; calls CallNextHookEx unconditionally, never intercepts/eats keys;
+ * - hotkey dispatched dynamically via `setGlobalScreenshotShortcut`, default F1; the old key stops
+ *   working immediately after rebinding;
+ * - responds instantly whether minimized, unfocused, in a fullscreen game, or in any app;
+ * - native BitBlt millisecond fullscreen HD hardware capture, eliminating WebRTC black screens;
+ * - built-in high-performance DWM real-viewport enumeration, naturally preserving native Z-order.
  */
 export async function startGlobalScreenshotShortcut(onTrigger: () => void): Promise<void> {
   triggerCallback = onTrigger
@@ -128,8 +131,8 @@ export async function startGlobalScreenshotShortcut(onTrigger: () => void): Prom
 
     hookProcess = proc
 
-    // 热键可能已经在 helper 启动前由渲染层下发；spawn 后立刻补发，
-    // 否则进程会先按默认 F1 监听一拍。
+    // The hotkey may already have been dispatched by the renderer before the helper started; re-send right after spawn,
+    // otherwise the process listens on default F1 for one beat first.
     sendHotkeyToHelper(proc)
 
     proc.stdout?.on('data', (chunk: Buffer) => {
@@ -140,7 +143,7 @@ export async function startGlobalScreenshotShortcut(onTrigger: () => void): Prom
         const line = rawLine.trim()
         if (!line) continue
 
-        // 1. 当前全局截图热键触发
+        // 1. Current global screenshot hotkey triggered
         if (line === 'TRIGGER') {
           try {
             triggerCallback?.()
@@ -148,7 +151,7 @@ export async function startGlobalScreenshotShortcut(onTrigger: () => void): Prom
             console.error('[ScreenHelperHost] trigger callback error:', err)
           }
         } else if (line.startsWith('WINJSON:')) {
-          // 2. 高速独立窗口查询结果返回
+          // 2. High-speed independent window query result returned
           const jsonStr = line.slice(8)
           try {
             const list = JSON.parse(jsonStr)
@@ -163,7 +166,7 @@ export async function startGlobalScreenshotShortcut(onTrigger: () => void): Prom
             for (const r of resolvers) r([])
           }
         } else if (line.startsWith('SNAP_OK:')) {
-          // 3. 原生 BitBlt 截屏与瞬时窗口列表同步完成
+          // 3. Native BitBlt capture and instant window list completed together
           const jsonStr = line.slice(8)
           let windows: Array<{ x: number; y: number; width: number; height: number; title?: string }> = []
           try {
@@ -181,7 +184,7 @@ export async function startGlobalScreenshotShortcut(onTrigger: () => void): Prom
           snapResolvers = []
           for (const r of resolvers) r(null)
         } else if (line.startsWith('IME:')) {
-          // 输入法查询应答（前台窗口当前键盘布局 HKL，十进制）
+          // IME query reply (foreground window current keyboard layout HKL, decimal)
           const v = Number(line.slice(4))
           const resolvers = [...imeGetResolvers]
           imeGetResolvers = []
@@ -230,7 +233,8 @@ export async function startGlobalScreenshotShortcut(onTrigger: () => void): Prom
 }
 
 /**
- * 原生全屏截屏与 Z-order 窗口列表同步获取（由常驻 screenHelper 执行 BitBlt + DWM 枚举）
+ * Fetch native fullscreen capture and Z-order window list together (BitBlt + DWM enumeration run by
+ * the resident screenHelper).
  */
 export function snapViaHelper(
   physX: number,
@@ -276,7 +280,7 @@ export function snapViaHelper(
 }
 
 /**
- * 0.5 毫秒级原生窗口列表实时查询（通过已常驻的 screenHelper 进程）
+ * Real-time native window-list query at ~0.5 ms (via the resident screenHelper process).
  */
 export function queryWindowsViaHelper(
   timeoutMs = 150,
@@ -315,8 +319,9 @@ export function queryWindowsViaHelper(
 }
 
 /**
- * 读回前台窗口当前键盘布局（HKL，十进制；读不到/助手不在 = null）。
- * vim 输入法自动切换用它记「进普通模式前用户用的哪套输入法」。
+ * Read back the foreground window's current keyboard layout (HKL, decimal; null if unreadable /
+ * helper absent). Used by the vim IME auto-switch to remember "which IME the user used before entering
+ * normal mode".
  */
 export function queryImeViaHelper(timeoutMs = 300): Promise<number | null> {
   if (!hookProcess || hookProcess.killed || !hookProcess.stdin) {
@@ -354,7 +359,8 @@ export function queryImeViaHelper(timeoutMs = 300): Promise<number | null> {
 }
 
 /**
- * 给前台窗口换键盘布局（异步投递；true = 助手应答了投递，布局装没装成功另说）。
+ * Switch the foreground window's keyboard layout (async dispatch; true = the helper acknowledged
+ * delivery, whether the layout loaded successfully is separate).
  */
 export function setImeViaHelper(hkl: number, timeoutMs = 300): Promise<boolean> {
   if (!hookProcess || hookProcess.killed || !hookProcess.stdin || !Number.isFinite(hkl) || hkl <= 0) {
@@ -392,7 +398,7 @@ export function setImeViaHelper(hkl: number, timeoutMs = 300): Promise<boolean> 
 }
 
 /**
- * 停止并释放全局快捷键与原生助手
+ * Stop and release the global hotkey and native helper.
  */
 export function stopGlobalScreenshotShortcut(): void {
   triggerCallback = null

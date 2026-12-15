@@ -1,17 +1,20 @@
 /**
- * 视频学习的**播放通道**：把插件解析出的流地址登记成 media-relay 中转地址。
+ * Playback channel for video learning: register plugin-resolved stream URLs as media-relay
+ * relay addresses.
  *
- * 解析本身（match → 插件 resolve → 归一校验）在 lib/videoPlugins——插件是外部文件、
- * 由用户安装，应用本体不认识任何平台。这个文件只剩下「流怎么进 <video>」这一件事：
- * `<video>` 发不出 Referer/Cookie（防盗链头），流由主进程带头转发；地址带签名会
- * 过期，所以每次播放前重新登记，URL 永不落盘。
+ * The resolution itself (match → plugin resolve → normalized validation) lives in
+ * lib/videoPlugins — plugins are external files installed by the user, and the app itself
+ * knows no platform. This file keeps only the concern of how the stream reaches <video>:
+ * <video> cannot send Referer/Cookie (anti-leech headers), so the stream is forwarded by the
+ * main process with those headers; signed URLs expire, so the address is re-registered before
+ * every playback and never persisted to disk.
  */
 
 import { t } from '../i18n'
 import { native } from '../lib/native'
 import type { VideoSource } from './types'
 
-/** 把插件的流地址登记成 media-relay 中转地址（每次播放前调用） */
+/** Register a plugin's stream URL as a media-relay relay address (called before every playback) */
 export async function openRelayStream(source: VideoSource): Promise<string> {
   const stream = source.stream
   if (!stream) throw new Error(t('这个来源没有可播放的流'))

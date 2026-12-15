@@ -1,32 +1,35 @@
 /**
- * 开发者模式：设置窗口里的一处隐藏入口。
+ * Developer mode: a hidden entry in the settings window.
  *
- * 三击设置窗口左上角的「设置」二字，才会多出一个「开发者」分页；该分页要口令解锁，
- * 解锁状态记在 localStorage 里——下次打开设置直接就有这一页，不必再连点三次。
+ * Triple-click the 'Settings' word at the top-left of the settings window to reveal a 'Developer'
+ * tab; that tab unlocks with a passphrase, and the unlocked state is recorded in localStorage — the
+ * next time settings opens the tab is already there, no need to click three times again.
  *
- * 口令**不以明文出现在任何地方**：
- * - 代码里只放它的 SHA-256 摘要，校验时把用户输入同样折成摘要再比对，比的是摘要；
- * - localStorage 里存的也是这个摘要（解锁凭据），不是口令本身。
+ * The passphrase **never appears in plaintext anywhere**:
+ * - The code only holds its SHA-256 digest; verification folds the user's input to the same digest
+ *   and compares digests;
+ * - localStorage stores that digest (the unlock credential), not the passphrase itself.
  *
- * 这是一道「防误触、防随手点开」的门，不是密码学意义上的安全边界：能读到本机这份
- * 代码的人也能读到摘要。真要防住谁，得把校验挪进主进程并配合系统密钥链。
+ * This is a door against accidental taps and casual opening, not a cryptographic security boundary:
+ * anyone who can read this machine's code can read the digest. To actually protect against someone,
+ * the check must move into the main process and pair with the system keychain.
  */
 
-/** 解锁凭据在 localStorage 里的键：值为口令摘要 */
+/** localStorage key for the unlock credential: the value is the passphrase digest */
 const UNLOCK_KEY = 'moji:dev:unlock'
 
 /**
- * 口令的 SHA-256 摘要（十六进制）。明文不入代码、不入库——
- * 这里只留一个不可逆的摘要，改口令就是换这一行。
+ * SHA-256 digest of the passphrase (hex). Plaintext never enters the code or the store —
+ * only an irreversible digest lives here; changing the passphrase means swapping this line.
  */
 const DEV_PASSWORD_HASH = '81520fb634e043a2d2f458b66b7d306259565a2aa33d678f2d0ee791fcf4fd8e'
 
 /* ---------- SHA-256 ---------- */
 
-/** 循环右移；JS 的位运算是 32 位有符号，全程用 >>> 0 归一到无符号 */
+/** Rotate right; JS bitwise ops are 32-bit signed, so normalize to unsigned with >>> 0 throughout */
 const rotr = (x: number, n: number): number => ((x >>> n) | (x << (32 - n))) >>> 0
 
-/** 轮常量：前 64 个素数立方根小数部分的前 32 位（FIPS 180-4） */
+/** Round constants: the leading 32 bits of the fractional parts of the first 64 prime cube roots (FIPS 180-4) */
 const K = new Uint32Array([
   0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
   0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
@@ -39,17 +42,17 @@ const K = new Uint32Array([
 ])
 
 /**
- * 字符串的 SHA-256 摘要（小写十六进制）。
+ * SHA-256 digest of a string (lowercase hex).
  *
- * 自带实现而不是用 crypto.subtle：后者是异步的、且要求安全上下文，
- * 一个「按一下就要出结果」的本地校验没必要背这两个条件；
- * 纯函数也便于在 Node 里直接跑测试对答案。
+ * Built in-house rather than using crypto.subtle: the latter is async and requires a secure context;
+ * a local check that must produce a result on one tap should not carry those two conditions; a pure
+ * function also makes it easy to run tests directly in Node and compare answers.
  */
 export function sha256Hex(input: string): string {
   const data = new TextEncoder().encode(input)
   const bitLen = data.length * 8
 
-  // 补位：先补一个 1 比特，再补 0 到 56 (mod 64)，最后 8 字节大端写入比特长度
+  // Padding: append one 1 bit, then zeros to 56 (mod 64), finally write the bit length in 8 bytes big-endian
   const padded = new Uint8Array((((data.length + 8) >> 6) << 6) + 64)
   padded.set(data)
   padded[data.length] = 0x80
@@ -114,11 +117,12 @@ export function sha256Hex(input: string): string {
   return out
 }
 
-/* ---------- 解锁状态 ---------- */
+/* ---------- Unlock state ---------- */
 
 /**
- * localStorage 读写都包一层 try：隐私模式、配额满、被策略禁用时它会抛异常，
- * 而「记不住解锁状态」最多是每次多点一次，不该把设置面板带崩。
+ * localStorage reads and writes are each wrapped in try: it throws in privacy mode, when the quota is
+ * full, or when disabled by policy, and 'failing to remember the unlock state' costs at most one
+ * extra tap per session — it must not take the settings panel down with it.
  */
 function readStored(): string | null {
   try {
@@ -133,21 +137,22 @@ function writeStored(value: string | null): void {
     if (value === null) localStorage.removeItem(UNLOCK_KEY)
     else localStorage.setItem(UNLOCK_KEY, value)
   } catch {
-    // 存不下就算了，本次会话内仍然算解锁（见 unlockDevMode 的返回值）
+    // If it cannot be stored, that is fine: this session still counts as unlocked (see the return value of unlockDevMode)
   }
 }
 
 /**
- * 是否已解锁：读 localStorage 里存的凭据与摘要比对。
- * 同步读，因此可以直接用于渲染期的条件判断。
+ * Whether unlocked: compare the stored credential in localStorage with the digest.
+ * Read synchronously, so it can be used directly for render-time conditionals.
  */
 export function isDevUnlocked(): boolean {
   return readStored() === DEV_PASSWORD_HASH
 }
 
 /**
- * 用口令换解锁：把输入折成摘要与预期比对，对了就把摘要写进 localStorage。
- * 返回是否通过——调用方据此给出「口令不正确」的提示。
+ * Exchange the passphrase for an unlock: fold the input to a digest and compare with the expected
+ * one; on match, write the digest to localStorage. Returns whether it passed — callers use this to
+ * show a 'wrong passphrase' prompt.
  */
 export function unlockDevMode(input: string): boolean {
   if (sha256Hex(input) !== DEV_PASSWORD_HASH) return false

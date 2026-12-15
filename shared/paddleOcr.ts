@@ -1,22 +1,26 @@
 /**
- * PaddleOCR-VL-1.8 本地模型的清单。
+ * Manifest of the PaddleOCR-VL-1.8 local model.
  *
- * 这份模型**不随应用打包**：0.9B 视觉语言模型加上视觉投影器约 1.7 GB，跟着安装包走
- * 只会让每个用户都替少数人付下载代价。设置页选中它以后，由用户挑一个目录，主进程
- * 按这里的文件清单从 ModelScope 下载；下完把目录和服务地址写进能力配置。
+ * The model is **not bundled with the app**: a 0.9B vision-language model plus its projector is about
+ * 1.7 GB, and shipping it in the installer would make every user pay the download for the few who
+ * want it. Once it is selected in settings, the user picks a directory and the main process
+ * downloads the files listed here from ModelScope; when that finishes, the directory and the service
+ * URL are written into the capability config.
  *
- * 除了模型，还要有 llama.cpp 的 llama-server 才能推理。它同样不随应用打包，
- * 由主进程下载到模型目录的 runtime/ 下并拉起；用户不需要自己装环境。
+ * Beyond the model, inference needs llama.cpp's llama-server. It is not bundled either: the main
+ * process downloads it into runtime/ under the model directory and launches it, so the user needs no
+ * environment of their own.
  *
- * 清单里的字节数是下载完整性的唯一判据（不额外下载校验和文件）：状态页、进度条和
- * 「已就绪」都按它算，避免 1.7 GB 的模型只看一个存在性标记。
+ * The byte counts here are the only completeness criterion (no separate checksum file is fetched):
+ * the status page, the progress bar and 'ready' all derive from them, so a 1.7 GB model is never
+ * judged by an existence flag alone.
  */
 
 export const PADDLE_OCR_MODEL_ID = 'paddleocr-vl-1.8'
 export const PADDLE_OCR_MODEL_NAME = 'PaddleOCR-VL-1.8'
-/** vLLM / llama.cpp 服务端注册的模型名（llama.cpp 不校验，vLLM 用它路由） */
+/** Model name registered by the vLLM / llama.cpp server (llama.cpp does not check it; vLLM routes by it) */
 export const PADDLE_OCR_SERVED_MODEL = 'PaddleOCR-VL-1.8-0.9B'
-/** 与 PaddleOCR 文档的 llama.cpp 示例保持一致；用户可在设置里改 */
+/** Matches the llama.cpp example in the PaddleOCR docs; the user can change it in settings */
 export const PADDLE_OCR_DEFAULT_BASE_URL = 'http://127.0.0.1:8111/v1'
 export const PADDLE_OCR_PORT = 8111
 export const PADDLE_OCR_REPO = 'PaddlePaddle/PaddleOCR-VL-1.8-GGUF'
@@ -34,17 +38,17 @@ export const PADDLE_OCR_FILES: readonly PaddleOcrModelFile[] = [
 
 export const PADDLE_OCR_TOTAL_BYTES = PADDLE_OCR_FILES.reduce((sum, f) => sum + f.bytes, 0)
 
-/** 下载源：ModelScope 国内直连；失败时回退到 HuggingFace 镜像。 */
+/** Download source: ModelScope for a direct connection in China, falling back to a HuggingFace mirror. */
 export const PADDLE_OCR_DOWNLOAD_SOURCES = [
   `https://modelscope.cn/models/${PADDLE_OCR_REPO}/resolve/master/`,
   `https://hf-mirror.com/${PADDLE_OCR_REPO}/resolve/main/`,
 ] as const
 
-/* ---------- 推理运行时：llama.cpp 的 Windows 预编译包 ---------- */
+/* ---------- Inference runtime: prebuilt llama.cpp for Windows ---------- */
 
 /**
- * 应用下载的 llama.cpp 版本。固定 tag 而不是 latest：上游 latest 可能没有
- * Windows 附件，而且模型和运行时的兼容性需要可复现。
+ * The llama.cpp version the app downloads. A pinned tag rather than latest: upstream's latest may
+ * have no Windows asset, and model/runtime compatibility has to be reproducible.
  */
 export const PADDLE_RUNTIME_VERSION = 'b13024'
 
@@ -52,20 +56,21 @@ export type PaddleRuntimeKind = 'vulkan' | 'cpu'
 
 export interface PaddleRuntimeAsset {
   kind: PaddleRuntimeKind
-  /** 给用户看的名字（设置页/进度文案） */
+  /** Name shown to the user (settings page / progress text) */
   label: string
-  /** 压缩包在模型目录 runtime/.downloads 下的文件名 */
+  /** Filename of the archive under runtime/.downloads in the model directory */
   zipName: string
   bytes: number
   sha256: string
   url: string
-  /** GitHub 直连失败时的镜像；包仍按 sha256 校验，镜像改包会被拒绝 */
+  /** Mirror for when GitHub is unreachable; the archive is still checked by sha256, so a repacked mirror is rejected */
   mirrors?: readonly string[]
 }
 
 /**
- * Vulkan 包优先：在 Windows 上不依赖 CUDA Toolkit，NVIDIA / AMD / Intel 的
- * 显卡驱动通常都带 Vulkan；CPU 包作为兜底，没有可用显卡时仍能跑，只是慢。
+ * The Vulkan build comes first: on Windows it needs no CUDA Toolkit, and NVIDIA / AMD / Intel drivers
+ * usually ship Vulkan. The CPU build is the fallback — it still runs without a usable GPU, just
+ * slowly.
  */
 export const PADDLE_RUNTIME_ASSETS: readonly PaddleRuntimeAsset[] = [
   {

@@ -1,12 +1,13 @@
 /*
- * 真实文件的类型图标：页签栏、资源管理器、项目卡目录树共用这一份。
+ * Type icons for real files: shared by the tab bar, resource explorer, and project-card tree.
  *
- * 常规代码 / 图片 / 音视频 / 压缩包交给 `@react-symbols/icons` 的扩展名表；
- * 它没有 Office 文档、电子书、演示文稿这些条目，这里通过 `editFileExtensionData`
- * 补上自有字形（见 fileTypeGlyphs / fileIconData）。同一个文件在三处长得一样，
- * 用户不用重新认。
+ * Regular code / images / audio-video / archives are covered by the `@react-symbols/icons`
+ * extension table; it has no entries for Office docs, ebooks, or presentations, so this file
+ * adds our own glyphs via `editFileExtensionData` (see fileTypeGlyphs / fileIconData). The
+ * same file looks identical in all three places, so users do not have to re-learn it.
  *
- * `data-file-kind` 是给测试和无障碍调试用的稳定分类，不改变图标的渲染。
+ * `data-file-kind` is a stable classification for tests and accessibility debugging; it does
+ * not change how the icon renders.
  */
 import { memo } from 'react'
 import { FileIcon } from '@react-symbols/icons/utils'

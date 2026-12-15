@@ -1,13 +1,14 @@
 /**
- * 用量统计 - 最近请求分页辅助计算
+ * Usage stats — recent-request pagination helper computation
  */
 
 export const USAGE_PAGE_SIZE = 20
 
 /**
- * 分页数字窗算法：保持稳定的按键数量，两端与中间平滑过渡
- * @param current 当前页（1-indexed）
- * @param total 总页数
+ * Pagination number-window algorithm: keep a stable key count, smooth transition at both ends
+ * and in the middle.
+ * @param current current page (1-indexed)
+ * @param total total page count
  */
 export function getPageNumbers(current: number, total: number): Array<number | '...'> {
   if (total <= 7) {
@@ -23,7 +24,7 @@ export function getPageNumbers(current: number, total: number): Array<number | '
 }
 
 /**
- * 计算切片范围
+ * Compute the slice range
  */
 export function paginateRecords<T>(
   items: T[],

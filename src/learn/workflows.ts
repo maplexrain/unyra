@@ -2,107 +2,130 @@ import type { PromptModule } from './ai/promptModules'
 import type { LearnStore, WorkflowEntry } from './types'
 
 /**
- * 工作流：**不由某条用户消息直接驱动**的任务模板（开讲、回忆、出卷、超级实验室……）。
+ * Workflows: task templates **not driven directly by one user message** (start lecture, recall,
+ * author paper, super lab, ...).
  *
- * 与 method（learn/methods）是两类东西：method 存的是**可执行代码**，由沙箱当场执行；
- * 工作流存的是**指令文本**——它被触发时才以一条 user 消息整段进入上下文（隐藏消息、
- * 界面上是一条分界条），**绝不进系统提示词**。这样两件事同时成立：
- * - 系统提示词保持只与目标相关（前缀缓存稳定，见 buildTeacherSystem 的说明）；
- * - 每个工作流的指令可以长、可以随时改，代价只落在触发的那一轮。
+ * Two distinct things from method (learn/methods): method stores **executable code**, run by
+ * the sandbox on the spot; workflows store **instruction text** — when triggered it enters the
+ * context as one whole user message (hidden message, shown as a divider bar in the UI),
+ * **never the system prompt**. This lets both hold:
+ * - The system prompt stays goal-related only (prefix cache stable, see the note in
+ *   buildTeacherSystem);
+ * - Each workflow's instruction can be long and changed anytime; the cost lands only on the
+ *   triggering turn.
  *
- * 三级分级：**内置**（随应用提供，指令在本文件里）/ **全局**（跨目标、跟着用户走，
- * 存在 state.json）/ **目标级**（只当前目标可用，存在目标目录的 workflow.json）。
- * 同名同级的登记即覆盖——那是「更新一个工作流」，与 method 同一条规矩。
+ * Three levels: **built-in** (shipped with the app, instruction in this file) / **global**
+ * (cross-goal, follows the user, stored in state.json) / **goal-level** (available to the current
+ * goal only, stored in the goal directory's workflow.json). Same-name same-level registration
+ * overwrites — that is 'updating a workflow', same rule as method.
  */
 
-/** 名字的上限：够写「课前摸底开讲」，防手滑把整段指令粘进名字 */
+/** Name cap: enough for 'pre-class warm-up start lecture'; prevents a slip pasting the whole instruction into the name */
 export const WORKFLOW_NAME_MAX = 64
-/** 单条指令的上限：与 method 的函数体同量级（触发时它整段进上下文，不能再大） */
+/** Per-instruction cap: same order of magnitude as a method function body (it enters the context whole on trigger, cannot be bigger) */
 export const WORKFLOW_TEXT_MAX = 60_000
 
 export type WorkflowTier = 'builtin' | 'global' | 'goal'
 
 /**
- * 一条工作流在列表里露出的完整面目。内置条目比登记条目多三样：
- * 触发前的宿主准备（prep）、指令里的占位符清单（params）、能否从列表直接跑（runnable）。
+ * A workflow's full face in the list. Built-in entries have three extras over registered ones:
+ * host prep before trigger (prep), the placeholder list in the instruction (params), and whether
+ * it can run directly from the list (runnable).
  */
 export interface WorkflowRow extends WorkflowEntry {
   tier: WorkflowTier
   /**
-   * 触发前的宿主准备，两种：
-   * - 'ask'：响一声铃。问询类工作流的第一步是一张压在输入框上方的表单，
-   *   用户盯着文档时听不见——这一声让它被看见。
-   * - 'show'：也响铃。交付物就在用户此刻正盯着的地方（错误卡片、代码块）
-   *   （代码块上的转圈，随后亮起来的「运行」按钮），响一声就够，别的不做。
+   * Host prep before trigger, two kinds:
+   * - 'ask': ring a bell. The first step of a question-type workflow is a form above the input
+   *   box; the user cannot hear it while staring at the document — this bell makes it visible.
+   * - 'show': ring too. The deliverable is right where the user is looking (error card, code
+   *   block) (the spinner on the code block, then the lit 'run' button); one bell is enough,
+   *   nothing else.
    *
-   * 两档现在**行为相同**（都是响铃）——分开只是标注这条工作流的交互形态：
-   * 会弹表单等用户动作（ask）还是只把东西摆出来（show）。原来的另一种做法
-   * （'ask' 额外把对话栏切到主位）随 api.ui.switchMain 一起撤了：主栏归用户自己管。
+   * The two tiers currently **behave the same** (both ring) — splitting them only labels the
+   * workflow's interaction form: pops a form and waits for user action (ask), or just lays
+   * things out (show). The other old approach ('ask' additionally switches the conversation bar
+   * to main) was withdrawn along with api.ui.switchMain: the main bar belongs to the user.
    */
   prep?: 'ask' | 'show'
-  /** instruction 里的 {{占位符}} 清单：触发方必须把这些参数补齐 */
+  /** {{placeholder}} list in instruction: the trigger side must fill these parameters */
   params?: string[]
-  /** 能不能从工作流列表直接跑：出卷/阅卷要专用入口（选类型等级 / 先交卷），列表里不给他们按钮 */
+  /** Whether it can run directly from the workflow list: authoring / grading need a dedicated entry (choose type/level / submit first); the list gives them no button */
   runnable: boolean
 }
 
-/* ---------- 内置工作流的指令 ---------- */
+/* ---------- Built-in workflow instructions ---------- */
 
 /**
- * 「开讲」：空节点的内容填充（画布上空文档卡点「生成」、或新建节点后的自动开讲）。
+ * 'Start lecture': content fill for an empty node (empty document on canvas clicking 'generate',
+ * or automatic start lecture after node creation).
  *
- * **指令只写「做什么」与参数**（函数调用）：完整流程（列前置、检索、摸底、写法、
- * 记账）在系统提示词的「内置工作流与任务规程」一节里。
- * 指令里不重复步骤，只给这轮特有的参数与边界。
+ * **The instruction writes only 'what to do' and parameters** (function calls): the full flow
+ * (list prerequisites, retrieve, warm-up, writing, ledger) lives in the system prompt's
+ * 'built-in workflows and task procedures' section. The instruction does not repeat steps, only
+ * gives this turn's specific parameters and boundaries.
  */
 const TEACH_NODE_INSTRUCTION = ['## 使用「开讲」工作流。', '- 目标节点: {{target}}'].join('\n')
 
 /**
- * 「学习大纲」：新目标的**第一轮**——先判断这次是「长期学习」还是「一次性任务」，
- * 再决定要不要一棵知识树。
+ * 'Study outline': the **first turn** of a new goal — first judge whether this is 'long-term
+ * study' or 'one-off task', then decide whether a knowledge tree is needed.
  *
- * 为什么要有这条分叉：用户新建目标不总是为了系统学一门课。让导师读一个代码项目、
- * 精读一篇论文、弄懂一份报错，这些事**没有长期路线**——硬造一棵大纲树，只会得到
- * 一堆永远不会被点开的空节点，还把真正的交付物（根节点文档）推到第二位。
- * 任务型因此只建根节点与根节点文档，大纲保持空白。
+ * Why this fork: users do not always create a goal to systematically learn a course. Having
+ * the tutor read a code project, close-read a paper, understand an error report — these have
+ * **no long-term route**; forcing an outline tree only yields a pile of empty nodes never opened,
+ * and pushes the real deliverable (root node document) to second place. Task-type therefore
+ * creates only the root node and root node document; the outline stays blank.
  *
- * 形态**不靠用户勾选**，由导师从首条消息与附件里判断；只有在「长期 / 一次性」两种信号
- * 同时成立、且两种走法交付物差别很大时才值得问一次——反复确认比偶尔走错更烦人，
- * 而且走错也容易补救（任务型随时能补大纲，学习型多出来的空节点用户自己能删）。
+ * The form is **not picked by user checkbox**, the tutor judges from the first message and
+ * attachments; asking once is worth it only when both 'long-term / one-off' signals hold and
+ * the two routes' deliverables differ a lot — repeated confirmation is more annoying than an
+ * occasional wrong turn, and a wrong turn is easy to fix later (task-type can add an outline
+ * anytime; extra empty nodes in study-type the user deletes themselves).
  *
- * 学习型的交付物是一篇学习路线教学文档：路线直接写在正文里，章节用 learn 入口声明，
- * 不再预建一棵空节点树。
+ * Study-type deliverable is one study-route teaching document: the route is written directly
+ * in the body, chapters declared via the learn entry, no pre-built empty node tree.
  */
 
 /**
- * 「生成结构」：给任意一个节点生成或重写一篇学习路线教学文档（手动触发——结构页上的
- * 「请导师规划结构」，或工作流列表）。路线正文里的章节用 `unyra:learn` 入口声明，
- * 不预建章节子文档；点击入口时已有同名节点就跳转，没有才创建并生成。
+ * 'Generate structure': generate or rewrite a study-route teaching document for any node
+ * (manual trigger — 'ask tutor to plan structure' on the structure page, or the workflow
+ * list). Chapters in the route body are declared via the `unyra:learn` entry; no chapter
+ * sub-documents are pre-built; clicking the entry jumps if a same-name node exists, otherwise
+ * creates and generates.
  *
- * 与「学习大纲」的分工：那条只管刚新建的总目标；这一条管所有节点（阶段目标要拆下一层、
- * 或者计划变了要重排）。
+ * Division of labor with 'study outline': that one handles just the newly created overall goal;
+ * this one handles all nodes (stage goals need a next level split, or the plan changes and needs
+ * re-arrangement).
  *
- * 指令只写「做什么」：写法与规矩在系统提示词的「内置工作流与任务规程」一节里。
+ * The instruction writes only 'what to do': writing rules live in the system prompt's
+ * 'built-in workflows and task procedures' section.
  */
 const OUTLINE_INSTRUCTION = ['## 使用「生成结构」工作流。', '- 目标节点: {{target}}'].join('\n')
 
 /**
- * 「前置知识大纲」：文档卡右键菜单的「生成前置知识大纲」触发
- * （旧入口「画布拖一张空大纲卡接上游」已随占位卡一起退役）。
+ * 'Prerequisite outline': triggered by the document card right-click menu 'generate
+ * prerequisite outline' (the old entry 'drag an empty outline card on canvas to connect
+ * upstream' was retired along with placeholder cards).
  *
- * 与「生成大纲」的分工：那条给**方向已定**的节点规划「往下怎么学」；
- * 这条给**还没拆过的文档**定「学它之前要先会什么」。写法的通用规矩在系统提示词的
- * 「内置工作流与任务规程」一节里，指令只写本轮特有的任务与边界。
+ * Division with 'generate outline': that plans 'how to learn further' for a node with a
+ * settled direction; this sets 'what you must know before learning it' for a document not yet
+ * broken down. General writing rules live in the system prompt's 'built-in workflows and task
+ * procedures' section; the instruction writes only this turn's task and boundaries.
  */
 
 /**
- * 「生成课堂」：为课堂节点生成 16:9 画布课件（画面 + DOM 动作流 + 讲解语音）。
+ * 'Generate classroom': generate a 16:9 canvas courseware for a classroom node (visuals + DOM
+ * action flow + narration audio).
  *
- * 与其他内置工作流同一纪律：指令只写「做什么」与本轮参数——course 结构契约、两套
- * 动效表的分界、教学风格要求全在系统提示词「内置工作流与任务规程」的【生成课堂】
- * 一节，结构细节运行时向 api.classroom.schema() 现查。曾经把教学散文、API 写法和
- * 交付契约全挤在这段指令里（提示词与指令粘连），agent 自造 beats 字段、把 data-anim
- * 名当 action.verb，静默失败无从排查（2026-11-18 拆开修复）。
+ * Same discipline as other built-in workflows: the instruction writes only 'what to do' and this
+ * turn's parameters — the course structure contract, the boundary between the two effect sets,
+ * teaching style requirements all live in the 'generate classroom' section of the system
+ * prompt's 'built-in workflows and task procedures'; structure details are fetched at runtime
+ * from api.classroom.schema(). Teaching prose, API writing, and delivery contract were once all
+ * squeezed into this instruction (prompt and instruction tangled); the agent invented a beats
+ * field, treated data-anim names as action.verb, and the silent failure was impossible to
+ * troubleshoot (split and fixed 2026-11-18).
  */
 const CLASSROOM_INSTRUCTION = [
   '## 使用「生成课堂」工作流。',
@@ -111,15 +134,18 @@ const CLASSROOM_INSTRUCTION = [
 ].join('\n')
 
 /**
- * 「出卷」：类型与难度由 Agent 问用户，出题后直接保存试卷文件。
+ * 'Author paper': type and difficulty are asked of the user by the Agent; after authoring, save
+ * the paper file directly.
  *
- * 出卷流程与题目 JSON 契约在系统提示词的「内置工作流与任务规程」一节里（读写边界
- * 在 api.exam 组速查）；指令只写本轮的决策内容：考什么、问什么、怎么定时限。
+ * Authoring flow and question JSON contract live in the system prompt's 'built-in workflows and
+ * task procedures' section (read/write boundary in the api.exam set quick reference); the
+ * instruction writes only this turn's decisions: what to test, what to ask, how to set the
+ * time limit.
  */
 const EXAM_INSTRUCTION = ['## 使用「出卷」工作流。', '- 目标节点: {{target}}'].join('\n')
 
 /**
- * 「阅卷」：交卷后自动触发，判分并写错题讲解。
+ * 'Grade paper': auto-triggered after submission, grades and writes wrong-answer explanation.
  */
 const GRADE_INSTRUCTION = [
   '## 使用「阅卷」工作流。',
@@ -128,41 +154,50 @@ const GRADE_INSTRUCTION = [
 ].join('\n')
 
 /**
- * 「超级实验室」：问清用户要什么实验/功能，然后生成一份可交互的超级文档。
+ * 'Super lab': ask what experiment / feature the user wants, then generate one interactive
+ * super-doc.
  */
 const SUPERLAB_INSTRUCTION = ['## 使用「超级实验室」工作流。', '- 目标节点: {{target}}', '- 超级文档: {{shell}}'].join('\n')
 
 /**
- * 「压缩上下文」：把这段对话折成一份交接摘要（见 learn/compact）。
+ * 'Compact context': fold this conversation into a handoff summary (see learn/compact).
  *
- * 关键差别：**摘要由你（导师）自己写**，不是宿主另起一次「把历史重发一遍再总结」的请求——
- * 你本来就看得到整段上下文，直接写就行。写完调 api.compact 落进会话；
- * **本轮结束后**它才生效：那之前的消息全部失活，只剩这份摘要 + 之后的新消息进上下文。
+ * Key difference: **the summary is written by you (the tutor) yourself**, not a host-spun
+ * 'resend history then summarize' request — you can already see the whole context, just write
+ * it. After writing, call api.compact to persist it into the session; it takes effect **after
+ * this turn ends**: messages before that all go inactive, only this summary + later new messages
+ * enter the context.
  *
- * 因此这份指令的重点全在两件事上：**未做完的事要高保真**，以及**别做别的**。
+ * So this instruction's focus is entirely on two things: **unfinished matters must be
+ * high-fidelity**, and **do nothing else**.
  */
 const COMPACT_INSTRUCTION = ['## 使用「压缩上下文」工作流。'].join('\n')
 
 /**
- * 「了解」：用户在正文里划了一个词、点了「了解」。
+ * 'Learn': the user selected a word in the body and clicked 'learn'.
  */
 const EXPLAIN_INSTRUCTION = ['## 使用「了解」工作流。', '- 目标节点: {{target}}', '- 词条: {{term}}', '- 出现序号: {{occurrence}}', '- 选中原文: {{snippet}}'].join('\n')
 
 
 /**
- * 「浏览器操作」：替用户驱动内置浏览器完成任务。之所以特化成工作流：网页是
- * **看图干活**的场景，普通对话里模型容易去猜页面内容、或想找条「读文字」的近路——
- * 这里把「看 = 截图、动手 = 模拟鼠标键盘」钉成唯一的路子，并把连招塞进同一次
- * execute（连招才是浏览效率的主要来源），推理档位给 low（识别与决策都轻）。
+ * 'Browser operate': drive the built-in browser to complete a task for the user. It was
+ * specialized into a workflow because the web is a **look-and-work** scenario; in ordinary
+ * conversation the model tends to guess page content or look for a 'read text' shortcut — here
+ * 'look = screenshot, act = simulated mouse/keyboard' is pinned as the only route, and the move
+ * combo is packed into one execute (combo is the main source of browsing efficiency); effort
+ * level is low (both recognition and decision are light).
  */
 const BROWSER_USE_INSTRUCTION = ['## 使用「浏览器操作」工作流。', '- 目标节点: {{target}}'].join('\n')
 
 /**
- * 「图片转 PDF」：学习资料是一篇文章的散页图片 / 扫描件时，先合成一份文章级 PDF，
- * 再只建一个 PDF 文件节点——避免图片逐张成为拓扑节点，也避免引用纯图片造成额外渲染。
+ * 'Images to PDF': when study material is scattered-page images / scans of one article, first
+ * synthesize one article-level PDF, then create just one PDF file node — avoiding images
+ * becoming topology nodes one by one, and avoiding referencing pure images causing extra
+ * rendering.
  *
- * 具体分组、页序、产物落点与节点创建由内置 work 工作流 `images-to-pdf` 执行；这里只给
- * 用户这次的图片清单，并钉住「一篇文章一份 PDF、只建一个文件节点」的边界。
+ * The actual grouping, page order, artifact landing, and node creation are executed by the
+ * built-in work workflow `images-to-pdf`; here only the user's image list for this time is
+ * given, and the boundary 'one PDF per article, one file node only' is pinned.
  */
 const IMAGES_TO_PDF_INSTRUCTION = [
   '## 使用「图片转 PDF」工作流。',
@@ -173,9 +208,10 @@ const IMAGES_TO_PDF_INSTRUCTION = [
 ].join('\n')
 
 /**
- * 内置条目的定义形：没有时间戳（它们不是「登记」出来的），runnable 可以不给（默认能跑）。
- * 思考档位曾经有逐条推荐（effort）与用户的三态配置，2026-10-25 整体删除：
- * 档位全应用只有全局滑条一份（见 learn/effortGuard）。
+ * Built-in entry definition shape: no timestamp (they were not 'registered'), runnable may be
+ * omitted (default runnable). Effort level once had per-item recommendation (effort) and the
+ * user's three-state config; removed wholesale 2026-10-25: level is applied only from the global
+ * slider (see learn/effortGuard).
  */
 type BuiltinDef = Omit<WorkflowRow, 'tier' | 'runnable' | 'createdAt' | 'updatedAt'> & {
   runnable?: boolean
@@ -183,11 +219,14 @@ type BuiltinDef = Omit<WorkflowRow, 'tier' | 'runnable' | 'createdAt' | 'updated
 
 
 /**
- * 「修复函数图像」：文档里一个 ```plot 渲染失败，点错误卡片上的扳手触发。
+ * 'Fix function plot': a ```plot in the document failed to render, triggered from the wrench on
+ * the error card.
  *
- * 报错原因、字符区间与围栏原文都由触发方（LearnWorkspace 的 plotFixHandler）算好带来：
- * 区间与 doc.replace 的参数同语义，agent 一次替换就改完——**不需要读文档**，
- * 也不存在「渲染验证」这件事（它没有渲染通道），验收标准就是下面列的几条硬要求。
+ * Error reason, character range, and fence original text are all computed and brought by the
+ * trigger side (LearnWorkspace's plotFixHandler): the range shares semantics with
+ * doc.replace's params, and the agent fixes it in one replace — **no document read needed**,
+ * and there is no such thing as 'rendering verification' (it has no render channel); the
+ * acceptance criteria are the hard requirements listed below.
  */
 const PLOT_FIX_INSTRUCTION = ['## 使用「修复函数图像」工作流。', '- 目标节点: {{target}}', '- 文档标题: {{nodeTitle}}', '- 报错原因: {{reason}}', '- 字符区间: {{range}}', '- 起止偏移: {{start}} 到 {{end}}', '', '失败围栏原文（原样，含首尾 ``` 标记）：', '```plot', '{{source}}', '```'].join('\n')
 
@@ -196,20 +235,20 @@ const BUILTIN_DEFS: BuiltinDef[] = [  {
     name: '开讲',
     description: '摸底前置知识盲点后，生成针对性的教学文档',
     instruction: TEACH_NODE_INSTRUCTION,
-    // 方法流程在系统提示词的「内置工作流与任务规程」一节里；排版配方（doc-html）
-    // 随系统提示词静态在场——首份文档就不是纯文本草稿（v0.5.8 踩过）。
+    // Method flow lives in the system prompt's 'built-in workflows and task procedures' section; the typesetting recipe (doc-html)
+    // is statically present with the system prompt — the first document is not a plain-text draft (learned on v0.5.8).
     params: ['target'],
     prep: 'ask',
-    // 核心交付物是教学文档：要深，但 max 的等待不值
+    // Core deliverable is a teaching document: depth matters, but max's wait is not worth it
   },
   {
     id: 'outline',
     name: '生成结构',
     description: '生成或重写一篇学习路线教学文档，章节用点击学习入口声明（不预建子文档）',
     instruction: OUTLINE_INSTRUCTION,
-    // 写法与规矩在系统提示词的「内置工作流与任务规程」一节里
+    // Writing rules live in the system prompt's 'built-in workflows and task procedures' section
     params: ['target'],
-    // 交付物长在结构页里（用户多半正盯着它）：只响一声铃、不抢主位
+    // Deliverable grows in the structure page (the user is mostly staring at it): ring once, do not steal main slot
     prep: 'show',
   },
   {
@@ -227,9 +266,9 @@ const BUILTIN_DEFS: BuiltinDef[] = [  {
     description: '先问清类型与难度，再出一份带时限的试卷',
     instruction: EXAM_INSTRUCTION,
     params: ['target'],
-    // 它自己会先 ask 一次（类型 / 难度），所以没有占位符、也从列表里可跑
+    // It asks once itself first (type / difficulty), so no placeholder and runnable from the list
     prep: 'ask',
-    // 题干与干扰项质量直接影响学习；卷子的章法主要靠指令模板，high 是质量与等待的平衡点
+    // Stem and distractor quality directly affect learning; paper craft relies mostly on the instruction template; high is the balance of quality and wait
   },
   {
     id: 'exam-grade',
@@ -237,100 +276,103 @@ const BUILTIN_DEFS: BuiltinDef[] = [  {
     description: '判分 + 针对错题写讲解（交卷后自动跑）',
     instruction: GRADE_INSTRUCTION,
     params: ['target'],
-    // 必须先有人交卷：从列表里空跑只会得到「没有需要讲解的考试」
+    // Someone must submit first: running blank from the list only yields 'no exam to explain'
     runnable: false,
-    // 判分要准、讲解要质量；判分对照本身偏机械，max 的边际收益不值多等的
+    // Grading must be accurate, explanation quality matters; the grading comparison itself is mechanical, max's marginal gain is not worth the extra wait
   },
   {
     id: 'explain',
     name: '了解',
     description: '就正文里选中的那段文字写一条两三句的注解，划在正文上（选中文字 →「了解」触发）',
     instruction: EXPLAIN_INSTRUCTION,
-    // 词条、序号与选段都由触发方补齐；从工作流列表里空跑没有词条可讲
+    // Entry term, sequence number, and excerpt are all filled by the trigger side; running blank from the workflow list leaves no term to explain
     params: ['target', 'term', 'occurrence', 'snippet'],
     runnable: false,
-    // 只响一声铃、不切主位：交付物就画在用户盯着的那段文字旁边
+    // Ring once, do not switch main slot: the deliverable draws beside the text the user is looking at
     prep: 'show',
-    // 选中即出的两三句注解，等待感最明显
+    // The two-three-sentence annotation that appears on selection has the most obvious waiting feel
   },
   {
     id: 'superlab',
     name: '超级实验室',
     description: '问清想做什么实验，生成一份可交互的超级文档',
     instruction: SUPERLAB_INSTRUCTION,
-    // 问需求与落盘的规程在系统提示词的「内置工作流与任务规程」一节里；壳 uuid 由触发方带（画布空壳卡）
+    // Requirement-gathering and persistence procedure live in the system prompt's 'built-in workflows and task procedures' section; shell uuid is brought by the trigger side (canvas shell card)
     params: ['target'],
     prep: 'ask',
-    // 生成可交互 HTML/JS：复杂代码合成是 max 收益最大的场景，失败代价最高、也等得起
+    // Generate interactive HTML/JS: complex code synthesis is the scenario with the biggest max payoff, the highest failure cost, and worth waiting for
   },
   {
     id: 'plot-fix',
     name: '修复函数图像',
     description: '文档里一个函数图像渲染失败时，按报错与区间一次改完（点错误卡片触发）',
     instruction: PLOT_FIX_INSTRUCTION,
-    // 报错、区间与原文都由触发方算好带来；从列表里空跑没有可修的图
+    // Error, range, and original text are all computed and brought by the trigger side; running blank from the list has no plot to fix
     params: ['target', 'nodeTitle', 'reason', 'range', 'start', 'end', 'source'],
     runnable: false,
-    // 响一声铃就够：用户点的是错误卡片，修复结果直接落在文档里
+    // One bell is enough: the user clicked the error card, the fix result lands directly in the document
     prep: 'show',
-    // 区间与原文都已给全，照着替换即可；JSON 合法性靠验收清单而不是思考深度
+    // Range and original text are all given, just replace accordingly; JSON validity relies on the acceptance checklist, not thinking depth
   },
   {
     id: 'compact',
     name: '压缩上下文',
     description: '把前面的对话折成一份交接摘要（旧消息随即失活）',
     instruction: COMPACT_INSTRUCTION,
-    // api.compact 的生效时机与参数口径在系统提示词的「压缩上下文」规程里
-    // 压缩是摘录式改写：材料全在上下文里，不需要额外推理
+    // api.compact's effective timing and parameter rule live in the system prompt's 'compact context' procedure
+    // Compaction is excerpt-style rewriting: all material is in context, no extra reasoning needed
   },
   {
     id: 'browser-use',
     name: '浏览器操作',
     description: '替用户操作内置浏览器：截图看页面、模拟鼠标键盘完成任务',
     instruction: BROWSER_USE_INSTRUCTION,
-    // 操作规程与安全纪律在系统提示词的 api.browser 组速查里
+    // Operating procedure and safety discipline live in the system prompt's api.browser set quick reference
     params: ['target'],
-    // 全程看图干活：识别与决策都轻——快才是浏览效率
+    // Whole-task look-and-work: recognition and decision are light — speed is browsing efficiency
   },
   {
     id: 'images-to-pdf',
     name: '图片转 PDF',
     description: '把同一篇文章的散页图片 / 扫描件合成一份文章级 PDF，只建一个 PDF 文件节点（不逐张建图片节点）',
     instruction: IMAGES_TO_PDF_INSTRUCTION,
-    // 图片清单由触发方给出；从列表空跑没有可合成的图片
+    // Image list is given by the trigger side; running blank from the list leaves no images to synthesize
     params: ['images'],
     runnable: false,
   },
 ]
 
-/** 内置工作流的 id 集：normalize 校验登记键、UI 判「是不是内置」都认它 */
+/** Built-in workflow id set: normalize validates registration keys, and the UI judges 'is it built-in' from it */
 export const BUILTIN_WORKFLOW_IDS: ReadonlySet<string> = new Set(BUILTIN_DEFS.map((d) => d.id))
 
-/* ---------- 触发前的宿主准备 ---------- */
+/* ---------- Host prep before trigger ---------- */
 
 /**
- * 一条工作流触发前，宿主该做什么。
+ * What the host should do before a workflow triggers.
  *
- * 规则只有一条：**带 prep 的响一声铃**（问询类的表单要用户抬眼、展示类的交付要他知道
- * 结果在对话里），没带 prep 的（了解 / 大纲 / 压缩 / 阅卷）连铃都不响——
- * 那些是用户自己点出来的，他本来就在看着。
+ * One rule only: **prep-bearing ones ring a bell** (question-type forms need the user to look
+ * up; display-type deliverables need him to know the result is in the conversation); ones without
+ * prep (learn / outline / compact / grade) do not even ring — those were clicked by the user
+ * himself, he is already looking.
  *
- * 这里**不再切主位**（原先是 'ask' 才切）：主栏归用户管，页签化之后「眼前看哪一边」
- * 是他自己的选择，从手里把视线抢走这件事不值得由一次工作流触发来做。
+ * This **no longer switches the main slot** (originally only 'ask' did): the main bar belongs to
+ * the user; after tab-ization, 'which side is in front' is his own choice, and stealing the
+ * gaze is not worth doing from one workflow trigger.
  *
- * 抽成纯函数是为了让这条规矩有个能被钉住的地方（见 tests/workflows.test.ts）：
- * 它写在 useAgent 的回调里时，只有真跑一轮才验证得了。
+ * Extracted as a pure function so this rule has a place to pin down (see tests/workflows.test.ts):
+ * written in useAgent's callback, it could only be verified by really running a turn.
  */
 export function workflowPrep(prep: WorkflowRow['prep']): { beep: boolean } {
   return { beep: !!prep }
 }
 
 /**
- * 一条工作流触发时要注入哪些提示词模块：
- * 登记条目的 prompt 是自己的规程文本，按 wf:<id> 作键动态成模块（同上下文只注一次，
- * 去重在宿主那边做）。内置条目的规程全在系统提示词的 WORKFLOWS_GUIDE 里，不再注入
- * （2026-11 全量静态提示词重构：内置 promptModule 字段已随按需注入机制退役）。
- * 没有登记 prompt 就是空。
+ * Which prompt modules to inject when a workflow triggers:
+ * A registered entry's prompt is its own procedure text, dynamically made into a module keyed
+ * by wf:<id> (injected once per context; dedup done on the host side). Built-in entries'
+ * procedures all live in the system prompt's WORKFLOWS_GUIDE, no longer injected (2026-11
+ * full static prompt refactor: the built-in promptModule field retired along with the on-demand
+ * injection mechanism). No registered prompt = empty.
  */
 export function workflowModules(
   row: Pick<WorkflowRow, 'id' | 'name' | 'prompt'>,
@@ -342,7 +384,7 @@ export function workflowModules(
   return out
 }
 
-/** 内置工作流列表（顺序即设置里的展示顺序；时间戳为 0——它们不是登记出来的） */
+/** Built-in workflow list (order = display order in settings; timestamp 0 — they were not registered) */
 export function builtinWorkflowRows(): WorkflowRow[] {
   return BUILTIN_DEFS.map((d) => ({
     ...d,
@@ -353,13 +395,13 @@ export function builtinWorkflowRows(): WorkflowRow[] {
   }))
 }
 
-/* ---------- 登记表的纯逻辑 ---------- */
+/* ---------- Registry pure logic ---------- */
 
 const globalOf = (store: LearnStore): WorkflowEntry[] => store.workflows?.global ?? []
 const goalOf = (store: LearnStore, goalId: string): WorkflowEntry[] =>
   goalId ? (store.workflows?.byGoal?.[goalId] ?? []) : []
 
-/** 三级并成一张列表：内置在前，全局次之，目标级最后（同名的不会有——登记时就按名去重） */
+/** Merge the three levels into one list: built-in first, then global, then goal-level (same-name ones cannot exist — deduped by name at registration) */
 export function listWorkflowRows(store: LearnStore, goalId: string | null): WorkflowRow[] {
   const rows: WorkflowRow[] = builtinWorkflowRows()
   for (const e of globalOf(store)) rows.push({ ...e, tier: 'global', runnable: true })
@@ -368,8 +410,8 @@ export function listWorkflowRows(store: LearnStore, goalId: string | null): Work
 }
 
 /**
- * 按 id 或名字找一条工作流（大小写不敏感——触发方抄写时大小写会飘，与 method 同一条宽容）。
- * 三级顺序查找：内置优先，全局次之，目标级最后。
+ * Find a workflow by id or name (case-insensitive — the trigger side's copy drifts in case,
+ * same tolerance as method). Three-level lookup: built-in first, global next, goal-level last.
  */
 export function findWorkflow(store: LearnStore, goalId: string | null, ref: string): WorkflowRow | null {
   const key = (ref ?? '').trim().toLowerCase()
@@ -378,8 +420,9 @@ export function findWorkflow(store: LearnStore, goalId: string | null, ref: stri
 }
 
 /**
- * 新建 / 覆盖一条登记工作流（global 或 goal 级；内置的不可造也不可覆）。
- * 同名同级覆盖（那是更新）；返回新 store 与最终条目，校验不过时带原因。
+ * Create / overwrite a registered workflow (global or goal-level; built-ins cannot be created
+ * or overwritten). Same-name same-level overwrites (that is an update); returns the new store
+ * and final entry, with reason when validation fails.
  */
 export function upsertWorkflow(
   store: LearnStore,
@@ -401,7 +444,7 @@ export function upsertWorkflow(
   if (instruction.length > WORKFLOW_TEXT_MAX) {
     return { ok: false, error: `instruction 最长 ${WORKFLOW_TEXT_MAX} 字符（收到 ${instruction.length}），把步骤写精` }
   }
-  // 规程提示词（可选）：给了就校验长度；没给就保留原有的（更新时不传 prompt ≠ 清空）
+  // Procedure prompt (optional): if given, validate length; if omitted, keep the original one (omitting prompt on update ≠ clearing)
   let prompt: string | undefined
   if (typeof input.prompt === 'string' && input.prompt.trim()) {
     prompt = input.prompt.trim()
@@ -436,7 +479,7 @@ export function upsertWorkflow(
   return { ok: true, store: { ...store, workflows: book }, entry, updated: !!existing }
 }
 
-/** 按 id 删一条登记工作流（全局与各级目标里都找一遍）；没有就原样返回 store */
+/** Delete one registered workflow by id (looked up across global and every goal level); return the store unchanged when absent */
 export function removeWorkflow(store: LearnStore, id: string): LearnStore {
   const key = (id ?? '').trim().toLowerCase()
   if (!key) return store
@@ -462,17 +505,21 @@ export function removeWorkflow(store: LearnStore, id: string): LearnStore {
 }
 
 /**
- * 把指令里的 {{占位符}} 换成实参；没给到的占位符原样留下——
- * 那是登记时写漏了参数，触发方（与用户）看得见比静默替换成空串好。
+ * Replace {{placeholders}} in the instruction with actual arguments; placeholders not given stay
+ * as-is — that is a missing parameter written at registration time, and the trigger side (and
+ * user) seeing it is better than silently replacing with an empty string.
  */
 export function renderWorkflowInstruction(text: string, params?: Record<string, string | number>): string {
   /*
-   * 可选参数的标准语义是「没给就整行省略」：一行里出现**参数表里没有的**占位符 =
-   * 它等的参数没来，这行就不进指令（参数缺失由提示词模块教模型凭上下文判断，而不是
-   * 揣着一行占位符发愣）。判据按占位符的名字查表，先于填值——参数值里就算真有
-   * 双大括号也不会误伤。
-   * 参数表整个没来（params 缺省）= 每个占位符都没等到，照样逐行省——**绝不把
-   * {{占位符}} 原样发给模型**（调用方忘了传参，指令退化成光秃秃的标准标题）。
+   * The standard semantics of optional parameters is 'omit the whole line when not given': a
+   * placeholder appearing in a line that is **not in the parameter table** = its awaited argument
+   * did not come, so this line does not enter the instruction (missing parameters are taught by
+   * the prompt module to judge from context, instead of staring at a line of placeholder). The
+   * criterion looks up by placeholder name before filling values — even a real double-brace
+   * inside a parameter value is not false-matched.
+   * The parameter table absent entirely (params omitted) = every placeholder went unwaiting;
+   * lines are still omitted one by one — **never send {{placeholder}} to the model as-is** (the
+   * caller forgot to pass args, the instruction degrades to a bare standard title).
    */
   const table = params ?? {}
   const lines = text.split('\n').filter((line) => {
@@ -483,8 +530,9 @@ export function renderWorkflowInstruction(text: string, params?: Record<string, 
 }
 
 /**
- * 读回时校验一段登记清单：字段形状不对的丢掉、同名的只认第一份（手改出来的重复
- * 会在列表里出现两行一样的，触发时指不清是哪一个）。
+ * Validate a registered list on read-back: drop entries with a wrong field shape, keep the first
+ * of same-name ones (a hand-made duplicate shows two identical rows in the list, and on trigger
+ * it is unclear which one).
  */
 export function normalizeWorkflowEntries(raw: unknown): WorkflowEntry[] {
   if (!Array.isArray(raw)) return []
@@ -501,7 +549,7 @@ export function normalizeWorkflowEntries(raw: unknown): WorkflowEntry[] {
       name,
       description: typeof m.description === 'string' ? m.description : '',
       instruction,
-      // 规程提示词（动态注入用，见 workflowModules）：形状不对就不带这一块
+      // Procedure prompt (for dynamic injection, see workflowModules): omit this block when shape is wrong
       ...(typeof m.prompt === 'string' && m.prompt.trim() ? { prompt: m.prompt } : {}),
       createdAt: typeof m.createdAt === 'number' ? m.createdAt : Date.now(),
       updatedAt: typeof m.updatedAt === 'number' ? m.updatedAt : Date.now(),

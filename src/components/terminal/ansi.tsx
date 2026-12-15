@@ -1,6 +1,7 @@
 /**
- * Terminal ANSI Parser: 将终端输出中的 ANSI 转义序列转换为带样式的 React 节点。
- * 遵循 xterm / VS Code 集成终端标准配色规范，并深度清洗 OSC、控制字符与光标控制码。
+ * Terminal ANSI Parser: convert ANSI escape sequences in terminal output into styled React
+ * nodes. Follows xterm / VS Code integrated terminal standard color specs, and deeply
+ * strips OSC, control characters and cursor control codes.
  */
 
 import React, { type CSSProperties, type ReactNode } from 'react'
@@ -47,26 +48,26 @@ interface StyleState {
   underline?: boolean
 }
 
-/** 彻底清洗终端输出中的 OSC 标题码、光标移动码与无效控制字符 */
+/** Thoroughly strip OSC title codes, cursor movement codes and invalid control characters from terminal output */
 export function cleanTerminalText(raw: string): string {
   if (!raw) return ''
   return raw
-    // 移除 OSC 序列 (如 \x1b]0;Title\x07 或 \x1b]9;...\x1b\)
+    // Remove OSC sequences (e.g. \x1b]0;Title\x07 or \x1b]9;...\x1b\)
     .replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, '')
-    // 移除字符集设定 (如 \x1b(B)
+    // Remove charset settings (e.g. \x1b(B)
     .replace(/\x1b\([A-Za-z0-9]/g, '')
-    // 移除除颜色样式 (m) 之外的所有光标/屏幕控制码 (如 \x1b[2K, \x1b[?25h, \x1b[H)
+    // Remove all cursor/screen control codes except color styles (m) (e.g. \x1b[2K, \x1b[?25h, \x1b[H)
     .replace(/\x1b\[\??[0-9;]*[a-zA-Z]/g, (match) => {
       return match.endsWith('m') ? match : ''
     })
-    // 移除不可见的控制字符（保留制表符 \t、换行符 \n 以及转义符 \x1b）
+    // Remove invisible control characters (keep tab \t, newline \n and escape \x1b)
     .replace(/[\x00-\x08\x0b\x0c\x0e-\x1a\x1c-\x1f\x7f]/g, '')
-    // 标准化回车换行
+    // Normalize carriage return / line feed
     .replace(/\r\n/g, '\n')
     .replace(/\r/g, '\n')
 }
 
-/** 将含 ANSI 转义符的文本解析为 React 节点片段 */
+/** Parse text containing ANSI escapes into a React node fragment */
 export function renderAnsiText(rawText: string): ReactNode {
   if (!rawText) return null
 
@@ -95,7 +96,7 @@ export function renderAnsiText(rawText: string): ReactNode {
         } else if (code === 4) {
           currentStyle.underline = true
         } else if (code === 38 && parts[i + 1] === 2 && i + 4 < parts.length) {
-          // 24-bit TrueColor 前景色: 38;2;R;G;B
+          // 24-bit TrueColor foreground: 38;2;R;G;B
           const r = parts[i + 2]
           const g = parts[i + 3]
           const b = parts[i + 4]
@@ -103,7 +104,7 @@ export function renderAnsiText(rawText: string): ReactNode {
           currentStyle.fg = undefined
           i += 4
         } else if (code === 48 && parts[i + 1] === 2 && i + 4 < parts.length) {
-          // 24-bit TrueColor 背景色: 48;2;R;G;B
+          // 24-bit TrueColor background: 48;2;R;G;B
           const r = parts[i + 2]
           const g = parts[i + 3]
           const b = parts[i + 4]

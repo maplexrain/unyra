@@ -2,8 +2,8 @@ import { Vim } from '@replit/codemirror-vim'
 import { native } from './native'
 
 /**
- * 确保用户目录下的 Vim 配置文件 (.vimrc) 存在（若不存在则自动创建一份标准注释模板），
- * 并返回其绝对路径。
+ * Ensure the Vim config file (.vimrc) exists in the user directory (create a standard
+ * commented template if absent), and return its absolute path.
  */
 export async function ensureVimConfigFile(): Promise<string | null> {
   try {
@@ -15,19 +15,19 @@ export async function ensureVimConfigFile(): Promise<string | null> {
       }
     }
   } catch {
-    // 忽略异常，降级处理
+    // Ignore exceptions, fall back gracefully
   }
   return null
 }
 
 /**
- * 解析并应用单行 Vimrc 规则到 Vim 全局实例
+ * Parse and apply a single-line vimrc rule to the Vim global instance.
  */
 export function applyVimrcLine(line: string): void {
   const trimmed = line.trim()
   if (!trimmed || trimmed.startsWith('"') || trimmed.startsWith('#')) return
 
-  // 剥离行尾引号注释
+  // Strip trailing quote comments
   let code = trimmed
   const quoteIdx = code.indexOf('"')
   if (quoteIdx !== -1) {
@@ -40,12 +40,12 @@ export function applyVimrcLine(line: string): void {
   const cmd = tokens[0].toLowerCase()
 
   try {
-    // 1. 按键映射 (map / noremap)：严格区分非递归映射与递归映射，防止同键递归循环
+    // 1. Key mapping (map / noremap): strictly distinguish non-recursive from recursive mapping, preventing same-key recursion loops
     const isNoremap = cmd.includes('noremap')
     const mapFn = isNoremap ? Vim.noremap : Vim.map
 
-    // 清洗 rhs：过滤 CodeMirror-Vim 不支持的末尾折叠命令（如 nzzzv / Nzzzv 中的 zv），
-    // 兼容保留核心动作与平滑居中 (nzz / Nzz)，杜绝未识别键位序列导致按键阻断
+    // Clean the rhs: filter trailing fold commands CodeMirror-Vim doesn't support (e.g. the zv in nzzzv / Nzzzv),
+    // keep the core motions and smooth centering (nzz / Nzz), avoiding key blocking from unrecognized key sequences
     const sanitizeRhs = (rhs: string): string => {
       if (rhs.endsWith('zv')) return rhs.slice(0, -2)
       return rhs
@@ -62,7 +62,7 @@ export function applyVimrcLine(line: string): void {
     } else if (cmd === 'noremap' || cmd === 'map') {
       if (tokens.length >= 3) mapFn(tokens[1], sanitizeRhs(tokens[2]), 'normal')
     }
-    // 2. 取消映射 (unmap)
+    // 2. Unmap (unmap)
     else if (cmd === 'iunmap') {
       if (tokens.length >= 2) Vim.unmap(tokens[1], 'insert')
     } else if (cmd === 'nunmap') {
@@ -74,7 +74,7 @@ export function applyVimrcLine(line: string): void {
     } else if (cmd === 'unmap') {
       if (tokens.length >= 2) Vim.unmap(tokens[1], 'normal')
     }
-    // 3. 选项设置 (set)
+    // 3. Option setting (set)
     else if (cmd === 'set') {
       for (let i = 1; i < tokens.length; i++) {
         const item = tokens[i]
@@ -84,7 +84,7 @@ export function applyVimrcLine(line: string): void {
           try {
             Vim.setOption(opt, false)
           } catch {
-            // 忽略未识别选项
+            // Ignore unrecognized options
           }
         } else if (item.includes('=')) {
           const [key, val] = item.split('=')
@@ -92,24 +92,24 @@ export function applyVimrcLine(line: string): void {
           try {
             Vim.setOption(key, isNaN(num) ? val : num)
           } catch {
-            // 忽略未识别选项
+            // Ignore unrecognized options
           }
         } else {
           try {
             Vim.setOption(item, true)
           } catch {
-            // 忽略未识别选项
+            // Ignore unrecognized options
           }
         }
       }
     }
   } catch {
-    // 容错处理，单行指令异常不中断整篇解析
+    // Tolerance: a single-instruction error doesn't abort parsing the whole file
   }
 }
 
 /**
- * 将整篇 vimrc 文本逐行应用到 Vim 实例
+ * Apply the whole vimrc text to the Vim instance line by line.
  */
 export function applyVimrc(text: string): void {
   try {
@@ -118,7 +118,7 @@ export function applyVimrc(text: string): void {
     Vim.mapclear('visual')
     Vim.mapclear('command')
   } catch {
-    // 忽略异常
+    // Ignore exceptions
   }
 
   const lines = text.split(/\r?\n/)
@@ -128,7 +128,7 @@ export function applyVimrc(text: string): void {
 }
 
 /**
- * 读取本地 ~/.vimrc 并解析执行（或直接应用传入的文本内容）
+ * Read the local ~/.vimrc and parse/execute it (or apply the passed-in text directly).
  */
 export async function loadAndApplyVimrc(content?: string): Promise<void> {
   if (typeof content === 'string') {
@@ -147,6 +147,6 @@ export async function loadAndApplyVimrc(content?: string): Promise<void> {
       }
     }
   } catch {
-    // 忽略异常
+    // Ignore exceptions
   }
 }

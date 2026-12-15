@@ -12,8 +12,9 @@ interface Props {
 }
 
 /**
- * 手写作答图片预览组件：
- * 自动识别 base64 data URL 与本地绝对文件路径（通过 readLocalImage 转换为可在 CSP 下安全渲染的 data URL）。
+ * Handwritten answer image preview:
+ * auto-detects base64 data URLs and local absolute file paths (converted via readLocalImage
+ * to a data URL safe to render under CSP).
  */
 export default function HandwrittenImagePreview({
   src,
@@ -51,7 +52,7 @@ export default function HandwrittenImagePreview({
           setDataUrl(url)
           setLoading(false)
         } else {
-          // 在非 Electron 环境测试或未读到时尝试原路径
+          // On non-Electron environments, or when the file could not be read, fall back to the original path
           setDataUrl(src.startsWith('file://') ? src : `file:///${src.replace(/\\/g, '/')}`)
           setLoading(false)
         }

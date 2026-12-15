@@ -1,4 +1,4 @@
-/** 对话的反序列化：消息、部件、引用、图片、附件、摘要、用量，以及旧数据里 nodeId → goalId 的折算。 */
+/** Conversation deserialization: messages, parts, references, images, attachments, summary, usage, and the legacy data's nodeId → goalId conversion. */
 
 import type {
   AgentPart,
@@ -29,9 +29,10 @@ function normalizeQuote(raw: unknown): MessageQuote | null {
 }
 
 /**
- * 消息里的一张图片附件（消息自己的、或工具附带回的，两处同一形状）。
- * 只认**完整**的那几条：id、rel 缺一不可——半条记录读回来只会在发请求时变成一张
- * 读不到的空图，不如当场丢掉。
+ * One image attachment in a message (the message's own, or one attached by a tool; same shape
+ * in both). Recognize only the **complete** entries: id and rel are both required — a half
+ * record read back only becomes an unreadable empty image when a request is sent, so drop it
+ * on the spot.
  */
 function normalizeImage(raw: unknown): MessageImage | null {
   if (!raw || typeof raw !== 'object') return null
@@ -46,7 +47,7 @@ function normalizeImage(raw: unknown): MessageImage | null {
     name: typeof r.name === 'string' ? r.name : '',
     mime: typeof r.mime === 'string' && r.mime ? r.mime : 'image/png',
     bytes: num(r.bytes),
-    // 尺寸可以缺：由资源库挂上来的图只从清单里拿到字节数，没有量过像素
+    // Size may be absent: an image attached via the resource library gets only the byte count from the manifest, pixels never measured
     ...(typeof r.width === 'number' && typeof r.height === 'number'
       ? { width: num(r.width), height: num(r.height) }
       : {}),
@@ -59,14 +60,17 @@ function normalizeImages(raw: unknown): MessageImage[] {
 }
 
 /**
- * 消息里的**文件**附件（见 agent/types 的 MessageFile）。两种情况：
+ * **File** attachment in a message (see MessageFile in agent/types). Two cases:
  *
- * - 文本附件：uuid + rel 一对，正文在资源库里，每一轮发请求前按它读回来
- *   （见 useAgent 的 loadAttachTexts）。缺一个就再也读不回来：那一对不留，
- *   只留名字与体积——模型至少知道「他附过一份东西」；
- * - 二进制附件：本来就没有 uuid/rel（字节对模型没用，没进资源库），只有名字与体积。
+ * - Text attachment: uuid + rel pair, body in the resource library, read back by it before
+ *   every request (see loadAttachTexts in useAgent). Missing one means it can never be read
+ *   back again: that pair is not kept, only name and size — the model at least knows "he
+ *   attached something";
+ * - Binary attachment: there was no uuid/rel to begin with (bytes are useless to the model, did
+ *   not enter the resource library), only name and size.
  *
- * 名字是唯一的必填项：没有名字的附件在气泡里只是一个空框。
+ * Name is the only required field: an attachment without a name is just an empty box in the
+ * bubble.
  */
 function normalizeFiles(raw: unknown): MessageFile[] {
   if (!Array.isArray(raw)) return []
@@ -92,10 +96,11 @@ function normalizeFiles(raw: unknown): MessageFile[] {
 }
 
 /**
- * 会话上的压缩摘要（见 learn/compact）。
+ * Compaction summary on the conversation (see learn/compact).
  *
- * 正文空的不算：summaryBlock 会把它整段拼进上下文，一份没正文的「摘要」比没有更糟。
- * 没有 tasks 的（老结构、或模型一件没记）给空数组——界面与 summaryBlock 都直接读它。
+ * An empty body does not count: summaryBlock glues the whole passage into context; a
+ * summary with no body is worse than none. No tasks (legacy structure, or the model recorded
+ * nothing) gets an empty array — both the UI and summaryBlock read it directly.
  */
 function normalizeSummary(raw: unknown): ContextSummary | undefined {
   if (!raw || typeof raw !== 'object') return undefined
@@ -114,8 +119,9 @@ function normalizeSummary(raw: unknown): ContextSummary | undefined {
 }
 
 /**
- * 在途轮次标记（见 agent/types 的 Conversation.inflight）：进程被杀时它还留在盘上，
- * 载入据此做中断恢复。残缺的按没有处理——恢复判据宁可缺失也不可误报。
+ * In-flight turn marker (see Conversation.inflight in agent/types): when the process is
+ * killed it stays on disk, and load recovery interrupts from it. A half-broken one is treated
+ * as absent — recovery criteria prefer missing over false-positive.
  */
 function normalizeInflight(raw: unknown): Conversation['inflight'] {
   if (!raw || typeof raw !== 'object') return undefined
@@ -153,11 +159,11 @@ function normalizeStamp(raw: unknown): ChannelStamp | undefined {
 function normalizePart(raw: unknown): AgentPart | null {
   if (!raw || typeof raw !== 'object') return null
   const r = raw as Record<string, unknown>
-  // 跳边界标记（见 agent/types 的 hop 说明）：必须原样保留，否则读回来之后
-  // 多跳回合会退化成「整轮一条」还原，与重启前实发的结构对不上
+  // Hop boundary marker (see the hop note in agent/types): must be kept verbatim, otherwise after read-back
+  // multi-hop turns degrade to a "whole turn as one" restore, mismatching the structure actually sent before restart
   if (r.type === 'hop') return { type: 'hop' }
-  // 动态注入的提示词模块片段（agent/types 的 prompt-module）：key 与全文都要原样保留——
-  // toChatHistory 靠它在原位置补发 user 消息，丢了等于那一轮的实发与还原对不上
+  // Prompt-module fragment injected dynamically (prompt-module in agent/types): both key and full text must be kept verbatim —
+  // toChatHistory relies on it to resend the user message in place; losing it means that turn's actual send and restore mismatch
   if (r.type === 'prompt-module' && typeof r.key === 'string' && r.key && typeof r.text === 'string') {
     return { type: 'prompt-module', key: r.key, text: r.text }
   }
@@ -170,9 +176,9 @@ function normalizePart(raw: unknown): AgentPart | null {
     return { type: 'notice', level: r.level === 'info' ? 'info' : 'warn', text: r.text }
   }
   if (r.type === 'tool' && typeof r.name === 'string') {
-    // 工具附带回的图（res.read 看了一张图、ui.screenshot 截了一张）也要还原：
-    // 它们在 toChatHistory 里会被重新拼成一条带图的 user 消息，丢一张就等于那一步的
-    // 历史与上一轮实发的对不上（前缀缓存整段作废）
+    // Images attached by a tool (res.read viewed an image, ui.screenshot captured one) also restore:
+    // they are reassembled in toChatHistory into one image-bearing user message; losing one means that step's
+    // history mismatches the previous turn's actual send (the whole prefix cache invalidates)
     const images = normalizeImages(r.images)
     return {
       type: 'tool',
@@ -182,7 +188,7 @@ function normalizePart(raw: unknown): AgentPart | null {
       result: typeof r.result === 'string' ? r.result : '',
       ok: r.ok !== false,
       status: r.status === 'running' || r.status === 'error' ? r.status : 'done',
-      // 调用级失败（api 调用没生效，代码本身跑通了）：丢了它，重启后那一步会从黄变回红
+      // Call-level failure (the api call did not take effect, code itself ran through): lose it, and after restart that step goes back from yellow to red
       ...(r.soft === true ? { soft: true } : {}),
       ...(images.length ? { images } : {}),
     }
@@ -191,8 +197,9 @@ function normalizePart(raw: unknown): AgentPart | null {
 }
 
 /**
- * 消息上的 token 账。字段全要数字，缺项按 0；一项都没有就当没有——
- * 老会话（写这个字段之前存的）走这条路，界面上不显示用量。
+ * Token ledger on a message. All fields must be numbers; missing items default to 0; if none
+ * present, treat as absent — old conversations (persisted before this field) go this route,
+ * and the UI shows no usage.
  */
 function normalizeUsage(raw: unknown): MessageUsage | null {
   if (!raw || typeof raw !== 'object') return null
@@ -212,8 +219,9 @@ function normalizeUsage(raw: unknown): MessageUsage | null {
 }
 
 /**
- * 一段对话。归属单位是目标：新数据直接带 goalId；旧数据带的是 nodeId，
- * 按「那个节点属于哪个目标」折算过去（节点已被删掉的对话只能丢弃）。
+ * One conversation. The ownership unit is the goal: new data carries goalId directly; legacy
+ * data carries nodeId, converted by "which goal that node belongs to" (a conversation whose
+ * node was deleted can only be dropped).
  */
 export function normalizeConversation(
   raw: unknown,
@@ -241,12 +249,14 @@ export function normalizeConversation(
       const usage = normalizeUsage(mr.usage)
       const images = normalizeImages(mr.images)
       const files = normalizeFiles(mr.files)
-      // 这一轮交付了什么（文件变动 / 参考引证）：形状钉死、去重、截断，见 agent/delivery
+      // What this turn delivered (file changes / reference citations): shape pinned, deduped, truncated, see agent/delivery
       const delivery = normalizeDelivery(mr.delivery)
       /*
-       * 失活是**相对摘要**才成立的：没有摘要（手改掉了，或老数据里那段正文已经没了）
-       * 就不认这个标记——否则 toChatHistory 会把整段历史都当成「已经折进摘要」而一条都不发，
-       * 导师当场失忆。多花一次上下文钱，好过让它什么都看不见。
+       * Inactivation holds only against **relative summary**: without a summary (hand-edited away,
+       * or the legacy body already gone), this marker is not recognized — otherwise toChatHistory
+       * treats the whole history as "already folded into the summary" and sends nothing, and the
+       * mentor loses its memory on the spot. One more context spend beats leaving it unable to see
+       * anything.
        */
       const retired = !!summary && mr.retired === true
       messages.push({
@@ -258,14 +268,16 @@ export function normalizeConversation(
         ts: typeof mr.ts === 'number' ? mr.ts : now,
         ...(mr.hidden === true ? { hidden: true } : {}),
         /*
-         * mark：这条隐藏指令是「哪件事」（回忆 / 探针 / 开讲 / 压缩…）。
-         * 界面靠它把导师自己发起的动作画成一条分界条，消息定位条也靠它当锚点
-         * （见 agent/types 的 mark）——丢了就等于「那次回忆」在对话里凭空消失。
+         * mark: "which thing" this hidden instruction is (recall / probe / open lecture / compact…).
+         * The UI uses it to draw the mentor's own initiated action as a divider bar, and the message
+         * locate bar uses it as an anchor (see mark in agent/types) — losing it means "that recall"
+         * vanishes from the conversation.
          */
         ...(typeof mr.mark === 'string' && mr.mark ? { mark: mr.mark } : {}),
         /*
-         * 工作流的启动实参：丢了会让分界条展开时的「参数行」变空、指令里的实参高亮失效
-         * （见 agent/types 的 wfParams 与 MessageBubble 的 HiddenDivider）。
+         * Workflow startup args: losing them leaves the "args row" empty when the divider bar expands
+         * and breaks the arg highlight in the instruction (see wfParams in agent/types and
+         * HiddenDivider in MessageBubble).
          */
         ...(mr.wfParams && typeof mr.wfParams === 'object' && !Array.isArray(mr.wfParams)
           ? {
@@ -277,22 +289,24 @@ export function normalizeConversation(
               ),
             }
           : {}),
-        // 人格指令的标记：丢了会让「人格交代过没有」重新变成「没交代」，每轮都补一条
+        // Persona instruction marker: losing it makes "has the persona been stated" back to "not stated", appending one every turn
         ...(typeof mr.persona === 'string' && mr.persona ? { persona: mr.persona } : {}),
-        // 文档格式策略的标记（agent/docFormat）：与 persona 同一条纪律——丢了会每轮重注
+        // Document format strategy marker (agent/docFormat): same discipline as persona — losing it re-notes every turn
         ...(typeof mr.docFormat === 'string' && mr.docFormat ? { docFormat: mr.docFormat } : {}),
-        // Agent 策略的摘要标记（agent/strategy）：切换检测认它，丢了会每轮重注
+        // Agent strategy summary marker (agent/strategy): switch detection recognizes it; losing it re-notes every turn
         ...(typeof mr.agentStrategy === 'string' && mr.agentStrategy ? { agentStrategy: mr.agentStrategy } : {}),
         ...(mr.userInfo ? { userInfo: true } : {}),
         /*
-         * 提示词模块的标记（learn/ai/promptModules）：丢了会让「这个模块注入过没有」
-         * 重新变成「没注入过」——重启后每用到一次低频组就重复注一遍规范。
+         * Prompt-module marker (learn/ai/promptModules): losing it makes "has this module been
+         * injected" back to "not injected" — after restart, every low-frequency group gets the
+         * spec re-noted each use.
          */
         ...(typeof mr.promptModule === 'string' && mr.promptModule ? { promptModule: mr.promptModule } : {}),
         /*
-         * 注入类别（工作流指令 / 提示词注入）：丢了界面会把人格、格式这些提示词
-         * 重新塞回分界条（几条一起就是一行溢出的字）。缺这个字段的老会话由
-         * agent/messageKind 按上面那些标记反推，所以这里只做「有就带上」。
+         * Injection category (workflow instruction / prompt injection): losing it makes the UI
+         * stuff persona, format, and other prompts back into the divider bar (several at once is an
+         * overflowing line). Old sessions missing this field are reverse-inferred from those markers
+         * by agent/messageKind, so here it is "carry if present" only.
          */
         ...(mr.inject === 'instruction' || mr.inject === 'prompt' ? { inject: mr.inject } : {}),
         ...(typeof mr.context === 'string' && mr.context ? { context: mr.context } : {}),
@@ -301,8 +315,9 @@ export function normalizeConversation(
         ...(images.length ? { images } : {}),
         ...(files.length ? { files } : {}),
         /*
-         * retired：已经折进摘要的旧消息。丢了不是「多显示几条」那么轻——
-         * toChatHistory 是按它决定发什么的，全活了就等于把压过的历史整段再发一遍。
+         * retired: old messages already folded into the summary. Losing it is not as light as "show a
+         * few more": toChatHistory decides what to send by it; all alive means the compacted history
+         * is resent in full.
          */
         ...(retired ? { retired: true } : {}),
       })
@@ -311,11 +326,12 @@ export function normalizeConversation(
   const title = typeof r.title === 'string' ? r.title.trim() : ''
   const inflight = normalizeInflight(r.inflight)
   /**
-   * work 账本（见 agent/work、docs/role-work-architecture.md）：随 chat.json 落盘的
-   * 工作会话。**这里是它唯一的载入出口**——buildDocs 整份序列化没问题，但这一层是
-   * 逐字段重建的，漏了它 work 就会「重启后凭空消失」（入口按钮直接不见了）。
-   * 归一化里含：形状不对整桶丢弃；进程被杀时残留的「运行中」复位为「被中断」；
-   * 旧 subagent 桶迁到 works（见 roleWork/registry 的 migrateLegacySubagents）。
+   * work ledger (see agent/work, docs/role-work-architecture.md): work sessions persisted with
+   * chat.json. **This is its only load entry** — buildDocs serializes the whole copy fine, but
+   * this layer rebuilds field by field; missing it makes work "vanish after restart" (the entry
+   * button disappears outright). Normalization includes: a wrong-shape bucket dropped wholesale;
+   * leftover "running" from a killed process reset to "interrupted"; legacy subagent buckets
+   * migrated to works (see migrateLegacySubagents in roleWork/registry).
    */
   const voice = typeof r.voice === 'string' && r.voice ? r.voice as Conversation['voice'] : 'tutor'
   const convId = typeof r.id === 'string' ? r.id : crypto.randomUUID()
@@ -328,8 +344,8 @@ export function normalizeConversation(
       voice ?? 'tutor',
       convId,
     )
-  // 固化的系统提示词（见 agent/types 的 Conversation.systemPrompt）：有就带上；
-  // 没有的老数据不用在这里补——下一轮请求前会现场抓一份并落盘（见 useAgent 的固化逻辑）
+  // Fixed system prompt (see Conversation.systemPrompt in agent/types): carry if present;
+  // old data without it need not be filled here — before the next request one is fetched on the spot and persisted (see the fixing logic in useAgent)
   const systemPrompt = typeof r.systemPrompt === 'string' && r.systemPrompt ? r.systemPrompt : undefined
   const strategyDigests = normalizeStrategyDigests(r.strategyDigests)
   const conv: Conversation = {
@@ -339,13 +355,14 @@ export function normalizeConversation(
     createdAt: typeof r.createdAt === 'number' ? r.createdAt : now,
     updatedAt: typeof r.updatedAt === 'number' ? r.updatedAt : now,
     /*
-     * 身份字段必须原样带回来：外部智能体复用 `voice: tutor`，真正区分它的是 agentId。
-     * 之前这里只读了 `voice` 却没有写回 Conversation，重启后所有外部会话都退化成导师，
-     * 名册里点外部智能体自然「选不中」。
+     * Identity fields must come back verbatim: external agents reuse `voice: tutor`; what
+     * distinguishes them is agentId. Previously only `voice` was read here without writing back
+     * to Conversation; after restart all external conversations degraded to mentor, and picking
+     * an external agent in the roster naturally "cannot be selected".
      */
     ...(voice !== 'tutor' ? { voice } : {}),
     ...(typeof r.agentId === 'string' && r.agentId.trim() ? { agentId: r.agentId } : {}),
-    // 标题：模型起的名字，读回来照旧；没有就不写这个字段（界面退回「对话 N」）
+    // Title: the model's name, read back as-is; omit this field if absent (UI falls back to "Conversation N")
     ...(title ? { title } : {}),
     ...(summary ? { summary } : {}),
     ...(inflight ? { inflight } : {}),
@@ -355,25 +372,31 @@ export function normalizeConversation(
     ...(strategyDigests ? { strategyDigests } : {}),
   }
   /*
-   * 先做中断恢复，再应用挂着的压缩摘要：恢复出来的消息若遇上「没应用完的压缩」
-   * （写摘要的那一轮被杀），跟其它旧消息一起失活——「一条原消息都不留」照旧成立。
+   * Do interrupt recovery first, then apply the pending compaction summary: recovered messages
+   * that meet an "unfinished compaction" (the summary-writing turn was killed) inactivate along
+   * with other old messages — "leave no original message" still holds.
    *
-   * 还挂着 pending 的摘要：写它的那一轮 loop 没跑完就没了（进程被杀、断电），就地应用掉——
-   * 本来就该在那一轮的 finally 里做，而那一轮已经不存在了。不应用的话，下一次 finally
-   * 才会动手，那时它会把**之后**的新消息一起吞掉，而摘要里根本没有那几句话。
+   * A still-pending summary: its writing turn's loop ended before finishing (killed, power
+   * loss); apply it in place — it should have run in that turn's finally, and that turn no
+   * longer exists. Without applying it, the next finally acts, and then it swallows **later**
+   * new messages too, which those sentences are not in the summary.
    */
   const recovered = recoverInterruptedTurn(conv)
   return recovered.summary?.pending ? applyCompaction(recovered).conv : recovered
 }
 
 /**
- * 把一段会话里所有图片引用过一遍改写器（消息、工具附图、通道附件、work 消息）。
+ * Rewriter walking every image reference in a conversation (messages, tool images, channel
+ * attachments, work messages).
  *
- * 存在的理由：`chat.send` 曾把 `moji:static/<uuid>` 直接当成 rel 写进消息，
- * 当轮靠内存缓存还能显示，重启后缓存一空，`readUserImage('<uuid>')` 必然读不到。
- * 载入时按资源清单把裸 uuid / 过期目标目录改回真实路径，旧消息也能自愈。
+ * Why it exists: `chat.send` once wrote `moji:static/<uuid>` straight into the message as
+ * rel; within the turn it still displayed via the in-memory cache, but after restart the cache
+ * is empty and `readUserImage('<uuid>')` cannot read it. On load, bare uuids / stale goal
+ * directories are rewritten back to real paths against the resource manifest, so old messages
+ * self-heal too.
  *
- * 改写器返回原对象就整条原样返回；只要有一张图变了才复制所在的消息，避免整段重排。
+ * The rewriter returns the original object and the whole entry as-is; only when one image
+ * changes does it copy the owning message, avoiding a whole-segment reshuffle.
  */
 export function rewriteConversationImages(
   conv: Conversation,

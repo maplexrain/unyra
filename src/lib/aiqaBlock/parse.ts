@@ -1,7 +1,7 @@
 import type { ParsedAiqaBlock } from './types'
 
 /**
- * 32 位 FNV-1a 哈希，产出简短的确定性标识。
+ * 32-bit FNV-1a hash producing a short deterministic id.
  */
 function fnv1a(str: string): string {
   let hash = 0x811c9dc5
@@ -13,9 +13,9 @@ function fnv1a(str: string): string {
 }
 
 /**
- * 解析 ```aiqa 围栏内的配置：
- * - system: AI 的系统提示词
- * - question: AI 的固定开场白问题
+ * Parse the config inside the ```aiqa fence:
+ * - system: the AI system prompt
+ * - question: the AI fixed opening question
  */
 export function parseAiqaBlock(source: string): ParsedAiqaBlock {
   const lines = source.split(/\r?\n/)

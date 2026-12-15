@@ -1,25 +1,27 @@
 /**
- * 这个文件负责什么：沙箱对外的全部**类型契约**——宿主能力（SandboxOptions）、
- * 各分组 ops 接口、请求/回复与 execute 工具的形状。这里没有实现（只有一张阶段表 EXAM_ACTIONS），
- * 实现见同目录的 api / body / askForm / worker / execute。
+ * What this file owns: all type contracts exposed by the sandbox — host capabilities
+ * (SandboxOptions), per-group ops interfaces, and the shapes of requests/replies and the
+ * execute tool. There is no implementation here (only one stage table, EXAM_ACTIONS);
+ * implementations live in the same directory's api / body / askForm / worker / execute.
  *
- * 契约本体已按 API 能力组拆到 ./types/ 子目录（core / exam / options /
- * work / chat / host / ask / web / see / memory / schedule / compact / chip /
- * delivery / method / workflow / code / userInfo / ui / browser），
- * 本文件只做**原样转发**：类型用 `export type { ... } from`、值（EXAM_ACTIONS）用
- * `export { ... } from`——调用方从 './sandbox/types' 引用名字的写法一行都不用改。
+ * The contract bodies are already split by API capability group into the ./types/ subdirectory
+ * (core / exam / options / work / chat / host / ask / web / see / memory / schedule /
+ * compact / chip / delivery / method / workflow / code / userInfo / ui / browser); this file
+ * only **re-exports verbatim**: types via `export type { ... } from`, values (EXAM_ACTIONS)
+ * via `export { ... } from` — callers referencing names from './sandbox/types' do not change
+ * a line.
  */
 export type { SandboxDocKind } from './refs'
 export type { V4NodeHost, DocSlotKind } from '../../learn/v4/nodeHost'
 
-/* ---------- 传输核心（SandboxCall / SandboxRequest / SandboxReply / ExecuteTool） ---------- */
+/* ---------- transport core (SandboxCall / SandboxRequest / SandboxReply / ExecuteTool) ---------- */
 export type { SandboxCall, SandboxRequest, SandboxReply, ExecuteTool } from './types/core'
 
-/* ---------- 考试（exam） ---------- */
+/* ---------- exam ---------- */
 export { EXAM_ACTIONS } from './types/exam'
 export type { CreateExamPayload, ExamToolDeps, ExamAction } from './types/exam'
 
-/* ---------- 总装配 ---------- */
+/* ---------- full assembly ---------- */
 export type { SandboxOptions, WrittenFileSync } from './types/options'
 export type { AgentListOps } from './types/agent'
 export type {
@@ -32,7 +34,7 @@ export type {
 } from './api/agentAdmin'
 
 
-/* ---------- roleWork：work / chat / host ---------- */
+/* ---------- roleWork: work / chat / host ---------- */
 export type {
   WorkSandboxApi,
   WorkSummary,
@@ -49,7 +51,7 @@ export type {
   HostCallResult,
 } from '../roleWork/types'
 
-/* ---------- ask：结构化表单 ---------- */
+/* ---------- ask: structured form ---------- */
 export type {
   AskOption,
   AskQuestionType,
@@ -75,10 +77,10 @@ export type { MethodOps } from './types/method'
 export type { WorkflowOps } from './types/workflow'
 export type { UserInfoOps } from './types/userInfo'
 
-/* ---------- ui：界面操作 ---------- */
+/* ---------- ui: interface operations ---------- */
 export type { UiPointRequest, UiScrollRequest, UiCaptureResult, UiOps } from './types/ui'
 
-/* ---------- browser：智能体浏览器页签 ---------- */
+/* ---------- browser: agent browser tabs ---------- */
 export type {
   BrowserTabInfo,
   BrowserTarget,

@@ -1,21 +1,25 @@
 /**
- * 这个文件负责什么：当前用户的数据目录前缀（`users/{uid}/`）——进程内唯一的那一份小状态。
+ * This file owns: the data directory prefix for the current user (`users/{uid}/`) — the
+ * single piece of small state in the process.
  *
- * 为什么单独住一个文件：persist 要调 assets 搬资源目录，assets 拼路径时又要读 uid，
- * 两边互相 import 就成环。uid 本身只与「现在是谁在用」有关，与谁读它无关，单独立在这里
- * 就把环断开了——**变量本身仍然只有这一份**（模块单例语义不能复制到两个地方）。
+ * Why it lives in its own file: persist calls assets to relocate the resource directory,
+ * and assets reads uid when building paths; importing each other on both sides would make
+ * a cycle. The uid itself concerns only 'who is using it now', not who reads it; placing it
+ * here breaks the cycle — **the variable still has only this one copy** (the module
+ * singleton semantics cannot be duplicated in two places).
  *
- * 谁写：lib/boot.ts 载入用户 → persist 的 hydrateLearnStore；谁读：persist 与 assets。
+ * Who writes: lib/boot.ts loads the user -> persist's hydrateLearnStore; who reads:
+ * persist and assets.
  */
 
 let docsUid: string | null = null
 
-/** 当前用户的数据目录前缀（`users/{uid}/`）；未登录为 null。 */
+/** Data directory prefix for the current user (`users/{uid}/`); null when not signed in. */
 export function currentDocsUid(): string | null {
   return docsUid
 }
 
-/** 换用户（或退出登录）时改这一份；uid 为 null 表示未登录。 */
+/** Change this when switching users (or signing out); a null uid means not signed in. */
 export function rememberDocsUid(uid: string | null): void {
   docsUid = uid
 }

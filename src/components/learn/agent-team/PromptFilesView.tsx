@@ -1,13 +1,17 @@
 /**
- * 提示词编排：agent 设置页只列「已加入当前 agent 的公共提示词文件项」，
- * 以及直接挂在 Agent 实体上的专属提示词。公共文件正文在文档页签里看/改；
- * 专属提示词在设置页内直接编辑，不落成文件。
+ * Prompt orchestration: the agent settings page only lists the public prompt file items already
+ * added to the current agent, plus the exclusive prompts attached directly to the Agent entity.
+ * Public file bodies are viewed / edited in document tabs; exclusive prompts are edited inline in
+ * the settings page and are not persisted as files.
  *
- * - role / work 两层切换；每层各有自己的文件顺序与启停；
- * - 内置文件只读，始终在本层里；可调顺序、可停用，点开是只读提示词页签；
- * - 公共提示词是候选库（`users/{uid}/prompts/`）：只有点「从公共提示词添加」显式加入当前层后才注入；
- * - 新建只建公共提示词；专属提示词挂在 Agent 实体上，可随时新建 / 编辑 / 删除；
- * - 点开外置文件走普通本地页签，保存后下一轮立即生效。
+ * - role / work two layers to switch; each layer has its own file order and enablement;
+ * - built-in files are read-only and always stay in this layer; order can be adjusted, they can be
+ *   disabled, and opening one opens a read-only prompt tab;
+ * - public prompts are a candidate library (`users/{uid}/prompts/`): injected only after an
+ *   explicit 'add from public prompts' addition to the current layer;
+ * - new files are public only; exclusive prompts attach to the Agent entity and can be created /
+ *   edited / deleted anytime;
+ * - opening an external file goes through a normal local tab; it takes effect next round after save.
  */
 import { useState, useSyncExternalStore, type KeyboardEvent } from 'react'
 import { ArrowDown, ArrowUp, FilePlus2, FileText, FolderOpen, Lock, Plus, Trash2, X, Eye, EyeOff } from 'lucide-react'
@@ -68,12 +72,12 @@ export function PromptFilesView({
   onAgentPromptsChange = () => {},
 }: {
   agentId: AgentProfileId
-  /** 外部智能体复用的内置 role；内置 agent 省略即等于 agentId */
+  /** Built-in role reused by external agents; omitting it for built-in agents equals agentId. */
   builtinAgent?: AgentProfileId
   settings: PromptFileSettings
   onChange: (next: PromptFileSettings) => void
   onOpenFile?: (file: PromptFileItem) => void
-  /** 挂在 Agent 实体上的专属提示词 */
+  /** Exclusive prompts attached to the Agent entity. */
   agentPrompts?: AgentPrompt[]
   onAgentPromptsChange?: (next: AgentPrompt[]) => void
 }) {
@@ -83,11 +87,11 @@ export function PromptFilesView({
   const [draftName, setDraftName] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  // prompts/ 由 store 持有；文件被保存/删除/外部改名后列表随之刷新
+  // prompts/ is held by the store; the list refreshes after a file is saved / deleted / renamed externally.
   const external = useSyncExternalStore(subscribePromptFiles, getExternalPromptFiles, getExternalPromptFiles)
 
   const allFiles = listPromptFiles(agentId, layer, settings, agentPrompts, builtinAgent)
-  // 专属提示词在独立区块里编辑，不混进文件顺序表
+  // Exclusive prompts are edited in a separate block, not mixed into the file order table.
   const files = allFiles.filter((file) => !file.inline)
   const disabled = settings.disabled?.[agentId]?.[layer] ?? []
   const selectedIds = new Set(files.map((file) => file.id))
@@ -105,7 +109,7 @@ export function PromptFilesView({
     const next = idx + delta
     if (idx < 0 || next < 0 || next >= files.length) return
     if (files[idx]?.pinned) return
-    // 置顶的基座段之前不许插队：移动只在非置顶区内进行
+    // Nothing may jump ahead of the pinned base segment; moves happen only within the non-pinned region.
     if (files[next]?.pinned) return
     const ordered = [...files]
     const [row] = ordered.splice(idx, 1)
@@ -160,7 +164,7 @@ export function PromptFilesView({
       enabled: true,
       content: created.content,
     }
-    // 只落盘并打开文件；要注入当前 agent，仍需在「从公共提示词添加」里显式选择
+    // Only persists and opens the file; to inject into the current agent it still must be explicitly selected in 'add from public prompts'.
     onOpenFile?.(item)
   }
 
@@ -410,7 +414,7 @@ export function PromptFilesView({
         ))}
       </ul>
 
-      {/* 列表下方是运行时真正拼出来的整份提示词：顺序、启停与空行都和下一轮注入一致。 */}
+      {/* Below the list: the whole prompt actually assembled at runtime — order, enabled state and blank lines match the next injection. */}
       <div
         data-prompt-preview
         aria-label={t('拼接后的提示词预览')}

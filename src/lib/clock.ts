@@ -1,23 +1,25 @@
 /**
- * 界面上的「时钟」：一个随真实时间往前走的快照。
+ * The on-screen 'clock': a snapshot that advances with real time.
  *
- * 为什么不用 useState + setInterval：那会在渲染期读 Date.now()（React 的纯粹性规则
- * 明令禁止，本项目的 lint 也会拦），而且定时器与组件的生命周期要靠 effect 手工对齐。
- * useSyncExternalStore 正好是为「外部世界的快照」准备的：读快照是它的正经用法，
- * 而且**只有订阅了的那一小块子树会重渲染**——顶栏的时钟与倒计时因此不会把
- * 正文与对话栏一起带上（那才是每秒重渲染真正贵的地方）。
+ * Why not useState + setInterval: that would read Date.now() during render (React's purity rules
+ * forbid this, and the project's lint flags it), and the timer's lifecycle has to be hand-aligned
+ * with the component via effects. useSyncExternalStore is built for 'a snapshot from the outside
+ * world': reading the snapshot is its intended use, and **only the subscribed subtree re-renders** —
+ * so the top-bar clock and countdown do not pull the body and chat bar along (that is where a
+ * per-second re-render actually costs).
  *
- * 两条踩过的坑（都是「Maximum update depth exceeded」的成因，别再写回去）：
+ * Two pitfalls already hit (both cause 'Maximum update depth exceeded'; do not write them back):
  *
- * 1. **subscribe 的引用必须稳定**（下面用 useCallback 记住）。React 把 subscribe 的
- *    身份当依赖：每次渲染换一个新函数，它就会退订再订一次——而重订阅会触发一次
- *    重渲染，于是「渲染 → 换身份 → 重订阅 → 重渲染」自己转起来，直到 React 报错。
- * 2. **不要在 subscribe 里调 onChange**。React 订阅完会自己读一次快照并与本次渲染
- *    用的值比对，变了就重渲染一次——它已经做了这件事，我们再推一把就是多余的提醒，
- *    配合第 1 条正好把循环点燃。
+ * 1. **The subscribe reference must stay stable** (memoized below with useCallback). React treats
+ *    subscribe's identity as a dependency: a new function every render makes it unsubscribe and
+ *    resubscribe — and resubscription triggers a re-render, so 'render → new identity → resubscribe
+ *    → re-render' spins on its own until React errors out.
+ * 2. **Do not call onChange inside subscribe**. After subscribing, React reads the snapshot once
+ *    itself, compares it with the value used for this render, and re-renders once if changed — it
+ *    already does that, so an extra push is a redundant nudge; together with (1) it lights the loop.
  *
- * 状态读写都收在模块函数里（不写成 hook 里的局部变量）：React 编译器会盯着
- * 「渲染期造出来的对象在渲染之后被改动」。
+ * State reads and writes live in module functions (not local hook variables): the React compiler
+ * watches for objects created during render being mutated after render.
  */
 import { useCallback, useSyncExternalStore } from 'react'
 
@@ -30,10 +32,11 @@ interface Clock {
 const clocks = new Map<number, Clock>()
 
 /**
- * 模块加载的那一刻：订阅回调还没跑之前，快照拿它兜底。
+ * At module load: the fallback snapshot before the subscription callback runs.
  *
- * 不这么兜的话首帧会读到 0（= 1970 年），日历会先闪一屏空格子再跳到今天。
- * 它比真实时间旧不了多少——工作区一挂载就订阅上了，而订阅的那一刻会对表。
+ * Without this, the first frame reads 0 (= 1970) and the calendar flashes an empty grid before
+ * jumping to today. It is only slightly stale: the workspace subscribes on mount, and the clock
+ * syncs at that moment.
  */
 const LOADED_AT = Date.now()
 
@@ -45,7 +48,7 @@ function clockAt(stepMs: number): Clock {
   return created
 }
 
-/** 订阅：顺手对一次表（中间隔了几分钟没人看，重新订阅的那一刻就该是准的） */
+/** Subscribe: sync the clock once here (if it sat unused for minutes, the resubscription moment should be accurate) */
 function subscribeClock(stepMs: number, onChange: () => void): () => void {
   const clock = clockAt(stepMs)
   clock.listeners.add(onChange)
@@ -70,9 +73,9 @@ function readClock(stepMs: number): number {
   return clock && clock.value ? clock.value : LOADED_AT
 }
 
-/** 当前时间（毫秒），每 stepMs 变一次；组件卸载后没有订阅者时定时器自动停掉 */
+/** Current time in ms, changes every stepMs; the timer stops automatically with no subscribers after unmount */
 export function useClock(stepMs: number): number {
-  // subscribe 必须记住：每次渲染都换一个新函数会让 React 反复退订重订，进而把渲染绕成死循环
+  // subscribe must be memoized: a new function every render makes React unsubscribe/resubscribe repeatedly, spinning the render loop
   const subscribe = useCallback((onChange: () => void) => subscribeClock(stepMs, onChange), [stepMs])
   return useSyncExternalStore(subscribe, () => readClock(stepMs))
 }

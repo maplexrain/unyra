@@ -1,12 +1,14 @@
 /**
- * 这个文件负责什么：**沙箱里能调到的全部 api 的门面**。buildApi 把 SandboxOptions 上的宿主能力
- * 装配成一份 api：各能力组的实现按组拆在同目录 api/*.ts（learn / web / browser / host /
- * see / ui / files / process / pathList），这里只做三件事——
- * 1) 建临时变量仓库 tmp 并注册 tmp.*（tmp 实例随 buildApi 返回，注册留在这里）；
- * 2) 按拆分前的顺序调用各组的 install*（调用顺序即注册顺序）；
- * 3) 收尾的节点宇宙：registerV4NodeApi（**扁平值通道**：回执是纯 JSON，不包对象门面）
- *    与 api.help/__help。
- * 每个 api 都是调用时才读 opts，不持有快照。
+ * What this file owns: the **facade for every api callable in the sandbox**. buildApi assembles
+ * the host capabilities on SandboxOptions into one api: each capability group's implementation
+ * is split by group in the same directory's api/*.ts (learn / web / browser / host / see / ui /
+ * files / process / pathList); this file only does three things —
+ * 1) create the temp-variable store tmp and register tmp.* (the tmp instance returns with buildApi,
+ *    registration stays here);
+ * 2) call each group's install* in the pre-split order (call order = registration order);
+ * 3) the closing node universe: registerV4NodeApi (**flat value channel**: receipt is pure JSON,
+ *    no object facade wrapped) and api.help/__help.
+ * Every api reads opts only on call, holding no snapshot.
  */
 import { TmpVars, type TmpInfo } from '../../lib/tmpStore'
 import { MAX_RESULT_CHARS } from './limits'
@@ -33,7 +35,7 @@ import { installClassroom } from './api/classroom'
 import { installDesign } from './api/design'
 import { installFileSpec } from './api/fileSpec'
 
-/** 把结果裁到上限：宁可给模型一段被截断的内容，也不要它被 413 顶回来 */
+/** Trim the result to the cap: better to give the model a truncated segment than have it bounced back by 413 */
 export function clip(text: string, limit = MAX_RESULT_CHARS): string {
   if (text.length <= limit) return text
   return (
@@ -46,7 +48,7 @@ export function clip(text: string, limit = MAX_RESULT_CHARS): string {
   )
 }
 
-/* ---------- 沙箱 api ---------- */
+/* ---------- sandbox api ---------- */
 
 interface BuiltApi {
   api: Record<string, unknown>
@@ -56,20 +58,21 @@ interface BuiltApi {
 export { imagesOf }
 
 /**
- * 组装一次编排可用的 api。
+ * Assemble the api available for one orchestration.
  *
- * 全部按 path 寻址（见 SandboxOptions 的说明）：解析失败不抛异常，而是把「找不到 +
- * 候选清单」当成正常返回值交回去——模型读到就能自己改对，抛异常只会得到一句栈。
+ * All addressed by path (see the SandboxOptions note): a resolution failure does not throw, but
+ * returns "not found + candidate list" as a normal value — the model reads it and can fix it
+ * itself; throwing only yields a stack sentence.
  */
 export function buildApi(opts: SandboxOptions, log: SandboxCall[] = []): BuiltApi {
   const api: Record<string, unknown> = {}
   const tmpView = opts.tmp?.()
   const tmp = tmpView ? new TmpVars(tmpView) : null
 
-  // 各能力组的实现拆在同目录 api/*.ts；下面调用顺序即注册顺序（与拆分前逐行一致）
+  // Each capability group's implementation is split in api/*.ts in this directory; the call order below is the registration order (line-for-line as before the split)
 
   if (tmp) {
-    // 局部别名：下面几个闭包里要的是「确定非空」的那一份
+    // Local alias: what the few closures below need is the "definitely non-null" copy
     const store = tmp
     wrapApi(api, 'tmp.set', (args) => {
       const a = asRecord(args[0])
@@ -91,53 +94,53 @@ export function buildApi(opts: SandboxOptions, log: SandboxCall[] = []): BuiltAp
   installAgent(api, opts, log)
   installAgentAdmin(api, opts, log)
 
-  // 学习编排域：exam / memory / schedule / method / wf / code / workspace / compact / delivery
+  // Learning-orchestration domain: exam / memory / schedule / method / wf / code / workspace / compact / delivery
   installLearn(api, opts, log)
-  // 网络域：fetch / web.fetch / web.search（批量 ≤5 + maxChars 的敏感口径在 api/web.ts）
+  // Network domain: fetch / web.fetch / web.search (the batch ≤5 + maxChars sensitive rule is in api/web.ts)
   installWeb(api, opts, log)
-  // 智能体浏览器页签域：browser.*
+  // Agent browser tab domain: browser.*
   installBrowser(api, opts, log)
-  // 宿主交互域：userInfo / wait / ask / tiktok
+  // Host interaction domain: userInfo / wait / ask / tiktok
   installHost(api, opts, log)
-  // 视觉输入域：see
+  // Vision input domain: see
   installSee(api, opts, log)
-  // 页面反馈域：ui.*（docRef / nodeRef 随组进了 api/ui.ts）
+  // Page-feedback domain: ui.* (docRef / nodeRef moved into api/ui.ts with the group)
   installUi(api, opts, log)
-  // role-work：role 的 work.* / chat.*，work 的 host.*
+  // role-work: the role's work.* / chat.*, the work's host.*
   installRoleWork(api, opts, log)
-  // 真实文件系统域：files.*（路径映射与 chat.json 硬挡的敏感口径在 api/files.ts）
+  // Real filesystem domain: files.* (the path mapping and chat.json hard block sensitive rules are in api/files.ts)
   installFiles(api, opts, log)
 
-  // 顶层路径名册：api.pathlist()（应用相关路径清单，公共前缀折叠省 token）
+  // Top-level path roster: api.pathlist() (list of app-related paths, common prefix folded to save tokens)
   installPathList(api, opts, log)
 
-  // 自描述 api.help()：与 api.__help() 同义（注册表渲染，避免这里再抄一份组清单）。
-  // 只列本会话**真正开放**的组：没挂载或被 apiAllow 挡住的组都不出现在总览里。
+  // Self-describing api.help(): synonymous with api.__help() (rendered by the registry, no second group list copied here).
+  // List only groups **actually open** in this session: groups not mounted or blocked by apiAllow do not appear in the overview.
   wrapApi(api, 'help', () => {
     return { ok: true, help: renderRootHelp(visibleGroupKeys(api, opts.apiAllow)) }
   }, log)
 
-  // 受控进程域：process.*（不走 opts，直接问原生桥）
+  // Controlled-process domain: process.* (does not go through opts; asks the native bridge directly)
   installProcess(api, log)
-  // MCP 客户端域：mcp.*（服务器配置由 opts.mcp() 现取，连接在主进程复用）
+  // MCP client domain: mcp.* (server config fetched on demand from opts.mcp(); connection reused in the main process)
   installMcp(api, opts, log)
-  // 课堂域：schema / verbs / components / animations / register* / check
+  // Classroom domain: schema / verbs / components / animations / register* / check
   installClassroom(api, opts, log)
-  // 文档设计域：component.list / component.get / component.register / component.update / component.delete
+  // Document design domain: component.list / component.get / component.register / component.update / component.delete
   installDesign(api, opts, log)
-  // 文件内容生成说明库：fileSpec.list（清单）/ get（详细 schema）/ validate（写后自检，work 层）
+  // File-content generation spec library: fileSpec.list (list) / get (detailed schema) / validate (post-write self-check, work layer)
   installFileSpec(api, opts, log)
 
   /*
-   * 节点宇宙（api.node）：11 条扁平值通道（list / search / get / create / update / delete /
-   * link / unlink / groupAdd / groupRemove / help）。全部落在 learn/v4 的算子上（见
-   * sandbox/api/node 与 learn/v4/bridge 的宿主）。放最后：与其它组无依赖，位置只影响
-   * 调用顺序记录。
+   * Node universe (api.node): 11 flat value channels (list / search / get / create / update /
+   * delete / link / unlink / groupAdd / groupRemove / help). All land on learn/v4 operators (see
+   * the host in sandbox/api/node and learn/v4/bridge). Placed last: no dependency on other groups;
+   * position only affects call-order logging.
    */
   registerV4NodeApi(api, opts.nodes, log)
 
-  // 根 help：顶层函数与各组的总览。真沙箱由 sandboxRuntime 再挂一次（同步、不花宿主往返）。
-  // 这里也按「实际开放」过滤，保持一致口径。
+  // Root help: overview of top-level functions and each group. The real sandbox mounts it again via sandboxRuntime (synchronous, no host round-trip).
+  // Filtered by "actually open" here too, keeping the same criterion.
   ;(api as unknown as { __help: () => string }).__help = () => renderRootHelp(visibleGroupKeys(api, opts.apiAllow))
 
   return { api, tmp }

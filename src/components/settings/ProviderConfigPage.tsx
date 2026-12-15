@@ -1,5 +1,6 @@
 /**
- * 这个文件负责：模型设置的二级页面：按 id 找到草稿里的那条配置，交给 ConfigBody 渲染。
+ * This file owns the second-level model settings page: find the draft config by id and hand
+ * it to ConfigBody for rendering.
  */
 
 import { type AiSettings, type ProviderConfig } from '../../ai/settings'
@@ -7,7 +8,7 @@ import { t } from '../../i18n'
 import { ConfigBody } from './ConfigBody'
 import type { StatusState } from './providerDraft'
 
-/* ---------- 二级：提供商配置页 ---------- */
+/* ---------- Second level: provider config page ---------- */
 
 export function ProviderConfigPage({
   draft,
@@ -37,7 +38,7 @@ export function ProviderConfigPage({
   }
   return (
     <ConfigBody
-      // key 绑定配置 id：换预设时组件重建，本地 state（请求头文本等）跟着重置
+      // key is bound to the config id: switching presets rebuilds the component, so local state (header text, etc.) resets with it
       key={cfg.id}
       cfg={cfg}
       takenIds={draft.providers.filter((p) => p.id !== cfg.id).map((p) => p.id)}

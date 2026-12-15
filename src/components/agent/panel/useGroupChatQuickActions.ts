@@ -1,10 +1,11 @@
 /**
- * 群聊输入框的两个快捷动作：
- * - 空态提示词模板：整段填入，并选中 `[]` 占位；
- * - 建议气泡：填「@建议者 + 原话」并立即发给建议者。
+ * Two quick actions for the group composer:
+ * - Empty-state prompt template: fill the whole block and select the `[]` placeholder;
+ * - Suggestion bubble: fill '@suggester + original line' and send it to the suggester right away.
  *
- * 这些动作只碰输入框和提交入口，抽出来是为了让 GroupChatPanel 继续保持在
- * 1000 行以内；面板本身仍负责提交、附件和消息渲染。
+ * These actions only touch the composer and the submit entry; they were extracted so
+ * GroupChatPanel can stay under the 1000-line limit. The panel itself still owns submission,
+ * attachments and message rendering.
  */
 import { useCallback } from 'react'
 import type { ChannelMessage } from '../../../agent/types'

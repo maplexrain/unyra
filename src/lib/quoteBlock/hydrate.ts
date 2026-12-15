@@ -1,11 +1,11 @@
 /**
- * quote 块 DOM 挂载与交互。
+ * Quote block DOM mounting and interaction.
  *
- * 职责：占位容器提交 DOM 后的异步 hydrate（hydrateQuotes）——
- * 文件内容读取与内存缓存（fetchQuoteFile / quoteFileCache）、
- * 相邻同文件引用块合并（mergeAdjacentQuoteElements / parseSectionsAttr）、
- * comment 注解悬浮提示气泡（attachCommentTooltips）、
- * 语法高亮渲染行号跳转 / 复制 / 打开事件绑定。
+ * Responsibility: async hydrate after the placeholder container commits DOM (hydrateQuotes) —
+ * file content reading and in-memory cache (fetchQuoteFile / quoteFileCache), merging adjacent
+ * quote blocks from the same file (mergeAdjacentQuoteElements / parseSectionsAttr), comment
+ * annotation tooltip bubbles (attachCommentTooltips), and binding line-number jump / copy /
+ * open events for syntax-highlighted rendering.
  */
 import { t } from '../../i18n'
 import { decodeAttr, encodeAttr } from '../fenceContext'
@@ -14,7 +14,7 @@ import { quoteBlockHost, subscribeQuoteBlockHost } from './host'
 import { detectLanguageFromPath, renderQuotedLines } from './render'
 import { formatSectionsBadge, type QuoteBlockHost, type QuoteMappingRule, type QuoteSection } from './types'
 
-/** 内存缓存文件内容，避免频繁重复读取磁盘 */
+/** Cache file contents in memory to avoid repeated disk reads */
 const quoteFileCache = new Map<string, { content: string | null; at: number }>()
 const inFlightFileReads = new Map<string, Promise<string | null>>()
 const CACHE_TTL_MS = 10_000
@@ -47,7 +47,7 @@ async function fetchQuoteFile(host: QuoteBlockHost, filePath: string): Promise<s
   return req
 }
 
-/** 从 DOM item 中解析出当前引用的所有区间 (sections) */
+/** Parse all referenced ranges (sections) from a DOM item */
 function parseSectionsAttr(item: HTMLElement): QuoteSection[] {
   try {
     const rawSec = item.getAttribute('data-sections') ?? item.dataset.sections
@@ -71,7 +71,7 @@ function parseSectionsAttr(item: HTMLElement): QuoteSection[] {
   return [{ startLine, endLine, rules }]
 }
 
-/** 合并 DOM 中相邻且引用同一文件的 quote 块 */
+/** Merge adjacent quote blocks in the DOM that reference the same file */
 function mergeAdjacentQuoteElements(root: HTMLElement): void {
   const blocks = Array.from(root.querySelectorAll<HTMLElement>('.moji-quote-block'))
   for (let i = 0; i < blocks.length; i++) {
@@ -108,14 +108,14 @@ function mergeAdjacentQuoteElements(root: HTMLElement): void {
 
             firstNextItem.remove()
 
-            // 将 nextEl 剩余的所有子节点（若有）合并移动到 curBlock
+            // Move all remaining child nodes of nextEl (if any) into curBlock
             const remaining = Array.from(nextEl.children)
             for (const child of remaining) {
               curBlock.appendChild(child)
             }
             nextEl.remove()
 
-            // 重新检验合并后的当前块
+            // Re-check the merged current block
             i--
           }
         }
@@ -133,7 +133,7 @@ function removeActiveQuoteTip(): void {
   }
 }
 
-/** 为所有被 comment 标注的文本绑定鼠标悬浮提示气泡 */
+/** Bind hover tooltip bubbles to all text marked with a comment annotation */
 function attachCommentTooltips(container: HTMLElement): void {
   const commentEls = container.querySelectorAll<HTMLElement>('.moji-quote-comment')
   for (const el of commentEls) {
@@ -176,12 +176,12 @@ function attachCommentTooltips(container: HTMLElement): void {
 }
 
 /**
- * DOM 提交后异步挂载原文引用与交互事件
+ * Mount source quotes and interaction events asynchronously after DOM commit.
  */
 export function hydrateQuotes(root: HTMLElement): () => void {
   let unsub: (() => void) | null = null
 
-  // 1. 合并相邻且引用同一文件的 quote 块
+  // 1. Merge adjacent quote blocks referencing the same file
   mergeAdjacentQuoteElements(root)
 
   const run = () => {
@@ -249,7 +249,7 @@ export function hydrateQuotes(root: HTMLElement): () => void {
           return
         }
 
-        // 代码语法高亮（根据文件后缀嗅探语言）
+        // Code syntax highlighting (language sniffed from the file extension)
         let tokenLines: HighlightToken[][] | undefined = undefined
         const langId = detectLanguageFromPath(filePath)
         if (langId) {
@@ -263,7 +263,7 @@ export function hydrateQuotes(root: HTMLElement): () => void {
           }
         }
 
-        // 对每一个引用区间分别渲染行与规则
+        // Render lines and rules for each referenced range separately
         const renderedSections: Array<{
           startLine: number
           endLine: number
@@ -295,7 +295,7 @@ export function hydrateQuotes(root: HTMLElement): () => void {
         for (let sIdx = 0; sIdx < renderedSections.length; sIdx++) {
           const sec = renderedSections[sIdx]
 
-          // 相邻两段行号不连续时展示紧凑极简跳行指示
+          // Show a compact, minimal jump indicator when adjacent line numbers are not consecutive
           if (sIdx > 0) {
             const prevSec = renderedSections[sIdx - 1]
             if (sec.startLine > prevSec.endLine + 1) {
@@ -321,7 +321,7 @@ export function hydrateQuotes(root: HTMLElement): () => void {
 
         bodyEl.innerHTML = `<div class="moji-quote-code select-text rounded-none leading-5">${linesHtml}</div>`
 
-        // 绑定行号点击直接跳转源文件对应行号
+        // Bind line-number clicks to jump straight to the source line
         const lineButtons = bodyEl.querySelectorAll<HTMLButtonElement>('.moji-quote-line-no')
         for (const btn of lineButtons) {
           btn.onclick = (e) => {
@@ -333,7 +333,7 @@ export function hydrateQuotes(root: HTMLElement): () => void {
           }
         }
 
-        // 挂载 comment 注解 hover 提示气泡
+        // Mount the comment annotation hover tooltip bubbles
         attachCommentTooltips(bodyEl)
 
         if (copyBtn) {

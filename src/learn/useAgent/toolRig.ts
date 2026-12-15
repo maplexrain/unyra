@@ -1,11 +1,13 @@
 /**
- * useAgent 一轮的**工具装配**（从 useAgent.ts 原样搬出）：这一轮唯一的工具（execute）
- * 在这里拿到它的全部能力——沙箱基座（learnSandboxOps）、工作流排队（wf.invoke）、
- * work 管理器、MCP 外部服务、人机协作表单（ask）与权限审批、考试、记忆、等待、提醒、
- * 界面操作（ui.*）、智能体浏览器页签（browser.*），以及交付（delivery）的登记。
+ * The **tool assembly** for one useAgent turn (moved verbatim from useAgent.ts): this turn's
+ * sole tool (execute) gets all its capabilities here — sandbox base (learnSandboxOps), workflow
+ * queue (wf.invoke), work manager, MCP external services, human-collaboration form (ask) and
+ * permission approval, exam, memory, wait, reminder, UI operation (ui.*), agent browser tab
+ * (browser.*), and delivery (delivery) registration.
  *
- * 装配只在轮首做一次：本函数返回这一轮的中止器、工具数组、交付账与全局模型解析，
- * 轮次循环（streamLoop）与收口（turnClose）从返回值里取。
+ * Assembly happens once at turn start: this function returns the turn's abortor, tool array,
+ * delivery ledger, and global model resolution; the turn loop (streamLoop) and closing (turnClose)
+ * take them from the return value.
  */
 
 import type { Dispatch, SetStateAction } from 'react'
@@ -50,89 +52,99 @@ import type { LearnStore } from '../types'
 import type { AgentSettings } from '../../agent/settings'
 
 /**
- * 装配这一轮的工具（与沙箱基座、ask 表单通道、交付账）。返回：
- * - ctrl：本轮的中止器（ask / wait 的中止语义需要它，停止按钮也从这里摘）；
- * - tools：交给 runAgent 的工具数组（唯一的 execute 工具）；
- * - turnDelivery：本轮的交付账（文件变动 / 参考引证，收口时挂到消息上）；
- * - global / window：全局提供商 / 模型 / 档位与上下文窗口（work 与 runAgent 都要用）。
+ * Assemble this turn's tools (along with the sandbox base, ask form channel, delivery ledger).
+ * Returns:
+ * - ctrl: this turn's abortor (ask / wait abort semantics need it; the stop button also takes
+ *   it from here);
+ * - tools: the tool array handed to runAgent (the sole execute tool);
+ * - turnDelivery: this turn's delivery ledger (file changes / reference citations, hung on the
+ *   message at closing);
+ * - global / window: global provider / model / level and context window (both work and runAgent
+ *   need them).
  */
 export function rigTurnTools(io: {
   getLatest: () => LearnStore
   set: (store: LearnStore) => void
   target: AgentRunTarget
-  /** 本轮入站消息的来源通道：群聊回执要沿来源主楼的评论串，不能看「最后一条群消息」 */
+  /** Source channel of this turn's inbound message: a group-chat reply threads along the source main-thread comment chain, not by "the last group message" */
   channel?: ChannelStamp
-  /** 本轮现取的全局 AI 设置快照（runTurnUnchecked 在轮首读的那份） */
+  /** Global AI settings snapshot fetched fresh this turn (the one runTurnUnchecked reads at turn start) */
   settings: AiSettings
-  /** 本轮现取的 agent 设置快照（assembleTurnEntry 读的那份；MCP 配置从这儿来） */
+  /** Agent settings snapshot fetched fresh this turn (the one assembleTurnEntry reads; MCP config comes from here) */
   agentSettings: AgentSettings
   /**
-   * 本轮工作流的启动实参（runWorkflow 的 params）。考试工具拿它钉住阅卷对象：
-   * 交卷触发的阅卷轮带着 examId / attemptId——判分进行中学习者又交了另一份卷子时，
-   * 「最新待判」已经换了人，不钉住就会把 B 卷的分数判到 A 卷的对话里（见 makeExamDeps）。
+   * Startup args for this turn's workflow (runWorkflow's params). The exam tool pins the grading
+   * target by it: a grading turn triggered by submission carries examId / attemptId — if the
+   * learner submits another paper while scoring is in progress, "latest pending to grade" has
+   * changed person; without pinning, B's paper score would be judged into A's conversation (see
+   * makeExamDeps).
    */
   wfParams?: Record<string, string | number>
-  /** 考试工具依赖；由工作区注入，按节点与阶段动态提供 */
+  /** Exam tool deps; injected by the workspace, provided dynamically by node and stage */
   examDeps?: (nodeId: string, wfParams?: Record<string, string | number>) => ExamToolDeps | undefined
   /**
-   * 节点编辑成功后的宿主动作（出卷后的视觉自检等）：由界面层注入，
-   * learnSandboxOps 会把它接到节点通道的 afterEdit 上。
+   * Host action after a node edits successfully (visual self-check after paper generation etc.):
+   * injected by the UI layer; learnSandboxOps hooks it onto the node channel's afterEdit.
    */
   afterNodeEdit?: (uuid: string, kind: string) => void
-  /** ui 依赖现取最新的一份（见 hook 里 uiRef 的说明） */
+  /** ui dependency takes the latest fresh copy (see the uiRef note in the hook) */
   uiRef: { current: AgentUiDeps | undefined }
-  /** browser 依赖工厂现取最新的一份（webMeta 活信息随渲染变，与 uiRef 同款说明） */
+  /** browser dependency factory takes the latest fresh copy (webMeta live info changes with render, same note as uiRef) */
   browserFnRef: { current: (() => BrowserDeps | undefined) | undefined }
   wfChainRef: { current: Map<string, number> }
   pendingWfRef: { current: Map<string, Array<{ id: string; params?: Record<string, string | number> }>> }
   askWaitersRef: { current: Map<string, (value: unknown) => void> }
   askExpandedRef: { current: Set<string> }
   setPendingAsk: Dispatch<SetStateAction<Record<string, { id: string; form: AskFormPayload }>>>
-  /** 转存失败之类的话要能说出来（ui.toast 缺席时的回落通道，见 hook 里 onNoticeRef 的说明） */
+  /** Failure remarks like transfer failure must be sayable (fallback channel when ui.toast is absent, see the onNoticeRef note in the hook) */
   onNoticeRef: { current: ((message: string) => void) | undefined }
   /**
-   * 这一轮由哪位 role 来说话：决定模型覆盖（按 role 的 profile）、
-   * api 能力面（agentRuntimeApiAllow）、工作流面（agentWfGrant）与 chat.work 的身份。
-   * 缺省 = 导师（老调用方零改动）。
+   * Which role speaks this turn: decides model override (by the role's profile),
+   * api capability surface (agentRuntimeApiAllow), workflow surface (agentWfGrant), and
+   * chat.work identity. Default = mentor (legacy callers unchanged).
    */
   voice?: AgentVoice
-  /** 当前 role 对话的 work 管理器（一段对话一个、跨轮存活） */
+  /** This role conversation's work manager (one per conversation, surviving across turns) */
   workManager: WorkManager
 }) {
   const { getLatest, set, target, settings, agentSettings, wfParams, examDeps, afterNodeEdit, uiRef, browserFnRef, askWaitersRef, askExpandedRef, setPendingAsk, onNoticeRef, workManager } = io
   const voice = io.voice ?? 'tutor'
-  /** 外部智能体在会话里仍是基座 role 的声部，但 profile / 实体 / 工作流按自己的 id 取 */
+  /** An external agent still speaks the base role's voice in the conversation, but profile / entity / workflow are taken by its own id */
   const agentId = target.agentId ?? voice
   const profile = profileOf(agentSettings, agentId)
   const baseVoice = baseVoiceOfAgent(agentId, profile)
   const roleAdditions = apiAdditionsOf(profile, 'role')
   const workAdditions = apiAdditionsOf(profile, 'work')
   /**
-   * 唯一的工具：模型写一段 JS，经由沙箱里的 api 完成读写。
-   * 文档、节点、描述、试卷、临时变量、长期记忆、人机协作（ask / tiktok）
-   * 与界面操作（ui.*）的全部能力都从这里进出（见 agent/tools）。
+   * The sole tool: the model writes a JS snippet that reads and writes through the api in the
+   * sandbox. All capabilities for documents, nodes, descriptions, papers, temp vars, long-term
+   * memory, human collaboration (ask / tiktok), and UI operation (ui.*) go in and out through here
+   * (see agent/tools).
    */
   const ctrl = new AbortController()
   const signal = ctrl.signal
-  // 动态提示词注入的 moduleQueue 已退役（2026-11 全量静态提示词：规程随系统提示词
-  // 首轮在场，工作流触发的模块在轮首注入——见 hook 的 runTurnUnchecked）。
-  // ui 依赖现取最新的一份（见 uiRef 的说明）
+  // The moduleQueue for dynamic prompt injection is retired (2026-11 full static prompt: the procedure comes with the system prompt
+  // present in the first turn; modules triggered by workflows are injected at turn start — see runTurnUnchecked in the hook).
+  // ui dependency takes the latest fresh copy (see the uiRef note)
   const uiDeps = uiRef.current
-  // browser 依赖现取最新的一份（webMeta 活信息随渲染变，与 uiRef 同款说明）
+  // browser dependency takes the latest fresh copy (webMeta live info changes with render, same note as uiRef)
   const browserDeps = browserFnRef.current?.()
   /**
-   * 全局提供商 / 模型 / 思考等级：所有 AI 功能的共同基底。提前到这里，
-   * 因为 work 要跑在宿主同一轮的模型与档位上（见 work/manager 的说明）。
-   * 叠加本 role 的独立设置（agent/agentProfile）：提供商-模型与档位覆盖，
-   * 没配就逐字回落全局默认（resolveAgentGlobal 的缺省语义）。
+   * Global provider / model / thinking level: the common base for all AI features. Moved up here
+   * because work must run on the same turn's model and level as the host (see the work/manager
+   * note). Overlay this role's independent settings (agent/agentProfile): provider-model and
+   * level override; if unconfigured, fall back verbatim to the global default (resolveAgentGlobal's
+   * default semantics).
    */
   const global = resolveAgentGlobal(settings, profile)
   const window = globalContextWindow(settings)
   /**
-   * 沙箱基座：一轮 role 对话与它派出的 work 共用同一套能力（learnSandboxOps 的产物）。
-   * execute 的能力面按 role 分工走（agentRuntimeApiAllow 的运行时清单 + 提示词速查同源）；
-   * work 按 WORK_API_PLANES 取子集（见 work/manager）。
-   * workflowGrant 是本 role 的工作流授权面（内置规程面由分工固定；登记条目只有导师可调）。
+   * Sandbox base: a role conversation and the work it dispatches share the same capability set
+   * (the product of learnSandboxOps). execute's capability surface follows the role division
+   * (agentRuntimeApiAllow runtime list + prompt cheat sheet same source); work takes a subset by
+   * WORK_API_PLANES (see work/manager). workflowGrant is this role's workflow authorization
+   * surface (built-in procedure surface is fixed by division; registered entries are adjustable by
+   * the mentor only).
    */
   const roleEntity = agentEntityOf(
     agentSettings,
@@ -142,19 +154,20 @@ export function rigTurnTools(io: {
   const sandboxBase = learnSandboxOps({
     getLatest,
     set,
-    // 这一轮冲着来的节点是沙箱里的「当前节点」——不是界面上此刻选中的那个
+    // The node this turn aims at is the sandbox's "current node" — not the one selected in the UI right now
     nodeId: () => target.nodeId,
     goalId: () => target.goalId,
     apiAllow: agentRuntimeApiAllow(baseVoice, roleAdditions),
     apiMethods: agentRuntimeApiMethods(baseVoice),
-    // 前台层标记：越界调用回 FOREGROUND_RESTRICTED + 替代路径（见 sandbox/execute）
+    // Foreground-layer marker: out-of-bounds calls return FOREGROUND_RESTRICTED + an alternative path (see sandbox/execute)
     foreground: true,
-    // 工作流只读面读当前 Agent 实体上挂载的引用/认领，不按 role 去查静态数组
+    // The workflow read-only surface reads the references/claims mounted on the current Agent entity, not a static array looked up by role
     workflow: createWorkflowReadOps(roleEntity),
     ...(afterNodeEdit ? { afterNodeEdit } : {}),
     /*
-     * 应用路径名册：给的是**函数**，api.pathlist 每次调用才现算——切目标 / 换 agent 之后
-     * 名册里的每条 resolver 拿到的都是新的绝对路径，不会端着上一轮的快照。
+     * App path registry: what is given are **functions**, and api.pathlist computes each entry only
+     * at call time — after switching goal / agent, every resolver in the registry gets the new
+     * absolute paths, no stale snapshot from the previous turn carried over.
      */
     paths: () => ({
       userRoot: userAbsPrefix(),
@@ -164,23 +177,26 @@ export function rigTurnTools(io: {
       nodeId: target.nodeId,
     }),
     /*
-     * MCP 服务器清单：读这位 agent 自己目录下的 mcp.json（agent/mcpConfig 的缓存）。
-     * 同样给函数现取——文件改完（设置页或外部编辑器）下一轮就生效；role 层没有 mcp 组。
+     * MCP server list: read mcp.json under this agent's own directory (cache of agent/mcpConfig).
+     * Also fetched by function — the next turn takes effect after the file is edited (settings page
+     * or external editor); the role layer has no mcp group.
      */
     mcp: () => mcpServersOf(roleEntity.id),
   })
   /*
-   * work 的 ask 要用**它自己的 run 信号**，不能用 role 本轮的中止器：
-   * role 轮早结束了，work 还在跑。回调本体在下面 askHost 定义之后装填。
+   * work's ask must use **its own run signal**, not the role turn's abortor: the role turn ended
+   * long ago, work is still running. The callback body is filled after askHost below is defined.
    */
   const workAskRef: { current: ((workId: string, form: AskFormPayload, signal: AbortSignal) => Promise<unknown>) | null } = { current: null }
   /*
-   * work 管理器：喂给这一轮的模型与沙箱基座；它启动的 work 用启动那一刻的配置跑完
-   * （换轮不漂移）。role 侧通过 work.* 管理多个 work，每个 work 的上下文独立。
+   * Work manager: fed to this turn's model and sandbox base; the work it starts finishes on the
+   * config from the startup moment (no drift across turns). The role side manages multiple work via
+   * work.*; each work's context is independent.
    *
-   * exam / browser 是宿主侧能力，原本只在下面 role 的 createExecuteTools 里叠加；
-   * work 拿的是更早的 sandboxBase 快照，若不提前并进去，提示词里声明了 exam / browser
-   * 的 work 实际会没有这两组实现（api.exam.read / api.browser.waitFor 直接不存在）。
+   * exam / browser are host-side capabilities, originally layered only in the role's
+   * createExecuteTools below; work takes the earlier sandboxBase snapshot, and if not merged ahead
+   * of time, a work whose prompt declares exam / browser would actually lack these two
+   * implementations (api.exam.read / api.browser.waitFor simply do not exist).
    */
   const examTool = (() => {
     const deps = target.nodeId ? examDeps?.(target.nodeId, wfParams) : undefined
@@ -188,9 +204,10 @@ export function rigTurnTools(io: {
   })()
   const roleName = roleEntity.name
   /*
-   * browser.* 只管理当前 agent 自己作用域里的浏览器页签：owner 固定到 agent id，
-   * goal / role 只做展示。页签由 api.browser.open 落进文档页签栏，作用域分区见
-   * shared/agentWebScope，绝不碰用户的普通网页页签，也不跨 agent。
+   * browser.* manages only browser tabs in the current agent's own scope: owner is fixed to the
+   * agent id, goal / role are display only. Tabs land in the document tab bar via api.browser.open;
+   * scope partition see shared/agentWebScope; never touch the user's ordinary web tabs, nor cross
+   * agents.
    */
   const browserTool = browserDeps
     ? makeBrowserOps(browserDeps, target.goalId, {
@@ -202,13 +219,14 @@ export function rigTurnTools(io: {
       })
     : undefined
   /*
-    这一轮的交付账（文件变动 / 参考引证）。用局部变量而不是 state：它是这一轮的副作用，
-    不该触发渲染；收口时挂到消息上，组件自然就出来了（见 agent/delivery）。
-    也提供给 chat.send：同一轮发到用户 / 群聊的气泡要能直接看到这份账，
-    不能只等模型手写 deliveryFrom。
-  */
+   * This turn's delivery ledger (file changes / reference citations). A local variable rather than
+   * state: it is this turn's side effect and should not trigger render; hung on the message at
+   * closing, the component shows up naturally (see agent/delivery).
+   * Also provided to chat.send: the bubble sent to user / group in the same turn must see this
+   * ledger directly, not wait for the model to handwrite deliveryFrom.
+   */
   const turnDelivery = emptyDelivery()
-  // 快照一份：后续 delivery.submit 继续合并时，不倒改已经落账的通道消息
+  // Snapshot one copy: when later delivery.submit keeps merging, already-ledgered channel messages are not rewritten
   const turnDeliverySnapshot = () =>
     hasDelivery(turnDelivery)
       ? {
@@ -218,25 +236,26 @@ export function rigTurnTools(io: {
       : undefined
   const workSandboxBase = {
     ...sandboxBase,
-    // work 才是真正能 ask / 写节点的那一层：前台标记不能带下去，否则 work 问用户也会被拦
+    // work is the layer that can truly ask / write nodes: the foreground marker must not carry down, otherwise work asking the user would be blocked too
     foreground: undefined,
     ...(examTool ? { exam: examTool } : {}),
     ...(browserTool ? { browser: browserTool } : {}),
-    // 女娲龟专属：外部智能体管理面只进她派出的 work 沙箱；外部 Agent 即使 baseRole 是 nvwa 也拿不到
+    // 女娲龟 exclusive: the external-agent management surface enters only the work sandbox she dispatches; an external Agent whose baseRole is nvwa still cannot get it
     ...(voice === 'nvwa' && !profile.external ? { agentAdmin: createAgentAdminOps() } : {}),
   }
   workManager.setTurn({
     sandbox: workSandboxBase,
     provider: global.provider,
     model: global.model,
-    // 档位全应用唯一（全局滑条）：work 与它的 role 同档，绝不各自翻面（见 learn/effortGuard）
+    // Effort level applies globally once (global slider): work and its role share the level, never flip separately (see learn/effortGuard)
     effort: global.effort,
     contextWindow: window,
     apiAdditions: workAdditions,
     /*
-     * work 的节点可能不是 role 当前节点（甚至 role 这一轮没有节点）：
-     * exam / tmp 必须按 work 自己绑定的 nodeId 现造，不能只吃 workSandboxBase 里
-     * 那份 role 轮首快照——那正是「提示词说有 exam、work 里 api.exam 调不到」的根因。
+     * work's node may not be the role's current node (or the role has no node this turn at all):
+     * exam / tmp must be built fresh by work's own bound nodeId, not only consume the role turn-start
+     * snapshot in workSandboxBase — that is exactly the root cause of "the prompt says there is an
+     * exam, but api.exam cannot be called in work".
      */
     examFor: (nodeId) => {
       const deps = examDeps?.(nodeId, wfParams)
@@ -253,13 +272,13 @@ export function rigTurnTools(io: {
   })
   sandboxBase.work = {
     ...workManager.api,
-    // role 派单时把当前节点一并带上；没带时由 manager 再从正文 node=… 捕获
+    // The role carries the current node along when dispatching; if absent, the manager captures it again from the body node=…
     create: (input) =>
       workManager.api.create(target.nodeId && !input?.nodeId ? { ...input, nodeId: target.nodeId } : input),
     send: (input) =>
       workManager.api.send(target.nodeId && !input.nodeId ? { ...input, nodeId: target.nodeId } : input),
   }
-  // role 共用名录：只读；workSandboxBase 已在上方拍过快照，因此 work 不会拿到这一组
+  // Role shared roster: read-only; workSandboxBase already snapshotted above, so work does not get this group
   sandboxBase.agent = { list: () => listRegisteredAgents(agentSettings) }
   const appendChannel = (convId: string, envelope: ChannelMessage): void => {
     const cur = getLatest().conversations.find((c) => c.id === convId)
@@ -270,10 +289,12 @@ export function rigTurnTools(io: {
     set({ ...getLatest(), conversations })
   }
   /*
-   * 找/建 role 会话只走 roleWork/roles 的同一套判据：`Conversation.voice` 与确定性 id
-   * 都要认（见 roleOfConversation）。这里曾经手写 `c.voice ?? 'tutor'`，把
-   * `cv:designer:*` 这类漏标 voice 的旧会话当成了导师会话；群聊 @导师龟 时若设计龟
-   * 那段最近更新，就会把邮件投进设计龟的 mind，界面上却还显示导师龟。
+   * Finding / creating a role conversation goes through the same criteria in roleWork/roles: both
+   * `Conversation.voice` and the deterministic id must be recognized (see roleOfConversation).
+   * This once handwrote `c.voice ?? 'tutor'`, treating legacy conversations with a missed voice
+   * label like `cv:designer:*` as mentor conversations; when the group @导师龟 and the designer
+   * one was most recently updated, the mail landed in the designer's mind, while the UI still
+   * showed 导师龟.
    */
   const ensureRole = (role: AgentProfileId, goalId: string): string => {
     const store = getLatest()
@@ -304,13 +325,13 @@ export function rigTurnTools(io: {
       ),
     deliveryOf: (messageId) => {
       const conv = getLatest().conversations.find((c) => c.id === target.conversationId)
-      // 先找 role 会话消息（work 交付唤醒后的那条 user 消息带 delivery），
-      // 再找通道流水（work / agent 信封本身就带 delivery，不必等它进 messages）。
+      // First look for a role conversation message (the user message waking after a work delivery carries delivery),
+      // then the channel flow (the work / agent envelope itself carries delivery, no need to wait for it to enter messages).
       const fromMessage = conv?.messages.find((m) => m.id === messageId)?.delivery
       if (fromMessage) return fromMessage
       return conv?.channels?.find((m) => m.id === messageId)?.delivery
     },
-    // 本轮交付账快照：chat.send 到用户 / 群聊时自动挂上，避免聊天层丢账。
+    // This turn's delivery ledger snapshot: auto-hung when chat.send goes to user / group, avoiding the chat layer losing the ledger.
     turnDelivery: turnDeliverySnapshot,
     resolveAttachments: (items) =>
       resolveChatAttachments(items, {
@@ -336,9 +357,9 @@ export function rigTurnTools(io: {
         names: [roleNameOf(id), DEFAULT_AGENT_NAME[id]],
       }))
       /*
-       * 正文里的 `@名字` 是群聊投递的唯一真源：模型传的 cc 只作补充。
-       * 所有 @ 都只是「把这句话抄进对方上下文」，不激活任何 loop。
-       * 唯一会起轮的是 `mention`（一条消息最多一个）。
+       * The `@name` in the body is the single true source for group delivery: the model-passed cc is
+       * supplementary only. All @s merely "copy this sentence into the other's context", activating no
+       * loop. The only thing that starts a turn is `mention` (at most one per message).
        */
       const textIds = mentionedRoleIdsOf(text, mentionRoles)
       const mentionsUser = mentionsUserInGroup(text, userPeer().name)
@@ -347,7 +368,7 @@ export function rigTurnTools(io: {
       let ids: AgentProfileId[] = textIds
       if (!ids.length) {
         const rawIds = [...new Set((cc ?? []).map((id) => id.trim()).filter(Boolean))]
-        // 正文只 @用户：这是给用户看的结论，即使模型误填了 to / cc 也不投递给任何 role。
+        // The body @-mentions the user only: this is a conclusion for the user; even if the model fills to / cc by mistake it is not delivered to any role.
         if (!(mentionsUser && !textIds.length)) {
           if (rawIds.length) {
             ids = rawIds
@@ -367,14 +388,15 @@ export function rigTurnTools(io: {
               }
             }
           } else if (text.includes('@')) {
-            // 写了 @ 却一个成员都没解析出来：不能悄悄退回默认调度，否则会把话投错。
+            // Wrote @ but resolved no member: must not silently fall back to default dispatch, otherwise the words are delivered to the wrong place.
             return { ok: false, error: '群聊正文里的 @ 没有匹配到任何成员；请检查名字，并在 `@名字 ` 后留一个空格' }
           }
         }
       }
       /*
-       * mention：唯一会启动目标一轮的那个人。它必须在正文里被 @；@ 可以有很多个，mention 只能有一个。
-       * ChatOps 把旧 `to` 兼容成 mention；用户消息则由群聊桥把首个 @ 解析成 mention。
+       * mention: the single person who starts the target's turn. It must be @-mentioned in the body;
+       * there can be many @s but only one mention. ChatOps compat-maps the legacy `to` to mention; for
+       * user messages the group bridge resolves the first @ into mention.
        */
       const rawMention = mention?.trim()
       let mentionId: AgentProfileId | undefined
@@ -394,13 +416,14 @@ export function rigTurnTools(io: {
         return { ok: false, error: 'silent 静默汇报不能带 mention：它只入上下文，不激活目标' }
       }
       const from = peerOf('agent', voice, roleName)
-      // 正文没有 @ 时不再默认投给助理龟：agent 的群聊发言可以只是说给群里听。
+      // With no @ in the body, no default delivery to 助理龟 anymore: an agent's group remark may be just for the group to hear.
       const mentionPeers = ids.map((id) => peerOf('agent', id, roleNameOf(id)))
       const activePeer = mentionId ? mentionPeers.find((p) => p.id === mentionId) : undefined
       /*
-       * 评论串路由（纯函数 planGroupThread）：
-       * - 只有真正会激活某位 role 的 mention 才开 / 续任务串；纯抄送的 @ 不拉人开会；
-       * - 最终 @用户 的汇报、以及 ask 气泡留在一级群聊。
+       * Comment-thread routing (pure function planGroupThread):
+       * - Only a mention that truly activates some role opens / continues the task thread; a pure cc @
+       *   does not pull anyone into a meeting;
+       * - A report finally @-mentioning the user, and ask bubbles, stay in the top-level group chat.
        */
       const conv = getLatest().conversations.find((c) => c.id === target.conversationId)
       const latestGroupMsg = [...(conv?.channels ?? [])].reverse().find((m) => m.kind === 'group')
@@ -437,7 +460,7 @@ export function rigTurnTools(io: {
         ...(silent ? { silent: true } : {}),
       })
       appendGroupMessage(groupMsg)
-      // 自己这一侧的 mind 也留一条出站流水（群聊层另开，不混进私聊）
+      // Leave an outbound flow entry on this side's mind too (group-chat layer opens separately, not mixed into private chat)
       appendChannel(target.conversationId, groupMsg)
       for (const id of ids) {
         if (id === voice) continue
@@ -485,7 +508,7 @@ export function rigTurnTools(io: {
             ...(attachments?.files ? { files: attachments.files } : {}),
           },
           inbound,
-          // 只有唯一的 mention 起轮；其余 @ 一律只注入上下文。
+          // Only the single mention starts a turn; every other @ is injected into context only.
           { silent: silent || id !== mentionId },
         )
       }
@@ -499,9 +522,10 @@ export function rigTurnTools(io: {
     },
   })
   /**
-   * 漏发兜底：role 只写了正文、没有成功调用 api.chat.send 时，收口后由宿主
-   * 把最后一段正文补发到用户私聊，并标 auto。只对「来源是用户私聊」的轮次生效：
-   * 群聊、agent 私聊、internal_assist 都不能往用户这里塞。
+   * Missed-send fallback: when the role wrote only a body and did not successfully call api.chat.send,
+   * the host after closing resends the last body segment to the user's private chat and marks it
+   * auto. Effective only for turns whose source is user private chat: group chat, agent private
+   * chat, internal_assist must not stuff into the user here.
    */
   const sendGate = createRoleSendGate({
     chat: sandboxBase.chat,
@@ -516,12 +540,15 @@ export function rigTurnTools(io: {
   })
   sandboxBase.chat = sendGate.chat
   /**
-   * ask 气泡：宿主要把一次问询做成**通道消息**，而不是只压在输入框上方。
+   * ask bubble: the host must turn one inquiry into a **channel message**, not just press it above
+   * the input box.
    *
-   * - role 层的 ask 用 role 自己的本轮信号；
-   * - work 的 ask 用 work 自己 run 的信号（role 轮早已结束，不能拿旧 ctrl 当命）；
-   * - 气泡落在该 role 最近一条外部入站的通道：group 就进群聊流水，否则进 user 私聊。
-   *   这样 work 不需要 role “感知”，界面仍然看到当前 role 的身份在问。
+   * - The role layer's ask uses the role's own this-turn signal;
+   * - work's ask uses work's own run signal (the role turn ended long ago, an old ctrl cannot be
+   *   taken as the order);
+   * - The bubble lands in the channel of that role's most recent external inbound: group enters the
+   *   group flow, otherwise the user private chat. This way work needs no role "awareness", and the
+   *   UI still sees the current role's identity asking.
    */
   const askInChannel = (
     form: AskFormPayload,
@@ -538,8 +565,9 @@ export function rigTurnTools(io: {
         .find((m) => m.direction === 'in' && m.kind !== 'work')
       const channel = lastInbound?.kind === 'group' ? 'group' : 'user'
       /*
-       * ask 永远落一级群聊，不放进评论区；但若当前任务本身在评论串里，气泡带上 threadId
-       * （不填 threadRootId），后续 agent 回复仍能沿这条串继续，不会因为一次问询就断线。
+       * ask always lands in the top-level group chat, not in the comment area; but if the current task
+       * itself is in a comment thread, the bubble carries threadId (no threadRootId filled), so later
+       * agent replies can continue along this thread and the line is not cut by one inquiry.
        */
       const askThreadId =
         channel === 'group'
@@ -561,7 +589,7 @@ export function rigTurnTools(io: {
 
       let timer: ReturnType<typeof setTimeout> | null = null
       let waiter: (value: unknown) => void = () => {}
-      /** 到期计时器的有效截止时间；悬停暂停时用它算剩余 */
+      /** Valid deadline of the expiry timer; used to compute the remainder on hover pause */
       let deadline = expiresAt
       let paused = false
       let unregister: () => void = () => {}
@@ -574,7 +602,7 @@ export function rigTurnTools(io: {
         }
         return 'cancelled'
       }
-      /** 提交成功时把答案快照留在气泡上；表单随后以只读形态继续显示。 */
+      /** On successful submit, keep the answer snapshot on the bubble; the form then continues in read-only form. */
       const answersOf = (value: unknown): AskAnswers | undefined => {
         if (!value || typeof value !== 'object') return undefined
         const rec = value as { answers?: unknown }
@@ -593,8 +621,8 @@ export function rigTurnTools(io: {
           delete next[target.conversationId]
           return next
         })
-        // 状态写回气泡：提交 / 取消 / 超时后表单失效，倒计时也停。
-        // 截止时间可能已被悬停暂停改写过，取当前落盘的那一份，而不是最初的 askMessage。
+        // Write state back to the bubble: after submit / cancel / timeout the form is invalidated, and the countdown stops too.
+        // The deadline may have been rewritten by hover pause; take the current persisted copy, not the original askMessage.
         const state = getLatest()
         const cur = state.conversations.find((c) => c.id === target.conversationId)
         const currentAsk = cur?.channels?.find((m) => m.id === askMessage.id)?.ask ?? askMessage.ask!
@@ -625,9 +653,10 @@ export function rigTurnTools(io: {
         }
         if (channel === 'group') patchGroupMessage(askMessage.id, { ask: settled })
         /*
-         * 取消回执不能只有一句「用户取消了」：模型需要知道表单挂了多久、用户有没有
-         * 真去看 / 动过、问了几道题——是「刚弹出来就被关掉」还是「看了很久还是决定不答」，
-         * 它接下来该说的话完全不同。
+         * The cancel receipt cannot be just "the user canceled": the model needs to know how long the
+         * form hung, whether the user actually looked / touched it, how many questions were asked —
+         * whether it was "closed right after popping" or "looked for a long time and still decided not
+         * to answer", what it should say next is entirely different.
          */
         const receipt =
           status === 'cancelled'
@@ -640,7 +669,7 @@ export function rigTurnTools(io: {
             : value
         void applyAskToProfile(form, receipt).then(resolve, () => resolve(receipt))
       }
-      /** 悬停暂停会延长有效期：把新的截止时间同时写回会话流水与群聊，刷新后仍是同一份剩余。 */
+      /** Hover pause extends validity: write the new deadline back to both the conversation flow and group chat, so after refresh the remainder is still the same. */
       const writeAskExpiry = (expiresAt: number): void => {
         const state = getLatest()
         const cur = state.conversations.find((c) => c.id === target.conversationId)
@@ -675,9 +704,9 @@ export function rigTurnTools(io: {
         timer = setTimeout(expire, ms)
       }
       /*
-       * 悬停暂停：鼠标停在气泡上时界面会冻结自己的进度条，这里同步停掉宿主
-       * 的 setTimeout，并把剩余时长留住；移出后按同一份剩余重新起算。
-       * 只停「当前这一张」ask，别的 ask 不受影响。
+       * Hover pause: when the mouse rests on the bubble the UI freezes its own progress bar; here the
+       * host's setTimeout is stopped in sync and the remaining duration is kept; after moving out,
+       * recalculate from the same remainder. Only the "current one" ask stops; other asks are unaffected.
        */
       unregister = registerAskTimer(askId, {
         pause: () => {
@@ -706,36 +735,40 @@ export function rigTurnTools(io: {
         setPendingAsk((prev) => ({ ...prev, [target.conversationId]: { id: askId, form } }))
       }
       /*
-       * 硬时限：**从挂出那一刻起算**，不随鼠标键盘续期（用户要的是可预期，
-       * 而不是「动一下就一直挂着」）。到期只收自己的 waiter，并带回 timedOut。
-       * 唯一例外是鼠标悬停在气泡上——用户正在填表，暂停计时（见上面的 pause/resume）。
+       * Hard deadline: **counted from the moment it was hung**, not renewed by mouse/keyboard (what the
+       * user wants is predictability, not "hang on as long as I keep moving"). On expiry only its own
+       * waiter is collected, bringing timedOut back. The sole exception is the mouse hovering on the
+       * bubble — the user is filling the form, pause the timer (see pause/resume above).
        */
       arm(Math.max(0, expiresAt - Date.now()))
     })
 
-  /** role 自己的 ask（以及审批）走这条；work 在下面单独接上自己的信号。 */
+  /** The role's own ask (and approval) goes through this; work hooks its own signal separately below. */
   const askHost = (form: AskFormPayload): Promise<unknown> =>
     askInChannel(form, signal, { pending: true })
   workAskRef.current = (_workId, form, workSignal) =>
     askInChannel(form, workSignal, { pending: false })
   /*
-    这一轮的交付账（文件变动 / 参考引证）。用局部变量而不是 state：它是这一轮的副作用，
-    不该触发渲染；收口时挂到消息上，组件自然就出来了（见 agent/delivery）。
-  */
+   * This turn's delivery ledger (file changes / reference citations). A local variable rather than
+   * state: it is this turn's side effect and should not trigger render; hung on the message at
+   * closing, the component shows up naturally (see agent/delivery).
+   */
   const tools = createExecuteTools({
     ...sandboxBase,
     ...(examTool ? { exam: examTool } : {}),
     ...(browserTool ? { browser: browserTool } : {}),
       /*
-       * 交付登记：只收结构化数据。正文里不用再复述文件清单与参考来源——
-       * 界面在消息底部按「一行一条」统一展示（见 DeliveryBlock）。
+       * Delivery registration: structured data only. The body need not restate the file list and
+       * reference sources — the UI shows them uniformly "one per row" at the message bottom (see
+       * DeliveryBlock).
        */
       delivery: {
         submit: (input) => {
           /*
-           * 入参强校验（见 agent/deliverySchema）：形状不对当场回结构化错误码，
-           * 别让模型以为写过就一定生效。**空数组是合法提交**——纯本地创作没有来源时
-           * 传 sources: []，不必编一个 URL 来过校验。
+           * Strong input validation (see agent/deliverySchema): a wrong shape returns a structured error
+           * code on the spot, so the model does not assume writing it means it took effect. **An empty
+           * array is a legal submission** — pass sources: [] for pure local creation with no sources,
+           * no need to fabricate a URL to pass validation.
            */
           const checked = validateDeliverySubmission(input)
           if (!checked.ok) {
@@ -743,7 +776,7 @@ export function rigTurnTools(io: {
           }
           const rec = checked.value
           if (!rec) {
-            // 显式空数组：明确表示「本轮没有文件改动 / 没有来源」，不算失败
+            // Explicit empty array: clearly means "no file changes / no sources this turn", not a failure
             return { ok: true, files: 0, sources: 0 }
           }
           if (target.goalId) {
@@ -751,8 +784,8 @@ export function rigTurnTools(io: {
             for (const f of rec.files) {
               if (!f.goalId) f.goalId = target.goalId
               if (!f.nodeId) {
-                // 课堂节点（不在 nodes 里）：uuid / #uuid / 「课堂/标题」都认——不然生成
-                // 课堂的工作流没有任何合法 path 可填，交付账上永远缺席
+                // Classroom node (not in nodes): uuid / #uuid / "Classroom/title" all recognized — otherwise the generated
+                // classroom workflow has no legal path to fill, and is always absent from the delivery ledger
                 const classroom = getNodesByKind(st, 'classroom').find(
                   (cl) => cl.id === f.path || (f.path.startsWith('#') && cl.id === f.path.slice(1)) || f.path === '课堂/' + cl.title,
                 )
@@ -779,7 +812,7 @@ export function rigTurnTools(io: {
                     continue
                   }
                 }
-                // 兼容 .node.json 磁盘路径或文件名匹配
+                // Compat .node.json disk path or filename match
                 const diskMatch = getAllNodes(st).find((n) => {
                   if (n.goalId !== target.goalId) return false
                   const base = n.title
@@ -808,11 +841,11 @@ export function rigTurnTools(io: {
           return { ok: true, files: turnDelivery.files.length, sources: turnDelivery.sources.length }
         },
       },
-      // examTool / browserTool 已在 workSandboxBase 之前统一构造，role 与 work 共用同一份。
-      // 动态提示词注入的触发口已退役（onPromptModule 不再传入，execute 的嗅探也随之拆除）
-      // 用户点「停止」时，正在等用户的 ask 与正在睡的 wait 要能立刻退场
+      // examTool / browserTool were constructed uniformly before workSandboxBase; role and work share one copy.
+      // The trigger point for dynamic prompt injection is retired (onPromptModule is no longer passed in, and execute's sniffing was removed along with it)
+      // When the user clicks "Stop", an ask waiting on the user and a sleeping wait must be able to leave immediately
       signal,
-      /** 记忆：长期跨目标、工作按目标；绝不自动拼进上下文，agent 需要时主动读写 */
+      /** Memory: long-term cross-goal, work per goal; never auto-stitched into context, the agent reads and writes on demand */
       memory: createMemoryOps({ getLatest, set, goalId: () => target.goalId, agentId: () => roleEntity.id }),
       wait: (ms) =>
         new Promise<void>((resolve, reject) => {
@@ -832,11 +865,11 @@ export function rigTurnTools(io: {
         }),
       ask: askHost,
       tiktok: async () => {
-        // Electron 的 beep：响一声即返回；不在 Electron 里跑时静默跳过
+        // Electron beep: ring once and return; silently skip when not running in Electron
         try {
           native().window.beep()
         } catch {
-          // 测试环境没有 native 桥：tiktok 本来就是「尽力提醒」
+          // Test env has no native bridge: tiktok was "best-effort reminder" to begin with
         }
       },
       ui: {
@@ -844,7 +877,7 @@ export function rigTurnTools(io: {
         ...(uiDeps?.scroll ? { scroll: uiDeps.scroll } : {}),
         ...(uiDeps?.domRoot ? { domRoot: uiDeps.domRoot } : {}),
         ...(uiDeps?.openSuper ? { openSuper: uiDeps.openSuper } : {}),
-        // 界面没给 toast 就退回对话栏自己那句提示：都是「说一句话」
+        // If the UI gives no toast, fall back to the conversation bar's own remark: both are "say one sentence"
         toast: (message) => {
           if (uiDeps?.toast) uiDeps.toast(message)
           else onNoticeRef.current?.(message)

@@ -1,6 +1,7 @@
 /**
- * 这个文件负责什么：rexecute 工具本体——重新执行最近一次 execute 或 rexecute，
- * 并在执行前通过正则（或字面量）局部替换代码内容，大幅减少 token 消耗与往返延迟。
+ * What this file owns: the rexecute tool itself — re-run the most recent execute or rexecute,
+ * and locally replace code content via regex (or literal) match before running, greatly cutting
+ * token cost and round-trip latency.
  */
 import type { AgentContext, AgentTool, AgentToolResult } from '../types'
 import { clip } from './api'
@@ -69,11 +70,11 @@ export const REXECUTE_PARAMETERS = {
   additionalProperties: true,
 }
 
-/** 从工具参数中提取并归一化替换规则（容忍各类别名以提升对大模型的容错度） */
+/** Extract and normalize replacement rules from the tool arguments (tolerate various aliases to raise fault tolerance for large models) */
 export function extractReplaceRules(args: Record<string, unknown>): ReplaceRule[] {
   const rules: ReplaceRule[] = []
 
-  // 1. 优先检查 replacements / edits / patches 数组
+  // 1. Prefer the replacements / edits / patches array
   const list =
     args.replacements ??
     args.edits ??
@@ -92,7 +93,7 @@ export function extractReplaceRules(args: Record<string, unknown>): ReplaceRule[
     if (rules.length > 0) return rules
   }
 
-  // 2. 检查单条 replace 对象
+  // 2. Check a single replace object
   if (args.replace && typeof args.replace === 'object' && !Array.isArray(args.replace)) {
     const rec = args.replace as Record<string, unknown>
     const pat = asText(rec.pattern ?? rec.search ?? rec.find ?? rec.regex ?? rec.target ?? rec.old)
@@ -102,7 +103,7 @@ export function extractReplaceRules(args: Record<string, unknown>): ReplaceRule[
     if (rules.length > 0) return rules
   }
 
-  // 3. 检查顶层直接参数 (pattern / search / find / regex / target)
+  // 3. Check top-level direct arguments (pattern / search / find / regex / target)
   const pat = asText(args.pattern ?? args.search ?? args.find ?? args.regex ?? args.target ?? args.old)
   if (pat) {
     const rep = asText(args.replacement ?? args.replace ?? args.new ?? args.to)
@@ -113,7 +114,7 @@ export function extractReplaceRules(args: Record<string, unknown>): ReplaceRule[
   return rules
 }
 
-/** 对源代码依次执行正则与字面量替换 */
+/** Apply regex and literal replacements to the source code in turn */
 export function applyReplacements(source: string, rules: ReplaceRule[]): ApplyResult {
   let current = source
   let count = 0
@@ -125,7 +126,7 @@ export function applyReplacements(source: string, rules: ReplaceRule[]): ApplyRe
     const flags = typeof rawFlags === 'string' && rawFlags ? rawFlags : 'g'
     let matched = false
 
-    // 1. 尝试作为 RegExp 匹配
+    // 1. Try matching as RegExp
     try {
       const regex = new RegExp(pattern, flags)
       if (regex.test(current)) {
@@ -138,10 +139,10 @@ export function applyReplacements(source: string, rules: ReplaceRule[]): ApplyRe
         continue
       }
     } catch {
-      // pattern 含有无效正则语法（例如未配对括号、特殊符号未转义），回退字面量匹配
+      // The pattern has invalid regex syntax (e.g. unmatched parentheses, unescaped special chars); fall back to literal match
     }
 
-    // 2. 回退字面量精确匹配
+    // 2. Fall back to literal exact match
     if (current.includes(pattern)) {
       if (flags.includes('g') || !rawFlags) {
         current = current.split(pattern).join(replacement)
@@ -175,7 +176,7 @@ export function applyReplacements(source: string, rules: ReplaceRule[]): ApplyRe
   }
 }
 
-/** 创建与 execute 伴生共用上下文状态的 rexecute 工具 */
+/** Create the rexecute tool, sharing context state with its companion execute */
 export function createRexecuteTool(
   state: ExecutionState,
   executeBody: (body: string, description: string, ctx?: AgentContext) => Promise<AgentToolResult>,
@@ -204,7 +205,7 @@ export function createRexecuteTool(
         (state.lastDescription ? `重试：${state.lastDescription}` : '重新执行代码')
 
       if (rules.length === 0) {
-        // 无替换规则，原样重新执行上次代码
+        // No replacement rule: re-run the last code verbatim
         const result = await executeBody(state.lastBody, description, ctx)
         return {
           ...result,

@@ -1,8 +1,10 @@
 /**
- * 群聊成员表：从名册顺序生成，供 useGroupChatBridge / GroupChatPanel 共用。
+ * Group chat member list: generated from roster order, shared by useGroupChatBridge /
+ * GroupChatPanel.
  *
- * 成员不再手工维护：内置 role 按注册顺序生成，外部智能体再按用户目录里的
- * agent.json 动态追加。新增 / 删除外部 agent 后，群聊候选会随订阅自动更新。
+ * Members are no longer maintained manually: built-in roles are generated in registration
+ * order, and external agents are appended dynamically from agent.json in the user directory.
+ * Adding / removing an external agent updates the group chat candidates via subscription.
  */
 import { AGENT_ROSTER_META, AGENT_ROSTER_ORDER, type AgentVoiceStats } from '../agent-team/agentRoster'
 import { DEFAULT_AGENT_NAME, type AgentProfileId } from '../../../agent/agentProfile'
@@ -48,7 +50,7 @@ export function groupAgentsOf({
   ]
 }
 
-/** 群聊卡片的最近消息预览：最后一条非评论串、非空消息，带发送者名字并截断 */
+/** Latest-message preview for group chat cards: the last non-comment, non-empty message, with sender name, truncated */
 export function groupPreviewOf(messages: readonly ChannelMessage[]): string {
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i]

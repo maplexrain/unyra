@@ -1,9 +1,10 @@
 /**
- * 连线**高亮层**：只画「鼠标经过」或「被选中」的那一两条边，放在卡片层之后，
- * 因此永远压在所有节点（包括抬起 / 选中态）上面。
+ * Edge **highlight layer**: draws only the one or two edges under the cursor or selected, layered
+ * after the card layer, so it always sits above every node (including lifted / selected states).
  *
- * 底图连线仍由 CanvasEdges 画在卡片下面；这里重画一遍高亮边，而不是把整张
- * 底图抬上来——否则所有普通连线都会横穿卡片。
+ * The base edges are still drawn under the cards by CanvasEdges; this redraws the highlighted edge
+ * on top instead of lifting the whole base image — otherwise every ordinary edge would run across
+ * the cards.
  */
 
 import { memo, useId } from 'react'
@@ -30,9 +31,9 @@ export interface CanvasEdgeOverlayProps {
   edgeStyle: EdgeStyle
   selectedEdge: CanvasEdge | null
   hoverEdge: CanvasEdge | null
-  /** 指针在世界坐标里的位置：沿线标签以它为分界 */
+  /** Pointer position in world coords: the in-line label splits around it. */
   hoverEdgeAt: Point | null
-  /** 按住 Ctrl：标题停在原地并可点击跳转 */
+  /** Hold Ctrl: the title stays put and can be clicked to jump. */
   edgeLabelsFrozen?: boolean
   onOpenNode?: (card: CardView) => void
   linkAt: Point | null
@@ -60,7 +61,7 @@ export const CanvasEdgeOverlay = memo(function CanvasEdgeOverlay({
   const pathPrefix = useId().replace(/:/g, '')
   if (!bounds) return null
 
-  /** 归纳行背后的真实成员没有独立卡，点击时要把它还原成一张最小卡面再打开 */
+  /** The real members behind a summary row have no standalone card; on click, restore it to a minimal card face before opening. */
   const resolveNode = (id: string): CardView | null => {
     const direct = byId.get(id)
     if (direct) return direct
@@ -119,9 +120,9 @@ export const CanvasEdgeOverlay = memo(function CanvasEdgeOverlay({
         return (
           <g key={`${edge.from}>${edge.to}-${idx}`}>
             <path id={pathId} d={d} className="topo-edge is-tree is-hot" />
-            {/* 指针停在这条线上 / 选中它：叠一层从上往下游流动的虚线，方向 = 读图方向 */}
+            {/* Pointer on this edge / selected it: overlay a dashed line flowing downstream, direction = reading direction. */}
             <path d={d} className="topo-edge-flow" />
-            {/* 鼠标作分界：上游名在左、下游名在右；textPath 让每个字贴着曲线切线坐滑梯 */}
+            {/* Mouse is the divider: upstream name on the left, downstream on the right; textPath seats each letter along the curve tangent. */}
             {projection && (upstream || downstream) && (
               <>
                 {upstream && (
@@ -168,12 +169,13 @@ export const CanvasEdgeOverlay = memo(function CanvasEdgeOverlay({
         )
       })}
 
-      {/* 跟手的那条橡皮筋：也放在最上层，拖线时不会被卡片盖住 */}
+      {/* The rubber band following the pointer: also on the topmost layer, so cards do not cover it while dragging. */}
       {linkAt && linkFrom && (() => {
         /*
-         * 归纳卡里的成员不出独立卡：linkFrom 是真实节点 uuid，byId 里没有它。
-         * 起点落到成员所属的归纳卡上，并用成员行号找那一颗菱形口；否则
-         * from 为 undefined，橡皮筋整条不渲染，看起来就是「拖不出线」。
+         * Members in a summary card have no standalone card: linkFrom is the real node uuid, which is
+         * not in byId. The origin lands on the member's summary card, and that row number locates the
+         * diamond port; otherwise from is undefined, the whole rubber band does not render, and it
+         * looks like 'cannot drag an edge out'.
          */
         const direct = byId.get(linkFrom)
         const memberOwner = direct
@@ -192,9 +194,10 @@ export const CanvasEdgeOverlay = memo(function CanvasEdgeOverlay({
           anchorFrom == null ? undefined : { from: anchorFrom },
         )
         /*
-          跟手的这条是**橡皮筋**：终点跟着指针乱跑，按「绕开卡片」去算会一路抖，
-          所以它保持老画法（出线 → 竖直 → 进线），落手之后才走真正的路由。
-        */
+         * The rubber band following the pointer is **elastic**: the endpoint chases the pointer, and
+         * routing around cards would jitter all the way, so it keeps the old drawing (out → vertical →
+         * in); real routing runs after the drop.
+         */
         const points = (edgeStyle === 'curved' ? curve : edgeElbow(curve[0], curve[3])).map((p) => ({
           x: p.x - edgeOrigin.x,
           y: p.y - edgeOrigin.y,

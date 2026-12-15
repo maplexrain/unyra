@@ -1,9 +1,11 @@
 /**
- * 全局浮动资源管理器：可拖动的窗口位置，以及四边 / 四角的尺寸缩放。
+ * Global floating resource explorer: draggable window position, and resizing along the four
+ * edges and four corners.
  *
- * 宽度 300~400 px、高度 420~1100 px；窗口不再停靠，拖 header 就能挪到任意位置。
- * 左 / 右 / 上 / 下四条边与四个角都能改尺寸：拖左、上边时对边固定，窗口不会跳位。
- * 拖动期间只写 DOM，松手才落设置。
+ * Width 300–400 px, height 420–1100 px; the window no longer docks — drag the header to move it
+ * anywhere. All four edges and four corners resize: dragging the left / top edge keeps the
+ * opposite side fixed, so the window does not jump. During drag only the DOM is written; settings
+ * are persisted on release.
  */
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -43,7 +45,7 @@ function viewport(): { w: number; h: number } {
   return { w: window.innerWidth, h: window.innerHeight }
 }
 
-/** 默认落点：贴左侧、顶栏下方留一点空（用户可拖动，位置会持久化） */
+/** Default landing: against the left edge, a little gap below the top bar (the user can drag; position persists). */
 function defaultPos(): { x: number; y: number } {
   return { x: 24, y: 72 }
 }
@@ -57,10 +59,11 @@ function clampPos(x: number, y: number): { x: number; y: number } {
 }
 
 /**
- * 由起始矩形与指针位移算出新矩形。
+ * Compute the new rectangle from the starting rectangle and pointer displacement.
  *
- * 拖西 / 北边时保持东 / 南边不动：先按**钳制后**的宽高回推 left / top，
- * 所以拖到最小尺寸后继续往外拖，窗口只会停在原地，不会整块跟着跑。
+ * Dragging the west / north edge keeps the east / south side fixed: push back left / top from the
+ * **clamped** size first, so dragging outward past the minimum size leaves the window in place
+ * instead of sliding the whole block along.
  */
 function resizeRect(d: DragState, dx: number, dy: number): Rect {
   let { startLeft: left, startTop: top, startWidth: width, startHeight: height } = d

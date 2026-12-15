@@ -1,8 +1,10 @@
 /*
- * DOCX 页签的加载层：先按二进制读原文件，再把真正的编辑器懒加载进来。
+ * Loading layer for the DOCX tab: read the original file as binary first, then lazy-load the real
+ * editor.
  *
- * 之所以不在 LocalDoc 里加一个 if：DOCX 不是文本，读、存、脏标记、外部改动都跟
- * Markdown 那套不一样；把它隔成独立页签组件，文本编辑器那边一行都不用改。
+ * Why not add an if in LocalDoc: DOCX is not text — read, persist, dirty state, and external
+ * changes all differ from the Markdown path; isolating it as a standalone tab component means the
+ * text editor side does not change a single line.
  */
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { FileWarning, Loader2, RefreshCw } from 'lucide-react'
@@ -16,15 +18,15 @@ const LazyDocxEditor = lazy(() => import('./DocxEditorRuntime'))
 export interface DocxDocViewProps {
   tabId: string
   path: string
-  /** 在眼前吗。第一次激活之后才真正挂编辑器，避免后台页签白吃内存 */
+  /** Is it in view. The editor is only mounted after the first activation, so background tabs do not waste memory. */
   active: boolean
-  /** preview = 默认只读浏览；source = 用户手动切到编辑 */
+  /** preview = read-only browse by default; source = the user switched to editing manually. */
   view: DocView
   onViewChange: (view: DocView) => void
-  /** 外部改动通知版本号：没有脏改动时自动重读 */
+  /** External-change notification version: reread automatically when there are no dirty edits. */
   tick?: number
   onToast: (message: string) => void
-  /** 文件被移走 / 删掉：与文本本地文件同一套收场 */
+  /** File moved / deleted: same teardown as text local files. */
   onMissing: () => void
 }
 
@@ -56,8 +58,8 @@ export default function DocxDocView({
   }, [onMissing])
 
   useEffect(() => {
-    // 只在当前页签可见时读；loaded 一旦有值就不再因为切回来而重读，
-    // 这样编辑器实例（含撤销栈与光标）不会被一次切页签弄丢。
+    // Read only when the current tab is visible; once loaded has a value it does not reread on switching back,
+    // so the editor instance (undo stack and caret included) is not lost on a tab switch.
     if (!active || loaded) return
     let cancelled = false
     const request = ++requestRef.current

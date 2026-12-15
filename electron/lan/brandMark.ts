@@ -1,13 +1,16 @@
 /**
- * 局域网 H5 页头那枚标志：折带（三角头 + 「U」形折回 + 圆头竖笔收尾）。
+ * The mark in the LAN H5 page header: a folded ribbon (triangular head + 'U'-shaped fold-back +
+ * rounded vertical stroke finishing it off).
  *
- * 与桌面端 `src/components/Logo.tsx`、设计源 `public/logo.svg` 是同一份几何。颜色不写死：
- * 所有渐变都以 `currentColor` 为墨（color-mix 调深浅），具体颜色由页面给——
- * `.logo-icon svg { color: var(--primary) }`，跟着这个 H5 自己的强调色走。
+ * Same geometry as the desktop `src/components/Logo.tsx` and design source `public/logo.svg`. Color
+ * is not hardcoded: every gradient uses `currentColor` as ink (color-mix adjusts lightness), and the
+ * actual color comes from the page — `.logo-icon svg { color: var(--primary) }`, following this H5's
+ * own accent color.
  *
- * 为什么单独成文件：这段标记纯粹是静态 SVG，塞回 `mobileHtml.ts` 那个已经很长的模板
- * 字符串里只会把那个文件继续推高（体积预警线 700 行）；拆出来之后「页面怎么拼」与
- * 「标志长什么样」各归各。渐变 id 统一加 `lan-` 前缀，避开同页撞名。
+ * Why a standalone file: this mark is pure static SVG; stuffing it back into the already long
+ * template string in `mobileHtml.ts` would only push that file past its size warning line (700
+ * lines). The split separates "how the page is assembled" from "what the mark looks like". Gradient
+ * ids carry the `lan-` prefix to avoid name collisions on the same page.
  */
 export const BRAND_MARK_SVG = `
         <svg viewBox="80 65 440 270" xmlns="http://www.w3.org/2000/svg">

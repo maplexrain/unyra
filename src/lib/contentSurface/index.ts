@@ -1,16 +1,22 @@
 /**
- * 内容渲染显示层（content surface）：渲染后的文字 DOM 与「这一段在源码里是哪一段」的唯一口径。
+ * The content rendering view (content surface): the single source of truth for the
+ * rendered text DOM and 'which source segment this maps to'.
  *
- * 三件事都在这里，各文件只管一件：
- * - `bind.ts`  元素 ↔ 源文区间：渲染后遍历文字节点、按顺序归位，把区间写到每个元素上；
- *              选区 → 区间也只读这份索引（公式、代码、跨段选择都不必各自猜）。
- * - `doc.ts`   Markdown / TeX / Typst 正文的选区 → SurfaceSelection（词条、锚点、既有标注）。
- * - `pdf.ts`   pdf.js 文字层的页文字流与区间；选区 → 页码 + 页内矩形 + 页内字符区间。
+ * Three concerns live here, one per file:
+ * - `bind.ts`  element ↔ source range: after rendering, walk text nodes and place them in
+ *   order, writing the range onto each element; selection → range also reads only this
+ *   index (formulas, code, cross-segment selections needn't guess on their own).
+ * - `doc.ts`   Markdown / TeX / Typst body selection → SurfaceSelection (terms, anchors,
+ *   existing annotations).
+ * - `pdf.ts`   pdf.js text-layer page text flow and ranges; selection → page number +
+ *   in-page rectangle + in-page character range.
  *
- * 这一层**不改正文**：额外信息（标记 / 了解 / 注解）在渲染完之后挂上去（文档页走
- * lib/annotation 的包裹式渲染，PDF 走页内矩形覆盖层），源文一个字符也不动；
- * `extras.ts` 把「挂额外信息 → 绑区间」的顺序收成一处，免得各处自己排错序。
- * 上层的选词菜单、注解写入、分栏跟随只消费这里的区间，不各自去 `indexOf`。
+ * This layer does not modify the body: extras (marks / 'got it' / annotations) are
+ * attached after rendering (document pages use the wrapping renderers from
+ * lib/annotation; PDFs use an in-page rectangle overlay), and no source character is
+ * touched; `extras.ts` collects the 'attach extras → bind ranges' order in one place so
+ * callers don't get it wrong. The word menu, annotation writing, and two-pane follow
+ * only consume the ranges here instead of calling `indexOf` themselves.
  */
 export { bindTextRanges, markSurface, nearestSurface, selectionSpan, surfaceSpanAt, surfaceTextOf } from './bind'
 export type { SurfaceKind, SurfaceSpan } from './bind'

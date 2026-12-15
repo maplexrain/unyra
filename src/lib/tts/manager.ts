@@ -1,11 +1,14 @@
 /**
- * TTS 适配器统一管理器 (TTSAdapterManager)
+ * Unified TTS adapter manager (TTSAdapterManager).
  *
- * 职责：
- * 1. 集中注册与管理所有 TTS 适配器（系统原生、云端 API、本地离线模型等）；
- * 2. 统一调度全局唯一的音频播放通道，防止多段声音同时发声冲突；
- * 3. 维护全局播放状态（播放中、暂停、停止、当前文本、语速），并通过订阅机制向 UI 响应式推送；
- * 4. 提供 React 专属 Hook `useTTS()` 供组件一键消费。
+ * Responsibilities:
+ * 1. Register and manage all TTS adapters centrally (system native, cloud API, local offline
+ *    model, etc.);
+ * 2. Schedule the single global audio playback channel, preventing conflicting sounds at
+ *    once;
+ * 3. Maintain global playback state (playing, paused, stopped, current text, rate) and push
+ *    it reactively to the UI through the subscription mechanism;
+ * 4. Provide the React hook `useTTS()` for components to consume in one step.
  */
 
 import { useSyncExternalStore } from 'react'
@@ -38,12 +41,12 @@ export class TTSAdapterManager {
   }
 
   constructor() {
-    // 1. 注册核心基础适配器：系统原生（Web Speech）+ 模型能力（DeepSeek / 本地适配器）
+    // 1. Register core base adapters: system native (Web Speech) + model capability (DeepSeek / local adapter)
     this.registerAdapter(new WebSpeechAdapter())
     this.registerAdapter(new ModelCapsTTSAdapter())
 
-    // 2. 恢复语速偏好（激活适配器不存 localStorage——它由「设置 → 模型 → 能力接入」
-    //    的 TTS 配置派生，见 getActiveAdapter；两处来源会互相打架）
+    // 2. Restore the rate preference (the active adapter does not store localStorage — it derives from 'Settings → Model → Capability integration'
+    //    TTS config, see getActiveAdapter; the two sources would conflict)
     try {
       const savedRate = localStorage.getItem(STORAGE_RATE)
       if (savedRate) {
@@ -58,26 +61,27 @@ export class TTSAdapterManager {
     this.updateSnapshot()
   }
 
-  /** 注册新的 TTS 适配器（统一管理入口） */
+  /** Register a new TTS adapter (unified management entry) */
   registerAdapter(adapter: TTSAdapter): void {
     this.adapters.set(adapter.id, adapter)
     this.notify()
   }
 
-  /** 获取所有已登记的适配器 */
+  /** Get all registered adapters */
   getAdapters(): TTSAdapter[] {
     return Array.from(this.adapters.values())
   }
 
-  /** 获取指定适配器 */
+  /** Get the given adapter */
   getAdapter(id: string): TTSAdapter | undefined {
     return this.adapters.get(id)
   }
 
   /**
-   * 当前激活的适配器：**由能力配置派生**（设置 → 模型 → 能力接入的 TTS 项）——
-   * system/关闭走系统原生，DeepSeek/本地走模型能力适配器。适配器选择不再有
-   * localStorage 第二份状态，能力页改完立刻生效。
+   * The active adapter: **derived from capability config** (the TTS item in Settings → Model →
+   * Capability integration) — system/off uses the native system one, DeepSeek/local uses the
+   * model capability adapter. Adapter choice no longer has a second localStorage copy;
+   * changes to the capability page take effect immediately.
    */
   getActiveAdapter(): TTSAdapter {
     const mode = ttsModeOf()
@@ -87,12 +91,12 @@ export class TTSAdapterManager {
     return this.adapters.get('web-speech')!
   }
 
-  /** 获取当前全局播放语速 */
+  /** Get the current global playback rate */
   getRate(): number {
     return this.rate
   }
 
-  /** 设置全局播放语速 */
+  /** Set the global playback rate */
   setRate(newRate: number): void {
     const clamped = Math.max(0.5, Math.min(2.0, Number(newRate.toFixed(2))))
     this.rate = clamped
@@ -102,23 +106,23 @@ export class TTSAdapterManager {
     this.notify()
   }
 
-  /** 获取当前可用音色列表 */
+  /** Get the currently available voice list */
   async getVoices(): Promise<TTSVoice[]> {
     const adapter = this.getActiveAdapter()
     return adapter.getVoices()
   }
 
-  /** 发起朗读 */
+  /** Start reading aloud */
   async speak(text: string, options?: TTSSpeakOptions): Promise<void> {
     const adapter = this.getActiveAdapter()
 
-    // 若当前正在朗读相同文本，则视为停止动作
+    // If the same text is already being read, treat it as a stop action
     if (this.playbackState === 'playing' && this.currentText === text) {
       this.stop()
       return
     }
 
-    // 切换前先完全停止已有播放
+    // Fully stop existing playback before switching
     this.stop()
 
     this.currentText = text
@@ -195,7 +199,7 @@ export class TTSAdapterManager {
     }
   }
 
-  /** 获取当前状态快照（用于 useSyncExternalStore，引用稳定） */
+  /** Get the current state snapshot (for useSyncExternalStore, stable reference) */
   getSnapshot = (): TTSStateSnapshot => {
     return this.snapshot
   }
@@ -226,10 +230,10 @@ export class TTSAdapterManager {
   }
 }
 
-/** 全局单例管理器 */
+/** Global singleton manager */
 export const ttsManager = new TTSAdapterManager()
 
-/** React 响应式 Hook */
+/** React reactive hook */
 export function useTTS(): TTSStateSnapshot & {
   manager: TTSAdapterManager
   speak: (text: string, options?: TTSSpeakOptions) => Promise<void>

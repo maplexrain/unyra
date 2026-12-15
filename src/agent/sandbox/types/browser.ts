@@ -1,26 +1,28 @@
 /**
- * 这个文件负责什么：沙箱类型契约的 **browser（智能体浏览器）** 组——页签快照、页面读取、
- * DOM 交互与截图等各方法的入参/返回，以及宿主实现 BrowserOps（见 learn/web/browserOps）。
- * 原先与其它组同写在 src/agent/sandbox/types.ts，按 API 能力组拆到这里；形状逐字未动，
- * 对外一律经门面 src/agent/sandbox/types.ts 原样转出，调用方 import 路径不变。
+ * What this file owns: the sandbox type contract's **browser (agent browser)** group — tab
+ * snapshots, page reads, DOM interactions and screenshots, each method's args/returns, plus the
+ * host implementation BrowserOps (see learn/web/browserOps).
+ * It was split out of src/agent/sandbox/types.ts by API capability group. Shapes are unchanged
+ * and everything is re-exported verbatim through the src/agent/sandbox/types.ts facade, so
+ * callers keep their import paths.
  */
 
-/** browser.tabs 的元素：一枚存活的浏览器页签（普通用户页签或 agent 作用域页签）快照 */
+/** Element of browser.tabs: a snapshot of one live browser tab (an ordinary user tab or an agent-scoped tab) */
 export interface BrowserTabInfo {
   tabId: string
   url: string
   title: string
   active: boolean
-  /** 页签所在文档分组的 id（agent 页签也真实落在某一格里） */
+  /** Id of the document group the tab belongs to (an agent tab also really lives in some grid cell) */
   group: string
-  /** 来源标识：文件节点 / 用户主动新开 / 智能体自己的浏览器页签 */
+  /** Source marker: file node / user-opened / the agent's own browser tab */
   source?: 'fileNode' | 'user' | 'agent'
-  /** source=agent 时的作用域标识（agent id） */
+  /** Scope id when source=agent (agent id) */
   agentId?: string
   fileNodeId?: string
   fileNodeTitle?: string
   goalId?: string
-  /** 旧版后台会话的状态字段；文档页签模型下落成页签后不再产生 */
+  /** State field of the old backend session; no longer produced after the document tab model lands as a tab */
   phase?: string
   control?: 'agent' | 'user' | 'paused'
   currentAction?: string
@@ -200,19 +202,19 @@ export interface BrowserWaitForResult {
 }
 
 export interface BrowserToImageOpts {
-  /** 是否自动隔离/隐藏遮挡在目标元素上方的悬浮遮罩、吸顶栏与弹窗（默认 true） */
+  /** Whether to auto-isolate/hide floating overlays, sticky headers, and modals covering the target element (default true) */
   isolate?: boolean
-  /** 是否截取长内容的完整高度（如超长文章自动分段滚动并无缝拼接为长图，默认 true） */
+  /** Whether to capture the full height of long content (e.g. an overlong article auto-scrolled in segments and seamlessly stitched into a long image, default true) */
   full?: boolean
-  /** 截图周边留白边距（像素，默认 0） */
+  /** Surrounding whitespace margin for the screenshot (pixels, default 0) */
   padding?: number
-  /** 长图拼接最大总高度限制（默认 16000px，防止无限滚动页面爆内存） */
+  /** Max total height cap for the stitched long image (default 16000px, preventing infinite-scroll pages from blowing up memory) */
   maxHeight?: number
-  /** 图片保存名称（默认 'DOM元素截图' 或元素描述） */
+  /** Image save name (default 'DOM element screenshot' or the element description) */
   name?: string
-  /** 导出格式（默认 'png'） */
+  /** Export format (default 'png') */
   format?: 'png' | 'jpeg'
-  /** JPEG 质量（1-100，仅 format 为 jpeg 时生效） */
+  /** JPEG quality (1-100, only applies when format is jpeg) */
   quality?: number
 }
 
@@ -231,17 +233,17 @@ export interface BrowserToImageResult {
 }
 
 export interface BrowserScreenshotOpts {
-  /** 可选：指定截取目标 DOM 元素（ID 或选择器）；若提供则自动按 DOM 元素转长图处理 */
+  /** Optional: specify the target DOM element to capture (ID or selector); if given, auto-handle as a long image from that DOM element */
   target?: BrowserTarget
-  /** 是否隔离遮挡物（仅指定 target 时生效，默认 true） */
+  /** Whether to isolate occluders (only applies when target is specified, default true) */
   isolate?: boolean
-  /** 是否截取元素完整高度（默认 true） */
+  /** Whether to capture the element's full height (default true) */
   full?: boolean
-  /** 截图周边留白边距（像素，默认 0） */
+  /** Surrounding whitespace margin (pixels, default 0) */
   padding?: number
-  /** 长图拼接最大总高度限制（默认 16000px） */
+  /** Max total height cap for the stitched long image (default 16000px) */
   maxHeight?: number
-  /** 自定义名称 */
+  /** Custom name */
   name?: string
   path?: string
 }
@@ -257,7 +259,7 @@ export interface BrowserScreenshotResult {
 }
 
 export interface BrowserToMarkdownOpts {
-  /** 可选：直接将转换后的 Markdown 写入指定工作区文件（如 '@workspace/article.md' 或外部绝对路径），回执仅回字符数与行数，避免大量文本冲击上下文 */
+  /** Optional: write the converted Markdown directly to a given workspace file (e.g. '@workspace/article.md' or an external absolute path); the receipt returns only char and line counts, keeping large text from flooding context */
   saveTo?: string
   maxChars?: number
 }
@@ -281,7 +283,7 @@ export interface BrowserToMarkdownResult {
 }
 
 export interface BrowserEvalOpts {
-  /** 可选：将代码执行结果直接写入指定文件（如 '@workspace/result.json'），回执仅回字符数与行数，避免大量文本冲击上下文 */
+  /** Optional: write the code execution result directly to a given file (e.g. '@workspace/result.json'); the receipt returns only char and line counts, keeping large text from flooding context */
   saveTo?: string
 }
 
@@ -298,49 +300,50 @@ export interface BrowserEvalResult {
 }
 
 /**
- * 智能体浏览器（browser.*）的宿主实现（见 learn/web/browserOps）。
- * agent 模式下它管理的是**文档区页签栏里属于本 agent 作用域的网页页签**：
- * 与用户网页页签共用 TabRef / WebView，只以 owner + agentId 隔离；
- * 涵盖生命周期（open / tabs / activate / close）与基础读写（index / text / inspect / click / fill / type / press / scroll / query / waitFor / screenshot / eval）。
+ * Host implementation of the agent browser (browser.*) (see learn/web/browserOps).
+ * In agent mode it manages **web tabs in this agent's scope within the document-area tab bar**:
+ * shares TabRef / WebView with user web tabs, isolated only by owner + agentId;
+ * covers lifecycle (open / tabs / activate / close) and basic read-write
+ * (index / text / inspect / click / fill / type / press / scroll / query / waitFor / screenshot / eval).
  */
 export interface BrowserOps {
-  /** 在本 agent 作用域开一枚网页页签（纯关键词当搜索词）；回 tabId，登在副栏或静默落栏 */
+  /** Open one web tab in this agent's scope (a bare keyword is used as the search term); returns tabId, docked in the side panel or landed silently */
   open(url: string): Promise<{ tabId: string; sessionId?: string; url: string; note?: string }>
-  /** 存活页签（信封 { tabs }——同组接口一致，别回裸数组） */
+  /** Live tabs (envelope { tabs } — same interface shape across the group, do not return a bare array) */
   tabs(): { tabs: BrowserTabInfo[] }
-  /** 把本作用域某枚页签记为活动页签；不改变文档区当前激活页签 */
+  /** Mark one tab in this scope as the active tab; does not change the document area's current active tab */
   activate(tabId: string): { ok: true }
-  /** 关掉本 agent 作用域的页签（不弹确认）；给数组就批量关；绝不关闭用户网页页签 */
+  /** Close tabs in this agent's scope (no confirm prompt); an array closes in batch; never close a user web tab */
   close(tabId: string | string[]): { ok: true }
-  /** 获取当前页面的压缩语义索引大纲（含 [id] 编号与 Shadow DOM 穿透） */
+  /** Get the compressed semantic outline of the current page (with [id] numbering and Shadow DOM piercing) */
   index(tabId?: string, opts?: BrowserIndexOpts): Promise<BrowserIndexResult>
-  /** 深入读取折叠正文或指定节点的文本（支持长文分段） */
+  /** Read collapsed body or a given node's text in depth (supports long text in segments) */
   text(tabId: string | undefined, target: BrowserTarget, opts?: BrowserTextOpts): Promise<BrowserTextResult>
-  /** 探测指定节点的详细属性（tag, value, placeholder, href, checked, rect 等，支持 nth 选择器） */
+  /** Probe a given node's detailed attributes (tag, value, placeholder, href, checked, rect, etc.; supports nth selectors) */
   inspect(tabId: string | undefined, target: BrowserTarget, opts?: BrowserInspectOpts): Promise<BrowserInspectResult>
-  /** 自动滚到视口并智能点击指定节点 */
+  /** Auto-scroll into view and smart-click a given node */
   click(tabId: string | undefined, target: BrowserTarget, opts?: BrowserClickOpts): Promise<BrowserClickResult>
-  /** 智能输入文字（支持受控组件、原生组件与富文本框，自带写入自检 readback 防假阳性） */
+  /** Smart text input (supports controlled components, native components, and rich text boxes; self-checking readback prevents false positives) */
   fill(tabId: string | undefined, target: BrowserTarget, text: string, opts?: BrowserFillOpts): Promise<BrowserFillResult>
-  /** 逐字符按键仿真与 IME 模拟输入（为 B 站、知乎等 Shadow DOM 复杂富文本框量身定制的健壮输入通道） */
+  /** Per-character key simulation and IME input emulation (a robust input channel tailored for Bilibili, Zhihu, and other Shadow DOM complex rich text boxes) */
   type(tabId: string | undefined, target: BrowserTarget, text: string, opts?: BrowserTypeOpts): Promise<BrowserTypeResult>
-  /** 模拟键盘按键（Enter, Escape, Tab, ArrowDown 等） */
+  /** Simulate a keyboard key (Enter, Escape, Tab, ArrowDown, etc.) */
   press(tabId: string | undefined, key: string, target?: BrowserTarget): Promise<BrowserPressResult>
-  /** 滚动页面或指定局部容器 */
+  /** Scroll the page or a given local container */
   scroll(tabId?: string, opts?: BrowserScrollOpts): Promise<BrowserScrollResult>
-  /** 跨 Shadow DOM 全域检索选择器并返回匹配候选清单（每项带 [id]、text、href、rect、visible 等） */
+  /** Retrieve a selector across the whole Shadow DOM and return matching candidates (each with [id], text, href, rect, visible, etc.) */
   query(tabId: string | undefined, selector: string, opts?: BrowserQueryOpts): Promise<BrowserQueryResult>
-  /** 智能等待选择器节点或指定文本出现（解决异步加载盲等硬等问题） */
+  /** Smart-wait for a selector node or given text to appear (solves the blind hard-wait problem with async loading) */
   waitFor(tabId: string | undefined, targetOrText: string, opts?: BrowserWaitForOpts): Promise<BrowserWaitForResult>
-  /** 截取当前网页视图并存入静态资源库，返回图片 moji:static 访问地址 */
+  /** Capture the current web view and save it to the static asset library, returning the image's moji:static access address */
   screenshot(tabId?: string, opts?: BrowserScreenshotOpts): Promise<BrowserScreenshotResult>
-  /** 将指定 DOM 元素（ID 或选择器，穿透 Shadow DOM）转为图片存入资源库；自动消除遮挡层，支持超长文章长图无缝拼接 */
+  /** Convert a given DOM element (ID or selector, Shadow DOM piercing) to an image saved in the asset library; auto-removes occluding layers, supports seamless long-image stitching for overlong articles */
   toImage(tabId: string | undefined, target: BrowserTarget, opts?: BrowserToImageOpts): Promise<BrowserToImageResult>
-  /** 别名：elementImage / elementScreenshot 同步支持 */
+  /** Alias: elementImage / elementScreenshot supported in sync */
   elementImage?: (tabId: string | undefined, target: BrowserTarget, opts?: BrowserToImageOpts) => Promise<BrowserToImageResult>
   elementScreenshot?: (tabId: string | undefined, target: BrowserTarget, opts?: BrowserToImageOpts) => Promise<BrowserToImageResult>
-  /** 在访客页面上下文中安全执行受控代码并返回 JSON（只读/枚举/透视终极保底武器） */
-  /** 将指定 DOM 元素（ID 或选择器，穿透 Shadow DOM）转换为 Markdown 格式文本，尽可能保留图片、公式、表格、排版；支持 saveTo 落盘 */
+  /** Safely execute controlled code in the visitor page context and return JSON (read-only/enumeration/inspection ultimate fallback weapon) */
+  /** Convert a given DOM element (ID or selector, Shadow DOM piercing) to Markdown text, preserving images, formulas, tables, and layout as much as possible; supports saveTo for disk write */
   toMarkdown(tabId?: string, target?: BrowserTarget, opts?: BrowserToMarkdownOpts): Promise<BrowserToMarkdownResult>
   eval(tabId: string | undefined, code: string, opts?: BrowserEvalOpts): Promise<BrowserEvalResult>
 }

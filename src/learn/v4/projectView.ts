@@ -1,6 +1,6 @@
 /**
- * 项目节点的 V4 只读视图：`project` 节点是唯一实体，
- * 旧 `store.projects` 池已删除；这里一律从 V4 单节点表读。
+ * Read-only V4 view of project nodes: the `project` node is the only entity; the old
+ * `store.projects` pool is gone; everything here reads from the V4 single-node table.
  */
 import type { LearnStore, ProjectNodeEntity, ProjectPathKind } from '../types'
 import { getNode, getNodesByKind } from './selectors'
@@ -55,7 +55,7 @@ export function projectsOf(store: LearnStore, goalId: string): ProjectNodeEntity
 function goalDirSeg(store: LearnStore, goalId: string): string | null {
   const goal = store.goals.find((g) => g.id === goalId)
   if (!goal) return null
-  // 旧目标兼容旧根文档目录；新目标（rootNodeId=null）按目标名，目标就是工作区。
+  // Legacy goals keep the old root document directory; new goals (rootNodeId=null) use the goal name, and the goal is the workspace.
   const legacyRoot = goal.rootNodeId ? getNode(store, goal.rootNodeId) : null
   return sanitizeSegment(legacyRoot?.title || goal.title || goal.question || '未命名目标')
 }
@@ -83,7 +83,7 @@ export function resolveProjectRoot(store: LearnStore, entity: ProjectNodeEntity)
     const withUser = userPath(ref.path)
     return withUser ? storageAbsPath(withUser) : null
   }
-  // 裸相对路径仍按旧 docs 布局解析：老项目目录还在那里，不能一刀切改根
+  // Bare relative paths still resolve under the old docs layout: legacy project directories are still there, so the root cannot be changed all at once.
   if (entity.pathKind === 'absolute') return raw
   const seg = goalDirSeg(store, entity.goalId)
   if (!seg) return null

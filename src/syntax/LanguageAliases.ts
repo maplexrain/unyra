@@ -1,27 +1,29 @@
 /**
- * 代码块语言的识别：**Markdown 围栏里写的那个词 → languageId**。
+ * Code-block language recognition: **the word written in the Markdown fence → languageId**.
  *
- * 这一层是纯数据 + 纯函数，不认识 TextMate、也不认识 DOM——好处是它能被单测直接钉住，
- * 而「怎么把这些语法加载进来」是另一件事（见 GrammarRegistry）。
+ * This layer is pure data + pure functions; it knows neither TextMate nor the DOM — the payoff
+ * is that it can be pinned by unit tests, while 'how these grammars are loaded' is a separate
+ * concern (see GrammarRegistry).
  *
- * 里面那张表就是「支持哪些语言」的**唯一真值**：
- * - `id`：我们内部用的 languageId，也等于 @shikijs/langs 的模块名；
- * - `scope`：TextMate 的 scopeName（`source.js` 这种）。vscode-textmate 只认它，
- *   语法之间互相 include 时用的也是它；
- * - `aliases`：围栏里可能写的别的写法（js / ts / py / bash…）。
+ * The table here is the **single source of truth** for 'which languages are supported':
+ * - `id`: our internal languageId, also the @shikijs/langs module name;
+ * - `scope`: the TextMate scopeName (like `source.js`). vscode-textmate recognizes only this,
+ *   and grammars include each other by it too;
+ * - `aliases`: other spellings that may appear in the fence (js / ts / py / bash ...).
  *
- * 加一门语言＝在这里加一行 + 在 GrammarRegistry 的加载表里加一行（少哪一边，
- * 用例 tests/syntax.test.ts 会当场点出来）。语法本体来自 @shikijs/langs —— 那里面
- * 就是 VS Code 生态里那份 TextMate 语法，转换成了 ESM，**不需要自己写正则**。
+ * Adding a language = add a row here + add a row in GrammarRegistry's load table (missing
+ * either side is caught immediately by tests/syntax.test.ts). The grammar itself comes from
+ * @shikijs/langs — the VS Code ecosystem's TextMate grammars converted to ESM; **no regex needs
+ * to be written by hand**.
  */
 
 export interface LanguageDef {
   id: string
-  /** TextMate 的 scopeName，vscode-textmate 认这个 */
+  /** TextMate scopeName; vscode-textmate recognizes this */
   scope: string
-  /** 给人看的名字（设置页/将来的语言标签用） */
+  /** Human-readable name (for the settings page / future language labels) */
   name: string
-  /** 围栏里可能写的其它写法 */
+  /** Other spellings that may appear in the fence */
   aliases: string[]
 }
 
@@ -68,7 +70,7 @@ export const LANGUAGES: LanguageDef[] = [
   { id: 'graphql', scope: 'source.graphql', name: 'GraphQL', aliases: ['gql'] },
 ]
 
-/** id / scopeName / 别名 → languageId。查表用一张扁平的表，别名大小写不敏感 */
+/** id / scopeName / alias → languageId. Lookup uses one flat table; aliases are case-insensitive */
 const BY_NAME = new Map<string, string>()
 for (const lang of LANGUAGES) {
   BY_NAME.set(lang.id.toLowerCase(), lang.id)
@@ -76,14 +78,16 @@ for (const lang of LANGUAGES) {
   for (const alias of lang.aliases) BY_NAME.set(alias.toLowerCase(), lang.id)
 }
 
-/** scopeName → languageId（语法之间 include 时给 GrammarRegistry 用） */
+/** scopeName → languageId (used by GrammarRegistry when grammars include each other) */
 const BY_SCOPE = new Map(LANGUAGES.map((l) => [l.scope.toLowerCase(), l.id]))
 
 /**
- * 围栏里的语言标记 → languageId。**认不出来一律给 null**（按纯文本处理）。
+ * Language tag in the fence → languageId. **Unrecognized resolves to null** (treated as plain
+ * text).
  *
- * 为什么不做语言猜测：猜错比不高亮更糟——把一段 Python 按 JavaScript 染，
- * 得到的是看着像模像样、其实全错的颜色。没写语言就当纯文本，这是明说的规矩。
+ * Why no language guessing: a wrong guess is worse than no highlight — dyeing a Python snippet
+ * as JavaScript yields colors that look plausible but are all wrong. An unlabeled snippet is
+ * treated as plain text; this rule is stated explicitly.
  */
 export function resolveLanguageId(raw: string | null | undefined): string | null {
   if (!raw) return null
@@ -92,16 +96,16 @@ export function resolveLanguageId(raw: string | null | undefined): string | null
   return BY_NAME.get(key) ?? null
 }
 
-/** scopeName → languageId；不认识给 null（embedded 语法找上门时用） */
+/** scopeName → languageId; null when unrecognized (used when an embedded grammar looks us up) */
 export function languageIdForScope(scope: string): string | null {
   return BY_SCOPE.get(scope.trim().toLowerCase()) ?? null
 }
 
-/** 给人看的语言名；认不出来就把原文还回去 */
+/** Human-readable language name; the original tag is returned when unrecognized */
 export function languageName(languageId: string | null): string {
   if (!languageId) return '纯文本'
   return LANGUAGES.find((l) => l.id === languageId)?.name ?? languageId
 }
 
-/** 支持的语言有多少门（设置页/文档里报数用） */
+/** How many languages are supported (for counts on the settings page / docs) */
 export const languageCount = (): number => LANGUAGES.length

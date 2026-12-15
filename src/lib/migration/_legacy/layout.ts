@@ -1,5 +1,5 @@
 // @ts-nocheck
-/** 这个文件负责什么：教学文档在磁盘上的布局——目录常量与目录树（nodeLayout）都归它，files 与 static 的共同下游（环就断在这里）。布局的完整说明见 files.ts 顶部。 */
+/** What this file owns: on-disk layout of teaching docs — directory constants and the directory tree (nodeLayout); common downstream of files and static (the cycle breaks here). Full layout notes are at the top of files.ts. */
 
 import type { LearnStore } from './types'
 import { allocate, sanitizeSegment } from './segments'
@@ -7,48 +7,50 @@ import { allocate, sanitizeSegment } from './segments'
 export const DOCS_DIR = 'docs'
 
 /**
- * 目标目录里两个**放二进制**的子目录。
+ * The two subdirectories under the goal directory that hold **binary** assets.
  *
- * 它们不参与文本通道的差异比对（见 diffDocs）：文件本体是二进制或用户的工作文件，
- * 由 learn/static、learn/images 与工作区直接写盘。因此改名/删目录时必须单独照顾，
- * 否则「旧目录整个删掉」会连它们一起销毁（见 assetMoves）。
+ * They do not participate in text-channel diff comparison (see diffDocs): file bodies are binary or
+ * user work files, written directly to disk by learn/static, learn/images and the workspace. So
+ * renaming / deleting directories must handle them separately, otherwise 'delete the old directory
+ * whole' would destroy them too (see assetMoves).
  *
- * 目录名与清单名在这里定义、由 learn/static 反向引用：磁盘布局归这个模块说话。
- * 更要紧的是**别在顶层去读循环依赖那一侧的值**——files ↔ static 是互相 import 的，
- * 谁先求值取决于打包器与入口顺序，读到未初始化的绑定就是一次启动即崩的 TDZ。
+ * Directory names and list names are defined here and referenced back by learn/static: this module
+ * speaks for the disk layout. More important: **do not read values from the other side of the cycle
+ * at the top level** — files ↔ static import each other; which evaluates first depends on the bundler
+ * and entry order, and reading an uninitialized binding is a startup-crash TDZ.
  */
 export const IMAGES_DIR = 'images'
 export const STATIC_DIR = 'static'
 export const FILES_DIR = 'files'
-/** 节点目录里放**真实工作文件**的子目录（见 learn/workspace）：不进文档解析、随目录搬家 */
+/** Subdirectory holding **real work files** inside a node directory (see learn/workspace): not parsed into the document, moves with the directory */
 export const WORKSPACE_DIR = 'workspace'
 export const MANIFEST_FILE = 'manifest.json'
 export const ASSET_DIRS = [STATIC_DIR, IMAGES_DIR, WORKSPACE_DIR, FILES_DIR] as const
 
-/** 一个节点落在磁盘上的位置 */
+/** Where one node lands on disk */
 export interface NodeLayout {
-  /** 目录分段（含目标那一层），如 ['微积分', '极限'] */
+  /** Directory segments (including the goal level), e.g. ['goal', 'limit'] */
   dir: string[]
-  /** 这个节点在该目录里的文件名前缀（= dir 的最后一段） */
+  /** Filename prefix of this node in that directory (= last segment of dir) */
   base: string
   goalId: string
 }
 
-/** 笔记目录的后缀：一个节点的笔记全在 `{节点}.notes/` 下 */
+/** Notes directory suffix: a node's notes all live under `{node}.notes/` */
 export const NOTES_SUFFIX = '.notes'
 
 /**
- * 节点 → 磁盘位置。
+ * Node → disk location.
  *
- * 单独抽出来是因为它有两个调用方：写盘（buildDocs）与「在资源管理器中打开节点」。
- * 两边各推导一遍的话，规则一改就会有一边指到不存在的路径上——用户点开的是
- * 一个「找不到文件」的提示框，而不是他刚写的那篇文档。
+ * Pulled out on its own because it has two callers: writing to disk (buildDocs) and 'open node in
+ * explorer'. If each side derived it once, a rule change would leave one side pointing at a
+ * non-existent path — the user opens a 'file not found' prompt instead of the document they just wrote.
  */
 export function nodeLayout(store: LearnStore): Map<string, NodeLayout> {
   const layout = new Map<string, NodeLayout>()
   const byId = new Map(store.nodes.map((n) => [n.id, n]))
 
-  // 前置边按来源分组：from 依赖 to，也就是 from 的下一层是 to
+  // Precedence edges grouped by source: from depends on to, i.e. from's next level is to
   const prereqs = new Map<string, string[]>()
   for (const e of store.edges) {
     const pl = prereqs.get(e.from)
@@ -62,7 +64,7 @@ export function nodeLayout(store: LearnStore): Map<string, NodeLayout> {
     const goalNodes = store.nodes.filter((n) => n.goalId === goal.id)
     if (!goalNodes.length) continue
 
-    // 目标命名空间下的预留文件与目录名
+    // Reserved file and directory names under the goal namespace
     const baseUsed = () =>
       new Set<string>([
         goalSeg.toLowerCase(),
@@ -94,15 +96,15 @@ export function nodeLayout(store: LearnStore): Map<string, NodeLayout> {
       continue
     }
 
-    // 从根沿前置边 BFS：先到先得，保留确定且稳定的段名分配顺序
+    // BFS from the root along precedence edges: first come first served, keeping the deterministic, stable segment-name assignment order
     const order: string[] = []
     const seen = new Set<string>([root.id])
     const queue: string[] = [root.id]
     /**
-     * 下标游标，不是 queue.shift()：shift 每取一个都要把整条队列往前搬一格，
-     * 整棵树遍历因此是 O(N²)——而每次保存都会走一遍这里（见 buildDocs）。
-     * 队列只增不减（下面 push），`i < queue.length` 每轮重读长度，
-     * 取出顺序与「同层先来后到」和 shift 版逐个一致。
+     * Index cursor, not queue.shift(): shift moves the whole queue forward one slot per take, making
+     * the whole tree traversal O(N²) — and every save walks here once (see buildDocs).
+     * The queue only grows (push below); `i < queue.length` re-reads the length each round, and take
+     * order matches the shift version one by one for 'same level, first come first served'.
      */
     for (let i = 0; i < queue.length; i++) {
       const cur = queue[i]
@@ -110,24 +112,24 @@ export function nodeLayout(store: LearnStore): Map<string, NodeLayout> {
       for (const pid of prereqs.get(cur) ?? []) {
         if (seen.has(pid)) continue
         const pn = byId.get(pid)
-        // 跨目标的依赖不进这棵树：目录只表达「这个目标里的层级」
+        // Cross-goal dependencies do not enter this tree: a directory expresses only 'the hierarchy inside this goal'
         if (!pn || pn.goalId !== goal.id) continue
         seen.add(pid)
         queue.push(pid)
       }
     }
-    // 从根走不到的节点（父节点被删过之类）：挂在目标目录下，别让它消失
+    // Nodes unreachable from the root (parent deleted once, etc.): hang them under the goal directory, do not let them disappear
     for (const orphan of store.nodes.filter((n) => n.goalId === goal.id && !seen.has(n.id))) {
       seen.add(orphan.id)
       order.push(orphan.id)
     }
 
-    // 根节点落在目标目录下：dir: [goalSeg], base: goalSeg
+    // Root node lands in the goal directory: dir: [goalSeg], base: goalSeg
     layout.set(root.id, { dir: [goalSeg], base: goalSeg, goalId: goal.id })
 
-    // 其余所有非根节点全部平铺在目标目录下的一级子目录：
+    // Every other non-root node is flattened into one level of subdirectories under the goal directory:
     // dir: [goalSeg, seg], base: seg
-    // 解耦架构：拓扑图中节点间增删边或重构父子层级，节点物理目录永远在 docs/{goalSeg}/{seg}，不随图的拓扑深层嵌套改变
+    // Decoupled architecture: when edges between nodes are added/removed or the parent-child hierarchy is restructured in the topology graph, the node's physical directory always stays at docs/{goalSeg}/{seg}, unchanged by graph topology depth nesting
     const used = baseUsed()
     for (const id of order) {
       if (id === root.id) continue

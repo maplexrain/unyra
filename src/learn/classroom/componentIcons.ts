@@ -1,9 +1,9 @@
 /**
- * 课堂内置 SVG 图标库与 DOM 辅助函数 (componentIcons.ts)
- * 从 components.ts 拆出，保持模块简洁可读。
+ * Built-in classroom SVG icon library and DOM helpers (componentIcons.ts).
+ * Split out of components.ts to keep the module small and readable.
  */
 
-/** 内置精致线性 SVG 图标集（纯内联矢量，1.85px 线宽，适配高分辨 16:9 舞台） */
+/** Built-in refined line SVG icon set (pure inline vector, 1.85px stroke width, adapted for the high-resolution 16:9 stage) */
 export const CLASSROOM_ICONS: Record<string, string> = {
   sparkles:
     '<svg class="comp-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>',
@@ -46,7 +46,7 @@ export const CLASSROOM_ICONS: Record<string, string> = {
 export const CHEVRON_ARROW_SVG =
   '<svg class="pipeline-arrow-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>'
 
-/** HTML 属性安全转义 */
+/** Safe HTML attribute escaping */
 export function escapeAttr(val: string): string {
   return val
     .replace(/&/g, '&amp;')
@@ -55,14 +55,14 @@ export function escapeAttr(val: string): string {
     .replace(/>/g, '&gt;')
 }
 
-/** 辅助：将 HTML 字符串转换成实体 DOM 节点 */
+/** Helper: convert an HTML string into real DOM nodes */
 export function htmlToElement(html: string): Element {
   const container = document.createElement('div')
   container.innerHTML = html.trim()
   return container.firstElementChild || document.createElement('div')
 }
 
-/** 提取并透传元素上的基础通用属性 (id, data-hidden, anim/data-anim, sfx/data-sfx, class, style) */
+/** Extract and pass through the basic common attributes on an element (id, data-hidden, anim/data-anim, sfx/data-sfx, class, style) */
 export function getCommonAttributes(
   el: Element,
   extraClasses: string = '',

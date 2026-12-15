@@ -1,28 +1,30 @@
 /**
- * Electron 主进程。
+ * Electron main process.
  *
- * 职责：
- * 1. 建窗口（尺寸/位置记忆）与生命周期；
- * 2. 承载 `llm-proxy://` 协议：渲染进程的全部 AI 请求都从这里转发出去，
- *    从而绕开浏览器的 CORS 与「禁止改写的请求头」两道限制（见 proxy.ts）；
- * 3. 提供渲染进程够不到的 native 能力：原生打开/保存文件对话框；
- * 4. 数据落盘：全局设置与用户数据目录的读写（见 storage.ts）；
- * 5. 自动更新：从公开的发布仓库取新版本并在后台下载（见 update.ts）；
- * 6. 外壳行为：窗口图标、托盘，以及按「关窗行为」决定点关闭时做什么。
+ * Responsibilities:
+ * 1. Create windows (size/position memory) and lifecycle;
+ * 2. Serve the `llm-proxy://` protocol: all renderer AI requests are forwarded through here, bypassing
+ *    the browser's CORS and "immutable request headers" restrictions (see proxy.ts);
+ * 3. Provide native capabilities the renderer cannot reach: native open/save file dialogs;
+ * 4. Persist data: read/write global settings and the user data directory (see storage.ts);
+ * 5. Auto-update: fetch new versions from the public release repo and download in the background (see
+ *    update.ts);
+ * 6. Shell behavior: window icon, tray, and what closing the button does per "close behavior".
  *
- * 渲染进程以 contextIsolation + sandbox 运行，只能通过 preload 暴露的
- * window.mojiNative 访问上述能力（见 preload.ts）。
+ * The renderer runs with contextIsolation + sandbox and reaches these capabilities only through the
+ * preload-exposed window.mojiNative (see preload.ts).
  *
- * 实现按职责拆在 electron/app/ 下，这一份只剩 main() 与装配（下面的顺序即启动顺序）：
- *   startup.ts     开发服务器地址、启动打点、单实例闸门
- *   windowState.ts 窗口尺寸/位置的记忆
- *   windows.ts     主窗口与页面加载、渲染层打点回收、console 转发、外链拦截
- *   examWindow.ts  考试窗口（第二个 BrowserWindow）
- *   devConsoleWindow.ts 开发者控制台（独立 BrowserWindow，日志见 devLogs.ts）
- *   tray.ts        托盘、收进托盘、退出、关窗拦截
- *   icon.ts        应用图标与应用菜单
- *   ipc.ts         通用 IPC 注册
- *   exportPdf.ts   导出 PDF 的零件与生产环境的 CSP 注入
+ * Implementation is split by responsibility under electron/app/; this file keeps only main() and
+ * assembly (the order below is startup order):
+ *   startup.ts     dev server URL, startup traces, single-instance gate
+ *   windowState.ts window size/position memory
+ *   windows.ts     main window and page load, renderer trace recovery, console forwarding, external-link interception
+ *   examWindow.ts  exam window (second BrowserWindow)
+ *   devConsoleWindow.ts dev console (separate BrowserWindow; logs see devLogs.ts)
+ *   tray.ts        tray, minimize to tray, quit, close interception
+ *   icon.ts        app icon and app menu
+ *   ipc.ts         generic IPC registration
+ *   exportPdf.ts   PDF export parts and production CSP injection
  */
 
 import { app, protocol } from 'electron'
@@ -55,87 +57,91 @@ import { registerLanIpc } from './lan/ipc'
 import { lanServer } from './lan/server'
 import { registerDesignPreviewIpc, startDesignPreview, stopDesignPreview } from './designPreview/server'
 
-/* ---------- 启动追踪 ---------- */
+/* ---------- Startup tracing ---------- */
 
 /**
- * 这一行以上的时间（Electron 引导 + 本文件解析求值，含全部 import）不属于任何一段代码，
- * 只能整体看：它由 main:eval 这一笔间接反映出来。没开 MOJI_STARTUP_TRACE 时它什么都不做。
+ * Time above this line (Electron bootstrap + parsing/evaluating this file, including all imports) belongs
+ * to no code segment and can only be viewed as a whole: reflected indirectly by the main:eval trace.
+ * Does nothing when MOJI_STARTUP_TRACE is off.
  */
 installMainLogCapture()
 initStartupTrace()
 
-/* ---------- 单实例 ---------- */
+/* ---------- Single instance ---------- */
 
-// 闸门与「为什么必须挡」的说明见 app/startup.ts
+// The gate and "why it must block" are explained in app/startup.ts
 bootSingleInstance(main)
 
 function main(): void {
-  // 全局兜底：未捕获异常只记日志，不静默崩掉整个应用
+  // Global fallback: uncaught exceptions are logged only; do not silently crash the whole app
   process.on('uncaughtException', (err) => console.error('[main] uncaughtException:', err))
   process.on('unhandledRejection', (reason) => console.error('[main] unhandledRejection:', reason))
 
-  // dev 脚本的优雅停机通道（stdin 哨兵 → app.quit()，见 app/devQuit.ts）：
-  // 不挂它，dev 停 Electron 只能硬杀，缓存带脏页收摊、下次首启报 disk_cache 错
+  // Graceful shutdown channel for the dev script (stdin sentinel → app.quit(); see app/devQuit.ts):
+  // without it, stopping Electron in dev can only force-kill, leaving the cache with dirty pages and a disk_cache error on next first launch
   listenDevQuit()
 
-  // 特权协议声明必须在 app ready 之前。
-  // corsEnabled + supportFetchAPI + stream 三件套缺一不可：
-  // 没有 corsEnabled，渲染进程的 fetch 仍会按同源策略拦下这个协议。
+  // Privileged protocol registration must happen before app ready.
+  // corsEnabled + supportFetchAPI + stream are all required:
+  // without corsEnabled, the renderer's fetch still blocks this protocol under same-origin policy.
   protocol.registerSchemesAsPrivileged([
     {
       scheme: 'llm-proxy',
       privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true },
     },
     {
-      // 视频播放的媒体中转（见 media-relay.ts）：`<video>` 发不出自定义请求头，
-      // 平台 CDN 校验 Referer，流由主进程带头转发。stream + standard 是媒体长连接的必需
+      // Media relay for video playback (see media-relay.ts): `<video>` cannot send custom request headers,
+      // the platform CDN checks Referer, so the stream is forwarded by the main process with headers. stream + standard are required for media long connections
       scheme: 'media-relay',
       privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true },
     },
     {
-      // 插件 assets/ 的只读协议（见 plugin-assets.ts）：配置页里用 unyra.asset() 拿地址
+      // Read-only protocol for plugin assets/ (see plugin-assets.ts): the settings page gets URLs via unyra.asset()
       scheme: 'unyra-plugin',
       privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true },
     },
     {
-      // PDF 原文与 pdf.js 资源（见 pdf-protocol.ts）：pdf.js 在 worker 里 fetch 不到 file://，
-      // 只能给它一个带 stream + supportFetchAPI 的地址；Range 也在这个协议上生效
+      // PDF source and pdf.js assets (see pdf-protocol.ts): pdf.js cannot fetch file:// in a worker,
+      // so it must be given an address with stream + supportFetchAPI; Range works on this protocol too
       scheme: 'moji-pdf',
       privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true },
     },
   ])
 
   registerIpc()
-  // 开发者控制台（dev:open / dev:logs，见 app/devConsoleWindow）：与其它 IPC 一样
-  // 必须在 app ready 之前挂上——设置页随时可能来点「打开控制台」
+  // Dev console (dev:open / dev:logs; see app/devConsoleWindow): like other IPC,
+  // it must be attached before app ready — the settings page may click "open console" at any time
   registerDevConsoleIpc()
   registerScreenshotIpc()
   registerPinIpc()
-  // 抓网页：只有 web:fetch 一个频道（见 electron/web）。放这里是因为它与其余 IPC 一样，
-  // 必须在 app ready 之前就把 handler 挂上——渲染层可能很早就来问
+  // Web fetch: only the web:fetch channel (see electron/web). Placed here because, like other IPC,
+  // the handler must be attached before app ready — the renderer may ask very early
   registerWebIpc()
-  // 视频学习（实验）：来源插件的 API 请求（video:fetch）与媒体流登记（video:openStream），
-  // 见 electron/video-net。同样是「页签随时可能来问」的挂法
+  // Video learning (experimental): source-plugin API requests (video:fetch) and media-stream registration (video:openStream),
+  // see electron/video-net. Attached the same "tab may ask anytime" way
   registerVideoIpc()
-  // 局域网互联服务器与移动端文件传输（扫码直连与意图请求）
+  // LAN interop server and mobile file transfer (QR direct connect and intent requests)
   registerLanIpc()
   lap('main:ipc')
 
   /*
-   * 用户数据目录**钉死**在 %APPDATA%\unyra。
+   * The user data directory is **pinned** to %APPDATA%\unyra.
    *
-   * 为什么不能靠默认值：默认值是 app.getName()，而它取的是「打包时写进 app 的
-   * package.json 里的 productName（有就用它）或 name」。改一次显示名就可能让这个值
-   * 跟着变，于是老用户的教学文档、对话、资源全部「不见了」——文件还在磁盘上，
-   * 只是程序换了个目录去找。把它写死，改名这件事就再也碰不到数据。
+   * Why not rely on the default: the default is app.getName(), which takes the productName (if present)
+   * or name from the package.json written into the app at packaging time. Changing the display name once
+   * could move this value along, so an existing user's teaching docs, conversations, and material all
+   * "disappear" — files are still on disk; the program just looks in a different directory. Pinning it
+   * means renaming can never touch data.
    *
-   * 从 moji-notes 升上来的老安装：第一次启动把整份目录搬过来（同盘改名，瞬间完成；
-   * global.yaml、会话、全部用户数据、语音模型都在里面，一次搬家全部生效）。
-   * 新旧目录同时存在（比如搬过之后又跑了一次旧版）时以新目录为准，不做合并。
-   * 搬不动（目录被占用之类）就退回老目录继续用——宁可路径旧一点，不能让数据看起来丢了。
+   * Existing installs upgraded from moji-notes: the whole directory is moved over on first launch
+   * (same-drive rename, instant; global.yaml, sessions, all user data, and voice models are inside, one
+   * move activates all). When old and new directories coexist (e.g. an old version run again after the
+   * move), the new directory wins; no merge is done. If the move fails (directory in use, etc.), fall
+   * back to the old directory — better an older path than data that looks lost.
    *
-   * 留 --user-data-dir 这条口子：scripts/startup-trace.mjs 用它把数据写到临时目录，
-   * 免得测一次启动就把真实用户数据翻一遍（那条命令行的优先级高于这里的默认值）。
+   * The --user-data-dir seam is kept: scripts/startup-trace.mjs uses it to write data to a temp
+   * directory, so one startup test does not flip through real user data (that command line takes
+   * precedence over the default here).
    */
   if (!app.commandLine.hasSwitch('user-data-dir')) {
     const appData = app.getPath('appData')
@@ -153,9 +159,9 @@ function main(): void {
     }
   }
 
-  // Windows 的任务栏、通知与固定项都按 AppUserModelID 归组；不设这一条，
-  // 它们会挂到「Electron」名下，图标也跟着变成 Electron 的。
-  // 打包版用 appId（与安装器建的快捷方式一致），源码运行另起一个 —— 两条理由见 app/identity
+  // Windows taskbar, notifications, and pinned items group by AppUserModelID; without this,
+  // they group under "Electron" and the icon becomes Electron's too.
+  // Packaged builds use the appId (matching installer-created shortcuts); source runs use another one — both reasons in app/identity
   app.setAppUserModelId(appUserModelId(app.isPackaged))
 
   app.whenReady().then(() => {
@@ -167,40 +173,43 @@ function main(): void {
     installLocalFileCsp()
     installAppMenu()
     registerBaseIpc()
-    // 设计预览内置服务：127.0.0.1 上的只读外部组件画布，端口 51900 起。
+    // Design preview built-in service: read-only external component canvas on 127.0.0.1, starting at port 51900.
     registerDesignPreviewIpc()
     void startDesignPreview()
-    // 内置浏览器的会话与守门（网页页签）：分区、UA 伪装、权限、弹窗与快捷键转发
+    // Built-in browser session and guard (web tabs): partition, UA spoofing, permissions, popups, and shortcut forwarding
     setupWebBrowser()
     /*
-     * 先开窗再建托盘（两者都不 await）。
+     * Open the window before building the tray (neither awaited).
      *
-     * 托盘那一步要读图、缩图、建原生图标，实测 13~15 ms，卡在开窗之前就是白白多等这么久；
-     * 换到窗口后面，它和页面加载重叠，用户不可能察觉——窗口收进托盘之前，谁也碰不到托盘。
-     * 运行时换图标不受影响：那是渲染层首帧之后才回来的事（见 lib/appIcon），远晚于这里。
+     * The tray step reads the image, downscales it, and builds a native icon: measured 13–15 ms; blocking
+     * window open on it is a wasted wait. Moving it after the window overlaps it with page load, which the
+     * user cannot notice — no one touches the tray before the window minimizes to it. Runtime icon swap is
+     * unaffected: that comes back after the renderer's first frame (see lib/appIcon), far later than here.
      */
     createWindow()
     createTray()
     lap('main:tray')
     /*
-     * 注册全局系统级截图快捷键：任意应用中按用户当前绑定的截图键唤出截图
-     * （由 screenHelper 助手的键盘钩子承担；默认 F1，改键后动态下发）
+     * Register the global system-level screenshot shortcut: pressing the user's current screenshot
+     * binding in any app raises the screenshot (handled by the screenHelper keyboard hook; default F1,
+     * dispatched dynamically after rebind)
      */
     void startGlobalScreenshotShortcut(() => {
       void openScreenshotWindow()
     })
 
     /*
-     * 静默预热截图窗口（提前加载渲染产物，使呼出截图从 1.2s 暴降至 80ms 瞬开）
+     * Silently prewarm the screenshot window (load the render bundle ahead, dropping screenshot raise
+     * from 1.2s to an instant 80ms open)
      */
     setTimeout(() => {
       void preloadScreenshotWindow()
     }, 1200)
 
     /*
-     * 更新检查排在最后，而且它自己还会再等几秒（见 update.ts）：
-     * 首屏与数据载入都该先跑完。整条链路是异步的，
-     * 失败了也只在状态里留一条记录——不弹窗、不阻塞、不影响当前版本。
+     * Update check goes last, and it waits a few more seconds itself (see update.ts): first paint and
+     * data load should finish first. The whole chain is async; on failure it leaves only a state record —
+     * no popup, no blocking, no impact on the current version.
      */
     startUpdateChecks()
   })
@@ -211,8 +220,8 @@ function main(): void {
     cleanupAllProcesses()
     if (process.platform !== 'darwin') app.quit()
   })
-  // 真的在退出（托盘菜单、系统关机、或策略就是「直接关闭」）：
-  // 放开关窗拦截，否则窗口会被自己拦下来，程序退不掉
+  // Really quitting (tray menu, system shutdown, or policy is "close directly"):
+  // release the close interception, otherwise the window blocks itself and the program cannot exit
   app.on('before-quit', () => {
     stopGlobalScreenshotShortcut()
     destroyScreenshotWindow()
@@ -220,14 +229,14 @@ function main(): void {
     void stopDesignPreview()
     cleanupAllProcesses()
     markQuitting()
-    // 考试窗口那层「关窗前问一次」的拦截对退出流程也必须放行：不放的话它会拦住自己，
-    // 进程被一个孤儿窗口吊着不退（用户在主窗口里已经点了退出，却什么都没发生）
+    // The exam window's "ask once before close" interception must also release for the exit flow: otherwise it blocks itself,
+    // and the process stays hung by an orphan window (the user clicked exit in the main window but nothing happened)
     closeExamWindow('quit')
   })
   app.on('activate', () => {
     if (!mainWindow()) createWindow()
     else showMainWindow()
   })
-  // 又点了一次图标：把窗口找回来（它可能正收在托盘里，光 focus 是叫不出来的）
+  // Icon clicked again: bring the window back (it may be sitting in the tray; focus alone cannot call it out)
   app.on('second-instance', () => showMainWindow())
 }

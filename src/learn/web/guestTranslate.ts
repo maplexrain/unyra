@@ -1,9 +1,10 @@
 /**
- * 网页 guest 进程内的沉浸式双语翻译与选区浮窗 DOM 注入脚本构造器。
- * 纯字符串代码模板，由宿主调用 webview.executeJavaScript 执行。
+ * Constructor for the in-page immersive bilingual translation and selection-popup DOM
+ * injection script, running in the web guest process.
+ * Pure string code template, executed by the host via webview.executeJavaScript.
  */
 
-/** 提取网页中符合条件的未翻译段落块（智能保护内联超链接与按钮，支持独立交互控件） */
+/** Extract eligible untranslated paragraph blocks from the page (smartly protects inline hyperlinks and buttons, supports standalone interactive controls) */
 export function buildExtractBlocksScript(targetLang = 'zh-CN'): string {
   const safeLang = JSON.stringify(targetLang || 'zh-CN')
   return `(() => {
@@ -120,7 +121,7 @@ export function buildExtractBlocksScript(targetLang = 'zh-CN'): string {
   })()`
 }
 
-/** 注入段落译文（还原内联超链接/按钮交互能力，支持点击事件透传与兜底芯片） */
+/** Inject the paragraph translation (restore inline hyperlink/button interactivity, supports click-event passthrough and fallback chips) */
 export function buildInsertTranslationsScript(items: Array<{ id: string; translation: string }>): string {
   const json = JSON.stringify(items)
   return `(() => {
@@ -337,7 +338,7 @@ export function buildInsertTranslationsScript(items: Array<{ id: string; transla
   })()`
 }
 
-/** 切换双语译文的显示与隐藏 */
+/** Toggle bilingual translation visibility */
 export function buildToggleTranslationsScript(): string {
   return `(() => {
     let style = document.getElementById('unyra-trans-toggle-style');
@@ -356,7 +357,7 @@ export function buildToggleTranslationsScript(): string {
   })()`
 }
 
-/** 当翻译请求失败或译文无效时，解除待翻译元素的 data-unyra-translating 锁定，允许后续重试 */
+/** On a failed translation request or invalid translation, release the data-unyra-translating lock on the pending element, allowing later retry */
 export function buildUnmarkTranslatingScript(ids: string[]): string {
   const json = JSON.stringify(ids)
   return `(() => {
@@ -372,7 +373,7 @@ export function buildUnmarkTranslatingScript(ids: string[]): string {
   })()`
 }
 
-/** 清除页面中所有已注入的双语译文并停止动态监听 */
+/** Clear all injected bilingual translations from the page and stop dynamic listeners */
 export function buildClearTranslationsScript(): string {
   return `(() => {
     if (window.__unyraObserver) {
@@ -397,7 +398,7 @@ export function buildClearTranslationsScript(): string {
   })()`
 }
 
-/** 启动页面 DOM 动态变化监听（SPA / 滚动加载 / 异步注入内容时自动通知宿主继续翻译） */
+/** Start the page DOM change listener (auto-notifies the host to continue translating on SPA / scroll loading / async-injected content) */
 export function buildStartDomObserverScript(): string {
   return `(() => {
     try {
@@ -448,7 +449,7 @@ export function buildStartDomObserverScript(): string {
   })()`
 }
 
-/** 停止页面 DOM 动态变化监听 */
+/** Stop the page DOM change listener */
 export function buildStopDomObserverScript(): string {
   return `(() => {
     try {
@@ -468,7 +469,7 @@ export function buildStopDomObserverScript(): string {
   })()`
 }
 
-/** 弹出选中文本的翻译卡片浮层 */
+/** Pop up the translation card overlay for the selected text */
 export function buildSelectionPopupScript(payload: {
   original: string
   translation: string

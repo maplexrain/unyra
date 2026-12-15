@@ -1,31 +1,33 @@
 /**
- * 沙箱脚本的来源。
+ * Source of the sandbox script.
  *
- * 真正的运行时代码放在 sandboxRuntime.js（纯 JavaScript），这里只做一件小事：
- * 注入 api 的名字清单，然后交给 tools 塞进 Blob 交给 Worker。
+ * The real runtime code lives in sandboxRuntime.js (plain JavaScript); this file does one small
+ * thing: inject the api name list, then hand it to tools to pack into a Blob for the Worker.
  *
- * 为什么不让运行时代码躺在模板字符串里：浏览器按 JS 解析那段字符串，
- * 一旦混进 TypeScript 语法（哪怕只是 let x: unknown），Worker 会一启动就抛
- * SyntaxError，而且报错位置指向别处。单独放 .js 后，构建器会检查它的语法。
+ * Why not keep the runtime code in a template string: the browser parses that string as JS, and
+ * once TypeScript syntax sneaks in (even just `let x: unknown`), the Worker throws a SyntaxError
+ * as soon as it starts, with the error position pointing elsewhere. In a separate .js the
+ * builder checks its syntax.
  */
 import raw from './sandboxRuntime.js?raw'
 import { buildSandboxHelp, exposedApiNames } from './sandbox/apiRegistry'
 
 /**
- * 沙箱里可用的 api：**从 apiRegistry 派生**，不再手抄。
+ * apis available in the sandbox: **derived from apiRegistry**, no longer hand-copied.
  *
- * 新增一条 api 只改注册表一处：签名、用法、示例、是否暴露都在那里；
- * 这里、`__help()`、系统提示词的组索引、设置页目录都跟着走。
+ * Adding one api only touches the registry: signature, usage, example, and exposure all live
+ * there; this file, `__help()`, the system prompt's group index, and the settings page catalog
+ * follow along.
  */
 const API_NAMES = exposedApiNames()
 
-/** 给探针与设置页用的只读名单（与 Worker 里那份完全一致） */
+/** Read-only list for probes and the settings page (identical to the copy in the Worker) */
 export const SANDBOX_API_NAMES = API_NAMES
 
-/** 预先渲染好的帮助文本：Worker 侧 `__help()` 同步返回，不花一次宿主往返 */
+/** Pre-rendered help text: returned synchronously by the Worker-side `__help()`, with no host round-trip */
 const API_HELP = buildSandboxHelp()
 
-/** 可直接交给 new Blob([...]) 的完整脚本 */
+/** Full script ready to pass to new Blob([...]) */
 export const SANDBOX_SOURCE = raw
   .replace('__API_NAMES__', JSON.stringify(API_NAMES))
   .replace('__API_HELP__', JSON.stringify(API_HELP))

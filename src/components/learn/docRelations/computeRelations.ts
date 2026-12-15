@@ -1,8 +1,9 @@
 /**
- * 计算文档区当前节点的关联节点。
+ * Compute related nodes for the current node in the document area.
  *
- * 唯一数据源是 `v4/selectors`（nodes + edges），不再碰旧分池。
- * 关系只沿真实节点边计算，没有透明枢纽层。
+ * The single source is `v4/selectors` (nodes + edges); the old split pools are no longer
+ * touched. Relations are computed only along real node edges; there is no transparent hub
+ * layer.
  */
 
 import type { LearnStore, TabRef } from '../../../learn/types'
@@ -91,7 +92,7 @@ function docItem(node: NodeRecord<'doc'>): RelationItem {
   }
 }
 
-/** 沿 edges 找直接真实邻居（迁移后边已直接挂在真实节点之间） */
+/** Find direct real neighbors along edges (after migration edges hang directly between real nodes) */
 function findDirectRealRelatives(store: LearnStore, start: string, direction: 'up' | 'down'): RelationItem[] {
   const adj = new Map<string, string[]>()
   for (const e of getEdges(store)) {

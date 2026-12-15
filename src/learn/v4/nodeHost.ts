@@ -1,6 +1,7 @@
 /**
- * Agent 节点宿主：把最小节点面直接接到 `v4/{ops,graph}` 与当前 LearnStore。
- * 不再经过任何 V3 投影；写回走 `storeGraph.applyGraph`。
+ * Agent node host: wire the minimal node plane directly onto `v4/{ops,graph}` and the
+ * current LearnStore. No longer through any V3 projection; write-back goes through
+ * `storeGraph.applyGraph`.
  */
 import type { LearnStore } from '../types'
 import type { DocData, NodeKind, NodeRecord, V4GraphSlice } from './types'
@@ -9,7 +10,7 @@ import { updateNode } from './ops'
 import { applyGraph, graphOf } from './storeGraph'
 import { deleteFileOfNode } from './fileNodeDelete'
 
-/** 文档种类：笔记节点已删除，只保留教学文档；`note` 仅为旧 API 参数兼容。 */
+/** Document kinds: note node already deleted, teaching docs kept; `note` is legacy API parameter compat only. */
 export type DocSlotKind = 'teaching' | 'note'
 
 export interface DocWriteResult {
@@ -17,35 +18,35 @@ export interface DocWriteResult {
   content: string
 }
 
-/** 宿主注入的节点能力：全部读写都落在 `learn/v4/{ops,graph,registry}` 上 */
+/** Node capabilities injected by the host: all reads/writes land on `learn/v4/{ops,graph,registry}` */
 export interface V4NodeHost {
-  /** 当前切片的只读快照（每次调用现投影，缓存按 store 引用命中） */
+  /** Read-only snapshot of the current slice (projected on each call; cache hits by store reference) */
   slice: () => V4GraphSlice
-  /** 提交算子产出的新切片（宿主负责投影回 LearnStore 并落盘） */
+  /** New slice produced by the committed operator (the host projects it back to LearnStore and persists) */
   commit: (next: V4GraphSlice) => void
-  /** 当前目标（创建节点的默认归属） */
+  /** Current goal (default ownership for node creation) */
   goalId: () => string
-  /** 会话此刻在看的节点（path 省略时的落点） */
+  /** The node the conversation is viewing right now (landing point when path omitted) */
   nodeId: () => string | null
-  /** 业务闸门（出题阶段限制等）：回一句拒绝原因或 null 放行 */
+  /** Business gate (pre-question stage restriction, etc.): return a refusal reason or null to allow */
   guard?: (action: 'create' | 'update' | 'delete', kind: NodeKind, payload: unknown) => string | null
-  /** 写入成功后的宿主动作（出卷后的视觉自检一类） */
+  /** Host action after a successful write (such as post-paper visual self-check) */
   afterEdit?: (id: string, kind: NodeKind) => void
-  /** 目标资源库清单：给了才做 `moji:static` 的真实存在性校验 */
+  /** Goal asset-library manifest: real existence check for `moji:static` is done only when given */
   knownResourceIds?: () => ReadonlySet<string> | undefined
-  /** 读一份文档的正文（ui.point 的定位文本 / files 镜像对账用） */
+  /** Read one document's body (for ui.point's locating text / files mirror reconciliation) */
   readDoc: (nodeId: string, kind: DocSlotKind, note?: string) => string
-  /** 写一份文档的正文（files.* 落盘后的镜像同步用） */
+  /** Write one document's body (for mirror sync after files.* persistence) */
   writeDoc: (nodeId: string, kind: DocSlotKind, note: string | undefined, content: string) => DocWriteResult
-  /** 单个节点（classroom.check / ui.superdoc 单参直开用） */
+  /** Single node (classroom.check / ui.superdoc single-argument direct open) */
   getNode: (id: string) => V4GraphSlice['nodes'][string] | undefined
-  /** 直接上级（ui.superdoc 找宿主用） */
+  /** Direct parent (ui.superdoc finds the host via it) */
   parentIds: (id: string) => string[]
-  /** 删除文件节点后清掉对应的真实文件（异步、失败不阻断图删除） */
+  /** Clean up the real file after deleting a file node (async; failure does not block graph deletion) */
   purgeFile: (node: NodeRecord<'file'>) => void
 }
 
-/** `createV4NodeHost` 的依赖：全部来自 `AgentOpsDeps` 已有的那一套 */
+/** Dependencies for `createV4NodeHost`: all from the existing `AgentOpsDeps` set */
 export interface V4HostDeps {
   getLatest: () => LearnStore
   set: (next: LearnStore) => void
@@ -84,7 +85,7 @@ export function createV4NodeHost(deps: V4HostDeps): V4NodeHost {
       const rec = s.nodes[nodeId]
       if (!rec) return ''
       if (kind === 'teaching') return rec.kind === 'doc' ? (rec.data as DocData).teaching ?? '' : ''
-      // 笔记节点已删除：不要再去旧 note 子节点里找正文。
+      // Note node already deleted: do not look for body in the old note child node anymore.
       return ''
     },
 

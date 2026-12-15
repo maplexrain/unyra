@@ -1,27 +1,28 @@
 /**
- * 教学文档的分片计划：把一整段 renderNote 产出的 HTML 按顶层块切成若干片，
- * 让 MarkdownView 可以先挂第一片、把其余分片在浏览器空闲时补上。
+ * Chunking plan for teaching docs: split the whole HTML produced by renderNote by top-level blocks
+ * into several chunks, so MarkdownView can mount the first chunk and fill in the rest during browser
+ * idle time.
  *
- * 这不是虚拟列表：所有节点最终都会进 DOM，只是不再在页签从 display:none
- * 切回来时一次性排版上万个布局对象。分片只按顶层节点切，表格、代码块、
- * 列表这些结构不会被拆开。
+ * This is not a virtual list: every node eventually enters the DOM; it only avoids laying out tens of
+ * thousands of layout objects at once when a tab switches back from display:none. Chunks split only by
+ * top-level node; tables, code blocks, lists, and such are not torn apart.
  */
 
 export interface DocChunk {
-  /** 这一片的顶层节点，按原文顺序；挂载时直接搬进正文根节点 */
+  /** Top-level nodes of this chunk, in source order; moved straight into the body root on mount */
   nodes: Node[]
-  /** 估算高度（px），用来在分片尚未挂载时撑住滚动条 */
+  /** Estimated height (px), used to hold the scrollbar before the chunk mounts */
   estimatedHeight: number
 }
 
-/** 第一片按一屏左右切：页签刚切过来时只排这一片，先把画面铺满再补后面 */
+/** The first chunk is cut around one screen: on tab switch only this chunk lays out first, filling the viewport before the rest arrives */
 const FIRST_CHUNK_HEIGHT = 960
-/** 后续分片大一点，减少空闲回调次数；单次仍然远小于整篇 */
+/** Later chunks are larger, to cut the number of idle callbacks; each is still far smaller than the whole doc */
 const NEXT_CHUNK_HEIGHT = 960
-/** 单片的顶层节点上限：极长段落/表格很多时，避免一片就回到解放前 */
+/** Per-chunk top-level node cap: avoids one chunk regressing to the old way when there are very long passages / many tables */
 const MAX_NODES_PER_CHUNK = 48
 
-/** 一行正文的粗略高度（含 1.8 行高） */
+/** Rough height of one body line (including the 1.8 line height) */
 const LINE_HEIGHT = 25
 
 function textHeight(text: string): number {
@@ -54,7 +55,7 @@ function elementHeight(el: Element): number {
   if (tag === 'IMG' || tag === 'VIDEO' || tag === 'IFRAME' || tag === 'SVG') return 320
   if (tag === 'FIGURE') return 340
   if (tag === 'DIV' || tag === 'SECTION' || tag === 'ARTICLE') {
-    // 围栏/卡片：高度差异大，按文字量给一个保守估计，避免滚动条严重偏短
+    // Fences/cards vary widely in height: give a conservative estimate by text amount, so the scrollbar is not badly too short
     return Math.max(60, 48 + Math.ceil(text.trim().length / 60) * LINE_HEIGHT)
   }
   return Math.max(24, textHeight(text))
@@ -67,11 +68,11 @@ function estimateNodeHeight(node: Node): number {
 }
 
 /**
- * 把 HTML 切成按顶层节点分组的分片。
+ * Split HTML into chunks grouped by top-level nodes.
  *
- * 用 `<template>` 解析而不是正则切字符串：必须保证标签闭合、实体与表格结构
- * 原样保留，宁可多花一次解析，也不能把正文切坏。分片节点在挂载前一直留在
- * DocumentFragment 里，不会触发布局。
+ * Parse with `<template>` instead of regex on strings: tags, entities, and table structure must be
+ * preserved verbatim; one extra parse beats cutting the body apart. Chunk nodes stay in a
+ * DocumentFragment until mounted, so no layout is triggered.
  */
 export function planDocChunks(html: string, doc: Document): DocChunk[] {
   if (!html.trim()) return []
@@ -95,7 +96,7 @@ export function planDocChunks(html: string, doc: Document): DocChunk[] {
 
   for (const node of nodes) {
     const height = estimateNodeHeight(node)
-    // 空白文本节点跟着前一片走；有内容时才允许触发换片
+    // Blank text nodes ride with the previous chunk; a chunk switch is allowed only when there is content
     if (current.length && height > 0 && (currentHeight >= target || current.length >= MAX_NODES_PER_CHUNK)) {
       flush()
     }

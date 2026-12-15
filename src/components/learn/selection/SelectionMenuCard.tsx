@@ -1,18 +1,21 @@
 /**
- * 划词菜单卡片：文档页与 PDF 页共用的那一张（浏览器页在 guest 页面里，见 shared/webSelectionMenu）。
+ * Highlight-selection menu card: the one shared by document pages and PDF pages (browser pages
+ * live in the guest page, see shared/webSelectionMenu).
  *
- * 只负责「长什么样」：顶部选中文字预览 + 关闭、横排动作、就地展开的注解输入区、了解结果。
- * 「点了做什么」由调用方通过 items / editor / result 传进来——两页的状态机不同，不在这里合并。
+ * It only owns 'what it looks like': selected-text preview on top + close, horizontal actions, the
+ * inline annotation input, and the understanding result. 'What happens on click' is passed in by
+ * the caller via items / editor / result — the two pages have different state machines and are not
+ * merged here.
  */
 import type { ReactNode, RefObject, TextareaHTMLAttributes } from 'react'
 import { t } from '../../../i18n'
 import { SELECTION_METRICS } from '../../../../shared/selectionMenuDefs'
 
-/** 动作行按钮的统一口径：与注入脚本里的按钮同一尺寸 / 字号 */
+/** Shared rule for action-row buttons: same size / font as the buttons in the injected script. */
 export const SELECTION_ITEM_CLASS =
   'flex h-8 items-center gap-1.5 px-2 text-[11.5px] text-ink-soft transition hover:bg-seal/[0.07] hover:text-ink disabled:opacity-40'
 
-/** 菜单里的图标：形状来自共享定义，尺寸与描边在这里统一 */
+/** Menu icons: shape comes from the shared definition; size and stroke are unified here. */
 export function SelectionIcon({ paths, size = 13 }: { paths: string; size?: number }) {
   return (
     <svg
@@ -36,11 +39,11 @@ export interface SelectionMenuItem {
   title?: string
   icon: ReactNode
   disabled?: boolean
-  /** 数字键；不传就按屏幕位置补一个（第几项就是几） */
+  /** Number key; if omitted, one is filled in by screen position (the nth item gets n). */
   hotkey?: number
-  /** 「了解」不在屏幕上时，「标记」借用的第二个键位（文档页既有行为） */
+  /** Second key borrowed by 'mark' when 'understand' is off-screen (existing behavior on the doc page). */
   hotkeyAlt?: number
-  /** 已标记：用强调色勾出「取消标记」 */
+  /** Already marked: highlight 'unmark' in the accent color. */
   accent?: boolean
   onClick: () => void
 }
@@ -49,7 +52,7 @@ export interface SelectionMenuEditor {
   value: string
   placeholder: string
   onChange: (value: string) => void
-  /** Enter（非输入法合成态） */
+  /** Enter (not in an IME composition state) */
   onEnter: () => void
   /** Esc */
   onEscape: () => void
@@ -58,9 +61,9 @@ export interface SelectionMenuEditor {
   submitLabel: string
   submitDisabled: boolean
   textareaRef?: RefObject<HTMLTextAreaElement | null>
-  /** 打开就聚焦（传 false 时由调用方负责聚焦并 preventScroll） */
+  /** Focus on open (when false, the caller handles focus and preventScroll) */
   autoFocus?: boolean
-  /** 输入框额外属性（文档页要关自动填充） */
+  /** Extra props for the textarea (the doc page disables autocomplete) */
   textareaProps?: TextareaHTMLAttributes<HTMLTextAreaElement>
 }
 
@@ -71,21 +74,21 @@ export interface SelectionMenuResult {
 }
 
 interface Props {
-  /** 选中文字（顶部预览，两行截断） */
+  /** Selected text (top preview, truncated to two lines) */
   text: string
   onClose: () => void
-  /** 卡片自身的进场 / 退场动画与宽度上限（定位放在调用方那层） */
+  /** The card's own enter/exit animation and width cap (positioning is the caller's layer) */
   className?: string
-  /** 动作行；与 editor / result 互斥 */
+  /** Action row; mutually exclusive with editor / result */
   items?: SelectionMenuItem[]
-  /** 是否显示数字键提示（只有文档页真的挂了键盘监听；PDF 页没有，别写一个按了没反应的键） */
+  /** Whether to show number-key hints (only the doc page actually attaches a keyboard listener; the PDF page has none, so don't write a key that does nothing) */
   showHotkeys?: boolean
   editor?: SelectionMenuEditor
   result?: SelectionMenuResult
   error?: string
 }
 
-/** 关闭那一枚 ×：不走图标库，两侧同形 */
+/** The close ×: not from the icon library; both sides are the same shape. */
 function CloseIcon() {
   return (
     <svg width={12} height={12} viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth={1.4} aria-hidden="true">
@@ -104,8 +107,8 @@ export function SelectionMenuCard({
   result,
   error,
 }: Props) {
-  // 先把要进 JSX 的字段拆出来：ref 与 props 混在一个对象里时，
-  // lint 的 react/refs 会把 `editor.value` 误判成「渲染期读 ref」
+  // Split out the fields that go into JSX first: when ref and props are mixed in one object,
+  // The lint's react/refs misreads `editor.value` as a ref read during render.
   const editorAutoFocus = editor ? editor.autoFocus !== false : true
   const editorRef = editor?.textareaRef
   const editorValue = editor?.value ?? ''
@@ -120,7 +123,7 @@ export function SelectionMenuCard({
       style={{ width: SELECTION_METRICS.width, padding: SELECTION_METRICS.pad }}
       className={`rounded-lg border border-line-strong bg-card shadow-[0_12px_36px_rgba(31,27,23,0.24)] ${className}`}
     >
-      {/* 顶部：选中文字预览 + 关闭。与浏览器页的注入菜单同一条头行 */}
+      {/* Top: selected-text preview + close. Same header row as the injected menu on browser pages. */}
       <div className="flex items-start gap-1 px-1.5 pb-1 pt-1">
         <p
           className="min-w-0 flex-1 line-clamp-2 leading-relaxed text-ink-faint"
@@ -141,7 +144,7 @@ export function SelectionMenuCard({
       {items && (
         <div className="flex items-center border-t border-line/60 pt-1">
           {items.map((item, i) => {
-            // 屏幕第几项就是第几个数字键；显式给了 hotkey 的（标记 4）以它为准
+            // The nth item on screen maps to the nth number key; an explicit hotkey (mark 4) wins when given.
             const hk = showHotkeys ? (item.hotkey ?? i + 1) : undefined
             return (
               <button

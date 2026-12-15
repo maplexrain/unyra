@@ -1,8 +1,9 @@
 /**
- * 消息列表下方 work 状态块的数据源与解析工具。
+ * Data source and parsing helpers for the work status block under the message list.
  *
- * 正文不再解析 `[标题](work: work-id)`：状态统一由 WorkDock 按 work 账本渲染。
- * `work-id` 既可以是 work 的 name，也可以是内部 id；同名时优先有实时输出、最近活跃的那个。
+ * The body no longer parses `[title](work: work-id)`: state is rendered uniformly by WorkDock
+ * from the work ledger. `work-id` may be the work name or its internal id; on name collision,
+ * the one with live output and most recent activity wins.
  */
 import type { AgentPart, Conversation, WorkSession } from '../agent/types'
 import { lastLineOf } from './lastLine'
@@ -10,9 +11,9 @@ import { lastLineOf } from './lastLine'
 export interface WorkInlineRun {
   workId: string
   runId: string
-  /** 实时轮次的开始时刻，同名 work 有多个实时轮时取最新 */
+  /** Start time of the live round; latest wins when a same-name work has multiple live rounds */
   ts: number
-  /** 实时轮次所属会话；群聊汇总时用来按目标过滤 */
+  /** Session the live round belongs to; used to filter by target in group-chat summaries */
   conversationId?: string
   parts: AgentPart[]
 }
@@ -22,7 +23,7 @@ export interface WorkInlineSource {
   live: WorkInlineRun[]
 }
 
-/** 从某个目标（或几段会话）的 work 账本与实时轮次里拼出正文引用要用的数据源。 */
+/** Assemble the data source for body quotes from a target's (or several sessions') work ledger and live rounds. */
 export function workInlineSourceOf(
   conversations: Conversation[],
   live: WorkInlineRun[],
@@ -44,7 +45,7 @@ export type WorkInlineActivity =
   | { kind: 'tool'; key: string; text: string; name: string; args: string }
   | { kind: 'idle'; key: string; text: string; error?: boolean }
 
-/** 按 name / id 找到 work 会话；同名时优先正在跑的，再取最近活跃的。 */
+/** Find a work session by name / id; on name collision, prefer the running one, then the most recently active. */
 export function resolveWorkInline(
   source: WorkInlineSource | undefined,
   workRef: string,
@@ -86,7 +87,7 @@ function cleanInline(text: string): string {
   return text.replace(/\s+/g, ' ').trim()
 }
 
-/** 预览只看当前内容的最后一行；单行内部的空白保留，避免把代码/公式压扁。 */
+/** Preview reads only the last line of the current content; keep whitespace within a line so code/formulas are not flattened. */
 function tailInline(text: string): string {
   return lastLineOf(text).trim()
 }
@@ -105,8 +106,8 @@ function latestVisiblePart(parts: AgentPart[], prefix: string): PickedPart | nul
     if (part.type === 'tool') {
       return { part, key: `${prefix}:${part.id}` }
     }
-    // hop / prompt-module / channel-message / notice 不是「当前在做什么」；
-    // 继续往前找，避免状态行被内部边界刷成空白。
+    // hop / prompt-module / channel-message / notice are not 'what it is doing now';
+    // keep looking back, so the status line is not flushed blank by internal boundaries.
   }
   return null
 }
@@ -146,8 +147,8 @@ function lastStoredActivity(session: WorkSession): WorkInlineActivity | null {
 }
 
 /**
- * 实时 parts 里当前最值得显示的一行（「思考中 / 正在写 / 调用了什么工具」）。
- * role 的思维流与 work 的实时流共用同一套取片段的规则。
+ * The most worth-showing line in live parts ('thinking / writing / which tool was called').
+ * The role's thinking stream and the work's live stream share the same fragment-picking rules.
  */
 export function liveActivityOfParts(parts: AgentPart[], prefix: string): WorkInlineActivity | null {
   const picked = latestVisiblePart(parts, prefix)
@@ -155,8 +156,9 @@ export function liveActivityOfParts(parts: AgentPart[], prefix: string): WorkInl
 }
 
 /**
- * 状态组件第二行的内容来源：实时流优先；空闲时退回该 work 最后一条 assistant
- * 回复里最后一个可见片段。只取一个片段，不拼接历史（下一步会覆盖上一步）。
+ * Source of the second line of the status component: live stream first; when idle, fall back
+ * to the last visible fragment of that work's latest assistant reply. One fragment only,
+ * history is not concatenated (the next step overrides the previous).
  */
 export function workActivityOf(session: WorkSession, live?: WorkInlineRun): WorkInlineActivity {
   if (live?.parts.length) {

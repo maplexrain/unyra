@@ -1,4 +1,4 @@
-/** 这个文件负责什么：引用扫描——`moji:static/<uuid>` 的写法解析，以及「这条资源被谁引用了」。 */
+/** This file owns: reference scanning — parsing of the `moji:static/<uuid>` spelling, and "who references this resource". */
 
 import type { LearnStore } from '../types'
 import { notesOf, nodesOf } from '../v4/view'
@@ -6,15 +6,15 @@ import { nodePathOf } from '../paths'
 import { resourcesOf } from './ops'
 import type { ResourceRef } from './types'
 
-/** 文档里引用资源的协议前缀：`![说明](unyra:static/<uuid>)` */
+/** Protocol prefix for referencing a resource in a document: `![caption](unyra:static/<uuid>)` */
 export const STATIC_SCHEME = 'unyra:static/'
 
-/* ---------- 引用扫描 ---------- */
+/* ---------- Reference scan ---------- */
 
-/** 文档里引用某条资源的写法 */
+/** The spelling that references a resource in a document */
 export const staticToken = (uuid: string): string => STATIC_SCHEME + uuid
 
-/** 从 markdown 链接地址里取 uuid；不是资源引用返回 null */
+/** Take the uuid out of a markdown link address; null if not a resource reference */
 export function uuidFromHref(href: string): string | null {
   const h = href.trim()
   let prefixLen = 0
@@ -25,7 +25,7 @@ export function uuidFromHref(href: string): string | null {
   return /^[A-Za-z0-9_-]+$/.test(uuid) ? uuid : null
 }
 
-/** 一段正文里引用了哪些 uuid（按出现次数） */
+/** Which uuids a passage of body references (by occurrence count) */
 export function uuidsIn(text: string): Map<string, number> {
   const out = new Map<string, number>()
   const re = /(?:unyra|moji):static\/([A-Za-z0-9_-]+)/g
@@ -34,17 +34,18 @@ export function uuidsIn(text: string): Map<string, number> {
 }
 
 /**
- * 谁引用了这条资源。
+ * Who references this resource.
  *
- * 扫的是**全库**而不是只扫本目标：资源属于目标，但文档可以跨目标引用它
- * （比如把 A 目标的插图用在自己笔记里）。跨目标的那几处标 foreign，
- * 删除时才知道自己会碰坏别人的文档。
+ * The scan covers the **whole library**, not just this goal: a resource belongs to a
+ * goal, but a document may reference it across goals (e.g. reusing an illustration from
+ * goal A in one's own notes). The cross-goal spots are marked foreign, so deletion knows
+ * it would break someone else's document.
  */
 export function scanRefs(store: LearnStore, uuid: string): ResourceRef[] {
   const out: ResourceRef[] = []
   const ownerGoal = store.goals.find((g) => resourcesOf(store, g.id).some((r) => r.uuid === uuid))?.id ?? null
   for (const node of nodesOf(store)) {
-    // 教学文档 + 这个节点的每一份笔记：笔记是一份一个文件的，引用可能落在任何一份里
+    // Teaching document + every note of this node: notes are one file per note, so the reference may land in any one of them
     const entries: Array<{ kind: 'teaching' | 'note'; note?: string; text: string }> = [
       { kind: 'teaching', text: node.docs?.teaching ?? '' },
       ...notesOf(node).map((n) => ({ kind: 'note' as const, note: n.name, text: n.content })),
@@ -67,6 +68,6 @@ export function scanRefs(store: LearnStore, uuid: string): ResourceRef[] {
   return out.sort((a, b) => b.count - a.count)
 }
 
-/** 一条资源被引用了几处（清单列表用） */
+/** How many places a resource is referenced (for the manifest list) */
 export const refCountOf = (store: LearnStore, uuid: string): number =>
   scanRefs(store, uuid).reduce((sum, r) => sum + r.count, 0)

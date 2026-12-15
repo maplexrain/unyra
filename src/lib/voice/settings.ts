@@ -1,10 +1,12 @@
 /**
- * 录音降噪的偏好（存在 setting.yaml 的 voice 一段里）。
+ * Recording noise-reduction preferences (stored in the voice section of setting.yaml).
  *
- * 2026-11-14 语音识别迁到「设置 → 模型 → 能力接入」之后，这里只剩**录音链路自己的
- * 参数**：降噪强度。它作用于话筒端（静音裁剪的门限，见 lib/voice/session 的
- * noiseGateOf），跟识别引擎是谁无关——所以识别语言跟引擎走（ai/capabilities 的
- * stt.language），开不开也由引擎配置决定，都不再放这里。
+ * After speech recognition moved to 'Settings → Model → Capability integration' on 2026-11-14,
+ * only the **recording pipeline's own parameters** remain here: noise reduction strength. It
+ * applies at the mic side (the silence-trim gate, see lib/voice/session's noiseGateOf) and is
+ * independent of which recognition engine is used — so recognition language follows the engine
+ * (stt.language in ai/capabilities), and whether recognition is on is decided by the engine
+ * config; neither belongs here anymore.
  */
 
 import { useEffect, useState } from 'react'
@@ -12,11 +14,12 @@ import { readUserSettings, writeUserSettings } from '../userSettings'
 
 export interface VoiceSettings {
   /**
-   * 降噪强度（0–100）：越高越不容易把环境噪声当成说话，也越容易漏掉轻声。
+   * Noise reduction strength (0–100): higher values make ambient noise less likely to be taken
+   * for speech, but soft speech is easier to miss.
    *
-   * 这一档必须交给用户：话筒增益、房间噪声与说话音量千差万别，同一个门限
-   * 在 A 的机器上「全是噪声」、在 B 的机器上「一个字都不出」。默认取中间偏左的一档
-   * （30）——先保证听得见，嫌吵再往右调。
+   * This setting must go to the user: mic gain, room noise, and speaking volume vary wildly, so
+   * one gate reads 'all noise' on machine A and 'no words at all' on machine B. The default sits
+   * left of center (30) — ensure audibility first; slide right if it is too noisy.
    */
   noiseGate: number
 }
@@ -51,7 +54,7 @@ export function subscribeVoiceSettings(cb: () => void): () => void {
   }
 }
 
-/** 设置面板那一层读它：改一项要立刻反映到界面上 */
+/** Read by the settings panel layer: a change must surface in the UI immediately */
 export function useVoiceSettings(): VoiceSettings {
   const [value, setValue] = useState(loadVoiceSettings)
   useEffect(() => subscribeVoiceSettings(() => setValue(loadVoiceSettings())), [])

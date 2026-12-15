@@ -1,8 +1,9 @@
 /**
- * 群聊里的一条消息行（从 GroupChatPanel 拆出来，保住单文件体积门禁）。
+ * One message row in group chat (split out of GroupChatPanel to hold the single-file size gate).
  *
- * 同一个 agent 连续发言时，外层 MessageCardStack 会把这一行塞进卡牌正文；
- * 单条消息仍直接铺在列表里。这里只画消息本身，不负责分组或滚动。
+ * When the same agent speaks consecutively, the outer MessageCardStack places this row in the
+ * card body; a standalone message still lays directly in the list. This component draws the
+ * message only, not grouping or scrolling.
  */
 import { memo } from 'react'
 import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react'
@@ -48,7 +49,7 @@ export interface GroupChatMessageRowHandlers {
   onJumpQuote: (id: string) => void
   onComment: (id: string) => void
   onNodeRef: (id: string, el: HTMLDivElement | null) => void
-  /** 点气泡下的下一步建议：填输入框并沿群聊通道自动发送（目标是发这条消息的 role） */
+  /** Click the next-step suggestion under the bubble: fill the composer and auto-send along the group channel (target is the role that sent this message) */
   onSuggest?: (m: ChannelMessage, text: string) => void
 }
 
@@ -64,14 +65,15 @@ export interface GroupChatMessageRowProps {
   commentCount: number
   canComment: boolean
   /**
-   * 回调**打成一个身份稳定的盒子**（见 GroupChatPanel 的 rowHandlers）：
-   * 行组件 memo 得住的前提是所有 props 引用不变，而回调每帧都是新闭包。
-   * 盒子身份不变、内部字段每次渲染刷新，行里照常按属性调用即可。
+   * Callbacks are **packed into one stable-identity box** (see rowHandlers in GroupChatPanel):
+   * the row component can memo only if every prop reference is stable, while callbacks are fresh
+   * closures every frame. The box identity stays fixed, its internal fields refresh each render,
+   * and the row just calls through its props as usual.
    */
   handlers: GroupChatMessageRowHandlers
-  /** 卡牌堆叠里只画消息本身：不画头像、姓名行，也不再套第二层气泡 */
+  /** Inside the card stack, draw the message only: no avatar, no name row, and no second bubble wrapper */
   stacked?: boolean
-  /** 气泡下方挂件（如 work 面板）：渲染在内容列末尾，与气泡同左缘同宽 */
+  /** Widgets under the bubble (e.g. work panel): rendered at the end of the content column, same left edge and width as the bubble */
   footer?: ReactNode
 }
 
@@ -277,14 +279,15 @@ function GroupChatMessageRowView({
 }
 
 /**
- * 一条消息行的**渲染边界**（2026-12-04 性能优化，见 trace 分析）。
+ * Render boundary of one message row (2026-12-04 performance optimization, see trace analysis).
  *
- * 牌堆把整批消息都渲染在 DOM 里（`deckOrder` 是全部条目），而 `GroupChatPanel`
- * 只要重渲染一次就重建全部行的元素——之前一次无关点击会让 34 条消息、约 9000 个
- * DOM 节点全部 reconcile 一遍（实测 MessageCardStack 单趟 36.9ms）。
+ * The deck renders the whole batch in the DOM (`deckOrder` is every entry), and
+ * `GroupChatPanel` rebuilds every row's elements on a single re-render — one unrelated click
+ * used to reconcile all 34 messages, about 9000 DOM nodes (measured MessageCardStack single
+ * pass 36.9ms).
  *
- * 这里用默认浅比较就够：数据 props（`m` / `agents` / 引用表…）在无关写入时引用不变，
- * 回调全部打在身份稳定的 `handlers` 盒子里（见 props 注释），于是只有真正变了的那几条
- * 会重画。
+ * Default shallow compare is enough here: data props (`m` / `agents` / quote table…) keep
+ * reference on unrelated writes; callbacks all live in the identity-stable `handlers` box (see
+ * the props comment), so only the rows that actually changed redraw.
  */
 export const GroupChatMessageRow = memo(GroupChatMessageRowView)

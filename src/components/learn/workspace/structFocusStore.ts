@@ -1,21 +1,24 @@
 /**
- * 「节点宇宙浮层一打开就对准这张卡」的一次性交接。
+ * One-shot handoff: 'the node-universe overlay aims at this card as soon as it opens'.
  *
- * 为什么要有这么一个小总线：`makeWebNode` 长在 `groupSharedCtx` 里（页签栏那一侧），
- * 而浮层的 `focusTarget` 要由 `StructOverlay` 交给画布——两者之间隔着好几层宿主，
- * 真把它们用 props 串起来，`LearnWorkspace`（已贴 1000 行硬上限）要多出好几行接线，
- * 而这条信息本来就是**一次性的**：请求 → 浮层弹出 → 画布挪镜头 → 清掉，谁也不该留着它。
+ * Why such a small bus is needed: `makeWebNode` lives in `groupSharedCtx` (the
+ * tab-strip side), while the overlay's `focusTarget` must be handed to the canvas by
+ * `StructOverlay` — several host layers sit between them. Wiring them through props
+ * directly would add several wiring lines to `LearnWorkspace` (already at the
+ * 1000-line hard limit), and this information is **one-shot** anyway: request →
+ * overlay pops out → camera moves → cleared; nobody should keep it.
  *
- * 手法与 `workspace/tabBarMorph` 同款（模块级一次性状态）：没有 owner，不参与持久化，
- * 页面重开就从空开始。订阅走 `useSyncExternalStore`，于是「请求」本身就是一次 render，
- * 不需要宿主再替它存一个 state。
+ * Same technique as `workspace/tabBarMorph` (module-level one-shot state): no owner,
+ * not persisted; reopening the page starts empty. Subscription goes through
+ * `useSyncExternalStore`, so the 'request' itself is one render; the host need not
+ * store a state for it.
  */
 import { useSyncExternalStore } from 'react'
 
 export interface StructFocusTarget {
   goalId: string
   nodeId: string
-  /** 同一张卡连点两次也要重新对准：每次请求 +1 */
+  /** Clicking the same card twice must refocus: each request +1 */
   nonce: number
 }
 
@@ -32,14 +35,14 @@ function subscribe(fn: () => void): () => void {
   return () => listeners.delete(fn)
 }
 
-/** 请求浮层聚焦某张卡（`makeWebNode` 建完卡之后调；浮层由调用方负责打开） */
+/** Request the overlay to focus a card (called after `makeWebNode` finishes creating the card; the caller opens the overlay) */
 export function requestStructFocus(goalId: string, nodeId: string): void {
   nonce += 1
   target = { goalId, nodeId, nonce }
   emit()
 }
 
-/** 画布接过手了（见 canvasCamera 的 onFocusHandled）：清掉，别让下次开浮层又跳一次 */
+/** Canvas has taken over (see canvasCamera's onFocusHandled): clear it, so the next overlay open does not jump again */
 export function clearStructFocus(): void {
   if (!target) return
   target = null
@@ -47,8 +50,9 @@ export function clearStructFocus(): void {
 }
 
 /**
- * 浮层用：属于这个目标的那条请求（没有就是 null）。返回的**就是存着的那一个对象**，
- * 引用稳定——`OutlineView` 是 memo，每次现造新对象会让它的比较恒为不等。
+ * For the overlay: the request belonging to this goal (null if none). What is
+ * returned **is the stored object itself**, reference-stable — `OutlineView` is
+ * memo; handing a fresh object every time makes its comparison always unequal.
  */
 export function useStructFocusTarget(
   goalId: string,
@@ -58,6 +62,6 @@ export function useStructFocusTarget(
     () => target,
     () => null,
   )
-  // clearStructFocus 是模块级函数，身份本来就稳定，不必再包一层
+  // clearStructFocus is a module-level function; its identity is already stable, no need to wrap another layer
   return { focusTarget: snap && snap.goalId === goalId ? snap : null, onFocusHandled: clearStructFocus }
 }

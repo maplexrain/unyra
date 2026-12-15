@@ -1,9 +1,11 @@
 /*
- * 画布可视区域的纯几何：把相机与视口换成世界坐标包围盒，再判断卡片是否露头。
+ * Pure geometry for the canvas viewport: convert camera + viewport to a world-coordinate bounding
+ * box, then judge whether a card peeks into it.
  *
- * 与 `StructureCanvas` 里做性能裁剪的 `viewportBox` 不同，这里**不加** 500px 缓冲垫：
- * 那个盒子用来保留边缘附近的 DOM，防闪烁；自动已读要的是「人真实看得到的范围」，
- * 加垫会把屏幕外一圈的新节点也误标成已读。两个盒子各算各的。
+ * Unlike `viewportBox` used for performance culling in `StructureCanvas`, this one does **not** add
+ * a 500px buffer: that box keeps nearby DOM to prevent flicker; auto-read needs 'the range a person
+ * actually sees', and padding would wrongly mark new nodes off-screen around the edge as read. The
+ * two boxes are computed separately.
  */
 
 export interface CanvasViewportBox {
@@ -22,7 +24,7 @@ export interface ViewportCard {
   isNew?: boolean
 }
 
-/** 相机 + 视口 → 世界坐标里真正可见的矩形；还没量到尺寸时返回 null */
+/** Camera + viewport → the truly visible rectangle in world coords; null when size has not been measured yet. */
 export function canvasViewportOf(
   camera: { x: number; y: number; zoom: number },
   view: { width: number; height: number },
@@ -37,14 +39,15 @@ export function canvasViewportOf(
   }
 }
 
-/** 卡片与可视矩形有交集（贴边也算露头） */
+/** The card intersects the visible rectangle (touching the edge also counts as peeking in). */
 export function cardIntersectsViewport(card: Omit<ViewportCard, 'uuid' | 'isNew'>, box: CanvasViewportBox): boolean {
   return card.x <= box.right && card.x + card.width >= box.left && card.y <= box.bottom && card.y + card.height >= box.top
 }
 
 /**
- * 这一次镜头里露过头的**新**节点。
- * 返回 uuid 数组而不是 Set，调用方只关心「有哪些」，让父层把这次浏览记下来。
+ * **New** nodes that peeked into the lens this time.
+ * Returns an array of uuids rather than a Set; callers only care 'which ones', and the parent
+ * layer records this browse.
  */
 export function visibleNewCardIds(cards: readonly ViewportCard[], box: CanvasViewportBox | null): string[] {
   if (!box) return []

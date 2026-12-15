@@ -1,12 +1,16 @@
 /**
- * 工作流注册表：**Agent 实体自有，载入后自动登记到内容分发器**。
+ * Workflow registry: **owned by the Agent entity, registered into the content dispatcher
+ * after load**.
  *
- * - 内置工作流由基座 role 决定，只读；
- * - 用户新增 / 修改的工作流直接落在 `AgentProfile.workflowDefs`，跟着实体走；
- * - 不再有全局定义表与 `workflowRefs` 认领关系；`workflowDispatcherIndex`
- *   把每个实体持有的定义登记成「工作流 id → 持有 Agent」的查找表。
+ * - Built-in workflows are determined by the base role and are read-only;
+ * - User-added / modified workflows land directly in `AgentProfile.workflowDefs`, following
+ *   the entity;
+ * - There is no global definition table and no `workflowRefs` claim relationship;
+ *   `workflowDispatcherIndex` registers each entity's held definitions into a "workflow id →
+ *   owning Agent" lookup table.
  *
- * `BUILTIN_WORKFLOWS` 只是各内置 role 的默认规程面，不是全局注册表。
+ * `BUILTIN_WORKFLOWS` is only each built-in role's default procedure plane, not a global
+ * registry.
  */
 import { AGENT_ROLE_IDS, baseVoiceOfAgent, isBuiltinAgentId, type AgentProfile, type AgentProfileId } from '../agentProfile'
 import {
@@ -386,16 +390,17 @@ const BUILTIN_WORKFLOWS: Partial<Record<AgentProfileId, WorkflowDefinition[]>> =
   designer: DESIGNER_WORKFLOWS,
 }
 
-/* ---------- Agent 实体自有工作流 ---------- */
+/* ---------- workflows owned by the Agent entity ---------- */
 
-/** registry 只依赖 profile 表，避免把整个 AgentSettings 拖进来形成环 */
+/** The registry depends only on the profile table, avoiding pulling the whole AgentSettings in and forming a cycle */
 export interface WorkflowSettingsLike {
   profiles?: Record<string, AgentProfile | undefined>
 }
 
 /**
- * 一位 Agent 的内置工作流面：由它的基座 role 决定（外部智能体也复用同一份）。
- * 内置定义只读，不再进全局表、也不需要认领。
+ * One Agent's built-in workflow plane: determined by its base role (external agents reuse the
+ * same one). Built-in definitions are read-only, no longer enter a global table, and need no
+ * claiming.
  */
 export function builtinWorkflowsOfVoice(voice: AgentProfileId): WorkflowDefinition[] {
   return (BUILTIN_WORKFLOWS[voice] ?? [])
@@ -403,11 +408,11 @@ export function builtinWorkflowsOfVoice(voice: AgentProfileId): WorkflowDefiniti
     .filter((w): w is WorkflowDefinition => !!w)
 }
 
-/** 某位 Agent 当前持有（并且可以被分发器索引）的全部工作流：内置 + 实体自有 */
+/** All workflows currently held by (and indexable by the dispatcher for) one Agent: built-in + entity-owned */
 export function workflowsOfAgent(settings: WorkflowSettingsLike, agentId: string): WorkflowDefinition[] {
   const profile = settings.profiles?.[agentId]
   const voice = baseVoiceOfAgent(agentId, profile)
-  // 外部 Agent 创建即空白：不继承 tutor 等基座 role 的内置工作流，只保留自己新建的
+  // External Agents start blank on creation: they do not inherit the base role's built-in workflows such as tutor, keeping only what they create themselves
   const builtin = !isBuiltinAgentId(agentId) ? [] : builtinWorkflowsOfVoice(voice)
   const own = normalizeWorkflowDefinitions(profile?.workflowDefs)
   const byId = new Map(builtin.map((w) => [w.id, w]))
@@ -425,12 +430,12 @@ export function findWorkflowOfAgent(
   return workflowsOfAgent(settings, agentId).find((w) => w.id === wanted) ?? null
 }
 
-/** 实体自有的工作流（不含内置面），供设置页编辑 / 删除 */
+/** Entity-owned workflows (excluding the built-in plane), for the settings page to edit / delete */
 export function ownWorkflowsOfAgent(settings: WorkflowSettingsLike, agentId: string): WorkflowDefinition[] {
   return normalizeWorkflowDefinitions(settings.profiles?.[agentId]?.workflowDefs)
 }
 
-/** 参与索引的 Agent id：内置 role 在前，外部实体按 profile 键在后 */
+/** Agent ids participating in the index: built-in roles first, external entities after by profile key */
 export function registeredAgentIds(settings: WorkflowSettingsLike): string[] {
   const out: string[] = [...AGENT_ROLE_IDS]
   for (const id of Object.keys(settings.profiles ?? {})) {
@@ -441,14 +446,16 @@ export function registeredAgentIds(settings: WorkflowSettingsLike): string[] {
 
 export interface WorkflowIndexEntry {
   definition: WorkflowDefinition
-  /** 持有这条工作流的 Agent 实体 */
+  /** The Agent entity holding this workflow */
   agentId: string
 }
 
 /**
- * 内容分发器的工作流索引：工作流挂在 Agent 实体上，载入设置后按实体逐个登记，
- * 用 id 建「工作流 → 持有者」的查找表。没有认领、没有全局归属：同一 id 由先登记的
- * Agent 持有（内置 role 顺序在前），后登记的不会覆盖已索引项。
+ * Content dispatcher's workflow index: workflows hang on Agent entities; after settings load,
+ * they are registered per entity, building an "workflow → holder" lookup table by id. There
+ * is no claiming and no global ownership: one id is held by the Agent registered first
+ * (built-in role order comes first); later registrations do not overwrite already indexed
+ * entries.
  */
 const dispatcherIndexes = new WeakMap<object, Map<string, WorkflowIndexEntry>>()
 
@@ -465,7 +472,7 @@ export function workflowDispatcherIndex(settings: WorkflowSettingsLike): Map<str
   return index
 }
 
-/** 外部触发按索引找承接 Agent；未注册时返回 null */
+/** External trigger finds the handling Agent by index; returns null when unregistered */
 export function agentOwningWorkflow(settings: WorkflowSettingsLike, workflowId: string): string | null {
   const wanted = workflowId.trim()
   if (!wanted) return null

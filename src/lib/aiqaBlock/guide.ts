@@ -1,5 +1,5 @@
 /**
- * 教学 Agent 的 AIQA 语法指引（用于系统提示词与指引）。
+ * AIQA syntax guide for the teaching Agent (used in system prompts and onboarding guidance).
  */
 export const AIQA_SYNTAX_GUIDE = `AI 随文问答考察块：用三个反引号 + aiqa 在教学文档中插入随文互动考察组件（类似于随堂口试、理解力摸底或阶段性检验）。
 - 语法格式：

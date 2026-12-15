@@ -1,21 +1,22 @@
 /**
- * 「正在工作」的波浪条：4 条竖长方形，高度依次起伏。
+ * 'Working' wave bars: 4 vertical bars rising and falling in sequence.
  *
- * 用在两处等待最明显的地方——Agent loop 跑着的时候，以及教学文档还没落地、
- * 文档区一片空白的时候。它的作用不是装饰，是让用户相信「没卡住，在等 AI」。
+ * Used at the two places waiting is most visible — while the agent loop runs, and when the
+ * teaching document has not landed yet and the document area is blank. Their job is not
+ * decor; they reassure the user that things are not stuck, they are waiting for the AI.
  *
- * 动画在 motion.css（.moji-wave）：用 scaleY 而不是高度，避免每帧重排。
- * 这里只负责把序号铺成延迟，形成「一波接一波」的观感。
+ * The animation lives in motion.css (.moji-wave): scaleY instead of height, so no per-frame
+ * reflow. Here only the index is spread into delays to create a wave-after-wave look.
  */
 
-/** 5 条：少而克制，仍能看出波峰从这头推到那头；再多就变成进度条了 */
+/** 5 bars: few and restrained, still showing the peak push from one side to the other; more would just look like a progress bar */
 const COUNT = 5
 
-/** 相邻两条的相位差。波峰在 5 × 120ms 里推过这一行，接着下一波（周期见 motion.css，与文字高光同为 2.1s） */
+/** Phase offset between adjacent bars. The peak pushes across the row in 5 × 120ms, then the next wave (period in motion.css, same 2.1s as text highlight) */
 const STEP_MS = 120
 
 interface Props {
-  /** 颜色跟着字号走（currentColor），这里一般只给文字色 */
+  /** Color follows font color (currentColor); usually only the text color is supplied here */
   className?: string
 }
 

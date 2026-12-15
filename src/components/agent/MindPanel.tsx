@@ -1,22 +1,26 @@
 /**
- * 记忆管理页（文档区页签 kind 'mind'，入口在 agent 栏输入框的「+」菜单）。
+ * Memory management page (document-area tab kind 'mind', entry in the agent bar composer's
+ * '+' menu).
  *
- * 页面内容与超级导师设置里的「记忆管理」分页**是同一份实现**（components/agent/MemoryManager）：
- * 数据模型只有一套（learn/memory），界面也只有一套——两个入口只是外壳不同。
+ * The page content and the 'Memory management' section in the super-mentor settings are the
+ * same implementation (components/agent/MemoryManager): one data model (learn/memory), one
+ * UI — the two entries differ only in their shell.
  *
- * 页签按目标一枚（tabKey = 'm:' + goalId），带着 goalId 来：打开时默认筛到
- * 这个目标的工作记忆；长期记忆跨目标，这一页同样看得到、也能改。
+ * The tab comes per goal (tabKey = 'm:' + goalId) carrying goalId: on open it defaults to the
+ * working memory of that goal; long-term memory is cross-goal and still visible and editable
+ * here.
  *
- * 记忆的数据本身**从不自动进上下文**（那是前缀缓存的宪法，见 learn/memory 文件头）：
- * 导师要用得自己 memory.list()/get() 来取，所以这里写下的内容不会立刻改变他的行为，
- * 而是等他下一次主动翻记忆时生效。
+ * Memory content never enters the context automatically (that is the prefix-cache
+ * constitution, see the learn/memory file header): the mentor must fetch it himself via
+ * memory.list()/get(), so what is written here does not immediately change his behavior; it
+ * takes effect the next time he actively reads memory.
  */
 import MemoryManager from './MemoryManager'
 import type { LearningGoal, MemoryStore } from '../../learn/types'
 import type { MemoryInput, MemoryPatch } from '../../learn/memory'
 
 interface Props {
-  /** 页签携带的目标 id；null = 还没有活动目标（整页只给一句说明） */
+  /** Goal id carried by the tab; null = no active goal yet (the page shows only a note) */
   goalId: string | null
   goals: LearningGoal[]
   memory: MemoryStore

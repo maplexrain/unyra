@@ -2,8 +2,9 @@ import type { AgentEntity } from '../entity'
 import type { WorkflowReadOps } from './types'
 
 /**
- * role 层只读面：绑定到当前 Agent 实体上挂载的工作流。
- * 不再按 roleId 去全局数组里查——实体引用/认领了什么，就只看到什么。
+ * Role-layer read surface: workflows bound to the current Agent entity.
+ * No longer looked up in a global array by roleId — whatever the entity references / claims
+ * is what is visible.
  */
 export function createWorkflowReadOps(entity: AgentEntity): WorkflowReadOps {
   return {

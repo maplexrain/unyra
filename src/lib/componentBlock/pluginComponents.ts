@@ -1,10 +1,11 @@
 /**
- * 插件注册的文档组件（运行时，不落 TSX 文件）。
+ * Document components registered by plugins (runtime, no .tsx file on disk).
  *
- * 与 `componentBlock/registry` 的外部组件分开存：外部组件属于用户设计资源，
- * 会出现在「设计」面板并能编辑源码；插件组件只在插件启用期间存在，卸载就消失。
- * 文档渲染器通过 `getDocumentComponent` 在最后兜底查这里，因此插件可以直接
- * 用 `<MyCard>` 写在 ```component 围栏里。
+ * Kept separate from the external components in `componentBlock/registry`: external components
+ * belong to the user's design resources, appear in the 'Design' panel and can have their source
+ * edited; plugin components exist only while the plugin is enabled and disappear on uninstall.
+ * The document renderer falls back to looking here via `getDocumentComponent` last, so plugins
+ * can write `<MyCard>` directly inside ```component fences.
  */
 import type { ComponentAttrMeta, ComponentSlotMeta, DocumentComponentDef } from './registry'
 
@@ -29,7 +30,7 @@ function normalizeTag(raw: unknown): string {
   return tag
 }
 
-/** 注册一个插件文档组件；返回取消函数。同插件重复 tag 报错。 */
+/** Register a plugin document component; returns an unsubscribe function. Duplicate tags from the same plugin throw. */
 export function registerPluginDocumentComponent(pluginId: string, raw: PluginDocComponentDef): () => void {
   const tag = normalizeTag(raw.tag)
   const key = tag.toLowerCase()
@@ -59,14 +60,14 @@ export function getPluginDocumentComponent(idOrTag: string): DocumentComponentDe
   const clean = idOrTag.trim().toLowerCase()
   const byTag = components.get(clean)
   if (byTag) return byTag.def
-  // 文档签名 / 搜索可能拿 id（plugin:{id}:{tag}）来查，不能只认 tag。
+  // Document signature / search may look up by id (plugin:{id}:{tag}), so the tag alone is not enough.
   for (const item of components.values()) {
     if (item.def.id.toLowerCase() === clean) return item.def
   }
   return undefined
 }
 
-/** 插件卸载时清掉它注册的全部文档组件。 */
+/** On plugin uninstall, remove every document component it registered. */
 export function clearPluginDocumentComponents(pluginId: string): void {
   for (const [key, value] of components) {
     if (value.pluginId === pluginId) components.delete(key)

@@ -1,12 +1,13 @@
 /**
- * 英文字典：store / 逻辑层产生的用户可见文案（useAgent 的过程提示、考试、专注模式、
- * 打卡、agent runtime 通知等）。发给模型的提示词不属于界面，不进这张表。
+ * English dictionary: user-visible copy produced by the store / logic layer (useAgent progress
+ * prompts, exams, focus mode, check-ins, agent runtime notifications, etc.). Prompts sent to
+ * the model are not UI and do not enter this table.
  *
- * 键 = 界面里的中文原文，逐字节一致（含全角标点）；插值用 {0} {1}。
- * 本文件只由「store 层」分片的接入者维护。
+ * Keys are the Chinese source strings byte-exact (including full-width punctuation);
+ * interpolation uses {0} {1}. This file is maintained only by the 'store layer' slice integrator.
  */
 const dict: Record<string, string> = {
-  // ---------- useAgent：过程提示 ----------
+  // ---------- useAgent: progress prompts ----------
   '没有叫「{0}」的工作流（列表见超级导师设置）': 'No workflow named "{0}" (see the list in Super Tutor settings)',
   '导师正在回答，等这一轮结束再压缩': 'The tutor is still answering; wait for this turn to finish before compacting',
   '这一段对话还很短，现在压缩省不下什么': 'This conversation is still short; compacting now would not save much',
@@ -14,7 +15,7 @@ const dict: Record<string, string> = {
   '压缩失败：模型没有输出足够长的正文快照，上下文保持不变': 'Compaction failed: the model did not return a long enough body snapshot; context is unchanged',
   '上下文已用到 {0}%，正在压缩前面的对话…': 'Context is {0}% used; compacting the earlier conversation...',
 
-  // ---------- agent/runtime：运行提示 ----------
+  // ---------- agent/runtime: runtime prompts ----------
   '模型输出达到长度上限被截断': 'The model output hit the length limit and was truncated',
   '内容触发安全策略被截断': 'The output was truncated by a content safety policy',
   '服务端资源不足，输出被中断': 'The server ran short of resources and the output was interrupted',
@@ -26,7 +27,7 @@ const dict: Record<string, string> = {
   '请求失败：{0}，正在重试（第 {1}/{2} 次）…': 'The request failed: {0}; retrying (attempt {1}/{2})...',
   '已重试 {0} 次仍然失败：{1}': 'Still failing after {0} retries: {1}',
 
-  // ---------- ai/client：API 错误 ----------
+  // ---------- ai/client: API errors ----------
   'API Key 无效或没有访问权限': 'The API key is invalid or has no access',
   '账户余额不足': 'Insufficient account balance',
   '接口地址或模型名不存在，请检查提供商设置': 'The endpoint or model name does not exist; check the provider settings',
@@ -41,7 +42,7 @@ const dict: Record<string, string> = {
   '响应超时，连接可能已中断': 'The response timed out; the connection may have dropped',
   '{0}（已接收 {1} 字后就断了）': '{0} (the stream broke after {1} characters)',
 
-  // ---------- learning：检验摘要 ----------
+  // ---------- learning: quiz summary ----------
   '考试': 'Exam',
   '讲到 {0} 点': 'Mentioned {0} points',
   '漏了 {0}': 'Missed {0}',
@@ -50,7 +51,7 @@ const dict: Record<string, string> = {
   '；': '; ',
   '、': ', ',
 
-  // ---------- undo：撤回提示 ----------
+  // ---------- undo: undo prompt ----------
   '删除目标「{0}」': 'Deleted goal "{0}"',
   '删除「{0}」': 'Deleted "{0}"',
   '删除笔记「{0}」': 'Deleted note "{0}"',
@@ -65,21 +66,21 @@ const dict: Record<string, string> = {
   '这份试卷已经在了，没有重复撤回': 'This exam paper is already back; nothing was restored',
   '这个文件已经在列表里，没有重复撤回': 'This file is already in the list; nothing was restored',
 
-  // ---------- compact：压缩说明 ----------
+  // ---------- compact: compaction notice ----------
   '上下文已压缩：前面 {0} 条消息（约 {1}k 字）已折进摘要，只在对话里留作查看': 'Context compacted: the previous {0} messages (about {1}k characters) were folded into the summary, kept in the conversation for reference only',
   '；未完成的 {0} 件事按原样保留': '; {0} unfinished tasks kept as they are',
 
-  // ---------- tabs：页签名 ----------
+  // ---------- tabs: tab names ----------
   '已删除的节点': 'Deleted node',
   '试卷副本': 'Exam attempt copy',
   ' · 结构': ' · Structure',
 
-  // ---------- persona：人格名与分界条 ----------
+  // ---------- persona: persona name and divider ----------
   '导师人格 · {0}': 'Tutor persona · {0}',
   '简洁导师': 'Concise Tutor',
   '标准导师': 'Standard Tutor',
   'ADHD 导师': 'ADHD Tutor',
-  // 人格选择器里的短名（括号里）、角色定位（副标题）与一句话简介
+  // Short name in the persona picker (in parentheses), role positioning (subtitle), and one-line intro
   '简洁': 'Concise',
   '标准': 'Standard',
   '冷静的解题者': 'A calm problem-solver',
@@ -88,38 +89,38 @@ const dict: Record<string, string> = {
   '「我知道你想学什么，我们直接开始。」': '"I know what you want to learn; we start right away."',
   '「我带你把这个东西真正理解。」': '"I will walk you through it until it truly clicks."',
   '「这东西本来挺无聊的，但我保证能让你觉得它有意思。」': '"This topic is honestly a bit dry, but I promise to make it interesting."',
-  // 生成侧 t() 已把人格名展开进 mark，历史消息里存的是展开串——三种组合逐个登记，
-  // 显示处的 t() 才能把中文时代生成的分界条也翻出来（英文时代生成的走透传）
+  // The generation-side t() already expands the persona name into the mark; history messages store the expanded string — the three combinations are registered one by one,
+  // so the display-side t() can also translate dividers generated in the Chinese era (those generated in the English era pass through verbatim)
   '导师人格 · 简洁导师': 'Tutor persona · Concise Tutor',
   '导师人格 · 标准导师': 'Tutor persona · Standard Tutor',
   '导师人格 · ADHD 导师': 'Tutor persona · ADHD Tutor',
 
-  // ---------- docFormat：文档格式策略名与分界条（见 agent/docFormat） ----------
+  // ---------- docFormat: document format strategy name and divider (see agent/docFormat) ----------
   '文档格式 · {0}': 'Document format · {0}',
   '混合（Markdown 为主）': 'Hybrid (Markdown-first)',
   '纯 Markdown': 'Markdown only',
   '纯 HTML': 'HTML only',
-  // 格式选择器里的短名（按钮提示用）与一句话说明（二级菜单副标题）
+  // Short name in the format picker (for button tooltip) and one-line description (secondary menu subtitle)
   '混合': 'Hybrid',
   'Markdown 优先，HTML 只做交互与复杂结构': 'Markdown first — HTML only for interaction and complex structure',
   '只用 Markdown 语法（含 LaTeX / plot），最大兼容': 'Markdown syntax only (including LaTeX / plot), maximum compatibility',
   '整篇 HTML 表达，仅公式保留 $$': 'HTML throughout, formulas stay as $$',
-  // 同人格的处置：生成侧 t() 已把格式名展开进 mark，三种组合逐个登记
+  // Same treatment as persona: the generation-side t() already expands the format name into the mark; the three combinations are registered one by one
   '文档格式 · 混合（Markdown 为主）': 'Document format · Hybrid (Markdown-first)',
   '文档格式 · 纯 Markdown': 'Document format · Markdown only',
   '文档格式 · 纯 HTML': 'Document format · HTML only',
 
-  // ---------- learning.checkLine 的得分（「分」= points；分钟走 '{0} 分钟'，见 learn-views） ----------
+  // ---------- learning.checkLine score ('points' = points; minutes use '{0} minutes', see learn-views) ----------
   '{0} 分': '{0} pts',
 
-  // ---------- inflight：中断恢复提示 ----------
+  // ---------- inflight: interrupted-session recovery prompt ----------
   '这一轮回复在应用退出时被中断，以上是中断前保存的进度。': 'This reply was interrupted when the app exited; the progress above is what was saved.',
   '上一轮回复在应用退出时被中断，以上是中断前保存的进度。请从中断处接着做，把没完成的部分完成；已经完成的部分不要重做。': 'The previous reply was interrupted when the app exited; the progress above is what was saved. Pick up where it left off and finish what remains — do not redo what is already done.',
   '继续': 'Resume',
   '接着没跑完的地方继续这一轮': 'Resume this turn from where it stopped',
   '导师正在回答，等这一轮结束再继续': 'The tutor is still answering; wait for this turn to finish before resuming',
 
-  // ---------- static/images：附件与图片错误 ----------
+  // ---------- static/images: attachment and image errors ----------
   '只能添加图片文件': 'Only image files can be added',
   '图片超过 12MB，请先压小一点': 'The image is over 12MB; compress it first',
   '找不到这个目标的目录': 'The folder for this goal could not be found',
@@ -129,7 +130,7 @@ const dict: Record<string, string> = {
   '这个文件不是能识别的图片': 'This file is not a recognizable image',
   '当前环境无法缩放图片': 'Images cannot be scaled in this environment',
 
-  // ---------- learn/see：api.see 的取图与落库 ----------
+  // ---------- learn/see: api.see image fetching and persistence ----------
   '图片超过 12MB，先换一张小一点的或压缩后再试': 'The image is over 12 MB — use a smaller one or compress it first',
   '图片字节解码失败': 'Failed to decode the image bytes',
   '这不是一张合法的 data URL': 'This is not a valid data URL',
@@ -143,10 +144,10 @@ const dict: Record<string, string> = {
   '找不到这个目标的目录，图片存不了': 'The folder for this goal could not be found; the image cannot be saved',
   '图片存盘失败（清单没有改动）': 'Failed to save the image (the manifest is unchanged)',
 
-  // ---------- user/fields：资料字段 ----------
+  // ---------- user/fields: profile fields ----------
   '讲解语言': 'Explanation language',
 
-  // ---------- agent/apiCatalog：开发者目录（显示于设置页） ----------
+  // ---------- agent/apiCatalog: developer catalog (shown on the settings page) ----------
   '文档 · doc': 'Documents · doc',
   '整篇文档（占上下文，慎用）→ { content, chars }': 'The whole document (consumes context; use sparingly) → { content, chars }',
   '只读一段；省略 end 读 start 后约 1500 字': 'Read only a range; omitting end reads about 1500 characters after start',

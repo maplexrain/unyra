@@ -1,27 +1,32 @@
 /**
- * 自动更新的回归探针：在 Node 里直接跑，不需要 Electron、不需要真的联网。
+ * Regression probes for auto-update: run directly in Node, no Electron and no real network needed.
  *
- * 更新这一层错了，症状**不在出错的地方**：买家那边只会看到「一直说已是最新」，
- * 而没有任何日志能说明为什么。所以这里钉的是几件「错了也不会当场报错」的事：
+ * A mistake in the update layer shows up **away from the faulty spot**: on the buyer's side only a
+ * 'already up to date' forever, with no log explaining why. So this pins down several things that
+ * don't fail loudly even when wrong:
  *
- * 1. **发布配置的一致性**：安装包真的去哪个仓库取（electron-builder.yml）、
- *    界面上的「发布页」指向哪（update-core 的 RELEASE_REPO）、以及产物文件名——
- *    三处写岔了都不报错，只是更新永远不来。releaseType 尤其阴：默认是 draft，
- *    而草稿不在 releases/latest 里，等于发布了个寂寞。
- * 2. **失败归类**：用户看到的是一句话，追查靠的是归类。归错了（把「仓库里没发布」
- *    说成「网络不通」）会把人引到完全错误的方向上去。
- * 3. **检查时机**：什么时候该去问更新源（启动那次、5 分钟一次的轮询、手动那一下）。
- *    这条错了的表现是「关掉了自动更新还在偷偷联网」，或者「挂着跑一天也等不到新版本」，
- *    两种都不会报错。
- * 4. **更新策略（正式版 / 尝鲜版）**：版本号按预发布后缀分档、各档收哪些版本。
- *    这条错了的表现是「正式用户收到了尝鲜版」，或「尝鲜用户收不到新尝鲜版」——
- *    两种都不会当场报错，只会让人以为「没有新版」。
- * 5. **构建产物自检**：latest.yml 里的版本号、文件名、sha512 与实际那个 exe
- *    必须对得上。这是更新链路上最容易错、也最贵的一环——真发布之后才发现，
- *    所有客户端都会卡在下载上。release/ 不存在时这一节跳过。
+ * 1. **Release config consistency**: which repository the installer actually fetches from
+ *    (electron-builder.yml), where the UI 'release page' points (update-core's RELEASE_REPO), and the
+ *    artifact filenames — getting any of the three out of sync fails silently; updates simply never
+ *    arrive. releaseType is especially insidious: the default is draft, and drafts don't appear in
+ *    releases/latest, equivalent to publishing nothing.
+ * 2. **Failure classification**: the user sees one sentence; investigation relies on the classification.
+ *    Misclassifying (saying 'network unreachable' for 'nothing published in the repository') sends
+ *    people down the completely wrong path.
+ * 3. **Check timing**: when to query the update source (the startup check, the 5-minute poll, the manual
+ *    check). Wrong here shows up as 'auto-update disabled but still phoning home', or 'ran all day and
+ *    never got a new version' — neither errors out.
+ * 4. **Update track (stable / preview)**: versions are tiered by prerelease suffix; which tiers each
+ *    track accepts. Wrong here shows up as 'stable users receive a preview build', or 'preview users
+ *    miss new preview builds' — neither fails loudly; it just looks like 'no new version'.
+ * 5. **Build artifact self-check**: the version, filename, and sha512 in latest.yml must match the
+ *    actual exe. This is the easiest and most expensive link in the update chain — if discovered after
+ *    a real release, every client stalls on download. This section is skipped when release/ does not
+ *    exist.
  *
- * 跑法：node scripts/run-update-test.mjs（见 package.json 的 test:update）
- * 这一份要读仓库里的配置文件与产物，因此必须在仓库根目录跑（runner 会自己 chdir）。
+ * Run: node scripts/run-update-test.mjs (see test:update in package.json)
+ * This reads config files and artifacts in the repo, so it must run from the repo root (the runner
+ * chdirs itself).
  */
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, statSync } from 'node:fs'
@@ -55,12 +60,12 @@ function skip(label: string) {
   console.log('  （跳过）' + label)
 }
 
-// 由 run-update-test.mjs chdir 到仓库根目录，因此这里用 cwd 而不是 import.meta.url
-// （测试被打成 data: URL 再 import，import.meta.url 指向那串 data:，解析不出路径）
+// run-update-test.mjs chdirs to the repo root, so this uses cwd rather than import.meta.url
+// (the test is imported as a data: URL, so import.meta.url points at that data: string and no path can be resolved)
 const ROOT = process.cwd()
 const readYaml = (rel: string) => parseYaml(readFileSync(path.join(ROOT, rel), 'utf-8'))
 
-/* ---------- 1. 发布配置的一致性 ---------- */
+/* ---------- 1. Release config consistency ---------- */
 
 console.log('1. 发布配置')
 
@@ -84,7 +89,7 @@ ok(
   'publish 指向开源发布仓库 maplexrain/unyra',
   pub?.owner + '/' + pub?.repo,
 )
-// 只有 'release' 会出现在 releases/latest 与 releases.atom 里；draft 等于没发布
+// Only 'release' shows up in releases/latest and releases.atom; a draft counts as unpublished
 ok(pub?.releaseType === 'release', 'releaseType 是 release（draft 检查更新看不到）', pub?.releaseType)
 ok(
   (pub?.owner ?? '') + '/' + (pub?.repo ?? '') === RELEASE_REPO,
@@ -95,17 +100,17 @@ ok(
 const artifact = builder.win?.artifactName ?? ''
 ok(artifact.includes('${version}'), '产物文件名里带版本号', artifact)
 ok(/^[\x20-\x7e]+$/.test(artifact), '产物文件名是纯 ASCII（中文名容易在下载链路上变乱码）', artifact)
-// GitHub provider 会把文件名里的空格换成 -，两边对不上就会 404。这里要求本来就没有空格
+// The GitHub provider replaces spaces in filenames with -, and a mismatch 404s. This requires there are no spaces to begin with
 ok(!/\s/.test(artifact), '产物文件名里没有空格', artifact)
 
-// 更新不能动用户数据：数据目录里有教学文档与全部用户文件
+// The updater must not touch user data: the data directory holds teaching documents and all user files
 ok(
   builder.nsis?.deleteAppDataOnUninstall === false,
   '卸载不删用户数据（升级/卸载都不该碰教学文档）',
   builder.nsis?.deleteAppDataOnUninstall,
 )
 
-/* ---------- 2. 更新说明的整理 ---------- */
+/* ---------- 2. Release notes assembly ---------- */
 
 console.log('2. 更新说明')
 
@@ -123,7 +128,7 @@ ok(
 ok(notesText([{ version: '1.0.0', note: '' }, { version: '0.9.0' }]) === undefined, '数组里全是空 → 没有说明')
 ok(notesText(42) === undefined, '不是字符串也不是数组 → 没有说明')
 
-/* ---------- 3. 发布页地址 ---------- */
+/* ---------- 3. Release page URL ---------- */
 
 console.log('3. 发布页地址')
 
@@ -141,15 +146,15 @@ ok(
   'tag 会被转义，拼不出别的路径',
 )
 
-/* ---------- 4. 失败归类 ---------- */
+/* ---------- 4. Failure classification ---------- */
 
 console.log('4. 失败归类')
 
 const coded = (code: string) => Object.assign(new Error('boom'), { code })
 ok(failReasonOf(coded('ERR_UPDATER_LATEST_VERSION_NOT_FOUND')) === 'no-release', '找不到 latest → 没发布过')
 ok(failReasonOf(coded('ERR_UPDATER_NO_PUBLISHED_VERSIONS')) === 'no-release', '没有已发布版本 → 没发布过')
-// 这条是实测出来的：仓库建好但一个版本都没发过时，那个库抛的是**没有 code** 的裸 Error，
-// 而「作者第一次发布之前」每次启动都会撞上它，必须归到「没发布过」而不是「认不出来」
+// Found in practice: when the repository exists but no version has been published, that library throws a bare Error with **no code**,
+// and it hits every startup before the author's first publish; it must be classified as 'never published', not 'unrecognized'
 ok(
   failReasonOf(new Error('No published versions on GitHub')) === 'no-release',
   'atom feed 里一条 entry 都没有（仓库刚建好）→ 没发布过',
@@ -172,35 +177,35 @@ ok(failDetailOf(new Error('boom')) === 'boom', '详情取 Error.message')
 ok(failDetailOf('boom') === 'boom', '详情取字符串本身')
 ok(failDetailOf({ a: 1 }) === '{"a":1}', '详情把对象序列化')
 
-/* ---------- 5. 什么时候该去问更新源 ---------- */
+/* ---------- 5. When to query the update source ---------- */
 
 console.log('5. 检查时机')
 
 ok(POLL_INTERVAL_MS === 5 * 60 * 1000, '轮询间隔是 5 分钟', POLL_INTERVAL_MS)
 ok(FIRST_CHECK_DELAY_MS >= 1000, '启动后那一次不跟首屏抢时间', FIRST_CHECK_DELAY_MS)
 
-// 自动（启动时那次 + 轮询）：关了开关就连请求都不发——「不打扰」必须包括这一点
+// Automatic (startup check + polling): with the switch off, no request is sent at all — 'do not disturb' must include this
 ok(shouldCheck('idle', 'auto', true) === true, '开着自动更新：空闲时会去查')
 ok(shouldCheck('idle', 'auto', false) === false, '关掉自动更新：轮询与启动检查都不查')
 ok(shouldCheck('disabled', 'auto', true) === false, '开发运行 / 非 Windows 不查')
 ok(shouldCheck('error', 'auto', true) === true, '上次出错之后，下一次轮询会自己再试')
 
-// 手动：用户明确点的那一下，任何时候都该真的去问
+// Manual: the explicit click by the user, and should really query at any time
 ok(shouldCheck('idle', 'manual', false) === true, '关掉自动更新后，手动检查仍然可用')
 ok(shouldCheck('error', 'manual', false) === true, '出错之后可以手动重试')
 ok(shouldCheck('disabled', 'manual', true) === false, '这个构建压根不参与，手动也不查')
 
-// 正在忙或已经下好了：不重复问，否则界面上会像是出了问题
+// Busy or already downloaded: don't re-query, otherwise the UI looks like something is wrong
 for (const phase of ['checking', 'downloading', 'installing', 'ready'] as const) {
   ok(shouldCheck(phase, 'auto', true) === false, phase + ' 期间轮询不重复检查')
   ok(shouldCheck(phase, 'manual', true) === false, phase + ' 期间手动也不重复检查')
 }
-// 停在「查到了但没下」时可以再查：说不定这期间又发了更新的版本
+// On 'found but not downloaded', re-checking is allowed: a newer version may have shipped meanwhile
 ok(shouldCheck('available', 'auto', true) === true, '停在「可下载」时仍然会查')
 const phases: UpdatePhase[] = ['disabled', 'idle', 'checking', 'available', 'downloading', 'ready', 'installing', 'error']
 ok(phases.length === 8, '相位就是这八档（渲染层与 preload 各镜像了一份，改动要同步）')
 
-/* ---------- 6. 更新策略（正式版 / 尝鲜版） ---------- */
+/* ---------- 6. Update track (stable / preview) ---------- */
 
 console.log('6. 更新策略')
 
@@ -215,18 +220,18 @@ ok(
   '认不出来的值不算合法（回落默认值的活由 storage 那侧干）',
 )
 
-// 版本分档：判据是预发布后缀——与 release.mjs 按 `-` 判 prerelease 是同一条口径
+// Version tiering: the criterion is the prerelease suffix — same rule as release.mjs detecting prerelease by `-`
 ok(channelOfVersion('0.7.0') === 'stable', 'X.Y.Z 分到正式版')
 ok(channelOfVersion('0.7.0-beta.1') === 'beta', 'X.Y.Z-beta.N 分到尝鲜版')
 
-// 各档收哪些版本：正式策略这条是 allowPrerelease=false 之外的第二道防线
+// Which versions each track accepts: for the stable strategy this is the second line of defense beyond allowPrerelease=false
 ok(channelAllowsVersion('stable', '0.7.0') === true, '正式策略收正式版')
 ok(channelAllowsVersion('stable', '0.7.0-beta.1') === false, '正式策略不收尝鲜版（发布端误标 Latest 也挡得住）')
 ok(channelAllowsVersion('beta', '0.7.0') === true, '尝鲜策略收正式版')
 ok(channelAllowsVersion('beta', '0.7.0-beta.1') === true, '尝鲜策略也收尝鲜版——「静默下载所有更新」')
 ok(channelAllowsVersion('beta', '0.7.0-rc.1') === true, '尝鲜策略不挑预发布后缀（收不收由库的通道逻辑再把关）')
 
-/* ---------- 7. 构建产物自检 ---------- */
+/* ---------- 7. Build artifact self-check ---------- */
 
 console.log('7. 构建产物（release/）')
 
@@ -234,7 +239,7 @@ const releaseDir = path.join(ROOT, 'release')
 const pkgVersion = (JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf-8')) as { version: string })
   .version
 
-// 版本号格式是发布约定的一部分（release.mjs 发布前还有同样一道门禁，这里对着当前仓库核一眼）
+// The version format is part of the release convention (release.mjs runs the same gate before publishing; here it's checked against the current repo)
 ok(
   /^\d+\.\d+\.\d+$/.test(pkgVersion) ||
     /^\d+\.\d+\.\d+-beta\.\d+$/.test(pkgVersion) ||
@@ -266,7 +271,7 @@ if (!existsSync(path.join(releaseDir, 'latest.yml'))) {
     ok(meta.files?.[0]?.sha512 === meta.sha512, 'files[] 与顶层的 sha512 一致')
     ok(meta.files?.[0]?.size === statSync(file).size, 'latest.yml 登记的体积与实际一致')
     ok(!/[^\x20-\x7e]/.test(meta.path), '安装包文件名是纯 ASCII', meta.path)
-    // 增量下载要用它；缺了不会出错，只是每次全量下
+    // Incremental downloads need it; its absence doesn't error, just means a full download every time
     ok(existsSync(file + '.blockmap'), '有 .blockmap（增量下载用；缺了只是每次全量）')
   }
 
@@ -280,7 +285,7 @@ if (!existsSync(path.join(releaseDir, 'latest.yml'))) {
       repo?: string
       updaterCacheDirName?: string
     }
-    // 这一份是**装到用户机器上之后**真正生效的配置：它指错地方，更新就永远不会来
+    // This is the config that actually takes effect **after installation on the user's machine**: pointing it somewhere wrong means updates never arrive
     ok(cfg.provider === 'github', 'app-update.yml 的 provider 是 github', cfg.provider)
     ok(
       (cfg.owner ?? '') + '/' + (cfg.repo ?? '') === RELEASE_REPO,
@@ -291,7 +296,7 @@ if (!existsSync(path.join(releaseDir, 'latest.yml'))) {
   }
 }
 
-/* ---------- 汇总 ---------- */
+/* ---------- Summary ---------- */
 
 console.log('')
 if (fails.length) {

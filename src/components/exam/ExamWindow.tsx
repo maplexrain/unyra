@@ -31,22 +31,26 @@ import { useExamSession } from './useExamSession'
 import { spawnInkRipple } from '../../lib/motion'
 
 /**
- * 考试窗口：一个独立的 Electron 窗口。本文件是**门面**——渲染排版与翻题滚动留在
- * 这里，其余按职责拆在同目录：答题会话状态与主窗口的桥在 ./useExamSession，
- * 切屏守卫在 ./examGuard，作答复本（Draft / isBlank）在 ./examDraft，
- * 开考指引台在 ./ExamIntroScreen，题目卡片在 ./ExamQuestionCard。
+ * Exam window: a standalone Electron window. This file is the facade — layout rendering and
+ * question-flip scrolling stay here; the rest split by responsibility in this directory:
+ * answer session state and the main-window bridge in ./useExamSession, focus guard in
+ * ./examGuard, answer draft (Draft / isBlank) in ./examDraft, intro guide in
+ * ./ExamIntroScreen, question cards in ./ExamQuestionCard.
  *
- * 设计规矩：
- * 1. 数据完全由主窗口管理：作答、切屏、交卷全部 emit 回主窗口落盘。
- * 2. 高密度纸墨排版：严禁滥用大圆角卡牌，空间利用率优先，一屏可阅读多道题目。
- * 3. 单题耗时按落定答案次序自动推算，无需任何界面配合打点。
+ * Design rules:
+ * 1. Data is managed entirely by the main window: answers, focus switches, submission
+ *    all emit back to the main window for persistence.
+ * 2. High-density paper layout: no overuse of large rounded cards; space use first, several
+ *    questions readable per screen.
+ * 3. Per-question elapsed time is inferred automatically from the order of settled
+ *    answers, no UI timing support needed.
  */
 
 const PAD_X = 20
 const PAD_TOP = 16
 const PAD_BOTTOM = 24
 const PAPER_MAX_W = 768
-/** 滚到某一题时上下各留一点呼吸位（跟卡片边框的圆角对齐，不贴边） */
+/** Leave a little breathing room above and below when scrolling to a question (aligned with the card border radius, not flush) */
 const QUESTION_SCROLL_GAP = 12
 
 export default function ExamWindow() {
@@ -56,7 +60,7 @@ export default function ExamWindow() {
   const [previewImage, setPreviewImage] = useState<string | null>(null)
   const sheetsRef = useRef<HTMLDivElement | null>(null)
 
-  // 监听局域网互联弹窗（API 意图自动弹出或顶栏按钮）
+  // Watch the LAN sharing dialog (auto-popup on API intent or top-bar button)
   useEffect(() => {
     return subscribeLanQrModal((open) => {
       setLanOpen(open)
@@ -66,18 +70,14 @@ export default function ExamWindow() {
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const itemRefs = useRef(new Map<string, HTMLDivElement>())
 
-  /* ---------- 作答与翻题 ---------- */
+  /* ---------- Answering and flipping questions ---------- */
 
   const scrollToQuestion = useCallback(
     (questionId: string, smooth = true) => {
       const el = itemRefs.current.get(questionId)
       const box = scrollRef.current
       if (!el || !box) return
-      /*
-        只滚题目流自己，不用 el.scrollIntoView：那会连 html/body 一起滚，
-        答到最后几题时整页被顶上去，底下留一片空白（见本文件顶部与 ./scroll 的说明）。
-        先换算成「滚动内容坐标系」，再交给纯函数算目标位置。
-      */
+      /* Scroll the question stream itself only, not el.scrollIntoView: that would scroll html/body along, and near the last questions the whole page gets pushed up leaving a blank below (see the note at the top of this file and ./scroll). Convert to the scroll-content coordinate system first, then let a pure function compute the target position. */
       const boxRect = box.getBoundingClientRect()
       const rect = el.getBoundingClientRect()
       const top = nearestScrollTop(
@@ -98,7 +98,7 @@ export default function ExamWindow() {
     [scrollToQuestion],
   )
 
-  /* ---------- 答题会话（状态与桥都在 ./useExamSession） ---------- */
+  /* ---------- Answer session (state and bridge both in ./useExamSession) ---------- */
 
   const session = useExamSession({ forceSubmit, gotoQuestion })
   const {
@@ -127,7 +127,7 @@ export default function ExamWindow() {
     quitWithoutStart,
   } = session
 
-  /* ---------- 作答进度（渲染用派生量） ---------- */
+  /* ---------- Answer progress (rendered derived values) ---------- */
 
   const answeredCount = questions.filter((q) => !isBlank(q, answers[q.id])).length
   const totalCount = questions.length || 1
@@ -155,7 +155,7 @@ export default function ExamWindow() {
     }
   }
 
-  /* ---------- 渲染 ---------- */
+  /* ---------- Render ---------- */
 
   if (!state) {
     return (
@@ -178,19 +178,21 @@ export default function ExamWindow() {
 
   return (
     /*
-      整页固定为窗口高度并且裁掉溢出：考试窗口是独立窗口，页面本身永远不该滚动。
-      曾经这里是 `h-full min-h-screen`——一旦有东西把根滚动元素撑高（例如 scrollIntoView
-      顺手滚了 html），整页会被顶上去，底下空一大块。见 ./scroll 的说明。
+      The whole page is fixed to the window height and overflow is clipped: the exam window is
+      standalone, so the page itself must never scroll.
+      This used to be `h-full min-h-screen`: once anything stretched the root scroll element (e.g.
+      scrollIntoView scrolled the html along), the whole page got pushed up with a blank block below.
+      See the note in ./scroll.
     */
     <div className="flex h-screen flex-col overflow-hidden bg-paper text-ink select-none">
-      {/* 紧凑顶栏 HUD */}
+      {/* Compact top-bar HUD */}
       <header
         className={
           'app-drag relative flex shrink-0 items-center justify-between border-b border-line bg-card/90 px-4 h-12 ' +
           (isElectron() && isMac() ? 'pl-[76px]' : '')
         }
       >
-        {/* 左侧：标题与卷面属性 */}
+        {/* Left: title and paper attributes */}
         <div className="flex min-w-0 items-center gap-2">
           <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded bg-seal/10 text-seal">
             <Timer size={13} />
@@ -207,7 +209,7 @@ export default function ExamWindow() {
           </div>
         </div>
 
-        {/* 中间：紧凑计时器 */}
+        {/* Center: compact timer */}
         {running && (
           <div className="flex shrink-0 items-center justify-center">
             {deadline ? (
@@ -248,7 +250,7 @@ export default function ExamWindow() {
           </div>
         )}
 
-        {/* 右侧：作答进度与交卷操作 */}
+        {/* Right: answer progress and submit action */}
         <div className="flex shrink-0 items-center gap-1.5">
           {running && (
             <>
@@ -295,7 +297,7 @@ export default function ExamWindow() {
           )}
         </div>
 
-        {/* 顶部平滑微进度线 */}
+        {/* Top smooth micro progress line */}
         {running && (
           <div className="absolute inset-x-0 bottom-0 h-[1.5px] bg-line/40 overflow-hidden">
             <div
@@ -306,7 +308,7 @@ export default function ExamWindow() {
         )}
       </header>
 
-      {/* 开考指引台 */}
+      {/* Intro screen */}
       {phase === 'intro' && (
         <IntroScreen
           state={state}
@@ -317,7 +319,7 @@ export default function ExamWindow() {
         />
       )}
 
-      {/* 结算提示页 */}
+      {/* Settlement summary page */}
       {phase === 'settled' && (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2.5 p-6">
           <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-seal/10 text-seal">
@@ -328,7 +330,7 @@ export default function ExamWindow() {
         </div>
       )}
 
-      {/* 考中单栏题目流与悬浮答题坞 */}
+      {/* Single-column question stream and floating answer dock during the exam */}
       {running && (
         <div className="relative flex min-h-0 flex-1 flex-col">
           <div
@@ -363,7 +365,7 @@ export default function ExamWindow() {
             </div>
           </div>
 
-          {/* 底部固定答题坞 */}
+          {/* Fixed bottom answer dock */}
           <footer className="shrink-0 border-t border-line bg-card/95 backdrop-blur z-20">
             {stripOpen && (
               <div className="border-b border-line/50 p-2.5 max-h-[140px] overflow-y-auto">
@@ -441,9 +443,9 @@ export default function ExamWindow() {
         </div>
       )}
 
-      {/* 确认弹窗 */}
+      {/* Confirm dialog */}
 
-      {/* 局域网扫码直连弹窗 */}
+      {/* LAN QR-code direct-connect dialog */}
       {lanOpen && <LanConnectDialog open={lanOpen} onClose={() => setLanOpen(false)} />}
 
       <ImageLightboxModal

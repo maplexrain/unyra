@@ -1,11 +1,14 @@
 /**
- * V4 读取门面（永久模块）。
+ * V4 read facade (permanent module).
  *
- * UI 只从这里问「图里有什么」：返回的全是 V4 终态类型（NodeRecord / NodeEdge / NodeKind）。
- * 拓扑查询直接把 LearnStore 当作 V4GraphCore 传入，零投影、零拷贝；
- * 只有画布需要完整 V4GraphSlice 时才经 storeGraph 摊平坐标/草稿等界面账本。
+ * The UI only asks this layer "what is on the graph": everything returned is a V4
+ * terminal type (NodeRecord / NodeEdge / NodeKind). Topology queries pass LearnStore
+ * straight in as V4GraphCore — zero projection, zero copy; only when the canvas needs a
+ * full V4GraphSlice are coordinates / drafts and other UI ledgers flattened via
+ * storeGraph.
  *
- * 纪律：不做模块级内容缓存；节点索引按 store 引用缓存（不可变 store 的安全前提）。
+ * Discipline: no module-level content cache; the node index is cached by store reference
+ * (a safe premise for the immutable store).
  */
 
 import type { LearnStore } from '../types'
@@ -26,7 +29,7 @@ const recordsOf = <K extends NodeKind = NodeKind>(
     .map((id) => slice.nodes[id])
     .filter((n): n is NodeRecord<K> => !!n && (!kind || n.kind === kind))
 
-/** 结构画布这类整图推导需要一次拿到完整切片；UI 仍只经 selectors，不直接读 store。 */
+/** Whole-graph derivation such as the structure canvas needs the full slice in one pass; the UI still reads only through selectors, not the store directly. */
 export function getV4Graph(store: LearnStore): V4GraphSlice {
   return graphOf(store)
 }
@@ -76,7 +79,7 @@ export function getNodesByGoal<K extends NodeKind>(store: LearnStore, goalId: st
   return kind ? all.filter((n) => n.kind === kind) : all
 }
 
-/** 当前目标是否还有没被选中过的新节点（顶栏拓扑图按钮据此脉冲）。 */
+/** Whether the current goal still has new nodes never selected (the top-bar topology button pulses on this). */
 export function hasNewNodes(store: LearnStore, goalId: string | null): boolean {
   return goalId ? getNodesByGoal(store, goalId).some((n) => n.isNew === true) : false
 }
@@ -98,11 +101,12 @@ export function getParent(store: LearnStore, id: string): NodeRecord | undefined
 }
 
 /**
- * 沿入边向上找最近的真文档宿主。
+ * Walk up incoming edges to the nearest real document host.
  *
- * 卡片可能直连文档，也可能先挂大纲、再挂文档（`doc → outline → exam/classroom`）；
- * 只取一跳的 `getParent` 会把大纲当成宿主，导致下游把大纲 id 当文档 id 用。
- * 碰到环也有 visited 兜底，不会死循环。
+ * A card may connect directly to a document, or hang first on an outline and then a
+ * document (`doc → outline → exam/classroom`); taking a one-hop `getParent` would treat
+ * the outline as host, and downstream would use the outline id as the document id. Cycles
+ * are covered by a visited fallback, so there is no infinite loop.
  */
 export function findUpstreamDoc(store: LearnStore, id: string): NodeRecord<'doc'> | undefined {
   const core = coreOf(store)
@@ -145,17 +149,17 @@ export function isRootNode(store: LearnStore, id: string): boolean {
   return !!node && coreOf(store).goals.some((g) => g.id === node.goalId && g.rootNodeId === id)
 }
 
-/** 视频节点与视频库资源的绑定是实时派生，不再维护 `boundTo[]` 镜像 */
+/** Video nodes and video-library resources bind in real time; no `boundTo[]` mirror is kept anymore */
 export function getBoundVideoNodes(store: LearnStore, videoId: string): NodeRecord<'video'>[] {
   return getNodesByKind(store, 'video').filter((n) => n.data.videoId === videoId)
 }
 
-/** 笔记节点已删除：旧调用恒为空，笔记内容在 file 节点（@files/… 的 .md）里。 */
+/** Note node deleted: legacy callers always get empty; note content lives in the file node (@files/… .md). */
 export function getNoteNodesOfDoc(_store: LearnStore, _docId: string): NodeRecord<'file'>[] {
   return []
 }
 
-/** 超级文档已经改为 files 里的 .html + 带 viewer 的文件节点；旧 superdoc 节点在迁移前仍兼容展示。 */
+/** Superdocs have moved to .html files in files plus a viewer-bearing file node; legacy superdoc nodes still display compatibly until migration. */
 export type SuperdocRef = NodeRecord<'file'> | NodeRecord<'superdoc'>
 
 export function getSuperdocsOfDoc(store: LearnStore, docId: string): SuperdocRef[] {
@@ -165,14 +169,15 @@ export function getSuperdocsOfDoc(store: LearnStore, docId: string): SuperdocRef
   )
 }
 
-/** 超级文档正文长度：新文件看 viewerMeta.chars，旧节点看 html。0 表示还是空壳。 */
+/** Superdoc body length: new files look at viewerMeta.chars, old nodes at html. 0 means still a shell. */
 export function superdocCharsOf(node: SuperdocRef): number {
   return node.kind === 'file' ? (node.data.viewerMeta?.chars ?? 0) : node.data.html.trim().length
 }
 
 /**
- * 某节点的全部试卷：旧 `kind:'exam'` 与 m9 之后的 `file + viewer:'exam'` 都算。
- * 返回统一投影成旧 ExamData 形状，资源管理器 / 关系面板 / 画布继续按同一个口径读。
+ * All exam papers of a node: legacy `kind:'exam'` and post-m9 `file + viewer:'exam'`
+ * both count. The returned projection is unified to the old ExamData shape, so explorer /
+ * relation panel / canvas keep reading one consistent line.
  */
 export function getExamsOfNode(store: LearnStore, nodeId: string): NodeRecord<'exam'>[] {
   const legacy = getChildren<'exam'>(store, nodeId, 'exam')

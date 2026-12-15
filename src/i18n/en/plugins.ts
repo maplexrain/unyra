@@ -1,7 +1,9 @@
 /**
- * 英文字典：插件系统（顶栏入口、配置页宿主、设置里的插件列表、管理器报错）。
+ * English dictionary: plugin system (top-bar entry, config page host, plugin list in settings,
+ * manager errors).
  *
- * 键 = 界面里的中文原文，逐字节一致（含全角标点）；插值用 {0} {1}。
+ * Keys are the Chinese source strings byte-exact (including full-width punctuation);
+ * interpolation uses {0} {1}.
  */
 const dict: Record<string, string> = {
   '插件': 'Plugins',

@@ -11,20 +11,21 @@ interface CursorMeasure {
 }
 
 /**
- * 权威侦测当前是否处于 Vim 宽方块光标模式：
- * 优先以 Vim 状态机的权威状态为准，彻底杜绝 DOM 异步节点残留导致的模式识别滞后
+ * Authoritative detection of whether Vim wide-block caret mode is currently on:
+ * the Vim state machine's authoritative state takes precedence, fully eliminating
+ * pattern-recognition lag caused by residual async DOM nodes.
  */
 export function checkIsBlockCursor(view: EditorView): boolean {
   const cm = (view as any).cm
   if (cm?.state?.vim) {
-    // Vim 处于 Insert 模式且未开启 Overwrite 替换模式时，权威判定为细竖线光标
+    // When Vim is in Insert mode and Overwrite replace mode is off, authoritatively classify as a thin caret
     if (cm.state.vim.insertMode && !cm.state.overwrite) {
       return false
     }
-    // Vim 处于 Normal / Visual / Replace 模式时为方块宽光标
+    // Wide block caret in Normal / Visual / Replace mode
     return true
   }
-  // 未启用 Vim 时的后备探测
+  // Fallback detection when Vim is disabled
   const fatCursor = view.dom.querySelector('.cm-fat-cursor') as HTMLElement | null
   return Boolean(
     fatCursor ||
@@ -33,12 +34,15 @@ export function checkIsBlockCursor(view: EditorView): boolean {
 }
 
 /**
- * 平滑直接平移与速度线残影虚拟光标插件：
- * 1. 严格使用 CodeMirror 6 的 requestMeasure 机制执行排版读取与写回；
- * 2. 主光标平滑快速响应，身披紧随其后的流光拖尾（Trail Follower）；
- * 3. 光标位移时实时激发高能速度线（Speed Lines）贯穿位移轨迹，配合起点消散残影（Ghost Echo），
- *    营造极具动漫冲刺与速度感的光影打字体验；
- * 4. 彻底隐藏浏览器原生 Caret 与原生突跳光标，避免任何视觉重叠干扰。
+ * Virtual-cursor plugin with smooth direct translation and speed-line afterimage:
+ * 1. Strictly use CodeMirror 6's requestMeasure mechanism for layout reads and writes;
+ * 2. The main caret responds smoothly and fast, wearing a flowing trail follower right
+ *    behind;
+ * 3. On movement, emit high-energy speed lines across the movement path, together
+ *    with a starting-point dissipating ghost echo, for an anime-style sprint and
+ *    velocity light-and-shadow typing feel;
+ * 4. Fully hide the browser native caret and native jumpy caret, avoiding any visual
+ *    overlap interference.
  */
 class SmoothCursorPlugin {
   readonly view: EditorView
@@ -56,7 +60,7 @@ class SmoothCursorPlugin {
   private hasPosition = false
 
   private onVimModeChange = (ev?: { mode?: string; subMode?: string }) => {
-    // 收到 Vim 模式切换事件时，立即在第 0 毫秒同步更新光标 DOM 形态，彻底杜绝切换滞后感
+    // On receiving a Vim mode-switch event, update the caret DOM form synchronously at the 0th millisecond, fully eliminating switch lag
     if (ev?.mode === 'insert') {
       this.cursorEl.classList.remove('cm-cursor-block')
       this.cursorEl.style.width = '2.5px'
@@ -79,7 +83,7 @@ class SmoothCursorPlugin {
         cm.on('vim-mode-change', this.onVimModeChange)
         cm.on('vim-command-done', this.onVimModeChange)
       } catch {
-        // 安全容错
+        // Safety fallback
       }
     }
   }
@@ -90,7 +94,7 @@ class SmoothCursorPlugin {
         this.boundCm.off('vim-mode-change', this.onVimModeChange)
         this.boundCm.off('vim-command-done', this.onVimModeChange)
       } catch {
-        // 安全容错
+        // Safety fallback
       }
       this.boundCm = null
     }
@@ -99,7 +103,7 @@ class SmoothCursorPlugin {
   private onKeyDown = (e: KeyboardEvent) => {
     this.ensureVimListener()
     const k = e.key
-    // 当按下 Vim 常见的模式切换按键时，立即在按键发生的最前端完成形态切换与快速排定
+    // When pressing common Vim mode-switch keys, complete the form switch and quick settling at the very front of the keypress
     if (
       k === 'i' ||
       k === 'I' ||
@@ -135,8 +139,8 @@ class SmoothCursorPlugin {
   private measureReq = {
     read: (view: EditorView): CursorMeasure => {
       const sel = view.state.selection.main
-      // 无论是单点光标还是多字选区（鼠标拖拽、Shift 扩选、Vim Visual 模式），
-      // 虚拟光标始终紧跟活动端点（sel.head）进行精准定位、形态适配与平滑位移
+      // Whether a single-point caret or a multi-character selection (mouse drag, Shift extend, Vim Visual mode),
+      // the virtual caret always follows the active endpoint (sel.head) for precise placement, form adaptation, and smooth movement
       this.ensureVimListener()
       const isBlock = checkIsBlockCursor(view)
 
@@ -196,7 +200,7 @@ class SmoothCursorPlugin {
       this.lastWidth = width
       this.lastIsBlock = isBlock
 
-      // 初次出现（或从无焦点恢复）时：瞬间落位，不产生跨越整个屏幕的滑动与速度线
+      // First appearance (or recovery from no focus): land instantly, no screen-wide slide or speed lines
       if (!this.hasPosition) {
         this.cursorEl.classList.add('cm-cursor-no-transition')
         this.trailEl.classList.add('cm-cursor-no-transition')
@@ -229,12 +233,12 @@ class SmoothCursorPlugin {
       const dy = top - this.lastTop
       const dist = Math.hypot(dx, dy)
 
-      // 当产生有效位移时：触发精准对齐位移轨迹的速度线（Speed Lines）
+      // When there's valid movement: emit speed lines precisely aligned to the movement path
       if (dist >= 4 && this.view.hasFocus) {
         this.spawnSpeedEffects(this.lastLeft, this.lastTop, left, top, height, dx, dy, dist)
       }
 
-      // 无论位移距离多远（打字、点击、跨行跨段跳转、Vim 快捷键），主光标与跟随光带一律平滑滑移
+      // Whatever the movement distance (typing, click, cross-line/cross-segment jump, Vim shortcut), the main caret and follower band both glide smoothly
       this.lastLeft = left
       this.lastTop = top
 
@@ -245,13 +249,13 @@ class SmoothCursorPlugin {
       this.cursorEl.classList.toggle('cm-cursor-block', isBlock)
       this.cursorEl.style.opacity = this.view.hasFocus ? '1' : '0.45'
 
-      // 拖尾光带（稍微滞后且宽度匹配，形成流动光弧拖尾）
+      // Trail band (slightly lagging and width-matched, forming a flowing light-arc trail)
       this.trailEl.classList.remove('cm-cursor-no-transition')
       this.trailEl.style.transform = `translate3d(${Math.round(left)}px, ${Math.round(top)}px, 0)`
       this.trailEl.style.height = `${Math.round(height)}px`
       this.trailEl.style.width = `${Math.round(width)}px`
       this.trailEl.classList.toggle('cm-cursor-block', isBlock)
-      // 在 Insert 模式或无明显位移的模式切换时，拖尾立即归零，保持细光标清爽纯净；方块模式位移时赋予清晰饱满的尾翼流光
+      // In Insert mode or a mode switch with no obvious movement, the trail immediately returns to zero, keeping the thin caret clean; block-mode movement gets a full, bright trailing wing
       this.trailEl.style.opacity =
         this.view.hasFocus && dist >= 4 ? (isBlock ? '0.78' : '0.7') : '0'
 
@@ -260,12 +264,12 @@ class SmoothCursorPlugin {
         this.trailEl.style.opacity = '0'
       }, 260)
 
-      // 移动中保持常亮，静止后恢复优雅淡入淡出闪烁
+      // Stay lit while moving; after resting, restore an elegant fade-in/out blink
       this.resetBlink()
     },
   }
 
-  /** 生成精确对齐位移轨迹的高能速度线（Speed Line） */
+  /** Generate a high-energy speed line precisely aligned to the movement path */
   private spawnSpeedEffects(
     x0: number,
     y0: number,
@@ -276,13 +280,13 @@ class SmoothCursorPlugin {
     _dy: number,
     dist: number,
   ): void {
-    // 限制池大小不超过 8 个元素，防爆防积压
+    // Cap the pool at 8 elements to avoid explosion and buildup
     if (this.effectPool.length >= 8) {
       const oldest = this.effectPool.shift()
       oldest?.remove()
     }
 
-    // 精确以光标垂直中心作为速度线起点与终点
+    // Use the caret's vertical center exactly as the speed line's start and end
     const centerY0 = y0 + height / 2 - 1
     const centerY1 = y1 + height / 2 - 1
     const lineDx = x1 - x0
@@ -290,19 +294,19 @@ class SmoothCursorPlugin {
     const lineDist = Math.hypot(lineDx, lineDy)
     const angle = (Math.atan2(lineDy, lineDx) * 180) / Math.PI
 
-    // 1. 速度线外层容器：专门负责精准坐标 translate3d 与 rotate 定位，不运行 keyframe transform，绝不被冲刷丢失坐标
+    // 1. Speed-line outer container: solely responsible for precise coordinate translate3d and rotate positioning; no keyframe transform, so coordinates are never washed away
     const speedLine = document.createElement('div')
     speedLine.className = 'cm-smooth-speed-line'
     speedLine.setAttribute('aria-hidden', 'true')
     speedLine.style.width = `${Math.max(8, Math.round(lineDist))}px`
     speedLine.style.transform = `translate3d(${Math.round(x0)}px, ${Math.round(centerY0)}px, 0) rotate(${angle}deg)`
 
-    // 2. 内部主流光射线：在容器坐标系内沿 X 轴高速冲刺并消散
+    // 2. Inner main light ray: dashes along the X axis at high speed in the container's coordinate system and dissipates
     const streak = document.createElement('div')
     streak.className = 'cm-smooth-speed-line-streak'
     speedLine.appendChild(streak)
 
-    // 3. 当位移跨度较大（如跨词跳转或点击）时，追加一根平行的次级流光细线，营造动漫级速度线层次
+    // 3. When the movement span is large (e.g. cross-word jump or click), append a parallel secondary thin light line for anime-level speed-line layering
     if (dist >= 32) {
       const subStreak = document.createElement('div')
       subStreak.className = 'cm-smooth-speed-line-streak cm-smooth-speed-substreak'
@@ -336,7 +340,7 @@ class SmoothCursorPlugin {
   private onFocusOut = (e: FocusEvent) => {
     const related = e.relatedTarget as Node | null
     if (related && this.view.dom.contains(related)) return
-    // 失焦时保持幽雅半透 (0.45) 常驻，绝不隐藏，用户时刻清楚光标在哪
+    // On blur, keep an elegant translucent (0.45) constant presence; never hidden, so the user always knows where the caret is
     this.cursorEl.style.opacity = '0.45'
     this.trailEl.style.opacity = '0'
     this.clearEffects()
@@ -347,14 +351,14 @@ class SmoothCursorPlugin {
   constructor(view: EditorView) {
     this.view = view
 
-    // 1. 跟随残影光带（略宽于主光标，滞后跟随形成速度流光）
+    // 1. Follower afterimage band (slightly wider than the main caret, lagging behind as a velocity light trail)
     this.trailEl = document.createElement('div')
     this.trailEl.className = 'cm-smooth-cursor-trail cm-cursor-no-transition'
     this.trailEl.setAttribute('aria-hidden', 'true')
     this.trailEl.style.opacity = '0'
     this.view.scrollDOM.appendChild(this.trailEl)
 
-    // 2. 主虚拟平滑光标
+    // 2. Main virtual smooth caret
     this.cursorEl = document.createElement('div')
     this.cursorEl.className = 'cm-smooth-virtual-cursor cm-cursor-no-transition'
     this.cursorEl.setAttribute('aria-hidden', 'true')
@@ -368,7 +372,7 @@ class SmoothCursorPlugin {
 
     this.ensureVimListener()
     this.scheduleMeasure()
-    // 布局异步完成时再次校准
+    // Re-calibrate when layout finishes asynchronously
     requestAnimationFrame(() => this.scheduleMeasure())
   }
 
@@ -426,7 +430,7 @@ class SmoothCursorPlugin {
 }
 
 const smoothCursorBaseTheme = EditorView.baseTheme({
-  // 速度线容器：纯负责绝对定位与角度旋转，不带 keyframe transform，绝不被动画冲刷坐标
+  // Speed-line container: solely absolute positioning and angle rotation, no keyframe transform, coordinates never washed away by animation
   '.cm-smooth-speed-line': {
     position: 'absolute',
     top: 0,
@@ -438,7 +442,7 @@ const smoothCursorBaseTheme = EditorView.baseTheme({
     contain: 'layout paint style',
     willChange: 'transform',
   },
-  // 主速度线流光：在容器坐标系内沿 X 轴高速冲刺并消散，营造强烈的速度感与位移惯性
+  // Main speed-line ray: dashes along the X axis at high speed in the container's coordinate system and dissipates, for strong velocity and movement inertia
   '.cm-smooth-speed-line-streak': {
     position: 'absolute',
     top: 0,
@@ -453,7 +457,7 @@ const smoothCursorBaseTheme = EditorView.baseTheme({
       '0 0 6px var(--color-seal, #38bdf8), 0 0 10px color-mix(in srgb, var(--color-seal, #38bdf8) 70%, transparent)',
     animation: 'cm-speed-line-streak 190ms cubic-bezier(0.12, 0.9, 0.25, 1) forwards',
   },
-  // 次级速度线：轻微向上偏移 3px，更细更透，营造动漫级速度线爆发感
+  // Secondary speed line: shifted 3px up, thinner and more translucent, for anime-level speed-line burst
   '.cm-smooth-speed-substreak': {
     top: '-3px',
     height: '1px',
@@ -476,7 +480,7 @@ const smoothCursorBaseTheme = EditorView.baseTheme({
       transform: 'scaleX(1.04)',
     },
   },
-  // 跟随残影光带（Follower Trail）：略带滞后感，在位移过程中拖出水银般的流光速度感，形态切换极速响应（70ms）
+  // Follower trail: slightly lagging, dragging a mercury-like flowing light velocity feel during movement; form switch responds instantly (70ms)
   '.cm-smooth-cursor-trail': {
     position: 'absolute',
     top: 0,
@@ -492,13 +496,13 @@ const smoothCursorBaseTheme = EditorView.baseTheme({
       'transform 240ms cubic-bezier(0.12, 0.85, 0.22, 1), width 70ms ease, border-radius 70ms ease, height 120ms ease, opacity 140ms ease',
     boxShadow: '0 0 8px color-mix(in srgb, var(--color-seal, #38bdf8) 60%, transparent)',
   },
-  // 宽方块模式拖尾：与主宽光标等宽，呈现高质量的宽方块流光位移残影
+  // Wide-block mode trail: same width as the main wide caret, a high-quality wide-block light movement afterimage
   '.cm-smooth-cursor-trail.cm-cursor-block': {
     backgroundColor: 'color-mix(in srgb, var(--color-seal, #38bdf8) 65%, transparent)',
     borderRadius: '2px',
     boxShadow: '0 0 14px color-mix(in srgb, var(--color-seal, #38bdf8) 70%, transparent)',
   },
-  // 主虚拟平滑光标：位移平滑直接平移，形态（宽/细）切换极速利落响应（70ms）
+  // Main virtual smooth caret: movement is a smooth direct translation; form (wide/thin) switches instantly and cleanly (70ms)
   '.cm-smooth-virtual-cursor': {
     position: 'absolute',
     top: 0,
@@ -514,7 +518,7 @@ const smoothCursorBaseTheme = EditorView.baseTheme({
       'transform 200ms cubic-bezier(0.18, 0.95, 0.25, 1), width 70ms ease, border-radius 70ms ease, height 120ms ease, opacity 100ms ease',
     boxShadow: '0 0 8px color-mix(in srgb, var(--color-seal, #38bdf8) 70%, transparent)',
   },
-  // Vim 宽方块主光标：覆盖目标字符，圆角 2px，带高能微光阴影
+  // Vim wide-block main caret: covers the target character, 2px rounded corners, with a high-energy faint-glow shadow
   '.cm-smooth-virtual-cursor.cm-cursor-block': {
     backgroundColor: 'color-mix(in srgb, var(--color-seal, #38bdf8) 75%, transparent)',
     borderRadius: '2px',
@@ -530,7 +534,7 @@ const smoothCursorBaseTheme = EditorView.baseTheme({
   '.cm-smooth-virtual-cursor.cm-cursor-blink': {
     animation: 'cm-virtual-cursor-pulse 1.06s ease-in-out infinite',
   },
-  // 彻底隐藏浏览器原生 Caret、CodeMirror 突变光标与 Vim 静态 fat-cursor，由平滑虚拟光标独占渲染，彻底消除双光标冲突
+  // Fully hide the browser native caret, CodeMirror mutation caret, and Vim static fat-cursor; the smooth virtual caret owns rendering exclusively, eliminating double-caret conflict
   '.cm-content': {
     caretColor: 'transparent !important',
   },
@@ -549,7 +553,7 @@ const smoothCursorBaseTheme = EditorView.baseTheme({
   },
 })
 
-/** 导出平滑虚拟光标扩展 */
+/** Export the smooth virtual cursor extension */
 export function smoothCursor(): Extension {
   return [ViewPlugin.fromClass(SmoothCursorPlugin), smoothCursorBaseTheme]
 }

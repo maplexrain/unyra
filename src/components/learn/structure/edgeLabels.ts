@@ -1,4 +1,4 @@
-/** 连线沿线标签的宽度估算与截断：CanvasEdges / CanvasEdgeOverlay 共用 */
+/** Width estimation and truncation for edge labels along the line; shared by CanvasEdges / CanvasEdgeOverlay */
 export const EDGE_LABEL_GAP = 10
 export const EDGE_LABEL_CJK_W = 10.5
 export const EDGE_LABEL_ASCII_W = 6.2
@@ -13,7 +13,7 @@ export function edgeLabelWidth(text: string): number {
   return width
 }
 
-/** 截到指定像素宽；截断时留一个省略号的位置 */
+/** Truncate to a fixed pixel width; leave room for an ellipsis when truncated */
 export function clipEdgeLabel(text: string, maxWidth: number): string {
   const clean = text.replace(/\s+/g, ' ').trim()
   if (!clean || maxWidth < EDGE_LABEL_CJK_W) return ''

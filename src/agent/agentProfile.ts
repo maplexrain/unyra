@@ -1,17 +1,20 @@
 /**
- * 智能体的**独立设置**（per-agent profile）与**role 分工**（能力面分配）。
+ * The agent's **standalone settings** (per-agent profile) and **role division** (capability
+ * surface allocation).
  *
- * 为什么要单独一份而不是塞进 AgentSettings 的顶层字段：设置里的每片配置原本回答的是
- * 「超级导师怎么跑」——但系统里不止一位 role，它们各有各的名字与头像、各自能碰哪些 api、
- * 各自能触发哪些工作流、各自跑在哪家模型上。这些「按 role 各一份」的配置就住进
- * profiles：<role id> → AgentProfile。
+ * Why a separate copy instead of top-level fields in AgentSettings: each config slice in settings
+ * originally answered "how the super tutor runs" — but there is more than one role in the system,
+ * each with its own name and avatar, its own api surface, its own workflows, its own model. These
+ * "one copy per role" configs live in profiles: <role id> → AgentProfile.
  *
- * 存储跟着 AgentSettings 走（setting.yaml 的 agent 段，users/{uid}/setting.yaml）：
- * 同一份文件、同一个生命周期、同一套订阅（saveAgentSettings 会广播）。
+ * Storage follows AgentSettings (the agent section of setting.yaml,
+ * users/{uid}/setting.yaml): same file, same lifecycle, same subscription (saveAgentSettings
+ * broadcasts).
  *
- * 缺省语义贯穿始终：**profile 里没写的字段 = 跟随现状**——名字用默认名、模型跟随全局
- * 默认、档位跟随全局滑条、api 与工作流按 role 分工面走。只有用户显式改过的字段才落盘，
- * 所以归一化剥掉空壳（没有任何自定义字段的 profile 不存）。
+ * Default semantics run throughout: **a field absent in the profile = follow the current state** —
+ * name uses the default, model follows the global default, tier follows the global slider, api and
+ * workflows follow the role division surface. Only fields the user explicitly changed are
+ * persisted, so normalization strips empty shells (a profile with no custom field is not stored).
  */
 
 import type { ReasoningEffort } from '../ai/types'
@@ -22,45 +25,51 @@ import type { WorkflowDefinition } from './workflow/types'
 import { loadAgentSettings, saveAgentSettings, type AgentSettings } from './settings'
 
 /**
- * role id（内置团队 role；interface 的 AgentTeamMode 仍是历史命名）：
- * - tutor       导师：主讲与协调（教学对话、结构规划、画像），**并承担联网调研 / 浏览器实操
- *               与函数图像修复**（2026-12-04 用户指令：调研龟与维修龟的职能并入导师）；
- * - dispatcher  助理龟：**只调度、不执行**；接需求、分派、盯进度、汇报，日程安排由它派出的 work 落地。
- *               外部工作流由工作流分发器按全局注册表认领关系直接派给承接 Agent；
- * - examiner    出卷师：试卷命题、判分与错题讲解；
- * - designer    设计师：视频课堂与超级实验室；
- * - nvwa        女娲龟：按用户指令创建 / 修改 / 删除外部智能体；只碰 external agent 的配置，
- *               不做教学、内容或调度。
+ * Role id (built-in team roles; AgentTeamMode in the interface is still the historical name):
+ * - tutor: main speaker and coordinator (teaching dialogue, structure planning, profile), and
+ *   also owns web research / browser operation and function-image repair (2026-12-04 user
+ *   instruction: the researcher and fixer functions merged into the tutor);
+ * - dispatcher: coordinator — **dispatches only, does not execute**; takes requirements, assigns,
+ *   tracks progress, reports; the schedule it dispatches lands through its work. External
+ *   workflows are assigned by the workflow dispatcher, per the global registry claim relation,
+ *   straight to the receiving agent;
+ * - examiner: paper authoring, grading, and wrong-question explanations;
+ * - designer: video classroom and super lab;
+ * - nvwa: create / modify / delete external agents per user instruction; touches only external
+ *   agent config, no teaching, content, or dispatch.
  *
- * 已退役的 researcher（调研员）与 fixer（维修员）由 LEGACY_VOICE_ALIAS 映射到 tutor：
- * 老数据的声部段、固化提示词、baseRole 都还带着这两个词。
+ * Retired researcher and fixer are mapped to tutor by LEGACY_VOICE_ALIAS: legacy data's voice
+ * segment, fixed prompt, and baseRole still carry these two words.
  */
 export type AgentProfileId = 'tutor' | 'dispatcher' | 'examiner' | 'designer' | 'nvwa'
 
-/** 挂在目标上的团队 role */
+/** Team roles attached to the goal */
 export type AgentVoice = AgentProfileId
 
-/** 全部挂目标的 role（tutor 在前：老数据没有 voice 字段时兜到它；调度员随后——它是任务入口） */
+/** All roles attached to the goal (tutor first: legacy data with no voice field falls back to it; the dispatcher next — it is the task entry) */
 export const AGENT_VOICES: readonly AgentVoice[] = ['tutor', 'dispatcher', 'examiner', 'designer', 'nvwa']
 
 /**
- * 全部团队 role 的名单（role-work 之后一个 role 一段对话，可按需带多个 work）。
- * 顺序只服务运行时遍历，界面顺序见 components/learn/agent-team/agentRoster。
+ * The full built-in team role list (after role-work, one role per conversation, may carry several
+ * works as needed). Order serves runtime traversal only; UI order see
+ * components/learn/agent-team/agentRoster.
  */
 export const AGENT_ROLE_IDS: readonly AgentProfileId[] = ['tutor', 'dispatcher', 'examiner', 'designer', 'nvwa']
 
 /**
- * **内容生成**标签：注入**学习者画像**（见 agent/userInfo）的声部——产出面向
- * 学习者的内容才需要贴合这个人；调度 / 造物类声部拿到画像只是噪声。
- * 写作策略已改为每个 Agent 自己的 profile 策略，不再由这张标签决定。
+ * **Content-generation** marker: the voice that injects the **learner profile** (see
+ * agent/userInfo) — content aimed at the learner only needs to fit this person; dispatch /
+ * creation voices get the profile as noise. The writing strategy has moved to each Agent's own
+ * profile strategy, no longer decided by this marker.
  */
 export const CONTENT_VOICES: ReadonlySet<AgentVoice> = new Set(['tutor', 'examiner', 'designer'])
 
 /**
- * 已退役声部的**legacy 别名**：老数据里还有它们的痕迹（确定性会话 id 的声部段、
- * 固化提示词的角色行、外部 agent 的 baseRole），载入时映射到承接了其职责的现役声部。
- * - grader   → examiner（判卷官并入了出卷师）
- * - researcher / fixer → tutor（2026-12-04 调研与修复的职能并入导师）
+ * **Legacy aliases** of retired voices: legacy data still carries their traces (voice segment of
+ * deterministic session ids, the role line in fixed prompts, an external agent's baseRole); on
+ * load they map to the current voice that took over the duty.
+ * - grader → examiner (the grading officer merged into the paper author)
+ * - researcher / fixer → tutor (2026-12-04 research and repair functions merged into the tutor)
  */
 export const LEGACY_VOICE_ALIAS: Readonly<Record<string, AgentVoice>> = {
   grader: 'examiner',
@@ -68,7 +77,7 @@ export const LEGACY_VOICE_ALIAS: Readonly<Record<string, AgentVoice>> = {
   fixer: 'tutor',
 }
 
-/** 挂在 Agent 实体上的专属提示词：不是文件，随 profile 一起落库，按层注入。 */
+/** Entity-attached dedicated prompt: not a file, persisted with the profile, injected by layer. */
 export interface AgentPrompt {
   id: string
   name: string
@@ -76,59 +85,62 @@ export interface AgentPrompt {
   content: string
 }
 
-/** 一位智能体的独立设置。缺省字段 = 跟随默认 / 全局，见模块顶部说明 */
-/** 追加给 Agent 的全局 API 组（不在该层固有面上时才允许添加） */
+/** One agent's standalone settings. Default fields = follow the default / global, see the module top note */
+/** Global API groups appended to the Agent (allowed only when not already on that layer's inherent surface) */
 export interface AgentApiAddition {
   layer: 'role' | 'work'
-  /** api 组名（api.<group>） */
+  /** Api group name (api.<group>) */
   group: string
 }
 
 export interface AgentProfile {
-  /** 显示名覆盖；空 / 缺省 = 默认名（自由对话 / 导师龟 / 做题龟 …） */
+  /** Display name override; blank / default = default name (free chat / tutor / problem-doing agent …) */
   name?: string
-  /** 头像 id（AGENT_AVATARS 目录）；缺省 = 默认头像（各自的那只龟龟） */
+  /** Avatar id (AGENT_AVATARS directory); default = default avatar (each own little agent) */
   avatar?: string
-  /** 一句话简介；名册副标题会优先显示它，缺省 = 注册表里的职责文案 */
+  /** One-line bio; the roster subtitle shows it first, default = the registry's duty copy */
   bio?: string
-  /** 挂在实体上的专属提示词（role / work 分层）；不走提示词文件库，可随时编辑删除 */
+  /** Entity-attached dedicated prompt (role / work layered); does not go through the prompt file library, editable and deletable any time */
   prompts?: AgentPrompt[]
-  /** 旧版工作流允许清单；新版本已由实体自有工作流取代，仅作兼容读取 */
+  /** Legacy workflow allowlist; the new version replaced it with the entity's own workflows, kept for compatibility read only */
   workflows?: string[]
   /**
-   * 这个 Agent 自己注册的工作流定义。工作流不再进全局注册表、也没有认领关系：
-   * 定义跟着实体走，载入时由分发器建立「工作流 id → 持有 Agent」索引。
+   * Workflow definitions this Agent registered itself. Workflows no longer enter a global registry
+   * and have no claim relation: the definition travels with the entity; on load the dispatcher
+   * builds a "workflow id → owning Agent" index.
    */
   workflowDefs?: WorkflowDefinition[]
-  /** 在固有 API 面之外追加的全局 API 组（按 role / work 分层） */
+  /** Global API groups appended beyond the inherent API surface (by role / work layer) */
   apiAdditions?: AgentApiAddition[]
   /**
-   * 说明：MCP 服务器清单**不在 profile 里**（用户 2026-12-03 改的口径）——
-   * 它落在 `agents/{id}/mcp.json`，见 agent/mcpConfig 与 pathlist 的 `mcp` 路径。
+   * Note: the MCP server list is **not in the profile** (criterion changed by user 2026-12-03) —
+   * it lands in `agents/{id}/mcp.json`, see agent/mcpConfig and the `mcp` path in pathlist.
    */
   /**
-   * 这个 Agent 自己的策略：role 层与 work 层各一组策略类。
-   * 选中的具体策略会在对应层初始化时进入系统提示词；没有策略的 Agent 不显示切换入口。
+   * This Agent's own strategies: one set of strategy classes each for the role layer and work
+   * layer. The selected concrete strategy enters the system prompt when the matching layer
+   * initializes; an Agent with no strategy shows no switch entry.
    */
   strategies?: AgentStrategySet
   /**
-   * 外部智能体的基座 role：能力面、提示词基座与工作流内置面都复用这位内置 role。
-   * 缺省 = tutor。
+   * The external agent's base role: capability surface, prompt base, and built-in workflow surface
+   * all reuse this built-in role. Default = tutor.
    */
   baseRole?: AgentVoice
-  /** 外部智能体标记（由用户数据目录里的 agent.json 建立，不参与内置名单） */
+  /** External-agent marker (built from agent.json in the user data directory, not part of the built-in roster) */
   external?: boolean
-  /** 提供商覆盖（providers 的 id）；缺省 = 跟随全局默认 */
+  /** Provider override (providers' id); default = follow the global default */
   providerId?: string
-  /** 模型覆盖（必须属于生效的提供商，否则回落该提供商默认模型） */
+  /** Model override (must belong to the active provider, otherwise falls back to that provider's default model) */
   model?: string
-  /** 思考档位覆盖；缺省 = 跟随全局滑条（全应用唯一那份） */
+  /** Thinking tier override; default = follow the global slider (the single app-wide one) */
   effort?: ReasoningEffort
 }
 
 /**
- * 头像目录：id → 展示名。可视映射在 components 一侧（agentAvatars.tsx：龟龟图片 +
- * lucide 图标），这里只存纯数据。龟龟是内置 role 的既有默认形象，图标款是设置里的备选。
+ * Avatar directory: id → display name. The visual mapping lives on the components side
+ * (agentAvatars.tsx: little-agent image + lucide icon); here we keep plain data. The little-agent
+ * is the built-in role's existing default image; the icon set is the alternative in settings.
  */
 export const AGENT_AVATARS: ReadonlyArray<{ id: string; label: string }> = [
   { id: 'turtle-tutor', label: '导师龟' },
@@ -149,7 +161,7 @@ export const AGENT_AVATARS: ReadonlyArray<{ id: string; label: string }> = [
   { id: 'route', label: '路线' },
 ]
 
-/** 默认显示名（各内置 role 的默认称呼） */
+/** Default display name (the default address for each built-in role) */
 export const DEFAULT_AGENT_NAME: Record<AgentProfileId, string> = {
   tutor: '导师龟',
   dispatcher: '助理龟',
@@ -165,7 +177,7 @@ export const DEFAULT_AGENT_AVATAR: Record<AgentProfileId, string> = {
   nvwa: 'nvwa',
 }
 
-/** 内置智能体简介（设置页只读、名册副标题、api.agent.list 三处共用同一份文案） */
+/** Built-in agent bio (shared by the read-only settings page, roster subtitle, and api.agent.list) */
 export const DEFAULT_AGENT_BIO: Record<AgentProfileId, string> = {
   tutor: '教学主线的主讲与协调者：带学习目标、讲知识、分诊需求，再派给合适的 work；联网调研、浏览器实操与函数图像修复也归你。',
   dispatcher: '助理龟：接需求、分派、盯进度、如实汇报，并负责把日程提醒安排给派出的 work；不生产内容，外部工作流按认领关系直接派给承接 Agent。',
@@ -174,38 +186,42 @@ export const DEFAULT_AGENT_BIO: Record<AgentProfileId, string> = {
   nvwa: '造物与改命：按用户指令创建、修改、删除外部智能体，管理它们的身份、提示词、API 与工作流；只碰外部 agent，不动内置团队。',
 }
 
-/** 某位内置智能体的有效简介：用户旧数据里的 bio 优先，否则用默认简介 */
+/** One built-in agent's effective bio: the legacy data's bio wins, otherwise the default bio */
 export function bioOf(profile: AgentProfile | undefined, agentId: AgentProfileId): string {
   return profile?.bio?.trim() || DEFAULT_AGENT_BIO[agentId]
 }
 
-/* ---------- 团队分工：api 能力面 ---------- */
+/* ---------- team division: api capability surface ---------- */
 
 /**
- * **work 层的领域能力面**：role 只负责沟通、调度与固定联网，其他领域执行能力下沉到 work。
- * 这里保留原有分工表，作为 `workPlaneOfRole` 的输入；role 自己的 `AGENT_API_PLANES`
- * 不再读取它（role 固定 node 只读 + tmp/web/work/chat/agent/delivery + see/ask/fetch/compact）。
- * work 的固定面没有 compact：上下文满了只能弃用换新，不在 work 层压缩。
+ * **The work layer's domain capability surface**: the role only handles communication, dispatch,
+ * and fixed web access; other domain execution capability sinks to work. The original division
+ * table is kept here as the input to `workPlaneOfRole`; the role's own `AGENT_API_PLANES` no
+ * longer reads it (the role fixed node read-only + tmp/web/work/chat/agent/delivery +
+ * see/ask/fetch/compact). Work's fixed surface has no compact: a full context can only be retired
+ * and replaced, not compacted in the work layer.
  *
- * 分配原则：
- * - **see / ask 是全员固定基础能力**（role 与 work 都有）：看图、结构化收集答案不按职责裁剪；
- *   delivery 只给 role，work 的交付账随 `host.send({ delivery })` 回传；
- * - 领域组只给对应的 work（exam → 出卷、classroom → 设计、browser → 联网调研与页面操作、
- *   schedule → 助理、process → 导师派出的 work）——职责拆分就是能力面拆分；
- * - **web（search / fetch）与 fetch 顶层是全员固定联网面**：每位 role 自己的 work
- *   都能直接查资料、读原文；
- * - 临时变量（tmp）与回传 role 的 host 也是固定项。
+ * Allocation principle:
+ * - **see / ask are fixed base capability for everyone** (both role and work): viewing images
+ *   and collecting answers structurally are not cut by duty; delivery goes to the role only, the
+ *   work's delivery ledger goes back with `host.send({ delivery })`;
+ * - Domain groups go only to the matching work (exam → paper authoring, classroom → design,
+ *   browser → web research and page operation, schedule → coordinator, process → the work the
+ *   tutor dispatches) — duty split is capability-surface split;
+ * - **web (search / fetch) and the top-level fetch are the fixed web-access surface for
+ *   everyone**: each role's own work can look up materials and read originals directly;
+ * - Temp variables (tmp) and the role-returning host are also fixed items.
  */
 export interface AgentApiPlane {
-  /** 文档与设置页展示的 api 组（'core' 只作文档展示；运行时放行走 topLevel + 组名） */
+  /** Api group shown in the docs and settings page ('core' is doc display only; at runtime the running topLevel + group name) */
   groups: readonly string[]
-  /** 运行时放行的顶层函数（core 组的成员在运行时按裸函数名对账，见 sandbox/execute） */
+  /** Top-level functions allowed at runtime (core group members are reconciled by bare function name at runtime, see sandbox/execute) */
   topLevel: readonly string[]
 }
 
-/** 领域 work 通用顶层原语：等待、表单、响铃；work 层不做上下文压缩 */
+/** Domain-work common top-level primitives: wait, form, chime; the work layer does not do context compaction */
 const CORE_TOP_LEVEL_ALL = ['pathlist', 'wait', 'ask', 'tiktok'] as const
-/** 全员固定联网面：fetch（web.fetch 的别名）与看图 see，所有 work 都持有 */
+/** Fixed web-access surface for everyone: fetch (alias of web.fetch) and see images, held by all works */
 const CORE_TOP_LEVEL_WEB = [...CORE_TOP_LEVEL_ALL, 'fetch', 'see'] as const
 
 export const WORK_DOMAIN_PLANES: Record<AgentVoice, AgentApiPlane> = {
@@ -214,16 +230,16 @@ export const WORK_DOMAIN_PLANES: Record<AgentVoice, AgentApiPlane> = {
       'node', 'tmp', 'userInfo', 'method',
       'delivery', 'ui',
       'files', 'process', 'work', 'chat', 'design', 'web',
-      // 2026-12-04：调研员的浏览器实操面并入导师（联网调研走 web，页面操作用 browser）
+      // 2026-12-04: the researcher's browser-operation surface merged into the tutor (web research goes through web, page operation through browser)
       'browser',
     ],
-    // web / fetch 是全员固定联网面
+    // web / fetch is the fixed web-access surface for everyone
     topLevel: CORE_TOP_LEVEL_WEB,
   },
   dispatcher: {
-    // 助理龟派出的 work：能现查目标结构、安排日程、跑具体执行；没有自己的沟通通道
+    // The work dispatched by the coordinator: can look up the goal structure on the spot, schedule, run concrete execution; has no own communication channel
     groups: ['tmp', 'node', 'schedule', 'work', 'chat', 'web'],
-    // 派活前要 ask 澄清；交付前要响铃提醒
+    // Must ask to clarify before dispatching; must chime to remind before delivery
     topLevel: CORE_TOP_LEVEL_WEB,
   },
   examiner: {
@@ -235,29 +251,33 @@ export const WORK_DOMAIN_PLANES: Record<AgentVoice, AgentApiPlane> = {
   },
   designer: {
     groups: ['node', 'tmp', 'method', 'delivery', 'classroom', 'work', 'chat', 'design', 'web'],
-    // web / fetch 全员固定；课堂与实验的领域能力仍只在 design / classroom
+    // web / fetch fixed for everyone; classroom and lab domain capability still only in design / classroom
     topLevel: CORE_TOP_LEVEL_WEB,
   },
   nvwa: {
-    // 造物龟的 work：真正执行外部 agent 的创建 / 修改 / 删除；role 只负责派活
+    // The creation agent's work: actually executes external agent create / modify / delete; the role only dispatches
     groups: ['tmp', 'agentAdmin', 'work', 'chat', 'web'],
     topLevel: CORE_TOP_LEVEL_WEB,
   },
 }
 
 /**
- * role 层能力面：所有内置 role 只保留「对外沟通 + 对内调度 + 固定联网」所需的固定面。
- * 除固定 web 组外，领域组（exam / classroom / browser / files …）全部只在 work 面出现；
- * node 只以只读的 list / get / search 进 role 固定面（看树、读节点、按正则检索，写操作仍在 work）。
- * **see / compact / fetch 是全员固定基础能力**；`ask` 已不在 role 面（2026-12-02 架构优化）：
- * 前台层是「意识」，不阻塞在表单上；要用户拍板就派 work 用 work 的 ask 去问，role 的 loop 不等答案。
- * `help` 恒在场，渲染时单独补；`agent` 只提供只读名录。
+ * Role-layer capability surface: all built-in roles keep only the fixed surface needed for
+ * "external communication + internal dispatch + fixed web access". Apart from the fixed web
+ * group, domain groups (exam / classroom / browser / files …) appear only on the work surface;
+ * node enters the role fixed surface only as read-only list / get / search (view the tree, read a
+ * node, search by regex; writes still live in work).
+ * **see / compact / fetch are fixed base capability for everyone**; `ask` is no longer on the
+ * role surface (2026-12-02 architecture optimization): the foreground layer is "consciousness",
+ * not blocked on a form; when user sign-off is needed, dispatch a work and use the work's ask,
+ * the role's loop does not wait for the answer. `help` is always present, added separately at
+ * render; `agent` offers only a read-only roster.
  */
 export const ROLE_FIXED_GROUPS = ['node', 'memory', 'tmp', 'web', 'work', 'chat', 'agent', 'delivery', 'workflow', 'fileSpec'] as const
-/** role 固定顶层：上下文压缩交接 + 全员基础能力 see / fetch（ask 已移交 work 层） */
+/** Role fixed top-level: context-compaction handoff + everyone's base capability see / fetch (ask moved to the work layer) */
 export const ROLE_FIXED_TOP_LEVEL = ['see', 'compact', 'fetch'] as const
 
-/** role 的 node 组只读：能看树、看单节点、按正则搜节点，不能改结构或正文 */
+/** The role's node group is read-only: view the tree, view a single node, search nodes by regex, cannot change structure or body */
 export const ROLE_NODE_READONLY_METHODS = ['list', 'get', 'search'] as const
 
 const ROLE_API_PLANE: AgentApiPlane = {
@@ -265,7 +285,7 @@ const ROLE_API_PLANE: AgentApiPlane = {
   topLevel: ROLE_FIXED_TOP_LEVEL,
 }
 
-/** 女娲龟的 role 面：和所有 role 一样，只有固定协作面；外部智能体管理面在 work */
+/** The nvwa role surface: like all roles, only the fixed collaboration surface; the external-agent management surface is in work */
 const NVWA_API_PLANE: AgentApiPlane = ROLE_API_PLANE
 
 export const AGENT_API_PLANES: Record<AgentVoice, AgentApiPlane> = {
@@ -277,11 +297,13 @@ export const AGENT_API_PLANES: Record<AgentVoice, AgentApiPlane> = {
 }
 
 /**
- * 运行时 apiAllow（sandbox/execute 通道口按 `api.<名>` 的首段对账）：role 的组名 +
- * 放行的顶层函数名。'core' 只是文档展示组，运行时不存在 api.core.*，不进清单。
+ * Runtime apiAllow (the sandbox/execute channel reconciles by the first segment of `api.<name>`):
+ * the role's group names + allowed top-level function names. 'core' is a doc display group only;
+ * at runtime there is no api.core.*, so it does not enter the list.
  *
- * additions 是实体在固有面之外追加的 API 组（见 AgentProfile.apiAdditions）：
- * 只对当前层生效，且不会改变固有面本身。
+ * additions are API groups the entity appends beyond the inherent surface (see
+ * AgentProfile.apiAdditions): effective only on the current layer, and do not change the inherent
+ * surface itself.
  */
 export function agentRuntimeApiAllow(voice: AgentVoice, additions?: readonly string[]): string[] {
   return [
@@ -291,7 +313,7 @@ export function agentRuntimeApiAllow(voice: AgentVoice, additions?: readonly str
   ].filter((name, index, all) => all.indexOf(name) === index)
 }
 
-/** role 的组内方法白名单：node 只读；fileSpec 只给清单，详细说明留 work */
+/** The role's in-group method whitelist: node read-only; fileSpec only gives the list, detailed spec stays in work */
 export function agentRuntimeApiMethods(voice: AgentVoice): Record<string, string[]> {
   const allow: Record<string, string[]> = {}
   if (AGENT_API_PLANES[voice].groups.includes('node')) allow.node = [...ROLE_NODE_READONLY_METHODS]
@@ -300,11 +322,12 @@ export function agentRuntimeApiMethods(voice: AgentVoice): Record<string, string
 }
 
 /**
- * work 层的领域面：从 role 的领域分组派生，去掉 role 专属/人机交互/审批类，
- * 补上 work 唯一的对外通道 host。
+ * The work layer's domain surface: derived from the role's domain groups, removing role-only /
+ * human-interaction / approval classes, and adding host, the work's only external channel.
  *
- * work 不直接面对用户：ask 会借用所属 role 的身份落进对应通道的气泡；它用 host.send 交回 role，
- * 由 role 决定怎么对用户说。
+ * Work does not face the user directly: ask borrows the owning role's identity to land in the
+ * matching channel's bubble; it hands back to the role via host.send, and the role decides how to
+ * speak to the user.
  */
 const WORK_EXCLUDED_GROUPS: ReadonlySet<string> = new Set(['work', 'chat', 'ui', 'delivery'])
 const WORK_EXCLUDED_TOP_LEVEL: ReadonlySet<string> = new Set(['tiktok'])
@@ -313,21 +336,21 @@ export function workPlaneOfRole(voice: AgentVoice): AgentApiPlane {
   const role = WORK_DOMAIN_PLANES[voice]
   const groups = role.groups.filter((g) => !WORK_EXCLUDED_GROUPS.has(g))
   if (!groups.includes('tmp')) groups.unshift('tmp')
-  // task 是 work 的固定执行面：每个 work 都能建清单、记 todo、提交
+  // task is the work's fixed execution surface: every work can build a list, record todos, submit
   if (!groups.includes('task')) groups.unshift('task')
-  // work 不再单独登记交付：交付随 host.send 一起带回 role。
+  // Work no longer registers delivery separately: the delivery comes back to the role together with host.send.
   if (!groups.includes('host')) groups.push('host')
-  // 固定联网面：web / fetch 全员持有，不随 role 分工裁剪。
+  // Fixed web-access surface: web / fetch held by everyone, not cut by role division.
   if (!groups.includes('web')) groups.unshift('web')
-  // 文件与进程是 work 的手脚（用户 2026-12-03）：所有 agent 的 work 都持有，
-  // 不再按 role 分工裁剪；skill 的正文 / references / scripts 全靠这两组去读去跑。
-  // workflow 是**只读规程面**：work 执行 role 派下来的学习路线 / 教学文档时需要
-  // 自己 `workflow.get(id)` 读参数与 todo 模板，不能只靠 role 转述。
+  // Files and process are work's hands and feet (user 2026-12-03): held by every agent's work,
+  // no longer cut by role division; a skill's body / references / scripts all rely on these two groups to read and run.
+  // workflow is the **read-only procedure surface**: when work executes the learning route / teaching document dispatched by the role it needs
+  // to read the parameters and todo template itself via `workflow.get(id)`, not rely only on the role's restatement.
   for (const group of ['userInfo', 'files', 'process', 'mcp', 'fileSpec', 'workflow'] as const) {
     if (!groups.includes(group)) groups.push(group)
   }
   const topLevel = role.topLevel.filter((n) => !WORK_EXCLUDED_TOP_LEVEL.has(n))
-  // 全员固定基础能力：等、答、看、抓网页。work 不拿 compact——满了只能弃用换新。
+  // Fixed base capability for everyone: wait, ask, see, fetch the web. Work does not get compact — full can only be retired and replaced.
   for (const name of ['pathlist', 'wait', 'ask', 'see', 'fetch'] as const) {
     if (!topLevel.includes(name)) topLevel.push(name)
   }
@@ -343,17 +366,18 @@ export const WORK_API_PLANES: Record<AgentProfileId, AgentApiPlane> = {
 }
 
 /**
- * work 层固定组（**每个 agent 都持有**）：临时变量 + 固定联网 + 回传 role 的通道
- * + 文件 / 进程 / MCP 三只手（skill 的正文、references、scripts 全靠它们）
- * + 学习者画像只读（工作流 todo 里的 userInfo.get 不再落空）。
- * 固定顶层：路径名册 + 等、答、看、抓网页。
+ * Work layer fixed groups (**held by every agent**): temp variables + fixed web access + the
+ * role-returning channel + files / process / MCP three hands (a skill's body, references, and
+ * scripts all rely on them) + read-only learner profile (the userInfo.get in workflow todos no
+ * longer falls empty).
+ * Fixed top-level: path roster + wait, ask, see, fetch the web.
  */
 export const WORK_FIXED_PLANE: AgentApiPlane = {
   groups: ['userInfo', 'tmp', 'web', 'task', 'host', 'files', 'process', 'mcp', 'fileSpec', 'workflow'],
   topLevel: ['pathlist', 'wait', 'ask', 'see', 'fetch'],
 }
 
-/** work 运行时 apiAllow：本 role 的 work 面 + 实体追加的 work 层 API 组 */
+/** Work runtime apiAllow: this role's work surface + entity-appended work-layer API groups */
 export function workRuntimeApiAllow(
   role: AgentProfileId,
   additions?: readonly string[],
@@ -364,18 +388,24 @@ export function workRuntimeApiAllow(
     .filter((name, index, all) => all.indexOf(name) === index)
 }
 
-/* ---------- 工作流面（role 仍可触发；work 只在 role 派活时执行） ---------- */
+/* ---------- workflow surface (the role can still trigger; work executes only when the role dispatches) ---------- */
 
 /**
- * **固定能力面**：所有挂目标 role**逐位都持有**的 api 组与顶层函数（AGENT_API_PLANES 求交）。
- * 它是「固定组 / 非固定组」这条分线的唯一口径，设置页的 execute 清单与系统提示词的
- * api 速查都从这里取：
- * - 固定组 = role 协作基座（tmp / work / chat / agent / delivery）+ 固定联网面（web / fetch）
- *   + 人人都有的执行控制（see / compact；ask 已移交 work 层，help 恒在场、渲染时单独补，不算交集成员）；
- * - 非固定组 = 其余按职责分配的域（node / exam / classroom / browser …）。
+ * **Fixed capability surface**: the api groups and top-level functions held **bit for bit by every
+ * goal-attached role** (intersection of AGENT_API_PLANES). It is the single criterion for the
+ * "fixed group / non-fixed group" split line; the settings page's execute list and the system
+ * prompt's api quick reference both take it from here:
+ * - Fixed group = role collaboration base (tmp / work / chat / agent / delivery) + fixed web
+ *   access (web / fetch) + execution control everyone has (see / compact; ask moved to the work
+ *   layer, help is always present and added separately at render, not counted as an intersection
+ *   member);
+ * - Non-fixed group = the rest of the domains allocated by duty (node / exam / classroom / browser
+ *   …).
  *
- * 之所以**求交而不是手写常量**：以后谁的能力面增减（例如给 designer 补 ask），固定组的
- * 定义会自动跟着「全员都持有」走，不会出现设置页说固定、运行时其实没给的假口径。
+ * The reason for **intersection rather than a hand-written constant**: whenever someone's
+ * capability surface grows or shrinks later (e.g. adding ask to designer), the fixed group's
+ * definition follows "held by everyone" automatically, avoiding the false criterion where the
+ * settings page says fixed but runtime did not actually grant it.
  */
 export const FIXED_API_PLANE: AgentApiPlane = {
   groups: intersectPlaneField('groups'),
@@ -387,35 +417,39 @@ function intersectPlaneField(field: 'groups' | 'topLevel'): readonly string[] {
   return first.filter((name) => AGENT_VOICES.every((voice) => AGENT_API_PLANES[voice][field].includes(name)))
 }
 
-/** 某位 role 持有的**非固定组**（持面减去固定组，保持 AGENT_API_PLANES 的声明顺序） */
+/** A role's held **non-fixed groups** (surface minus fixed groups, keeping AGENT_API_PLANES declaration order) */
 export function variableApiGroupsOf(voice: AgentVoice): string[] {
   return AGENT_API_PLANES[voice].groups.filter((g) => !FIXED_API_PLANE.groups.includes(g))
 }
 
-/** 某位 role 的**非固定顶层函数**（help 恒在场，不列；其余减去固定成员） */
+/** A role's **non-fixed top-level functions** (help always present, not listed; the rest minus fixed members) */
 export function variableTopLevelOf(voice: AgentVoice): string[] {
   return AGENT_API_PLANES[voice].topLevel.filter((name) => !FIXED_API_PLANE.topLevel.includes(name))
 }
 
-/** 某位 role 可派出的 work 的非固定组（work 面减去 work 固定组） */
+/** The non-fixed groups of a work a role may dispatch (work surface minus work fixed groups) */
 export function variableWorkGroupsOf(role: AgentProfileId): string[] {
   return WORK_API_PLANES[role].groups.filter((g) => !WORK_FIXED_PLANE.groups.includes(g))
 }
 
-/** 某位 role 可派出的 work 的非固定顶层函数（help 恒在场，不列） */
+/** The non-fixed top-level functions of a work a role may dispatch (help always present, not listed) */
 export function variableWorkTopLevelOf(role: AgentProfileId): string[] {
   return WORK_API_PLANES[role].topLevel.filter((name) => !WORK_FIXED_PLANE.topLevel.includes(name))
 }
 
-/* ---------- 团队分工：工作流面 ---------- */
+/* ---------- team division: workflow surface ---------- */
 
 /**
- * 每位 role 固定可承接的**内置**工作流（设置里只读、不可增删）。口径：这是各 role 的
- * **规程面**——承接工作流分发器按认领关系派进来的活照规程干，不再是触发入口：
- * - 导师：教学主线（开讲 / 结构规划 / 导读 / 划词注解）+ 浏览器操作 + 修图；
- * - 出卷师：出卷与阅卷；设计师：课件与实验；
- * - 调度员没有执行面（它的活主要靠派 work），只有 compact。
- * compact 全员都有：自动压缩不分 role，长会话都要能交接。
+ * The **built-in** workflows each role can fixed-receive (read-only in settings, no add/delete).
+ * Criterion: these are each role's **procedure surface** — receiving work the workflow
+ * dispatcher sends in by claim relation and doing it per procedure; no longer a trigger entry:
+ * - Tutor: teaching main line (open lecture / structure planning / guided reading / gloss) +
+ *   browser operation + image repair;
+ * - Examiner: paper authoring and grading; designer: courseware and lab;
+ * - The dispatcher has no execution surface (its work mainly goes through dispatching work), only
+ *   compact.
+ * compact is held by everyone: auto-compaction is not per role, long sessions all need to hand
+ * off.
  */
 export const AGENT_WORKFLOW_PLANES: Record<AgentVoice, readonly string[]> = {
   tutor: ['teach-node', 'outline', 'explain', 'browser-use', 'plot-fix', 'compact'],
@@ -425,13 +459,13 @@ export const AGENT_WORKFLOW_PLANES: Record<AgentVoice, readonly string[]> = {
   nvwa: ['compact'],
 }
 
-/** 登记工作流的授权面：builtin = 声部固定面；registered = 登记条目（null = 全部可用） */
+/** The workflow authorization surface: builtin = voice fixed surface; registered = registry entry (null = all available) */
 export interface AgentWfGrant {
   builtin: ReadonlySet<string>
   registered: ReadonlySet<string> | null
 }
 
-/** 登记的工作流只有导师管（教学编排是导师的活，设置里的白名单也只对导师有意义） */
+/** Only the tutor manages registered workflows (teaching orchestration is the tutor's job; the settings whitelist makes sense only for the tutor) */
 export function agentWfGrant(settings: AgentSettings, voice: AgentVoice): AgentWfGrant {
   const list = settings.profiles?.[voice]?.workflows
   return {
@@ -441,39 +475,41 @@ export function agentWfGrant(settings: AgentSettings, voice: AgentVoice): AgentW
 }
 
 /**
- * 旧工作流入口的兼容说明。
+ * Compatibility note for the old workflow entry.
  *
- * 真正的外部触发已经改由 `learn/roleWork/workflowDispatch` 按全局注册表认领关系分派；
- * 调度员只调度、不执行，不再是工作流轮的承接者。compact 例外：压缩是当前会话的维护操作，
- * 不经分发器。
+ * Real external triggering now goes through `learn/roleWork/workflowDispatch`, assigned by the
+ * global registry claim relation; the dispatcher only dispatches, does not execute, and is no
+ * longer the workflow-round receiver. compact is the exception: compaction is a maintenance
+ * operation on the current session, not through the dispatcher.
  */
 function wfAllowOf(list: string[] | undefined): ReadonlySet<string> | null {
   if (!list) return null
   return new Set(list.map((w) => w.trim().toLowerCase()).filter(Boolean))
 }
 
-/** 显示名：profile 的非空名字覆盖，否则默认名（角色编排 / 通道称呼都走这里） */
+/** Display name: the profile's non-empty name wins, otherwise the default name (role orchestration / channel address both go through here) */
 export function agentNameOf(profile: AgentProfile | undefined, id: string): string {
   const v = profile?.name?.trim()
   return v || defaultAgentNameOf(id)
 }
 
-/** 头像 id 的兜底校验：认不出的一律回默认头像 */
+/** Fallback validation for the avatar id: anything unrecognized falls back to the default avatar */
 export function agentAvatarIdOf(profile: AgentProfile | undefined, id: string): string {
   const v = profile?.avatar?.trim()
   if (v && AGENT_AVATARS.some((a) => a.id === v)) return v
   return isBuiltinAgentId(id) ? DEFAULT_AGENT_AVATAR[id] : 'bot'
 }
 
-/* ---------- 读写 ---------- */
+/* ---------- read / write ---------- */
 
 export function profileOf(settings: AgentSettings, id: string): AgentProfile {
   return settings.profiles?.[id] ?? {}
 }
 
 /**
- * 合并一位智能体的 profile（patch 里的 undefined 字段 = 清除该覆盖）。
- * 全部字段都被清掉时整条删除，不在设置文件里积空壳。
+ * Merge one agent's profile (an undefined field in the patch = clear that override). When all
+ * fields are cleared, the whole entry is deleted, no empty shells accumulating in the settings
+ * file.
  */
 export function updateAgentProfile(id: string, patch: Partial<AgentProfile>): void {
   const cur = loadAgentSettings()
@@ -486,12 +522,13 @@ export function updateAgentProfile(id: string, patch: Partial<AgentProfile>): vo
 }
 
 /**
- * 整条恢复默认（删除这位智能体的全部覆盖）。
+ * Restore the whole entry to default (delete all this agent's overrides).
  *
- * **外部智能体的底座要留下**：`external` 与 `baseRole` 不是「用户改过的设置」，而是它
- * 之所以是一位外部智能体的存在方式（能力面 / 提示词基座都按 baseRole 走）。恢复默认
- * 若把这两项一起抹掉，它就从「外部智能体」退化成一条没有来路的 profile——
- * 单智能体设置页的「恢复默认」按钮因此只清覆盖，不清底座。
+ * **The external agent's base must be kept**: `external` and `baseRole` are not "settings the
+ * user changed", but the very way it exists as an external agent (capability surface / prompt base
+ * both follow baseRole). If restore-default wiped these two too, it would regress from "external
+ * agent" to a profile with no origin — the single-agent settings page's "restore default" button
+ * therefore clears overrides only, not the base.
  */
 export function resetAgentProfile(id: string): void {
   const cur = loadAgentSettings()
@@ -507,12 +544,13 @@ export function resetAgentProfile(id: string): void {
   saveAgentSettings({ ...cur, profiles })
 }
 
-/* ---------- 运行时解析 ---------- */
+/* ---------- runtime resolution ---------- */
 
 /**
- * 一轮对话的模型选择解析：在全局默认之上叠加 profile 覆盖。
- * 提供商不存在 / 没配时回落全局默认；模型不属于生效提供商时回落该提供商默认模型；
- * 档位缺省沿用全局滑条（全应用唯一的档位真相，见 learn/effortGuard）。
+ * Model selection resolution for one conversation round: layer the profile override on top of the
+ * global default. Provider missing / unconfigured falls back to the global default; model not
+ * belonging to the active provider falls back to that provider's default model; tier defaults to
+ * the global slider (the single app-wide tier truth, see learn/effortGuard).
  */
 export function resolveAgentGlobal(
   settings: AiSettings,
@@ -526,17 +564,19 @@ export function resolveAgentGlobal(
 }
 
 /**
- * 仅聊天 role 的沙箱基座：work / chat / agent / tmp / web，加上顶层 compact / fetch；日程等其余领域能力在 work。
- * 能力面同样由架构固定、不可增删。
+ * The sandbox base for chat-only roles: work / chat / agent / tmp / web, plus top-level
+ * compact / fetch; schedule and other domain capability live in work.
+ * The capability surface is likewise fixed by architecture, not addable or removable.
  */
-/** 内置 role 名单判断（外部智能体不在这里） */
+/** Built-in role roster judgment (external agents are not here) */
 export function isBuiltinAgentId(id: string): id is AgentProfileId {
   return (AGENT_ROLE_IDS as readonly string[]).includes(id)
 }
 
 /**
- * 外部智能体的基座 role：能力面、提示词与内置工作流全部复用这位内置 role。
- * 目前外部 agent 统一以 tutor 为基座；旧数据里没有 baseRole 也落到 tutor。
+ * The external agent's base role: capability surface, prompt, and built-in workflows all reuse
+ * this built-in role. Currently external agents uniformly base on tutor; legacy data without
+ * baseRole also falls to tutor.
  */
 export function baseVoiceOfAgent(id: string, profile: AgentProfile | undefined): AgentVoice {
   if (isBuiltinAgentId(id)) return id
@@ -544,7 +584,7 @@ export function baseVoiceOfAgent(id: string, profile: AgentProfile | undefined):
   return base && (AGENT_VOICES as readonly string[]).includes(base) ? base : 'tutor'
 }
 
-/** 某层要追加的 API 组：只接受非空且不是该层固有面的组 */
+/** API groups a layer appends: accept only non-empty groups not already on that layer's inherent surface */
 export function apiAdditionsOf(profile: AgentProfile | undefined, layer: 'role' | 'work'): string[] {
   const out: string[] = []
   for (const item of profile?.apiAdditions ?? []) {
@@ -556,7 +596,7 @@ export function apiAdditionsOf(profile: AgentProfile | undefined, layer: 'role' 
   return out
 }
 
-/** 默认名兜底：外部智能体没有内置默认名，直接用 id */
+/** Default-name fallback: an external agent has no built-in default name, use the id directly */
 export function defaultAgentNameOf(id: string): string {
   return isBuiltinAgentId(id) ? DEFAULT_AGENT_NAME[id] : id
 }

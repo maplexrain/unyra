@@ -1,13 +1,14 @@
 /**
- * 链式数据迁移执行引擎。
+ * Chained data migration execution engine.
  *
- * 负责：
- * 1. 按**序号**规划要跑哪几步（`step > 当前序号` 的全部，升序）；
- * 2. 构造隔离的迁移运行时上下文 (MigrationContext)；
- * 3. 逐步执行、写审计历史、推进 `schemaStep`。
+ * Responsibilities:
+ * 1. Plan which steps run by **sequence number** (all with `step > current number`, ascending);
+ * 2. Build an isolated migration runtime context (MigrationContext);
+ * 3. Execute step by step, write audit history, advance `schemaStep`.
  *
- * 与早先那版的差别只有一件事：规划不再是"在版本区间里找首尾相连的脚本"，
- * 而是"挑出序号比当前大的"。少了 fallback 分支，也再不会因为版本号没对齐而漏跑一步。
+ * The only difference from the earlier version: planning is no longer 'find scripts chained head to
+ * tail within the version range', but 'pick those with a number greater than current'. The fallback
+ * branch is gone, and a step can no longer be skipped due to misaligned version numbers.
  */
 
 import {
@@ -35,11 +36,11 @@ import type {
 import { detectSchemaStep, saveSchemaMeta } from './version'
 
 /**
- * 规划迁移链条：序号比 `fromStep` 大的脚本，按序号升序。
+ * Plan the migration chain: scripts with a number greater than `fromStep`, ascending by number.
  *
- * **这里不需要知道用户装的是哪个应用版本**——只要知道"已经跑到第几步"，
- * 没跑过的那几步按序补上就行。版本号跨几代、中间跳过多少个版本，都不影响：
- * 脚本是线性的，1、2、3 依次执行即可。
+ * **No knowledge of the installed app version is needed here** — only 'which step has already run';
+ * the unrun steps are filled in order. Skipping generations or versions does not matter: the
+ * scripts are linear, so 1, 2, 3 run in sequence.
  */
 export function planChain(fromStep: number, toStep: number = latestStep()): ChainPlan {
   const scripts = MIGRATION_SCRIPTS.filter((s) => s.step > fromStep && s.step <= toStep).sort(
@@ -54,7 +55,7 @@ export function planChain(fromStep: number, toStep: number = latestStep()): Chai
   }
 }
 
-/** 构造迁移上下文 */
+/** Build the migration context */
 export function createMigrationContext(uid: string, onLog: (msg: string) => void): MigrationContext {
   return {
     uid,
@@ -78,7 +79,7 @@ export function createMigrationContext(uid: string, onLog: (msg: string) => void
   }
 }
 
-/** 执行单个迁移脚本 */
+/** Execute a single migration script */
 export async function runSingleScript(
   uid: string,
   script: MigrationScript,
@@ -105,8 +106,9 @@ export async function runSingleScript(
     }
 
     /**
-     * 序号只进不退：单步重跑一个更早的脚本（界面上有「重新执行」）不该把序号往回拨，
-     * 否则下一次启动会把后面的脚本再跑一遍。
+     * The number only advances, never goes back: rerunning an earlier single script (there is a
+     * 're-run' in the UI) must not move the number backward, or the next startup would rerun the later
+     * scripts again.
      */
     const nextMeta: SchemaMeta = {
       ...(prevMeta ?? {}),
@@ -130,7 +132,7 @@ export async function runSingleScript(
   }
 }
 
-/** 执行完整链式迁移流程 */
+/** Run the full chained migration flow */
 export async function runChain(
   uid: string,
   scripts: MigrationScript[],

@@ -1,11 +1,11 @@
 /**
- * 结构化教学组件 DSL 解析器
+ * Structured teaching component DSL parser
  *
- * 解析语法示例：
+ * Example syntax parsed:
  * ```component
  * <Notice type="warn">
- *   <div #title>易错陷阱 · 边界条件</div>
- *   <div #describe>当分母趋近于 0 时，不能直接代入求值</div>
+ *   <div #title>Common pitfall · edge case</div>
+ *   <div #describe>When the denominator approaches 0, do not substitute directly</div>
  * </Notice>
  * ```
  */
@@ -21,17 +21,17 @@ interface ParsedTag {
   length: number
 }
 
-/** 解析属性字符串，提取普通键值对与 #slot 标识 */
+/** Parse the attribute string, extracting plain key-value pairs and #slot markers */
 export function parseAttributes(attrStr: string): { attrs: Record<string, string>; slotName?: string } {
   const attrs: Record<string, string> = {}
   let slotName: string | undefined
   if (!attrStr || !attrStr.trim()) return { attrs, slotName }
 
   /*
-   * 不能再用一条全局正则扫 `#...`：属性值里的颜色 `#a8432f` 也会命中，
-   * 把真正的插槽名覆盖掉（Plot 的 `#fn color="#a8432f"` 就是这么丢的）。
-   * 这里按字符顺序消费：普通 key 的等号后内容整体吃掉，引号里的 # 不再当插槽；
-   * 只有位于属性边界上的 #name 才是插槽。
+   * A single global regex over `#...` no longer works: the color `#a8432f` in an attribute value also
+   * matches and overwrites the real slot name (Plot's `#fn color="#a8432f"` was lost this way).
+   * Consume in character order: the content after a plain key's `=` is eaten whole, and a # inside
+   * quotes is not a slot; only a #name at an attribute boundary counts as a slot.
    */
   let i = 0
   const isNameChar = (ch: string) => /[a-zA-Z0-9_-]/.test(ch)
@@ -50,7 +50,7 @@ export function parseAttributes(attrStr: string): { attrs: Record<string, string
     const name = attrStr.slice(nameStart, i)
     let value = 'true'
 
-    // 等号两侧允许空白；值可为双引号 / 单引号 / 裸 token。
+    // Whitespace allowed around `=`; the value may be double-quoted / single-quoted / a bare token.
     const afterName = i
     while (i < attrStr.length && /\s/.test(attrStr[i]!)) i++
     if (attrStr[i] === '=') {
@@ -69,7 +69,7 @@ export function parseAttributes(attrStr: string): { attrs: Record<string, string
         value = attrStr.slice(valueStart, i) || 'true'
       }
     } else {
-      // 没有等号：回退到名字末尾，后续 token 继续按普通属性/插槽解析。
+      // No `=`: fall back to the name end; following tokens continue parsing as plain attribute/slot.
       i = afterName
     }
 
@@ -85,22 +85,23 @@ export function parseAttributes(attrStr: string): { attrs: Record<string, string
   return { attrs, slotName }
 }
 
-/** 词法扫描所有 HTML-like 标签 */
+/** Lexically scan all HTML-like tags */
 function scanTags(source: string): ParsedTag[] {
   /*
-   * AI 常把插槽写成 `<div #question">…</div>`（#slot 后多一个引号）。
+   * The AI often writes a slot as `<div #question">…</div>` (an extra quote after #slot).
    *
-   * 这种写法会让下面的标签正则把引号当成属性值的开头，直到下一个引号才闭合，
-   * 结果是**整段插槽标签都扫不到**：Quiz 只剩 title，question 退化成 rawText，
-   * answer 直接消失。插槽名后的孤立引号没有任何合法含义，这里先抹掉再扫。
+   * Such a form makes the tag regex below treat the quote as the start of an attribute value, closing
+   * only at the next quote, so **the whole slot tag is missed**: Quiz keeps only title, question
+   * degrades to rawText, answer disappears outright. An orphan quote after the slot name has no legal
+   * meaning; strip it before scanning.
    */
   const normalized = source.replace(/<[^>]*>/g, (tag) =>
-    // 只抹「属性边界上的 #slot 后紧跟引号」；颜色值 "#a8432f" 里的 # 不能被误伤
+    // Strip only a quote right after a boundary #slot; the # in a color value "#a8432f" must not be hit
     tag.replace(/(?<![\w"'=])(#[a-zA-Z0-9_-]+)["'](?=\s|\/?>)/g, '$1 '),
   )
   const tags: ParsedTag[] = []
-  // 匹配 <tag ...>, </tag>, <tag ... />
-  // 属性部分安全匹配引号包裹的内容
+  // Match <tag ...>, </tag>, <tag ... />
+  // Attribute part safely matches quoted content
   const tagRegex =
     /<(\/)?([a-zA-Z0-9_-]+)((?:\s+(?:[^>"']|"[^"]*"|'[^']*')*?)?)\s*(\/)?>/g
 
@@ -125,11 +126,11 @@ interface StackFrame {
   slots: Record<string, ComponentSlotNode[]>
   children: ComponentSlotNode[]
   textParts: string[]
-  /** 开标签结束后的源文起点：闭合时切出 raw 片段，保留嵌套 HTML */
+  /** Source start after the open tag: on close, cut out the raw fragment, preserving nested HTML */
   contentStart: number
 }
 
-/** 分组插槽里可折叠成属性的子插槽（如 #left 里的 #title / #label） */
+/** Child slots collapsible into attributes within a grouped slot (e.g. #title / #label inside #left) */
 const FIELD_SLOT_NAMES = new Set([
   'title',
   'badge',
@@ -142,10 +143,10 @@ const FIELD_SLOT_NAMES = new Set([
   'ratio',
 ])
 
-/** 分组插槽里的正文别名（如 #left 里的 #content / #describe） */
+/** Body alias within a grouped slot (e.g. #content / #describe inside #left) */
 const BODY_SLOT_NAMES = new Set(['content', 'body', 'describe', 'description', 'desc', 'text'])
 
-/** 从分组插槽的 raw 中移除已折叠成属性的子插槽，留下真正的正文 */
+/** Remove child slots already collapsed into attributes from the grouped slot's raw, leaving the real body */
 function stripNamedFields(raw: string, names: string[]): string {
   let out = raw
   for (const name of names) {
@@ -158,14 +159,14 @@ function stripNamedFields(raw: string, names: string[]): string {
   return out.trim()
 }
 
-/** 把一帧的嵌套插槽折叠到父级 slotNode：这是 AI 常用写法的兼容层。 */
+/** Fold a frame's nested slots up to the parent slotNode: compatibility layer for a common AI writing style. */
 function buildSlotNode(frame: StackFrame, raw: string): ComponentSlotNode {
   const attrs = { ...frame.attrs }
   const namedChildren = Object.entries(frame.slots).filter(([, list]) =>
     list.some((node) => node.explicitSlot),
   )
 
-  // 1) 已知字段子插槽 -> 父级属性；显式属性优先，不被嵌套写法覆盖。
+  // 1) Known-field child slots → parent attribute; explicit attributes take precedence and are not overridden by the nested form.
   for (const [name, list] of namedChildren) {
     if (!FIELD_SLOT_NAMES.has(name) || attrs[name]) continue
     const value = list
@@ -175,7 +176,7 @@ function buildSlotNode(frame: StackFrame, raw: string): ComponentSlotNode {
     if (value) attrs[name] = value
   }
 
-  // 2) #content / #body / #describe 作为正文；否则保留 raw HTML（ul/li/strong 等）。
+  // 2) #content / #body / #describe as body; otherwise keep raw HTML (ul/li/strong, etc.).
   const bodyNodes = namedChildren
     .filter(([name]) => BODY_SLOT_NAMES.has(name))
     .flatMap(([, list]) => list)
@@ -188,7 +189,7 @@ function buildSlotNode(frame: StackFrame, raw: string): ComponentSlotNode {
   if (bodyText) {
     content = [directText, bodyText].filter(Boolean).join('\n')
   } else if (namedChildren.length > 0) {
-    // AI 也常写「#title + 直接一个 ul」而不包 #content：移除 #title 标签后留正文。
+    // The AI also often writes '#title + a bare ul' without wrapping #content: leave the body after removing the #title tag.
     content = stripNamedFields(
       raw,
       namedChildren.map(([name]) => name),
@@ -207,7 +208,7 @@ function buildSlotNode(frame: StackFrame, raw: string): ComponentSlotNode {
 }
 
 /**
- * 解析 component 块源文本为 ComponentNode 列表
+ * Parse a component block source text into a ComponentNode list
  */
 export function parseComponentBlock(source: string): ComponentNode[] {
   const cleanSource = source.trim()
@@ -215,7 +216,7 @@ export function parseComponentBlock(source: string): ComponentNode[] {
 
   const tags = scanTags(cleanSource)
   if (!tags.length) {
-    // 纯文本兜底（无任何标签包裹时）
+    // Plain-text fallback (when no tag wraps it)
     return [
       {
         tag: 'Notice',
@@ -242,7 +243,7 @@ export function parseComponentBlock(source: string): ComponentNode[] {
   let cursor = 0
 
   for (const tag of tags) {
-    // 收集标签前的纯文本
+    // Collect plain text before tags
     if (tag.index > cursor) {
       const text = cleanSource.slice(cursor, tag.index)
       if (stack.length > 0) {
@@ -252,7 +253,7 @@ export function parseComponentBlock(source: string): ComponentNode[] {
     cursor = tag.index + tag.length
 
     if (tag.isClose) {
-      // 闭合标签：向栈底查找同名标签
+      // Close tag: look up the same-named tag toward the stack bottom
       let foundIdx = -1
       for (let i = stack.length - 1; i >= 0; i--) {
         if (stack[i]!.tag.toLowerCase() === tag.tagName.toLowerCase()) {
@@ -262,14 +263,14 @@ export function parseComponentBlock(source: string): ComponentNode[] {
       }
 
       if (foundIdx >= 0) {
-        // 出栈至匹配帧
+        // Pop to the matching frame
         while (stack.length > foundIdx) {
           const popped = stack.pop()!
           const raw = cleanSource.slice(popped.contentStart, tag.index)
           const text = popped.textParts.join('')
 
           if (stack.length === 0) {
-            // 顶层组件完成
+            // Top-level component complete
             roots.push({
               tag: popped.tag,
               attrs: popped.attrs,
@@ -279,7 +280,7 @@ export function parseComponentBlock(source: string): ComponentNode[] {
               rawContent: raw,
             })
           } else {
-            // 子插槽节点完成，挂载到父帧
+            // Child slot node complete, attach to the parent frame
             const parent = stack[stack.length - 1]!
             const slotName = popped.slotName || (popped.attrs['#'] ? 'default' : popped.tag.toLowerCase())
             const slotNode = buildSlotNode(popped, raw)
@@ -292,7 +293,7 @@ export function parseComponentBlock(source: string): ComponentNode[] {
         }
       }
     } else {
-      // 开始标签或自闭合标签
+      // Open tag or self-closing tag
       const { attrs, slotName } = parseAttributes(tag.attrStr)
 
       if (tag.isSelfClose) {
@@ -310,7 +311,7 @@ export function parseComponentBlock(source: string): ComponentNode[] {
           parent.slots[sName].push(slotNode)
           parent.children.push(slotNode)
         } else {
-          // 自闭合顶层组件
+          // Self-closing top-level component
           roots.push({
             tag: tag.tagName,
             attrs,
@@ -321,7 +322,7 @@ export function parseComponentBlock(source: string): ComponentNode[] {
           })
         }
       } else {
-        // 入栈
+        // Push onto the stack
         stack.push({
           tag: tag.tagName,
           slotName,
@@ -335,7 +336,7 @@ export function parseComponentBlock(source: string): ComponentNode[] {
     }
   }
 
-  // 收尾：若存在未闭合的帧，逐一出栈兜底
+  // Wrap up: pop any unclosed frames one by one as fallback
   while (stack.length > 0) {
     const popped = stack.pop()!
     const text = popped.textParts.join('')

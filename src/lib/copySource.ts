@@ -2,24 +2,29 @@ import type React from 'react'
 import { mapRangeToSource } from './sourceMap'
 
 /**
- * 复制文档内容时，把选区换回 **Markdown 源文**。
+ * When copying document content, map the selection back to the **Markdown source**.
  *
- * 预览是渲染结果，直接让浏览器复制会带上渲染的痕迹：
- * - 公式在 DOM 里现在只剩 KaTeX 的 HTML 字形，但直接复制仍是渲染字符而不是 TeX；
- * - 代码块、列表、加粗、标题都按视觉排版走，粘到别处只剩一堆断行与符号；
- * - 注解的词条还带着标记。
- * 而这个应用里真正要流转的文本是 Markdown——用户把一段贴回笔记、贴给导师、
- * 贴进别处的文档，想要的都是源文。
+ * The preview is the rendered result; letting the browser copy it directly carries rendering
+ * artifacts:
+ * - formulas in the DOM are only KaTeX HTML glyphs now, and a direct copy still yields rendered
+ *   characters instead of TeX;
+ * - code blocks, lists, bold, and headings follow visual layout, leaving only broken lines and
+ *   symbols when pasted elsewhere;
+ * - annotation entries still carry their markers.
+ * The text that actually travels in this app is Markdown — when the user pastes a snippet back
+ * into a note, to a tutor, or into another document, they want the source.
  *
- * 做法：把选区映射回源文区间（见 lib/sourceMap 的 mapRangeToSource），命中就
- * 整段切片写进剪贴板，并 preventDefault 掉浏览器那一次；映射不出来
- * （选区整段落在公式/代码块里、或正文刚被改写）时返回 false，
- * 让默认复制照常发生——宁可给渲染文字，不能什么都不给。
+ * Approach: map the selection to a source range (see lib/sourceMap's mapRangeToSource); on a
+ * hit, slice the whole segment into the clipboard and preventDefault the browser's own copy.
+ * When the mapping fails (the selection sits entirely inside a formula / code block, or the
+ * body was just rewritten), return false and let the default copy proceed — rendered text
+ * beats no text at all.
  *
- * **只写 text/plain**：多写一份 text/html 的话，富文本目标（Word、飞书、笔记类应用）
- * 会优先挑那一份，用户要的「原 markdown」就永远轮不上。
+ * **Write text/plain only**: an extra text/html entry would be picked first by rich-text
+ * targets (Word, Feishu, note apps), and the original Markdown the user wants would never
+ * surface.
  *
- * 返回 true 表示「这一下已经由我们处理」，调用方不必再做别的。
+ * Returning true means 'this copy was handled by us'; the caller has nothing else to do.
  */
 export function copySelectionAsMarkdown(
   e: React.ClipboardEvent,
@@ -30,12 +35,12 @@ export function copySelectionAsMarkdown(
   const sel = typeof window === 'undefined' ? null : window.getSelection()
   if (!sel || sel.isCollapsed || sel.rangeCount === 0) return false
   const range = sel.getRangeAt(0)
-  // 选区不在这一份正文里（比如从正文拖到了页脚）就交给默认复制
+  // The selection is not in this body (e.g. dragged to the footer); let the default copy handle it
   if (!root.contains(range.commonAncestorContainer)) return false
   const loc = mapRangeToSource(root, range, source)
   if (!loc) return false
-  // 两头把空白削掉：拖选一条句子总会多带一个换行或缩进，
-  // 粘出来多一行空行是最容易被骂的那种「格式问题」
+  // Trim whitespace on both ends: dragging across a sentence always adds a stray newline or indent,
+  // and a pasted extra blank line is the kind of 'format issue' users complain about most
   const md = source.slice(loc.start, loc.end).replace(/^\s+|\s+$/g, '')
   if (!md) return false
   e.preventDefault()

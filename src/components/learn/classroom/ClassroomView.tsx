@@ -30,12 +30,12 @@ export interface ClassroomViewProps {
   onGenerateClassroom?: (classroomId: string) => void
   onUpdateClassroom?: (entity: ClassroomEntity) => void
   onToast?: (message: string) => void
-  /** 文件课堂：正文来自 XML 文件而不是节点 data.course */
+  /** File classroom: body comes from the XML file, not the node's data.course */
   courseOverride?: LessonCourse
   titleOverride?: string
-  /** 文件课堂直接编辑 XML；旧节点课堂仍用 JSON */
+  /** File classrooms edit XML directly; legacy node classrooms still use JSON */
   dslFormat?: 'json' | 'xml'
-  /** 打开原始文件（源码视图） */
+  /** Open the source file (source-code view) */
   onEditSource?: () => void
 }
 
@@ -70,11 +70,11 @@ export default function ClassroomView({
     setCourse(entity.course)
   }, [entity])
 
-  // 调度器与视口引用
+  // Scheduler and viewport references
   const viewportRef = useRef<StageViewport | null>(null)
   const schedulerRef = useRef<LessonScheduler | null>(null)
 
-  // 播放状态快照
+  // Playback state snapshot
   const [snapshot, setSnapshot] = useState<SchedulerSnapshot>({
     status: 'idle',
     sceneIndex: 0,
@@ -84,7 +84,7 @@ export default function ClassroomView({
   })
   const [beats, setBeats] = useState<TimelineBeat[]>([])
 
-  // 字幕配置（默认白字黑描边、默认开启，记住用户偏好）
+  // Subtitle config (default white text with black outline, on by default; user preference remembered)
   const [showSubtitle, setShowSubtitle] = useState<boolean>(() => {
     try {
       const v = localStorage.getItem('moji:classroom:subtitle_show')
@@ -122,17 +122,17 @@ export default function ClassroomView({
     })
   }, [])
 
-  // 界面状态
+  // UI state
   const [isResourcesOpen, setIsResourcesOpen] = useState(false)
   const [isEditorOpen, setIsEditorOpen] = useState(false)
   const [isFullscreen, setIsFullscreen] = useState(false)
 
-  // 获得挂载的子节点列表（从 V4 图中查找 downstream）
+  // Get the mounted child-node list (look up downstream in the V4 graph)
   const childNodeIds = useMemo(() => {
     return getEdges(store).filter((e) => e.from === classroomId).map((e) => e.to)
   }, [store, classroomId])
 
-  // 当 StageViewport 准备就绪时初始化调度器
+  // Initialize the scheduler when StageViewport is ready
   const handleViewportReady = useCallback((vp: StageViewport) => {
     viewportRef.current = vp
     const compiler = new ActionCompiler(vp, defaultClassroomTTS)
@@ -142,11 +142,11 @@ export default function ClassroomView({
     schedulerRef.current = scheduler
     setBeats(scheduler.getBeats())
 
-    // 禁止自动播放，初始挂载首个画面，保持 idle 就绪状态，等待用户手动点击播放
+    // Disable autoplay; mount the first frame on initial attach, stay idle-ready, wait for the user to press play
     scheduler.mountInitial()
   }, [course])
 
-  // 全屏状态同步
+  // Fullscreen state sync
   useEffect(() => {
     const onFsChange = () => {
       setIsFullscreen(!!document.fullscreenElement)
@@ -160,7 +160,7 @@ export default function ClassroomView({
     }
   }, [])
 
-  // 键盘快捷键（空格播放/暂停，左右箭头切换节拍）
+  // Keyboard shortcuts (space play/pause, left/right arrows switch beats)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName
@@ -186,7 +186,7 @@ export default function ClassroomView({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [snapshot.status])
 
-  // 控制动作
+  // Control actions
   const handleTogglePlay = () => {
     if (snapshot.status === 'playing') {
       schedulerRef.current?.pause()
@@ -205,7 +205,7 @@ export default function ClassroomView({
     status: snapshot.status,
     title: course.title || t('课堂'),
     getScheduler: () => schedulerRef.current,
-    // 截取「舞台外层」而不是单个 canvas：字幕浮层是它的兄弟节点，也一起进视频
+    // Capture the 'stage outer layer' rather than a single canvas: the subtitle overlay is its sibling and goes into the video too
     getStageElement: () => viewportRef.current?.getHost().parentElement ?? null,
     onToast: onToast ?? (() => {}),
   })
@@ -219,7 +219,7 @@ export default function ClassroomView({
     }
   }
 
-  // 保存并热重载课件 DSL
+  // Save and hot-reload the courseware DSL
   const handleSaveCourse = (nextCourse: LessonCourse) => {
     setCourse(nextCourse)
     const nextEntity: ClassroomEntity = {
@@ -246,7 +246,7 @@ export default function ClassroomView({
       ref={rootRef}
       className="flex flex-col w-full h-full min-h-0 bg-paper text-ink overflow-hidden select-none"
     >
-      {/* 顶部标题条：跟随主题配色 */}
+      {/* Top title bar: follows the theme palette */}
       <header className="flex items-center justify-between px-5 py-2.5 border-b border-line/60 bg-card/70 backdrop-blur-md shrink-0 z-20">
         <div className="flex items-center gap-3 min-w-0">
           <div className="flex items-center justify-center w-8 h-8 rounded-xl bg-seal/15 text-seal shrink-0 shadow-2xs">
@@ -264,7 +264,7 @@ export default function ClassroomView({
           </div>
         </div>
 
-        {/* 右侧：画面进度胶囊与全屏入口 */}
+        {/* Right: frame progress pill and fullscreen entry */}
         <div className="flex items-center gap-2 shrink-0">
           <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-line/40 text-[11px] font-mono text-ink-soft">
             <span>{t('画面')}</span>
@@ -292,9 +292,9 @@ export default function ClassroomView({
         </div>
       </header>
 
-      {/* 主舞台与侧边资源坞 */}
+      {/* Main stage and side resource dock */}
       <div className="flex flex-1 min-h-0 relative overflow-hidden bg-paper-deep">
-        {/* 空白课件引导态 */}
+        {/* Empty courseware guide state */}
         {isCourseEmpty ? (
           <div className="flex-1 w-full h-full flex items-center justify-center p-6 select-none bg-paper-deep">
             <div className="flex flex-col items-center gap-5 max-w-md text-center p-8 rounded-3xl bg-card border border-line shadow-2xl backdrop-blur-md animate-in fade-in zoom-in-95 duration-200">
@@ -337,7 +337,7 @@ export default function ClassroomView({
           />
         )}
 
-        {/* 关联子资源坞 */}
+        {/* Related child resource dock */}
         {isResourcesOpen && (
           <ClassroomResourceDock
             store={store}
@@ -349,7 +349,7 @@ export default function ClassroomView({
         )}
       </div>
 
-      {/* 底部无刻度节拍时间轴 */}
+      {/* Bottom beat timeline, no scale marks */}
       <ClassroomTimeline
         beats={beats}
         activeBeatIndex={snapshot.activeBeatIndex}
@@ -357,7 +357,7 @@ export default function ClassroomView({
         onSeek={handleSeek}
       />
 
-      {/* 底部控制台：跟随主题配色 */}
+      {/* Bottom control bar: follows the theme colors */}
       <ClassroomControls
         status={snapshot.status}
         playbackRate={snapshot.playbackRate}
@@ -381,7 +381,7 @@ export default function ClassroomView({
         onCancelExport={cancelExport}
       />
 
-      {/* 课件 JSON 编辑模态框 */}
+      {/* Courseware JSON editor modal */}
       {isEditorOpen && (
         <ClassroomEditorModal
           course={course}

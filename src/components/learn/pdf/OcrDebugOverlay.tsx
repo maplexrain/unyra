@@ -1,12 +1,15 @@
 /**
- * OCR 识别详情浮层（右键菜单「查看本页 OCR 识别详情」打开）——诊断工具。
+ * OCR recognition details overlay (opened via the context menu 'view this page's OCR details') —
+ * a diagnostic tool.
  *
- * 展示一页的三样东西：
- * 1. **文字层数据**：喂给 pdfjs TextLayer 的 items（文字 + PDF 空间坐标）——挂贴
- *    用的就是这些，位置/字号问题在这里先对答案；
- * 2. **原始返回**：OCR 服务的原样文本（含 grounding 标记），一键复制；
- * 3. **路径信息**：矢量还是 OCR、缓存命中还是现识、档位。
- * 数据走 extractPageTextData（缓存命中不重新花钱；缓存没有该页时当场识别一次）。
+ * Shows three things for one page:
+ * 1. **Text layer data**: items fed to the pdfjs TextLayer (text + PDF-space coordinates) —
+ *    anchoring uses these; position / font-size issues are checked against them here first;
+ * 2. **Raw response**: the OCR service's original text (including grounding marks), one-click
+ *    copy;
+ * 3. **Path info**: vector or OCR, cache hit or freshly recognized, and tier.
+ * Data goes through extractPageTextData (a cache hit does not re-cost; if the page is not
+ * cached it is recognized once on the spot).
  */
 
 import { useEffect, useRef, useState, type RefObject } from 'react'
@@ -21,12 +24,12 @@ interface Props {
   pdfDoc: PDFDocumentProxy
   pageNum: number
   docPath: string
-  /** 滚动容器（canvas 按页码从它的 DOM 里查：debug 打开时页面可能已换挡） */
+  /** Scroll container (canvas looks up by page number from its DOM; the page may have switched tier when debug opens) */
   scrollRef: RefObject<HTMLDivElement | null>
   onClose: () => void
 }
 
-/** 来源的中文措辞 */
+/** Chinese wording of the source */
 function sourceLabel(res: PageTextExtractionResult | null): string {
   if (!res) return t('提取失败')
   if (res.lines.length > 0) {

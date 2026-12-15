@@ -1,19 +1,21 @@
 /**
- * 开关：设置面板里那种「一行一个功能，右边一个拨杆」。
+ * Toggle switch: the settings-panel kind where each row has one feature and a lever on the
+ * right.
  *
- * 抽出来是因为设置里这类东西越来越多（教学模式、语音、自动更新…），
- * 各写一遍迟早长得不一样。整行都是按钮（点文字也能切换），不是只有一个 12px 的滑块能点。
+ * Extracted because there are more and more of these in settings (tutoring mode, voice, auto
+ * update…); writing each separately they would eventually drift apart. The whole row is a
+ * button (clicking the text toggles too), not just a 12px slider.
  */
 
 interface Props {
   on: boolean
   onChange: (next: boolean) => void
   label: string
-  /** 一句话说明，显示在标签下面 */
+  /** One-line description shown under the label */
   hint?: string
-  /** 关掉的时候也显示（例如「当前不支持」），点了不生效 */
+  /** Also shown when off (e.g. 'currently unsupported'); clicking has no effect */
   disabled?: boolean
-  /** 极简无边框模式：无外层边框、圆角和背景色 */
+  /** Minimal borderless mode: no outer border, radius or background color */
   bare?: boolean
 }
 

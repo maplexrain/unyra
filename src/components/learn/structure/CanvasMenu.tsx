@@ -1,8 +1,9 @@
 /**
- * 结构画布的右键菜单 / 节点浮层表单：actions 菜单（删除 / 设为入口 / 注释 / 改名 /
- * 生成大纲 / 打开视频 / 打开文件 / 设置路径）、项目路径声明表单、注释与改名输入、
- * 文件卡的手动设置表单。滚轮隔离用 WheelStop（浮层 DOM 长在画布容器里）。
- * 纯展示件：状态（menu / 文本输入）由宿主持有，逐项 props + 内联回调。
+ * Right-click menu / node overlay form for the structure canvas: the actions menu (delete / set as
+ * entry / annotate / rename / generate outline / open video / open file / set path), the project
+ * path declaration form, annotate and rename inputs, and the manual file-card settings form. Wheel
+ * isolation uses WheelStop (the overlay DOM lives in the canvas container). Pure presentational:
+ * state (menu / text input) is held by the host, passed in as props + inline callbacks.
  */
 
 import type { Dispatch, SetStateAction } from 'react'
@@ -25,14 +26,14 @@ export interface CanvasMenuProps {
   setMenuFileKind: Dispatch<SetStateAction<FileNodeKind>>
   setMenu: Dispatch<SetStateAction<MenuState | null>>
   removeNode: (uuid: string) => void
-  /** 统一通道的回执 → 吐司（拒绝一定带人话） */
+  /** Unified-channel receipt → toast (a rejection always gets human words). */
   report: (r: ChannelResult) => boolean
   onOpenVideoNode?: (nodeUuid: string) => void
   onOpenVideo?: (videoId: string) => void
   onOpenFileNode?: (nodeUuid: string) => void
   onBindFile?: (nodeUuid: string, patch: { fileKind?: FileNodeKind; url?: string; title?: string; titleCustomized?: boolean; pathBound?: boolean; manualPath?: boolean }) => ChannelResult
   onSetProjectPath?: (nodeUuid: string, path: string) => ChannelResult | Promise<ChannelResult>
-  /** 换路径 = 旧的目录树缓存整体作废（见 useProjectTrees） */
+  /** Changing the path invalidates the old directory-tree cache wholesale (see useProjectTrees). */
   clearProjCache: (uuid: string) => void
   saveNote: (uuid: string, card: CardView, text: string) => void
   saveRename: (card: CardView, to: string) => void
@@ -62,13 +63,15 @@ export function CanvasMenu({
   onToast,
 }: CanvasMenuProps) {
   /*
-   * 落点：`menu.x/y` 已经是**画布容器内部坐标**（调用方用 canvasCoords 换算过：
-   * 去掉容器原点的平移、也除掉祖先缩放）。所以这里就是一条 `absolute`，
-   * 不再拿 clientX/clientY 直接当 fixed 的 left/top——那套坐标会被祖先的
-   * transform/zoom 挪走，表现就是菜单比鼠标低一截、偏一截。
+   * Placement: `menu.x/y` are already **coordinates inside the canvas container** (the caller
+   * converted via canvasCoords: stripped the container origin's translation and ancestor zoom).
+   * So this is a single `absolute` here; do not use clientX/clientY directly as fixed left/top —
+   * that coordinate system is shifted by ancestor transform/zoom, and the menu ends up offset
+   * down and sideways from the cursor.
    *
-   * 画布根是 overflow-hidden，absolute 会被容器裁：靠右收回来（右边界留 8px），
-   * 靠下则把可用高度交给 max-height + 滚动，宁可菜单内滚，也不要伸出去被切掉。
+   * The canvas root is overflow-hidden; absolute children get clipped by the container: pull back
+   * from the right (8px margin), and for the bottom hand available height to max-height + scroll —
+   * prefer scrolling inside the menu over sticking out and getting cut off.
    */
   const width = menu.mode === 'projectPath' ? 280 : 168
   const left = menu.w ? Math.max(0, Math.min(menu.x, menu.w - width - 8)) : menu.x
@@ -85,7 +88,7 @@ export function CanvasMenu({
             type="button"
             className="topo-menu-item is-danger"
             onClick={() => {
-              // 删除的收尾（关菜单）都由 removeNode 统一处理
+              // Delete's teardown (closing the menu) is handled uniformly by removeNode.
               removeNode(menuCard.uuid)
             }}
           >
@@ -243,11 +246,12 @@ export function CanvasMenu({
         </div>
       ) : menu.mode === 'projectPath' ? (
         /*
-          项目卡的路径输入态：拼法**由输入的路径自己说**（盘符 / `/` 开头 = 绝对，
-          其余相对目标根目录），徽标实时跟随；「浏览…」弹系统目录选择器，选中的
-          是绝对路径。保存走统一通道（onSetProjectPath → 节点对象的 editContent），
-          与 agent 的 editContent({ path }) 同一条路；宿主那一侧保存成功后会把
-          还不存在的目录建出来、并清掉这枚卡的目录树缓存（换路径立即生效）。
+          Project card's path-input state: how the path is assembled **is declared by the entered path itself**
+          (drive letter / leading `/` = absolute; otherwise relative to the target root); the badge follows in
+          real time. 'Browse…' opens the system directory picker, and what it selects is an absolute path. Saving
+          goes through the unified channel (onSetProjectPath → the node object's editContent), the same path as the
+          agent's editContent({ path }); after the host side saves successfully, it creates any missing directory and
+          clears this card's directory-tree cache (switching the path takes effect immediately).
         */
         <div className="flex flex-col gap-1.5 p-1">
           <div className="text-[10px] text-ink-faint">
@@ -303,7 +307,7 @@ export function CanvasMenu({
                 setMenu(null)
                 if (!path || !onSetProjectPath) return
                 const r = await onSetProjectPath(menu.uuid, path)
-                // 换路径 = 旧的目录树缓存整体作废：清掉之后重新展开就是新路径的内容
+                // Changing the path invalidates the whole old directory-tree cache: after clearing, re-expanding shows the new path's content
                 clearProjCache(menu.uuid)
                 report(r)
               }}

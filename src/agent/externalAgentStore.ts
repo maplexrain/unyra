@@ -1,9 +1,10 @@
 /**
- * 外部 agent 库：`users/{uid}/agents/{agent-id}/` 是唯一事实来源。
+ * External agent library: `users/{uid}/agents/{agent-id}/` is the single source of truth.
  *
- * 目录名就是 agent id；`agent.json` 存独立配置（名称 / 简介 / 头像），
- * `prompts/` 存该 agent 的专属提示词，`assets/` 存头像等静态资源。
- * 本模块只负责目录与配置的建、读、改；运行时接入（名册/会话/提示词装配）另行处理。
+ * The directory name is the agent id; `agent.json` stores standalone config (name / bio /
+ * avatar), `prompts/` stores this agent's dedicated prompts, and `assets/` stores static
+ * resources such as the avatar. This module only handles directory and config create / read /
+ * update; runtime wiring (roster / session / prompt assembly) is handled elsewhere.
  */
 import { listUserDir, mkdirUserPath, onUserTextWritten, readUserText, removeUserPath, userAbsPath, writeUserText } from '../lib/storage'
 import { onLocalFileWritten } from '../lib/localFiles'
@@ -20,15 +21,15 @@ import {
 export interface ExternalAgentConfig {
   id: string
   name: string
-  /** 一句话简介 */
+  /** One-line bio */
   bio?: string
-  /** 头像：assets/ 下的相对路径，如 `assets/avatar.png` */
+  /** Avatar: relative path under assets/, e.g. `assets/avatar.png` */
   avatar?: string
   createdAt?: number
   updatedAt?: number
 }
 
-/** 内置团队占用的 id 与已退役 role 的 id 都不许外部 agent 使用（老配置里可能还留 researcher / fixer） */
+/** Ids occupied by the built-in team and retired role ids are not allowed for external agents (legacy config may still hold researcher / fixer) */
 const RESERVED_IDS = new Set([
   'tutor', 'dispatcher', 'examiner', 'designer', 'nvwa',
   'researcher', 'fixer',
@@ -56,7 +57,7 @@ export function externalAgentAvatarPath(id: string, avatar: string | undefined):
   return rel ? userAbsPath(rel) : null
 }
 
-/** 头像在用户数据根下的相对路径：`agents/<id>/assets/...`（AgentAvatarGlyph 直接读这个） */
+/** Avatar path relative to the user data root: `agents/<id>/assets/...` (AgentAvatarGlyph reads this directly) */
 export function externalAgentAvatarRel(id: string, avatar: string | undefined): string | null {
   if (!avatar?.trim() || !isSafeAgentId(id)) return null
   const rel = avatar.trim().replace(/^\/+/, '')
@@ -126,7 +127,7 @@ async function createExternalAgentOnce(rawName: string): Promise<ExternalAgentCo
   const now = Date.now()
   const config: ExternalAgentConfig = { id, name: rawName.trim().slice(0, 80) || id, createdAt: now, updatedAt: now }
   const body = { name: config.name, createdAt: now, updatedAt: now }
-  // 三个目录先建好：即便用户还没放头像/提示词，目录契约也稳定
+  // Create the three directories first: even if the user has not dropped in an avatar / prompt yet, the directory contract stays stable
   await mkdirUserPath(agentPromptsDirOf(id))
   await mkdirUserPath(agentAssetsDirOf(id))
   if (!(await writeUserText(agentConfigPathOf(id), `${JSON.stringify(body, null, 2)}\n`))) return null
@@ -135,9 +136,10 @@ async function createExternalAgentOnce(rawName: string): Promise<ExternalAgentCo
 }
 
 /**
- * 创建串行化：同一拍里如果有两次创建（双击 / 菜单重复触发），
- * 后一次必须等前一次把目录与 id 占位落盘后再扫描，
- * 否则两次都会看到「id 还没被占用」，抢到同一个目录名。
+ * Creation serialization: if two creations happen in the same beat (double-click / repeated
+ * menu trigger), the second must wait for the first to persist the directory and id placeholder
+ * before scanning; otherwise both see "the id is not taken yet" and race to the same
+ * directory name.
  */
 let createTail: Promise<void> = Promise.resolve()
 
@@ -151,8 +153,9 @@ export function createExternalAgent(rawName: string): Promise<ExternalAgentConfi
 }
 
 /**
- * 删除一位外部智能体：整目录移除（agent.json / prompts/ / assets/ 一并清掉），
- * 然后重扫名册。内置 id 与不合法 id 一律拒绝，避免误删 users/ 下的其它目录。
+ * Delete one external agent: remove the whole directory (agent.json / prompts/ / assets/
+ * cleared together), then rescan the roster. Built-in ids and invalid ids are always rejected,
+ * to avoid deleting other directories under users/.
  */
 export async function deleteExternalAgent(id: string): Promise<boolean> {
   if (!isSafeAgentId(id) || RESERVED_IDS.has(id)) return false
@@ -175,14 +178,14 @@ export async function updateExternalAgent(
     ...(patch.avatar !== undefined ? (patch.avatar.trim() ? { avatar: patch.avatar.trim() } : { avatar: undefined }) : {}),
     updatedAt: Date.now(),
   }
-  // 保留用户在 agent.json 里手写的其它字段，只覆盖设置页负责的这几项
+  // Keep the other fields the user hand-wrote in agent.json; only overwrite the ones the settings page owns
   let extra: Record<string, unknown> = {}
   try {
     const raw = await readUserText(agentConfigPathOf(id))
     const parsed = raw ? (JSON.parse(raw) as unknown) : null
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) extra = parsed as Record<string, unknown>
   } catch {
-    // 坏 JSON 就把已知字段整份重写，至少让配置回到可用状态
+    // On bad JSON, rewrite the known fields wholesale, so the config at least returns to a usable state
   }
   const body = {
     ...extra,
@@ -197,7 +200,7 @@ export async function updateExternalAgent(
   return true
 }
 
-// 用户直接编辑 agent.json / 在 assets 放头像：写后重扫，设置页看到最新配置
+// The user edits agent.json directly / drops an avatar into assets: rescan after writing, so the settings page sees the latest config
 onUserTextWritten((rel) => {
   if (/^agents\/[^/]+\/agent\.json$/i.test(rel)) void refreshExternalAgents()
 })

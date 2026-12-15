@@ -1,10 +1,11 @@
 /**
- * 左侧 40px 工具栏上的「整页翻译」入口。
+ * The 'translate whole page' entry on the 40px left toolbar.
  *
- * 按钮本身画一圈进度环：提取 / 翻译时环跟着 done/total 走，图标同时转起来；
- * 鼠标停上去的 tip 用文字讲清楚「现在是不是正在翻译、翻到第几段」。
- * 未开始时环不出现，tip 里给 AI / 极速两个启动入口（与地址栏那份菜单同一套动作），
- * 并在底部提供「打开网页时自动翻译」的全局开关。
+ * The button draws its own progress ring: while extracting / translating the ring follows
+ * done/total and the icon spins; the hover tip explains in text whether translation is
+ * running and which segment it is on. Before it starts, no ring appears; the tip offers two
+ * launch entries, AI / instant (same actions as the address-bar menu), plus a global
+ * 'auto-translate when opening web pages' toggle at the bottom.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Bot, CheckCircle2, Eye, Languages, Loader2, Trash2, TriangleAlert, Wand2, Zap } from 'lucide-react'
@@ -12,7 +13,7 @@ import { t } from '../../../i18n'
 import type { TranslationEngine } from '../../../learn/web/translator'
 import type { PageTranslateProgress, WebTranslateRail } from './webTranslateProgress'
 
-/** 和注解统计 tip 同一套离开宽限：从按钮挪到卡片上不该闪没 */
+/** Same leave-mouse grace period as the annotation stats tip: moving from the button to the card should not flicker away */
 const LEAVE_GRACE_MS = 180
 
 const RING_R = 12.5

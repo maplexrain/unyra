@@ -34,7 +34,7 @@ import { wsRefOfRel, wsRelOfTab } from '../../../learn/workspace'
 import type { ExamBridgeApi } from '../../../learn/useExamBridge'
 import { t } from '../../../i18n'
 
-/** chip 引用与就地打开需要的宿主能力与邻接动作 */
+/** Host capabilities and neighboring actions needed for chip references and in-place opening */
 export interface ChipOpeningDeps {
   getLatest: () => LearnStore
   set: (s: LearnStore) => void
@@ -42,18 +42,18 @@ export interface ChipOpeningDeps {
   openTab: (ref: TabRef, preferredView?: import('../../../learn/types').DocView) => void
   activateTab: (tabId: string) => void
   openWebTab: (url: string, selector?: string) => string
-  /** 跳到节点 = 开它的教学文档（useTabOpening 的 switchNode） */
+  /** Jump to a node = open its teaching doc (switchNode in useTabOpening) */
   selectNode: (nodeId: string) => void
   exam: ExamBridgeApi
   retargetNode: (s: LearnStore, nodeId: string) => LearnStore
   setOutlineFocus: Dispatch<SetStateAction<{ nodeId: string; nonce: number } | null>>
   onNewGoal: () => void
-  /** 网页页签的活标题（拖拽 payload 里带上，见宿主 webMetaRef 的回填） */
+  /** Live title for web tabs (carried in the drag payload, see host webMetaRef refill) */
   webMetaRef: RefObject<Record<string, WebTabMeta>>
   examTabTitle: (examId: string, attemptId: string) => string | undefined
 }
 
-/* ---------- chip 引用与就地打开（消息里的引用点击、拖放进文档区、空白页上的就地按钮） ---------- */
+/* ---------- Chip references and in-place opening (reference click in messages, drag into document area, in-place button on blank page) ---------- */
 export function useChipOpening({
   getLatest,
   set,
@@ -70,21 +70,22 @@ export function useChipOpening({
   examTabTitle,
 }: ChipOpeningDeps) {
   /**
-   * 页签拖进对话输入框时交给它的那份引用（见 lib/chipSyntax 的 ChipPayload）：
-   * 带上宿主知道的全部字段——nodeId 让打开时免于反查，path 给导师的 doc.* 接口与
-   * #[{…}] 文本形态用，title 是显示名。网页页签也拖得出引用：一枚 web chip。
+   * Reference handed over when a tab is dragged into the chat input (see ChipPayload in
+   * lib/chipSyntax): carries every field the host knows — nodeId avoids reverse lookup on
+   * open, path feeds the mentor's doc.* API and the #[{…}] text form, title is the display
+   * name. Web tabs can also drag out a reference: a web chip.
    */
   const tabDocPayload = useCallback((ref: TabRef): ChipPayload | null => {
     const s = getLatest()
     const title = tabTitle(ref, (id) => getNode(s, id)?.title, examTabTitle, (vid) => getNode(s, vid)?.title ?? s.videos?.find((v) => v.id === vid)?.title)
     if (ref.kind === 'local') return { type: 'local', path: ref.path, title }
-    // 工作区内部文件：ws 型引用带磁盘路径（chipRef 的两种写法都认）与 nodeId，
-    // 点击免于按路径反查——「不能当外部文件看」在引用这一层就是**不是 local 型**
+    // Internal workspace file: the ws-type reference carries the disk path (both chipRef spellings accepted) and nodeId,
+    // click avoids reverse lookup by path; 'cannot be treated as an external file' at the reference layer means **not local type**
     if (ref.kind === 'ws') {
       return { type: 'ws', path: wsRelOfTab(s, ref) ?? undefined, nodeId: ref.nodeId, title }
     }
     if (ref.kind === 'web') {
-      // 起始页没有可引用的东西；网页引用带网址与活标题（没拿到标题时 chipLabel 显示域名兜底）
+      // The start page has nothing referenceable; a web reference carries URL and live title (chipLabel falls back to the domain when no title is available)
       if (!ref.url) return null
       const m = webMetaRef.current[tabKey(ref)]
       return { type: 'web', url: ref.url, ...(m?.title ? { title: m.title } : {}) }
@@ -92,8 +93,8 @@ export function useChipOpening({
     if (ref.kind === 'exam') {
       return { type: 'attempt', nodeId: ref.nodeId, examId: ref.nodeId, attemptId: ref.attemptId, title }
     }
-    // 系统页（设置/用量/记忆/导师设置/新建目标）没有可引用的 chip 形态：从文档区拖不出引用；
-    // 新建文件页签同样没有——它还没有落点，引用一个「还不存在的文件」没有意义
+    // System pages (settings/usage/memory/mentor settings/new goal) have no referenceable chip form: no reference drags out of the document area;
+    // New-file tabs have none either — they have no landing yet; referencing a 'file that does not exist' is meaningless
     if (
       ref.kind === 'video' ||
       ref.kind === 'sponsors' ||
@@ -127,14 +128,15 @@ export function useChipOpening({
   }, [getLatest, examTabTitle])
 
   /**
-   * 点击一枚 chip 引用：节点类开页签（开不了 = 引用已失效，说一句）；
-   * 试卷原件没有页签形态——它弹的是考试窗口（与资源管理器那颗「考试」是同一个入口）。
+   * Click a chip reference: node types open a tab (cannot open = reference expired, say so);
+   * the exam source has no tab form — it pops the exam window (the same entry as the 'exam'
+   * one in the resource explorer).
    */
   const openChip = useCallback(
     (p: ChipPayload) => {
       const s = getLatest()
-      // 课堂节点没有 chip 形态（tabDocPayload 有意不给），但交付登记与导师句柄会带课堂
-      // uuid：nodeId 认得出课堂就直接开课堂页签——落到下面的文档反查只会误报「已经不在了」
+      // Classroom nodes have no chip form (tabDocPayload intentionally omits it), but delivery registrations and mentor handles carry the classroom
+      // uuid: if nodeId recognizes the classroom, open the classroom tab directly — falling through to the document reverse lookup would only misreport 'already gone'
       if (p.nodeId && p.nodeId.startsWith('classroom')) {
         const cl = getNode(s, p.nodeId)
         if (
@@ -180,20 +182,21 @@ export function useChipOpening({
         return
       }
       /*
-        打开失败先别报「已经不在了」——**路径写法可能不一样**。
-        chip 的 path 认的是磁盘文件路径（docs/…/教学.md），而交付登记
-        （api.delivery.submit 的 files[].path）与手写 chip 常写「目标/节点」这种
-        **节点路径**，末尾还可能跟着「/教学」「/讲义」这类文档类型词。两者对不上，
-        文档明明在也会被误报成失效。
+              On open failure, do not report 'already gone' right away — **the path spellings may
+              differ**. The chip path expects a disk file path (docs/…/teaching.md), while delivery
+              registrations (files[].path in api.delivery.submit) and hand-written chips often write
+              a **node path** like 'goal/node', possibly trailing a document-type word such as
+              '/teaching' or '/handout'. When the two do not match, a document that exists still misreports
+              as expired.
 
-        退一步按节点路径解析一次：剥掉末尾的类型词，逐目标试（节点量级几十个，
-        点击时跑一次无所谓）。解析到了就打开它的教学文档。
-      */
+              Fall back to resolving as a node path once: strip the trailing type word, try goal by
+              goal (dozens of nodes; one run on click is fine). If resolved, open its teaching doc.
+            */
       if (p.type === 'doc' && p.path) {
         const wanted = p.path.replace(/\/(教学|讲义|笔记|大纲|试卷|考试|试卷记录|作答记录)$/, '')
         const normPathStr = (v: string): string => v.replace(/\\/g, '/').trim().replace(/\/+$/, '')
         const targetGoalId = p.goalId || s.activeGoalId
-        // 1. 如果有明确的目标作用域（或当前激活目标），优先在该目标内查找，避免多目标同名节点指针混淆
+        // 1. If a clear goal scope exists (or the current active goal), search within it first to avoid pointer confusion among same-named nodes across goals
         if (targetGoalId) {
           const exactInGoal = getAllNodes(s).find(
             (n) => n.goalId === targetGoalId && normPathStr(nodePathOf(s, targetGoalId, n.id)) === normPathStr(wanted),
@@ -215,7 +218,7 @@ export function useChipOpening({
             return
           }
         }
-        // 2. 兜底跨目标查找（跳过已查过的 targetGoalId）
+        // 2. Fall back to cross-goal search (skip targetGoalIds already checked)
         const exact = getAllNodes(s).find(
           (n) => (!targetGoalId || n.goalId !== targetGoalId) && !!n.goalId && normPathStr(nodePathOf(s, n.goalId, n.id)) === normPathStr(wanted),
         )
@@ -231,7 +234,7 @@ export function useChipOpening({
             return
           }
         }
-        // 3. 若节点树里依然未找到，但路径带物理文件后缀（如 .md），优先尝试反查工作区，再兜底本地文件
+        // 3. If still not found in the node tree but the path has a physical file extension (e.g. .md), try the workspace reverse lookup first, then local file fallback
         if (/\.[a-z0-9]{1,8}$/i.test(p.path)) {
           const wsRel = wsChipUserRel(s, p.path, targetGoalId ?? undefined, p.nodeId)
           const wsRef = wsRel ? wsRefOfRel(s, wsRel) : null
@@ -247,7 +250,7 @@ export function useChipOpening({
         }
       }
       if (p.type === 'ws' && p.path) {
-        // ws 类型的兜底：若是绝对路径，尝试作为本地文件打开
+        // ws-type fallback: if it is an absolute path, try opening as a local file
         const isAbs = /^[a-zA-Z]:[/\\]|^[/\\]{2}|^\//.test(p.path)
         if (isAbs) {
           openTab({ kind: 'local', path: p.path, title: p.title ? fileNameOf(p.title) : fileNameOf(p.path) })
@@ -269,8 +272,9 @@ export function useChipOpening({
   )
 
   /**
-   * 把一枚引用开进指定分组。页签栏（TabBar 的 onDropChip）与正文区任意位置的 chip
-   * 落点共用这一条路——拖到文档区直接打开，不必再瞄准那条窄页签栏。
+   * Open a reference into the given group. The tab strip (TabBar's onDropChip) and chip drop
+   * targets anywhere in the body share this path — dropping onto the document area opens
+   * directly, without aiming for the narrow tab strip.
    */
   const openChipInGroup = (groupId: string) => (p: ChipPayload) => {
     const s = getLatest()
@@ -289,16 +293,18 @@ export function useChipOpening({
     const nodeId = tabNodeId(ref) || (ref.kind === 'local' && ref.fileNodeId ? ref.fileNodeId : null)
     const base = nodeId ? retargetNode(s, nodeId) : s
     const goalOf = (id: string) => getNode(base, id)?.goalId ?? null
-    /** 「目标 → 根节点」：组锚判据的第二跳（见 groups/tabs 的 isAnchorOutline） */
+    /** 'Goal → root node': second hop of the group-anchor criterion (see isAnchorOutline in groups/tabs) */
     const rootOf = (goalId: string) => {
       const g = base.goals.find((x) => x.id === goalId)
       return g ? g.rootNodeId || g.id : null
     }
     /*
-     * 与 openTab 同一条分派：组关联的文档（教学文档 / 工作区内部文件）先过它的「组」——
-     * 拖放明确落在哪一格，文档就进哪一格（into 传 groupId；组可以横跨几格，见 groups/goals
-     * 的说明）；组锚大纲带着停靠组归队；阶段大纲与其余页签都是普通开法。
-     * 本地文件页签没有 nodeId 字段，不能当组关联文档处理；它只借 nodeId 切目标。
+     * Same dispatch as openTab: group-associated documents (teaching doc / internal workspace
+     * file) first go through its 'group' — wherever the drop lands, the document enters that
+     * pane (into passes groupId; a group can span several panes, see the note in
+     * groups/goals); group-anchor outline rejoins with its docking group; stage outline and
+     * other tabs use the normal open path. Local file tabs have no nodeId field and cannot be
+     * treated as group-associated documents; they only borrow nodeId to switch goal.
      */
     const docArea =
       nodeId && ref.kind !== 'outline' && ref.kind !== 'local'
@@ -309,7 +315,8 @@ export function useChipOpening({
             : openOutlineTab(base.docArea, groupId, ref, goalOf, Date.now())
           : openInGroup(base.docArea, groupId, ref, Date.now(), undefined, goalOf)
     /*
-     * 登记归属（与 openTab 同一行）：当前tab组激活时打开的页签归属当前tab组。
+     * Register ownership (same line as openTab): a tab opened while the current tab group is
+     * active belongs to the current tab group.
      */
     const derivedOwner = refOwner(ref, goalOf)
     const owner =
@@ -321,8 +328,8 @@ export function useChipOpening({
   }
 
   /**
-   * 在当前空白页签中就地替换打开一个目标页签；
-   * 如果该目标已经存在，则直接跳转到它并关闭当前空白页签。
+   * Replace-open a goal tab in the current blank tab in place; if the goal already exists,
+   * jump to it directly and close the current blank tab.
    */
   const openInPlace = useCallback(
     (groupId: string, currentTabId: string, targetRef: TabRef) => {
@@ -330,7 +337,7 @@ export function useChipOpening({
       const targetId = tabKey(targetRef)
       const existingGroup = groupIdOfTab(s.docArea, targetId)
       if (existingGroup) {
-        // 如果已经存在：跳转到它，并关闭自身空白页签
+        // If it already exists: jump to it and close this blank tab
         let docArea = closeIn(s.docArea, groupId, currentTabId, 'self')
         const targetGroup = groupIdOfTab(docArea, targetId)
         if (targetGroup) {
@@ -341,7 +348,7 @@ export function useChipOpening({
         set({ ...base, docArea })
         return
       }
-      // 不存在：在本页签快速打开（替换当前页签）
+      // Does not exist: open quickly in this tab (replace the current tab)
       const docArea = settle(
         withGroup(s.docArea, groupId, (g) => ({
           ...g,
@@ -372,11 +379,13 @@ export function useChipOpening({
   )
 
   /**
-   * 新建文件：把当前这枚空白页签**就地**换成新建文件页签（见 learn/types 的 draft）。
+   * New file: swap the current blank tab **in place** for a new-file tab (see draft in
+   * learn/types).
    *
-   * 为什么是就地换而不是新开一枚：用户点的就是「新页签」那一页上的按钮，他想要的是
-   * 「这一页变成能写字的地方」，而不是「再多一枚页签、还留着一枚空白的」。
-   * 这也顺带保住了「一个栏只有一枚新页签」那条规矩——不换的话，那枚占位还留着。
+   * Why in place rather than a new tab: the user clicked the button on the 'new tab' page;
+   * what they want is 'this page becomes a place to write', not 'one more tab with a blank
+   * one still left'. This also preserves the rule 'one bar has only one new tab' — without
+   * the swap, that placeholder stays.
    */
   const openNewFileInPlace = useCallback(
     (groupId: string, currentTabId: string) => {

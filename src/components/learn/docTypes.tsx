@@ -1,13 +1,15 @@
 import { AppWindow, Bot, BookOpen, Brain, CalendarClock, ChartColumn, FilePlus, FileText, Folder, FolderOpen, Globe, GraduationCap, HardDrive, Heart, ListTree, Loader2, MonitorPlay, NotebookPen, Package, Puzzle, Settings2, Terminal, UserRound, Users } from 'lucide-react'
 
 /**
- * 文档类型的**视觉身份**：一种类型一个图标、一个颜色。
+ * Visual identity for document types: one icon and one color per type.
  *
- * 页签栏与左侧资源管理器共用这一份——同一个东西在两处长得一样，用户才不用重新认一遍
- * （「蓝色那本」在页签上是笔记，在侧栏里也该是笔记）。
+ * The tab bar and left resource explorer share this — the same thing looks the same in both
+ * places, so users do not re-learn it ('the blue one' is a note on the tab and should be a
+ * note in the sidebar too).
  *
- * 颜色**不跟主题变量走**：类型身份要恒定，切到深色或粉色主题，蓝的还是蓝的、紫的还是紫的，
- * 靠颜色认类型才认得稳。这几个色都取中等亮度，浅色纸面与深色纸面上都看得清。
+ * Colors **do not follow theme variables**: type identity must stay constant; in dark or
+ * pink themes, blue stays blue and purple stays purple, so color-based type recognition
+ * stays stable. These colors use mid brightness, legible on both light and dark paper.
  */
 export type DocKindKey =
   | 'teach'
@@ -27,7 +29,7 @@ export type DocKindKey =
   | 'usage'
   | 'schedule'
   | 'mind'
-  // 单智能体设置页（kind = agentProfile）：一枚 agent 一份，与「全局智能体」分页同族不同图标
+  // Single-agent settings page (kind = agentProfile): one per agent, same family as 'global agent' but a different icon
   | 'agentProfile'
   | 'prompt'
   | 'agentTeam'
@@ -35,43 +37,47 @@ export type DocKindKey =
   | 'draft'
 
 const DOC_TYPE_COLOR: Record<DocKindKey, string> = {
-  teach: '#4a8fd4', // 蓝：教学文档
-  note: '#d9962e', // 琥珀：笔记
-  super: '#a066d6', // 紫：超级文档
-  exam: '#c0563a', // 朱：试卷（含它的历次考试）
-  outline: '#2e8b6e', // 松绿：结构页（整个目标的知识拓扑）
-  local: '#98928a', // 中性灰：外部文件
-  ws: '#7c8f4f', // 橄榄：工作区（项目）内部文件——与外部文件的灰明确分开
-  web: '#2aa1b8', // 青：网页（内置浏览器）
-  video: '#5d6ac4', // 靛蓝：视频学习（实验）——介于网页的青与超级文档的紫之间，谁也不撞
-  sponsors: '#e11d48', // 玫瑰红：赞助者名单与致谢
-  settings: '#7c8698', // 蓝灰：系统页（设置）——与哪一类学习内容都不同族
-  pluginPage: '#8b5cf6', // 紫罗兰：插件自己控制的配置页，与系统设置区分开
-  user: '#d97706', // 琥珀橙：用户中心页
-  terminal: '#10b981', // 翡翠绿：终端控制台（命令行环境经典绿）
-  usage: '#7c8698', // 蓝灰：系统页（用量统计），与设置同族同色、图标不同
-  schedule: '#c47a3d', // 陶土橙：日程表（时间与约定，与朱红的试卷、琥珀的笔记都不撞）
-  mind: '#7c8698', // 蓝灰：系统页（记忆管理），系统页同族
-  agentProfile: '#5a7fa8', // 蓝灰偏青：单智能体设置（系统页一族，但一眼与设置页分开：这是「某一位」的）
-  prompt: '#8a6d3b', // 土金：内置提示词（只读档案，与设置页同属系统向的参考材料）
-  agentTeam: '#6366f1', // 靛紫：智能体团队协同
-  blank: '#8c8c8c', // 浅中性灰：空白页签
-  draft: '#6f8fb0', // 雾蓝：新建文件（还没落定的那一份，与「外部文件的灰」分开）
+  teach: '#4a8fd4', // Blue: teaching doc
+  note: '#d9962e', // Amber: note
+  super: '#a066d6', // Purple: super doc
+  exam: '#c0563a', // Vermilion: exam (including its past sittings)
+  outline: '#2e8b6e', // Pine green: structure page (knowledge topology of the whole goal)
+  local: '#98928a', // Neutral gray: external file
+  ws: '#7c8f4f', // Olive: internal workspace (project) file — clearly separated from the external-file gray
+  web: '#2aa1b8', // Cyan: web page (built-in browser)
+  video: '#5d6ac4', // Indigo: video study (experiment) — between web cyan and super-doc purple, clashing with neither
+  sponsors: '#e11d48', // Rose red: sponsor list and acknowledgments
+  settings: '#7c8698', // Blue-gray: system page (settings) — a different family from any study content
+  pluginPage: '#8b5cf6', // Violet: plugin-controlled config page, distinct from system settings
+  user: '#d97706', // Amber-orange: user center page
+  terminal: '#10b981', // Emerald: terminal console (classic command-line green)
+  usage: '#7c8698', // Blue-gray: system page (usage stats), same family and color as settings, different icon
+  schedule: '#c47a3d', // Terracotta orange: schedule (time and appointments, clashing neither with vermilion exam nor amber note)
+  mind: '#7c8698', // Blue-gray: system page (memory management), system-page family
+  agentProfile: '#5a7fa8', // Blue-gray leaning cyan: single-agent settings (system-page family, but one glance apart from settings: this one belongs to 'a particular agent')
+  prompt: '#8a6d3b', // Earth gold: built-in prompt (read-only archive, system-facing reference material like the settings page)
+  agentTeam: '#6366f1', // Indigo-purple: agent team collaboration
+  blank: '#8c8c8c', // Light neutral gray: blank tab
+  draft: '#6f8fb0', // Mist blue: new file (the one not yet finalized, separated from the external-file gray)
 }
 
 /**
- * 空白页签的图标：一张**空白的纸**（只有轮廓与右上折角，里面什么都不画）。
+ * Blank-tab icon: a **blank paper** (outline and upper-right folded corner only, nothing drawn
+ * inside).
  *
- * 从前这里是一颗「+」——用户第一眼读成「新建按钮」，而它其实是一枚**页签**：
- * 点它只是选中这一页，不会新建任何东西（新建是页签栏末尾那颗真的 +）。
- * 「一张什么都没有的纸」表达的是「这一页还空着」，语义与行为对得上。
+ * It used to be a '+' — users read it at first glance as a 'new button', but it is actually a
+ * **tab**: clicking it only selects this page, creating nothing (the real new entry is the +
+ * at the end of the tab bar). 'A paper with nothing on it' expresses 'this page is still
+ * empty', matching semantics and behavior.
  *
- * 纸面里刻意**不画内容线**：试过两行虚线，11px 下会糊成几颗点，看着像「列表」
- * 或「菜单」，反而更像一个动作按钮。留白本身就是这个图标要说的那句话。
+ * Inside the paper, content lines are deliberately **omitted**: two dashed lines were tried,
+ * but at 11px they blur into a few dots, looking like a 'list' or 'menu', even more like an
+ * action button. The whitespace itself is what this icon says.
  *
- * 手画而不是取图标库：lucide 的 File 系列都带内容线，没有「空白」这一枚，
- * 而这一颗的线条要与页签里其它 11px 的类型图标同粗同重。
- * class 交给页签栏做「未被选中」时的呼吸提醒（见 workspace.css 的 .moji-blank-glyph）。
+ * Hand-drawn rather than taken from an icon library: lucide's File series all carry content
+ * lines and have no 'blank' one, and this glyph's strokes must match the other 11px type
+ * icons in thickness and weight. The class lets the tab bar add an unselected breathing hint
+ * (see .moji-blank-glyph in workspace.css).
  */
 function BlankPageGlyph({ size }: { size: number }) {
   return (
@@ -87,7 +93,7 @@ function BlankPageGlyph({ size }: { size: number }) {
       className="moji-blank-glyph"
       aria-hidden="true"
     >
-      {/* 纸张轮廓 + 右上折角 */}
+      {/* Paper outline + upper-right folded corner */}
       <path d="M3.6 1.9h5l3.8 3.8v8.4H3.6z" />
       <path d="M8.6 1.9v3.8h3.8" />
     </svg>
@@ -95,8 +101,8 @@ function BlankPageGlyph({ size }: { size: number }) {
 }
 
 /**
- * 一颗类型图标：固定 16px 的格子（页签里那格是留给「与关闭键等宽的空档」的，
- * 侧栏里那格让标题对齐），图标 11px。
+ * A type icon: a fixed 16px box (the tab's cell reserves the gap matching the close-key width;
+ * the sidebar's cell aligns titles), icon 11px.
  */
 export function DocTypeIcon({ kind, size = 11 }: { kind: DocKindKey; size?: number }) {
   const icon =
@@ -141,7 +147,7 @@ export function DocTypeIcon({ kind, size = 11 }: { kind: DocKindKey; size?: numb
     ) : kind === 'draft' ? (
       <FilePlus size={size} />
     ) : kind === 'ws' ? (
-      // 工作区（项目）内部文件：盒子形状，与「新建项目」菜单项同一个图示
+      // Files inside a workspace (project): a box shape, the same glyph as the 'new project' menu item
       <Package size={size} />
     ) : (
       <HardDrive size={size} />
@@ -159,8 +165,9 @@ export function DocTypeIcon({ kind, size = 11 }: { kind: DocKindKey; size?: numb
 }
 
 /**
- * web 页签的类型图标：加载中给一颗转圈（同一个类型色），拿到站点图标后用它替掉地球。
- * 页签栏专用（资源管理器没有网页行）——favicon 与加载态是「这一页」的活信息，见 WebTabMeta。
+ * Web tab's type icon: a spinner while loading (same type color); the site favicon replaces the
+ * globe once it arrives. Tab bar only (the explorer has no web row) — favicon and loading state
+ * are this page's live info, see WebTabMeta.
  */
 export function WebTabTypeIcon({ favicon, loading, size = 11 }: { favicon?: string; loading?: boolean; size?: number }) {
   if (loading) {
@@ -181,11 +188,12 @@ export function WebTabTypeIcon({ favicon, loading, size = 11 }: { favicon?: stri
 }
 
 /**
- * 一颗**目录**图标：文件夹的形状 + 同一个中性灰。 *
- * 目录**不再带类型色**（用户定的）：目录行的职责是先让人认出「这是个装东西的目录」，
- * 与一份份实打实的文档（类型图标，各带各的类型色）一眼区分开——目录永远是文件夹的形状、
- * 永远是灰的，笔记 / 试卷 / 超级文档的目录不再各占一个颜色。占的还是同一个 16px 格子，
- * 两种行混排时图标对齐。
+ * A **directory** icon: folder shape + the same neutral gray. *
+ * Directories **no longer carry a type color** (user decision): the directory row's job is
+ * first to read as 'this is a folder holding things', distinguished at a glance from real
+ * documents (type icons, each with its own type color) — a directory is always a folder
+ * shape, always gray, and note / exam / super-doc directories no longer each take a color.
+ * They still occupy the same 16px slot, so icons align when the two row types mix.
  */
 const FOLDER_COLOR = '#98928a'
 

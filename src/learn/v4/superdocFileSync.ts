@@ -1,9 +1,10 @@
 /**
- * 超级文档文件节点（`.html`）→ 节点摘要的同步器。
+ * Sync superdoc file node (`.html`) -> node summary.
  *
- * 超级文档的正文就在 HTML 里，没有单独的解析器；这里只做三件事：
- * 确认 `unyra-viewer=superdoc` 标记、把正文长度写回 `viewerMeta.chars`（空壳判定
- * 依赖它），以及在标题还是「新超级文档」时用 HTML `<title>` 补一个具体名字。
+ * The superdoc body lives in the HTML itself; there is no separate parser. This does
+ * only three things: confirm the `unyra-viewer=superdoc` marker, write the body
+ * length back to `viewerMeta.chars` (empty-shell detection relies on it), and, when
+ * the title is still 'New Superdoc', fill in a concrete name from the HTML `<title>`.
  */
 
 import type { LearnStore } from '../types'
@@ -33,8 +34,9 @@ function titleOfHtml(html: string): string {
 }
 
 /**
- * 正文文字量：只数 `<body>` 里去掉脚本、样式和标签后的可见字符。
- * 不能拿整段 HTML 长度当 chars——空壳也有 `<head>` / `<body>` 标签，会被误判成有内容。
+ * Body text length: count only visible characters in `<body>` after stripping
+ * scripts, styles, and tags. The whole HTML length cannot be used as chars — an empty
+ * shell still has `<head>` / `<body>` tags and would be misjudged as having content.
  */
 function contentCharsOfHtml(html: string): number {
   const body = /<body[^>]*>([\s\S]*?)<\/body>/i.exec(html)?.[1] ?? html
@@ -48,7 +50,7 @@ function contentCharsOfHtml(html: string): number {
     .replace(/&amp;/gi, '&')
     .trim()
   if (text.length) return text.length
-  // 纯 SVG / 画布型实验可能一个字都没有：body 里只要还有可见结构，就不算空壳。
+  // Pure SVG / canvas experiments may have no text at all: as long as body still has visible structure, it is not an empty shell.
   const hasVisibleMarkup = /<(?!\/?(?:html|head|meta|link|title|body|script|style)\b)[a-z][^>]*>/i.test(body)
   return hasVisibleMarkup ? 1 : 0
 }
@@ -58,7 +60,7 @@ export interface SuperdocFileSyncOk {
   store: LearnStore
   changed: boolean
   chars: number
-  /** 同步后的权威 url（改名了就已是新路径）；回执直接给 agent，不必再猜 */
+  /** Authoritative url after sync (renamed means it is already at the new path); the receipt goes straight to the agent, no more guessing */
   url?: string
   renamed?: boolean
   warnings?: string[]
@@ -115,7 +117,7 @@ export async function syncSuperdocFileNode(
       renamedUrl = r.url
       if (r.warnings?.length) warnings.push(...r.warnings)
     } else {
-      // 改名失败不能当作「已同步」：节点还指着旧名，下次打开就是路径找不到
+      // A rename failure must not be treated as 'synced': the node still points at the old name, and next open will fail to find the path
       warnings.push(`超级文档已写入，但改名没成功：${r.error}`)
     }
   }

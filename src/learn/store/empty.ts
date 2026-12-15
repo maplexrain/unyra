@@ -1,4 +1,4 @@
-/** 空库的形状：新用户（或清空之后）打开时看到的那一份，见 emptyLearnStore。 */
+/** Shape of an empty store: what a new user (or a cleared store) opens with; see emptyLearnStore. */
 
 import type { LearnStore } from '../types'
 import { emptyMemoryStore } from '../memory'
@@ -14,19 +14,19 @@ export function emptyLearnStore(): LearnStore {
     conversations: [],
     tmp: {},
     resources: {},
-    // 记忆库：长期跨目标、工作按目标（见 learn/memory）；空库就是两边都空
+    // Memory store: long-term cross-goal, work per goal (see learn/memory); an empty store means both sides empty
     memory: emptyMemoryStore(),
     activeGoalId: null,
     activeNodeId: null,
     activeConversationId: null,
-    // 文档区从一组开始；设置页是全局常驻页，开场就在栏上（不抢空白页的激活）
+    // Document area starts with one set; the settings page is a global persistent page, already in the bar at startup (does not steal the blank page's active state)
     docArea: ensureSettingsTab(emptyDocs()),
     drafts: {},
     docScroll: {},
     localFiles: [],
     favorites: [],
     favGroups: [],
-    // 日程：空清单 + 默认铃声（见 learn/schedule）
+    // Schedule: empty list + default ringtone (see learn/schedule)
     schedule: emptySchedule(),
   }
 }

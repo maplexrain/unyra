@@ -1,8 +1,10 @@
 /**
- * 消息列表 / 定位入口：输入框底部的按钮，点击弹出消息列表 tip 浮层。
+ * Message list / locate entry: the button at the bottom of the composer opens the message
+ * list tip overlay.
  *
- * 点击列表中的任意一条消息可快速跳转定位至该消息处，并高亮闪烁提示；
- * 浮层支持当前阅读位置高亮、外点/Esc 自动收起、自动滚到当前阅读项。
+ * Clicking any message in the list jumps to that message and highlights it with a flash;
+ * the overlay highlights the current reading position, closes on outside click / Esc, and
+ * auto-scrolls to the current reading item.
  */
 
 import { useEffect, useRef, useState } from 'react'
@@ -16,10 +18,10 @@ export function MsgRail({
   onJump,
 }: {
   anchors: MsgAnchor[]
-  /** 现在读到哪一个（高亮那一个） */
+  /** Which one is currently being read (the highlighted one) */
   railActive: string | null
   onJump: (id: string) => void
-  /** 兼容旧签名（可选） */
+  /** Backward-compatible with the old signature (optional) */
   railHover?: string | null
   setRailHover?: (next: string | null | ((prev: string | null) => string | null)) => void
   hoverAnchor?: MsgAnchor | null
@@ -28,7 +30,7 @@ export function MsgRail({
   const wrapRef = useRef<HTMLDivElement | null>(null)
   const activeItemRef = useRef<HTMLButtonElement | null>(null)
 
-  // 外点与 Esc 自动收起
+  // Close automatically on outside click and Esc.
   useEffect(() => {
     if (!open) return
     const onMouseDown = (e: MouseEvent) => {
@@ -49,7 +51,7 @@ export function MsgRail({
     }
   }, [open])
 
-  // 打开时自动把当前正在阅读的项滚动到可视区域内
+  // On open, auto-scroll the current reading item into view.
   useEffect(() => {
     if (open && activeItemRef.current) {
       activeItemRef.current.scrollIntoView({ block: 'nearest' })

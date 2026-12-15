@@ -17,12 +17,13 @@ export interface SyncResult {
 export interface VimEditorBridge {
   onSave?: (force?: boolean) => Promise<boolean | void> | boolean | void
   /**
-   * 手动把当前文件与磁盘对齐（重新读盘）。
-   * 默认不覆盖未保存暂存：有草稿时返回 ok:false；:sync! 才允许丢弃草稿。
+   * Manually realign the current file with disk (re-read from disk).
+   * By default unsaved drafts are not overwritten: returns ok:false when there is a draft; only :sync!
+   * may discard the draft.
    */
   onSync?: (force?: boolean) => Promise<SyncResult> | SyncResult
   onClose?: (force?: boolean) => void
-  /** opts.skipDirty：有未保存改动的页签不关（跳过），而不是弹确认打断 */
+  /** opts.skipDirty: tabs with unsaved changes are closed no (skipped), rather than interrupting with a confirmation */
   onCloseOthers?: (force?: boolean, opts?: { skipDirty?: boolean }) => void
   onNewTab?: () => void
   onNextTab?: () => void
@@ -36,7 +37,7 @@ export interface VimEditorBridge {
 
 export interface GlobalTabOperations {
   closeTab?: (force?: boolean) => void
-  /** opts.skipDirty：有未保存改动的页签不关（跳过），而不是弹确认打断 */
+  /** opts.skipDirty: tabs with unsaved changes are closed no (skipped), rather than interrupting with a confirmation */
   closeOtherTabs?: (force?: boolean, opts?: { skipDirty?: boolean }) => void
   openTab?: (ref: import('../learn/types').TabRef) => void
   openTerminalTab?: (shell?: import('../learn/types/tabs').ShellKind) => void
@@ -60,7 +61,7 @@ let activeBridge: VimEditorBridge | null = null
 let globalTabOps: GlobalTabOperations | null = null
 
 /**
- * 登记当前活跃的编辑器桥接对象（提供直接保存、关闭、分屏等功能支持）
+ * Register the currently active editor bridge object (provides direct save, close, split support)
  */
 export function setVimEditorBridge(bridge: VimEditorBridge | null): void {
   activeBridge = bridge
@@ -71,7 +72,7 @@ export function getVimEditorBridge(): VimEditorBridge | null {
 }
 
 /**
- * 登记工作区全局 Tab 操作接口（供结构页面、思维导图等非编辑页面调度）
+ * Register the workspace's global Tab operation interface (for dispatch by non-editing pages such as structure view, mind map)
  */
 export function setGlobalTabOperations(ops: GlobalTabOperations | null): void {
   globalTabOps = ops
@@ -82,7 +83,7 @@ export function getGlobalTabOperations(): GlobalTabOperations | null {
 }
 
 /**
- * 自动校正滚动，让光标所在行尽量在画面垂直中间 (CodeMirror scrollIntoView center)
+ * Auto-correct scroll so the caret line sits near the vertical middle of the view (CodeMirror scrollIntoView center)
  */
 export function scrollCursorToCenter(view?: EditorView | null): boolean {
   if (!view) return false
@@ -100,33 +101,33 @@ export function scrollCursorToCenter(view?: EditorView | null): boolean {
   }
 }
 
-/** 显示 Vim 风格的确认/提示通知 */
+/** Show a Vim-style confirmation/notice notification */
 function showVimNotice(cm: any, message: string): void {
-  // 安全防护：兜底保护 currentNotificationClose，彻底防止 dialog 为空时触发 .remove() 报错
+  // Safety: a fallback guard for currentNotificationClose, fully preventing a .remove() error when dialog is empty
   if (cm?.state && typeof cm.state.currentNotificationClose === 'function') {
     const origClose = cm.state.currentNotificationClose
     cm.state.currentNotificationClose = () => {
       try {
         origClose()
       } catch {
-        // 安全抑制
+        // Suppress safely
       }
     }
   }
 
   if (typeof cm?.openNotification === 'function') {
     try {
-      // CodeMirror Vim 的 openNotification 要求 template 必须是 Node / HTMLElement（内部执行 appendChild）
+      // CodeMirror Vim's openNotification requires template to be a Node / HTMLElement (it runs appendChild internally)
       const el = document.createElement('span')
       el.textContent = message
       cm.openNotification(el, { bottom: true, duration: 2500 })
     } catch {
-      // 容错
+      // Fault tolerance
     }
   }
 }
 
-/** 辅助检测命令是否带有强制感叹号修饰 (如 :q!, :w!) */
+/** Helper to detect whether a command carries the forced-exclamation modifier (e.g. :q!, :w!) */
 function isForceCommand(params: any): boolean {
   if (!params) return false
   const arg = params.argString?.trim() || ''
@@ -137,28 +138,28 @@ function isForceCommand(params: any): boolean {
 let registered = false
 
 /**
- * 注册与当前应用程序深度对应的 Vim 命令模式（Ex 冒号命令）：
- * - :w / :write -> 保存当前文档/源码 (:w! 强制保存)
- * - :q / :quit -> 关闭当前页签 (:q! 强制关闭不弹确认)
- * - :wq / :x / :xit -> 保存并关闭当前页签
- * - :tabnew / :tabe / :tabedit -> 新建页签
- * - :tabclose / :tabc -> 关闭当前页签 (:tabc! 强制关闭)
- * - :tabonly / :tabo -> 关闭其他标签页 (:tabo! 强制关闭其他)
- * - :tabnext / :tabn / :bnext / :bn -> 切换至下一个标签页
- * - :tabprev / :tabp / :bprev / :bp -> 切换至上一个标签页
- * - :split / :sp / :vsplit / :vs -> 展开分栏实时预览（与 :preview 相同）
- * - :only -> 仅保留当前分屏
- * - :bdelete / :bd -> 关闭当前缓冲页签 (:bd! 强制关闭)
- * - :find -> 呼起查找面板
- * - :replace -> 呼起替换面板
- * - :fold -> 快速折叠当前代码块 (对应 Ctrl-)
- * - :unfold -> 快速展开当前代码块 (对应 Ctrl=)
- * - :foldall -> 折叠所有代码块
- * - :unfoldall -> 展开所有代码块
- * - :help / :h -> 显示常用命令帮助提示
+ * Register the Vim command modes (Ex colon commands) deeply matched to this application:
+ * - :w / :write -> save the current document/source (:w! force-save)
+ * - :q / :quit -> close the current tab (:q! force-close without confirmation)
+ * - :wq / :x / :xit -> save and close the current tab
+ * - :tabnew / :tabe / :tabedit -> open a new tab
+ * - :tabclose / :tabc -> close the current tab (:tabc! force-close)
+ * - :tabonly / :tabo -> close other tabs (:tabo! force-close the others)
+ * - :tabnext / :tabn / :bnext / :bn -> switch to the next tab
+ * - :tabprev / :tabp / :bprev / :bp -> switch to the previous tab
+ * - :split / :sp / :vsplit / :vs -> open the split live preview (same as :preview)
+ * - :only -> keep only the current split
+ * - :bdelete / :bd -> close the current buffer tab (:bd! force-close)
+ * - :find -> open the find panel
+ * - :replace -> open the replace panel
+ * - :fold -> quickly fold the current code block (bound to Ctrl-)
+ * - :unfold -> quickly unfold the current code block (bound to Ctrl=)
+ * - :foldall -> fold all code blocks
+ * - :unfoldall -> unfold all code blocks
+ * - :help / :h -> show the common-command help tip
  */
 /**
- * 优化 Vim 复制功能：确保所有 Vim 复制 (yank / y / yy) 直接复制到系统剪贴板
+ * Optimize Vim copy: ensure every Vim copy (yank / y / yy) goes straight to the system clipboard
  */
 export function setupVimSystemClipboard(): void {
   try {
@@ -181,13 +182,14 @@ export function setupVimSystemClipboard(): void {
       }
     }
   } catch {
-    // 忽略异常
+    // Ignore exceptions
   }
 }
 
 /**
- * 优化系统输入法和 Vim 命令的冲突：
- * 检测有效字符输入来匹配 Vim 行为；当处于输入法组词中时，阻止物理键盘按键误触发 Vim 命令
+ * Mitigate the conflict between the system IME and Vim commands:
+ * detect valid-character input to match Vim behavior; while composing in the IME, block physical
+ * keyboard keys from firing Vim commands by mistake
  */
 export function setupVimImeProtection(): void {
   try {
@@ -209,7 +211,7 @@ export function setupVimImeProtection(): void {
       }
     }
 
-    // 同时防御 codemirror-vim ViewPlugin keydown handler
+    // Also defend the codemirror-vim ViewPlugin keydown handler
     const ext = typeof vim === 'function' ? (vim() as any[]) : []
     const vp = ext.find((x) => x && x.domEventHandlers)
     if (vp?.domEventHandlers && !vp.domEventHandlers.__imePatched) {
@@ -231,7 +233,7 @@ export function setupVimImeProtection(): void {
       }
     }
   } catch {
-    // 忽略异常
+    // Ignore exceptions
   }
 }
 
@@ -241,7 +243,7 @@ export function registerVimExCommands(): void {
   if (registered) return
   registered = true
 
-  // 1. :w / :write 保存文件
+  // 1. :w / :write save the file
   Vim.defineEx('write', 'w', (cm, params) => {
     const force = isForceCommand(params)
     if (activeBridge?.onSave) {
@@ -253,7 +255,7 @@ export function registerVimExCommands(): void {
     showVimNotice(cm, ok ? '[已保存]' : '[未能保存]')
   })
 
-  // 2. :sync / :sync! 手动与磁盘同步（重新读盘，而不是保存）
+  // 2. :sync / :sync! manually sync with disk (re-read, not save)
   Vim.defineEx('sync', 'sync', (cm, params) => {
     const force = isForceCommand(params)
     if (!activeBridge?.onSync) {
@@ -269,7 +271,7 @@ export function registerVimExCommands(): void {
       })
   })
 
-  // 3. :q / :quit 关闭当前页签 (支持 :q! 强制退出)
+  // 3. :q / :quit close the current tab (supports :q! force-quit)
   Vim.defineEx('quit', 'q', (_cm, params) => {
     const force = isForceCommand(params)
     if (globalTabOps?.closeTab) {
@@ -283,7 +285,7 @@ export function registerVimExCommands(): void {
     triggerShortcutAction('learn.closeTab')
   })
 
-  // 3. :wq 保存并关闭
+  // 3. :wq save and close
   Vim.defineEx('wq', 'wq', (_cm, params) => {
     const force = isForceCommand(params)
     if (activeBridge?.onSave) {
@@ -298,7 +300,7 @@ export function registerVimExCommands(): void {
     }
   })
 
-  // 4. :x / :xit 保存并关闭
+  // 4. :x / :xit save and close
   Vim.defineEx('xit', 'x', (_cm, params) => {
     const force = isForceCommand(params)
     if (activeBridge?.onSave) {
@@ -313,7 +315,7 @@ export function registerVimExCommands(): void {
     }
   })
 
-  // 5. :tabnew / :tabedit / :tabe / :new 新建空白文件页签
+  // 5. :tabnew / :tabedit / :tabe / :new open a blank file tab
   Vim.defineEx('tabedit', 'tabe', (cm) => {
     if (activeBridge?.onNewTab) {
       activeBridge.onNewTab()
@@ -339,7 +341,7 @@ export function registerVimExCommands(): void {
     showVimNotice(cm, '[新建空白文件]')
   })
 
-  // 6. :tabclose / :tabc 关闭页签 (:tabc! 强制关闭)
+  // 6. :tabclose / :tabc close the tab (:tabc! force-close)
   Vim.defineEx('tabclose', 'tabc', (_cm, params) => {
     const force = isForceCommand(params)
     if (activeBridge?.onClose) {
@@ -349,7 +351,7 @@ export function registerVimExCommands(): void {
     triggerShortcutAction('learn.closeTab')
   })
 
-  // 7. :tabonly / :tabo 关闭其他页签（不带 ! 时跳过有未保存改动的页签，不弹确认）
+  // 7. :tabonly / :tabo close other tabs (without !, skips tabs with unsaved changes, no confirmation)
   Vim.defineEx('tabonly', 'tabo', (cm, params) => {
     const force = isForceCommand(params)
     const opts = force ? undefined : { skipDirty: true }
@@ -366,7 +368,7 @@ export function registerVimExCommands(): void {
     showVimNotice(cm, '[关闭其他页签]')
   })
 
-  // 8. :tabnext / :tabn / :bnext / :bn 下一个页签
+  // 8. :tabnext / :tabn / :bnext / :bn next tab
   Vim.defineEx('tabnext', 'tabn', (cm) => {
     if (globalTabOps?.nextTab) {
       globalTabOps.nextTab()
@@ -390,7 +392,7 @@ export function registerVimExCommands(): void {
     }
   })
 
-  // 9. :tabprevious / :tabp / :bprev / :bp 上一个页签
+  // 9. :tabprevious / :tabp / :bprev / :bp previous tab
   Vim.defineEx('tabprevious', 'tabp', (cm) => {
     if (globalTabOps?.prevTab) {
       globalTabOps.prevTab()
@@ -414,7 +416,7 @@ export function registerVimExCommands(): void {
     }
   })
 
-  // 10. :split / :sp 水平分屏
+  // 10. :split / :sp horizontal split
   Vim.defineEx('split', 'sp', (cm) => {
     if (activeBridge?.onSplit) {
       activeBridge.onSplit('horizontal')
@@ -422,7 +424,7 @@ export function registerVimExCommands(): void {
     }
   })
 
-  // 11. :vsplit / :vs 垂直分屏
+  // 11. :vsplit / :vs vertical split
   Vim.defineEx('vsplit', 'vs', (cm) => {
     if (activeBridge?.onSplit) {
       activeBridge.onSplit('vertical')
@@ -430,13 +432,13 @@ export function registerVimExCommands(): void {
     }
   })
 
-  // 12. :only 只留编辑栏（收起分栏预览）
+  // 12. :only keep the editor column (collapse the split preview)
   Vim.defineEx('only', 'on', (cm) => {
     toggleEditorPreview(false)
     showVimNotice(cm, '[仅保留编辑栏]')
   })
 
-  // 13. :bdelete / :bd 关闭当前缓冲区/页签
+  // 13. :bdelete / :bd close the current buffer/tab
   Vim.defineEx('bdelete', 'bd', (_cm, params) => {
     const force = isForceCommand(params)
     if (activeBridge?.onClose) {
@@ -446,7 +448,7 @@ export function registerVimExCommands(): void {
     triggerShortcutAction('learn.closeTab')
   })
 
-  // 14. :vim / :cheat 打开 Vim 命令大全
+  // 14. :vim / :cheat open the Vim command reference
   Vim.defineEx('vim', 'vim', (cm) => {
     openVimPage()
     showVimNotice(cm, '[打开 Vim 命令大全]')
@@ -456,17 +458,17 @@ export function registerVimExCommands(): void {
     showVimNotice(cm, '[打开 Vim 命令大全]')
   })
 
-  // 15. :find 查找
+  // 15. :find find
   Vim.defineEx('find', 'find', () => {
     triggerShortcutAction('doc.find')
   })
 
-  // 16. :replace 替换
+  // 16. :replace replace
   Vim.defineEx('replace', 'replace', () => {
     triggerShortcutAction('doc.replace')
   })
 
-  // 17. :fold 折叠当前代码块 (Ctrl-)
+  // 17. :fold fold the current code block (Ctrl-)
   Vim.defineEx('fold', 'fold', (cm) => {
     const view = activeBridge?.getView?.() || cm?.cm6
     if (view) {
@@ -475,7 +477,7 @@ export function registerVimExCommands(): void {
     }
   })
 
-  // 18. :unfold 展开当前代码块 (Ctrl=)
+  // 18. :unfold unfold the current code block (Ctrl=)
   Vim.defineEx('unfold', 'unfold', (cm) => {
     const view = activeBridge?.getView?.() || cm?.cm6
     if (view) {
@@ -484,7 +486,7 @@ export function registerVimExCommands(): void {
     }
   })
 
-  // 19. :foldall 全部折叠
+  // 19. :foldall fold all
   Vim.defineEx('foldall', 'foldall', (cm) => {
     const view = activeBridge?.getView?.() || cm?.cm6
     if (view) {
@@ -493,7 +495,7 @@ export function registerVimExCommands(): void {
     }
   })
 
-  // 20. :unfoldall 全部展开
+  // 20. :unfoldall unfold all
   Vim.defineEx('unfoldall', 'unfoldall', (cm) => {
     const view = activeBridge?.getView?.() || cm?.cm6
     if (view) {
@@ -502,7 +504,7 @@ export function registerVimExCommands(): void {
     }
   })
 
-  // 21. :help 帮助
+  // 21. :help help
   Vim.defineEx('help', 'h', (cm) => {
     showVimNotice(
       cm,
@@ -510,7 +512,7 @@ export function registerVimExCommands(): void {
     )
   })
 
-  // 22. :preview / :prev 切换编辑页面内置的双栏实时对照预览；带 switch 参数对调编辑与预览的位置
+  // 22. :preview / :prev toggle the built-in two-column live compare preview in the editing page; a switch argument swaps editor and preview positions
   Vim.defineEx('preview', 'prev', (cm, params) => {
     const arg = params?.argString?.trim().toLowerCase() || ''
     if (arg === 'switch') {
@@ -522,7 +524,7 @@ export function registerVimExCommands(): void {
     showVimNotice(cm, '[切换分栏预览]')
   })
 
-  // 23. :resources / :res 切换左侧资源管理器的窄条 ↔ 完整栏
+  // 23. :resources / :res toggle the left explorer slim bar ↔ full bar
   Vim.defineEx('resources', 'res', (cm) => {
     const expanded = toggleExplorer()
     showVimNotice(
@@ -531,7 +533,7 @@ export function registerVimExCommands(): void {
     )
   })
 
-  // 23. :agent / :ag 快捷打开/收起导师栏，可选参数直接发消息
+  // 23. :agent / :ag quickly toggle the mentor panel; an optional argument sends a message directly
   Vim.defineEx('agent', 'ag', (cm, params) => {
     const rawArg = params?.argString?.trim() || ''
     if (rawArg) {
@@ -542,7 +544,7 @@ export function registerVimExCommands(): void {
     }
   })
 
-  // 24. :center / :zz 光标所在行垂直居中
+  // 24. :center / :zz vertically center the caret line
   Vim.defineEx('center', 'ce', (cm) => {
     const view: EditorView | null = cm?.cm6 ?? activeBridge?.getView?.()
     if (view && scrollCursorToCenter(view)) {
@@ -556,7 +558,7 @@ export function registerVimExCommands(): void {
     }
   })
 
-  // 24. :focus / :fo 把焦点还给编辑器（编辑页才有编辑器；其它页面无可聚焦）
+  // 24. :focus / :fo return focus to the editor (only editing pages have an editor; other pages have nothing to focus)
   Vim.defineEx('focus', 'fo', (cm) => {
     const view = activeBridge?.getView?.()
     if (view) {
@@ -567,7 +569,7 @@ export function registerVimExCommands(): void {
     showVimNotice(cm, '[当前没有编辑器]')
   })
 
-  // 25. :edit / :e 切换为编辑模式
+  // 25. :edit / :e switch to edit mode
   Vim.defineEx('edit', 'e', (cm) => {
     if (globalTabOps?.switchToEdit) {
       const res = globalTabOps.switchToEdit()
@@ -575,7 +577,7 @@ export function registerVimExCommands(): void {
     }
   })
 
-  // 25b. :view / :read / :browse / :noedit 切换为浏览模式
+  // 25b. :view / :read / :browse / :noedit switch to browse mode
   const onView = (cm: any) => {
     if (globalTabOps?.switchToView) {
       const res = globalTabOps.switchToView()
@@ -587,7 +589,7 @@ export function registerVimExCommands(): void {
   Vim.defineEx('browse', 'brow', onView)
   Vim.defineEx('noedit', 'noe', onView)
 
-  // 25c. :wrap / :nowrap 开启与关闭自动换行
+  // 25c. :wrap / :nowrap toggle auto-wrap on and off
   const onWrap = (cm: any) => {
     if (activeBridge?.onSetWrap) {
       activeBridge.onSetWrap(true)
@@ -607,7 +609,7 @@ export function registerVimExCommands(): void {
   Vim.defineEx('wrap', 'wra', onWrap)
   Vim.defineEx('nowrap', 'now', onNoWrap)
 
-  // 26. :browser / :web 打开浏览器页签
+  // 26. :browser / :web open the browser tab
   const onBrowser = (cm: any, params: any) => {
     const rawUrl = params?.argString?.trim() || ''
     const url = rawUrl ? normalizeWebInput(rawUrl) : ''
@@ -619,14 +621,14 @@ export function registerVimExCommands(): void {
   Vim.defineEx('browser', 'brow', onBrowser)
   Vim.defineEx('web', 'web', onBrowser)
 
-  // 27. :open / :o 打开目标
+  // 27. :open / :o open the target
   Vim.defineEx('open', 'o', (cm, params) => {
     const arg = params?.argString?.trim() || ''
     const res = executeOpenTarget(arg)
     if (res.message) showVimNotice(cm, res.message)
   })
 
-  // 30. 浏览模式划词专属命令 (:mark, :comment, :know, :study, :ask)
+  // 30. Browse-mode selection-exclusive commands (:mark, :comment, :know, :study, :ask)
   Vim.defineEx('mark', 'mark', (cm) => {
     if (globalTabOps?.markSelection) {
       const res = globalTabOps.markSelection()
@@ -659,12 +661,12 @@ export function registerVimExCommands(): void {
     }
   })
 
-  // 31. Vim 普通模式快捷键：zz、z. 自动校正滚动，让光标所在行尽量在画面垂直中间
+  // 31. Vim normal-mode keys: zz, z. auto-correct scroll so the caret line sits near the vertical middle
   try {
     Vim.noremap('zz', ':center<CR>', 'normal')
     Vim.noremap('z.', ':center<CR>', 'normal')
   } catch {
-    // 容错
+    // Fault tolerance
   }
 }
 

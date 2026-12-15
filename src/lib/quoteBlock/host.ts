@@ -1,9 +1,10 @@
 /**
- * quote 块宿主（QuoteBlockHost）全局状态。
+ * Global state for the quote block host (QuoteBlockHost).
  *
- * 职责：维护全局唯一的宿主实例（由 LearnWorkspace 等注入），
- * 提供注册（setQuoteBlockHost）、读取（quoteBlockHost）与订阅（subscribeQuoteBlockHost）能力，
- * 供挂载模块（hydrate）在宿主就绪后读取文件内容与打开文件。
+ * Responsibility: maintain the single global host instance (injected by LearnWorkspace etc.),
+ * providing registration (setQuoteBlockHost), reading (quoteBlockHost), and subscription
+ * (subscribeQuoteBlockHost), so the hydrate module can read file content and open files once the
+ * host is ready.
  */
 import type { QuoteBlockHost } from './types'
 

@@ -1,6 +1,7 @@
 /*
- * useDocSaveFlow 的纯辅助层：磁盘路径、页签归属、冲突表这类不依赖 React 状态的计算。
- * 抽出来是为了让保存/关闭流程本身留在 hook 里，同时别把一个文件堆过体积红线。
+ * Pure helper layer for useDocSaveFlow: computations that do not depend on React state — disk
+ * paths, tab ownership, conflict table. Extracted so the save/close flow itself stays in the hook,
+ * without pushing one file past the size line.
  */
 
 import type { Dispatch, SetStateAction } from 'react'
@@ -32,7 +33,7 @@ import {
 import { userAbsPath } from '../../../lib/storage'
 import { wsRelOfTab } from '../../../learn/workspace'
 
-/** 一枚页签指向的磁盘绝对路径：本地外部文件 = 它自己的 path；工作区内部文件 = 从节点工作区现推再换算。 */
+/** Disk absolute path a tab points to: local external file = its own path; workspace internal file = derived from the node workspace and converted. */
 export function diskPathOf(store: LearnStore, ref: TabRef): string | null {
   if (ref.kind === 'local') return ref.path
   if (ref.kind === 'ws') {
@@ -42,45 +43,46 @@ export function diskPathOf(store: LearnStore, ref: TabRef): string | null {
   return null
 }
 
-/** 宿主交给保存 / 关闭流程的能力与现成的派生值。 */
+/** Capabilities and ready-derived values the host hands to the save / close flow. */
 export interface DocSaveFlowDeps {
   getLatest: () => LearnStore
   set: (s: LearnStore) => void
-  /** 立刻把 store 落盘（绕过 500ms 防抖），见 useLearnStore */
+  /** Persist the store immediately (bypass the 500ms debounce), see useLearnStore. */
   flush: () => void | Promise<void>
-  /** 落点变了之后把「当前节点 / 会话」跟过去（见 LearnWorkspace 的 retargetNode） */
+  /** After the landing spot changes, follow the 'current node / session' over (see retargetNode in LearnWorkspace). */
   retargetNode: (s: LearnStore, nodeId: string) => LearnStore
   /**
-   * 落点停在**别目标的智能体页签**上时，把「当前目标 / 会话」跟过去
-   * （见 LearnWorkspace 的 retargetGoal；只换目标、不动页签，见 applyClose 的说明）
+   * When the landing spot sits on **another target's agent tab**, follow the 'current goal /
+   * session' over (see retargetGoal in LearnWorkspace; switch goal only, do not move the tab, see
+   * applyClose's note).
    */
   retargetGoal: (s: LearnStore, goalId: string) => LearnStore
-  /** 试卷副本页签的标题（页签名的重名消歧要读它，见 LearnWorkspace 的 examTabTitle） */
+  /** Paper-copy tab title (the dedup of tab names reads it, see examTabTitle in LearnWorkspace). */
   examTabTitle: (examId: string, attemptId: string) => string | undefined
-  /** 全部页签（按布局顺序）：开着的本地文件清单与冲突的有效性都按它算 */
+  /** All tabs (in layout order): the open local-file list and conflict validity are computed from it. */
   tabs: LearnTab[]
-  /** 暂存区（store.drafts）：「这个页签有没有没保存的改动」的唯一判据 */
+  /** Draft store (store.drafts): the single criterion for 'does this tab have unsaved changes'. */
   drafts: LearnStore['drafts']
   setDocSaving: (v: boolean) => void
   setDocSaveError: (v: string | undefined) => void
   setLocalSaved: Dispatch<SetStateAction<{ path: string; text: string } | null>>
-  /** 焦点格那份文档的标题（保存成功的吐司要说「已保存『…』」） */
+  /** Title of the focused slot's document (the save-success toast says 'saved '…''). */
   docTitle: string
-  /** 文档区「全部关闭」后，删除已经没有活动文档的目标导师页签；子代理由调用方自行保留 */
+  /** After the document area 'close all', delete goal tutor tabs with no active document; sub-agents are kept by the caller. */
   onGoalsClosed?: (store: LearnStore, goalIds: readonly string[]) => LearnStore
   onToast: (msg: string) => void
 }
 
 /**
- * saveTab 的结果：新建文件那条路要走另存对话框，用户在对话框上按「取消」
- * 既不是失败、也绝不能当成「存成了」。
+ * saveTab result: the new-file path goes through a Save As dialog; pressing 'cancel' there is
+ * neither a failure nor may it ever count as 'saved'.
  */
 export type SaveTabResult =
   | { ok: true }
   | { ok: false; canceled: true }
   | { ok: false; error: string }
 
-/** 本地文件「有暂存且外部改过」的有效冲突表：没有暂存的冲突在外部直接同步，不算数。 */
+/** Valid conflict table for local files with 'draft + externally changed': conflicts with no draft sync directly externally and do not count. */
 export function localConflictsOf(
   store: LearnStore,
   rawConflicts: Record<string, true>,
@@ -95,18 +97,18 @@ export function localConflictsOf(
   return out
 }
 
-/** 节点属于哪个目标；节点本身就是目标时返回它自己。 */
+/** Which goal a node belongs to; when the node itself is a goal, return itself. */
 export function goalOfNodeInStore(store: LearnStore, nodeId: string): string | null {
   return nodeById(store, nodeId)?.goalId ?? (store.goals.some((g) => g.id === nodeId) ? nodeId : null)
 }
 
-/** 「目标 → 根节点」：组锚判据的第二跳（见 groups/tabs 的 isAnchorOutline）。 */
+/** 'Goal → root node': the second hop of the group-anchor criterion (see isAnchorOutline in groups/tabs). */
 export function rootNodeOfGoal(store: LearnStore, goalId: string): string | null {
   const g = store.goals.find((x) => x.id === goalId)
   return g ? g.rootNodeId || g.id : null
 }
 
-/** 一枚页签引用属于哪个目标。 */
+/** Which goal a tab reference belongs to. */
 export function goalOfTabRef(store: LearnStore, ref: TabRef): string | null {
   if (ref.kind === 'mind' || ref.kind === 'agentTeam') return ref.goalId ?? null
   if (ref.kind === 'outline') {
@@ -124,7 +126,7 @@ export function goalOfTabInStore(store: LearnStore, tab: LearnTab): string | nul
   return goalOfTabRef(store, tab.ref)
 }
 
-/** 开着的本地 / 工作区内部文件页签：主进程要盯的文件清单。 */
+/** Open local / workspace internal file tabs: the file list the main process watches. */
 export function openLocalPathsOf(store: LearnStore, tabs: LearnTab[]): string[] {
   return tabs.flatMap((tab) => {
     const path = diskPathOf(store, tab.ref)
@@ -132,7 +134,7 @@ export function openLocalPathsOf(store: LearnStore, tabs: LearnTab[]): string[] 
   })
 }
 
-/** 关页签落点是否在页签栏上看得见：结构页不参与落点。 */
+/** Whether the close landing spot is visible on the tab bar: the structure page does not participate in landing. */
 export function isVisibleCloseTarget(
   store: LearnStore,
   owners: Parameters<typeof isTabVisibleForGoal>[0],
@@ -148,12 +150,14 @@ export interface CloseInStoreDeps {
 }
 
 /**
- * 关闭动作的本体：closeIn 算落点（那一格收了或换了激活项）、节点与会话跟着新落点走。
+ * The body of the close action: closeIn computes the landing spot (that slot collapsed or switched
+ * its active item), and node/session follow the new landing.
  *
- * 「落点」要在**关完之后**再读一次：那一格关空了就被收掉了（见 groups 的 dropEmpties），
- * 那时该看的是接管焦点的那一格显示什么，而不是一个已经不存在的组。
+ * The 'landing spot' must be read again **after closing**: if that slot emptied, it was collapsed
+ * (see dropEmpties in groups); what matters then is what the slot taking focus shows, not a group
+ * that no longer exists.
  *
- * 纯函数式抽在这里，渲染层的 hook 只负责把结果 set 回 store。
+ * Pure function extracted here; the render-layer hook only writes the result back to the store.
  */
 export function closeInStore(
   store: LearnStore,
@@ -167,10 +171,11 @@ export function closeInStore(
   const beforeGroup = groupOf(s.docArea, group)
   const beforeTabs = allTabs(s.docArea)
   /*
-   * 反向同步有两种触发：
-   * - 关闭目标根大纲（组锚）：即使 mode 是 self，整组也会关闭，导师页签应关闭；
-   * - 文档区「全部关闭」：只关闭那些在其它活动组也没有文档的目标。
-   * 阶段大纲不算组锚，关闭它不能误删整个目标导师。
+   * Reverse sync has two triggers:
+   * - closing the goal root outline (group anchor): even when mode is self, the whole group closes,
+   *   and the tutor tab should close;
+   * - document-area 'close all': close only those goals with no document in another active group.
+   * A stage outline is not a group anchor; closing it must not delete the whole tutor for the goal.
    */
   const beforeClose = beforeGroup
     ? closeTabs(beforeGroup.tabs, id, mode, beforeGroup.active, closingIds)
@@ -195,37 +200,42 @@ export function closeInStore(
         )
       : new Set<string>()
   /*
-   * 落点只在「栏上看得见」的页签里挑，判据与页签栏同一套（见 groups/goals 的 visibleTabs）：
-   * 页签实体全住在格子里、栏上只画「公共 + 当前目标」，物理顺序里因此躺着别的目标
-   * 藏起来的页签——照物理顺序落，会落到一枚栏上没有的页签上。
+   * The landing spot is picked only among tabs 'visible on the bar', same criterion as the tab
+   * bar (see visibleTabs in groups/goals): tab entities all live in slots, and the bar draws only
+   * 'common + current goal', so physically ordered there lie other goals' hidden tabs — landing by
+   * physical order would land on a tab not on the bar.
    *
-   * 归属表必须先按同一套 `reconcileOwners` 补全：渲染层拿到的是补全后的表，
-   * 落点若读存档里的原表，没登记的页签在这里会被当成「看得见」，在栏上却按
-   * `refOwner` 归到别的目标藏起来——「关掉当前页签，正文却换成另一组里早已
-   * 关掉的那一份」正是这条口径差出来的。
+   * The ownership table must first be completed by the same `reconcileOwners`: the render layer
+   * gets the completed table; if the landing read the original table from the archive, an
+   * unregistered tab would count as 'visible' here but be hidden under another goal by `refOwner`
+   * on the bar — 'close the current tab, but the body swaps to another group's already-closed copy'
+   * is exactly what this discrepancy produces.
    */
   const owners = reconcileOwners(s.docArea.tabOwners, beforeTabs, (nid) => goalOfNodeInStore(s, nid), s.activeGoalId)
   /*
-   * 落点还要排除**结构页（outline）**：它已经不再画在页签栏上（见 settle 的说明），
-   * 落到它上面等于落到一枚「看不见的页签」，而 settle 兜底修 active 时会挑「组里第一枚
-   * agentTeam」——那一枚可能是**别目标**的，眼前当场换成别人的会话（用户 2026-12-02
-   * 二次报障的一部分）。看不见的东西不该成为落点。
+   * The landing spot must also exclude **structure pages (outline)**: it no longer draws on the tab
+   * bar (see settle's note); landing on it equals landing on an 'invisible tab', and when settle
+   * falls back to fix active it picks 'the group's first agentTeam' — which may be **another
+   * goal's**, swapping the current session to someone else's on the spot (part of the user's
+   * 2026-12-02 second report). Invisible things should not be a landing spot.
    */
   const docArea0 = closeIn(s.docArea, group, id, mode, closingIds, (tab) => isVisibleCloseTarget(s, owners, tab))
   /*
-   * 组锚关闭（见 groups/tabs 的 unloadAnchoredGroups）：这一批里被关掉的若是
-   * **目标根节点的大纲**（组锚），该目标名下还开着的页签一并关闭，不保留缓存。
-   * 被关掉的若是**阶段大纲**（某个子节点的大纲入口），这里什么都不做——
-   * 它只是一枚普通页签。「从别处打开文档 → 关掉另一枚大纲 → 那份文档被弹走」
-   * 正是旧判据（凡是 outline 都算锚）的事故现场。目标已经不在了（连树一起删的）
-   * 也不处理：那组页签本来就该陪葬。
+   * Group-anchor close (see unloadAnchoredGroups in groups/tabs): if what this batch closes is the
+   * **goal root node's outline** (group anchor), the tabs still open under that goal close too,
+   * cache not retained. If what closes is a **stage outline** (some child node's outline entry),
+   * do nothing here — it is just an ordinary tab. 'Open a document elsewhere → close another outline
+   * → that document gets popped away' was the accident scene of the old criterion (every outline
+   * counted as anchor). A goal that is already gone (deleted with its tree) is not handled either:
+   * that group of tabs should be buried with it.
    */
   const docArea1 = unloadAnchoredGroups(docArea0, beforeTabs, (nid) => goalOfNodeInStore(s, nid), (gid) => rootNodeOfGoal(s, gid))
   /*
-   * 归属表跟着页签一起收：页签关掉了，它在这一格（以及任何一格）的条目都不该留着。
-   * 不主动收也不会出错（reconcileOwners 会在下次读盘时扫掉），但那样 state.json 里
-   * 会攒下一串指向空处的 id，切到那个目标时才发现——不如关的这一下就顺手清掉。
-   * （随组锚一并关掉的页签由 unloadAnchoredGroups 处理，不在这里。）
+   * The ownership table closes along with the tabs: once a tab closes, its entry in this slot (and
+   * any slot) should not remain. Not actively closing would not error either (reconcileOwners sweeps
+   * it on next read), but then state.json accumulates a string of ids pointing nowhere, found only
+   * when switching to that goal — so clear it on this close instead.
+   * (Tabs closed together with the group anchor are handled by unloadAnchoredGroups, not here.)
    */
   const live = new Set(allTabs(docArea0).map((t) => t.id))
   const goneIds = beforeTabs.filter((t) => !live.has(t.id)).map((t) => t.id)
@@ -244,12 +254,15 @@ export function closeInStore(
   }
 
   /*
-   * 落点跟随：
-   * 1. 若当前目标本身被关闭了（组锚被卸载或名下所有页签均已退出活动区）：
-   *    - 若落点落在其它存活目标上，节点与会话切换到该存活目标；
-   *    - 若落点不属于任何目标但仍有其它存活目标，回退到其它存活目标的根节点；
-   *    - 若已无任何存活目标，主动清空 activeGoalId 与 activeNodeId，避免 Topbar / 资源管理器残留已关闭的目标高亮。
-   * 2. 当前目标未被关闭：保持原先门禁，只跟当前目标自己的页签走，不误跳别处。
+   * Landing follow:
+   * 1. If the current goal itself was closed (anchor unloaded or all its tabs left the active area):
+   *    - if the landing sits on another surviving goal, switch node/session to that surviving goal;
+   *    - if the landing belongs to no goal but another surviving goal exists, fall back to that
+   *      surviving goal's root node;
+   *    - if no surviving goal remains, actively clear activeGoalId and activeNodeId, so the Topbar /
+   *      explorer do not keep the closed goal's highlight.
+   * 2. Current goal not closed: keep the existing gate, follow only the current goal's own tabs,
+   *    do not jump elsewhere.
    */
   const isCurrentGoalClosed = Boolean(
     s.activeGoalId && (!remainingGoals.has(s.activeGoalId) || goalsClosed.includes(s.activeGoalId)),
@@ -257,8 +270,8 @@ export function closeInStore(
   let base: LearnStore = s
   let nextDocArea = docArea
   if (isCurrentGoalClosed) {
-    // tab组从tab栏卸载时，不要让tab组列表中其他的列表顶上，而是留下一个空白（只剩新页签）的tab栏
-    // 且清除 activeGoalId 与 activeNodeId，确保资源管理器与 Topbar 不残留选中状态
+    // When a tab group unloads from the tab bar, do not let other groups in the tab-group list step up; leave an empty tab bar (only the new tab).
+    // Also clear activeGoalId and activeNodeId, so the explorer and Topbar keep no selected state.
     const g = groupOf(docArea, docArea.focus) ?? docArea.groups[0]
     if (g) {
       const existingBlank = g.tabs.find(isBlankTab)
@@ -279,17 +292,19 @@ export function closeInStore(
   } else {
     const nextNodeId = nextRef && servesGoal(nextRef, (nid) => goalOfNodeInStore(s, nid), s.activeGoalId) ? tabNodeId(nextRef) : null
     /*
-     * 落点若是**别目标的智能体页签**（agentTeam / mind），目标必须跟着切过去。
+     * If the landing spot is **another goal's agent tab** (agentTeam / mind), the goal must follow
+     * over.
      *
-     * 智能体页里的会话是**按页签绑定的目标**分桶的（AgentTeamPage → AgentSlot 的
-     * tabGoalId），而资源管理器、顶栏、页签栏读的是 `store.activeGoalId`。
-     * 落点停在别目标的智能体页上却不换目标，这两端当场分叉——用户看到的就是
-     * 「关掉文档回到智能体页，聊的是 a 的会话，资源管理器上亮的却是 b」：
-     * 同一次落点写下了两套「当前目标」。
+     * Sessions in agent pages are bucketed by the goal the tab binds to (AgentTeamPage → AgentSlot's
+     * tabGoalId), while the explorer, top bar and tab bar read `store.activeGoalId`. Landing on
+     * another goal's agent page without switching goal forks the two ends on the spot: the user sees
+     * 'close the doc back to the agent page, chatting a's session, but the explorer highlights b':
+     * one landing wrote two 'current goals'.
      *
-     * 落点既然是眼前这一屏，它就是当前目标，这里把 activeGoalId 同步过去。
-     * 只认智能体类页签：别的目标的**节点类**页签不跟（既有口径，见 groups/goals
-     * 的 servesGoal）——跟着走会把整栏页签换成另一套，像是「全组被关掉」。
+     * Since the landing is the screen in front, it is the current goal; here activeGoalId syncs over.
+     * Only agent-type tabs count: other goals' **node-type** tabs do not follow (existing rule,
+     * see servesGoal in groups/goals) — following would swap the whole bar to another set, like
+     * 'the whole group was closed'.
      */
     const landedGoal = goalToFollow(nextRef, s.activeGoalId)
     if (nextNodeId) base = deps.retargetNode(s, nextNodeId)

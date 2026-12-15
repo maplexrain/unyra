@@ -23,7 +23,8 @@ import { highlightPreviewElement, type SourceLineInfo } from './previewHighlight
 import { useDebouncedValue } from '../../../lib/useDebouncedValue'
 
 /**
- * 编辑栏光标同步上下文：编辑栏光标移动时驱动预览画面精准跟随对齐并高亮当前元素
+ * Edit-pane cursor sync context: as the edit-pane cursor moves, drive the preview to follow
+ * precisely and highlight the current element.
  */
 export type CursorBindingCallback = (ratio: number, lineInfo?: SourceLineInfo) => void
 export const EditorCursorBindingContext = createContext<CursorBindingCallback | null>(null)
@@ -40,17 +41,19 @@ function loadPreviewState(key?: string): PreviewState {
   if (key && memoryState.has(key)) {
     return memoryState.get(key)!
   }
-  // localStorage：跨重启持久化（用户口径：分栏的开合/比例/对调关掉应用再开还原样）
+  // localStorage: persisted across restarts (user convention: split open/close, ratio, and swap survive app close and reopen)
   if (typeof localStorage !== 'undefined' && key) {
     try {
       const raw = localStorage.getItem(`moji:split-preview:${key}`)
       if (raw) {
         const parsed = JSON.parse(raw) as PreviewState & { v?: number }
         /*
-         * v2 起「对调」以**编辑在左、预览在右**为基准（2026-11-14 默认位置改：原先
-         * 预览在左）。旧记录没有版本标记——对调标记一次性回默认：旧默认下没对调过的
-         * 文件直接拿新默认；手动对调到「编辑在左」的文件本来就在编辑在左，视觉不变。
-         * 开合与比例原样保留。
+         * Since v2, 'swap' is based on **edit left, preview right** (default position
+         * changed 2026-11-14: preview was left before). Old records carry no version
+         * marker — the swap flag resets to default once: files never swapped under the old
+         * default take the new default directly; files manually swapped to 'edit left' were
+         * already edit left, so the visuals are unchanged. Open/close and ratio are preserved
+         * as-is.
          */
         const state: PreviewState = {
           isOpen: parsed.isOpen !== false,
@@ -64,10 +67,10 @@ function loadPreviewState(key?: string): PreviewState {
         return state
       }
     } catch {
-      // 忽略容错
+      // Ignore / fault tolerance
     }
   }
-  // 默认打开分栏实时预览（笔记 / markdown / html 默认编辑 + 分栏展开，见 tabs 的 viewOf）
+  // Split-pane live preview on by default (note / markdown / html default to edit + expanded split, see viewOf in tabs)
   return { isOpen: true, splitRatio: 50, isSwapped: false }
 }
 
@@ -76,23 +79,24 @@ function savePreviewState(key: string | undefined, state: PreviewState): void {
   memoryState.set(key, state)
   if (typeof localStorage !== 'undefined') {
     try {
-      // v2：「对调」的基准从预览在左换成编辑在左（见 loadPreviewState 的迁移说明）
+      // v2: the 'swap' basis changed from preview-left to edit-left (see the migration note in loadPreviewState)
       localStorage.setItem(`moji:split-preview:${key}`, JSON.stringify({ ...state, v: 2 }))
     } catch {
-      // 忽略
+      // Ignore
     }
   }
 }
 
 /**
- * HTML 预览的常驻 iframe。首挂用 srcDoc 装载一次；之后的修改**不走 srcDoc**
- * （它一动就是一次导航重载，逐字输入时预览整页闪白）——而是停手 400ms 后把
- * 最新文档 doc.write 进既有的 iframe 文档：同步的 DOM 整体替换，没有导航、
- * 没有白屏等待，闪烁就没了。
+ * Persistent iframe for HTML preview. The first mount loads once via srcDoc; later changes do
+ * **not** go through srcDoc (any move is a navigation reload, flashing the whole preview
+ * white while typing) — instead, 400ms after the user stops, the latest document is
+ * doc.write into the existing iframe document: a synchronous whole-DOM replacement, no
+ * navigation, no white-screen wait, so the flash disappears.
  */
 function HtmlPreviewFrame({ html }: { html: string }) {
   const frameRef = useRef<HTMLIFrameElement | null>(null)
-  /** 首挂装的那一份（srcDoc 只在挂载时生效一次） */
+  /** The content loaded on first mount (srcDoc applies only once at mount) */
   const [bootHtml, setBootHtml] = useState(html)
   const latestRef = useRef(html)
   const firstRunRef = useRef(true)
@@ -100,7 +104,7 @@ function HtmlPreviewFrame({ html }: { html: string }) {
     latestRef.current = html
   })
   useEffect(() => {
-    // 挂载那次跳过（bootHtml 已经是同一份），只盯后续的修改
+    // Skip the mount itself (bootHtml is already the same); watch only later changes
     if (firstRunRef.current) {
       firstRunRef.current = false
       return
@@ -113,7 +117,7 @@ function HtmlPreviewFrame({ html }: { html: string }) {
         doc.write(latestRef.current)
         doc.close()
       } catch {
-        // 同源拿不到文档（兜底）：退回 srcDoc 重载
+        // Document not obtainable same-origin (fallback): reload via srcDoc
         setBootHtml(latestRef.current)
       }
     }, 400)
@@ -131,34 +135,40 @@ function HtmlPreviewFrame({ html }: { html: string }) {
 }
 
 interface Props {
-  /** 源码编辑器的当前代码文本 */
+  /** Current code text of the source editor */
   value: string
-  /** 文件后缀（如 .md, .html, .ts 等） */
+  /** File extension (e.g. .md, .html, .ts, etc.) */
   ext?: string
-  /** 源码编辑器组件实例 */
+  /** Source editor component instance */
   children: ReactNode
-  /** 持久化记忆与保活专属 key（如 tabId 或文件路径） */
+  /** Dedicated key for persistence and keepalive (e.g. tabId or file path) */
   storageKey?: string
   /**
-   * 就地图片解析器（见 lib/docImages）：文档里的相对路径图片按这份文档自己的目录读字节。
-   * 编辑栏与阅读栏必须共用同一只，否则阅读态能显示的图，分栏预览里会是一片空白。
+   * In-place image resolver (see lib/docImages): relative-path images in the document read
+   * bytes from this document's own directory. Edit pane and reading pane must share the
+   * same one, otherwise images that show in read state appear blank in the split preview.
    */
   resolveLocalImage?: LocalImageResolver
-  /** 是否由外部强制控制（可选） */
+  /** Whether externally forced-controlled (optional) */
   open?: boolean
-  /** 状态变化回调 */
+  /** State change callback */
   onOpenChange?: (open: boolean) => void
 }
 
 /**
- * 编辑页面内置的双栏实时预览组件：
+ * Built-in two-pane live preview component for the edit page:
  *
- * 核心特性：
- * 1. 默认打开分栏实时预览，**编辑在左、预览在右**（对调互换，持久化记录见 loadPreviewState 的 v2 迁移），支持点击悬浮按钮或输入 Vim :preview 命令切换；
- * 2. 状态保持与 keepalive：每个文件的展开状态、分割比例与对调状态在切页签后完整保活；
- * 3. 完整布局拉伸：消除底部黑色空白，全高无缝自适应；
- * 4. 完整正文渲染：搭载 note-preview 与 moji-node-note 规范样式，Markdown 层级排版无缺漏；
- * 5. 响应式布局：当容器宽度小于 800px 时，自动由左右分割转为上下分割。
+ * Core features:
+ * 1. Split-pane live preview on by default, **edit left, preview right** (swap exchanges
+ *    them; persisted record, see the v2 migration in loadPreviewState); toggle via the
+ *    floating button or the Vim :preview command;
+ * 2. State retention and keepalive: each file's expansion state, split ratio, and swap
+ *    state survive tab switching intact;
+ * 3. Full layout stretch: eliminates the bottom black gap, seamless full-height adaptation;
+ * 4. Full body rendering: carries note-preview and moji-node-note standard styles, Markdown
+ *    hierarchical layout complete;
+ * 5. Responsive layout: below 800px container width, switches from side-by-side to
+ *    top-bottom split automatically.
  */
 export default function LiveSplitPreview({
   value,
@@ -171,8 +181,8 @@ export default function LiveSplitPreview({
 }: Props) {
   const initial = useMemo(() => loadPreviewState(storageKey), [storageKey])
   const [internalOpen, setInternalOpen] = useState(initial.isOpen)
-  const [splitRatio, setSplitRatio] = useState(initial.splitRatio) // 源码占比（%）
-  const [isSwapped, setIsSwapped] = useState(initial.isSwapped) // 是否对调两列（基准 = 编辑在左，见 loadPreviewState 的 v2 迁移说明）
+  const [splitRatio, setSplitRatio] = useState(initial.splitRatio) // Source share (%)
+  const [isSwapped, setIsSwapped] = useState(initial.isSwapped) // Whether the two columns are swapped (basis = edit left, see the v2 migration note in loadPreviewState)
 
   const isOpen = controlledOpen !== undefined ? controlledOpen : internalOpen
 
@@ -186,12 +196,12 @@ export default function LiveSplitPreview({
     [isOpen, onOpenChange, storageKey, splitRatio, isSwapped],
   )
 
-  // 状态变更即时同步到持久化记忆中
+  // State changes sync to persistent memory immediately
   useEffect(() => {
     savePreviewState(storageKey, { isOpen, splitRatio, isSwapped })
   }, [storageKey, isOpen, splitRatio, isSwapped])
 
-  // 订阅 Vim :preview 命令与全局切换广播；点名广播（key）只命中 storageKey 对得上的这一份
+  // Subscribe to the Vim :preview command and global toggle broadcast; the mention broadcast (key) matches only this instance whose storageKey aligns
   useEffect(() => {
     return subscribeEditorPreview((force, key) => {
       if (key !== undefined && key !== storageKey) return
@@ -199,7 +209,7 @@ export default function LiveSplitPreview({
     })
   }, [setIsOpen, storageKey])
 
-  // 订阅 :preview switch 的对调广播：翻转两列，落盘由下面那个同步 effect 顺带完成
+  // Subscribe to the :preview switch swap broadcast: flip the two columns; persistence is done along the way by the sync effect below
   useEffect(() => {
     return subscribeEditorPreviewSwap(() => {
       setIsSwapped((s) => !s)
@@ -209,16 +219,17 @@ export default function LiveSplitPreview({
   const containerRef = useRef<HTMLDivElement | null>(null)
   const previewScrollRef = useRef<HTMLDivElement | null>(null)
   /**
-   * 预览内容根：选区映射回源文（surface 区间）与 .txt 的区间绑定都看它。
-   * Markdown / TeX 的根是包着 MarkdownView 的那一层 .note-preview，纯文本就是正文盒本身。
+   * Preview content root: selection mapping back to source (surface range) and .txt range
+   * binding both look here. For Markdown / TeX the root is the .note-preview layer wrapping
+   * MarkdownView; for plain text it is the body box itself.
    */
   const previewContentRef = useRef<HTMLDivElement | null>(null)
-  /** 字号钩子的正文盒（见 useDocZoom） */
+  /** Body box for the font-size hook (see useDocZoom) */
   const previewBodyRef = useRef<HTMLDivElement | null>(null)
-  /** 这一对分栏自己的选区通道（见 editor/selectionLink） */
+  /** This split pane pair's own selection channel (see editor/selectionLink) */
   const linkRef = useRef<PreviewSelectionLink | null>(null)
   if (!linkRef.current) linkRef.current = createPreviewSelectionLink()
-  /** 预览正文那一层：字号钩子与选区映射共用；用稳定回调，避免每次渲染都换 ref 身份 */
+  /** The preview body layer: shared by the font-size hook and selection mapping; use a stable callback so the ref identity does not change every render */
   const setPreviewContent = useCallback((el: HTMLDivElement | null) => {
     previewBodyRef.current = el
     previewContentRef.current = el
@@ -226,7 +237,7 @@ export default function LiveSplitPreview({
   const [isVertical, setIsVertical] = useState(false)
   const isDraggingRef = useRef(false)
 
-  // 光标同步：接收编辑栏光标行百分比与行信息，高亮对应的预览 DOM 元素并平滑跟随
+  // Cursor sync: receive the edit-pane cursor row percentage and row info, highlight the corresponding preview DOM element and follow smoothly
   const onCursorRatio = useCallback((ratio: number, lineInfo?: SourceLineInfo) => {
     const el = previewScrollRef.current
     if (!el) return
@@ -239,7 +250,7 @@ export default function LiveSplitPreview({
     }
   }, [])
 
-  // 响应式监听：容器宽度小于 800px 时自动转为上下分割
+  // Responsive listener: below 800px container width, switch to top-bottom split automatically
   useEffect(() => {
     const el = containerRef.current
     if (!el) return
@@ -261,7 +272,7 @@ export default function LiveSplitPreview({
     }
   }, [])
 
-  // 分割线拖拽处理
+  // Divider drag handling
   const handlePointerDown = (e: React.PointerEvent) => {
     e.preventDefault()
     isDraggingRef.current = true
@@ -285,7 +296,7 @@ export default function LiveSplitPreview({
         const total = rect.width || 1
         newRatio = initialRatio + (delta / total) * 100
       }
-      // 限制分栏比例在 20% ~ 80% 之间
+      // Clamp the split ratio between 20% and 80%
       newRatio = Math.max(20, Math.min(80, newRatio))
       setSplitRatio(newRatio)
     }
@@ -300,16 +311,17 @@ export default function LiveSplitPreview({
     window.addEventListener('pointerup', onPointerUp)
   }
 
-  // 双击分割线对调两列
+  // Double-click the divider to swap the two columns
   const handleDoubleClick = () => {
     setIsSwapped((s) => !s)
   }
 
   /*
-   * 预览列的字号缩放：**与阅读页面共用同一份 docScale 与同一只钩子**。
-   * Ctrl + 滚轮调，步进与钳制同 lib/appearance 的一套——两处看到的倍速永远一致；
-   * 同一帧的多格合并、逐格实时落地也自动跟阅读页一致。
-   * HTML 分支是 iframe，没有可缩放的正文排版，不接。
+   * Preview-column font-size zoom: **shares the same docScale and hook as the reading
+   * page**. Adjusted with Ctrl + wheel; step and clamp match lib/appearance — the two
+   * places always show the same zoom; same-frame multi-pane merge and per-pane live
+   * persistence also follow the reading page automatically. The HTML branch is an iframe
+   * with no scalable body layout, so it does not hook in.
    */
   const appearance = useAppearance()
   const isMdPreview = ext !== '.html' && ext !== '.htm'
@@ -325,11 +337,12 @@ export default function LiveSplitPreview({
     enabled: isOpen && isMdPreview,
   })
 
-  // 实时编译 Markdown / HTML / Typst / LaTeX 预览内容
+  // Compile Markdown / HTML / Typst / LaTeX preview content live
   /*
-   * 排版整份 Typst / LaTeX 是重活（几百毫秒级别）：编辑栏每敲一个字就重排一遍，
-   * 打字会明显发顿。停手 220ms 再排——预览只慢一拍，键盘手感先保住。
-   * markdown 便宜，照旧每一击键即时更新。
+   * Typesetting a whole Typst / LaTeX document is heavy (hundreds of ms): re-laying out on
+   * every keystroke makes typing noticeably sluggish. Lay out 220ms after the user stops —
+   * the preview lags one beat, but keyboard feel is preserved first. Markdown is cheap and
+   * still updates on every keystroke.
    */
   const isHeavyPreview = ext === '.tex' || ext === '.typ' || ext === '.typst'
   const heavyText = useDebouncedValue(value, 220, isHeavyPreview)
@@ -339,7 +352,7 @@ export default function LiveSplitPreview({
 
     const isHtml = ext === '.html' || ext === '.htm'
     if (isHtml) {
-      // 剥离外链与脚本，安全渲染（增量替换见 HtmlPreviewFrame）
+      // Strip external links and scripts, render safely (incremental replacement, see HtmlPreviewFrame)
       const safeHtml = value
         .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
         .replace(/<link\b[^>]*\brel=["']?(?:modulepreload|preload)["']?[^>]*>/gi, '')
@@ -373,7 +386,7 @@ export default function LiveSplitPreview({
       )
     }
 
-    // Markdown 实时渲染：套入 note-preview moji-node-note doc-measure 完整样式体系
+    // Live Markdown rendering: wraps the full note-preview / moji-node-note / doc-measure style system
     const html = renderNoteGfm(value)
     return (
       <div ref={previewScrollRef} className="h-full w-full min-h-0 overflow-y-auto overflow-x-hidden">
@@ -388,8 +401,9 @@ export default function LiveSplitPreview({
   }, [isOpen, value, ext, heavyText, resolveLocalImage])
 
   /*
-   * 内容渲染显示层：纯文本预览没有渲染器可挂，这里在正文变化后直接绑一遍区间；
-   * Markdown / TeX 由 MarkdownView 渲染完自己绑（见 components/MarkdownView 的 finishBuild）。
+   * Content render layer: the plain-text preview has no renderer to hook into, so ranges are bound
+   * once directly after the body changes; Markdown / TeX are bound by MarkdownView itself after
+   * rendering (see finishBuild in components/MarkdownView).
    */
   useEffect(() => {
     if (!isOpen || ext !== '.txt') return
@@ -399,8 +413,9 @@ export default function LiveSplitPreview({
   }, [isOpen, ext, value])
 
   /*
-   * 分栏联动：在预览里选完字（mouseup 时选区已定型）就把 surface 区间发给编辑栏那一栏。
-   * 只认落在预览正文里的选区；编辑栏里自己选自己的字不经过这里，不会自己跟自己。
+   * Split-pane linkage: once the selection is settled in the preview (fixed on mouseup), send the
+   * surface range to the editor pane. Only selections inside the preview body count; text selected
+   * in the editor itself does not pass through here, so the two sides do not track themselves.
    */
   useEffect(() => {
     if (!isOpen) return
@@ -429,8 +444,8 @@ export default function LiveSplitPreview({
     )
   }
 
-  // 分配尺寸：比例跟着**栏**走——源码栏永远占 splitRatio%，预览栏占余下（对调只换位置不换宽窄，
-  // 「源码占比」这句注释在任何布局下都字面成立）
+  // Size allocation: ratio follows the **pane** — the source pane always takes splitRatio%, the preview pane the rest (swap changes position only, not width,
+  // so the 'source share' comment holds literally under any layout)
   const sourcePaneStyle = isVertical
     ? { height: `${splitRatio}%`, width: '100%' }
     : { width: `${splitRatio}%`, height: '100%' }
@@ -461,7 +476,7 @@ export default function LiveSplitPreview({
       style={previewPaneStyle}
       className="relative shrink-0 overflow-hidden flex flex-col h-full min-h-0 min-w-0 bg-paper"
     >
-      {/* 「实时对照预览」角标已按用户口径摘除（2026-11-14）：左右两栏是什么一眼可辨，不必贴标签 */}
+      {/* The 'live side-by-side preview' badge was removed per user convention (2026-11-14): what the two left/right columns are is obvious at a glance, no label needed */}
       {isMdPreview && zoomHud && (
         <div className="pointer-events-none absolute bottom-2.5 right-3 z-10 select-none rounded border border-line/60 bg-card/85 px-2 py-0.5 text-[11px] font-semibold text-seal shadow-2xs backdrop-blur-xs">
           {zoomPct}%
@@ -478,11 +493,10 @@ export default function LiveSplitPreview({
         isVertical ? 'flex-col' : 'flex-row'
       }`}
     >
-      {/* 默认**编辑在左、预览在右**（用户口径，2026-11-14 改：原先预览在左）；
-          双击分割线 / :preview switch 对调成预览在左 */}
+      {/* Default **edit left, preview right** (user convention, changed 2026-11-14: preview was left);           double-click divider / :preview switch swaps to preview left */}
       {isSwapped ? previewPane : sourcePane}
 
-      {/* 分割拖拽条（双击对调、鼠标拖拽调宽，全直角设计） */}
+      {/* Split drag bar (double-click swap, mouse drag to resize, all square-corner design) */}
       <div
         role="separator"
         aria-orientation={isVertical ? 'horizontal' : 'vertical'}

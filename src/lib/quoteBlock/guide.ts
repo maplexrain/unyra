@@ -1,13 +1,14 @@
 /**
- * 教学 Agent 的 quote 原文引用块语法指引。
+ * Syntax guide for the teaching Agent's quote block.
  *
- * 职责：仅承载 QUOTE_SYNTAX_GUIDE 常量（用于系统提示词与使用指引），与解析/渲染/挂载逻辑无耦合。
- * 使用时机与频率的纪律（本地有材料就高频引用）在系统提示词开场里——
- * 这里只放语法本身，同一件事不写两遍。
+ * Responsibility: holds only the QUOTE_SYNTAX_GUIDE constant (used in system prompts and usage
+ * guidance); it is decoupled from parsing / rendering / mounting logic. The discipline on when
+ * and how often to quote (cite freely when material is local) lives in the system prompt's
+ * opening section — this file keeps only the syntax itself, not writing the same thing twice.
  */
 
 /**
- * 教学 Agent 的 quote 原文引用块语法指引（用于系统提示词与指引）。
+ * Syntax guide for the teaching Agent's quote block (used in system prompts and onboarding guidance).
  */
 export const QUOTE_SYNTAX_GUIDE = `原文引用块：用三个反引号 + quote 精准引用源文件内容与高亮关键代码，按文件后缀自适应语法高亮。
 语法格式：

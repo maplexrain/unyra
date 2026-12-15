@@ -1,22 +1,26 @@
 /**
- * AI 层的公共契约：对话消息、工具声明、流式结果。
+ * Shared contract of the AI layer: conversation messages, tool declarations, streaming results.
  *
- * 这里刻意只描述「OpenAI 兼容」的线格式，不绑定任何一家服务商——
- * 所有提供商（DeepSeek / OpenAI / Kimi / GLM / 通义 / 自定义…）都经由
- * ai/client 适配到这套结构，Agent 运行时与学习领域只认识这些类型。
- * 这样新增一个提供商不需要改动 runtime、tools 与业务代码。
+ * This deliberately describes only the **OpenAI-compatible** wire format, bound to no single
+ * provider — every provider (DeepSeek / OpenAI / Kimi / GLM / Qwen / custom …) is adapted into
+ * this structure via ai/client, and the Agent runtime and learn domain recognize only these
+ * types. Adding a new provider then requires no change to runtime, tools, or business code.
  */
 
 /**
- * 请求失败（含网络与 HTTP 错误），调用方按此区分「可提示给用户的错误」与其它异常。
+ * Request failure (including network and HTTP errors); callers use this to distinguish
+ * 'error presentable to the user' from other exceptions.
  *
- * `status` 是**服务端明确给过的** HTTP 状态码。网络故障、流中途断开、空响应都没有它。
- * 它唯一的用处是给重试判据（见 agent/runtime 的 isRetryable）：
- * - 5xx / 429 / 408 这类是瞬时故障，重发一次很可能就过了；
- * - 401 / 403 / 404 / 422 这类再发几次也不会变绿，不该让用户干等；
- * - **没有状态码的一律按瞬时故障处理**——宁可多试一次，也不要把一次网络抖动
- *   当成永久失败。这条默认值让「某个适配点忘了带 status」退化成多试几次，
- *   而不是退化成「明明能恢复的错却直接报错」。
+ * `status` is the HTTP status code **explicitly given by the server**. Network faults, a
+ * mid-stream disconnect, and an empty response do not have one. Its only use is a retry
+ * criterion (see isRetryable in agent/runtime):
+ * - 5xx / 429 / 408 are transient faults; resending once often passes;
+ * - 401 / 403 / 404 / 422 stay red no matter how many times resent; the user should not wait
+ *   on them;
+ * - **no status code at all is treated as a transient fault** — retry once more rather than
+ *   turn a network blip into a permanent failure. This default lets 'an adapter forgot to
+ *   carry status' degrade to a few extra retries, not to 'a recoverable error reported as a
+ *   hard failure'.
  */
 export class AiRequestError extends Error {
   readonly status?: number
@@ -27,47 +31,48 @@ export class AiRequestError extends Error {
 }
 
 /**
- * 线上协议（= 兼容格式）。这是接入维度的核心取值：
+ * Online protocol (= compatibility format). This is the core value on the integration axis:
  *
- * - `openai`    —— OpenAI Chat Completions 兼容：
- *                  POST {base}/chat/completions、`messages`、`tool_calls`、SSE `data:`
- * - `anthropic` —— Anthropic Messages 兼容：
- *                  POST {base}/v1/messages、顶层 `system`、`content` 块、
- *                  `tool_use` / `tool_result`、SSE 命名事件
- * - `responses` —— OpenAI Responses 兼容：
- *                  POST {base}/responses、`input` 项数组、`function_call` /
- *                  `function_call_output`、SSE 命名事件
- * - `commandcode` —— Command Code Go 套餐的私有网关（见 ai/commandcode.ts）
+ * - `openai`    —— OpenAI Chat Completions compatible:
+ *                  POST {base}/chat/completions, `messages`, `tool_calls`, SSE `data:`
+ * - `anthropic` —— Anthropic Messages compatible:
+ *                  POST {base}/v1/messages, top-level `system`, `content` blocks,
+ *                  `tool_use` / `tool_result`, SSE named events
+ * - `responses` —— OpenAI Responses compatible:
+ *                  POST {base}/responses, `input` item array, `function_call` /
+ *                  `function_call_output`, SSE named events
+ * - `commandcode` —— private gateway of the Command Code Go plan (see ai/commandcode.ts)
  *
- * 前三种是「用户新建自定义提供商时要选的兼容格式」；commandcode 只属于内置的
- * Command Code Go，不让用户选。
+ * The first three are the 'compatibility format a user picks when creating a custom provider';
+ * commandcode belongs only to the built-in Command Code Go and is not selectable by users.
  */
 export type ProviderProtocol = 'openai' | 'anthropic' | 'responses' | 'commandcode'
 
-/** 自定义提供商可选的兼容格式（顺序即 UI 展示顺序） */
+/** Compatibility formats selectable for a custom provider (order = UI display order) */
 export const COMPAT_PROTOCOLS: ProviderProtocol[] = ['openai', 'anthropic', 'responses']
 
 /**
- * 兼容格式的展示信息。
+ * Display info for a compatibility format.
  *
- * 与内置提供商预设一样，这也是**预设**：`form` 声明选它之后要填哪些字段。
- * 三种格式的差异不只是端点，还体现在字段上——例如 Anthropic 要版本号、
- * Anthropic 有直连浏览器的安全警示、Responses 的地址写法与 chat 不同。
+ * Like the built-in provider presets, this too is a **preset**: `form` declares which fields
+ * to fill after selecting it. The three formats differ not only in endpoint but in fields —
+ * e.g. Anthropic needs a version number, Anthropic carries a direct-browser security warning,
+ * and Responses' address notation differs from chat's.
  */
 export interface CompatPreset {
   label: string
   note: string
-  /** 选它时预填的地址 */
+  /** Address pre-filled when selected */
   defaultBaseUrl: string
-  /** 对话端点路径（展示「实际请求」用） */
+  /** Chat endpoint path (shown for 'actual request') */
   chatPath: string
-  /** 鉴权方式说明 */
+  /** Auth-method description */
   authHint: string
-  /** 表单字段 */
+  /** Form fields */
   form: CompatFormField[]
 }
 
-/** 兼容格式预设里的字段（key 对应 ProviderConfig 的键） */
+/** Fields in the compatibility-format preset (key matches the ProviderConfig key) */
 export interface CompatFormField {
   key: 'apiKey' | 'baseUrl' | 'apiVersion' | 'extraHeaders'
   label: string
@@ -78,7 +83,7 @@ export interface CompatFormField {
   warning?: string
 }
 
-/** 自定义提供商共用的「额外请求头」字段 */
+/** Shared 'extra request headers' field for custom providers */
 const headersField = (hint?: string): CompatFormField => ({
   key: 'extraHeaders',
   label: '额外请求头',
@@ -188,89 +193,98 @@ export const COMPAT_META: Record<ProviderProtocol, CompatPreset> = {
 export const compatLabel = (p: ProviderProtocol): string => COMPAT_META[p]?.label ?? p
 
 /**
- * 一条消息的内容片段。
+ * A content segment of one message.
  *
- * 只有 user 消息可能带图（用户的提问里贴了一张图）；assistant 与 tool 一律是纯文本。
- * 这里刻意保持**协议中立**：图片只有 mime 与 base64，包成哪家的字段由
- * ai/content 的三个 toXxx 决定，历史里因此不绑任何一家。
+ * Only user messages may carry an image (the user pasted one into their question); assistant and
+ * tool are always plain text. This deliberately stays **protocol-neutral**: an image carries
+ * only mime and base64; which vendor's field it wraps into is decided by ai/content's three
+ * toXxx functions, so history binds to no vendor.
  */
 export type ChatContentPart =
   | { type: 'text'; text: string }
   | { type: 'image'; mime: string; data: string }
 
-/** 消息内容：纯文本，或「文本 + 图片」的片段数组 */
+/** Message content: plain text, or a 'text + image' segment array */
 export type ChatContent = string | ChatContentPart[] | null
 
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant' | 'tool'
   content: ChatContent
   /**
-   * 思考模式下 assistant 消息的思维链原文。GLM / DeepSeek V4 一类思考模型的回传契约：
-   * 回传 assistant 消息（尤其带 tool_calls 的）必须带上它，否则 400。只在真的产生过
-   * 思考时携带；实发（agent/runtime 的逐跳 push）与历史还原（learn/agent/history）
-   * 两侧按同一键序镜像，字节必须一致——服务端的前缀缓存认的就是这份字节。
+   * Reasoning-chain original text of an assistant message in thinking mode. The return contract
+   * of thinking models such as GLM / DeepSeek V4: an assistant message that comes back (especially
+   * one with tool_calls) must carry it, otherwise 400. It is included only when reasoning was
+   * actually produced; live emission (the hop-by-hop push in agent/runtime) and history restore
+   * (learn/agent/history) mirror under the same key order on both sides, byte-identical — the
+   * server's prefix cache keys off these bytes.
    */
   reasoning_content?: string
-  /** assistant 消息里的工具调用（回填历史时使用） */
+  /** Tool call in an assistant message (used when backfilling history) */
   tool_calls?: Array<{ id: string; type: 'function'; function: { name: string; arguments: string } }>
   /**
-   * DeepSeek 服务端联网工具的完整步骤。回传历史时原样带回，尤其 `signature`
-   * 决定之前读过的网页是否还在上下文里；只由 work 层产生。
+   * Full steps of the DeepSeek server-side web tool. Returned verbatim when history is sent
+   * back; `signature` in particular decides whether pages read earlier are still in context.
+   * Produced only by the work layer.
    */
   server_tool_calls?: ServerToolStep[]
-  /** role 为 tool 时对应的调用 id */
+  /** Call id when role is tool */
   tool_call_id?: string
 }
 
-/** OpenAI function calling 的工具声明 */
+/** OpenAI function-calling tool declaration */
 export interface ChatToolDef {
   type: 'function'
   function: { name: string; description: string; parameters: Record<string, unknown> }
 }
 
-/** 流式响应里累积出的工具调用 */
+/** Tool call accumulated from the streaming response */
 export interface ChatToolCall {
   id: string
   name: string
-  /** 参数 JSON（可能分片到达，已拼接完整） */
+  /** Arguments JSON (may arrive fragmented, already concatenated complete) */
   arguments: string
 }
 /**
- * 一次请求的 token 用量。
+ * Token usage of one request.
  *
- * 各家的字段名天差地别，适配器负责翻译成这一套：
- * - input：这次请求送进去的全部内容（含系统提示词、工具声明、历史）——
- *   它就是「当前上下文占用了多少」，也是圆环百分比要用的那个数；
- * - cacheRead：其中直接命中前缀缓存的部分（按 0.1 倍计价的那部分）；
- * - cacheWrite：这次写进缓存的部分（Anthropic 会单列，OpenAI 兼容协议没有这个概念）。
- * 命中率由 input 与 cacheRead 现算，不单独存，免得两者对不上。
+ * Vendor field names differ wildly; the adapter translates them into this set:
+ * - input: everything sent into this request (system prompt, tool declarations, history) —
+ *   it is 'how much the current context occupies', and the number the ring percentage uses;
+ * - cacheRead: the part that directly hit the prefix cache (billed at 0.1x);
+ * - cacheWrite: the part written into the cache this time (Anthropic lists it separately; the
+ *   OpenAI-compatible protocol has no such concept).
+ * Hit rate is recomputed from input and cacheRead, not stored separately, so the two cannot
+ * drift apart.
  */
 export interface ChatUsage {
   input: number
   output: number
   cacheRead: number
   cacheWrite: number
-  /** true 表示是本地估算值（服务端没回 usage），界面上会标注 */
+  /** true means it is a local estimate (the server returned no usage); the UI marks it */
   estimated?: boolean
   /**
-   * 本次请求的输出速度（tok/s），由运行时测得：从**输出的第一个 chunk** 到
-   * **最后一个 chunk** 的 wall-clock 时长除以输出 token 数。服务端不回这个数，
-   * 它只在界面的实时状态条上出现；估算用量（estimated）也会带上——那本来就是约数。
+   * Output speed of this request (tok/s), measured by the runtime: wall-clock duration from
+   * the **first output chunk** to the **last output chunk**, divided by output tokens. The
+   * server does not return this; it appears only in the UI's live status bar. Estimated usage
+   * (estimated) carries it too — that is an approximation anyway.
    */
   tps?: number
 }
 
-/** 缓存命中率 0~1；没有输入就没有命中率可言，返回 null */
+/** Cache hit rate 0~1; with no input there is no hit rate, returns null */
 export function cacheHitRate(usage: { input: number; cacheRead: number }): number | null {
   if (!usage.input) return null
   return Math.min(1, Math.max(0, usage.cacheRead / usage.input))
 }
 
 /**
- * 按字符粗估 token：CJK 约 1 字 1 token，ASCII 约 4 字符 1 token。
+ * Rough token estimate by characters: CJK about 1 char per token, ASCII about 4 chars per
+ * token.
  *
- * 导出给"硬上限"那一类场合用（对话标题不超过 10 token，见 learn/title）：
- * 那边要的是**不超**，粗估宁可偏大也不能偏小，所以口径与 estimateUsage 保持一致。
+ * Exported for "hard cap" occasions (a conversation title under 10 tokens, see learn/title):
+ * what those need is **not exceeding** the cap, and a rough estimate should rather overshoot
+ * than undershoot, so the basis matches estimateUsage.
  */
 export function countTokens(text: string): number {
   let cjk = 0
@@ -279,10 +293,10 @@ export function countTokens(text: string): number {
   return Math.ceil(cjk + ascii / 4)
 }
 
-/** 一张图在本地估算里折算的 token 数（各家按分辨率计价，取个中位数量级） */
+/** Tokens an image accounts for in the local estimate (vendors price by resolution; take a middle order of magnitude) */
 const IMAGE_TOKEN_GUESS = 1100
 
-/** 估算用：把图片摘掉，只留文字（图片另按张数折算） */
+/** For estimation: strip the image, keep text only (images are priced separately by count) */
 const estimateText = (content: ChatContent): string => {
   if (typeof content === 'string') return content
   if (!content) return ''
@@ -293,8 +307,8 @@ const imageCount = (content: ChatContent): number =>
   Array.isArray(content) ? content.filter((p) => p.type === 'image').length : 0
 
 /**
- * 服务端没回 usage 时的兜底估算（Command Code 网关、个别中转）。
- * 只用于显示，且标记 estimated，免得被当成准确值。
+ * Fallback estimate when the server returns no usage (Command Code gateway, certain relays).
+ * Display only, and marked estimated, so it is not mistaken for an exact value.
  */
 export function estimateUsage(
   messages: ChatMessage[],
@@ -302,9 +316,10 @@ export function estimateUsage(
   output: string,
 ): ChatUsage {
   /**
-   * 估算时先把图片的 base64 摘掉：它有几百万字符，按字符折算会得出一个
-   * 「一眼就知道不对」的天文数字（一张 1MB 的图 ≈ 25 万 token）。
-   * 各家的图片计价按分辨率走，量级在几百到一千多 token，这里给一个固定的粗值。
+   * When estimating, strip the image base64 first: it has millions of characters, and a
+   * per-character conversion yields a 'obviously wrong' astronomical number (a 1MB image ≈
+   * 250k tokens). Vendor image pricing goes by resolution, on the order of a few hundred to over
+   * a thousand tokens; here we give a fixed rough value.
    */
   const textOnly = messages.map((m) => ({ ...m, content: estimateText(m.content) }))
   const input = countTokens(
@@ -313,16 +328,16 @@ export function estimateUsage(
   return { input, output: countTokens(output), cacheRead: 0, cacheWrite: 0, estimated: true }
 }
 
-/** DeepSeek 服务端联网工具返回的网页来源。 */
+/** Web source returned by the DeepSeek server-side web tool. */
 export interface WebSearchSource {
   url: string
   title?: string
   siteName?: string
   snippet?: string
   publishedAt?: string
-  /** 搜索结果里的站点图标（仅展示） */
+  /** Site favicon in search results (display only) */
   siteIcon?: string
-  /** 搜索结果配图（仅展示） */
+  /** Image attached to a search result (display only) */
   imageUrl?: string
 }
 
@@ -333,7 +348,7 @@ export interface ServerToolAction {
   pattern?: string
 }
 
-/** 一条 `deepseek_web_search` / `deepseek_read_url` 呼叫。 */
+/** One `deepseek_web_search` / `deepseek_read_url` call. */
 export interface ServerToolCall {
   id: string
   type: string
@@ -344,20 +359,20 @@ export interface ServerToolCall {
   page?: WebSearchSource
   signature?: string
   error?: { code?: string }
-  /** 服务端返回的步骤序号；UI 按它归组 */
+  /** Step sequence number returned by the server; the UI groups by it */
   step?: number
-  /** 调用在这一步内的序号；回传历史时原样带回 */
+  /** Sequence number of the call within this step; carried verbatim when history is sent back */
   index?: number
 }
 
-/** 一轮推理内多个服务端步骤；回传历史时保持服务端给的顺序。 */
+/** Multiple server-side steps within one reasoning turn; keep the server-given order when history is sent back. */
 export interface ServerToolStep {
   index: number
   reasoningContent?: string
   calls: ServerToolCall[]
 }
 
-/** 服务端最终回答里的网页引用锚点。 */
+/** Web citation anchor in the server's final answer. */
 export interface UrlCitation {
   url: string
   title?: string
@@ -365,7 +380,7 @@ export interface UrlCitation {
   endIndex?: number
 }
 
-/** 流式过程中宿主可以即时拿到的服务端工具事件。 */
+/** Server-side tool events the host can obtain live during streaming. */
 export type ServerToolStreamEvent =
   | { type: 'step_reasoning_done'; step: number }
   | { type: 'call_started'; step: number; call: ServerToolCall }
@@ -376,29 +391,30 @@ export interface StreamChatResult {
   reasoning: string
   toolCalls: ChatToolCall[]
   finishReason: string | null
-  /** 服务端这次报的用量；没有就是 undefined（调用方可退化成估算） */
+  /** Usage reported by the server this time; undefined when absent (the caller may fall back to an estimate) */
   usage?: ChatUsage
-  /** DeepSeek 服务端联网工具最终完整清单（带 signature，可用于回传） */
+  /** Final complete list from the DeepSeek server-side web tool (with signature, usable for sending history back) */
   serverToolCalls?: ServerToolStep[]
-  /** 最终回答里的来源锚点 */
+  /** Source anchor in the final answer */
   annotations?: UrlCitation[]
 }
 
 /**
- * 思考等级。四档，是当下两家主流档位制的**并集**：
- * 国产系（DeepSeek / GLM）只有 low / high / max，OpenAI 系只有 low / medium / high——
- * 四档对每一边都只差一档，映射损耗最小（各家怎么映射见 EffortMap 与 providers 的预设）。
- * - low    快，短问答与批注
- * - medium 平衡，日常讲解
- * - high   深，教学与出卷
- * - max    最深，复杂推导与代码合成
+ * Thinking tier. Four levels, the **union** of the two mainstream tier schemes today:
+ * Chinese-vendor (DeepSeek / GLM) has only low / high / max; OpenAI-side has only low /
+ * medium / high — each side differs by just one level, keeping mapping loss minimal (how
+ * vendors map this: see EffortMap and the provider presets).
+ * - low    fast, short Q&A and annotations
+ * - medium balanced, everyday explanations
+ * - high   deep, teaching and exam authoring
+ * - max    deepest, complex derivation and code synthesis
  *
- * 各家字段名不同（OpenAI 兼容是 reasoning_effort，Command Code 网关也是），
- * 无法识别的服务会忽略它——由 client 按协议决定怎么发。
+ * Vendor field names differ (reasoning_effort for OpenAI-compatible, same for the Command Code
+ * gateway); an unrecognized service ignores it — client decides how to send it per protocol.
  */
 export type ReasoningEffort = 'none' | 'low' | 'medium' | 'high' | 'max'
 
-/** 全部档位，按由浅到深排列（UI 直接用它渲染） */
+/** All tiers, shallowest to deepest (the UI renders this directly) */
 export const REASONING_EFFORTS: ReasoningEffort[] = ['none', 'low', 'medium', 'high', 'max']
 
 export const REASONING_LABEL: Record<ReasoningEffort, string> = {
@@ -409,7 +425,7 @@ export const REASONING_LABEL: Record<ReasoningEffort, string> = {
   max: 'Max',
 }
 
-/** 每档配一句人话，避免用户不知道该选哪个（UI 展示用） */
+/** A plain-English line per tier, so users know which to pick (for UI display) */
 export const REASONING_HINT: Record<ReasoningEffort, string> = {
   none: '非思考模式，极速直接回答',
   low: '快，短问答与批注',
@@ -419,9 +435,9 @@ export const REASONING_HINT: Record<ReasoningEffort, string> = {
 }
 
 /**
- * 每档的荧光色，由关闭到最高 = 石板灰 / 荧光绿 / 荧光黄 / 荧光紫 / 荧光红：
- * 滑条整条用它当底色，不看文字也能一眼认出「现在开到了多深」——
- * 灰是「无思考」，绿是「轻」，红是「重」。
+ * Glow color per tier, off to highest = slate gray / neon green / neon yellow / neon purple /
+ * neon red: the whole slider uses it as background, so 'how deep it is now' reads at a glance
+ * without text — gray is 'no thinking', green is 'light', red is 'heavy'.
  */
 export const REASONING_NEON: Record<ReasoningEffort, string> = {
   none: '#94a3b8',
@@ -433,47 +449,50 @@ export const REASONING_NEON: Record<ReasoningEffort, string> = {
 
 export const DEFAULT_REASONING_EFFORT: ReasoningEffort = 'high'
 
-/** 兜底校验：非法值一律回落到默认档 */
+/** Fallback validation: any illegal value falls back to the default tier */
 export const asReasoningEffort = (v: unknown): ReasoningEffort =>
   REASONING_EFFORTS.includes(v as ReasoningEffort) ? (v as ReasoningEffort) : DEFAULT_REASONING_EFFORT
 
 /**
- * 中立档位 → 该端点实际发的值。键是四档；值：
- * - 'omit'：这一档**不发任何思考字段**（端点不认、或想让模型用自己的默认）；
- * - 其他字符串：原样作为该端点的档位值发出去（OpenAI 兼容发进 reasoning_effort，
- *   Responses 发进 reasoning.effort；比如 Grok 的 'xhigh'）。
+ * Neutral tier → the value actually sent by that endpoint. Keys are the four tiers; values:
+ * - 'omit': **no thinking field at all** for this tier (endpoint does not recognize it, or you
+ *   want the model's own default);
+ * - other strings: sent verbatim as that endpoint's tier value (OpenAI-compatible sends into
+ *   reasoning_effort, Responses into reasoning.effort; e.g. Grok's 'xhigh').
  *
- * 没给的档回落协议默认（见各协议模块）；级联顺序：模型 → 提供商 → 内置预设 → 协议默认。
- * 这张表只挂在「配置」上（ProviderConfig / ModelEntry / ProviderPreset），
- * 运行时合成进 ResolvedProvider.effortMap（见 ai/settings 的 resolveProvider）。
+ * A tier with no entry falls back to the protocol default (see each protocol module). Cascade:
+ * model → provider → built-in preset → protocol default. This table hangs only on 'config'
+ * (ProviderConfig / ModelEntry / ProviderPreset); the runtime composes it into
+ * ResolvedProvider.effortMap (see resolveProvider in ai/settings).
  */
 export type EffortMap = { [K in ReasoningEffort]?: string }
 
 /**
- * 一次请求是**干什么**的：用量台账按它分桶（见 ai/usageLog 与设置里的用量页）。
- * 埋点在 client 的两个出口（streamChatWith / chatCompleteWith），调用方自己声明；
- * 没声明的落 'other'——宁可进「其他」也不该猜。
+ * What one request is **for**: the usage ledger buckets by it (see ai/usageLog and the usage
+ * page in settings). Instrumented at client's two exits (streamChatWith / chatCompleteWith),
+ * declared by the caller; undeclared lands in 'other' — better to go into 'other' than guess.
  */
 export type UsagePurpose = 'chat' | 'guard' | 'title' | 'annotate' | 'exam' | 'test' | 'translate' | 'other'
 
-/** 一次流式补全的入参：提供商信息由 client 注入，这里只描述「说什么」 */
+/** Inputs of one streaming completion: provider info is injected by client; this describes only 'what to say' */
 export interface StreamChatOptions {
   messages: ChatMessage[]
   tools?: ChatToolDef[]
   temperature?: number
   maxTokens?: number
-  /** 思考等级；不传就不发该字段 */
+  /** Thinking tier; the field is omitted when not passed */
   reasoningEffort?: ReasoningEffort
   signal?: AbortSignal
   onDelta?: (d: { content?: string; reasoning?: string; serverTool?: ServerToolStreamEvent }) => void
   /**
-   * 只有 work 运行层会传 true：允许在已经声明本地 execute 的情况下，把 DeepSeek
-   * 服务端联网工具一并声明；role / 自由对话不传，避免把联网能力绕出 work。
+   * Only the work runtime layer passes true: it allows declaring the DeepSeek server-side web
+   * tool alongside an already-declared local execute; role / free chat do not pass it, to avoid
+   * leaking web capability out of work.
    */
   enableServerTools?: boolean
-  /** 这次请求的用途（只进用量台账，不发到服务端） */
+  /** Purpose of this request (goes only into the usage ledger, not sent to the server) */
   purpose?: UsagePurpose
 }
 
-/** 与 StreamChatOptions 同构，流式补全函数的签名（测试可注入替身） */
+/** Same shape as StreamChatOptions; the streaming completion function's signature (tests may inject a stub) */
 export type StreamFn = (opts: StreamChatOptions) => Promise<StreamChatResult>

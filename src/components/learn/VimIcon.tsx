@@ -1,7 +1,7 @@
 import type { SVGProps } from 'react'
 
 /**
- * 经典 Vim 官方矢量图形徽标（具有极高辨识度的斜方盾牌与字母 V）
+ * Classic official Vim vector logo (the highly recognizable diamond shield and letter V).
  */
 export default function VimIcon({
   size = 15,

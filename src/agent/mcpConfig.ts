@@ -1,19 +1,22 @@
 /**
- * 每位 agent 的 MCP 服务器清单：`users/{uid}/agents/{id}/mcp.json`。
+ * Each agent's MCP server list: `users/{uid}/agents/{id}/mcp.json`.
  *
- * 与 profile 解耦（用户 2026-12-03 改的口径）：不再挂在 `setting.yaml` 的 profiles 里，
- * 而是一个 agent 一份 json 文件——用户能用外部编辑器改、别的脚本能生成、能顺着
- * `pathlist` 的 `mcp` 路径直接找到。文件形状：
+ * Decoupled from the profile (per the user's 2026-12-03 change): it no longer lives under
+ * `setting.yaml` profiles, but as one json file per agent — editable in an external editor,
+ * generatable by other scripts, and reachable straight along the `mcp` path in `pathlist`.
+ * File shape:
  *
  * ```json
  * { "servers": [ { "id": "fs", "transport": "stdio", "command": "npx", "args": ["-y", "…"] } ] }
  * ```
  *
- * 也接受裸数组（老手写起来更省事）。读进来的内容一律过 `normalizeMcpServers`：
- * id 去重、没命令 / 没 URL 的空壳丢掉——宁可少一台，也不要留一条跑不起来的。
+ * A bare array is also accepted (handy for legacy hand-writing). What is read in always goes
+ * through `normalizeMcpServers`: dedupe ids, drop shells with no command / no URL — better one
+ * server short than leaving one that cannot run.
  *
- * 缓存与提示词文件库同一套：磁盘是唯一事实来源，boot / 设置页刷新时整份读进内存，
- * 沙箱与提示词**同步**取缓存（每轮都要用，不能等 IO）。
+ * Caching follows the same scheme as the prompt file library: disk is the single source of
+ * truth, the whole file is read into memory on boot / settings refresh, and the sandbox and
+ * prompt take the cache **synchronously** (needed every round, cannot wait on IO).
  */
 import { listUserDir, readUserText, writeUserText } from '../lib/storage'
 import { AGENTS_DIR, agentMcpConfigPathOf, isSafeAgentId } from './agentPaths'
@@ -34,17 +37,17 @@ export function subscribeMcpConfig(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
-/** 版本号：给 React 的 useSyncExternalStore 当快照（Map 本身不可比） */
+/** Version number: used as the snapshot for React's useSyncExternalStore (the Map itself is not comparable) */
 export function mcpConfigRevision(): number {
   return revision
 }
 
-/** 同步取某位 agent 的服务器（未 hydrate / 没文件 = 空数组） */
+/** Synchronously read one agent's servers (not hydrated / no file = empty array) */
 export function mcpServersOf(agentId: string): McpServerConfig[] {
   return configs.get(agentId) ?? []
 }
 
-/** 解析 mcp.json 文本：坏 JSON、形状不对都回空数组（不抛，也不猜） */
+/** Parse mcp.json text: bad JSON or wrong shape both fall back to an empty array (no throw, no guessing) */
 function parseConfigText(text: string | null): McpServerConfig[] {
   if (!text || !text.trim()) return []
   try {
@@ -56,7 +59,7 @@ function parseConfigText(text: string | null): McpServerConfig[] {
   }
 }
 
-/** 重新读一位 agent 的 mcp.json（设置页保存后 / 用户手改后调它） */
+/** Re-read one agent's mcp.json (called after the settings page saves / after the user hand-edits it) */
 export async function reloadMcpConfig(agentId: string): Promise<McpServerConfig[]> {
   if (!isSafeAgentId(agentId)) return []
   const servers = parseConfigText(await readUserText(agentMcpConfigPathOf(agentId)))
@@ -66,8 +69,9 @@ export async function reloadMcpConfig(agentId: string): Promise<McpServerConfig[
 }
 
 /**
- * 落盘：规范化之后写回 `{ servers: [...] }`。
- * 空清单也照写（保留文件，用户下次打开还能看见「这里配过、现在是空的 」）。
+ * Persist: write back `{ servers: [...] }` after normalization.
+ * An empty list is written too (keep the file, so next time the user still sees "configured
+ * here, now empty").
  */
 export async function saveMcpConfig(
   agentId: string,
@@ -83,7 +87,7 @@ export async function saveMcpConfig(
   return { ok: true, servers: next }
 }
 
-/** 全量扫描：boot 与切用户时调；逐个读 agents 目录下每位 agent 的 mcp.json，没有的当空清单 */
+/** Full scan: called on boot and on user switch; read each agent's mcp.json under the agents directory one by one, missing ones count as an empty list */
 export async function hydrateMcpConfig(uid: string | null): Promise<void> {
   hydrateEpoch++
   const epoch = hydrateEpoch
@@ -97,13 +101,13 @@ export async function hydrateMcpConfig(uid: string | null): Promise<void> {
       return [entry.name, servers] as const
     }),
   )
-  // 并发扫描只认最后一次：晚回来的旧一轮不能把新结果盖回去
+  // A concurrent scan only recognizes the last round: a late-returning older round must not overwrite the newer result
   if (epoch !== hydrateEpoch) return
   configs = new Map(loaded)
   emit()
 }
 
-/** 兜底：给这个目录建一份空 mcp.json（设置页第一次打开时用，避免用户不知道文件在哪） */
+/** Fallback: create an empty mcp.json for this directory (used when the settings page first opens, so the user is not left wondering where the file is) */
 export async function ensureMcpConfig(agentId: string): Promise<McpServerConfig[]> {
   const cached = configs.get(agentId)
   if (cached) return cached

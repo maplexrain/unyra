@@ -1,9 +1,12 @@
 /**
- * PDF 浏览界面的右键菜单（fixed 贴指针，与资源管理器 RowMenu / 文档右键菜单同一套
- * 骨架：useDismissOn 收起、useClampToViewport 夹视口）。
+ * Context menu for the PDF browsing view (fixed to the pointer; same skeleton as the
+ * explorer RowMenu / document context menu: useDismissOn to close,
+ * useClampToViewport to keep on screen).
  *
- * 一级菜单只放「这一下要对文档做什么」：复制选段 / 创建节点 / OCR 与文字层。
- * 原来平铺的三项 OCR 调试动作收进二级，阅读时不再被调试入口占满一屏。
+ * The first level only holds 'what to do to the document with this click': copy
+ * selection / create node / OCR and text layer. The three formerly flat OCR debug
+ * actions are collapsed into a second level, so reading is no longer filled with debug
+ * entries.
  */
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -16,9 +19,9 @@ const MENU_ITEM = 'flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-
 export interface PdfMenuState {
   x: number
   y: number
-  /** 右键落点所在的页（挂贴诊断对着那一页看） */
+  /** The page where the right-click landed (overlay diagnosis looks at that page) */
   pageNum: number
-  /** 右键时页面里选中的文字（没有就是空串） */
+  /** Text selected in the page at right-click (empty string if none) */
   selectionText?: string
 }
 
@@ -27,12 +30,12 @@ interface Props {
   onClose: () => void
   onClearOcrCache: () => void
   onInspectOcr: (pageNum: number) => void
-  /** 挂贴文字显隐（调试态），点击切换 */
+  /** Overlay text show/hide (debug state), toggled on click */
   showOcrText: boolean
   onToggleOcrText: () => void
-  /** 把当前页这一份 PDF 建成文件节点 */
+  /** Turn this page's PDF into a file node */
   onCreateNode: () => void
-  /** 复制右键时选中的文字 */
+  /** Copy the text selected at right-click */
   onCopySelection: (text: string) => void
 }
 
@@ -53,7 +56,7 @@ export function PdfContextMenu({
   useDismissOn({ onClose })
   useClampToViewport(ref, menu)
 
-  // 换一次右键现场就把二级菜单收回去（上一份文档的展开态不该跟过来）
+  // Close the second menu on every new right-click (the previous document's expanded state should not carry over)
   useEffect(() => {
     setOcrOpen(false)
     if (closeTimer.current !== undefined) {
@@ -72,7 +75,7 @@ export function PdfContextMenu({
   if (!menu) return null
 
   const selectionText = (menu.selectionText ?? '').trim()
-  // 二级菜单从右边展开会顶出视口时改从左边展开
+  // If the second menu expanding rightward would push it out of the viewport, expand leftward instead
   const submenuLeft = menu.x + 210 + 214 > window.innerWidth
 
   const openOcr = () => {

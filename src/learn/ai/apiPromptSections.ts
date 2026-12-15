@@ -1,11 +1,12 @@
 /**
- * 一位 role 的 **api 提示词**：role 层只有固定执行基座（node / memory / tmp / web / work / chat / agent / delivery / workflow
- * + see / ask / fetch / compact），
- * 另附一段 work 能力摘要（按 WORK_API_PLANES 派生，只用于判断该派什么活）。
+ * The **api prompt** for a role: the role layer only has the fixed execution base
+ * (node / memory / tmp / web / work / chat / agent / delivery / workflow + see / ask / fetch /
+ * compact), plus a work capability summary (derived from WORK_API_PLANES, used only to judge
+ * what work to dispatch).
  *
- * 领域 API、语法与工作流规程全部属于 work 层（见 workSystem）：role 只需要知道
- * `execute` 怎么调、work/chat 怎么用，以及 work 那边**有**什么；work 的具体签名
- * 不在 role 里展开。
+ * Domain APIs, syntax, and workflow rules all belong to the work layer (see workSystem): a role
+ * only needs to know how to call `execute`, how to use work/chat, and what work **has**; the
+ * concrete work signatures are not expanded in the role.
  */
 
 import { SANDBOX_API_CATALOG } from '../../agent/apiCatalog'
@@ -15,13 +16,13 @@ import { workApiDocKeysFor, NODE_PATH_NOTE } from './agentSharedPrefix'
 import { DELIVERY_LEDGER_GUIDE } from './guides'
 
 export interface ApiPromptParts {
-  /** 固定组速查（所有执行声部逐字节一致，紧跟共同基础前缀） */
+  /** Fixed-plane quick reference (byte-identical across all execution voices, right after the shared base prefix) */
   fixed: string
-  /** 非固定组速查 + 面注记；没有专属面时为空串 */
+  /** Non-fixed-plane quick reference + face annotation; empty string when no dedicated face */
   variable: string
 }
 
-/** role 层固定工具速查：所有 role 的 API 面一致，参数细节一律 __help 现查 */
+/** Role-layer fixed tool quick reference: every role shares the same API face; parameter details are looked up on demand via __help */
 export const ROLE_TOOL_CAPABILITIES_GUIDE = [
   '### 沙箱 API 速查（完整参数用 `api.<组>.<api>.__help()` 现查）',
   '- **顶层控制（`api.<name>`）**：',
@@ -46,7 +47,7 @@ export const ROLE_TOOL_CAPABILITIES_GUIDE = [
   '- **账的粒度**：role 账按当前一轮；work 的交付随 `host.send({ delivery })` 一并回传，转发 `deliveryFrom` 拿到的是整份累计快照。',
 ].join('\n')
 
-/** work 层的 api 两段：固定组 host/tmp/web + 按 role 派生的非固定组 */
+/** Two work-layer api parts: fixed host/tmp/web + per-role derived non-fixed planes */
 export function workApiPromptPartsFor(role: AgentProfileId): ApiPromptParts {
   const allow = workApiDocKeysFor(role)
   const doc = renderSplitApiDocumentation(allow, WORK_FIXED_PLANE, { variableConcise: true })
@@ -62,8 +63,9 @@ export function workApiPromptPartsFor(role: AgentProfileId): ApiPromptParts {
 }
 
 /**
- * 所有 Agent 共用的 work 执行基座：只包含 WORK_FIXED_PLANE 的固有 API。
- * 外部智能体不继承任何 role 的领域组，额外能力全部来自 profile 的外部配置。
+ * Work execution base shared by all Agents: only the built-in API of WORK_FIXED_PLANE.
+ * External agents do not inherit any role's domain planes; extra capabilities all come from the
+ * profile's external config.
  */
 export function sharedWorkApiPrompt(): string {
   const keys = new Set<string>([...WORK_FIXED_PLANE.groups, ...WORK_FIXED_PLANE.topLevel, 'core'])
@@ -71,11 +73,12 @@ export function sharedWorkApiPrompt(): string {
 }
 
 /**
- * role 眼里的 work 能力面：只列「work 沙箱持有、role 自己没有」的组与顶层函数。
- * 作用不是让 role 学签名，而是让它知道该派什么活，并且**不要直接调用**。
+ * The work capability face as seen by the role: lists only the planes and top-level functions
+ * the work sandbox holds and the role does not. The point is not for the role to learn
+ * signatures, but to know what work to dispatch and **not to call directly**.
  *
- * 口径与 WORK_API_PLANES 同源；tmp / host 是 work 的固定组、wait / see / ask / fetch 两组都有，
- * compact 只在 role 层，work 不承接压缩。
+ * Same source as WORK_API_PLANES; tmp / host are work fixed planes, wait / see / ask / fetch
+ * exist in both planes, and compact lives only in the role layer — work does not take compaction.
  */
 export function workDelegationSectionFor(role: AgentProfileId): string {
   const plane = WORK_API_PLANES[role]

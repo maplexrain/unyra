@@ -1,12 +1,16 @@
 /**
- * 运行时脚本·语义索引与查询段（原 browserRuntimeScript.ts 第 329–557 行原样搬运）。
+ * Runtime script · semantic index and query segment (ported verbatim from original
+ * browserRuntimeScript.ts lines 329–557).
  *
- * 职责：__agentIndex 紧凑语义索引（正文区折叠、列表折叠保护、shadow 内交互控件编号）；
- * __agentQuery 全局多选匹配查询；__agentWaitFor 智能等待目标元素或文本出现；
- * __agentEval 在访客页面上下文中受控求值。
+ * Responsibilities: __agentIndex compact semantic index (body area folding, list folding
+ * protection, numbering of interactive controls inside shadow DOM); __agentQuery global
+ * multi-match query; __agentWaitFor smart waiting for a target element or text to appear;
+ * __agentEval controlled evaluation in the guest page context.
  *
- * 纯搬运约定：片段内容与原文件对应行逐字节一致（含全部中文注释），由门面
- * src/learn/web/browserRuntimeScript.ts 按原拼接顺序组装，最终脚本不变。
+ * Pure-port convention: fragment content matches the corresponding lines of the original
+ * file byte-for-byte (including all source comments). The facade
+ * src/learn/web/browserRuntimeScript.ts assembles it in the original order, so the final
+ * script is unchanged.
  */
 
 export const RUNTIME_INDEXING = `

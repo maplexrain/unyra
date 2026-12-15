@@ -1,22 +1,26 @@
 /**
- * 超级文档能用的**主题变量名单**，以及「当前主题下这些变量的值」。
+ * The **theme variable list** available to super-docs, plus 'the values of these variables under the
+ * current theme'.
  *
- * 为什么名单是静态的：iframe（srcdoc）是一份独立文档，不继承父页面的自定义属性，
- * 而且沙箱（不给 allow-same-origin）让宿主也读不进它的 DOM——所以主题要在合成
- * srcDoc 时以 `:root{…}` 的形式**注入**，切主题时经 postMessage 推一份新的进去。
- * 注入总得列一份变量名；从 CSSOM 现数（document.styleSheets 里的 --* 属性）在
- * 打包版（file://）里会撞上跨源限制，靠不住。名单于是钉在这里，scripts 探针
- * 逐条比对 index.css（见 scripts/agent-ops.test.ts 的 themeTokensTests），
- * 主题里加减变量而忘了这里，探针当场变红。
+ * Why the list is static: the iframe (srcdoc) is an independent document that does not inherit the
+ * parent page's custom properties, and the sandbox (no allow-same-origin) keeps the host from reading
+ * its DOM — so the theme must be **injected** as a `:root{…}` block when composing srcDoc, and a
+ * fresh copy is pushed over postMessage on theme switch.
+ * An injection must list variable names; counting them live from CSSOM (the --* properties in
+ * document.styleSheets) hits cross-origin restrictions in the packaged build (file://) and is
+ * unreliable. The list is therefore pinned here; the scripts probe compares it line by line against
+ * index.css (see themeTokensTests in scripts/agent-ops.test.ts) — if variables are added or removed
+ * from the theme and this list is forgotten, the probe goes red on the spot.
  *
- * **值永远是活的**：themeCss() 每次调用都从 documentElement 现读——
- * getComputedStyle 按 :root[data-theme] 的层叠胜负给出当前主题的值，
- * 所以「生成时是浅色、现在切到深色」的超级文档会跟着变，而不是停在生成那一刻。
+ * **Values are always live**: themeCss() reads from documentElement on every call — getComputedStyle
+ * gives the current theme's value by the :root[data-theme] cascade winner, so a super-doc that was
+ * generated in light mode and now switched to dark follows along, rather than staying at the moment of
+ * generation.
  */
 
-/** 名单必须与 index.css 的 @theme（外加 :root 上的 --scrim）保持一致 */
+/** The list must match index.css's @theme (plus --scrim on :root) */
 export const THEME_VAR_NAMES: readonly string[] = [
-  // 纸与墨
+  // Paper and ink
   '--color-paper',
   '--color-paper-deep',
   '--color-card',
@@ -30,7 +34,7 @@ export const THEME_VAR_NAMES: readonly string[] = [
   '--color-line',
   '--color-line-strong',
   '--color-mask',
-  // 印章红与语义色
+  // Seal red and semantic colors
   '--color-seal',
   '--color-seal-deep',
   '--color-ok',
@@ -38,7 +42,7 @@ export const THEME_VAR_NAMES: readonly string[] = [
   '--color-ok-text',
   '--color-warn',
   '--color-warn-deep',
-  // 表面层级
+  // Surface elevation
   '--color-sunken',
   '--color-inset',
   '--color-elevated',
@@ -49,7 +53,7 @@ export const THEME_VAR_NAMES: readonly string[] = [
   '--color-bubble-agent',
   '--color-scroll',
   '--color-scroll-strong',
-  // 代码块语法高亮（scope → 令牌类型 → 这一组变量，见 src/syntax 与 index.css）
+  // Code block syntax highlighting (scope → token type → this group of variables; see src/syntax and index.css)
   '--color-code-comment',
   '--color-code-string',
   '--color-code-number',
@@ -62,23 +66,24 @@ export const THEME_VAR_NAMES: readonly string[] = [
   '--color-code-meta',
   '--color-code-punct',
   '--color-code-invalid',
-  // 注解调色板与荧光划线
+  // Annotation palette and highlighter marks
   '--color-anno-blue',
   '--color-anno-purple',
   '--color-anno-hl',
   '--color-anno-hl-hover',
   '--color-anno-note-hl',
   '--color-anno-note-hl-hover',
-  // 遮罩（模态/抽屉的压暗层）
+  // Scrim (dimmed overlay for modal / drawer)
   '--scrim',
-  // 字体
+  // Fonts
   '--font-sans',
   '--font-mono',
 ]
 
 /**
- * 当前主题下这些变量的一份 `:root{…}` 样式块；一样都读不到时回空串
- * （调用方就不注入——超级文档回落到自己的配色，不会更糟）。
+ * One `:root{…}` style block of these variables under the current theme; empty string when none can
+ * be read (the caller then does not inject — the super-doc falls back to its own palette, which is no
+ * worse).
  */
 export function themeCssBlock(): string {
   try {

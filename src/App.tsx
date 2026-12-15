@@ -36,38 +36,40 @@ import { pluginTheme } from './lib/pluginTheme'
 import PluginDialogHost from './components/plugins/PluginDialogHost'
 
 /**
- * 启动结果（用户列表 + 会话）由 main.tsx 读盘后传进来：
- * 磁盘是异步的，App 拿到的已经是「读完了」的状态（见 lib/boot.ts）。
+ * Startup result (user list + session) is passed in from main.tsx after disk read:
+ * disk is async, and what App receives is already the 'read-finished' state (see lib/boot.ts).
  */
 interface Props {
   boot: BootResult
 }
 
 export default function App({ boot }: Props) {
-  // 登录态与会话是状态（不是启动时的常量快照）：登录/登出都会改它。
+  // Sign-in state and session are state (not a constant snapshot at startup): signing in/out both change it.
   const [session, setSession] = useState<Session | null>(boot.session)
   const signedIn = session !== null
-  // 当前想去的路由。真正渲染哪个页面一律由 guardRoute 在渲染期裁决，
-  // 这样即便某处忘了走 navigate，未登录也绝不可能落到受保护的页面。
+  // The route the user currently wants. Which page actually renders is always adjudicated by guardRoute at render time,
+  // so even if some place forgets to go through navigate, an unauthenticated user can never land on a protected page.
   const [wanted, setWanted] = useState<Route>('learn')
   const route = guardRoute(signedIn, wanted)
   /**
-   * 更新确认弹窗。状态很薄：开不开这一件事，其余（有没有新版本、下没下完）
-   * 都由主进程推过来的更新状态说了算（见 lib/update）——这里再存一份迟早会不一致。
-   * 弹窗渲染在这一层而不是顶栏里：顶栏带 backdrop-blur，fixed 定位会被它捕获。
+   * Update confirmation dialog. The state is thin: only whether it's open; everything else (new version
+   * available, download finished) follows the update state pushed from the main process (see lib/update)
+   * — storing another copy here would drift sooner or later.
+   * The dialog renders at this layer rather than in the top bar: the top bar has backdrop-blur, which
+   * would capture a fixed-position overlay.
    */
   const [updateOpen, setUpdateOpen] = useState(false)
   /**
-   * 公告弹窗。与更新弹窗同一套路：状态只有「开不开」一件事，
-   * 内容与失败原因都在 lib/notice 的快照里（见 components/notice/NoticeDialog）。
+   * Notice dialog. Same approach as the update dialog: state holds only the open/closed bit;
+   * content and failure reason live in the lib/notice snapshot (see components/notice/NoticeDialog).
    */
   const [noticeOpen, setNoticeOpen] = useState(false)
-  /** 局域网互联弹窗（手机扫码直连与文件互传） */
+  /** LAN interlink dialog (phone QR-code direct connection and file sharing) */
   const [lanOpen, setLanOpen] = useState(false)
   const [toast, setToast] = useState<ToastData | null>(null)
   const [users, setUsers] = useState<User[]>(boot.users)
   const [activeUserId, setActiveUserId] = useState<string | null>(boot.session?.userId ?? null)
-  // 切换用户时自增，作为 LearnWorkspace 的 key，强制它按新作用域重新挂载
+  // Incremented on user switch, used as LearnWorkspace's key to force remount under the new scope
   const [userEpoch, setUserEpoch] = useState(0)
   const toastTimer = useRef<number | null>(null)
   const appearance = useAppearance()
@@ -75,8 +77,8 @@ export default function App({ boot }: Props) {
     appearance.theme === 'system'
       ? typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches
       : isDarkTheme(appearance.theme)
-  // 界面语言：根部订阅（切换时整树重渲染），并把变化推给主进程——
-  // 菜单与原生对话框说不了 React 的语言（见 electron/i18n）。桥断了就断：尽力而为。
+  // UI language: subscribed at the root (whole tree re-renders on switch), and the change is pushed to the main process —
+  // menus and native dialogs can't speak React's language (see electron/i18n). If the bridge breaks, so be it: best effort.
   useLocale()
   useEffect(() => {
     const native = window as unknown as { unyraNative?: { setUiLocale?: (l: string) => void }; mojiNative?: { setUiLocale?: (l: string) => void } }
@@ -87,17 +89,18 @@ export default function App({ boot }: Props) {
   }, [])
 
   /**
-   * 关窗询问：策略为「询问」时，主进程拦下关闭并发消息过来，这里弹对话框
-   * （见 lib/closeBehavior 与 electron/main.ts 的 attachCloseGuard）。
+   * Close confirmation: when the strategy is 'ask', the main process intercepts the close and sends a
+   * message over; the dialog pops here (see lib/closeBehavior and attachCloseGuard in electron/main.ts).
    *
-   * 订阅挂在 App 上而不是某个页面里：登录页也要能关窗，两条路由都得有这个对话框。
-   * 顺带读一次策略，把值装进模块缓存，设置面板打开时就能同步显示。
+   * The subscription hangs on App rather than a page: the login page must be able to close the window too,
+   * and both routes need this dialog. The strategy is also read once here, cached in module storage, so
+   * the settings panel can show it in sync when opened.
    */
   const [closeAsk, setCloseAsk] = useState(false)
-  // 启动打点：App 的第一次提交（此刻界面的骨架已经在 DOM 里了）
+  // Startup mark: App's first commit (the UI skeleton is already in the DOM at this point)
   useEffect(() => startupMark('r:app-commit'), [])
 
-  // 监听局域网互联弹窗事件（由 API 意图触发或顶栏触发）
+  // Listen for the LAN interlink dialog event (triggered by an API intent or the top bar)
   useEffect(() => {
     return subscribeLanQrModal((open) => {
       setLanOpen(open)
@@ -105,17 +108,19 @@ export default function App({ boot }: Props) {
   }, [])
 
   /**
-   * 公告：启动时读本机状态、取一次远程公告，再决定要不要**自动弹出**；
-   * 之后**每 5 分钟轮询一次**（见 lib/notice 的 startNoticePolling），
-   * 中途新到的公告会把顶栏那颗红点点亮。
+   * Notice: read the local state at startup, fetch the remote notice once, then decide whether to
+   * **auto-show** it; afterwards **poll every 5 minutes** (see startNoticePolling in lib/notice); a
+   * notice arriving mid-way lights up the top-bar red dot.
    *
-   * 三件事都交给 lib/notice：判定只有一处（shouldAutoShow），这里只负责「弹不弹」。
-   * 「更新后强制弹一次」靠**版本号比对**实现——装上新版本之后存档里的版本号必然对不上，
-   * 于是强制弹一次；弹完把版本号追平，之后完全按用户的设置走。**不重置用户的选择**
-   * （那会让用户发现自己的「不再自动弹出」被悄悄改回去了）。
+   * All three are handed to lib/notice: the decision lives in one place (shouldAutoShow); here only
+   * 'show or not' is handled. The 'force-show once after update' is done by **version comparison** —
+   * after installing a new version, the stored version inevitably mismatches, so it forces one show;
+   * after showing, the version is caught up, and afterwards it follows the user's settings exactly. The
+   * user's choice is **not reset** (that would make the user find their 'never auto-show' quietly
+   * changed back).
    *
-   * 全程静默失败：取不到公告（断网、地址错、格式不对）只是这次没有公告，
-   * 绝不影响应用的主要功能，因此这里连一句提示都不给。
+   * Everything fails silently: failing to fetch the notice (offline, wrong address, bad format) only
+   * means no notice this time; it never affects the app's main function, so not even a prompt is given.
    */
   useEffect(() => {
     let alive = true
@@ -124,7 +129,7 @@ export default function App({ boot }: Props) {
         if (alive && r.show) setNoticeOpen(true)
       })
       .catch((err: unknown) => console.warn('[notice] 启动时获取公告失败：', err))
-    // 启动那次取完就交给轮询接管（轮询自己会处理「同一时刻只飞一次」）
+    // The startup fetch hands over to polling afterwards (the poll itself handles 'only one in flight at a time')
     const stopPolling = startNoticePolling()
     return () => {
       alive = false
@@ -137,9 +142,9 @@ export default function App({ boot }: Props) {
   }, [])
 
   /**
-   * 拖进窗口的图片：浏览器的默认行为是「打开这个文件」，整个界面会被它替换掉。
-   * 全局挡下来，真正的落点交给聊天输入框自己处理（见 AgentPanel 的 onDrop）——
-   * 用户拖偏了也只是没反应，不会把应用弄成一张图片。
+   * Images dropped into the window: the browser's default is 'open this file', replacing the whole UI.
+   * Block it globally; the real drop target is handled by the chat input itself (see onDrop in
+   * AgentPanel) — an off-target drop just does nothing, rather than turning the app into an image.
    */
   useEffect(() => {
     const prevent = (e: DragEvent) => e.preventDefault()
@@ -164,27 +169,27 @@ export default function App({ boot }: Props) {
     toastTimer.current = window.setTimeout(() => setToast(null), action ? 5000 : 2400)
   }, [])
 
-  // 插件的 ui.toast 落到这里：插件 API 在装载期就构造好了，只有 React 树知道
-  // 当前这个 Toast 实例在哪。卸载时清空，避免热更新后还指着旧组件。
+  // Plugin ui.toast lands here: the plugin API is constructed at load time, and only the React tree knows
+  // where the current Toast instance is. Cleared on unmount so hot reload doesn't still point at the old component.
   useEffect(() => setPluginToastHost(showToast), [showToast])
 
-  // 插件只读事件：宿主就绪与主题切换都从这里广播，插件只能订阅。
+  // Plugin read-only events: host-ready and theme switch are broadcast from here; plugins can only subscribe.
   useEffect(() => {
     markPluginAppReady()
     return pluginTheme().subscribe(() => emitPluginEvent('theme:change', { mode: pluginTheme().mode }))
   }, [])
 
-  /* ---------- 用户 ---------- */
+  /* ---------- User ---------- */
 
   const handleCreateUser = useCallback(async (profile?: Partial<UserProfile>, apiKey?: string) => {
     const u = await userRepo().create(profile)
-    // 先把作用域切到新用户，再碰任何配置：AI 设置是「谁的配置」由当前 uid 决定，
-    // 顺序反了会把登录页填的 Key 写进上一位用户的 setting.yaml。
+    // Switch scope to the new user before touching any config: whose config the AI settings are is decided by the current uid,
+    // reversing the order would write the Key filled on the login page into the previous user's setting.yaml.
     await enterUserScope(u.id)
     //
-    // 登录页的 Key 是选填的：填了才按默认提供商（DeepSeek 官方）建一条配置，
-    // 并预置 deepseek-flash（1M 上下文、带视觉）；不填就什么都不建，
-    // 用户之后可以在设置里自己创建任意提供商。
+    // The login-page Key is optional: only when filled is a config created under the default provider (official DeepSeek),
+    // pre-seeded with deepseek-flash (1M context, vision); leave it empty and nothing is created,
+    // the user can later create any provider themselves in settings.
     const key = apiKey?.trim()
     if (key) {
       const cur = loadAiSettings()
@@ -216,14 +221,14 @@ export default function App({ boot }: Props) {
       if (!next) return
       setUsers(next.users)
       setActiveUserId(next.activeUserId)
-      // 删的是当前用户时，store 已把作用域切到剩下的第一个用户
+      // When deleting the current user, the store has already switched scope to the first remaining user
       if (wasActive) setUserEpoch((n) => n + 1)
     })
   }, [activeUserId])
 
-  /* ---------- 登录 / 登出 ---------- */
+  /* ---------- Sign in / out ---------- */
 
-  /** 登录：建立会话、设作用域、载入该用户的数据，再重挂载学习区 */
+  /** Sign in: establish the session, set scope, load that user's data, then remount the study area */
   const handleSignIn = useCallback(async (userId: string) => {
     const s = await sessionSignIn(userId)
     await enterUserScope(s.userId)
@@ -233,19 +238,20 @@ export default function App({ boot }: Props) {
     setWanted('learn')
   }, [])
 
-  /** 登出：清会话与作用域；学习数据已在切换前落盘（见 enterUserScope 前的 flush） */
+  /** Sign out: clear session and scope; study data was persisted before the switch (see the flush before enterUserScope) */
   const handleSignOut = useCallback(async () => {
     await sessionSignOut()
     await enterUserScope(null)
     setSession(null)
     setActiveUserId(null)
-    // 主动登出应回到干净的登录页，而不是被守卫拦下的样子
+    // A deliberate sign-out should return to a clean login page, not the look of being blocked by the guard
     setWanted('login')
   }, [])
 
   /**
-   * 换了用户数据目录：整份数据换了一套，用户列表与会话都要重新算。
-   * 新目录里可能没有当前用户，那时会退回登录页——这是对的，不是错误。
+   * User data directory changed: the whole dataset is a new one, so the user list and session must be
+   * recomputed. The new directory may not have the current user; then it falls back to the login page —
+   * that is correct, not an error.
    */
   const handleRootChanged = useCallback(async (dir?: string) => {
     const res = await switchRoot(dir)
@@ -258,13 +264,13 @@ export default function App({ boot }: Props) {
     return res
   }, [])
 
-  /* ---------- 视图 ---------- */
+  /* ---------- View ---------- */
 
   if (route === 'login') {
     return (
       <div className="relative flex h-full flex-col">
         <GlobalBackground customBg={appearance.customBg} isDark={isDark} />
-        {/* 无边框窗口没有系统标题栏：关闭叉号固定在窗口右上角 */}
+        {/* Frameless window has no system title bar: the close button is pinned to the top-right corner */}
         <div className="app-drag absolute right-0 top-0 z-30 flex items-center pr-1 pt-1">
           <WindowControls onlyClose />
         </div>
@@ -272,11 +278,11 @@ export default function App({ boot }: Props) {
           users={users}
           onSignIn={handleSignIn}
           onCreate={handleCreateUser}
-          // 被守卫拦下时（想去受保护页面但未登录）给一句说明
+          // Hint when blocked by the guard (wants a protected page but not signed in)
           hint={!signedIn && wanted !== 'login' ? t('请先登录后再使用') : undefined}
         />
         {closeAsk && <CloseDialog onDecide={handleCloseDecision} />}
-        {/* 公告在登录页也挂着：应用级的消息（新版发布、服务调整）与登没登录无关 */}
+        {/* The notice dialog hangs on the login page too: app-level messages (new release, service changes) are independent of sign-in */}
         {noticeOpen && <NoticeDialog onClose={() => setNoticeOpen(false)} />}
       {lanOpen && <LanConnectDialog open={lanOpen} onClose={() => setLanOpen(false)} onToast={showToast} />}
         <Toast toast={toast} onHide={() => setToast(null)} />
@@ -288,7 +294,7 @@ export default function App({ boot }: Props) {
     <>
       <GlobalBackground customBg={appearance.customBg} isDark={isDark} />
       <LearnWorkspace
-        // 换用户时重挂载：学习数据按作用域从本地重新载入
+        // Remount on user switch: study data reloads from local by scope
         key={`user-${userEpoch}`}
         user={activeUserRecord}
         users={users}
@@ -303,7 +309,7 @@ export default function App({ boot }: Props) {
         onOpenNotice={() => setNoticeOpen(true)}
         onOpenLan={() => setLanOpen(true)}
       />
-      {/* 群消息里 agent @用户：全局顶部推送，点击跳对应目标的智能体群聊 */}
+      {/* Agent @mentions in group messages: global top push; click jumps to the target agent group chat */}
       <GroupMentionPushHost
         userName={activeUserRecord ? displayName(activeUserRecord.profile, t('用户')) : undefined}
       />
@@ -312,11 +318,11 @@ export default function App({ boot }: Props) {
       {lanOpen && <LanConnectDialog open={lanOpen} onClose={() => setLanOpen(false)} onToast={showToast} />}
       {closeAsk && <CloseDialog onDecide={handleCloseDecision} />}
       <Toast toast={toast} onHide={() => setToast(null)} />
-      {/* 插件 ui.confirm / ui.prompt 的宿主；队列串行，避免多个插件互相盖框 */}
+      {/* Host for plugin ui.confirm / ui.prompt; queue serialized so plugins don't cover each other's dialogs */}
       <PluginDialogHost />
-      {/* 全局 Vim 冒号命令行 (Shift+:) */}
+      {/* Global Vim colon command line (Shift+:) */}
       <GlobalVimCommandBar />
-      {/* 独立可拖拽多功能计算器悬浮窗 */}
+      {/* Standalone draggable multi-function calculator floating window */}
       <CalculatorWindow />
     </>
   )

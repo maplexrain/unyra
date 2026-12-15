@@ -1,8 +1,9 @@
 /**
- * calculatorState: 全局悬浮计算器状态管理器。
+ * calculatorState: global floating calculator state manager.
  *
- * 管理计算器的展开/收起状态与当前运算模式（标准、科学、程序员），
- * 允许由 Vim 冒号命令（:calc）、顶部工具栏菜单（ToolsButton）及全局快捷操作共同调度。
+ * Tracks the calculator's expanded/collapsed state and current mode (standard, scientific,
+ * programmer); it can be dispatched by the Vim colon command (:calc), the top toolbar menu
+ * (ToolsButton), and global shortcuts.
  */
 
 export type CalculatorMode = 'standard' | 'scientific' | 'programmer'
@@ -24,7 +25,7 @@ function notify(): void {
     try {
       listener()
     } catch {
-      // 容错防崩
+      // Defensive guard against crashes
     }
   })
 }
@@ -40,7 +41,7 @@ export function subscribeCalculator(listener: () => void): () => void {
   }
 }
 
-/** 打开计算器，可选指定模式（如果不传则沿用上次模式） */
+/** Open the calculator, optionally specifying a mode (omitted = reuse the last mode) */
 export function openCalculator(mode?: CalculatorMode): void {
   currentState = {
     isOpen: true,
@@ -49,7 +50,7 @@ export function openCalculator(mode?: CalculatorMode): void {
   notify()
 }
 
-/** 关闭计算器 */
+/** Close the calculator */
 export function closeCalculator(): void {
   if (!currentState.isOpen) return
   currentState = {
@@ -59,7 +60,7 @@ export function closeCalculator(): void {
   notify()
 }
 
-/** 切换计算器展开/收起状态（如果打开且指定了不同模式，则切换模式） */
+/** Toggle the calculator's expanded/collapsed state (if open and a different mode is given, switch mode) */
 export function toggleCalculator(mode?: CalculatorMode): boolean {
   if (currentState.isOpen) {
     if (mode && mode !== currentState.mode) {
@@ -78,7 +79,7 @@ export function toggleCalculator(mode?: CalculatorMode): boolean {
   }
 }
 
-/** 切换计算器模式 */
+/** Switch the calculator mode */
 export function setCalculatorMode(mode: CalculatorMode): void {
   if (currentState.mode === mode) return
   currentState = {

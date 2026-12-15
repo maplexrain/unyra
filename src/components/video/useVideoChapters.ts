@@ -1,15 +1,16 @@
 /*
- * 这个文件负责：视频总结的**语义分段（chapters）**在进度条上的时刻匹配——
- * 悬停预览落在哪个分段之内（进度条预览下方显示那段标题的依据）。
- * 原样搬自 VideoPlayer.tsx 的 hoverChapter 推导（注释一并带走）。
- * 分段数据按选集 source 存（见 learn/video/summarize），这里只做时刻→分段的匹配。
+ * This file owns matching video-summary **semantic chapters** to moments on the progress bar —
+ * which chapter a hover preview falls into (the basis for showing that chapter's title below
+ * the progress bar preview). Moved over unchanged from the hoverChapter derivation in
+ * VideoPlayer.tsx (comments came with it). Chapter data is stored per episode source (see
+ * learn/video/summarize); this file only does moment → chapter matching.
  */
 
 import type { VideoChapter } from '../../learn/types'
 
 /*
- * 悬停时刻落在哪个分段之内（progress bar 预览下方的分段标题）：
- * startMs <= 悬停时刻 < 下一段的 startMs（最后一段到片尾）。
+ * Which chapter the hovered moment falls into (chapter title below the progress bar preview):
+ * startMs <= hovered moment < the next chapter's startMs (the last chapter runs to the end).
  */
 export function findHoverChapter(
   chapters: VideoChapter[] | null | undefined,

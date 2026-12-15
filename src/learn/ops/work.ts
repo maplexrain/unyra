@@ -1,6 +1,7 @@
 /**
- * role 的 work 管理面：直接委托给 agent/work 的 manager。
- * 单独成文件是为了让 agentOps 的接线与实现分层一致（learn/ops/* 只做装配）。
+ * Role work management surface: delegates directly to the agent/work manager.
+ * It lives in its own file so agentOps wiring stays layered with the implementation (learn/ops/*
+ * only does assembly).
  */
 import type { WorkSandboxApi } from '../../agent/roleWork/types'
 import type { WorkManager } from '../../agent/work/manager'

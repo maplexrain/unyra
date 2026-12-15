@@ -1,8 +1,10 @@
 /**
- * 探针分组：出题与考试、持久化函数与工作流、学习者画像（原文件第 6 节的出题入参，以及 method+sdoc / wf / userInfo）。
+ * Probe group: exam creation and taking, persistence functions and workflows, learner profile (section
+ * 6's exam input from the original file, plus method+sdoc / wf / userInfo).
  *
- * 这几段共用一类东西：一个假沙箱执行器 + 宿主侧的桩依赖，钉住「错了界面不会报错」的那些语义。
- * 共享 fixture（ok / NOW / childId / goalId / baseStore / harness / staticStore / fakeRunner）见 ./harness。
+ * These sections share one kind of setup: a fake sandbox runner plus host-side stub dependencies,
+ * pinning the semantics that don't error out in the UI when wrong. Shared fixtures (ok / NOW /
+ * childId / goalId / baseStore / harness / staticStore / fakeRunner) live in ./harness.
  */
 import type { LearnStore } from '../../src/learn/types'
 import type { Exam, ExamAttempt } from '../../src/learn/exam'
@@ -36,24 +38,28 @@ import {
   staticStore,
 } from './harness'
 
-/* ---------- 6. 出题入参（exam.create）与 body 的编译检查 ---------- */
+/* ---------- 6. Exam input (exam.create) and body compile checks ---------- */
 
 /**
- * 这一节钉的是同一次报障里的两个故障。
+ * This section pins two faults from the same incident report.
  *
- * 1. exam.create 对任何输入都回「题目格式不合法，请检查后重试」。根因不是校验写错，
- *    而是**题目写法从来没写在模型看得见的地方**：提示词里只有 exam.create({ title, kind, level, questions })，
- *    沙箱又没有 JSON Schema 级校验，模型只能猜（它猜了 55 次、19 种题型名、8 种选项写法）；
- *    而校验器把「题型不对」「缺字段」「答案对不上选项」等二十来种毛病压成同一句话，
- *    它连「该改哪里」都无从知道。fixtures/exam-real-questions.ts 就是那次的原始入参。
- * 2. 沙箱偶发报「await is only valid in async functions」。根因在括号计数：
- *    模型在函数体里写了注释 '// 1) 换节点…'，注释里那个 ) 被当成配对括号，
- *    「剥外层括号」于是放弃，补 async 的一步把 async 插到了整段最前面
- *    （'async ((api)=>{…})' 是「调用一个叫 async 的函数」，箭头自己仍是非 async），
- *    归一化整体作废、原文交给沙箱，报错行号还指向沙箱自己的包装代码——模型看不出该改什么。
+ * 1. exam.create replied 'invalid question format, please check and retry' to every input. The root
+ *    cause was not a wrong validator: the question shape was never written where the model could see
+ *    it. The prompt only had exam.create({ title, kind, level, questions }), and the sandbox has no
+ *    JSON Schema-level validation, so the model guessed (it tried 55 times, 19 question-type names,
+ *    8 option spellings); the validator compressed twenty-odd faults ('wrong question type', 'missing
+ *    field', 'answer doesn't match options'...) into one sentence, leaving it no way to know what to
+ *    change. fixtures/exam-real-questions.ts holds the original input from that time.
+ * 2. The sandbox occasionally reported 'await is only valid in async functions'. The root cause was
+ *    parenthesis counting: the model wrote a comment '// 1) switch node…' in the function body, and the
+ *    ) in that comment was treated as a matching paren, so 'strip outer parens' gave up, and the
+ *    async-adding step inserted async at the very front ('async ((api)=>{…})' reads as calling a
+ *    function named async; the arrow itself stays non-async). Normalization failed wholesale, the raw
+ *    source went to the sandbox, and the reported line number pointed at the sandbox's own wrapper —
+ *    the model couldn't tell what to fix.
  */
 export async function examTests() {
-  /* 1) 真实那份入参必须全部认下来 */
+  /* 1) The real input must all be accepted */
   const real = parseQuestions(REAL_EXAM_QUESTIONS)
   ok(real.ok, '真实运行里那份入参现在能解析（旧实现一律回「题目格式不合法」）', real.ok ? '' : real.message)
   if (real.ok) {
@@ -76,7 +82,7 @@ export async function examTests() {
     )
   }
 
-  /* 2) 驳回时必须点明「第几题、哪个字段、该写成什么」——这是那次故障的核心 */
+  /* 2) Rejection must name 'which question, which field, what it should look like' — the core of that fault */
   const bad: Array<[string, unknown]> = [
     ['没给 questions', undefined],
     ['空数组', []],
@@ -110,7 +116,7 @@ export async function examTests() {
     messages.filter((m) => !m.startsWith('第 1 题')),
   )
 
-  /* 3) 意图唯一的写法一律认下来（不逼模型改） */
+  /* 3) All uniquely spelled intents are accepted (no forcing the model to rewrite) */
   const t1 = parseQuestions([{ type: '单选题', question: 'x', options: ['A. 甲', 'B. 乙'], answer: '甲' }])
   ok(
     t1.ok && t1.questions[0].type === 'single' && t1.questions[0].answer?.join() === 'A' && t1.questions[0].options?.[0].text === '甲',
@@ -134,7 +140,7 @@ export async function examTests() {
   const t9 = parseQuestions([{ type: 'multiple', stem: 'x', options: ['甲', '乙', '丙'], answer: 'A、B' }])
   ok(t9.ok && t9.questions[0].answer?.join() === 'A,B', '多选答案用顿号连写也认', t9)
 
-  /* 3.5) 带图的题：image 是完整 SVG 源码，入库前消毒（script / 事件属性 / foreignObject 剥掉） */
+  /* 3.5) Questions with images: image is full SVG source, sanitized before storage (script / event attributes / foreignObject stripped) */
   const fig = parseQuestions([
     {
       type: 'single',
@@ -157,7 +163,7 @@ export async function examTests() {
   const badFig = parseQuestions([{ type: 'single', stem: 'x', image: '<div>不是 svg</div>', options: ['a', 'b'], answer: 'A' }])
   ok(!badFig.ok, 'image 里没有 <svg> 要驳回并指路', badFig.ok ? '' : badFig.message)
 
-  /* 3.6) 插图自检的修复写回（V4 view 的 replaceQuestionImages）：只动指定试卷的指定题 */
+  /* 3.6) Image self-check fix write-back (V4 view's replaceQuestionImages): only the specified question in the specified paper */
   const examWithQuestion = (qid: string) => ({
     id: 'ex-fix', nodeId: childId, goalId, title: 't', kind: 'quiz', level: 'easy', minutes: 0,
     questions: [{ id: qid, type: 'single', stem: 's', points: 1 }], createdAt: 0, attempts: [],
@@ -179,7 +185,7 @@ export async function examTests() {
   const noExam = baseStore()
   const missing = replaceQuestionImages(noExam, 'ex-missing', { q1: '<svg/>' })
   ok(missing === noExam, '找不到试卷时原样返回', getNodesByKind(missing, 'exam').length)
-  /* 4) 工具层：直接把数组当入参传给 exam.create，不能被 asRecord 悄悄变成「没有 questions」 */
+  /* 4) Tool layer: pass the array straight to exam.create; it must not be silently turned into 'no questions' by asRecord */
   const captured: Array<Record<string, unknown>> = []
   const stub = createExecuteTool({
     nodeId: () => childId,
@@ -206,15 +212,15 @@ export async function examTests() {
   )
   ok(bare.ok, '读卷这一路真的走通了', bare.content.slice(0, 160))
 
-  /* 4b) 读永远是读：没有卷子也是一种答案，不该进「没有生效」那份清单 */
+  /* 4b) Reads are always reads: no paper is itself an answer, it must not go into the 'had no effect' list */
   const readOk = await stub.run(
     { description: '看卷', body: '((api)=>{ return await api.exam.read() })' },
     { nodeId: childId, goalId },
   )
   ok(readOk.ok && !readOk.content.includes('没有生效'), 'exam.read 拿到内容时不算失败', readOk.content.slice(0, 160))
 
-  /* 4c) 写失败：试卷已迁到 files，node.create 必须拒绝并给出可照做的迁移指引。
-     用真 ops 的 harness（stub 的节点通道关着，接不了 create）。 */
+  /* 4c) Write failure: papers migrated to files, node.create must reject and give actionable migration
+       guidance. Uses the real ops harness (the stub node channel is closed and can't take create). */
   const h = harness(baseStore(), childId)
   const badCreate = await h.run(
     "((api)=>{ return await api.node.create({ kind: 'exam', title: '坏卷', parentId: '" + childId + "', data: { questions: [] } }) })",
@@ -228,10 +234,10 @@ export async function examTests() {
     badCreate.content.slice(0, 240),
   )
   ok(badCreate.content.includes('不要用 try/catch'), '明说写失败不抛异常：别拿 try/catch 判断成败', badCreate.content.slice(0, 400))
-  // 被驳回的那份没进 store（不留下半份卷子）
+  // The rejected paper never enters the store (no half-paper left behind)
   ok(!JSON.stringify(getNodesByKind(h.store(), 'exam')).includes('坏卷'), '被驳回的那一份根本没有进到宿主（不会留下半份卷子）')
 
-  /* 4d) exam.delete：作废走宿主；能不能删的判据在 examDeleteBlock */
+  /* 4d) exam.delete: invalidation goes through the host; the can-delete criterion lives in examDeleteBlock */
   const del = await stub.run({ description: '删除', body: '((api)=>{ return await api.exam.delete() })' }, { nodeId: childId, goalId })
   ok(del.ok && del.content.includes('已删除'), 'exam.delete 走到宿主', del.content.slice(0, 160))
   const delId = await stub.run({ description: '删除', body: '((api)=>{ return await api.exam.delete({ id: "e9" }) })' }, { nodeId: childId, goalId })
@@ -243,11 +249,13 @@ export async function examTests() {
   ok(explainCall.ok && explainCall.content.includes('已讲解'), 'exam.explain 走到宿主', explainCall.content.slice(0, 160))
 
   /*
-   * 4e) 什么样的一份试卷能被 **Agent** 删掉——判据是「一次都没考过」。
+   * 4e) What a paper can be deleted by the **Agent** on — the criterion is 'never taken once'.
    *
-   * 考过的卷子不是题目，而是学习记录（作答、输入顺序、单题耗时、切屏、判分、错题讲解），
-   * 该不该连坐由用户在试卷列表里决定（那里有警告与二次确认）。这条判据被抽成纯函数
-   * 就是为了能在这里一条条钉住：它是「不许删用户的东西」那条规矩，靠提示词提醒模型是不够的。
+   * A taken paper is no longer a set of questions but a learning record (answers, input order,
+   * per-question time, screen switches, grading, wrong-question explanations); whether to wipe it goes
+   * to the user in the paper list (with warning and second confirmation). This criterion was extracted
+   * as a pure function precisely so it can be pinned one by one here: it embodies the 'don't delete the
+   * user's stuff' rule, and a prompt reminder to the model isn't enough.
    */
   const draft: Exam = {
     id: 'e1', nodeId: childId, goalId, title: '临时卷', kind: 'quiz', level: 'easy', minutes: 0,
@@ -272,9 +280,10 @@ export async function examTests() {
   )
 
   /*
-   * 4f) exam.read 的负载：六种状态各说什么话
-   * （none / unattempted / ongoing / submitted / graded / abandoned）。
-   * 「一份都没有」这一支正是原来被判成调用失败的那一支——它必须是一条正经答案。
+   * 4f) exam.read payload: what each of the six states says
+   * (none / unattempted / ongoing / submitted / graded / abandoned).
+   * The 'none at all' branch is the one originally misjudged as a call failure — it must be a proper
+   * answer.
    */
   const nonePayload = JSON.parse(examReadPayload({ exams: [], childNodes: [] }))
   ok(
@@ -303,7 +312,7 @@ export async function examTests() {
   ok(freshPayload.questions[0].userAnswer === undefined, '还没考过就不给作答（那是空的，不是「答了空」）')
   ok(freshPayload.gradingNote === undefined, '还没交卷就不给「逐题讲解」那套要求')
 
-  // 大卷默认分页：50 题不再一次顶满上下文，页尾给出下一页的 offset
+  // Large papers paginate by default: 50 questions no longer flood the context at once; the page tail gives the next page's offset
   const manyExam: Exam = {
     ...draft,
     questions: Array.from({ length: 35 }, (_, i) => ({ ...draft.questions[0], id: 'q' + (i + 1), stem: '第 ' + (i + 1) + ' 题' })),
@@ -344,9 +353,9 @@ export async function examTests() {
     ...running,
     status: 'submitted',
     endedAt: NOW + 90_000,
-    // 最终答案与流水同源（真跑的时候由 recordInput 一起维护，这里手写也要保持一致）
+    // Final answer shares a source with the transcript (in a real run recordInput keeps both together; hand-written here must match too)
     answers: [{ questionId: 'q1', value: ['false'] }],
-    // 超时 30 秒、切出去一次 12 秒、最后那一笔是超时后答的
+    // 30s timeout, one 12s screen-out, the last entry answered after the timeout
     overtimeMs: 30_000,
     blurs: [{ start: NOW + 10_000, ms: 12_000 }],
     inputs: [
@@ -423,9 +432,10 @@ export async function examTests() {
   ok(abandonedPayload.score === '0/1', '放弃就是 0 分', abandonedPayload.score)
 
   /*
-   * 4g) 阶段的翻译层（makeExamTool）：**读永远成功、写才看阶段**。
-   * 这一层原先内联在 useAgent 里，Node 探针够不着——而「看看有没有卷子」被判成
-   * 一次调用失败的事故正出在这里。抽出来就是为了能这样一条条钉住。
+   * 4g) Stage translation layer (makeExamTool): **reads always succeed, writes check the stage**.
+   * This layer used to be inline in useAgent, unreachable by the Node probe — and the incident where
+   * 'check whether a paper exists' was misjudged as a call failure happened right there. It was
+   * extracted so it can be pinned one by one like this.
    */
   const seen: string[] = []
   const examDeps = (stage: 'idle' | 'grading'): ExamToolDeps => ({
@@ -460,7 +470,7 @@ export async function examTests() {
   ok(grading.remove({}).ok === false, '有待收尾的考试时不让人删卷子（先做完）')
   ok(seen.includes('create'), '被放行的动作真的走到了宿主', seen)
 
-  /* 5) body 的编译检查：注释里的括号骗不过括号计数 */
+  /* 5) Body compile checks: parentheses in comments don't fool the paren counter */
   const withComment =
     '((api)=>{\n' +
     '  // 1) 换节点再试一次（上级目标根）\n' +
@@ -476,14 +486,14 @@ export async function examTests() {
   ok(compileBody('((api)=>{ return 1 })();').ok, '结尾的分号与自调用括号被摘掉')
   ok(compileBody('((api)=>{ return 1 })(api)').ok, '(api) 自调用也摘掉——留着它沙箱会给模型函数传 undefined')
   ok(normalizeBody('async (api) => { return 1 }') === 'async (api) => { return 1 }', '已经写了 async 的原样不动')
-  // 语句体兜底（2026-10-24）：直接写一段语句不再被形状拒绝——包一层匿名 async 箭头照跑
+  // Statement body fallback (2026-10-24): a bare statement sequence is no longer rejected by shape — wrapped in an anonymous async arrow, it still runs
   const stmt = compileBody('const x = 1; return x')
   ok(stmt.ok && stmt.body.startsWith('(async (api) => {'), '语句片段包一层匿名箭头照跑（return 由模型自己写）', stmt.ok ? stmt.body : 'no')
   ok(!compileBody('const r = (').ok, '真语法错照旧在宿主挡住')
   const inner = compileBody('((api)=>{ const f = () => { return await api.node.list() }; return f })')
   ok(!inner.ok && inner.content.includes('await') && inner.content.includes('非 async'), '内层非 async 函数里的 await 被点出来（旧实现只在沙箱里报一句无指向的语法错）', inner.content)
 
-  /* 6) 端到端：那条真实触发过语法错的写法，现在必须跑通 */
+  /* 6) End to end: the spelling that really triggered a syntax error must now run through */
   const run = await stub.run(
     { description: '换上级节点再试一次', body: withComment },
     { nodeId: childId, goalId },
@@ -492,15 +502,16 @@ export async function examTests() {
 }
 
 /**
- * method.* 与 sdoc.* 的行为（名单检查在 apiNameTests 里，这里钉语义）：
- * - method：create 建的函数能被 call 执行（且函数体里真的拿得到 api）、同名覆盖、
- *   编译不过当场被拒、delete 之后 call 明确报「没有这个函数」；
- * - sdoc：write 建、同名覆盖、read 取回原文、delete 删掉。
- * 这些都是「错了不报错、只是用户点按钮没反应」的事，必须钉住。
+ * Behavior of method.* and sdoc.* (list checks live in apiNameTests; semantics are pinned here):
+ * - method: a function created by create can be executed by call (and the body actually gets the api),
+ *   same-name overwrite, compile failure rejected outright, after delete call clearly reports 'no such
+ *   function';
+ * - sdoc: write creates, same-name overwrite, read fetches the raw source, delete removes it.
+ * These are all 'no error, just the user clicking a button with no response' issues and must be pinned.
  */
 export async function methodAndSdocTests() {
   const h = harness(baseStore(), childId)
-  // 先写一篇已知的文档，method 函数读它来算句号——结果可预言（3 个「。」）
+  // First write a known document; the method function reads it to count periods — result is predictable (3 '。')
   const listReply = await h.run("((api)=>{ return await api.node.list() })")
   const seedUuid = JSON.parse(listReply.content.slice(0, listReply.content.indexOf('\n本次调用'))).nodes.find((n) => n.title === '极限').id
   const seed = await h.run("((api)=>{ return await api.node.update(" + JSON.stringify(seedUuid) + ", { data: { teaching: '一。二。三。' } }) })")
@@ -529,7 +540,7 @@ export async function methodAndSdocTests() {
   const missing = await h.run('((api)=>{ return await api.method.call("数句号") })')
   ok(!missing.ok && missing.content.includes('没有叫'), '删掉之后 call 明确说没有这个函数', missing.content.slice(0, 160))
 
-  // 超级文档 / 课堂已迁出节点宇宙：node.create 必须给出「写文件再建 file 节点」的迁移指引
+  // Super-doc / class migrated out of the node universe: node.create must give 'write file then create file node' migration guidance
   const sdocRejected = await h.run("((api)=>{ return await api.node.create({ kind: 'superdoc', title: '句号器', parentId: '" + childId + "', data: { html: '<p>空</p>' } }) })")
   ok(
     !sdocRejected.ok && sdocRejected.content.includes('.html + file 节点'),
@@ -537,7 +548,7 @@ export async function methodAndSdocTests() {
     sdocRejected.content.slice(0, 160),
   )
 
-  /* 落盘往返：文件节点进节点 meta、method 进目标目录的 method.json，重启后都得还在 */
+  /* Persistence round-trip: file nodes go into node meta, method goes into the target directory's method.json; both must still be there after restart */
   const roundTrip = await (async () => {
     let s = h.store()
     const w = createNodeInStore(s, {
@@ -574,18 +585,20 @@ export async function methodAndSdocTests() {
 }
 
 /**
- * wf.* 的行为（名单检查在 apiNameTests 里，这里钉语义）：
- * - create 登记（缺省目标级，tier:'global' 落全局）、list 三级都能看到、同名覆盖、
- *   删掉之后明确报「没有」、内置的删不掉；
- * - 落盘往返：目标级随 workflow.json、全局随 state.json，重启读回都得还在。
- * 与 method.* 一样，这些都是「错了界面不会报错」的事——agent 建的工作流悄悄丢了，
- * 用户下次触发只会一头雾水。
+ * wf.* behavior (list checks live in apiNameTests; semantics are pinned here):
+ * - create registers (default target tier, tier:'global' lands globally), list sees all three tiers,
+ *   same-name overwrite, after delete clearly reports 'absent', built-ins can't be deleted;
+ * - persistence round-trip: target tier follows workflow.json, global follows state.json; both must
+ *   read back after restart.
+ * Like method.*, these are 'no UI error' issues — an agent-created workflow quietly lost, and the user
+ * next trigger would be confused.
  */
 /**
- * 新工作流 / task 行为探针。
+ * New workflow / task behavior probes.
  *
- * 这里守的是两件界面看不出来的事：role 只能读工作流定义，不能在沙箱里创建 / 触发；
- * work 的 task 按 index 增删改，未全部完成时 submit 必须被拒，force 才能提交。
+ * This guards two things invisible in the UI: role can only read workflow definitions, not create /
+ * trigger in the sandbox; the work's task adds/removes/edits by index, and submit must be rejected
+ * unless all are completed, unless force is used.
  */
 export async function workflowTests() {
   const h = harness(baseStore(), childId)
@@ -614,13 +627,16 @@ export async function workflowTests() {
 }
 
 /**
- * 学习者画像（userInfo.*）的行为。
+ * Behavior of the learner profile (userInfo.*).
  *
- * 这一段守的是三件**界面看不出来**的事：
- * 1. 头像绝不出去——它是一条 data URL，漏一次就是几十万字符的上下文，而且模型也不该看它；
- * 2. update 是增量的：写 education 不能把 nickname 抹掉（那是「整份重写」的经典事故）；
- * 3. 写不进去的值要说清楚，且**不因为一个字段不合法就整单丢掉**——
- *    导师看到 skipped 才知道换个问法，否则它会以为画像已经补齐了。
+ * This section guards three things **invisible in the UI**:
+ * 1. The avatar never leaves — it is a data URL, leaking once means hundreds of thousands of context
+ *    characters, and the model shouldn't see it either;
+ * 2. update is incremental: writing education must not wipe nickname (the classic 'full rewrite'
+ *    incident);
+ * 3. Values that can't be written must be explained, and **a single invalid field must not drop the
+ *    whole request** — only seeing skipped does the tutor know to rephrase; otherwise it assumes the
+ *    profile is already filled in.
  */
 export async function userInfoTests() {
   let profile: UserProfile = {
@@ -654,39 +670,39 @@ export async function userInfoTests() {
   const tool = mk(true)
   const run = (body: string) => tool.run({ description: '画像', body }, { nodeId: childId, goalId })
 
-  // 1) get：给模型的那份不含头像，缺什么也说得明白
+  // 1) get: the copy for the model excludes the avatar, and missing things are stated clearly
   const g = await run('((api)=>{ return await api.userInfo.get() })')
   ok(g.ok && g.content.includes('本机用户'), 'userInfo.get() 读得到画像', g.content.slice(0, 160))
   ok(!g.content.includes('data:image') && !g.content.includes('avatar'), '头像不出门（data URL 不进上下文）')
   ok(g.content.includes('"missing"') && g.content.includes('education'), 'get 里点出了还没填的字段')
 
-  // 2) update：增量 + 归一
+  // 2) update: incremental + normalization
   const u1 = await run("((api)=>{ return await api.userInfo.update({ education: '本科', age: '35' }) })")
   ok(profile.education === '本科' && profile.age === 35, 'update 写进了两个字段（年龄折成数字）', { e: profile.education, a: profile.age })
   ok(profile.nickname === '本机用户', '没提到的字段原样保留（不是整份重写）')
   ok(u1.content.includes('本科') && !u1.content.includes('data:image'), 'update 的回执里也没有头像')
 
-  // 3) 半对半错：能写的照写，写不进去的逐条说明
+  // 3) Half right, half wrong: write what can be written, explain each rejected value
   const u2 = await run("((api)=>{ return await api.userInfo.update({ gender: '保密', skills: 'Python', 身高: 180 }) })")
   ok(u2.ok && profile.gender === 'undisclosed', "性别「保密」折成 undisclosed", profile.gender)
   ok(profile.skills === 'Python', '同一单里合法的字段照写不误')
   ok(u2.content.includes('身高') && u2.content.includes('认不出的字段名'), '认不出的字段名单独回报（不是整单失败）', u2.content.slice(0, 200))
 
-  // 4) 越界与全错：一个都写不进去时才算失败，且要说清可写字段
+  // 4) Out of range and all wrong: failure only when nothing can be written, and writable fields are stated
   const u3 = await run('((api)=>{ return await api.userInfo.update({ age: 500 }) })')
   ok(!u3.ok && profile.age === 35, '越界年龄被拒，原值不动', profile.age)
   const u4 = await run('((api)=>{ return await api.userInfo.update({}) })')
   ok(!u4.ok && u4.content.includes('nickname'), '空补丁被拒，并列出可写字段', u4.content.slice(0, 200))
   ok(writes.length === 2, '被拒的那两次一个字节都没写盘', writes.length)
 
-  // 5) 超长文本：截断要说明（上限只有存储层那一份，这里不另抄一份常量）
+  // 5) Overlong text: truncation must be noted (the limit lives only in the storage layer; no constant copied here)
   const long = 'x'.repeat(500)
   const u5 = await run('((api)=>{ return await api.userInfo.update({ skills: "' + long + '" }) })')
   ok(u5.ok && profile.skills.length === 400, '超长文本按存储层的上限截断', profile.skills.length)
   ok(u5.content.includes('400'), '截断这件事在回执里说清楚了', u5.content.slice(0, 240))
 
-  // 6) 题目上标 userInfo：字段名当场校验。写错就必须当场拒——
-  //    悄悄忽略的后果是「导师以为问到了，画像里一直是空的」，下一轮还会再问一遍
+  // 6) userInfo declared on a question: field names are validated up front. A wrong name must be rejected outright —
+  //    silently ignoring it means 'the tutor thinks it asked, but the profile stays empty', and it asks again next round
   const good = normalizeAskForm({ questions: [{ type: 'short', prompt: '你的专业是什么？', userInfo: 'major' }] })
   ok(good.ok && good.form.questions[0]?.userInfo === 'major', 'ask 题目上的 userInfo 被保留下来')
   const plain = normalizeAskForm({ questions: [{ type: 'short', prompt: '随便聊聊' }] })
@@ -694,7 +710,7 @@ export async function userInfoTests() {
   const typo = normalizeAskForm({ questions: [{ type: 'short', prompt: '身高多少？', userInfo: '身高' }] })
   ok(!typo.ok && typo.content.includes('education'), 'userInfo 写了不存在的字段：当场拒绝并列出可写字段', typo.ok ? '' : typo.content.slice(0, 200))
 
-  // 7) 没注入就没有这一组——与 exam / tmp 同一条规矩
+  // 7) Without injection there is no such group — same rule as exam / tmp
   const bare = mk(false)
   const r = await bare.run({ description: '画像', body: '((api)=>{ return await api.userInfo.get() })' }, { nodeId: childId, goalId })
   ok(r.content.includes('沙箱里没有这个 api'), '没注入 userInfo 时它确实不存在', r.content.slice(0, 120))

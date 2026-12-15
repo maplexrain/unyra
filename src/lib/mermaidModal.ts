@@ -1,20 +1,20 @@
 import { t } from '../i18n'
 
 /**
- * 全局 Mermaid 图表全屏交互浮窗：
- * 支持鼠标滚轮缩放、鼠标按住拖拽平移、右上角比例控制与重置，点击空白处或 Esc 退出。
- * 遵循严格直角规范（rounded-none）。
+ * Global fullscreen interactive Mermaid chart overlay:
+ * supports mouse-wheel zoom, drag-to-pan, ratio controls and reset in the top-right; exit by
+ * clicking blank area or Esc. Follows strict square corners (rounded-none).
  */
 
 let activeCleanup: (() => void) | null = null
 
 export function openMermaidModal(svgHtml: string): void {
-  // 如果已有打开的浮窗，先关掉
+  // If an overlay is already open, close it first
   if (activeCleanup) {
     activeCleanup()
   }
 
-  // 1. 创建顶层容器
+  // 1. Create the top-level container
   const modal = document.createElement('div')
   modal.className =
     'moji-mermaid-modal fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-xs select-none'
@@ -23,7 +23,7 @@ export function openMermaidModal(svgHtml: string): void {
   modal.setAttribute('aria-modal', 'true')
   modal.setAttribute('aria-label', t('查看图表完整视图'))
 
-  // 2. 状态变量
+  // 2. State variables
   let translateX = 0
   let translateY = 0
   let isDragging = false
@@ -33,7 +33,7 @@ export function openMermaidModal(svgHtml: string): void {
   let startTranslateY = 0
   let hasMoved = false
 
-  // 3. 构建内部结构
+  // 3. Build the inner structure
   modal.innerHTML = `
     <div class="moji-mermaid-viewport absolute inset-0 flex items-center justify-center overflow-hidden cursor-grab active:cursor-grabbing">
       <div class="moji-mermaid-canvas inline-block transition-transform duration-75 origin-center will-change-transform">
@@ -70,7 +70,7 @@ export function openMermaidModal(svgHtml: string): void {
   const resetBtn = modal.querySelector<HTMLElement>('.moji-mermaid-btn-reset')!
   const closeBtn = modal.querySelector<HTMLElement>('.moji-mermaid-btn-close')!
 
-  // 4. 解析固有自然尺寸并赋给 SVG，彻底解决 inline-block + width:100% 塌缩为 300px 的异常尺寸问题
+  // 4. Parse the intrinsic natural size and assign to the SVG, fixing the inline-block + width:100% collapse to a 300px broken size
   const svgEl = canvas.querySelector('svg')
   let naturalWidth = 0
   let naturalHeight = 0
@@ -113,7 +113,7 @@ export function openMermaidModal(svgHtml: string): void {
     svgEl.style.pointerEvents = 'auto'
   }
 
-  // 5. 根据全屏视口计算最佳自适应初始缩放比例（居中自适应展示，防止图表偏小）
+  // 5. Compute the best adaptive initial zoom from the fullscreen viewport (centered fit, so the chart does not render too small)
   const vw = typeof window !== 'undefined' ? (window.innerWidth || 1024) : 1024
   const vh = typeof window !== 'undefined' ? (window.innerHeight || 768) : 768
   const availW = Math.max(300, vw - 120)
@@ -122,7 +122,7 @@ export function openMermaidModal(svgHtml: string): void {
   let autoFitScale = 1.0
   if (naturalWidth > 0 && naturalHeight > 0) {
     const fit = Math.min(availW / naturalWidth, availH / naturalHeight)
-    // 保证清晰舒适可视，小图表放大（最高 2.5x），大图表缩放至完全可视（最低 0.2x）
+    // Keep it clear and comfortable: enlarge small charts (up to 2.5x), shrink large charts to fit fully (down to 0.2x)
     autoFitScale = Math.max(0.2, Math.min(fit, 2.5))
     autoFitScale = Math.round(autoFitScale * 100) / 100
   }
@@ -140,7 +140,7 @@ export function openMermaidModal(svgHtml: string): void {
   }
 
   const resetView = () => {
-    // 如果当前已是自适应比例且不等于 1.0，则切到 100%；否则恢复自适应比例
+    // If the current fit ratio is not 1.0, switch to 100%; otherwise restore the fit ratio
     if (Math.abs(scale - autoFitScale) < 0.05 && autoFitScale !== 1.0) {
       scale = 1.0
     } else {
@@ -151,10 +151,10 @@ export function openMermaidModal(svgHtml: string): void {
     updateTransform()
   }
 
-  // 初始化应用初始位置与比例
+  // Initialize the initial position and scale
   updateTransform()
 
-  // 缩放按钮
+  // Zoom buttons
   zoomInBtn.onclick = (e) => {
     e.stopPropagation()
     setScaleClamped(scale * 1.2)
@@ -177,7 +177,7 @@ export function openMermaidModal(svgHtml: string): void {
     resetView()
   }
 
-  // 关闭流程
+  // Close flow
   const close = () => {
     if (activeCleanup) {
       activeCleanup()
@@ -189,7 +189,7 @@ export function openMermaidModal(svgHtml: string): void {
     close()
   }
 
-  // 滚轮缩放
+  // Wheel zoom
   const onWheel = (e: WheelEvent) => {
     e.preventDefault()
     const factor = e.deltaY < 0 ? 1.14 : 0.87
@@ -197,10 +197,10 @@ export function openMermaidModal(svgHtml: string): void {
   }
   viewport.addEventListener('wheel', onWheel, { passive: false })
 
-  // 拖拽平移
+  // Drag to pan
   const onPointerDown = (e: PointerEvent) => {
     if (e.button !== 0) return
-    // 点击的是工具栏内部则忽略拖拽
+    // Ignore dragging when the click is inside the toolbar
     if ((e.target as HTMLElement).closest('.moji-mermaid-toolbar')) return
 
     isDragging = true
@@ -231,7 +231,7 @@ export function openMermaidModal(svgHtml: string): void {
       viewport.releasePointerCapture(e.pointerId)
     } catch {}
 
-    // 如果未产生拖拽移动，且点击落在空白区域，退出浮窗
+    // If no drag movement occurred and the click landed on blank area, exit the overlay
     if (!hasMoved) {
       const target = e.target as HTMLElement
       if (target === viewport || target === modal || (!svgEl?.contains(target) && !target.closest('.moji-mermaid-toolbar'))) {
@@ -245,7 +245,7 @@ export function openMermaidModal(svgHtml: string): void {
   viewport.addEventListener('pointerup', onPointerUp)
   viewport.addEventListener('pointercancel', onPointerUp)
 
-  // 键盘快捷键 (Esc 退出)
+  // Keyboard shortcut (Esc to exit)
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Escape') {
       e.preventDefault()

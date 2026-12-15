@@ -1,9 +1,11 @@
 /*
- * 本文件负责：考试窗口的**开考指引台**（intro 阶段那一屏）——卷面属性、紧凑 4 项指标条、
- * 考场守则提示、「到点强制交卷」开关与开始 / 退出按钮。纯展示组件：逐项 props +
- * 内联回调，开始与退出的动作由宿主（ExamWindow.tsx 门面）传进来。
+ * This file owns the exam window's **opening guidance panel** (the intro-stage screen) —
+ * sheet attributes, a compact 4-item metrics bar, exam-room rules notice, the 'force submit at
+ * deadline' toggle and start / exit buttons. Pure presentational component: props item by item
+ * + inline callbacks; the start and exit actions are passed in by the host (ExamWindow.tsx
+ * facade).
  *
- * 原样搬自 ExamWindow.tsx（注释一并带走）。
+ * Moved over unchanged from ExamWindow.tsx (comments came with it).
  */
 import { Award, Play, ShieldCheck, X } from 'lucide-react'
 import Switch from '../Switch'
@@ -11,7 +13,7 @@ import type { ExamWindowState } from '../../learn/useExamBridge'
 import { EXAM_KIND_LABEL, EXAM_LEVEL_LABEL, EXAM_PASS_RATIO } from '../../learn/exam'
 import { t } from '../../i18n'
 
-/** 紧凑开考指引台 */
+/** Compact opening guidance panel */
 export function IntroScreen({
   state,
   forceSubmit,
@@ -51,7 +53,7 @@ export function IntroScreen({
           </div>
         </div>
 
-        {/* 紧凑 4 项指标条 */}
+        {/* Compact 4-metric strip */}
         <div className="mt-4 grid grid-cols-4 gap-2">
           <div className="rounded border border-line/70 bg-paper/40 p-2 text-center">
             <div className="text-[10px] text-ink-faint">{t('题量')}</div>
@@ -77,7 +79,7 @@ export function IntroScreen({
           </div>
         </div>
 
-        {/* 守则提示 */}
+        {/* Rules notice */}
         <div className="mt-3.5 rounded-lg border border-line bg-paper/30 p-3">
           <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-ink-strong">
             <ShieldCheck size={13} className="text-seal" />

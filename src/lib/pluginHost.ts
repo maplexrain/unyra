@@ -1,12 +1,13 @@
 /**
- * 插件运行时与宿主 UI 的一小块桥。
+ * A small bridge between the plugin runtime and the host UI.
  *
- * 插件 API 在装载期就构造好了，而「显示 toast」「打开插件页签」「弹确认框」
- * 这些事只有 React 树里的宿主才能做。这里用极小的注册表把两边接起来：
- * App 挂载时注册 toast 与对话框，顶栏插件按钮挂载时注册页面入口；卸载时清空。
+ * The plugin API is built at load time, but 'show a toast', 'open a plugin tab', 'show a
+ * confirm dialog' can only be done by the host in the React tree. A tiny registry wires the
+ * two: App registers the toast and dialog when it mounts, and the top bar plugin button
+ * registers page entries; everything clears on unmount.
  *
- * 为什么不做全局事件总线：插件事件走单独的只读通道（pluginEvents.ts），
- * 这里只保留必须由宿主 UI 承接的交互。
+ * Why not a global event bus: plugin events go through a separate read-only channel
+ * (pluginEvents.ts); here we keep only interactions the host UI must carry.
  */
 
 type ToastAction = { label: string; onClick: () => void }
@@ -14,7 +15,7 @@ type ToastHost = (message: string, action?: ToastAction) => void
 
 let toastHost: ToastHost | null = null
 
-/** App 注册 toast 宿主；返回清理函数。 */
+/** App registers the toast host; returns the cleanup function. */
 export function setPluginToastHost(host: ToastHost | null): () => void {
   toastHost = host
   return () => {
@@ -22,7 +23,7 @@ export function setPluginToastHost(host: ToastHost | null): () => void {
   }
 }
 
-/** 插件调用 ui.toast 的落点；宿主不在时只写 console，不让插件报错。 */
+/** Where plugin ui.toast lands; if no host, log to console only, so the plugin does not error. */
 export function pluginToast(message: string, action?: ToastAction): void {
   if (toastHost) {
     toastHost(message, action)
@@ -55,7 +56,7 @@ export interface PluginDialogHost {
 
 let dialogHost: PluginDialogHost | null = null
 
-/** App 里的对话框宿主注册；返回清理函数。 */
+/** In-app dialog host registration; returns the cleanup function. */
 export function setPluginDialogHost(host: PluginDialogHost | null): () => void {
   dialogHost = host
   return () => {
@@ -63,12 +64,12 @@ export function setPluginDialogHost(host: PluginDialogHost | null): () => void {
   }
 }
 
-/** 插件 ui.confirm；没有宿主时按取消处理，绝不静默当成确认。 */
+/** Plugin ui.confirm; without a host it counts as cancel, never silently as confirm. */
 export function pluginConfirm(opts: PluginConfirmOptions): Promise<boolean> {
   return dialogHost?.confirm(opts) ?? Promise.resolve(false)
 }
 
-/** 插件 ui.prompt；没有宿主时返回 null。 */
+/** Plugin ui.prompt; returns null without a host. */
 export function pluginPrompt(opts: PluginPromptOptions): Promise<string | null> {
   return dialogHost?.prompt(opts) ?? Promise.resolve(null)
 }
@@ -77,7 +78,7 @@ type PageOpener = (pluginId: string, pageId?: string) => void
 
 let pageOpener: PageOpener | null = null
 
-/** 顶栏插件按钮注册页面入口；返回清理函数。 */
+/** Top bar plugin button registers page entries; returns the cleanup function. */
 export function setPluginPageOpener(opener: PageOpener | null): () => void {
   pageOpener = opener
   return () => {
@@ -85,7 +86,7 @@ export function setPluginPageOpener(opener: PageOpener | null): () => void {
   }
 }
 
-/** 插件 pages.open 的落点；返回是否找到了宿主入口。 */
+/** Where plugin pages.open lands; returns whether a host entry was found. */
 export function openPluginPage(pluginId: string, pageId?: string): boolean {
   if (!pageOpener) return false
   pageOpener(pluginId, pageId)

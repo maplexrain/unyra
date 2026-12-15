@@ -1,10 +1,11 @@
 /**
- * 项目卡的目录树状态 hook（组件运行时状态，不进派生）：
- * 展开的目录（projExpanded）、已加载的目录缓存（projTrees）、懒加载读盘（loadProjDir，
- * 展开那一拍才去读）、按 subPath 平铺成渲染行（projTreeRows）。换路径之后旧清单
- * 就是陈词，用 clearProjCache 整体作废。
- * 这里同时存放项目卡的三个高度常量：路径行高、树行高、树的可见行数上限——
- * 它们同时被高度函数（宿主）与项目卡渲染（CanvasCards）使用。
+ * Hook for project-card directory-tree state (component runtime state, not in derivation):
+ * expanded directories (projExpanded), loaded directory cache (projTrees), lazy disk read
+ * (loadProjDir, read only on the expand beat), and flattened render rows by subPath (projTreeRows).
+ * After a path changes, the old list is stale and is invalidated wholesale via clearProjCache.
+ * This file also holds the project card's three height constants: path-row height, tree-row
+ * height, and the tree's visible row cap — used by both the height function (host) and the project
+ * card render (CanvasCards).
  */
 
 import { useCallback, useState } from 'react'
@@ -15,42 +16,42 @@ import { native } from '../../../lib/native'
 import { t } from '../../../i18n'
 import { SLOT_ROW } from './structureView'
 
-/** 项目卡路径行的高度（标题行之下、目录树之上；副行的路径 + 拼法徽标 + 展开钮） */
+/** Project-card path-row height (below the title row, above the tree; the sub-row's path + type badge + expand button). */
 export const PROJ_PATH_ROW = 26
-/** 项目卡目录树的行高（与大纲目标项同一档：22px 一行） */
+/** Project-card tree row height (same tier as outline items: 22px per row). */
 export const PROJ_TREE_ROW = SLOT_ROW
-/** 树的可见行数上限：再深的目录滚着看（卡是画布上的卡，不能无限长） */
+/** Visible row cap for the tree: deeper directories scroll (a card on the canvas cannot grow unbounded). */
 export const PROJ_TREE_MAX_ROWS = 12
 
-/** 项目目录树的一行（平铺后的渲染模型：depth 决定缩进） */
+/** One row of the project directory tree (flattened render model; depth decides indentation). */
 export interface ProjRow {
   depth: number
   name: string
   isDirectory: boolean
-  /** 相对项目根的路径（'/' 分隔；根目录的子项 = name） */
+  /** Path relative to the project root ('/' separated; a root child = name). */
   path: string
 }
 
-/** 一个已加载目录的状态（按 subPath 缓存；error 挂在目录上，展开时显示） */
+/** State of one loaded directory (cached by subPath; error hangs on the directory, shown when expanded). */
 export interface ProjDirState {
   loading: boolean
   error?: string
   entries: Array<{ name: string; isDirectory: boolean }>
 }
 
-/** 项目卡目录树需要的宿主能力 */
+/** Host capabilities needed by the project-card tree. */
 export interface ProjectTreesDeps {
   store: LearnStore
 }
 
-/* ---------- 项目卡的目录树（组件运行时状态，不进派生） ---------- */
+/* ---------- Project-card directory tree (component runtime state, not in derivation) ---------- */
 export function useProjectTrees({ store }: ProjectTreesDeps) {
-  /** 展开的目录（键 = 项目 uuid，值 = 该卡展开的 subPath 集合；'' = 根） */
+  /** Expanded directories (key = project uuid, value = set of expanded subPaths on that card; '' = root). */
   const [projExpanded, setProjExpanded] = useState<Record<string, Set<string>>>({})
-  /** 已加载的目录清单（同上按 subPath 缓存；展开那一拍才去读盘） */
+  /** Loaded directory list (cached by subPath as above; read from disk only on the expand beat). */
   const [projTrees, setProjTrees] = useState<Record<string, Record<string, ProjDirState>>>({})
 
-  /** 把已加载的树平铺成渲染行：展开的目录递归下钻，行数即树高 */
+  /** Flatten the loaded tree into render rows: expanded directories recurse down; row count = tree height. */
   const flattenProjRows = useCallback((tree: Record<string, ProjDirState> | undefined, expanded: ReadonlySet<string>): ProjRow[] => {
     const rows: ProjRow[] = []
     const walk = (dirPath: string, depth: number) => {
@@ -66,7 +67,7 @@ export function useProjectTrees({ store }: ProjectTreesDeps) {
     return rows
   }, [])
 
-  /** 项目卡展开的树有多高（行数封顶；未展开 0） */
+  /** How tall the expanded project-card tree is (row count capped; 0 when collapsed). */
   const projTreeRows = useCallback(
     (uuid: string): ProjRow[] => {
       const expanded = projExpanded[uuid]
@@ -76,7 +77,7 @@ export function useProjectTrees({ store }: ProjectTreesDeps) {
     [projExpanded, projTrees, flattenProjRows],
   )
 
-  /** 读一个目录进缓存（roots 只随本次调用走：授权边界 = 这枚节点此刻声明的根） */
+  /** Read one directory into the cache (roots follow only this call: the authorization boundary = the roots this node declares right now). */
   const loadProjDir = useCallback(
     async (uuid: string, dirPath: string) => {
       const rec = getNodeOfKind(store, uuid, 'directory')
@@ -121,13 +122,13 @@ export function useProjectTrees({ store }: ProjectTreesDeps) {
     [store],
   )
 
-  /** 清掉一枚项目卡的目录树缓存与展开态：换路径之后旧清单就是陈词，必须重读 */
+  /** Clear one project card's tree cache and expanded state: after a path change the old list is stale and must be re-read. */
   const clearProjCache = useCallback((uuid: string) => {
     setProjTrees((m) => ({ ...m, [uuid]: {} }))
     setProjExpanded((m) => ({ ...m, [uuid]: new Set<string>() }))
   }, [])
 
-  /** 展开一张项目卡：根目录首次展开时才去读盘（懒加载，卡上不预先跑 IO） */
+  /** Expand a project card: read from disk only when the root directory expands for the first time (lazy; no pre-running IO on the card). */
   const toggleProjRoot = useCallback(
     (uuid: string) => {
       setProjExpanded((m) => {
@@ -145,7 +146,7 @@ export function useProjectTrees({ store }: ProjectTreesDeps) {
     [projTrees, loadProjDir],
   )
 
-  /** 展开/收起树里的一个子目录：同样展开那一拍才读盘 */
+  /** Expand / collapse a subdirectory in the tree: likewise read from disk only on the expand beat. */
   const toggleProjDir = useCallback(
     (uuid: string, dirPath: string) => {
       setProjExpanded((m) => {

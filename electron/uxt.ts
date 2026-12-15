@@ -1,8 +1,9 @@
 /**
- * `.uxt` 插件包读取：插件构建脚本产出的单文件 ZIP。
+ * Read `.uxt` plugin packages: single-file ZIPs produced by the plugin build script.
  *
- * 只接受生产包形状：根目录 manifest.json、main.js、cover.*，以及 assets/**。
- * 不执行任何包内代码；解压由主进程在临时目录完成后才改名成 plugins/{uuid}/。
+ * Only production-package shape is accepted: manifest.json, main.js, cover.* at the root, plus
+ * assets/**. No code inside the package is executed; the main process extracts into a temp
+ * directory and only then renames it to plugins/{uuid}/.
  */
 import { inflateRawSync } from 'node:zlib'
 import type { PluginManifest } from '../shared/ipc'
@@ -45,7 +46,7 @@ function findEocd(buffer: Buffer): number {
   return -1
 }
 
-/** 解析 ZIP；不落盘。 */
+/** Parse the ZIP; do not write to disk. */
 export function readUxt(buffer: Buffer): UxtPackage {
   if (buffer.length < 22) bad('插件包太小')
   const eocd = findEocd(buffer)

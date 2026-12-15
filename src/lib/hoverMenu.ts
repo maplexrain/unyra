@@ -2,73 +2,86 @@ import { useEffect, useRef, type RefObject } from 'react'
 import { usePresence } from './presence'
 
 /**
- * 顶栏那几个入口（用户菜单 / 打卡 / 专注模式 / 有效阅读）与导师人格、模型选择器
- * 共用的一套「指针悬停即展开」时序。
+ * The shared 'hover-to-expand' timing for the top bar entries (user menu / check-in / focus
+ * mode / effective reading) and the tutor persona / model picker.
  *
- * 为什么收在一起：这六处的开合时机本来是各抄一份的——指针进来就展开、
- * 移开延后一点再收、点外面或按 Esc 收起、退场动画播完才卸载。抄的时候每一处
- * 都少改一个数字，但「为什么」那一套说明只写在其中一两个地方；收成一份之后，
- * 时序只有一条实现，差异只剩下面那几个时长参数。
+ * Why collected here: the six open/close timings were each copied separately — enter to
+ * expand, leave with a short delay to dismiss, outside click or Esc to close, unmount after
+ * the exit animation. Each copy missed one number when copied, but the 'why' explanation
+ * lived in only one or two spots; collected into one implementation, the only differences
+ * left are the timing parameters below.
  *
- * 时长**没有统一**，也不该统一：各处按钮与面板之间的缝宽不一样、面板大小不一样，
- * 90 / 110 与 160 / 170 是各处的取舍，所以由调用点原样传进来。
+ * Durations are **not unified**, and should not be: the gap between button and panel varies,
+ * as does panel size; 90/110 and 160/170 are per-call-site tradeoffs, so they are passed in
+ * verbatim by the caller.
  */
 
 /**
- * 悬停浮层的选项：所有时长都必须与 index.css 里对应的动画时长一致。
+ * Hover popover options: every duration must match the corresponding animation duration in
+ * index.css.
  *
- * 按钮上原来那两条（点一下展开 / 获得焦点展开）也由返回的 `wrapProps` 出，
- * 但要不要给由 `buttonOpens` 决定：那是各个调用点自己的写法，不是时序的一部分。
+ * The two original button behaviors (click to expand / focus to expand) also come from the
+ * returned `wrapProps`, but whether to expose them is decided by `buttonOpens`: that is each
+ * call site's own choice, not part of the timing.
  */
 export interface HoverMenuOptions {
   /**
-   * 指针停够这么久才展开（不给就是**立刻**展开）。
+   * Hover must linger this long before expanding (omitted = expand **immediately**).
    *
-   * 只有带有「划过时不该闪出一张面板」顾虑的调用点才给这个值。
+   * Only call sites with the concern 'a panel should not flash when passing over' pass this
+   * value.
    */
   openMs?: number
   /**
-   * 指针离开之后延后这么久再收：按钮与面板之间有一道 pt-1 的缝，
-   * 立刻收会在半路上被关掉（指针正走在缝里，既不在按钮上也不在面板上）。
+   * Dismiss this long after the pointer leaves: there is a pt-1 gap between button and panel;
+   * dismissing immediately closes it mid-way (the pointer is in the gap, on neither button nor
+   * panel).
    *
-   * 不给这个值 = 这个浮层**不靠悬停开合**（ModelPicker 那颗按钮是自己点开的）：
-   * 那时 wrapper 上不会挂指针事件，只有外点/ Esc 那一套照旧生效。
+   * Omitting this value means the popover **does not open/close on hover** (the ModelPicker
+   * button opens itself): then no pointer events are attached to the wrapper, only the outside
+   * click / Esc set still applies.
    */
   closeMs?: number
-  /** 退场动画时长：与 index.css 的 .moji-wipe-corner-out 对齐，动画播完才卸载。 */
+  /** Exit animation duration: aligned with .moji-wipe-corner-out in index.css; unmount only after the animation finishes. */
   exitMs: number
-  /** 要不要注册「点外面 + Esc 收起」。默认要；不注册的调用点自己管关闭。 */
+  /** Whether to register 'outside click + Esc dismiss'. On by default; call sites that do not register handle closing themselves. */
   outsideClick?: boolean
   /**
-   * Esc 监听挂在哪：window（默认）或 document。
-   * mousedown 那一头始终挂 document——两种口径都如此，见 useCloseOnOutside。
+   * Where the Esc listener attaches: window (default) or document.
+   * The mousedown side always attaches to document — under both conventions, see
+   * useCloseOnOutside.
    */
   listenOn?: 'window' | 'document'
   /**
-   * 按钮上「点一下展开 / 获得焦点展开」要不要也由这个钩子给（默认不要）。
-   * 原来有这两条的调用点才给 true——ReadingButton 的按钮本来就没有（点它不动，
-   * 展开只靠指针经过），给了反而多出两条它没有的行为。
+   * Whether this hook also provides the button's 'click to expand / focus to expand' (default
+   * no). Only call sites that originally had those two pass true — ReadingButton's button
+   * never had them (click does nothing, expand relies on pointer passing over), and exposing
+   * them adds two behaviors it does not have.
    */
   buttonOpens?: boolean
 }
 
-/** wrapper 上的东西：`ref` 与指针事件。按钮那两条**不在这里**，见下面的 `HoverButtonProps`。 */
+/** What's on the wrapper: `ref` and pointer events. The two button behaviors are **not here**; see `HoverButtonProps` below. */
 interface HoverWrapProps {
   ref: RefObject<HTMLDivElement | null>
-  /** 不给 closeMs 时没有这两条（那不靠悬停开合） */
+  /** Without closeMs these two are absent (that popover does not open/close on hover) */
   onMouseEnter?: () => void
   onMouseLeave?: () => void
 }
 
 /**
- * 按钮上那两条：点一下展开、获得焦点展开（只有 `buttonOpens` 的调用点才有）。
+ * The two button behaviors: click to expand, focus to expand (only for call sites with
+ * `buttonOpens`).
  *
- * **为什么必须挂在按钮上、不能跟着 wrapper 一起给**：wrapper 里除了按钮还有**面板**，
- * 而 React 的事件是冒泡的——挂到 wrapper 上，面板里点任何一下（选一项、按「开始」）
- * 都会冒上来触发「展开」。UserMenu 那三项菜单的写法是「先 setOpen(false) 再执行动作」，
- * 于是变成「点一项 → 它把自己关掉 → 同一串冒泡又把它打开」。挂在按钮上才与拆分前逐字一致。
+ * **Why they must be on the button, not passed together with the wrapper**: the wrapper
+ * holds the **panel** in addition to the button, and React events bubble — attached to the
+ * wrapper, any click inside the panel (pick an item, press 'start') bubbles up and triggers
+ * 'expand'. The three UserMenu menus do 'setOpen(false) first, then run the action', so it
+ * becomes 'click an item → it closes itself → the same bubble chain opens it again'. On the
+ * button it matches the pre-split behavior verbatim.
  *
- * StrategyPicker 的按钮自己有一条 `onClick={() => setOpen(!open)}`（切换），那条留在它的 JSX 里。
+ * The StrategyPicker button has its own `onClick={() => setOpen(!open)}` (toggle), which
+ * stays in its JSX.
  */
 interface HoverButtonProps {
   onClick?: () => void
@@ -76,14 +89,17 @@ interface HoverButtonProps {
 }
 
 /**
- * 把「悬停浮层」的时序交给这个钩子。
+ * Hand the hover-popover timing to this hook.
  *
- * - `open` / `setOpen`：逻辑上的展开状态（面板里的按钮、点外面、Esc 都用它）
- * - `mounted`：要不要渲染
- * - `closing`：用进场那套类还是退场那套（见 index.css 的 .moji-wipe-corner-*）
- * - `wrapProps`：wrapper 上的 ref 与指针事件；**别拆开用**，外点判定靠同一个 ref
- * - `buttonProps`：按钮上的「点一下展开 / 获得焦点展开」，**必须铺在按钮上**（理由见 HoverButtonProps）
- * - `panelProps`：`panelProps.className` 拼在面板自己那串类名后面（含退场时断指针事件）
+ * - `open` / `setOpen`: logical open state (panel buttons, outside click, Esc all use it)
+ * - `mounted`: whether to render
+ * - `closing`: whether to use the enter or exit class (see .moji-wipe-corner-* in index.css)
+ * - `wrapProps`: wrapper ref and pointer events; **do not split apart** — outside-click
+ *   detection relies on the same ref
+ * - `buttonProps`: the button's 'click to expand / focus to expand', **must be laid on the
+ *   button** (reason in HoverButtonProps)
+ * - `panelProps`: `panelProps.className` appended after the panel's own class list (includes
+ *   detaching pointer events on exit)
  */
 export function useHoverMenu(opts: HoverMenuOptions): {
   open: boolean
@@ -95,15 +111,15 @@ export function useHoverMenu(opts: HoverMenuOptions): {
   panelProps: { className: string }
 } {
   const { openMs, closeMs, exitMs, outsideClick = true, listenOn = 'window', buttonOpens = false } = opts
-  // 浮层要等退场动画播完才卸载，所以展开状态交给 usePresence 管（与弹窗那套共用同一个钩子）
+  // The popover unmounts only after the exit animation, so open state goes through usePresence (shared with the dialog hook)
   const { open, setOpen, mounted, closing } = usePresence(false, exitMs)
   const wrapRef = useRef<HTMLDivElement | null>(null)
-  /** 延迟展开的定时器：指针又走了就取消掉 */
+  /** Delayed-expand timer: cancel it when the pointer returns */
   const openTimer = useRef<number | null>(null)
-  /** 「正准备收起」的定时器：指针又回来时取消掉 */
+  /** 'About to dismiss' timer: cancel it when the pointer comes back */
   const closeTimer = useRef<number | null>(null)
 
-  /** 指针进来 / 按钮获得焦点：撤掉待执行的收起，然后立刻（或按 openMs 延后）展开 */
+  /** Pointer enters / button focuses: cancel the pending dismiss, then expand immediately (or after openMs delay) */
   const openNow = () => {
     if (closeTimer.current !== null) {
       window.clearTimeout(closeTimer.current)
@@ -113,7 +129,7 @@ export function useHoverMenu(opts: HoverMenuOptions): {
       setOpen(true)
       return
     }
-    // 已经在等着展开了：重新开始等，别让连着来的两次 hover 各排一个定时器
+    // Already waiting to expand: restart the wait; two consecutive hovers must not each queue a timer
     if (openTimer.current !== null) window.clearTimeout(openTimer.current)
     openTimer.current = window.setTimeout(() => {
       openTimer.current = null
@@ -122,8 +138,9 @@ export function useHoverMenu(opts: HoverMenuOptions): {
   }
 
   /**
-   * 指针离开：稍等一会儿再收。留这一点时间是因为「从按钮移到面板里」的路径上
-   * 有一道 pt-1 的缝，中间那一瞬间指针既不在按钮上、也不在面板上。
+   * Pointer leaves: wait a moment before dismissing. The pause exists because the path from
+   * button to panel crosses a pt-1 gap, and for that instant the pointer is on neither button
+   * nor panel.
    */
   const closeSoon = () => {
     if (openTimer.current !== null) {
@@ -131,14 +148,14 @@ export function useHoverMenu(opts: HoverMenuOptions): {
       openTimer.current = null
     }
     if (closeTimer.current !== null) window.clearTimeout(closeTimer.current)
-    // 没有 closeMs 的调用点不会有鼠标离开这条路（见上面的说明），这里给 0 只是让类型闭合
+    // Call sites without closeMs never reach this mouse-leave path (see note above); 0 here just closes the type
     closeTimer.current = window.setTimeout(() => {
       closeTimer.current = null
       setOpen(false)
     }, closeMs ?? 0)
   }
 
-  // 组件卸载时清掉没跑完的定时器：人已经走了，再展开/收起也没人看，留着只会报「更新已卸载组件」
+  // Clear unfinished timers on unmount: the user is gone, nobody watches the next expand/dismiss, and leaving them only causes 'update on unmounted component' warnings
   useEffect(
     () => () => {
       if (openTimer.current !== null) window.clearTimeout(openTimer.current)
@@ -158,22 +175,23 @@ export function useHoverMenu(opts: HoverMenuOptions): {
       ref: wrapRef,
       ...(closeMs === undefined ? null : { onMouseEnter: openNow, onMouseLeave: closeSoon }),
     },
-    // 带 openMs 的调用点只给 focus 那一条（它的按钮自己管「点一下切换」）
+    // Call sites with openMs only expose the focus one (their button handles 'click toggle' itself)
     buttonProps: !buttonOpens ? {} : openMs === undefined ? { onClick: openNow, onFocus: openNow } : { onFocus: openNow },
-    // 正在收起的面板不该还能点到里面的东西
+    // A panel closing should not still let its inner contents be clicked
     panelProps: { className: closing ? 'moji-wipe-corner-out pointer-events-none' : 'moji-wipe-corner-in' },
   }
 }
 
 /**
- * 「点外面 + Esc 收起」：面板开着的时候，mousedown 落在 ref 外面、或者按下 Esc，就调 onClose。
+ * 'Outside click + Esc dismiss': while the panel is open, mousedown outside the ref, or
+ * pressing Esc, calls onClose.
  *
- * 为什么是 mousedown 而不是 click：菜单是「按下即响应」的东西——按下就该有反应；
- * 等到 click 才收，中间那段时间面板还立在那儿，看起来像没听见。
+ * Why mousedown not click: menus respond to press — pressing should react immediately;
+ * waiting for click leaves the panel standing there in between, looking deaf.
  *
- * `open` 由调用点传进来（它可能写成 `outsideClick && open`）：不需要外点关闭的那种浮层
- * 传 false 就行，这个钩子自己不会凭空注册监听。
- * `listenOn` 只影响 Esc 那一头：mousedown 始终挂 document。
+ * `open` is passed in by the caller (it may be written as `outsideClick && open`): popovers
+ * that do not need outside-click close pass false; this hook never attaches a listener on
+ * its own. `listenOn` affects only the Esc side: mousedown always attaches to document.
  */
 export function useCloseOnOutside({
   ref,
@@ -181,8 +199,10 @@ export function useCloseOnOutside({
   onClose,
   listenOn = 'window',
 }: {
-  /** 只用到 `ref.current.contains`：任何一种元素 ref 都能传（`RefObject<T | null>` 与
-   *  `RefObject<T>` 都能赋给这个形状），所以这里不写死元素类型 */
+  /**
+   * Only uses `ref.current.contains`: any element ref works (both `RefObject<T | null>` and
+   * `RefObject<T>` fit this shape), so the element type is not hard-coded here.
+   */
   ref: { readonly current: HTMLElement | null }
   open: boolean
   onClose: () => void
@@ -198,9 +218,10 @@ export function useCloseOnOutside({
     }
     document.addEventListener('mousedown', onDown)
     /*
-     * Esc 那一头分两条写，不是图清楚：`document` 与 `window` 的 addEventListener 重载不同，
-     * 写成 `const keys = a ? document : window` 之后类型是二者的联合，重载挑不出来，
-     * 会把 onKey 当成 EventListener（于是 (e: KeyboardEvent) 报「参数不兼容」）。
+     * The Esc side is written twice, not for clarity: the addEventListener overloads differ
+     * between `document` and `window`; writing `const keys = a ? document : window` gives a
+     * union type the overload cannot pick, treating onKey as EventListener (so (e: KeyboardEvent)
+     * reports 'incompatible parameter').
      */
     if (listenOn === 'document') document.addEventListener('keydown', onKey)
     else window.addEventListener('keydown', onKey)

@@ -1,9 +1,10 @@
 /*
- * 这个文件负责：结构页（页签 kind 'outline'）——**一个目标的节点图**。
+ * This file owns the structure page (tab kind 'outline') — **one target's node graph**.
  *
- * 结构页默认且只显示拓扑图（见 components/learn/structure/StructureCanvas）。
- * 图是**目标级**的（`docs/{目标}/structure.json`，含坐标表），不是节点级。
- * 页签绑定的那个节点只决定「打开时先看谁」（见 focusTarget）。
+ * The structure page defaults to and shows only the topology graph (see
+ * components/learn/structure/StructureCanvas). The graph is **goal-level** (`docs/{goal}/
+ * structure.json`, including the coordinate table), not node-level. The tab's bound node only
+ * decides 'who to look at first on open' (see focusTarget).
  */
 
 import { memo, useCallback } from 'react'
@@ -42,24 +43,24 @@ export type CanvasChannelProps = Pick<
 
 export interface OutlineViewProps {
   store: LearnStore
-  /** 这一页属于哪个节点（页签绑定的那个）；图本身按 goalId 取 */
+  /** Which node this page belongs to (the bound one); the graph itself is fetched by goalId. */
   node?: KnowledgeNode | null
   goalId?: string
-  /** 坐标表变了：上层写进 store 并落盘（goalId 由这里补上，调用方只认坐标表） */
+  /** Coordinate table changed: the upper layer writes it to the store and persists (goalId is filled in here; the caller only recognizes the table). */
   onChangeStructure: (goalId: string, next: StructureMap) => void
-  /** 文档那一侧的动作（点标题打开教学文档 / 笔记 / 超级文档） */
+  /** Document-side actions (click the title to open study doc / note / super doc). */
   docs: NodeDocActions
-  /** 考试那一侧的动作（点试卷标题开考试窗口） */
+  /** Exam-side actions (click the test-paper title to open the exam window). */
   exams: ExamActions
   onToast?: (msg: string) => void
-  /** 外部指定的聚焦目标（如 chip 路由） */
+  /** Externally specified focus target (e.g. chip route). */
   focusTarget?: { nodeId: string; nonce: number } | null
   onFocusHandled?: () => void
-  /** 新节点出现在可视区域：浮层记下来，关闭时批量已读 */
+  /** New nodes appear in the visible area: the overlay records them, and marks them read in bulk on close. */
   onNewNodeVisible?: (nodeUuid: string) => void
-  /** 浮层是否在前台；隐藏期间暂停自动已读记录 */
+  /** Whether the overlay is in front; auto-read recording pauses while hidden. */
   active?: boolean
-  /** 统一通道：节点的建 / 删 / 连 / 改名（宿主用 V4 算子落地，与 agent 同一条路） */
+  /** Unified channel: node create / delete / connect / rename (the host lands it with V4 operators, same path as the agent). */
   channel: CanvasChannelProps
 }
 
@@ -93,7 +94,7 @@ export default memo(function OutlineView({
   const goalId = propGoalId || node?.goalId || ''
 
   /**
-   * 结构画布：一个目标一张拓扑图。
+   * Structure canvas: one topology graph per goal.
    */
   const change = useCallback(
     (next: StructureMap) => onChangeStructure(goalId, next),

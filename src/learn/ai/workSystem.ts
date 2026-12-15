@@ -1,6 +1,7 @@
 /**
- * work 的系统提示词：没有人格，只有执行基座 + 本 role 的领域能力 + 具体做法 + 交付纪律。
- * 每次运行由 promptFiles 按当前提示词文件顺序重新装配，不在创建时固化。
+ * Work system prompt: no persona — only the execution base + this role's domain capabilities +
+ * concrete procedure + delivery discipline. Reassembled on each run by promptFiles per the current
+ * prompt file order; not frozen at creation.
  */
 import { WORK_BASE_GUIDE } from './workBase'
 import { WORK_ROLE_BRIEF } from './workGuide'
@@ -14,15 +15,15 @@ import { AGENT_VOICES, type AgentProfileId, type AgentVoice } from '../../agent/
 const CONTENT_ROLES: readonly AgentProfileId[] = ['tutor', 'examiner', 'designer']
 
 export interface WorkSystemSections {
-  /** 执行基座 + 固定组 API（work 的置顶段） */
+  /** Execution base + fixed-plane API (work's top section) */
   base: string
-  /** 角色分工、排版、动态 API、语法、工作流与领域纪律 */
+  /** Role division, typography, dynamic API, syntax, workflow, and domain discipline */
   capabilities: string
 }
 
 export type WorkSystemSectionId = keyof WorkSystemSections
 
-/** 注入顺序（也是设置页文件项的默认顺序） */
+/** Injection order (also the default order of file items on the settings page) */
 export const WORK_SYSTEM_SECTION_ORDER: readonly WorkSystemSectionId[] = ['base', 'capabilities']
 
 export const WORK_SYSTEM_SECTION_TITLES: Record<WorkSystemSectionId, string> = {
@@ -32,14 +33,16 @@ export const WORK_SYSTEM_SECTION_TITLES: Record<WorkSystemSectionId, string> = {
 
 export function workSystemSections(role: AgentProfileId): WorkSystemSections {
   /*
-   * 第一段是**全 agent 共用的 `<agent_common>`**（工具机制、通用纪律、说话方式），
-   * 与 role 提示词逐字节同源：同一句话只写一处，role 与 work 不会因为两份措辞打架
-   * （2026-12-02 执行书 3.1）。WORK_BASE_GUIDE 只剩 work 独有的身份 / task / 交付。
+   * The first section is the shared `<agent_common>` used by all agents (tool mechanics, general
+   * discipline, speaking style), byte-identical in source with the role prompt: each statement is
+   * written once, so role and work never conflict over two wordings (execution book 3.1,
+   * 2026-12-02). WORK_BASE_GUIDE keeps only the work-specific identity / task / delivery.
    */
   const common = ALL_AGENTS_COMMON_PREFIX
   /*
-   * 外部智能体的 work 层只有共享执行基座：没有内置 role 的领域能力、排版、语法
-   * 与工作流规程；追加能力从 profile 的 apiAdditions 和设备配置装载。
+   * External agents' work layer has only the shared execution base: no built-in role domain
+   * capabilities, typography, syntax, or workflow rules; appended capabilities load from the
+   * profile's apiAdditions and device config.
    */
   if (!(AGENT_VOICES as readonly string[]).includes(role)) {
     const base = [common, WORK_BASE_GUIDE, promptBlock('tool_capabilities', sharedWorkApiPrompt())]

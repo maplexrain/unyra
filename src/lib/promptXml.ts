@@ -1,19 +1,21 @@
 /**
- * 提示词正文的 XML 分块：只认**行首的顶层标签**，把每个 `<tag>…</tag>` 切成一块，
- * 供提示词浏览页生成左侧目录。标签里的 Markdown 不在这里解析，交给 renderNote。
+ * XML chunking of prompt body: it only recognizes **top-level tags at line start**, splitting each
+ * `<tag>…</tag>` into a block for the left outline of the prompt browser page. Markdown inside
+ * tags is not parsed here; that goes to renderNote.
  *
- * 不引入完整 XML 解析器：提示词是「Markdown 外套一层语义标签」，不是严格 XML；
- * 行级扫描足以避开代码围栏里的 `<div>`，也不会把标签内的正文当成标记。
+ * No full XML parser: a prompt is 'Markdown wrapped in a layer of semantic tags', not strict XML;
+ * line-level scanning suffices to avoid `<div>` inside code fences and to keep tag body from being
+ * treated as markup.
  */
 
 export interface PromptXmlBlock {
-  /** 顶层标签名；没有标签时为空串 */
+  /** Top-level tag name; empty string when there is no tag */
   tag: string
-  /** 目录与块头显示的短名 */
+  /** Short name shown in the outline and block header */
   title: string
-  /** 标签内部正文（不含外层标签） */
+  /** Body inside the tag (without the outer tags) */
   body: string
-  /** 含外层标签的原始文本（源码模式不用它，只用于定位） */
+  /** Raw text including the outer tags (source mode does not use it; only for locating) */
   raw: string
 }
 
@@ -47,7 +49,7 @@ function titleOf(tag: string): string {
   return TAG_TITLES[tag] ?? tag
 }
 
-/** 一份提示词的 XML 顶层块；没有任何顶层标签时，整篇作为「全文」一块 */
+/** Top-level XML blocks of one prompt; when there are no top-level tags, the whole prompt is one 'full text' block */
 export function parsePromptXml(content: string): PromptXmlBlock[] {
   const lines = content.split('\n')
   const blocks: PromptXmlBlock[] = []

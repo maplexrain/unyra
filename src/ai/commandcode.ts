@@ -1,30 +1,33 @@
 /**
- * Command Code Go 套餐的线上协议。
+ * Online protocol for the Command Code Go plan.
  *
- * 为什么单独一套：Command Code 把订阅分成两种，只有 Provider API 是标准
- * OpenAI 兼容端点；**Go 套餐没有该权限**，调标准端点会返回
- * `403 upgrade_required`，因此 Go 的每一次请求都必须走 CLI 私有网关
- * `POST {baseUrl}/alpha/generate`。它和 OpenAI 协议的差异是全方位的：
+ * Why a separate implementation: Command Code splits subscriptions into two kinds, and only
+ * the Provider API is a standard OpenAI-compatible endpoint; the **Go plan has no access to
+ * it** — calling the standard endpoint returns `403 upgrade_required`, so every Go request
+ * must go through the CLI private gateway `POST {baseUrl}/alpha/generate`. Its differences from
+ * the OpenAI protocol are pervasive:
  *
- * | 维度 | OpenAI 兼容 | Command Code 网关 |
+ * | Dimension | OpenAI-compatible | Command Code gateway |
  * | --- | --- | --- |
- * | 端点 | `/chat/completions` | `/alpha/generate` |
- * | 请求体 | 扁平 | 信封：`config` / `memory` / `taste` / `skills` /
+ * | Endpoint | `/chat/completions` | `/alpha/generate` |
+ * | Body | flat | envelope: `config` / `memory` / `taste` / `skills` /
  *   |      |          | `permissionMode` / `params` |
- * | 系统提示词 | messages 里的一条 | `params.system` 字符串 |
- * | 工具声明 | `{type:'function',function:{name,parameters}}` | `{type:'function',name,input_schema}` |
- * | 工具调用 | `tool_calls[]` + `tool_call_id` | `{type:'tool-call',toolCallId,toolName,input}` |
- * | 工具结果 | role:'tool' 一条 | `{type:'tool-result',toolCallId,toolName,output}` |
- * | 流式 | SSE `data:` 帧 | NDJSON，每行一个裸 JSON 对象 |
- * | 终态 | `finish_reason` | `finish-step` / `finish` 事件 |
+ * | System prompt | one entry in messages | `params.system` string |
+ * | Tool declaration | `{type:'function',function:{name,parameters}}` | `{type:'function',name,input_schema}` |
+ * | Tool call | `tool_calls[]` + `tool_call_id` | `{type:'tool-call',toolCallId,toolName,input}` |
+ * | Tool result | one role:'tool' entry | `{type:'tool-result',toolCallId,toolName,output}` |
+ * | Streaming | SSE `data:` frames | NDJSON, one bare JSON object per line |
+ * | Terminal state | `finish_reason` | `finish-step` / `finish` events |
  *
- * 因此这里不做「转换成一个 OpenAI 客户端」的抽象——那会把两套协议都拧巴。
- * 它只做一件事：把 ai/types 的公共契约翻译成网关信封，再把事件流翻译回来。
- * 参考实现：https://github.com/Ajwyunsx/dsh-cmdgo-provider（非官方）。
+ * So there is no abstraction here that turns this into 'an OpenAI client' — that would twist
+ * both protocols. It does one thing only: translate the ai/types shared contract into the
+ * gateway envelope, then translate the event stream back.
+ * Reference implementation: https://github.com/Ajwyunsx/dsh-cmdgo-provider (unofficial).
  *
- * 关于「官方限制接入方式」：网关按请求指纹识别客户端，这里对齐官方 cmd CLI
- * 的头部（版本号、环境、会话 id、项目 slug）。浏览器无法改写 User-Agent，
- * 该头部由浏览器自行发出；其余指纹照发。
+ * On 'official restricted access': the gateway identifies the client by request fingerprint,
+ * so the headers here match the official cmd CLI (version, environment, session id, project
+ * slug). The browser cannot rewrite User-Agent — that header is emitted by the browser itself;
+ * the rest of the fingerprint is sent as-is.
  */
 
 import { endpoint } from './providers'
@@ -45,23 +48,24 @@ import type {
 } from './types'
 
 /**
- * 对齐官方 CLI 的版本号。网关会拿它与 User-Agent 里的版本比对，
- * 因此两者必须同步——升级时一起改。
+ * Version aligned with the official CLI. The gateway compares it against the version in the
+ * User-Agent, so the two must stay in sync — change both on upgrade.
  */
 export const CC_VERSION = '1.31.0'
 
 /**
- * 网关侧的单轮输出上限。官方 CLI 与参考实现都用这个值；
- * 传更大的值会被网关拒绝，因此 runtime 的 128K 默认值在这里要被压回来。
+ * Per-turn output cap on the gateway side. Both the official CLI and the reference
+ * implementation use this value; a larger value is rejected by the gateway, so the runtime's
+ * 128K default is clamped back here.
  */
 export const CC_MAX_TOKENS = 64_000
 
-/** 项目 slug：官方 CLI 由工作目录名推导，这里用一个稳定的自报名。 */
+/** Project slug: the official CLI derives it from the working-directory name; here we use a stable self-declared name. */
 const PROJECT_SLUG = 'moji-notes'
 
-/* ---------- 请求序列化 ---------- */
+/* ---------- Request serialization ---------- */
 
-/** 助手消息里的工具调用块 */
+/** Tool-call block in an assistant message */
 interface CcToolCall {
   type: 'tool-call'
   toolCallId: string
@@ -69,7 +73,7 @@ interface CcToolCall {
   input: unknown
 }
 
-/** 工具结果块 */
+/** Tool-result block */
 interface CcToolResult {
   type: 'tool-result'
   toolCallId: string
@@ -77,7 +81,7 @@ interface CcToolResult {
   output: { type: 'text' | 'error-text'; value: string }
 }
 
-/** user 消息里的块：只有文字时就退回裸字符串（网关的常规形态） */
+/** Block in a user message: plain text falls back to a bare string when there is no image (the gateway's usual shape) */
 type CcUserPart = { type: 'text'; text: string } | CcImagePart
 
 type CcMessage =
@@ -116,12 +120,12 @@ interface CcEnvelope {
     max_tokens: number
     stream: true
     temperature?: number
-    /** 网关只认 low / medium / high / xhigh / max（不含 minimal） */
+    /** The gateway accepts only low / medium / high / xhigh / max (not minimal) */
     reasoning_effort?: ReasoningEffort
   }
 }
 
-/** 工具参数回填：assistant 历史里存的是 JSON 字符串，网关要的是对象 */
+/** Backfill tool arguments: assistant history stores a JSON string, the gateway wants an object */
 function parseToolInput(raw: string): unknown {
   try {
     return JSON.parse(raw)
@@ -131,8 +135,9 @@ function parseToolInput(raw: string): unknown {
 }
 
 /**
- * 网关运行的平台标识。官方 CLI 发的是 `<os>-<arch>`（如 linux-x64），
- * 浏览器没有等价 API，这里从 userAgent 粗推一个同形状的值。
+ * Platform identifier the gateway runs on. The official CLI sends `<os>-<arch>` (e.g.
+ * linux-x64); the browser has no equivalent API, so a same-shaped value is inferred roughly
+ * from userAgent here.
  */
 function environmentString(): string {
   const ua = typeof navigator === 'undefined' ? '' : navigator.userAgent
@@ -150,17 +155,19 @@ function environmentString(): string {
 }
 
 /**
- * 把公共契约的消息列表翻译成网关信封。
+ * Translate the shared contract's message list into the gateway envelope.
  *
- * 两个必须照做的细节（否则网关直接报错）：
- * 1. **孤儿工具调用要丢掉**：assistant 声明了 tool-call 却没有对应的工具结果
- *    时，网关返回 `Tool result is missing for tool call …` 并中断整轮。
- *    历史被截断或工具执行被打断时很容易出现这种孤儿，宁可丢掉它。
- * 2. **工具结果不能为空文本**：`output.value` 为空串会被当成缺失，
- *    因此统一兜一个 `(no output)`。
+ * Two details must be followed exactly (otherwise the gateway errors outright):
+ * 1. **Orphan tool calls must be dropped**: when an assistant declared a tool-call but there is
+ *    no matching tool result, the gateway returns `Tool result is missing for tool call …` and
+ *    aborts the whole turn. Such orphans easily appear when history was truncated or tool
+ *    execution was interrupted; better to drop it.
+ * 2. **Tool results must not be empty text**: an empty `output.value` is treated as missing,
+ *    so a `(no output)` placeholder is filled in uniformly.
  *
- * 另外 runtime 发来的 assistant 历史是 `tool_calls[]` 形态（OpenAI 方言），
- * 这里要还原成网关的 `content` 块数组；`messages` 里的 text 块则只取 content。
+ * The assistant history sent by the runtime is the OpenAI dialect `tool_calls[]` shape; this
+ * restores it into the gateway's `content` block array. Text blocks inside `messages` take
+ * content only.
  */
 export function buildEnvelope(opts: {
   messages: ChatMessage[]
@@ -173,7 +180,7 @@ export function buildEnvelope(opts: {
   const parts: string[] = []
   const messages: CcMessage[] = []
 
-  // 先收集全部工具结果 id，供 assistant 过滤孤儿调用
+  // Collect all tool-result ids first, to let the assistant filter orphan calls
   const resultIds = new Set<string>()
   for (const m of opts.messages) {
     if (m.role === 'tool' && m.tool_call_id) resultIds.add(m.tool_call_id)
@@ -190,7 +197,7 @@ export function buildEnvelope(opts: {
       const text = plainText(m.content)
       if (text) content.push({ type: 'text', text })
       for (const call of m.tool_calls ?? []) {
-        // 没有对应结果的调用直接跳过（见上）
+        // Skip calls with no matching result (see above)
         if (!resultIds.has(call.id)) continue
         content.push({
           type: 'tool-call',
@@ -199,14 +206,14 @@ export function buildEnvelope(opts: {
           input: parseToolInput(call.function.arguments),
         })
       }
-      // 整条只剩被丢掉的孤儿调用时，空 assistant 消息同样会被网关拒绝
+      // When the whole entry leaves only the dropped orphan call, an empty assistant message is likewise rejected by the gateway
       if (content.length) messages.push({ role: 'assistant', content })
       continue
     }
     if (m.role === 'tool') {
       const id = m.tool_call_id ?? ''
       const text = plainText(m.content)
-      // 连续的工具结果并成一条 tool 消息
+      // Merge consecutive tool results into one tool message
       const last = messages[messages.length - 1]
       const block: CcToolResult = {
         type: 'tool-result',
@@ -218,11 +225,11 @@ export function buildEnvelope(opts: {
       else messages.push({ role: 'tool', content: [block] })
       continue
     }
-    // user：可能带图。网关收 [text, image] 块数组，图片是裸 data URL（见 ai/content）
+    // user: may carry an image. The gateway takes a [text, image] block array; images are bare data URLs (see ai/content)
     messages.push({ role: 'user', content: toCcParts(m.content) })
   }
 
-  // 空消息列表会让整轮塌陷，兜一条占位
+  // An empty message list collapses the whole turn; fill in one placeholder
   if (!messages.length) messages.push({ role: 'user', content: '' })
 
   const tools: CcTool[] = (opts.tools ?? []).map((t) => ({
@@ -237,7 +244,7 @@ export function buildEnvelope(opts: {
     messages,
     tools,
     system: parts.join('\n\n'),
-    // 网关侧上限就是 CC_MAX_TOKENS，超出会被拒，因此这里压回而不是透传
+    // The gateway-side cap is CC_MAX_TOKENS; exceeding it is rejected, so clamp back rather than pass through
     max_tokens: Math.min(opts.maxTokens ?? CC_MAX_TOKENS, CC_MAX_TOKENS),
     stream: true,
   }
@@ -247,7 +254,7 @@ export function buildEnvelope(opts: {
 
   return {
     config: {
-      // 浏览器没有工作目录概念；官方 CLI 发的是 cwd，这里报项目名即可
+      // The browser has no working-directory concept; the official CLI sends cwd, here the project name suffices
       workingDir: PROJECT_SLUG,
       date: new Date().toISOString().slice(0, 10),
       environment: environmentString(),
@@ -266,19 +273,20 @@ export function buildEnvelope(opts: {
   }
 }
 
-/* ---------- 请求头 ---------- */
+/* ---------- Request headers ---------- */
 
 /**
- * CLI 形状的会话 id：`cli-<YYYY-MM-DDTHH-mm-ss>`。
- * 官方 CLI 每个进程一个，这里每个页面一个（模块级生成一次）。
+ * CLI-shaped session id: `cli-<YYYY-MM-DDTHH-mm-ss>`.
+ * The official CLI has one per process; here one per page (generated once at module level).
  */
 const SESSION_ID = `cli-${new Date().toISOString().replace(/\.\d{3}Z$/, '').replace(/:/g, '-')}`
 
 /**
- * 请求指纹：与官方 cmd CLI 对齐，网关据此判定流量来自 CLI。
+ * Request fingerprint, aligned with the official cmd CLI; the gateway uses it to tell that
+ * the traffic comes from the CLI.
  *
- * 注意 `user-agent` 在浏览器里是禁止改写的头，写了也会被忽略——
- * 保留它是为了在经代理转发时仍然带上正确指纹。
+ * Note `user-agent` is a forbidden-to-rewrite header in the browser: setting it is ignored —
+ * it is kept so the correct fingerprint still travels through a proxied relay.
  */
 export function gatewayHeaders(apiKey: string, extra?: Record<string, string>): Record<string, string> {
   return {
@@ -294,14 +302,14 @@ export function gatewayHeaders(apiKey: string, extra?: Record<string, string>): 
   }
 }
 
-/* ---------- 事件流 ---------- */
+/* ---------- Event stream ---------- */
 
 export interface CcEvent {
   type: string
   [key: string]: unknown
 }
 
-/** 一行 NDJSON → 事件；空行、注释行与非对象一律忽略 */
+/** One NDJSON line → an event; blank lines, comment lines, and non-objects are all ignored */
 function parseLine(line: string): CcEvent | undefined {
   const trimmed = line.trim()
   if (!trimmed || trimmed.startsWith(':')) return undefined
@@ -315,8 +323,8 @@ function parseLine(line: string): CcEvent | undefined {
 }
 
 /**
- * 把网关的 NDJSON 字节流切成事件。
- * 与 SSE 不同，这里没有 `data:` 前缀，每行就是一个裸 JSON 对象。
+ * Slice the gateway's NDJSON byte stream into events.
+ * Unlike SSE there is no `data:` prefix here; each line is one bare JSON object.
  */
 export function parseEventStream(body: ReadableStream<Uint8Array>): ReadableStream<CcEvent> {
   const reader = body.getReader()
@@ -350,7 +358,7 @@ export function parseEventStream(body: ReadableStream<Uint8Array>): ReadableStre
   })
 }
 
-/** 从 error / abort 事件里挖出人可读的原因（网关有几种嵌套写法） */
+/** Dig a human-readable reason out of error / abort events (the gateway has several nesting styles) */
 export function streamErrorText(event: CcEvent): string | undefined {
   const direct = event.errorText ?? event.message
   if (typeof direct === 'string' && direct) return direct
@@ -367,7 +375,7 @@ export function streamErrorText(event: CcEvent): string | undefined {
   return undefined
 }
 
-/** 网关的 finish_reason 词汇表 → runtime 认识的 OpenAI 词汇 */
+/** Gateway finish_reason vocabulary → OpenAI vocabulary recognized by the runtime */
 function mapFinishReason(raw: unknown): string {
   const reason = typeof raw === 'string' ? raw : 'stop'
   switch (reason) {
@@ -383,12 +391,14 @@ function mapFinishReason(raw: unknown): string {
   }
 }
 
-/* ---------- 用量翻译 ---------- */
+/* ---------- Usage translation ---------- */
 
 /**
- * 网关的用量帧（finish-step.usage 是单步的，finish.totalUsage 是整条流的合计）。
+ * Gateway usage frame (finish-step.usage is per-step; finish.totalUsage is the whole stream's
+ * aggregate).
  *
- * 字段是 camelCase 的自报形态，另带一份 OpenAI 方言的 `raw`（部分路由的透传）：
+ * Fields are camelCase self-reported, plus an OpenAI-dialect `raw` (passed through by some
+ * routes):
  *
  *   { "inputTokens": 13457,
  *     "inputTokenDetails": { "noCacheTokens": 273, "cacheReadTokens": 13184 },
@@ -396,9 +406,10 @@ function mapFinishReason(raw: unknown): string {
  *     "cachedInputTokens": 13184,
  *     "raw": { "prompt_tokens": 13457, "prompt_cache_hit_tokens": 13184, … } }
  *
- * inputTokens 是**完整**的输入量（noCache + cacheRead），与 ChatUsage 的约定一致：
- * 圆环用它算占用，命中率另用 cacheRead/input 现算。网关不回 cacheWrite（按流
- * 写缓存的计费它没有暴露），按 0 处理。
+ * inputTokens is the **full** input amount (noCache + cacheRead), matching the ChatUsage
+ * convention: the ring uses it to compute occupancy, hit rate is recomputed separately from
+ * cacheRead/input. The gateway does not return cacheWrite (it does not expose billing for
+ * cache writes per stream); treat it as 0.
  */
 export function ccUsage(value: unknown): ChatUsage | undefined {
   if (!isRecord(value)) return undefined
@@ -407,7 +418,7 @@ export function ccUsage(value: unknown): ChatUsage | undefined {
   const rawPromptDetails = isRecord(raw.prompt_tokens_details) ? raw.prompt_tokens_details : {}
   const input = num(value.inputTokens) || num(raw.prompt_tokens)
   const output = num(value.outputTokens) || num(raw.completion_tokens)
-  // 字段一个都没有就别造一条全 0 的账出来
+  // With no field at all, do not invent an all-zero ledger entry
   if (!input && !output) return undefined
   const cacheRead =
     num(details.cacheReadTokens) ||
@@ -418,8 +429,9 @@ export function ccUsage(value: unknown): ChatUsage | undefined {
 }
 
 /**
- * 流式调用网关（POST {baseUrl}/alpha/generate）。
- * 与 OpenAI 客户端同签名语义：增量回调 + 返回累积结果，错误一律是 AiRequestError。
+ * Stream-call the gateway (POST {baseUrl}/alpha/generate).
+ * Same signature semantics as the OpenAI client: incremental callback + accumulated result;
+ * every error is an AiRequestError.
  */
 export async function commandCodeStream(
   provider: { baseUrl: string; apiKey: string; extraHeaders?: Record<string, string> },
@@ -437,8 +449,8 @@ export async function commandCodeStream(
 
   let res: Response
   try {
-    // 经主进程转发（llm-proxy://）：版本门禁要求的 x-command-code-version 由我们发出，
-    // Node 侧没有「禁止改写的请求头」与跨域预检的限制，因此这里不会再被浏览器拦下。
+    // Routed through the main process (llm-proxy://): the version gate's x-command-code-version is emitted by us,
+    // the Node side has no 'forbidden-to-rewrite request header' and no cross-origin preflight limit, so the browser no longer blocks it.
     res = await httpFetch(url, {
       method: 'POST',
       headers: gatewayHeaders(provider.apiKey, provider.extraHeaders),
@@ -470,7 +482,7 @@ export async function commandCodeStream(
   let finishReason: string | null = null
   let sawTerminal = false
   let eventCount = 0
-  /** 网关报回的用量；finish.totalUsage 是整条流的合计，优先于各 step 的单步账 */
+  /** Usage reported back by the gateway; finish.totalUsage is the whole stream's aggregate, preferred over each step's per-step ledger */
   let usage: ChatUsage | undefined
   const toolCalls: ChatToolCall[] = []
 
@@ -505,13 +517,13 @@ export async function commandCodeStream(
         toolCalls.push({ id, name, arguments: JSON.stringify(input ?? {}) })
         break
       }
-      // finish-step 是每个 step 的终态，finish 是整条流的终态。
-      // 正常情况两者都到，但某些路由/错误路径只会发 finish——只认第一个即可，
-      // 否则一条完整的回答会因为缺 finish-step 被判成截断而整轮失败。
+      // finish-step is each step's terminal state; finish is the whole stream's terminal state.
+      // Normally both arrive, but some routes/error paths send only finish — accept whichever comes first,
+      // otherwise a complete answer is judged truncated for missing finish-step and the whole turn fails.
       case 'finish-step':
       case 'finish': {
-        // 用量跟着各自的字段走：单步账在 finish-step.usage，合计在 finish.totalUsage；
-        // finish 后到，覆盖掉单步账，剩下的就是整条流真正的账
+        // Usage follows its own fields: per-step ledger in finish-step.usage, aggregate in finish.totalUsage;
+        // finish arrives later and overwrites the per-step ledger; what remains is the stream's true ledger.
         const frame = event.type === 'finish' ? (event.totalUsage ?? event.usage) : event.usage
         const parsed = ccUsage(frame)
         if (parsed) usage = parsed
@@ -523,16 +535,16 @@ export async function commandCodeStream(
       }
       case 'error':
       case 'abort':
-        // 终态错误由主循环统一抛出（见下），这里不提前中断，
-        // 以便带上已累积的正文长度。
+        // Terminal errors are thrown uniformly by the main loop (see below); do not break early here,
+        // so the accumulated body length still travels along.
         break
       default:
-        // text-start / reasoning-start / start-step 等不产出内容
+        // text-start / reasoning-start / start-step and alike produce no content
         break
     }
   }
 
-  /** 提取终态错误的原因；没有错就返回 null */
+  /** Extract the terminal error's reason; return null when there is none */
   const terminalError = (event: CcEvent): AiRequestError | null => {
     if (event.type === 'error') {
       const message = streamErrorText(event) ?? '网关返回了未知错误'
@@ -558,7 +570,7 @@ export async function commandCodeStream(
       if (done) break
       const failure = terminalError(value)
       handle(value)
-      // 先把已到的事件计入结果，再抛出终态错误——用户能看到收到的部分
+      // Count events already arrived into the result first, then throw the terminal error — the user can see the received part
       if (failure) throw failure
     }
   } catch (err) {
@@ -572,7 +584,7 @@ export async function commandCodeStream(
     opts.signal?.removeEventListener('abort', onAbort)
   }
 
-  // 一条完整的回答必须有终态事件；否则是真截断，必须说出来而不是假装正常结束
+  // A complete answer must have a terminal event; otherwise it is a real truncation and must be reported, not faked as a clean finish
   if (!sawTerminal) {
     throw new AiRequestError(
       `Command Code 流在收到 ${eventCount} 个事件后结束，没有 finish 标记（可能被截断）`,
@@ -588,7 +600,7 @@ export async function commandCodeStream(
   }
 }
 
-/** HTTP 层错误 → 用户能看懂的中文提示 */
+/** HTTP-layer error → a user-readable prompt */
 export function describeHttpError(status: number, raw: string, model?: string): string {
   const suffix = model ? `（模型 ${model}）` : ''
   const detail = (() => {
@@ -599,15 +611,15 @@ export function describeHttpError(status: number, raw: string, model?: string): 
       }
       if (isRecord(parsed) && typeof parsed.message === 'string') return parsed.message
     } catch {
-      // 非 JSON，忽略
+      // Non-JSON, ignored
     }
     return ''
   })()
 
   if (status === 401) return 'API Key 无效或已过期，请重新登录 Command Code 后更新 Key'
   if (status === 403) {
-    // 三种 403：套餐不含该模型、标准端点被拒、CLI 版本门禁。
-    // 经主进程转发后版本头一定带上了，所以再撞到版本门禁通常意味着网关提高了最低版本。
+    // Three kinds of 403: plan does not include the model, standard endpoint rejected, CLI version gate.
+    // After routing through the main process the version header is certainly attached, so hitting the version gate again usually means the gateway raised its minimum version.
     if (raw.includes('MODEL_NOT_IN_PLAN')) {
       return `当前 Go 套餐不包含该模型${suffix}，请换一个套餐内的开源模型`
     }

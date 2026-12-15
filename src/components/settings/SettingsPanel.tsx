@@ -1,9 +1,11 @@
 /**
- * 设置面板：文档区的一枚页签（TabRef kind 'settings'，见 learn/types），不再是弹窗。
+ * Settings panel: a document-area tab (TabRef kind 'settings', see learn/types), no longer a
+ * dialog.
  *
- * 外壳因此只有「左侧分页 + 右侧内容」两栏，高度撑满文档区正文那一格；
- * 「关闭」就是页签上那颗 ×——这里不再自带，Esc 也不关它（页签是驻留的，不是模态的）。
- * 各分页的面板组件与分页清单见本目录（tabs.ts / *Panel.tsx）。
+ * The shell therefore has only two columns — left tab list + right content — and fills the
+ * document-area body cell height; 'close' is the × on the tab — this shell no longer carries its
+ * own, and Esc does not close it either (tabs are resident, not modal). Panel components and
+ * the tab list for each page live in this directory (tabs.ts / *Panel.tsx).
  */
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
@@ -55,28 +57,29 @@ import { ProviderListPage } from './ProviderListPage'
 import { ProviderConfigPage } from './ProviderConfigPage'
 
 interface Props {
-  /** 换用户数据目录：整份数据换一套，交给上层重新载入 */
+  /** Switch user data directory: the whole data set swaps; handed to the upper layer to reload */
   onRootChanged: (dir?: string) => Promise<SwitchRootResult>
   onToast: (msg: string) => void
-  /** 日程铃声（设置 → 提醒）：数据是用户级的 schedule.sound，由工作区传进来 */
+  /** Schedule ringtone (Settings → Reminders): data is the user-level schedule.sound, passed in by the workspace */
   scheduleSound?: ScheduleSound
   onScheduleSoundChange?: (patch: Partial<ScheduleSound>) => void
-  /** 左栏顶部的「常规 / 智能体」切换（由 SettingsPage 注入） */
+  /** The 'regular / agent' switch at the top of the left column (injected by SettingsPage) */
   sectionSwitch?: ReactNode
-  /** 用应用自己的文件页签打开外部 TSX；路径由上层转成绝对路径 */
+  /** Open an external TSX in the app's own file tab; the path is converted to absolute by the upper layer */
   onOpenFile?: (rel: string, title?: string) => void
 }
 
 type Page = { view: 'list' } | { view: 'config'; providerId: string }
 
-/* ---------- 主体 ---------- */
+/* ---------- Body ---------- */
 
 /**
- * 模型配置面板：两级页面。
+ * Model config panel: two-level page.
  *
- * 一级「提供商列表」：只显示**用户已创建的**提供商 + 默认提供商/模型 + 思考程度。
- *   预设不再以「已内置的提供商」形式出现——它们只是创建时的模板。
- * 二级「配置页」：选预设（或自定义兼容格式）→ 名称 → Key → 模型列表。
+ * Level 1 'provider list': shows only **user-created** providers + default provider/model +
+ * thinking level.
+ *   Presets no longer appear as 'built-in providers' — they are just templates at creation.
+ * Level 2 'config page': pick preset (or custom compatible format) → name → key → model list.
  */
 export default function SettingsPanel({
   onRootChanged,
@@ -92,7 +95,7 @@ export default function SettingsPanel({
   const [highlightSubTab, setHighlightSubTab] = useState<{ key: string; nonce: number } | null>(null)
   const highlightNonceRef = useRef(0)
 
-  // 课堂页「在设计中管理」等入口通过事件切到设计分页；已打开的设置页也能收到。
+  // Entries like 'manage in design' on the classroom page switch to the design tab via event; an already-open settings page receives it too.
   useEffect(() => {
     const handler = (event: Event) => {
       const key = (event as CustomEvent<TabKey>).detail
@@ -104,7 +107,7 @@ export default function SettingsPanel({
     return () => window.removeEventListener('moji:switch-settings-tab', handler)
   }, [])
 
-  /** 换分页一律走它：选择跟着落盘，下次打开设置还停在这一页 */
+  /** Every tab switch goes through it: the choice persists, and reopening settings stays on this page next time */
   const selectTab = (key: TabKey) => {
     setTab(key)
     saveTab(key)
@@ -138,13 +141,13 @@ export default function SettingsPanel({
     try {
       localStorage.removeItem('moji:settings:plugin')
     } catch {}
-    // 能力接入的跳转（PDF 的 OCR 引导等发 moji:open-caps）：直开「模型 → 能力接入」
+    // Capability-onboarding jump (PDF OCR guide etc. send moji:open-caps): open 'Model → Capability onboarded' directly
     const onOpenCaps = () => {
       setTab('ai')
       saveTab('ai')
       setActiveSubTab('caps')
     }
-    // 顶部分页三击仍保留开发者入口（原先是左栏切换器上的隐藏手势）
+    // Triple-clicking the top tab list still keeps the developer entry (formerly a hidden gesture on the left-bar switcher)
     const onDevEntry = (event: Event) => {
       if ((event as CustomEvent<string>).detail === 'general') setDevEntry(true)
     }
@@ -159,10 +162,11 @@ export default function SettingsPanel({
   const [appearance, setAppearanceState] = useState(loadAppearance)
   const agentNotify = useAgentNotifySettings()
   /**
-   * 开发者分页的入口状态：
-   * - devEntry：这次会话里对左上角「设置」三击过；
-   * - devUnlocked：localStorage 里有解锁凭据（打开设置时同步读一次，免得每次都要三击）。
-   * 两者任一成立就显示分页；分页自身在未解锁时先要求输入口令。
+   * Developer-tab entry state:
+   * - devEntry: triple-clicked the top-left 'settings' this session;
+   * - devUnlocked: unlock credentials exist in localStorage (read once when settings opens, so
+   *   no triple-click is needed every time).
+   * Either one shows the tab; the tab itself asks for the password first when still locked.
    */
   const [devEntry, setDevEntry] = useState(false)
   const [devUnlocked, setDevUnlocked] = useState(isDevUnlocked)
@@ -214,7 +218,7 @@ export default function SettingsPanel({
     })
   }
 
-  /** 整条替换（换预设/兼容格式时用，旧字段要一起清掉） */
+  /** Whole-item replacement (used when swapping preset / compatible format; old fields must be cleared together) */
   const replaceConfig = (fromId: string, next: ProviderConfig) => {
     updateDraft((d) => {
       const exists = d.providers.some((p) => p.id === fromId)
@@ -237,9 +241,10 @@ export default function SettingsPanel({
   }
 
   /**
-   * 用预设创建一家提供商：预设已内置地址，只需填 Key。
-   * 同一个预设只该有一条配置（id 就是预设 id），已经建过就直接打开它——
-   * 否则会出现两条同 id 的配置，改一条等于同时改两条。
+   * Create a provider from a preset: the preset already carries the address, only the key needs
+   * filling. There should be one config per preset (the id is the preset id); if it already
+   * exists, open it directly — otherwise two configs with the same id appear, and changing one
+   * changes both at once.
    */
   const createFromPreset = (preset: ProviderPreset) => {
     const exists = draft.providers.find((p) => p.id === preset.id)
@@ -389,7 +394,7 @@ export default function SettingsPanel({
             </h2>
           </div>
 
-          {/* 当前 Tab 具有二级分页时，在 Header 右侧呈现横向二级定位胶囊 */}
+          {/* When the current Tab has second-level pages, show a horizontal secondary locate pill on the right of the Header */}
           {(() => {
             const currentItem = tabs.find((t) => t.key === tab)
             if (!currentItem?.subTabs || currentItem.subTabs.length === 0) return null

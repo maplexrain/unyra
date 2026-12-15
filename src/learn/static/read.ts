@@ -1,4 +1,4 @@
-/** 这个文件负责什么：读文件——文本资源的内容、图片字节（与聊天气泡共用同一份缓存），以及资源目录里有没有游离文件。 */
+/** This file owns: reading files — text-resource content, image bytes (shared cache with chat bubbles), and whether the asset directory holds free-floating files. */
 
 import type { LearnStore } from '../types'
 import { MANIFEST_FILE } from '../v4/paths'
@@ -8,9 +8,9 @@ import { goalStaticDir, resourceRel } from './location'
 import { resourcesOf } from './ops'
 import type { StaticResource } from './types'
 
-/* ---------- 读文件 ---------- */
+/* ---------- Read files ---------- */
 
-/** 文本资源的内容；读不到返回 null */
+/** Text-resource content; null when unreadable */
 export async function readResourceText(
   store: LearnStore,
   goalId: string,
@@ -22,10 +22,11 @@ export async function readResourceText(
 }
 
 /**
- * 图片资源的字节（带缓存）。
+ * Image-resource bytes (cached).
  *
- * 缓存与聊天气泡**共用同一份**（learn/images 的 rememberImage/loadedImage，键是 rel）：
- * 同一张图既可能挂在消息里、也可能被文档引用，读两遍没有意义。
+ * The cache is **shared** with chat bubbles (learn/images rememberImage/loadedImage,
+ * keyed by rel): the same image may appear in a message or be referenced by a
+ * document, and reading it twice is pointless.
  */
 export async function loadResourceImage(
   store: LearnStore,
@@ -36,7 +37,7 @@ export async function loadResourceImage(
   return rel ? loadImageByRel(rel) : null
 }
 
-/** 按相对路径读一张图的字节（与聊天气泡共用同一份缓存）；读不到回 null */
+/** Read one image's bytes by relative path (shared cache with chat bubbles); null when unreadable */
 export async function loadImageByRel(rel: string): Promise<Loaded | null> {
   const hit = loadedImage(rel)
   if (hit) return hit
@@ -52,7 +53,7 @@ export async function loadImageByRel(rel: string): Promise<Loaded | null> {
   return loaded
 }
 
-/** 缓存里已有的 data URL（渲染时同步取；没有就等 subscribeImages 通知再重画） */
+/** Data URL already in cache (fetched synchronously at render; if absent, wait for subscribeImages notification then redraw) */
 export function cachedResourceUrl(store: LearnStore, goalId: string, res: StaticResource): string | null {
   const rel = resourceRel(store, goalId, res)
   return rel ? (loadedImage(rel)?.url ?? null) : null
@@ -60,7 +61,7 @@ export function cachedResourceUrl(store: LearnStore, goalId: string, res: Static
 
 export { subscribeImages as subscribeResources }
 
-/** 资源目录里有没有游离文件（清单里没有登记的）：界面上提示「N 个未登记文件」 */
+/** Whether the asset directory holds free-floating files (not registered in the manifest): the UI shows 'N unregistered files' */
 export async function listUntracked(store: LearnStore, goalId: string): Promise<string[]> {
   const dir = goalStaticDir(store, goalId)
   if (!dir) return []

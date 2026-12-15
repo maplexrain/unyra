@@ -1,4 +1,4 @@
-/** 课堂默认课件（无旧池依赖，UI 与数据层共用）。 */
+/** Default classroom courseware (no legacy pool dependency; shared by UI and data layers). */
 import type { LessonCourse } from './types'
 
 export function createDefaultLessonCourse(title: string = '新课堂'): LessonCourse {

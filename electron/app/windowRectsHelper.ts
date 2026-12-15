@@ -76,7 +76,7 @@ public class WinRectDetector {
             EnumDesktopWindows(hDesk, (hWnd, lParam) => {
                 if (!IsWindowVisible(hWnd) || IsIconic(hWnd)) return true;
 
-                // 过滤 Cloaked 窗口（DWMWA_CLOAKED = 14）
+                // Filter out cloaked windows (DWMWA_CLOAKED = 14)
                 int cloaked = 0;
                 DwmGetWindowAttribute(hWnd, 14, out cloaked, sizeof(int));
                 if (cloaked != 0) return true;
@@ -127,7 +127,7 @@ export async function detectSystemWindowRects(
     return fallback
   }
 
-  // 1. 优先通过已常驻后台的原生 screenHelper 在 1ms 内瞬时获取（零等待！）
+  // 1. Prefer the always-resident native screenHelper: instant lookup within 1ms (zero wait)
   try {
     const fastList = await queryWindowsViaHelper(120)
     if (fastList && fastList.length > 0) {
@@ -135,7 +135,7 @@ export async function detectSystemWindowRects(
     }
   } catch {}
 
-  // 2. 次级兜底：调用快速 PowerShell 管道
+  // 2. Secondary fallback: call a quick PowerShell pipeline
   return new Promise<WindowRectItem[]>((resolve) => {
     execFile(
       'powershell.exe',

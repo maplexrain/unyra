@@ -1,12 +1,13 @@
 /**
- * 消息附件的「媒体 / 文件」分界与宫格排布。
+ * The 'media / file' boundary and grid layout for message attachments.
  *
- * 图片与视频是**看得见的内容**，排在气泡内侧底部；其余文件只是「一份东西」，
- * 挂在气泡外底侧（见 ChannelAttachments）。这里只做纯计算，组件在 MessageMedia.tsx。
+ * Images and videos are visible content, laid at the inner bottom of the bubble; other
+ * files are just 'an item', hung below the outside of the bubble (see ChannelAttachments).
+ * Pure computation here; the component is in MessageMedia.tsx.
  */
 import type { MessageFile } from '../../../agent/types'
 
-/** 一条消息最多显示九张媒体（3×3，与输入框的附件上限同数） */
+/** Up to nine media items shown per message (3×3, same cap as the composer attachments) */
 export const MAX_MEDIA = 9
 
 const VIDEO_EXT = /\.(mp4|m4v|mov|webm|ogv|ogg|avi|mkv)$/i
@@ -20,14 +21,15 @@ export function isVideoFile(file: MessageFile): boolean {
 }
 
 /**
- * 宫格规格：列数、以及前三张的特殊跨行。
+ * Grid spec: column count and the special row-span for the first three.
  *
- * 参照 Telegram：1 张整幅；2 张并排；3 张首张占一整行、下面两张并排；
- * 4 张 2×2；5 张以上一律三列等宽。这样五张和九张都排得满，不会留下空半行。
+ * Following Telegram: 1 full width; 2 side by side; 3 first on a full row, two below side
+ * by side; 4 in 2×2; 5+ always equal three columns. This fills five and nine alike,
+ * leaving no empty half row.
  */
 export function mediaGridSpec(count: number): {
   cols: 1 | 2 | 3
-  /** 首张是否横跨整行（3 张时用） */
+  /** Whether the first item spans the whole row (used with 3) */
   firstWide: boolean
 } {
   if (count <= 1) return { cols: 1, firstWide: false }

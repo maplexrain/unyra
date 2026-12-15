@@ -1,31 +1,37 @@
 /**
- * 视频页签：两种形态，同一个组件。
+ * Video tab: two forms, one component.
  *
- * - **创建态**（`video` 为空，全局一份，键 v:new）：只有一个输入框 + 创建按钮。
- *   输入不一定是 URL——交给已装载的插件逐个 `match()` 认领，认领后展示该插件的
- *   `createFields` 表单，填完创建。插件与输入在这一刻确定，之后不再让用户重填。
- * - **绑定态**（`video` 有值，键 v:<id>）：页里**没有任何输入组件**，进页即按
- *   资源的「输入 + 字段」自动解析；标题栏/播放器/选集/字幕条照旧。
+ * - **Create form** (`video` empty, one global instance, key v:new): only an input box + create
+ *   button. The input need not be a URL — each loaded plugin claims it via `match()` in turn,
+ *   then shows that plugin's `createFields` form; finish filling to create. Plugin and input are
+ *   settled at this moment; the user is not asked to refill later.
+ * - **Bound form** (`video` set, key v:<id>): the page has **no input component**; entering
+ *   the page auto-parses from the resource's "input + fields". Title bar / player / episodes /
+ *   subtitle bar unchanged.
  *
- * 两种形态都走 `lib/videoPlugins` 的派发（match → resolve → 宿主归一 + 时长对账）。
- * 流地址每次解析都重新登记（media-relay 不落盘）；解析结果不随页签持久化。
- * 视频页签由工作区的常驻层 keepalive 渲染（切走只藏不卸，播放不打断）。
+ * Both forms go through `lib/videoPlugins' dispatch (match → resolve → host normalization +
+ * duration reconciliation). The stream URL is re-registered on every parse (media-relay does
+ * not persist); parse results are not persisted with the tab. The video tab is rendered by the
+ * workspace's resident keepalive layer (switching away hides without unmounting, playback
+ * not interrupted).
  *
- * 重构说明：
- * - 移除底部三栏；
- * - Tab 键左侧栏：三行垂直均分，高度权重为 1:1:1（选集列表、字幕列表、视频分段）；
- * - 移除导出选集字幕按钮及相关逻辑；
- * - Tab 键右侧栏：视频笔记栏，支持新建、删除笔记，点击进入二级页面编辑；
- * - 笔记实体为节点宇宙中挂载在视频节点下的笔记节点；
- * - 二级页面顶部栏包含「插入当前视频时间戳」按钮；
- * - 顶/底栏收缩渐变遮罩，侧边栏避开顶底栏（top-[40px] bottom-[56px]）。
+ * Refactor notes:
+ * - Removed the bottom three columns;
+ * - Tab key left column: three rows split evenly vertically, height weight 1:1:1 (episode list,
+ *   subtitle list, video segments);
+ * - Removed the export-episode-subtitles button and related logic;
+ * - Tab key right column: video notes panel, supporting create/delete notes, click to enter the
+ *   secondary page for editing;
+ * - Note entities are note nodes mounted under the video node in the node universe;
+ * - The secondary page top bar has a "insert current video timestamp" button;
+ * - Top/bottom bars have shrink gradient masks; the sidebar avoids them (top-[40px] bottom-[56px]).
  *
- * 模块拆分（纯搬运，行为与对外导出不变）：
- * - 创建态表单与 VideoCreateDraft 类型 → VideoCreateForm.tsx（类型由本文件转发导出）；
- * - 视频引擎（解析/进度/续播/分段/moji:video 跳转/音频登记/字幕行跟随）→ useVideoStudy.ts；
- * - 笔记机制（视频节点下的笔记列表/编辑/新建/删除/时间戳插入）→ useVideoNotes.ts；
- * - 左侧浮层（选集/字幕/视频分段三行）→ VideoStudySidebar.tsx；
- * - 本文件保留：Props、覆盖层开关与键盘快捷键、三种形态的组装渲染（门面）。
+ * Module split (pure move, behavior and external exports unchanged):
+ * - Create-form draft and VideoCreateDraft type → VideoCreateForm.tsx (type re-exported from this file);
+ * - Video engine (parse/progress/resume/segments/moji:video jump/audio registration/subtitle-row follow) → useVideoStudy.ts;
+ * - Notes mechanism (note list/edit/create/delete/timestamp insert under the video node) → useVideoNotes.ts;
+ * - Left overlay (episode/subtitle/segment three rows) → VideoStudySidebar.tsx;
+ * - Kept here: Props, overlay toggles and keyboard shortcuts, assembly rendering of the three forms (facade).
  */
 
 import { useEffect, useRef, useState } from 'react'
@@ -40,33 +46,33 @@ import { useVideoNotes } from './useVideoNotes'
 import VideoStudySidebar from './VideoStudySidebar'
 import type { LearnStore, VideoRecap, VideoResource } from '../../learn/types'
 
-/** 转发导出：创建态的工作区回调签名（调用方仍从本文件引用，见 videoTabBridge / VideoTabLayer） */
+/** Re-export: create-form workspace callback signature (callers still reference this file, see videoTabBridge / VideoTabLayer) */
 export type { VideoCreateDraft }
 
 interface Props {
-  /** 绑定的视频资源；空 = 创建态 */
+  /** Bound video resource; empty = create form */
   video?: VideoResource | null
-  /** 关联的视频节点 id（如果有） */
+  /** Associated video node id (if any) */
   videoNodeId?: string
-  /** 整个目标的 store */
+  /** The whole target's store */
   store?: LearnStore
-  /** 提交 store 修改 */
+  /** Submit store modifications */
   onCommitStore?: (next: LearnStore) => void
-  /** 初始输入（来自视频节点） */
+  /** Initial input (from the video node) */
   initialInput?: string
-  /** 创建（工作区负责落库、开绑定页签、关掉创建页签） */
+  /** Create (workspace handles persistence, opens bound tab, closes create tab) */
   onCreate?: (draft: VideoCreateDraft) => void
-  /** 解析成功回写标题（资源列表显示真实标题） */
+  /** Write back title on successful parse (resource list shows the real title) */
   onResolved?: (title: string) => void
-  /** 播放进度（毫秒，节流后上报）：工作区写进视频资源，下次打开自动跳回 */
+  /** Playback progress (ms, throttled report): workspace writes it into the video resource; reopening jumps back automatically */
   onProgress?: (positionMs: number, source: string) => void
-  /** 选集切换：把「停在的那一项」写进资源（重开回到同一集） */
+  /** Episode switch: write "the item it stopped on" into the resource (reopening returns to the same episode) */
   onSelection?: (source: string, title: string) => void
-  /** 视频分段保存：按当前来源写进资源 */
+  /** Video segment save: written into the resource by current source */
   onSaveRecap?: (source: string, recap: VideoRecap) => void
-  /** 自己的页签 id：音频控制登记的键（页签条的快捷静音按钮按它找上来） */
+  /** Own tab id: the key for audio-control registration (the tab-bar quick mute button looks it up by this) */
   tabId?: string
-  /** 页签此刻是否激活：切走就停播（VideoPlayer 的 active） */
+  /** Whether the tab is active right now: stop playback when switched away (VideoPlayer's active) */
   active?: boolean
 }
 
@@ -86,7 +92,7 @@ export default function VideoStudyTab({
 }: Props) {
   const bound = !!video
 
-  /* 视频引擎：解析 / 进度 / 续播 / 分段 / 跳转 / 音频登记 / 字幕行跟随（见 useVideoStudy.ts） */
+  /* Video engine: parse / progress / resume / segments / jump / audio registration / subtitle-row follow (see useVideoStudy.ts) */
   const engine = useVideoStudy({ video, active, tabId, onResolved, onSelection, onProgress, onSaveRecap })
   const {
     busy,
@@ -116,10 +122,10 @@ export default function VideoStudyTab({
     applyExternalSubtitle,
   } = engine
 
-  /** 当前解析到的分页（选集）：时间戳插入与绑定态副标题标签共用 */
+  /** Current parsed pagination (episode): shared by timestamp insert and bound-form subtitle label */
   const currentPage = source?.pages?.find((p) => p.current)
 
-  /* 视频笔记机制：视频节点下的笔记列表 / 编辑 / 时间戳插入（见 useVideoNotes.ts） */
+  /* Video notes mechanism: note list / edit / timestamp insert under the video node (see useVideoNotes.ts) */
   const notes = useVideoNotes({ store, onCommitStore, videoNodeId, video, initialInput, currentMs, currentPage })
   const {
     videoNotes,
@@ -136,16 +142,16 @@ export default function VideoStudyTab({
     handleInsertTimestamp,
   } = notes
 
-  /** 左侧抽屉（选集列表 + 字幕列表 + 视频分段）：按 Tab 展开/收起 */
+  /** Left drawer (episode list + subtitle list + video segments): expand/collapse by Tab */
   const [leftOverlayOpen, setLeftOverlayOpen] = useState(false)
 
-  /** 悬浮窗口（笔记栏）：双击 Shift 展开/收起 */
+  /** Floating window (notes panel): double-click Shift to expand/collapse */
   const [rightOverlayOpen, setRightOverlayOpen] = useState(false)
 
-  /** 记录上一次按下 Shift 键的时间戳，用于检测双击 Shift */
+  /** Timestamp of the last Shift press, used to detect double-click Shift */
   const lastShiftTimeRef = useRef(0)
 
-  /** 键盘快捷键监听：Tab 切换左侧栏，双击 Shift 切换右侧悬浮笔记窗口 */
+  /** Keyboard shortcut listener: Tab toggles the left bar, double-click Shift toggles the right floating notes window */
   useEffect(() => {
     if (!active) return
 
@@ -186,7 +192,7 @@ export default function VideoStudyTab({
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [active])
 
-  /* ---------- 浏览器（WebUI）模式 ---------- */
+  /* ---------- Browser (WebUI) mode ---------- */
   if (isWeb()) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-card p-6 text-center select-none">
@@ -199,7 +205,7 @@ export default function VideoStudyTab({
     )
   }
 
-  /* ---------- 创建态 ---------- */
+  /* ---------- Create state ---------- */
   if (!bound) {
     return <VideoCreateForm video={video} initialInput={initialInput} onCreate={onCreate} />
   }
@@ -208,8 +214,9 @@ export default function VideoStudyTab({
   const hasTranscript = !!transcript?.segments?.length
 
   /**
-   * 左侧浮层（按 Tab 展开/收起）：选集 / 字幕 / 视频分段三行垂直均分，
-   * 实现见 VideoStudySidebar.tsx（含原 leftOverlay 的布局说明注释）。
+   * Left overlay (expand/collapse by Tab): episode / subtitle / video segments three rows split
+   * evenly vertically; implementation in VideoStudySidebar.tsx (layout note from the original
+   * leftOverlay included).
    */
   const leftOverlay = (
     <VideoStudySidebar
@@ -235,10 +242,12 @@ export default function VideoStudyTab({
   )
 
   /**
-   * 悬浮视频笔记窗口组件：
-   * - 悬浮在视频播放器容器内，可自由拖动与调节窗口大小，位置与尺寸持久化；
-   * - 默认尺寸 600x400，默认位置在右侧垂直居中；
-   * - 实体挂载在当前视频节点下，支持新建/删除/编辑笔记及插入时间戳。
+   * Floating video notes window:
+   * - floats inside the player container; freely draggable and resizable, position and size
+   *   persisted;
+   * - default size 600x400, default position vertically centered on the right;
+   * - mounted under the current video node; supports creating / deleting / editing notes
+   *   and inserting timestamps.
    */
   const rightOverlay = (
     <VideoNotesFloatingWindow
@@ -260,10 +269,10 @@ export default function VideoStudyTab({
     />
   )
 
-  /* ---------- 绑定态：没有输入组件，自动解析 ---------- */
+  /* ---------- Bound form: no input component, auto-parsed ---------- */
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-paper select-none">
-      {/* 错误横幅 */}
+      {/* Error banner */}
       {error && (
         <div className="shrink-0 border-b border-red-400/30 bg-red-400/10 px-3 py-1.5 text-[12px] leading-relaxed text-red-500 dark:text-red-300">
           {error}

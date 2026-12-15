@@ -1,14 +1,17 @@
 /**
- * 「这个节点打开后是什么页签」——**只此一份**的判断。
+ * 'What tab opens for this node' — the **single** source of the decision.
  *
- * 节点的种类（doc / superdoc / classroom / exam / video / file / web）决定页签形态，
- * 而 `file` 还要再看 `viewer`：带 viewer 的 .html / .lesson.xml / .exam.xml 分别是
- * 超级文档、课堂、试卷，其余才是普通文件。
+ * The node kind (doc / superdoc / classroom / exam / video / file / web) determines the
+ * tab shape, while `file` also depends on `viewer`: a .html / .lesson.xml / .exam.xml
+ * with a viewer is respectively a superdoc, classroom, or paper; everything else is a
+ * plain file.
  *
- * 为什么要抽出来：同一条规则以前散在三处（节点链接跳转、交付账 chip、打开页签的降级路径），
- * 每加一种形态就得三处各补一遍——漏掉的那处表现成「明明有东西，点了却开出一张空白文档」。
- * 现在打开（tabRefFromChip）与可打开性预检（chipResolveProblem）都从这里取，
- * 两边不会再分家。
+ * Why it was extracted: the same rule used to be scattered in three places (node-link
+ * jump, delivery-ledger chip, the open-tab fallback path); each new shape had to be
+ * patched in all three — the missed place showed up as 'there is clearly something, but
+ * clicking opens a blank document'. Now both opening (tabRefFromChip) and openability
+ * pre-check (chipResolveProblem) read from here, so the two sides can no longer drift
+ * apart.
  */
 
 import type { LearnStore, TabRef } from './types'
@@ -16,7 +19,7 @@ import type { NodeRecord } from './v4/types'
 import { localPathOfFileNode } from './fileNodeCopy'
 import { getNode } from './v4/selectors'
 
-/** 节点 → 页签身份；没有可打开形态的节点（目录、归纳）返回 null */
+/** Node -> tab identity; nodes with no openable shape (directory, grouping) return null */
 export function tabRefForNode(store: LearnStore, node: NodeRecord): TabRef | null {
   switch (node.kind) {
     case 'doc':
@@ -66,12 +69,13 @@ export function tabRefForNode(store: LearnStore, node: NodeRecord): TabRef | nul
 }
 
 /**
- * 指向「已经开不出 super 页签的节点」的超级文档页签 id。
+ * The superdoc tab id pointing at a node that can no longer open a super tab.
  *
- * 用途：Agent 把一份超级文档删掉之后，留着指向空处的页签点开是一片空白，得剪掉。
- * 判据必须是**同一个权威**（tabRefForNode），不能再去认某一种节点形态：
- * 超级文档有 `superdoc` 节点与 `file` + `viewer:'superdoc'` 两种形态，
- * 只认其中一种的写法会把另一种的页签当成「文档已删」，刚开出来就关掉。
+ * Use: after the Agent deletes a superdoc, a tab pointing into empty space opens on a
+ * blank page and must be pruned. The criterion must come from **one authority**
+ * (tabRefForNode), not recognize some node shape: a superdoc has both a `superdoc` node
+ * and a `file` + `viewer:'superdoc'` form; code recognizing only one form treats the
+ * other's tab as 'document deleted' and closes it right after opening.
  */
 export function deadSuperTabIds(store: LearnStore, docArea: LearnStore['docArea']): string[] {
   const out: string[] = []

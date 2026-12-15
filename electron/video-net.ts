@@ -1,40 +1,45 @@
 /**
- * 视频学习的网络通道（主进程）：来源插件的 API 请求与媒体流登记。
+ * Network channel for video learning (main process): source-plugin API requests and media-stream
+ * registry.
  *
- * 为什么独立于 web:fetch：web 那条的三条自我约束（只读 GET、不带 cookie、不碰凭据）
- * 是给「agent 写的代码」设的——模型不可信，通道必须收紧。来源插件是**用户自己装的**，
- * 而平台 API 恰恰需要 Referer / Cookie 这类防盗链头才肯回话，所以这里单开一个频道，
- * 允许插件声明这几个头。纪律照旧的部分：只读 GET、体积与时间有硬上限、目标只认
- * http(s)——内网地址的拦截暂不设（插件与用户装的其他软件同级信任；等插件外置成
- * 真正的第三方生态时，这条要升级成 web-core 同款的私网判定）。
+ * Why separate from web:fetch: the three self-constraints on the web channel (read-only GET, no
+ * cookie, no credentials) exist for "model-written agent code" — the model is untrusted, so the
+ * channel must be tight. Source plugins are **installed by the user**, and platform APIs precisely
+ * need anti-hotlink headers like Referer / Cookie before replying, so a separate channel is opened
+ * here that lets the plugin declare these headers. Constraints still in force: read-only GET, hard
+ * size and time caps, http(s) targets only. Intranet blocking is not set yet (plugins are trusted on
+ * par with other software the user installed; when plugins become an external third-party ecosystem,
+ * this must be upgraded to the same private-network check as web-core).
  *
- * 媒体流不走这个通道：`<video>` 元素改不了请求头，而平台 CDN 校验 Referer，
- * 所以插件把「流地址 + 请求头」经 video:openStream 登记到这里，换回一条
- * `media-relay://` 中转地址，由 media-relay.ts 的协议处理器带头发请求。
- * **登记是每次播放前的一次性动作**（平台流地址带签名、几小时过期）：
- * URL 只活在这张内存表里，永不落盘；表有容量上限，新的进来最旧的被挤出。
+ * Media streams do not go through this channel: a `<video>` element cannot change request headers,
+ * and platform CDNs validate the Referer, so the plugin registers "stream URL + headers" here via
+ * video:openStream and gets back a `media-relay://` relay URL; media-relay.ts's protocol handler
+ * sends the request with those headers. **Registration is a one-time action before each playback**
+ * (platform stream URLs are signed and expire in a few hours): the URL lives only in this in-memory
+ * table, never on disk; the table has a capacity cap, and the oldest entry is evicted when a new one
+ * arrives.
  */
 
 import { ipcMain } from 'electron'
 import { t } from './i18n'
 import type { VideoApiFetchResult, VideoStreamOpenResult } from '../shared/ipc'
 
-/** 一条已登记的媒体流：目标地址与访问它要带的请求头 */
+/** One registered media stream: target URL and the request headers to send with it */
 export interface MediaStreamEntry {
   url: string
   headers: Record<string, string>
 }
 
 /**
- * 登记表：id → 流。键由这里生成（随机 hex，只会是小写——自定义协议的 host 会被
- * 统一转小写，键里混进大写就查不回来了）。
+ * Registry: id → stream. Keys are generated here (random hex, lowercase only — the custom protocol
+ * host is normalized to lowercase, so mixed-case keys could never be looked up again).
  */
 const streams = new Map<string, MediaStreamEntry>()
 
-/** 表容量：一个页签同时播一条流，多留几条余量给换视频/重试的场景 */
+/** Table capacity: one tab plays one stream at a time; a few spare entries cover switching videos / retries */
 const STREAM_CAP = 8
 
-/** 登记一条流，挤出最旧的；返回随机 id */
+/** Register a stream, evicting the oldest; returns a random id */
 function putStream(entry: MediaStreamEntry): string {
   while (streams.size >= STREAM_CAP) {
     const oldest = streams.keys().next().value
@@ -46,18 +51,18 @@ function putStream(entry: MediaStreamEntry): string {
   return id
 }
 
-/** 协议处理器按 id 取流（只读——`<video>` 会对同一条流发很多次 Range 请求，不能取走即删） */
+/** Protocol handler fetches a stream by id (read-only — `<video>` sends many Range requests for the same stream, so it must not be deleted on fetch) */
 export const streamEntryOf = (id: string): MediaStreamEntry | undefined => streams.get(id)
 
-/* ---------- video:fetch（插件 API 请求） ---------- */
+/* ---------- video:fetch (plugin API requests) ---------- */
 
 const FETCH_TIMEOUT_MS = 20_000
 const FETCH_MAX_BYTES = 8 * 1024 * 1024
 
-/** 允许插件声明的请求头：防盗链三件套 + 语言协商。其余一律丢弃，不给通道开洞 */
+/** Request headers the plugin may declare: the anti-hotlink trio + language negotiation. Everything else is dropped; no holes are opened in the channel */
 const HEADER_ALLOW = new Set(['user-agent', 'referer', 'cookie', 'accept', 'accept-language'])
 
-/** 插件没声明 UA 时的兜底：与 web:fetch 同一条「正常浏览器」指纹的理由 */
+/** Fallback when the plugin declares no UA: same "normal browser" fingerprint rationale as web:fetch */
 const DEFAULT_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
 
@@ -75,7 +80,7 @@ function sanitizeHeaders(raw: unknown): Record<string, string> {
 
 async function videoFetch(url: unknown, headers: unknown): Promise<VideoApiFetchResult> {
   const target = typeof url === 'string' ? url.trim() : ''
-  // 只认 http(s)：这个通道面前站的是插件代码，协议层面的洞一个都不留
+  // http(s) only: plugin code stands in front of this channel, so no protocol-level hole is left open
   if (!/^https?:\/\//i.test(target)) return { ok: false, error: t('这不是可请求的地址：只支持 http(s)') }
 
   const ac = new AbortController()
@@ -87,7 +92,7 @@ async function videoFetch(url: unknown, headers: unknown): Promise<VideoApiFetch
       signal: ac.signal,
       headers: sanitizeHeaders(headers),
     })
-    // 只收 body 的前上限字节：API 响应都在几百 KB 量级，超限即视为拿错了东西
+    // Keep only the first cap bytes of the body: API responses are a few hundred KB; over the cap, treat it as the wrong thing fetched
     const buf = new Uint8Array(await res.arrayBuffer())
     const truncated = buf.byteLength > FETCH_MAX_BYTES
     const body = new TextDecoder('utf-8').decode(truncated ? buf.subarray(0, FETCH_MAX_BYTES) : buf)
@@ -101,17 +106,17 @@ async function videoFetch(url: unknown, headers: unknown): Promise<VideoApiFetch
   }
 }
 
-/* ---------- video:openStream（媒体流登记） ---------- */
+/* ---------- video:openStream (media stream registration) ---------- */
 
 function openStream(url: unknown, headers: unknown): VideoStreamOpenResult {
   const target = typeof url === 'string' ? url.trim() : ''
   if (!/^https?:\/\//i.test(target)) return { ok: false, error: t('这不是可播放的地址：只支持 http(s)') }
   const id = putStream({ url: target, headers: sanitizeHeaders(headers) })
-  // host = id（随机小写 hex）；目标地址整体编码进查询串（authority 那一路留不下协议与端口）
+  // host = id (random lowercase hex); the whole target is encoded into the query string (the authority path keeps neither scheme nor port)
   return { ok: true, relayUrl: `media-relay://${id}/stream?u=${encodeURIComponent(target)}` }
 }
 
-/** 注册两条 IPC 频道（app ready 之前挂上，与 registerWebIpc 同一条纪律） */
+/** Register the two IPC channels (attached before app ready, same rule as registerWebIpc) */
 export function registerVideoIpc(): void {
   ipcMain.handle('video:fetch', (_e, url: unknown, headers: unknown) => videoFetch(url, headers))
   ipcMain.handle('video:openStream', (_e, url: unknown, headers: unknown) => openStream(url, headers))

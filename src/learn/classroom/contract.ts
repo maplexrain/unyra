@@ -1,11 +1,13 @@
 /**
- * 课堂 course 结构契约的唯一事实源：api.classroom.schema() 的载荷。
+ * Single source of truth for the classroom course structure contract: the api.classroom.schema()
+ * payload.
  *
- * 把结构、动词分界、布局常量、31 个内置组件索引、22 个内置音效入口与最小示例一次给齐，
- * 提示词规程只引用不重复。
+ * Structure, verb boundary, layout constants, the index of 31 built-in components, the 22
+ * built-in sound effect entries, and a minimal sample are given all at once; the prompt rules
+ * only reference, never duplicate.
  *
- * 画布常量（1920×1080 / padding / 预设类）以 src/styles/stage-kit.css 与
- * StageViewport.ts 为准，这里做提示词口径镜像。
+ * Canvas constants (1920×1080 / padding / preset classes) follow src/styles/stage-kit.css and
+ * StageViewport.ts; this file is a prompt-facing mirror of those.
  */
 
 export interface StagePresetClass {
@@ -13,7 +15,7 @@ export interface StagePresetClass {
   desc: string
 }
 
-/** 舞台布局常量（提示词口径；真值在 stage-kit.css / StageViewport.ts） */
+/** Stage layout constants (prompt-facing; the real values live in stage-kit.css / StageViewport.ts) */
 export const CLASSROOM_LAYOUT = {
   canvas: '1920×1080 逻辑画布（渲染时整体等比缩放，直接写这个坐标系里的值）',
   padding: '56px 80px 120px——底部 120px 是字幕安全避让区，重要内容绝不贴底',
@@ -40,7 +42,7 @@ export const CLASSROOM_LAYOUT = {
     '课堂画布视觉自成一系（stage-kit）：基于纸墨主题令牌自动适配浅色与深色，严禁硬编码死白/死黑文字色；文档区「容器严禁圆角」等排版律不适用于课堂内 html',
 }
 
-/** 最小完整 course 示例：开场先介绍、先出画面再开口、结尾明确收束；唯一 id / data-hidden / 三类动作 / sfx 标点 */
+/** Minimal complete course sample: intro first, picture before speech, explicit ending; unique id / data-hidden / three action kinds / sfx punctuation */
 export const CLASSROOM_COURSE_EXAMPLE = {
   courseId: 'limit-intro',
   title: '极限的直觉',
@@ -83,7 +85,7 @@ export const CLASSROOM_COURSE_EXAMPLE = {
   ],
 }
 
-/** api.classroom.schema() 的回执载荷（纯 JSON，可过结构化克隆） */
+/** api.classroom.schema() reply payload (plain JSON, structured-clone safe) */
 export function classroomSchemaPayload(): Record<string, unknown> {
   return {
     course: {

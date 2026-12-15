@@ -1,33 +1,37 @@
 /**
- * 课堂音效引擎 (sfxEngine.ts)
+ * Classroom sound engine (sfxEngine.ts).
  *
- * 全部音效由 WebAudio 实时合成——零音频资源文件、零网络依赖、任意倍速不失真。
- * 信号链：
- *   voiceDry ─→ voiceBus ──────────→ master(音量) → 柔性压缩 → destination
- *   voiceWet ─→ voiceWetBus ─→ 暖木厅混响(Convolver + 3.6kHz LPF) ─┘
+ * All sounds are synthesized in real time by WebAudio — zero audio resource files, zero
+ * network dependency, no distortion at any playback speed.
+ * Signal chain:
+ *   voiceDry ─→ voiceBus ──────────→ master(volume) → soft compressor → destination
+ *   voiceWet ─→ voiceWetBus ─→ warm wood-hall reverb (Convolver + 3.6kHz LPF) ─┘
  *
- * 声音设计原则：
- * - 音效是「标点」，不是「背景墙」：一幕里只给 1-3 个戏剧节点配音效；
- * - 纸墨与木质触感：正弦/三角波与整形滤波噪声为主，温润短促，杜绝刺耳方波与街机感；
- * - 确定性静音：快进（seek）与预览未播放状态永远保持静音；暂停/跳过即刻柔和收尾。
+ * Sound design principles:
+ * - Effects are "punctuation", not "background wall": one scene gets effects only at
+ *   1-3 dramatic nodes;
+ * - Paper-and-ink and wood touch: sine / triangle waves and shaped-filter noise mostly,
+ *   warm and short, no harsh square waves or arcade feel;
+ * - Deterministic silence: seeking and previewing an unplayed state always stay silent;
+ *   pause / skip wrap up softly immediately.
  */
 import { SFX_RECIPES, createSfxKit } from './sfxLibrary'
 import { getExternalClassroomSound } from '../registry'
 
 export interface SfxSettings {
   enabled: boolean
-  /** 0 ~ 1 主音量 */
+  /** 0 ~ 1 master volume */
   volume: number
 }
 
 export interface PlaySfxOptions {
-  /** 单次音量倍率（0 ~ 1.5，默认 1） */
+  /** Per-playback volume multiplier (0 ~ 1.5, default 1) */
   volume?: number
-  /** 时长型音效（typing / count）的持续毫秒 */
+  /** Duration in ms for duration-type effects (typing / count) */
   duration?: number
-  /** 播放倍速（仅作用于时长型音效） */
+  /** Playback speed multiplier (duration-type effects only) */
   rate?: number
-  /** 忽略全局开关（音效试听） */
+  /** Ignore the global switch (sound preview) */
   force?: boolean
 }
 
@@ -35,18 +39,18 @@ export interface SfxHandle {
   stop: () => void
 }
 
-/** 合成配方拿到的发声上下文 */
+/** Voice context given to the synth recipe */
 export interface SfxVoice {
   ctx: AudioContext
   dry: AudioNode
   wet: AudioNode
-  /** 起始时刻（ctx.currentTime 基准） */
+  /** Start time (based on ctx.currentTime) */
   t: number
-  /** 单次音量倍率 */
+  /** Per-playback volume multiplier */
   vol: number
-  /** 时长型音效的持续秒数 */
+  /** Duration in seconds for duration-type effects */
   dur: number
-  /** 注册随声部停止的清理回调（如定时器） */
+  /** Register a cleanup callback that stops with the voice (e.g. a timer) */
   onStop: (fn: () => void) => void
 }
 
@@ -77,7 +81,7 @@ export function getSfxSettings(): SfxSettings {
       }
     }
   } catch {
-    /* 读坏了就用默认 */
+    /* Fall back to default if read badly */
   }
   return settings
 }
@@ -89,7 +93,7 @@ export function setSfxSettings(patch: Partial<SfxSettings>): SfxSettings {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
   } catch {
-    /* 存不下不影响播放 */
+    /* Not being able to persist does not affect playback */
   }
   if (master && ctx) master.gain.setTargetAtTime(next.volume, ctx.currentTime, 0.02)
   listeners.forEach((fn) => fn(next))
@@ -101,7 +105,7 @@ export function subscribeSfxSettings(fn: (s: SfxSettings) => void): () => void {
   return () => listeners.delete(fn)
 }
 
-/** 生成一段温暖木质讲堂的立体声脉冲响应（微暖低通，消除白噪高频毛刺） */
+/** Generate a stereo impulse response for a warm wood lecture hall (slightly warm low-pass, removes white-noise high-frequency spikes) */
 function buildImpulse(c: AudioContext, seconds = 1.25, decay = 3.4): AudioBuffer {
   const len = Math.floor(c.sampleRate * seconds)
   const buf = c.createBuffer(2, len, c.sampleRate)
@@ -111,7 +115,7 @@ function buildImpulse(c: AudioContext, seconds = 1.25, decay = 3.4): AudioBuffer
     for (let i = 0; i < len; i++) {
       const env = Math.pow(1 - i / len, decay)
       const white = Math.random() * 2 - 1
-      lp = lp * 0.45 + white * 0.55 // 简易单极点暖色柔化
+      lp = lp * 0.45 + white * 0.55 // Simple one-pole warm softening
       data[i] = lp * env
     }
   }
@@ -163,15 +167,16 @@ function ensureContext(): AudioContext | null {
   return ctx
 }
 
-/** 停止当前所有仍在持续的合成音效（用于快进、暂停或销毁清理） */
+/** Stop all currently ongoing synthesized effects (for seek, pause, or destroy cleanup) */
 export function stopAllSfx(): void {
   activeHandles.forEach((h) => h.stop())
   activeHandles.clear()
 }
 
 /**
- * 导出课堂视频时，把全部课堂音效接到一条可录制的 MediaStream。
- * 和 TTS 的音频流在导出器里再混一次，MP4/WebM 才能同时收进讲解与音效。
+ * When exporting a classroom video, connect all classroom effects to one recordable
+ * MediaStream. It is mixed once more with the TTS audio stream in the exporter, so
+ * MP4/WebM can capture both narration and effects.
  */
 export function beginSfxCapture(): MediaStream | null {
   const c = ensureContext()
@@ -189,8 +194,8 @@ export function beginSfxCapture(): MediaStream | null {
 }
 
 /**
- * 启动一个可中途停止的音效声部（供 ActionCompiler / Scheduler 使用）。
- * 未知名字 / 'none' / 全局关闭 → 返回 null。
+ * Start a stoppable effect voice (for ActionCompiler / Scheduler). Unknown name /
+ * 'none' / global off → return null.
  */
 export function startSfx(name: string | undefined | null, opts: PlaySfxOptions = {}): SfxHandle | null {
   if (!name || name === 'none') return null
@@ -201,7 +206,7 @@ export function startSfx(name: string | undefined | null, opts: PlaySfxOptions =
   const s = getSfxSettings()
   if (!s.enabled && !opts.force) return null
 
-  // 同名音效 55ms 内去重，避免级联元素叠成「机关枪」
+  // Dedup same-name effects within 55ms, so cascading elements do not stack into a "machine gun"
   const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
   if (now - (lastPlayed.get(name) ?? -1e9) < 55) return null
   lastPlayed.set(name, now)
@@ -274,14 +279,15 @@ export function startSfx(name: string | undefined | null, opts: PlaySfxOptions =
   }
 }
 
-/** 播放一个音效。未知名字 / 'none' / 全局关闭 → 静默返回 false */
+/** Play one effect. Unknown name / 'none' / global off → silent return false */
 export function playSfx(name: string | undefined | null, opts: PlaySfxOptions = {}): boolean {
   return startSfx(name, opts) !== null
 }
 
 /**
- * 为可控任务排一个「延迟发声」：到点才响，任务若在此之前被 instantFinish / abort
- * （典型如 seek 快进重放）就取消——快进永远是静音的。
+ * Schedule a "delayed utterance" for a controllable task: it sounds at the time, and
+ * cancels if the task is instantFinish / aborted before then (typically a seek
+ * replay) — seeking is always silent.
  */
 export function scheduleSfx(name: string | undefined, delayMs: number, opts?: PlaySfxOptions): () => void {
   if (!name || name === 'none' || typeof window === 'undefined') return () => {}

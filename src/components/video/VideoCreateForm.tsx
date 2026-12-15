@@ -1,12 +1,14 @@
 /**
- * 视频页签·创建态表单（VideoStudyTab 拆分模块）：
- * 全局一份的新建视频页（键 v:new）——只有一个输入框 + 创建按钮。输入不一定是
- * URL——交给已装载的插件逐个 `match()` 认领，认领后展示该插件的 `createFields`
- * 表单，填完创建。插件与输入在这一刻确定，之后不再让用户重填。
+ * Video tab · create-state form (split module of VideoStudyTab):
+ * the single global new-video page (key v:new) — one input + create button. The input is
+ * not necessarily a URL: loaded plugins each `match()` to claim it, then the claimed
+ * plugin's `createFields` form shows, filled in and created. Plugin and input are fixed
+ * at this moment; the user is not asked to refill afterward.
  *
- * 原样搬自 VideoStudyTab.tsx 的创建态区块（INPUT_KEY 输入记忆、匹配、表单值、
- * create 回调与整套 JSX、CreateField 字段渲染，注释一并带走）；
- * `VideoCreateDraft` 类型由本文件拥有，门面 VideoStudyTab 转发导出（调用方引用路径不变）。
+ * Moved verbatim from the create-state block in VideoStudyTab.tsx (INPUT_KEY input
+ * memory, matching, form values, create callback and the whole JSX, CreateField field
+ * rendering, comments carried along); the `VideoCreateDraft` type is owned by this
+ * file, facade VideoStudyTab re-exports it (caller import paths unchanged).
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -16,7 +18,7 @@ import { matchVideoPlugin, videoSourcePlugins } from '../../lib/videoPlugins'
 import type { PluginSettingField } from '../../lib/pluginApi'
 import type { VideoResource } from '../../learn/types'
 
-/** 创建态的输入记忆：下次打新建视频，上次粘的链接还在 */
+/** Input memory for the create state: next time new video opens, the last pasted link is still there */
 const INPUT_KEY = 'moji.video.input'
 
 const readLastInput = (): string => {
@@ -27,7 +29,7 @@ const readLastInput = (): string => {
   }
 }
 
-/** 创建时的工作区回调签名：落库 + 开关页签都在工作区做（页签自己不认识 store） */
+/** Workspace callback signature at creation: persistence and tab toggle both happen in the workspace (the tab itself does not know the store) */
 export interface VideoCreateDraft {
   pluginId: string
   pluginName: string
@@ -36,19 +38,19 @@ export interface VideoCreateDraft {
 }
 
 interface Props {
-  /** 绑定的视频资源；创建态恒为空（仅输入记忆初始化表达式按原样保留） */
+  /** Bound video resource; always empty in create state (only the input-memory initializer kept as-is) */
   video?: VideoResource | null
-  /** 初始输入（来自视频节点） */
+  /** Initial input (from the video node) */
   initialInput?: string
-  /** 创建（工作区负责落库、开绑定页签、关掉创建页签） */
+  /** Create (workspace persists, opens the bound tab, closes the create tab) */
   onCreate?: (draft: VideoCreateDraft) => void
 }
 
 export default function VideoCreateForm({ video = null, onCreate, initialInput = '' }: Props) {
-  /** 创建态输入（绑定态不用它——页里没有输入组件；本组件只在创建态挂载） */
+  /** Create-state input (bound state does not use it — the page has no input component; this component mounts only in create state) */
   const [input, setInput] = useState(() => video?.input ?? (initialInput || readLastInput()))
 
-  // 原版条件里的 !bound 在本组件恒成立（只在创建态挂载），行为不变
+  // The !bound in the original condition always holds in this component (mounted only in create state); behavior unchanged.
   useEffect(() => {
     if (initialInput && !input) {
       setInput(initialInput)
@@ -56,7 +58,7 @@ export default function VideoCreateForm({ video = null, onCreate, initialInput =
   }, [initialInput, input])
 
   /**
-   * 创建态的匹配结果：纯函数，输入一变就重算。
+   * Create-state match result: pure function, recomputed whenever the input changes.
    */
   const matched = useMemo(() => {
     const text = input.trim()
@@ -103,7 +105,7 @@ export default function VideoCreateForm({ video = null, onCreate, initialInput =
     try {
       localStorage.setItem(INPUT_KEY, text)
     } catch {
-      // 记不住也无碍
+      // Fine even if it cannot be remembered.
     }
     onCreate?.({
       pluginId: matched.plugin.pluginId,
@@ -189,7 +191,7 @@ export default function VideoCreateForm({ video = null, onCreate, initialInput =
 }
 
 /**
- * 创建态的表单字段（插件 createFields 的渲染）。
+ * Form fields in the create state (rendering of the plugin's createFields).
  */
 function CreateField({
   field,

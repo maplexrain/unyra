@@ -9,11 +9,15 @@ interface CursorMeasure {
 }
 
 /**
- * 浏览模式下的 Vim 平滑虚拟光标与速度线拖尾控制器：
- * 1. 主光标平滑快速响应（200ms cubic-bezier），身披紧随其后的流光拖尾（240ms cubic-bezier）；
- * 2. 移动过程中暂停脉冲闪烁保持常亮，静止 450ms 后恢复优雅淡入淡出闪烁；
- * 3. 产生有效位移（dist >= 4）时实时激发高能速度线（Speed Lines）贯穿位移轨迹；
- * 4. 挂载于正文滚动容器内部，随内容自然滚动，零抖动零漂移。
+ * Vim smooth virtual cursor and speed-line trail controller in browse mode:
+ * 1. Main cursor smooths with quick response (200ms cubic-bezier), trailed by a
+ *    flowing light trail right behind it (240ms cubic-bezier);
+ * 2. Pause the pulsing blink during movement to stay lit; after 450ms stillness
+ *    restore the gentle fade-in/out blink;
+ * 3. On effective displacement (dist >= 4), fire high-energy speed lines through the
+ *    travel path in real time;
+ * 4. Mounted inside the body scroll container, scrolls naturally with content, zero
+ *    jitter and zero drift.
  */
 export class BrowseSmoothCursor {
   private cursorEl: HTMLDivElement | null = null
@@ -41,7 +45,7 @@ export class BrowseSmoothCursor {
       }
     }
 
-    // 1. 跟随残影光带（略带滞后感，在位移过程中拖出速度流光）
+    // 1. Trailing afterimage light band (slight lag, drags a flowing speed trail along the displacement)
     const trail = document.createElement('div')
     trail.className = 'moji-browse-cursor-trail moji-browse-cursor-no-transition'
     trail.setAttribute('aria-hidden', 'true')
@@ -49,7 +53,7 @@ export class BrowseSmoothCursor {
     container.appendChild(trail)
     this.trailEl = trail
 
-    // 2. 主虚拟平滑光标
+    // 2. Main virtual smooth cursor
     const cursor = document.createElement('div')
     cursor.className = 'moji-browse-virtual-cursor moji-browse-cursor-no-transition'
     cursor.setAttribute('aria-hidden', 'true')
@@ -86,7 +90,7 @@ export class BrowseSmoothCursor {
     _dy: number,
     dist: number,
   ): void {
-    // 限制池大小不超过 8 个元素，防爆防积压
+    // Cap the pool at 8 elements, to prevent overflow and backlog
     if (this.effectPool.length >= 8) {
       const oldest = this.effectPool.shift()
       oldest?.remove()
@@ -99,19 +103,19 @@ export class BrowseSmoothCursor {
     const lineDist = Math.hypot(lineDx, lineDy)
     const angle = (Math.atan2(lineDy, lineDx) * 180) / Math.PI
 
-    // 速度线容器：纯负责绝对定位与角度旋转
+    // Speed-line container: handles absolute positioning and angle rotation only
     const speedLine = document.createElement('div')
     speedLine.className = 'moji-browse-speed-line'
     speedLine.setAttribute('aria-hidden', 'true')
     speedLine.style.width = `${Math.max(8, Math.round(lineDist))}px`
     speedLine.style.transform = `translate3d(${Math.round(x0)}px, ${Math.round(centerY0)}px, 0) rotate(${angle}deg)`
 
-    // 主射线流光
+    // Main ray light
     const streak = document.createElement('div')
     streak.className = 'moji-browse-speed-streak'
     speedLine.appendChild(streak)
 
-    // 大跨度跳跃时追加次级流光细线
+    // On large jumps, append a secondary thin light line
     if (dist >= 32) {
       const subStreak = document.createElement('div')
       subStreak.className = 'moji-browse-speed-streak moji-browse-speed-substreak'
@@ -153,7 +157,7 @@ export class BrowseSmoothCursor {
       let height = rect.height
       let width = 9.5
 
-      // 尝试根据当前字符宽度精准自适应方块光标
+      // Try to adapt the block cursor precisely to the current character width
       if (range.startContainer.nodeType === Node.TEXT_NODE) {
         const textNode = range.startContainer as Text
         const offset = range.startOffset
@@ -192,9 +196,9 @@ export class BrowseSmoothCursor {
   }
 
   /**
-   * 更新虚拟光标位置与拖尾形态
-   * @param sel 当前视窗选区
-   * @param isVisual 当前是否处于可视选择模式
+   * Update the virtual cursor position and trail shape
+   * @param sel current window selection
+   * @param isVisual whether currently in visual selection mode
    */
   update(sel: Selection | null, isVisual: boolean): void {
     const body = visibleDocBody()
@@ -223,7 +227,7 @@ export class BrowseSmoothCursor {
 
     const { left, top, width, height } = measure
 
-    // 1. 初次落位：瞬间就绪，不产生横跨屏幕的突兀飞行动画与速度线
+    // 1. First landing: ready instantly, no abrupt fly-across-screen animation or speed lines
     if (!this.hasPosition) {
       this.cursorEl.classList.add('moji-browse-cursor-no-transition')
       this.trailEl.classList.add('moji-browse-cursor-no-transition')
@@ -254,7 +258,7 @@ export class BrowseSmoothCursor {
     const dy = top - this.lastTop
     const dist = Math.hypot(dx, dy)
 
-    // 2. 有效位移时：触发精准对齐位移轨迹的高能速度线（Speed Lines）
+    // 2. On effective displacement: fire high-energy speed lines aligned precisely with the travel path
     if (dist >= 4) {
       this.spawnSpeedEffects(container, this.lastLeft, this.lastTop, left, top, height, dx, dy, dist)
     }
@@ -262,7 +266,7 @@ export class BrowseSmoothCursor {
     this.lastLeft = left
     this.lastTop = top
 
-    // 3. 主光标平滑快速响应：在位移过程中立即移除脉冲闪烁，保持常亮清晰可见！
+    // 3. Main cursor smooth quick response: remove the pulse blink immediately during movement, stay lit and clearly visible!
     this.cursorEl.classList.remove('moji-browse-cursor-no-transition')
     this.cursorEl.classList.remove('moji-browse-cursor-blink')
     this.cursorEl.style.transform = `translate3d(${Math.round(left)}px, ${Math.round(top)}px, 0)`
@@ -270,7 +274,7 @@ export class BrowseSmoothCursor {
     this.cursorEl.style.height = `${Math.round(height)}px`
     this.cursorEl.style.opacity = '1'
 
-    // 4. 跟随残影光带（稍微滞后形成流光尾翼）
+    // 4. Trailing afterimage light band (slight lag forming a flowing tail wing)
     this.trailEl.classList.remove('moji-browse-cursor-no-transition')
     this.trailEl.style.transform = `translate3d(${Math.round(left)}px, ${Math.round(top)}px, 0)`
     this.trailEl.style.width = `${Math.round(width)}px`
@@ -282,11 +286,11 @@ export class BrowseSmoothCursor {
       if (this.trailEl) this.trailEl.style.opacity = '0'
     }, 260)
 
-    // 5. 移动中保持常亮，静止 450ms 后恢复优雅淡入淡出闪烁
+    // 5. Stay lit while moving; restore gentle fade-in/out blink after 450ms stillness
     this.resetBlink()
   }
 
-  /** 清理所有 DOM 元素与定时器 */
+  /** Clean up all DOM elements and timers */
   destroy(): void {
     this.stopBlink()
     if (this.trailTimer !== null) {

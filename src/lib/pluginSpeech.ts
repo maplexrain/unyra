@@ -1,11 +1,13 @@
 /**
- * 插件朗读 —— `unyra.speech`。宿主已有 TTS 管线（Web Speech / 模型音色，见 lib/tts），
- * 插件不该自己 new SpeechSynthesisUtterance：音色、语速、互斥停播都由宿主统一管。
+ * Plugin speech — `unyra.speech`. The host already has a TTS pipeline (Web Speech /
+ * model voices, see lib/tts); the plugin must not create its own
+ * SpeechSynthesisUtterance: voice, rate, and mutually exclusive stop/play are managed
+ * centrally by the host.
  */
 import { ttsManager } from './tts/manager'
 
 export interface PluginSpeechOptions {
-  /** 省略用宿主当前的默认音色 */
+  /** Omit to use the host's current default voice */
   voiceId?: string
   /** 0.5 ~ 2.0 */
   rate?: number
@@ -23,9 +25,9 @@ export interface PluginSpeechVoice {
 }
 
 export interface PluginSpeech {
-  /** 可朗读的语种/音色 */
+  /** Speakable languages/voices */
   voices(): Promise<PluginSpeechVoice[]>
-  /** 念一段文本；同一时刻只有一路在念（后念的会掐掉前一段） */
+  /** Speak a text; only one stream speaks at a time (a later one cuts off the previous) */
   speak(text: string, opts?: PluginSpeechOptions): Promise<void>
   stop(): void
   pause(): void

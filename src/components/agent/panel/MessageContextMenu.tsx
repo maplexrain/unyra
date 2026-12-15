@@ -1,10 +1,13 @@
 /**
- * 消息气泡的右键菜单：一份 portal 菜单，位置跟着鼠标，越界时自动翻回视口内。
+ * Right-click menu for a message bubble: a portal menu that follows the cursor and flips back
+ * inside the viewport when it would overflow.
  *
- * 为什么是 portal：消息列表在滚动容器里，菜单若留在气泡子树里会被 overflow 裁掉；
- * 挂到 body 上才能贴着指针出现，也不受任何祖先 transform / mask 影响。
+ * Why a portal: the message list lives in a scroll container; if the menu stayed in the bubble
+ * subtree it would be clipped by overflow. Mounted on body it can sit against the pointer and
+ * is unaffected by any ancestor transform / mask.
  *
- * 只管「有哪些项、点了谁」；复制与评论由调用方决定（消息层认识消息，菜单不认识）。
+ * It owns only 'which items exist and who was clicked'; copy and comment are decided by the
+ * caller (the message layer knows the message, the menu does not).
  */
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
@@ -17,7 +20,7 @@ export interface MessageMenuItem {
   onSelect: () => void
 }
 
-/** 菜单与视口边缘留的缝 */
+/** Gap kept between the menu and the viewport edge */
 const EDGE = 8
 
 export function MessageContextMenu({
@@ -34,8 +37,8 @@ export function MessageContextMenu({
   const ref = useRef<HTMLDivElement | null>(null)
   const [pos, setPos] = useState({ left: x, top: y })
 
-  // 量完实际尺寸再夹回视口：右边 / 下边放不下就朝反方向翻，layout effect 里改，
-  // 提交后、绘制前完成，不会先闪一下再跳。
+  // Measure the actual size then clamp back into the viewport: if there is no room on the right / bottom, flip the other way; changed in a layout effect,
+  // done before paint after commit, so it does not flash then jump.
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
@@ -54,7 +57,7 @@ export function MessageContextMenu({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()
     }
-    // 捕获阶段收：列表一滚、窗口一缩，菜单就离开原位了，直接收掉
+    // Closed in the capture phase: once the list scrolls or the window resizes, the menu has left its anchor — close it right away
     document.addEventListener('pointerdown', onPointerDown, true)
     document.addEventListener('keydown', onKeyDown, true)
     window.addEventListener('scroll', onClose, true)

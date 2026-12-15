@@ -1,11 +1,13 @@
 /**
- * 声明式文件实体与响应式 VFS 类型系统。
+ * Declarative file entities and the reactive VFS type system.
  *
- * 核心设计哲学：
- * 1. 纯文件存储为唯一事实来源（Single Source of Truth）；
- * 2. 声明式实体路由表（Entity Registry）消除路径匹配的 if-else 补丁；
- * 3. 内存缓存 + 防回环队列（Write-Through + Anti-Echo）保障 0ms 乐观响应与零抖动；
- * 4. 自动反向派生系统提示词（Data Manifest），彻底消除实现与文档的对账成本。
+ * Core design philosophy:
+ * 1. Plain file storage as the single source of truth;
+ * 2. Declarative entity registry that eliminates path-matching if-else patches;
+ * 3. In-memory cache + anti-echo queue (write-through + anti-echo) guarantee 0ms optimistic
+ *    response and zero jitter;
+ * 4. Automatic reverse-derivation of the system prompt (data manifest), eliminating the
+ *    reconciliation cost between implementation and documentation.
  */
 
 export type FileDataFormat = 'json' | 'text' | 'markdown' | 'yaml' | 'html' | 'binary'
@@ -17,36 +19,36 @@ export interface FileEntityParamDef {
 }
 
 export interface FileEntityDef<T = unknown> {
-  /** 实体唯一标识，如 'node-doc', 'node-meta', 'user-profile' */
+  /** Unique entity id, e.g. 'node-doc', 'node-meta', 'user-profile' */
   id: string
-  /** 路径模式，支持路由参数，例如 'docs/:goal/:title/:title.md' 或 'docs/:goal/meta.json' */
+  /** Path pattern, supporting route parameters, e.g. 'docs/:goal/:title/:title.md' or 'docs/:goal/meta.json' */
   pattern: string
-  /** 文件分类：'document' (纯文档文本) | 'data' (结构化数据文件) */
+  /** File category: 'document' (plain document text) | 'data' (structured data file) */
   category: 'document' | 'data'
-  /** 数据格式 */
+  /** Data format */
   format: FileDataFormat
-  /** 中文名称，用于展示与提示词生成 */
+  /** Chinese name, used for display and prompt generation */
   title: string
-  /** 详细用途说明 */
+  /** Detailed usage description */
   description: string
-  /** 默认值生成器（文件不存在或空值时的安全回退） */
+  /** Default value generator (safe fallback when the file is missing or empty) */
   defaultValue: () => T
-  /** 如果是数据文件且为列表，描述列表元素的形状与字段 */
+  /** If this is a data file holding a list, describes the shape and fields of list elements */
   itemShape?: string
-  /** TypeScript/JSON Schema 结构说明（供提示词生成消费） */
+  /** TypeScript / JSON Schema structure description (consumed by prompt generation) */
   typeDefinition?: string
-  /** 参数说明 */
+  /** Parameter description */
   params?: FileEntityParamDef[]
 }
 
-/** 实体匹配结果 */
+/** Entity match result */
 export interface EntityMatch<T = unknown> {
   entity: FileEntityDef<T>
   params: Record<string, string>
   normalizedPath: string
 }
 
-/** 事务与变更凭证 */
+/** Transaction and change token */
 export interface WriteContext {
   txId: string
   source: 'ui' | 'agent' | 'watcher' | 'vfs'
@@ -55,7 +57,7 @@ export interface WriteContext {
   timestamp: number
 }
 
-/** 文件变更通知事件 */
+/** File change notification event */
 export interface FileChangeEvent<T = unknown> {
   path: string
   relativePath: string
@@ -68,5 +70,5 @@ export interface FileChangeEvent<T = unknown> {
   txId?: string
 }
 
-/** 订阅回调 */
+/** Subscription callback */
 export type FileChangeCallback<T = unknown> = (event: FileChangeEvent<T>) => void

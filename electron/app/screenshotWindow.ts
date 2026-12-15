@@ -1,8 +1,10 @@
 /**
- * 这个文件负责系统层级全屏截图窗口（独立 BrowserWindow）的全部：
- * 桌面全屏采集、窗口预热、毫秒级瞬开、画面加载、钉图/复制/保存中转与隐藏复用。
+ * Owns everything about the system-level fullscreen screenshot window (separate BrowserWindow):
+ * desktop fullscreen capture, window prewarm, millisecond instant open, image loading,
+ * pin/copy/save relay, and hide-and-reuse.
  *
- * 覆盖整个目标显示器，置顶置显，零黑帧闪烁，80ms 内高速唤起。
+ * Covers the whole target display, on top and visible, zero black-frame flash, invoked fast within
+ * 80 ms.
  */
 import { app, BrowserWindow, desktopCapturer, ipcMain, screen, dialog } from 'electron'
 import fsp from 'node:fs/promises'
@@ -29,7 +31,7 @@ function hostWindow(): BrowserWindow | null {
 }
 
 /**
- * 次级全屏截取兜底方案（Electron desktopCapturer）
+ * Secondary fullscreen capture fallback (Electron desktopCapturer).
  */
 async function captureDesktopDisplayFallback(display: Electron.Display, scaleFactor: number): Promise<string | null> {
   try {
@@ -53,7 +55,7 @@ async function captureDesktopDisplayFallback(display: Electron.Display, scaleFac
     console.warn('[Screenshot] desktopCapturer fallback error:', e)
   }
 
-  // 兜底回退
+  // Fallback
   const host = hostWindow()
   if (host && !host.isDestroyed()) {
     try {
@@ -67,7 +69,8 @@ async function captureDesktopDisplayFallback(display: Electron.Display, scaleFac
 }
 
 /**
- * 静默预热截图窗口（在应用启动就绪后空闲时调用，提前加载 DOM 与 React 资源）
+ * Silently prewarm the screenshot window (called while idle after the app is ready; loads DOM and
+ * React resources ahead of time).
  */
 export async function preloadScreenshotWindow(): Promise<void> {
   if (screenshotWindow && !screenshotWindow.isDestroyed()) return
@@ -118,17 +121,17 @@ export async function preloadScreenshotWindow(): Promise<void> {
 }
 
 /**
- * 唤起系统级全屏截图窗口（毫秒级极速响应）：
- * - 原生 BitBlt 毫秒级抓取硬件真实桌面，彻底消灭黑屏；
- * - 若窗口已预热就绪，100ms 内瞬间截屏并呈现在眼前；
- * - 若尚未预热，创建新窗口并呈现。
+ * Raise the system-level fullscreen screenshot window (millisecond instant response):
+ * - native BitBlt grabs the real hardware desktop in milliseconds, eliminating black screens;
+ * - if the window is prewarmed and ready, capture and show instantly within 100 ms;
+ * - otherwise create a new window and show it.
  */
 export async function openScreenshotWindow(): Promise<{ ok: boolean; error?: string }> {
   if (isCapturing) return { ok: true }
   isCapturing = true
 
   try {
-    // 1. 获取光标所在显示器或主显示器
+    // 1. Get the display under the cursor, or the primary display
     const cursorPoint = screen.getCursorScreenPoint()
     const display = screen.getDisplayNearestPoint(cursorPoint) || screen.getPrimaryDisplay()
     const { x, y, width, height } = display.bounds
@@ -147,7 +150,7 @@ export async function openScreenshotWindow(): Promise<{ ok: boolean; error?: str
     let imgData: string | null = null
     let rects: WindowRectItem[] = []
 
-    // 2. 优先通过原生 BitBlt 抓取真实屏幕画面与 Z-order 窗口列表（彻底杜绝 WebRTC 报错与黑屏！）
+    // 2. Prefer native BitBlt for the real screen image and Z-order window list (eliminating WebRTC errors and black screens)
     if (process.platform === 'win32') {
       try {
         const snapRes = await snapViaHelper(physX, physY, physW, physH, tempPath, 1500)
@@ -164,7 +167,7 @@ export async function openScreenshotWindow(): Promise<{ ok: boolean; error?: str
       }
     }
 
-    // 3. 次级兜底：使用 desktopCapturer + detectSystemWindowRects
+    // 3. Secondary fallback: desktopCapturer + detectSystemWindowRects
     if (!imgData) {
       const [capturedImg, detectedRects] = await Promise.all([
         captureDesktopDisplayFallback(display, scaleFactor),
@@ -182,7 +185,7 @@ export async function openScreenshotWindow(): Promise<{ ok: boolean; error?: str
     capturedImageDataUrl = imgData
     capturedSystemRects = rects
 
-    // 4. 若截图窗口已预热在后台待命，直接复用并瞬间推送新图（消灭开窗与加载耗时！）
+    // 4. If the screenshot window is prewarmed and waiting in the background, reuse it and push the new image instantly (no window-open or load time)
     if (screenshotWindow && !screenshotWindow.isDestroyed()) {
       screenshotWindow.setBounds({ x, y, width, height })
       screenshotWindow.webContents.send('screenshot:update', {
@@ -195,7 +198,7 @@ export async function openScreenshotWindow(): Promise<{ ok: boolean; error?: str
       return { ok: true }
     }
 
-    // 5. 若首次尚未预热或窗口被关闭，创建全屏无边框置顶窗口
+    // 5. If not prewarmed yet or the window was closed, create a fullscreen frameless on-top window
     const win = new BrowserWindow({
       x,
       y,
@@ -245,7 +248,8 @@ export async function openScreenshotWindow(): Promise<{ ok: boolean; error?: str
 }
 
 /**
- * 关闭截图：隐藏窗口并保留 DOM 待命，使下次截图瞬间呼出
+ * Close the screenshot: hide the window and keep the DOM waiting, so the next screenshot opens
+ * instantly.
  */
 export function closeScreenshotWindow(): void {
   if (screenshotWindow && !screenshotWindow.isDestroyed()) {
@@ -257,7 +261,7 @@ export function closeScreenshotWindow(): void {
 }
 
 /**
- * 真正销毁截图窗口（应用退出时调用）
+ * Destroy the screenshot window for real (called on app exit).
  */
 export function destroyScreenshotWindow(): void {
   if (screenshotWindow && !screenshotWindow.isDestroyed()) {
@@ -270,26 +274,26 @@ export function destroyScreenshotWindow(): void {
 }
 
 export function registerScreenshotIpc(): void {
-  // 1. 触发系统级全屏截图开窗
+  // 1. Trigger the system-level fullscreen screenshot window
   ipcMain.handle('screenshot:open', async () => openScreenshotWindow())
 
-  // 1.1 同步系统级热键：渲染层改键/启动载入时调用，旧组合立即失效
+  // 1.1 Sync the system-level hotkey: called when the renderer rebinds or on startup load; the old combo stops working immediately
   ipcMain.handle('screenshot:set-shortcut', (_e, combo: unknown) => {
     if (typeof combo !== 'string') return { ok: false, error: 'invalid shortcut' }
     return setGlobalScreenshotShortcut(combo)
   })
 
-  // 2. 截图窗口获取当前冻结桌面图像
+  // 2. The screenshot window captures the current frozen desktop image
   ipcMain.handle('screenshot:getImage', () => {
     return capturedImageDataUrl
   })
 
-  // 2.1 获取当前屏幕与系统窗口边界（用于窗口自动吸附/捕捉）
+  // 2.1 Get current screen and system window bounds (for window auto-snap/capture)
   ipcMain.handle('screenshot:getSystemRects', () => {
     return capturedSystemRects
   })
 
-  // 3. 截图窗口首帧渲染就绪，无动画直接呈现并聚焦（showInactive 避免 DWM 开窗动画）
+  // 3. Screenshot window first frame rendered; show and focus directly without animation (showInactive avoids the DWM open animation)
   ipcMain.on('screenshot:ready', () => {
     if (screenshotWindow && !screenshotWindow.isDestroyed()) {
       screenshotWindow.showInactive()
@@ -297,19 +301,19 @@ export function registerScreenshotIpc(): void {
     }
   })
 
-  // 4. 退出 / 取消截图
+  // 4. Exit / cancel screenshot
   ipcMain.on('screenshot:close', () => {
     closeScreenshotWindow()
   })
 
-  // 5. 确定：写入系统原生剪贴板并关闭截图窗口
+  // 5. Confirm: write to the native system clipboard and close the screenshot window
   ipcMain.handle('screenshot:confirm', async (_e, dataUrl: string) => {
     const res = await copyDataUrlToClipboard(dataUrl)
     closeScreenshotWindow()
     return res
   })
 
-  // 6. 指定（置顶贴图）：在主进程直接创建独立的系统置顶原生窗口，不作为主窗口的一部分
+  // 6. Pin (on-top sticky note): create a separate system on-top native window directly in the main process; not part of the main window
   ipcMain.on('screenshot:pin', async (_e, pinnedItem: unknown) => {
     try {
       const item = pinnedItem as PinnedItemPayload
@@ -322,12 +326,12 @@ export function registerScreenshotIpc(): void {
     }
   })
 
-  // 6.1 贴图窗口首帧就绪通知：同一瞬间关闭截图全屏窗口，实现 100% 毫无察觉的无缝切换
+  // 6.1 Sticky window first-frame ready notice: close the fullscreen screenshot window at the same instant for a 100% seamless, unnoticed switch
   ipcMain.on('pin:ready', () => {
     closeScreenshotWindow()
   })
 
-  // 7. 下载 / 保存截图文件
+  // 7. Download / save the screenshot file
   ipcMain.handle('screenshot:save', async (_e, payload: { suggestedName?: string; dataUrl: string }) => {
     try {
       const win = hostWindow()

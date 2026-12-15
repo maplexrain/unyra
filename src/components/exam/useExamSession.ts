@@ -1,12 +1,15 @@
 /*
- * 本文件负责：考试窗口的**答题会话状态**——与主窗口的桥（收状态 / 发作答事件 /
- * ready 重试 / 确认关窗）、作答复本、手写答卷照片、切屏守卫挂载、每秒计时与
- * 到点判定（含到点自动交卷）、交卷与放弃、确认弹窗状态，以及渲染要用的派生量
- * （phase / startedAt / deadline / 剩余超时时长等）。
+ * This file owns the exam window's **answer-session state** — bridge to the main window
+ * (receive state / send answer events / ready retry / confirm close), answer draft, handwritten
+ * sheet photos, screen-switch guard mount, per-second timing and deadline check (including
+ * auto submit at deadline), submit and give-up, confirmation-dialog state, and derived values
+ * used for rendering (phase / startedAt / deadline / remaining overtime, etc.).
  *
- * 原样搬自 ExamWindow.tsx 主组件的状态、通信与回调区块（注释一并带走），按本仓库
- * 惯例收成 XxxDeps 单对象的逻辑 hook。翻题滚动（gotoQuestion）由宿主先声明好传入，
- * hook 不关心滚动怎么实现（只滚题目流自己的说明见 ExamWindow.tsx 顶部与 ./scroll）。
+ * Moved over unchanged from the state, communication and callback blocks in the ExamWindow.tsx
+ * main component (comments came with it), reduced to an XxxDeps single-object logic hook per
+ * this repo's convention. Question scrolling (gotoQuestion) is declared by the host and passed
+ * in; the hook does not care how scrolling is implemented (only the question stream scrolls;
+ * see the top of ExamWindow.tsx and ./scroll).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { native } from '../../lib/native'
@@ -19,17 +22,18 @@ import { useExamGuard } from './examGuard'
 
 const EMPTY_QUESTIONS: ExamQuestion[] = []
 
-/** 会话需要宿主提供的最小输入（都在宿主里先声明好，不存在晚绑定） */
+/** Minimal input the session needs from the host (all declared by the host first; no late binding) */
 export interface ExamSessionDeps {
-  /** 开考前选的「到点强制交卷」开关：start 要把它发给主窗口，到点自动交卷也要读它 */
+  /** The 'force submit at deadline' toggle chosen before the exam: start sends it to the main window, and auto submit at deadline reads it too */
   forceSubmit: boolean
-  /** 落定答案后自动跳到下一题用的翻题动作（宿主的 scrollToQuestion，身份稳定） */
+  /** Question-jump action used after an answer settles to jump to the next question (host's scrollToQuestion, stable identity) */
   gotoQuestion: (questionId: string) => void
 }
 
 /**
- * 考试会话。返回桥（guest）、会话状态、全部会话动作与渲染要用的派生量；
- * 与主窗口的通信、计时、切屏守卫、自动交卷都关在本 hook 里。
+ * Exam session. Returns the bridge (guest), session state, all session actions and derived
+ * values for rendering; communication with the main window, timing, screen-switch guard and
+ * auto submit are all sealed inside this hook.
  */
 export function useExamSession({ forceSubmit, gotoQuestion }: ExamSessionDeps) {
   const guest = useMemo(() => {
@@ -58,7 +62,7 @@ export function useExamSession({ forceSubmit, gotoQuestion }: ExamSessionDeps) {
   const remainingMs = deadline ? deadline - now : 0
   const past = !!deadline && remainingMs <= 0
 
-  /* ---------- 与主窗口的通信 ---------- */
+  /* ---------- Communication with the main window ---------- */
 
   useEffect(() => {
     if (!guest) return
@@ -116,7 +120,7 @@ export function useExamSession({ forceSubmit, gotoQuestion }: ExamSessionDeps) {
     })
   }, [guest, running])
 
-  // 若窗口挂载后尚未获取到试卷状态，定时重新 emit ready 信号，彻底杜绝单次 IPC 丢包导致的卡死
+  // If the exam state has not been fetched after the window mounted, periodically re-emit the ready signal, ruling out a single dropped IPC packet causing a hang
   useEffect(() => {
     if (state || !guest) return
     const timer = setInterval(() => {
@@ -125,7 +129,7 @@ export function useExamSession({ forceSubmit, gotoQuestion }: ExamSessionDeps) {
     return () => clearInterval(timer)
   }, [state, guest])
 
-  /* ---------- 时间与到点判定 ---------- */
+  /* ---------- Timing and deadline check ---------- */
 
   useEffect(() => {
     const t = window.setInterval(() => setNow(Date.now()), 1000)
@@ -138,11 +142,11 @@ export function useExamSession({ forceSubmit, gotoQuestion }: ExamSessionDeps) {
     guest?.emit({ type: 'submit', at: Date.now() })
   }, [running, past, forceSubmit, guest])
 
-  /* ---------- 切屏监听 ---------- */
+  /* ---------- Screen-switch listener ---------- */
 
   useExamGuard({ guest, running })
 
-  /* ---------- 作答与翻题 ---------- */
+  /* ---------- Answer and question jump ---------- */
 
   const setAnswer = useCallback(
     (q: ExamQuestion, next: Draft, advance = false) => {
@@ -222,9 +226,9 @@ export function useExamSession({ forceSubmit, gotoQuestion }: ExamSessionDeps) {
   }
 
   return {
-    /** 考试窗口那一侧的桥（加载失败重试也要发 ready） */
+    /** The bridge on the exam-window side (load-failure retry also sends ready) */
     guest,
-    /** 主窗口推来的整份考试状态（null = 还没拿到） */
+    /** The full exam state pushed by the main window (null = not fetched yet) */
     state,
     phase,
     running,
@@ -237,7 +241,7 @@ export function useExamSession({ forceSubmit, gotoQuestion }: ExamSessionDeps) {
     now,
     answers,
     handwrittenImages,
-    /** 交卷 / 放弃的确认弹窗状态；header 的「放弃考试」与弹窗本身都要读写 */
+    /** Submit / give-up confirmation-dialog state; both the header's 'give up exam' and the dialog itself read and write it */
     confirm,
     setConfirm,
     setAnswer,

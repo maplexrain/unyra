@@ -1,13 +1,15 @@
 /**
- * 输入框上方的「智能体策略」切换入口。
+ * 'Agent strategy' switch entry above the composer.
  *
- * 不是全局写作策略：策略挂在当前 Agent 的 profile 上，按 role / work 两层各自
- * 选择。某个 Agent 一点策略都没有时整个入口不渲染——空入口只会制造噪声。
+ * Not a global writing strategy: the strategy lives on the current Agent's profile, chosen
+ * per role / work layer. If an agent has no strategy at all, the whole entry does not
+ * render — an empty entry only makes noise.
  *
- * 面板走 portal：它挂在输入框上方，而输入框所在列有自己的 overflow，
- * 贴着按钮绝对定位会被裁掉右半边（见截图里的「管理这位智能体的策…」）。
- * 定位与开合动画因此和 ModelPicker 同一套：fixed + 退场动画播完才卸载，
- * 换层时旧面板滑出、新面板滑入。
+ * The panel goes through a portal: it hangs above the composer, and the composer's column
+ * has its own overflow, so absolutely positioning against the button clips its right half
+ * (see the 'manage this agent's strategy…' in the screenshot). Positioning and open/close
+ * animation therefore follow the ModelPicker scheme: fixed + unmount after the exit
+ * animation; on layer switch the old panel slides out and the new one slides in.
  */
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
@@ -21,9 +23,9 @@ import { useHoverMenu } from '../../lib/hoverMenu'
 import { t } from '../../i18n'
 
 interface Props {
-  /** 当前对话属于哪位 Agent 实体；缺省由调用方回落 voice */
+  /** Which agent entity the current conversation belongs to; defaults to voice when omitted by the caller */
   agentId: string
-  /** 打开这位 Agent 的设置副栏（策略管理在「策略」页） */
+  /** Open this agent's settings side panel (strategy management is on the 'Strategy' page) */
   onOpenSettings?: () => void
   onToast?: (msg: string) => void
 }
@@ -31,9 +33,9 @@ interface Props {
 type Level = { kind: 'root' } | { kind: 'class'; layer: AgentStrategyLayer; id: string }
 type Dir = 1 | -1
 
-/** 与 ModelPicker 的层级滑动时长一致；动画播完才丢掉旧层 */
+/** Same layer slide duration as ModelPicker; the old layer is dropped only after the animation ends */
 const SLIDE_MS = 260
-/** 退场时长，与 .moji-wipe-corner-out 对齐 */
+/** Exit duration, aligned with .moji-wipe-corner-out */
 const PANEL_EXIT_MS = 170
 const PANEL_MAX_H = 360
 const PANEL_W = 260
@@ -58,7 +60,7 @@ export default function StrategyPicker({ agentId, onOpenSettings, onToast }: Pro
   const workClasses = useMemo(() => strategyClassesOf(profile, 'work'), [profile])
   const total = roleClasses.length + workClasses.length
 
-  /** 面板右边缘对齐按钮右边缘，再夹在视口里；否则窄窗口会从左边露出去 */
+  /** Align the panel's right edge with the button's right edge, then clamp inside the viewport; otherwise a narrow window would stick out on the left */
   useLayoutEffect(() => {
     if (!mounted || !wrapProps.ref.current) return
     const rect = wrapProps.ref.current.getBoundingClientRect()
@@ -69,7 +71,7 @@ export default function StrategyPicker({ agentId, onOpenSettings, onToast }: Pro
     })
   }, [mounted, open, wrapProps.ref])
 
-  /** 面板高度跟当前层内容走；换层时容器做高度过渡，展开/收起不会跳 */
+  /** Panel height follows the current layer's content; on layer switch the container animates its height, so expand/collapse does not jump */
   useLayoutEffect(() => {
     const el = panelRef.current
     if (!mounted || !el) return
@@ -90,7 +92,7 @@ export default function StrategyPicker({ agentId, onOpenSettings, onToast }: Pro
     [],
   )
 
-  // 策略被删空时入口本身要消失；顺手把还开着的面板收掉，免得重新加回策略时它自己又冒出来
+  // When strategies are all deleted, the entry itself disappears; also close any still-open panel, so it does not pop back up when a strategy is added again.
   useEffect(() => {
     if (!total && open) setOpen(false)
   }, [total, open, setOpen])

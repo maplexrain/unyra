@@ -1,7 +1,10 @@
 /**
- * 资源管理器里**真实文件**的类型图标：按文件名（扩展名）渲染与页签栏同一套的
- * 文件类型图标（见 components/learn/FileTypeIcon 的共享映射）。
- * 同一个东西在两处长得一样，用户才不用重新认一遍——工作区 / 项目的文件行与
- * 本地文件行都用它，不再一律画一枚中性灰的纸页。
+ * Type icons for **real files** in the explorer: renders the same file-type icon set as the
+ * tab bar, keyed by file name (extension) (see the shared mapping in components/learn/
+ * FileTypeIcon).
+ *
+ * The same thing looks identical in both places, so users do not have to re-learn it: it is
+ * used for workspace / project file rows as well as local file rows, instead of always
+ * drawing a plain neutral-gray page.
  */
 export { FileTypeIcon } from '../FileTypeIcon'

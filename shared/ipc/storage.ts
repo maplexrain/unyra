@@ -1,101 +1,104 @@
 /**
- * 这个文件负责什么：IPC 契约的**窗口外壳 / 数据落盘**通道组——关窗行为、数据根目录、
- * 目录项、同步 flush 条目，以及落盘成功/失败/换根的通用结果。
- * 原先与其它组同写在 shared/ipc.ts，按通道组拆到这里；形状逐字未动，
- * 对外一律经门面 shared/ipc.ts 原样转出，调用方 import 路径不变。
+ * This file owns the IPC contract for the **window shell / persistence** channel group: close
+ * behavior, data root, directory entries, synchronous flush items, and the shared success /
+ * failure / re-root results.
+ *
+ * It was split out of shared/ipc.ts by channel group. Shapes are unchanged and everything is
+ * re-exported verbatim through the shared/ipc.ts facade, so callers keep their import paths.
  */
 
-/* ---------- 窗口外壳 / 数据落盘 ---------- */
+/* ---------- Window shell / persistence ---------- */
 
 /**
- * 关窗行为：点关闭按钮时做什么。默认「询问」——不替用户预设，让他自己选一次
- * （并可勾选「不再询问」把这次的选择记住）。
+ * Close behavior: what the close button does. The default is 'ask' — do not decide for the user;
+ * let them choose once (with a 'do not ask again' checkbox to remember it).
  *
- * - ask：弹窗问一次（对话框由渲染层画，见 src/components/CloseDialog.tsx）
- * - close：直接关掉、退出程序
- * - tray：收进托盘，程序留在后台继续跑
+ * - ask: show a dialog (drawn by the renderer, see src/components/CloseDialog.tsx)
+ * - close: close and quit
+ * - tray: minimize to the tray and keep running
  *
- * 谁在用：preload 的 shell.getCloseBehavior / setCloseBehavior（主进程 electron/storage/ipc.ts 收发），
- * 渲染层 src/lib/closeBehavior.ts 与 src/components/CloseDialog.tsx。
+ * Used by: preload's shell.getCloseBehavior / setCloseBehavior (electron/storage/ipc.ts),
+ * src/lib/closeBehavior.ts and src/components/CloseDialog.tsx.
  */
 export type CloseBehavior = 'ask' | 'close' | 'tray'
 
-/** 关窗询问的回答：cancel 表示这次不关，窗口留着。
- *  谁在用：preload 的 shell.decideClose（通道 window:closeDecision，主进程 electron/app/ipc.ts），
- *  渲染层 src/components/CloseDialog.tsx 收集这一次选择。 */
+/** Answer to the close prompt: cancel keeps the window open.
+ *  Used by: preload's shell.decideClose (channel window:closeDecision, electron/app/ipc.ts),
+ *  and src/components/CloseDialog.tsx which collects the choice. */
 export type CloseAction = 'close' | 'tray' | 'cancel'
 
-/** 数据根目录：当前用的是哪个、默认是哪个、是不是就是默认的。
- *  谁在用：preload 的 storage.info（通道 storage:info，主进程 electron/storage/ipc.ts），
- *  渲染层 src/lib/storage.ts 与 src/components/settings/StoragePanel.tsx。 */
+/** Data root: which one is in use, which is the default, and whether they are the same.
+ *  Used by: preload's storage.info (channel storage:info, electron/storage/ipc.ts),
+ *  src/lib/storage.ts and src/components/settings/StoragePanel.tsx. */
 export interface StorageInfo {
-  /** 当前生效的用户数据根目录 */
+  /** The user data root currently in effect */
   root: string
-  /** 默认根目录（appdata 里的应用数据目录） */
+  /** Default root (the app data directory under appdata) */
   defaultRoot: string
-  /** 当前是否用的就是默认根目录 */
+  /** Whether the current root is the default one */
   isDefault: boolean
-  /** 当前进程的工作目录 (process.cwd) */
+  /** Working directory of the current process (process.cwd) */
   cwd?: string
-  /** 操作系统用户主目录 (os.homedir) */
+  /** OS user home directory (os.homedir) */
   homedir?: string
   /**
-   * 数据根与**软件安装目录**的包含关系风险。更新走 NSIS 静默安装，会先静默卸载
-   * 旧版本——卸载器清整个安装目录，数据根只要与它有包含关系，数据就会在更新时
-   * 被一并删除（用户实测踩过）。非空时设置页要挂警告、更新安装要拦截。
+   * Containment risk between the data root and the **install directory**. Updates run a silent NSIS
+   * install that first uninstalls the old version; the uninstaller wipes the whole install directory,
+   * so if the data root is contained in it (or contains it) the data goes with the update — users hit
+   * this for real. When non-empty, settings must warn and the updater must refuse.
    */
   rootRisk?: RootRisk
 }
 
-/** 数据根 × 安装目录的风险类型（判定见 electron/storage/settings 的 dataRootRiskOf） */
+/** Risk kind between data root and install directory (decided by dataRootRiskOf in electron/storage/settings) */
 export type RootRisk =
-  /** 数据根在安装目录里面：更新必删 */
+  /** Data root inside the install directory: the update will delete it */
   | 'inside-install-dir'
-  /** 数据根包含安装目录：安装目录那棵子树必删（数据可能幸存，但同样不可接受） */
+  /** Data root contains the install directory: that subtree is definitely lost (data may survive, still unacceptable) */
   | 'contains-install-dir'
 
-/** 数据目录里的一项（文件或目录）。
- *  谁在用：preload 的 storage.list（见下面 preload 侧那份 StorageListResult），
- *  渲染层 src/lib/storage.ts 的 listDir。 */
+/** One entry in the data directory (file or directory).
+ *  Used by: preload's storage.list (see StorageListResult on the preload side),
+ *  and listDir in src/lib/storage.ts. */
 export interface StorageEntry {
   name: string
   dir: boolean
 }
 
-/** 同步落盘的一批条目：页面卸载前走 sendSync 的 storage:flush，异步写在那时已经排不上队。
- *  谁在用：preload 的 storage.flush、主进程 electron/storage/flush.ts 的 flushSync，
- *  渲染层 src/lib/storage.ts 的 flushCommitsSync 与 src/learn/store/assets.ts。 */
+/** A batch of items flushed synchronously: the storage:flush sendSync runs before page unload, when async writes can no longer be queued.
+ *  Used by: preload's storage.flush, flushSync in electron/storage/flush.ts,
+ *  flushCommitsSync in src/lib/storage.ts and src/learn/store/assets.ts. */
 export interface FlushItem {
   rel: string
-  /** 'yaml' | 'json' 决定怎么序列化；给了 remove 或 move 就忽略它 */
+  /** 'yaml' | 'json' decides serialization; ignored when remove or move is set */
   kind?: 'yaml' | 'json'
   data?: unknown
-  /** true 表示删除该路径 */
+  /** true deletes the path */
   remove?: boolean
-  /** 移动的目标路径；配合 move 使用 */
+  /** Move destination; used together with move */
   to?: string
   /**
-   * true 表示把 rel 整个挪到 to（见 movePath）。与 remove 互斥。
-   * 数组顺序由调用方保证：**移动项必须排在删除项之前**，否则改名的删除
-   * 会把还没挪走的资源一起删掉。
+   * true moves the whole rel to `to` (see movePath). Mutually exclusive with remove.
+   * The caller guarantees the order: **moves must come before removes**, otherwise the delete
+   * half of a rename wipes the assets that were not moved yet.
    */
   move?: boolean
 }
 
-/* ---------- 数据落盘的通用结果 ---------- */
+/* ---------- Shared persistence results ---------- */
 
-/** 落盘失败的通用形状。
- *  谁在用：preload 的 storage.* / local.* / plugins.* / runner.* 的一半返回值，
- *  主进程 electron/storage/**。 */
+/** Shared failure shape for persistence.
+ *  Used by: half the return values of preload's storage.* / local.* / plugins.* / runner.*,
+ *  and electron/storage/**. */
 export type StorageFail = { ok: false; error: string }
 
-/** 落盘成功的通用形状（不关心写了什么）。
- *  谁在用：preload 的 storage.* / local.* / plugins.* / runner.* 的一半返回值，
- *  主进程 electron/storage/**。 */
+/** Shared success shape (callers do not care what was written).
+ *  Used by: half the return values of preload's storage.* / local.* / plugins.* / runner.*,
+ *  and electron/storage/**. */
 export type StorageOk = { ok: true }
 
-/** 切换数据根目录的结果。
- *  谁在用：preload 的 storage.setRoot（通道 storage:setRoot，主进程 electron/storage/ipc.ts），
- *  渲染层 src/lib/storage.ts 与 src/components/settings/StoragePanel.tsx。 */
+/** Result of switching the data root.
+ *  Used by: preload's storage.setRoot (channel storage:setRoot, electron/storage/ipc.ts),
+ *  src/lib/storage.ts and src/components/settings/StoragePanel.tsx. */
 export type StorageRootResult = { ok: boolean; root: string; error?: string }
 

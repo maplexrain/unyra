@@ -1,26 +1,29 @@
 /**
- * 这个文件负责什么：沙箱的几个体量上限——一次编排跑多久、回给模型的结果多长、最多记多少笔 api 调用。
+ * What this file owns: a few sandbox size caps — how long one orchestration runs, how long the
+ * result returned to the model may be, and how many api calls to log at most.
  *
- * 为什么单独成一个文件（而不是随手放进 execute 或 api）：这两个文件互相都要用这几个数——
- * api 记账要 MAX_LOGGED_CALLS 与 MAX_RESULT_CHARS，execute 要常量、又要 buildApi——
- * 常量放在任意一边都会绕出一个循环 import。数字本身与谁用它无关，单独立在这里最干净。
+ * Why a separate file (instead of being dropped into execute or api): both files need these
+ * numbers — api logging needs MAX_LOGGED_CALLS and MAX_RESULT_CHARS, execute needs the constants
+ * and buildApi — putting the constants on either side would force a circular import. The numbers
+ * themselves are independent of who uses them, so standing alone here is cleanest.
  */
 
-/** 沙箱一次最多跑多久；到点就 terminate，界面不会跟着卡 */
+/** Max time one sandbox run may take; terminate at the limit, so the UI does not freeze along with it */
 export const DEFAULT_SANDBOX_TIMEOUT_MS = 15_000
 
-/** 返回给模型的结果上限：够用即可，别把上下文顶爆 */
+/** Cap on the result returned to the model: enough to be useful, do not blow up context */
 export const MAX_RESULT_CHARS = 32_000
 
-/** 一次编排里最多记录多少个 api 调用（只影响展示，不影响执行） */
+/** Max number of api calls recorded in one orchestration (affects display only, not execution) */
 export const MAX_LOGGED_CALLS = 40
 
-/** api.ask 挂出后，用户**没有任何操作**多久判超时（任意操作都会续住它，见 lib/userActivity） */
+/** How long after api.ask is shown, with **no user action at all**, it times out (any action renews it, see lib/userActivity) */
 export const ASK_IDLE_TIMEOUT_MS = 60_000
 
 /**
- * ask 气泡的硬时限：从挂出那一刻开始算，不随键盘输入续期；鼠标停在气泡上时
- * 暂停（用户正在填表，见 useAgent/toolRig 的 askTimers pause/resume）。
- * UI 的倒计时进度条与宿主定时器共用这一个数，时间一到就失效。
+ * Hard deadline for the ask bubble: counted from when it is shown, not renewed by keyboard
+ * input; paused while the hover is over the bubble (the user is filling it in, see askTimers
+ * pause/resume in useAgent/toolRig).
+ * The UI countdown bar and the host timer share this one number; it lapses once the time is up.
  */
 export const ASK_BUBBLE_TTL_MS = 60_000

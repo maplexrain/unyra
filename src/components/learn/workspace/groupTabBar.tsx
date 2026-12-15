@@ -1,17 +1,22 @@
 /**
- * 文档区的**页签条**——全应用**同时只有一条**（用户 2026-12-02 口径：不要顶栏一条、
- * 副栏再来一条）。它按形态换落点，落到哪就跟着哪：
+ * The document area's **tab strip** — the app has **only one at a time** (user 2026-12-02
+ * convention: not one strip in the top bar and another in the side pane). It changes landing
+ * by shape, following wherever it lands:
  *
- * - **顶栏形态**：停在顶栏中段（portal，见 GroupBody 的 topTabsSlot）。激活就是这一格
- *   的激活页签；设置与智能体被分离出这条栏，**只剩文档页签**（那条栏之外的栏首两颗
- *   应用入口见 workspace/AppPageEntries），所以激活页签不在这批里时**不给任何一枚点亮**
- *   （否则高亮条会停在无关文档上）。
- * - **副栏形态**：整条**搬进**副栏顶部（右列最上面那条），顶栏中段只留那两颗应用入口。
- *   点亮的是**副栏自己的**激活页签（见 workspace/agentPane），与全局激活分离——左列聊天是全局激活。
+ * - **Top-bar shape**: rests in the middle of the top bar (portal, see GroupBody's
+ *   topTabsSlot). Active is this pane's active tab; settings and agent pages are separated
+ *   out of this strip, **leaving only document tabs** (the two leading app entries outside
+ *   this strip, see workspace/AppPageEntries), so when the active tab is not in this batch
+ *   **none lights up** (otherwise the highlight bar rests on an unrelated document).
+ * - **Side-pane shape**: the whole strip **moves into** the side pane top (topmost
+ *   right-column strip), leaving only the two app entries in the middle of the top bar. What
+ *   lights up is the **side pane's own** active tab (see workspace/agentPane), separate
+ *   from global activation — the left-column chat is the global activation.
  *
- * 两种形态画的是同一个 <TabBar>（同一套右键菜单、拖拽落点、滚动与高亮），
- * 只是落点与「点亮哪一枚」不同。抽成独立文件是因为这一条有二十来个 props 全从
- * GroupBodyCtx 现取；写两遍必然有一处忘了改（比如漏了 web 页签的活标题）。
+ * Both shapes render the same <TabBar> (same context menu, drop target, scroll, and
+ * highlight); only the landing and 'which lights up' differ. Split into a standalone file
+ * because this strip has around twenty props all read live from GroupBodyCtx; writing it
+ * twice would sooner or later leave one place forgotten (e.g. the web tab's live title).
  */
 import type { ReactNode } from 'react'
 import type { LearnTab, TabRef } from '../../../learn/types'
@@ -28,32 +33,33 @@ import type { GroupBodyCtx } from './GroupBodyCtx'
 import TabBar from '../TabBar'
 
 export interface GroupTabBarArgs {
-  /** 栏上要画哪几批页签（两种形态都传过滤后的那一批） */
+  /** Which batches of tabs to draw on the bar (filtered batch passed for both shapes) */
   tabs: LearnTab[]
-  /** 点亮的页签；null = 一枚都不亮 */
+  /** The lit tab; null = none lit */
   activeId: string | null
-  /** 点某一枚：顶栏形态走全局激活，副栏形态走副栏自己的激活 */
+  /** Click a tab: top-bar shape goes through global activation, side-pane shape through the side pane's own activation */
   onActivate: (id: string) => void
-  /** 是否可交互（非焦点格只画不接） */
+  /** Whether interactive (non-focused panes render but do not accept) */
   focused: boolean
-  /** 左边缘贴齐：副栏顶部那条用（见 TabBar / TabStrip 的 flush 说明） */
+  /** Left-edge flush: used by the side-pane top strip (see the flush note in TabBar / TabStrip) */
   flush?: boolean
-  /** 栏首那颗「切形态」按钮（见 workspace/PaneToggle）；不给就不画 */
+  /** Leading 'toggle shape' button (see workspace/PaneToggle); not rendered when absent */
   leading?: ReactNode
-  /** 栏首第二颗「收起副栏」（只有副栏形态给，排在 leading 之后，见 PaneToggle 的 renderPaneClose） */
+  /** Second leading 'collapse side pane' (side-pane shape only, after the leading button, see renderPaneClose in PaneToggle) */
   afterLeading?: ReactNode
 }
 
 /**
- * 栏上范围：**去掉设置、智能体与知识库**。
+ * Bar scope: **exclude settings, agent, and knowledge base**.
  *
- * 这些是应用级页面，走了栏首那几颗「长得像页签的入口」（见 workspace/AppPageEntries）。
+ * These are app-level pages that use the leading entries 'looking like tabs' (see
+ * workspace/AppPageEntries).
  */
 export function stripAppPages(tabs: LearnTab[]): LearnTab[] {
   return tabs.filter((t) => t.ref.kind !== 'settings' && t.ref.kind !== 'agentTeam' && t.ref.kind !== 'knowledge')
 }
 
-/** 栏上的激活：正显示设置/智能体/知识库时栏上没有任何一枚该亮（见 stripAppPages） */
+/** Bar activation: when showing settings/agent/knowledge base, no tab on the bar should light up (see stripAppPages) */
 export function stripActiveId(tabs: LearnTab[], activeId: string | null): string | null {
   return activeId && tabs.some((t) => t.id === activeId) ? activeId : null
 }
@@ -106,29 +112,29 @@ export function renderGroupTabBar(
       onClose={(id, mode, opts) => closeTab(groupId, id, mode, opts)}
       onReorder={(ids) => reorderTabList(groupId, ids)}
       unsaved={unsavedIds}
-      // 页签拖进对话输入框时交给它的那份信息（路径信息在这里算，TabBar 不认得 store）
+      // Info handed to it when a tab is dragged into the chat input (path info computed here; TabBar does not know the store)
       docPayloadOf={tabDocPayload}
-      // web 页签的活标题/站点图标（加载完才有，见 WebTabMeta）
+      // Live title / site icon for web tabs (available after load, see WebTabMeta)
       webMetaOf={(tab) => (tab.ref.kind === 'web' ? webMeta[tab.id] : undefined)}
-      // 右键菜单的收藏/取消收藏（见 learn/favorites）
+      // Context menu favorite / unfavorite (see learn/favorites)
       favoriteOf={isTabFavorite}
       onToggleFavorite={toggleTabFavorite}
       onTogglePin={(tab) => toggleTabPin(groupId, tab)}
-      // 右键「生成节点」：网页落成网页卡，外部文件落成本地文件卡。
-      // 卡名优先用页面真标题（加载完才有），取不到才退回栏上那个（tabTitle 兜底成域名/文件名）
+      // Context 'create node': web page becomes a web card, external file becomes a local file card.
+      // Card name prefers the page's real title (available after load); falling back to the bar one if unavailable (tabTitle falls back to domain/filename)
       onMakeNode={(tab) => {
         const title = (webMeta[tab.id]?.title || titleOf(tab.ref)).trim()
         if (tab.ref.kind === 'web') makeWebNode(tab, title)
         else if (tab.ref.kind === 'local') {
-          // 已经是文件节点页签：不再复制第二份，也不长出第二张卡
+          // Already a file-node tab: do not copy a second one or grow a second card
           if (tab.ref.fileNodeId) {
             onToast(t('这枚页签已经是文件节点'))
             return
           }
           void makeFileNode(tab.ref.path, title, undefined, { tabId: tab.id, groupId })
         } else if (tab.ref.kind === 'ws') {
-          // 工作区文件（目标是节点目录里的 workspace）：落成文件卡同样是
-          // 「复制进目标 files + 建 local 文件节点」，只是原路径要现推成绝对路径
+          // Workspace file (goal is a workspace in the node directory): becoming a file card is the same
+          // 'copy into goal files + create a local file node', except the original path must be derived to an absolute path on the fly
           const rel = wsRelOfTab(store, tab.ref)
           const abs = rel ? userAbsPath(rel) : null
           if (!abs) {
@@ -138,8 +144,8 @@ export function renderGroupTabBar(
           void makeFileNode(abs, title, undefined, { tabId: tab.id, groupId })
         }
       }}
-      // 右键「在资源管理器中打开」：local 走绝对路径，ws 走工作区相对路径；
-      // 教学文档 / 课堂 / 笔记这类派生页面没有独立文件，tabRevealTarget 会返回 null，菜单里不出现。
+      // Context 'open in explorer': local uses absolute path, ws uses workspace-relative path;
+      // Derived pages like teaching docs / classroom / notes have no standalone file; tabRevealTarget returns null, so they do not appear in the menu.
       onReveal={(tab) => {
         const target = tabRevealTarget(tab, store)
         if (!target) return
@@ -155,16 +161,16 @@ export function renderGroupTabBar(
           }
         })()
       }}
-      // 资源管理器/外部拖进来的引用落在这一格的页签栏上：还原成页签开在这一格里
+      // References dragged in from explorer/outside land on this pane's tab strip: restored as a tab opened in this pane
       onDropChip={openChipInGroup(groupId)}
       focused={focused}
       flush={flush}
       layout={flush ? 'pane' : 'top'}
       leading={leading}
       afterLeading={afterLeading}
-      // 栏上空白处的右键菜单要开新网页页签（见 TabBar 的 BarMenu）；WebUI 模式下不提供
+      // Context menu on empty bar space opens a new web tab (see BarMenu in TabBar); not offered in WebUI mode
       onOpenWebTab={isWeb() ? undefined : () => openWebTab('')}
-      // 「新页签」就长在最后一枚页签后面（原先在顶栏，见 TabBar 的 onNewTab）
+      // 'New tab' appears after the last tab (formerly in the top bar, see onNewTab in TabBar)
       onNewTab={() => openBlankTab()}
       store={store}
     />

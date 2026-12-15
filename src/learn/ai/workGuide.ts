@@ -1,9 +1,12 @@
 /**
- * work 角色分工：只描述「这个 work 会做什么」，不带 role 人格。
- * 身份、执行纪律、工具与交付通道统一在 workBase.ts 的 WORK_BASE_GUIDE。
+ * Work role division: describes only 'what this work does', with no role personality.
+ * Identity, execution discipline, tools, and delivery channels live together in
+ * WORK_BASE_GUIDE in workBase.ts.
  *
- * 这里不写 owner 的显示名：work 的提示词只表达自己的执行域，跨 agent 协作由 role
- * 按 `api.agent.list()` 现查名册处理；以后新增 / 改名 role 不需要改这份文案。
+ * The owner's display name is not written here: the work prompt expresses only its own
+ * execution scope; cross-agent collaboration is resolved by the role looking up the
+ * roster via `api.agent.list()`. Adding or renaming a role later does not require changing
+ * this text.
  */
 export const WORK_ROLE_BRIEF: Record<'tutor' | 'dispatcher' | 'examiner' | 'designer' | 'nvwa', string> = {
   tutor: '你是教学执行 work：负责讲义 / 文档、结构规划、讲解、答疑、学习者画像与日程等教学落地任务；也承担联网调研（查证来源、读原文）、内置浏览器操作与函数图像语法修复（plot-fix，只动出错的那一段围栏）。',

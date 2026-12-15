@@ -10,7 +10,7 @@ export interface ClassroomEditorModalProps {
   course: LessonCourse
   onClose: () => void
   onSave: (nextCourse: LessonCourse) => void
-  /** 文件课堂直接编辑 XML；旧节点课堂仍用 JSON */
+  /** File classrooms edit XML directly; legacy node classrooms still use JSON */
   format?: 'json' | 'xml'
 }
 
@@ -66,7 +66,7 @@ export default function ClassroomEditorModal({
   return (
     <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in duration-150">
       <div className="flex flex-col w-full max-w-4xl h-[80vh] rounded-2xl border border-line-strong bg-card shadow-2xl overflow-hidden animate-in zoom-in-95 duration-150">
-        {/* 标题栏 */}
+        {/* Title bar */}
         <div className="flex items-center justify-between px-5 py-3 border-b border-line bg-paper/60">
           <div className="flex items-center gap-2">
             <span className="text-[14px] font-bold text-ink-strong">
@@ -98,7 +98,7 @@ export default function ClassroomEditorModal({
           </div>
         </div>
 
-        {/* 错误提示 */}
+        {/* Error message */}
         {error && (
           <div className="flex items-center gap-2 px-4 py-2 bg-rose-500/10 border-b border-rose-500/20 text-rose-500 text-[12px]">
             <AlertCircle size={14} className="shrink-0" />
@@ -106,7 +106,7 @@ export default function ClassroomEditorModal({
           </div>
         )}
 
-        {/* 编辑区 */}
+        {/* Editor area */}
         <div className="flex-1 min-h-0 p-3 bg-neutral-950">
           <textarea
             value={text}
@@ -119,7 +119,7 @@ export default function ClassroomEditorModal({
           />
         </div>
 
-        {/* 底部操作 */}
+        {/* Bottom actions */}
         <div className="flex items-center justify-between px-5 py-3 border-t border-line bg-paper/60">
           <div className="text-[12px] text-ink-faint">
             {isXml

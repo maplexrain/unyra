@@ -1,19 +1,25 @@
 /**
- * 消息底部的交付组件：这一轮改了什么文件（本轮交付）、引用了哪些来源（参考来源）。
+ * Deliverables at the bottom of a message: what files this round changed (this round's
+ * deliverables) and which sources were referenced (references).
  *
- * 为什么是两块、而不是一块「本轮交付 · N 个文件 · N 条参考」：来源不是交付物。
- * 把网页引证算进「交付」会让这一栏在纯问答里也出现，且语义混乱——所以文件与来源
- * 分区展示，中间用一条细线隔开；只有来源时整块只显示「参考来源」。
+ * Why two blocks, not one 'this round · N files · N references': sources are not
+ * deliverables. Counting web citations as 'deliverables' would make the bar appear in
+ * pure Q&A and muddle semantics — so files and sources are shown in separate sections
+ * divided by a thin line; with sources only, the whole block shows just 'References'.
  *
- * 为什么单独做成一块、而不是让模型在正文里复述：正文写法每次都不同，界面没法统一
- * 展示，也没法随会话留下来。数据由 api.delivery.submit 登记（见 agent/delivery）。
+ * Why its own block rather than having the model restate them in the body: body wording
+ * varies every time, the UI cannot display it uniformly, and it cannot persist with the
+ * session. Data is registered via api.delivery.submit (see agent/delivery).
  *
- * **可点性先判后画**：每条交付在渲染前先过 deliveryTargetOf（与 chip.build 同一份定位
- * 规则），再对 local / ws 补一次 files.stat。定位不到、目标已删、磁盘文件不在了的行
- * **降级成裸文本**——不再画成按钮却点不动；原因写在 title 里，鼠标悬停可见。
+ * Clickability is judged before drawing: each deliverable goes through deliveryTargetOf
+ * (same locating rules as chip.build) before render, then a files.stat check for local /
+ * ws. Rows that cannot be located, whose target was deleted, or whose on-disk file is
+ * gone **degrade to plain text** — no longer drawn as a dead button; the reason is written
+ * in the title, visible on hover.
  *
- * 视觉上刻意压得很轻：它是收尾的账本，不是正文的一部分——一条记录只占一行，超长一律
- * 省略（完整内容在 title 里）；没有交付也没有来源就整块不渲染。
+ * Visually deliberately light: it is a closing ledger, not part of the body — one record
+ * takes one row, overlong entries are ellipsized (full content in title); with neither
+ * deliverables nor sources the whole block does not render.
  */
 import { memo, useEffect, useMemo, useState } from 'react'
 import { FilePenLine, FilePlus2, FileX2, Link2, PackageCheck } from 'lucide-react'
@@ -26,7 +32,7 @@ import { renderInline } from '../../../lib/markdown'
 import { useChatSideOpeners } from './chatSideContext'
 import { deliveryTargetsOf, type DeliveryTarget } from './deliveryChip'
 
-/** 行首的小图标：一眼分清新增 / 修改 / 删除 */
+/** Small leading icon: tell added / modified / deleted apart at a glance */
 function ActionIcon({ action }: { action: DeliveryAction }) {
   if (action === 'created') return <FilePlus2 size={11} className="shrink-0 text-ok-deep" />
   if (action === 'deleted') return <FileX2 size={11} className="shrink-0 text-danger" />
@@ -36,12 +42,13 @@ function ActionIcon({ action }: { action: DeliveryAction }) {
 const actionLabel = (action: DeliveryAction): string =>
   action === 'created' ? t('新增') : action === 'deleted' ? t('删除') : t('修改')
 
-/** 超级文档 id 是 uuid；节点 id 也是 uuid，面板只用来判断「这一截是不是 uuid」 */
+/** Super-doc id is a uuid; node id is also a uuid, the panel only checks 'is this a uuid' */
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**
- * 交付行显示的落点名：超级文档给反查出来的标题（payload.name），其余给路径本身；
- * uuid 形态且带 note 时用 note（模型通常把标题写在 note 里），最后才是原始 path。
+ * The landing point shown on a deliverable row: super-doc shows the reverse-looked-up
+ * title (payload.name), others the path itself; uuid-shaped with a note uses note (the
+ * model usually writes the title in note), then the raw path as last resort.
  */
 function labelOf(file: DeliveryFile, payload: ChipPayload | null): string {
   if (payload?.type === 'super' && payload.name) return payload.name
@@ -49,7 +56,7 @@ function labelOf(file: DeliveryFile, payload: ChipPayload | null): string {
   return UUID_RE.test(base) && file.note ? file.note : file.path
 }
 
-/** 来源行右端挂个域名，比整条 URL 好认，也不会把标题挤没 */
+/** The source row carries a domain on the right end; easier to recognize than the whole URL and does not squeeze the title out */
 function hostOf(url: string): string {
   try {
     return new URL(url).hostname.replace(/^www\./, '')
@@ -59,14 +66,18 @@ function hostOf(url: string): string {
 }
 
 /**
- * 候选落点的磁盘复核：按顺序问一遍，**第一个真存在的**就是要开的那份。
+ * Disk re-check of candidate landing points: try in order; the **first one that really
+ * exists** is what opens.
  *
- * 交付账里的工作区路径没有唯一解释（见 deliveryChip 的 workspaceRels），所以不能只
- * stat 一条：只查合约口径那条，用户手上真实存在、由 files.* 写出来的文件就永远打不开
- * ——2026-12-04 用户报的就是这个（四份 browser 实测产物全在 `users/{uid}/workspace/`）。
+ * Workspace paths in the delivery ledger have no unique interpretation (see deliveryChip's
+ * workspaceRels), so one stat is not enough: checking only the contract-relative one would
+ * leave files that really exist on disk and were written by files.* permanently
+ * unopenable — that is what the user reported on 2026-12-04 (four browser artifacts all
+ * under `users/{uid}/workspace/`).
  *
- * 降级只看「明确不在」：桥不在、主进程拒绝 stat（ok:false）都算「没探出来」，
- * 停在当前候选上保持可点——宁可让 opener 自己报错，也不误伤一份其实还在的文件。
+ * Degradation only watches 'definitely absent': bridge missing, main process refusing
+ * stat (ok:false) both count as 'not probed', staying on the current candidate and
+ * clickable — better let the opener report an error than miss a file that still exists.
  */
 function useResolvedTarget(targets: DeliveryTarget[]): { target: DeliveryTarget; missing: boolean } {
   const key = targets.map((t) => t.absPath ?? `#${t.payload?.type ?? ''}`).join('|')
@@ -115,7 +126,7 @@ function useResolvedTarget(targets: DeliveryTarget[]): { target: DeliveryTarget;
   return { target: targets[hit?.index ?? 0], missing: !!hit?.missing }
 }
 
-/** 网页来源也先验一次协议：非 http(s) 在渲染层同样降级成裸文本 */
+/** Web sources also verify protocol first: non-http(s) degrade to plain text in the renderer as well */
 function webProblemOf(url: string): string | null {
   try {
     const u = new URL(url)
@@ -125,7 +136,7 @@ function webProblemOf(url: string): string | null {
   }
 }
 
-/** 没有副栏时的旧打开路径：文件仍交本地打开器，其余走进页签 opener。 */
+/** Old open path when there is no side panel: files still go to the local opener, others to the in-page opener. */
 function openDelivered(payload: ChipPayload, onOpenFile?: (pathOrRel: string, title?: string) => void) {
   if (payload.type === 'local') {
     onOpenFile?.(payload.path ?? '', payload.title)
@@ -134,7 +145,7 @@ function openDelivered(payload: ChipPayload, onOpenFile?: (pathOrRel: string, ti
   openChipRef(payload)
 }
 
-/** note 的同一份行内渲染：可点与降级两种行共用，避免样式分叉 */
+/** Shared inline rendering for note: clickable and degraded rows share it, avoiding style divergence */
 function NoteText({ note, label }: { note?: string; label: string }) {
   if (!note || note === label) return null
   return (
@@ -147,10 +158,11 @@ function NoteText({ note, label }: { note?: string; label: string }) {
 }
 
 /**
- * 一条文件交付：先判可点性，再决定画按钮还是裸文本。
+ * One file delivery: resolve whether it opens first, then render a button or plain text.
  *
- * 判定放在这一层（而不是父组件遍历时算一遍）是为了让每一行只算一次——
- * 定位要查数据树、磁盘复核要发 IPC，都不该在每次父组件重渲染时重复。
+ * The resolution lives here (not recomputed on every parent traversal) so each row does it
+ * once: locating needs the data tree and on-disk recheck sends an IPC, neither should repeat
+ * on every parent re-render.
  */
 function DeliveryFileRow({
   file,
@@ -218,7 +230,7 @@ export const DeliveryBlock = memo(function DeliveryBlock({
   onOpenFile?: (pathOrRel: string, title?: string) => void
   goalId?: string
 }) {
-  // memo 挡住了父组件的重渲染：语言切换要自己订阅
+  // memo blocks the parent's re-render, so locale switching must be subscribed here
   useLocale()
   const side = useChatSideOpeners()
   if (!hasDelivery(delivery)) return null

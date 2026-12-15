@@ -1,18 +1,20 @@
 /**
- * 用量台账的纯聚合：过滤、按天分桶、按模型/用途归并、排序。
+ * Pure aggregation over the usage ledger: filtering, daily bucketing, grouping by model /
+ * purpose, sorting.
  *
- * 单独成模块（而不写在 UsagePanel 里）：这些全是纯函数，可以被单元测试钉住——
- * 命中率的口径（cacheRead / input，没输入就是「没数据」而不是 0%）、
- * 每日分桶的补零、input 拆成「缓存命中 + 新算」两截，这些算错了界面上
- * 只是一根柱子高一点，谁也说不清哪里不对。
+ * Kept in its own module rather than inside UsagePanel: these are all pure functions that unit
+ * tests can pin down — the hit-rate definition (cacheRead / input; no input means 'no data',
+ * not 0%), zero-filling daily buckets, splitting input into 'cache hit + recomputed'. Getting
+ * these wrong only shows up as one slightly taller bar on screen, and nobody can tell where the
+ * problem is.
  */
 
 import type { UsageRecord } from './usageLog'
 import type { UsagePurpose } from './types'
 
-/** 用量页的四个过滤维度；null = 不过滤这一维 */
+/** The four filter dimensions of the usage page; null = do not filter on this dimension */
 export interface UsageFilter {
-  /** 只看这个时刻之后的（epoch ms）；null = 全部 */
+  /** Only entries after this instant (epoch ms); null = all */
   since: number | null
   providerId: string | null
   model: string | null
@@ -35,12 +37,12 @@ export interface UsageTotals {
   output: number
   cacheRead: number
   cacheWrite: number
-  /** input + output（台账里没有独立的总数，展示时现加） */
+  /** input + output (the ledger has no separate total; added on display) */
   tokens: number
-  /** cacheRead / input；一条输入都没有时为 null——「没数据」与「全没命中」是两回事 */
+  /** cacheRead / input; null when there is no input at all — 'no data' and 'zero hits' are different things */
   hitRate: number | null
   ms: number
-  /** token 数是本地估算的请求条数（界面给个「约」的提示） */
+  /** Request count whose token counts are locally estimated (the UI shows an 'approx.' hint) */
   estimated: number
 }
 
@@ -70,7 +72,7 @@ export function totalsOf(records: UsageRecord[]): UsageTotals {
   return t
 }
 
-/** 本地时区的 yyyy-mm-dd：按天分桶的键（界面上显示成 M-d） */
+/** Local-timezone yyyy-mm-dd: the key for daily bucketing (shown as M-d on screen) */
 export function dayKeyOf(ts: number): string {
   const d = new Date(ts)
   const p = (n: number): string => (n < 10 ? '0' + n : String(n))
@@ -79,17 +81,18 @@ export function dayKeyOf(ts: number): string {
 
 export interface DayBucket {
   day: string
-  /** 命中缓存的那部分输入 */
+  /** The portion of input served from cache */
   cacheRead: number
-  /** 全价重算的那部分输入（input − cacheRead，夹到 0：个别网关的帧会自相矛盾） */
+  /** The portion of input recomputed at full price (input − cacheRead, clamped to 0: some gateways send self-contradictory frames) */
   inputFresh: number
   output: number
 }
 
 /**
- * 按天分桶。days 非空：以 now 所在的一天为终点往前补零（今天含内）——
- * 「近 7 天」的图表该有 7 根柱子，没有数据的天是 0 高而不是缺一根；
- * days 为 null（「全部」）：只列有数据的天，按天升序，日期跨度可能很大。
+ * Bucket by day. When days is non-empty: zero-fill backward from today as the endpoint
+ * (today included) — a 'last 7 days' chart should have 7 bars, days with no data are 0-height
+ * rather than missing; when days is null ('all'): list only days that have data, ascending by
+ * date, and the date span may be large.
  */
 export function dailyBuckets(records: UsageRecord[], days: number | null, now: number): DayBucket[] {
   const map = new Map<string, DayBucket>()
@@ -115,7 +118,7 @@ export function dailyBuckets(records: UsageRecord[], days: number | null, now: n
   return out
 }
 
-/** 按模型归并的一行（同一家提供商的同一个模型算一行） */
+/** One row grouped by model (the same model from the same provider counts as one row) */
 export interface ModelRow {
   providerId: string
   provider: string
@@ -165,7 +168,7 @@ export function byModel(records: UsageRecord[]): ModelRow[] {
 
 export type ModelSortKey = 'model' | 'requests' | 'input' | 'output' | 'tokens' | 'hitRate' | 'ms'
 
-/** 表头点击的排序。dir=1 升序、-1 降序；键值相同时保持原顺序（Array.sort 稳定） */
+/** Sort order for header clicks. dir=1 ascending, -1 descending; original order is preserved on tied keys (Array.sort is stable) */
 export function sortModelRows(rows: ModelRow[], key: ModelSortKey, dir: 1 | -1): ModelRow[] {
   const cmp = (a: ModelRow, b: ModelRow): number => {
     if (key === 'model') return a.model.localeCompare(b.model) * dir
@@ -176,7 +179,7 @@ export function sortModelRows(rows: ModelRow[], key: ModelSortKey, dir: 1 | -1):
   return [...rows].sort(cmp)
 }
 
-/** 按用途归并（token 总量降序）：用途就七种，一排小条画得下 */
+/** Grouped by purpose (descending total tokens): there are only seven purposes, fitting one row of small bars */
 export function byPurpose(records: UsageRecord[]): Array<{ purpose: UsagePurpose; requests: number; tokens: number }> {
   const map = new Map<UsagePurpose, { purpose: UsagePurpose; requests: number; tokens: number }>()
   for (const r of records) {

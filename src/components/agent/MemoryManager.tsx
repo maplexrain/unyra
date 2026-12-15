@@ -26,20 +26,25 @@ import { pane } from '../Pane'
 import { t } from '../../i18n'
 
 /**
- * 记忆管理（一处实现，两个外壳）。
+ * Memory management (one implementation, two shells).
  *
- * 两种外壳指的是入口，不是两套逻辑：
- * - `embedded`：超级导师设置 →「记忆管理」分页（AgentSettingsPanel）；
- * - `page`：文档区的记忆页签（入口在 agent 栏输入框的「+」菜单）。
- * 从前这是两份界面、两套写法（一份按目标平铺、一份只看单个目标），同一件事要看两个地方，
- * 这次合成一份：数据、筛选、表单、删除纪律都只有一处。
+ * The two shells are entry points, not two sets of logic:
+ * - `embedded`: super-mentor settings → 'Memory management' tab (AgentSettingsPanel);
+ * - `page`: the memory tab in the document area (entry in the agent-bar composer's '+' menu).
+ * Previously this was two UIs with two implementations (one flat by goal, one viewing a single
+ * goal); the same thing had to be checked in two places. This time it is merged into one: data,
+ * filtering, form and delete discipline live in a single place.
  *
- * 界面按**记忆的两类**分区，因为它们的语义真的不同（见 learn/memory）：
- * - 长期记忆跨目标共享，删它要两步确认——它是这个 Agent 所有目标的共同底账；
- * - 工作记忆只属于一个目标，agent 觉得是负担就能删，这里点一下也直接删。
+ * The UI is partitioned by the **two memory kinds**, because their semantics really differ (see
+ * learn/memory):
+ * - Long-term memory is shared across goals; deleting it needs two-step confirmation — it is
+ *   the common base ledger for every goal of this Agent;
+ * - Working memory belongs to one goal only; if the agent finds it a burden it can be deleted,
+ *   and here one click deletes it directly.
  *
- * 公共记忆已退役：所有记忆都挂在某个 Agent 实体上。单 Agent 设置页传入
- * `lockedAgentId` 后，界面只展示、只写入这个实体，不再让用户手填归属。
+ * Shared memory is retired: all memory hangs on some Agent entity. After the single-agent
+ * settings page passes `lockedAgentId`, the UI only displays and writes that one entity; the
+ * user no longer fills in the owner by hand.
  */
 
 export type MemoryFilter = 'all' | MemoryType
@@ -47,15 +52,15 @@ export type MemoryFilter = 'all' | MemoryType
 interface Props {
   goals: LearningGoal[]
   memory: MemoryStore
-  /** 当前目标：新建工作记忆时的默认归属；null = 还没有目标 */
+  /** Current goal: default owner when creating a new working memory; null = no goal yet */
   activeGoalId: string | null
-  /** 外壳：设置页分页 / 文档区整页 */
+  /** Shell: settings-page tab / document-area whole page */
   variant: 'page' | 'embedded'
-  /** 锁定到某个 Agent 实体：只读写这一份记忆（单 Agent 设置页用） */
+  /** Lock to one Agent entity: read and write this one memory only (used by the single-agent settings page) */
   lockedAgentId?: string
-  /** 打开时的筛选（记忆页签默认落在工作记忆上） */
+  /** Filter on open (the memory tab defaults to working memory) */
   initialFilter?: MemoryFilter
-  /** 打开时默认筛到哪个目标（记忆页签带着它来） */
+  /** Which goal to filter to on open (the memory tab brings it along) */
   initialGoalId?: string | null
   onCreate: (input: MemoryInput) => void
   onUpdate: (uuid: string, patch: MemoryPatch) => void
@@ -64,15 +69,15 @@ interface Props {
   onToast: (msg: string) => void
 }
 
-/** 时间：到分钟为止，够认出先后即可 */
+/** Time: to the minute, enough to tell order apart */
 const fmtTime = (ts: number): string =>
   new Date(ts).toLocaleString([], { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
 
-/** 表单草稿（新建与编辑共用一个形状） */
+/** Form draft (new and edit share one shape) */
 interface Draft {
   type: MemoryType
   goalId: string
-  /** 记忆归属的 Agent 实体 */
+  /** The Agent entity the memory belongs to */
   agentId: string
   title: string
   keys: string
@@ -106,16 +111,16 @@ export default function MemoryManager({
   const [filter, setFilter] = useState<MemoryFilter>(initialFilter)
   const [goalFilter, setGoalFilter] = useState<string>(initialGoalId ?? '')
   const [query, setQuery] = useState('')
-  /** 正在编辑的 uuid（null = 没在编辑）；`new` = 正在新建 */
+  /** uuid currently being edited (null = not editing); `new` = creating */
   const [editing, setEditing] = useState<string | 'new' | null>(null)
   const [draft, setDraft] = useState<Draft>(() =>
     emptyDraft('work', initialGoalId ?? activeGoalId ?? goals[0]?.id ?? '', defaultAgent),
   )
-  /** 待确认删除的 uuid（长期记忆要两步） */
+  /** uuid pending delete confirmation (long-term memory takes two steps) */
   const [confirmDel, setConfirmDel] = useState<string | null>(null)
-  /** 待确认清空的目标 id（清空一整本工作记忆也要两步） */
+  /** Goal id pending clear confirmation (clearing a whole working-memory book also takes two steps) */
   const [confirmClear, setConfirmClear] = useState<string | null>(null)
-  /** 展开看全文的 uuid */
+  /** uuid expanded to full text */
   const [expanded, setExpanded] = useState<string | null>(null)
 
   const goalTitle = useMemo(() => {
@@ -123,7 +128,7 @@ export default function MemoryManager({
     return (id: string): string => map.get(id) ?? t('未知目标')
   }, [goals])
 
-  /** 展开成「带归属」的条目：每条记忆都属于一个 Agent 实体 */
+  /** Expanded into a 'with owner' entry: each memory belongs to one Agent entity */
   const rows = useMemo(() => {
     const list: Array<{ item: MemoryItem; goalId: string | null; agentId: string }> = []
     for (const [agentId, personal] of Object.entries(memory.personal)) {
@@ -140,7 +145,7 @@ export default function MemoryManager({
     const q = query.trim().toLowerCase()
     return rows.filter(({ item, goalId, agentId }) => {
       if (filter !== 'all' && item.type !== filter) return false
-      // 目标筛选只作用于工作记忆：长期记忆没有目标归属
+      // Goal filter applies to working memory only: long-term memory has no goal owner
       if (goalFilter && item.type === 'work' && goalId !== goalFilter) return false
       if (!q) return true
       const hay = [item.title, item.content, item.keys.join(' '), goalId ? goalTitle(goalId) : '', agentId]
@@ -164,7 +169,7 @@ export default function MemoryManager({
     ? personalList.reduce((n, p) => n + (p.work[activeGoalId]?.length ?? 0), 0)
     : 0
 
-  // 目标列表变了（比如刚新建目标）而草稿里的归属已失效时，落回当前目标
+  // When the goal list changes (e.g. a goal just created) and the draft's owner is stale, fall back to the current goal
   useEffect(() => {
     if (!draft.goalId || !goals.some((g) => g.id === draft.goalId)) {
       const next = activeGoalId ?? goals[0]?.id ?? ''
@@ -230,7 +235,7 @@ export default function MemoryManager({
   }
 
   const remove = (item: MemoryItem) => {
-    // 长期记忆两步确认：它是这个 Agent 所有目标的共同底账
+    // Two-step confirmation for long-term memory: it is the common base ledger for every goal of this Agent
     if (item.type !== 'work' && confirmDel !== item.uuid) {
       setConfirmDel(item.uuid)
       window.setTimeout(() => setConfirmDel((cur) => (cur === item.uuid ? null : cur)), 4000)
@@ -244,8 +249,9 @@ export default function MemoryManager({
   const draftKeys = normalizeKeys(draft.keys)
 
   /**
-   * 表单：新建时是一块独立的卡片；在列表里就地编辑时**不带外框**——
-   * 它已经在那张卡片里了，再套一层边框就是「盒子里的盒子」。
+   * Form: on creation it is a standalone card; when editing in place in the list it carries no
+   * outer frame — it is already inside that card, and wrapping another border would be 'a box in
+   * a box'.
    */
   const renderForm = (bare: boolean) => (
     <section className={bare ? '' : 'rounded-xl border border-seal/30 bg-seal/5 p-3.5'}>
@@ -262,7 +268,7 @@ export default function MemoryManager({
         </button>
       </div>
 
-      {/* 类型：两类记忆的分工写在按钮下面，选的时候就看得到 */}
+      {/* Type: the two memory kinds' split is written under the buttons, visible when picking */}
       <div className="flex flex-wrap items-center gap-1.5">
         {(['work', 'long'] as MemoryType[]).map((type) => {
           const on = draft.type === type
@@ -450,14 +456,14 @@ export default function MemoryManager({
 
   const body = (
     <>
-      {/* 概览 */}
+      {/* Overview */}
       <section className="flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-gradient-to-br from-card via-card to-paper-deep/50 px-4 py-3.5">
         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-seal/20 bg-seal/10 text-seal">
           <Brain size={18} />
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            {/* 页签外壳的顶栏已经写着「记忆管理」，这里不再重复一次 */}
+            {/* The tab shell's top bar already says 'Memory management', no repeat here */}
             <h3 className="text-[13.5px] font-bold text-ink-strong">
               {variant === 'page' ? t('概览') : t('记忆管理')}
             </h3>
@@ -484,10 +490,10 @@ export default function MemoryManager({
         </button>
       </section>
 
-      {/* 新建表单：列表顶部，写完就消失 */}
+      {/* New form: at the list top, disappears after writing */}
       {editing === 'new' && renderForm(false)}
 
-      {/* 工具条：搜索 + 类型筛选 + 目标筛选 */}
+      {/* Toolbar: search + type filter + target filter */}
       <section className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-[180px] flex-1">
           <Search size={12} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-faint" />
@@ -559,7 +565,7 @@ export default function MemoryManager({
         )}
       </section>
 
-      {/* 长期记忆 */}
+      {/* Long-term memory */}
       {(filter === 'all' || filter === 'long') && (
         <section className="flex flex-col gap-2">
           <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-ink-soft">
@@ -579,7 +585,7 @@ export default function MemoryManager({
         </section>
       )}
 
-      {/* 工作记忆 */}
+      {/* Working memory */}
       {(filter === 'all' || filter === 'work') && (
         <section className="flex flex-col gap-2">
           <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-ink-soft">
@@ -601,7 +607,7 @@ export default function MemoryManager({
         </section>
       )}
 
-      {/* 机制说明：为什么这些字不会自动出现在对话里 */}
+      {/* Mechanism note: why these words do not appear in the conversation automatically */}
       <section className="flex items-start gap-2 rounded-xl border border-line/60 bg-paper-deep/40 p-3 text-[10.5px] leading-relaxed text-ink-faint">
         <Lightbulb size={13} className="mt-0.5 shrink-0 text-seal" />
         <div>

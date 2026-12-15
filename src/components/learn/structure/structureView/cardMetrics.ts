@@ -1,6 +1,7 @@
 /**
- * 卡片尺寸与高度公式：唯一一份数字在 `learn/v4/canvasMetrics.ts`（派生铺排也用同一份）。
- * 这里只做 UI 侧的 re-export，保留既有 import 路径。
+ * Card size and height formulas: the single source of numbers lives in
+ * `learn/v4/canvasMetrics.ts` (derived layouts use the same source).
+ * This module only re-exports on the UI side, keeping existing import paths intact.
  */
 
 export {

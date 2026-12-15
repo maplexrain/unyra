@@ -1,31 +1,38 @@
 /**
- * 群聊目标的文本口径：正文里显式出现的 `@角色名 ` 比模型另外传的 to / cc 更可信。
+ * Group-chat goal text convention: an explicit `@role-name ` in the body is more
+ * trustworthy than the to / cc the model passes separately.
  *
- * 模型偶尔会把“@导师龟 ”同时写成 `to: "designer"`，或者把目标名记混；如果只信
- * to / cc，收件人就会错位。这里只负责从正文里认领被 @ 的 role，宿主再以
- * 正文结果为准投递。角色名同时接受 profile 显示名与默认名，避免改名后 @ 默认名失效。
+ * The model sometimes writes '@TutorTurtle ' while also setting `to: "designer"`, or
+ * mixes up goal names; trusting only to / cc would misaddress the recipient. This only
+ * claims the @'d role from the body; the host then delivers based on the body result. A
+ * role name accepts both the profile display name and the default name, so @ on the
+ * default name still works after a rename.
  *
- * **@ 的语法是严格的：`@名字` 后面必须紧跟一个空格（半角或全角）**。没有分隔空格的
- * `@导师龟，请…` / 句末的 `@导师龟` 都不算一次成功艾特——否则“@导师”与“@导师龟”
- * 这类前缀会互相误伤，用户也难以判断到底点没点到人。换行、制表符也不替代这个空格。
+ * **The @ syntax is strict: `@name` must be followed immediately by a space
+ * (half-width or full-width)**. `@TutorTurtle, please…` without a separating space, or
+ * a trailing `@TutorTurtle` at message end, do not count as a successful mention —
+ * otherwise prefixes like '@Tutor' and '@TutorTurtle' would falsely hit each other, and
+ * the user could hardly tell whether someone was actually mentioned. Newlines and
+ * tabs do not substitute for this space.
  */
 import type { AgentProfileId } from '../../agent/agentProfile'
 
 export interface MentionRole {
   id: AgentProfileId
-  /** 该 role 可被 @ 的名字（profile 名 + 默认名） */
+  /** Names this role can be @'d by (profile name + default name) */
   names: string[]
 }
 
-/** `@名字` 之后必须出现的分隔符：半角空格或全角空格；换行、制表符不算 */
+/** Separator that must appear after `@name`: a half-width or full-width space; newline and tab do not count */
 const MENTION_SEPARATOR = /^[ \u3000]$/
 
 /**
- * 正文中 `@名字 ` 的出现位置；没有就 -1。
+ * Where `@name ` appears in the body; -1 when absent.
  *
- * 逐个出现位置检查后一位，而不是简单的 `includes`：`@导师龟，请` 不算，
- * `@导师龟`（正文结束）不算，`@导师龟\n请` 也不算；只有名字后面真的落了一个
- * 半角或全角空格才算。
+ * The character after each occurrence is checked, not a simple `includes`:
+ * `@TutorTurtle, please` does not count, `@TutorTurtle` (body end) does not count,
+ * `@TutorTurtle\nplease` does not count; only when a half- or full-width space really
+ * follows the name does it count.
  */
 function mentionIndexAt(text: string, name: string): number {
   const needle = '@' + name
@@ -41,15 +48,16 @@ function mentionIndexAt(text: string, name: string): number {
   return -1
 }
 
-/** 正文里是否出现了 `@这些名字之一 `（严格需要尾随空格） */
+/** Whether the body contains `@one of these names ` (trailing space strictly required) */
 export function hasMentionOf(text: string, names: readonly string[]): boolean {
   return names.some((name) => name && mentionIndexAt(text, name) >= 0)
 }
 
 /**
- * 群聊正文是否在 **@ 用户**：`@用户 ` 是稳定口径，另外兼容用户当前的显示名。
- * 这种 @ 不是投递给某位 role——它只是让群里的用户看到结论；宿主不能因为
- * 「有 @ 但没解析出 role」就报错，也不能退回默认助理龟。
+ * Whether the group-chat body **@'s the user**: `@user ` is the stable convention; the
+ * user's current display name is also accepted. This @ is not addressed to a role — it
+ * only lets the user in the group see the conclusion; the host must not error on 'there
+ * is an @ but no role resolved', nor fall back to the default assistant turtle.
  */
 export function mentionsUserInGroup(text: string, userName?: string): boolean {
   if (hasMentionOf(text, ['用户'])) return true
@@ -57,7 +65,7 @@ export function mentionsUserInGroup(text: string, userName?: string): boolean {
   return Boolean(name && mentionIndexAt(text, name) >= 0)
 }
 
-/** 正文中直接 @ 到的 role（按 role 名单顺序，去重） */
+/** Roles directly @'d in the body (de-duplicated, in role roster order) */
 export function mentionedRoleIdsOf(text: string, roles: MentionRole[]): AgentProfileId[] {
   const mentioned = new Set<AgentProfileId>()
   for (const role of roles) {
@@ -67,10 +75,11 @@ export function mentionedRoleIdsOf(text: string, roles: MentionRole[]): AgentPro
 }
 
 /**
- * 正文里**最先出现**的 role @ 是谁。
+ * The **first** role @ in the body.
  *
- * 用户群聊消息的首个 @ 会被宿主解析成唯一 mention；其余 @ 只是抄送上下文。
- * 这里按字符位置排序，而不是角色名单顺序——「@设计龟 … @导师龟」的 mention 是设计龟。
+ * The first @ in the user's group-chat message is resolved by the host as the single
+ * mention; remaining @s are only cc context. Here it is sorted by character position,
+ * not roster order — in '@DesignerTurtle … @TutorTurtle' the mention is DesignerTurtle.
  */
 export function firstMentionedRoleIdOf(text: string, roles: MentionRole[]): AgentProfileId | null {
   let first: { id: AgentProfileId; at: number } | null = null
@@ -86,14 +95,17 @@ export function firstMentionedRoleIdOf(text: string, roles: MentionRole[]): Agen
 }
 
 /**
- * 群聊里的 @ 不再限制数量：它只是把消息抄送进被 @ 者的上下文，不激活 loop。
- * 真正要激活谁由唯一的 mention 决定（见 firstMentionedRoleIdOf / chat.send.mention）。
+ * Group-chat @s are no longer limited in count: it only cc's the message into the
+ * @'d one's context and does not activate a loop. Who is actually activated is decided
+ * by the single mention (see firstMentionedRoleIdOf / chat.send.mention).
  */
 
 /**
- * 群聊里 @ 自己一律拒绝：它不是「自己给自己发一条流水」，而是模型把收件人写错了。
- * 显式点名自己就算错，哪怕同时 @ 了别人也不投递——否则消息里留着一枚无效 @，
- * 对方收到后还可能误以为要回给发信人。
+ * Self-@ in group chat is always rejected: it is not 'sending a note to oneself', but
+ * the model writing the recipient wrong. Explicitly naming itself counts as a mistake,
+ * and even when others are @'d at the same time it is not delivered — otherwise an
+ * invalid @ stays in the message, and the recipient could mistake it for something to
+ * answer back to the sender.
  */
 export function groupSelfMentionError(
   ids: readonly AgentProfileId[],

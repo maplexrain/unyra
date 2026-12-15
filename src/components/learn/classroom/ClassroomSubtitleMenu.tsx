@@ -57,7 +57,7 @@ export default function ClassroomSubtitleMenu({
 
   return (
     <div ref={menuRef} className="relative flex items-center">
-      {/* 字幕主开关按钮 */}
+      {/* Main subtitle toggle button */}
       <button
         type="button"
         onClick={onToggleSubtitle}

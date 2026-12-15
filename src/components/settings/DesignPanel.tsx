@@ -1,9 +1,11 @@
 /**
- * 设置 → 设计（原「文档设计」）。
+ * Settings → Design (formerly 'document design').
  *
- * 左栏是四个资源库的列表（文档组件 / 课堂组件 / 课堂动效 / 课堂音效），右栏是
- * 选中项的详情与实时预览。外部资源全部是 `doc-design/*.tsx`，用应用自己的文件页签
- * （SourceEditor）打开编辑；本页不提供任何独立源码弹窗。
+ * The left column lists the four resource libraries (document components / classroom
+ * components / classroom animations / classroom sound effects); the right column shows the
+ * selected item's details and live preview. External resources are all `doc-design/*.tsx`,
+ * opened and edited in the app's own file tab (SourceEditor); this page offers no standalone
+ * source dialog.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -51,7 +53,7 @@ import {
 
 interface Props {
   onToast: (msg: string) => void
-  /** 用应用文件页签打开 doc-design 下的 TSX；参数是相对用户目录的路径 */
+  /** Open a TSX under doc-design in the app file tab; the argument is a path relative to the user directory */
   onOpenFile?: (rel: string, title?: string) => void
 }
 
@@ -577,8 +579,8 @@ function DesignPreview({ item, animateKey }: { item: DesignItem; animateKey: num
   const docRef = useRef<HTMLDivElement>(null)
   const builtinFence = item.kind === 'doc' ? item.doc?.builtinFence : undefined
 
-  // 视觉组件预览：先渲染占位 HTML，再把真正的水合（绘图 / Mermaid / PISC）跑起来。
-  // 不这么做的话，Plot/Chart 在设计资源里会永远停在「正在绘制…」。
+  // Visual component preview: render placeholder HTML first, then run the real hydration (drawing / Mermaid / PISC).
+  // Otherwise Plot/Chart in the design resources would stay stuck at 'drawing…' forever.
   useEffect(() => {
     const el = docRef.current
     if (!el || item.kind !== 'doc') return

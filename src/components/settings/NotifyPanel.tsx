@@ -1,8 +1,9 @@
 /**
- * 设置 → 通知：智能体在后台发来消息时怎么提醒。
+ * Settings → Notifications: how the agent alerts when it sends messages in the background.
  *
- * 提示音只存在本机（localStorage，见 lib/agentNotify）：它是「这台设备怎么叫人」，
- * 不与课程 / 目标数据同步。内置音色是 WebAudio 现场合成，自定义音频读本地文件播放。
+ * The alert tone lives on this device only (localStorage, see lib/agentNotify): it is 'how
+ * this device calls for attention', not synced with course / goal data. Built-in tones are
+ * synthesized live with WebAudio; custom audio is played from a local file.
  */
 import { useRef } from 'react'
 import { Bell, Check, Music2, Play, Upload, Volume2, VolumeX, X } from 'lucide-react'

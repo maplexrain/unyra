@@ -1,16 +1,16 @@
 /**
- * 应用内的导航位置与守卫。
+ * In-app navigation location and guards.
  *
- * 只有一道闸门：**登录**（这台机器上现在是哪位用户）。
+ * There is one gate: **login** (who is the current user on this machine).
  *
- * 守卫写成**纯函数、在渲染期裁决**（见 App.tsx）：即便某处忘了走 navigate，
- * 也不可能落到受保护的页面。这是它存在的唯一理由——把「谁能看到什么」
- * 从「谁记得检查」里拿出来。
+ * The guard is a pure function decided at render time (see App.tsx): even if somewhere
+ * forgets to go through navigate, a protected page can't be reached. That's its only
+ * reason to exist — take 'who can see what' out of 'who remembered to check'.
  */
 
 export type Route = 'login' | 'learn'
 
-/** 未登录 → 登录页；已登录 → 照目标走（登录页本身不可达） */
+/** Not logged in → login page; logged in → follow the target (the login page itself is unreachable) */
 export function guardRoute(signedIn: boolean, target: Route): Route {
   if (signedIn) return target === 'login' ? 'learn' : target
   return 'login'

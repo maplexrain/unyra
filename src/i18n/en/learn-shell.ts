@@ -1,8 +1,8 @@
 /**
- * 英文字典：学习区外壳（LearnWorkspace / TabBar）。
+ * English dictionary: learn-area shell (LearnWorkspace / TabBar).
  *
- * 键 = 界面里的中文原文，逐字节一致（含全角标点）；插值用 {0} {1}。
- * 本文件只由「学习区外壳」分片的接入者维护。
+ * Keys are the Chinese source strings byte-exact (including full-width punctuation);
+ * interpolation uses {0} {1}. This file is maintained only by the learn-shell slice integrator.
  */
 const dict: Record<string, string> = {
   '资源管理': 'Resources',
@@ -132,10 +132,10 @@ const dict: Record<string, string> = {
   '已取消保存，先不关闭了': 'Save canceled — not closing',
   '已取消保存': 'Save canceled',
 
-  // ---------- 节点宇宙浮层（Tab 键弹出，LearnWorkspace 的入口） ----------
+  // ---------- Node universe overlay (opened with the Tab key; entry point of LearnWorkspace) ----------
   '先建一个学习目标，才有节点宇宙可看': 'Create a learning goal first — the node universe needs one',
 
-  // ---------- 页签右键「生成节点」与网页缓存兜底 ----------
+  // ---------- Tab context menu 'create node' and web-cache fallback ----------
   '生成节点': 'Create node',
   '把这一页放进节点宇宙，并把内容存进这张卡（断网时仍可查看）':
     'Put this page into the node universe and store its content on the card (still readable offline)',
@@ -147,12 +147,12 @@ const dict: Record<string, string> = {
   '抓取于 {0}': 'Captured {0}',
   '抓取时间未知': 'Capture time unknown',
 
-  // ---------- 网页节点（kind:'web'）----------
+  // ---------- Web node (kind:'web') ----------
   '打开网页': 'Open page',
   '打开这一页后会留下截图': 'A screenshot appears after you open this page',
   '网页节点': 'Web page node',
 
-  // ---------- 网页预览出口 ----------
+  // ---------- Web preview entry ----------
   '在当前浏览器打开': 'Open in current browser',
   '外部浏览器打开': 'Open in external browser',
   '内置网页实例保留在原页签中，可通过下方按钮跳转或外部打开':
@@ -166,7 +166,7 @@ const dict: Record<string, string> = {
   '终端': 'Terminal',
   '设置': 'Settings',
   '导师设置': 'Tutor Settings',
-  // 单智能体设置页签的标题后缀：页签上显示成「导师龟 · 智能体设置」
+  // Title suffix of the single-agent settings tab; rendered on the tab as 'mentor turtle · agent settings'
   ' · 智能体设置': ' · Agent settings',
   '智能体设置': 'Agent settings',
   '这位智能体的设置': "This agent's settings",
@@ -182,7 +182,7 @@ const dict: Record<string, string> = {
   '课堂': 'Classroom',
   '插件文档': 'Plugin Docs',
   '赞助鸣谢': 'Sponsors',
-  /* ---------- 顶栏赞助浮层（components/sponsor/SponsorButton） ---------- */
+  /* ---------- Top-bar sponsor overlay (components/sponsor/SponsorButton) ---------- */
   '赞助支持': 'Support',
   '赞助': 'Sponsor',
   '支持「归一 unyra」': 'Support “归一 unyra”',

@@ -1,7 +1,8 @@
 /**
- * Vim :open / :o 命令的目标目录与拼音检索提供者：
- * 支持按拼音首字母、全拼或中文检索当前目标名下的教学文档、笔记、
- * 考试记录、超级文档、视频、文件、项目中的文件、设置页签、用量页签与考试窗口。
+ * Target directory and pinyin search provider for the Vim :open / :o command:
+ * supports searching teaching docs, notes, exam records, super-documents, videos, files, project
+ * files, settings tab, usage tab and exam window under the current target by pinyin initials, full
+ * pinyin, or Chinese text.
  */
 
 import PinyinModule from 'pinyin-match'
@@ -44,18 +45,18 @@ export interface BuildOpenTargetsParams {
   newExam: (nodeId: string) => void
   openWsFile?: (nodeId: string, seg: string) => void
   openLocalFile?: (path: string) => void
-  /** 打开常规设置；不传则退回只开 settings 页签（保留旧调用方） */
+  /** Open regular settings; omitted falls back to opening only the settings tab (keeps legacy callers) */
   openSettings?: () => void
 }
 
-/** 从 LearnStore 中构建当前目标下全部可打开的目标清单 */
+/** Build the list of all openable targets under the current target from LearnStore */
 export function buildOpenTargets(params: BuildOpenTargetsParams): VimOpenTarget[] {
   const { store, openTab, openExam, openExamCopy, newExam, openWsFile, openLocalFile, openSettings } = params
   const targets: VimOpenTarget[] = []
   const activeGoalId = store.activeGoalId
   const goalNodes = nodesOf(store).filter((n) => !activeGoalId || n.goalId === activeGoalId)
 
-  // 1. 教学文档
+  // 1. Teaching docs
   for (const node of goalNodes) {
     targets.push({
       id: `teach:${node.id}`,
@@ -67,9 +68,9 @@ export function buildOpenTargets(params: BuildOpenTargetsParams): VimOpenTarget[
     })
   }
 
-  // 2. 笔记节点已删除：旧笔记已迁移成 file 节点，由下面的文件目标打开。
+  // 2. Note nodes deleted: old notes migrated to file nodes, opened via the file targets below.
 
-  // 4. 考试记录 (Exam attempts)
+  // 4. Exam records (Exam attempts)
   const goalExams = getNodesByKind(store, 'exam')
     .filter((ex) => !activeGoalId || ex.goalId === activeGoalId)
     .map((ex) => toExam(store, ex))
@@ -90,7 +91,7 @@ export function buildOpenTargets(params: BuildOpenTargetsParams): VimOpenTarget[
     }
   }
 
-  // 5. 超级文档
+  // 5. Super-documents
   for (const node of goalNodes) {
     for (const sd of superDocsOf(node)) {
       targets.push({
@@ -115,7 +116,7 @@ export function buildOpenTargets(params: BuildOpenTargetsParams): VimOpenTarget[
     })
   }
 
-  // 6. 视频
+  // 6. Videos
   const vList = getNodesByKind(store, 'video').filter((vn) => !activeGoalId || vn.goalId === activeGoalId)
   for (const vn of vList) {
     targets.push({
@@ -136,7 +137,7 @@ export function buildOpenTargets(params: BuildOpenTargetsParams): VimOpenTarget[
     action: () => openTab({ kind: 'video' }),
   })
 
-  // 7. 文件（文件节点 / 本地文件）
+  // 7. Files (file nodes / local files)
   const goalFileNodes = getNodesByKind(store, 'file').filter((fn) => !activeGoalId || fn.goalId === activeGoalId)
   for (const fn of goalFileNodes) {
     targets.push({
@@ -161,7 +162,7 @@ export function buildOpenTargets(params: BuildOpenTargetsParams): VimOpenTarget[
     }
   }
 
-  // 8. 项目中的文件 (Workspace files)
+  // 8. Project files (Workspace files)
   for (const g of store.docArea?.groups || []) {
     for (const t of g.tabs || []) {
       if (t.ref.kind === 'ws') {
@@ -182,7 +183,7 @@ export function buildOpenTargets(params: BuildOpenTargetsParams): VimOpenTarget[
     }
   }
 
-  // 9. 设置页签
+  // 9. Settings tab
   targets.push({
     id: 'settings',
     title: '系统设置',
@@ -192,7 +193,7 @@ export function buildOpenTargets(params: BuildOpenTargetsParams): VimOpenTarget[
     action: () => (openSettings ? openSettings() : openTab({ kind: 'settings' })),
   })
 
-  // 9.5 用户中心页签
+  // 9.5 User center tab
   targets.push({
     id: 'user',
     title: '用户中心',
@@ -202,7 +203,7 @@ export function buildOpenTargets(params: BuildOpenTargetsParams): VimOpenTarget[
     action: () => openTab({ kind: 'user' }),
   })
 
-  // 9.8 终端控制台页签
+  // 9.8 Terminal console tab
   targets.push({
     id: 'terminal',
     title: '终端控制台',
@@ -212,7 +213,7 @@ export function buildOpenTargets(params: BuildOpenTargetsParams): VimOpenTarget[
     action: () => openTab({ kind: 'terminal' }),
   })
 
-  // 10. 用量页签
+  // 10. Usage tab
   targets.push({
     id: 'usage',
     title: '模型用量统计',
@@ -222,7 +223,7 @@ export function buildOpenTargets(params: BuildOpenTargetsParams): VimOpenTarget[
     action: () => openTab({ kind: 'usage' }),
   })
 
-  // 11. 考试窗口
+  // 11. Exam window
   for (const ex of goalExams) {
     const parentNode = nodeById(store, ex.nodeId)
     const nodeTitle = parentNode?.title || ''
@@ -249,7 +250,7 @@ export function buildOpenTargets(params: BuildOpenTargetsParams): VimOpenTarget[
   return targets
 }
 
-/** 按拼音首字母、全拼与文本子串匹配目标 */
+/** Match targets by pinyin initials, full pinyin and text substring */
 export function matchOpenTargets(targets: VimOpenTarget[], query: string): VimOpenTarget[] {
   const q = query.trim()
   if (!q) return targets
@@ -258,7 +259,7 @@ export function matchOpenTargets(targets: VimOpenTarget[], query: string): VimOp
   const results: Array<{ target: VimOpenTarget; score: number }> = []
 
   for (const t of targets) {
-    // 1. PinyinMatch 匹配标题
+    // 1. PinyinMatch on title
     try {
       const mTitle = PinyinMatch.match(t.title, q)
       if (mTitle !== false) {
@@ -266,10 +267,10 @@ export function matchOpenTargets(targets: VimOpenTarget[], query: string): VimOp
         continue
       }
     } catch {
-      // 容错
+      // Tolerance
     }
 
-    // 2. PinyinMatch 匹配 badge（如搜索 "jiaoxue", "biji", "kaoshi", "shezhi"）
+    // 2. PinyinMatch on badge (e.g. searching "jiaoxue", "biji", "kaoshi", "shezhi")
     try {
       const mBadge = PinyinMatch.match(t.badge, q)
       if (mBadge !== false) {
@@ -277,10 +278,10 @@ export function matchOpenTargets(targets: VimOpenTarget[], query: string): VimOp
         continue
       }
     } catch {
-      // 容错
+      // Tolerance
     }
 
-    // 3. PinyinMatch 匹配副标题
+    // 3. PinyinMatch on subtitle
     if (t.subtitle) {
       try {
         const mSub = PinyinMatch.match(t.subtitle, q)
@@ -289,11 +290,11 @@ export function matchOpenTargets(targets: VimOpenTarget[], query: string): VimOp
           continue
         }
       } catch {
-        // 容错
+        // Tolerance
       }
     }
 
-    // 4. 普通英文子串回退匹配
+    // 4. Plain English substring fallback match
     if (t.title.toLowerCase().includes(lowerQ)) {
       results.push({ target: t, score: 50 })
       continue
@@ -311,7 +312,7 @@ export function matchOpenTargets(targets: VimOpenTarget[], query: string): VimOp
   return results.sort((a, b) => b.score - a.score).map((r) => r.target)
 }
 
-/* ---------- 全局 Provider 注册与执行接口 ---------- */
+/* ---------- Global Provider registration and execution interface ---------- */
 
 type OpenTargetsProvider = () => VimOpenTarget[]
 let targetsProvider: OpenTargetsProvider | null = null

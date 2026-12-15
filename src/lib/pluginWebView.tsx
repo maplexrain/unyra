@@ -1,9 +1,9 @@
 /**
- * `unyra.WebView` 的渲染层实现。
+ * Renderer-layer implementation of `unyra.WebView`.
  *
- * 分区由宿主按 `persist:plugin-{插件 uuid}` 固定，插件只能拿到 ref 上的
- * `navigate` / `getCookies`；Cookie 真正读取在主进程完成，并且会校验
- * 调用方 webContents 的 session 必须正好是插件自己的分区。
+ * The partition is fixed by the host as `persist:plugin-{plugin uuid}`; the plugin only gets
+ * `navigate` / `getCookies` on the ref. Cookies are actually read in the main process, and it
+ * verifies that the caller webContents' session is exactly the plugin's own partition.
  */
 import { forwardRef, useImperativeHandle, useRef, useState } from 'react'
 import type { WebviewTag } from 'electron'
@@ -28,8 +28,8 @@ export function createPluginWebView(pluginId: string): PluginWebViewComponent {
     ref,
   ) {
     const webviewRef = useRef<WebviewTag | null>(null)
-    // src 只决定第一次挂载的地址；之后的跳转统一走 ref.navigate，避免 props
-    // 与命令式导航互相覆盖。非法 src 退回 about:blank，不把整页组件打崩。
+    // src only decides the address on first mount; later navigation goes through ref.navigate,
+    // so props do not override imperative navigation. An invalid src falls back to about:blank and does not crash the whole page component.
     const [url, setUrl] = useState(() => {
       if (!src) return 'about:blank'
       try {
@@ -50,7 +50,7 @@ export function createPluginWebView(pluginId: string): PluginWebViewComponent {
             return
           }
           void webview.loadURL(target).catch(() => {
-            /* 页面自己拒绝跳转时不抛给插件；下一次 navigate 仍可重试 */
+            /* When the page itself refuses to navigate, it is not thrown to the plugin; the next navigate can retry. */
           })
         },
         async getCookies(cookieUrl?: string) {

@@ -1,7 +1,9 @@
 /**
- * terminalHighlight: 终端流文本语法与语义高亮引擎。
- * 1. 输入行实时词法染色：高亮命令动词、参数选项、子命令、字符串与路径；
- * 2. 输出流智能高亮：对未带 ANSI 样式的纯文本流自动提取 URL、Windows 绝对路径、错误、警告与成功标识。
+ * terminalHighlight: terminal stream text syntax and semantics highlighting engine.
+ * 1. Live lexing of input lines: highlight command verbs, options, subcommands, strings and
+ *    paths;
+ * 2. Smart output highlighting: for plain text streams without ANSI styles, auto-extract
+ *    URLs, Windows absolute paths, errors, warnings and success markers.
  */
 
 import React, { type ReactNode } from 'react'
@@ -20,7 +22,7 @@ const COMMON_SUBCOMMANDS = new Set([
 ])
 
 /**
- * 实时对终端命令行输入进行语法高亮染色并内嵌光标
+ * Highlight the terminal command line live and embed the cursor.
  */
 export function renderHighlightedInput(val: string, cursorPos: number): ReactNode {
   if (!val) {
@@ -29,7 +31,7 @@ export function renderHighlightedInput(val: string, cursorPos: number): ReactNod
     )
   }
 
-  // 对输入行做分词：保留空白与符号
+  // Tokenize the input line: keep whitespace and symbols.
   const tokens: { text: string; kind: 'cmd' | 'subcmd' | 'opt' | 'str' | 'path' | 'plain' | 'space' }[] = []
   const regex = /(\s+)|("[^"]*"?|'[^']*'?)|(--?[a-zA-Z0-9_\-]+)|([a-zA-Z]:\\[^\s]+|\/[^\s]+)|([^\s"'\-]+)/g
   let match: RegExpExecArray | null
@@ -73,7 +75,7 @@ export function renderHighlightedInput(val: string, cursorPos: number): ReactNod
     space: '',
   }
 
-  // 将分词片段与光标位置重叠拼装
+  // Assemble the tokens and cursor position by overlap.
   let charCount = 0
   let cursorRendered = false
   const elements: ReactNode[] = []
@@ -121,12 +123,12 @@ export function renderHighlightedInput(val: string, cursorPos: number): ReactNod
 }
 
 /**
- * 对普通纯文本进行智能模式高亮（URL、路径、错误/警告/成功提示）
+ * Smart-pattern highlighting for plain text (URLs, paths, error / warning / success cues)
  */
 export function renderSemanticPlainText(text: string): ReactNode {
   if (!text) return null
 
-  // 正则拆分：URL、Windows 盘符路径、错误、警告、成功关键字
+  // Regex split: URLs, Windows drive paths, error, warning, success keywords
   const regex = /(https?:\/\/[^\s"'<>()[\]{}]+)|([A-Za-z]:\\[^\s"'<>()[\]{}]+)|(\b(?:error|Error|ERROR|fail|FAIL|failed|FAILED)\b)|(\b(?:warn|WARN|warning|Warning|WARNING)\b)|(\b(?:success|SUCCESS|passed|ready in)\b)/g
   const parts = text.split(regex)
   if (parts.length <= 1) {

@@ -2,41 +2,45 @@ import { tabIdNodeId } from './tabs'
 import { sameEditorText } from '../lib/editorText'
 
 /**
- * 暂存区：改了还没保存的正文。
+ * Draft area: body text changed but not saved yet.
  *
- * 为什么不让源码视图直接写进文档：那是**随改随存**（store 500ms 防抖落盘），于是
- * 「改了一半」与「改完了」在数据上没有任何区别——想放弃这半截改动只能一段段删回去，
- * Agent 也可能在你还没改完的时候就读到它。改成「先暂存、手动保存（Ctrl+S）」之后，
- * 「未保存」成了一个说得清的状态（页签上那颗圆点），保存则是一次明确的动作。
+ * Why the source view does not write straight into the document: that is
+ * **save-on-change** (store flushes to disk with 500ms debounce), so 'halfway changed'
+ * and 'finished' are indistinguishable in the data — abandoning the half change means
+ * deleting it back line by line, and the Agent could read it before you finished.
+ * After switching to 'draft first, save manually (Ctrl+S)', 'unsaved' becomes a clear
+ * state (the dot on the tab), and saving is one explicit action.
  *
- * 键就是页签 id（见 tabs 的 tabKey）：一份文档一个页签，两者的身份本来就是同一个。
- * 值是**整篇正文**，不做 diff：正文是几 KB 的 Markdown，整篇存下来最直白，
- * 也不会出现「补丁算错了」这类只有用户看得见的损坏。
+ * The key is the tab id (see tabs' tabKey): one document one tab; the two share the
+ * same identity. The value is the **whole body**, no diff: the body is a few KB of
+ * Markdown, storing it whole is the plainest approach and avoids corruption only the
+ * user could see, such as a wrongly computed patch.
  *
- * 它随 state.json 一起落盘（与页签、当前目标同一份文件，见 learn/files 的 buildState）：
- * 关掉应用再打开，没保存的改动还在，页签上那颗圆点也还在——这正是「暂存」与
- * 「内存里的一个变量」的区别。
+ * It persists alongside state.json (same file as tabs and current goal, see
+ * learn/files's buildState): close and reopen the app, unsaved changes are still there,
+ * and the dot on the tab is still there — that is what distinguishes 'a draft' from 'a
+ * variable in memory'.
  */
 export type Drafts = Record<string, string>
 
-/** 某个页签暂存的正文；没有就是「没改过」（对偶页签时代的旧键带视图后缀，读回时仍认得） */
+/** A tab's drafted body; none means 'not changed' (legacy keys from the dual-tab era carry a view suffix, still recognized on read-back) */
 export function draftOf(drafts: Drafts | undefined, id: string | null): string | undefined {
   if (!drafts || !id) return undefined
   if (Object.prototype.hasOwnProperty.call(drafts, id)) return drafts[id]
-  // 对偶页签时代暂存记在带视图后缀的页签 id 上；页签合并后用无后缀的 id 也找得回旧暂存
+  // In the dual-tab era drafts were stored on tab ids with a view suffix; after tabs merged, the suffix-less id still finds the old draft
   for (const legacy of [id + ':source', id + ':preview']) {
     if (Object.prototype.hasOwnProperty.call(drafts, legacy)) return drafts[legacy]
   }
   return undefined
 }
 
-/** 记一份暂存（调用方自己判「还是不是改动过」时用它） */
+/** Record a draft (used when the caller itself judges whether anything changed) */
 export function putDraft(drafts: Drafts, id: string, text: string): Drafts {
   if (drafts[id] === text) return drafts
   return { ...drafts, [id]: text }
 }
 
-/** 撤掉一份暂存：保存成功、或用户把它改回了原样（对偶页签时代的旧键一并清掉） */
+/** Drop a draft: after a successful save, or when the user restored it to the original (legacy dual-tab-era keys cleared too) */
 export function dropDraft(drafts: Drafts, id: string): Drafts {
   const legacy = [id + ':source', id + ':preview']
   if (
@@ -52,17 +56,18 @@ export function dropDraft(drafts: Drafts, id: string): Drafts {
 }
 
 /**
- * 记一笔改动，与**已保存的那一份**一模一样时把这一条删掉。
+ * Record a change; delete this entry when it is identical to the **saved copy**.
  *
- * 「有没有未保存的改动」只该有一个判据：暂存区里有没有这一条。于是用户把正文改回
- * 原样之后，页签上那颗圆点自己就消失了——不需要谁再拿两份正文去比对一次。
+ * 'Are there unsaved changes' should have one criterion only: whether this entry exists
+ * in the draft area. So after the user restores the body to the original, the dot on
+ * the tab clears by itself — no one has to compare two copies of the body again.
  */
 export function stageDraft(drafts: Drafts, id: string, text: string, saved: string): Drafts {
-  // 编辑器会给回 LF；磁盘 / store 里的基准可能是 CRLF。只差换行风格不是改动。
+  // The editor hands back LF; the baseline on disk / in the store may be CRLF. A line-ending-only difference is not a change.
   return sameEditorText(text, saved) ? dropDraft(drafts, id) : putDraft(drafts, id, text)
 }
 
-/** 一套页签没了（删笔记、删节点）：它的暂存也一并清掉，免得占着键、日后再撞上 */
+/** A set of tabs is gone (delete note, delete node): clear its drafts too, so the key is not held and hit again later */
 export function dropDrafts(drafts: Drafts, ids: string[]): Drafts {
   if (!ids.length) return drafts
   let hit = false
@@ -80,10 +85,12 @@ export function dropDrafts(drafts: Drafts, ids: string[]): Drafts {
 }
 
 /**
- * 改名：暂存跟着页签一起搬家。
+ * Rename: the draft moves with the tab.
  *
- * 页签 id 里含着笔记名（`n:{节点}:{名字}`），名字一换，键就对不上了——不搬的话，
- * 用户改到一半的正文会**留在一个谁也读不到的键上**：页签上那颗圆点没了，内容也回不来。
+ * The tab id carries the note name (`n:{node}:{name}`); once the name changes, the key
+ * no longer matches — without moving it, the body the user was halfway editing
+ * **stays on a key no one can read**: the dot on the tab is gone and the content cannot
+ * come back.
  */
 export function moveDraft(drafts: Drafts, fromId: string, toId: string): Drafts {
   if (fromId === toId) return drafts
@@ -96,11 +103,14 @@ export function moveDraft(drafts: Drafts, fromId: string, toId: string): Drafts 
 }
 
 /**
- * 读回来的暂存区：键必须是字符串、值必须是字符串，其余一律丢掉。
+ * The draft area read back: the key must be a string and the value must be a string;
+ * anything else is dropped.
  *
- * 指向已经不存在的节点的那些也丢掉（节点没了，它的正文再留着也没有意义）；
- * 本地文件**不查文件在不在**——查存在性要逐个访问磁盘，而这一步在启动的关键路径上，
- * 列表里的文件后来被删掉是常态，打开时报一句「文件不在了」代价小得多（同 localFiles）。
+ * Ones pointing at nodes that no longer exist are dropped too (the node is gone, keeping
+ * its body is pointless); local files **do not check existence on disk** — checking
+ * existence means touching disk one by one, and this step is on the startup critical
+ * path; files in the list getting deleted later is normal, and reporting 'file not
+ * found' on opening is far cheaper (same as localFiles).
  */
 export function normalizeDrafts(raw: unknown, nodeIds: Set<string>): Drafts {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}

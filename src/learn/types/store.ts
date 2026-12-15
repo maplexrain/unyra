@@ -1,6 +1,6 @@
 /**
- * 顶层 store：V4 单一节点表 + 一张边表是唯一真相。
- * 其余字段只放目标元数据、界面状态与目标级附属账本。
+ * Top-level store: the single V4 node table + one edge table are the only truth.
+ * Other fields hold goal metadata, UI state, and goal-level subsidiary ledgers only.
  */
 import type { Conversation } from '../../agent/types'
 import type { Drafts } from '../drafts'
@@ -17,11 +17,11 @@ import type { MethodStore } from './node'
 import type { GoalRecord, NodeEdge, NodeRecord } from '../v4/types'
 
 export interface LearnStore {
-  /** 磁盘状态文件格式版本（历史沿用 2；与 V2/V3 架构代号无关，当前模型是 V4 单节点表）。 */
+  /** On-disk state file format version (historically 2; unrelated to the V2/V3 architecture codenames; the current model is the V4 single node table). */
   version: 2
-  /** 全仓唯一节点表：id → NodeRecord（9 种类型同构） */
+  /** The repo's single node table: id -> NodeRecord (9 kinds isomorphic) */
   nodes: Record<string, NodeRecord>
-  /** 全仓唯一边表：归属 / 挂载 */
+  /** The repo's single edge table: ownership / mounting */
   edges: NodeEdge[]
   goals: GoalRecord[]
   knowledge?: Record<string, GoalKnowledgeItem[]>

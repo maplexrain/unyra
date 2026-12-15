@@ -33,7 +33,7 @@ import { t } from '../../../i18n'
 
 type AgentApi = ReturnType<typeof useAgent>
 
-/** 宿主接线需要的宿主能力与派生值 */
+/** Host capabilities and derived values needed for host wiring */
 export interface HostWiringDeps {
   onToast: (msg: string) => void
   activeGoalId: string | null
@@ -49,7 +49,8 @@ export interface HostWiringDeps {
 }
 
 /**
- * 视频代码块只拿到一串 uuid：先按节点 id，再按 videoId，最后按当前节点的上游视频边兜底。
+ * A video code block receives only a uuid: look up by node id first, then videoId, then fall
+ * back to the current node's upstream video edge.
  */
 function findVideoNode(s: LearnStore, raw: string): NodeRecord<'video'> | undefined {
   const list = getNodesByKind(s, 'video')
@@ -69,9 +70,10 @@ function findVideoNode(s: LearnStore, raw: string): NodeRecord<'video'> | undefi
 }
 
 /**
- * 宿主接线：把「打开器 / 数据读取器」这一类回调登记进各自的模块级单例
- * （chip、插件文档、赞助、视频代码块、引用代码块、plot 修复、静态资源视图、
- * 网页链接、effort 提醒）。这些模块不认识 React 树，宿主是唯一的数据拥有者。
+ * Host wiring: register the 'opener / data reader' callbacks into their respective
+ * module-level singletons (chip, plugin doc, sponsorship, video code block, quote code
+ * block, plot fix, static resource view, web link, effort reminder). These modules do not
+ * know the React tree; the host is the sole data owner.
  */
 export function useHostWiring({
   onToast,
@@ -86,8 +88,8 @@ export function useHostWiring({
   docSource,
   agent,
 }: HostWiringDeps) {
-  // 思考档位唯一性守卫的提醒出口（探针在 useAgent 注册，见 learn/effortGuard）：
-  // 用户手动切档且已有带上下文的对话时，提醒一句「下一轮全价重算」
+  // Reminder outlet for the thinking-tier uniqueness guard (probe registered in useAgent, see learn/effortGuard):
+  // When the user switches tiers manually and a contextual conversation exists, remind that 'the next round recomputes at full price'
   useEffect(() => {
     setEffortNotice(() => {
       onToast(t('思考档位已切换：已有上下文的对话下一轮将无法命中服务商缓存，将整段重算'))
@@ -96,16 +98,19 @@ export function useHostWiring({
   }, [onToast])
 
   /**
-   * 把目标级资源库的查询能力交给文档渲染层（见 lib/staticView）。
+   * Hand the goal-level resource library's query ability to the document render layer (see
+   * lib/staticView).
    *
-   * 文档里的 `![图注](moji:static/<uuid>)` 与 `[文字](moji:static/<uuid>)` 在 DOM 提交后
-   * 需要三件事：清单里这条资源是什么、图片字节、在文件管理器里定位它。这些都是 store 与磁盘的事，
-   * 渲染层不认识它们，所以由这里注入。
+   * After DOM commit, `![caption](moji:static/<uuid>)` and `[text](moji:static/<uuid>)` in
+   * the document need three things: what this resource is in the manifest, the image bytes,
+   * and its location in the file manager. These are store and disk matters the render layer
+   * does not know, so they are injected here.
    *
-   * 依赖整个 store 快照（不只是 store.resources）：目标目录由根节点标题推出
-   * （见 files.ts 的 nodeLayout），**改一次标题就会换掉资源的相对路径**，
-   * 只盯清单会漏掉这一步。注册表一变，所有已渲染的文档都会重画一遍，
-   * 代价只是一次签名比较（见 staticView 的 repaint）。
+   * Depends on the whole store snapshot (not just store.resources): the goal directory is
+   * derived from the root node title (see nodeLayout in files.ts); **changing a title swaps
+   * the resource's relative path**, and watching only the manifest misses this step. When
+   * the registry changes, all rendered documents repaint; the cost is just one signature
+   * comparison (see repaint in staticView).
    */
   useEffect(() => {
     if (!activeGoalId) {
@@ -115,7 +120,7 @@ export function useHostWiring({
     const goalId = activeGoalId
     setStaticView({
       resource: (uuid) => findResource(getLatest(), goalId, uuid),
-      // 同步那条路只走内存缓存：有图就直接贴上去，不让文档先闪一下占位
+      // The synchronous path uses only the in-memory cache: if the image exists, attach it directly so the document does not flash a placeholder first
       cachedUrl: (uuid) => {
         const s = getLatest()
         const res = findResource(s, goalId, uuid)
@@ -135,10 +140,10 @@ export function useHostWiring({
           onToast(t('这个资源已不在清单里，可能已被删除'))
           return
         }
-        // revealResource 负责把「相对当前用户」的路径补成数据根下的完整路径
-        // （漏了这一步会去 {root}/docs 下找，那里没有用户目录）。
-        // 定位是异步的，但文件在登记之前就已经落盘了，不必等防抖保存。
-        // 失败只提示、不抛出：磁盘上的事不该把界面打断（与节点文档的定位一致）
+        // revealResource completes a 'relative to current user' path into a full path under the data root
+        // (missing this step would look under {root}/docs, where there is no user directory).
+        // Location is async, but the file was persisted before registration; no need to wait for the debounced save.
+        // Failures only notify, do not throw: disk matters should not interrupt the UI (consistent with node-document location)
         void revealResource(s, goalId, res).then((ok) => {
           if (!ok) onToast(t('未能在资源管理器中定位该文件'))
         })
@@ -148,25 +153,25 @@ export function useHostWiring({
     return () => setStaticView(null)
   }, [activeGoalId, store, getLatest, onToast])
 
-  // 应用内超链接与网页 chip 打开统一走应用内浏览器页签（openWebTab）
+  // In-app hyperlinks and web chips open through the in-app browser tab (openWebTab)
   useEffect(() => {
     setWebLinkHandler(openWebTab)
     return () => setWebLinkHandler(null)
   }, [openWebTab])
 
-  // chip 的「点击打开」全走这一份登记（消息列表、输入框都不认识 store，见 lib/docChip）
+  // All chip 'click to open' goes through this registry (message list and input do not know the store, see lib/docChip)
   useEffect(() => {
     setChipOpener(openChip)
     return () => setChipOpener(null)
   }, [openChip])
 
-  // 顶栏「赞助」里的「赞助者名单」应用内打开器（见 lib/sponsorDoc）
+  // In-app opener for the 'sponsor list' in the top-bar 'sponsorship' (see lib/sponsorDoc)
   useEffect(() => {
     setSponsorsOpener(() => openTab({ kind: 'sponsors' }))
     return () => setSponsorsOpener(null)
   }, [openTab])
 
-  // 视频代码块（```videos）的选集数据拉取与点播跳转：注册宿主接口
+  // Fetch and playback jump for the video code block (```videos): register the host interface
   useEffect(() => {
     setVideoBlockHost({
       getVideoData: async (videoNodeUuid: string): Promise<VideoBlockData | null> => {
@@ -236,7 +241,7 @@ export function useHostWiring({
     return () => setVideoBlockHost(null)
   }, [getLatest, set, openTab])
 
-  // 原文引用代码块（```quote）的文件内容读取与跳转：统一解析目标文件（见 quoteTarget.ts）
+  // File content read and jump for the source quote code block (```quote): unified target file parsing (see quoteTarget.ts)
   useEffect(() => {
     setQuoteBlockHost({
       readFile: async (rawPath: string): Promise<string | null> => {
@@ -256,7 +261,7 @@ export function useHostWiring({
           return
         }
 
-        // 计算行定位区间并登记一次性定位请求
+        // Compute the line location range and register a one-time locate request
         if (startLine && startLine >= 1) {
           const eLine = endLine && endLine >= startLine ? endLine : startLine
           const offsets = lineRangeToOffsets(resolved.content, startLine, eLine)
@@ -283,7 +288,7 @@ export function useHostWiring({
     return () => setQuoteBlockHost(null)
   }, [getLatest, openTab, onToast])
 
-  // AIQA 随文问答块宿主：对话上下文持久化在知识节点上（aiqaChats），不篡改文档源码
+  // AIQA inline Q&A block host: conversation context persists on the knowledge node (aiqaChats), without altering the document source
   useEffect(() => {
     setAiqaBlockHost({
       getActiveNodeId: () => {
@@ -318,12 +323,14 @@ export function useHostWiring({
   }, [getLatest, set, docNode])
 
   /*
-    plot 错误卡片上的「让维修员修复」：以**工作流**（learn/workflows 的 plot-fix）注入——
-    隐藏指令、分界条一条，不是一条普通用户消息。报错原因、字符区间与围栏原文都算好
-    塞进 {{占位符}}；区间与 doc.replace 的参数同语义，agent 一轮就能改完。
-    目标是当前文档的节点——不是界面上此刻激活的那个导师页签（用户可能正看着 A 课的
-    文档，agent 栏开着 B 课）。登记模式与上面的 setChipOpener 相同。
-  */
+      'Have the repairer fix it' on the plot error card: injected as a **workflow** (plot-fix
+      in learn/workflows) — a hidden directive, one divider bar, not an ordinary user message.
+      Error reason, character range, and fence source are precomputed and stuffed into
+      {{placeholders}}; the range shares semantics with doc.replace's arguments, so the agent
+      finishes in one round. The target is the current document's node — not the mentor tab
+      currently active in the UI (the user may be viewing course A's document while the agent
+      pane has course B open). Registry pattern matches setChipOpener above.
+    */
   useEffect(() => {
     setPlotFixHandler(({ reason, source }) => {
       const node = docNode
@@ -333,10 +340,11 @@ export function useHostWiring({
         return
       }
       /*
-        在当前文档源码里找这段围栏的 [start, end)：start 指向 ```plot 行首，
-        end 越过收尾的 ```。找不到（文档刚被改过、或这一页不是纯文本源）就如实给
-        [0, 0)，指令里会让 agent 先用 doc.find 定位——别给一个看似对的错区间。
-      */
+              Find this fence's [start, end) in the current document source: start points to the
+              ```plot line start, end past the closing ```. If not found (document just edited, or
+              this page is not a plain-text source), honestly return [0, 0); the directive tells the
+              agent to locate with doc.find first — do not hand over a plausible-looking wrong range.
+            */
       const content = docSource?.content ?? ''
       const range = findPlotFenceRange(content, source)
       agent.runWorkflow('plot-fix', {

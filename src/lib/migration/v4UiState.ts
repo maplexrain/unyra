@@ -1,6 +1,7 @@
 /**
- * 迁移收尾：把旧 `state.json` 里的页签 / 收藏 / 草稿 / 滚动位置一次性改写成
- * Phase 3B-2a 的纯 `nodeId` 形状，避免运行期还要靠 normalize 兼容旧字段。
+ * Migration finish-up: rewrite tabs / favorites / drafts / scroll positions from the old
+ * `state.json` into the plain `nodeId` shape of Phase 3B-2a, so the runtime does not have to
+ * normalize legacy fields.
  */
 import type { MigrationContext } from './types'
 import type { V3Snapshot } from './v3Source'

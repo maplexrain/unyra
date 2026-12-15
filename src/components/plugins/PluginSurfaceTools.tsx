@@ -1,12 +1,15 @@
 /**
- * 插件投放在工具条上的按钮（`unyra.ui.surface.toolButton` 的落点）。
+ * Buttons plugins place on the tool bar (the landing point for `unyra.ui.surface.toolButton`).
  *
- * 图标是插件给的内联 SVG 字符串，用 `dangerouslySetInnerHTML` 塞进 16px 的盒子里。
- * 插件本来就跑在本应用渲染进程里，但字符串在注册时仍按「划词菜单项」同一条规则
- * 去掉了 script 与 on* 属性（见 pluginSurface.cleanIcon），这里不再二次解析 DOM。
+ * The icon is an inline SVG string supplied by the plugin, injected into a 16px box via
+ * `dangerouslySetInnerHTML`. Plugins already run in the app's renderer process, but the
+ * string still had script and on* attributes stripped at registration under the same rule as
+ * the highlight menu items (see pluginSurface.cleanIcon); DOM is not parsed a second time
+ * here.
  *
- * `trigger: 'hover'` 的面板也在这里渲染：贴着同 id 的按钮向右弹出，鼠标离开按钮和
- * 卡片 180ms 后才收（与「注解统计」同一个手感），不再占用页签右上角。
+ * Panels with `trigger: 'hover'` also render here: they pop out to the right of the button
+ * with the same id, closing 180ms after the mouse leaves the button and card (same feel as
+ * the annotation stats), and no longer occupy the top-right of the tab.
  */
 import { useEffect, useRef } from 'react'
 import type { ComponentType } from 'react'
@@ -18,7 +21,7 @@ import {
   type PluginSurfaceId,
 } from '../../lib/pluginSurface'
 
-/** 鼠标离开按钮与卡片之后再等这么久才算真离开（跨过中间空隙不该闪没） */
+/** Wait this long after the mouse leaves the button and card before treating it as truly gone (crossing the gap in between should not make it flash out) */
 const HOVER_GRACE_MS = 180
 
 const RAIL_BTN =

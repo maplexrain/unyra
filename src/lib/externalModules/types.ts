@@ -1,28 +1,30 @@
 /**
- * 外部组件的公共类型与目录约定。
+ * Shared types and directory conventions for external components.
  *
- * 统一目录：`users/<uid>/doc-design/*.tsx`（渲染层看到的相对当前用户路径就是 `doc-design/`）。
- * 一个文件一个组件，文件里用 `export default { kind, ... }` 声明自己属于哪一类：
- * - doc-component       文档设计排版组件（```component 围栏）
- * - classroom-component 课堂组件（classroom.components）
- * - classroom-animation 课堂动效（Anime.js keyframes）
- * - classroom-sound     课堂音效（WebAudio 合成配方）
+ * Unified directory: `users/<uid>/doc-design/*.tsx` (the relative path the renderer sees
+ * for the current user is `doc-design/`). One component per file; the file declares its kind
+ * with `export default { kind, ... }`:
+ * - doc-component       document design layout component (```component fence)
+ * - classroom-component classroom component (classroom.components)
+ * - classroom-animation classroom animation (Anime.js keyframes)
+ * - classroom-sound     classroom sound effect (WebAudio synthesis recipe)
  *
- * 文件是真正的 TSX，不参与 Vite 打包；渲染层用 Sucrase 动态编译成 React 组件，
- * 保存后热更新（轮询 + 应用内写入事件）。
+ * Files are real TSX and are not part of the Vite bundle; the renderer compiles them
+ * dynamically to React components with Sucrase, hot-reloading after save (polling + in-app
+ * write events).
  */
 import type { ReactNode } from 'react'
 
 export const EXTERNAL_MODULES_DIR = 'doc-design'
 
-/** React 组件拿到的统一 props；文档组件用 slots，课堂组件用 content / props。 */
+/** Unified props handed to React components; document components use slots, classroom components use content / props. */
 export interface ExternalComponentProps {
   tag?: string
   content?: string
   attrs?: Record<string, string>
   props?: Record<string, string>
   slots?: Record<string, string>
-  /** 文档组件的原始解析节点，方便自定义组件读取插槽属性 */
+  /** Raw parsed node for document components, so custom components can read slot attributes */
   node?: unknown
 }
 
@@ -34,17 +36,17 @@ export type ExternalModuleKind =
 
 export interface ExternalModuleRecord {
   kind: ExternalModuleKind
-  /** 文件内声明的唯一 id / tag / verb / name */
+  /** Unique id / tag / verb / name declared in the file */
   id: string
-  /** 相对当前用户目录：doc-design/xxx.tsx */
+  /** Relative to the current user directory: doc-design/xxx.tsx */
   file: string
-  /** 文件名（不含目录），用于删除与展示 */
+  /** File name (without directory), used for deletion and display */
   fileName: string
-  /** 源码，设置页源码视图直接展示 */
+  /** Source code, shown directly in the settings page source view */
   source: string
-  /** 编译后的导出对象；字段形状由各类注册中心自行解释 */
+  /** Compiled export object; field shape is interpreted by each registry */
   def: Record<string, unknown>
-  /** 编译成功时间戳（毫秒） */
+  /** Compile success timestamp (ms) */
   loadedAt: number
 }
 
@@ -53,7 +55,7 @@ export interface ExternalModuleError {
   message: string
 }
 
-/** 文档组件文件导出：metadata + React 组件 */
+/** Document component file export: metadata + React component */
 export interface ExternalDocComponentDef {
   kind: 'doc-component'
   id?: string
@@ -63,16 +65,16 @@ export interface ExternalDocComponentDef {
   category?: string
   slots?: Array<{ name: string; description: string; required?: boolean }>
   attrs?: Array<{ name: string; description: string; type?: string; default?: string }>
-  /** 显式声明哪些插槽 / 属性的文字按 Markdown 解析；未声明的一律纯文本 */
+  /** Declare explicitly which slots / attributes parse text as Markdown; undeclared ones are plain text */
   markdown?: string[]
-  /** 显式声明哪些插槽 / 属性的文字按数学公式渲染 */
+  /** Declare explicitly which slots / attributes render text as math formulas */
   math?: string[]
   example?: string
-  /** 推荐：真正的 React 组件 */
+  /** Recommended: a real React component */
   component: (props: ExternalComponentProps) => ReactNode
 }
 
-/** 课堂组件文件导出：metadata + React 组件 */
+/** Classroom component file export: metadata + React component */
 export interface ExternalClassroomComponentDef {
   kind: 'classroom-component'
   tag: string
@@ -84,7 +86,7 @@ export interface ExternalClassroomComponentDef {
   component: (props: ExternalComponentProps) => ReactNode
 }
 
-/** 课堂动效文件导出：直接给 Anime.js 的 keyframes */
+/** Classroom animation file export: keyframes straight for Anime.js */
 export interface ExternalClassroomAnimationDef {
   kind: 'classroom-animation'
   verb: string
@@ -97,7 +99,7 @@ export interface ExternalClassroomAnimationDef {
   example?: string
 }
 
-/** 课堂音效文件导出：play(v, kit)，kit 提供 tone / noise 两个合成原语 */
+/** Classroom sound file export: play(v, kit), where kit provides the tone / noise two synthesis primitives */
 export interface ExternalClassroomSoundDef {
   kind: 'classroom-sound'
   name: string

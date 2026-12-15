@@ -1,7 +1,8 @@
 /**
- * useShotExport.ts — 截图结果产出动作
- * 职责：把当前选区与标注对象合成最终高清裁切画布（renderFinalCroppedCanvas），
- * 并提供下载保存、置顶贴图、复制到剪贴板并退出三个出口动作。
+ * useShotExport.ts — screenshot result output actions.
+ * Owns: compositing the current selection and annotation objects into the final high-res
+ * cropped canvas (renderFinalCroppedCanvas), and the three exit actions: download / save,
+ * pin-as-sticky-image, copy to clipboard and exit.
  */
 import type { MouseEvent as ReactMouseEvent } from 'react'
 import { native } from '../../../lib/native'
@@ -12,7 +13,7 @@ import { renderAnnotationObject } from './shotShapes'
 export interface ShotExportDeps {
   selection: Rect | null
   objects: AnnotationObject[]
-  /** 原图元素 / 离屏画布：最终导出的像素来源（来自 useShotAssets） */
+  /** Source image element / offscreen canvas: pixel source for the final export (from useShotAssets) */
   imageElementRef: React.RefObject<HTMLImageElement | null>
   offscreenCanvasRef: React.RefObject<HTMLCanvasElement | null>
   onClose: () => void
@@ -23,7 +24,7 @@ export interface ShotExportDeps {
 export function useShotExport(deps: ShotExportDeps) {
   const { selection, objects, imageElementRef, offscreenCanvasRef, onClose, onPin, onToast } = deps
 
-  // 生成最终高清裁切合并画布（支持指定目标矩形，未指定时默认使用当前选区）
+  // Generate the final high-res merged cropped canvas (a target rect can be specified; defaults to the current selection when omitted)
   const renderFinalCroppedCanvas = (targetRect?: Rect | null): HTMLCanvasElement | null => {
     const target = targetRect || selection
     if (!target) return null
@@ -73,7 +74,7 @@ export function useShotExport(deps: ShotExportDeps) {
     return canvas
   }
 
-  // 下载保存
+  // Download and save
   const handleDownload = async () => {
     const finalCanvas = renderFinalCroppedCanvas()
     if (!finalCanvas) return
@@ -103,7 +104,7 @@ export function useShotExport(deps: ShotExportDeps) {
     }
   }
 
-  // 指定 / 置顶贴图
+  // Pin / sticky image
   const handlePin = () => {
     if (!selection) return
     const finalCanvas = renderFinalCroppedCanvas()
@@ -121,7 +122,7 @@ export function useShotExport(deps: ShotExportDeps) {
     onClose()
   }
 
-  // 确定：复制到剪贴板并退出（支持指定目标矩形，如未选取时双击快速复制全屏或候选窗口）
+  // Confirm: copy to clipboard and exit (a target rect can be specified; double-click with no selection quickly copies the full screen or candidate window)
   const handleConfirm = async (targetRect?: Rect | null | ReactMouseEvent) => {
     const isRect = (r: unknown): r is Rect =>
       typeof r === 'object' && r !== null && 'x' in r && 'y' in r && 'width' in r && 'height' in r
@@ -132,7 +133,7 @@ export function useShotExport(deps: ShotExportDeps) {
 
     try {
       const bridge = native()
-      // 1. Electron 独立截图窗口环境：由主进程直接将完整系统剪贴板格式写入并安全关闭截图窗口
+      // 1. Electron standalone screenshot-window environment: the main process writes the full system clipboard format directly and closes the screenshot window safely
       if (bridge.tools?.confirmScreenshot) {
         const res = await bridge.tools.confirmScreenshot(dataUrl)
         if (res && !res.ok) {
@@ -141,7 +142,7 @@ export function useShotExport(deps: ShotExportDeps) {
         return
       }
 
-      // 2. WebUI / 独立工作区环境：通过 bridge.tools.copyImage 写入
+      // 2. WebUI / standalone workspace environment: written via bridge.tools.copyImage
       if (bridge.tools?.copyImage) {
         await bridge.tools.copyImage(dataUrl)
       } else if (navigator.clipboard && window.ClipboardItem) {

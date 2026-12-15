@@ -1,11 +1,13 @@
 /**
- * 结构画布的卡片渲染（外壳）：把 displayCards 逐张铺开——卡片根（定位、状态、阴影）、
- * 头部（cards/CardHeader）、按类型分派的卡面（cards/*Body）、两端的把手（cards/CardPorts）、
- * 卡外的便条。视口外的卡只渲染轻量占位。
+ * Card rendering for the structure canvas (shell): lays out each displayCards card — card root
+ * (position, state, shadow), header (cards/CardHeader), type-dispatched card body (cards/*Body),
+ * ports on both ends (cards/CardPorts), and notes outside the card. Cards outside the viewport
+ * render only a lightweight placeholder.
  *
- * 纯展示件：逐项 props + 内联回调，状态全部由宿主持有。
- * 视觉（色调 / 圆角 / 阴影 / 动效）全部在 styles/topology.css，这里只挂类名与 data-kind；
- * 几何（宽度、高度、标题行高度、目标项行高）由 learn/v4/canvasMetrics.ts 说了算，本文件不改。
+ * Pure presentational component: props item by item + inline callbacks; all state held by the host.
+ * Styling (tint / radius / shadow / motion) lives in styles/topology.css; here only class names and
+ * data-kind are attached. Geometry (width, height, title row height, goal item row height) is owned
+ * by learn/v4/canvasMetrics.ts; this file does not touch it.
  */
 
 import { Fragment, memo, useCallback, useMemo } from 'react'
@@ -30,39 +32,39 @@ import { ExamBody } from './cards/ExamBody'
 import { GroupBody } from './cards/GroupBody'
 import { ProjectBody } from './cards/ProjectBody'
 
-/** 稳定的空数组：卡片没有注解时不要每次 render 都造一个新的，否则 CardHeader 的 memo 白挂 */
+/** Stable empty array: when a card has no annotations, do not allocate a new one every render, or CardHeader's memo is wasted. */
 const EMPTY_ANNOTATIONS: Annotation[] = []
 /**
- * 卡片根的 inline style 按「卡片对象 + 实际高度」缓存：拖动时只有被拖的卡会换
- * 对象（displayCards 里那几张被 spread），其余 80 多张复用同一个 style 对象，
- * React 就不会在每次 dragover 里把 80 多个 host style 全部重写一遍。
+ * The card root's inline style is cached by 'card object + actual height': during drag only the
+ * dragged card swaps its object (the spread ones in displayCards); the other 80+ cards reuse the
+ * same style object, so React does not rewrite 80+ host styles on every dragover.
  */
 const cardStyleCache = new WeakMap<CardView, { h: number; style: CSSProperties }>()
 
 export interface CanvasCardsProps {
   displayCards: CardView[]
   selectedId: string | null
-  /** 准星聚焦的根节点；null = 没有聚焦，所有卡片正常 */
+  /** Crosshair-focused root node; null = no focus, all cards normal. */
   focusRootId: string | null
   onFocusNode: (uuid: string) => void
   multiIds: Set<string> | null
-  /** 准星聚焦后，根节点的上下游闭包；null = 不聚焦，所有卡片正常 */
+  /** After crosshair focus, the focused root's upstream/downstream closure; null = not focused, all cards normal. */
   focusIds: Set<string> | null
   height: HeightOf
-  /** 拖动中的节点位置（只在本地，松手才写回坐标表）；整组拖时 moves 带上每一张的新位置 */
+  /** Dragging node position (local only; coordinates written back on release); in group drag, moves carries each card's new position. */
   draft: { id: string; x: number; y: number; moves?: Record<string, { x: number; y: number }> } | null
-  /** 跳转后闪一下的那张卡（900ms 后清掉） */
+  /** The card flashed after a jump (cleared after 900ms). */
   flashId: string | null
-  /** 从列表拖出 / 连线时高亮**能当落点**的卡（null = 没有手势） */
+  /** Highlight cards that **can serve as a drop target** when dragging out from the list / connecting (null = no gesture). */
   candidateIds: Set<string> | null
-  /** 拖动节点正压在归纳卡上：归纳卡轻微放大做落点反馈 */
+  /** Dragged node hovering over a summary card: the summary card enlarges slightly as drop feedback. */
   dropTargetGroupId?: string | null
-  /** 新手教学开着没有（教学假数据要整卡渲染） */
+  /** Whether the onboarding tour is open (tour fake data renders full cards). */
   tourOpen: boolean
   viewportBox: { left: number; top: number; right: number; bottom: number } | null
-  /** 有上游边的卡 uuid 集合（未接入树的文档置灰提示） */
+  /** Set of card uuids with upstream edges (documents not connected to the tree get a dimmed hint). */
   upstreamEdgeSet: Set<string>
-  /** exam / superdoc 的宿主文档 uuid 缓存（空白卡上生成按钮用） */
+  /** Cached host document uuid for exam / superdoc (used by the generate button on blank cards). */
   leafOwnerCache: Map<string, string | null>
   store: LearnStore
   goalId: string
@@ -70,11 +72,11 @@ export interface CanvasCardsProps {
   exams: ExamActions
   setMenu: Dispatch<SetStateAction<MenuState | null>>
   setMenuText: Dispatch<SetStateAction<string>>
-  /** 从归纳卡移除一行引用（不动节点本身） */
+  /** Remove one reference row from a summary card (the node itself untouched). */
   onRemoveFromGroup?: (groupUuid: string, memberUuid: string) => void
   onReorderGroupMember?: (groupUuid: string, memberUuid: string, toIndex: number) => void
   onGenerateDoc?: (nodeUuid: string, hint?: string) => void
-  /** 拓扑卡概念列表的点击：固定挂这张卡，走正文 learn 链接同一条入口 */
+  /** Click on a topology card's concept list: pin this card; same entry as the body learn link. */
   onLearnConcept?: (nodeId: string, term: string, hint?: string, at?: string) => void
   projExpanded: Record<string, Set<string>>
   projTrees: Record<string, Record<string, ProjDirState>>
@@ -83,24 +85,24 @@ export interface CanvasCardsProps {
   toggleProjDir: (uuid: string, dirPath: string) => void
   onOpenProjectFile?: (absPath: string) => void
   onUpdateVideoNode?: (nodeUuid: string, patch: { input?: string; title?: string; titleCustomized?: boolean }) => ChannelResult
-  /** 标题行右侧铅笔按钮：通用改名（文件 / 视频 / 网页会锁住自定义标题） */
+  /** Pencil button on the title row: generic rename (file / video / web pages lock the custom title). */
   onRenameNode?: (nodeUuid: string, title: string) => ChannelReply
   onGenerateClassroom?: (classroomId: string) => void
-  /** 文件空壳的「内容生成」：派消息给群聊，不本地拼内容 */
+  /** File shell's 'content generation': dispatch a message to the group chat; do not assemble content locally. */
   onGenerateFileContent?: (nodeUuid: string) => void
-  /** 开始考试前把 .exam.xml 重新解析进节点缓存 */
+  /** Re-parse the .exam.xml into the node cache before starting an exam. */
   onSyncExamFile?: (nodeUuid: string) => Promise<LearnStore | null>
-  /** 打开网页节点页签：注解统计里点条目时先开页，再靠 annotationJump 定位 */
+  /** Open a web node tab: clicking an entry in the annotation stats opens the page first, then locates via annotationJump. */
   onOpenFileNode?: (nodeUuid: string) => void
   onBindFile?: (nodeUuid: string, patch: { fileKind?: FileNodeKind; url?: string; title?: string; titleCustomized?: boolean; pathBound?: boolean; manualPath?: boolean }) => ChannelResult
-  /** 待绑定的网页卡：把卡面输入框里的地址写进节点（写一次就锁死，见 learn/v4/kinds/web） */
+  /** Unbound web card: write the address from the card's input into the node (locked after one write, see learn/v4/kinds/web). */
   onBindWebUrl?: (nodeUuid: string, raw: string) => ChannelResult
-  /** 用户按到一张卡：清掉这张卡的新节点标记（创建时自动选中不算） */
+  /** User presses a card: clear this card's new-node mark (auto-selected-on-create does not count). */
   onMarkNodeSeen?: (nodeUuid: string) => void
   onToast?: (msg: string) => void
 }
 
-/** 教学假数据里的那几张卡：新手教学靠 data-tour-node 找它们挖洞 */
+/** The cards in the tour fake data: the onboarding tour digs holes via data-tour-node to find them. */
 const TOUR_NODE_ATTR: Record<string, string> = {
   'tour-mock-entry-doc': 'entry-doc',
   'tour-mock-group': 'group',
@@ -153,7 +155,7 @@ export const CanvasCards = memo(function CanvasCards({
   onMarkNodeSeen,
   onToast,
 }: CanvasCardsProps) {
-  /** 已存在概念的 key：口径与正文链接的 markLearnLinks 一样，按目标内的节点标题算 */
+  /** Key of an existing concept: same criterion as markLearnLinks in body links, computed by the node title within the goal. */
   const knownConceptKeys = useMemo(() => {
     const keys = new Set<string>()
     for (const node of Object.values(store.nodes)) {
@@ -163,9 +165,9 @@ export const CanvasCards = memo(function CanvasCards({
   }, [store.nodes, goalId])
   const onOpenTeach = docs.onOpenTeach
   /**
-   * 点拓扑卡上的某条注解：先把请求放进队列，再打开对应页签。
-   * 打开是异步的，目标文档 / 网页挂载后会自己消费请求：locate 滚过去闪一下，
-   * edit 直接打开这条注解的输入框。
+   * Click an annotation on a topology card: queue the request first, then open the matching tab.
+   * Opening is async; once the target document / web page mounts, it consumes the request itself:
+   * locate scrolls over and flashes; edit opens that annotation's input box directly.
    */
   const openAnnotation = useCallback(
     (card: CardView, annotation: Annotation, action: 'locate' | 'edit'): void => {
@@ -196,7 +198,7 @@ export const CanvasCards = memo(function CanvasCards({
         const h = height(card)
         const lifted = !!draft && (draft.id === card.uuid || (draft.moves !== undefined && card.uuid in draft.moves))
         /*
-         * 树的上游：每张卡都可能有上游，没有“入口根”豁免。
+         * Tree upstream: every card may have upstream; there is no 'entry root' exemption.
          */
         const hasUpstream = upstreamEdgeSet.has(card.uuid)
         const unassigned = card.kind === 'doc' && !hasUpstream
@@ -207,23 +209,23 @@ export const CanvasCards = memo(function CanvasCards({
           (card.file?.fileKind === 'web' ||
             /^(https?:\/\/|\/\/)/i.test(card.file?.url ?? '') ||
             (card.file?.url ?? '').includes('://'))
-        /* 相对路径文件：卡下方补一行动态绝对路径（不撑高卡片，几何不受影响） */
+        /* Relative-path file: append a line of dynamic absolute path under the card (does not raise the card height, geometry unaffected). */
         const fileAbsPath =
           card.kind === 'file' && !isWebCard && card.file?.url
             ? absoluteLocalPathOf(card.file.url, goalId, card.uuid)
             : null
-        // 网页节点是独立类型（见 learn/v4/kinds/web）：卡面上只说「哪一页」，不显示 url
+        // Web nodes are a separate type (see learn/v4/kinds/web): the card body says only 'which page', no url shown.
         const isWebNode = card.kind === 'web'
-        /* 试卷文件节点除了 data.viewer，也认真实后缀：外部拖进来的 .exam.xml 同样走试卷卡 */
+        /* Paper file nodes match the real suffix in addition to data.viewer: an externally dragged .exam.xml also goes through the paper card. */
         const fileExam =
           card.kind === 'file' &&
           (card.file?.viewer === 'exam' || /\.exam\.xml$/i.test(card.file?.url ?? ''))
-        /** 徽章与色调按哪个类型画：文件卡绑了网址就按网页画 */
+        /** Which type the badge and tint follow: a file card bound to a url draws as a web page. */
         const tone: NodeKind = isWebCard ? 'web' : card.kind
         const annotations = card.annotations ?? EMPTY_ANNOTATIONS
         const showAnnotStats = (card.kind === 'doc' || isWebNode || (card.kind === 'file' && card.file?.fileKind === 'local')) && annotations.length > 0
 
-        // 视口包围盒裁剪：视口外的普通卡片仅渲染轻量占位容器，削减数千个复杂子 DOM
+        // Viewport bounding-box clipping: ordinary cards outside the viewport render only a lightweight placeholder container, cutting thousands of complex child DOM nodes.
         const inView =
           !viewportBox ||
           (card.x <= viewportBox.right &&
@@ -265,7 +267,7 @@ export const CanvasCards = memo(function CanvasCards({
                   top: card.y,
                   width: cardWidthOf(card.kind),
                   minHeight: h,
-                  // 悬停不抢光标（箭头就好），拖起来才换成抓住的手——「可拖」由选中态与阴影说
+                  // Hover does not steal the cursor (arrow is fine); only the drag swaps to a grabbing hand — 'draggable' is conveyed by selected state and shadow.
                   cursor: lifted ? 'grabbing' : undefined,
                 }
                 cardStyleCache.set(card, { h, style })
@@ -319,8 +321,8 @@ export const CanvasCards = memo(function CanvasCards({
                     />
                   ) : card.kind === 'video' ? (
                     /*
-                      视频卡：两行结构。第一行徽章 + 标题，第二行视频唯一标识输入框（URL/BV号）。
-                      确定为视频资源后，第二行固化（只读展示，不再提供修改换绑等操作）。
+                      Video card: two-row structure. First row badge + title; second row video unique-id input (URL / BV number).
+                      Once confirmed as a video resource, the second row is fixed (read-only; no re-bind edit operations).
                     */
                     <VideoCardRow
                       card={card}
@@ -332,8 +334,8 @@ export const CanvasCards = memo(function CanvasCards({
                     <WebCardRow card={card} onBindUrl={onBindWebUrl} />
                   ) : card.kind === 'file' ? (
                     /*
-                      文件卡：两行结构。第二行是响应式输入框（文件 / 网页自动判断），
-                      内部右侧带「选本地文件」按钮（先上传到 files/ 并按 SHA-256 去重，再引用）。
+                      File card: two-row structure. The second row is a responsive input (file / web page auto-detected),
+                      with a 'choose local file' button on the inner right (upload to files/ first, dedupe by SHA-256, then reference).
                     */
                     <FileCardRow
                       card={card}
@@ -385,9 +387,9 @@ export const CanvasCards = memo(function CanvasCards({
               />
             )}
             {/*
-              注释：**贴在卡片外面**、跟着节点走的一条便签。
-              不塞进卡片里——它会撑高卡片、把连线的锚点和自动排列都带偏；
-              挂在外面之后，它只是一个跟着坐标走的标签，节点怎么长都不影响。
+              Note: a sticky note **pinned outside the card**, following the node.
+              Not stuffed inside the card — it would stretch the card and skew the connector anchors and auto-layout;
+              once hung outside, it is just a label following the coordinates, unaffected by how the node grows.
             */}
             {card.note && (
               <div

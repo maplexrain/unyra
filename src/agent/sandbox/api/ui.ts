@@ -1,17 +1,18 @@
 /**
- * 这个文件负责什么：页面反馈 api 的装配（ui.*）——toast、把教学文档打开并定位给用户看
- * （ui.point，行号→定位文字+比例兜底的规则与 unyra:nodes/…#L12 跳转语法共用）、页面滚动、
- * 截屏与超级文档打开。docRef / nodeRef 两个寻址闭包原来在 buildApi 顶部，全仓库只有
- * ui.* 用到，随组搬进来。
- * 注意：ui.dom 不在这里注册——回调函数无法穿过 Worker 边界（见 sandboxRuntime 与
- * createExecuteTool 的 callApi 的特判）。
+ * What this file owns: page-feedback api assembly (ui.*) — toast, opening and locating a
+ * teaching document for the user (ui.point; the line-number → locating-text + ratio fallback
+ * rules are shared with the unyra:nodes/…#L12 jump syntax), page scroll, screenshot, and
+ * super-document open. The two addressing closures, docRef / nodeRef, used to sit at the top
+ * of buildApi; only ui.* in the whole repo uses them, so they moved in with the group.
+ * Note: ui.dom is not registered here — callback functions cannot cross the Worker boundary
+ * (see the special case in sandboxRuntime and createExecuteTool's callApi).
  */
 import { needleForDoc } from '../../../lib/docDom'
 import { asIndex, asRecord, asText, type DocRef, type NodeRef } from '../refs'
 import { wrapApi } from '../wrap'
 import type { SandboxCall, SandboxOptions } from '../types'
 
-/** 页面反馈域：ui.toast / ui.point / ui.scroll / ui.screenshot / ui.superdoc */
+/** Page-feedback domain: ui.toast / ui.point / ui.scroll / ui.screenshot / ui.superdoc */
 export function installUi(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {
   const docRef = (path: unknown): { ref: DocRef } | { error: string } => {
     const r = opts.resolveDoc(asText(path))
@@ -37,8 +38,8 @@ export function installUi(api: Record<string, unknown>, opts: SandboxOptions, lo
       const point = ui.point
       wrapApi(api, 'ui.point', async (args) => {
         /**
-         * 两种写法都收：ui.point(path, { line, regex }) 与 ui.point({ path, line, regex })。
-         * path 省略 = 当前节点的教学文档（与 doc.* 的约定一致）。
+         * Both forms accepted: ui.point(path, { line, regex }) and ui.point({ path, line, regex }).
+         * path omitted = the current node's teaching document (same convention as doc.*).
          */
         const hasPathFirst = typeof args[0] === 'string'
         const path = hasPathFirst ? asText(args[0]) : asText(asRecord(args[0]).path)
@@ -47,8 +48,8 @@ export function installUi(api: Record<string, unknown>, opts: SandboxOptions, lo
         if ('error' in r) return { error: r.error }
         const ref = r.ref
         const content = opts.nodes?.readDoc(ref.id, ref.kind, ref.note) ?? ''
-        // 行号 → 定位文字 + 比例兜底：这一套规则与节点跳转语法（unyra:nodes/…#L12）共用，
-        // 见 lib/docDom 的 needleForDoc
+        // Line number → locating text + ratio fallback: this rule set is shared with the node jump syntax (unyra:nodes/…#L12),
+        // see needleForDoc in lib/docDom
         const byLine = needleForDoc(content, { line: asIndex(obj.line) })
         let needle = byLine.needle ?? ''
         let fallbackRatio: number | undefined = byLine.fallbackRatio
@@ -103,14 +104,14 @@ export function installUi(api: Record<string, unknown>, opts: SandboxOptions, lo
     if (ui.openSuper) {
       const openSuper = ui.openSuper
       wrapApi(api, 'ui.superdoc', async (args) => {
-        // 两种写法都收：ui.superdoc(path, name) 与 ui.superdoc({ path, name })
+        // Both forms accepted: ui.superdoc(path, name) and ui.superdoc({ path, name })
         const obj = asRecord(args.length === 1 ? args[0] : args[1])
         const path = args.length === 1 ? asText(obj.path) : asText(args[0])
         const name = (args.length === 1 ? asText(obj.name) : asText(args[1])).trim()
         const r = nodeRef(path)
         if ('error' in r) return { error: r.error }
-        // **单参直开**：path 给的是超级文档节点自己的 uuid（不带 name）——解析出宿主与名字，
-        // 免去调用方反向拼「宿主 uuid + 创建时的 name」。游离态（没绑宿主）如实说明。
+        // **Single-argument direct open**: path gives the super-document node's own uuid (no name) — resolve host and name,
+        // saving the caller from reverse-piecing together "host uuid + name at creation". Detached state (no bound host) is reported honestly.
         if (!name) {
           if (!opts.nodes) return { error: '这一轮没有节点能力（宿主未注入节点通道）' }
           const node = opts.nodes.getNode(r.ref.id)
@@ -139,7 +140,7 @@ export function installUi(api: Record<string, unknown>, opts: SandboxOptions, lo
         }
       }, log)
     }
-    // ui.dom 不在这里注册：回调函数无法穿过 Worker 边界，Worker 侧特判成
-    // 「先建会话、再逐个操作」（见 sandboxRuntime 与 createExecuteTool 的 callApi）
+    // ui.dom is not registered here: callback functions cannot cross the Worker boundary; the Worker side special-cases it as
+    // "build the session first, then operate one by one" (see sandboxRuntime and createExecuteTool's callApi)
   }
 }

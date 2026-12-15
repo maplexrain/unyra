@@ -1,8 +1,9 @@
 /**
- * 设置 → 外观：主题配色分区。
+ * Settings → Appearance: theme color section.
  *
- * 从 AppearancePanel 拆出的展示组件：只负责主题分组卡片网格的展示与选择回调，
- * 状态与回调由门面 AppearancePanel 持有并逐项传入。
+ * Presentational component split out of AppearancePanel: it only owns the theme-group card grid
+ * display and selection callback; state and callbacks are held by the AppearancePanel facade
+ * and passed in item by item.
  */
 
 import { Check } from 'lucide-react'
@@ -48,9 +49,9 @@ interface Props {
   theme: ThemeMode
   onChange: (patch: Partial<Appearance>) => void
   onToast: (msg: string) => void
-  /** 当前子 tab 是否处于高亮态（由门面按 highlightSubTab 计算） */
+  /** Whether the current sub-tab is highlighted (computed by the facade from highlightSubTab) */
   highlighted: boolean
-  /** 高亮动画用的 key（由门面按 highlightSubTab 计算） */
+  /** Key for the highlight animation (computed by the facade from highlightSubTab) */
   highlightKey: string
 }
 
@@ -102,7 +103,7 @@ export function AppearanceThemeSection({
                         : 'border-line bg-card hover:border-line-strong hover:bg-card/90 hover:shadow-xs'
                     }`}
                   >
-                    {/* 迷你微缩视觉预览框 */}
+                    {/* Miniature visual preview box */}
                     {m === 'system' ? (
                       <div className="relative mb-2 flex min-h-0 flex-1 overflow-hidden rounded-lg border border-line-strong/30 shadow-inner">
                         <div
@@ -148,7 +149,7 @@ export function AppearanceThemeSection({
                       </div>
                     )}
 
-                    {/* 卡片底部名称与选中态指示 */}
+                    {/* Card bottom name and selected-state indicator */}
                     <div className="flex shrink-0 items-center justify-between px-0.5">
                       <span
                         className={`text-[12px] ${

@@ -1,16 +1,20 @@
 /**
- * 这个文件负责什么：真实文件系统的 api 装配（files.*）——读写编辑、列举、建删与
- * 移动复制，全部经宿主原生桥（见 api/native.ts 的 getNativeFiles）。
+ * What this file owns: api assembly for the real filesystem (files.*) — read/write/edit,
+ * list, create/delete, and move/copy, all via the host native bridge (see getNativeFiles in
+ * api/native.ts).
  *
- * **权限面已整体拆掉（用户 2026-12-02）**：原先 dataPaths 的 classifyDataPath /
- * filesAccessError 会把「应用数据」拦下、只放行 workspace/static 与用户放行的外部目录，
- * 主进程侧还有 checkPathPermission 复核。现在读写彻底放开：路径解析完直接 IO。
- * 要读要写应用数据，自己用对应组的 api（节点数据走 node、临时变量走 tmp……），
- * 但 files.* 不再拦你——拦了也只是逼模型绕路，白白多一轮。
+ * **The permission surface was removed wholesale (user 2026-12-02)**: previously
+ * dataPaths' classifyDataPath / filesAccessError would block "app data" and only allow
+ * workspace/static plus externally user-approved directories, with checkPathPermission
+ * re-checking on the main process side. Read/write is now fully open: after path resolution,
+ * direct IO. To read or write app data, use the matching group's api yourself (node data via
+ * node, temp variables via tmp…), but files.* no longer blocks you — blocking only forces
+ * the model to detour, costing an extra round for nothing.
  *
- * 还留下的两条是**数据完整性**，不是权限：chat.json 这类系统核心状态不许由脚本
- * 直接写（宿主自己管）；files.write/edit 落盘成功后的 syncFileToStore 双写
- * （根治正文被空 Store 覆盖的 A2）与 vfsBus 外部变更通知。
+ * The two that remain are **data integrity**, not permission: system core state such as
+ * chat.json must not be written directly by a script (the host manages it itself); the
+ * syncFileToStore double-write after files.write/edit persist succeeds (rooting out A2,
+ * body overwritten by an empty Store) and the vfsBus external-change notification.
  */
 import { asRecord, asText } from '../refs'
 import { wrapApi } from '../wrap'
@@ -21,10 +25,10 @@ import { getNativeFiles } from './native'
 import { composeImagePdf } from '../../../lib/pdf/imagePdf'
 import type { SandboxCall, SandboxOptions } from '../types'
 
-/** v2 时代的「笔记/」「notes/」快捷路径已在 Phase 2 退役（正文只走 api.node.*） */
+/** The v2-era "笔记/" / "notes/" shortcut paths were retired in Phase 2 (body goes only through api.node.*) */
 const legacyNotePrefix = (raw: string): boolean => /^(?:笔记|notes)\//.test(raw.trim().replace(/\\/g, '/'))
 
-/** 字节转 base64（分块拼，避免大文件把 String.fromCharCode 的参数表撑爆） */
+/** Bytes to base64 (assembled in chunks, avoiding large files blowing up String.fromCharCode's argument table) */
 function toBase64(bytes: Uint8Array): string {
   let out = ''
   const chunk = 0x8000
@@ -34,7 +38,7 @@ function toBase64(bytes: Uint8Array): string {
   return btoa(out)
 }
 
-/** base64 转字节；分块避免大图把 String.fromCharCode 的参数表撑爆 */
+/** base64 to bytes; chunked to avoid a large image blowing up String.fromCharCode's argument table */
 function fromBase64(base64: string): Uint8Array {
   const bin = atob(base64)
   const out = new Uint8Array(bin.length)
@@ -45,13 +49,14 @@ function fromBase64(base64: string): Uint8Array {
 const LEGACY_NOTE_HINT =
   '「笔记/…」「notes/…」快捷路径已退役：笔记已迁移为文件节点，请用 api.node.search 找到对应 file 节点，或直接读写 @files/… 文件'
 
-/** 真实文件系统域：files.read/write/edit/list/stat/mkdir/copy/move/delete（+ files.download 在 workspace 组） */
+/** Real filesystem domain: files.read/write/edit/list/stat/mkdir/copy/move/delete (+ files.download in the workspace group) */
 export function installFiles(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {
-  // 基础系统真实文件系统与受控系统进程 (files.* / process.*)——进程通道见 api/process.ts
+  // Base system real filesystem and controlled system process (files.* / process.*) — the process channel is in api/process.ts
 
   /**
-   * 将 Agent 传入的相对路径映射到当前活跃用户的作用域根目录。
-   * 彻底解决数据契约路径错位 (A3) 并防止泄露应用根的私有文件 (C5)。
+   * Map a relative path passed by the Agent to the active user's scope root directory.
+   * Fully resolves the data-contract path mismatch (A3) and prevents leaking the app root's
+   * private files (C5).
    */
   const resolveSandboxedPath = (raw: string): string => {
     let p = raw.trim().replace(/\\/g, '/')
@@ -59,11 +64,11 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
       return userAbsPrefix()?.replace(/\\/g, '/') ?? p
     }
 
-    // 绝对路径（Windows 盘符如 C:/ 或 POSIX 绝对路径）原样放行，供白名单校验
+    // Absolute paths (Windows drive letter like C:/ or POSIX absolute path) pass through verbatim, for whitelist validation
     if (/^[A-Za-z]:\//.test(p) || p.startsWith('/')) {
       return p
     }
-    // 相对别名：@files/… / @workspace/… / @goal/… / @workspaces/…
+    // Relative aliases: @files/… / @workspace/… / @goal/… / @workspaces/…
     if (p.startsWith('@')) {
       const paths = opts.paths?.()
       const rel = resolveAliasUserRel(p, { goalId: paths?.goalId ?? null, nodeId: paths?.nodeId ?? null })
@@ -72,21 +77,23 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
         if (abs) return abs.replace(/\\/g, '/')
       }
     }
-    // 显式以 users/ 开头的路径已自带相对根前缀
+    // A path explicitly starting with users/ already carries the relative-root prefix
     if (p.startsWith('users/')) {
       return p
     }
-    // 技能目录已随能力面裁剪下线；skills/ 不再享有 files 的特殊映射
-    // 相对路径（docs/...、workflows/...、stats/...、tmp/...）一律解析为当前用户目录下的绝对路径
+    // The skills directory was trimmed away with the capability plane; skills/ no longer gets files' special mapping
+    // Relative paths (docs/..., workflows/..., stats/..., tmp/...) all resolve to absolute paths under the current user directory
     const abs = userAbsPath(p)
     return abs ? abs.replace(/\\/g, '/') : p
   }
 
   /**
-   * 落盘成功后把正文同步回内存 store（根治 A2：正文被 UI 空 Store 覆盖清空）。
+   * After a successful persist, sync the body back into the in-memory store (rooting out A2:
+   * body cleared by the UI's empty Store).
    *
-   * Phase 2 起不再有 docOps：正文写回一律落 `learn/v4` 的节点算子——教学文档 / 笔记
-   * 走 `nodes.writeDoc`。旧 `.outline.json` 文件已随大纲节点移除，写入时直接忽略。
+   * Since Phase 2 there is no docOps: body write-back always goes to the `learn/v4` node
+   * operators — teaching documents / notes use `nodes.writeDoc`. Old `.outline.json` files
+   * went away with outline nodes and are ignored on write.
    */
   const syncFileToStore = (filePath: string, content?: string) => {
     if (typeof content !== 'string') return
@@ -113,7 +120,7 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
       const kind = resolved.ref.kind === 'note' ? 'note' : 'teaching'
       opts.nodes?.writeDoc(nodeId, kind, resolved.ref.note, content)
     } catch {
-      // 容错捕获，保证 files.write/edit 主通道不受干扰
+      // Tolerant catch, keeping the files.write/edit main channel undisturbed
     }
   }
 
@@ -158,9 +165,11 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
   }, log)
 
   /**
-   * 写完 .exam.xml / .lesson.xml / 超级文档 HTML 后，立刻让宿主把文件摘要同步回节点。
-   * 这不是界面层的补水：agent 同一轮紧跟着 classroom.check / exam.read 时，store 必须已经更新。
-   * 同步失败不回滚文件，只在回执里说明。
+   * Right after writing .exam.xml / .lesson.xml / super-document HTML, have the host sync the
+   * file summary back to the node immediately. This is not an interface-layer refill: when
+   * the agent follows up with classroom.check / exam.read in the same round, the store must
+   * already be updated. A sync failure does not roll back the file; it is only noted in the
+   * receipt.
    */
   const attachFileSync = async (res: { ok?: boolean }, p: string) => {
     if (!res.ok || !opts.fileSync) return res
@@ -168,8 +177,9 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
       const sync = await opts.fileSync(p)
       if (!sync) return res
       /*
-       * 回执必须自带权威路径：内容里的标题会触发自动改名，写入时的 path 之后就不存在了。
-       * 这里直接把同步后的节点 url 交出去，agent 不必再 node.get 猜一遍。
+       * The receipt must carry the authoritative path itself: a title in the content triggers an
+       * automatic rename, and the path at write time no longer exists afterward. Here the synced
+       * node url is handed out directly, so the agent need not node.get to guess again.
        */
       const where = sync.url
         ? `节点当前 data.url 就是「${sync.url}」${sync.renamed ? '（本次已按文件里的标题改名，旧路径已失效）' : ''}；执行 fileSpec.validate / 交付都用它，不要再用写入时的 path。`
@@ -226,9 +236,11 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
       vfsBus.notifyExternalChange({ path: p, action: 'write', content, source: 'agent' })
       const synced = await attachFileSync(res, p)
       /*
-       * .exam.xml / .lesson.xml 的 title 是节点名的来源：画布会在写入后按文件里的
-       * <title> / course.title 自动改名并同步节点 url。回执若只给写入时的 path，
-       * agent 拿它去 fileSpec.validate 会 ENOENT，误判成写入失败。这里把下一步写死。
+       * The title of .exam.xml / .lesson.xml is the source of the node name: after writing, the
+       * canvas renames automatically by the file's <title> / course.title and syncs the node url.
+       * If the receipt only gave the write-time path, the agent running it through
+       * fileSpec.validate gets ENOENT and misjudges the write as failed. The next step is fixed
+       * here.
        */
       if ((synced as { sync?: unknown }).sync) return synced
       if (/\.(?:exam|lesson)\.xml$/i.test(p)) {
@@ -358,9 +370,11 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
   }, log)
 
   /**
-   * 下载远程文件到磁盘。workspace.download 随 workspace 组一起退役（用户 2026-12-02 要求
-   * 删掉那一组），落盘能力收归 files：URL 交给 fetch 取字节，再走同一条原生写通道。
-   * 目标路径按 files 的口径解析（绝对原样，相对落当前用户目录）；path 省略时取 URL 末段。
+   * Download a remote file to disk. workspace.download was retired with the workspace group
+   * (user 2026-12-02 asked to remove that group); the persist capability moved into files:
+   * fetch the bytes via fetch, then go through the same native write channel. The target
+   * path resolves per files' criteria (absolute verbatim, relative under the current user
+   * directory); when path is omitted, the last segment of the URL is taken.
    */
   wrapApi(api, 'files.download', async (args) => {
     const rawUrl = asText(args[0]).trim()
@@ -384,11 +398,13 @@ export function installFiles(api: Record<string, unknown>, opts: SandboxOptions,
   }, log)
 
   /**
-   * 多张散页图片 → 一份文章级 PDF。
+   * Multiple loose page images → one article-level PDF.
    *
-   * 工作流不该为每张图片建节点：先把同属一篇文章的图片按阅读顺序合成 PDF，
-   * 拓扑里只挂一个 PDF 文件节点。图片只认 PNG/JPEG 字节；顺序就是入参顺序。
-   * 形如 api.files.imagesToPdf({ images: ['@workspace/p1.png', …], output: '@workspace/文章.pdf', title: '…' })。
+   * The workflow should not create a node per image: first compose images belonging to one
+   * article into a PDF in reading order, then hang one PDF file node in the topology. Images
+   * accept PNG/JPEG bytes only; order is the argument order. Form:
+   * api.files.imagesToPdf({ images: ['@workspace/p1.png', …], output:
+   * '@workspace/article.pdf', title: '…' }).
    */
   wrapApi(api, 'files.imagesToPdf', async (args) => {
     const first = args[0]

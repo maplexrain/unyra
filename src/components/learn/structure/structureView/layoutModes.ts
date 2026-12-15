@@ -1,30 +1,34 @@
 /**
- * 两套自动铺排（只在「没有存量坐标」或用户点自动排列时运行，不覆盖手拖坐标）。
+ * Two auto-layouts (run only when there are no existing coordinates or the user clicks auto-arrange;
+ * they do not overwrite hand-dragged coordinates).
  *
- * - folded：分层折叠。沿父子关系递归成块：单链（宿主文档 → 大纲）竖着落，
- *   兄弟块按目标宽高比折成 1–6 列；文档与它右侧的 PDF 会保持同一行。
- * - dense：纯密铺。按深度优先顺序把卡片装进最短列，列数自动选，优先塞满画布。
+ * - folded: layered folding. Recurse into blocks along parent-child: single chains (host doc →
+ *   outline) stack vertically; sibling blocks fold into 1–6 columns by target aspect ratio; the
+ *   document and its PDF on the right stay on the same row.
+ * - dense: pure packing. Pack cards into the shortest column in depth-first order; column count
+ *   adapts, prioritizing filling the canvas.
  *
- * 两套都只产出坐标；卡片尺寸与高度仍由 CardGraph.heightOf 统一给。
+ * Both produce coordinates only; card size and height are still given by CardGraph.heightOf.
  */
 
 import { cardWidthOf } from '../../../../learn/structure'
 import type { CardGraph, CardNode } from './deriveCards'
 
-/** 新铺排的间距：比旧层级铺排的 112px 列间空更紧，和布局原型一致 */
+/** Spacing for the new layout: tighter than the old hierarchical 112px column gap, matching the layout prototype. */
 const GAP_X = 32
 const GAP_Y = 36
-/** 自动选列的目标宽高比（接近常见横屏画布的可用区域） */
+/** Target aspect ratio for auto column selection (close to the available area of a common landscape canvas). */
 const TARGET_ASPECT = 1.7
 /**
- * 多列折叠时，相邻列整体错开的纵向距离。
+ * Vertical offset by which adjacent columns shift apart when folded into multiple columns.
  *
- * 如果每列都从同一条基线开始，左右两列的行会水平对齐；读图时很容易把
- * 「左边那张的下一行 / 右边那张」误认成父子。错开半张卡左右的距离后，
- * 列与列之间的行不再成对，兄弟关系不会被看成上下级。
+ * If every column starts on the same baseline, rows in left and right columns line up horizontally;
+ * when reading, 'the next row of the left card / the right card' is easily mistaken for
+ * parent-child. After shifting by about half a card, rows across columns no longer pair up, and
+ * sibling relations are not read as hierarchy.
  */
 const COLUMN_STAGGER_Y = 72
-/** 第 3 列起再错开一点，避免奇偶两列又形成新的对齐节奏 */
+/** Shift a little more from the 3rd column on, so odd/even columns do not form a new aligned rhythm. */
 const COLUMN_STAGGER_STEP = 24
 
 interface BlockEntry {
@@ -36,7 +40,7 @@ interface BlockEntry {
 interface Block {
   width: number
   height: number
-  /** 根节点在块内的 y：兄弟块比节点高时把节点居中，别把卡片顶到块外 */
+  /** Root node y inside the block: when sibling blocks are taller than the node, center the node so the card is not pushed outside the block. */
   nodeY: number
   entries: BlockEntry[]
 }
@@ -62,7 +66,7 @@ function subtreeSize(node: CardNode, seen = new Set<string>()): number {
   return total
 }
 
-/** 当前图的布局根。rootNodeId 缺失时，挑无父节点里子树最大的那个，避免整图挤成一列。 */
+/** The layout root of the current graph. When rootNodeId is missing, pick the parentless node with the largest subtree, so the graph does not squeeze into one column. */
 function rootsOf(graph: CardGraph): CardNode[] {
   const explicit = graph.layoutRootId ? graph.byUuid.get(graph.layoutRootId) : undefined
   const parentless = graph.cards.filter((card) => !card.parent)
@@ -76,11 +80,11 @@ function rootsOf(graph: CardGraph): CardNode[] {
     })
   if (explicit) return [explicit, ...ranked.filter((card) => card.card.uuid !== explicit.card.uuid)]
   if (ranked.length) return ranked
-  // 全是环（理论上不会有）：至少别丢卡
+  // All cycles (theoretically impossible): at least do not lose cards.
   return graph.cards.length ? [graph.cards[0]] : []
 }
 
-/** 每列错开的纵向起点：0 / 72 / 24 / 96 / 48 / 120……相邻列不会落在同一条基线 */
+/** Per-column vertical start offset: 0 / 72 / 24 / 96 / 48 / 120…… adjacent columns do not land on the same baseline. */
 function columnStagger(column: number): number {
   return (column % 2) * COLUMN_STAGGER_Y + Math.floor(column / 2) * COLUMN_STAGGER_STEP
 }
@@ -88,23 +92,24 @@ function columnStagger(column: number): number {
 interface ColumnLayout {
   width: number
   height: number
-  /** 相对列组左上角；y 已包含该列的错开量 */
+  /** Relative to the column group's top-left; y already includes that column's offset. */
   entries: BlockEntry[]
 }
 
 /**
- * 把兄弟块按「列优先」装进指定列数。每列独立向下堆叠，不再让所有列共用
- * 同一组 `rowHeights`——共用行高会把不同列强行对齐，正是兄弟误认成父子的来源。
+ * Pack sibling blocks into the given number of columns, column-first. Each column stacks downward
+ * independently; they no longer share one `rowHeights` group — shared row heights force columns
+ * into alignment, which is exactly where siblings get mistaken for parent-child.
  */
 function layoutChildColumns(blocks: readonly Block[], columns: number): ColumnLayout {
   const rows = Math.ceil(blocks.length / columns)
-  // 5 个块按 2 行折时只会用 3 列，不能为第 4 列白留一条列距
+  // When 5 blocks fold into 2 rows only 3 columns are used; do not leave a column gap for a 4th.
   const usedColumns = Math.max(1, Math.ceil(blocks.length / rows))
   const columnWidths = Array.from({ length: usedColumns }, () => 0)
   const columnBlocks: Block[][] = Array.from({ length: usedColumns }, () => [])
 
   for (let i = 0; i < blocks.length; i += 1) {
-    // 列优先：先把第一列填满，再换下一列（阅读顺序自上而下、自左而右）
+    // Column-first: fill the first column before moving to the next (reading order top-down, left-to-right).
     const col = Math.floor(i / rows)
     const block = blocks[i]
     columnBlocks[col].push(block)
@@ -121,7 +126,7 @@ function layoutChildColumns(blocks: readonly Block[], columns: number): ColumnLa
       entries.push(...shiftEntries(block.entries, x, y))
       y += block.height + GAP_Y
     }
-    // 最后一个块后面不留 GAP_Y；offset 本身已经算进这一列的起点
+    // No GAP_Y after the last block; offset itself is already counted in this column's start.
     height = Math.max(height, y - GAP_Y)
     x += columnWidths[col] + GAP_X
   }
@@ -133,13 +138,13 @@ function layoutChildColumns(blocks: readonly Block[], columns: number): ColumnLa
   }
 }
 
-/** 在 1–6 列里选一个最接近目标宽高比的折法 */
+/** Pick the fold in 1–6 columns closest to the target aspect ratio. */
 function chooseColumns(blocks: readonly Block[], nodeWidth: number, nodeHeight: number): number {
   let bestK = 1
   let bestScore = Number.POSITIVE_INFINITY
   const maxK = Math.min(6, blocks.length)
   for (let k = 1; k <= maxK; k += 1) {
-    // 列优先的列数只影响分列；真正的行高由每列自己的堆叠结果决定
+    // The column-first count only affects column split; actual row height is decided by each column's own stacking result.
     const layout = layoutChildColumns(blocks, k)
     const width = nodeWidth + GAP_X + layout.width
     const height = Math.max(nodeHeight, layout.height)
@@ -154,7 +159,8 @@ function chooseColumns(blocks: readonly Block[], nodeWidth: number, nodeHeight: 
 }
 
 /**
- * 递归成块。`skip` 是已经由别的根铺过的卡：不重复进块，也不把它们的子树重复算进来。
+ * Recurse into blocks. `skip` is cards already laid out by another root: do not re-enter them into a
+ * block, and do not count their subtrees twice.
  */
 function makeBlock(graph: CardGraph, node: CardNode, seen: Set<string>, skip: ReadonlySet<string>): Block {
   const { width: nodeWidth, height: nodeHeight } = sizeOf(graph, node)
@@ -224,7 +230,7 @@ function foldedPositions(graph: CardGraph): Map<string, { x: number; y: number }
     cursorY += block.height + GAP_Y
   }
 
-  // 没连进任何树的游离卡：每张自成一棵树，接在下面；不丢卡。
+  // Loose cards not connected to any tree: each forms its own tree, attached below; no card lost.
   for (const card of graph.cards) {
     if (covered.has(card.card.uuid)) continue
     const block = makeBlock(graph, card, new Set(), covered)
@@ -241,7 +247,7 @@ function foldedPositions(graph: CardGraph): Map<string, { x: number; y: number }
   return positions
 }
 
-/** 深度优先的阅读顺序：父在前，子按树里的顺序紧随其后 */
+/** Depth-first reading order: parent first, children follow in tree order. */
 function dfsOrder(graph: CardGraph): CardNode[] {
   const out: CardNode[] = []
   const seen = new Set<string>()
@@ -281,8 +287,8 @@ function densePositions(graph: CardGraph): Map<string, { x: number; y: number }>
       columns[target].push(cards[i])
       columnHeights[target] += heights[i] + GAP_Y
     }
-    // 每列按这列里最宽的卡算宽度：文档/PDF 占 208，只有大纲那列会到 268。
-    // 用全图最大宽统一算列距会白白丢掉一截横向空间，密铺就不密了。
+    // Each column's width follows its widest card: docs/PDF take 208, only the outline column reaches 268.
+    // Using the graph's widest width for all column gaps wastes a slice of horizontal space, and packing stops being dense.
     const columnWidths = columns.map((column) =>
       column.length ? Math.max(...column.map((card) => cardWidthOf(card.card.kind))) : 0,
     )
@@ -310,7 +316,7 @@ function densePositions(graph: CardGraph): Map<string, { x: number; y: number }>
   return positions
 }
 
-/** 按指定方式铺一张图，返回每张卡的世界坐标 */
+/** Lay out one graph in the given mode; return each card's world coordinates. */
 export function autoLayoutPositions(
   graph: CardGraph,
   mode: 'folded' | 'dense',

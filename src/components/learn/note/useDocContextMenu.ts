@@ -1,15 +1,19 @@
 /**
- * 这个文件负责什么：文档区**右键菜单**的接线——什么时候弹（右键落在正文里的选区上）、
- * 什么时候收、摆在哪儿，以及三项动作怎么落地（复制 / 粘贴 / 定位源码）。
+ * This file owns the wiring for the document-area **context menu**: when it pops (right-click on a
+ * selected range in the body), when it closes, where it sits, and how the three actions land
+ * (copy / paste / reveal source).
  *
- * 与划词菜单（surface/useSurfaceSelection）是两件事，别合并：
- * - 划词菜单是「对着这段文字**做点什么**」（了解 / 注解 / 标记），松开鼠标就弹；
- * - 右键菜单是「对这段文字**在文档里的位置**做点什么」（复制成 Markdown / 就地粘贴 /
- *   跳到源码里同一处），只在用户主动右键时出现。
- * 两个菜单共用一次「渲染选区 → 源文区间」的映射（lib/sourceMap），那才是它们真正的交集。
+ * It is separate from the selection menu (surface/useSurfaceSelection) — do not merge:
+ * - the selection menu is 'do something to this text' (understand / annotate / mark), popping on
+ *   mouse release;
+ * - the context menu is 'do something to this text's position in the document' (copy as Markdown /
+ *   paste in place / jump to the same spot in source), appearing only on an explicit right-click.
+ * The two share one 'rendered selection → source range' mapping (lib/sourceMap), which is their
+ * real intersection.
  *
- * 菜单长什么样在 note/docContextMenu，这里只管进出、定位与三个动作的落地；
- * 「改正文」与「切源码视图」都交回上层（onInsert / onRevealSource）——这一层不认识 store。
+ * The menu's look lives in note/docContextMenu; this file owns open/close, placement, and the
+ * three actions' landing. 'Edit body' and 'switch source view' are handed back to the upper layer
+ * (onInsert / onRevealSource) — this layer does not know the store.
  */
 
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
@@ -18,40 +22,40 @@ import { mapRangeToSource } from '../../../lib/sourceMap'
 import { DOC_TW_CLASS } from '../../../lib/docTailwind'
 import { t } from '../../../i18n'
 
-/** 源文里的一段（与 lib/sourceMap 的返回同形） */
+/** A segment in the source (same shape as lib/sourceMap's return). */
 export interface SourceSpan {
   start: number
   end: number
 }
 
 export interface DocMenuState {
-  /** 指针位置（视口坐标）：菜单贴着右键的地方出现，越界由 useClampToViewport 夹回来 */
+  /** Pointer position (viewport coords): the menu appears at the right-click point; out-of-bounds is clamped back by useClampToViewport. */
   x: number
   y: number
-  /** 选区映射回源文的区间；映射不出来时为 null（复制退回渲染文字，另两项禁用） */
+  /** The selection mapped back to a source range; null when unmappable (copy falls back to rendered text, the other two are disabled). */
   loc: SourceSpan | null
-  /** 选中的渲染文字（映射失败时复制用它，也是菜单标题里的那句预览） */
+  /** Selected rendered text (used for copy on map failure, and as the preview line in the menu title). */
   text: string
-  /** 菜单模式：selection 选区菜单，blank 空白处菜单（插入笔记） */
+  /** Menu mode: selection menu for a range, blank menu for empty space (insert note). */
   mode?: 'selection' | 'blank'
-  /** 当 mode 为 blank 时，鼠标所在位置对应的块索引 */
+  /** When mode is blank, the block index at the pointer position. */
   blockIndex?: number
 }
 
 interface Opts {
-  /** 正文根节点：右键要落在它里面才算数 */
+  /** Body root node: a right-click must land inside it to count. */
   bodyRef: RefObject<HTMLDivElement | null>
-  /** 当前正文的源文（映射要用它，粘贴也按它切片） */
+  /** Current body source (mapping needs it; paste also slices by it). */
   content: string
-  /** 粘贴：把剪贴板里的文字插到源文 loc 处（上层自己拼新正文、进暂存区） */
+  /** Paste: insert the clipboard text at the source loc (the upper layer assembles the new body and puts it in the draft store). */
   onInsert?: (text: string, loc: SourceSpan) => void
-  /** 定位源码：切到源码视图并选中这段源文（上层负责切视图，见 lib/docReveal） */
+  /** Reveal source: switch to source view and select this source segment (the upper layer handles the view switch, see lib/docReveal). */
   onRevealSource?: (loc: SourceSpan) => void
-  /** 出问题说一句（读不到剪贴板、定位不了） */
+  /** Say a line when something fails (clipboard unreadable, locate failed). */
   onError?: (message: string) => void
-  /** 复制成功说一句 */
+  /** Say a line when copy succeeded. */
   onCopied?: () => void
-  /** 右键正文空白处插入笔记回调 */
+  /** Callback for inserting a note on an empty spot in the body. */
   onInsertNotepad?: (blockIndex: number) => void
 }
 
@@ -64,7 +68,7 @@ function findTargetBlockIndex(body: HTMLElement, clientY: number, targetNode?: N
   ) as HTMLElement[]
   if (children.length === 0) return -1
 
-  // 1. 如果 targetNode 在某个子块内部，直接精准命中该子块！
+  // 1. If targetNode sits inside a child block, hit that child block directly.
   if (targetNode && container.contains(targetNode)) {
     for (let i = 0; i < children.length; i++) {
       if (children[i].contains(targetNode) || children[i] === targetNode) {
@@ -73,7 +77,7 @@ function findTargetBlockIndex(body: HTMLElement, clientY: number, targetNode?: N
     }
   }
 
-  // 2. 否则按纵向坐标几何比对
+  // 2. Otherwise compare by vertical coordinate geometry.
   for (let i = 0; i < children.length; i++) {
     const rect = children[i].getBoundingClientRect()
     const midY = rect.top + rect.height / 2
@@ -91,21 +95,23 @@ export function useDocContextMenu({ bodyRef, content, onInsert, onRevealSource, 
   const menuRef = useRef<HTMLDivElement | null>(null)
   const [menu, setMenu] = useState<DocMenuState | null>(null)
   /**
-   * 开合交给 usePresence：收起时留着数据，退场动画那一帧还要照着 menu 渲染
-   * （直接 setMenu(null) 会让组件读到 null 崩掉）。
+   * Open/close is handled by usePresence: data is kept on collapse, and the exit-animation frame
+   * still renders from menu (setMenu(null) directly would make the component read null and crash).
    */
   const { setOpen, mounted, closing } = usePresence()
   const close = useCallback(() => setOpen(false), [setOpen])
 
   /*
-   * 右键：只在「正文里有一段选中的文字」时接管。
+   * Right-click: take over only when 'there is a selected range in the body'.
    *
-   * 没有选区就**不 preventDefault**：正文里的链接、图片、代码块各有各的原生行为，
-   * 在一个空白的右键上塞一条只有三项的菜单，等于把浏览器/Electron 该做的事挤掉。
+   * With no selection, do **not** preventDefault: links, images, code blocks in the body each have
+   * their native behavior; stuffing a three-item menu onto an empty right-click crowds out what the
+   * browser/Electron should do.
    *
-   * 监听挂在 document 上、再按 bodyRef 认地方，而不是直接挂在正文节点上：正文节点会
-   * 随视图切换重建（本地文件切到源码再切回来就是一棵新 DOM），挂在节点上的话，
-   * 重建之后那条监听就没了，而 effect 的依赖（正文）一个都没变，谁也不会重新挂一次。
+   * The listener hangs on document and recognizes the body via bodyRef, not directly on the body
+   * node: the body node rebuilds on view switch (switching a local file to source and back is a
+   * new DOM); a node-level listener would be gone after rebuild, while the effect's deps (body)
+   * changed none, so nothing re-attaches it.
    */
   useEffect(() => {
     const onCtx = (e: MouseEvent) => {
@@ -118,7 +124,7 @@ export function useDocContextMenu({ bodyRef, content, onInsert, onRevealSource, 
           const text = sel.toString().replace(/\s+/g, ' ').trim()
           if (text) {
             e.preventDefault()
-            // 立刻在渲染 DOM 上映射回源文：菜单一开，选区随时可能被别处的点击弄丢
+            // Map back to the source on the rendered DOM immediately: once the menu opens, the selection can be lost to a click elsewhere at any time.
             setMenu({
               x: e.clientX,
               y: e.clientY,
@@ -132,7 +138,7 @@ export function useDocContextMenu({ bodyRef, content, onInsert, onRevealSource, 
         }
       }
 
-      // 没有选区时，若支持插入笔记，则在空白处弹出「插入笔记」菜单
+      // With no selection, if note insertion is supported, pop the 'insert note' menu on empty space.
       if (onInsertNotepad) {
         e.preventDefault()
         const blockIndex = findTargetBlockIndex(body, e.clientY, e.target as Node)
@@ -152,9 +158,10 @@ export function useDocContextMenu({ bodyRef, content, onInsert, onRevealSource, 
   }, [bodyRef, content, onInsertNotepad, setOpen])
 
   /**
-   * 复制：进剪贴板的是**源文**那一截，不是渲染结果——公式在 DOM 里是两份、
-   * 注解还带着标记，直接复制渲染文字会得到一串对不上的字符（与 Ctrl+C 同一条口径，
-   * 见 lib/copySource）。映射不出来时退回选区文字：宁可给渲染文字，不能什么都不给。
+   * Copy: what goes to the clipboard is the **source** segment, not the rendered result — formulas
+   * are duplicated in the DOM, and annotations carry marks; copying rendered text directly yields a
+   * string that does not match (same rule as Ctrl+C, see lib/copySource). On map failure fall back
+   * to the selection text: rendered text beats giving nothing at all.
    */
   const runCopy = useCallback(() => {
     const m = menu
@@ -169,10 +176,11 @@ export function useDocContextMenu({ bodyRef, content, onInsert, onRevealSource, 
   }, [menu, content, close, onCopied, onError])
 
   /**
-   * 粘贴：读剪贴板，交给上层替换掉选中的那段源文。
+   * Paste: read the clipboard and hand it to the upper layer to replace the selected source segment.
    *
-   * 为什么落点是**源文区间**而不是光标：预览里没有光标，用户选中的就是他要替换的那一段；
-   * 换成整段追加，粘一次就得自己去源码里收拾一次。
+   * Why the landing spot is the **source range**, not a caret: there is no caret in preview; the
+   * selection is exactly what the user wants to replace. Appending a whole segment would make them
+   * clean up in source after every paste.
    */
   const runPaste = useCallback(() => {
     const m = menu
@@ -195,7 +203,7 @@ export function useDocContextMenu({ bodyRef, content, onInsert, onRevealSource, 
       })
   }, [menu, close, onInsert, onError])
 
-  /** 定位源码：切到源码视图，并选中这段文字在源文里的位置（见 lib/docReveal） */
+  /** Reveal source: switch to source view and select this text's position in the source (see lib/docReveal). */
   const runReveal = useCallback(() => {
     const m = menu
     if (!m) return

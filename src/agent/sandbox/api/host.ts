@@ -1,23 +1,23 @@
 /**
- * 这个文件负责什么：宿主交互通道的 api 装配（userInfo / wait / ask / tiktok）——
- * 学习者画像、阻塞等待、结构化表单提问与响铃。
- * 能力本体在宿主（ask 的表单归一在 sandbox/askForm）。
+ * What this file owns: api assembly for host interaction channels (userInfo / wait / ask /
+ * tiktok) — learner profile, blocking wait, structured form questions, and ring bell.
+ * The capability itself lives in the host (ask's form normalization is in sandbox/askForm).
  */
 import { normalizeAskForm } from '../askForm'
 import { asRecord } from '../refs'
 import { wrapApi } from '../wrap'
 import type { SandboxCall, SandboxOptions } from '../types'
 
-/** 宿主交互域：userInfo / wait / ask / tiktok */
+/** Host interaction domain: userInfo / wait / ask / tiktok */
 export function installHost(api: Record<string, unknown>, opts: SandboxOptions, log: SandboxCall[]): void {
-  // 学习者画像：get 回给模型看的那份（不含头像），update 是增量的（只写传进来的字段）
+  // Learner profile: get returns the copy shown to the model (no avatar); update is incremental (only writes the fields passed in)
   if (opts.userInfo) {
     const userInfo = opts.userInfo
     wrapApi(api, 'userInfo.get', () => userInfo.get(), log)
     wrapApi(api, 'userInfo.update', (args) => userInfo.update(asRecord(args[0])), log)
   }
 
-  // 阻塞等待：范围收在 0~120000，长睡只会让用户以为卡死了
+  // Blocking wait: clamped to 0~120000; a long sleep only makes the user think it froze
   if (opts.wait) {
     const wait = opts.wait
     wrapApi(api, 'wait', (args) => {
@@ -44,7 +44,7 @@ export function installHost(api: Record<string, unknown>, opts: SandboxOptions, 
     }, log)
   }
 
-  // 结构化表单：形状先归一化，校验失败把「第几题、哪个字段」说清楚再回给模型
+  // Structured form: normalize the shape first; on validation failure, spell out "which question, which field" before returning to the model
   if (opts.ask) {
     const ask = opts.ask
     wrapApi(api, 'ask', async (args) => {

@@ -1,6 +1,8 @@
 /**
- * 缩放 HUD 的显隐 hook（滚轮/按钮缩放时短暂显示百分比徽章）。
- * 从 PdfDocView 抽出（2026-11-14）：诊断层加入后主组件顶到文件体积红线。
+ * Hook for showing / hiding the zoom HUD (the percentage badge shown briefly while scrolling or
+ * zooming with buttons).
+ * Split out of PdfDocView (2026-11-14): after the diagnostic layer was added, the main
+ * component hit the file-size limit.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'

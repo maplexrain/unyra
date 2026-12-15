@@ -7,7 +7,7 @@ import {
   GROUP_CHAT_TYPE_INTERVAL_MS,
 } from './groupChatEmptyLines'
 
-/** 空态里的提示词模板；`[]` 是留给用户替换的占位。 */
+/** Prompt template in the empty state; `[]` is the placeholder for the user to replace. */
 const PROMPT_TEMPLATE_KEYS = [
   '我想学习 []，帮我规划路线',
   '我想简单了解 []',
@@ -15,19 +15,21 @@ const PROMPT_TEMPLATE_KEYS = [
 ] as const
 
 /**
- * 群聊空态的一句话提示，按行循环打字：
- * 一行打完停 1s，清空，再从下一行开头打。每行都单独占一行（不换行），
- * 所以长句不会被拆成两行挤在一起。
+ * The one-line hint for the group empty state, typed line by line in a loop:
+ * after a line finishes typing, pause 1s, clear, and type the next line from its start. Each
+ * line stays on its own line (no wrapping), so a long sentence is not split into two squeezed
+ * lines.
  *
- * 打字提示下面挂三枚提示词模板：点一下就把模板填进输入框，并把光标选中
- * 模板里的 `[]`——用户接着打字就是替换占位，不用先删括号。
+ * Three prompt templates hang below the typing hint: one click fills the template into the
+ * composer and selects the `[]` inside it — the user keeps typing to replace the placeholder
+ * without first deleting the brackets.
  */
 export function GroupChatEmptyState({
   onPickPrompt,
 }: {
   onPickPrompt: (text: string) => void
 }) {
-  // 语言切换时重新渲染；文案数组每次渲染重算即可，只有当前行字符串会进入打字计时。
+  // Re-render on language switch; the copy array can be recomputed every render, only the current line string enters the typing timer.
   useLocale()
   const lines = GROUP_CHAT_EMPTY_LINE_KEYS.map((key) => t(key))
   const templates = PROMPT_TEMPLATE_KEYS.map((key) => t(key))
@@ -73,7 +75,7 @@ export function GroupChatEmptyState({
       </div>
       <div className="text-[15px] font-medium text-ink-soft">{t('当前还没有群消息')}</div>
       <div className="flex min-h-8 w-full max-w-[680px] items-center justify-center overflow-hidden">
-        {/* 不可见的整行负责撑住宽度：打字过程中行宽不变，文字不会因居中而左右跳。 */}
+        {/* The invisible row holds the width: while typing the row width stays constant, text does not jump left/right from centering */}
         <span className="relative inline-block max-w-full text-[14px] leading-7">
           <span aria-hidden="true" className="invisible whitespace-nowrap">
             {line}

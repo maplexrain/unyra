@@ -1,18 +1,21 @@
 /**
- * Agent 策略：每个智能体自己的一套「角色层 / 工作层」策略类。
+ * Agent strategy: each agent's own set of "role layer / work layer" strategy classes.
  *
- * 与旧的写作策略（全局导师人格 + 文档格式）的区别：
- * - **按 Agent 存**：策略挂在 AgentProfile.strategies 上，不跟随全局设置；
- * - **分层**：role 层决定「这位 Agent 怎么沟通、怎么调度」，work 层决定
- *   「它派出去的工作怎么执行」；两层各自选各自的策略。
- * - **策略类 + 具体策略**：一个策略类是一组可切换的选项（例如「导师人格」
- *   下面有标准 / 简洁 / ADHD），运行时注入该类当前选中的那一条。
+ * Difference from the old writing strategy (global tutor persona + document format):
+ * - **Stored per Agent**: the strategy hangs on AgentProfile.strategies, not global settings;
+ * - **Layered**: the role layer decides "how this Agent communicates and schedules", the work
+ *   layer decides "how the work it dispatches is executed"; each layer picks its own strategy.
+ * - **Strategy class + concrete strategy**: a strategy class is a switchable group of options
+ *   (e.g. under "tutor persona" there are standard / concise / ADHD); the runtime injects the
+ *   currently selected entry of that class.
  *
- * 注入方式沿用旧写作策略的纪律：
- * - role 层进入系统提示词（初始化时即生效）；对话中途切换时，在当轮用户消息前
- *   追加一条隐藏 assistant 消息，只影响之后的历史，不改写已有上下文。
- * - work 层在 work 创建时的系统提示词里注入；每次新建 work 都取当前选中的策略。
- * 去重判据认 Conversation.strategyDigests（只存摘要，不靠文案）。
+ * Injection follows the old writing strategy's discipline:
+ * - The role layer enters the system prompt (effective at initialization); when switching
+ *   midway through a conversation, a hidden assistant message is prepended before this round's
+ *   user message, affecting only later history, not rewriting existing context.
+ * - The work layer is injected in the system prompt at work creation; each new work takes the
+ *   currently selected strategy.
+ * The dedup criterion keys off Conversation.strategyDigests (summary stored only, not copy).
  */
 
 import type { ConversationMessage } from './types'
@@ -25,20 +28,20 @@ export type AgentStrategyLayer = 'role' | 'work'
 export interface AgentStrategyOption {
   id: string
   label: string
-  /** 空间紧张处显示的短名；缺省回落 label */
+  /** Short name shown where space is tight; falls back to label by default */
   short?: string
   description?: string
-  /** 进入上下文的那一段完整策略 */
+  /** The full strategy segment entering context */
   instruction: string
 }
 
-/** 一类策略：同一件事的不同做法，运行时只选其中一条 */
+/** One strategy class: different approaches to the same thing; the runtime selects only one */
 export interface AgentStrategyClass {
   id: string
   label: string
   description?: string
   options: AgentStrategyOption[]
-  /** 当前选中的 option id；归一化时保证它一定存在 */
+  /** Currently selected option id; normalization guarantees it exists */
   selected: string
 }
 
@@ -60,7 +63,7 @@ const safeId = (value: unknown): string => {
   return id
 }
 
-/** 老版内置人格 / 文档格式 → 导师龟的两类默认策略 */
+/** Legacy built-in persona / document format → the tutor's two default strategy classes */
 export function defaultTutorStrategies(): AgentStrategySet {
   return {
     role: [
@@ -96,7 +99,7 @@ export function defaultTutorStrategies(): AgentStrategySet {
   }
 }
 
-/** 旧设置里的自定义人格 / 格式也要迁进导师龟的策略类，不能静默丢掉 */
+/** Custom persona / format from old settings must also migrate into the tutor's strategy classes; do not silently drop them */
 export function migrateTutorStrategies(src: {
   persona?: unknown
   customPersonas?: Persona[]
@@ -179,7 +182,7 @@ function normalizeLayer(raw: unknown): AgentStrategyClass[] {
   return classes
 }
 
-/** 归一化；没有 strategies 字段时返回 undefined（让导师龟的迁移逻辑接手） */
+/** Normalize; returns undefined when there is no strategies field (let the tutor's migration logic take over) */
 export function normalizeAgentStrategies(raw: unknown): AgentStrategySet | undefined {
   if (!raw || typeof raw !== 'object') return undefined
   const rec = raw as Partial<AgentStrategySet>
@@ -193,7 +196,7 @@ export function strategyClassesOf(
   return profile?.strategies?.[layer] ?? []
 }
 
-/** 当前选中的那条策略（数据不完整时回落第一项） */
+/** The currently selected strategy entry (falls back to the first item when data is incomplete) */
 export function selectedStrategyOf<
   T extends { strategies?: AgentStrategySet } | undefined,
 >(profile: T, layer: AgentStrategyLayer, classId: string): AgentStrategyOption | undefined {
@@ -202,7 +205,7 @@ export function selectedStrategyOf<
   return cls.options.find((o) => o.id === cls.selected) ?? cls.options[0]
 }
 
-/** 一层策略注入文本：每条前面带「策略类 · 策略」标题，保持自足 */
+/** One layer's strategy injection text: each entry carries a "strategy class · strategy" heading up front, kept self-contained */
 export function strategyPromptOf(
   profile: { strategies?: AgentStrategySet } | undefined,
   layer: AgentStrategyLayer,
@@ -219,7 +222,7 @@ export function strategyPromptOf(
   return parts.join('\n\n')
 }
 
-/** 摘要只用于「切换过没有」的判断，不参与上下文内容 */
+/** The summary is used only for "whether it was switched", not for context content */
 export function strategyDigestOf(
   profile: { strategies?: AgentStrategySet } | undefined,
   layer: AgentStrategyLayer,
@@ -229,7 +232,7 @@ export function strategyDigestOf(
     .join('|')
 }
 
-/** 追加切换策略的隐藏消息（role 层在发送时调用；work 初始化不走这里） */
+/** Append the hidden message for switching strategy (the role layer calls this on send; work initialization does not go through here) */
 export function agentStrategyMessage(
   profile: { strategies?: AgentStrategySet },
   layer: AgentStrategyLayer,
@@ -251,7 +254,7 @@ export function agentStrategyMessage(
   }
 }
 
-/** 一条活消息里有没有这次选中的策略（retired 的会被折进摘要，不算） */
+/** Whether a live message carries this selected strategy (retired ones are folded into the summary and do not count) */
 export function needsAgentStrategyAnnounce(
   messages: ConversationMessage[],
   profile: { strategies?: AgentStrategySet },

@@ -1,12 +1,14 @@
 /**
- * 开发者控制台窗口那一侧的根组件（`?devConsole=1` 分支，见 main.tsx 与
- * electron/app/devConsoleWindow）。
+ * Root component on the developer console window side (`?devConsole=1` branch, see main.tsx
+ * and electron/app/devConsoleWindow).
  *
- * 只做只读展示：主进程持有日志环形缓冲，窗口打开时先回放快照，之后靠 dev:entry
- * 实时追加。这里不读用户数据、不写盘，也不再提供其它开发者功能（后续再加）。
+ * Read-only display only: the main process holds the log ring buffer; on window open it
+ * replays a snapshot first, then appends live entries via dev:entry. It reads no user data,
+ * writes no disk, and offers no other developer features (to be added later).
  *
- * 窗口是无边框的独立 BrowserWindow：顶栏负责拖动与最小化/最大化/关闭，
- * macOS 的红绿灯由系统画（hiddenInset），所以左侧留出交通灯的位置。
+ * The window is a borderless standalone BrowserWindow: the top bar handles dragging and
+ * minimize/maximize/close; macOS traffic lights are drawn by the system (hiddenInset), so the
+ * left side leaves room for the lights.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Copy, Minus, Square, Terminal, X } from 'lucide-react'
@@ -17,7 +19,7 @@ import { DevWorkTestPanel } from './DevWorkTestPanel'
 
 const MAX_ENTRIES = 2_000
 
-/** 快照与实时流可能交错，按 id 合并去重后再按 id 排序，最后截断到窗口上限。 */
+/** Snapshot and live stream may interleave; merge and dedupe by id, sort by id, then truncate to the window cap. */
 function mergeEntries(base: DevLogEntry[], extra: DevLogEntry[]): DevLogEntry[] {
   const byId = new Map<number, DevLogEntry>()
   for (const entry of base) byId.set(entry.id, entry)
@@ -53,7 +55,7 @@ export default function DevConsoleWindow() {
   const nativeApi = isElectron() ? window.mojiNative : null
   const mac = isMac()
 
-  // 先订阅实时流，再取快照：快照可能比实时事件晚到，mergeEntries 负责去重
+  // Subscribe to the live stream first, then take the snapshot: the snapshot may arrive later than live events; mergeEntries handles dedupe.
   useEffect(() => {
     const api = nativeApi?.devConsole
     if (!api) return
@@ -71,7 +73,7 @@ export default function DevConsoleWindow() {
         if (alive) setEntries((prev) => mergeEntries(logs, prev))
       })
       .catch(() => {
-        // 读不到快照就只显示后续实时日志，不影响控制台工作
+        // If the snapshot cannot be read, show only later live logs; console work is unaffected.
       })
     return () => {
       alive = false
@@ -79,7 +81,7 @@ export default function DevConsoleWindow() {
     }
   }, [nativeApi])
 
-  // 窗口尺寸变化后跟随最大化状态；macOS 的红绿灯由系统管，不订
+  // Follow the maximize state after the window resizes; macOS traffic lights are managed by the system, not subscribed.
   useEffect(() => {
     if (!nativeApi || mac) return
     let alive = true
@@ -93,7 +95,7 @@ export default function DevConsoleWindow() {
     }
   }, [nativeApi, mac])
 
-  // 只有用户本来就在底部时才自动跟随；往上翻看旧日志时不能把他拽回底部
+  // Only auto-follow when the user was already at the bottom; scrolling up to read old logs must not yank them back down.
   useEffect(() => {
     const el = scrollerRef.current
     if (el && stickToBottom.current) el.scrollTop = el.scrollHeight

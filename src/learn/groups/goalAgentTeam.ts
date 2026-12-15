@@ -1,7 +1,11 @@
 /**
- * 目标级智能体团队页签（kind: 'agentTeam', goalId）的生命周期编排：
- * - 与结构页签（outline）保持一致的归属、开启、迁移与重排规矩；
- * - 开签时不抢占用户当前正在看的页签（如结构页签），仅将固定标签放入左侧固定区并登记归属。
+ * Lifecycle orchestration for the goal-level agent-team tab (kind: 'agentTeam',
+ * goalId):
+ * - keep the same ownership, opening, migration, and reordering rules as the structure
+ *   tab (outline);
+ * - opening the tab does not preempt the tab the user is currently viewing (e.g. the
+ *   structure tab); it only places the pinned tab in the left pinned area and registers
+ *   ownership.
  */
 
 import type { LearningGoal, LearnTab, TabRef } from '../types'
@@ -15,7 +19,7 @@ export function goalAgentTeamRef(goalId: string): TabRef & { kind: 'agentTeam'; 
   return { kind: 'agentTeam', goalId }
 }
 
-/** 查找某个目标在当前工作区对应的锚点大纲页签所在分组（找不到时返回 null） */
+/** Find the group holding a goal's anchor outline tab in the current workspace (null when not found) */
 export function outlineGroupForGoal(docs: DocWorkspace, goal: LearningGoal): string | null {
   const candidates = [
     tabKey({ kind: 'outline', nodeId: goal.id, goalId: goal.id }),
@@ -36,10 +40,13 @@ export function outlineGroupForGoal(docs: DocWorkspace, goal: LearningGoal): str
 }
 
 /**
- * 确保指定学习目标拥有独立的智能体团队固定页签：
- * - 若该页签已在工作区中，校正归属并把系统固定页签排成「智能体在结构之前」；
- * - 若该页签尚未开出，则放进锚点大纲所在的分组（回退到焦点格），登记归属后按固定区重排。
- * - 默认不抢占当前激活页签；调用方要「打开 tab 组默认看智能体」时传 `activate: true`。
+ * Ensure the given learning goal has its own pinned agent-team tab:
+ * - if the tab already exists in the workspace, correct ownership and order the system
+ *   pinned tab as 'agent before structure';
+ * - if the tab is not open yet, place it in the group holding the anchor outline (fall
+ *   back to the focus pane), register ownership, then reorder per the pinned area.
+ * - the current active tab is not preempted by default; callers that want 'opening the
+ *   tab group defaults to the agent' pass `activate: true`.
  */
 export function ensureGoalAgentTeamTab(
   docs: DocWorkspace,
@@ -83,10 +90,12 @@ export function ensureGoalAgentTeamTab(
 }
 
 /**
- * 读盘/状态同步（纯迁移与清理）：
- * 1. 将历史全局单例 `team:all` 迁移至 `activeGoalId` 对应的独立智能体团队页签；
- * 2. 已删除目标残留的 agentTeam 页签一并清掉；
- * 3. 对已有目标不主动凭空造新页签（避免污染序列化往返结构），仅升级并校验既有 agentTeam 页签。
+ * Read-back / state sync (pure migration and cleanup):
+ * 1. Migrate the legacy global singleton `team:all` to the dedicated agent-team tab for
+ *    `activeGoalId`;
+ * 2. Sweep away agentTeam tabs left by deleted goals;
+ * 3. for existing goals do not fabricate new tabs out of thin air (avoid polluting the
+ *    serialization round-trip); only upgrade and validate existing agentTeam tabs.
  */
 export function syncGoalAgentTeamTabs(
   docs: DocWorkspace,
@@ -133,7 +142,7 @@ export function syncGoalAgentTeamTabs(
         nextTabs.push(t)
       }
     }
-    // 即使没有团队页签变化，也要比对一次顺序：旧存档可能仍是「结构 → 智能体」。
+    // Even when no team-tab changed, compare the order once: legacy saves may still be 'structure -> agent'.
     const reordered = reorderTabs(nextTabs, nextTabs.map((x) => x.id))
     const orderChanged = reordered.some((t, i) => t.id !== nextTabs[i]!.id)
     if (!groupChanged && !orderChanged) return g
