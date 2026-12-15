@@ -1,24 +1,10 @@
 /**
- * AI settings: multiple providers × multiple models per provider, plus a set of 'global'
- * selections.
+ * AI settings: providers × models per provider, plus the 'global' selections every AI feature
+ * (super tutor, descriptions, glosses, exam authoring and grading) takes its defaults from.
  *
- * Why split this way:
- * - **Provider** is the integration unit (one service, one key, one baseUrl);
- * - **Model** is its member; one provider may configure several models, switched at any time;
- * - **global provider / global model / global thinking tier** is 'what is used by default' —
- *   the common base of every AI feature: super tutor, description generation, short glosses,
- *   exam authoring and grading, and any future AI feature take defaults from here, no need to
- *   configure each again.
- *
- * Storage shape (v3):
- *   { version, providers: [{ id, label, baseUrl, apiKey, models: string[], extraHeaders }],
- *     global: { providerId, model, effort } }
- *
- * Compatibility: older versions (v1 had only apiKey/chatModel; v2 was activeId +
- * providers[].chatModel) are migrated on load; the user's key and custom models are not lost.
- *
- * Settings are 'user-level': follow the current user, stored in the ai slice of their
- * setting.yaml (see lib/userSettings).
+ * Storage shape (v3): `{ version, providers: [{ id, label, baseUrl, apiKey, models, extraHeaders }],
+ * global: { providerId, model, effort } }`. Older v1/v2 shapes are migrated on load without losing
+ * the user's key or custom models. Settings are user-level: the ai slice of the user's setting.yaml.
  */
 
 import {
@@ -247,17 +233,9 @@ export function makeModelEntry(id: string, patch: Partial<ModelEntry> = {}): Mod
 }
 
 /**
- * Older versions treated presets as 'built-in providers', so entries like deepseek / moonshot
- * appeared directly. Now a preset is only a creation template, so these legacy entries are
- * converted into **the user's own provider**: inherit the preset's address and protocol
- * (recorded as compat), and keep the preset's name too — the user's existing key and models
- * still work, while the list no longer has providers that 'appeared out of thin air'.
- *
- * Note it should apply to legacy data only (returned as-is when enabled=false): in the current
- * version 'create a provider from a preset' already writes an entry whose id equals the preset
- * id; that is the user's own creation and must not be rewritten into a custom provider here —
- * the consequence would be the preset no longer highlighted on the settings page, plus an extra
- * address input box.
+ * Legacy data only: older versions treated presets as built-in providers, so convert those entries
+ * into the user's own provider (inherit the preset's address and protocol, keep its name). Entries
+ * the user created from a preset already carry the preset id and are returned as-is (enabled=false).
  */
 function migrateBuiltinToCustom(c: ProviderConfig, enabled: boolean): ProviderConfig {
   if (!enabled || c.kind !== 'provider') return c
@@ -781,17 +759,9 @@ export function storedGlobalProvider(settings: AiSettings = loadAiSettings()): P
 }
 
 /**
- * The globally selected provider config — the one AI calls actually use. Returns undefined when
- * no provider was created (the caller must judge 'not configured' itself).
- *
- * The key point is 'fallback': taking providers[0] directly causes a very subtle error — the
- * user configured Kimi, but the first entry in the list is still DeepSeek without a key filled,
- * so the prompt keeps saying 'configure the DeepSeek official API key first' even though
- * another vendor is already set up.
- *
- * So the fallback order is: the specified entry → the first **configured** one → the first in
- * the list. This way 'global' always points, as far as possible, at a provider that actually
- * works.
+ * The globally selected provider config — what AI calls actually use. Fallback order is the
+ * specified entry → the first **configured** one → the first in the list: taking providers[0]
+ * blindly makes the prompt ask for a key the user never needed while another provider is ready.
  */
 export function globalProvider(settings: AiSettings = loadAiSettings()): ProviderConfig | undefined {
   const providers = settings.providers
@@ -854,17 +824,9 @@ export const hasApiKey = (settings: AiSettings = loadAiSettings()): boolean =>
   isConfigured(globalProvider(settings))
 
 /**
- * Whether the current model accepts images.
- *
- * There is one criterion only: **the model itself declares the image modality** (each model can
- * be checked on the settings page, see ModelEntry.inputModalities). Do not guess by model name —
- * one with vision in the name may not accept images, one called chat may; the declaration is
- * the only trustworthy source.
- *
- * All four protocols can send an image (see the four toXxx in ai/content), so the protocol
- * need not be checked here. The UI decides 'can an image be attached' from this: when not, the
- * button is disabled with an explanation, rather than letting the user attach an image and then
- * receive a 400.
+ * Whether the current model accepts images — judged **only** by the model's declared image
+ * modality (ModelEntry.inputModalities), never by its name. All four protocols can send images, so
+ * the protocol is irrelevant; the UI disables attach with an explanation instead of taking a 400.
  */
 export function supportsImage(settings: AiSettings = loadAiSettings()): boolean {
   const p = globalProvider(settings)

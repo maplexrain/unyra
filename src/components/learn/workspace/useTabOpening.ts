@@ -98,17 +98,11 @@ function agentPageTabOf(s: LearnStore): LearnTab | null {
 }
 
 /**
- * Opening and navigation: every write entry for 'what the document area is
- * looking at now'.
+ * Opening and navigation: every write entry for what the document area looks at.
  *
- * - openTab is the single entry (three tab kinds, one path); retargetNode /
- *   retargetGoal / goalTabGroup are the single convergence point of the seven
- *   navigation paths (document area, agent tab, sidebar, link, chip all go
- *   here);
- * - built-in browser web tabs (webMeta live info, opening tab, address
- *   write-back) also live in this domain;
- * - whole-group switching of the goal tab group (top-bar menu / sidebar) and
- *   its cache cleanup.
+ * openTab is the single entry for the three tab kinds; retargetNode / retargetGoal / goalTabGroup
+ * converge all seven navigation paths (document area, agent tab, sidebar, link, chip); built-in
+ * web tabs live here too, as does whole-group switching of a goal tab group and its cache cleanup.
  */
 export function useTabOpening({
   getLatest,
@@ -120,32 +114,16 @@ export function useTabOpening({
   onOpenTopology,
 }: TabOpeningDeps) {
   /**
-   * Goal tab group: when **switching to a goal**, move the document area to that
-   * goal's set of tabs.
+   * Goal tab group: switching to a goal moves the document area to that goal's tabs.
    *
-   * Original requirement: 'the explorer's goal node text used to click-open the
-   * teaching document; refactored to click-create a tab group, and opening any
-   * level of document file under the current goal is recorded by the tab group' —
-   * landed as this rule:
-   *
-   * - The goal's own tabs **stay open in the document area** (not closed on
-   *   switching away); switching goals only changes the **visible** set;
-   * - so switching back, 'the documents viewed in this goal last time' are still
-   *   there as they were;
-   * - on first switch to a goal, open its **outline page** as a tab and fill in
-   *   the agent team fixed tabs; when opening the group (`preferAgent`), the agent
-   *   tab is activated by default, and the structure tab always sorts after it.
-   *
-   * The landing slot is the **focus slot** (same rule as openTab): switching
-   * goals does not touch the split layout, only swaps documents in the current
-   * slot — the user's arranged left/right halves must not be scattered by one
-   * goal switch.
-   *
-   * With `toOutline` (clicking the goal's title in the sidebar) **focus lands on
-   * the outline**; `preferAgent` takes priority; when both are given the agent
-   * wins, and only falls back to outline if the team tab is not found. When the
-   * outline page is open in another slot, switch to that slot too (do not open a
-   * second one, same rule as openTab).
+   * - a goal's tabs stay open in the document area; switching goals only changes which set is
+   *   visible, so coming back still shows what was viewed there;
+   * - first switch opens the goal's outline page plus the agent-team fixed tabs; with
+   *   `preferAgent` the agent tab is active and the structure tab sorts after it;
+   * - landing slot is the **focus slot** (same as openTab): a goal switch must not scatter the
+   *   user's split layout;
+   * - `toOutline` (title click) lands on the outline, but `preferAgent` wins when both are set;
+   *   if the outline is open in another slot, switch there instead of opening a second one.
    */
   const goalTabGroup = useCallback(
     (s: LearnStore, goalId: string, opts: { toOutline?: boolean; preferAgent?: boolean } = {}): LearnStore => {
@@ -177,18 +155,9 @@ export function useTabOpening({
         })
       }
       /*
-       * On goal switch the landing **must land on this goal's own agent page**.
-       *
-       * Previously this was 'the first tab under this goal', but a goal's outline can
-       * sort before its own agent page (`orderSystemPinnedTabs` only pulls the
-       * **first** agentTeam forward; when another goal's team tab sits in between,
-       * this goal's order gets scrambled) — so 'switch to b' landed on an outline,
-       * and `settle` fixing active again picked 'the first agentTeam in the group',
-       * often a's: the screen instantly became a's conversation while activeGoalId
-       * was still b (the scene of the user's second report on 2026-12-02).
-       *
-       * So here we first fill in the team tab (open one if missing, do not grab
-       * activation), then recognize only `teamId`.
+       * The landing **must be this goal's own agent page**: a goal's outline can sort before its team
+       * tab, so 'the first tab of the group' used to land on an outline (or on another goal's team
+       * tab). Fill in the team tab first, then recognize only `teamId`.
        */
       if (!docArea.groups.some((g) => g.tabs.some((t) => t.id === teamId))) {
         docArea = ensureGoalAgentTeamTab(docArea, goalId, Date.now(), { targetGroupId: anchorGroup })
@@ -345,25 +314,13 @@ export function useTabOpening({
   )
 
   /**
-   * Open (or activate) a tab: the single entry for what the document area is
-   * looking at now.
+   * Open (or activate) a tab: the single entry for what the document area is looking at.
    *
-   * Three tab kinds go through one path: a node's teaching document, one of the
-   * node's notes, a local file on disk. The tab itself only records 'what it
-   * points to' (see learn/types's TabRef); whether the thing to open still
-   * exists is judged here — pointing at a deleted node returns quietly instead
-   * of opening a blank tab.
-   *
-   * Node-kind tabs also move the 'current node' along (see retargetNode);
-   * touchNode also records 'recently studied / study count' here — opening a
-   * knowledge point is the single entry for both. Local file tabs do not touch
-   * the node: it belongs to no goal, and the conversation panel keeps talking
-   * about the previous node.
-   *
-   * Lands in the **focus slot** (see groups's openInGroup): that slot is where
-   * the user last clicked; 'open a new document' should land in the slot they
-   * are currently looking at; if already open in another slot, switch there
-   * instead of opening a second copy.
+   * Three tab kinds share one path (node document, node note, local file). The tab only records
+   * what it points at (TabRef); whether that still exists is judged here, so a deleted node opens
+   * nothing instead of a blank tab. Node tabs retarget the current node and record study activity;
+   * file tabs do not touch the node. Lands in the **focus slot**, or switches to the slot where it
+   * is already open rather than opening a second copy.
    */
   const openTab = useCallback(
     (targetRef: TabRef, preferredView?: DocView, opts?: { activity?: boolean }) => {
@@ -736,22 +693,11 @@ export function useTabOpening({
   )
 
   /**
-   * Click a **goal node** in the explorer: switch to its goal tab group,
-   * landing by default on the 'agent' tab.
+   * Clicking a **goal node** in the explorer: switch to its goal tab group, landing on 'agent'.
    *
-   * Original requirement: 'the explorer's goal node text used to click-open the
-   * teaching document; refactored to click-create a tab group'; now add one more:
-   * 'each time the tab group opens, activate the agent tab by default'. So here
-   * we no longer force landing on the outline; after the goal group opens it
-   * shows the agent entry; the structure tab stays in the left fixed region and
-   * can be clicked back anytime.
-   *
-   * Two concrete things:
-   * 1. Move the 'current goal' to it (one retargetNode path; the conversation
-   *    panel / agent tab align along);
-   * 2. Switch the document area to its set of tabs and activate that group's
-   *    agent tab (see goalTabGroup's preferAgent) — the goal's own tabs are
-   *    still there under this goal, visible as-is when switching back.
+   * Moves the 'current goal' (one retargetNode path; the conversation panel follows), then
+   * switches the document area to that group and activates its agent tab. The goal's own tabs
+   * stay open underneath, visible as-is when switching back.
    */
   const openGoalGroup = useCallback(
     (targetId: string) => {
@@ -898,22 +844,11 @@ export function useTabOpening({
   )
 
   /**
-   * Open a browser tab **owned by an agent**.
-   *
-   * Same tab entity as openWebTab (same TabRef / WebTabLayer / TabBar); the
-   * only differences:
-   * - ref carries `owner:'agent' + agentId`, webview persists
-   *   `persist:agent-{agentId}` (see WebPage);
-   * - same agent + same URL reuses one, no duplicate opening;
-   * - landing: the current focus slot is on the agent page → first switch the
-   *   tab bar to side-pane form (openAgentPane), the right column body is this
-   *   web page; not on the agent page → land **quietly** in the tab bar, do not
-   *   touch activation, do not grab focus; the user still reading the document
-   *   keeps reading.
-   *
-   * Ownership uses PUBLIC_OWNER: browser scope is split by agent and must not be
-   * filtered out by 'goal' — otherwise switching goal makes this tab disappear
-   * from the bar, and browser.* cannot get a persistent guest either.
+   * Open a browser tab **owned by an agent**: same tab entity as openWebTab, except the ref
+   * carries `owner:'agent' + agentId` and the webview persists `persist:agent-{agentId}`; the same
+   * agent + URL reuses one tab. When focus is already on the agent page the tab bar switches to
+   * side-pane form; otherwise it lands **quietly** without stealing focus. Ownership uses
+   * PUBLIC_OWNER so the 'goal' filter never hides it.
    */
   const openAgentWebTab = useCallback(
     (agentId: string, url: string): { tabId: string; revealed: boolean } => {

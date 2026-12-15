@@ -1,11 +1,7 @@
 /**
- * Group chat panel: only the conversation list, no thought layer, no single-work process.
- *
- * Group chat flow lives in groupChat (users/{uid}/group-chat.json); an explicit @ of an agent
- * in the body delivers to the named role; without an @, the "who to assign" question is asked
- * quietly above the input box first, and after 3 seconds with no pick the message goes to the
- * background group-message scheduling agent to decide — it is no longer defaulted to the
- * assistant turtle.
+ * Group chat panel: conversation list only, no thought layer, no per-work process. An explicit @
+ * in the body delivers to that role; without one the panel asks who to assign above the input and
+ * after 3s hands the message to the background group-message scheduler.
  */
 import {
   Fragment,
