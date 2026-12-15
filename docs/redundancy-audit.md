@@ -3,13 +3,18 @@
 > 对象：`src/` `electron/` `shared/`（1,352 个 `.ts/.tsx/.css`，275,139 行；口径与 `scripts/checkFileSize.mjs` 一致）
 > 方法：从真实入口（`index.html` → `src/main.tsx`、`electron/main.ts`、`electron/preload.ts`、构建脚本入口）做 import 图可达性分析，再用「模块说明符命中 + 导出符号外部引用数」二次核对，避免把路径字符串动态加载的文件误判为死代码。
 
-## 一、结论：本次删掉 22 个文件、3,520 行
+## 一、结论：本次删掉 27 个文件、5,447 行
 
 可删的判据是三条同时成立：没有任何文件 import 它（入度 0）、它导出的符号在别的文件里出现 0 次、文件没有未提交改动（可随时 `git restore` 回来）。
 
 | 文件 | 行 | 为什么是死的 |
 | --- | --- | --- |
 | `src/components/learn/GoalParticles.tsx` | 669 | 入度 0，`GoalParticles` 全仓 0 引用 |
+| `src/components/learn/explorer/RowMenu.tsx` | 553 | 老知识树的右键菜单，只被同样死掉的行组件引用 |
+| `src/components/learn/explorer/WorkspaceRow.tsx` | 496 | 老知识树的「工作区」目录行，入口已换成 `resource-explorer/` |
+| `src/components/learn/explorer/NodeRow.tsx` | 474 | 老知识树的节点行，入口已换成 `resource-explorer/` |
+| `src/components/learn/explorer/DocRow.tsx` | 331 | 老知识树的文档行（`DocRow`/`NoteRenameRow`/`ExamList`），只被 `NodeRow`/`WorkspaceRow` 引用；随文件一并丢弃的那行「试卷副本 → 作答记录」文案改动见下方说明 |
+| `src/components/learn/explorer/useTreeExpand.ts` | 78 | 老知识树的展开状态，随树一起下线 |
 | `src/learn/webDocs.ts` | 290 | 与 `learn/webSearch.ts` 的 `fetchForAgent` 重名双实现；实际接线走 `webSearch` + `learn/web/browserOps` |
 | `src/components/learn/agent-team/MarkdownSyntaxViewer.tsx` | 298 | 只被同样死掉的 `AgentPromptSectionsView` 引用 |
 | `src/components/learn/agent-team/AgentPromptSectionsView.tsx` | 272 | 入度 0，设置页已换成 `AgentSettingsView` 的实现 |
@@ -25,15 +30,16 @@
 | `src/lib/userActivity.ts` | 28 | 入度 0，空闲判定改在 `agent/sandbox/limits.ts` |
 | `src/lib/migration/_legacy/types/*`（8 个文件） | 1,264 | 只被 `_legacy` 内部 `import type ... from '../types'` 引用，而该目录**没有 `index.ts`**，说明符根本解析不到；引用方全带 `@ts-nocheck`，于是编译期也从不检查 |
 
-合计 22 个文件 / 3,520 行，`src` 从 250,054 行 / 1,226 个文件降到 **246,534 行 / 1,204 个文件**（−1.4%）。
+合计 27 个文件，`src` 从 250,054 行 / 1,226 个文件降到 **244,607 行 / 1,199 个文件**（−5,447 行，−2.2%）。
 
-安全网：`npm run build` ✓、`tsc -b --force` ✓、`npm run size:check` ✓、`npm run lint` 0 error / 307 warning。单测 3,236 条里 19 条失败，全部落在划词菜单与注解浮层（`shared/selectionMenuDefs.ts`、`shared/annotationTipDefs.ts`、`shared/webMarks.ts` 这三个文件当前有未提交改动），与本次删除无关。
+安全网：`npm run build` ✓、`tsc -b --force` ✓、`npm run size:check` ✓、`npm run lint` 0 error / 304 warning。单测 3,236 条里 19 条失败，与清理前完全同一批，全部落在划词菜单与注解浮层（`shared/selectionMenuDefs.ts`、`shared/annotationTipDefs.ts`、`shared/webMarks.ts` 这三个文件当前有未提交改动），与本次删除无关。
 
-## 二、刻意没动的三块（需要你拍板）
+## 二、刻意没动的两块（需要你拍板）
 
-1. **老知识树 5 个文件 / 1,932 行**：`explorer/` 下的 `RowMenu.tsx`(553)、`WorkspaceRow.tsx`(496)、`NodeRow.tsx`(474)、`DocRow.tsx`(331)、`useTreeExpand.ts`(78)。它们只互相引用，入口是 `sections.tsx` + `Folder.tsx` 这套新实现——但 `DocRow.tsx` 当前有未提交改动（12-15 14:40），删了会吞掉你手上的活，所以整块留给你确认。
-2. **`learn/ops/` 3 个文件 / 294 行**：`host.ts`、`work.ts`、`workflow.ts` 的 `createHostOps` / `createWorkOps` / `createWorkflowOps` 全仓 0 引用，但都是 12-12～12-14 刚写的，看起来是没接完线的重构；同目录 `assemble.ts`/`chat.ts`/`exam.ts` 是活的，删掉会打断在途改动。
-3. **`src/learn/ai/executeGuide.ts`（55 行）**：同样是 0 引用，但 `docs/architecture.md`、`docs/sandbox-api.md`、`docs/prompt-modules.md` 三处把它当作「API 用法说明的唯一落点」在指路，删文件会让文档指空。要么补接线，要么连文档一起改。
+1. **`learn/ops/` 3 个文件 / 294 行**：`host.ts`、`work.ts`、`workflow.ts` 的 `createHostOps` / `createWorkOps` / `createWorkflowOps` 全仓 0 引用，但都是 12-12～12-14 刚写的，看起来是没接完线的重构；同目录 `assemble.ts`/`chat.ts`/`exam.ts` 是活的，删掉会打断在途改动。
+2. **`src/learn/ai/executeGuide.ts`（55 行）**：同样是 0 引用，但 `docs/architecture.md`、`docs/sandbox-api.md`、`docs/prompt-modules.md` 三处把它当作「API 用法说明的唯一落点」在指路，删文件会让文档指空。要么补接线，要么连文档一起改。
+
+> 老知识树那 5 个文件已按用户确认删除。`DocRow.tsx` 里那行未提交的文案改动（「打开这一次的试卷副本」→「打开这一次的作答记录」）随文件一起丢弃——它落在死代码里，界面上本来也不生效；同一句话的英文 key 仍留在 `src/i18n/en/learn-views.ts:174`，若将来要改这条文案，记得连 key 一起改。
 
 ## 三、还没清的四类系统性冗余
 
@@ -72,7 +78,7 @@
 
 ## 四、建议的处理顺序
 
-1. 先确认第二节三块去留（尤其是 `explorer/` 那 1,932 行，删完这一块死代码就基本清空）。
+1. 先确认第二节两块去留（`learn/ops/` 的在途重构、`executeGuide.ts` 与三份文档的关系）。死文件这一层已经清完，剩下的都是**有活的引用方、只是接错线或没接线**。
 2. 再单独提一个机械 PR 做「去多余 export」，只跑 `tsc -b` + `lint` + `build` 验收，不看逻辑。
 3. `LearnWorkspace` 单独一轮拆分，按域切（页签 / 拖拽 / 面板 / 保存），每步跑 `npm run build` + `size:check`。
 4. 重复实现按「迁移三件套 → 两个 XML → 插件 API」顺序收，每次只收一处并跑对应测试。
