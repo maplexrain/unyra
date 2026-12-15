@@ -1,99 +1,100 @@
 /**
- * 这个文件负责什么：IPC 契约的**自动更新**通道组——更新策略、阶段、失败归类与状态
- * （见 electron/update.ts）。
- * 原先与其它组同写在 shared/ipc.ts，按通道组拆到这里；形状逐字未动，
- * 对外一律经门面 shared/ipc.ts 原样转出，调用方 import 路径不变。
+ * This file owns the IPC contract for the **auto-update** channel group: policy, phase, failure
+ * classification and state (see electron/update.ts).
+ *
+ * It was split out of shared/ipc.ts by channel group. Shapes are unchanged and everything is
+ * re-exported verbatim through the shared/ipc.ts facade, so callers keep their import paths.
  */
 
-/* ---------- 自动更新 ---------- */
+/* ---------- Auto update ---------- */
 
 /**
- * 更新策略（通道）：这个客户端按哪一档接收新版本。
+ * Update policy: which track this client follows.
  *
- * - stable 正式版：只收正式发行版（版本号 vX.Y.Z），最稳，节奏慢；
- * - beta 尝鲜版：正式版与尝鲜版（vX.Y.Z-beta.N）都收，新功能来得快、可能不稳。
+ * - stable: release builds only (vX.Y.Z), the slowest and safest track;
+ * - beta: release and prerelease builds (vX.Y.Z-beta.N), newer features, possibly less stable.
  *
- * 落在全局设置（appdata 的 global.yaml，跟机器走）；真正决定取哪个版本的是
- * 主进程的 autoUpdater.allowPrerelease（见 electron/update.ts），
- * 渲染层只负责选择与展示。
+ * Stored in global settings (global.yaml under appdata; machine-scoped). What actually picks the
+ * version is autoUpdater.allowPrerelease in the main process (see electron/update.ts); the renderer
+ * only chooses and displays.
  *
- * 谁在用：主进程 electron/update.ts 与 electron/storage/settings.ts、
- * preload 的 update.*，渲染层 src/lib/update.ts 与 src/components/settings/UpdatePanel.tsx。
+ * Used by: electron/update.ts, electron/storage/settings.ts, preload's update.*, src/lib/update.ts
+ * and src/components/settings/UpdatePanel.tsx.
  */
 export type UpdateChannel = 'stable' | 'beta'
 
 /**
- * 自动更新处在哪一档。判定、联网、下载全在主进程（见 electron/update.ts）；
- * 渲染层只做两件事：把它推过来的状态画出来、在用户点了之后说一声「装」。
+ * Which phase auto-update is in. Deciding, networking and downloading all happen in the main
+ * process (see electron/update.ts); the renderer only draws the state it is handed and says
+ * 'install' after the user clicks.
  *
- * 同样的理由：这里是渲染层，能打开开发者工具改，
- * 所以「有没有新版本」「能不能装」一律以主进程的结论为准。
+ * Same reasoning as elsewhere: this is the renderer, where devtools can rewrite anything, so
+ * 'is there a new version' and 'can it be installed' always come from the main process.
  *
- * 谁在用：主进程 electron/update.ts、preload 的 update.*，
- * 渲染层 src/lib/update.ts 与 src/components/settings/UpdatePanel.tsx。
+ * Used by: electron/update.ts, preload's update.*, src/lib/update.ts and
+ * src/components/settings/UpdatePanel.tsx.
  */
 export type UpdatePhase =
-  /** 这个构建不参与自动更新（开发运行、非 Windows）——界面什么都不该显示 */
+  /** This build does not participate in auto-update (dev run, non-Windows) — the UI should show nothing */
   | 'disabled'
-  /** 还没查过，或已是最新 */
+  /** Not checked yet, or already up to date */
   | 'idle'
   | 'checking'
-  /** 查到了新版本，但还没开始下（关掉「自动检查更新」时才会停在这一档） */
+  /** A new version was found but the download has not started (only when 'check automatically' is off) */
   | 'available'
-  /** 后台下载中：顶栏不显示任何东西，进度在设置 → 更新里 */
+  /** Downloading in the background: the top bar shows nothing, progress lives in Settings → Update */
   | 'downloading'
-  /** 下载完成，等用户点 */
+  /** Download finished, waiting for the user to click */
   | 'ready'
   | 'installing'
-  /** 出错了。只影响这次更新，当前版本照常用 */
+  /** Something failed. Only this update is affected; the current version keeps working */
   | 'error'
 
-/** 失败归类；中文说法见 lib/update.ts 的 updateFailText。
- *  谁在用：主进程 electron/update.ts、preload 的 update.*，
- *  渲染层 src/lib/update.ts。 */
+/** Failure classification; user-facing wording lives in updateFailText in lib/update.ts.
+ *  Used by: electron/update.ts, preload's update.*, and src/lib/update.ts. */
 export type UpdateFail =
-  /** 连不上 GitHub（DNS/超时/连接被断） */
+  /** Cannot reach GitHub (DNS / timeout / connection dropped) */
   | 'network'
-  /** 发布仓库里还没有正式发行版 */
+  /** The release repository has no release build yet */
   | 'no-release'
-  /** 有发行版，但缺更新元数据（latest.yml） */
+  /** A release exists but its update metadata (latest.yml) is missing */
   | 'not-found'
-  /** 下载回来的包哈希对不上 */
+  /** The downloaded package hash does not match */
   | 'checksum'
   | 'download'
   | 'install'
   | 'http'
   | 'unknown'
 
-/** 自动更新的一份状态：查没查到、下没下完、能不能装。
- *  谁在用：主进程 electron/update.ts 的 update:state、preload 的 update.*，
- *  渲染层 src/lib/update.ts 与 src/components/settings/UpdatePanel.tsx。 */
+/** One auto-update state snapshot: found, downloaded, installable.
+ *  Used by: update:state in electron/update.ts, preload's update.*, src/lib/update.ts and
+ *  src/components/settings/UpdatePanel.tsx. */
 export interface UpdateState {
   phase: UpdatePhase
-  /** 当前运行的版本 */
+  /** Version currently running */
   current: string
-  /** 发现的新版本 */
+  /** New version that was found */
   version?: string
-  /** 发布标题 */
+  /** Release title */
   releaseName?: string
-  /** 更新说明（HTML，来自 GitHub Release 正文）——渲染前必须消毒 */
+  /** Release notes (HTML from the GitHub Release body) — must be sanitized before rendering */
   notes?: string
-  /** 安装包文件名（界面要显示「下的是哪个包」） */
+  /** Installer filename (the UI shows which package is being downloaded) */
   fileName?: string
-  /** 安装包体积（字节） */
+  /** Installer size in bytes */
   size?: number
-  /** 已下载字节 */
+  /** Bytes downloaded so far */
   transferred?: number
-  /** 下载速度（字节/秒） */
+  /** Download speed in bytes per second */
   bytesPerSecond?: number
-  /** 下载进度 0-100 */
+  /** Download progress 0-100 */
   percent?: number
   reason?: UpdateFail
-  /** 失败的原始信息 */
+  /** Raw failure message */
   detail?: string
-  /** 发布页地址 */
+  /** Release page URL */
   releaseUrl?: string
-  /** 最近一次检查结束的时间 */
+  /** When the last check finished */
   checkedAt?: number
 }
 

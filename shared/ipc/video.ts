@@ -1,38 +1,41 @@
 /**
- * 这个文件负责什么：IPC 契约的**视频学习（实验）**通道组——video:fetch 与
- * video:openStream 的返回（见 electron/video-net.ts）。
- * 原先与其它组同写在 shared/ipc.ts，按通道组拆到这里；形状逐字未动，
- * 对外一律经门面 shared/ipc.ts 原样转出，调用方 import 路径不变。
+ * This file owns the IPC contract for the **video learning (experimental)** channel group: results of
+ * video:fetch and video:openStream (see electron/video-net.ts).
+ *
+ * It was split out of shared/ipc.ts by channel group. Shapes are unchanged and everything is
+ * re-exported verbatim through the shared/ipc.ts facade, so callers keep their import paths.
  */
 
-/* ---------- 视频学习（实验） ---------- */
+/* ---------- Video learning (experimental) ---------- */
 
 /**
- * video:fetch 的返回：主进程替来源插件发的一次 API 请求（只读 GET）。
+ * video:fetch result: one read-only GET issued by the main process on behalf of a source plugin.
  *
- * 与 web:fetch 的差别：允许插件声明 Referer / Cookie 等请求头——平台 API 大多有
- * 防盗链校验，不带就回 403。这也正是它必须**独立成频道**的原因：web:fetch 的三条
- * 自我约束（不带凭据）是给「agent 写的代码」设的，来源插件是用户自己装的，
- * 信任级别不同。体积与时间仍有硬上限（见 electron/video-net）。
+ * How it differs from web:fetch: the plugin may declare Referer / Cookie headers, because most
+ * platform APIs reject requests without them (403). That is exactly why it is a **separate
+ * channel**: web:fetch's three self-imposed limits (no credentials) exist for code the agent
+ * writes, while a source plugin is installed by the user and carries a different trust level.
+ * Size and time limits still apply (see electron/video-net).
  *
- * 谁在用：主进程 electron/video-net.ts（video:fetch），preload 的 video.fetch，
- * 渲染层 src/video/registry（插件的 ctx.fetch）。
+ * Used by: electron/video-net.ts (video:fetch), preload's video.fetch, and src/video/registry
+ * (a plugin's ctx.fetch).
  */
 export type VideoApiFetchResult =
   | { ok: true; status: number; finalUrl: string; body: string }
   | { ok: false; error: string }
 
 /**
- * video:openStream 的返回：媒体流的**中转地址**。
+ * video:openStream result: the **relay URL** of a media stream.
  *
- * 渲染层把插件给的流地址与请求头登记到主进程，换回一条
- * `media-relay://<id>/stream?u=<encoded>` 形式的中转 URL——`<video>` 元素改不了
- * 请求头，而平台 CDN 校验 Referer，必须由主进程的协议处理器（见
- * electron/media-relay.ts）注入后转发。**流地址有时效**（平台签名几小时过期），
- * 所以这个登记是「每次播放前调用」的：URL 永不落盘，转录缓存里只存媒体 id。
+ * The renderer registers the plugin's stream URL and headers with the main process and gets back a
+ * `media-relay://<id>/stream?u=<encoded>` relay URL. A `<video>` element cannot set request
+ * headers while platform CDNs check Referer, so the main process's protocol handler (see
+ * electron/media-relay.ts) injects them and forwards. **Stream URLs expire** (platform signatures
+ * last a few hours), so registration happens before every playback: the URL is never persisted and
+ * the transcript cache stores only the media id.
  *
- * 谁在用：主进程 electron/video-net.ts（video:openStream），preload 的 video.openStream，
- * 渲染层 src/components/video/VideoStudyTab。
+ * Used by: electron/video-net.ts (video:openStream), preload's video.openStream, and
+ * src/components/video/VideoStudyTab.
  */
 export type VideoStreamOpenResult =
   | { ok: true; relayUrl: string }

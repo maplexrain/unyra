@@ -1,29 +1,30 @@
 /**
- * 这个文件负责什么：IPC 契约的**插件目录（{root}/plugins/）**通道组。
+ * This file owns the IPC contract for the **plugin directory ({root}/plugins/)** channel group.
  *
- * 2026-12 起插件从单文件改成目录：
+ * Since 2026-12 a plugin is a directory rather than a single file:
  *   plugins/{uuid}/
  *     manifest.json
  *     main.{js|jsx|ts|tsx}
- *     src/                     可选的模块目录（任意层级）
- *     unyra.d.ts               宿主 API 类型声明（可从设置页重建）
+ *     src/                     optional module directory (any depth)
+ *     unyra.d.ts               host API type declarations (rebuildable from settings)
  *     cover.{png|jpg|jpeg|webp|svg}
  *     assets/
  *     data.jsonl
- *     kv.json                  键值小存储（pluginExtras 通道）
+ *     kv.json                  small key/value store (pluginExtras channel)
  *
- * 主进程只做目录扫描、源码递送（入口 + 它用得到的源码文件）、封面读取、
- * 启用清单、data.jsonl 与 kv.json 读写；插件代码在渲染层编译执行
- * （见 src/lib/plugins.ts）。
+ * The main process only scans the directory, serves source (the entry plus the sources it imports),
+ * reads covers, and reads/writes the enabled list, data.jsonl and kv.json. Plugin code is compiled
+ * and executed in the renderer (see src/lib/plugins.ts).
  */
 
 /**
- * 插件可以声明的权限。它目前是**产品边界**而不是硬沙箱：插件仍与应用同渲染
- * 上下文（见 docs/plugins.md「权限」），但新 API 会按声明放行，未声明的调用
- * 当场抛错，至少让「插件偷偷用了什么」在 manifest 里可见。
+ * Permissions a plugin may declare. Today this is a **product boundary, not a sandbox**: plugins
+ * still share the renderer context with the app (see the permissions section of docs/plugins.md),
+ * but newer APIs are gated on the declaration and undeclared calls throw on the spot. At least
+ * 'what the plugin quietly uses' becomes visible in the manifest.
  *
- * 这里是唯一真源：主进程的 manifest 白名单也用它，避免两边各写一份、新权限
- * 声明了却被主进程当未知项丢掉。
+ * This list is the single source of truth: the main process reuses it for the manifest whitelist,
+ * so the two sides cannot drift and leave a newly declared permission dropped as unknown.
  */
 export const PLUGIN_PERMISSIONS = [
   'network',
@@ -39,113 +40,114 @@ export const PLUGIN_PERMISSIONS = [
 export type PluginPermission = (typeof PLUGIN_PERMISSIONS)[number]
 
 export interface PluginManifest {
-  /** 给人看的名字；缺省用目录名（uuid） */
+  /** Human-readable name; defaults to the directory name (uuid) */
   name?: string
   version?: string
   description?: string
   author?: string
-  /** 可选入口文件名；缺省自动找 main.tsx / main.ts / main.jsx / main.js */
+  /** Optional entry filename; defaults to the first of main.tsx / main.ts / main.jsx / main.js */
   main?: string
   /**
-   * 插件要求的宿主 API 大版本（如 "2"）。缺省按兼容处理；大于宿主当前版本时
-   * 装载失败，提示用户升级应用，而不是跑到一半才发现 API 不存在。
-   */
+   * Major version of the host API the plugin requires (e.g. '2'). Missing means compatible; a
+   * requirement above the host's current version fails at load time and tells the user to update,
+   * instead of discovering a missing API halfway through.
+     */
   apiVersion?: string
-  /** 额外的运行时权限；未声明时相应 API 不可用（见 PluginPermission） */
+  /** Extra runtime permissions; undeclared means the matching API is unavailable (see PluginPermission) */
   permissions?: PluginPermission[]
 }
 
-/** 插件目录里的一个插件目录。 */
+/** One plugin directory inside the plugin root. */
 export interface PluginEntry {
-  /** 目录名，也是插件唯一标识（uuid） */
+  /** Directory name, also the plugin's unique id (uuid) */
   id: string
-  /** 绝对目录路径（设置页展示与「在文件管理器里打开」用） */
+  /** Absolute directory path (shown in settings and used by 'open in file manager') */
   dir: string
-  /** manifest.json 的解析结果；文件缺失 / 坏掉时为空对象 */
+  /** Parsed manifest.json; empty object when the file is missing or broken */
   manifest: PluginManifest
-  /** 展示名：manifest.name 或 uuid */
+  /** Display name: manifest.name or the uuid */
   name: string
   version?: string
   description?: string
   author?: string
-  /** 入口文件名（相对插件目录）；没有可用入口时是 null */
+  /** Entry filename (relative to the plugin directory); null when no usable entry exists */
   main: string | null
-  /** manifest 声明的 API 大版本；缺省为空（按兼容处理） */
+  /** Major API version declared by the manifest; empty means 'treat as compatible' */
   apiVersion?: string
-  /** manifest 声明的运行时权限（只保留已知项；旧条目可能没有这个字段） */
+  /** Runtime permissions declared by the manifest (known ones only; older entries may lack the field) */
   permissions?: PluginPermission[]
-  /** 封面 data URL（cover.*，读不到就没有） */
+  /** Cover data URL (cover.*; absent when unreadable) */
   cover?: string
-  /** 入口文件的字节数 */
+  /** Size of the entry file in bytes */
   bytes: number
-  /** 入口文件的修改时间（毫秒时间戳） */
+  /** Entry file modification time (ms timestamp) */
   mtime: number
   enabled: boolean
-  /** 目录结构问题（缺入口、manifest 坏掉……）；有它时这一行不该被启用 */
+  /** Structural problems (missing entry, broken manifest …); when set, this row must not be enabled */
   error?: string
 }
 
-/** 列出插件目录的结果。 */
+/** Result of listing the plugin directory. */
 export type PluginListResult =
   | { ok: true; dir: string; entries: PluginEntry[] }
   | { ok: false; error: string }
 
-/** 插件源码里的一个文件（path 是相对插件目录的正斜杠路径）。 */
+/** One file of plugin source (path is a forward-slash path relative to the plugin directory). */
 export interface PluginSourceFile {
   path: string
   content: string
 }
 
 /**
- * 读一个插件源码的结果。
+ * Result of reading plugin source.
  *
- * `content` 是入口文件，保留给老调用方；`files` 是入口 + 它 import 的模块
- * （含 .json 数据模块）。渲染层按相对路径解析 import，所以插件可以拆成
- * 多文件、多目录。
+ * `content` is the entry file, kept for older callers; `files` is the entry plus every module it
+ * imports (including .json data modules). The renderer resolves imports by relative path, so a
+ * plugin can span multiple files and directories.
  */
 export type PluginSourceResult =
   | { ok: true; content: string; files: PluginSourceFile[] }
   | { ok: false; error: string }
 
-/** plugins/{uuid}/data.jsonl 的读取结果：一行一个 JSON 值。 */
+/** Result of reading plugins/{uuid}/data.jsonl: one JSON value per line. */
 export type PluginDataResult = { ok: true; values: unknown[] } | { ok: false; error: string }
 
-/** 脚手架创建结果。 */
+/** Result of scaffolding a plugin. */
 export type PluginCreateResult =
   | { ok: true; id: string; dir: string }
   | { ok: false; error: string }
 
-/** 把内置的 unyra.d.ts 模板写到插件目录。 */
+/** Write the built-in unyra.d.ts template into the plugin directory. */
 export type PluginWriteTypesResult =
   | { ok: true; path: string }
   | { ok: false; error: string }
 
-/** 插件 package.json 里的一条 npm script。 */
+/** One npm script from the plugin's package.json. */
 export interface PluginScript {
   name: string
   command: string
 }
 
-/** 插件详情页需要的本机工具与 package.json 环境。 */
+/** Local tooling and package.json environment the plugin detail page needs. */
 export interface PluginEnvironment {
   node: { available: boolean; version?: string; error?: string }
   npm: { available: boolean; version?: string; error?: string }
-  /** 插件目录里是否已有 node_modules；没有就先显示「安装依赖」 */
+  /** Whether node_modules exists in the plugin directory; if not, show 'install dependencies' first */
   nodeModules: boolean
   packageJson: { exists: boolean; path: string; scripts: PluginScript[]; error?: string }
 }
 
 export type PluginEnvironmentResult = { ok: true; env: PluginEnvironment } | { ok: false; error: string }
 
-/** 外部 .uxt 拖入后的安装结果；默认安装但不启用。 */
+/** Result of installing a dropped .uxt; installed but disabled by default. */
 export type PluginInstallResult =
   | { ok: true; id: string; name: string; dir: string; enabled: false }
   | { ok: false; error: string }
 
-/** 删除插件目录的结果。 */
+/** Result of deleting the plugin directory. */
 export type PluginDeleteResult = { ok: true } | { ok: false; error: string }
 
-/** 一键执行 npm script 的结果；output 已截断，供详情页展示。 */
+/** Result of running one npm script; output is truncated for the detail page. */
 export interface PluginScriptRunResult {
   ok: boolean
   code: number
@@ -153,7 +155,7 @@ export interface PluginScriptRunResult {
   error?: string
 }
 
-/** `unyra.WebView` 读到的 Cookie（只来自该插件自己的 persist:plugin-uuid 分区）。 */
+/** Cookies read by `unyra.WebView` (only from the plugin's own persist:plugin-uuid partition). */
 export interface PluginWebViewCookie {
   name: string
   value: string
@@ -170,24 +172,24 @@ export type PluginWebViewCookiesResult =
   | { ok: true; cookies: PluginWebViewCookie[] }
   | { ok: false; error: string }
 
-/* ---------- 插件 KV（plugins/{uuid}/kv.json） ---------- */
+/* ---------- Plugin KV (plugins/{uuid}/kv.json) ---------- */
 
-/** 读一个键；value 不做 JSON 之外的类型承诺（只可能是 JSON 可序列化的值） */
+/** Read one key; value promises nothing beyond JSON (only JSON-serializable values are possible) */
 export type PluginKvGetResult = { ok: true; value?: unknown } | { ok: false; error: string }
 export type PluginKvKeysResult = { ok: true; keys: string[] } | { ok: false; error: string }
 
-/* ---------- 插件通用 HTTP（plugins:http） ---------- */
+/* ---------- Plugin HTTP (plugins:http) ---------- */
 
 export type PluginHttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD'
 
 export interface PluginHttpRequest {
   url: string
   method?: PluginHttpMethod
-  /** 请求头；主进程会丢弃 hop-by-hop 头（host / content-length 等） */
+  /** Request headers; hop-by-hop headers (host / content-length etc.) are dropped by the main process */
   headers?: Record<string, string>
-  /** 文本请求体；上限 1 MB */
+  /** Text request body; 1 MB limit */
   body?: string
-  /** 超时毫秒，默认 20 秒，范围 1–60 秒 */
+  /** Timeout in ms, default 20s, range 1–60s */
   timeoutMs?: number
 }
 
@@ -195,9 +197,9 @@ export type PluginHttpResult =
   | { ok: true; status: number; finalUrl: string; body: string; truncated?: boolean }
   | { ok: false; error: string }
 
-/* ---------- 插件文件（plugins/{uuid}/files/ 与用户选择的句柄） ---------- */
+/* ---------- Plugin files (plugins/{uuid}/files/ and user-picked handles) ---------- */
 
-/** 插件私有文件目录里的一个条目；path 是相对 files/ 的正斜杠路径。 */
+/** One entry in the plugin's private file directory; path is a forward-slash path relative to files/. */
 export interface PluginFileEntry {
   name: string
   path: string
@@ -206,17 +208,17 @@ export interface PluginFileEntry {
   mtime: number
 }
 
-/** files.pick / files.save 的原生对话框参数。 */
+/** Native dialog parameters for files.pick / files.save. */
 export interface PluginFilePickerOptions {
   mode?: 'open' | 'save'
   title?: string
-  /** 保存对话框里的默认文件名 */
+  /** Default filename in the save dialog */
   defaultName?: string
   multiple?: boolean
   filters?: Array<{ name: string; extensions: string[] }>
 }
 
-/** 用户通过系统对话框选中的一个文件；token 是主进程里的能力句柄，不是路径。 */
+/** A file the user picked through the system dialog; token is a capability handle in the main process, not a path. */
 export interface PluginFileHandleInfo {
   token: string
   name: string

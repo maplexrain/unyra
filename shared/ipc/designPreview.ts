@@ -1,4 +1,4 @@
-/** 设计预览内置 HTTP 服务的状态（主进程 → 渲染层）。 */
+/** Status of the built-in design-preview HTTP server (main process → renderer). */
 export interface DesignPreviewStatus {
   running: boolean
   port: number

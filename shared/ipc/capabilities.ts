@@ -1,23 +1,26 @@
 /**
- * 这个文件负责什么：IPC 契约的**模型能力**通道组——TTS（文字转语音）/ STT（语音转文字）/
- * OCR（文字识别）三个能力经「设置 → 模型 → 能力接入」配置后的识别/合成请求，
- * 通用 KV 结果缓存，以及 Files API 的四个端点（见 electron/capabilities/）。
+ * This file owns the IPC contract for the **model capabilities** channel group: TTS, STT and OCR
+ * requests once configured under Settings → Models → Capabilities, the generic KV result cache,
+ * and the four Files API endpoints (see electron/capabilities/).
  *
- * 原先这三个能力由内置插件提供（本地模型下载 + 端侧推理），2026-11-14 迁到模型体系：
- * 接入方式有 DeepSeek 官方（复用提供商 API Key，与网络搜索同源）、本地适配器
- * （用户自架 OpenAI 兼容服务），以及 PaddleOCR-VL-1.8（模型和 llama.cpp 运行时
- * 按需下载到用户目录，应用自动拉起本地服务）。应用不把模型打进安装包。
+ * These capabilities used to be built-in plugins (local model download + on-device inference).
+ * On 2026-11-14 they moved into the model system. A capability can be served three ways: DeepSeek
+ * official (reuses the provider API key, same source as web search), a local adapter (an
+ * OpenAI-compatible service the user runs), or PaddleOCR-VL-1.8 (model and llama.cpp runtime are
+ * downloaded on demand into the user directory and the app starts a local service). No model is
+ * ever bundled into the installer.
  *
- * 网络调用全部发生在主进程（或 WebUI 的自托管服务端）：渲染层 CSP 够不着外网，
- * multipart 表单与二进制音频也只有主进程发起来才省心。
- * 旧插件时代的 voice / tts 模型下载契约随旧推理栈一起退役；PaddleOCR-VL 模型
- * 下载与目录状态在下面的 paddle 段单列，不复用旧 ocr-models 口径。
+ * All network calls happen in the main process (or the WebUI's self-hosted server): the renderer
+ * CSP cannot reach the internet, and multipart forms plus binary audio are far easier to send from
+ * the main process. The old plugin-era voice / tts model-download contract retired together with
+ * the old inference stack; PaddleOCR-VL download and directory state are listed separately in the
+ * paddle section below and do not reuse the old ocr-models shape.
  */
 
-/* ---------- OCR 文字层的数据形状（原 shared/ipc/ocr.ts，逐字未动） ---------- */
+/* ---------- OCR text-layer shapes (formerly shared/ipc/ocr.ts, unchanged) ---------- */
 
 export interface OcrBBox {
-  /** 归一化坐标 0~1，相对于页面宽度与高度 */
+  /** Normalized 0–1 coordinates relative to page width and height */
   x: number
   y: number
   width: number
@@ -35,7 +38,7 @@ export interface OcrLineItem {
   bbox: OcrBBox
   words?: OcrWordItem[]
   confidence?: number
-  /** 盒已按画布墨迹吸附（Paddle Spotting）：字号按墨迹高度反推，不再当行盒用 */
+  /** The box was snapped to canvas ink (Paddle Spotting): font size is derived from ink height, so it is not a line box */
   inkBox?: boolean
 }
 
@@ -45,46 +48,48 @@ export interface OcrPageResult {
   fullText: string
   modelId: string
   createdAt: number
-  /** 识别服务的原始返回（含 grounding 标记原样）：挂贴对不上时用它诊断解析 */
+  /** Raw engine response (grounding markers kept verbatim): used to diagnose parse failures when a box will not stick */
   rawOcrText?: string
 }
 
-/* ---------- 引擎描述：能力调用走哪家 ---------- */
+/* ---------- Engine descriptor: which provider a capability call goes to ---------- */
 
-/** DeepSeek 官方：复用 DeepSeek 提供商的 API Key（与网络搜索同源），端点固定在 api.deepseek.com */
+/** DeepSeek official: reuses the DeepSeek provider API key (same source as web search); endpoint pinned to api.deepseek.com */
 export interface CapsDeepseekEngine {
   kind: 'deepseek'
   apiKey: string
 }
 
 /**
- * 本地适配器：用户自己架的 **OpenAI 兼容服务**。
- * 应用不内置任何模型与下载器——适配器契约只有三个端点：
- * - TTS：`POST {baseUrl}/audio/speech`，JSON `{ model?, input, voice?, response_format? }` → 音频二进制
- * - STT：`POST {baseUrl}/audio/transcriptions`，multipart `file`（16 位 PCM WAV）+ `model?` + `language?` → `{ text }`
- * - OCR：`POST {baseUrl}/chat/completions`，视觉对话（image_url 传 data URL）→ `choices[0].message.content` 即文本
+ * Local adapter: an **OpenAI-compatible service** the user runs themselves.
+ * The app ships no model and no downloader — the adapter contract is three endpoints:
+ * - TTS: `POST {baseUrl}/audio/speech`, JSON `{ model?, input, voice?, response_format? }` → audio bytes
+ * - STT: `POST {baseUrl}/audio/transcriptions`, multipart `file` (16-bit PCM WAV) + `model?` + `language?` → `{ text }`
+ * - OCR: `POST {baseUrl}/chat/completions`, vision chat (image_url as a data URL) → `choices[0].message.content` is the text
  */
 export interface CapsLocalEngine {
   kind: 'local'
   baseUrl: string
   apiKey?: string
   model?: string
-  /** 本地 TTS 的音色（OpenAI 兼容协议的 voice 字段，原样透传） */
+  /** Voice for local TTS (the OpenAI-compatible `voice` field, passed through as-is) */
   voice?: string
 }
 
 /**
- * 系统自带引擎（Windows.Media.Ocr，仅 Windows）：完全离线零费用，引擎输出视觉行
- * 且带词级包围盒；引擎语言跟随系统（无语言包时主进程返回明确错误）。
+ * OS built-in engine (Windows.Media.Ocr, Windows only): fully offline and free. It returns visual
+ * lines with word-level boxes; its language follows the system locale (without a language pack the
+ * main process returns an explicit error).
  */
 export interface CapsSystemEngine {
   kind: 'system'
 }
 
 /**
- * PaddleOCR-VL-1.8：用户选择目录后下载的本地 GGUF 模型。模型、llama.cpp 运行时
- * 都由应用下载到该目录并拉起本地 OpenAI 兼容服务；OCR 请求仍走标准
- * `/chat/completions`。modelDir 也随引擎传入，主进程可用它自动拉起服务。
+ * PaddleOCR-VL-1.8: a local GGUF model downloaded after the user picks a directory. The model and
+ * the llama.cpp runtime are downloaded into that directory and the app launches a local
+ * OpenAI-compatible service; OCR requests still go through the standard `/chat/completions`.
+ * modelDir travels with the engine so the main process can start the service on its own.
  */
 export interface CapsPaddleEngine {
   kind: 'paddle'
@@ -96,7 +101,7 @@ export interface CapsPaddleEngine {
 
 export type CapsEngine = CapsDeepseekEngine | CapsLocalEngine | CapsSystemEngine | CapsPaddleEngine
 
-/* ---------- PaddleOCR-VL 本地模型：目录、状态、下载进度 ---------- */
+/* ---------- PaddleOCR-VL local model: directory, status, download progress ---------- */
 
 export interface CapsPaddleFileStatus {
   name: string
@@ -107,7 +112,7 @@ export interface CapsPaddleFileStatus {
 
 export interface CapsPaddleRuntimeStatus {
   installed: boolean
-  /** 优先使用 Vulkan，失败/缺失时回落到 CPU */
+  /** Prefer Vulkan, fall back to CPU when it fails or is missing */
   kind?: 'vulkan' | 'cpu'
   version?: string
   path?: string
@@ -132,11 +137,12 @@ export interface CapsPaddleModelStatus {
   runtime: CapsPaddleRuntimeStatus
   service: CapsPaddleServiceStatus
   /**
-   * 当前后台下载任务。主进程全局只跑一份；设置页重新挂载 / 切走再回来时靠它
-   * 恢复进度与取消入口，不依赖发起下载的那个组件还活着。
-   */
+   * The download job currently running in the background. Only one runs per process; the settings
+   * page reads it to restore progress and the cancel entry after a remount, without depending on
+   * the component that started the download still being alive.
+     */
   download?: CapsPaddleProgress
-  /** 上一次后台下载失败的原因（只在同一目录下显示，取消不算失败） */
+  /** Why the last background download failed (shown only for the same directory; cancelling is not a failure) */
   downloadError?: string
 }
 
@@ -166,12 +172,12 @@ export interface CapsPaddleProgress {
   note?: string
 }
 
-/* ---------- OCR：一页一图，DeepSeek 端点 POST /v1/tools/ocr（multipart） ---------- */
+/* ---------- OCR: one page per image, DeepSeek endpoint POST /v1/tools/ocr (multipart) ---------- */
 
 export type CapsOcrPurpose = 'text_recognition' | 'rich_layout_recognition'
 
 export interface CapsOcrRequest {
-  /** 画布截图的 data URL（image/jpeg 等；主进程拆出字节再 multipart 上传） */
+  /** Canvas screenshot as a data URL (image/jpeg etc.; the main process extracts the bytes and uploads them as multipart) */
   imageDataUrl: string
   purpose: CapsOcrPurpose
   engine: CapsEngine
@@ -179,37 +185,37 @@ export interface CapsOcrRequest {
 
 export interface CapsOcrResult {
   ok: boolean
-  /** 整页识别文本（DeepSeek 返回的 pages[0].text 拼合）；system 路径为行文本拼合 */
+  /** Full-page recognized text (DeepSeek returns pages[0].text; the system path joins line texts) */
   text?: string
-  /** 系统自带路径：主进程直接产出行级结构（词级 bbox），渲染层不再解析 */
+  /** System engine path: the main process produces line-level structure (word-level bboxes) so the renderer does not parse */
   lines?: OcrLineItem[]
   error?: string
 }
 
-/* ---------- TTS：DeepSeek 端点 POST /v1/tools/tts（JSON，音频流式返回） ---------- */
+/* ---------- TTS: DeepSeek endpoint POST /v1/tools/tts (JSON, streamed audio) ---------- */
 
 export interface CapsTtsRequest {
   text: string
-  /** DeepSeek 音色（stella 女声 / tide 男声）；本地适配器透传 voice 字段 */
+  /** DeepSeek voices (stella = female, tide = male); the local adapter receives the raw `voice` field */
   voiceId?: string
   engine: CapsEngine
 }
 
 export interface CapsTtsResult {
   ok: boolean
-  /** 音频字节（wav）的 base64，渲染层还原成 data URL 交给播放器 */
+  /** Base64 of the audio bytes (wav); the renderer turns it into a data URL for the player */
   audioBase64?: string
   mime?: string
   error?: string
 }
 
-/* ---------- STT：DeepSeek 端点 POST /v1/tools/asr（multipart，16 位 PCM WAV） ---------- */
+/* ---------- STT: DeepSeek endpoint POST /v1/tools/asr (multipart, 16-bit PCM WAV) ---------- */
 
 export interface CapsSttRequest {
-  /** 16 kHz 单声道 PCM 采样（录音段裁剪后整段送解，与旧 voice:transcribe 同源） */
+  /** 16 kHz mono PCM samples (recorded segment trimmed, then sent whole — same source as the old voice:transcribe) */
   samples: Float32Array
   sampleRate: number
-  /** 识别语言提示（本地适配器透传给 /audio/transcriptions 的 language 字段；DeepSeek 无此参数，忽略） */
+  /** Language hint (passed to `language` on /audio/transcriptions by the local adapter; DeepSeek has no such parameter and ignores it) */
   language?: string
   engine: CapsEngine
 }
@@ -221,21 +227,22 @@ export interface CapsSttResult {
   error?: string
 }
 
-/* ---------- 通用 KV 结果缓存（收费能力的「别重复花钱」层） ---------- */
+/* ---------- Generic KV result cache (the 'do not pay twice' layer for metered capabilities) ---------- */
 
 /**
- * 缓存完全由渲染层记账（key 由调用方拼好：能力 + 引擎指纹 + 内容指纹），
- * 主进程只做「目录 + JSON 文件」的存取，并按总量清理最旧的条目。
- * OCR 页文本、TTS 音频（base64）、STT 段落文本都走这一条通道。
+ * The cache is accounted for entirely in the renderer (the caller builds the key: capability +
+ * engine fingerprint + content fingerprint). The main process only stores a directory of JSON
+ * files and evicts the oldest entries by total size. OCR page text, TTS audio (base64) and STT
+ * segment text all travel through this channel.
  */
 export type CapsCacheGetResult = { ok: true; value: unknown } | { ok: false; error?: string }
 export type CapsCacheSetResult = { ok: true } | { ok: false; error?: string }
 
-/* ---------- Files API（可选，按提供商高级配置开关） ---------- */
+/* ---------- Files API (optional, behind a provider advanced setting) ---------- */
 
 export type CapsFilePurpose = 'user_data' | 'text_recognition' | 'rich_layout_recognition'
 
-/** DeepSeek 的 file 对象（GET /files、POST /files 的 data 元素） */
+/** DeepSeek file object (the data element of GET /files and POST /files) */
 export interface CapsFileEntry {
   id: string
   object: string
@@ -247,11 +254,11 @@ export interface CapsFileEntry {
 }
 
 export interface CapsFilesCreateRequest {
-  /** 文件字节（base64；主进程解成 Buffer 再 multipart 上传） */
+  /** File bytes (base64; the main process decodes to a Buffer before the multipart upload) */
   dataBase64: string
   filename: string
   purpose: CapsFilePurpose
-  /** 过期秒数（3600–2592000）；不传永久有效 */
+  /** Expiry in seconds (3600–2592000); omitted means it never expires */
   expiresAfterSeconds?: number
   engine: CapsDeepseekEngine
 }
@@ -271,6 +278,6 @@ export type CapsFilesListResult =
 export type CapsFilesDeleteRequest = { fileId: string; engine: CapsDeepseekEngine }
 export type CapsFilesDeleteResult = { ok: true; deleted: boolean } | { ok: false; error: string }
 
-/** GET /files/:id 的单条检索 */
+/** Single lookup via GET /files/:id */
 export type CapsFilesRetrieveRequest = { fileId: string; engine: CapsDeepseekEngine }
 export type CapsFilesRetrieveResult = { ok: true; file: CapsFileEntry } | { ok: false; error: string }
