@@ -51,7 +51,7 @@ export interface PluginManifest {
    * Major version of the host API the plugin requires (e.g. '2'). Missing means compatible; a
    * requirement above the host's current version fails at load time and tells the user to update,
    * instead of discovering a missing API halfway through.
-     */
+   */
   apiVersion?: string
   /** Extra runtime permissions; undeclared means the matching API is unavailable (see PluginPermission) */
   permissions?: PluginPermission[]

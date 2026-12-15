@@ -1,40 +1,45 @@
-// 浏览器页签的划词菜单：注入 guest 页面执行，样式与 PDF 页签同一条卡。
+// Selection menu for browser tabs: injected into the guest page, same card as the PDF tab.
 import type { SelectionMenuExtra, SelectionMenuLabels } from './webMarks'
 import { UNDERSTAND_SELECTION_MAX_CHARS } from './readingLimits'
 import { FIND_UTIL, TEXT_MAP_UTIL } from './webMarkText'
 import { SELECTION_ICON_ATTRS, SELECTION_ITEMS, SELECTION_METRICS, SELECTION_PALETTE } from './selectionMenuDefs'
 
 /**
- * 三项的图标（内联 SVG 字符串，直接塞进注入页面的按钮里）。
- * 为什么在脚本里手写 SVG 而不用图标库：这段代码跑在**别人的网页**里，
- * 拿不到构建期的 React 组件，也不该往页面里注入外部资源（离线、CSP 都会挂）。
- * 形状本身不在这里维护——取自 shared/selectionMenuDefs 的同一份 path，
- * 这里只套一层 svg 壳，保证网页页签与文档 / PDF 页签图标一模一样。
+ * Icons for the three items (inline SVG strings, dropped straight into the injected page's buttons).
+ * Why hand-written SVG in the script instead of an icon library: this code runs inside **someone
+ * else's page**, where there are no build-time React components and no external resources should be
+ * injected (offline and CSP would both break). The shapes are not maintained here — they come from
+ * the same paths in shared/selectionMenuDefs, and only the svg shell is added, so web tabs show
+ * exactly the same icons as document / PDF tabs.
  */
 const SEL_MENU_ICONS: Record<string, string> = Object.fromEntries(
   SELECTION_ITEMS.map((it) => [it.key, `<svg ${SELECTION_ICON_ATTRS}>${it.paths}</svg>`]),
 )
 
 /**
- * 划词菜单：**选中文字就浮在选区上方**，与 PDF 页签同一条卡：顶部选中文字预览 + 关闭，
- * 下面横排三项图标动作；「注解」在卡内就地展开输入区，Esc / 点别处 / 滚动收起。
+ * Selection menu: **appears above the selection as soon as text is selected**, same card as the PDF
+ * tab: selected-text preview + close at the top, three icon actions in a row below; 'annotation'
+ * expands an input inside the card and collapses on Esc / click elsewhere / scroll.
  *
- * 为什么不再放右键菜单里（原来那版）：文档页的三项就是「划完就出现」的，
- * 网页里也照这个手感——选区一有，菜单就来，不用先右键。
+ * Why it left the context menu (the earlier version): the document page's three items are 'select
+ * and they appear', and the web should feel the same — selection appears, menu appears, no right
+ * click first.
  *
- * 横排 + 数字键：三项并排（图标在左、文字在右），菜单开着时按 1~3 直接触发对应项——
- * 和文档页边选边按数字的手感一致，只是这边全在 guest 页面里，所以键盘监听也在这里。
+ * Row + number keys: the three sit side by side (icon left, label right) and 1–3 trigger them while
+ * the menu is open — the same feel as the document page, except this all lives in the guest page, so
+ * the key listener lives here too.
  *
- * 菜单是页面里的一个自绘层（与右键菜单同一套做法：原生 Menu 没有宽度/圆角参数）。
- * 点击时把这一发的选区缓存到 `window.__unyraPickSel`，再走已有的
- * `__unyraMenuPick(action)` 回执通道——主进程收到后把它读走，所以不需要新 IPC 通道。
+ * The menu is a self-drawn layer inside the page (same approach as the context menu: the native Menu
+ * has no width or corner-radius parameters). On click it caches this selection in
+ * `window.__unyraPickSel` and goes through the existing `__unyraMenuPick(action)` receipt channel —
+ * the main process reads it from there, so no new IPC channel is needed.
  */
 export function buildSelectionWatcherScript(
   labels: SelectionMenuLabels,
   opts: { dark?: boolean; extra?: SelectionMenuExtra[] } = {},
 ): string {
   const dark = opts.dark === true
-  // 插件给的 SVG 要进别人的页面：去脚本、去事件属性，留下纯图形
+  // plugin-supplied SVG enters someone else's page: strip scripts and event attributes, keep plain graphics
   const extra = (opts.extra ?? []).map((it) => ({
     ...it,
     icon: it.icon
@@ -44,7 +49,7 @@ export function buildSelectionWatcherScript(
           .replace(/\son[a-z]+\s*=\s*'[^']*'/gi, '')
       : undefined,
   }))
-  // 共享定义在这里落成脚本常量：条目 / 几何 / 配色只维护一份，注入页里不再有第二套数字
+  // shared definitions become script constants here: items / geometry / colors maintained once, no second set of numbers in the injected page
   const metrics = JSON.stringify(SELECTION_METRICS)
   const palette = JSON.stringify(dark ? SELECTION_PALETTE.dark : SELECTION_PALETTE.light)
   const builtin = JSON.stringify(
@@ -170,7 +175,7 @@ export function buildSelectionWatcherScript(
     '      "transform:translateY(4px)",',
     '      "transition:opacity 0.12s ease, transform 0.12s ease",',
     '    ].join(";");',
-    /* 顶部：选中文字预览 + 关闭。与 PDF 划词菜单同一条头行。 */
+    /* Top: selected-text preview + close. Same header row as the PDF selection menu. */
     '    const head = document.createElement("div");',
     '    head.style.cssText = "display:flex;align-items:flex-start;gap:4px;padding:4px 6px 2px";',
     '    const preview = document.createElement("p");',
@@ -187,7 +192,7 @@ export function buildSelectionWatcherScript(
     '    head.appendChild(preview);',
     '    head.appendChild(close);',
     '    box.appendChild(head);',
-    /* 动作行：横排图标 + 文字，与 PDF 菜单同一条。 */
+    /* Action row: icons + labels in a row, same as the PDF menu. */
     '    const row = document.createElement("div");',
     '    row.setAttribute("data-unyra-sel-actions", "");',
     '    row.style.cssText = "display:flex;flex-wrap:wrap;align-items:center;border-top:1px solid " + PAL.divider + ";padding-top:4px";',

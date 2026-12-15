@@ -31,7 +31,7 @@ export interface NoticeSettings {
    * That gives 'always show after an update' without resetting the user's autoShow choice
    * (resetting a user choice is trading a side effect for an effect: users notice their setting
    * changing under them).
-     */
+   */
   shownVersion: string
   /**
    * **Ids of announcements already read** (grow-only, last 200 kept).
@@ -43,7 +43,7 @@ export interface NoticeSettings {
    *
    * Read means: the announcement was displayed in the popup (current tab), or the popup was closed
    * (by then the user had a chance to see it).
-     */
+   */
   readIds: string[]
 }
 

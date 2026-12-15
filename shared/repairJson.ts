@@ -1,12 +1,13 @@
 /**
- * 坏 JSON 的保守抢救：只认「第一个完整 JSON 值 + 后面的垃圾」。
+ * Conservative rescue of broken JSON: only 'the first complete JSON value + trailing garbage'.
  *
- * 插件 KV 曾经被并发写弄出过 `{...}]}0afc-...}]}`：前面是一份完整对象，
- * 末尾多了一截上一次写剩下/拼上的字节。整份 JSON.parse 会失败，但前面的对象
- * 是完好的——把它救回来，至少让插件能继续读、下一次写会把文件恢复成合法 JSON。
+ * Concurrent writes once left a plugin KV as `{...}]}0afc-...}]}`: a complete object up front with a
+ * tail of bytes left over from the previous write glued on. A whole-file JSON.parse fails, but the
+ * leading object is intact — rescue it so the plugin can at least keep reading, and the next write
+ * restores a valid file.
  *
- * 只在「顶层是对象」时返回；语法坏在对象内部、或根本不是 JSON 时返回 null，
- * 不猜、不截半条数据。
+ * Only returns when the top level is an object; if the syntax is broken inside the object, or it is
+ * not JSON at all, it returns null. No guessing, no half records.
  */
 export function salvageJsonObject(text: string): Record<string, unknown> | null {
   const end = firstCompleteValueEnd(text)
@@ -19,7 +20,7 @@ export function salvageJsonObject(text: string): Record<string, unknown> | null 
   }
 }
 
-/** 扫到第一个括号配平的顶层值结束位置（跳过字符串里的括号与转义） */
+/** Find the end offset of the first balanced top-level value (skipping brackets and escapes inside strings) */
 function firstCompleteValueEnd(text: string): number {
   let depth = 0
   let inString = false

@@ -46,7 +46,7 @@ export interface StorageInfo {
    * install that first uninstalls the old version; the uninstaller wipes the whole install directory,
    * so if the data root is contained in it (or contains it) the data goes with the update — users hit
    * this for real. When non-empty, settings must warn and the updater must refuse.
-     */
+   */
   rootRisk?: RootRisk
 }
 
@@ -81,7 +81,7 @@ export interface FlushItem {
    * true moves the whole rel to `to` (see movePath). Mutually exclusive with remove.
    * The caller guarantees the order: **moves must come before removes**, otherwise the delete
    * half of a rename wipes the assets that were not moved yet.
-     */
+   */
   move?: boolean
 }
 

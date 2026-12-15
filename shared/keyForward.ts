@@ -1,17 +1,21 @@
 /**
- * 宿主 ⇄ 网页页签的按键通道格式（主进程与渲染层共用）。
+ * Key-channel format between host and web page tab (shared by the main process and the renderer).
  *
- * 为什么需要一条通道：焦点在 <webview> 里时，按键先被 guest 进程吃掉，宿主窗口的
- * keydown 一次也收不到——侧栏、命令面板、保存、关页签这些快捷键在网页页签里全哑。
- * 主进程的 `before-input-event` 是唯一能提前看见这枚按键的地方。
+ * Why a channel at all: while focus is inside the <webview>, the guest process eats the key first
+ * and the host window's keydown never fires — so sidebar, command palette, save and close-tab
+ * shortcuts are all dead inside a page tab. The main process's `before-input-event` is the only
+ * place that sees the key early enough.
  *
- * 两件事必须共用一套写法，否则「主进程认得的组合」和「宿主登记的绑定」对不上：
- * - 组合串的规范形（与 src/lib/keyCombo 的 formatCombo 完全一致：Ctrl / Alt / Shift / Win / 主键）；
- * - 主键的规范名（与 src/lib/keyCombo 的 normalizeKeyName 一致）。
- * 这里只复刻这两小段纯函数（主进程不引用 src/ 下的代码，改了那边记得同步）。
+ * Two things must use one notation, or 'combos the main process knows' and 'bindings the host
+ * registered' will not line up:
+ * - the canonical combo string (exactly like formatCombo in src/lib/keyCombo: Ctrl / Alt / Shift /
+ *   Win / main key);
+ * - canonical main-key names (exactly like normalizeKeyName in src/lib/keyCombo).
+ * Only those two small pure functions are duplicated here (the main process does not import src/,
+ * so changes there must be mirrored).
  */
 
-/** 转发给宿主的一次按键（渲染层据此合成 KeyboardEvent） */
+/** One key forwarded to the host (the renderer synthesizes a KeyboardEvent from it) */
 export interface GuestKeyPayload {
   type: 'keydown' | 'keyup'
   key: string
@@ -21,7 +25,7 @@ export interface GuestKeyPayload {
   meta: boolean
 }
 
-/** 与 src/lib/keyCombo.ts 的 KEY_ALIAS 同一张表 */
+/** Same table as KEY_ALIAS in src/lib/keyCombo.ts */
 const KEY_ALIAS: Record<string, string> = {
   ' ': 'Space',
   spacebar: 'Space',
@@ -39,7 +43,7 @@ const KEY_ALIAS: Record<string, string> = {
   right: 'ArrowRight',
 }
 
-/** e.key / Electron input.key → 规范主键名；纯修饰键返回 null */
+/** e.key / Electron input.key → canonical main-key name; modifier-only keys return null */
 export function canonicalKeyOf(raw: string): string | null {
   if (!raw) return null
   const lower = raw.toLowerCase()
@@ -51,7 +55,7 @@ export function canonicalKeyOf(raw: string): string | null {
   return raw
 }
 
-/** 一次物理按键 → 规范组合串（`Ctrl+Shift+K`）；只按了修饰键返回 null */
+/** One physical key press → canonical combo string (`Ctrl+Shift+K`); modifier-only presses return null */
 export function canonicalComboOf(input: {
   key: string
   control?: boolean
@@ -70,7 +74,7 @@ export function canonicalComboOf(input: {
   return parts.join('+')
 }
 
-/** 物理按键 → 通道载荷（key 用规范名，渲染层合成的 KeyboardEvent 才认得出组合） */
+/** Physical key → channel payload (canonical key name, so the synthesized KeyboardEvent matches) */
 export function guestKeyPayloadOf(
   input: { key: string; control?: boolean; alt?: boolean; shift?: boolean; meta?: boolean },
   type: GuestKeyPayload['type'],
@@ -87,7 +91,7 @@ export function guestKeyPayloadOf(
   }
 }
 
-/** 宿主推下来的组合串数组 → 干净的集合（去空、去重、限长，坏值一律丢） */
+/** Combo strings pushed down by the host → a clean set (drop empties, dedupe, cap length, discard bad values) */
 export function normalizeForwardList(raw: unknown): string[] {
   if (!Array.isArray(raw)) return []
   const out = new Set<string>()
@@ -102,27 +106,30 @@ export function normalizeForwardList(raw: unknown): string[] {
 }
 
 /**
- * 宿主还**没**推转发集时的兜底：等于 src/lib/shortcuts.ts 里那张 SHORTCUT_DEFS 的默认绑定。
+ * Fallback for when the host has **not yet** pushed a forward set: equals the default bindings of
+ * SHORTCUT_DEFS in src/lib/shortcuts.ts.
  *
- * 为什么要有兜底：转发集是渲染层推上来的（web:forward-keys），推送发生在工作区挂上、
- * 以及任何一次「登记面变化」之后。只要这条上行链某一环没跑（早期版本、页面还没挂工作区、
- * 或推送本身出错），主进程手里就是一张空表——于是网页页签里一个快捷键都不响应，
- * 现象正好是「键盘事件没传给宿主」，而且一点提示都没有。
+ * Why a fallback: the forward set is pushed up by the renderer (web:forward-keys) once the
+ * workspace mounts and after any change in the set of registrable surfaces. If any link in that
+ * uplink did not run (older build, workspace not mounted yet, or the push itself failed), the main
+ * process holds an empty table — and then no shortcut works inside a page tab. The symptom looks
+ * exactly like 'key events are not reaching the host', with no hint at all.
  *
- * 兜底只在**空表**时生效：一旦宿主推了（哪怕是空数组，说明它确实算过了），就以宿主为准。
- * 这张表与 shortcuts.ts 的一致性由 tests/keyForwardDefaults.test.ts 核对，两边不许漂。
+ * The fallback applies **only when the table is empty**: once the host pushes (even an empty
+ * array, which means it really computed one), the host wins. Consistency between this table and
+ * shortcuts.ts is checked by tests/keyForwardDefaults.test.ts; the two must not drift.
  */
 export const BUILTIN_FORWARD_COMBOS: readonly string[] = [
-  'Ctrl+S', // learn.save 保存
-  'Ctrl+F', // doc.find 查找
-  'Ctrl+H', // doc.replace 替换
-  'Ctrl+E', // doc.export 导出
-  'Ctrl+W', // learn.closeTab 关页签
-  'Ctrl+B', // learn.back 返回上一浏览页面
-  'Alt+R', // view.explorer 资源管理器
-  'F1', // tools.screenshot 截屏
-  'F2', // learn.structPopout 拓扑浮层
-  'Ctrl+L', // web.newTab 新建网页页签
-  'Ctrl+-', // source.foldCurrent 折叠
-  'Ctrl+=', // source.unfoldCurrent 展开
+  'Ctrl+S', // learn.save — save
+  'Ctrl+F', // doc.find — find
+  'Ctrl+H', // doc.replace — replace
+  'Ctrl+E', // doc.export — export
+  'Ctrl+W', // learn.closeTab — close tab
+  'Ctrl+B', // learn.back — go back one page
+  'Alt+R', // view.explorer — resource explorer
+  'F1', // tools.screenshot — screenshot
+  'F2', // learn.structPopout — topology popout
+  'Ctrl+L', // web.newTab — new page tab
+  'Ctrl+-', // source.foldCurrent — fold
+  'Ctrl+=', // source.unfoldCurrent — unfold
 ]

@@ -1,15 +1,16 @@
 /**
- * 插件脚手架：设置页「创建插件」一键写出的模板文件。
+ * Plugin scaffold: the template files the settings page's 'create plugin' writes in one go.
  *
- * 模板本身放在 shared：主进程创建目录时直接用，渲染层的「重建 unyra.d.ts」
- * 也用同一份 `UNYRA_DTS`——模板只有一份，升级时不会两处漂移。
+ * The templates live in shared because both sides need them: the main process writes them when
+ * creating the directory, and the renderer's 'rebuild unyra.d.ts' reuses the same `UNYRA_DTS` — one
+ * copy, so an upgrade cannot make the two drift.
  *
- * 模板刻意拆成 main.tsx + src/settings.tsx + src/store.ts：新插件从第一天起
- * 就是多文件结构，作者不用先学「怎么拆」再改。
+ * The template is deliberately split into main.tsx + src/settings.tsx + src/store.ts: a new plugin
+ * is multi-file from day one, so the author does not have to learn 'how to split it' first.
  */
 import { PLUGIN_BUILD_SCRIPT } from './pluginBuildScript'
 
-/** 宿主 `unyra` 模块的完整类型声明，写到插件根目录的 unyra.d.ts。 */
+/** Full type declarations for the host's `unyra` module, written to unyra.d.ts in the plugin root. */
 export const UNYRA_DTS = `/**
  * unyra 模块类型声明（应用自动生成，可用设置 → 插件里的「类型声明」按钮重建）。
  *
@@ -932,12 +933,12 @@ const COVER_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="720" height="2
 `
 
 export interface ScaffoldFile {
-  /** 相对插件目录的路径，正斜杠 */
+  /** Path relative to the plugin directory, forward slashes */
   path: string
   content: string
 }
 
-/** 生成一套可直接运行的最小插件骨架（未启用，创建后由用户打开开关）。 */
+/** Generate a minimal plugin skeleton that runs as-is (disabled until the user flips the switch). */
 export function scaffoldPluginFiles(name: string): ScaffoldFile[] {
   const display = name.trim().slice(0, 60) || '新插件'
   const manifest = {

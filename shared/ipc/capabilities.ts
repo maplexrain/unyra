@@ -140,7 +140,7 @@ export interface CapsPaddleModelStatus {
    * The download job currently running in the background. Only one runs per process; the settings
    * page reads it to restore progress and the cancel entry after a remount, without depending on
    * the component that started the download still being alive.
-     */
+   */
   download?: CapsPaddleProgress
   /** Why the last background download failed (shown only for the same directory; cancelling is not a failure) */
   downloadError?: string
