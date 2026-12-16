@@ -177,6 +177,9 @@ describe('useSurfaceSelection', () => {
     expect(tip1.textContent).toContain('第一处理解')
     // No legacy fallback card; the same component renders the full tip
     expect(tip1.getAttribute('data-kind')).toBe('note')
+    // The little triangle pointing back at the marked text travels with the unified tip
+    expect(tip1.querySelector('.moji-anno-arrow.moji-anno-arrow-inline')).not.toBeNull()
+    expect(tip1.classList.contains('moji-anno-pop-tip')).toBe(true)
     expect(v2.container.querySelector('.moji-tip-panel')).toBeNull()
 
     // Unmounting another tab must not wipe this tab's tip/actions (the old global singleton bug)

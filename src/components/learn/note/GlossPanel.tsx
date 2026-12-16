@@ -27,7 +27,7 @@ import {
 } from '../../../learn/ai/understand'
 import { renderNote } from '../../../lib/markdown'
 import type { GlossOpenMode } from '../../../lib/annotation/mount'
-import { annotTipWidth } from '../../../../shared/annotationTipDefs'
+import { ANNOT_TIP, annotTipWidth } from '../../../../shared/annotationTipDefs'
 import { t } from '../../../i18n'
 
 /** Same width as the document tip (shared definition); the three tabs' gloss panels do not each keep their own size */
@@ -101,9 +101,16 @@ function place(anchor: { x: number; y: number } | undefined, level: 1 | 2 | 3): 
 /**
  * Position the card against a hovered mark. Anchors the near edge with `bottom` / `top` so
  * content growth always flows away from the mark; falls back below when above is too tight.
+ * Also returns which side the card sits on and the arrow offset so the pointer triangle can
+ * hug the mark (same geometry as the old doc/PDF tips, see shared/annotationTipDefs).
  */
-function placeAtMarker(rect: GlossMarkerRect, level: 1 | 2 | 3): CSSProperties {
-  if (typeof window === 'undefined') return { left: 24, top: 24, maxHeight: LEVEL_MAX_H }
+function placeAtMarker(
+  rect: GlossMarkerRect,
+  level: 1 | 2 | 3,
+): { style: CSSProperties; side: 'top' | 'bottom'; arrowLeft: number } {
+  if (typeof window === 'undefined') {
+    return { style: { left: 24, top: 24, maxHeight: LEVEL_MAX_H }, side: 'bottom', arrowLeft: 24 }
+  }
   const vw = window.innerWidth
   const vh = window.innerHeight
   const width = Math.min(PANEL_W, Math.max(160, vw - 16))
@@ -115,17 +122,18 @@ function placeAtMarker(rect: GlossMarkerRect, level: 1 | 2 | 3): CSSProperties {
   const belowSpace = vh - rectBottom - GAP - 8
   const above = aboveSpace >= 150 || aboveSpace >= belowSpace
   const maxHeight = Math.max(96, Math.min(cap, above ? aboveSpace : belowSpace))
-  const base: CSSProperties = {
+  const style: CSSProperties = {
     left,
     width,
     maxWidth: 'calc(100vw - 16px)',
     maxHeight,
   }
+  const arrowLeft = clamp(cx - left, ANNOT_TIP.arrowMinInset, width - ANNOT_TIP.arrowMinInset)
   if (above) {
     // `bottom` anchors to the top of the mark even before the browser knows the card's height
-    return { ...base, bottom: vh - rect.top + GAP, top: 'auto' }
+    return { style: { ...style, bottom: vh - rect.top + GAP, top: 'auto' }, side: 'top', arrowLeft }
   }
-  return { ...base, top: rectBottom + GAP, bottom: 'auto' }
+  return { style: { ...style, top: rectBottom + GAP, bottom: 'auto' }, side: 'bottom', arrowLeft }
 }
 
 interface Props {
@@ -208,8 +216,9 @@ export function GlossPanel({
   const abortRef = useRef<AbortController | null>(null)
   const unmarkTimer = useRef<number | null>(null)
   const pos = place(anchor, level)
-  const style: CSSProperties = markerRect
-    ? placeAtMarker(markerRect, level)
+  const placement = markerRect ? placeAtMarker(markerRect, level) : null
+  const style: CSSProperties = placement
+    ? placement.style
     : { left: pos.left, top: pos.top, width: PANEL_W, maxWidth: 'calc(100vw - 16px)', maxHeight: pos.maxHeight }
 
   useEffect(() => {
@@ -544,7 +553,7 @@ export function GlossPanel({
   return (
     <div
       ref={rootRef}
-      className="moji-anno-pop moji-anno-pop-interactive moji-tip-panel"
+      className="moji-anno-pop moji-anno-pop-interactive moji-anno-pop-tip moji-tip-panel"
       data-level={level}
       data-kind="note"
       style={style}
@@ -559,6 +568,20 @@ export function GlossPanel({
       onFocusCapture={() => onInteract?.()}
       onClick={(e) => e.stopPropagation()}
     >
+      {placement && (
+        <span
+          aria-hidden="true"
+          className="moji-anno-arrow moji-anno-arrow-inline"
+          data-dir={placement.side === 'top' ? 'down' : 'up'}
+          data-kind="note"
+          style={{
+            left: `${placement.arrowLeft}px`,
+            ...(placement.side === 'top'
+              ? { bottom: `-${ANNOT_TIP.arrowInset}px`, top: 'auto' }
+              : { top: `-${ANNOT_TIP.arrowInset}px`, bottom: 'auto' }),
+          }}
+        />
+      )}
       <div className="moji-anno-body moji-anno-body-tip">
         <div className="moji-tip">{level === 1 ? browse() : level === 2 ? manage() : editor()}</div>
       </div>
