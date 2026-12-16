@@ -97,7 +97,7 @@ export function StrategyTab({ strategies, onChange }: Props) {
   }
 
   const deleteClass = (cls: AgentStrategyClass) => {
-    if (!window.confirm(t('删除策略类「{0}」及其下所有策略？', cls.label))) return
+    if (!window.confirm(t('删除策略类「{0}」及其下所有策略？', t(cls.label)))) return
     writeLayer(classes.filter((c) => c.id !== cls.id))
   }
 
@@ -150,7 +150,7 @@ export function StrategyTab({ strategies, onChange }: Props) {
 
   const deleteOption = (cls: AgentStrategyClass, option: AgentStrategyOption) => {
     if (cls.options.length <= 1) return
-    if (!window.confirm(t('删除策略「{0}」？', option.label))) return
+    if (!window.confirm(t('删除策略「{0}」？', t(option.label)))) return
     const options = cls.options.filter((o) => o.id !== option.id)
     patchClass(cls.id, {
       options,
@@ -272,8 +272,8 @@ export function StrategyTab({ strategies, onChange }: Props) {
         <div key={cls.id} className="flex flex-col gap-2 border-b border-line/50 pb-4 last:border-b-0">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <div className="text-[13px] font-medium text-ink-strong">{cls.label}</div>
-              {cls.description && <div className="mt-0.5 text-[11.5px] text-ink-faint">{cls.description}</div>}
+              <div className="text-[13px] font-medium text-ink-strong">{t(cls.label)}</div>
+              {cls.description && <div className="mt-0.5 text-[11.5px] text-ink-faint">{t(cls.description)}</div>}
             </div>
             <div className="flex shrink-0 items-center gap-1">
               <button
@@ -329,10 +329,10 @@ export function StrategyTab({ strategies, onChange }: Props) {
                     className="min-w-0 flex-1 text-left"
                   >
                     <div className="text-[12.5px] text-ink-strong">
-                      {opt.label}
-                      {opt.short && <span className="ml-1 text-[10.5px] text-ink-faint">{opt.short}</span>}
+                      {t(opt.label)}
+                      {opt.short && <span className="ml-1 text-[10.5px] text-ink-faint">{t(opt.short)}</span>}
                     </div>
-                    {opt.description && <div className="text-[11px] text-ink-faint">{opt.description}</div>}
+                    {opt.description && <div className="text-[11px] text-ink-faint">{t(opt.description)}</div>}
                   </button>
                   <div className="flex shrink-0 items-center gap-1">
                     <button

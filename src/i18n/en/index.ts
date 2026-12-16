@@ -24,6 +24,7 @@ import stores from './stores'
 import usageUi from './usage-ui'
 import videoUi from './video-ui'
 import webUi from './web-ui'
+import workflows from './workflows'
 
 export const en: Record<string, string> = {
   ...agentUi,
@@ -39,6 +40,7 @@ export const en: Record<string, string> = {
   ...usageUi,
   ...videoUi,
   ...webUi,
+  ...workflows,
   ...coverage,
   ...coverageMore,
   ...coveragePages,

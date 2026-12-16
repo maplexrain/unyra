@@ -431,7 +431,7 @@ const dict: Record<string, string> = {
   '读宿主文档，把「先要学会什么」铺成目标项': 'Read the host doc and lay out what to learn first as outline goals',
   '没能创建文档实体，请稍后再试': 'Could not create the document, please try again later',
   '已移除 {0} 张卡。内容没有删，Ctrl+Z 可以撤回': 'Removed {0} cards. Content is untouched — Ctrl+Z to undo',
-  '生成超级文档': 'Generate super doc',
+  '生成超级文档': 'Generate super document',
   '归位': 'Reset view',
   '操作说明': 'Instructions',
   '思维导图操作说明': 'Mindmap Instructions',

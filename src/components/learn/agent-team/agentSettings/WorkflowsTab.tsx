@@ -14,6 +14,7 @@ import { t } from '../../../../i18n'
 import { baseVoiceOfAgent, isBuiltinAgentId, type AgentProfile } from '../../../../agent/agentProfile'
 import type { AgentSettings } from '../../../../agent/settings'
 import { builtinWorkflowsOfVoice, ownWorkflowsOfAgent } from '../../../../agent/workflow/registry'
+import { localizeWorkflowForDisplay } from '../../../../agent/workflow/display'
 import type { WorkflowDefinition } from '../../../../agent/workflow/types'
 import { EmptyHint, SectionHead } from './shared'
 import { WorkflowEditor, draftOfWorkflow, workflowOfDraft, type WorkflowDraft } from './WorkflowEditor'
@@ -114,6 +115,7 @@ export function WorkflowsTab({
 
   const renderRow = (wf: WorkflowDefinition, kind: 'builtin' | 'own') => {
     const open = expanded === wf.id
+    const view = kind === 'builtin' ? localizeWorkflowForDisplay(wf) : wf
     return (
       <li key={kind + ':' + wf.id} data-workflow-id={wf.id}>
         <div className="flex w-full items-center gap-2 px-3 py-2">
@@ -128,7 +130,7 @@ export function WorkflowsTab({
             ) : (
               <ChevronDown size={13} className="shrink-0 text-ink-faint" />
             )}
-            <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-ink-strong">{wf.name}</span>
+            <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-ink-strong">{view.name}</span>
           </button>
           <span
             className={
@@ -164,7 +166,7 @@ export function WorkflowsTab({
         </div>
         {pendingDelete === wf.id && (
           <div className="flex items-center gap-2 border-t border-warn/20 bg-warn/[0.04] px-3 py-2 text-[11px] text-warn">
-            <span className="flex-1">{t('删除后无法恢复，确认删除「{0}」？', wf.name)}</span>
+            <span className="flex-1">{t('删除后无法恢复，确认删除「{0}」？', view.name)}</span>
             <button
               type="button"
               onClick={() => removeWorkflow(wf.id)}
@@ -181,7 +183,7 @@ export function WorkflowsTab({
             </button>
           </div>
         )}
-        {open && <WorkflowDetail wf={wf} />}
+        {open && <WorkflowDetail wf={view} />}
       </li>
     )
   }

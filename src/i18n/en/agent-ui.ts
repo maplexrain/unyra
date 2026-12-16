@@ -22,7 +22,9 @@ const dict: Record<string, string> = {
 
   /* ---------- StrategyPicker / single-agent strategy page ---------- */
   '导师人格': 'Tutor persona',
+  '导师在对话里的性格、语气与教学方式': "The tutor's personality, tone, and teaching style in conversation",
   '文档格式': 'Document format',
+  '导师派出的 work 写教学文档时的排版方式': 'How teaching documents are laid out in work delegated by the tutor',
   '默认': 'Default',
   '切换智能体策略': 'Switch agent strategy',
   '智能体策略': 'Agent strategy',
