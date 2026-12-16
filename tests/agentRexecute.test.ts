@@ -41,7 +41,7 @@ describe('rexecute 工具：优化重试与局部正则替换执行', () => {
     const [, rexecuteTool] = createExecuteTools(makeDirectSandbox())
     const res = await rexecuteTool.run({ pattern: 'foo', replacement: 'bar' }, CTX)
     expect(res.ok).toBe(false)
-    expect(res.content).toContain('没有可复用的前序代码')
+    expect(res.content).toContain('no reusable prior code')
   })
 
   it('execute 成功后，可通过 rexecute 正则替换部分代码并重新执行', async () => {
@@ -70,7 +70,7 @@ describe('rexecute 工具：优化重试与局部正则替换执行', () => {
     )
     expect(r2.ok).toBe(true)
     expect(r2.content).toContain('60')
-    expect(r2.content).toContain('【rexecute 替换重跑（已应用 1 处替换）】')
+    expect(r2.content).toContain('[rexecute replacement rerun (1 replacement(s) applied)]')
     expect(executeTool.getLastBody?.()).toBe('((api) => { return 10 + 50 })()')
   })
 
@@ -165,7 +165,7 @@ describe('rexecute 工具：优化重试与局部正则替换执行', () => {
     const r2 = await rexecuteTool.run({ description: '原样重跑' }, CTX)
     expect(r2.ok).toBe(true)
     expect(callCount).toBe(2)
-    expect(r2.content).toContain('【rexecute 原样重跑】')
+    expect(r2.content).toContain('[rexecute verbatim rerun]')
   })
 
   it('替换目标不存在时报错提示且不破坏原保留代码', async () => {
@@ -175,7 +175,7 @@ describe('rexecute 工具：优化重试与局部正则替换执行', () => {
 
     const res = await rexecuteTool.run({ pattern: 'non_existent_token', replacement: 'foo' }, CTX)
     expect(res.ok).toBe(false)
-    expect(res.content).toContain('rexecute 替换未生效')
+    expect(res.content).toContain('rexecute replacement did not take effect')
     expect(res.content).toContain('non_existent_token')
     // The original code stays intact
     expect(executeTool.getLastBody?.()).toBe('((api) => 42)()')
@@ -193,7 +193,7 @@ describe('rexecute 工具：优化重试与局部正则替换执行', () => {
       CTX,
     )
     expect(r1.ok).toBe(false)
-    expect(r1.content).toContain('执行失败')
+    expect(r1.content).toContain('Execution failed')
     expect(r1.content).toContain('rexecute')
 
     // Step 2: first rexecute fixes only wrongVar1, wrongVar2 still errors

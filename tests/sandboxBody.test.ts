@@ -47,8 +47,8 @@ describe('语句体兜底', () => {
     const bad = compileBody('((api)=>{ const x = ; return x })')
     expect(bad.ok).toBe(false)
     if (bad.ok) return
-    expect(bad.content).toContain('body 不能用')
-    expect(bad.content).toContain('位置：原 body 第 1 行第')
+    expect(bad.content).toContain('body is invalid')
+    expect(bad.content).toContain('Location: line 1, column')
     expect(bad.content).toContain('const x = ;')
     expect(bad.content).toContain('^')
   })
@@ -82,6 +82,6 @@ describe('回执折节点对象', () => {
   it('循环引用换成一句说明，不再炸克隆', () => {
     const a: Record<string, unknown> = { name: 'a' }
     a.self = a
-    expect(foldNodes(a)).toEqual({ name: 'a', self: '［循环引用］' })
+    expect(foldNodes(a)).toEqual({ name: 'a', self: '[circular reference]' })
   })
 })

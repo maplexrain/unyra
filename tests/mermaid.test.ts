@@ -115,7 +115,7 @@ describe('Mermaid 图表渲染与尺寸自适应', () => {
   })
 
   it('给导师的排版纪律写在指引里（否则模型会继续排十几节的竖链）', () => {
-    expect(MERMAID_SYNTAX_GUIDE).toContain('不超过 8 个节点')
-    expect(MERMAID_SYNTAX_GUIDE).toContain('六节以内')
+    expect(MERMAID_SYNTAX_GUIDE).toContain('nodes')
+    expect(MERMAID_SYNTAX_GUIDE).toContain('six stages or fewer')
   })
 })

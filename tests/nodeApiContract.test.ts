@@ -51,7 +51,7 @@ describe('node 通道契约', () => {
 
     const wrong = node.list({ goalId: 'nope' })
     expect(wrong.ok).toBe(false)
-    expect(wrong.error).toContain('目标 nope 不存在')
+    expect(wrong.error).toContain('Goal nope does not exist')
   })
 
   it('get 回扁平对象、path 标题数组，正文在 data.teaching', () => {
@@ -99,7 +99,7 @@ describe('node 通道契约', () => {
 
     const multi = node.edit(created.id, { replace: { find: 'AAA', with: 'X' } })
     expect(multi.ok).toBe(false)
-    expect(multi.error).toContain('命中 2 处')
+    expect(multi.error).toContain('matched 2 places')
 
     const all = node.edit(created.id, { replace: { find: 'AAA', with: 'X', all: true } })
     expect(all).toMatchObject({ ok: true, replaced: 2 })
@@ -125,7 +125,7 @@ describe('node 通道契约', () => {
 
     const onGroup = node.edit(group.id, { append: 'x' })
     expect(onGroup.ok).toBe(false)
-    expect(onGroup.error).toContain('只支持 doc')
+    expect(onGroup.error).toContain('only supports doc nodes')
 
     const missing = node.edit(doc.id, { replace: { find: 'zzz', with: 'y' } })
     expect(missing.ok).toBe(false)
@@ -144,6 +144,6 @@ describe('node 通道契约', () => {
     const noWith = node.edit(doc.id, { replace: { find: 'abc' } })
     expect(noWith.ok).toBe(false)
     expect(noWith.error).toContain('with')
-    expect(noWith.error).toContain('不是 content / replacement 字段')
+    expect(noWith.error).toContain('not content / replacement fields')
   })
 })

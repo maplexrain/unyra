@@ -203,7 +203,7 @@ describe('Classroom Component & Animation Registry', () => {
 
     // check returns a "none" receipt when no node host is injected, instead of throwing
     const checkRes = await classroomApi.check({})
-    expect(checkRes.error).toContain('节点能力')
+    expect(checkRes.error).toContain('node capability')
 
     // Agent queries components and animations
     const compsRes = await classroomApi.components()

@@ -29,7 +29,7 @@ describe('fileContent validators', () => {
   it('试卷：空骨架失败，有题目通过并统计题量', () => {
     const empty = validateFileContent('exam', '<exam version="1" kind="quiz" level="easy"></exam>')
     expect(empty.ok).toBe(false)
-    expect(empty.errors.join('\n')).toContain('没有解析到任何题目')
+    expect(empty.errors.join('\n')).toContain('No questions parsed')
 
     const valid = validateFileContent('exam', VALID_EXAM)
     expect(valid.ok).toBe(true)

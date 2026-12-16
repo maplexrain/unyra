@@ -169,7 +169,7 @@ describe('work.create / list / kill', () => {
     expect(await manager.api.kill('missing')).toMatchObject({ ok: false })
     // Display names are no longer addressable: status / kill passing a name never resolves
     expect(await manager.api.kill('调研-1')).toMatchObject({ ok: false })
-    expect(manager.api.status('调研-1')).toMatchObject({ error: expect.stringContaining('没有 id') })
+    expect(manager.api.status('调研-1')).toMatchObject({ error: expect.stringContaining('No work with id') })
     expect(await manager.api.kill(b.id!)).toMatchObject({ ok: true })
     expect(works().map((w) => w.name)).toEqual(['work-1'])
   })
@@ -399,7 +399,7 @@ describe('work.send 与交付', () => {
     expect(deliveries).toHaveLength(1)
     expect(deliveries[0]!.delivery).toEqual(delivery)
     expect(deliveries[0]!.text).toContain('带账交付')
-    expect(deliveries[0]!.text).toContain('【交付清单】')
+    expect(deliveries[0]!.text).toContain('[Delivery manifest]')
     expect(deliveries[0]!.text).toContain('docs/brief.md')
     expect(deliveries[0]!.text).toContain('deliveryFrom')
   })
@@ -532,7 +532,7 @@ describe('work.send 与交付', () => {
     await tick()
     expect(works()[0]!.status).toBe('error')
     expect(works()[0]!.lastIssue).toContain('模型连接断开')
-    expect(deliveries.at(-1)?.text).toContain('work 异常终止')
+    expect(deliveries.at(-1)?.text).toContain('terminated abnormally')
     expect(deliveries.at(-1)?.text).toContain('会掉线')
     expect(deliveries.at(-1)?.text).toContain('模型连接断开')
     expect(deliveries.at(-1)?.auto).toBe(true)
@@ -613,7 +613,7 @@ describe('work 上下文阈值与安全回收', () => {
     expect(manager.api.send({ id: created.id!, text: '先跑' })).toMatchObject({ ok: true })
     works()[0]!.runUsage = usageAt(WORK_CONTEXT_LIMIT)
     const r = manager.api.send({ id: created.id!, text: '再加一件' })
-    expect(r).toMatchObject({ ok: false, error: expect.stringContaining('正在运行') })
+    expect(r).toMatchObject({ ok: false, error: expect.stringContaining('still running') })
     expect(works()).toHaveLength(1)
     expect(works()[0]!.id).toBe(created.id)
     expect(works()[0]!.messages).toHaveLength(1)
@@ -634,7 +634,7 @@ describe('work 上下文阈值与安全回收', () => {
       forceWakes: 0,
     }
     const r = manager.api.send({ id: created.id!, text: '再派一件' })
-    expect(r).toMatchObject({ ok: false, error: expect.stringContaining('未提交的 task') })
+    expect(r).toMatchObject({ ok: false, error: expect.stringContaining('unsubmitted task') })
     expect(works()[0]!.task?.title).toBe('写到一半')
   })
 
@@ -642,7 +642,7 @@ describe('work 上下文阈值与安全回收', () => {
     const { manager, works } = makeManager(async () => await new Promise<StreamChatResult>(() => {}))
     const runningWork = manager.api.create({ name: '在跑' }) as { id?: string }
     manager.api.send({ id: runningWork.id!, text: '跑' })
-    expect(manager.api.kill(runningWork.id!)).toMatchObject({ ok: false, error: expect.stringContaining('正在运行') })
+    expect(manager.api.kill(runningWork.id!)).toMatchObject({ ok: false, error: expect.stringContaining('is running') })
     expect(works()[0]!.id).toBe(runningWork.id)
 
     const idle = manager.api.create({ name: '有task' }) as { id?: string; error?: string }
@@ -657,7 +657,7 @@ describe('work 上下文阈值与安全回收', () => {
       source: 'agent',
       forceWakes: 0,
     }
-    expect(manager.api.kill(idle.id!)).toMatchObject({ ok: false, error: expect.stringContaining('未提交的 task') })
+    expect(manager.api.kill(idle.id!)).toMatchObject({ ok: false, error: expect.stringContaining('unsubmitted task') })
     expect(works().some((w) => w.id === idle.id)).toBe(true)
   })
 })
@@ -685,13 +685,13 @@ describe('用户暂停与继续 work', () => {
     expect(manager.pause(created.id!)).toMatchObject({ ok: true, status: 'paused' })
     await new Promise<void>((r) => setTimeout(r, 20))
     expect(works()[0]!.status).toBe('paused')
-    expect(works()[0]!.lastIssue).toContain('已暂停')
+    expect(works()[0]!.lastIssue).toContain('Paused')
     expect(deliveries).toHaveLength(0)
 
     expect(manager.start(created.id!)).toMatchObject({ ok: true, mode: 'started' })
     await tick()
     const messages = works()[0]!.messages
-    expect(messages.some((m) => m.parts.some((p) => p.type === 'text' && p.text.includes('继续上一轮未完成的部分')))).toBe(true)
+    expect(messages.some((m) => m.parts.some((p) => p.type === 'text' && p.text.includes('Continue the unfinished part from the previous round')))).toBe(true)
     expect(calls).toBe(2)
     await new Promise<void>((r) => setTimeout(r, 20))
   })
@@ -706,8 +706,8 @@ describe('用户终止 work', () => {
     const r = manager.stopWithStatement(created.id!, '方向变了，先保留材料')
     expect(r).toMatchObject({ ok: true, id: created.id, name: '调研-1', status: 'stopped' })
     expect(works()[0]!.status).toBe('stopped')
-    expect(works()[0]!.lastIssue).toContain('用户终止')
-    expect(deliveries.at(-1)?.text).toContain('用户终止 work')
+    expect(works()[0]!.lastIssue).toContain('Stopped by user')
+    expect(deliveries.at(-1)?.text).toContain('User stopped work')
     expect(deliveries.at(-1)?.text).toContain('方向变了，先保留材料')
   })
 })

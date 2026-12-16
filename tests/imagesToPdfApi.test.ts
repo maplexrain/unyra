@@ -51,6 +51,6 @@ describe('files.imagesToPdf：原生桥读写与文章级合成', () => {
     installFiles(api, {} as SandboxOptions, [])
     const imagesToPdf = (api.files as { imagesToPdf: (input: unknown) => Promise<any> }).imagesToPdf
     expect(await imagesToPdf({ images: ['C:/a.png'], output: 'C:/a.txt' })).toMatchObject({ ok: false })
-    expect((await imagesToPdf({ images: ['C:/a.png'], output: 'C:/a.pdf' })).error).toContain('原生文件通道')
+    expect((await imagesToPdf({ images: ['C:/a.png'], output: 'C:/a.pdf' })).error).toContain('No native file channel')
   })
 })

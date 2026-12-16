@@ -14,8 +14,8 @@ const system = buildWorkSystem('tutor')
 
 describe('产物归属规则（用户定的）', () => {
   it('非文档类产物统一归位到工作区：规则在系统提示词里，且给了准确路径出处', () => {
-    expect(system).toContain('产物归位')
-    expect(system).toContain('非文档类产物')
+    expect(system).toContain('Put artifacts in place')
+    expect(system).toContain('non-document artifacts')
     // The precise "how to write" source: the addressing rules in the api.workspace group cheat sheet
     expect(system).toContain('files.*')
   })
@@ -36,7 +36,7 @@ describe('work 能力缺口与跨 role 转交', () => {
     expect(system).toContain('<web_search_policy>')
     expect(system).not.toContain('deepseek_web_search')
     // After handoff the final delivery still must be sent; a handoff is not treated as a delivery
-    expect(system).toContain('继续做完再发最终交付')
+    expect(system).toContain('finish the task and then send the final delivery')
     expect(system).toContain('internalNotes')
   })
 })
@@ -52,8 +52,8 @@ describe('领域语法已迁入设计资源组件目录', () => {
     expect(system).not.toContain('@文件路径(行范围)')
     expect(system).toContain('api.design.component.list')
     expect(system).toContain('Plot')
-    expect(system).toContain('### 1. 交互链接、跳转与根节点学习结构')
-    expect(system).toContain('### 2. 富媒体动画')
+    expect(system).toContain('### 1. Interactive links, jumps, and root-node learning structure')
+    expect(system).toContain('### 2. Rich-media animation')
     expect(system).not.toContain('通用参数化可交互教学仿真卡片（PISC）')
   })
 })

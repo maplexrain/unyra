@@ -34,8 +34,8 @@ describe('work 服务端联网前置检索', () => {
   it('前置检索提示词要求真的调用服务端工具，不做最终交付', () => {
     expect(SERVER_WEB_PREFLIGHT_SYSTEM).toContain('deepseek_web_search')
     expect(SERVER_WEB_PREFLIGHT_SYSTEM).toContain('deepseek_read_url')
-    expect(SERVER_WEB_PREFLIGHT_SYSTEM).toContain('必须真的调用联网工具')
-    expect(SERVER_WEB_PREFLIGHT_SYSTEM).toContain('不要写文件')
+    expect(SERVER_WEB_PREFLIGHT_SYSTEM).toContain('retrieve external facts using the server-side tools')
+    expect(SERVER_WEB_PREFLIGHT_SYSTEM).toContain('do not write files')
   })
 
   it('把来源去重后带进主 work 上下文；没有来源就不注入', () => {

@@ -128,7 +128,7 @@ describe('addGroupMember：同父级才收', () => {
   it('父级不同拒绝，不偷偷搬家', () => {
     const state = getV4Graph(makeStore())
     const r = addGroupMember(state, 'group1', 'note3')
-    expect(r).toEqual({ ok: false, error: expect.stringContaining('父级不同') })
+    expect(r).toEqual({ ok: false, error: expect.stringContaining('different parents') })
   })
 
   it('目标根节点与归纳节点自己不能收', () => {
@@ -188,7 +188,7 @@ describe('reorderGroupMember：手动排序只动 memberIds', () => {
     const state = getV4Graph(makeStore())
     expect(reorderGroupMember(state, 'group1', 'note2', 0)).toEqual({
       ok: false,
-      error: expect.stringContaining('不在这张归纳卡'),
+      error: expect.stringContaining('This node is not in this group card'),
     })
   })
 })

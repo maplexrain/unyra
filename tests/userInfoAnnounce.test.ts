@@ -27,7 +27,7 @@ describe('学习者画像首轮注入与判定 (userInfoAnnounce)', () => {
     expect(msg.inject).toBe('prompt')
 
     const text = msg.parts.map((p) => (p.type === 'text' ? p.text : '')).join('')
-    expect(text).toContain('当前学习者画像与背景信息')
+    expect(text).toContain('[Current learner profile and background')
     expect(text).toContain('小墨')
     expect(text).toContain('22')
     expect(text).toContain('软件工程')
@@ -40,8 +40,8 @@ describe('学习者画像首轮注入与判定 (userInfoAnnounce)', () => {
   it('未填写画像时给出优雅提示，告知默认按通用水平讲解', () => {
     const msg = userInfoMessage(null, 1700000000000, 'msg-2')
     const text = msg.parts.map((p) => (p.type === 'text' ? p.text : '')).join('')
-    expect(text).toContain('学习者尚未填写个人画像')
-    expect(text).toContain('默认按通用基础水平因材施教')
+    expect(text).toContain('has not filled in a profile')
+    expect(text).toContain('teach at a general level by default')
   })
 
   it('needsUserInfoAnnounce 正确判断是否已注入画像', () => {

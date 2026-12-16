@@ -59,14 +59,14 @@ describe('内置工作流', () => {
     expect(row?.params).toEqual(['target'])
 
     const text = renderWorkflowInstruction(row!.instruction, { target: '极限的定义' })
-    expect(text).toBe('## 使用「生成结构」工作流。\n- 目标节点: 极限的定义')
+    expect(text).toBe('## Use the "Generate structure" workflow.\n- Target node: 极限的定义')
 
     // Built-in procedures ship with the full static prompt: the route is a single document, chapters are declared via the learn entry
-    expect(WORKFLOWS_GUIDE).toContain('学习路线文档')
+    expect(WORKFLOWS_GUIDE).toContain('learning-route teaching document')
     expect(WORKFLOWS_GUIDE).toContain('unyra:learn')
-    expect(WORKFLOWS_GUIDE).toContain('不预建')
+    expect(WORKFLOWS_GUIDE).toContain('never create nodes')
     expect(WORKFLOWS_GUIDE).not.toContain('再在它下面直接挂章节子文档')
-    expect(WORKFLOWS_GUIDE).toContain('不加「第X章')
+    expect(WORKFLOWS_GUIDE).toContain('Chapter X')
   })
 
   it('图片转 PDF：从列表空跑不可用，必须由图片清单触发', () => {
@@ -134,11 +134,11 @@ describe('内置工作流', () => {
       occurrence: 2,
       snippet: '用夹逼定理可以求这个极限',
     })
-    expect(text).toContain('## 使用「了解」工作流。')
-    expect(text).toContain('- 目标节点: n1')
-    expect(text).toContain('- 词条: 夹逼定理')
-    expect(text).toContain('- 出现序号: 2')
-    expect(text).toContain('- 选中原文: 用夹逼定理可以求这个极限')
+    expect(text).toContain('## Use the "Understand" workflow.')
+    expect(text).toContain('- Target node: n1')
+    expect(text).toContain('- Term: 夹逼定理')
+    expect(text).toContain('- Occurrence: 2')
+    expect(text).toContain('- Selected text: 用夹逼定理可以求这个极限')
     // No placeholder may remain: leftovers get copied into the annotation as body text by the model
     expect(text).not.toContain('{{')
     // The delivery action lives in the procedure: annotations go through the doc node's data.annotations (written back via api.node.update)
@@ -188,7 +188,7 @@ describe('登记与三级分级', () => {
     const long = upsertWorkflow(store(), 'goal', 'g1', { name: '甲'.repeat(WORKFLOW_NAME_MAX + 1), instruction: 'x' }, AT)
     expect(long.ok).toBe(false)
     if (long.ok) return
-    expect(long.error).toContain('最长')
+    expect(long.error).toContain('at most 64 characters')
   })
 })
 
@@ -204,7 +204,7 @@ describe('查找与列表', () => {
     expect(findWorkflow(s, 'g1', '开讲（自定义）'.toUpperCase())?.id).toBe(r.entry.id)
     // Built-ins are found by both id and name
     expect(findWorkflow(s, 'g1', 'teach-node')?.tier).toBe('builtin')
-    expect(findWorkflow(s, 'g1', '开讲')?.tier).toBe('builtin')
+    expect(findWorkflow(s, 'g1', 'Start lecture')?.tier).toBe('builtin')
   })
 
   it('listWorkflowRows 的目标级只属于给定目标；goalId 为空时没有目标级', () => {
@@ -274,16 +274,16 @@ describe('读回校验 normalizeWorkflowEntries', () => {
 describe('导师冷启动：模糊请求 + 空拓扑', () => {
   it('结构规程先 ask、再 search、再写路线文档，章节用 learn 入口且禁止预建', () => {
     const guide = WORKFLOWS_GUIDE
-    expect(guide).toContain('冷启动分支（优先判断，命中就整条走完）')
-    expect(guide).toContain('没有任何 `kind:\'doc\'` 教学文档节点')
-    expect(guide).toContain('先 `api.ask`')
-    expect(guide).toContain('再 `api.web.search`')
-    expect(guide).toContain('建**一篇学习路线教学文档**')
+    expect(guide).toContain('Cold-start branch (judge first; if hit, complete the whole branch)')
+    expect(guide).toContain('no `kind:\'doc\'` teaching document node')
+    expect(guide).toContain('api.ask')
+    expect(guide).toContain('api.web.search')
+    expect(guide).toContain('one learning-route teaching document')
     expect(guide).toContain('unyra:learn')
-    expect(guide).toContain('不要**为章节调用')
+    expect(guide).toContain("api.node.create({ kind: 'doc', parentId: targetId })")
     expect(guide).not.toContain('再在它下面直接挂章节子文档')
     expect(guide).not.toContain('大纲节点')
-    expect(guide).toContain('禁止废话、禁止钻牛角尖、速度优先')
+    expect(guide).toContain('no fluff, no nitpicking, speed first')
   })
 })
 
@@ -297,7 +297,7 @@ describe('思考档位唯一性（三态配置已删）', () => {
     // Built-in entries carry no promptModule (procedures live entirely in WORKFLOWS_GUIDE; full static refactor, 2026-11)
     for (const r of rows) expect('promptModule' in r).toBe(false)
     // The layout recipe (doc-html) ships with the system prompt — the first document is not a plain-text draft (hit in v0.5.8)
-    expect(WORKFLOWS_GUIDE).toContain('排版层级与基础规范')
+    expect(WORKFLOWS_GUIDE).toContain('Typography hierarchy and basic rules')
     // workflowModules only serves the prompt field of registered workflows; built-in entries are empty now
     const teach = rows.find((r) => r.id === 'teach-node')!
     expect(workflowModules(teach)).toEqual([])

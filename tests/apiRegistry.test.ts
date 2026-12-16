@@ -110,8 +110,8 @@ describe('__help() 渲染', () => {
       if (group.key === 'core') continue
       expect(text, group.key).toContain('api.' + group.key)
     }
-    expect(text).toContain('api.<组>.__help()')
-    expect(text).toContain('api.<组>.<api>.__help()')
+    expect(text).toContain('api.<group>.__help()')
+    expect(text).toContain('api.<group>.<api>.__help()')
     // Old-form groups remain callable (older conversation history still has them), but are no longer recommended
     expect(text).not.toContain('api.doc —')
     expect(text).not.toContain('api.outline —')
@@ -120,7 +120,7 @@ describe('__help() 渲染', () => {
 
   it('系统提示词的组索引只有组名与一句说明，不泄露具体签名，也不宣传退役组', () => {
     const index = groupIndexForSystemPrompt()
-    expect(index).toContain('api.node — 节点宇宙')
+    expect(index).toContain('api.node — Node universe')
     expect(index).not.toContain('api.doc —')
     expect(index).not.toContain('api.graph —')
     expect(index).not.toContain('api.content —')
@@ -133,8 +133,8 @@ describe('__help() 渲染', () => {
   it('单条 help 带签名、用法与示例', () => {
     const text = renderApiHelp('node.get')
     expect(text).toContain('node.get')
-    expect(text).toContain('签名：')
-    expect(text).toContain('示例：')
+    expect(text).toContain('Signature: ')
+    expect(text).toContain('Example:')
     expect(text).toContain('api.node.get')
   })
 
@@ -146,7 +146,7 @@ describe('__help() 渲染', () => {
 
   it('Worker 注入用的 help 包：root + groups + apis 三层都在', () => {
     const help = buildSandboxHelp()
-    expect(help.root).toContain('api 集')
+    expect(help.root).toContain('execute sandbox API set')
     expect(Object.keys(help.groups)).toContain('node')
     expect(Object.keys(help.apis)).toContain('node.get')
     expect(Object.keys(help.apis).length).toBe(exposedApiNames().length)

@@ -166,6 +166,6 @@ describe('Agent 交互与数据抓取优化测试', () => {
     // With saveTo: the workspace group is gone, persistence goes through the files real file channel; node has no native bridge, so it must fail explicitly instead of faking success
     const r2 = await sandboxApi.browser.toMarkdown(undefined, { saveTo: 'notes/article.md' })
     expect(r2.ok).toBe(false)
-    expect(String(r2.error)).toContain('落盘')
+    expect(String(r2.error)).toContain('No native file channel')
   })
 })

@@ -92,7 +92,7 @@ describe('导师 Agent 反馈修复与防护套件', () => {
       const res3 = await see({ raw: 'moji:static/non-exist-uuid' })
       expect(res3.ok).toBe(false)
       if (!res3.ok) {
-        expect(res3.error).toContain('资源库中找不到引用')
+        expect(res3.error).toContain('Image not found in library')
       }
     })
   })
@@ -117,14 +117,14 @@ describe('导师 Agent 反馈修复与防护套件', () => {
       expect(folded.title).toBe('测试文档')
       expect(folded.status).toBe('done')
       expect(folded.content.length).toBeLessThan(1000)
-      expect(folded.content).toContain('只保留前 300 / 后 100，未落盘')
-      expect(folded.content).toContain('7000 字符')
+      expect(folded.content).toContain('kept first 300 / last 100, not persisted')
+      expect(folded.content).toContain('7000 chars')
       expect(folded.content).not.toContain('已持久化落盘')
 
       // Oversized long fields inside nested arrays are protected the same way
       const arr = [{ text: 'C'.repeat(7000) }]
       const foldedArr = foldNodes(arr) as Array<{ text: string }>
-      expect(foldedArr[0].text).toContain('未落盘')
+      expect(foldedArr[0].text).toContain('not persisted')
     })
   })
 

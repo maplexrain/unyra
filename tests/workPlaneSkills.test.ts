@@ -73,8 +73,8 @@ describe('role 层技能轻量索引', () => {
 
   it('明确 role 只读、不执行，work 消费正文', () => {
     const text = skillIndexBlock([skill()])
-    expect(text).toContain('只读')
-    expect(text).toContain('不执行')
+    expect(text).toContain('read-only')
+    expect(text).toContain('for judging and dispatching only')
     expect(text).toContain('work')
     expect(text).toContain('skill=<id>')
   })

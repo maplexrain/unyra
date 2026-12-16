@@ -38,8 +38,8 @@ describe('fileContentSpecs', () => {
     const exam = getFileContentSpec('exam')
     expect(exam?.schema).toContain('<question')
     expect(exam?.schema).toContain('<answer>')
-    expect(exam?.guide).toContain('作答记录')
-    expect(exam?.validator).toContain('题目数')
+    expect(exam?.guide).toContain('attempt record')
+    expect(exam?.validator).toContain('question count > 0')
     expect(exam?.example).toContain('<exam')
   })
 
@@ -82,10 +82,10 @@ describe('fileContentSpecs', () => {
 
   it('内容生成指令只带定位参数，处理步骤不重复进群聊', () => {
     expect(fileContentTaskText('exam', 'n1', '@files/小测.exam.xml')).toBe(
-      '【内容生成】spec=exam node=n1 url=@files/小测.exam.xml',
+      '[Content generation] spec=exam node=n1 url=@files/小测.exam.xml',
     )
     expect(fileContentTaskText('classroom', 'n2', '@files/课.lesson.xml', 'doc-1')).toBe(
-      '【内容生成】spec=classroom node=n2 url=@files/课.lesson.xml doc=doc-1',
+      '[Content generation] spec=classroom node=n2 url=@files/课.lesson.xml doc=doc-1',
     )
   })
 
@@ -93,9 +93,9 @@ describe('fileContentSpecs', () => {
     const classroom = getFileContentSpec('classroom')
     expect(classroom?.guide).toContain('doc=')
     expect(classroom?.guide).toContain('course.title')
-    expect(classroom?.guide).toContain('node.get 回读')
-    expect(classroom?.guide).toContain('必背清单')
-    expect(classroom?.guide).toContain('零 data-anim 完全合法')
+    expect(classroom?.guide).toContain('read back')
+    expect(classroom?.guide).toContain('must-memorize list')
+    expect(classroom?.guide).toContain('Zero data-anim is completely legal')
   })
 })
 
@@ -124,7 +124,7 @@ describe('fileSpec API 分层', () => {
     }).fileSpec.validate
     const empty = await validate({ id: 'exam', content: '<exam version="1" kind="quiz" level="easy"></exam>' })
     expect(empty.ok).toBe(false)
-    expect(empty.errors?.join('\n')).toContain('没有解析到任何题目')
+    expect(empty.errors?.join('\n')).toContain('No questions parsed')
 
     const valid = await validate({
       id: 'exam',

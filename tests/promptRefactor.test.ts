@@ -45,9 +45,9 @@ describe('机械纪律去重', () => {
   for (const voice of VOICES) {
     it(voice + ' 不重复抄写「派完即结束」', () => {
       const text = buildVoiceSystem(voice)
-      expect(text.split('派完即结束').length - 1).toBe(1)
+      expect(text.split('Done after dispatch').length - 1).toBe(1)
       // The hard gate for the accepted-order reply is written once in the collaboration section; the channel section only says "how each channel replies", without repeating the whole rule
-      expect(text.split('接单即回执').length - 1).toBe(1)
+      expect(text.split('Acknowledge on receipt').length - 1).toBe(1)
     })
   }
 })

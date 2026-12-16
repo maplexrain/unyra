@@ -58,7 +58,7 @@ describe('Agent 反馈优化与摩擦点消除测试', () => {
     const res = nodeApi.get('entry:')
     expect(res).toBeTruthy()
     expect(res.ok).toBe(false)
-    expect(String(res.error)).toContain('没有 id 为「entry:」的节点')
+    expect(String(res.error)).toContain('No node with id "entry:"')
     // Value channel: the receipt is pure JSON with no callable members
     expect((res as { help?: unknown }).help).toBeUndefined()
     expect((res as { content?: unknown }).content).toBeUndefined()

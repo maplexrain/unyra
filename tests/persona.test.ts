@@ -47,17 +47,17 @@ describe('三种人格', () => {
 
   it('每一段指令都是自足的：带人格自己的规矩，也带那份共同底线', () => {
     for (const p of PERSONAS) {
-      expect(p.instruction).toContain('共同底线')
+      expect(p.instruction).toContain('Shared baseline')
       // All seven baseline rules are present (after a persona swap, the last active one must carry the full baseline)
       for (const n of ['1.', '2.', '3.', '4.', '5.', '6.', '7.']) {
         expect(p.instruction).toContain('\n' + n + ' ')
       }
-      expect(p.instruction).toContain('【导师人格 · ' + p.short)
+      expect(p.instruction).toContain('[Tutor persona · ')
     }
     // The three personas really differ: each own signature sentence lives in its own block
-    expect(personaOf('concise').instruction).toContain('不寒暄')
-    expect(personaOf('standard').instruction).toContain('直观理解')
-    expect(personaOf('adhd').instruction).toContain('可以跑题，但不能跑丢')
+    expect(personaOf('concise').instruction).toContain('no pleasantries')
+    expect(personaOf('standard').instruction).toContain('intuitive understanding')
+    expect(personaOf('adhd').instruction).toContain('You may derail, but never get lost')
   })
 })
 
@@ -95,7 +95,7 @@ describe('那条隐藏消息本身', () => {
     const history = toChatHistory([msg, userMsg('讲一下哈希表')])
     expect(history).toHaveLength(2)
     expect(history[0].role).toBe('assistant')
-    expect(String(history[0].content)).toContain('停不下来的好奇鬼')
+    expect(String(history[0].content)).toContain('Restless curious mind')
     expect(String(history[1].content)).toContain('讲一下哈希表')
   })
 })

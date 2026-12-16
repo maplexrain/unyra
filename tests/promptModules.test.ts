@@ -131,13 +131,13 @@ describe('work 系统提示词（紧凑静态注入；role 不再背执行细节
 
   it('沙箱 API 速查由注册表生成：签名 + 一句话作用在场，全量手册的旧标题不在', () => {
     // The tutor's work domain surface: node / workspace are present; schedule has moved to the dispatcher turtle
-    expect(system).toContain('api.node — 节点宇宙')
+    expect(system).toContain('api.node — Node universe')
     expect(system).not.toContain('api.schedule')
     // The work group itself is invisible to the work layer (WORK_EXCLUDED_GROUPS); the work surface carries a fixed six groups:
     // the three "hands and feet" files / process / MCP, plus temp vars / web / callback
     expect(system).toContain('api.mcp')
     expect(system).toContain('api.process')
-    expect(system).toContain('api.host — 宿主交付')
+    expect(system).toContain('api.host — Host delivery')
     expect(system).not.toContain('api.chat')
     expect(system).toContain('api.files')
     // Team division: grading belongs to the examiner, classroom to the designer — these groups are not in the tutor's work quick reference;
@@ -152,18 +152,18 @@ describe('work 系统提示词（紧凑静态注入；role 不再背执行细节
     expect(system).toContain('node.get(')
     expect(system).toContain('files.write')
     expect(system).toContain('api.task.submit')
-    expect(system).toContain('先读后写')
+    expect(system).toContain('Read before writing')
     // The full manual (stacked example fences) is retired — a slimming acceptance line
     expect(system).not.toContain('沙箱全部 API 完整参考手册与示例')
     expect(system).not.toContain('示例代码：')
   })
 
   it('导师 work 的标题命名规范：只写知识点，禁止无信息前缀', () => {
-    expect(system).toContain('标题命名')
-    expect(system).toContain('第X章')
-    expect(system).toContain('深入理解')
-    expect(system).toContain('标题不替它们说话')
-    expect(buildTeacherSystem()).toContain('标题与节点结构验收')
+    expect(system).toContain('Title naming')
+    expect(system).toContain('Chapter X')
+    expect(system).toContain('Understand X with Me')
+    expect(system).toContain('the title does not speak for it')
+    expect(buildTeacherSystem()).toContain('Title and node structure acceptance')
   })
 
   it('工作流规程不再拼进系统提示词；work 固定持有 task', () => {
@@ -182,7 +182,7 @@ describe('work 系统提示词（紧凑静态注入；role 不再背执行细节
   })
 
   it('排版配方与语法指南在场（component 围栏与动态 api 版）', () => {
-    expect(system).toContain('排版层级与基础规范')
+    expect(system).toContain('Typography hierarchy and basic rules')
     expect(system).toContain('```component')
     // The old layout guide has been fully replaced and must not coexist with the new content_layout
     expect(system).not.toContain('### 结构化教学排版组件')
@@ -205,11 +205,11 @@ describe('work 系统提示词（紧凑静态注入；role 不再背执行细节
   it('每轮必用的核心纪律与原则完整在场', () => {
     expect(system).toContain('execute')
     expect(system).toContain('rexecute')
-    expect(system).toContain('写操作失败不抛异常')
-    expect(system).toContain('应用数据一律走速查列出的 api 组')
+    expect(system).toContain('failed writes do not throw')
+    expect(system).toContain('application data always goes through the api groups listed in the quick reference')
     expect(system).toContain('userInfo.get()')
-    expect(system).toContain('按名直接调用')
-    expect(system).toContain('需求解耦')
+    expect(system).toContain('called directly by name')
+    expect(system).toContain('Decouple requirements')
     expect(system).not.toContain('iwanna')
   })
 
@@ -226,7 +226,7 @@ describe('work 系统提示词（紧凑静态注入；role 不再背执行细节
     for (const sys of [tutor, examiner, designer]) {
       expect(sys).toContain('```component')
       expect(sys).toContain('api.design.component.list')
-      expect(sys).toContain('排版层级与基础规范')
+      expect(sys).toContain('Typography hierarchy and basic rules')
     }
   })
 })

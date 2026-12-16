@@ -122,7 +122,7 @@ describe('提示词分段与共同提示词独立性', () => {
     // The identity section has indeed moved into the role layer's third section
     const roleSection = getAgentPromptSections('tutor').find((s) => s.id === 'tutor-role')
     expect(roleSection?.title).toBe('角色分工')
-    expect(roleSection?.content).toContain('归一 Unyra')
+    expect(roleSection?.content).toContain('Unyra')
     expect(roleSection?.content).toContain('api.agent.list()')
     // The old "state only what work has" delegation section has been merged into the pinned capability self-description
     expect(roleSection?.content).not.toContain('<delegated_capabilities>')

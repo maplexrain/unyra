@@ -36,7 +36,7 @@ export async function toolTests() {
   const h = harness(baseStore(), childId)
 
   /* Node universe (V4 flat channel): list → get → help → create → update → link/unlink → delete */
-  const jsonOf = (r: { content: string }): unknown => JSON.parse(r.content.slice(0, r.content.indexOf('\n本次调用')))
+  const jsonOf = (r: { content: string }): unknown => JSON.parse(r.content.slice(0, r.content.indexOf('\nCalls this run')))
 
   const rList = await h.run("((api)=>{ const l = await api.node.list(); return { count: l.count, doc: l.nodes.find((n)=>n.title==='极限'), rootIsRoot: l.nodes.find((n)=>n.title==='微积分').isRoot } })")
   ok(rList.ok && rList.content.includes('"count":3'), 'node.list 列出全图（文档 + 附身大纲 + 笔记）', rList.content.slice(0, 260))
@@ -48,10 +48,10 @@ export async function toolTests() {
   ok(rGet.ok && rGet.content.includes('"kind":"doc"') && rGet.content.includes('极限的正文'), 'node.get 一次拿全：身份 + data + 上下游', rGet.content.slice(0, 240))
 
   const rHelp = await h.run("((api)=>{ const h = await api.node.help('doc'); return { topo: h.topology, upd: h.updateFields.length } })")
-  ok(rHelp.ok && rHelp.content.includes('万能互联'), 'node.help(kind) 现查字段与通用拓扑（从注册表派生）', rHelp.content.slice(0, 240))
+  ok(rHelp.ok && rHelp.content.includes('Universal linking'), 'node.help(kind) 现查字段与通用拓扑（从注册表派生）', rHelp.content.slice(0, 240))
 
   const rBadGet = await h.run("((api)=>{ return await api.node.get('entry:') })")
-  ok(rBadGet.content.includes('没有 id 为「entry:」'), '不存在的 id 回结构化错误（无对象门面）', rBadGet.content.slice(0, 200))
+  ok(rBadGet.content.includes('No node with id "entry:"'), '不存在的 id 回结构化错误（无对象门面）', rBadGet.content.slice(0, 200))
 
   const rCreate = await h.run("((api)=>{ return await api.node.create({ kind: 'doc', title: '夹逼定理', parentId: " + JSON.stringify(docId) + " }) })")
   const madeId = (jsonOf(rCreate) as { id?: string }).id ?? ''
@@ -486,7 +486,7 @@ export async function apiNameTests() {
     const body = '((api)=>{ return await api.' + name + '(' + args + ') })'
     const r = await tool.run({ description: '名单检查', body }, { nodeId: childId, goalId })
     if (name === 'ui.superdoc' && !r.ok) console.log('DEBUG ui.superdoc →', r.content.slice(0, 300))
-    ok(!r.content.includes('沙箱里没有这个 api'), '名单里的 ' + name + ' 真的存在', r.content.slice(0, 120))
+    ok(!r.content.includes('No such api in the sandbox'), '名单里的 ' + name + ' 真的存在', r.content.slice(0, 120))
   }
   // Directory reconciliation: the 'api context management' list under Settings → Developer (agent/apiCatalog) is a hand-maintained second list,
   // missing it fails quietly — a non-existent api listed on the page, or no one knowing a newly added api exists.
@@ -503,9 +503,9 @@ export async function apiNameTests() {
   const groupHelp = await tool.run({ description: '组 help', body: '((api)=>{ return await api.node.__help() })' }, { nodeId: childId, goalId })
   ok(groupHelp.ok && groupHelp.content.includes('node.get'), 'api.node.__help() 列出组内 api', groupHelp.content.slice(0, 150))
   const apiHelp = await tool.run({ description: '单条 help', body: '((api)=>{ return await api.node.get.__help() })' }, { nodeId: childId, goalId })
-  ok(apiHelp.ok && apiHelp.content.includes('示例：') && apiHelp.content.includes('api.node.get'), 'api.node.get.__help() 带签名与示例', apiHelp.content.slice(0, 150))
+  ok(apiHelp.ok && apiHelp.content.includes('Example:') && apiHelp.content.includes('api.node.get'), 'api.node.get.__help() 带签名与示例', apiHelp.content.slice(0, 150))
   const rootHelp = await tool.run({ description: '根 help', body: '((api)=>{ return await api.__help() })' }, { nodeId: childId, goalId })
-  ok(rootHelp.ok && rootHelp.content.includes('api.node') && rootHelp.content.includes('api.<组>.<api>.__help()'), 'api.__help() 是组总览并教用法', rootHelp.content.slice(0, 150))
+  ok(rootHelp.ok && rootHelp.content.includes('api.node') && rootHelp.content.includes('api.<group>.<api>.__help()'), 'api.__help() 是组总览并教用法', rootHelp.content.slice(0, 150))
   const bogusHelp = await tool.run({ description: '不存在的组', body: '((api)=>{ return await api.nope.__help() })' }, { nodeId: childId, goalId })
   ok(bogusHelp.content.includes('await api.__help()'), '查不存在的组给出指路而不是空话', bogusHelp.content.slice(0, 120))
   ok(
@@ -523,13 +523,13 @@ export async function apiNameTests() {
   // A non-injected optional group should not exist — verify with a separate tool that doesn't include exam; don't mix with the one above
   const bare = createExecuteTool({ ...ops, exam: undefined, runSandbox: fakeRunner })
   const exam = await bare.run({ description: '名单检查', body: '((api)=>{ return await api.exam.read() })' }, { nodeId: childId, goalId })
-  ok(exam.content.includes('沙箱里没有这个 api'), '没注入 exam 时它确实不存在', exam.content.slice(0, 120))
+  ok(exam.content.includes('No such api in the sandbox'), '没注入 exam 时它确实不存在', exam.content.slice(0, 120))
 
   // The subagent api allowlist (apiAllow) is a hard check at the channel gate, not a prompt gentleman's agreement:
   // groups outside the list are rejected outright (the error states which groups are open); groups inside pass as usual.
   const sub = createExecuteTool({ ...ops, runSandbox: fakeRunner, apiAllow: ['web', 'tmp'] })
   const denied = await sub.run({ description: '越权取节点', body: '((api)=>{ return await api.node.list() })' }, { nodeId: childId, goalId })
-  ok(!denied.ok && denied.content.includes('只开放了'), 'apiAllow 名单外的组当场被拒', denied.content.slice(0, 160))
+  ok(!denied.ok && denied.content.includes('Only these api groups are open'), 'apiAllow 名单外的组当场被拒', denied.content.slice(0, 160))
   const allowed = await sub.run({ description: '搜索', body: "((api)=>{ return await api.web.search('勾股定理') })" }, { nodeId: childId, goalId })
   ok(allowed.ok && (allowed.content.includes('baidu') || allowed.content.includes('百度百科') || allowed.content.includes('勾股定理')), 'apiAllow 名单内的组照常放行', { content: allowed.content.slice(0, 120) })
   const help = await sub.run({ description: '根 help', body: '((api)=>{ return await api.help() })' }, { nodeId: childId, goalId })

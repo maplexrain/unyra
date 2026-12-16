@@ -18,7 +18,7 @@ describe('Agent 策略：按 Agent、按层', () => {
     // Built-in options remain, and the injected text comes from the selected one
     expect(strategyPromptOf(settings.profiles?.tutor, 'role')).toContain('ADHD')
     expect(strategyPromptOf(settings.profiles?.tutor, 'role')).not.toContain('不寒暄')
-    expect(strategyPromptOf(settings.profiles?.tutor, 'work')).toContain('纯 Markdown')
+    expect(strategyPromptOf(settings.profiles?.tutor, 'work')).toContain('Plain Markdown')
   })
 
   it('策略只属于拥有它的 Agent：没策略的 Agent 不继承导师那套', () => {

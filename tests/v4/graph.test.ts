@@ -29,7 +29,7 @@ describe('V4 图约束', () => {
     const file = add(b.state, 'file', '我的资料', { fileKind: 'local', url: 'a.md' }, 'g1', a.id)
     const check = canConnect(file.state, b.id, file.id)
     expect(check.ok).toBe(false)
-    if (!check.ok) expect(check.reason).toContain('一个上游')
+    if (!check.ok) expect(check.reason).toContain('only one upstream')
     expect(parentsOf(file.state, file.id)).toEqual([a.id])
   })
 
@@ -65,7 +65,7 @@ describe('V4 图约束', () => {
     expect(wouldCreateCycle(linked.state, b.id, a.id)).toBe(true)
     const back = canConnect(linked.state, b.id, a.id)
     expect(back.ok).toBe(false)
-    if (!back.ok) expect(back.reason).toContain('成环')
+    if (!back.ok) expect(back.reason).toContain('create a cycle')
     expect(canConnect(linked.state, a.id, a.id).ok).toBe(false)
   })
 
@@ -75,7 +75,7 @@ describe('V4 图约束', () => {
     const b = add(a.state, 'doc', 'B', { teaching: '' }, 'g2')
     const check = canConnect(b.state, a.id, b.id)
     expect(check.ok).toBe(false)
-    if (!check.ok) expect(check.reason).toContain('跨目标')
+    if (!check.ok) expect(check.reason).toContain('across goals')
   })
 
   it('unlink 只拆那一条边', () => {

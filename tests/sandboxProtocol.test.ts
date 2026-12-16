@@ -297,7 +297,7 @@ describe('真 Worker 协议：编排回执不得含不可克隆值', () => {
     })
     const done = await proto.run('(async (api) => { const p = api.tmp.get("x"); return p.value })')
     expect(done.ok).toBe(false)
-    expect(done.error ?? '').toContain('api.tmp.get 返回 Promise')
+    expect(done.error ?? '').toContain('api.tmp.get returns a Promise')
     expect(done.error ?? '').toContain('await')
   })
 
@@ -330,7 +330,7 @@ describe('真 Worker 协议：编排回执不得含不可克隆值', () => {
     expect(value.hasNode).toBe(true)
     expect(value.root).toContain('api.node')
     expect(value.root).not.toContain('- api.exam')
-    expect(value.root).toContain('本层未开放')
+    expect(value.root).toContain('execute sandbox API set')
     expect(value.root).toContain('api.exam')
   })
 })

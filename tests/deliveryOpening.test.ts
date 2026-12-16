@@ -46,8 +46,8 @@ describe('交付组件与工作区文件引用打开 (Delivery & Workspace Openi
       sources: [{ title: '官方文档', url: 'https://example.com/spec' }],
     }
     const body = '调研完成。\n\n' + renderDeliveryManifest(delivery)
-    expect(body).toContain('【交付清单】')
-    expect(body).toContain('docs/brief.md（新增）— 简报')
+    expect(body).toContain('[Delivery manifest]')
+    expect(body).toContain('docs/brief.md (created) — 简报')
     expect(body).toContain('deliveryFrom')
     expect(stripDeliveryManifest(body)).toBe('调研完成。')
     expect(stripDeliveryManifest('普通回复')).toBe('普通回复')

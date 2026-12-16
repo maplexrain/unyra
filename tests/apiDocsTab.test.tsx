@@ -18,7 +18,7 @@ describe('Execute API 文档页', () => {
   it('从注册表列出分组与 API，且不出现 api.api 前缀', async () => {
     const { host, cleanup } = await renderApiDocs()
     expect(host.textContent).toContain('Execute API')
-    expect(host.textContent).toContain('智能体名录')
+    expect(host.textContent).toContain('Agent directory')
     expect(host.textContent).toContain('api.agent.list()')
     expect(host.textContent).not.toContain('api.api.')
     const root = host.querySelector('[data-api-docs]') as HTMLElement

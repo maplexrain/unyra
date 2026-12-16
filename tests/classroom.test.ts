@@ -330,7 +330,7 @@ describe('互动课堂 (Interactive Classroom) 核心逻辑与编译器测试', 
       const rows = builtinWorkflowRows()
       const classroomWf = rows.find((w) => w.id === 'classroom')
       expect(classroomWf).toBeDefined()
-      expect(classroomWf?.name).toBe('生成课堂')
+      expect(classroomWf?.name).toBe('Generate classroom')
       expect(classroomWf?.params).toContain('target')
       expect(classroomWf?.runnable).toBe(true)
     })
