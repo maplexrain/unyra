@@ -27,7 +27,7 @@ export function installWeb(api: Record<string, unknown>, opts: SandboxOptions, l
           ok: false,
           title: '',
           content: '',
-          error: 'fetch 需要有效的 url 参数，例如 api.fetch({ url: "https://..." }) 或 api.fetch("https://...")',
+          error: 'fetch requires a valid url, e.g. api.fetch({ url: "https://..." }) or api.fetch("https://...")',
         }
       }
       return web.fetch(item && typeof item === 'object' ? { ...(item as Record<string, unknown>), url } : { url })
@@ -41,7 +41,7 @@ export function installWeb(api: Record<string, unknown>, opts: SandboxOptions, l
           truncated: true,
           totalChars: rec.content.length,
           content: rec.content.slice(0, maxChars),
-          note: `已按 maxChars(${maxChars}) 严格截断（全文共 ${rec.content.length} 字符）`,
+          note: `Strictly truncated to maxChars (${maxChars}) (full text ${rec.content.length} chars)`,
         }
       }
       return r
@@ -58,9 +58,9 @@ export function installWeb(api: Record<string, unknown>, opts: SandboxOptions, l
       const clip = clipContent(maxChars)
       if (Array.isArray(args[0])) {
         const items = args[0]
-        if (!items.length) return { ok: false, error: '批量 fetch 要给 url 数组：api.fetch([url1, url2], { maxChars })' }
+        if (!items.length) return { ok: false, error: 'Batch fetch needs a url array: api.fetch([url1, url2], { maxChars })' }
         if (items.length > 5) {
-          return { ok: false, error: '一次最多并发抓 5 篇（收到 ' + items.length + '）——挑最权威的几篇就够' }
+          return { ok: false, error: 'At most 5 pages can be fetched concurrently (got ' + items.length + ') — pick the most authoritative few' }
         }
         const results = await Promise.all(
           items.map(async (item) => {
@@ -97,7 +97,7 @@ export function installWeb(api: Record<string, unknown>, opts: SandboxOptions, l
               ok: false,
               results: [],
               error:
-                'web.search 需要有效的 query 搜索词，例如 api.web.search({ query: "知识点" }) 或 api.web.search("知识点", { count: 5 })',
+                'web.search requires a valid query, e.g. api.web.search({ query: "topic" }) or api.web.search("topic", { count: 5 })',
             }
           }
           const second = asRecord(args[1])

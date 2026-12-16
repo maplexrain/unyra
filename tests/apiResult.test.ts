@@ -7,7 +7,7 @@ describe('execute api 返回值契约', () => {
     expect(apiResultOf('chat.send', undefined)).toEqual({
       ok: true,
       api: 'chat.send',
-      message: '调用完成（该 api 没有额外返回值）',
+      message: 'Call completed (this api has no extra return value)',
     })
   })
 

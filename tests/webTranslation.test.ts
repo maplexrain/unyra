@@ -1,4 +1,10 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+// CI intentionally skips downloading the Electron binary; mock the module for pure translation core tests.
+vi.mock('electron', () => ({
+  app: { getPath: () => '' },
+  session: { fromPartition: () => ({ resolveProxy: async () => '' }) },
+}))
 import {
   cacheKeyOf,
   clearTranslationCache,

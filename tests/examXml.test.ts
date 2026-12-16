@@ -151,6 +151,6 @@ describe('试卷 XML 语法', () => {
       </exam>
     `)
     expect(noAnswer.ok).toBe(false)
-    if (!noAnswer.ok) expect(noAnswer.error).toContain('缺少 answer')
+    if (!noAnswer.ok) expect(noAnswer.error).toContain('Missing answer')
   })
 })

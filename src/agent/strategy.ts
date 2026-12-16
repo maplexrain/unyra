@@ -215,7 +215,7 @@ export function strategyPromptOf(
     const opt = cls.options.find((o) => o.id === cls.selected) ?? cls.options[0]
     if (!opt?.instruction.trim()) continue
     parts.push([
-      `【${cls.label} · ${opt.label}】`,
+      `[${cls.id} · ${opt.id}]`,
       opt.instruction.trim(),
     ].join('\n'))
   }

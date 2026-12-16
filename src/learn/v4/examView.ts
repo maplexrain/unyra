@@ -64,7 +64,7 @@ export function applyExplanation(store: LearnStore, examId: string, attemptId: s
   return {
     store: patchAttempt(store, examId, attemptId, (a) => ({ ...a, explanation: text })),
     ok: true,
-    message: '已写入错题讲解（' + text.length + ' 字），写在这一次的作答记录里',
+    message: 'Wrote mistake explanation (' + text.length + ' chars) into this attempt\'s record',
   }
 }
 

@@ -35,33 +35,33 @@ export const REXECUTE_PARAMETERS = {
   properties: {
     description: {
       type: 'string',
-      description: '本次重新执行或修改的目的说明（简短一句话，会显示在界面工具卡片上）',
+      description: 'Purpose of this rerun or modification (one short sentence, shown on the UI tool card)',
     },
     pattern: {
       type: 'string',
       description:
-        '用于匹配原代码的正则表达式或目标字符串（支持正则语法，如未能匹配正则会自动尝试字面量精确匹配）。' +
-        '若上次已有业务调用生效，用它定位并摘掉那些已执行的段落。',
+        'Regular expression or target string matching the original code (regex syntax supported; if regex does not match, literal exact match is tried automatically). ' +
+        'If previous business calls already took effect, use it to locate and remove those executed sections.',
     },
     replacement: {
       type: 'string',
       description:
-        '替换后的新代码内容。已执行成功的调用不要原样保留（改为注释 / 删除 / 幂等判断）。' +
-        '留空且未提供 replacements 时表示原样重跑——只有确认上次没有任何业务生效时才可这样用。',
+        'Replacement code content. Do not keep calls that already succeeded as-is (comment out / delete / add idempotency checks). ' +
+        'Leaving it empty without replacements means rerun verbatim — only allowed when confirming no business operation took effect last time.',
     },
     flags: {
       type: 'string',
-      description: '正则表达式修饰符，默认为 "g"（全局替换），可选 "i"、"m" 等',
+      description: 'Regular expression flags, default "g" (global replace); optional "i", "m", etc.',
     },
     replacements: {
       type: 'array',
-      description: '多处批量替换规则列表。每一项包含 { pattern, replacement, flags? }，将按先后顺序依次替换；同样先摘掉已生效的调用',
+      description: 'List of batch replacement rules. Each item is { pattern, replacement, flags? } and rules apply in order; also remove already-effective calls first',
       items: {
         type: 'object',
         properties: {
-          pattern: { type: 'string', description: '正则表达式或目标字符串' },
-          replacement: { type: 'string', description: '替换后的新内容' },
-          flags: { type: 'string', description: '修饰符，默认 "g"' },
+          pattern: { type: 'string', description: 'Regular expression or target string' },
+          replacement: { type: 'string', description: 'Replacement content' },
+          flags: { type: 'string', description: 'Flags, default "g"' },
         },
         required: ['pattern', 'replacement'],
       },
@@ -134,7 +134,7 @@ export function applyReplacements(source: string, rules: ReplaceRule[]): ApplyRe
         const next = current.replace(regex, replacement)
         matched = true
         count++
-        details.push(`规则 ${i + 1}：正则 /${pattern}/${flags} 替换成功`)
+        details.push(`Rule ${i + 1}: regex /${pattern}/${flags} replaced successfully`)
         current = next
         continue
       }
@@ -151,7 +151,7 @@ export function applyReplacements(source: string, rules: ReplaceRule[]): ApplyRe
       }
       matched = true
       count++
-      details.push(`规则 ${i + 1}：字面量匹配成功并替换`)
+      details.push(`Rule ${i + 1}: literal match replaced successfully`)
       continue
     }
 
@@ -162,8 +162,8 @@ export function applyReplacements(source: string, rules: ReplaceRule[]): ApplyRe
         count,
         details,
         error:
-          `第 ${i + 1} 处待替换内容未在原代码中找到。\n- 待替换目标：${pattern}\n` +
-          '请仔细核对前次代码内容，确认匹配字面量或正则是否完全准确。',
+          `Target #${i + 1} was not found in the original code.\n- Target to replace: ${pattern}\n` +
+          'Check the previous code carefully and verify the literal or regex matches exactly.',
       }
     }
   }
@@ -184,32 +184,32 @@ export function createRexecuteTool(
   return {
     name: 'rexecute',
     description:
-      '重新执行最近一次 execute 或 rexecute 的代码。执行前支持传入 pattern 与 replacement 进行正则/字面量替换。' +
-      '**当上次执行报错或需要局部修正时必须优先使用本工具**，无需重新发送整段长代码，极大节省 token 并加速执行，可连续调用直到执行成功为止。' +
-      '⚠️ **重跑前必须先核对上次回执里的调用清单**：如果上次虽然整体报错 / 中途抛异常，但其中已有部分业务调用成功生效' +
-      '（回执里该调用 ok:true，或文件已写、消息已发、状态已改），本次绝不能原样重跑——必须先用 pattern / replacement 把那些**已执行成功的调用摘掉**' +
-      '（或补上幂等判断），只重跑失败的那一步及其之后的部分。整段原样重跑会重复写文件、重复发消息、重复加数据，造成不可逆的重复副作用。',
+      'Re-execute the code of the most recent execute or rexecute call. Before running, pass pattern and replacement for regex/literal replacement. ' +
+      '**When the previous run errored or needs local fixes, you must prefer this tool** — no need to resend the full long code, greatly saving tokens and speeding execution; may be called repeatedly until it succeeds. ' +
+      '⚠️ **Before rerunning, always check the call list in the previous receipt**: if the previous run errored overall / threw midway but some business calls already succeeded ' +
+      '(the receipt shows ok:true for that call, or the file was written, message sent, state changed), never rerun verbatim — first use pattern / replacement to remove those **succeeded calls** ' +
+      '(or add idempotency checks), and rerun only the failed step and what follows. Rerunning the whole block verbatim will duplicate file writes, messages, and data, causing irreversible duplicate side effects.',
     parameters: REXECUTE_PARAMETERS,
     run: async (args, ctx) => {
       if (!state.lastBody) {
         return {
           ok: false,
           content:
-            '无法执行 rexecute：当前会话中还没有执行过 execute 或 rexecute，没有可复用的前序代码。请先调用 execute 执行代码。',
+            'Cannot run rexecute: this session has not executed execute or rexecute yet, so there is no reusable prior code. Call execute first.',
         }
       }
 
       const rules = extractReplaceRules(args)
       const description =
         asText(args.description).trim() ||
-        (state.lastDescription ? `重试：${state.lastDescription}` : '重新执行代码')
+        (state.lastDescription ? `Retry: ${state.lastDescription}` : 'Re-execute code')
 
       if (rules.length === 0) {
         // No replacement rule: re-run the last code verbatim
         const result = await executeBody(state.lastBody, description, ctx)
         return {
           ...result,
-          content: clip(`【rexecute 原样重跑】\n${result.content}`),
+          content: clip(`[rexecute verbatim rerun]\n${result.content}`),
         }
       }
 
@@ -218,12 +218,12 @@ export function createRexecuteTool(
         const preview = state.lastBody.length > 240 ? state.lastBody.slice(0, 240) + '...' : state.lastBody
         return {
           ok: false,
-          content: `rexecute 替换未生效：\n${rep.error}\n\n当前保留的原代码前序预览：\n${preview}`,
+          content: `rexecute replacement did not take effect:\n${rep.error}\n\nPrevious code preview kept:\n${preview}`,
         }
       }
 
       const result = await executeBody(rep.body, description, ctx)
-      const headNotice = `【rexecute 替换重跑（已应用 ${rep.count} 处替换）】\n`
+      const headNotice = `[rexecute replacement rerun (${rep.count} replacement(s) applied)]\n`
       return {
         ...result,
         content: clip(headNotice + result.content),

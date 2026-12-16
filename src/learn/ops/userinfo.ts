@@ -37,8 +37,8 @@ export function createUserInfoOps(io: UserInfoIo): UserInfoOps {
       if (!view) {
         return {
           error:
-            '读不到当前用户的画像（还没登录、或用户数据尚未载入）。这一轮就按通用深度讲，' +
-            '不要臆断他的语言、背景与经历。',
+            'Cannot read the current user\'s profile (not logged in, or user data not loaded yet). Explain at general depth this round; ' +
+            'do not assume their language, background, or experience.',
         }
       }
       return view
@@ -50,8 +50,8 @@ export function createUserInfoOps(io: UserInfoIo): UserInfoOps {
       if (!keys.length) {
         return {
           error:
-            '没有给出要改的字段。用法：api.userInfo.update({ education: "本科", role: "后端工程师" })。' +
-            '可写字段：' + profileFieldList(),
+            'No fields given to update. Usage: api.userInfo.update({ education: "Bachelor\'s", role: "Backend engineer" }). ' +
+            'Writable fields: ' + profileFieldList(),
         }
       }
       const clean: Record<string, unknown> = {}
@@ -59,7 +59,7 @@ export function createUserInfoOps(io: UserInfoIo): UserInfoOps {
       const skipped: Array<{ field: string; reason: string }> = []
       for (const key of keys) {
         if (!isProfileField(key)) {
-          skipped.push({ field: key, reason: '认不出的字段名' })
+          skipped.push({ field: key, reason: 'Unrecognized field name' })
           continue
         }
         const c = coerceProfileValue(key, src[key])
@@ -74,16 +74,16 @@ export function createUserInfoOps(io: UserInfoIo): UserInfoOps {
         return {
           ok: false,
           content:
-            '一个字段都没写进去：' +
-            skipped.map((s) => s.field + '（' + s.reason + '）').join('；') +
-            '。可写字段：' + profileFieldList(),
+            'No field was written: ' +
+            skipped.map((s) => s.field + ' (' + s.reason + ')').join('; ') +
+            '. Writable fields: ' + profileFieldList(),
         }
       }
       const next = await io.update(clean as Partial<UserProfile>)
-      if (!next) return { error: '画像没能存下来（没有当前用户，或写盘失败）。这一轮先按原来的信息讲。' }
+      if (!next) return { error: 'Profile could not be saved (no current user, or write failed). Explain with the existing information this round.' }
       const view = profileForModel(next)
       const missing = view?.missing ?? []
-      const notices = applied.filter((a) => a.note).map((a) => a.label + '：' + a.note)
+      const notices = applied.filter((a) => a.note).map((a) => a.label + ': ' + a.note)
       return {
         ok: true,
         updated: applied.map((a) => a.label + '=' + a.value),
@@ -91,10 +91,10 @@ export function createUserInfoOps(io: UserInfoIo): UserInfoOps {
         ...(skipped.length ? { skipped } : {}),
         profile: view,
         note:
-          '已**增量**写进画像（只动了上面这几个字段，其余原样保留）。' +
+          'Written **incrementally** into the profile (only the fields above changed; the rest kept as-is). ' +
           (missing.length
-            ? '还没填的：' + missing.join('、') + '——这次确实需要的话，用 api.ask 问（题目上写 userInfo: \'字段名\'，用户提交即落库）。'
-            : '画像现在是完整的。'),
+            ? 'Still missing: ' + missing.join(', ') + ' — if truly needed this time, ask with api.ask (add userInfo: \'fieldName\' to the question; saved on submit).'
+            : 'The profile is now complete.'),
       }
     },
   }

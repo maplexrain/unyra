@@ -66,7 +66,7 @@ export function installRoleWork(api: Record<string, unknown>, opts: SandboxOptio
     }, log)
     wrapApi(api, 'work.status', async (args) => {
       const id = asText(args[0]).trim()
-      if (!id) return { error: 'work.status 需要 id（用 work.list() 取，不要用显示名）' }
+      if (!id) return { error: 'work.status needs an id (from work.list(); not the display name)' }
       try {
         return await work.status(id)
       } catch (e) {
@@ -75,7 +75,7 @@ export function installRoleWork(api: Record<string, unknown>, opts: SandboxOptio
     }, log)
     wrapApi(api, 'work.stop', async (args) => {
       const id = asText(args[0]).trim()
-      if (!id) return { ok: false, error: 'work.stop 需要 id（用 work.list() 取，不要用显示名）' }
+      if (!id) return { ok: false, error: 'work.stop needs an id (from work.list(); not the display name)' }
       try {
         return await work.stop(id)
       } catch (e) {
@@ -92,7 +92,7 @@ export function installRoleWork(api: Record<string, unknown>, opts: SandboxOptio
     }, log)
     wrapApi(api, 'work.kill', async (args) => {
       const id = asText(args[0]).trim()
-      if (!id) return { ok: false, error: 'work.kill 需要 id（用 work.list() 取，不要用显示名）' }
+      if (!id) return { ok: false, error: 'work.kill needs an id (from work.list(); not the display name)' }
       try {
         return await work.kill(id)
       } catch (e) {
@@ -123,13 +123,13 @@ export function installRoleWork(api: Record<string, unknown>, opts: SandboxOptio
         if (typeof value === 'string' || typeof value === 'number') workflowParams[key] = value
       }
       const workflow = workflowId ? { id: workflowId, ...(Object.keys(workflowParams).length ? { params: workflowParams } : {}) } : undefined
-      if (!id) return { ok: false, error: 'work.send 需要 id（用 work.list() 取，不要用显示名）' }
+      if (!id) return { ok: false, error: 'work.send needs an id (from work.list(); not the display name)' }
       // The workflow itself is the task declaration: text / refMessageIds may be omitted; work creates the task automatically
       if (!text && !refMessageIds.length && !messageId && !workflow) {
         return {
           ok: false,
           code: 'WORK_SEND_EMPTY',
-          error: 'work.send 需要 text、refMessageIds 或 workflow 之一；要转原话就传 refMessageIds: [消息id]',
+          error: 'work.send needs one of text, refMessageIds, or workflow; to forward verbatim pass refMessageIds: [messageId]',
         }
       }
       const input: WorkSendInput = {
@@ -169,17 +169,17 @@ export function installRoleWork(api: Record<string, unknown>, opts: SandboxOptio
       // Collaboration mode: accepts only these two literals; any other spelling counts as user_facing (do not drop the message on the user over a typo)
       const replyMode = a.replyMode === 'internal_assist' ? ('internal_assist' as const) : undefined
       if (channel !== 'user' && channel !== 'agent' && channel !== 'work' && channel !== 'group') {
-        return { ok: false, error: 'chat.send 的 channel 只能是 user / agent / work / group' }
+        return { ok: false, error: 'chat.send channel must be user / agent / work / group' }
       }
       if (silent && channel !== 'agent' && channel !== 'group') {
-        return { ok: false, error: 'chat.send 的 silent 只支持 agent / group 通道（进度汇报用）' }
+        return { ok: false, error: 'chat.send silent is only supported on agent / group channels (for progress reports)' }
       }
-      if (!text && !messageId) return { ok: false, error: 'chat.send 需要 text 或 messageId' }
-      if (channel === 'agent' && !to) return { ok: false, error: 'chat.send 到 agent 通道需要 to（目标 role id）' }
-      if (channel === 'work' && !to) return { ok: false, error: 'chat.send 到 work 通道需要 to（work 会话 id，不是显示名）' }
-      if (mention && channel !== 'group') return { ok: false, error: 'chat.send 的 mention 只用于 group 通道（唯一激活目标）' }
+      if (!text && !messageId) return { ok: false, error: 'chat.send needs text or messageId' }
+      if (channel === 'agent' && !to) return { ok: false, error: 'chat.send to agent channel needs to (target role id)' }
+      if (channel === 'work' && !to) return { ok: false, error: 'chat.send to work channel needs to (work session id, not display name)' }
+      if (mention && channel !== 'group') return { ok: false, error: 'chat.send mention is only for group channel (single activation target)' }
       if (suggest?.length && channel !== 'user' && channel !== 'group') {
-        return { ok: false, error: 'chat.send 的 suggest 只用于 user / group 对外通道' }
+        return { ok: false, error: 'chat.send suggest is only for outward user / group channels' }
       }
       const attachments = cleanAttachments(a.attachments)
       const input: ChatSendInput = {
@@ -232,13 +232,13 @@ export function installRoleWork(api: Record<string, unknown>, opts: SandboxOptio
               : {}),
           }
         : undefined
-      if (!text) return { ok: false, code: 'WORK_SEND_EMPTY' as const, error: 'host.send 需要 text（交付全文）' }
+      if (!text) return { ok: false, code: 'WORK_SEND_EMPTY' as const, error: 'host.send needs text (the full delivery)' }
       // handoff must carry the minimal facts: which capability is missing. This is semantics, not format fussiness — the role relies on it to decide what to supplement
       if (kind === 'handoff' && !handoff) {
         return {
           ok: false,
           code: 'WORK_SEND_EMPTY' as const,
-          error: 'kind: "handoff" 必须带 handoff.missingCapability（缺哪项能力）+ text 说明现状。',
+          error: 'kind: "handoff" must carry handoff.missingCapability (which capability is missing) + text explaining the current state.',
         }
       }
       try {

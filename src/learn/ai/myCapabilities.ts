@@ -15,47 +15,51 @@
  * person, with no tool call required.
  */
 import { AGENT_API_PLANES, WORK_API_PLANES, type AgentProfileId } from '../../agent/agentProfile'
-import { SANDBOX_API_CATALOG } from '../../agent/apiCatalog'
 
-/** Groups the role holds directly and needs plain-language explanation of (other group names are listed by their directory label) */
-const ROLE_GROUP_HUMAN: Record<string, string> = {
-  node: '看结构、读节点与正文（只读）',
-  memory: '我的记忆（工作记忆 / 长期记忆，需要时主动查）',
-  tmp: '临时变量（本轮算到一半的东西先存这里）',
-  web: '联网抓网页（转 Markdown）',
-  work: '我自己的 work：创建、派活、看状态、停止',
-  chat: '说话：发给用户、发到群里、发给其他 role、发给我的 work',
-  agent: '已注册智能体名录（只读）',
-  delivery: '登记这一轮交付了什么（文件改动 / 引用来源）',
-  workflow: '只读工作流模板（命中就直接当任务派给 work）',
-  schedule: '排 / 改 / 删日程提醒',
-  exam: '出卷、读卷、判分、写讲解',
-  classroom: '生成课堂',
-  files: '读写工作区文件',
-  process: '跑命令与进程',
-  project: '项目路径下的文件读写',
-  browser: '浏览器页签',
-  workspace: '工作区目录',
-  userInfo: '学习者画像',
-  method: '目标级持久化函数',
-  design: '设计与排版',
-  ui: '界面操作（切页签、吐司、定位文档）',
-  permission: '外部路径放行审批',
-  agentAdmin: '外部智能体的创建与修改',
+/** Plain-language English label for every API group (prompt copy stays English even though the UI catalog is localized) */
+export const GROUP_LABEL_EN: Record<string, string> = {
+  node: 'structure & read nodes and bodies (read-only)',
+  memory: 'my memory (working / long-term; check proactively when needed)',
+  tmp: 'temporary variables (stash in-progress values for this turn)',
+  web: 'fetch web pages (converted to Markdown)',
+  work: 'my own work sessions: create, assign, inspect status, stop',
+  chat: 'speak: message the user, groups, other roles, or my work',
+  agent: 'registered agent roster (read-only)',
+  delivery: 'register what this turn delivered (file changes / cited sources)',
+  workflow: 'read-only workflow templates (dispatch matching ones to work)',
+  schedule: 'create / edit / delete scheduled reminders',
+  exam: 'create papers, read papers, grade, write explanations',
+  classroom: 'generate video-style classrooms',
+  files: 'read and write workspace files',
+  process: 'run commands and processes',
+  project: 'read and write files under project paths',
+  browser: 'browser tabs',
+  workspace: 'workspace directories',
+  userInfo: 'learner profile',
+  method: 'goal-scoped persistent functions',
+  design: 'design and layout',
+  ui: 'UI operations (switch tabs, toast, scroll to document)',
+  permission: 'external path approval',
+  agentAdmin: 'create and modify external agents',
+  fileSpec: 'content generation spec library (read-only list)',
+  mcp: 'MCP tools',
+  task: 'task list',
+  host: 'host messaging and delivery',
+  core: 'core helpers',
 }
 
 /** Plain-language explanation of a role top-level function */
 const ROLE_TOP_HUMAN: Record<string, string> = {
-  see: '看图 / 看 PDF 指定页（图会附到我下一跳）',
-  fetch: '抓一个网页转 Markdown',
-  compact: '上下文交接（把这一轮压成摘要交给下一轮）',
-  ask: '弹表单等用户作答（前台层不持有，见下面的「我不会做」）',
-  wait: '阻塞等待（前台层不持有）',
-  tiktok: '响一声系统提示音（前台层不持有）',
+  see: 'view an image / a PDF page (the image is attached to my next step)',
+  fetch: 'fetch a web page and convert it to Markdown',
+  compact: 'context handoff (compress this turn into a summary for the next)',
+  ask: 'show a form and wait for the user (not held by the foreground layer; see "what I cannot do" below)',
+  wait: 'blocking wait (not held by the foreground layer)',
+  tiktok: 'play a system notification sound (not held by the foreground layer)',
 }
 
 function labelOf(group: string): string {
-  return SANDBOX_API_CATALOG.find((item) => item.key === group)?.label ?? group
+  return GROUP_LABEL_EN[group] ?? group
 }
 
 /**
@@ -72,7 +76,7 @@ export function myCapabilitiesSectionFor(role: AgentProfileId, name?: string): s
 
   const ownGroups = plane.groups
     .filter((group) => group !== 'core')
-    .map((group) => '- ' + labelOf(group) + '：' + (ROLE_GROUP_HUMAN[group] ?? '见 `api.' + group + '.__help()`'))
+    .map((group) => '- ' + labelOf(group) + ': ' + (GROUP_LABEL_EN[group] ?? 'see `api.' + group + '.__help()`'))
   const ownTops = plane.topLevel
     .filter((key) => key !== 'ask' && key !== 'wait' && key !== 'tiktok')
     .map((key) => '- ' + (ROLE_TOP_HUMAN[key] ?? '`api.' + key + '`'))
@@ -81,36 +85,36 @@ export function myCapabilitiesSectionFor(role: AgentProfileId, name?: string): s
   const workGroups = workPlane.groups
     // chat / work are the role-side collaboration surface; work itself does not use them — do not write "work sends channel messages"
     .filter((group) => group !== 'chat' && group !== 'work')
-    .map((group) => labelOf(group) + '（`' + group + '` 组）')
+    .map((group) => labelOf(group) + ' (`' + group + '` group)')
   const workTops = workPlane.topLevel
     .filter((key) => key !== 'compact' && key !== 'tiktok')
-    .map((key) => '顶层 `' + key + '`')
+    .map((key) => 'top-level `' + key + '`')
 
   return [
-    '我是 ' + (name?.trim() || role) + '。这张能力图由运行时按我此刻真实开放的能力面生成，',
-    '不需要调 api.help() 就能照着答——用户问「你能做什么」，直接用第一人称说这张表，不要答「我只是调度」。',
+    'I am ' + (name?.trim() || role) + '. This capability map is generated at runtime from the capability surface currently open to me;',
+    'I can answer from it without calling api.help() — when the user asks "what can you do", describe this table in the first person, do not answer "I only dispatch".',
     '',
-    '### 我直接能做',
+    '### What I can do directly',
     ...ownGroups,
     ...ownTops,
     '',
-    '### 后台执行项',
-    '这些领域 api **不在我手上**，但都是我自己的后台执行项（不是外包给陌生人：同一个目标、同一套权限、结果直接交回给我）：',
+    '### Background execution areas',
+    'These domain APIs **are not in my hands**, but they are all my own background execution areas (not outsourced to strangers: same goal, same permissions, results come straight back to me):',
     '',
     workGroups.length || workTops.length
-      ? '组：' + (workGroups.join('、') || '（无额外组）') + '。'
-      : '（这一层没有额外领域组，work 只有固定执行面。）',
-    workTops.length ? '顶层函数：' + workTops.join('、') + '。' : '',
+      ? 'Groups: ' + (workGroups.join(', ') || '(no extra groups)') + '.'
+      : '(This layer has no additional domain groups; work only has the fixed execution surface.)',
+    workTops.length ? 'Top-level functions: ' + workTops.join(', ') + '.' : '',
     '',
-    '### 我不会做的（越界就派，或者如实说办不到）',
-    '- 改节点：`api.node.create / update / delete` 只有 work 有；我只能 `node.list / node.get / node.search`。',
-    '- 弹表单等用户：`api.ask` 已从我这层移除。要用户拍板，派 work 用它的 ask 问；我这一轮不挂起，先给用户一句「我去确认」。',
-    '- 写文件、跑命令、开浏览器：都在 work 的领域面上。',
+    '### What I cannot do (dispatch beyond the boundary, or say honestly that it is not possible)',
+    '- Modify nodes: `api.node.create / update / delete` belong to work only; I can only `node.list / node.get / node.search`.',
+    '- Show forms and wait for the user: `api.ask` has been removed from my layer. When a user decision is needed, dispatch work and let its `ask` ask the user; I do not block this turn — first tell the user "I will check".',
+    '- Write files, run commands, open browsers: all on work\'s domain surface.',
     '',
-    '### 一句话判据',
-    '用户要「一句话答案」，我自己答（可以联网查、可以读节点、可以查记忆）；',
-    '用户要「一样东西」（改文档、出卷、做页面、跑数据、截图分析），我派 work，并把用户原话原样带过去。',
-    '派完之后结果会自动回到我这儿，由我决定怎么说给用户听。',
+    '### One-sentence rule of thumb',
+    'If the user wants "a one-sentence answer", I answer myself (I can search the web, read nodes, check memory);',
+    'if the user wants "a thing" (edit a document, create an exam, build a page, run data, analyze a screenshot), I dispatch work and carry the user\'s exact words over.',
+    'After dispatch, the result returns to me automatically and I decide how to tell the user.',
   ]
     .filter((line) => line !== '')
     .join('\n')

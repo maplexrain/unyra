@@ -32,27 +32,27 @@ export const classroomKind: NodeKindSpec<'classroom'> = {
     if (!data.course) return { ok: true, data }
     const audit = auditCourse(data.course)
     if (audit.errors.length) {
-      return { ok: false, error: `课件结构有误：${audit.errors.join('；')}` }
+      return { ok: false, error: `Invalid course structure: ${audit.errors.join('; ')}` }
     }
     return { ok: true, data }
   },
 
   validateUpdate(prev, patch) {
     if (patch.data === undefined) return { ok: true }
-    if (!isRecord(patch.data)) return { ok: false, error: 'classroom 的 data 必须是对象' }
+    if (!isRecord(patch.data)) return { ok: false, error: 'classroom data must be an object' }
     const next = toData(patch.data, prev.data)
     if (!next.course) return { ok: true, data: next }
     const audit = auditCourse(next.course)
-    if (audit.errors.length) return { ok: false, error: `课件结构有误：${audit.errors.join('；')}` }
+    if (audit.errors.length) return { ok: false, error: `Invalid course structure: ${audit.errors.join('; ')}` }
     const diagnostics = audit.warnings.length ? audit.warnings : undefined
     return { ok: true, data: next, ...(diagnostics ? { diagnostics } : {}) }
   },
 
   agentDoc: {
     summary:
-      '[兼容旧数据] 课堂已改为 files/classrooms/*.lesson.xml + file 节点的 viewer=classroom；新内容不要建 classroom 节点，node.create 会拒绝。',
-    createFields: '仅旧数据读取；新内容用 api.classroom.xml(course) + files.write + node.create({ kind:"file", data:{ viewer:"classroom" } })',
-    updateFields: '仅旧数据读取；新内容直接改 XML 文件并 classroom.check({ xml })',
+      '[Legacy data] Classrooms are now files/classrooms/*.lesson.xml + a file node with viewer=classroom; do not create classroom nodes for new content — node.create will reject it.',
+    createFields: 'Legacy read only; for new content use api.classroom.xml(course) + files.write + node.create({ kind:"file", data:{ viewer:"classroom" } })',
+    updateFields: 'Legacy read only; for new content edit the XML file directly and run classroom.check({ xml })',
   },
 
   toAgentView(node) {

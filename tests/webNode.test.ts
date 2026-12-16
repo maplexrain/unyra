@@ -123,7 +123,7 @@ describe('网页节点：url 绑定后不可改，其余字段随页面长出来
     const { store, id } = seed()
     const r = updateNodeInStore(store, id, { data: { url: 'https://example.com/b' } } as never)
     expect(r.ok).toBe(false)
-    if (!r.ok) expect(r.error).toContain('不能修改')
+    if (!r.ok) expect(r.error).toContain('cannot change')
   })
 
   it('标题 / logo / 截图 / 正文快照都能写进去', () => {

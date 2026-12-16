@@ -514,7 +514,7 @@ function fail(el: HTMLElement, stage: HTMLElement, message: string, source: stri
  * default graphType; it can still be overridden by attrs.graphType. Variable names
  * are fixed by the sampler's arguments: parametric uses t, polar uses theta.
  */
-export const PLOT_SYNTAX_GUIDE = `函数图像：用 \`\`\`component 围栏里的 <Plot> 插槽插入可交互图像（如 \`<Plot><div #fn>x^2</div></Plot>\`）。
-- 标签体只写 #插槽：可选 #title、#xAxis、#yAxis、多条 #fn / #parametric / #polar / #points / #vector / #implicit、多条 #annotation。
-- **xAxis / yAxis 是设置插槽，不是变量名**：控制范围写 \`<div #xAxis domain="-5,5"></div>\`；函数变量固定用 x（参数方程用 t，极坐标用 theta），不需要声明。
-- 表达式写明乘号 (*)，开方写 sqrt(x) 或 nthRoot(x, 3)，避免分数指数。参数曲线、极坐标、散点、向量、隐函数等高级形态的完整属性用 \`api.design.component.get({ tag: 'Plot' })\` 查询；旧 JSON 写法仍兼容，但新文档别再写 JSON。`
+export const PLOT_SYNTAX_GUIDE = `Function plots: insert interactive plots via the <Plot> slot in a \`\`\`component fence (e.g. \`<Plot><div #fn>x^2</div></Plot>\`).
+- Tag body contains only #slots: optional #title, #xAxis, #yAxis; multiple #fn / #parametric / #polar / #points / #vector / #implicit; multiple #annotation.
+- **xAxis / yAxis are configuration slots, not variable names**: set ranges with \`<div #xAxis domain="-5,5"></div>\`; function variables are fixed as x (t for parametric, theta for polar) and need no declaration.
+- Write multiplication explicitly (*); write square roots as sqrt(x) or nthRoot(x, 3) and avoid fractional exponents. For complete attributes of advanced forms (parametric curves, polar, scatter, vectors, implicit functions), query \`api.design.component.get({ tag: 'Plot' })\`; legacy JSON still works, but new documents should not write JSON.`

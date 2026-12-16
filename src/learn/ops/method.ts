@@ -29,8 +29,8 @@ export function createMethodOps(deps: AgentOpsDeps): MethodOps {
         count: items.length,
         items,
         note: items.length
-          ? 'method.call(name, ...args) 执行一个；超级文档的脚本也是这样调它们。'
-          : '这个目标还一个函数都没有。method.create({ name, code }) 建一个。',
+          ? 'Call one with method.call(name, ...args); super document scripts call them the same way.'
+          : 'This goal has no functions yet. Create one with method.create({ name, code }).',
       }
     },
 
@@ -48,18 +48,18 @@ export function createMethodOps(deps: AgentOpsDeps): MethodOps {
         parameters: sig.parameters,
         callWith: sig.callWith,
         note:
-          (r.updated ? '已覆盖更新函数「' + r.name + '」' : '已创建函数「' + r.name + '」') +
-          '。它只收到 api 之外你声明的参数：' +
+          (r.updated ? 'Updated function "' + r.name + '"' : 'Created function "' + r.name + '"') +
+          '. It only receives the parameters you declared after api: ' +
           sig.callWith +
-          '；不需要、也不能再手动传 api。',
+          '; you do not need (and must not) pass api manually.',
       }
     },
 
     remove: (name) => {
       const s = store0()
       if (!findMethod(s, goal(), name)) {
-        const items = listMethods(s, goal()).map((x) => x.name).join('、')
-        return { error: '没有叫「' + name + '」的函数。' + (items ? '现有的：' + items : '这个目标还一个函数都没有。') }
+        const items = listMethods(s, goal()).map((x) => x.name).join(', ')
+        return { error: 'No function named "' + name + '". ' + (items ? 'Existing: ' + items : 'This goal has no functions yet.') }
       }
       deps.set(removeMethod(s, goal(), name))
       return { ok: true, deleted: name }

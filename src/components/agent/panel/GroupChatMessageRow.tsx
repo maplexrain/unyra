@@ -177,7 +177,7 @@ function GroupChatMessageRowView({
       <BubbleBody
         text={m.delivery ? stripDeliveryManifest(m.quoteMessageId ? stripChannelQuoteBlock(m.text) : m.text) : m.quoteMessageId ? stripChannelQuoteBlock(m.text) : m.text}
         names={mentionNames}
-        labels={{ 用户: userName }}
+        labels={{ 用户: userName, [t('用户')]: userName }}
         tone={mine ? 'user' : 'agent'}
       />
       <MessageMediaGrid images={m.attachments?.images} files={m.attachments?.files} />

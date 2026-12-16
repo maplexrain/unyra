@@ -186,12 +186,12 @@ export function deliveryDiff(before: DeliveryRecord | undefined, after: Delivery
 }
 
 /** Starting marker of the delivery list in the body; the role-side UI cuts the list by it, keeping only the bubble and delivery block */
-export const DELIVERY_MANIFEST_HEAD = '【交付清单】'
+export const DELIVERY_MANIFEST_HEAD = '[Delivery manifest]'
 
 const ACTION_LABEL: Record<DeliveryAction, string> = {
-  created: '新增',
-  updated: '更新',
-  deleted: '删除',
+  created: 'created',
+  updated: 'updated',
+  deleted: 'deleted',
 }
 
 /**
@@ -202,16 +202,16 @@ const ACTION_LABEL: Record<DeliveryAction, string> = {
  */
 export function renderDeliveryManifest(delivery: DeliveryRecord): string {
   const lines = [
-    DELIVERY_MANIFEST_HEAD + `本次回复带有结构化交付物：文件 ${delivery.files.length} 项，来源 ${delivery.sources.length} 项。`,
+    DELIVERY_MANIFEST_HEAD + `This reply carries structured deliverables: ${delivery.files.length} file(s), ${delivery.sources.length} source(s).`,
   ]
   for (const f of delivery.files) {
-    lines.push(`- 文件：${f.path}（${ACTION_LABEL[f.action]}）${f.note ? '— ' + f.note : ''}`)
+    lines.push(`- File: ${f.path} (${ACTION_LABEL[f.action]})${f.note ? ' — ' + f.note : ''}`)
   }
   for (const s of delivery.sources) {
-    lines.push(`- 来源：${s.title} — ${s.url}`)
+    lines.push(`- Source: ${s.title} — ${s.url}`)
   }
   lines.push(
-    '转发给用户时请用 api.chat.send({ deliveryFrom: "本条消息 id" }) 挂载这份交付账，不要重抄文件与来源；本条消息 id 见入站元信息。',
+    'When forwarding to the user, call api.chat.send({ deliveryFrom: "this message id" }) to attach this delivery record instead of retyping files and sources; the message id is in the inbound metadata.',
   )
   return lines.join('\n')
 }

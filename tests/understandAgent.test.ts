@@ -111,7 +111,7 @@ describe('了解 Agent：工具循环', () => {
       'assistant',
       'user',
     ])
-    expect(messages[1].content).toContain('请了解我在当前页签中选中的内容')
+    expect(messages[1].content).toContain('Please help me understand the content selected in the current tab.')
     expect(messages[2].content).toBe('熵是微观状态数的对数。')
     expect(messages[3].content).toBe('为什么取对数？')
     expect(messages[5].content).toBe('那单位怎么来的？')

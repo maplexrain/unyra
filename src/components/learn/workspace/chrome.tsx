@@ -130,8 +130,7 @@ export function Topbar({
       <div className="flex w-[300px] shrink-0 items-center justify-between gap-2">
         <div className="flex shrink-0 items-center gap-1.5 rounded-lg px-1 py-0.5">
           <Logo size={20} />
-          <span className="text-[13px] font-semibold tracking-wide text-ink-strong">{t('归一')}</span>
-          <span className="hidden text-[9px] font-medium tracking-[0.14em] text-ink-faint sm:inline">UNYRA</span>
+          <span className="text-[13px] font-semibold tracking-wide text-ink-strong">Unyra</span>
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {onToggleExplorer && (
@@ -149,7 +148,7 @@ export function Topbar({
               }
             >
               <span className="text-sky-500 dark:text-sky-400"><Menu size={15} /></span>
-              <span className="text-[11px]">资源</span>
+              <span className="text-[11px]">{t('资源')}</span>
             </button>
           )}
           {hasActiveGoal && onToggleTopology && (
@@ -168,7 +167,7 @@ export function Topbar({
               }
             >
               <span className="text-violet-500 dark:text-violet-400"><Network size={14} /></span>
-              <span className="text-[11px]">拓扑</span>
+              <span className="text-[11px]">{t('拓扑')}</span>
               {hasNewNodes && (
                 <span
                   data-topo-new-badge="true"

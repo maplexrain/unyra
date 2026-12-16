@@ -61,7 +61,7 @@ describe('webHistory', () => {
   })
 
   it('searches history by url or title with ranking', () => {
-    recordWebHistory('https://github.com/maplexrain/unyra', '归一 Unyra')
+    recordWebHistory('https://github.com/maplexrain/unyra', 'Unyra')
     recordWebHistory('https://google.com', 'Google Search')
     recordWebHistory('https://wikipedia.org', 'Wikipedia')
 

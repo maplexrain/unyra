@@ -32,10 +32,10 @@ describe('群消息调度 agent', () => {
   it('系统提示词先写职责，再列当前群成员名称/id/职责，最后拼最近最多 10 条群聊', () => {
     const recent = Array.from({ length: 14 }, (_, i) => message(i))
     const prompt = buildGroupTriagePrompt({ text: '帮我看看这道题', agents, recent })
-    expect(prompt.system).toContain('你是群消息调度 agent')
-    expect(prompt.system).toContain('导师龟（id: tutor）：主讲与协调、联网调研与函数图修复')
-    expect(prompt.system).toContain('助理龟（id: dispatcher）')
-    expect(prompt.system).toContain('设计龟（id: designer）')
+    expect(prompt.system).toContain('You are the group-message dispatcher agent')
+    expect(prompt.system).toContain('导师龟 (id: tutor): 主讲与协调、联网调研与函数图修复')
+    expect(prompt.system).toContain('助理龟 (id: dispatcher)')
+    expect(prompt.system).toContain('设计龟 (id: designer)')
     // Keep only the last 10: the first 4 must be dropped, the last one must stay
     expect(prompt.system).not.toContain('消息 3')
     expect(prompt.system).toContain('消息 13')
@@ -81,7 +81,7 @@ describe('群消息调度 agent', () => {
 
   it('分诊规则把调研与修复指向导师', () => {
     const { system } = buildGroupTriagePrompt({ text: '查一下这个 API', agents, recent: [] })
-    expect(system).toContain('联网调研 / 浏览器操作 / 函数图修复 → tutor')
+    expect(system).toContain('web research / browser operations / function-plot fixes → tutor')
     expect(system).not.toContain('→ researcher')
     expect(system).not.toContain('→ fixer')
   })

@@ -56,8 +56,8 @@ export function createWorkflowOps(deps: AgentOpsDeps): WorkflowOps {
       : grant.registered === null || grant.registered.has(row.id.toLowerCase())
   const pick = <T extends { id: string; tier: string }>(rows: T[]): T[] => rows.filter((r) => allowed(r))
   const denied = (name: string): string =>
-    '工作流「' + name +
-    '」没有开放给当前智能体：内置规程面由团队分工固定（agent team 左栏的智能体设置里可查看）；登记工作流只有导师能在自己的设置里勾选放开。'
+    'Workflow "' + name +
+    '" is not enabled for this agent: built-in procedure surfaces are fixed by team division (viewable in agent settings in the agent team left pane); registered workflows can only be enabled by the mentor in their own settings.'
 
   return {
     list: (opts?: unknown) => {
@@ -75,9 +75,9 @@ export function createWorkflowOps(deps: AgentOpsDeps): WorkflowOps {
           ...(isFull ? { instruction: r.instruction } : {}),
         })),
         note:
-          'tier: builtin=内置 / global=全局 / goal=目标级。' +
-          '指令默认简略以节省上下文，可调用 api.wf.get(idOrName) 查看单条完整指令，或调 api.wf.list({ full: true })。' +
-          '要独占一整轮的活（出卷、复习、大纲、压缩）用 wf.invoke(idOrName, { params }) 交出去。',
+          'tier: builtin / global / goal. ' +
+          'Instructions are brief by default to save context; call api.wf.get(idOrName) for one full instruction, or api.wf.list({ full: true }). ' +
+          'For work that should own a whole round (exam, review, outline, compaction), dispatch with wf.invoke(idOrName, { params }).',
       }
     },
 
@@ -87,7 +87,7 @@ export function createWorkflowOps(deps: AgentOpsDeps): WorkflowOps {
         (r) => (r.id.toLowerCase() === key || r.name.toLowerCase() === key) && allowed(r),
       )
       if (!hit) {
-        return { ok: false, error: '没有这个工作流：' + (ref || '（空）') }
+        return { ok: false, error: 'No such workflow: ' + (ref || '(empty)') }
       }
       return {
         ok: true,
@@ -113,8 +113,8 @@ export function createWorkflowOps(deps: AgentOpsDeps): WorkflowOps {
         tier,
         ...(r.updated ? { updated: true } : { created: true }),
         note:
-          (r.updated ? '已覆盖更新工作流「' + r.entry.name + '」' : '已登记工作流「' + r.entry.name + '」（' + (tier === 'global' ? '全局' : '目标级') + '）') +
-          '。它不会进系统提示词——用户在工作流列表里触发它时，instruction 会以 user 消息出现。用 wf.list() 能看到。',
+          (r.updated ? 'Updated workflow "' + r.entry.name + '"' : 'Registered workflow "' + r.entry.name + '" (' + (tier === 'global' ? 'global' : 'goal') + ')') +
+          '. It does not enter the system prompt — when the user triggers it from the workflow list, instruction appears as a user message. Visible via wf.list().',
       }
     },
 
@@ -123,13 +123,13 @@ export function createWorkflowOps(deps: AgentOpsDeps): WorkflowOps {
       const key = ref.trim().toLowerCase()
       const hit = listWorkflowRows(s, goal()).find((r) => r.id.toLowerCase() === key || r.name.toLowerCase() === key)
       if (!hit) {
-        return { error: '没有这个工作流：' + (ref || '（空）') + '。可调 api.wf.list() 核对 id 或名字，或查看当前目标的 workflow.json。' }
+        return { error: 'No such workflow: ' + (ref || '(empty)') + '. Call api.wf.list() to check the id or name, or view workflow.json in the current goal.' }
       }
       if (hit.tier === 'builtin') {
-        return { error: '「' + hit.name + '」是内置工作流，删不掉。' }
+        return { error: '"' + hit.name + '" is a built-in workflow and cannot be deleted.' }
       }
       deps.set(removeWorkflow(s, hit.id))
-      return { ok: true, deleted: hit.name, note: '已删除。设置里的工作流列表也会同步消失。' }
+      return { ok: true, deleted: hit.name, note: 'Deleted. The workflow list in settings disappears too.' }
     },
 
     /**
@@ -151,12 +151,12 @@ export function createWorkflowOps(deps: AgentOpsDeps): WorkflowOps {
         return {
           error: anywhere
             ? denied(anywhere.name)
-            : '没有叫「' + (ref || '（空）') + '」的工作流。可调 api.wf.list() 核对 id 或名字，或查看当前目标的 workflow.json。',
+            : 'No workflow named "' + (ref || '(empty)') + '". Call api.wf.list() to check the id or name, or view workflow.json in the current goal.',
         }
       }
       const run = deps.invokeWorkflow
       if (!run) {
-        return { error: '这个执行环境里触发不了工作流：只有导师自己的一轮对话里可以（超级文档的桥里不行）。' }
+        return { error: 'Workflows cannot be triggered in this execution environment: only in the mentor\'s own conversation round (not in the super document bridge).' }
       }
       const params = invokeParams(opts.params)
       const queued = run(hit.id, Object.keys(params).length ? { params } : {})
@@ -171,10 +171,10 @@ export function createWorkflowOps(deps: AgentOpsDeps): WorkflowOps {
         workflow: hit.name,
         queued: true,
         note:
-          '「' + hit.name + '」已经排队：**这一轮收口之后**，它的指令会作为一条 user 消息进入你的上下文，' +
-          '你在那一轮里接着做。所以现在：① 不要重复调 wf.invoke；② 也不要自己照着这条流程先做一遍' +
-          '（那就成两份了）；③ 收尾说清你把什么交了出去、用户接下来会看到什么。' +
-          (left.length ? '注意：' + left.join('、') + ' 没有给值（params 里补上），指令里会原样留着。' : ''),
+          '"' + hit.name + '" is queued: **after this round closes**, its instruction enters your context as a user message, ' +
+          'and you continue in that round. So now: ① do not call wf.invoke again; ② do not execute this procedure yourself now ' +
+          '(that would duplicate it); ③ close by stating what you handed off and what the user will see next. ' +
+          (left.length ? 'Note: ' + left.join(', ') + ' had no value (fill them in params); they stay verbatim in the instruction.' : ''),
       }
     },
   }

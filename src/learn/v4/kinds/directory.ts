@@ -54,33 +54,33 @@ export const directoryKind: NodeKindSpec<'directory'> = {
     // No submitted path = blank directory card; non-empty is required only when explicitly submitted
     if (src.path === undefined) return { ok: true, data }
     if (typeof src.path !== 'string' || !data.path) {
-      return { ok: false, error: '目录节点需要 path（@files/…、@workspace/…、@goal/… 或电脑绝对路径）' }
+      return { ok: false, error: 'Directory node requires path (@files/…, @workspace/…, @goal/…, or an absolute computer path)' }
     }
     if (data.path.startsWith('@') && !parseAlias(data.path)) {
-      return { ok: false, error: `未知的路径别名；可用 ${PATH_ALIASES.map((a) => '@' + a).join(' / ')}` }
+      return { ok: false, error: `Unknown path alias; available: ${PATH_ALIASES.map((a) => '@' + a).join(' / ')}` }
     }
     return { ok: true, data }
   },
 
   validateUpdate(prev, patch) {
     if (patch.data === undefined) return { ok: true }
-    if (!isRecord(patch.data)) return { ok: false, error: 'directory 的 data 必须是对象' }
+    if (!isRecord(patch.data)) return { ok: false, error: 'directory data must be an object' }
     const next = toData(patch.data, prev.data)
-    if (patch.data.path !== undefined && !next.path) return { ok: false, error: '目录节点的 path 不能为空' }
+    if (patch.data.path !== undefined && !next.path) return { ok: false, error: 'Directory node path cannot be empty' }
     if (next.path.startsWith('@') && !parseAlias(next.path)) {
-      return { ok: false, error: `未知的路径别名；可用 ${PATH_ALIASES.map((a) => '@' + a).join(' / ')}` }
+      return { ok: false, error: `Unknown path alias; available: ${PATH_ALIASES.map((a) => '@' + a).join(' / ')}` }
     }
     const diagnostics: string[] = []
     if (prev.data.pathKind === 'absolute' && next.pathKind === 'relative') {
-      diagnostics.push('路径从绝对改成了相对：授权范围会变成目标内的别名路径')
+      diagnostics.push('Path changed from absolute to relative: the authorized scope becomes the goal-relative alias path')
     }
     return { ok: true, data: next, ...(diagnostics.length ? { diagnostics } : {}) }
   },
 
   agentDoc: {
-    summary: '目录节点——一条真实磁盘路径的授权声明；把目录交给 agent 读写，自己可以挂上游，也可以继续接下游。',
-    createFields: 'title、data.path（相对路径用 @files/… / @workspace/… / @goal/…；只有外部目录才用绝对路径）',
-    updateFields: 'title、data.path（pathKind 由路径自动推断）',
+    summary: 'Directory node — authorization declaration for a real disk path; gives a directory to the agent for read/write, and can connect upstream or downstream.',
+    createFields: 'title, data.path (relative paths use @files/… / @workspace/… / @goal/…; use absolute paths only for external directories)',
+    updateFields: 'title, data.path (pathKind inferred automatically from the path)',
   },
 
   toAgentView(node) {

@@ -33,18 +33,18 @@ export const videoKind: NodeKindSpec<'video'> = {
 
   validateUpdate(prev, patch) {
     if (patch.data === undefined) return { ok: true }
-    if (!isRecord(patch.data)) return { ok: false, error: 'video 的 data 必须是对象' }
+    if (!isRecord(patch.data)) return { ok: false, error: 'video data must be an object' }
     const next = toData(patch.data, prev.data)
     if (prev.data.confirmed && typeof patch.data.input === 'string' && patch.data.input !== prev.data.input) {
-      return { ok: false, error: '这个视频已经确认过来源，input 不能再改；要换片请新建视频节点' }
+      return { ok: false, error: 'This video source is already confirmed; input cannot change — create a new video node to switch videos' }
     }
     return { ok: true, data: next }
   },
 
   agentDoc: {
-    summary: '视频节点——目标 × 视频的绑定；confirmed 之后 input 冻结。',
-    createFields: 'title、data.input（链接 / 插件输入）、data.videoId（可选）',
-    updateFields: 'title、data.input（仅未确认时）、data.videoId',
+    summary: 'Video node — binding of goal × video; input freezes after confirmed.',
+    createFields: 'title, data.input (link / plugin input), data.videoId (optional)',
+    updateFields: 'title, data.input (only before confirmation), data.videoId',
   },
 
   toAgentView(node) {

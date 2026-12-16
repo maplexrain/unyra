@@ -32,40 +32,40 @@ export const PROMPT_MODULES: PromptModule[] = [
   {
     key: 'rich-animation',
     title: '富媒体动画写法',
-    text: `富媒体动画（现成的文档动画、SVG SMIL 与内嵌 CSS 动画）。动画要克制：同一屏最多一两个，服务于讲解本身，不做装饰性干扰。
-- **先用现成的四个**（正文里当工具类写）：animate-doc-fade、animate-doc-rise、animate-doc-grow（配 origin-bottom 由小变大浮现）、animate-doc-draw（配 pathLength="1" 与 stroke-dasharray="1" 做线条生长）。九成的「动起来才看得懂」用这四个就够。
-- SVG 内嵌动画（用 SMIL，适合「动起来才看得懂」的过程：波的传播、向量旋转、极限逼近）：可用 <animate>、<animateTransform>、<animateMotion>、<set>，并加 repeatCount="indefinite" 循环：
+    text: `Rich-media animation (built-in document animations, SVG SMIL, and inline CSS animations). Keep motion restrained: at most one or two per screen, serving explanation itself, never decorative noise.
+- **Use the four built-ins first** (write them as utility classes in body text): animate-doc-fade, animate-doc-rise, animate-doc-grow (with origin-bottom, grows and fades in from small), animate-doc-draw (with pathLength="1" and stroke-dasharray="1" for line growth). Ninety percent of "you need motion to understand it" cases are covered by these four.
+- Inline SVG animation (use SMIL for processes that need motion to be understood: wave propagation, vector rotation, limit approximation): <animate>, <animateTransform>, <animateMotion>, <set> are available; add repeatCount="indefinite" to loop:
   <svg viewBox="0 0 200 60"><circle r="6" fill="#a8432f">
     <animateMotion dur="3s" repeatCount="indefinite" path="M10,30 L190,30"/></circle></svg>
-- 内嵌 CSS 动画（用 <style> 定义 @keyframes 做持续运动；适合脉冲、高亮、旋转）：
+- Inline CSS animation (use <style> + @keyframes for continuous motion: pulses, highlights, rotations):
   <style>.moji-demo-pulse{animation:pulse 1.6s ease-in-out infinite}
   @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}</style>
-  <span class="moji-demo-pulse">正在闪烁的要点</span>
-- 内嵌 <style> 里的每条选择器都必须带本项目独有的前缀（如 .moji-demo-xxx），避免样式泄漏；建议每个动画用不同前缀。
-- SVG 里 fill / stroke 用具体颜色或 currentColor，深浅色模式下都要能看清（不要只用纯黑或纯白）。
-- 内嵌 HTML 必须闭合良好；不确定能否渲染的写法就退回纯 Markdown。`,
+  <span class="moji-demo-pulse">A point that is pulsing</span>
+- Every selector in an inline <style> must carry a project-unique prefix (such as .moji-demo-xxx) to avoid style leakage; using a different prefix per animation is recommended.
+- In SVG, fill / stroke use concrete colors or currentColor and must be readable in both light and dark themes (never use pure black or pure white only).
+- Inline HTML must be well closed; if unsure whether a form renders, fall back to plain Markdown.`,
   },
   {
     key: 'doc-html',
     title: '文档排版与视觉呈现',
-    text: `## 文档排版与视觉呈现（教学讲义排版与组件规范）
+    text: `## Document layout and visual presentation (teaching handout layout and component spec)
 
-> 通篇只有标题和段落的文档不算讲义（渲染器给裸标签的只是兜底样式）。每份教学文档至少落下 **3~4 处结构化视觉组件**（使用 \`\`\`component 围栏，辅以原生表格与公式）。图表、函数图像、AIQA、视频选集、原文引用、PISC 都已内置在组件目录里，**先查 \`api.design.component.list/get\` 再写**；严禁手写繁琐的内嵌 SVG 或原生 HTML 图表。
+> A document with only headings and paragraphs is not a handout (the renderer only gives bare tags fallback styling). Every teaching document should include at least **3–4 structured visual components** (using \`\`\`component fences, supplemented by native tables and formulas). Charts, function plots, AIQA, video collections, source quotes, and PISC are built into the component catalog — **check \`api.design.component.list/get\` before writing**; never hand-write elaborate inline SVG or native HTML charts.
 
-### 1. 画布前提与设计令牌
-1. **画布尺寸**：正文列宽默认 \`1000px\`，可用内容净宽约 \`945px\`。
-2. **纸墨风主题令牌（跟随深浅色，严禁硬编码刺眼纯色）**：
-   - 背景层：\`bg-paper\`（底纸）/ \`bg-card\`（浮起）/ \`bg-sunken\`（微凹）/ \`bg-inset\`（深凹槽）/ \`bg-mark\`（荧光笔底）
-   - 墨色层：\`text-ink-strong\`（主标题）/ \`text-ink\`（正文）/ \`text-ink-soft\`（次要）/ \`text-ink-faint\`（注脚）
-   - 线条层：\`border-line\` / \`border-line-strong\`
-   - 语义色：\`seal\`（朱砂，主强调）/ \`ok\`（青竹，正确结论）/ \`warn\`（琥珀，易错警告），均有 text- / bg- / border- 前缀
-3. **排版铁律**：字号一律 \`em\` 禁 px（正文支持等比缩放；常用档位 0.72 / 0.8 / 0.88 / 0.96em，大号数据 1.45~1.75em）；表格图表编号加 \`tabular-nums\`；**容器与卡片严禁任何圆角**（rounded-lg / md / sm 一律不用，保持纯正直角骨骼感）——仅步骤序号圆圈与微缩状态圆点可用 \`rounded-full\`；边框优先于阴影。
+### 1. Canvas assumptions and design tokens
+1. **Canvas size**: body column defaults to \`1000px\`, usable content width about \`945px\`.
+2. **Paper-and-ink theme tokens (follow light/dark themes; never hard-code harsh pure colors)**:
+   - Background layers: \`bg-paper\` (paper) / \`bg-card\` (raised) / \`bg-sunken\` (slightly recessed) / \`bg-inset\` (deep inset) / \`bg-mark\` (highlighter)
+   - Ink layers: \`text-ink-strong\` (main heading) / \`text-ink\` (body) / \`text-ink-soft\` (secondary) / \`text-ink-faint\` (caption)
+   - Line layers: \`border-line\` / \`border-line-strong\`
+   - Semantic colors: \`seal\` (vermilion, primary accent) / \`ok\` (bamboo, correct conclusion) / \`warn\` (amber, pitfall warning), all with text- / bg- / border- prefixes
+3. **Typography hard rules**: always use \`em\` for font sizes, never px (body supports proportional scaling; common levels 0.72 / 0.8 / 0.88 / 0.96em, large numbers 1.45–1.75em); use \`tabular-nums\` for table and chart numbers; **never round containers or cards** (no rounded-lg / md / sm; keep crisp right-angle structure) — only step-number circles and tiny status dots may use \`rounded-full\`; borders beat shadows.
 
-### 2. 四条排版审美纪律（必读）
-1. **视觉呼吸感（禁止盒子堆砌）**：不要把整篇文档切成十几个连续卡片——任意两个组件之间必须有 1~2 段平实的 Markdown 正文过渡；留白、字号层级和一条细分隔线比满屏边框耐读。
-2. **色彩降噪**：高饱和语义色（seal / ok / warn）只给最核心的 1~2 个焦点数据，其余陪衬用 \`bg-seal/40\`、\`bg-ink-soft/40\` 或 \`bg-sunken\` 压暗——有暗才有亮。
-3. **动画克制**：生长 / 描线 / 浮现只用在需要体现「过程感」的图表上，同一屏最多一处动画，静态能讲清的绝不乱动。
-4. **图文互文**：每个组件下方配说明，且在紧邻正文里明确点出「请看图中的 X 处」——图表是推理链条的一环，不是凑数的装饰品。`,
+### 2. Four layout aesthetic disciplines (must read)
+1. **Visual breathing room (no box stacking)**: never cut the whole document into dozens of consecutive cards — put 1–2 paragraphs of plain Markdown transition between any two components; whitespace, type hierarchy, and a thin divider are more readable than borders everywhere.
+2. **Color noise reduction**: high-saturation semantic colors (seal / ok / warn) go only to the 1–2 core focal data points; use \`bg-seal/40\`, \`bg-ink-soft/40\`, or \`bg-sunken\` for supporting elements — there must be dark for light to read.
+3. **Restrained animation**: growth / line drawing / fade-in only on charts that convey a process; at most one animation per screen; never animate what a static view explains.
+4. **Word-image interplay**: give every component a caption, and explicitly point to "X in the figure" in the adjacent body text — charts are links in the reasoning chain, not decorative padding.`,
   },
 ]
 

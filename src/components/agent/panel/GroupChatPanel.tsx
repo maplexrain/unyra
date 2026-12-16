@@ -396,8 +396,8 @@ export function GroupChatPanel({
 
   /** Resolved @ roster in a bubble: members' real names + every role's default name, recognized before and after renaming */
   const mentionNames = useMemo(() => {
-    const names = ['用户', userName, ...agents.flatMap((a) => [a.name.trim(), ...(a.aliases ?? []).map((x) => x.trim())])]
-    for (const id of AGENT_ROLE_IDS) names.push(DEFAULT_AGENT_NAME[id])
+    const names = [t('用户'), '用户', userName, ...agents.flatMap((a) => [a.name.trim(), ...(a.aliases ?? []).map((x) => x.trim())])]
+    for (const id of AGENT_ROLE_IDS) names.push(t(DEFAULT_AGENT_NAME[id]), DEFAULT_AGENT_NAME[id])
     return [...new Set(names.filter(Boolean))]
   }, [agents, userName])
 
@@ -719,7 +719,7 @@ export function GroupChatPanel({
           <div className="flex flex-col gap-3">
             {hasOlder ? (
               <div className="flex items-center justify-center py-1 text-[10.5px] text-ink-faint">
-                向上滚动加载更早的消息…
+                {t('向上滚动加载更早的消息…')}
               </div>
             ) : null}
             <div ref={sentinelRef} aria-hidden="true" className="h-px w-full" />

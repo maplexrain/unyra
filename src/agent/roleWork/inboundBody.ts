@@ -62,9 +62,9 @@ function attachmentsNoteOf(message: ConversationMessage): string {
   const files = message.files?.length ?? 0
   if (!images && !files) return ''
   const parts: string[] = []
-  if (images) parts.push(`图片 ${images} 张`)
-  if (files) parts.push(`文件 ${files} 个：${(message.files ?? []).map((f) => f.name || f.path).join('、')}`)
-  return parts.join('；')
+  if (images) parts.push(`${images} image(s)`)
+  if (files) parts.push(`${files} file(s): ${(message.files ?? []).map((f) => f.name || f.path).join(', ')}`)
+  return parts.join('; ')
 }
 
 /**
@@ -77,19 +77,19 @@ export function renderReferencedUserMessages(messages: readonly ConversationMess
   if (!messages.length) return ''
   const blocks = messages.map((message, index) => {
     const raw = plainTextOfMessage(message)
-    const clipped = raw.length > MAX_QUOTED_CHARS ? raw.slice(0, MAX_QUOTED_CHARS) + '\n…（原话过长，此处截断）' : raw
+    const clipped = raw.length > MAX_QUOTED_CHARS ? raw.slice(0, MAX_QUOTED_CHARS) + '\n… (original too long, truncated here)' : raw
     const note = attachmentsNoteOf(message)
     const head = `[${index + 1}] id:${message.id}`
-    return [head, clipped || '（这条消息没有文字，只有附件）', note ? '附件：' + note : ''].filter(Boolean).join('\n')
+    return [head, clipped || '(This message has no text, only attachments)', note ? 'Attachments: ' + note : ''].filter(Boolean).join('\n')
   })
-  return REFERENCED_OPEN + '\n用户原话（未经改写，按消息 id 排列）：\n\n' + blocks.join('\n\n') + '\n' + REFERENCED_CLOSE
+  return REFERENCED_OPEN + '\nUser\'s original words (verbatim, ordered by message id):\n\n' + blocks.join('\n\n') + '\n' + REFERENCED_CLOSE
 }
 
 /** Render `<from_role>`: the role's own supplement; the whole block is absent when there is no supplement, avoiding an empty shell */
 export function renderFromRole(text: string, roleName: string): string {
   const body = text.trim()
   if (!body) return ''
-  return FROM_ROLE_OPEN + '\n来自 ' + (roleName || 'role') + ' 的派单说明（补充语境，不覆盖上面的用户原话）：\n\n' + body + '\n' + FROM_ROLE_CLOSE
+  return FROM_ROLE_OPEN + '\nDispatch note from ' + (roleName || 'role') + ' (supplementary context; does not override the user\'s original words above):\n\n' + body + '\n' + FROM_ROLE_CLOSE
 }
 
 /**

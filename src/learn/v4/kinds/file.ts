@@ -236,61 +236,61 @@ export const fileKindSpec: NodeKindSpec<'file'> = {
     // No submitted url = blank file card; non-empty and a valid protocol are required only once one is submitted
     if (src.url === undefined) return { ok: true, data }
     if (typeof src.url !== 'string' || !trimmed(data.url)) {
-      return { ok: false, error: '文件节点需要 url（@files/… 或 @workspace/… 相对路径，或 http(s) 链接）' }
+      return { ok: false, error: 'File node requires url (@files/… or @workspace/… relative path, or http(s) link)' }
     }
     if (data.fileKind === 'web' && !/^(https?|file):/m.test(data.url)) {
-      return { ok: false, error: '网页节点的 url 必须是 http(s) 链接' }
+      return { ok: false, error: 'Web node url must be an http(s) link' }
     }
     if (data.fileKind === 'local' && data.url.startsWith('@') && !parseAlias(data.url)) {
-      return { ok: false, error: `未知的路径别名；可用 ${PATH_ALIASES.map((a) => '@' + a).join(' / ')}` }
+      return { ok: false, error: `Unknown path alias; available: ${PATH_ALIASES.map((a) => '@' + a).join(' / ')}` }
     }
     if (src.viewer !== undefined && src.viewer !== null && src.viewer !== 'superdoc' && src.viewer !== 'classroom' && src.viewer !== 'exam') {
-      return { ok: false, error: "file 的 viewer 只能是 'superdoc' / 'classroom' / 'exam'，普通文件不要写" }
+      return { ok: false, error: "file viewer can only be 'superdoc' / 'classroom' / 'exam'; omit it for ordinary files" }
     }
     if (data.viewer && data.fileKind !== 'local') {
-      return { ok: false, error: '超级文档 / 课堂 / 试卷查看器只适用于本地文件，网页文件不能带 viewer' }
+      return { ok: false, error: 'Superdoc / classroom / exam viewers apply only to local files; web files cannot have a viewer' }
     }
     return { ok: true, data }
   },
 
   validateUpdate(prev, patch) {
     if (patch.data === undefined) return { ok: true }
-    if (!isRecord(patch.data)) return { ok: false, error: 'file 的 data 必须是对象' }
+    if (!isRecord(patch.data)) return { ok: false, error: 'file data must be an object' }
     const next = toData(patch.data, prev.data)
     if (patch.data.url !== undefined) {
       if (typeof patch.data.url !== 'string' || !trimmed(next.url)) {
-        return { ok: false, error: 'file 的 url 不能为空' }
+        return { ok: false, error: 'file url cannot be empty' }
       }
       if (next.fileKind === 'web' && !/^(https?|file):/m.test(next.url)) {
-        return { ok: false, error: '网页节点的 url 必须是 http(s) 链接' }
+        return { ok: false, error: 'Web node url must be an http(s) link' }
       }
     }
     if (patch.data.fileKind !== undefined && next.fileKind !== 'local' && next.fileKind !== 'web') {
-      return { ok: false, error: "file 的 fileKind 只能是 'local' 或 'web'" }
+      return { ok: false, error: "file fileKind can only be 'local' or 'web'" }
     }
     if (next.fileKind === 'local' && next.url.startsWith('@') && !parseAlias(next.url)) {
-      return { ok: false, error: `未知的路径别名；可用 ${PATH_ALIASES.map((a) => '@' + a).join(' / ')}` }
+      return { ok: false, error: `Unknown path alias; available: ${PATH_ALIASES.map((a) => '@' + a).join(' / ')}` }
     }
     if (next.fileKind === 'web' && parseAlias(next.url)) {
-      return { ok: false, error: '网页节点写网址，不要写 @files / @workspace 别名' }
+      return { ok: false, error: 'Web nodes take a URL, not @files / @workspace aliases' }
     }
     if (patch.data.viewer !== undefined && patch.data.viewer !== null && patch.data.viewer !== 'superdoc' && patch.data.viewer !== 'classroom' && patch.data.viewer !== 'exam') {
-      return { ok: false, error: "file 的 viewer 只能是 'superdoc' / 'classroom' / 'exam'，普通文件不要写" }
+      return { ok: false, error: "file viewer can only be 'superdoc' / 'classroom' / 'exam'; omit it for ordinary files" }
     }
     if (next.viewer && next.fileKind !== 'local') {
-      return { ok: false, error: '超级文档 / 课堂 / 试卷查看器只适用于本地文件，网页文件不能带 viewer' }
+      return { ok: false, error: 'Superdoc / classroom / exam viewers apply only to local files; web files cannot have a viewer' }
     }
     const diagnostics: string[] = []
     if (next.fileKind === 'local' && /^(https?|file):/m.test(next.url)) {
-      diagnostics.push('local 节点带了 http(s) 链接：读盘时会被当作网页处理')
+      diagnostics.push('local node has an http(s) link: it will be treated as a web page when reading disk')
     }
     return { ok: true, data: next, ...(diagnostics.length ? { diagnostics } : {}) }
   },
 
   agentDoc: {
-    summary: '文件节点——本地文件或网页的引用卡；可挂到文档下，也可作为大纲 / 文档的上级。files 里的 .html 可标记为 superdoc 查看器，.lesson.xml 用 classroom 查看器，.exam.xml 用 exam 查看器（出卷走 api.exam.create）。给空文件生成内容前先 api.fileSpec.get(类型id) 查写法，写回同一个文件，不新建节点。',
-    createFields: 'title、data.fileKind（local|web）、data.url（本地用 @files/… 或 @workspace/…，网页用 http(s)）、data.viewer（可选 superdoc|classroom|exam）',
-    updateFields: 'title、data.url、data.viewer、data.viewerMeta、data.contentEmpty（仅普通文件空壳）、data.domFilter、data.pureMode、data.cachedContent（whitelist/blacklist 不对模型暴露）；data.exam 是画布从 .exam.xml 同步的只读缓存，agent 不要写',
+    summary: 'File node — reference card for a local file or web page; can attach under a document or serve as parent of an outline/document. .html files under files can use viewer superdoc, .lesson.xml uses viewer classroom, .exam.xml uses viewer exam (create exams via api.exam.create). Before generating content for an empty file, call api.fileSpec.get(typeId) for the format, and write back to the same file rather than creating a new node.',
+    createFields: 'title, data.fileKind (local|web), data.url (@files/… or @workspace/… for local; http(s) for web), data.viewer (optional superdoc|classroom|exam)',
+    updateFields: 'title, data.url, data.viewer, data.viewerMeta, data.contentEmpty (ordinary file shells only), data.domFilter, data.pureMode, data.cachedContent (whitelist/blacklist not exposed to the model); data.exam is a read-only cache synced from .exam.xml by the canvas — do not write it',
   },
 
   toAgentView(node) {

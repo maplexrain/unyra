@@ -564,7 +564,7 @@ export function CanvasPalette({
                   data-palette-kind={sub.kind}
                   data-palette-preset={sub.preset}
                   data-palette-label={sub.label}
-                  title={sub.label}
+                  title={t(sub.label)}
                   tabIndex={filesOpen ? 0 : -1}
                   className={`topo-palette-item topo-palette-subitem ${toneOf(sub.kind)}`}
                   onMouseEnter={(e) => openTip(e.currentTarget, t(sub.label), t(sub.hint), sub.kind)}
@@ -574,7 +574,7 @@ export function CanvasPalette({
                   <span className="topo-palette-icon">
                     {sub.kind === 'file' ? paletteFileIcon(sub.preset, 13) : <KindIcon kind={sub.kind} size={13} />}
                   </span>
-                  <span className="topo-palette-label">{sub.label}</span>
+                  <span className="topo-palette-label">{t(sub.label)}</span>
                 </div>
               ))}
             </div>

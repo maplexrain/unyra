@@ -50,7 +50,7 @@ export function installClassroom(api: Record<string, unknown>, opts: SandboxOpti
     return {
       ok: true,
       ...catalog,
-      note: 'state = 时间轴状态动词（可逆、seek 可重现）；anime = 走 anime.js 通道的动画动词。data-anim 是另一套幕挂载入场表：api.classroom.animations()',
+      note: 'state = timeline state verbs (reversible, seek-reproducible); anime = animation verbs through the anime.js channel. data-anim is a separate scene-mount entrance table: api.classroom.animations()',
     }
   }, log)
 
@@ -88,7 +88,7 @@ export function installClassroom(api: Record<string, unknown>, opts: SandboxOpti
         detail,
         ...(detail
           ? {}
-          : { note: '默认只回 tag / name / description / category；选中后传 { tag } 取该组件完整 example 与 defaultProps。' }),
+          : { note: 'By default returns only tag / name / description / category; after picking one pass { tag } for its full example and defaultProps.' }),
       }
     },
     log,
@@ -123,7 +123,7 @@ export function installClassroom(api: Record<string, unknown>, opts: SandboxOpti
       return {
         ok: true,
         sounds,
-        tip: '音效是标点不是背景墙：一幕只给 1~3 个戏剧节点配 params.sfx（或 scene.sfx）；countUp/typewriter/stamp/tada 已自带音效（传 none 可静音）。课堂连续播放，没有 checkpoint',
+        tip: 'Sound effects are punctuation, not wallpaper: give 1–3 dramatic beats per scene params.sfx (or scene.sfx); countUp/typewriter/stamp/tada already carry sound (pass none to mute). Classrooms play continuously with no checkpoints',
       }
     },
     log,
@@ -147,7 +147,7 @@ export function installClassroom(api: Record<string, unknown>, opts: SandboxOpti
       const source = typeof o.source === 'string' ? o.source : undefined
 
       if (!tag) {
-        return { ok: false, message: '必须指定组件标签名 tag，如 ui-experiment' }
+        return { ok: false, message: 'Must specify component tag, e.g. ui-experiment' }
       }
       return registerClassroomComponent({
         tag,
@@ -182,7 +182,7 @@ export function installClassroom(api: Record<string, unknown>, opts: SandboxOpti
       const source = typeof o.source === 'string' ? o.source : undefined
 
       if (!verb) {
-        return { ok: false, message: '必须指定动效动作名 verb，如 spiralZoom' }
+        return { ok: false, message: 'Must specify animation verb, e.g. spiralZoom' }
       }
       return registerClassroomAnimation({
         verb,
@@ -213,7 +213,7 @@ export function installClassroom(api: Record<string, unknown>, opts: SandboxOpti
           ? (o.category as SfxCategory)
           : undefined
       const source = typeof o.source === 'string' ? o.source : undefined
-      if (!name) return { ok: false, message: '必须指定音效名 name，如 wood-chime' }
+      if (!name) return { ok: false, message: 'Must specify sound name, e.g. wood-chime' }
       return registerClassroomSound({
         name,
         label,
@@ -237,11 +237,11 @@ export function installClassroom(api: Record<string, unknown>, opts: SandboxOpti
       const o = asRecord(args[0])
       const kind = typeof o.kind === 'string' ? o.kind : ''
       const id = asText(o.id || o.tag || o.verb || o.name).trim()
-      if (!id) return { ok: false, message: '缺少 id（组件 tag / 动效 verb / 音效 name）' }
-      if (kind === 'component') return unregisterClassroomComponent(id).then((ok) => ({ ok, message: ok ? '已注销组件' : '未找到外部组件或内置组件不可删' }))
-      if (kind === 'animation') return unregisterClassroomAnimation(id).then((ok) => ({ ok, message: ok ? '已注销动效' : '未找到外部动效或内置动效不可删' }))
-      if (kind === 'sound') return unregisterClassroomSound(id).then((ok) => ({ ok, message: ok ? '已注销音效' : '未找到外部音效' }))
-      return { ok: false, message: 'kind 必须是 component / animation / sound' }
+      if (!id) return { ok: false, message: 'Missing id (component tag / animation verb / sound name)' }
+      if (kind === 'component') return unregisterClassroomComponent(id).then((ok) => ({ ok, message: ok ? 'Component unregistered' : 'External component not found, or built-in components cannot be deleted' }))
+      if (kind === 'animation') return unregisterClassroomAnimation(id).then((ok) => ({ ok, message: ok ? 'Animation unregistered' : 'External animation not found, or built-in animations cannot be deleted' }))
+      if (kind === 'sound') return unregisterClassroomSound(id).then((ok) => ({ ok, message: ok ? 'Sound unregistered' : 'External sound not found' }))
+      return { ok: false, message: 'kind must be component / animation / sound' }
     },
     log,
   )
@@ -255,7 +255,7 @@ export function installClassroom(api: Record<string, unknown>, opts: SandboxOpti
       const o = asRecord(args[0])
       const course = (o.course ?? o) as LessonCourse
       if (!course || typeof course !== 'object' || !Array.isArray(course.scenes)) {
-        return { ok: false, message: '要给完整 course（含 scenes 数组），先看 api.classroom.schema()' }
+        return { ok: false, message: 'Provide a full course (with scenes array); check api.classroom.schema() first' }
       }
       return { ok: true, xml: serializeLessonXml(course), ext: '.lesson.xml' }
     },
@@ -268,7 +268,7 @@ export function installClassroom(api: Record<string, unknown>, opts: SandboxOpti
     (args): Record<string, unknown> => {
       const o = asRecord(args[0])
       const xml = asText(o.xml ?? o.text)
-      if (!xml.trim()) return { ok: false, message: '要给 XML 文本：{ xml }' }
+      if (!xml.trim()) return { ok: false, message: 'Provide XML text: { xml }' }
       const parsed = parseLessonXml(xml)
       if (!parsed.ok) {
         return { ok: false, message: parsed.error, warnings: parsed.warnings }
@@ -299,32 +299,32 @@ export function installClassroom(api: Record<string, unknown>, opts: SandboxOpti
           target: 'xml',
           ...audit,
           summary: audit.errors.length
-            ? audit.errors.length + ' 个错误，' + audit.warnings.length + ' 条提醒（改 XML 后重交）'
+            ? audit.errors.length + ' error(s), ' + audit.warnings.length + ' warning(s) (fix XML and resubmit)'
             : audit.warnings.length
-              ? '结构通过，' + audit.warnings.length + ' 条提醒'
-              : '体检通过',
+              ? 'Structure passed, ' + audit.warnings.length + ' warning(s)'
+              : 'Audit passed',
         }
       }
-      if (!opts.nodes) return { error: '这一轮没有节点能力（宿主未注入节点通道）' }
+      if (!opts.nodes) return { error: 'No node capability in this round (host did not inject the node channel)' }
       const uuid = asText(o.target).trim()
-      if (!uuid) return { error: 'classroom.check 要给 XML 文本 { xml }，或旧课堂节点 uuid：{ target }' }
+      if (!uuid) return { error: 'classroom.check takes XML text { xml }, or a legacy classroom node uuid: { target }' }
       const node = opts.nodes.getNode(uuid)
-      if (!node) return { error: '没有 uuid 为「' + uuid + '」的节点；先 api.node.list() 查清楚' }
+      if (!node) return { error: 'No node with uuid "' + uuid + '"; check with api.node.list() first' }
       if (node.kind !== 'classroom') {
         return {
           error:
             node.kind === 'file'
-              ? '课堂已经是 .lesson.xml 文件；用 files.read 读出 XML 后调 classroom.check({ xml })'
-              : '「' + uuid + '」是 ' + node.kind + ' 节点，不是课堂节点',
+              ? 'Classroom is already a .lesson.xml file; read the XML with files.read then call classroom.check({ xml })'
+              : '"' + uuid + '" is a ' + node.kind + ' node, not a classroom node',
         }
       }
       const content = node.data as { course?: LessonCourse }
       const audit = auditCourse(content?.course)
       const summary = audit.errors.length
-        ? audit.errors.length + ' 个错误，' + audit.warnings.length + ' 条提醒（错误要修复：用 api.node.update 改好 course 后重交）'
+        ? audit.errors.length + ' error(s), ' + audit.warnings.length + ' warning(s) (fix errors: update course with api.node.update and resubmit)'
         : audit.warnings.length
-          ? '结构通过，' + audit.warnings.length + ' 条提醒'
-          : '体检通过'
+          ? 'Structure passed, ' + audit.warnings.length + ' warning(s)'
+          : 'Audit passed'
       return { ok: true, target: uuid, ...audit, summary }
     },
     log,

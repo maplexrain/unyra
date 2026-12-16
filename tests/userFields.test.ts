@@ -36,7 +36,7 @@ describe('画像字段名单', () => {
 
   it('每个字段都有中文名，报错里能直接列出来', () => {
     for (const f of PROFILE_FIELDS) expect(PROFILE_FIELD_LABEL[f]).toBeTruthy()
-    expect(profileFieldList()).toContain('education（教育程度）')
+    expect(profileFieldList()).toContain('education')
   })
 })
 
@@ -53,7 +53,7 @@ describe('给模型看的那份画像', () => {
     const view = profileForModel(profile({ nickname: '小林', education: '本科', gender: 'female' }))!
     expect(view.filled).toEqual(['nickname', 'gender', 'education'])
     expect(view.missing).toContain('major')
-    expect(view.gender).toBe('女')
+    expect(view.gender).toBe('female')
   })
 
   it('性别是「不便透露」时算没填——那是默认值，不是信息', () => {
@@ -133,7 +133,7 @@ describe('表单答案 → 画像', () => {
     const r = patchFromAnswers([q('q1', 'role')], [{ id: 'q1', type: 'short' }])
     expect(r.patch).toEqual({})
     expect(r.applied).toEqual([])
-    expect(r.skipped[0]?.reason).toContain('留空')
+    expect(r.skipped[0]?.reason).toContain('blank')
   })
 
   it('一道题写不进去不影响别的题（绝不一票否决整张表单）', () => {
@@ -148,7 +148,7 @@ describe('表单答案 → 画像', () => {
     expect(r.patch).toEqual({ skills: 'Python' })
     expect(r.applied.map((a) => a.field)).toEqual(['skills'])
     expect(r.skipped.length).toBe(2)
-    expect(r.skipped[0]?.reason).toContain('年龄')
+    expect(r.skipped[0]?.reason).toContain('Age must be')
     expect(r.skipped[1]?.reason).toContain('身高')
   })
 

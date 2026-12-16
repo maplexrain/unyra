@@ -111,7 +111,7 @@ describe('node tags 与 node.search', () => {
     node.create({ kind: 'doc', title: '极限', data: { teaching: '正文' } })
     const bad = node.search('[')
     expect(bad.ok).toBe(false)
-    expect(bad.error).toContain('正则表达式无效')
+    expect(bad.error).toContain('Invalid regex')
 
     const all = node.search('极限', { flags: 'gi' })
     expect(all.ok).toBe(true)

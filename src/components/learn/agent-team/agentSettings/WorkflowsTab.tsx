@@ -34,8 +34,12 @@ function WorkflowDetail({ wf }: { wf: WorkflowDefinition }) {
                   {`{{${p.name}}}`}
                 </code>
                 <span className="text-[11px] leading-relaxed text-ink-soft">{p.description}</span>
-                {p.default !== undefined && (
-                  <span className="text-[10.5px] text-ink-faint">{t('默认 {0}', String(p.default))}</span>
+                {p.defaultFrom === 'profile.language' ? (
+                  <span className="text-[10.5px] text-ink-faint">{t('默认跟随用户画像')}</span>
+                ) : (
+                  p.default !== undefined && (
+                    <span className="text-[10.5px] text-ink-faint">{t('默认 {0}', String(p.default))}</span>
+                  )
                 )}
               </li>
             ))}

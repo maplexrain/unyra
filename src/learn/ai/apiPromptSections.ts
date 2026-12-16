@@ -9,11 +9,11 @@
  * concrete work signatures are not expanded in the role.
  */
 
-import { SANDBOX_API_CATALOG } from '../../agent/apiCatalog'
 import { WORK_API_PLANES, WORK_FIXED_PLANE, type AgentProfileId } from '../../agent/agentProfile'
 import { renderSplitApiDocumentation } from '../../agent/sandbox/apiPromptDoc'
 import { workApiDocKeysFor, NODE_PATH_NOTE } from './agentSharedPrefix'
 import { DELIVERY_LEDGER_GUIDE } from './guides'
+import { GROUP_LABEL_EN } from './myCapabilities'
 
 export interface ApiPromptParts {
   /** Fixed-plane quick reference (byte-identical across all execution voices, right after the shared base prefix) */
@@ -24,27 +24,27 @@ export interface ApiPromptParts {
 
 /** Role-layer fixed tool quick reference: every role shares the same API face; parameter details are looked up on demand via __help */
 export const ROLE_TOOL_CAPABILITIES_GUIDE = [
-  '### 沙箱 API 速查（完整参数用 `api.<组>.<api>.__help()` 现查）',
-  '- **顶层控制（`api.<name>`）**：',
-  '  - `help()`：API 总览',
-  '  - `compact({ summary, tasks? })`：提交上下文交接摘要',
-  '  - `fetch(url | { url } | urls[], { maxChars? })`：抓网页转 Markdown（`web.fetch` 别名）',
-  '  - `see(url | "moji:static/<uuid>" | 本地路径 | base64 | { url?, base64?, mime?, name? } | { pdf?, page?, name? })`：看图或 PDF 指定页（附入下一步）',
-  '- **`api.tmp`（节点临时变量）**：`set({ key, value, ttlMs? })` / `get(key)` / `has(key)` / `del(key)` / `list()` / `clear()`',
-  '- **`api.delivery`（交付登记）**：`submit({ files?, sources? })`；两个都可以是空数组（纯本地创作没有来源就传 `sources: []`，不要编 URL）',
-  '- **`api.web`（联网）**：`fetch(url | { url })`（抓网页转 Markdown）；`search({ query, count?, contentMode? } | query, opts?)`（联网搜索，默认只回摘要；要正文用 fetch）',
-  '- **`api.agent`（名录）**：`list()`（列已注册智能体）',
-  '- **`api.workflow`（只读工作流）**：`list()` / `get(id)`（只看当前 Agent 实体认领的参数与 todo 模板，不能执行；带 `default` 的参数可省略；命中且任务可整段委派时，用 `api.work.send({ workflow })` 派给 work）',
-  '- **`api.memory`（本 Agent 的记忆）**：`list({ type? })` / `context({ scope? })` / `get(uuid)` / `create({ type, title, keys?, content })` / `update(uuid, patch)` / `delete(uuid, { confirm? })`；type 只有 work（本目标）与 long（跨目标）；记忆不会自动进上下文，需要时主动读',
-  '- **`api.fileSpec`（内容生成说明库，role 只读清单）**：`list()`（看文件类型、扩展名、建议承接的 agent 与一句话摘要）；`get(id)` / `validate(...)` 只有 work 能调。说明里的 guide 已拼接对应内置工作流原文（课堂 / 试卷 / 超级实验室），写文件前先查，再按说明写回**同一个文件**；收到【内容生成】指令时 role 原样转给对应 work，不自己猜 spec，也不自己写文件',
-  '- **`api.node`（数据树，**本会话只读**）**：`list()`（看当前目标的结构）/ `get(id | path)`（读节点与内容）/ `search(pattern, { flags?, kind? })`（按正则搜标题、正文、tags）；创建 / 修改 / 删除节点不对 role 开放，需要改树就派给 work',
-  '- **`api.work`（工作会话）**：`list()` / `status(id)` / `create({ name? })` / `send({ id, refMessageIds?, text?, workflow?, replyMode? })` / `stop(id)` / `kill(id)`；id 才是寻址键，name 只用于显示',
-  '- **`api.chat`（通道对话）**：`send({ channel, to?, cc?, mention?, text, title?, suggest?, messageId?, deliveryFrom?, attachments?, extra?, final?, silent?, replyMode? })`；`suggest` 是给用户的下一步建议（用户口吻，最多 4 条 / 每条 ≤60 字，只随 user / group 消息；点一下会作为用户消息发回来）',
+  '### Sandbox API quick reference (look up full parameters with `api.<group>.<api>.__help()`)',
+  '- **Top-level controls (`api.<name>`)**:',
+  '  - `help()`: API overview',
+  '  - `compact({ summary, tasks? })`: submit a context-handoff summary',
+  '  - `fetch(url | { url } | urls[], { maxChars? })`: fetch a web page as Markdown (`web.fetch` alias)',
+  '  - `see(url | "moji:static/<uuid>" | local path | base64 | { url?, base64?, mime?, name? } | { pdf?, page?, name? })`: view an image or a PDF page (attached to the next step)',
+  '- **`api.tmp` (node temporary variables)**: `set({ key, value, ttlMs? })` / `get(key)` / `has(key)` / `del(key)` / `list()` / `clear()`',
+  '- **`api.delivery` (delivery registration)**: `submit({ files?, sources? })`; both may be empty arrays (local-only creation with no sources should pass `sources: []`, never invent URLs)',
+  '- **`api.web` (web)**: `fetch(url | { url })` (fetch a web page as Markdown); `search({ query, count?, contentMode? } | query, opts?)` (web search, returns snippets by default; use fetch for full text)',
+  '- **`api.agent` (roster)**: `list()` (list registered agents)',
+  '- **`api.workflow` (read-only workflows)**: `list()` / `get(id)` (only parameters and todo templates of workflows owned by the current Agent entity; cannot execute; parameters with `default` may be omitted; when a workflow matches and the whole task can be delegated, send it to work via `api.work.send({ workflow })`)',
+  '- **`api.memory` (this Agent\'s memory)**: `list({ type? })` / `context({ scope? })` / `get(uuid)` / `create({ type, title, keys?, content })` / `update(uuid, patch)` / `delete(uuid, { confirm? })`; type is only work (this goal) or long (cross-goal); memory is not injected into context automatically — read it proactively when needed',
+  '- **`api.fileSpec` (content generation spec library; role sees the list only)**: `list()` (file types, extensions, suggested agent, one-line summary); `get(id)` / `validate(...)` are available only to work. Each spec\'s guide already includes the matching built-in workflow text (classroom / exam / superlab); check before writing and write back to the **same file**; on a [Content Generation] instruction, forward it verbatim to the matching work — do not guess the spec or write files yourself',
+  '- **`api.node` (data tree, **read-only in this session**)**: `list()` (current goal structure) / `get(id | path)` (read node and content) / `search(pattern, { flags?, kind? })` (regex search title, body, tags); create / update / delete are not open to the role — dispatch work to change the tree',
+  '- **`api.work` (work sessions)**: `list()` / `status(id)` / `create({ name? })` / `send({ id, refMessageIds?, text?, workflow?, replyMode? })` / `stop(id)` / `kill(id)`; `id` is the addressing key, `name` is display-only',
+  '- **`api.chat` (channel chat)**: `send({ channel, to?, cc?, mention?, text, title?, suggest?, messageId?, deliveryFrom?, attachments?, extra?, final?, silent?, replyMode? })`; `suggest` is next-step suggestions for the user (user voice, at most 4 items, each ≤60 characters, only on user / group messages; clicking one sends it back as a user message)',
   '',
-  '### 交付登记纪律',
-  '- **账要如实**：新增/修改/删除的文件逐条进 `files`（`path` + `action`），实际读过的网页逐条进 `sources`（`title` + `http(s)` URL）。**没有来源就传 `sources: []`**：纯本地创作、只改自己的文档都属这一类，编造 URL 会被沙箱当场拒绝。',
-  '- **路径格式**：`files[].path` 写**数据树节点路径原样**（如 `微积分/极限`）或**带扩展名的工作区路径**，严禁自拼 `/教学` `/讲义` 后缀（拼错无法打开）。',
-  '- **账的粒度**：role 账按当前一轮；work 的交付随 `host.send({ delivery })` 一并回传，转发 `deliveryFrom` 拿到的是整份累计快照。',
+  '### Delivery registration discipline',
+  '- **Keep the ledger truthful**: created / modified / deleted files go into `files` one by one (`path` + `action`), and web pages actually read go into `sources` one by one (`title` + `http(s)` URL). **If there are no sources, pass `sources: []`**: local-only creation and edits to your own documents belong here; fabricated URLs are rejected by the sandbox immediately.',
+  '- **Path format**: `files[].path` is the **data-tree node path verbatim** (e.g. `Calculus/Limits`) or a **workspace path with extension**; never append `/teaching` or `/handout` suffixes (wrong suffixes cannot be opened).',
+  '- **Ledger granularity**: the role ledger is per current turn; work delivery returns with `host.send({ delivery })`, and forwarding `deliveryFrom` gets the full accumulated snapshot.',
 ].join('\n')
 
 /** Two work-layer api parts: fixed host/tmp/web + per-role derived non-fixed planes */
@@ -82,31 +82,30 @@ export function sharedWorkApiPrompt(): string {
  */
 export function workDelegationSectionFor(role: AgentProfileId): string {
   const plane = WORK_API_PLANES[role]
-  const labelOf = new Map(SANDBOX_API_CATALOG.map((group) => [group.key, group.label]))
   const groups = plane.groups
     .filter((group) => !WORK_FIXED_PLANE.groups.includes(group))
-    .map((group) => '`' + group + '`（' + (labelOf.get(group) ?? group) + '）')
+    .map((group) => '`' + group + '` (' + (GROUP_LABEL_EN[group] ?? group) + ')')
   const tops = plane.topLevel
     .filter((name) => !WORK_FIXED_PLANE.topLevel.includes(name))
     .map((name) => '`' + name + '`')
 
   const surface = [
-    groups.length ? '组：' + groups.join('、') + '。' : '',
-    tops.length ? '顶层函数：' + tops.join('、') + '。' : '',
+    groups.length ? 'Groups: ' + groups.join(', ') + '.' : '',
+    tops.length ? 'Top-level functions: ' + tops.join(', ') + '.' : '',
   ]
     .filter(Boolean)
     .join('\n')
 
   return [
-    '### work 能做什么（除 `node.list / node.get / node.search` 外只能委派，role 自己调不到）',
+    '### What work can do (everything except `node.list / node.get / node.search` can only be delegated; the role cannot call it directly)',
     '',
-    '你的 work 沙箱按分工持有：',
+    'Your work sandbox holds the following per the division of labor:',
     '',
     surface,
     '',
-    '方法由 work 用 `api.<组>.__help()` 现查；你只判断该不该派、派给哪个 work。',
+    'Look up methods on work with `api.<group>.__help()`; you only decide whether to dispatch and to which work.',
     '',
-    '**这些领域 api 不在 role 的沙箱里**：role 只有 `node.list / node.get / node.search`（只读）、`memory / tmp / web / work / chat / agent / delivery / workflow` + 顶层 `see / fetch / compact` + `help`；固定联网走 `api.web.*` / `api.fetch`，其他领域**直接调用领域方法会被判「没有这个 api」**，只能 `api.work.create` / `api.work.send` 派，不能直接调。work 再用 `api.host.send` 交回。',
+    '**These domain APIs are not in the role\'s sandbox**: the role only has `node.list / node.get / node.search` (read-only), `memory / tmp / web / work / chat / agent / delivery / workflow` + top-level `see / fetch / compact` + `help`; fixed web access goes through `api.web.*` / `api.fetch`, and calling other domain methods directly will be rejected as "no such api" — only `api.work.create` / `api.work.send` may dispatch, never call directly. Work reports back with `api.host.send`.',
   ]
     .filter((part) => part !== '')
     .join('\n')

@@ -88,7 +88,7 @@ function quoteBlock(message: ConversationMessage | null): string {
     ts: message.ts,
     envelopeId: message.id,
   }
-  return '【引用 ' + stampLineOf(stamp) + '】\n' + text
+  return '【Quote ' + stampLineOf(stamp) + '】\n' + text
 }
 
 export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
@@ -96,11 +96,11 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
     send: async (input) => {
       const channel = input.channel
       if (channel !== 'user' && channel !== 'agent' && channel !== 'work' && channel !== 'group') {
-        return { ok: false, error: 'chat.send 的 channel 只能是 user / agent / work / group' }
+        return { ok: false, error: 'chat.send channel must be user / agent / work / group' }
       }
       const silent = input.silent === true
       if (silent && channel !== 'agent' && channel !== 'group') {
-        return { ok: false, error: 'chat.send 的 silent 只支持 agent / group 通道（进度汇报用）' }
+        return { ok: false, error: 'chat.send silent is only supported on agent / group channels (for progress reports)' }
       }
       /*
        * Routing follows the **origin context** (see roleWork/origin): whichever channel woke this
@@ -114,7 +114,7 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
         return {
           ok: false,
           code: 'FOREGROUND_ROUTE_MISMATCH',
-          error: '本轮任务来自群聊：回复或委派都必须走 group 通道（正文显式 @目标名）',
+          error: 'This round came from group chat: replies and delegations must go through the group channel (explicitly @target in text)',
         }
       }
       /*
@@ -127,9 +127,9 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
           ok: false,
           code: 'FOREGROUND_ROUTE_MISMATCH',
           error:
-            '本轮是同行协作（internal_assist）：结果只能 chat.send 回给委派方' +
-            (origin.delegatorRoleId ? '（' + origin.delegatorRoleId + '）' : '') +
-            '，不能直接发给用户或群里。',
+            'This round is peer collaboration (internal_assist): results can only go back to the delegator via chat.send' +
+            (origin.delegatorRoleId ? ' (' + origin.delegatorRoleId + ')' : '') +
+            ', and cannot be sent directly to the user or group.',
         }
       }
       const rawText = input.text
@@ -141,14 +141,14 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
       const title = normalizeMessageTitle(input.title)
       const suggest = normalizeSuggest(input.suggest)
       if (suggest?.length && channel !== 'user' && channel !== 'group') {
-        return { ok: false, error: 'chat.send 的 suggest 只用于 user / group 对外通道' }
+        return { ok: false, error: 'chat.send suggest is only for outward user / group channels' }
       }
-      if (!text && !messageId) return { ok: false, error: 'chat.send 需要 text 或 messageId' }
+      if (!text && !messageId) return { ok: false, error: 'chat.send needs text or messageId' }
       const quoted = messageId ? deps.messageOf(messageId) : null
-      if (messageId && !quoted) return { ok: false, error: '当前 role 会话里找不到消息「' + messageId + '」' }
+      if (messageId && !quoted) return { ok: false, error: 'Message "' + messageId + '" not found in the current role conversation' }
       const forwardedDelivery = deliveryFrom ? deps.deliveryOf?.(deliveryFrom) : undefined
       if (deliveryFrom && !forwardedDelivery) {
-        return { ok: false, error: '找不到消息「' + deliveryFrom + '」上的交付账；先核对来源消息 id' }
+        return { ok: false, error: 'No delivery ledger found on message "' + deliveryFrom + '"; check the source message id first' }
       }
       /*
        * The user / group external bubble automatically carries this turn's delivery ledger: the
@@ -175,7 +175,7 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
       const from = peerOf('agent', deps.roleId, deps.roleName)
 
       if (channel === 'work') {
-        if (!input.to) return { ok: false, error: 'chat.send 到 work 通道需要 to（work 会话 id，不是显示名）' }
+        if (!input.to) return { ok: false, error: 'chat.send to work channel needs to (work session id, not display name)' }
         const result = await deps.sendToWork(input.to, body, messageId, attachments)
         return result
       }
@@ -198,7 +198,7 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
       }
 
       if (channel === 'group') {
-        if (!deps.goalId) return { ok: false, error: '当前 role 会话不挂在目标上，无法进入群聊' }
+        if (!deps.goalId) return { ok: false, error: 'Current role conversation is not attached to a goal; cannot enter group chat' }
         // Targets in to / cc are all roles; the model occasionally writes the group peer itself into to (group),
         // which means 'reply to the group only, no naming'; it must not be rejected as an illegal role id and drop the whole message.
         const targets = (input.cc ?? [])
@@ -209,7 +209,7 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
         // Legacy `to` semantics are 'hand to whom', equivalent to mention; new code prefers the explicit mention.
         const activeMention = input.mention?.trim() || (direct && direct !== GROUP_PEER_ID ? direct : undefined)
         if (silent && activeMention) {
-          return { ok: false, error: 'silent 静默汇报不能再带 mention：它只入上下文，不激活目标' }
+          return { ok: false, error: 'Silent progress reports cannot carry mention: they only enter context and do not activate targets' }
         }
         const result = await deps.sendToGroup({
           text: body,
@@ -229,8 +229,8 @@ export function createChatOps(deps: ChatOpsDeps): ChatSandboxApi {
 /* This turn's collaboration mode: when the role explicitly declares internal_assist, the recipient replies only to itself */
       const replyMode = input.replyMode === 'internal_assist' ? ('internal_assist' as const) : ('user_facing' as const)
       const to = input.to as AgentProfileId | undefined
-      if (!to) return { ok: false, error: 'chat.send 到 agent 通道需要 to（目标 role id）' }
-      if (!deps.goalId) return { ok: false, error: '当前 role 会话不挂在目标上，无法建立 agent 通道' }
+      if (!to) return { ok: false, error: 'chat.send to agent channel needs to (target role id)' }
+      if (!deps.goalId) return { ok: false, error: 'Current role conversation is not attached to a goal; cannot open an agent channel' }
       const targetConvId =
         deps.resolveRoleConversation(to, deps.goalId) ?? deps.ensureRoleConversation(to, deps.goalId)
       const targetPeer = peerOf('agent', to, deps.roleNameOf(to))

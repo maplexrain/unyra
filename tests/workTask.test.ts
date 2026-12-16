@@ -234,27 +234,27 @@ describe('workflow 注册表', () => {
   it('导师的学习路线规划带使用前提、默认参数与 5 条精简 todo', () => {
     const s = normalizeAgentSettings({})
     const def = findWorkflowOfAgent(s, 'tutor', 'learning-path')!
-    expect(def.name).toBe('学习路线规划')
-    expect(def.description).toContain('具体知识点')
-    expect(def.description).toContain('系统学')
-    expect(def.description).toContain('单题问答')
+    expect(def.name).toBe('Learning path planning')
+    expect(def.description).toContain('concrete knowledge point')
+    expect(def.description).toContain('want to study systematically')
+    expect(def.description).toContain('single-question Q&A')
     expect(def.params).toHaveLength(4)
-    expect(def.params[0]).toEqual({ name: 'topic', description: expect.stringContaining('具体知识点') })
-    expect(def.params.find((p) => p.name === 'language')).toMatchObject({ default: '中文（zh-CN）' })
+    expect(def.params[0]).toEqual({ name: 'topic', description: expect.stringContaining('concrete knowledge point') })
+    expect(def.params.find((p) => p.name === 'language')).toMatchObject({ defaultFrom: 'profile.language' })
     expect(def.params.find((p) => p.name === 'dailyMinutes')).toMatchObject({ default: 30 })
     expect(def.todoList).toHaveLength(5)
-    expect(def.todoList[0]).toContain('一次装载')
-    expect(def.todoList[1]).toContain('摸底与调研')
-    expect(def.todoList[2]).toContain('一次落路线')
-    expect(def.todoList[3]).toContain('轻量校验')
-    expect(def.todoList[4]).toContain('收口与交付')
+    expect(def.todoList[0]).toContain('Single load')
+    expect(def.todoList[1]).toContain('assessment and research')
+    expect(def.todoList[2]).toContain('Write the path in one pass')
+    expect(def.todoList[3]).toContain('Lightweight verification and fixes')
+    expect(def.todoList[4]).toContain('Close and deliver')
 
     const built = taskFromWorkflow(def, { topic: '英语语法' }, 'task-1')
     expect(built.ok).toBe(true)
     if (!built.ok) throw new Error(built.error)
     expect(built.task.params).toMatchObject({
       topic: '英语语法',
-      language: '中文（zh-CN）',
+      language: 'Chinese (zh-CN)',
       dailyMinutes: 30,
     })
     expect(built.task.params).not.toHaveProperty('deliverableScope')
@@ -269,7 +269,7 @@ describe('workflow 注册表', () => {
 
 describe('work.send workflow', () => {
   it('发送时构建 task；已有未提交 task 时提前失败且不启动新轮', async () => {
-    const { stream } = scriptedStream([{ match: '执行工作流', hops: [{ content: '先做' }] }])
+    const { stream } = scriptedStream([{ match: 'Execute workflow', hops: [{ content: '先做' }] }])
     const { manager, works } = makeManager(stream, () => outline)
     const created = manager.api.create({ name: '大纲' }) as { id?: string }
     const first = await manager.api.send({ id: created.id!, workflow: { id: 'outline', params: { docId: 'doc-1' } } })
@@ -283,7 +283,7 @@ describe('work.send workflow', () => {
     expect(status.task?.todos.map((t) => t.title)).toEqual(['读取 doc-1', '为 doc-1 写大纲'])
     const second = await manager.api.send({ id: created.id!, workflow: { id: 'outline', params: { docId: 'doc-2' } } })
     expect(second.ok).toBe(false)
-    expect(second.error).toContain('未提交')
+    expect(second.error).toContain('unsubmitted task')
     expect(works()[0]?.task?.params?.docId).toBe('doc-1')
     await manager.api.stop(created.id!)
     await tick()
@@ -309,15 +309,15 @@ describe('work.send workflow', () => {
     // A dangling reference and "nothing given at all" are different things: the old code WORK_SEND_EMPTY made the role retry repeatedly to supply a body
     expect(res.ok).toBe(false)
     expect(res.code).toBe('WORK_REF_NOT_FOUND')
-    expect(res.error).toContain('找不到消息')
+    expect(res.error).toContain('not found in the current role session')
   })
 })
 
 describe('未提交 task 强制唤醒', () => {
   it('每次提前收口唤醒一次，第五次后停止并上报', async () => {
     const { requests, stream } = scriptedStream([
-      { match: '执行工作流', hops: [{ content: '还没做完' }] },
-      { match: '强制唤醒', hops: Array.from({ length: 5 }, () => ({ content: '还没做完' })) },
+      { match: 'Execute workflow', hops: [{ content: '还没做完' }] },
+      { match: 'forced wake-up', hops: Array.from({ length: 5 }, () => ({ content: '还没做完' })) },
     ])
     const { manager, works, deliveries } = makeManager(stream, () => outline)
     const created = manager.api.create({ name: '唤醒' }) as { id?: string }
@@ -328,7 +328,7 @@ describe('未提交 task 强制唤醒', () => {
     expect(requests).toHaveLength(6)
     expect(works()[0]?.task?.forceWakes).toBe(5)
     expect(works()[0]?.status).toBe('error')
-    expect(deliveries.some((text) => text.includes('连续 5 次强制唤醒'))).toBe(true)
+    expect(deliveries.some((text) => text.includes('forced wake-ups'))).toBe(true)
   })
 })
 
@@ -345,13 +345,13 @@ describe('角色内置工作流', () => {
       'fix-render',
     ])
     const def = findWorkflowOfAgent(s, 'tutor', 'teach-doc')!
-    expect(def.name).toBe('生成教学文档')
+    expect(def.name).toBe('Generate teaching document')
     expect(def.params.find((p) => p.name === 'topic')).toBeTruthy()
     expect(def.params.find((p) => p.name === 'docId')).toMatchObject({ optional: true })
     expect(def.todoList).toHaveLength(5)
-    expect(def.todoList.join('')).toContain('不建章节节点')
+    expect(def.todoList.join('')).toContain('no chapter nodes')
     expect(def.todoList.join('')).toContain('data.teaching')
-    expect(def.todoList.join('')).toContain('先查重')
+    expect(def.todoList.join('')).toContain('check duplicates first')
 
     const built = taskFromWorkflow(def, { topic: '导数' }, 'task-tutor')
     expect(built.ok).toBe(true)
@@ -363,17 +363,17 @@ describe('角色内置工作流', () => {
   it('导师有“导入学习资料”：复制到 workspaces，再按目录建文档与文件引用节点', () => {
     const s = normalizeAgentSettings({})
     const def = findWorkflowOfAgent(s, 'tutor', 'import-materials')!
-    expect(def.name).toBe('导入学习资料')
+    expect(def.name).toBe('Import study materials')
     expect(def.params.find((p) => p.name === 'source')).toBeTruthy()
     expect(def.params.find((p) => p.name === 'keepStructure')).toMatchObject({ default: 'yes' })
     const todos = def.todoList.join('')
     expect(todos).toContain('files.copy')
     expect(todos).toContain('@workspaces/imports/')
     expect(todos).toContain('data.fileKind="local"')
-    expect(todos).toContain('所有章节都是 doc 子文档')
+    expect(todos).toContain('Every chapter is a doc subdocument')
     expect(todos).toContain('files.imagesToPdf')
-    expect(todos).toContain('逻辑资料数')
-    expect(todos).toContain('禁止逐张图片建 file 节点')
+    expect(todos).toContain('logical material count')
+    expect(todos).toContain('never create one file node per image')
     // After parameter substitution it is still a directly dispatchable instruction, with no template placeholders left
     const built = taskFromWorkflow(def, { source: 'E:\\资料\\线代' }, 'task-import')
     expect(built.ok).toBe(true)
@@ -384,14 +384,14 @@ describe('角色内置工作流', () => {
   it('导师有“图片转 PDF”：一组图只建一个 PDF 文件节点', () => {
     const s = normalizeAgentSettings({})
     const def = findWorkflowOfAgent(s, 'tutor', 'images-to-pdf')!
-    expect(def.name).toBe('图片转 PDF')
+    expect(def.name).toBe('Images to PDF')
     expect(def.params.find((p) => p.name === 'images')).toBeTruthy()
-    expect(def.params.find((p) => p.name === 'title')).toMatchObject({ default: '图片资料' })
+    expect(def.params.find((p) => p.name === 'title')).toMatchObject({ default: 'Image material' })
     const todos = def.todoList.join('')
     expect(todos).toContain('files.imagesToPdf')
-    expect(todos).toContain('只建一个文件节点')
-    expect(todos).toContain('禁止')
-    expect(todos).toContain('逐张建 file 节点')
+    expect(todos).toContain('Create only one file node')
+    expect(todos).toContain('**Never**')
+    expect(todos).toContain('create one file node per original image')
 
     const built = taskFromWorkflow(
       def,
@@ -409,13 +409,13 @@ describe('角色内置工作流', () => {
     const s = normalizeAgentSettings({})
     expect(workflowsOfAgent(s, 'designer').map((w) => w.id)).toEqual(['classroom', 'superdoc'])
     const classroom = findWorkflowOfAgent(s, 'designer', 'classroom')!
-    expect(classroom.name).toBe('生成课堂')
+    expect(classroom.name).toBe('Generate classroom')
     expect(classroom.todoList.join('')).toContain('classroom.schema()')
     expect(classroom.todoList.join('')).toContain('classroom.check')
-    expect(classroom.todoList.join('')).toContain('每幕只留 1 个焦点')
+    expect(classroom.todoList.join('')).toContain('each scene has only 1 focus')
 
     const superdoc = findWorkflowOfAgent(s, 'designer', 'superdoc')!
-    expect(superdoc.name).toBe('生成超级文档')
+    expect(superdoc.name).toBe('Generate super document')
     expect(superdoc.todoList.join('')).toContain('120000')
     expect(superdoc.todoList.join('')).toContain('method.create')
   })
@@ -426,13 +426,13 @@ describe('角色内置工作流', () => {
     const paper = findWorkflowOfAgent(s, 'examiner', 'exam-paper')!
     expect(paper.params.find((p) => p.name === 'count')).toMatchObject({ default: 10 })
     expect(paper.params.find((p) => p.name === 'minutes')).toMatchObject({ default: 'auto' })
-    expect(paper.todoList.join('')).toContain('一次落卷')
-    expect(paper.todoList.join('')).toContain('题量')
+    expect(paper.todoList.join('')).toContain('Write the paper in one pass')
+    expect(paper.todoList.join('')).toContain('actual question count')
 
     const grade = findWorkflowOfAgent(s, 'examiner', 'exam-grade')!
-    expect(grade.name).toBe('阅卷')
+    expect(grade.name).toBe('Grade exam')
     expect(grade.params[0]).toMatchObject({ name: 'attemptId' })
-    expect(grade.description).toContain('绝不漂回最新')
+    expect(grade.description).toContain('never drifts to the latest attempt')
     expect(grade.todoList.join('')).toContain('exam.grade')
     expect(grade.todoList.join('')).toContain('exam.explain')
   })

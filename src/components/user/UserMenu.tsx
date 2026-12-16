@@ -1,6 +1,6 @@
 import { ChartColumn, LogOut, Settings, Terminal, UserCog } from 'lucide-react'
 import type { User } from '../../user/types'
-import { displayName } from '../../user/profile'
+import { displayName, localizeProfileOption } from '../../user/profile'
 import { useHoverMenu } from '../../lib/hoverMenu'
 import { t } from '../../i18n'
 import UserAvatar from './UserAvatar'
@@ -86,7 +86,7 @@ export default function UserMenu({
                   </span>
                   {(user.profile.role || user.profile.major) && (
                     <span className="mt-0.5 block truncate text-[10.5px] text-ink-faint">
-                      {[user.profile.role, user.profile.major].filter(Boolean).join(' · ')}
+                      {[localizeProfileOption(user.profile.role), user.profile.major].filter(Boolean).join(' · ')}
                     </span>
                   )}
                 </div>

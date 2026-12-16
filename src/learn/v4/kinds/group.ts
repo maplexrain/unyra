@@ -56,16 +56,16 @@ export const groupKind: NodeKindSpec<'group'> = {
 
   validateUpdate(prev, patch) {
     if (patch.data === undefined) return { ok: true }
-    if (!isRecord(patch.data)) return { ok: false, error: 'group 的 data 必须是对象' }
+    if (!isRecord(patch.data)) return { ok: false, error: 'group data must be an object' }
     return { ok: true, data: toData(patch.data, prev.data) }
   },
 
   agentDoc: {
     summary:
-      '归纳节点——挂在“子节点过多的父级”下面，收纳该父级的其他子节点：group 与成员是同级兄弟，只保存 uuid 引用，不改变成员的层级。归纳关系不是边；group 只接受上游连入，没有自己的下游接入点——当别的节点连到 group 时，group 的所有成员会一起把那个节点绑定为父级（成员原有上游被替换，仍保持单上游）。',
+      'Grouping node — attaches under a parent with too many children to collect the parent\'s other children: group and members are siblings under the same parent, only storing uuid references without changing member hierarchy. Grouping is not an edge; group only accepts upstream connections and has no downstream port of its own — when another node connects to group, all members together bind that node as parent (each member\'s previous upstream is replaced, keeping a single upstream).',
     createFields:
-      'title、parentId（必须是“子节点过多的那个父级”的 id；group 与成员同父）、tags、data.memberIds[]（先留空，建好后用 node.groupAdd 逐个收同父兄弟；不要填成员 parentId）',
-    updateFields: 'title、data.memberIds（优先用 node.groupAdd / node.groupRemove 维护，避免绕过同父校验）',
+      'title, parentId (must be the id of the parent with too many children; group and members share the same parent), tags, data.memberIds[] (leave empty first; after creating, use node.groupAdd to collect sibling members one by one; do not set member parentId)',
+    updateFields: 'title, data.memberIds (prefer node.groupAdd / node.groupRemove to maintain, avoiding bypassing same-parent checks)',
   },
 
   toAgentView(node) {

@@ -91,8 +91,8 @@ describe('api.mcp 入参归一化', () => {
     const mcp = build([weather])
     const r = (await mcp.call('weather')) as { ok: boolean; error?: string; got?: unknown }
     expect(r.ok).toBe(false)
-    expect(r.error).toContain('没取到工具名')
-    expect(r.error).toContain('收到参数')
+    expect(r.error).toContain('got no tool name')
+    expect(r.error).toContain('received args')
     expect(r.got).toEqual({ server: 'weather', tool: null })
   })
 
@@ -100,20 +100,20 @@ describe('api.mcp 入参归一化', () => {
     const mcp = build([weather])
     const wrong = (await mcp.tools('nope')) as { ok: boolean; error?: string }
     expect(wrong.ok).toBe(false)
-    expect(wrong.error).toContain('没有这台 MCP 服务器：nope')
+    expect(wrong.error).toContain('No such MCP server: nope')
     expect(wrong.error).toContain('weather')
     expect(calls.length).toBe(0)
 
     const bad = (await mcp.tools(123)) as { ok: boolean; error?: string }
     expect(bad.ok).toBe(false)
-    expect(bad.error).toContain('要是字符串')
+    expect(bad.error).toContain('must be a string')
   })
 
   it('多台服务器时省略 server 必须报错，不许默认取第一台', async () => {
     const mcp = build([weather, files])
     const r = (await mcp.tools()) as { ok: boolean; error?: string }
     expect(r.ok).toBe(false)
-    expect(r.error).toContain('必须用 server 指定')
+    expect(r.error).toContain('specify one with server')
     expect(r.error).toContain('weather')
     expect(r.error).toContain('files')
   })
@@ -145,7 +145,7 @@ describe('api.mcp 入参归一化', () => {
     expect(r.ok).toBe(false)
     expect(r.error).toContain('地理编码失败')
     expect(r.result?.isError).toBe(true)
-    expect(r.hint).toContain('可用工具：get_weather')
+    expect(r.hint).toContain('Available tools: get_weather')
   })
 
   it('readResource / prompt 的位置形态也能把第二个参数送进去', async () => {
@@ -164,7 +164,7 @@ describe('api.mcp 入参归一化', () => {
 
     const denied = (await mcp.raw('weather', 'initialize', {})) as { ok: boolean; error?: string }
     expect(denied.ok).toBe(false)
-    expect(denied.error).toContain('不能用 initialize')
+    expect(denied.error).toContain('cannot use initialize')
   })
 
   it('close 把真实的 closed 值透出来（没有连接时不是假成功）', async () => {

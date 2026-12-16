@@ -94,20 +94,20 @@ export function createV4NodeHost(deps: V4HostDeps): V4NodeHost {
       if (kind === 'note') {
         return {
           ok: false,
-          content: '笔记节点已删除：请改用 file 节点（@files/… 下的 .md 文件）或 api.files.write 写入，不再有 api.node(kind=note)。',
+          content: 'Note nodes are removed: use file nodes (.md files under @files/…) or api.files.write instead; api.node(kind=note) no longer exists.',
         }
       }
       const prev = deps.getLatest()
       const s = graphOf(prev)
-      if (!s.nodes[nodeId]) return { ok: false, content: '写入失败：这个节点已经不在了' }
+      if (!s.nodes[nodeId]) return { ok: false, content: 'Write failed: this node no longer exists' }
       const reason = deps.guard?.('update', 'doc', { content })
       if (reason) return { ok: false, content: reason }
 
       const res = updateNode(s, nodeId, { data: { teaching: content } }, ctx())
-      if (!res.ok) return { ok: false, content: res.error ?? '写入被拒绝' }
+      if (!res.ok) return { ok: false, content: res.error ?? 'Write rejected' }
       deps.set(applyGraph(prev, res.state))
       deps.afterEdit?.(nodeId, 'doc')
-      return { ok: true, content: '教学文档已整体写入（' + content.length + ' 字）' }
+      return { ok: true, content: 'Teaching document written in full (' + content.length + ' chars)' }
     },
 
     getNode: (id: string) => slice().nodes[id],

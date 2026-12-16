@@ -54,7 +54,7 @@ describe('role 层：只暴露沟通与调度面', () => {
       expect(text).not.toContain('【出卷】试卷命题')
       expect(text).not.toContain('【生成课堂】课堂课件生成')
       expect(text).not.toContain('【修复函数图像】Plot')
-      expect(text).not.toContain('### 2. 结构化组件')
+      expect(text).not.toContain('### 2. Structured components')
       expect(text).not.toContain('```plot')
       expect(text).not.toContain('### 非固定组（本 role 专属）')
     })
@@ -63,9 +63,9 @@ describe('role 层：只暴露沟通与调度面', () => {
   it('每位 role 都固定持有交付登记（不再只在 work 面）', () => {
     for (const voice of ROSTER_VOICES) {
       const text = build(voice)
-      expect(text, voice).toContain('`api.delivery`（交付登记）')
+      expect(text, voice).toContain('`api.delivery` (delivery registration)')
       expect(text, voice).toContain('submit({ files?, sources? })')
-      expect(text, voice).toContain('交付登记纪律')
+      expect(text, voice).toContain('Delivery registration discipline')
     }
   })
 
@@ -79,7 +79,7 @@ describe('work 层：领域能力、语法与规程都在这里', () => {
   for (const role of ['tutor', 'dispatcher', 'examiner', 'designer'] as AgentProfileId[]) {
     it(role + ': work 提示词带本 role 的领域面', () => {
       const text = buildWorkSystem(role)
-      expect(text).toContain('你是所属 Agent 的内部工作会话（work）')
+      expect(text).toContain('You are the internal working session (work) of the owning Agent')
       expect(text).toContain('api.host.send')
       // tutor work should include node / workspace; examiner work should include exam; designer should include classroom
       if (role === 'tutor') {
@@ -113,7 +113,7 @@ describe('work 层：领域能力、语法与规程都在这里', () => {
       expect(text, role).toContain('host.send({ text, delivery?')
       expect(text).toContain('see(url |')
       expect(text).toContain('ask({ title?, questions })')
-      expect(text).toContain('借用所属 role 的身份')
+      expect(text).toContain("borrowing the owning role's identity")
     }
   })
 
@@ -132,13 +132,13 @@ describe('work 层：领域能力、语法与规程都在这里', () => {
   it('排版配方与组件目录只在内容类 work；领域围栏语法不再静态在场', () => {
     for (const role of ['tutor', 'examiner', 'designer'] as AgentProfileId[]) {
       const text = buildWorkSystem(role)
-      expect(text).toContain('### 2. 结构化组件')
+      expect(text).toContain('### 2. Structured components')
       expect(text).toContain('api.design.component.list')
       expect(text).toContain('Plot')
       expect(text).not.toContain('```plot')
     }
     for (const role of ['dispatcher', ] as AgentProfileId[]) {
-      expect(buildWorkSystem(role)).not.toContain('### 2. 结构化组件')
+      expect(buildWorkSystem(role)).not.toContain('### 2. Structured components')
     }
   })
 })
@@ -150,7 +150,7 @@ describe('装配顺序与缓存前缀', () => {
       const text = build(voice)
       // the cache matches by prefix: the byte-identical shared prefix must come first, otherwise every role starts a new prefix
       expect(text.startsWith(SHARED_AGENT_PREFIX)).toBe(true)
-      const fixedAt = text.indexOf('### 沙箱 API 速查')
+      const fixedAt = text.indexOf('### Sandbox API quick reference')
       const capsAt = text.indexOf('\n\n<my_capabilities>')
       const roleAt = text.indexOf('<identity>')
       expect(fixedAt).toBeGreaterThan(text.indexOf(SHARED_AGENT_PREFIX))
@@ -162,7 +162,7 @@ describe('装配顺序与缓存前缀', () => {
 
   it('固定组段六位 role 逐字节一致', () => {
     const fixedOf = (text: string): string => {
-      const start = text.indexOf('### 沙箱 API 速查')
+      const start = text.indexOf('### Sandbox API quick reference')
       const stop = text.indexOf('\n\n<my_capabilities>')
       return text.slice(start, stop)
     }

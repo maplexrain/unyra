@@ -28,9 +28,9 @@ describe('ask 取消回执', () => {
       questions: ['想要哪种难度？', '每天能学多久？'],
     })
     expect(String(out.note)).toContain('用户取消了表单')
-    expect(String(out.note)).toContain('共 5 秒')
-    expect(String(out.note)).toContain('展开 / 操作过表单')
-    expect(String(out.note)).toContain('2 道题')
+    expect(String(out.note)).toContain('5 seconds')
+    expect(String(out.note)).toContain('the user expanded / interacted with the form')
+    expect(String(out.note)).toContain('2 question(s) total')
   })
 
   it('没展开过也明确说出来，时长四舍五入到秒', () => {
@@ -42,7 +42,7 @@ describe('ask 取消回执', () => {
     }) as Record<string, unknown>
     expect(out.openedMs).toBe(1_100)
     expect(out.openedSeconds).toBe(1)
-    expect(String(out.note)).toContain('用户没有展开表单')
+    expect(String(out.note)).toContain('the user did not expand the form')
   })
 
   it('非对象回执原样返回，不硬套字段', () => {

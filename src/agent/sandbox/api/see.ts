@@ -49,13 +49,13 @@ export function installSee(api: Record<string, unknown>, opts: SandboxOptions, l
     wrapApi(api, 'see', async (args) => {
       const first = args[0]
       if (Array.isArray(first)) {
-        if (!first.length) return { ok: false, error: '批量 see 参数不能为空数组' }
+        if (!first.length) return { ok: false, error: 'Batch see cannot take an empty array' }
         const items = []
         const allImages: any[] = []
         for (const item of first) {
           const req = normalizeSeeItem(item)
           if (!req) {
-            items.push({ ok: false, error: '参数不合法（缺少 url/pdf/base64）' })
+            items.push({ ok: false, error: 'Invalid argument (missing url/pdf/base64)' })
             continue
           }
           const res = (await see(req)) as any
@@ -86,10 +86,10 @@ export function installSee(api: Record<string, unknown>, opts: SandboxOptions, l
             }
           }),
           images: allImages,
-          note: `批量存入 ${successCount}/${first.length} 张图片到资源库。` +
+          note: `Batch saved ${successCount}/${first.length} images to the asset library.` +
             (unattachedCount > 0
-              ? `单回合视觉通道附图上限为 ${MAX_TOOL_IMAGES} 张（已挂载前 ${attachedCount} 张）。其余 ${unattachedCount} 张已安全保存入库，可在后继步骤中分批查看或直接在文档中用 moji:static/<uuid> 引用。`
-              : `全部 ${attachedCount} 张图片均已附在下一步视觉通道中。`),
+              ? ` Per-turn visual channel limit is ${MAX_TOOL_IMAGES} attached images (first ${attachedCount} attached). The remaining ${unattachedCount} are safely stored and can be viewed in later steps in batches or referenced as moji:static/<uuid> in documents.`
+              : ` All ${attachedCount} images are attached to the next visual channel.`),
         }
       }
 
@@ -97,8 +97,8 @@ export function installSee(api: Record<string, unknown>, opts: SandboxOptions, l
       if (!req) {
         return {
           error:
-            'see 需要一张图或一份 PDF：api.see(\'https://…/图.png\')、api.see({ pdf: \'https://…/论文.pdf\', page: 3 })、' +
-            "api.see({ base64: '…', mime: 'image/png', name: '叫什么', caption: '图1说明', order: 1 })，或传数组批量处理 api.see([...])。",
+            'see needs an image or a PDF: api.see(\'https://.../image.png\'), api.see({ pdf: \'https://.../paper.pdf\', page: 3 }), ' +
+            "api.see({ base64: '...', mime: 'image/png', name: 'name', caption: 'figure 1', order: 1 }), or an array for batch processing api.see([...]).",
         }
       }
       return see(req)

@@ -36,7 +36,7 @@ export function imagesOf(value: unknown): MessageImage[] {
  */
 export function apiResultOf(name: string, value: unknown): unknown {
   if (value === undefined) {
-    return { ok: true, api: name, message: '调用完成（该 api 没有额外返回值）' }
+    return { ok: true, api: name, message: 'Call completed (this api has no extra return value)' }
   }
   return value
 }
@@ -67,7 +67,7 @@ export function wrapApi(api: Record<string, unknown>, name: string, fn: (args: u
    * when "there is this api but nobody knows how to use it" is discovered.
    */
   if (!apiDocOf(name)) {
-    throw new Error('[sandbox] api 未在 apiRegistry 登记：' + name + '（先在 apiRegistry.ts 补签名、用法与示例）')
+    throw new Error('[sandbox] api not registered in apiRegistry: ' + name + ' (add signature, usage, and example in apiRegistry.ts first)')
   }
   const wrapped = (...args: unknown[]): unknown => {
     const record: SandboxCall = { name, ok: true }
@@ -84,7 +84,7 @@ export function wrapApi(api: Record<string, unknown>, name: string, fn: (args: u
           },
           (err: unknown) => {
             record.ok = false
-            record.message = err instanceof Error ? err.message : 'api 调用失败'
+            record.message = err instanceof Error ? err.message : 'api call failed'
             return { ok: false, error: record.message }
           },
         )
@@ -94,7 +94,7 @@ export function wrapApi(api: Record<string, unknown>, name: string, fn: (args: u
       return result
     } catch (err) {
       record.ok = false
-      record.message = err instanceof Error ? err.message : 'api 调用失败'
+      record.message = err instanceof Error ? err.message : 'api call failed'
       return { ok: false, error: record.message }
     }
   }

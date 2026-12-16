@@ -164,7 +164,7 @@ async function runTool(
   signal?: AbortSignal,
 ): Promise<AgentToolResult> {
   const tool = tools.find((t) => t.name === name)
-  if (!tool) return { ok: false, content: '未知工具：' + name }
+  if (!tool) return { ok: false, content: 'Unknown tool: ' + name }
   let args: Record<string, unknown> = {}
   const raw = argsJson?.trim()
   if (raw) {
@@ -172,13 +172,13 @@ async function runTool(
       const parsed: unknown = JSON.parse(raw)
       if (parsed && typeof parsed === 'object') args = parsed as Record<string, unknown>
     } catch {
-      return { ok: false, content: '工具参数不是合法 JSON，请重新调用并给出合法参数' }
+      return { ok: false, content: 'Tool arguments are not valid JSON; call again with valid arguments' }
     }
   }
   try {
     return await tool.run(args, ctx, signal)
   } catch (err) {
-    return { ok: false, content: err instanceof Error ? err.message : '工具执行失败' }
+    return { ok: false, content: err instanceof Error ? err.message : 'Tool execution failed' }
   }
 }
 

@@ -834,7 +834,7 @@ export type AgentEvent =
  * **character for character**: one character's difference makes the next sent history diverge
  * from what was last sent, and the server's prefix cache is invalidated wholesale from this point.
  */
-export const TOOL_IMAGE_NOTE = '（这是上一步附上的图片）'
+export const TOOL_IMAGE_NOTE = '(This is the image attached to the previous step)'
 
 /** Max images attached to one tool execution: beyond this the model cannot take them in, and tokens suffer more */
 export const MAX_TOOL_IMAGES = 4

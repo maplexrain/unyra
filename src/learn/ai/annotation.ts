@@ -33,23 +33,23 @@ export async function generateShortAnnotation(opts: {
   const context = opts.context?.trim() ?? ''
   const paragraph = isParagraphSelection(term)
   const user = paragraph
-    ? `读者选中了下面这段内容，想快速弄清它讲了什么：\n\n${term}` +
-      (context && context !== term ? `\n\n它所在的上下文：\n${context}` : '') +
-      '\n\n请概括这段内容的核心意思，必要时补一句背景或结论。'
+    ? `The reader selected the following passage and wants to quickly understand what it says:\n\n${term}` +
+      (context && context !== term ? `\n\nIts surrounding context:\n${context}` : '') +
+      '\n\nSummarize the core meaning of this passage, adding one sentence of background or conclusion if necessary.'
     : context
-      ? `在下面这段内容里，读者选中了「${term}」想快速弄清它的意思：\n\n${context}\n\n请只解释「${term}」本身。`
-      : `请只解释「${term}」的意思。`
+      ? `In the following passage, the reader selected "${term}" and wants to quickly understand what it means:\n\n${context}\n\nExplain only "${term}" itself.`
+      : `Explain only the meaning of "${term}".`
 
   const base = paragraph
-    ? '你是一位阅读助手。用户会给你一段从文章里选中的文字，请用不超过 ' +
+    ? 'You are a reading assistant. The user gives you a passage selected from an article; explain what it says in no more than ' +
       UNDERSTAND_PARAGRAPH_MAX_CHARS +
-      ' 字说明它讲了什么：先用一两句话概括核心意思，再补必要的背景、论证或结论；' +
-      '不要逐句翻译，不要标题、客套话、分点；涉及数学时可用行内 LaTeX（$...$）。' +
-      '供读者悬停查看，直接输出解释本身。'
-    : '你是一位词典式释义助手。用一两句话（不超过 ' +
+      ' characters: first summarize the core meaning in one or two sentences, then add necessary background, argument, or conclusion; ' +
+      'do not translate sentence by sentence, and do not use headings, pleasantries, or bullet points; for math you may use inline LaTeX ($...$). ' +
+      'This is shown on hover, so output the explanation directly.'
+    : 'You are a dictionary-style glossary assistant. Explain what a term means in one or two sentences (no more than ' +
       UNDERSTAND_TERM_MAX_CHARS +
-      ' 字）说清一个术语是什么意思，供读者悬停查看。直接输出释义本身，' +
-      '不要标题、不要客套话、不要分点；涉及数学时可用行内 LaTeX（$...$）。'
+      ' characters) for the reader to view on hover. Output the definition directly — ' +
+      'no headings, no pleasantries, no bullet points; for math you may use inline LaTeX ($...$).'
   // This one still receives the profile from the caller: the gloss is a one-shot request **with no tools**, so api.userInfo.get cannot be used,
   // and its only profile need is "which language to explain in" — without it the language is guessed (the whole text suddenly turns English).
   const profile = profilePromptBlock(opts.profile)
@@ -96,14 +96,14 @@ export async function explainImageRegion(dataUrl: string): Promise<string> {
       {
         role: 'system',
         content:
-          '你是一位讲义旁注助手。用户从 PDF 里框选了一块内容，请用中文解释它讲了什么：' +
-          '有公式就说清每个符号的含义与结论，有术语就先给一句话定义，有图表就说明它在表达什么。' +
-          '控制在一百字以内，直接输出解释，不要复述“这张图片显示了”之类的开场白。',
+          'You are a handout margin-note assistant. The user selected a region from a PDF; explain what it says in Chinese: ' +
+          'if there are formulas, explain the meaning of each symbol and the conclusion; if there are terms, give a one-sentence definition first; if there are charts, explain what they convey. ' +
+          'Keep it under 100 characters and output the explanation directly — do not start with filler like "this image shows".',
       },
       {
         role: 'user',
         content: [
-          { type: 'text', text: '请解释这块框选内容。' },
+          { type: 'text', text: 'Please explain this selected region.' },
           imagePart(mime, data),
         ],
       },

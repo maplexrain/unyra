@@ -120,7 +120,7 @@ describe('normalizeAskForm', () => {
     })
     expect(res.ok).toBe(false)
     if (!res.ok) {
-      expect(res.content).toContain('只认')
+      expect(res.content).toContain('unknown_type')
       expect(res.content).toContain('slider')
       expect(res.content).toContain('dual_slider')
       expect(res.content).toContain('upload')

@@ -701,7 +701,6 @@ const dict: Record<string, string> = {
   '下面这条 work 正在运行：': 'This work is running below:',
   '下面这条 work 已完成：': 'This work is done below:',
   '下面这条 work 执行出错：': 'This work hit an error below:',
-  '导师龟': 'Tutor Turtle',
   '这是一条纯内存样例，不读取或写入用户数据。': 'This is an in-memory sample; no user data is read or written.',
   'Chromium 开发者工具': 'Chromium DevTools',
   '打开审查 DOM、网络请求与控制台报错的 DevTools 独立窗口。已开着时会自动重置置顶。': 'Opens DevTools to inspect DOM, network requests, and console errors. Focuses existing window if already open.',

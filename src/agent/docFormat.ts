@@ -53,11 +53,11 @@ export interface DocFormat {
  * default, otherwise the last effective requirement in context is still the old format's.
  */
 const HYBRID = [
-  '【文档格式 · 混合（Markdown 为主）】',
-  '从现在起，你写的教学文档采用「混合」格式（这是默认/推荐策略）：**Markdown 能实现的一律用 Markdown，HTML 只作补充**——',
-  '- 标题、段落、列表、强调、表格、引用、代码块：全部用标准 Markdown 语法表达；数学公式照旧用 LaTeX（$…$ / $$…$$）；',
-  '- HTML + Tailwind 只用在 Markdown 做不到的地方：交互（按钮、折叠）与复杂结构（两栏对照、提示框、时间轴、图表容器）；',
-  '- 用 HTML 时遵守正文排版规范（em 字号、主题令牌、宽度上限），完整配方见 doc-html 提示词模块。',
+  '[Document format · Hybrid (Markdown-first)]',
+  'From now on, write teaching documents in "hybrid" format (the default/recommended strategy): **anything Markdown can do uses Markdown; HTML is only supplemental** —',
+  '- Headings, paragraphs, lists, emphasis, tables, quotes, code blocks: all expressed in standard Markdown syntax; math formulas still use LaTeX ($…$ / $$…$$);',
+  '- HTML + Tailwind is only for things Markdown cannot do: interactions (buttons, collapsibles) and complex structures (two-column comparisons, callouts, timelines, chart containers);',
+  '- When using HTML, follow the body typography spec (em font sizes, theme tokens, width limits); see the doc-html prompt module for full recipes.',
 ].join('\n')
 
 /**
@@ -71,13 +71,13 @@ const HYBRID = [
  * places like Obsidian / Typora / GitHub.
  */
 const MARKDOWN = [
-  '【文档格式 · 纯 Markdown】',
-  '从现在起，你写的教学文档只用标准 Markdown 语法——**这条策略覆盖系统提示词里的排版规范：不写任何 HTML 元素**（标签、Tailwind 类、内联样式、内嵌 SVG 与动画，全都不用）：',
-  '- 标题 #/##/###、强调 **……**、列表 -、引用 >、表格用 Markdown 表格、代码块用围栏；',
-  '- 数学公式用 LaTeX（$…$ / $$…$$）；图形用 ```plot 等 Markdown 生态内的表达；',
-  '- **兼容性优先**：只用主流 Markdown 编辑器（Obsidian / Typora / GitHub 等）都能识别的标准写法，不用方言扩展；',
-  '- 需要排版层次时用 Markdown 自身的层级（引用块、分隔线、列表嵌套）表达；',
-  '- 已有文档的局部修改保持它当前的写法；只有新建或整篇重写才完全按本策略。',
+  '[Document format · Plain Markdown]',
+  'From now on, write teaching documents using standard Markdown only — **this strategy overrides the typography guide in the system prompt: write no HTML elements at all** (no tags, Tailwind classes, inline styles, inline SVG, or animations):',
+  '- Headings #/##/###, emphasis **…**, lists -, quotes >, Markdown tables, fenced code blocks;',
+  '- Math formulas use LaTeX ($…$ / $$…$$); diagrams use Markdown-ecosystem forms such as ```plot;',
+  '- **Compatibility first**: use only standard syntax recognized by mainstream Markdown editors (Obsidian / Typora / GitHub, etc.) — no dialect extensions;',
+  '- When visual hierarchy is needed, use Markdown structure itself (blockquotes, horizontal rules, nested lists);',
+  '- Partial edits to existing documents keep their current style; only new documents or full rewrites follow this strategy entirely.',
 ].join('\n')
 
 /**
@@ -85,12 +85,12 @@ const MARKDOWN = [
  * strategy); the only exception is math formulas — kept in $…$ / $$…$$ LaTeX form.
  */
 const HTML = [
-  '【文档格式 · 纯 HTML】',
-  '从现在起，你写的教学文档整篇用 HTML 表达：除数学公式外，一切内容都用 HTML 标签书写，不借助 Markdown 兜底渲染——',
-  '- 标题 <h2>/<h3>、段落 <p>、列表 <ul>/<ol>/<li>、强调 <strong>/<em>、行内代码 <code>、表格 <table>，全部带 Tailwind 字号与墨色类；',
-  '- 布局、提示框、时间轴、图表、动画一律走 HTML 配方（见 doc-html 提示词模块）；',
-  '- **唯一例外是数学公式**：照旧圈在 $…$ / $$…$$ 里用 LaTeX 写，不受「全 HTML」约束；',
-  '- 已有文档的局部修改保持它当前的写法；只有新建或整篇重写才完全按本策略。',
+  '[Document format · Plain HTML]',
+  'From now on, write teaching documents entirely in HTML: except for math formulas, express everything with HTML tags without relying on Markdown fallback rendering —',
+  '- Headings <h2>/<h3>, paragraphs <p>, lists <ul>/<ol>/<li>, emphasis <strong>/<em>, inline code <code>, tables <table>, all carrying Tailwind size and ink classes;',
+  '- Layout, callouts, timelines, charts, and animations all use HTML recipes (see the doc-html prompt module);',
+  '- **The only exception is math formulas**: still wrapped in $…$ / $$…$$ as LaTeX, not bound by "all HTML";',
+  '- Partial edits to existing documents keep their current style; only new documents or full rewrites follow this strategy entirely.',
 ].join('\n')
 
 export const DOC_FORMATS: DocFormat[] = [
@@ -204,8 +204,8 @@ export function layoutHintOf(kind: 'teaching' | 'note', content: string, format:
   if (/class\s*=/.test(content)) return ''
   if (MD_STRUCTURE.test(content)) return ''
   return (
-    '\n（提醒：这份正文里一处排版痕迹都没有。教学文档要有结构——Markdown 的引用 / 表格 / 图表围栏，' +
-    '或按「文档排版与视觉呈现」补上提示框 / 两栏 / 步骤 / 图表（以当前「文档格式」策略为准），' +
-    '再整份写回一次。）'
+    '\n(Reminder: this body has no layout trace at all. A teaching document needs structure — Markdown quotes / tables / diagram fences, ' +
+    'or callouts / two columns / steps / charts per "Document layout and visual presentation" (following the current "document format" strategy), ' +
+    'then write the whole document back once.)'
   )
 }

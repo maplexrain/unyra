@@ -274,7 +274,7 @@ describe('MindMessageRow', () => {
       id: 'win',
       role: 'user',
       ts: 1_700_000_000_000,
-      parts: [{ type: 'text', text: 'role 派给 work 的任务' }],
+      parts: [{ type: 'text', text: 'role dispatch to work 的任务' }],
       channel: {
         channel: 'work',
         from: { kind: 'role', id: 'tutor', name: '导师龟' },

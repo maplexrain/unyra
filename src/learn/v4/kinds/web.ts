@@ -65,7 +65,7 @@ export const webKindSpec: NodeKindSpec<'web'> = {
      * given, it must be http(s)".
      */
     if (!trimmed(data.url)) return { ok: true, data }
-    if (!URL_RE.test(data.url)) return { ok: false, error: '网页节点的 url 必须是 http(s) 链接' }
+    if (!URL_RE.test(data.url)) return { ok: false, error: 'Web node url must be an http(s) link' }
     return { ok: true, data }
   },
 
@@ -77,25 +77,25 @@ export const webKindSpec: NodeKindSpec<'web'> = {
    */
   validateUpdate(prev, patch) {
     if (patch.data === undefined) return { ok: true }
-    if (!isRecord(patch.data)) return { ok: false, error: 'web 的 data 必须是对象' }
+    if (!isRecord(patch.data)) return { ok: false, error: 'web data must be an object' }
     if (patch.data.url !== undefined) {
-      if (typeof patch.data.url !== 'string') return { ok: false, error: 'web 的 url 必须是字符串' }
+      if (typeof patch.data.url !== 'string') return { ok: false, error: 'web url must be a string' }
       const next = trimmed(patch.data.url)
       const bound = trimmed(prev.data.url)
       if (bound && next !== bound) {
-        return { ok: false, error: '网页节点的 url 绑定后不能修改：换一页请新建节点' }
+        return { ok: false, error: 'Web node url is locked once bound and cannot change; create a new node for another page' }
       }
-      if (!bound && !next) return { ok: false, error: 'web 的 url 不能为空' }
-      if (next && !URL_RE.test(next)) return { ok: false, error: '网页节点的 url 必须是 http(s) 链接' }
+      if (!bound && !next) return { ok: false, error: 'web url cannot be empty' }
+      if (next && !URL_RE.test(next)) return { ok: false, error: 'Web node url must be an http(s) link' }
     }
     return { ok: true, data: toData(patch.data, prev.data) }
   },
 
   agentDoc: {
     summary:
-      '网页节点——一张网页（url 写一次就锁死，之后不可改）。标题、favicon、正文快照与页面截图都会随节点落盘，分享拓扑图也带得走。',
-    createFields: 'title、data.url（http(s)；可从空白卡起，之后再绑一次）',
-    updateFields: 'title、data.url（只在原本为空时可绑一次）、data.icon、data.shot、data.cachedContent',
+      'Web node — one web page (url locks on first write and cannot change afterward). Title, favicon, content snapshot, and page screenshot are all persisted with the node and travel with shared topology maps.',
+    createFields: 'title, data.url (http(s); can start as a blank card and bind once later)',
+    updateFields: 'title, data.url (only when originally empty, bind once), data.icon, data.shot, data.cachedContent',
   },
 
   toAgentView(node) {

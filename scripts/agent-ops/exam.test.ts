@@ -106,14 +106,14 @@ export async function examTests() {
     if (!r.ok) messages.push(r.message)
     ok(normalizeQuestions(input) === null, label + '：旧签名仍返回 null（老调用方不受影响）')
   }
-  const heads = messages.map((m) => m.slice(0, 16))
+  const heads = messages.map((m) => m)
   ok(new Set(heads).size >= 11, '十四种毛病给出的是不同的话，不是同一句兜底', heads)
-  ok(messages.every((m) => m.includes('正确写法：')), '每条驳回都附上规范写法', messages[0])
+  ok(messages.every((m) => m.includes('Correct form:')), '每条驳回都附上规范写法', messages[0])
   ok(messages.every((m) => !m.includes('请检查后重试')), '不再有「请检查后重试」这种没有信息量的兜底')
   ok(
-    messages.filter((m) => m.startsWith('第 1 题')).length >= 8,
+    messages.filter((m) => m.startsWith('Question 1:')).length >= 8,
     '题目级的错误都指明是第几题',
-    messages.filter((m) => !m.startsWith('第 1 题')),
+    messages.filter((m) => !m.startsWith('Question 1:')),
   )
 
   /* 3) All uniquely spelled intents are accepted (no forcing the model to rewrite) */
@@ -217,7 +217,7 @@ export async function examTests() {
     { description: '看卷', body: '((api)=>{ return await api.exam.read() })' },
     { nodeId: childId, goalId },
   )
-  ok(readOk.ok && !readOk.content.includes('没有生效'), 'exam.read 拿到内容时不算失败', readOk.content.slice(0, 160))
+  ok(readOk.ok && !readOk.content.includes('did not take effect'), 'exam.read 拿到内容时不算失败', readOk.content.slice(0, 160))
 
   /* 4c) Write failure: papers migrated to files, node.create must reject and give actionable migration
        guidance. Uses the real ops harness (the stub node channel is closed and can't take create). */
@@ -233,7 +233,7 @@ export async function examTests() {
     '清单里带上「为什么」，并直接给出 exam.create 的正确写法',
     badCreate.content.slice(0, 240),
   )
-  ok(badCreate.content.includes('不要用 try/catch'), '明说写失败不抛异常：别拿 try/catch 判断成败', badCreate.content.slice(0, 400))
+  ok(badCreate.content.includes('do not use try/catch'), '明说写失败不抛异常：别拿 try/catch 判断成败', badCreate.content.slice(0, 400))
   // The rejected paper never enters the store (no half-paper left behind)
   ok(!JSON.stringify(getNodesByKind(h.store(), 'exam')).includes('坏卷'), '被驳回的那一份根本没有进到宿主（不会留下半份卷子）')
 
@@ -267,14 +267,14 @@ export async function examTests() {
     ...newAttempt('a1', NOW, false),
   }
   ok(
-    examDeleteBlock({ ...draft, attempts: [ongoingAttempt] })?.includes('正在考') === true,
+    examDeleteBlock({ ...draft, attempts: [ongoingAttempt] })?.includes('in progress') === true,
     '正在考的那一份删不掉',
     examDeleteBlock({ ...draft, attempts: [ongoingAttempt] }),
   )
   const doneAttempt: ExamAttempt = { ...ongoingAttempt, status: 'graded', answers: [{ questionId: 'q1', value: ['true'] }] }
   const blocked = examDeleteBlock({ ...draft, attempts: [doneAttempt] })
   ok(
-    !!blocked && blocked.includes('1 次考试记录') && blocked.includes('二次确认'),
+    !!blocked && blocked.includes('1 attempt record') && blocked.includes('confirmation'),
     '考过的卷子 Agent 删不掉：让它去用户那边删（那里列清连带后果）',
     blocked,
   )
@@ -295,7 +295,7 @@ export async function examTests() {
     examReadPayload({ exams: [draft], childNodes: [{ title: '子节点', description: '描述' }] }),
   )
   ok(
-    freshPayload.status === 'unattempted' && String(freshPayload.note).includes('不要替学习者开考'),
+    freshPayload.status === 'unattempted' && String(freshPayload.note).includes('Do not start the exam for the learner'),
     '出好了还没考：明确说「别替他开考」',
     freshPayload.note,
   )
@@ -339,7 +339,7 @@ export async function examTests() {
     examReadPayload({ exams: [{ ...draft, attempts: [running] }], childNodes: [], now: NOW + 60_000 }),
   )
   ok(
-    runningPayload.status === 'ongoing' && String(runningPayload.note).includes('正在进行'),
+    runningPayload.status === 'ongoing' && String(runningPayload.note).includes('in progress'),
     '正在考：明说别判分、别讲解，等交卷',
     runningPayload.note,
   )
@@ -407,7 +407,7 @@ export async function examTests() {
     '已判分：说清判过了，并把分数与结论带上（不再要求判分）',
     { status: gradedPayload.status, score: gradedPayload.score, passed: gradedPayload.passed },
   )
-  ok(String(gradedPayload.note).includes('讲解'), '已判分且已经写过讲解时，说明这一场收尾了', gradedPayload.note)
+  ok(String(gradedPayload.note).includes('mistake explanation'), '已判分且已经写过讲解时，说明这一场收尾了', gradedPayload.note)
   ok(gradedPayload.gradingNote === undefined, '已判分的卷子不再要求判分')
   ok(
     gradedPayload.history[0].status === 'graded' &&
@@ -425,7 +425,7 @@ export async function examTests() {
     }),
   )
   ok(
-    abandonedPayload.status === 'abandoned' && String(abandonedPayload.note).includes('放弃'),
+    abandonedPayload.status === 'abandoned' && String(abandonedPayload.note).includes('abandoned'),
     '放弃的那一次：记 0 分、不判分也不讲解，并说明这是用户的选择',
     abandonedPayload.note,
   )
@@ -461,7 +461,7 @@ export async function examTests() {
   ok(grading.read('a9').ok === true && seen.includes('read:a9'), '读卷可以指名某一次考试', seen)
   const gradingCreate = grading.create({ questions: [] })
   ok(
-    gradingCreate.ok === false && String(gradingCreate.content).includes('收尾'),
+    gradingCreate.ok === false && String(gradingCreate.content).includes('awaiting completion'),
     '有考试等着收尾时出题被拒，并说清为什么',
     gradingCreate,
   )
@@ -491,7 +491,7 @@ export async function examTests() {
   ok(stmt.ok && stmt.body.startsWith('(async (api) => {'), '语句片段包一层匿名箭头照跑（return 由模型自己写）', stmt.ok ? stmt.body : 'no')
   ok(!compileBody('const r = (').ok, '真语法错照旧在宿主挡住')
   const inner = compileBody('((api)=>{ const f = () => { return await api.node.list() }; return f })')
-  ok(!inner.ok && inner.content.includes('await') && inner.content.includes('非 async'), '内层非 async 函数里的 await 被点出来（旧实现只在沙箱里报一句无指向的语法错）', inner.content)
+  ok(!inner.ok && inner.content.includes('await') && inner.content.includes('non-async inner function'), '内层非 async 函数里的 await 被点出来（旧实现只在沙箱里报一句无指向的语法错）', inner.content)
 
   /* 6) End to end: the spelling that really triggered a syntax error must now run through */
   const run = await stub.run(
@@ -513,7 +513,7 @@ export async function methodAndSdocTests() {
   const h = harness(baseStore(), childId)
   // First write a known document; the method function reads it to count periods — result is predictable (3 '。')
   const listReply = await h.run("((api)=>{ return await api.node.list() })")
-  const seedUuid = JSON.parse(listReply.content.slice(0, listReply.content.indexOf('\n本次调用'))).nodes.find((n) => n.title === '极限').id
+  const seedUuid = JSON.parse(listReply.content.slice(0, listReply.content.indexOf('\nCalls this run'))).nodes.find((n) => n.title === '极限').id
   const seed = await h.run("((api)=>{ return await api.node.update(" + JSON.stringify(seedUuid) + ", { data: { teaching: '一。二。三。' } }) })")
   ok(seed.ok, '前置：教学文档写入已知内容', seed.content.slice(0, 120))
 
@@ -531,19 +531,19 @@ export async function methodAndSdocTests() {
   ok(!bad.ok && bad.content.includes('编译'), '编译不过的函数当场被拒', bad.content.slice(0, 160))
 
   const twice = await h.run('((api)=>{ return await api.method.create({ name: "数句号", code: "((api) => 42)" }) })')
-  ok(twice.ok && twice.content.includes('覆盖'), '同名 create 是覆盖（更新函数）', twice.content.slice(0, 160))
+  ok(twice.ok && twice.content.includes('Updated function'), '同名 create 是覆盖（更新函数）', twice.content.slice(0, 160))
   const after = await h.run('((api)=>{ return await api.method.call("数句号") })')
   ok(after.ok && after.content.includes('42'), '覆盖之后 call 到的是新版本', after.content.slice(0, 160))
 
   const gone = await h.run('((api)=>{ return await api.method.delete("数句号") })')
   ok(gone.ok, 'method.delete 删掉一个函数', gone.content.slice(0, 120))
   const missing = await h.run('((api)=>{ return await api.method.call("数句号") })')
-  ok(!missing.ok && missing.content.includes('没有叫'), '删掉之后 call 明确说没有这个函数', missing.content.slice(0, 160))
+  ok(!missing.ok && missing.content.includes('No function named'), '删掉之后 call 明确说没有这个函数', missing.content.slice(0, 160))
 
   // Super-doc / class migrated out of the node universe: node.create must give 'write file then create file node' migration guidance
   const sdocRejected = await h.run("((api)=>{ return await api.node.create({ kind: 'superdoc', title: '句号器', parentId: '" + childId + "', data: { html: '<p>空</p>' } }) })")
   ok(
-    !sdocRejected.ok && sdocRejected.content.includes('.html + file 节点'),
+    !sdocRejected.ok && sdocRejected.content.includes('.html + file nodes'),
     'node.create(superdoc) 明确引导改用 files 里的 .html + file 节点',
     sdocRejected.content.slice(0, 160),
   )
@@ -608,7 +608,7 @@ export async function workflowTests() {
   const got = await h.run('((api)=>{ return await api.workflow.get("probe-flow") })')
   ok(got.ok && got.content.includes('docId') && got.content.includes('{{docId}}'), 'workflow.get 回参数与 todo 模板', got.content.slice(0, 200))
   const missing = await h.run('((api)=>{ return await api.workflow.get("missing") })')
-  ok(!missing.ok && missing.content.includes('没有注册'), 'workflow.get 对未注册 id 明确报错', missing.content.slice(0, 160))
+  ok(!missing.ok && missing.content.includes('No registered workflow'), 'workflow.get 对未注册 id 明确报错', missing.content.slice(0, 160))
 
   const created = await h.run('((api)=>{ return await api.task.create({ title: "探针任务", todos: ["第一步", "第二步"] }) })')
   ok(created.ok && created.content.includes('探针任务') && created.content.includes('第一步'), 'task.create 建 task 与 todo', created.content.slice(0, 200))
@@ -619,7 +619,7 @@ export async function workflowTests() {
   const updated = await h.run('((api)=>{ return await api.task.update({ index: 0, flag: true, comment: "已核对" }) })')
   ok(updated.ok && updated.content.includes('已核对'), 'task.update 标记完成并写 comment', updated.content.slice(0, 160))
   const refused = await h.run('((api)=>{ return await api.task.submit() })')
-  ok(!refused.ok && refused.content.includes('未完成'), '未全部完成时 task.submit 被拒', refused.content.slice(0, 200))
+  ok(!refused.ok && refused.content.includes('not complete'), '未全部完成时 task.submit 被拒', refused.content.slice(0, 200))
   const forced = await h.run('((api)=>{ return await api.task.submit({ force: true }) })')
   ok(forced.ok && forced.content.includes('submitted') && forced.content.includes('forced'), 'task.submit({force:true}) 强制提交', forced.content.slice(0, 200))
   const relisted = await h.run('((api)=>{ return await api.task.list() })')
@@ -686,7 +686,7 @@ export async function userInfoTests() {
   const u2 = await run("((api)=>{ return await api.userInfo.update({ gender: '保密', skills: 'Python', 身高: 180 }) })")
   ok(u2.ok && profile.gender === 'undisclosed', "性别「保密」折成 undisclosed", profile.gender)
   ok(profile.skills === 'Python', '同一单里合法的字段照写不误')
-  ok(u2.content.includes('身高') && u2.content.includes('认不出的字段名'), '认不出的字段名单独回报（不是整单失败）', u2.content.slice(0, 200))
+  ok(u2.content.includes('身高') && u2.content.includes('Unrecognized field name'), '认不出的字段名单独回报（不是整单失败）', u2.content.slice(0, 200))
 
   // 4) Out of range and all wrong: failure only when nothing can be written, and writable fields are stated
   const u3 = await run('((api)=>{ return await api.userInfo.update({ age: 500 }) })')
@@ -713,7 +713,7 @@ export async function userInfoTests() {
   // 7) Without injection there is no such group — same rule as exam / tmp
   const bare = mk(false)
   const r = await bare.run({ description: '画像', body: '((api)=>{ return await api.userInfo.get() })' }, { nodeId: childId, goalId })
-  ok(r.content.includes('沙箱里没有这个 api'), '没注入 userInfo 时它确实不存在', r.content.slice(0, 120))
+  ok(r.content.includes('No such api in the sandbox'), '没注入 userInfo 时它确实不存在', r.content.slice(0, 120))
 }
 
 

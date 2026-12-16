@@ -1,4 +1,4 @@
-import { GENDER_LABEL, GENDER_OPTIONS, type Gender, type UserProfile } from './types'
+import { GENDER_OPTIONS, type Gender, type UserProfile } from './types'
 import { normalizeProfile } from './profile'
 
 /**
@@ -48,15 +48,15 @@ export const PROFILE_FIELD_LABEL: Record<ProfileField, string> = {
  * stating the purpose lets it know how to use the explanation.
  */
 export const PROFILE_FIELD_USE: Record<ProfileField, string> = {
-  nickname: '称呼他时用',
-  age: '只影响举例的语境，不要据此预设立场或限制学习范围',
-  gender: '同上，不要据此预设立场',
-  language: '**用这个语言撰写全部讲解与回复**',
-  education: '决定术语密度与前置知识的补法',
-  major: '决定例子与场景贴近哪个领域',
-  role: '决定「学了用在哪儿」的说法',
-  experience: '同上，越具体的经历越该被举成例子',
-  skills: '已经会的部分不必从零讲起',
+  nickname: 'How to address them',
+  age: 'Only affects example context; do not assume positions or limit learning scope from it',
+  gender: 'Same as above; do not assume positions from it',
+  language: '**Write all explanations and replies in this language**',
+  education: 'Sets terminology density and how to fill prerequisites',
+  major: 'Sets which domain examples and scenarios should be close to',
+  role: 'Sets how to phrase "where this is used"',
+  experience: 'Same as above; the more specific the experience, the better as an example',
+  skills: 'No need to start from zero on what they already know',
 }
 
 export function isProfileField(v: unknown): v is ProfileField {
@@ -65,7 +65,7 @@ export function isProfileField(v: unknown): v is ProfileField {
 
 /** For error messages: list of writable fields' 'field name (Chinese label)' */
 export function profileFieldList(): string {
-  return PROFILE_FIELDS.map((f) => f + '（' + PROFILE_FIELD_LABEL[f] + '）').join('、')
+  return PROFILE_FIELDS.join(', ')
 }
 
 /**
@@ -108,7 +108,7 @@ export function profileForModel(profile: UserProfile | null | undefined): Profil
   return {
     nickname: profile.nickname,
     age: profile.age,
-    gender: profile.gender === 'undisclosed' ? '' : GENDER_LABEL[profile.gender],
+    gender: profile.gender === 'undisclosed' ? '' : profile.gender,
     language: profile.language,
     education: profile.education,
     major: profile.major,
@@ -119,10 +119,10 @@ export function profileForModel(profile: UserProfile | null | undefined): Profil
     missing,
     usage: PROFILE_FIELD_USE,
     note:
-      '学习者画像**不在系统提示词里**，要看就用 api.userInfo.get() 现取（同一轮取一次就够，之后不必重复取）。' +
-      '要补全缺失的字段：用 api.ask 问，题目上写 userInfo: \'字段名\'，用户提交的那一刻回答就直接写进画像，' +
-      '不需要你再 update；一次可以问好几个字段（一道题一个字段）。已经问到答案、但没有走 ask 的（比如用户在对话里顺口说了），' +
-      '用 api.userInfo.update({ 字段: 值 }) 增量写——只写你确认知道的，别把你推断的东西写进去。',
+      'The learner profile is **not in the system prompt**; call api.userInfo.get() when you need it (once per turn is enough, no need to repeat).' +
+      'To complete missing fields: ask with api.ask, adding userInfo: \'fieldName\' to the question; the moment the user submits, the answer is written into the profile automatically,' +
+      'no update needed; you can ask several fields at once (one field per question). If you already got an answer without ask (e.g. the user mentioned it in conversation),' +
+      'write it incrementally with api.userInfo.update({ field: value }) — only write what you know for certain, never your inferences.',
   }
 }
 
@@ -159,18 +159,17 @@ const GENDER_ALIAS: Record<string, Gender> = {
  * (one fewer constant that can drift out of sync). Trimming is noted in the note.
  */
 export function coerceProfileValue(field: ProfileField, raw: unknown): CoerceResult {
-  const label = PROFILE_FIELD_LABEL[field]
   if (raw === null || raw === undefined || typeof raw === 'object' || typeof raw === 'boolean') {
-    return { ok: false, reason: label + '只收文本或数字' }
+    return { ok: false, reason: field + ' accepts only text or numbers' }
   }
   const text = String(raw).trim()
-  if (!text) return { ok: false, reason: label + '是空的' }
+  if (!text) return { ok: false, reason: field + ' is empty' }
 
   if (field === 'age') {
     const n = Number(text.replace(/[^0-9.]/g, ''))
-    if (!Number.isFinite(n)) return { ok: false, reason: '年龄要是数字，收到「' + text + '」' }
+    if (!Number.isFinite(n)) return { ok: false, reason: 'Age must be a number, got "' + text + '"' }
     const i = Math.round(n)
-    if (i < 1 || i > 120) return { ok: false, reason: '年龄要在 1~120 之间，收到 ' + i }
+    if (i < 1 || i > 120) return { ok: false, reason: 'Age must be between 1 and 120, got ' + i }
     return { ok: true, value: i }
   }
 
@@ -179,7 +178,7 @@ export function coerceProfileValue(field: ProfileField, raw: unknown): CoerceRes
     if (!g) {
       return {
         ok: false,
-        reason: '性别认不出「' + text + '」；只认 ' + GENDER_OPTIONS.map((x) => x + '（' + GENDER_LABEL[x] + '）').join(' / '),
+        reason: 'Unrecognized gender "' + text + '"; accepted: ' + GENDER_OPTIONS.join(' / '),
       }
     }
     return { ok: true, value: g }
@@ -187,10 +186,10 @@ export function coerceProfileValue(field: ProfileField, raw: unknown): CoerceRes
 
   // Text fields: the length cap is left to the storage-layer copy (per-field slice in normalizeProfile)
   const capped = String(normalizeProfile({ [field]: text } as Partial<UserProfile>)[field] ?? '')
-  if (!capped) return { ok: false, reason: label + '没能归一成一个可存的值' }
+  if (!capped) return { ok: false, reason: field + ' could not be normalized to a storable value' }
   return capped === text
     ? { ok: true, value: capped }
-    : { ok: true, value: capped, note: label + '原文 ' + text.length + ' 字，超过上限，只存了前 ' + capped.length + ' 字' }
+    : { ok: true, value: capped, note: field + ' original text is ' + text.length + ' chars, over the limit; kept first ' + capped.length + ' chars' }
 }
 
 /* ---------- Form answers → profile ---------- */
@@ -249,14 +248,14 @@ export function patchFromAnswers(questions: AskFieldQuestion[], answers: AskFiel
     const field = q.userInfo
     if (!field) continue
     if (!isProfileField(field)) {
-      out.skipped.push({ field: 'nickname', label: String(field), reason: '认不出的字段名「' + field + '」' })
+      out.skipped.push({ field: 'nickname', label: String(field), reason: 'Unrecognized field name "' + field + '"' })
       continue
     }
     const label = PROFILE_FIELD_LABEL[field]
     const a = byId.get(q.id)
     const text = a ? answerTextOf(a) : ''
     if (!text) {
-      out.skipped.push({ field, label, reason: '用户留空了这道题' })
+      out.skipped.push({ field, label, reason: 'User left this question blank' })
       continue
     }
     const c = coerceProfileValue(field, text)

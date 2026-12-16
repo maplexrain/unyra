@@ -83,7 +83,7 @@ function sanitizePrompts(value: unknown): AgentPrompt[] | undefined {
       if (!content.trim()) return null
       return {
         id: typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : `prompt-${index + 1}`,
-        name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, 80) : `提示词 ${index + 1}`,
+        name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim().slice(0, 80) : `Prompt ${index + 1}`,
         layer: raw.layer === 'work' ? 'work' : 'role',
         content,
       }
@@ -151,14 +151,14 @@ export function createAgentAdminOps(): AgentAdminOps {
 
     get: async (id) => {
       const detail = detailOf(id)
-      return detail ? { ok: true, agent: detail } : { ok: false, error: `外部智能体「${id}」不存在` }
+      return detail ? { ok: true, agent: detail } : { ok: false, error: `External agent "${id}" does not exist` }
     },
 
     create: async (input): Promise<AgentAdminResult> => {
       const name = typeof input?.name === 'string' ? input.name.trim() : ''
-      if (!name) return { ok: false, error: '创建外部智能体必须给 name' }
+      if (!name) return { ok: false, error: 'Creating an external agent requires name' }
       const created = await createExternalAgent(name)
-      if (!created) return { ok: false, error: '创建失败：目录写入被拒绝' }
+      if (!created) return { ok: false, error: 'Creation failed: directory write denied' }
       const avatarWrite = await applyAvatar(created.id, input.avatar)
       const patch: Partial<AgentProfile> = {
         ...profilePatchOf(input),
@@ -174,7 +174,7 @@ export function createAgentAdminOps(): AgentAdminOps {
         })
       }
       const detail = detailOf(created.id)
-      return detail ? { ok: true, agent: detail } : { ok: false, error: '创建成功但回读失败' }
+      return detail ? { ok: true, agent: detail } : { ok: false, error: 'Creation succeeded but read-back failed' }
     },
 
     update: async (id, input): Promise<AgentAdminResult> => {
@@ -191,15 +191,15 @@ export function createAgentAdminOps(): AgentAdminOps {
         })
       }
       const detail = detailOf(id)
-      return detail ? { ok: true, agent: detail } : { ok: false, error: '更新后回读失败' }
+      return detail ? { ok: true, agent: detail } : { ok: false, error: 'Read-back failed after update' }
     },
 
     remove: async (id, confirm): Promise<AgentAdminResult> => {
-      if (!confirm) return { ok: false, error: '删除必须传 confirm: true，且先取得用户明确同意' }
+      if (!confirm) return { ok: false, error: 'Deletion requires confirm: true and the user\'s explicit consent first' }
       const existing = getExternalAgents().find((agent) => agent.id === id)
       if (!existing) return { ok: false, error: `外部智能体「${id}」不存在` }
       const removed = await deleteExternalAgent(id)
-      if (!removed) return { ok: false, error: '删除失败：目录移除被拒绝' }
+      if (!removed) return { ok: false, error: 'Deletion failed: directory removal denied' }
       resetAgentProfile(id)
       return { ok: true }
     },

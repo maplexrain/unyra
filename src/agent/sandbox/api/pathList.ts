@@ -17,7 +17,7 @@ export function installPathList(api: Record<string, unknown>, opts: SandboxOptio
     'pathlist',
     (): string => {
       const ctx = opts.paths?.()
-      if (!ctx) return 'error: 宿主没有提供路径上下文（这轮没有用户目录 / 目标 / agent）'
+      if (!ctx) return 'error: host did not provide path context (no user dir / goal / agent this round)'
       return pathListOf(ctx)
     },
     log,

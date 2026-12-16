@@ -202,7 +202,7 @@ export type {
 } from './ipc/process'
 
 /* ---------- Announcements (local state of remote notices) ---------- */
-export type { NoticeSettings } from './ipc/notice'
+export type { NoticeSettings, NoticeTranslationEntry } from './ipc/notice'
 
 /* ---------- Video learning (experimental) ---------- */
 export type { VideoApiFetchResult, VideoStreamOpenResult } from './ipc/video'

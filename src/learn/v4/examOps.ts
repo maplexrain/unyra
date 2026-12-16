@@ -192,7 +192,7 @@ export function gradeExamAttemptInStore(
   if (attempt.status === 'abandoned') return { store, ok: false, message: '这一次是放弃的，判 0 分、不判分（这是用户的选择）' }
   if (attempt.status === 'ongoing') return { store, ok: false, message: '这一次还在考，等交卷之后再判分' }
   if (typeof payload.passed !== 'boolean' || typeof payload.summary !== 'string') {
-    return { store, ok: false, message: '缺少 passed 或 summary' }
+    return { store, ok: false, message: 'Missing passed or summary' }
   }
   const exam = toExam(store, rec)
   const hasImages = (attempt.handwrittenImages?.length ?? 0) > 0 || attempt.answers.some((a) => a.image)
@@ -264,7 +264,7 @@ export function gradeExamAttemptInStore(
       if (u.ok) next = u.store
     }
   }
-  return { store: next, ok: true, message: payload.passed ? '已记录：完全掌握' : '已记录：尚未完全掌握' }
+  return { store: next, ok: true, message: payload.passed ? 'Recorded: fully mastered' : 'Recorded: not yet fully mastered' }
 }
 
 const unescapeNewlines = (s: string): string => (s.includes('\n') ? s : s.replace(/\\r\\n|\\n/g, '\n').replace(/\\"/g, '"'))

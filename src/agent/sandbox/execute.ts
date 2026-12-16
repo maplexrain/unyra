@@ -32,9 +32,9 @@ function foregroundRestrictionOf(name: string): AgentToolResult | null {
     return {
       ok: false,
       content:
-        'FOREGROUND_RESTRICTED：前台层（role）没有 api.ask。要用户拍板/补信息的，派 work 去问：' +
-        'work.send({ id, refMessageIds: [消息id], text: "用 api.ask 向用户确认 <问题>" })；' +
-        '不需要用户回答的，直接 chat.send 给结论。',
+        'FOREGROUND_RESTRICTED: the foreground layer (role) has no api.ask. When the user must decide or supply information, dispatch a work to ask: ' +
+        'work.send({ id, refMessageIds: [message id], text: "Use api.ask to confirm with the user: <question>" }); ' +
+        'when no user answer is needed, send the conclusion directly with chat.send.',
     }
   }
   // node write channels: anything not in the read-only roster is out of scope (create / update / delete / link ...)
@@ -44,8 +44,8 @@ function foregroundRestrictionOf(name: string): AgentToolResult | null {
       return {
         ok: false,
         content:
-          'FOREGROUND_RESTRICTED：前台层只能读节点（api.node.list / api.node.get / api.node.search）。' +
-          '改结构、改正文、删节点都要派 work：work.send({ id, refMessageIds: [用户原话的 id], text: "在 <节点> 上做 <改动>" })。',
+          'FOREGROUND_RESTRICTED: the foreground layer can only read nodes (api.node.list / api.node.get / api.node.search). ' +
+          'Changing structure, editing bodies, or deleting nodes must be dispatched to a work: work.send({ id, refMessageIds: [id of user\'s original message], text: "Make <change> on <node>" }).',
       }
     }
   }
@@ -55,7 +55,7 @@ function foregroundRestrictionOf(name: string): AgentToolResult | null {
 /* ---------- Tool itself ---------- */
 const DESCRIPTION_FIELD = {
   type: 'object' as const,
-  description: '这段代码要做什么（一句话，给人看的，也会显示在界面上）',
+  description: 'What this code does (one sentence for humans; also shown in the UI)',
 }
 
 const EXECUTE_PARAMETERS = {
@@ -65,18 +65,17 @@ const EXECUTE_PARAMETERS = {
     body: {
       type: 'string',
       description:
-        '一段匿名函数源码，形如 ((api)=>{ ... return 结果 })，也可以写成 ((api)=>{...})()。可以用 await；' +
-        '**可以直接写 TypeScript**（类型标注、接口、泛型都行，不做类型检查）；' +
-        '返回值会被回给你（超过 3.2 万字符会截断）。' +
-        '**写操作的失败不抛异常**：回 { ok:false, content:"哪一步没做成、该怎么改" }，并汇总在结果最前面' +
-        '那份「没有生效」清单里——判断成败看清单，不要用 try/catch，也不要追加读接口确认。' +
-        '**先查再用**：每个组、每条 api 都挂着 __help()——await api.<组>.__help() 看这一组有哪些 api，' +
-        'await api.<组>.<api>.__help() 看这一条的参数、返回与示例；动节点前先 api.node.help(kind) 查该类型的字段与连接规则，' +
-        '再 const v = await api.node.get(uuid) 看它的 data 与上下游——**字段随类型不同，别凭记忆写**。' +
-        '应用数据一律走对应 api 组（节点与内容 = api.node.*，试卷判分 = api.exam.*…）；' +
-        'api.files.* 只用于 @workspace/、@files/、@goal/static/ 与外部文件，碰应用数据会被拒绝并提示该用哪一组。' +
-        '调试用 api.log(...)，输出随结果一起回给你。' +
-        '沙箱里没有 window / document / fetch。',
+        'Source of an anonymous function, in the form ((api)=>{ ... return result }), or ((api)=>{...})() may also be used. await is allowed; ' +
+        '**TypeScript may be written directly** (type annotations, interfaces, generics are fine; no type checking); ' +
+        'the return value is sent back to you (truncated beyond 32,000 characters). ' +
+        '**Write failures do not throw**: they return { ok:false, content:"which step failed and how to fix it" } and are summarized in the "did not take effect" list at the very front of the result — judge success by that list, do not use try/catch, and do not add extra read calls to confirm. ' +
+        '**Look up before use**: every group and every api has __help() — await api.<group>.__help() for apis in that group, ' +
+        'await api.<group>.<api>.__help() for parameters, returns, and examples; before touching nodes, call api.node.help(kind) for that type\'s fields and linking rules, ' +
+        'then const v = await api.node.get(uuid) to see its data and neighbors — **fields differ by type; never write from memory**. ' +
+        'Application data always goes through the matching api group (nodes & content = api.node.*, exam grading = api.exam.* …); ' +
+        'api.files.* is only for @workspace/, @files/, @goal/static/ and external files; touching app data is rejected with a hint to the right group. ' +
+        'Use api.log(...) for debugging; output returns with the result. ' +
+        'The sandbox has no window / document / fetch.',
     },
   },
   required: ['description', 'body'],
@@ -85,12 +84,12 @@ const EXECUTE_PARAMETERS = {
 
 /** Skeleton of the sub-agent body description: discipline at the front and back, an api list generated per session authorization in the middle (see apiBriefForGroups) */
 const SUB_BODY_PREFIX =
-  '一段匿名函数源码，形如 ((api)=>{ ... return 结果 })，也可以写成 ((api)=>{...})()。可以用 await；' +
-  '返回值会被回给你（超过 3.2 万字符会截断）。api 上挂着（本次会话只开放了下面这些）：\n'
+  'Source of an anonymous function, in the form ((api)=>{ ... return result }), or ((api)=>{...})(). await is allowed; ' +
+  'the return value is sent back to you (truncated beyond 32,000 characters). api contains (only these are open in this session):\n'
 const SUB_BODY_SUFFIX =
-  '\n写操作的失败不抛异常：返回值是 { ok:false, content:"哪一步没做成、怎么改" }，' +
-  '并汇总在结果最前面的「没有生效」清单里——判断成败看清单，不要用 try/catch，也不要追加读接口确认。' +
-  '调试用 api.log(...)，输出随结果一起回给你。沙箱里没有 window / document / fetch。'
+  '\nWrite failures do not throw: they return { ok:false, content:"which step failed and how to fix it" }, ' +
+  'and are summarized in the "did not take effect" list at the front of the result — judge success by that list, do not use try/catch, and do not add extra read calls to confirm. ' +
+  'Use api.log(...) for debugging; output returns with the result. The sandbox has no window / document / fetch.'
 
 /** When apiBrief (sub-agent on-demand apis) exists, replace the body description and list only the apis it really has */
 function executeParameters(apiBrief?: string): typeof EXECUTE_PARAMETERS {
@@ -197,11 +196,11 @@ export function createExecuteTool(opts: SandboxOptions): ExecuteTool {
           return mounted
             ? body
             : body +
-                '\n\n［注意：api.' +
+                '\n\n[Note: api.' +
                 groupKey +
-                ' 本层未开放（或未挂载），上面的注册表说明不可直接照抄；当前可用的组：' +
-                visibleGroupKeys(api, opts.apiAllow).join('、') +
-                '］'
+                ' is not open (or not mounted) in this layer; the registry description above cannot be copied directly; currently available groups: ' +
+                visibleGroupKeys(api, opts.apiAllow).join(', ') +
+                ']'
         }
         /**
          * **Capability out-of-scope interception** for the foreground layer (role): ask and
@@ -230,7 +229,7 @@ export function createExecuteTool(opts: SandboxOptions): ExecuteTool {
           !opts.apiAllow.includes(name.split('.')[0])
         ) {
           throw new Error(
-            '沙箱里没有这个 api：' + name + '。本次会话只开放了这些 api 组：' + opts.apiAllow.join('、'),
+            'No such api in the sandbox: ' + name + '. Only these api groups are open in this session: ' + opts.apiAllow.join(', '),
           )
         }
         const methodAllow = opts.apiMethods?.[name.split('.')[0]]
@@ -238,7 +237,7 @@ export function createExecuteTool(opts: SandboxOptions): ExecuteTool {
           const method = name.split('.')[1]
           if (!methodAllow.includes(method)) {
             throw new Error(
-              '沙箱里没有这个 api：' + name + '。这一组在本会话只读开放：' + methodAllow.join(' / ') + '。',
+              'No such api in the sandbox: ' + name + '. This group is read-only in this session: ' + methodAllow.join(' / ') + '.',
             )
           }
         }
@@ -249,7 +248,7 @@ export function createExecuteTool(opts: SandboxOptions): ExecuteTool {
         if (name === 'ui.dom.session') {
           const root = opts.ui?.domRoot?.() ?? null
           if (!root) {
-            throw new Error('文档区现在没有可访问的 DOM：请先打开一份文档（api.ui.point 可以打开一个页签）')
+            throw new Error('No accessible DOM in the document area right now: open a document first (api.ui.point can open a tab)')
           }
           const sid = 'dom-' + crypto.randomUUID()
           domSessions.set(sid, root)
@@ -258,7 +257,7 @@ export function createExecuteTool(opts: SandboxOptions): ExecuteTool {
         if (name === 'ui.dom.op') {
           const [sid, op, opArgs] = callArgs as [string, string, unknown[]]
           const root = typeof sid === 'string' ? domSessions.get(sid) : undefined
-          if (!root) throw new Error('ui.dom 会话已失效（文档被切换或关闭了），请重新调 api.ui.dom')
+          if (!root) throw new Error('The ui.dom session is no longer valid (document switched or closed); call api.ui.dom again')
           return apiResultOf(name, domOp(root, String(op ?? ''), Array.isArray(opArgs) ? opArgs : []))
         }
         /**
@@ -270,11 +269,11 @@ export function createExecuteTool(opts: SandboxOptions): ExecuteTool {
         if (name === 'ui.dom') {
           const fn = callArgs[0]
           if (typeof fn !== 'function') {
-            throw new Error('api.ui.dom 需要传入一个回调函数：await api.ui.dom(async (root) => { ... })')
+            throw new Error('api.ui.dom requires a callback function: await api.ui.dom(async (root) => { ... })')
           }
           const root = opts.ui?.domRoot?.() ?? null
           if (!root) {
-            throw new Error('文档区现在没有可访问的 DOM：请先打开一份文档（api.ui.point 可以打开一个页签）')
+            throw new Error('No accessible DOM in the document area right now: open a document first (api.ui.point can open a tab)')
           }
           return apiResultOf(name, await fn(makeDomFacade(root)))
         }
@@ -295,11 +294,11 @@ export function createExecuteTool(opts: SandboxOptions): ExecuteTool {
           const group = (api as Record<string, unknown>)[groupKey]
           if (group === undefined) {
             throw new Error(
-              '沙箱里没有这个 api：api.' +
+              'No such api in the sandbox: api.' +
                 groupKey +
-                '（本层没有开放这一组；当前可用的组：' +
-                visibleGroupKeys(api, opts.apiAllow).join('、') +
-                '）。这不是名字写错，是当前层没有这项能力；先 await api.__help() 看当前 api，再按可用的组改路子。',
+                ' (this layer does not open this group; currently available groups: ' +
+                visibleGroupKeys(api, opts.apiAllow).join(', ') +
+                '). This is not a typo — this layer lacks the capability; call await api.__help() first to see current apis, then adapt using available groups.',
             )
           }
           const methods =
@@ -309,13 +308,13 @@ export function createExecuteTool(opts: SandboxOptions): ExecuteTool {
           throw new Error(
             'api.' +
               groupKey +
-              ' 已挂载，但没有「' +
+              ' is mounted but has no method "' +
               segs.slice(1).join('.') +
-              '」这个方法；现有方法：' +
-              (methods.length ? methods.join(' / ') : '（无）') +
-              '。先 await api.' +
+              '"; existing methods: ' +
+              (methods.length ? methods.join(' / ') : '(none)') +
+              '. Call await api.' +
               groupKey +
-              '.__help() 看签名。',
+              '.__help() first to see signatures.',
           )
         }
         let value: unknown
@@ -342,7 +341,7 @@ export function createExecuteTool(opts: SandboxOptions): ExecuteTool {
     state.lastCalls = log
 
     if (!reply.ok) {
-      const detail = description ? '（这段代码的说明：' + description + '）' : ''
+      const detail = description ? '(code description: ' + description + ')' : ''
       /*
        * Retry discipline: the model easily "tries again with a different phrasing", flooding a
        * turn with ten noisy calls. Repeated failures of the same kind are called out here — if
@@ -355,18 +354,18 @@ export function createExecuteTool(opts: SandboxOptions): ExecuteTool {
         /Invalid or unexpected token|SyntaxError|Unexpected token/i.test(reply.error)
       const syntaxAdvice =
         isSyntaxError && /[\u4e00-\u9fa5\n]/.test(body)
-          ? '\n💡【语法提示】：长篇中文或多行文本一律使用反引号模板字符串（`...`）或 String.raw，避免使用引号数组（["行1", "行2"]）拼接，极易引发 Invalid or unexpected token 解析错误。'
+          ? '\n💡 [Syntax tip]: For long Chinese text or multi-line text, always use backtick template strings (`...`) or String.raw; avoid concatenating quoted arrays (["line 1", "line 2"]), which easily causes Invalid or unexpected token parse errors.'
           : ''
       const advice = repeated
-        ? '\n这条报错与上一次**完全同类**，同样的写法再试也不会有不同结果：请换一种策略，' +
-          '或先用最小调用（例如 return 1）确认沙箱语义，再回来改这段。连续失败两次以上就先停下来告诉我卡在哪。'
+        ? '\nThis error is **exactly the same kind** as the previous one; retrying the same code will not change the result: switch strategy, ' +
+          'or first make a minimal call (e.g. return 1) to confirm sandbox semantics, then come back and fix this code. After two consecutive failures, stop and tell me where you are stuck.'
         : syntaxAdvice
       const head = failureHeader(log)
-      const tail = [whatHappened(log), logs.length ? '日志：\n' + logs.join('\n') : ''].filter(Boolean).join('\n')
-      const rexecuteTip = '\n💡【高效修复提示】：可直接调用 rexecute(pattern, replacement) 进行局部正则替换并重跑本次代码，无需重新发送完整长代码。**重跑前先看回执里哪些调用已经 ok:true / 已经落库**：已生效的业务必须先摘掉，否则重跑会重复写文件、重复发消息。'
+      const tail = [whatHappened(log), logs.length ? 'Logs:\n' + logs.join('\n') : ''].filter(Boolean).join('\n')
+      const rexecuteTip = '\n💡 [Fast fix tip]: Call rexecute(pattern, replacement) directly for a local regex replace and rerun this code — no need to resend the full long code. **Before rerunning, check the receipt for calls that are already ok:true / already persisted**: removes those effective operations first, otherwise the rerun will duplicate writes and messages.'
       const res: AgentToolResult = {
         ok: false,
-        content: clip(head + '执行失败' + detail + '：' + reply.error + advice + rexecuteTip + (tail ? '\n\n' + tail : '')),
+        content: clip(head + 'Execution failed' + detail + ': ' + reply.error + advice + rexecuteTip + (tail ? '\n\n' + tail : '')),
       }
       state.lastResult = res
       return res
@@ -379,7 +378,7 @@ export function createExecuteTool(opts: SandboxOptions): ExecuteTool {
     const folded = reply.value === undefined ? undefined : foldNodes(reply.value)
     const result =
       folded === undefined
-        ? '（这段代码没有 return 任何值）'
+        ? '(this code did not return any value)'
         : typeof folded === 'string'
           ? folded
           : safeJson(folded)
@@ -392,7 +391,7 @@ export function createExecuteTool(opts: SandboxOptions): ExecuteTool {
      * "done", not a red "failure" (see ToolCard).
      */
     const head = failureHeader(log)
-    const tail = [whatHappened(log), logs.length ? '日志：\n' + logs.join('\n') : ''].filter(Boolean).join('\n')
+    const tail = [whatHappened(log), logs.length ? 'Logs:\n' + logs.join('\n') : ''].filter(Boolean).join('\n')
     /** Whether this is "ran but a few steps did not succeed" or "this code could not run at all": see ok / soft below */
     const allOk = log.every((c) => c.ok)
     const res: AgentToolResult = {
@@ -413,9 +412,9 @@ export function createExecuteTool(opts: SandboxOptions): ExecuteTool {
               head +
                 result +
                 (tail ? '\n\n' + tail : '') +
-                '\n\n（这次附上了 ' +
+                '\n\n(' +
                 attached.length +
-                ' 张图片，它们会出现在你的下一步里。）',
+                ' image(s) attached this time; they will appear in your next step.)',
             ),
           }
         : {}),
@@ -429,17 +428,17 @@ export function createExecuteTool(opts: SandboxOptions): ExecuteTool {
   return {
     name: 'execute',
     description: opts.apiBrief
-      ? '执行一段 JS/TS 来完成任务：api 按本会话的授权开放（完整签名见参数说明，也可用 api.<组>.__help() 现查）。' +
-        '多步、批量、需要判断或循环的活用代码一次做完，不要把中间结果写进对话；' +
-        '体量大的中间数据用 await api.tmp.set 暂存或 api.workspace.write 落盘，只把结论带回来；api.tmp.get 也必须 await 后再取 .value。' +
-        '若执行报错或需局部修正，后续可直接调用伴生的 rexecute 工具进行局部正则替换重试，避免重发完整长代码。'
-      : '执行一段 JS/TS 来操作学习数据——**核心执行工具**。节点与内容的读写全走节点宇宙：' +
-        'api.node.list() 查全图（带 uuid）→ const n = await api.node.get(uuid) → api.node.help(n.kind) 看这一类节点的字段与通用连接规则（**动态的，别凭记忆写**）→ ' +
-        'api.node.update(uuid, { data }) 写回、api.node.link(a, b) 连线（任何类型都能连；每个节点最多 1 个上游，下游不限）。' +
-        '其余：试卷判分与讲解（api.exam.*）、任务清单（api.task.*）、人机协作与界面操作各自的组。' +
-        '多步、批量、需要判断或循环的活用代码一次做完，不要把中间结果写进对话。' +
-        '**每个组、每条 api 都有 __help()**：先查再用。应用数据不走 api.files.*——它只用于工作区、静态资源与外部文件。' +
-        '若执行报错或需局部修正，后续可直接调用伴生的 rexecute 工具进行局部正则替换重试，避免重发完整长代码。',
+      ? 'Execute JS/TS to complete a task: apis are open per this session\'s authorization (see parameter docs for full signatures, or query live with api.<group>.__help()). ' +
+        'Finish multi-step, batch, branching, or looping work in one code run; do not write intermediate results into the conversation; ' +
+        'store large intermediate data via await api.tmp.set or api.workspace.write, bringing back only conclusions; api.tmp.get must also be awaited before reading .value. ' +
+        'If execution errors or needs local fixes, call the companion rexecute tool for local regex replacement retries instead of resending long code.'
+      : 'Execute JS/TS to operate on learning data — **core execution tool**. Read/write nodes and content through the node universe: ' +
+        'api.node.list() lists the whole graph (with uuid) → const n = await api.node.get(uuid) → api.node.help(n.kind) for that node type\'s fields and general link rules (**dynamic — never write from memory**) → ' +
+        'api.node.update(uuid, { data }) writes back, api.node.link(a, b) links nodes (any types can link; each node has at most 1 upstream, unlimited downstream). ' +
+        'Also: exam grading and explanations (api.exam.*), task list (api.task.*), human collaboration and UI operation groups. ' +
+        'Finish multi-step, batch, branching, or looping work in one code run; do not write intermediate results into the conversation. ' +
+        '**Every group and api has __help()**: look up before use. Application data does not go through api.files.* — it is only for workspaces, static assets, and external files. ' +
+        'If execution errors or needs local fixes, call the companion rexecute tool for local regex replacement retries instead of resending long code.',
     parameters: executeParameters(opts.apiBrief),
     run: async (args, ctx) => {
       const description = asText(args.description).trim()
@@ -483,16 +482,16 @@ function failureHeader(log: SandboxCall[]): string {
   for (const f of failures) {
     if (seen.has(f.name)) continue
     seen.add(f.name)
-    lines.push('  - ' + f.name + (f.message ? '：' + f.message : ''))
+    lines.push('  - ' + f.name + (f.message ? ': ' + f.message : ''))
   }
   return (
-    '⛔ 本次有 ' +
+    '⛔ ' +
     failures.length +
-    ' 次调用**没有生效**（上面 result 里对应的那一项就是它）：\n' +
+    ' call(s) **did not take effect** (the matching item in result above is it):\n' +
     lines.join('\n') +
-    '\n请按这句话改正后重试。**写操作的失败不抛异常**（异常会带走整批调用），所以判断成败' +
-    '看这份清单，不要用 try/catch——它只接得到「这段代码根本没法跑」那类错（api 名写错等）。' +
-    '也不要为了确认「到底做成没有」再追加一次读接口。\n\n'
+    '\nFix per this message and retry. **Write failures do not throw** (an exception would abort the whole batch), so judge success ' +
+    'by this list — do not use try/catch, which only catches "this code could not run at all" errors (wrong api name, etc.). ' +
+    'Do not add another read call just to confirm "whether it was done".\n\n'
   )
 }
 
@@ -502,12 +501,12 @@ function whatHappened(log: SandboxCall[]): string {
   const failed = log.filter((c) => !c.ok)
   const names = [...new Set(log.map((c) => c.name))]
   return (
-    '本次调用：' +
-    names.join('、') +
-    '（共 ' +
+    'Calls this run: ' +
+    names.join(', ') +
+    ' (' +
     log.length +
-    ' 次' +
-    (failed.length ? '，其中 ' + failed.length + ' 次没有生效' : '') +
-    '）'
+    ' call(s)' +
+    (failed.length ? ', of which ' + failed.length + ' did not take effect' : '') +
+    ')'
   )
 }

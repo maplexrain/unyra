@@ -59,7 +59,7 @@ describe('execute：调用级失败与代码级失败是两件事', () => {
     expect(r.ok).toBe(false)
     expect(r.soft).toBe(true)
     // The list stays at the front of the result: the model relies on it to know which step failed
-    expect(r.content).toContain('没有生效')
+    expect(r.content).toContain('did not take effect')
   })
 
   it('全部调用都成功：soft 是假（界面上什么都不点）', async () => {
@@ -74,7 +74,7 @@ describe('execute：调用级失败与代码级失败是两件事', () => {
     const r = await tool.run({ description: '写坏了', body: '((api)=>{ return 1 + })' }, CTX)
     expect(r.ok).toBe(false)
     expect(r.soft).toBeFalsy()
-    expect(r.content).toContain('body 不能用')
+    expect(r.content).toContain('body is invalid')
   })
 
   it('运行时抛错（沙箱回 ok:false）：同样没有 soft', async () => {

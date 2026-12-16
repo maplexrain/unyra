@@ -242,7 +242,7 @@ export function DesignPanel({ onToast, onOpenFile }: Props) {
                 }`}
               >
                 <Icon className="h-3.5 w-3.5 shrink-0" />
-                <span className="truncate">{designKindShort(k)}</span>
+                <span className="truncate">{t(designKindShort(k))}</span>
               </button>
             ))}
           </div>
@@ -332,7 +332,7 @@ export function DesignPanel({ onToast, onOpenFile }: Props) {
             <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line/60 px-5 py-3">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="truncate text-[16px] font-semibold text-ink-strong">{selected.name}</h1>
+                  <h1 className="truncate text-[16px] font-semibold text-ink-strong">{t(selected.name)}</h1>
                   <span className="rounded border border-line/60 bg-paper-deep/40 px-1.5 py-0.5 font-mono text-[10px] text-ink-faint">
                     {selected.tag}
                   </span>
@@ -346,7 +346,7 @@ export function DesignPanel({ onToast, onOpenFile }: Props) {
                     {selected.source === 'external' ? t('外部 TSX') : t('内置只读')}
                   </span>
                 </div>
-                <div className="mt-0.5 truncate text-[11px] text-ink-soft">{selected.description}</div>
+                <div className="mt-0.5 truncate text-[11px] text-ink-soft">{t(selected.description)}</div>
               </div>
               <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                 {selected.file && (
@@ -422,7 +422,7 @@ export function DesignPanel({ onToast, onOpenFile }: Props) {
                     {t('详细信息')}
                   </h3>
                   <dl className="mt-3 space-y-2 text-[11.5px]">
-                    <DetailRow label={t('类型')} value={designKindLabel(selected.kind)} />
+                    <DetailRow label={t('类型')} value={t(designKindLabel(selected.kind))} />
                     <DetailRow label={t('标签')} value={selected.tag} mono />
                     {selected.file && <DetailRow label={t('文件')} value={selected.file} mono />}
                     <DetailRow
@@ -434,7 +434,7 @@ export function DesignPanel({ onToast, onOpenFile }: Props) {
                         <dt className="text-ink-faint">{t('插槽')}</dt>
                         <dd className="mt-1 flex flex-wrap gap-1">
                           {selected.doc.slots.map((slot) => (
-                            <span key={slot.name} className="rounded bg-line/20 px-1.5 py-0.5 font-mono text-[10px] text-ink-soft" title={slot.description}>
+                            <span key={slot.name} className="rounded bg-line/20 px-1.5 py-0.5 font-mono text-[10px] text-ink-soft" title={t(slot.description)}>
                               #{slot.name}
                             </span>
                           ))}
@@ -444,7 +444,7 @@ export function DesignPanel({ onToast, onOpenFile }: Props) {
                     {selected.doc?.payload && (
                       <div className="pt-1">
                         <dt className="text-ink-faint">{t('标签体格式')}</dt>
-                        <dd className="mt-1 text-[10.5px] leading-relaxed text-ink-soft">{selected.doc.payload}</dd>
+                        <dd className="mt-1 text-[10.5px] leading-relaxed text-ink-soft">{t(selected.doc.payload)}</dd>
                       </div>
                     )}
                     {selected.doc?.attrs && selected.doc.attrs.length > 0 && (
@@ -452,7 +452,7 @@ export function DesignPanel({ onToast, onOpenFile }: Props) {
                         <dt className="text-ink-faint">{t('属性')}</dt>
                         <dd className="mt-1 flex flex-wrap gap-1">
                           {selected.doc.attrs.map((attr) => (
-                            <span key={attr.name} className="rounded bg-line/20 px-1.5 py-0.5 font-mono text-[10px] text-ink-soft" title={attr.description}>
+                            <span key={attr.name} className="rounded bg-line/20 px-1.5 py-0.5 font-mono text-[10px] text-ink-soft" title={t(attr.description)}>
                               {attr.name}
                             </span>
                           ))}
@@ -531,7 +531,7 @@ export function DesignPanel({ onToast, onOpenFile }: Props) {
               onClick={() => void createItem()}
               className="mt-1 rounded-md bg-seal px-3 py-1.5 text-[11.5px] font-medium text-white"
             >
-              {t('新建一个 {kind}', designKindLabel(kind))}
+              {t('新建一个 {kind}', t(designKindLabel(kind)))}
             </button>
           </div>
         )}
@@ -565,7 +565,7 @@ function LibraryGroup({
         >
           <span className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${item.source === 'external' ? 'bg-seal/80' : 'bg-ink-faint/50'}`} />
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-[11.5px] font-medium">{item.name}</span>
+            <span className="block truncate text-[11.5px] font-medium">{t(item.name)}</span>
             <span className="mt-0.5 block truncate font-mono text-[9.5px] text-ink-faint">{item.tag}</span>
           </span>
           {item.source === 'external' && <FileCode2 className="mt-1 h-3 w-3 shrink-0 text-ink-faint" />}
@@ -618,7 +618,7 @@ function DesignPreview({ item, animateKey }: { item: DesignItem; animateKey: num
         <Volume2 className="h-5 w-5" />
       </span>
       <div>
-        <div className="text-[14px] font-semibold text-ink-strong">{item.name}</div>
+        <div className="text-[14px] font-semibold text-ink-strong">{t(item.name)}</div>
         <div className="mt-1 font-mono text-[10.5px] text-ink-faint">{item.tag}</div>
       </div>
       <button
@@ -626,7 +626,7 @@ function DesignPreview({ item, animateKey }: { item: DesignItem; animateKey: num
         onClick={() => playSfx(item.id, { force: true })}
         className="rounded-md border border-line/60 px-3 py-1.5 text-[11px] text-ink-soft hover:text-ink"
       >
-        播放音效
+        {t('播放音效')}
       </button>
     </div>
   )

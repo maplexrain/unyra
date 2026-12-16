@@ -30,8 +30,8 @@ export function makeExamTool(deps: ExamToolDeps): NonNullable<SandboxOptions['ex
         return {
           ok: false,
           content:
-            '现在不能出题：这个知识点有一次考试正等着收尾（判分或错题讲解）。' +
-            '先 api.exam.read() 看那一次，api.exam.grade(...) 判分、api.exam.explain(...) 写讲解，再想出新的。',
+            'Cannot create an exam right now: this knowledge point has an exam awaiting completion (grading or wrong-answer explanation). ' +
+            'First api.exam.read() that attempt, grade with api.exam.grade(...), write explanations with api.exam.explain(...), then create a new one.',
         }
       }
       const r = deps.createExam({
@@ -49,7 +49,7 @@ export function makeExamTool(deps: ExamToolDeps): NonNullable<SandboxOptions['ex
       if (!allow.includes('grade')) {
         return {
           ok: false,
-          content: '现在没有待判分的考试——判分要先有学习者交上来的卷子。想看当前有什么，用 api.exam.read()。',
+          content: 'No exam awaiting grading — grading requires an attempt submitted by the learner. Use api.exam.read() to see what exists.',
         }
       }
       const r = deps.gradeExam(payload)
@@ -59,11 +59,11 @@ export function makeExamTool(deps: ExamToolDeps): NonNullable<SandboxOptions['ex
       if (!allow.includes('rotateSheet')) {
         return {
           ok: false,
-          content: '现在不能旋转答卷：只有在交卷阅卷阶段才能旋转手写答卷。',
+          content: 'Cannot rotate the answer sheet right now: handwritten answer sheets can only be rotated during the grading stage.',
         }
       }
       if (!deps.rotateSheet) {
-        return { ok: false, content: '当前环境未提供旋转答卷能力。' }
+        return { ok: false, content: 'This environment does not provide answer sheet rotation.' }
       }
       const r = (await deps.rotateSheet(payload)) as { ok: boolean; message: string; images?: unknown }
       return { ok: r.ok, content: r.message, ...(Array.isArray(r.images) ? { images: r.images } : {}) }
@@ -72,11 +72,11 @@ export function makeExamTool(deps: ExamToolDeps): NonNullable<SandboxOptions['ex
       if (!allow.includes('previewCrop')) {
         return {
           ok: false,
-          content: '现在不能进行裁切预检：只有在交卷阅卷阶段才能预检手写答案裁切范围。',
+          content: 'Cannot preview crop right now: handwritten answer crop ranges can only be previewed during the grading stage.',
         }
       }
       if (!deps.previewCrop) {
-        return { ok: false, content: '当前环境未提供裁切预检能力。' }
+        return { ok: false, content: 'This environment does not provide crop preview.' }
       }
       const r = (await deps.previewCrop(payload)) as { ok: boolean; message: string; images?: unknown }
       return { ok: r.ok, content: r.message, ...(Array.isArray(r.images) ? { images: r.images } : {}) }
@@ -85,11 +85,11 @@ export function makeExamTool(deps: ExamToolDeps): NonNullable<SandboxOptions['ex
       if (!allow.includes('cropAnswer')) {
         return {
           ok: false,
-          content: '现在不能裁切答案：只有交卷待批改时才能裁切手写答案。',
+          content: 'Cannot crop answers right now: handwritten answers can only be cropped when an attempt awaits grading.',
         }
       }
       if (!deps.cropAnswer) {
-        return { ok: false, content: '当前环境未提供裁切答案能力。' }
+        return { ok: false, content: 'This environment does not provide answer cropping.' }
       }
       const r = await deps.cropAnswer(payload)
       return { ok: r.ok, content: r.message }
@@ -99,8 +99,8 @@ export function makeExamTool(deps: ExamToolDeps): NonNullable<SandboxOptions['ex
         return {
           ok: false,
           content:
-            '现在没有需要讲解的考试——错题讲解只针对刚判完、还缺讲解的那一次。' +
-            '先 api.exam.read() 看清楚是哪一次。',
+            'No exam awaiting explanation — wrong-answer explanations only apply to the attempt just graded that still lacks one. ' +
+            'First api.exam.read() to see which attempt it is.',
         }
       }
       const r = deps.explainExam(payload)
@@ -108,7 +108,7 @@ export function makeExamTool(deps: ExamToolDeps): NonNullable<SandboxOptions['ex
     },
     remove: (payload) => {
       if (!allow.includes('delete')) {
-        return { ok: false, content: '有一次考试正等着收尾（判分或讲解），先把它做完再动别的卷子。' }
+        return { ok: false, content: 'An exam awaits completion (grading or explanation); finish it before touching other papers.' }
       }
       const r = deps.deleteExam(typeof payload.id === 'string' ? payload.id : undefined)
       return { ok: r.ok, content: r.message }

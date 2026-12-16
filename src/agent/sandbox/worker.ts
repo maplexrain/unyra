@@ -16,7 +16,7 @@ import type { SandboxReply, SandboxRequest } from './types'
 export function runInWorker(req: SandboxRequest): Promise<SandboxReply> {
   return new Promise((resolve) => {
     if (req.signal?.aborted) {
-      resolve({ ok: false, error: '沙箱执行已中止' })
+      resolve({ ok: false, error: 'Sandbox execution aborted' })
       return
     }
     let worker: Worker
@@ -32,7 +32,7 @@ export function runInWorker(req: SandboxRequest): Promise<SandboxReply> {
       worker = new Worker(url)
     } catch (err) {
       if (url) URL.revokeObjectURL(url)
-      resolve({ ok: false, error: '沙箱启动失败：' + (err instanceof Error ? err.message : String(err)) })
+      resolve({ ok: false, error: 'Sandbox failed to start: ' + (err instanceof Error ? err.message : String(err)) })
       return
     }
     let settled = false
@@ -50,7 +50,7 @@ export function runInWorker(req: SandboxRequest): Promise<SandboxReply> {
       URL.revokeObjectURL(url)
       resolve(reply)
     }
-    abortHandler = () => finish({ ok: false, error: '沙箱执行已中止' })
+    abortHandler = () => finish({ ok: false, error: 'Sandbox execution aborted' })
     req.signal?.addEventListener('abort', abortHandler, { once: true })
     if (req.signal?.aborted) {
       abortHandler()
@@ -68,7 +68,7 @@ export function runInWorker(req: SandboxRequest): Promise<SandboxReply> {
     const arm = () => {
       if (timer !== null) clearTimeout(timer)
       timer = setTimeout(
-        () => finish({ ok: false, error: '沙箱超时（' + req.timeoutMs + ' ms 没有进展），已中断执行' }),
+        () => finish({ ok: false, error: 'Sandbox timeout (' + req.timeoutMs + ' ms without progress); execution interrupted' }),
         req.timeoutMs + 1500,
       )
     }
@@ -80,7 +80,7 @@ export function runInWorker(req: SandboxRequest): Promise<SandboxReply> {
         arm()
       }
     }, 3000)
-    worker.onerror = (ev) => finish({ ok: false, error: '沙箱出错：' + (ev.message || '未知错误') })
+    worker.onerror = (ev) => finish({ ok: false, error: 'Sandbox error: ' + (ev.message || 'unknown error') })
     worker.onmessage = (ev: MessageEvent) => {
       if (settled) return
       const msg = ev.data as {
@@ -117,7 +117,7 @@ export function runInWorker(req: SandboxRequest): Promise<SandboxReply> {
         return
       }
       if (msg.kind === 'done') {
-        finish(msg.ok ? { ok: true, value: msg.value, ms: msg.ms ?? 0 } : { ok: false, error: msg.error ?? '沙箱执行失败' })
+        finish(msg.ok ? { ok: true, value: msg.value, ms: msg.ms ?? 0 } : { ok: false, error: msg.error ?? 'Sandbox execution failed' })
       }
     }
     worker.postMessage({

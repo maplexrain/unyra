@@ -13,7 +13,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { ChannelStamp, MessageFile, MessageImage, MessageQuote, PendingFile, PendingImage } from '../../agent/types'
 import type { AgentVoice } from '../../agent/agentProfile'
-import { DEFAULT_AGENT_NAME } from '../../agent/agentProfile'
+import { defaultAgentNameOf } from '../../agent/agentProfile'
 import type { AgentRunTarget } from '../agent/sandboxOps'
 import type { PromptModule } from '../ai/promptModules'
 import { addConversation, conversationById, nodeById, resolveDisplayedConversation } from '../v4/view'
@@ -280,7 +280,7 @@ export function useAgentActions(deps: {
           conversationId: ensured.conversationId,
           voice: groupVoice,
         }
-        const roleName = DEFAULT_AGENT_NAME[groupVoice]
+        const roleName = defaultAgentNameOf(groupVoice)
         const rolePeer = peerOf('agent', groupVoice, roleName)
         const from = userPeer()
         const now = Date.now()

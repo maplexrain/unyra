@@ -19,6 +19,16 @@
  * Used by: electron/storage/settings.ts (read/write), electron/storage/ipc.ts (notice:get /
  * notice:set), preload's notice.*, and src/lib/notice.ts in the renderer.
  */
+export interface NoticeTranslationEntry {
+  /** Target language code this translation was produced for (e.g. en, zh-CN) */
+  lang: string
+  /** Fingerprint of the source title + content, used to invalidate stale translations */
+  sourceHash: string
+  title: string
+  content: string
+  updatedAt: number
+}
+
 export interface NoticeSettings {
   /** User preference: auto-show announcements on startup (default true = show on every launch) */
   autoShow: boolean
@@ -45,5 +55,10 @@ export interface NoticeSettings {
    * (by then the user had a chance to see it).
    */
   readIds: string[]
+  /**
+   * Persistent notice translations, keyed by `<notice id>::<target language>`.
+   * Lets the announcement display in the current UI language without re-translating on restart.
+   */
+  translations?: Record<string, NoticeTranslationEntry>
 }
 

@@ -46,7 +46,7 @@ describe('classroom course audit（写入校验 + 静态体检）', () => {
     const actions = (c.scenes as Array<{ actions: Array<Record<string, unknown>> }>)[0].actions
     actions[1].verb = 'wiggleOut'
     const r = auditCourse(c)
-    expect(r.errors.some((e) => e.includes('wiggleOut') && e.includes('白名单'))).toBe(true)
+    expect(r.errors.some((e) => e.includes('wiggleOut') && e.includes('whitelist'))).toBe(true)
   })
 
   it('悬空 target（html 里没有对应 id）拒绝', () => {
@@ -82,7 +82,7 @@ describe('classroom course audit（写入校验 + 静态体检）', () => {
     speaks[1].subtitle = '跟 text 不一样'
     const r = auditCourse(c)
     expect(r.errors).toEqual([])
-    expect(r.warnings.some((w) => w.includes('句号'))).toBe(true)
+    expect(r.warnings.some((w) => w.includes('period'))).toBe(true)
     expect(r.warnings.some((w) => w.includes('20'))).toBe(true)
     expect(r.warnings.some((w) => w.includes('subtitle'))).toBe(true)
   })
@@ -92,7 +92,7 @@ describe('classroom course audit（写入校验 + 静态体检）', () => {
     const scene = (c.scenes as Array<{ html: string; actions: Array<Record<string, unknown>> }>)[0]
     scene.actions = scene.actions.filter((a) => !(a.type === 'visual' && a.target === 'question'))
     const r1 = auditCourse(c)
-    expect(r1.warnings.some((w) => w.includes('question') && w.includes('从未被唤醒'))).toBe(true)
+    expect(r1.warnings.some((w) => w.includes('question') && w.includes('never woken'))).toBe(true)
 
     const c2 = okCourse()
     const s2 = (c2.scenes as Array<{ html: string; actions: Array<Record<string, unknown>> }>)[0]
@@ -121,7 +121,7 @@ describe('classroom course audit（写入校验 + 静态体检）', () => {
     ;(c as Record<string, unknown>).bogusField = 1
     const r = auditCourse(c)
     expect(r.errors).toEqual([])
-    expect(r.warnings.some((w) => w.includes('没有') && w.includes('visual'))).toBe(true)
+    expect(r.warnings.some((w) => w.includes('no') && w.includes('visual'))).toBe(true)
     expect(r.warnings.some((w) => w.includes('bogusField'))).toBe(true)
   })
 

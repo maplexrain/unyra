@@ -26,7 +26,7 @@ describe('节点 id：不允许冒号进入落盘路径', () => {
       title: '子文档',
     })
     expect(res.ok).toBe(false)
-    if (!res.ok) expect(res.error).toContain('路径段')
+    if (!res.ok) expect(res.error).toContain('path segment')
   })
 
   it('画布把文档拖到父文档下时生成纯 UUID，并留下父边', () => {

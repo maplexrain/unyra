@@ -28,7 +28,7 @@ export function createGoalInStore(
   input: { title: string; question?: string },
 ): GoalWriteResult<{ goal: GoalRecord }> {
   const title = input.title.trim()
-  if (!title) return { ok: false, error: '目标名称不能为空' }
+  if (!title) return { ok: false, error: 'Goal name cannot be empty' }
   const now = Date.now()
   const goal: GoalRecord = {
     id: crypto.randomUUID(),
@@ -47,9 +47,9 @@ export function createGoalInStore(
 
 export function renameGoalInStore(store: LearnStore, goalId: string, title: string): GoalWriteResult<{ goal: GoalRecord }> {
   const clean = title.trim()
-  if (!clean) return { ok: false, error: '目标名称不能为空' }
+  if (!clean) return { ok: false, error: 'Goal name cannot be empty' }
   const goal = graphOf(store).goals.find((g) => g.id === goalId)
-  if (!goal) return { ok: false, error: '目标不存在' }
+  if (!goal) return { ok: false, error: 'Goal does not exist' }
   const nextGoal: GoalRecord = { ...goal, title: clean, updatedAt: Date.now() }
   let next = applyGraph(store, {
     ...graphOf(store),

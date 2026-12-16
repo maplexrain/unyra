@@ -363,11 +363,11 @@ export function hydrateMermaid(root: HTMLElement): () => void {
 /**
  * Mermaid syntax guide for the teaching Agent (used in system prompts and guides).
  */
-export const MERMAID_SYNTAX_GUIDE = `图表与流程图：用三个反引号 + mermaid 插入图表（如 \`\`\`mermaid\nflowchart TD\n    A[开始] --> B[处理]\n\`\`\`）。
-- 支持流程图 (flowchart / graph)、序列图 (sequenceDiagram)、状态图 (stateDiagram-v2)、类图 (classDiagram)、实体关系图 (erDiagram)、甘特图 (gantt)、饼图 (pie) 等标准 Mermaid 语法。
-- 适合在讲解概念流转、状态变迁、架构关系、执行时序时使用。
-- **排版纪律**（图太大就会把正文挤走，读者得滚过一整屏才看得见下一段）：
-  · 一张图不超过 8 个节点；更多内容拆成两三张（每张一个阶段），或只画主干、细节写正文；
-  · 竖排（TD）只适合六节以内的短链；更长的链条改横排（LR）或拆图，**不要**排成一条十几节的竖线；
-  · 节点文案一行说清，别用 <br/> 堆三行；确需换行时最多两行；
-  · 同一节里不要连排好几张图，图与图之间要有正文解释。`
+export const MERMAID_SYNTAX_GUIDE = `Diagrams and flowcharts: use three backticks + mermaid to insert diagrams (e.g. \`\`\`mermaid\nflowchart TD\n    A[Start] --> B[Process]\n\`\`\`).
+- Supports standard Mermaid syntax including flowchart (flowchart / graph), sequence diagrams (sequenceDiagram), state diagrams (stateDiagram-v2), class diagrams (classDiagram), entity relationship diagrams (erDiagram), Gantt charts (gantt), pie charts (pie), etc.
+- Suitable when explaining concept flow, state transitions, architecture relationships, and execution timing.
+- **Layout discipline** (a huge diagram pushes prose away; readers must scroll a whole screen to reach the next paragraph):
+  · No more than 8 nodes per diagram; split larger content into two or three diagrams (one stage each), or draw only the trunk and put details in prose;
+  · Vertical layout (TD) suits only short chains of six stages or fewer; convert longer chains to horizontal (LR) or split the diagram — **do not** make a vertical line of a dozen stages;
+  · Express each node label in one line; do not stack three lines with <br/>; if line breaks are truly needed, use at most two lines;
+  · Do not place several diagrams back to back within the same section; put explanatory prose between diagrams.`

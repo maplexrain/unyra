@@ -77,11 +77,11 @@ export async function saveMcpConfig(
   agentId: string,
   servers: McpServerConfig[],
 ): Promise<{ ok: boolean; servers: McpServerConfig[]; error?: string }> {
-  if (!isSafeAgentId(agentId)) return { ok: false, servers: [], error: '不安全的 agent id' }
+  if (!isSafeAgentId(agentId)) return { ok: false, servers: [], error: 'Unsafe agent id' }
   const next = normalizeMcpServers(servers)
   const text = `${JSON.stringify({ servers: next }, null, 2)}\n`
   const written = await writeUserText(agentMcpConfigPathOf(agentId), text)
-  if (!written) return { ok: false, servers: next, error: '写入 mcp.json 失败' }
+  if (!written) return { ok: false, servers: next, error: 'Failed to write mcp.json' }
   configs.set(agentId, next)
   emit()
   return { ok: true, servers: next }

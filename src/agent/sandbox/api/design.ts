@@ -79,12 +79,12 @@ export function installDesign(
     }
 
     if (!target) {
-      return { ok: false, error: '缺少组件 id 或 tag 参数' }
+      return { ok: false, error: 'Missing component id or tag argument' }
     }
 
     const component = getDocumentComponent(target)
     if (!component) {
-      return { ok: false, error: `未找到组件: ${target}` }
+      return { ok: false, error: `Component not found: ${target}` }
     }
     // The component is a runtime function and cannot be serialized across the Worker/IPC boundary; for external components the caller is just told the file location.
     const doc = { ...component } as Record<string, unknown>
@@ -132,7 +132,7 @@ export function installDesign(
     const o = asRecord(args[0])
     const id = asText(o.id)
     if (!id) {
-      return { ok: false, error: '缺少组件 id' }
+      return { ok: false, error: 'Missing component id' }
     }
 
     const patch: UpdateDocumentComponentPatch = {}
@@ -164,7 +164,7 @@ export function installDesign(
     }
 
     if (!id) {
-      return { ok: false, error: '缺少组件 id' }
+      return { ok: false, error: 'Missing component id' }
     }
 
     return deleteDocumentComponent(id)

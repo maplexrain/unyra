@@ -78,7 +78,7 @@ describe('摘要成形（api.compact 的入参）', () => {
     expect(out.ok).toBe(false)
     if (out.ok) return
     expect(out.error).toContain(String(MIN_SUMMARY_CHARS))
-    expect(out.error).toContain('学习目标与背景')
+    expect(out.error).toContain('learning goal and background')
   })
 
   it('任务条数有上限，非字符串的条目被丢掉', () => {
@@ -135,9 +135,9 @@ describe('应用压缩：一条原消息都不留', () => {
 describe('手动压缩：快照正文直接成为唯一上下文', () => {
   it('指令原文固定：5 节格式与「严禁调用任何工具」都在', () => {
     expect(CONTEXT_COMPRESSION_COMMAND).toContain('[SYSTEM COMMAND: CONTEXT COMPRESSION]')
-    expect(CONTEXT_COMPRESSION_COMMAND).toContain('严禁调用任何工具')
-    expect(CONTEXT_COMPRESSION_COMMAND).toContain('1500～2000 tokens')
-    expect(CONTEXT_COMPRESSION_COMMAND).toContain('## 5. 当前断点与下一步动作')
+    expect(CONTEXT_COMPRESSION_COMMAND).toContain('Do not call any tools')
+    expect(CONTEXT_COMPRESSION_COMMAND).toContain('1500-2000 tokens')
+    expect(CONTEXT_COMPRESSION_COMMAND).toContain('## 5. Current breakpoint and next actions')
   })
 
   it('快照够长：全部消息失活、摘要就是这份正文，未完成事项不另拆', () => {
@@ -183,9 +183,9 @@ describe('摘要怎么进上下文', () => {
       chars: 3000,
     }
     const block = summaryBlock(s)
-    expect(block).toContain('已不再随本次请求提供')
-    expect(block.indexOf('还没做完的事')).toBeGreaterThan(0)
-    expect(block.indexOf('还没做完的事')).toBeLessThan(block.indexOf(LONG))
+    expect(block).toContain('no longer provided with this request')
+    expect(block.indexOf('Unfinished work')).toBeGreaterThan(0)
+    expect(block.indexOf('Unfinished work')).toBeLessThan(block.indexOf(LONG))
     expect(block).toContain('- 把第三节补完')
     expect(block).toContain(LONG)
   })

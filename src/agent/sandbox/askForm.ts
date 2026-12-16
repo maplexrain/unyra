@@ -22,10 +22,10 @@ export function normalizeAskForm(raw: unknown): { ok: true; form: AskFormPayload
   const src = asRecord(raw)
   const rawQuestions = src.questions
   if (!Array.isArray(rawQuestions) || !rawQuestions.length) {
-    return { ok: false, content: 'ask 需要 questions 数组（至少一道题）：api.ask({ title?, questions: [...] })' }
+    return { ok: false, content: 'ask requires a questions array (at least one question): api.ask({ title?, questions: [...] })' }
   }
   if (rawQuestions.length > ASK_MAX_QUESTIONS) {
-    return { ok: false, content: `ask 一次最多 ${ASK_MAX_QUESTIONS} 道题（收到 ${rawQuestions.length} 道）；拆成几次问更容易得到回答` }
+    return { ok: false, content: `ask accepts at most ${ASK_MAX_QUESTIONS} questions per call (got ${rawQuestions.length}); splitting into several calls is easier to answer` }
   }
   const title = asText(src.title).trim().slice(0, 120)
   const questions: AskQuestion[] = []
@@ -45,19 +45,19 @@ export function normalizeAskForm(raw: unknown): { ok: true; form: AskFormPayload
     if (!type) {
       return {
         ok: false,
-        content: `第 ${n} 题的 type 只认 'single'（单选）/ 'multiple'（多选）/ 'short'（简答）/ 'slider'（单滑块）/ 'dual_slider'（双滑块）/ 'upload'（附件上传），收到「${String(q.type ?? '（没给）')}」`,
+        content: `Question ${n} type must be 'single' / 'multiple' / 'short' / 'slider' / 'dual_slider' / 'upload', got "${String(q.type ?? '(missing)')}"`,
       }
     }
     const prompt = asText(q.prompt).trim()
-    if (!prompt) return { ok: false, content: `第 ${n} 题（${type}）没有题干 prompt；要问什么得写清楚` }
+    if (!prompt) return { ok: false, content: `Question ${n} (${type}) has no prompt; state clearly what you are asking` }
     const options: AskOption[] = []
     if (type === 'single' || type === 'multiple') {
       const rawOptions = Array.isArray(q.options) ? q.options : []
       if (rawOptions.length < 2) {
-        return { ok: false, content: `第 ${n} 题（${type}）的 options 至少要 2 项；收到 ${rawOptions.length} 项。简答请用 type: 'short'` }
+        return { ok: false, content: `Question ${n} (${type}) options need at least 2 items; got ${rawOptions.length}. For free text use type: 'short'` }
       }
       if (rawOptions.length > ASK_MAX_OPTIONS) {
-        return { ok: false, content: `第 ${n} 题的 options 最多 ${ASK_MAX_OPTIONS} 项（收到 ${rawOptions.length} 项）` }
+        return { ok: false, content: `Question ${n} options allow at most ${ASK_MAX_OPTIONS} items (got ${rawOptions.length})` }
       }
       rawOptions.forEach((rawOpt, j) => {
         // Both forms accepted: 'option text' and { id, label }; when no id is given, assign A/B/C
@@ -67,7 +67,7 @@ export function normalizeAskForm(raw: unknown): { ok: true; form: AskFormPayload
         if (label) options.push({ id, label })
       })
       if (options.length < 2) {
-        return { ok: false, content: `第 ${n} 题的 options 里没有可用的选项文字（label 不能全为空）` }
+        return { ok: false, content: `Question ${n} options have no usable option text (label cannot all be empty)` }
       }
     }
 
@@ -122,16 +122,16 @@ export function normalizeAskForm(raw: unknown): { ok: true; form: AskFormPayload
       const refId = asText(rawWhen.id)
       const oneOf = Array.isArray(rawWhen.oneOf) ? rawWhen.oneOf.map((x) => asText(x)).filter(Boolean) : []
       if (!refId || !oneOf.length) {
-        return { ok: false, content: `第 ${n} 题的 when 需要 { id: '前面某题的 id', oneOf: ['触发的选项'] }` }
+        return { ok: false, content: `Question ${n} when needs { id: 'id of an earlier question', oneOf: ['trigger option'] }` }
       }
       if (!knownIds.has(refId)) {
-        return { ok: false, content: `第 ${n} 题的 when 引用了「${refId}」，但没有这道更早的题（when 只能引用排在它前面的题目 id）` }
+        return { ok: false, content: `Question ${n} when references "${refId}", but no such earlier question exists (when may only reference ids of earlier questions)` }
       }
       when = { id: refId, oneOf }
     }
     const givenId = asText(q.id).trim()
     const id = (givenId || 'q' + n).slice(0, 32)
-    if (knownIds.has(id)) return { ok: false, content: `第 ${n} 题的 id「${id}」与前面的题目重复了；每道题的 id 要唯一` }
+    if (knownIds.has(id)) return { ok: false, content: `Question ${n} id "${id}" duplicates an earlier question; ids must be unique` }
     knownIds.add(id)
     // userInfo: this question's answer is written straight into the profile on submit (see user/fields). A wrong field name is rejected on the spot —
     // the worse outcome of silently ignoring it: the tutor thinks it asked, while the profile stays empty.
@@ -139,7 +139,7 @@ export function normalizeAskForm(raw: unknown): { ok: true; form: AskFormPayload
     const rawField = asText(q.userInfo).trim()
     if (rawField) {
       if (!isProfileField(rawField)) {
-        return { ok: false, content: `第 ${n} 题的 userInfo「${rawField}」不是画像字段；可写的只有：${profileFieldList()}` }
+        return { ok: false, content: `Question ${n} userInfo "${rawField}" is not a profile field; writable fields: ${profileFieldList()}` }
       }
       userInfo = rawField
     }

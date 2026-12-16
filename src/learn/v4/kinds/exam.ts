@@ -50,7 +50,7 @@ export const examKindSpec: NodeKindSpec<'exam'> = {
 
   validateUpdate(prev, patch) {
     if (patch.data === undefined) return { ok: true }
-    if (!isRecord(patch.data)) return { ok: false, error: 'exam 的 data 必须是对象' }
+    if (!isRecord(patch.data)) return { ok: false, error: 'exam data must be an object' }
     const src = patch.data
     const parsed = src.questions === undefined ? null : parse(src.questions)
     if (parsed && !parsed.ok) return { ok: false, error: parsed.message }
@@ -62,7 +62,7 @@ export const examKindSpec: NodeKindSpec<'exam'> = {
     if (!resolved.ok) return { ok: false, error: resolved.message }
     const diagnostics: string[] = []
     const ignored = Array.isArray(src.attempts) ? list(src.attempts).length : 0
-    if (ignored) diagnostics.push(`忽略入参里的 ${ignored} 条 attempts：作答只由 api.exam.submit 产生`)
+    if (ignored) diagnostics.push(`Ignored ${ignored} attempts input(s): attempts are only created by api.exam.submit`)
     return {
       ok: true,
       data: {
@@ -78,9 +78,9 @@ export const examKindSpec: NodeKindSpec<'exam'> = {
   },
 
   agentDoc: {
-    summary: '试卷节点——出题（questions）与作答（attempts）分离；更新卷面不覆写历史作答。',
+    summary: 'Exam node — questions and attempts are separate; updating the paper does not overwrite past attempts.',
     createFields: 'title、data.questions[]、data.examKind（quiz|test|exam）、data.level（easy|medium|hard|extreme）、data.minutes',
-    updateFields: 'title、data.questions、data.examKind、data.level、data.minutes（attempts 只读）',
+    updateFields: 'title, data.questions, data.examKind, data.level, data.minutes (attempts read-only)',
   },
 
   toAgentView(node) {

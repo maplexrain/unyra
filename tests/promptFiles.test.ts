@@ -110,7 +110,7 @@ describe('提示词文件装配', () => {
     const externalId = '新智能体' as never
     const listed = listPromptFiles(externalId, 'work', DEFAULT_PROMPT_FILE_SETTINGS)
     expect(listed.map((file) => file.id)).toEqual(['work-base'])
-    expect(listed[0]?.content).toContain('内部工作会话')
+    expect(listed[0]?.content).toContain('internal working session')
     expect(listed[0]?.content).not.toContain('导师')
   })
 

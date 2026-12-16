@@ -253,8 +253,8 @@ describe('互动课堂全面重做：组件、动效、音效库与审美工作�
 
   describe('4. 提示词审美传授', () => {
     it('WORKFLOWS_GUIDE 向生成课堂的 Agent 传授舞台构图、动效编排与音效审美纪律', () => {
-      expect(WORKFLOWS_GUIDE).toContain('一幕一焦点')
-      expect(WORKFLOWS_GUIDE).toContain('音效是标点')
+      expect(WORKFLOWS_GUIDE).toContain('One focal point per scene')
+      expect(WORKFLOWS_GUIDE).toContain('sound is punctuation')
       expect(WORKFLOWS_GUIDE).toContain('api.classroom.sounds()')
       expect(WORKFLOWS_GUIDE).toContain('ui-pipeline')
       expect(WORKFLOWS_GUIDE).toContain('ui-diagram')

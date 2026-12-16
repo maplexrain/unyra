@@ -151,7 +151,7 @@ describe('chat.send 三通道', () => {
 
     const agentError = await chat.send({ channel: 'agent', to: 'examiner', text: '出三道题', suggest: ['继续'] })
     expect(agentError).toMatchObject({ ok: false })
-    expect(agentError.error).toContain('suggest 只用于 user / group')
+    expect(agentError.error).toContain('suggest is only for outward user / group channels')
     const workError = await chat.send({ channel: 'work', to: 'work-1', text: '继续', suggest: ['继续'] })
     expect(workError).toMatchObject({ ok: false })
     expect(appended).toHaveLength(1)
@@ -351,7 +351,7 @@ describe('chat.send 三通道', () => {
       suggest: ['继续'],
     })
     expect(rejected).toMatchObject({ ok: false })
-    expect(rejected.error).toContain('suggest 只用于 user / group')
+    expect(rejected.error).toContain('suggest is only for outward user / group channels')
   })
 
   it('沙箱 API 入口：attachments 接受字符串 URL，不再被静默丢掉', async () => {

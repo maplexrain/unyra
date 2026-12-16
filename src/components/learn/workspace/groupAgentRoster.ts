@@ -12,6 +12,7 @@ import { t } from '../../../i18n'
 import type { GroupChatAgent } from '../../agent/panel/GroupChatPanel'
 import type { ChannelMessage } from '../../../agent/types'
 import type { ExternalAgentConfig } from '../../../agent/externalAgentStore'
+import { peerNameOf } from '../../agent/panel/agentDisplayName'
 
 export function groupAgentsOf({
   agentNames,
@@ -26,14 +27,17 @@ export function groupAgentsOf({
   externalAgents?: readonly ExternalAgentConfig[]
   voiceStats: Partial<Record<string, AgentVoiceStats>>
 }): GroupChatAgent[] {
-  const builtin = AGENT_ROSTER_ORDER.map((id) => ({
-    id,
-    name: agentNames?.[id]?.trim() || DEFAULT_AGENT_NAME[id],
-    duty: agentBios?.[id]?.trim() || t(AGENT_ROSTER_META[id].blurb),
-    aliases: [DEFAULT_AGENT_NAME[id]],
-    avatarId: agentAvatarIds[id],
-    running: Boolean(voiceStats[id]?.running),
-  }))
+  const builtin = AGENT_ROSTER_ORDER.map((id) => {
+    const defaultName = t(DEFAULT_AGENT_NAME[id])
+    return {
+      id,
+      name: agentNames?.[id]?.trim() || defaultName,
+      duty: agentBios?.[id]?.trim() || t(AGENT_ROSTER_META[id].blurb),
+      aliases: [...new Set([defaultName, DEFAULT_AGENT_NAME[id]])],
+      avatarId: agentAvatarIds[id],
+      running: Boolean(voiceStats[id]?.running),
+    }
+  })
 
   return [
     ...builtin,
@@ -51,12 +55,15 @@ export function groupAgentsOf({
 }
 
 /** Latest-message preview for group chat cards: the last non-comment, non-empty message, with sender name, truncated */
-export function groupPreviewOf(messages: readonly ChannelMessage[]): string {
+export function groupPreviewOf(
+  messages: readonly ChannelMessage[],
+  agents: readonly { id: string; name: string }[] = [],
+): string {
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i]
     if (m.threadRootId || !m.text.trim()) continue
     const text = m.text.replace(/\s+/g, ' ').trim().slice(0, 80)
-    const sender = m.from.name.trim()
+    const sender = peerNameOf(m.from, agents, t('用户'), t('群聊'))
     return sender ? `${sender}：${text}` : text
   }
   return ''

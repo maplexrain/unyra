@@ -178,9 +178,9 @@ const ctx = card.getContext('2d');
     expect(PISC_SYNTAX_GUIDE).toContain('```pisc')
     expect(PISC_SYNTAX_GUIDE).toContain('HTMLCanvasElement')
     expect(PISC_SYNTAX_GUIDE).toContain('card.getPointerPos')
-    expect(PISC_SYNTAX_GUIDE).toContain('物理动力学')
-    expect(PISC_SYNTAX_GUIDE).toContain('算法执行演化')
-    expect(PISC_SYNTAX_GUIDE).toContain('极限与切线逼近')
+    expect(PISC_SYNTAX_GUIDE).toContain('physics')
+    expect(PISC_SYNTAX_GUIDE).toContain('algorithm execution evolution')
+    expect(PISC_SYNTAX_GUIDE).toContain('limits and tangent approximations')
   })
 
   it('hydratePisc 能正确挂载并响应重置按钮且正确透传标题', () => {

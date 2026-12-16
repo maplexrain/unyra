@@ -11,7 +11,7 @@ import {
   Users,
 } from 'lucide-react'
 import type { User, UserProfile } from '../../user/types'
-import { displayName } from '../../user/profile'
+import { displayName, localizeProfileOption } from '../../user/profile'
 import UserAvatar from '../user/UserAvatar'
 import Bullseye from '../Bullseye'
 import Logo from '../Logo'
@@ -83,7 +83,7 @@ export default function LoginPage({ users, onSignIn, onCreate, hint }: Props) {
               </div>
               <div className="leading-tight">
                 <div className="text-[18px] font-semibold tracking-tight text-ink-strong">
-                  {t('归一')}
+                  Unyra
                 </div>
                 <div className="text-[9px] font-medium uppercase tracking-[0.22em] text-ink-faint">
                   Unyra · Retro Learning
@@ -170,7 +170,7 @@ export default function LoginPage({ users, onSignIn, onCreate, hint }: Props) {
               </div>
               <div className="max-h-[260px] space-y-2 overflow-y-auto pr-0.5">
                 {users.map((u) => {
-                  const sub = [u.profile.role, u.profile.major].filter(Boolean).join(' · ')
+                  const sub = [localizeProfileOption(u.profile.role), u.profile.major].filter(Boolean).join(' · ')
                   return (
                     <button
                       key={u.id}

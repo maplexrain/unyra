@@ -259,17 +259,17 @@ describe('agentWfGrant（工作流授权面：内置规程面按分工固定 + �
     expect(buildWorkSystem('nvwa')).toContain('#### api.agentAdmin —')
     // The nvwa role only delegates work and never calls the admin surface directly; outbound rules ship only with the work prompt
     const nvwaRole = buildNvwaSystem()
-    expect(nvwaRole).toContain('派给 work')
+    expect(nvwaRole).toContain('dispatch to work')
     // The capability table may state "work has the agentAdmin group", but no directly callable api facade name may appear in the role
     expect(nvwaRole).not.toContain('api.agentAdmin')
-    expect(nvwaRole).not.toContain('不重写基座')
+    expect(nvwaRole).not.toContain('never rewrite the base')
     const nvwaWork = buildWorkSystem('nvwa')
-    expect(nvwaWork).toContain('女娲龟提示词编写规范')
-    expect(nvwaWork).toContain('不重写基座')
+    expect(nvwaWork).toContain('Nvwa Turtle prompt writing spec')
+    expect(nvwaWork).toContain('never rewrite the base')
     // An external agent's prompt must carry XML root tags; bare Markdown must not be spliced straight into the system prompt
     expect(nvwaWork).toContain('<role_prompt>')
     expect(nvwaWork).toContain('<work_prompt>')
-    expect(nvwaWork).toContain('根标签之外不许有任何正文')
+    expect(nvwaWork).toContain('No body text, heading, or explanation may appear outside the root tag')
   })
 
   it('每个 work 都固定持有 web / fetch', () => {
@@ -325,7 +325,7 @@ describe('profiles 声部 id 契约', () => {
 describe('系统提示词：role 只说话与调度，work 才带领域规程', () => {
   it('导师 role 提示词：身份与分诊在场，领域规程与名册枚举不在', () => {
     const text = buildTeacherSystem()
-    expect(text).toContain('你是「归一 Unyra」的导师（tutor）')
+    expect(text).toContain('You are the tutor of "Unyra"')
     expect(text).toContain('api.chat.send')
     expect(text).toContain('api.agent.list()')
     expect(text).toContain('api.work.create')
@@ -339,7 +339,7 @@ describe('系统提示词：role 只说话与调度，work 才带领域规程', 
 
   it('助理龟 role 提示词：只写自己的调度身份，名册现查不枚举', () => {
     const text = buildDispatcherSystem()
-    expect(text).toContain('助理龟（dispatcher）')
+    expect(text).toContain('Assistant Turtle (dispatcher)')
     expect(text).toContain('api.schedule')
     expect(text).toContain('api.agent.list()')
     expect(text).not.toContain('路由表')
@@ -351,7 +351,7 @@ describe('系统提示词：role 只说话与调度，work 才带领域规程', 
     expect(text).toContain('api.work.create')
     expect(text).toContain('api.work.status')
     expect(text).not.toContain('team.delegate')
-    expect(text).toContain('职责边界')
+    expect(text).toContain('Your division of labor')
     expect(text).not.toContain('【出卷】试卷命题（exam）')
     expect(text).not.toContain('【生成课堂】课堂课件生成（classroom）')
     expect(text).not.toContain('#### api.exam')
@@ -462,16 +462,16 @@ describe('系统提示词：role 只说话与调度，work 才带领域规程', 
     }
     // The shared prefix holds only blocks true for all six voices: execution mechanism / lookup-before-use /
     // app-data guardrails / general discipline / speaking style / collaboration / channels / compact procedure
-    expect(SHARED_AGENT_PREFIX).toContain('### 1. 执行工具与沙箱纪律')
-    expect(SHARED_AGENT_PREFIX).toContain('核心工具：`execute(description, body)`')
-    expect(SHARED_AGENT_PREFIX).toContain('先查再用')
-    expect(SHARED_AGENT_PREFIX).toContain('应用数据一律走速查列出的 api 组')
-    expect(SHARED_AGENT_PREFIX).toContain('写操作失败不抛异常')
-    expect(SHARED_AGENT_PREFIX).toContain('### 2. 通用纪律')
-    expect(SHARED_AGENT_PREFIX).toContain('长会话交接摘要（`api.compact`）')
+    expect(SHARED_AGENT_PREFIX).toContain('### 1. Execution tools and sandbox discipline')
+    expect(SHARED_AGENT_PREFIX).toContain('Core tools: `execute(description, body)`')
+    expect(SHARED_AGENT_PREFIX).toContain('Look up before use')
+    expect(SHARED_AGENT_PREFIX).toContain('application data always goes through the api groups listed in the quick reference')
+    expect(SHARED_AGENT_PREFIX).toContain('failed writes do not throw')
+    expect(SHARED_AGENT_PREFIX).toContain('### 2. General discipline')
+    expect(SHARED_AGENT_PREFIX).toContain('Long-session handoff summary (`api.compact`)')
     // api cheat-sheet and delivery go into each voice's P1 by ownership; P0 must not contain any group doc block or delivery
     expect(SHARED_AGENT_PREFIX).not.toContain('#### api.')
-    expect(SHARED_AGENT_PREFIX).not.toContain('### 沙箱 API 速查')
+    expect(SHARED_AGENT_PREFIX).not.toContain('### Sandbox API quick reference')
     expect(SHARED_AGENT_PREFIX).not.toContain('交付登记纪律：')
     expect(SHARED_AGENT_PREFIX).not.toContain('api.chip')
     expect(SHARED_AGENT_PREFIX).not.toContain('api.mcp')

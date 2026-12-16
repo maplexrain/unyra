@@ -46,17 +46,17 @@ describe('三种格式', () => {
 
   it('每一段指令都是自足的：开头点题；两种覆盖态声明覆盖系统提示词', () => {
     for (const f of DOC_FORMATS) {
-      expect(f.instruction).toContain('【文档格式 · ')
-      expect(f.instruction).toContain('从现在起')
+      expect(f.instruction).toContain('Document format ·')
+      expect(f.instruction).toContain('From now on')
     }
     // Default stance: use Markdown where Markdown suffices, HTML only as supplement
-    expect(docFormatOf('hybrid').instruction).toContain('Markdown 能实现的一律用 Markdown')
+    expect(docFormatOf('hybrid').instruction).toContain('anything Markdown can do uses Markdown')
     // The two override states must explicitly declare "override the layout rules in the system prompt" — otherwise the model sees conflicting requirements from both sides
-    expect(docFormatOf('markdown').instruction).toContain('覆盖系统提示词')
-    expect(docFormatOf('html').instruction).toContain('不借助 Markdown')
+    expect(docFormatOf('markdown').instruction).toContain('overrides the typography guide')
+    expect(docFormatOf('html').instruction).toContain('without relying on Markdown')
     // Pure Markdown hard requirement: mainstream-editor compatibility; pure HTML exception: formulas keep $$
-    expect(docFormatOf('markdown').instruction).toContain('兼容性优先')
-    expect(docFormatOf('html').instruction).toContain('唯一例外是数学公式')
+    expect(docFormatOf('markdown').instruction).toContain('Compatibility first')
+    expect(docFormatOf('html').instruction).toContain('The only exception is math formulas')
   })
 })
 
@@ -94,7 +94,7 @@ describe('那条隐藏消息本身', () => {
     const history = toChatHistory([msg, userMsg('讲一下哈希表')])
     expect(history).toHaveLength(2)
     expect(history[0].role).toBe('assistant')
-    expect(String(history[0].content)).toContain('只用标准 Markdown 语法')
+    expect(String(history[0].content)).toContain('using standard Markdown only')
   })
 })
 
@@ -102,21 +102,21 @@ describe('不进系统提示词（与人格同一条纪律）', () => {
   it('系统提示词里一个字都不提格式策略（换格式不该让前缀缓存作废）', () => {
     const system = buildWorkSystem('tutor')
     expect(system).not.toContain('【文档格式')
-    expect(system).not.toContain('覆盖系统提示词')
-    expect(system).not.toContain('【文档格式 · 纯 Markdown】')
-    expect(system).not.toContain('【文档格式 · 纯 HTML】')
+    expect(system).not.toContain('overrides the typography guide')
+    expect(system).not.toContain('Document format ·Plain Markdown】')
+    expect(system).not.toContain('Document format ·纯 HTML】')
   })
 })
 
 describe('LaTeX 兼容性注意事项（用户要求：写在系统提示词里）', () => {
   it('标准、核心子集声明在系统提示词里', () => {
     const system = buildWorkSystem('tutor')
-    expect(system).toContain('LaTeX 兼容性')
-    expect(system).toContain('仅用核心命令')
+    expect(system).toContain('LaTeX compatibility')
+    expect(system).toContain('use only core commands')
     // Don't approximate math with Unicode characters (α, x², √2 and the like write LaTeX directly)
     expect(system).toContain('Unicode')
     // Backslash escapes must land verbatim in the text (the \( inside a template string must output as \()
-    expect(system).toContain('禁用 `\\(...\\)`')
+    expect(system).toContain('no `\\(...\\)`')
     expect(system).toContain('\\usepackage')
   })
 })

@@ -29,7 +29,7 @@ export function installUi(api: Record<string, unknown>, opts: SandboxOptions, lo
       const toast = ui.toast
       wrapApi(api, 'ui.toast', (args) => {
         const message = asText(args[0]).trim()
-        if (!message) return { error: '消息不能为空' }
+        if (!message) return { error: 'message cannot be empty' }
         toast(message.slice(0, 200))
         return { ok: true }
       }, log)
@@ -63,7 +63,7 @@ export function installUi(api: Record<string, unknown>, opts: SandboxOptions, lo
               fallbackRatio = m.index / Math.max(1, content.length)
             }
           } catch (err) {
-            return { error: '正则不合法：' + (err instanceof Error ? err.message : String(err)) }
+            return { error: 'Invalid regex: ' + (err instanceof Error ? err.message : String(err)) }
           }
         }
         const res = await point({
@@ -79,10 +79,10 @@ export function installUi(api: Record<string, unknown>, opts: SandboxOptions, lo
           path: ref.docLabel,
           located: res.located,
           note: !hasSpecificTarget
-            ? '已在页签里打开教学文档，用户看得到。'
+            ? 'Opened the teaching document in a tab; the user can see it.'
             : res.located
-              ? '已在页签里打开并定位，用户看得到。'
-              : '文档已打开；没能在正文里精确选中（这一行可能是公式或代码），已按大致位置滚动。要指给用户看，请说明去看什么。',
+              ? 'Opened in a tab and located; the user can see it.'
+              : 'Document opened; could not highlight precisely in the body (the line may be a formula or code), so scrolled to approximately. Tell the user what to look at.',
         }
       }, log)
     }
@@ -92,7 +92,7 @@ export function installUi(api: Record<string, unknown>, opts: SandboxOptions, lo
         const a = asRecord(args[0])
         const to = a.to === 'top' || a.to === 'bottom' ? a.to : undefined
         const by = typeof a.by === 'number' ? Math.max(-20_000, Math.min(20_000, Math.round(a.by))) : undefined
-        if (!to && !by) return { error: "要给出方向：ui.scroll({ to: 'top' | 'bottom' }) 或 ui.scroll({ by: 像素，负数往上 })" }
+        if (!to && !by) return { error: "Specify a direction: ui.scroll({ to: 'top' | 'bottom' }) or ui.scroll({ by: pixels, negative scrolls up })" }
         scroll({ ...(to ? { to } : {}), ...(by !== undefined ? { by } : {}) })
         return { ok: true }
       }, log)
@@ -113,21 +113,21 @@ export function installUi(api: Record<string, unknown>, opts: SandboxOptions, lo
         // **Single-argument direct open**: path gives the super-document node's own uuid (no name) — resolve host and name,
         // saving the caller from reverse-piecing together "host uuid + name at creation". Detached state (no bound host) is reported honestly.
         if (!name) {
-          if (!opts.nodes) return { error: '这一轮没有节点能力（宿主未注入节点通道）' }
+          if (!opts.nodes) return { error: 'No node capability in this round (host did not inject the node channel)' }
           const node = opts.nodes.getNode(r.ref.id)
           const isSuperFile =
             node?.kind === 'file' &&
             (node.data as { viewer?: string } | undefined)?.viewer === 'superdoc'
           if (node?.kind !== 'superdoc' && !isSuperFile) {
-            return { error: '要给出超级文档的名字：ui.superdoc(宿主文档uuid, name)；或直接 ui.superdoc(超级文档文件节点uuid)' }
+            return { error: 'Provide the super document name: ui.superdoc(hostDocUuid, name); or ui.superdoc(superdocFileNodeUuid) directly' }
           }
           const res = await openSuper({ nodeId: node.id, name: node.title })
           return {
             ok: true,
             opened: res.opened,
             note: res.opened
-              ? '已在页签里打开「' + node.title + '」，用户看得到。'
-              : '这个宿主下尚未找到「' + node.title + '」对应的超级文档文件。',
+              ? 'Opened "' + node.title + '" in a tab; the user can see it.'
+              : 'No super document file found for "' + node.title + '" under this host.',
           }
         }
         const res = await openSuper({ nodeId: r.ref.id, name })
@@ -135,8 +135,8 @@ export function installUi(api: Record<string, unknown>, opts: SandboxOptions, lo
           ok: true,
           opened: res.opened,
           note: res.opened
-            ? '已在页签里打开「' + name + '」，用户看得到。'
-            : '这个节点下尚未找到叫「' + name + '」的超级文档（请确认已通过 api.files.write 写入对应节点的 superdocs/' + name + '.html 文件）。',
+            ? 'Opened "' + name + '" in a tab; the user can see it.'
+            : 'No super document named "' + name + '" found under this node (confirm the superdocs/' + name + '.html file was written via api.files.write).',
         }
       }, log)
     }

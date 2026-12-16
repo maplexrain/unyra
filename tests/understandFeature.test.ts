@@ -52,13 +52,13 @@ describe('了解追问：数据与提示词', () => {
       },
     })
     expect(prompt).toContain('狭义相对论')
-    expect(prompt).toContain('文档页签')
+    expect(prompt).toContain('Document tab')
     expect(prompt).toContain('第二章 · 光速')
     expect(prompt).toContain('光速不随参考系变化')
     expect(prompt).toContain('read_selection')
     expect(prompt).toContain('write_explanation')
     // Follow-ups are no longer treated as one-off dictionary requests
-    expect(prompt).toContain('追问')
+    expect(prompt).toContain('follow-ups')
   })
 
   it('注解 thread 随知识库持久化（节点只留索引）', () => {

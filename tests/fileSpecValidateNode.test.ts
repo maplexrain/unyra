@@ -65,14 +65,14 @@ describe('fileSpec.validate', () => {
     const api = apiWith('')
     const res = await (api.fileSpec as Record<string, Validate>).validate({ id: 'superdoc', node: 'f1' })
     expect(res.ok).toBe(false)
-    expect(res.error).toContain('没有绑定本地文件路径')
+    expect(res.error).toContain('no bound local file path')
   })
 
   it('拿失效的旧路径校验时，错误里给「可能已自动改名」的下一步', async () => {
     const api = apiWith('')
     const res = await (api.fileSpec as Record<string, Validate>).validate({ id: 'exam', url: 'C:/tmp/gone.exam.xml' })
     expect(res.ok).toBe(false)
-    expect(res.error).toContain('自动改名')
+    expect(res.error).toContain('auto-renamed')
     expect(res.error).toContain('node')
   })
 })

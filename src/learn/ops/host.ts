@@ -29,10 +29,10 @@ export function createHostOps(deps: HostOpsDeps): HostSandboxApi {
   return {
     send: (input: HostSendInput): HostCallResult => {
       const text = input.text.trim()
-      if (!text) return { ok: false, code: 'WORK_SEND_EMPTY', error: 'host.send 需要 text（交付全文）' }
+      if (!text) return { ok: false, code: 'WORK_SEND_EMPTY', error: 'host.send needs text (the full delivery)' }
       const messageId = input.messageId?.trim()
       if (messageId && !deps.roleMessage(messageId)) {
-        return { ok: false, code: 'WORK_SEND_EMPTY', error: 'role 会话里找不到消息「' + messageId + '」' }
+        return { ok: false, code: 'WORK_SEND_EMPTY', error: 'Message "' + messageId + '" not found in the role conversation' }
       }
       // Reply nature: discuss / handoff only enter context, not a delivery (the role must not be misjudged as closed out)
       const kind = input.kind === 'discuss' || input.kind === 'handoff' ? input.kind : 'delivery'
@@ -40,7 +40,7 @@ export function createHostOps(deps: HostOpsDeps): HostSandboxApi {
         return {
           ok: false,
           code: 'WORK_SEND_EMPTY',
-          error: 'kind: "handoff" 必须带 handoff.missingCapability：说清缺哪项能力。',
+          error: 'kind: "handoff" must carry handoff.missingCapability: state which capability is missing.',
         }
       }
       // Input strict validation happens at the call site: a wrong shape returns an error code immediately, so the model can fix it on one rexecute
